@@ -1,4 +1,4 @@
-import { shops, spawns, spawn, walks, routes, parked, ground, walls } from './public/map.js'
+import { shops, spawns, spawn, walks, routes, parked, ground, walls, bounds } from './public/map.js'
 import { weapons, supplies, seatPose, vehicleStats, traceWall, traceActor, traceCar, moveBody, eyeHeight } from './public/rules.js'
 import { FROG_RADIUS } from './public/shape.js'
 
@@ -109,7 +109,7 @@ export class World {
     const car = (kind, pos, path) => {
       const v = {
         id: 'v' + this.vehicles.length, kind, x: pos.x, y: ground(pos.x, pos.z), z: pos.z,
-        yaw: pos.yaw, hp: vehicleStats[kind].hp, speed: 0, seats: [null, null], respawn: 0, siren: false,
+        yaw: pos.yaw, hp: vehicleStats[kind].hp, speed: 0, seats: [null, null], respawn: 0, siren: false, roll: 0,
         _: { home: pos, path, next: pos.next, drift: 0, crash: 0, abandoned: 0 }
       }
       this.vehicles.push(v)
@@ -226,7 +226,7 @@ export class World {
     if (op === 'enter') {
       if (p._.lock > 0) return
       if (p.vehicle) return this.leave(p)
-      const v = nearest(p, this.vehicles, 3.4, v => v.hp && abs(p.y - v.y) < 1.5 && clear(p, v))
+      const v = nearest(p, this.vehicles, 3.4, v => v.hp && !v.roll && abs(v.speed) <= 11 && abs(p.y - v.y) < 1.5 && clear(p, v))
       if (!v) return this.notice(id, '靠近車門後再試')
       const driver = this.find(v.seats[0])
       const seat = value === 'passenger' || (driver && !driver.role && value !== 'steal') ? 1 : 0
@@ -240,6 +240,11 @@ export class World {
       if (!seat && passenger?.role) this.alarm(passenger, p)
       if (!seat && (occupant || v.kind === 'patrol' || v._.owner !== id)) this.crime(p, v.kind === 'patrol' ? 2 : 1)
       this.board(p, v, seat)
+      return
+    }
+    if (op === 'reset' && !p.vehicle) {
+      const v = nearest(p, this.vehicles, 4, v => v.roll && v.hp && v._.owner === id && !v.seats.some(Boolean) && clear(p, v))
+      if (v) v.roll = 0
       return
     }
     if (p.vehicle) {
@@ -375,7 +380,9 @@ export class World {
   }
 
   board(a, v, seat, initial = false) {
+    if (!a.hp || a.vehicle || !v.hp || v.roll || v.seats[seat] !== null) return
     v.seats[seat] = a.id
+    v._.abandoned = 0
     Object.assign(a, seatPose(v, seat), { vehicle: v.id, kind: v.kind, seat, speed: v.speed })
     if (initial) Object.assign(a._, { car: v.id, seat })
     if (!a.role) {
@@ -394,7 +401,7 @@ export class World {
       const near = nearest(v, walks.flat(), Infinity)
       a._.path = walks.find(path => path.includes(near))
       a._.next = a._.path.indexOf(near)
-    }
+    } else Object.assign(a._, { input: {}, jump: false, press: null })
     const side = a.seat ? 1 : -1
     const { w, d } = vehicleStats[v.kind]
     for (const [x, z] of [[side * (w / 2 + .68), 0], [-side * (w / 2 + .68), 0], [0, -d / 2 - .68], [0, d / 2 + .68]]) {
@@ -418,12 +425,16 @@ export class World {
   }
 
   alarm(n, source) {
-    if (!n.hp || cop(n)) return
+    if (!n.hp) return
+    if (cop(n)) {
+      if (this.players.has(source.id)) n._.attacker = source.id
+      return
+    }
     if (!n._.fear) {
       n._.threat = { x: source.x, z: source.z }
       n._.fear = 4 + n.variant % 3
       n._.wait = .62
-      if (!n.hit) action(n, 'scared')
+      if (!n.hit && n.action !== 'exit') action(n, 'scared')
     }
   }
 
@@ -733,10 +744,11 @@ export class World {
 
   police(n, dt) {
     const m = n._
-    const wanted = nearest(n, this.players.values(), 70, p => p.hp && p.wanted && (n.role !== 'swat' || p.wanted >= 3))
+    const wanted = nearest(n, this.players.values(), 70, p => p.hp && p.wanted && (n.role !== 'swat' || p.wanted >= 3 || p.id === m.attacker))
     if (!wanted) {
       m.lastSeen = null
       m.suspect = null
+      m.attacker = null
       return false
     }
     const visible = clear(n, wanted, 1.13, 1)
@@ -780,6 +792,13 @@ export class World {
     const { target, end } = this.trace(n, origin, dir, 35)
     if (target && target !== wanted && target.id !== wanted.vehicle) {
       this.moveNpc(n, heading + PI / 2, 1.8, dt, 'walk')
+      return true
+    }
+    if (target === wanted && !wanted.vehicle && d < 1.7) {
+      action(n, 'angry', true)
+      this.shot(n, 0, origin, end)
+      this.hurt(wanted, n.role === 'swat' ? 16 : 10, n, heading, true)
+      m.cooldown = .85
       return true
     }
     action(n, 'shoot', true)
@@ -827,7 +846,7 @@ export class World {
     }
     if (m.car) {
       const v = this.vehicles.find(v => v.id === m.car)
-      if (v.hp && !v._.owner && !v.seats[m.seat] && abs(v.speed) < 1) {
+      if (v.hp && !v.roll && !v._.owner && !v.seats[m.seat] && abs(v.speed) < 1 && (!m.seat || v.seats[0])) {
         if (distance(n, v) < 3 && clear(n, v)) this.board(n, v, m.seat)
         else this.moveNpc(n, angle(n, v), 2.1, dt, 'walk')
         return
@@ -838,20 +857,29 @@ export class World {
 
   autopilot(v, driver, dt) {
     const m = v._
-    const emergency = cop(driver) && nearest(v, this.players.values(), 160, p => p.wanted >= (driver.role === 'swat' ? 4 : 2))
+    const emergency = cop(driver) && nearest(v, this.players.values(), 160, p => p.hp && p.wanted &&
+      (p.wanted >= (driver.role === 'swat' ? 4 : 2) || v.seats.some(id => this.find(id)?._.attacker === p.id)))
     let goal = m.path[m.next]
     let speed = v.kind === 'bike' ? 7 : 8.5
     v.siren = !!emergency
     if (emergency) {
-      const target = emergency
-      const d = distance(v, target)
-      if ((d < 12 && !target.vehicle) || m.blocked > 1.5 || d < 5) {
+      const d = distance(v, emergency)
+      if ((d < 12 && !emergency.vehicle) || m.blocked > 1.5 || d < 5) {
         v.speed = 0
         for (const id of v.seats) {
           const a = this.find(id)
           if (a && cop(a)) this.leave(a)
         }
         return
+      }
+      // At high alert, cut across the suspect's route instead of following the bumper.
+      let target = emergency
+      if (emergency.wanted >= 4 && d > 10) {
+        const move = emergency._.input
+        const bearing = emergency.vehicle ? emergency.yaw : atan2(move.x || 0, move.z || 0)
+        const lead = emergency.speed * min(d / 18, emergency.wanted === 5 ? 1.8 : 1)
+        target = { x: clamp(emergency.x + sin(bearing) * lead, bounds.minX + 3, bounds.maxX - 3),
+          z: clamp(emergency.z + cos(bearing) * lead, bounds.minZ + 3, bounds.maxZ - 3), y: emergency.y }
       }
       // Route to the next street crossing where direct visibility is blocked.
       if (clear(v, target)) goal = target
@@ -862,16 +890,35 @@ export class World {
         else if (abs(v.z - z) > 5) goal = { x, z: z + (abs(dz) > 24 ? 48 * Math.sign(dz) : 0) }
         else goal = abs(dx) > abs(dz) ? { x: x + 48 * Math.sign(dx), z } : { x, z: z + 48 * Math.sign(dz) }
       }
-      speed = min(25, d * .8 + 4)
+      speed = min(18 + 2.5 * emergency.wanted, d * .8 + 4)
+    } else if (m.blocked > 2) {
+      // Back out of a jam before moving toward the passing lane.
+      const x = Math.round(v.x / 48) * 48 - v.x, z = Math.round(v.z / 48) * 48 - v.z
+      const side = Math.sign(x * cos(v.yaw) - z * sin(v.yaw)) || 1
+      m.detour = { x: v.x + 4 * cos(v.yaw) * side, z: v.z - 4 * sin(v.yaw) * side }
+      m.backing = 1.1
+      m.blocked = 0
+    } else if (m.detour) {
+      goal = m.detour
+      speed = 4
+      if (distance(v, goal) < 1.5) m.detour = null
     } else if (distance(v, goal) < (v.kind === 'bike' ? 1.3 : 1.7)) {
       m.next = (m.next + 1) % m.path.length
       goal = m.path[m.next]
+    }
+    if (m.backing > 0 && !emergency) {
+      m.backing = down(m.backing, dt)
+      v.speed = -3
+      return
     }
     const turn = wrap(angle(v, goal) - v.yaw)
     if (abs(turn) > .5) speed *= .52
     v.yaw = wrap(v.yaw + clamp(turn, -dt * 2.7, dt * 2.7))
     v.speed += clamp(speed - v.speed, -dt * 16, dt * 6)
-    if (!emergency && this.actors.some(a => !a.vehicle && a.hp && distance(v, a) < 5 && cos(angle(v, a) - v.yaw) > .92)) v.speed = 0
+    if (!emergency && this.actors.some(a => !a.vehicle && a.hp && distance(v, a) < 5 && cos(angle(v, a) - v.yaw) > .92)) {
+      v.speed = 0
+      m.blocked = (m.blocked || 0) + dt
+    }
   }
 
   carStep(v, dt) {
@@ -880,8 +927,13 @@ export class World {
       v.respawn = down(v.respawn, dt)
       if (v.respawn || nearest(m.home, this.actors, 3, a => a.hp) ||
           this.vehicles.some(u => u !== v && carsTouch({ ...v, ...m.home }, u))) return
-      Object.assign(v, { x: m.home.x, y: ground(m.home.x, m.home.z), z: m.home.z, yaw: m.home.yaw, hp: stats.hp, speed: 0 })
-      Object.assign(m, { owner: null, next: m.home.next, abandoned: 0, drift: 0, blocked: 0 })
+      Object.assign(v, { x: m.home.x, y: ground(m.home.x, m.home.z), z: m.home.z, yaw: m.home.yaw, hp: stats.hp, speed: 0, roll: 0 })
+      Object.assign(m, { owner: null, next: m.home.next, abandoned: 0, drift: 0, blocked: 0, detour: null, backing: 0 })
+    }
+    if (v.roll) {
+      v.roll = Math.sign(v.roll) * min(PI, abs(v.roll) + dt * 4)
+      m.abandoned += dt
+      return
     }
     m.crash = down(m.crash, dt)
     const old = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
@@ -931,6 +983,14 @@ export class World {
             this.dent(obstacle, damage, driver)
           }
           this.dent(v, damage, driver)
+          if (v.hp && driver && !driver.role && v.kind !== 'bike' && abs(v.speed) >= 20) {
+            v.roll = Math.sign(m.drift || v.speed) * .01
+            v.speed = m.drift = 0
+            v.siren = false
+            for (const id of v.seats) if (id) this.leave(this.find(id))
+            this.notice(driver.id, '車輛翻覆，靠近後按 V 扶正')
+            return
+          }
           for (const id of v.seats) {
             const a = this.find(id)
             if (a) {
@@ -991,7 +1051,7 @@ export class World {
     Object.assign(m, { vy: 0, fear: 0, wait: 0, cooldown: 0, next: pos.next ?? 0, turn: 0 })
     if (m.car) {
       const v = this.vehicles.find(v => v.id === m.car)
-      if (!v.seats[m.seat] && v.hp && !v._.owner) return this.board(a, v, m.seat)
+      if (!v.seats[m.seat] && v.hp && !v.roll && !v._.owner) return this.board(a, v, m.seat)
       const sidewalk = nearest(pos, walks.flat(), Infinity)
       a.x = sidewalk.x
       a.z = sidewalk.z

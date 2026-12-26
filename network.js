@@ -1,7 +1,7 @@
 import { WebSocketServer, WebSocket } from 'ws'
 import { randomBytes,randomInt } from 'node:crypto'
 import { World } from './sim.js'
-import { groups,delta } from './public/sync.js'
+import { groups,delta,stepSeconds,ticksPerPacket } from './public/sync.js'
 
 const id=()=>randomBytes(16).toString('hex')
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -96,8 +96,8 @@ export function multiplayer(server){
         if(now-r.emptySince>20000)rooms.delete(r.code)
         continue
       }
-      r.world.step(1/30)
-      if(++r.frame%2) continue
+      r.world.step(stepSeconds)
+      if(++r.frame%ticksPerPacket) continue
       const state=r.world.snapshot()
       // Preserve the last sent inventory and seats when the simulation mutates them in place.
       for(const p of state.players)p.inventory=p.inventory.map(slot=>slot&&{...slot})
@@ -122,7 +122,7 @@ export function multiplayer(server){
   const timer=setInterval(()=>{
     const now=performance.now()
     next=Math.max(next,now-100)
-    while(next<=now){tick();next+=1000/30}
+    while(next<=now){tick();next+=1000*stepSeconds}
   },10)
   server.on('close',()=>{clearInterval(timer);clearInterval(heartbeat);wss.close()})
   return wss

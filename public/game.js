@@ -37,7 +37,7 @@ function showMenu(reason=''){
   joining=room=me=null
   $('menu').hidden=false;$('hud').hidden=true
   $('messages').replaceChildren();$('banner').textContent=''
-  error.textContent=reason;busy(false);resetInput()
+  error.textContent=reason;busy(false);resetInput();ambience(null,null,0,false,0)
 }
 function send(packet){
   if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(packet))
@@ -104,12 +104,13 @@ function connect(){
     const gap=hypot(pos.x-me.x,pos.z-me.z)
     if(msg.full||!prev||gap>2.3||me.vehicle||!me.hp){
       pos.x=me.x;pos.z=me.z
-      if(msg.full){view.yaw=me.yaw;view.pitch=-.09}
+      if(msg.full||view.wasDead&&!me.respawn){view.yaw=me.yaw;view.pitch=-.09}
     }else{
       const k=gap>.55?.64:.32
       pos.x+=(me.x-pos.x)*k;pos.z+=(me.z-pos.z)*k
     }
     pos.y=me.y
+    view.wasDead=!me.hp
     if(msg.full){
       $('hud').hidden=false;$('menu').hidden=true;error.textContent=''
       canvas.focus({preventScroll:true})
@@ -185,7 +186,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='KeyI')copyInvite()
   if(e.code==='KeyE'){
     const shop=nearby(me,state.shops,3.3)
-    if(shop&&!nearby(me,state.items,2))store(shop,me,act)
+    if(shop&&!shop.robber&&state.npcs.get(shop.clerk)?.hp&&!nearby(me,state.items,2))store(shop,act)
     else act('use')
   }
   if(e.code==='KeyF')act('enter',e.shiftKey?'steal':undefined)
@@ -228,6 +229,11 @@ document.addEventListener('mousemove',e=>{
   latest=performance.now()
 })
 function predict(dt,t){
+  if(!panel.open){
+    const turn=+held('ArrowLeft')-held('ArrowRight')
+    if(turn){view.yaw+=turn*dt*1.7;latest=t}
+    view.pitch=max(-1.18,min(.97,view.pitch+(+held('ArrowUp')-held('ArrowDown'))*dt*.94))
+  }
   const v=state.vehicles.get(me.vehicle)
   if(v){
     if(t-latest>900)view.yaw+=Math.atan2(sin(v.yaw-view.yaw),cos(v.yaw-view.yaw))*(1-Math.exp(-4*dt))

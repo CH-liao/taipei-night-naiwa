@@ -1,4 +1,6 @@
 export const groups=['players','npcs','vehicles','items','shops','projectiles']
+export const ticksPerPacket=2,stepSeconds=1/30
+const interval=ticksPerPacket*stepSeconds
 export function delta(frame,prior){
   const packet={events:frame.events}
   for(const key of groups){
@@ -9,6 +11,8 @@ export function delta(frame,prior){
       if(!b){patches.push(a);continue}
       const changed={id:a.id}
       for(const k in a){
+        // The simulation advances action time uniformly between transitions.
+        if(k==='age'&&Math.abs(a.age-b.age-interval)<1e-6)continue
         if(a[k]===b[k] || (typeof a[k]==='object'&&JSON.stringify(a[k])===JSON.stringify(b[k]))) continue
         changed[k]=a[k]
       }
@@ -22,6 +26,7 @@ export function delta(frame,prior){
 export function unpack(packet,state){
   for(const key of groups){
     if(packet.full) state[key]=new Map()
+    else if(key==='players'||key==='npcs')for(const actor of state[key].values())actor.age+=interval
     for(const a of packet[key]??[]){
       if(a.removed) state[key].delete(a.id)
       else state[key].set(a.id,Object.assign(state[key].get(a.id)??{},a))

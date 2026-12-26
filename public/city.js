@@ -26,9 +26,9 @@ function texture(ctx) {
   return map
 }
 
-// Both hanging blades and storefronts share a single sign atlas.
+// Storefronts, hanging signs, shop decals and rolling shutters share a single atlas.
 function signAtlas() {
-  const c = canvas(2048, 1024)
+  const c = canvas(2048, 1536)
   const font = ' "Microsoft JhengHei", "Noto Sans TC", sans-serif'
   c.textAlign = 'center'
   c.textBaseline = 'middle'
@@ -63,6 +63,83 @@ function signAtlas() {
     chars.forEach((v, j) => c.fillText(v, 64, 30 + (j + .5) * 452 / chars.length, 94))
     c.restore()
   }
+  const ads = [
+    ['冷泡茶', 'COLD BREW', '#14555d', '#5cffe1'],
+    ['鮪魚飯糰', 'FRESH DAILY', '#98364b', '#ffda72'],
+    ['防護裝備', 'ARMOR', '#283154', '#99e9ff'],
+    ['彈藥補給', 'AMMO', '#4e3140', '#ff995c']
+  ]
+  ads.forEach(([title, brand, bg, accent], i) => {
+    c.save()
+    c.translate(192 + i*384, 1024)
+    c.fillStyle = bg
+    c.fillRect(-192,0,384,512)
+    c.strokeStyle = c.fillStyle = accent
+    c.lineWidth = 6
+    c.strokeRect(-174,18,348,476)
+    c.font = '900 34px' + font
+    c.fillText(brand,0,66)
+    c.fillStyle = '#fff3db'
+    c.font = '900 73px' + font
+    c.fillText(title,0,418)
+    c.translate(0,231)
+    c.rotate(-.12)
+    c.beginPath()
+    c.arc(0,0,117,0,2*PI)
+    c.fillStyle = accent
+    c.fill()
+    c.fillStyle = '#fff4df'
+    if (i === 0) {
+      c.fillRect(-20,-126,16,60)
+      c.fillRect(-71,-76,142,14)
+      c.fillRect(-57,-55,114,133)
+      c.fillStyle = bg
+      c.fillRect(-57,-18,114,55)
+    } else if (i === 1) {
+      c.beginPath()
+      c.moveTo(0,-81)
+      c.lineTo(82,47)
+      c.lineTo(-82,47)
+      c.closePath()
+      c.lineJoin = 'round'
+      c.lineWidth = 32
+      c.strokeStyle = c.fillStyle
+      c.stroke()
+      c.fill()
+      c.fillStyle = '#142733'
+      c.fillRect(-30,-4,60,67)
+    } else if (i === 2) {
+      c.fillStyle = bg
+      c.beginPath()
+      c.moveTo(0,-94)
+      c.lineTo(80,-59)
+      c.lineTo(67,42)
+      c.lineTo(0,97)
+      c.lineTo(-67,42)
+      c.lineTo(-80,-59)
+      c.fill()
+      c.fillStyle = '#fff4df'
+      c.fillRect(-12,-44,24,82)
+      c.fillRect(-41,-15,82,24)
+    } else {
+      for (const dx of [-65,0,65]) {
+        c.fillStyle = bg
+        c.fillRect(dx-23,-64,46,113)
+        c.fillRect(dx-24,55,48,13)
+        c.fillStyle = '#fff4df'
+        c.fillRect(dx-16,-80,32,24)
+      }
+    }
+    c.restore()
+  })
+  c.fillStyle = '#292c46'
+  c.fillRect(1536,1024,512,512)
+  for (let y=1024; y<1536; y+=20) {
+    c.fillStyle = '#3b415d'
+    c.fillRect(1536,y,512,16)
+    c.fillStyle = '#576481'
+    c.fillRect(1536,y,512,3)
+  }
   return texture(c)
 }
 
@@ -78,16 +155,27 @@ function streetTiles(random) {
       ctx.fillRect(random() * width, random() * height, 1 + random() * 4, 1 + random())
     }
   }
-  grain(slab, '#41405a')
-  for (let i = 0; i < 256; i += 64) {
-    slab.fillStyle = '#20243b'
-    slab.fillRect(i, 0, 2, 256)
-    slab.fillRect(0, i, 256, 2)
-    slab.fillStyle = '#64607a'
-    slab.fillRect(i + 2, 0, 1, 256)
-    slab.fillRect(0, i + 2, 256, 1)
+  grain(slab, '#15192e')
+  const pavers = ['#383d5a', '#41445d', '#454160', '#333654', '#334365']
+  for (let row=0; row<8; row++) {
+    for (let x=(row%2)*32-64; x<256; x+=64) {
+      const y = row*32
+      slab.fillStyle = pavers[Math.floor(random()*pavers.length)] + 'dd'
+      slab.fillRect(x,y,62,30)
+      slab.fillStyle = '#9dbfff42'
+      slab.fillRect(x,y,62,1)
+      slab.fillRect(x,y,1,30)
+    }
   }
-  grain(road, '#22263d')
+  grain(road, '#191e34')
+  for (const x of [66,124,237,295]) {
+    const rubber = road.createLinearGradient(x-18,0,x+18,0)
+    rubber.addColorStop(0,'#07091300')
+    rubber.addColorStop(.5,'#07091370')
+    rubber.addColorStop(1,'#07091300')
+    road.fillStyle = rubber
+    road.fillRect(x-18,0,36,1024)
+  }
   for (const inverted of [false, true]) {
     road.save()
     if (inverted) {
@@ -130,6 +218,11 @@ export function buildCity(scene, renderer) {
   const rim = new T.DirectionalLight(0x72dfff, 1.4)
   rim.position.set(-4, 3, -7)
   scene.add(key, rim, new T.HemisphereLight(0xfffaff, 0x8775ab, 1.48))
+  for (const shop of shops.slice(0,2)) {
+    const light = new T.PointLight(shopSigns[shop.type === 'food' ? 0 : 1][2], 8, 9)
+    light.position.set(shop.x, 2.74, shop.z + 4.02)
+    scene.add(light)
+  }
   const skyGeo = new T.SphereGeometry(155, 32, 32)
   const skyColors = []
   const skyPos = skyGeo.getAttribute('position')
@@ -169,8 +262,9 @@ export function buildCity(scene, renderer) {
   const leaf = batch(new T.IcosahedronGeometry(.5), diffuse)
   const [roadMap, floorMap] = streetTiles(random)
   for (const map of [roadMap, floorMap]) map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
-  const asphalt = batch(quad, new T.MeshBasicMaterial({ map: roadMap }))
-  batch(quad, new T.MeshBasicMaterial({ map: floorMap }))(0xffffff, 0, -.014, 0, 214, 214, 1, 0, -quarter)
+  const asphalt = batch(quad, new T.MeshPhongMaterial({ map: roadMap, specular:0x474b65, shininess:38 }))
+  const pavement = batch(quad, new T.MeshPhongMaterial({ map: floorMap, specular:0x3a4366, shininess:24 }))
+  pavement(0xffffff, 0, -.014, 0, 214, 214, 1, 0, -quarter)
   const halo = canvas(128, 128)
   const gradient = halo.createRadialGradient(64, 64, 0, 64, 64, 64)
   for (const [p, a] of [[0, .55], [.23, .24], [.52, .08], [1, 0]]) gradient.addColorStop(p, 'rgba(255,255,255,' + a + ')')
@@ -180,21 +274,49 @@ export function buildCity(scene, renderer) {
     map: texture(halo), transparent: true, depthWrite: false, blending: T.AdditiveBlending
   }))
   const pool = (color, x, z, w, d, yaw = 0) => bloom(color, x, .008, z, w, d, 1, yaw, -quarter)
+  // Break long neon highlights into short strokes like ripples in rainwater.
+  const sheen = canvas(128, 512)
+  for (let i=0; i<1100; i++) {
+    const y = random()*512, dx = (random()-.5)*58
+    const intensity = Math.sin(y*PI/512)**2 * (1 - Math.abs(dx)/29)
+    const w = 1+random()**2*59
+    sheen.fillStyle = 'rgba(255,255,255,' + intensity * .74 + ')'
+    sheen.fillRect(64+dx-w/2,y,w,1+random()*3)
+  }
+  const shimmer = batch(quad,new T.MeshBasicMaterial({
+    map:texture(sheen), transparent:true, depthWrite:false, blending:T.AdditiveBlending
+  }))
+  const glint = (color,x,z,w,d,yaw=0) => shimmer(color,x,.01,z,w,d,1,yaw,-quarter)
   const positions = [], uvs = []
-  function sign(i, x, y, z, w, h, yaw, vertical = false) {
-    const u = vertical ? i / 16 : i % 4 / 4
-    const v = vertical ? .5 : 1 - Math.floor(i / 4) / 8
-    const du = vertical ? 1 / 16 : 1 / 4
-    const dv = vertical ? .5 : 1 / 8
+  function panel(x,y,z,w,h,yaw,u,v,du,dv) {
     for (const [a, b] of [[0,1],[1,1],[1,0],[0,1],[1,0],[0,0]]) {
       positions.push(x + cos(yaw) * (a - .5) * w, y + (.5 - b) * h, z - sin(yaw) * (a - .5) * w)
-      uvs.push(u + .001 + a * (du - .002), v - .002 - b * (dv - .004))
+      uvs.push((u + 2 + a * (du-4))/2048, 1 - (v + 2 + b * (dv-4))/1536)
     }
+  }
+  function sign(i, x, y, z, w, h, yaw, vertical = false) {
+    if (vertical) panel(x,y,z,w,h,yaw,i*128,512,128,512)
+    else panel(x,y,z,w,h,yaw,(i%4)*512,Math.floor(i/4)*128,512,128)
     bloom(shopSigns[i][2], x + .04 * sin(yaw), y, z + .04 * cos(yaw), w * 1.75, h * 1.9, 1, yaw)
   }
 
   function skyline(x, z, w, d, h, tint) {
     box(tint, x, h/2, z, w, h, d)
+    const accent = [0x70cffb,coral,0xfeba75,0x917cff][Math.floor(h)%4]
+    if (h > 20) {
+      const front = Math.abs(z) === 120
+      const px = x - (front ? 0 : Math.sign(x)*w/2)
+      const pz = z - (front ? Math.sign(z)*d/2 : 0)
+      bulb(accent, x, h, z, w+.2, .19, d+.2)
+      box(tint, x, h+1.35, z, w*.74, 2.7, d*.74)
+      for (const a of [-.4,.4]) {
+        bulb(accent, px+(front ? w*a : 0), h*.65, pz+(front ? 0 : d*a), .29, h*.7, .29)
+      }
+      if (h>32) {
+        box(0x454461,x,h+5,z,.17,5,.17)
+        lantern(coral,x,h+7.5,z,.49,.49,.49)
+      }
+    }
     for (let y = 4; y < h; y += 3) {
       const r = random()
       bulb(r < .25 ? 0x81b1dc : r < .4 ? 0xe29f8a : 0x374469, x, y, z, w + .08, .32, d + .08)
@@ -212,7 +334,8 @@ export function buildCity(scene, renderer) {
   for (let j = 0; j < 8; j++) {
     const y = 15.5 + j * 5
     tower(0x156386, 5, y, -116, 1, 1, 1, PI / 4)
-    bulb(0x47fff9, 5, y + 2.29, -116, 12.4, .34, 12.4)
+    bulb([0x47fff9,0x5fdcff,0x9890ff,0xff81ba][Math.floor(j/2)], 5, y + 2.29, -116, 12.4, .34, 12.4)
+    for (const dy of [-1.6,-.48,.69]) bulb(0x63b6da, 5, y+dy, -116, 11.4+dy*.43, .12, 11.4+dy*.43)
     for (const side of [-1,1]) {
       bulb(0xffc769, 5 + 4.5 * side, y, -110.2, .24, 4.9, 1)
       bulb(0x9acbff, 5 + 5.8 * side, y, -116, .95, 4.9, .27)
@@ -245,6 +368,11 @@ export function buildCity(scene, renderer) {
       for (let j = -2; j <= 2; j++) {
         const px = width * j * .19
         detail(bulb, old ? 0xb4754e : modern ? 0x4d84a8 : 0x986681, px, 1.47, .17, width * .17, 2.32, .03)
+        if (j === 0 || (!modern && index%3 === j)) {
+          panel(X+px*v+.19*u,1.47,Z-px*u+.19*v,width*.17,2.32,yaw,1536,1024,512,512)
+        } else if (j === -1 && !old) {
+          sign(signId, X+px*v+.21*u, 1.36, Z-px*u+.21*v, .49, 1.61, yaw, true)
+        }
         detail(box, 0x191f39, px, 2.13, .2, width * .19, .08, .06)
         detail(bulb, color, px, 2.54, .2, width * .145, .05, .06)
         if (old) {
@@ -268,7 +396,7 @@ export function buildCity(scene, renderer) {
       if (!modern) {
         for (let j = 0; j < 3; j++) {
           const a = (random() - .5) * width
-          pool(color, X + 7.8*u + a*v, Z + 7.8*v - a*u, .2 + random() * .9, 5 + random() * 6, yaw)
+          glint(color, X + 7.8*u + a*v, Z + 7.8*v - a*u, .64 + random() * 1.6, 5 + random() * 6, yaw)
         }
       }
     }
@@ -309,6 +437,12 @@ export function buildCity(scene, renderer) {
     const sz = z - 48 * Math.round(z/48)
     facade(b, sz < 0 ? 0 : 2, i)
     facade(b, sx < 0 ? 1 : 3, i + 2)
+    for (const yaw of [sz < 0 ? PI : 0, sx < 0 ? -quarter : quarter]) {
+      const X = x+sin(yaw)*(w/2+.02), Z = z+cos(yaw)*(d/2+.02)
+      panel(X,1.29,Z,3.83,2.58,yaw,1536,1024,512,512)
+      bulb(old ? gold : 0xabcaff,X,2.75,Z,2.9,.077,.22,yaw)
+      pool(old ? gold : 0x7f9cd5,X+sin(yaw),Z+cos(yaw),4.5,4.5)
+    }
     box(old ? 0x553040 : 0x2a2c48, x, h + .13, z, w + .35, .28, d + .35)
     if (old) {
       for (const s of [-1,1]) box(0x784442, x, h + .8, z + s*d*.25, w + .8, .29, d*.58, 0, s*.25)
@@ -327,27 +461,55 @@ export function buildCity(scene, renderer) {
     box(0x373954, x, h/2 + 4, z-1, 10, h, 9)
     facade({x, z:z-1, w:10, d:9, h}, 0, i, 4)
     facade({x, z:z-1, w:10, d:9, h}, food ? 3 : 1, i+1, 4)
-    box(food ? 0x898397 : 0x686579, x, -.03, z-1, 10, .06, 9)
+    box(food ? 0x8e8ca9 : 0x504e6c, x, -.03, z-1, 10, .06, 9)
+    box(0x1b2542,x,.004,z+3.45,3.72,.008,1.16)
+    bulb(color,x,.012,z+3.89,3.4,.006,.038)
     interiors[id].forEach(({ x, z, w, h, d }, j) => {
       if (j === 3 || j === 4) glass(0xffffff, x, h/2, z, w, h, d)
       else box(j === 5 ? 0x28334a : food ? 0x686b83 : 0x2b3144, x, h/2, z, w, h, d)
     })
     box(0xe1d7c8, x, .794, z+.85, 3.6, .055, .63)
     bulb(color, x, .63, z+1.135, 3.5, .09, .03)
+    bulb(color, x, .095, z+1.135, 3.5, .035, .03)
+    sign(i,x,.362,z+1.14,1.83,.41,0)
+    for (let k=0; k<3; k++) {
+      const px = x-1.5+k*.22
+      if (food) {
+        disk([coral,gold,aqua][k],px,.949,z+.86,.15,.24,.15)
+        disk(pearl,px,1.08,z+.86,.16,.024,.16)
+      } else box(0x857a4c,px,.925,z+.86,.195,.18,.26)
+    }
     box(0x162238, x+1, .965, z+.85, .52, .32, .24)
     bulb(aqua, x+1, .995, z+.98, .39, .13, .02)
     sign(i, x, 1.97, z-5.18, 5.85, 1.65, 0)
+    box(0x172841,x,1.97,z-5.2,6,1.77,.026)
+    for (const y of [.29,3.37]) bulb(color,x,y,z-5.16,9.5,.055,.04)
     for (const side of [-1,1]) {
-      box(0x16314d, x+side*2, 1.6, z+3.44, .1, 3.2, .17)
+      const poster = 2*i+(side>0 ? 1 : 0)
+      panel(x+side*3.86,1.87,z+3.53,.95,1.27,0,384*poster,1024,384,512)
+      panel(x+side*3.77,1.97,z-5.16,1.23,1.64,0,384*poster,1024,384,512)
+      box(0x16314d, x+side*2, 1.6, z+3.44, .115, 3.2, .17)
+      box(0x192b46, x+side*3.5, .267, z+3.48, 3, .534, .042)
+      box(0x283956, x+side*4.84, 1.5, z+3.52, .32, 3, .09)
+      bulb(color,x+side*4.84,1.57,z+3.58,.045,2.59,.025)
+      bulb(food ? gold : pearl,x+side*3.5,1.008,z+3.513,3,.038,.029)
+      for (const y of [.71,1.74]) box(pearl, x+side*2, y, z+3.54,.086,.1,.052)
       for (const y of [.19, 1.12, 2.75]) bulb(y < 2 ? color : pearl, x+side*3.5, y, z+3.51, 3, .085, .03)
       bulb(pearl, x+side*2.2, 3.87, z-1, .44, .14, 7)
       pool(color, x+side*2.3, z+3.15, 4, 5)
+      box(0x233454,x+side*5.015,.76,z-1,.03,1.52,9)
+      bulb(color,x+side*5.039,1.46,z-1,.028,.073,9)
+      bulb(food ? gold : pearl,x+side*5.039,.25,z-1,.028,.044,9)
+      for (const dz of [-4.62,2.67]) {
+        panel(x+side*5.04,1.98,z+dz,.95,1.27,side*quarter,384*poster,1024,384,512)
+      }
       if (food) {
         for (let row = 0; row < 4; row++) {
           box(0xcec7be, x+side*4.05, .47 + row*.45, z-1.5, .5, .06, 6)
           for (let j=0; j<12; j++) {
             const label = [coral,aqua,gold,0xceb3fa][(row*3 + Math.floor(j/3))%4]
-            box(label, x+side*3.99, .67 + row*.45, z-4.18+j*.48, .29,.31,.32)
+            if (row%2) disk(label,x+side*3.99,.67+row*.45,z-4.18+j*.48,.277,.32,.277)
+            else box(label, x+side*3.99, .67 + row*.45, z-4.18+j*.48, .29,.31,.32)
           }
         }
       } else {
@@ -369,7 +531,11 @@ export function buildCity(scene, renderer) {
     sign(i, bladeX, 4.82, z+4.76, 1.07, 4.4, 0, true)
     sign(i, x+(food ? -5.02 : 5.02), 2.4, z-.08, 5.8, 1.45, food ? -quarter : quarter)
     pool(color, x, z + 5.6, 11, 6.5)
-    for (const offset of [-3.8, -.5, 2.7]) pool(color, x+offset, z+9.8, 1.2, 11)
+    pool(color,bladeX,z+6.32,5.1,5.2)
+    pool(food ? coral : gold,x-6.1,z+2.83,4.8,4.1)
+    for (const offset of [-4.6, -3.8, -.5, 2.7, 4.4]) {
+      glint(offset === -3.8 ? gold : color, x+offset, z+8.55, 1.8, 11)
+    }
   }
 
   const signals = []
@@ -398,6 +564,7 @@ export function buildCity(scene, renderer) {
       bulb(pearl, px, 5.65, pz, .92, .12, .46)
       bloom(gold, px, 5.61, pz, 3.6, 3.6, 1)
       pool(0xf3aa62, px, pz, 7, 9)
+      glint(gold, px-(dx===24 ? 0 : 1.5), pz-(dz===24 ? 0 : 1.5), 2.2, 13, dx===24 ? quarter : 0)
     }
   }
   const lamps = new T.InstancedMesh(new T.SphereGeometry(.5, 6, 5), lit, signals.length / 2)

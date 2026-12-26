@@ -14,6 +14,8 @@ export function frogPose(s) {
   const age = max(0, s.age ?? 1), t = age + (Number(s.variant) || 0) * 1.73
   const seated = s.vehicle != null || a === 'drive' || a === 'ride'
   const bike = s.kind === 'bike' || (!s.kind && a === 'ride')
+  const passenger = s.seat > 0 || (s.seat !== 0 && s.role === 'passenger')
+  const door = passenger ? 1 : -1
   const entering = a === 'enter' ? 1 - ease(age / .38) : 0
   const exiting = a === 'exit' ? 1 - ease(age / .32) : 0
   const fast = a === 'run' || a === 'flee', walking = fast || a === 'walk'
@@ -31,17 +33,17 @@ export function frogPose(s) {
   const impact = (s.impact || 0) - (s.yaw || 0)
   const bounce = walking ? abs(cos(phase)) * (fast ? .049 : .027) : 0
   const duck = seated ? .29 : squat + fall * .322
-  const lean = (seated ? (bike ? .14 : -.025) : fast ? .18 : a === 'point' ? .13 :
+  const lean = (seated ? (bike ? .14 : -.025) - (passenger ? .081 : 0) : fast ? .18 : a === 'point' ? .13 :
     a === 'laugh' ? -.23 : angry || arms ? .08 : scared ? -.12 : sit ? .09 : 0)
   const pose = {
-    x: stride * .036 + (scared ? .012 * sin(t * 39) : 0) + entering * (s.seat ? .3 : -.3),
-    y: lift + bounce - duck + quake * .016 - entering * .09,
-    z: -fall * .15 - (scared ? .06 : 0),
+    x: stride * .036 + (scared ? .012 * sin(t * 39) : 0) + door * (.31 * entering - .137 * exiting),
+    y: lift + bounce - duck + quake * .016 - entering * .09 + .004 * sin(t * 2.8),
+    z: -fall * .15 - (scared ? .06 : 0) - (seated && passenger ? .022 : 0),
     lean: lean + .21 * (entering + exiting) - fall * 1.57 + quake * .04 - hit * .26 * cos(impact),
     tilt: (a === 'chin' ? -.22 : a === 'tilt' ? .16 : stride * -.078) - hit * .25 * sin(impact),
     nod: laugh ? -.18 + quake * .07 : scared ? -.13 : arms ? .055 : .029 * sin(t * 2.1),
     roll: a === 'chin' ? -.28 : a === 'tilt' ? .26 : a === 'cheeks' ? .16 : .022 * sin(t * 2.7),
-    turn: max(-.63, min(.63, (s.look || 0) + (scared ? .36 * sin(age * 10) :
+    turn: max(-.63, min(.63, (s.look || 0) + (seated && passenger ? .21 : 0) + (scared ? .36 * sin(age * 10) :
       !walking && !arms && !laugh ? .16 * sin(t * 1.4) : 0))),
     belly: 1 + .014 * sin(t * 2.6) + quake * .05 + abs(stride) * .022,
     laugh: +laugh, scared: +scared, angry: +(angry || arms), hit, fall,
@@ -52,10 +54,17 @@ export function frogPose(s) {
     const step = stride * d, offGround = walking ? max(0, d * cos(phase)) : 0
     const forward = step * (fast ? .205 : .143)
     const hip = torsoPoint(pose, [d * .166, .455, 0])
-    const foot = seated ? [d * (bike ? .27 : .165), bike ? -.19 : -.118, bike ? .175 : .344] :
+    const foot = seated ? [d * (bike ? .27 : .165), bike ? -.19 : -.118, (bike ? .175 : .344) - (passenger ? .07 : 0)] :
       [d * (.173 + squat * .22), .044 + offGround * (fast ? .145 : .083) + lift * 1.3, forward + squat * .38]
     const knee = seated ? [d * (bike ? .285 : .18), .135, .304] :
       [d * (.169 + squat * .46), .235 + (foot[1] - .044) * .65 - squat * .26, .022 + forward * .56 + squat * .99]
+    if (entering || exiting) {
+      const step = entering || exiting
+      knee[0] += door * (.19 * entering - .079 * exiting)
+      foot[0] += door * (.24 * entering - .024 * exiting)
+      if (d === door) foot[2] -= step * .158
+      else foot[1] += step * .098
+    }
     if (fall) {
       const ankle = torsoPoint(pose, [d * .195, .044, -.24])
       const thigh = torsoPoint(pose, [d * .214, .24, -.11])
@@ -69,9 +78,21 @@ export function frogPose(s) {
     let pitch = 1.34, yaw = -.3
     if (seated) {
       elbow = [.39, .793, .186]
-      palm = s.seat > 0 ? [.237, .66, .332] : bike ? [.27, 1.003, .453] : [.18, .988, .458]
-      pitch = s.seat > 0 ? .55 : -.1
-      yaw = s.seat > 0 ? -1.25 : -.39
+      if (passenger) {
+        palm = bike ? [.355, .701, .336] : [.168, .644, .416]
+        pitch = bike ? .22 : .34
+        yaw = bike ? -.35 : -1.26
+      } else {
+        palm = bike ? [.27, 1.003, .453] : [.18, .988, .458]
+        pitch = -.1
+        yaw = -.39
+      }
+      if (entering && d === door) {
+        palm[0] += entering * .17
+        palm[1] += entering * .142
+        palm[2] -= entering * .263
+        pitch -= entering * .85
+      }
     } else if (a === 'chin' && d > 0 || a === 'cheeks') {
       elbow = [.347, .856, .34]
       palm = [.203, 1.18, .203]
@@ -135,24 +156,29 @@ export function torsoPoint(p, [x, y, z], head = false) {
 export function frogParts(state) {
   const p = frogPose(state), parts = []
   function add(part, [x, y, z], rx, ry, rz) { parts.push({ x, y, z, rx, ry, rz, part }) }
-  add('head', torsoPoint(p, [0, 1.313, .05], true), .219, .237, .222)
+  add('head', torsoPoint(p, [0, 1.313, .05], true), .222, .239, .224)
   add('body', torsoPoint(p, [0, .995, .016]), .31, .304, .299)
   add('body', torsoPoint(p, [0, .69, .04]), .422, .391, .395 * p.belly)
   for (const side of p.sides) {
     const { hip, knee, foot, elbow, palm, side: d, pitch, yaw, ankle } = side
+    add('head', torsoPoint(p, [d * .112, 1.399, .236], true), .054, .056, .039)
     add('leg', hip.map((v, i) => mix(v, knee[i], .56)), .123, .149, .145)
     add('leg', knee, .109, .11, .109)
     add('leg', knee.map((v, i) => mix(v, foot[i], .43)), .079, .123, .099)
-    add('leg', [foot[0] + d * .01, foot[1] - .056 * sin(ankle), foot[2] + .056], .087, .049, .146)
+    const shoe = (y,z) => rotate([0,y,z], ankle, 0, d * .135).map((v,i) => foot[i]+v)
+    add('leg', shoe(0,.038), .086, .046 + .09 * abs(sin(ankle)), .135 - .09 * sin(ankle) ** 2)
+    add('leg', shoe(-.013,.137), .078, .033 + .025 * abs(sin(ankle)), .058)
     const shoulder = [d * .282, .959, .039]
     add('arm', torsoPoint(p, shoulder), .105, .11, .102)
     add('arm', torsoPoint(p, shoulder.map((v,i) => mix(v, elbow[i], .48))), .106, .11, .106)
     add('arm', torsoPoint(p, elbow), .103, .113, .11)
     add('arm', torsoPoint(p, elbow.map((v, i) => mix(v, palm[i], .54))), .092, .099, .092)
-    const forward = [sin(yaw)*cos(pitch), -sin(pitch), cos(yaw)*cos(pitch)]
-    const hand = dist => torsoPoint(p, palm.map((v, i) => v + dist * forward[i]))
-    add('arm', hand(.029), .079, .085, .085)
-    if (p.point && d < 0) add('arm', hand(.158), .048, .034, .062)
+    const hand = (x,z) => {
+      const offset = rotate([x, -z * sin(pitch), z * cos(pitch)], 0, 0, yaw)
+      return torsoPoint(p, palm.map((v, i) => v + offset[i]))
+    }
+    add('arm', hand(0,.039), .086, .089, .086)
+    if (p.point && d < 0) add('arm', hand(.038,.158), .033, .038, .063)
   }
   return parts
 }

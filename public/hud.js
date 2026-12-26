@@ -58,7 +58,7 @@ export function settings(playing,leave,resize){
   $('back').onclick=()=>panel.close()
 }
 document.addEventListener('click',e=>{if(e.target.closest('.help'))dialog('操作說明',$('guide').innerHTML)})
-export function store(shop,me,act){
+export function store(shop,act){
   const food=shop.type==='food'
   const stock=food?['food','drink','med']:[1,2,3,4,5,6,7,'ammo','armor']
   dialog(food?'蛙好便利店':'夜線軍需',stock.map(i=>{
@@ -125,7 +125,13 @@ export function hud(me,state,room){
     weapons[me.weapon].name+(me.weapon>=2?'<br><b>'+mag.ammo+'</b> / '+mag.reserve:'')+(me.reload?'　裝填中':'')
   $('reticle').hidden=!!car||!me.hp
   $('down').textContent=me.hp?'':'倒地　'+Math.ceil(me.respawn)+' 秒後重生'
-  $('prompt').textContent=!me.hp?'':car?'F　下車':shop?.robber?'搶劫中　'+Math.floor(shop.progress*100)+'%':item?'E　拾取 '+(weapons[item.weapon]??supplies[item.supply]).name:shop?'E　進入商店':nearby(me,state.vehicles,3.4)?'F　上車':me.protect?'出生保護　'+Math.ceil(me.protect)+' 秒':''
+  const nearCar=nearby(me,state.vehicles,3.4)
+  let hint=me.protect?'出生保護　'+Math.ceil(me.protect)+' 秒':''
+  if(nearCar?.hp)hint=nearCar.roll?'V　扶正車身':'F　上車'
+  if(shop)hint=state.npcs.get(shop.clerk)?.hp?'E　進入商店':'店員倒地，暫停服務'
+  if(item)hint='E　拾取 '+(weapons[item.weapon]??supplies[item.supply]).name
+  if(shop?.robber)hint='搶劫中　'+Math.floor(shop.progress*100)+'%'
+  $('prompt').textContent=!me.hp?'':car?'F　下車':hint
   map($('mini'),state,me,false)
   if(panel.open&&$('map'))map($('map'),state,me,true)
 }

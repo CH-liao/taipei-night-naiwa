@@ -4,7 +4,7 @@ import {makeCar} from './cars.js'
 import {makeFrog} from './frog.js'
 import {person,objectModel} from './people.js'
 import {sound} from './sfx.js'
-import {seatPose,traceWall,traceActor,traceCar,eyeHeight,vehicleStats} from './rules.js'
+import {seatPose,traceWall,traceActor,traceCar,eyeHeight,vehicleStats,cameraLimit,rollLift} from './rules.js'
 import {ground} from './map.js'
 
 const {sin,cos,PI,abs,min,max,hypot}=Math
@@ -35,8 +35,8 @@ function lobby(){
     model.add(shadow(1.35,1,false));model.children.at(-1).position.y=.026
     cast.push({model,actor})
   }
-  add('ped',10.97,-7.54,-.35,'chin')
-  add('ped',12.48,-8.18,-.68,'belly')
+  add('ped',10.59,-7.92,-.26,'chin')
+  add('ped',12.33,-9.07,-.61,'belly')
   add('clerk',16,-14.5,0,'trade')
   add('cop',8,-12,PI,'walk')
   add('ped',-8,-12,1,'walk')
@@ -80,9 +80,10 @@ export function createView(canvas,options){
   let frames=0,stamp=0,kick=0,start=performance.now()/1000
   function resize(){
     const factor={low:.69,mid:1,high:1.5}[options.quality]
-    renderer.setPixelRatio(min(devicePixelRatio,factor))
-    renderer.setSize(innerWidth,innerHeight,false)
-    camera.aspect=innerWidth/innerHeight
+    const [w,h]=options.recordSize??[innerWidth,innerHeight]
+    renderer.setPixelRatio(options.recordSize?1:min(devicePixelRatio,factor))
+    renderer.setSize(w,h,false)
+    camera.aspect=w/h
     camera.updateProjectionMatrix()
   }
   resize()
@@ -96,14 +97,19 @@ export function createView(canvas,options){
     const shade=shadow(v?v.w*1.45:1.3,v?v.d*1.22:1,item)
     world.add(m,shade)
     const entry={m,shade,key,action:a.action}
+    if(key==='players'){
+      entry.tag=document.createElement('span')
+      entry.tag.className='tag';entry.tag.textContent=a.name
+      document.querySelector('#hud').append(entry.tag)
+    }
     models.set(a.id,entry)
     return entry
   }
   function prune(state){
-    for(const [id,{m,shade,key}] of models){
+    for(const [id,{m,shade,key,tag}] of models){
       if(state?.[key].has(id))continue
       m.userData.dispose?.()
-      m.traverse(child=>{if(child.isInstancedMesh)child.dispose()})
+      tag?.remove()
       world.remove(m,shade);models.delete(id)
     }
   }
@@ -132,7 +138,7 @@ export function createView(canvas,options){
       menu.userData.update(t-start,dt)
       const wide=min(1,camera.aspect/1.45)
       camera.position.set(10+.12*sin(t*.25),1.16,-4.85+(1-wide)*1.55)
-      camera.lookAt(9.14+(1-wide)*2,1.3,-11)
+      camera.lookAt(9.14+(1-wide)*1.29,1.59,-11)
       if(models.size)prune()
     }else{
       const {yaw,pitch,aim,pos}=view
@@ -145,7 +151,7 @@ export function createView(canvas,options){
       else offset.add(vec(-cos(yaw)*.61,.24,sin(yaw)*.61))
       const len=offset.length()
       offset.normalize()
-      const range=max(.05,min(len,traceWall(o,offset)-.19))
+      const range=max(.05,min(len,cameraLimit(o,offset,state.vehicles.values(),me.vehicle)-.19))
       camera.position.copy(o).addScaledVector(offset,range)
       let focus=min(60,traceWall(o,d)),aimed
       if(!seated){
@@ -159,17 +165,19 @@ export function createView(canvas,options){
       target.textContent=aimed?label(aimed)+'  '+aimed.hp+' HP':''
       camera.lookAt(o.addScaledVector(d,seated?24:max(.05,focus)))
       if(!options.steady)camera.rotateX(kick)
+      camera.updateMatrixWorld()
       kick*=Math.exp(-17*dt)
       const smooth=1-Math.exp(-19*dt)
       for(const key of ['vehicles','npcs','players','items','projectiles']){
         for(const a of state[key].values()){
-          const dist=hypot(a.x-pos.x,a.z-pos.z)
+          const dist=view.photo?hypot(a.x-view.photo.from[0],a.z-view.photo.from[2]):hypot(a.x-camera.position.x,a.z-camera.position.z)
           const entry=models.get(a.id)
           if(dist>(options.quality==='low'?45:84)){
             if(entry)entry.m.visible=entry.shade.visible=false
+            if(entry?.tag)entry.tag.hidden=true
             continue
           }
-          const {m,shade,action}=entry??make(a,key)
+          const {m,shade,action,tag}=entry??make(a,key)
           const self=a.id===me.id,item=key==='items'
           m.visible=!(self&&!seated&&(range<1.15||aim&&me.weapon===6))
           shade.visible=!a.vehicle&&key!=='projectiles'
@@ -182,6 +190,22 @@ export function createView(canvas,options){
           const blend=self||a.vehicle||m.position.distanceToSquared(goal)>20?1:smooth
           m.position.lerp(goal,blend)
           m.rotation.y=lerpAngle(m.rotation.y,angle,blend)
+          if(key==='vehicles'){
+            m.rotation.order='YXZ';m.rotation.z=a.roll||0
+            if(a.roll)m.position.y=a.y+rollLift(a)
+          }
+          if(tag){
+            tag.hidden=true
+            if(!self&&dist<26&&!a.vehicle&&a.hp){
+              const above=m.position.clone().add(vec(0,a.crouch?1.55:2,0))
+              const ray=above.clone().sub(camera.position),len=ray.length()
+              above.project(camera)
+              if(abs(above.z)<1&&traceWall(camera.position,ray.normalize())>len){
+                tag.hidden=false
+                tag.style.left=(above.x+1)*50+'%';tag.style.top=(1-above.y)*50+'%'
+              }
+            }
+          }
           shade.position.set(m.position.x,ground(a.x,a.z,a.y)+.027,m.position.z)
           shade.rotation.order='YXZ';shade.rotation.y=m.rotation.y
           if(item){
@@ -203,6 +227,10 @@ export function createView(canvas,options){
       if((s.life-=dt)<0){world.remove(s.mesh);sparks.splice(i,1)}
     }
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
+    if(view.photo){
+      camera.position.set(...view.photo.from)
+      camera.lookAt(...view.photo.at)
+    }
     animateCity(t,camera)
     renderer.render(scene,camera)
     stats.hidden=!options.stats

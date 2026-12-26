@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
 import { weapons, moveBody, seatPose } from '../public/rules.js'
+import { bounds } from '../public/map.js'
 
 const advance = (w, frames = 1) => {
   for (let i = 0; i < frames; i++) w.step(1 / 30)
@@ -40,9 +41,10 @@ test('only a claimed gun can shoot, each hit is authoritative, and the same cler
 })
 
 for (const role of ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'cop', 'swat']) {
-  test('head hit on ' + role + ' including actual occupied seat poses', () => {
+  test('head hit and same-ID respawn for ' + role + ' including occupied seat poses', () => {
     const w = new World(), p = w.add('p', '甲')
     const a = w.npcs.find(n => n.role === role)
+    const { vehicle, seat, hp } = a
     const store = w.shops.find(s => s.type === 'arms')
     Object.assign(p, { x: store.x, z: store.z + 2 })
     w.act('p', 'buy', 6)
@@ -60,6 +62,14 @@ for (const role of ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'c
     assert.ok(!w.vehicles.some(v => v.seats.includes(a.id)))
     assert.ok(w.snapshot().events.some(e => e.type === 'kill' && e.id === a.id && e.by === 'p'))
     assert.ok(p.wanted)
+    w.remove('p')
+    advance(w, 305)
+    assert.equal(w.npcs.filter(n => n.id === a.id).length, 1)
+    assert.equal(w.find(a.id).hp, hp)
+    assert.equal(a.role, role)
+    assert.equal(a.vehicle, vehicle)
+    assert.equal(a.seat, seat)
+    if (vehicle) assert.equal(w.vehicles.find(v => v.id === vehicle).seats[seat], a.id)
   })
 }
 
@@ -219,6 +229,7 @@ test('an NPC driver and then a human driver can each be displaced exactly once',
   Object.assign(b, { x: v.x, z: v.z - 2 })
   w.act('p', 'enter')
   assert.equal(driver.vehicle, null)
+  assert.equal(driver.action, 'exit')
   assert.equal(v.seats[0], 'p')
   w.act('b', 'enter', 'steal')
   assert.equal(v.seats[0], 'b')
@@ -239,4 +250,89 @@ test('throwables expend a round, move, then emit a single explosion', () => {
   advance(w, 45)
   assert.equal(w.projectiles.length, 0)
   assert.equal(w.events.filter(e => e.type === 'boom').length, 1)
+})
+
+test('a blocked route backs out, passes the obstacle and keeps its original driver', () => {
+  const w = new World(), n = w.npcs.find(a => a.role === 'driver')
+  const v = w.vehicles.find(v => v.id === n.vehicle), parked = w.vehicles[0]
+  Object.assign(parked, { x: v.x + 9, z: v.z, yaw: v.yaw })
+  let reversed = false
+  for (let i = 0; i < 255; i++) {
+    advance(w)
+    if (v.speed < 0) reversed = true
+  }
+  assert.ok(reversed && v.x > parked.x + 4)
+  assert.equal(v.seats[0], n.id)
+  assert.equal(n.vehicle, v.id)
+})
+
+test('a new driver cancels pending return. An occupied seat or speeding car cannot be boarded directly', () => {
+  const w = new World(), p = w.add('p', '甲'), b = w.add('b', '乙'), v = w.vehicles[0]
+  Object.assign(v, { x: 14, z: -6, speed: 17 })
+  w.act('p', 'enter')
+  assert.equal(p.vehicle, null)
+  v.speed = 0
+  v._.abandoned = 71
+  w.act('p', 'enter')
+  w.board(b, v, 0)
+  advance(w)
+  assert.equal(v.seats[0], p.id)
+  assert.equal(b.vehicle, null)
+  assert.equal(v.x, 14)
+  assert.equal(v._.abandoned, 0)
+})
+
+test('SWAT retaliates against a close attacker below the normal reinforcement threshold', () => {
+  const w = new World(), p = w.add('p', '甲'), n = w.npcs.find(a => a.role === 'swat')
+  w.leave(n)
+  Object.assign(n, { x: 20, z: -8.2, yaw: Math.PI })
+  Object.assign(p, { x: 20, z: -9.5 })
+  w.input('p', { fire: true, yaw: 0 })
+  advance(w)
+  w.input('p', {})
+  assert.equal(n.action, 'hurt')
+  assert.equal(p.wanted, 2)
+  advance(w, 30)
+  assert.ok(w.events.some(e => e.type === 'hit' && e.by === n.id && e.id === p.id))
+})
+
+test('at level four and five the patrol leads a moving target and increases interception distance', () => {
+  const runs = [3, 4, 5].map(stars => {
+    const w = new World(), p = w.add('p', '甲')
+    const v = w.vehicles.find(v => w.find(v.seats[0])?.role === 'swat')
+    Object.assign(v, { x: 0, z: -25, yaw: 0, speed: 0 })
+    Object.assign(p, { x: 0, z: 0 })
+    w.crime(p, stars)
+    w.input('p', { x: 1, sprint: true })
+    advance(w, 8)
+    return { siren: v.siren, yaw: v.yaw, direct: Math.atan2(p.x - v.x, p.z - v.z) }
+  })
+  assert.equal(runs[0].siren, false)
+  assert.ok(runs.slice(1).every(r => r.siren && r.yaw > r.direct))
+  assert.ok(runs[2].yaw > runs[1].yaw)
+})
+
+test('wet street high-speed boundary crash stops at the map edge, ejects crew and allows a nearby driver reset', () => {
+  const w = new World(), p = w.add('p', '甲'), b = w.add('b', '乙'), v = w.vehicles[0]
+  Object.assign(v, { x: 78, z: -96, yaw: Math.PI / 2 })
+  for (const a of [p, b]) {
+    Object.assign(a, { x: 78, z: -94 })
+    w.act(a.id, 'enter')
+  }
+  for (let i = 0; i < 100; i++) {
+    if (!v.roll) w.input('p', { z: 1 })
+    advance(w)
+  }
+  assert.ok(v.x <= bounds.maxX - 2.25 && v.x > 100)
+  assert.equal(v.speed, 0)
+  assert.equal(Math.abs(w.snapshot().vehicles[0].roll), Math.PI)
+  assert.deepEqual(v.seats, [null, null])
+  assert.ok(!b.vehicle && !p.vehicle)
+  w.act('b', 'reset')
+  w.act('p', 'enter')
+  assert.ok(v.roll && !p.vehicle)
+  w.act('p', 'reset')
+  assert.equal(v.roll, 0)
+  w.act('p', 'enter')
+  assert.equal(v.seats[0], p.id)
 })

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { makeFrog } from '../public/frog.js'
-import { frogParts } from '../public/shape.js'
+import { frogParts, frogPose } from '../public/shape.js'
 
 const roles = ['ped','clerk','dealer','driver','rider','passenger','cop','swat']
 const actions = 'idle walk run flee scared hurt dead stand wave tilt chin cheeks belly laugh point stretch cross sit jump trade drive ride exit enter aim shoot reload cover angry'.split(' ')
@@ -52,14 +52,33 @@ test('server volumes track the deformed head, hands and feet, including steering
         Math.hypot((x-b.x)/b.rx, (y-b.y)/b.ry, (z-b.z)/b.rz) <= 1), name + ' ' + action)
       return point
     }
-    inside('head', 'head', new Vector3(0, 1.313, .05))
+    inside('head', 'head', new Vector3(0, 1.534, .05))
     for (const d of [-1, 1]) {
+      inside('pupil' + d, 'head', new Vector3(0,0,.019))
       inside('foot' + d, 'leg')
+      inside('foot' + d, 'leg', new Vector3(0,-.013,.176))
+      inside('index' + d, 'arm', new Vector3(-d * .038, .002, .106))
       const grip = inside('hand' + d, 'arm')
       if (action === 'drive') assert.ok(grip.distanceTo(new Vector3(d * .18, .71, .45)) < .03)
       if (action === 'ride') assert.ok(grip.distanceTo(new Vector3(d * .27, .64, .5)) < .03)
     }
-    if (action === 'point') inside('index-1', 'arm', new Vector3(.038, 0, .091))
   }
   actor.userData.dispose()
+})
+
+test('seated riders and passengers have distinct grips and transition through the door', () => {
+  for (const kind of ['bike', 'sedan']) {
+    const seated = { kind, vehicle: 'v', action: kind === 'bike' ? 'ride' : 'drive', age: .4 }
+    const driver = frogPose({ ...seated, seat: 0 })
+    const passenger = frogPose({ ...seated, seat: 1 })
+    assert.notDeepEqual(driver.sides[0].palm, passenger.sides[0].palm)
+    assert.notDeepEqual(driver.sides[1].foot, passenger.sides[1].foot)
+    for (const seat of [0,1]) {
+      const enter = age => frogPose({ ...seated, action:'enter', seat, age })
+      assert.ok(Math.abs(enter(0).x) > Math.abs(enter(.19).x))
+      assert.equal(enter(.38).x, 0)
+      assert.ok(frogPose({ action:'exit', age:0, seat }).y < -.14)
+      assert.ok(frogPose({ action:'exit', age:.32, seat }).y > -.01)
+    }
+  }
 })

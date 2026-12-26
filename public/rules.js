@@ -67,9 +67,26 @@ function local(o,d,a){
 }
 export function traceCar(origin,dir,v){
   const [o,d]=local(origin,dir,v),{w,d:length}=vehicleStats[v.kind]
+  if(v.roll){
+    const c=Math.cos(v.roll),s=Math.sin(v.roll),y=o.y-rollLift(v)
+    ;[o.x,o.y]=[c*o.x+s*y,c*y-s*o.x]
+    ;[d.x,d.y]=[c*d.x+s*d.y,c*d.y-s*d.x]
+  }
   const bike=v.kind==='bike'
   const body=rayBox(o,d,{x:0,z:0,w,d:length,h:bike?.65:.92})
   return bike?body:Math.min(body,rayBox(o,d,{x:0,z:-.18,w:w-.18,d:2.25,h:.11,base:1.79}))
+}
+export function rollLift(v){
+  return Math.max(0,-1.9*Math.cos(v.roll))+vehicleStats[v.kind].w/2*Math.abs(Math.sin(v.roll))
+}
+export function cameraLimit(origin,dir,vehicles,own){
+  let limit=traceWall(origin,dir)
+  for(const v of vehicles){
+    if(v.id===own)continue
+    const [o,d]=local(origin,dir,v),size=vehicleStats[v.kind]
+    limit=Math.min(limit,rayBox(o,d,{x:0,z:0,base:-.1,w:size.w+.18,d:size.d+.18,h:v.kind==='bike'?1.37:2.03}))
+  }
+  return limit
 }
 
 function humanParts(a){

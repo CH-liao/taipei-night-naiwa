@@ -3,7 +3,7 @@ import { frogPose } from './shape.js'
 
 const { PI, sin, cos, abs, min, max } = Math
 const { smoothstep } = T.MathUtils
-const gold = 0xffcb48, cream = 0xffe698, palm = 0x946037, ink = 0x211a25
+const gold = 0xffcb48, cream = 0xffecaf, palm = 0x946037, ink = 0x211a25
 const navy = 0x203569, mint = 0x0fa491, armor = 0x30334a, steel = 0x182235
 const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: .76, side: T.FrontSide })
 const cache = new Map()
@@ -46,7 +46,11 @@ function model(costume, near) {
     for (let i = 0; i < p.count; i++) vertex(p.getX(i), p.getY(i), p.getZ(i), c, bone)
     for (const i of g.index.array) indices.push(offset + i)
   }
-  const orb = (...args) => stamp(new T.SphereGeometry(1, near ? 12 : 7, near ? 8 : 4), ...args)
+  function orb(bone, c, x, y, z, w, h, l, tilt, yaw) {
+    const small = max(w,h,l) < .05
+    const g = new T.SphereGeometry(1, near ? small ? 9 : 12 : 7, near ? small ? 6 : 8 : 4)
+    stamp(g, bone, c, x, y, z, w, h, l, tilt, yaw)
+  }
   const box = (...args) => stamp(new T.BoxGeometry(), ...args)
   const disc = (bone, c, y, z, top, bottom, h) =>
     stamp(new T.CylinderGeometry(top, bottom, h, near ? 30 : 12), bone, c, 0, y, z, 1, 1, 1)
@@ -64,12 +68,20 @@ function model(costume, near) {
     [1.47,.165,.164,.05], [1.504,.129,.13,.05], [1.529,.091,.092,.05],
     [1.544,.05,.05,.05], [1.55,.002,.002,.05]
   ]
+  // Equal arc spacing keeps the normals smooth around the belly and shoulder curves.
+  const curve = new T.CatmullRomCurve3(body.map(([y,w,h]) => new T.Vector3(y,w,h)))
+  let k = 1
+  const rows = near ? curve.getSpacedPoints(54).map(({ x:y, y:w, z:h }) => {
+    while (k < body.length - 1 && y > body[k][0]) k++
+    const a = body[k-1], b = body[k]
+    return [y,w,h,T.MathUtils.lerp(a[3], b[3], (y-a[0])/(b[0]-a[0]))]
+  }) : body.filter((_, i) => i % 2 === 0)
   const bright = new T.Color(0xffdd65), skin = new T.Color(), patch = new T.Color(cream)
-  rings(near ? body : body.filter((_, i) => i % 2 === 0), near ? 44 : 16, ([y,w,h,o], u, v) => {
+  rings(rows, near ? 52 : 16, ([y,w,h,o], u, v) => {
     const x = w * u, z = h * v + o
     const oval = (x / .307) ** 2 + ((y - .69) / .271) ** 2
     skin.set(0xf9b339).lerp(bright, smoothstep(y, .32, 1.42))
-    if (v > 0) skin.lerp(patch, 1 - smoothstep(oval, .79, 1.075))
+    if (v > 0) skin.lerp(patch, 1 - smoothstep(oval, .46, 1.34))
     if (uniform && y > .51 && y < 1.1) {
       const open = v > 0 && abs(x) < (dealer ? .118 : .17) + (y < .86 ? .097 : 0)
       if (!open || clerk) skin.set(clerk && y > .92 && abs(x) < .128 ? 0xfff1d7 : cloth)
@@ -259,7 +271,7 @@ export function makeFrog(role, variant = 0) {
     const t = time + variant * 1.73
     pivot(b.torso, .66, p.lean, p.tilt)
     b.torso.position.x += p.x
-    b.torso.position.y += p.y + .005 * sin(t * 2.8)
+    b.torso.position.y += p.y
     b.torso.position.z += p.z
     pivot(b.head, 1.083, p.nod, p.roll, p.turn)
     b.belly.scale.z = p.belly

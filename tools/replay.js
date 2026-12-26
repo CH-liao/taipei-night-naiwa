@@ -1,0 +1,87 @@
+import {World} from '../sim.js'
+import {createView} from '../public/view.js'
+import {groups} from '../public/sync.js'
+const canvas=document.querySelector('canvas'),text=document.querySelector('output')
+const view=createView(canvas,{quality:'mid',steady:true,recordSize:[1280,720]})
+const world=new World(),p=world.add('p1','甲')
+world.add('p2','乙')
+const saved=new Set(),jobs=[]
+function write(file,data){
+  return fetch('/'+file,{method:'POST',headers:{'x-capture':document.querySelector('script').dataset.key},body:data}).then(r=>{if(!r.ok)throw Error(file)})
+}
+function photo(key){
+  if(saved.has(key))return
+  saved.add(key)
+  jobs.push(new Promise(r=>canvas.toBlob(r,'image/jpeg',.95)).then(blob=>write(key+'.jpg',blob)))
+}
+function camera(a,angle=0,r=1.91,h=1.05,at=.84){
+  const yaw=a.yaw+angle
+  return {from:[a.x+r*Math.sin(yaw),a.y+h,a.z+r*Math.cos(yaw)],at:[a.x,a.y+at,a.z]}
+}
+const state={}
+for(const k of groups) state[k]=new Map()
+const byRole=role=>world.npcs.find(n=>n.role===role)
+function show(pic){
+  view.render(world.time,1/30,state,p,{pos:p,yaw:p.yaw,pitch:-.09,photo:pic})
+}
+function take(key,pic){if(!saved.has(key)){show(pic);photo(key)}}
+let movie,parts=[]
+if(typeof MediaRecorder!=='undefined'&&canvas.captureStream){
+  movie=new MediaRecorder(canvas.captureStream(30),{mimeType:'video/webm',videoBitsPerSecond:6000000})
+  movie.ondataavailable=e=>parts.push(e.data)
+}
+async function run(){
+  for(let tick=0;tick<555;tick++){
+    const time=tick/30
+    if(tick===50)world.input(p.id,{yaw:Math.PI,jump:true})
+    if(tick===90)world.act(p.id,'use')
+    if(tick>=155&&tick<=172)world.input(p.id,{yaw:Math.PI,pitch:-.09,fire:true,aim:true})
+    if(tick===173)world.input(p.id,{yaw:Math.PI,pitch:-.09})
+    world.step(1/30)
+    const frame=world.snapshot()
+    for(const k of groups)state[k]=new Map(frame[k].map(a=>[a.id,a]))
+    for(const e of frame.events)if(e.type==='shot')view.effect(e,p)
+    const ped=byRole('ped'),clerk=byRole('clerk'),cop=byRole('cop')
+    const driver=byRole('driver'),rider=byRole('rider')
+    const scene={from:[14,1.86,-5.6],at:[16,1,-10]}
+    const wide={from:[4,3.6,-4.3],at:[15,1,-9]}
+    const front=camera(ped,.15,1.88,1.18,.88)
+    const patrol=world.vehicles.find(v=>v.siren&&v.seats[0])
+    const shot=time<1.8?front:time<3.75?camera(ped,.36,1.95):time<6.2?null:time<8?camera(clerk,1.12,2,1.6,.54):
+      time<10.5?camera(driver,.51,3.87,1.1,.58):time<12.7?camera(rider,-.52,3,1,.58):time<15&&patrol?camera(patrol,.5,5,1.9,1):time<16?wide:scene
+    if(tick===22){
+      for(const [role,key] of [['clerk','market'],['dealer','dealer'],['cop','cop'],['driver','driver'],['passenger','passenger'],['rider','bike'],['swat','swat']]){
+        const a=byRole(role)
+        take(key,a.vehicle?camera(a,role==='passenger'?.38:-.38,role==='rider'?2.65:2.95,1.21,.76):camera(a,.12,role==='cop'?2:1.58,1.36,role==='cop'?.83:1.12))
+      }
+      take('players',scene);take('city',wide)
+      take('front',camera(ped,0,1.92));take('side',camera(ped,Math.PI/2,1.96));take('back',camera(ped,Math.PI,2))
+    }
+    if(tick===154)take('before',null)
+    if(tick===158)take('hit',camera(clerk,.16,1.54,1.41,1.07))
+    if(tick===187)take('down',camera(clerk,1.2,1.73,1.5,.35))
+    if(tick===499)take('revived',camera(clerk,.1,1.72,1.42,1.04))
+    if(patrol&&time>6.6)take('chase',camera(patrol,.5,4.9,1.67,1))
+    for(const n of world.npcs){
+      if(n.role!=='ped'||n.age<.52||n.age>1.4||!['chin','cheeks','point','belly','laugh','walk','flee','scared','wave','tilt'].includes(n.action))continue
+      if(Math.hypot(n.x-p.x,n.z-p.z)>32)continue
+      take(n.action,camera(n,n.action==='point'?.74:.25,2,n.action==='laugh'?1.83:1.05,.83))
+    }
+    show(shot)
+    if(tick===0)movie?.start()
+    await new Promise(r=>requestAnimationFrame(r))
+    const due=tick/30*1000
+    if(!tick)run.start=performance.now()
+    const pause=due-(performance.now()-run.start)
+    if(pause>1)await new Promise(r=>setTimeout(r,pause))
+    text.value='台北夜線　'+time.toFixed(1)+' s　·　'+saved.size+' 張　·　店員 '+clerk.hp+' HP'
+  }
+  if(movie){
+    const done=new Promise(r=>movie.onstop=r)
+    movie.stop();await done
+    jobs.push(write('street.webm',new Blob(parts,{type:'video/webm'})))
+  }
+  await Promise.all(jobs)
+  text.value='完成　'+saved.size+' 張　·　'+(movie?'已錄影':'無錄影')
+}
+run().catch(e=>{text.value='驗收失敗 '+e;console.error(e)})
