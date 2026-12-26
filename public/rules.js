@@ -1,4 +1,4 @@
-import {walls,bounds,nearbyWalls,bridgeHeight,flyoverX} from './map.js'
+import {walls,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
 import {FROG_RADIUS,frogParts} from './shape.js'
 
 export const weapons = [
@@ -9,8 +9,48 @@ export const weapons = [
   {name:'霰彈槍',damage:14,range:30,rate:.8,clip:6,reload:2.3,spread:.085,price:650},
   {name:'步槍',damage:30,range:90,rate:.15,clip:25,reload:2,spread:.017,price:800},
   {name:'精準步槍',damage:104,range:172,rate:1.3,clip:5,reload:2.6,spread:.002,price:1100},
-  {name:'震爆球',damage:115,range:22,rate:1.1,clip:1,reload:1,spread:0,price:300}
+  {name:'震爆球',damage:115,range:22,rate:1.1,clip:1,reload:0,spread:0,price:300,
+    throwable:true,max:30,pack:3,fuse:1.5,radius:6,speed:17,boost:4,bounce:.29,stun:.4},
+  {name:'手榴彈',damage:135,range:26,rate:1.3,clip:1,reload:0,spread:0,price:360,
+    throwable:true,max:30,pack:3,fuse:2,radius:7,speed:16,boost:6,bounce:.38,stun:0}
 ]
+export const isThrowable=k=>weapons[k]?.throwable===true
+export function throwCount(p,k=p?.weapon){
+  const slot=p?.inventory?.[k]
+  return slot&&isThrowable(k)?slot.ammo+slot.reserve:0
+}
+export function throwOffer(p,k){
+  const w=weapons[k]
+  if(!w?.throwable)return {count:0,price:0}
+  const count=Math.max(0,Math.min(w.pack,w.max-throwCount(p,k)))
+  return {count,price:w.price*count/w.pack}
+}
+export function launchThrow(p,{weapon=p.weapon,yaw=p.yaw,pitch=p.pitch??0,charge=p.charge??0}={}){
+  const w=weapons[weapon]
+  if(!w?.throwable)return null
+  const angle=Math.min(Math.PI/2,pitch+.24),speed=w.speed+w.boost*Math.min(1,Math.max(0,charge))
+  const flat=Math.cos(angle)*speed
+  return {kind:'throwable',weapon,by:p.id,x:p.x,y:p.y+eyeHeight(p),z:p.z,yaw,
+    vx:Math.sin(yaw)*flat,vy:Math.sin(angle)*speed,vz:Math.cos(yaw)*flat,
+    fuse:w.fuse,bounces:0,rest:false}
+}
+export function throwPreview(p,state,options){
+  const g=launchThrow(p,options)
+  if(!g)return null
+  const {weapon,fuse}=g,points=[],bounces=[]
+  const mark=(t,bounce=false)=>{
+    const point={x:g.x,y:g.y,z:g.z,t,bounce}
+    points.push(point)
+    if(bounce)bounces.push(point)
+  }
+  mark(0)
+  for(let i=1;i<=Math.ceil(fuse*30);i++){
+    const bounce=stepThrow(g,state,1/30)
+    mark(i/30,!!bounce)
+    if(g.rest)break
+  }
+  return {points,bounces,end:points.at(-1),fuse,radius:weapons[weapon].radius,weapon}
+}
 export const supplies={
   food:{name:'鮪魚飯糰',price:35},drink:{name:'冬瓜茶',price:20},med:{name:'急救包',price:90},
   ammo:{name:'彈藥補給',price:70},armor:{name:'防護背心',price:180}
@@ -73,6 +113,7 @@ export const heavyInput=(p,held)=>p?.weapon<2&&held===true
 
 export const supplyField=key=>key==='armor'?'armor':key==='drink'?'stamina':'hp'
 export function canSupply(p,key){
+  if(key==='ammo'&&isThrowable(p.weapon))return throwCount(p)<weapons[p.weapon].max
   if(key==='ammo')return p.inventory[p.weapon].reserve<weapons[p.weapon].clip*6
   return p[supplyField(key)]<100
 }
@@ -106,7 +147,7 @@ export function nearestPickup(p,items){
   for(const item of items.values()){
     const d=Math.hypot(p.x-item.x,p.z-item.z)
     if(d>range||Math.abs(p.y-item.y)>=1.9)continue
-    if(item.supply?!canSupply(p,item.supply):p.inventory[item.weapon])continue
+    if(item.supply?!canSupply(p,item.supply):isThrowable(item.weapon)?!throwOffer(p,item.weapon).count:p.inventory[item.weapon])continue
     if(!reachable(p,item,1,.3))continue
     best=item
     range=d
@@ -711,4 +752,96 @@ export function traceScene(source, origin, dir, range, vehicles, actors, craft) 
 export function lockPoint(a){
   const h=a.seats?(a.kind==='hoverbike'?.36:a.kind==='boat'||a.kind==='bike'?.46:.74):a.crouch?.68:.93
   return {x:a.x,y:a.y+h,z:a.z}
+}
+
+const shellRadius=.09
+function surfaceNormal(o,d,t,b,pad=0){
+  const x=o.x+t*d.x-b.x,y=o.y+t*d.y-(b.base??0)-b.h/2,z=o.z+t*d.z-b.z
+  const dx=Math.abs(Math.abs(x)-b.w/2-pad),dy=Math.abs(Math.abs(y)-b.h/2-pad),dz=Math.abs(Math.abs(z)-b.d/2-pad)
+  if(dy<=dx&&dy<=dz)return {x:0,y:Math.sign(y),z:0}
+  if(dx<=dz)return {x:Math.sign(x),y:0,z:0}
+  return {x:0,y:0,z:Math.sign(z)}
+}
+
+function throwSweep(g,d,travel,state){
+  let hit
+  const consider=(t,n,material)=>{
+    if(!Number.isFinite(t)||t<0||t>travel||t>=hit?.t)return
+    const dot=n.x*d.x+n.y*d.y+n.z*d.z
+    if(dot>=-1e-8)return
+    hit={t,n,material}
+  }
+  const x=g.x+d.x*travel,z=g.z+d.z*travel
+  const lake=water.find(r=>Math.abs(x-r.x)<=r.w/2&&Math.abs(z-r.z)<=r.d/2)
+  const y=(lake?.y??ground(x,z,g.y))+shellRadius
+  if(d.y<0&&g.y+d.y*travel<=y)consider(Math.max(0,(y-g.y)/d.y),{x:0,y:1,z:0},lake?'water':'road')
+  for(const [axis,n] of [['x','X'],['z','Z']]){
+    if(!d[axis])continue
+    const side=Math.sign(d[axis])
+    const edge=airBounds[(side>0?'max':'min')+n]-side*shellRadius
+    const t=(edge-g[axis])/d[axis]
+    if(t<=travel)consider(t,{x:0,y:0,z:0,[axis]:-side},'stone')
+  }
+  for(const b of nearbyWalls(g.x,g.z,travel+shellRadius)){
+    const t=rayBox(g,d,b,shellRadius)
+    if(t<=travel)consider(t,surfaceNormal(g,d,t,b,shellRadius),'stone')
+  }
+  for(const fleet of [state.vehicles,state.craft])for(const v of rows(fleet)){
+    if(Math.abs(v.x-g.x)>travel+6||Math.abs(v.z-g.z)>travel+6)continue
+    const t=traceCar(g,d,v)
+    if(t>travel+shellRadius)continue
+    const [origin,dir]=local(g,d,v)
+    const s=vehicleStats[v.kind]??craftStats[v.kind]
+    const n=surfaceNormal(origin,dir,t,{x:0,z:0,w:s.w,d:s.d,h:s.height})
+    const c=Math.cos(v.yaw),u=Math.sin(v.yaw)
+    const normal={x:n.x*c+n.z*u,y:n.y,z:n.z*c-n.x*u}
+    if(normal.x*d.x+normal.y*d.y+normal.z*d.z>=0)Object.assign(normal,{x:-d.x,y:-d.y,z:-d.z})
+    consider(Math.max(0,t-shellRadius),normal,'metal')
+  }
+  for(const group of [state.players,state.npcs])for(const a of rows(group)){
+    if(!a.hp||a.id===g.by||Math.abs(a.x-g.x)>travel+1||Math.abs(a.z-g.z)>travel+1)continue
+    let mount
+    if(a.vehicle){
+      const fleet=craftStats[a.kind]?state.craft:state.vehicles
+      mount=fleet?.get?.(a.vehicle)??fleet?.find?.(v=>v.id===a.vehicle)
+    }
+    const t=traceActor(g,d,a,mount).dist
+    if(t<=travel+shellRadius)consider(Math.max(0,t-shellRadius),{x:-d.x,y:-d.y,z:-d.z},'body')
+  }
+  return hit
+}
+
+// Identical fixed-step integration is used for local previews and authoritative
+// throws. Sweep each segment to prevent tunnelling through narrow posts.
+export function stepThrow(g,state,dt=1/30){
+  g.fuse=g.fuse<=dt+1e-8?0:g.fuse-dt
+  if(g.rest)return
+  g.vy-=16*dt
+  const speed=Math.hypot(g.vx,g.vy,g.vz)
+  if(!speed)return
+  const dir={x:g.vx/speed,y:g.vy/speed,z:g.vz/speed}
+  const travel=dt*speed
+  const hit=throwSweep(g,dir,travel,state)
+  const step=hit?.t??travel
+  g.x+=dir.x*step
+  g.y+=dir.y*step
+  g.z+=dir.z*step
+  if(!hit)return
+  const {n,material}=hit
+  g.x+=.002*n.x
+  g.y+=.002*n.y
+  g.z+=.002*n.z
+  const normal=g.vx*n.x+g.vy*n.y+g.vz*n.z
+  const friction=material==='body'?.3:.58
+  const rebound=normal*(friction+weapons[g.weapon].bounce)
+  g.vx=g.vx*friction-rebound*n.x
+  g.vy=g.vy*friction-rebound*n.y
+  g.vz=g.vz*friction-rebound*n.z
+  if(material==='water'||n.y>.7&&Math.hypot(g.vx,g.vy,g.vz)<1.25){
+    g.vx=g.vy=g.vz=0
+    g.rest=true
+  }
+  if(Math.abs(normal)<1)return
+  g.bounces++
+  return material
 }

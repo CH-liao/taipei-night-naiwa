@@ -3,10 +3,11 @@ import {buildCity} from './city.js'
 import {makeCar,warmCar,makeBolt} from './cars.js'
 import {makeFrog,warmFrogs} from './frog.js'
 import {person,objectModel} from './people.js'
+import {previewGuide,throwEffects} from './throwables.js'
 import {sound} from './sfx.js'
 import {shotCue,reaction,swingAge,recoilMotion} from './feedback.js'
 import {tracks} from './tracks.js'
-import {seatPose,vehiclePose,traceWall,vehicleStats,craftStats,lockPoint,rollLift} from './rules.js'
+import {seatPose,vehiclePose,traceWall,vehicleStats,craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,sight} from './camera.js'
@@ -106,6 +107,9 @@ export function createView(canvas,options){
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
   scene.add(world,menu)
   const rubber=tracks(world,soft)
+  const guide=previewGuide(),ordnance=throwEffects()
+  world.add(guide.group,ordnance.group)
+  let primed=null
   const models=new Map(),sparks=[],free=[]
   const projection=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere()
   // Build and upload small batches in the lobby, including a join on the first paint.
@@ -125,7 +129,7 @@ export function createView(canvas,options){
     yield* warmFrogs()
     for(const kind of Object.keys(vehicleStats))yield warmCar(kind)
     for(const kind of Object.keys(craftStats))yield warmCar(kind)
-    for(const id of [1,2,3,4,5,6,7,'armor','ammo','med'])yield objectModel(id)
+    for(const id of [...weapons.keys(),'armor','ammo','med'])if(id!==0)yield objectModel(id)
     for(const [i,v] of parked.entries()){
       const m=makeCar(v.kind,i)
       spare.set('v'+i,m)
@@ -173,7 +177,7 @@ export function createView(canvas,options){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
     const slot=key==='players'?a.id.charCodeAt(1)%4:a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?(a.kind==='bolt'?makeBolt():objectModel(7)):a.role?makeFrog(a.role,a.variant):person(a))
+      key==='projectiles'?(a.kind==='bolt'?makeBolt():objectModel(a.weapon??7)):a.role?makeFrog(a.role,a.variant):person(a))
     spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
@@ -224,6 +228,15 @@ export function createView(canvas,options){
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(dist>65&&e.type!=='impact')return
     if(e.type==='glass'){models.get(e.id)?.m.userData.shatter?.(e);return}
+    if(isThrowable(e.weapon)&&(e.type==='bounce'||e.type==='boom')){
+      ordnance.emit(e)
+      if(e.type==='boom'&&!options.steady&&dist<8){
+        bore.set(me.x-e.x,me.y+1-e.y,me.z-e.z)
+        const distance=bore.length()
+        if(distance<8&&traceWall(e,bore.normalize())>=distance)punch=max(punch,(1-distance/8)*1.04)
+      }
+      return
+    }
     if(e.type==='crash'){
       const count=min(18,Math.ceil(e.speed)+3)
       for(let i=0;i<count;i++){
@@ -250,7 +263,7 @@ export function createView(canvas,options){
       return
     }
     if(e.type==='shot'&&e.id===me.id&&shotCue(e)?.kick){recoilAge=0;recoilWeapon=e.weapon}
-    if(e.type==='shot'&&(e.weapon<2||e.weapon===7))return
+    if(e.type==='shot'&&(e.weapon<2||isThrowable(e.weapon)))return
     if(e.type==='boom'){
       const mesh=new T.Mesh(sphere,gold)
       mesh.position.copy(e)
@@ -295,6 +308,9 @@ export function createView(canvas,options){
       if(!prepared&&firstFrame)warm()
       if(camera.fov!==55){camera.fov=55;camera.updateProjectionMatrix()}
       kick=punch=0;recoilAge=1
+      primed=null
+      guide.group.visible=false
+      ordnance.update(dt,null,options.steady)
       follow()
       view.rideYaw=undefined
       for(const reset of Object.values(track))reset()
@@ -311,6 +327,15 @@ export function createView(canvas,options){
       const craft=track.craft(state.craft,t,view)
       const mount=craft.get(me.vehicle)
       const pos=cameraAnchor(cars,me,view,craft)
+      const projectiles=track.projectiles(state.projectiles,t,view)
+      ordnance.update(dt,projectiles,options.steady)
+      const preview=guide.update(me,state,view,pos,t)
+      const ready=me.primed&&me.hp&&!seated&&isThrowable(me.weapon)?me.weapon:null
+      if(ready!==primed){
+        if(ready!==null)sound('unpin',.86,view.audioTime)
+        else if(me.action==='cancel')sound('cancelThrow',.76,view.audioTime)
+        primed=ready
+      }
       const rig=follow(pos,me,view,cars,dt,craft)
       const {range,foreground}=rig
       let fov=rig.fov
@@ -345,7 +370,7 @@ export function createView(canvas,options){
       }
       if(reticle&&!seated&&me.hp){
         const {target:aimed,point}=sight(camera,rig,me,state)
-        const visible=abs(point.z)<1&&abs(point.x)<1&&abs(point.y)<1
+        const visible=!preview&&abs(point.z)<1&&abs(point.x)<1&&abs(point.y)<1
         reticle.style.visibility=visible?'':'hidden'
         if(visible){
           reticle.style.left=(1+point.x)*50+'%'
@@ -366,7 +391,7 @@ export function createView(canvas,options){
       const smooth=1-Math.exp(-19*dt)
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
       for(const key of ['vehicles','craft','npcs','players','items','projectiles']){
-        const group=key==='vehicles'?cars:key==='craft'?craft:track[key]?.(state[key],t,view)??state[key]
+        const group=key==='vehicles'?cars:key==='craft'?craft:key==='projectiles'?projectiles:track[key]?.(state[key],t,view)??state[key]
         for(const a of group.values()){
           if(a.role&&heard.get(a.id)!==a.action){
             if(heard.has(a.id)&&reaction[a.action]){
@@ -436,7 +461,10 @@ export function createView(canvas,options){
             const swing=self&&view.swing
             if(swing&&a.hp&&!seated&&swing.weapon===a.weapon){
               const age=swingAge(swing,t)
-              if(age<(swing.weapon<2?.26:.32)&&(!a.hit||swing.weapon<2)&&!(swing.confirmed&&a.age<.08&&age>.18&&a.action==='shoot')){
+              if(isThrowable(a.weapon)){
+                if(age<.46&&!a.hit&&a.action!=='cancel')pose={...pose,action:'throw',primed:false,age}
+                else view.swing=null
+              }else if(age<(swing.weapon<2?.26:.32)&&(!a.hit||swing.weapon<2)&&!(swing.confirmed&&a.age<.08&&age>.18&&a.action==='shoot')){
                 if(a.action==='shoot')swing.confirmed=true
                 pose={...pose,action:a.weapon>1?'shoot':swing.heavy?'heavy':'punch',age,combo:swing.combo}
               }else view.swing=null

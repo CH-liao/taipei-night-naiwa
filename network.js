@@ -9,8 +9,8 @@ const send=(socket,packet)=>socket.send(JSON.stringify(packet))
 const reject=(ws,message)=>{send(ws,{type:'error',message});ws.close(1008)}
 const cleanName=s=>typeof s==='string'?Array.from(s.replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim()).slice(0,12).join(''):''
 
-export function multiplayer(server){
-  const wss=new WebSocketServer({server,path:'/play',maxPayload:1024})
+export function multiplayer(server,profiles){
+  const wss=new WebSocketServer({server,path:'/play',maxPayload:2048})
   const rooms=new Map()
   function roomFor(mode,code){
     if(mode==='join') return rooms.get(code)
@@ -23,9 +23,17 @@ export function multiplayer(server){
     rooms.set(code,room)
     return room
   }
-  function leave(ws,quit=false){
+  function save(ws,player,release=false){
+    const profile=ws.member.profile
+    const pending=profile?.save(player,release)
+    if(!pending)return
+    return pending.then(receipt=>{
+      if(receipt&&ws.readyState===WebSocket.OPEN)send(ws,{type:'receipt',receipt})
+    })
+  }
+  async function leave(ws,quit=false){
     const {room,member}=ws
-    if(!member||member.ws!==ws) return
+    if(!member||member.ws!==ws||ws.exiting)return
     member.ws=null
     const saved=room.world.disconnect(member.id)
     // Reserve the room slot for 15s, with no actor or vehicle seat left in play.
@@ -34,50 +42,85 @@ export function multiplayer(server){
     if(room.host===member.id)room.host=Array.from(room.members.values()).find(m=>m.ws)?.id
     room.world.notice(null,member.name+(quit?' 離開城市':' 連線中斷'))
     if(!room.host)room.emptySince=Date.now()
+    ws.exiting=true
+    ws.departure=saved
+    await finish(ws,quit)
+  }
+  async function finish(ws,quit){
+    if(ws.flushing)return
+    ws.flushing=true
+    try{
+      await save(ws,ws.departure,true)
+      if(quit&&ws.readyState===WebSocket.OPEN){send(ws,{type:'left'});ws.close()}
+    }catch{
+      if(ws.readyState===WebSocket.OPEN)send(ws,{type:'save-error'})
+      else if((ws.retries=(ws.retries||0)+1)<4)setTimeout(()=>finish(ws,false),1000).unref()
+      else console.warn('Progress commit not confirmed')
+    }finally{ws.flushing=false}
   }
   wss.on('connection',(ws,req)=>{
     const origin=req.headers.origin
     if(origin&&origin!=='https://'+req.headers.host&&origin!=='http://'+req.headers.host) return ws.close(1008)
+    const profileId=profiles?.cookie(req)
     ws.alive=true
     ws.on('error',()=>ws.terminate())
     ws.on('pong',()=>ws.alive=true)
     let since=Date.now(),count=0,acts=0
     const welcomeTimer=setTimeout(()=>{if(!ws.member) ws.terminate()},10000)
     ws.on('close',()=>{clearTimeout(welcomeTimer);leave(ws)})
-    ws.on('message',(raw,binary)=>{
+    ws.on('message',async(raw,binary)=>{
       if(ws.readyState!==WebSocket.OPEN)return
       if(Date.now()-since>=1000){count=acts=0;since=Date.now()}
       if(binary||++count>100)return ws.close(1008)
       let msg
       try{msg=JSON.parse(raw.toString())}catch{return ws.close(1007)}
       if(!msg||typeof msg!=='object') return
+      if(ws.exiting){
+        if(msg.type==='quit')await finish(ws,true)
+        return
+      }
       if(!ws.member){
+        if(ws.loading)return
         const name=cleanName(msg.name)
         if(msg.type!=='join'||!name)return reject(ws,'請輸入暱稱')
         const resume=msg.resume!==undefined
         if(resume&&msg.mode!=='join')return reject(ws,'請重新加入原房間')
+        ws.loading=true
+        let profile
+        if(profileId&&msg.profile===true){
+          try{profile=await profiles.open(profileId,msg.receipt)}
+          catch{return reject(ws,'存檔服務暫時無法連線，請稍後重試')}
+        }
+        const abort=message=>{
+          profile?.release().catch(()=>{})
+          if(ws.readyState===WebSocket.OPEN)reject(ws,message)
+        }
+        if(ws.readyState!==WebSocket.OPEN)return abort()
         const room=roomFor(msg.mode,msg.code)
-        if(!room)return reject(ws,msg.mode==='join'?'房間不存在或已關閉':'城市已滿，請稍後再試')
+        if(!room)return abort(msg.mode==='join'?'房間不存在或已關閉':'城市已滿，請稍後再試')
         let member=room.members.get(msg.resume)
         if(resume){
-          if(member?.ws)return reject(ws,'這個連線仍在使用中')
-          if(!member||Date.now()>=member.expires)return reject(ws,'重連已失效，請重新加入')
-          if(!room.world.restore(member.saved))return reject(ws,'原位置附近沒有空間，請稍後再試')
+          if(member?.ws)return abort('這個連線仍在使用中')
+          if(!member||Date.now()>=member.expires)return abort('重連已失效，請重新加入')
+          if(member.profile?.key!==profile?.key||member.profile?.rev!==profile?.rev)return abort('個人進度已變動，請從主選單重新加入')
+          if(!room.world.restore(member.saved))return abort('原位置附近沒有空間，請稍後再試')
           delete member.saved
           delete member.expires
         }else{
-          if(room.members.size>=8)return reject(ws,'房間已滿，最多 8 人')
+          if(room.members.size>=8)return abort('房間已滿，最多 8 人')
           member={name,id:'p'+id().slice(0,12),token:id()}
           room.members.set(member.token,member)
           room.world.add(member.id,name)
+          profile?.restore(room.world.players.get(member.id))
         }
+        member.profile=profile
         member.ws=ws
         ws.member=member
         ws.room=room
         room.host??=member.id
         room.emptySince=null
         room.world.notice(null,member.name+' 進入城市')
-        send(ws,{type:'welcome',code:room.code,private:room.private,id:member.id,resume:member.token})
+        send(ws,{type:'welcome',profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token})
         return
       }
       const {member,room}=ws
@@ -88,7 +131,7 @@ export function multiplayer(server){
         if(Number.isSafeInteger(msg.seq)&&msg.seq>0)room.world.players.get(member.id).ack=msg.seq
       }
       if(msg.type==='act'&&++acts<=16)room.world.act(member.id,msg.action,msg.value)
-      if(msg.type==='quit'){leave(ws,true);ws.close()}
+      if(msg.type==='quit')await leave(ws,true)
     })
   })
   const heartbeat=setInterval(()=>{
@@ -109,6 +152,12 @@ export function multiplayer(server){
         continue
       }
       r.world.step(stepSeconds)
+      for(const m of r.members.values())if(m.ws&&m.profile){
+        const conn=m.ws
+        save(conn,r.world.players.get(m.id))?.catch(()=>{
+          if(conn.readyState===WebSocket.OPEN&&!conn.exiting)reject(conn,'無法寫入個人進度，請稍後重連')
+        })
+      }
       if(++r.frame%ticksPerPacket) continue
       const state=r.world.snapshot()
       // Preserve the last sent inventory and seats when the simulation mutates them in place.

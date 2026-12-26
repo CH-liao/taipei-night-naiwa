@@ -1,8 +1,13 @@
-const cues=['punch','baton','pistol','smg','shotgun','rifle','scope','throw']
-const recoil=[0,0,.029,.017,.058,.034,.05,0]
+const cues=['punch','baton','pistol','smg','shotgun','rifle','scope','throw','throwGrenade']
+const recoil=[0,0,.029,.017,.058,.034,.05,0,0]
 export function shotCue(e){
   if(e.first===false)return null
-  return {sound:e.heavy?'heavy':cues[e.weapon],kick:recoil[e.weapon]}
+  return {sound:e.heavy?'heavy':cues[e.weapon]??'throw',kick:recoil[e.weapon]??0}
+}
+export function ordnanceCue(e){
+  if(e.type==='bounce')return e.weapon===7?'pulseBounce':'grenadeBounce'
+  if(e.type==='boom')return e.weapon===7?'pulseBlast':e.weapon===8?'grenadeBlast':'boom'
+  return e.type
 }
 export function contactPoint(hit){
   if(hit.point)return {type:'impact',...hit.point,melee:hit.weapon<2,down:hit.hp===0,

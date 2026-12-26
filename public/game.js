@@ -1,11 +1,11 @@
 import {createView,label} from './view.js'
-import {options,$,notify,settings,dialog,store,showMap,hud,showDamage} from './hud.js'
+import {options,$,notify,settings,pause,saveState,dialog,store,showMap,hud,showDamage} from './hud.js'
 import {startAudio,sound,ambience} from './sfx.js'
 import {unpack} from './sync.js'
-import {weaponWheel} from './wheel.js'
+import {weaponWheel,throwableSlot} from './wheel.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
-import {shotCue,contactPoint,impactCue,damageText,surface} from './feedback.js'
+import {shotCue,ordnanceCue,contactPoint,impactCue,damageText,surface} from './feedback.js'
 import {weapons,heavyInput,useTarget} from './rules.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
@@ -15,13 +15,25 @@ const state={},view={pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false}
 const wheel=weaponWheel($('loadout'))
 const movement=prediction(view.pos)
 const enterFullscreen=autoFullscreen(document)
-$('windowed').onclick=()=>exitScreen(document)
-// Some embedded browsers reserve the keydown for native pointer lock.
+let manualWindow=false,escapeDown=false,leaving=false,exitTimer
+$('windowed').onclick=async()=>{manualWindow=true;await exitScreen(document)}
+// Some hosts consume keydown when releasing fullscreen or pointer lock.
 function escapeScreen(e){
-  if((e.key==='Escape'||e.code==='Escape')&&document.fullscreenElement)exitScreen(document)
+  if(e.key!=='Escape'&&e.code!=='Escape')return
+  if(e.type==='keyup'){
+    if(escapeDown){escapeDown=false;return}
+  }else escapeDown=true
+  if(e.repeat||!me||panel.open)return
+  e.preventDefault()
+  openSettings()
+  exitScreen(document)
 }
 document.addEventListener('keydown',escapeScreen,true)
 document.addEventListener('keyup',escapeScreen,true)
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement&&me&&!manualWindow&&!panel.open)openSettings()
+  manualWindow=false
+})
 let invite=new URL(location.href).searchParams.get('room')?.toUpperCase()
 if(!/^[A-Z0-9]{6}$/.test(invite))invite=null
 const status=$('server'),error=$('error')
@@ -47,6 +59,7 @@ function busy(on){
   for(const el of document.querySelectorAll('.entry button'))el.disabled=on
 }
 function showMenu(reason=''){
+  clearTimeout(exitTimer);leaving=false
   if(panel.open)panel.close()
   document.exitPointerLock?.()
   exitScreen(document)
@@ -67,9 +80,12 @@ function send(packet){
 }
 function act(action,value){send({type:'act',action,value})}
 function leave(){
+  if(ws?.readyState!==WebSocket.OPEN)return saveState('failed','等候網路重新連線後再試。')
+  resetInput()
+  leaving=true
   send({type:'quit'})
-  const old=ws;ws=null;old?.close()
-  showMenu();health()
+  clearTimeout(exitTimer)
+  exitTimer=setTimeout(()=>saveState('retry'),5200)
 }
 async function copyInvite(){
   if(!room)return
@@ -102,7 +118,9 @@ function start(mode,code){
   try{startAudio(options);sound('ui')}catch{/* Play without audio if no device is available. */}
   busy(true)
   error.textContent='正在進入城市…'
-  joining={type:'join',mode,name,code};backoff=0;connect(ready)
+  let receipt
+  try{receipt=localStorage.getItem('tn-save')}catch{}
+  joining={type:'join',mode,name,code,profile:true,receipt:receipt?.length<=1700?receipt:undefined};backoff=0;connect(ready)
 }
 function connect(ready){
   const socket=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play')
@@ -118,9 +136,21 @@ function connect(ready){
     const msg=JSON.parse(data)
     if(msg.type==='error'){ws=null;socket.close();showMenu(msg.message);return}
     if(msg.type==='pong'&&room){room.ping=Math.round(performance.now()-msg.stamp);return}
+    if(msg.type==='left'){
+      ws=null;socket.close()
+      showMenu(room?.profile?'已儲存個人進度':'已離開房間')
+      health()
+      return
+    }
+    if(msg.type==='save-error'){clearTimeout(exitTimer);saveState('retry');return}
+    if(msg.type==='receipt'&&room?.profile){
+      joining.receipt=msg.receipt
+      try{localStorage.setItem('tn-save',msg.receipt)}catch{$('banner').textContent='瀏覽器無法儲存備份，請檢查網站儲存設定。'}
+      return
+    }
     if(msg.type==='welcome'){
       room=msg;backoff=0
-      joining={...joining,mode:'join',code:room.code,resume:room.resume}
+      joining={...joining,mode:'join',code:room.code,resume:room.resume,profile:room.profile}
       $('banner').textContent=''
       send({type:'ping',stamp:performance.now()})
       return
@@ -136,7 +166,7 @@ function connect(ready){
     movement.receive(me,state,performance.now(),reset)
     if(!me.hp&&!view.wasDead||spawn&&view.wasDead){
       resetInput()
-      if(panel.open)panel.close()
+      if(panel.open&&!$('saveExit'))panel.close()
       if(!me.hp)document.exitPointerLock?.()
       else canvas.focus({preventScroll:true})
     }
@@ -152,7 +182,7 @@ function connect(ready){
     if(msg.full){
       $('hud').hidden=false;$('menu').hidden=true;error.textContent=''
       canvas.focus({preventScroll:true})
-      notify('E 拾取　·　點擊街景控制視角　·　Esc 設定')
+      notify('E 拾取　·　點擊街景控制視角　·　Esc 選單')
     }
     view.tick=msg.tick
     view.received=lastFrame=performance.now()
@@ -168,6 +198,7 @@ function connect(ready){
   socket.onclose=()=>{
     clearTimeout(timeout)
     if(ws!==socket||!joining)return
+    if(leaving){ws=null;showMenu('退出時失去連線，請重新加入確認最後存檔。');health();return}
     if(++backoff>5){showMenu('連線中斷，請重新加入');return}
     const line='正在重新連線… '+backoff+'/5'
     error.textContent=$('banner').textContent=line
@@ -175,7 +206,7 @@ function connect(ready){
   }
 }
 setInterval(()=>{
-  if(!me)return
+  if(!me||leaving)return
   if(performance.now()-lastFrame>7500&&ws?.readyState===1)ws.close()
   else send({type:'ping',stamp:performance.now()})
 },2000)
@@ -185,6 +216,11 @@ function pulse(el,ms){
 }
 let lastGlass=-Infinity
 function eventEffect(e){
+  if(e.type==='bounce'){
+    scene.effect(e,me)
+    sound(ordnanceCue(e),.57*max(0,1-hypot(me.x-e.x,me.z-e.z)/26))
+    return
+  }
   if(e.type==='pole'||e.type==='glass'){
     if(e.type==='glass'){
       scene.effect(e,me)
@@ -241,7 +277,7 @@ function eventEffect(e){
     scene.effect(e,me,material)
     const level=max(0,1-hypot(me.x-e.x,me.z-e.z)/42)
     if(e.type==='crash')sound(e.face==='scrape'?'scrape':'crash',level*min(1,.25+e.speed/20))
-    else if(e.type!=='shot')sound(e.type,level)
+    else if(e.type!=='shot')sound(ordnanceCue(e),level)
     else{
       const cue=shotCue(e)
       if(e.id===me.id&&e.weapon<2){
@@ -275,23 +311,23 @@ function controls(){
     crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
 function input(){
-  if(me&&ws?.readyState===1)send(movement.send(controls(),performance.now()))
+  if(me&&!leaving&&ws?.readyState===1)send(movement.send(controls(),performance.now()))
 }
 setInterval(input,1000/30)
 function resetInput(){wheel.close();keys.clear();view.aim=drag=false;input()}
 window.addEventListener('blur',resetInput)
 panel.addEventListener('close',resetInput)
-function openSettings(){resetInput();settings(!!me,leave,()=>scene?.resize())}
+function openSettings(){
+  resetInput()
+  if(me)pause(me,leave,room.profile,()=>scene?.resize())
+  else settings(false,leave,()=>scene?.resize())
+}
 for(const b of document.querySelectorAll('.settings'))b.onclick=openSettings
 document.addEventListener('keydown',e=>{
   if(e.isComposing||panel.open||!me||e.metaKey)return
   if(e.code==='Tab'||e.code==='Space'||e.code==='AltLeft'||e.code==='ControlLeft')e.preventDefault()
   if(e.repeat)return
-  if(wheel.active){
-    if(e.code==='Escape')wheel.close()
-    return
-  }
-  if(!me.hp&&e.code!=='Escape')return
+  if(wheel.active||!me.hp||leaving)return
   if(e.code==='Tab'){
     if(me.hp&&!me.vehicle){resetInput();wheel.open(me)}
     return
@@ -299,7 +335,6 @@ document.addEventListener('keydown',e=>{
   keys.add(e.code)
   if(e.code==='KeyL'&&state.craft.get(me.vehicle)?.kind==='hoverbike')view.aim=true
   if(e.code==='KeyQ'&&me.weapon<2)windup(true)
-  if(e.code==='Escape'){openSettings();return}
   if(e.code==='KeyI')copyInvite()
   if(e.code==='KeyE'){
     const {item,shop,open}=useTarget(me,state)
@@ -312,7 +347,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='KeyR')act('reload')
   if(e.code==='KeyG')act('drop')
   if(e.code==='AltLeft')act('dodge')
-  if(/^Digit[1-8]$/.test(e.code))act('equip',+e.key-1)
+  if(/^Digit[1-8]$/.test(e.code))act('equip',e.code==='Digit8'?throwableSlot(me):Number(e.code.at(-1))-1)
   if(panel.open)resetInput()
   else input()
 })
@@ -345,8 +380,7 @@ document.addEventListener('mouseup',e=>{
 })
 document.addEventListener('pointerlockchange',()=>{
   if(!document.pointerLockElement&&me?.hp&&!panel.open){
-    if(wheel.active)resetInput()
-    else openSettings()
+    openSettings()
   }
 })
 document.addEventListener('mousemove',e=>{

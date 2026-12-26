@@ -54,7 +54,7 @@ test('Q only charges fists or baton, all guns and the grenade require left click
     w.step(dt)
     assert.equal(p.inventory[k].ammo, weapons[k].clip - 1)
     assert.equal(w.events.filter(e => e.type === 'shot' && e.first).length, 1)
-    assert.equal(w.projectiles.length, k === 7 ? 1 : 0)
+    assert.equal(w.projectiles.length, weapons[k].throwable ? 1 : 0)
   }
 })
 

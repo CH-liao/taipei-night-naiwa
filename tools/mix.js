@@ -8,8 +8,10 @@ export function track(seconds,options={volume:52}){
     return Int16Array.from(data,s=>Math.round(32767*Math.min(1,Math.max(-1,s))))
   }
 }
-export async function checkSounds(write){
+export async function checkSounds(write,includeThrows=false){
   const names='air ui step land punch heavy baton thud slam crack guard pistol smg shotgun rifle scope throw boom reload hit hurt down laugh scared angry curious crash scrape metal road stone locked lost launch rotor pole glass skid siren car bike jet boat heli hoverbike'.split(' ')
+  if(includeThrows)names.splice(names.indexOf('throw')+1,0,'throwGrenade','unpin','cancelThrow',
+    'pulseBounce','grenadeBounce','pulseBlast','grenadeBlast')
   const checks=[]
   for(const mute of [false,true]){
     const render=track(names.length,{volume:48,mute})

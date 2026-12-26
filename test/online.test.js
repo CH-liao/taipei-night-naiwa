@@ -4,6 +4,8 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket from 'ws'
+import { accounts } from '../profiles.js'
+import { throwCount } from '../public/rules.js'
 import { multiplayer } from '../network.js'
 import { unpack, stepSeconds, ticksPerPacket } from '../public/sync.js'
 
@@ -15,11 +17,13 @@ async function waitFor(label, check, ms = 6000) {
   }
 }
 
-async function setup(t) {
+async function setup(t,personal=false) {
     let url = process.env.GAME_URL
     if (!url) {
-      const server = createServer()
-      multiplayer(server)
+      const db=personal?await accounts({file:':memory:'}):null
+      const server = createServer((req,res)=>{db?.cookie(req,res);res.end()})
+      if(db)t.after(db.close)
+      multiplayer(server,db)
       server.listen(0, '127.0.0.1')
       await once(server, 'listening')
       url = 'http://127.0.0.1:' + server.address().port
@@ -30,16 +34,25 @@ async function setup(t) {
     const clients = []
     t.after(() => { for (const c of clients) c.ws.terminate() })
 
-    async function connect(name, code, resume) {
-      const ws = new WebSocket(endpoint, { origin: new URL(url).origin })
+    connect.cookie=async()=>{
+      const res=await fetch(url)
+      await res.arrayBuffer()
+      const raw=res.headers.get('set-cookie')
+      assert.ok(raw?.includes('HttpOnly')&&raw.includes('SameSite=Lax'))
+      return raw.split(';')[0]
+    }
+    async function connect(name, code, resume, cookie, receipt) {
+      const ws = new WebSocket(endpoint, { origin: new URL(url).origin, headers:cookie?{Cookie:cookie}:{} })
       const c = { ws, state: {}, hits: [], kills: [], shots: [], pings: [], bytes: 0 }
       clients.push(c)
       c.send = packet => ws.send(JSON.stringify(packet))
-      ws.on('open', () => c.send({ type: 'join', mode: code ? 'join' : 'create', name, code, resume }))
+      ws.on('open', () => c.send({ type: 'join', mode: code ? 'join' : 'create', name, code, resume:resume??undefined, profile:!!cookie, receipt, money:999999 }))
       ws.on('error', e => { c.error = e.message })
       ws.on('message', raw => {
         const m = JSON.parse(raw)
         if (m.type === 'welcome') Object.assign(c, m)
+        if (m.type === 'left') c.left=true
+        if (m.type === 'receipt') c.receipt=m.receipt
         if (m.type === 'error') c.error = m.message
         if (m.type === 'pong') c.pings.push(performance.now() - m.stamp)
         if (m.type !== 'frame') return
@@ -574,4 +587,71 @@ test('WS · walk to the airfield, fly, lose and reacquire lock, then verify the 
   await hold(a,'landing', () => ({crouch:true}), () => peers.every(c => bike(c).grounded))
   t.diagnostic('Both peers tracked '+a.path.size+' matching projectile frames, impact tick '+a.flight[3].tick+' HP '+hp+' -> '+target(a).hp)
   for (const c of peers) c.send({type:'quit'})
+})
+
+test('WS · browser identities, concurrent tab, throw, shop, stale receipt, disconnect and another room',async t=>{
+  const connect=await setup(t,true)
+  const cookie=await connect.cookie(),other=await connect.cookie()
+  assert.notEqual(cookie,other)
+  const a=await connect('投擲',null,null,cookie)
+  assert.equal(a.profile,true,a.error)
+  const b=await connect('觀察',a.code,null,cookie)
+  assert.equal(b.profile,false)
+  const peers=[a,b]
+  const p=c=>c.state.players.get(a.id)
+  const count=c=>throwCount(p(c),8)
+  for(const c of peers){
+    c.fx=[]
+    c.onFrame=({tick,events})=>{
+      for(const e of events)if(e.weapon===8&&e.id===a.id)c.fx.push({tick,...e})
+    }
+  }
+  a.send({type:'act',action:'use'})
+  await hold(a,'grenade pickup',()=>({x:1,z:(-9-p(a).z)/2}),()=>p(a).x>=25.4)
+  a.send({type:'input'})
+  a.send({type:'act',action:'use'})
+  await waitFor('stack three',()=>peers.every(c=>count(c)===3))
+  const aim={type:'input',aim:true,yaw:0,pitch:.12}
+  await hold(a,'prime',()=>aim,()=>peers.every(c=>p(c).primed))
+  a.send({type:'input'})
+  await waitFor('cancel',()=>peers.every(c=>!p(c).primed))
+  assert.equal(count(a),3)
+  const old=a.receipt
+  assert.ok(old)
+  await hold(a,'single detonation',()=>({...aim,fire:true}),()=>peers.every(c=>c.fx.some(e=>e.type==='boom')))
+  a.send({type:'input'})
+  assert.deepEqual(a.fx,b.fx)
+  assert.equal(a.fx.filter(e=>e.type==='shot').length,1)
+  assert.equal(a.fx.filter(e=>e.type==='boom').length,1)
+  assert.ok(a.fx.some(e=>e.type==='bounce'))
+  assert.equal(count(b),2)
+  await hold(a,'arms counter',()=>({x:(31-p(a).x)/2,z:p(a).x>29?-1:0}),()=>p(a).z<-11.7)
+  a.send({type:'input'})
+  a.send({type:'act',action:'buy',value:8})
+  await waitFor('paid stack',()=>peers.every(c=>count(c)===5&&p(c).money===840))
+  const quit=async c=>{c.send({type:'quit'});await waitFor('quit ack',()=>c.left)}
+  await quit(a)
+  await quit(b)
+  const stranger=await connect('投擲',null,null,other,a.receipt)
+  const mine=c=>c.state.players.get(c.id)
+  assert.equal(mine(stranger).money,1200)
+  assert.equal(throwCount(mine(stranger),8),0)
+  await quit(stranger)
+  const changed=await connect('改名',null,null,cookie,old)
+  assert.notEqual(a.code,changed.code)
+  assert.equal(changed.profile,true)
+  assert.equal(mine(changed).money,840)
+  assert.equal(throwCount(mine(changed),8),5)
+  assert.equal(mine(changed).inventory[2].ammo,12)
+  changed.send({type:'input',fire:true,aim:true,yaw:0,pitch:.22})
+  await waitFor('four',()=>throwCount(mine(changed),8)===4)
+  changed.ws.terminate()
+  const again=await connect('重開',null,null,cookie,old)
+  assert.equal(again.profile,true)
+  assert.equal(throwCount(mine(again),8),4)
+  assert.equal(mine(again).money,840)
+  await quit(again)
+  const rollback=await connect('舊分頁',changed.code,changed.resume,cookie,old)
+  assert.ok(rollback.error)
+  t.diagnostic('Same shot, '+a.fx.filter(e=>e.type==='bounce').length+' bounces and blast. 3 -> 2 -> 5 -> 4. 1200 -> 840; guest isolated and stale reconnect refused.')
 })

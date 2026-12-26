@@ -1,5 +1,5 @@
 import {airBounds,district,roads,walls,garage,airport,water} from './map.js'
-import {weapons,supplies,carPrices,vehicleStats,craftStats,maxHealth,useTarget,nearestCar} from './rules.js'
+import {weapons,supplies,carPrices,vehicleStats,craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,canSupply} from './rules.js'
 import {powerHit,damageText} from './feedback.js'
 import {startAudio,sound,volume} from './sfx.js'
 
@@ -70,10 +70,17 @@ export function showDamage(hit,actor,name,screen,victim){
 $('close').onclick=()=>panel.close()
 export function dialog(title,html){
   document.exitPointerLock?.()
+  panel.oncancel=null
+  $('close').disabled=false
   $('heading').textContent=title;content.innerHTML=html
   if(!panel.open)panel.showModal()
+  panel.scrollTop=0
 }
-export function settings(playing,leave,resize){
+function guide(back=()=>panel.close()){
+  dialog('操作說明',$('guide').innerHTML)
+  $('guideBack').onclick=back
+}
+export function settings(playing,leave,resize,back){
   dialog('遊戲設定',$('options').innerHTML)
   for(const input of content.querySelectorAll('[data-setting]')){
     const k=input.dataset.setting
@@ -88,22 +95,68 @@ export function settings(playing,leave,resize){
     try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
     catch{$('full').textContent='瀏覽器不支援'}
   }
-  $('leave').hidden=!playing;$('leave').onclick=leave
-  $('back').textContent=playing?'回到遊戲':'回主選單'
-  $('back').onclick=()=>panel.close()
+  $('settingsGuide').onclick=()=>guide(()=>settings(playing,leave,resize,back))
+  $('back').textContent=playing?'返回遊戲選單':'返回主選單'
+  $('back').onclick=back??(()=>panel.close())
 }
-document.addEventListener('click',e=>{if(e.target.closest('.help'))dialog('操作說明',$('guide').innerHTML)})
+document.addEventListener('click',e=>{if(e.target.closest('.help'))guide()})
+const profileLabel=personal=>personal?'個人存檔':'訪客 · 不存檔'
+export function pause(me,onSave,personal,resize){
+  dialog('遊戲選單',$('pauseMenu').innerHTML)
+  const mode=$('saveMode'),exit=$('saveExit')
+  mode.textContent=profileLabel(personal)
+  mode.classList.toggle('guest',!personal)
+  $('saveScope').textContent=personal?
+    '保留遊戲幣、武器與彈藥、投擲物、護甲和已購車款。請用同一瀏覽器的同一份個人資料繼續遊戲。':
+    '這是訪客連線，退出後不保留本次進度。若已在其他分頁進城，請回到原分頁儲存。'
+  $('resume').onclick=()=>panel.close()
+  const subpage=show=>{
+    const warning=exit.dataset.state==='failed'&&$('saveStatus').textContent
+    show(()=>{
+      pause(me,onSave,personal,resize)
+      if(warning)saveState('failed',warning)
+    })
+  }
+  $('pauseSettings').onclick=()=>subpage(back=>settings(true,onSave,resize,back))
+  $('pauseGuide').onclick=()=>subpage(guide)
+  exit.dataset.profile=personal?'personal':'guest'
+  exit.onclick=async()=>{
+    if(exit.disabled)return
+    saveState('saving')
+    try{await onSave()}
+    catch{if($('saveExit')===exit)saveState('failed')}
+  }
+  saveState('idle')
+  $('resume').focus({preventScroll:true})
+}
+export function saveState(status,message=''){
+  const exit=$('saveExit'),notice=$('saveStatus')
+  if(!panel.open||!exit)return
+  const personal=exit.dataset.profile==='personal',saving=status==='saving',retry=status==='retry'
+  const failed=retry||status==='failed'
+  // Once quit has reached the server, the avatar has already left the room.
+  // Only failures before sending quit can safely offer to continue playing.
+  exit.dataset.state=failed?'failed':status
+  for(const button of panel.querySelectorAll('button'))button.disabled=saving||(retry&&button!==exit)
+  panel.oncancel=saving||retry?e=>e.preventDefault():null
+  exit.textContent=personal?(saving?'儲存中…':failed?'重試儲存並退出至主選單':'儲存並退出至主選單'):
+    (saving?'退出中…':failed?'重試退出至主選單':'退出至主選單')
+  notice.textContent=message||(saving?'請稍候，完成前請勿關閉分頁。':
+    retry&&personal?'尚未確認儲存成功，請重試。若持續失敗，重新載入網頁只能恢復上次成功儲存的進度。':failed?
+    (personal?'未能確認儲存成功，請檢查連線後重試。':'退出失敗，請重試。'):'')
+  if(failed)exit.focus()
+}
 function showroom(me,act){
   const trims={
     sport:['#ff873e','輕快雙門'],rally:['#668dff','寬體拉力'],gt:['#3ed8b4','長途巡航'],
     nova:['#d6f5ff','電力驅動'],viper:['#f05058','賽道制動'],apex:['#b494ff','旗艦極速']
   }
   const entries=Object.entries(carPrices)
-  dialog('夜線車行', '<div class="balance">本房車庫 <b>＄'+me.money.toLocaleString('en-US')+'</b></div><div id="garage">'+entries.map(([kind,price])=>{
+  dialog('夜線車行', '<div class="balance">我的車庫 <b>＄'+me.money.toLocaleString('en-US')+'</b></div><div id="garage">'+entries.map(([kind,price])=>{
     const owned=me.garage.includes(kind),v=vehicleStats[kind],[color,trim]=trims[kind]
     return '<button style="--paint:'+color+'" '+(!owned&&price>me.money?'disabled':'')+'><span>'+v.name+'</span><small>'+trim+' · '+Math.round(v.speed*3.6)+' km/h</small><b>'+
       (owned?'已擁有　免費取車':'購買　＄'+price.toLocaleString('en-US'))+'</b></button>'
-  }).join('')+'</div><p>交車在店外車格，白色菱形標示你的車。每次能領一輛，換車會收回上一輛。離開房間即清除，僅使用遊戲幣。</p>')
+  }).join('')+'</div><p>交車在店外車格，白色菱形標示你的車。每次能領一輛，換車會收回上一輛。個人存檔會保留已購車款，訪客的進度不會保留。</p>')
   content.querySelectorAll('#garage button').forEach((button,i)=>{
     const [kind]=entries[i]
     button.onclick=()=>{act(me.garage.includes(kind)?'deliver':'buy',kind);panel.close()}
@@ -112,12 +165,21 @@ function showroom(me,act){
 export function store(shop,act,me){
   if(shop.type==='garage')return showroom(me,act)
   const food=shop.type==='food'
-  const stock=food?['food','drink','med']:[1,2,3,4,5,6,7,'ammo','armor']
-  dialog(food?'蛙好便利店':'夜線軍需',stock.map(i=>{
-    const v=weapons[i]??supplies[i]
-    const info=weapons[i]?'威力 '+v.damage+(v.clip?'　彈匣 '+v.clip:'　近戰'):{armor:'補充護甲',med:'恢復生命',food:'恢復生命',drink:'補充體力',ammo:'補充當前武器'}[i]
-    return '<button class="listing">'+v.name+'<small>'+info+'</small><b>＄'+v.price+'</b></button>'
-  }).join('')+'<button class="danger" id="rob" '+(shop.cooldown?'disabled':'')+'>'+(shop.cooldown?'警戒中 · '+Math.ceil(shop.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒')+'</button>')
+  const stock=food?['food','drink','med']:[1,2,3,4,5,6,7,8,'ammo','armor']
+  const rows=stock.map(i=>{
+    const v=weapons[i]??supplies[i],offer=isThrowable(i)?throwOffer(me,i):null
+    const price=offer?.price??v.price
+    const info=offer?'× '+offer.count+'　持有 '+throwCount(me,i)+' / '+v.max:weapons[i]?
+      '威力 '+v.damage+(v.clip?'　彈匣 '+v.clip:'　近戰'):
+      {armor:'補充護甲',med:'恢復生命',food:'恢復生命',drink:'補充體力',
+        ammo:isThrowable(me.weapon)?weapons[me.weapon].name+' × 1':'補充當前武器'}[i]
+    const disabled=offer?!offer.count:weapons[i]?!!me.inventory[i]:!canSupply(me,i)
+    const cost=disabled?(weapons[i]&&!offer?'已持有':'已滿'):'＄'+price
+    return '<button class="listing'+(offer?' throwable':'')+'" '+(disabled||price>me.money?'disabled':'')+'>'+v.name+
+      '<small>'+info+'</small><b>'+cost+'</b></button>'
+  }).join('')
+  dialog(food?'蛙好便利店':'夜線軍需','<div class="balance">可用遊戲幣 <b>＄'+me.money.toLocaleString('en-US')+
+    '</b></div><div class="shelf">'+rows+'</div><button class="danger" id="rob" '+(shop.cooldown?'disabled':'')+'>'+(shop.cooldown?'警戒中 · '+Math.ceil(shop.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒')+'</button>')
   content.querySelectorAll('.listing').forEach((el,i)=>el.onclick=()=>{act('buy',stock[i]);panel.close()})
   $('rob').onclick=()=>{act('rob');panel.close()}
   $('rob').dataset.shop=shop.id
@@ -199,10 +261,22 @@ export function hud(me,state,room){
   update('dispatch',me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':me.wanted?'僅記錄　未出警':'')
   update('invite',(room.host===me.id?'♛ ':'')+room.code+' · '+room.online.length+'/8　邀請')
   update('ping',room.ping==null?'連線中':room.ping+' ms')
+  update('profile',profileLabel(room.profile))
+  $('profile').classList.toggle('guest',!room.profile)
   const extra=special&&car.kind!=='boat'?'<small>　高度 '+Math.round(car.y)+' m</small>':''
+  const throwing=!car&&isThrowable(me.weapon)
   const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車況 '+Math.ceil(car.hp/specs[car.kind].hp*100)+'%'+extra:
+    throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
     weapons[me.weapon].name+(me.weapon>=2?'<br><b>'+mag.ammo+'</b> / '+mag.reserve:'')+(me.reload?'　裝填中':'')
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
+  const toss=$('toss')
+  toss.hidden=!throwing||!me.hp
+  if(!toss.hidden){
+    const text=me.primed?'左鍵投出　放開右鍵取消':throwCount(me)?'左鍵快投　按住右鍵預覽':'已用完　前往軍需店補充'
+    if(toss.firstChild.textContent!==text)toss.firstChild.textContent=text
+    toss.lastChild.hidden=!me.primed
+    if(me.primed)toss.lastChild.firstChild.style.transform='scaleX('+me.charge+')'
+  }
   if($('reticle').hidden!==(!!car||!me.hp))$('reticle').hidden=!!car||!me.hp
   const down=$('down')
   if(down.hidden!==!!me.hp)down.hidden=!!me.hp
@@ -218,7 +292,11 @@ export function hud(me,state,room){
   }
   if(shop)hint=open?shop.type==='garage'?'E　夜線車行 · 購買與取車':'E　進入商店':state.npcs.get(shop.clerk)?.hp?'店員暫時無法服務':'店員倒地，暫停服務'
   if(shop?.robber)hint='搶劫中　'+Math.floor(shop.progress*100)+'%'
-  if(item)hint='E　拾取 '+(weapons[item.weapon]??supplies[item.supply]).name
+  if(item){
+    const k=item.weapon,amount=isThrowable(k)?Math.min(item.count,weapons[k].max-throwCount(me,k)):0
+    hint='E　拾取 '+(weapons[k]??supplies[item.supply]).name+
+      (amount?' × '+amount:item.supply==='ammo'&&throwing?' · '+weapons[me.weapon].name+' × 1':'')
+  }
   let guidance='F　下車'
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':

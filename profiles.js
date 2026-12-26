@@ -1,0 +1,125 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { weapons, carPrices } from './public/rules.js'
+
+const random=()=>randomBytes(24).toString('hex')
+const lifetime=365*86400
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+
+// Keep the latest signed receipt outside the web process. One expiring writer
+// lease per profile covers overlapping deploys as well as competing tabs.
+export async function accounts({url,secret,file='progress.local'}={}){
+  let read,write,close
+  if(url){
+    if(!secret||secret.length<32)throw Error('Save signing key missing')
+    const {createClient}=await import('@redis/client')
+    const client=createClient({url,disableOfflineQueue:true,socket:{connectTimeout:3500}})
+    client.on('error',()=>console.warn('Progress storage unavailable'))
+    await client.connect()
+    read=async(key,token)=>client.eval(`
+      if not redis.call('SET',KEYS[2],ARGV[1],'NX','EX',15) then return 0 end
+      return redis.call('GET',KEYS[1]) or ''`,{keys:[key,key+':writer'],arguments:[token]})
+    write=(key,token,value,release)=>client.eval(`
+      if redis.call('GET',KEYS[2])~=ARGV[1] then return 0 end
+      if ARGV[2]~='' then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]) end
+      if ARGV[4]=='1' then redis.call('DEL',KEYS[2]) else redis.call('EXPIRE',KEYS[2],15) end
+      return 1`,{keys:[key,key+':writer'],arguments:[token,value,String(lifetime),release?'1':'0']})
+    close=()=>client.destroy()
+  }else{
+    // A standalone server runs one process. Store only signed receipts on disk.
+    const {DatabaseSync}=await import('node:sqlite')
+    const db=new DatabaseSync(file)
+    db.exec('CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, value TEXT NOT NULL)')
+    const set=db.prepare('INSERT OR REPLACE INTO profiles VALUES(?,?)')
+    const get=db.prepare('SELECT value FROM profiles WHERE id=?')
+    if(!secret){
+      if(!get.get('key'))set.run('key',random())
+      secret=get.get('key').value
+    }
+    const active=new Map()
+    read=(key,token)=>{
+      if(active.has(key))return 0
+      active.set(key,token)
+      return get.get(key)?.value??''
+    }
+    write=(key,token,value,release)=>{
+      if(active.get(key)!==token)return 0
+      if(value)set.run(key,value)
+      if(release)active.delete(key)
+      return 1
+    }
+    close=()=>db.close()
+  }
+  const sign=(key,text)=>createHmac('sha256',secret).update(key+'.'+text).digest('base64url')
+  function unpack(key,receipt){
+    if(typeof receipt!=='string'||receipt.length>1700)return
+    const [text,tag,extra]=receipt.split('.')
+    if(extra!==undefined||!tag||!/^[A-Za-z0-9_-]{43}$/.test(tag)||
+      !timingSafeEqual(Buffer.from(tag),Buffer.from(sign(key,text))))return
+    return JSON.parse(Buffer.from(text,'base64url').toString())
+  }
+  function cookie(req,res){
+    const secure=!!url||req.socket.encrypted
+    const name=secure?'__Host-tn-player':'tn-player-'+req.socket.localPort
+    let id=req.headers.cookie?.split(/;\s*/).find(s=>s.startsWith(name+'='))?.slice(name.length+1)
+    if(!/^[0-9a-f]{48}$/.test(id)){
+      if(!res)return
+      id=random()
+    }
+    if(res)res.setHeader('Set-Cookie',name+'='+id+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+lifetime+(secure?'; Secure':''))
+    return 'tn:'+createHash('sha256').update(id).digest('hex')
+  }
+  async function open(key,backup){
+    const token=random()
+    let prior=await read(key,token)
+    if(prior===0){
+      // A quick reload can arrive while the previous connection is flushing.
+      await pause(240)
+      prior=await read(key,token)
+      if(prior===0)return null
+    }
+    const data=unpack(key,prior||backup)
+    if(prior&&!data){await write(key,token,'',true);throw Error('Save validation failed')}
+    let serial=Promise.resolve(),last='',updated=0,rev=data?.rev||0,receipt='',closed=false
+    return {
+      key,rev,
+      restore(p){
+        if(!data)return
+        p.money=data.money
+        p.armor=data.armor
+        p.garage=data.garage.filter(k=>Object.hasOwn(carPrices,k))
+        p.inventory=weapons.map((w,i)=>{
+          const slot=data.inventory[i]??p.inventory[i]
+          if(w.throwable&&slot&&!slot.ammo&&slot.reserve>0)return {ammo:1,reserve:slot.reserve-1}
+          return slot
+        })
+        p.weapon=p.inventory[data.weapon]?data.weapon:0
+      },
+      async release(){
+        await write(key,token,'',true)
+        closed=true
+      },
+      save(p,release=false){
+        if(closed)return serial
+        const body=JSON.stringify({money:p.money,armor:p.armor,inventory:p.inventory,weapon:p.weapon,garage:p.garage})
+        if(!release&&body===last&&Date.now()-updated<4000)return
+        const changed=body!==last
+        updated=Date.now()
+        last=body
+        if(changed){
+          this.rev=++rev
+          const text=Buffer.from(JSON.stringify({...JSON.parse(body),rev})).toString('base64url')
+          receipt=text+'.'+sign(key,text)
+        }
+        const value=receipt
+        const commit=async()=>{
+          if(!await write(key,token,changed||release?value:'',release))throw Error('Progress lease expired')
+          if(release)closed=true
+          return changed||release?value:null
+        }
+        serial=serial.then(commit,commit)
+        return serial
+      }
+    }
+  }
+  return {cookie,open,close}
+}

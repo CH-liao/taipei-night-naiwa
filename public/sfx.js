@@ -44,7 +44,33 @@ export function sound(type,vol=1,now=ctx?.currentTime){
     case 'shotgun':note(3100,0,.38,'noise',.82);note(125,22,.45,'sine',.85);note(7000,0,.12,'noise',.28,.29);break
     case 'rifle':note(8100,0,.14,'noise',.7);note(150,29,.28,'triangle',.56);note(3300,0,.19,'noise',.16,.078);break
     case 'scope':note(8400,0,.22,'noise',.77);note(105,23,.5,'sine',.85);note(1800,0,.57,'noise',.22,.094);break
-    case 'throw':note(1450,0,.21,'noise',.23);break
+    case 'unpin':
+      note(5100,0,.08,'noise',.24)
+      note(1720,1030,.085,'sine',.063,.021)
+      note(3800,0,.093,'noise',.17,.075)
+      break
+    case 'cancelThrow':note(1640,0,.094,'noise',.22);note(670,310,.048,'triangle',.128,.019);break
+    case 'throw':note(1450,0,.21,'noise',.23);note(410,880,.129,'triangle',.115);break
+    case 'throwGrenade':note(3500,0,.071,'noise',.19);note(940,0,.28,'noise',.38,.033);break
+    case 'pulseBounce':note(1230,772,.129,'sine',.2);note(1600,0,.076,'noise',.23);break
+    case 'grenadeBounce':
+      note(186,103,.092,'triangle',.29)
+      note(3150,0,.082,'noise',.39)
+      note(2436,1802,.14,'sine',.074,.016)
+      break
+    case 'pulseBlast':
+      note(4200,0,.211,'noise',.52)
+      note(160,42,.402,'sine',.64)
+      note(1680,230,.45,'triangle',.173,.017)
+      note(3770,2174,.53,'sine',.047,.075)
+      break
+    case 'grenadeBlast':
+      note(6700,0,.138,'noise',.73)
+      note(132,31,.75,'triangle',.79)
+      note(812,0,.941,'noise',.8,.028)
+      note(1480,0,.416,'noise',.39,.147)
+      for(let i=0;i<5;i++)note(4800,0,.086,'noise',.131-i*.013,.21+i*.072)
+      break
     case 'reload':note(4100,0,.12,'noise',.33);note(1700,0,.11,'noise',.45,.24);break
     case 'boom':note(850,0,.89,'noise',1);note(85,21,.8,'sine',.95);break
     case 'glass':

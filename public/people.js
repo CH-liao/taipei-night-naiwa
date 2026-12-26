@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {strikePeak} from './feedback.js'
+import {isThrowable,throwCount} from './rules.js'
+import {throwableModel} from './throwables.js'
 import {flyoverX,bridgeHeight} from './map.js'
 const {smoothstep,lerp,clamp}=T.MathUtils
 const {sin,cos,atan2,acos,hypot,sqrt,abs,min,max,PI}=Math
@@ -35,6 +37,7 @@ function bake(parent,key){
 }
 const barrelLengths=[0,0,.26,.39,.7,.62,.86]
 export function objectModel(index){
+  if(isThrowable(index))return throwableModel(index)
   const g=new T.Group()
   if(rigid.has('item'+index)){
     g.add(new T.Mesh(rigid.get('item'+index),paint))
@@ -44,9 +47,6 @@ export function objectModel(index){
     part(g,block,index==='med'?0xf4765a:0x308891,0,0,0,.35,.24,.21)
     part(g,block,0xffffed,0,0,0,.06,.245,.22)
     part(g,block,0xffffed,0,0,0,.19,.06,.222)
-  }else if(index===7){
-    part(g,round,0x32635a,0,.015,0,.19,.2,.19)
-    part(g,block,yellow,0,.13,.01,.065,.07,.095)
   }else if(index===1){
     part(g,tube,steel,0,0,.22,.074,.73,.074).rotation.x=Math.PI/2
     part(g,tube,yellow,0,0,.035,.08,.045,.08).rotation.x=Math.PI/2
@@ -297,7 +297,15 @@ export function person(p){
     const hit=vehicle||dead?0:(s.hit||0)/.36
     const jolt=hit*Math.sin(hit*2.27),direction=(s.impact||0)-(s.yaw||0)
     const sideways=jolt*Math.sin(direction),forward=jolt*Math.cos(direction)
-    const armed=!attack&&(s.weapon>1||s.aim)
+    const throwing=!vehicle&&!dead&&isThrowable(s.weapon)
+    const released=throwing&&s.action==='throw'&&age<.46
+    const cancel=throwing&&s.action==='cancel'&&age<.28
+    const cocked=throwing&&!released&&!cancel&&s.primed
+    const charge=cocked?smoothstep(max(age,s.charge*.8||0),0,.21):
+      cancel?1-smoothstep(age,0,.28):released?1-smoothstep(age,0,.125):0
+    const cast=released?smoothstep(age,0,.116)*(1-smoothstep(age,.169,.46)):0
+    const through=released?smoothstep(age,.084,.209)*(1-smoothstep(age,.209,.46)):0
+    const armed=!throwing&&!attack&&(s.weapon>1||s.aim)
     const recoil=s.action==='shoot'?([0,0,.72,.53,1.32,.86,1.18,.36][s.weapon]||0)*Math.exp(-18*age):0
     upper.position.set(.062*sideways,.24-.046*jolt-(heavy?.055:.021)*wind,
       strike*(heavy?.169:finish?.148:.104)+.059*forward-.045*wind)
@@ -306,6 +314,13 @@ export function person(p){
     upper.rotation.y=turn-.15*sideways+gait.twist*(armed?0:1-ready)
     upper.rotation.z=gait.tilt*(1-ready*.68)-.29*sideways-side*(strike*(heavy?.13:.07)-wind*.09)
     head.rotation.set(-s.pitch*.58-strike*.09+.065*forward,-turn*.71,-sideways*.09-gait.tilt*.43)
+    if(throwing){
+      const twist=-.441*charge+.517*cast+.144*through
+      upper.rotation.y+=twist
+      upper.rotation.x+=-.111*charge+.17*cast+.112*through
+      upper.rotation.z+=.074*charge-.112*cast
+      head.rotation.y-=twist*.78
+    }
     for(const {d,arm,elbow,hand} of limbs){
       const active=d===side
       const shoulder=vehicle?-1.12:armed?-(s.aim&&s.weapon>1?1.12:1.25)-(baton?Math.max(-.44,s.pitch):s.pitch)-recoil*.21:gait.arm*d
@@ -320,6 +335,21 @@ export function person(p){
         sweep=d*(twist-.315)*strike-d*follow*(baton?.34:finish?.21:.07)
         flare=flare*(1-strike)+wind*(heavy||baton?.38:.17)
       }
+      if(throwing){
+        const throwingArm=d===-1,pitch=clamp(s.pitch,-.91,.98)
+        if(throwingArm){
+          const low=-.438+gait.arm*d*.45
+          raise=lerp(low,-2.48-pitch*.15,charge)
+          raise=lerp(raise,-1.57-pitch*.7,cast)+through*.43
+          flex=lerp(-.912,-1.347,charge)+cast*.836-.28*jolt
+          flare=.179+.456*charge-.312*through
+          sweep=-.231*charge-.268*cast+.239*through
+        }else{
+          raise=lerp(gait.arm*d,-1.266-pitch*.39,charge)+cast*.464
+          flex=lerp(flex,-.512,charge)-cast*.61
+          flare=.098+.088*charge+.248*cast
+        }
+      }
       arm.rotation.set(raise,sweep,d*(flare+.23*jolt))
       elbow.rotation.x=flex
       hand.scale.set(.123+.047*ready,.165,.142+.034*ready)
@@ -329,7 +359,12 @@ export function person(p){
           index=s.weapon;held=objectModel(index);held.name='held';elbow.add(held);held.position.y=-.28
           root.userData.barrel=barrelLengths[index]?point=>held.localToWorld(point.set(0,.096,barrelLengths[index]*.935)):null
         }
-        held.visible=!vehicle&&!dead
+        held.visible=!vehicle&&!dead&&(!throwing||(!s.inventory||throwCount(s)>0)&&(!released||age>.364))
+        if(throwing){
+          held.position.set(-.015,-.354,.033)
+          held.rotation.set(-raise-flex,0,0)
+          continue
+        }
         const raiseTip=baton?gait.duck*(.97+Math.max(0,shoulder))*(1-ready):0
         held.rotation.set(armed?Math.PI/2:1.17+.38*strike-.55*wind+.64*follow-raiseTip,
           baton?-.63*wind-.31*strike+.82*follow:0,0)

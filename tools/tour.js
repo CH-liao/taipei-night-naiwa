@@ -1,6 +1,7 @@
 // Offline inspection of real render assets. Park each model on the same stretch of road.
 import {drivingScenes} from './drive.js'
 import {flightScenes} from './flight-film.js'
+import {throwScenes} from './throw-film.js'
 import {World} from '../sim.js'
 import {createView} from '../public/view.js'
 import {vehicleStats} from '../public/rules.js'
@@ -42,6 +43,7 @@ async function take(name,from,at){
 async function run(){
   if(location.search==='?drive')return drivingScenes(view,canvas,save,next,text)
   if(location.search==='?flight')return flightScenes(view,canvas,save,next,text)
+  if(location.search==='?throw')return throwScenes(view,canvas,save,next,text)
   for(const [name,[from,at]] of Object.entries(places))await take(name,from,at)
   for(const v of state.craft.values()){
     const offset={heli:[6.7,2.95,6.1],boat:[5.52,2.65,4.69],jet:[7.5,3.6,-6.7],hoverbike:[2.8,1.72,2.3]}[v.kind]
