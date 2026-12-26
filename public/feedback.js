@@ -29,7 +29,8 @@ export function impactCue(hit){
 }
 export function damageText(hit){
   const action=hit.guard?'格擋':hit.counter?'反擊':hit.heavy?'重擊':hit.weapon<2&&hit.combo===2?'三連擊':''
-  return [action,hit.absorbed?'護甲 −'+hit.absorbed:'',hit.damage?'−'+hit.damage:''].filter(Boolean).join('  ')
+  const region=hit.part==='chest'?'上胸':hit.part==='head'?'頭部':''
+  return [action,region,hit.absorbed?'護甲 −'+hit.absorbed:'',hit.damage?'−'+hit.damage:''].filter(Boolean).join('  ')
 }
 // Only pose time pauses. Room time, input, movement and the camera always advance.
 export function swingAge(swing,t){
@@ -59,7 +60,7 @@ export function recoilMotion(weapon,age,aim){
 export function deathNote(e,victim,source){
   const reason=({explosion:'載具爆炸',bail:'高速跳車',fall:'高處墜落',crash:'車禍',vehicle:'載具撞擊',bolt:'追蹤飛彈',water:'落水'})[e.cause]??weapons[e.weapon]?.name
   if(!e.by||e.by===e.id)return victim+'　'+(reason||'意外')+'倒地'+(e.by===e.id?'（自傷）':'')
-  return (source||e.source||'離線玩家')+' 擊倒了 '+victim+(reason?' · '+reason:'')+(e.part==='head'?' · 頭部':'')
+  return (source||e.source||'離線玩家')+' 擊倒了 '+victim+(reason?' · '+reason:'')+(e.part==='head'?' · 頭部':e.part==='chest'?' · 上胸':'')
 }
 export function surface(e,vehicles,range,craft){
   if(e.type!=='shot'||e.weapon<2||e.weapon>=7)return

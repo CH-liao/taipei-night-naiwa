@@ -9,6 +9,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 
 test('a car at the default spawn blocks insertion, reconnect and respawn; a clear initial room keeps the pistol route',()=>{
   const world=new World(),p=world.add('p','甲'),q=world.add('q','乙')
+  p.inventory[2]=null
   assert.deepEqual([p.x,p.z,q.x,q.z],[16,-8.1,18,-8.1])
   world.act('p','use')
   assert.equal(p.weapon,2)

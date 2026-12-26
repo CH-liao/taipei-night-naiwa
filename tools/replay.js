@@ -5,10 +5,14 @@ import {capturePoses} from './poses.js'
 import {track,checkSounds} from './mix.js'
 import {sound,ambience} from '../public/sfx.js'
 import {shotCue,contactPoint,impactCue} from '../public/feedback.js'
+import {checkStarter} from './starter.js'
 const canvas=document.querySelector('canvas'),text=document.querySelector('output')
 const view=createView(canvas,{quality:'mid',steady:true,recordSize:[1280,720]})
 const world=new World(),p=world.add('p1','甲')
 const peer=world.add('p2','乙')
+checkStarter(p)
+checkStarter(peer)
+const abdomen=-.112
 const saved=new Set(),jobs=[]
 function write(file,data){
   return fetch('/'+file,{method:'POST',headers:{'x-capture':document.querySelector('script').dataset.key},body:data}).then(r=>{if(!r.ok)throw Error(file)})
@@ -26,7 +30,7 @@ const state={}
 for(const k of groups) state[k]=new Map()
 const byRole=role=>world.npcs.find(n=>n.role===role)
 function show(pic){
-  view.render(world.time,1/30,state,p,{pos:p,yaw:p.yaw,pitch:-.09,photo:pic,audioTime:world.time})
+  view.render(world.time,1/30,state,p,{pos:p,yaw:p.yaw,pitch:p.pitch,photo:pic,audioTime:world.time})
 }
 function take(key,pic){if(!saved.has(key)){show(pic);photo(key)}}
 let movie,parts=[]
@@ -39,9 +43,12 @@ async function run(){
   for(let tick=0;tick<555;tick++){
     const time=tick/30
     if(tick===50)world.input(p.id,{yaw:Math.PI,jump:true})
-    if(tick===90)world.act(p.id,'use')
-    if(tick>=155&&tick<=172)world.input(p.id,{yaw:Math.PI,pitch:-.09,fire:true,aim:true})
-    if(tick===173)world.input(p.id,{yaw:Math.PI,pitch:-.09})
+    if(tick===90){
+      world.act(p.id,'equip',2)
+      world.input(p.id,{yaw:Math.PI,pitch:abdomen})
+    }
+    if(tick>=155&&tick<=172)world.input(p.id,{yaw:Math.PI,pitch:abdomen,fire:true,aim:true})
+    if(tick===173)world.input(p.id,{yaw:Math.PI,pitch:abdomen})
     if(tick===450){
       world.act(p.id,'equip',0)
       world.input(p.id,{x:.34,yaw:Math.PI/2,pitch:0})
@@ -69,6 +76,12 @@ async function run(){
     }
     ambience(null,time,false,0,time)
     const ped=byRole('ped'),clerk=byRole('clerk'),cop=byRole('cop')
+    if([155,163,171].includes(tick)){
+      const hit=frame.events.find(e=>e.type==='hit'&&e.by===p.id&&e.id===clerk.id)
+      const hp=tick===155?65:tick===163?30:0
+      if(hit?.part!=='body'||clerk.hp!==hp||hit.hp!==hp)throw Error('Abdominal hit not confirmed at '+tick)
+    }
+    if(tick===499&&clerk.hp!==100)throw Error('Clerk did not respawn')
     const driver=byRole('driver'),rider=byRole('rider')
     const scene={from:[13.9,2.38,-6.32],at:[16.8,1,-9.2]}
     const wide={from:[5,4.7,-2.7],at:[15,1.5,-10]}
@@ -120,7 +133,7 @@ async function run(){
   await capturePoses(otherWorld,view,photo)
   // Exercise the real dispatch threshold in its own fixture, leaving the quiet street replay intact.
   const chase=new World(),shooter=chase.add('p1','甲')
-  chase.give(shooter,3)
+  chase.act(shooter.id,'equip',3)
   for(let i=0;i<460;i++){
     chase.input(shooter.id,{aim:true,fire:i<=326,yaw:Math.PI,pitch:i<16?-.09:1.3})
     chase.step(1/30)

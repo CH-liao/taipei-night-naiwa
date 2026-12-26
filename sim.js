@@ -1,12 +1,13 @@
 import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches, nearbyPoles, deliveries, docks, airBounds } from './public/map.js'
-import { weapons, supplies, seatPose, vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
+import { weapons, contactRange, supplies, seatPose, vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
 import { walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
-import { heavyInput, entrySeat, nearestCar, nearestPickup, canSupply, ammoOffer, supplyField, carPrices, craftStats, lockPoint } from './public/rules.js'
+import { heavyInput, entrySeat, nearestCar, nearestPickup, canSupply, ammoCapacity, ammoOffer, supplyField, carPrices, craftStats, lockPoint } from './public/rules.js'
 import { parkedCraft, navigate, bearing, acquire } from './public/flight.js'
 import { isThrowable, throwCount, throwOffer, launchThrow, stepThrow, dropSurface } from './public/rules.js'
 import { crossing } from './public/obstacles.js'
 import { land, limitCeiling, movePlayer, supportHeight, walkAxes } from './public/locomotion.js'
 import { strikePeak } from './public/feedback.js'
+import { frogBelly } from './public/shape.js'
 import { safeExitSpeed, emptyDamage, repairCost } from './public/rules.js'
 import { chassis, drive, resetDrive, velocity, carsTouch, blockedByWall, impact } from './public/driving.js'
 import { signalAt, cityTime, vendors, businessOpen } from './public/urban.js'
@@ -47,6 +48,8 @@ const direction = (yaw, pitch) => ({ x: sin(yaw) * cos(pitch), z: cos(yaw) * cos
 const along = (o, d, t) => ({ x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t })
 const stack = n => ({ ammo: n ? 1 : 0, reserve: max(0, n - 1) })
 const stock = w => isThrowable(w) ? stack(weapons[w].pack) : { ammo: weapons[w].clip, reserve: weapons[w].clip * 2 }
+const starterInventory = () => weapons.map(w => w.throwable ? stack(ammoCapacity(w)) :
+  { ammo: w.clip, reserve: ammoCapacity(w) })
 
 function cancelThrow(p, animate = false) {
   if (!isThrowable(p.weapon)) return
@@ -243,7 +246,7 @@ export class World {
     const pos = this.entrySpot()
     const p = actor(id, pos ?? spawn)
     Object.assign(p, {
-      name, armor: 0, stamina: 100, money: 1200, wanted: 0, weapon: 0, inventory: weapons.map((w, i) => i ? null : stock(0)),
+      name, armor: 0, stamina: 100, money: 1_000_000, wanted: 0, weapon: 0, inventory: starterInventory(),
       protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0,
       airborne: false, vy: 0, garage: [], mods: {}, primed: false, charge: 0,
       waitingSpawn: false, swimming: false, parachute: false, rescue: 0,
@@ -257,6 +260,13 @@ export class World {
 
   remove(id) {
     this.disconnect(id)
+  }
+
+  // A second tab can play with a full kit but cannot use that kit to
+  // replenish a persistent character. Track only the original issue, never
+  // loot found later. Counts survive a resume with the rest of the actor.
+  markGuestKit(p) {
+    p._.issued ??= p.inventory.map((slot,k) => isThrowable(k) ? throwCount(p,k) : k && slot ? 1 : 0)
   }
 
   disconnect(id) {
@@ -490,10 +500,14 @@ export class World {
           const take = min(item.count, weapons[item.weapon].max - throwCount(p, item.weapon))
           if (!(take > 0)) return
           this.give(p, item.weapon, stack(take))
+          if (item.bound) p._.issued[item.weapon] += take
           item.count -= take
           this.notice(id, '拾取 ' + weapons[item.weapon].name + ' ×' + take)
           if (item.count) return
-        } else this.give(p, item.weapon, item._.ammo)
+        } else {
+          this.give(p, item.weapon, item._.ammo)
+          if (item.bound) p._.issued[item.weapon] = 1
+        }
         this.items.splice(this.items.indexOf(item), 1)
         if (item._.seed) item._.seed.ready = this.time + 20
         if (!isThrowable(item.weapon)) this.notice(id, '拾取 ' + (item.supply ? supplies[item.supply] : weapons[item.weapon]).name)
@@ -661,10 +675,17 @@ export class World {
     if (stocked) {
       const item = { id: 'i' + this.nextId++, ...spot, weapon: p.weapon,
         _: { expires: this.time + 60 } }
-      if (isThrowable(p.weapon)) item.count = count
-      else item._.ammo = p.inventory[p.weapon]
+      const issued=p._.issued?.[p.weapon] || 0
+      if (isThrowable(p.weapon)) {
+        // Keep independently acquired units transferable even in a mixed stack.
+        if (issued && count>issued)
+          this.items.push({...item,id:'i'+this.nextId++,count:count-issued})
+        item.count=issued ? min(count,issued) : count
+      } else item._.ammo = p.inventory[p.weapon]
+      if (issued) item.bound=p.id
       this.items.push(item)
     }
+    if (p._.issued) p._.issued[p.weapon]=0
     p.inventory[p.weapon] = null
     p.weapon = p.reload = 0
   }
@@ -1176,14 +1197,23 @@ export class World {
     return traceScene(source, origin, dir, range, this.vehicles, this.actors, this.craft, this.poles)
   }
 
-  shot(a, weapon, origin, end, target, first = true, heavy = false, projectile, swing, post) {
-    this.events.push({ type: 'shot', id: a.id, weapon, first, heavy, targetId: target?.id, projectile, post,
+  shot(a, weapon, origin, end, target, first = true, heavy = false, projectile, swing, post, part) {
+    this.events.push({ type: 'shot', id: a.id, weapon, first, heavy, targetId: target?.id, projectile, post, part,
       ...origin, tx: end.x, ty: end.y, tz: end.z, ...(swing && { strike: swing.strike, combo: swing.combo }) })
     if (isThrowable(weapon)) return
     for (const { car, pane, angle, x, y, z, dx, dy, dz } of traceGlass(origin, end, this.vehicles, this.craft)) {
       car.broken |= 1 << pane
       this.events.push({ type: 'glass', id: car.id, pane, angle: angle || undefined, x, y, z, dx, dy, dz })
     }
+  }
+
+  // Only confirmed direct player strikes pass through this rule. Explosions,
+  // falling, collisions and police return fire retain their own damage.
+  directDamage(target, part, base, melee=false) {
+    if (target.role && (part==='head' || part==='chest')) return max(target.hp,base)
+    if (part==='head') return base*2.5
+    if (!melee && (part==='leg' || part==='arm')) return base*.8
+    return base
   }
 
   attack(p, i) {
@@ -1212,6 +1242,7 @@ export class World {
     const origin = eyes(p, eyeHeight(p))
     if (!melee) mag.ammo--
     if (w.throwable) {
+      if (p._.issued?.[k]) p._.issued[k]--
       const g = { id: 'g' + this.nextId++, ...launchThrow(p, i), _: { owner: p } }
       this.projectiles.push(g)
       this.shot(p, k, origin, along(origin, direction(g.yaw, min(PI/2, i.pitch + .24)), .8), null, true, false, g.id)
@@ -1224,7 +1255,7 @@ export class World {
       p._.lastPunch = this.time
       const peak = strikePeak(k, heavy, p.combo), strike = 'm' + this.nextId++
       const swing = { strike, weapon: k, heavy, combo: p.combo, peak }
-      p._.swing = { ...swing, yaw: p.yaw, at: this.time + peak, counter: !!p._.counter }
+      p._.swing = { ...swing, yaw: p.yaw, aim: !!(i.aim || p.aim), at: this.time + peak, counter: !!p._.counter }
       p._.counter = 0
       this.events.push({ type: 'swing', id: p.id, ...origin, ...swing })
       return
@@ -1235,12 +1266,16 @@ export class World {
       const spread = p.aim && !j ? 0 : w.spread
       const yaw = p.yaw + (Math.random() - .5) * spread, pitch = p.pitch + (Math.random() - .5) * spread
       const { target, part, end, post } = this.trace(p, origin, direction(yaw, pitch), w.range)
-      this.shot(p, k, origin, end, target, !j, false, undefined, undefined, post)
+      this.shot(p, k, origin, end, target, !j, false, undefined, undefined, post, part)
       if (target) {
-        const factor = part === 'head' ? 1.55 : part === 'leg' || part === 'arm' ? .8 : 1
-        // Keep the first contact per victim, but round only the total pellet damage.
-        if (!hits.has(target)) hits.set(target, { damage: 0, point: end, impact: wrap(yaw), part })
-        hits.get(target).damage += w.damage * factor
+        // A later pellet can be the vital hit. Keep its actual point and
+        // direction, apply armour once and produce one hit/kill per victim.
+        const prior=hits.get(target)
+        const priority=part==='head'?2:part==='chest'?1:0
+        const damage=(prior?.damage??0)+this.directDamage(target,part,w.damage)
+        if (!prior || priority>prior.priority)
+          hits.set(target, { damage, point: end, impact: wrap(yaw), part, priority })
+        else prior.damage=damage
       }
     }
     let injured = false
@@ -1267,15 +1302,28 @@ export class World {
     // A quick turn cannot leave a second contact arc behind the player.
     if (cos(p.yaw-s.yaw) < .3) return
     const yaw = s.yaw + clamp(wrap(p.yaw - s.yaw), -.32, .32)
-    const a = nearest(p, this.actors, w.range, a => a !== p && a.hp && !a._.dodge &&
-      abs(a.y - p.y) < 1.1 && cos(angle(p, a) - yaw) > .48)
-    const dir = a ? direction(angle(p, a), atan2(a.y + .79 - origin.y, distance(p, a))) : direction(yaw, -.25)
-    const { target, end } = this.trace(p, origin, dir, w.range + .17)
-    this.shot(p, weapon, origin, end, target?._.dodge ? null : target, true, heavy, undefined, s)
+    let dir
+    if (s.aim || p.aim) dir=direction(p.yaw,p.pitch)
+    else {
+      const a = nearest(p, this.actors, w.range, a => a !== p && a.hp && !a._.dodge &&
+        abs(a.y - p.y) < 1.1 && cos(angle(p, a) - yaw) > .48)
+      if (a?.role && (!a.vehicle || a.kind==='bike')) {
+        const at=frogBelly(a)
+        dir=direction(angle(p,at),atan2(at.y-origin.y,max(.08,distance(p,at)-at.radius)))
+      } else if (a?.role) {
+        // A door covers the belly. Aim at the lower exposed shoulder, still
+        // tracing the whole ray against the sill, pillars and window.
+        const d=distance(p,a), shoulder=vehicleStats[a.kind]?.performance ? .73 : .69
+        dir=direction(angle(p,a),atan2(a.y+shoulder-origin.y,max(.1,d-.2)))
+      } else dir = a ? direction(angle(p, a), atan2(a.y + .79 - origin.y, distance(p, a))) : direction(yaw, -.25)
+    }
+    const { target, end, part, post } = this.trace(p, origin, dir, contactRange(weapon))
+    this.shot(p, weapon, origin, end, target?._.dodge ? null : target, true, heavy, undefined, s, post,
+      target?._.dodge ? undefined : part)
     const strength = w.damage * (counter ? 2 : heavy ? 1.8 : combo === 2 ? 1.5 : 1)
     if (target?.seats) this.dent(target, strength, p, end)
-    else if (target) this.hurt(target, strength, p, atan2(dir.x, dir.z),
-      { weapon, point: end, heavy, counter, combo, strike })
+    else if (target) this.hurt(target, this.directDamage(target,part,strength,true), p, atan2(dir.x, dir.z),
+      { weapon, point: end, heavy, counter, combo, strike, part })
     this.witnesses(p)
   }
 

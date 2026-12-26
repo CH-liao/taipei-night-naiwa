@@ -6,6 +6,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 import WebSocket from 'ws'
 import {multiplayer} from '../network.js'
 import {unpack} from '../public/sync.js'
+import {checkStarter} from './starter.js'
 
 const seconds=Number(process.env.ROOM_SECONDS||180)
 assert.ok(Number.isInteger(seconds)&&seconds>=10&&seconds<=600)
@@ -19,17 +20,33 @@ const origin=server?'http://127.0.0.1:'+server.address().port:new URL(process.en
 const endpoint=origin.replace(/^http/,'ws')+'/play'
 const peers=[],rtts=[],samples=new Map()
 let failure,measuring=false,checks=0,start=0,last=0,first=0,hits=0,kills=0
+let clerk,partner,drillShots=0,partnerHits=0,walking=false
 const send=(p,msg)=>p.ws.send(JSON.stringify(msg))
 function check(p,m) {
   if(m.online.length!==8)throw Error('Lost seat at '+m.tick)
   if(p.tick&&m.tick!==p.tick+2)throw Error('Missing frame at '+m.tick)
   p.tick=m.tick
   if(!first)first=m.tick
+  if(!walking){
+    const host=peers[0].id,me=p.state.players.get(host)
+    const shot=m.events.find(e=>e.type==='shot'&&e.id===host)
+    if(shot&&shot.targetId===clerk){
+      const hit=m.events.find(e=>e.type==='hit'&&e.id===clerk&&e.by===host)
+      const kill=m.events.find(e=>e.type==='kill'&&e.id===clerk&&e.by===host)
+      assert.ok(!p.confirmed&&shot.weapon===2&&hit?.part==='chest'&&hit.hp===0&&kill)
+      assert.equal(me.inventory[2].ammo,11)
+      assert.equal(me.inventory[2].reserve,720)
+      assert.equal(p.state.npcs.get(clerk).hp,0)
+      assert.ok(me.wanted>0)
+      p.confirmed=m.tick
+    }
+  }
   if(p===peers[0]){
     last=m.tick
     for(const e of m.events){
       if(e.type==='hit')hits++
       if(e.type==='kill')kills++
+      if(!walking&&e.type==='hit'&&e.by===p.id&&e.id===partner)partnerHits++
     }
   }
   // Match common ticks after all peers have started, including every combat event.
@@ -39,7 +56,7 @@ function check(p,m) {
   assert.equal(npcs.size,p.count)
   const snapshot=JSON.stringify([
     [...npcs.values()].map(n=>[n.id,n.role,n.variant,n.x,n.y,n.z,n.yaw,n.hp,n.hit,n.action,n.respawn,n.vehicle,n.seat]),
-    [...players.values()].map(n=>[n.id,n.x,n.z,n.hp,n.wanted,n.action,n.vehicle,n.seat]),
+    [...players.values()].map(n=>[n.id,n.x,n.z,n.hp,n.wanted,n.action,n.vehicle,n.seat,n.weapon,n.inventory]),
     [...vehicles.values()], [...shops.values()], [...p.state.craft.values()], [...p.state.poles.values()],
     [...p.state.projectiles.values()], m.events
   ])
@@ -67,7 +84,7 @@ async function join(code){
     try{
       const m=JSON.parse(raw)
       if(m.type==='error')throw Error(m.message)
-      if(m.type==='welcome')p.code=m.code
+      if(m.type==='welcome'){p.id=m.id;p.code=m.code}
       if(m.type==='pong')rtts.push(performance.now()-m.stamp)
       if(m.type!=='frame')return
       unpack(m,p.state)
@@ -88,7 +105,8 @@ const stats=()=>{
   const percentile=q=>rounded(ordered[Math.ceil(ordered.length*q)-1])
   const {heapUsed,rss}=process.memoryUsage()
   return {seconds:rounded(time),online:peers.filter(p=>p.online===8).length,
-    sharedSamples:checks,hits,kills,framesPerSec:rounded((last-first)/2/time),
+    sharedSamples:checks,hits,kills,chestConfirmations:peers.filter(p=>p.confirmed).length,partnerHits,
+    framesPerSec:rounded((last-first)/2/time),
     pingSamples:ordered.length,medianMs:percentile(.5),p95ms:percentile(.95),maxMs:percentile(1),
     meanKiBpsPerPeer:rounded(peers.reduce((sum,p)=>sum+p.bytes,0)/8192/time),
     ...(server?{combinedHeapMiB:rounded(heapUsed/1048576),combinedRssMiB:rounded(rss/1048576)}:{})}
@@ -98,21 +116,40 @@ try{
   const host=await join()
   await Promise.all(Array.from({length:7},()=>join(host.code)))
   await until('all seats',()=>peers.every(p=>p.online===8))
+  for(const p of peers)checkStarter(p.state.players.get(p.id))
+  const players=host.state.players,shooter=players.get(host.id)
+  const gap=p=>Math.hypot(p.x-shooter.x,p.z-shooter.z)
+  const target=[...players.values()].filter(p=>p!==shooter).sort((a,b)=>gap(a)-gap(b))[0]
+  partner=target.id
+  clerk=host.state.shops.get('ximen').clerk
+  send(host,{type:'act',action:'equip',value:2})
+  await until('pistol equipped',()=>peers.every(p=>p.state.players.get(host.id).weapon===2))
   console.log(JSON.stringify({origin,revision,began:new Date().toISOString(),npcs:host.count,seconds}))
   start=performance.now();measuring=true
-  send(host,{type:'act',action:'use'})
-  let step=0,reportAt=30
+  let step=0,reportAt=30,lastTrigger=-1
   while(performance.now()-start<seconds*1000){
     if(failure)throw failure
     const time=(performance.now()-start)/1000
+    // The first round now kills the clerk. Preserve the three-hit stress
+    // requirement with two aimed body shots at another test client, after
+    // their spawn protection expires. Keep that lane still until confirmed.
+    const observing=peers.every(p=>p.confirmed)
+    const partnerReady=observing&&!players.get(partner).protect
+    const trigger=time>1.2&&time-lastTrigger>.42&&(!drillShots||
+      partnerReady&&drillShots<=2&&partnerHits===drillShots-1)
+    if(trigger){lastTrigger=time;drillShots++}
+    if(!walking&&partnerHits===2&&time-lastTrigger>.28)walking=true
     peers.forEach((p,i)=>{
       const angle=i+time*.86
       if(step%20===0)send(p,{type:'ping',stamp:performance.now()})
       // Keep the firing lane empty until all observers have joined the sample.
-      const shoot=i===0&&time>1.2&&time<4&&!kills
-      const walk=time>1.6&&(kills>0||time>=4)
-      send(p,{type:'input',yaw:walk?angle:Math.PI,pitch:-.09,x:walk?Math.sin(angle):0,z:walk?Math.cos(angle):0,
-        jump:walk&&(step+7*i)%89===0,aim:shoot,fire:shoot||walk&&(step+11*i)%76===0})
+      const shoot=i===0&&trigger
+      const dest=players.get(partner),src=players.get(host.id)
+      const yaw=partnerReady?Math.atan2(dest.x-src.x,dest.z-src.z):Math.PI
+      const pitch=partnerReady?Math.atan2(-.38,Math.hypot(dest.x-src.x,dest.z-src.z)):-.065
+      send(p,{type:'input',yaw:walking?angle:yaw,pitch:walking?-.09:pitch,x:walking?Math.sin(angle):0,z:walking?Math.cos(angle):0,
+        jump:walking&&(step+7*i)%89===0,aim:shoot,fire:shoot||walking&&(step+11*i)%76===0})
+      if(shoot)send(p,{type:'input',yaw,pitch,aim:true,fire:false})
     })
     if(time>=reportAt){console.log(JSON.stringify(stats()));reportAt+=30}
     step++
@@ -122,6 +159,7 @@ try{
   await until('common final tick',()=>peers.every(p=>p.tick>=stopTick))
   if(failure)throw failure
   assert.ok([...samples.keys()].every(t=>t>stopTick))
+  assert.ok(peers.every(p=>p.confirmed&&p.confirmed===host.confirmed)&&drillShots===3&&partnerHits===2&&walking)
   assert.ok(checks>=seconds*.85&&hits>=3&&kills>=1&&rtts.length>=seconds*3)
   console.log(JSON.stringify({passed:true,...stats()}))
 } finally{

@@ -8,7 +8,8 @@ import WebSocket from 'ws'
 import { accounts } from '../profiles.js'
 import { multiplayer } from '../network.js'
 import { unpack, groups } from '../public/sync.js'
-import { carPrices, weapons } from '../public/rules.js'
+import { ammoOffer, carPrices, weapons } from '../public/rules.js'
+import { checkStarter } from './starter.js'
 import { garage } from '../public/map.js'
 
 const seconds = Number(process.env.CONVOY_SECONDS ?? 180)
@@ -43,6 +44,7 @@ async function until(label,done,timeout=8000) {
     await wait(10)
   }
 }
+const pendingThrows=new Set()
 function frame(peer,m,size){
   if(peer.tick && !m.full) assert.equal(m.tick,peer.tick+2,'missing packet at peer '+peer.index)
   peer.tick=m.tick
@@ -74,7 +76,14 @@ function frame(peer,m,size){
     for(const e of m.events){
       if(e.type==='delivery'&&e.price>0)stats.paidCars++
       if(e.type==='shot'&&e.first&&e.weapon>=2)stats[weapons[e.weapon].throwable?'throws':'shots']++
-      if(e.type==='boom'&&e.weapon>=7)stats.explosions++
+      if(e.type==='shot'&&e.first&&weapons[e.weapon]?.throwable){
+        assert.ok(e.projectile&&!pendingThrows.has(e.projectile))
+        pendingThrows.add(e.projectile)
+      }
+      if(e.type==='boom'&&e.weapon>=7){
+        assert.ok(pendingThrows.delete(e.projectile),'unmatched or repeated blast')
+        stats.explosions++
+      }
     }
   }
   // Compare all gameplay fields and events across every client at each second
@@ -180,17 +189,17 @@ async function rotate(u,resume){
 function arrange(){
   room=[...wss.clients].find(s=>s.room?.code===code).room
   const w=room.world, [driver,jet,heli,gun,thrower,walker,a,b]=users.map(u=>w.players.get(u.id))
+  for(const u of users)checkStarter(u.me)
   const car=w.vehicles.find(v=>v.kind==='apex'&&!v.seats.some(Boolean))
   Object.assign(car,{x:192,z:-244,yaw:0})
   Object.assign(driver,{x:190,z:-244})
   Object.assign(jet,{x:-78,z:139})
   Object.assign(heli,{x:63,z:120})
-  Object.assign(gun,{x:31,z:-12.5,money:1000000})
+  Object.assign(gun,{x:31,z:-12.5})
   Object.assign(thrower,{x:-57,z:264})
   Object.assign(walker,{x:132,z:192})
-  for(const [i,p] of [a,b].entries())Object.assign(p,{x:garage.x-.72+1.44*i,z:garage.z+2,money:4000+i*500})
-  for(const k of [2,3])w.give(gun,k)
-  for(const k of [7,8])w.give(thrower,k,{ammo:1,reserve:29})
+  for(const [i,p] of [a,b].entries())Object.assign(p,{x:garage.x-.72+1.44*i,z:garage.z+2})
+  act(users[3],'equip',3)
   for(const p of [driver,jet,heli])act(users.find(u=>u.id===p.id),'enter')
   act(users[6],'buy','sport')
   act(users[7],'buy','rally')
@@ -216,8 +225,7 @@ function controls(t){
   queue(heli,{z:t>3?.92:0,jump:heli.me.y<58,x:t>4?-.42:0})
   const cycle=Math.floor(t/5)
   if(cycle!==clip){clip=cycle;act(gun,'equip',clip%2?2:3)}
-  const mag=gun.me.inventory[gun.me.weapon]
-  if(mag?.reserve<16&&gun.me.weapon>=2&&seq%3===0)act(gun,'buy','ammo')
+  if(gun.me.weapon>=2&&ammoOffer(gun.me).count&&seq%3===0)act(gun,'buy','ammo')
   queue(gun,{aim:true,yaw:.17*Math.sin(t),pitch:.73,fire:t%5<4.45})
   // Switching while holding aim is a deliberate cancel. Equip before the
   // next preparation so the throw command is unambiguous under jitter.
@@ -257,12 +265,12 @@ try{
   start=performance.now();firstTick=Math.max(...users.map(u=>u.tick));receiving=true
   console.log(JSON.stringify({local:true,profiles:':memory:',seconds,node:process.version,start:new Date().toISOString(),...memory()}))
   arrange()
-  await until('board and purchase',()=>users.slice(0,3).every(u=>u.me.vehicle)&&
+  await until('board and purchase',()=>users.slice(0,3).every(u=>u.me.vehicle)&&users[3].me.weapon===3&&
     stats.paidCars===2&&users.slice(6).every(u=>u.me.garage.length===1))
   for(const [i,k] of ['sport','rally'].entries()){
     const p=users[i+6].me
     assert.deepEqual(p.garage,[k])
-    assert.equal(p.money,4000+500*i-carPrices[k])
+    assert.equal(p.money,1_000_000-carPrices[k])
   }
   let reportAt=30,rotateAt=9,n=0,rotating
   while(performance.now()-start<seconds*1000){
@@ -278,6 +286,10 @@ try{
     await wait(63)
   }
   await rotating
+  // A final throw can still be in transit when the workload clock stops.
+  const inputEnd=lastTick
+  await until('pending throws settle',()=>lastTick>=inputEnd+10&&!pendingThrows.size,3500)
+  assert.equal(stats.explosions,stats.throws)
   const tick=lastTick
   await until('final synchronized tick',()=>users.every(u=>u.tick>=tick&&u.state.players.size===8))
   stop=performance.now()

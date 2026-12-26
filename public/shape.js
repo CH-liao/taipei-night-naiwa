@@ -325,8 +325,36 @@ export function torsoPoint(p, [x, y, z], head = false) {
   return [xx + p.x, yy + .66 + p.y, zz + p.z]
 }
 
-export function frogParts(state) {
-  const p = frogPose(state), parts = []
+// The belly skin weight on the milk-frog rig tapers to zero at .966 m.
+// Split the first surface hit in the original pear profile, not by height
+// above the road. A crouch, slouch or a rolled car moves this plane too.
+export function frogTorsoRegion(state,p,x,y,z) {
+  const build = frogBuild(state)
+  if (build) {
+    x /= build[0]
+    y /= build[1]
+    z /= build[0]
+  }
+  const h = (y-.66-p.y)*cos(p.lean) + (z-p.z)*sin(p.lean)
+  return .66 + h*cos(p.tilt) - (x-p.x)*sin(p.tilt) >= .966 ? 'chest' : 'body'
+}
+
+// Unaimed melee reaches the near face of the abdomen. Pointing at its
+// centre from eye height would cut through the upper chest at close range.
+export function frogBelly(state) {
+  const p=frogPose(state), build=frogBuild(state)
+  const [x,y,z]=torsoPoint(p,[0,.689,.042*p.belly])
+  const w=build?.[0]??1, h=build?.[1]??1, yaw=state.yaw||0
+  return {
+    x:state.x+w*(x*cos(yaw)+z*sin(yaw)),
+    y:state.y+h*y,
+    z:state.z+w*(z*cos(yaw)-x*sin(yaw)),
+    radius:.409*w
+  }
+}
+
+export function frogParts(state,p = frogPose(state)) {
+  const parts = []
   function add(part, [x, y, z], rx, ry, rz) { parts.push({ x, y, z, rx, ry, rz, part }) }
   add('head', torsoPoint(p, [0, 1.313, .05], true), .222, .239, .224)
   if (state.role === 'rider') add('head', torsoPoint(p,[0,1.433,-.026],true),.247,.202,.25)

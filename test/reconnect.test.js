@@ -53,7 +53,7 @@ test('disconnect immediately removes collision, targeting and pending inputs, ev
 
 test('combat and respawn clocks only run while connected, without replenishing health, ammo or protection', () => {
   const w = new World(), p = w.add('p', '甲')
-  w.act(p.id, 'use')
+  w.act(p.id, 'equip',2)
   w.input(p.id, { yaw: Math.PI, pitch: -.09, fire: true, aim: true })
   w.step(stepSeconds)
   w.act(p.id, 'reload')
@@ -121,7 +121,7 @@ test('WS · a second player can take the disconnected driver’s seat before the
   const a = await connect('甲'), b = await connect('乙', a.code)
   const player = c => c.state.players.get(a.id)
   const seats = c => c.state.vehicles.get('v0').seats
-  a.send({ type: 'act', action: 'use' })
+  a.send({ type: 'act', action: 'equip', value: 2 })
   a.send({ type: 'input', yaw: Math.PI, pitch: -.09, aim: true, fire: true })
   await until('pistol shot', () => player(b)?.wanted > 0)
   a.send({ type: 'input', x: 1, z: .5 })

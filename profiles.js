@@ -86,15 +86,18 @@ export async function accounts({url,secret,file='progress.local'}={}){
         if(!data)return
         p.money=data.money
         p.armor=data.armor
-        p.garage=data.garage.filter(k=>Object.hasOwn(carPrices,k))
+        p.garage=(data.garage??[]).filter(k=>Object.hasOwn(carPrices,k))
         p.mods=data.mods??{}
         p.styles=data.styles??{}
         p.completed=data.completed??0
         p.job=data.job??null
         p.inventory=weapons.map((w,i)=>{
-          const slot=data.inventory[i]??p.inventory[i]
-          if(w.throwable&&slot&&!slot.ammo&&slot.reserve>0)return {ammo:1,reserve:slot.reserve-1}
-          return slot
+          // Empty and pre-expansion slots both mean the weapon was absent.
+          // Never fill a returning player's inventory from the starter kit.
+          const slot=data.inventory?.[i]
+          if(!slot)return i===0?{ammo:0,reserve:0}:null
+          if(w.throwable&&!slot.ammo&&slot.reserve>0)return {ammo:1,reserve:slot.reserve-1}
+          return {ammo:slot.ammo,reserve:slot.reserve}
         })
         p.weapon=p.inventory[data.weapon]?data.weapon:0
       },

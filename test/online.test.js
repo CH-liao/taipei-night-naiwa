@@ -116,6 +116,9 @@ test('private multiplayer · real WS gunfire, shared injury/death, respawn, eigh
     assert.equal(npc(other).role, 'clerk')
     assert.equal(npc(other).hp, 100)
     assert.equal(actor(other).weapon, 0)
+    shooter.send({ type: 'act', action: 'equip', value:2 })
+    shooter.send({ type: 'act', action: 'drop' })
+    await waitFor('dropped pistol',()=>both.every(c=>!actor(c).inventory[2]))
     shooter.send({ type: 'act', action: 'use' })
     await waitFor('pistol pickup', () => both.every(c => actor(c).weapon === 2))
     shooter.send({type:'input',seq:1,yaw:Math.PI,pitch:-.09,heavy:true,fire:false})
@@ -127,7 +130,7 @@ test('private multiplayer · real WS gunfire, shared injury/death, respawn, eigh
       assert.equal(npc(c).hp,100)
     }
     shooter.send({type:'input'})
-    await shootUntil(shooter, Math.PI, -.09, () => both.every(c => npc(c).hp === 0))
+    await shootUntil(shooter, Math.PI, -.112, () => both.every(c => npc(c).hp === 0))
     const hits = c => c.hits.filter(e => e.id === clerk && e.by === id)
     assert.deepEqual(hits(shooter), hits(other))
     assert.deepEqual(hits(other).map(e=>e.damage),[35,35,30])
@@ -179,6 +182,89 @@ test('private multiplayer · real WS gunfire, shared injury/death, respawn, eigh
     for (const c of [...peers.slice(1), resumed]) c.send({ type: 'quit' })
   })
 
+test('WS · full starter magazines, chest and head kills, protected PvP and head bonus agree on both ends',async t=>{
+  const connect=await setup(t)
+  for(const [pitch,part] of [[-.065,'chest'],[-.03,'head']]){
+    const a=await connect('命中甲'),b=await connect('命中乙',a.code)
+    const peers=[a,b],player=c=>c.state.players.get(a.id),peer=c=>c.state.players.get(b.id)
+    const clerk=a.state.shops.get('ximen').clerk
+    await waitFor('two witnesses',()=>peers.every(c=>peer(c)&&player(c)))
+    for(const c of peers){
+      const p=player(c)
+      assert.equal(p.money,1_000_000)
+      assert.deepEqual(p.inventory.map(s=>[s.ammo,s.reserve]),
+        [[0,0],[0,0],[12,720],[30,1800],[6,360],[25,1500],[5,300],[1,29],[1,29]])
+    }
+    const fire=(yaw,pitch)=>{
+      const input={type:'input',aim:true,yaw,pitch}
+      a.send({...input,fire:true})
+      a.send(input)
+    }
+    a.send({type:'act',action:'equip',value:2})
+    fire(Math.PI,pitch)
+    await waitFor('clerk down on one direct hit',()=>peers.every(c=>c.kills.some(e=>e.id===clerk)))
+    assert.deepEqual(a.hits,b.hits)
+    for(const c of peers){
+      assert.equal(c.hits.length,1)
+      const h=c.hits[0]
+      assert.deepEqual([h.id,h.part,h.damage,h.hpSeen,h.pose],[clerk,part,100,0,'dead'])
+      assert.equal(c.kills.length,1)
+      assert.equal(player(c).inventory[2].ammo,11)
+      assert.equal(player(c).dispatch,0)
+    }
+    if(part==='chest'){
+      const yaw=Math.atan2(peer(a).x-player(a).x,peer(a).z-player(a).z)
+      const angle=Math.atan2(.14,Math.hypot(peer(a).x-player(a).x,peer(a).z-player(a).z))
+      await delay(320)
+      assert.ok(peer(a).protect>0)
+      fire(yaw,angle)
+      await waitFor('protected shot',()=>peers.every(c=>player(c).inventory[2].ammo===10))
+      for(const c of peers)assert.equal(peer(c).hp,100)
+      await waitFor('protection ends',()=>peers.every(c=>!peer(c).protect))
+      fire(yaw,angle)
+      await waitFor('PvP headshot',()=>peers.every(c=>peer(c).hp<100))
+      assert.deepEqual(a.hits,b.hits)
+      for(const c of peers){
+        const h=c.hits.at(-1)
+        assert.deepEqual([h.id,h.part,h.damage,peer(c).hp],[b.id,'head',88,12])
+        assert.equal(c.kills.length,1)
+      }
+      t.diagnostic('Protected head 100 → 100, pistol head 100 → 12 on both peers')
+    }
+    t.diagnostic('One pistol shot · '+part+' 100 → 0, one kill on each peer')
+    for(const c of peers)c.send({type:'quit'})
+    await waitFor('both left',()=>peers.every(c=>c.left))
+  }
+})
+
+test('WS · one aimed punch or baton strike at a clerk’s head has one shared impact and death',async t=>{
+  const connect=await setup(t)
+  for(const weapon of [0,1]){
+    const a=await connect('近戰甲'),b=await connect('近戰乙',a.code)
+    const both=[a,b],clerk=a.state.shops.get('ximen').clerk
+    const me=c=>c.state.players.get(a.id)
+    a.send({type:'act',action:'equip',value:weapon})
+    await hold(a,'reach the counter',()=>({z:-1,yaw:Math.PI}),()=>me(a).z< -12.8)
+    const aim={type:'input',aim:true,yaw:Math.PI,pitch:-.11}
+    a.send(aim)
+    await waitFor('aim on both clients',()=>both.every(c=>me(c).aim&&me(c).weapon===weapon&&!me(c).speed))
+    a.send({...aim,fire:true})
+    a.send(aim)
+    await waitFor('one vital strike',()=>both.every(c=>c.hits.length))
+    assert.deepEqual(a.hits,b.hits)
+    for(const c of both){
+      assert.equal(c.hits.length,1)
+      const h=c.hits[0]
+      assert.deepEqual([h.id,h.weapon,h.part,h.damage,h.hpSeen,h.pose],[clerk,weapon,'head',100,0,'dead'])
+      assert.equal(c.kills.filter(e=>e.id===clerk&&e.by===a.id).length,1)
+      assert.equal(me(c).dispatch,0)
+    }
+    t.diagnostic('Both peers saw one '+(weapon?'baton':'fist')+' head contact and one death')
+    for(const c of both)c.send({type:'quit'})
+    await waitFor('both left',()=>both.every(c=>c.left))
+  }
+})
+
 test('WS · sustained gunfire triggers a shared patrol response, excludes observers and ends after 8 s of silence',
   { timeout: 120000 }, async t => {
     const connect = await setup(t)
@@ -198,6 +284,9 @@ test('WS · sustained gunfire triggers a shared patrol response, excludes observ
     await hold(shooter,'reach the dealer',()=>({x:(31-p.x)/1.5,z:-1}),()=>p.z<-12)
     shooter.send({type:'input'})
     const money = p.money
+    shooter.send({ type:'act', action:'equip', value:3 })
+    shooter.send({ type:'act', action:'drop' })
+    await waitFor('discard old SMG',()=>peers.every(c=>!actor(c).inventory[3]))
     shooter.send({ type: 'act', action: 'buy', value: 3 })
     await waitFor('SMG purchased at counter', () => peers.every(c => actor(c).weapon === 3 && actor(c).money < money))
 
@@ -244,7 +333,7 @@ test('WS · shared store progress and reward, PvP, same-room player respawn', as
   const player = c => c.state.players.get(a.id)
   const target = c => c.state.players.get(b.id)
   const money = player(a).money
-  a.send({ type: 'act', action: 'use' })
+  a.send({ type: 'act', action: 'equip', value:2 })
   a.send({ type: 'input', z: -1, sprint: true })
   await waitFor('entered store', () => peers.every(c => player(c).z < -11.3 && !player(c).speed))
   a.send({ type: 'act', action: 'rob' })
@@ -321,7 +410,7 @@ test('WS · walk into the showroom, pay once, deliver to both clients and preser
   b.send(buy);b.send(buy)
   await waitFor('owner and observer delivery',()=>[a,b].every(c=>car(c)&&buyer(c).garage.includes('sport')))
   for(const c of [a,b]){
-    assert.equal(buyer(c).money,100)
+    assert.equal(buyer(c).money,998900)
     assert.deepEqual(buyer(c).garage,['sport'])
     assert.equal(car(c).kind,'sport')
     assert.equal(car(c).id,car(a).id)
@@ -334,8 +423,8 @@ test('WS · walk into the showroom, pay once, deliver to both clients and preser
   assert.equal(restored.id,b.id)
   assert.deepEqual(buyer(restored).garage,['sport'])
   assert.equal(car(restored).id,car(a).id)
-  assert.equal(buyer(restored).money,100)
-  t.diagnostic('Same delivery and title after two purchase requests and reconnect. 1200 → 100.')
+  assert.equal(buyer(restored).money,998900)
+  t.diagnostic('Same delivery and title after two purchase requests and reconnect. 1000000 → 998900.')
   for(const c of [a,restored])c.send({type:'quit'})
 })
 
@@ -445,7 +534,7 @@ test('WS · broken glass is identical for the shooter, witness and a late joiner
   for(const [i,c] of [a,b].entries())c.onFrame=m=>{
     for(const e of m.events)if(e.id===car.id&&e.type==='glass')panes[i].push({...e,tick:m.tick})
   }
-  a.send({type:'act',action:'use'})
+  a.send({type:'act',action:'equip',value:2})
   await waitFor('pickup',()=>a.state.players.get(a.id).weapon===2)
   const p=a.state.players.get(a.id)
   const fire={type:'input',fire:true,aim:true,yaw:Math.atan2(13.2-p.x,car.z-p.z),pitch:-.125}
@@ -472,7 +561,7 @@ test('WS · airborne pistol shot, movement, dodge rejection and landing agree on
   assert.equal(b.error, undefined)
   const peers = [a, b], clerk = a.state.shops.get('ximen').clerk
   const actor = (c, id) => c.state.players.get(id)
-  a.send({ type: 'act', action: 'use' })
+  a.send({ type: 'act', action: 'equip', value:2 })
   await waitFor('both players and pistol', () => peers.every(c => actor(c, b.id) && actor(c, a.id)?.weapon === 2))
   const startZ = actor(a, a.id).z, startX = actor(a, b.id).x
   for (const c of peers) {
@@ -489,7 +578,7 @@ test('WS · airborne pistol shot, movement, dodge rejection and landing agree on
       if (actor(c, b.id)?.action === 'dodge') c.dodged = true
     }
   }
-  const aim = { type: 'input', yaw: Math.PI, pitch: -.12, z: -1, aim: true }
+  const aim = { type: 'input', yaw: Math.PI, pitch: -.15, z: -1, aim: true }
   a.send({ ...aim, jump: true, fire: true, seq: 1 })
   a.send({ ...aim, seq: 2 })
   b.send({ type: 'input', jump: true, x: 1, seq: 1 })
@@ -638,7 +727,10 @@ test('WS · browser identities, concurrent tab, throw, shop, stale receipt, disc
       for(const e of events)if(e.weapon===8&&e.id===a.id)c.fx.push({tick,...e})
     }
   }
-  a.send({type:'act',action:'use'})
+  await waitFor('new players full',()=>peers.every(c=>p(c)&&count(c)===30&&p(c).money===1_000_000))
+  a.send({type:'act',action:'equip',value:8})
+  a.send({type:'act',action:'drop'})
+  await waitFor('entire stack dropped',()=>peers.every(c=>!p(c).inventory[8]))
   await hold(a,'grenade pickup',()=>({x:1,z:(-9-p(a).z)/2}),()=>p(a).x>=25.4)
   a.send({type:'input'})
   a.send({type:'act',action:'use'})
@@ -663,19 +755,19 @@ test('WS · browser identities, concurrent tab, throw, shop, stale receipt, disc
   const purchase={type:'act',action:'buy',value:8,order:1}
   a.send(purchase)
   a.send(purchase)
-  await waitFor('paid stack',()=>peers.every(c=>count(c)===5&&p(c).money===840))
+  await waitFor('paid stack',()=>peers.every(c=>count(c)===5&&p(c).money===999640))
   const quit=async c=>{c.send({type:'quit'});await waitFor('quit ack',()=>c.left)}
   await quit(a)
   await quit(b)
   const stranger=await connect('投擲',null,null,other,a.receipt)
   const mine=c=>c.state.players.get(c.id)
-  assert.equal(mine(stranger).money,1200)
-  assert.equal(throwCount(mine(stranger),8),0)
+  assert.equal(mine(stranger).money,1_000_000)
+  assert.equal(throwCount(mine(stranger),8),30)
   await quit(stranger)
   const changed=await connect('改名',null,null,cookie,old)
   assert.notEqual(a.code,changed.code)
   assert.equal(changed.profile,true)
-  assert.equal(mine(changed).money,840)
+  assert.equal(mine(changed).money,999640)
   assert.equal(throwCount(mine(changed),8),5)
   assert.equal(mine(changed).inventory[2].ammo,12)
   changed.send({type:'input',fire:true,aim:true,yaw:0,pitch:.22})
@@ -684,7 +776,7 @@ test('WS · browser identities, concurrent tab, throw, shop, stale receipt, disc
   const again=await connect('重開',null,null,cookie,old)
   assert.equal(again.profile,true)
   assert.equal(throwCount(mine(again),8),4)
-  assert.equal(mine(again).money,840)
+  assert.equal(mine(again).money,999640)
   await quit(again)
   await delay(2150)
   const late=await connect('重返舊房',changed.code)
@@ -692,5 +784,5 @@ test('WS · browser identities, concurrent tab, throw, shop, stale receipt, disc
   await quit(late)
   const rollback=await connect('舊分頁',changed.code,changed.resume,cookie,old)
   assert.ok(rollback.error)
-  t.diagnostic('Same shot, '+a.fx.filter(e=>e.type==='bounce').length+' bounces and blast. 3 -> 2 -> 5 -> 4. 1200 -> 840; guest isolated and stale reconnect refused.')
+  t.diagnostic('Same shot, '+a.fx.filter(e=>e.type==='bounce').length+' bounces and blast. 3 -> 2 -> 5 -> 4. 1000000 -> 999640; guest isolated and stale reconnect refused.')
 })

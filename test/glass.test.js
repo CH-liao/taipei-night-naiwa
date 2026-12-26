@@ -155,10 +155,10 @@ test('Pistol rounds break the near window, injure a seated frog and leave the fa
     const hp=n.hp,seat=n.seat,side=car.yaw+(seat?1:-1)*Math.PI/2
     const item=world.items.find(row=>row.weapon===2)
     Object.assign(p,{x:item.x,z:item.z})
-    world.act(p.id,'use')
+    world.act(p.id,'equip',2)
     assert.equal(p.weapon,2)
     Object.assign(p,{x:n.x+Math.sin(side)*3.2,z:n.z+Math.cos(side)*3.2})
-    world.input(p.id,{yaw:side+Math.PI,pitch:Math.atan2(n.y+.83-1.48,3.2),fire:true,aim:true})
+    world.input(p.id,{yaw:side+Math.PI,pitch:Math.atan2(n.y+.7-1.48,3.2),fire:true,aim:true})
     world.step(1/30)
     assert.ok(n.hp>0&&n.hp<hp&&n.hit>0)
     assert.equal(world.events.find(e=>e.type==='shot'&&e.id===p.id).targetId,n.id)

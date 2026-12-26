@@ -31,7 +31,11 @@ function sample(ms,cpu){
         sprint:true,jump:frame%9===k,fire:i>=4,yaw:frame*.21}))
     })
   }
-  if(!picked&&i===1){act('use');picked=true}
+  if(!picked&&i===1){
+    if(me.inventory[2])act('equip',2)
+    else act('use') // historic --before starts beside the pistol
+    picked=true
+  }
   if(i===5&&me.inventory[2]?.ammo===0&&!me.reload)act('reload')
   if(me.airborne&&!wasAir)jumps++
   wasAir=me.airborne

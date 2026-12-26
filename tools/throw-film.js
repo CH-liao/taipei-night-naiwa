@@ -1,5 +1,5 @@
-// Two local rehearsal takes from the public spawn. Only the loadout, observer
-// position and camera are staged. Input, rebounds and damage use the live World.
+// Two local rehearsal takes from the public spawn. Only the observer position
+// and camera are staged. Input, inventory, rebounds and damage use the live World.
 import {World} from '../sim.js'
 import {throwCount,throwPreview,weapons} from '../public/rules.js'
 import {unpack,stepSeconds as dt} from '../public/sync.js'
@@ -22,8 +22,9 @@ export function* throwFrames(){
   for(const k of types){
     const w=new World(),p=w.add('p1','投擲測試'),q=w.add('p2','試驗目標')
     Object.assign(q,{x:17.25,z:8.54,protect:0})
-    w.give(p,k)
+    w.act(p.id,'equip',k)
     const initial=throwCount(p)
+    if(p.weapon!==k||initial!==30)throw Error('Missing starter throwable '+k)
     let prediction,canceled=false,maxError=0
     const history=[]
     for(let i=0;i<frames;i++){

@@ -84,7 +84,7 @@ const plugins=[{name:'course',setup(b){
         ['function controls(){','$&if(me)return course();'],
         ['function frame(ms){','$&const begin=performance.now();'],
         ['scene.render(ms/1000,dt,state,me,view)','$&;sample(ms,performance.now()-begin)'],
-        ['function eventEffect(e){','$&if(e.type==="shot"&&e.id===me.id)shots++'],
+        ['function eventEffect(e){','$&if(e.type==="shot"&&e.id===me.id&&e.weapon===2)shots++;'],
         ['scene=createView(canvas,options)','Object.assign(options,{recordSize:[1280,720],quality:"mid",steady:false,stats:false,mute:false});$&'],
         ['frame(performance.now())','requestAnimationFrame(frame)']
       ]){
@@ -105,7 +105,7 @@ const bundle=async(entry,platform)=>(await build({entryPoints:[entry],bundle:tru
 const {multiplayer}=await import('data:text/javascript;base64,'+Buffer.from(await bundle('network.js','node')).toString('base64'))
 const pages={'/':read('public/index.html'),'/style.css':read('public/style.css'),'/game.js':await bundle('public/game.js','browser'),'/healthz':'{"ok":true}'}
 if(process.argv.includes('--check')){console.log('Built '+label);process.exit(0)}
-const dir=look||process.env.ROUND_H?'evidence/review-h':process.env.ROUND_G?'evidence/review-g':process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
+const dir=process.env.ROUND_I?'evidence/review-i':look||process.env.ROUND_H?'evidence/review-h':process.env.ROUND_G?'evidence/review-g':process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
 mkdirSync(dir,{recursive:true})
 const server=createServer((req,res)=>{
   const local=req.headers.host===host&&req.method==='POST'&&req.headers.origin==='http://'+host

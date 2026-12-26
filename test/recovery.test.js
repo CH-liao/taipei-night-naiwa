@@ -249,6 +249,7 @@ test('a shot from the bank reaches a swimmer at the waterline, including the for
     w.step(dt)
     const hit=w.events.find(e=>e.type==='hit'&&e.id===q.id)
     assert.equal(hit?.part,part)
+    assert.equal(hit.damage,part==='head'?88:35)
     assert.ok(hit.point.y<0&&hit.point.y>water[0].y)
     assert.equal(q.hp,100-hit.damage)
     verifyPeers(w)()

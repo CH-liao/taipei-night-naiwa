@@ -8,6 +8,7 @@ function range(k, x = 0, z = 120) {
   const w = new World(), p = w.add('p','甲')
   w.npcs = []; w.shops = []; w.vehicles = []; w.craft = []
   Object.assign(p,{x,z,yaw:0})
+  p.inventory[k]=null
   w.give(p,k)
   return {w,p}
 }
@@ -20,6 +21,8 @@ function tick(w,n,input={}) {
 
 test('only ammunition and designated throwable packs can replenish a stack', () => {
   const w = new World(), p = w.add('p','甲')
+  p.money=1200
+  p.inventory[7]=p.inventory[8]=null
   assert.equal(throwCount(null),0)
   assert.equal(throwCount(p,8),0)
   assert.deepEqual(weapons.map((_,i)=>i).filter(isThrowable),[7,8])
@@ -39,6 +42,7 @@ for (const k of [7,8]) {
   test(k+' · shop prices, ammunition, partial packs and the 30-unit limit',()=>{
     const w=new World(),p=w.add('p','甲')
     Object.assign(p,{x:31,z:-12.5,money:5000})
+    p.inventory[k]=null
     for(let i=0;i<9;i++)w.act('p','buy',k)
     assert.equal(throwCount(p),27)
     assert.equal(p.money,5000-9*weapons[k].price)
@@ -62,6 +66,7 @@ for (const k of [7,8]) {
     const w=new World(),p=w.add('p','甲'),q=w.add('q','乙')
     const item=w.items.find(item=>item.weapon===k)
     assert.equal(item.count,3)
+    p.inventory[k]=q.inventory[k]=null
     w.give(p,k,{ammo:1,reserve:28})
     for (const a of [p,q])Object.assign(a,{x:item.x,z:item.z})
     w.act('p','use')

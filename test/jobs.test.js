@@ -28,7 +28,7 @@ test('all five jobs enforce their travel mode, time, checkpoint order and settle
       runJobs(r,1500)
     }
     assert.equal(a.job,null)
-    const money=1200+spec.reward*(i?1:1.25)
+    const money=1_000_000+spec.reward*(i?1:1.25)
     assert.equal(a.money,money)
     act(a,'reward',99999);runJobs(r,4000)
     assert.equal(a.completed,1)
@@ -51,7 +51,7 @@ test('a full three-stop courier run with walking inputs pays the bonus once',()=
     }
     assert.ok(Math.hypot(x-p.x,z-p.z)<=.4)
   }
-  assert.equal(p.job,null);assert.equal(p.completed,1);assert.equal(p.money,1750)
+  assert.equal(p.job,null);assert.equal(p.completed,1);assert.equal(p.money,1_000_550)
 })
 test('co-op protects absent participants and only pays players who completed every stop',()=>{
   const {w,a,b,r,act}=setup()
@@ -59,10 +59,10 @@ test('co-op protects absent participants and only pays players who completed eve
   act(a,'job',1);act(b,'pin',{x:1e9,z:4});assert.equal(b.pin,null)
   const saved=w.disconnect(b.id);r.members.set('b',{saved})
   const travel=p=>{for(const step of contracts[0].steps){p.x=step.x;p.z=step.z;runJobs(r,3000)}}
-  travel(a);assert.equal(a.money,1200)
+  travel(a);assert.equal(a.money,1_000_000)
   assert.ok(w.restore(saved));r.members.delete('b')
   travel(b);runJobs(r,4000)
-  assert.equal(a.money,1838);assert.equal(b.money,a.money)
+  assert.equal(a.money,1_000_638);assert.equal(b.money,a.money)
   assert.equal(a.job,null);assert.equal(b.job,null)
   assert.equal(w.events.filter(e=>e.type==='reward').length,2)
 })

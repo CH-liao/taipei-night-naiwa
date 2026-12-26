@@ -24,7 +24,7 @@ test('eight clockwise sectors, centre cancellation, locked slots and dead or sea
 
 test('projected centre, round and muzzle align to the aimed direction, recoil always recovers',()=>{
   const w=new World(),p=w.add('p1','甲')
-  w.act(p.id,'use')
+  w.act(p.id,'equip',2)
   w.input(p.id,{aim:true,fire:true,yaw:Math.PI,pitch:-.09})
   w.step(1/30)
   const shot=w.events.find(e=>e.type==='shot')

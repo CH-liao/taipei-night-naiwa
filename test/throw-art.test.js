@@ -71,7 +71,7 @@ test('Predicted launch, bounces, resting point, cancellation and reload match bo
     if(i===36){
       assert.ok(!path&&!guide.group.visible)
       assert.equal(p.action,'cancel')
-      assert.equal(throwCount(p),3)
+      assert.equal(throwCount(p),30)
     }
     if(i===88){
       assert.equal(p.primed,true)
@@ -88,7 +88,8 @@ test('Predicted launch, bounces, resting point, cancellation and reload match bo
     if(g)assert.ok(!guide.group.visible)
     if(events.some(e=>e.type==='boom')){
       assert.equal(q.hp,0)
-      assert.equal(throwCount(p),2)
+      assert.equal(throwCount(p),29)
+      assert.deepEqual(p.inventory[k],{ammo:1,reserve:28})
       assert.equal(maxError,0)
       hits.push(k)
     }

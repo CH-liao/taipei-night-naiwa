@@ -20,8 +20,10 @@ export function stageLook(w,p) {
   const kind=p.name.slice(2)
   if(!p.name.startsWith('L-')||!lookCases.includes(kind))return
   if(['gun','swap','walk','wall'].includes(kind)){
-    w.give(p,2)
-    if(kind!=='gun')p.weapon=0
+    // The historic --before room starts empty. It still needs the original
+    // camera fixture. Leave a stocked player's reserve untouched.
+    if(!p.inventory[2])w.give(p,2)
+    w.act(p.id,'equip',kind==='gun'?2:0)
   }
   if(kind==='wall')Object.assign(p,{x:37.82,z:-10.17,yaw:0})
   if(kind==='walk')Object.assign(p,{x:0,z:-9,yaw:0})

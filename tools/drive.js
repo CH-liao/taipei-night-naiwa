@@ -17,7 +17,7 @@ export async function drivingScenes(view,canvas,save,next,text){
       world.vehicles=[v]
     }
     if(glass){
-      world.act(p.id,'use')
+      world.act(p.id,'equip',2)
       Object.assign(p,{x:19.92,z:-8.5,yaw:0,pitch:0})
     }else{
       Object.assign(v,{x:drift?-.6:-6.22,z:drift?-46.7:1,yaw:0,speed:drift?19:15})

@@ -40,7 +40,7 @@ test('pistol feedback separates absorbed damage and caps HP loss at remaining he
   const { world, p, q } = fight()
   q.hp = 10
   q.armor = 50
-  world.act(p.id, 'use')
+  world.act(p.id, 'equip',2)
   world.input(p.id, { fire: true, aim: true, yaw: Math.PI / 2, pitch: -.3 })
   for (const [ticks, damage, absorbed, hp] of [[1, 0, 35, 10], [8, 10, 15, 0]]) {
     const { events } = advance(world, ticks)
@@ -162,7 +162,7 @@ test('the store wall stops a close swing. Switching, stun, disconnect or death c
     w.input(p.id,{yaw:cause==='wall'?Math.PI:Math.PI/2,fire:true})
     advance(w)
     w.input(p.id,{})
-    if(cause==='switch')w.act(p.id,'use')
+    if(cause==='switch')w.act(p.id,'equip',2)
     if(cause==='death')w.hurt(p,100,q,0)
     if(cause==='stun')w.hurt(p,35,q,0,{weapon:1})
     if(cause==='disconnect')w.restore(w.disconnect(p.id))

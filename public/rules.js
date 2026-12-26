@@ -1,6 +1,6 @@
 import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
 import {postContact,traceShaft} from './obstacles.js'
-import {FROG_RADIUS,frogParts} from './shape.js'
+import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
 import {curbHeight,tyreRadius} from './roadside.js'
 
 export const weapons = [
@@ -16,6 +16,7 @@ export const weapons = [
   {name:'手榴彈',damage:135,range:26,rate:1.3,clip:1,reload:0,spread:0,price:360,
     throwable:true,max:30,pack:3,fuse:2,radius:7,speed:16,boost:6,bounce:.38,stun:0}
 ]
+export const contactRange=k=>weapons[k].range+(k<2?.17:0)
 export const isThrowable=k=>weapons[k]?.throwable===true
 export function throwCount(p,k=p?.weapon){
   const slot=p?.inventory?.[k]
@@ -156,10 +157,13 @@ export function needsRest(p){
 export const heavyInput=(p,held)=>p?.weapon<2&&held===true
 
 export const supplyField=key=>key==='armor'?'armor':key==='drink'?'stamina':'hp'
+// Firearms count spare rounds separately from the loaded magazine.
+// A throwable stack includes the one currently in the player's hand.
+export const ammoCapacity=w=>w.max??w.clip*60
 export function ammoOffer(p){
   const w=weapons[p.weapon],slot=p.inventory[p.weapon]
   const held=isThrowable(p.weapon)?throwCount(p):slot?.reserve??0
-  const cap=w.max??w.clip*6,pack=w.max?1:w.clip*2
+  const cap=ammoCapacity(w),pack=w.max?1:w.clip*2
   const count=Math.max(0,Math.min(pack,cap-held))
   return {held,cap,count,price:count?Math.ceil(supplies.ammo.price*count/pack):0}
 }
@@ -209,6 +213,7 @@ export function nearestPickup(p,items){
   if(!p.hp||p.vehicle)return
   let best,range=2
   for(const item of items.values()){
+    if(item.bound&&item.bound!==p.id)continue
     const d=Math.hypot(p.x-item.x,p.z-item.z)
     if(d>range||Math.abs(p.y-item.y)>=1.9)continue
     if(item.supply?!canSupply(p,item.supply):isThrowable(item.weapon)?!throwOffer(p,item.weapon).count:p.inventory[item.weapon])continue
@@ -847,7 +852,8 @@ export function traceActor(origin,dir,actor,vehicle){
   if(vehicle)untilt(o,d,vehicle)
   if(Math.abs(o.x*d.z-o.z*d.x)>1 || Math.abs(o.y)>2 && o.y*d.y>=0) return hit
   // Transform each animated ellipsoid to a unit sphere, preserving world ray distance.
-  for(const b of actor.role?frogParts(actor):humanParts(actor)){
+  const pose=actor.role&&frogPose(actor)
+  for(const b of pose?frogParts(actor,pose):humanParts(actor)){
     const x=(o.x-b.x)/b.rx,y=(o.y-b.y)/b.ry,z=(o.z-b.z)/b.rz
     const u=d.x/b.rx,v=d.y/b.ry,w=d.z/b.rz
     const A=u*u+v*v+w*w,B=x*u+y*v+z*w,C=x*x+y*y+z*z-1
@@ -855,6 +861,10 @@ export function traceActor(origin,dir,actor,vehicle){
     if(disc<0||!A) continue
     const t=C<=0?0:(-B-Math.sqrt(disc))/A
     if(t>=0 && t<hit.dist){hit.dist=t;hit.part=b.part}
+  }
+  if(pose && hit.part==='body'){
+    const t=hit.dist
+    hit.part=frogTorsoRegion(actor,pose,o.x+d.x*t,o.y+d.y*t,o.z+d.z*t)
   }
   return hit
 }

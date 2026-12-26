@@ -238,7 +238,7 @@ test('garage call, tuning, switching and recall preserve paid mods and damage wi
   assert.equal(w.vehicles.filter(a=>a.owner===p.id).length,1)
   w.board(p,recalled,0)
   assert.equal(w.callCar(p,'rally',bays),null)
-  assert.equal(p.money,1200)
+  assert.equal(p.money,1_000_000)
 })
 
 test('camped spawns fall back to free sidewalks, retaining the full immunity window',()=>{

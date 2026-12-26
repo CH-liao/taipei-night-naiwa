@@ -78,17 +78,17 @@ test('garage style is owner-checked, billed once, rendered and restored across r
   const world=new World(),p=world.add('a','甲'),room={world}
   const change=style=>command(room,p.id,'style',{kind:'sport',style})
   change(47)
-  assert.equal(p.money,1200)
+  assert.equal(p.money,1_000_000)
   p.garage=['sport']
   const v=world.callCar(p,'sport',nearbyBays(p))
   assert.ok(v)
   for(const s of [-1,1.2,48,'2',null,{}])change(s)
-  assert.equal(p.money,1200)
+  assert.equal(p.money,1_000_000)
   const model=makeCar('sport')
   const wheel=model.getObjectByName('wheels'),base=wheel.geometry
   const body=model.getObjectByName('coachwork'),paint=body.material
   change(47);change(47)
-  assert.equal(p.money,1125)
+  assert.equal(p.money,999_925)
   assert.equal(v.style,47)
   model.userData.update(v,1,1/60,10)
   assert.notEqual(body.material,paint)
@@ -98,7 +98,7 @@ test('garage style is owner-checked, billed once, rendered and restored across r
   await lease.save(p,true)
   const next=await db.open('styles'),q=new World().add('b','乙')
   next.restore(q)
-  assert.equal(q.money,1125)
+  assert.equal(q.money,999_925)
   assert.equal(q.styles.sport,47)
   await next.release()
 })

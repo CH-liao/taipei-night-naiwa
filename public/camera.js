@@ -1,6 +1,6 @@
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3} from 'three'
-import {cameraCar,eyeHeight,rayBox,seatPose,traceScene,weapons} from './rules.js'
+import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceScene} from './rules.js'
 import {walls,ground} from './map.js'
 
 const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad']
@@ -134,17 +134,17 @@ export function followCamera(camera){
     }
     for(const v of cars.values())occludes(v)
     if(craft)for(const v of craft.values())occludes(v)
-    return {fov:mode[3],range:range*length,origin,dir,foreground,firstPerson,hideSelf:hidden}
+    return {fov:mode[3],range:range*length,origin,dir,foreground,firstPerson,hideSelf:hidden,aim}
   }
 }
 
 export function sight(camera,rig,me,state){
   const {origin,dir}=rig
-  const gun=me.weapon>=2&&me.weapon<7
-  const {target,end}=gun?traceScene(me,origin,dir,weapons[me.weapon].range,state.vehicles.values(),
+  const direct=me.weapon<7&&(me.weapon>=2||rig.aim)
+  const {target,end,part}=direct?traceScene(me,origin,dir,contactRange(me.weapon),state.vehicles.values(),
     [...state.players.values(),...state.npcs.values()],state.craft,state.poles):{end:origin.clone().addScaledVector(dir,me.weapon<2?1.7:12)}
   const point=new Vector3().copy(end).project(camera)
-  return {target:target?.seats?undefined:target,point}
+  return {target:target?.seats?undefined:target,point,part}
 }
 
 // The car, its occupants and the chase camera must all see the same transform.

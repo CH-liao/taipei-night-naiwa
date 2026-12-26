@@ -9,6 +9,7 @@ import { stepSeconds as dt, delta, unpack } from '../public/sync.js'
 const owned = (w, p) => w.vehicles.find(v => v.owner === p.id)
 function visit(w, id = 'p', x = 0) {
   const p = w.add(id, id)
+  p.money = 1200
   Object.assign(p, { x: garage.x + x, z: garage.z + 2 })
   return p
 }
@@ -69,6 +70,7 @@ test('same-tick buyers reserve distinct clear bays and the third buyer never los
 
 test('location, NPC health, item identity, funds and occupancy gate the entire purchase', () => {
   const w = new World(), p = w.add('p','p')
+  p.money = 1200
   w.act(p.id,'buy','sport')
   Object.assign(p, { x: garage.x, z: garage.z + 2 })
   const dealer = w.npcs.find(a => a.garageShop)

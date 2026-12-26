@@ -483,7 +483,7 @@ export function createView(canvas,options){
         }
       }
       if(reticle&&!seated&&me.hp){
-        const {target:aimed,point}=sight(camera,rig,me,state)
+        const {target:aimed,point,part}=sight(camera,rig,me,state)
         const visible=!preview&&abs(point.z)<1&&abs(point.x)<1&&abs(point.y)<1
         reticle.style.visibility=visible?'':'hidden'
         if(visible){
@@ -498,7 +498,8 @@ export function createView(canvas,options){
         }
         reticle.classList.toggle('scoped',zoom)
         reticle.classList.toggle('aimed',aim)
-        const caption=aimed?label(aimed)+'  '+aimed.hp+' HP':''
+        const region=part==='head'?' · 頭部':part==='chest'?' · 上胸':''
+        const caption=aimed?label(aimed)+'  '+aimed.hp+' HP'+region:''
         if(target.textContent!==caption)target.textContent=caption
       }
       punch*=Math.exp(-21*dt)

@@ -14,6 +14,7 @@ const element=()=>({
 
 test('eight sectors share the last slot, wheel movement selects either throwable and release rechecks stock',()=>{
   const world=new World(),p=world.add('p1','旅客')
+  p.inventory.fill(null,1);p.money=1200
   world.give(p,8)
   p.weapon=0
   assert.equal(throwableSlot(p),8)
@@ -131,6 +132,7 @@ test('guest exit and continue are distinct and make no promise to save',async()=
 test('arms counter lists both stacks with partial prices and sends the selected inventory id',()=>{
   const {store}=ui
   const world=new World(),p=world.add('p1','旅客')
+  p.inventory.fill(null,1);p.money=1200
   const orders=[],show=()=>store({type:'arms',id:'forge'},(...args)=>orders.push(args),p)
   show()
   assert.match(buttons[6].text,/震爆球.*× 3.*＄300/)
@@ -149,16 +151,17 @@ test('arms counter lists both stacks with partial prices and sends the selected 
 test('shop stays open, waits for the authoritative receipt and updates quantities in place',()=>{
   const {store}=ui
   const world=new World(),p=world.add('p1','旅客')
-  world.give(p,2,{ammo:12,reserve:71})
+  p.inventory.fill(null,1);p.money=1200
+  world.give(p,2,{ammo:12,reserve:719})
   let orders=0
   store({type:'arms',id:'forge'},()=>++orders,p)
   assert.match(buttons[1].text,/已裝備/)
-  assert.match(buttons[8].text,/手槍 × 1 · 71\/72.*＄3/)
+  assert.match(buttons[8].text,/手槍 × 1 · 719\/720.*＄3/)
   buttons[8].onclick()
   buttons[8].onclick()
   assert.equal(orders,1)
   assert.ok(els.panel.open&&buttons.every(b=>b.disabled))
-  p.order=1;p.inventory[2].reserve=72;p.money-=3
+  p.order=1;p.inventory[2].reserve=720;p.money-=3
   controls.rob.refresh()
   assert.ok(buttons[8].disabled)
   assert.match(buttons[8].innerHTML,/已滿/)
@@ -178,6 +181,7 @@ function prepareHud(){
 function commerce(){
   prepareHud()
   const world=new World(),p=world.add('p1','旅客')
+  p.inventory.fill(null,1);p.money=1200
   Object.assign(p,{x:31,z:-12.5})
   const state={},room={online:[p.id],profile:true,code:'ABC123'}
   function frame(reconnected=false){
@@ -259,6 +263,7 @@ test('HUD follows a real grenade pickup, prepare and cancel without spending the
   const {hud}=ui
   prepareHud()
   const w=new World(),p=w.add('p1','職員'),room={online:['p1'],profile:true,code:'ABC123'}
+  p.inventory.fill(null,1);p.money=1200
   const update=()=>{
     const state=unpack({...w.snapshot(),full:true},{})
     hud(state.players.get(p.id),state,room)

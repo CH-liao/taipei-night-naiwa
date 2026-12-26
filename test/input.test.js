@@ -90,7 +90,8 @@ test('switching from fists to a gun while holding Q preserves a real click in th
 function counter() {
   const w = new World(), p = w.add('p', '甲'), s = w.shops[0]
   Object.assign(p, { x: s.x, z: s.z + 1.7, armor: 100 })
-  w.give(p, 2, { ammo: 12, reserve: 72 })
+  p.inventory.fill(null,1)
+  w.give(p, 2, { ammo: 12, reserve: 720 })
   w.items = []
   const drop = (id, dx, dz, fields) => w.items.push({ id, x: p.x + dx, z: p.z + dz, y: 0, _: {}, ...fields })
   drop('owned', .1, 0, { weapon: 2 })
@@ -119,7 +120,7 @@ test('duplicates, full supplies, counter and height do not block E at a shop', (
   p.hp = 80
   w.act(p.id, 'buy', 'food')
   assert.equal(p.hp, 100)
-  assert.equal(p.money, 1165)
+  assert.equal(p.money, 999_965)
 })
 
 test('prompt and server choose the same nearest usable item, then return to the shop', () => {
@@ -132,7 +133,7 @@ test('prompt and server choose the same nearest usable item, then return to the 
     w.act(p.id, 'use')
     assert.ok(!w.items.some(i => i.id === id))
   }
-  assert.equal(p.inventory[2].reserve, 72)
+  assert.equal(p.inventory[2].reserve, 720)
   assert.equal(p.weapon, 1)
   assert.equal(target().item, undefined)
   assert.ok(target().open)

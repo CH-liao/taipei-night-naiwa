@@ -482,7 +482,10 @@ export function person(p){
       let flex=lerp(bend,active?-1.9:-2.02,ready)-.42*jolt
       let sweep=0,flare=armed?-.22:.092+gait.spread*(1-ready)
       if(active){
-        raise=lerp(raise,-1.535,strike)
+        // A precision strike follows the guarded player's reticle. Free
+        // combinations retain their original alternating hooks.
+        const pitch=attack&&s.aim?clamp((s.pitch||0)+(baton?.39:.47),baton?-.86+.57*gait.duck:-.88,.82):0
+        raise=lerp(raise,-1.535-pitch,strike)
         flex=lerp(flex,-.071,strike)
         // Counter-rotate the shoulder to keep the fist on the forward line during torso twist.
         sweep=d*(twist-.315)*strike-d*follow*(baton?.34:finish?.21:.07)

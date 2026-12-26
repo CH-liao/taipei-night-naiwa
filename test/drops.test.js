@@ -47,6 +47,7 @@ for(const [name,x,y,z,expected] of [
 
 test('a gun dropped on death on a shop counter is reachable by a second player on the floor',()=>{
   const {w,p}=armed(), b=w.add('p2','乙')
+  b.inventory[2]=null
   Object.assign(p,{x:16,y:.8,z:-13.65,protect:0})
   Object.assign(b,{x:16,y:0,z:-12.6})
   w.hurt(p,150,b,0)
@@ -74,6 +75,7 @@ for(const death of [false,true])test('vehicle '+(death?'death':'manual drop')+' 
     w.leave(p)
   }else{
     picker=w.add('p2','乙')
+    picker.inventory[2]=null
     Object.assign(picker,{x:item.x,y:item.y,z:item.z})
   }
   verifyPickup(w,picker,item)
@@ -92,7 +94,7 @@ test('airborne launch above dry land drops to the runway, inaccessible water kee
   Object.assign(p,{x:-150,z:0})
   Object.assign(v,{x:-150,z:0})
   w.act(p.id,'drop')
-  assert.equal(throwCount(p),3)
+  assert.equal(throwCount(p),30)
   assert.equal(w.items.length,1)
   assert.equal(p.weapon,8)
   assert.equal(dropSurface(-150,0,12),undefined)

@@ -10,6 +10,7 @@ const advance = (w, frames = 1) => {
 
 test('only a claimed gun can shoot, each hit is authoritative, and the same clerk revives', () => {
   const w = new World(), p = w.add('p', '甲'), b = w.add('b', '乙')
+  p.inventory[2]=null
   const clerk = w.find(w.shops[0].clerk)
   const count = w.npcs.length
   const input = { yaw: Math.PI, pitch: -.09, fire: true, aim: true }
@@ -44,6 +45,7 @@ test('only a claimed gun can shoot, each hit is authoritative, and the same cler
 for (const role of ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'cop', 'swat']) {
   test('head hit and same-ID respawn for ' + role + ' including occupied seat poses', () => {
     const w = new World(), p = w.add('p', '甲')
+    p.inventory[6]=null
     const a = w.npcs.find(n => n.role === role)
     const { vehicle, seat, hp } = a
     const store = w.shops.find(s => s.type === 'arms')
@@ -76,7 +78,7 @@ for (const role of ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'c
 
 test('walls and car body stop shots before the intended target', () => {
   const w = new World(), p = w.add('p', '甲')
-  w.act('p', 'use')
+  w.act('p', 'equip',2)
   const clerk = w.find(w.shops[0].clerk)
   Object.assign(p, { x: clerk.x - 5.8, z: clerk.z })
   w.input('p', { yaw: Math.PI / 2, pitch: -.1, fire: true, aim: true })
@@ -136,6 +138,7 @@ test('driving collision damages a frog, occupant slots are exclusive and disconn
 
 test('commerce checks distance, type, stock and funds. Robbery cancels on disconnect and only pays once', () => {
   const w = new World(), p = w.add('p', '甲')
+  p.inventory.fill(null,1);p.money=1200
   const store = w.shops[1]
   w.act('p', 'buy', 2)
   assert.equal(p.weapon, 0)
@@ -193,6 +196,7 @@ test('PvP blocks, stamina, protection and re-entry in the same world', () => {
 
 test('one world pickup has one owner, dropped magazines conserve ammunition and reload is timed', () => {
   const w = new World(), p = w.add('p', '甲'), b = w.add('b', '乙')
+  p.inventory[2]=b.inventory[2]=null
   b.x = p.x + .8
   w.act('p', 'use')
   w.act('b', 'use')

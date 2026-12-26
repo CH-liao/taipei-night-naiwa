@@ -68,6 +68,25 @@ test('reticle unprojects to the server centre ray through zoom, crouch, wall and
   }
 })
 
+test('aimed fists and baton project from the same eye ray as contact and stop at reach',()=>{
+  for(const [weapon,reach] of [[0,1.87],[1,2.37]]){
+    const {camera,peer,me,step,view,state}=scene(weapon,true)
+    const world=new World()
+    world.actors=[me,peer]
+    world.vehicles=[]
+    for(const [z,pitch,region] of [[1.5,.09,'head'],[1.5,-.29,'body'],[reach+.6,.07,undefined]]){
+      peer.z=z;view.pitch=pitch
+      const rig=step()
+      const hit=world.trace(me,rig.origin,rig.dir,reach)
+      assert.equal(rig.part,region)
+      assert.equal(rig.target,hit.target)
+      close(rig.point.clone().unproject(camera).distanceTo(hit.end),0)
+    }
+    state.players.delete(peer.id)
+    assert.equal(step().target,undefined)
+  }
+})
+
 test('frame-rate independent lens and crouch transitions, stable heading through wall recovery',()=>{
   let baseline
   for(const hz of [30,60,120]){
