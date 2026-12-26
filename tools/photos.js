@@ -4,7 +4,8 @@ import {createServer} from 'node:http'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 
-const script=await build({entryPoints:['tools/replay.js'],bundle:true,write:false,format:'esm'})
+const tour=process.argv.includes('--tour')
+const script=await build({entryPoints:[tour?'tools/tour.js':'tools/replay.js'],bundle:true,write:false,format:'esm'})
 const port=Number(process.env.PHOTO_PORT||3046)
 const origin='http://127.0.0.1:'+port
 const token=randomUUID()
@@ -12,7 +13,7 @@ const dir='evidence/'+Date.now()
 await mkdir(dir,{recursive:true})
 const server=createServer(async(req,res)=>{
   if(req.headers.host!=='127.0.0.1:'+port){res.writeHead(400);return res.end()}
-  if(req.url==='/'&&req.method==='GET'){
+  if((req.url==='/'||tour&&req.url==='/?video')&&req.method==='GET'){
     res.setHeader('Content-Type','text/html;charset=utf-8')
     return res.end('<title>台北夜線｜本機錄影</title><style>body{margin:0;background:#101828;color:white}canvas{display:block;width:100%}output{position:fixed;bottom:1em;left:1em;background:#14192edd;padding:8px}</style><canvas></canvas><output>本機遊戲鏡頭驗收</output><span id="target" hidden></span><div id="hud" hidden></div><div id="stats" hidden></div><script type="module" src="/replay.js" data-key="'+token+'"></script>')
   }

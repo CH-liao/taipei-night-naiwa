@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Raycaster, Vector3 } from 'three'
 import { makeCar } from '../public/cars.js'
+import { makeFrog } from '../public/frog.js'
+import { person } from '../public/people.js'
 import { shops, spawns, parked, routes, walks, ground, flyoverX, bridgeHeight, roads, warehouse, benches } from '../public/map.js'
 import { moveBody, traceWall, vehicleStats } from '../public/rules.js'
 import { World } from '../sim.js'
@@ -79,7 +81,7 @@ test('a simulated scooter follows the river, takes the ramp and rejoins ground t
   assert.equal(scooter.seats[0],rider)
 })
 
-test('tyres rest on the street and the four vehicle bodies fit their simulation footprints', () => {
+test('tyres rest on the street and every vehicle body fits its simulation footprint', () => {
   for (const [kind, stats] of Object.entries(vehicleStats)) {
     const car = makeCar(kind)
     const b = new Box3()
@@ -98,15 +100,16 @@ test('tyres rest on the street and the four vehicle bodies fit their simulation 
 })
 
 test('each car door and its glass clear the correct seat on entry, exit and driver replacement', () => {
-  for (const kind of ['sedan','sport','patrol']) {
+  for (const kind of Object.keys(vehicleStats).filter(k => k !== 'bike')) {
+    const { seatY, seatZ } = vehicleStats[kind]
     const car = makeCar(kind)
     const state = { seats:['n7','p1'], hp:vehicleStats[kind].hp }
     function check(time, openSeat=-1, entering=-1) {
       car.userData.update(state,time,.016,4,entering)
       car.updateMatrixWorld()
-      for (const seat of [0,1]) for (const height of [.64,1.31]) {
+      for (const seat of [0,1]) for (const height of [seatY+.22,seatY+.89]) {
         const side = seat ? 1 : -1
-        const ray = new Raycaster(new Vector3(3*side,height,-.08), new Vector3(-side,0,0), 0, 2.26)
+        const ray = new Raycaster(new Vector3(3*side,height,seatZ), new Vector3(-side,0,0), 0, 2.26)
         const hits = ray.intersectObjects(car.children.filter(m=>m.visible))
         assert.equal(hits.length === 0, openSeat === seat, kind+' seat '+seat+' at '+time)
       }
@@ -127,4 +130,22 @@ test('each car door and its glass clear the correct seat on entry, exit and driv
     check(3.53)
     car.userData.dispose()
   }
+})
+
+test('seated players and skinned frogs clear the street and cabin ceiling of each model', () => {
+  const people = [person({ id: 'p1' }), makeFrog('driver'), makeFrog('passenger'), makeFrog('cop'), makeFrog('swat')]
+  const bounds = new Box3()
+  for (const [kind, s] of Object.entries(vehicleStats)) {
+    if (kind === 'bike') continue
+    for (const seat of [0, 1]) for (const root of people) {
+      const pose = { id: 'p1', hp: 100, speed: 10, weapon: 0, pitch: 0, yaw: 0, action: 'drive',
+        vehicle: 'v1', kind, seat, age: 1, variant: 0 }
+      root.userData.update(pose, 1, 1 / 30)
+      root.updateMatrixWorld(true)
+      bounds.setFromObject(root, true)
+      assert.ok(s.seatY + bounds.max.y <= s.roof - .07, kind + ' roof')
+      assert.ok(s.seatY + bounds.min.y > 0, kind + ' street')
+    }
+  }
+  for (const root of people) root.userData.dispose?.()
 })

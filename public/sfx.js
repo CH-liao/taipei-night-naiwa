@@ -1,3 +1,4 @@
+import {vehicleStats} from './rules.js'
 let ctx,master,noise,engine,throttle,hum
 export function volume(options){
   if(!ctx)return
@@ -9,7 +10,7 @@ export function startAudio(options,offline){
   if(!offline&&!window.AudioContext)return
   if(ctx&&!offline){ctx.resume().catch(()=>{});return}
   ctx=offline??new AudioContext()
-  siren=skid=0
+  siren=skid=rpm=0;driving=false
   master=ctx.createGain();master.connect(ctx.destination)
   master.gain.value=options.mute?0:options.volume/100
   noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
@@ -68,12 +69,18 @@ export function sound(type,vol=1,now=ctx?.currentTime){
     default:note(660,1090,.14,'sine',.19)
   }
 }
-let siren=0,skid=0
+let siren=0,skid=0,rpm=0,driving=false
 export function ambience(v,t,brake,police,now=ctx?.currentTime){
   if(!ctx)return
-  throttle.gain.setTargetAtTime(v?.16:0,now,.07)
+  if(!!v!==driving){
+    driving=!!v
+    throttle.gain.setTargetAtTime(driving?.16:0,now,.07)
+  }
   if(v){
-    engine.frequency.setTargetAtTime((v.kind==='bike'?74:41)+Math.abs(v.speed)*5.2,now,.08)
+    const speed=Math.abs(v.speed),spec=vehicleStats[v.kind]
+    const pitch=v.kind==='nova'?98+speed*6.7:spec?.performance?
+      55+speed*3.8+(speed%12)*5:(v.kind==='bike'?74:41)+speed*5.2
+    if(pitch!==rpm){rpm=pitch;engine.frequency.setTargetAtTime(pitch,now,.08)}
     if(brake&&Math.abs(v.speed)>4&&t>skid){sound('skid',1,now);skid=t+.22}
   }
   if(police&&t>siren){sound('siren',police,now);siren=t+1.31}

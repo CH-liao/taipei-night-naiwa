@@ -244,6 +244,12 @@ function blendPose(p, last, dt) {
   })
 }
 
+export function* warmFrogs() {
+  for (const costume of ['office','dealer','rider','swat','cop','ped','clerk']) {
+    for (const near of [false,true]) yield model(costume,near)
+  }
+}
+
 export function makeFrog(role, variant = 0) {
   const costume = role === 'ped' && variant >= 12 ? 'office' :
     ['cop','swat','rider','clerk','dealer'].includes(role) ? role : 'ped'
@@ -286,7 +292,7 @@ export function makeFrog(role, variant = 0) {
     previous = s.action
     const p = frogPose(s)
     const seat = s.vehicle != null || s.action === 'chair'
-    if (seat === riding) blendPose(p, last, near ? dt : elapsed)
+    if (seat === riding && elapsed < .25) blendPose(p, last, near ? dt : elapsed)
     riding = seat
     last = p
     const t = time + variant * 1.73 + (Number(s.id?.slice(1)) || 0) * .093

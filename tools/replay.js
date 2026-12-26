@@ -70,8 +70,8 @@ async function run(){
     ambience(null,time,false,0,time)
     const ped=byRole('ped'),clerk=byRole('clerk'),cop=byRole('cop')
     const driver=byRole('driver'),rider=byRole('rider')
-    const scene={from:[14,1.86,-5.6],at:[16,1,-10]}
-    const wide={from:[4,3.6,-4.3],at:[15,1,-9]}
+    const scene={from:[13.9,2.38,-6.32],at:[16.8,1,-9.2]}
+    const wide={from:[5,4.7,-2.7],at:[15,1.5,-10]}
     const front=camera(ped,.15,1.88,1.18,.88)
     const patrol=world.vehicles.find(v=>v.siren&&v.seats[0])
     const fight={from:[17.1,1.3,-5.78],at:[17.41,1,-8.1]}

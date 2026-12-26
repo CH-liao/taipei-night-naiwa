@@ -1,5 +1,5 @@
 import {bounds,district,roads,walls} from './map.js'
-import {weapons,supplies,vehicleStats,maxHealth,useTarget} from './rules.js'
+import {weapons,supplies,vehicleStats,maxHealth,useTarget,nearestCar} from './rules.js'
 import {powerHit,damageText} from './feedback.js'
 import {startAudio,sound,volume} from './sfx.js'
 
@@ -118,8 +118,10 @@ function syncArsenal(me){
   })
 }
 export function showMap(){
-  dialog('台北夜線地圖','<canvas width="640" height="640" id="map"></canvas><p>青色為便利店，橘色為軍需店。白點是玩家，藍點是警察，黃色標記是你。</p>')
+  dialog('台北夜線地圖','<canvas width="640" height="640" id="map"></canvas><p>青色為便利店，橘色為軍需店。白點是玩家，藍點是警察，黃色標記是你。粉紅菱形是可駕駛的空座性能車。</p>')
 }
+const buildings=new Path2D()
+for(const b of walls)if(!b.base)buildings.rect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
 function map(canvas,state,me,large){
   const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,scale=large?w/(bounds.maxX-bounds.minX+12):4.7
   c.fillStyle='#131d34ee';c.fillRect(0,0,w,h)
@@ -130,7 +132,7 @@ function map(canvas,state,me,large){
   for(const r of roads){c.fillRect(r-6,-106,12,212);c.fillRect(-106,r-6,212,12)}
   c.fillStyle='#646e83';c.fillRect(-80,-89,10,178)
   c.fillStyle='#2a354e'
-  for(const b of walls)if(!b.base)c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
+  c.fill(buildings)
   c.font='bold 6px sans-serif';c.fillStyle='#ced5e7';c.textAlign='center'
   if(large)for(const [x,z] of [[-79,68],[-31,-40],[66,-55],[17,17]])c.fillText(district(x,z),x,z)
   for(const shop of state.shops.values()){
@@ -141,6 +143,12 @@ function map(canvas,state,me,large){
     c.beginPath();c.arc(a.x,a.z,r,0,2*Math.PI);c.fillStyle=color;c.fill()
   }
   for(const n of state.npcs.values())if(n.hp&&['cop','swat'].includes(n.role))dot(n,'#68a6ff',1.15)
+  for(const v of state.vehicles.values()){
+    if(!vehicleStats[v.kind].performance||v.seats[0]||!v.hp||v.roll||Math.abs(v.speed)>11)continue
+    const {x,z}=v,r=large?1.7:1.25
+    c.beginPath();c.moveTo(x,z-r);c.lineTo(x+r,z);c.lineTo(x,z+r);c.lineTo(x-r,z);c.closePath()
+    c.fillStyle='#ff71a9';c.fill();c.lineWidth=.32;c.strokeStyle='#381935';c.stroke()
+  }
   for(const p of state.players.values())if(p.id!==me.id)dot(p,'white',1.4)
   for(const item of state.items.values())dot(item,'#ffda54',.56)
   c.translate(me.x,me.z);c.rotate(-me.yaw)
@@ -148,36 +156,37 @@ function map(canvas,state,me,large){
   c.beginPath();c.moveTo(0,3.2);c.lineTo(2,-2.1);c.lineTo(0,-1.4);c.lineTo(-2,-2.1);c.closePath();c.fill();c.stroke();c.restore()
   c.fillStyle='#fff';c.font='bold 19px sans-serif';c.fillText('N',w-25,27)
 }
-export function nearby(me,list,max){
-  let result
-  for(const a of list.values()){
-    const d=Math.hypot(me.x-a.x,me.z-a.z)
-    if(d<=max&&Math.abs(me.y-(a.y||0))<2){max=d;result=a}
-  }
-  return result
+function update(id,value){
+  const el=$(id)
+  if(el.textContent!==value)el.textContent=value
 }
+let lastKit
 export function hud(me,state,room){
   const car=state.vehicles.get(me.vehicle)
   const {item,shop,open}=useTarget(me,state)
   const mag=me.inventory[me.weapon]
   $('hp').value=me.hp;$('armor').value=me.armor;$('energy').value=me.stamina
-  $('district').textContent=district(me.x,me.z)+'　'+me.hp+' HP'
-  $('money').textContent='＄'+me.money.toLocaleString('en-US')
-  $('wanted').textContent='★'.repeat(me.wanted)+'☆'.repeat(5-me.wanted)
-  $('dispatch').textContent=me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':me.wanted?'僅記錄　未出警':''
-  $('invite').textContent=(room.host===me.id?'♛ ':'')+room.code+' · '+room.online.length+'/8　邀請'
-  $('ping').textContent=room.ping==null?'連線中':room.ping+' ms'
-  $('kit').innerHTML=car?'<b>'+Math.round(Math.abs(car.speed)*3.6)+'</b> km/h<br>車況 '+Math.ceil(car.hp/vehicleStats[car.kind].hp*100)+'%':
+  update('district',district(me.x,me.z)+'　'+me.hp+' HP')
+  update('money','＄'+me.money.toLocaleString('en-US'))
+  update('wanted','★'.repeat(me.wanted)+'☆'.repeat(5-me.wanted))
+  update('dispatch',me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':me.wanted?'僅記錄　未出警':'')
+  update('invite',(room.host===me.id?'♛ ':'')+room.code+' · '+room.online.length+'/8　邀請')
+  update('ping',room.ping==null?'連線中':room.ping+' ms')
+  const kit=car?vehicleStats[car.kind].name+'　<b>'+Math.round(Math.abs(car.speed)*3.6)+'</b> km/h<br>車況 '+Math.ceil(car.hp/vehicleStats[car.kind].hp*100)+'%':
     weapons[me.weapon].name+(me.weapon>=2?'<br><b>'+mag.ammo+'</b> / '+mag.reserve:'')+(me.reload?'　裝填中':'')
-  $('reticle').hidden=!!car||!me.hp
-  $('down').textContent=me.hp?'':'倒地　'+Math.ceil(me.respawn)+' 秒後重生'
-  const nearCar=nearby(me,state.vehicles,3.4)
+  if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
+  if($('reticle').hidden!==(!!car||!me.hp))$('reticle').hidden=!!car||!me.hp
+  update('down',me.hp?'':'倒地　'+Math.ceil(me.respawn)+' 秒後重生')
+  const nearCar=!car&&nearestCar(me,state.vehicles)
   let hint=me.protect?'出生保護　'+Math.ceil(me.protect)+' 秒':''
-  if(nearCar?.hp)hint=nearCar.roll?'V　扶正車身':'F　上車'
+  if(nearCar)hint='F　上車 · '+vehicleStats[nearCar.kind].name
+  else if(!car)for(const v of state.vehicles.values()){
+    if(v.hp&&v.roll&&Math.hypot(v.x-me.x,v.z-me.z)<4)hint='V　扶正車身'
+  }
   if(shop)hint=open?'E　進入商店':state.npcs.get(shop.clerk)?.hp?'店員暫時無法服務':'店員倒地，暫停服務'
   if(shop?.robber)hint='搶劫中　'+Math.floor(shop.progress*100)+'%'
   if(item)hint='E　拾取 '+(weapons[item.weapon]??supplies[item.supply]).name
-  $('prompt').textContent=!me.hp?'':car?'F　下車':hint
+  update('prompt',!me.hp?'':car?'F　下車':hint)
   map($('mini'),state,me,false)
   if(panel.open&&$('map'))map($('map'),state,me,true)
   if(panel.open){

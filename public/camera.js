@@ -86,7 +86,9 @@ export function followCamera(camera){
     // Foreground traffic fades locally instead of pushing the camera through the player.
     foreground.clear()
     for(const v of cars.values()){
-      if(v.id!==me.vehicle&&cameraCar(origin,arm,v)<range*length)foreground.add(v.id)
+      const radius=range*length+4
+      if(v.id===me.vehicle||Math.abs(v.x-origin.x)>radius||Math.abs(v.z-origin.z)>radius)continue
+      if(cameraCar(origin,arm,v)<range*length)foreground.add(v.id)
     }
     return {fov,range:range*length,origin,dir,foreground}
   }
@@ -104,11 +106,12 @@ export function sight(camera,rig,me,state){
 // The car, its occupants and the chase camera must all see the same transform.
 // Play one packet behind the simulation, not behind the irregular arrival times.
 export function poseTrack(){
-  const history=[]
+  const history=[],displayed=new Map()
   let offset=0
   return (objects,t,{received,tick}={})=>{
     if(!Number.isFinite(received)){
       history.length=0
+      displayed.clear()
       return objects // local replay already supplies a new pose each frame
     }
     const last=history.at(-1)
@@ -129,7 +132,12 @@ export function poseTrack(){
       }else offset+=max(-.002,min(.002,error*.06))
       // unpack() mutates existing objects in place.
       const poses=new Map()
-      for(const [id,v] of objects)poses.set(id,{...v})
+      for(const id of displayed.keys())if(!objects.has(id))displayed.delete(id)
+      for(const [id,v] of objects){
+        const {x,y,z,yaw,kind,vehicle,roll,speed,airborne,vy}=v
+        poses.set(id,{x,y,z,yaw,kind,vehicle,roll,speed,airborne,vy})
+        displayed.set(id,{...v})
+      }
       history.push({time,poses,received,tick})
       if(history.length>3)history.shift()
     }
@@ -138,17 +146,18 @@ export function poseTrack(){
     const from=history[i],to=history[i+1],span=to.time-from.time
     // Bridge up to half a packet of jitter. Do not keep driving on a lost link.
     const phase=max(0,min(sample-from.time,span+interval/2))/span
-    const displayed=new Map()
     for(const [id,v] of objects){
       const a=from.poses.get(id),b=to.poses.get(id)
-      if(!a||!b||a.kind!==v.kind||a.vehicle!==v.vehicle||!v.hp&&v.action||a.roll||v.roll||hypot(a.x-b.x,a.y-b.y,a.z-b.z)>1+45*span){
-        displayed.set(id,v)
+      if(!a||!b||a.kind!==v.kind||a.vehicle!==v.vehicle||!v.hp&&v.action||a.roll||v.roll||hypot(a.x-b.x,a.y-b.y,a.z-b.z)>1+(v.seats?60:45)*span){
         continue
       }
       const k=b.speed?phase:min(1,phase)
       const turn=b.yaw-a.yaw
-      const p={...v,x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k,
-        yaw:a.yaw+atan2(sin(turn),cos(turn))*k}
+      const p=displayed.get(id)
+      p.x=a.x+(b.x-a.x)*k
+      p.y=a.y+(b.y-a.y)*k
+      p.z=a.z+(b.z-a.z)*k
+      p.yaw=a.yaw+atan2(sin(turn),cos(turn))*k
       // Keep the jump pose until the displayed feet reach the landing, even during a shot.
       if(a.airborne||b.airborne){
         const u=min(1,k)
@@ -156,7 +165,6 @@ export function poseTrack(){
         p.airborne=u<1?a.airborne||u>0:b.airborne
         p.vy=b.airborne?(a.airborne?a.vy+(b.vy-a.vy)*u:b.vy):u<1?a.vy:0
       }
-      displayed.set(id,p)
     }
     return displayed
   }

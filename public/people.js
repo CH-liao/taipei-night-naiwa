@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {strikePeak} from './feedback.js'
 import {flyoverX,bridgeHeight} from './map.js'
 const {smoothstep,lerp,clamp}=T.MathUtils
@@ -15,8 +16,29 @@ function joint(parent,x,y,z){
   g.position.set(x,y,z);parent.add(g);return g
 }
 const black=0x191a2b,steel=0x465266,yellow=0xf7bd31
+// Parts fixed to the same joint keep their colours and normals in one shared buffer.
+const rigid=new Map(),paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.78})
+function bake(parent,key){
+  const parts=parent.children.filter(m=>m.isMesh&&!m.name)
+  if(!rigid.has(key)){
+    const geos=parts.map(m=>{
+      m.updateMatrix()
+      const g=m.geometry.clone().applyMatrix4(m.matrix)
+      const color=new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3)
+      for(let i=0;i<color.count;i++)m.material.color.toArray(color.array,3*i)
+      return g.setAttribute('color',color)
+    })
+    rigid.set(key,mergeGeometries(geos))
+  }
+  parent.remove(...parts)
+  parent.add(new T.Mesh(rigid.get(key),paint))
+}
 export function objectModel(index){
   const g=new T.Group()
+  if(rigid.has('item'+index)){
+    g.add(new T.Mesh(rigid.get('item'+index),paint))
+    return g
+  }
   if(typeof index==='string'){
     part(g,block,index==='med'?0xf4765a:0x308891,0,0,0,.35,.24,.21)
     part(g,block,0xffffed,0,0,0,.06,.245,.22)
@@ -39,6 +61,7 @@ export function objectModel(index){
       if(index===6)part(g,tube,black,0,.193,.16,.091,.32,.091).rotation.x=Math.PI/2
     }
   }
+  if(g.children.length)bake(g,'item'+index)
   return g
 }
 const thigh=.384,shin=.358,reach=thigh+shin-.001
@@ -245,10 +268,15 @@ export function person(p){
     part(elbow,round,black,0,0,0,.168,.174,.172)
     part(elbow,tube,black,0,-.121,0,.141,.255,.149)
     const hand=part(elbow,round,skin,0,-.288,0,.123,.165,.142)
-    arm.rotation.order='YXZ'
+    bake(knee,'knee')
+    bake(arm,'arm'+trim)
     hand.name=d<0?'leftFist':'rightFist'
+    bake(elbow,'elbow')
+    arm.rotation.order='YXZ'
     limbs.push({d,leg,knee,ankle,foot,arm,elbow,hand})
   }
+  bake(upper,'torso'+trim)
+  bake(head,'head')
   const move=locomotion(root,body,limbs)
   let held,index
   root.userData.update=(s,t,dt)=>{

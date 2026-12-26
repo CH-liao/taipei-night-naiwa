@@ -309,7 +309,8 @@ function predict(dt,t){
 }
 let last=performance.now()
 function frame(ms){
-  const dt=min(.085,(ms-last)/1000);last=ms
+  view.frameMs=Math.max(0,ms-last)
+  const dt=min(.085,view.frameMs/1000);last=ms
   if(me)predict(dt,ms)
   scene.render(ms/1000,dt,state,me,view)
   if(me&&view.joinedAt){

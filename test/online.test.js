@@ -321,6 +321,34 @@ test('WS · two moving players, shared sedan, driver and passenger seat updates'
   for (const c of [a,restored]) c.send({ type: 'quit' })
 })
 
+test('WS · two clients see the same performance fleet, driver, acceleration and handbrake', async t => {
+  const connect=await setup(t)
+  const a=await connect('試駕'),b=await connect('觀眾',a.code)
+  const peers=[a,b]
+  for(const c of peers){
+    const fleet=[...c.state.vehicles.values()]
+    assert.equal(fleet.length,41)
+    assert.equal(new Set(fleet.map(v=>v.kind)).size,11)
+  }
+  const car=[...a.state.vehicles.values()].find(v=>v.kind==='apex'&&!v.seats[0]&&v.x>10&&v.x<16)
+  const id=car.id,start=car.x
+  a.send({type:'input',x:-1,z:.48})
+  await waitFor('near apex',()=>peers.every(c=>c.state.players.get(a.id).x<15.4))
+  a.send({type:'input'})
+  a.send({type:'act',action:'enter'})
+  const both=check=>peers.every(c=>check(c.state.vehicles.get(id)))
+  await waitFor('shared driver',()=>both(v=>v.seats[0]===a.id))
+  a.send({type:'input',z:1})
+  // Brake before the parked sedan, independently of round-trip latency.
+  await delay(230)
+  a.send({type:'input',brake:true})
+  await waitFor('shared acceleration',()=>both(v=>v.x>start+.15&&v.speed>2))
+  await waitFor('braked',()=>both(v=>v.speed===0))
+  assert.ok(both(v=>v.x>start+.15&&v.hp===225&&v.seats[0]===a.id))
+  assert.ok(peers.every(c=>!hasSiren(c)))
+  for(const c of peers)c.send({type:'quit'})
+})
+
 test('WS · airborne pistol shot, movement, dodge rejection and landing agree on both clients', async t => {
   const connect = await setup(t)
   const a = await connect('跳射甲')

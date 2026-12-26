@@ -1,12 +1,12 @@
 import * as T from 'three'
 import {buildCity} from './city.js'
-import {makeCar} from './cars.js'
-import {makeFrog} from './frog.js'
+import {makeCar,warmCar} from './cars.js'
+import {makeFrog,warmFrogs} from './frog.js'
 import {person,objectModel} from './people.js'
 import {sound} from './sfx.js'
 import {shotCue,reaction,swingAge} from './feedback.js'
 import {seatPose,traceWall,vehicleStats,rollLift} from './rules.js'
-import {ground,flyoverX,bridgeHeight} from './map.js'
+import {ground,flyoverX,bridgeHeight,parked} from './map.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,sight} from './camera.js'
 
@@ -19,8 +19,17 @@ fade.addColorStop(0,'#ffffffff');fade.addColorStop(.54,'#ffffffbf');fade.addColo
 pen.fillStyle=fade;pen.fillRect(0,0,64,64)
 const soft=new T.CanvasTexture(texture),plane=new T.PlaneGeometry()
 const materials=[0x10091e,0xffd43b].map((color,i)=>new T.MeshBasicMaterial({color,map:soft,transparent:true,depthWrite:false,opacity:i?.76:.67}))
+// A broad underbody penumbra and four contact patches share one texture and draw.
+const underbody=document.createElement('canvas')
+underbody.width=128;underbody.height=256
+const pavement=underbody.getContext('2d')
+pavement.filter='blur(11px)'
+pavement.fillRect(18,24,92,208)
+pavement.filter='blur(3px)'
+for(const x of [20,108])for(const y of [57,199])pavement.fillRect(x-6,y-13,12,26)
+const chassis=new T.MeshBasicMaterial({color:0x060419,map:new T.CanvasTexture(underbody),transparent:true,depthWrite:false,opacity:.86})
 function shadow(width,depth,item){
-  const obj=new T.Mesh(plane,materials[+item])
+  const obj=new T.Mesh(plane,width>2?chassis:materials[+item])
   obj.rotation.x=-PI/2
   obj.scale.set(width,depth,1)
   return obj
@@ -95,7 +104,40 @@ export function createView(canvas,options){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
   scene.add(world,menu)
-  const models=new Map(),sparks=[]
+  const models=new Map(),sparks=[],free=[]
+  const projection=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere()
+  // Share asset preparation across the idle frames of the lobby. Never wait on it to join.
+  const spare=new Map()
+  function* prepare(){
+    for(let i=0;i<4;i++){
+      const m=person({id:'p'+i})
+      spare.set(i,m)
+      yield m
+    }
+    yield renderer.compileAsync(beams,camera,scene)
+    for(const m of [makeCar('sedan'),makeFrog('driver')]){
+      cutaway(m,true)
+      yield renderer.compileAsync(m,camera,scene)
+      m.userData.dispose()
+    }
+    yield* warmFrogs()
+    for(const kind of Object.keys(vehicleStats))yield warmCar(kind)
+    for(const id of [1,2,3,4,5,6,7,'armor','ammo','med'])yield objectModel(id)
+    for(const [i,v] of parked.entries()){
+      const m=makeCar(v.kind,i)
+      spare.set('v'+i,m)
+      yield m
+    }
+  }
+  const queue=prepare()
+  let prepared=false,pending=false,upload
+  function warm(){
+    pending=false
+    if(!menu.visible)return
+    const {value,done}=queue.next()
+    prepared=done
+    if(value?.isGroup)upload=value
+  }
   const track={vehicles:poseTrack(),players:poseTrack(),npcs:poseTrack()}
   const follow=followCamera(camera),reticle=document.querySelector('#reticle')
   const target=document.querySelector('#target'),stats=document.querySelector('#stats')
@@ -104,8 +146,9 @@ export function createView(canvas,options){
   function resize(){
     const factor={low:.69,mid:1,high:1.5}[options.quality]
     const [w,h]=options.recordSize??[innerWidth,innerHeight]
-    renderer.setPixelRatio(options.recordSize?1:min(devicePixelRatio,factor))
-    renderer.setSize(w,h,false)
+    const ratio=options.recordSize?1:min(devicePixelRatio,factor)
+    if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio)
+    if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))renderer.setSize(w,h,false)
     camera.aspect=w/h
     camera.updateProjectionMatrix()
   }
@@ -113,13 +156,15 @@ export function createView(canvas,options){
   window.addEventListener('resize',resize)
   function make(a,key){
     const vehicle=key==='vehicles',item=key==='items'
-    const m=vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?objectModel(7):a.role?makeFrog(a.role,a.variant):person(a)
+    const slot=key==='players'?a.id.charCodeAt(1)%4:a.id
+    const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
+      key==='projectiles'?objectModel(7):a.role?makeFrog(a.role,a.variant):person(a))
+    spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&vehicleStats[a.kind]
     const shade=shadow(v?v.w*1.45:1.3,v?v.d*1.22:1,item)
     world.add(m,shade)
-    const entry={m,shade,key,action:a.action}
+    const entry={m,shade,key}
     if(key==='players'){
       entry.tag=document.createElement('span')
       entry.tag.className='tag';entry.tag.textContent=a.name
@@ -136,9 +181,27 @@ export function createView(canvas,options){
       world.remove(m,shade);models.delete(id)
     }
   }
-  const flash=new T.MeshBasicMaterial({color:0xffbe45}),sphere=new T.SphereGeometry(1,10,8),beam=new T.BoxGeometry()
-  const flare=new T.MeshBasicMaterial({color:0xfff3bf})
-  const shield=new T.MeshBasicMaterial({color:0x63dfff})
+  const flash=new T.Color(0xffbe45),flare=new T.Color(0xfff3bf),shield=new T.Color(0x63dfff)
+  const sphere=new T.SphereGeometry(1,10,8),gold=new T.MeshBasicMaterial({color:flash})
+  const beam=new T.BoxGeometry(),light=new T.MeshBasicMaterial()
+  function batch(size){
+    const mesh=new T.InstancedMesh(beam,light,size)
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    mesh.setColorAt(0,flash)
+    mesh.instanceColor.setUsage(T.DynamicDrawUsage)
+    mesh.frustumCulled=false;mesh.count=0
+    world.add(mesh)
+    return mesh
+  }
+  let beams=batch(128)
+  const end=vec(),heard=new Map()
+  function streak(e,life,color){
+    const s=free.pop()??{mesh:new T.Object3D(),v:vec()}
+    s.life=life;s.color=color;s.moving=false;s.fresh=true
+    s.mesh.position.copy(e)
+    sparks.push(s)
+    return s
+  }
   let punch=0
   function effect(e,me){
     const dist=hypot(me.x-e.x,me.z-e.z)
@@ -147,33 +210,39 @@ export function createView(canvas,options){
       const point=vec(e.x,e.y,e.z).project(camera)
       if(e.melee&&e.local&&!options.steady)punch=e.guarded?.42:e.strong||e.down?1.65:1
       for(let i=0;i<(e.down||e.strong?12:7);i++){
-        const mesh=new T.Mesh(beam,i%2?e.guarded?shield:flash:flare)
-        mesh.position.copy(e)
-        const angle=i*2.4,v=vec(cos(angle),sin(angle)+.26,sin(i*3.7)).normalize().multiplyScalar(e.strong?3.4:2.3)
-        mesh.lookAt(mesh.position.clone().add(v))
-        mesh.scale.set(e.melee?.031:.018,.018,.105)
-        world.add(mesh);sparks.push({mesh,v,life:e.down||e.strong?.23:.15})
+        const s=streak(e,e.down||e.strong?.23:.15,i%2?e.guarded?shield:flash:flare)
+        const angle=i*2.4
+        s.moving=true
+        s.v.set(cos(angle),sin(angle)+.26,sin(i*3.7)).normalize().multiplyScalar(e.strong?3.4:2.3)
+        s.mesh.lookAt(end.copy(e).add(s.v))
+        s.mesh.scale.set(e.melee?.031:.018,.018,.105)
       }
       if(abs(point.z)<1)return point
       return
     }
     if(e.type==='shot'&&e.id===me.id)kick=shotCue(e)?.kick??kick
     if(e.type==='shot'&&(e.weapon<2||e.weapon===7))return
-    const blast=e.type==='boom'
-    const mesh=new T.Mesh(blast?sphere:beam,flash)
-    mesh.position.copy(e)
-    if(!blast){
-      const end=vec(e.tx,e.ty,e.tz)
+    if(e.type==='boom'){
+      const mesh=new T.Mesh(sphere,gold)
+      mesh.position.copy(e)
+      world.add(mesh)
+      sparks.push({mesh,life:.3,blast:true})
+    }else{
+      const {mesh}=streak(e,.068,flash)
+      end.set(e.tx,e.ty,e.tz)
       mesh.scale.set(.014,.014,mesh.position.distanceTo(end))
       mesh.lookAt(end)
       mesh.position.lerp(end,.5)
     }
-    world.add(mesh)
-    sparks.push({mesh,life:blast?.3:.068,blast})
   }
   function render(t,dt,state,me,view){
     menu.visible=!me;world.visible=!!me
     if(!me){
+      if(!pending&&!prepared){
+        pending=true
+        if(typeof requestIdleCallback==='function')requestIdleCallback(warm)
+        else requestAnimationFrame(warm)
+      }
       if(camera.fov!==55){camera.fov=55;camera.updateProjectionMatrix()}
       kick=punch=0
       follow()
@@ -183,7 +252,7 @@ export function createView(canvas,options){
       const wide=min(1,camera.aspect/1.45)
       camera.position.set(10+.12*sin(t*.25),1.16,-4.85+(1-wide)*1.55)
       camera.lookAt(9.14+(1-wide)*1.29,1.59,-11)
-      if(models.size)prune()
+      if(models.size){prune();heard.clear()}
     }else{
       const {yaw,aim}=view
       const seated=!!me.vehicle
@@ -200,7 +269,12 @@ export function createView(canvas,options){
         }
       }
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
+      if(view.photo){
+        camera.position.set(...view.photo.from)
+        camera.lookAt(...view.photo.at)
+      }
       camera.updateMatrixWorld()
+      frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       if(reticle&&!seated&&me.hp){
         const {target:aimed,point}=sight(camera,rig,me,state)
         const visible=abs(point.z)<1&&abs(point.x)<1&&abs(point.y)<1
@@ -219,15 +293,25 @@ export function createView(canvas,options){
       for(const key of ['vehicles','npcs','players','items','projectiles']){
         const group=key==='vehicles'?cars:track[key]?.(state[key],t,view)??state[key]
         for(const a of group.values()){
-          const dist=view.photo?hypot(a.x-view.photo.from[0],a.z-view.photo.from[2]):hypot(a.x-camera.position.x,a.z-camera.position.z)
+          if(a.role&&heard.get(a.id)!==a.action){
+            if(heard.has(a.id)&&reaction[a.action]){
+              const d=hypot(a.x-camera.position.x,a.z-camera.position.z)
+              if(d<10)sound(reaction[a.action],.75-d*.068,view.audioTime)
+            }
+            heard.set(a.id,a.action)
+          }
+          const self=a.id===me.id,item=key==='items'
+          const dist=hypot(a.x-camera.position.x,a.z-camera.position.z)
           const entry=models.get(a.id)
-          if(dist>(aim&&me.weapon===6?178:options.quality==='low'?45:84)){
-            if(entry)entry.m.visible=entry.shade.visible=false
+          bounds.center.copy(a);bounds.center.y+=1
+          bounds.radius=key==='vehicles'?5:a.vehicle?4:2.5
+          if(!self&&(dist>(aim&&me.weapon===6?178:options.quality==='low'?45:84)||!frustum.intersectsSphere(bounds))){
+            if(entry?.m.parent)world.remove(entry.m,entry.shade)
             if(entry?.tag)entry.tag.hidden=true
             continue
           }
-          const {m,shade,action,tag}=entry??make(a,key)
-          const self=a.id===me.id,item=key==='items'
+          const {m,shade,tag}=entry??make(a,key)
+          if(!m.parent){world.add(m,shade);m.position.copy(a)}
           m.visible=!(self&&!seated&&(range<1.15||aim&&me.weapon===6))
           shade.visible=!a.vehicle&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
@@ -243,16 +327,17 @@ export function createView(canvas,options){
             if(a.roll)m.position.y=a.y+rollLift(a)
           }
           if(tag){
-            tag.hidden=true
+            let hidden=true
             if(!self&&dist<26&&!a.vehicle&&a.hp){
               const above=m.position.clone().add(vec(0,a.crouch?1.55:2,0))
               const ray=above.clone().sub(camera.position),len=ray.length()
               above.project(camera)
               if(abs(above.z)<1&&traceWall(camera.position,ray.normalize())>len){
-                tag.hidden=false
+                hidden=false
                 tag.style.left=(above.x+1)*50+'%';tag.style.top=(1-above.y)*50+'%'
               }
             }
+            if(tag.hidden!==hidden)tag.hidden=hidden
           }
           const floor=key==='players'?supportHeight(m.position):ground(m.position.x,m.position.z,m.position.y)
           shade.position.set(m.position.x,floor+.027,m.position.z)
@@ -262,10 +347,6 @@ export function createView(canvas,options){
           if(item){
             m.position.y=a.y+.38+.09*sin(t*2.2+a.z)
             m.rotation.y=t*1.25
-          }
-          if(entry&&action!==a.action){
-            entry.action=a.action
-            if(a.role&&dist<10&&reaction[a.action])sound(reaction[a.action],.75-dist*.068,view.audioTime)
           }
           if(m.visible||self){
             let pose=a.action&&elapsed?{...a,age:a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
@@ -290,31 +371,58 @@ export function createView(canvas,options){
       }
       prune(state)
     }
+    if(sparks.length>beams.instanceMatrix.count){
+      world.remove(beams);beams.dispose()
+      beams=batch(sparks.length*2)
+    }
+    beams.count=0
     for(let i=sparks.length-1;i>=0;i--){
       const s=sparks[i]
-      if(s.blast)s.mesh.scale.setScalar(2*sin(s.life/.3*PI))
-      if(s.v){
+      if(!me||!s.fresh&&(s.life-=dt)<0){
+        if(s.blast)world.remove(s.mesh)
+        else free.push(s)
+        sparks.splice(i,1)
+        continue
+      }
+      s.fresh=false
+      if(s.blast){s.mesh.scale.setScalar(2*sin(s.life/.3*PI));continue}
+      if(s.moving){
         s.mesh.position.addScaledVector(s.v,dt);s.v.y-=5*dt
         s.mesh.scale.z=max(.005,s.life*.7)
       }
-      if((s.life-=dt)<0){world.remove(s.mesh);sparks.splice(i,1)}
+      s.mesh.updateMatrix()
+      beams.setMatrixAt(beams.count,s.mesh.matrix)
+      beams.setColorAt(beams.count++,s.color)
     }
-    if(view.photo){
-      camera.position.set(...view.photo.from)
-      camera.lookAt(...view.photo.at)
+    beams.visible=beams.count>0
+    if(beams.visible){
+      beams.instanceMatrix.needsUpdate=beams.instanceColor.needsUpdate=true
     }
     animateCity(t,camera)
+    // Upload one upcoming asset below the city during the existing lobby pass.
+    // Compiling shaders alone leaves vertex buffers and textures cold on first use.
+    if(me)upload=null
+    if(upload){
+      upload.position.set(0,-120,0)
+      upload.traverse(m=>{if(m.isMesh)m.frustumCulled=false})
+      menu.add(upload)
+    }
     renderer.render(scene,camera)
+    if(upload){
+      menu.remove(upload)
+      upload.traverse(m=>{if(m.isMesh)m.frustumCulled=true})
+      upload=null
+    }
     firstFrame??=Math.round(performance.now())
-    stats.hidden=!options.stats
+    if(stats.hidden===!!options.stats)stats.hidden=!options.stats
     frames++
-    if(options.stats)frameTimes.push(dt*1000)
+    if(options.stats)frameTimes.push(view.frameMs??dt*1000)
     if(t-stamp>=1){
       const {calls,triangles}=renderer.info.render
       if(options.stats){
         frameTimes.sort((a,b)=>a-b)
         const heap=performance.memory?.usedJSHeapSize
-        stats.textContent=Math.round(frames/(t-stamp))+' FPS · p95 '+frameTimes[Math.floor(frameTimes.length*.95)].toFixed(1)+' ms\n'+
+        stats.textContent=Math.round(frames/(t-stamp))+' FPS · p95 '+frameTimes[Math.floor(frameTimes.length*.95)].toFixed(1)+' ms · 最長 '+frameTimes.at(-1).toFixed(1)+' ms\n'+
           calls+' calls · '+triangles+' triangles\n'+renderer.info.memory.geometries+' geometries · '+renderer.info.memory.textures+' textures'+
           (heap?'\nJS heap ≈ '+(heap/1048576).toFixed(1)+' MiB':'')+
           '\n首頁首幀 '+firstFrame+' ms'+(me&&view.joinMs?' · 進房 '+view.joinMs+' ms':'')+

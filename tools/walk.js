@@ -28,6 +28,10 @@ for(const name of routes){
           contents=contents.replace('function controls(){','function controls(){if(me)return course();')
             .replace('scene.render(ms/1000,dt,state,me,view)','scene.render(ms/1000,dt,state,me,view);if(me)sample(ms)')
             .replace('frame(performance.now())','requestAnimationFrame(frame)')
+          // Historical clients only know four vehicle types. Keep their original visuals for this gait test.
+          if(name==='before')contents=contents.replace('unpack(msg,state)',`
+            for(const v of msg.vehicles??[])if(v.kind&&!['sedan','patrol','sport','bike'].includes(v.kind))v.kind='sedan'
+            unpack(msg,state)`)
           contents+='\n'+readFileSync('tools/course.js','utf8')
         }
         if(file==='public/view.js'){

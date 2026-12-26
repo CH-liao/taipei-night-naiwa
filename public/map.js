@@ -87,8 +87,8 @@ for (const x of [24, -24, 72, -72]) {
     }
   }
 }
-// The outer scooter circuit follows the waterfront north, then takes both ramps south.
-routes.push(loop(0, 0, 50.8), loop(-85.25, 0, 7.75, 93).reverse())
+// Keep the through lane outside local block traffic. The waterfront scooter takes both ramps.
+routes.push(loop(0, 0, 98.5), loop(-85.25, 0, 7.75, 93).reverse())
 for (const z of [-24, 24, -72, 72]) walks.push(loop(-61, z, 3, 15.7))
 
 export const parked = [
@@ -97,18 +97,28 @@ export const parked = [
   { x: 27, z: -5.35, yaw: Math.PI / 2, kind: 'bike' },
   { x: 33, z: 5.28, yaw: -Math.PI / 2, kind: 'sport' },
   { x: -5.3, z: -28, yaw: 0, kind: 'patrol' },
-  { x: -21, z: 5.3, yaw: -Math.PI / 2, kind: 'sedan' },
+  { x: -21, z: 5.3, yaw: -Math.PI / 2, kind: 'suv' },
   { x: -31, z: 42.7, yaw: Math.PI / 2, kind: 'bike' },
-  { x: -53.3, z: 27, yaw: 0, kind: 'sedan' },
+  { x: -53.3, z: 27, yaw: 0, kind: 'taxi' },
   { x: -53.3, z: -65, yaw: 0, kind: 'sport' },
   { x: -101.3, z: 23, yaw: 0, kind: 'sport' },
   { x: -66, z: -90.7, yaw: -Math.PI / 2, kind: 'bike' },
   { x: 62, z: -33, yaw: 0, kind: 'sport' },
-  { x: 66, z: -33, yaw: 0, kind: 'sedan' },
+  { x: 66, z: -33, yaw: 0, kind: 'gt' },
   { x: 53.3, z: 29, yaw: Math.PI, kind: 'patrol' },
   { x: 79, z: 53.3, yaw: -Math.PI / 2, kind: 'bike' },
   { x: 31, z: 90.7, yaw: Math.PI / 2, kind: 'sedan' },
-  { x: -19, z: -90.7, yaw: Math.PI / 2, kind: 'bike' }
+  { x: -19, z: -90.7, yaw: Math.PI / 2, kind: 'bike' },
+  { x: 13.5, z: -5.35, yaw: Math.PI / 2, kind: 'apex' },
+  { x: 8, z: -5.35, yaw: Math.PI / 2, kind: 'viper' },
+  { x: 31, z: -5.35, yaw: Math.PI / 2, kind: 'nova' },
+  { x: 37, z: -5.35, yaw: Math.PI / 2, kind: 'gt' },
+  { x: 24, z: 5.35, yaw: -Math.PI / 2, kind: 'rally' },
+  { x: -27, z: 5.35, yaw: -Math.PI / 2, kind: 'rally' },
+  { x: -38, z: 5.35, yaw: -Math.PI / 2, kind: 'taxi' },
+  { x: -101.35, z: 33, yaw: 0, kind: 'viper' },
+  { x: -101.35, z: -24, yaw: 0, kind: 'nova' },
+  { x: 53.35, z: -21, yaw: Math.PI, kind: 'apex' }
 ]
 
 export const flyoverX = -75
@@ -131,3 +141,19 @@ for (const x of [flyoverX - 5.6, flyoverX + 5.6]) {
     for (let z = 63; z < 89; z += 4) wall(x, side * z, .3, 4, bridgeHeight(z) + 1)
   }
 }
+
+// Static geometry. Each 12 m cell includes a 3 m margin for any vehicle corner.
+const cellSize = 12, margin = 3
+const cell = (x, z) => Math.floor(x / cellSize) + 32 * Math.floor(z / cellSize)
+const wallCells = new Map(), empty = []
+for (const b of walls) {
+  const x = b.w / 2 + margin, z = b.d / 2 + margin
+  for (let i = Math.floor((b.x - x) / cellSize); i <= (b.x + x) / cellSize; i++) {
+    for (let j = Math.floor((b.z - z) / cellSize); j <= (b.z + z) / cellSize; j++) {
+      const key = i + j * 32
+      if (!wallCells.has(key)) wallCells.set(key, [])
+      wallCells.get(key).push(b)
+    }
+  }
+}
+export const nearbyWalls = (x, z, r = 0) => r > margin ? walls : wallCells.get(cell(x, z)) ?? empty
