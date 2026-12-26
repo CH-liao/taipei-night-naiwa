@@ -43,7 +43,7 @@ export function showDamage(hit,actor,name,screen,victim){
   loss.textContent=damageText(hit)
   if(victim){
     loss.classList.toggle('shield',shield)
-    replay(loss,[{opacity:1,transform:'translate(-50%,0)'},{opacity:0,transform:'translate(-50%,22px)'}],850)
+    replay(loss,[{opacity:1,transform:'translate(-50%,0)'},{opacity:0,transform:'translate(-50%,22px)'}],850).onfinish=()=>{loss.textContent=''}
     return
   }
   const strong=powerHit(hit)||!hit.hp
@@ -51,7 +51,7 @@ export function showDamage(hit,actor,name,screen,victim){
   const side=$('damage').childElementCount%2?-1:1
   loss.className='loss'+(strong?' power':'')+(shield?' shield':'')
   loss.style.left=Math.min(78,Math.max(22,(x+1)*50+side*6))+'%'
-  loss.style.top=Math.min(76,Math.max(19,(1-y)*50-4))+'%'
+  loss.style.top=Math.min(76,Math.max(19,(1-y)*50-(hit.weapon<2?14:4)))+'%'
   $('damage').append(loss)
   replay(loss,[{opacity:1,transform:'translate(-50%,0) scale(.7)'},
     {opacity:1,transform:'translate(-50%,-12px) scale(1.16)',offset:.16},
@@ -63,7 +63,9 @@ export function showDamage(hit,actor,name,screen,victim){
   $('left').style.transform=$('lost').style.transform=scale(hit.hp)
   const start=scale(hit.hp+hit.damage)
   replay($('lost'),[{transform:start},{transform:start,offset:.42},{transform:scale(hit.hp)}],575)
-  replay($('wound'),[{opacity:1},{opacity:1,offset:.77},{opacity:0}],1450)
+  replay($('wound'),[{opacity:1},{opacity:1,offset:.77},{opacity:0}],1450).onfinish=()=>{
+    $('remaining').textContent=$('opponent').textContent=''
+  }
 }
 $('close').onclick=()=>panel.close()
 export function dialog(title,html){

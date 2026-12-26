@@ -10,6 +10,22 @@ export function cameraAnchor(cars,me,view){
   return ride?seatPose(ride,me.seat):view.pos
 }
 
+// Frame both fighters before the swing starts. Keep the fallen target in view
+// briefly so a knockout doesn't whip the camera back toward the horizon.
+export function closeRange(pos,yaw,me,state){
+  if(me.vehicle||!me.hp||me.weapon>=2)return 0
+  let weight=0
+  const sx=sin(yaw),sz=cos(yaw)
+  for(const group of [state.players,state.npcs])for(const a of group.values()){
+    if(a.id===me.id||a.vehicle||(!a.hp&&a.age>.9)||Math.abs(a.y-pos.y)>1.4)continue
+    const x=a.x-pos.x,z=a.z-pos.z,r=hypot(x,z)
+    if(r<.01||r>=3.2)continue
+    const facing=(x*sx+z*sz)/r
+    weight=max(weight,min(1,(3.2-r)/1.45,(facing-.3)*2.4))
+  }
+  return weight
+}
+
 // The car, its occupants and the chase camera must all see the same transform.
 // Play one packet behind the simulation, not behind the irregular arrival times.
 export function vehicleTrack(){

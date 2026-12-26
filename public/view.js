@@ -7,7 +7,7 @@ import {sound} from './sfx.js'
 import {shotCue,reaction,swingAge} from './feedback.js'
 import {seatPose,traceWall,traceActor,traceCar,eyeHeight,vehicleStats,cameraLimit,rollLift} from './rules.js'
 import {ground} from './map.js'
-import {cameraAnchor,vehicleTrack} from './camera.js'
+import {cameraAnchor,vehicleTrack,closeRange} from './camera.js'
 
 const {sin,cos,PI,abs,min,max,hypot}=Math
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
@@ -120,7 +120,7 @@ export function createView(canvas,options){
   const flash=new T.MeshBasicMaterial({color:0xffbe45}),sphere=new T.SphereGeometry(1,10,8),beam=new T.BoxGeometry()
   const flare=new T.MeshBasicMaterial({color:0xfff3bf})
   const shield=new T.MeshBasicMaterial({color:0x63dfff})
-  let punch=0
+  let punch=0,shoulder=0
   function effect(e,me){
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(dist>65&&e.type!=='impact')return
@@ -156,7 +156,7 @@ export function createView(canvas,options){
     menu.visible=!me;world.visible=!!me
     let fov=55
     if(!me){
-      range=kick=punch=0
+      range=kick=punch=shoulder=0
       view.rideYaw=undefined
       track()
       menu.userData.update(t-start,dt)
@@ -172,16 +172,22 @@ export function createView(canvas,options){
       fov=seated?70:aim&&me.weapon===6?23:aim?47:65
       const o=vec(pos.x,pos.y+(seated?1.5:eyeHeight(me)),pos.z)
       const d=vec(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
-      const offset=d.clone().multiplyScalar(seated?-6.7:aim?-1.7:-3.55)
+      const melee=!seated&&me.weapon<2
+      const near=options.steady?.65:closeRange(pos,yaw,me,state)
+      shoulder=melee?shoulder+(near-shoulder)*(1-Math.exp(-dt*(near>shoulder?9:5))):0
+      const offset=d.clone().multiplyScalar(seated?-6.7:aim&&!melee?-1.7:-3.55+1.15*shoulder)
       if(seated)offset.y+=1.3
-      else offset.add(vec(-cos(yaw)*.61,.24,sin(yaw)*.61))
+      else{
+        const side=.61+1.31*shoulder
+        offset.add(vec(-cos(yaw)*side,.24+.53*shoulder,sin(yaw)*side))
+      }
       const len=offset.length()
       offset.normalize()
       const limit=max(.05,min(len,cameraLimit(o,offset,cars.values(),me.vehicle)-.19))
       range=range&&limit>range?range+(limit-range)*(1-Math.exp(-13*dt)):limit
       camera.position.copy(o).addScaledVector(offset,range)
       let focus=min(aim&&me.weapon===6?172:60,traceWall(o,d)),aimed
-      if(!seated){
+      if(!seated&&!melee){
         for(const v of state.vehicles.values())focus=min(focus,traceCar(o,d,v))
         for(const list of [state.npcs,state.players])for(const a of list.values()){
           if(a.id===me.id||!a.hp)continue
@@ -189,6 +195,9 @@ export function createView(canvas,options){
           if(dist<focus){aimed=a;focus=dist}
         }
       }
+      // A melee strike uses a cone. Looking at the nearest ray intersection
+      // would snap between the other player's torso and the wall behind it.
+      if(melee)focus=1/((1-shoulder)/60+shoulder/2)
       target.textContent=aimed?label(aimed)+'  '+aimed.hp+' HP':''
       camera.lookAt(o.addScaledVector(d,seated?24:max(.05,focus)))
       if(!options.steady){

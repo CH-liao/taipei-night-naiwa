@@ -1,10 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {cameraAnchor,vehicleTrack} from '../public/camera.js'
+import {cameraAnchor,vehicleTrack,closeRange} from '../public/camera.js'
 import {cameraLimit,seatPose} from '../public/rules.js'
 
 const car=()=>({id:'c1',kind:'sedan',x:0,y:0,z:0,yaw:0,speed:15})
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`)
+
+test('close combat frames a nearby opponent through knockdown, excluding guns and passers behind',()=>{
+  const me={id:'p1',x:0,y:0,z:0,hp:100,weapon:0}
+  const other={id:'p2',x:0,y:0,z:1.1,hp:100}
+  const weight=()=>closeRange(me,0,me,{players:[me,other],npcs:[]})
+  close(weight(),1)
+  me.weapon=2;close(weight(),0)
+  me.weapon=1;other.hp=0;other.age=.5;close(weight(),1)
+  other.age=1;close(weight(),0)
+  other.hp=100;other.z=-1;close(weight(),0)
+  other.z=2.48;assert.ok(weight()>.4&&weight()<.6)
+  me.vehicle='car';close(weight(),0)
+})
 
 test('15 Hz packets give 60 distinct, even camera steps per second at 15 m/s',()=>{
   for(const jitter of [0,.012]){
