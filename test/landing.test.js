@@ -1,0 +1,70 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {World} from '../sim.js'
+import {craftStats} from '../public/rules.js'
+import {touchdown} from '../public/flight.js'
+import {ground,flyoverX} from '../public/map.js'
+
+const dt=1/30
+function drop(kind,altitude,sink,extra={}){
+  const w=new World(),v=w.craft.find(v=>v.kind===kind),p=w.add('p','飛行員')
+  w.board(p,v,0)
+  Object.assign(v,{x:0,z:144,y:altitude,yaw:Math.PI/2,grounded:false,vy:-sink,speed:kind==='jet'?22:0,...extra})
+  for(let i=0;i<150&&v.hp;i++){
+    w.input(p.id,{z:kind==='jet'?1:0,crouch:true})
+    w.step(dt)
+  }
+  const contacts=w.events.filter(e=>e.type==='crash'&&e.id===v.id&&e.landing)
+  assert.equal(contacts.length,1,kind+' duplicate or missing contact')
+  assert.equal(v.hp,craftStats[kind].hp-contacts[0].damage)
+  return {v,p,hit:contacts[0]}
+}
+
+test('actual descent controls damage all three craft on a full descent; light arrivals absorb the vertical load',()=>{
+  for(const [kind,speed] of [['heli',10],['hoverbike',13],['jet',17]]){
+    const {v,hit}=drop(kind,31,5)
+    assert.ok(v.hp<craftStats[kind].hp)
+    assert.ok(Math.abs(hit.speed-speed)<.01)
+    assert.equal(hit.landing,kind==='jet'?'crash':'heavy')
+    if(kind==='jet')assert.ok(hit.gear<1)
+    const soft=drop(kind,.06,2)
+    assert.equal(soft.hit.landing,'buffer')
+    assert.equal(soft.hit.damage,0)
+    assert.ok(soft.v.grounded)
+  }
+})
+
+test('wingtip, belly and gear geometry grade the same jet arrival differently',()=>{
+  const jet={kind:'jet',x:0,z:0,yaw:0,pitch:0,bank:0,lateral:0,gear:1}
+  const wheel=touchdown(jet,3),wing=touchdown({...jet,bank:.41},3),belly=touchdown({...jet,gear:0},3)
+  assert.equal(wheel.part,'gear')
+  assert.equal(wing.part,'wing')
+  assert.ok(wing.x< -3&&wing.damage>0)
+  assert.equal(belly.part,'belly')
+  assert.ok(belly.damage>wheel.damage)
+  assert.equal(drop('jet',.21,6,{bank:.41}).hit.part,'wing')
+  assert.equal(drop('jet',.06,4.5).hit.landing,'scrape')
+  assert.equal(drop('jet',.06,7).hit.landing,'hard')
+})
+
+test('fall injury uses touchdown speed once, respects short jumps and a downed body follows the sloping ramp',()=>{
+  for(const [height,status] of [[1,'fine'],[5,'hurt'],[18,'dead']]){
+    const w=new World(),p=w.add('p','落地')
+    Object.assign(p,{x:4,y:height,z:128,airborne:true,protect:0})
+    for(let i=0;i<78;i++)w.step(dt)
+    const hits=w.events.filter(e=>e.id===p.id&&e.type==='hit'&&e.cause==='fall')
+    assert.equal(hits.length,status==='fine'?0:1)
+    assert.equal(p.y,0)
+    if(status==='hurt')assert.ok(p.hp>0&&p.hp<100)
+    if(status==='dead')assert.ok(!p.hp&&w.events.some(e=>e.type==='kill'&&e.cause==='fall'))
+  }
+  for(const s of [-1,1]){
+    const w=new World(),p=w.add('p','匝道')
+    Object.assign(p,{x:flyoverX,z:s*72,y:ground(flyoverX,72,6),protect:0})
+    const old=p.y
+    w.hurt(p,110,null,0)
+    for(let i=0;i<30;i++)w.step(dt)
+    assert.ok(p.y<old&&s*p.z>72.4)
+    assert.equal(p.y,ground(p.x,p.z,6))
+  }
+})

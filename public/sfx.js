@@ -2,8 +2,12 @@ import {vehicleStats,traceWall} from './rules.js'
 import {nearbyWalls,district} from './map.js'
 import {cityTime} from './urban.js'
 let ctx,master,noise,engine,throttle,hum,airFilter,rainGain,lastOutdoor
+const bus={},levels=['combat','motors','outdoor','voices']
+const soundsOfCars=new Set(['horn','starter','stopMotor','service','rotor','skid','siren','touch','tyre','glass','pole','prop','crash','scrape','splash'])
+const soundsOfPeople=new Set(['ui','greet','thanks','panic','chat','relief','warn','step','land','jump','laugh'])
 export function volume(options){
   if(!ctx)return
+  for(const key of levels)bus[key].gain.value=(options[key]??100)/100
   master.gain.cancelScheduledValues(ctx.currentTime)
   if(options.mute||!options.volume)master.gain.setValueAtTime(0,ctx.currentTime)
   else master.gain.setTargetAtTime(options.volume/100,ctx.currentTime,.025)
@@ -15,20 +19,25 @@ export function startAudio(options,offline){
   siren=skid=rpm=rotor=0;driving=false
   master=ctx.createGain();master.connect(ctx.destination)
   master.gain.value=options.mute?0:options.volume/100
+  for(const key of levels){
+    const mixer=bus[key]=ctx.createGain()
+    mixer.gain.value=(options[key]??100)/100
+    mixer.connect(master)
+  }
   noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
   const channel=noise.getChannelData(0)
   for(let i=0;i<channel.length;i++)channel[i]=Math.random()*2-1
   engine=ctx.createOscillator();throttle=ctx.createGain()
-  throttle.gain.value=0;engine.type='triangle';engine.connect(throttle).connect(master);engine.start()
+  throttle.gain.value=0;engine.type='triangle';engine.connect(throttle).connect(bus.motors);engine.start()
   const air=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
   airFilter=filter;lastOutdoor=-Infinity
   air.buffer=noise;air.loop=true;filter.frequency.value=260
   const rain=ctx.createBiquadFilter()
   rain.type='highpass';rain.frequency.value=2400
   rainGain=ctx.createGain();rainGain.gain.value=0
-  air.connect(rain).connect(rainGain).connect(master)
+  air.connect(rain).connect(rainGain).connect(bus.outdoor)
   hum=ctx.createGain();hum.gain.value=.055
-  air.connect(filter).connect(hum).connect(master);air.start()
+  air.connect(filter).connect(hum).connect(bus.outdoor);air.start()
 }
 function covered(p){
   return nearbyWalls(p.x,p.z).some(b=>b.base>p.y+1.45&&b.base<p.y+6&&Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2)
@@ -58,17 +67,19 @@ export function environment(p,t){
 }
 export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
   if(!ctx||vol<.008)return
-  let out=master
+  const channel=soundsOfCars.has(type)?bus.motors:soundsOfPeople.has(type)?bus.voices:bus.combat
+  if(!channel.gain.value)return
+  let out=channel
   if(mix){
     const pan=ctx.createStereoPanner()
     pan.pan.value=mix.pan
     const low=ctx.createBiquadFilter()
     low.frequency.value=mix.block?840:Math.max(2200,15200-270*mix.range)
-    low.connect(pan).connect(master)
+    low.connect(pan).connect(channel)
     if(mix.room){
       const echo=ctx.createDelay(.1),gain=ctx.createGain()
       echo.delayTime.value=.042;gain.gain.value=.18
-      pan.connect(echo).connect(gain).connect(master)
+      pan.connect(echo).connect(gain).connect(channel)
     }
     out=low
   }
@@ -88,7 +99,17 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
   switch(type){
     case 'jam':note(2190,173,.4,'sawtooth',.09);note(7800,0,.29,'noise',.24);break
     case 'threat':note(1080,1290,.12,'sine',.34);note(1210,1460,.11,'sine',.27,.16);break
-    case 'horn':note(342,330,.38,'sawtooth',.12);note(423,418,.32,'square',.055);break
+    case 'horn':{
+      const pitch=({bike:487,taxi:365,suv:284,patrol:399,sport:330,nova:445,gt:294,apex:312,viper:348,rally:373})[voice]??342
+      note(pitch,pitch*.98,.38,'sawtooth',.12);note(pitch*1.25,pitch*1.23,.32,'square',.055);break
+    }
+    case 'starter':note(43,154,.28,'sawtooth',.13);note(124,55,.32,'triangle',.21,.24);break
+    case 'stopMotor':note(83,25,.34,'triangle',.2);note(900,0,.09,'noise',.12,.22);break
+    case 'service':for(let i=0;i<4;i++){note(940,620,.09,'sine',.22,i*.24);note(3700,0,.14,'noise',.19,i*.24)}break
+    case 'tyre':note(58,26,.14,'triangle',.45);note(5600,0,.62,'noise',.35);break
+    case 'prop':note(880,155,.21,'triangle',.3);note(2200,0,.12,'noise',.19);break
+    case 'splash':note(740,0,.49,'noise',.46);note(4900,0,.29,'noise',.25,.2);break
+    case 'touch':note(137,46,.19,'triangle',.3);note(920,0,.13,'noise',.24);break
     case 'greet':case 'thanks':case 'panic':case 'chat':case 'relief':case 'warn':{
       const base=194+voice*37
       const pitch={greet:1.7,thanks:1.22,panic:2.7,chat:1.4,relief:.78,warn:.58}[type]
@@ -129,6 +150,13 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
       note(1480,0,.416,'noise',.39,.147)
       for(let i=0;i<5;i++)note(4800,0,.086,'noise',.131-i*.013,.21+i*.072)
       break
+    case 'empty':note(4400,0,.035,'noise',.24);note(920,520,.057,'triangle',.21);break
+    case 'magIn':note(2900,0,.051,'noise',.38);note(660,192,.094,'triangle',.26,.021);note(5300,0,.071,'noise',.28,.11);break
+    case 'switch':note(1770,0,.12,'noise',.18);note(3500,0,.055,'noise',.31,.106);break
+    case 'brass':note(4600,3380,.144,'sine',.11);note(6280,4180,.078,'sine',.067,.017);note(3340,2460,.11,'sine',.046,.077);break
+    case 'shell':note(1560,970,.052,'triangle',.13);note(4410,0,.073,'noise',.13,.023);break
+    case 'whiz':note(2650,346,.106,'sine',.094);note(8300,0,.13,'noise',.24);break
+    case 'miss':note(1230,0,.119,'noise',.19);note(370,118,.103,'triangle',.074);break
     case 'reload':note(4100,0,.12,'noise',.33);note(1700,0,.11,'noise',.45,.24);break
     case 'boom':note(850,0,.89,'noise',1);note(85,21,.8,'sine',.95);break
     case 'glass':
@@ -170,6 +198,7 @@ let siren=0,skid=0,rpm=0,driving=false,rotor=0
 export function ambience(v,t,brake,police,now=ctx?.currentTime){
   if(!ctx)return
   if(!t)rainGain.gain.setTargetAtTime(0,now,.06)
+  if(v?.ignition===false||v?.hp===0)v=null
   if(!!v!==driving){
     driving=!!v
     throttle.gain.setTargetAtTime(driving?.16:0,now,.07)

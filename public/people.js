@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {outfit,colors} from './controls.js'
 import {strikePeak} from './feedback.js'
-import {isThrowable,throwCount} from './rules.js'
+import {isThrowable,throwCount,weapons} from './rules.js'
 import {throwableModel} from './throwables.js'
 import {flyoverX,bridgeHeight} from './map.js'
 const {smoothstep,lerp,clamp}=T.MathUtils
@@ -36,11 +37,12 @@ function bake(parent,key){
   parent.add(new T.Mesh(rigid.get(key),paint))
 }
 const barrelLengths=[0,0,.26,.39,.7,.62,.86]
-export function objectModel(index){
+export function objectModel(index,detachable=false){
   if(isThrowable(index))return throwableModel(index)
   const g=new T.Group()
-  if(rigid.has('item'+index)){
-    g.add(new T.Mesh(rigid.get('item'+index),paint))
+  const key=(detachable?'held':'item')+index
+  if(rigid.has(key)){
+    g.add(new T.Mesh(rigid.get(key),paint))
     return g
   }
   if(typeof index==='string'){
@@ -58,12 +60,41 @@ export function objectModel(index){
     part(g,block,yellow,0,.147,.036,.051,.026,.07)
     if(index>2){
       part(g,block,index===4?0x834632:black,0,.07,-.145,.086,.114,.26)
-      part(g,block,black,0,.003,len*.31,.08,.166,.11)
+      if(!detachable)part(g,block,black,0,.003,len*.31,.08,.166,.11)
       if(index===6)part(g,tube,black,0,.193,.16,.091,.32,.091).rotation.x=Math.PI/2
     }
   }
-  if(g.children.length)bake(g,'item'+index)
+  if(g.children.length)bake(g,key)
   return g
+}
+
+// Reload is timed against the server's remaining reload interval. The
+// detachable box and support hand move together, even for late joiners.
+export function magazinePose(index,remaining){
+  const time=clamp(1-remaining/weapons[index].reload,0,1)
+  const reach=smoothstep(time,0,.17)*(1-smoothstep(time,.8,1))
+  const pull=smoothstep(time,.18,.43)*(1-smoothstep(time,.56,.79))
+  const pistol=index===2
+  return {reach,pull,x:pull*.088,y:(pistol?-.077:-.016)-pull*.226,
+    z:(pistol?-.02:barrelLengths[index]*.31)-pull*.046,tilt:(pistol?.22:-.12)+pull*.34}
+}
+function magazine(held,index){
+  const g=joint(held,0,0,0)
+  g.name='magazine'
+  const h=index===2?.128:.195,w=index===2?.068:.092
+  part(g,block,0x282c40,0,0,0,w,h,w*1.12)
+  part(g,block,steel,0,-h*.49,0,w+.011,.019,w*1.12+.014)
+  part(g,block,yellow,0,h*.4,0,w+.001,.014,w)
+  bake(g,'mag'+index)
+  return g
+}
+function gripClip(upper,arm,elbow,clip,weight){
+  const at=upper.worldToLocal(clip.localToWorld(axis.set(.032,-.05,0))).sub(arm.position)
+  const distance=clamp(at.length(),.02,.5818)
+  const bend=acos(clamp((distance*distance-.294**2-.288**2)/(2*.294*.288),-1,1))
+  const theta=atan2(hypot(at.x,at.z),-at.y)-atan2(.288*sin(bend),.294+.288*cos(bend))
+  arm.rotation.set(lerp(arm.rotation.x,-theta,weight),lerp(arm.rotation.y,atan2(at.x,at.z),weight),arm.rotation.z*(1-weight),'YXZ')
+  elbow.rotation.x=lerp(elbow.rotation.x,-bend,weight)
 }
 const thigh=.384,shin=.358,reach=thigh+shin-.001
 const axis=new T.Vector3(),tilt=new T.Quaternion()
@@ -177,11 +208,19 @@ function locomotion(root,body,limbs){
       .824-.35*load-(.137-.07*load)*cushion-.042*reachDown-.025*tuck-.017*weight-strikeDrop-
         .028*brake-.06*push+.037*sin(PI*push),
       -.09*load-.037*cushion+.042*forward*brake)
+    body.rotation.set(0,0,0,'YXZ')
     if(off){
-      const fall=s.vehicle?0:min(1,s.age*2.9)*PI/2
-      body.position.set(0,s.vehicle?.34:.832*cos(fall)+.21*sin(fall),0)
-      body.rotation.x=-fall
-    }else body.rotation.x=0
+      const amount=s.vehicle?0:smoothstep(s.age,0,.52)
+      const fall=amount*PI/2,dir=(s.impact??(angle+PI))-angle
+      const front=cos(dir)>0
+      const yaw=atan2(sin(dir+(front?0:PI)),cos(dir+(front?0:PI)))
+      body.position.set(0,s.vehicle?.34:.832*cos(fall)+(front?.226:.258)*sin(fall),0)
+      body.rotation.set((front?1:-1)*fall,amount*yaw,0,'YXZ')
+      if(amount&&abs(pos.x-flyoverX)<5.7&&abs(pos.y-bridgeHeight(pos.z))<.05){
+        const slope=atan2(bridgeHeight(pos.z-.75)-bridgeHeight(pos.z+.75),1.5)
+        body.quaternion.premultiply(tilt.setFromAxisAngle(axis.set(cos(angle),0,sin(angle)),slope*amount))
+      }
+    }
 
     for(const b of limbs){
       const {d,leg,knee,ankle,foot}=b
@@ -230,10 +269,71 @@ function locomotion(root,body,limbs){
   }
 }
 
+// Sew neighbouring air cells to the same curved profile. The suspension
+// lines run from each rib to the harness and share a single line buffer.
+let canopy,lines
+function parachuteModel(){
+  if(!canopy){
+    const xyz=[],colors=[],cords=[],color=new T.Color()
+    for(let cell=0;cell<9;cell++){
+      color.setHex(cell===4?0xffa52d:cell%2?0xffede0:0xd85539)
+      const point=(u,v)=>{
+        const a=(cell+u-4.5)/4.5
+        return [a*2.77,4.86-.98*a*a+.146*sin(u*PI)-.19*v*v,v*(1.07-.19*a*a)]
+      }
+      for(let j=0;j<4;j++)for(let k=0;k<4;k++){
+        for(const [x,z] of [[0,0],[0,1],[1,1],[0,0],[1,1],[1,0]]){
+          xyz.push(...point((j+x)/4,(k+z)/2-1))
+          colors.push(color.r,color.g,color.b)
+        }
+      }
+      for(const side of [-1,1]){
+        const start=point(0,side)
+        cords.push(...start,cell<5?-.29:.29,1.48,side*.113)
+        if(cell===8)cords.push(...point(1,side),.29,1.48,side*.113)
+      }
+    }
+    const geo=new T.BufferGeometry()
+    geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+    geo.computeVertexNormals()
+    canopy=new T.Mesh(geo,new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.8}))
+    const ropes=new T.BufferGeometry()
+    ropes.setAttribute('position',new T.Float32BufferAttribute(cords,3))
+    lines=new T.LineSegments(ropes,new T.LineBasicMaterial({color:0xe2dbc9}))
+  }
+  const group=new T.Group()
+  group.name='parachute'
+  group.add(canopy.clone(),lines.clone())
+  return group
+}
+
+function recoveryPose(s,t,body,upper,head,limbs){
+  const swim=s.swimming
+  const stroke=swim?min(1,s.speed*.42):0
+  const beat=t*5.2
+  body.position.set(0,swim?1.02+.04*sin(beat):.84,0)
+  body.rotation.x=swim?.38+stroke*.61:-.13
+  upper.position.set(0,.24,0)
+  upper.rotation.set(0,0,swim?.13*sin(beat):.034*sin(t*3))
+  head.rotation.set(swim?-.58*body.rotation.x:.1,0,0)
+  for(const {d,arm,elbow,leg,knee,ankle,foot} of limbs){
+    const phase=beat+(d<0?PI:0)
+    arm.rotation.set(swim?-.65+(.43+stroke*1.77)*sin(phase):-2.54,
+      swim?.4*cos(phase):.04*d,d*(swim?.83+.37*cos(phase):.49))
+    elbow.rotation.x=swim?-.93-.43*sin(phase):-.94
+    leg.rotation.set(swim?.47*cos(phase*1.6):-.35+d*.11*sin(t*3),0,d*(swim?.11:.22))
+    knee.rotation.x=swim?.46+.36*cos(phase*1.6):.4
+    ankle.rotation.set(0,0,0)
+    foot.rotation.set(swim?-.29:.13,0,0)
+  }
+}
+
 export function person(p){
   const root=new T.Group(), body=joint(root,0,.85,0), upper=joint(body,0,.24,0)
   body.name='hips'
-  const skin=0xca8765,pants=0x303451,trim=[0x26daca,0xf06069,0xd395fa,0xffbd40][p.id.charCodeAt(1)%4]
+  const look=outfit(p),gear=Math.floor(look/8)
+  const skin=0xca8765,pants=0x303451,trim=Number.parseInt(colors[look%8].slice(1),16)
   part(upper,tube,black,0,.046,0,.47,.53,.319)
   part(upper,round,black,0,.249,0,.55,.22,.365)
   part(upper,tube,trim,0,-.18,0,.492,.034,.33)
@@ -244,6 +344,14 @@ export function person(p){
   part(upper,tube,skin,0,.36,0,.154,.22,.148)
   const head=joint(upper,0,.503,.018)
   head.name='head'
+  if(gear===1){
+    part(head,round,trim,0,.125,-.014,.374,.194,.383)
+    part(head,block,trim,0,.11,.202,.303,.027,.165,-.1)
+  }else if(gear===2){
+    for(const d of [-1,1])part(head,round,trim,d*.169,.01,0,.090,.177,.148)
+    part(head,round,trim,0,.13,-.01,.396,.228,.084)
+    part(head,block,0x344367,0,.049,.144,.279,.068,.037)
+  }
   part(head,round,skin,0,0,0,.306,.383,.316)
   part(head,round,black,0,.084,-.029,.352,.304,.36)
   part(head,round,black,0,-.019,-.083,.317,.314,.246)
@@ -277,15 +385,23 @@ export function person(p){
     limbs.push({d,leg,knee,ankle,foot,arm,elbow,hand})
   }
   bake(upper,'torso'+trim)
-  bake(head,'head')
+  bake(head,'head'+(gear?look:''))
   const move=locomotion(root,body,limbs)
-  let held,index
+  const passengerOffset=Array.from(p.id||'',c=>c.charCodeAt(0)).reduce((k,n)=>(k*31+n)%103,0)*.091
+  let held,index,chute,clip,drawAt=-Infinity,lastTime=-Infinity
   root.userData.update=(s,t,dt)=>{
     const vehicle=!!s.vehicle,dead=!s.hp,age=s.age
     const gait=move(s,dt)
     // Pull the limbs in while airborne, brace with the forearms, then
     // progressively put weight back on the feet during the recovery.
     const brace=vehicle||dead?0:smoothstep(s.bail||0,0,.2)
+    const passenger=vehicle&&s.seat>0
+    const alarm=vehicle&&!dead?max(s.action==='scared'?1:0,clamp((s.hit||0)/.36,0,1)):0
+    const decel=vehicle?clamp(s.braking||0,0,1)*smoothstep(abs(s.speed||0),.35,4)*(1-alarm):0
+    const lookTime=((age||0)+passengerOffset)%9.3
+    const free=passenger&&s.kind!=='bike'&&s.kind!=='hoverbike'?(1-alarm)*(1-decel):0
+    const glance=free*smoothstep(lookTime,.6,1.5)*(1-smoothstep(lookTime,3.08,4.15))
+    const gesture=free*smoothstep(lookTime,5.3,6)*(1-smoothstep(lookTime,7.23,7.85))
     const heavy=s.action==='heavy',baton=s.weapon===1
     const attack=!vehicle&&!dead&&s.weapon<2&&(s.action==='punch'||heavy)&&age<.26
     const side=baton||s.combo!==1?-1:1,finish=s.combo===2
@@ -300,6 +416,14 @@ export function person(p){
     const hit=vehicle||dead?0:(s.hit||0)/.36
     const jolt=hit*Math.sin(hit*2.27),direction=(s.impact||0)-(s.yaw||0)
     const sideways=jolt*Math.sin(direction),forward=jolt*Math.cos(direction)
+    const gun=!vehicle&&!dead&&barrelLengths[s.weapon]
+    if(index!==undefined&&index!==s.weapon&&t>lastTime)drawAt=t
+    lastTime=t
+    const draw=gun&&!s.aim&&s.action!=='shoot'?1-smoothstep(t-drawAt,0,.235):0
+    const wall=gun?1-smoothstep(s.muzzleGap??Infinity,.25,gun+.71):0
+    const clipPose=gun&&magazinePose(s.weapon,s.reload||0)
+    const changing=clipPose?.reach||0
+    const guarded=(s.blockedHit&&hit>0&&!dead)||s.aim&&s.weapon<2&&!attack&&!vehicle&&!dead
     const throwing=!vehicle&&!dead&&isThrowable(s.weapon)
     const released=throwing&&s.action==='throw'&&age<.46
     const cancel=throwing&&s.action==='cancel'&&age<.28
@@ -316,7 +440,28 @@ export function person(p){
       strike*(heavy?.24:baton?.16:.2)-wind*(heavy?.17:.045)
     upper.rotation.y=turn-.15*sideways+gait.twist*(armed?0:1-ready)
     upper.rotation.z=gait.tilt*(1-ready*.68)-.29*sideways-side*(strike*(heavy?.13:.07)-wind*.09)
-    head.rotation.set(-s.pitch*.58-strike*.09+.065*forward,-turn*.71,-sideways*.09-gait.tilt*.43)
+    head.rotation.set(dead?0:-(s.pitch||0)*.58-strike*.09+.065*forward,-turn*.71,-sideways*.09-gait.tilt*.43)
+    if(vehicle&&!dead){
+      const turn=clamp(s.steer||0,-1,1),bike=s.kind==='bike'||s.kind==='hoverbike'
+      upper.rotation.z+=turn*(bike?-.17:.096)-alarm*.13*sin(direction)
+      upper.rotation.x+=alarm*(passenger?.28:.126)+decel*(passenger?.155:.073)
+      upper.position.y-=alarm*.045+decel*.012
+      upper.rotation.y+=glance*.117-gesture*.094
+      head.rotation.y+=turn*.16+glance*.72-gesture*.43
+      head.rotation.x+=alarm*.3+decel*.083+.037*gesture
+    }
+    if(jolt){
+      if(s.hitPart==='head'){
+        head.rotation.x+=.45*forward
+        head.rotation.z-=.46*sideways
+        head.rotation.y+=.29*jolt
+      }else if(s.hitPart==='arm')upper.rotation.y+=.47*jolt*(sin(direction)>0?-1:1)
+      else if(s.hitPart==='leg'){
+        upper.position.y-=.115*jolt
+        upper.rotation.x+=.27*jolt
+      }
+    }
+    if(changing)upper.rotation.y-=.18*changing
     if(brace){
       upper.rotation.x+=brace*(s.airborne?.32:.61)
       upper.rotation.z-=brace*(s.airborne?.12:.28)
@@ -332,7 +477,7 @@ export function person(p){
     for(const {d,arm,elbow,hand} of limbs){
       const active=d===side
       const shoulder=vehicle?-1.12:armed?-(s.aim&&s.weapon>1?1.12:1.25)-(baton?Math.max(-.44,s.pitch):s.pitch)-recoil*.21:gait.arm*d
-      const bend=vehicle?-.32:armed?s.reload?-1.52:s.aim&&s.weapon>1?-.45:-.53:-.24-.27*gait.weight-.44*gait.run
+      const bend=vehicle?-.32:armed?s.aim&&s.weapon>1?-.45:-.53:-.24-.27*gait.weight-.44*gait.run
       let raise=lerp(shoulder,active?(heavy?.26:baton?-.26:-.47):-.84,ready)
       let flex=lerp(bend,active?-1.9:-2.02,ready)-.42*jolt
       let sweep=0,flare=armed?-.22:.092+gait.spread*(1-ready)
@@ -363,14 +508,46 @@ export function person(p){
         flex=lerp(flex,s.airborne?-1.06:-.31,brace)
         flare=lerp(flare,s.airborne?.78:.35,brace)
       }
-      arm.rotation.set(raise,sweep,d*(flare+.23*jolt))
+      if(passenger){
+        const elbowRest=d>0?glance:gesture
+        raise=lerp(-.43-.21*elbowRest-.32*decel,-1.23,alarm)
+        flex=lerp(-.94-(d>0?.48:1.1)*elbowRest,-1.98,alarm)
+        flare=lerp(.046+(d>0?.177:-.13)*elbowRest,-.215,alarm)
+        sweep=d*-.17*alarm+elbowRest*(d>0?.14:-.27+.073*sin(lookTime*15))
+      }
+      if(guarded){
+        raise=-.65-.1*d-.18*jolt
+        flex=-2.18+.22*jolt
+        flare=-.29
+        sweep=-d*.24
+      }
+      if(gun){
+        raise=lerp(raise,-.644,changing)
+        flex=lerp(flex,-1.77,changing)
+        if(d<0)sweep=.418*changing
+        raise=lerp(raise,.18,draw)
+        flex=lerp(flex,-.89,draw)
+        raise=lerp(raise,.41,wall)
+        flex=lerp(flex,-1.25,wall)
+        flare=lerp(flare,-.089,wall)
+      }
+      if(dead){
+        const fall=smoothstep(age,0,.46)
+        raise=lerp(raise,.026,fall)
+        flex=lerp(flex,-.052,fall)
+        flare=lerp(flare,.42+.13*d,fall)
+      }
+      arm.rotation.set(raise,sweep,d*(flare+.23*jolt),'YXZ')
       elbow.rotation.x=flex
+      if(changing&&d>0&&clip)gripClip(upper,arm,elbow,clip,changing)
       hand.scale.set(.123+.047*ready,.165,.142+.034*ready)
       if(d===-1){
         if(index!==s.weapon){
           if(held)elbow.remove(held)
-          index=s.weapon;held=objectModel(index);held.name='held';elbow.add(held);held.position.y=-.28
+          index=s.weapon;held=objectModel(index,!!barrelLengths[index]);held.name='held';elbow.add(held);held.position.y=-.28
+          clip=barrelLengths[index]?magazine(held,index):null
           root.userData.barrel=barrelLengths[index]?point=>held.localToWorld(point.set(0,.096,barrelLengths[index]*.935)):null
+          root.userData.eject=clip?point=>held.localToWorld(point.set(-.057,.12,.075)):null
         }
         held.visible=!vehicle&&!dead&&!brace&&(!throwing||(!s.inventory||throwCount(s)>0)&&(!released||age>.364))
         if(throwing){
@@ -378,10 +555,28 @@ export function person(p){
           held.rotation.set(-raise-flex,0,0)
           continue
         }
+        if(gun){
+          clip.position.set(clipPose.x,clipPose.y,clipPose.z)
+          clip.rotation.x=clipPose.tilt
+          held.rotation.set(lerp(PI/2,-raise-flex+.13,changing)+.15*draw,wall*1.38,-.32*changing,'XYZ')
+          continue
+        }
         const raiseTip=baton?gait.duck*(.97+Math.max(0,shoulder))*(1-ready):0
         held.rotation.set(armed?Math.PI/2:1.17+.38*strike-.55*wind+.64*follow-raiseTip,
           baton?-.63*wind-.31*strike+.82*follow:0,0)
       }
+    }
+    if(chute)chute.visible=false
+    if(!vehicle&&!dead&&(s.parachute||s.swimming)){
+      if(s.parachute){
+        if(!chute){chute=parachuteModel();root.add(chute)}
+        chute.visible=true
+        chute.rotation.z=.037*sin(t*2.2)
+        chute.scale.setScalar(.64+.36*smoothstep(age,0,.42))
+      }
+      held.visible=false
+      recoveryPose(s,t,body,upper,head,limbs)
+      return {step:0,land:0}
     }
     return {step:gait.step,land:gait.land}
   }

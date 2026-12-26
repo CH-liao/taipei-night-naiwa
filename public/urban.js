@@ -6,7 +6,10 @@ export function signalAt(time,x,z){
   const walk=phase>=18.2
   const remaining=(walk?25.8:phase<9.1?9.1:18.2)-phase
   const active=remaining>1.6?'green':'yellow'
-  return {x:phase<9.1?active:'red',z:phase>=9.1&&!walk?active:'red',walk,remaining}
+  const changeIn=remaining+(phase<9.1?9.1:0)
+  const countdown=Math.ceil(changeIn)
+  return {x:phase<9.1?active:'red',z:phase>=9.1&&!walk?active:'red',walk,remaining,
+    countdown,nextDigit:changeIn-countdown+1}
 }
 
 const smooth=x=>{const u=Math.max(0,Math.min(1,x));return u*u*(3-2*u)}
@@ -19,7 +22,9 @@ export function cityTime(seconds=0){
   const mist=smooth((t-108)/24)*(1-smooth((t-145)/29))
   const label=String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0')
   const weather=rain>.64?'陣雨':rain>.07?'細雨':t>111&&t<162?'薄霧':'多雲'
-  return {hour,minute,label,weather,rain,night,mist}
+  const rush=smooth(1-Math.min(Math.abs(local-8)/1.7,Math.abs(local-17.75)/2.1))
+  const lull=smooth(local)*smooth((6-local)/1.35)
+  return {hour,minute,label,weather,rain,night,mist,rush,lull}
 }
 
 export const vendors=[

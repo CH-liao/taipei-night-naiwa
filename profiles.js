@@ -88,6 +88,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
         p.armor=data.armor
         p.garage=data.garage.filter(k=>Object.hasOwn(carPrices,k))
         p.mods=data.mods??{}
+        p.styles=data.styles??{}
         p.completed=data.completed??0
         p.job=data.job??null
         p.inventory=weapons.map((w,i)=>{
@@ -103,7 +104,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
       },
       save(p,release=false){
         if(closed)return serial
-        const body=JSON.stringify({money:p.money,armor:p.armor,inventory:p.inventory,weapon:p.weapon,garage:p.garage,mods:p.mods,completed:p.completed,job:p.job})
+        const body=JSON.stringify({money:p.money,armor:p.armor,inventory:p.inventory,weapon:p.weapon,garage:p.garage,mods:p.mods,styles:p.styles,completed:p.completed,job:p.job})
         if(!release&&body===last&&Date.now()-updated<4000)return
         const changed=body!==last
         updated=Date.now()

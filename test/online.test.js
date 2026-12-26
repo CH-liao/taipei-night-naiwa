@@ -427,10 +427,10 @@ test('WS · two clients see the same performance fleet, driver, acceleration and
   const both=check=>peers.every(c=>check(c.state.vehicles.get(id)))
   await waitFor('shared driver',()=>both(v=>v.seats[0]===a.id))
   a.send({type:'input',z:1})
-  // Brake before the parked sedan, independently of round-trip latency.
-  await delay(230)
-  a.send({type:'input',brake:true})
-  await waitFor('shared acceleration',()=>both(v=>v.x>start+.15&&v.speed>2))
+  // Wait for a real acceleration snapshot on both peers. The safety timeout
+  // releases the throttle even if one client stops receiving frames.
+  try{await waitFor('shared acceleration',()=>both(v=>v.x>start+.15&&v.speed>2),900)}
+  finally{a.send({type:'input',brake:true})}
   await waitFor('braked',()=>both(v=>v.speed===0))
   assert.ok(both(v=>v.x>start+.15&&v.hp===225&&v.seats[0]===a.id))
   assert.ok(peers.every(c=>!hasSiren(c)))
@@ -660,7 +660,9 @@ test('WS · browser identities, concurrent tab, throw, shop, stale receipt, disc
   await hold(a,'arms counter',()=>({x:(31-p(a).x)/2,z:p(a).x>29?-1:0}),()=>p(a).z<-11.7)
   a.send({type:'input'})
   await waitFor('clerk back from cover',()=>peers.every(c=>!c.state.shops.get('forge').paused),9500)
-  a.send({type:'act',action:'buy',value:8})
+  const purchase={type:'act',action:'buy',value:8,order:1}
+  a.send(purchase)
+  a.send(purchase)
   await waitFor('paid stack',()=>peers.every(c=>count(c)===5&&p(c).money===840))
   const quit=async c=>{c.send({type:'quit'});await waitFor('quit ack',()=>c.left)}
   await quit(a)
@@ -684,6 +686,10 @@ test('WS · browser identities, concurrent tab, throw, shop, stale receipt, disc
   assert.equal(throwCount(mine(again),8),4)
   assert.equal(mine(again).money,840)
   await quit(again)
+  await delay(2150)
+  const late=await connect('重返舊房',changed.code)
+  assert.equal(late.state.projectiles.size,0,'a vacated room must not freeze an armed fuse')
+  await quit(late)
   const rollback=await connect('舊分頁',changed.code,changed.resume,cookie,old)
   assert.ok(rollback.error)
   t.diagnostic('Same shot, '+a.fx.filter(e=>e.type==='bounce').length+' bounces and blast. 3 -> 2 -> 5 -> 4. 1200 -> 840; guest isolated and stale reconnect refused.')

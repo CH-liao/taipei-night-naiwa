@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues} from './map.js'
+import {airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues,busStops,marketRows,flyoverX} from './map.js'
+import {vendors} from './urban.js'
 
 // Keep all geometry. Upload a new compact set of instances only when a
 // whole cell enters/leaves the view, never on each frame within a cell.
@@ -164,11 +165,13 @@ function rainStreaks(random){
   return rain
 }
 
-const roofs=[...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z-1,w:10,d:9,base:4})),
+export const roofs=[...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z-1,w:10,d:9,base:4})),
   {x:24,z:-73.5,w:26,d:22,base:5.4},{...warehouse,w:11,d:11,base:4.2},skywalk,
   ...arcades.map(a=>a.canopy),...venues.map(v=>v.shell.at(-1)),
+  ...[...busStops,...marketRows].map(b=>b.roof),
+  ...vendors.map(v=>v.awning),{x:flyoverX,z:0,w:11.4,d:118,base:4.96},
   ...airport.hangars.map(b=>({...b,base:b.h}))]
-const sheltered=({x,y,z})=>roofs.some(b=>y<b.base&&abs(x-b.x)<b.w/2&&abs(z-b.z)<b.d/2)
+export const sheltered=({x,y,z})=>roofs.some(b=>y<b.base&&abs(x-b.x)<b.w/2&&abs(z-b.z)<b.d/2)
 
 export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
   const rain=rainStreaks(random)

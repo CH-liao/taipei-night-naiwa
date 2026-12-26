@@ -146,12 +146,118 @@ test('arms counter lists both stacks with partial prices and sends the selected 
   els.panel.close()
 })
 
-test('HUD follows a real grenade pickup, prepare and cancel without spending the stack',()=>{
-  const {hud}=ui
+test('shop stays open, waits for the authoritative receipt and updates quantities in place',()=>{
+  const {store}=ui
+  const world=new World(),p=world.add('p1','旅客')
+  world.give(p,2,{ammo:12,reserve:71})
+  let orders=0
+  store({type:'arms',id:'forge'},()=>++orders,p)
+  assert.match(buttons[1].text,/已裝備/)
+  assert.match(buttons[8].text,/手槍 × 1 · 71\/72.*＄3/)
+  buttons[8].onclick()
+  buttons[8].onclick()
+  assert.equal(orders,1)
+  assert.ok(els.panel.open&&buttons.every(b=>b.disabled))
+  p.order=1;p.inventory[2].reserve=72;p.money-=3
+  controls.rob.refresh()
+  assert.ok(buttons[8].disabled)
+  assert.match(buttons[8].innerHTML,/已滿/)
+  assert.match(controls.cash.textContent,/1,197/)
+  buttons[7].onclick()
+  assert.equal(orders,2)
+  els.panel.close()
+})
+
+function prepareHud(){
   for(const id of ['hp','armor','energy','district','money','wanted','dispatch','invite','ping','profile','kit',
     'reticle','down','prompt','targeting','mini','clock','arrow','journey','alert'])els[id]=element()
   els.toss={firstChild:element(),lastChild:{firstChild:element()}}
   els.mini.getContext=()=>new Proxy({},{get:()=>()=>{}})
+}
+
+function commerce(){
+  prepareHud()
+  const world=new World(),p=world.add('p1','旅客')
+  Object.assign(p,{x:31,z:-12.5})
+  const state={},room={online:[p.id],profile:true,code:'ABC123'}
+  function frame(reconnected=false){
+    if(reconnected)assert.equal(world.restore(world.disconnect(p.id)),p)
+    unpack({ ...structuredClone(world.snapshot()),full:true },state)
+    const fresh=state.players.get(p.id)
+    ui.hud(fresh,state,{...room,reconnected})
+    return fresh
+  }
+  return {world,p,frame}
+}
+
+test('reconnecting after a committed order refreshes the open shelf and never resends the charge',()=>{
+  const {world,p,frame}=commerce(),old=frame()
+  let orders=0
+  ui.store({type:'arms',id:'forge'},(act,value)=>{
+    world.act(p.id,act,value)
+    return p.order=++orders
+  },old)
+  buttons[7].onclick()
+  assert.ok(buttons.every(b=>b.disabled))
+  const fresh=frame(true)
+  assert.notEqual(fresh,old)
+  assert.equal(orders,1)
+  assert.equal(fresh.money,840)
+  assert.equal(fresh.inventory[8].reserve,2)
+  assert.ok(els.panel.open&&!buttons[7].disabled)
+  assert.match(controls.cash.textContent,/840/)
+  assert.match(buttons[7].innerHTML,/持有 3 \/ 30/)
+  assert.doesNotMatch(controls.purchaseInfo.textContent,/確認交易中/)
+  buttons[7].onclick()
+  controls.purchaseInfo.textContent='購買 手榴彈 ×3'
+  frame()
+  assert.equal(orders,2)
+  assert.match(controls.cash.textContent,/480/)
+  assert.match(buttons[7].innerHTML,/持有 6 \/ 30/)
+  assert.equal(controls.purchaseInfo.textContent,'購買 手榴彈 ×3')
+  els.panel.close()
+})
+
+test('an ordinary full frame waits for the order and a confirmed reconnect unlocks an undelivered order',()=>{
+  const {p,frame}=commerce(),old=frame()
+  let orders=0
+  ui.store({type:'arms',id:'forge'},()=>++orders,old)
+  buttons[7].onclick()
+  frame()
+  assert.ok(buttons.every(b=>b.disabled))
+  assert.match(controls.purchaseInfo.textContent,/確認交易中/)
+  frame(true)
+  assert.equal(p.money,1200)
+  assert.equal(orders,1)
+  assert.ok(!buttons[7].disabled)
+  assert.match(controls.purchaseInfo.textContent,/未送達/)
+  buttons[7].onclick()
+  assert.equal(orders,2)
+  els.panel.close()
+})
+
+test('a disconnected buy never enters pending state, and a reconnect preserves the exit retry panel',()=>{
+  const {frame}=commerce(),old=frame()
+  ui.store({type:'arms',id:'forge'},()=>null,old)
+  buttons[7].onclick()
+  assert.ok(!buttons[7].disabled)
+  assert.match(controls.purchaseInfo.textContent,/未送出/)
+  frame(true)
+  assert.match(controls.purchaseInfo.textContent,/重新選購/)
+  els.panel.close()
+  ui.pause({},()=>{},true)
+  ui.saveState('retry')
+  const message=controls.saveStatus.textContent
+  frame(true)
+  assert.equal(controls.saveStatus.textContent,message)
+  assert.ok(els.panel.open&&els.close.disabled&&!controls.saveExit.disabled)
+  ui.saveState('idle')
+  els.panel.close()
+})
+
+test('HUD follows a real grenade pickup, prepare and cancel without spending the stack',()=>{
+  const {hud}=ui
+  prepareHud()
   const w=new World(),p=w.add('p1','職員'),room={online:['p1'],profile:true,code:'ABC123'}
   const update=()=>{
     const state=unpack({...w.snapshot(),full:true},{})

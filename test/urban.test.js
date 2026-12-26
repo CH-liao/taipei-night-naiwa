@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Vector3} from 'three'
 import {World} from '../sim.js'
-import {airBounds,bounds,docks,water,marinas,expressRoads,venues} from '../public/map.js'
+import {airBounds,bounds,docks,water,marinas,expressRoads,venues,arcades,busStops,marketRows} from '../public/map.js'
 import {signalAt,businessOpen,cityTime,vendors} from '../public/urban.js'
 import {navigate,parkedCraft,boundaryGuide} from '../public/flight.js'
 import {blockedByWall} from '../public/driving.js'
@@ -194,4 +194,42 @@ test('one shared city clock drives green, amber and pedestrian phases, rain, mis
   assert.equal(cityTime(480).night,0)
   assert.equal(cityTime(54).weather,'陣雨')
   assert.ok(cityTime(132).mist>.95)
+})
+
+test('covered markets and transit shelters admit walkers but stop bodies, bullets and rain at the same structure',async()=>{
+  const {sheltered}=await import('../public/weather.js')
+  assert.ok(arcades[0].canopy.base!==arcades[1].canopy.base)
+  assert.equal(busStops.length,4)
+  assert.equal(marketRows.length,4)
+  for(const {x,z,roof,posts,seat,screen,counters,back} of [...marketRows,...busStops]){
+    const centre={x:x-(back||0)*.59,y:0,z}
+    assert.ok(sheltered(centre))
+    assert.ok(!sheltered({...centre,y:roof.base+roof.h+.1}))
+    for(let i=-24;i<=24;i++)assert.ok(moveBody({...centre,z:z+i*.1},0,0,.46))
+    assert.ok(Math.abs(traceWall({...centre,y:1.48},{x:0,y:1,z:0})-roof.base+1.48)<1e-6)
+    for(const block of counters||[seat,screen,...posts])assert.ok(!moveBody({...block,y:0},0,0,.34))
+  }
+})
+
+test('morning rush, midnight and daytime vary foot and vehicle pace even under identical weather',()=>{
+  function sample(time){
+    const w=new World()
+    const n=w.npcs.find(a=>a.role==='ped'),driver=w.npcs.find(a=>a.role==='driver')
+    const car=w.vehicles.find(v=>v.id===driver.vehicle)
+    w.vehicles=[car];w.actors=w.npcs=[n,driver];w.time=time;w.weather=cityTime(time)
+    assert.equal(w.weather.rain,0)
+    Object.assign(n,{x:24,z:-8.3,y:0,variant:13})
+    Object.assign(n._,{path:[{x:34,z:-8.3}],next:0,cycle:0,walkTime:4,wait:0,bench:null,shopAt:Infinity})
+    w.patrol(n,dt)
+    const pace=n.speed
+    n._.walkTime=0
+    w.patrol(n,dt)
+    Object.assign(car,{x:23,y:0,z:-45,speed:5,yaw:Math.PI/2})
+    const target=w.trafficSpeed(car,driver,8.5,dt,false)
+    return {pace,wait:n._.wait,target}
+  }
+  const quiet=sample(180),rush=sample(360),day=sample(540)
+  assert.ok(quiet.pace<day.pace&&day.pace<rush.pace)
+  assert.ok(rush.wait<day.wait&&day.wait<quiet.wait)
+  assert.ok(rush.target<day.target&&quiet.target!==day.target)
 })

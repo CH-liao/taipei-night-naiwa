@@ -1,4 +1,4 @@
-export const groups=['players','npcs','vehicles','items','shops','projectiles','poles','craft']
+export const groups=['players','npcs','vehicles','items','shops','projectiles','poles','craft','debris']
 export const ticksPerPacket=2,stepSeconds=1/30
 const interval=ticksPerPacket*stepSeconds
 export function delta(frame,prior){

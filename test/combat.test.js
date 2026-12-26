@@ -5,8 +5,8 @@ import { groups, delta, unpack, stepSeconds, ticksPerPacket } from '../public/sy
 import { moveBody, vehicleStats } from '../public/rules.js'
 
 const roles = ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'cop', 'swat', 'vendor',
-  'office','runner','tea']
-const districts = { office:12, runner:24, tea:36 }
+  'office','runner','tea','courier']
+const districts = { office:12, runner:24, tea:36, courier:48 }
 const modes = ['fists', 'baton', 'pistol', 'vehicle']
 const bearing = (a, b) => Math.atan2(b.x - a.x, b.z - a.z)
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -66,7 +66,7 @@ for (const role of roles) for (const mode of modes) {
     // The west-facing pavement in the tea district backs onto a building.
     const side = cabin ? cabin.yaw + (seat ? 1 : -1) * Math.PI / 2 : (role === 'tea' ? -1 : 1) * Math.PI / 2
     const riding = mode === 'vehicle', aiming = mode === 'pistol'
-    const car = w.vehicles.find(v => v.kind === (['clerk', 'dealer', 'vendor'].includes(role) ? 'bike' : 'sedan'))
+    const car = w.vehicles.find(v => v.kind === (['clerk', 'dealer', 'vendor', 'courier'].includes(role) ? 'bike' : 'sedan'))
     // Retain the actual cabin, crew, shop and map geometry, isolate unrelated traffic.
     w.npcs = w.npcs.filter(a => a === n || (cabin && a.vehicle === cabin.id))
     w.vehicles = [riding && car, cabin].filter(Boolean)

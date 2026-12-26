@@ -250,3 +250,51 @@ test('showroom names and the boarding sign face the visitor without pillars or f
   check('airfield-signs',-104,3.36,-7,-1)
   check('airfield-signs',-111,3.36,-7,1)
 })
+
+test('pedestrian clocks change both crossing faces together, on server time and without rebuilding geometry',()=>{
+  const labels=scene.getObjectByName('city-labels')
+  const uv=labels.geometry.attributes.uv
+  const displays=labels.userData.displays
+  assert.equal(displays.length,roads.length**2*2)
+  const crossing=displays.filter(d=>d.x===0&&d.z===0)
+  assert.equal(crossing.length,2)
+  for(const [t,slot] of [[0,19],[.201,18],[9.1,10],[18.17,1],[18.2,28],[24.9,21],[25.8,19],[19.2,27]]){
+    animate(92,camera,undefined,t)
+    for(const {start} of crossing){
+      for(const offset of [start,start+12]){
+        assert.equal(uv.array[offset],(1794+slot%4*64)/2048)
+        assert.equal(uv.array[offset+1],1-(574+Math.floor(slot/4)*64)/2048)
+      }
+    }
+  }
+  const version=uv.version
+  animate(121,camera,undefined,19.201)
+  assert.equal(uv.version,version)
+})
+
+test('rain changes reflected light, moving feet and tyres spray, and overhead cover prevents splashes',()=>{
+  const spray=scene.getObjectByName('road-spray')
+  const reflection=scene.getObjectByName('wet-sign-reflections').material.uniforms
+  const paint=scene.getObjectByName('city-labels').material.color
+  const v={x:16,y:0,z:-3,yaw:Math.PI/2,kind:'sedan',hp:180,speed:8}
+  const a={x:17,y:0,z:-8.3,yaw:0,hp:70,speed:2}
+  const state={vehicles:new Map([['v',v]]),npcs:new Map([['a',a]])}
+  camera.position.set(16,1.7,-8)
+  animate(0,camera,state,0)
+  assert.equal(spray.visible,false)
+  const night=paint.r
+  animate(2,camera,state,54)
+  assert.equal(reflection.clock.value,2)
+  assert.equal(reflection.rainfall.value,1)
+  assert.ok(spray.visible&&spray.geometry.drawRange.count>32)
+  assert.ok(spray.geometry.attributes.position.array.every(Number.isFinite))
+  v.speed=0
+  animate(2,camera,state,54)
+  assert.ok(spray.visible&&spray.geometry.drawRange.count<32)
+  a.z=8.35
+  animate(2,camera,state,54)
+  assert.equal(spray.visible,false)
+  animate(2,camera,state,480)
+  assert.equal(reflection.skyLight.value,1)
+  assert.ok(paint.r<night)
+})

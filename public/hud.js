@@ -1,9 +1,10 @@
 import {bounds,venues,marinas,district,roads,walls,garage,airport,water} from './map.js'
+import {bindings,remap,colors,outfit,handle,keyHint} from './controls.js'
 import {contracts,bonusJob,modPrices,gap,streets,modes} from './contracts.js'
 import {mapBox,mapPoint,navigate} from './navigation.js'
 import {boundaryGuide} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
-import {weapons,repairCost,supplies,carPrices,vehicleStats,craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,canSupply} from './rules.js'
+import {weapons,repairCost,workshop,tach,entrySeat,supplies,carPrices,vehicleStats,craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
 import {powerHit,damageText} from './feedback.js'
 import {startAudio,sound,volume} from './sfx.js'
 
@@ -21,10 +22,20 @@ const icons={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'
 for(const el of document.querySelectorAll('[data-icon],.settings'))el.innerHTML=icon(el.dataset.icon||'settings')
-export const options={volume:40,sensitivity:4,mute:false,quality:'mid',steady:false,stats:false}
+export const options={volume:40,sensitivity:4,horizontal:1,vertical:1,hip:1,ads:1,scope:1,follow:'hold',delay:1.5,turnSpeed:3,firstPerson:false,distance:1,fov:60,shoulder:1,mute:false,quality:'mid',steady:false,stats:false,
+  keys:{},color:-1,outfit:0,cross:'ring',reticle:'#ffffff',numbers:true,contrast:false,ui:1,
+  combat:100,motors:100,outdoor:100,voices:100}
 try{Object.assign(options,JSON.parse(localStorage.getItem('tn-options')))}catch{}
-function save(){
+export function save(){
   $('sound').innerHTML=icon(options.mute?'mute':'audio')
+  const display=$('hud')
+  if(display){
+    display.style.setProperty('--ui',options.ui)
+    display.style.setProperty('--dot',options.reticle)
+    display.dataset.cross=options.cross
+    display.classList.toggle('accessible',options.contrast)
+    display.classList.toggle('silentText',!options.numbers)
+  }
   volume(options)
   try{localStorage.setItem('tn-options',JSON.stringify(options))}catch{}
 }
@@ -91,9 +102,35 @@ export function settings(playing,leave,resize,back){
     if(input.type==='checkbox')input.checked=options[k]
     else input.value=options[k]
     input.oninput=()=>{
-      options[k]=input.type==='checkbox'?input.checked:input.type==='range'?+input.value:input.value
+      options[k]=input.type==='checkbox'?input.checked:input.type==='range'||['shoulder','outfit','color'].includes(k)?+input.value:input.value
       save();if(k==='quality')resize()
     }
+  }
+  const keys=$('rebind')
+  if(keys?.append){
+    function refresh(){
+      for(const b of keys.children)b.textContent=bindings[b.value]+'　'+(options.keys[b.value]||b.value).replace(/^Key/,'')
+    }
+    for(const action of Object.keys(bindings)){
+      const b=document.createElement('button')
+      b.value=action
+      b.onclick=()=>{
+        refresh()
+        b.textContent='按下新鍵…'
+        b.onkeydown=e=>{
+          if(e.code==='Escape'||e.code==='Tab')return
+          e.preventDefault()
+          if(!remap(options.keys,action,e.code)){b.textContent='請改用其他鍵';return}
+          save()
+          b.onkeydown=null
+          refresh()
+        }
+      }
+      b.onblur=()=>{b.onkeydown=null;refresh()}
+      keys.append(b)
+    }
+    $('restoreKeys').onclick=()=>{options.keys={};save();refresh()}
+    refresh()
   }
   $('full').onclick=async()=>{
     try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
@@ -170,23 +207,55 @@ export function store(shop,act,me){
   if(shop.type==='garage')return showroom(me,act)
   const food=shop.type==='food'
   const stock=food?['food','drink','med']:[1,2,3,4,5,6,7,8,'ammo','armor']
-  const rows=stock.map(i=>{
-    const v=weapons[i]??supplies[i],offer=isThrowable(i)?throwOffer(me,i):null
-    const price=offer?.price??v.price
-    const info=offer?'× '+offer.count+'　持有 '+throwCount(me,i)+' / '+v.max:weapons[i]?
+  const listing=i=>{
+    const v=weapons[i]??supplies[i],ammo=i==='ammo',offer=isThrowable(i)?throwOffer(me,i):ammo?ammoOffer(me):null
+    const price=offer?.price??v.price,owned=me.inventory[i],equipped=i===me.weapon
+    const info=ammo?offer.cap?weapons[me.weapon].name+' × '+offer.count+' · '+offer.held+'/'+offer.cap:'請先裝備槍械':
+      offer?'× '+offer.count+'　持有 '+throwCount(me,i)+' / '+v.max:weapons[i]?
       '威力 '+v.damage+(v.clip?'　彈匣 '+v.clip:'　近戰'):
-      {armor:'補充護甲',med:'恢復生命',food:'恢復生命',drink:'補充體力',
-        ammo:isThrowable(me.weapon)?weapons[me.weapon].name+' × 1':'補充當前武器'}[i]
-    const disabled=offer?!offer.count:weapons[i]?!!me.inventory[i]:!canSupply(me,i)
-    const cost=disabled?(weapons[i]&&!offer?'已持有':'已滿'):'＄'+price
-    return '<button class="listing'+(offer?' throwable':'')+'" '+(disabled||price>me.money?'disabled':'')+'>'+v.name+
-      '<small>'+info+'</small><b>'+cost+'</b></button>'
+      {armor:'補充護甲',med:'恢復生命',food:'恢復生命',drink:'補充體力'}[i]
+    const disabled=offer?!offer.count:weapons[i]?!!owned:!canSupply(me,i)
+    const cost=disabled?(weapons[i]&&!offer?equipped?'已裝備':'已持有':ammo&&!offer.cap?'—':'已滿'):(price>me.money?'不足 ':'')+'＄'+price
+    return {disabled:disabled||price>me.money,html:v.name+(equipped&&offer?' ✓':'')+'<small>'+info+'</small><b>'+cost+'</b>'}
+  }
+  const rows=stock.map(i=>{
+    const {disabled,html}=listing(i)
+    return '<button class="listing'+(isThrowable(i)?' throwable':'')+'" '+(disabled?'disabled':'')+'>'+html+'</button>'
   }).join('')
-  dialog(food?'蛙好便利店':'夜線軍需','<div class="balance">可用遊戲幣 <b>＄'+me.money.toLocaleString('en-US')+
-    '</b></div><div class="shelf">'+rows+'</div><button class="danger" id="rob" '+(shop.cooldown?'disabled':'')+'>'+(shop.cooldown?'警戒中 · '+Math.ceil(shop.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒')+'</button>')
-  content.querySelectorAll('.listing').forEach((el,i)=>el.onclick=()=>{act('buy',stock[i]);panel.close()})
-  $('rob').onclick=()=>{act('rob');panel.close()}
-  $('rob').dataset.shop=shop.id
+  dialog(food?'蛙好便利店':'夜線軍需','<div class="balance">可用遊戲幣 <b id="cash">＄'+me.money.toLocaleString('en-US')+
+    '</b></div><div class="shelf">'+rows+'</div><div id="purchaseInfo" role="status">選購後可繼續購物</div><button class="danger" id="rob" '+(shop.cooldown?'disabled':'')+'>'+(shop.cooldown?'警戒中 · '+Math.ceil(shop.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒')+'</button>')
+  const rowsUI=content.querySelectorAll('.listing'),rob=$('rob')
+  let pending=0
+  rowsUI.forEach((el,i)=>el.onclick=()=>{
+    if(pending||el.disabled)return
+    pending=act('buy',stock[i])
+    if(pending===null){
+      $('purchaseInfo').textContent='連線中斷，訂單未送出。請等候重新連線。'
+      return
+    }
+    $('purchaseInfo').textContent='確認交易中…'
+    for(const row of rowsUI)row.disabled=true
+  })
+  rob.refresh=(current=me,reconnected=false)=>{
+    // Full packets replace the player object. An ordinary full packet can
+    // precede an in-flight order. Only a resumed session closes that window.
+    me=current
+    const waiting=pending&&(me.order??0)<pending
+    if(waiting&&!reconnected)return
+    if(waiting)update('purchaseInfo','重新連線成功，上次訂單未送達，請重新選購。')
+    else if(pending&&$('purchaseInfo').textContent==='確認交易中…')
+      update('purchaseInfo','已同步交易結果，請查看餘額及持有數量。')
+    else if(reconnected&&pending===null)update('purchaseInfo','重新連線成功，請重新選購。')
+    pending=0
+    update('cash','＄'+me.money.toLocaleString('en-US'))
+    rowsUI.forEach((el,i)=>{
+      const row=listing(stock[i])
+      if(el.innerHTML!==row.html)el.innerHTML=row.html
+      el.disabled=row.disabled
+    })
+  }
+  rob.onclick=()=>{act('rob');panel.close()}
+  rob.dataset.shop=shop.id
 }
 const specs={...vehicleStats,...craftStats}
 const transport={boat:'快艇',jet:'戰機',heli:'直升機',hoverbike:'飛行機車'}
@@ -237,8 +306,39 @@ export function showBoard(room,me,state,act,tab='jobs'){
     button('導航至夜線車行','前往櫃台選購六款跑車',()=>{room.pin={...garage.door,name:'夜線車行'}})
     for(const kind of me.garage){
       const level=me.mods?.[kind]??0,cost=modPrices[level+1]
+      const car=[...state.vehicles.values()].find(v=>v.owner===me.id&&v.kind===kind)
       add('h3','',vehicleStats[kind].name+'　'+(level?'性能 '+level+' 階':'原廠'))
+      if(car){
+        const locate=button('定位私車','',()=>{room.pin={x:car.x,z:car.z,name:vehicleStats[kind].name}})
+        locate.id='locate'
+        locate.refresh=()=>{
+          const v=state.vehicles.get(car.id)
+          locate.disabled=!v?.hp
+          locate.lastChild.textContent=!v?'已回庫':!v.hp?'維修回庫倒數 '+Math.ceil(v.respawn)+' 秒':
+            district(v.x,v.z)+'　'+Math.round(Math.hypot(v.x-me.x,v.z-me.z))+' m · 耐久 '+Math.ceil(v.hp)
+        }
+        locate.refresh()
+      }
       button('叫車',me.vehicle?'下車後可叫車':'附近路邊交車 · 需有空位 · 冷卻 25 秒',()=>act('summon',kind),!!me.vehicle)
+      const style=me.styles?.[kind]??0
+      const form=add('details','dress','')
+      const summary=document.createElement('summary')
+      summary.textContent='外觀改裝 · 車漆、輪圈與尾翼'
+      form.append(summary)
+      const choices=[['車漆','原廠','絳紅','針葉綠','珍珠白','琥珀','風暴藍'],['輪圈','原廠','網格','渦輪','拉力'],['尾翼','原廠','碳纖維高尾翼']]
+      const selects=choices.map(([title,...list],i)=>{
+        const label=document.createElement('label'),sel=document.createElement('select')
+        label.textContent=title
+        list.forEach((text,k)=>sel.add(new Option(text,k)))
+        sel.value=Math.floor(style/[1,6,24][i])%list.length
+        label.append(sel);form.append(label)
+        return sel
+      })
+      const apply=button('套用外觀　＄75',room.profile?'變更後自動儲存':'僅適用本局',()=>act('style',{kind,style:code()}))
+      const code=()=>+selects[0].value+6*selects[1].value+24*selects[2].value
+      form.append(apply)
+      form.onchange=()=>{apply.disabled=!!me.vehicle||me.money<75||code()===style}
+      form.onchange()
       if(cost)button('升級至 '+(level+1)+' 階　＄'+cost,
         '需完成 '+(level+1)+' 份委託 · 加速 +7% · 煞車 +6% · 極速 +4%',
         ()=>act('tune',{kind,level:level+1}),!!me.vehicle||me.money<cost||!(me.completed>level))
@@ -247,7 +347,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
     button(me.team?'離開車隊':'加入房內車隊',me.job?'先完成或取消委託':'組隊可共享標記與合作接單，目前 '+group.length+' 人',()=>act('squad',!me.team),!!me.job)
     if(room.host===me.id&&room.private)button(room.locked?'重新開放房間':'暫停新玩家加入','不影響原成員短暫斷線重連',()=>act('lockRoom',!room.locked))
     for(const p of state.players.values()){
-      add('h3','',(p.team?'◆ ':'')+p.name+(p.id===room.host?' · 房主':'')+(p===me?' · 你':''))
+      add('h3','',(p.team?'◆ ':'')+handle(p)+(p.id===room.host?' · 房主':'')+(p===me?' · 你':''))
       if(p.job)add('div','',contracts[p.job.kind].name+'　'+p.job.index+'/'+contracts[p.job.kind].steps.length)
       if(p===me)continue
       if(me.team&&me.team===p.team)button('導航至隊友','目前位置 · '+Math.round(gap(me,p))+' m',()=>{room.pin={name:p.name,x:p.x,z:p.z}})
@@ -352,7 +452,9 @@ function map(canvas,state,me,large,room){
   }
   for(const p of state.players.values())if(p.id!==me.id){
     const mate=me.team&&p.team===me.team
-    dot(p,mate?'#41ffcf':'white',Math.max(1.4,4/scale))
+    if(mate)dot(p,'#41ffcf',Math.max(1.9,7/scale))
+    dot(p,colors[outfit(p)%8],Math.max(1.4,4/scale))
+    if(large&&p.number){c.fillStyle='white';c.font='bold '+(12/scale)+'px monospace';c.fillText('#'+p.number,p.x+5/scale,p.z-6/scale)}
     if(mate&&p.pin){dot(p.pin,'#45ffcc',9/scale);dot(p.pin,'#14242e',5/scale)}
   }
   for(const item of state.items.values())dot(item,'#ffda54',.56)
@@ -370,7 +472,7 @@ export function hud(me,state,room){
   const special=state.craft.get(me.vehicle),car=special??state.vehicles.get(me.vehicle)
   const {item,shop,open}=useTarget(me,state)
   const time=cityTime(room.tick/30)
-  update('clock',time.label+'　'+time.weather+'　J 委託　M 導航')
+  update('clock',time.label+'　'+time.weather+keyHint(options.keys,'　J 委託　M 導航'))
   navigate(room,me,state)
   const spec=me.job&&contracts[me.job.kind],step=spec?.steps[me.job.index]
   const arrow=$('arrow'),nav=room.nav
@@ -390,9 +492,12 @@ export function hud(me,state,room){
   update('dispatch',me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':me.wanted?'僅記錄　未出警':'')
   update('invite',(room.host===me.id?'♛ ':'')+room.code+' · '+room.online.length+'/8　邀請')
   update('ping',room.ping==null?'連線中':room.ping+' ms')
-  update('profile',profileLabel(room.profile))
+  const saved=room.profile&&room.savedAt?' · '+room.savedAt+(room.backupFailed?' 備份失敗':''):''
+  update('profile',(me.number?'#'+me.number+' · ':'')+profileLabel(room.profile)+saved)
+  if($('saveMode'))update('saveMode',profileLabel(room.profile)+saved)
   $('profile').classList.toggle('guest',!room.profile)
-  const extra=special&&car.kind!=='boat'?'<small>　高度 '+Math.round(car.y)+' m</small>':''
+  const extra=special?car.kind!=='boat'?'<small>　高度 '+Math.round(car.y)+' m</small>':'':
+    car?'<br><small>'+tach(car)+' · '+(['關燈','近燈','遠燈'][car.beam??1])+(car.blink?['',' ◀',' ▶',' ◀▶'][car.blink]:'')+'</small>':''
   const throwing=!car&&isThrowable(me.weapon)
   const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車況 '+Math.ceil(car.hp/specs[car.kind].hp*100)+'%'+extra:
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
@@ -410,18 +515,21 @@ export function hud(me,state,room){
   const down=$('down')
   if(down.hidden!==!!me.hp)down.hidden=!!me.hp
   if(!me.hp){
+    update('downCause',me.waitingSpawn?'周圍有危險':'生命歸零')
+    update('downTitle',me.waitingSpawn?'等待安全位置':'你已倒地')
     update('revive',Math.ceil(me.respawn)+'')
     $('recovery').style.transform='scaleX('+Math.min(1,me.respawn/4)+')'
   }
-  const nearCar=!car&&nearestCar(me,state.vehicles,state.craft)
+  const nearCar=!car&&nearestCar(me,state.vehicles,state.craft,state.players)
   let hint=me.protect?'出生保護　'+Math.ceil(me.protect)+' 秒':''
-  if(nearCar)hint='F　搭乘 · '+specs[nearCar.kind].name
+  if(nearCar)hint='F　'+(entrySeat(me,nearCar,state.players)?'乘客座':'駕駛座')+' · '+specs[nearCar.kind].name
   else if(!car)for(const v of state.vehicles.values()){
     if(v.hp&&v.roll&&Math.hypot(v.x-me.x,v.z-me.z)<4)hint='V　扶正車身'
   }
   if(shop)hint=open?shop.type==='garage'?'E　夜線車行 · 購買與取車':'E　進入商店':state.npcs.get(shop.clerk)?.hp?'店員暫時無法服務':'店員倒地，暫停服務'
   if(shop&&!businessOpen(shop.id,room.tick/30))hint='休息中 · '+time.label
-  if(shop?.robber)hint='搶劫中　'+Math.floor(shop.progress*100)+'%'
+  if(shop?.cooldown&&!shop.robber)hint+='　警戒 '+Math.ceil(shop.cooldown)+' 秒'
+  if(shop?.robber)hint='搶劫中　'+Math.floor(shop.progress*100)+'% · 距櫃檯 '+Math.hypot(me.x-shop.x,me.z-shop.z).toFixed(1)+' / 3.3 m'
   if(item){
     const k=item.weapon,amount=isThrowable(k)?Math.min(item.count,weapons[k].max-throwCount(me,k)):0
     hint='E　拾取 '+(weapons[k]??supplies[item.supply]).name+
@@ -431,7 +539,10 @@ export function hud(me,state,room){
   if(car&&!special&&!me.seat&&!me.exitConfirm){
     const price=repairCost(car)
     const parts=Object.entries(car.damage??{}).filter(([,d])=>d>.15).map(([k])=>({left:'左',right:'右',rear:'後',front:'前'}[k])).join('')
-    if(price)guidance+='　'+parts+'受損 · 停穩按 B 維修 ＄'+price
+    if(price)guidance+='　'+parts+(car.punctures?' 爆胎':'')+'受損 · '+(workshop(car)?'車行七五折':'停穩')+'按 B 維修 ＄'+price
+    if(car.service)guidance='已修復　收尾 '+car.service.toFixed(1)+' 秒'
+    if(car.park)guidance+='　T 鬆開駐車'
+    if(car.ignition===false)guidance+='　O 發動引擎'
     if(car.mod)guidance+='　改裝 '+car.mod+' 階'
   }
   if(special){
@@ -439,6 +550,11 @@ export function hud(me,state,room){
       car.kind==='hoverbike'?'空白 / Ctrl 升降　右鍵或 L 鎖定　左鍵或 X 發射':
       car.kind==='jet'?'W 加速　空白爬升　Ctrl 降低　S 煞車':'W / S 前後　空白 / Ctrl 升降　Shift 加速'
   }
+  if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
+  if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
+  if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
+  if(me.parachute||me.swimming)hint=(me.parachute?'降落傘 · WASD 滑行':'游泳 · WASD 靠岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
+  if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
   const sight=$('targeting'),show=!!(me.hp&&car?.kind==='hoverbike')
   if(sight.hidden===show)sight.hidden=!show
   if(show){
@@ -446,16 +562,18 @@ export function hud(me,state,room){
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
   $('prompt').classList.toggle('riding',!!car)
-  update('prompt',!me.hp?'':car?guidance:hint)
+  update('prompt',!me.hp?'':keyHint(options.keys,car?guidance:hint))
   map($('mini'),state,me,false,room)
   if(panel.open&&$('map'))map($('map'),state,me,true,room)
   if(panel.open){
     if($('garage')&&(!open||shop?.type!=='garage'))panel.close()
+    $('locate')?.refresh()
     const rob=$('rob')
     if(rob){
       const s=state.shops.get(rob.dataset.shop)
       if(!open||s!==shop)panel.close()
       else{
+        rob.refresh(me,room.reconnected)
         rob.disabled=s.cooldown>0
         rob.textContent=rob.disabled?'警戒中 · '+Math.ceil(s.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒'
       }

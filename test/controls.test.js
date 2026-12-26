@@ -1,0 +1,121 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {World} from '../sim.js'
+import {command} from '../missions.js'
+import {accounts} from '../profiles.js'
+import {nearbyBays} from '../public/contracts.js'
+import {remap,resolveKey,bindings,handle,keyHint} from '../public/controls.js'
+import {nearestCar,entrySeat,tach,repairCost} from '../public/rules.js'
+import {deathNote} from '../public/feedback.js'
+import {person} from '../public/people.js'
+import {makeCar} from '../public/cars.js'
+
+test('movement and interaction remaps swap both key directions, retaining the emergency shortcuts',()=>{
+  const keys={}
+  assert.ok(remap(keys,'KeyE','KeyW'))
+  assert.equal(resolveKey(keys,'KeyW'),'KeyE')
+  assert.equal(resolveKey(keys,'KeyE'),'KeyW')
+  assert.ok(remap(keys,'KeyW','BracketLeft'))
+  assert.equal(resolveKey(keys,'KeyE'),null)
+  assert.equal(resolveKey(keys,'BracketLeft'),'KeyW')
+  assert.equal(keyHint(keys,'E 拾取 · WASD · GT'), 'W 拾取 · [ A S D · GT')
+  for(const key of ['Tab','Escape','Digit2','__proto__'])assert.equal(remap(keys,'KeyQ',key),false)
+  assert.equal(new Set(Object.keys(bindings).map(k=>keys[k]??k)).size,Object.keys(bindings).length)
+})
+test('player colors and headgear remain distinct even with identical names',()=>{
+  const p={id:'p1',name:'同名',number:1,look:2},q={...p,number:2,look:18}
+  assert.notEqual(handle(p),handle(q))
+  const geom=a=>person(a).getObjectByName('head').children[0].geometry
+  assert.notEqual(geom(p),geom(q))
+  assert.ok(geom(q).attributes.position.count>geom(p).attributes.position.count)
+})
+test('nearby locked private car does not steal the prompt or board request from a usable public car',()=>{
+  const w=new World(),p=w.add('a','甲')
+  Object.assign(p,{x:.29,z:30,y:0})
+  const [left,right]=w.vehicles
+  for(const [v,x] of [[left,-1.2],[right,1.8]])Object.assign(v,{kind:'sedan',x,y:0,z:30,speed:0,seats:[null,null]})
+  left.owner='friend'
+  assert.equal(nearestCar(p,w.vehicles,w.craft,w.players),right)
+  assert.equal(entrySeat(p,left,w.players),-1)
+  w.act(p.id,'enter')
+  assert.equal(p.vehicle,right.id)
+  assert.equal(right.seats[0],p.id)
+})
+test('driver-only ignition, park, horn cooldown, turn and hazard lights, repair quote and service',()=>{
+  const w=new World(),p=w.add('a','甲'),q=w.add('b','乙')
+  const v=w.vehicles.find(v=>v.kind==='apex'&&!v.seats[0])
+  w.board(p,v,0);w.board(q,v,1)
+  const press=(value,actor=p)=>w.act(actor.id,'vehicle',value)
+  press('engine',q)
+  assert.equal(v.ignition,true)
+  press('engine');assert.equal(tach(v),'熄火')
+  press('engine');press('park')
+  for(let i=0;i<10;i++){w.input(p.id,{z:1});w.step(1/30)}
+  assert.equal(v.speed,0);assert.equal(tach(v),'駐車')
+  press('park')
+  press('beam');assert.equal(v.beam,2)
+  for(const key of [1,2,3]){press(key);assert.equal(v.blink,key)}
+  press(3);assert.equal(v.blink,0)
+  press('horn');press('horn')
+  assert.equal(w.events.filter(e=>e.type==='horn'&&e.id===v.id).length,1)
+  Object.assign(v,{punctures:1,pressure:[.04,1,1,1],lightsBroken:9})
+  const price=repairCost(v),money=p.money
+  assert.equal(price,59)
+  assert.equal(repairCost({...v,x:16,z:-59.5}),45)
+  w.act(p.id,'repair')
+  assert.equal(p.money,money-price)
+  assert.equal(repairCost(v),0)
+  assert.equal(v.pressure[0],1)
+  assert.ok(v.service)
+  w.input(p.id,{z:1});w.step(1/30)
+  assert.ok(v.speed>0)
+  assert.match(tach(v),/rpm/)
+})
+test('garage style is owner-checked, billed once, rendered and restored across rooms',async t=>{
+  const db=await accounts({file:':memory:'})
+  t.after(db.close)
+  const lease=await db.open('styles')
+  const world=new World(),p=world.add('a','甲'),room={world}
+  const change=style=>command(room,p.id,'style',{kind:'sport',style})
+  change(47)
+  assert.equal(p.money,1200)
+  p.garage=['sport']
+  const v=world.callCar(p,'sport',nearbyBays(p))
+  assert.ok(v)
+  for(const s of [-1,1.2,48,'2',null,{}])change(s)
+  assert.equal(p.money,1200)
+  const model=makeCar('sport')
+  const wheel=model.getObjectByName('wheels'),base=wheel.geometry
+  const body=model.getObjectByName('coachwork'),paint=body.material
+  change(47);change(47)
+  assert.equal(p.money,1125)
+  assert.equal(v.style,47)
+  model.userData.update(v,1,1/60,10)
+  assert.notEqual(body.material,paint)
+  assert.notEqual(wheel.geometry,base)
+  assert.ok(model.getObjectByName('touringWing').visible)
+  model.userData.dispose()
+  await lease.save(p,true)
+  const next=await db.open('styles'),q=new World().add('b','乙')
+  next.restore(q)
+  assert.equal(q.money,1125)
+  assert.equal(q.styles.sport,47)
+  await next.release()
+})
+test('robbery interrupts with the actual reason and percent, self and environmental deaths have explicit causes',()=>{
+  for(const cause of ['店員受驚','玩家倒地','店員倒地','離開櫃檯']){
+    const w=new World(),p=w.add('p','甲'),shop=w.shops.find(a=>a.id==='ximen'),clerk=w.find(shop.clerk)
+    Object.assign(p,{x:shop.x,z:shop.z+1})
+    shop.robber=p.id;shop.progress=.29
+    if(cause==='店員受驚')clerk._.fear=2
+    if(cause==='玩家倒地')p.hp=0
+    if(cause==='店員倒地')clerk.hp=0
+    if(cause==='離開櫃檯')p.z+=4
+    w.shopStep(shop,1/30)
+    assert.equal(shop.progress,0)
+    assert.ok(w.events.some(e=>e.text?.includes(cause)&&e.text.includes('搶劫中斷')))
+  }
+  assert.match(deathNote({by:'p',id:'p',weapon:8},'甲'),/手榴彈.*自傷/)
+  assert.match(deathNote({cause:'fall'},'乙'),/高處墜落/)
+  assert.match(deathNote({by:'p',id:'q',weapon:2,source:'甲'},'乙'),/甲 擊倒了 乙 · 手槍/)
+})

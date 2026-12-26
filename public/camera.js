@@ -3,7 +3,7 @@ import {Vector3} from 'three'
 import {cameraCar,eyeHeight,rayBox,seatPose,traceScene,weapons} from './rules.js'
 import {walls,ground} from './map.js'
 
-const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed']
+const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad']
 const interval=stepSeconds*ticksPerPacket
 const {sin,cos,atan2,min,max,hypot}=Math
 
@@ -13,51 +13,75 @@ export function cameraAnchor(cars,me,view,craft){
   return ride?seatPose(ride,me.seat):view.pos
 }
 
-// Anticipate a corner before the centre ray reaches it. Always respect the hard
-// stop, even during a fast mouse turn, and ease back out after the obstruction.
+// A point ray jumps from full extension to the near face as a pillar
+// crosses it. Also test a widening envelope around the path: a camera arm
+// of length L needs (L-t)/slope clear space at distance t from the player.
+// The tightest point anticipates occlusion before the centre line hits.
 function wallRange(o,d,length){
+  const slope=1.42,margin=.145,near=.079
   let hard=length,soft=length
   for(const b of walls){
-    const x=o.x-b.x,z=o.z-b.z,y=o.y-b.base-b.h/2
-    if(Math.abs(x)>b.w/2+length+1||Math.abs(z)>b.d/2+length+1)continue
-    if(Math.abs(x)>b.w/2+.08&&x*d.x>0||Math.abs(z)>b.d/2+.08&&z*d.z>0||
-       Math.abs(y)>b.h/2+.08&&y*d.y>0)continue
-    hard=min(hard,rayBox(o,d,b,.07)-.07)
-    if(rayBox(o,d,b,.76)>soft)continue
-    for(let t=0;t<soft;t+=.15){
-      const gap=max(0,Math.abs(x+d.x*t)-b.w/2,Math.abs(z+d.z*t)-b.d/2,Math.abs(y+d.y*t)-b.h/2)
-      soft=min(soft,t+max(0,gap-.07)*7)
+    const x=o.x-b.x,z=o.z-b.z,w=b.w/2,l=b.d/2
+    if(Math.abs(x)>w+length+.3||Math.abs(z)>l+length+.3)continue
+    const y=o.y-b.base-b.h/2,h=b.h/2
+    if(Math.abs(y)>h+length+.3)continue
+    hard=min(hard,rayBox(o,d,b,near)-.052)
+    const radius=soft/slope+margin
+    if(rayBox(o,d,b,radius)>soft)continue
+    for(let t=0;t<soft;t+=.082){
+      const gap=max(0,Math.abs(x+d.x*t)-w-margin,Math.abs(z+d.z*t)-l-margin,
+        3.8*(Math.abs(y+d.y*t)-h-margin))
+      soft=min(soft,t+slope*gap)
     }
   }
-  return {hard:max(.045,hard),soft:max(.045,min(soft,hard))}
+  return {hard:max(0,hard),soft:max(0,min(soft,hard))}
 }
 
-// Back, shoulder, lift, vertical field of view and melee framing.
-const driving=[6.7,0,1.3,70,0],fighting=[2.6,1.8,.69,65,1],scoped=[.42,0,0,23,0]
-const aiming=[1.55,.43,.115,44,0],standing=[3.45,.65,.21,65,0]
-const largeRide=[10.6,0,1.85,72,0],runway=[13.8,0,2.15,72,0],bikeAim=[4.85,.4,.58,58,0]
+// Back, shoulder, lift and vertical lens angle. Offsets change the composition
+// by parallax alone. The viewing direction and the shot always share yaw/pitch.
+const driving=[6.7,0,1.3,70],fighting=[2.68,1.02,.16,60],scoped=[.42,0,0,23]
+const aiming=[1.55,.43,.115,44],standing=[3.45,1.02,.16,60]
+const largeRide=[10.6,0,1.85,72],runway=[13.8,0,2.15,72],bikeAim=[4.85,.4,.58,58]
+const setting=(value,defaultValue,lo,hi)=>Number.isFinite(value)?max(lo,min(hi,value)):defaultValue
+
 export function followCamera(camera){
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
   const boarding=new Vector3()
-  let mode,from,to,elapsed,range,ride
+  let mode,from,to,elapsed,range,ride,wasAlive,wasRear,hidden
   return (pos,me,view,cars,dt,craft)=>{
     if(!me){mode=null;return}
-    const {yaw,pitch,aim}=view
-    const seated=!!me.vehicle,melee=!seated&&me.weapon<2,scope=!seated&&aim&&me.weapon===6
+    const {pitch,aim,settings}=view
+    const seated=!!me.vehicle,rear=seated&&!!view.rear
+    const yaw=view.yaw+(rear?Math.PI:0)
+    // Reverse from the external chase mount so that seat backs, rear
+    // pillars and the passenger cannot block the driver's quick check.
+    const firstPerson=!!settings?.firstPerson&&!rear
+    const shoulder=settings?.shoulder===-1?-1:1
+    const zoom=setting(settings?.distance,1,.65,1.4)
+    const lens=setting(settings?.fov,60,50,85)
+    const melee=!seated&&me.weapon<2,scope=!seated&&aim&&me.weapon===6
     const mount=craft?.get(me.vehicle),kind=mount?.kind
-    const wide=mount&&kind!=='hoverbike'
+    const wide=mount&&kind!=='hoverbike'&&!firstPerson
     const chase=kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving
     const goal=seated?chase:melee?fighting:scope?scoped:aim?aiming:standing
+    const aspect=min(1,camera.aspect/1.2)
+    const offset=firstPerson?0:zoom
+    const fov=scope?23:firstPerson&&seated?lens:
+      goal===aiming||goal===bikeAim?goal[3]*lens/60:min(85,goal[3]+lens-60)
+    const next=[goal[0]*offset,goal[1]*offset*shoulder*aspect,goal[2]*offset,fov]
     origin.copy(wide?mount:pos)
-    origin.y+=wide?1.18:seated?1.5:eyeHeight(pos.crouch==null?me:pos)
-    const reset=!mode||pivot.distanceToSquared(origin)>25
+    origin.y+=wide?1.18:seated?firstPerson?1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
+    const alive=me.hp!==0
+    const reset=!mode||pivot.distanceToSquared(origin)>25||alive&&!wasAlive||seated&&ride===me.vehicle&&wasRear!==rear
+    wasAlive=alive
+    wasRear=rear
     if(reset){
-      mode=[...goal];to=goal;elapsed=1
+      mode=next.slice();to=next;elapsed=1
       pivot.copy(origin)
       boarding.set(0,0,0)
     }else{
-      if(goal!==to){from=mode.slice();to=goal;elapsed=0}
+      if(next.some((v,i)=>v!==to[i])){from=mode.slice();to=next;elapsed=0}
       if(elapsed<1){
         elapsed=min(1,elapsed+dt/(goal===aiming?.155:.22))
         const mix=elapsed*elapsed*(3-2*elapsed)
@@ -73,21 +97,34 @@ export function followCamera(camera){
       }
     }
     ride=me.vehicle
-    const [back,side,lift,fov,shoulder]=mode
+    const [back,side,lift]=mode
     dir.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
     arm.set(-cos(yaw)*side,lift,sin(yaw)*side).addScaledVector(dir,-back)
-    // Framing follows input only. Neither a nearer target nor a clipped arm turns the lens.
-    look.copy(dir).addScaledVector(arm,-shoulder/3.1)
     arm.add(pivot).sub(origin)
-    const length=max(.045,arm.length())
+    if(firstPerson&&!seated){
+      // Preserve the vertical landing and crouch damper. Eliminate lateral
+      // following error at eye level, even on a fast direction change.
+      arm.x-=(pivot.x-origin.x)*elapsed
+      arm.z-=(pivot.z-origin.z)*elapsed
+    }
+    // Lift the requested camera point first so that the hard and soft
+    // checks both use the final ray, including at steep upward pitches.
+    arm.y=max(arm.y,(me.swimming?-.52:ground(origin.x+arm.x,origin.z+arm.z,pos.y))+.12-origin.y)
+    const length=arm.length()
     arm.normalize()
-    const {hard,soft}=wallRange(origin,arm,length)
-    const desired=soft/length
-    range=reset?desired:min(hard/length,range+(desired-range)*(1-Math.exp(-dt*(desired<range?26:9))))
+    if(length<1e-6)range=1
+    else{
+      const {hard,soft}=wallRange(origin,arm,length)
+      const desired=soft/length
+      const response=desired<range?35:6.8
+      range=reset?desired:min(hard/length,range+(desired-range)*(1-Math.exp(-dt*response)))
+    }
     camera.position.copy(origin).addScaledVector(arm,range*length)
     const p=camera.position
-    p.y=max(p.y,ground(p.x,p.z,pos.y)+.12)
-    camera.lookAt(look.add(p))
+    camera.lookAt(look.copy(dir).add(p))
+    // Hysteresis prevents the local body from blinking in and out while
+    // skimming a column, a door frame or the edge of a market stall.
+    hidden=firstPerson||!seated&&(scope||range*length<(hidden&&!reset?1.38:1.15))
     // Foreground traffic fades locally instead of pushing the camera through the player.
     foreground.clear()
     function occludes(v){
@@ -97,7 +134,7 @@ export function followCamera(camera){
     }
     for(const v of cars.values())occludes(v)
     if(craft)for(const v of craft.values())occludes(v)
-    return {fov,range:range*length,origin,dir,foreground}
+    return {fov:mode[3],range:range*length,origin,dir,foreground,firstPerson,hideSelf:hidden}
   }
 }
 
@@ -105,7 +142,7 @@ export function sight(camera,rig,me,state){
   const {origin,dir}=rig
   const gun=me.weapon>=2&&me.weapon<7
   const {target,end}=gun?traceScene(me,origin,dir,weapons[me.weapon].range,state.vehicles.values(),
-    [...state.players.values(),...state.npcs.values()],state.craft):{end:origin.clone().addScaledVector(dir,me.weapon<2?1.7:12)}
+    [...state.players.values(),...state.npcs.values()],state.craft,state.poles):{end:origin.clone().addScaledVector(dir,me.weapon<2?1.7:12)}
   const point=new Vector3().copy(end).project(camera)
   return {target:target?.seats?undefined:target,point}
 }

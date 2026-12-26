@@ -351,16 +351,18 @@ export function frontages(random) {
     const rowLight=tile<6?.38+shade*.73:.68+shade*.38
     for(let j=0;j<count;j++) {
       const seed=front+y*33.1+j*46.97
-      const col=tower?Math.floor(variation(seed)*count):tile>=8&&tile<11&&j!==2?
+      const col=tower?Math.floor(variation(seed)*count):tile<4?
+        (j+Math.floor(variation(front+y)*3))%3:tile>=8&&tile<11&&j!==2?
         [0,1,3,4][Math.floor(variation(seed)*4)]:j
-      const source=tile<8?tile-tile%2+Number(tile<4?metal>.53:variation(seed+21.73)>.48):tile
+      const source=tile<8?tile-tile%2+Number(tile<4?
+        .57*metal+.43*variation(seed+9.1)>.51:variation(seed+21.73)>.48):tile
       const intensity=tower?(.24+.77*variation(seed+35.53))*rowLight:
         tile<4?facade*(.41+.65*variation(seed+8.58)):tile<11?.49+.71*variation(seed):1
       for(const [a,b] of corners){
         const px=((j+a)/count-.5)*(w+(1-2*b)*taper),pz=(.5-b)*shift
         positions.push(x+px*v+pz*u,y+(.5-b)*h,z-px*u+pz*v)
         uvs.push((source%2*W+3+(W-6)*(col+a)/count)/2048,1-(Math.floor(source/2)*H+3+(H-6)*b)/2048)
-        const ao=b&&y<4?.58:1
+        const ao=b&&y<4?.58:tile<4&&!b?.75+.19*variation(seed+4):1
         const warmth=tower?(metal-.41)*.48:(tone-.38)*.25
         colors.push(intensity*ao*(1+warmth),intensity*ao,intensity*ao*(1-warmth))
       }

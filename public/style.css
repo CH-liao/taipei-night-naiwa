@@ -125,6 +125,30 @@ dialog:has(#map){width:min(94vw,76vh,760px)}
 #menu{background:linear-gradient(90deg,#040819e0,#0408199e 39%,#04081911 72%),linear-gradient(0deg,#0408198f,transparent 35%)}.entry{width:min(85vw,315px)}
 #top{gap:6px}#money{font-size:18px}#wanted{font-size:15px}#kit{font-size:14px}#prompt{bottom:28%}
 }
+#content summary{padding:9px 0;color:var(--mint);cursor:pointer;font-weight:700}
+#content details{border-top:1px solid var(--edge)}
+#rebind{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin-bottom:8px}
+#rebind button{font-size:13px;padding:7px}
+#purchaseInfo{position:sticky;bottom:0;background:#121e2e;color:var(--mint);padding:8px 12px;border-radius:5px}
+#deathNote{display:block;font-size:15px;font-style:normal;margin:5px 0 12px}
+#hud #reticle{background:var(--dot,white)}
+#hud #reticle.aimed{box-shadow:0 0 0 1px #232535,0 0 5px 2px var(--mint)}
+#hud #reticle:before{border-color:var(--dot,white)}
+#hud[data-cross=point] #reticle:before{display:none}
+#hud[data-cross=plus] #reticle:before{border:none;background:linear-gradient(var(--dot),var(--dot)) center / 100% 2px no-repeat,linear-gradient(var(--dot),var(--dot)) center / 2px 100% no-repeat}
+#hud.accessible{--mint:#45d9ff;--yellow:#ffbc3d}
+#hud.accessible #left{background:#58cafa}
+#hud.accessible .loss{color:#ffbd49}
+#hud.accessible .loss.shield{color:#75d8ff}
+#hud.accessible .tag.mate{border:2px dashed var(--mint);color:var(--mint)}
+#hud.silentText :is(.loss,#injury,#remaining){display:none}
+#hud :is(#radar,#top,#kit,#account,#messages){scale:var(--ui,1)}
+#hud #top{transform-origin:top left}
+#hud :is(#account,#messages){transform-origin:top right}
+#hud #radar{transform-origin:bottom left}
+#hud #kit{transform-origin:bottom right}
+@media(max-width:840px){#hud #profile{max-width:8.2rem;overflow:hidden;display:inline-block;text-overflow:ellipsis;vertical-align:middle}}
+
 #clock,#routeBar,#alert{position:absolute;left:3%;top:calc(4% + 49px);font-size:12px;font-weight:600;letter-spacing:.03em;background:#0b142acc;border-radius:6px;padding:6px 9px}
 #clock{color:#b8ede3}
 #routeBar{display:flex;align-items:center;top:calc(4% + 84px);color:#ffdb80;max-width:49%;font-size:14px}

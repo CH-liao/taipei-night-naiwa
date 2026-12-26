@@ -2,6 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { vehicleStats, craftStats, seatPose, carShell, vehiclePose, vehiclePerformance, doorAngle } from './rules.js'
 import { parked, bridgeHeight, flyoverX } from './map.js'
+import { curbHeight, tyreRadius } from './roadside.js'
 import { parts, section, finish, brakingPaint, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
 import { bodywork } from './bodywork.js'
 import { buildCraft, makeCraft } from './craft.js'
@@ -178,11 +179,90 @@ const fumes = new T.MeshBasicMaterial({color:0x232134,transparent:true,opacity:.
 const puff = new T.DodecahedronGeometry(.28)
 const flash = new T.MeshBasicMaterial({color:0xfff6dd})
 const glare = new T.MeshBasicMaterial({transparent:true,vertexColors:true,depthWrite:false,blending:T.AdditiveBlending})
-const beam = new T.PlaneGeometry(1,1,2,1)
-beam.setAttribute('color',new T.Float32BufferAttribute([
-  .5,.8,1,0, .5,.8,1,.45, .5,.8,1,0,
-  .5,.8,1,0, .5,.8,1,0, .5,.8,1,0
-],4))
+const farGlare=glare.clone()
+farGlare.color.setRGB(1.35,1.52,1.9)
+const beam = new T.PlaneGeometry(1,1,12,6)
+const lightColours=[]
+for(let row=0;row<=6;row++)for(let column=0;column<=12;column++){
+  const depth=row/6,spread=(column-6)/(1.85+4.15*depth)
+  const band=Math.max(0,1-spread*spread)
+  const strength=band*band*(1-depth)**1.2*(row===0?.12:.57)
+  lightColours.push(.58,.76,1,strength)
+}
+beam.setAttribute('color',new T.Float32BufferAttribute(lightColours,4))
+
+// Keep the emissive palette shared per paint. Turning the headlamps off
+// doesn't disable brake lamps or tint other cars using the same material.
+const unlit=new WeakMap()
+function dimLamps(source){
+  if(!unlit.has(source)){
+    const clone=source.clone(),map=source.emissiveMap.clone()
+    const image=source.emissiveMap.image,data=image.data.slice()
+    for(let i=5;i<=7;i++)data.fill(0,i*4,i*4+3)
+    map.source=new T.TextureSource({...image,data})
+    map.needsUpdate=true
+    clone.emissiveMap=map
+    unlit.set(source,clone)
+  }
+  return unlit.get(source)
+}
+const ledMaterial=new T.MeshBasicMaterial({toneMapped:false})
+const amberLight=new T.Color(0xffb120),reverseLight=new T.Color(0xf3fcff)
+const brakeLight=new T.Color(0xff1828),sparkLight=new T.Color(0xffde8b)
+
+function accessories(group,kind,shell){
+  const bike=kind==='bike',depth=vehicleStats[kind].d/2
+  const fy=bike?.784:shell.at(shell.nose).h-.078,ry=bike?.51:shell.at(shell.back).h-.156
+  const fx=bike?.173:shell.at(shell.nose).u*.836,rx=bike?.133:shell.at(shell.back).u*.79
+  const pose=new T.Object3D()
+  let lamps,count=0
+  function emit(x,y,z,w,h,d,color,t=0){
+    if(!lamps){
+      lamps=new T.InstancedMesh(box,ledMaterial,24)
+      lamps.name='vehicleSignals'
+      lamps.frustumCulled=false
+      group.add(lamps)
+    }
+    pose.position.set(x,y,z)
+    pose.rotation.set(t,0,t*.7)
+    pose.scale.set(w,h,d)
+    pose.updateMatrix()
+    lamps.setMatrixAt(count,pose.matrix)
+    lamps.setColorAt(count++,color)
+  }
+  function update(v,time,distance){
+    count=0
+    const power=v.ignition!==false
+    if(v.hp>0&&!v.sinking&&distance<86){
+      const phase=time%.78<.39
+      for(const side of sides){
+        const bit=side<0?1:2,signal=phase&&(v.blink&bit)
+        if(signal&&!(v.lightsBroken&bit))
+          emit(fx*side,fy,bike?.836:depth-.002,bike?.048:.154,bike?.125:.048,.026,amberLight)
+        if(v.lightsBroken&(bit<<2))continue
+        const z=bike?-.975:-depth-.007
+        if(signal)emit(rx*side,ry+.026,z,bike?.076:.178,.073,.027,amberLight)
+        if(power&&v.speed<-.25)emit(rx*.575*side,ry-.064,z,bike?.059:.14,.046,.027,reverseLight)
+        if(power&&v.braking>.1)emit(rx*.73*side,ry+.016,z,bike?.08:.176,.052,.032,brakeLight)
+      }
+      if(v.service>0&&distance<36){
+        const center=bike?-.51:depth-.49
+        for(let i=0;i<15;i++){
+          const age=(i*.614+1.25-v.service)%.43,a=i*2.4
+          emit((bike?.19:.55)*Math.sin(v.service*4)+Math.sin(a)*age,
+            fy+.21+age*(1.93+.75*Math.cos(a*7))-age*age*6.6,
+            center+Math.cos(a)*age,.012,.079-.128*age,.012,i%2?amberLight:sparkLight,a+.6*age)
+        }
+      }
+    }
+    if(lamps){
+      lamps.visible=count>0
+      lamps.count=count
+      if(count)lamps.instanceMatrix.needsUpdate=lamps.instanceColor.needsUpdate=true
+    }
+  }
+  return {update,dispose:()=>lamps?.dispose()}
+}
 
 // Keep the shared intact mesh until the first impact. Doors and the closed
 // frame share one private vertex stream so a dent moves with its door.
@@ -199,9 +279,9 @@ function coachDamage(model,doors,kind){
     }
     local=null
   }
-  const update=damage=>{
-    const key=damage?Math.round(damage.front*32)+Math.round(damage.rear*32)*64+
-      Math.round(damage.left*32)*4096+Math.round(damage.right*32)*262144:0
+  const update=(damage={},lights=0)=>{
+    const key=lights*16777216+(Math.round(damage.front*32)||0)+(Math.round(damage.rear*32)||0)*64+
+      (Math.round(damage.left*32)||0)*4096+(Math.round(damage.right*32)||0)*262144
     if(key===signature)return local??model
     signature=key
     if(!key){dispose();return model}
@@ -217,17 +297,24 @@ function coachDamage(model,doors,kind){
     const base=src.position.array,rgb=src.color.array,out=dst.position.array,color=dst.color.array
     for(let i=0;i<base.length;i+=3){
       const x=base[i],y=base[i+1],z=base[i+2]
-      const a=T.MathUtils.smoothstep(abs(z)/d,.29,.5)*(z>0?damage.front:damage.rear)
-      const b=T.MathUtils.smoothstep(abs(x)/w,.33,.5)*(x<0?damage.left:damage.right)
+      const a=T.MathUtils.smoothstep(abs(z)/d,.29,.5)*((z>0?damage.front:damage.rear)||0)
+      const b=T.MathUtils.smoothstep(abs(x)/w,.33,.5)*((x<0?damage.left:damage.right)||0)
       const h=1-T.MathUtils.smoothstep(y,belt-.11,belt+.04)
       const depth=Math.max(a,b)*h,crease=Math.sin(19*x+12*z+7*y)
       out[i]=x-Math.sign(x)*b*h*(.079+.023*crease)
       out[i+1]=y+depth*(.032+.047*crease)
       out[i+2]=z-Math.sign(z)*a*h*(.156+.038*crease)
+      const uv=i/3*2,slot=src.uv.array[uv]
+      const broken=slot>127 && abs(z)>.3*d && (lights & ((x<0?1:2)<<(z<0?2:0)))
+      dst.uv.array[uv]=broken?64:slot
       const shade=1-depth*(.61+.24*crease)
-      for(let j=i;j<i+3;j++)color[j]=rgb[j]*shade
+      // Bright scuffed primer and dark chipped enamel alternate along a
+      // shallow score. The marks follow doors through their hinge rotation.
+      const scrape=slot>25&&slot<51&&h>.5&&b>.035&&abs(Math.sin(34*y+1.24*z+.8*x))<.33
+      for(let j=i;j<i+3;j++)color[j]=broken?9:scrape?crease>0?137:31:rgb[j]*shade
+      if(scrape)dst.uv.array[uv]=12
     }
-    dst.position.needsUpdate=dst.color.needsUpdate=true
+    dst.position.needsUpdate=dst.color.needsUpdate=dst.uv.needsUpdate=true
     return local
   }
   return {update,dispose}
@@ -260,10 +347,11 @@ export function makeCar(kind, variant=0) {
   const showcase=!variant||(home?.kind===kind&&kind!=='bike'&&
     (parked.findIndex(p=>p.kind===kind)===variant||home.x>0&&home.x<41&&abs(home.z)<6))
   const tint = showcase?signature[kind]:paint[Math.abs(variant|0)%paint.length]
-  const metal = finish(kind==='patrol'?0x24429d:kind==='taxi'?0xffc214:tint)
+  let metal = finish(kind==='patrol'?0x24429d:kind==='taxi'?0xffc214:tint)
   const body = new T.Mesh(model.closedFrame,metal)
   const wheels = new T.InstancedMesh(wheel(model.rim),finish(0xffffff),model.axles.length)
   const mist = new T.Mesh(puff,fumes)
+  mist.name='engineSmoke'
   const wash = new T.Mesh(beam,glare)
   wash.name='headlightPool'
   wash.rotation.x = -Y
@@ -285,14 +373,38 @@ export function makeCar(kind, variant=0) {
     group.add(hinge)
     return {hinge, opened:-Infinity}
   })
+  let style=0,wing
+  function dress(code){
+    if(style===code||!vehicleStats[kind].performance)return
+    style=code
+    const coat=[tint,0xae1636,0x047369,0xfbefe4,0xff963a,0x333f63][code%6]
+    metal=finish(coat)
+    for(const {hinge} of doors)hinge.children[0].material=metal
+    wheels.geometry=wheel([model.rim,'mesh','turbine','rally'][Math.floor(code/6)%4])
+    if(code>=24&&!wing){
+      const {w,d}=vehicleStats[kind],z=-d*.424,y=kind==='rally'?1.24:1.08
+      const spoiler=parts()
+      spoiler.add(trim,0,y,z,w*.86,.045,.25,-.1)
+      for(const side of [-1,1]){
+        spoiler.add(trim,side*w*.23,y-.24,z+.03,.036,.47,.099,-.22)
+        spoiler.add(enamel,side*w*.43,y,z,.03,.16,.285)
+      }
+      wing=new T.Mesh(spoiler.finishMesh(),metal)
+      wing.name='touringWing'
+      group.add(wing)
+    }
+    if(wing){wing.visible=code>=24;wing.material=metal}
+  }
   const shell=glass&&carShell(kind)
+  const signals=accessories(group,kind,shell)
   const deformation=coachDamage(model,doors,kind)
   const windows=glass&&updateGlass(model,shell.panes,glass,doors)
   const fragments=glass&&shards(group,shell)
   if(fragments)group.userData.shatter=fragments.shatter
   const inverse=new T.Quaternion(),grade=new T.Quaternion(),orientation=new T.Euler(0,0,0,'YXZ')
-  let heading, spin=0,rearSpin=0,steering=0,lastPitch,lastLean
-  group.userData.update = (v,time,dt,distance,enterSeat=-1) => {
+  let heading, spin=0,rearSpin=0,steering=0,lastPitch,lastLean,lastSpring=0,lastPressure=0,lastLight
+  group.userData.update = (v,time,dt,distance,enterSeat=-1,serverTime=time) => {
+    dress(v.style||0)
     const speed = v.speed || 0
     const ratio = v.hp / vehicleStats[kind].hp
     const {pitch,lean,slopePitch,slopeLean}=vehiclePose(v.kind?v:{...v,kind})
@@ -304,19 +416,26 @@ export function makeCar(kind, variant=0) {
     const rotation=speed*dt/model.axles[0][1]
     spin=(spin+rotation)%(PI*2)
     rearSpin=(rearSpin+rotation*(1-(v.slip||0)*(v.braking||0)))%(PI*2)
-    const shape=deformation.update(v.damage)
+    const shape=deformation.update(v.damage,v.lightsBroken)
     const turnRate=v.mod||shape!==model?vehiclePerformance(v.kind?v:{...v,kind}).turn:vehicleStats[kind].turn
     const target=Number.isFinite(v.steer)?v.steer*turnRate*.285/(1+abs(speed)*.038):
       abs(speed)<.5?0:T.MathUtils.clamp(Math.sin(turn)*1.8/(speed*Math.max(dt,.001)),-.45,.45)
-    if(speed||steering!==target||pitch!==lastPitch||lean!==lastLean){
+    const spring=v.spring||0,pressure=v.punctures?v.pressure.reduce((a,b)=>a+b,0):0
+    const light=v.ignition===false||v.sinking?0:v.beam??1
+    const mask=v.lightsBroken&3,lightKey=light*4+mask
+    if(speed||steering!==target||pitch!==lastPitch||lean!==lastLean||spring!==lastSpring||pressure!==lastPressure||lastLight!==lightKey){
       steering = T.MathUtils.damp(steering,target,11,dt)
       if(abs(steering-target)<.0001)steering=target
       // Sprung body motion never drives a wheel through the road. Keep the
       // wheel frame aligned with the road grade while allowing scooter lean.
-      const suspended=!v.roll&&(pitch||lean)
+      const suspended=!v.roll&&!v.sinking&&(pitch||lean||spring)
       const ramp=suspended&&abs(v.x-flyoverX)<5.7&&abs(v.y-bridgeHeight(v.z))<.18
       // The projected light stays on the road while the sprung body tilts.
-      wash.position.set(0,.018,vehicleStats[kind].d/2+1.85)
+      const reach=light===2?13.8:6.4,offset=mask===1?.61:mask===2?-.61:0
+      wash.position.set(offset,.018-spring,vehicleStats[kind].d/2+reach*.5-.16)
+      wash.scale.set((bike?2.45:mask?3.3:5.54)*(light===2?1.17:1),reach,1)
+      wash.material=light===2?farGlare:glare
+      lastLight=lightKey
       wash.rotation.set(-Y,0,0)
       if(suspended){
         inverse.setFromEuler(orientation.set(pitch,0,lean)).invert()
@@ -327,8 +446,11 @@ export function makeCar(kind, variant=0) {
       }
       for(let i=0;i<model.axles.length;i++){
         const [x,y,z,w]=model.axles[i]
-        place.position.set(x,y,z)
-        place.scale.set(w,y,y)
+        const radius=tyreRadius(v,i,y)
+        const lift=v.y<=.3&&!v.roll&&!v.sinking?
+          curbHeight(v.x+Math.cos(heading)*x+Math.sin(heading)*z,v.z-Math.sin(heading)*x+Math.cos(heading)*z):0
+        place.position.set(x,radius+lift-spring,z)
+        place.scale.set(w*(1+.58*(1-radius/y)),radius,radius)
         place.rotation.set((x<0?-1:1)*(z>0?spin:rearSpin),(x<0?PI:0)+(z>0?steering:0),0,'YXZ')
         if(suspended){
           const p=place.position.applyQuaternion(grade)
@@ -346,9 +468,10 @@ export function makeCar(kind, variant=0) {
         wheels.setMatrixAt(i,place.matrix)
       }
       wheels.instanceMatrix.needsUpdate = true
-      lastPitch=pitch;lastLean=lean
+      lastPitch=pitch;lastLean=lean;lastSpring=spring;lastPressure=pressure
     }
-    body.material = ratio <= 0 ? scorch : v.braking>.1 ? brakingPaint(metal) : metal
+    const finish=v.braking>.1&&v.ignition!==false?brakingPaint(metal):metal
+    body.material = ratio <= 0 ? scorch : light?finish:dimLamps(finish)
     if (glass) {
       let open = false
       for (const [i,door] of doors.entries()) {
@@ -365,7 +488,7 @@ export function makeCar(kind, variant=0) {
           if(v.seats)door.occupant=occupant
           if(enterSeat===i)door.opened=time-.32
         }
-        door.hinge.rotation.y=v.roll||ratio<=0?0:doorAngle(.49-(time-door.opened),i)
+        door.hinge.rotation.y=v.roll||ratio<=0?0:doorAngle(.49-(time-door.opened),i,v)
         if(door.hinge.rotation.y)open=true
       }
       for (const {hinge} of doors) hinge.visible = open
@@ -374,17 +497,19 @@ export function makeCar(kind, variant=0) {
       fragments.update(time)
     }
     if (bike) body.geometry = shape.closedFrame
-    wash.visible = ratio > 0 && !v.roll && !!v.seats?.[0] && distance < 42
+    signals.update(v,serverTime,distance)
+    wash.visible = ratio > 0 && !v.roll && !!light && mask!==3 && !!v.seats?.[0] && distance < 42
     bar.visible = ratio > 0 && kind === 'patrol' && !!v.siren
     if (bar.visible) bar.position.set(Math.sin(time*21)>0 ? .36 : -.36,2,-.108)
-    mist.visible = ratio < .36 && distance < 52
+    const engine=v.damage?.front||0
+    mist.visible = !v.sinking && (ratio < .36 || engine>.43) && distance < 52
     if (mist.visible) {
       const t = (time*1.3 + variant*.127)%1
       mist.position.set(.1*Math.sin(time*7), (bike ? .57 : .87) + t*1.44, bike ? -.82 : 1.73)
-      mist.scale.setScalar((1+t)*(bike ? .49 : 1))
+      mist.scale.setScalar((1+t)*(bike ? .49 : 1)*(.61+.7*engine))
     }
   }
-  group.userData.dispose = () => {deformation.dispose();wheels.dispose();windows?.dispose();fragments?.dispose()}
+  group.userData.dispose = () => {signals.dispose();wing?.geometry.dispose();deformation.dispose();wheels.dispose();windows?.dispose();fragments?.dispose()}
   group.userData.update({speed:0,hp:vehicleStats[kind].hp},0,0,0)
   return group
 }

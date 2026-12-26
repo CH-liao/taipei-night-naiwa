@@ -8,6 +8,16 @@ function ease(x) {
 }
 const mix = (a, b, k) => a + (b - a) * k
 
+// A few centimetres of variation inside the same 46 cm walking clearance.
+// Seat and counter fixtures stay metric. Both mesh and hit ellipsoids use
+// this scale at the origin, without stretching the hands off their targets.
+export function frogBuild(s) {
+  if (s.role !== 'ped' || !s.variant || s.vehicle || s.action==='chair') return null
+  const i = s.variant % 6
+  return builds[i]
+}
+const builds = [null,[1.045,.978],[.971,1.027],[1.028,1.014],[.965,.989],[1.041,.993]]
+
 // Same joint targets drive the mesh and the server's collision volumes.
 export function frogPose(s) {
   const a = s.hp === 0 ? 'dead' : s.action
@@ -15,15 +25,24 @@ export function frogPose(s) {
   const chair = a === 'chair'
   const seated = chair || s.vehicle != null || a === 'drive' || a === 'ride'
   const bike = s.kind === 'bike' || (!s.kind && a === 'ride')
-  const steer = bike ? s.steer || 0 : 0
+  const steer = seated && !chair ? max(-1, min(1, s.steer || 0)) : 0
   const passenger = s.seat > 0 || (s.seat !== 0 && s.role === 'passenger')
-  const brace = seated && !chair && a !== 'enter' ? clamp(s.brace || 0) : 0
+  const brake = seated && !chair ? clamp(s.braking || 0) : 0
+  const brace = seated && !chair && a !== 'enter' ? clamp(max(s.brace || 0, (s.hit||0)/.36, a==='scared'?1:0)) : 0
   const door = passenger ? 1 : -1
   const entering = a === 'enter' ? 1 - ease(age / .38) : 0
   const exiting = a === 'exit' ? 1 - ease(age / .32) : 0
   const fast = a === 'run' || a === 'flee', jog = a === 'jog', back = a === 'back', lateral = a === 'sidestep'
   const walking = fast || jog || back || lateral || a === 'walk'
   const character = (s.variant || 0) % 5
+  const yawn = a==='yawn' ? ease(age/.44)*(1-ease((age-1.31)/.62)) : 0
+  const breathe = a==='recover' ? 1-ease(age/1.04) : 0
+  const wobble = a==='stumble' ? sin(clamp(age/.54)*PI)*sin(age*11) : 0
+  const stock = a==='stock' ? ease(age/.52)*(1-ease((age-1.28)/.43)) : 0
+  const concern = a==='check', chat = a==='chat'
+  const handFree = !seated && !['dead','stand','exit','enter','flee','hurt','scared','surprise','cover','stumble','brake'].includes(a)
+  const parcel = handFree && s.carry==='bag', drink = handFree && s.carry==='drink'
+  const umbrella = handFree && !!s.umbrella
   const rate = (fast ? 3.15 : jog ? 2.35 : 1.65) * (1 + character * .018)
   const phase = (t * rate) % 1
   const stride = walking ? sin(phase * 2 * PI) : 0
@@ -46,7 +65,8 @@ export function frogPose(s) {
   const lift = a === 'jump' ? .28 * sin(clamp(age / .5) * PI) : 0
   const hit = s.hit > 0 ? sin(clamp(s.hit / .36) ** 2 * Math.PI) : 0
   const impact = (s.impact || 0) - (s.yaw || 0)
-  const bounce = abs(stride) * (fast ? .049 : jog ? .037 : .027) * (1 + .05 * character)
+  const buckle = !seated && s.hitPart === 'leg' ? hit : 0
+  const bounce = abs(stride) * (fast ? .063 : jog ? .043 : .027) * (1 + .05 * character)
   const duck = seated ? .295 : squat + fall * .305
   const lean = chair ? .023 : seated ? (bike ? .14 : -.025) - (passenger ? .081 : 0) :
     fast ? .18 : jog ? .095 : a === 'point' ? .13 : a === 'laugh' ? -.23 :
@@ -55,19 +75,36 @@ export function frogPose(s) {
   const slant = a === 'chin' ? -.22 : a === 'tilt' ? .16 : stride * -.078
   const pose = {
     x: stride * .036 + (scared ? .012 * sin(t * 39) : 0) + door * (.31 * entering - .137 * exiting),
-    y: lift + bounce - duck + quake * .016 - entering * .09 + .004 * sin(t * 2.8),
+    y: lift + bounce - duck + quake * .016 - entering * .09 + .004 * sin(t * 2.8) - .111*buckle,
     z: chair ? .125 : -fall * .15 - (scared ? .06 : 0) - (seated && passenger ? .022 : 0),
     lean: lean + brace * (passenger ? .24 : .126) + .21 * (entering + exiting) - .19 * stop - fall * 1.57 + quake * .04 + hit * .31 * cos(impact),
-    tilt: slant - hit * .25 * sin(impact) - steer * .22,
+    tilt: slant - hit * .25 * sin(impact) + steer * (bike ? -.22 : .093),
     nod: laugh ? -.18 + quake * .07 : scared ? -.13 : keying ? .26 * keying : arms ? .055 : .029 * sin(t * 2.1) + brace * .21,
     roll: a === 'chin' ? -.28 : a === 'tilt' ? .26 : a === 'cheeks' ? .16 : .022 * sin(t * 2.7),
     turn: max(-.63, min(.63, (s.look || 0) + steer * .29 + .49 * keying + (seated && passenger ? .21 : 0) + (scared ? .36 * sin(age * 10) :
       !walking && !arms && !laugh ? .16 * sin(t * 1.4) : 0))),
-    belly: 1 + .014 * sin(t * 2.6) + quake * .05 + abs(stride) * .022,
+    belly: 1 + (.018 + breathe*.034) * sin(t * (2.41+.053*character) + 4.3*breathe) + quake * .05 + abs(stride) * .022,
     laugh: +laugh, scared: max(+scared,brace*.68), surprise: max(+surprise,brace), angry: +(angry || arms || warn || punch), hit, fall,
     smile: +(a === 'tilt' || a === 'cheer' || a === 'belly'), point: +point,
     trade: trade ? ease((age-.43)/.21) * (1 - ease((age-1.34)/.16)) : 0, arms: +arms,
-    jump: lift, sides: []
+    jump: lift, yawn, drink:+drink, bag:+parcel, umbrella:+umbrella, sides: []
+  }
+  pose.lean += brake*(passenger?.113:.074)+.071*abs(wobble)+stock*.24+breathe*.19
+  pose.nod += brake*.086-.26*yawn+.24*stock+.14*breathe+(concern?.33:0)+(chat?.105*sin(age*8):0)
+  pose.tilt += wobble*.33 + .116*stock
+  pose.y -= .091*abs(wobble)+.058*stock+(concern?.183:0)
+  if (s.intent==='hail') pose.turn = -.57
+  if (s.intent==='watch'||concern) pose.scared = max(pose.scared,.34)
+  if (chat) pose.smile = .8
+  if (stock) pose.trade = stock
+  if (a==='brake') {
+    pose.tilt -= .11*stop
+    pose.nod += .21*stop
+  }
+  if (s.hitPart === 'head') {
+    pose.nod += hit * .32 * cos(impact)
+    pose.roll -= hit * .39 * sin(impact)
+    pose.turn += hit * .19
   }
   for (const d of [-1, 1]) {
     // During stance, slide the local foot back at the same speed as the advancing body.
@@ -87,6 +124,15 @@ export function frogPose(s) {
     const knee = chair ? [d * .188, -.021, .45] : seated ? [d * (bike ? .285 : .18), .135, .304] :
       [d * (.169 + squat * .46), .235 + (foot[1] - .044) * .65 - squat * .26, .022 + forward * .56 + squat * .99]
     knee[0] += sideStep * .65
+    knee[2] += buckle * .105
+    if (concern) {
+      knee[2] += .175
+      foot[2] += .12*d
+    }
+    if (seated && !chair && !bike) {
+      foot[2] += passenger ? d*(.042+.012*sin(t*2.1)) : d*brake*.038
+      knee[2] += passenger ? d*.031 : d*brake*.024
+    }
     if (entering || exiting) {
       const step = entering || exiting
       knee[0] += door * (.19 * entering - .079 * exiting)
@@ -94,7 +140,7 @@ export function frogPose(s) {
       if (d === door) foot[2] -= step * .158
       else foot[1] += step * .098
     }
-    const angle = offGround * .32 - 1.42 * fall
+    const angle = offGround * .32 - 1.42 * fall - (seated&&!chair&&!bike ? (passenger?.042:d>0?.18*(1-brake):.15*brake) : 0)
     if (fall) {
       const ankle = torsoPoint(pose, [d * .195, .044, -.24])
       const thigh = torsoPoint(pose, [d * .214, .24, -.11])
@@ -120,6 +166,15 @@ export function frogPose(s) {
         palm = bike ? [.355, .701, .336] : [.168, .644, .416]
         pitch = bike ? .22 : .34
         yaw = bike ? -.35 : -1.26
+        if (!bike && d>0) {
+          const adjust = ease((sin(t*.93-.92)-.47)/.39)*(1-brake)
+          palm[0] += .061*adjust
+          palm[1] += .621*adjust
+          palm[2] -= .28*adjust
+          pitch -= 1.36*adjust
+          yaw += .96*adjust
+          elbow[1] += .149*adjust
+        }
         if (brace) {
           palm[0] = mix(palm[0], .206, brace)
           palm[1] = mix(palm[1], 1.145, brace)
@@ -129,7 +184,9 @@ export function frogPose(s) {
           elbow[1] += .083 * brace
         }
       } else {
-        const target = bike ? [d * .27, .64, .5] : [d * .18, .71, .45]
+        const wheel = -steer * min(.61, abs(s.speed||0)*.18)
+        const target = bike ? [d * .27, .64, .5] :
+          [d*.18*cos(wheel), .71+d*.18*sin(wheel)*cos(.361), .45+d*.18*sin(wheel)*sin(.361)]
         palm = toTorso(pose, target)
         palm[0] *= d
         pitch = -.1
@@ -142,6 +199,35 @@ export function frogPose(s) {
         palm[2] -= entering * .263
         pitch -= entering * .85
       }
+    } else if (d < 0 && umbrella) {
+      palm = [.317,1.013,.321]
+      elbow = [.404,.833,.249]
+      pitch = .05
+      grip = 1
+    } else if (d > 0 && (parcel || drink)) {
+      palm = drink ? [.286,.86+.018*sin(t*5),.415] : [.501,.669+.036*sin(t*6),.157]
+      elbow = [.425,.778,.212]
+      pitch = drink ? .04 : .63
+      grip = .91
+    } else if (a==='stock' && d>0) {
+      palm = [.451-.24*stock,.642+.32*stock,.236+.32*stock]
+      elbow = [.45,.78,.237+.12*stock]
+      pitch = .11
+      grip = .55*stock
+    } else if (a==='yawn') {
+      palm = d<0 ? [.485-.413*yawn,.584+.638*yawn,.126+.206*yawn] : [.506,.706+.795*yawn,.105]
+      elbow = d<0 ? [.424,.79+.172*yawn,.243] : [.433,.786+.425*yawn,.062]
+      pitch = 1.24-2.56*yawn
+    } else if (concern || chat) {
+      palm = [.291,.73+(chat?.299+.089*sin(t*7+d):.011),.451+(chat?.035*sin(t*6+d):.155)]
+      elbow = [.41,.803,.257]
+      pitch = chat?-.41:.24
+      yaw = -.456
+    } else if (a==='stumble'||a==='brake') {
+      const weight = abs(wobble) + stop
+      palm = [.48+.213*weight,.62+.35*weight+d*wobble*.19,.115+.124*weight]
+      elbow = [.422+.112*weight,.782+.145*weight,.104]
+      pitch = 1.2-.867*weight
     } else if (a === 'chin' && d > 0 || a === 'cheeks') {
       elbow = [.347, .856, .34]
       palm = [.203, 1.18, .203]
@@ -204,6 +290,11 @@ export function frogPose(s) {
     }
     elbow[0] *= d
     palm[0] *= d
+    if (s.hitPart === 'arm' && (!seated || passenger) && d * sin(impact) <= 0) {
+      elbow[0] += d * .073 * hit
+      palm[1] += .133 * hit
+      palm[2] -= .14 * hit
+    }
     pose.sides.push({ hip, knee, foot, elbow, palm, pitch, yaw: yaw * d, grip,
       ankle: angle, side: d })
   }
@@ -267,6 +358,15 @@ export function frogParts(state) {
     }
     add('arm', hand(0,.039), .086, .089, .086)
     if (p.point && d < 0) add('arm', hand(.038,.158), .033, .038, .063)
+  }
+  const build = frogBuild(state)
+  if (build) for (const b of parts) {
+    b.x *= build[0]
+    b.y *= build[1]
+    b.z *= build[0]
+    b.rx *= build[0]
+    b.ry *= build[1]
+    b.rz *= build[0]
   }
   return parts
 }

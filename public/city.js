@@ -2,7 +2,8 @@ import * as T from 'three'
 import { roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues } from './map.js'
 import { cityTime, signalAt, businessOpen } from './urban.js'
 import { buildRoads, shopLights, statusLamps } from './districts.js'
-import { climate, visibility, beacons } from './weather.js'
+import { climate, visibility, beacons, sheltered } from './weather.js'
+import { transportSigns, signalDisplay, updateDisplays, streetFurniture, roadSpray } from './streetscape.js'
 import { frontages } from './frontages.js'
 import { streetlights } from './streetlights.js'
 import { showroom, showroomLabels } from './showroom.js'
@@ -99,7 +100,7 @@ function signAtlas() {
       c.fillStyle=lightbox?'#5e5752':'#99918b';c.fillRect(x,y,3,3)
     }
     c.restore()
-    if (i>=16) continue
+    if (i>=12) continue
     c.save()
     c.translate(128 * i, 512)
     const blade=c.createLinearGradient(0,0,128,0)
@@ -242,6 +243,7 @@ function signAtlas() {
     }
   }
   showroomLabels(c)
+  transportSigns(c,font)
   return texture(c)
 }
 
@@ -286,6 +288,25 @@ function streetTiles(random) {
     }
   }
   grain(road, '#292d30')
+  // Saw cuts and a narrow utility trench. Keep a separate deterministic
+  // stream so repainting a street doesn't change building variations.
+  let repairSeed=71
+  const wear=()=>((repairSeed=Math.imul(1664525,repairSeed)+1013904223>>>0)/4294967296)
+  for(const [x,y,w,h] of [[136,374,19,227],[36,547,107,32],[228,624,79,103],[301,182,42,81]]){
+    road.beginPath()
+    for(const s of [0,1])for(let i=0;i<=14;i++){
+      const py=y+(s?14-i:i)*h/14+wear()*2.4
+      if(!i&&!s)road.moveTo(x,py)
+      else road.lineTo(x+s*w+wear()*3.6-1.8,py)
+    }
+    road.closePath()
+    road.fillStyle='#1012176a';road.fill()
+    road.lineWidth=1.73;road.strokeStyle='#100f13af';road.stroke()
+    for(let i=0;i<470;i++){
+      road.fillStyle=wear()>.5?'#9990801b':'#0b0a0c66'
+      road.fillRect(x+wear()*w,y+wear()*h,wear()*2.5,.7)
+    }
+  }
   for (const x of [66,124,237,295]) {
     const rubber = road.createLinearGradient(x-18,0,x+18,0)
     rubber.addColorStop(0,'#07091300')
@@ -329,16 +350,30 @@ function streetTiles(random) {
   for(const [x,y] of [[145,389],[253,703]]){
     for(const r of [17,15,13,11]){
       road.beginPath();road.arc(x,y,r,0,2*PI)
-      road.fillStyle=r===15||r===11?'#3f4054':'#101425';road.fill()
+      road.fillStyle=r===15||r===11?'#59564c':'#141616';road.fill()
     }
-    for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
-      if(i*i+j*j>6)continue
-      road.fillStyle='#1a1e33';road.fillRect(x+i*4,y+j*4,2,2)
+    road.save();road.translate(x,y)
+    for(let i=0;i<12;i++){
+      road.rotate(PI/6)
+      road.fillStyle='#1e2325';road.fillRect(-.91,5,2,6)
+      road.fillStyle='#ada391';road.fillRect(-1.3,6,.56,4)
+      if(i%3===0){
+        road.fillStyle='#12100f';road.fillRect(-1.3,13,2.6,2)
+      }
     }
+    road.restore()
+    road.fillStyle='#141210';road.font='bold 7px sans-serif';road.fillText('污',x-3.5,y+2.5)
   }
   for(let y=106;y<979;y+=226)for(const x of [6,367]){
-    road.fillStyle='#252838';road.fillRect(x,y,11,33)
-    for(let i=1;i<32;i+=3){road.fillStyle='#0b1321';road.fillRect(x+1,y+i,9,2)}
+    road.fillStyle='#0b0e13';road.fillRect(x-1,y-1,13,35)
+    road.fillStyle='#646359';road.fillRect(x,y,11,33)
+    for(let i=1;i<32;i+=3){road.fillStyle='#090b0e';road.fillRect(x+1,y+i,9,2)}
+    road.fillStyle='#6d6b63';road.fillRect(x+5,y,1,33)
+  }
+  for(let i=0;i<3800;i++){
+    const x=wear()*384,y=(i%2?0:1024)+(i%2?1:-1)*wear()*184
+    road.fillStyle=i%3?'#2121238a':'#393536c2'
+    road.fillRect(x,y,.64+wear()*2.1,.69+wear()*3)
   }
   for(let i=0;i<16000;i++){
     road.fillStyle=i%5?'#1016273b':'#badcff11'
@@ -362,6 +397,23 @@ function streetTiles(random) {
     }
     junction.fillStyle='#d9d9ef7a'
     for(let k=0;k<4;k++)junction.fillRect(13+k*61,83,23,2.7)
+    // Two-stage left turn pocket, distinct from the straight-ahead scooter
+    // box on the approach. The curved arrow points into the cross street.
+    junction.strokeStyle=junction.fillStyle='#c8c7b2c1'
+    junction.lineWidth=3.3;junction.strokeRect(12,10,119,64)
+    for(const x of [36,71]){
+      junction.beginPath();junction.arc(x,51,7.3,0,2*PI);junction.stroke()
+    }
+    junction.lineWidth=4.8
+    junction.beginPath();junction.moveTo(36,51)
+    for(const [x,y] of [[43,41],[61,41],[67,34],[71,51],[65,27],[59,27]])junction.lineTo(x,y)
+    junction.stroke();junction.fillRect(31,33,17,5)
+    junction.beginPath();junction.moveTo(116,60);junction.lineTo(116,46)
+    junction.arc(103,46,13,0,-quarter,true);junction.lineTo(93,33);junction.stroke()
+    junction.beginPath();junction.moveTo(84,33);junction.lineTo(99,23);junction.lineTo(99,43);junction.fill()
+    for(let i=0;i<155;i++){
+      junction.fillStyle='#201f1e85';junction.fillRect(11+wear()*120,10+wear()*66,2.9,1.8)
+    }
     for(const r of [14,54,94]){
       junction.fillStyle='#6d5b42';junction.fillRect(251,r,8,5)
       junction.fillStyle='#ecd178';junction.fillRect(252,r,6,2)
@@ -574,13 +626,28 @@ export function buildCity(scene, renderer) {
         bulb(coral,x,h+7.5,z,.21,.32,.21)
       }
     }
-    const rows=Math.ceil(h/13),size=h/rows
+    const low=h<18&&(x<0||variant<2)
+    const rows=low?Math.max(2,Math.round(h/3.6)):Math.ceil(h/13),size=h/rows
     for(let side=0;side<4;side++){
       const yaw=side*quarter
       const depth=(side%2?w:d)/2+.045
+      const width=side%2?d:w
+      const px=x+sin(yaw)*depth,pz=z+cos(yaw)*depth
       for(let row=0;row<rows;row++){
-        surface(6+(row+side)%2,x+sin(yaw)*depth,(row+.5)*size,z+cos(yaw)*depth,
-          (side%2?d:w)-.37,size-.39,yaw)
+        const tile=low?row?x<0?2:1:11:6+(row+side)%2
+        surface(tile,px,(row+.5)*size,pz,width-.37,size-(low?.15:.39),yaw)
+      }
+      if((side%2===0?z*cos(yaw):x*sin(yaw))<0){
+        if(!low&&variant===1) {
+          const a=width*.351
+          box(0x323e44,px+a*cos(yaw),h*.5,pz-a*sin(yaw),width*.124,h,.38,yaw)
+          box(0x31414c,px,h*.276,pz,width,.51,.39,yaw)
+        }else if(low){
+          box(0x453b34,px,h-.36,pz,width+.24,.43,.72,yaw)
+          box(0x363531,px,size,pz,width,.21,1.42,yaw)
+        }else if(variant===4){
+          for(const a of [-.33,0,.33])box(0x50585c,px+a*width*cos(yaw),h*.5,pz-a*width*sin(yaw),.62,h,.43,yaw)
+        }
       }
     }
   }
@@ -719,6 +786,11 @@ export function buildCity(scene, renderer) {
           detail(box,0x858481,px,y-.63,.27,.97,.57,.47)
           panel(X+px*v+.51*u,y-.63,Z-px*u+.51*v,.954,.554,yaw,1280,1664,128,128)
           detail(box,0x43463f,px,y-.96,.247,.88,.064,.47)
+          // Branch and drain elbow meet the service riser at the column.
+          const riser=width*Math.sign(px)*.458
+          detail(box,0x90897c,(riser+px)/2,y-.91,.126,Math.abs(px-riser),.051,.056)
+          detail(box,0x736e63,px,y-.85,.17,.061,.204,.17)
+          detail(box,0x4a4844,riser,y-.91,.113,.155,.136,.18)
         }
         const railing=!old&&side%2===0&&(row+variant)%3!==1
         detail(box,old?0xc48d6f:0x858077,0,y-size*.45,.26,width,.14,old?.36:railing?.83:.46)
@@ -726,6 +798,24 @@ export function buildCity(scene, renderer) {
           detail(box,variant%2?0x6d6964:0x4c5452,0,y-size*.45+.22,.65,width,.33,.081)
           detail(box,0x929690,0,y-size*.45+.72,.65,width,.055,.08)
           for(const x of [-.43,0,.43])detail(box,0x666961,width*x,y-size*.45+.51,.65,.054,.46,.08)
+          const a=width*((row+index)%2?.286:-.286)
+          if((row+index)%3===0){
+            // Clothes line in front of the windows. Vary the hanging length
+            // and the washed cotton colours while keeping the line level.
+            detail(box,0x524c41,a,y+.58,.52,2.47,.027,.027)
+            for(const s of [-1,1])detail(box,0x544f44,a+s*1.19,y+.56,.26,.043,.08,.52)
+            for(let j=0;j<4;j++){
+              const px=a+(j-1.5)*.534
+              const tone=[0x8b5040,0xd1bc98,0x57707a,0x40566d,0x748371][(index+row+j)%5]
+              const height=.49+.145*((j+row)%4)
+              detail(box,tone,px,y+.57-height/2,.535,.391,height,.054)
+              detail(box,j%2?tone:0xada393,px,y+.476,.551,j%2?.541:.401,.16,.069)
+            }
+          }else if(row<3){
+            for(let j=-3;j<=3;j++)detail(box,0x474c4b,a+j*.274,y+.05,.35,.028,1.69,.045)
+            for(const dy of [-.76,.02,.86])detail(box,0x676962,a,y+dy,.345,1.76,.047,.052)
+            detail(box,0x6f7169,a,y+.91,.19,1.83,.079,.396)
+          }
         }
       }
     }
@@ -949,7 +1039,7 @@ export function buildCity(scene, renderer) {
     bloom(color,x,3.45,z+4.48,13.4,3.11,1)
   }
 
-  const signals = []
+  const signals = [], displays=[]
   for (const x of roads) for (const z of roads) {
     junction(0xffffff,x,-.009,z,13,13,1,0,-quarter)
     for (const side of [1,-1]) {
@@ -969,6 +1059,7 @@ export function buildCity(scene, renderer) {
       box(0x636765,px,4.94,qz+1.65*side,.1,.1,3.3)
       box(0x191c2a,px,4.85,qz+3.2*side,.37,.43,1.12)
       box(0x191c2a,px,2.6,pz,.4,.58,.4)
+      signalDisplay(displays,panel,box,uvs,x,z,px,pz,side)
       // One red/amber/green head per incoming lane, plus a pedestrian
       // indicator at eye level for the all-red interval.
       signals.push({x,z,side,px,pz,qz})
@@ -1042,17 +1133,9 @@ export function buildCity(scene, renderer) {
     }
   }
   // Roadside bus stops, striped parking stalls, an open-air market and colonnades.
-  for (const [x,z] of [[-10,-24],[38,24],[58,72],[-10,78]]) {
-    box(0x28445a, x, 2.77, z, 1.65,.19,5.4)
-    for (const side of [-1,1]) box(0x203946,x,1.38,z+side*2.5,.13,2.76,.13)
-    sign(19, x-0.84, 2.51, z, 4, .65, -quarter)
-    sign(19, x+0.84, 2.51, z, 4, .65, quarter)
-    bulb(aqua,x-.81,2.06,z,.05,.07,5.4)
-  }
+  streetFurniture({box,bulb,pool,sign,panel,disk})
   for (let x = 60; x <= 68; x+=4) box(0xb0b0cc,x,-.015,-33,.08,.04,5.5)
   box(0xa8afc9, 64, -.015, -35.75, 8, .04, .08)
-  for (let x = 22.5; x < 31; x+=3) box(0xa5abc7,x,-.014,-5.3,.065,.03,2)
-  box(0xabb1cc,26,-.014,-4.3,9,.03,.06)
   for (const {canopy, pillars} of arcades) {
     const {x, z, w, d, h, base} = canopy
     box(0x343331,x,base+h/2,z,w,h,d)
@@ -1067,15 +1150,15 @@ export function buildCity(scene, renderer) {
       bulb(old?0xf7ba73:0xe1f7ff,px+.2,base-.035,z,.083,.033,2.71)
       if(j%2===0){
         pool(old?gold:0x98ddfc,px+.27,z,4.9,4.2)
-        box(0x3c2d38,px,2.44,z-1.97,.031,.67,.031)
-        paperLantern(px,2.23,z-1.97,.79)
+        box(0x3c2d38,px,base-.31,z-1.97,.031,.67,.031)
+        paperLantern(px,base-.66,z-1.97,.79)
       }
     }
     for (const p of pillars) {
       box(old?0x844331:0x79766d,p.x,p.h/2,p.z,p.w,p.h,p.d)
       box(0x42323a,p.x,.174,p.z,.4,.349,.4)
-      box(old?0xb07452:0x687590,p.x,2.77,p.z,.61,.21,.42)
-      for(const s of [-1,1])box(old?0x8e583d:0x424b62,p.x+s*.42,2.57,p.z,.84,.1,.15,0,0,s*.65)
+      box(old?0xb07452:0x687590,p.x,base-.12,p.z,.61,.21,.42)
+      for(const s of [-1,1])box(old?0x8e583d:0x424b62,p.x+s*.42,base-.32,p.z,.84,.1,.15,0,0,s*.65)
       box(old?0x996342:0x444b44,p.x,1.54,p.z-.17,.032,2.11,.027)
       for(const y of [.47,2.28])box(0x625a47,p.x,y,p.z,.349,.053,.36)
     }
@@ -1221,9 +1304,17 @@ export function buildCity(scene, renderer) {
   labels.anisotropy = anisotropy
   const lettering=new T.Mesh(signsGeo,new T.MeshBasicMaterial({map:labels}))
   lettering.name='city-labels'
+  lettering.userData.displays=displays
+  signsGeo.attributes.uv.setUsage(T.DynamicDrawUsage)
   scene.add(lettering)
   architecture.finish(scene,anisotropy,weather)
-  scene.add(rainReflections(reflectionPos,reflectionUV,labels,waterNoise))
+  const reflections=rainReflections(reflectionPos,reflectionUV,labels,waterNoise)
+  reflections.material.uniforms.rainfall=weather.rain
+  reflections.material.uniforms.skyLight=weather.ambient
+  reflections.material.uniforms.clock=water.material.uniforms.clock
+  weather.clock=water.material.uniforms.clock
+  const splash=roadSpray(scene)
+  scene.add(reflections)
   const color = new T.Color()
   const select=[]
   for (const {geometry, material, entries} of batches) {
@@ -1257,12 +1348,14 @@ export function buildCity(scene, renderer) {
     sky.position.copy(camera.position)
     water.material.uniforms.clock.value=time
     updateWeather(time,camera,cityTime(seconds))
+    splash(time,camera.position,state,weather.rain.value,sheltered)
+    lettering.material.color.setScalar(1.05-.32*weather.ambient.value+.04*weather.rain.value)
     camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     for(const cull of select)cull(frustum,camera.position)
     if(seconds>=last&&seconds<until)return
     last=seconds
-    until=(Math.floor(seconds/30)+1)*30
+    until=updateDisplays(displays,signsGeo.attributes.uv,seconds,(Math.floor(seconds/30)+1)*30)
     index=0
     for(const {x,z,px,pz,qz,side} of signals){
       const phase=signalAt(seconds,x,z)

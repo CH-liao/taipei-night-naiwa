@@ -245,11 +245,36 @@ export function ground(x, z, oldY = 0) {
 }
 export const piers = [-59, -37, -12, 12, 37, 59].map(z => wall(flyoverX, z, 2.5, 1.8, 5.55))
 wall(flyoverX, 0, 11.4, 118, .64, 4.96)
+// Fixed rail lamps are mounted on the deck, never on the street below it.
+// Match both the shaft and the arm of the fixtures in city.js.
+for(let z=-84;z<92;z+=14){
+  const base=bridgeHeight(z),x=flyoverX-5.58
+  const id='bridge-lamp-'+z
+  wall(x,z,.11,.11,5.1,base).post=id
+  wall(x,z,1.35,.35,.1,base+5.05).post=id
+}
 export const skywalk = wall(54, -31, 34, 3, 3.2, 6.74)
-export const arcades = [-24,24].map(x => ({
-  canopy: wall(x, 9.06, 26, 3.91, .25, 2.89),
-  pillars: [-11,-6,6,11].map(dx => wall(x+dx,7.32,.32,.32,3))
-}))
+export const arcades = [-24,24].map(x => {
+  const clearance=x<0?3.16:2.89
+  return {
+    canopy:wall(x,9.06,26,3.91,.25,clearance),
+    pillars:[-11,-6,6,11].map(dx=>wall(x+dx,7.32,.32,.32,clearance+.11))
+  }
+})
+// Keep the bus stops on the building side of the through footpath, with
+// open fronts and two exits. Every solid has the same footprint as the model.
+export const busStops=[[-10,-24],[38,24],[58,72],[-10,78]].map(([x,z])=>{
+  const back=Math.sign(x-48*Math.round(x/48))
+  return {x,z,back,roof:wall(x,z,1.65,5.4,.19,2.675),
+    posts:[-1,1].map(side=>wall(x,z+side*2.5,.13,.13,2.76)),
+    seat:wall(x+back*.36,z,.49,2.63,.435),
+    screen:wall(x+back*.67,z,.08,4.81,2.09)}
+})
+// Recessed counters leave at least 2.64 metres between the stall edges.
+export const marketRows=[-24,24].flatMap(x=>[16.75,31.2].map(z=>({
+  x,z,roof:wall(x,z,4,5.4,.49,2.7),
+  counters:[-1,1].map(side=>wall(x+side*1.66,z,.68,4.5,.84))
+})))
 for (const x of [flyoverX - 5.6, flyoverX + 5.6]) {
   wall(x, 0, .3, 122, 1.55, 4.95)
   for (const side of [-1, 1]) {
@@ -298,6 +323,12 @@ export const nearbyWalls = (x, z, r = 0) => r > margin ? walls : wallCells.get(c
 export const poles = []
 const poleCells = new Map()
 function addPole(kind, x, z, yaw) {
+  // Keep lamp bases clear of the river footpath, ramp mouths and arcade doors.
+  if(kind==='lamp'){
+    if(x===-89.14)x=-89.65
+    if(x===-72&&z< -89)x=-67
+    if(Math.abs(x)===24&&Math.abs(z)<45)x+=x<0&&z===6.86?1.48:2.6
+  }
   const pole = { id: (kind === 'lamp' ? 'l' : 'u') + poles.length, kind, x, y: 0, z, yaw }
   poles.push(pole)
   for (let i = Math.floor((x - margin) / cellSize); i <= (x + margin) / cellSize; i++) {

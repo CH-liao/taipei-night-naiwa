@@ -2,6 +2,16 @@
 import {garage} from '../public/map.js'
 
 export function stage(w,p){
+  if(p.name==='補給驗收'){
+    Object.assign(p,{x:31,z:-12.45,yaw:Math.PI})
+    w.give(p,2,{ammo:12,reserve:71})
+  }
+  if(p.name==='維修驗收'){
+    const v=w.vehicles.find(v=>v.kind==='apex'&&!v.seats.some(Boolean))
+    Object.assign(v,{hp:125,punctures:1,pressure:[.22,1,1,1],broken:1})
+    w.board(p,v,0,true)
+  }
+  if(p.name==='個人車庫')Object.assign(p,{garage:['sport'],completed:2})
   if(p.name==='車行驗收')Object.assign(p,{x:24,z:-75,yaw:Math.PI})
   if(p.name==='展示驗收')Object.assign(p,{x:24,z:garage.door.z-2,yaw:Math.PI})
   if(p.name==='輪盤驗收')for(const k of [1,3,4,5,6,7,8,2])w.give(p,k)

@@ -43,7 +43,7 @@
   <div id="damage"></div><div id="injury"></div>
   <div id="focusHint"></div><div id="prompt"></div><div id="banner" role="status"></div>
   <div id="loadout" hidden></div>
-  <section id="down" role="status" hidden><div><small>生命歸零</small><strong>你已倒地</strong><span>同房重生　<b id="revive">4</b> 秒</span><div class="wait"><i id="recovery"></i></div></div></section><div id="finish"></div>
+  <section id="down" role="status" hidden><div><small id="downCause">生命歸零</small><strong id="downTitle">你已倒地</strong><em id="deathNote"></em><span>同房重生　<b id="revive">4</b> 秒</span><div class="wait"><i id="recovery"></i></div></div></section><div id="finish"></div>
 </section>
 <dialog id="panel" aria-labelledby="heading"><div class="dialoghead"><h2 id="heading"></h2><button id="close" class="icon" aria-label="關閉">×</button></div><div id="content"></div></dialog>
 <template id="pauseMenu">
@@ -63,13 +63,52 @@
   <label>畫質<select data-setting="quality"><option value="low">流暢</option><option value="mid">標準</option><option value="high">細緻</option></select></label>
   <label>滑鼠靈敏度<input type="range" min="1" max="10" data-setting="sensitivity"></label>
   <label>減少鏡頭晃動<input type="checkbox" data-setting="steady"></label>
+  <details><summary>視角與靈敏度</summary>
+  <label>行駛跟隨<select data-setting="follow"><option value="hold">手動轉向後暫停</option><option value="off">關閉</option><option value="delay">閒置後跟隨</option></select></label>
+  <label>跟隨延遲 0–5 秒<input type="range" min="0" max="5" step=".25" data-setting="delay"></label>
+  <label>跟隨速度<input type="range" min="1" max="7" step=".5" data-setting="turnSpeed"></label>
+  <label>第一人稱 P<input type="checkbox" data-setting="firstPerson"></label>
+  <label>換肩 Z<select data-setting="shoulder"><option value="1">右肩</option><option value="-1">左肩</option></select></label>
+  <label>鏡距<input type="range" min=".65" max="1.4" step=".05" data-setting="distance"></label>
+  <label>視野 50–85°<input type="range" min="50" max="85" data-setting="fov"></label>
+  <label>水平靈敏度<input type="range" min=".1" max="2" step=".05" data-setting="horizontal"></label>
+  <label>垂直靈敏度<input type="range" min=".1" max="2" step=".05" data-setting="vertical"></label>
+  <label>腰射靈敏度<input type="range" min=".1" max="2" step=".05" data-setting="hip"></label>
+  <label>瞄準靈敏度<input type="range" min=".1" max="2" step=".05" data-setting="ads"></label>
+  <label>狙擊靈敏度<input type="range" min=".1" max="2" step=".05" data-setting="scope"></label>
+  <p>手動轉向會暫停預設跟隨，按 Home 回正。減少鏡頭晃動會停用自動跟隨。</p>
+  </details>
+  <details><summary>角色與顯示</summary>
+  <label>個人色<select data-setting="color"><option value="-1">房內配色</option><option value="0">薄荷綠</option><option value="1">珊瑚紅</option><option value="2">丁香紫</option><option value="3">琥珀黃</option><option value="4">鈷藍</option><option value="5">珍珠白</option><option value="6">桃紅</option><option value="7">草綠</option></select></label>
+  <label>頭部配件<select data-setting="outfit"><option value="0">原樣</option><option value="1">球帽</option><option value="2">耳機與風鏡</option></select></label>
+  <p>角色設定下次進房生效，每位玩家有獨立房內編號。</p>
+  <label>準星<select data-setting="cross"><option value="ring">圓環</option><option value="point">圓點</option><option value="plus">十字</option></select></label>
+  <label>準星顏色<input type="color" data-setting="reticle"></label>
+  <label>顯示傷害數字<input type="checkbox" data-setting="numbers"></label>
+  <label>色盲輔助<input type="checkbox" data-setting="contrast"></label>
+  <label>介面大小<input type="range" min=".8" max="1.3" step=".05" data-setting="ui"></label>
+  </details>
+  <details><summary>分項音量</summary>
+  <label>戰鬥<input type="range" min="0" max="100" data-setting="combat"></label>
+  <label>載具<input type="range" min="0" max="100" data-setting="motors"></label>
+  <label>城市與天候<input type="range" min="0" max="100" data-setting="outdoor"></label>
+  <label>介面與人物<input type="range" min="0" max="100" data-setting="voices"></label>
+  </details>
+  <details><summary>自訂按鍵</summary>
+  <p>點按功能後按新鍵，重複按鍵會交換。Tab、Esc 和數字保留。操作說明列出原始鍵位。</p>
+  <div id="rebind"></div>
+  <button id="restoreKeys">還原預設按鍵</button></details>
   <label>顯示效能資訊<input type="checkbox" data-setting="stats"></label>
   <div class="row"><button id="full">切換全螢幕</button><button id="settingsGuide">操作說明</button></div>
   <button class="wide" id="back">返回主選單</button>
 </template>
 <template id="guide">
   <dl><dt>W A S D</dt><dd>移動、駕駛</dd><dt>滑鼠移動</dt><dd>第一次點擊只接手視角，不攻擊。未鎖定時按住中鍵拖曳，或使用方向鍵。</dd><dt>左鍵 / 右鍵</dt><dd>攻擊 / 瞄準或格擋</dd><dt>Q / Alt</dt><dd>重擊 / 閃避</dd>
+  <dt>P / Z / H</dt><dd>切換人稱 / 換肩 / 車上按住後視</dd><dt>Home</dt><dd>視角回正，恢復行駛跟隨</dd>
   <dt>Shift / Ctrl</dt><dd>衝刺 / 蹲下</dd><dt>空白鍵</dt><dd>跳躍、翻越 / 手煞車</dd>
+  <dt>O / T / N</dt><dd>停穩啟停引擎 / 駐車煞車 / 鳴笛</dd>
+  <dt>L　,　.　/</dt><dd>車燈、左轉燈、右轉燈、雙閃。車行外側交車位按 B 維修享七五折。</dd>
+  <dt>K / U</dt><dd>接管空駕駛座 / 緊急離座與脫困。高空開傘，水上游泳，使用 WASD 控制方向。</dd>
   <dt>F / Shift + F</dt><dd>上下車、搭乘 / 搶駕駛座</dd><dt>V</dt><dd>停車後或靠近翻覆車輛時扶正</dd>
   <dt>E / G</dt><dd>撿取、商店 / 丟棄武器</dd><dt>R / 1–8</dt><dd>裝填 / 切換武器</dd><dt>Tab</dt><dd>按住開輪盤，移動滑鼠後放開切換。第 8 格用滾輪切換震爆球和手榴彈。</dd><dt>M / I</dt><dd>點地圖導航、分享測點及替代路線 / 複製邀請連結</dd><dt>J</dt><dd>委託、組隊、私人車庫、房主管理</dd><dt>B / C</dt><dd>停車維修 / 受飛彈威脅時施放干擾</dd><dt>Esc</dt><dd>遊戲選單、設定或儲存並退出至主選單</dd></dl>
   <h3>投擲物</h3>

@@ -68,7 +68,7 @@ export function parkedCraft(pos, i) {
     id: 'c' + i, kind, x, y: pos.y ?? ground(x, z), z, yaw,
     seats: Array(stat.seats).fill(null), hp: stat.hp, respawn: 0, broken: 0, grounded: true,
     speed: 0, spin: 0, lateral: 0, vy: 0, steer: 0, pitch: 0, bank: 0, roll: 0, rpm: 0,
-    target: null, lock: 0, cooldown: 0, assist:null,
+    target: null, lock: 0, cooldown: 0, assist:null, returning:false, gear:1,
     _: { home: pos, index: i, abandoned: 0, crash: 0 }
   }
 }
@@ -125,6 +125,50 @@ export function validLanding(v) {
   return v.x >= bounds.minX && v.x <= bounds.maxX && v.z >= bounds.minZ && v.z <= bounds.maxZ && !wet(v.x, v.z)
 }
 
+// Contact points are in the same local frame as the mesh and seat poses.
+// The jet's struts retract by .475 m. A banked wing or pitched fuselage
+// can reach the runway before any of the wheels, even with gear extended.
+const contactPoints={
+  jet:[
+    ['gear',0,0,2.183],['gear',-.765,0,-1.34],['gear',.765,0,-1.34],
+    ['wing',-3.284,.56,-1.36],['wing',3.284,.56,-1.36],
+    ['wing',-3.284,.56,-2.14],['wing',3.284,.56,-2.14],
+    ['belly',0,.31,2.38],['belly',0,.409,-3.84],['belly',0,.78,3.86]
+  ],
+  heli:[
+    ['skid',-1.025,0,-.757],['skid',1.025,0,-.757],['skid',-1.025,0,2.516],['skid',1.025,0,2.516],
+    ['belly',0,.23,.3],['belly',0,.52,3.34],['belly',0,1.34,-3.38]
+  ],
+  hoverbike:[
+    ['fan',-.466,.08,-.728],['fan',.466,.08,-.728],['fan',-.466,.08,.747],['fan',.466,.08,.747],
+    ['belly',0,.14,-.06],['belly',0,.26,-1.23]
+  ]
+}
+
+export function touchdown(v,sink){
+  const cp=cos(v.pitch),sp=sin(v.pitch),cb=cos(v.bank),sb=sin(v.bank)
+  const gear=v.kind==='jet'?v.gear??1:1
+  let low=Infinity,part,x,z
+  for(const [name,u,y,w] of contactPoints[v.kind]){
+    const vertical=cb*(y+(name==='gear'?.475*(1-gear):0))+sb*u
+    const height=cp*vertical+sp*w
+    if(height<low){
+      low=height
+      part=name
+      x=cb*u-sb*y
+      z=cp*w-sp*vertical
+    }
+  }
+  const exposed=part==='belly'||part==='wing'
+  const angle=max(0,abs(v.pitch)-.15)*3.2+max(0,abs(v.bank)-.11)*4.8
+  const severity=sink+angle+(exposed?4.1:0)+(1-gear)*2.4+abs(v.lateral)*.45
+  const landing=severity<=3.6?'buffer':severity<5.6?'scrape':
+    severity<9?'hard':severity<16.6?'heavy':'crash'
+  const loss=landing==='crash'?1:landing==='buffer'?0:min(.94,((severity-2.8)/14)**1.62)
+  return {x:v.x+x*cos(v.yaw)+z*sin(v.yaw),z:v.z+z*cos(v.yaw)-x*sin(v.yaw),
+    clearance:max(0,-low),gear,part,landing,damage:Math.ceil(craftStats[v.kind].hp*loss)}
+}
+
 // Sweep in increments below half a metre. A blocked horizontal step can
 // still climb free, and a blocked climb can fly back out under a bridge.
 export function navigate(v, input, dt, bodies, onImpact, onMove) {
@@ -138,9 +182,22 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
     v.x += vel.x * h
     v.z += vel.z * h
     contain(v,stat,boat?banks:airBounds)
+    let touch,sink
     if(boat)v.y=channel.y
     else {
-      const floor = validLanding(v) ? ground(v.x, v.z, prev.y) : 1
+      const runway=validLanding(v)
+      const floor = runway ? ground(v.x, v.z, prev.y) : 1
+      if(v.kind==='jet'){
+        const target=v.y-floor>2.5?0:1
+        v.gear=target+((v.gear??1)-target)*Math.exp(-6*h)
+        if(abs(target-v.gear)<.0001)v.gear=target
+      }
+      if(v.vy>0||v.grounded)v._.contact=false
+      if(runway&&!v.grounded&&!v._.contact&&v.vy<0&&v.y-floor<2.9){
+        sink=max(0,-v.vy+(floor-ground(prev.x,prev.z,prev.y))/h)
+        const probe=touchdown(v,sink)
+        if(v.y+v.vy*h<=floor+probe.clearance)touch={...probe,y:floor}
+      }
       v.y = clamp(v.y + v.vy * h, floor, airBounds.maxY - stat.height)
       if (v.y <= floor || v.y + stat.height >= airBounds.maxY) v.vy = 0
     }
@@ -162,6 +219,13 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
         v.spin = v.lateral = 0
         onImpact(speed, obstacle)
       }
+    }else if(touch){
+      v._.contact=true
+      // Cushion the remaining strut travel after the first point touches.
+      v.vy*=.35
+      v.lateral*=.42
+      v.speed*=1-min(.57,touch.damage/stat.hp*.8)
+      onImpact(sink,null,touch)
     }
     v.grounded = boat || validLanding(v) && v.y <= ground(v.x, v.z, v.y) + .005 && abs(v.vy) < .1
     if (v.hp && !onMove(prev)) break

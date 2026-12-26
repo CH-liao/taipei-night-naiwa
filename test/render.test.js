@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {traceDeck} from '../public/rules.js'
 import {poseTrack} from '../public/camera.js'
 import {objectModel,person} from '../public/people.js'
 import {warmFrogs,makeFrog} from '../public/frog.js'
@@ -11,7 +12,7 @@ test('early wall rejection exactly matches the full ray test for weapon, camera 
     const o={x:103*Math.cos(i*.32),z:105*Math.sin(i*.53),y:(i%17)*.4}
     const d={x:i%7?Math.sin(i*.2):0,z:i%13?Math.cos(i*.2):0,y:(i%8-4)*.1}
     const pad=i%2?.07:0
-    const brute=walls.reduce((m,w)=>Math.min(m,rayBox(o,d,w,pad)),Infinity)
+    const brute=walls.reduce((m,w)=>Math.min(m,rayBox(o,d,w,pad)),traceDeck(o,d,pad))
     assert.equal(traceWall(o,d,pad),brute)
   }
 })

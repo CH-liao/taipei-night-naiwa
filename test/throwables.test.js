@@ -187,7 +187,7 @@ for (const k of [7,8]) {
   })
 }
 
-test('death drops only remaining stock, disconnect cancels pending and already-spent projectiles without refunds',()=>{
+test('death drops remaining stock, disconnect cancels preparation but committed throws still explode once',()=>{
   const {w,p}=range(8)
   tick(w,24,{aim:true})
   const saved=w.disconnect(p.id)
@@ -199,11 +199,11 @@ test('death drops only remaining stock, disconnect cancels pending and already-s
   assert.equal(throwCount(p),2)
   assert.equal(w.projectiles.length,1)
   const after=w.disconnect(p.id)
-  assert.equal(w.projectiles.length,0)
+  assert.equal(w.projectiles.length,1)
   assert.equal(throwCount(after),2)
   w.restore(after)
   tick(w,70)
-  assert.equal(w.events.filter(e=>e.type==='boom').length,0)
+  assert.equal(w.events.filter(e=>e.type==='boom').length,1)
   tick(w,1,{fire:true})
   w.hurt(p,200,null,0)
   assert.equal(p.hp,0)
@@ -213,7 +213,32 @@ test('death drops only remaining stock, disconnect cancels pending and already-s
   tick(w,125)
   assert.equal(p.hp,100)
   assert.equal(throwCount(p,8),0)
-  assert.equal(w.events.filter(e=>e.type==='boom').length,1)
+  assert.equal(w.events.filter(e=>e.type==='boom').length,2)
+})
+
+for(const weapon of [7,8])for(const restore of [false,true])test(weapon+' committed throw finishes with credit '+(restore?'after reconnect':'without the owner'),()=>{
+  const {w,p}=range(weapon), q=w.add('q','乙')
+  Object.assign(q,{x:2,z:134,protect:0})
+  tick(w,1,{fire:true})
+  const id=w.projectiles[0].id
+  const saved=w.disconnect(p.id)
+  const visible=w.snapshot().projectiles[0]
+  assert.equal(visible.by,p.id)
+  assert.equal(visible.id,id)
+  assert.equal(visible._,undefined)
+  assert.equal(throwCount(saved),2)
+  tick(w,5)
+  if(restore)w.restore(saved)
+  tick(w,66)
+  assert.equal(w.projectiles.length,0)
+  assert.equal(q.hp,0)
+  assert.equal(w.events.filter(e=>e.type==='boom'&&e.projectile===id&&e.id===p.id).length,1)
+  assert.ok(w.events.some(e=>e.type==='bounce'&&e.projectile===id))
+  for(const type of ['hit','kill'])assert.equal(w.events.filter(e=>e.type===type&&e.id===q.id&&e.by===p.id).length,1)
+  if(!restore)w.restore(saved)
+  assert.ok(p.wanted>0)
+  assert.equal(throwCount(p),2)
+  assert.equal(w.players.get(p.id),p)
 })
 
 test('a moving throwable rebounds from vehicle panels or a standing player before ground contact',()=>{

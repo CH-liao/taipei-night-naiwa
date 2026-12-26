@@ -113,7 +113,11 @@ export function multiplayer(server,profiles){
           member={name,id:'p'+id().slice(0,12),token:id()}
           room.members.set(member.token,member)
           room.world.add(member.id,name)
-          profile?.restore(room.world.players.get(member.id))
+          const p=room.world.players.get(member.id)
+          const used=new Set([...room.members.values()].map(m=>m.number))
+          member.number=p.number=[1,2,3,4,5,6,7,8].find(n=>!used.has(n))
+          p.look=Number.isInteger(msg.look)&&msg.look>=0&&msg.look<24?msg.look:p.number-1+([1,2].includes(msg.outfit)?8*msg.outfit:0)
+          profile?.restore(p)
         }
         member.profile=profile
         member.ws=ws
@@ -132,7 +136,14 @@ export function multiplayer(server,profiles){
         room.world.input(member.id,msg)
         if(Number.isSafeInteger(msg.seq)&&msg.seq>0)room.world.players.get(member.id).ack=msg.seq
       }
-      if(msg.type==='act'&&++acts<=16)command(room,member.id,msg.action,msg.value)
+      if(msg.type==='act'&&++acts<=16){
+        if(msg.action==='buy'&&msg.order!==undefined){
+          if(!Number.isSafeInteger(msg.order)||msg.order<=(member.lastOrder??0))return
+          member.lastOrder=msg.order
+          room.world.players.get(member.id).order=msg.order
+        }
+        command(room,member.id,msg.action,msg.value)
+      }
       if(msg.type==='quit')await leave(ws,true)
     })
   })
@@ -151,6 +162,12 @@ export function multiplayer(server,profiles){
       }
       if(!r.host){
         if(now-r.emptySince>20000)rooms.delete(r.code)
+        else if(r.world.projectiles.length){
+          // Keep live fuses on the room clock, without replaying effects to a later visitor.
+          r.world.step(stepSeconds)
+          r.frame++
+          r.world.events.length=0
+        }
         continue
       }
       r.world.step(stepSeconds)
@@ -168,7 +185,10 @@ export function multiplayer(server,profiles){
         p.inventory=p.inventory.map(slot=>slot&&{...slot})
         if(p.garage)p.garage=[...p.garage]
       }
-      for(const fleet of [state.vehicles,state.craft])for(const v of fleet)v.seats=[...v.seats]
+      for(const fleet of [state.vehicles,state.craft])for(const v of fleet){
+        v.seats=[...v.seats]
+        if(v.pressure)v.pressure=[...v.pressure]
+      }
       const meta={type:'frame',host:r.host,locked:!!r.locked,now,online:Array.from(r.members.values()).filter(m=>m.ws).map(m=>m.id),tick:r.frame}
       const compact=(key,v)=>typeof v==='number'&&!Number.isInteger(v)?Math.round(v*1000)/1000:v
       const update=JSON.stringify({...meta,...delta(state,r.previous)},compact)

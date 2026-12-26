@@ -4,17 +4,63 @@ import {execFileSync} from 'node:child_process'
 import {createServer} from 'node:http'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {relative} from 'node:path'
+import {lookHeader,lookCases} from './look.js'
+const look=process.argv.includes('--look')
 const entry=process.argv.includes('--entry'),preview=process.argv.includes('--preview')
-const base=entry?'11f35fff':'499b3f7c'
+const base=look?'fb53be8f':entry?'11f35fff':'499b3f7c'
 const old=process.argv.includes('--before'),label=old?'before':'after'
 const port=Number(process.env.PACE_PORT)||(old?3058:3059),host='127.0.0.1:'+port
 const read=file=>old?execFileSync('git',['show',base+':'+file],{encoding:'utf8'}):readFileSync(file,'utf8')
+function lookHooks(file,text){
+  const insert=(key,body)=>{
+    if(!text.includes(key))throw Error(file+' missing local hook: '+key)
+    text=text.replace(key,body)
+  }
+  if(file==='network.js'){
+    text="import {stageLook} from './tools/look.js'\n"+text
+    insert('room.world.add(member.id,name)','stageLook(room.world,$&)')
+  }
+  if(file==='public/game.js'){
+    text="import {watchLook} from '../tools/look.js'\nimport {traceWall as lookWall} from './rules.js'\n"+text
+    const dragging=text.includes('const look=lookControl')?'look.drag':'drag'
+    const init="const take=view.localTrace=watchLook({canvas,nick,view,traceWall:lookWall,label:'"+label+"',get:()=>({me,state,keys,drag:"+dragging+",control:cameraControl,acquiring,panel,wheel})})"
+    insert('let last=performance.now()',init+'\n$&')
+    insert('prediction(view.pos)','prediction(view.pos,()=>view.localTrace)')
+    insert('movement.receive(me,state,performance.now(),reset)','take.receive(reset);$&')
+    insert('function frame(ms){','$&take.before(ms)')
+    insert('scene.render(ms/1000,dt,state,me,view)','$&;take.after(ms,dt)')
+    if(!text.includes('view.turnSource')&&!text.includes("from './look.js'")){
+      insert('if(spawn){view.yaw','if(spawn){view.turnSource=5;view.yaw')
+      insert('if(seat){view.yaw','if(seat){view.turnSource=5;view.yaw')
+      insert('view.yaw-=e.movementX','view.turnSource=1;$&')
+      insert('if(turn){view.yaw','if(turn){view.turnSource=2;view.yaw')
+      insert('view.pitch=max(-1.18,min(.97,view.pitch+',"if(held('ArrowUp')||held('ArrowDown'))view.turnSource=2;$&")
+      insert('view.yaw+=Math.atan2','view.turnSource=3;$&')
+      insert('take.after(ms,dt)','$&;view.turnSource=0')
+    }
+  }
+  if(file==='public/view.js'){
+    insert('camera.updateMatrixWorld()','$&;view.localTrace?.cameraFrame(camera,pos,rig,rig.range)')
+    insert('renderer.render(scene,camera)','$&;view.localTrace?.rendered(renderer)')
+  }
+  if(file==='public/motion.js'){
+    // Sample actual reconciliation deltas, excluding intentional walking.
+    insert('if(dx||dz){','const oldX=pos.x,oldZ=pos.z; $&')
+    insert('advance(pos,active?', 'localTrace()?.correction(pos.x-oldX,0,pos.z-oldZ); $&')
+    insert('if(vertical&&!jump){','const oldY=pos.y; $&')
+    insert('    vertical=null','    localTrace()?.correction(0,pos.y-oldY,0)\n    vertical=null')
+    insert('export function prediction(pos){','export function prediction(pos,localTrace){')
+    insert('Object.assign(pos,target)','localTrace()?.correction(target.x-pos.x,target.y-pos.y,target.z-pos.z);$&')
+  }
+  return text
+}
 const plugins=[{name:'course',setup(b){
   b.onResolve({filter:/^ws$/},()=>({path:import.meta.resolve('ws'),external:true}))
   b.onLoad({filter:/\.js$/},({path})=>{
     const file=relative(process.cwd(),path).replaceAll('\\','/')
-    if(file.startsWith('node_modules/'))return
+    if(file.startsWith('node_modules/')||look&&file==='tools/look.js')return
     let contents=read(file)
+    if(look)return {contents:lookHooks(file,contents),loader:'js'}
     if(preview){
       if(file==='public/game.js')contents+='\n'+readFileSync('tools/wheel-check.js','utf8')
       if(file==='network.js')contents="import {stage} from './tools/scenes.js'\n"+contents.replace('room.world.add(member.id,name)','stage(room.world,room.world.add(member.id,name))')
@@ -59,10 +105,29 @@ const bundle=async(entry,platform)=>(await build({entryPoints:[entry],bundle:tru
 const {multiplayer}=await import('data:text/javascript;base64,'+Buffer.from(await bundle('network.js','node')).toString('base64'))
 const pages={'/':read('public/index.html'),'/style.css':read('public/style.css'),'/game.js':await bundle('public/game.js','browser'),'/healthz':'{"ok":true}'}
 if(process.argv.includes('--check')){console.log('Built '+label);process.exit(0)}
-const dir=process.env.ROUND_G?'evidence/review-g':process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
+const dir=look||process.env.ROUND_H?'evidence/review-h':process.env.ROUND_G?'evidence/review-g':process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
 mkdirSync(dir,{recursive:true})
 const server=createServer((req,res)=>{
-  if(req.headers.host===host&&req.method==='POST'&&req.headers.origin==='http://'+host&&/^\/run[1-9][0-9]?$/.test(req.url)){
+  const local=req.headers.host===host&&req.method==='POST'&&req.headers.origin==='http://'+host
+  const capture=look&&local&&/^\/look-([a-z]+)-([1-9][0-9]{0,3})$/.exec(req.url)
+  if(capture&&lookCases.includes(capture[1])){
+    let csv=''
+    req.on('data',b=>{csv+=b;if(csv.length>8e6)req.destroy()})
+    req.on('end',()=>{
+      if(!csv.startsWith(lookHeader+'\n')||!/^[-a-zA-Z0-9_@:|,.\n]+$/.test(csv)||
+          csv.trim().split('\n').some(line=>line.split(',').length!==lookHeader.split(',').length)){
+        res.writeHead(400);res.end();return
+      }
+      for(let run=Number(capture[2]);run<=9999;run++){
+        const name='look-'+label+'-'+capture[1]+'-'+run+'.csv'
+        try{writeFileSync(dir+'/'+name,csv,{flag:'wx'});res.end(name);return}
+        catch(error){if(error.code!=='EEXIST'){res.writeHead(500);res.end();return}}
+      }
+      res.writeHead(409);res.end()
+    })
+    return
+  }
+  if(!look&&local&&/^\/run[1-9][0-9]?$/.test(req.url)){
     let csv=''
     req.on('data',b=>{csv+=b;if(csv.length>1e6)req.destroy()})
     req.on('end',()=>{

@@ -183,3 +183,206 @@ test('remote jump follows the interpolated feet while the upper body shoots',()=
   }
   assert.ok(samples[5]>0&&samples[15]<0&&samples[16]===0)
 })
+
+const direction=({yaw,pitch})=>new Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
+const pixels=(p,q)=>Math.hypot(640*(p.x-q.x),360*(p.y-q.y))
+
+test('airport reference stays on the same bearing when changing hands, weapons, ADS, throwing, landing or respawning',()=>{
+  const {me,view,step,camera}=scene(0)
+  Object.assign(me,{z:127,yaw:Math.PI})
+  Object.assign(view,{yaw:Math.PI,pitch:-.09})
+  const ref=()=>new Vector3(0,1.5,71).project(camera)
+  step()
+  const start=ref(),axis=direction(view)
+  for(const weapon of [1,2,4,6,7,8,0]){
+    me.weapon=weapon
+    for(let frame=0;frame<20;frame++){
+      const rig=step()
+      close(rig.dir.distanceTo(axis),0)
+      close(camera.getWorldDirection(new Vector3()).distanceTo(axis),0)
+      assert.ok(pixels(ref(),start)<1)
+    }
+  }
+  let prior=ref(),maxChange=0
+  for(const [weapon,aim,action] of [
+    [2,true,'shoot'],[2,true,'reload'],[6,true,'idle'],[6,false,'reload'],[8,true,'prime'],
+    [8,false,'throw'],[7,true,'prime'],[7,false,'cancel'],[0,false,'hurt'],[1,false,'punch']
+  ]){
+    Object.assign(me,{weapon,action,crouch:action==='reload'})
+    view.aim=aim
+    for(let k=0;k<22;k++){
+      const t=k/30
+      me.y=action==='shoot'?Math.max(0,6.5*t-9.5*t*t):0
+      me.airborne=me.y>0
+      const rig=step(1/30)
+      // Remove intentional lens magnification before measuring screen drift.
+      const point=ref().multiplyScalar(Math.tan(camera.fov*Math.PI/360)/Math.tan(Math.PI/6))
+      maxChange=Math.max(maxChange,pixels(point,prior))
+      prior=point
+      close(camera.getWorldDirection(new Vector3()).distanceTo(axis),0)
+      close(rig.dir.distanceTo(axis),0)
+      assert.ok(Math.abs(rig.fov-camera.fov)<1e-9)
+    }
+  }
+  assert.ok(maxChange<9)
+  me.hp=0
+  me.crouch=true
+  step()
+  Object.assign(me,{hp:100,crouch:false,x:2,z:128,action:'idle'})
+  const respawn=step()
+  close(camera.getWorldDirection(new Vector3()).distanceTo(axis),0)
+  close(camera.position.x,me.x+1.02)
+  assert.ok(!respawn.hideSelf)
+})
+
+test('arcade walk at 4.5 m/s anticipates both columns without clipping or repeated visibility switches',()=>{
+  for(const hz of [30,60,120])for(const weapon of [0,2])for(const shoulder of [-1,1]){
+    const {me,view,step,camera}=scene(weapon)
+    Object.assign(view,{yaw:Math.PI,pitch:-.09,settings:{shoulder}})
+    me.z=6
+    let last,prior,peak=0,snap=0,transitions=0,hidden
+    for(let i=0;i<hz*2;i++){
+      me.x=10+i*4.5/hz
+      const {origin,range,hideSelf}=step(1/hz)
+      const point=new Vector3(16,1.6,-3.5).project(camera)
+      const arm=camera.position.clone().sub(origin)
+      assert.ok(cameraLimit(origin,arm.normalize(),[])>range)
+      if(last){
+        peak=Math.max(peak,last.distanceTo(camera.position))
+        snap=Math.max(snap,pixels(point,prior))
+        transitions+=Number(hideSelf!==hidden)
+      }
+      hidden=hideSelf
+      last=camera.position.clone()
+      prior=point
+    }
+    assert.ok(peak<.17*60/hz,'camera translation '+peak)
+    assert.ok(snap<9*60/hz,'reference motion '+snap)
+    assert.ok(transitions<=4)
+  }
+})
+
+test('both shoulders project hits on the same world ray, with lens limits, first-person sight and quick return',()=>{
+  for(const aspect of [16/9,390/844]){
+    const {camera,me,peer,view,step}=scene(2)
+    camera.aspect=aspect
+    const settings=view.settings={shoulder:1,distance:1,fov:60}
+    assert.equal(step().fov,60)
+    function settle(){
+      let rig
+      for(let i=0;i<36;i++)rig=step()
+      return rig
+    }
+    const right=camera.position.clone()
+    settings.shoulder=-1
+    let prev=right
+    for(let i=0;i<18;i++){
+      const {point,target,origin,dir}=step()
+      const hit=point.clone().unproject(camera)
+      close(hit.clone().sub(origin).normalize().distanceTo(dir),0)
+      assert.equal(target,peer)
+      assert.ok(Math.abs(point.x)<1&&Math.abs(point.y)<1)
+      assert.ok(camera.position.distanceTo(prev)<.25)
+      prev=camera.position.clone()
+    }
+    close(camera.position.x,-right.x)
+    settings.firstPerson=true
+    const eye=settle()
+    assert.ok(eye.hideSelf&&eye.firstPerson)
+    close(eye.range,0)
+    close(camera.position.distanceTo(eye.origin),0)
+    close(eye.point.x,0)
+    close(eye.point.y,0)
+    view.aim=true
+    me.weapon=6
+    close(settle().fov,23)
+    me.weapon=2
+    view.aim=false
+    Object.assign(settings,{firstPerson:false,distance:3,fov:150})
+    const far=settle()
+    close(far.fov,85)
+    close(camera.position.z,-3.45*1.4)
+    assert.ok(!far.hideSelf)
+    Object.assign(settings,{distance:-2,fov:3})
+    close(settle().fov,50)
+    close(camera.position.z,-3.45*.65)
+    view.rear=true
+    step()
+    close(camera.getWorldDirection(new Vector3()).z,1)
+  }
+})
+
+test('a door jamb, wall-hugging turns and a passing vehicle tail never let a wall through the camera ray',()=>{
+  const {camera,me,view,state,step}=scene(2)
+  view.yaw=Math.PI
+  view.pitch=-.09
+  for(const hz of [30,60,120]){
+    for(let i=0;i<hz*4;i++){
+      const t=i/hz
+      me.x=16+1.17*Math.sin(t*4)
+      me.z=-10.3-2.02*Math.sin(t*2)
+      view.yaw=Math.PI+2.9*Math.sin(t*6)
+      view.pitch=.69*Math.cos(t*4)
+      if(i%17===0)view.aim=!view.aim
+      const {origin,range}=step(1/hz)
+      const arm=camera.position.clone().sub(origin)
+      assert.ok(cameraLimit(origin,arm.normalize(),[])>range)
+      close(camera.position.distanceTo(origin),range)
+      close(camera.getWorldDirection(new Vector3()).distanceTo(direction(view)),0)
+    }
+  }
+  me.x=0;me.z=127;view.yaw=0;view.pitch=0;view.aim=false
+  for(let i=0;i<90;i++)step()
+  const rest=camera.position.clone(),v={...car(),z:124.7}
+  state.vehicles.set(v.id,v)
+  let was=false,swaps=0
+  for(let i=0;i<180;i++){
+    v.x=4*Math.cos(i*Math.PI/30)
+    const blocked=step().foreground.has(v.id)
+    swaps+=Number(was!==blocked)
+    was=blocked
+    close(rest.distanceTo(camera.position),0)
+  }
+  assert.equal(swaps,12)
+})
+
+test('driver and passenger can board, check behind from both views and exit through delayed snapshots',()=>{
+  for(const seat of [0,1]){
+    const camera=new PerspectiveCamera(60,16/9,.035,330),follow=followCamera(camera)
+    const v={...car(),z:120,speed:5},cars=new Map([[v.id,v]]),track=poseTrack()
+    const view={yaw:0,pitch:-.11,pos:{x:seat?2:-2,y:0,z:120},settings:{firstPerson:false}}
+    const me={hp:100,weapon:2},axis=direction(view)
+    let packet=0,prev,prevRear
+    for(let i=0;i<240;i++){
+      const t=i/60,arrival=packet/15+(packet%3===1?.023:0)
+      if(t>=arrival){
+        view.received=1000*arrival
+        view.tick=2*packet
+        v.z=120+packet*5/15
+        packet++
+      }
+      const frame=track(cars,t,view)
+      const seated=i>=18&&i<210
+      Object.assign(me,{seat,vehicle:seated?v.id:null})
+      view.settings.firstPerson=i>=97&&i<171
+      view.rear=i>=56&&i<76||i>=138&&i<154
+      if(i===210)view.pos.z=v.z
+      const pos=cameraAnchor(frame,me,view)
+      const rig=follow(pos,me,view,frame,1/60)
+      const dir=camera.getWorldDirection(new Vector3())
+      close(dir.z,view.rear?-axis.z:axis.z)
+      close(dir.y,axis.y)
+      if(i===125){
+        assert.ok(rig.firstPerson&&rig.hideSelf)
+        close(camera.position.x,pos.x)
+        close(camera.position.y,pos.y+1.06)
+      }
+      if(view.rear)assert.ok(camera.position.z>pos.z+4&&!rig.firstPerson)
+      if(prev&&prevRear===view.rear)assert.ok(camera.position.distanceTo(prev)<1.25)
+      prev=camera.position.clone()
+      prevRear=view.rear
+    }
+    assert.equal(view.rideYaw,undefined)
+    assert.ok(Math.abs(camera.position.z-(view.pos.z-axis.z*3.45))<1e-6)
+  }
+})

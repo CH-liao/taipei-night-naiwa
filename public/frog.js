@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { frogPose } from './shape.js'
+import { frogPose, frogBuild } from './shape.js'
+import { flyoverX, bridgeHeight } from './map.js'
 
 const { PI, sin, cos, abs, min, max } = Math
 const { smoothstep } = T.MathUtils
@@ -8,7 +9,7 @@ const navy = 0x203569, mint = 0x0fa491, armor = 0x30334a, steel = 0x182235
 const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: .76, side: T.FrontSide })
 const cache = new Map()
 const both = [-1, 1]
-const names = ['torso', 'belly', 'head', 'lip', 'jaw', 'teeth', 'tongue', 'tool', 'parcel']
+const names = ['torso', 'belly', 'head', 'lip', 'jaw', 'teeth', 'tongue', 'tool', 'parcel', 'drink', 'bag', 'umbrella']
 const digits = ['thumb', 'index', 'middle', 'ring']
 const pair = ['eye', 'pupil', 'lid', 'arm', 'elbow', 'wrist', 'hand', ...digits, 'hip', 'knee', 'ankle', 'foot']
 for (const d of both) for (const part of pair) names.push(part + d)
@@ -23,9 +24,10 @@ function model(costume, near) {
   const office = costume === 'office', vendor = costume === 'vendor'
   const passenger = costume === 'passenger', driver = costume === 'driver'
   const runner = costume === 'runner', tea = costume === 'tea'
-  const uniform = police || clerk || dealer || office || vendor || passenger || driver || runner || tea
+  const courier = costume === 'courier'
+  const uniform = police || clerk || dealer || office || vendor || passenger || driver || runner || tea || courier
   const cloth = office ? 0xbddaf3 : clerk ? mint : dealer || costume === 'swat' ? armor :
-    vendor ? 0xbd4735 : tea ? 0x24504d : passenger ? 0x8e629b : driver ? 0x23658f : runner ? 0xef6650 : navy
+    courier ? 0x0f978d : vendor ? 0xbd4735 : tea ? 0x24504d : passenger ? 0x8e629b : driver ? 0x23658f : runner ? 0xef6650 : navy
   const pos = [], col = [], joints = [], weights = [], indices = []
   const dye = new T.Color()
   function vertex(x, y, z, color, a, b = a, w = 0) {
@@ -176,6 +178,41 @@ function model(costume, near) {
     }
   }
 
+  if (courier) {
+    disc('head',cloth,1.499,.044,.157,.206,.088)
+    orb('head',0x234243,0,1.474,.214,.165,.014,.111)
+    for (const d of both) box('torso',0xf1e6a3,d*.187,.971,.269,.041,.235,.026,-d*.32,d*.62)
+    box('torso',0x183c42,0,.859,-.369,.484,.47,.274)
+    box('torso',cloth,0,.874,-.392,.447,.402,.27)
+    box('torso',cream,0,.88,-.533,.247,.047,.014)
+  }
+  if (costume==='ped' || runner || office || tea || courier) {
+    // These accessories use the existing draw call. Separate bones keep the
+    // straw and umbrella upright as the wrist grips and the fingers curl.
+    const color = tea?0x9a3d51:office?0x2663a3:courier?0x067773:runner?0xeb5944:0xe16a91
+    const cylinder=(bone,c,x,y,z,top,bottom,h)=>stamp(new T.CylinderGeometry(top,bottom,h,near?12:6),bone,c,x,y,z,1,1,1)
+    cylinder('drink',0xcb813d,0,.018,.057,.061,.049,.176)
+    cylinder('drink',0xf9d29b,0,.039,.057,.059,.054,.052)
+    cylinder('drink',cream,0,.109,.057,.066,.066,.014)
+    cylinder('drink',color,.014,.169,.072,.007,.007,.11)
+    if (near) for(let i=-1;i<=1;i++)orb('drink',ink,i*.026,-.042,.101-.007*abs(i),.011,.01,.012)
+    for (const d of both) box('bag',0xa76731,d*.042,-.08,.026,.015,.18,.016,d*.459)
+    box('bag',0xf5c369,0,-.244,.026,.245,.218,.162)
+    box('bag',color,0,-.244,.026,.249,.056,.166)
+    rings([[-.092,0],[.176,0],[.955,1],[1.018,1]],near?10:6,([y,f],u,v)=>
+      vertex(.012*u+.174*f,y,.012*v+.035-.192*f,steel,'umbrella'))
+    cylinder('umbrella',ink,0,-.044,.035,.021,.021,.14)
+    const steps=near?40:16
+    const canopy = [[.776,.565],[.887,.387],[.958,.19],[.989,.004]]
+    for(const rows of [canopy,[...canopy].reverse()]) {
+      let i=0
+      rings(rows,steps,([y,r],u,v)=>{
+        const rib = i++%(steps/8)===0
+        vertex(r*u+.174,y+(rib?.004:0),r*v-.157,rib?cream:color,'umbrella')
+      })
+    }
+    for(const d of both)box('umbrella',steel,.039*d,.755,.015,.012,.275,.012,d*.27)
+  }
   if (vendor) {
     // Folded work kerchief with knotted tails behind the crown.
     disc('head', 0xfff1ce, 1.512, .047, .145, .192, .071)
@@ -288,14 +325,14 @@ function blendPose(p, last, dt) {
 }
 
 export function* warmFrogs() {
-  for (const costume of ['office','dealer','rider','swat','cop','ped','clerk','driver','passenger','vendor','runner','tea']) {
+  for (const costume of ['office','dealer','rider','swat','cop','ped','clerk','driver','passenger','vendor','runner','tea','courier']) {
     for (const near of [false,true]) yield model(costume,near)
   }
 }
 
 export function makeFrog(role, variant = 0) {
   // Any future job falls back to the same milk-frog rig and proportions.
-  const costume = role === 'ped' && variant >= 12 ? variant >= 36 ? 'tea' : variant >= 24 ? 'runner' : 'office' :
+  const costume = role === 'ped' && variant >= 12 ? variant >= 48 ? 'courier' : variant >= 36 ? 'tea' : variant >= 24 ? 'runner' : 'office' :
     ['cop','swat','rider','clerk','dealer','driver','passenger','vendor'].includes(role) ? role : 'ped'
   const root = new T.Group()
   const mesh = new T.SkinnedMesh(model(costume, false), material)
@@ -309,7 +346,7 @@ export function makeFrog(role, variant = 0) {
   })
   const b = Object.fromEntries(bones.map(bone => [bone.name, bone]))
   mesh.add(b.torso)
-  b.torso.add(b.belly, b.head, b.tool, b.parcel)
+  b.torso.add(b.belly, b.head, b.tool, b.parcel, b.drink, b.bag, b.umbrella)
   b.head.add(b.lip, b.jaw, b.teeth, b.tongue)
   for (const d of both) {
     b.head.add(b['eye'+d], b['lid'+d])
@@ -334,11 +371,25 @@ export function makeFrog(role, variant = 0) {
     if (!near && elapsed >= 0 && elapsed < (distance > 43 ? .14 : .063) && s.action === previous && !s.hit) return
     stamp = time
     previous = s.action
-    const p = frogPose(s)
+    const p = frogPose(s), gaze = s.gaze ?? p.turn
+    const build = frogBuild(s)
+    if(build) mesh.scale.set(build[0],build[1],build[0])
+    else mesh.scale.setScalar(1)
     const seat = s.vehicle != null || s.action === 'chair'
     if (seat === riding && elapsed < .25) blendPose(p, last, near ? dt : elapsed)
     riding = seat
     last = p
+    mesh.quaternion.identity()
+    if (s.hp===0 && !seat && p.fall) {
+      const yaw = root.rotation.y
+      const turn = (s.impact ?? (yaw-PI))-yaw+PI
+      mesh.rotation.y = Math.atan2(sin(turn),cos(turn))*p.fall
+      const {x,y,z} = root.position
+      if (abs(x-flyoverX)<5.7 && abs(y-bridgeHeight(z))<.05) {
+        const slope = Math.atan2(bridgeHeight(z-.75)-bridgeHeight(z+.75),1.5)
+        mesh.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(upper.set(cos(yaw),0,sin(yaw)),slope*p.fall))
+      }
+    }
     const t = time + variant * 1.73 + (Number(s.id?.slice(1)) || 0) * .093
     pivot(b.torso, .66, p.lean, p.tilt)
     b.torso.position.x += p.x
@@ -348,7 +399,7 @@ export function makeFrog(role, variant = 0) {
     b.belly.scale.z = p.belly
     const blink = max(0, (cos(t * (1.82 + (variant % 12) * .032) + (variant % 5) * .063 * sin(t*.63)) - .984) / .016)
     const wince = min(1,max(p.hit*1.6,p.fall,p.scared*.65,p.angry))
-    const shut = min(1, max(p.laugh, p.hit * 1.8, p.fall * 2, blink))
+    const shut = min(1, max(p.laugh, p.hit * 1.8, p.fall * 2, blink, p.yawn*.94))
     for (const { hip, knee, foot, palm, elbow, pitch, yaw, ankle, grip, side: d } of p.sides) {
       limb(b['hip'+d], b['knee'+d], b['ankle'+d], hip, knee, foot)
       limb(b['arm'+d], b['elbow'+d], b['wrist'+d], [d * .282, .959, .039], elbow, palm)
@@ -373,14 +424,15 @@ export function makeFrog(role, variant = 0) {
       const size = (1 - shut) * (1 + .112 * p.scared + .158 * p.surprise)
       eye.scale.set(max(.001, size ** .35), max(.001, size - .33 * p.angry), max(.001, size))
       const glance = .003 * sin(t * 2.4) + .003 * Math.tanh(sin(t * .88 + d * .025) * 13)
-      pupil.position.set(-.003 * d + p.turn * .014 + glance, -.004 + .002 * cos(t * 1.35), .008)
+      pupil.position.set(-.003 * d + gaze * .017 + glance, -.004 + .002 * cos(t * 1.35), .008)
       lid.position.copy(eye.position)
       lid.rotation.copy(eye.rotation)
       lid.rotation.z += d * wince * .64
       lid.scale.setScalar(max(.001, shut))
     }
     const laugh = p.laugh * (.94 + .06 * sin(t * 15))
-    const gape = .144 * laugh + .088 * p.scared + .024 * p.surprise + .02 * p.angry + .023 * p.hit + .031 * p.trade
+    const gape = .144 * (laugh+p.yawn) + .088 * p.scared + .024 * p.surprise + .02 * p.angry + .023 * p.hit + .031 * p.trade +
+      (s.action==='chat'?.033*(1+sin(t*19)):0)
     const width = .64 + .36 * laugh - .26 * p.scared + .049 * p.smile
     const y = 1.285 + .024 * laugh + .016 * p.scared
     for (const lip of [b.lip, b.jaw]) {
@@ -392,12 +444,19 @@ export function makeFrog(role, variant = 0) {
     b.teeth.position.set(0, y - .009, .285)
     b.teeth.scale.setScalar(max(.001, laugh))
     b.tongue.position.set(0, y - gape + .019, .279)
-    b.tongue.scale.setScalar(max(.001, laugh))
+    b.tongue.scale.setScalar(max(.001, laugh, p.yawn*.59))
     b.tool.position.copy(b['hand-1'].position)
     b.tool.position.x += .025
     b.tool.scale.setScalar(max(.001, p.arms))
     b.parcel.position.copy(b.hand1.position)
     b.parcel.scale.setScalar(max(.001, p.trade))
+    for (const name of ['bag','drink','umbrella']) {
+      const object = b[name]
+      object.position.copy(name==='umbrella'?b['hand-1'].position:b.hand1.position)
+      object.scale.setScalar(max(.0001,p[name]))
+      object.quaternion.copy(b.torso.quaternion).invert()
+      if (name==='bag') object.rotateX(.116*sin(t*7.4))
+    }
   }
   root.userData.update({ action: 'idle', variant }, 0, 0, 99)
   return root

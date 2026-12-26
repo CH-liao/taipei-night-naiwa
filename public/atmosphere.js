@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {buildings,shops,arcades,piers,warehouse,benches,garage,airport,water as waterways,outskirts,venues} from './map.js'
+import {roofs} from './weather.js'
+import {buildings,shops,arcades,piers,warehouse,benches,garage,airport,water as waterways,outskirts,venues,busStops,marketRows} from './map.js'
 
 function surface(w,h) {
   const canvas=document.createElement('canvas')
@@ -89,10 +90,17 @@ export function streetLighting(noise) {
     glow(canopy.x+i*5,canopy.z,4,5,'245,187,116',.52)
   }
   glow(warehouse.x,warehouse.z,9,7,'234,149,84',.91)
+  for(const {x,z} of marketRows)glow(x,z,3.71,5.22,'255,182,101',.77)
+  for(const {x,z,back} of busStops)glow(x-back*.8,z,2.76,4.12,'184,213,220',.53)
   glow(62,-31,18,7,'177,210,232',.53)
   for(const b of [airport.terminal,...airport.hangars]){
     for(const sign of [-1,1])glow(b.x,b.z+sign*b.d/2,b.w*.78,8,'194,211,217',.65)
   }
+  // The RGB channels carry shop light. Reserve alpha for exposure to rain,
+  // so pavement beneath covered stalls and shelters stays free of drops.
+  c.globalCompositeOperation='destination-out'
+  c.fillStyle='rgba(0,0,0,.84)'
+  for(const {x,z,w,d} of roofs)c.fillRect(x-w/2,z-d/2,w,d)
   const field=new T.CanvasTexture(c.canvas)
   field.name='fixed-window-light'
   const rainfall={value:0},ambient={value:0}
@@ -103,6 +111,7 @@ export function streetLighting(noise) {
       shader.uniforms.cityGrain={value:noise}
       shader.uniforms.rainfall=rainfall
       shader.uniforms.skyLight=ambient
+      shader.uniforms.cityClock=apply.clock
       shader.vertexShader='varying vec3 vCityPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
         #include <project_vertex>
         vec4 cityVertex=vec4(transformed,1.);
@@ -116,6 +125,7 @@ export function streetLighting(noise) {
         uniform sampler2D cityGrain;
         uniform float rainfall;
         uniform float skyLight;
+        uniform float cityClock;
         varying vec3 vCityPoint;
       `+shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec3 p=vCityPoint;
@@ -132,6 +142,18 @@ export function streetLighting(noise) {
           float graze=1.-clamp((cameraPosition.y-p.y)/max(.1,distance(cameraPosition,p)),0.,1.);
           outgoingLight*=scatter*(vec3(.81)-.34*damp+1.19*shopLight);
           outgoingLight+=shopLight*shopLight*(.053+.19*damp)*graze*graze;
+          // Anchor rings to the pavement. Fade before a ripple shrinks
+          // below one pixel to avoid shimmer on the far side of a street.
+          float exposed=max(step(5.,p.y),texture2D(cityField,groundUV).a);
+          if(rainfall>.04 && damp>.38 && distance(cameraPosition,p)<17. && exposed>.35){
+            vec2 cell=p.xz*1.33;
+            vec3 rnd=texture2D(cityGrain,(floor(cell)+.5)/256.).rgb;
+            float t=fract(cityClock*(.74+rnd.r)+rnd.g*9.);
+            float radial=length(fract(cell)-.5-(rnd.rg-.5)*.51);
+            float ring=1.-smoothstep(.0,.019,abs(radial-.223*t));
+            outgoingLight+=(vec3(.068,.082,.093)+shopLight*.18)*ring*(1.-t)*damp*rainfall*
+              (1.-smoothstep(7.,17.,distance(cameraPosition,p)));
+          }
         `:kind==='walls'?`
           float bounce=1.-smoothstep(2.,7.5,p.y);
           float foot=.52+.48*smoothstep(0.,.7,p.y);
@@ -146,6 +168,7 @@ export function streetLighting(noise) {
   }
   apply.rain=rainfall
   apply.ambient=ambient
+  apply.clock={value:0}
   return apply
 }
 
@@ -184,6 +207,11 @@ export function streetShade() {
   }
   for(const b of [...piers,...warehouse.crates,...warehouse.shell])shade(b.x,b.z,b.w,b.d,.45,.57,.59)
   for(const b of benches)shade(b.x,b.z,2.1,.65,.3,.3,.68)
+  for(const stop of [...busStops,...marketRows]){
+    const r=stop.roof
+    shade(r.x,r.z,r.w,r.d,.97,.83,.58)
+    for(const b of stop.counters||[stop.seat,stop.screen])shade(b.x,b.z,b.w,b.d,.31,.39,.77)
+  }
   for(const b of [airport.terminal,airport.tower[0],...airport.hangars]){
     shade(b.x,b.z,b.w,b.d,b.h*.49,1.78,.48)
     shade(b.x,b.z,b.w+.23,b.d+.23,.38,.67,.69)
@@ -261,6 +289,9 @@ export function rainReflections(positions,uvs,labels,noise) {
     fragmentShader:`
       uniform sampler2D labels;
       uniform sampler2D noise;
+      uniform float rainfall;
+      uniform float skyLight;
+      uniform float clock;
       varying vec3 vSource;
       varying vec2 vUv;
       varying vec2 vCorner;
@@ -274,8 +305,10 @@ export function rainReflections(positions,uvs,labels,noise) {
         if(fade<=0.)discard;
         vec3 grain=texture2D(noise,p/9.).rgb;
         vec2 ripple=(grain.rg-.5)*vec2(.009,.022);
+        ripple.y+=sin(p.x*9.1+p.y*6.37+clock*3.4)*.0047*rainfall;
         vec3 light=texture2D(labels,vUv+ripple,1.25).rgb;
-        gl_FragColor=vec4(light,fade*(.062+.43*grain.b));
+        float wet=(.37+.93*rainfall)*(1.-.66*skyLight);
+        gl_FragColor=vec4(light,fade*wet*(.062+.48*grain.b));
         #include <colorspace_fragment>
       }`
   })

@@ -397,7 +397,7 @@ export function makeCraft(kind,variant,model){
         case 'mainRotor':m.rotation.y=rotor;break
         case 'tailRotor':m.rotation.x=-rotor*3;break
         case 'landingGear':
-          gear=T.MathUtils.damp(gear,(v.y||0)>2.5?1:0,6,dt)
+          gear=v.gear==null?T.MathUtils.damp(gear,(v.y||0)>2.5?1:0,6,dt):1-v.gear
           m.position.y=gear*.475
           m.visible=gear<.98
           break

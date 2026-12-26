@@ -42,6 +42,17 @@ export function command(room,id,op,value,now=Date.now()){
       bonus:other?.bonus??(bonusJob(w.time)===value)}
     return say('已接單 · '+spec.name+'　'+spec.steps[0].name)
   }
+  if(op==='style'){
+    const {kind,style}=value??{}
+    if(!p.hp||p.vehicle||!p.garage.includes(kind)||typeof kind!=='string'||!Number.isInteger(style)||style<0||style>=48)return
+    if(style===(p.styles?.[kind]??0))return
+    if(p.money<75)return say('餘額不足')
+    if(w.vehicles.some(v=>v.owner===id&&v.seats.some(Boolean)))return say('請等乘客下車')
+    p.money-=75
+    p.styles={...p.styles,[kind]:style}
+    w.applyMods(p,kind)
+    return say('外觀已更新　−＄75')
+  }
   if(op==='summon'||op==='tune'){
     const kind=op==='tune'?value?.kind:value
     if(!p.garage.includes(kind)||p.vehicle)return say('需先購車並下車')

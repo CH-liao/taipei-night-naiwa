@@ -1,3 +1,4 @@
+import { crossing } from './obstacles.js'
 import { ground, walls } from './map.js'
 import { bodyRadius, needsRest, playerHeight, walkBody } from './rules.js'
 import { stepSeconds } from './sync.js'
@@ -24,8 +25,10 @@ function overlaps(a, wall) {
   return x * x + z * z < bodyRadius(a) ** 2
 }
 
-export function supportHeight(a, previous = a.y) {
+export function supportHeight(a, previous = a.y, changes) {
   let floor = ground(a.x, a.z, previous)
+  const step=crossing(a.x,a.z,bodyRadius(a),changes,previous,playerHeight(a))
+  if(Number.isFinite(step))floor=max(floor,step)
   if (previous <= floor) return floor
   for (const wall of walls) {
     const top = wall.base + wall.h
@@ -60,7 +63,7 @@ function fly(a, dt) {
 }
 
 // Ground contact and flight are independent of the upper-body action.
-export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, stun } = {}) {
+export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, stun } = {}, changes) {
   const from = a.y
   if (!a.airborne) a.crouch = !!input.crouch
   a.aim = !!input.aim && !a.reload && !stun
@@ -78,11 +81,11 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
     const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(input)
     const speed = dodge ? 10 : a.crouch ? 2.2 : a.aim ? 2.7 : sprint ? 7.5 : 4.5
     const ox = a.x, oz = a.z
-    walkBody(a, x * speed * dt, z * speed * dt, actors, vehicles)
+    walkBody(a, x * speed * dt, z * speed * dt, actors, vehicles, null, changes)
     const moved = hypot(a.x - ox, a.z - oz)
     if (moved > dt * .01) a.speed = moved >= speed * dt - 1e-9 ? speed : moved / dt
   }
-  const floor = supportHeight(a, max(from, a.y))
+  const floor = supportHeight(a, max(from, a.y), changes)
   if (!a.airborne && a.y > floor + .2) {
     a.airborne = true
     a.vy = -.1

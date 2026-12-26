@@ -242,6 +242,41 @@ test('two independent decoders see the lock, launch, turning bolt, damage and co
   assert.ok(v.cooldown>1)
 })
 
+for(const restore of [false,true])test('a launched bolt remains owned and live '+(restore?'after reconnect':'while the pilot is gone'),()=>{
+  const {w,p,q,v}=range()
+  go(w,27,aim)
+  go(w,1,{...aim,fire:true})
+  const launched=w.snapshot().projectiles[0]
+  assert.equal(launched.by,p.id)
+  assert.equal(launched._,undefined)
+  const saved=w.disconnect(p.id)
+  assert.equal(v.seats[0],null)
+  go(w,3)
+  assert.equal(w.projectiles[0].id,launched.id)
+  assert.ok(w.projectiles[0].z>launched.z)
+  if(restore)w.restore(saved)
+  go(w,25)
+  assert.equal(w.projectiles.length,0)
+  assert.equal(q.hp,0)
+  assert.equal(w.events.filter(e=>e.type==='burst'&&e.projectile===launched.id&&e.by===p.id&&e.target===q.id).length,1)
+  for(const type of ['hit','kill'])assert.equal(w.events.filter(e=>e.type===type&&e.id===q.id&&e.by===p.id).length,1)
+  assert.ok(v.cooldown>1)
+  assert.ok(saved.wanted>0)
+})
+
+test('after pilot departure an intervening car still intercepts the missile',()=>{
+  const {w,p,q,v}=range(), car=w.vehicles[0], hp=car.hp
+  go(w,27,aim)
+  go(w,1,{...aim,fire:true})
+  w.remove(p.id)
+  Object.assign(car,{x:0,z:128,yaw:0})
+  go(w,25)
+  assert.ok(v.cooldown>1)
+  assert.equal(car.hp,hp-180)
+  assert.equal(q.hp,100)
+  assert.equal(w.events.filter(e=>e.type==='burst'&&e.by===p.id&&e.target===car.id).length,1)
+})
+
 test('a vehicle crossing after launch intercepts the projectile before the selected target', () => {
   const {w,q}=range(),car=w.vehicles[0]
   go(w,27,aim)

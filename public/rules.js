@@ -1,5 +1,7 @@
-import {walls,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
+import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
+import {postContact,traceShaft} from './obstacles.js'
 import {FROG_RADIUS,frogParts} from './shape.js'
+import {curbHeight,tyreRadius} from './roadside.js'
 
 export const weapons = [
   {name:'徒手',damage:19,range:1.7,rate:.36,clip:0,reload:0,spread:0,price:0},
@@ -105,12 +107,26 @@ for(const [kind,spec] of Object.entries(vehicleStats)){
 export const eyeHeight=p=>p.crouch?1:1.48
 export const safeExitSpeed=6
 export const emptyDamage=Object.freeze({front:0,rear:0,left:0,right:0})
+export const workshop=v=>deliveries.some(b=>Math.hypot(b.x-v.x,b.z-v.z)<4)
+export function tach(v){
+  const s=vehicleStats[v.kind]
+  if(v.ignition===false||!v.hp)return '熄火'
+  if(v.park)return '駐車'
+  const speed=Math.abs(v.speed),n=s.performance?7:5
+  const load=speed/s.speed*(n-.4)
+  const gear=Math.min(n,1+Math.floor(load))
+  const rpm=Math.min(7900,800+Math.round((speed<1?0:(load/gear)*56+Math.max(0,v.accel||0)*.44))*100)
+  return (v.speed<-.2?'R':speed<.2?'N':gear+' 檔')+' · '+rpm+' rpm'
+}
 export function repairCost(v){
   const s=vehicleStats[v?.kind]
   if(!s||!v.hp)return 0
   let glass=0
   for(let bits=v.broken|0;bits;bits&=bits-1)glass++
-  return Math.ceil(Math.max(0,s.hp-v.hp)*.85)+glass*8
+  let parts=0
+  for(let n=0;n<4;n++)parts+=((v.punctures>>n)&1)*35+((v.lightsBroken>>n)&1)*12
+  const cost=Math.ceil(Math.max(0,s.hp-v.hp)*.85)+glass*8+parts
+  return workshop(v)?Math.ceil(cost*.75):cost
 }
 // Same effective settings for the workshop, the steering animation and the
 // chassis. An impact changes only the systems on the side that was hit.
@@ -118,14 +134,17 @@ export function vehiclePerformance(v){
   const s=vehicleStats[v.kind],level=v.mod===2?2:v.mod===1?1:0
   const {front,rear,left,right}=v.damage??emptyDamage
   const side=Math.max(left,right)
+  const p=v.pressure
+  const f=p?1-Math.min(p[0],p[2]??1):0,r=p?1-Math.min(p[1],p[3]??1):0
+  const imbalance=p&&v.kind!=='bike'?p[0]+.48*p[1]-p[2]-.48*p[3]:0
   return {...s,
-    speed:s.speed*(1+.04*level)*(1-.34*front-.07*side),
-    accel:s.accel*(1+.07*level)*(1-.58*front),
-    brake:s.brake*(1+.06*level)*(1-.36*rear-.1*side),
-    turn:s.turn*(1+.03*level)*(1-.28*side),
-    frontGrip:(1+.04*level)*(1-.27*side),
-    rearGrip:(1+.04*level)*(1-.16*side-.24*rear),
-    pull:(right-left)*.065
+    speed:s.speed*(1+.04*level)*(1-.34*front-.07*side)*(1-.29*f-.24*r),
+    accel:s.accel*(1+.07*level)*(1-.58*front)*(1-.14*f-.25*r),
+    brake:s.brake*(1+.06*level)*(1-.36*rear-.1*side)*(1-.18*f-.12*r),
+    turn:s.turn*(1+.03*level)*(1-.28*side)*(1-.21*f),
+    frontGrip:(1+.04*level)*(1-.27*side)*(1-.39*f),
+    rearGrip:(1+.04*level)*(1-.16*side-.24*rear)*(1-.39*r),
+    pull:(right-left)*.065+imbalance*.1
   }
 }
 export const maxHealth=a=>a?.role==='swat'?150:a?.role==='cop'?125:100
@@ -137,9 +156,15 @@ export function needsRest(p){
 export const heavyInput=(p,held)=>p?.weapon<2&&held===true
 
 export const supplyField=key=>key==='armor'?'armor':key==='drink'?'stamina':'hp'
+export function ammoOffer(p){
+  const w=weapons[p.weapon],slot=p.inventory[p.weapon]
+  const held=isThrowable(p.weapon)?throwCount(p):slot?.reserve??0
+  const cap=w.max??w.clip*6,pack=w.max?1:w.clip*2
+  const count=Math.max(0,Math.min(pack,cap-held))
+  return {held,cap,count,price:count?Math.ceil(supplies.ammo.price*count/pack):0}
+}
 export function canSupply(p,key){
-  if(key==='ammo'&&isThrowable(p.weapon))return throwCount(p)<weapons[p.weapon].max
-  if(key==='ammo')return p.inventory[p.weapon].reserve<weapons[p.weapon].clip*6
+  if(key==='ammo')return !!ammoOffer(p).count
   return p[supplyField(key)]<100
 }
 
@@ -152,7 +177,16 @@ function reachable(p,target,from,to){
 const rows=list=>list?.values?.()??list??[]
 export const mobileBodies=(vehicles,craft)=>craft?[...rows(vehicles),...rows(craft)]:rows(vehicles)
 
-export function nearestCar(p,vehicles,craft){
+export function entrySeat(p,v,players,mode){
+  if(!v.seats)return 0
+  const driver=players?.has(v.seats[0])
+  const seat=mode==='passenger'||driver&&mode!=='steal'?1:0
+  if(!seat&&v.owner&&v.owner!==p.id||seat>=v.seats.length)return -1
+  const occupant=v.seats[seat]
+  if(occupant&&(craftStats[v.kind]||seat&&players?.has(occupant)))return -1
+  return seat
+}
+export function nearestCar(p,vehicles,craft,players,mode){
   let best,range=Infinity
   for(const v of mobileBodies(vehicles,craft)){
     const special=craftStats[v.kind]
@@ -160,8 +194,13 @@ export function nearestCar(p,vehicles,craft){
     if(Math.abs(v.x-p.x)>radius||Math.abs(v.z-p.z)>radius||!v.hp||v.roll||Math.abs(p.y-v.y)>=1.5)continue
     if(special?!v.grounded||Math.abs(v.speed)>3:Math.hypot(v.speed,v.lateral||0)>11)continue
     const d=Math.hypot(p.x-v.x,p.z-v.z)
-    if(d>range||d>radius||!reachable(p,v,1.1,1.1)||!special&&!reachable(p,v,.28,.28))continue
-    range=d;best=v
+    if(v.sinking||d>radius||p.swimming&&v.kind!=='boat')continue
+    const seat=entrySeat(p,v,players,mode)
+    if(seat<0||!reachable(p,v,1.1,1.1)||!special&&!reachable(p,v,.28,.28))continue
+    const side=(p.x-v.x)*Math.cos(v.yaw||0)-(p.z-v.z)*Math.sin(v.yaw||0)
+    const facing=(Math.sin(p.yaw||0)*(v.x-p.x)+Math.cos(p.yaw||0)*(v.z-p.z))/(d||1)
+    const score=d-.39*facing+(side*(seat?1:-1)<-.5?.18:0)+Math.abs(v.speed||0)*.023
+    if(score<range){range=score;best=v}
   }
   return best
 }
@@ -178,6 +217,21 @@ export function nearestPickup(p,items){
     range=d
   }
   return best
+}
+
+// Reuse the physical world, including the two levels of the viaduct. An
+// item needs support under its centre, not a shelf just touching a foot.
+export function dropSurface(x,z,height){
+  const road=ground(x,z,height)
+  let y=road
+  for(const b of nearbyWalls(x,z)){
+    const top=b.base+b.h
+    if(top>y&&top<=height+.01&&Math.abs(x-b.x)<=b.w/2&&Math.abs(z-b.z)<=b.d/2)y=top
+  }
+  // An aircraft over a rooftop must not put a gun on an inaccessible roof.
+  if(y-road>1.2)return
+  const at={x,y,z}
+  if(moveBody(at,0,0,.34,1.83))return at
 }
 
 export function useTarget(p,state){
@@ -208,7 +262,7 @@ export function vehiclePose(v){
     lean=-atan(slope*sin(v.yaw)*cos(pitch))
   }
   const corner=(v.spin||0)*(v.speed||0)
-  if(!pitch&&!lean&&!corner&&!v.accel)return level
+  if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad)return level
   const stats=vehicleStats[v.kind],firm=stats?.performance
   const slopePitch=pitch,slopeLean=lean
   const dive=max(-.043,min(.062,-(v.accel||0)*(firm?.00135:.002)))
@@ -220,8 +274,8 @@ export function vehiclePose(v){
     const clearance=v.kind==='rally'?.069:sections[v.kind][4]-.04
     travel=min(1,2*clearance/(abs(dive)*stats.d+abs(bank)*stats.w))
   }
-  pitch+=dive*travel
-  lean+=bank*travel
+  pitch+=dive*travel+(v.pitchRoad||0)
+  lean+=bank*travel+(v.bankRoad||0)
   return {pitch,lean,slopePitch,slopeLean}
 }
 export function seatPose(v,seat){
@@ -241,10 +295,11 @@ export function seatPose(v,seat){
   return {x:v.x+c*x+s*z,y:v.y+y,z:v.z+c*z-s*x,yaw:v.yaw}
 }
 
-export function moveBody(a,dx,dz,r,h=1.75){
+export function moveBody(a,dx,dz,r,h=1.75,changes){
   const y=a.y??0
   function open(x,z){
     if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r) return false
+    if(postContact(x,z,y,h,r,changes))return false
     for(const b of nearbyWalls(x,z,r)){
       if(y>=b.base+b.h-.01||y+h<=b.base) continue
       const u=Math.max(0,Math.abs(b.x-x)-b.w/2),v=Math.max(0,Math.abs(b.z-z)-b.d/2)
@@ -276,10 +331,10 @@ export function vehicleContact(v, a, r) {
 
 export const playerHeight=a=>a.crouch?1.52:1.83
 
-export function walkBody(a, dx, dz, actors, vehicles, craft) {
+export function walkBody(a, dx, dz, actors, vehicles, craft, changes) {
   const x = a.x, z = a.z, r = bodyRadius(a)
   const height = a.role ? 1.55 : playerHeight(a)
-  const ok = moveBody(a, dx, dz, r, height)
+  const ok = moveBody(a, dx, dz, r, height, changes)
   for (const b of actors) {
     if (a.id === b.id || !b.hp || b.vehicle || Math.abs(a.y - b.y) > 1.3) continue
     const gap = r + bodyRadius(b)
@@ -287,13 +342,13 @@ export function walkBody(a, dx, dz, actors, vehicles, craft) {
     const d = Math.hypot(a.x - b.x, a.z - b.z)
     if (d >= gap || d >= Math.hypot(x - b.x, z - b.z)) continue
     const yaw = Math.atan2(a.x - b.x, a.z - b.z)
-    moveBody(a, Math.sin(yaw) * (gap - d), Math.cos(yaw) * (gap - d), r, height)
+    moveBody(a, Math.sin(yaw) * (gap - d), Math.cos(yaw) * (gap - d), r, height, changes)
   }
   for (const v of mobileBodies(vehicles,craft)) {
     if (Math.abs(a.x - v.x) > 6 || Math.abs(a.z - v.z) > 6) continue
     if (craftStats[v.kind] ? a.y+height<=v.y || a.y>=v.y+craftStats[v.kind].height : Math.abs(a.y-v.y)>1.55) continue
     const push = vehicleContact(v, a, r)
-    if (push) moveBody(a, push.x, push.z, r, height)
+    if (push) moveBody(a, push.x, push.z, r, height, changes)
   }
   return ok && Math.hypot(a.x - x, a.z - z) > Math.hypot(dx, dz) * .25
 }
@@ -310,7 +365,7 @@ export function rayBox(o,d,b,pad=0){
   }
   return slab(b.x-o.x,d.x,b.w/2)&&slab(b.z-o.z,d.z,b.d/2)&&slab((b.base??0)+b.h/2-o.y,d.y,b.h/2)?t0:Infinity
 }
-export function traceWall(o,d,pad=0){
+export function traceWall(o,d,pad=0,contact){
   let t=Infinity
   const dx=Math.abs(d.x),dz=Math.abs(d.z)
   for(const b of walls){
@@ -318,7 +373,28 @@ export function traceWall(o,d,pad=0){
     const x=b.x-o.x,z=b.z-o.z,w=b.w/2+pad,l=b.d/2+pad
     if(Math.abs(x*d.z-z*d.x)>w*dz+l*dx+1e-8)continue
     if(x*d.x<0&&Math.abs(x)>w||z*d.z<0&&Math.abs(z)>l)continue
-    t=Math.min(t,rayBox(o,d,b,pad))
+    const hit=rayBox(o,d,b,pad)
+    if(hit<t){
+      t=hit
+      if(contact)contact.post=b.post
+    }
+  }
+  const deck=traceDeck(o,d,pad)
+  if(contact&&deck<t)contact.post=undefined
+  return Math.min(t,deck)
+}
+export function traceDeck(o,d,pad=0){
+  let t=Infinity
+  // Shear each approach onto the horizontal plane, keeping the underside open.
+  if(Math.abs(o.x-flyoverX)<=5.7+pad||d.x*(flyoverX-o.x)>0){
+    if(Math.abs(o.z)<=61+pad||o.z*d.z<0)
+      t=Math.min(t,rayBox(o,d,{x:flyoverX,z:0,w:11.4,d:122,h:.64,base:4.96},pad))
+    for(const side of [-1,1]){
+      const slope=side*.2
+      const start={x:o.x,y:o.y+slope*o.z,z:o.z}
+      const dir={x:d.x,y:d.y+slope*d.z,z:d.z}
+      t=Math.min(t,rayBox(start,dir,{x:flyoverX,z:75*side,w:11.4,d:28,h:.64,base:17.16},pad))
+    }
   }
   return t
 }
@@ -343,6 +419,30 @@ const sections={
   viper:[.359,.287,1.505,1.53,.091,.754,.124,.187,.102,'turbine']
 }
 
+// Axle order is also the puncture mask order. Keep the model and contact
+// patches aligned for all tyre widths, including the single-track scooter.
+vehicleStats.bike.axles=[[0,.267,.78,.133],[0,.267,-.78,.133]]
+for(const [kind,[r,tire,front,rear]] of Object.entries(sections)){
+  const s=vehicleStats[kind],x=s.w/2-tire*.55
+  s.axles=[[-x,r,front,tire],[-x,r,-rear,tire],[x,r,front,tire],[x,r,-rear,tire]]
+}
+export function wheelContact(v,point){
+  if (!Number.isFinite(point?.y)||v.roll||v.sinking)return -1
+  const {axles,w}=vehicleStats[v.kind]
+  const [p]=local(point,{x:0,y:0,z:0},v)
+  const {slopePitch,slopeLean}=vehiclePose(v)
+  const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
+  for(let i=0;i<axles.length;i++){
+    const [x,r,z,t]=axles[i]
+    // A slightly inset sidewall lies behind the outer fender plane. The
+    // coarse body proxy also covers the scooter's wheel width.
+    if(Math.abs(p.x-x)>(x?t/2+.058:w/2+.01)||Math.abs(z-p.z)>r)continue
+    const lift=v.y>.3?0:curbHeight(v.x+c*x+s*z,v.z-s*x+c*z)
+    const y=tyreRadius(v,i,r)+lift-(v.spring||0)+x*slopeLean-z*slopePitch
+    if((p.y-y)**2+(p.z-z)**2<=tyreRadius(v,i,r)**2)return i
+  }
+  return -1
+}
 const bodies=new Map()
 // The renderer and ballistic tests use the same vertices and triangle order.
 // 0/1 windscreens, 2/3 and 4/5 left/right quarter panes, 6/7 door glass.
@@ -503,10 +603,13 @@ export function carShell(kind){
 }
 
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
-export function doorAngle(remaining,seat){
+export function doorAngle(remaining,seat,v){
+  const cap=(seat?v?.limit1:v?.limit0)??1.31
+  const blocked=seat?v?.stuck1:v?.stuck0
+  if(blocked)return (seat?-1:1)*Math.min(.095,cap)*Math.sin(blocked*Math.PI/.33)**2
   if(!remaining)return 0
   const age=.49-remaining
-  return (seat?-1.31:1.31)*ease((age+.024)/.085)*(1-ease((age-.32)/.17))
+  return (seat?-cap:cap)*ease((age+.024)/.085)*(1-ease((age-.32)/.17))
 }
 function doorRay(o,d,shell,seat,angle){
   const x=shell.hingeX*(seat?1:-1),z=shell.doorEnd
@@ -618,12 +721,12 @@ export function traceGlass(origin,end,vehicles,craft){
       continue
     }
     const {w,d:depth,seatY,roof}=vehicleStats[car.kind]
-    const open=!car.roll&&car.hp!==0&&(car.door0||car.door1)
+    const open=!car.roll&&car.hp!==0&&(car.door0||car.door1||car.stuck0||car.stuck1)
     if(rayBox(o,d,{x:0,z:0,w:open?w+3:w,d:depth,base:seatY+.3,h:roof-seatY-.3})>=length)continue
     const shell=carShell(car.kind),{panes}=shell
     for(let pane=0;pane<panes.length;pane++){
       if(car.broken&(1<<pane))continue
-      const angle=open&&pane>=6?doorAngle(pane===6?car.door0:car.door1,pane-6):0
+      const angle=open&&pane>=6?doorAngle(pane===6?car.door0:car.door1,pane-6,car):0
       let start=o,ray=d
       if(angle)[start,ray]=doorRay(o,d,shell,pane-6,angle)
       const t=panelHit(start,ray,panes[pane],length)
@@ -671,7 +774,7 @@ export function traceCar(origin,dir,v){
   const [o,d]=vehicleRay(origin,dir,v)
   if(craftStats[v.kind])return traceCraft(o,d,v.kind)
   const {w,d:length,belt,roof,seatY,seatZ,pillars}=vehicleStats[v.kind]
-  const open=!v.roll&&v.hp!==0&&(v.door0||v.door1)
+  const open=!v.roll&&v.hp!==0&&(v.door0||v.door1||v.stuck0||v.stuck1)
   if(Math.abs(o.x*d.z-o.z*d.x)>(open?2.85:Math.hypot(w,length)/2))return Infinity
   if(v.kind==='bike')return Math.min(rayBox(o,d,{x:0,z:0,w,d:length,h:belt}),
     rayBox(o,d,{x:0,z:.763,w:.48,d:.27,h:.5,base:.65}))
@@ -685,7 +788,7 @@ export function traceCar(origin,dir,v){
   if(open){
     const shell=carShell(v.kind),{doorStart,doorEnd,base,hingeX}=shell
     for(let seat=0;seat<=1;seat++){
-      const angle=doorAngle(seat?v.door1:v.door0,seat)
+      const angle=doorAngle(seat?v.door1:v.door0,seat,v)
       if(!angle)continue
       const [start,ray]=doorRay(o,d,shell,seat,angle)
       body=Math.min(body,rayBox(start,ray,{x:seat?hingeX:-hingeX,z:(doorStart+doorEnd)/2,
@@ -720,6 +823,16 @@ export function cameraLimit(origin,dir,vehicles,own){
 }
 
 function humanParts(a){
+  if(a.swimming){
+    // Match recoveryPose: the 74 cm hip-to-head vector inclines with the
+    // stroke, putting the face ahead of the body while treading water.
+    const tilt=.38+.61*Math.min(1,(a.speed||0)*.42)
+    const c=Math.cos(tilt),s=Math.sin(tilt)
+    return [
+      {x:0,y:1.02+.743*c-.018*s,z:.743*s+.018*c,rx:.18,ry:.218,rz:.18,part:'head'},
+      {x:0,y:1.02+.29*c,z:.29*s,rx:.32,ry:.43-.1*s,rz:.205+.18*s,part:'body'}
+    ]
+  }
   const seated=!!a.vehicle, off=seated?.48:a.crouch?.42:0
   return [
     {x:0,y:1.59-off,z:0,rx:.18,ry:.21,rz:.18,part:'head'},
@@ -746,10 +859,38 @@ export function traceActor(origin,dir,actor,vehicle){
   return hit
 }
 
+// Weapons measure from the actor, while the renderer culls from the camera.
+// Keep the complete target and any intervening vehicle hull inside the same
+// budget. Include both the predicted anchor and latest server position.
+export function combatDistance(me,pos,camera,quality,aim,mount){
+  const base=mount||aim&&me.weapon===6?178:quality==='low'?45:84
+  const gun=!me.vehicle&&me.weapon>=2&&!isThrowable(me.weapon)
+  if(!gun)return base
+  const offset=Math.max(Math.hypot(pos.x-camera.x,pos.z-camera.z),Math.hypot(me.x-camera.x,me.z-camera.z))
+  return Math.max(base,weapons[me.weapon].range+offset+6)
+}
+
+// When crossing the shoreline the ray can continue below the pavement
+// plane, but only as far as the water surface or the next bank.
+function terrainHit(o,d){
+  if(d.y>=0)return Infinity
+  const floor=Math.max(0,-o.y/d.y)
+  const x=o.x+floor*d.x,z=o.z+floor*d.z
+  for(const r of water){
+    if(Math.abs(x-r.x)>r.w/2||Math.abs(z-r.z)>r.d/2)continue
+    const bankX=d.x?(r.x+Math.sign(d.x)*r.w/2-o.x)/d.x:Infinity
+    const bankZ=d.z?(r.z+Math.sign(d.z)*r.d/2-o.z)/d.z:Infinity
+    return Math.max(0,Math.min(bankX,bankZ,(r.y-o.y)/d.y))
+  }
+  return o.y>0?floor:Infinity
+}
+
 // Use the same centre ray for HUD projection and the server's individual pellets.
-export function traceScene(source, origin, dir, range, vehicles, actors, craft) {
-  const floor=dir.y<0&&origin.y>0?-origin.y/dir.y:Infinity
-  let d = Math.min(range, floor, traceWall(origin, dir)), target, part, mounted
+export function traceScene(source, origin, dir, range, vehicles, actors, craft, changes) {
+  const contact={},wall=traceWall(origin,dir,0,contact)
+  let d = Math.min(range, terrainHit(origin,dir), wall), target, part, mounted
+  const post=traceShaft(origin,dir,d,changes)
+  if(post)d=post.time
   for (const v of mobileBodies(vehicles,craft)) {
     if (Math.abs(v.x-origin.x)>d+6 || Math.abs(v.z-origin.z)>d+6) continue
     // Both arrays and single-pass Map iterators are used by the HUD and server.
@@ -771,7 +912,7 @@ export function traceScene(source, origin, dir, range, vehicles, actors, craft) 
       target = a
     }
   }
-  return { target, part, end: {x:origin.x+dir.x*d, y:origin.y+dir.y*d, z:origin.z+dir.z*d} }
+  return { target, part, post:target?undefined:post?.id??(d===wall?contact.post:undefined), end: {x:origin.x+dir.x*d, y:origin.y+dir.y*d, z:origin.z+dir.z*d} }
 }
 
 export function lockPoint(a){
@@ -807,9 +948,11 @@ function throwSweep(g,d,travel,state){
     const t=(edge-g[axis])/d[axis]
     if(t<=travel)consider(t,{x:0,y:0,z:0,[axis]:-side},'stone')
   }
+  const post=traceShaft(g,d,travel,state.poles,shellRadius)
+  if(post)consider(post.time,post.normal,'metal')
   for(const b of nearbyWalls(g.x,g.z,travel+shellRadius)){
     const t=rayBox(g,d,b,shellRadius)
-    if(t<=travel)consider(t,surfaceNormal(g,d,t,b,shellRadius),'stone')
+    if(t<=travel)consider(t,surfaceNormal(g,d,t,b,shellRadius),b.post?'metal':'stone')
   }
   for(const fleet of [state.vehicles,state.craft])for(const v of rows(fleet)){
     if(Math.abs(v.x-g.x)>travel+6||Math.abs(v.z-g.z)>travel+6)continue

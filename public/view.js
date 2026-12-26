@@ -1,16 +1,20 @@
 import * as T from 'three'
 import {buildCity} from './city.js'
+import {buildRoadside} from './props.js'
 import {makeCar,warmCar,makeBolt} from './cars.js'
 import {makeFrog,warmFrogs} from './frog.js'
+import {outfit,colors,handle} from './controls.js'
 import {person,objectModel} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
 import {shotCue,reaction,swingAge,recoilMotion} from './feedback.js'
+import {ejectsShell,nearMiss,scarNormal,shellStep} from './feedback.js'
 import {tracks} from './tracks.js'
 import {seatPose,vehiclePose,traceWall,vehicleStats,craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,sight} from './camera.js'
+import {combatDistance,eyeHeight} from './rules.js'
 
 const {sin,cos,PI,abs,min,max,hypot}=Math
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
@@ -37,7 +41,7 @@ function shadow(width,depth,item){
   return obj
 }
 const roles={vendor:'奶蛙攤販',ped:'奶蛙路人',clerk:'便利店員',dealer:'軍需店員',cop:'巡警',swat:'特勤',driver:'駕駛',rider:'騎士',passenger:'乘客'}
-export const label=a=>a?.name||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
+export const label=a=>a?.name?handle(a):(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
 const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
 
 // A passing car and its occupants share the same cutaway, never the normal material.
@@ -105,6 +109,7 @@ export function createView(canvas,options){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
+  const roadFurniture=buildRoadside(scene)
   scene.add(world,menu)
   const rubber=tracks(world,soft)
   const guide=previewGuide(),ordnance=throwEffects()
@@ -120,7 +125,8 @@ export function createView(canvas,options){
       spare.set(i,m)
       yield m
     }
-    yield renderer.compileAsync(beams,camera,scene)
+    // Submit the exact instance buffers and material variants used by the first shot.
+    for(const m of [beams,brass,scar])yield m
     for(const m of [makeCar('sedan'),makeFrog('driver')]){
       cutaway(m,true)
       yield renderer.compileAsync(m,camera,scene)
@@ -137,7 +143,7 @@ export function createView(canvas,options){
     }
   }
   const queue=prepare()
-  const uploads=[]
+  const uploads=[],compiles=[]
   let prepared=false,finish
   const ready=new Promise(resolve=>{finish=resolve})
   function warm(){
@@ -145,11 +151,11 @@ export function createView(canvas,options){
     do{
       const {value,done}=queue.next()
       if(done){prepared=true;break}
-      if(value?.isGroup)uploads.push(value)
+      if(value?.isGroup||value?.isInstancedMesh)uploads.push(value)
+      if(value?.then)compiles.push(value)
     }while(uploads.length<4&&performance.now()<deadline)
   }
   function waitForAssets(){
-    if(prepared)return
     // A background tab may stop generating frames. It must not strand an open socket.
     return new Promise(resolve=>{
       const timer=setTimeout(resolve,1200)
@@ -176,7 +182,7 @@ export function createView(canvas,options){
   window.addEventListener('resize',resize)
   function make(a,key){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
-    const slot=key==='players'?a.id.charCodeAt(1)%4:a.id
+    const slot=key==='players'?outfit(a):a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
       key==='projectiles'?(a.kind==='bolt'?makeBolt():objectModel(a.weapon??7)):a.role?makeFrog(a.role,a.variant):person(a))
     spare.delete(slot)
@@ -187,7 +193,8 @@ export function createView(canvas,options){
     const entry={m,shade,key}
     if(key==='players'){
       entry.tag=document.createElement('span')
-      entry.tag.className='tag';entry.tag.textContent=a.name
+      entry.tag.className='tag';entry.tag.textContent=handle(a)
+      entry.tag.style.borderLeft='4px solid '+colors[outfit(a)%8]
       document.querySelector('#hud').append(entry.tag)
     }
     models.set(a.id,entry)
@@ -199,6 +206,83 @@ export function createView(canvas,options){
       m.userData.dispose?.()
       tag?.remove()
       world.remove(m,shade);models.delete(id)
+    }
+  }
+  // Two bounded batches service the whole room. Scars on moving panels are
+  // stored in chassis space, so they move with the vehicle after the shot.
+  const holes=[],shells=[],stampFx=new T.Object3D(),up=vec(0,0,1),ink=new T.Color()
+  const brass=new T.InstancedMesh(new T.CylinderGeometry(.011,.012,.048,7),new T.MeshStandardMaterial({
+    roughness:.34,metalness:.35}),48)
+  const scar=new T.InstancedMesh(new T.CircleGeometry(1,10),new T.MeshBasicMaterial({
+    side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),144)
+  for(const b of [brass,scar]){
+    b.frustumCulled=false
+    b.count=0
+    b.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    b.setColorAt(0,ink)
+    b.instanceColor.setUsage(T.DynamicDrawUsage)
+    world.add(b)
+  }
+  let soundTime,localSlot,reloadLeft=0,lastWhiz=-Infinity
+  function markSurface(e,material){
+    if(e.targetId&&!models.get(e.targetId)?.m.parent)return
+    const host=e.targetId&&models.get(e.targetId).m
+    const pos=vec(e.tx,e.ty,e.tz),normal=vec(...scarNormal(e,material))
+    if(host){
+      host.worldToLocal(pos)
+      normal.applyQuaternion(host.quaternion.clone().invert())
+    }
+    if(holes.length>=72)holes.shift()
+    holes.push({pos,normal,host,post:e.post,kind:material,life:10,size:e.weapon===6?.086:e.weapon===4?.037:.055})
+  }
+  function eject(e,shooter){
+    const position=vec()
+    if(!shooter?.visible||!shooter.userData.eject?.(position)||position.distanceToSquared(e)>5)
+      position.copy(e).addScaledVector(bore,.36)
+    if(shells.length>=48)shells.shift()
+    const angle=Math.atan2(bore.x,bore.z),speed=1.46+.17*(shells.length%4)
+    const velocity=vec(-cos(angle)*speed,1.46+.14*(shells.length%3),sin(angle)*speed).addScaledVector(bore,-.3)
+    shells.push({position,velocity,bounces:0,life:2.4,slug:e.weapon===4})
+  }
+  function debris(dt,me,view,state){
+    const stamp=stampFx
+    if(!me){shells.length=holes.length=0;localSlot=undefined;reloadLeft=0}
+    brass.count=scar.count=0
+    for(let i=shells.length-1;i>=0;i--){
+      const s=shells[i]
+      if(shellStep(s,dt))spatial(s.slug?'shell':'brass',.74,me,view.yaw,s.position,view.audioTime)
+      if(s.life<=0){shells.splice(i,1);continue}
+      stamp.position.copy(s.position)
+      stamp.rotation.set(s.rest?PI/2:32*s.life,s.velocity.x,s.rest?0:19*s.life)
+      stamp.scale.setScalar(s.slug?1.42:1)
+      stamp.updateMatrix()
+      brass.setMatrixAt(brass.count,stamp.matrix)
+      brass.setColorAt(brass.count++,ink.setHex(s.slug?0xd34832:0xffc451))
+    }
+    const origin=stamp.position
+    for(let i=holes.length-1;i>=0;i--){
+      const h=holes[i]
+      if((h.life-=dt)<=0||h.host&&!h.host.parent||h.post&&state.poles?.has(h.post)){
+        holes.splice(i,1);continue
+      }
+      origin.copy(h.pos)
+      bore.copy(h.normal)
+      if(h.host){
+        origin.applyQuaternion(h.host.quaternion).add(h.host.position)
+        bore.applyQuaternion(h.host.quaternion)
+      }
+      stamp.quaternion.setFromUnitVectors(up,bore)
+      for(let j=0;j<2;j++){
+        origin.addScaledVector(bore,j?.0015:.003)
+        stamp.scale.setScalar(h.size*min(1,h.life*3)*(j?.63:1))
+        stamp.updateMatrix()
+        scar.setMatrixAt(scar.count,stamp.matrix)
+        scar.setColorAt(scar.count++,ink.setHex(j?0x161520:h.kind==='metal'?0xabbdc9:h.kind==='road'?0x67646d:0xad9688))
+      }
+    }
+    for(const b of [brass,scar]){
+      b.visible=b.count>0
+      if(b.visible)b.instanceMatrix.needsUpdate=b.instanceColor.needsUpdate=true
     }
   }
   const flash=new T.Color(0xffbe45),flare=new T.Color(0xfff3bf),shield=new T.Color(0x63dfff)
@@ -227,7 +311,16 @@ export function createView(canvas,options){
   let punch=0
   function effect(e,me,material){
     const dist=hypot(me.x-e.x,me.z-e.z)
-    if(dist>65&&e.type!=='impact')return
+    if(e.type==='shot'){
+      const miss=nearMiss(e,me),now=soundTime??performance.now()/1000
+      if(miss&&now-lastWhiz>.085){
+        spatial('whiz',miss.level,me,me.yaw,miss,soundTime)
+        lastWhiz=now
+      }
+      if(e.weapon<2&&!e.targetId&&e.strike&&dist<8)
+        spatial('miss',1-dist/8,me,me.yaw,e,soundTime)
+    }
+    if(dist>65&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='glass'){models.get(e.id)?.m.userData.shatter?.(e);return}
     if(isThrowable(e.weapon)&&(e.type==='bounce'||e.type==='boom')){
       ordnance.emit(e)
@@ -274,6 +367,8 @@ export function createView(canvas,options){
       end.set(e.tx,e.ty,e.tz)
       const shooter=models.get(e.id)?.m
       bore.copy(end).sub(e).normalize()
+      if(ejectsShell(e)&&dist<24)eject(e,shooter)
+      if(material)markSurface(e,material)
       if(!shooter?.visible||!shooter.userData.barrel?.(muzzle)||muzzle.distanceToSquared(e)>5)
         muzzle.copy(e).addScaledVector(bore,.62)
       // Don't let a long barrel draw a tracer backwards through nearby cover.
@@ -304,6 +399,14 @@ export function createView(canvas,options){
     }
   }
   function render(t,dt,state,me,view){
+    soundTime=view.audioTime
+    if(me){
+      if(me.hp&&localSlot!==undefined&&localSlot!==me.weapon)sound('switch',.59,view.audioTime)
+      if(me.reload>0&&me.weapon===localSlot&&reloadLeft>weapons[me.weapon].reload*.23&&me.reload<=weapons[me.weapon].reload*.23)
+        sound('magIn',.78,view.audioTime)
+      localSlot=me.weapon
+      reloadLeft=me.reload
+    }
     menu.visible=!me;world.visible=!!me
     if(!me){
       if(!prepared&&firstFrame)warm()
@@ -338,7 +441,7 @@ export function createView(canvas,options){
         primed=ready
       }
       const rig=follow(pos,me,view,cars,dt,craft)
-      const {range,foreground}=rig
+      const {foreground}=rig
       let fov=rig.fov
       recoilAge+=dt
       kick=me.hp&&!seated&&me.weapon===recoilWeapon?recoilMotion(me.weapon,recoilAge,aim):0
@@ -401,6 +504,7 @@ export function createView(canvas,options){
       punch*=Math.exp(-21*dt)
       const smooth=1-Math.exp(-19*dt)
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
+      const combatLimit=combatDistance(me,pos,camera.position,options.quality,aim,mount)
       for(const key of ['vehicles','craft','npcs','players','items','projectiles']){
         const group=key==='vehicles'?cars:key==='craft'?craft:key==='projectiles'?projectiles:track[key]?.(state[key],t,view)??state[key]
         for(const a of group.values()){
@@ -416,14 +520,15 @@ export function createView(canvas,options){
           const entry=models.get(a.id)
           bounds.center.copy(a);bounds.center.y+=1
           bounds.radius=key==='craft'?7:key==='vehicles'?5:a.vehicle?4:2.5
-          if(!self&&(dist>(mount||key==='craft'||a.kind==='bolt'||aim&&me.weapon===6?178:options.quality==='low'?45:84)||!frustum.intersectsSphere(bounds))){
+          const limit=key==='craft'||a.kind==='bolt'?max(178,combatLimit):combatLimit
+          if(!self&&(dist>limit||!frustum.intersectsSphere(bounds))){
             if(entry?.m.parent)world.remove(entry.m,entry.shade)
             if(entry?.tag)entry.tag.hidden=true
             continue
           }
           const {m,shade,tag}=entry??make(a,key)
           if(!m.parent){world.add(m,shade);m.position.copy(a)}
-          m.visible=!(self&&!seated&&(range<1.15||aim&&me.weapon===6))
+          m.visible=!(self&&rig.hideSelf&&!view.photo)
           shade.visible=!a.vehicle&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
           const ride=a.vehicle&&(cars.get(a.vehicle)??craft.get(a.vehicle))
@@ -482,17 +587,24 @@ export function createView(canvas,options){
               }else view.swing=null
             }
             const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):-1
-            const contact=m.userData.update?.(pose,t,dt,dist,entering)
+            if(key==='players'&&!a.vehicle&&a.hp&&a.weapon>=2&&a.weapon<=6&&(self||dist<22)){
+              const y=pose.yaw,p=pose.pitch||0
+              end.copy(m.position);end.y+=eyeHeight(pose)
+              bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
+              pose={...pose,muzzleGap:traceWall(end,bore,.045)}
+            }
+            const contact=m.userData.update?.(pose,t,dt,dist,entering,key==='vehicles'&&Number.isFinite(view.tick)?view.tick/30:t)
             if(self&&!seated&&a.hp&&!pose.airborne){
               if(contact?.land)sound('land',min(1,contact.land/5),view.audioTime)
               else if(contact?.step)sound('step',pose.crouch?.5:1,view.audioTime)
             }
-            cutaway(m,!view.photo&&(foreground.has(a.id)||foreground.has(a.vehicle)))
+            cutaway(m,!view.photo&&(foreground.has(a.id)||foreground.has(a.vehicle)||rig.firstPerson&&key==='craft'&&a.id===me.vehicle))
           }
         }
       }
       prune(state)
     }
+    debris(dt,me,view,state)
     if(sparks.length>beams.instanceMatrix.count){
       world.remove(beams);beams.dispose()
       beams=batch(sparks.length*2)
@@ -521,20 +633,27 @@ export function createView(canvas,options){
       beams.instanceMatrix.needsUpdate=beams.instanceColor.needsUpdate=true
     }
     animateCity(t,camera,me?state:undefined,me&&Number.isFinite(view.tick)?view.tick/30:0)
+    roadFurniture(me?state.debris:null)
     // Upload upcoming assets below the city during the existing lobby pass.
     // Compiling shaders alone leaves vertex buffers and textures cold on first use.
     for(const upload of uploads){
+      if(upload.isInstancedMesh){upload.visible=true;upload.count=1}
       upload.position.set(0,-120,0)
       upload.traverse(m=>{if(m.isMesh)m.frustumCulled=false})
       menu.add(upload)
     }
     renderer.render(scene,camera)
     for(const upload of uploads){
+      if(upload.isInstancedMesh){
+        upload.position.set(0,0,0);upload.visible=false;upload.count=0
+        world.add(upload)
+        continue
+      }
       menu.remove(upload)
       upload.traverse(m=>{if(m.isMesh)m.frustumCulled=true})
     }
     uploads.length=0
-    if(prepared&&finish){finish();finish=null}
+    if(prepared&&finish){Promise.allSettled(compiles).then(finish);finish=null}
     firstFrame??=Math.round(performance.now())
     if(stats.hidden===!!options.stats)stats.hidden=!options.stats
     if(stamp==null){stamp=t;return}
