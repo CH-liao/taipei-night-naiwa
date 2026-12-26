@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { vehicleStats, seatPose } from './rules.js'
-import { parked } from './map.js'
-import { parts, finish, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
+import { vehicleStats, seatPose, carShell, vehiclePose, doorAngle } from './rules.js'
+import { parked, bridgeHeight, flyoverX } from './map.js'
+import { parts, finish, brakingPaint, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
 import { bodywork } from './bodywork.js'
 
 const white=0xe4e9f4
@@ -16,6 +16,103 @@ const mudguard=new T.TorusGeometry(.248,.037,6,12,Math.PI)
 const sides=[-1,1]
 const {PI,abs}=Math
 const Y=PI/2
+const shard=new T.OctahedronGeometry(1)
+const shardTint=new T.MeshPhongMaterial({
+  color:0x9de4fb,emissive:0x3f769b,specular:0xffffff,shininess:77,
+  transparent:true,opacity:.76,depthWrite:false
+})
+
+// Retain the single closed-glass draw after damage. Only a broken car gets
+// a private glass mesh with compacted indices, leaving the cached model intact.
+function updateGlass(model,panes,glass,doors){
+  let local,mask=-1,articulated
+  const update=(broken,open)=>{
+    if(mask===broken&&articulated===open)return
+    mask=broken;articulated=open
+    for(let i=0;i<doors.length;i++)doors[i].hinge.children[1].visible=!(broken&(1<<(6+i)))
+    if(!broken){
+      local?.dispose();local=null
+      glass.geometry=open?model.windows:model.closedGlass
+      glass.visible=true
+      return
+    }
+    local??=model.closedGlass.clone()
+    const source=model.closedGlass.index.array
+    let start=0,count=0
+    for(let i=0;i<(open?6:8);i++){
+      const size=panes[i].indices.length
+      if(!(broken&(1<<i))){
+        local.index.array.set(source.subarray(start,start+size),count)
+        count+=size
+      }
+      start+=size
+    }
+    local.index.needsUpdate=true
+    local.setDrawRange(0,count)
+    glass.geometry=local
+    glass.visible=count>0
+  }
+  return {update,dispose:()=>local?.dispose()}
+}
+
+// Each real-time break uses points sampled directly on its own pane. Loading
+// an existing broken mask never replays the transient fragments.
+function shards(group,{panes,hingeX,doorEnd}){
+  const pieces=[],place=new T.Object3D(),direction=new T.Vector3(),inverse=new T.Quaternion()
+  let mesh,previous
+  function shatter(e){
+    const pane=panes[e.pane]
+    if(!pane)return
+    if(!mesh){
+      mesh=new T.InstancedMesh(shard,shardTint,96)
+      mesh.name='glassDebris'
+      mesh.frustumCulled=false
+      mesh.count=0
+      group.add(mesh)
+    }
+    direction.set(e.dx,e.dy,e.dz).applyQuaternion(inverse.copy(group.quaternion).invert())
+    const {points,indices}=pane
+    const axisX=e.pane===6?-hingeX:hingeX
+    const cYaw=Math.cos(e.angle||0),sYaw=Math.sin(e.angle||0)
+    const count=e.pane<2?21:e.pane<6?6:14
+    for(let i=0;i<count&&pieces.length<mesh.instanceMatrix.count;i++){
+      const j=Math.floor((i+.5)*indices.length/(3*count))*3
+      const a=points[indices[j]],b=points[indices[j+1]],c=points[indices[j+2]]
+      const phase=i*2.39996+e.pane*.79
+      const location=k=>a[k]*.24+b[k]*.53+c[k]*.23
+      const impulse=1.8+1.1*Math.sin(phase*3)
+      const x=location(0)-axisX,z=location(2)-doorEnd
+      pieces.push({x:axisX+x*cYaw+z*sYaw,y:location(1),z:doorEnd+z*cYaw-x*sYaw,phase,born:previous,
+        vx:direction.x*impulse+Math.sin(phase)*1.62,
+        vy:direction.y*impulse+.32+Math.cos(phase*2)*1.73,
+        vz:direction.z*impulse+Math.cos(phase)*1.62,
+        size:(.027+.032*(i%4)/3)*(e.pane>=2&&e.pane<6?.51:1)})
+    }
+  }
+  function update(time){
+    previous=time
+    if(!mesh||!pieces.length)return
+    let n=0
+    for(let i=0;i<pieces.length;i++){
+      const p=pieces[i]
+      p.born??=time
+      const age=Math.max(0,time-p.born)
+      const y=p.y+p.vy*age-6.1*age*age
+      if(age>.72||y<.017)continue
+      const size=p.size*(1-T.MathUtils.smoothstep(age,.41,.72))
+      place.position.set(p.x+p.vx*age,y,p.z+p.vz*age)
+      place.rotation.set(p.phase+age*17,age*11-p.phase*.7,age*8)
+      place.scale.set(size*.67,size*1.45,size*.094)
+      place.updateMatrix()
+      mesh.setMatrixAt(n,place.matrix)
+      pieces[n++]=p
+    }
+    pieces.length=mesh.count=n
+    mesh.visible=!!n
+    mesh.instanceMatrix.needsUpdate=true
+  }
+  return {shatter,update,dispose:()=>mesh?.dispose()}
+}
 
 function scooter(){
   const driver=seatPose({x:0,y:0,z:0,yaw:0,kind:'bike'},0)
@@ -98,6 +195,7 @@ export function makeCar(kind, variant=0) {
   const wheels = new T.InstancedMesh(wheel(model.rim),finish(0xffffff),model.axles.length)
   const mist = new T.Mesh(puff,fumes)
   const wash = new T.Mesh(beam,glare)
+  wash.name='headlightPool'
   wash.rotation.x = -Y
   wash.position.set(0,.018,vehicleStats[kind].d/2+1.85)
   wash.scale.set(bike ? 2.1 : 3.7,4.25,1)
@@ -117,47 +215,92 @@ export function makeCar(kind, variant=0) {
     group.add(hinge)
     return {hinge, opened:-Infinity}
   })
-  let heading, spin = 0, steering = 0, axleReady=false
+  const shell=glass&&carShell(kind)
+  const windows=glass&&updateGlass(model,shell.panes,glass,doors)
+  const fragments=glass&&shards(group,shell)
+  if(fragments)group.userData.shatter=fragments.shatter
+  const inverse=new T.Quaternion(),grade=new T.Quaternion(),orientation=new T.Euler(0,0,0,'YXZ')
+  let heading, spin=0,rearSpin=0,steering=0,lastPitch,lastLean
   group.userData.update = (v,time,dt,distance,enterSeat=-1) => {
     const speed = v.speed || 0
     const ratio = v.hp / vehicleStats[kind].hp
+    const {pitch,lean,slopePitch,slopeLean}=vehiclePose(v.kind?v:{...v,kind})
+    group.rotation.order='YXZ'
+    group.rotation.x=pitch
+    group.rotation.z=lean
     const turn = (v.yaw||0) - (heading??v.yaw??0)
     heading = v.yaw
-    spin = (spin+speed*dt/model.axles[0][1])%(PI*2)
-    const target = abs(speed)<.5 ? 0 : T.MathUtils.clamp(Math.sin(turn)*1.8 / (speed*Math.max(dt,.001)), -.45,.45)
-    if(!axleReady||speed||steering){
+    const rotation=speed*dt/model.axles[0][1]
+    spin=(spin+rotation)%(PI*2)
+    rearSpin=(rearSpin+rotation*(1-(v.slip||0)*(v.braking||0)))%(PI*2)
+    const target=Number.isFinite(v.steer)?v.steer*vehicleStats[kind].turn*.285/(1+abs(speed)*.038):
+      abs(speed)<.5?0:T.MathUtils.clamp(Math.sin(turn)*1.8/(speed*Math.max(dt,.001)),-.45,.45)
+    if(speed||steering!==target||pitch!==lastPitch||lean!==lastLean){
       steering = T.MathUtils.damp(steering,target,11,dt)
-      if(abs(steering)<.0001)steering=0
+      if(abs(steering-target)<.0001)steering=target
+      // Sprung body motion never drives a wheel through the road. Keep the
+      // wheel frame aligned with the road grade while allowing scooter lean.
+      const suspended=!v.roll&&(pitch||lean)
+      const ramp=suspended&&abs(v.x-flyoverX)<5.7&&abs(v.y-bridgeHeight(v.z))<.18
+      // The projected light stays on the road while the sprung body tilts.
+      wash.position.set(0,.018,vehicleStats[kind].d/2+1.85)
+      wash.rotation.set(-Y,0,0)
+      if(suspended){
+        inverse.setFromEuler(orientation.set(pitch,0,lean)).invert()
+        grade.setFromEuler(orientation.set(slopePitch,0,slopeLean))
+        wash.position.applyQuaternion(grade).applyQuaternion(inverse)
+        wash.quaternion.premultiply(grade).premultiply(inverse)
+        if(bike)grade.setFromEuler(orientation.set(slopePitch,0,lean))
+      }
       for(let i=0;i<model.axles.length;i++){
         const [x,y,z,w]=model.axles[i]
         place.position.set(x,y,z)
         place.scale.set(w,y,y)
-        place.rotation.set(x<0?-spin:spin, (x<0?PI:0)+(z>0?steering:0), 0, 'YXZ')
+        place.rotation.set((x<0?-1:1)*(z>0?spin:rearSpin),(x<0?PI:0)+(z>0?steering:0),0,'YXZ')
+        if(suspended){
+          const p=place.position.applyQuaternion(grade)
+          if(bike)p.y+=w*.4*abs(Math.sin(lean-slopeLean))
+          if(ramp){
+            const worldZ=v.z+p.z*Math.cos(heading)-p.x*Math.sin(heading)
+            const projected=bridgeHeight(v.z)+Math.tan(slopePitch)*-Math.cos(heading)*(worldZ-v.z)
+            const cross=Math.tan(slopeLean)*-Math.sin(heading)/Math.cos(slopePitch)*(worldZ-v.z)
+            p.y+=bridgeHeight(worldZ)-projected-cross
+          }
+          p.applyQuaternion(inverse)
+          place.quaternion.premultiply(grade).premultiply(inverse)
+        }
         place.updateMatrix()
         wheels.setMatrixAt(i,place.matrix)
       }
       wheels.instanceMatrix.needsUpdate = true
-      axleReady=true
+      lastPitch=pitch;lastLean=lean
     }
-    body.material = ratio <= 0 ? scorch : metal
+    body.material = ratio <= 0 ? scorch : v.braking>.1 ? brakingPaint(metal) : metal
     if (glass) {
       let open = false
       for (const [i,door] of doors.entries()) {
-        const occupant = v.seats?.[i] ?? null
-        if (door.occupant !== undefined && door.occupant !== occupant) door.opened = time
-        if (v.seats) door.occupant = occupant
-        if (enterSeat === i) door.opened = time - .32
-        const age = time - door.opened
-        const amount = v.roll || ratio <= 0 ? 0 :
-          T.MathUtils.smoothstep(age+.024,0,.085) * (1-T.MathUtils.smoothstep(age,.32,.49))
-        door.hinge.rotation.y = -sides[i] * 1.31 * amount
-        if (amount) open = true
+        const remaining=i?v.door1:v.door0
+        if(remaining!==undefined){
+          if(door.last!==remaining){
+            door.last=remaining
+            door.opened=time+remaining-.49
+          }
+        }else{
+          // Scripted demonstrations can still provide just an entering seat.
+          const occupant=v.seats?.[i]??null
+          if(door.occupant!==undefined&&door.occupant!==occupant)door.opened=time
+          if(v.seats)door.occupant=occupant
+          if(enterSeat===i)door.opened=time-.32
+        }
+        door.hinge.rotation.y=v.roll||ratio<=0?0:doorAngle(.49-(time-door.opened),i)
+        if(door.hinge.rotation.y)open=true
       }
       for (const {hinge} of doors) hinge.visible = open
       body.geometry = open ? model.frame : model.closedFrame
-      glass.geometry = open ? model.windows : model.closedGlass
+      windows.update(v.broken||0,open)
+      fragments.update(time)
     }
-    wash.visible = ratio > 0 && !!v.seats?.[0] && distance < 42
+    wash.visible = ratio > 0 && !v.roll && !!v.seats?.[0] && distance < 42
     bar.visible = ratio > 0 && kind === 'patrol' && !!v.siren
     if (bar.visible) bar.position.set(Math.sin(time*21)>0 ? .36 : -.36,2,-.108)
     mist.visible = ratio < .36 && distance < 52
@@ -167,7 +310,7 @@ export function makeCar(kind, variant=0) {
       mist.scale.setScalar((1+t)*(bike ? .49 : 1))
     }
   }
-  group.userData.dispose = () => wheels.dispose()
+  group.userData.dispose = () => {wheels.dispose();windows?.dispose();fragments?.dispose()}
   group.userData.update({speed:0,hp:vehicleStats[kind].hp},0,0,0)
   return group
 }

@@ -94,18 +94,23 @@ function start(mode,code){
   if(joining||room||!scene)return
   const name=nick.value.trim()
   if(!name){error.textContent='先輸入你的暱稱';nick.focus();return}
-  enterFullscreen()
+  const ready=Promise.all([enterFullscreen(),scene.waitForAssets()])
   view.joinedAt=performance.now()
   try{localStorage.setItem('tn-name',name)}catch{}
   try{startAudio(options);sound('ui')}catch{/* Play without audio if no device is available. */}
   busy(true)
   error.textContent='正在進入城市…'
-  joining={type:'join',mode,name,code};backoff=0;connect()
+  joining={type:'join',mode,name,code};backoff=0;connect(ready)
 }
-function connect(){
+function connect(ready){
   const socket=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play')
   const timeout=setTimeout(()=>{if(socket.readyState===0)socket.close()},12000)
-  socket.onopen=()=>{clearTimeout(timeout);if(ws===socket)send(joining)}
+  socket.onopen=async()=>{
+    clearTimeout(timeout)
+    // Connect in parallel, but don't spawn a vulnerable player during the browser transition.
+    await ready
+    if(ws===socket&&joining&&socket.readyState===1)send(joining)
+  }
   socket.onmessage=({data})=>{
     if(ws!==socket)return
     const msg=JSON.parse(data)
@@ -162,7 +167,18 @@ function pulse(el,ms){
   for(const a of el.getAnimations())a.cancel()
   el.animate([{opacity:1},{opacity:0}],{duration:ms})
 }
+let lastGlass=-Infinity
 function eventEffect(e){
+  if(e.type==='pole'||e.type==='glass'){
+    if(e.type==='glass'){
+      scene.effect(e,me)
+      const now=performance.now()
+      if(now-lastGlass<55||hypot(me.x-e.x,me.z-e.z)>30)return
+      lastGlass=now
+    }
+    sound(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/32))
+    return
+  }
   const actor=id=>state.players.get(id)??state.npcs.get(id)
   if(e.type==='notice'&&(!e.id||e.id===me.id))notify(e.text)
   if(e.type==='hit'){
@@ -196,9 +212,10 @@ function eventEffect(e){
   }
   if(e.type==='kill')notify(label(actor(e.by))+' 擊倒了 '+label(actor(e.id)))
   if(e.type==='shot'||e.type==='boom'||e.type==='crash'){
-    if(e.type!=='crash')scene.effect(e,me)
+    scene.effect(e,me)
     const level=max(0,1-hypot(me.x-e.x,me.z-e.z)/42)
-    if(e.type!=='shot')sound(e.type,level)
+    if(e.type==='crash')sound(e.face==='scrape'?'scrape':'crash',level*min(1,.25+e.speed/20))
+    else if(e.type!=='shot')sound(e.type,level)
     else{
       const cue=shotCue(e)
       if(e.id===me.id&&e.weapon<2){
@@ -300,7 +317,8 @@ function predict(dt,t){
   }
   const v=state.vehicles.get(me.vehicle)
   if(v){
-    const turn=(view.rideYaw??v.yaw)-view.yaw
+    const slide=options.steady||v.speed<4?0:Math.atan2(v.lateral||0,v.speed)*.36
+    const turn=(view.rideYaw??v.yaw)+slide-view.yaw
     if(t-latest>900)view.yaw+=Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-4*dt))
   }else movement.frame(dt,controls(),me,state,t)
   let siren=0

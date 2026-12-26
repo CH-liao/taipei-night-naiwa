@@ -4,7 +4,7 @@ import { Raycaster, Vector3 } from 'three'
 import { makeCar } from '../public/cars.js'
 import { World } from '../sim.js'
 import { district, parked, spawn, walls, nearbyWalls } from '../public/map.js'
-import { frontHeight, seatPose, traceActor, traceCar, vehicleStats } from '../public/rules.js'
+import { carShell, frontHeight, seatPose, traceActor, traceCar, vehicleStats } from '../public/rules.js'
 import { frogParts } from '../public/shape.js'
 import { delta, unpack, stepSeconds as dt } from '../public/sync.js'
 
@@ -81,7 +81,7 @@ for (const [kind, s] of specs) test(kind + ' · acceleration, terminal speed, se
       unpack(JSON.parse(wire), client)
       const car = client.vehicles.get(v.id)
       assert.deepEqual(car.seats, [p.id, b.id])
-      assert.equal(car.speed, v.speed)
+      for (const key of ['speed', 'spin', 'steer', 'accel', 'braking', 'slip', 'lateral']) assert.equal(car[key], v[key])
       for (let i = 0; i < 2; i++) {
         const a = client.players.get(car.seats[i])
         const pose = seatPose(car, i)
@@ -90,22 +90,38 @@ for (const [kind, s] of specs) test(kind + ' · acceleration, terminal speed, se
       }
     }
   }
-  for (let i = 1; i <= 100; i++) {
+  let peak = 0
+  for (let i = 1; i <= 120 && v.speed < s.speed; i++) {
+    const old = v.speed
     drive({ z: 1 })
-    near(v.speed, Math.min(i * s.accel * dt, s.speed))
+    near(v.accel, (v.speed - old) / dt)
+    assert.ok(v.accel > 0 && v.accel <= s.accel + 1e-6)
+    if (i === 1) assert.ok(v.accel < .5 * s.accel)
+    peak = Math.max(peak, v.accel)
   }
+  assert.ok(peak > .99 * s.accel)
+  assert.equal(v.speed, s.speed)
+  drive({ z: 1 })
+  assert.equal(v.speed, s.speed)
   const initial = v.x
-  for (let i = 1; i <= 60; i++) {
-    drive({ z: 1, brake: true })
+  for (let i = 1; i <= 60 && v.speed; i++) {
+    drive({ z: -1 })
     near(v.speed, Math.max(0, s.speed - i * s.brake * dt))
+    assert.equal(v.braking, 1)
   }
+  assert.equal(v.speed, 0)
   const ideal = s.speed ** 2 / (2 * s.brake)
   assert.ok(Math.abs(v.x - initial - ideal) < s.speed * dt)
   v.speed = 8
   const yaw = v.yaw
   drive({ x: 1, z: 1 })
-  near(yaw - v.yaw, s.turn * dt)
-  drive({ x: 1, z: 1 })
+  assert.ok(yaw > v.yaw && v.steer > -1 && v.steer < 0)
+  const first = v.spin
+  for (let i = 0; i < 8; i++) drive({ x: 1, z: 1 })
+  assert.ok(v.spin < first && v.lateral !== 0)
+  assert.equal(v.steer, -1)
+  for (let i = 0; i < 6; i++) drive({})
+  assert.equal(v.steer, 0)
   assert.equal(v.hp, s.hp)
 })
 
@@ -148,9 +164,11 @@ test('side shots reach both occupants through glass while doors, roof and slopin
       assert.equal(traceActor(o, dir, a).part, 'head')
       assert.equal(traceCar(o, dir, v), Infinity, kind)
       for (const y of [s.belt - .05, s.roof - .05]) assert.ok(traceCar({ ...o, y }, dir, v) < 2.3, kind)
-      for (const i of [0, 2]) for (const t of [.12, .5, .85]) {
-        const y = s.belt + t * (s.roof - .07 - s.belt)
-        const z = a.z + s.pillars[i] * t + s.pillars[i + 1] * (1 - t)
+      // Probe the actual inclined pillars below the eaves on the near side.
+      for (const i of [0, 2, 4, 5]) for (const t of [.12, .5, .85]) {
+        const post = carShell(kind).posts[a.seat * 6 + i]
+        const y = post.a[1] * t + post.b[1] * (1 - t)
+        const z = post.a[2] * t + post.b[2] * (1 - t)
         assert.ok(traceCar({ ...o, y, z }, dir, v) < 2.3, kind)
       }
     }
@@ -194,7 +212,7 @@ test('an apex at full speed still hits a pedestrian only once across the substep
 
 test('high speed corner contact with a thin pillar or a crosswise scooter cannot pass through', () => {
   for (const scooter of [true, false]) {
-    const { w, v, p } = course('apex')
+    const { w, v, p, b } = course('apex')
     const other = new World().vehicles.find(u => u.kind === 'bike')
     const edge = scooter ? 4.1 - vehicleStats.bike.w / 2 : 7.32 - .16
     if (scooter) {
@@ -206,9 +224,10 @@ test('high speed corner contact with a thin pillar or a crosswise scooter cannot
     w.input(p.id, { z: 1 })
     w.step(dt)
     assert.ok(v.z + vehicleStats.apex.d / 2 <= edge)
-    assert.ok(v.roll && v.speed === 0)
-    assert.deepEqual(v.seats, [null, null])
-    assert.ok(w.events.some(e => e.type === 'crash'))
+    assert.ok(v.hp < vehicleStats.apex.hp && v.speed < vehicleStats.apex.speed)
+    assert.equal(v.roll, 0)
+    assert.deepEqual(v.seats, [p.id, b.id])
+    assert.ok(w.events.some(e => e.type === 'crash' && e.face === 'front'))
     if (scooter) assert.ok(other.hp < vehicleStats.bike.hp)
   }
 })

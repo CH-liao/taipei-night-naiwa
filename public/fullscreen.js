@@ -5,8 +5,38 @@ export function autoFullscreen(page){
     if(attempted)return
     attempted=true
     if(page.fullscreenElement||page.fullscreenEnabled===false)return
-    try{await page.documentElement.requestFullscreen?.()}
-    catch{/* Embedded or restricted tabs can continue in windowed mode. */}
+    const win=page.defaultView
+    const width=win?.innerWidth,height=win?.innerHeight
+    try{
+      const request=page.documentElement.requestFullscreen?.()
+      if(!win||!request){await request;return}
+      // The fullscreen promise can resolve before the host has resized the surface.
+      await new Promise(resolve=>{
+        let timer,frame,done=false
+        function finish(){
+          if(done)return
+          done=true
+          clearTimeout(timer)
+          if(frame)win.cancelAnimationFrame(frame)
+          win.removeEventListener('resize',resize)
+          page.removeEventListener('fullscreenchange',change)
+          resolve()
+        }
+        function change(){if(!page.fullscreenElement)finish()}
+        function resize(){
+          if(done||!page.fullscreenElement)return
+          if(frame)win.cancelAnimationFrame(frame)
+          frame=win.requestAnimationFrame(()=>{frame=win.requestAnimationFrame(finish)})
+        }
+        timer=setTimeout(finish,550)
+        win.addEventListener('resize',resize)
+        page.addEventListener('fullscreenchange',change)
+        request.then(()=>{
+          if(!page.fullscreenElement)finish()
+          else if(width!==win.innerWidth||height!==win.innerHeight)resize()
+        },finish)
+      })
+    }catch{/* A refused request must never prevent joining. */}
   }
 }
 

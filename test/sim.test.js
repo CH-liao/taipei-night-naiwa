@@ -426,18 +426,28 @@ test('prediction ignores the same player by id and matches the server at actor a
   }
 })
 
-test('wet street high-speed boundary crash stops at the map edge, ejects crew and allows a nearby driver reset', () => {
+test('wet street boundary rebounds head-on, only a severe lateral trip ejects crew and allows nearby driver reset', () => {
   const w = new World(), p = w.add('p', '甲'), b = w.add('b', '乙'), v = w.vehicles[0]
   Object.assign(v, { x: 78, z: -96, yaw: Math.PI / 2 })
   for (const a of [p, b]) {
     Object.assign(a, { x: 78, z: -94 })
     w.act(a.id, 'enter')
   }
+  let rebound = false
   for (let i = 0; i < 100; i++) {
-    if (!v.roll) w.input('p', { z: 1 })
+    w.input('p', { z: 1 })
     advance(w)
+    assert.ok(v.x <= bounds.maxX - 2.25)
+    if (v.speed < -3) rebound = true
   }
-  assert.ok(v.x <= bounds.maxX - 2.25 && v.x > 100)
+  assert.ok(rebound && v.x > 100)
+  assert.equal(v.roll, 0)
+  assert.deepEqual(v.seats, [p.id, b.id])
+  assert.ok(w.events.some(e => e.type === 'crash' && e.face === 'front' && e.speed > 20))
+  Object.assign(v, { x: 104.7, yaw: 0, speed: 4, lateral: 23 })
+  w.input('p', {})
+  advance(w, 35)
+  assert.ok(w.events.some(e => e.type === 'crash' && e.face === 'side' && e.speed > 20))
   assert.equal(v.speed, 0)
   assert.equal(Math.abs(w.snapshot().vehicles[0].roll), Math.PI)
   assert.deepEqual(v.seats, [null, null])

@@ -1,4 +1,4 @@
-import {walls,bounds,nearbyWalls} from './map.js'
+import {walls,bounds,nearbyWalls,bridgeHeight,flyoverX} from './map.js'
 import {FROG_RADIUS,frogParts} from './shape.js'
 
 export const weapons = [
@@ -110,11 +110,52 @@ export function useTarget(p,state){
   return {item,shop,open}
 }
 
+const level={pitch:0,lean:0,slopePitch:0,slopeLean:0}
+// Applied in YXZ order by the renderer. Seats and ballistic tests use
+// the same pose, without adding a second spring to the authoritative forces.
+export function vehiclePose(v){
+  if(v.roll)return {pitch:0,lean:v.roll,slopePitch:0,slopeLean:0}
+  const {abs,sin,cos,atan,min,max}=Math
+  const bike=v.kind==='bike'
+  let pitch=0,lean=0
+  if(abs(v.x-flyoverX)<5.7&&abs(v.y-bridgeHeight(v.z))<.18){
+    const span=bike?.78:1.48
+    const slope=(bridgeHeight(v.z+span)-bridgeHeight(v.z-span))/(2*span)
+    pitch=-atan(slope*cos(v.yaw))
+    lean=-atan(slope*sin(v.yaw)*cos(pitch))
+  }
+  const corner=(v.spin||0)*(v.speed||0)
+  if(!pitch&&!lean&&!corner&&!v.accel)return level
+  const stats=vehicleStats[v.kind],firm=stats?.performance
+  const slopePitch=pitch,slopeLean=lean
+  const dive=max(-.043,min(.062,-(v.accel||0)*(firm?.00135:.002)))
+  const bank=bike?max(-.38,min(.38,-corner*.018)):max(-.069,min(.069,corner*(firm?.0018:.003)))
+  // Combined braking and cornering consume the same suspension travel.
+  // Allow room for the splitter below the sill and the rally car's mudflaps.
+  let travel=1
+  if(!bike&&stats&&(dive||bank)){
+    const clearance=v.kind==='rally'?.069:sections[v.kind][4]-.04
+    travel=min(1,2*clearance/(abs(dive)*stats.d+abs(bank)*stats.w))
+  }
+  pitch+=dive*travel
+  lean+=bank*travel
+  return {pitch,lean,slopePitch,slopeLean}
+}
 export function seatPose(v,seat){
   const {seatY,seatZ}=vehicleStats[v.kind]
-  const bike=v.kind==='bike', x=bike?0:seat?.49:-.49, z=bike?(seat?-.54:.28):seatZ
+  const bike=v.kind==='bike'
+  let x=bike?0:seat?.49:-.49, z=bike?(seat?-.54:.28):seatZ,y=seatY
+  const {pitch,lean}=vehiclePose(v)
+  if(lean){
+    const a=Math.cos(lean),b=Math.sin(lean)
+    ;[x,y]=[x*a-y*b,x*b+y*a]
+  }
+  if(pitch){
+    const a=Math.cos(pitch),b=Math.sin(pitch)
+    ;[y,z]=[y*a-z*b,y*b+z*a]
+  }
   const c=Math.cos(v.yaw), s=Math.sin(v.yaw)
-  return {x:v.x+c*x+s*z,y:v.y+seatY,z:v.z+c*z-s*x,yaw:v.yaw}
+  return {x:v.x+c*x+s*z,y:v.y+y,z:v.z+c*z-s*x,yaw:v.yaw}
 }
 
 export function moveBody(a,dx,dz,r,h=1.75){
@@ -203,6 +244,164 @@ function local(o,d,a){
 }
 export const frontHeight={sedan:.758,patrol:.783,taxi:.766,suv:.932,
   sport:.555,apex:.493,gt:.609,rally:.684,nova:.534,viper:.516}
+// Radius, tyre width, front/rear axle station, ground clearance, roof width
+// fraction, nose taper, nose drop, rear kick and alloy pattern.
+const sections={
+  sedan:[.34,.225,1.48,1.47,.175,.8,.121,.106,.008,'classic'],
+  patrol:[.345,.24,1.53,1.49,.18,.8,.091,.087,.038,'forged'],
+  taxi:[.337,.218,1.49,1.49,.17,.8,.135,.12,.013,'classic'],
+  suv:[.403,.26,1.58,1.56,.265,.835,.063,.083,.008,'offroad'],
+  sport:[.346,.259,1.41,1.4,.113,.77,.135,.18,.055,'split'],
+  apex:[.346,.278,1.47,1.48,.103,.753,.176,.204,.105,'forged'],
+  gt:[.36,.248,1.61,1.53,.135,.79,.159,.097,.049,'classic'],
+  rally:[.351,.264,1.435,1.422,.215,.81,.078,.092,.027,'rally'],
+  nova:[.356,.265,1.53,1.54,.112,.772,.193,.158,.029,'disc'],
+  viper:[.359,.287,1.505,1.53,.091,.754,.124,.187,.102,'turbine']
+}
+
+const bodies=new Map()
+// The renderer and ballistic tests use the same vertices and triangle order.
+// 0/1 windscreens, 2/3 and 4/5 left/right quarter panes, 6/7 door glass.
+function pane(rows,fan=false){
+  const points=rows.flat().map(p=>p.slice(0,3).map(Math.fround))
+  const indices=[]
+  if(fan){
+    for(let i=2;i<points.length;i++)indices.push(0,i-1,i)
+  }else{
+    const n=rows[0].length
+    for(let i=n;i<points.length;i++)if(i%n)indices.push(i-n-1,i-1,i,i-n-1,i,i-n)
+  }
+  const axis=i=>points.map(p=>p[i])
+  const sizes=[]
+  for(let i=0;i<3;i++){
+    const v=axis(i),lo=Math.min(...v),hi=Math.max(...v)
+    sizes.push((hi+lo)*.5,hi-lo)
+  }
+  const [x,w,y,h,z,d]=sizes
+  return {points,indices,box:{x,z,w,d,h,base:y-h*.5}}
+}
+
+// The local axes of a rail are the columns of the same YX rotation used
+// by coach.rail. Keep the actual skew of each post and both trim layers.
+function post(a,b,w,h,paint=false){
+  const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2]
+  const flat=Math.hypot(dx,dz),length=Math.hypot(flat,dy)
+  return {a,b,w,h,paint,x:a[0]+dx*.5,y:a[1]+dy*.5,z:a[2]+dz*.5,
+    cy:dz/flat,sy:dx/flat,cp:flat/length,sp:-dy/length,
+    box:{x:0,z:0,base:-h/2,w,h,d:length}}
+}
+function tracePost(o,d,p){
+  const x=o.x-p.x,y=o.y-p.y,z=o.z-p.z
+  const az=x*p.sy+z*p.cy,bz=d.x*p.sy+d.z*p.cy
+  return rayBox({x:x*p.cy-z*p.sy,y:y*p.cp+az*p.sp,z:az*p.cp-y*p.sp},
+    {x:d.x*p.cy-d.z*p.sy,y:d.y*p.cp+bz*p.sp,z:bz*p.cp-d.y*p.sp},p.box)
+}
+
+export function carShell(kind){
+  if(bodies.has(kind))return bodies.get(kind)
+  const {PI,sin,abs,max,sqrt}=Math
+  const {w,d,belt,roof,seatZ,pillars,performance:fast}=vehicleStats[kind]
+  const [r,tire,front,rear,base,cap,taper,drop,kick,rim]=sections[kind]
+  const [aTop,aBase,cTop,cBase]=pillars.map(k=>seatZ+k)
+  const low=fast&&kind!=='rally',gt=kind==='gt',apex=kind==='apex',nova=kind==='nova'
+  const x=w/2,z=d/2,back=-z+.192,nose=z-.17,rc=r+.045,wingZ=-rear
+  const doorStart=seatZ-.55,doorEnd=seatZ+.888
+  const mix=(a,b,t)=>a+(b-a)*t
+  const sweep=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
+  const across=[-1,-.96,-.83,-.6,-.24,0,.24,.6,.83,.96,1]
+  function shape(t){
+    const delta=abs(t-(t>0?front:wingZ))
+    const arch=delta<=rc+.00001?r+sqrt(max(0,rc*rc-delta*delta)):base
+    const f=max(0,(t-aBase)/(nose-aBase)),b=max(0,(cBase-t)/(cBase-back))
+    const width=x*(.958-taper*.74*f*f-(gt?.097:.071)*b*b+.036*max(0,1-delta/.67))
+    const sill=base+(.025*max(f,b))
+    const ahead=max(0,(t-seatZ)/(nose-seatZ))
+    const behind=max(0,(seatZ-t)/(seatZ-back))
+    const wheelRise=.034*max(0,1-delta/.52)
+    const shoulder=mix(belt+.058*behind-.084*ahead+wheelRise,frontHeight[kind]+.041,f**1.49)
+    const y=max(shoulder-.151*b*b,arch+.073)
+    const h=mix(belt-.121,frontHeight[kind],f**(1.09+drop))+kick*b
+    return {t,u:width,low:max(arch,sill),y,h}
+  }
+  const samples=new Map()
+  function at(t){
+    if(!samples.has(t))samples.set(t,shape(t))
+    return samples.get(t)
+  }
+  const inner=(t,sign)=>[sign*at(t).u*.898,at(t).y,t]
+  const arc=t=>(t-seatZ)/(t>seatZ?aTop-seatZ:seatZ-cTop)
+  const topY=(t,f)=>roof-(low?.103:.086)*abs(f)**3-(low?.067:.046)*arc(t)**2
+  const eave=(t,sign)=>[sign*x*cap,topY(t,1),t]
+  function lid(t){
+    const {u,y,h}=at(t)
+    return across.map(f=>{
+      const p=abs(f)
+      const ridge=(p===.6||p===.83)?(apex?.043:nova?.009:.024):0
+      return [u*.898*f,mix(h,y,p**3)+ridge,t,1.04-.1*p]
+    })
+  }
+  const roofRow=t=>across.map(f=>[x*f*cap,topY(t,f),t])
+  function screen(upper,lower){
+    const rim=roofRow(upper),lip=lid(lower)
+    const row=t=>rim.map(([x,y,z],i)=>{
+      const p=lip[i]
+      return [mix(x,p[0],t),mix(y-.043,p[1],t),mix(z,p[2],t)+Math.sign(upper)*.072*(1-abs(across[i])**2)*sin(t*PI)]
+    })
+    return {rim,lip,row}
+  }
+  const quarter=doorStart-(low?.295:.557),upperCorner=doorStart-(low?.079:.34)
+  const glassTop=(t,side)=>{
+    const [x,y]=eave(t,side)
+    return [x,y-.042,t]
+  }
+  const panes=[],posts=[],haunches=[]
+  for(const [upper,lower] of [[aTop,aBase],[cTop,cBase]]){
+    const {row}=screen(upper,lower)
+    panes.push(pane(sweep(5,k=>row(.086+.86*k))))
+  }
+  for(const s of [-1,1]){
+    for(const [top,bottom] of [[aTop,aBase],[cTop,cBase]]){
+      const [u,y]=eave(top,s)
+      posts.push(post([u,y-.036,top],inner(bottom,s),.095,.072))
+      posts.push(post([u+s*.017,y-.004,top],inner(bottom,s),.079,.067,true))
+    }
+    posts.push(post(inner(doorStart,s),eave(doorStart,s),.063,.082))
+    posts.push(post(inner(quarter,s),glassTop(upperCorner,s),.073,.066))
+    haunches.push(pane(sweep(7,k=>{
+      const tb=mix(cBase,quarter,k),tt=mix(cTop,upperCorner,k)
+      const [a,h]=inner(tb,s),[b,y]=eave(tt,s)
+      return [[a,h,tb],[a+s*.009,mix(h,y,.2),mix(tb,tt,.2)],
+        [mix(a,b,.52),mix(h,y,.66),mix(tb,tt,.66)],[b,y,tt]]
+    })))
+    panes.push(pane([[inner(quarter,s),glassTop(upperCorner,s),glassTop(doorStart,s),inner(doorStart,s)]],true))
+    panes.push(pane([[glassTop(aTop,s),inner(aBase,s),inner(doorEnd,s)]],true))
+  }
+  for(const s of [-1,1]){
+    panes.push(pane(sweep(7,k=>{
+      const top=mix(doorStart,aTop,k),bottom=mix(doorStart,doorEnd,k)
+      const [x,y]=eave(top,s)
+      return [inner(bottom,s),[x,y-.041,top]]
+    })))
+  }
+  const shell={r,tire,front,rear,base,cap,rim,aTop,aBase,cTop,cBase,x,z,back,nose,rc,hingeX:x-.072,
+    doorStart,doorEnd,at,inner,topY,eave,lid,roofRow,screen,quarter,upperCorner,glassTop,panes,posts,haunches}
+  bodies.set(kind,shell)
+  return shell
+}
+
+const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
+export function doorAngle(remaining,seat){
+  if(!remaining)return 0
+  const age=.49-remaining
+  return (seat?-1.31:1.31)*ease((age+.024)/.085)*(1-ease((age-.32)/.17))
+}
+function doorRay(o,d,shell,seat,angle){
+  const x=shell.hingeX*(seat?1:-1),z=shell.doorEnd
+  const [start,dir]=local(o,d,{x,y:0,z,yaw:angle})
+  start.x+=x
+  start.z+=z
+  return [start,dir]
+}
 // Two slopes from the windscreen base to the nose. The raised wheel arches
 // flank the lower central panel. Build the local sections only once per model.
 const bonnets={}
@@ -240,21 +439,102 @@ function traceBody(o,d,kind){
   }
   return hit
 }
-export function traceCar(origin,dir,v){
-  const [o,d]=local(origin,dir,v),{w,d:length,belt,roof,seatY,seatZ,pillars}=vehicleStats[v.kind]
-  if(v.roll){
-    const c=Math.cos(v.roll),s=Math.sin(v.roll),y=o.y-rollLift(v)
-    ;[o.x,o.y]=[c*o.x+s*y,c*y-s*o.x]
+function untilt(o,d,v){
+  const {pitch,lean}=vehiclePose(v)
+  if(pitch){
+    const c=Math.cos(pitch),s=Math.sin(pitch)
+    ;[o.y,o.z]=[c*o.y+s*o.z,c*o.z-s*o.y]
+    ;[d.y,d.z]=[c*d.y+s*d.z,c*d.z-s*d.y]
+  }
+  if(lean){
+    const c=Math.cos(lean),s=Math.sin(lean)
+    ;[o.x,o.y]=[c*o.x+s*o.y,c*o.y-s*o.x]
     ;[d.x,d.y]=[c*d.x+s*d.y,c*d.y-s*d.x]
   }
-  if(Math.abs(o.x*d.z-o.z*d.x)>Math.hypot(w,length)/2)return Infinity
+}
+function vehicleRay(origin,dir,v){
+  const ray=local(origin,dir,v)
+  if(v.roll)ray[0].y-=rollLift(v)
+  untilt(ray[0],ray[1],v)
+  return ray
+}
+function triangleHit(o,d,a,b,c){
+  const ex=b[0]-a[0],ey=b[1]-a[1],ez=b[2]-a[2]
+  const fx=c[0]-a[0],fy=c[1]-a[1],fz=c[2]-a[2]
+  const px=d.y*fz-d.z*fy,py=d.z*fx-d.x*fz,pz=d.x*fy-d.y*fx
+  const det=ex*px+ey*py+ez*pz
+  if(Math.abs(det)<1e-10)return Infinity
+  const x=o.x-a[0],y=o.y-a[1],z=o.z-a[2]
+  const u=(x*px+y*py+z*pz)/det
+  if(u< -1e-7||u>1.0000001)return Infinity
+  const qx=y*ez-z*ey,qy=z*ex-x*ez,qz=x*ey-y*ex
+  const v=(d.x*qx+d.y*qy+d.z*qz)/det
+  if(v< -1e-7||u+v>1.0000001)return Infinity
+  const t=(fx*qx+fy*qy+fz*qz)/det
+  return t>1e-6?t:Infinity
+}
+function panelHit(start,ray,{box,points,indices},limit){
+  if(rayBox(start,ray,box,1e-6)>=limit)return Infinity
+  let t=Infinity
+  for(let i=0;i<indices.length;i+=3){
+    t=Math.min(t,triangleHit(start,ray,points[indices[i]],points[indices[i+1]],points[indices[i+2]]))
+  }
+  return t
+}
+
+// Only inspect the segment that actually travelled, ending at the first
+// solid surface or actor returned by traceScene. A pane never stops a round.
+export function traceGlass(origin,end,vehicles){
+  const x=end.x-origin.x,y=end.y-origin.y,z=end.z-origin.z
+  const length=Math.hypot(x,y,z),hits=[]
+  if(length<.0001)return hits
+  const dir={x:x/length,y:y/length,z:z/length}
+  for(const car of vehicles){
+    if(car.kind==='bike'||car.broken===255)continue
+    const dx=car.x-origin.x,dz=car.z-origin.z
+    if(Math.abs(dx)>length+3||Math.abs(dz)>length+3||Math.abs(dx*dir.z-dz*dir.x)>2.8)continue
+    const [o,d]=vehicleRay(origin,dir,car)
+    const {w,d:depth,seatY,roof}=vehicleStats[car.kind]
+    const open=!car.roll&&car.hp!==0&&(car.door0||car.door1)
+    if(rayBox(o,d,{x:0,z:0,w:open?w+3:w,d:depth,base:seatY+.3,h:roof-seatY-.3})>=length)continue
+    const shell=carShell(car.kind),{panes}=shell
+    for(let pane=0;pane<panes.length;pane++){
+      if(car.broken&(1<<pane))continue
+      const angle=open&&pane>=6?doorAngle(pane===6?car.door0:car.door1,pane-6):0
+      let start=o,ray=d
+      if(angle)[start,ray]=doorRay(o,d,shell,pane-6,angle)
+      const t=panelHit(start,ray,panes[pane],length)
+      if(t<length-1e-5)hits.push({car,pane,angle,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
+        dx:dir.x,dy:dir.y,dz:dir.z})
+    }
+  }
+  return hits.sort((a,b)=>a.t-b.t)
+}
+export function traceCar(origin,dir,v){
+  const [o,d]=vehicleRay(origin,dir,v),{w,d:length,belt,roof,seatY,seatZ,pillars}=vehicleStats[v.kind]
+  const open=!v.roll&&v.hp!==0&&(v.door0||v.door1)
+  if(Math.abs(o.x*d.z-o.z*d.x)>(open?2.85:Math.hypot(w,length)/2))return Infinity
   if(v.kind==='bike')return Math.min(rayBox(o,d,{x:0,z:0,w,d:length,h:belt}),
     rayBox(o,d,{x:0,z:.763,w:.48,d:.27,h:.5,base:.65}))
   let body=traceBody(o,d,v.kind)
   if(fixtures[v.kind])for(const b of fixtures[v.kind])body=Math.min(body,rayBox(o,d,b))
+  if(rayBox(o,d,{x:0,z:0,w,d:length,base:belt-.16,h:roof-belt+.16})<body){
+    const {posts,haunches}=carShell(v.kind)
+    for(const p of posts)body=Math.min(body,tracePost(o,d,p))
+    for(const panel of haunches)body=Math.min(body,panelHit(o,d,panel,body))
+  }
+  if(open){
+    const shell=carShell(v.kind),{doorStart,doorEnd,base,hingeX}=shell
+    for(let seat=0;seat<=1;seat++){
+      const angle=doorAngle(seat?v.door1:v.door0,seat)
+      if(!angle)continue
+      const [start,ray]=doorRay(o,d,shell,seat,angle)
+      body=Math.min(body,rayBox(start,ray,{x:seat?hingeX:-hingeX,z:(doorStart+doorEnd)/2,
+        base,w:.13,d:doorEnd-doorStart,h:belt-base}))
+    }
+  }
   // Glass is penetrable, unlike the roof, dashboard, seat backs and window posts.
   o.z-=seatZ
-  const height=roof-.07-belt
   let hit=Math.min(body,
     rayBox(o,d,{x:0,z:(pillars[0]+pillars[2])/2,w:w*.8,d:pillars[0]-pillars[2],h:.07,base:roof-.07}),
     rayBox(o,d,{x:0,z:.728,w:1.94,d:.38,h:.1,base:seatY+.50}))
@@ -262,15 +542,6 @@ export function traceCar(origin,dir,v){
     hit=Math.min(hit,
       rayBox(o,d,{x:side*.49,z:-.49,w:.74,d:.12,h:.255,base:seatY+.50}),
       rayBox(o,d,{x:side*.49,z:-.53,w:.44,d:.15,h:.296,base:seatY+.636}))
-    // Shear the ray into each sloping pillar's local frame, preserving t.
-    const dx=-side*w*.062/height
-    for(let i=0;i<=4;i+=2){
-      const z=i===4?-.55:pillars[i+1],dz=i===4?0:(pillars[i]-z)/height
-      hit=Math.min(hit,rayBox(
-        {x:o.x-dx*(o.y-belt),y:o.y,z:o.z-dz*(o.y-belt)},
-        {x:d.x-dx*d.y,y:d.y,z:d.z-dz*d.y},
-        {x:side*w*.447,z,w:.08,d:i===2?.14:.09,h:height,base:belt}))
-    }
   }
   return hit
 }
@@ -297,10 +568,11 @@ function humanParts(a){
     {x:0,y:seated?.26:.42,z:seated?.22:0,rx:.23,ry:seated?.23:.43,rz:seated?.36:.21,part:'leg'}
   ]
 }
-export function traceActor(origin,dir,actor){
+export function traceActor(origin,dir,actor,vehicle){
   const hit={dist:Infinity,part:null}
   if(actor.hp<=0) return hit
   const [o,d]=local(origin,dir,actor)
+  if(vehicle)untilt(o,d,vehicle)
   if(Math.abs(o.x*d.z-o.z*d.x)>1 || Math.abs(o.y)>2 && o.y*d.y>=0) return hit
   // Transform each animated ellipsoid to a unit sphere, preserving world ray distance.
   for(const b of actor.role?frogParts(actor):humanParts(actor)){
@@ -317,9 +589,11 @@ export function traceActor(origin,dir,actor){
 
 // Use the same centre ray for HUD projection and the server's individual pellets.
 export function traceScene(source, origin, dir, range, vehicles, actors) {
-  let d = Math.min(range, traceWall(origin, dir)), target, part
+  let d = Math.min(range, traceWall(origin, dir)), target, part, mounted
   for (const v of vehicles) {
     if (Math.abs(v.x-origin.x)>d+4 || Math.abs(v.z-origin.z)>d+4) continue
+    // Both arrays and single-pass Map iterators are used by the HUD and server.
+    if(v.accel||v.spin||v.roll||Math.abs(v.x-flyoverX)<5.7)(mounted??=new Map()).set(v.id,v)
     const t = traceCar(origin, dir, v)
     if (t < d) {
       target = v
@@ -330,7 +604,7 @@ export function traceScene(source, origin, dir, range, vehicles, actors) {
     if (!a.hp || a === source || Math.hypot(origin.x - a.x, origin.z - a.z) > d + 1) continue
     const across = (a.x - origin.x) * dir.z - (a.z - origin.z) * dir.x
     if (Math.abs(across) > 1.1) continue
-    const hit = traceActor(origin, dir, a)
+    const hit = traceActor(origin, dir, a,a.vehicle&&mounted?.get(a.vehicle))
     if (hit.dist < d) {
       d = hit.dist
       part = hit.part

@@ -157,3 +157,26 @@ for (const b of walls) {
   }
 }
 export const nearbyWalls = (x, z, r = 0) => r > margin ? walls : wallCells.get(cell(x, z)) ?? empty
+
+// Street-level poles can break away. Lamps attached to bridge railings stay fixed.
+export const poles = []
+const poleCells = new Map()
+function addPole(kind, x, z, yaw) {
+  const pole = { id: (kind === 'lamp' ? 'l' : 'u') + poles.length, kind, x, y: 0, z, yaw }
+  poles.push(pole)
+  for (let i = Math.floor((x - margin) / cellSize); i <= (x + margin) / cellSize; i++) {
+    for (let j = Math.floor((z - margin) / cellSize); j <= (z + margin) / cellSize; j++) {
+      const key = i + j * 32
+      if (!poleCells.has(key)) poleCells.set(key, [])
+      poleCells.get(key).push(pole)
+    }
+  }
+}
+for (const x of roads) for (const z of roads) {
+  if (z < 96) addPole('lamp', x + 6.86, z + 24, -Math.PI / 2)
+  if (x < 96 && !(Math.abs(x + 24 - flyoverX) < 5.7 && bridgeHeight(z + 6.86) > 0)) {
+    addPole('lamp', x + 24, z + 6.86, Math.PI)
+  }
+  if (z < 96) addPole('pole', x - 6.86, z + 14, Math.PI / 2)
+}
+export const nearbyPoles = (x, z) => poleCells.get(cell(x, z)) ?? empty

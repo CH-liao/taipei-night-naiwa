@@ -9,7 +9,7 @@ export function track(seconds,options={volume:52}){
   }
 }
 export async function checkSounds(write){
-  const names='air ui step land punch heavy baton thud slam crack guard pistol smg shotgun rifle scope throw boom reload hit hurt down laugh scared angry curious crash skid siren car bike'.split(' ')
+  const names='air ui step land punch heavy baton thud slam crack guard pistol smg shotgun rifle scope throw boom reload hit hurt down laugh scared angry curious crash scrape pole glass skid siren car bike'.split(' ')
   const checks=[]
   for(const mute of [false,true]){
     const render=track(names.length,{volume:48,mute})

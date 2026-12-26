@@ -3,6 +3,7 @@ import {Vector3} from 'three'
 import {cameraCar,eyeHeight,rayBox,seatPose,traceScene,weapons} from './rules.js'
 import {walls,ground} from './map.js'
 
+const dynamics=['steer','spin','slip','braking','accel','lateral','speed']
 const interval=stepSeconds*ticksPerPacket
 const {sin,cos,atan2,min,max,hypot}=Math
 
@@ -135,7 +136,9 @@ export function poseTrack(){
       for(const id of displayed.keys())if(!objects.has(id))displayed.delete(id)
       for(const [id,v] of objects){
         const {x,y,z,yaw,kind,vehicle,roll,speed,airborne,vy}=v
-        poses.set(id,{x,y,z,yaw,kind,vehicle,roll,speed,airborne,vy})
+        const pose={x,y,z,yaw,kind,vehicle,roll,speed,airborne,vy}
+        if(v.seats)for(const field of dynamics)pose[field]=v[field]??0
+        poses.set(id,pose)
         displayed.set(id,{...v})
       }
       history.push({time,poses,received,tick})
@@ -158,6 +161,10 @@ export function poseTrack(){
       p.y=a.y+(b.y-a.y)*k
       p.z=a.z+(b.z-a.z)*k
       p.yaw=a.yaw+atan2(sin(turn),cos(turn))*k
+      if(v.seats)for(const field of dynamics){
+        const start=a[field]??0
+        p[field]=start+(b[field]-start)*min(k,1)
+      }
       // Keep the jump pose until the displayed feet reach the landing, even during a shot.
       if(a.airborne||b.airborne){
         const u=min(1,k)

@@ -1,4 +1,5 @@
 // Offline inspection of real render assets. Park each model on the same stretch of road.
+import {drivingScenes} from './drive.js'
 import {World} from '../sim.js'
 import {createView} from '../public/view.js'
 import {vehicleStats} from '../public/rules.js'
@@ -29,6 +30,7 @@ async function take(name,from,at){
   await next()
 }
 async function run(){
+  if(location.search==='?drive')return drivingScenes(view,canvas,save,next,text)
   for(const [name,[from,at]] of Object.entries(places))await take(name,from,at)
   const cars=[...state.vehicles.values()]
   state.vehicles.clear()

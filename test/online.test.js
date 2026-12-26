@@ -349,6 +349,33 @@ test('WS · two clients see the same performance fleet, driver, acceleration and
   for(const c of peers)c.send({type:'quit'})
 })
 
+test('WS · broken glass is identical for the shooter, witness and a late joiner',async t=>{
+  const connect=await setup(t)
+  const a=await connect('射手'),b=await connect('目擊者',a.code)
+  const car=[...a.state.vehicles.values()].find(v=>v.kind==='apex'&&v.x>10&&v.x<16)
+  const panes=[[],[]]
+  for(const [i,c] of [a,b].entries())c.onFrame=m=>{
+    for(const e of m.events)if(e.id===car.id&&e.type==='glass')panes[i].push({...e,tick:m.tick})
+  }
+  a.send({type:'act',action:'use'})
+  await waitFor('pickup',()=>a.state.players.get(a.id).weapon===2)
+  const p=a.state.players.get(a.id)
+  const fire={type:'input',fire:true,aim:true,yaw:Math.atan2(13.2-p.x,car.z-p.z),pitch:-.125}
+  const trigger=()=>{a.send(fire);a.send({type:'input'})}
+  trigger()
+  await waitFor('one pane on both clients',()=>panes.every(list=>list.length))
+  assert.deepEqual(panes[0],panes[1])
+  assert.equal(panes[0].length,1)
+  const c=await connect('後進者',a.code)
+  const mask=1<<panes[0][0].pane
+  for(const client of [a,b,c])assert.equal(client.state.vehicles.get(car.id).broken,mask)
+  await delay(340)
+  trigger()
+  await waitFor('repeat shot',()=>[a,b].every(c=>c.shots.filter(e=>e.id===a.id).length>=2))
+  for(const list of panes)assert.equal(list.length,1)
+  for(const client of [a,b,c])client.send({type:'quit'})
+})
+
 test('WS · airborne pistol shot, movement, dodge rejection and landing agree on both clients', async t => {
   const connect = await setup(t)
   const a = await connect('跳射甲')
@@ -403,5 +430,60 @@ test('WS · airborne pistol shot, movement, dodge rejection and landing agree on
   b.send({ type: 'act', action: 'dodge' })
   await waitFor('same dodge accepted on the ground', () => peers.every(c => c.dodged))
   t.diagnostic('Both peers saw the jump shot, clerk HP 100 → 65 and zero vertical speed on landing')
+  for (const c of peers) c.send({ type: 'quit' })
+})
+
+test('WS · electric pole impact, lateral skid and final tilt agree across two clients', async t => {
+  const connect = await setup(t)
+  const a = await connect('駕駛'), b = await connect('觀眾', a.code)
+  const peers = [a, b]
+  const driver = () => a.state.players.get(a.id)
+  const patrol = [...a.state.vehicles.values()].find(v => v.kind === 'patrol' && v.x === -5.3 && v.z === -28)
+  assert.ok(patrol)
+  const vehicle = c => c.state.vehicles.get(patrol.id)
+  for (const c of peers) {
+    c.impacts = []
+    c.skids = new Map()
+    c.onFrame = ({ tick, events }) => {
+      const v = vehicle(c)
+      for (const e of events) if (e.type === 'pole' && e.id === v.id) c.impacts.push({ tick, ...e })
+      if (v.seats[0] === a.id && v.braking && v.slip > .35 && Math.abs(v.lateral) > 1) {
+        c.skids.set(tick, [v.speed, v.lateral, v.spin, v.steer, v.slip])
+      }
+    }
+  }
+  async function hold(label, controls, done) {
+    const send = () => a.send({ type: 'input', ...controls() })
+    const timer = setInterval(send, 100)
+    try {
+      send()
+      await waitFor(label, done, 9000)
+    } finally {
+      clearInterval(timer)
+    }
+  }
+  // Run along the pavement to the unoccupied patrol car, then reverse with
+  // full right lock into the pole. No test-only spawning or server controls.
+  await hold('crossing', () => ({ x: -1, z: -.04, sprint: true }), () => driver().x < -6.4)
+  await hold('patrol car', () => ({ x: (-7.1 - driver().x) / 5, z: -1, sprint: true }), () => driver().z < -26)
+  a.send({ type: 'input' })
+  a.send({ type: 'act', action: 'enter' })
+  await waitFor('shared driver', () => peers.every(c => vehicle(c).seats[0] === a.id))
+  await hold('pole strike', () => ({ x: 1, z: -1 }), () => a.impacts.length)
+  await hold('handbrake', () => ({ x: 1, brake: true }), () => peers.every(c => vehicle(c).speed === 0))
+  a.send({ type: 'input' })
+  const horizontal = Math.round(Math.PI / 2 * 1000) / 1000
+  await waitFor('fallen pole', () => peers.every(c => c.state.poles.get(a.impacts[0].pole)?.tilt === horizontal))
+  assert.deepEqual(a.impacts, b.impacts)
+  assert.equal(a.impacts.length, 1)
+  const hit = a.impacts[0]
+  assert.deepEqual([hit.x, hit.y, hit.z], [-6.86, 0, -34])
+  assert.ok(a.skids.size > 0)
+  assert.deepEqual(a.skids, b.skids)
+  const fallen = peers.map(c => c.state.poles.get(hit.pole))
+  assert.equal(fallen[0].fallYaw, fallen[1].fallYaw)
+  assert.ok(fallen.every(f => f.respawn > 0 && f.respawn < 30))
+  assert.ok(peers.every(c => vehicle(c).hp < 350 && !vehicle(c).roll))
+  t.diagnostic('Both clients saw pole ' + hit.pole + ' fall at tick ' + hit.tick + ' and ' + a.skids.size + ' matching skid frames')
   for (const c of peers) c.send({ type: 'quit' })
 })

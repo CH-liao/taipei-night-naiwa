@@ -12,7 +12,7 @@ function surface(w,h) {
 export function nightSky(random) {
   const c=surface(2048,512)
   const sky=c.createLinearGradient(0,0,0,440)
-  for(const [y,color] of [[0,'#060b23'],[.53,'#101b3c'],[.74,'#283966'],[.87,'#604972'],[.94,'#9c6688'],[1,'#292c50']])sky.addColorStop(y,color)
+  for(const [y,color] of [[0,'#050b14'],[.53,'#101e2e'],[.74,'#2b394a'],[.87,'#595565'],[.94,'#926f66'],[1,'#363f48']])sky.addColorStop(y,color)
   c.fillStyle=sky;c.fillRect(0,0,2048,512)
   for(let i=0;i<1100;i++){
     const r=.2+random()*.75
@@ -32,7 +32,7 @@ export function nightSky(random) {
     c.drawImage(layer.canvas,0,132+scale*5,2048,218)
   }
   for(let layer=0;layer<3;layer++){
-    c.fillStyle=['#4a4369','#393b62','#29355b'][layer]
+    c.fillStyle=['#504950','#303a48','#21303f'][layer]
     c.beginPath();c.moveTo(0,512)
     for(let x=0;x<=2048;x+=4){
       const t=x*Math.PI/1024
@@ -47,6 +47,85 @@ export function nightSky(random) {
   skyMesh.name='night-sky'
   skyMesh.renderOrder=-3
   return skyMesh
+}
+
+// A shared, low-frequency light field for the *fixed* shop windows and
+// covered arcades. It adds bounced light to both the pavement and geometry
+// at the same coordinate. Dynamic lamp pools stay out of this texture.
+export function streetLighting(noise) {
+  const c=surface(768,768)
+  c.scale(768/214,768/214);c.translate(107,107)
+  c.fillStyle='#0a1018';c.fillRect(-107,-107,214,214)
+  c.globalCompositeOperation='lighter'
+  function glow(x,z,w,d,color,a) {
+    c.save();c.translate(x,z);c.scale(w,d)
+    const g=c.createRadialGradient(0,0,0,0,0,1)
+    for(const [p,alpha] of [[0,a],[.42,a*.68],[.82,a*.12],[1,0]])g.addColorStop(p,'rgba('+color+','+alpha+')')
+    c.fillStyle=g;c.fillRect(-1,-1,2,2)
+    c.restore()
+  }
+  for(const {x,z,w,d,h} of buildings){
+    const s=Math.sign(48*Math.round(x/48)-x),t=Math.sign(48*Math.round(z/48)-z)
+    const tone=h<14?'249,156,76':h>27?'160,207,231':'233,204,176'
+    glow(x+t,z+(d*.5+1)*t,w*.67,6,tone,.6)
+    glow(x+(w*.5+1)*s,z-s,6,d*.71,tone,.52)
+    glow(x-s*w/2,z,3,3,'150,170,190',.28)
+    glow(x,z-t*d/2,3,3,'150,170,190',.28)
+  }
+  for(const {x,z,type} of shops){
+    const tone=type==='food'?'255,251,229':'245,198,147'
+    glow(x,z-.6,8,6,tone,.97)
+    glow(x,z+4,7,7,tone,.84)
+  }
+  for(const {canopy} of arcades)for(let i=-2;i<=2;i++){
+    glow(canopy.x+i*5,canopy.z,4,5,'245,187,116',.52)
+  }
+  glow(warehouse.x,warehouse.z,9,7,'234,149,84',.91)
+  glow(62,-31,18,7,'177,210,232',.53)
+  const field=new T.CanvasTexture(c.canvas)
+  field.name='fixed-window-light'
+  return (material,kind)=>{
+    material.customProgramCacheKey=()=>kind
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.cityField={value:field}
+      shader.uniforms.cityGrain={value:noise}
+      shader.vertexShader='varying vec3 vCityPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+        #include <project_vertex>
+        vec4 cityVertex=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+          cityVertex=instanceMatrix*cityVertex;
+        #endif
+        vCityPoint=(modelMatrix*cityVertex).xyz;
+      `)
+      shader.fragmentShader=`
+        uniform sampler2D cityField;
+        uniform sampler2D cityGrain;
+        varying vec3 vCityPoint;
+      `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 p=vCityPoint;
+        vec2 groundUV=p.xz*vec2(1.,-1.)/214.+.5;
+        vec3 shopLight=texture2D(cityField,groundUV).rgb;
+        vec2 surfaceUV=p.xz+vec2(.471,1.)*p.y;
+        vec3 grit=texture2D(cityGrain,surfaceUV*.435).rgb;
+        vec3 stain=texture2D(cityGrain,surfaceUV*.069).rgb;
+        float scatter=.82+.26*grit.r+.14*stain.g-.21*stain.b;
+        ${kind==='pavement'?`
+          float damp=smoothstep(.12,.7,stain.b+.27*grit.b);
+          float graze=1.-clamp((cameraPosition.y-p.y)/max(.1,distance(cameraPosition,p)),0.,1.);
+          outgoingLight*=scatter*(vec3(.81)-.34*damp+1.19*shopLight);
+          outgoingLight+=shopLight*shopLight*(.053+.19*damp)*graze*graze;
+        `:kind==='walls'?`
+          float bounce=1.-smoothstep(2.,7.5,p.y);
+          float foot=.52+.48*smoothstep(0.,.7,p.y);
+          outgoingLight*=scatter*foot*(vec3(.75)+.98*shopLight*bounce);
+        `:`
+          outgoingLight*=scatter*(vec3(.91)+shopLight*.37*(1.-smoothstep(1.7,6.,p.y)));
+        `}
+        #include <opaque_fragment>
+      `)
+    }
+    return material
+  }
 }
 
 // Ground-level contact and key-light shadows for fixed structures. The same
@@ -64,7 +143,7 @@ export function streetShade() {
     c.closePath();c.fillStyle='#05081d';c.fill()
   }
   for(const {x,z,w,d,h} of buildings){
-    shade(x,z,w,d,Math.min(7,h*.36),2.6,.27)
+    shade(x,z,w,d,Math.min(7,h*.36),2.6,.33)
     shade(x,z,w+.36,d+.36,.34,.94,.85)
   }
   for(const {x,z} of shops) {
@@ -133,7 +212,7 @@ export function rainReflections(positions,uvs,labels,noise) {
         vec3 grain=texture2D(noise,p/9.).rgb;
         vec2 ripple=(grain.rg-.5)*vec2(.009,.022);
         vec3 light=texture2D(labels,vUv+ripple,1.25).rgb;
-        gl_FragColor=vec4(light,fade*(.12+.51*grain.b));
+        gl_FragColor=vec4(light,fade*(.062+.43*grain.b));
         #include <colorspace_fragment>
       }`
   })
@@ -167,13 +246,13 @@ export function wetNoise(random) {
 export function riverside(bank,noise,random) {
   const c=surface(2048,384)
   const sky=c.createLinearGradient(0,0,0,384)
-  sky.addColorStop(0,'#1d2949');sky.addColorStop(1,'#755a89')
+  sky.addColorStop(0,'#1b2d3e');sky.addColorStop(1,'#755851')
   c.fillStyle=sky;c.fillRect(0,0,2048,384)
   for(const {z,h} of bank){
     const x=(z+128)*8
     c.fillStyle='#101b32';c.fillRect(x-48,384-h*8,96,h*8)
     for(let i=0;i<6;i++)for(let j=1;j<h/2.3;j++){
-      c.fillStyle=random()<.45?'#273765':random()<.5?'#6bcbfb':'#ffad6d'
+      c.fillStyle=random()<.45?'#27364a':random()<.5?'#96b4c3':'#e8b990'
       c.fillRect(x-43+i*15,384-j*18,9,8)
     }
     c.fillStyle=random()<.5?'#ff8c59':'#a3e1ff'

@@ -47,7 +47,13 @@ export function sound(type,vol=1,now=ctx?.currentTime){
     case 'throw':note(1450,0,.21,'noise',.23);break
     case 'reload':note(4100,0,.12,'noise',.33);note(1700,0,.11,'noise',.45,.24);break
     case 'boom':note(850,0,.89,'noise',1);note(85,21,.8,'sine',.95);break
-    case 'crash':note(2000,0,.38,'noise',.67);break
+    case 'glass':
+      note(9000,0,.16,'noise',.46)
+      for(let i=0;i<7;i++)note(2050+i*620,1540+i*505,.17,'sine',.068-i*.008,i*.031)
+      break
+    case 'pole':note(137,36,.35,'triangle',.54);note(3200,0,.27,'noise',.46);note(390,73,.39,'triangle',.23,.03);note(1050,0,.38,'noise',.32,.63);break
+    case 'scrape':note(4900,0,.45,'noise',.56);note(720,365,.36,'triangle',.23);break
+    case 'crash':note(2000,0,.38,'noise',.67);note(132,26,.39,'sine',.72);break
     case 'step':note(700,0,.1,'noise',.32);break
     case 'land':note(940,0,.18,'noise',.49);note(117,46,.2,'sine',.26);note(520,0,.14,'noise',.29,.04);break
     case 'punch':note(1650,0,.104,'noise',.26);note(690,0,.086,'noise',.38,.03);break
@@ -64,7 +70,7 @@ export function sound(type,vol=1,now=ctx?.currentTime){
     case 'laugh':for(let i=0;i<5;i++)note(470+i*20,217,.17,'triangle',.24,i*.155);break
     case 'scared':note(330,961,.26,'triangle',.18);break
     case 'angry':note(205,117,.3,'triangle',.24);break
-    case 'skid':note(3300,0,.32,'noise',.15);break
+    case 'skid':note(3300,0,.32,'noise',.22);note(930,735,.25,'triangle',.071);break
     case 'siren':note(630,1030,.67,'sine',.17);note(1030,630,.67,'sine',.17,.64);break
     default:note(660,1090,.14,'sine',.19)
   }
@@ -78,10 +84,11 @@ export function ambience(v,t,brake,police,now=ctx?.currentTime){
   }
   if(v){
     const speed=Math.abs(v.speed),spec=vehicleStats[v.kind]
-    const pitch=v.kind==='nova'?98+speed*6.7:spec?.performance?
-      55+speed*3.8+(speed%12)*5:(v.kind==='bike'?74:41)+speed*5.2
+    const pitch=Math.max(0,v.accel||0)*2.1+(v.kind==='nova'?98+speed*6.7:spec?.performance?
+      55+speed*3.8+(speed%12)*5:(v.kind==='bike'?74:41)+speed*5.2)
     if(pitch!==rpm){rpm=pitch;engine.frequency.setTargetAtTime(pitch,now,.08)}
-    if(brake&&Math.abs(v.speed)>4&&t>skid){sound('skid',1,now);skid=t+.22}
+    const slip=v.slip??(brake?1:0)
+    if(slip>.35&&Math.hypot(speed,v.lateral||0)>3&&t>skid){sound('skid',slip,now);skid=t+.12}
   }
   if(police&&t>siren){sound('siren',police,now);siren=t+1.31}
 }

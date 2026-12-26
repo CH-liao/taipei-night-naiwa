@@ -172,7 +172,7 @@ export function hud(me,state,room){
   update('dispatch',me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':me.wanted?'僅記錄　未出警':'')
   update('invite',(room.host===me.id?'♛ ':'')+room.code+' · '+room.online.length+'/8　邀請')
   update('ping',room.ping==null?'連線中':room.ping+' ms')
-  const kit=car?vehicleStats[car.kind].name+'　<b>'+Math.round(Math.abs(car.speed)*3.6)+'</b> km/h<br>車況 '+Math.ceil(car.hp/vehicleStats[car.kind].hp*100)+'%':
+  const kit=car?vehicleStats[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車況 '+Math.ceil(car.hp/vehicleStats[car.kind].hp*100)+'%':
     weapons[me.weapon].name+(me.weapon>=2?'<br><b>'+mag.ammo+'</b> / '+mag.reserve:'')+(me.reload?'　裝填中':'')
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
   if($('reticle').hidden!==(!!car||!me.hp))$('reticle').hidden=!!car||!me.hp

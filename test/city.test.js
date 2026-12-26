@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Scene, PerspectiveCamera, Raycaster, Vector3, Matrix4 } from 'three'
+import { Scene, PerspectiveCamera, Raycaster, Vector3, Matrix4, ShaderLib } from 'three'
 import { buildCity } from '../public/city.js'
-import { roads, shops, ground, flyoverX } from '../public/map.js'
+import { roads, shops, ground, flyoverX, poles } from '../public/map.js'
+import { unpack } from '../public/sync.js'
 
 // Exercise the real scene builder and Three.js geometry in Node. Canvas
 // rasterization and the two shaders are checked separately in the browser.
@@ -102,4 +103,96 @@ test('camera motion anchors the sky, water runs continuously and signals only ch
   assert.notDeepEqual(lights.instanceMatrix.array, original)
   animate(16, camera)
   assert.deepEqual(lights.instanceMatrix.array, original)
+})
+
+test('synced impacts darken only the struck lamps, disconnect utility lines, settle on pavement and reset', () => {
+  const lamps=scene.getObjectByName('lamp-posts')
+  const lights=scene.getObjectByName('lamp-lights')
+  const power=scene.getObjectByName('utility-poles')
+  const wires=scene.getObjectByName('utility-lines')
+  const shade=scene.getObjectByName('pole-shadows')
+  const posts=poles.filter(p=>p.kind==='lamp'),utility=poles.filter(p=>p.kind==='pole')
+  const matrix=new Matrix4(),point=new Vector3()
+  const original=[lamps,lights,power,shade].map(m=>m.instanceMatrix.array.slice())
+  const allWires=wires.geometry.drawRange.count
+  assert.equal(lamps.count,posts.length)
+  assert.equal(power.count,utility.length)
+  assert.equal(shade.count,poles.length)
+  for(const [group,list] of [[lamps,posts],[power,utility]])for(const [i,p] of list.entries()){
+    group.getMatrixAt(i,matrix)
+    point.setFromMatrixPosition(matrix)
+    assert.ok(point.distanceTo(p)<1e-5)
+  }
+  const lamp=posts.find(p=>p.x===6.86&&p.z===-24)
+  const pole=utility.find(p=>p.z===-34)
+  const packet=[
+    {id:lamp.id,tilt:.3,fallYaw:Math.PI/2,respawn:29.85},
+    {id:pole.id,tilt:.4,fallYaw:-1.159,respawn:29.85}
+  ]
+  const state=unpack({full:true,poles:packet},{})
+  animate(18,camera,state)
+  const lampIndex=posts.indexOf(lamp)
+  lamps.getMatrixAt(lampIndex,matrix)
+  point.set(0,1,0).transformDirection(matrix)
+  assert.ok(Math.abs(point.x-Math.sin(.3))<1e-5)
+  assert.equal(lights.count,posts.length-1)
+  assert.ok(wires.geometry.drawRange.count>0&&wires.geometry.drawRange.count<allWires)
+  for(let i=0;i<lights.count;i++){
+    lights.getMatrixAt(i,matrix)
+    assert.ok(point.setFromMatrixPosition(matrix).distanceTo(lamp)>1)
+  }
+  unpack({poles:packet.map(({id})=>({id,tilt:Math.PI/2,respawn:29}))},state)
+  animate(19,camera,state)
+  for(const [mesh,list,poleInfo,height] of [[lamps,posts,lamp,5.6],[power,utility,pole,7]]){
+    const {x,z,id}=poleInfo
+    const {fallYaw}=state.poles.get(id)
+    mesh.getMatrixAt(list.indexOf(poleInfo),matrix)
+    point.set(0,height,0).applyMatrix4(matrix)
+    assert.ok(Math.abs(point.x-(x+height*Math.sin(fallYaw)))<1e-5)
+    assert.ok(Math.abs(point.z-(z+height*Math.cos(fallYaw)))<1e-5)
+    assert.ok(point.y>=.15&&point.y<.21)
+    const attr=mesh.geometry.attributes.position
+    let lo=Infinity,hi=-Infinity
+    for(let i=0;i<attr.count;i++){
+      const y=point.fromBufferAttribute(attr,i).applyMatrix4(matrix).y
+      lo=Math.min(lo,y);hi=Math.max(hi,y)
+    }
+    assert.ok(lo>-.006&&lo<.02&&hi<.42,'fallen pole failed to lie flat')
+  }
+  const unchanged=lamps.instanceMatrix.version
+  animate(20,camera,state)
+  assert.equal(lamps.instanceMatrix.version,unchanged)
+  unpack({poles:packet.map(({id})=>({id,removed:true}))},state)
+  animate(49,camera,state)
+  assert.equal(lights.count,posts.length)
+  assert.equal(wires.geometry.drawRange.count,allWires)
+  for(const [i,m] of [lamps,lights,power,shade].entries())assert.deepEqual(m.instanceMatrix.array,original[i])
+})
+
+test('fixed shop lighting and surface grain bind to every road and frontage, independent of pole state', () => {
+  const surfaces=scene.getObjectByName('street-frontages')
+  const all=[surfaces,...scene.children.filter(m=>m.material?.bumpMap?.isDataTexture)]
+  assert.equal(all.length,5)
+  const fields=new Set()
+  for(const m of all){
+    const source=m===surfaces?ShaderLib.basic:ShaderLib.phong
+    const shader={...source,uniforms:{}}
+    m.material.onBeforeCompile(shader)
+    assert.ok(shader.vertexShader.includes('vCityPoint=(modelMatrix*cityVertex).xyz'))
+    assert.ok(shader.fragmentShader.includes('vec3 shopLight=texture2D(cityField,groundUV).rgb'))
+    assert.equal(shader.uniforms.cityGrain.value.isDataTexture,true)
+    fields.add(shader.uniforms.cityField.value)
+  }
+  assert.equal(fields.size,1)
+  assert.equal([...fields][0].name,'fixed-window-light')
+  const lights=scene.children.filter(o=>o.isPointLight)
+  assert.equal(lights.length,2)
+  for(const {x,z} of shops){
+    camera.position.set(x,1.65,z+3.8)
+    animate(51,camera)
+    assert.ok(lights.every(l=>l.position.x===x&&l.intensity>0))
+  }
+  camera.position.set(-100,1.65,-50)
+  animate(52,camera)
+  assert.ok(lights.every(l=>l.intensity===0))
 })

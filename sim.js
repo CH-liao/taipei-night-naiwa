@@ -1,8 +1,9 @@
-import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches, nearbyWalls } from './public/map.js'
-import { weapons, supplies, seatPose, vehicleStats, traceWall, traceScene, traceCar, moveBody, eyeHeight } from './public/rules.js'
+import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches, nearbyPoles } from './public/map.js'
+import { weapons, supplies, seatPose, vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
 import { walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
 import { heavyInput, nearestCar, nearestPickup, canSupply, supplyField } from './public/rules.js'
 import { land, movePlayer, walkAxes } from './public/locomotion.js'
+import { chassis, drive, resetDrive, velocity, carsTouch, blockedByWall, impact } from './public/driving.js'
 
 const { PI, abs, sin, cos, min, max, hypot, atan2 } = Math
 const clamp = (v, lo, hi) => min(hi, max(lo, v))
@@ -66,34 +67,6 @@ function atPath(path, fraction) {
   return { x: a.x + t * (b.x - a.x), z: a.z + t * (b.z - a.z), yaw: angle(a, b), next: (i + 1) % path.length }
 }
 
-function carsTouch(a, b) {
-  const x = b.x - a.x, z = b.z - a.z
-  if (abs(x) > 6 || abs(z) > 6 || abs(a.y - b.y) > 1.7) return false
-  const A = vehicleStats[a.kind], B = vehicleStats[b.kind]
-  const c = cos(a.yaw), s = sin(a.yaw), u = cos(b.yaw), v = sin(b.yaw)
-  const along = abs(c * u + s * v), across = abs(c * v - s * u)
-  return 2 * abs(x * c - z * s) < A.w + along * B.w + across * B.d &&
-    2 * abs(x * s + z * c) < A.d + along * B.d + across * B.w &&
-    2 * abs(x * u - z * v) < B.w + along * A.w + across * A.d &&
-    2 * abs(x * v + z * u) < B.d + along * A.d + across * A.w
-}
-
-// Separating axes of the complete rotated vehicle and each nearby static wall.
-function blockedByWall(v, stats) {
-  const c = cos(v.yaw), s = sin(v.yaw), ac = abs(c), as = abs(s)
-  const w = stats.w / 2, d = stats.d / 2, rx = w * ac + d * as, rz = w * as + d * ac
-  if (v.x - rx < bounds.minX || v.x + rx > bounds.maxX ||
-      v.z - rz < bounds.minZ || v.z + rz > bounds.maxZ) return true
-  for (const b of nearbyWalls(v.x, v.z, max(rx, rz))) {
-    if (v.y >= b.base + b.h - .01 || v.y + stats.height <= b.base) continue
-    const x = b.x - v.x, z = b.z - v.z
-    if (abs(x) >= rx + b.w / 2 || abs(z) >= rz + b.d / 2) continue
-    if (abs(x * c - z * s) < w + (ac * b.w + as * b.d) / 2 &&
-        abs(x * s + z * c) < d + (ac * b.d + as * b.w) / 2) return true
-  }
-  return false
-}
-
 export class World {
   players = new Map()
   npcs = []
@@ -101,6 +74,7 @@ export class World {
   items = []
   shops = []
   projectiles = []
+  poles = new Map()
   events = []
   nextId = 0
   time = 0
@@ -116,9 +90,10 @@ export class World {
     const car = (kind, pos, path) => {
       const v = {
         id: 'v' + this.vehicles.length, kind, x: pos.x, y: ground(pos.x, pos.z), z: pos.z,
-        yaw: pos.yaw, hp: vehicleStats[kind].hp, speed: 0, seats: [null, null], respawn: 0, siren: false, roll: 0,
-        _: { home: pos, path, next: pos.next, drift: 0, crash: 0, abandoned: 0 }
+        yaw: pos.yaw, hp: vehicleStats[kind].hp, speed: 0, seats: [null, null], respawn: 0, siren: false, roll: 0, broken: 0,
+        _: { home: pos, path, next: pos.next, crash: 0, abandoned: 0 }
       }
+      resetDrive(v)
       this.vehicles.push(v)
       return v
     }
@@ -264,7 +239,7 @@ export class World {
     return {
       players: Array.from(this.players.values(), plain), npcs: this.npcs.map(plain),
       vehicles: this.vehicles.map(plain), shops: this.shops.map(plain), items: this.items.map(plain),
-      projectiles: this.projectiles.map(plain), events
+      projectiles: this.projectiles.map(plain), poles: Array.from(this.poles.values(), plain), events
     }
   }
 
@@ -296,17 +271,20 @@ export class World {
     }
     if (op === 'reset' && !p.vehicle) {
       const v = nearest(p, this.vehicles, 4, v => v.roll && v.hp && v._.owner === id && !v.seats.some(Boolean) && clear(p, v))
-      if (v) v.roll = 0
+      if (v) {
+        resetDrive(v)
+        v.roll = 0
+      }
       return
     }
     if (p.vehicle) {
       if (op === 'reset' && !p.seat) {
         const v = this.vehicles.find(v => v.id === p.vehicle)
-        if (abs(v.speed) < 1) {
+        if (hypot(v.speed, v.lateral) < 1) {
           const aligned = { ...v, yaw: Math.round(v.yaw * 2 / PI) * PI / 2 }
-          if (blockedByWall(aligned, vehicleStats[v.kind]) ||
+          if (blockedByWall(aligned, vehicleStats[v.kind]) || this.poleContact(aligned, true) ||
               this.vehicles.some(u => u !== v && carsTouch(aligned, u))) return this.notice(id, '空間不足，請駛離障礙物再試')
-          v.speed = v._.drift = 0
+          resetDrive(v)
           v.yaw = aligned.yaw
           v.y = ground(v.x, v.z, v.y)
         }
@@ -434,6 +412,7 @@ export class World {
   board(a, v, seat, initial = false) {
     if (!a.hp || a.vehicle || !v.hp || v.roll || v.seats[seat] !== null) return
     v.seats[seat] = a.id
+    if (!initial && v.kind !== 'bike') v[seat ? 'door1' : 'door0'] = .49
     v._.abandoned = 0
     Object.assign(a, seatPose(v, seat), { vehicle: v.id, kind: v.kind, seat, speed: v.speed })
     if (initial) Object.assign(a._, { car: v.id, seat })
@@ -461,6 +440,7 @@ export class World {
   leave(a) {
     const v = this.vehicles.find(v => v.id === a.vehicle)
     v.seats[a.seat] = null
+    if (v.kind !== 'bike' && v.hp) v[a.seat ? 'door1' : 'door0'] = .49
     if (a.role) {
       const near = nearest(v, walks.flat(), Infinity)
       a._.path = walks.find(path => path.includes(near))
@@ -580,7 +560,7 @@ export class World {
     if (!v.hp) {
       if (by) this.crime(by, 1)
       v.respawn = 16
-      v.speed = v._.drift = 0
+      resetDrive(v)
       v.siren = false
       this.events.push({ type: 'boom', ...eyes(v, .8) })
       for (const id of v.seats) {
@@ -599,6 +579,11 @@ export class World {
 
   shot(a, weapon, origin, end, target, first = true, heavy = false) {
     this.events.push({ type: 'shot', id: a.id, weapon, first, heavy, targetId: target?.id, ...origin, tx: end.x, ty: end.y, tz: end.z })
+    if (weapon === 7) return
+    for (const { car, pane, angle, x, y, z, dx, dy, dz } of traceGlass(origin, end, this.vehicles)) {
+      car.broken |= 1 << pane
+      this.events.push({ type: 'glass', id: car.id, pane, angle: angle || undefined, x, y, z, dx, dy, dz })
+    }
   }
 
   attack(p, i) {
@@ -1002,7 +987,7 @@ export class World {
       // Back out of a jam before moving toward the passing lane.
       const x = Math.round(v.x / 48) * 48 - v.x, z = Math.round(v.z / 48) * 48 - v.z
       const side = Math.sign(x * cos(v.yaw) - z * sin(v.yaw)) || 1
-      m.detour = { x: v.x + 4 * cos(v.yaw) * side, z: v.z - 4 * sin(v.yaw) * side }
+      m.detour = { x: v.x + 4.8 * cos(v.yaw) * side, z: v.z - 4.8 * sin(v.yaw) * side }
       m.backing = 1.1
       m.blocked = 0
     } else if (m.detour) {
@@ -1022,30 +1007,119 @@ export class World {
     if (abs(turn) > .5) speed *= .52
     v.yaw = wrap(v.yaw + clamp(turn, -dt * 2.7, dt * 2.7))
     v.speed += clamp(speed - v.speed, -dt * 16, dt * 6)
-    if (!emergency && this.actors.some(a => !a.vehicle && a.hp && abs(v.x - a.x) < 5 && abs(v.z - a.z) < 5 &&
-        distance(v, a) < 5 && cos(angle(v, a) - v.yaw) > .92)) {
+    const ahead = { kind: v.kind, yaw: v.yaw, y: v.y,
+      x: v.x + sin(v.yaw) * .85, z: v.z + cos(v.yaw) * .85 }
+    if (!emergency && (this.vehicles.some(u => u !== v && carsTouch(ahead, u) &&
+        abs((u.x - v.x) * cos(v.yaw) - (u.z - v.z) * sin(v.yaw)) < 2) ||
+        this.actors.some(a => !a.vehicle && a.hp && abs(v.x - a.x) < 5 && abs(v.z - a.z) < 5 &&
+        distance(v, a) < 5 && cos(angle(v, a) - v.yaw) > .92))) {
       v.speed = 0
       m.blocked = (m.blocked || 0) + dt
     }
   }
 
+  poleContact(v, probe = false) {
+    for (const pole of nearbyPoles(v.x, v.z)) {
+      if (abs(pole.y - v.y) > 1.6 || this.poles.has(pole.id)) continue
+      const lamp = pole.kind === 'lamp'
+      const push = contact(v, pole, lamp ? .16 : .20)
+      if (!push) continue
+      if (probe) return true
+      const depth = hypot(push.x, push.z), nx = -push.x / depth, nz = -push.z / depth
+      const vel = velocity(v), speed = -(vel.x * nx + vel.z * nz)
+      const energy = .5 * chassis[v.kind].mass * max(0, speed) ** 2
+      const resistance = lamp ? 16000 : 42000
+      if (energy < resistance) return { nx, nz, depth }
+      this.poles.set(pole.id, { id: pole.id, fallYaw: atan2(vel.x, vel.z), tilt: .015,
+        respawn: 30, _: { pole, spin: min(2.4, .55 + speed * .07) } })
+      this.events.push({ type: 'pole', id: v.id, pole: pole.id, x: pole.x, y: pole.y, z: pole.z })
+      const retained = Math.sqrt(max(.25, 1 - resistance / energy))
+      v.speed *= retained
+      v.lateral *= retained
+      this.dent(v, lamp ? 7 : 14, this.find(v.seats[0]))
+      if (!v.hp) return
+    }
+  }
+
+  poleStep(dt) {
+    for (const p of this.poles.values()) {
+      const { pole } = p._
+      if (p.tilt < PI / 2) {
+        p._.spin += dt * 14.715 / (pole.kind === 'lamp' ? 5.6 : 7) * sin(p.tilt)
+        p.tilt = min(PI / 2, p.tilt + dt * p._.spin)
+      }
+      p.respawn = down(p.respawn, dt)
+      if (!p.respawn && !nearest(pole, this.actors, .8, a => a.hp && !a.vehicle) &&
+          !this.vehicles.some(v => abs(v.y - pole.y) < 1.6 && contact(v, pole, .3))) this.poles.delete(p.id)
+    }
+  }
+
+  crash(v, other, hit, driver) {
+    // Wrecks and overturned shells have no running chassis. Keep them fixed
+    // until their normal respawn or the owner's recovery operation.
+    const dynamic = other?.hp && !other.roll ? other : null
+    const result = impact(v, dynamic, hit)
+    if (!result) return
+    // The struck car may already have stepped this tick. Update its occupants
+    // immediately, including bank angle changes caused by the yaw impulse.
+    if (dynamic) for (const id of dynamic.seats) {
+      const a = this.find(id)
+      if (a) Object.assign(a, seatPose(dynamic, a.seat), { speed: dynamic.speed })
+    }
+    const { closing, first, second, face } = result
+    const scrape = face === 'scrape'
+    if (closing < (scrape ? .7 : 3) || v._.crash || dynamic?._.crash) return
+    const bearing = atan2(-hit.nx, -hit.nz)
+    this.events.push({ type: 'crash', id: v.id, other: other?.id, face, speed: closing,
+      x: v.x - hit.nx * 1.15, y: v.y + .5, z: v.z - hit.nz * 1.15 })
+    const damage = (car, effect, struck) => {
+      car._.crash = .45
+      const force = effect.delta * (scrape ? .55 : 1)
+      for (const id of car.seats) {
+        const a = this.find(id)
+        if (!a) continue
+        if (struck && !scrape) this.hurt(a, min(100, closing + force * 1.7), driver, bearing)
+        else if (force > 4) {
+          a.hit = .36
+          a.impact = bearing
+        }
+      }
+      this.dent(car, force * (1.3 + .021 * force), driver)
+      if (car.hp && effect.flip && car.kind !== 'bike' && !scrape && closing >= 18) {
+        car.roll = effect.flip * .01
+        car._.rollRate = clamp(force * .15, 3.6, 6)
+        car.siren = false
+        resetDrive(car)
+        for (const id of car.seats) if (id) this.leave(this.find(id))
+        if (car._.owner) this.notice(car._.owner, '車輛翻覆，靠近後按 V 扶正')
+      }
+    }
+    if (dynamic) damage(dynamic, second, true)
+    damage(v, first, false)
+  }
+
   carStep(v, dt) {
     const m = v._, stats = vehicleStats[v.kind]
+    if (v.door0) v.door0 = down(v.door0, dt)
+    if (v.door1) v.door1 = down(v.door1, dt)
     if (!v.hp || m.abandoned > 70) {
       v.respawn = down(v.respawn, dt)
       if (v.respawn || nearest(m.home, this.actors, 3, a => a.hp)) return
       const home = { kind: v.kind, x: m.home.x, y: ground(m.home.x, m.home.z), z: m.home.z, yaw: m.home.yaw }
-      if (this.vehicles.some(u => u !== v && carsTouch(home, u))) return
-      Object.assign(v, home, { hp: stats.hp, speed: 0, roll: 0 })
-      Object.assign(m, { owner: null, next: m.home.next, abandoned: 0, drift: 0, blocked: 0, detour: null, backing: 0 })
+      if (blockedByWall(home, stats) || this.poleContact(home, true) ||
+          this.vehicles.some(u => u !== v && carsTouch(home, u))) return
+      Object.assign(v, home, { hp: stats.hp, speed: 0, roll: 0, broken: 0 })
+      resetDrive(v)
+      Object.assign(m, { owner: null, next: m.home.next, abandoned: 0, crash: 0, blocked: 0, detour: null, backing: 0 })
     }
     if (v.roll) {
-      v.roll = Math.sign(v.roll) * min(PI, abs(v.roll) + dt * 4)
+      v.roll = Math.sign(v.roll) * min(PI, abs(v.roll) + dt * (m.rollRate || 4))
       m.abandoned += dt
       return
     }
     m.crash = down(m.crash, dt)
-    if (!v.speed && !v.seats[0] && !v.seats[1]) {
+    if (!v.speed && !v.lateral && !v.spin && !v.seats[0] && !v.seats[1]) {
+      resetDrive(v)
       v.siren = false
       if (m.owner || m.path) m.abandoned += dt
       return
@@ -1054,80 +1128,71 @@ export class World {
     let driver = this.find(v.seats[0])
     v.siren = false
     if (driver?.role && driver._.fear && driver._.wait < .26) {
-      v.speed = 0
+      resetDrive(v)
       this.leave(driver)
       driver = null
     }
-    if (driver?.role) this.autopilot(v, driver, dt)
-    else if (driver) {
-      const { x = 0, z = 0, brake } = driver._.input
-      if (brake) v.speed = Math.sign(v.speed) * max(0, abs(v.speed) - stats.brake * dt)
-      else if (z) {
-        const accel = z * v.speed < 0 ? stats.brake : stats.accel
-        v.speed = clamp(v.speed + z * accel * dt, -stats.speed * .42, stats.speed)
-      } else v.speed *= Math.exp(-dt * .75)
-      const steering = stats.turn * (brake ? 1.38 : 1) / (1 + max(0, abs(v.speed) - 16) * .015)
-      const turn = -x * steering * clamp(v.speed / 4, -1, 1)
-      v.yaw = wrap(v.yaw + turn * dt)
-      m.drift = (m.drift - turn * dt) * Math.exp(-dt * (brake ? 1.1 : 10))
-    } else v.speed *= Math.exp(-dt * 3)
+    if (driver?.role) {
+      const before = v.speed
+      this.autopilot(v, driver, dt)
+      v.accel = clamp((v.speed - before) / dt, -20, 10)
+      v.braking = v.accel < -2 ? 1 : 0
+      v.spin = wrap(v.yaw - old.yaw) / dt
+      v.steer = v.spin / 2.7
+      v.lateral *= Math.exp(-dt * 6)
+      if (abs(v.lateral) < .03) v.lateral = 0
+      v.slip = 0
+    } else if (driver) drive(v, driver._.input, dt)
+    else {
+      drive(v, {}, dt)
+      v.speed *= Math.exp(-dt * 1.6)
+    }
     m.abandoned = !v.seats.some(Boolean) && (m.owner || m.path) ? m.abandoned + dt : 0
     if (abs(v.speed) < .03) v.speed = 0
     // Bound each sweep well below the narrowest vehicle's width.
-    const steps = Math.ceil(abs(v.speed) * dt / .45)
-    for (let i = 0; i < steps && v.speed; i++) {
+    const steps = max(v.yaw !== old.yaw ? 1 : 0, Math.ceil(hypot(v.speed, v.lateral) * dt / .4))
+    for (let i = 0; i < steps; i++) {
       const safe = i ? { x: v.x, y: v.y, z: v.z } : old
-      const heading = v.yaw + m.drift
-      v.x += sin(heading) * v.speed * dt / steps
-      v.z += cos(heading) * v.speed * dt / steps
+      const vel = velocity(v)
+      v.x += vel.x * dt / steps
+      v.z += vel.z * dt / steps
       v.y = ground(v.x, v.z, safe.y)
-      const obstacle = this.vehicles.find(u => u !== v && carsTouch(u, v))
-      if (obstacle || blockedByWall(v, stats)) {
-        Object.assign(v, safe)
-        m.blocked = (m.blocked || 0) + dt
-        if (abs(v.speed) > 5 && !m.crash) {
-          const damage = abs(v.speed) * 2
-          m.crash = .65
-          this.events.push({ type: 'crash', ...eyes(v, .5) })
-          if (obstacle) {
-            for (const id of obstacle.seats) {
-              const a = this.find(id)
-              if (a) this.hurt(a, damage, driver, wrap(heading + (v.speed < 0 ? PI : 0)))
-            }
-            this.dent(obstacle, damage, driver)
-          }
-          this.dent(v, damage, driver)
-          if (v.hp && driver && !driver.role && v.kind !== 'bike' && abs(v.speed) >= 20) {
-            v.roll = Math.sign(m.drift || v.speed) * .01
-            v.speed = m.drift = 0
-            v.siren = false
-            for (const id of v.seats) if (id) this.leave(this.find(id))
-            this.notice(driver.id, '車輛翻覆，靠近後按 V 扶正')
-            return
-          }
-          for (const id of v.seats) {
-            const a = this.find(id)
-            if (a) {
-              a.hit = .36
-              a.impact = v.yaw
-            }
-          }
+      let obstacle, hit = blockedByWall(v, stats, safe)
+      if (!hit) for (const u of this.vehicles) {
+        if (u !== v && (hit = carsTouch(v, u, safe))) {
+          obstacle = u
+          break
         }
-        v.speed = driver?.role ? 0 : -v.speed * .23
-        m.drift = 0
+      }
+      if (!hit) hit = this.poleContact(v)
+      if (!v.hp) return
+      if (hit) {
+        // Keep tangential travel when brushing a wall. Never resolve into a
+        // second vehicle, over the map edge or through another surface.
+        v.x += hit.nx * (hit.depth + .003)
+        v.z += hit.nz * (hit.depth + .003)
+        if (hit.depth > .7 || blockedByWall(v, stats) || this.poleContact(v, true) ||
+            this.vehicles.some(u => u !== v && carsTouch(v, u))) Object.assign(v, safe)
+        m.blocked = (m.blocked || 0) + dt
+        this.crash(v, obstacle, hit, driver)
+        if (driver?.role) resetDrive(v)
+        if (!v.hp || v.roll) return
         break
       } else m.blocked = 0
       for (const a of this.actors) {
         if (!a.hp || a.vehicle || abs(a.y - v.y) > 1.65 || abs(a.x - v.x) > 4 || abs(a.z - v.z) > 4) continue
         const push = contact(v, a, radius(a))
         if (!push) continue
-        if (abs(v.speed) > 3 && !a.hit) {
-          this.hurt(a, abs(v.speed) * 6, driver, atan2(push.x, push.z))
+        const contactSpeed = hypot(v.speed, v.lateral)
+        if (contactSpeed > 3 && !a.hit) {
+          this.hurt(a, contactSpeed * 6, driver, atan2(push.x, push.z))
           v.speed *= .8
+          v.lateral *= .8
         }
         if (!moveBody(a, push.x, push.z, radius(a))) {
           Object.assign(v, safe)
-          v.speed = 0
+          resetDrive(v)
+          break
         }
       }
     }
@@ -1197,6 +1262,7 @@ export class World {
       else this.playerStep(a, dt)
     }
     for (const v of this.vehicles) this.carStep(v, dt)
+    this.poleStep(dt)
     for (const s of this.shops) this.shopStep(s, dt)
     this.projectiles = this.projectiles.filter(g => this.projectileStep(g, dt))
     for (const item of this.seed) if (item.ready && item.ready <= this.time) {

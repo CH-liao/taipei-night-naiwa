@@ -1,24 +1,10 @@
 import {CylinderGeometry,TorusGeometry} from 'three'
-import {vehicleStats,seatPose,frontHeight} from './rules.js'
+import {vehicleStats,seatPose,carShell} from './rules.js'
 import {parts,section,enamel,chrome,carbon,rubber,dark,ice,blue,red,cyan,amber} from './coach.js'
 
-const {PI,abs,cos,sin,min,max,sqrt}=Math
+const {PI,abs,cos,sin,min,max}=Math
 const sides=[-1,1],white=0xf5f5fa,gold=0xf5bf54
 const drum=new CylinderGeometry(.5,.5,1,14),ring=new TorusGeometry(.191,.021,5,22)
-// Radius, tyre width, front/rear axle station, ground clearance, roof width
-// fraction, nose taper, nose drop, rear kick and alloy pattern.
-const sections={
-  sedan:[.34,.225,1.48,1.47,.175,.8,.121,.106,.008,'classic'],
-  patrol:[.345,.24,1.53,1.49,.18,.8,.091,.087,.038,'forged'],
-  taxi:[.337,.218,1.49,1.49,.17,.8,.135,.12,.013,'classic'],
-  suv:[.403,.26,1.58,1.56,.265,.835,.063,.083,.008,'offroad'],
-  sport:[.346,.259,1.41,1.4,.113,.77,.135,.18,.055,'split'],
-  apex:[.346,.278,1.47,1.48,.103,.753,.176,.204,.105,'forged'],
-  gt:[.36,.248,1.61,1.53,.135,.79,.159,.097,.049,'classic'],
-  rally:[.351,.264,1.435,1.422,.215,.81,.078,.092,.027,'rally'],
-  nova:[.356,.265,1.53,1.54,.112,.772,.193,.158,.029,'disc'],
-  viper:[.359,.287,1.505,1.53,.091,.754,.124,.187,.102,'turbine']
-}
 const mix=(a,b,t)=>a+(b-a)*t
 const sweep=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
 const across=[-1,-.96,-.83,-.6,-.24,0,.24,.6,.83,.96,1]
@@ -397,17 +383,14 @@ function accessories({body,kind,roof,aTop,cTop,seatZ,x,base,belt,back,nose,at,li
 }
 
 export function bodywork(kind){
-  const {w,d,belt,roof,seatY,seatZ,pillars,performance:fast}=vehicleStats[kind]
-  const [r,tire,front,rear,base,cap,taper,drop,kick,rim]=sections[kind]
-  const [aTop,aBase,cTop,cBase]=pillars.map(k=>seatZ+k)
+  const {belt,roof,seatY,seatZ,performance:fast}=vehicleStats[kind]
+  const {r,tire,front,rear,base,cap,rim,aTop,aBase,cTop,cBase,x,z,back,nose,rc,
+    doorStart,doorEnd,hingeX,at,inner,topY,eave,lid,roofRow,screen,panes,posts,haunches}=carShell(kind)
   const suv=kind==='suv',rally=kind==='rally',patrol=kind==='patrol',taxi=kind==='taxi'
   const sport=kind==='sport',gt=kind==='gt',apex=kind==='apex',nova=kind==='nova',viper=kind==='viper'
   const wide=rally||suv
-  const x=w/2,z=d/2,back=-z+.192,nose=z-.17,rc=r+.045
-  const doorStart=seatZ-.55,doorEnd=seatZ+.888
   const body=parts(),glass=parts(),{add,stamp,skin,face,rail}=body
   const axles=[],doors=[]
-  const low=fast&&!rally
   const metallicRoof=nova||viper?carbon:enamel
   const wingZ=rear*-1
   const stations=new Set([back,cBase,cTop,doorStart,seatZ,doorEnd,aTop,aBase,nose,back+.12,nose-.14])
@@ -417,26 +400,6 @@ export function bodywork(kind){
   }
   const cuts=[...stations].sort((a,b)=>a-b)
   const range=(a,b)=>cuts.filter(t=>t>=a&&t<=b)
-  function shape(t){
-    const delta=abs(t-(t>0?front:wingZ))
-    const arch=delta<=rc+.00001?r+sqrt(max(0,rc*rc-delta*delta)):base
-    const f=max(0,(t-aBase)/(nose-aBase)),b=max(0,(cBase-t)/(cBase-back))
-    const width=x*(.958-taper*.74*f*f-(gt?.097:.071)*b*b+.036*max(0,1-delta/.67))
-    const sill=base+(.025*max(f,b))
-    const ahead=max(0,(t-seatZ)/(nose-seatZ))
-    const behind=max(0,(seatZ-t)/(seatZ-back))
-    const wheelRise=.034*max(0,1-delta/.52)
-    const shoulder=mix(belt+.058*behind-.084*ahead+wheelRise,frontHeight[kind]+.041,f**1.49)
-    const y=max(shoulder-.151*b*b,arch+.073)
-    const h=mix(belt-.121,frontHeight[kind],f**(1.09+drop))+kick*b
-    return {t,u:width,low:max(arch,sill),y,h}
-  }
-  const samples=new Map(cuts.map(t=>[t,shape(t)]))
-  const at=t=>samples.get(t)??shape(t)
-  const inner=(t,sign)=>[sign*at(t).u*.898,at(t).y,t]
-  const arc=t=>(t-seatZ)/(t>seatZ?aTop-seatZ:seatZ-cTop)
-  const topY=(t,f)=>roof-(low?.103:.086)*abs(f)**3-(low?.067:.046)*arc(t)**2
-  const eave=(t,sign)=>[sign*x*cap,topY(t,1),t]
   function profile(t,side,pad=0){
     const {u,low,y}=at(t)
     return [[.907,0,.49],[.978,.105,.69],[.984,.26,.8],[.972,.48,.75],
@@ -472,14 +435,6 @@ export function bodywork(kind){
     if(suv)add(chrome,side*(x-.104),.268,0,.205,.064,2.23)
   }
   // Hood and rear deck share the shoulder rail with the outer skin.
-  function lid(t){
-    const {u,y,h}=at(t)
-    return across.map(f=>{
-      const p=abs(f)
-      const ridge=(p===.6||p===.83)?(apex?.043:nova?.009:.024):0
-      return [u*.898*f,mix(h,y,p**3)+ridge,t,1.04-.1*p]
-    })
-  }
   for(const [from,to,end] of [[back,cBase,back],[aBase,nose,nose]]){
     skin(viper&&end===nose?carbon:enamel,range(from,to).map(lid))
     const row=lid(end),{u,y,low}=at(end)
@@ -509,22 +464,17 @@ export function bodywork(kind){
   add(rubber,0,seatY-.093,seatZ,1.78,.059,2.24)
   // A crowned roof with tucked eaves. The windscreen curves across the
   // cabin and slopes at the same hardpoints as the ray tests in rules.js.
-  const roofRow=t=>across.map(f=>[x*f*cap,topY(t,f),t])
   const roofZ=sweep(10,k=>mix(cTop,aTop,k))
   skin(metallicRoof,roofZ.map(roofRow))
   // The dark liner, header and weather seals close the gap between the
   // curved glass and the crown without intruding into the seated headroom.
   skin(dark,roofZ.map(t=>roofRow(t).map(([x,y,z])=>[x,y-.038,z])))
   for(const [upper,lower] of [[aTop,aBase],[cTop,cBase]]){
-    const rim=roofRow(upper),lip=lid(lower)
-    const row=t=>rim.map(([x,y,z],i)=>{
-      const p=lip[i]
-      return [mix(x,p[0],t),mix(y-.043,p[1],t),mix(z,p[2],t)+Math.sign(upper)*.072*(1-abs(across[i])**2)*sin(t*PI)]
-    })
+    const {rim,lip,row}=screen(upper,lower)
     skin(metallicRoof,[rim,row(0)])
     skin(dark,[row(0),row(.086)])
     skin(carbon,[row(.946),row(1)])
-    glass.skin(white,sweep(5,k=>row(.086+.86*k)))
+    glass.panel(white,panes[upper===aTop?0:1])
     if(lower===cBase){
       skin(carbon,[lip,lip.map(([x])=>[x,belt-.098,doorStart])])
       add(dark,0,belt-.194,doorStart,1.824,.206,.08)
@@ -533,12 +483,8 @@ export function bodywork(kind){
       skin(carbon,[lip,lip.map(([x])=>[x,seatY+.583,seatZ+.641])])
     }
   }
+  for(const p of posts)rail(p.paint?enamel:carbon,p.a,p.b,p.w,p.h)
   for(const side of sides){
-    for(const [top,bottom] of [[aTop,aBase],[cTop,cBase]]){
-      const [u,y]=eave(top,side)
-      rail(carbon,[u,y-.036,top],inner(bottom,side),.095,.072)
-      rail(enamel,[u+side*.017,y-.004,top],inner(bottom,side),.079,.067)
-    }
     skin(enamel,roofZ.map(t=>{
       const [u,y]=eave(t,side)
       return [[u*.965,y+.01,t],[u,y,t],[u+side*.027,y-.03,t],[u,y-.076,t,.78]]
@@ -547,24 +493,12 @@ export function bodywork(kind){
       const [u,y]=eave(t,side)
       return [[u+side*.014,y-.06,t],[u+side*.008,y-.082,t]]
     }))
-    rail(carbon,inner(doorStart,side),eave(doorStart,side),.063,.082)
-    const quarter=doorStart-(low?.295:.557)
-    const upperCorner=doorStart-(low?.079:.34)
     // Wrap the rear quarter up from the fender, leaving a smaller triangular
     // rear window instead of a transparent wall behind the front seats.
-    skin(enamel,sweep(7,k=>{
-      const tb=mix(cBase,quarter,k),tt=mix(cTop,upperCorner,k)
-      const [a,h]=inner(tb,side),[b,y]=eave(tt,side)
-      return [[a,h,tb],[a+side*.009,mix(h,y,.2),mix(tb,tt,.2)],
-        [mix(a,b,.52),mix(h,y,.66),mix(tb,tt,.66)],[b,y,tt]]
-    }))
-    const glassTop=t=>{
-      const [x,y]=eave(t,side)
-      return [x,y-.042,t]
-    }
-    glass.face(white,[inner(quarter,side),glassTop(upperCorner),glassTop(doorStart),inner(doorStart,side)])
-    glass.face(white,[glassTop(aTop),inner(aBase,side),inner(doorEnd,side)])
-    rail(carbon,inner(quarter,side),glassTop(upperCorner),.073,.066)
+    body.panel(enamel,haunches[side<0?0:1])
+    const pane=side<0?2:4
+    glass.panel(white,panes[pane])
+    glass.panel(white,panes[pane+1])
     for(const [u,v] of [[cBase,doorStart],[doorEnd,aBase]]){
       skin(carbon,range(u,v).map(t=>{
         const [x,y]=inner(t,side)
@@ -605,12 +539,7 @@ export function bodywork(kind){
   for(const side of sides){
     const start=body.count(),glassStart=glass.count()
     flank(doorStart,doorEnd,side)
-    glass.skin(white,sweep(7,k=>{
-      const top=mix(doorStart,aTop,k),bottom=mix(doorStart,doorEnd,k)
-      const [x,y]=eave(top,side)
-      return [inner(bottom,side),[x,y-.041,top]]
-    }))
-    const hingeX=side*(x-.072)
+    glass.panel(white,panes[side<0?6:7])
     rail(carbon,inner(doorStart,side),inner(doorEnd,side),.079,.041)
     for(const t of [doorStart+.012,doorEnd-.012]){
       const u=at(t).u
@@ -628,7 +557,7 @@ export function bodywork(kind){
     skin(enamel,[mirror(-.059,.94),mirror(-.027,1),mirror(.056,.85),mirror(.096,.46),mirror(.109,.01)])
     face(chrome,mirror(-.061,.94).slice(0,-1))
     doorArt(context,side)
-    doors.push({hingeX,hingeZ:doorEnd,start,end:body.count(),glassStart,glassEnd:glass.count()})
+    doors.push({hingeX:side*hingeX,hingeZ:doorEnd,start,end:body.count(),glassStart,glassEnd:glass.count()})
   }
   const closedFrame=body.finishMesh(),closedGlass=glass.finishMesh()
   for(const door of doors){

@@ -46,6 +46,16 @@ function table(pixel,srgb=false){
 }
 const specular=table(i=>[0x989898,0xe2e2e2,0x333333,0x101010,0xc8c8c8][i]??0x292929)
 const emissive=table(i=>lights[i-5]??0,true)
+const stopLight=table(i=>lights[i-5]===red?0xff8c71:lights[i-5]??0,true)
+const brakes=new WeakMap()
+export function brakingPaint(material){
+  if(!brakes.has(material)){
+    const brake=material.clone()
+    brake.emissiveMap=stopLight
+    brakes.set(material,brake)
+  }
+  return brakes.get(material)
+}
 const paints=new Map()
 export function finish(color){
   if(!paints.has(color)){
@@ -119,6 +129,11 @@ export function parts(){
     for(let i=0,n=ix?ix.length:attr.length/3;i<n;i++)indices.push(base+(ix?ix[i]:i))
   }
   const add=(...args)=>stamp(box,...args)
+  function panel(c,pane){
+    const start=positions.length/3
+    for(const [x,y,z] of pane.points)point(c,x,y,z)
+    for(const i of pane.indices)indices.push(start+i)
+  }
   function rail(c,a,b,w,h=w){
     const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2]
     add(c,a[0]+dx*.5,a[1]+dy*.5,a[2]+dz*.5,w,h,hypot(dx,dy,dz),
@@ -133,7 +148,7 @@ export function parts(){
     geometry.computeVertexNormals()
     return geometry
   }
-  return {add,stamp,skin,face,rail,finishMesh,count:()=>indices.length}
+  return {add,stamp,skin,face,rail,panel,finishMesh,count:()=>indices.length}
 }
 export function section(source,start,end){
   const out=new T.BufferGeometry()

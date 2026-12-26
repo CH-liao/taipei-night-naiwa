@@ -5,7 +5,8 @@ import {makeFrog,warmFrogs} from './frog.js'
 import {person,objectModel} from './people.js'
 import {sound} from './sfx.js'
 import {shotCue,reaction,swingAge} from './feedback.js'
-import {seatPose,traceWall,vehicleStats,rollLift} from './rules.js'
+import {tracks} from './tracks.js'
+import {seatPose,vehiclePose,traceWall,vehicleStats,rollLift} from './rules.js'
 import {ground,flyoverX,bridgeHeight,parked} from './map.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,sight} from './camera.js'
@@ -104,9 +105,10 @@ export function createView(canvas,options){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
   scene.add(world,menu)
+  const rubber=tracks(world,soft)
   const models=new Map(),sparks=[],free=[]
   const projection=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere()
-  // Share asset preparation across the idle frames of the lobby. Never wait on it to join.
+  // Build and upload small batches in the lobby, including a join on the first paint.
   const spare=new Map()
   function* prepare(){
     for(let i=0;i<4;i++){
@@ -130,18 +132,29 @@ export function createView(canvas,options){
     }
   }
   const queue=prepare()
-  let prepared=false,pending=false,upload
+  const uploads=[]
+  let prepared=false,finish
+  const ready=new Promise(resolve=>{finish=resolve})
   function warm(){
-    pending=false
-    if(!menu.visible)return
-    const {value,done}=queue.next()
-    prepared=done
-    if(value?.isGroup)upload=value
+    const deadline=performance.now()+3
+    do{
+      const {value,done}=queue.next()
+      if(done){prepared=true;break}
+      if(value?.isGroup)uploads.push(value)
+    }while(uploads.length<4&&performance.now()<deadline)
+  }
+  function waitForAssets(){
+    if(prepared)return
+    // A background tab may stop generating frames. It must not strand an open socket.
+    return new Promise(resolve=>{
+      const timer=setTimeout(resolve,1200)
+      ready.then(()=>{clearTimeout(timer);resolve()})
+    })
   }
   const track={vehicles:poseTrack(),players:poseTrack(),npcs:poseTrack()}
   const follow=followCamera(camera),reticle=document.querySelector('#reticle')
   const target=document.querySelector('#target'),stats=document.querySelector('#stats')
-  let frames=0,stamp=0,kick=0,start=performance.now()/1000,firstFrame
+  let frames=0,stamp,kick=0,start=performance.now()/1000,firstFrame
   const frameTimes=[]
   function resize(){
     const factor={low:.69,mid:1,high:1.5}[options.quality]
@@ -206,6 +219,18 @@ export function createView(canvas,options){
   function effect(e,me){
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(dist>65&&e.type!=='impact')return
+    if(e.type==='glass'){models.get(e.id)?.m.userData.shatter?.(e);return}
+    if(e.type==='crash'){
+      const count=min(18,Math.ceil(e.speed)+3)
+      for(let i=0;i<count;i++){
+        const s=streak(e,.12+.012*i,i%2?flash:flare)
+        s.moving=true
+        s.v.set(cos(i*2.4),.6+sin(i*4),sin(i*2.4)).multiplyScalar(1.25+count*.13)
+        s.mesh.lookAt(end.copy(e).add(s.v))
+        s.mesh.scale.set(.014,.014,.12)
+      }
+      return
+    }
     if(e.type==='impact'){
       const point=vec(e.x,e.y,e.z).project(camera)
       if(e.melee&&e.local&&!options.steady)punch=e.guarded?.42:e.strong||e.down?1.65:1
@@ -238,11 +263,7 @@ export function createView(canvas,options){
   function render(t,dt,state,me,view){
     menu.visible=!me;world.visible=!!me
     if(!me){
-      if(!pending&&!prepared){
-        pending=true
-        if(typeof requestIdleCallback==='function')requestIdleCallback(warm)
-        else requestAnimationFrame(warm)
-      }
+      if(!prepared&&firstFrame)warm()
       if(camera.fov!==55){camera.fov=55;camera.updateProjectionMatrix()}
       kick=punch=0
       follow()
@@ -252,11 +273,12 @@ export function createView(canvas,options){
       const wide=min(1,camera.aspect/1.45)
       camera.position.set(10+.12*sin(t*.25),1.16,-4.85+(1-wide)*1.55)
       camera.lookAt(9.14+(1-wide)*1.29,1.59,-11)
-      if(models.size){prune();heard.clear()}
+      if(models.size){prune();heard.clear();rubber()}
     }else{
       const {yaw,aim}=view
       const seated=!!me.vehicle
       const cars=track.vehicles(state.vehicles,t,view)
+      rubber(cars,t)
       const pos=cameraAnchor(cars,me,view)
       const rig=follow(pos,me,view,cars,dt)
       const {range,foreground}=rig
@@ -315,9 +337,14 @@ export function createView(canvas,options){
           m.visible=!(self&&!seated&&(range<1.15||aim&&me.weapon===6))
           shade.visible=!a.vehicle&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
-          if(a.vehicle&&cars.has(a.vehicle)){
-            goal=self?pos:seatPose(cars.get(a.vehicle),a.seat)
+          const ride=a.vehicle&&cars.get(a.vehicle)
+          if(ride){
+            goal=self?pos:seatPose(ride,a.seat)
             angle=goal.yaw
+            const {pitch,lean}=vehiclePose(ride)
+            m.rotation.set(pitch,angle,lean,'YXZ')
+          }else if(key==='npcs'||key==='players'){
+            m.rotation.x=m.rotation.z=0
           }
           const blend=track[key]||m.position.distanceToSquared(goal)>20?1:smooth
           m.position.lerp(goal,blend)
@@ -398,23 +425,24 @@ export function createView(canvas,options){
     if(beams.visible){
       beams.instanceMatrix.needsUpdate=beams.instanceColor.needsUpdate=true
     }
-    animateCity(t,camera)
-    // Upload one upcoming asset below the city during the existing lobby pass.
+    animateCity(t,camera,me?state:undefined)
+    // Upload upcoming assets below the city during the existing lobby pass.
     // Compiling shaders alone leaves vertex buffers and textures cold on first use.
-    if(me)upload=null
-    if(upload){
+    for(const upload of uploads){
       upload.position.set(0,-120,0)
       upload.traverse(m=>{if(m.isMesh)m.frustumCulled=false})
       menu.add(upload)
     }
     renderer.render(scene,camera)
-    if(upload){
+    for(const upload of uploads){
       menu.remove(upload)
       upload.traverse(m=>{if(m.isMesh)m.frustumCulled=true})
-      upload=null
     }
+    uploads.length=0
+    if(prepared&&finish){finish();finish=null}
     firstFrame??=Math.round(performance.now())
     if(stats.hidden===!!options.stats)stats.hidden=!options.stats
+    if(stamp==null){stamp=t;return}
     frames++
     if(options.stats)frameTimes.push(view.frameMs??dt*1000)
     if(t-stamp>=1){
@@ -432,5 +460,5 @@ export function createView(canvas,options){
       frames=0;stamp=t
     }
   }
-  return {render,resize,effect}
+  return {render,resize,effect,waitForAssets}
 }
