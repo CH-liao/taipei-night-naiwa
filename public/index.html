@@ -1,1 +1,62 @@
-<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>台北夜線</title><body style="background:#10152b;color:#fff;text-align:center;padding:20vh 0"><h1>台北夜線</h1>伺服器連線測試中</body></html>
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#090e20">
+<title>台北夜線 ｜ 奶蛙世界</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="world" tabindex="0" aria-label="台北城市 3D 遊戲"></canvas>
+<main id="menu">
+  <header><div class="brand">
+    <svg viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="3.8"><path d="M1 26h9l10-20h20M2 19h5l8-16M16 29l8-16h15"/><circle cx="29" cy="23" r="4"/></svg>
+    <span>TAIPEI NIGHT</span></div>
+    <div class="tools"><span id="server" role="status">連線中</span><button class="icon" id="sound" aria-label="音效開關" title="音效開關"></button><button class="icon settings" title="遊戲設定" aria-label="遊戲設定"></button></div>
+  </header>
+  <section class="start">
+    <div class="title"><h1>台北夜線</h1><span>奶蛙世界</span></div>
+    <div class="subtitle"><b>TAIPEI NIGHT</b><i></i>多人自由探索</div>
+    <div class="entry">
+      <label class="nick"><span data-icon="user"></span><input id="name" maxlength="12" autocomplete="nickname" placeholder="輸入玩家暱稱" aria-label="玩家暱稱"><small id="count">0 / 12</small></label>
+      <button id="quick" class="primary">快速加入<span data-icon="arrow"></span></button>
+      <div class="row"><button id="create"><span data-icon="lock"></span>建立私人房間</button><button id="join"><span data-icon="hash"></span>輸入房號</button></div>
+    </div>
+    <div id="error" role="alert"></div>
+  </section>
+  <footer><button class="plain help"><span data-icon="keyboard"></span>操作說明</button><div class="location"><span data-icon="pin"></span>西門町<small> XIMENDING</small></div></footer>
+</main>
+<section id="hud" hidden>
+  <div id="vignette"></div><div id="direction"></div>
+  <div id="top"><button class="plain" id="invite" title="複製邀請連結"></button><span id="ping"></span><button class="plain settings" aria-label="遊戲設定"></button></div>
+  <div id="account"><strong id="money"></strong><div id="wanted"></div></div>
+  <div id="messages" aria-live="polite"></div>
+  <div id="radar"><div id="district"></div><canvas id="mini" width="320" height="222"></canvas><div class="bars"><meter id="hp" max="100" aria-label="生命"></meter><meter id="armor" max="100" aria-label="護甲"></meter><meter id="energy" max="100" aria-label="體力"></meter></div></div>
+  <div id="kit"></div>
+  <div id="reticle"><div id="marker"></div><span id="target"></span></div>
+  <div id="prompt"></div><div id="banner" role="status"></div>
+  <div id="down"></div>
+</section>
+<dialog id="panel"><div class="dialoghead"><h2 id="heading"></h2><button id="close" class="icon" aria-label="關閉">×</button></div><div id="content"></div></dialog>
+<template id="options">
+  <label>音量<input type="range" min="0" max="100" data-setting="volume"></label>
+  <label>靜音<input type="checkbox" data-setting="mute"></label>
+  <label>畫質<select data-setting="quality"><option value="low">流暢</option><option value="mid">標準</option><option value="high">細緻</option></select></label>
+  <label>滑鼠靈敏度<input type="range" min="1" max="10" data-setting="sensitivity"></label>
+  <label>減少鏡頭晃動<input type="checkbox" data-setting="steady"></label>
+  <label>顯示效能資訊<input type="checkbox" data-setting="stats"></label>
+  <div class="row"><button id="full">切換全螢幕</button><button class="help">操作說明</button></div>
+  <button class="wide" id="back">回到遊戲</button><button id="leave" class="plain">離開房間</button>
+</template>
+<template id="guide">
+  <dl><dt>W A S D</dt><dd>移動、駕駛</dd><dt>滑鼠移動</dt><dd>旋轉視角</dd><dt>左鍵 / 右鍵</dt><dd>攻擊 / 瞄準或格擋</dd><dt>Q / Alt</dt><dd>重擊 / 閃避</dd>
+  <dt>Shift / Ctrl</dt><dd>衝刺 / 蹲下</dd><dt>空白鍵</dt><dd>跳躍、翻越 / 手煞車</dd>
+  <dt>F / Shift + F</dt><dd>上下車、搭乘 / 搶駕駛座</dd><dt>V</dt><dd>停車後扶正車身</dd>
+  <dt>E / G</dt><dd>撿取、商店 / 丟棄武器</dd><dt>R / 1–8 / Tab</dt><dd>裝填 / 切換 / 選擇武器</dd><dt>M / I</dt><dd>城市地圖 / 複製邀請連結</dd><dt>Esc</dt><dd>釋放滑鼠、設定</dd></dl>
+  <p>進城後按 E 拾取腳邊的手槍。靠近店員再按 E 可購買物品或搶劫。攻擊角色會引來警察。</p>
+</template>
+<pre id="stats" hidden></pre>
+<script type="module" src="/game.js"></script>
+</body></html>

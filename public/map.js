@@ -1,0 +1,115 @@
+// Metres. Road centres are spaced 48 m apart. Both simulation and scenery use these footprints.
+export const roads = [-96, -48, 0, 48, 96]
+export const bounds = { minX: -106, maxX: 106, minZ: -106, maxZ: 106 }
+export const spawn = { x: 16, z: -8.1, yaw: Math.PI }
+export const spawns = [
+  spawn, { x: 18, z: -8.1, yaw: Math.PI }, { x: 26, z: -8.1, yaw: Math.PI },
+  { x: 8.3, z: -29, yaw: Math.PI / 2 }, { x: -8.3, z: -15, yaw: -Math.PI / 2 },
+  { x: 56, z: -18, yaw: Math.PI / 2 }, { x: -56, z: 14, yaw: -Math.PI / 2 },
+  { x: 22, z: 8.3, yaw: 0 }
+]
+export const shops = [
+  { id: 'ximen', type: 'food', x: 16, z: -14.5 },
+  { id: 'forge', type: 'arms', x: 31, z: -14.5 },
+  { id: 'wharf', type: 'food', x: -32, z: 33.5 },
+  { id: 'east', type: 'arms', x: 79, z: 33.5 }
+]
+export function district(x, z) {
+  if (x < -55) return '河濱公路'
+  if (x > 47 || (x > 0 && z < -48)) return '信義街區'
+  if (x < 0 && z < 48) return '大稻埕'
+  return '西門街區'
+}
+
+export const walls = [], buildings = [], walks = [], routes = [], interiors = {}
+function wall(x, z, w, d, h, base = 0) {
+  const rect = { x, z, w, d, h, base }
+  walls.push(rect)
+  return rect
+}
+function block(x, z, w, d, h) {
+  buildings.push(wall(x, z, w, d, h))
+}
+for (const shop of shops) {
+  const { x, z } = shop
+  interiors[shop.id] = [
+    wall(x, z - 5.35, 10, .3, 4), wall(x - 4.85, z - 1, .3, 9, 4),
+    wall(x + 4.85, z - 1, .3, 9, 4),
+    wall(x - 3.5, z + 3.4, 3, .2, 4), wall(x + 3.5, z + 3.4, 3, .2, 4),
+    wall(x, z + .85, 3.5, .55, .8), wall(x - 4.3, z - 1.5, .8, 6, 1.8),
+    wall(x + 4.3, z - 1.5, .8, 6, 1.8)
+  ]
+  wall(x, z - 1, 10, 9, shop.type === 'food' ? 10 : 14, 4)
+}
+function loop(x, z, dx, dz = dx) {
+  return [{x:x-dx,z:z+dz},{x:x+dx,z:z+dz},{x:x+dx,z:z-dz},{x:x-dx,z:z-dz}]
+}
+// Keep the busiest street first even in low-population rooms.
+for (const x of [24, -24, 72, -72]) {
+  for (const z of [-24, 24, -72, 72]) {
+    if (x !== -72) {
+      walks.push(loop(x, z, 15.7))
+      routes.push(loop(x, z, 21).reverse())
+    } else {
+      walks.push(loop(-87.5, z, 1.3, 15.7))
+    }
+    if (x === -72) continue
+    if (x === 72 && z === -24) {
+      block(78, -30, 14, 14, 60)
+      block(79, -14, 12, 6, 5)
+      continue
+    }
+    const h = district(x, z) === '大稻埕' ? 7 : district(x, z) === '信義街區' ? 24 : 14
+    const hasShop = shops.filter(s => Math.abs(s.x - x) < 14 && Math.abs(s.z - z) < 14)
+    for (const side of [-1, 1]) {
+      const cx = x + side * 7.5
+      block(cx, z - 7.5, 11, 11, h + ((x + side * z + 192) % 7) * h / 6)
+      if (!hasShop.some(s => Math.abs(s.x - cx) < 6)) {
+        block(cx, z + 7.5, 11, 11, h + ((z - side * x + 192) % 9) * h / 8)
+      }
+    }
+  }
+}
+routes.push(loop(0, 0, 50.8), loop(-24, 0, 69, 93).reverse())
+for (const z of [-24, 24, -72, 72]) walks.push(loop(-61, z, 3, 15.7))
+
+export const parked = [
+  { x: 20, z: -5.28, yaw: Math.PI / 2, kind: 'sedan' },
+  { x: 24, z: -5.35, yaw: Math.PI / 2, kind: 'bike' },
+  { x: 27, z: -5.35, yaw: Math.PI / 2, kind: 'bike' },
+  { x: 33, z: 5.28, yaw: -Math.PI / 2, kind: 'sport' },
+  { x: -5.3, z: -28, yaw: 0, kind: 'patrol' },
+  { x: -21, z: 5.3, yaw: -Math.PI / 2, kind: 'sedan' },
+  { x: -31, z: 42.7, yaw: Math.PI / 2, kind: 'bike' },
+  { x: -53.3, z: 27, yaw: 0, kind: 'sedan' },
+  { x: -53.3, z: -65, yaw: 0, kind: 'sport' },
+  { x: -101.3, z: 23, yaw: 0, kind: 'sport' },
+  { x: -66, z: -90.7, yaw: -Math.PI / 2, kind: 'bike' },
+  { x: 62, z: -33, yaw: 0, kind: 'sport' },
+  { x: 66, z: -33, yaw: 0, kind: 'sedan' },
+  { x: 53.3, z: 29, yaw: Math.PI, kind: 'patrol' },
+  { x: 79, z: 53.3, yaw: -Math.PI / 2, kind: 'bike' },
+  { x: 31, z: 90.7, yaw: Math.PI / 2, kind: 'sedan' },
+  { x: -19, z: -90.7, yaw: Math.PI / 2, kind: 'bike' }
+]
+
+export const flyoverX = -75
+export const bridgeHeight = z => Math.min(5.6, Math.max(0, (89 - Math.abs(z)) * .2))
+export function ground(x, z, oldY = 0) {
+  const h = bridgeHeight(z)
+  // Stay on the lower road when entering the viaduct from below.
+  return Math.abs(x - flyoverX) < 5.7 && oldY >= h - .7 ? h : 0
+}
+export const piers = [-59, -37, -12, 12, 37, 59].map(z => wall(flyoverX, z, 2.5, 1.8, 5.55))
+wall(flyoverX, 0, 11.4, 118, .64, 4.96)
+export const skywalk = wall(54, -31, 34, 3, 3.2, 6.74)
+export const arcades = [-24,24].map(x => ({
+  canopy: wall(x, 9.06, 26, 3.91, .25, 2.89),
+  pillars: [-11,-6,6,11].map(dx => wall(x+dx,7.32,.32,.32,3))
+}))
+for (const x of [flyoverX - 5.6, flyoverX + 5.6]) {
+  wall(x, 0, .3, 122, 1.55, 4.95)
+  for (const side of [-1, 1]) {
+    for (let z = 63; z < 89; z += 4) wall(x, side * z, .3, 4, bridgeHeight(z) + 1)
+  }
+}

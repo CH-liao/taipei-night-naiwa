@@ -1,0 +1,217 @@
+import * as T from 'three'
+import {buildCity} from './city.js'
+import {makeCar} from './cars.js'
+import {makeFrog} from './frog.js'
+import {person,objectModel} from './people.js'
+import {sound} from './sfx.js'
+import {seatPose,traceWall,traceActor,traceCar,eyeHeight,vehicleStats} from './rules.js'
+import {ground} from './map.js'
+
+const {sin,cos,PI,abs,min,max,hypot}=Math
+const vec=(x,y,z)=>new T.Vector3(x,y,z)
+const texture=document.createElement('canvas')
+texture.width=texture.height=64
+const pen=texture.getContext('2d'),fade=pen.createRadialGradient(32,32,1,32,32,32)
+fade.addColorStop(0,'#ffffffff');fade.addColorStop(.54,'#ffffffbf');fade.addColorStop(1,'#ffffff00')
+pen.fillStyle=fade;pen.fillRect(0,0,64,64)
+const soft=new T.CanvasTexture(texture),plane=new T.PlaneGeometry()
+const materials=[0x10091e,0xffd43b].map((color,i)=>new T.MeshBasicMaterial({color,map:soft,transparent:true,depthWrite:false,opacity:i?.76:.67}))
+function shadow(width,depth,item){
+  const obj=new T.Mesh(plane,materials[+item])
+  obj.rotation.x=-PI/2
+  obj.scale.set(width,depth,1)
+  return obj
+}
+const roles={ped:'奶蛙路人',clerk:'便利店員',dealer:'軍需店員',cop:'巡警',swat:'特勤',driver:'駕駛',rider:'騎士',passenger:'乘客'}
+export const label=a=>a?.name||roles[a?.role]||'奶蛙'
+const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
+
+function lobby(){
+  const cast=[]
+  function add(role,x,z,yaw,action,variant=cast.length){
+    const model=makeFrog(role,variant)
+    const actor={x,y:0,z,yaw,action,hp:100,age:0,variant,role,speed:0}
+    model.position.set(x,0,z);model.rotation.y=yaw
+    model.add(shadow(1.35,1,false));model.children.at(-1).position.y=.026
+    cast.push({model,actor})
+  }
+  add('ped',10.97,-7.54,-.35,'chin')
+  add('ped',12.48,-8.18,-.68,'belly')
+  add('clerk',16,-14.5,0,'trade')
+  add('cop',8,-12,PI,'walk')
+  add('ped',-8,-12,1,'walk')
+  const sequences=[['chin','tilt','wave','belly','laugh','idle'],['belly','laugh','point','cheeks','tilt','wave']]
+  const group=new T.Group()
+  for(const {model} of cast)group.add(model)
+  const car=makeCar('sedan',2),driver=makeFrog('driver',3)
+  group.add(car,driver)
+  group.userData.update=(t,dt)=>{
+    for(let i=0;i<cast.length;i++){
+      const {actor:a,model:m}=cast[i]
+      a.age=t
+      if(i<2){
+        const interval=i===0?3.9:3.2
+        a.action=sequences[i][Math.floor(t/interval)%6]
+        a.age=t%interval
+        a.look=sin(t+i*3)*.2
+      }else if(i>2){
+        m.position.z=-18+sin(t*.15+i)*9
+        m.rotation.y=cos(t*.15+i)>0?0:PI
+      }
+      m.userData.update(a,t,dt,4)
+    }
+    const v={kind:'sedan',x:3,z:6-(t*6)%54,yaw:PI,y:0,hp:280,speed:6,seats:['driver']}
+    car.position.set(v.x,0,v.z);car.rotation.y=PI
+    car.userData.update(v,t,dt,9)
+    const pos=seatPose(v,0)
+    driver.position.copy(pos);driver.rotation.y=PI
+    driver.userData.update({action:'drive',age:t,vehicle:'car',kind:'sedan',seat:0},t,dt,9)
+  }
+  return group
+}
+
+export function createView(canvas,options){
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
+  const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
+  scene.add(world,menu)
+  const models=new Map(),sparks=[]
+  const target=document.querySelector('#target'),stats=document.querySelector('#stats')
+  let frames=0,stamp=0,kick=0,start=performance.now()/1000
+  function resize(){
+    const factor={low:.69,mid:1,high:1.5}[options.quality]
+    renderer.setPixelRatio(min(devicePixelRatio,factor))
+    renderer.setSize(innerWidth,innerHeight,false)
+    camera.aspect=innerWidth/innerHeight
+    camera.updateProjectionMatrix()
+  }
+  resize()
+  window.addEventListener('resize',resize)
+  function make(a,key){
+    const vehicle=key==='vehicles',item=key==='items'
+    const m=vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
+      key==='projectiles'?objectModel(7):a.role?makeFrog(a.role,a.variant):person(a)
+    m.position.copy(a);m.rotation.y=a.yaw||0
+    const v=vehicle&&vehicleStats[a.kind]
+    const shade=shadow(v?v.w*1.45:1.3,v?v.d*1.22:1,item)
+    world.add(m,shade)
+    const entry={m,shade,key,action:a.action}
+    models.set(a.id,entry)
+    return entry
+  }
+  function prune(state){
+    for(const [id,{m,shade,key}] of models){
+      if(state?.[key].has(id))continue
+      m.userData.dispose?.()
+      m.traverse(child=>{if(child.isInstancedMesh)child.dispose()})
+      world.remove(m,shade);models.delete(id)
+    }
+  }
+  const flash=new T.MeshBasicMaterial({color:0xffbe45}),sphere=new T.SphereGeometry(1,10,8),beam=new T.BoxGeometry()
+  function effect(e,me){
+    const dist=hypot(me.x-e.x,me.z-e.z)
+    if(dist>65)return
+    if(e.type==='shot'&&e.id===me.id&&e.weapon>=2)kick=.035
+    if(e.type==='shot'&&(e.weapon<2||e.weapon===7))return
+    const blast=e.type==='boom'
+    const mesh=new T.Mesh(blast?sphere:beam,flash)
+    mesh.position.copy(e)
+    if(!blast){
+      const end=vec(e.tx,e.ty,e.tz)
+      mesh.scale.set(.014,.014,mesh.position.distanceTo(end))
+      mesh.lookAt(end)
+      mesh.position.lerp(end,.5)
+    }
+    world.add(mesh)
+    sparks.push({mesh,life:blast?.3:.068,blast})
+  }
+  function render(t,dt,state,me,view){
+    menu.visible=!me;world.visible=!!me
+    let fov=55
+    if(!me){
+      menu.userData.update(t-start,dt)
+      const wide=min(1,camera.aspect/1.45)
+      camera.position.set(10+.12*sin(t*.25),1.16,-4.85+(1-wide)*1.55)
+      camera.lookAt(9.14+(1-wide)*2,1.3,-11)
+      if(models.size)prune()
+    }else{
+      const {yaw,pitch,aim,pos}=view
+      const seated=!!me.vehicle
+      fov=seated?70:aim&&me.weapon===6?23:aim?47:65
+      const o=vec(pos.x,pos.y+(seated?1.5:eyeHeight(me)),pos.z)
+      const d=vec(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
+      const offset=d.clone().multiplyScalar(seated?-6.7:aim?-1.7:-3.55)
+      if(seated)offset.y+=1.3
+      else offset.add(vec(-cos(yaw)*.61,.24,sin(yaw)*.61))
+      const len=offset.length()
+      offset.normalize()
+      const range=max(.05,min(len,traceWall(o,offset)-.19))
+      camera.position.copy(o).addScaledVector(offset,range)
+      let focus=min(60,traceWall(o,d)),aimed
+      if(!seated){
+        for(const v of state.vehicles.values())focus=min(focus,traceCar(o,d,v))
+        for(const list of [state.npcs,state.players])for(const a of list.values()){
+          if(a.id===me.id||!a.hp)continue
+          const {dist}=traceActor(o,d,a)
+          if(dist<focus){aimed=a;focus=dist}
+        }
+      }
+      target.textContent=aimed?label(aimed)+'  '+aimed.hp+' HP':''
+      camera.lookAt(o.addScaledVector(d,seated?24:max(.05,focus)))
+      if(!options.steady)camera.rotateX(kick)
+      kick*=Math.exp(-17*dt)
+      const smooth=1-Math.exp(-19*dt)
+      for(const key of ['vehicles','npcs','players','items','projectiles']){
+        for(const a of state[key].values()){
+          const dist=hypot(a.x-pos.x,a.z-pos.z)
+          const entry=models.get(a.id)
+          if(dist>(options.quality==='low'?45:84)){
+            if(entry)entry.m.visible=entry.shade.visible=false
+            continue
+          }
+          const {m,shade,action}=entry??make(a,key)
+          const self=a.id===me.id,item=key==='items'
+          m.visible=!(self&&!seated&&(range<1.15||aim&&me.weapon===6))
+          shade.visible=!a.vehicle&&key!=='projectiles'
+          let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
+          if(a.vehicle&&models.has(a.vehicle)){
+            const car=models.get(a.vehicle).m
+            goal=seatPose({...car.position,kind:a.kind,yaw:car.rotation.y},a.seat)
+            angle=goal.yaw
+          }
+          const blend=self||a.vehicle||m.position.distanceToSquared(goal)>20?1:smooth
+          m.position.lerp(goal,blend)
+          m.rotation.y=lerpAngle(m.rotation.y,angle,blend)
+          shade.position.set(m.position.x,ground(a.x,a.z,a.y)+.027,m.position.z)
+          shade.rotation.order='YXZ';shade.rotation.y=m.rotation.y
+          if(item){
+            m.position.y=a.y+.38+.09*sin(t*2.2+a.z)
+            m.rotation.y=t*1.25
+          }
+          if(entry&&action!==a.action){
+            entry.action=a.action
+            if(a.role&&dist<10&&['laugh','point','angry','scared'].includes(a.action))sound(a.action==='point'?'laugh':a.action,.75-dist*.068)
+          }
+          if(m.visible)m.userData.update?.(a,t,dt,dist)
+        }
+      }
+      prune(state)
+    }
+    for(let i=sparks.length-1;i>=0;i--){
+      const s=sparks[i]
+      if(s.blast)s.mesh.scale.setScalar(2*sin(s.life/.3*PI))
+      if((s.life-=dt)<0){world.remove(s.mesh);sparks.splice(i,1)}
+    }
+    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
+    animateCity(t,camera)
+    renderer.render(scene,camera)
+    stats.hidden=!options.stats
+    frames++
+    if(t-stamp>=1){
+      const {calls,triangles}=renderer.info.render
+      stats.textContent=Math.round(frames/(t-stamp))+' FPS · '+calls+' calls · '+triangles+' triangles\n'+renderer.info.memory.geometries+' geometries · '+renderer.info.memory.textures+' textures'
+      frames=0;stamp=t
+    }
+  }
+  return {render,resize,effect}
+}

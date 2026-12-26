@@ -1,0 +1,309 @@
+import * as T from 'three'
+import { frogPose } from './shape.js'
+
+const { PI, sin, cos, abs, min, max } = Math
+const { smoothstep } = T.MathUtils
+const gold = 0xffcb48, cream = 0xffe698, palm = 0x946037, ink = 0x211a25
+const navy = 0x203569, mint = 0x0fa491, armor = 0x30334a, steel = 0x182235
+const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: .76, side: T.FrontSide })
+const cache = new Map()
+const both = [-1, 1]
+const names = ['torso', 'belly', 'head', 'lip', 'jaw', 'teeth', 'tongue', 'tool', 'parcel']
+const pair = ['eye', 'pupil', 'lid', 'arm', 'elbow', 'wrist', 'hand', 'index', 'hip', 'knee', 'ankle', 'foot']
+for (const d of both) for (const part of pair) names.push(part + d)
+const index = Object.fromEntries(names.map((k, i) => [k, i]))
+
+// One indexed, vertex-coloured mesh per costume and detail level. All poses share these buffers.
+function model(costume, near) {
+  const key = costume + near
+  if (cache.has(key)) return cache.get(key)
+  const police = costume === 'cop' || costume === 'swat'
+  const clerk = costume === 'clerk', dealer = costume === 'dealer'
+  const uniform = police || clerk || dealer
+  const cloth = clerk ? mint : dealer || costume === 'swat' ? armor : navy
+  const pos = [], col = [], joints = [], weights = [], indices = []
+  const dye = new T.Color()
+  function vertex(x, y, z, color, a, b = a, w = 0) {
+    pos.push(x, y, z)
+    dye.set(color).toArray(col, col.length)
+    joints.push(index[a], index[b], 0, 0)
+    weights.push(1 - w, w, 0, 0)
+  }
+  function rings(rows, n, point) {
+    const base = pos.length / 3
+    rows.forEach((row, j) => {
+      for (let i = 0; i < n; i++) {
+        const u = i * 2 * PI / n
+        point(row, sin(u), cos(u))
+        const a = base + j * n + i, b = base + j * n + (i + 1) % n
+        if (j) indices.push(a - n, b - n, b, a - n, b, a)
+      }
+    })
+  }
+  function stamp(g, bone, c, x, y, z, w, h, l, tilt = 0, yaw = 0) {
+    g.scale(w, h, l).rotateZ(tilt).rotateY(yaw).translate(x, y, z)
+    const offset = pos.length / 3, p = g.attributes.position
+    for (let i = 0; i < p.count; i++) vertex(p.getX(i), p.getY(i), p.getZ(i), c, bone)
+    for (const i of g.index.array) indices.push(offset + i)
+  }
+  const orb = (...args) => stamp(new T.SphereGeometry(1, near ? 12 : 7, near ? 8 : 4), ...args)
+  const box = (...args) => stamp(new T.BoxGeometry(), ...args)
+  const disc = (bone, c, y, z, top, bottom, h) =>
+    stamp(new T.CylinderGeometry(top, bottom, h, near ? 30 : 12), bone, c, 0, y, z, 1, 1, 1)
+
+  // Continuous pear profile: altitude, half-width, half-depth, forward offset.
+  const body = [
+    [.298,.002,.002,.04], [.31,.103,.108,.04], [.339,.195,.18,.04],
+    [.387,.276,.257,.04], [.45,.341,.322,.04], [.506,.378,.356,.04],
+    [.518,.384,.363,.04], [.59,.41,.386,.042], [.601,.413,.388,.042],
+    [.68,.422,.395,.042], [.75,.416,.391,.042], [.835,.393,.369,.04],
+    [.9,.361,.338,.035], [.973,.32,.299,.029], [1.028,.291,.274,.023],
+    [1.086,.261,.252,.021], [1.103,.254,.247,.021], [1.14,.241,.236,.027],
+    [1.18,.231,.228,.037], [1.23,.223,.223,.047], [1.29,.219,.22,.054],
+    [1.334,.216,.218,.055], [1.38,.209,.207,.054], [1.428,.193,.19,.05],
+    [1.47,.165,.164,.05], [1.504,.129,.13,.05], [1.529,.091,.092,.05],
+    [1.544,.05,.05,.05], [1.55,.002,.002,.05]
+  ]
+  const bright = new T.Color(0xffdd65), skin = new T.Color(), patch = new T.Color(cream)
+  rings(near ? body : body.filter((_, i) => i % 2 === 0), near ? 44 : 16, ([y,w,h,o], u, v) => {
+    const x = w * u, z = h * v + o
+    const oval = (x / .307) ** 2 + ((y - .69) / .271) ** 2
+    skin.set(0xf9b339).lerp(bright, smoothstep(y, .32, 1.42))
+    if (v > 0) skin.lerp(patch, 1 - smoothstep(oval, .79, 1.075))
+    if (uniform && y > .51 && y < 1.1) {
+      const open = v > 0 && abs(x) < (dealer ? .118 : .17) + (y < .86 ? .097 : 0)
+      if (!open || clerk) skin.set(clerk && y > .92 && abs(x) < .128 ? 0xfff1d7 : cloth)
+      if (clerk && y < .598) skin.set(0x087567)
+      if (police && y < .598) skin.set(steel)
+    }
+    const head = smoothstep(y, .966, 1.215)
+    const belly = smoothstep(v, -.25, .76) * smoothstep(y, .29, .565) * (1 - smoothstep(y, .78, .966))
+    if (head) vertex(x, y, z, skin, 'torso', 'head', head)
+    else vertex(x, y, z, skin, 'torso', 'belly', belly)
+  })
+
+  // Mouth follows the curvature of the snout. Edge weights keep the corners anchored when laughing.
+  const n = near ? 24 : 10
+  const start = pos.length / 3
+  for (let i = 0; i <= n; i++) {
+    const u = 2 * i / n - 1, arc = max(0, 1 - u * u) ** .72
+    const x = .128 * u, z = -x * x * 2.27, y = .02 * u * u
+    vertex(x, y, z, 0x28151b, 'lip')
+    vertex(x, y - .016 * arc, z, 0x4a1b21, 'lip', 'jaw', arc)
+    const k = start + i * 2
+    if (i) indices.push(k - 2, k - 1, k, k, k - 1, k + 1)
+  }
+  if (near) {
+    for (let i = -4; i <= 4; i++) {
+      const x = i * .021
+      orb('teeth', 0xfff3d8, x, .012 * (i / 4) ** 2, -x * x * 2.35, .012, .013, .008)
+    }
+    orb('tongue', 0xb24751, 0, 0, 0, .068, .025, .008)
+  }
+
+  for (const d of both) {
+    orb('eye' + d, 0xb7d875, 0, 0, 0, .051, .052, .023)
+    orb('pupil' + d, 0x100f11, 0, 0, .019, .028, .03, .011)
+    if (near) {
+      orb('eye' + d, 0x8fad51, 0, 0, .012, .041, .042, .014)
+      for (let i = -3; i <= 3; i++) {
+        orb('lid' + d, ink, i * .012, .016 - .00155 * i * i, .017 - i * i * .0005,
+          .011, .0064, .006, -.235 * i)
+      }
+    }
+    const arm = [
+      [-.476,.004],[-.455,.043],[-.422,.066],[-.34,.087],[-.255,.095],
+      [-.22,.096],[-.158,.103],[-.134,.105],[-.12,.106],[-.05,.112],[0,.099],[.055,.063],[.079,.004]
+    ]
+    const leg = [
+      [-.451,.01],[-.439,.048],[-.36,.063],[-.282,.091],[-.22,.109],
+      [-.153,.126],[-.079,.134],[0,.131],[.079,.083],[.101,.002]
+    ]
+    for (const isArm of [true, false]) {
+      const parts = isArm ? ['arm','elbow','wrist'] : ['hip','knee','ankle']
+      rings(isArm ? arm : leg, near ? 13 : 7, ([y, r], u, v) => {
+        const f = min(2, max(0, -y / .22)), i = f < 1 ? 0 : 1
+        const c = isArm && uniform && y > -.129 ? cloth : y < -.42 ? 0xbf8237 : gold
+        vertex(u * r, y, v * r, c, parts[i] + d, parts[i + 1] + d, f - i)
+      })
+    }
+    orb('hand' + d, palm, 0, 0, .016, .072, .049, .074)
+    orb('foot' + d, palm, 0, 0, .038, .086, .045, .135)
+    if (near) {
+      orb('hand' + d, 0x996136, -.059 * d, .024, .04, .024, .027, .047, 0, -.52 * d)
+      for (let i = -1; i <= 1; i++) {
+        orb((i === -1 ? 'index' : 'hand') + d, 0x885333, i * .038 * d, .002, .072, .022, .029, .045)
+        orb('foot' + d, 0x87542f, i * .045, -.013, .143 - .008 * abs(i), .028, .029, .048)
+      }
+    }
+  }
+
+  if (police || clerk) {
+    disc('head', cloth, 1.534, .046, .204, .186, .109)
+    disc('head', police ? gold : 0xfff3dd, 1.499, .046, .196, .196, .017)
+    orb('head', police ? steel : mint, 0, 1.477, .196, .18, .017, .159)
+    box('head', police ? gold : cream, 0, 1.549, .248, .051, .051, .012, PI / 4)
+    if (costume === 'swat') {
+      for (const d of both) orb('head', steel, d * .214, 1.35, .026, .039, .074, .062)
+    }
+  }
+  if (costume === 'rider') {
+    orb('head', 0xe34c34, 0, 1.433, -.026, .247, .202, .25)
+    orb('head', 0xeee8e1, 0, 1.437, -.025, .041, .202, .25)
+    for (const d of both) orb('head', steel, d * .211, 1.31, .047, .048, .103, .086)
+  }
+  if (uniform) {
+    box('torso', police ? gold : 0xffefcd, -.202, .987, .259, .105, .063, .023, 0, -.52)
+    box('torso', ink, -.202, .987, .274, .06, .011, .01, 0, -.52)
+    if (!clerk) for (const d of both) {
+      box('torso', steel, .298 * d, .642, .304, .118, .143, .066, 0, d * .756)
+      box('torso', police ? gold : 0xff7338, .322 * d, .666, .327, .09, .022, .009, 0, d * .756)
+    }
+    if (police) {
+      box('tool', steel, 0, .077, .096, .074, .077, .287)
+      box('tool', 0x414c57, 0, -.005, 0, .057, .099, .073)
+      box('tool', 0xff884b, 0, .077, .233, .076, .078, .025)
+    } else {
+      box('parcel', clerk ? 0xff804a : armor, 0, .095, .02, .167, .141, .139)
+      box('parcel', cream, 0, .095, .02, .025, .143, .14)
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  geo.setAttribute('color', new T.Float32BufferAttribute(col, 3))
+  geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(joints, 4))
+  geo.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  cache.set(key, geo)
+  return geo
+}
+
+const down = new T.Vector3(0, -1, 0), upper = new T.Vector3(), lower = new T.Vector3()
+function limb(first, mid, end, a, b, c) {
+  first.position.fromArray(a)
+  mid.position.fromArray(b)
+  end.position.fromArray(c)
+  upper.subVectors(mid.position, first.position).normalize()
+  lower.subVectors(end.position, mid.position).normalize()
+  first.quaternion.setFromUnitVectors(down, upper)
+  end.quaternion.setFromUnitVectors(upper, lower).multiply(first.quaternion)
+  mid.quaternion.slerpQuaternions(first.quaternion, end.quaternion, .5)
+}
+
+function pivot(bone, y, pitch, tilt, yaw = 0) {
+  bone.rotation.set(pitch, yaw, tilt, 'XZY')
+  bone.position.set(0, -y, 0).applyQuaternion(bone.quaternion)
+  bone.position.y += y
+}
+
+function blendPose(p, last, dt) {
+  if (!last || dt <= 0) return
+  const w = Math.exp(-dt * (p.hit || p.fall ? 35 : 19))
+  for (const k in p) {
+    if (k !== 'sides') p[k] += (last[k] - p[k]) * w
+  }
+  p.sides.forEach((limb, i) => {
+    const prev = last.sides[i]
+    for (const k of ['ankle', 'pitch', 'yaw']) limb[k] += (prev[k] - limb[k]) * w
+    for (const k of ['hip','knee','foot','elbow','palm']) {
+      for (let j = 0; j < 3; j++) limb[k][j] += (prev[k][j] - limb[k][j]) * w
+    }
+  })
+}
+
+export function makeFrog(role, variant = 0) {
+  const costume = ['cop','swat','rider','clerk','dealer'].includes(role) ? role : 'ped'
+  const root = new T.Group()
+  const mesh = new T.SkinnedMesh(model(costume, false), material)
+  mesh.boundingSphere = new T.Sphere(new T.Vector3(0, .69, 0), 1.56)
+  mesh.receiveShadow = true
+  root.add(mesh)
+  const bones = names.map(name => {
+    const b = new T.Bone()
+    b.name = name
+    return b
+  })
+  const b = Object.fromEntries(bones.map(bone => [bone.name, bone]))
+  mesh.add(b.torso)
+  b.torso.add(b.belly, b.head, b.tool, b.parcel)
+  b.head.add(b.lip, b.jaw, b.teeth, b.tongue)
+  for (const d of both) {
+    b.head.add(b['eye'+d], b['lid'+d])
+    b['eye'+d].add(b['pupil'+d])
+    b.torso.add(b['arm'+d], b['elbow'+d], b['wrist'+d], b['hand'+d])
+    b['hand'+d].add(b['index'+d])
+    mesh.add(b['hip'+d], b['knee'+d], b['ankle'+d], b['foot'+d])
+    b['elbow'+d].position.y = b['knee'+d].position.y = -.22
+    b['wrist'+d].position.y = b['ankle'+d].position.y = -.44
+  }
+  mesh.bind(new T.Skeleton(bones))
+  root.userData.dispose = () => mesh.skeleton.dispose()
+  let last, stamp = -Infinity, near = false, riding = false, previous
+  root.userData.update = (s, time, dt, distance = 0) => {
+    const close = distance < (near ? 20 : 17)
+    if (near !== close) {
+      near = close
+      mesh.geometry = model(costume, near)
+      mesh.castShadow = near
+    }
+    const elapsed = time - stamp
+    if (!near && elapsed >= 0 && elapsed < (distance > 43 ? .14 : .063) && s.action === previous && !s.hit) return
+    stamp = time
+    previous = s.action
+    const p = frogPose(s)
+    const seat = s.vehicle != null
+    if (seat === riding) blendPose(p, last, near ? dt : elapsed)
+    riding = seat
+    last = p
+    const t = time + variant * 1.73
+    pivot(b.torso, .66, p.lean, p.tilt)
+    b.torso.position.x += p.x
+    b.torso.position.y += p.y + .005 * sin(t * 2.8)
+    b.torso.position.z += p.z
+    pivot(b.head, 1.083, p.nod, p.roll, p.turn)
+    b.belly.scale.z = p.belly
+    const blink = max(0, (cos(t * (1.82 + variant * .032)) - .984) / .016)
+    const shut = min(1, max(p.laugh, p.hit * 1.8, p.fall * 2, blink))
+    for (const { hip, knee, foot, palm, elbow, pitch, yaw, ankle, side: d } of p.sides) {
+      limb(b['hip'+d], b['knee'+d], b['ankle'+d], hip, knee, foot)
+      limb(b['arm'+d], b['elbow'+d], b['wrist'+d], [d * .282, .959, .039], elbow, palm)
+      const hand = b['hand'+d], shoe = b['foot'+d]
+      hand.position.fromArray(palm)
+      hand.rotation.set(pitch, yaw, 0, 'YXZ')
+      b['index'+d].scale.z = 1 + (d < 0 ? .86 * p.point : 0)
+      shoe.position.fromArray(foot)
+      shoe.rotation.set(ankle, d * .135, 0)
+      const eye = b['eye'+d], lid = b['lid'+d], pupil = b['pupil'+d]
+      eye.position.set(.105 * d, 1.395, .225)
+      eye.rotation.set(-.242, d * .523, -.35 * d * p.angry, 'YXZ')
+      const size = (1 - shut) * (1 + .112 * p.scared)
+      eye.scale.set(max(.001, size ** .35), max(.001, size - .33 * p.angry), max(.001, size))
+      pupil.position.set(-.003 * d + p.turn * .014 + .003 * sin(t * 2.4), -.004, .008)
+      lid.position.copy(eye.position)
+      lid.rotation.copy(eye.rotation)
+      lid.scale.setScalar(max(.001, shut))
+    }
+    const laugh = p.laugh * (.94 + .06 * sin(t * 15))
+    const gape = .144 * laugh + .088 * p.scared + .02 * p.angry + .023 * p.hit + .031 * p.trade
+    const width = .64 + .36 * laugh - .26 * p.scared
+    const y = 1.285 + .024 * laugh + .016 * p.scared
+    for (const lip of [b.lip, b.jaw]) {
+      lip.position.set(0, y, .281)
+      lip.scale.set(width, 1 - 1.76 * p.angry, width * width)
+    }
+    b.jaw.position.y -= gape + .017 * p.angry
+    b.jaw.position.z -= .009 * laugh
+    b.teeth.position.set(0, y - .009, .285)
+    b.teeth.scale.setScalar(max(.001, laugh))
+    b.tongue.position.set(0, y - gape + .019, .279)
+    b.tongue.scale.setScalar(max(.001, laugh))
+    b.tool.position.copy(b['hand-1'].position)
+    b.tool.position.x = 0
+    b.tool.scale.setScalar(max(.001, p.arms))
+    b.parcel.position.copy(b.hand1.position)
+    b.parcel.scale.setScalar(max(.001, p.trade))
+  }
+  root.userData.update({ action: 'idle', variant }, 0, 0, 99)
+  return root
+}

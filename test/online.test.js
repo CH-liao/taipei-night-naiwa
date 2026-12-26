@@ -1,0 +1,209 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+import WebSocket from 'ws'
+import { multiplayer } from '../network.js'
+import { unpack } from '../public/sync.js'
+
+async function waitFor(label, check, ms = 6000) {
+  const end = performance.now() + ms
+  while (!check()) {
+    if (performance.now() > end) assert.fail('Timed out waiting for ' + label)
+    await delay(15)
+  }
+}
+
+async function setup(t) {
+    let url = process.env.GAME_URL
+    if (!url) {
+      const server = createServer()
+      multiplayer(server)
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      url = 'http://127.0.0.1:' + server.address().port
+      t.after(() => server.close())
+    }
+    const endpoint = new URL('/play', url)
+    endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
+    const clients = []
+    t.after(() => { for (const c of clients) c.ws.terminate() })
+
+    async function connect(name, code, resume) {
+      const ws = new WebSocket(endpoint, { origin: new URL(url).origin })
+      const c = { ws, state: {}, hits: [], kills: [], shots: [], pings: [], bytes: 0 }
+      clients.push(c)
+      c.send = packet => ws.send(JSON.stringify(packet))
+      ws.on('open', () => c.send({ type: 'join', mode: code ? 'join' : 'create', name, code, resume }))
+      ws.on('error', e => { c.error = e.message })
+      ws.on('message', raw => {
+        const m = JSON.parse(raw)
+        if (m.type === 'welcome') Object.assign(c, m)
+        if (m.type === 'error') c.error = m.message
+        if (m.type === 'pong') c.pings.push(performance.now() - m.stamp)
+        if (m.type !== 'frame') return
+        unpack(m, c.state)
+        c.bytes += raw.length
+        c.host = m.host
+        c.online = m.online
+        for (const e of m.events) {
+          if (e.type === 'shot') c.shots.push(e)
+          if (e.type === 'kill') c.kills.push(e)
+          if (e.type === 'hit') {
+            const actor = c.state.npcs.get(e.id) ?? c.state.players.get(e.id)
+            c.hits.push({ ...e, tick: m.tick, hpSeen: actor.hp, pose: actor.action, hit: actor.hit })
+          }
+        }
+      })
+      await waitFor('first frame or rejection', () => c.online || c.error, 70000)
+      return c
+    }
+    return connect
+}
+
+async function shootUntil(c, yaw, pitch, check) {
+  const shot = { type: 'input', yaw, pitch, aim: true, fire: true }
+  const hold = setInterval(() => c.send(shot), 130)
+  try {
+    c.send(shot)
+    await waitFor('both clients see target down', check)
+  } finally {
+    clearInterval(hold)
+    c.send({ type: 'input' })
+  }
+}
+
+test('private multiplayer · real WS gunfire, shared injury/death, respawn, eight seats and reconnect',
+  { timeout: 120000 }, async t => {
+    const connect = await setup(t)
+    const shooter = await connect('測試甲')
+    assert.equal(shooter.error, undefined)
+    const { code, id } = shooter
+    assert.ok(shooter.private && code)
+    const other = await connect('測試乙', code)
+    const isolated = await connect('另一間')
+    assert.equal(other.error, undefined)
+    assert.equal(isolated.error, undefined)
+    assert.notEqual(isolated.code, code)
+    const both = [shooter, other]
+    await waitFor('peer visibility', () => both.every(c => c.state.players.size === 2))
+    const clerk = shooter.state.shops.get('ximen').clerk
+    const npc = c => c.state.npcs.get(clerk)
+    const actor = c => c.state.players.get(id)
+    const size = shooter.state.npcs.size
+    assert.equal(npc(other).role, 'clerk')
+    assert.equal(npc(other).hp, 100)
+    assert.equal(actor(other).weapon, 0)
+    shooter.send({ type: 'act', action: 'use' })
+    await waitFor('pistol pickup', () => both.every(c => actor(c).weapon === 2))
+    await shootUntil(shooter, Math.PI, -.09, () => both.every(c => npc(c).hp === 0))
+    const hits = c => c.hits.filter(e => e.id === clerk && e.by === id)
+    assert.deepEqual(hits(shooter), hits(other))
+    for (const c of both) {
+      assert.ok(c.shots.some(e => e.id === id && e.weapon === 2))
+      assert.ok(actor(c).inventory[2].ammo < 12)
+      assert.ok(hits(c).some(h => h.hpSeen > 0 && h.hpSeen < 100 && h.pose === 'hurt' && h.hit > 0))
+      assert.ok(hits(c).every(h => h.hp === h.hpSeen))
+      assert.equal(hits(c).at(-1).pose, 'dead')
+      assert.equal(c.kills.filter(e => e.id === clerk && e.by === id).length, 1)
+      assert.ok(actor(c).wanted > 0)
+      assert.equal(c.state.players.get(other.id).wanted, 0)
+    }
+    t.diagnostic('Two WS peers saw clerk HP 100 → ' + hits(other).map(e => e.hpSeen).join(' → '))
+    assert.equal(isolated.state.players.size, 1)
+    assert.equal(npc(isolated).hp, 100)
+    assert.equal(isolated.hits.length, 0)
+    isolated.send({ type: 'quit' })
+
+    const peers = [...both, ...await Promise.all(Array.from({ length: 6 }, (_, i) => connect('乘客' + i, code)))]
+    await waitFor('eight clients', () => peers.every(c => c.online?.length === 8 && c.state.players.size === 8))
+    const refused = await connect('第九名', code)
+    assert.match(refused.error, /已滿/)
+    const start = performance.now(), bytes = other.bytes
+    for (const c of peers) {
+      c.send({ type: 'ping', stamp: performance.now() })
+      c.send({ type: 'input', x: .5 })
+    }
+    await waitFor('movement visible to other peer', () => actor(other).x > 16.1)
+    await waitFor('eight pongs', () => peers.every(c => c.pings.length))
+    const rtt = peers.map(c => c.pings[0]).sort((a,b) => a - b)
+    t.diagnostic('8 WS clients · median ping ' + ((rtt[3] + rtt[4]) / 2).toFixed(1) + ' ms')
+    await waitFor('same clerk respawned once', () => peers.every(c =>
+      npc(c).hp === 100 && npc(c).action !== 'dead' && c.state.npcs.size === size), 20000)
+    const seconds = (performance.now() - start) / 1000
+    t.diagnostic('8 connected for ' + seconds.toFixed(1) + ' s · observed ' +
+      ((other.bytes - bytes) / seconds / 1024).toFixed(1) + ' KiB/s for one peer (JSON payload)')
+    shooter.ws.close()
+    await waitFor('host transfer', () => other.host === other.id && other.online.length === 7)
+    const resumed = await connect('測試甲', code, shooter.resume)
+    assert.equal(resumed.id, id)
+    assert.equal(resumed.host, other.id)
+    assert.equal(resumed.online.length, 8)
+    assert.equal(resumed.state.npcs.size, size)
+    assert.equal(npc(resumed).role, 'clerk')
+    for (const c of [...peers.slice(1), resumed]) c.send({ type: 'quit' })
+  })
+
+test('WS · shared store progress and reward, PvP, same-room player respawn', async t => {
+  const connect = await setup(t)
+  const a = await connect('甲')
+  assert.equal(a.error, undefined)
+  const b = await connect('乙', a.code)
+  assert.equal(b.error, undefined)
+  const peers = [a, b]
+  const store = c => c.state.shops.get('ximen')
+  const player = c => c.state.players.get(a.id)
+  const target = c => c.state.players.get(b.id)
+  const money = player(a).money
+  a.send({ type: 'act', action: 'use' })
+  a.send({ type: 'input', z: -1, sprint: true })
+  await waitFor('entered store', () => peers.every(c => player(c).z < -11.3 && !player(c).speed))
+  a.send({ type: 'act', action: 'rob' })
+  await waitFor('robbery in progress', () => peers.every(c => store(c).robber === a.id &&
+    store(c).progress > 0 && c.state.npcs.get(store(c).clerk).action === 'scared'))
+  await waitFor('reward and cooldown', () => peers.every(c => store(c).cooldown > 0 && player(c).wanted > 0))
+  assert.ok(player(a).money > money)
+  assert.equal(player(b).money, player(a).money)
+  const dx = target(a).x - player(a).x, dz = target(a).z - player(a).z
+  await shootUntil(a, Math.atan2(dx, dz), Math.atan2(-.38, Math.hypot(dx, dz)),
+    () => peers.every(c => target(c).action === 'dead' && target(c).respawn > 0))
+  for (const c of peers) {
+    assert.equal(target(c).hp, 0)
+    assert.ok(c.kills.some(e => e.by === a.id && e.id === b.id))
+    assert.equal(target(c).wanted, 0)
+  }
+  await waitFor('same player respawned', () => peers.every(c => target(c).hp === 100 && target(c).protect > 0))
+  for (const c of peers) c.send({ type: 'quit' })
+})
+
+test('WS · two moving players, shared sedan, driver and passenger seat updates', async t => {
+  const connect = await setup(t)
+  const a = await connect('乘客')
+  assert.equal(a.error, undefined)
+  const b = await connect('駕駛', a.code)
+  assert.equal(b.error, undefined)
+  const peers = [a, b]
+  a.send({ type: 'input', x: 1, z: .5 })
+  b.send({ type: 'input', x: 1, z: 1 })
+  await waitFor('near car', () => peers.every(c => peers.every((p, i) => {
+    const player = c.state.players.get(p.id)
+    return player && player.x > 17 + i * 2 && !player.speed
+  })))
+  b.send({ type: 'act', action: 'enter' })
+  await waitFor('driver boarded', () => peers.every(c => c.state.players.get(b.id).vehicle))
+  const id = a.state.players.get(b.id).vehicle
+  const car = c => c.state.vehicles.get(id)
+  const x = car(a).x
+  assert.equal(car(a).kind, 'sedan')
+  a.send({ type: 'act', action: 'enter', value: 'passenger' })
+  await waitFor('shared seats', () => peers.every(c => c.state.players.get(a.id).vehicle === id))
+  for (const c of peers) {
+    assert.deepEqual(car(c).seats, [b.id, a.id])
+    assert.equal(c.state.players.get(b.id).seat, 0)
+    assert.equal(c.state.players.get(a.id).seat, 1)
+  }
+  b.send({ type: 'input', z: 1 })
+  await waitFor('shared driving', () => peers.every(c => car(c).x > x + .2 && c.state.players.get(a.id).speed > 0))
+  for (const c of peers) c.send({ type: 'quit' })
+})

@@ -1,10 +1,11 @@
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
+import { multiplayer } from './network.js'
 
 const files = new Map()
 for (const [file, type] of Object.entries({
-  'index.html':'text/html', 'credits.txt':'text/plain'
+  'index.html':'text/html', 'credits.txt':'text/plain','game.js':'text/javascript','style.css':'text/css'
 })) {
   const data = readFileSync(new URL('./dist/'+file,import.meta.url))
   files.set('/'+file, {type,data,gzip:gzipSync(data)})
@@ -27,4 +28,5 @@ const server = createServer((req,res)=>{
   if(zip) res.setHeader('Content-Encoding','gzip')
   res.end(zip?file.gzip:file.data)
 })
+multiplayer(server)
 server.listen(Number(process.env.PORT||3030),'0.0.0.0',()=>console.log('Listening',server.address().port))
