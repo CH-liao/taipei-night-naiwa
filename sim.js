@@ -1,7 +1,8 @@
-import { shops, spawns, spawn, walks, routes, parked, ground, walls, bounds, district, benches } from './public/map.js'
-import { weapons, supplies, seatPose, vehicleStats, traceWall, traceActor, traceCar, moveBody, eyeHeight } from './public/rules.js'
+import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches } from './public/map.js'
+import { weapons, supplies, seatPose, vehicleStats, traceWall, traceScene, traceCar, moveBody, eyeHeight } from './public/rules.js'
 import { walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
-import { needsRest, heavyInput, nearestPickup, canSupply, supplyField } from './public/rules.js'
+import { heavyInput, nearestPickup, canSupply, supplyField } from './public/rules.js'
+import { land, movePlayer, walkAxes } from './public/locomotion.js'
 
 const { PI, abs, sin, cos, min, max, hypot, atan2 } = Math
 const clamp = (v, lo, hi) => min(hi, max(lo, v))
@@ -49,7 +50,7 @@ function actor(id, pos, role, variant) {
     id, role, variant, x: pos.x, y: ground(pos.x, pos.z), z: pos.z, yaw: pos.yaw ?? 0,
     action: 'idle', age: 0, vehicle: null, seat: -1, kind: null, speed: 0,
     hit: 0, impact: 0, look: 0, respawn: 0,
-    _: { home: pos, cooldown: 0, fear: 0, vy: 0, wait: 0, shots: 0 }
+    _: { home: pos, cooldown: 0, fear: 0, wait: 0, shots: 0 }
   }
   a.hp = health(a)
   return a
@@ -166,7 +167,8 @@ export class World {
     const p = actor(id, pos)
     Object.assign(p, {
       name, armor: 0, stamina: 100, money: 1200, wanted: 0, weapon: 0, inventory: weapons.map((w, i) => i ? null : stock(0)),
-      protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0
+      protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0,
+      airborne: false, vy: 0
     })
     Object.assign(p._, { input: {}, last: 0, dodge: 0, counter: 0, lock: 0, stun: 0, heat: 0, rounds: [] })
     this.players.set(id, p)
@@ -211,6 +213,7 @@ export class World {
       }
       if (!spot) return
       Object.assign(p, spot)
+      land(p, spot.y)
     }
     // Relative timers were frozen while absent. Keep the same age for recorded shots.
     for (const r of p._.rounds) r.time += this.time - p._.offlineSince
@@ -223,12 +226,13 @@ export class World {
   input(id, raw) {
     const p = this.players.get(id)
     if (!p?.hp || !raw) return
-    const i = { x: axis(raw.x), z: axis(raw.z) }
+    const i = p.vehicle ? { x: axis(raw.x), z: axis(raw.z) } : walkAxes(raw)
     if (!p.vehicle && Number.isFinite(raw.yaw)) p.yaw = wrap(raw.yaw)
     if (Number.isFinite(raw.pitch)) p.pitch = clamp(raw.pitch, -1.45, 1.45)
     for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake']) i[key] = raw[key] === true
     i.heavy = heavyInput(p, raw.heavy)
-    if (i.jump && !p._.input.jump) p._.jump = true
+    if (i.jump && !p._.jumpHeld && !p.airborne && !p.vehicle && !p._.dodge && !p._.stun) p._.jump = true
+    p._.jumpHeld = i.jump
     if ((i.fire || i.heavy) && !p._.input.fire && !heavyInput(p, p._.input.heavy)) p._.press = i
     p._.input = i
     p._.last = this.time
@@ -288,7 +292,7 @@ export class World {
     }
     switch (op) {
       case 'dodge':
-        if (p.stamina >= 24 && !p._.dodge && !p._.cooldown) {
+        if (!p.airborne && !p._.jump && p.stamina >= 24 && !p._.dodge && !p._.cooldown) {
           const { x, z } = p._.input
           p._.roll = x || z ? atan2(x, z) : p.yaw + PI / 2
           p._.dodge = .34
@@ -412,7 +416,9 @@ export class World {
     if (initial) Object.assign(a._, { car: v.id, seat })
     if (!a.role) {
       if (seat === 0) v._.owner = a.id
-      a.reload = a.protect = a._.vy = 0
+      land(a, a.y)
+      a.reload = a.protect = a._.dodge = 0
+      a._.jump = false
       a.crouch = a.aim = false
       a._.lock = .4
     }
@@ -534,6 +540,7 @@ export class World {
     a.respawn = a.role ? 10 : 4
     a.speed = 0
     if (!a.role) {
+      land(a)
       this.drop(a)
       a.dispatch = a.wanted = a.reload = 0
       a._.rounds.length = 0
@@ -564,26 +571,7 @@ export class World {
   }
 
   trace(source, origin, dir, range) {
-    let d = min(range, traceWall(origin, dir)), target, part
-    for (const v of this.vehicles) {
-      const t = traceCar(origin, dir, v)
-      if (t < d) {
-        target = v
-        d = t
-      }
-    }
-    for (const a of this.actors) {
-      if (!a.hp || a === source || distance(origin, a) > d + 1) continue
-      const across = (a.x - origin.x) * dir.z - (a.z - origin.z) * dir.x
-      if (abs(across) > 1.1) continue
-      const hit = traceActor(origin, dir, a)
-      if (hit.dist < d) {
-        d = hit.dist
-        part = hit.part
-        target = a
-      }
-    }
-    return { target, part, end: along(origin, dir, d) }
+    return traceScene(source, origin, dir, range, this.vehicles, this.actors)
   }
 
   shot(a, weapon, origin, end, target, first = true, heavy = false) {
@@ -709,40 +697,12 @@ export class World {
       }
     }
     const i = m.input
-    p.crouch = !!i.crouch
-    p.aim = !!i.aim && !p.reload && !m.stun
-    const mag = hypot(i.x || 0, i.z || 0)
-    p.exhausted = needsRest(p)
-    const run = mag && i.sprint && !p.crouch && !p.aim && !p.exhausted
-    p.speed = m.stun ? 0 : m.dodge ? 10 : !mag ? 0 : p.crouch ? 2.2 : p.aim ? 2.7 : run ? 7.5 : 4.5
+    const recovery = min(100 - p.stamina, dt * 15)
+    const run = movePlayer(p, i, dt, this.actors, this.vehicles, m)
     if (run) p.stamina = max(0, p.stamina - dt * 13)
-    else if (!m.dodge && !m.cooldown && !p.aim) p.stamina = min(100, p.stamina + dt * 15)
-    if (m.jump && !m.vy && !m.stun && !m.dodge && p.stamina >= 12) {
-      m.vy = 6.5
-      p.stamina -= 12
-    }
+    else if (!m.dodge && !m.cooldown && !p.aim) p.stamina += recovery
+    if (p.airborne) m.dodge = 0
     m.jump = false
-    const prevY = p.y
-    if (m.vy) {
-      p.y += m.vy * dt
-      m.vy -= dt * 19
-    }
-    if (p.speed) {
-      const heading = m.dodge ? m.roll : atan2(i.x, i.z)
-      this.walk(p, sin(heading) * p.speed * dt, cos(heading) * p.speed * dt)
-    }
-    let floor = ground(p.x, p.z, p.y)
-    if (prevY > floor + .2) {
-      for (const b of walls) {
-        const top = b.base + b.h
-        if (top <= prevY && abs(b.x - p.x) < b.w / 2 + .34 && abs(b.z - p.z) < b.d / 2 + .34) floor = max(floor, top)
-      }
-      if (floor < prevY - .2 && !m.vy) m.vy = -.1
-    }
-    if (p.y <= floor || !m.vy) {
-      p.y = floor
-      m.vy = 0
-    }
     if (m.press || i.fire || i.heavy) this.attack(p, m.press || i)
     // Alert witnesses only after all pellets have been tested against the visible poses.
     if (m.recent === 4) for (const n of this.npcs) {
@@ -750,8 +710,8 @@ export class World {
     }
     m.press = null
     if (['punch', 'heavy', 'shoot', 'exit'].includes(p.action) && p.age < .26) return
-    action(p, m.stun || p.hit > .24 ? 'hurt' : m.dodge ? 'dodge' : m.vy ? 'jump' : p.reload ? 'reload' :
-      p.aim && p.weapon < 2 ? 'block' : p.crouch ? 'crouch' : run ? 'run' : mag ? 'walk' : p.aim ? 'aim' : 'idle')
+    action(p, m.stun || p.hit > .24 ? 'hurt' : m.dodge ? 'dodge' : p.airborne ? 'jump' : p.reload ? 'reload' :
+      p.aim && p.weapon < 2 ? 'block' : p.crouch ? 'crouch' : run ? 'run' : p.speed ? 'walk' : p.aim ? 'aim' : 'idle')
   }
 
   moveNpc(n, heading, speed, dt, name) {
@@ -1168,11 +1128,11 @@ export class World {
         return score
       }
       pos = spawns.reduce((best, s) => risk(s) < risk(best) ? s : best)
-      Object.assign(a, { protect: 3, armor: 0, stamina: 100, aim: false, crouch: false })
+      Object.assign(a, { protect: 3, armor: 0, stamina: 100, aim: false, crouch: false, airborne: false, vy: 0 })
       Object.assign(m, { stun: 0, dodge: 0, jump: false })
     }
     Object.assign(a, { x: pos.x, y: ground(pos.x, pos.z), z: pos.z, yaw: pos.yaw || 0, hp: health(a), hit: 0, speed: 0 })
-    Object.assign(m, { vy: 0, fear: 0, wait: 0, cooldown: 0, next: pos.next ?? 0, turn: 0 })
+    Object.assign(m, { fear: 0, wait: 0, cooldown: 0, next: pos.next ?? 0, turn: 0 })
     if (m.car) {
       const v = this.vehicles.find(v => v.id === m.car)
       if (!v.seats[m.seat] && v.hp && !v.roll && !v._.owner) return this.board(a, v, m.seat)

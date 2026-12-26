@@ -320,3 +320,60 @@ test('WS · two moving players, shared sedan, driver and passenger seat updates'
   assert.equal(car(restored).seats[0],null)
   for (const c of [a,restored]) c.send({ type: 'quit' })
 })
+
+test('WS · airborne pistol shot, movement, dodge rejection and landing agree on both clients', async t => {
+  const connect = await setup(t)
+  const a = await connect('跳射甲')
+  assert.equal(a.error, undefined)
+  const b = await connect('觀察乙', a.code)
+  assert.equal(b.error, undefined)
+  const peers = [a, b], clerk = a.state.shops.get('ximen').clerk
+  const actor = (c, id) => c.state.players.get(id)
+  a.send({ type: 'act', action: 'use' })
+  await waitFor('both players and pistol', () => peers.every(c => actor(c, b.id) && actor(c, a.id)?.weapon === 2))
+  const startZ = actor(a, a.id).z, startX = actor(a, b.id).x
+  for (const c of peers) {
+    c.flight = new Map(peers.map(p => [p.id, []]))
+    c.onFrame = ({ tick, events }) => {
+      for (const [id, rows] of c.flight) {
+        const p = actor(c, id)
+        // Capture the entire flight and first grounded sample by server tick, not arrival time.
+        if (!p || (!p.airborne && !rows.at(-1)?.airborne)) continue
+        const { x, y, z, vy, airborne, action, hp, stamina, ack } = p
+        const shot = events.some(e => e.type === 'shot' && e.id === id && e.weapon === 2)
+        rows.push({ tick, x, y, z, vy, airborne, action, hp, stamina, ack, shot, clerkHP: c.state.npcs.get(clerk).hp })
+      }
+      if (actor(c, b.id)?.action === 'dodge') c.dodged = true
+    }
+  }
+  const aim = { type: 'input', yaw: Math.PI, pitch: -.12, z: -1, aim: true }
+  a.send({ ...aim, jump: true, fire: true, seq: 1 })
+  a.send({ ...aim, seq: 2 })
+  b.send({ type: 'input', jump: true, x: 1, seq: 1 })
+  // The unarmed observer has no shot cooldown. Mark the attempt with the next ordered input.
+  await delay(170)
+  b.send({ type: 'act', action: 'dodge' })
+  b.send({ type: 'input', x: 1, seq: 2 })
+  await waitFor('two landings on both clients', () => peers.every(c =>
+    peers.every(p => c.flight.get(p.id).at(-1)?.airborne === false)))
+  assert.deepEqual(a.flight, b.flight)
+  for (const rows of a.flight.values()) {
+    assert.ok(rows.some(r => r.airborne && r.vy > 0))
+    assert.ok(rows.some(r => r.airborne && r.vy < 0))
+    assert.ok(rows.slice(0, -1).every(r => r.y > 0 && r.airborne === true))
+    assert.ok(rows.every(r => r.hp === 100 && r.stamina >= 88 && r.action !== 'dodge'))
+    const landed = rows.at(-1)
+    assert.deepEqual([landed.y, landed.vy, landed.clerkHP], [0, 0, 65])
+  }
+  const shooter = a.flight.get(a.id), observer = a.flight.get(b.id)
+  assert.ok(shooter.some(r => r.shot && r.airborne && r.action === 'shoot' && r.z < startZ && r.clerkHP === 65))
+  assert.ok(observer.some(r => r.ack === 2 && r.airborne && r.x > startX))
+  for (const c of peers) {
+    assert.ok(!c.dodged)
+    assert.ok(c.hits.some(h => h.by === a.id && h.id === clerk && h.hpSeen === 65))
+  }
+  b.send({ type: 'act', action: 'dodge' })
+  await waitFor('same dodge accepted on the ground', () => peers.every(c => c.dodged))
+  t.diagnostic('Both peers saw the jump shot, clerk HP 100 → 65 and zero vertical speed on landing')
+  for (const c of peers) c.send({ type: 'quit' })
+})

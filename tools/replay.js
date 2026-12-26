@@ -67,7 +67,7 @@ async function run(){
         if(!e.hp)sound('down',.76,time)
       }
     }
-    ambience(p,null,time,false,0,time)
+    ambience(null,time,false,0,time)
     const ped=byRole('ped'),clerk=byRole('clerk'),cop=byRole('cop')
     const driver=byRole('driver'),rider=byRole('rider')
     const scene={from:[14,1.86,-5.6],at:[16,1,-10]}
@@ -75,7 +75,8 @@ async function run(){
     const front=camera(ped,.15,1.88,1.18,.88)
     const patrol=world.vehicles.find(v=>v.siren&&v.seats[0])
     const fight={from:[17.1,1.3,-5.78],at:[17.41,1,-8.1]}
-    const shot=time<1.8?front:time<3.75?camera(ped,.36,1.95):time<5.22?null:time<5.8?camera(clerk,.14,1.74,1.4,1.06):time<8?camera(clerk,1.12,2,1.6,.54):
+    const jump={from:[12.55,1.42,-9.65],at:[16,1.49,-8.1]}
+    const shot=tick<44?front:tick<88?jump:time<3.75?camera(ped,.36,1.95):time<5.22?null:time<5.8?camera(clerk,.14,1.74,1.4,1.06):time<8?camera(clerk,1.12,2,1.6,.54):
       time<10.5?camera(driver,.51,3.87,1.1,.58):time<12.7?camera(rider,-.52,3,1,.58):time<15?camera(cop,.14,2.64,1.12):time<15.7?wide:fight
     if(tick===22){
       for(const [role,key] of [['clerk','market'],['dealer','dealer'],['cop','cop'],['driver','driver'],['passenger','passenger'],['rider','bike'],['swat','swat']]){
@@ -96,6 +97,7 @@ async function run(){
       take(n.action,camera(n,n.action==='point'?.74:.25,2,n.action==='laugh'?1.83:1.05,.83))
     }
     show(shot)
+    if([47,50,54,60,67,70,73,78,85].includes(tick))photo('jump-'+tick)
     if([486,497,509,527].includes(tick))photo('strike-'+tick)
     if(tick===541&&peer.hp)throw Error('Heavy finish was not confirmed')
     if(tick===0)movie?.start()

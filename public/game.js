@@ -58,7 +58,7 @@ function showMenu(reason=''){
   $('messages').replaceChildren();$('banner').textContent=''
   $('damage').replaceChildren()
   for(const id of ['wound','injury','finish','direction','marker','vignette'])for(const a of $(id).getAnimations())a.cancel()
-  error.textContent=reason;busy(false);resetInput();ambience(null,null,0,false,0)
+  error.textContent=reason;busy(false);resetInput();ambience(null,0,false,0)
 }
 function send(packet){
   if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(packet))
@@ -124,9 +124,12 @@ function connect(){
     const prev=me
     me=state.players.get(room.id)
     if(!me)return
-    const reset=msg.full||!prev||view.wasDead&&!me.respawn||me.vehicle!==view.vehicle
+    const spawn=!prev||prev.id!==me.id||view.wasDead&&me.hp>0
+    const reset=spawn||msg.full||me.vehicle!==view.vehicle
     movement.receive(me,state,performance.now(),reset)
-    if(reset){view.yaw=me.yaw;view.pitch=-.09;view.swing=null;view.readyAt=0;view.lastPunch=-Infinity}
+    if(spawn){view.yaw=me.yaw;view.pitch=-.09}
+    if(me.vehicle!==view.vehicle)latest=performance.now()
+    if(reset){view.swing=null;view.readyAt=0;view.lastPunch=-Infinity}
     view.vehicle=me.vehicle
     view.wasDead=!me.hp
     if(msg.full){
@@ -296,15 +299,13 @@ function predict(dt,t){
     view.pitch=max(-1.18,min(.97,view.pitch+(+held('ArrowUp')-held('ArrowDown'))*dt*.94))
   }
   const v=state.vehicles.get(me.vehicle)
-  const oldX=view.pos.x,oldZ=view.pos.z
   if(v){
     const turn=(view.rideYaw??v.yaw)-view.yaw
     if(t-latest>900)view.yaw+=Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-4*dt))
   }else movement.frame(dt,controls(),me,state,t)
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)
-  const pace=dt&&!v&&me.action!=='jump'?hypot(view.pos.x-oldX,view.pos.z-oldZ)/dt:0
-  ambience({hp:me.hp,speed:pace>.35?pace:0},v,t/1000,held('Space'),siren)
+  ambience(v,t/1000,held('Space'),siren)
 }
 let last=performance.now()
 function frame(ms){

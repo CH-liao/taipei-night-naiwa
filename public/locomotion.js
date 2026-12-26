@@ -1,0 +1,92 @@
+import { ground, walls } from './map.js'
+import { bodyRadius, needsRest, playerHeight, walkBody } from './rules.js'
+import { stepSeconds } from './sync.js'
+
+const { abs, max, min, hypot } = Math
+const gravity = 19
+export const jumpCost = 12
+
+// Rotating a diagonal keyboard vector can put just one axis outside [-1,1].
+// Scale both axes together, including for out-of-range network input.
+export function walkAxes(input) {
+  const x = Number.isFinite(input.x) ? input.x : 0
+  const z = Number.isFinite(input.z) ? input.z : 0
+  const scale = max(abs(x), abs(z))
+  if (!scale) return { x: 0, z: 0 }
+  const length = hypot(x / scale, z / scale)
+  return { x: x / scale / length, z: z / scale / length }
+}
+
+// Use the same rounded corners and top tolerance as moveBody.
+function overlaps(a, wall) {
+  const x = max(0, abs(wall.x - a.x) - wall.w / 2)
+  const z = max(0, abs(wall.z - a.z) - wall.d / 2)
+  return x * x + z * z < bodyRadius(a) ** 2
+}
+
+export function supportHeight(a, previous = a.y) {
+  let floor = ground(a.x, a.z, previous)
+  if (previous <= floor) return floor
+  for (const wall of walls) {
+    const top = wall.base + wall.h
+    if (top > floor && top <= previous + .01 && overlaps(a, wall)) floor = top
+  }
+  return floor
+}
+
+export function land(a, floor = supportHeight(a)) {
+  a.y = floor
+  a.airborne = false
+  a.vy = 0
+}
+
+export function limitCeiling(a, from) {
+  if (a.y <= from) return
+  const height = playerHeight(a)
+  for (const wall of walls) {
+    if (wall.base < from + height || wall.base >= a.y + height || !overlaps(a, wall)) continue
+    a.y = wall.base - height
+    a.vy = 0
+  }
+}
+
+function fly(a, dt) {
+  const from = a.y
+  // Continuous interpolation of y += vy*step, vy -= gravity*step at 30 Hz.
+  const rise = dt * (a.vy + gravity * (stepSeconds - dt) / 2)
+  a.y += a.vy > 0 ? rise : min(0, rise)
+  a.vy -= gravity * dt
+  limitCeiling(a, from)
+}
+
+// Ground contact and flight are independent of the upper-body action.
+export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, stun } = {}) {
+  const from = a.y
+  if (!a.airborne) a.crouch = !!input.crouch
+  a.aim = !!input.aim && !a.reload && !stun
+  a.exhausted = needsRest(a)
+  const sprint = input.sprint && !a.crouch && !a.aim && !a.exhausted && !dodge
+  if (jump && !a.airborne && !dodge && !stun && a.stamina >= jumpCost) {
+    a.stamina -= jumpCost
+    a.airborne = true
+    a.vy = 6.5
+  }
+  if (a.airborne) fly(a, dt)
+
+  a.speed = 0
+  if (!stun && (dodge || input.x || input.z)) {
+    const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(input)
+    const speed = dodge ? 10 : a.crouch ? 2.2 : a.aim ? 2.7 : sprint ? 7.5 : 4.5
+    const ox = a.x, oz = a.z
+    walkBody(a, x * speed * dt, z * speed * dt, actors, vehicles)
+    const moved = hypot(a.x - ox, a.z - oz)
+    if (moved > dt * .01) a.speed = moved >= speed * dt - 1e-9 ? speed : moved / dt
+  }
+  const floor = supportHeight(a, max(from, a.y))
+  if (!a.airborne && a.y > floor + .2) {
+    a.airborne = true
+    a.vy = -.1
+  }
+  if (!a.airborne || a.y <= floor) land(a, floor)
+  return sprint && a.speed > 0
+}

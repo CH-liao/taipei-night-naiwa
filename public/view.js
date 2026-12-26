@@ -5,9 +5,10 @@ import {makeFrog} from './frog.js'
 import {person,objectModel} from './people.js'
 import {sound} from './sfx.js'
 import {shotCue,reaction,swingAge} from './feedback.js'
-import {seatPose,traceWall,traceActor,traceCar,eyeHeight,vehicleStats,cameraLimit,rollLift} from './rules.js'
-import {ground} from './map.js'
-import {cameraAnchor,vehicleTrack,closeRange} from './camera.js'
+import {seatPose,traceWall,vehicleStats,rollLift} from './rules.js'
+import {ground,flyoverX,bridgeHeight} from './map.js'
+import {supportHeight} from './locomotion.js'
+import {cameraAnchor,poseTrack,followCamera,sight} from './camera.js'
 
 const {sin,cos,PI,abs,min,max,hypot}=Math
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
@@ -27,6 +28,23 @@ function shadow(width,depth,item){
 const roles={ped:'奶蛙路人',clerk:'便利店員',dealer:'軍需店員',cop:'巡警',swat:'特勤',driver:'駕駛',rider:'騎士',passenger:'乘客'}
 export const label=a=>a?.name||roles[a?.role]||'奶蛙'
 const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
+
+// A passing car and its occupants share the same cutaway, never the normal material.
+const faded=new Map(),original=new Map()
+function cutaway(m,hide){
+  if(!hide&&!m.userData.faded)return
+  m.userData.faded=hide
+  m.traverse(child=>{
+    if(!child.material)return
+    const base=original.get(child.material)??child.material
+    if(hide&&!faded.has(base)){
+      const ghost=base.clone()
+      ghost.transparent=true;ghost.depthWrite=false;ghost.opacity*=.1
+      faded.set(base,ghost);original.set(ghost,base)
+    }
+    child.material=hide?faded.get(base):base
+  })
+}
 
 function lobby(){
   const cast=[]
@@ -78,9 +96,10 @@ export function createView(canvas,options){
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
   scene.add(world,menu)
   const models=new Map(),sparks=[]
-  const track=vehicleTrack()
+  const track={vehicles:poseTrack(),players:poseTrack(),npcs:poseTrack()}
+  const follow=followCamera(camera),reticle=document.querySelector('#reticle')
   const target=document.querySelector('#target'),stats=document.querySelector('#stats')
-  let frames=0,stamp=0,kick=0,start=performance.now()/1000,range=0,firstFrame
+  let frames=0,stamp=0,kick=0,start=performance.now()/1000,firstFrame
   const frameTimes=[]
   function resize(){
     const factor={low:.69,mid:1,high:1.5}[options.quality]
@@ -120,7 +139,7 @@ export function createView(canvas,options){
   const flash=new T.MeshBasicMaterial({color:0xffbe45}),sphere=new T.SphereGeometry(1,10,8),beam=new T.BoxGeometry()
   const flare=new T.MeshBasicMaterial({color:0xfff3bf})
   const shield=new T.MeshBasicMaterial({color:0x63dfff})
-  let punch=0,shoulder=0
+  let punch=0
   function effect(e,me){
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(dist>65&&e.type!=='impact')return
@@ -154,52 +173,25 @@ export function createView(canvas,options){
   }
   function render(t,dt,state,me,view){
     menu.visible=!me;world.visible=!!me
-    let fov=55
     if(!me){
-      range=kick=punch=shoulder=0
+      if(camera.fov!==55){camera.fov=55;camera.updateProjectionMatrix()}
+      kick=punch=0
+      follow()
       view.rideYaw=undefined
-      track()
+      for(const reset of Object.values(track))reset()
       menu.userData.update(t-start,dt)
       const wide=min(1,camera.aspect/1.45)
       camera.position.set(10+.12*sin(t*.25),1.16,-4.85+(1-wide)*1.55)
       camera.lookAt(9.14+(1-wide)*1.29,1.59,-11)
       if(models.size)prune()
     }else{
-      const {yaw,pitch,aim}=view
+      const {yaw,aim}=view
       const seated=!!me.vehicle
-      const cars=track(state.vehicles,t,view)
+      const cars=track.vehicles(state.vehicles,t,view)
       const pos=cameraAnchor(cars,me,view)
-      fov=seated?70:aim&&me.weapon===6?23:aim?47:65
-      const o=vec(pos.x,pos.y+(seated?1.5:eyeHeight(me)),pos.z)
-      const d=vec(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
-      const melee=!seated&&me.weapon<2
-      const near=options.steady?.65:closeRange(pos,yaw,me,state)
-      shoulder=melee?shoulder+(near-shoulder)*(1-Math.exp(-dt*(near>shoulder?9:5))):0
-      const offset=d.clone().multiplyScalar(seated?-6.7:aim&&!melee?-1.7:-3.55+1.15*shoulder)
-      if(seated)offset.y+=1.3
-      else{
-        const side=.61+1.31*shoulder
-        offset.add(vec(-cos(yaw)*side,.24+.53*shoulder,sin(yaw)*side))
-      }
-      const len=offset.length()
-      offset.normalize()
-      const limit=max(.05,min(len,cameraLimit(o,offset,cars.values(),me.vehicle)-.19))
-      range=range&&limit>range?range+(limit-range)*(1-Math.exp(-13*dt)):limit
-      camera.position.copy(o).addScaledVector(offset,range)
-      let focus=min(aim&&me.weapon===6?172:60,traceWall(o,d)),aimed
-      if(!seated&&!melee){
-        for(const v of state.vehicles.values())focus=min(focus,traceCar(o,d,v))
-        for(const list of [state.npcs,state.players])for(const a of list.values()){
-          if(a.id===me.id||!a.hp)continue
-          const {dist}=traceActor(o,d,a)
-          if(dist<focus){aimed=a;focus=dist}
-        }
-      }
-      // A melee strike uses a cone. Looking at the nearest ray intersection
-      // would snap between the other player's torso and the wall behind it.
-      if(melee)focus=1/((1-shoulder)/60+shoulder/2)
-      target.textContent=aimed?label(aimed)+'  '+aimed.hp+' HP':''
-      camera.lookAt(o.addScaledVector(d,seated?24:max(.05,focus)))
+      const rig=follow(pos,me,view,cars,dt)
+      const {range,foreground}=rig
+      let fov=rig.fov
       if(!options.steady){
         camera.rotateX(kick)
         if(punch>.001){
@@ -207,13 +199,26 @@ export function createView(canvas,options){
           camera.rotateZ(punch*.007)
         }
       }
+      if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
       camera.updateMatrixWorld()
+      if(reticle&&!seated&&me.hp){
+        const {target:aimed,point}=sight(camera,rig,me,state)
+        const visible=abs(point.z)<1&&abs(point.x)<1&&abs(point.y)<1
+        reticle.style.visibility=visible?'':'hidden'
+        if(visible){
+          reticle.style.left=(1+point.x)*50+'%'
+          reticle.style.top=(1-point.y)*50+'%'
+        }
+        const caption=aimed?label(aimed)+'  '+aimed.hp+' HP':''
+        if(target.textContent!==caption)target.textContent=caption
+      }
       kick*=Math.exp(-17*dt)
       punch*=Math.exp(-21*dt)
       const smooth=1-Math.exp(-19*dt)
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
       for(const key of ['vehicles','npcs','players','items','projectiles']){
-        for(const a of (key==='vehicles'?cars:state[key]).values()){
+        const group=key==='vehicles'?cars:track[key]?.(state[key],t,view)??state[key]
+        for(const a of group.values()){
           const dist=view.photo?hypot(a.x-view.photo.from[0],a.z-view.photo.from[2]):hypot(a.x-camera.position.x,a.z-camera.position.z)
           const entry=models.get(a.id)
           if(dist>(aim&&me.weapon===6?178:options.quality==='low'?45:84)){
@@ -230,7 +235,7 @@ export function createView(canvas,options){
             goal=self?pos:seatPose(cars.get(a.vehicle),a.seat)
             angle=goal.yaw
           }
-          const blend=self||a.vehicle||key==='vehicles'||m.position.distanceToSquared(goal)>20?1:smooth
+          const blend=track[key]||m.position.distanceToSquared(goal)>20?1:smooth
           m.position.lerp(goal,blend)
           m.rotation.y=lerpAngle(m.rotation.y,angle,blend)
           if(key==='vehicles'){
@@ -249,8 +254,11 @@ export function createView(canvas,options){
               }
             }
           }
-          shade.position.set(m.position.x,ground(a.x,a.z,a.y)+.027,m.position.z)
-          shade.rotation.order='YXZ';shade.rotation.y=m.rotation.y
+          const floor=key==='players'?supportHeight(m.position):ground(m.position.x,m.position.z,m.position.y)
+          shade.position.set(m.position.x,floor+.027,m.position.z)
+          const ramp=abs(m.position.x-flyoverX)<5.7&&abs(floor-bridgeHeight(m.position.z))<.01
+          const tilt=ramp?Math.atan(bridgeHeight(m.position.z-.5)-bridgeHeight(m.position.z+.5)):0
+          shade.rotation.set(tilt-PI/2,0,m.rotation.y,'XYZ')
           if(item){
             m.position.y=a.y+.38+.09*sin(t*2.2+a.z)
             m.rotation.y=t*1.25
@@ -259,8 +267,9 @@ export function createView(canvas,options){
             entry.action=a.action
             if(a.role&&dist<10&&reaction[a.action])sound(reaction[a.action],.75-dist*.068,view.audioTime)
           }
-          if(m.visible){
+          if(m.visible||self){
             let pose=a.action&&elapsed?{...a,age:a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
+            if(self&&!seated)pose={...pose,yaw,pitch:view.pitch,crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
             const swing=self&&view.swing
             if(swing&&a.hp&&!seated&&swing.weapon===a.weapon){
               const age=swingAge(swing,t)
@@ -270,7 +279,12 @@ export function createView(canvas,options){
               }else view.swing=null
             }
             const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):-1
-            m.userData.update?.(pose,t,dt,dist,entering)
+            const contact=m.userData.update?.(pose,t,dt,dist,entering)
+            if(self&&!seated&&a.hp&&!pose.airborne){
+              if(contact?.land)sound('land',min(1,contact.land/5),view.audioTime)
+              else if(contact?.step)sound('step',pose.crouch?.5:1,view.audioTime)
+            }
+            cutaway(m,!view.photo&&(foreground.has(a.id)||foreground.has(a.vehicle)))
           }
         }
       }
@@ -285,7 +299,6 @@ export function createView(canvas,options){
       }
       if((s.life-=dt)<0){world.remove(s.mesh);sparks.splice(i,1)}
     }
-    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
     if(view.photo){
       camera.position.set(...view.photo.from)
       camera.lookAt(...view.photo.at)

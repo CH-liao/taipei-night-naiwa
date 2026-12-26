@@ -105,9 +105,11 @@ export function vehicleContact(v, a, r) {
   return { x: u * c + k * s, z: k * c - u * s }
 }
 
+export const playerHeight=a=>a.crouch?1.52:1.83
+
 export function walkBody(a, dx, dz, actors, vehicles) {
   const x = a.x, z = a.z, r = bodyRadius(a)
-  const height = a.role ? 1.55 : a.crouch ? 1.25 : 1.75
+  const height = a.role ? 1.55 : playerHeight(a)
   const ok = moveBody(a, dx, dz, r, height)
   for (const b of actors) {
     if (a.id === b.id || !b.hp || b.vehicle || Math.abs(a.y - b.y) > 1.3) continue
@@ -126,9 +128,10 @@ export function walkBody(a, dx, dz, actors, vehicles) {
   return ok && Math.hypot(a.x - x, a.z - z) > Math.hypot(dx, dz) * .25
 }
 
-export function rayBox(o,d,b){
+export function rayBox(o,d,b,pad=0){
   let t0=0,t1=Infinity
   function slab(offset,velocity,half){
+    half+=pad
     if(Math.abs(velocity)<1e-9) return Math.abs(offset)<=half
     const a=(offset-half)/velocity,c=(offset+half)/velocity
     t0=Math.max(t0,Math.min(a,c))
@@ -137,9 +140,9 @@ export function rayBox(o,d,b){
   }
   return slab(b.x-o.x,d.x,b.w/2)&&slab(b.z-o.z,d.z,b.d/2)&&slab((b.base??0)+b.h/2-o.y,d.y,b.h/2)?t0:Infinity
 }
-export function traceWall(o,d){
+export function traceWall(o,d,pad=0){
   let t=Infinity
-  for(const b of walls) t=Math.min(t,rayBox(o,d,b))
+  for(const b of walls) t=Math.min(t,rayBox(o,d,b,pad))
   return t
 }
 function local(o,d,a){
@@ -174,13 +177,14 @@ export function traceCar(origin,dir,v){
 export function rollLift(v){
   return Math.max(0,-1.9*Math.cos(v.roll))+vehicleStats[v.kind].w/2*Math.abs(Math.sin(v.roll))
 }
+export function cameraCar(origin,dir,v){
+  const [o,d]=local(origin,dir,v),size=vehicleStats[v.kind]
+  return rayBox(o,d,{x:0,z:0,base:-.1,w:size.w+.18,d:size.d+.18,h:v.kind==='bike'?1.37:2.03})
+}
+
 export function cameraLimit(origin,dir,vehicles,own){
   let limit=traceWall(origin,dir)
-  for(const v of vehicles){
-    if(v.id===own)continue
-    const [o,d]=local(origin,dir,v),size=vehicleStats[v.kind]
-    limit=Math.min(limit,rayBox(o,d,{x:0,z:0,base:-.1,w:size.w+.18,d:size.d+.18,h:v.kind==='bike'?1.37:2.03}))
-  }
+  for(const v of vehicles)if(v.id!==own)limit=Math.min(limit,cameraCar(origin,dir,v))
   return limit
 }
 
@@ -208,4 +212,28 @@ export function traceActor(origin,dir,actor){
     if(t>=0 && t<hit.dist){hit.dist=t;hit.part=b.part}
   }
   return hit
+}
+
+// Use the same centre ray for HUD projection and the server's individual pellets.
+export function traceScene(source, origin, dir, range, vehicles, actors) {
+  let d = Math.min(range, traceWall(origin, dir)), target, part
+  for (const v of vehicles) {
+    const t = traceCar(origin, dir, v)
+    if (t < d) {
+      target = v
+      d = t
+    }
+  }
+  for (const a of actors) {
+    if (!a.hp || a === source || Math.hypot(origin.x - a.x, origin.z - a.z) > d + 1) continue
+    const across = (a.x - origin.x) * dir.z - (a.z - origin.z) * dir.x
+    if (Math.abs(across) > 1.1) continue
+    const hit = traceActor(origin, dir, a)
+    if (hit.dist < d) {
+      d = hit.dist
+      part = hit.part
+      target = a
+    }
+  }
+  return { target, part, end: {x:origin.x+dir.x*d, y:origin.y+dir.y*d, z:origin.z+dir.z*d} }
 }

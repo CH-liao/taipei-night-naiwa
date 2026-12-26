@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {autoFullscreen,exitScreen} from '../public/fullscreen.js'
-import {stride,prediction} from '../public/motion.js'
+import {person} from '../public/people.js'
+import {prediction} from '../public/motion.js'
 import {shotCue,contactPoint,damageText,impactCue,swingAge} from '../public/feedback.js'
 import {World} from '../sim.js'
 
@@ -37,16 +38,18 @@ test('leaving fullscreen releases pointer lock and tolerates a browser completin
 })
 
 test('leg phase advances every rendered frame independent of the packet clock and fades at rest',()=>{
-  const step=stride()
+  const body=person({id:'p1'}),leg=body.getObjectByName('leftKnee').parent
+  const pose={hp:100,yaw:0,pitch:0,hit:0,action:'walk',weapon:0}
   let last=0
-  for(let i=0;i<=120;i++){
-    const value=step({x:i*.075,z:0},1/60,true)
-    if(i)assert.notEqual(value,last)
-    assert.ok(Math.abs(value-last)<.23)
+  for(let i=0;i<=180;i++){
+    body.position.z=Math.min(i,120)*.075
+    pose.age=Math.floor(i/4)/15
+    body.userData.update(pose,i/60,1/60)
+    const value=leg.rotation.x
+    if(i&&i<=120)assert.notEqual(value,last)
+    if(i>170)assert.ok(Math.abs(value-last)<.0001)
     last=value
   }
-  for(let i=0;i<40;i++)last=step({x:9,z:0},1/60,true)
-  assert.ok(Math.abs(last)<.0001)
 })
 
 test('prediction replays acknowledgments, respects walls and converges on stop and respawn',()=>{

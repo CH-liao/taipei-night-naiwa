@@ -9,7 +9,7 @@ export function startAudio(options,offline){
   if(!offline&&!window.AudioContext)return
   if(ctx&&!offline){ctx.resume().catch(()=>{});return}
   ctx=offline??new AudioContext()
-  foot=siren=skid=0
+  siren=skid=0
   master=ctx.createGain();master.connect(ctx.destination)
   master.gain.value=options.mute?0:options.volume/100
   noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
@@ -48,6 +48,7 @@ export function sound(type,vol=1,now=ctx?.currentTime){
     case 'boom':note(850,0,.89,'noise',1);note(85,21,.8,'sine',.95);break
     case 'crash':note(2000,0,.38,'noise',.67);break
     case 'step':note(700,0,.1,'noise',.32);break
+    case 'land':note(940,0,.18,'noise',.49);note(117,46,.2,'sine',.26);note(520,0,.14,'noise',.29,.04);break
     case 'punch':note(1650,0,.104,'noise',.26);note(690,0,.086,'noise',.38,.03);break
     case 'heavy':note(2300,0,.17,'noise',.26);note(850,0,.14,'noise',.5,.065);break
     case 'baton':note(2900,0,.15,'noise',.37);note(560,168,.15,'triangle',.15);break
@@ -67,13 +68,13 @@ export function sound(type,vol=1,now=ctx?.currentTime){
     default:note(660,1090,.14,'sine',.19)
   }
 }
-let foot=0,siren=0,skid=0
-export function ambience(p,v,t,brake,police,now=ctx?.currentTime){
+let siren=0,skid=0
+export function ambience(v,t,brake,police,now=ctx?.currentTime){
   if(!ctx)return
   throttle.gain.setTargetAtTime(v?.16:0,now,.07)
   if(v){
     engine.frequency.setTargetAtTime((v.kind==='bike'?74:41)+Math.abs(v.speed)*5.2,now,.08)
     if(brake&&Math.abs(v.speed)>4&&t>skid){sound('skid',1,now);skid=t+.22}
-  }else if(p?.hp&&p.speed>0&&t>foot){sound('step',1,now);foot=t+(p.speed>5?.23:.34)}
+  }
   if(police&&t>siren){sound('siren',police,now);siren=t+1.31}
 }
