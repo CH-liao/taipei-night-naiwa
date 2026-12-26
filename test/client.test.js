@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {autoFullscreen} from '../public/fullscreen.js'
+import {autoFullscreen,exitScreen} from '../public/fullscreen.js'
 import {stride,prediction} from '../public/motion.js'
 import {shotCue,contactPoint} from '../public/feedback.js'
 import {World} from '../sim.js'
@@ -23,6 +23,17 @@ test('fullscreen is requested in the join gesture only once, including refusal a
     await enter()
     assert.equal(calls,expected)
   }
+})
+
+test('leaving fullscreen releases pointer lock and tolerates a browser completing Esc first',async()=>{
+  const actions=[]
+  const page={fullscreenElement:{},pointerLockElement:{},
+    exitPointerLock(){actions.push('unlock')},
+    exitFullscreen(){actions.push('exit');this.fullscreenElement=null;throw Error('native escape')}
+  }
+  await exitScreen(page)
+  await exitScreen(page)
+  assert.deepEqual(actions,['unlock','exit'])
 })
 
 test('leg phase advances every rendered frame independent of the packet clock and fades at rest',()=>{

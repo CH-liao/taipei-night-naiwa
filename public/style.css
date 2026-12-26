@@ -47,6 +47,7 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #top,#account,#messages,#radar,#kit,#banner,#prompt,#down,#direction,#stats,#reticle{position:absolute}
 #top,#radar{left:3%}#top,#account{top:4%}#kit,#account,#messages{right:3%;text-align:right}#top{background:#080e20ad;padding:4px 12px;border-radius:8px;pointer-events:auto}
 #top button{font-size:13px}#top svg{width:17px}#ping{font-size:12px;color:var(--mint)}
+:root:not(:fullscreen) #windowed{display:none}
 #money{font:bold 25px Consolas,monospace}#wanted{font-size:22px;color:#ffe373;letter-spacing:4px}
 #messages{top:max(17%,110px);max-width:50%;font-size:14px;line-height:1.8}
 #dispatch{font-size:12px;color:#ffe9af;letter-spacing:.08em}

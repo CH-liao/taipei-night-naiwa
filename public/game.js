@@ -3,7 +3,7 @@ import {options,$,notify,settings,dialog,store,arsenal,showMap,hud,nearby} from 
 import {startAudio,sound,ambience} from './sfx.js'
 import {unpack} from './sync.js'
 import {prediction} from './motion.js'
-import {autoFullscreen} from './fullscreen.js'
+import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,contactPoint} from './feedback.js'
 import {weapons} from './rules.js'
 
@@ -13,6 +13,13 @@ let scene,ws,room,me,joining,backoff=0,latest=0,lastFrame=0,keys=new Set(),drag=
 const state={},view={pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false}
 const movement=prediction(view.pos)
 const enterFullscreen=autoFullscreen(document)
+$('windowed').onclick=()=>exitScreen(document)
+// Some embedded browsers reserve the keydown for native pointer lock.
+function escapeScreen(e){
+  if((e.key==='Escape'||e.code==='Escape')&&document.fullscreenElement)exitScreen(document)
+}
+document.addEventListener('keydown',escapeScreen,true)
+document.addEventListener('keyup',escapeScreen,true)
 let invite=new URL(location.href).searchParams.get('room')?.toUpperCase()
 if(!/^[A-Z0-9]{6}$/.test(invite))invite=null
 const status=$('server'),error=$('error')
@@ -40,6 +47,7 @@ function busy(on){
 function showMenu(reason=''){
   if(panel.open)panel.close()
   document.exitPointerLock?.()
+  exitScreen(document)
   joining=room=me=null
   if(invite){
     invite=null
@@ -159,7 +167,9 @@ function eventEffect(e,events){
       sound(!e.hp?'down':contact?.melee?'thud':'hit')
       if(!e.hp){
         $('finish').textContent='擊倒　'+label(actor(e.id))
-        $('finish').animate([{opacity:1},{opacity:1,offset:.68},{opacity:0}],{duration:1300})
+        const badge=$('finish')
+        for(const a of badge.getAnimations())a.cancel()
+        badge.animate([{opacity:1},{opacity:1,offset:.68},{opacity:0}],{duration:1300}).onfinish=()=>{badge.textContent=''}
       }
       notify(label(actor(e.id))+'　−'+e.damage+'　'+e.hp+' HP')
     }
