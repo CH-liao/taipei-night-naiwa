@@ -74,7 +74,10 @@ export function multiplayer(server){
       const {member,room}=ws
       if(member.ws!==ws)return
       if(msg.type==='ping'&&Number.isFinite(msg.stamp)) send(ws,{type:'pong',stamp:msg.stamp})
-      if(msg.type==='input')room.world.input(member.id,msg)
+      if(msg.type==='input'){
+        room.world.input(member.id,msg)
+        if(Number.isSafeInteger(msg.seq)&&msg.seq>0)room.world.players.get(member.id).ack=msg.seq
+      }
       if(msg.type==='act'&&++acts<=16)room.world.act(member.id,msg.action,msg.value)
       if(msg.type==='quit'){leave(ws,true);ws.close()}
     })

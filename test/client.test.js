@@ -1,0 +1,84 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {autoFullscreen} from '../public/fullscreen.js'
+import {stride,prediction} from '../public/motion.js'
+import {shotCue,contactPoint} from '../public/feedback.js'
+import {World} from '../sim.js'
+
+test('fullscreen is requested in the join gesture only once, including refusal and unsupported pages',async()=>{
+  for(const outcome of ['ok','rejected','thrown','missing','disabled','active']){
+    let calls=0
+    const page={documentElement:{requestFullscreen(){
+      calls++
+      if(outcome==='thrown')throw Error('unsupported')
+      if(outcome==='rejected')return Promise.reject(Error('denied'))
+    }},fullscreenEnabled:outcome!=='disabled',fullscreenElement:outcome==='active'?{}:null}
+    if(outcome==='missing')delete page.documentElement.requestFullscreen
+    const enter=autoFullscreen(page)
+    const pending=enter()
+    const expected=['ok','rejected','thrown'].includes(outcome)?1:0
+    assert.equal(calls,expected)
+    await pending
+    page.fullscreenElement=null
+    await enter()
+    assert.equal(calls,expected)
+  }
+})
+
+test('leg phase advances every rendered frame independent of the packet clock and fades at rest',()=>{
+  const step=stride()
+  let last=0
+  for(let i=0;i<=120;i++){
+    const value=step({x:i*.075,z:0},1/60,true)
+    if(i)assert.notEqual(value,last)
+    assert.ok(Math.abs(value-last)<.23)
+    last=value
+  }
+  for(let i=0;i<40;i++)last=step({x:9,z:0},1/60,true)
+  assert.ok(Math.abs(last)<.0001)
+})
+
+test('prediction replays acknowledgments, respects walls and converges on stop and respawn',()=>{
+  const w=new World(),p=w.add('p','甲'),pos={},motion=prediction(pos)
+  const state={players:w.players,npcs:w.npcs,vehicles:w.vehicles}
+  const held={x:0,z:-1,sprint:true},stop={x:0,z:0}
+  motion.receive(p,state,0,true)
+  for(let i=1;i<=60;i++){
+    if(i%2)motion.send({...held},i*1000/60)
+    if(i%4===0){
+      p.ack=i/2
+      p.z=Math.max(-13,p.z-.5)
+      motion.receive(p,state,i*1000/60,false)
+    }
+    motion.frame(1/60,held,p,state,i*1000/60)
+    assert.ok(pos.z>=-13.036)
+  }
+  assert.ok(pos.z<-12.8)
+  p.z=-12.8;p.ack=motion.send(stop,1000).seq
+  motion.receive(p,state,1100,false)
+  const start=pos.z
+  motion.frame(1/60,stop,p,state,1100)
+  assert.ok(Math.abs(pos.z-start)<.04)
+  for(let i=1;i<80;i++)motion.frame(1/60,stop,p,state,1100+i*1000/60)
+  assert.ok(Math.abs(pos.z-p.z)<.001)
+  p.x=56;p.z=-18;motion.receive(p,state,2500,true)
+  assert.equal(pos.x,p.x)
+  assert.equal(pos.z,p.z)
+})
+
+test('one shotgun cue per trigger, target-specific impacts and distinct gun and melee feedback',()=>{
+  const w=new World(),p=w.add('p','甲')
+  w.give(p,4)
+  w.input(p.id,{yaw:Math.PI,pitch:-.09,aim:true,fire:true})
+  w.step(1/30)
+  const {events}=w.snapshot(),shots=events.filter(e=>e.type==='shot')
+  assert.ok(shots.length>1)
+  assert.equal(shots.map(shotCue).filter(Boolean).length,1)
+  const hit=events.find(e=>e.type==='hit')
+  const point=contactPoint(hit,events)
+  assert.ok(Number.isFinite(point.x+point.y+point.z))
+  assert.equal(contactPoint({...hit,id:'another'},events),undefined)
+  assert.equal(new Set([2,3,4,5,6].map(weapon=>shotCue({weapon}).kick)).size,5)
+  assert.equal(shotCue({weapon:0,heavy:true}).sound,'heavy')
+  assert.equal(shotCue({weapon:1}).sound,'baton')
+})

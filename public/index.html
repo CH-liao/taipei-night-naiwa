@@ -31,13 +31,13 @@
 <section id="hud" hidden>
   <div id="vignette"></div><div id="direction"></div>
   <div id="top"><button class="plain" id="invite" title="複製邀請連結"></button><span id="ping"></span><button class="plain settings" aria-label="遊戲設定"></button></div>
-  <div id="account"><strong id="money"></strong><div id="wanted"></div></div>
+  <div id="account"><strong id="money"></strong><div id="wanted"></div><small id="dispatch"></small></div>
   <div id="messages" aria-live="polite"></div>
   <div id="radar"><div id="district"></div><canvas id="mini" width="320" height="222"></canvas><div class="bars"><meter id="hp" max="100" aria-label="生命"></meter><meter id="armor" max="100" aria-label="護甲"></meter><meter id="energy" max="100" aria-label="體力"></meter></div></div>
   <div id="kit"></div>
   <div id="reticle"><div id="marker"></div><span id="target"></span></div>
   <div id="prompt"></div><div id="banner" role="status"></div>
-  <div id="down"></div>
+  <div id="down"></div><div id="finish"></div>
 </section>
 <dialog id="panel"><div class="dialoghead"><h2 id="heading"></h2><button id="close" class="icon" aria-label="關閉">×</button></div><div id="content"></div></dialog>
 <template id="options">
@@ -55,7 +55,7 @@
   <dt>Shift / Ctrl</dt><dd>衝刺 / 蹲下</dd><dt>空白鍵</dt><dd>跳躍、翻越 / 手煞車</dd>
   <dt>F / Shift + F</dt><dd>上下車、搭乘 / 搶駕駛座</dd><dt>V</dt><dd>停車後或靠近翻覆車輛時扶正</dd>
   <dt>E / G</dt><dd>撿取、商店 / 丟棄武器</dd><dt>R / 1–8 / Tab</dt><dd>裝填 / 切換 / 選擇武器</dd><dt>M / I</dt><dd>城市地圖 / 複製邀請連結</dd><dt>Esc</dt><dd>釋放滑鼠、設定</dd></dl>
-  <p>進城後按 E 拾取腳邊的手槍。靠近店員再按 E 可購買物品或搶劫。攻擊角色會引來警察。</p>
+  <p>第一次進城會嘗試全螢幕，按 Esc 可退出。按 E 拾取物品或操作商店。星數代表通緝紀錄，巡警平時不介入，只有持續的大規模槍戰會引來警方。</p>
 </template>
 <pre id="stats" hidden></pre>
 <script type="module" src="/game.js"></script>

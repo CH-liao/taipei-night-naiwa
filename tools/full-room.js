@@ -1,0 +1,132 @@
+// Run only against your own service. Without GAME_URL, all traffic stays on loopback.
+import assert from 'node:assert/strict'
+import {createServer} from 'node:http'
+import {once} from 'node:events'
+import {setTimeout as wait} from 'node:timers/promises'
+import WebSocket from 'ws'
+import {multiplayer} from '../network.js'
+import {unpack} from '../public/sync.js'
+
+const seconds=Number(process.env.ROOM_SECONDS||180)
+assert.ok(Number.isInteger(seconds)&&seconds>=10&&seconds<=600)
+const server=process.env.GAME_URL?null:createServer()
+if(server){
+  multiplayer(server)
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+}
+const origin=server?'http://127.0.0.1:'+server.address().port:new URL(process.env.GAME_URL).origin
+const endpoint=origin.replace(/^http/,'ws')+'/play'
+const peers=[],rtts=[],samples=new Map()
+let failure,measuring=false,checks=0,start=0,last=0,first=0,hits=0,kills=0
+const send=(p,msg)=>p.ws.send(JSON.stringify(msg))
+function check(p,m) {
+  if(m.online.length!==8)throw Error('Lost seat at '+m.tick)
+  if(p.tick&&m.tick!==p.tick+2)throw Error('Missing frame at '+m.tick)
+  p.tick=m.tick
+  if(!first)first=m.tick
+  if(p===peers[0]){
+    last=m.tick
+    for(const e of m.events){
+      if(e.type==='hit')hits++
+      if(e.type==='kill')kills++
+    }
+  }
+  // Match common ticks after all peers have started, including every combat event.
+  if(m.tick<first+30||m.tick%30&&!m.events.length)return
+  const {npcs,vehicles,players,shops}=p.state
+  assert.equal(players.size,8)
+  assert.equal(npcs.size,p.count)
+  const snapshot=JSON.stringify([
+    [...npcs.values()].map(n=>[n.id,n.role,n.variant,n.x,n.y,n.z,n.yaw,n.hp,n.hit,n.action,n.respawn,n.vehicle,n.seat]),
+    [...players.values()].map(n=>[n.id,n.x,n.z,n.hp,n.wanted,n.action,n.vehicle,n.seat]),
+    [...vehicles.values()], [...shops.values()], m.events
+  ])
+  const row=samples.get(m.tick)
+  if(!row)samples.set(m.tick,{snapshot,n:1})
+  else{
+    if(snapshot!==row.snapshot)throw Error('State mismatch at tick '+m.tick)
+    if(++row.n===8){samples.delete(m.tick);checks++}
+  }
+}
+async function until(label,done,timeout=15000){
+  const end=performance.now()+timeout
+  while(!done()){
+    if(failure)throw failure
+    if(performance.now()>end)throw Error('Timed out on '+label)
+    await wait(20)
+  }
+}
+async function join(code){
+  const ws=new WebSocket(endpoint,{origin}),p={ws,state:{},bytes:0,tick:0}
+  peers.push(p)
+  ws.on('error',e=>failure=e)
+  ws.on('close',()=>failure??=Error('Socket closed'))
+  ws.on('message',raw=>{
+    try{
+      const m=JSON.parse(raw)
+      if(m.type==='error')throw Error(m.message)
+      if(m.type==='welcome')p.code=m.code
+      if(m.type==='pong')rtts.push(performance.now()-m.stamp)
+      if(m.type!=='frame')return
+      unpack(m,p.state)
+      p.online=m.online.length
+      p.count??=p.state.npcs.size
+      if(measuring){p.bytes+=raw.length;check(p,m)}
+    }catch(e){failure??=e}
+  })
+  await once(ws,'open')
+  send(p,{type:'join',mode:code?'join':'create',code,name:'驗收'+peers.indexOf(p)})
+  await until('welcome',()=>p.code)
+  return p
+}
+const rounded=v=>Math.round(v*10)/10
+const stats=()=>{
+  const time=(performance.now()-start)/1000
+  const ordered=[...rtts].sort((a,b)=>a-b)
+  const percentile=q=>rounded(ordered[Math.ceil(ordered.length*q)-1])
+  const {heapUsed,rss}=process.memoryUsage()
+  return {seconds:rounded(time),online:peers.filter(p=>p.online===8).length,
+    sharedSamples:checks,hits,kills,framesPerSec:rounded((last-first)/2/time),
+    pingSamples:ordered.length,medianMs:percentile(.5),p95ms:percentile(.95),maxMs:percentile(1),
+    meanKiBpsPerPeer:rounded(peers.reduce((sum,p)=>sum+p.bytes,0)/8192/time),
+    ...(server?{combinedHeapMiB:rounded(heapUsed/1048576),combinedRssMiB:rounded(rss/1048576)}:{})}
+}
+try{
+  const revision=server?'local':(await (await fetch(origin+'/healthz')).json()).revision
+  const host=await join()
+  await Promise.all(Array.from({length:7},()=>join(host.code)))
+  await until('all seats',()=>peers.every(p=>p.online===8))
+  console.log(JSON.stringify({origin,revision,began:new Date().toISOString(),npcs:host.count,seconds}))
+  start=performance.now();measuring=true
+  send(host,{type:'act',action:'use'})
+  let step=0,reportAt=30
+  while(performance.now()-start<seconds*1000){
+    if(failure)throw failure
+    const time=(performance.now()-start)/1000
+    peers.forEach((p,i)=>{
+      const angle=i+time*.86
+      if(step%20===0)send(p,{type:'ping',stamp:performance.now()})
+      const shoot=i===0&&time>.5&&time<1.4
+      const walk=i>0||time>2
+      send(p,{type:'input',yaw:walk?angle:Math.PI,pitch:-.09,x:walk?Math.sin(angle):0,z:walk?Math.cos(angle):0,
+        jump:(step+7*i)%89===0,aim:shoot,fire:shoot||walk&&(step+11*i)%76===0})
+    })
+    if(time>=reportAt){console.log(JSON.stringify(stats()));reportAt+=30}
+    step++
+    await wait(100)
+  }
+  const stopTick=last
+  await until('common final tick',()=>peers.every(p=>p.tick>=stopTick))
+  if(failure)throw failure
+  assert.ok([...samples.keys()].every(t=>t>stopTick))
+  assert.ok(checks>=seconds*.85&&hits>=3&&kills>=1&&rtts.length>=seconds*3)
+  console.log(JSON.stringify({passed:true,...stats()}))
+} finally{
+  measuring=false
+  for(const p of peers){
+    if(p.ws.readyState===WebSocket.OPEN){send(p,{type:'quit'});p.ws.close()}
+    else p.ws.terminate()
+  }
+  server?.close()
+}

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
-import { weapons, moveBody, seatPose } from '../public/rules.js'
+import { weapons, moveBody, seatPose, traceCar, walkBody } from '../public/rules.js'
 import { bounds } from '../public/map.js'
 
 const advance = (w, frames = 1) => {
@@ -37,7 +37,8 @@ test('only a claimed gun can shoot, each hit is authoritative, and the same cler
   assert.equal(w.npcs.length, count)
   assert.equal(w.find(clerk.id), clerk)
   assert.equal(clerk.hp, 100)
-  assert.ok(w.events.some(e => e.type === 'hit' && e.id === p.id && w.find(e.by)?.role === 'cop'))
+  assert.equal(p.dispatch, 0)
+  assert.ok(!w.events.some(e => e.type === 'shot' && w.find(e.id)?.role))
 })
 
 for (const role of ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'cop', 'swat']) {
@@ -155,6 +156,8 @@ test('commerce checks distance, type, stock and funds. Robbery cancels on discon
   advance(w, 122)
   assert.equal(p.money, cash + 650)
   assert.ok(p.wanted && store.cooldown > 0)
+  assert.equal(p.dispatch, 0)
+  assert.ok(!w.vehicles.some(v => v.siren))
   w.act('p', 'rob')
   assert.equal(store.robber, null)
 })
@@ -235,6 +238,7 @@ test('an NPC driver and then a human driver can each be displaced exactly once',
   assert.equal(v.seats[0], 'b')
   assert.equal(p.vehicle, null)
   assert.ok(p.wanted && b.wanted)
+  assert.equal(p.dispatch + b.dispatch, 0)
   advance(w, 14)
   assert.equal(v.seats[1], null)
 })
@@ -282,7 +286,7 @@ test('a new driver cancels pending return. An occupied seat or speeding car cann
   assert.equal(v._.abandoned, 0)
 })
 
-test('SWAT retaliates against a close attacker below the normal reinforcement threshold', () => {
+test('a lone assault on SWAT and accumulated minor offences cannot dispatch police', () => {
   const w = new World(), p = w.add('p', '甲'), n = w.npcs.find(a => a.role === 'swat')
   w.leave(n)
   Object.assign(n, { x: 20, z: -8.2, yaw: Math.PI })
@@ -292,17 +296,25 @@ test('SWAT retaliates against a close attacker below the normal reinforcement th
   w.input('p', {})
   assert.equal(n.action, 'hurt')
   assert.equal(p.wanted, 2)
-  advance(w, 30)
-  assert.ok(w.events.some(e => e.type === 'hit' && e.by === n.id && e.id === p.id))
+  for (let i = 0; i < 10; i++) w.crime(p, 1)
+  advance(w, 120)
+  assert.equal(p.wanted, 5)
+  assert.equal(p.dispatch, 0)
+  assert.ok(!w.vehicles.some(v => v.siren))
+  assert.ok(!w.events.some(e => e.type === 'shot' && e.id !== p.id))
 })
 
-test('at level four and five the patrol leads a moving target and increases interception distance', () => {
+test('only dispatched patrols intercept a moving target', () => {
   const runs = [3, 4, 5].map(stars => {
     const w = new World(), p = w.add('p', '甲')
     const v = w.vehicles.find(v => w.find(v.seats[0])?.role === 'swat')
     Object.assign(v, { x: 0, z: -25, yaw: 0, speed: 0 })
     Object.assign(p, { x: 0, z: 0 })
     w.crime(p, stars)
+    if (stars >= 4) {
+      p.dispatch = 8
+      p._.zone = { x: p.x, z: p.z }
+    }
     w.input('p', { x: 1, sprint: true })
     advance(w, 8)
     return { siren: v.siren, yaw: v.yaw, direct: Math.atan2(p.x - v.x, p.z - v.z) }
@@ -310,6 +322,106 @@ test('at level four and five the patrol leads a moving target and increases inte
   assert.equal(runs[0].siren, false)
   assert.ok(runs.slice(1).every(r => r.siren && r.yaw > r.direct))
   assert.ok(runs[2].yaw > runs[1].yaw)
+})
+
+for (const count of [1, 2]) test('dispatch requires sustained local gunfire with confirmed hits from ' + count + ' shooter(s)', () => {
+  const w = new World()
+  const shooters = Array.from({ length: count }, (_, i) => w.add('p' + i, '射手'))
+  const observer = w.add('observer', '旁觀者')
+  shooters.forEach((p, i) => {
+    w.give(p, 3)
+    p.x = w.shops[i].x
+  })
+  let t = 0
+  while (!shooters[0].dispatch && t < 400) {
+    assert.ok(!w.vehicles.some(v => v.siren))
+    for (const p of shooters) w.input(p.id, { fire: true, aim: true, yaw: Math.PI, pitch: t < 16 ? -.09 : 1.3 })
+    advance(w)
+    t++
+  }
+  assert.ok(t >= (count === 1 ? 240 : 180) && t < 400)
+  const live = w.snapshot()
+  assert.ok(live.vehicles.some(v => v.siren))
+  assert.ok(live.events.filter(e => e.type === 'shot' && e.first).length >= (count === 1 ? 75 : 45))
+  assert.equal(observer.dispatch, 0)
+  for (const p of shooters) {
+    assert.ok(p.dispatch > 0 && p.wanted >= 4)
+    assert.ok(live.events.filter(e => e.type === 'hit' && e.by === p.id).length >= (count === 1 ? 6 : 2))
+    w.input(p.id, {})
+  }
+  advance(w, 245)
+  assert.ok(w.events.some(e => e.type === 'hit' && w.find(e.by)?.role === 'cop' && shooters.some(p => e.id === p.id)))
+  assert.equal(observer.hp, 100)
+  assert.equal(observer.wanted, 0)
+  assert.ok(shooters.every(p => !p.dispatch))
+  assert.ok(!w.vehicles.some(v => v.siren))
+  w.snapshot()
+  advance(w, 60)
+  assert.ok(!w.events.some(e => e.type === 'shot'))
+})
+
+test('misses, scatter pellets and stale history do not produce a false alarm', () => {
+  const w = new World(), a = w.add('a', '甲'), b = w.add('b', '乙')
+  w.give(a, 4)
+  w.input(a.id, { fire: true, pitch: 1.2 })
+  advance(w)
+  w.input(a.id, {})
+  const shots = w.snapshot().events.filter(e => e.type === 'shot')
+  assert.equal(shots.length, 7)
+  assert.equal(shots.filter(e => e.first).length, 1)
+  assert.equal(a._.rounds.length, 1)
+  for (const p of [a, b]) w.give(p, 3)
+  for (let t = 0; t < 230; t++) {
+    for (const p of [a, b]) w.input(p.id, { fire: true, aim: true, pitch: 1.3 })
+    advance(w)
+  }
+  assert.ok(a._.rounds.length + b._.rounds.length > 75)
+  assert.equal(a.dispatch + b.dispatch, 0)
+  for (const p of [a, b]) w.input(p.id, {})
+  advance(w, 245)
+  assert.equal(a._.rounds.length + b._.rounds.length, 0)
+})
+
+test('only local shooters with enough hits can cross the group threshold and leaving the area ends pursuit', () => {
+  const w = new World(), a = w.add('a', '甲'), b = w.add('b', '乙'), c = w.add('c', '丙')
+  c.x = -40
+  for (let i = 0; i < 22; i++) {
+    w.gunfire(a, i < 2)
+    w.gunfire(b, i < 2)
+    w.gunfire(c, i < 2)
+    advance(w, 10)
+  }
+  assert.equal(a.dispatch + b.dispatch + c.dispatch, 0)
+  w.gunfire(a, false)
+  assert.ok(a.dispatch > 0 && b.dispatch > 0)
+  assert.equal(c.dispatch, 0)
+  b.x = -35
+  advance(w)
+  assert.equal(b.dispatch, 0)
+  assert.equal(b._.rounds.length, 0)
+})
+
+test('window, headrest, panel, roof and bike front distinguish exposed from covered areas', () => {
+  const v = { x: 0, y: 0, z: 0, yaw: 0, kind: 'sedan' }
+  const across = { x: 1, y: 0, z: 0 }, forward = { x: 0, y: 0, z: 1 }
+  assert.equal(traceCar({ x: -3, y: 1.33, z: -.08 }, across, v), Infinity)
+  for (const y of [.75, 1.84]) assert.ok(traceCar({ x: -3, y, z: -.08 }, across, v) < 2.2)
+  assert.ok(traceCar({ x: -.49, y: 1.2, z: -3 }, forward, v) < 2.5)
+  assert.ok(traceCar({ x: -3, y: 1.12, z: .75 }, across, { ...v, kind: 'bike' }) < 3)
+})
+
+test('prediction ignores the same player by id and matches the server at actor and car contacts', () => {
+  const w = new World(), p = w.add('p', '甲')
+  advance(w)
+  for (const target of [w.npcs.find(n => n.role === 'ped'), w.vehicles[0]]) {
+    Object.assign(p, { x: target.x, z: target.z - (target.role ? .85 : 1.5) })
+    const predicted = { ...p }
+    const state = w.snapshot()
+    walkBody(predicted, 0, .25, [...state.players, ...state.npcs].values(), state.vehicles.values())
+    w.walk(p, 0, .25)
+    assert.equal(predicted.z, p.z)
+    assert.equal(predicted.x, p.x)
+  }
 })
 
 test('wet street high-speed boundary crash stops at the map edge, ejects crew and allows a nearby driver reset', () => {

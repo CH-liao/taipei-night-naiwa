@@ -1,6 +1,6 @@
-import { shops, spawns, spawn, walks, routes, parked, ground, walls, bounds } from './public/map.js'
+import { shops, spawns, spawn, walks, routes, parked, ground, walls, bounds, district, benches } from './public/map.js'
 import { weapons, supplies, seatPose, vehicleStats, traceWall, traceActor, traceCar, moveBody, eyeHeight } from './public/rules.js'
-import { FROG_RADIUS } from './public/shape.js'
+import { walkBody, bodyRadius as radius, vehicleContact as contact } from './public/rules.js'
 
 const { PI, abs, sin, cos, min, max, hypot, atan2 } = Math
 const clamp = (v, lo, hi) => min(hi, max(lo, v))
@@ -10,9 +10,8 @@ const angle = (a, b) => atan2(b.x - a.x, b.z - a.z)
 const wrap = a => atan2(sin(a), cos(a))
 const cop = a => a.role === 'cop' || a.role === 'swat'
 const health = a => a.role === 'swat' ? 150 : cop(a) ? 125 : 100
-const radius = a => a.role ? FROG_RADIUS : .34
 const down = (value, dt) => max(0, value - dt)
-const idle = ['tilt', 'chin', 'cheeks', 'belly', 'laugh', 'point', 'wave', 'stretch', 'cross', 'sit', 'jump', 'idle']
+const idle = ['tilt', 'chin', 'cheeks', 'belly', 'laugh', 'point', 'wave', 'stretch', 'cross', 'sit', 'jump', 'cheer', 'idle']
 const plain = ({ _, ...data }) => data
 const eyes = (a, height) => ({ x: a.x, y: a.y + height, z: a.z })
 const direction = (yaw, pitch) => ({ x: sin(yaw) * cos(pitch), z: cos(yaw) * cos(pitch), y: sin(pitch) })
@@ -60,19 +59,6 @@ function atPath(path, fraction) {
   const a = path[i], b = path[(i + 1) % path.length]
   const t = fraction * path.length - i
   return { x: a.x + t * (b.x - a.x), z: a.z + t * (b.z - a.z), yaw: angle(a, b), next: (i + 1) % path.length }
-}
-
-// Local contact vector from the vehicle surface to a circular character.
-function contact(v, a, r) {
-  const { w, d } = vehicleStats[v.kind]
-  const c = cos(v.yaw), s = sin(v.yaw)
-  const dx = a.x - v.x, dz = a.z - v.z
-  const x = dx * c - dz * s, z = dx * s + dz * c
-  const ox = w / 2 + r - abs(x), oz = d / 2 + r - abs(z)
-  if (ox <= 0 || oz <= 0) return null
-  const u = ox < oz ? (x < 0 ? -ox : ox) : 0
-  const k = ox >= oz ? (z < 0 ? -oz : oz) : 0
-  return { x: u * c + k * s, z: k * c - u * s }
 }
 
 function carsTouch(a, b) {
@@ -125,6 +111,7 @@ export class World {
       for (let j = 0; j < count; j++) {
         const pos = atPath(path, (j + .12 + i * .17 % .7) / count)
         const a = npc('ped', pos, path)
+        if (district(pos.x, pos.z) === '信義街區') a.variant += 12
         if (i === 0 && j === 0) {
           Object.assign(a, { x: 12, z: -8.3, yaw: PI / 2 })
           Object.assign(a._, { home: { x: 12, z: -8.3, yaw: PI / 2 }, wait: 5, cycle: 0 })
@@ -132,13 +119,19 @@ export class World {
         }
       }
     })
-    for (let i = 0; i < min(3, walks.length); i++) {
-      const path = walks[i]
-      npc('cop', atPath(path, .23 + i * .21), path)
+    for (const bench of benches) {
+      const a = nearest(bench, this.npcs, 24, n => n.role === 'ped' && !n._.bench)
+      if (a) a._.bench = bench
+    }
+    for (const i of [0, 7, 11]) {
+      const officer = npc('cop', atPath(walks[i], .23), i ? walks[i] : walks[i].slice(0, 2))
+      officer._.reserve = i !== 0
     }
     routes.forEach((path, i) => {
       const pos = atPath(path, (.12 + i * .27) % 1)
       const kind = i === 2 || i === 5 ? 'patrol' : ['sedan', 'bike', 'sport'][i % 3]
+      if (i === 2) Object.assign(pos, { x: 28, z: -90.7, yaw: PI / 2 })
+      if (i === 5) Object.assign(pos, { x: -5.3, z: 70, yaw: 0 })
       const v = car(kind, pos, path)
       const role = kind === 'patrol' ? (i === 2 ? 'cop' : 'swat') : kind === 'bike' ? 'rider' : 'driver'
       const driver = npc(role, pos, path)
@@ -172,9 +165,9 @@ export class World {
     const p = actor(id, pos)
     Object.assign(p, {
       name, armor: 0, stamina: 100, money: 1200, wanted: 0, weapon: 0, inventory: weapons.map((w, i) => i ? null : stock(0)),
-      protect: 3, pitch: 0, reload: 0, aim: false, crouch: false
+      protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0
     })
-    Object.assign(p._, { input: {}, last: 0, dodge: 0, combo: 0, counter: 0, lock: 0, stun: 0, heat: 0 })
+    Object.assign(p._, { input: {}, last: 0, dodge: 0, combo: 0, counter: 0, lock: 0, stun: 0, heat: 0, rounds: [] })
     this.players.set(id, p)
     return p
   }
@@ -394,6 +387,16 @@ export class World {
     action(a, initial ? (v.kind === 'bike' ? 'ride' : 'drive') : 'enter')
   }
 
+  free(a, dest) {
+    const r = radius(a)
+    if (!moveBody(dest, 0, 0, r)) return false
+    if (this.vehicles.some(v => abs(v.y - dest.y) < 1.65 && contact(v, dest, r))) return false
+    for (const list of [this.players.values(), this.npcs]) {
+      for (const b of list) if (a !== b && b.hp && !b.vehicle && abs(b.y - dest.y) < 1.3 && distance(b, dest) < radius(b) + r) return false
+    }
+    return true
+  }
+
   leave(a) {
     const v = this.vehicles.find(v => v.id === a.vehicle)
     v.seats[a.seat] = null
@@ -404,15 +407,15 @@ export class World {
     } else Object.assign(a._, { input: {}, jump: false, press: null })
     const side = a.seat ? 1 : -1
     const { w, d } = vehicleStats[v.kind]
-    for (const [x, z] of [[side * (w / 2 + .68), 0], [-side * (w / 2 + .68), 0], [0, -d / 2 - .68], [0, d / 2 + .68]]) {
+    const offset = side * (w / 2 + .68)
+    for (const [x, z] of [[offset, 0], [offset, -.98], [offset, .98], [-offset, 0], [0, -d / 2 - .68], [0, d / 2 + .68]]) {
       const dest = { x: v.x + cos(v.yaw) * x + sin(v.yaw) * z, z: v.z - sin(v.yaw) * x + cos(v.yaw) * z, y: v.y }
-      if (!clear(v, dest) || !moveBody(dest, 0, 0, radius(a))) continue
-      if (this.vehicles.some(u => u !== v && contact(u, dest, radius(a)))) continue
+      if (!clear(v, dest) || !this.free(a, dest)) continue
       Object.assign(a, dest)
       break
     }
     a.y = ground(a.x, a.z, v.y)
-    Object.assign(a, { seat: -1, kind: null, vehicle: null, speed: 0 })
+    Object.assign(a, { seat: -1, kind: null, vehicle: null, speed: 0, steer: 0 })
     a._.lock = .5
     action(a, 'exit')
   }
@@ -424,22 +427,49 @@ export class World {
     p._.heat = 16
   }
 
-  alarm(n, source) {
-    if (!n.hp) return
-    if (cop(n)) {
-      if (this.players.has(source.id)) n._.attacker = source.id
-      return
+  // Count trigger pulls with confirmed actor hits, independently of wanted stars.
+  gunfire(shooter, hit) {
+    const now = this.time
+    shooter._.rounds.push({ x: shooter.x, z: shooter.z, time: now, hit })
+    const participants = []
+    for (const p of this.players.values()) {
+      const rounds = p._.rounds
+      if (!p.hp || rounds.length < 6 || distance(p, shooter) > 45) continue
+      let first = now, count = 0, hits = 0
+      for (const r of rounds) if (distance(r, shooter) <= 45) {
+        first = min(first, r.time)
+        count++
+        if (r.hit) hits++
+      }
+      if (count >= 6 && hits >= 2) participants.push({ p, first, count, hits, last: rounds.at(-1).time })
     }
+    const own = participants.find(s => s.p === shooter)
+    if (!own) return
+    const total = participants.reduce((sum, s) => sum + s.count, 0)
+    const group = participants.length >= 2 && total >= 45 && participants.some(s => now - s.first >= 6 - 1e-8)
+    if (!group && !(own.count >= 75 && own.hits >= 6 && now - own.first >= 8 - 1e-8)) return
+    for (const {p, last} of group ? participants : [own]) {
+      if (!p.dispatch) this.notice(p.id, '大規模槍戰，警方出動')
+      p.dispatch = 8 - (now - last)
+      p._.zone = { x: shooter.x, z: shooter.z }
+      p.wanted = max(p.wanted, (group ? total >= 60 : own.count >= 90) ? 5 : 4)
+      p._.heat = 16
+    }
+  }
+
+  alarm(n, source) {
+    if (!n.hp || cop(n)) return
     if (!n._.fear) {
+      if (n.action === 'chair') this.unseat(n)
       n._.threat = { x: source.x, z: source.z }
       n._.fear = 4 + n.variant % 3
       n._.wait = .62
-      if (!n.hit && n.action !== 'exit') action(n, 'scared')
+      if (!n.hit && n.action !== 'exit') action(n, 'surprise')
     }
   }
 
   hurt(a, damage, by, impact, melee = false) {
-    if (!a.hp || a.protect > 0 || (melee && a._.dodge)) return
+    if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
     if (melee && a.aim && a.weapon < 2 && a.stamina >= 10 && cos(impact - a.yaw) < -.3) {
       damage *= .18
       a._.counter = .65
@@ -463,11 +493,13 @@ export class World {
       return
     }
     if (a.vehicle) this.leave(a)
+    if (a.action === 'chair') this.unseat(a)
     a.respawn = a.role ? 10 : 4
     a.speed = 0
     if (!a.role) {
       this.drop(a)
-      a.wanted = a.reload = 0
+      a.dispatch = a.wanted = a.reload = 0
+      a._.rounds.length = 0
       a._.input = {}
       a._.press = null
     }
@@ -517,8 +549,8 @@ export class World {
     return { target, part, end: along(origin, dir, d) }
   }
 
-  shot(a, weapon, origin, end) {
-    this.events.push({ type: 'shot', id: a.id, weapon, ...origin, tx: end.x, ty: end.y, tz: end.z })
+  shot(a, weapon, origin, end, target, first = true, heavy = false) {
+    this.events.push({ type: 'shot', id: a.id, weapon, first, heavy, targetId: target?.id, ...origin, tx: end.x, ty: end.y, tz: end.z })
   }
 
   attack(p, i) {
@@ -546,7 +578,7 @@ export class World {
       const a = nearest(p, this.actors, w.range, a => a !== p && a.hp && abs(a.y - p.y) < 1.1 && cos(angle(p, a) - p.yaw) > .48)
       const dir = a ? direction(angle(p, a), atan2(a.y + .79 - origin.y, distance(p, a))) : direction(p.yaw, -.25)
       const { target, end } = this.trace(p, origin, dir, w.range + .17)
-      this.shot(p, k, origin, end)
+      this.shot(p, k, origin, end, target, true, heavy)
       p._.combo = this.time - p._.lastPunch < .85 ? (p._.combo + 1) % 3 : 0
       p._.lastPunch = this.time
       const strength = w.damage * (p._.counter ? 2 : heavy ? 1.8 : p._.combo === 2 ? 1.5 : 1)
@@ -561,16 +593,21 @@ export class World {
       const spread = w.spread * (p.aim && !j ? .24 : 1)
       const yaw = p.yaw + (Math.random() - .5) * spread, pitch = p.pitch + (Math.random() - .5) * spread
       const { target, part, end } = this.trace(p, origin, direction(yaw, pitch), w.range)
-      this.shot(p, k, origin, end)
+      this.shot(p, k, origin, end, target, !j)
       if (target) {
         const factor = part === 'head' ? 1.55 : part === 'leg' || part === 'arm' ? .8 : 1
         hits.set(target, (hits.get(target) || 0) + w.damage * factor)
       }
     }
+    let injured = false
     for (const [target, dmg] of hits) {
       if (target.seats) this.dent(target, dmg, p)
-      else this.hurt(target, dmg, p, p.yaw)
+      else if (target.hp && !target.protect) {
+        this.hurt(target, dmg, p, p.yaw)
+        injured = true
+      }
     }
+    this.gunfire(p, injured)
   }
 
   projectileStep(g, dt) {
@@ -603,23 +640,7 @@ export class World {
   }
 
   walk(a, dx, dz) {
-    const prev = { x: a.x, z: a.z }, r = radius(a)
-    const ok = moveBody(a, dx, dz, r, a.role ? 1.55 : a.crouch ? 1.25 : 1.75)
-    for (const b of this.actors) {
-      if (a === b || !b.hp || b.vehicle || abs(a.y - b.y) > 1.3) continue
-      const gap = r + radius(b)
-      if (abs(a.x - b.x) >= gap || abs(a.z - b.z) >= gap) continue
-      const d = distance(a, b)
-      if (d >= gap || d >= distance(prev, b)) continue
-      const yaw = angle(b, a)
-      moveBody(a, sin(yaw) * (gap - d), cos(yaw) * (gap - d), r)
-    }
-    for (const v of this.vehicles) {
-      if (abs(a.x - v.x) > 4 || abs(a.z - v.z) > 4 || abs(a.y - v.y) > 1.55) continue
-      const push = contact(v, a, r)
-      if (push) moveBody(a, push.x, push.z, r)
-    }
-    return ok && distance(prev, a) > hypot(dx, dz) * .25
+    return walkBody(a, dx, dz, this.actors, this.vehicles)
   }
 
   playerStep(p, dt) {
@@ -693,19 +714,42 @@ export class World {
     if (m.turn > 0) {
       heading = m.detour
       m.turn -= dt
+      name = 'sidestep'
+      speed = 1.8
     }
-    n.yaw = wrap(n.yaw + clamp(wrap(heading - n.yaw), -dt * 11, dt * 11))
+    const side = name === 'sidestep'
+    if (side) n.side = Math.sign(sin(heading - n.yaw)) || 1
+    else n.yaw = wrap(n.yaw + clamp(wrap(heading - n.yaw), -dt * 11, dt * 11))
+    const travel = side ? heading : n.yaw
     n.speed = speed
-    if (!this.walk(n, sin(n.yaw) * speed * dt, cos(n.yaw) * speed * dt)) {
+    if (!this.walk(n, sin(travel) * speed * dt, cos(travel) * speed * dt)) {
       m.detour = wrap(heading + (n.variant % 2 ? 1.7 : -1.7))
-      m.turn = .75
+      m.turn = .52
+      n.speed = 0
     }
     n.y = ground(n.x, n.z, n.y)
     action(n, name)
   }
 
+  unseat(n) {
+    const { x, z } = n._.bench
+    for (const dx of [0, 1, -1, 1.7, -1.7]) {
+      const dest = { x: x + dx, y: ground(x + dx, z + 1), z: z + 1 }
+      if (this.free(n, dest)) {
+        Object.assign(n, dest)
+        break
+      }
+    }
+    n._.restAfter = this.time + 45
+  }
+
   patrol(n, dt) {
     const m = n._
+    if (n.action === 'chair') {
+      if (n.age < 3.6) return
+      this.unseat(n)
+      action(n, 'idle')
+    }
     const near = nearest(n, this.players.values(), 5, p => p.hp && clear(n, p))
     n.look = near ? clamp(wrap(angle(n, near) - n.yaw), -.6, .6) : 0
     if (!cop(n) && near && (near.action === 'jump' || near.action === 'dodge') && (!m.laughed || this.time > m.laughed + 6)) {
@@ -721,6 +765,18 @@ export class World {
     if (m.wait > 0) {
       if (near) n.yaw = wrap(n.yaw + clamp(wrap(angle(n, near) - n.yaw), -dt * 3, dt * 3))
       return
+    }
+    if (m.bench && this.time > (m.restAfter || 2)) {
+      const approach = { x: m.bench.x, y: 0, z: m.bench.z + 1 }
+      const d = distance(n, approach)
+      if (d < 6 && clear(n, approach) && this.free(n, approach)) {
+        if (d > .39) this.moveNpc(n, angle(n, approach), 1.24, dt, 'walk')
+        else {
+          Object.assign(n, m.bench)
+          action(n, 'chair')
+        }
+        return
+      }
     }
     if (!cop(n) && m.walkTime <= 0) {
       action(n, idle[m.cycle++ % idle.length])
@@ -739,16 +795,16 @@ export class World {
     const goal = m.path[m.next]
     if (distance(n, goal) < .75) m.next = (m.next + 1) % m.path.length
     m.walkTime -= dt
-    this.moveNpc(n, angle(n, goal), cop(n) ? 1.68 : 1.21 + .06 * (n.variant % 5), dt, 'walk')
+    const jog = !cop(n) && m.cycle % 5 === 2
+    this.moveNpc(n, angle(n, goal), jog ? 2.55 : cop(n) ? 1.68 : 1.21 + .06 * (n.variant % 5), dt, jog ? 'jog' : 'walk')
   }
 
   police(n, dt) {
     const m = n._
-    const wanted = nearest(n, this.players.values(), 70, p => p.hp && p.wanted && (n.role !== 'swat' || p.wanted >= 3 || p.id === m.attacker))
+    const wanted = nearest(n, this.players.values(), 75, p => p.hp && p.dispatch > 0)
     if (!wanted) {
       m.lastSeen = null
       m.suspect = null
-      m.attacker = null
       return false
     }
     const visible = clear(n, wanted, 1.13, 1)
@@ -774,8 +830,16 @@ export class World {
     }
     n.yaw = heading
     if (m.cooldown) {
+      if (n.action === 'punch') {
+        if (n.age < .28) return true
+        action(n, 'aim')
+      }
       if ((n.action === 'shoot' || n.action === 'angry') && n.age < .2) return true
-      if (n.action === 'angry') action(n, 'aim')
+      if (n.action === 'angry') action(n, 'warn')
+      if (n.action === 'warn') {
+        if (n.age < .24) return true
+        action(n, 'aim')
+      }
       if (n.action === 'aim') return true
       if (m.shots === 0) {
         action(n, 'reload')
@@ -791,18 +855,18 @@ export class World {
     const dir = direction(heading + sin(m.shots * 13) * .027, pitch)
     const { target, end } = this.trace(n, origin, dir, 35)
     if (target && target !== wanted && target.id !== wanted.vehicle) {
-      this.moveNpc(n, heading + PI / 2, 1.8, dt, 'walk')
+      this.moveNpc(n, heading + PI / 2, 1.8, dt, 'sidestep')
       return true
     }
     if (target === wanted && !wanted.vehicle && d < 1.7) {
-      action(n, 'angry', true)
-      this.shot(n, 0, origin, end)
+      action(n, 'punch', true)
+      this.shot(n, 0, origin, end, target)
       this.hurt(wanted, n.role === 'swat' ? 16 : 10, n, heading, true)
       m.cooldown = .85
       return true
     }
     action(n, 'shoot', true)
-    this.shot(n, 2, origin, end)
+    this.shot(n, 2, origin, end, target)
     if (target === wanted) this.hurt(wanted, n.role === 'swat' ? 12 : 7, n, heading)
     else if (target?.seats && wanted.vehicle === target.id) this.dent(target, 14, n)
     m.shots = (m.shots + 1) % 6
@@ -817,25 +881,33 @@ export class World {
     n.speed = n.look = 0
     if (n.vehicle) return
     if (n.hit > .15 || (n.action === 'exit' && n.age < .3) || (n.action === 'stand' && n.age < .7)) return
+    if (n.action === 'surprise' && n.age < .24) return
     if (cop(n) && this.police(n, dt)) return
+    if (m.reserve) {
+      if (distance(n, m.home) > .6) this.moveNpc(n, angle(n, m.home), 2.4, dt, 'jog')
+      else action(n, 'idle')
+      return
+    }
+    if (!cop(n) && !m.fear) {
+      const threat = nearest(n, this.vehicles, 5, v => abs(v.speed) > 6 && cos(angle(v, n) - v.yaw) * Math.sign(v.speed) > .86 && clear(v, n))
+      if (threat) this.alarm(n, threat)
+    }
     if (n.role === 'clerk' || n.role === 'dealer') {
       const s = this.shops.find(s => s.clerk === n.id)
       if (s.robber || m.fear) {
-        action(n, 'scared')
-        if (m.fear && n.z > s.z - 1.6) this.walk(n, 0, -dt * 1.7)
-      } else if (n.z < s.z - .05) {
-        this.moveNpc(n, 0, 1.4, dt, 'walk')
+        if (m.fear && n.z > s.z - 1.6 && this.walk(n, 0, -dt * 1.7)) {
+          n.speed = 1.7
+          action(n, 'back')
+        } else action(n, 'scared')
+      } else if (distance(n, s) > .1) {
+        this.moveNpc(n, angle(n, s), 1.4, dt, 'walk')
       } else if (n.action !== 'trade' || n.age > 1.6) {
         n.yaw = 0
         const customer = nearest(n, this.players.values(), 3.3, p => p.hp)
         n.look = customer ? clamp(angle(n, customer), -.56, .56) : 0
-        action(n, customer ? 'wave' : n.role === 'dealer' ? 'cross' : (this.time + n.variant) % 9 < 1.1 ? 'trade' : 'idle')
+        action(n, customer ? 'wave' : n.role === 'dealer' ? 'cross' : (this.time + n.variant) % 9 < 1.2 ? 'register' : 'idle')
       }
       return
-    }
-    if (!cop(n) && !m.fear) {
-      const threat = nearest(n, this.vehicles, 5, v => abs(v.speed) > 6 && cos(angle(v, n) - v.yaw) * Math.sign(v.speed) > .86)
-      if (threat) this.alarm(n, threat)
     }
     if (m.fear) {
       if (m.wait) {
@@ -844,11 +916,13 @@ export class World {
       } else this.moveNpc(n, angle(m.threat, n), 4.9, dt, 'flee')
       return
     }
+    if (n.action === 'flee') action(n, 'brake')
+    if (n.action === 'brake' && n.age < .35) return
     if (m.car) {
       const v = this.vehicles.find(v => v.id === m.car)
       if (v.hp && !v.roll && !v._.owner && !v.seats[m.seat] && abs(v.speed) < 1 && (!m.seat || v.seats[0])) {
         if (distance(n, v) < 3 && clear(n, v)) this.board(n, v, m.seat)
-        else this.moveNpc(n, angle(n, v), 2.1, dt, 'walk')
+        else this.moveNpc(n, angle(n, v), 2.1, dt, 'jog')
         return
       }
     }
@@ -857,11 +931,14 @@ export class World {
 
   autopilot(v, driver, dt) {
     const m = v._
-    const emergency = cop(driver) && nearest(v, this.players.values(), 160, p => p.hp && p.wanted &&
-      (p.wanted >= (driver.role === 'swat' ? 4 : 2) || v.seats.some(id => this.find(id)?._.attacker === p.id)))
+    const emergency = cop(driver) && nearest(v, this.players.values(), 160, p => p.hp && p.dispatch > 0)
     let goal = m.path[m.next]
     let speed = v.kind === 'bike' ? 7 : 8.5
     v.siren = !!emergency
+    if (cop(driver) && !emergency && distance(v, m.home) < 2) {
+      v.speed = 0
+      return
+    }
     if (emergency) {
       const d = distance(v, emergency)
       if ((d < 12 && !emergency.vehicle) || m.blocked > 1.5 || d < 5) {
@@ -891,6 +968,8 @@ export class World {
         else goal = abs(dx) > abs(dz) ? { x: x + 48 * Math.sign(dx), z } : { x, z: z + 48 * Math.sign(dz) }
       }
       speed = min(18 + 2.5 * emergency.wanted, d * .8 + 4)
+    } else if (cop(driver)) {
+      goal = m.home
     } else if (m.blocked > 2) {
       // Back out of a jam before moving toward the passing lane.
       const x = Math.round(v.x / 48) * 48 - v.x, z = Math.round(v.z / 48) * 48 - v.z
@@ -938,7 +1017,7 @@ export class World {
     m.crash = down(m.crash, dt)
     const old = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
     let driver = this.find(v.seats[0])
-    v.siren = v.kind === 'patrol' && !!driver && !driver.role
+    v.siren = false
     if (driver?.role && driver._.fear && driver._.wait < .26) {
       v.speed = 0
       this.leave(driver)
@@ -1019,7 +1098,7 @@ export class World {
     for (let seat = 0; seat < v.seats.length; seat++) {
       const a = this.find(v.seats[seat])
       if (!a) continue
-      Object.assign(a, seatPose(v, seat), { speed: v.speed })
+      Object.assign(a, seatPose(v, seat), { speed: v.speed, steer: clamp(wrap(v.yaw - old.yaw) / (dt * 2.7), -1, 1) })
       if (seat && a.role && a._.fear && a._.wait < .26) {
         this.leave(a)
         continue
@@ -1061,6 +1140,15 @@ export class World {
 
   step(dt) {
     this.time += dt
+    for (const p of this.players.values()) {
+      const rounds = p._.rounds
+      const outside = p.dispatch && distance(p, p._.zone) > 45
+      // Allow for the rounding error in 240 consecutive steps of 1/30 second.
+      const stopped = rounds.length && this.time - rounds.at(-1).time >= 8 - 1e-8
+      if (outside || stopped) rounds.length = 0
+      while (rounds.length && this.time - rounds[0].time > 18 + 1e-8) rounds.shift()
+      p.dispatch = outside || stopped ? 0 : down(p.dispatch, dt)
+    }
     this.actors = [...this.players.values(), ...this.npcs]
     for (const a of this.actors) {
       a.age += dt

@@ -9,7 +9,8 @@ const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: .76
 const cache = new Map()
 const both = [-1, 1]
 const names = ['torso', 'belly', 'head', 'lip', 'jaw', 'teeth', 'tongue', 'tool', 'parcel']
-const pair = ['eye', 'pupil', 'lid', 'arm', 'elbow', 'wrist', 'hand', 'index', 'hip', 'knee', 'ankle', 'foot']
+const digits = ['thumb', 'index', 'middle', 'ring']
+const pair = ['eye', 'pupil', 'lid', 'arm', 'elbow', 'wrist', 'hand', ...digits, 'hip', 'knee', 'ankle', 'foot']
 for (const d of both) for (const part of pair) names.push(part + d)
 const index = Object.fromEntries(names.map((k, i) => [k, i]))
 
@@ -19,8 +20,9 @@ function model(costume, near) {
   if (cache.has(key)) return cache.get(key)
   const police = costume === 'cop' || costume === 'swat'
   const clerk = costume === 'clerk', dealer = costume === 'dealer'
-  const uniform = police || clerk || dealer
-  const cloth = clerk ? mint : dealer || costume === 'swat' ? armor : navy
+  const office = costume === 'office'
+  const uniform = police || clerk || dealer || office
+  const cloth = office ? 0xbddaf3 : clerk ? mint : dealer || costume === 'swat' ? armor : navy
   const pos = [], col = [], joints = [], weights = [], indices = []
   const dye = new T.Color()
   function vertex(x, y, z, color, a, b = a, w = 0) {
@@ -83,16 +85,33 @@ function model(costume, near) {
     skin.set(0xf9b339).lerp(bright, smoothstep(y, .32, 1.42))
     if (v > 0) skin.lerp(patch, 1 - smoothstep(oval, .46, 1.34))
     if (uniform && y > .51 && y < 1.1) {
-      const open = v > 0 && abs(x) < (dealer ? .118 : .17) + (y < .86 ? .097 : 0)
-      if (!open || clerk) skin.set(clerk && y > .92 && abs(x) < .128 ? 0xfff1d7 : cloth)
+      // Follow a meridian so the jacket edge stays continuous as the belly widens.
+      const open = v > 0 && abs(u) < (dealer ? .436 : .608)
+      if (!open || clerk || office) skin.set(clerk && y > .92 && abs(u) < .43 ? 0xfff1d7 : cloth)
       if (clerk && y < .598) skin.set(0x087567)
-      if (police && y < .598) skin.set(steel)
+      if ((police || office) && y < .598) skin.set(steel)
     }
     const head = smoothstep(y, .966, 1.215)
     const belly = smoothstep(v, -.25, .76) * smoothstep(y, .29, .565) * (1 - smoothstep(y, .78, .966))
     if (head) vertex(x, y, z, skin, 'torso', 'head', head)
     else vertex(x, y, z, skin, 'torso', 'belly', belly)
   })
+
+  if (office) {
+    let previous
+    for (const [y, , h, o] of rows) {
+      if (y < .619 || y >= 1.087) continue
+      const v = pos.length / 3
+      const width = min(.044, (y - .61) * .9, .048 - .061 * (y - .7))
+      const head = smoothstep(y, .966, 1.215)
+      for (const d of both) vertex(d * width, y, h + o + .011, 0x974357, 'torso',
+        head ? 'head' : 'belly', head || 1 - smoothstep(y, .78, .966))
+      if (previous != null) indices.push(previous,previous+1,v,previous+1,v+1,v)
+      previous = v
+    }
+    box('torso', 0x912f4c, 0, 1.047, .304, .058, .058, .018, PI/4)
+    for (const d of both) box('torso', 0xe9f5fb, .079*d, 1.066, .286, .093, .075, .023, d*.49, d*.27)
+  }
 
   // Mouth follows the curvature of the snout. Edge weights keep the corners anchored when laughing.
   const n = near ? 24 : 10
@@ -122,7 +141,7 @@ function model(costume, near) {
         orb('lid' + d, ink, i * .012, .016 - .00155 * i * i, .017 - i * i * .0005,
           .011, .0064, .006, -.235 * i)
       }
-    }
+    } else orb('lid' + d, ink, 0, .012, .016, .04, .007, .007)
     const arm = [
       [-.476,.004],[-.455,.043],[-.422,.066],[-.34,.087],[-.255,.095],
       [-.22,.096],[-.158,.103],[-.134,.105],[-.12,.106],[-.05,.112],[0,.099],[.055,.063],[.079,.004]
@@ -142,9 +161,9 @@ function model(costume, near) {
     orb('hand' + d, palm, 0, 0, .016, .072, .049, .074)
     orb('foot' + d, palm, 0, 0, .038, .086, .045, .135)
     if (near) {
-      orb('hand' + d, 0x996136, -.059 * d, .024, .04, .024, .027, .047, 0, -.52 * d)
+      orb('thumb' + d, 0x996136, -.059 * d, .024, .04, .024, .027, .047, 0, -.52 * d)
       for (let i = -1; i <= 1; i++) {
-        orb((i === -1 ? 'index' : 'hand') + d, 0x885333, i * .038 * d, .002, .072, .022, .029, .045)
+        orb(digits[i+2] + d, 0x885333, i * .038 * d, .002, .074, .022, .029, .045)
         orb('foot' + d, 0x87542f, i * .045, -.013, .143 - .008 * abs(i), .028, .029, .048)
       }
     }
@@ -156,6 +175,7 @@ function model(costume, near) {
     orb('head', police ? steel : mint, 0, 1.477, .196, .18, .017, .159)
     box('head', police ? gold : cream, 0, 1.549, .248, .051, .051, .012, PI / 4)
     if (costume === 'swat') {
+      box('head', 0x4ad8ff, 0, 1.549, .262, .092, .015, .012)
       for (const d of both) orb('head', steel, d * .214, 1.35, .026, .039, .074, .062)
     }
   }
@@ -164,7 +184,7 @@ function model(costume, near) {
     orb('head', 0xeee8e1, 0, 1.437, -.025, .041, .202, .25)
     for (const d of both) orb('head', steel, d * .211, 1.31, .047, .048, .103, .086)
   }
-  if (uniform) {
+  if (uniform && !office) {
     box('torso', police ? gold : 0xffefcd, -.202, .987, .259, .105, .063, .023, 0, -.52)
     box('torso', ink, -.202, .987, .274, .06, .011, .01, 0, -.52)
     if (!clerk) for (const d of both) {
@@ -225,7 +245,8 @@ function blendPose(p, last, dt) {
 }
 
 export function makeFrog(role, variant = 0) {
-  const costume = ['cop','swat','rider','clerk','dealer'].includes(role) ? role : 'ped'
+  const costume = role === 'ped' && variant >= 12 ? 'office' :
+    ['cop','swat','rider','clerk','dealer'].includes(role) ? role : 'ped'
   const root = new T.Group()
   const mesh = new T.SkinnedMesh(model(costume, false), material)
   mesh.boundingSphere = new T.Sphere(new T.Vector3(0, .69, 0), 1.56)
@@ -244,7 +265,7 @@ export function makeFrog(role, variant = 0) {
     b.head.add(b['eye'+d], b['lid'+d])
     b['eye'+d].add(b['pupil'+d])
     b.torso.add(b['arm'+d], b['elbow'+d], b['wrist'+d], b['hand'+d])
-    b['hand'+d].add(b['index'+d])
+    for (const name of digits) b['hand'+d].add(b[name+d])
     mesh.add(b['hip'+d], b['knee'+d], b['ankle'+d], b['foot'+d])
     b['elbow'+d].position.y = b['knee'+d].position.y = -.22
     b['wrist'+d].position.y = b['ankle'+d].position.y = -.44
@@ -264,11 +285,11 @@ export function makeFrog(role, variant = 0) {
     stamp = time
     previous = s.action
     const p = frogPose(s)
-    const seat = s.vehicle != null
+    const seat = s.vehicle != null || s.action === 'chair'
     if (seat === riding) blendPose(p, last, near ? dt : elapsed)
     riding = seat
     last = p
-    const t = time + variant * 1.73
+    const t = time + variant * 1.73 + (Number(s.id?.slice(1)) || 0) * .093
     pivot(b.torso, .66, p.lean, p.tilt)
     b.torso.position.x += p.x
     b.torso.position.y += p.y
@@ -278,19 +299,28 @@ export function makeFrog(role, variant = 0) {
     const blink = max(0, (cos(t * (1.82 + variant * .032)) - .984) / .016)
     const wince = min(1,max(p.hit*1.6,p.fall,p.scared*.65,p.angry))
     const shut = min(1, max(p.laugh, p.hit * 1.8, p.fall * 2, blink))
-    for (const { hip, knee, foot, palm, elbow, pitch, yaw, ankle, side: d } of p.sides) {
+    for (const { hip, knee, foot, palm, elbow, pitch, yaw, ankle, grip, side: d } of p.sides) {
       limb(b['hip'+d], b['knee'+d], b['ankle'+d], hip, knee, foot)
       limb(b['arm'+d], b['elbow'+d], b['wrist'+d], [d * .282, .959, .039], elbow, palm)
       const hand = b['hand'+d], shoe = b['foot'+d]
       hand.position.fromArray(palm)
       hand.rotation.set(pitch, yaw, 0, 'YXZ')
-      b['index'+d].scale.z = 1 + (d < 0 ? .86 * p.point : 0)
+      b['thumb'+d].rotation.y = d * grip * .42
+      for (const name of ['index','middle','ring']) {
+        const digit = b[name+d]
+        const point = name === 'index' && d < 0 ? p.point : 0
+        const flex = (1-point) * grip * (name === 'ring' ? 1.35 : 1.15)
+        const length = 1 + 1.09 * point
+        digit.rotation.x = flex
+        digit.scale.z = length
+        digit.position.set(0, .032 * length * sin(flex), .032 * (1 - length * cos(flex)))
+      }
       shoe.position.fromArray(foot)
       shoe.rotation.set(ankle, d * .135, 0)
       const eye = b['eye'+d], lid = b['lid'+d], pupil = b['pupil'+d]
       eye.position.set(.105 * d, 1.395, .225)
-      eye.rotation.set(-.242, d * .523, -.35 * d * p.angry, 'YXZ')
-      const size = (1 - shut) * (1 + .112 * p.scared)
+      eye.rotation.set(-.242, d * .523, .35 * d * p.angry, 'YXZ')
+      const size = (1 - shut) * (1 + .112 * p.scared + .158 * p.surprise)
       eye.scale.set(max(.001, size ** .35), max(.001, size - .33 * p.angry), max(.001, size))
       pupil.position.set(-.003 * d + p.turn * .014 + .003 * sin(t * 2.4), -.004, .008)
       lid.position.copy(eye.position)
@@ -299,12 +329,12 @@ export function makeFrog(role, variant = 0) {
       lid.scale.setScalar(max(.001, shut))
     }
     const laugh = p.laugh * (.94 + .06 * sin(t * 15))
-    const gape = .144 * laugh + .088 * p.scared + .02 * p.angry + .023 * p.hit + .031 * p.trade
-    const width = .64 + .36 * laugh - .26 * p.scared
+    const gape = .144 * laugh + .088 * p.scared + .024 * p.surprise + .02 * p.angry + .023 * p.hit + .031 * p.trade
+    const width = .64 + .36 * laugh - .26 * p.scared + .049 * p.smile
     const y = 1.285 + .024 * laugh + .016 * p.scared
     for (const lip of [b.lip, b.jaw]) {
       lip.position.set(0, y, .281)
-      lip.scale.set(width, 1 - 2.5 * wince, width * width)
+      lip.scale.set(width, 1 - 2.5 * wince + .36 * p.smile, width * width)
     }
     b.jaw.position.y -= gape + .036 * wince
     b.jaw.position.z -= .009 * laugh
@@ -313,7 +343,7 @@ export function makeFrog(role, variant = 0) {
     b.tongue.position.set(0, y - gape + .019, .279)
     b.tongue.scale.setScalar(max(.001, laugh))
     b.tool.position.copy(b['hand-1'].position)
-    b.tool.position.x = 0
+    b.tool.position.x += .025
     b.tool.scale.setScalar(max(.001, p.arms))
     b.parcel.position.copy(b.hand1.position)
     b.parcel.scale.setScalar(max(.001, p.trade))

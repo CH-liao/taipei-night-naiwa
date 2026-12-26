@@ -1,0 +1,136 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { World } from '../sim.js'
+import { groups, delta, unpack, stepSeconds, ticksPerPacket } from '../public/sync.js'
+import { moveBody, vehicleStats } from '../public/rules.js'
+
+const roles = ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'cop', 'swat']
+const modes = ['fists', 'baton', 'pistol', 'vehicle']
+const bearing = (a, b) => Math.atan2(b.x - a.x, b.z - a.z)
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+
+// Two independently decoded streams. The real-socket cases are in online.test.js.
+function receivers(w, target, shooter, observer) {
+  const peers = [{}, {}]
+  let previous
+  return () => {
+    const frame = structuredClone(w.snapshot())
+    const data = JSON.stringify({ ...delta(frame, previous), full: !previous })
+    previous = Object.fromEntries(groups.map(key => [key, new Map(frame[key].map(a => [a.id, a]))]))
+    for (const peer of peers) {
+      unpack(JSON.parse(data), peer)
+      const actual = peer.npcs.get(target.id)
+      for (const key of ['role', 'hp', 'action', 'hit', 'respawn', 'vehicle', 'seat', 'x', 'y', 'z']) {
+        assert.equal(actual[key], target[key], key)
+      }
+      assert.equal(peer.players.get(shooter.id).wanted, shooter.wanted)
+      assert.equal(peer.players.get(observer.id).wanted, 0)
+      assert.equal(peer.players.get(observer.id).dispatch, 0)
+      for (const v of w.vehicles) assert.deepEqual(peer.vehicles.get(v.id).seats, v.seats)
+      assert.equal(peer.npcs.size, w.npcs.length)
+    }
+    return frame.events
+  }
+}
+
+function offset(a, from, yaw, d) {
+  a.x = from.x + Math.sin(yaw) * d
+  a.z = from.z + Math.cos(yaw) * d
+  a.yaw = yaw + Math.PI
+}
+
+// Each pass starts 20 cm from contact. Only the attacking vehicle is staged.
+function approach(car, n, cabin, side) {
+  const size = vehicleStats[car.kind]
+  const width = n.vehicle ? vehicleStats[cabin.kind].w / 2 : .46
+  const yaw = n.vehicle ? side : cabin ? bearing(cabin, n) : Math.PI / 2
+  offset(car, n.vehicle ? cabin : n, yaw, size.d / 2 + width + .2)
+  const r = size.w / 2
+  for (const t of [r - size.d / 2, 0, size.d / 2 - r]) {
+    const probe = { ...car }
+    offset(probe, car, yaw, t)
+    assert.ok(moveBody(probe, 0, 0, r, 1.85))
+  }
+  car.speed = 12
+}
+
+for (const role of roles) for (const mode of modes) {
+  test(role + ' · ' + mode + ' · nonlethal, lethal, respawn, two replicas', () => {
+    const w = new World(), p = w.add('p', '甲'), observer = w.add('b', '乙')
+    const n = w.npcs.find(a => a.role === role)
+    const { hp, seat } = n
+    const cabin = w.vehicles.find(v => v.id === n.vehicle)
+    const side = cabin ? cabin.yaw + (seat ? 1 : -1) * Math.PI / 2 : Math.PI / 2
+    const riding = mode === 'vehicle', aiming = mode === 'pistol'
+    const car = w.vehicles.find(v => v.kind === (['clerk', 'dealer'].includes(role) ? 'bike' : 'sedan'))
+    // Retain the actual cabin, crew, shop and map geometry, isolate unrelated traffic.
+    w.npcs = w.npcs.filter(a => a === n || (cabin && a.vehicle === cabin.id))
+    w.vehicles = [riding && car, cabin].filter(Boolean)
+    w.shops = w.shops.filter(s => s.clerk === n.id)
+    Object.assign(observer, { x: -40, z: -48 })
+    if (riding) {
+      offset(p, car, Math.PI, 1.7)
+      w.act(p.id, 'enter')
+      assert.equal(p.vehicle, car.id)
+    } else {
+      if (mode !== 'fists') {
+        const weapon = aiming ? 2 : 1
+        const item = w.items.find(item => item.weapon === weapon)
+        Object.assign(p, { x: item.x, z: item.z })
+        w.act(p.id, 'use')
+        assert.equal(p.weapon, weapon)
+      }
+      offset(p, n, side, aiming ? 3.2 : 1.2)
+      assert.ok(moveBody(p, 0, 0, .34))
+    }
+    w.items = []
+    const receive = receivers(w, n, p, observer)
+    receive()
+    let injuries = 0, deaths = 0, last = hp
+    for (let tick = 0; tick < 240 && n.hp; tick += ticksPerPacket) {
+      for (let i = 0; i < ticksPerPacket; i++) {
+        if (riding) {
+          if ((tick + i) % 24 === 0) approach(car, n, cabin, role === 'swat' ? Math.PI / 2 : side)
+          w.input(p.id, { brake: true })
+        } else {
+          const yaw = bearing(p, n), d = distance(p, n), follow = !aiming && d > 1.4
+          const pitch = Math.atan2(n.y + (n.vehicle ? .83 : .9) - 1.48, d)
+          w.input(p.id, { yaw, pitch, fire: true, aim: aiming, sprint: true,
+            x: follow ? Math.sin(yaw) : 0, z: follow ? Math.cos(yaw) : 0 })
+        }
+        w.step(stepSeconds)
+      }
+      const events = receive()
+      for (const e of events.filter(e => e.id === n.id && e.by === p.id)) {
+        if (e.type === 'kill') deaths++
+        if (e.type !== 'hit') continue
+        assert.equal(e.hp, Math.max(0, last - e.damage))
+        assert.ok(e.hp < last)
+        if (!riding) assert.ok(events.some(s => s.type === 'shot' && s.id === p.id && s.targetId === n.id))
+        if (e.hp) {
+          if (!injuries && cabin) assert.equal(n.vehicle, cabin.id)
+          assert.ok(n.hit > 0)
+          assert.equal(n.action, 'hurt')
+          injuries++
+        }
+        last = e.hp
+      }
+    }
+    assert.ok(injuries > 0)
+    assert.equal(deaths, 1)
+    assert.equal(last, 0)
+    assert.equal(n.action, 'dead')
+    assert.equal(n.vehicle, null)
+    assert.ok(!w.vehicles.some(v => v.seats.includes(n.id)))
+    assert.ok(p.wanted > 0)
+    assert.equal(p.dispatch, 0)
+    w.input(p.id, {})
+    for (let i = 0; i < 306; i += ticksPerPacket) {
+      for (let j = 0; j < ticksPerPacket; j++) w.step(stepSeconds)
+      assert.ok(!receive().some(e => e.type === 'kill' && e.id === n.id))
+    }
+    assert.equal(w.npcs.filter(a => a.id === n.id).length, 1)
+    assert.equal(n.hp, hp)
+    if (cabin?.hp) assert.equal(cabin.seats[seat], n.id)
+  })
+}

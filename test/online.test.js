@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket from 'ws'
 import { multiplayer } from '../network.js'
-import { unpack } from '../public/sync.js'
+import { unpack, stepSeconds, ticksPerPacket } from '../public/sync.js'
 
 async function waitFor(label, check, ms = 6000) {
   const end = performance.now() + ms
@@ -55,6 +55,7 @@ async function setup(t) {
             c.hits.push({ ...e, tick: m.tick, hpSeen: actor.hp, pose: actor.action, hit: actor.hit })
           }
         }
+        c.onFrame?.(m)
       })
       await waitFor('first frame or rejection', () => c.online || c.error, 70000)
       return c
@@ -62,17 +63,19 @@ async function setup(t) {
     return connect
 }
 
-async function shootUntil(c, yaw, pitch, check) {
+async function shootUntil(c, yaw, pitch, check, label = 'target down on all clients', timeout = 6000) {
   const shot = { type: 'input', yaw, pitch, aim: true, fire: true }
   const hold = setInterval(() => c.send(shot), 130)
   try {
     c.send(shot)
-    await waitFor('both clients see target down', check)
+    await waitFor(label, check, timeout)
   } finally {
     clearInterval(hold)
     c.send({ type: 'input' })
   }
 }
+
+const hasSiren = c => [...c.state.vehicles.values()].some(v => v.kind === 'patrol' && v.siren)
 
 test('private multiplayer · real WS gunfire, shared injury/death, respawn, eight seats and reconnect',
   { timeout: 120000 }, async t => {
@@ -108,6 +111,9 @@ test('private multiplayer · real WS gunfire, shared injury/death, respawn, eigh
       assert.equal(hits(c).at(-1).pose, 'dead')
       assert.equal(c.kills.filter(e => e.id === clerk && e.by === id).length, 1)
       assert.ok(actor(c).wanted > 0)
+      assert.equal(hits(c).length, 3)
+      assert.equal(actor(c).dispatch, 0)
+      assert.equal(hasSiren(c), false)
       assert.equal(c.state.players.get(other.id).wanted, 0)
     }
     t.diagnostic('Two WS peers saw clerk HP 100 → ' + hits(other).map(e => e.hpSeen).join(' → '))
@@ -143,6 +149,64 @@ test('private multiplayer · real WS gunfire, shared injury/death, respawn, eigh
     assert.equal(resumed.state.npcs.size, size)
     assert.equal(npc(resumed).role, 'clerk')
     for (const c of [...peers.slice(1), resumed]) c.send({ type: 'quit' })
+  })
+
+test('WS · sustained gunfire triggers a shared patrol response, excludes observers and ends after 8 s of silence',
+  { timeout: 120000 }, async t => {
+    const connect = await setup(t)
+    const first = await connect('觀察甲')
+    assert.ok(first.private && first.code)
+    const second = await connect('觀察乙', first.code)
+    const shooter = await connect('射手', first.code)
+    const observers = [first, second], peers = [...observers, shooter]
+    for (const c of peers) assert.equal(c.error, undefined)
+    await waitFor('three players in one room', () => peers.every(c => c.online.length === 3))
+    const actor = c => c.state.players.get(shooter.id)
+    const shop = shooter.state.shops.get('forge')
+    const dealer = c => c.state.npcs.get(shop.clerk)
+
+    // Wait for each sprint to finish on the server, independently of network latency.
+    async function sprint(seq, yaw) {
+      shooter.send({ type: 'input', seq, yaw, x: Math.sin(yaw), z: Math.cos(yaw), sprint: true })
+      await waitFor('movement acknowledged', () => actor(shooter).ack === seq && !actor(shooter).speed)
+    }
+    await sprint(1, Math.PI / 2)
+    const p = actor(shooter)
+    await sprint(2, Math.atan2(shop.x - p.x, shop.z - p.z))
+    const money = p.money
+    shooter.send({ type: 'act', action: 'buy', value: 3 })
+    await waitFor('SMG purchased at counter', () => peers.every(c => actor(c).weapon === 3 && actor(c).money < money))
+
+    for (const c of peers) c.onFrame = ({ tick, events }) => {
+      if (events.some(e => e.type === 'shot' && e.id === shooter.id)) c.lastShot = tick
+      for (const bystander of observers) {
+        const b = c.state.players.get(bystander.id)
+        if (!b || b.dispatch || b.wanted || b.hp !== 100) c.involved = bystander.id
+      }
+      if (!c.called && actor(c)?.dispatch > 0 && actor(c).wanted >= 4 && hasSiren(c)) {
+        c.called = c.shots.filter(e => e.id === shooter.id && e.weapon === 3).length
+      }
+      if (c.called && !actor(c).dispatch && !hasSiren(c)) c.withdrawn ??= tick
+    }
+    const dx = dealer(shooter).x - p.x, dz = dealer(shooter).z - p.z
+    await shootUntil(shooter, Math.atan2(dx, dz), Math.atan2(-.71, Math.hypot(dx, dz)),
+      () => peers.every(c => dealer(c).hp === 0))
+    for (const c of peers) {
+      assert.ok(c.hits.filter(e => e.id === shop.clerk && e.by === shooter.id).length >= 6)
+      assert.equal(c.called, undefined)
+    }
+    await shootUntil(shooter, 0, 1.3, () => peers.every(c => c.called), 'patrol sirens after sustained fire', 22000)
+    await waitFor('police stand down', () => peers.every(c => c.withdrawn), 16000)
+    for (const c of peers) {
+      c.onFrame = null
+      assert.ok(c.called >= 75)
+      assert.equal(c.involved, undefined)
+      assert.ok(actor(c).hp > 0)
+      assert.ok(Math.abs(c.withdrawn - c.lastShot - 8 / stepSeconds) <= ticksPerPacket)
+    }
+    for (const c of peers) c.send({ type: 'quit' })
+    t.diagnostic('3 peers saw patrol sirens at ' + shooter.called + ' shots and withdrawal ' +
+      (shooter.withdrawn - shooter.lastShot) + ' ticks after the last shot')
   })
 
 test('WS · shared store progress and reward, PvP, same-room player respawn', async t => {

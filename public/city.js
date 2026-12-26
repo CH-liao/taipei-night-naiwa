@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk } from './map.js'
+import { roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse } from './map.js'
 
 const { PI, sin, cos } = Math
 const quarter = PI / 2
@@ -12,8 +12,12 @@ const shopSigns = [
   ['永 樂 布 行', 'YONG LE    FABRICS', 0xff9966], ['南 北 乾 貨', 'DADAOCHENG', gold],
   ['迪 化 茶 莊', 'DIHUA    TEA', 0xffb258], ['萬 華 樂 器', 'MUSIC   HOUSE', 0xff7d48],
   ['信 義 百 貨', 'XINYI    CENTRAL', 0x95e6ff], ['銀 河 大 廈', 'GALAXY    TOWER', 0xd4adff],
-  ['光 點 影 城', 'CINEMA    88', 0x6ad7ff], ['都 市 捷 運', 'METRO', 0x3effc4]
+  ['光 點 影 城', 'CINEMA    88', 0x6ad7ff], ['都 市 捷 運', 'METRO', 0x3effc4],
+  ['迪 化 茶 貨 棧', 'DADAOCHENG    WHARF', gold], ['信 義 廣 場', 'XINYI    PLAZA', aqua],
+  ['河 濱 公 路', 'RIVERSIDE    EXPRESS', 0x66dcff], ['公 車 站', 'CITY    BUS', 0x58eeab],
+  ['P   停 車 場', 'PARKING', 0x69bfff]
 ]
+const signY = i => Math.floor(i/4)*128 + (i>=16 ? 1024 : 0)
 function canvas(w, h) {
   const el = document.createElement('canvas')
   el.width = w
@@ -28,7 +32,7 @@ function texture(ctx) {
 
 // Storefronts, hanging signs, shop decals and rolling shutters share a single atlas.
 function signAtlas() {
-  const c = canvas(2048, 1536)
+  const c = canvas(2048, 1792)
   const font = ' "Microsoft JhengHei", "Noto Sans TC", sans-serif'
   c.textAlign = 'center'
   c.textBaseline = 'middle'
@@ -36,7 +40,7 @@ function signAtlas() {
     const [label, english, color] = shopSigns[i]
     const accent = '#' + color.toString(16).padStart(6, '0')
     c.save()
-    c.translate((i % 4) * 512, Math.floor(i / 4) * 128)
+    c.translate((i % 4) * 512, signY(i))
     c.fillStyle = i === 0 ? '#075264' : '#17132d'
     c.fillRect(0, 0, 512, 128)
     c.fillStyle = c.shadowColor = accent
@@ -49,6 +53,7 @@ function signAtlas() {
     c.font = 'bold 20px' + font
     c.fillText(english, 256, 101)
     c.restore()
+    if (i>=16) continue
     c.save()
     c.translate(128 * i, 512)
     c.fillStyle = '#141529'
@@ -291,12 +296,12 @@ export function buildCity(scene, renderer) {
   function panel(x,y,z,w,h,yaw,u,v,du,dv) {
     for (const [a, b] of [[0,1],[1,1],[1,0],[0,1],[1,0],[0,0]]) {
       positions.push(x + cos(yaw) * (a - .5) * w, y + (.5 - b) * h, z - sin(yaw) * (a - .5) * w)
-      uvs.push((u + 2 + a * (du-4))/2048, 1 - (v + 2 + b * (dv-4))/1536)
+      uvs.push((u + 2 + a * (du-4))/2048, 1 - (v + 2 + b * (dv-4))/1792)
     }
   }
   function sign(i, x, y, z, w, h, yaw, vertical = false) {
     if (vertical) panel(x,y,z,w,h,yaw,i*128,512,128,512)
-    else panel(x,y,z,w,h,yaw,(i%4)*512,Math.floor(i/4)*128,512,128)
+    else panel(x,y,z,w,h,yaw,(i%4)*512,signY(i),512,128)
     bloom(shopSigns[i][2], x + .04 * sin(yaw), y, z + .04 * cos(yaw), w * 1.75, h * 1.9, 1, yaw)
   }
 
@@ -479,8 +484,10 @@ export function buildCity(scene, renderer) {
         disk(pearl,px,1.08,z+.86,.16,.024,.16)
       } else box(0x857a4c,px,.925,z+.86,.195,.18,.26)
     }
-    box(0x162238, x+1, .965, z+.85, .52, .32, .24)
-    bulb(aqua, x+1, .995, z+.98, .39, .13, .02)
+    box(0x162238, x+.7, .965, z+.955, .52, .32, .18)
+    bulb(aqua, x+.7, .995, z+1.053, .39, .13, .02)
+    box(0x1b2436, x+.48, .845, z+.69, .43,.05,.22)
+    for (let j=0; j<3; j++) bulb(0x8fb7b8,x+.48,.874,z+.632+j*.058,.34,.008,.029)
     sign(i, x, 1.97, z-5.18, 5.85, 1.65, 0)
     box(0x172841,x,1.97,z-5.2,6,1.77,.026)
     for (const y of [.29,3.37]) bulb(color,x,y,z-5.16,9.5,.055,.04)
@@ -569,11 +576,39 @@ export function buildCity(scene, renderer) {
   }
   const lamps = new T.InstancedMesh(new T.SphereGeometry(.5, 6, 5), lit, signals.length / 2)
   scene.add(lamps)
+  for (const {x,y,z} of benches) {
+    for (const side of [-1,1]) {
+      box(0x1c2334,x+side*.77,.182,z,.105,.364,.54)
+      box(0x1c2334,x+side*.77,.59,z-.29,.105,.47,.06)
+    }
+    for (let j=0; j<4; j++) box(0xb16b47,x,y-.039,z-.24+j*.16,2,.078,.14)
+    for (let j=0; j<2; j++) box(0xc88659,x,y+.174+j*.17,z-.28,2,.142,.065)
+  }
+  for (const b of warehouse.shell) box(0x985142,b.x,b.base+b.h/2,b.z,b.w,b.h,b.d)
+  for (const b of warehouse.crates) {
+    box(0xad7352,b.x,b.h/2,b.z,b.w,b.h,b.d)
+    for (const s of [-1,1]) {
+      box(0x66442c,b.x+s*.68,b.h/2,b.z,.09,b.h+.01,2.03)
+      box(0x66442c,b.x,b.h/2,b.z+s*.68,2.03,b.h+.01,.09)
+    }
+  }
+  for (const side of [-1,1]) {
+    const {x,z} = warehouse
+    box(0x483446,x,5.18,z+side*2.65,11.6,.28,5.9,0,side*.27)
+    bulb(gold,x+side*3.3,4.13,z,.21,.08,7.8)
+    sign(16,x+side*5.59,4.13,z,6.8,1.36,side*quarter)
+    box(0x4d2b26,x+side*5.52,4.13,z,.12,1.44,6.9)
+    for (const s of [-1,1]) {
+      lantern(0xff663a,x+side*5.67,3.03,z+s*2.42,.58,.79,.58)
+      pool(gold,x+side*5.67,z+s*2.42,4.2,4.2)
+    }
+  }
   // Roadside bus stops, striped parking stalls, an open-air market and colonnades.
   for (const [x,z] of [[-10,-24],[38,24],[58,72],[-10,78]]) {
     box(0x28445a, x, 2.77, z, 1.65,.19,5.4)
     for (const side of [-1,1]) box(0x203946,x,1.38,z+side*2.5,.13,2.76,.13)
-    sign(15, x-0.84, 2.51, z, 4, .65, -quarter)
+    sign(19, x-0.84, 2.51, z, 4, .65, -quarter)
+    sign(19, x+0.84, 2.51, z, 4, .65, quarter)
     bulb(aqua,x-.81,2.06,z,.05,.07,5.4)
   }
   for (let x = 60; x <= 68; x+=4) box(0xb0b0cc,x,-.015,-33,.08,.04,5.5)
@@ -603,6 +638,15 @@ export function buildCity(scene, renderer) {
   }
 
   // Skywalk across the Xinyi boulevard.
+  sign(17,62.5,8.46,-29.47,9.8,1.74,0)
+  sign(20,70.74,2.32,-32.85,4.4,.92,-quarter)
+  for (let i=0; i<4; i++) {
+    const size = 5.2+i*.87
+    for (const side of [-1,1]) {
+      bulb(i%2 ? 0x317b9c : 0x495a82,65+side*size/2,-.005,-21,.06,.01,size)
+      bulb(i%2 ? 0x317b9c : 0x495a82,65,-.005,-21+side*size/2,size,.01,.06)
+    }
+  }
   box(0x18213a,skywalk.x,7,-31,skywalk.w,.52,3)
   box(0x263656,skywalk.x,9.78,-31,skywalk.w,.32,3.4)
   for (const z of [-32.35,-29.65]) {
@@ -627,6 +671,10 @@ export function buildCity(scene, renderer) {
       bulb(0x7bd2f9,flyoverX+a*5.58,y+.88,z,.34,.08,length,0,pitch)
       box(0xfdb855,flyoverX+a*.16,y+.019,z,.09,.02,length,0,pitch)
     }
+  }
+  for (const z of [-48,0,48]) {
+    sign(18,flyoverX+5.76,5.66,z,6.2,1.15,quarter)
+    sign(18,flyoverX-5.76,5.66,z,6.2,1.15,-quarter)
   }
   for (let z=-84; z<92; z+=14) {
     const y = bridgeHeight(z)

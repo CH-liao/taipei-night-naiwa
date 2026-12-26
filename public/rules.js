@@ -1,5 +1,5 @@
 import {walls,bounds} from './map.js'
-import {frogParts} from './shape.js'
+import {FROG_RADIUS,frogParts} from './shape.js'
 
 export const weapons = [
   {name:'徒手',damage:19,range:1.7,rate:.36,clip:0,reload:0,spread:0,price:0},
@@ -45,6 +45,42 @@ export function moveBody(a,dx,dz,r,h=1.75){
   return ox&&oz
 }
 
+export const bodyRadius = a => a.role ? FROG_RADIUS : .34
+
+// Local contact vector from the vehicle surface to a circular character.
+export function vehicleContact(v, a, r) {
+  const { w, d } = vehicleStats[v.kind]
+  const c = Math.cos(v.yaw), s = Math.sin(v.yaw)
+  const dx = a.x - v.x, dz = a.z - v.z
+  const x = dx * c - dz * s, z = dx * s + dz * c
+  const ox = w / 2 + r - Math.abs(x), oz = d / 2 + r - Math.abs(z)
+  if (ox <= 0 || oz <= 0) return null
+  const u = ox < oz ? (x < 0 ? -ox : ox) : 0
+  const k = ox >= oz ? (z < 0 ? -oz : oz) : 0
+  return { x: u * c + k * s, z: k * c - u * s }
+}
+
+export function walkBody(a, dx, dz, actors, vehicles) {
+  const x = a.x, z = a.z, r = bodyRadius(a)
+  const height = a.role ? 1.55 : a.crouch ? 1.25 : 1.75
+  const ok = moveBody(a, dx, dz, r, height)
+  for (const b of actors) {
+    if (a.id === b.id || !b.hp || b.vehicle || Math.abs(a.y - b.y) > 1.3) continue
+    const gap = r + bodyRadius(b)
+    if (Math.abs(a.x - b.x) >= gap || Math.abs(a.z - b.z) >= gap) continue
+    const d = Math.hypot(a.x - b.x, a.z - b.z)
+    if (d >= gap || d >= Math.hypot(x - b.x, z - b.z)) continue
+    const yaw = Math.atan2(a.x - b.x, a.z - b.z)
+    moveBody(a, Math.sin(yaw) * (gap - d), Math.cos(yaw) * (gap - d), r, height)
+  }
+  for (const v of vehicles) {
+    if (Math.abs(a.x - v.x) > 4 || Math.abs(a.z - v.z) > 4 || Math.abs(a.y - v.y) > 1.55) continue
+    const push = vehicleContact(v, a, r)
+    if (push) moveBody(a, push.x, push.z, r, height)
+  }
+  return ok && Math.hypot(a.x - x, a.z - z) > Math.hypot(dx, dz) * .25
+}
+
 export function rayBox(o,d,b){
   let t0=0,t1=Infinity
   function slab(offset,velocity,half){
@@ -72,9 +108,23 @@ export function traceCar(origin,dir,v){
     ;[o.x,o.y]=[c*o.x+s*y,c*y-s*o.x]
     ;[d.x,d.y]=[c*d.x+s*d.y,c*d.y-s*d.x]
   }
+  if(Math.abs(o.x*d.z-o.z*d.x)>Math.hypot(w,length)/2)return Infinity
   const bike=v.kind==='bike'
   const body=rayBox(o,d,{x:0,z:0,w,d:length,h:bike?.65:.92})
-  return bike?body:Math.min(body,rayBox(o,d,{x:0,z:-.18,w:w-.18,d:2.25,h:.11,base:1.79}))
+  if(bike)return Math.min(body,rayBox(o,d,{x:0,z:.763,w:.48,d:.27,h:.5,base:.65}))
+  // Glass is penetrable, unlike the roof, dashboard, seat backs and window posts.
+  let hit=Math.min(body,
+    rayBox(o,d,{x:0,z:-.18,w:w-.18,d:2.25,h:.11,base:1.79}),
+    rayBox(o,d,{x:0,z:.648,w:1.94,d:.38,h:.1,base:.92}))
+  for(const side of [-1,1]){
+    hit=Math.min(hit,
+      rayBox(o,d,{x:side*.49,z:-.57,w:.74,d:.12,h:.255,base:.92}),
+      rayBox(o,d,{x:side*.49,z:-.61,w:.44,d:.15,h:.296,base:1.056}))
+    for(const z of [-1.257,-.655,.987]){
+      hit=Math.min(hit,rayBox(o,d,{x:side*(w/2-.09),z,w:.08,d:.09,h:.87,base:.92}))
+    }
+  }
+  return hit
 }
 export function rollLift(v){
   return Math.max(0,-1.9*Math.cos(v.roll))+vehicleStats[v.kind].w/2*Math.abs(Math.sin(v.roll))

@@ -2,13 +2,19 @@ import {createView,label} from './view.js'
 import {options,$,notify,settings,dialog,store,arsenal,showMap,hud,nearby} from './hud.js'
 import {startAudio,sound,ambience} from './sfx.js'
 import {unpack} from './sync.js'
-import {moveBody} from './rules.js'
+import {prediction} from './motion.js'
+import {autoFullscreen} from './fullscreen.js'
+import {shotCue,contactPoint} from './feedback.js'
+import {weapons} from './rules.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
 const {sin,cos,min,max,PI,hypot}=Math
 let scene,ws,room,me,joining,backoff=0,latest=0,lastFrame=0,keys=new Set(),drag=false
 const state={},view={pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false}
-const invite=new URL(location.href).searchParams.get('room')?.toUpperCase()
+const movement=prediction(view.pos)
+const enterFullscreen=autoFullscreen(document)
+let invite=new URL(location.href).searchParams.get('room')?.toUpperCase()
+if(!/^[A-Z0-9]{6}$/.test(invite))invite=null
 const status=$('server'),error=$('error')
 function report(e){
   error.textContent='無法顯示 3D 場景，請確認 WebGL 2 已啟用或重新載入。'
@@ -35,6 +41,11 @@ function showMenu(reason=''){
   if(panel.open)panel.close()
   document.exitPointerLock?.()
   joining=room=me=null
+  if(invite){
+    invite=null
+    history.replaceState(null,'',location.pathname)
+    $('quick').firstChild.textContent='快速加入'
+  }
   $('menu').hidden=false;$('hud').hidden=true
   $('messages').replaceChildren();$('banner').textContent=''
   error.textContent=reason;busy(false);resetInput();ambience(null,null,0,false,0)
@@ -73,8 +84,11 @@ function start(mode,code){
   if(joining||room||!scene)return
   const name=nick.value.trim()
   if(!name){error.textContent='先輸入你的暱稱';nick.focus();return}
+  enterFullscreen()
+  view.joinedAt=performance.now()
   try{localStorage.setItem('tn-name',name)}catch{}
-  startAudio(options);sound('ui');busy(true)
+  try{startAudio(options);sound('ui')}catch{/* Play without audio if no device is available. */}
+  busy(true)
   error.textContent='正在進入城市…'
   joining={type:'join',mode,name,code};backoff=0;connect()
 }
@@ -100,24 +114,20 @@ function connect(){
     const prev=me
     me=state.players.get(room.id)
     if(!me)return
-    const pos=view.pos
-    const gap=hypot(pos.x-me.x,pos.z-me.z)
-    if(msg.full||!prev||gap>2.3||me.vehicle||!me.hp){
-      pos.x=me.x;pos.z=me.z
-      if(msg.full||view.wasDead&&!me.respawn){view.yaw=me.yaw;view.pitch=-.09}
-    }else{
-      const k=gap>.55?.64:.32
-      pos.x+=(me.x-pos.x)*k;pos.z+=(me.z-pos.z)*k
-    }
-    pos.y=me.y
+    const reset=msg.full||!prev||view.wasDead&&!me.respawn||me.vehicle!==view.vehicle
+    movement.receive(me,state,performance.now(),reset)
+    if(reset){view.yaw=me.yaw;view.pitch=-.09;view.swing=null;view.readyAt=0}
+    view.vehicle=me.vehicle
     view.wasDead=!me.hp
     if(msg.full){
       $('hud').hidden=false;$('menu').hidden=true;error.textContent=''
       canvas.focus({preventScroll:true})
       notify('E 拾取　·　點擊街景控制視角　·　Esc 設定')
     }
-    lastFrame=performance.now()
-    for(const e of msg.events)eventEffect(e)
+    view.received=lastFrame=performance.now()
+    if(me.reload&&!view.loading)sound('reload')
+    view.loading=!!me.reload
+    for(const e of msg.events)eventEffect(e,msg.events)
     hud(me,state,room)
   }
   socket.onclose=()=>{
@@ -137,12 +147,20 @@ setInterval(()=>{
 function pulse(el,ms){
   el.animate([{opacity:1},{opacity:0}],{duration:ms})
 }
-function eventEffect(e){
+function eventEffect(e,events){
   const actor=id=>state.players.get(id)??state.npcs.get(id)
   if(e.type==='notice'&&(!e.id||e.id===me.id))notify(e.text)
   if(e.type==='hit'){
+    const contact=contactPoint(e,events)
+    if(contact)scene.effect(contact,me)
     if(e.by===me.id){
-      pulse($('marker'),270);sound('hit')
+      $('marker').classList.toggle('fatal',!e.hp)
+      pulse($('marker'),e.hp?230:410)
+      sound(!e.hp?'down':contact?.melee?'thud':'hit')
+      if(!e.hp){
+        $('finish').textContent='擊倒　'+label(actor(e.id))
+        $('finish').animate([{opacity:1},{opacity:1,offset:.68},{opacity:0}],{duration:1300})
+      }
       notify(label(actor(e.id))+'　−'+e.damage+'　'+e.hp+' HP')
     }
     if(e.id===me.id){
@@ -156,11 +174,22 @@ function eventEffect(e){
   if(e.type==='shot'||e.type==='boom'||e.type==='crash'){
     if(e.type!=='crash')scene.effect(e,me)
     const level=max(0,1-hypot(me.x-e.x,me.z-e.z)/42)
-    sound(e.weapon<2?'punch':e.type,level)
+    if(e.type!=='shot')sound(e.type,level)
+    else{
+      const cue=shotCue(e)
+      if(cue)sound(cue.sound,level)
+    }
   }
   if(e.type==='buy'&&e.id===me.id)sound('ui')
 }
 const held=k=>keys.has(k)
+function windup(heavy=false){
+  const weapon=me.weapon,now=performance.now()
+  if(!me.hp||me.vehicle||me.reload||now<view.readyAt||heavy&&weapon>1)return
+  if(weapon>1&&!me.inventory[weapon]?.ammo||weapon<2&&me.stamina<(heavy?22:8))return
+  view.readyAt=now+1000*weapons[weapon].rate*(heavy?1.6:1)
+  view.swing={start:now/1000,weapon,heavy}
+}
 function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
   const driver=me?.vehicle
@@ -169,7 +198,7 @@ function controls(){
     crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
 function input(){
-  if(me&&ws?.readyState===1)send(controls())
+  if(me&&ws?.readyState===1)send(movement.send(controls(),performance.now()))
 }
 setInterval(input,1000/30)
 function resetInput(){keys.clear();view.aim=drag=false;input()}
@@ -182,6 +211,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Tab'||e.code==='Space'||e.code==='AltLeft'||e.code==='ControlLeft')e.preventDefault()
   if(e.repeat)return
   keys.add(e.code)
+  if(e.code==='KeyQ')windup(true)
   if(e.code==='Escape'){openSettings();return}
   if(e.code==='KeyI')copyInvite()
   if(e.code==='KeyE'){
@@ -208,7 +238,7 @@ canvas.onmousedown=e=>{
     drag=true
     try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}
   }
-  if(e.button===0)keys.add('fire')
+  if(e.button===0){keys.add('fire');windup()}
   if(e.button===2)view.aim=true
   input()
 }
@@ -235,23 +265,24 @@ function predict(dt,t){
     view.pitch=max(-1.18,min(.97,view.pitch+(+held('ArrowUp')-held('ArrowDown'))*dt*.94))
   }
   const v=state.vehicles.get(me.vehicle)
+  const oldX=view.pos.x,oldZ=view.pos.z
   if(v){
     if(t-latest>900)view.yaw+=Math.atan2(sin(v.yaw-view.yaw),cos(v.yaw-view.yaw))*(1-Math.exp(-4*dt))
-  }else if(me.hp&&!panel.open){
-    const c=controls()
-    const speed=c.crouch?2.2:c.aim?2.7:c.sprint&&me.stamina?7.5:4.5
-    const scale=dt*speed/max(1,hypot(c.x,c.z))
-    if(hypot(view.pos.x-me.x,view.pos.z-me.z)<.48)moveBody(view.pos,c.x*scale,c.z*scale,.34,c.crouch?1.25:1.75)
-  }
+  }else movement.frame(dt,controls(),me,state,t)
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)
-  ambience(me,v,t/1000,held('Space'),siren)
+  const pace=dt&&!v&&me.action!=='jump'?hypot(view.pos.x-oldX,view.pos.z-oldZ)/dt:0
+  ambience({hp:me.hp,speed:pace>.35?pace:0},v,t/1000,held('Space'),siren)
 }
 let last=performance.now()
 function frame(ms){
   const dt=min(.085,(ms-last)/1000);last=ms
   if(me)predict(dt,ms)
   scene.render(ms/1000,dt,state,me,view)
+  if(me&&view.joinedAt){
+    view.joinMs=Math.round(performance.now()-view.joinedAt)
+    view.joinedAt=null
+  }
   requestAnimationFrame(frame)
 }
 try{

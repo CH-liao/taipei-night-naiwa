@@ -20,7 +20,7 @@ const server=createServer(async(req,res)=>{
     res.setHeader('Content-Type','text/javascript')
     return res.end(script.outputFiles[0].contents)
   }
-  if(req.method==='POST'&&req.headers.origin===origin&&req.headers['x-capture']===token&&/^\/[a-z0-9-]{1,22}\.(jpg|webm)$/.test(req.url)){
+  if(req.method==='POST'&&req.headers.origin===origin&&req.headers['x-capture']===token&&/^\/[a-z0-9-]{1,22}\.(jpg|webm|pcm|csv)$/.test(req.url)){
     let size=0
     const data=[]
     for await(const chunk of req){

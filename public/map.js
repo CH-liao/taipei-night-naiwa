@@ -30,6 +30,11 @@ function wall(x, z, w, d, h, base = 0) {
 function block(x, z, w, d, h) {
   buildings.push(wall(x, z, w, d, h))
 }
+export const benches = [[24,-10.15],[61,-17],[-24,38],[-61,38],[-61,-41]].map(([x,z]) => {
+  wall(x, z, 2, .64, .42)
+  wall(x, z - .287, 2, .066, .425, .42)
+  return {x, y:.42, z, yaw:0}
+})
 for (const shop of shops) {
   const { x, z } = shop
   interiors[shop.id] = [
@@ -44,6 +49,17 @@ for (const shop of shops) {
 function loop(x, z, dx, dz = dx) {
   return [{x:x-dx,z:z+dz},{x:x+dx,z:z+dz},{x:x+dx,z:z-dz},{x:x-dx,z:z-dz}]
 }
+// The old tea warehouse opens onto the riverside road and the lane behind it.
+export const warehouse = {x:-31.5, z:-64.5, shell:[], crates:[]}
+for (const side of [-1,1]) {
+  const {x,z,shell,crates} = warehouse
+  shell.push(wall(x,z+side*5.35,11,.3,4.2))
+  for (const end of [-1,1]) {
+    shell.push(wall(x+end*5.35,z+side*3.8,.3,3.4,4.2))
+    crates.push(wall(x+end*2.74,z+side*3.27,2,2,end===side ? 1.8 : .9))
+  }
+}
+warehouse.shell.push(wall(warehouse.x,warehouse.z,11,11,.29,4.2))
 // Keep the busiest street first even in low-population rooms.
 for (const x of [24, -24, 72, -72]) {
   for (const z of [-24, 24, -72, 72]) {
@@ -64,13 +80,15 @@ for (const x of [24, -24, 72, -72]) {
     for (const side of [-1, 1]) {
       const cx = x + side * 7.5
       block(cx, z - 7.5, 11, 11, h + ((x + side * z + 192) % 7) * h / 6)
+      if (cx === warehouse.x && z + 7.5 === warehouse.z) continue
       if (!hasShop.some(s => Math.abs(s.x - cx) < 6)) {
         block(cx, z + 7.5, 11, 11, h + ((z - side * x + 192) % 9) * h / 8)
       }
     }
   }
 }
-routes.push(loop(0, 0, 50.8), loop(-24, 0, 69, 93).reverse())
+// The outer scooter circuit follows the waterfront north, then takes both ramps south.
+routes.push(loop(0, 0, 50.8), loop(-85.25, 0, 7.75, 93).reverse())
 for (const z of [-24, 24, -72, 72]) walks.push(loop(-61, z, 3, 15.7))
 
 export const parked = [

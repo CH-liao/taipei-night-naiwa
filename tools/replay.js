@@ -1,6 +1,10 @@
 import {World} from '../sim.js'
 import {createView} from '../public/view.js'
 import {groups} from '../public/sync.js'
+import {capturePoses} from './poses.js'
+import {track,checkSounds} from './mix.js'
+import {sound,ambience} from '../public/sfx.js'
+import {shotCue,contactPoint} from '../public/feedback.js'
 const canvas=document.querySelector('canvas'),text=document.querySelector('output')
 const view=createView(canvas,{quality:'mid',steady:true,recordSize:[1280,720]})
 const world=new World(),p=world.add('p1','甲')
@@ -22,7 +26,7 @@ const state={}
 for(const k of groups) state[k]=new Map()
 const byRole=role=>world.npcs.find(n=>n.role===role)
 function show(pic){
-  view.render(world.time,1/30,state,p,{pos:p,yaw:p.yaw,pitch:-.09,photo:pic})
+  view.render(world.time,1/30,state,p,{pos:p,yaw:p.yaw,pitch:-.09,photo:pic,audioTime:world.time})
 }
 function take(key,pic){if(!saved.has(key)){show(pic);photo(key)}}
 let movie,parts=[]
@@ -31,6 +35,7 @@ if(typeof MediaRecorder!=='undefined'&&canvas.captureStream){
   movie.ondataavailable=e=>parts.push(e.data)
 }
 async function run(){
+  const renderAudio=track(18.5)
   for(let tick=0;tick<555;tick++){
     const time=tick/30
     if(tick===50)world.input(p.id,{yaw:Math.PI,jump:true})
@@ -40,15 +45,27 @@ async function run(){
     world.step(1/30)
     const frame=world.snapshot()
     for(const k of groups)state[k]=new Map(frame[k].map(a=>[a.id,a]))
-    for(const e of frame.events)if(e.type==='shot')view.effect(e,p)
+    for(const e of frame.events){
+      if(e.type==='shot'){
+        view.effect(e,p)
+        const cue=shotCue(e)
+        if(cue)sound(cue.sound,1,time)
+      }
+      if(e.type==='hit'){
+        const point=contactPoint(e,frame.events)
+        if(point)view.effect(point,p)
+        sound(e.hp?'hit':'down',1,time)
+      }
+    }
+    ambience(p,null,time,false,0,time)
     const ped=byRole('ped'),clerk=byRole('clerk'),cop=byRole('cop')
     const driver=byRole('driver'),rider=byRole('rider')
     const scene={from:[14,1.86,-5.6],at:[16,1,-10]}
     const wide={from:[4,3.6,-4.3],at:[15,1,-9]}
     const front=camera(ped,.15,1.88,1.18,.88)
     const patrol=world.vehicles.find(v=>v.siren&&v.seats[0])
-    const shot=time<1.8?front:time<3.75?camera(ped,.36,1.95):time<6.2?null:time<8?camera(clerk,1.12,2,1.6,.54):
-      time<10.5?camera(driver,.51,3.87,1.1,.58):time<12.7?camera(rider,-.52,3,1,.58):time<15&&patrol?camera(patrol,.5,5,1.9,1):time<16?wide:scene
+    const shot=time<1.8?front:time<3.75?camera(ped,.36,1.95):time<5.22?null:time<5.8?camera(clerk,.14,1.74,1.4,1.06):time<8?camera(clerk,1.12,2,1.6,.54):
+      time<10.5?camera(driver,.51,3.87,1.1,.58):time<12.7?camera(rider,-.52,3,1,.58):time<15?camera(cop,.14,2.64,1.12):time<16?wide:scene
     if(tick===22){
       for(const [role,key] of [['clerk','market'],['dealer','dealer'],['cop','cop'],['driver','driver'],['passenger','passenger'],['rider','bike'],['swat','swat']]){
         const a=byRole(role)
@@ -81,6 +98,24 @@ async function run(){
     movie.stop();await done
     jobs.push(write('street.webm',new Blob(parts,{type:'video/webm'})))
   }
+  await write('street.pcm',await renderAudio())
+  await checkSounds(write)
+  const otherWorld=new World()
+  otherWorld.add('p1','甲')
+  await capturePoses(otherWorld,view,photo)
+  // Exercise the real dispatch threshold in its own fixture, leaving the quiet street replay intact.
+  const chase=new World(),shooter=chase.add('p1','甲')
+  chase.give(shooter,3)
+  for(let i=0;i<460;i++){
+    chase.input(shooter.id,{aim:true,fire:i<=326,yaw:Math.PI,pitch:i<16?-.09:1.3})
+    chase.step(1/30)
+  }
+  const car=chase.vehicles.find(v=>v.siren&&v.speed>0)
+  if(!car)throw Error('No responding patrol')
+  const scene=chase.snapshot()
+  for(const k of groups)state[k]=new Map(scene[k].map(a=>[a.id,a]))
+  view.render(250,2,state,shooter,{pos:shooter,yaw:0,pitch:0,photo:camera(car,.6,5.5,2.13,.92)})
+  photo('chase')
   await Promise.all(jobs)
   text.value='完成　'+saved.size+' 張　·　'+(movie?'已錄影':'無錄影')
 }

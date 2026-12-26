@@ -63,10 +63,12 @@ export function store(shop,act){
   const stock=food?['food','drink','med']:[1,2,3,4,5,6,7,'ammo','armor']
   dialog(food?'蛙好便利店':'夜線軍需',stock.map(i=>{
     const v=weapons[i]??supplies[i]
-    return '<button class="listing">'+v.name+'<b>＄'+v.price+'</b></button>'
+    const info=weapons[i]?'威力 '+v.damage+(v.clip?'　彈匣 '+v.clip:'　近戰'):{armor:'補充護甲',med:'恢復生命',food:'恢復生命',drink:'補充體力',ammo:'補充當前武器'}[i]
+    return '<button class="listing">'+v.name+'<small>'+info+'</small><b>＄'+v.price+'</b></button>'
   }).join('')+'<button class="danger" id="rob" '+(shop.cooldown?'disabled':'')+'>'+(shop.cooldown?'警戒中 · '+Math.ceil(shop.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒')+'</button>')
   content.querySelectorAll('.listing').forEach((el,i)=>el.onclick=()=>{act('buy',stock[i]);panel.close()})
   $('rob').onclick=()=>{act('rob');panel.close()}
+  $('rob').dataset.shop=shop.id
 }
 export function arsenal(me,act){
   dialog('隨身武器',weapons.map((w,i)=>'<button class="listing weapon">'+(i+1)+'　'+w.name+'<b></b></button>').join(''))
@@ -127,6 +129,7 @@ export function hud(me,state,room){
   $('district').textContent=district(me.x,me.z)+'　'+me.hp+' HP'
   $('money').textContent='＄'+me.money.toLocaleString('en-US')
   $('wanted').textContent='★'.repeat(me.wanted)+'☆'.repeat(5-me.wanted)
+  $('dispatch').textContent=me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':me.wanted?'僅記錄　未出警':''
   $('invite').textContent=(room.host===me.id?'♛ ':'')+room.code+' · '+room.online.length+'/8　邀請'
   $('ping').textContent=room.ping==null?'連線中':room.ping+' ms'
   $('kit').innerHTML=car?'<b>'+Math.round(Math.abs(car.speed)*3.6)+'</b> km/h<br>車況 '+Math.ceil(car.hp/vehicleStats[car.kind].hp*100)+'%':
@@ -142,5 +145,16 @@ export function hud(me,state,room){
   $('prompt').textContent=!me.hp?'':car?'F　下車':hint
   map($('mini'),state,me,false)
   if(panel.open&&$('map'))map($('map'),state,me,true)
-  if(panel.open)syncArsenal(me)
+  if(panel.open){
+    syncArsenal(me)
+    const rob=$('rob')
+    if(rob){
+      const s=state.shops.get(rob.dataset.shop)
+      if(!me.hp||!s||s!==shop||car||!state.npcs.get(s.clerk)?.hp||s.robber)panel.close()
+      else{
+        rob.disabled=s.cooldown>0
+        rob.textContent=rob.disabled?'警戒中 · '+Math.ceil(s.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒'
+      }
+    }
+  }
 }

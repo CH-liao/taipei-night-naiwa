@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {stride} from './motion.js'
 const mats=new Map(),block=new T.BoxGeometry(),round=new T.SphereGeometry(.5,14,10),tube=new T.CylinderGeometry(.47,.51,1,12)
 function part(parent,geo,c,x,y,z,w,h,d){
   if(!mats.has(c))mats.set(c,new T.MeshStandardMaterial({color:c,roughness:.78}))
@@ -73,25 +74,29 @@ export function person(p){
     part(elbow,round,skin,0,-.288,0,.123,.165,.142)
     limbs.push({d,leg,knee,arm,elbow})
   }
+  const step=stride()
   let held,index
-  root.userData.update=s=>{
-    const vehicle=!!s.vehicle,run=s.speed>5,move=s.speed&&!vehicle,dead=!s.hp,age=s.age
-    const gait=move?Math.sin(age*(run?15:10)):0
+  root.userData.update=(s,t,dt)=>{
+    const vehicle=!!s.vehicle,run=s.speed>5,dead=!s.hp,age=s.age
+    const gait=step(root.position,dt,!vehicle&&!dead&&s.action!=='jump')
     const attack=s.action==='punch'||s.action==='heavy'
-    const strike=attack?Math.sin(Math.PI*Math.min(age/.32,1)):0
-    const armed=s.weapon>1||s.aim
+    const heavy=s.action==='heavy',baton=s.weapon===1
+    const strike=attack?Math.sin(Math.PI*Math.min(age/(heavy?.28:baton?.25:.22),1)):0
+    const armed=!attack&&(s.weapon>1||s.aim)
+    const recoil=s.action==='shoot'?Math.exp(-18*age):0
     const duck=s.crouch||s.action==='dodge'
     const fall=dead?Math.min(1,age*2.9):0
     body.position.y=.85-(vehicle?.51:duck?.35:0)+Math.abs(gait)*.035-fall*.64
     body.rotation.x=-fall*1.57
-    upper.rotation.x=(run?.16:duck?.26:0)-.45*s.hit
-    upper.rotation.z=-gait*.047+strike*.19
+    upper.rotation.x=(run?.16:duck?.26:0)-.68*s.hit-.17*recoil+strike*(heavy?.38:.16)
+    upper.rotation.y=strike*(baton?1.05:.55)-Math.sin(s.impact-s.yaw)*s.hit*.75
+    upper.rotation.z=-gait*.047+strike*(heavy?.36:.19)
     head.rotation.x=-s.pitch*.58
     for(const {d,arm,elbow,leg,knee} of limbs){
       leg.rotation.x=vehicle?-1.46:duck?-1.05+gait*d*.36:gait*d*.68
       knee.rotation.x=vehicle?1.37:duck?1.68:Math.max(0,-gait*d)*.76
-      arm.rotation.x=vehicle?-1.12:armed?-1.25-s.pitch:attack&&d<0?-.7-strike*.97:-gait*d*.65
-      arm.rotation.z=d*(armed?-.22:.092)
+      arm.rotation.x=vehicle?-1.12:armed?-1.25-s.pitch-recoil*.21:attack&&d<0?-.7-strike*(baton?1.55:.97):-gait*d*.65
+      arm.rotation.z=d*(armed?-.22:attack&&baton?.7-strike*1.04:.092)
       elbow.rotation.x=vehicle?-.32:armed?s.reload?-1.52:-.53:attack?-.96+strike*.92:run?-.95:-.24
       if(d===-1){
         if(index!==s.weapon){
@@ -99,7 +104,7 @@ export function person(p){
           index=s.weapon;held=objectModel(index);elbow.add(held);held.position.y=-.28
         }
         held.visible=!vehicle&&!dead
-        held.rotation.x=armed?Math.PI/2:1.17
+        held.rotation.x=armed?Math.PI/2:attack?2.4-strike*.35:1.17
       }
     }
   }

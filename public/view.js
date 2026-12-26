@@ -4,6 +4,7 @@ import {makeCar} from './cars.js'
 import {makeFrog} from './frog.js'
 import {person,objectModel} from './people.js'
 import {sound} from './sfx.js'
+import {shotCue,reaction} from './feedback.js'
 import {seatPose,traceWall,traceActor,traceCar,eyeHeight,vehicleStats,cameraLimit,rollLift} from './rules.js'
 import {ground} from './map.js'
 
@@ -77,7 +78,8 @@ export function createView(canvas,options){
   scene.add(world,menu)
   const models=new Map(),sparks=[]
   const target=document.querySelector('#target'),stats=document.querySelector('#stats')
-  let frames=0,stamp=0,kick=0,start=performance.now()/1000
+  let frames=0,stamp=0,kick=0,start=performance.now()/1000,range=0,firstFrame
+  const frameTimes=[]
   function resize(){
     const factor={low:.69,mid:1,high:1.5}[options.quality]
     const [w,h]=options.recordSize??[innerWidth,innerHeight]
@@ -114,10 +116,22 @@ export function createView(canvas,options){
     }
   }
   const flash=new T.MeshBasicMaterial({color:0xffbe45}),sphere=new T.SphereGeometry(1,10,8),beam=new T.BoxGeometry()
+  const flare=new T.MeshBasicMaterial({color:0xfff3bf})
   function effect(e,me){
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(dist>65)return
-    if(e.type==='shot'&&e.id===me.id&&e.weapon>=2)kick=.035
+    if(e.type==='impact'){
+      for(let i=0;i<(e.down?10:6);i++){
+        const mesh=new T.Mesh(beam,i%2?flash:flare)
+        mesh.position.copy(e)
+        const angle=i*2.4,v=vec(cos(angle),sin(angle)+.26,sin(i*3.7)).normalize().multiplyScalar(e.melee?1.48:2.3)
+        mesh.lookAt(mesh.position.clone().add(v))
+        mesh.scale.set(.018,.018,.105)
+        world.add(mesh);sparks.push({mesh,v,life:e.down?.23:.15})
+      }
+      return
+    }
+    if(e.type==='shot'&&e.id===me.id)kick=shotCue(e)?.kick??kick
     if(e.type==='shot'&&(e.weapon<2||e.weapon===7))return
     const blast=e.type==='boom'
     const mesh=new T.Mesh(blast?sphere:beam,flash)
@@ -135,6 +149,7 @@ export function createView(canvas,options){
     menu.visible=!me;world.visible=!!me
     let fov=55
     if(!me){
+      range=0
       menu.userData.update(t-start,dt)
       const wide=min(1,camera.aspect/1.45)
       camera.position.set(10+.12*sin(t*.25),1.16,-4.85+(1-wide)*1.55)
@@ -151,7 +166,8 @@ export function createView(canvas,options){
       else offset.add(vec(-cos(yaw)*.61,.24,sin(yaw)*.61))
       const len=offset.length()
       offset.normalize()
-      const range=max(.05,min(len,cameraLimit(o,offset,state.vehicles.values(),me.vehicle)-.19))
+      const limit=max(.05,min(len,cameraLimit(o,offset,state.vehicles.values(),me.vehicle)-.19))
+      range=range&&limit>range?range+(limit-range)*(1-Math.exp(-13*dt)):limit
       camera.position.copy(o).addScaledVector(offset,range)
       let focus=min(aim&&me.weapon===6?172:60,traceWall(o,d)),aimed
       if(!seated){
@@ -168,6 +184,7 @@ export function createView(canvas,options){
       camera.updateMatrixWorld()
       kick*=Math.exp(-17*dt)
       const smooth=1-Math.exp(-19*dt)
+      const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
       for(const key of ['vehicles','npcs','players','items','projectiles']){
         for(const a of state[key].values()){
           const dist=view.photo?hypot(a.x-view.photo.from[0],a.z-view.photo.from[2]):hypot(a.x-camera.position.x,a.z-camera.position.z)
@@ -214,9 +231,21 @@ export function createView(canvas,options){
           }
           if(entry&&action!==a.action){
             entry.action=a.action
-            if(a.role&&dist<10&&['laugh','point','angry','scared'].includes(a.action))sound(a.action==='point'?'laugh':a.action,.75-dist*.068)
+            if(a.role&&dist<10&&reaction[a.action])sound(reaction[a.action],.75-dist*.068,view.audioTime)
           }
-          if(m.visible)m.userData.update?.(a,t,dt,dist)
+          if(m.visible){
+            let pose=a.action&&elapsed?{...a,age:a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
+            const swing=self&&view.swing
+            if(swing&&a.hp&&!seated&&swing.weapon===a.weapon){
+              const age=max(0,t-swing.start)
+              if(age<.48&&!a.hit&&!(swing.confirmed&&a.age<.08&&age>.18&&a.action==='shoot')){
+                if(a.action==='punch'||a.action==='heavy'||a.action==='shoot')swing.confirmed=true
+                pose={...pose,action:a.weapon>1?'shoot':swing.heavy?'heavy':'punch',age}
+              }else view.swing=null
+            }
+            const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):-1
+            m.userData.update?.(pose,t,dt,dist,entering)
+          }
         }
       }
       prune(state)
@@ -224,6 +253,10 @@ export function createView(canvas,options){
     for(let i=sparks.length-1;i>=0;i--){
       const s=sparks[i]
       if(s.blast)s.mesh.scale.setScalar(2*sin(s.life/.3*PI))
+      if(s.v){
+        s.mesh.position.addScaledVector(s.v,dt);s.v.y-=5*dt
+        s.mesh.scale.z=max(.005,s.life*.7)
+      }
       if((s.life-=dt)<0){world.remove(s.mesh);sparks.splice(i,1)}
     }
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
@@ -233,11 +266,22 @@ export function createView(canvas,options){
     }
     animateCity(t,camera)
     renderer.render(scene,camera)
+    firstFrame??=Math.round(performance.now())
     stats.hidden=!options.stats
     frames++
+    if(options.stats)frameTimes.push(dt*1000)
     if(t-stamp>=1){
       const {calls,triangles}=renderer.info.render
-      stats.textContent=Math.round(frames/(t-stamp))+' FPS · '+calls+' calls · '+triangles+' triangles\n'+renderer.info.memory.geometries+' geometries · '+renderer.info.memory.textures+' textures'
+      if(options.stats){
+        frameTimes.sort((a,b)=>a-b)
+        const heap=performance.memory?.usedJSHeapSize
+        stats.textContent=Math.round(frames/(t-stamp))+' FPS · p95 '+frameTimes[Math.floor(frameTimes.length*.95)].toFixed(1)+' ms\n'+
+          calls+' calls · '+triangles+' triangles\n'+renderer.info.memory.geometries+' geometries · '+renderer.info.memory.textures+' textures'+
+          (heap?'\nJS heap ≈ '+(heap/1048576).toFixed(1)+' MiB':'')+
+          '\n首頁首幀 '+firstFrame+' ms'+(me&&view.joinMs?' · 進房 '+view.joinMs+' ms':'')+
+          '\n'+(document.fullscreenElement?'全螢幕':'視窗模式')
+      }
+      frameTimes.length=0
       frames=0;stamp=t
     }
   }
