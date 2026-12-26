@@ -79,7 +79,7 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
   a.speed = 0
   if (!stun && (dodge || input.x || input.z)) {
     const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(input)
-    const speed = dodge ? 10 : a.crouch ? 2.2 : a.aim ? 2.7 : sprint ? 7.5 : 4.5
+    const speed = dodge ? 10 : a.crouch ? 2.2 : a.aim ? (a.weapon===3?3.25:2.7) : sprint ? 7.5 : 4.5
     const ox = a.x, oz = a.z
     walkBody(a, x * speed * dt, z * speed * dt, actors, vehicles, null, changes)
     const moved = hypot(a.x - ox, a.z - oz)

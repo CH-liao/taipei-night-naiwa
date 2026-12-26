@@ -8,6 +8,8 @@ import { crossing } from './public/obstacles.js'
 import { land, limitCeiling, movePlayer, supportHeight, walkAxes } from './public/locomotion.js'
 import { strikePeak } from './public/feedback.js'
 import { frogBelly } from './public/shape.js'
+import { pvpDamage,mitigate } from './public/balance.js'
+import { advanceStride } from './public/stance.js'
 import { safeExitSpeed, emptyDamage, repairCost } from './public/rules.js'
 import { chassis, drive, resetDrive, velocity, carsTouch, blockedByWall, impact } from './public/driving.js'
 import { signalAt, cityTime, vendors, businessOpen } from './public/urban.js'
@@ -95,6 +97,16 @@ function action(a, name, restart = false) {
   }
 }
 
+const professions={ped:'路人',driver:'駕駛',passenger:'乘客',clerk:'店員',dealer:'店員',vendor:'攤販',cop:'巡警',swat:'特勤',rider:'騎士'}
+function identity(a) {
+  if (!a) return '環境'
+  if (a.role) return '奶蛙'+(a.garageShop?'車行店員':professions[a.role]??'市民')
+  return a.name+(a.number?' #'+a.number:'')
+}
+const separation=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+const torso=part=>part==='chest'||part==='belly'
+const priority={head:4,neck:3,chest:2,belly:1}
+
 function actor(id, pos, role, variant) {
   const a = {
     id, role, variant, x: pos.x, y: ground(pos.x, pos.z), z: pos.z, yaw: pos.yaw ?? 0,
@@ -135,6 +147,7 @@ export class World {
   poles = new Map()
   debris = new Map()
   events = []
+  eventSeq = 0
   hazards = []
   nextId = 0
   time = 0
@@ -253,7 +266,7 @@ export class World {
     const pos = this.entrySpot()
     const p = actor(id, pos ?? spawn)
     Object.assign(p, {
-      name, armor: 0, stamina: 100, money: 1_000_000, wanted: 0, weapon: 0, inventory: starterInventory(),
+      name, armor: 0, helmet:0, death:null, stamina: 100, money: 1_000_000, wanted: 0, weapon: 0, inventory: starterInventory(),
       protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0,
       airborne: false, vy: 0, garage: [], mods: {}, primed: false, charge: 0,
       waitingSpawn: false, swimming: false, parachute: false, rescue: 0,
@@ -292,8 +305,8 @@ export class World {
     if (this.actors) this.actors = this.actors.filter(a => a !== p)
     // The room owns shots after release, including their original attribution.
     // Disconnect only cancels an uncommitted throw or wind-up.
-    // Pending hit effects need a victim in the same snapshot.
-    this.events = this.events.filter(e => e.id !== id || (e.type !== 'hit' && e.type !== 'kill'))
+    // Impact effects need a visible actor. Kill messages have self-contained names.
+    this.events = this.events.filter(e => e.id !== id || e.type !== 'hit')
     if (p.hp && !p.bail) action(p, 'idle')
     Object.assign(p, { speed: 0, protect: 0, aim: false, crouch: false, combo: 0, ack: 0,
       exitConfirm: 0, threat: 0, lockedBy: null, lockProgress: 0 })
@@ -537,7 +550,7 @@ export class World {
         const gun = Number.isInteger(value) && value > 0 && value < weapons.length
         const consumable = typeof value === 'string' && Object.hasOwn(supplies, value)
         if (!gun && !consumable) return
-        if (s.type !== ((gun || value === 'armor' || value === 'ammo') ? 'arms' : 'food')) return
+        if (s.type !== ((gun || value === 'armor' || value === 'helmet' || value === 'ammo') ? 'arms' : 'food')) return
         const product = gun ? weapons[value] : supplies[value]
         const offer = gun && isThrowable(value) ? throwOffer(p, value) : null
         const refill = value === 'ammo' ? ammoOffer(p) : null
@@ -707,7 +720,7 @@ export class World {
       p.inventory[p.weapon].reserve += ammoOffer(p).count
     } else {
       const field = supplyField(key)
-      p[field] = min(100, p[field] + (key === 'food' ? 30 : 100))
+      p[field] = min(key==='helmet'?50:100, p[field] + (key === 'food' ? 30 : 100))
     }
     return true
   }
@@ -1102,7 +1115,7 @@ export class World {
     m.fear = max(m.fear, 3.9 + (n.variant % 5) * .47)
   }
 
-  hurt(a, damage, by, impact, contact) {
+  hurt(a, damage, by, impact, contact, zones) {
     if (a._.offlineSince !== undefined) return
     const melee = contact?.weapon < 2
     if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
@@ -1113,16 +1126,28 @@ export class World {
       a._.counter = .65
       a.stamina -= 10
     }
-    damage = Math.ceil(damage)
-    const absorbed = min(a.armor || 0, damage)
-    if (absorbed) a.armor -= absorbed
-    const lost = min(a.hp, damage - absorbed)
+    const part=contact?.part
+    const direct=!a.role && contact?.weapon<7
+    const protection=direct ? mitigate(a,damage,
+      zones?.head??(part==='head'?damage:0),zones?.torso??(torso(part)?damage:0)) : null
+    const {absorbed=0,helmetLoss=0,vestLoss=0}=protection??{}
+    damage=protection?.damage??Math.ceil(damage)
+    if(helmetLoss)a.helmet-=helmetLoss
+    if(vestLoss)a.armor-=vestLoss
+    const lost = min(a.hp, damage)
+    if(!lost&&!absorbed)return
+    // Weak keys keep departed people out of the room's combat history.
+    if(by&&by!==a){
+      const taken=a._.taken??=new WeakMap()
+      taken.set(by,(taken.get(by)??0)+lost)
+    }
     a.hp -= lost
     a.hit = .36
     a.impact = impact
     a.hitPart = contact?.part ?? 'body'
     a.blockedHit = !!guard
-    this.events.push({ type: 'hit', id: a.id, by: by?.id, damage: lost, absorbed, hp: a.hp,
+    this.events.push({ type: 'hit', seq:++this.eventSeq, id: a.id, by: by?.id, damage: lost, absorbed, hp: a.hp,
+      vestLoss,helmetLoss,vestBroken:!!vestLoss&&!a.armor,helmetBroken:!!helmetLoss&&!a.helmet,
       impact, guard: !!guard, counter: false, combo: 0, ...contact })
     if (by !== a && by && !by.role) {
       if (!by._.crimeDelay || !a.hp || cop(a)) this.crime(by, cop(a) ? 2 : 1)
@@ -1137,6 +1162,28 @@ export class World {
       }
       if (!a._.swing) action(a, 'hurt', true)
       return
+    }
+    const enemy=by&&by!==a
+    const report={type:'kill',seq:++this.eventSeq,id:a.id,by:by?.id,source:by?.name,attacker:identity(by),
+      victim:identity(a),weapon:contact?.weapon??contact?.blast,cause:contact?.cause,part:part??'body',
+      distance:enemy?Math.round((contact?.distance??separation(a,by))*10)/10:0,
+      taken:enemy?a._.taken.get(by):lost,dealt:enemy?by._.taken?.get(a)??0:0,
+      killerHp:enemy?by.hp:null,streak:0}
+    if(!a.role){
+      a.death=report
+      a._.streak=0
+      if(enemy&&!by.role){
+        if(by.hp&&by._.offlineSince===undefined){
+          by._.streak=this.time-by._.lastKill<=5?by._.streak+1:1
+          by._.lastKill=this.time
+          report.streak=by._.streak
+        }
+        // A previously launched projectile can finish a trade in the same broadcast.
+        if(by.death?.by===a.id&&this.events.includes(by.death)){
+          by.death.killerHp=0
+          by.death.dealt=report.taken
+        }
+      }
     }
     if (a.vehicle) this.leave(a)
     if (a.action === 'chair') this.unseat(a)
@@ -1155,7 +1202,7 @@ export class World {
       a.rescue = 0
     }
     action(a, 'dead')
-    this.events.push({ type: 'kill', id: a.id, by: by?.id, source: by?.name, weapon: contact?.weapon ?? contact?.blast, cause: contact?.cause, part: contact?.part })
+    this.events.push(report)
   }
 
   dent(v, damage, by, point) {
@@ -1216,15 +1263,18 @@ export class World {
 
   // Only confirmed direct player strikes pass through this rule. Explosions,
   // falling, collisions and police return fire retain their own damage.
-  directDamage(target, part, base, melee=false) {
+  directDamage(target,part,k,metres) {
+    if (!target.role&&!target.seats) return pvpDamage(k,part,metres)
+    const base=weapons[k].damage
     if (target.role && (part==='head' || part==='chest')) return max(target.hp,base)
-    if (part==='head') return base*2.5
-    if (!melee && (part==='leg' || part==='arm')) return base*.8
+    if (k>=2 && (part==='leg' || part==='arm')) return base*.8
     return base
   }
 
   attack(p, i) {
+    if(!p.hp||p.vehicle||p.bail||p._.offlineSince!==undefined)return
     const k = p.weapon, w = weapons[k], mag = p.inventory[k]
+    if(!w||!mag)return
     const melee = k < 2
     // A queued melee press can outlive the equipped weapon.
     if (!melee && !i.fire) return
@@ -1269,27 +1319,32 @@ export class World {
     }
     const hits = new Map()
     const count = k === 4 ? 7 : 1
+    const rays=this.lag?.prepare(this,p)??this
     for (let j = 0; j < count; j++) {
       const spread = p.aim && !j ? 0 : w.spread
       const yaw = p.yaw + (Math.random() - .5) * spread, pitch = p.pitch + (Math.random() - .5) * spread
-      const { target, part, end, post } = this.trace(p, origin, direction(yaw, pitch), w.range)
+      const { target, part, end, post } = rays.trace(p, origin, direction(yaw, pitch), w.range)
       this.shot(p, k, origin, end, target, !j, false, undefined, undefined, post, part)
       if (target) {
         // A later pellet can be the vital hit. Keep its actual point and
         // direction, apply armour once and produce one hit/kill per victim.
-        const prior=hits.get(target)
-        const priority=part==='head'?2:part==='chest'?1:0
-        const damage=(prior?.damage??0)+this.directDamage(target,part,w.damage)
-        if (!prior || priority>prior.priority)
-          hits.set(target, { damage, point: end, impact: wrap(yaw), part, priority })
-        else prior.damage=damage
+        const metres=separation(origin,end)
+        const hit=hits.get(target)??{damage:0,head:0,torso:0}
+        const value=this.directDamage(target,part,k,metres)
+        hit.damage+=value
+        if(part==='head')hit.head+=value
+        if(torso(part))hit.torso+=value
+        if(!hit.point||(priority[part]??0)>(priority[hit.part]??0))
+          Object.assign(hit,{point:end,impact:wrap(yaw),part,distance:metres})
+        hits.set(target,hit)
       }
     }
     let injured = false
-    for (const [target, {damage, point, impact, part}] of hits) {
+    for (const [target, hit] of hits) {
+      const {damage,point,impact,part,distance}=hit
       if (target.seats) this.dent(target, damage, p, point)
       else if (target.hp && !target.protect) {
-        this.hurt(target, damage, p, impact, { weapon: k, point, part })
+        this.hurt(target, damage, p, impact, { weapon: k, point, part, distance },hit)
         injured = true
       }
     }
@@ -1322,14 +1377,14 @@ export class World {
         // tracing the whole ray against the sill, pillars and window.
         const d=distance(p,a), shoulder=vehicleStats[a.kind]?.performance ? .73 : .69
         dir=direction(angle(p,a),atan2(a.y+shoulder-origin.y,max(.1,d-.2)))
-      } else dir = a ? direction(angle(p, a), atan2(a.y + .79 - origin.y, distance(p, a))) : direction(yaw, -.25)
+      } else dir = a ? direction(angle(p,a),atan2(a.y+(a.crouch?.79:1.2)-origin.y,distance(p,a))) : direction(yaw,-.25)
     }
     const { target, end, part, post } = this.trace(p, origin, dir, contactRange(weapon))
     this.shot(p, weapon, origin, end, target?._.dodge ? null : target, true, heavy, undefined, s, post,
       target?._.dodge ? undefined : part)
-    const strength = w.damage * (counter ? 2 : heavy ? 1.8 : combo === 2 ? 1.5 : 1)
-    if (target?.seats) this.dent(target, strength, p, end)
-    else if (target) this.hurt(target, this.directDamage(target,part,strength,true), p, atan2(dir.x, dir.z),
+    const strength = counter ? 2 : heavy ? 1.8 : combo===2&&(target?.role||target?.seats) ? 1.5 : 1
+    if (target?.seats) this.dent(target, w.damage*strength, p, end)
+    else if (target) this.hurt(target, this.directDamage(target,part,weapon,separation(origin,end))*strength, p, atan2(dir.x, dir.z),
       { weapon, point: end, heavy, counter, combo, strike, part })
     this.witnesses(p)
   }
@@ -2087,7 +2142,7 @@ export class World {
     const origin = eyes(n, 1.13)
     const pitch = atan2(wanted.y + (wanted.crouch ? .65 : .98) - origin.y, d)
     const dir = direction(heading + sin(m.shots * 13) * .027, pitch)
-    const { target, end } = this.trace(n, origin, dir, 35)
+    const { target, end, part } = this.trace(n, origin, dir, 35)
     if (target && target !== wanted && target.id !== wanted.vehicle) {
       this.moveNpc(n, heading + PI / 2, 1.8, dt, 'sidestep')
       return true
@@ -2095,13 +2150,13 @@ export class World {
     if (target === wanted && !wanted.vehicle && d < 1.7) {
       action(n, 'punch', true)
       this.shot(n, 0, origin, end, target)
-      this.hurt(wanted, n.role === 'swat' ? 16 : 10, n, atan2(dir.x, dir.z), { weapon: 0, point: end, heavy: false })
+      this.hurt(wanted, n.role === 'swat' ? 16 : 10, n, atan2(dir.x, dir.z), { weapon: 0, point: end, part, heavy: false })
       m.cooldown = .85
       return true
     }
     action(n, 'shoot', true)
     this.shot(n, 2, origin, end, target)
-    if (target === wanted) this.hurt(wanted, n.role === 'swat' ? 12 : 7, n, atan2(dir.x, dir.z), { weapon: 2, point: end })
+    if (target === wanted) this.hurt(wanted, n.role === 'swat' ? 12 : 7, n, atan2(dir.x, dir.z), { weapon: 2, point: end, part })
     else if (target?.seats && wanted.vehicle === target.id) this.dent(target, 14, n)
     m.shots = (m.shots + 1) % 6
     m.cooldown = !m.shots ? 1.8 : n.role === 'swat' ? .68 : 1.18
@@ -2906,11 +2961,14 @@ export class World {
     if (!a.role) {
       Object.assign(a, { protect: 3, stamina: 100, aim: false, crouch: false, airborne: false, vy: 0,
         swimming: false, parachute: false, rescue: 0, waitingSpawn: false })
-      if (!m.waitingHP) a.armor = 0
+      if (!m.waitingHP) a.armor = a.helmet = 0
+      a.death=null
       Object.assign(m, { stun: 0, dodge: 0, jump: false })
     }
     Object.assign(a, { x: pos.x, y: pos.y, z: pos.z, yaw: pos.yaw || 0, hp: m.waitingHP || health(a), hit: 0, speed: 0, respawn: 0 })
     delete m.waitingHP
+    delete m.taken
+    for(const other of this.actors??[])other._.taken?.delete(a)
     Object.assign(m, { fear: 0, wait: 0, cooldown: 0, next: pos.next ?? 0, turn: 0 })
     if (a.role) this.resetNpc(a)
     if (pos.car) return this.board(a,pos.car,m.seat)
@@ -2941,7 +2999,7 @@ export class World {
         a.respawn = down(a.respawn, dt)
         if (!a.respawn) this.revive(a)
       } else if (a.role) this.npcStep(a, dt)
-      else this.playerStep(a, dt)
+      else {this.playerStep(a,dt);advanceStride(a,dt)}
     }
     this.mobile = null
     for (let i = 0; i < this.vehicles.length; i++) {

@@ -1,0 +1,120 @@
+import { randomBytes } from 'node:crypto'
+import { traceScene } from './public/rules.js'
+import { stepSeconds, ticksPerPacket } from './public/sync.js'
+
+const packet = stepSeconds * ticksPerPacket
+export const maxRewind = .25
+const maxFrames = Math.ceil(maxRewind / packet) + 2
+
+// A browser automatically echoes a WS control ping. Never use timestamps or
+// target IDs from gameplay messages. A reply can satisfy one challenge only.
+export class LatencyProbe {
+  samples = []
+  lastReply = performance.now()
+  ping(now = performance.now()) {
+    this.sent = now
+    return this.challenge = randomBytes(12)
+  }
+  pong(data, now = performance.now()) {
+    if (!this.challenge?.equals(data) || now < this.sent) return false
+    this.challenge = null
+    this.lastReply = now
+    this.samples.push((now - this.sent) / 1000)
+    if (this.samples.length > 5) this.samples.shift()
+    // A single delayed reply must not buy a larger rewind window.
+    const sorted = this.samples.slice().sort((a,b) => a-b)
+    this.rtt = sorted[(sorted.length-1) >> 1]
+    return true
+  }
+}
+
+// The client renders other bodies one packet behind delivery. A shot takes
+// another trip to the server and on average half a step to be processed.
+export function rewindSeconds(rtt) {
+  if (!Number.isFinite(rtt) || rtt < 0) return 0
+  return Math.min(maxRewind, rtt + packet + stepSeconds/2)
+}
+
+const wrap = x => Math.atan2(Math.sin(x), Math.cos(x))
+const bodyFields = ['pitch','vy','speed','steer','braking','age','hit','look']
+const carFields = ['pitch','bank','speed','accel','spin','pitchRoad','rollRoad','door0','door1']
+function between(a, b, k) {
+  const near = k < .5 ? a : b
+  // Never invent a body crossing a teleport, a seat change, or a new life.
+  if (!a || !b || !a.hp || !b.hp || a.vehicle !== b.vehicle || a.kind !== b.kind ||
+      a.seat !== b.seat || a.roll || b.roll ||
+      Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z) > 1+(a.seats||a.vehicle?80:30)*packet) return near
+  const pose = { ...near, x:a.x+(b.x-a.x)*k, y:a.y+(b.y-a.y)*k, z:a.z+(b.z-a.z)*k,
+    yaw:a.yaw+wrap(b.yaw-a.yaw)*k }
+  for (const name of a.seats ? carFields : bodyFields) {
+    if (name==='age' && (a.action !== b.action || a.age>b.age)) continue
+    if (Number.isFinite(a[name]) && Number.isFinite(b[name])) pose[name]=a[name]+(b[name]-a[name])*k
+  }
+  if (Number.isFinite(a.gaitPhase) && Number.isFinite(b.gaitPhase)) {
+    const phase = b.gaitPhase-a.gaitPhase
+    pose.gaitPhase = (1+a.gaitPhase+(phase-Math.round(phase))*k)%1
+  }
+  // Packed stance channels are continuous except the leading foot. Leave
+  // the original packets frozen and pick the nearest discrete foot.
+  if (a.stride && b.stride) pose.stride=near.stride.map((v,i)=>
+    i!==8 && Number.isFinite(a.stride[i]) && Number.isFinite(b.stride[i])
+      ? a.stride[i]+(b.stride[i]-a.stride[i])*k : v)
+  return pose
+}
+
+// Snapshots contain detached poses. Keep only the last few broadcast scenes,
+// never mutate live actors during a trace, and share one scene across pellets.
+export class ShotHistory {
+  frames = []
+  connections = new WeakMap()
+  join(p, probe, time) {
+    this.connections.set(p,{probe,time})
+  }
+  record(time, {players,npcs,vehicles,craft,poles}) {
+    const bodies = new Map()
+    for (const group of [players,npcs,vehicles,craft]) for (const a of group) bodies.set(a.id,a)
+    this.frames.push({time,bodies,poles:new Map(poles.map(p=>[p.id,p]))})
+    if (this.frames.length>maxFrames) this.frames.shift()
+  }
+  prepare(world, shooter) {
+    const connection = this.connections.get(shooter)
+    const delay = rewindSeconds(connection?.probe.rtt)
+    if (!delay || !shooter.hp || shooter.vehicle) return
+    const time = world.time-delay
+    if (time<connection.time) return
+    const i = this.frames.findIndex(frame=>frame.time>=time)
+    if (i<=0) return
+    const a=this.frames[i-1], b=this.frames[i]
+    if (b.time-a.time>packet*1.5) return
+    const k=(time-a.time)/(b.time-a.time)
+    const near=k<.5?a:b
+    const actors=[],vehicles=[],craft=[],live=new Map()
+    for (const group of [world.actors,world.vehicles,world.craft]) {
+      const rows = group===world.actors ? actors : group===world.vehicles ? vehicles : craft
+      for (const current of group) {
+        if (current===shooter || this.connections.get(current)?.time>time) continue
+        const pose=between(a.bodies.get(current.id),b.bodies.get(current.id),k)
+        if (!pose) continue
+        rows.push(pose)
+        live.set(current.id,current)
+      }
+    }
+    return {
+      time,
+      trace(source,origin,dir,range) {
+        // The local shooter uses predicted movement. Start only at the
+        // server's actual muzzle, then test historical poses AND occlusion.
+        const hit=traceScene(source,origin,dir,range,vehicles,actors,craft,near.poles)
+        if (!hit.target) return hit
+        const target=live.get(hit.target.id)
+        if (!target?.hp) return {...hit,target:undefined,part:undefined}
+        // A car or falling post that now covers the muzzle must still block
+        // the round. A victim moving into cover cannot erase a prior exposure.
+        const distance=Math.hypot(hit.end.x-origin.x,hit.end.y-origin.y,hit.end.z-origin.z)
+        const cover=traceScene(source,origin,dir,distance,world.vehicles,[],world.craft,world.poles)
+        if (cover.post || cover.target && cover.target!==target) return cover
+        return {...hit,target}
+      }
+    }
+  }
+}

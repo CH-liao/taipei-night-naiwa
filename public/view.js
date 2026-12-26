@@ -4,10 +4,10 @@ import {buildRoadside} from './props.js'
 import {makeCar,warmCar,makeBolt} from './cars.js'
 import {makeFrog,warmFrogs} from './frog.js'
 import {outfit,colors,handle} from './controls.js'
-import {person,objectModel} from './people.js'
+import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
-import {shotCue,reaction,swingAge,recoilMotion} from './feedback.js'
+import {shotCue,reaction,swingAge,recoilMotion,bodyPart} from './feedback.js'
 import {ejectsShell,nearMiss,scarNormal,shellStep} from './feedback.js'
 import {tracks} from './tracks.js'
 import {seatPose,vehiclePose,traceWall,vehicleStats,craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
@@ -135,7 +135,8 @@ export function createView(canvas,options){
     yield* warmFrogs()
     for(const kind of Object.keys(vehicleStats))yield warmCar(kind)
     for(const kind of Object.keys(craftStats))yield warmCar(kind)
-    for(const id of [...weapons.keys(),'armor','ammo','med'])if(id!==0)yield objectModel(id)
+    yield* warmProtection()
+    for(const id of [...weapons.keys(),'ammo','med'])if(id!==0)yield objectModel(id)
     for(const [i,v] of parked.entries()){
       const m=makeCar(v.kind,i)
       spare.set('v'+i,m)
@@ -498,7 +499,7 @@ export function createView(canvas,options){
         }
         reticle.classList.toggle('scoped',zoom)
         reticle.classList.toggle('aimed',aim)
-        const region=part==='head'?' · 頭部':part==='chest'?' · 上胸':''
+        const region=bodyPart(part)?' · '+bodyPart(part):''
         const caption=aimed?label(aimed)+'  '+aimed.hp+' HP'+region:''
         if(target.textContent!==caption)target.textContent=caption
       }

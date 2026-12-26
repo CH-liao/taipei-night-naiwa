@@ -1,12 +1,13 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {outfit,colors} from './controls.js'
-import {upperStance} from './stance.js'
+import {upperStance,armStance,stepStride,lowerStance,barrelLengths,drawTime,clipPosition,supportArm,
+  thigh,shin,recoveryStance,recoveryLimb} from './stance.js'
 import {isThrowable,throwCount,weapons} from './rules.js'
 import {throwableModel} from './throwables.js'
 import {flyoverX,bridgeHeight} from './map.js'
 const {smoothstep,lerp,clamp}=T.MathUtils
-const {sin,cos,atan2,acos,hypot,sqrt,abs,min,max,PI}=Math
+const {sin,cos,atan2,abs,min,max,PI}=Math
 const mats=new Map(),block=new T.BoxGeometry(),round=new T.SphereGeometry(.5,14,10),tube=new T.CylinderGeometry(.47,.51,1,12)
 function part(parent,geo,c,x,y,z,w,h,d){
   if(!mats.has(c))mats.set(c,new T.MeshStandardMaterial({color:c,roughness:.78}))
@@ -36,10 +37,77 @@ function bake(parent,key){
   parent.remove(...parts)
   parent.add(new T.Mesh(rigid.get(key),paint))
 }
-const barrelLengths=[0,0,.26,.39,.7,.62,.86]
+
+// The shell and vest are decorative overlays on the head and upper spine.
+// Each durability band is a single cached mesh, shared across all outfits.
+function protection(type,band){
+  const key=type+':'+band
+  if(!rigid.has(key)){
+    const g=new T.Group(),hull=[0,0x394252,0x384c5e,0x345469,0x335f71][band]
+    const stripe=[0,0xff6642,0xec9234,0xf3c255,0x84ece9][band]
+    if(type==='helmet'){
+      part(g,round,hull,0,.088,-.019,.409,.347,.437)
+      part(g,round,black,0,.074,-.007,.419,.102,.45)
+      part(g,block,hull,0,.089,.182,.316,.047,.091).rotation.x=.135
+      part(g,block,stripe,0,.106,-.232,.142,.033,.012)
+      for(const side of [-1,1]){
+        part(g,round,hull,side*.163,.021,-.039,.104,.189,.23)
+        part(g,block,black,side*.207,.037,-.037,.023,.061,.128)
+        part(g,block,stripe,side*.221,.037,-.038,.01,.021,.085)
+        part(g,block,steel,side*.148,-.064,.02,.018,.136,.027).rotation.x=-.29
+        for(let i=band;i<4;i++){
+          const scratch=part(g,block,i===1?black:0xb7bfc6,
+            (i-2)*.036,.135+(i%2)*.024,side*.192-.019,.085,.012,.017)
+          scratch.rotation.set(.39*side,0,.44*i-.28)
+        }
+      }
+    }else{
+      part(g,tube,black,0,.059,0,.508,.395,.394)
+      part(g,tube,hull,0,-.09,0,.523,.093,.406)
+      for(const side of [-1,1]){
+        part(g,round,hull,side*.158,.216,-.027,.103,.213,.385)
+        part(g,block,hull,0,.082,.178*side,.336,.318,.061)
+        part(g,block,black,0,.153,.211*side,.278,.082,.015)
+        part(g,block,stripe,0,.156,.22*side,.187,.022,.008)
+        for(const x of [-.125,0,.125]){
+          part(g,block,steel,x,-.013,.213*side,.112,.128,.067)
+          part(g,block,black,x,.034,.248*side,.111,.035,.009)
+        }
+        for(let i=band;i<4;i++){
+          const x=(i%2?1:-1)*(.033+.019*i)
+          part(g,round,black,x,.15+i*.007,.22*side,.045,.041,.025)
+          part(g,block,0xacafab,x,.155+i*.007,.235*side,.087,.01,.004).rotation.z=1.08*i
+          part(g,block,black,x,-.028,.25*side,.071,.012,.006).rotation.z=.84*i
+        }
+      }
+    }
+    bake(g,key)
+  }
+  const mesh=new T.Mesh(rigid.get(key),paint)
+  mesh.name=type
+  mesh.userData.band=band
+  return mesh
+}
+function fit(parent,part,type,band){
+  if((part?.userData.band??0)===band)return part
+  if(part)parent.remove(part)
+  if(band<=0)return null
+  const mesh=protection(type,band)
+  parent.add(mesh)
+  return mesh
+}
+export function* warmProtection(){
+  for(const type of ['helmet','armor'])for(let band=1;band<=4;band++)
+    yield new T.Group().add(protection(type,band))
+}
 export function objectModel(index,detachable=false){
   if(isThrowable(index))return throwableModel(index)
   const g=new T.Group()
+  if(index==='helmet'||index==='armor'){
+    const item=protection(index,4)
+    item.position.y=-.07
+    return g.add(item)
+  }
   const key=(detachable?'held':'item')+index
   if(rigid.has(key)){
     g.add(new T.Mesh(rigid.get(key),paint))
@@ -68,16 +136,7 @@ export function objectModel(index,detachable=false){
   return g
 }
 
-// Reload is timed against the server's remaining reload interval. The
-// detachable box and support hand move together, even for late joiners.
-export function magazinePose(index,remaining){
-  const time=clamp(1-remaining/weapons[index].reload,0,1)
-  const reach=smoothstep(time,0,.17)*(1-smoothstep(time,.8,1))
-  const pull=smoothstep(time,.18,.43)*(1-smoothstep(time,.56,.79))
-  const pistol=index===2
-  return {reach,pull,x:pull*.088,y:(pistol?-.077:-.016)-pull*.226,
-    z:(pistol?-.02:barrelLengths[index]*.31)-pull*.046,tilt:(pistol?.22:-.12)+pull*.34}
-}
+export function magazinePose(index,remaining){return clipPosition(index,remaining,weapons[index].reload)}
 function magazine(held,index){
   const g=joint(held,0,0,0)
   g.name='magazine'
@@ -88,126 +147,15 @@ function magazine(held,index){
   bake(g,'mag'+index)
   return g
 }
-function gripClip(upper,arm,elbow,clip,weight){
-  const at=upper.worldToLocal(clip.localToWorld(axis.set(.032,-.05,0))).sub(arm.position)
-  const distance=clamp(at.length(),.02,.5818)
-  const bend=acos(clamp((distance*distance-.294**2-.288**2)/(2*.294*.288),-1,1))
-  const theta=atan2(hypot(at.x,at.z),-at.y)-atan2(.288*sin(bend),.294+.288*cos(bend))
-  arm.rotation.set(lerp(arm.rotation.x,-theta,weight),lerp(arm.rotation.y,atan2(at.x,at.z),weight),arm.rotation.z*(1-weight),'YXZ')
-  elbow.rotation.x=lerp(elbow.rotation.x,-bend,weight)
-}
-const thigh=.384,shin=.358,reach=thigh+shin-.001
+
 const axis=new T.Vector3(),tilt=new T.Quaternion()
-const soleZ=new Float64Array(4),soleY=new Float64Array(4)
-
-// Rotate the whole shoe about the world X axis, even when the character
-// moves across the viaduct. The contact can be a corner or the ramp crest.
-function soleHeight(b,pos,angle,ramp,air){
-  const c=cos(b.pitch),s=sin(b.pitch)
-  b.foot.rotation.set(b.pitch,0,0)
-  const flat=.089*c+.063*s+.148*abs(s)
-  if(!ramp)return flat
-  const z=pos.z+b.z*cos(angle)-b.x*sin(angle)
-  const cy=cos(angle+b.yaw),sy=sin(angle+b.yaw)
-  const centre=z+cy*(.063*c-.089*s)
-  const radius=.148*abs(cy*c)+.0825*abs(sy)
-  const pitch=ramp*atan2(bridgeHeight(centre-radius)-bridgeHeight(centre+radius),2*radius)
-  b.foot.quaternion.premultiply(tilt.setFromAxisAngle(axis.set(cy,0,sy),pitch))
-  const ct=cos(pitch),st=sin(pitch)
-  let height=-Infinity
-  for(let i=0;i<4;i++){
-    const along=i<2?-.085:.211,lateral=i===0||i===3?-.0825:.0825
-    const py=-.089*c-along*s,pz=(along*c-.089*s)*cy-lateral*sy
-    soleZ[i]=z+py*st+pz*ct
-    soleY[i]=py*ct-pz*st
-    height=max(height,bridgeHeight(soleZ[i])-soleY[i])
-  }
-  // The flat deck ends at ±61 m. A crossing edge can touch before either end.
-  const crest=Math.sign(z)*61
-  for(let i=0;i<4;i++){
-    const j=(i+1)%4
-    if((soleZ[i]-crest)*(soleZ[j]-crest)>=0)continue
-    const f=(crest-soleZ[i])/(soleZ[j]-soleZ[i])
-    height=max(height,bridgeHeight(crest)-lerp(soleY[i],soleY[j],f))
-  }
-  // Keep the simulated vertical gap during takeoff and final approach.
-  return air?lerp(flat,height-bridgeHeight(pos.z),ramp):height-pos.y
-}
-
-// Bend each leg in the plane of its toe direction. Counter-rotate the ankle
-// so that the lowest corner of the sole, not the ankle pivot, meets the floor.
-function plant({leg,knee,ankle,x,y,z,yaw},hip){
-  const dx=x-hip.x-leg.position.x,dz=z-hip.z,down=hip.y-y
-  const lateral=dx*cos(yaw)-dz*sin(yaw),forward=dz*cos(yaw)+dx*sin(yaw)
-  const length=hypot(dx,down,dz)
-  const bend=acos(clamp((length*length-thigh*thigh-shin*shin)/(2*thigh*shin),-1,1))
-  const swing=-atan2(forward,hypot(lateral,down))-atan2(shin*sin(bend),thigh+shin*cos(bend))
-  const roll=atan2(lateral,down)
-  leg.rotation.set(swing,yaw,roll,'YZX')
-  knee.rotation.x=bend
-  ankle.rotation.set(-swing-bend,0,-roll,'XZY')
-}
-
 function locomotion(root,body,limbs){
-  let x,z,yaw,vx=0,vz=0,turn=0,phase=.16,crouch=0,dodge=0,brake=0
-  let airborne=false,vy=0,landTime=1,impact=0,lead=1
+  const g={}
   return (s,dt)=>{
-    const pos=root.position,angle=root.rotation.y
-    const dx=pos.x-(x??pos.x),dz=pos.z-(z??pos.z)
-    const da=atan2(sin(angle-(yaw??angle)),cos(angle-(yaw??angle)))
-    x=pos.x;z=pos.z;yaw=angle
-    const off=!!s.vehicle||!s.hp
-    const air=!off&&(s.airborne??(s.action==='jump'))
-    const land=airborne&&!air&&!off?max(.1,-vy):0
-    if(land){landTime=0;impact=clamp(land/6,.35,1)}
-    else landTime+=dt
-    if(air&&!airborne)lead=limbs[0].z>limbs[1].z?-1:1
-    airborne=air
-    vy=air?s.vy??(6.5-s.age*19):0
-
-    // Use rendered displacement in the character's local frame. A turn in
-    // place lifts the trailing foot, while changing aim never drives a run.
-    const travel=hypot(dx,dz),valid=dt>0&&travel<max(.55,dt*14)
-    const rotation=valid&&abs(da)<.65?da:0
-    if(off||!valid){
-      vx=vz=turn=brake=0
-      if(off)crouch=dodge=impact=0
-    }else if(!air){
-      const k=1-Math.exp(-22*dt),rate=min(1/dt,10/(travel||1e-8))
-      brake=lerp(brake,smoothstep(hypot(vx,vz)-travel*rate,.15,4),k)
-      if(brake<.001)brake=0
-      vx=lerp(vx,dx*rate,k);vz=lerp(vz,dz*rate,k)
-      turn=lerp(turn,clamp(rotation/(4*dt),-1,1),k)
-    }
-    const pace=hypot(vx,vz),run=smoothstep(pace,4.5,7.5)
-    const lateral=pace>.04?(vx*cos(angle)-vz*sin(angle))/pace:0
-    const forward=pace>.04?(vz*cos(angle)+vx*sin(angle))/pace:0
-    const walk=smoothstep(pace,0,2.6)
-    const pivot=turn*(1-walk)
-    crouch=clamp(crouch+(!off&&s.crouch?1:-1)*dt*7,0,1)
-    dodge=clamp(dodge+(!off&&s.action==='dodge'?1:-1)*dt*10,0,1)
-    const dive=smoothstep(dodge,0,1)
-    const load=max(smoothstep(crouch,0,1),dive)
-    const length=lerp(2.06+run,1.37,load)
-    const support=.34-.09*run+.08*load
-    const before=phase
-    if(!off&&!air&&valid)phase=(phase+(min(travel,dt*9)+abs(rotation)*.46*(1-walk))/lerp(length,3.6,dive))%1
-    const step=off||air||land||landTime<.08?0:phase<before?1:before<.5&&phase>=.5?-1:0
-
-    // The jump is independent of upper-body actions. Freeze the gait clock,
-    // push off through the toes, tuck at the apex, then extend before contact.
-    const push=air?1-smoothstep(6.5-vy,0,2.6):0
-    const tuck=air?smoothstep(6.5-vy,1,6)*(1-smoothstep(-vy,.4,5.7)):0
-    const reachDown=air?smoothstep(-vy,1,5.7):impact*(1-smoothstep(landTime,0,.13))
-    const cushion=air?0:impact*smoothstep(landTime,0,.065)*(1-smoothstep(landTime,.065,.255))
-    const weight=(air?push:smoothstep(landTime,.025,.17))*(walk+abs(pivot))
-    const shift=cos(2*PI*(phase-support*.5))*weight
-    const swing=cos(2*PI*phase)*weight
-    const strikeDrop=(.021+.008*run)*(1+cos(4*PI*phase))*abs(forward)*weight*(1-load)
-    body.position.set(.039*shift+.057*lateral*dive,
-      .824-.35*load-(.137-.07*load)*cushion-.042*reachDown-.025*tuck-.017*weight-strikeDrop-
-        .028*brake-.06*push+.037*sin(PI*push),
-      -.09*load-.037*cushion+.042*forward*brake)
+    const pos=root.position,angle=root.rotation.y,off=!!s.vehicle||!s.hp
+    stepStride(g,s,pos,angle,dt,true)
+    const gait=lowerStance(s,pos,angle,limbs,g)
+    body.position.copy(gait.hip)
     body.rotation.set(0,0,0,'YXZ')
     if(off){
       const amount=s.vehicle?0:smoothstep(s.age,0,.52)
@@ -223,49 +171,14 @@ function locomotion(root,body,limbs){
     }
 
     for(const b of limbs){
-      const {d,leg,knee,ankle,foot}=b
-      if(off){
-        leg.rotation.set(s.vehicle?-1.46:0,0,0)
-        knee.rotation.x=s.vehicle?1.37:0
-        ankle.rotation.set(0,0,0);foot.rotation.set(0,0,0)
-        continue
-      }
-      const cycle=(phase+(d<0?.5:0))%1
-      const flight=max(0,(cycle-support)/(1-support))
-      const stride=length*(flight?support*.5*-cos(PI*flight):support*.5-cycle)*weight
-      const lift=sin(PI*flight)**2*weight
-      const front=d===lead
-      b.x=d*(.117+.043*load+.147*abs(lateral)*weight)+.41*stride*lateral
-      b.z=(forward-d*pivot)*stride+d*.058*load+
-        (front?.175:-.217)*tuck+d*.062*reachDown
-      b.yaw=d*(.066+.105*load)+lateral*.32*weight-.24*pivot
-      const roll=flight?cos(PI*flight):smoothstep(cycle,0,support)*2-1
-      b.pitch=.28*forward*roll*weight+.37*push+(front?-.14:.42)*tuck
-      b.clearance=lift*(.114+.12*run-.041*load)+(front?.315:.183)*tuck*(1-.46*load)
+      const {swing,yaw,roll,bend,pitch,grade}=b
+      b.leg.rotation.set(swing,yaw,roll,'YZX')
+      b.knee.rotation.x=bend
+      b.ankle.rotation.set(off?0:-swing-bend,0,-roll,'XZY')
+      b.foot.rotation.set(pitch,0,0)
+      if(grade)b.foot.quaternion.premultiply(tilt.setFromAxisAngle(axis.set(cos(angle+yaw),0,sin(angle+yaw)),grade))
     }
-    if(!off){
-      // Limit the double-flight interval of a fast stride. Lower the pelvis
-      // when a long step would otherwise require stretching a bone.
-      const float=air?0:max(0,min(limbs[0].clearance,limbs[1].clearance)-run*.033)
-      const hip=body.position
-      let ramp=0
-      if(abs(pos.x-flyoverX)<5.7&&bridgeHeight(pos.z-.85)!==bridgeHeight(pos.z+.85)){
-        const gap=pos.y-bridgeHeight(pos.z)
-        if(abs(gap)<.18)ramp=air?1-smoothstep(abs(gap),.06,.18):1
-      }
-      for(const b of limbs){
-        b.y=.0001+b.clearance-float+soleHeight(b,pos,angle,ramp,air)
-        const span=hypot(b.x-hip.x-b.leg.position.x,b.z-hip.z)
-        hip.y=min(hip.y,b.y+sqrt(max(0,reach*reach-span*span)))
-      }
-      for(const b of limbs)plant(b,hip)
-    }
-    return {step,land,duck:load,run,weight,
-      lean:.26*load+forward*(weight*(.082+.091*run)-.135*brake)+.16*tuck+.19*cushion,
-      tilt:-.049*shift-lateral*(weight*.125+dive*.23-.12*brake)-pivot*.085,
-      twist:.107*forward*swing+.19*pivot,
-      arm:forward*swing*(.51+.24*run)+lead*(.39*tuck+.15*push),
-      spread:.14*abs(lateral)*weight+.25*tuck+.12*reachDown+.15*dive}
+    return gait
   }
 }
 
@@ -308,24 +221,21 @@ function parachuteModel(){
   return group
 }
 
-function recoveryPose(s,t,body,upper,head,limbs){
-  const swim=s.swimming
-  const stroke=swim?min(1,s.speed*.42):0
-  const beat=t*5.2
-  body.position.set(0,swim?1.02+.04*sin(beat):.84,0)
-  body.rotation.x=swim?.38+stroke*.61:-.13
+function recoveryPose(s,time,body,upper,head,limbs){
+  const pose=recoveryStance(s,time)
+  body.position.set(0,pose.y,0)
+  body.rotation.x=pose.angle
   upper.position.set(0,.24,0)
-  upper.rotation.set(0,0,swim?.13*sin(beat):.034*sin(t*3))
-  head.rotation.set(swim?-.58*body.rotation.x:.1,0,0)
+  upper.rotation.set(0,0,pose.roll)
+  head.rotation.set(pose.swim?-.58*pose.angle:.1,0,0)
   for(const {d,arm,elbow,leg,knee,ankle,foot} of limbs){
-    const phase=beat+(d<0?PI:0)
-    arm.rotation.set(swim?-.65+(.43+stroke*1.77)*sin(phase):-2.54,
-      swim?.4*cos(phase):.04*d,d*(swim?.83+.37*cos(phase):.49))
-    elbow.rotation.x=swim?-.93-.43*sin(phase):-.94
-    leg.rotation.set(swim?.47*cos(phase*1.6):-.35+d*.11*sin(t*3),0,d*(swim?.11:.22))
-    knee.rotation.x=swim?.46+.36*cos(phase*1.6):.4
+    const p=recoveryLimb(pose,d)
+    arm.rotation.set(p.raise,p.sweep,p.flare,'YXZ')
+    elbow.rotation.x=p.flex
+    leg.rotation.set(p.swing,0,p.roll,'YZX')
+    knee.rotation.x=p.bend
     ankle.rotation.set(0,0,0)
-    foot.rotation.set(swim?-.29:.13,0,0)
+    foot.rotation.set(p.pitch,0,0)
   }
 }
 
@@ -334,24 +244,27 @@ export function person(p){
   body.name='hips'
   const look=outfit(p),gear=Math.floor(look/8)
   const skin=0xca8765,pants=0x303451,trim=Number.parseInt(colors[look%8].slice(1),16)
-  part(upper,tube,black,0,.046,0,.47,.53,.319)
-  part(upper,round,black,0,.249,0,.55,.22,.365)
+  // Leave a visible strip of neck between the jaw and collar.
+  part(upper,tube,black,0,.028,0,.47,.488,.319)
+  part(upper,round,black,0,.202,0,.55,.16,.365)
   part(upper,tube,trim,0,-.18,0,.492,.034,.33)
-  part(upper,round,trim,0,.28,-.112,.455,.207,.288)
-  part(upper,round,black,0,.31,-.111,.404,.196,.25)
+  part(upper,round,trim,0,.212,-.112,.455,.158,.288)
+  part(upper,round,black,0,.221,-.111,.404,.135,.25)
   part(upper,block,0xece7dd,0,.109,-.165,.229,.033,.04).rotation.z=.62
   part(upper,block,trim,.015,.064,-.166,.154,.03,.043).rotation.z=.62
   part(upper,tube,skin,0,.36,0,.154,.22,.148)
   const head=joint(upper,0,.503,.018)
   head.name='head'
+  const accessory=gear?new T.Group():null
   if(gear===1){
-    part(head,round,trim,0,.125,-.014,.374,.194,.383)
-    part(head,block,trim,0,.11,.202,.303,.027,.165,-.1)
+    part(accessory,round,trim,0,.125,-.014,.374,.194,.383)
+    part(accessory,block,trim,0,.11,.202,.303,.027,.165,-.1)
   }else if(gear===2){
-    for(const d of [-1,1])part(head,round,trim,d*.169,.01,0,.090,.177,.148)
-    part(head,round,trim,0,.13,-.01,.396,.228,.084)
-    part(head,block,0x344367,0,.049,.144,.279,.068,.037)
+    for(const d of [-1,1])part(accessory,round,trim,d*.169,.01,0,.090,.177,.148)
+    part(accessory,round,trim,0,.13,-.01,.396,.228,.084)
+    part(accessory,block,0x344367,0,.049,.144,.279,.068,.037)
   }
+
   part(head,round,skin,0,0,0,.306,.383,.316)
   part(head,round,black,0,.084,-.029,.352,.304,.36)
   part(head,round,black,0,-.019,-.083,.317,.314,.246)
@@ -385,95 +298,48 @@ export function person(p){
     limbs.push({d,leg,knee,ankle,foot,arm,elbow,hand})
   }
   bake(upper,'torso'+trim)
-  bake(head,'head'+(gear?look:''))
+  bake(head,'head')
+  const face=head.children[0],hair=face.geometry
+  if(accessory&&!rigid.has('style'+look)){
+    bake(accessory,'accessory'+look)
+    rigid.set('style'+look,mergeGeometries([hair,accessory.children[0].geometry]))
+  }
+  const style=gear?rigid.get('style'+look):hair
+  let helmet,vest
+  function equip(s){
+    helmet=fit(head,helmet,'helmet',clamp(Math.ceil((s.helmet||0)/12.5),0,4))
+    vest=fit(upper,vest,'armor',clamp(Math.ceil((s.armor||0)/25),0,4))
+    face.geometry=helmet?hair:style
+  }
+  equip(p)
   const move=locomotion(root,body,limbs)
-  let held,index,chute,clip,drawAt=-Infinity,lastTime=-Infinity
+  let held,index,chute,clip,recoveryAge,recoveryTime,drawAt=-Infinity,lastTime=-Infinity
   root.userData.update=(s,t,dt)=>{
     const vehicle=!!s.vehicle,dead=!s.hp,age=s.age
+    equip(s)
     const gait=move(s,dt)
     const gun=!vehicle&&!dead&&barrelLengths[s.weapon]
     if(index!==undefined&&index!==s.weapon&&t>lastTime)drawAt=t
     lastTime=t
-    const draw=gun&&!s.aim&&s.action!=='shoot'?1-smoothstep(t-drawAt,0,.235):0
+    const draw=gun&&!s.aim&&s.action!=='shoot'?1-smoothstep(t-drawAt,0,drawTime[s.weapon]):0
     const wall=gun?1-smoothstep(s.muzzleGap??Infinity,.25,gun+.71):0
     const clipPose=gun&&magazinePose(s.weapon,s.reload||0)
     const changing=clipPose?.reach||0
     const throwing=!vehicle&&!dead&&isThrowable(s.weapon)
     const stance=upperStance(s,gait,throwing,changing,p.id)
-    const {brace,passenger,alarm,decel,lookTime,glance,gesture,heavy,baton,attack,side,
-      finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}=stance
+    const {brace,baton,ready,wind,strike,follow,released,armed}=stance
     upper.position.set(stance.x,stance.y,stance.z)
     upper.rotation.set(stance.rx,stance.ry,stance.rz)
     head.rotation.set(stance.hx,stance.hy,stance.hz)
+    let primary
     for(const {d,arm,elbow,hand} of limbs){
-      const active=d===side
-      const shoulder=vehicle?-1.12:armed?-(s.aim&&s.weapon>1?1.12:1.25)-(baton?Math.max(-.44,s.pitch):s.pitch)-recoil*.21:gait.arm*d
-      const bend=vehicle?-.32:armed?s.aim&&s.weapon>1?-.45:-.53:-.24-.27*gait.weight-.44*gait.run
-      let raise=lerp(shoulder,active?(heavy?.26:baton?-.26:-.47):-.84,ready)
-      let flex=lerp(bend,active?-1.9:-2.02,ready)-.42*jolt
-      let sweep=0,flare=armed?-.22:.092+gait.spread*(1-ready)
-      if(active){
-        // A precision strike follows the guarded player's reticle. Free
-        // combinations retain their original alternating hooks.
-        const pitch=attack&&s.aim?clamp((s.pitch||0)+(baton?.39:.47),baton?-.86+.57*gait.duck:-.88,.82):0
-        raise=lerp(raise,-1.535-pitch,strike)
-        flex=lerp(flex,-.071,strike)
-        // Counter-rotate the shoulder to keep the fist on the forward line during torso twist.
-        sweep=d*(twist-.315)*strike-d*follow*(baton?.34:finish?.21:.07)
-        flare=flare*(1-strike)+wind*(heavy||baton?.38:.17)
-      }
-      if(throwing){
-        const throwingArm=d===-1,pitch=clamp(s.pitch,-.91,.98)
-        if(throwingArm){
-          const low=-.438+gait.arm*d*.45
-          raise=lerp(low,-2.48-pitch*.15,charge)
-          raise=lerp(raise,-1.57-pitch*.7,cast)+through*.43
-          flex=lerp(-.912,-1.347,charge)+cast*.836-.28*jolt
-          flare=.179+.456*charge-.312*through
-          sweep=-.231*charge-.268*cast+.239*through
-        }else{
-          raise=lerp(gait.arm*d,-1.266-pitch*.39,charge)+cast*.464
-          flex=lerp(flex,-.512,charge)-cast*.61
-          flare=.098+.088*charge+.248*cast
-        }
-      }
-      if(brace){
-        raise=lerp(raise,s.airborne?-.78:-1.54,brace)
-        flex=lerp(flex,s.airborne?-1.06:-.31,brace)
-        flare=lerp(flare,s.airborne?.78:.35,brace)
-      }
-      if(passenger){
-        const elbowRest=d>0?glance:gesture
-        raise=lerp(-.43-.21*elbowRest-.32*decel,-1.23,alarm)
-        flex=lerp(-.94-(d>0?.48:1.1)*elbowRest,-1.98,alarm)
-        flare=lerp(.046+(d>0?.177:-.13)*elbowRest,-.215,alarm)
-        sweep=d*-.17*alarm+elbowRest*(d>0?.14:-.27+.073*sin(lookTime*15))
-      }
-      if(guarded){
-        raise=-.65-.1*d-.18*jolt
-        flex=-2.18+.22*jolt
-        flare=-.29
-        sweep=-d*.24
-      }
-      if(gun){
-        raise=lerp(raise,-.644,changing)
-        flex=lerp(flex,-1.77,changing)
-        if(d<0)sweep=.418*changing
-        raise=lerp(raise,.18,draw)
-        flex=lerp(flex,-.89,draw)
-        raise=lerp(raise,.41,wall)
-        flex=lerp(flex,-1.25,wall)
-        flare=lerp(flare,-.089,wall)
-      }
-      if(dead){
-        const fall=smoothstep(age,0,.46)
-        raise=lerp(raise,.026,fall)
-        flex=lerp(flex,-.052,fall)
-        flare=lerp(flare,.42+.13*d,fall)
-      }
-      arm.rotation.set(raise,sweep,d*(flare+.23*jolt),'YXZ')
+      const pose=armStance(s,gait,stance,d,throwing,gun,changing,draw,wall)
+      if(d<0)primary=pose
+      else if(changing)supportArm(pose,primary,clipPose,draw,wall)
+      const {raise,flex,sweep,flare,shoulder}=pose
+      arm.rotation.set(raise,sweep,flare,'YXZ')
       elbow.rotation.x=flex
-      if(changing&&d>0&&clip)gripClip(upper,arm,elbow,clip,changing)
+
       hand.scale.set(.123+.047*ready,.165,.142+.034*ready)
       if(d===-1){
         if(index!==s.weapon){
@@ -509,7 +375,8 @@ export function person(p){
         chute.scale.setScalar(.64+.36*smoothstep(age,0,.42))
       }
       held.visible=false
-      recoveryPose(s,t,body,upper,head,limbs)
+      if(age!==recoveryAge){recoveryAge=age;recoveryTime=t}
+      recoveryPose(s,(age||0)+t-(recoveryTime??t),body,upper,head,limbs)
       return {step:0,land:0}
     }
     return {step:gait.step,land:gait.land}

@@ -226,12 +226,113 @@ test('WS · full starter magazines, chest and head kills, protected PvP and head
       assert.deepEqual(a.hits,b.hits)
       for(const c of peers){
         const h=c.hits.at(-1)
-        assert.deepEqual([h.id,h.part,h.damage,peer(c).hp],[b.id,'head',88,12])
+        assert.deepEqual([h.id,h.part,h.damage,peer(c).hp],[b.id,'head',85,15])
         assert.equal(c.kills.length,1)
       }
-      t.diagnostic('Protected head 100 → 100, pistol head 100 → 12 on both peers')
+      // Turn toward the other player, clear the hit reaction and return fire.
+      a.send({type:'input',yaw})
+      const back={type:'input',aim:true,yaw:yaw+Math.PI,pitch:Math.atan2(-.28,2)}
+      b.send({type:'act',action:'equip',value:2})
+      b.send({type:'input',yaw:back.yaw})
+      await delay(750)
+      b.send({...back,fire:true});b.send(back)
+      await waitFor('return shot',()=>peers.every(c=>player(c).hp<100))
+      for(const c of peers){
+        const h=c.hits.at(-1)
+        assert.deepEqual([h.by,h.id,h.part,h.damage,player(c).hp],[b.id,a.id,'chest',34,66])
+      }
+      await delay(750)
+      fire(yaw,angle)
+      await waitFor('death report',()=>peers.every(c=>peer(c).death))
+      for(const c of peers){
+        const report=peer(c).death
+        assert.deepEqual(report,c.kills.at(-1))
+        assert.deepEqual([report.id,report.by,report.weapon,report.part,report.taken,report.dealt,
+          report.killerHp,report.streak],[b.id,a.id,2,'head',100,34,66,1])
+        assert.equal(c.hits.at(-1).damage,15)
+        assert.equal(c.kills.length,2)
+        assert.equal(new Set([...c.hits,...c.kills].map(e=>e.seq)).size,c.hits.length+c.kills.length)
+      }
+      assert.deepEqual(peer(a).death,peer(b).death)
+      t.diagnostic('Protected head 100 → 100, pistol head 100 → 15. Return fire 100 → 66, shared death report 100 / 34.')
     }
     t.diagnostic('One pistol shot · '+part+' 100 → 0, one kill on each peer')
+    for(const c of peers)c.send({type:'quit'})
+    await waitFor('both left',()=>peers.every(c=>c.left))
+  }
+})
+
+test('WS · buy both guards, survive a rifle headshot, match lethal report and clear on revival',async t=>{
+  const connect=await setup(t,true)
+  const a=await connect('夜線'),b=await connect('夜線',a.code,null,await connect.cookie())
+  const peers=[a,b],player=c=>c.state.players.get(a.id),buyer=c=>c.state.players.get(b.id)
+  await waitFor('two characters',()=>peers.every(c=>player(c)&&buyer(c)))
+  await hold(b,'reach armour shop',()=>({x:(31-buyer(b).x)/2,z:buyer(b).x>29?-1:0}),()=>buyer(b).z<-11.7)
+  b.send({type:'input',yaw:0})
+  for(const value of ['armor','helmet','helmet'])b.send({type:'act',action:'buy',value})
+  await waitFor('armour and helmet',()=>peers.every(c=>buyer(c).helmet===50&&buyer(c).armor===100&&buyer(c).money===999670))
+  await hold(a,'face protected player',()=>({x:1,z:(-8-player(a).z)*.5}),()=>player(a).x>30.45)
+  a.send({type:'act',action:'equip',value:5})
+  a.send({type:'input',yaw:Math.PI,aim:true})
+  await waitFor('stationary',()=>peers.every(c=>!buyer(c).speed&&!player(c).speed&&player(c).weapon===5))
+  await delay(350)
+  const fire=height=>{
+    const q=buyer(a),p=player(a),x=q.x-p.x,z=q.z-p.z
+    const input={type:'input',yaw:Math.atan2(x,z),pitch:Math.atan2(height-1.48,Math.hypot(x,z)),aim:true}
+    a.send({...input,fire:true});a.send(input)
+  }
+  fire(1.59)
+  await waitFor('protected rifle headshot',()=>peers.every(c=>c.hits.length))
+  for(const c of peers){
+    const h=c.hits[0],q=buyer(c)
+    assert.deepEqual([h.id,h.damage,h.part,h.helmetLoss,q.helmet,q.armor,q.hp],[b.id,86,'head',22,28,100,14])
+  }
+  await delay(650)
+  fire(1.2)
+  await waitFor('same lethal hit',()=>peers.every(c=>buyer(c).death))
+  assert.deepEqual(a.kills,b.kills)
+  assert.deepEqual(a.hits,b.hits)
+  for(const c of peers){
+    const e=buyer(c).death
+    assert.equal(c.kills.length,1)
+    assert.deepEqual([e.weapon,e.part,e.killerHp,e.streak,e.taken,e.dealt],[5,'chest',100,1,100,0])
+    assert.notEqual(e.attacker,e.victim)
+    assert.ok(e.distance>2&&e.distance<7)
+    assert.deepEqual([buyer(c).hp,c.hits[1].vestLoss,c.hits[1].damage],[0,9,14])
+  }
+  await waitFor('paired respawn',()=>peers.every(c=>buyer(c).hp===100&&!buyer(c).death&&buyer(c).protect>0))
+  for(const c of peers){
+    assert.equal(buyer(c).armor+buyer(c).helmet,0)
+    c.send({type:'quit'})
+  }
+  await waitFor('both left',()=>peers.every(c=>c.left))
+  t.diagnostic('Both peers: rifle head 100→14, helmet 50→28. Chest 14→0, vest loss 9. Same-name IDs distinct, 100 HP taken. Both cleared on revival.')
+})
+
+test('WS · opening fire drops spawn protection, exposed belly and arm have distinct damage',async t=>{
+  const connect=await setup(t)
+  for(const [part,height,lateral,expected] of [['belly',.94,0,39],['arm',1.08,.30,25]]){
+    const a=await connect('射手'),b=await connect('迎擊',a.code)
+    const peers=[a,b],victim=c=>c.state.players.get(b.id)
+    await waitFor('both players',()=>peers.every(victim))
+    const src=a.state.players.get(a.id),dst=victim(a)
+    const dx=dst.x-src.x,dz=dst.z-src.z
+    const yaw=Math.atan2(-dx,-dz)
+    assert.ok(dst.protect>0)
+    for(const c of peers)c.send({type:'act',action:'equip',value:2})
+    b.send({type:'input',fire:true,aim:true,yaw,pitch:1.2})
+    b.send({type:'input',yaw})
+    await waitFor('protection dropped by attack',()=>peers.every(c=>!victim(c).protect&&victim(c).inventory[2].ammo===11))
+    assert.ok(src.protect>0)
+    b.send({type:'act',action:'equip',value:0})
+    await delay(750)
+    const line={type:'input',aim:true,yaw:Math.atan2(dx,dz+lateral),pitch:Math.atan2(height-1.48,Math.hypot(dx,dz))}
+    a.send({...line,fire:true});a.send(line)
+    await waitFor(part+' on both clients',()=>peers.every(c=>c.hits.some(h=>h.id===b.id)))
+    for(const c of peers){
+      const h=c.hits.find(h=>h.id===b.id)
+      assert.deepEqual([h.part,h.damage,victim(c).hp],[part,expected,100-expected])
+    }
     for(const c of peers)c.send({type:'quit'})
     await waitFor('both left',()=>peers.every(c=>c.left))
   }
@@ -431,6 +532,7 @@ test('WS · walk into the showroom, pay once, deliver to both clients and preser
 test('WS · two peers see the same jab, cross, third blow and heavy finish with real HP loss', async t => {
   const connect=await setup(t),a=await connect('連擊甲'),b=await connect('連擊乙',a.code)
   const peers=[a,b],target=c=>c.state.players.get(b.id)
+  b.send({type:'input',yaw:-Math.PI/2})
   a.send({type:'input',x:.32,yaw:Math.PI/2})
   await waitFor('melee range and protection expired',()=>peers.every(c=>
     target(c)?.protect===0&&c.state.players.get(a.id).x>16.7))
@@ -440,15 +542,20 @@ test('WS · two peers see the same jab, cross, third blow and heavy finish with 
   attack(false)
   await waitFor('three blows',()=>peers.every(c=>c.hits.length>=3))
   a.send({type:'input'})
-  await delay(510)
+  await delay(900)
+  attack(true)
+  a.send({type:'input'})
+  await waitFor('survives first heavy',()=>peers.every(c=>c.hits.length>=4))
+  await delay(900)
   attack(true)
   a.send({type:'input'})
   await waitFor('heavy finish',()=>peers.every(c=>c.kills.length>0))
   assert.deepEqual(a.hits,b.hits)
   for(const c of peers){
     assert.deepEqual(c.hits.map(e=>[e.id,e.damage,e.hpSeen,e.heavy,e.combo]),[
-      [b.id,19,81,false,0],[b.id,19,62,false,1],[b.id,29,33,false,2],[b.id,33,0,true,0]])
-    assert.ok(c.hits.every(e=>e.weapon===0&&e.point&&e.hp===e.hpSeen))
+      [b.id,16,84,false,0],[b.id,16,68,false,1],[b.id,16,52,false,2],
+      [b.id,29,23,true,0],[b.id,23,0,true,0]])
+    assert.ok(c.hits.every(e=>e.weapon===0&&e.part==='chest'&&e.point&&e.hp===e.hpSeen))
     assert.equal(c.kills.length,1)
     assert.equal(c.state.players.get(a.id).dispatch,0)
     assert.equal(target(c).action,'dead')
@@ -731,6 +838,8 @@ test('WS · a second tab cannot hand the owner equipment purchased with its gues
   }
   act('use');act('use')
   await waitFor('only guest reclaimed both',()=>peers.every(c=>actor(c).inventory[6]?.reserve===20&&throwCount(actor(c),8)===3))
+  for(const c of peers)c.send({type:'quit'})
+  await waitFor('release profile before closing storage',()=>peers.every(c=>c.left))
   t.diagnostic('Guest purchases 1,100 + 70 + 360. Both peers observed the same owner restrictions and recovery.')
 })
 

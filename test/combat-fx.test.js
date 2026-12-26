@@ -5,6 +5,7 @@ import {World} from '../sim.js'
 import {weapons,traceWall} from '../public/rules.js'
 import {bridgeHeight,flyoverX} from '../public/map.js'
 import {person,magazinePose} from '../public/people.js'
+import {drawTime} from '../public/stance.js'
 import {makeFrog} from '../public/frog.js'
 import {frogPose,torsoPoint} from '../public/shape.js'
 import {ejectsShell,nearMiss,scarNormal,shellStep} from '../public/feedback.js'
@@ -37,7 +38,7 @@ for(let weapon=2;weapon<=6;weapon++)test('gun '+weapon+' · magazine, hand, cham
   pose(m,{weapon:0},1)
   pose(m,{weapon},1.1)
   assert.ok(tip().y<raised.y-.32)
-  pose(m,{weapon},1.4)
+  pose(m,{weapon},1.1+drawTime[weapon]+1e-4)
   assert.ok(tip().distanceTo(raised)<1e-6)
 })
 

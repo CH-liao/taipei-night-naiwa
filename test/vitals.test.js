@@ -143,20 +143,26 @@ test('pellet seven can be the only vital hit; it owns the point and one death',t
   }
 })
 
-test('PvP multiplies only head contacts by 2.5 before armour, protection and frontal block',()=>{
-  for(const weapon of [0,1,2,3,5])for(const [part,y] of [['body',1.12],['head',1.6]]){
+test('PvP uses independent damage values before armour, protection and frontal block',()=>{
+  const raw=[[32,16,12],[65,34,25],[85,34,25],[48,24,17],null,[108,36,27],[150,90,70]]
+  for(const weapon of [0,1,2,3,5,6])for(const [part,y,x,index] of [['chest',1.18,0,1],['head',1.6,0,0],['arm',1.08,.33,2]]){
     const setup=stage(null,weapon)
-    const hit=strike(setup,y)
-    assert.equal(hit?.part,part)
-    assert.equal(hit.damage,Math.ceil(weapons[weapon].damage*(part==='head'?2.5:1)))
+    const hit=strike(setup,y,x)
+    assert.equal(hit?.part,part,weapon+' '+part)
+    assert.equal(hit.damage,Math.min(100,raw[weapon][index]))
   }
   const armour=stage(null,2), block=stage(null,0)
   armour.q.armor=50
   const hit=strike(armour,1.6)
-  assert.deepEqual([hit.damage,hit.absorbed,armour.q.hp,armour.q.armor],[38,50,62,0])
+  assert.deepEqual([hit.damage,hit.absorbed,armour.q.hp,armour.q.armor],[85,0,15,50])
+  const helmet=stage(null,2)
+  Object.assign(helmet.q,{helmet:50,armor:100})
+  const protectedHead=strike(helmet,1.6)
+  assert.deepEqual([protectedHead.damage,protectedHead.absorbed,helmet.q.hp,helmet.q.helmet,helmet.q.armor],
+    [68,17,32,33,100])
   block.q.weapon=0;block.q.aim=true
   const guard=strike(block,1.6)
-  assert.deepEqual([guard.part,guard.guard,guard.damage,block.q.stamina],['head',true,9,90])
+  assert.deepEqual([guard.part,guard.guard,guard.damage,block.q.stamina],['head',true,6,90])
   for(const role of [null,'ped'])for(const weapon of [0,1,2,4]){
     const setup=stage(role,weapon)
     setup.q.protect=1
@@ -165,13 +171,15 @@ test('PvP multiplies only head contacts by 2.5 before armour, protection and fro
   }
 })
 
-test('a mixed PvP volley boosts only the pellet that hit the head',t=>{
+test('a mixed PvP volley applies head and torso mitigation only to the corresponding pellets',t=>{
   const setup=stage(null,4,9.5)
   setup.q.armor=60
+  setup.q.helmet=50
   let draw=0
   t.mock.method(Math,'random',()=>++draw===14?.8:.5)
   const hit=strike(setup,1.24)
-  assert.deepEqual([hit.damage,hit.absorbed,hit.part,setup.q.hp],[59,60,'head',41])
+  assert.deepEqual(setup.w.events.filter(e=>e.type==='shot').map(e=>e.part),[...Array(6).fill('chest'),'head'])
+  assert.deepEqual([hit.damage,hit.absorbed,hit.part,setup.q.hp,setup.q.armor,setup.q.helmet],[63,20,'head',37,43,47])
   assert.equal(setup.w.events.filter(e=>e.type==='hit').length,1)
 })
 
@@ -277,7 +285,7 @@ test('runway crossfire: projected target and first real mesh contact agree with 
     w.input(p.id,{...view,fire:true})
     w.step(dt)
     assert.equal(w.events.find(e=>e.id===p.id&&e.type==='shot')?.part,preview.part)
-    assert.equal(q.hp,frog?key==='arm'?72:0:12)
+    assert.equal(q.hp,frog?key==='arm'?72:0:15)
     m.userData.dispose?.()
   }
 })

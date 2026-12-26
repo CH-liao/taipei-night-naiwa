@@ -239,7 +239,7 @@ test('autopilot clears the quay pier before turning and lands under the bridge o
 })
 
 test('a shot from the bank reaches a swimmer at the waterline, including the forward head during a stroke',()=>{
-  for(const [speed,aimZ,part] of [[0,0,'body'],[0,.29,'head'],[2.6,.63,'head']]){
+  for(const [speed,aimZ,part] of [[0,0,'chest'],[0,.29,'head'],[2.6,.63,'head']]){
     const w=new World(),p=w.add('p','射手'),q=w.add('q','泳者')
     Object.assign(p,{x:-103,y:0,z:0,protect:0})
     Object.assign(q,{x:-123,y:water[0].y-1.18,z:0,yaw:0,speed,protect:0,swimming:true})
@@ -249,7 +249,9 @@ test('a shot from the bank reaches a swimmer at the waterline, including the for
     w.step(dt)
     const hit=w.events.find(e=>e.type==='hit'&&e.id===q.id)
     assert.equal(hit?.part,part)
-    assert.equal(hit.damage,part==='head'?88:35)
+    assert.ok(hit.distance>19.8&&hit.distance<20.2)
+    // Pistol at 20 m, halfway through its first 12–32 m falloff band.
+    assert.equal(hit.damage,part==='head'?81:32)
     assert.ok(hit.point.y<0&&hit.point.y>water[0].y)
     assert.equal(q.hp,100-hit.damage)
     verifyPeers(w)()

@@ -44,7 +44,7 @@ test('one shared coloured buffer per rigid joint or pickup, independent movable 
     const name=side+'Fist'
     assert.notEqual(a.getObjectByName(name),b.getObjectByName(name))
   }
-  for(const w of [1,2,3,4,5,6,7,'armor','ammo','med']){
+  for(const w of [1,2,3,4,5,6,7,'armor','helmet','ammo','med']){
     const g=objectModel(w)
     assert.equal(g.children.length,1)
     assert.equal(g.children[0].geometry,objectModel(w).children[0].geometry)

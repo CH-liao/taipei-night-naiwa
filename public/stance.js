@@ -1,6 +1,7 @@
 // Body coordinates are metres in the player's local frame. Both the
 // drawable rig and the server use these same attack and impact curves.
-const {abs,min,max,sin,cos}=Math
+import {bridgeHeight,flyoverX} from './map.js'
+const {abs,min,max,sin,cos,atan2,acos,hypot,sqrt,PI}=Math
 const clamp=(x,a,b)=>max(a,min(b,x))
 const lerp=(a,b,t)=>a+(b-a)*t
 function smoothstep(x,a,b){
@@ -70,14 +71,15 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
     hx+=alarm*.3+decel*.083+.037*gesture
   }
   if(jolt){
-    if(s.hitPart==='head'){
-      hx+=.45*forward
-      hz-=.46*sideways
-      hy+=.29*jolt
-    }else if(s.hitPart==='arm')ry+=.47*jolt*(sin(direction)>0?-1:1)
-    else if(s.hitPart==='leg'){
-      y-=.115*jolt
-      rx+=.27*jolt
+    switch(s.hitPart){
+      case 'head':hx+=.45*forward;hz-=.46*sideways;hy+=.29*jolt;break
+      case 'neck':hx-=.32*jolt;hy+=.39*sideways;ry+=.18*jolt;break
+      case 'arm':ry+=.47*jolt*(sin(direction)>0?-1:1);break
+      case 'chest':rx+=.16*forward;rz-=.17*sideways;hx-=.14*forward;break
+      case 'belly':y-=.078*jolt;rx+=.42*jolt;hx-=.15*jolt;break
+      case 'thigh':case 'leg':y-=.115*jolt;rx+=.27*jolt;break
+      case 'shin':y-=.094*jolt;rx+=.15*jolt;rz+=.23*sideways;break
+      case 'foot':rx+=.13*jolt;ry+=.17*jolt;rz-=.24*jolt;break
     }
   }
   if(changing)ry-=.18*changing
@@ -97,18 +99,412 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
     heavy,baton,attack,side,finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}
 }
 
-// Recover the neck in the local, unbanked player frame. Client-only
-// footstep sway is deliberately omitted from both authoritative ray tests.
-export function headCentre(s,throwing){
-  const seated=!!s.vehicle
-  const load=seated?0:s.crouch?1:s.action==='dodge'?smoothstep(s.age??.1,0,.1):0
-  const a=upperStance(s,{lean:.26*load,tilt:0,twist:0},throwing)
-  // XYZ rotation of the rig's head offset (0,.503,.018), about the spine.
-  const h=.503*cos(a.rz),side=-.503*sin(a.rz)
-  const forward=.018*cos(a.ry)-side*sin(a.ry)
-  return {
-    x:a.x+side*cos(a.ry)+.018*sin(a.ry),
-    y:(seated?.34:.824-.35*load)+a.y+h*cos(a.rx)-forward*sin(a.rx),
-    z:-.09*load+a.z+h*sin(a.rx)+forward*cos(a.rx)
+export const thigh=.384,shin=.358,reach=thigh+shin-.001
+const soleZ=new Float64Array(4),soleY=new Float64Array(4)
+
+// Rotate the whole shoe about the world X axis, even when the character
+// moves across the viaduct. The contact can be a corner or the ramp crest.
+function soleHeight(b,pos,angle,ramp,air){
+  const c=cos(b.pitch),s=sin(b.pitch)
+  b.grade=0
+  const flat=.089*c+.063*s+.148*abs(s)
+  if(!ramp)return flat
+  const z=pos.z+b.z*cos(angle)-b.x*sin(angle)
+  const cy=cos(angle+b.yaw),sy=sin(angle+b.yaw)
+  const centre=z+cy*(.063*c-.089*s)
+  const radius=.148*abs(cy*c)+.0825*abs(sy)
+  const pitch=ramp*atan2(bridgeHeight(centre-radius)-bridgeHeight(centre+radius),2*radius)
+  b.grade=pitch
+  const ct=cos(pitch),st=sin(pitch)
+  let height=-Infinity
+  for(let i=0;i<4;i++){
+    const along=i<2?-.085:.211,lateral=i===0||i===3?-.0825:.0825
+    const py=-.089*c-along*s,pz=(along*c-.089*s)*cy-lateral*sy
+    soleZ[i]=z+py*st+pz*ct
+    soleY[i]=py*ct-pz*st
+    height=max(height,bridgeHeight(soleZ[i])-soleY[i])
   }
+  // The flat deck ends at ±61 m. A crossing edge can touch before either end.
+  const crest=Math.sign(z)*61
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4
+    if((soleZ[i]-crest)*(soleZ[j]-crest)>=0)continue
+    const f=(crest-soleZ[i])/(soleZ[j]-soleZ[i])
+    height=max(height,bridgeHeight(crest)-lerp(soleY[i],soleY[j],f))
+  }
+  // Keep the simulated vertical gap during takeoff and final approach.
+  return air?lerp(flat,height-bridgeHeight(pos.z),ramp):height-pos.y
+}
+
+// Bend each leg in the plane of its toe direction. Counter-rotate the ankle
+// so that the lowest corner of the sole, not the ankle pivot, meets the floor.
+function plant(b,hip){
+  const {d,x,y,z,yaw}=b
+  const dx=x-hip.x-d*.117,dz=z-hip.z,down=hip.y-y
+  const lateral=dx*cos(yaw)-dz*sin(yaw),forward=dz*cos(yaw)+dx*sin(yaw)
+  const length=hypot(dx,down,dz)
+  const bend=acos(clamp((length*length-thigh*thigh-shin*shin)/(2*thigh*shin),-1,1))
+  const swing=-atan2(forward,hypot(lateral,down))-atan2(shin*sin(bend),thigh+shin*cos(bend))
+  const roll=atan2(lateral,down)
+  b.swing=swing
+  b.roll=roll
+  b.bend=bend
+}
+
+
+const strides=new WeakMap()
+// Only the gait clock and quantized blend inputs cross the wire. The
+// integrator keeps unrounded values in a private per-player state.
+export function advanceStride(s,dt){
+  let state=strides.get(s)
+  if(!state){state={};strides.set(s,state)}
+  stepStride(state,s,s,s.yaw,dt)
+  const g=state
+  g.draw=g.weapon!==undefined&&g.weapon!==s.weapon?drawTime[s.weapon]||0:max(0,(g.draw||0)-dt)
+  g.weapon=s.weapon
+  s.gaitPhase=Math.round(g.phase*10000)/10000
+  const sample=[Math.round(g.vx*100),Math.round(g.vz*100),Math.round(g.turn*100),
+    Math.round(g.brake*100),Math.round(g.crouch*100),Math.round(g.dodge*100),
+    Math.round(g.landTime*1000),Math.round(g.impact*100),g.lead,Math.round(g.draw*1000)]
+  if(!s.stride||sample.some((value,i)=>s.stride[i]!==value))s.stride=sample
+}
+export function stepStride(g,s,pos,angle,dt,sync=false){
+  let {x,z,yaw,vx=0,vz=0,turn=0,phase=s.gaitPhase??.16,crouch=0,dodge=0,brake=0,
+    airborne=false,vy=0,landTime=1,impact=0,lead=1}=g
+  const dx=pos.x-(x??pos.x),dz=pos.z-(z??pos.z)
+  const da=atan2(sin(angle-(yaw??angle)),cos(angle-(yaw??angle)))
+  x=pos.x;z=pos.z;yaw=angle
+  const off=!!s.vehicle||!s.hp
+  const air=!off&&(s.airborne??(s.action==='jump'))
+  const land=airborne&&!air&&!off?max(.1,-vy):0
+  if(land){landTime=0;impact=clamp(land/6,.35,1)}
+  else landTime=min(.26,landTime+dt)
+  if(air&&!airborne)lead=sync&&s.stride?s.stride[8]:g.front??1
+  airborne=air
+  vy=air?s.vy??(6.5-s.age*19):0
+
+  // Use rendered displacement in the character's local frame. A turn in
+  // place lifts the trailing foot, while changing aim never drives a run.
+  const travel=hypot(dx,dz),valid=dt>0&&travel<max(.55,dt*14)
+  const rotation=valid&&abs(da)<.65?da:0
+  if(off||!valid){
+    vx=vz=turn=brake=0
+    if(off)crouch=dodge=impact=0
+  }else if(!air){
+    const k=1-Math.exp(-22*dt),rate=min(1/dt,10/(travel||1e-8))
+    brake=lerp(brake,smoothstep(hypot(vx,vz)-travel*rate,.15,4),k)
+    if(brake<.001)brake=0
+    vx=lerp(vx,dx*rate,k);vz=lerp(vz,dz*rate,k)
+    turn=lerp(turn,clamp(rotation/(4*dt),-1,1),k)
+  }
+  const pace=hypot(vx,vz),run=smoothstep(pace,4.5,7.5)
+  const walk=smoothstep(pace,0,2.6)
+  crouch=clamp(crouch+(!off&&s.crouch?1:-1)*dt*7,0,1)
+  dodge=clamp(dodge+(!off&&s.action==='dodge'?1:-1)*dt*10,0,1)
+  const dive=smoothstep(dodge,0,1)
+  const load=max(smoothstep(crouch,0,1),dive)
+  const length=lerp(2.06+run,1.37,load)
+  const before=phase
+  if(!off&&!air&&valid)phase=(phase+(min(travel,dt*9)+abs(rotation)*.46*(1-walk))/lerp(length,3.6,dive))%1
+  // Keep local motion responsive between snapshots. Gradually align the
+  // phase after corrections, without generating a backward footfall.
+  if(sync&&Number.isFinite(s.gaitPhase)&&!air&&!off){
+    const diff=(1.5+s.gaitPhase-phase)%1-.5
+    if(g.phase===undefined||!walk)phase=s.gaitPhase
+    else phase=(phase+clamp(diff*.12,-.4*((1+phase-before)%1),.18*dt))%1
+  }
+  const step=off||air||land||landTime<.08||!valid?0:phase<before?1:before<.5&&phase>=.5?-1:0
+  const initial=g.phase===undefined
+  Object.assign(g,{x,z,yaw,vx,vz,turn,phase,crouch,dodge,brake,airborne,vy,landTime,impact,lead,step,land})
+  if(sync&&s.stride&&initial)Object.assign(g,readStride(s))
+}
+function readStride(s){
+  const r=s.stride
+  return {phase:s.gaitPhase??.16,vx:(r?.[0]||0)*.01,vz:(r?.[1]||0)*.01,
+    turn:(r?.[2]||0)*.01,brake:(r?.[3]||0)*.01,crouch:r?r[4]*.01:+!!s.crouch,
+    dodge:r?r[5]*.01:s.action==='dodge'?clamp((s.age??.1)*10,0,1):0,
+    landTime:r?r[6]*.001:1,impact:(r?.[7]||0)*.01,lead:r?.[8]??1}
+}
+export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
+  const {phase,vx,vz,turn,brake,crouch,dodge,landTime,impact,lead,step,land}=g
+  const off=!!s.vehicle||!s.hp
+  const air=!off&&(s.airborne??(s.action==='jump'))
+  const vy=air?s.vy??(6.5-s.age*19):0
+  const pace=hypot(vx,vz),run=smoothstep(pace,4.5,7.5)
+  const lateral=pace>.04?(vx*cos(angle)-vz*sin(angle))/pace:0
+  const forward=pace>.04?(vz*cos(angle)+vx*sin(angle))/pace:0
+  const walk=smoothstep(pace,0,2.6),pivot=turn*(1-walk)
+  const dive=smoothstep(dodge,0,1)
+  const load=max(smoothstep(crouch,0,1),dive)
+  const length=lerp(2.06+run,1.37,load)
+  const support=.34-.09*run+.08*load
+  // The jump is independent of upper-body actions. Freeze the gait clock,
+  // push off through the toes, tuck at the apex, then extend before contact.
+  const push=air?1-smoothstep(6.5-vy,0,2.6):0
+  const tuck=air?smoothstep(6.5-vy,1,6)*(1-smoothstep(-vy,.4,5.7)):0
+  const reachDown=air?smoothstep(-vy,1,5.7):impact*(1-smoothstep(landTime,0,.13))
+  const cushion=air?0:impact*smoothstep(landTime,0,.065)*(1-smoothstep(landTime,.065,.255))
+  const weight=(air?push:smoothstep(landTime,.025,.17))*(walk+abs(pivot))
+  const shift=cos(2*PI*(phase-support*.5))*weight
+  const swing=cos(2*PI*phase)*weight
+  const strikeDrop=(.021+.008*run)*(1+cos(4*PI*phase))*abs(forward)*weight*(1-load)
+  const hip={x:.039*shift+.057*lateral*dive,
+    y:.824-.35*load-(.137-.07*load)*cushion-.042*reachDown-.025*tuck-.017*weight-strikeDrop-
+      .028*brake-.06*push+.037*sin(PI*push),
+    z:-.09*load-.037*cushion+.042*forward*brake}
+  for(const b of limbs){
+    const {d}=b
+    if(off){
+      hip.x=hip.z=0
+      hip.y=s.vehicle?.34:.832
+      b.swing=s.vehicle?-1.46:0
+      b.bend=s.vehicle?1.37:0
+      b.yaw=b.roll=b.pitch=b.grade=0
+      continue
+    }
+    const cycle=(phase+(d<0?.5:0))%1
+    const flight=max(0,(cycle-support)/(1-support))
+    const stride=length*(flight?support*.5*-cos(PI*flight):support*.5-cycle)*weight
+    const lift=sin(PI*flight)**2*weight
+    const front=d===lead
+    b.x=d*(.117+.043*load+.147*abs(lateral)*weight)+.41*stride*lateral
+    b.z=(forward-d*pivot)*stride+d*.058*load+
+      (front?.175:-.217)*tuck+d*.062*reachDown
+    b.yaw=d*(.066+.105*load)+lateral*.32*weight-.24*pivot
+    const roll=flight?cos(PI*flight):smoothstep(cycle,0,support)*2-1
+    b.pitch=.28*forward*roll*weight+.37*push+(front?-.14:.42)*tuck
+    b.clearance=lift*(.114+.12*run-.041*load)+(front?.315:.183)*tuck*(1-.46*load)
+  }
+  if(!off){
+    // Limit the double-flight interval of a fast stride. Lower the pelvis
+    // when a long step would otherwise require stretching a bone.
+    const float=air?0:max(0,min(limbs[0].clearance,limbs[1].clearance)-run*.033)
+    let ramp=0
+    if(abs(pos.x-flyoverX)<5.7&&bridgeHeight(pos.z-.85)!==bridgeHeight(pos.z+.85)){
+      const gap=pos.y-bridgeHeight(pos.z)
+      if(abs(gap)<.18)ramp=air?1-smoothstep(abs(gap),.06,.18):1
+    }
+    for(const b of limbs){
+      b.y=.0001+b.clearance-float+soleHeight(b,pos,angle,ramp,air)
+      const span=hypot(b.x-hip.x-b.d*.117,b.z-hip.z)
+      hip.y=min(hip.y,b.y+sqrt(max(0,reach*reach-span*span)))
+    }
+    for(const b of limbs)plant(b,hip)
+  }
+  g.front=limbs[0].z>limbs[1].z?-1:1
+  return {hip,step,land,duck:load,run,weight,
+    lean:.26*load+forward*(weight*(.082+.091*run)-.135*brake)+.16*tuck+.19*cushion,
+    tilt:-.049*shift-lateral*(weight*.125+dive*.23-.12*brake)-pivot*.085,
+    twist:.107*forward*swing+.19*pivot,
+    arm:forward*swing*(.51+.24*run)+lead*(.39*tuck+.15*push),
+    spread:.14*abs(lateral)*weight+.25*tuck+.12*reachDown+.15*dive}
+}
+
+export const barrelLengths=[0,0,.26,.39,.7,.62,.86]
+export const drawTime=[0,0,.10,.16,.23,.26,.32]
+// Reload is timed against the server's remaining reload interval. The
+// detachable box and support hand move together, even for late joiners.
+export function clipPosition(index,remaining,duration){
+  const time=clamp(1-remaining/duration,0,1)
+  const reach=smoothstep(time,0,.17)*(1-smoothstep(time,.8,1))
+  const pull=smoothstep(time,.18,.43)*(1-smoothstep(time,.56,.79))
+  const pistol=index===2
+  return {reach,pull,x:pull*.088,y:(pistol?-.077:-.016)-pull*.226,
+    z:(pistol?-.02:barrelLengths[index]*.31)-pull*.046,tilt:(pistol?.22:-.12)+pull*.34}
+}
+
+export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0){
+  const vehicle=!!s.vehicle,dead=!s.hp,age=s.age||0
+  const {brace,passenger,alarm,decel,lookTime,glance,gesture,heavy,baton,attack,side,
+    finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}=stance
+  const active=d===side
+  const shoulder=vehicle?-1.12:armed?-(s.aim&&s.weapon>1?1.12:1.25)-(baton?max(-.44,s.pitch||0):(s.pitch||0))-recoil*.21:gait.arm*d
+  const bend=vehicle?-.32:armed?s.aim&&s.weapon>1?-.45:-.53:-.24-.27*gait.weight-.44*gait.run
+  let raise=lerp(shoulder,active?(heavy?.26:baton?-.26:-.47):-.84,ready)
+  let flex=lerp(bend,active?-1.9:-2.02,ready)-.42*jolt
+  let sweep=0,flare=armed?-.22:.092+gait.spread*(1-ready)
+  if(active){
+    // A precision strike follows the guarded player's reticle. Free
+    // combinations retain their original alternating hooks.
+    const pitch=attack&&s.aim?clamp((s.pitch||0)+(baton?.39:.47),baton?-.86+.57*gait.duck:-.88,.82):0
+    raise=lerp(raise,-1.535-pitch,strike)
+    flex=lerp(flex,-.071,strike)
+    // Counter-rotate the shoulder to keep the fist on the forward line during torso twist.
+    sweep=d*(twist-.315)*strike-d*follow*(baton?.34:finish?.21:.07)
+    flare=flare*(1-strike)+wind*(heavy||baton?.38:.17)
+  }
+  if(throwing){
+    const throwingArm=d===-1,pitch=clamp(s.pitch||0,-.91,.98)
+    if(throwingArm){
+      const low=-.438+gait.arm*d*.45
+      raise=lerp(low,-2.48-pitch*.15,charge)
+      raise=lerp(raise,-1.57-pitch*.7,cast)+through*.43
+      flex=lerp(-.912,-1.347,charge)+cast*.836-.28*jolt
+      flare=.179+.456*charge-.312*through
+      sweep=-.231*charge-.268*cast+.239*through
+    }else{
+      raise=lerp(gait.arm*d,-1.266-pitch*.39,charge)+cast*.464
+      flex=lerp(flex,-.512,charge)-cast*.61
+      flare=.098+.088*charge+.248*cast
+    }
+  }
+  if(brace){
+    raise=lerp(raise,s.airborne?-.78:-1.54,brace)
+    flex=lerp(flex,s.airborne?-1.06:-.31,brace)
+    flare=lerp(flare,s.airborne?.78:.35,brace)
+  }
+  if(passenger){
+    const elbowRest=d>0?glance:gesture
+    raise=lerp(-.43-.21*elbowRest-.32*decel,-1.23,alarm)
+    flex=lerp(-.94-(d>0?.48:1.1)*elbowRest,-1.98,alarm)
+    flare=lerp(.046+(d>0?.177:-.13)*elbowRest,-.215,alarm)
+    sweep=d*-.17*alarm+elbowRest*(d>0?.14:-.27+.073*sin(lookTime*15))
+  }
+  if(guarded){
+    raise=-.65-.1*d-.18*jolt
+    flex=-2.18+.22*jolt
+    flare=-.29
+    sweep=-d*.24
+  }
+  if(gun){
+    raise=lerp(raise,-.644,changing)
+    flex=lerp(flex,-1.77,changing)
+    if(d<0)sweep=.418*changing
+    raise=lerp(raise,.18,draw)
+    flex=lerp(flex,-.89,draw)
+    raise=lerp(raise,.41,wall)
+    flex=lerp(flex,-1.25,wall)
+    flare=lerp(flare,-.089,wall)
+  }
+  if(dead){
+    const fall=smoothstep(age,0,.46)
+    raise=lerp(raise,.026,fall)
+    flex=lerp(flex,-.052,fall)
+    flare=lerp(flare,.42+.13*d,fall)
+  }
+  return {raise,flex,sweep,flare:d*(flare+.23*jolt),shoulder}
+}
+
+export function recoveryStance(s,time=s.age||0){
+  const swim=s.swimming,stroke=swim?min(1,(s.speed||0)*.42):0,beat=time*5.2
+  return {swim,stroke,beat,time,y:swim?1.02+.04*sin(beat):.84,
+    angle:swim?.38+stroke*.61:-.13,roll:swim?.13*sin(beat):.034*sin(time*3)}
+}
+export function recoveryLimb({swim,stroke,beat,time},d){
+  const phase=beat+(d<0?PI:0)
+  return {raise:swim?-.65+(.43+stroke*1.77)*sin(phase):-2.54,
+    sweep:swim?.4*cos(phase):.04*d,flare:d*(swim?.83+.37*cos(phase):.49),
+    flex:swim?-.93-.43*sin(phase):-.94,
+    swing:swim?.47*cos(phase*1.6):-.35+d*.11*sin(time*3),
+    roll:d*(swim?.11:.22),bend:swim?.46+.36*cos(phase*1.6):.4,
+    pitch:swim?-.29:.13}
+}
+
+// Same Euler orders and pivots as the drawable bones. Weapons, helmets,
+// armour, backpacks and the chute are never added to the ray geometry.
+function xyz(rx,ry,rz,base){
+  const a=cos(rx),b=sin(rx),c=cos(ry),d=sin(ry),e=cos(rz),f=sin(rz)
+  return (x,y,z)=>{
+    const u=e*x-f*y,v=f*x+e*y,w=c*z-d*u
+    return {x:base.x+c*u+d*z,y:base.y+a*v-b*w,z:base.z+b*v+a*w}
+  }
+}
+function armVector(a,length,flex){
+  // YXZ followed by the elbow hinge.
+  const k=-length*cos(flex),z=-length*sin(flex)
+  const x=-k*sin(a.flare),y=k*cos(a.flare)
+  const w=sin(a.raise)*y+cos(a.raise)*z
+  return {x:cos(a.sweep)*x+sin(a.sweep)*w,y:cos(a.raise)*y-sin(a.raise)*z,z:cos(a.sweep)*w-sin(a.sweep)*x}
+}
+function legVector(b,length,angle){
+  // YZX followed by the knee hinge.
+  const h=-length*cos(angle),z=-length*sin(angle),x=-h*sin(b.roll)
+  return {x:cos(b.yaw)*x+sin(b.yaw)*z,y:h*cos(b.roll),z:cos(b.yaw)*z-sin(b.yaw)*x}
+}
+function plus(p,q){return {x:p.x+q.x,y:p.y+q.y,z:p.z+q.z}}
+// Reach the ejecting magazine with the other arm. Its position is solved
+// from the same shoulder, forearm, gun and clip transforms for both rigs.
+export function supportArm(arm,primary,clip,draw,wall){
+  const {raise,flex,sweep,flare}=primary,w=clip.reach
+  const probe=xyz(lerp(PI/2,-raise-flex+.13,w)+.15*draw,wall*1.38,-.32*w,
+    {x:0,y:-.28,z:0})(clip.x+.032,clip.y-.05*cos(clip.tilt),clip.z-.05*sin(clip.tilt))
+  const x=probe.x*cos(flare)-(probe.y*cos(flex)-probe.z*sin(flex)-.294)*sin(flare)
+  const y=probe.x*sin(flare)+(probe.y*cos(flex)-probe.z*sin(flex)-.294)*cos(flare)
+  const z=probe.y*sin(flex)+probe.z*cos(flex)
+  const h=y*sin(raise)+z*cos(raise)
+  const dx=x*cos(sweep)+h*sin(sweep)-.52,dy=y*cos(raise)-z*sin(raise),dz=h*cos(sweep)-x*sin(sweep)
+  const distance=clamp(hypot(dx,dy,dz),.02,.5818)
+  const bend=acos(clamp((distance*distance-.294**2-.288**2)/(2*.294*.288),-1,1))
+  const theta=atan2(hypot(dx,dz),-dy)-atan2(.288*sin(bend),.294+.288*cos(bend))
+  arm.raise=lerp(arm.raise,-theta,w)
+  arm.sweep=lerp(arm.sweep,atan2(dx,dz),w)
+  arm.flare*=1-w
+  arm.flex=lerp(arm.flex,-bend,w)
+}
+export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity){
+  const limbs=[{d:-1},{d:1}],gait=lowerStance(s,s,s.yaw||0,limbs)
+  const gun=!s.vehicle&&barrelLengths[s.weapon],clip=gun&&s.reload&&clipPosition(s.weapon,s.reload,reload)
+  const changing=clip?.reach||0
+  const draw=gun&&!s.aim&&s.action!=='shoot'?smoothstep((s.stride?.[9]||0)*.001,0,drawTime[s.weapon]):0
+  const wall=gun?1-smoothstep(muzzleGap,.25,gun+.71):0
+  let primary
+  const a=upperStance(s,gait,throwing,changing)
+  let hip=gait.hip,body=p=>p
+  const recovery=!s.vehicle&&(s.swimming||s.parachute)&&recoveryStance(s)
+  if(recovery){
+    hip={x:0,y:recovery.y,z:0}
+    const rotate=xyz(recovery.angle,0,0,hip)
+    body=p=>rotate(p.x,p.y-hip.y,p.z)
+    a.rx=a.ry=a.x=a.z=0;a.y=.24;a.rz=recovery.roll
+  }
+  const spine=xyz(a.rx,a.ry,a.rz,plus(hip,a)),point=(x,y,z)=>body(spine(x,y,z))
+  const parts=[]
+  function add(part,p,rx,ry=rx,rz=rx){
+    parts.push({x:p.x,y:p.y,z:p.z,rx,ry,rz,part})
+  }
+  // A short chain follows each segment through a bend. The first contact
+  // wins even if it is a forearm guarding a far more vulnerable point.
+  function link(part,p,q,r,n){
+    const x=(q.x-p.x)/n,y=(q.y-p.y)/n,z=(q.z-p.z)/n
+    const rx=sqrt(r*r+x*x*.52),ry=sqrt(r*r+y*y*.52),rz=sqrt(r*r+z*z*.52)
+    for(let i=.5;i<n;i++)
+      parts.push({x:p.x+i*x,y:p.y+i*y,z:p.z+i*z,rx,ry,rz,part})
+  }
+  add('head',point(0,.518,.018),.165,.201,.171)
+  add('neck',point(0,.31,0),.077,.079,.075)
+  add('chest',point(0,.19,0),.262,.09,.181)
+  add('chest',point(0,.212,-.112),.227,.079,.144)
+  add('chest',point(0,.113,0),.227,.126,.161)
+  add('belly',point(0,-.046,0),.235,.132,.165)
+  add('belly',point(0,-.152,0),.237,.089,.159)
+  for(const b of limbs){
+    const {d}=b
+    const arm=armStance(s,gait,a,d,throwing,gun,changing,draw,wall)
+    if(d<0)primary=arm
+    else if(changing)supportArm(arm,primary,clip,draw,wall)
+    if(recovery){
+      const pose=recoveryLimb(recovery,d)
+      Object.assign(arm,pose)
+      b.swing=pose.swing;b.roll=pose.roll;b.bend=pose.bend;b.yaw=b.grade=0
+      b.pitch=pose.pitch+b.swing+b.bend
+    }
+    const shoulder={x:d*.26,y:.221,z:0},at=p=>point(p.x,p.y,p.z)
+    const elbow=plus(shoulder,armVector(arm,.294,0))
+    const fist=plus(elbow,armVector(arm,.288,arm.flex))
+    add('arm',at(shoulder),.095)
+    link('arm',at(shoulder),at(elbow),.088,3)
+    add('arm',at(elbow),.085)
+    link('arm',at(elbow),at(fist),.073,3)
+    add('arm',at(fist),.07+.012*a.ready,.081,.072+.015*a.ready)
+    const upper={x:hip.x+d*.117,y:hip.y,z:hip.z}
+    const knee=plus(upper,legVector(b,thigh,b.swing))
+    const ankle=plus(knee,legVector(b,shin,b.swing+b.bend))
+    link('thigh',body(upper),body(knee),.102,3)
+    add('shin',body(knee),.098)
+    link('shin',body(knee),body(ankle),.084,4)
+    const pitch=b.pitch+(s.vehicle?b.swing+b.bend:0)+b.grade*cos((s.yaw||0)+b.yaw)
+    for(const z of [-.012,.074,.157])
+      add('foot',body(plus(ankle,{x:z*sin(b.yaw),y:-.007-z*sin(pitch),z:z*cos(b.yaw)*cos(pitch)})),.093,.084,.082)
+  }
+  return parts
 }

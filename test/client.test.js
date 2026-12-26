@@ -3,8 +3,81 @@ import assert from 'node:assert/strict'
 import {autoFullscreen,exitScreen} from '../public/fullscreen.js'
 import {person} from '../public/people.js'
 import {prediction} from '../public/motion.js'
-import {shotCue,contactPoint,damageText,impactCue,swingAge} from '../public/feedback.js'
+import {shotCue,contactPoint,damageText,impactCue,swingAge,combatHistory,confirmation,killDetails,hitBearing} from '../public/feedback.js'
 import {World} from '../sim.js'
+
+test('confirmed contacts deduplicate by server sequence, preserve distinct pellets on other victims and reset per room',()=>{
+  const history=combatHistory()
+  const hit={type:'hit',seq:42,weapon:4,id:'p2',damage:75,hp:0,part:'head'}
+  const kill={...hit,type:'kill',seq:43}
+  const stream=[hit,kill,{...hit},{...kill},{...hit,seq:44,id:'p3'}]
+  assert.deepEqual(stream.filter(e=>history.accept(e)).map(e=>e.seq),[42,43,44])
+  assert.ok(history.accept({type:'shot',seq:42}))
+  history.clear()
+  assert.ok(history.accept(hit))
+  for(const [changes,mark,cue] of [
+    [{hp:70,part:'chest'},'normal','hit'],[{hp:10,part:'arm',guard:true},'shield','guard'],
+    [{hp:10,helmetLoss:17},'shield','helmetHit'],[{hp:12,vestBroken:true,vestLoss:1,part:'chest'},'shield','shatter'],
+    [{hp:7,helmetBroken:true,helmetLoss:4},'shield','helmetBreak'],[{hp:9,part:'chest',vestLoss:8},'shield','plate'],
+    [{hp:15},'head','headHit'],[{part:'belly'},'fatal','down'],[{},'fatal','headDown'],
+    [{helmetBroken:true,helmetLoss:17},'fatal','shatterHead']
+  ]){
+    const c=confirmation({...hit,...changes})
+    assert.deepEqual([c.mark,c.sound],[mark,cue])
+  }
+  const both={helmetBroken:true,vestBroken:true,helmetLoss:3,vestLoss:5,part:'head',damage:12}
+  assert.equal(damageText(both),'頭部  頭盔 −3  背心 −5  −12')
+  assert.match(confirmation(both).broken,/頭盔.*背心/)
+  assert.deepEqual([0,1,2,3,6].map(streak=>killDetails({streak}).streak),['','','雙殺','三殺','6 連殺'])
+})
+
+test('incoming arcs track a turn and reverse correctly in rear view',()=>{
+  assert.equal(hitBearing(0,Math.PI),0)
+  assert.equal(hitBearing(0,Math.PI/2),Math.PI/2)
+  assert.equal(hitBearing(-Math.PI/2,Math.PI/2),0)
+  assert.equal(hitBearing(0,Math.PI/2,true),-Math.PI/2)
+})
+
+test('low health pulse is paced by confirmed frames, never bursts after a pause or persists after recovery',()=>{
+  const {heartbeat}=combatHistory()
+  assert.equal(heartbeat(26,0),false)
+  assert.equal(heartbeat(25,0),true)
+  assert.equal(heartbeat(25,800),false)
+  assert.equal(heartbeat(25,900),true)
+  assert.equal(heartbeat(10,19000),true)
+  assert.equal(heartbeat(10,19010),false)
+  assert.equal(heartbeat(0,20000),false)
+  assert.equal(heartbeat(100,22000),false)
+})
+
+test('confirmed cues produce distinct finite Web Audio envelopes on the combat bus and respect mute',async()=>{
+  const {sound,startAudio,volume}=await import('../public/sfx.js?confirmation-test')
+  const nodes=[],gains=[]
+  const param=()=>({value:0,setValueAtTime(n){this.value=n},exponentialRampToValueAtTime(n){assert.ok(n>0)},cancelScheduledValues(){}})
+  const node=()=>({connect(dst){this.dest=dst;return dst},gain:param(),frequency:param(),start(t){this.t=t;nodes.push(this)},stop(t){this.end=t}})
+  const context={currentTime:5,sampleRate:16000,destination:{},createGain(){const b=node();gains.push(b);return b},
+    createBuffer:()=>({getChannelData:()=>new Float32Array(16000)}),createBufferSource:node,createOscillator:node,createBiquadFilter:node}
+  startAudio({volume:50},context)
+  const fingerprints=new Set()
+  for(const name of ['heartbeat','hit','plate','helmetHit','helmetBreak','shatter','headHit','headDown','down','shatterDown','shatterHead','whiz']){
+    nodes.length=0
+    sound(name)
+    assert.ok(nodes.length&&nodes.every(n=>n.t>=5&&n.end>n.t&&n.end<=5.6),name)
+    for(const node of nodes){
+      let sink=node
+      for(let i=0;i<4&&sink!==gains[1];i++)sink=sink.dest
+      assert.equal(sink,gains[1])
+    }
+    const fingerprint=JSON.stringify(nodes.map(n=>[n.t,n.end,n.frequency.value]))
+    assert.ok(!fingerprints.has(fingerprint),name)
+    fingerprints.add(fingerprint)
+  }
+  volume({volume:50,mute:true,combat:0})
+  assert.equal(gains[0].gain.value,0)
+  nodes.length=0
+  sound('heartbeat');sound('shatter')
+  assert.equal(nodes.length,0)
+})
 
 test('fullscreen is requested in the join gesture only once, including refusal and unsupported pages',async()=>{
   for(const outcome of ['ok','rejected','thrown','missing','disabled','active']){

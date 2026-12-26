@@ -3,6 +3,7 @@ import { randomBytes,randomInt } from 'node:crypto'
 import { World } from './sim.js'
 import { command,runJobs } from './missions.js'
 import { groups,delta,stepSeconds,ticksPerPacket } from './public/sync.js'
+import { LatencyProbe, ShotHistory } from './lag.js'
 
 const id=()=>randomBytes(16).toString('hex')
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -21,6 +22,7 @@ export function multiplayer(server,profiles){
     if(!['quick','create'].includes(mode)||rooms.size>=32) return
     do {code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')} while(rooms.has(code))
     const room={code,private:mode==='create',members:new Map(),world:new World(),frame:0}
+    room.world.lag=new ShotHistory()
     rooms.set(code,room)
     return room
   }
@@ -63,9 +65,10 @@ export function multiplayer(server,profiles){
     const origin=req.headers.origin
     if(origin&&origin!=='https://'+req.headers.host&&origin!=='http://'+req.headers.host) return ws.close(1008)
     const profileId=profiles?.cookie(req)
-    ws.alive=true
+    ws.probe=new LatencyProbe()
     ws.on('error',()=>ws.terminate())
-    ws.on('pong',()=>ws.alive=true)
+    ws.on('pong',data=>ws.probe.pong(data))
+    ws.ping(ws.probe.ping())
     let since=Date.now(),count=0,acts=0
     const welcomeTimer=setTimeout(()=>{if(!ws.member) ws.terminate()},10000)
     ws.on('close',()=>{clearTimeout(welcomeTimer);leave(ws)})
@@ -124,6 +127,7 @@ export function multiplayer(server,profiles){
         member.ws=ws
         ws.member=member
         ws.room=room
+        room.world.lag.join(room.world.players.get(member.id),ws.probe,room.world.time)
         room.host??=member.id
         room.emptySince=null
         room.world.notice(null,member.name+' 進入城市')
@@ -134,8 +138,12 @@ export function multiplayer(server,profiles){
       if(member.ws!==ws)return
       if(msg.type==='ping'&&Number.isFinite(msg.stamp)) send(ws,{type:'pong',stamp:msg.stamp})
       if(msg.type==='input'){
+        if(msg.seq!==undefined){
+          if(!Number.isSafeInteger(msg.seq)||msg.seq<=(member.inputSeq??0))return
+          member.inputSeq=msg.seq
+        }
         room.world.input(member.id,msg)
-        if(Number.isSafeInteger(msg.seq)&&msg.seq>0)room.world.players.get(member.id).ack=msg.seq
+        if(msg.seq!==undefined)room.world.players.get(member.id).ack=msg.seq
       }
       if(msg.type==='act'&&++acts<=16){
         if(msg.action==='buy'&&msg.order!==undefined){
@@ -149,12 +157,13 @@ export function multiplayer(server,profiles){
     })
   })
   const heartbeat=setInterval(()=>{
+    const now=performance.now()
     for(const ws of wss.clients){
-      if(!ws.alive){ws.terminate();continue}
-      ws.alive=false
-      ws.ping()
+      if(ws.readyState!==WebSocket.OPEN||!ws.probe)continue
+      if(now-ws.probe.lastReply>15000){ws.terminate();continue}
+      if(!ws.probe.challenge)ws.ping(ws.probe.ping(now))
     }
-  },10000)
+  },1500)
   function tick(){
     const now=Date.now()
     for(const r of rooms.values()){
@@ -181,6 +190,7 @@ export function multiplayer(server,profiles){
       }
       if(++r.frame%ticksPerPacket) continue
       const state=r.world.snapshot()
+      r.world.lag.record(r.world.time,state)
       // Preserve the last sent inventory and seats when the simulation mutates them in place.
       for(const p of state.players){
         p.inventory=p.inventory.map(slot=>slot&&{...slot})

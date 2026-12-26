@@ -182,7 +182,34 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'crack':note(7000,0,.074,'noise',.75);note(610,163,.09,'triangle',.39);note(165,40,.24,'sine',.83,.008);break
     case 'guard':note(890,292,.12,'triangle',.46);note(4900,0,.12,'noise',.46);note(1020,670,.14,'sine',.12,.026);break
     case 'hit':note(290,80,.14,'triangle',.39);note(5500,0,.08,'noise',.52);break
-    case 'down':note(165,34,.39,'triangle',.63);note(1440,0,.28,'noise',.53,.07);break
+    case 'heartbeat':
+      note(106,46,.135,'sine',.41)
+      note(81,38,.175,'sine',.35,.16)
+      note(156,73,.106,'triangle',.16,.165)
+      break
+    case 'helmetHit':case 'plate':
+      note(340,103,.102,'triangle',.38)
+      note(1150,0,.082,'noise',.41)
+      note(1380,880,.115,'sine',.14,.013)
+      if(type==='helmetHit')note(2350,1690,.132,'sine',.25)
+      break
+    case 'helmetBreak':case 'shatter':case 'shatterDown':case 'shatterHead':
+    case 'headHit':case 'headDown':case 'down':{
+      const broken=type.startsWith('shatter')||type==='helmetBreak'
+      if(broken){
+        note(5900,0,.09,'noise',.55)
+        for(let i=0;i<4;i++)note(3100+i*697,1630+i*430,.12,'sine',.12-i*.018,.016+i*.022)
+      }
+      if(type==='headHit'||type==='headDown'||type==='shatterHead'||type==='helmetBreak'){
+        note(2350,1690,.132,'sine',.29)
+        note(4600,0,.052,'noise',.36)
+      }
+      if(type==='down'||type==='headDown'||type==='shatterDown'||type==='shatterHead'){
+        note(165,34,.39,'triangle',.63,broken?.041:0)
+        note(1440,0,.28,'noise',.53,.07)
+      }
+      break
+    }
     case 'hurt':note(365,105,.19,'triangle',.26);note(660,95,.13,'sine',.16,.06);break
     case 'curious':note(335,612,.16,'triangle',.13);break
     case 'laugh':for(let i=0;i<5;i++)note(470+i*20,217,.17,'triangle',.24,i*.155);break

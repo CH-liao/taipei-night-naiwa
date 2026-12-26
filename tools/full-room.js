@@ -46,7 +46,10 @@ function check(p,m) {
     for(const e of m.events){
       if(e.type==='hit')hits++
       if(e.type==='kill')kills++
-      if(!walking&&e.type==='hit'&&e.by===p.id&&e.id===partner)partnerHits++
+      if(!walking&&e.type==='hit'&&e.by===p.id&&e.id===partner){
+        partnerHits++
+        assert.deepEqual([e.part,e.damage,e.hp],['chest',34,100-34*partnerHits])
+      }
     }
   }
   // Match common ticks after all peers have started, including every combat event.
@@ -135,7 +138,7 @@ try{
     // their spawn protection expires. Keep that lane still until confirmed.
     const observing=peers.every(p=>p.confirmed)
     const partnerReady=observing&&!players.get(partner).protect
-    const trigger=time>1.2&&time-lastTrigger>.42&&(!drillShots||
+    const trigger=time>1.2&&time-lastTrigger>.72&&(!drillShots||
       partnerReady&&drillShots<=2&&partnerHits===drillShots-1)
     if(trigger){lastTrigger=time;drillShots++}
     if(!walking&&partnerHits===2&&time-lastTrigger>.28)walking=true
@@ -145,8 +148,9 @@ try{
       // Keep the firing lane empty until all observers have joined the sample.
       const shoot=i===0&&trigger
       const dest=players.get(partner),src=players.get(host.id)
-      const yaw=partnerReady?Math.atan2(dest.x-src.x,dest.z-src.z):Math.PI
-      const pitch=partnerReady?Math.atan2(-.38,Math.hypot(dest.x-src.x,dest.z-src.z)):-.065
+      const yaw=p.id===partner?Math.atan2(src.x-dest.x,src.z-dest.z):
+        partnerReady?Math.atan2(dest.x-src.x,dest.z-src.z):Math.PI
+      const pitch=partnerReady?Math.atan2(-.28,Math.hypot(dest.x-src.x,dest.z-src.z)):-.065
       send(p,{type:'input',yaw:walking?angle:yaw,pitch:walking?-.09:pitch,x:walking?Math.sin(angle):0,z:walking?Math.cos(angle):0,
         jump:walking&&(step+7*i)%89===0,aim:shoot,fire:shoot||walking&&(step+11*i)%76===0})
       if(shoot)send(p,{type:'input',yaw,pitch,aim:true,fire:false})

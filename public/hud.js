@@ -5,7 +5,8 @@ import {mapBox,mapPoint,navigate} from './navigation.js'
 import {boundaryGuide} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
 import {weapons,repairCost,workshop,tach,entrySeat,supplies,carPrices,vehicleStats,craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
-import {powerHit,damageText} from './feedback.js'
+import {powerHit,damageText,killDetails} from './feedback.js'
+import {pvp} from './balance.js'
 import {startAudio,sound,volume} from './sfx.js'
 
 export const $=id=>document.getElementById(id)
@@ -52,13 +53,78 @@ function replay(el,keys,duration){
   for(const a of el.getAnimations())a.cancel()
   return el.animate(keys,{duration,easing:'ease-out'})
 }
+const fade=(el,ms)=>replay(el,[{opacity:1},{opacity:1,offset:.68},{opacity:0}],ms)
+export function confirmHit(c,local,mounted){
+  if(local){
+    const el=$(mounted?'mountedMark':'marker')
+    el.dataset.mark=c.mark
+    el.dataset.head=c.head?'yes':'no'
+    fade(el,c.fatal?425:230)
+  }
+  if(c.broken){
+    const notice=$('breakNotice')
+    notice.dataset.mine=local?'no':'yes'
+    update('breakText',(local?'對方':'你的')+c.broken)
+    fade(notice,1100)
+  }
+}
+export function logKill(e,me){
+  const {attacker,victim,reason,streak,head}=killDetails(e)
+  const local=e.by===me.id&&e.id!==me.id
+  const row=document.createElement('div')
+  row.dataset.side=local?'mine':e.id===me.id?'victim':'other'
+  row.dataset.head=head?'yes':'no'
+  for(const [tag,text] of [['span',attacker],['b',reason+(head?' ⊕':'')],['span',victim]]){
+    const cell=document.createElement(tag)
+    cell.textContent=text
+    row.append(cell)
+  }
+  row.setAttribute('aria-label',attacker+' · '+reason+(head?' · 爆頭':'')+' · '+victim)
+  const feed=$('killFeed')
+  feed.prepend(row)
+  if(feed.childElementCount>4)feed.lastChild.remove()
+  fade(row,5900).onfinish=()=>row.remove()
+  if(local){
+    const badge=$('finish')
+    badge.dataset.head=head?'yes':'no'
+    badge.textContent=[streak,head?'⊕ 爆頭擊殺':'擊殺',victim].filter(Boolean).join('　')
+    fade(badge,streak?1850:1330).onfinish=()=>{badge.textContent=''}
+  }
+}
+// Read the server's death snapshot instead of looking up the killer live.
+// Names, exchanged HP and distance must survive quits and later respawns.
+export function showReport(e){
+  $('deathReport').hidden=!e
+  if(!e){
+    for(const id of ['deathNote','fatalInfo','taken','dealt','killerHp','duelNote'])update(id,'')
+    return
+  }
+  const {attacker,reason,region,opponent}=killDetails(e)
+  const at=opponent&&Number.isFinite(e.distance)?e.distance.toFixed(1)+' m':''
+  update('deathNote',opponent?'擊殺者　'+attacker:attacker)
+  update('fatalInfo',[reason,at,region].filter(Boolean).join('　·　'))
+  const hp=n=>Number.isFinite(n)?n+' HP':'—'
+  update('taken',hp(e.taken))
+  update('dealt',opponent?hp(e.dealt):'—')
+  update('killerHp',opponent?hp(e.killerHp):'—')
+  update('duelNote',opponent?'雙方本輪交手的生命損失，不含護具耐久':'本次生命損失')
+}
+export function clearCombat(newRoom){
+  if(newRoom)$('killFeed').replaceChildren()
+  $('damage').replaceChildren()
+  for(const id of ['wound','injury','finish','direction','marker','mountedMark','breakNotice','vignette','lost']){
+    for(const a of $(id).getAnimations())a.cancel()
+  }
+  for(const id of ['injury','finish','breakText','opponent','remaining'])update(id,'')
+  showReport(null)
+}
 export function showDamage(hit,actor,name,screen,victim){
-  const shield=hit.guard||!!hit.absorbed
+  const shield=hit.guard||!!(hit.absorbed||hit.vestLoss||hit.helmetLoss)
   const loss=victim?$('injury'):document.createElement('span')
   loss.textContent=damageText(hit)
   if(victim){
     loss.classList.toggle('shield',shield)
-    replay(loss,[{opacity:1,transform:'translate(-50%,0)'},{opacity:0,transform:'translate(-50%,22px)'}],850).onfinish=()=>{loss.textContent=''}
+    replay(loss,[{opacity:1,transform:'translate(-50%,0)'},{opacity:0,transform:options.steady?'translate(-50%,0)':'translate(-50%,22px)'}],850).onfinish=()=>{loss.textContent=''}
     return
   }
   const strong=powerHit(hit)||!hit.hp
@@ -68,7 +134,7 @@ export function showDamage(hit,actor,name,screen,victim){
   loss.style.left=Math.min(78,Math.max(22,(x+1)*50+side*6))+'%'
   loss.style.top=Math.min(76,Math.max(19,(1-y)*50-(hit.weapon<2?14:4)))+'%'
   $('damage').append(loss)
-  replay(loss,[{opacity:1,transform:'translate(-50%,0) scale(.7)'},
+  replay(loss,options.steady?[{opacity:1,transform:'translateX(-50%)'},{opacity:0,transform:'translateX(-50%)'}]:[{opacity:1,transform:'translate(-50%,0) scale(.7)'},
     {opacity:1,transform:'translate(-50%,-12px) scale(1.16)',offset:.16},
     {opacity:1,transform:'translate(-50%,-29px) scale(1)',offset:.6},
     {opacity:0,transform:'translate(-50%,-50px) scale(.88)'}],strong?830:650).onfinish=()=>loss.remove()
@@ -148,7 +214,7 @@ export function pause(me,onSave,personal,resize){
   mode.textContent=profileLabel(personal)
   mode.classList.toggle('guest',!personal)
   $('saveScope').textContent=personal?
-    '保留遊戲幣、武器與彈藥、投擲物、護甲和已購車款。請用同一瀏覽器的同一份個人資料繼續遊戲。':
+    '保留遊戲幣、武器與彈藥、投擲物、背心、頭盔和已購車款。請用同一瀏覽器的同一份個人資料繼續遊戲。':
     '這是訪客連線，退出後不保留本次進度。若已在其他分頁進城，請回到原分頁儲存。'
   $('resume').onclick=()=>panel.close()
   const subpage=show=>{
@@ -206,14 +272,14 @@ function showroom(me,act){
 export function store(shop,act,me){
   if(shop.type==='garage')return showroom(me,act)
   const food=shop.type==='food'
-  const stock=food?['food','drink','med']:[1,2,3,4,5,6,7,8,'ammo','armor']
+  const stock=food?['food','drink','med']:[1,2,3,4,5,6,7,8,'ammo','armor','helmet']
   const listing=i=>{
     const v=weapons[i]??supplies[i],ammo=i==='ammo',offer=isThrowable(i)?throwOffer(me,i):ammo?ammoOffer(me):null
     const price=offer?.price??v.price,owned=me.inventory[i],equipped=i===me.weapon
     const info=ammo?offer.cap?weapons[me.weapon].name+' × '+offer.count+' · '+offer.held+'/'+offer.cap:'請先裝備槍械':
       offer?'× '+offer.count+'　持有 '+throwCount(me,i)+' / '+v.max:weapons[i]?
-      '威力 '+v.damage+(v.clip?'　彈匣 '+v.clip:'　近戰'):
-      {armor:'補充護甲',med:'恢復生命',food:'恢復生命',drink:'補充體力'}[i]
+      (i===4?'每顆 ':'')+pvp[i].join(' / ')+(v.clip?'　彈匣 '+v.clip:'　近戰'):
+      {armor:'背心 '+(me.armor||0)+'/100 · 減傷 25%',helmet:'頭盔 '+(me.helmet||0)+'/50 · 減傷 20%',med:'恢復生命',food:'恢復生命',drink:'補充體力'}[i]
     const disabled=offer?!offer.count:weapons[i]?!!owned:!canSupply(me,i)
     const cost=disabled?(weapons[i]&&!offer?equipped?'已裝備':'已持有':ammo&&!offer.cap?'—':'已滿'):(price>me.money?'不足 ':'')+'＄'+price
     return {disabled:disabled||price>me.money,html:v.name+(equipped&&offer?' ✓':'')+'<small>'+info+'</small><b>'+cost+'</b>'}
@@ -223,7 +289,8 @@ export function store(shop,act,me){
     return '<button class="listing'+(isThrowable(i)?' throwable':'')+'" '+(disabled?'disabled':'')+'>'+html+'</button>'
   }).join('')
   dialog(food?'蛙好便利店':'夜線軍需','<div class="balance">可用遊戲幣 <b id="cash">＄'+me.money.toLocaleString('en-US')+
-    '</b></div><div class="shelf">'+rows+'</div><div id="purchaseInfo" role="status">選購後可繼續購物</div><button class="danger" id="rob" '+(shop.cooldown?'disabled':'')+'>'+(shop.cooldown?'警戒中 · '+Math.ceil(shop.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒')+'</button>')
+    '</b></div>'+(food?'':'<p>對玩家近距離傷害依序為頭部、胸部、手臂或大腿。霰彈按每顆計算。頭盔保護頭部，背心保護胸腹。</p>')+
+    '<div class="shelf">'+rows+'</div><div id="purchaseInfo" role="status">選購後可繼續購物</div><button class="danger" id="rob" '+(shop.cooldown?'disabled':'')+'>'+(shop.cooldown?'警戒中 · '+Math.ceil(shop.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒')+'</button>')
   const rowsUI=content.querySelectorAll('.listing'),rob=$('rob')
   let pending=0
   rowsUI.forEach((el,i)=>el.onclick=()=>{
@@ -485,7 +552,10 @@ export function hud(me,state,room){
   const warning=me.threat?(me.threat===2?'飛彈接近':'遭鎖定 '+Math.round(me.lockProgress*100)+'%')+(me.jamCooldown?'　冷卻 '+Math.ceil(me.jamCooldown)+' 秒':'　按 C 干擾'):''
   update('alert',warning||(me.jam?'干擾中':guide?guide.turning?'接近邊界 · 自動回轉':'距離邊界 '+Math.round(guide.distance)+' m · 請轉向':''))
   const mag=me.inventory[me.weapon]
-  $('hp').value=me.hp;$('armor').value=me.armor;$('energy').value=me.stamina
+  $('hp').value=me.hp;$('armor').value=me.armor;$('helmet').value=me.helmet||0;$('energy').value=me.stamina
+  update('armorValue',String(me.armor||0))
+  update('helmetValue',String(me.helmet||0))
+  $('radar').classList.toggle('critical',me.hp>0&&me.hp<=25)
   update('district',district(me.x,me.z)+'　'+me.hp+' HP')
   update('money','＄'+me.money.toLocaleString('en-US'))
   update('wanted','★'.repeat(me.wanted)+'☆'.repeat(5-me.wanted))
@@ -515,6 +585,7 @@ export function hud(me,state,room){
   const down=$('down')
   if(down.hidden!==!!me.hp)down.hidden=!!me.hp
   if(!me.hp){
+    if(me.death)showReport(me.death)
     update('downCause',me.waitingSpawn?'周圍有危險':'生命歸零')
     update('downTitle',me.waitingSpawn?'等待安全位置':'你已倒地')
     update('revive',Math.ceil(me.respawn)+'')

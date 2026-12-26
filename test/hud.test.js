@@ -172,7 +172,7 @@ test('shop stays open, waits for the authoritative receipt and updates quantitie
 })
 
 function prepareHud(){
-  for(const id of ['hp','armor','energy','district','money','wanted','dispatch','invite','ping','profile','kit',
+  for(const id of ['hp','armor','helmet','helmetValue','armorValue','radar','energy','district','money','wanted','dispatch','invite','ping','profile','kit',
     'reticle','down','prompt','targeting','mini','clock','arrow','journey','alert'])els[id]=element()
   els.toss={firstChild:element(),lastChild:{firstChild:element()}}
   els.mini.getContext=()=>new Proxy({},{get:()=>()=>{}})
@@ -193,6 +193,93 @@ function commerce(){
   }
   return {world,p,frame}
 }
+
+test('both armour slots purchase separately and show authoritative durability across a reconnect',()=>{
+  const {world,p,frame}=commerce(),initial=frame()
+  const orders=[]
+  ui.store({type:'arms',id:'forge'},(action,value)=>{
+    orders.push(value)
+    world.act(p.id,action,value)
+    return p.order=orders.length
+  },initial)
+  assert.match(buttons[1].text,/85 \/ 34 \/ 25/)
+  assert.match(buttons[3].text,/每顆 24 \/ 16 \/ 12/)
+  assert.match(buttons[9].text,/背心 0\/100.*25%.*＄180/)
+  assert.match(buttons[10].text,/頭盔 0\/50.*20%.*＄150/)
+  buttons[10].onclick()
+  buttons[9].onclick()
+  const fresh=frame(true)
+  assert.deepEqual([fresh.money,fresh.helmet,fresh.armor,els.helmet.value],[1050,50,0,50])
+  assert.ok(buttons[10].disabled&&!buttons[9].disabled)
+  buttons[9].onclick()
+  frame()
+  assert.deepEqual([p.money,els.armor.value,els.helmetValue.textContent,els.armorValue.textContent],[870,100,'50','100'])
+  assert.deepEqual(orders,['helmet','armor'])
+  assert.ok(buttons[9].disabled&&buttons[10].disabled)
+  els.panel.close()
+})
+
+test('death report uses the server record for same names, simultaneous deaths, environment and self damage',()=>{
+  const ids=['deathReport','deathNote','fatalInfo','taken','dealt','killerHp','duelNote']
+  for(const id of ids){
+    assert.ok(html.includes('id="'+id+'"'))
+    els[id]=element()
+  }
+  const e={type:'kill',seq:23,id:'p1',by:'p2',victim:'同名 #1',attacker:'同名 #2',weapon:2,part:'head',
+    distance:17.86,taken:100,dealt:91,killerHp:0}
+  ui.showReport(e)
+  assert.equal(els.deathReport.hidden,false)
+  assert.match(els.deathNote.textContent,/同名 #2/)
+  assert.match(els.fatalInfo.textContent,/手槍.*17\.9 m.*頭部/)
+  assert.deepEqual([els.taken,els.dealt,els.killerHp].map(x=>x.textContent),['100 HP','91 HP','0 HP'])
+  ui.showReport({...e,by:'p1',weapon:8,part:'body'})
+  assert.equal(els.deathNote.textContent,'自傷')
+  assert.match(els.fatalInfo.textContent,/手榴彈/)
+  assert.equal(els.dealt.textContent,'—')
+  ui.showReport({id:'p1',cause:'fall',taken:21})
+  assert.equal(els.deathNote.textContent,'環境')
+  assert.match(els.fatalInfo.textContent,/高處墜落/)
+  assert.equal(els.killerHp.textContent,'—')
+  ui.showReport(null)
+  assert.ok(els.deathReport.hidden)
+  for(const id of ids.slice(1))assert.equal(els[id].textContent,'')
+})
+
+test('kill log keeps names as text, caps old rows and isolates only the local kill banner',()=>{
+  function node(){
+    return {...element(),children:[],append(el){this.children.push(el)},
+      prepend(el){this.children.unshift(el);el.remove=()=>this.children.splice(this.children.indexOf(el),1)},
+      get childElementCount(){return this.children.length},get lastChild(){return this.children.at(-1)},
+      getAnimations:()=>[],animate(){return this.animation={}}}
+  }
+  document.createElement=node
+  const feed=els.killFeed=node(),finish=els.finish=node()
+  const me={id:'a'},e={type:'kill',id:'b',by:'a',attacker:'<img> #1',victim:'<img> #2',part:'head',weapon:2,streak:2}
+  ui.logKill(e,me)
+  const row=feed.children[0]
+  assert.deepEqual(row.children.map(el=>el.textContent),['<img> #1','手槍 ⊕','<img> #2'])
+  assert.ok(row.children.every(el=>el.innerHTML===undefined))
+  assert.equal(row.dataset.side,'mine')
+  assert.match(finish.textContent,/雙殺.*爆頭擊殺.*#2/)
+  for(let i=0;i<4;i++)ui.logKill({...e,by:'b',id:'a',attacker:'甲',victim:'乙',part:'chest',streak:0},me)
+  assert.equal(feed.childElementCount,4)
+  assert.ok(feed.children.every(el=>el.dataset.side==='victim'))
+  assert.match(finish.textContent,/雙殺.*爆頭擊殺.*#2/)
+  feed.children[0].animation.onfinish()
+  assert.equal(feed.childElementCount,3)
+  ui.logKill({...e,streak:3},me)
+  assert.match(finish.textContent,/三殺/)
+  finish.animation.onfinish()
+  assert.equal(finish.textContent,'')
+  for(const id of ['marker','mountedMark','breakNotice','breakText'])els[id]=node()
+  ui.confirmHit({mark:'shield',head:false,broken:'背心破裂'},true,false)
+  assert.equal(els.marker.dataset.mark,'shield')
+  assert.equal(els.breakText.textContent,'對方背心破裂')
+  ui.confirmHit({mark:'fatal',head:true},true,true)
+  assert.equal(els.mountedMark.dataset.head,'yes')
+  ui.confirmHit({mark:'shield',broken:'頭盔破裂'},false,false)
+  assert.equal(els.breakText.textContent,'你的頭盔破裂')
+})
 
 test('reconnecting after a committed order refreshes the open shelf and never resends the charge',()=>{
   const {world,p,frame}=commerce(),old=frame()

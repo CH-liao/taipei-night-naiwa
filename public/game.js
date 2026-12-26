@@ -2,12 +2,13 @@ import {createView,label} from './view.js'
 import {resolveKey,keyHint} from './controls.js'
 import {lookControl} from './look.js'
 import {options,save,$,notify,settings,pause,saveState,dialog,store,showMap,showBoard,hud,showDamage} from './hud.js'
+import {confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {unpack} from './sync.js'
 import {weaponWheel,throwableSlot} from './wheel.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
-import {shotCue,ordnanceCue,contactPoint,impactCue,damageText,surface,deathNote} from './feedback.js'
+import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
 import {weapons,heavyInput,useTarget} from './rules.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
@@ -17,6 +18,7 @@ const state={},view={pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false,settings:opti
 const look=lookControl(view,options)
 const wheel=weaponWheel($('loadout'))
 const movement=prediction(view.pos)
+const combat=combatHistory()
 const enterFullscreen=autoFullscreen(document)
 let cameraControl=false,acquiring=false
 let releasingPointer=false,manualWindow=false,escapeDown=false,leaving=false,exitTimer
@@ -76,8 +78,8 @@ function showMenu(reason=''){
   }
   $('menu').hidden=false;$('hud').hidden=true
   $('messages').replaceChildren();$('banner').textContent=''
-  $('damage').replaceChildren()
-  for(const id of ['wound','injury','finish','direction','marker','vignette'])for(const a of $(id).getAnimations())a.cancel()
+  combat.clear()
+  clearCombat(true)
   error.textContent=reason;busy(false);resetInput();ambience(null,0,false,0)
 }
 function send(packet){
@@ -186,7 +188,7 @@ function connect(ready){
       if(!me.hp)document.exitPointerLock?.()
       else canvas.focus({preventScroll:true})
     }
-    if(spawn){$('deathNote').textContent='';view.yaw=me.yaw;view.pitch=-.09;view.turnSource=5}
+    if(spawn){clearCombat(false);view.bearingUntil=0;view.yaw=me.yaw;view.pitch=-.09;view.turnSource=5}
     if(me.vehicle!==view.vehicle||me.seat!==view.seat){
       if(me.vehicle!==view.vehicle)look.board(performance.now())
       view.seat=me.seat
@@ -207,7 +209,8 @@ function connect(ready){
     view.loading=!!me.reload
     if(me.threat!==view.threat&&me.threat)sound('threat')
     view.threat=me.threat
-    for(const e of msg.events)eventEffect(e)
+    for(const e of msg.events)if(combat.accept(e))eventEffect(e)
+    if(combat.heartbeat(me.hp,view.received)&&!document.hidden&&!options.mute)sound('heartbeat')
     if(wheel.active){
       if(!me.hp||me.vehicle||reset)wheel.close()
       else wheel.update(me)
@@ -289,37 +292,30 @@ function eventEffect(e){
   if(e.type==='hit'){
     const contact=contactPoint(e),victim=e.id===me.id,local=e.by===me.id&&!victim
     const screen=contact&&scene.effect({...contact,local},me)
-    const level=local||victim?1:contact?.melee?max(0,.68-hypot(me.x-contact.x,me.z-contact.z)/15):0
-    if(level)play(impactCue(e),level,contact??me)
-    if(local||victim)showDamage(e,actor(e.id),label(actor(e.id)),screen,victim)
+    if(local||victim){
+      const c=confirmation(e)
+      confirmHit(c,local,!!me.vehicle)
+      showDamage(e,actor(e.id),label(actor(e.id)),screen,victim)
+      if(local)sound(c.sound,.86)
+      else play(c.broken?'shatter':c.mark==='shield'?c.sound:'hurt',.86,contact??me)
+    }else if(contact?.melee)play(impactCue(e),max(0,.68-hypot(me.x-contact.x,me.z-contact.z)/15),contact)
     if(local){
       if(contact?.melee&&view.swing?.weapon===e.weapon&&e.strike===view.swing.strike){
         view.swing.contact=performance.now()/1000
         view.swing.hold=(contact.strong||contact.down)?.085:.055
       }
-      $('marker').classList.toggle('fatal',!e.hp)
-      $('marker').classList.toggle('shield',!!contact?.guarded)
-      pulse($('marker'),e.hp?230:410)
-      if(!e.hp){
-        sound('down',.76)
-        $('finish').textContent='擊倒　'+label(actor(e.id))
-        const badge=$('finish')
-        for(const a of badge.getAnimations())a.cancel()
-        badge.animate([{opacity:1},{opacity:1,offset:.68},{opacity:0}],{duration:1300}).onfinish=()=>{badge.textContent=''}
-      }
-      notify(label(actor(e.id))+'　'+(options.numbers?damageText(e)+'　':'')+e.hp+' HP')
     }
     if(victim){
-      $('vignette').style.background='radial-gradient(ellipse,transparent 38%,'+(e.guard||!e.damage?'#269bff80':'#ff263d99')+')'
+      $('vignette').style.background='radial-gradient(ellipse,transparent 38%,'+(e.guard||e.absorbed||!e.damage?'#269bff80':'#ff263d99')+')'
       pulse($('vignette'),380);$('vignette').style.opacity='0'
-      $('direction').style.transform='rotate('+(view.yaw-e.impact+PI)+'rad)';pulse($('direction'),670)
+      if(Number.isFinite(e.impact)&&e.by&&e.by!==me.id){
+        view.bearingUntil=performance.now()+670
+        view.impact=e.impact
+        pulse($('direction'),670)
+      }
     }
   }
-  if(e.type==='kill'){
-    const note=deathNote(e,label(actor(e.id)),actor(e.by)&&label(actor(e.by)))
-    notify(note)
-    if(e.id===me.id)$('deathNote').textContent=note
-  }
+  if(e.type==='kill')logKill(e,me)
   if(e.landing==='buffer')return play('touch',max(0,.75-hypot(me.x-e.x,me.z-e.z)/25))
   if(e.type==='shot'||e.type==='boom'||e.type==='crash'){
     const material=surface(e,state.vehicles,weapons[e.weapon]?.range,state.craft)
@@ -507,6 +503,7 @@ function frame(ms){
   view.frameMs=Math.max(0,ms-last)
   const dt=min(.085,view.frameMs/1000);last=ms
   if(me)predict(dt,ms)
+  if(me&&ms<view.bearingUntil)$('direction').style.transform='rotate('+hitBearing(view.yaw,view.impact,me.vehicle&&view.rear)+'rad)'
   scene.render(ms/1000,dt,state,me,view)
   view.turnSource=0
   if(me&&view.joinedAt){

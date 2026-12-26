@@ -2,7 +2,7 @@ import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,grou
 import {postContact,traceShaft} from './obstacles.js'
 import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
 import {curbHeight,tyreRadius} from './roadside.js'
-import {headCentre} from './stance.js'
+import {humanVolumes} from './stance.js'
 
 export const weapons = [
   {name:'徒手',damage:19,range:1.7,rate:.36,clip:0,reload:0,spread:0,price:0},
@@ -10,7 +10,7 @@ export const weapons = [
   {name:'手槍',damage:35,range:64,rate:.24,clip:12,reload:1.3,spread:.009,price:260},
   {name:'衝鋒槍',damage:18,range:54,rate:.09,clip:30,reload:1.7,spread:.037,price:520},
   {name:'霰彈槍',damage:14,range:30,rate:.8,clip:6,reload:2.3,spread:.085,price:650},
-  {name:'步槍',damage:30,range:90,rate:.15,clip:25,reload:2,spread:.017,price:800},
+  {name:'步槍',damage:30,range:90,rate:7/30,clip:25,reload:2,spread:.017,price:800},
   {name:'精準步槍',damage:104,range:172,rate:1.3,clip:5,reload:2.6,spread:.002,price:1100},
   {name:'震爆球',damage:115,range:22,rate:1.1,clip:1,reload:0,spread:0,price:300,
     throwable:true,max:30,pack:3,fuse:1.5,radius:6,speed:17,boost:4,bounce:.29,stun:.4},
@@ -57,7 +57,7 @@ export function throwPreview(p,state,options){
 }
 export const supplies={
   food:{name:'鮪魚飯糰',price:35},drink:{name:'冬瓜茶',price:20},med:{name:'急救包',price:90},
-  ammo:{name:'彈藥補給',price:70},armor:{name:'防護背心',price:180}
+  ammo:{name:'彈藥補給',price:70},armor:{name:'防護背心',price:180},helmet:{name:'防護頭盔',price:150}
 }
 // In-game currency only. Returning players retain their existing balance.
 export const carPrices={sport:1100,rally:1550,gt:1800,nova:2350,viper:2750,apex:3150}
@@ -156,7 +156,7 @@ export function needsRest(p){
 }
 export const heavyInput=(p,held)=>p?.weapon<2&&held===true
 
-export const supplyField=key=>key==='armor'?'armor':key==='drink'?'stamina':'hp'
+export const supplyField=key=>key==='armor'||key==='helmet'?key:key==='drink'?'stamina':'hp'
 // Firearms count spare rounds separately from the loaded magazine.
 // A throwable stack includes the one currently in the player's hand.
 export const ammoCapacity=w=>w.max??w.clip*60
@@ -169,7 +169,7 @@ export function ammoOffer(p){
 }
 export function canSupply(p,key){
   if(key==='ammo')return !!ammoOffer(p).count
-  return p[supplyField(key)]<100
+  return (p[supplyField(key)]??0)<(key==='helmet'?50:100)
 }
 
 // Using the whole displacement as the ray direction makes t=1 the target.
@@ -828,42 +828,26 @@ export function cameraLimit(origin,dir,vehicles,own){
 }
 
 function humanParts(a){
-  if(a.swimming){
-    // Match recoveryPose: the 74 cm hip-to-head vector inclines with the
-    // stroke, putting the face ahead of the body while treading water.
-    const tilt=.38+.61*Math.min(1,(a.speed||0)*.42)
-    const c=Math.cos(tilt),s=Math.sin(tilt)
-    return [
-      {x:0,y:1.02+.743*c-.018*s,z:.743*s+.018*c,rx:.18,ry:.218,rz:.18,part:'head'},
-      {x:0,y:1.02+.29*c,z:.29*s,rx:.32,ry:.43-.1*s,rz:.205+.18*s,part:'body'}
-    ]
+  let gap=a.muzzleGap
+  if(!a.vehicle&&a.weapon>=2&&a.weapon<=6&&gap==null){
+    const pitch=a.pitch||0,yaw=a.yaw||0,c=Math.cos(pitch)
+    gap=traceWall({x:a.x,y:a.y+eyeHeight(a),z:a.z},
+      {x:Math.sin(yaw)*c,y:Math.sin(pitch),z:Math.cos(yaw)*c},.045)
   }
-  const seated=!!a.vehicle, off=seated?.48:a.crouch||a.action==='dodge'?.42:0
-  const moving=a.hit || a.bail || a.action==='punch' || a.action==='heavy' || a.action==='shoot' ||
-    a.action==='dodge' || isThrowable(a.weapon) || seated&&(a.steer || a.braking || a.action==='scared')
-  const head=moving?headCentre(a,!seated&&isThrowable(a.weapon)):{x:0,y:1.59-off,z:0}
-  // As shoulders follow a leaning spine, the old standing capsule can sit
-  // in front of the moving head when approached from behind. Keep its apex
-  // below the moving face while retaining the resting bounds at idle.
-  const body=moving?{x:head.x*.57,y:head.y-.448,z:head.z*.57,ry:.421}:
-    {x:0,y:1.1-off,z:0,ry:.49}
-  return [
-    {...head,rx:.18,ry:.21,rz:.18,part:'head'},
-    {...body,rx:.32,rz:.22,part:'body'},
-    {x:0,y:seated?.26:.42,z:seated?.22:0,rx:.23,ry:seated?.23:.43,rz:seated?.36:.21,part:'leg'}
-  ]
+  return humanVolumes(a,!a.vehicle&&isThrowable(a.weapon),weapons[a.weapon]?.reload,gap)
 }
-export function traceActor(origin,dir,actor,vehicle){
+export function traceActor(origin,dir,actor,vehicle,pad=0){
   const hit={dist:Infinity,part:null}
   if(actor.hp<=0) return hit
   const [o,d]=local(origin,dir,actor)
   if(vehicle)untilt(o,d,vehicle)
-  if(Math.abs(o.x*d.z-o.z*d.x)>1 || Math.abs(o.y)>2 && o.y*d.y>=0) return hit
+  if(Math.abs(o.x*d.z-o.z*d.x)>1+pad || Math.abs(o.y)>2+pad && o.y*d.y>=0) return hit
   // Transform each animated ellipsoid to a unit sphere, preserving world ray distance.
   const pose=actor.role&&frogPose(actor)
   for(const b of pose?frogParts(actor,pose):humanParts(actor)){
-    const x=(o.x-b.x)/b.rx,y=(o.y-b.y)/b.ry,z=(o.z-b.z)/b.rz
-    const u=d.x/b.rx,v=d.y/b.ry,w=d.z/b.rz
+    const rx=b.rx+pad,ry=b.ry+pad,rz=b.rz+pad
+    const x=(o.x-b.x)/rx,y=(o.y-b.y)/ry,z=(o.z-b.z)/rz
+    const u=d.x/rx,v=d.y/ry,w=d.z/rz
     const A=u*u+v*v+w*w,B=x*u+y*v+z*w,C=x*x+y*y+z*z-1
     const disc=B*B-A*C
     if(disc<0||!A) continue
@@ -991,8 +975,9 @@ function throwSweep(g,d,travel,state){
       const fleet=craftStats[a.kind]?state.craft:state.vehicles
       mount=fleet?.get?.(a.vehicle)??fleet?.find?.(v=>v.id===a.vehicle)
     }
-    const t=traceActor(g,d,a,mount).dist
-    if(t<=travel+shellRadius)consider(Math.max(0,t-shellRadius),{x:-d.x,y:-d.y,z:-d.z},'body')
+    // Sweep the ball radius laterally too, including gaps between feet.
+    const t=traceActor(g,d,a,mount,shellRadius).dist
+    if(t<=travel)consider(t,{x:-d.x,y:-d.y,z:-d.z},'body')
   }
   return hit
 }

@@ -74,7 +74,7 @@ test('aimed fists and baton project from the same eye ray as contact and stop at
     const world=new World()
     world.actors=[me,peer]
     world.vehicles=[]
-    for(const [z,pitch,region] of [[1.5,.09,'head'],[1.5,-.29,'body'],[reach+.6,.07,undefined]]){
+    for(const [z,pitch,region] of [[1.5,.09,'head'],[1.5,-.29,'belly'],[reach+.6,.07,undefined]]){
       peer.z=z;view.pitch=pitch
       const rig=step()
       const hit=world.trace(me,rig.origin,rig.dir,reach)

@@ -25,7 +25,8 @@ test('protection ends exactly after 90 ticks even when the attacker steps first'
   advance(world)
   assert.equal(q.protect,0)
   world.input(p.id,{fire:true,yaw:Math.PI/2})
-  assert.equal(advance(world,4).events.find(e=>e.type==='hit').damage,19)
+  const hit=advance(world,4).events.find(e=>e.type==='hit')
+  assert.deepEqual([hit.part,hit.damage],['arm',12])
 })
 
 function checkContact(hit, events, weapon) {
@@ -38,14 +39,17 @@ function checkContact(hit, events, weapon) {
 
 test('pistol feedback separates absorbed damage and caps HP loss at remaining health', () => {
   const { world, p, q } = fight()
-  q.hp = 10
-  q.armor = 50
+  q.hp = 36
+  q.armor = 12
+  world.input(q.id,{yaw:-Math.PI/2})
+  advance(world)
   world.act(p.id, 'equip',2)
   world.input(p.id, { fire: true, aim: true, yaw: Math.PI / 2, pitch: -.3 })
-  for (const [ticks, damage, absorbed, hp] of [[1, 0, 35, 10], [8, 10, 15, 0]]) {
+  for (const [ticks, damage, absorbed, hp] of [[1, 26, 8, 10], [8, 10, 4, 0]]) {
     const { events } = advance(world, ticks)
     const hit = events.find(e => e.type === 'hit')
     assert.deepEqual([hit.damage, hit.absorbed, hit.hp], [damage, absorbed, hp])
+    assert.deepEqual([hit.part,hit.vestLoss,hit.vestBroken,hit.helmetLoss],['chest',absorbed,!hp,0])
     assert.equal(hit.impact, q.impact)
     assert.equal(hit.guard, false)
     assert.equal(hit.counter, false)
@@ -64,19 +68,19 @@ test('a blocked off-axis blow and its counter report the actual ray direction', 
   const first = advance(world,4).events
   const guard = first.find(e => e.type === 'hit')
   checkContact(guard, first, 0)
-  assert.deepEqual([guard.guard, guard.counter, guard.damage], [true, false, 4])
+  assert.deepEqual([guard.guard, guard.counter, guard.damage], [true, false, 3])
   assert.notEqual(guard.impact, p.yaw)
   world.input(p.id, {})
   world.input(q.id, { fire: true, yaw: -Math.PI / 2 })
   const next = advance(world,4).events
   const counter = next.find(e => e.type === 'hit')
   checkContact(counter, next, 0)
-  assert.deepEqual([counter.guard, counter.counter, counter.damage], [false, true, 38])
+  assert.deepEqual([counter.guard, counter.counter, counter.damage], [false, true, 32])
 })
 
 test('melee contact and public animation combo share the same zero-based index', () => {
   const { world, p } = fight()
-  for (const [ticks, combo, damage] of [[4, 0, 19], [11, 1, 19], [12, 2, 29]]) {
+  for (const [ticks, combo, damage] of [[4, 0, 12], [11, 1, 12], [12, 2, 12]]) {
     world.input(p.id, { fire: true, yaw: Math.PI / 2 })
     const { events, players } = advance(world, ticks)
     const hit = events.find(e => e.type === 'hit')
@@ -90,7 +94,7 @@ test('melee contact and public animation combo share the same zero-based index',
   world.input(p.id, { heavy: true, yaw: Math.PI / 2 })
   const { events } = advance(world,6)
   const hit = events.find(e => e.type === 'hit')
-  assert.deepEqual([hit.combo, hit.damage, hit.heavy], [0, 33, true])
+  assert.deepEqual([hit.combo, hit.damage, hit.heavy], [0, 45, true])
   checkContact(hit, events, 1)
 })
 
@@ -101,7 +105,7 @@ test('a shotgun volley has one hit using the first pellet that reached this acto
   const { events } = advance(world)
   const hits = events.filter(e => e.type === 'hit' && e.id === q.id)
   assert.equal(hits.length, 1)
-  assert.equal(hits[0].damage, 98)
+  assert.deepEqual([hits[0].part,hits[0].damage],['arm',7*12])
   checkContact(hits[0], events, 4)
 })
 
@@ -147,7 +151,7 @@ test('moving, guarding or dodging during wind-up changes the authoritative resul
     const miss=reaction==='run'||reaction==='dodge'
     assert.equal(ray.targetId,miss?undefined:q.id)
     assert.equal(events.filter(e=>e.type==='hit').length,miss?0:1)
-    assert.equal(q.hp,miss?100:toward?93:65)
+    assert.equal(q.hp,miss?100:toward?95:71)
   }
 })
 

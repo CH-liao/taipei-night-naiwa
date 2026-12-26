@@ -31,19 +31,34 @@
 <section id="hud" hidden>
   <div id="vignette"></div><div id="direction"></div>
   <div id="top"><button class="plain" id="invite" title="複製邀請連結"></button><span id="ping"></span><span id="profile"></span><button class="plain" id="windowed" title="退出全螢幕" aria-label="退出全螢幕"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6"/></svg></button><button class="plain settings" title="遊戲選單 · Esc" aria-label="遊戲選單"></button></div>
-  <div id="account"><strong id="money"></strong><div id="wanted"></div><small id="dispatch"></small></div>
-  <div id="messages" aria-live="polite"></div>
+  <div id="account"><strong id="money"></strong><div id="wanted"></div><small id="dispatch"></small>
+    <div id="killFeed" role="log" aria-label="擊殺紀錄"></div>
+    <div id="messages" aria-live="polite"></div>
+  </div>
   <div id="beacon" hidden></div><div id="clock"></div><div id="routeBar"><i id="arrow" hidden>↑</i><span id="journey"></span></div><div id="alert" role="alert"></div>
-  <div id="radar"><div id="district"></div><canvas id="mini" width="320" height="222"></canvas><div class="bars"><meter id="hp" max="100" aria-label="生命"></meter><meter id="armor" max="100" aria-label="護甲"></meter><meter id="energy" max="100" aria-label="體力"></meter></div></div>
+  <div id="radar"><div id="district"></div><canvas id="mini" width="320" height="222"></canvas>
+    <div class="bars"><meter id="hp" max="100" aria-label="生命"></meter><meter id="energy" max="100" aria-label="體力"></meter></div>
+    <div class="defence"><label>盔 <span id="helmetValue"></span><meter id="helmet" max="50" aria-label="頭盔"></meter></label>
+      <label>甲 <span id="armorValue"></span><meter id="armor" max="100" aria-label="背心"></meter></label></div>
+  </div>
   <div id="kit"></div>
   <div id="toss" hidden><span></span><div><i></i></div></div>
   <div id="lockOn" hidden></div><div id="targeting" hidden><i></i><span></span></div>
   <div id="reticle"><div id="marker"></div><span id="target"></span></div>
+  <div id="mountedMark"></div>
+  <div id="breakNotice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 3 5v6q0 6 6 9l3-7-5-1ZM15 3l6 2v6q0 6-9 11l5-11-5-1Z"/></svg><span id="breakText"></span></div>
   <div id="wound"><div><span id="opponent"></span><b id="remaining"></b></div><div class="life"><i id="lost"></i><i id="left"></i></div></div>
   <div id="damage"></div><div id="injury"></div>
   <div id="focusHint"></div><div id="prompt"></div><div id="banner" role="status"></div>
   <div id="loadout" hidden></div>
-  <section id="down" role="status" hidden><div><small id="downCause">生命歸零</small><strong id="downTitle">你已倒地</strong><em id="deathNote"></em><span>同房重生　<b id="revive">4</b> 秒</span><div class="wait"><i id="recovery"></i></div></div></section><div id="finish"></div>
+  <section id="down" role="status" hidden><div><small id="downCause">生命歸零</small><strong id="downTitle">你已倒地</strong><em id="deathNote"></em>
+    <div id="deathReport" hidden>
+      <div id="fatalInfo"></div>
+      <dl><div><dt>受到傷害</dt><dd id="taken"></dd></div><div><dt>造成傷害</dt><dd id="dealt"></dd></div><div><dt>對方剩餘生命</dt><dd id="killerHp"></dd></div></dl>
+      <div id="duelNote"></div>
+    </div>
+    <span>同房重生　<b id="revive">4</b> 秒</span><div class="wait"><i id="recovery"></i></div></div></section>
+  <div id="finish" role="status"></div>
 </section>
 <dialog id="panel" aria-labelledby="heading"><div class="dialoghead"><h2 id="heading"></h2><button id="close" class="icon" aria-label="關閉">×</button></div><div id="content"></div></dialog>
 <template id="pauseMenu">
@@ -119,11 +134,12 @@
   <p>按 M 找粉紅菱形標記的性能車，靠近按 F 駕駛。高速時按兩次 F 才會跳車。入彎時短按空白鍵甩尾，鬆開後反打方向、補油回正。撞倒燈桿會減速，車窗可擊碎，躲在玻璃後仍可能中彈。</p>
   <p>在紫色車行櫃檯按 E 購車或取車。藍綠圓圈是快艇與飛行器。空白鍵升高、Ctrl 下降，戰機要先按 W 助跑。飛行機車按住右鍵或 L 鎖定，左鍵或 X 發射。快艇用空白鍵煞停。靠岸或降落停穩後按 F 離開。</p>
   <h3>瞄準、近戰與通緝</h3>
-  <p>槍械、拳頭或短棍直接擊中奶蛙頭部或上胸就能一擊擊倒。玩家頭部受 2.5 倍傷害，仍有出生保護與護甲。徒手或持棍時，按住右鍵再攻擊可瞄準指定部位。接觸前移開或被擋住就可能落空。</p>
-  <p>徒手或短棍連按左鍵，第三下加重。右鍵正面格擋後立即攻擊可反擊。命中時黃條顯示剛扣掉的生命，藍字代表護甲吸收。</p>
+  <p>槍械、拳頭或短棍直接擊中奶蛙頭部或上胸可一擊擊倒。對玩家的傷害依武器、距離和命中部位計算。軍需店可買頭盔和背心，耐久足夠時，頭部直接受擊減傷 20%，胸腹減傷 25%。</p>
+  <p>徒手或短棍連按左鍵可打出三連擊。按住右鍵再攻擊可瞄準指定部位。右鍵正面格擋後立即攻擊可反擊。接觸前移開或被擋住就可能落空。</p>
+  <p>命中時白色為普通命中、藍色為護具或格擋、金環為頭部、紅色為擊殺。右上角的 ⊕ 代表爆頭。連續擊殺玩家，間隔不超過 5 秒會顯示連殺。倒地後可查看雙方實際生命損失與同房重生倒數。</p>
   <p>第一次進城會嘗試全螢幕，按 Esc 或點左上縮小圖示可退出。星數代表通緝紀錄，巡警平時不介入，只有持續的大規模槍戰會引來警方。</p>
   <h3>個人存檔與訪客</h3>
-  <p>查看遊戲左上角的身分。個人存檔可保留遊戲幣、武器、彈藥、投擲物、護甲與已購車款。離開前按 Esc，選「儲存並退出至主選單」，等候完成。</p>
+  <p>查看遊戲左上角的身分。個人存檔可保留遊戲幣、武器、彈藥、投擲物、頭盔、背心與已購車款。離開前按 Esc，選「儲存並退出至主選單」，等候完成。</p>
   <p>請使用同一個瀏覽器的同一份個人資料。無痕視窗不共用一般視窗的存檔，清除網站資料可能失去進度。同時開啟的其他分頁若顯示「訪客 · 不存檔」，該分頁的進度不會保留。</p>
   <p>訪客的初始裝備、購買的物品和付費補過彈的整把槍，掉落後限本人拾回。街上撿來的投擲物和沒有付費補彈的拾取武器可以轉交。</p>
   <button id="guideBack">返回</button>
