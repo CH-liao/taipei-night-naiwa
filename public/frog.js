@@ -276,6 +276,7 @@ export function makeFrog(role, variant = 0) {
     pivot(b.head, 1.083, p.nod, p.roll, p.turn)
     b.belly.scale.z = p.belly
     const blink = max(0, (cos(t * (1.82 + variant * .032)) - .984) / .016)
+    const wince = min(1,max(p.hit*1.6,p.fall,p.scared*.65,p.angry))
     const shut = min(1, max(p.laugh, p.hit * 1.8, p.fall * 2, blink))
     for (const { hip, knee, foot, palm, elbow, pitch, yaw, ankle, side: d } of p.sides) {
       limb(b['hip'+d], b['knee'+d], b['ankle'+d], hip, knee, foot)
@@ -294,6 +295,7 @@ export function makeFrog(role, variant = 0) {
       pupil.position.set(-.003 * d + p.turn * .014 + .003 * sin(t * 2.4), -.004, .008)
       lid.position.copy(eye.position)
       lid.rotation.copy(eye.rotation)
+      lid.rotation.z += d * wince * .64
       lid.scale.setScalar(max(.001, shut))
     }
     const laugh = p.laugh * (.94 + .06 * sin(t * 15))
@@ -302,9 +304,9 @@ export function makeFrog(role, variant = 0) {
     const y = 1.285 + .024 * laugh + .016 * p.scared
     for (const lip of [b.lip, b.jaw]) {
       lip.position.set(0, y, .281)
-      lip.scale.set(width, 1 - 1.76 * p.angry, width * width)
+      lip.scale.set(width, 1 - 2.5 * wince, width * width)
     }
-    b.jaw.position.y -= gape + .017 * p.angry
+    b.jaw.position.y -= gape + .036 * wince
     b.jaw.position.z -= .009 * laugh
     b.teeth.position.set(0, y - .009, .285)
     b.teeth.scale.setScalar(max(.001, laugh))

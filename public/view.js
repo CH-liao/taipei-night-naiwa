@@ -153,7 +153,7 @@ export function createView(canvas,options){
       offset.normalize()
       const range=max(.05,min(len,cameraLimit(o,offset,state.vehicles.values(),me.vehicle)-.19))
       camera.position.copy(o).addScaledVector(offset,range)
-      let focus=min(60,traceWall(o,d)),aimed
+      let focus=min(aim&&me.weapon===6?172:60,traceWall(o,d)),aimed
       if(!seated){
         for(const v of state.vehicles.values())focus=min(focus,traceCar(o,d,v))
         for(const list of [state.npcs,state.players])for(const a of list.values()){
@@ -172,7 +172,7 @@ export function createView(canvas,options){
         for(const a of state[key].values()){
           const dist=view.photo?hypot(a.x-view.photo.from[0],a.z-view.photo.from[2]):hypot(a.x-camera.position.x,a.z-camera.position.z)
           const entry=models.get(a.id)
-          if(dist>(options.quality==='low'?45:84)){
+          if(dist>(aim&&me.weapon===6?178:options.quality==='low'?45:84)){
             if(entry)entry.m.visible=entry.shade.visible=false
             if(entry?.tag)entry.tag.hidden=true
             continue

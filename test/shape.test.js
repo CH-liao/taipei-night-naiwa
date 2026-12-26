@@ -8,6 +8,16 @@ const roles = ['ped','clerk','dealer','driver','rider','passenger','cop','swat']
 const actions = 'idle walk run flee scared hurt dead stand wave tilt chin cheeks belly laugh point stretch cross sit jump trade drive ride exit enter aim shoot reload cover angry'.split(' ')
 const seated = action => ['enter','ride','drive'].includes(action) ? 'v1' : null
 
+test('pain closes the eyes and pulls down mouth corners, then releases',()=>{
+  const m=makeFrog('clerk')
+  const bone=name=>m.children[0].skeleton.getBoneByName(name)
+  m.userData.update({action:'hurt',hit:.25},1,0,1)
+  assert.ok(bone('lip').scale.y<0&&bone('eye1').scale.y<.05)
+  m.userData.update({action:'idle',hit:0},1.5,0,1)
+  assert.ok(bone('lip').scale.y>0&&bone('eye1').scale.y>.9)
+  m.userData.dispose()
+})
+
 test('each costume shares a single skinned mesh across actions and switches detail at distance', () => {
   for (const role of roles) {
     const actor = makeFrog(role)

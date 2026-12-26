@@ -66,7 +66,7 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 .tag{position:absolute;transform:translate(-50%,-100%);background:#0a1026a6;color:#fffbec;border-radius:4px;padding:2px 8px;font-size:12px;white-space:nowrap}
 @media(max-width:720px){
 .start{margin-left:6%;width:min(88%,345px)}.title{gap:12px}h1{font-size:clamp(42px,12vw,77px)}.brand span,.location small,#count{display:none}.subtitle{font-size:11px;letter-spacing:.06em}.subtitle b{font-size:15px}
-#menu{background:linear-gradient(90deg,#040819d9,#04081944),linear-gradient(0deg,#040819a8,transparent)}.entry{width:min(85vw,315px)}
+#menu{background:linear-gradient(90deg,#040819e0,#0408199e 39%,#04081911 72%),linear-gradient(0deg,#0408198f,transparent 35%)}.entry{width:min(85vw,315px)}
 #top{gap:6px}#money{font-size:18px}#wanted{font-size:15px}#kit{font-size:14px}#prompt{bottom:28%}
 }
 @media(max-height:570px){

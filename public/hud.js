@@ -69,8 +69,16 @@ export function store(shop,act){
   $('rob').onclick=()=>{act('rob');panel.close()}
 }
 export function arsenal(me,act){
-  dialog('隨身武器',weapons.map((w,i)=>'<button class="listing" '+(!me.inventory[i]?'disabled':'')+'>'+(i+1)+'　'+w.name+'<b>'+(i===me.weapon?'裝備中':me.inventory[i]?'切換':'未持有')+'</b></button>').join(''))
+  dialog('隨身武器',weapons.map((w,i)=>'<button class="listing weapon">'+(i+1)+'　'+w.name+'<b></b></button>').join(''))
   content.querySelectorAll('button').forEach((el,i)=>el.onclick=()=>{act('equip',i);panel.close()})
+  syncArsenal(me)
+}
+function syncArsenal(me){
+  content.querySelectorAll('.weapon').forEach((el,i)=>{
+    el.disabled=!me.inventory[i]
+    const status=i===me.weapon?'裝備中':me.inventory[i]?'切換':'未持有'
+    if(el.lastChild.textContent!==status)el.lastChild.textContent=status
+  })
 }
 export function showMap(){
   dialog('台北夜線地圖','<canvas width="640" height="640" id="map"></canvas><p>青色為便利店，橘色為軍需店。白點是玩家，藍點是警察，黃色標記是你。</p>')
@@ -134,4 +142,5 @@ export function hud(me,state,room){
   $('prompt').textContent=!me.hp?'':car?'F　下車':hint
   map($('mini'),state,me,false)
   if(panel.open&&$('map'))map($('map'),state,me,true)
+  if(panel.open)syncArsenal(me)
 }
