@@ -51,6 +51,13 @@ const stock = w => isThrowable(w) ? stack(weapons[w].pack) : { ammo: weapons[w].
 const starterInventory = () => weapons.map(w => w.throwable ? stack(ammoCapacity(w)) :
   { ammo: w.clip, reserve: ammoCapacity(w) })
 
+// A firearm and its ammunition drop together. Buying rounds as a guest
+// binds that weapon, while loose throwables can be tracked individually.
+function bindGuestStock(p, weapon, count = 1) {
+  const issued = p._.issued
+  if (issued) issued[weapon] = isThrowable(weapon) ? issued[weapon] + count : 1
+}
+
 function cancelThrow(p, animate = false) {
   if (!isThrowable(p.weapon)) return
   if (animate && p.primed) action(p, 'cancel', true)
@@ -262,9 +269,8 @@ export class World {
     this.disconnect(id)
   }
 
-  // A second tab can play with a full kit but cannot use that kit to
-  // replenish a persistent character. Track only the original issue, never
-  // loot found later. Counts survive a resume with the rest of the actor.
+  // Every unsaved guest starts with personal gear. The ledger stays with
+  // the actor across reconnects, so ordinary loot remains transferable.
   markGuestKit(p) {
     p._.issued ??= p.inventory.map((slot,k) => isThrowable(k) ? throwCount(p,k) : k && slot ? 1 : 0)
   }
@@ -500,13 +506,13 @@ export class World {
           const take = min(item.count, weapons[item.weapon].max - throwCount(p, item.weapon))
           if (!(take > 0)) return
           this.give(p, item.weapon, stack(take))
-          if (item.bound) p._.issued[item.weapon] += take
+          if (item.bound) bindGuestStock(p, item.weapon, take)
           item.count -= take
           this.notice(id, '拾取 ' + weapons[item.weapon].name + ' ×' + take)
           if (item.count) return
         } else {
           this.give(p, item.weapon, item._.ammo)
-          if (item.bound) p._.issued[item.weapon] = 1
+          if (item.bound) bindGuestStock(p, item.weapon)
         }
         this.items.splice(this.items.indexOf(item), 1)
         if (item._.seed) item._.seed.ready = this.time + 20
@@ -547,6 +553,7 @@ export class World {
         p.money -= price
         action(n, 'trade', true)
         const count = offer?.count ?? refill?.count ?? 1
+        if (gun || refill) bindGuestStock(p, p.weapon, count)
         this.events.push({ type: 'buy', id, price, count, value })
         this.notice(id, '購買 ' + product.name + ' ×' + count + '　−＄' + price)
         break

@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Euler,Vector3} from 'three'
+import {Euler,Vector3,PerspectiveCamera,Raycaster} from 'three'
+import {followCamera,sight} from '../public/camera.js'
+import {makeFrog} from '../public/frog.js'
 import {World} from '../sim.js'
 import {person} from '../public/people.js'
 import {frogBuild,frogPose,frogTorsoRegion,torsoPoint} from '../public/shape.js'
@@ -215,5 +217,67 @@ test('blast and vehicle damage do not acquire weapon multipliers from the owner'
     w.hurt(q,35,p,0,contact)
     assert.equal(q.hp,before-35)
     assert.equal(w.events.find(e=>e.type==='hit').part,undefined)
+  }
+})
+
+test('front, rear and side rays follow the rendered head through punch, hit, duck and riding poses',()=>{
+  for (const pose of [
+    {action:'idle'}, {action:'crouch',crouch:true}, {action:'dodge',age:.12},
+    {action:'punch',age:.105}, {action:'punch',age:.115,combo:1}, {action:'heavy',age:.155},
+    {action:'heavy',age:.16,crouch:true,weapon:1}, {action:'shoot',weapon:4,age:.01},
+    {action:'hurt',hit:.26,impact:PI/2,hitPart:'arm'}, {action:'hurt',hit:.26,impact:PI,hitPart:'leg'},
+    {action:'hurt',hit:.27,impact:0,hitPart:'head'}, {action:'drive',vehicle:'v',seat:0,steer:.8},
+    {action:'scared',vehicle:'v',seat:1,hit:.36,steer:-1}
+  ]) {
+    const s={id:'p2',hp:100,x:0,y:0,z:0,yaw:0,pitch:0,age:.3,weapon:0,...pose}
+    const m=person(s)
+    for(let i=0;i<16;i++)m.userData.update(s,i/60,1/60)
+    m.updateMatrixWorld(true)
+    const centre=m.getObjectByName('head').getWorldPosition(new Vector3())
+    for(const dir of [new Vector3(1,0,0),new Vector3(-1,0,0),new Vector3(0,0,1),new Vector3(0,0,-1)]){
+      const origin=centre.clone().addScaledVector(dir,-3)
+      const hit=traceActor(origin,dir,s)
+      assert.equal(hit.part,'head',JSON.stringify(pose))
+      assert.ok(Math.abs(hit.dist-2.82)<.068,JSON.stringify(pose))
+    }
+  }
+})
+
+test('runway crossfire: projected target and first real mesh contact agree with the room',()=>{
+  for(const [key,ticks] of [['punch',4],['punch',5],['heavy',5],['heavy',6],['chest',0],['arm',0]]){
+    const frog=!ticks,{w,p,q}=stage(frog?'ped':null,2)
+    Object.assign(q,{x:-70,z:139,yaw:0,age:.23})
+    if(frog)q.variant=0
+    const m=frog?makeFrog('ped',0):person(q)
+    if(ticks)w.input(q.id,{fire:key==='punch',heavy:key==='heavy',yaw:0})
+    for(let i=0;i<ticks;i++)w.step(dt)
+    m.position.copy(q)
+    m.userData.update(q,w.time,0,1)
+    m.updateMatrixWorld(true)
+    m.children[0].skeleton?.update()
+    const centre=frog?new Vector3(q.x,.995,q.z+(key==='arm'?.03:-.02)):
+      m.getObjectByName('head').getWorldPosition(new Vector3())
+    const origin=new Vector3(p.x,p.y+eyeHeight(p),p.z),d=centre.sub(origin).normalize()
+    const ray=new Raycaster(origin,d),first=ray.intersectObject(m,true)[0]
+    if(frog){
+      const mesh=first.object,i=first.face.a
+      const joint=mesh.skeleton.bones[mesh.geometry.attributes.skinIndex.getX(i)]
+      assert.equal(joint.name,key==='arm'?'arm-1':'torso')
+    }else assert.equal(first.object.parent.name,'head')
+    const view={yaw:atan2(d.x,d.z),pitch:Math.asin(d.y),aim:true}
+    const state=unpack({...w.snapshot(),full:true},{}),me=state.players.get(p.id)
+    const camera=new PerspectiveCamera(63,16/9,.035,330)
+    const rig=followCamera(camera)(me,me,view,state.vehicles,dt,state.craft)
+    camera.fov=rig.fov
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    const preview=sight(camera,rig,me,state)
+    assert.equal(preview.target?.id,q.id)
+    assert.equal(preview.part,frog?key:'head')
+    w.input(p.id,{...view,fire:true})
+    w.step(dt)
+    assert.equal(w.events.find(e=>e.id===p.id&&e.type==='shot')?.part,preview.part)
+    assert.equal(q.hp,frog?key==='arm'?72:0:12)
+    m.userData.dispose?.()
   }
 })

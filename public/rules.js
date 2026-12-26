@@ -2,6 +2,7 @@ import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,grou
 import {postContact,traceShaft} from './obstacles.js'
 import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
 import {curbHeight,tyreRadius} from './roadside.js'
+import {headCentre} from './stance.js'
 
 export const weapons = [
   {name:'徒手',damage:19,range:1.7,rate:.36,clip:0,reload:0,spread:0,price:0},
@@ -58,8 +59,7 @@ export const supplies={
   food:{name:'鮪魚飯糰',price:35},drink:{name:'冬瓜茶',price:20},med:{name:'急救包',price:90},
   ammo:{name:'彈藥補給',price:70},armor:{name:'防護背心',price:180}
 }
-// Room currency only. A new player can buy a sport, the rarest model
-// takes the starting balance plus three successful store robberies.
+// In-game currency only. Returning players retain their existing balance.
 export const carPrices={sport:1100,rally:1550,gt:1800,nova:2350,viper:2750,apex:3150}
 // Craft origins are at the landing gear or waterline, nose along local +Z.
 export const craftStats={
@@ -838,10 +838,18 @@ function humanParts(a){
       {x:0,y:1.02+.29*c,z:.29*s,rx:.32,ry:.43-.1*s,rz:.205+.18*s,part:'body'}
     ]
   }
-  const seated=!!a.vehicle, off=seated?.48:a.crouch?.42:0
+  const seated=!!a.vehicle, off=seated?.48:a.crouch||a.action==='dodge'?.42:0
+  const moving=a.hit || a.bail || a.action==='punch' || a.action==='heavy' || a.action==='shoot' ||
+    a.action==='dodge' || isThrowable(a.weapon) || seated&&(a.steer || a.braking || a.action==='scared')
+  const head=moving?headCentre(a,!seated&&isThrowable(a.weapon)):{x:0,y:1.59-off,z:0}
+  // As shoulders follow a leaning spine, the old standing capsule can sit
+  // in front of the moving head when approached from behind. Keep its apex
+  // below the moving face while retaining the resting bounds at idle.
+  const body=moving?{x:head.x*.57,y:head.y-.448,z:head.z*.57,ry:.421}:
+    {x:0,y:1.1-off,z:0,ry:.49}
   return [
-    {x:0,y:1.59-off,z:0,rx:.18,ry:.21,rz:.18,part:'head'},
-    {x:0,y:1.1-off,z:0,rx:.32,ry:.49,rz:.22,part:'body'},
+    {...head,rx:.18,ry:.21,rz:.18,part:'head'},
+    {...body,rx:.32,rz:.22,part:'body'},
     {x:0,y:seated?.26:.42,z:seated?.22:0,rx:.23,ry:seated?.23:.43,rz:seated?.36:.21,part:'leg'}
   ]
 }

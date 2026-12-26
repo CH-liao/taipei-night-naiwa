@@ -376,7 +376,9 @@ export function frogParts(state,p = frogPose(state)) {
     add('leg', shoe(0,.038), .086, .046 + .09 * abs(sin(ankle)), .135 - .09 * sin(ankle) ** 2)
     add('leg', shoe(-.013,.137), .078, .033 + .025 * abs(sin(ankle)), .058)
     const shoulder = [d * .282, .959, .039]
-    add('arm', torsoPoint(p, shoulder), .105, .11, .102)
+    // The rounded shoulder ends 79 mm above the first arm joint. Centre
+    // the cap just inside the sleeve so it cannot mask exposed upper chest.
+    add('arm', torsoPoint(p, shoulder.map((v,i)=>mix(v,elbow[i],.03))), .102, .089, .094)
     add('arm', torsoPoint(p, shoulder.map((v,i) => mix(v, elbow[i], .48))), .106, .11, .106)
     add('arm', torsoPoint(p, elbow), .103, .113, .11)
     add('arm', torsoPoint(p, elbow.map((v, i) => mix(v, palm[i], .54))), .092, .099, .092)

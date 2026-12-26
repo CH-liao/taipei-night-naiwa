@@ -179,6 +179,93 @@ test('a parallel guest cannot transfer issued units via death or a partial stack
   assert.equal(w.items[0].bound,p.id)
 })
 
+function atArmory(k,guest=true){
+  const w=new World(),p=w.add('p','甲'),q=w.add('q','乙')
+  if(guest)w.markGuestKit(p)
+  q.inventory[k]=null
+  Object.assign(p,{x:0,z:144,protect:0})
+  const act=(op,value)=>w.act(p.id,op,value)
+  act('equip',k);act('drop')
+  const counter=()=>Object.assign(p,{x:31,y:0,z:-12.5})
+  const loot=match=>{
+    const item=w.items.find(i=>i._.seed&&match(i))
+    Object.assign(p,{x:item.x,y:item.y,z:item.z})
+    act('use')
+    assert.ok(!w.items.includes(item))
+    counter()
+  }
+  counter()
+  Object.assign(q,{x:30,z:-12.5})
+  return {w,p,q,act,loot}
+}
+
+for(let k=1;k<weapons.length;k++)test(weapons[k].name+' · only persistent players can pass shop purchases to a second player',()=>{
+  for(const guest of [true,false]){
+    const {w,p,q,act}=atArmory(k,guest)
+    act('buy',k)
+    assert.equal(p.money,1_000_000-weapons[k].price)
+    const had={...p.inventory[k]}
+    assert.equal(w.restore(w.disconnect(p.id)),p)
+    act('drop')
+    assert.equal(p.inventory[k],null)
+    w.act(q.id,'use')
+    assert.deepEqual(q.inventory[k],guest?null:had)
+    if(!guest)continue
+    act('use')
+    assert.deepEqual(p.inventory[k],had)
+    w.hurt(p,200,null,0)
+    assert.equal(p.hp,0)
+    assert.equal(p.inventory[k],null)
+    assert.equal(nearestPickup(q,w.items),undefined)
+    assert.ok(w.items.some(i=>i.z<0&&i.weapon===k&&i.bound===p.id))
+  }
+})
+
+test('a guest can return street firearms and street rounds, but paying for ammunition binds the entire gun',()=>{
+  for(const source of ['street','denied','shop','saved']){
+    const {w,p,q,act,loot}=atArmory(2,source!=='saved')
+    loot(i=>i.weapon===2)
+    assert.deepEqual(p.inventory[2],{ammo:12,reserve:24})
+    if(source==='denied')p.money=0
+    if(source==='street')loot(i=>i.supply==='ammo')
+    else act('buy','ammo')
+    const expected={ammo:12,reserve:source==='denied'?24:48}
+    assert.deepEqual(p.inventory[2],expected)
+    act('drop')
+    w.act(q.id,'use')
+    assert.deepEqual(q.inventory[2],source==='shop'?null:expected)
+    if(source==='shop'){
+      act('use')
+      assert.deepEqual(p.inventory[2],expected)
+    }
+  }
+})
+
+for(const k of [7,8])test(weapons[k].name+' · mixed guest stacks keep street drops transferable through partial pickup, resume and death',()=>{
+  const {w,p,q,act,loot}=atArmory(k)
+  loot(i=>i.weapon===k)
+  assert.equal(throwCount(p,k),3)
+  act('buy',k)
+  act('buy','ammo')
+  assert.equal(throwCount(p,k),7)
+  act('drop')
+  q.inventory[k]={ammo:1,reserve:28}
+  w.act(q.id,'use')
+  assert.equal(throwCount(q,k),30)
+  const near=()=>w.items.filter(i=>i.weapon===k&&Math.hypot(i.x-31,i.z+12.5)<2)
+  assert.deepEqual(near().map(i=>[i.bound,i.count]),[[undefined,2],[p.id,4]])
+  assert.equal(w.restore(w.disconnect(p.id)),p)
+  act('use')
+  assert.equal(throwCount(p,k),4)
+  w.hurt(p,200,null,0)
+  assert.equal(p.hp,0)
+  q.inventory[k]=null
+  w.act(q.id,'use')
+  w.act(q.id,'use')
+  assert.equal(throwCount(q,k),2)
+  assert.deepEqual(near().map(i=>[i.bound,i.count]),[[p.id,4]])
+})
+
 async function waitFor(label,ok){
   const end=performance.now()+6000
   while(!ok()){
@@ -206,7 +293,7 @@ test('loopback WS · simultaneous tabs keep the old signed save isolated; normal
   p.inventory[2]={ammo:0,reserve:1}
   await lease.save(p,true)
   async function join(identity,code,resume,profile=true){
-    const ws=new WebSocket('ws://127.0.0.1:'+port+'/play',{headers:{Cookie:cookie(identity)}})
+    const ws=new WebSocket('ws://127.0.0.1:'+port+'/play',{headers:identity?{Cookie:cookie(identity)}:{}})
     const c={ws,state:{},me(){return this.state.players?.get(this.id)},
       send:m=>ws.send(JSON.stringify(m)),act:(action,value)=>c.send({type:'act',action,value})}
     clients.push(c)
@@ -242,7 +329,40 @@ test('loopback WS · simultaneous tabs keep the old signed save isolated; normal
   assert.equal(resumed.me().inventory[6],null)
   resumed.act('use')
   await waitFor('guest recovers personal drop',()=>resumed.me().inventory[6])
-  await quit(resumed);await quit(main)
+  await quit(resumed)
+  const anonymous=await join(null,main.code)
+  assert.equal(anonymous.profile,false)
+  checkStarter(anonymous.me())
+  anonymous.act('equip',6);anonymous.act('drop')
+  await waitFor('anonymous personal drop',()=>[...main.state.items.values()].some(a=>a.bound===anonymous.id&&a.weapon===6))
+  assert.equal(nearestPickup(main.me(),main.state.items),undefined)
+  anonymous.act('use')
+  await waitFor('anonymous personal pickup',()=>anonymous.me().inventory[6])
+  anonymous.act('drop')
+  await waitFor('anonymous slot free',()=>!anonymous.me().inventory[6])
+  const walk=async (label,axes,done)=>{
+    const move=()=>anonymous.send({type:'input',...axes(anonymous.me())})
+    const timer=setInterval(move,60)
+    try{move();await waitFor(label,()=>done(anonymous.me()))}
+    finally{clearInterval(timer);anonymous.send({type:'input'})}
+  }
+  await walk('reach armory',p=>({x:1,z:(-7.4-p.z)/2,sprint:p.x<27}),p=>p.x>30.15)
+  await walk('reach counter',p=>({x:(31-p.x)/1.5,z:-1}),p=>p.z< -12)
+  anonymous.act('buy',6)
+  anonymous.act('buy','ammo')
+  await waitFor('anonymous purchase with refill',()=>anonymous.me().inventory[6]?.reserve===20)
+  assert.equal(anonymous.me().money,1_000_000-weapons[6].price-70)
+  anonymous.ws.terminate()
+  await waitFor('anonymous detached',()=>!main.state.players.has(anonymous.id))
+  const back=await join(null,main.code,anonymous.resume,false)
+  assert.equal(back.id,anonymous.id)
+  assert.equal(back.me().inventory[6].reserve,20)
+  back.act('drop')
+  await waitFor('paid item owner visible on both peers',()=>[main,back].every(c=>
+    [...c.state.items.values()].some(i=>i.weapon===6&&i.z< -11&&i.bound===back.id)))
+  back.act('use')
+  await waitFor('guest keeps only actual purchase',()=>back.me().inventory[6]?.reserve===20)
+  await quit(back);await quit(main)
   const owner=await join('a'),other=await join('b',owner.code)
   assert.equal(other.profile,true)
   checkStarter(other.me())

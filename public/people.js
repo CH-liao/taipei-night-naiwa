@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {outfit,colors} from './controls.js'
-import {strikePeak} from './feedback.js'
+import {upperStance} from './stance.js'
 import {isThrowable,throwCount,weapons} from './rules.js'
 import {throwableModel} from './throwables.js'
 import {flyoverX,bridgeHeight} from './map.js'
@@ -387,35 +387,10 @@ export function person(p){
   bake(upper,'torso'+trim)
   bake(head,'head'+(gear?look:''))
   const move=locomotion(root,body,limbs)
-  const passengerOffset=Array.from(p.id||'',c=>c.charCodeAt(0)).reduce((k,n)=>(k*31+n)%103,0)*.091
   let held,index,chute,clip,drawAt=-Infinity,lastTime=-Infinity
   root.userData.update=(s,t,dt)=>{
     const vehicle=!!s.vehicle,dead=!s.hp,age=s.age
     const gait=move(s,dt)
-    // Pull the limbs in while airborne, brace with the forearms, then
-    // progressively put weight back on the feet during the recovery.
-    const brace=vehicle||dead?0:smoothstep(s.bail||0,0,.2)
-    const passenger=vehicle&&s.seat>0
-    const alarm=vehicle&&!dead?max(s.action==='scared'?1:0,clamp((s.hit||0)/.36,0,1)):0
-    const decel=vehicle?clamp(s.braking||0,0,1)*smoothstep(abs(s.speed||0),.35,4)*(1-alarm):0
-    const lookTime=((age||0)+passengerOffset)%9.3
-    const free=passenger&&s.kind!=='bike'&&s.kind!=='hoverbike'?(1-alarm)*(1-decel):0
-    const glance=free*smoothstep(lookTime,.6,1.5)*(1-smoothstep(lookTime,3.08,4.15))
-    const gesture=free*smoothstep(lookTime,5.3,6)*(1-smoothstep(lookTime,7.23,7.85))
-    const heavy=s.action==='heavy',baton=s.weapon===1
-    const attack=!vehicle&&!dead&&s.weapon<2&&(s.action==='punch'||heavy)&&age<.26
-    const side=baton||s.combo!==1?-1:1,finish=s.combo===2
-    const peak=strikePeak(s.weapon,heavy,s.combo)
-    const load=heavy?.08:baton||finish?.052:.032
-    const ready=attack?smoothstep(age,0,load)*(1-smoothstep(age,.18,.26)):0
-    const wind=attack?smoothstep(age,0,load)*(1-smoothstep(age,load,peak)):0
-    const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01,.26)):0
-    const follow=attack?smoothstep(age,peak,peak+.04)*(1-smoothstep(age,peak+.04,.26)):0
-    const twist=heavy?.76:finish?.66:baton?.59:.46
-    const turn=-side*(strike*twist-wind*(heavy?.52:baton?.37:.22)+follow*(baton?.32:finish?.24:.095))
-    const hit=vehicle||dead?0:(s.hit||0)/.36
-    const jolt=hit*Math.sin(hit*2.27),direction=(s.impact||0)-(s.yaw||0)
-    const sideways=jolt*Math.sin(direction),forward=jolt*Math.cos(direction)
     const gun=!vehicle&&!dead&&barrelLengths[s.weapon]
     if(index!==undefined&&index!==s.weapon&&t>lastTime)drawAt=t
     lastTime=t
@@ -423,57 +398,13 @@ export function person(p){
     const wall=gun?1-smoothstep(s.muzzleGap??Infinity,.25,gun+.71):0
     const clipPose=gun&&magazinePose(s.weapon,s.reload||0)
     const changing=clipPose?.reach||0
-    const guarded=(s.blockedHit&&hit>0&&!dead)||s.aim&&s.weapon<2&&!attack&&!vehicle&&!dead
     const throwing=!vehicle&&!dead&&isThrowable(s.weapon)
-    const released=throwing&&s.action==='throw'&&age<.46
-    const cancel=throwing&&s.action==='cancel'&&age<.28
-    const cocked=throwing&&!released&&!cancel&&s.primed
-    const charge=cocked?smoothstep(max(age,s.charge*.8||0),0,.21):
-      cancel?1-smoothstep(age,0,.28):released?1-smoothstep(age,0,.125):0
-    const cast=released?smoothstep(age,0,.116)*(1-smoothstep(age,.169,.46)):0
-    const through=released?smoothstep(age,.084,.209)*(1-smoothstep(age,.209,.46)):0
-    const armed=!throwing&&!attack&&!brace&&(s.weapon>1||s.aim)
-    const recoil=s.action==='shoot'?([0,0,.72,.53,1.32,.86,1.18,.36][s.weapon]||0)*Math.exp(-18*age):0
-    upper.position.set(.062*sideways,.24-.046*jolt-(heavy?.055:.021)*wind,
-      strike*(heavy?.169:finish?.148:.104)+.059*forward-.045*wind)
-    upper.rotation.x=gait.lean*(1-strike*.73)+.27*forward-.17*recoil+
-      strike*(heavy?.24:baton?.16:.2)-wind*(heavy?.17:.045)
-    upper.rotation.y=turn-.15*sideways+gait.twist*(armed?0:1-ready)
-    upper.rotation.z=gait.tilt*(1-ready*.68)-.29*sideways-side*(strike*(heavy?.13:.07)-wind*.09)
-    head.rotation.set(dead?0:-(s.pitch||0)*.58-strike*.09+.065*forward,-turn*.71,-sideways*.09-gait.tilt*.43)
-    if(vehicle&&!dead){
-      const turn=clamp(s.steer||0,-1,1),bike=s.kind==='bike'||s.kind==='hoverbike'
-      upper.rotation.z+=turn*(bike?-.17:.096)-alarm*.13*sin(direction)
-      upper.rotation.x+=alarm*(passenger?.28:.126)+decel*(passenger?.155:.073)
-      upper.position.y-=alarm*.045+decel*.012
-      upper.rotation.y+=glance*.117-gesture*.094
-      head.rotation.y+=turn*.16+glance*.72-gesture*.43
-      head.rotation.x+=alarm*.3+decel*.083+.037*gesture
-    }
-    if(jolt){
-      if(s.hitPart==='head'){
-        head.rotation.x+=.45*forward
-        head.rotation.z-=.46*sideways
-        head.rotation.y+=.29*jolt
-      }else if(s.hitPart==='arm')upper.rotation.y+=.47*jolt*(sin(direction)>0?-1:1)
-      else if(s.hitPart==='leg'){
-        upper.position.y-=.115*jolt
-        upper.rotation.x+=.27*jolt
-      }
-    }
-    if(changing)upper.rotation.y-=.18*changing
-    if(brace){
-      upper.rotation.x+=brace*(s.airborne?.32:.61)
-      upper.rotation.z-=brace*(s.airborne?.12:.28)
-      head.rotation.x=lerp(head.rotation.x,.24,brace)
-    }
-    if(throwing){
-      const twist=-.441*charge+.517*cast+.144*through
-      upper.rotation.y+=twist
-      upper.rotation.x+=-.111*charge+.17*cast+.112*through
-      upper.rotation.z+=.074*charge-.112*cast
-      head.rotation.y-=twist*.78
-    }
+    const stance=upperStance(s,gait,throwing,changing,p.id)
+    const {brace,passenger,alarm,decel,lookTime,glance,gesture,heavy,baton,attack,side,
+      finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}=stance
+    upper.position.set(stance.x,stance.y,stance.z)
+    upper.rotation.set(stance.rx,stance.ry,stance.rz)
+    head.rotation.set(stance.hx,stance.hy,stance.hz)
     for(const {d,arm,elbow,hand} of limbs){
       const active=d===side
       const shoulder=vehicle?-1.12:armed?-(s.aim&&s.weapon>1?1.12:1.25)-(baton?Math.max(-.44,s.pitch):s.pitch)-recoil*.21:gait.arm*d

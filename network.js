@@ -118,7 +118,7 @@ export function multiplayer(server,profiles){
           member.number=p.number=[1,2,3,4,5,6,7,8].find(n=>!used.has(n))
           p.look=Number.isInteger(msg.look)&&msg.look>=0&&msg.look<24?msg.look:p.number-1+([1,2].includes(msg.outfit)?8*msg.outfit:0)
           if(profile)profile.restore(p)
-          else if(profileId)room.world.markGuestKit(p)
+          else room.world.markGuestKit(p)
         }
         member.profile=profile
         member.ws=ws

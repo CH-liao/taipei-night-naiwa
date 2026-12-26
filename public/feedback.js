@@ -1,4 +1,5 @@
 import {weapons} from './rules.js'
+import {strikePeak} from './stance.js'
 import {ground,nearbyWalls} from './map.js'
 const cues=['punch','baton','pistol','smg','shotgun','rifle','scope','throw','throwGrenade']
 const recoil=[0,0,.029,.017,.058,.034,.05,0,0]
@@ -16,9 +17,7 @@ export function contactPoint(hit){
   if(hit.point)return {type:'impact',...hit.point,melee:hit.weapon<2,down:hit.hp===0,
     guarded:hit.guard||!hit.damage,strong:powerHit(hit)}
 }
-export function strikePeak(weapon,heavy,combo){
-  return heavy?.155:weapon===1||combo===2?.13:.105
-}
+export {strikePeak}
 export function powerHit(hit){
   return hit.weapon<2&&(hit.heavy||hit.counter||hit.combo===2)
 }

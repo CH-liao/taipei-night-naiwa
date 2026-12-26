@@ -710,6 +710,30 @@ test('WS · walk to the airfield, fly, lose and reacquire lock, then verify the 
   for (const c of peers) c.send({type:'quit'})
 })
 
+test('WS · a second tab cannot hand the owner equipment purchased with its guest balance',async t=>{
+  const connect=await setup(t,true)
+  const cookie=await connect.cookie()
+  const owner=await connect('個人',null,null,cookie),guest=await connect('訪客',owner.code,null,cookie)
+  assert.ok(owner.profile&&!guest.profile)
+  const peers=[owner,guest],actor=c=>c.state.players.get(guest.id)
+  const act=(action,value)=>guest.send({type:'act',action,value})
+  for(const k of [6,8]){act('equip',k);act('drop')}
+  await waitFor('guest cleared both slots',()=>peers.every(c=>actor(c)&&!actor(c).inventory[6]&&!actor(c).inventory[8]))
+  await hold(guest,'reach forge',()=>({x:(31-actor(guest).x)/2,z:actor(guest).x>29?-1:0}),()=>actor(guest).z<-11.7)
+  guest.send({type:'input'})
+  act('buy',6);act('buy','ammo');act('drop')
+  act('buy',8);act('drop')
+  const purchases=c=>[...c.state.items.values()].filter(item=>item.z< -11&&Math.abs(item.x-31)<2)
+  await waitFor('both paid drops',()=>peers.every(c=>actor(c).money===998470&&purchases(c).length===2))
+  for(const c of peers){
+    assert.equal(c.state.players.get(owner.id).money,1_000_000)
+    assert.deepEqual(purchases(c).map(i=>[i.weapon,i.count,i.bound]),[[6,undefined,guest.id],[8,3,guest.id]])
+  }
+  act('use');act('use')
+  await waitFor('only guest reclaimed both',()=>peers.every(c=>actor(c).inventory[6]?.reserve===20&&throwCount(actor(c),8)===3))
+  t.diagnostic('Guest purchases 1,100 + 70 + 360. Both peers observed the same owner restrictions and recovery.')
+})
+
 test('WS · browser identities, concurrent tab, throw, shop, stale receipt, disconnect and another room',async t=>{
   const connect=await setup(t,true)
   const cookie=await connect.cookie(),other=await connect.cookie()
