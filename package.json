@@ -1,0 +1,17 @@
+{
+  "name": "taipei-night-naiwa",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.188.0",
+    "ws": "8.23.4"
+  }
+}
