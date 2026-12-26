@@ -55,7 +55,7 @@ export function frogPose(s) {
     x: stride * .036 + (scared ? .012 * sin(t * 39) : 0) + door * (.31 * entering - .137 * exiting),
     y: lift + bounce - duck + quake * .016 - entering * .09 + .004 * sin(t * 2.8),
     z: chair ? .125 : -fall * .15 - (scared ? .06 : 0) - (seated && passenger ? .022 : 0),
-    lean: lean + .21 * (entering + exiting) - .19 * stop - fall * 1.57 + quake * .04 - hit * .26 * cos(impact),
+    lean: lean + .21 * (entering + exiting) - .19 * stop - fall * 1.57 + quake * .04 + hit * .31 * cos(impact),
     tilt: slant - hit * .25 * sin(impact) - steer * .22,
     nod: laugh ? -.18 + quake * .07 : scared ? -.13 : keying ? .26 * keying : arms ? .055 : .029 * sin(t * 2.1),
     roll: a === 'chin' ? -.28 : a === 'tilt' ? .26 : a === 'cheeks' ? .16 : .022 * sin(t * 2.7),

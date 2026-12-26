@@ -36,6 +36,8 @@
   <div id="radar"><div id="district"></div><canvas id="mini" width="320" height="222"></canvas><div class="bars"><meter id="hp" max="100" aria-label="生命"></meter><meter id="armor" max="100" aria-label="護甲"></meter><meter id="energy" max="100" aria-label="體力"></meter></div></div>
   <div id="kit"></div>
   <div id="reticle"><div id="marker"></div><span id="target"></span></div>
+  <div id="wound"><div><span id="opponent"></span><b id="remaining"></b></div><div class="life"><i id="lost"></i><i id="left"></i></div></div>
+  <div id="damage"></div><div id="injury"></div>
   <div id="prompt"></div><div id="banner" role="status"></div>
   <div id="down"></div><div id="finish"></div>
 </section>
@@ -55,7 +57,8 @@
   <dt>Shift / Ctrl</dt><dd>衝刺 / 蹲下</dd><dt>空白鍵</dt><dd>跳躍、翻越 / 手煞車</dd>
   <dt>F / Shift + F</dt><dd>上下車、搭乘 / 搶駕駛座</dd><dt>V</dt><dd>停車後或靠近翻覆車輛時扶正</dd>
   <dt>E / G</dt><dd>撿取、商店 / 丟棄武器</dd><dt>R / 1–8 / Tab</dt><dd>裝填 / 切換 / 選擇武器</dd><dt>M / I</dt><dd>城市地圖 / 複製邀請連結</dd><dt>Esc</dt><dd>釋放滑鼠、設定</dd></dl>
-  <p>第一次進城會嘗試全螢幕，按 Esc 或點擊左上角縮小圖示可退出。按 E 拾取物品或操作商店。星數代表通緝紀錄，巡警平時不介入，只有持續的大規模槍戰會引來警方。</p>
+  <p>徒手或短棍連按左鍵，第三下加重。右鍵正面格擋後立即攻擊可反擊。命中時黃條顯示剛扣掉的生命，藍字代表護甲吸收。</p>
+  <p>第一次進城會嘗試全螢幕，按 Esc 或點左上縮小圖示可退出。星數代表通緝紀錄，巡警平時不介入，只有持續的大規模槍戰會引來警方。</p>
 </template>
 <pre id="stats" hidden></pre>
 <script type="module" src="/game.js"></script>

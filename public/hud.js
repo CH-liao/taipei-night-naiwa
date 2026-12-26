@@ -1,5 +1,6 @@
 import {bounds,district,roads,walls} from './map.js'
-import {weapons,supplies,vehicleStats} from './rules.js'
+import {weapons,supplies,vehicleStats,maxHealth,useTarget} from './rules.js'
+import {powerHit,damageText} from './feedback.js'
 import {startAudio,sound,volume} from './sfx.js'
 
 export const $=id=>document.getElementById(id)
@@ -32,6 +33,38 @@ export function notify(text){
   setTimeout(()=>row.remove(),4200)
 }
 const panel=$('panel'),content=$('content')
+function replay(el,keys,duration){
+  for(const a of el.getAnimations())a.cancel()
+  return el.animate(keys,{duration,easing:'ease-out'})
+}
+export function showDamage(hit,actor,name,screen,victim){
+  const shield=hit.guard||!!hit.absorbed
+  const loss=victim?$('injury'):document.createElement('span')
+  loss.textContent=damageText(hit)
+  if(victim){
+    loss.classList.toggle('shield',shield)
+    replay(loss,[{opacity:1,transform:'translate(-50%,0)'},{opacity:0,transform:'translate(-50%,22px)'}],850)
+    return
+  }
+  const strong=powerHit(hit)||!hit.hp
+  const x=screen?.x??0,y=screen?.y??0
+  const side=$('damage').childElementCount%2?-1:1
+  loss.className='loss'+(strong?' power':'')+(shield?' shield':'')
+  loss.style.left=Math.min(78,Math.max(22,(x+1)*50+side*6))+'%'
+  loss.style.top=Math.min(76,Math.max(19,(1-y)*50-4))+'%'
+  $('damage').append(loss)
+  replay(loss,[{opacity:1,transform:'translate(-50%,0) scale(.7)'},
+    {opacity:1,transform:'translate(-50%,-12px) scale(1.16)',offset:.16},
+    {opacity:1,transform:'translate(-50%,-29px) scale(1)',offset:.6},
+    {opacity:0,transform:'translate(-50%,-50px) scale(.88)'}],strong?830:650).onfinish=()=>loss.remove()
+  $('opponent').textContent=name
+  $('remaining').textContent=hit.hp+' HP'
+  const scale=hp=>'scaleX('+hp/maxHealth(actor)+')'
+  $('left').style.transform=$('lost').style.transform=scale(hit.hp)
+  const start=scale(hit.hp+hit.damage)
+  replay($('lost'),[{transform:start},{transform:start,offset:.42},{transform:scale(hit.hp)}],575)
+  replay($('wound'),[{opacity:1},{opacity:1,offset:.77},{opacity:0}],1450)
+}
 $('close').onclick=()=>panel.close()
 export function dialog(title,html){
   document.exitPointerLock?.()
@@ -123,7 +156,7 @@ export function nearby(me,list,max){
 }
 export function hud(me,state,room){
   const car=state.vehicles.get(me.vehicle)
-  const item=nearby(me,state.items,2),shop=nearby(me,state.shops,3.3)
+  const {item,shop,open}=useTarget(me,state)
   const mag=me.inventory[me.weapon]
   $('hp').value=me.hp;$('armor').value=me.armor;$('energy').value=me.stamina
   $('district').textContent=district(me.x,me.z)+'　'+me.hp+' HP'
@@ -139,9 +172,9 @@ export function hud(me,state,room){
   const nearCar=nearby(me,state.vehicles,3.4)
   let hint=me.protect?'出生保護　'+Math.ceil(me.protect)+' 秒':''
   if(nearCar?.hp)hint=nearCar.roll?'V　扶正車身':'F　上車'
-  if(shop)hint=state.npcs.get(shop.clerk)?.hp?'E　進入商店':'店員倒地，暫停服務'
-  if(item)hint='E　拾取 '+(weapons[item.weapon]??supplies[item.supply]).name
+  if(shop)hint=open?'E　進入商店':state.npcs.get(shop.clerk)?.hp?'店員暫時無法服務':'店員倒地，暫停服務'
   if(shop?.robber)hint='搶劫中　'+Math.floor(shop.progress*100)+'%'
+  if(item)hint='E　拾取 '+(weapons[item.weapon]??supplies[item.supply]).name
   $('prompt').textContent=!me.hp?'':car?'F　下車':hint
   map($('mini'),state,me,false)
   if(panel.open&&$('map'))map($('map'),state,me,true)
@@ -150,7 +183,7 @@ export function hud(me,state,room){
     const rob=$('rob')
     if(rob){
       const s=state.shops.get(rob.dataset.shop)
-      if(!me.hp||!s||s!==shop||car||!state.npcs.get(s.clerk)?.hp||s.robber)panel.close()
+      if(!open||s!==shop)panel.close()
       else{
         rob.disabled=s.cooldown>0
         rob.textContent=rob.disabled?'警戒中 · '+Math.ceil(s.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒'

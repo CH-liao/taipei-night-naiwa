@@ -1,6 +1,7 @@
 import { shops, spawns, spawn, walks, routes, parked, ground, walls, bounds, district, benches } from './public/map.js'
 import { weapons, supplies, seatPose, vehicleStats, traceWall, traceActor, traceCar, moveBody, eyeHeight } from './public/rules.js'
-import { walkBody, bodyRadius as radius, vehicleContact as contact } from './public/rules.js'
+import { walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
+import { needsRest, heavyInput, nearestPickup, canSupply, supplyField } from './public/rules.js'
 
 const { PI, abs, sin, cos, min, max, hypot, atan2 } = Math
 const clamp = (v, lo, hi) => min(hi, max(lo, v))
@@ -9,8 +10,8 @@ const distance = (a, b) => hypot(a.x - b.x, a.z - b.z)
 const angle = (a, b) => atan2(b.x - a.x, b.z - a.z)
 const wrap = a => atan2(sin(a), cos(a))
 const cop = a => a.role === 'cop' || a.role === 'swat'
-const health = a => a.role === 'swat' ? 150 : cop(a) ? 125 : 100
-const down = (value, dt) => max(0, value - dt)
+// Don't leave a sub-nanosecond timer active when peers already see zero.
+const down = (value, dt) => value > dt + 1e-9 ? value - dt : 0
 const idle = ['tilt', 'chin', 'cheeks', 'belly', 'laugh', 'point', 'wave', 'stretch', 'cross', 'sit', 'jump', 'cheer', 'idle']
 const plain = ({ _, ...data }) => data
 const eyes = (a, height) => ({ x: a.x, y: a.y + height, z: a.z })
@@ -165,25 +166,58 @@ export class World {
     const p = actor(id, pos)
     Object.assign(p, {
       name, armor: 0, stamina: 100, money: 1200, wanted: 0, weapon: 0, inventory: weapons.map((w, i) => i ? null : stock(0)),
-      protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0
+      protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0
     })
-    Object.assign(p._, { input: {}, last: 0, dodge: 0, combo: 0, counter: 0, lock: 0, stun: 0, heat: 0, rounds: [] })
+    Object.assign(p._, { input: {}, last: 0, dodge: 0, counter: 0, lock: 0, stun: 0, heat: 0, rounds: [] })
     this.players.set(id, p)
     return p
   }
 
   remove(id) {
-    const p = this.players.get(id)
-    if (!p) return
     this.disconnect(id)
-    if (p.vehicle) this.leave(p)
-    this.players.delete(id)
   }
 
   disconnect(id) {
     const p = this.players.get(id)
-    if (p) Object.assign(p._, { input: {}, press: null, jump: false })
+    if (!p) return
+    if (p.vehicle) this.leave(p)
     for (const s of this.shops) if (s.robber === id) this.cancelRobbery(s)
+    for (const n of this.npcs) if (n._.suspect === id) n._.suspect = n._.lastSeen = null
+    this.players.delete(id)
+    if (this.actors) this.actors = this.actors.filter(a => a !== p)
+    this.projectiles = this.projectiles.filter(g => g.by !== id)
+    // Pending hit effects need a victim in the same snapshot.
+    this.events = this.events.filter(e => e.id !== id || (e.type !== 'hit' && e.type !== 'kill'))
+    if (p.hp) action(p, 'idle')
+    Object.assign(p, { speed: 0, protect: 0, aim: false, crouch: false, combo: 0, ack: 0 })
+    Object.assign(p._, { offlineSince: this.time, input: {}, press: null, jump: false, dodge: 0, counter: 0 })
+    delete p._.lastPunch
+    return p
+  }
+
+  restore(p) {
+    if (!p || p._.offlineSince === undefined || this.players.has(p.id)) return
+    // Someone may have moved onto the old position or taken the vehicle.
+    if (p.hp && !this.free(p, p)) {
+      let spot
+      for (let ring = 1; ring <= 5 && !spot; ring++) {
+        for (let i = 0; i < 12; i++) {
+          const x = p.x + .9 * ring * sin(i * PI / 6), z = p.z + .9 * ring * cos(i * PI / 6)
+          const at = { x, z, y: ground(x, z, p.y) }
+          if (abs(p.y - at.y) > 1.3 || !clear(p, at) || !this.free(p, at)) continue
+          spot = at
+          break
+        }
+      }
+      if (!spot) return
+      Object.assign(p, spot)
+    }
+    // Relative timers were frozen while absent. Keep the same age for recorded shots.
+    for (const r of p._.rounds) r.time += this.time - p._.offlineSince
+    delete p._.offlineSince
+    this.players.set(p.id, p)
+    this.actors?.push(p)
+    return p
   }
 
   input(id, raw) {
@@ -192,9 +226,10 @@ export class World {
     const i = { x: axis(raw.x), z: axis(raw.z) }
     if (!p.vehicle && Number.isFinite(raw.yaw)) p.yaw = wrap(raw.yaw)
     if (Number.isFinite(raw.pitch)) p.pitch = clamp(raw.pitch, -1.45, 1.45)
-    for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'heavy', 'brake']) i[key] = raw[key] === true
+    for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake']) i[key] = raw[key] === true
+    i.heavy = heavyInput(p, raw.heavy)
     if (i.jump && !p._.input.jump) p._.jump = true
-    if ((i.fire || i.heavy) && !p._.input.fire && !p._.input.heavy) p._.press = i
+    if ((i.fire || i.heavy) && !p._.input.fire && !heavyInput(p, p._.input.heavy)) p._.press = i
     p._.input = i
     p._.last = this.time
   }
@@ -273,14 +308,11 @@ export class World {
         break
       }
       case 'use': {
-        const item = nearest(p, this.items, 2, i => abs(i.y - p.y) < 1.9 && clear(p, i, 1, .3))
+        const item = nearestPickup(p, this.items)
         if (!item) return
         if (item.supply) {
           if (!this.supply(p, item.supply)) return
-        } else {
-          if (p.inventory[item.weapon]) return this.notice(id, '已持有這把武器')
-          this.give(p, item.weapon, item._.ammo)
-        }
+        } else this.give(p, item.weapon, item._.ammo)
         this.items.splice(this.items.indexOf(item), 1)
         if (item._.seed) item._.seed.ready = this.time + 20
         this.notice(id, '拾取 ' + (item.supply ? supplies[item.supply] : weapons[item.weapon]).name)
@@ -334,13 +366,12 @@ export class World {
   }
 
   supply(p, key) {
+    if (!canSupply(p, key)) return this.notice(p.id, key === 'ammo' ? '請先裝備需要補給的槍械' : '目前無需補充')
     if (key === 'ammo') {
       const mag = p.inventory[p.weapon], size = weapons[p.weapon].clip
-      if (!size || mag.reserve >= size * 6) return this.notice(p.id, '請先裝備需要補給的槍械')
       mag.reserve = min(size * 6, mag.reserve + size * 2)
     } else {
-      const field = key === 'armor' ? 'armor' : key === 'drink' ? 'stamina' : 'hp'
-      if (p[field] >= 100) return this.notice(p.id, '目前無需補充')
+      const field = supplyField(key)
       p[field] = min(100, p[field] + (key === 'food' ? 30 : 100))
     }
     return true
@@ -357,6 +388,7 @@ export class World {
   }
 
   shopStep(s, dt) {
+    s.paused = !!this.find(s.clerk)?._.fear
     s.cooldown = down(s.cooldown, dt)
     if (!s.robber) return
     const p = this.players.get(s.robber)
@@ -468,20 +500,25 @@ export class World {
     }
   }
 
-  hurt(a, damage, by, impact, melee = false) {
+  hurt(a, damage, by, impact, contact) {
+    if (a._.offlineSince !== undefined) return
+    const melee = contact?.weapon < 2
     if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
-    if (melee && a.aim && a.weapon < 2 && a.stamina >= 10 && cos(impact - a.yaw) < -.3) {
+    const guard = melee && a.aim && a.weapon < 2 && a.stamina >= 10 && cos(impact - a.yaw) < -.3
+    if (guard) {
       damage *= .18
       a._.counter = .65
       a.stamina -= 10
     }
     damage = Math.ceil(damage)
-    const blocked = min(a.armor || 0, damage)
-    if (blocked) a.armor -= blocked
-    a.hp = max(0, a.hp - damage + blocked)
+    const absorbed = min(a.armor || 0, damage)
+    if (absorbed) a.armor -= absorbed
+    const lost = min(a.hp, damage - absorbed)
+    a.hp -= lost
     a.hit = .36
     a.impact = impact
-    this.events.push({ type: 'hit', id: a.id, by: by?.id, damage, hp: a.hp })
+    this.events.push({ type: 'hit', id: a.id, by: by?.id, damage: lost, absorbed, hp: a.hp,
+      impact, guard: !!guard, counter: false, combo: 0, ...contact })
     if (by !== a && by && !by.role) {
       if (!by._.crimeDelay || !a.hp || cop(a)) this.crime(by, cop(a) ? 2 : 1)
       by._.crimeDelay = 1.3
@@ -520,7 +557,7 @@ export class World {
         const a = this.find(id)
         if (a) {
           this.leave(a)
-          this.hurt(a, 85, by, v.yaw)
+          this.hurt(a, 85, by, angle(v, a))
         }
       }
     }
@@ -556,6 +593,8 @@ export class World {
   attack(p, i) {
     const k = p.weapon, w = weapons[k], mag = p.inventory[k]
     const melee = k < 2
+    // A queued melee press can outlive the equipped weapon.
+    if (!melee && !i.fire) return
     if (p.reload || p._.dodge || p._.cooldown || p._.stun) return
     if (!melee && !mag.ammo) return this.act(p.id, 'reload')
     const heavy = melee && i.heavy
@@ -579,12 +618,14 @@ export class World {
       const dir = a ? direction(angle(p, a), atan2(a.y + .79 - origin.y, distance(p, a))) : direction(p.yaw, -.25)
       const { target, end } = this.trace(p, origin, dir, w.range + .17)
       this.shot(p, k, origin, end, target, true, heavy)
-      p._.combo = this.time - p._.lastPunch < .85 ? (p._.combo + 1) % 3 : 0
+      p.combo = this.time - p._.lastPunch < .85 ? (p.combo + 1) % 3 : 0
       p._.lastPunch = this.time
-      const strength = w.damage * (p._.counter ? 2 : heavy ? 1.8 : p._.combo === 2 ? 1.5 : 1)
+      const counter = !!p._.counter
+      const strength = w.damage * (counter ? 2 : heavy ? 1.8 : p.combo === 2 ? 1.5 : 1)
       p._.counter = 0
       if (target?.seats) this.dent(target, strength, p)
-      else if (target) this.hurt(target, strength, p, p.yaw, true)
+      else if (target) this.hurt(target, strength, p, atan2(dir.x, dir.z),
+        { weapon: k, point: end, heavy, counter, combo: p.combo })
       return
     }
     const hits = new Map()
@@ -596,14 +637,16 @@ export class World {
       this.shot(p, k, origin, end, target, !j)
       if (target) {
         const factor = part === 'head' ? 1.55 : part === 'leg' || part === 'arm' ? .8 : 1
-        hits.set(target, (hits.get(target) || 0) + w.damage * factor)
+        // Keep the first contact per victim, but round only the total pellet damage.
+        if (!hits.has(target)) hits.set(target, { damage: 0, point: end, impact: wrap(yaw) })
+        hits.get(target).damage += w.damage * factor
       }
     }
     let injured = false
-    for (const [target, dmg] of hits) {
-      if (target.seats) this.dent(target, dmg, p)
+    for (const [target, {damage, point, impact}] of hits) {
+      if (target.seats) this.dent(target, damage, p)
       else if (target.hp && !target.protect) {
-        this.hurt(target, dmg, p, p.yaw)
+        this.hurt(target, damage, p, impact, { weapon: k, point })
         injured = true
       }
     }
@@ -645,6 +688,7 @@ export class World {
 
   playerStep(p, dt) {
     const m = p._
+    if (p.combo && this.time - m.lastPunch >= .85) p.combo = 0
     if (this.time - m.last > .6) m.input = {}
     for (const key of ['dodge', 'counter', 'stun', 'lock', 'heat', 'recent', 'crimeDelay']) m[key] = down(m[key] || 0, dt)
     if (!m.heat && p.wanted) {
@@ -668,7 +712,8 @@ export class World {
     p.crouch = !!i.crouch
     p.aim = !!i.aim && !p.reload && !m.stun
     const mag = hypot(i.x || 0, i.z || 0)
-    const run = mag && i.sprint && !p.crouch && !p.aim && p.stamina > 1
+    p.exhausted = needsRest(p)
+    const run = mag && i.sprint && !p.crouch && !p.aim && !p.exhausted
     p.speed = m.stun ? 0 : m.dodge ? 10 : !mag ? 0 : p.crouch ? 2.2 : p.aim ? 2.7 : run ? 7.5 : 4.5
     if (run) p.stamina = max(0, p.stamina - dt * 13)
     else if (!m.dodge && !m.cooldown && !p.aim) p.stamina = min(100, p.stamina + dt * 15)
@@ -861,13 +906,13 @@ export class World {
     if (target === wanted && !wanted.vehicle && d < 1.7) {
       action(n, 'punch', true)
       this.shot(n, 0, origin, end, target)
-      this.hurt(wanted, n.role === 'swat' ? 16 : 10, n, heading, true)
+      this.hurt(wanted, n.role === 'swat' ? 16 : 10, n, atan2(dir.x, dir.z), { weapon: 0, point: end, heavy: false })
       m.cooldown = .85
       return true
     }
     action(n, 'shoot', true)
     this.shot(n, 2, origin, end, target)
-    if (target === wanted) this.hurt(wanted, n.role === 'swat' ? 12 : 7, n, heading)
+    if (target === wanted) this.hurt(wanted, n.role === 'swat' ? 12 : 7, n, atan2(dir.x, dir.z), { weapon: 2, point: end })
     else if (target?.seats && wanted.vehicle === target.id) this.dent(target, 14, n)
     m.shots = (m.shots + 1) % 6
     m.cooldown = !m.shots ? 1.8 : n.role === 'swat' ? .68 : 1.18
@@ -1057,7 +1102,7 @@ export class World {
           if (obstacle) {
             for (const id of obstacle.seats) {
               const a = this.find(id)
-              if (a) this.hurt(a, damage, driver, v.yaw)
+              if (a) this.hurt(a, damage, driver, wrap(heading + (v.speed < 0 ? PI : 0)))
             }
             this.dent(obstacle, damage, driver)
           }

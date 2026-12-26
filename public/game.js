@@ -1,11 +1,11 @@
 import {createView,label} from './view.js'
-import {options,$,notify,settings,dialog,store,arsenal,showMap,hud,nearby} from './hud.js'
+import {options,$,notify,settings,dialog,store,arsenal,showMap,hud,showDamage} from './hud.js'
 import {startAudio,sound,ambience} from './sfx.js'
 import {unpack} from './sync.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
-import {shotCue,contactPoint} from './feedback.js'
-import {weapons} from './rules.js'
+import {shotCue,contactPoint,impactCue,damageText} from './feedback.js'
+import {weapons,heavyInput,useTarget} from './rules.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
 const {sin,cos,min,max,PI,hypot}=Math
@@ -56,6 +56,8 @@ function showMenu(reason=''){
   }
   $('menu').hidden=false;$('hud').hidden=true
   $('messages').replaceChildren();$('banner').textContent=''
+  $('damage').replaceChildren()
+  for(const id of ['wound','injury','finish','direction','marker','vignette'])for(const a of $(id).getAnimations())a.cancel()
   error.textContent=reason;busy(false);resetInput();ambience(null,null,0,false,0)
 }
 function send(packet){
@@ -124,7 +126,7 @@ function connect(){
     if(!me)return
     const reset=msg.full||!prev||view.wasDead&&!me.respawn||me.vehicle!==view.vehicle
     movement.receive(me,state,performance.now(),reset)
-    if(reset){view.yaw=me.yaw;view.pitch=-.09;view.swing=null;view.readyAt=0}
+    if(reset){view.yaw=me.yaw;view.pitch=-.09;view.swing=null;view.readyAt=0;view.lastPunch=-Infinity}
     view.vehicle=me.vehicle
     view.wasDead=!me.hp
     if(msg.full){
@@ -132,10 +134,11 @@ function connect(){
       canvas.focus({preventScroll:true})
       notify('E 拾取　·　點擊街景控制視角　·　Esc 設定')
     }
+    view.tick=msg.tick
     view.received=lastFrame=performance.now()
     if(me.reload&&!view.loading)sound('reload')
     view.loading=!!me.reload
-    for(const e of msg.events)eventEffect(e,msg.events)
+    for(const e of msg.events)eventEffect(e)
     hud(me,state,room)
   }
   socket.onclose=()=>{
@@ -153,31 +156,39 @@ setInterval(()=>{
   else send({type:'ping',stamp:performance.now()})
 },2000)
 function pulse(el,ms){
+  for(const a of el.getAnimations())a.cancel()
   el.animate([{opacity:1},{opacity:0}],{duration:ms})
 }
-function eventEffect(e,events){
+function eventEffect(e){
   const actor=id=>state.players.get(id)??state.npcs.get(id)
   if(e.type==='notice'&&(!e.id||e.id===me.id))notify(e.text)
   if(e.type==='hit'){
-    const contact=contactPoint(e,events)
-    if(contact)scene.effect(contact,me)
-    if(e.by===me.id){
+    const contact=contactPoint(e),victim=e.id===me.id,local=e.by===me.id&&!victim
+    const screen=contact&&scene.effect({...contact,local},me)
+    const level=local||victim?1:contact?.melee?max(0,.68-hypot(me.x-contact.x,me.z-contact.z)/15):0
+    if(level)sound(impactCue(e),level)
+    if(local||victim)showDamage(e,actor(e.id),label(actor(e.id)),screen,victim)
+    if(local){
+      if(contact?.melee&&view.swing?.weapon===e.weapon){
+        view.swing.contact=performance.now()/1000
+        view.swing.hold=(contact.strong||contact.down)?.085:.055
+      }
       $('marker').classList.toggle('fatal',!e.hp)
+      $('marker').classList.toggle('shield',!!contact?.guarded)
       pulse($('marker'),e.hp?230:410)
-      sound(!e.hp?'down':contact?.melee?'thud':'hit')
       if(!e.hp){
+        sound('down',.76)
         $('finish').textContent='擊倒　'+label(actor(e.id))
         const badge=$('finish')
         for(const a of badge.getAnimations())a.cancel()
         badge.animate([{opacity:1},{opacity:1,offset:.68},{opacity:0}],{duration:1300}).onfinish=()=>{badge.textContent=''}
       }
-      notify(label(actor(e.id))+'　−'+e.damage+'　'+e.hp+' HP')
+      notify(label(actor(e.id))+'　'+damageText(e)+'　'+e.hp+' HP')
     }
-    if(e.id===me.id){
-      sound('hit')
-      $('vignette').style.background='radial-gradient(ellipse,transparent 38%,#ff263d99)'
+    if(victim){
+      $('vignette').style.background='radial-gradient(ellipse,transparent 38%,'+(e.guard||!e.damage?'#269bff80':'#ff263d99')+')'
       pulse($('vignette'),380);$('vignette').style.opacity='0'
-      $('direction').style.transform='rotate('+(me.yaw-me.impact+PI)+'rad)';pulse($('direction'),670)
+      $('direction').style.transform='rotate('+(view.yaw-e.impact+PI)+'rad)';pulse($('direction'),670)
     }
   }
   if(e.type==='kill')notify(label(actor(e.by))+' 擊倒了 '+label(actor(e.id)))
@@ -187,6 +198,13 @@ function eventEffect(e,events){
     if(e.type!=='shot')sound(e.type,level)
     else{
       const cue=shotCue(e)
+      if(e.id===me.id&&e.weapon<2){
+        const now=performance.now(),s=view.swing
+        const predicted=s&&!s.confirmed&&s.weapon===e.weapon&&s.heavy===e.heavy
+        view.lastPunch=predicted?s.start*1000:now
+        view.swing={start:view.lastPunch/1000,weapon:e.weapon,heavy:e.heavy,combo:me.combo,confirmed:true}
+        if(predicted)return
+      }
       if(cue)sound(cue.sound,level)
     }
   }
@@ -198,13 +216,15 @@ function windup(heavy=false){
   if(!me.hp||me.vehicle||me.reload||now<view.readyAt||heavy&&weapon>1)return
   if(weapon>1&&!me.inventory[weapon]?.ammo||weapon<2&&me.stamina<(heavy?22:8))return
   view.readyAt=now+1000*weapons[weapon].rate*(heavy?1.6:1)
-  view.swing={start:now/1000,weapon,heavy}
+  const combo=now-view.lastPunch<850?(me.combo+1)%3:0
+  view.swing={start:now/1000,weapon,heavy,combo}
+  if(weapon<2)sound(shotCue(view.swing).sound)
 }
 function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
   const driver=me?.vehicle
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
-    yaw:y,pitch:view.pitch,aim:view.aim,fire:held('fire'),heavy:held('KeyQ'),
+    yaw:y,pitch:view.pitch,aim:view.aim,fire:held('fire'),heavy:heavyInput(me,held('KeyQ')),
     crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
 function input(){
@@ -221,13 +241,13 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Tab'||e.code==='Space'||e.code==='AltLeft'||e.code==='ControlLeft')e.preventDefault()
   if(e.repeat)return
   keys.add(e.code)
-  if(e.code==='KeyQ')windup(true)
+  if(e.code==='KeyQ'&&me.weapon<2)windup(true)
   if(e.code==='Escape'){openSettings();return}
   if(e.code==='KeyI')copyInvite()
   if(e.code==='KeyE'){
-    const shop=nearby(me,state.shops,3.3)
-    if(shop&&!shop.robber&&state.npcs.get(shop.clerk)?.hp&&!nearby(me,state.items,2))store(shop,act)
-    else act('use')
+    const {item,shop,open}=useTarget(me,state)
+    if(item)act('use')
+    else if(open)store(shop,act)
   }
   if(e.code==='KeyF')act('enter',e.shiftKey?'steal':undefined)
   if(e.code==='KeyM')showMap()
@@ -270,6 +290,7 @@ document.addEventListener('mousemove',e=>{
 })
 function predict(dt,t){
   if(!panel.open){
+    if(me.weapon<2&&(held('fire')||held('KeyQ')))windup(held('KeyQ'))
     const turn=+held('ArrowLeft')-held('ArrowRight')
     if(turn){view.yaw+=turn*dt*1.7;latest=t}
     view.pitch=max(-1.18,min(.97,view.pitch+(+held('ArrowUp')-held('ArrowDown'))*dt*.94))
@@ -277,7 +298,8 @@ function predict(dt,t){
   const v=state.vehicles.get(me.vehicle)
   const oldX=view.pos.x,oldZ=view.pos.z
   if(v){
-    if(t-latest>900)view.yaw+=Math.atan2(sin(v.yaw-view.yaw),cos(v.yaw-view.yaw))*(1-Math.exp(-4*dt))
+    const turn=(view.rideYaw??v.yaw)-view.yaw
+    if(t-latest>900)view.yaw+=Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-4*dt))
   }else movement.frame(dt,controls(),me,state,t)
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)

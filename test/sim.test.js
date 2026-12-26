@@ -152,6 +152,8 @@ test('commerce checks distance, type, stock and funds. Robbery cancels on discon
   w.disconnect('p')
   assert.equal(store.robber, null)
   assert.equal(store.progress, 0)
+  assert.equal(w.players.has(p.id),false)
+  w.restore(p)
   w.act('p', 'rob')
   advance(w, 122)
   assert.equal(p.money, cash + 650)

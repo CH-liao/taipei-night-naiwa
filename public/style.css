@@ -53,6 +53,7 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #dispatch{font-size:12px;color:#ffe9af;letter-spacing:.08em}
 #finish{position:absolute;top:58%;left:50%;transform:translateX(-50%);font-weight:900;letter-spacing:.1em;color:#ffdc63;opacity:0}
 #marker.fatal{filter:drop-shadow(0 0 6px #ff711a);transform:scale(1.45)}
+#marker.shield{filter:hue-rotate(150deg)}
 #radar,#kit{bottom:5%}#radar{width:clamp(130px,16vw,212px)}
 #mini{width:100%;border:1px solid #ffffff4a;border-radius:8px;display:block;margin:7px 0;box-shadow:0 3px 10px #070b1555}
 #district{font-size:clamp(12px,1.1vw,14px);letter-spacing:.04em;white-space:nowrap}
@@ -62,6 +63,18 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #reticle:before{content:"";position:absolute;inset:-8px;border-radius:50%;border:1px solid #ffffffa6}
 #marker{position:absolute;inset:-18px;background:linear-gradient(45deg,transparent 47%,#ffdb50 48% 52%,transparent 53%),linear-gradient(-45deg,transparent 47%,#ffdb50 48% 52%,transparent 53%);mask:radial-gradient(circle,transparent 43%,black 45% 58%,transparent 60%);opacity:0}
 #target{position:absolute;left:25px;top:-7px;font-size:13px;white-space:nowrap;color:#fff8d6}
+#wound,#injury,.loss{position:absolute;pointer-events:none;white-space:nowrap}
+#wound{top:62%;left:50%;width:174px;transform:translateX(-50%);opacity:0;font-size:13px}
+#wound>div:first-child{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#opponent{overflow:hidden;text-overflow:ellipsis}
+#remaining{font:700 14px Consolas,monospace}
+.life{height:6px;margin-top:3px;position:relative;background:#140f22ce;box-shadow:0 0 0 1px #151123bf;border-radius:2px;overflow:hidden}
+.life i{position:absolute;inset:0;transform-origin:left;background:#ffdc63}
+#left{background:#ff5665}
+.loss,#injury{font:900 24px/1.2 "Microsoft JhengHei",sans-serif;letter-spacing:-.03em;color:#fff8e1;text-shadow:0 2px 2px #130719,0 0 6px #20142b}
+.loss.power{font-size:29px;color:#ffdc63}
+#injury{opacity:0;left:50%;top:71%;color:#ff7962;font-size:20px}
+.loss.shield,#injury.shield{color:#89e3ff}
 #banner,#prompt,#down{left:50%;transform:translateX(-50%);text-align:center}
 #banner{top:14%;color:var(--yellow)}#prompt{bottom:16%;background:#090e20d9;padding:9px 17px;border-radius:6px;font-size:14px}
 #prompt:empty,#down:empty{display:none}#down{top:38%;font-size:26px}

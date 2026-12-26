@@ -27,8 +27,10 @@ export function multiplayer(server){
     const {room,member}=ws
     if(!member||member.ws!==ws) return
     member.ws=null
-    member.expires=quit?0:Date.now()+15000
-    room.world.disconnect(member.id)
+    const saved=room.world.disconnect(member.id)
+    // Reserve the room slot for 15s, with no actor or vehicle seat left in play.
+    if(quit)room.members.delete(member.token)
+    else Object.assign(member,{saved,expires:Date.now()+15000})
     if(room.host===member.id)room.host=Array.from(room.members.values()).find(m=>m.ws)?.id
     room.world.notice(null,member.name+(quit?' 離開城市':' 連線中斷'))
     if(!room.host)room.emptySince=Date.now()
@@ -52,11 +54,18 @@ export function multiplayer(server){
       if(!ws.member){
         const name=cleanName(msg.name)
         if(msg.type!=='join'||!name)return reject(ws,'請輸入暱稱')
+        const resume=msg.resume!==undefined
+        if(resume&&msg.mode!=='join')return reject(ws,'請重新加入原房間')
         const room=roomFor(msg.mode,msg.code)
         if(!room)return reject(ws,msg.mode==='join'?'房間不存在或已關閉':'城市已滿，請稍後再試')
         let member=room.members.get(msg.resume)
-        if(member?.ws) return reject(ws,'這個連線仍在使用中')
-        if(!member){
+        if(resume){
+          if(member?.ws)return reject(ws,'這個連線仍在使用中')
+          if(!member||Date.now()>=member.expires)return reject(ws,'重連已失效，請重新加入')
+          if(!room.world.restore(member.saved))return reject(ws,'原位置附近沒有空間，請稍後再試')
+          delete member.saved
+          delete member.expires
+        }else{
           if(room.members.size>=8)return reject(ws,'房間已滿，最多 8 人')
           member={name,id:'p'+id().slice(0,12),token:id()}
           room.members.set(member.token,member)
@@ -93,7 +102,7 @@ export function multiplayer(server){
     const now=Date.now()
     for(const r of rooms.values()){
       for(const [key,m] of r.members){
-        if(!m.ws&&now>=m.expires){r.world.remove(m.id);r.members.delete(key)}
+        if(!m.ws&&now>=m.expires)r.members.delete(key)
       }
       if(!r.host){
         if(now-r.emptySince>20000)rooms.delete(r.code)

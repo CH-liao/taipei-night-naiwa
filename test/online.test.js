@@ -100,9 +100,19 @@ test('private multiplayer · real WS gunfire, shared injury/death, respawn, eigh
     assert.equal(actor(other).weapon, 0)
     shooter.send({ type: 'act', action: 'use' })
     await waitFor('pistol pickup', () => both.every(c => actor(c).weapon === 2))
+    shooter.send({type:'input',seq:1,yaw:Math.PI,pitch:-.09,heavy:true,fire:false})
+    await waitFor('Q acknowledged with pistol',()=>both.every(c=>actor(c).ack===1))
+    for(const c of both){
+      assert.equal(actor(c).inventory[2].ammo,12)
+      assert.equal(actor(c).wanted,0)
+      assert.equal(c.shots.filter(s=>s.id===id).length,0)
+      assert.equal(npc(c).hp,100)
+    }
+    shooter.send({type:'input'})
     await shootUntil(shooter, Math.PI, -.09, () => both.every(c => npc(c).hp === 0))
     const hits = c => c.hits.filter(e => e.id === clerk && e.by === id)
     assert.deepEqual(hits(shooter), hits(other))
+    assert.deepEqual(hits(other).map(e=>e.damage),[35,35,30])
     for (const c of both) {
       assert.ok(c.shots.some(e => e.id === id && e.weapon === 2))
       assert.ok(actor(c).inventory[2].ammo < 12)
@@ -241,6 +251,35 @@ test('WS · shared store progress and reward, PvP, same-room player respawn', as
   for (const c of peers) c.send({ type: 'quit' })
 })
 
+test('WS · two peers see the same jab, cross, third blow and heavy finish with real HP loss', async t => {
+  const connect=await setup(t),a=await connect('連擊甲'),b=await connect('連擊乙',a.code)
+  const peers=[a,b],target=c=>c.state.players.get(b.id)
+  a.send({type:'input',x:.32,yaw:Math.PI/2})
+  await waitFor('melee range and protection expired',()=>peers.every(c=>
+    target(c)?.protect===0&&c.state.players.get(a.id).x>16.7))
+  const attack=heavy=>a.send({type:'input',fire:!heavy,heavy,yaw:Math.PI/2})
+  attack(false)
+  await waitFor('second blow',()=>a.hits.length>=2)
+  attack(false)
+  await waitFor('three blows',()=>peers.every(c=>c.hits.length>=3))
+  a.send({type:'input'})
+  await delay(510)
+  attack(true)
+  a.send({type:'input'})
+  await waitFor('heavy finish',()=>peers.every(c=>c.kills.length>0))
+  assert.deepEqual(a.hits,b.hits)
+  for(const c of peers){
+    assert.deepEqual(c.hits.map(e=>[e.id,e.damage,e.hpSeen,e.heavy,e.combo]),[
+      [b.id,19,81,false,0],[b.id,19,62,false,1],[b.id,29,33,false,2],[b.id,33,0,true,0]])
+    assert.ok(c.hits.every(e=>e.weapon===0&&e.point&&e.hp===e.hpSeen))
+    assert.equal(c.kills.length,1)
+    assert.equal(c.state.players.get(a.id).dispatch,0)
+    assert.equal(target(c).action,'dead')
+    c.send({type:'quit'})
+  }
+  t.diagnostic('Both players · '+a.hits.map(e=>e.damage+' damage -> '+e.hpSeen+' HP').join(', ')+' · no dispatch')
+})
+
 test('WS · two moving players, shared sedan, driver and passenger seat updates', async t => {
   const connect = await setup(t)
   const a = await connect('乘客')
@@ -269,5 +308,15 @@ test('WS · two moving players, shared sedan, driver and passenger seat updates'
   }
   b.send({ type: 'input', z: 1 })
   await waitFor('shared driving', () => peers.every(c => car(c).x > x + .2 && c.state.players.get(a.id).speed > 0))
-  for (const c of peers) c.send({ type: 'quit' })
+  const before=target=>[target.hp,target.armor,target.money,target.wanted]
+  const saved=before(a.state.players.get(b.id))
+  b.ws.close()
+  await waitFor('driver left room and car',()=>!a.state.players.has(b.id)&&car(a).seats[0]===null)
+  assert.equal(car(a).seats[1],a.id)
+  const restored=await connect('駕駛',a.code,b.resume)
+  assert.equal(restored.id,b.id)
+  assert.deepEqual(before(restored.state.players.get(b.id)),saved)
+  assert.equal(restored.state.players.get(b.id).vehicle,null)
+  assert.equal(car(restored).seats[0],null)
+  for (const c of [a,restored]) c.send({ type: 'quit' })
 })

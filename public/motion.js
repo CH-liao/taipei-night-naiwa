@@ -1,4 +1,4 @@
-import {walkBody} from './rules.js'
+import {walkBody,needsRest} from './rules.js'
 
 // Inputs live on the local clock. Rebuild the position from the last processed input,
 // then distribute only the remaining discrepancy across rendered frames.
@@ -13,7 +13,7 @@ export function prediction(pos){
   }
   function advance(at,c,dt,p,state){
     if((!c.x&&!c.z)||dt<=0)return
-    const speed=c.crouch?2.2:c.aim&&!p.reload?2.7:c.sprint&&p.stamina>1?7.5:4.5
+    const speed=c.crouch?2.2:c.aim&&!p.reload?2.7:c.sprint&&!needsRest(p)?7.5:4.5
     const factor=dt*speed/Math.max(1,Math.hypot(c.x,c.z))
     at.crouch=c.crouch
     walkBody(at,c.x*factor,c.z*factor,[...state.players.values(),...state.npcs.values()],state.vehicles.values())

@@ -9,12 +9,12 @@ import {spawn} from '../public/map.js'
 
 Object.assign(spawn,{x:7.8,z:-57.3,yaw:Math.PI/2})
 const port=Number(process.env.WALK_PORT||3051)
-const ref='9f6efc9e'
 const pages={}
-for(const name of ['before','after']){
-  const read=path=>name==='before'?execFileSync('git',['show',ref+':'+path],{encoding:'utf8'}):readFileSync(path,'utf8')
+for(const name of ['before','after','ride-before','ride-after']){
+  const ride=name.startsWith('ride-'),ref=ride?'1dd748be':'9f6efc9e'
+  const read=path=>name.endsWith('before')?execFileSync('git',['show',ref+':'+path],{encoding:'utf8'}):readFileSync(path,'utf8')
   pages['/'+name]=read('public/index.html').replace('/game.js','/'+name+'.js')
-  const script=await build({entryPoints:['public/game.js'],bundle:true,minify:true,format:'esm',write:false,
+  const script=await build({entryPoints:[ride?'tools/ride.js':'public/game.js'],bundle:true,minify:true,format:'esm',write:false,
     plugins:[{name:'course',setup(b){
       b.onLoad({filter:/[\\/]public[\\/].*\.js$/},({path})=>{
         const file=relative(process.cwd(),path).replaceAll('\\','/')
@@ -26,7 +26,8 @@ for(const name of ['before','after']){
           contents+='\n'+readFileSync('tools/course.js','utf8')
         }
         if(file==='public/view.js'){
-          contents=contents.replace('m.visible=!(self','if(self)view.leg=m.children[0].children[1];m.visible=!(self')
+          if(ride)contents=contents.replace('animateCity(t,camera)','view.record(camera.position,models.get(me.id).m.position);animateCity(t,camera)')
+          else contents=contents.replace('m.visible=!(self','if(self)view.leg=m.children[0].children[1];m.visible=!(self')
         }
         return {contents,loader:'js'}
       })
@@ -51,4 +52,4 @@ wss.prependListener('connection',ws=>{
     return true
   }
 })
-server.listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+port+'/before and /after'))
+server.listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+port+'/before and /after, /ride-before and /ride-after'))

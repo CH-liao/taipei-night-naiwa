@@ -9,6 +9,14 @@ const actions = ('idle walk run flee scared hurt dead stand wave tilt chin cheek
   'trade drive ride exit enter aim shoot reload cover angry surprise back sidestep jog brake punch warn register cheer chair').split(' ')
 const seated = action => ['enter','ride','drive'].includes(action) ? 'v1' : null
 
+test('frog recoils along incoming force from the front, back and side',()=>{
+  for(const impact of [0,Math.PI,Math.PI/2,-Math.PI/2]){
+    const s={action:'hurt',yaw:.4,impact:.4+impact}
+    const a=frogPose(s),b=frogPose({...s,hit:.25})
+    assert.ok((b.lean-a.lean)*Math.cos(impact)-(b.tilt-a.tilt)*Math.sin(impact)>.24)
+  }
+})
+
 test('pain closes the eyes and pulls down mouth corners, then releases',()=>{
   const m=makeFrog('clerk')
   const bone=name=>m.children[0].skeleton.getBoneByName(name)

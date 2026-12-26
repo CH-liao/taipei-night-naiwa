@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {stride} from './motion.js'
+import {strikePeak} from './feedback.js'
+const {smoothstep,lerp}=T.MathUtils
 const mats=new Map(),block=new T.BoxGeometry(),round=new T.SphereGeometry(.5,14,10),tube=new T.CylinderGeometry(.47,.51,1,12)
 function part(parent,geo,c,x,y,z,w,h,d){
   if(!mats.has(c))mats.set(c,new T.MeshStandardMaterial({color:c,roughness:.78}))
@@ -50,6 +52,7 @@ export function person(p){
   part(upper,block,trim,.015,.064,-.166,.154,.03,.043).rotation.z=.62
   part(upper,tube,skin,0,.36,0,.154,.22,.148)
   const head=joint(upper,0,.503,.018)
+  head.name='head'
   part(head,round,skin,0,0,0,.306,.383,.316)
   part(head,round,black,0,.084,-.029,.352,.304,.36)
   part(head,round,black,0,-.019,-.083,.317,.314,.246)
@@ -71,40 +74,71 @@ export function person(p){
     part(arm,tube,trim,0,-.169,0,.181,.053,.189)
     part(elbow,round,black,0,0,0,.168,.174,.172)
     part(elbow,tube,black,0,-.121,0,.141,.255,.149)
-    part(elbow,round,skin,0,-.288,0,.123,.165,.142)
-    limbs.push({d,leg,knee,arm,elbow})
+    const hand=part(elbow,round,skin,0,-.288,0,.123,.165,.142)
+    arm.rotation.order='YXZ'
+    hand.name=d<0?'leftFist':'rightFist'
+    limbs.push({d,leg,knee,arm,elbow,hand})
   }
   const step=stride()
   let held,index
   root.userData.update=(s,t,dt)=>{
     const vehicle=!!s.vehicle,run=s.speed>5,dead=!s.hp,age=s.age
     const gait=step(root.position,dt,!vehicle&&!dead&&s.action!=='jump')
-    const attack=s.action==='punch'||s.action==='heavy'
     const heavy=s.action==='heavy',baton=s.weapon===1
-    const strike=attack?Math.sin(Math.PI*Math.min(age/(heavy?.28:baton?.25:.22),1)):0
+    const attack=!vehicle&&!dead&&s.weapon<2&&(s.action==='punch'||heavy)&&age<.26
+    const side=baton||s.combo!==1?-1:1,finish=s.combo===2
+    const peak=strikePeak(s.weapon,heavy,s.combo)
+    const load=heavy?.08:baton||finish?.052:.032
+    const ready=attack?smoothstep(age,0,load)*(1-smoothstep(age,.18,.26)):0
+    const wind=attack?smoothstep(age,0,load)*(1-smoothstep(age,load,peak)):0
+    const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01,.26)):0
+    const follow=attack?smoothstep(age,peak,peak+.04)*(1-smoothstep(age,peak+.04,.26)):0
+    const twist=heavy?.76:finish?.66:baton?.59:.46
+    const turn=-side*(strike*twist-wind*(heavy?.52:baton?.37:.22)+follow*(baton?.32:finish?.24:.095))
+    const hit=vehicle||dead?0:(s.hit||0)/.36
+    const jolt=hit*Math.sin(hit*2.27),direction=(s.impact||0)-(s.yaw||0)
+    const sideways=jolt*Math.sin(direction),forward=jolt*Math.cos(direction)
     const armed=!attack&&(s.weapon>1||s.aim)
     const recoil=s.action==='shoot'?Math.exp(-18*age):0
     const duck=s.crouch||s.action==='dodge'
     const fall=dead?Math.min(1,age*2.9):0
     body.position.y=.85-(vehicle?.51:duck?.35:0)+Math.abs(gait)*.035-fall*.64
     body.rotation.x=-fall*1.57
-    upper.rotation.x=(run?.16:duck?.26:0)-.68*s.hit-.17*recoil+strike*(heavy?.38:.16)
-    upper.rotation.y=strike*(baton?1.05:.55)-Math.sin(s.impact-s.yaw)*s.hit*.75
-    upper.rotation.z=-gait*.047+strike*(heavy?.36:.19)
-    head.rotation.x=-s.pitch*.58
-    for(const {d,arm,elbow,leg,knee} of limbs){
+    upper.position.set(.062*sideways,.24-.046*jolt-(heavy?.055:.021)*wind,
+      strike*(heavy?.169:finish?.148:.104)+.059*forward-.045*wind)
+    upper.rotation.x=(run?.16:duck?.26:0)*(1-strike*.73)+.27*forward-.17*recoil+
+      strike*(heavy?.24:baton?.16:.2)-wind*(heavy?.17:.045)
+    upper.rotation.y=turn-.15*sideways
+    upper.rotation.z=-gait*.047-.29*sideways-side*(strike*(heavy?.13:.07)-wind*.09)
+    head.rotation.set(-s.pitch*.58-strike*.09+.065*forward,-turn*.71,-sideways*.09)
+    for(const {d,arm,elbow,leg,knee,hand} of limbs){
       leg.rotation.x=vehicle?-1.46:duck?-1.05+gait*d*.36:gait*d*.68
       knee.rotation.x=vehicle?1.37:duck?1.68:Math.max(0,-gait*d)*.76
-      arm.rotation.x=vehicle?-1.12:armed?-1.25-s.pitch-recoil*.21:attack&&d<0?-.7-strike*(baton?1.55:.97):-gait*d*.65
-      arm.rotation.z=d*(armed?-.22:attack&&baton?.7-strike*1.04:.092)
-      elbow.rotation.x=vehicle?-.32:armed?s.reload?-1.52:-.53:attack?-.96+strike*.92:run?-.95:-.24
+      const active=d===side
+      const shoulder=vehicle?-1.12:armed?-1.25-(baton?Math.max(-.44,s.pitch):s.pitch)-recoil*.21:-gait*d*.65
+      const bend=vehicle?-.32:armed?s.reload?-1.52:-.53:run?-.95:-.24
+      let raise=lerp(shoulder,active?(heavy?.26:baton?-.26:-.47):-.84,ready)
+      let flex=lerp(bend,active?-1.9:-2.02,ready)-.42*jolt
+      let sweep=0,flare=armed?-.22:.092
+      if(active){
+        raise=lerp(raise,-1.535,strike)
+        flex=lerp(flex,-.071,strike)
+        // Counter-rotate the shoulder to keep the fist on the forward line during torso twist.
+        sweep=d*(twist-.315)*strike-d*follow*(baton?.34:finish?.21:.07)
+        flare=flare*(1-strike)+wind*(heavy||baton?.38:.17)
+      }
+      arm.rotation.set(raise,sweep,d*(flare+.23*jolt))
+      elbow.rotation.x=flex
+      hand.scale.set(.123+.047*ready,.165,.142+.034*ready)
       if(d===-1){
         if(index!==s.weapon){
           if(held)elbow.remove(held)
-          index=s.weapon;held=objectModel(index);elbow.add(held);held.position.y=-.28
+          index=s.weapon;held=objectModel(index);held.name='held';elbow.add(held);held.position.y=-.28
         }
         held.visible=!vehicle&&!dead
-        held.rotation.x=armed?Math.PI/2:attack?2.4-strike*.35:1.17
+        const raiseTip=baton&&duck?(.97+Math.max(0,shoulder))*(1-ready):0
+        held.rotation.set(armed?Math.PI/2:1.17+.38*strike-.55*wind+.64*follow-raiseTip,
+          baton?-.63*wind-.31*strike+.82*follow:0,0)
       }
     }
   }

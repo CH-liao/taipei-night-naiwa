@@ -4,11 +4,11 @@ import {groups} from '../public/sync.js'
 import {capturePoses} from './poses.js'
 import {track,checkSounds} from './mix.js'
 import {sound,ambience} from '../public/sfx.js'
-import {shotCue,contactPoint} from '../public/feedback.js'
+import {shotCue,contactPoint,impactCue} from '../public/feedback.js'
 const canvas=document.querySelector('canvas'),text=document.querySelector('output')
 const view=createView(canvas,{quality:'mid',steady:true,recordSize:[1280,720]})
 const world=new World(),p=world.add('p1','甲')
-world.add('p2','乙')
+const peer=world.add('p2','乙')
 const saved=new Set(),jobs=[]
 function write(file,data){
   return fetch('/'+file,{method:'POST',headers:{'x-capture':document.querySelector('script').dataset.key},body:data}).then(r=>{if(!r.ok)throw Error(file)})
@@ -42,6 +42,15 @@ async function run(){
     if(tick===90)world.act(p.id,'use')
     if(tick>=155&&tick<=172)world.input(p.id,{yaw:Math.PI,pitch:-.09,fire:true,aim:true})
     if(tick===173)world.input(p.id,{yaw:Math.PI,pitch:-.09})
+    if(tick===450){
+      world.act(p.id,'equip',0)
+      world.input(p.id,{x:.34,yaw:Math.PI/2,pitch:0})
+      world.input(peer.id,{yaw:-Math.PI/2})
+    }
+    if(tick===483||tick===495)world.input(p.id,{yaw:Math.PI/2,fire:true})
+    if(tick===506)world.input(p.id,{yaw:Math.PI/2})
+    if(tick===522)world.input(p.id,{yaw:Math.PI/2,heavy:true})
+    if(tick===523)world.input(p.id,{yaw:Math.PI/2})
     world.step(1/30)
     const frame=world.snapshot()
     for(const k of groups)state[k]=new Map(frame[k].map(a=>[a.id,a]))
@@ -52,9 +61,10 @@ async function run(){
         if(cue)sound(cue.sound,1,time)
       }
       if(e.type==='hit'){
-        const point=contactPoint(e,frame.events)
+        const point=contactPoint(e)
         if(point)view.effect(point,p)
-        sound(e.hp?'hit':'down',1,time)
+        sound(impactCue(e),1,time)
+        if(!e.hp)sound('down',.76,time)
       }
     }
     ambience(p,null,time,false,0,time)
@@ -64,8 +74,9 @@ async function run(){
     const wide={from:[4,3.6,-4.3],at:[15,1,-9]}
     const front=camera(ped,.15,1.88,1.18,.88)
     const patrol=world.vehicles.find(v=>v.siren&&v.seats[0])
+    const fight={from:[17.1,1.3,-5.78],at:[17.41,1,-8.1]}
     const shot=time<1.8?front:time<3.75?camera(ped,.36,1.95):time<5.22?null:time<5.8?camera(clerk,.14,1.74,1.4,1.06):time<8?camera(clerk,1.12,2,1.6,.54):
-      time<10.5?camera(driver,.51,3.87,1.1,.58):time<12.7?camera(rider,-.52,3,1,.58):time<15?camera(cop,.14,2.64,1.12):time<16?wide:scene
+      time<10.5?camera(driver,.51,3.87,1.1,.58):time<12.7?camera(rider,-.52,3,1,.58):time<15?camera(cop,.14,2.64,1.12):time<15.7?wide:fight
     if(tick===22){
       for(const [role,key] of [['clerk','market'],['dealer','dealer'],['cop','cop'],['driver','driver'],['passenger','passenger'],['rider','bike'],['swat','swat']]){
         const a=byRole(role)
@@ -85,6 +96,8 @@ async function run(){
       take(n.action,camera(n,n.action==='point'?.74:.25,2,n.action==='laugh'?1.83:1.05,.83))
     }
     show(shot)
+    if([486,497,509,527].includes(tick))photo('strike-'+tick)
+    if(tick===541&&peer.hp)throw Error('Heavy finish was not confirmed')
     if(tick===0)movie?.start()
     await new Promise(r=>requestAnimationFrame(r))
     const due=tick/30*1000

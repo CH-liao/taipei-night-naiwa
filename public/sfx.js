@@ -48,10 +48,13 @@ export function sound(type,vol=1,now=ctx?.currentTime){
     case 'boom':note(850,0,.89,'noise',1);note(85,21,.8,'sine',.95);break
     case 'crash':note(2000,0,.38,'noise',.67);break
     case 'step':note(700,0,.1,'noise',.32);break
-    case 'punch':note(950,0,.12,'noise',.45);note(146,61,.11,'sine',.18);break
-    case 'heavy':note(900,0,.27,'noise',.6);note(160,28,.25,'sine',.47);break
-    case 'baton':note(2100,0,.18,'noise',.52);note(420,112,.18,'triangle',.25);break
-    case 'thud':note(110,31,.22,'sine',.84);note(3200,0,.075,'noise',.6);break
+    case 'punch':note(1650,0,.104,'noise',.26);note(690,0,.086,'noise',.38,.03);break
+    case 'heavy':note(2300,0,.17,'noise',.26);note(850,0,.14,'noise',.5,.065);break
+    case 'baton':note(2900,0,.15,'noise',.37);note(560,168,.15,'triangle',.15);break
+    case 'thud':note(4200,0,.052,'noise',.67);note(195,41,.19,'sine',.9);note(670,0,.13,'noise',.54,.019);break
+    case 'slam':note(320,44,.127,'triangle',.67);note(2100,0,.14,'noise',.83);note(132,29,.33,'sine',.92,.018);note(5700,0,.084,'noise',.37,.041);break
+    case 'crack':note(7000,0,.074,'noise',.75);note(610,163,.09,'triangle',.39);note(165,40,.24,'sine',.83,.008);break
+    case 'guard':note(890,292,.12,'triangle',.46);note(4900,0,.12,'noise',.46);note(1020,670,.14,'sine',.12,.026);break
     case 'hit':note(290,80,.14,'triangle',.39);note(5500,0,.08,'noise',.52);break
     case 'down':note(165,34,.39,'triangle',.63);note(1440,0,.28,'noise',.53,.07);break
     case 'hurt':note(365,105,.19,'triangle',.26);note(660,95,.13,'sine',.16,.06);break

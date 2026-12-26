@@ -20,6 +20,51 @@ export const vehicleStats={
   sport:{w:2.16,d:4.42,speed:38,hp:230},patrol:{w:2.14,d:4.6,speed:32,hp:350}
 }
 export const eyeHeight=p=>p.crouch?1:1.48
+export const maxHealth=a=>a?.role==='swat'?150:a?.role==='cop'?125:100
+export function needsRest(p){
+  // Use the same precision as the network snapshot at both thresholds.
+  const stamina=Math.round(p.stamina*1000)/1000
+  return p.exhausted?stamina<25:stamina<=1
+}
+export const heavyInput=(p,held)=>p?.weapon<2&&held===true
+
+export const supplyField=key=>key==='armor'?'armor':key==='drink'?'stamina':'hp'
+export function canSupply(p,key){
+  if(key==='ammo')return p.inventory[p.weapon].reserve<weapons[p.weapon].clip*6
+  return p[supplyField(key)]<100
+}
+
+// Using the whole displacement as the ray direction makes t=1 the target.
+function reachable(p,target,from,to){
+  const y=p.y+from
+  return traceWall({x:p.x,y,z:p.z},{x:target.x-p.x,y:target.y+to-y,z:target.z-p.z})>=1
+}
+
+export function nearestPickup(p,items){
+  if(!p.hp||p.vehicle)return
+  let best,range=2
+  for(const item of items.values()){
+    const d=Math.hypot(p.x-item.x,p.z-item.z)
+    if(d>range||Math.abs(p.y-item.y)>=1.9)continue
+    if(item.supply?!canSupply(p,item.supply):p.inventory[item.weapon])continue
+    if(!reachable(p,item,1,.3))continue
+    best=item
+    range=d
+  }
+  return best
+}
+
+export function useTarget(p,state){
+  const item=nearestPickup(p,state.items)
+  let shop,range=3.3
+  for(const s of state.shops.values()){
+    const d=Math.hypot(p.x-s.x,p.z-s.z)
+    if(d<=range){shop=s;range=d}
+  }
+  const clerk=shop&&state.npcs.get(shop.clerk)
+  const open=!!(p.hp&&!p.vehicle&&clerk?.hp&&!shop.paused&&!shop.robber&&reachable(p,clerk,1.1,1.1))
+  return {item,shop,open}
+}
 
 export function seatPose(v,seat){
   const bike=v.kind==='bike', x=bike?0:seat?.49:-.49, z=bike?(seat?-.54:.28):-.08

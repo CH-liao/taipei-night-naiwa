@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {autoFullscreen,exitScreen} from '../public/fullscreen.js'
 import {stride,prediction} from '../public/motion.js'
-import {shotCue,contactPoint} from '../public/feedback.js'
+import {shotCue,contactPoint,damageText,impactCue,swingAge} from '../public/feedback.js'
 import {World} from '../sim.js'
 
 test('fullscreen is requested in the join gesture only once, including refusal and unsupported pages',async()=>{
@@ -86,10 +86,28 @@ test('one shotgun cue per trigger, target-specific impacts and distinct gun and 
   assert.ok(shots.length>1)
   assert.equal(shots.map(shotCue).filter(Boolean).length,1)
   const hit=events.find(e=>e.type==='hit')
-  const point=contactPoint(hit,events)
+  const point=contactPoint(hit)
   assert.ok(Number.isFinite(point.x+point.y+point.z))
-  assert.equal(contactPoint({...hit,id:'another'},events),undefined)
+  assert.equal(contactPoint({id:hit.id,by:hit.by}),undefined)
   assert.equal(new Set([2,3,4,5,6].map(weapon=>shotCue({weapon}).kick)).size,5)
   assert.equal(shotCue({weapon:0,heavy:true}).sound,'heavy')
   assert.equal(shotCue({weapon:1}).sound,'baton')
+})
+
+test('impact timing holds the fist only on contact, guard and armor show real loss',()=>{
+  const swing={start:1,weapon:0,combo:2,heavy:false}
+  assert.equal(swingAge(swing,1.17),.13)
+  assert.ok(swingAge(swing,1.34)>.26)
+  Object.assign(swing,{contact:1.125,hold:.085})
+  assert.equal(swingAge(swing,1.13),.13)
+  assert.equal(swingAge(swing,1.2),.13)
+  assert.ok(swingAge(swing,1.28)>.19)
+  const hit={...swing,damage:29,hp:33}
+  assert.equal(impactCue(hit),'slam')
+  assert.equal(damageText(hit),'三連擊  −29')
+  assert.equal(damageText({...hit,guard:true,damage:4}),'格擋  −4')
+  assert.equal(damageText({absorbed:17,damage:0}),'護甲 −17')
+  assert.equal(damageText({absorbed:13,damage:6}),'護甲 −13  −6')
+  assert.deepEqual([{weapon:0},{weapon:1},{weapon:2},{weapon:0,counter:true},{guard:true}]
+    .map(e=>impactCue({...e,damage:1})),['thud','crack','hit','slam','guard'])
 })
