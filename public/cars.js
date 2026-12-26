@@ -1,9 +1,11 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { vehicleStats, seatPose, carShell, vehiclePose, doorAngle } from './rules.js'
+import { vehicleStats, craftStats, seatPose, carShell, vehiclePose, doorAngle } from './rules.js'
 import { parked, bridgeHeight, flyoverX } from './map.js'
 import { parts, finish, brakingPaint, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
 import { bodywork } from './bodywork.js'
+import { buildCraft, makeCraft } from './craft.js'
+export {makeBolt} from './craft.js'
 
 const white=0xe4e9f4
 const paint=[0x0db79c,0xff5334,0xffae13,0x646eed,0xeee6da,0xb11b4b,0x4083eb,0xb66de5,0xa9dc28]
@@ -39,7 +41,7 @@ function updateGlass(model,panes,glass,doors){
     local??=model.closedGlass.clone()
     const source=model.closedGlass.index.array
     let start=0,count=0
-    for(let i=0;i<(open?6:8);i++){
+    for(let i=0;i<(open?6:panes.length);i++){
       const size=panes[i].indices.length
       if(!(broken&(1<<i))){
         local.index.array.set(source.subarray(start,start+size),count)
@@ -57,7 +59,7 @@ function updateGlass(model,panes,glass,doors){
 
 // Each real-time break uses points sampled directly on its own pane. Loading
 // an existing broken mask never replays the transient fragments.
-function shards(group,{panes,hingeX,doorEnd}){
+function shards(group,{panes,hingeX=0,doorEnd=0}){
   const pieces=[],place=new T.Object3D(),direction=new T.Vector3(),inverse=new T.Quaternion()
   let mesh,previous
   function shatter(e){
@@ -164,8 +166,8 @@ function scooter(){
 
 export function warmCar(kind){
   if(!cache.has(kind)){
-    const model=kind==='bike'?scooter():bodywork(kind)
-    wheel(model.rim)
+    const model=craftStats[kind]?buildCraft(kind):kind==='bike'?scooter():bodywork(kind)
+    if(model.rim)wheel(model.rim)
     cache.set(kind,model)
   }
   return cache.get(kind)
@@ -183,9 +185,28 @@ beam.setAttribute('color',new T.Float32BufferAttribute([
 ],4))
 
 export function makeCar(kind, variant=0) {
+  const model = warmCar(kind)
+  if(craftStats[kind]){
+    const group=makeCraft(kind,variant,model)
+    if(model.closedGlass){
+      const glass=new T.Mesh(model.closedGlass,glassMaterial)
+      glass.name='glass'
+      group.add(glass)
+      const windows=updateGlass(model,model.panes,glass,[])
+      const fragments=shards(group,model)
+      const {update,dispose}=group.userData
+      group.userData.shatter=fragments.shatter
+      group.userData.update=(v,time,dt,distance)=>{
+        update(v,time,dt,distance)
+        windows.update(v.broken||0,false)
+        fragments.update(time)
+      }
+      group.userData.dispose=()=>{windows.dispose();fragments.dispose();dispose()}
+    }
+    return group
+  }
   const group = new T.Group()
   const bike = kind === 'bike'
-  const model = warmCar(kind)
   const home=parked[variant]
   const showcase=!variant||(home?.kind===kind&&kind!=='bike'&&
     (parked.findIndex(p=>p.kind===kind)===variant||home.x>0&&home.x<41&&abs(home.z)<6))

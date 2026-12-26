@@ -9,12 +9,12 @@ export function track(seconds,options={volume:52}){
   }
 }
 export async function checkSounds(write){
-  const names='air ui step land punch heavy baton thud slam crack guard pistol smg shotgun rifle scope throw boom reload hit hurt down laugh scared angry curious crash scrape pole glass skid siren car bike'.split(' ')
+  const names='air ui step land punch heavy baton thud slam crack guard pistol smg shotgun rifle scope throw boom reload hit hurt down laugh scared angry curious crash scrape metal road stone locked lost launch rotor pole glass skid siren car bike jet boat heli hoverbike'.split(' ')
   const checks=[]
   for(const mute of [false,true]){
     const render=track(names.length,{volume:48,mute})
     for(const [i,name] of names.entries()){
-      if(['car','bike'].includes(name))ambience({kind:name,speed:10},i,false,0,i)
+      if(['car','bike','jet','boat','heli','hoverbike'].includes(name))ambience({kind:name,speed:10,rpm:.8},i,false,0,i)
       else if(name!=='air')sound(name,1,i)
     }
     const samples=await render()

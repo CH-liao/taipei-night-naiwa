@@ -1,4 +1,4 @@
-import {walkBody} from './rules.js'
+import {walkBody,mobileBodies} from './rules.js'
 import {movePlayer,supportHeight,land,jumpCost,limitCeiling} from './locomotion.js'
 import {stepSeconds} from './sync.js'
 
@@ -21,7 +21,7 @@ export function prediction(pos){
     at.stamina=p.stamina;at.exhausted=p.exhausted;at.reload=p.reload
     while(dt>1e-8){
       const step=Math.min(dt,stepSeconds)
-      movePlayer(at,c,step,actors,state.vehicles.values(),{jump})
+      movePlayer(at,c,step,actors,mobileBodies(state.vehicles,state.craft),{jump})
       jump=false
       dt-=step
     }
@@ -65,7 +65,7 @@ export function prediction(pos){
     const rate=6+12*Math.min(1,Math.max(0,Math.hypot(dx,dz)-.35))
     const k=1-Math.exp(-rate*dt)
     if(dx||dz){
-      walkBody(pos,dx*k,dz*k,[...state.players.values(),...state.npcs.values()],state.vehicles.values())
+      walkBody(pos,dx*k,dz*k,[...state.players.values(),...state.npcs.values()],state.vehicles,state.craft)
       dx*=1-k;dz*=1-k
     }
     advance(pos,active?command(c):{crouch:p.crouch},dt,p,state,jump)

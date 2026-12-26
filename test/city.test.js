@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene, PerspectiveCamera, Raycaster, Vector3, Matrix4, ShaderLib } from 'three'
 import { buildCity } from '../public/city.js'
-import { roads, shops, ground, flyoverX, poles } from '../public/map.js'
+import { roads, shops, ground, flyoverX, poles, garage } from '../public/map.js'
 import { unpack } from '../public/sync.js'
 
 // Exercise the real scene builder and Three.js geometry in Node. Canvas
@@ -172,7 +172,8 @@ test('synced impacts darken only the struck lamps, disconnect utility lines, set
 test('fixed shop lighting and surface grain bind to every road and frontage, independent of pole state', () => {
   const surfaces=scene.getObjectByName('street-frontages')
   const all=[surfaces,...scene.children.filter(m=>m.material?.bumpMap?.isDataTexture)]
-  assert.equal(all.length,5)
+  assert.equal(all.length,6)
+  assert.ok(all.includes(scene.getObjectByName('airfield-apron')))
   const fields=new Set()
   for(const m of all){
     const source=m===surfaces?ShaderLib.basic:ShaderLib.phong
@@ -187,12 +188,65 @@ test('fixed shop lighting and surface grain bind to every road and frontage, ind
   assert.equal([...fields][0].name,'fixed-window-light')
   const lights=scene.children.filter(o=>o.isPointLight)
   assert.equal(lights.length,2)
-  for(const {x,z} of shops){
+  for(const {x,z,type} of shops){
     camera.position.set(x,1.65,z+3.8)
     animate(51,camera)
-    assert.ok(lights.every(l=>l.position.x===x&&l.intensity>0))
+    if(type==='garage'){
+      assert.deepEqual(lights.map(l=>l.position.x),[16,32])
+      assert.ok(lights.every(l=>l.position.z===camera.position.z&&l.intensity>0))
+    }else assert.ok(lights.every(l=>l.position.x===x&&l.intensity>0))
   }
   camera.position.set(-100,1.65,-50)
   animate(52,camera)
   assert.ok(lights.every(l=>l.intensity===0))
+})
+
+test('showroom exhibits use six distinct parked vehicle models and stay behind the reception wall',()=>{
+  camera.position.set(24,2,-64)
+  animate(53,camera)
+  scene.updateMatrixWorld()
+  const gallery=scene.getObjectByName('showroom-cars')
+  assert.ok(gallery.visible)
+  assert.equal(gallery.children.length,6)
+  const bodies=new Set()
+  let draws=0,triangles=0
+  for(const slot of garage.displays){
+    const car=gallery.getObjectByName('display-'+slot.kind)
+    assert.ok(car.position.distanceTo(slot)<.01)
+    assert.equal(car.rotation.y,slot.yaw)
+    bodies.add(car.getObjectByName('coachwork').geometry)
+    assert.equal(car.getObjectByName('wheels').count,4)
+    assert.ok(car.getObjectByName('glass').visible)
+    car.traverseVisible(m=>{
+      if(!m.isMesh)return
+      const g=m.geometry
+      draws++
+      triangles+=(g.index?.count??g.attributes.position.count)/3*(m.count??1)
+    })
+  }
+  assert.equal(bodies.size,6)
+  assert.equal(draws,18)
+  assert.ok(triangles>40000&&triangles<108000,'showroom geometry: '+triangles)
+  camera.position.set(24,2,-90)
+  animate(54,camera)
+  assert.equal(gallery.visible,false)
+  camera.position.set(16,1.72,-8.1)
+  animate(55,camera,{})
+  assert.equal(gallery.visible,false,'apartments should occlude the showroom at spawn')
+  camera.position.set(24,2,-50.8)
+  animate(56,camera,{})
+  assert.ok(gallery.visible&&gallery.children.every(o=>o.visible))
+})
+
+test('showroom names and the boarding sign face the visitor without pillars or framing crossing the letters',()=>{
+  const structure=scene.children.filter(g=>g.isInstancedMesh&&g.geometry.type==='BoxGeometry'&&!g.material.transparent)
+  function check(name,x,y,z,dir){
+    const sign=scene.getObjectByName(name)
+    const ray=new Raycaster(new Vector3(x,y,z),new Vector3(dir,0,0))
+    const hit=ray.intersectObjects([sign,...structure],false)[0]
+    assert.equal(hit?.object.name,name)
+  }
+  for(const slot of garage.displays)check('city-labels',24,2.55,slot.z,Math.sign(slot.x-24))
+  check('airfield-signs',-104,3.36,-7,-1)
+  check('airfield-signs',-111,3.36,-7,1)
 })

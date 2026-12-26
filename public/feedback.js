@@ -38,3 +38,16 @@ export function swingAge(swing,t){
   return peak+Math.max(0,past-swing.hold)
 }
 export const reaction={point:'laugh',laugh:'laugh',cheer:'laugh',tilt:'curious',angry:'angry',warn:'angry',scared:'scared',surprise:'scared',hurt:'hurt'}
+
+// One confirmed impulse per trigger. The reticle stays on the projected bore axis.
+export function recoilMotion(weapon,age,aim){
+  const tau=[0,0,.051,.028,.075,.045,.087,0][weapon]
+  if(!tau||age<0||age>.68)return 0
+  const t=age/tau
+  return recoil[weapon]*t*Math.exp(1-t)*(aim?(weapon===6?.22:.46):.75)
+}
+export function surface(e,vehicles,range,craft){
+  if(e.type!=='shot'||e.weapon<2||e.weapon>=7)return
+  if(e.targetId)return vehicles.has(e.targetId)||craft?.has(e.targetId)?'metal':undefined
+  if(Math.hypot(e.tx-e.x,e.ty-e.y,e.tz-e.z)<range-.002)return e.ty<.04?'road':'stone'
+}

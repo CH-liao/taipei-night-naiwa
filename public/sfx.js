@@ -10,7 +10,7 @@ export function startAudio(options,offline){
   if(!offline&&!window.AudioContext)return
   if(ctx&&!offline){ctx.resume().catch(()=>{});return}
   ctx=offline??new AudioContext()
-  siren=skid=rpm=0;driving=false
+  siren=skid=rpm=rotor=0;driving=false
   master=ctx.createGain();master.connect(ctx.destination)
   master.gain.value=options.mute?0:options.volume/100
   noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
@@ -52,6 +52,12 @@ export function sound(type,vol=1,now=ctx?.currentTime){
       for(let i=0;i<7;i++)note(2050+i*620,1540+i*505,.17,'sine',.068-i*.008,i*.031)
       break
     case 'pole':note(137,36,.35,'triangle',.54);note(3200,0,.27,'noise',.46);note(390,73,.39,'triangle',.23,.03);note(1050,0,.38,'noise',.32,.63);break
+    case 'locked':note(1030,1210,.11,'sine',.24);note(1290,1680,.18,'sine',.21,.11);break
+    case 'lost':note(960,326,.19,'sine',.18);break
+    case 'launch':note(540,56,.43,'triangle',.47);note(4400,0,.48,'noise',.57);note(880,0,.86,'noise',.34,.1);break
+    case 'metal':note(2290,1060,.17,'sine',.26);note(5800,0,.18,'noise',.31);break
+    case 'stone':note(2700,0,.155,'noise',.36);note(840,0,.15,'noise',.29,.034);break
+    case 'road':note(1100,0,.21,'noise',.33);note(4100,0,.1,'noise',.18,.044);break
     case 'scrape':note(4900,0,.45,'noise',.56);note(720,365,.36,'triangle',.23);break
     case 'crash':note(2000,0,.38,'noise',.67);note(132,26,.39,'sine',.72);break
     case 'step':note(700,0,.1,'noise',.32);break
@@ -70,12 +76,13 @@ export function sound(type,vol=1,now=ctx?.currentTime){
     case 'laugh':for(let i=0;i<5;i++)note(470+i*20,217,.17,'triangle',.24,i*.155);break
     case 'scared':note(330,961,.26,'triangle',.18);break
     case 'angry':note(205,117,.3,'triangle',.24);break
+    case 'rotor':note(93,41,.12,'sine',.26);note(620,0,.16,'noise',.24);break
     case 'skid':note(3300,0,.32,'noise',.22);note(930,735,.25,'triangle',.071);break
     case 'siren':note(630,1030,.67,'sine',.17);note(1030,630,.67,'sine',.17,.64);break
     default:note(660,1090,.14,'sine',.19)
   }
 }
-let siren=0,skid=0,rpm=0,driving=false
+let siren=0,skid=0,rpm=0,driving=false,rotor=0
 export function ambience(v,t,brake,police,now=ctx?.currentTime){
   if(!ctx)return
   if(!!v!==driving){
@@ -84,7 +91,12 @@ export function ambience(v,t,brake,police,now=ctx?.currentTime){
   }
   if(v){
     const speed=Math.abs(v.speed),spec=vehicleStats[v.kind]
-    const pitch=Math.max(0,v.accel||0)*2.1+(v.kind==='nova'?98+speed*6.7:spec?.performance?
+    if(v.kind==='heli'&&t>rotor){
+      rotor=t+.14-.065*v.rpm
+      sound('rotor',.36+.6*v.rpm,now)
+    }
+    const pitch=v.kind==='jet'?135+v.rpm*321:v.kind==='heli'?49+v.rpm*48:
+      v.kind==='hoverbike'?98+v.rpm*177:v.kind==='boat'?53+speed*2.8:Math.max(0,v.accel||0)*2.1+(v.kind==='nova'?98+speed*6.7:spec?.performance?
       55+speed*3.8+(speed%12)*5:(v.kind==='bike'?74:41)+speed*5.2)
     if(pitch!==rpm){rpm=pitch;engine.frequency.setTargetAtTime(pitch,now,.08)}
     const slip=v.slip??(brake?1:0)

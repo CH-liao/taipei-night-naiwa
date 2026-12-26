@@ -1,16 +1,18 @@
 import {createView,label} from './view.js'
-import {options,$,notify,settings,dialog,store,arsenal,showMap,hud,showDamage} from './hud.js'
+import {options,$,notify,settings,dialog,store,showMap,hud,showDamage} from './hud.js'
 import {startAudio,sound,ambience} from './sfx.js'
 import {unpack} from './sync.js'
+import {weaponWheel} from './wheel.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
-import {shotCue,contactPoint,impactCue,damageText} from './feedback.js'
+import {shotCue,contactPoint,impactCue,damageText,surface} from './feedback.js'
 import {weapons,heavyInput,useTarget} from './rules.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
 const {sin,cos,min,max,PI,hypot}=Math
 let scene,ws,room,me,joining,backoff=0,latest=0,lastFrame=0,keys=new Set(),drag=false
 const state={},view={pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false}
+const wheel=weaponWheel($('loadout'))
 const movement=prediction(view.pos)
 const enterFullscreen=autoFullscreen(document)
 $('windowed').onclick=()=>exitScreen(document)
@@ -132,8 +134,18 @@ function connect(ready){
     const spawn=!prev||prev.id!==me.id||view.wasDead&&me.hp>0
     const reset=spawn||msg.full||me.vehicle!==view.vehicle
     movement.receive(me,state,performance.now(),reset)
+    if(!me.hp&&!view.wasDead||spawn&&view.wasDead){
+      resetInput()
+      if(panel.open)panel.close()
+      if(!me.hp)document.exitPointerLock?.()
+      else canvas.focus({preventScroll:true})
+    }
     if(spawn){view.yaw=me.yaw;view.pitch=-.09}
-    if(me.vehicle!==view.vehicle)latest=performance.now()
+    if(me.vehicle!==view.vehicle){
+      latest=performance.now()
+      const seat=state.craft.get(me.vehicle)
+      if(seat){view.yaw=seat.yaw;view.pitch=-.14;resetInput()}
+    }
     if(reset){view.swing=null;view.readyAt=0;view.lastPunch=-Infinity}
     view.vehicle=me.vehicle
     view.wasDead=!me.hp
@@ -147,6 +159,10 @@ function connect(ready){
     if(me.reload&&!view.loading)sound('reload')
     view.loading=!!me.reload
     for(const e of msg.events)eventEffect(e)
+    if(wheel.active){
+      if(!me.hp||me.vehicle||reset)wheel.close()
+      else wheel.update(me)
+    }
     hud(me,state,room)
   }
   socket.onclose=()=>{
@@ -180,6 +196,14 @@ function eventEffect(e){
     return
   }
   const actor=id=>state.players.get(id)??state.npcs.get(id)
+  if(e.type==='burst'||e.type==='launch'){
+    if(e.type==='burst')scene.effect({...e,type:'boom'},me)
+    sound(e.type==='burst'?'boom':'launch',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/70))
+  }
+  if(e.by===me.id&&(e.type==='locked'||e.type==='lost')){
+    notify(e.type==='locked'?'目標鎖定　左鍵發射':'失去鎖定')
+    sound(e.type)
+  }
   if(e.type==='notice'&&(!e.id||e.id===me.id))notify(e.text)
   if(e.type==='hit'){
     const contact=contactPoint(e),victim=e.id===me.id,local=e.by===me.id&&!victim
@@ -212,7 +236,9 @@ function eventEffect(e){
   }
   if(e.type==='kill')notify(label(actor(e.by))+' 擊倒了 '+label(actor(e.id)))
   if(e.type==='shot'||e.type==='boom'||e.type==='crash'){
-    scene.effect(e,me)
+    const material=surface(e,state.vehicles,weapons[e.weapon]?.range,state.craft)
+    if(material&&e.first!==false)sound(material,max(0,1-hypot(me.x-e.tx,me.z-e.tz)/32))
+    scene.effect(e,me,material)
     const level=max(0,1-hypot(me.x-e.x,me.z-e.z)/42)
     if(e.type==='crash')sound(e.face==='scrape'?'scrape':'crash',level*min(1,.25+e.speed/20))
     else if(e.type!=='shot')sound(e.type,level)
@@ -228,7 +254,7 @@ function eventEffect(e){
       if(cue)sound(cue.sound,level)
     }
   }
-  if(e.type==='buy'&&e.id===me.id)sound('ui')
+  if((e.type==='buy'||e.type==='delivery')&&e.id===me.id)sound('ui')
 }
 const held=k=>keys.has(k)
 function windup(heavy=false){
@@ -243,15 +269,16 @@ function windup(heavy=false){
 function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
   const driver=me?.vehicle
+  const hover=driver&&state.craft.get(driver)?.kind==='hoverbike'
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
-    yaw:y,pitch:view.pitch,aim:view.aim,fire:held('fire'),heavy:heavyInput(me,held('KeyQ')),
+    yaw:y,pitch:view.pitch,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
     crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
 function input(){
   if(me&&ws?.readyState===1)send(movement.send(controls(),performance.now()))
 }
 setInterval(input,1000/30)
-function resetInput(){keys.clear();view.aim=drag=false;input()}
+function resetInput(){wheel.close();keys.clear();view.aim=drag=false;input()}
 window.addEventListener('blur',resetInput)
 panel.addEventListener('close',resetInput)
 function openSettings(){resetInput();settings(!!me,leave,()=>scene?.resize())}
@@ -260,18 +287,27 @@ document.addEventListener('keydown',e=>{
   if(e.isComposing||panel.open||!me||e.metaKey)return
   if(e.code==='Tab'||e.code==='Space'||e.code==='AltLeft'||e.code==='ControlLeft')e.preventDefault()
   if(e.repeat)return
+  if(wheel.active){
+    if(e.code==='Escape')wheel.close()
+    return
+  }
+  if(!me.hp&&e.code!=='Escape')return
+  if(e.code==='Tab'){
+    if(me.hp&&!me.vehicle){resetInput();wheel.open(me)}
+    return
+  }
   keys.add(e.code)
+  if(e.code==='KeyL'&&state.craft.get(me.vehicle)?.kind==='hoverbike')view.aim=true
   if(e.code==='KeyQ'&&me.weapon<2)windup(true)
   if(e.code==='Escape'){openSettings();return}
   if(e.code==='KeyI')copyInvite()
   if(e.code==='KeyE'){
     const {item,shop,open}=useTarget(me,state)
     if(item)act('use')
-    else if(open)store(shop,act)
+    else if(open)store(shop,act,me)
   }
   if(e.code==='KeyF')act('enter',e.shiftKey?'steal':undefined)
   if(e.code==='KeyM')showMap()
-  if(e.code==='Tab')arsenal(me,act)
   if(e.code==='KeyV')act('reset')
   if(e.code==='KeyR')act('reload')
   if(e.code==='KeyG')act('drop')
@@ -280,46 +316,63 @@ document.addEventListener('keydown',e=>{
   if(panel.open)resetInput()
   else input()
 })
-document.addEventListener('keyup',e=>{if(keys.delete(e.code))input()})
+document.addEventListener('keyup',e=>{
+  if(e.code==='Tab'&&wheel.active){
+    e.preventDefault()
+    const id=wheel.close(me)
+    if(id!=null)act('equip',id)
+    return
+  }
+  if(e.code==='KeyL')view.aim=held('right')
+  if(keys.delete(e.code))input()
+})
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
-  if(!me||panel.open)return
+  if(!me||!me.hp||panel.open||wheel.active)return
   if(document.pointerLockElement!==canvas){
     drag=true
     try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}
   }
   if(e.button===0){keys.add('fire');windup()}
-  if(e.button===2)view.aim=true
+  if(e.button===2){keys.add('right');view.aim=true}
   input()
 }
 document.addEventListener('mouseup',e=>{
   if(!me)return
   if(e.button===0)keys.delete('fire')
-  if(e.button===2)view.aim=false
+  if(e.button===2){keys.delete('right');view.aim=held('KeyL')&&!!me.vehicle}
   drag=false;input()
 })
 document.addEventListener('pointerlockchange',()=>{
-  if(!document.pointerLockElement&&me&&!panel.open)openSettings()
+  if(!document.pointerLockElement&&me?.hp&&!panel.open){
+    if(wheel.active)resetInput()
+    else openSettings()
+  }
 })
 document.addEventListener('mousemove',e=>{
-  if(!me||panel.open||document.pointerLockElement!==canvas&&!drag)return
+  if(wheel.active){wheel.move(e,me,document.pointerLockElement===canvas);return}
+  if(!me?.hp||panel.open||document.pointerLockElement!==canvas&&!drag)return
   const speed=options.sensitivity*(view.aim?.00031:.00059)
   view.yaw-=e.movementX*speed
   view.pitch=max(-1.18,min(.97,view.pitch-e.movementY*speed))
   latest=performance.now()
 })
 function predict(dt,t){
-  if(!panel.open){
+  if(!panel.open&&me.hp){
     if(me.weapon<2&&(held('fire')||held('KeyQ')))windup(held('KeyQ'))
     const turn=+held('ArrowLeft')-held('ArrowRight')
     if(turn){view.yaw+=turn*dt*1.7;latest=t}
     view.pitch=max(-1.18,min(.97,view.pitch+(+held('ArrowUp')-held('ArrowDown'))*dt*.94))
   }
-  const v=state.vehicles.get(me.vehicle)
+  const flight=state.craft.get(me.vehicle)
+  const v=flight??state.vehicles.get(me.vehicle)
   if(v){
     const slide=options.steady||v.speed<4?0:Math.atan2(v.lateral||0,v.speed)*.36
     const turn=(view.rideYaw??v.yaw)+slide-view.yaw
-    if(t-latest>900)view.yaw+=Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-4*dt))
+    if(t-latest>900&&!(flight&&view.aim)){
+      view.yaw+=Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-4*dt))
+      if(flight)view.pitch+=((flight.grounded?-.14:-.28)-view.pitch)*(1-Math.exp(-3*dt))
+    }
   }else movement.frame(dt,controls(),me,state,t)
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)

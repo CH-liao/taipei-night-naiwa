@@ -10,7 +10,7 @@ const sweep=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
 const across=[-1,-.96,-.83,-.6,-.24,0,.24,.6,.83,.96,1]
 
 function doorArt({body,kind,belt,seatZ,base,x},s){
-  const {add,stamp,face,rail}=body
+  const {add,stamp,face,rail,skin}=body
   const level=belt-.269,u=(x-.036)*s
   if(kind==='taxi'){
     add(dark,u,level,seatZ+.17,.021,.11,1.415)
@@ -26,11 +26,27 @@ function doorArt({body,kind,belt,seatZ,base,x},s){
     for(let i=0;i<2;i++)add(carbon,u+s*.006,level,seatZ-.005+i*.13,.014,.235,.06,.23)
   }
   if(kind==='apex'||kind==='viper'||kind==='nova'){
-    const aft=seatZ-.486,nose=seatZ+(kind==='viper'?.684:.352)
-    const outer=(x-.028)*s
-    face(dark,[[outer,belt-.19,aft],[u,level,aft+.29],[u,base+.099,nose],[u,base+.117,aft+.128]])
-    rail(kind==='nova'?cyan:kind==='apex'?enamel:0xff5939,[outer,base+.118,aft+.112],[u,base+.083,nose],.018,.028)
-    rail(carbon,[outer,belt-.189,aft],[outer,base+.114,aft+.042],.046,.058)
+    const aft=seatZ-.49,nose=seatZ+(kind==='viper'?.672:kind==='nova'?.57:.365)
+    const blade=(t,pad,shade)=>{
+      const z=mix(aft,nose,t),arch=kind==='nova'?Math.sin(t*PI):0
+      const y=mix(belt-.179,base+.128,t**.74)+.062*arch
+      return [s*(x-.032-.024*t+.009*arch+pad),y,z,shade]
+    }
+    const sections=sweep(12,t=>{
+      const [a,h,z]=blade(t,0,1)
+      return [[a,h,z,.36],[a-s*.011,mix(h,base+.109,.31),z,.56],[a,base+.109,z,.37]]
+    })
+    skin(0x111521,sections)
+    skin(kind==='viper'?carbon:enamel,sweep(12,t=>{
+      const [a,h,z]=blade(t,.009)
+      return [[a-.024*s,h+.044,z,.72],[a,h+.019,z,1.17],[a+.004*s,h,z,.79],[a-.028*s,h-.018,z,.34]]
+    }))
+    const trim=kind==='nova'?cyan:kind==='apex'?enamel:0xff5939
+    rail(trim,[s*(x-.019),base+.118,aft],[u,base+.083,nose],.018,.028)
+    for(let j=0;j<3;j++){
+      const [a,h,z]=blade(.054+j*.095,.003)
+      rail(0x464f63,[a,h-.029,z],[a,base+.132,z+.071],.015,.021)
+    }
   }else if(kind==='gt'||kind==='sport'){
     for(let i=0;i<3;i++)add(kind==='gt'?chrome:carbon,u,belt-.223,seatZ+.475+i*.099,.031,.209,.049,-.348)
     rail(kind==='gt'?chrome:enamel,[u,base+.119,seatZ-.472],[u,base+.086,seatZ+.842],.024,.026)
@@ -51,6 +67,14 @@ function fascia({body,x,z,belt,base,kind,nose,back,at,fast}){
     for(let i=1;i<points.length;i++)rail(color,points[i-1],points[i],thickness,depth)
   }
   const disc=(x,y,z,r,c)=>stamp(drum,c,x,y,z,2*r,.026,2*r,PI/2)
+  function projector(x,y,z,r,ringColor){
+    const ring=(c,profile)=>skin(c,sweep(16,k=>profile.map(([d,b,light])=>
+      [x+r*d*cos(k*2*PI),y+r*d*sin(k*2*PI),z+b,light])))
+    ring(0x1d2635,[[1.18,-.017,.42],[1.16,.021,.8],[.92,.027,1.17],[.64,.005,.61]])
+    ring(ringColor,[[.961,.028,1],[.816,.029,1]])
+    ring(0x496483,[[.63,.005,.7],[.53,.023,1.24]])
+    ring(ice,[[.52,.023,.72],[.367,.035,1.21],[0,.04,1.14]])
+  }
   const cove=(contour,depth)=>{
     const loop=[...contour,contour[0]]
     const u=contour.reduce((sum,[x])=>sum+x,0)/contour.length
@@ -148,13 +172,16 @@ function fascia({body,x,z,belt,base,kind,nose,back,at,fast}){
       strip([f(.49,fy-.038),f(.967,fy+.027),f(.894,fy-.154)].map(([x,y,z])=>[x,y,z+.019]),ice,.022,.024)
       for(let i=0;i<3;i++)rail(cyan,f(.66+.088*i,fy-.029),f(.602+.088*i,fy-.116),.02,.016)
     }else if(coupe||gt||rally){
-      const radius=gt?.095:rally?.086:.076
-      for(const t of [.665,.864]){
-        disc(edge*t,fy-.021,front+.001,radius+.015,dark)
-        disc(edge*t,fy-.021,front+.019,radius,chrome)
-        disc(edge*t,fy-.021,front+.032,radius*.73,ice)
+      if(gt){
+        // A swept brass brow above a staggered trio of jewel-like projectors.
+        for(let j=0;j<3;j++)projector(edge*(.61+j*.149),fy-.041+.019*j,front+.008,.046+.007*j,ice)
+        strip([f(.51,fy+.032),f(.83,fy+.078),f(.987,fy+.061)],chrome,.029,.023)
+        strip([f(.56,fy-.103),f(.861,fy-.098),f(.977,fy-.051)],amber,.019,.015)
+      }else{
+        projector(edge*.648,fy-.033,front+.01,rally?.072:.067,rally?ice:cyan)
+        projector(edge*.856,fy-.009,front+.01,rally?.085:.09,ice)
+        strip([f(.548,fy-.107),f(.962,fy-.101),f(.99,fy+.036)],rally?amber:cyan,.016,.019)
       }
-      strip([f(.566,fy-.103),f(.97,fy-.101),f(.99,fy+.036)],gt?amber:cyan,.015,.018)
     }else if(race){
       rail(dark,f(.41,fy-.062),f(.956,fy+.023),.042,.097)
       for(const dy of [.029,-.021])rail(ice,[edge*.55,fy+dy-.046,z-.008],[edge*.971,fy+dy+.018,z-.008],.025,.026)
@@ -189,13 +216,19 @@ function fascia({body,x,z,belt,base,kind,nose,back,at,fast}){
       [[s*.366,ry-.113,tail-.002],[band,ry-.113,tail-.007],[s*rear,ry-.098,tail]],
       [[s*.366,ry-.124,tail+.052],[band,ry-.123,tail+.091],[s*rear,ry-.107,corner]]
     ])
-    if(coupe||gt){
+    if(gt){
+      for(const h of [.026,-.024]){
+        const curve=sweep(12,k=>[s*rear*(.137+.827*k),ry+h+.035*sin(PI*k),tail-.022+.013*k*k])
+        skin(red,curve.map(([x,y,z])=>[[x,y-.012,z],[x,y+.012,z]]))
+      }
+      rail(chrome,line(.145,ry-.084),line(.918,ry-.072),.018,.015)
+      for(let k=0;k<4;k++)add(amber,s*rear*(.742+k*.058),ry-.047,tail-.024,.026,.01,.012)
+    }else if(coupe){
       for(const t of [.589,.816]){
         disc(s*rear*t,ry,tail-.02,.094,red)
         disc(s*rear*t,ry,tail-.034,.054,dark)
         disc(s*rear*t,ry,tail-.047,.031,red)
       }
-      if(gt)rail(red,line(.06,ry+.06),line(.497,ry+.06),.034,.027)
     }else if(wedge){
       strip([line(.15,ry+.054),line(.585,ry-.053),line(.972,ry+.064)],red,.042,.042)
       strip([line(.48,ry+.065),line(.632,ry-.034),line(.97,ry-.081)],red,.021,.024)
@@ -364,7 +397,45 @@ function accessories({body,kind,roof,aTop,cTop,seatZ,x,base,belt,back,nose,at,li
     })))
   }
   if(kind==='gt'){
-    for(const s of sides)contour(hood,nose,s*.496,s*.512,chrome)
+    for(const s of sides){
+      contour(hood,nose,s*.496,s*.512,chrome)
+      contour(hatch,back,s*.513,s*.528,chrome)
+    }
+  }
+  if(fast){
+    // Sculpted front wing shoulders and channels. Their centre line stays
+    // on the shared lid, while each corner breaks up reflected light.
+    const vented=kind==='viper'||kind==='apex',classic=kind==='gt'||kind==='sport'
+    const lift=kind==='rally'?.026:vented?.068:classic?.043:.032
+    for(const s of sides){
+      const rib=(t,f,pad=0)=>{
+        const row=lid(mix(hood,nose,t))
+        let i=1
+        while(i<across.length-1&&across[i]<s*f)i++
+        const a=row[i-1],b=row[i],k=(s*f-across[i-1])/(across[i]-across[i-1])
+        return [mix(a[0],b[0],k),mix(a[1],b[1],k)+pad,a[2]]
+      }
+      skin(kind==='viper'?carbon:enamel,sweep(15,t=>{
+        const u=Math.sin(PI*t),rise=u*lift
+        const k=classic?.62+.12*t:vented?.569+.21*t:.754
+        return [[...rib(t,k-.103,-.003),.77],[...rib(t,k,rise*.76),1.02],
+          [...rib(t,k+.057,rise),1.15],[...rib(t,.917,rise*.6),1.03],[...rib(t,.987,-.003),.88]]
+      }))
+      if(vented){
+        const f=kind==='apex'?.313:.61
+        for(let j=0;j<4;j++){
+          const t=.182+.115*j
+          const rise=kind==='viper'?lift*sin(PI*t):.014
+          const a=rib(t,f-.086,rise),b=rib(t-.048,f+.072,rise)
+          rail(rubber,a,b,.032,.02)
+          rail(0x5c6174,[a[0],a[1]+.01,a[2]],[b[0],b[1]+.01,b[2]],.012,.012)
+        }
+      }
+      if(kind==='rally'){
+        const u=s*(x-.029)
+        rail(chrome,[u,belt-.288,seatZ-.456],[u,belt-.501,seatZ+.492],.023,.027)
+      }
+    }
   }
   if(kind==='suv'){
     for(const t of [cTop+.148,aTop-.189]){
@@ -402,6 +473,20 @@ export function bodywork(kind){
   const range=(a,b)=>cuts.filter(t=>t>=a&&t<=b)
   function profile(t,side,pad=0){
     const {u,low,y}=at(t)
+    if(fast){
+      const d=abs(t-(t>0?front:wingZ))
+      const swell=max(0,1-d/.89),pinch=max(0,1-abs(t-seatZ)/1.09)
+      const hip=swell*(gt?.025:nova?.015:.039)
+      const cut=pinch*(apex||viper?.069:gt?.025:rally?.041:.049)
+      const arc=gt?.8:nova?.713:.758
+      const sidewall=(f,k,h)=>[side*(min(x-.006,k*u)+pad),mix(low,y,f),t,h]
+      return [sidewall(0,.901,.44),sidewall(.078,.963,.67),sidewall(.157,.989,.88),
+        sidewall(.232,.989-cut*.47,.76),sidewall(.412,.978-cut,.72),
+        sidewall(arc-.117,.982+hip*.32-cut*.4,.91),sidewall(arc-.039,.993+hip*.25,1.13),
+        sidewall(arc,.997+hip*.29,.92),sidewall(arc+.037,.997+hip*.35,1.04),
+        sidewall(.905,.987+hip*.17,1.09),sidewall(.957,.955,.99),
+        [side*(.898*u+pad),y,t,.92]]
+    }
     return [[.907,0,.49],[.978,.105,.69],[.984,.26,.8],[.972,.48,.75],
       [.99,.73,.96],[1,.81,1.13],[.985,.915,1.06],[.963,.978,1.03],[.898,1,.96]]
       .map(([k,f,s])=>[side*(k*u+pad),mix(low,y,f),t,s])
@@ -416,6 +501,16 @@ export function bodywork(kind){
     // vertical returns. The opening is cut into the flank itself.
     for(const center of [front,wingZ]){
       axles.push([side*(x-tire*.55),r,center,tire])
+      if(fast){
+        const caliper=rally?0x3669cc:nova?0x20c7c1:gt?0xd59c48:apex?0xf1b43c:0xe52831
+        const u=side*(x-tire*.139)
+        const arc=(t,rad)=>[u,r+rad*r*sin(t),center-rad*r*cos(t)]
+        skin(caliper,sweep(8,k=>{
+          const t=mix(-.419,.492,k)
+          const [a,h,q]=arc(t,.571)
+          return [[a-.029*side,h,q,.68],[a,h,q,1.12],arc(t,.46),arc(t,.347)]
+        }))
+      }
       const bends=range(center-rc-.0041,center+rc+.0041)
       skin(wide?carbon:enamel,bends.map(t=>{
         const {u,low}=at(t)
@@ -508,12 +603,40 @@ export function bodywork(kind){
     // A shoulder bucket and head restraint inside each usable seat.
     const seat=seatPose({kind,x:0,y:0,z:0,yaw:0},side<0?0:1)
     const fabric=gt?0x966248:taxi?0x574754:0x383948
-    add(fabric,seat.x,seatY-.044,seatZ,.728,.088,.685)
-    add(fabric,seat.x,seatY+.337,seatZ-.49,.722,.828,.115,-.093)
-    add(carbon,seat.x,seatY+.78,seatZ-.53,.423,.283,.137,-.07)
-    for(const sign of sides){
-      add(carbon,seat.x+sign*.331,seatY+.311,seatZ-.431,.092,.736,.143,-.094)
-      add(fast?enamel:chrome,seat.x+sign*.283,seatY+.346,seatZ-.408,.014,.618,.02,-.094)
+    if(fast){
+      const bolsters=gt?0x602e25:nova?0x899ab0:0x222531
+      const textile=gt?0xc48459:nova?0xced6db:viper?0x672f3d:0x474857
+      const seatBack=(u,h,q)=>[seat.x+u,seatY+h,seatZ+q-.098*h]
+      const contour=[[-.07,.29,.084],[.14,.338,.095],[.34,.316,.086],[.46,.334,.086],
+        [.58,.337,.072],[.627,.229,.028],[.68,.184,.037],[.848,.19,.067],[.906,.173,.05],[.924,.14,.023]]
+      skin(bolsters,contour.map(([h,w,d])=>[
+        seatBack(-w*.81,h,-.512),seatBack(-w,h,-.486),seatBack(-w*.945,h,-.423+d*.93),
+        seatBack(-w*.72,h,-.411+d),seatBack(-w*.62,h,-.423),seatBack(0,h,-.411),
+        seatBack(w*.62,h,-.423),seatBack(w*.72,h,-.411+d),seatBack(w*.945,h,-.423+d*.93),
+        seatBack(w,h,-.486),seatBack(w*.81,h,-.512),seatBack(-w*.81,h,-.512)
+      ]))
+      skin(textile,sweep(12,k=>{
+        const h=.534*k,w=.186+.012*sin(k*PI),d=-.406+.011*cos(k*PI*12)
+        return [seatBack(-w,h,d),seatBack(0,h,d+.018),seatBack(w,h,d)]
+      }))
+      skin(textile,sweep(6,k=>sweep(6,l=>{
+        const f=2*l-1
+        return [seat.x+f*.335,seatY+.044*f**4-.028*k,seatZ-.399+k*.766]
+      })))
+      for(const s of sides){
+        const edging=gt?0xf6ba87:rally?gold:enamel
+        skin(edging,contour.map(([h,w,d])=>[seatBack(w*s*.746,h,-.409+d),seatBack(w*s*.795,h,-.408+d)]))
+        if(viper||rally)rail(viper?red:amber,seatBack(.098*s,.57,-.376),seatBack(.196*s,.01,-.32),.043,.019)
+      }
+      face(textile,[seatBack(-.154,.906,-.523),seatBack(.154,.906,-.523),seatBack(.154,.906,-.394),seatBack(-.154,.906,-.394)])
+    }else{
+      add(fabric,seat.x,seatY-.044,seatZ,.728,.088,.685)
+      add(fabric,seat.x,seatY+.337,seatZ-.49,.722,.828,.115,-.093)
+      add(carbon,seat.x,seatY+.78,seatZ-.53,.423,.283,.137,-.07)
+      for(const sign of sides){
+        add(carbon,seat.x+sign*.331,seatY+.311,seatZ-.431,.092,.736,.143,-.094)
+        add(chrome,seat.x+sign*.283,seatY+.346,seatZ-.408,.014,.618,.02,-.094)
+      }
     }
     if(suv)rail(chrome,[side*.691,roof+.034,cTop],[side*.691,roof+.034,aTop],.045,.052)
   }
@@ -529,6 +652,28 @@ export function bodywork(kind){
   for(const u of [-.58,-.39]){
     stamp(drum,dark,u,seatY+.629,seatZ+.643,.187,.074,.187,PI/2+.37)
     stamp(drum,cyan,u,seatY+.641,seatZ+.604,.135,.009,.135,PI/2+.37)
+  }
+  if(fast){
+    const trim=gt?0xb67248:nova?0x9baabd:carbon
+    const light=gt||rally?amber:viper?red:cyan
+    skin(trim,sweep(16,k=>{
+      const f=k*2-1,u=f*.942,y=seatY+.564+.075*(1-f*f)
+      return [[u,seatY+.438,seatZ+.617],[u,y-.048,seatZ+.61],[u,y,seatZ+.634],
+        [u,y+.018,seatZ+.694],[u,y-.029,seatZ+.817]]
+    }))
+    rail(light,[.179,seatY+.548,seatZ+.6],[.887,seatY+.51,seatZ+.606],.008,.011)
+    for(const s of sides)for(const j of [0,1,2]){
+      const x=s*(.706+j*.055)
+      rail(rubber,[x,seatY+.553,seatZ+.602],[x,seatY+.521,seatZ+.602],.029,.012)
+    }
+    add(dark,0,seatY+.613,seatZ+.569,.313,.221,.057,-.16)
+    add(0x1b3856,0,seatY+.615,seatZ+.536,.276,.174,.01,-.16)
+    for(let j=0;j<8;j++)add(light,(j-3.5)*.029,seatY+.596+.028*sin(j),seatZ+.524,
+      .014,.054+.026*cos(j),.009,-.16)
+    for(const s of sides){
+      rail(chrome,[-.49,seatY+.699,seatZ+.446],[-.49+s*.101,seatY+.571,seatZ+.391],.034,.022)
+      add(viper||rally?gold:chrome,-.49+s*.127,seatY+.735,seatZ+.488,.036,.121,.021,.36)
+    }
   }
 
   const context={body,kind,x,z,base,roof,belt,seatZ,cTop,aTop,back,nose,at,lid,fast,topY,cap}
@@ -564,5 +709,6 @@ export function bodywork(kind){
     door.panel=section(closedFrame,door.start,door.end)
     door.pane=section(closedGlass,door.glassStart,door.glassEnd)
   }
-  return {closedFrame,closedGlass,frame:section(closedFrame,0,shellEnd),windows:section(closedGlass,0,fixedGlass),axles,doors,rim}
+  return {closedFrame,closedGlass,frame:section(closedFrame,0,shellEnd),windows:section(closedGlass,0,fixedGlass),axles,doors,
+    rim:gt?'mesh':apex?'blade':rim}
 }

@@ -1,4 +1,4 @@
-import { vehicleStats } from './rules.js'
+import { vehicleStats, craftStats } from './rules.js'
 import { bounds, nearbyWalls } from './map.js'
 
 const { abs, atan2, cos, hypot, max, min, sign, sin, tanh } = Math
@@ -10,10 +10,10 @@ const approach = (a, b, amount) => a + clamp(b - a, -amount, amount)
 const setup = {
   bike: [235, 1.56, .47, .62, 11.2], sedan: [1490, 2.95, .56, .56, 10.4],
   taxi: [1580, 2.98, .57, .57, 10.2], patrol: [1760, 3.02, .55, .6, 11.2],
-  suv: [2230, 3.14, .54, .83, 9.5], sport: [1370, 2.81, .49, .46, 13.7],
-  apex: [1410, 2.95, .43, .41, 15.2], gt: [1810, 3.14, .53, .49, 12.8],
-  rally: [1280, 2.857, .55, .57, 13.3], nova: [1990, 3.07, .48, .46, 14.3],
-  viper: [1450, 3.035, .46, .42, 15.8]
+  suv: [2230, 3.14, .54, .83, 9.5], sport: [1370, 2.81, .49, .46, 15.2],
+  apex: [1410, 2.95, .43, .41, 16.9], gt: [1810, 3.14, .53, .49, 14.3],
+  rally: [1280, 2.857, .55, .57, 15.8], nova: [1990, 3.07, .48, .46, 16.1],
+  viper: [1450, 3.035, .46, .42, 18.3]
 }
 export const chassis = {}
 for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
@@ -39,7 +39,7 @@ export function drive(v, input, dt) {
   v.braking = hand ? 1 : service ? abs(throttle) : 0
   for (let i = 0; i < n; i++) {
     const speed = abs(v.speed)
-    v.steer = approach(v.steer, steer, h * (steer * v.steer > 0 ? 4.8 : 7.2))
+    v.steer = approach(v.steer, steer, h * (steer * v.steer > 0 ? 4.8 : 7.2) * (s.performance ? 1.18 : 1))
     const angle = v.steer * s.turn * .285 / (1 + speed * .038)
     const cs = cos(angle), sn = sin(angle)
     const opposing = throttle * v.speed < 0
@@ -91,7 +91,7 @@ export function velocity(v) {
 // shared along the tangent gives a contact arm for off-centre impacts.
 function overlap(v, b, shape, yaw, previous) {
   const x = v.x - b.x, z = v.z - b.z
-  const s = vehicleStats[v.kind], c = cos(v.yaw), t = sin(v.yaw), u = cos(yaw), r = sin(yaw)
+  const s = vehicleStats[v.kind] ?? craftStats[v.kind], c = cos(v.yaw), t = sin(v.yaw), u = cos(yaw), r = sin(yaw)
   const a = abs(c*u + t*r), d = abs(c*r - t*u)
   const right = x*c - z*t, forward = x*t + z*c, across = x*u - z*r, along = x*r + z*u
   const p = (s.w + a*shape.w + d*shape.d)/2 - abs(right)
@@ -127,17 +127,22 @@ function overlap(v, b, shape, yaw, previous) {
 }
 
 export function carsTouch(a, b, previous) {
-  if (abs(a.x - b.x) > 6 || abs(a.z - b.z) > 6 || abs(a.y - b.y) > 1.7) return null
-  return overlap(a, b, vehicleStats[b.kind], b.yaw, previous)
+  if (abs(a.x - b.x) > 11 || abs(a.z - b.z) > 11) return null
+  const sa = craftStats[a.kind], sb = craftStats[b.kind]
+  if (sa || sb) {
+    if (a.y + (sa ?? vehicleStats[a.kind]).height <= b.y ||
+        b.y + (sb ?? vehicleStats[b.kind]).height <= a.y) return null
+  } else if (abs(a.y - b.y) > 1.7) return null
+  return overlap(a, b, sb ?? vehicleStats[b.kind], b.yaw, previous)
 }
 
-export function blockedByWall(v, stats, previous) {
+export function blockedByWall(v, stats, previous, limits = bounds) {
   const c = abs(cos(v.yaw)), s = abs(sin(v.yaw))
   const rx = (stats.w*c + stats.d*s)/2, rz = (stats.w*s + stats.d*c)/2
-  if (v.x - rx < bounds.minX) return { nx: 1, nz: 0, depth: bounds.minX - v.x + rx }
-  if (v.x + rx > bounds.maxX) return { nx: -1, nz: 0, depth: v.x + rx - bounds.maxX }
-  if (v.z - rz < bounds.minZ) return { nx: 0, nz: 1, depth: bounds.minZ - v.z + rz }
-  if (v.z + rz > bounds.maxZ) return { nx: 0, nz: -1, depth: v.z + rz - bounds.maxZ }
+  if (v.x - rx < limits.minX) return { nx: 1, nz: 0, depth: limits.minX - v.x + rx }
+  if (v.x + rx > limits.maxX) return { nx: -1, nz: 0, depth: v.x + rx - limits.maxX }
+  if (v.z - rz < limits.minZ) return { nx: 0, nz: 1, depth: limits.minZ - v.z + rz }
+  if (v.z + rz > limits.maxZ) return { nx: 0, nz: -1, depth: v.z + rz - limits.maxZ }
   for (const b of nearbyWalls(v.x, v.z, max(rx, rz))) {
     if (v.y >= b.base + b.h - .01 || v.y + stats.height <= b.base) continue
     if (abs(v.x - b.x) >= rx + b.w/2 || abs(v.z - b.z) >= rz + b.d/2) continue

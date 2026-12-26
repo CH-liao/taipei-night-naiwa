@@ -3,12 +3,12 @@ import {Vector3} from 'three'
 import {cameraCar,eyeHeight,rayBox,seatPose,traceScene,weapons} from './rules.js'
 import {walls,ground} from './map.js'
 
-const dynamics=['steer','spin','slip','braking','accel','lateral','speed']
+const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed']
 const interval=stepSeconds*ticksPerPacket
 const {sin,cos,atan2,min,max,hypot}=Math
 
-export function cameraAnchor(cars,me,view){
-  const ride=cars.get(me.vehicle)
+export function cameraAnchor(cars,me,view,craft){
+  const ride=cars.get(me.vehicle)??craft?.get(me.vehicle)
   view.rideYaw=ride?.yaw
   return ride?seatPose(ride,me.seat):view.pos
 }
@@ -34,19 +34,23 @@ function wallRange(o,d,length){
 
 // Back, shoulder, lift, vertical field of view and melee framing.
 const driving=[6.7,0,1.3,70,0],fighting=[2.6,1.8,.69,65,1],scoped=[.42,0,0,23,0]
-const aiming=[1.72,.34,.16,47,0],standing=[3.55,.61,.24,65,0]
+const aiming=[1.55,.43,.115,44,0],standing=[3.45,.65,.21,65,0]
+const largeRide=[10.6,0,1.85,72,0],runway=[13.8,0,2.15,72,0],bikeAim=[4.85,.4,.58,58,0]
 export function followCamera(camera){
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
   const boarding=new Vector3()
   let mode,from,to,elapsed,range,ride
-  return (pos,me,view,cars,dt)=>{
+  return (pos,me,view,cars,dt,craft)=>{
     if(!me){mode=null;return}
     const {yaw,pitch,aim}=view
     const seated=!!me.vehicle,melee=!seated&&me.weapon<2,scope=!seated&&aim&&me.weapon===6
-    const goal=seated?driving:melee?fighting:scope?scoped:aim?aiming:standing
-    origin.copy(pos)
-    origin.y+=seated?1.5:eyeHeight(pos.crouch==null?me:pos)
+    const mount=craft?.get(me.vehicle),kind=mount?.kind
+    const wide=mount&&kind!=='hoverbike'
+    const chase=kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving
+    const goal=seated?chase:melee?fighting:scope?scoped:aim?aiming:standing
+    origin.copy(wide?mount:pos)
+    origin.y+=wide?1.18:seated?1.5:eyeHeight(pos.crouch==null?me:pos)
     const reset=!mode||pivot.distanceToSquared(origin)>25
     if(reset){
       mode=[...goal];to=goal;elapsed=1
@@ -55,7 +59,7 @@ export function followCamera(camera){
     }else{
       if(goal!==to){from=mode.slice();to=goal;elapsed=0}
       if(elapsed<1){
-        elapsed=min(1,elapsed+dt/.22)
+        elapsed=min(1,elapsed+dt/(goal===aiming?.155:.22))
         const mix=elapsed*elapsed*(3-2*elapsed)
         for(let i=0;i<mode.length;i++)mode[i]=from[i]+(to[i]-from[i])*mix
       }
@@ -86,11 +90,13 @@ export function followCamera(camera){
     camera.lookAt(look.add(p))
     // Foreground traffic fades locally instead of pushing the camera through the player.
     foreground.clear()
-    for(const v of cars.values()){
+    function occludes(v){
       const radius=range*length+4
-      if(v.id===me.vehicle||Math.abs(v.x-origin.x)>radius||Math.abs(v.z-origin.z)>radius)continue
+      if(v.id===me.vehicle||Math.abs(v.x-origin.x)>radius||Math.abs(v.z-origin.z)>radius)return
       if(cameraCar(origin,arm,v)<range*length)foreground.add(v.id)
     }
+    for(const v of cars.values())occludes(v)
+    if(craft)for(const v of craft.values())occludes(v)
     return {fov,range:range*length,origin,dir,foreground}
   }
 }
@@ -99,7 +105,7 @@ export function sight(camera,rig,me,state){
   const {origin,dir}=rig
   const gun=me.weapon>=2&&me.weapon<7
   const {target,end}=gun?traceScene(me,origin,dir,weapons[me.weapon].range,state.vehicles.values(),
-    [...state.players.values(),...state.npcs.values()]):{end:origin.clone().addScaledVector(dir,me.weapon<2?1.7:12)}
+    [...state.players.values(),...state.npcs.values()],state.craft):{end:origin.clone().addScaledVector(dir,me.weapon<2?1.7:12)}
   const point=new Vector3().copy(end).project(camera)
   return {target:target?.seats?undefined:target,point}
 }
@@ -127,7 +133,8 @@ export function poseTrack(){
         const start=new Map()
         for(const [id,v] of objects){
           const travel=last||v.action?0:(v.speed||0)*interval
-          start.set(id,{...v,x:v.x-sin(v.yaw)*travel,z:v.z-cos(v.yaw)*travel})
+          const yaw=v.yaw??0
+          start.set(id,{...v,yaw,x:v.x-sin(yaw)*travel,z:v.z-cos(yaw)*travel})
         }
         history.push({time:time-interval,poses:start})
       }else offset+=max(-.002,min(.002,error*.06))
@@ -135,8 +142,8 @@ export function poseTrack(){
       const poses=new Map()
       for(const id of displayed.keys())if(!objects.has(id))displayed.delete(id)
       for(const [id,v] of objects){
-        const {x,y,z,yaw,kind,vehicle,roll,speed,airborne,vy}=v
-        const pose={x,y,z,yaw,kind,vehicle,roll,speed,airborne,vy}
+        const {x,y,z,yaw=0,kind,vehicle,roll,speed,airborne,vy,pitch}=v
+        const pose={x,y,z,yaw,kind,vehicle,roll,speed,airborne,vy,pitch}
         if(v.seats)for(const field of dynamics)pose[field]=v[field]??0
         poses.set(id,pose)
         displayed.set(id,{...v})
@@ -161,6 +168,7 @@ export function poseTrack(){
       p.y=a.y+(b.y-a.y)*k
       p.z=a.z+(b.z-a.z)*k
       p.yaw=a.yaw+atan2(sin(turn),cos(turn))*k
+      if(v.kind==='bolt')p.pitch=a.pitch+(b.pitch-a.pitch)*k
       if(v.seats)for(const field of dynamics){
         const start=a[field]??0
         p[field]=start+(b[field]-start)*min(k,1)

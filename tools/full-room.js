@@ -40,7 +40,8 @@ function check(p,m) {
   const snapshot=JSON.stringify([
     [...npcs.values()].map(n=>[n.id,n.role,n.variant,n.x,n.y,n.z,n.yaw,n.hp,n.hit,n.action,n.respawn,n.vehicle,n.seat]),
     [...players.values()].map(n=>[n.id,n.x,n.z,n.hp,n.wanted,n.action,n.vehicle,n.seat]),
-    [...vehicles.values()], [...shops.values()], m.events
+    [...vehicles.values()], [...shops.values()], [...p.state.craft.values()], [...p.state.poles.values()],
+    [...p.state.projectiles.values()], m.events
   ])
   const row=samples.get(m.tick)
   if(!row)samples.set(m.tick,{snapshot,n:1})

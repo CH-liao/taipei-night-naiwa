@@ -15,6 +15,16 @@ export const supplies={
   food:{name:'鮪魚飯糰',price:35},drink:{name:'冬瓜茶',price:20},med:{name:'急救包',price:90},
   ammo:{name:'彈藥補給',price:70},armor:{name:'防護背心',price:180}
 }
+// Room currency only. A new player can buy a sport, the rarest model
+// takes the starting balance plus three successful store robberies.
+export const carPrices={sport:1100,rally:1550,gt:1800,nova:2350,viper:2750,apex:3150}
+// Craft origins are at the landing gear or waterline, nose along local +Z.
+export const craftStats={
+  heli:{name:'凌雲直升機',w:2.4,d:6.8,height:2.7,seatX:.49,seatY:.68,seatZ:1.18,seats:2,hp:370,speed:31,mass:1560},
+  jet:{name:'飛隼戰機',w:6.6,d:8.2,height:2.3,seatX:0,seatY:.53,seatZ:1.23,seats:1,hp:330,speed:55,mass:3200},
+  boat:{name:'海風快艇',w:2.8,d:6.4,height:2,seatX:.49,seatY:.54,seatZ:.14,seats:2,hp:295,speed:24,mass:910},
+  hoverbike:{name:'流螢飛行機車',w:1.3,d:2.8,height:1.3,seatX:0,seatY:.62,seatZ:-.08,seats:1,hp:190,speed:39,mass:310}
+}
 // Lengths in metres. Acceleration and braking are m/s², turn is radians/s.
 export const vehicleStats={
   bike:{name:'輕型機車',w:.78,d:2.14,seatY:.5,roof:1.35,hp:125,speed:24,accel:9.84,brake:18,turn:2.6},
@@ -22,12 +32,12 @@ export const vehicleStats={
   patrol:{name:'巡邏警車',w:2.14,d:4.6,seatY:.42,seatZ:-.08,hp:350,speed:32,accel:13.12,brake:24,turn:1.82},
   taxi:{name:'台北小黃',w:2.14,d:4.58,seatY:.42,seatZ:-.08,hp:290,speed:28,accel:11.5,brake:22,turn:1.88},
   suv:{name:'山岳休旅',w:2.18,d:4.85,seatY:.59,seatZ:-.08,hp:390,speed:30,accel:9.6,brake:20,turn:1.51},
-  sport:{name:'疾風跑車',performance:true,w:2.16,d:4.42,seatY:.28,seatZ:-.08,hp:245,speed:46,accel:18.5,brake:28,turn:2.06},
-  apex:{name:'極峰超跑',performance:true,w:2.18,d:4.56,seatY:.21,seatZ:.06,hp:225,speed:57,accel:22,brake:33,turn:1.96},
-  gt:{name:'星馳 GT',performance:true,w:2.16,d:4.88,seatY:.29,seatZ:-.28,hp:295,speed:49,accel:17.5,brake:26,turn:1.77},
-  rally:{name:'碎石拉力',performance:true,w:2.17,d:4.3,seatY:.38,seatZ:-.02,hp:310,speed:43,accel:19,brake:30,turn:2.42},
-  nova:{name:'星芒電跑',performance:true,w:2.18,d:4.73,seatY:.23,seatZ:.02,hp:260,speed:55,accel:25,brake:35,turn:1.91},
-  viper:{name:'赤蛇賽車',performance:true,w:2.18,d:4.68,seatY:.24,seatZ:-.07,hp:235,speed:53,accel:21,brake:37,turn:2.22}
+  sport:{name:'疾風跑車',performance:true,w:2.16,d:4.42,seatY:.28,seatZ:-.08,hp:245,speed:49,accel:21.2,brake:31,turn:2.24},
+  apex:{name:'極峰超跑',performance:true,w:2.18,d:4.56,seatY:.21,seatZ:.06,hp:225,speed:60,accel:25.3,brake:36,turn:2.12},
+  gt:{name:'星馳 GT',performance:true,w:2.16,d:4.88,seatY:.29,seatZ:-.28,hp:295,speed:53,accel:20.4,brake:29,turn:1.92},
+  rally:{name:'碎石拉力',performance:true,w:2.17,d:4.3,seatY:.38,seatZ:-.02,hp:310,speed:47,accel:22.8,brake:34,turn:2.59},
+  nova:{name:'星芒電跑',performance:true,w:2.18,d:4.73,seatY:.23,seatZ:.02,hp:260,speed:57,accel:28.5,brake:38,turn:2.05},
+  viper:{name:'赤蛇賽車',performance:true,w:2.18,d:4.68,seatY:.24,seatZ:-.07,hp:235,speed:56,accel:24.2,brake:41,turn:2.39}
 }
 // Front top/base and rear top/base, relative to the seat along the local Z axis.
 const pillars={
@@ -73,12 +83,18 @@ function reachable(p,target,from,to){
   return traceWall({x:p.x,y,z:p.z},{x:target.x-p.x,y:target.y+to-y,z:target.z-p.z})>=1
 }
 
-export function nearestCar(p,vehicles){
-  let best,range=3.4
-  for(const v of vehicles.values()){
-    if(Math.abs(v.x-p.x)>range||Math.abs(v.z-p.z)>range||!v.hp||v.roll||Math.abs(v.speed)>11||Math.abs(p.y-v.y)>=1.5)continue
+const rows=list=>list?.values?.()??list??[]
+export const mobileBodies=(vehicles,craft)=>craft?[...rows(vehicles),...rows(craft)]:rows(vehicles)
+
+export function nearestCar(p,vehicles,craft){
+  let best,range=Infinity
+  for(const v of mobileBodies(vehicles,craft)){
+    const special=craftStats[v.kind]
+    const radius=special?(v.kind==='boat'||v.kind==='jet'?5.5:v.kind==='heli'?4.5:3.4):3.4
+    if(Math.abs(v.x-p.x)>radius||Math.abs(v.z-p.z)>radius||!v.hp||v.roll||Math.abs(p.y-v.y)>=1.5)continue
+    if(special?!v.grounded||Math.abs(v.speed)>3:Math.abs(v.speed)>11)continue
     const d=Math.hypot(p.x-v.x,p.z-v.z)
-    if(d>range||!reachable(p,v,1.1,1.1))continue
+    if(d>range||d>radius||!reachable(p,v,1.1,1.1))continue
     range=d;best=v
   }
   return best
@@ -114,6 +130,7 @@ const level={pitch:0,lean:0,slopePitch:0,slopeLean:0}
 // Applied in YXZ order by the renderer. Seats and ballistic tests use
 // the same pose, without adding a second spring to the authoritative forces.
 export function vehiclePose(v){
+  if(craftStats[v.kind])return {pitch:-(v.pitch||0),lean:v.bank||0,slopePitch:0,slopeLean:0}
   if(v.roll)return {pitch:0,lean:v.roll,slopePitch:0,slopeLean:0}
   const {abs,sin,cos,atan,min,max}=Math
   const bike=v.kind==='bike'
@@ -142,9 +159,9 @@ export function vehiclePose(v){
   return {pitch,lean,slopePitch,slopeLean}
 }
 export function seatPose(v,seat){
-  const {seatY,seatZ}=vehicleStats[v.kind]
+  const {seatY,seatZ,seatX=.49}=vehicleStats[v.kind]??craftStats[v.kind]
   const bike=v.kind==='bike'
-  let x=bike?0:seat?.49:-.49, z=bike?(seat?-.54:.28):seatZ,y=seatY
+  let x=bike?0:seat?seatX:-seatX, z=bike?(seat?-.54:.28):seatZ,y=seatY
   const {pitch,lean}=vehiclePose(v)
   if(lean){
     const a=Math.cos(lean),b=Math.sin(lean)
@@ -180,12 +197,12 @@ export const bodyRadius = a => a.role ? FROG_RADIUS : .34
 
 // Local contact vector from the vehicle surface to a circular character.
 export function vehicleContact(v, a, r) {
-  const { w, d } = vehicleStats[v.kind]
+  const { w, d } = vehicleStats[v.kind]??craftStats[v.kind]
   const c = Math.cos(v.yaw), s = Math.sin(v.yaw)
   const dx = a.x - v.x, dz = a.z - v.z
   const x = dx * c - dz * s, z = dx * s + dz * c
   const ox = w / 2 + r - Math.abs(x), oz = d / 2 + r - Math.abs(z)
-  if (ox <= 0 || oz <= 0) return null
+  if (ox <= 1e-9 || oz <= 1e-9) return null
   const u = ox < oz ? (x < 0 ? -ox : ox) : 0
   const k = ox >= oz ? (z < 0 ? -oz : oz) : 0
   return { x: u * c + k * s, z: k * c - u * s }
@@ -193,7 +210,7 @@ export function vehicleContact(v, a, r) {
 
 export const playerHeight=a=>a.crouch?1.52:1.83
 
-export function walkBody(a, dx, dz, actors, vehicles) {
+export function walkBody(a, dx, dz, actors, vehicles, craft) {
   const x = a.x, z = a.z, r = bodyRadius(a)
   const height = a.role ? 1.55 : playerHeight(a)
   const ok = moveBody(a, dx, dz, r, height)
@@ -206,8 +223,9 @@ export function walkBody(a, dx, dz, actors, vehicles) {
     const yaw = Math.atan2(a.x - b.x, a.z - b.z)
     moveBody(a, Math.sin(yaw) * (gap - d), Math.cos(yaw) * (gap - d), r, height)
   }
-  for (const v of vehicles) {
-    if (Math.abs(a.x - v.x) > 4 || Math.abs(a.z - v.z) > 4 || Math.abs(a.y - v.y) > 1.55) continue
+  for (const v of mobileBodies(vehicles,craft)) {
+    if (Math.abs(a.x - v.x) > 6 || Math.abs(a.z - v.z) > 6) continue
+    if (craftStats[v.kind] ? a.y+height<=v.y || a.y>=v.y+craftStats[v.kind].height : Math.abs(a.y-v.y)>1.55) continue
     const push = vehicleContact(v, a, r)
     if (push) moveBody(a, push.x, push.z, r, height)
   }
@@ -279,6 +297,35 @@ function pane(rows,fan=false){
   }
   const [x,w,y,h,z,d]=sizes
   return {points,indices,box:{x,z,w,d,h,base:y-h*.5}}
+}
+
+const canopies=new Map()
+export function craftPanes(kind){
+  if(canopies.has(kind))return canopies.get(kind)
+  const sweep=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
+  const glass=[]
+  if(kind==='heli'){
+    glass.push(pane(sweep(6,t=>sweep(12,k=>{
+      const f=2*k-1
+      return [(1.04-.19*t)*f,1.23+.885*t+.085*(1-f*f)*t,2.86-.79*t+.27*(1-f*f)]
+    }))))
+    for(const s of [-1,1])glass.push(pane(sweep(6,t=>[
+      [s*(1.04-.19*t),1.23+.885*t,.3],
+      [s*(1.04-.19*t),1.23+.885*t,2.86-.79*t]
+    ])))
+  }else if(kind==='jet'){
+    glass.push(pane(sweep(18,t=>sweep(14,k=>{
+      const a=(k-.5)*Math.PI,h=Math.sin(Math.PI*t)**.55
+      return [.58*h*Math.sin(a),1.13+.931*h*Math.cos(a),-.38+3.38*t]
+    }))))
+  }else if(kind==='boat'){
+    glass.push(pane(sweep(4,t=>sweep(10,k=>{
+      const f=2*k-1
+      return [f*(1.14-.07*t),.944+.52*t,1.235-.325*t-.294*f*f]
+    }))))
+  }
+  canopies.set(kind,glass)
+  return glass
 }
 
 // The local axes of a rail are the columns of the same YX rotation used
@@ -484,16 +531,26 @@ function panelHit(start,ray,{box,points,indices},limit){
 
 // Only inspect the segment that actually travelled, ending at the first
 // solid surface or actor returned by traceScene. A pane never stops a round.
-export function traceGlass(origin,end,vehicles){
+export function traceGlass(origin,end,vehicles,craft){
   const x=end.x-origin.x,y=end.y-origin.y,z=end.z-origin.z
   const length=Math.hypot(x,y,z),hits=[]
   if(length<.0001)return hits
   const dir={x:x/length,y:y/length,z:z/length}
-  for(const car of vehicles){
+  for(const car of mobileBodies(vehicles,craft)){
     if(car.kind==='bike'||car.broken===255)continue
     const dx=car.x-origin.x,dz=car.z-origin.z
-    if(Math.abs(dx)>length+3||Math.abs(dz)>length+3||Math.abs(dx*dir.z-dz*dir.x)>2.8)continue
+    const radius=craftStats[car.kind]?4:2.8
+    if(Math.abs(dx)>length+radius||Math.abs(dz)>length+radius||Math.abs(dx*dir.z-dz*dir.x)>radius)continue
     const [o,d]=vehicleRay(origin,dir,car)
+    if(craftStats[car.kind]){
+      for(const [pane,glass] of craftPanes(car.kind).entries()){
+        if(car.broken&(1<<pane))continue
+        const t=panelHit(o,d,glass,length)
+        if(t<length-1e-5)hits.push({car,pane,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
+          dx:dir.x,dy:dir.y,dz:dir.z})
+      }
+      continue
+    }
     const {w,d:depth,seatY,roof}=vehicleStats[car.kind]
     const open=!car.roll&&car.hp!==0&&(car.door0||car.door1)
     if(rayBox(o,d,{x:0,z:0,w:open?w+3:w,d:depth,base:seatY+.3,h:roof-seatY-.3})>=length)continue
@@ -510,8 +567,44 @@ export function traceGlass(origin,end,vehicles){
   }
   return hits.sort((a,b)=>a.t-b.t)
 }
+// Transparent canopies are separate from the solid fuselage. Primitive hulls
+// are measured in the same local frame as the renderer and the seat anchors.
+function traceCraft(o,d,kind){
+  let hit=Infinity
+  const box=(w,base,top,back,front,x=0)=>{hit=Math.min(hit,rayBox(o,d,{x,w,base,h:top-base,z:(front+back)/2,d:front-back}))}
+  const oval=(x,y,z,rx,ry,rz)=>{
+    const a=(o.x-x)/rx,b=(o.y-y)/ry,c=(o.z-z)/rz,u=d.x/rx,v=d.y/ry,w=d.z/rz
+    const A=u*u+v*v+w*w,B=a*u+b*v+c*w,C=a*a+b*b+c*c-1
+    if(C<=0)hit=0
+    else if(B<0&&B*B>=A*C)hit=Math.min(hit,(-B-Math.sqrt(B*B-A*C))/A)
+  }
+  if(kind==='heli'){
+    box(2.16,.25,1.23,-1.35,2.65)
+    oval(0,.74,2.65,1.08,.49,.59)
+    oval(0,1.295,-.79,1.08,.935,1.11)
+    for(let i=0;i<=8;i++)oval(0,1.07+.0525*i,-1.2-.25*i,.23,.23,.29)
+    box(1.78,2.12,2.29,.28,2.15)
+  }else if(kind==='jet'){
+    box(1.54,.25,1.13,-3.91,2.8)
+    oval(0,.69,2.8,.77,.44,1.3)
+    box(1.52,1.13,1.48,-3.7,-.38)
+    box(.18,1.46,2.3,-3.86,-2.6)
+    // Swept wing, progressively shorter at its tips.
+    for(let i=1;i<=12;i++)box(1.54+5.06*i/12,.60,.86,-2.3,.86-2.16*i/12)
+  }else if(kind==='boat'){
+    box(2.76,-.52,.89,-3.2,1.82)
+    oval(0,.27,1.82,1.38,.62,1.38)
+  }else{
+    box(.72,.09,.62,-1.4,1.4)
+    for(const side of [-1,1])for(const end of [-1,1])oval(side*.49,.35,end*.68,.16,.16,.2)
+    box(.6,.55,1.22,.53,1.25)
+  }
+  return hit
+}
 export function traceCar(origin,dir,v){
-  const [o,d]=vehicleRay(origin,dir,v),{w,d:length,belt,roof,seatY,seatZ,pillars}=vehicleStats[v.kind]
+  const [o,d]=vehicleRay(origin,dir,v)
+  if(craftStats[v.kind])return traceCraft(o,d,v.kind)
+  const {w,d:length,belt,roof,seatY,seatZ,pillars}=vehicleStats[v.kind]
   const open=!v.roll&&v.hp!==0&&(v.door0||v.door1)
   if(Math.abs(o.x*d.z-o.z*d.x)>(open?2.85:Math.hypot(w,length)/2))return Infinity
   if(v.kind==='bike')return Math.min(rayBox(o,d,{x:0,z:0,w,d:length,h:belt}),
@@ -550,7 +643,7 @@ export function rollLift(v){
   return Math.max(0,-height*Math.cos(v.roll))+w/2*Math.abs(Math.sin(v.roll))
 }
 export function cameraCar(origin,dir,v){
-  const [o,d]=local(origin,dir,v),size=vehicleStats[v.kind]
+  const [o,d]=local(origin,dir,v),size=vehicleStats[v.kind]??craftStats[v.kind]
   return rayBox(o,d,{x:0,z:0,base:-.1,w:size.w+.18,d:size.d+.18,h:size.height+.13})
 }
 
@@ -588,12 +681,13 @@ export function traceActor(origin,dir,actor,vehicle){
 }
 
 // Use the same centre ray for HUD projection and the server's individual pellets.
-export function traceScene(source, origin, dir, range, vehicles, actors) {
-  let d = Math.min(range, traceWall(origin, dir)), target, part, mounted
-  for (const v of vehicles) {
-    if (Math.abs(v.x-origin.x)>d+4 || Math.abs(v.z-origin.z)>d+4) continue
+export function traceScene(source, origin, dir, range, vehicles, actors, craft) {
+  const floor=dir.y<0&&origin.y>0?-origin.y/dir.y:Infinity
+  let d = Math.min(range, floor, traceWall(origin, dir)), target, part, mounted
+  for (const v of mobileBodies(vehicles,craft)) {
+    if (Math.abs(v.x-origin.x)>d+6 || Math.abs(v.z-origin.z)>d+6) continue
     // Both arrays and single-pass Map iterators are used by the HUD and server.
-    if(v.accel||v.spin||v.roll||Math.abs(v.x-flyoverX)<5.7)(mounted??=new Map()).set(v.id,v)
+    if(v.accel||v.spin||v.roll||v.pitch||v.bank||Math.abs(v.x-flyoverX)<5.7)(mounted??=new Map()).set(v.id,v)
     const t = traceCar(origin, dir, v)
     if (t < d) {
       target = v
@@ -612,4 +706,9 @@ export function traceScene(source, origin, dir, range, vehicles, actors) {
     }
   }
   return { target, part, end: {x:origin.x+dir.x*d, y:origin.y+dir.y*d, z:origin.z+dir.z*d} }
+}
+
+export function lockPoint(a){
+  const h=a.seats?(a.kind==='hoverbike'?.36:a.kind==='boat'||a.kind==='bike'?.46:.74):a.crouch?.68:.93
+  return {x:a.x,y:a.y+h,z:a.z}
 }

@@ -1,7 +1,8 @@
-import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches, nearbyPoles } from './public/map.js'
+import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches, nearbyPoles, deliveries, docks, airBounds } from './public/map.js'
 import { weapons, supplies, seatPose, vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
 import { walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
-import { heavyInput, nearestCar, nearestPickup, canSupply, supplyField } from './public/rules.js'
+import { heavyInput, nearestCar, nearestPickup, canSupply, supplyField, carPrices, craftStats, lockPoint } from './public/rules.js'
+import { parkedCraft, navigate, bearing, acquire } from './public/flight.js'
 import { land, movePlayer, walkAxes } from './public/locomotion.js'
 import { chassis, drive, resetDrive, velocity, carsTouch, blockedByWall, impact } from './public/driving.js'
 
@@ -60,6 +61,16 @@ function actor(id, pos, role, variant) {
   return a
 }
 
+function makeVehicle(id, kind, pos, path) {
+  const v = {
+    id, kind, x: pos.x, y: ground(pos.x, pos.z), z: pos.z,
+    yaw: pos.yaw, hp: vehicleStats[kind].hp, seats: [null, null], respawn: 0, siren: false, roll: 0, broken: 0,
+    _: { home: pos, path, next: pos.next, crash: 0, abandoned: 0 }
+  }
+  resetDrive(v)
+  return v
+}
+
 function atPath(path, fraction) {
   const i = Math.floor(fraction * path.length)
   const a = path[i], b = path[(i + 1) % path.length]
@@ -71,6 +82,7 @@ export class World {
   players = new Map()
   npcs = []
   vehicles = []
+  craft = docks.map(parkedCraft)
   items = []
   shops = []
   projectiles = []
@@ -88,19 +100,16 @@ export class World {
       return a
     }
     const car = (kind, pos, path) => {
-      const v = {
-        id: 'v' + this.vehicles.length, kind, x: pos.x, y: ground(pos.x, pos.z), z: pos.z,
-        yaw: pos.yaw, hp: vehicleStats[kind].hp, speed: 0, seats: [null, null], respawn: 0, siren: false, roll: 0, broken: 0,
-        _: { home: pos, path, next: pos.next, crash: 0, abandoned: 0 }
-      }
-      resetDrive(v)
+      const v = makeVehicle('v' + this.vehicles.length, kind, pos, path)
       this.vehicles.push(v)
       return v
     }
-    for (const s of shops) {
+    const staff = s => {
       const clerk = npc(s.type === 'food' ? 'clerk' : 'dealer', s)
+      if (s.type === 'garage') clerk.garageShop = true
       this.shops.push({ id: s.id, type: s.type, x: s.x, z: s.z, clerk: clerk.id, robber: null, progress: 0, cooldown: 0 })
     }
+    for (const s of shops) if (s.type !== 'garage') staff(s)
     for (const p of parked) car(p.kind, p)
     walks.forEach((path, i) => {
       const count = i === 0 ? 8 : i < 4 ? 3 : 1
@@ -136,6 +145,7 @@ export class World {
         this.board(npc(kind === 'patrol' ? role : 'passenger', pos, path), v, 1, true)
       }
     })
+    for (const s of shops) if (s.type === 'garage') staff(s)
     this.seed = [
       { x: spawn.x, z: spawn.z + .5, weapon: 2 }, { x: 20, z: -9, weapon: 1 },
       { x: 15, z: -9, supply: 'ammo' },
@@ -163,7 +173,7 @@ export class World {
     Object.assign(p, {
       name, armor: 0, stamina: 100, money: 1200, wanted: 0, weapon: 0, inventory: weapons.map((w, i) => i ? null : stock(0)),
       protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0,
-      airborne: false, vy: 0
+      airborne: false, vy: 0, garage: []
     })
     Object.assign(p._, { input: {}, last: 0, dodge: 0, counter: 0, lock: 0, stun: 0, heat: 0, rounds: [] })
     this.players.set(id, p)
@@ -225,6 +235,11 @@ export class World {
     if (!p.vehicle && Number.isFinite(raw.yaw)) p.yaw = wrap(raw.yaw)
     if (Number.isFinite(raw.pitch)) p.pitch = clamp(raw.pitch, -1.45, 1.45)
     for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake']) i[key] = raw[key] === true
+    if (p.kind === 'hoverbike' && p.vehicle) {
+      i.yaw = Number.isFinite(raw.yaw) ? wrap(raw.yaw) : p.yaw
+      i.pitch = p.pitch
+      if (i.fire && !p._.input.fire) p._.launch = true
+    }
     i.heavy = heavyInput(p, raw.heavy)
     if (i.jump && !p._.jumpHeld && !p.airborne && !p.vehicle && !p._.dodge && !p._.stun) p._.jump = true
     p._.jumpHeld = i.jump
@@ -238,7 +253,7 @@ export class World {
     this.events = []
     return {
       players: Array.from(this.players.values(), plain), npcs: this.npcs.map(plain),
-      vehicles: this.vehicles.map(plain), shops: this.shops.map(plain), items: this.items.map(plain),
+      vehicles: this.vehicles.map(plain), craft: this.craft.map(plain), shops: this.shops.map(plain), items: this.items.map(plain),
       projectiles: this.projectiles.map(plain), poles: Array.from(this.poles.values(), plain), events
     }
   }
@@ -252,12 +267,26 @@ export class World {
     if (!p?.hp || p._.stun > 0) return
     if (op === 'enter') {
       if (p._.lock > 0) return
-      if (p.vehicle) return this.leave(p)
-      const v = nearestCar(p, this.vehicles)
+      if (p.vehicle) {
+        if (craftStats[p.kind]) {
+          const v = this.craft.find(u => u.id === p.vehicle)
+          if (!v.grounded || abs(v.speed) > 3 || !this.exitSpot(p, v)) {
+            return this.notice(id, v.kind === 'boat' ? '請先減速靠岸' : '請先降落並停穩')
+          }
+        }
+        return this.leave(p)
+      }
+      const v = nearestCar(p, this.vehicles, this.craft)
       if (!v) return this.notice(id, '靠近車門後再試')
       const driver = this.find(v.seats[0])
       const seat = value === 'passenger' || (driver && !driver.role && value !== 'steal') ? 1 : 0
+      if (seat >= v.seats.length) return this.notice(id, '此載具沒有乘客座位')
+      if (!seat && v.owner && v.owner !== id) return this.notice(id, '私人車輛，只有車主可以駕駛')
       const occupant = this.find(v.seats[seat])
+      if (craftStats[v.kind]) {
+        if (occupant) return this.notice(id, '座位已有人')
+        return this.board(p, v, seat)
+      }
       if (seat && occupant && !occupant.role) return this.notice(id, '乘客座已有人')
       if (occupant) {
         this.leave(occupant)
@@ -265,7 +294,7 @@ export class World {
       }
       const passenger = this.find(v.seats[1])
       if (!seat && passenger?.role) this.alarm(passenger, p)
-      if (!seat && (occupant || v.kind === 'patrol' || v._.owner !== id)) this.crime(p, v.kind === 'patrol' ? 2 : 1)
+      if (!seat && !v.owner && (occupant || v.kind === 'patrol' || v._.owner !== id)) this.crime(p, v.kind === 'patrol' ? 2 : 1)
       this.board(p, v, seat)
       return
     }
@@ -278,11 +307,13 @@ export class World {
       return
     }
     if (p.vehicle) {
+      if (craftStats[p.kind]) return
       if (op === 'reset' && !p.seat) {
         const v = this.vehicles.find(v => v.id === p.vehicle)
         if (hypot(v.speed, v.lateral) < 1) {
           const aligned = { ...v, yaw: Math.round(v.yaw * 2 / PI) * PI / 2 }
           if (blockedByWall(aligned, vehicleStats[v.kind]) || this.poleContact(aligned, true) ||
+              this.craft.some(u => carsTouch(aligned,u)) ||
               this.vehicles.some(u => u !== v && carsTouch(aligned, u))) return this.notice(id, '空間不足，請駛離障礙物再試')
           resetDrive(v)
           v.yaw = aligned.yaw
@@ -324,6 +355,7 @@ export class World {
         break
       }
       case 'buy':
+      case 'deliver':
       case 'rob': {
         const s = nearest(p, this.shops, 3.3, s => this.atShop(p, s))
         if (!s || s.robber) return this.notice(id, '店員暫時無法服務')
@@ -332,9 +364,11 @@ export class World {
           if (s.cooldown) return this.notice(id, '商店警戒中，請稍後再試')
           s.robber = id
           action(n, 'scared')
-          this.notice(null, p.name + ' 正在搶劫' + (s.type === 'food' ? '便利商店' : '武器店'))
+          this.notice(null, p.name + ' 正在搶劫' + (s.type === 'food' ? '便利商店' : s.type === 'garage' ? '車行' : '武器店'))
           return
         }
+        if (s.type === 'garage') return this.deliver(p, n, value, op === 'buy')
+        if (op === 'deliver') return
         const gun = Number.isInteger(value) && value > 0 && value < weapons.length
         const consumable = typeof value === 'string' && Object.hasOwn(supplies, value)
         if (!gun && !consumable) return
@@ -352,6 +386,40 @@ export class World {
         break
       }
     }
+  }
+
+  deliver(p, clerk, kind, purchase) {
+    if (typeof kind !== 'string' || !Object.hasOwn(carPrices, kind)) return
+    const id = p.id, price = purchase ? carPrices[kind] : 0
+    if (p.garage.includes(kind) === purchase) return this.notice(id, purchase ? '已擁有這輛車' : '尚未購買此車')
+    if (p.money < price) return this.notice(id, '餘額不足')
+    if (this.time < p._.deliveryAt) return this.notice(id, '請稍候再取車')
+    const previous = this.vehicles.find(v => v.owner === id)
+    if (previous?.seats.some(Boolean)) return this.notice(id, '原車仍有人乘坐，請稍候')
+    if (previous?.respawn) return this.notice(id, '車輛維修中，請稍候')
+
+    // Reserve space for the body and opening doors. Validate before replacing
+    // the old vehicle or debiting the wallet, including same-tick purchases.
+    for (const bay of deliveries) {
+      const v = makeVehicle('g' + this.nextId, kind, bay)
+      if (blockedByWall(v, vehicleStats[kind]) || this.poleContact(v, true) || this.craft.some(u => carsTouch(v,u)) ||
+          this.vehicles.some(u => u !== previous && carsTouch(v, u))) continue
+      const inWay = a => a.hp && !a.vehicle && abs(a.y - v.y) < 2 && contact(v, a, radius(a) + .7)
+      if (this.npcs.some(inWay) || [...this.players.values()].some(inWay)) continue
+      if (previous) this.vehicles.splice(this.vehicles.indexOf(previous), 1)
+      v.owner = v._.owner = id
+      this.nextId++
+      this.vehicles.push(v)
+      if (purchase) p.garage = [...p.garage, kind]
+      p.money -= price
+      p._.deliveryAt = this.time + 2
+      action(clerk, 'trade', true)
+      this.events.push({ type: 'delivery', id, vehicle: v.id, kind, price, x: v.x, y: v.y, z: v.z })
+      const side = bay.x < clerk.x ? '西側' : '東側'
+      this.notice(id, vehicleStats[kind].name + ' 已在店外' + side + '車位交車')
+      return
+    }
+    this.notice(id, '交車位有人或車輛，請稍候再試')
   }
 
   give(p, w, ammo = stock(w)) {
@@ -411,8 +479,9 @@ export class World {
 
   board(a, v, seat, initial = false) {
     if (!a.hp || a.vehicle || !v.hp || v.roll || v.seats[seat] !== null) return
+    if (v.owner && !seat && v.owner !== a.id) return
     v.seats[seat] = a.id
-    if (!initial && v.kind !== 'bike') v[seat ? 'door1' : 'door0'] = .49
+    if (!initial && v.kind !== 'bike' && !craftStats[v.kind]) v[seat ? 'door1' : 'door0'] = .49
     v._.abandoned = 0
     Object.assign(a, seatPose(v, seat), { vehicle: v.id, kind: v.kind, seat, speed: v.speed })
     if (initial) Object.assign(a._, { car: v.id, seat })
@@ -421,6 +490,7 @@ export class World {
       land(a, a.y)
       a.reload = a.protect = a._.dodge = 0
       a._.jump = false
+      if (craftStats[v.kind]) Object.assign(a._, { input: {}, press: null, launch: false })
       a.crouch = a.aim = false
       a._.lock = .4
     }
@@ -431,29 +501,46 @@ export class World {
     const r = radius(a)
     if (!moveBody(dest, 0, 0, r)) return false
     if (this.vehicles.some(v => abs(v.y - dest.y) < 1.65 && contact(v, dest, r))) return false
+    if (this.craft.some(v => abs(v.y - dest.y) < 1.8 && contact(v, dest, r))) return false
     for (const list of [this.players.values(), this.npcs]) {
       for (const b of list) if (a !== b && b.hp && !b.vehicle && abs(b.y - dest.y) < 1.3 && distance(b, dest) < radius(b) + r) return false
     }
     return true
   }
 
+  exitSpot(a, v) {
+    if (v.kind === 'boat') {
+      for (const dz of [0, 1, -1, 2, -2]) {
+        const spot = { x: bounds.minX + .9, y: 0, z: v.z + dz }
+        if (distance(v, spot) <= 5.5 && clear(v, spot) && this.free(a, spot)) return spot
+      }
+      return
+    }
+    const side = a.seat ? 1 : -1
+    const { w, d } = vehicleStats[v.kind] ?? craftStats[v.kind]
+    const offset = side * (w / 2 + .68)
+    for (const [x, z] of [[offset, 0], [offset, -.98], [offset, .98], [-offset, 0], [0, -d / 2 - .68], [0, d / 2 + .68]]) {
+      const dest = { x: v.x + cos(v.yaw) * x + sin(v.yaw) * z, z: v.z - sin(v.yaw) * x + cos(v.yaw) * z, y: v.y }
+      if (clear(v, dest) && this.free(a, dest)) return dest
+    }
+  }
+
   leave(a) {
-    const v = this.vehicles.find(v => v.id === a.vehicle)
+    const special = craftStats[a.kind]
+    const v = (special ? this.craft : this.vehicles).find(v => v.id === a.vehicle)
     v.seats[a.seat] = null
-    if (v.kind !== 'bike' && v.hp) v[a.seat ? 'door1' : 'door0'] = .49
+    if (!special && v.kind !== 'bike' && v.hp) v[a.seat ? 'door1' : 'door0'] = .49
     if (a.role) {
       const near = nearest(v, walks.flat(), Infinity)
       a._.path = walks.find(path => path.includes(near))
       a._.next = a._.path.indexOf(near)
     } else Object.assign(a._, { input: {}, jump: false, press: null })
-    const side = a.seat ? 1 : -1
-    const { w, d } = vehicleStats[v.kind]
-    const offset = side * (w / 2 + .68)
-    for (const [x, z] of [[offset, 0], [offset, -.98], [offset, .98], [-offset, 0], [0, -d / 2 - .68], [0, d / 2 + .68]]) {
-      const dest = { x: v.x + cos(v.yaw) * x + sin(v.yaw) * z, z: v.z - sin(v.yaw) * x + cos(v.yaw) * z, y: v.y }
-      if (!clear(v, dest) || !this.free(a, dest)) continue
-      Object.assign(a, dest)
-      break
+    const dest = !special || v.grounded ? this.exitSpot(a, v) : null
+    if (dest) Object.assign(a, dest)
+    else if (special) {
+      // Forced departure (destruction, death or disconnect) over water or
+      // in flight must not strand a player outside the walkable city.
+      Object.assign(a, spawns.find(s => this.free(a, { ...s, y: 0 })) ?? spawn)
     }
     a.y = ground(a.x, a.z, v.y)
     Object.assign(a, { seat: -1, kind: null, vehicle: null, speed: 0, steer: 0 })
@@ -561,6 +648,7 @@ export class World {
       if (by) this.crime(by, 1)
       v.respawn = 16
       resetDrive(v)
+      if (craftStats[v.kind]) Object.assign(v, { vy: 0, bank: 0, pitch: 0, rpm: 0, target: null, lock: 0 })
       v.siren = false
       this.events.push({ type: 'boom', ...eyes(v, .8) })
       for (const id of v.seats) {
@@ -574,13 +662,13 @@ export class World {
   }
 
   trace(source, origin, dir, range) {
-    return traceScene(source, origin, dir, range, this.vehicles, this.actors)
+    return traceScene(source, origin, dir, range, this.vehicles, this.actors, this.craft)
   }
 
   shot(a, weapon, origin, end, target, first = true, heavy = false) {
     this.events.push({ type: 'shot', id: a.id, weapon, first, heavy, targetId: target?.id, ...origin, tx: end.x, ty: end.y, tz: end.z })
     if (weapon === 7) return
-    for (const { car, pane, angle, x, y, z, dx, dy, dz } of traceGlass(origin, end, this.vehicles)) {
+    for (const { car, pane, angle, x, y, z, dx, dy, dz } of traceGlass(origin, end, this.vehicles, this.craft)) {
       car.broken |= 1 << pane
       this.events.push({ type: 'glass', id: car.id, pane, angle: angle || undefined, x, y, z, dx, dy, dz })
     }
@@ -627,7 +715,7 @@ export class World {
     const hits = new Map()
     const count = k === 4 ? 7 : 1
     for (let j = 0; j < count; j++) {
-      const spread = w.spread * (p.aim && !j ? .24 : 1)
+      const spread = p.aim && !j ? 0 : w.spread
       const yaw = p.yaw + (Math.random() - .5) * spread, pitch = p.pitch + (Math.random() - .5) * spread
       const { target, part, end } = this.trace(p, origin, direction(yaw, pitch), w.range)
       this.shot(p, k, origin, end, target, !j)
@@ -650,13 +738,14 @@ export class World {
   }
 
   projectileStep(g, dt) {
+    if (g.kind === 'bolt') return this.boltStep(g, dt)
     const v = g._.velocity
     v.y -= 16 * dt
     const speed = hypot(v.x, v.y, v.z)
     if (speed > 0) {
       const dir = { x: v.x / speed, y: v.y / speed, z: v.z / speed }
       const travel = speed * dt
-      const hit = min(traceWall(g, dir), ...this.vehicles.map(car => traceCar(g, dir, car)))
+      const hit = min(traceWall(g, dir), ...this.vehicles.concat(this.craft).map(car => traceCar(g, dir, car)))
       Object.assign(g, along(g, dir, min(travel, max(0, hit - .06))))
       const floor = ground(g.x, g.z, g.y) + .08
       if (hit < travel || g.y <= floor) {
@@ -668,7 +757,7 @@ export class World {
     if (g._.fuse > 0) return true
     const p = this.players.get(g.by)
     this.events.push({ type: 'boom', ...eyes(g, 0) })
-    for (const a of [...this.actors, ...this.vehicles]) {
+    for (const a of [...this.actors, ...this.vehicles, ...this.craft]) {
       const d = hypot(distance(g, a), a.y + .7 - g.y)
       if (d >= 6 || !clear(g, a, 0, .7)) continue
       const dmg = weapons[7].damage * min(1, (6 - d) / 3)
@@ -678,8 +767,144 @@ export class World {
     return false
   }
 
+  flightLock(v, pilot, bodies, dt) {
+    const input = pilot?._.input
+    const fire = !!pilot?._.launch
+    if (pilot) pilot._.launch = false
+    const origin = eyes(v, .88)
+    const target = !v.cooldown && pilot && acquire(v, origin, input, this.actors, bodies)
+    const id = target?.id ?? null
+    const event = (type, projectile) => this.events.push({
+      type, id: v.id, by: pilot?.id, target: v.target, projectile, ...origin
+    })
+    if (id !== v.target) {
+      if (v.target) event('lost')
+      v.target = id
+      v.lock = 0
+    }
+    if (!target) return
+    if (v.lock < 1) {
+      v.lock = min(1, v.lock + dt / .85)
+      if (v.lock === 1) event('locked')
+    }
+    if (!fire || v.lock < 1) return
+    const dir = bearing(origin, lockPoint(target))
+    const bolt = { id: 'b' + this.nextId++, kind: 'bolt', source: v.id, by: pilot.id,
+      target: id, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3 } }
+    this.projectiles.push(bolt)
+    event('launch', bolt.id)
+    v.cooldown = 2.6
+    v.lock = 0
+    v.target = null
+  }
+
+  boltStep(g, dt) {
+    const pilot = this.players.get(g.by)
+    if (!pilot) return false
+    const bodies = this.vehicles.concat(this.craft).filter(v => v.id !== g.source)
+    const target = this.find(g.target) ?? bodies.find(v => v.id === g.target)
+    const m = g._
+    m.life -= dt
+    if (target?.hp && !target.vehicle && !target.protect) {
+      const next = bearing(g, lockPoint(target))
+      // Blend the game projectile's heading, then sweep its whole travelled
+      // segment. The selected target cannot override an intervening collider.
+      const u = max(1 - Math.exp(-dt * 11), clamp((9 - next.dist) / 7, 0, 1))
+      const x = m.dir.x + u * (next.x - m.dir.x)
+      const y = m.dir.y + u * (next.y - m.dir.y)
+      const z = m.dir.z + u * (next.z - m.dir.z)
+      const length = hypot(x, y, z)
+      if (length > .001) m.dir = { x: x/length, y: y/length, z: z/length }
+    } else g.target = null
+    const d = m.dir, travel = dt * 52
+    g.yaw = atan2(d.x, d.z)
+    g.pitch = Math.asin(clamp(d.y, -1, 1))
+    const { target: struck, end } = traceScene(pilot, g, d, travel, bodies, this.actors)
+    const blocked = hypot(distance(g, end), g.y - end.y) < travel - 1e-6
+    Object.assign(g, end)
+    if (!struck && !blocked && m.life > 0) return true
+    this.events.push({ type: 'burst', projectile: g.id, id: g.source, by: g.by, target: struck?.id ?? null, ...end })
+    if (!struck && !blocked) return false
+    // Process actors first: a destroyed hull may immediately unseat them.
+    for (const a of [...this.actors, ...bodies]) {
+      if (a === pilot || !a.hp) continue
+      const point = lockPoint(a)
+      const range = a === struck ? 0 : hypot(distance(g, point), g.y - point.y)
+      if (range >= 4 || (range && traceWall(along(g, d, -.06), bearing(g, point)) < range)) continue
+      const damage = (a.seats ? 180 : a.vehicle ? 38 : 110) * (1 - range / 4)
+      if (a.seats) this.dent(a, damage, pilot)
+      else this.hurt(a, damage, pilot, a === struck ? g.yaw : angle(g, a))
+    }
+    return false
+  }
+
+  craftStep(v, bodies, dt) {
+    const m = v._
+    m.crash = down(m.crash, dt)
+    v.cooldown = down(v.cooldown, dt)
+    if (!v.hp || m.abandoned > 70) {
+      v.respawn = down(v.respawn, dt)
+      if (v.respawn) return
+      const home = parkedCraft(m.home, m.index)
+      if (blockedByWall(home, craftStats[v.kind], null, airBounds) ||
+          bodies.some(u => u !== v && carsTouch(home, u)) ||
+          this.actors.some(a => a.hp && !a.vehicle && abs(a.y - home.y) < 2 && contact(home, a, radius(a) + .6))) return
+      Object.assign(v, home)
+      return
+    }
+    const driver = this.find(v.seats[0])
+    if (!v.seats.some(Boolean)) {
+      if (m.owner) m.abandoned += dt
+      if (!v.rpm && !v.speed && !v.lateral && !v.spin && v.grounded) {
+        if (v.target) this.flightLock(v, null, bodies, dt)
+        return
+      }
+    } else m.abandoned = 0
+    const crash = (speed, other) => {
+      if (m.crash || speed < 4 || !v.hp) return
+      m.crash = .5
+      this.events.push({ type: 'crash', id: v.id, other: other?.id, face: 'front', speed, ...eyes(v, .65) })
+      if (other?.hp) this.dent(other, speed * 2, driver)
+      this.dent(v, speed * 2.2, driver)
+    }
+    navigate(v, driver?._.input, dt, bodies, crash, prev => {
+      if (v.kind !== 'boat' && v.y < 7) {
+        const pole = this.poleContact(v)
+        if (!v.hp) return false
+        if (pole) {
+          const speed = hypot(v.speed, v.lateral, v.vy)
+          Object.assign(v, prev, { speed: 0, lateral: 0, vy: 0 })
+          crash(speed)
+          return false
+        }
+      }
+      for (const a of this.actors) {
+        if (!a.hp || a.vehicle || a.y >= v.y + craftStats[v.kind].height || a.y + 1.65 <= v.y ||
+            abs(v.x - a.x) > 6 || abs(v.z - a.z) > 6) continue
+        const push = contact(v, a, radius(a))
+        if (!push) continue
+        const speed = hypot(v.speed, v.lateral, v.vy)
+        if (!a.hit && speed > 3) this.hurt(a, speed * 6, driver, atan2(push.x,push.z))
+        if (a.hp && !moveBody(a, push.x, push.z, radius(a))) {
+          Object.assign(v, prev, { speed: 0, lateral: 0, vy: 0 })
+          return false
+        }
+      }
+      return true
+    })
+    if (!v.hp) return
+    for (const [seat, id] of v.seats.entries()) {
+      const a = this.find(id)
+      if (!a) continue
+      Object.assign(a, seatPose(v, seat), { speed: v.speed, steer: v.steer })
+      if (a.action === 'enter' && a.age < .38 || a.action === 'hurt' && a.hit > .14) continue
+      action(a, v.kind === 'hoverbike' ? 'ride' : 'drive')
+    }
+    if (v.kind === 'hoverbike') this.flightLock(v, driver, bodies, dt)
+  }
+
   walk(a, dx, dz) {
-    return walkBody(a, dx, dz, this.actors, this.vehicles)
+    return walkBody(a, dx, dz, this.actors, this.vehicles, this.craft)
   }
 
   playerStep(p, dt) {
@@ -706,7 +931,7 @@ export class World {
     }
     const i = m.input
     const recovery = min(100 - p.stamina, dt * 15)
-    const run = movePlayer(p, i, dt, this.actors, this.vehicles, m)
+    const run = movePlayer(p, i, dt, this.actors, this.vehicles.concat(this.craft), m)
     if (run) p.stamina = max(0, p.stamina - dt * 13)
     else if (!m.dodge && !m.cooldown && !p.aim) p.stamina += recovery
     if (p.airborne) m.dodge = 0
@@ -1019,15 +1244,17 @@ export class World {
   }
 
   poleContact(v, probe = false) {
-    for (const pole of nearbyPoles(v.x, v.z)) {
-      if (abs(pole.y - v.y) > 1.6 || this.poles.has(pole.id)) continue
+    const aircraft = craftStats[v.kind]
+    for (const pole of nearbyPoles(v.x, v.z, aircraft ? Math.hypot(aircraft.w,aircraft.d)/2 + .2 : 0)) {
+      if (this.poles.has(pole.id)) continue
       const lamp = pole.kind === 'lamp'
+      if (aircraft ? v.y >= pole.y + (lamp ? 5.6 : 7) : abs(pole.y - v.y) > 1.6) continue
       const push = contact(v, pole, lamp ? .16 : .20)
       if (!push) continue
       if (probe) return true
       const depth = hypot(push.x, push.z), nx = -push.x / depth, nz = -push.z / depth
       const vel = velocity(v), speed = -(vel.x * nx + vel.z * nz)
-      const energy = .5 * chassis[v.kind].mass * max(0, speed) ** 2
+      const energy = .5 * (aircraft ?? chassis[v.kind]).mass * max(0, speed) ** 2
       const resistance = lamp ? 16000 : 42000
       if (energy < resistance) return { nx, nz, depth }
       this.poles.set(pole.id, { id: pole.id, fallYaw: atan2(vel.x, vel.z), tilt: .015,
@@ -1050,6 +1277,7 @@ export class World {
       }
       p.respawn = down(p.respawn, dt)
       if (!p.respawn && !nearest(pole, this.actors, .8, a => a.hp && !a.vehicle) &&
+          !this.craft.some(v => v.y < (pole.kind === 'lamp' ? 5.6 : 7) && contact(v, pole, .3)) &&
           !this.vehicles.some(v => abs(v.y - pole.y) < 1.6 && contact(v, pole, .3))) this.poles.delete(p.id)
     }
   }
@@ -1057,7 +1285,7 @@ export class World {
   crash(v, other, hit, driver) {
     // Wrecks and overturned shells have no running chassis. Keep them fixed
     // until their normal respawn or the owner's recovery operation.
-    const dynamic = other?.hp && !other.roll ? other : null
+    const dynamic = other?.hp && !other.roll && !craftStats[other.kind] ? other : null
     const result = impact(v, dynamic, hit)
     if (!result) return
     // The struck car may already have stepped this tick. Update its occupants
@@ -1095,6 +1323,7 @@ export class World {
       }
     }
     if (dynamic) damage(dynamic, second, true)
+    if (other?.hp && craftStats[other.kind]) this.dent(other, first.delta * 1.5, driver)
     damage(v, first, false)
   }
 
@@ -1102,11 +1331,23 @@ export class World {
     const m = v._, stats = vehicleStats[v.kind]
     if (v.door0) v.door0 = down(v.door0, dt)
     if (v.door1) v.door1 = down(v.door1, dt)
+    if (v.owner) {
+      m.vacant = this.players.has(v.owner) ? 0 : (m.vacant || 0) + dt
+      // Hold the car throughout the room's reconnect window. Afterwards a
+      // returned or wrecked car goes to storage, never back into a busy bay.
+      if (!v.hp) v.respawn = down(v.respawn, dt)
+      if ((!v.hp && !v.respawn) || m.abandoned > 70 || m.vacant > 16) {
+        for (const id of v.seats) if (id) this.leave(this.find(id))
+        m.stored = true
+        return
+      }
+      if (!v.hp) return
+    }
     if (!v.hp || m.abandoned > 70) {
       v.respawn = down(v.respawn, dt)
       if (v.respawn || nearest(m.home, this.actors, 3, a => a.hp)) return
       const home = { kind: v.kind, x: m.home.x, y: ground(m.home.x, m.home.z), z: m.home.z, yaw: m.home.yaw }
-      if (blockedByWall(home, stats) || this.poleContact(home, true) ||
+      if (blockedByWall(home, stats) || this.poleContact(home, true) || this.craft.some(u => carsTouch(home,u)) ||
           this.vehicles.some(u => u !== v && carsTouch(home, u))) return
       Object.assign(v, home, { hp: stats.hp, speed: 0, roll: 0, broken: 0 })
       resetDrive(v)
@@ -1164,6 +1405,12 @@ export class World {
           break
         }
       }
+      if (!hit) for (const u of this.craft) {
+        if ((hit = carsTouch(v, u, safe))) {
+          obstacle = u
+          break
+        }
+      }
       if (!hit) hit = this.poleContact(v)
       if (!v.hp) return
       if (hit) {
@@ -1171,7 +1418,7 @@ export class World {
         // second vehicle, over the map edge or through another surface.
         v.x += hit.nx * (hit.depth + .003)
         v.z += hit.nz * (hit.depth + .003)
-        if (hit.depth > .7 || blockedByWall(v, stats) || this.poleContact(v, true) ||
+        if (hit.depth > .7 || blockedByWall(v, stats) || this.poleContact(v, true) || this.craft.some(u => carsTouch(v,u)) ||
             this.vehicles.some(u => u !== v && carsTouch(v, u))) Object.assign(v, safe)
         m.blocked = (m.blocked || 0) + dt
         this.crash(v, obstacle, hit, driver)
@@ -1261,7 +1508,13 @@ export class World {
       } else if (a.role) this.npcStep(a, dt)
       else this.playerStep(a, dt)
     }
-    for (const v of this.vehicles) this.carStep(v, dt)
+    for (let i = 0; i < this.vehicles.length; i++) {
+      const v = this.vehicles[i]
+      this.carStep(v, dt)
+      if (v._.stored) this.vehicles.splice(i--, 1)
+    }
+    const bodies = this.vehicles.concat(this.craft)
+    for (const v of this.craft) this.craftStep(v, bodies, dt)
     this.poleStep(dt)
     for (const s of this.shops) this.shopStep(s, dt)
     this.projectiles = this.projectiles.filter(g => this.projectileStep(g, dt))

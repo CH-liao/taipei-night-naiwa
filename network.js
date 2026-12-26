@@ -112,8 +112,11 @@ export function multiplayer(server){
       if(++r.frame%ticksPerPacket) continue
       const state=r.world.snapshot()
       // Preserve the last sent inventory and seats when the simulation mutates them in place.
-      for(const p of state.players)p.inventory=p.inventory.map(slot=>slot&&{...slot})
-      for(const v of state.vehicles)v.seats=[...v.seats]
+      for(const p of state.players){
+        p.inventory=p.inventory.map(slot=>slot&&{...slot})
+        if(p.garage)p.garage=[...p.garage]
+      }
+      for(const fleet of [state.vehicles,state.craft])for(const v of fleet)v.seats=[...v.seats]
       const meta={type:'frame',host:r.host,online:Array.from(r.members.values()).filter(m=>m.ws).map(m=>m.id),tick:r.frame}
       const compact=(key,v)=>typeof v==='number'&&!Number.isInteger(v)?Math.round(v*1000)/1000:v
       const update=JSON.stringify({...meta,...delta(state,r.previous)},compact)

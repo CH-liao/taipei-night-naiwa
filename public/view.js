@@ -1,13 +1,13 @@
 import * as T from 'three'
 import {buildCity} from './city.js'
-import {makeCar,warmCar} from './cars.js'
+import {makeCar,warmCar,makeBolt} from './cars.js'
 import {makeFrog,warmFrogs} from './frog.js'
 import {person,objectModel} from './people.js'
 import {sound} from './sfx.js'
-import {shotCue,reaction,swingAge} from './feedback.js'
+import {shotCue,reaction,swingAge,recoilMotion} from './feedback.js'
 import {tracks} from './tracks.js'
-import {seatPose,vehiclePose,traceWall,vehicleStats,rollLift} from './rules.js'
-import {ground,flyoverX,bridgeHeight,parked} from './map.js'
+import {seatPose,vehiclePose,traceWall,vehicleStats,craftStats,lockPoint,rollLift} from './rules.js'
+import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,sight} from './camera.js'
 
@@ -36,7 +36,7 @@ function shadow(width,depth,item){
   return obj
 }
 const roles={ped:'奶蛙路人',clerk:'便利店員',dealer:'軍需店員',cop:'巡警',swat:'特勤',driver:'駕駛',rider:'騎士',passenger:'乘客'}
-export const label=a=>a?.name||roles[a?.role]||'奶蛙'
+export const label=a=>a?.name||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
 const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
 
 // A passing car and its occupants share the same cutaway, never the normal material.
@@ -124,6 +124,7 @@ export function createView(canvas,options){
     }
     yield* warmFrogs()
     for(const kind of Object.keys(vehicleStats))yield warmCar(kind)
+    for(const kind of Object.keys(craftStats))yield warmCar(kind)
     for(const id of [1,2,3,4,5,6,7,'armor','ammo','med'])yield objectModel(id)
     for(const [i,v] of parked.entries()){
       const m=makeCar(v.kind,i)
@@ -151,8 +152,9 @@ export function createView(canvas,options){
       ready.then(()=>{clearTimeout(timer);resolve()})
     })
   }
-  const track={vehicles:poseTrack(),players:poseTrack(),npcs:poseTrack()}
+  const track={craft:poseTrack(),projectiles:poseTrack(),vehicles:poseTrack(),players:poseTrack(),npcs:poseTrack()}
   const follow=followCamera(camera),reticle=document.querySelector('#reticle')
+  const bracket=document.querySelector('#lockOn'),mark=vec()
   const target=document.querySelector('#target'),stats=document.querySelector('#stats')
   let frames=0,stamp,kick=0,start=performance.now()/1000,firstFrame
   const frameTimes=[]
@@ -168,13 +170,13 @@ export function createView(canvas,options){
   resize()
   window.addEventListener('resize',resize)
   function make(a,key){
-    const vehicle=key==='vehicles',item=key==='items'
+    const vehicle=key==='vehicles'||key==='craft',item=key==='items'
     const slot=key==='players'?a.id.charCodeAt(1)%4:a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?objectModel(7):a.role?makeFrog(a.role,a.variant):person(a))
+      key==='projectiles'?(a.kind==='bolt'?makeBolt():objectModel(7)):a.role?makeFrog(a.role,a.variant):person(a))
     spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
-    const v=vehicle&&vehicleStats[a.kind]
+    const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
     const shade=shadow(v?v.w*1.45:1.3,v?v.d*1.22:1,item)
     world.add(m,shade)
     const entry={m,shade,key}
@@ -207,7 +209,9 @@ export function createView(canvas,options){
     return mesh
   }
   let beams=batch(128)
-  const end=vec(),heard=new Map()
+  const end=vec(),muzzle=vec(),bore=vec(),heard=new Map()
+  const dust=new T.Color(0xd5c5ab),grit=new T.Color(0x878597)
+  let recoilWeapon=0,recoilAge=1
   function streak(e,life,color){
     const s=free.pop()??{mesh:new T.Object3D(),v:vec()}
     s.life=life;s.color=color;s.moving=false;s.fresh=true
@@ -216,7 +220,7 @@ export function createView(canvas,options){
     return s
   }
   let punch=0
-  function effect(e,me){
+  function effect(e,me,material){
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(dist>65&&e.type!=='impact')return
     if(e.type==='glass'){models.get(e.id)?.m.userData.shatter?.(e);return}
@@ -245,7 +249,7 @@ export function createView(canvas,options){
       if(abs(point.z)<1)return point
       return
     }
-    if(e.type==='shot'&&e.id===me.id)kick=shotCue(e)?.kick??kick
+    if(e.type==='shot'&&e.id===me.id&&shotCue(e)?.kick){recoilAge=0;recoilWeapon=e.weapon}
     if(e.type==='shot'&&(e.weapon<2||e.weapon===7))return
     if(e.type==='boom'){
       const mesh=new T.Mesh(sphere,gold)
@@ -253,11 +257,36 @@ export function createView(canvas,options){
       world.add(mesh)
       sparks.push({mesh,life:.3,blast:true})
     }else{
-      const {mesh}=streak(e,.068,flash)
       end.set(e.tx,e.ty,e.tz)
-      mesh.scale.set(.014,.014,mesh.position.distanceTo(end))
+      const shooter=models.get(e.id)?.m
+      bore.copy(end).sub(e).normalize()
+      if(!shooter?.visible||!shooter.userData.barrel?.(muzzle)||muzzle.distanceToSquared(e)>5)
+        muzzle.copy(e).addScaledVector(bore,.62)
+      // Don't let a long barrel draw a tracer backwards through nearby cover.
+      if(end.distanceToSquared(e)<muzzle.distanceToSquared(e))muzzle.copy(e).lerp(end,.35)
+      const {mesh}=streak(muzzle,.048,e.weapon===6?flare:flash)
+      mesh.scale.set(.009,.009,mesh.position.distanceTo(end))
       mesh.lookAt(end)
       mesh.position.lerp(end,.5)
+      if(e.first!==false&&!(e.id===me.id&&me.weapon===6&&me.aim)){
+        const size=e.weapon===4?.19:e.weapon===3?.09:.13
+        for(let i=0;i<4;i++){
+          const m=streak(muzzle,.045,i?flash:flare).mesh
+          m.lookAt(end)
+          m.rotateZ(i*1.04)
+          m.scale.set(i?size*.27:size,i?size*1.65:size,size*(i?.7:2.4))
+        }
+      }
+      if(material){
+        const metal=material==='metal'
+        for(let i=0;i<(e.first===false?2:metal?9:6);i++){
+          const s=streak(end,metal?.15:.23,metal?(i%2?flash:flare):material==='road'?grit:dust)
+          s.moving=true
+          s.v.set(Math.cos(i*2.4),.25+abs(sin(i)),sin(i*2.4)).addScaledVector(bore,-.86).multiplyScalar(metal?3.3:1.55)
+          s.mesh.lookAt(muzzle.copy(end).add(s.v))
+          s.mesh.scale.setScalar(metal?.013:.045)
+        }
+      }
     }
   }
   function render(t,dt,state,me,view){
@@ -265,7 +294,7 @@ export function createView(canvas,options){
     if(!me){
       if(!prepared&&firstFrame)warm()
       if(camera.fov!==55){camera.fov=55;camera.updateProjectionMatrix()}
-      kick=punch=0
+      kick=punch=0;recoilAge=1
       follow()
       view.rideYaw=undefined
       for(const reset of Object.values(track))reset()
@@ -279,10 +308,14 @@ export function createView(canvas,options){
       const seated=!!me.vehicle
       const cars=track.vehicles(state.vehicles,t,view)
       rubber(cars,t)
-      const pos=cameraAnchor(cars,me,view)
-      const rig=follow(pos,me,view,cars,dt)
+      const craft=track.craft(state.craft,t,view)
+      const mount=craft.get(me.vehicle)
+      const pos=cameraAnchor(cars,me,view,craft)
+      const rig=follow(pos,me,view,cars,dt,craft)
       const {range,foreground}=rig
       let fov=rig.fov
+      recoilAge+=dt
+      kick=me.hp&&!seated&&me.weapon===recoilWeapon?recoilMotion(me.weapon,recoilAge,aim):0
       if(!options.steady){
         camera.rotateX(kick)
         if(punch>.001){
@@ -297,6 +330,19 @@ export function createView(canvas,options){
       }
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+      if(bracket){
+        const id=mount?.target
+        const subject=id&&(cars.get(id)??craft.get(id)??state.npcs.get(id)??state.players.get(id))
+        if(subject)mark.copy(lockPoint(subject)).project(camera)
+        const visible=!!(me.hp&&mount?.kind==='hoverbike'&&aim&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
+        if(bracket.hidden===visible)bracket.hidden=!visible
+        if(visible){
+          bracket.style.left=(1+mark.x)*50+'%'
+          bracket.style.top=(1-mark.y)*50+'%'
+          bracket.style.setProperty('--lock',mount.lock*360+'deg')
+          bracket.classList.toggle('fixed',mount.lock>=1)
+        }
+      }
       if(reticle&&!seated&&me.hp){
         const {target:aimed,point}=sight(camera,rig,me,state)
         const visible=abs(point.z)<1&&abs(point.x)<1&&abs(point.y)<1
@@ -305,15 +351,22 @@ export function createView(canvas,options){
           reticle.style.left=(1+point.x)*50+'%'
           reticle.style.top=(1-point.y)*50+'%'
         }
+        const zoom=aim&&me.weapon===6
+        const radius=Math.round(aim?5+kick*100:9+kick*210)
+        if(reticle.dataset.radius!==String(radius)){
+          reticle.dataset.radius=radius
+          reticle.style.setProperty('--focus',radius+'px')
+        }
+        reticle.classList.toggle('scoped',zoom)
+        reticle.classList.toggle('aimed',aim)
         const caption=aimed?label(aimed)+'  '+aimed.hp+' HP':''
         if(target.textContent!==caption)target.textContent=caption
       }
-      kick*=Math.exp(-17*dt)
       punch*=Math.exp(-21*dt)
       const smooth=1-Math.exp(-19*dt)
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
-      for(const key of ['vehicles','npcs','players','items','projectiles']){
-        const group=key==='vehicles'?cars:track[key]?.(state[key],t,view)??state[key]
+      for(const key of ['vehicles','craft','npcs','players','items','projectiles']){
+        const group=key==='vehicles'?cars:key==='craft'?craft:track[key]?.(state[key],t,view)??state[key]
         for(const a of group.values()){
           if(a.role&&heard.get(a.id)!==a.action){
             if(heard.has(a.id)&&reaction[a.action]){
@@ -326,8 +379,8 @@ export function createView(canvas,options){
           const dist=hypot(a.x-camera.position.x,a.z-camera.position.z)
           const entry=models.get(a.id)
           bounds.center.copy(a);bounds.center.y+=1
-          bounds.radius=key==='vehicles'?5:a.vehicle?4:2.5
-          if(!self&&(dist>(aim&&me.weapon===6?178:options.quality==='low'?45:84)||!frustum.intersectsSphere(bounds))){
+          bounds.radius=key==='craft'?7:key==='vehicles'?5:a.vehicle?4:2.5
+          if(!self&&(dist>(mount||key==='craft'||a.kind==='bolt'||aim&&me.weapon===6?178:options.quality==='low'?45:84)||!frustum.intersectsSphere(bounds))){
             if(entry?.m.parent)world.remove(entry.m,entry.shade)
             if(entry?.tag)entry.tag.hidden=true
             continue
@@ -337,7 +390,7 @@ export function createView(canvas,options){
           m.visible=!(self&&!seated&&(range<1.15||aim&&me.weapon===6))
           shade.visible=!a.vehicle&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
-          const ride=a.vehicle&&cars.get(a.vehicle)
+          const ride=a.vehicle&&(cars.get(a.vehicle)??craft.get(a.vehicle))
           if(ride){
             goal=self?pos:seatPose(ride,a.seat)
             angle=goal.yaw
@@ -349,6 +402,7 @@ export function createView(canvas,options){
           const blend=track[key]||m.position.distanceToSquared(goal)>20?1:smooth
           m.position.lerp(goal,blend)
           m.rotation.y=lerpAngle(m.rotation.y,angle,blend)
+          if(key==='craft'||a.kind==='bolt')m.rotation.set(-(a.pitch||0),angle,a.bank||0,'YXZ')
           if(key==='vehicles'){
             m.rotation.order='YXZ';m.rotation.z=a.roll||0
             if(a.roll)m.position.y=a.y+rollLift(a)
@@ -366,7 +420,8 @@ export function createView(canvas,options){
             }
             if(tag.hidden!==hidden)tag.hidden=hidden
           }
-          const floor=key==='players'?supportHeight(m.position):ground(m.position.x,m.position.z,m.position.y)
+          const floor=key==='players'?supportHeight(m.position):a.kind==='boat'?water[0].y:ground(m.position.x,m.position.z,m.position.y)
+          if(key==='craft'&&a.y-floor>12)shade.visible=false
           shade.position.set(m.position.x,floor+.027,m.position.z)
           const ramp=abs(m.position.x-flyoverX)<5.7&&abs(floor-bridgeHeight(m.position.z))<.01
           const tilt=ramp?Math.atan(bridgeHeight(m.position.z-.5)-bridgeHeight(m.position.z+.5)):0
@@ -377,7 +432,7 @@ export function createView(canvas,options){
           }
           if(m.visible||self){
             let pose=a.action&&elapsed?{...a,age:a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
-            if(self&&!seated)pose={...pose,yaw,pitch:view.pitch,crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
+            if(self&&!seated)pose={...pose,yaw,aim,pitch:view.pitch,crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
             const swing=self&&view.swing
             if(swing&&a.hp&&!seated&&swing.weapon===a.weapon){
               const age=swingAge(swing,t)

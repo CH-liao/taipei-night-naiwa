@@ -1,14 +1,24 @@
 // Offline inspection of real render assets. Park each model on the same stretch of road.
 import {drivingScenes} from './drive.js'
+import {flightScenes} from './flight-film.js'
 import {World} from '../sim.js'
 import {createView} from '../public/view.js'
 import {vehicleStats} from '../public/rules.js'
 import {unpack} from '../public/sync.js'
 const canvas=document.querySelector('canvas'),text=document.querySelector('output')
+if(location.search==='?flight'){
+  const lock=document.createElement('span')
+  lock.id='lockOn'
+  lock.hidden=true
+  document.body.append(lock)
+}
 const view=createView(canvas,{quality:'mid',steady:true,recordSize:[1440,810]})
 const world=new World(),p=world.add('p1','試駕')
 const state=unpack({...world.snapshot(),full:true},{})
 const places={
+  hall:[[24,2.2,-63.7],[24,1.34,-76.8]],shopfront:[[25,2.4,-50.8],[24,2.3,-68]],
+  inspect:[[21,1.45,-70.5],[16,.81,-73.5]],
+  runway:[[32,9,131],[-54,4,146]],pier:[[-102,2.8,-2],[-112,1,-10]],
   ximen:[[8.6,3.1,-2.5],[20,2.7,-12.7]],market:[[19.5,2.06,1.45],[24.3,3.5,12.3]],
   shop:[[14,1.56,-11.68],[16.55,1.14,-15.6]],arms:[[33.4,1.65,-11.7],[30.6,1.16,-15.2]],
   wharf:[[-40,1.84,46],[-20,2.65,35]],west:[[-45,1.7,3],[-48,4,-33]],
@@ -31,7 +41,15 @@ async function take(name,from,at){
 }
 async function run(){
   if(location.search==='?drive')return drivingScenes(view,canvas,save,next,text)
+  if(location.search==='?flight')return flightScenes(view,canvas,save,next,text)
   for(const [name,[from,at]] of Object.entries(places))await take(name,from,at)
+  for(const v of state.craft.values()){
+    const offset={heli:[6.7,2.95,6.1],boat:[5.52,2.65,4.69],jet:[7.5,3.6,-6.7],hoverbike:[2.8,1.72,2.3]}[v.kind]
+    const at=[v.x,v.y+(v.kind==='heli'?1.39:v.kind==='hoverbike'?.61:1.08),v.z]
+    const front=v.kind==='boat'?[v.x-5.9,v.y+2.42,v.z+4.7]:offset.map((d,i)=>[v.x,v.y,v.z][i]+d)
+    await take(v.kind,front,at)
+    await take(v.kind+'-rear',[v.x-offset[0],v.y+offset[1],v.z-offset[2]],at)
+  }
   const cars=[...state.vehicles.values()]
   state.vehicles.clear()
   for(const [id,n] of state.npcs)if(n.vehicle)state.npcs.delete(id)
@@ -63,6 +81,6 @@ async function run(){
     movie.stop();await stop
     await save('tour.webm',new Blob(chunks,{type:'video/webm'}))
   }
-  text.value='完成 '+Object.keys(places).length+' 處場景與 '+Object.keys(vehicleStats).length+' 款車'
+  text.value='完成 '+Object.keys(places).length+' 處場景與 '+Object.keys(vehicleStats).length+' 款車與 '+state.craft.size+' 款水空載具'
 }
 run().catch(e=>{text.value='驗收失敗 '+e;console.error(e)})

@@ -33,6 +33,7 @@ function bake(parent,key){
   parent.remove(...parts)
   parent.add(new T.Mesh(rigid.get(key),paint))
 }
+const barrelLengths=[0,0,.26,.39,.7,.62,.86]
 export function objectModel(index){
   const g=new T.Group()
   if(rigid.has('item'+index)){
@@ -50,7 +51,7 @@ export function objectModel(index){
     part(g,tube,steel,0,0,.22,.074,.73,.074).rotation.x=Math.PI/2
     part(g,tube,yellow,0,0,.035,.08,.045,.08).rotation.x=Math.PI/2
   }else if(index){
-    const len=[0,0,.26,.39,.7,.62,.86][index]
+    const len=barrelLengths[index]
     part(g,block,black,0,-.015,0,.073,.21,.085).rotation.x=.22
     part(g,block,steel,0,.095,len*.27,.086,.104,len*.76)
     part(g,tube,black,0,.096,len*.72,.056,len*.43,.056).rotation.x=Math.PI/2
@@ -297,7 +298,7 @@ export function person(p){
     const jolt=hit*Math.sin(hit*2.27),direction=(s.impact||0)-(s.yaw||0)
     const sideways=jolt*Math.sin(direction),forward=jolt*Math.cos(direction)
     const armed=!attack&&(s.weapon>1||s.aim)
-    const recoil=s.action==='shoot'?Math.exp(-18*age):0
+    const recoil=s.action==='shoot'?([0,0,.72,.53,1.32,.86,1.18,.36][s.weapon]||0)*Math.exp(-18*age):0
     upper.position.set(.062*sideways,.24-.046*jolt-(heavy?.055:.021)*wind,
       strike*(heavy?.169:finish?.148:.104)+.059*forward-.045*wind)
     upper.rotation.x=gait.lean*(1-strike*.73)+.27*forward-.17*recoil+
@@ -307,8 +308,8 @@ export function person(p){
     head.rotation.set(-s.pitch*.58-strike*.09+.065*forward,-turn*.71,-sideways*.09-gait.tilt*.43)
     for(const {d,arm,elbow,hand} of limbs){
       const active=d===side
-      const shoulder=vehicle?-1.12:armed?-1.25-(baton?Math.max(-.44,s.pitch):s.pitch)-recoil*.21:gait.arm*d
-      const bend=vehicle?-.32:armed?s.reload?-1.52:-.53:-.24-.27*gait.weight-.44*gait.run
+      const shoulder=vehicle?-1.12:armed?-(s.aim&&s.weapon>1?1.12:1.25)-(baton?Math.max(-.44,s.pitch):s.pitch)-recoil*.21:gait.arm*d
+      const bend=vehicle?-.32:armed?s.reload?-1.52:s.aim&&s.weapon>1?-.45:-.53:-.24-.27*gait.weight-.44*gait.run
       let raise=lerp(shoulder,active?(heavy?.26:baton?-.26:-.47):-.84,ready)
       let flex=lerp(bend,active?-1.9:-2.02,ready)-.42*jolt
       let sweep=0,flare=armed?-.22:.092+gait.spread*(1-ready)
@@ -326,6 +327,7 @@ export function person(p){
         if(index!==s.weapon){
           if(held)elbow.remove(held)
           index=s.weapon;held=objectModel(index);held.name='held';elbow.add(held);held.position.y=-.28
+          root.userData.barrel=barrelLengths[index]?point=>held.localToWorld(point.set(0,.096,barrelLengths[index]*.935)):null
         }
         held.visible=!vehicle&&!dead
         const raiseTip=baton?gait.duck*(.97+Math.max(0,shoulder))*(1-ready):0

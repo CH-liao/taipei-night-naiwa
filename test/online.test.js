@@ -251,6 +251,49 @@ test('WS · shared store progress and reward, PvP, same-room player respawn', as
   for (const c of peers) c.send({ type: 'quit' })
 })
 
+test('WS · walk into the showroom, pay once, deliver to both clients and preserve title on reconnect',async t=>{
+  const connect=await setup(t)
+  const a=await connect('見證人'),b=await connect('車主',a.code)
+  const buyer=c=>c.state.players.get(b.id)
+  const car=c=>[...c.state.vehicles.values()].find(v=>v.owner===b.id)
+  const send=()=> {
+    const p=buyer(b)
+    b.send({type:'input',x:((p.z>-12?22:24)-p.x)/2.8,z:-1,sprint:true})
+  }
+  const walk=setInterval(()=>b.send({type:'input',x:1}),75)
+  try{
+    await waitFor('pass the bench',()=>buyer(b).x>22)
+  }finally{clearInterval(walk)}
+  const walking=setInterval(send,75)
+  try{
+    send()
+    await waitFor('sales desk',()=>buyer(b).z<-74,18000)
+  }finally{
+    clearInterval(walking)
+    b.send({type:'input'})
+  }
+  const buy={type:'act',action:'buy',value:'sport'}
+  b.send(buy);b.send(buy)
+  await waitFor('owner and observer delivery',()=>[a,b].every(c=>car(c)&&buyer(c).garage.includes('sport')))
+  for(const c of [a,b]){
+    assert.equal(buyer(c).money,100)
+    assert.deepEqual(buyer(c).garage,['sport'])
+    assert.equal(car(c).kind,'sport')
+    assert.equal(car(c).id,car(a).id)
+    assert.equal(car(c).z,-59.5)
+    assert.equal([...c.state.vehicles.values()].filter(v=>v.owner===b.id).length,1)
+  }
+  b.ws.close()
+  await waitFor('owner disconnect',()=>!buyer(a))
+  const restored=await connect('車主',a.code,b.resume)
+  assert.equal(restored.id,b.id)
+  assert.deepEqual(buyer(restored).garage,['sport'])
+  assert.equal(car(restored).id,car(a).id)
+  assert.equal(buyer(restored).money,100)
+  t.diagnostic('Same delivery and title after two purchase requests and reconnect. 1200 → 100.')
+  for(const c of [a,restored])c.send({type:'quit'})
+})
+
 test('WS · two peers see the same jab, cross, third blow and heavy finish with real HP loss', async t => {
   const connect=await setup(t),a=await connect('連擊甲'),b=await connect('連擊乙',a.code)
   const peers=[a,b],target=c=>c.state.players.get(b.id)
@@ -433,6 +476,17 @@ test('WS · airborne pistol shot, movement, dodge rejection and landing agree on
   for (const c of peers) c.send({ type: 'quit' })
 })
 
+async function hold(a, label, controls, done, timeout = 9000) {
+  const send = () => a.send({ type: 'input', ...controls() })
+  const timer = setInterval(send, 100)
+  try {
+    send()
+    await waitFor(label, done, timeout)
+  } finally {
+    clearInterval(timer)
+  }
+}
+
 test('WS · electric pole impact, lateral skid and final tilt agree across two clients', async t => {
   const connect = await setup(t)
   const a = await connect('駕駛'), b = await connect('觀眾', a.code)
@@ -452,25 +506,15 @@ test('WS · electric pole impact, lateral skid and final tilt agree across two c
       }
     }
   }
-  async function hold(label, controls, done) {
-    const send = () => a.send({ type: 'input', ...controls() })
-    const timer = setInterval(send, 100)
-    try {
-      send()
-      await waitFor(label, done, 9000)
-    } finally {
-      clearInterval(timer)
-    }
-  }
   // Run along the pavement to the unoccupied patrol car, then reverse with
   // full right lock into the pole. No test-only spawning or server controls.
-  await hold('crossing', () => ({ x: -1, z: -.04, sprint: true }), () => driver().x < -6.4)
-  await hold('patrol car', () => ({ x: (-7.1 - driver().x) / 5, z: -1, sprint: true }), () => driver().z < -26)
+  await hold(a, 'crossing', () => ({ x: -1, z: -.04, sprint: true }), () => driver().x < -6.4)
+  await hold(a, 'patrol car', () => ({ x: (-7.1 - driver().x) / 5, z: -1, sprint: true }), () => driver().z < -26)
   a.send({ type: 'input' })
   a.send({ type: 'act', action: 'enter' })
   await waitFor('shared driver', () => peers.every(c => vehicle(c).seats[0] === a.id))
-  await hold('pole strike', () => ({ x: 1, z: -1 }), () => a.impacts.length)
-  await hold('handbrake', () => ({ x: 1, brake: true }), () => peers.every(c => vehicle(c).speed === 0))
+  await hold(a, 'pole strike', () => ({ x: 1, z: -1 }), () => a.impacts.length)
+  await hold(a, 'handbrake', () => ({ x: 1, brake: true }), () => peers.every(c => vehicle(c).speed === 0))
   a.send({ type: 'input' })
   const horizontal = Math.round(Math.PI / 2 * 1000) / 1000
   await waitFor('fallen pole', () => peers.every(c => c.state.poles.get(a.impacts[0].pole)?.tilt === horizontal))
@@ -486,4 +530,48 @@ test('WS · electric pole impact, lateral skid and final tilt agree across two c
   assert.ok(peers.every(c => vehicle(c).hp < 350 && !vehicle(c).roll))
   t.diagnostic('Both clients saw pole ' + hit.pole + ' fall at tick ' + hit.tick + ' and ' + a.skids.size + ' matching skid frames')
   for (const c of peers) c.send({ type: 'quit' })
+})
+
+test('WS · walk to the airfield, fly, lose and reacquire lock, then verify the same missile and damage', async t => {
+  const connect = await setup(t)
+  const a = await connect('飛行員'), b = await connect('塔台', a.code)
+  const peers = [a,b]
+  const pilot = () => a.state.players.get(a.id)
+  const byKind = (c,kind) => [...c.state.craft.values()].find(v => v.kind === kind)
+  const bike = c => byKind(c,'hoverbike'), target = c => byKind(c,'heli')
+  const hp = target(a).hp
+  for (const c of peers) {
+    c.flight = []
+    c.path = new Map()
+    c.onFrame = ({ tick, events }) => {
+      for (const e of events) if (e.by === a.id && ['lost','locked','launch','burst'].includes(e.type)) {
+        c.flight.push({tick,...e})
+      }
+      for (const g of c.state.projectiles.values()) if (g.kind === 'bolt') c.path.set(tick,[g.id,g.x,g.y,g.z])
+    }
+  }
+  await hold(a, 'crossing', () => ({ x:-1, sprint:true }), () => pilot().x < .5)
+  await hold(a, 'airfield', () => ({ x:-pilot().x/3, z:1, sprint:true }), () => pilot().z > 113, 32000)
+  a.send({type:'input'})
+  a.send({type:'act',action:'enter'})
+  await waitFor('pilot', () => peers.every(c => bike(c).seats[0] === a.id))
+  await hold(a, 'climb', () => ({ jump:true, x:-1 }), () => bike(a).y > 3)
+  await hold(a, 'level flight', () => ({}), () => peers.every(c => !bike(c).grounded && !bike(c).vy))
+  const aim = { aim:true, yaw:1.505, pitch:-Math.atan(bike(a).y/61) }
+  await hold(a, 'begin lock', () => aim, () => bike(a).target === target(a).id && bike(a).lock > .16)
+  await hold(a, 'lost lock', () => ({}), () => peers.every(c => c.flight.some(e => e.type === 'lost')))
+  await hold(a, 'reacquired', () => aim, () => peers.every(c => bike(c).lock === 1))
+  await hold(a, 'launch', () => ({...aim, fire:true}), () => bike(a).cooldown > 0)
+  a.send({type:'input'})
+  await waitFor('shared impact', () => peers.every(c => target(c).hp < hp))
+  assert.deepEqual(a.flight, b.flight)
+  assert.deepEqual(a.flight.map(e => e.type), ['lost','locked','launch','burst'])
+  assert.ok(a.flight.every(e => e.target === target(a).id))
+  assert.equal(a.flight[2].projectile, a.flight[3].projectile)
+  assert.ok(a.path.size > 5 && [...a.path.values()].every(p => p[0] === a.flight[2].projectile))
+  assert.deepEqual(a.path,b.path)
+  assert.ok(peers.every(c => target(c).hp === hp - 180))
+  await hold(a,'landing', () => ({crouch:true}), () => peers.every(c => bike(c).grounded))
+  t.diagnostic('Both peers tracked '+a.path.size+' matching projectile frames, impact tick '+a.flight[3].tick+' HP '+hp+' -> '+target(a).hp)
+  for (const c of peers) c.send({type:'quit'})
 })

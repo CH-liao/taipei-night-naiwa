@@ -1,6 +1,14 @@
 // Metres. Road centres are spaced 48 m apart. Both simulation and scenery use these footprints.
 export const roads = [-96, -48, 0, 48, 96]
-export const bounds = { minX: -106, maxX: 106, minZ: -106, maxZ: 106 }
+export const bounds = { minX: -106, maxX: 106, minZ: -106, maxZ: 162 }
+export const airBounds = {...bounds,minX:-148,maxY:95}
+export const water = [{x:-127.75,z:0,w:40.5,d:224,y:-.52}]
+export const docks = [
+  {kind:'heli',x:61,y:0,z:120,yaw:0},
+  {kind:'jet',x:-78,y:0,z:144,yaw:Math.PI/2},
+  {kind:'boat',x:-109.3,y:water[0].y,z:-7,yaw:0},
+  {kind:'hoverbike',x:0,y:0,z:116,yaw:0}
+]
 export const spawn = { x: 16, z: -8.1, yaw: Math.PI }
 export const spawns = [
   spawn, { x: 18, z: -8.1, yaw: Math.PI }, { x: 26, z: -8.1, yaw: Math.PI },
@@ -12,9 +20,15 @@ export const shops = [
   { id: 'ximen', type: 'food', x: 16, z: -14.5 },
   { id: 'forge', type: 'arms', x: 31, z: -14.5 },
   { id: 'wharf', type: 'food', x: -32, z: 33.5 },
-  { id: 'east', type: 'arms', x: 79, z: 33.5 }
+  { id: 'east', type: 'arms', x: 79, z: 33.5 },
+  { id: 'garage', type: 'garage', x: 24, z: -77, yaw: 0 }
 ]
+// Keep static showroom geometry out of the shop records sent over the wire.
+export const garage = { ...shops.at(-1), door:{x:24,z:-62.5}, displays:[] }
+export const deliveries = [16,32].map(x=>({x,z:-59.5,yaw:0}))
 export function district(x, z) {
+  if (x < bounds.minX) return '淡水河航道'
+  if (z > 106) return '夜線機場'
   if (x < -55) return '河濱公路'
   if (x > 47 || (x > 0 && z < -48)) return '信義街區'
   if (x < 0 && z < 48) return '大稻埕'
@@ -37,6 +51,30 @@ export const benches = [[24,-10.15],[61,-17],[-24,38],[-61,38],[-61,-41]].map(([
 })
 for (const shop of shops) {
   const { x, z } = shop
+  if (shop.type === 'garage') {
+    const hall = interiors.garage = [
+      wall(24,-84.35,26,.3,5.4),wall(11.15,-73.5,.3,22,5.4),wall(36.85,-73.5,.3,22,5.4),
+      wall(16.1,-62.61,10.2,.22,5.4),wall(31.9,-62.61,10.2,.22,5.4),
+      wall(x,z+.85,3.5,.55,.8),wall(24,-73.5,26,22,4.1,5.4),
+      wall(24,-62.61,5.6,.22,1.5,3.9)
+    ]
+    // Fixed exhibits face inward. Each has its own low bonnet and tall
+    // cabin so the third-person camera cannot clip through the roof.
+    const models=[
+      ['sport',4.42,2.16,1.71,.555],['apex',4.56,2.18,1.64,.493],['gt',4.88,2.16,1.72,.609],
+      ['rally',4.30,2.17,2.02,.684],['nova',4.73,2.18,1.66,.534],['viper',4.68,2.18,1.69,.516]
+    ]
+    models.forEach(([kind,length,width,height,nose],i)=>{
+      const side=i<3?1:-1, yaw=side*Math.PI/2
+      const x=24-8*side, z=-79.2+(i%3)*5.7
+      const view={x:x+side*4.2,z:z+.82,yaw:Math.atan2(-side*4.2,-.82)}
+      garage.displays.push({kind,x,y:0,z,yaw,view})
+      hall.push(wall(x,z,length,width,nose),
+        wall(x-side*.21,z,length*.84,width*.98,.97-nose,nose),
+        wall(x-side*.14,z,length*.63,width*.85,height-.97,.97))
+    })
+    continue
+  }
   interiors[shop.id] = [
     wall(x, z - 5.35, 10, .3, 4), wall(x - 4.85, z - 1, .3, 9, 4),
     wall(x + 4.85, z - 1, .3, 9, 4),
@@ -69,7 +107,7 @@ for (const x of [24, -24, 72, -72]) {
     } else {
       walks.push(loop(-87.5, z, 1.3, 15.7))
     }
-    if (x === -72) continue
+    if (x === -72 || (x === 24 && z === -72)) continue
     if (x === 72 && z === -24) {
       block(78, -30, 14, 14, 60)
       block(79, -14, 12, 6, 5)
@@ -142,6 +180,27 @@ for (const x of [flyoverX - 5.6, flyoverX + 5.6]) {
   }
 }
 
+// Airport access is on foot or by road from the southern boulevard.
+// Neither the 184 m runway nor the apron has barriers across the taxi paths.
+export const airport={
+  runway:{x:0,z:144,w:184,d:18},
+  hangars:[wall(-74.5,115,26,13,9),wall(83,115,20,13,9)],
+  terminal:wall(-29.5,114.5,23,12,7.4),
+  tower:[wall(-11.5,115,4.8,4.8,13),wall(-11.5,115,7.1,7.1,4.2,13),
+    wall(-11.5,115,.31,.31,5.2,17.2)]
+}
+
+// Continuous navigation under the river bridge. Higher flying vehicles
+// must also clear the deck and the two curved steel ribs above the deck.
+wall(-131,-22,49.5,6.3,1.81,3.2)
+for(const side of [-1,1]){
+  wall(-131+22.714*side,-22,3.83,6.28,4.46,-.99)
+  for(let j=0;j<12;j++){
+    const h=10*Math.sin(Math.PI*(j+.5)/12)
+    wall(-154+(j+.5)*46/12,-22+side*3,46/12,.58,h+.53,4.2)
+  }
+}
+
 // Static geometry. Each 12 m cell includes a 3 m margin for any vehicle corner.
 const cellSize = 12, margin = 3
 const cell = (x, z) => Math.floor(x / cellSize) + 32 * Math.floor(z / cellSize)
@@ -179,4 +238,4 @@ for (const x of roads) for (const z of roads) {
   }
   if (z < 96) addPole('pole', x - 6.86, z + 14, Math.PI / 2)
 }
-export const nearbyPoles = (x, z) => poleCells.get(cell(x, z)) ?? empty
+export const nearbyPoles = (x, z, r = 0) => r > margin ? poles : poleCells.get(cell(x, z)) ?? empty

@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process'
 import {createServer} from 'node:http'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {relative} from 'node:path'
-const entry=process.argv.includes('--entry')
+const entry=process.argv.includes('--entry'),preview=process.argv.includes('--preview')
 const base=entry?'11f35fff':'499b3f7c'
 const old=process.argv.includes('--before'),label=old?'before':'after'
 const port=Number(process.env.PACE_PORT)||(old?3058:3059),host='127.0.0.1:'+port
@@ -15,6 +15,11 @@ const plugins=[{name:'course',setup(b){
     const file=relative(process.cwd(),path).replaceAll('\\','/')
     if(file.startsWith('node_modules/'))return
     let contents=read(file)
+    if(preview){
+      if(file==='public/game.js')contents+='\n'+readFileSync('tools/wheel-check.js','utf8')
+      if(file==='network.js')contents="import {stage} from './tools/scenes.js'\n"+contents.replace('room.world.add(member.id,name)','stage(room.world,room.world.add(member.id,name))')
+      return {contents,loader:'js'}
+    }
     if(file==='public/game.js'){
       if(entry){
         contents=contents.replace(/^  (?:const ready=)?[^\n]*enterFullscreen\(\).*$/m,line=>
@@ -54,7 +59,7 @@ const bundle=async(entry,platform)=>(await build({entryPoints:[entry],bundle:tru
 const {multiplayer}=await import('data:text/javascript;base64,'+Buffer.from(await bundle('network.js','node')).toString('base64'))
 const pages={'/':read('public/index.html'),'/style.css':read('public/style.css'),'/game.js':await bundle('public/game.js','browser'),'/healthz':'{"ok":true}'}
 if(process.argv.includes('--check')){console.log('Built '+label);process.exit(0)}
-const dir=entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
+const dir=process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
 mkdirSync(dir,{recursive:true})
 const server=createServer((req,res)=>{
   if(req.headers.host===host&&req.method==='POST'&&req.headers.origin==='http://'+host&&/^\/run[1-9][0-9]?$/.test(req.url)){

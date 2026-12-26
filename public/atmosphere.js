@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {buildings,shops,arcades,piers,warehouse,benches} from './map.js'
+import {buildings,shops,arcades,piers,warehouse,benches,garage,airport,water as waterways} from './map.js'
 
 function surface(w,h) {
   const canvas=document.createElement('canvas')
@@ -29,6 +29,8 @@ export function nightSky(random) {
       layer.fillStyle=n<.47?'#12163626':n<.7?'#b4b2da0c':'#070a2600'
       layer.fillRect(x,y,1,1)
     }
+    // Match the terminal texel at both ends of the cylindrical horizon.
+    layer.drawImage(layer.canvas,0,0,1,28,layer.canvas.width-1,0,1,28)
     c.drawImage(layer.canvas,0,132+scale*5,2048,218)
   }
   for(let layer=0;layer<3;layer++){
@@ -42,6 +44,7 @@ export function nightSky(random) {
   }
   const map=new T.CanvasTexture(c.canvas)
   map.colorSpace=T.SRGBColorSpace
+  map.wrapS=T.RepeatWrapping
   const skyMesh=new T.Mesh(new T.SphereGeometry(301,96,32,0,Math.PI*2,0,Math.PI*.63),
     new T.MeshBasicMaterial({map,side:T.BackSide,depthWrite:false,fog:false}))
   skyMesh.name='night-sky'
@@ -53,9 +56,9 @@ export function nightSky(random) {
 // covered arcades. It adds bounced light to both the pavement and geometry
 // at the same coordinate. Dynamic lamp pools stay out of this texture.
 export function streetLighting(noise) {
-  const c=surface(768,768)
-  c.scale(768/214,768/214);c.translate(107,107)
-  c.fillStyle='#0a1018';c.fillRect(-107,-107,214,214)
+  const c=surface(768,969)
+  c.scale(768/214,969/270);c.translate(107,107)
+  c.fillStyle='#0a1018';c.fillRect(-107,-107,214,270)
   c.globalCompositeOperation='lighter'
   function glow(x,z,w,d,color,a) {
     c.save();c.translate(x,z);c.scale(w,d)
@@ -73,6 +76,11 @@ export function streetLighting(noise) {
     glow(x,z-t*d/2,3,3,'150,170,190',.28)
   }
   for(const {x,z,type} of shops){
+    if(type==='garage'){
+      glow(x,z+4,17,15,'208,215,221',.55)
+      for(const car of garage.displays)glow(car.x,car.z,5.3,3.8,'229,232,238',.79)
+      continue
+    }
     const tone=type==='food'?'255,251,229':'245,198,147'
     glow(x,z-.6,8,6,tone,.97)
     glow(x,z+4,7,7,tone,.84)
@@ -82,6 +90,9 @@ export function streetLighting(noise) {
   }
   glow(warehouse.x,warehouse.z,9,7,'234,149,84',.91)
   glow(62,-31,18,7,'177,210,232',.53)
+  for(const b of [airport.terminal,...airport.hangars]){
+    for(const sign of [-1,1])glow(b.x,b.z+sign*b.d/2,b.w*.78,8,'194,211,217',.65)
+  }
   const field=new T.CanvasTexture(c.canvas)
   field.name='fixed-window-light'
   return (material,kind)=>{
@@ -103,7 +114,7 @@ export function streetLighting(noise) {
         varying vec3 vCityPoint;
       `+shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec3 p=vCityPoint;
-        vec2 groundUV=p.xz*vec2(1.,-1.)/214.+.5;
+        vec2 groundUV=vec2(p.x+107.,163.-p.z)/vec2(214.,270.);
         vec3 shopLight=texture2D(cityField,groundUV).rgb;
         vec2 surfaceUV=p.xz+vec2(.471,1.)*p.y;
         vec3 grit=texture2D(cityGrain,surfaceUV*.435).rgb;
@@ -131,7 +142,7 @@ export function streetLighting(noise) {
 // Ground-level contact and key-light shadows for fixed structures. The same
 // surface spans adjacent blocks, so shadows don't stop at a tile boundary.
 export function streetShade() {
-  const c=surface(1536,1536),k=1536/214
+  const c=surface(1536,1938),k=1536/214
   c.scale(k,k);c.translate(107,107)
   c.shadowColor='#060919'
   function shade(x,z,w,d,reach,blur,alpha) {
@@ -146,7 +157,12 @@ export function streetShade() {
     shade(x,z,w,d,Math.min(7,h*.36),2.6,.33)
     shade(x,z,w+.36,d+.36,.34,.94,.85)
   }
-  for(const {x,z} of shops) {
+  for(const {x,z,type} of shops) {
+    if(type==='garage'){
+      for(const car of garage.displays)shade(car.x,car.z,4.25,1.91,.17,.61,.93)
+      shade(x,z+.85,3.7,.64,.28,.46,.78)
+      continue
+    }
     shade(x,z-1,10.1,9.1,2,1.65,.34)
     shade(x,z+.85,3.7,.64,.28,.46,.78)
     for(const s of [-1,1])shade(x+s*4.29,z-1.5,.92,6.1,.22,.66,.83)
@@ -157,13 +173,17 @@ export function streetShade() {
   }
   for(const b of [...piers,...warehouse.crates,...warehouse.shell])shade(b.x,b.z,b.w,b.d,.45,.57,.59)
   for(const b of benches)shade(b.x,b.z,2.1,.65,.3,.3,.68)
+  for(const b of [airport.terminal,airport.tower[0],...airport.hangars]){
+    shade(b.x,b.z,b.w,b.d,b.h*.49,1.78,.48)
+    shade(b.x,b.z,b.w+.23,b.d+.23,.38,.67,.69)
+  }
   shade(-75,0,11.2,144,3,3,.5)
   shade(54,-31,34,3.4,2.4,2,.31)
   for(let z=-84;z<92;z+=14)for(const x of [-103,-86,-66.5])shade(x,z,2.7,2.3,1.6,1.24,.63)
   const map=new T.CanvasTexture(c.canvas)
   map.colorSpace=T.SRGBColorSpace
-  const mesh=new T.Mesh(new T.PlaneGeometry(214,214),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
-  mesh.name='street-shadows'
+  const mesh=new T.Mesh(new T.PlaneGeometry(214,270),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
+  mesh.name='street-shadows';mesh.position.z=28
   mesh.position.y=.005;mesh.rotation.x=-Math.PI/2;mesh.renderOrder=-2
   return mesh
 }
@@ -294,9 +314,9 @@ export function riverside(bank,noise,random) {
         #include <colorspace_fragment>
       }`
   })
-  const water=new T.Mesh(new T.PlaneGeometry(49,240),material)
+  const water=new T.Mesh(new T.PlaneGeometry(49,294),material)
   water.name='riverside-water'
   water.rotation.x=-Math.PI/2
-  water.position.set(-131,-.52,0)
+  water.position.set(-131,waterways[0].y,27)
   return water
 }

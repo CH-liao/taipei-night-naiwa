@@ -2,6 +2,8 @@ import * as T from 'three'
 import { roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse } from './map.js'
 import { frontages } from './frontages.js'
 import { streetlights } from './streetlights.js'
+import { showroom, showroomLabels } from './showroom.js'
+import { buildAirfield, cityEdges } from './airfield.js'
 import { nightSky, streetShade, streetLighting, wetNoise, rainReflections, riverside } from './atmosphere.js'
 
 const { PI, sin, cos } = Math
@@ -35,7 +37,7 @@ function texture(ctx) {
 
 // Storefronts, hanging signs, shop decals and rolling shutters share a single atlas.
 function signAtlas() {
-  const c = canvas(2048, 1792)
+  const c = canvas(2048, 2048)
   const font = ' "Microsoft JhengHei", "Noto Sans TC", sans-serif'
   const brush = ' "DFKai-SB", "KaiTi", "Noto Serif TC", serif'
   // Enamel, wood letterpress, translucent acrylic and painted steel. The
@@ -236,6 +238,7 @@ function signAtlas() {
       c.fillStyle='#20131245';c.fillRect(x+j*40,1722,2,70)
     }
   }
+  showroomLabels(c)
   return texture(c)
 }
 
@@ -424,18 +427,27 @@ export function buildCity(scene, renderer) {
   const outside=new T.PointLight(0xffe3ba,0,10)
   scene.add(inside,outside)
   function shopLighting({position}) {
-    let nearest=20
+    let nearest=20,dealer=false
     for(const shop of shops){
       const d=Math.hypot(position.x-shop.x,position.z-shop.z,position.y-2)
       if(d>=nearest)continue
       nearest=d
+      dealer=shop.type==='garage'
+      if(dealer){
+        const z=T.MathUtils.clamp(position.z,-79.2,-67.8)
+        inside.position.set(16,3.98,z)
+        outside.position.set(32,3.98,z)
+        inside.color.setHex(0xfff9e8)
+        continue
+      }
       inside.position.set(shop.x,3.19,shop.z-1.1)
       outside.position.set(shop.x,2.78,shop.z+4.02)
       inside.color.setHex(shop.type==='food'?0xfff5dc:0xfcc48e)
     }
     const fade=1-T.MathUtils.smoothstep(nearest,11,20)
-    inside.intensity=fade*13
-    outside.intensity=fade*9.5
+    outside.color.setHex(dealer?0xeaf4ff:0xffe3ba)
+    inside.intensity=fade*(dealer?22:13)
+    outside.intensity=fade*(dealer?22:9.5)
   }
   const sky=nightSky(random)
   scene.add(sky,streetShade())
@@ -508,7 +520,7 @@ export function buildCity(scene, renderer) {
   function panel(x,y,z,w,h,yaw,u,v,du,dv) {
     for (const [a, b] of [[0,1],[1,1],[1,0],[0,1],[1,0],[0,0]]) {
       positions.push(x + cos(yaw) * (a - .5) * w, y + (.5 - b) * h, z - sin(yaw) * (a - .5) * w)
-      uvs.push((u + 2 + a * (du-4))/2048, 1 - (v + 2 + b * (dv-4))/1792)
+      uvs.push((u + 2 + a * (du-4))/2048, 1 - (v + 2 + b * (dv-4))/2048)
     }
   }
   function sign(i, x, y, z, w, h, yaw, vertical = false) {
@@ -530,7 +542,7 @@ export function buildCity(scene, renderer) {
     box(tint, x, h/2, z, w, h, d)
     const accent = [0xc0cece,0xa14840,0xbd9266,0x517580][Math.floor(h)%4]
     if (h > 20) {
-      const front = Math.abs(z) === 120
+      const front = z===-120||z===178
       const px = x - (front ? 0 : Math.sign(x)*w/2)
       const pz = z - (front ? Math.sign(z)*d/2 : 0)
       if(variant===0||variant===2)bulb(accent, x, h, z, w+.2, .11, d+.2)
@@ -561,7 +573,7 @@ export function buildCity(scene, renderer) {
   }
   for (let i = -9; i <= 9; i++) {
     for (const side of [-1, 1]) {
-      if (side === 1 || Math.abs(i) > 1) skyline(i * 13, 120 * side, 12, 13, 8 + random() * 30, 0x252746)
+      if (side === 1 || Math.abs(i) > 1) skyline(i * 13, side===1?178:-120, 12, 13, 8 + random() * 30, 0x252746)
       skyline(side === -1 ? -158 : 119, i * 13, 13, 12, 7 + random() * (side === 1 ? 47 : 16), 0x1d2542)
     }
   }
@@ -793,7 +805,9 @@ export function buildCity(scene, renderer) {
   const tileMap=texture(tiles)
   tileMap.anisotropy=anisotropy
   const indoor=batch(quad,weather(new T.MeshPhongMaterial({map:tileMap,specular:0x554c41,shininess:36}),'walls'))
+  const showCars=showroom(scene,{box,bulb,glass,panel,surface,indoor,pool})
   for (const { x, z, type, id } of shops) {
+    if(type==='garage')continue
     const food = type === 'food', i = food ? 0 : 1
     const color = shopSigns[i][2]
     const h = food ? 10 : 14
@@ -1149,15 +1163,13 @@ export function buildCity(scene, renderer) {
       }
     }
   }
-  for (let side=0; side<4; side++) {
-    const a = side * quarter
-    const x = sin(a)*106.42, z = cos(a)*106.42
-    box(0x545652,x,.37,z,213,.75,.42,a)
-    box(0x878479,x,.76,z,213,.08,.42,a)
-    for(let j=-98;j<=98;j+=7){
-      box(0x373d3a,x+cos(a)*j,.43,z-sin(a)*j,.048,.75,.47,a)
-      bulb(0xd3a269,x+cos(a)*j-.24*sin(a),.61,z-sin(a)*j-.24*cos(a),.21,.055,.035,a)
-    }
+  cityEdges(box,bulb)
+  buildAirfield(scene,{box,bulb,pool,bloom,surface,anisotropy,noise:waterNoise,random,weather})
+  // Fill the horizon past the airfield when the camera climbs over the city.
+  box(0x303937,0,-1.71,18,476,1.79,434)
+  for(let i=10;i<=13;i++){
+    skyline(-158,i*13,13,12,7+i%4*3,0x283137)
+    skyline(119,i*13,13,12,9+(i+2)%4*2,0x263239)
   }
   // A tied arch on the opposite bank, beyond the walkable boundary.
   const archCurve=new T.CatmullRomCurve3(Array.from({length:17},(_,i)=>
@@ -1165,8 +1177,8 @@ export function buildCity(scene, renderer) {
   const arch=batch(new T.TubeGeometry(archCurve,40,.29,8,false),diffuse)
   const archLight=batch(new T.TubeGeometry(archCurve,40,.068,6,false),lit)
   box(0x3d4346,-131,3.68,-22,49.5,.96,6.3)
-  box(0x4b4b42,-151.87,-.345,0,2.25,1.33,240)
-  box(0x929287,-151.53,.352,0,1.77,.13,240)
+  box(0x4b4b42,-151.87,-.345,27,2.25,1.33,294)
+  box(0x929287,-151.53,.352,27,1.77,.13,294)
   for(let z=-115;z<=115;z+=6){
     box(0x2e3534,-150.83,.22,z,.25,1.87,.32)
     bulb(0xcfaf79,-150.71,1.18,z,.28,.113,.33)
@@ -1202,7 +1214,9 @@ export function buildCity(scene, renderer) {
   signsGeo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
   const labels = signAtlas()
   labels.anisotropy = anisotropy
-  scene.add(new T.Mesh(signsGeo, new T.MeshBasicMaterial({map: labels})))
+  const lettering=new T.Mesh(signsGeo,new T.MeshBasicMaterial({map:labels}))
+  lettering.name='city-labels'
+  scene.add(lettering)
   architecture.finish(scene,anisotropy,weather)
   scene.add(rainReflections(reflectionPos,reflectionUV,labels,waterNoise))
   const color = new T.Color()
@@ -1217,6 +1231,7 @@ export function buildCity(scene, renderer) {
   let phase
   return (time, camera, state) => {
     animatePoles(time,state)
+    showCars(camera,state)
     shopLighting(camera)
     sky.position.copy(camera.position)
     water.material.uniforms.clock.value=time
