@@ -34,17 +34,25 @@ test('all eleven models are parked, both doors are accessible and every district
   }
 })
 
-test('all civilian models follow real routes and keep their drivers through 75 seconds of traffic', () => {
+test('all civilian models cover 300m in 75 seconds of driving, excluding stopped red light time', () => {
   const w = new World()
   const moving = w.vehicles.filter(v => v._.path && v.kind !== 'patrol')
   const drivers = moving.map(v => v.seats[0])
   const travel = moving.map(() => 0)
+  const driving = moving.map(() => 0)
+  const waits = moving.map(() => 0)
   assert.deepEqual(new Set(moving.map(v => v.kind)), new Set(Object.keys(vehicleStats).filter(k => k !== 'patrol')))
-  for (let i = 0; i < 75 / dt; i++) {
+  for (let i = 0; i < 165 / dt && driving.some(t => t < 75); i++) {
     w.step(dt)
-    moving.forEach((v, j) => { travel[j] += Math.abs(v.speed) * dt })
+    moving.forEach((v, j) => {
+      if (driving[j] >= 75) return
+      if (v._.reason === 'signal' && Math.abs(v.speed) < .2) waits[j] += dt
+      else driving[j] += dt
+      travel[j] += Math.abs(v.speed) * dt
+    })
   }
   moving.forEach((v, j) => {
+    assert.ok(driving[j] >= 75 && waits[j] > 1, v.id)
     assert.ok(travel[j] > 300, v.id)
     assert.equal(v.seats[0], drivers[j])
     assert.equal(v.hp, vehicleStats[v.kind].hp)

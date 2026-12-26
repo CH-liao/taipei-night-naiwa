@@ -42,6 +42,9 @@ test('Q only charges fists or baton, all guns and the grenade require left click
     if (k < 2) {
       assert.equal(p.action, 'heavy')
       assert.equal(p.stamina, 78)
+      assert.equal(w.events.find(e => e.type === 'swing').heavy, true)
+      assert.ok(!w.events.some(e => e.type === 'shot'))
+      for (let i=0;i<5;i++) w.step(dt)
       assert.equal(w.events.find(e => e.type === 'shot').heavy, true)
       continue
     }

@@ -20,9 +20,12 @@ function model(costume, near) {
   if (cache.has(key)) return cache.get(key)
   const police = costume === 'cop' || costume === 'swat'
   const clerk = costume === 'clerk', dealer = costume === 'dealer'
-  const office = costume === 'office'
-  const uniform = police || clerk || dealer || office
-  const cloth = office ? 0xbddaf3 : clerk ? mint : dealer || costume === 'swat' ? armor : navy
+  const office = costume === 'office', vendor = costume === 'vendor'
+  const passenger = costume === 'passenger', driver = costume === 'driver'
+  const runner = costume === 'runner', tea = costume === 'tea'
+  const uniform = police || clerk || dealer || office || vendor || passenger || driver || runner || tea
+  const cloth = office ? 0xbddaf3 : clerk ? mint : dealer || costume === 'swat' ? armor :
+    vendor ? 0xbd4735 : tea ? 0x24504d : passenger ? 0x8e629b : driver ? 0x23658f : runner ? 0xef6650 : navy
   const pos = [], col = [], joints = [], weights = [], indices = []
   const dye = new T.Color()
   function vertex(x, y, z, color, a, b = a, w = 0) {
@@ -87,7 +90,11 @@ function model(costume, near) {
     if (uniform && y > .51 && y < 1.1) {
       // Follow a meridian so the jacket edge stays continuous as the belly widens.
       const open = v > 0 && abs(u) < (dealer ? .436 : .608)
-      if (!open || clerk || office) skin.set(clerk && y > .92 && abs(u) < .43 ? 0xfff1d7 : cloth)
+      if (!open || clerk || office || vendor || tea) skin.set(clerk && y > .92 && abs(u) < .43 ? 0xfff1d7 : cloth)
+      if (vendor && v > 0 && abs(u) < .74 && y < .94) skin.set(0xffe5ae)
+      if (runner && abs(u) > .86 && y < .87) skin.set(0x71eee2)
+      if (driver && !open && y > .87 && y < .95) skin.set(0xffdd8e)
+      if (passenger && !open && y < .66) skin.set(0x4c315c)
       if (clerk && y < .598) skin.set(0x087567)
       if ((police || office) && y < .598) skin.set(steel)
     }
@@ -169,6 +176,42 @@ function model(costume, near) {
     }
   }
 
+  if (vendor) {
+    // Folded work kerchief with knotted tails behind the crown.
+    disc('head', 0xfff1ce, 1.512, .047, .145, .192, .071)
+    disc('head', 0xb43f35, 1.496, .047, .191, .192, .018)
+    for (const d of both) {
+      orb('head', 0xffe3bf, .042*d, 1.483, -.16, .033, .087, .028, -.78*d)
+      box('torso',0xffe5ae,.16*d,.974,.287,.044,.156,.024,-d*.26,d*.39)
+    }
+  }
+  if (runner) {
+    disc('head',0x14a0a6,1.487,.046,.166,.19,.041)
+    orb('head',0xe6f5ce,0,1.488,.221,.035,.013,.01)
+    for (const d of both) orb('foot'+d,0x1c6578,0,.009,.021,.093,.039,.105)
+  }
+  if (driver) {
+    orb('head',0x1a405e,0,1.495,.035,.204,.086,.198)
+    orb('head',0x357ea2,0,1.473,.202,.179,.013,.124)
+    box('head',0xffd884,0,1.525,.222,.076,.028,.01)
+  }
+  if (passenger) {
+    for (const d of both) {
+      orb('head',0x463053,.211*d,1.358,.032,.041,.071,.071)
+      orb('head',0xe2a3ab,.244*d,1.358,.032,.019,.05,.05)
+    }
+    for (let i=-4;i<=4;i++) {
+      const a = i*PI/8
+      box('head',0x463053,.223*sin(a),1.358+.205*cos(a),.029,.1,.021,.053,-a)
+    }
+  }
+  if (tea) {
+    disc('torso',0xd8ab6c,1.073,.026,.268,.282,.033)
+    for (const [y,z] of [[1.023,.306],[.951,.348],[.87,.403]]) {
+      box('torso',0xd49e59,0,y,z,.098,.016,.014)
+      orb('torso',0xffda8b,0,y,z+.009,.018,.018,.015)
+    }
+  }
   if (police || clerk) {
     disc('head', cloth, 1.534, .046, .204, .186, .109)
     disc('head', police ? gold : 0xfff3dd, 1.499, .046, .196, .196, .017)
@@ -184,10 +227,10 @@ function model(costume, near) {
     orb('head', 0xeee8e1, 0, 1.437, -.025, .041, .202, .25)
     for (const d of both) orb('head', steel, d * .211, 1.31, .047, .048, .103, .086)
   }
-  if (uniform && !office) {
+  if (police || clerk || dealer || vendor) {
     box('torso', police ? gold : 0xffefcd, -.202, .987, .259, .105, .063, .023, 0, -.52)
     box('torso', ink, -.202, .987, .274, .06, .011, .01, 0, -.52)
-    if (!clerk) for (const d of both) {
+    if (!clerk && !vendor) for (const d of both) {
       box('torso', steel, .298 * d, .642, .304, .118, .143, .066, 0, d * .756)
       box('torso', police ? gold : 0xff7338, .322 * d, .666, .327, .09, .022, .009, 0, d * .756)
     }
@@ -196,7 +239,7 @@ function model(costume, near) {
       box('tool', 0x414c57, 0, -.005, 0, .057, .099, .073)
       box('tool', 0xff884b, 0, .077, .233, .076, .078, .025)
     } else {
-      box('parcel', clerk ? 0xff804a : armor, 0, .095, .02, .167, .141, .139)
+      box('parcel', clerk || vendor ? 0xff804a : armor, 0, .095, .02, .167, .141, .139)
       box('parcel', cream, 0, .095, .02, .025, .143, .14)
     }
   }
@@ -245,14 +288,15 @@ function blendPose(p, last, dt) {
 }
 
 export function* warmFrogs() {
-  for (const costume of ['office','dealer','rider','swat','cop','ped','clerk']) {
+  for (const costume of ['office','dealer','rider','swat','cop','ped','clerk','driver','passenger','vendor','runner','tea']) {
     for (const near of [false,true]) yield model(costume,near)
   }
 }
 
 export function makeFrog(role, variant = 0) {
-  const costume = role === 'ped' && variant >= 12 ? 'office' :
-    ['cop','swat','rider','clerk','dealer'].includes(role) ? role : 'ped'
+  // Any future job falls back to the same milk-frog rig and proportions.
+  const costume = role === 'ped' && variant >= 12 ? variant >= 36 ? 'tea' : variant >= 24 ? 'runner' : 'office' :
+    ['cop','swat','rider','clerk','dealer','driver','passenger','vendor'].includes(role) ? role : 'ped'
   const root = new T.Group()
   const mesh = new T.SkinnedMesh(model(costume, false), material)
   mesh.boundingSphere = new T.Sphere(new T.Vector3(0, .69, 0), 1.56)
@@ -302,7 +346,7 @@ export function makeFrog(role, variant = 0) {
     b.torso.position.z += p.z
     pivot(b.head, 1.083, p.nod, p.roll, p.turn)
     b.belly.scale.z = p.belly
-    const blink = max(0, (cos(t * (1.82 + variant * .032)) - .984) / .016)
+    const blink = max(0, (cos(t * (1.82 + (variant % 12) * .032) + (variant % 5) * .063 * sin(t*.63)) - .984) / .016)
     const wince = min(1,max(p.hit*1.6,p.fall,p.scared*.65,p.angry))
     const shut = min(1, max(p.laugh, p.hit * 1.8, p.fall * 2, blink))
     for (const { hip, knee, foot, palm, elbow, pitch, yaw, ankle, grip, side: d } of p.sides) {
@@ -328,7 +372,8 @@ export function makeFrog(role, variant = 0) {
       eye.rotation.set(-.242, d * .523, .35 * d * p.angry, 'YXZ')
       const size = (1 - shut) * (1 + .112 * p.scared + .158 * p.surprise)
       eye.scale.set(max(.001, size ** .35), max(.001, size - .33 * p.angry), max(.001, size))
-      pupil.position.set(-.003 * d + p.turn * .014 + .003 * sin(t * 2.4), -.004, .008)
+      const glance = .003 * sin(t * 2.4) + .003 * Math.tanh(sin(t * .88 + d * .025) * 13)
+      pupil.position.set(-.003 * d + p.turn * .014 + glance, -.004 + .002 * cos(t * 1.35), .008)
       lid.position.copy(eye.position)
       lid.rotation.copy(eye.rotation)
       lid.rotation.z += d * wince * .64

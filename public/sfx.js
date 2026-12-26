@@ -1,5 +1,7 @@
-import {vehicleStats} from './rules.js'
-let ctx,master,noise,engine,throttle,hum
+import {vehicleStats,traceWall} from './rules.js'
+import {nearbyWalls,district} from './map.js'
+import {cityTime} from './urban.js'
+let ctx,master,noise,engine,throttle,hum,airFilter,rainGain,lastOutdoor
 export function volume(options){
   if(!ctx)return
   master.gain.cancelScheduledValues(ctx.currentTime)
@@ -19,12 +21,57 @@ export function startAudio(options,offline){
   engine=ctx.createOscillator();throttle=ctx.createGain()
   throttle.gain.value=0;engine.type='triangle';engine.connect(throttle).connect(master);engine.start()
   const air=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
+  airFilter=filter;lastOutdoor=-Infinity
   air.buffer=noise;air.loop=true;filter.frequency.value=260
+  const rain=ctx.createBiquadFilter()
+  rain.type='highpass';rain.frequency.value=2400
+  rainGain=ctx.createGain();rainGain.gain.value=0
+  air.connect(rain).connect(rainGain).connect(master)
   hum=ctx.createGain();hum.gain.value=.055
   air.connect(filter).connect(hum).connect(master);air.start()
 }
-export function sound(type,vol=1,now=ctx?.currentTime){
+function covered(p){
+  return nearbyWalls(p.x,p.z).some(b=>b.base>p.y+1.45&&b.base<p.y+6&&Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2)
+}
+export function acoustics(p,yaw,src){
+  const dx=src.x-p.x,dz=src.z-p.z,dy=(src.y??p.y)-p.y
+  const range=Math.hypot(dx,dy,dz)
+  const pan=(dz*Math.sin(yaw)-dx*Math.cos(yaw))/Math.max(1,range)
+  const block=range>1&&traceWall({x:p.x,y:p.y+1.28,z:p.z},{x:dx,y:dy,z:dz})<.97
+  const room=covered(p)
+  return {pan,range,block,room,level:(block?.37:1)/(1+range*.035)}
+}
+export function spatial(type,vol,p,yaw,src,now,voice){
   if(!ctx||vol<.008)return
+  const mix=acoustics(p,yaw,src)
+  sound(type,vol*mix.level,now,mix,voice)
+}
+export function environment(p,t){
+  if(!ctx||t>=lastOutdoor&&t-lastOutdoor<.45)return
+  lastOutdoor=t
+  const now=ctx.currentTime,zone=district(p.x,p.z),clock=cityTime(t),inside=covered(p)
+  const river=zone.includes('河')||zone.includes('港')
+  const hz=river?490:zone.includes('信義')?212:zone.includes('大稻埕')?345:285
+  airFilter.frequency.setTargetAtTime(hz,now,.45)
+  hum.gain.setTargetAtTime((inside?.015:river?.078:.058)*(1-clock.night*.28),now,.5)
+  rainGain.gain.setTargetAtTime(clock.rain*(inside?.009:.043),now,.38)
+}
+export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
+  if(!ctx||vol<.008)return
+  let out=master
+  if(mix){
+    const pan=ctx.createStereoPanner()
+    pan.pan.value=mix.pan
+    const low=ctx.createBiquadFilter()
+    low.frequency.value=mix.block?840:Math.max(2200,15200-270*mix.range)
+    low.connect(pan).connect(master)
+    if(mix.room){
+      const echo=ctx.createDelay(.1),gain=ctx.createGain()
+      echo.delayTime.value=.042;gain.gain.value=.18
+      pan.connect(echo).connect(gain).connect(master)
+    }
+    out=low
+  }
   function note(a,b,d,t,level,delay=0){
     const node=t==='noise'?ctx.createBufferSource():ctx.createOscillator()
     const gain=ctx.createGain(),start=now+delay
@@ -36,9 +83,20 @@ export function sound(type,vol=1,now=ctx?.currentTime){
       node.type=t;node.frequency.setValueAtTime(a,start);node.frequency.exponentialRampToValueAtTime(b,start+d);node.connect(gain)
     }
     gain.gain.setValueAtTime(level*vol,start);gain.gain.exponentialRampToValueAtTime(.0001,start+d)
-    gain.connect(master);node.start(start);node.stop(start+d)
+    gain.connect(out);node.start(start);node.stop(start+d)
   }
   switch(type){
+    case 'jam':note(2190,173,.4,'sawtooth',.09);note(7800,0,.29,'noise',.24);break
+    case 'threat':note(1080,1290,.12,'sine',.34);note(1210,1460,.11,'sine',.27,.16);break
+    case 'horn':note(342,330,.38,'sawtooth',.12);note(423,418,.32,'square',.055);break
+    case 'greet':case 'thanks':case 'panic':case 'chat':case 'relief':case 'warn':{
+      const base=194+voice*37
+      const pitch={greet:1.7,thanks:1.22,panic:2.7,chat:1.4,relief:.78,warn:.58}[type]
+      note(base,base*pitch,.19,'triangle',.32)
+      note(base*1.42,base*pitch*.95,.24,'sine',.22,.14)
+      if(type==='thanks'||type==='panic')note(base,base*pitch*1.1,.17,'triangle',.24,.31)
+      break
+    }
     case 'pistol':note(6800,0,.21,'noise',.58);note(167,39,.26,'triangle',.58);note(2100,0,.15,'noise',.14,.059);break
     case 'smg':note(4200,0,.11,'noise',.49);note(190,45,.14,'triangle',.42);break
     case 'shotgun':note(3100,0,.38,'noise',.82);note(125,22,.45,'sine',.85);note(7000,0,.12,'noise',.28,.29);break
@@ -111,6 +169,7 @@ export function sound(type,vol=1,now=ctx?.currentTime){
 let siren=0,skid=0,rpm=0,driving=false,rotor=0
 export function ambience(v,t,brake,police,now=ctx?.currentTime){
   if(!ctx)return
+  if(!t)rainGain.gain.setTargetAtTime(0,now,.06)
   if(!!v!==driving){
     driving=!!v
     throttle.gain.setTargetAtTime(driving?.16:0,now,.07)

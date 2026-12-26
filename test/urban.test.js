@@ -1,0 +1,197 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {PerspectiveCamera,Vector3} from 'three'
+import {World} from '../sim.js'
+import {airBounds,bounds,docks,water,marinas,expressRoads,venues} from '../public/map.js'
+import {signalAt,businessOpen,cityTime,vendors} from '../public/urban.js'
+import {navigate,parkedCraft,boundaryGuide} from '../public/flight.js'
+import {blockedByWall} from '../public/driving.js'
+import {craftStats,vehicleStats,moveBody,traceWall} from '../public/rules.js'
+import {delta,unpack,stepSeconds as dt} from '../public/sync.js'
+import {followCamera} from '../public/camera.js'
+
+const clear={z:1,jump:true}
+const noop=()=>true
+const unexpected=s=>assert.fail('Unexpected impact, speed '+s)
+
+test('all departures have a clear corridor, a warning, then a rate-limited automatic return on cruise and boost',()=>{
+  for(const dock of docks)for(const sprint of [false,true]){
+    const v=parkedCraft(dock,0),stat=craftStats[v.kind]
+    const input=v.kind==='boat'?{z:1,sprint}:{...clear,sprint}
+    let warning=0,turned=0,released=false,first=-1
+    for(let i=0;i<30*(v.kind==='boat'?78:42);i++){
+      const prev=v.yaw
+      navigate(v,input,dt,[v],unexpected,noop)
+      const guide=boundaryGuide(v)
+      if(guide&&!turned&&!guide.turning)warning++
+      if(guide?.turning){
+        turned++
+        if(first===-1)first=i*dt
+      }else if(turned)released=true
+      assert.ok(Math.abs(Math.atan2(Math.sin(v.yaw-prev),Math.cos(v.yaw-prev)))<=2.251*dt)
+      assert.ok(v.y+stat.height<=airBounds.maxY)
+      assert.ok(v.x>=airBounds.minX&&v.x<=airBounds.maxX&&v.z>=airBounds.minZ&&v.z<=airBounds.maxZ)
+      if(v.kind==='boat'){
+        const c=water[0]
+        assert.equal(v.y,c.y)
+        assert.ok(Math.abs(v.x-c.x)<c.w/2&&Math.abs(v.z-c.z)<c.d/2)
+      }
+      if(i>150)assert.ok(v.speed>12,v.kind+' stalled on a turn')
+    }
+    assert.ok(warning>30&&first>=10&&released,v.kind+' '+JSON.stringify({warning,first,released}))
+  }
+})
+
+test('short edge corrections are harmless, bridge piers and terminal walls still stop a moving craft',()=>{
+  for(const kind of ['heli','jet','hoverbike','boat']){
+    const v=parkedCraft(docks.find(d=>d.kind===kind),0)
+    const boat=kind==='boat'
+    const limit=boat?water[0].z+water[0].d/2:airBounds.maxZ
+    Object.assign(v,{yaw:0,z:limit-craftStats[kind].d/2-.001,speed:15,y:boat?v.y:56})
+    for(let j=0;j<20;j++)navigate(v,{z:0},dt,[v],unexpected,noop)
+    assert.ok(v.z<limit)
+  }
+  for(const [kind,x,z,y] of [['boat',-109.3,-36,-.52],['heli',-29,96,1]]){
+    const v=parkedCraft({kind,x,z,y,yaw:0},0)
+    v.speed=16
+    let impact=0
+    for(let i=0;i<30;i++)navigate(v,{z:1},dt,[v],s=>{impact=Math.max(impact,s)},noop)
+    assert.ok(impact>=12,kind)
+  }
+})
+
+test('two independent decoders agree on the turn and pilot disconnect at the edge, with narrow chase framing',()=>{
+  const w=new World(),p=w.add('pilot','飛行員'),v=w.craft.find(v=>v.kind==='jet')
+  Object.assign(p,{x:-78,z:139})
+  w.act(p.id,'enter')
+  assert.equal(v.seats[0],p.id)
+  // Start near the approach warning to isolate replication from cruise time.
+  Object.assign(v,{x:airBounds.maxX-112,y:80,z:144,speed:44,grounded:false})
+  const peers=[{},{}],camera=new PerspectiveCamera(72,390/844,.035,330)
+  const chase=followCamera(camera)
+  let prior
+  function sync(){
+    const frame=structuredClone(w.snapshot())
+    const wire=JSON.stringify({...delta(frame,prior),full:!prior})
+    prior=unpack({...frame,full:true},{})
+    for(const client of peers){
+      unpack(JSON.parse(wire),client)
+      const craft=client.craft.get(v.id)
+      assert.deepEqual(craft,frame.craft.find(c=>c.id===v.id))
+      assert.equal(craft.hp,craftStats.jet.hp)
+      assert.equal(!!client.players.get(p.id),!!v.seats[0])
+    }
+    assert.ok(!frame.events.some(e=>e.type==='crash'&&e.id===v.id))
+  }
+  sync()
+  let seen=false
+  for(let n=0;n<48;n++){
+    w.input(p.id,clear)
+    w.step(dt)
+    if(n%2===1)sync()
+    const {craft,vehicles}=peers[0]
+    if(!boundaryGuide(craft.get(v.id))?.turning)continue
+    seen=true
+    const anchor=craft.get(v.id)
+    const rig=chase(p,p,{yaw:anchor.yaw,pitch:-.2},vehicles,dt,craft)
+    assert.ok(rig.range>12)
+    camera.updateMatrixWorld()
+    const pos=new Vector3(anchor.x,anchor.y+1,anchor.z).project(camera)
+    assert.ok(Math.abs(pos.x)<.88&&Math.abs(pos.y)<.88&&Math.abs(pos.z)<=1)
+  }
+  assert.ok(seen)
+  const saved=w.disconnect(p.id)
+  w.step(dt)
+  sync()
+  assert.equal(saved.vehicle,null)
+  assert.equal(v.assist,null)
+  assert.ok(w.restore(saved))
+  assert.ok(w.free(saved,{...saved}))
+})
+
+test('each marked quay allows a low-speed approach, disembarkation, boarding and walking back onto the river road',()=>{
+  for(const m of marinas){
+    const w=new World(),p=w.add('p','船長'),v=w.craft.find(v=>v.kind==='boat')
+    Object.assign(p,{x:-105.1,z:-7})
+    w.act(p.id,'enter')
+    Object.assign(v,{x:-110.17,z:m.z,yaw:0,speed:2.6})
+    for(let i=0;i<16;i++){
+      w.input('p',{brake:true})
+      w.step(dt)
+    }
+    assert.equal(v.speed,0)
+    w.act('p','enter')
+    assert.equal(p.vehicle,null)
+    assert.ok(Math.hypot(p.x-m.x,p.z-m.z)<1)
+    const walk={...p}
+    for(let i=0;i<90;i++)assert.ok(moveBody(walk,.1,0,.34))
+    assert.ok(Math.abs(walk.x+96)<.2)
+    for(let j=0;j<16;j++)w.step(dt)
+    w.act('p','enter')
+    assert.equal(v.seats[0],p.id)
+  }
+})
+
+test('every express lane is clear for a sedan and all new halls are traversable both ways with physical cover',()=>{
+  let length=0
+  for(const {x1,x2,z1,z2} of expressRoads){
+    const across=x1!==x2,n=x2-x1+z2-z1
+    length+=n
+    for(const lane of [-3.4,0,3.4])for(let i=0;i<=n;i++){
+      const x=x1+(across?i:lane),z=z1+(across?lane:i)
+      assert.equal(blockedByWall({x,y:0,z,yaw:across?Math.PI/2:0},vehicleStats.sedan,null,bounds),null)
+    }
+  }
+  assert.ok(length>=4400)
+  for(const v of venues){
+    const p={x:v.door.x,y:0,z:v.door.z+2}
+    for(const d of [-1,1])for(let i=0;i<200;i++)assert.ok(moveBody(p,0,d*.1,.34))
+    for(const obj of v.fixtures){
+      assert.ok(!moveBody({x:obj.x,y:0,z:obj.z},0,0,.34))
+    }
+    const origin={x:v.x,y:1.68,z:v.z}
+    assert.ok(traceWall(origin,{x:1,y:0,z:0})<10)
+    assert.ok(traceWall(origin,{x:0,y:0,z:1})>10)
+  }
+})
+
+test('street vendors have free approaches and physical counters, and store business hours stop an ongoing robbery',()=>{
+  for(const v of vendors){
+    for(const z of [v.z,v.z-v.side*1.1,v.customerZ])assert.ok(moveBody({x:v.x,y:0,z},0,0,.46),v.id)
+    assert.ok(!moveBody({x:v.x,z:v.counter.z,y:0},0,0,.34))
+    assert.ok(businessOpen(v.id,0))
+  }
+  const w=new World(),p=w.add('p','甲'),s=w.shops.find(s=>s.id==='wharf')
+  Object.assign(p,{x:s.x,z:s.z+1.82})
+  assert.ok(w.atShop(p,s))
+  s.robber=p.id
+  s.progress=.45
+  w.time=60
+  w.shopStep(s,dt)
+  assert.ok(s.closed&&s.paused&&!w.atShop(p,s))
+  assert.equal(s.robber,null)
+  assert.equal(s.progress,0)
+  w.time=300
+  w.shopStep(s,dt)
+  assert.ok(!s.closed&&!s.paused&&w.atShop(p,s))
+  for(const id of ['ximen','forge'])for(let t=0;t<720;t+=30)assert.ok(businessOpen(id,t))
+})
+
+test('one shared city clock drives green, amber and pedestrian phases, rain, mist and daylight',()=>{
+  const at=t=>signalAt(t,0,0)
+  assert.equal(at(0).x,'green')
+  assert.equal(at(7.5).x,'yellow')
+  assert.equal(at(9.1).z,'green')
+  assert.equal(at(16.6).z,'yellow')
+  assert.equal(at(18.2).walk,true)
+  for(let i=0;i<774;i++){
+    const phase=at(i/30)
+    assert.equal([phase.walk,phase.x!=='red',phase.z!=='red'].filter(Boolean).length,1)
+    assert.ok(phase.remaining>0)
+  }
+  assert.equal(cityTime(0).label,'20:00')
+  assert.equal(cityTime(120).label,'00:00')
+  assert.equal(cityTime(480).night,0)
+  assert.equal(cityTime(54).weather,'陣雨')
+  assert.ok(cityTime(132).mist>.95)
+})

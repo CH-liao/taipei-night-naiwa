@@ -30,7 +30,7 @@ export function prediction(pos){
     last=now
     const target={x:p.x,y:p.y,z:p.z,id:p.id,airborne:!!p.airborne,vy:p.vy??0,crouch:!!p.crouch}
     blocked=vertical=null
-    if(reset||!p.hp||p.vehicle||Math.hypot(pos.x-p.x,pos.z-p.z)>3.6){
+    if(reset||!p.hp||p.vehicle||p.bail||Math.hypot(pos.x-p.x,pos.z-p.z)>3.6){
       Object.assign(pos,target)
       dx=dz=press=pending=0;sent.length=0
       return
@@ -56,7 +56,7 @@ export function prediction(pos){
       !!blocked.crouch===!!c.crouch&&!c.jump&&!pos.airborne?{...c,x:0,z:0}:c
   }
   function frame(dt,c,p,state,now){
-    if(!p.hp||p.vehicle||!pos.id)return
+    if(!p.hp||p.vehicle||p.bail||!pos.id)return
     const active=now-last<300&&p.action!=='dodge'&&p.action!=='hurt'
     const jump=active&&(press||c.jump&&!held)&&!p.airborne&&!pos.airborne&&p.stamina>=jumpCost
     if(jump)pending=press

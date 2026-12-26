@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
+import { createServer, get } from 'node:http'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket from 'ws'
@@ -35,9 +35,14 @@ async function setup(t,personal=false) {
     t.after(() => { for (const c of clients) c.ws.terminate() })
 
     connect.cookie=async()=>{
-      const res=await fetch(url)
-      await res.arrayBuffer()
-      const raw=res.headers.get('set-cookie')
+      // Windows may allocate an ephemeral localhost port blocked by the Fetch API.
+      const raw=process.env.GAME_URL?await fetch(url).then(async res=>{
+        await res.arrayBuffer()
+        return res.headers.get('set-cookie')
+      }):await new Promise((resolve,reject)=>get(url,res=>{
+        res.resume()
+        resolve(res.headers['set-cookie'][0])
+      }).on('error',reject))
       assert.ok(raw?.includes('HttpOnly')&&raw.includes('SameSite=Lax'))
       return raw.split(';')[0]
     }
@@ -179,8 +184,8 @@ test('WS · sustained gunfire triggers a shared patrol response, excludes observ
     const connect = await setup(t)
     const first = await connect('觀察甲')
     assert.ok(first.private && first.code)
-    const second = await connect('觀察乙', first.code)
     const shooter = await connect('射手', first.code)
+    const second = await connect('觀察乙', first.code)
     const observers = [first, second], peers = [...observers, shooter]
     for (const c of peers) assert.equal(c.error, undefined)
     await waitFor('three players in one room', () => peers.every(c => c.online.length === 3))
@@ -188,14 +193,10 @@ test('WS · sustained gunfire triggers a shared patrol response, excludes observ
     const shop = shooter.state.shops.get('forge')
     const dealer = c => c.state.npcs.get(shop.clerk)
 
-    // Wait for each sprint to finish on the server, independently of network latency.
-    async function sprint(seq, yaw) {
-      shooter.send({ type: 'input', seq, yaw, x: Math.sin(yaw), z: Math.cos(yaw), sprint: true })
-      await waitFor('movement acknowledged', () => actor(shooter).ack === seq && !actor(shooter).speed)
-    }
-    await sprint(1, Math.PI / 2)
     const p = actor(shooter)
-    await sprint(2, Math.atan2(shop.x - p.x, shop.z - p.z))
+    await hold(shooter,'approach the armoury',()=>({x:1,z:(-7.4-p.z)/2,sprint:p.x<27}),()=>p.x>30.15)
+    await hold(shooter,'reach the dealer',()=>({x:(31-p.x)/1.5,z:-1}),()=>p.z<-12)
+    shooter.send({type:'input'})
     const money = p.money
     shooter.send({ type: 'act', action: 'buy', value: 3 })
     await waitFor('SMG purchased at counter', () => peers.every(c => actor(c).weapon === 3 && actor(c).money < money))
@@ -262,6 +263,37 @@ test('WS · shared store progress and reward, PvP, same-room player respawn', as
   }
   await waitFor('same player respawned', () => peers.every(c => target(c).hp === 100 && target(c).protect > 0))
   for (const c of peers) c.send({ type: 'quit' })
+})
+
+test('WS · owner controls, team membership, shared pins, checkpoints, reconnect and cross-room progress',async t=>{
+  const connect=await setup(t,true),cookie=await connect.cookie()
+  const a=await connect('領隊',null,null,cookie),b=await connect('同行',a.code)
+  const act=(c,action,value)=>c.send({type:'act',action,value})
+  act(b,'lockRoom',true)
+  act(a,'transfer',b.id)
+  await waitFor('host transfer',()=>a.host===b.id&&b.host===b.id)
+  act(b,'lockRoom',true)
+  const both=fn=>[a,b].every(c=>fn(c.state.players.get(a.id),c.state.players.get(b.id)))
+  act(b,'squad',true);act(a,'squad',true)
+  act(a,'pin',{x:24,z:-61})
+  await waitFor('party and marker',()=>both((x,y)=>x.team&&x.team===y?.team&&x.pin?.x===24))
+  const denied=await connect('候補',a.code)
+  assert.match(denied.error,/暫停/)
+  act(a,'job',0)
+  await waitFor('shared step',()=>both(x=>x.job?.index===1))
+  act(b,'job',0)
+  await waitFor('shared deadline',()=>both((x,y)=>x.job.until===y.job?.until))
+  a.ws.close()
+  await waitFor('member offline',()=>!b.state.players.has(a.id))
+  const r=await connect('重連',a.code,a.resume,cookie)
+  const p=r.state.players.get(r.id)
+  assert.equal(p.team,'crew');assert.equal(p.job.index,1)
+  r.send({type:'quit'})
+  await waitFor('deposit',()=>r.left)
+  const fresh=await connect('跨房',null,null,cookie)
+  assert.equal(fresh.state.players.get(fresh.id).job.index,1)
+  assert.ok(!fresh.state.players.get(fresh.id).team)
+  for(const c of [fresh,b])c.send({type:'quit'})
 })
 
 test('WS · walk into the showroom, pay once, deliver to both clients and preserve title on reconnect',async t=>{
@@ -627,6 +659,7 @@ test('WS · browser identities, concurrent tab, throw, shop, stale receipt, disc
   assert.equal(count(b),2)
   await hold(a,'arms counter',()=>({x:(31-p(a).x)/2,z:p(a).x>29?-1:0}),()=>p(a).z<-11.7)
   a.send({type:'input'})
+  await waitFor('clerk back from cover',()=>peers.every(c=>!c.state.shops.get('forge').paused),9500)
   a.send({type:'act',action:'buy',value:8})
   await waitFor('paid stack',()=>peers.every(c=>count(c)===5&&p(c).money===840))
   const quit=async c=>{c.send({type:'quit'});await waitFor('quit ack',()=>c.left)}

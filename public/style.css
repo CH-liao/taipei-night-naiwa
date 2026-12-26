@@ -117,12 +117,35 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #direction{top:50%;left:50%;width:160px;height:160px;margin:-80px;border-top:5px solid #ff6249;border-radius:100%;opacity:0}
 #stats{top:max(10%,64px);left:3%;color:#9effde;background:#0a1021de;font-size:12px;padding:7px;pointer-events:none}
 #map{width:100%}
+dialog:has(#map){width:min(94vw,76vh,760px)}
+#hud:has(#stats:not([hidden]):not(:empty)) #clock{display:none}
 .tag{position:absolute;transform:translate(-50%,-100%);background:#0a1026a6;color:#fffbec;border-radius:4px;padding:2px 8px;font-size:12px;white-space:nowrap}
 @media(max-width:720px){
 .start{margin-left:6%;width:min(88%,345px)}.title{gap:12px}h1{font-size:clamp(42px,12vw,77px)}.brand span,.location small,#count{display:none}.subtitle{font-size:11px;letter-spacing:.06em}.subtitle b{font-size:15px}
 #menu{background:linear-gradient(90deg,#040819e0,#0408199e 39%,#04081911 72%),linear-gradient(0deg,#0408198f,transparent 35%)}.entry{width:min(85vw,315px)}
 #top{gap:6px}#money{font-size:18px}#wanted{font-size:15px}#kit{font-size:14px}#prompt{bottom:28%}
 }
+#clock,#routeBar,#alert{position:absolute;left:3%;top:calc(4% + 49px);font-size:12px;font-weight:600;letter-spacing:.03em;background:#0b142acc;border-radius:6px;padding:6px 9px}
+#clock{color:#b8ede3}
+#routeBar{display:flex;align-items:center;top:calc(4% + 84px);color:#ffdb80;max-width:49%;font-size:14px}
+#beacon{position:absolute;width:19px;height:19px;transform:translate(-50%,-50%) rotate(45deg);background:#ffbf365e;border:3px solid #ffdc67;box-shadow:0 0 0 1px #35200b,0 0 16px #ffa900b5}
+#arrow{display:inline-block;margin-right:11px;font:700 21px/1 Arial;color:var(--mint)}
+#alert{left:50%;top:23%;transform:translateX(-50%);color:#fff;background:#922f3ef2;font-size:14px}
+#alert:empty,#routeBar:has(#journey:empty),#hud:has(#down:not([hidden])) :is(#routeBar,#clock,#alert){display:none}
+.tag.mate{color:#64ffdd;border:1px solid #4ee4ce}.mate:before{content:'◆ '}
+.boardTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.boardTabs button{padding:10px 3px;font-size:13px;min-height:40px}
+.boardTabs [aria-pressed=true]{background:#274e55;color:var(--mint);border:1px solid #3eaca3}
+#board{display:grid;gap:9px;font-size:14px}#board p{line-height:1.65;margin:0 0 3px}
+#board .task{display:block;text-align:left;padding:12px 15px;font-size:15px;color:#f6f9ff;height:auto;background:#1e2c46;line-height:1.55}
+#board .task:not(:disabled):hover{background:#264a59;color:var(--mint)}
+#board small{display:block;margin-top:3px;color:#aec9db;font-size:12px;font-weight:400}
+#board .current,#pinLabel{color:var(--mint)}
+#map{cursor:crosshair;border-radius:9px}
+@media(max-width:760px){#clock{top:calc(4% + 42px);font-size:10px}#routeBar{top:calc(4% + 83px);font-size:11px}#alert{top:30%;font-size:12px}
+#prompt.riding{top:auto;bottom:1%;max-width:92vw;font-size:11px}#kit,#radar{bottom:8%}}
+#focusHint{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);font-size:13px;font-weight:600;white-space:nowrap;color:#fff;background:#112039e8;border-radius:6px;padding:7px 10px}
+#focusHint:empty,#hud:has(#down:not([hidden])) #focusHint,#hud:has(#loadout:not([hidden])) #focusHint{display:none}
+@media(max-width:760px){#focusHint{bottom:21%;font-size:12px}}
 #targeting,#lockOn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
 #targeting i{display:block;width:44px;height:44px;border:1px dashed #e5faffbd;border-radius:50%;background:radial-gradient(circle,#fff 0 2px,transparent 3px)}
 #targeting span{white-space:nowrap;position:absolute;left:50%;top:58px;transform:translateX(-50%);font-size:14px;padding:5px 11px;border-radius:6px;background:#0b112590;color:var(--mint)}
@@ -131,7 +154,7 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #kit small{font-size:13px;color:var(--mint)}
 #prompt{max-width:min(92vw,600px);text-align:center}
 #prompt.riding{bottom:3%;font-size:13px;padding:7px 10px;width:max-content}
-@media(max-width:760px){#prompt.riding{top:12%;bottom:auto;font-size:12px}}
+@media(max-width:760px){#prompt.riding{top:auto;bottom:1%;font-size:11px}}
 
 .balance{display:flex;justify-content:space-between;align-items:center;font-size:14px}
 .balance b{font:bold 20px Consolas,monospace;color:var(--mint)}

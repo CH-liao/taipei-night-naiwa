@@ -99,6 +99,8 @@ for (const k of [0, 1]) test('close range hit, fright and escape with ' + weapon
   w.input('p', { yaw: -Math.PI / 2, fire: true })
   advance(w)
   w.input('p', {})
+  assert.equal(n.hp, 100)
+  advance(w, k ? 4 : 3)
   assert.equal(n.hp, 100 - weapons[k].damage)
   assert.ok(p.wanted)
   advance(w, 10)
@@ -216,7 +218,7 @@ test('a seated driver is vulnerable through the open side and evacuates the vehi
   p.x = driver.x
   p.z = driver.z + 1.2
   w.input('p', { fire: true, yaw: Math.PI })
-  advance(w)
+  advance(w, 4)
   w.input('p', {})
   assert.equal(driver.hp, 81)
   assert.equal(driver.action, 'hurt')
@@ -294,7 +296,7 @@ test('a lone assault on SWAT and accumulated minor offences cannot dispatch poli
   Object.assign(n, { x: 20, z: -8.2, yaw: Math.PI })
   Object.assign(p, { x: 20, z: -9.5 })
   w.input('p', { fire: true, yaw: 0 })
-  advance(w)
+  advance(w, 4)
   w.input('p', {})
   assert.equal(n.action, 'hurt')
   assert.equal(p.wanted, 2)
@@ -428,9 +430,9 @@ test('prediction ignores the same player by id and matches the server at actor a
 
 test('wet street boundary rebounds head-on, only a severe lateral trip ejects crew and allows nearby driver reset', () => {
   const w = new World(), p = w.add('p', '甲'), b = w.add('b', '乙'), v = w.vehicles[0]
-  Object.assign(v, { x: 78, z: -96, yaw: Math.PI / 2 })
+  Object.assign(v, { x: bounds.maxX - 28, z: -96, yaw: Math.PI / 2 })
   for (const a of [p, b]) {
-    Object.assign(a, { x: 78, z: -94 })
+    Object.assign(a, { x: v.x, z: -94 })
     w.act(a.id, 'enter')
   }
   let rebound = false
@@ -440,11 +442,11 @@ test('wet street boundary rebounds head-on, only a severe lateral trip ejects cr
     assert.ok(v.x <= bounds.maxX - 2.25)
     if (v.speed < -3) rebound = true
   }
-  assert.ok(rebound && v.x > 100)
+  assert.ok(rebound && v.x > bounds.maxX - 6)
   assert.equal(v.roll, 0)
   assert.deepEqual(v.seats, [p.id, b.id])
   assert.ok(w.events.some(e => e.type === 'crash' && e.face === 'front' && e.speed > 20))
-  Object.assign(v, { x: 104.7, yaw: 0, speed: 4, lateral: 23 })
+  Object.assign(v, { x: bounds.maxX - 1.3, yaw: 0, speed: 4, lateral: 23 })
   w.input('p', {})
   advance(w, 35)
   assert.ok(w.events.some(e => e.type === 'crash' && e.face === 'side' && e.speed > 20))

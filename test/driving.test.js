@@ -128,7 +128,9 @@ test('full throttle against a thin pillar never penetrates, reversing gets clear
   close(crashes[0].speed, specs.apex.speed)
   assert.ok(crashes[1].speed > 5 && crashes[1].speed < 10)
   assert.equal(p.vehicle, v.id)
-  for (let i = 0; i < 24; i++) {
+  // A crushed engine bay still lets the driver reverse out under reduced power.
+  assert.equal(v.damage.front, 1)
+  for (let i = 0; i < 30; i++) {
     w.input(p.id, { z: -1 })
     w.step(dt)
   }

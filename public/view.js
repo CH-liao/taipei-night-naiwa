@@ -4,7 +4,7 @@ import {makeCar,warmCar,makeBolt} from './cars.js'
 import {makeFrog,warmFrogs} from './frog.js'
 import {person,objectModel} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
-import {sound} from './sfx.js'
+import {sound,spatial} from './sfx.js'
 import {shotCue,reaction,swingAge,recoilMotion} from './feedback.js'
 import {tracks} from './tracks.js'
 import {seatPose,vehiclePose,traceWall,vehicleStats,craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
@@ -36,7 +36,7 @@ function shadow(width,depth,item){
   obj.scale.set(width,depth,1)
   return obj
 }
-const roles={ped:'奶蛙路人',clerk:'便利店員',dealer:'軍需店員',cop:'巡警',swat:'特勤',driver:'駕駛',rider:'騎士',passenger:'乘客'}
+const roles={vendor:'奶蛙攤販',ped:'奶蛙路人',clerk:'便利店員',dealer:'軍需店員',cop:'巡警',swat:'特勤',driver:'駕駛',rider:'騎士',passenger:'乘客'}
 export const label=a=>a?.name||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
 const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
 
@@ -157,6 +157,7 @@ export function createView(canvas,options){
     })
   }
   const track={craft:poseTrack(),projectiles:poseTrack(),vehicles:poseTrack(),players:poseTrack(),npcs:poseTrack()}
+  const waypoint=document.querySelector('#beacon')
   const follow=followCamera(camera),reticle=document.querySelector('#reticle')
   const bracket=document.querySelector('#lockOn'),mark=vec()
   const target=document.querySelector('#target'),stats=document.querySelector('#stats')
@@ -355,6 +356,16 @@ export function createView(canvas,options){
       }
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+      if(waypoint){
+        const pin=view.pin
+        if(pin)mark.set(pin.x,pin.mode==='air'?24:2.45,pin.z).project(camera)
+        const visible=!!(pin&&me.hp&&!aim&&abs(mark.x)<.94&&abs(mark.y)<.9&&mark.z<1&&mark.z>0)
+        if(waypoint.hidden===visible)waypoint.hidden=!visible
+        if(visible){
+          waypoint.style.left=(1+mark.x)*50+'%'
+          waypoint.style.top=(1-mark.y)*50+'%'
+        }
+      }
       if(bracket){
         const id=mount?.target
         const subject=id&&(cars.get(id)??craft.get(id)??state.npcs.get(id)??state.players.get(id))
@@ -396,7 +407,7 @@ export function createView(canvas,options){
           if(a.role&&heard.get(a.id)!==a.action){
             if(heard.has(a.id)&&reaction[a.action]){
               const d=hypot(a.x-camera.position.x,a.z-camera.position.z)
-              if(d<10)sound(reaction[a.action],.75-d*.068,view.audioTime)
+              if(d<10&&reaction[a.action]!=='scared')spatial(reaction[a.action],.75-d*.068,me,view.yaw,a,view.audioTime)
             }
             heard.set(a.id,a.action)
           }
@@ -433,6 +444,7 @@ export function createView(canvas,options){
             if(a.roll)m.position.y=a.y+rollLift(a)
           }
           if(tag){
+            tag.classList.toggle('mate',!!me.team&&me.team===a.team)
             let hidden=true
             if(!self&&dist<26&&!a.vehicle&&a.hp){
               const above=m.position.clone().add(vec(0,a.crouch?1.55:2,0))
@@ -508,7 +520,7 @@ export function createView(canvas,options){
     if(beams.visible){
       beams.instanceMatrix.needsUpdate=beams.instanceColor.needsUpdate=true
     }
-    animateCity(t,camera,me?state:undefined)
+    animateCity(t,camera,me?state:undefined,me&&Number.isFinite(view.tick)?view.tick/30:0)
     // Upload upcoming assets below the city during the existing lobby pass.
     // Compiling shaders alone leaves vertex buffers and textures cold on first use.
     for(const upload of uploads){

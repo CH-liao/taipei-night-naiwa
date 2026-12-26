@@ -1,5 +1,8 @@
 import * as T from 'three'
-import { roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse } from './map.js'
+import { roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues } from './map.js'
+import { cityTime, signalAt, businessOpen } from './urban.js'
+import { buildRoads, shopLights, statusLamps } from './districts.js'
+import { climate, visibility, beacons } from './weather.js'
 import { frontages } from './frontages.js'
 import { streetlights } from './streetlights.js'
 import { showroom, showroomLabels } from './showroom.js'
@@ -420,15 +423,25 @@ export function buildCity(scene, renderer) {
   key.position.set(6, 10, 5)
   const rim = new T.DirectionalLight(0xa9d1f0, 1.38)
   rim.position.set(-4, 3, -7)
-  scene.add(key, rim, new T.HemisphereLight(0xe3eeff, 0x90867f, 1.34))
+  const ambient=new T.HemisphereLight(0xe3eeff, 0x90867f, 1.34)
+  scene.add(key, rim, ambient)
   // Two real light sources follow the nearest open shop. Intensity reaches
   // zero before we can switch stores, preventing any visible light jumps.
   const inside=new T.PointLight(0xfff4da,0,9)
   const outside=new T.PointLight(0xffe3ba,0,10)
   scene.add(inside,outside)
-  function shopLighting({position}) {
+  function shopLighting({position},seconds) {
     let nearest=20,dealer=false
+    for(const {x,z} of venues){
+      const d=Math.hypot(position.x-x,position.z-z,position.y-2)
+      if(d>=nearest)continue
+      nearest=d
+      inside.position.set(x-4.1,4.37,z)
+      outside.position.set(x+4.1,4.37,z)
+      inside.color.setHex(0xfff1d7)
+    }
     for(const shop of shops){
+      if(!businessOpen(shop.id,seconds))continue
       const d=Math.hypot(position.x-shop.x,position.z-shop.z,position.y-2)
       if(d>=nearest)continue
       nearest=d
@@ -537,12 +550,12 @@ export function buildCity(scene, renderer) {
 
   const bank=[]
   function skyline(x, z, w, d, h, tint) {
-    if(x===-158)bank.push({z,h})
+    if(x===-218)bank.push({z,h})
     const variant=Math.floor(h*1.3)%5
     box(tint, x, h/2, z, w, h, d)
     const accent = [0xc0cece,0xa14840,0xbd9266,0x517580][Math.floor(h)%4]
     if (h > 20) {
-      const front = z===-120||z===178
+      const front = Math.abs(z)>Math.abs(x)
       const px = x - (front ? 0 : Math.sign(x)*w/2)
       const pz = z - (front ? Math.sign(z)*d/2 : 0)
       if(variant===0||variant===2)bulb(accent, x, h, z, w+.2, .11, d+.2)
@@ -571,12 +584,7 @@ export function buildCity(scene, renderer) {
       }
     }
   }
-  for (let i = -9; i <= 9; i++) {
-    for (const side of [-1, 1]) {
-      if (side === 1 || Math.abs(i) > 1) skyline(i * 13, side===1?178:-120, 12, 13, 8 + random() * 30, 0x252746)
-      skyline(side === -1 ? -158 : 119, i * 13, 13, 12, 7 + random() * (side === 1 ? 47 : 16), 0x1d2542)
-    }
-  }
+  for(const {x,z,w,d,h} of outskirts)skyline(x,z,w,d,h,z< -130?0x453f3b:x>150?0x394146:h>20?0x233549:0x313b42)
   // Eight flared, illuminated sections with a stepped crown.
   const tower = batch(new T.CylinderGeometry(8.7, 7.2, 5, 4), diffuse)
   skyline(5, -116, 15, 15, 13, 0x124461)
@@ -956,18 +964,19 @@ export function buildCity(scene, renderer) {
       for(const dir of [-1,1])panel(offset,4.57,pz+dir*.046,1.75,.581,dir>0?0:PI,1408+address*160,1664,160,58)
       box(0x191c2a, px-3.2*side, 4.85, pz, 1.12, .43, .37)
       box(0x3a4140,px-3.2*side,4.935,pz-side*.191,.84,.063,.032)
-      for (const dir of [1,-1]) {
-        const color = dir > 0 ? 0x40ffb0 : coral
-        const sx = px - 3.2*side + dir*.31
-        signals.push({x:sx,z:pz+side*.22,dir})
-        disk(0x20293d,sx,4.85,pz+side*.17,.35,.182,.35,0,quarter)
-        bloom(color, sx, 4.85, pz+.25*side, 1.8, 1.7, 1, side === 1 ? 0 : PI)
-      }
+      const qz=z-side*6.85
+      disk(0x646760,px,2.52,qz,.13,5.04,.13)
+      box(0x636765,px,4.94,qz+1.65*side,.1,.1,3.3)
+      box(0x191c2a,px,4.85,qz+3.2*side,.37,.43,1.12)
+      box(0x191c2a,px,2.6,pz,.4,.58,.4)
+      // One red/amber/green head per incoming lane, plus a pedestrian
+      // indicator at eye level for the all-red interval.
+      signals.push({x,z,side,px,pz,qz})
     }
     if (z < 96) asphalt(0xffffff, x, -.009, z+24, 13, 35, 1, 0, -quarter)
     if (x < 96) asphalt(0xffffff, x+24, -.009, z, 13, 35, 1, quarter, -quarter)
   }
-  const lamps = new T.InstancedMesh(new T.SphereGeometry(.5, 6, 5), lit, signals.length / 2)
+  const lamps = new T.InstancedMesh(new T.SphereGeometry(.5, 6, 5), lit, signals.length*3+statusLamps.length)
   lamps.name='crossing-lights'
   scene.add(lamps)
   for (const {x,y,z} of benches) {
@@ -1164,42 +1173,38 @@ export function buildCity(scene, renderer) {
     }
   }
   cityEdges(box,bulb)
-  buildAirfield(scene,{box,bulb,pool,bloom,surface,anisotropy,noise:waterNoise,random,weather})
-  // Fill the horizon past the airfield when the camera climbs over the city.
-  box(0x303937,0,-1.71,18,476,1.79,434)
-  for(let i=10;i<=13;i++){
-    skyline(-158,i*13,13,12,7+i%4*3,0x283137)
-    skyline(119,i*13,13,12,9+(i+2)%4*2,0x263239)
-  }
+  beacons({box,bulb,bloom})
+  buildRoads({asphalt,junction,pavement,box,bulb,pool})
+  buildAirfield(scene,{box,bulb,disk,pool,bloom,surface,anisotropy,noise:waterNoise,random,weather})
   // A tied arch on the opposite bank, beyond the walkable boundary.
   const archCurve=new T.CatmullRomCurve3(Array.from({length:17},(_,i)=>
-    new T.Vector3(46*i/16,10*sin(i*PI/16),0)))
+    new T.Vector3(98*i/16,10*sin(i*PI/16),0)))
   const arch=batch(new T.TubeGeometry(archCurve,40,.29,8,false),diffuse)
   const archLight=batch(new T.TubeGeometry(archCurve,40,.068,6,false),lit)
-  box(0x3d4346,-131,3.68,-22,49.5,.96,6.3)
-  box(0x4b4b42,-151.87,-.345,27,2.25,1.33,294)
-  box(0x929287,-151.53,.352,27,1.77,.13,294)
-  for(let z=-115;z<=115;z+=6){
-    box(0x2e3534,-150.83,.22,z,.25,1.87,.32)
-    bulb(0xcfaf79,-150.71,1.18,z,.28,.113,.33)
+  box(0x3d4346,-157,3.68,-22,101.5,.96,6.3)
+  box(0x4b4b42,-206.1,-.345,13,2.25,1.33,696)
+  box(0x929287,-205.76,.352,13,1.77,.13,696)
+  for(let z=-332;z<=360;z+=9){
+    box(0x2e3534,-205.05,.22,z,.25,1.87,.32)
+    bulb(0xcfaf79,-204.94,1.18,z,.28,.113,.33)
   }
   for(const s of [-1,1]){
     const z=-22+3*s
-    arch(0xc54735,-154,4.2,z,1,1,1)
-    archLight(0xe59069,-154,4.49,z,1,1,1)
-    box(0x8a3e33,-131,4.37,z,49.6,.4,.25)
-    box(0x65645b,-131,4.93,z,49.6,.089,.096)
-    bulb(0xd8a469,-131,4.53,z,49.6,.048,.32)
-    const px=-131+22.714*s
+    arch(0xc54735,-206,4.2,z,1,1,1)
+    archLight(0xe59069,-206,4.49,z,1,1,1)
+    box(0x8a3e33,-157,4.37,z,101.6,.4,.25)
+    box(0x65645b,-157,4.93,z,101.6,.089,.096)
+    bulb(0xd8a469,-157,4.53,z,101.6,.048,.32)
+    const px=-157+48.714*s
     box(0x5b5951,px,1.24,-22,3.83,4.46,6.28)
     box(0x747065,px,3.02,-22,4.31,.51,6.65)
     for(const y of [.11,.88,1.65,2.42])box(0x42413e,px,y,-22,3.88,.055,6.34)
     for(let i=0;i<=34;i++){
-      box(0x806c5d,-155+i*1.4,4.726,z,.056,.42,.09)
-      if(i%2===0)box(0x282d2c,-155+i*1.4,3.59,z,.13,.73,.49)
+      box(0x806c5d,-207+i*2.94,4.726,z,.056,.42,.09)
+      if(i%2===0)box(0x282d2c,-207+i*2.94,3.59,z,.13,.73,.49)
     }
     for(let i=1;i<16;i++){
-      const x=-154+46*i/16,h=10*sin(i*PI/16)
+      const x=-206+98*i/16,h=10*sin(i*PI/16)
       box(0xbb5760,x,4.2+h/2,z,.109,h,.109)
       if(s>0&&i%2)box(0xc85042,x,4.2+h,-22,.239,.24,6.1)
       bulb(gold,x,4.73,z,.288,.18,.35)
@@ -1220,6 +1225,7 @@ export function buildCity(scene, renderer) {
   architecture.finish(scene,anisotropy,weather)
   scene.add(rainReflections(reflectionPos,reflectionUV,labels,waterNoise))
   const color = new T.Color()
+  const select=[]
   for (const {geometry, material, entries} of batches) {
     const instances = new T.InstancedMesh(geometry, material, entries.length)
     entries.forEach(([mat, tint], i) => {
@@ -1227,26 +1233,46 @@ export function buildCity(scene, renderer) {
       instances.setColorAt(i, color.setHex(tint))
     })
     scene.add(instances)
+    if(entries.length>170&&(geometry!==quad||material.transparent))
+      select.push(visibility(instances))
   }
-  let phase
-  return (time, camera, state) => {
+  const updateWeather=climate(scene,{sky,water,weather,key,rim,ambient,random})
+  const clip=new T.Matrix4(),frustum=new T.Frustum()
+  let index=0
+  function light(x,y,z,w,h,d,tint){
+    dummy.position.set(x,y,z)
+    dummy.scale.set(w,h,d)
+    dummy.rotation.set(0,0,0)
+    dummy.updateMatrix()
+    lamps.setMatrixAt(index,dummy.matrix)
+    lamps.setColorAt(index++,color.setHex(tint))
+  }
+  const tints={green:0x46ffa8,yellow:0xffbd36,red:0xff4332}
+  const shifts={green:.33,yellow:0,red:-.33}
+  let last=-1,until=0
+  return (time, camera, state, seconds=time) => {
     animatePoles(time,state)
     showCars(camera,state)
-    shopLighting(camera)
+    shopLighting(camera,seconds)
     sky.position.copy(camera.position)
     water.material.uniforms.clock.value=time
-    const next = Math.floor(time/8)%2
-    if (phase === next) return
-    phase = next
-    for (let i=0; i<lamps.count; i++) {
-      const s = signals[2*i+phase]
-      dummy.position.set(s.x, 4.85, s.z)
-      dummy.scale.set(.315,.315,.26)
-      dummy.rotation.set(0, 0, 0)
-      dummy.updateMatrix()
-      lamps.setMatrixAt(i, dummy.matrix)
-      lamps.setColorAt(i, color.setHex(phase === 0 ? 0x46ffa8 : coral))
+    updateWeather(time,camera,cityTime(seconds))
+    camera.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    for(const cull of select)cull(frustum,camera.position)
+    if(seconds>=last&&seconds<until)return
+    last=seconds
+    until=(Math.floor(seconds/30)+1)*30
+    index=0
+    for(const {x,z,px,pz,qz,side} of signals){
+      const phase=signalAt(seconds,x,z)
+      const green=phase.x==='green'||phase.z==='green'
+      until=Math.min(until,seconds+phase.remaining-(green?1.6:0))
+      light(px-3.2*side+side*shifts[phase.z],4.85,pz+side*.22,.31,.31,.2,tints[phase.z])
+      light(px+side*.22,4.85,qz+3.2*side-side*shifts[phase.x],.2,.31,.31,tints[phase.x])
+      light(px,phase.walk?2.49:2.71,pz,.51,.195,.51,phase.walk?tints.green:tints.red)
     }
+    shopLights(seconds,light)
     lamps.instanceMatrix.needsUpdate = lamps.instanceColor.needsUpdate = true
   }
 }

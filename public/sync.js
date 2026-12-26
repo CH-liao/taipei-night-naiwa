@@ -13,7 +13,10 @@ export function delta(frame,prior){
       const changed={id:a.id}
       for(const k in a){
         // The simulation advances action time uniformly between transitions.
-        if(k==='age'&&Math.abs(a.age-b.age-interval)<1e-6)continue
+        if(k==='age'&&(key==='players'||key==='npcs')){
+          if(Math.abs(a.age-b.age-interval)>=1e-6)changed.age=a.age
+          continue
+        }
         if(a[k]===b[k] || (typeof a[k]==='object'&&JSON.stringify(a[k])===JSON.stringify(b[k]))) continue
         changed[k]=a[k]
       }

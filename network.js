@@ -1,6 +1,7 @@
 import { WebSocketServer, WebSocket } from 'ws'
 import { randomBytes,randomInt } from 'node:crypto'
 import { World } from './sim.js'
+import { command,runJobs } from './missions.js'
 import { groups,delta,stepSeconds,ticksPerPacket } from './public/sync.js'
 
 const id=()=>randomBytes(16).toString('hex')
@@ -107,6 +108,7 @@ export function multiplayer(server,profiles){
           delete member.saved
           delete member.expires
         }else{
+          if(room.locked)return abort('房主已暫停加入')
           if(room.members.size>=8)return abort('房間已滿，最多 8 人')
           member={name,id:'p'+id().slice(0,12),token:id()}
           room.members.set(member.token,member)
@@ -130,7 +132,7 @@ export function multiplayer(server,profiles){
         room.world.input(member.id,msg)
         if(Number.isSafeInteger(msg.seq)&&msg.seq>0)room.world.players.get(member.id).ack=msg.seq
       }
-      if(msg.type==='act'&&++acts<=16)room.world.act(member.id,msg.action,msg.value)
+      if(msg.type==='act'&&++acts<=16)command(room,member.id,msg.action,msg.value)
       if(msg.type==='quit')await leave(ws,true)
     })
   })
@@ -152,6 +154,7 @@ export function multiplayer(server,profiles){
         continue
       }
       r.world.step(stepSeconds)
+      runJobs(r,now)
       for(const m of r.members.values())if(m.ws&&m.profile){
         const conn=m.ws
         save(conn,r.world.players.get(m.id))?.catch(()=>{
@@ -166,7 +169,7 @@ export function multiplayer(server,profiles){
         if(p.garage)p.garage=[...p.garage]
       }
       for(const fleet of [state.vehicles,state.craft])for(const v of fleet)v.seats=[...v.seats]
-      const meta={type:'frame',host:r.host,online:Array.from(r.members.values()).filter(m=>m.ws).map(m=>m.id),tick:r.frame}
+      const meta={type:'frame',host:r.host,locked:!!r.locked,now,online:Array.from(r.members.values()).filter(m=>m.ws).map(m=>m.id),tick:r.frame}
       const compact=(key,v)=>typeof v==='number'&&!Number.isInteger(v)?Math.round(v*1000)/1000:v
       const update=JSON.stringify({...meta,...delta(state,r.previous)},compact)
       let full

@@ -1,0 +1,210 @@
+import * as T from 'three'
+import {airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues} from './map.js'
+
+// Keep all geometry. Upload a new compact set of instances only when a
+// whole cell enters/leaves the view, never on each frame within a cell.
+export function visibility(mesh){
+  const cells=new Map(),matrix=new T.Matrix4(),bounds=new T.Box3()
+  mesh.geometry.computeBoundingBox()
+  mesh.computeBoundingSphere()
+  const matrices=mesh.instanceMatrix.array,colors=mesh.instanceColor.array
+  for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,matrix)
+    const [x,z]=[matrix.elements[12],matrix.elements[14]]
+    const key=Math.floor(x/32)+Math.floor(z/32)*128
+    if(!cells.has(key))cells.set(key,{extent:new T.Box3(),indices:[],visible:true})
+    const part=cells.get(key)
+    part.extent.union(bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix))
+    part.indices.push(i)
+  }
+  const groups=[...cells.values()]
+  for(const part of groups){
+    const n=part.indices.length
+    part.matrices=new Float32Array(n*16)
+    part.colors=new Float32Array(n*3)
+    for(const [i,k] of part.indices.entries()){
+      part.matrices.set(matrices.subarray(k*16,k*16+16),i*16)
+      part.colors.set(colors.subarray(k*3,k*3+3),i*3)
+    }
+    part.indices=null
+    part.extent.expandByScalar(1.25)
+  }
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  mesh.instanceColor.setUsage(T.DynamicDrawUsage)
+  return (frustum,eye)=>{
+    let dirty=false
+    for(const part of groups){
+      const visible=frustum.intersectsBox(part.extent)||part.extent.distanceToPoint(eye)<32
+      if(visible===part.visible)continue
+      part.visible=visible
+      dirty=true
+    }
+    if(!dirty)return
+    let count=0
+    for(const part of groups)if(part.visible){
+      matrices.set(part.matrices,count*16)
+      colors.set(part.colors,count*3)
+      count+=part.colors.length/3
+    }
+    mesh.count=count
+    if(!count)return
+    for(const attr of [mesh.instanceMatrix,mesh.instanceColor]){
+      attr.clearUpdateRanges()
+      attr.addUpdateRange(0,count*attr.itemSize)
+      attr.needsUpdate=true
+    }
+  }
+}
+
+const {minX,maxX,minZ,maxZ}=airBounds
+const {max,min,abs,sin,cos}=Math
+function ridge(x,z){
+  // Ridges rise outside the clear air corridor, beyond the soft return line.
+  const d=max(minX-x,x-maxX,minZ-z,z-maxZ)
+  return -.84+T.MathUtils.smoothstep(d,20,96)*(103+18*sin(x*.061+z*.035)+12*cos(z*.077-x*.036))
+}
+
+export function beacons({box,bulb,bloom}){
+  function mast(x,z,yaw){
+    const y=ridge(x,z)
+    box(0x626462,x,y+2,z,.86,19,.86)
+    bulb(0xff5c37,x,y+11.5,z,1.14,1.17,1.14)
+    bloom(0xff5332,x,y+11.5,z,12.4,12.4,1,yaw)
+  }
+  for(let x=minX;x<=maxX;x+=57){
+    mast(x,minZ-66,0)
+    mast(x,maxZ+66,Math.PI)
+  }
+  for(let z=minZ;z<=maxZ;z+=57){
+    mast(minX-66,z,Math.PI/2)
+    mast(maxX+66,z,-Math.PI/2)
+  }
+}
+
+function countryside(random){
+  const width=maxX-minX+550,depth=maxZ-minZ+550
+  const terrain=new T.PlaneGeometry(width,depth,76,88)
+  terrain.rotateX(-Math.PI/2)
+  const vertices=terrain.attributes.position,colors=[],color=new T.Color()
+  for(let i=0;i<vertices.count;i++){
+    const x=vertices.getX(i),z=vertices.getZ(i),y=ridge(x,z)
+    vertices.setY(i,y)
+    color.setHex(y>72?0x66757a:y>1?0x3b554e:0x3e5247).multiplyScalar(.64+random()*.44)
+    colors.push(color.r,color.g,color.b)
+  }
+  terrain.computeVertexNormals()
+  terrain.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  // An irregular patchwork of farms, tree lines and drainage channels is
+  // visible on long turns above the river, at a fraction of a draw per plot.
+  const c=document.createElement('canvas')
+  c.width=c.height=512
+  const g=c.getContext('2d')
+  g.fillStyle='#789a97'
+  g.fillRect(0,0,512,512)
+  let y=0
+  while(y<512){
+    const h=29+Math.floor(random()*53)
+    for(let x=0;x<512;){
+      const w=23+Math.floor(random()*93)
+      g.fillStyle=['#d1d8ca','#a0bcab','#8fa6a3','#91ac9e','#bac397'][Math.floor(random()*5)]
+      g.fillRect(x,y,w-2,h-2)
+      g.fillStyle='#4759513f'
+      for(let i=6;i<h;i+=6)g.fillRect(x,y+i,w-2,1)
+      x+=w
+    }
+    y+=h
+  }
+  for(let i=0;i<8200;i++){
+    g.fillStyle=i%3?'#13232134':'#dbdcca32'
+    g.fillRect(random()*512,random()*512,random()*5+1,random()*5+1)
+  }
+  const map=new T.CanvasTexture(c)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.repeat.set(9,11)
+  const mesh=new T.Mesh(terrain,new T.MeshLambertMaterial({map,vertexColors:true,flatShading:true}))
+  mesh.name='outer-ridges'
+  return mesh
+}
+
+function rainStreaks(random){
+  const positions=[]
+  for(let i=0;i<990;i++){
+    const x=random()*22,y=random()*14,z=random()*22
+    positions.push(x,y,z,x,y,z)
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  const rain=new T.LineSegments(geo,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{clock:{value:0},intensity:{value:0}},
+    vertexShader:`
+      uniform float clock;
+      uniform float intensity;
+      varying float opacity;
+      void main(){
+        float end=mod(float(gl_VertexID),2.);
+        vec3 tile=vec3(22.,14.,22.);
+        vec3 drift=vec3(1.3,-11.,.46);
+        vec3 p=mod(position+clock*drift-cameraPosition,tile)-tile*.5;
+        p+=drift*(end*.038);
+        opacity=intensity*(.15+.25*end)*(1.-smoothstep(6.,11.,length(p)));
+        gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p,1.);
+      }
+    `,
+    fragmentShader:`
+      varying float opacity;
+      void main(){
+        gl_FragColor=vec4(.54,.68,.82,opacity);
+        #include <colorspace_fragment>
+      }
+    `
+  }))
+  rain.frustumCulled=false
+  rain.name='rain-streaks'
+  return rain
+}
+
+const roofs=[...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z-1,w:10,d:9,base:4})),
+  {x:24,z:-73.5,w:26,d:22,base:5.4},{...warehouse,w:11,d:11,base:4.2},skywalk,
+  ...arcades.map(a=>a.canopy),...venues.map(v=>v.shell.at(-1)),
+  ...airport.hangars.map(b=>({...b,base:b.h}))]
+const sheltered=({x,y,z})=>roofs.some(b=>y<b.base&&abs(x-b.x)<b.w/2&&abs(z-b.z)<b.d/2)
+
+export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
+  const rain=rainStreaks(random)
+  scene.add(countryside(random),rain)
+  const uniforms=water.material.uniforms
+  const dusk=new T.Color(0x3b4853),day=new T.Color(0xb7cdce),fog=new T.Color(0x899a9d)
+  const skyDay={value:0},skyRain={value:0}
+  sky.material.onBeforeCompile=shader=>{
+    shader.uniforms.daylight=skyDay
+    shader.uniforms.showers=skyRain
+    shader.uniforms.horizon={value:scene.fog.color}
+    shader.fragmentShader='uniform float daylight; uniform float showers; uniform vec3 horizon;\n'+
+      shader.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 noon=mix(vec3(.51,.62,.66),vec3(.08,.29,.54),smoothstep(.15,.82,vMapUv.y));
+        float ridges=smoothstep(.16,.32,vMapUv.y);
+        outgoingLight=mix(outgoingLight,mix(outgoingLight*.73+.062,noon,ridges),daylight);
+        outgoingLight=mix(outgoingLight,vec3(.024+.22*daylight),showers*.51);
+        // At zero elevation the dome's vertical UV is .20635. Match the
+        // very same fog colour applied to distant geometry on both sides.
+        outgoingLight=mix(horizon,outgoingLight,smoothstep(.203,.262+.065*daylight,vMapUv.y));
+        #include <opaque_fragment>
+      `)
+  }
+  return (time,camera,conditions)=>{
+    const {night,rain:strength,mist}=conditions
+    const daylight=1-night,up=T.MathUtils.smoothstep(camera.position.y,12,89)
+    skyDay.value=weather.ambient.value=uniforms.skyLight.value=daylight
+    skyRain.value=weather.rain.value=uniforms.rainfall.value=strength
+    key.intensity=1.99+daylight*1.49-strength*.65
+    rim.intensity=1.38-.44*daylight-strength*.23
+    ambient.intensity=1.34+.89*daylight+mist*.14
+    scene.fog.density=(.0072+.0022*strength+.0035*mist-.0007*daylight)*(1-.37*up)
+    scene.fog.color.copy(dusk).lerp(day,daylight).lerp(fog,mist*.53+strength*.24)
+    scene.background.copy(scene.fog.color)
+    rain.visible=strength>.02&&!sheltered(camera.position)
+    rain.material.uniforms.clock.value=time
+    rain.material.uniforms.intensity.value=strength
+  }
+}

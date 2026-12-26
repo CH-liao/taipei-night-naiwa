@@ -4,7 +4,9 @@ import { World } from '../sim.js'
 import { groups, delta, unpack, stepSeconds, ticksPerPacket } from '../public/sync.js'
 import { moveBody, vehicleStats } from '../public/rules.js'
 
-const roles = ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'cop', 'swat']
+const roles = ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'cop', 'swat', 'vendor',
+  'office','runner','tea']
+const districts = { office:12, runner:24, tea:36 }
 const modes = ['fists', 'baton', 'pistol', 'vehicle']
 const bearing = (a, b) => Math.atan2(b.x - a.x, b.z - a.z)
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -20,7 +22,7 @@ function receivers(w, target, shooter, observer) {
     for (const peer of peers) {
       unpack(JSON.parse(data), peer)
       const actual = peer.npcs.get(target.id)
-      for (const key of ['role', 'hp', 'action', 'hit', 'respawn', 'vehicle', 'seat', 'x', 'y', 'z']) {
+      for (const key of ['role', 'variant', 'hp', 'action', 'hit', 'respawn', 'vehicle', 'seat', 'x', 'y', 'z']) {
         assert.equal(actual[key], target[key], key)
       }
       assert.equal(peer.players.get(shooter.id).wanted, shooter.wanted)
@@ -43,7 +45,7 @@ function offset(a, from, yaw, d) {
 function approach(car, n, cabin, side) {
   const size = vehicleStats[car.kind]
   const width = n.vehicle ? vehicleStats[cabin.kind].w / 2 : .46
-  const yaw = n.vehicle ? side : cabin ? bearing(cabin, n) : Math.PI / 2
+  const yaw = n.vehicle ? side : cabin ? bearing(cabin, n) : side
   offset(car, n.vehicle ? cabin : n, yaw, size.d / 2 + width + .2)
   const r = size.w / 2
   for (const t of [r - size.d / 2, 0, size.d / 2 - r]) {
@@ -57,12 +59,14 @@ function approach(car, n, cabin, side) {
 for (const role of roles) for (const mode of modes) {
   test(role + ' · ' + mode + ' · nonlethal, lethal, respawn, two replicas', () => {
     const w = new World(), p = w.add('p', '甲'), observer = w.add('b', '乙')
-    const n = w.npcs.find(a => a.role === role)
+    const n = w.npcs.find(a => districts[role] ?
+      a.role === 'ped' && a.variant >= districts[role] && a.variant < districts[role]+12 : a.role === role)
     const { hp, seat } = n
     const cabin = w.vehicles.find(v => v.id === n.vehicle)
-    const side = cabin ? cabin.yaw + (seat ? 1 : -1) * Math.PI / 2 : Math.PI / 2
+    // The west-facing pavement in the tea district backs onto a building.
+    const side = cabin ? cabin.yaw + (seat ? 1 : -1) * Math.PI / 2 : (role === 'tea' ? -1 : 1) * Math.PI / 2
     const riding = mode === 'vehicle', aiming = mode === 'pistol'
-    const car = w.vehicles.find(v => v.kind === (['clerk', 'dealer'].includes(role) ? 'bike' : 'sedan'))
+    const car = w.vehicles.find(v => v.kind === (['clerk', 'dealer', 'vendor'].includes(role) ? 'bike' : 'sedan'))
     // Retain the actual cabin, crew, shop and map geometry, isolate unrelated traffic.
     w.npcs = w.npcs.filter(a => a === n || (cabin && a.vehicle === cabin.id))
     w.vehicles = [riding && car, cabin].filter(Boolean)

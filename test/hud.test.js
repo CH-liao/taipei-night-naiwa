@@ -149,7 +149,7 @@ test('arms counter lists both stacks with partial prices and sends the selected 
 test('HUD follows a real grenade pickup, prepare and cancel without spending the stack',()=>{
   const {hud}=ui
   for(const id of ['hp','armor','energy','district','money','wanted','dispatch','invite','ping','profile','kit',
-    'reticle','down','prompt','targeting','mini'])els[id]=element()
+    'reticle','down','prompt','targeting','mini','clock','arrow','journey','alert'])els[id]=element()
   els.toss={firstChild:element(),lastChild:{firstChild:element()}}
   els.mini.getContext=()=>new Proxy({},{get:()=>()=>{}})
   const w=new World(),p=w.add('p1','職員'),room={online:['p1'],profile:true,code:'ABC123'}

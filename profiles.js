@@ -87,6 +87,9 @@ export async function accounts({url,secret,file='progress.local'}={}){
         p.money=data.money
         p.armor=data.armor
         p.garage=data.garage.filter(k=>Object.hasOwn(carPrices,k))
+        p.mods=data.mods??{}
+        p.completed=data.completed??0
+        p.job=data.job??null
         p.inventory=weapons.map((w,i)=>{
           const slot=data.inventory[i]??p.inventory[i]
           if(w.throwable&&slot&&!slot.ammo&&slot.reserve>0)return {ammo:1,reserve:slot.reserve-1}
@@ -100,7 +103,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
       },
       save(p,release=false){
         if(closed)return serial
-        const body=JSON.stringify({money:p.money,armor:p.armor,inventory:p.inventory,weapon:p.weapon,garage:p.garage})
+        const body=JSON.stringify({money:p.money,armor:p.armor,inventory:p.inventory,weapon:p.weapon,garage:p.garage,mods:p.mods,completed:p.completed,job:p.job})
         if(!release&&body===last&&Date.now()-updated<4000)return
         const changed=body!==last
         updated=Date.now()

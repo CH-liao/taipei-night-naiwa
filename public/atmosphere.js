@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {buildings,shops,arcades,piers,warehouse,benches,garage,airport,water as waterways} from './map.js'
+import {buildings,shops,arcades,piers,warehouse,benches,garage,airport,water as waterways,outskirts,venues} from './map.js'
 
 function surface(w,h) {
   const canvas=document.createElement('canvas')
@@ -95,11 +95,14 @@ export function streetLighting(noise) {
   }
   const field=new T.CanvasTexture(c.canvas)
   field.name='fixed-window-light'
-  return (material,kind)=>{
+  const rainfall={value:0},ambient={value:0}
+  function apply(material,kind){
     material.customProgramCacheKey=()=>kind
     material.onBeforeCompile=shader=>{
       shader.uniforms.cityField={value:field}
       shader.uniforms.cityGrain={value:noise}
+      shader.uniforms.rainfall=rainfall
+      shader.uniforms.skyLight=ambient
       shader.vertexShader='varying vec3 vCityPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
         #include <project_vertex>
         vec4 cityVertex=vec4(transformed,1.);
@@ -111,17 +114,21 @@ export function streetLighting(noise) {
       shader.fragmentShader=`
         uniform sampler2D cityField;
         uniform sampler2D cityGrain;
+        uniform float rainfall;
+        uniform float skyLight;
         varying vec3 vCityPoint;
       `+shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec3 p=vCityPoint;
         vec2 groundUV=vec2(p.x+107.,163.-p.z)/vec2(214.,270.);
         vec3 shopLight=texture2D(cityField,groundUV).rgb;
+        float inset=min(min(groundUV.x,groundUV.y),min(1.-groundUV.x,1.-groundUV.y));
+        shopLight*=smoothstep(-.016,.0,inset)*(1.-.49*skyLight);
         vec2 surfaceUV=p.xz+vec2(.471,1.)*p.y;
         vec3 grit=texture2D(cityGrain,surfaceUV*.435).rgb;
         vec3 stain=texture2D(cityGrain,surfaceUV*.069).rgb;
         float scatter=.82+.26*grit.r+.14*stain.g-.21*stain.b;
         ${kind==='pavement'?`
-          float damp=smoothstep(.12,.7,stain.b+.27*grit.b);
+          float damp=smoothstep(.12,.7,stain.b+.27*grit.b+.23*rainfall)*(1.-.57*skyLight*(1.-rainfall));
           float graze=1.-clamp((cameraPosition.y-p.y)/max(.1,distance(cameraPosition,p)),0.,1.);
           outgoingLight*=scatter*(vec3(.81)-.34*damp+1.19*shopLight);
           outgoingLight+=shopLight*shopLight*(.053+.19*damp)*graze*graze;
@@ -137,12 +144,16 @@ export function streetLighting(noise) {
     }
     return material
   }
+  apply.rain=rainfall
+  apply.ambient=ambient
+  return apply
 }
 
 // Ground-level contact and key-light shadows for fixed structures. The same
 // surface spans adjacent blocks, so shadows don't stop at a tile boundary.
 export function streetShade() {
-  const c=surface(1536,1938),k=1536/214
+  const c=surface(2048,2048),k=1536/214
+  c.save()
   c.scale(k,k);c.translate(107,107)
   c.shadowColor='#060919'
   function shade(x,z,w,d,reach,blur,alpha) {
@@ -180,11 +191,43 @@ export function streetShade() {
   shade(-75,0,11.2,144,3,3,.5)
   shade(54,-31,34,3.4,2.4,2,.31)
   for(let z=-84;z<92;z+=14)for(const x of [-103,-86,-66.5])shade(x,z,2.7,2.3,1.6,1.24,.63)
+  c.restore()
+  // The original high-resolution street atlas occupies the left side.
+  // Use the free strip on the right for the airport hinterland and halls.
+  c.save()
+  c.translate(1564,994)
+  c.scale(1.12,3.14)
+  c.translate(107,0)
+  for(const b of outskirts)if(b.x>=-106){
+    shade(b.x,b.z,b.w,b.d,Math.min(13,b.h*.63),.91,.53)
+    shade(b.x,b.z,b.w+.61,b.d+.61,.63,.35,.85)
+  }
+  for(const v of venues){
+    shade(v.x,v.z,20,16,2,.74,.31)
+    for(const b of [...v.fixtures,...v.shell])if(!b.base)shade(b.x,b.z,b.w,b.d,.43,.23,.78)
+  }
+  c.restore()
+  const xyz=[],uv=[]
+  function tile(left,top,right,bottom,core=false){
+    for(const [x,z] of [[left,top],[left,bottom],[right,bottom],[left,top],[right,bottom],[right,top]]){
+      xyz.push(x,.005,z)
+      const u=core?(x+107)*k:1564+(x+107)*1.12
+      const v=core?(z+107)*k:994+z*3.14
+      uv.push(u/2048,1-v/2048)
+    }
+  }
+  tile(-107,-107,107,163,true)
+  tile(-107,-302,107,-107)
+  tile(-107,163,107,310)
+  tile(107,-302,302,310)
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   const map=new T.CanvasTexture(c.canvas)
   map.colorSpace=T.SRGBColorSpace
-  const mesh=new T.Mesh(new T.PlaneGeometry(214,270),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
-  mesh.name='street-shadows';mesh.position.z=28
-  mesh.position.y=.005;mesh.rotation.x=-Math.PI/2;mesh.renderOrder=-2
+  const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
+  mesh.name='street-shadows'
+  mesh.renderOrder=-2
   return mesh
 }
 
@@ -269,11 +312,11 @@ export function riverside(bank,noise,random) {
   sky.addColorStop(0,'#1b2d3e');sky.addColorStop(1,'#755851')
   c.fillStyle=sky;c.fillRect(0,0,2048,384)
   for(const {z,h} of bank){
-    const x=(z+128)*8
-    c.fillStyle='#101b32';c.fillRect(x-48,384-h*8,96,h*8)
+    const x=(z+335)*2048/696
+    c.fillStyle='#101b32';c.fillRect(x-27,384-h*8,54,h*8)
     for(let i=0;i<6;i++)for(let j=1;j<h/2.3;j++){
       c.fillStyle=random()<.45?'#27364a':random()<.5?'#96b4c3':'#e8b990'
-      c.fillRect(x-43+i*15,384-j*18,9,8)
+      c.fillRect(x-23+i*8,384-j*18,5,8)
     }
     c.fillStyle=random()<.5?'#ff8c59':'#a3e1ff'
     c.fillRect(x-13,364,26,13)
@@ -281,42 +324,52 @@ export function riverside(bank,noise,random) {
   const map=new T.CanvasTexture(c.canvas)
   map.colorSpace=T.SRGBColorSpace
   const material=new T.ShaderMaterial({
-    uniforms:{bank:{value:map},noise:{value:noise},clock:{value:0}},
+    fog:true,
+    uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),
+      bank:{value:map},noise:{value:noise},clock:{value:0},rainfall:{value:0},skyLight:{value:0}},
     vertexShader:`
+      #include <fog_pars_vertex>
       varying vec3 vWorld;
       void main(){
         vec4 world=modelMatrix*vec4(position,1.);
         vWorld=world.xyz;
-        gl_Position=projectionMatrix*viewMatrix*world;
+        vec4 mvPosition=viewMatrix*world;
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
       }`,
     fragmentShader:`
+      #include <fog_pars_fragment>
       varying vec3 vWorld;
       uniform sampler2D bank;
       uniform sampler2D noise;
       uniform float clock;
+      uniform float rainfall;
+      uniform float skyLight;
       void main(){
         vec2 uv=vWorld.xz;
         vec2 d=texture2D(noise,uv/vec2(9.,28.)+vec2(clock*.008,clock*.004)).rg-.5;
         d+=texture2D(noise,uv/vec2(17.,65.)-vec2(clock*.005,clock*.003)).rg-.5;
         vec3 look=normalize(vWorld-cameraPosition);
-        vec3 ray=reflect(look,normalize(vec3(.135*d.x,1.,.04*d.y)));
-        vec3 farBank=vWorld+ray*((-151.-uv.x)/min(-.01,ray.x));
-        vec3 color=texture2D(bank,vec2((farBank.z+128.)/256.,farBank.y/48.)).rgb;
+        vec3 ray=reflect(look,normalize(vec3((.135+.12*rainfall)*d.x,1.,(.04+.08*rainfall)*d.y)));
+        vec3 farBank=vWorld+ray*((-206.-uv.x)/min(-.01,ray.x));
+        vec3 color=texture2D(bank,vec2((farBank.z+335.)/696.,farBank.y/48.)).rgb;
         float t=(-19.-uv.y)/(abs(ray.z)<.001?.001:ray.z);
         vec3 bridge=vWorld+t*ray;
-        if(t>0.&&bridge.x>-154.&&bridge.x< -108.){
-          float arch=4.2+10.*sin((bridge.x+154.)*3.14159/46.);
+        if(t>0.&&bridge.x>-206.&&bridge.x< -108.){
+          float arch=4.2+10.*sin((bridge.x+206.)*3.14159/98.);
           float shape=min(abs(bridge.y-arch),abs(bridge.y-4.2));
           color+=vec3(.83,.091,.047)*(1.-smoothstep(.2,1.4,shape));
         }
         float grazing=pow(max(.0,1.+look.y),2.);
-        gl_FragColor=vec4(mix(vec3(.005,.022,.05),color,.16+.51*grazing),1.);
+        gl_FragColor=vec4(mix(vec3(.005,.022,.05),color,.16+.51*grazing)+skyLight*vec3(.055,.112,.146),1.);
         #include <colorspace_fragment>
+        #include <fog_fragment>
       }`
   })
-  const water=new T.Mesh(new T.PlaneGeometry(49,294),material)
+  const channel=waterways[0]
+  const water=new T.Mesh(new T.PlaneGeometry(channel.w+4,channel.d+3),material)
   water.name='riverside-water'
   water.rotation.x=-Math.PI/2
-  water.position.set(-131,waterways[0].y,27)
+  water.position.set(channel.x,channel.y,channel.z)
   return water
 }

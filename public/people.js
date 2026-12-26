@@ -283,6 +283,9 @@ export function person(p){
   root.userData.update=(s,t,dt)=>{
     const vehicle=!!s.vehicle,dead=!s.hp,age=s.age
     const gait=move(s,dt)
+    // Pull the limbs in while airborne, brace with the forearms, then
+    // progressively put weight back on the feet during the recovery.
+    const brace=vehicle||dead?0:smoothstep(s.bail||0,0,.2)
     const heavy=s.action==='heavy',baton=s.weapon===1
     const attack=!vehicle&&!dead&&s.weapon<2&&(s.action==='punch'||heavy)&&age<.26
     const side=baton||s.combo!==1?-1:1,finish=s.combo===2
@@ -305,7 +308,7 @@ export function person(p){
       cancel?1-smoothstep(age,0,.28):released?1-smoothstep(age,0,.125):0
     const cast=released?smoothstep(age,0,.116)*(1-smoothstep(age,.169,.46)):0
     const through=released?smoothstep(age,.084,.209)*(1-smoothstep(age,.209,.46)):0
-    const armed=!throwing&&!attack&&(s.weapon>1||s.aim)
+    const armed=!throwing&&!attack&&!brace&&(s.weapon>1||s.aim)
     const recoil=s.action==='shoot'?([0,0,.72,.53,1.32,.86,1.18,.36][s.weapon]||0)*Math.exp(-18*age):0
     upper.position.set(.062*sideways,.24-.046*jolt-(heavy?.055:.021)*wind,
       strike*(heavy?.169:finish?.148:.104)+.059*forward-.045*wind)
@@ -314,6 +317,11 @@ export function person(p){
     upper.rotation.y=turn-.15*sideways+gait.twist*(armed?0:1-ready)
     upper.rotation.z=gait.tilt*(1-ready*.68)-.29*sideways-side*(strike*(heavy?.13:.07)-wind*.09)
     head.rotation.set(-s.pitch*.58-strike*.09+.065*forward,-turn*.71,-sideways*.09-gait.tilt*.43)
+    if(brace){
+      upper.rotation.x+=brace*(s.airborne?.32:.61)
+      upper.rotation.z-=brace*(s.airborne?.12:.28)
+      head.rotation.x=lerp(head.rotation.x,.24,brace)
+    }
     if(throwing){
       const twist=-.441*charge+.517*cast+.144*through
       upper.rotation.y+=twist
@@ -350,6 +358,11 @@ export function person(p){
           flare=.098+.088*charge+.248*cast
         }
       }
+      if(brace){
+        raise=lerp(raise,s.airborne?-.78:-1.54,brace)
+        flex=lerp(flex,s.airborne?-1.06:-.31,brace)
+        flare=lerp(flare,s.airborne?.78:.35,brace)
+      }
       arm.rotation.set(raise,sweep,d*(flare+.23*jolt))
       elbow.rotation.x=flex
       hand.scale.set(.123+.047*ready,.165,.142+.034*ready)
@@ -359,7 +372,7 @@ export function person(p){
           index=s.weapon;held=objectModel(index);held.name='held';elbow.add(held);held.position.y=-.28
           root.userData.barrel=barrelLengths[index]?point=>held.localToWorld(point.set(0,.096,barrelLengths[index]*.935)):null
         }
-        held.visible=!vehicle&&!dead&&(!throwing||(!s.inventory||throwCount(s)>0)&&(!released||age>.364))
+        held.visible=!vehicle&&!dead&&!brace&&(!throwing||(!s.inventory||throwCount(s)>0)&&(!released||age>.364))
         if(throwing){
           held.position.set(-.015,-.354,.033)
           held.rotation.set(-raise-flex,0,0)

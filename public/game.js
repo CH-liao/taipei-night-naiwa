@@ -1,6 +1,6 @@
 import {createView,label} from './view.js'
-import {options,$,notify,settings,pause,saveState,dialog,store,showMap,hud,showDamage} from './hud.js'
-import {startAudio,sound,ambience} from './sfx.js'
+import {options,$,notify,settings,pause,saveState,dialog,store,showMap,showBoard,hud,showDamage} from './hud.js'
+import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {unpack} from './sync.js'
 import {weaponWheel,throwableSlot} from './wheel.js'
 import {prediction} from './motion.js'
@@ -15,6 +15,7 @@ const state={},view={pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false}
 const wheel=weaponWheel($('loadout'))
 const movement=prediction(view.pos)
 const enterFullscreen=autoFullscreen(document)
+let cameraControl=false,acquiring=false
 let releasingPointer=false,manualWindow=false,escapeDown=false,leaving=false,exitTimer
 $('windowed').onclick=async()=>{manualWindow=true;await exitScreen(document)}
 // Some hosts consume keydown when releasing fullscreen or pointer lock.
@@ -158,7 +159,7 @@ function connect(ready){
     }
     if(msg.type!=='frame'||!room)return
     unpack(msg,state)
-    room.host=msg.host;room.online=msg.online
+    Object.assign(room,{host:msg.host,online:msg.online,tick:msg.tick,locked:msg.locked,now:msg.now})
     const prev=me
     me=state.players.get(room.id)
     if(!me)return
@@ -181,20 +182,24 @@ function connect(ready){
     view.vehicle=me.vehicle
     view.wasDead=!me.hp
     if(msg.full){
+      releaseControl()
       $('hud').hidden=false;$('menu').hidden=true;error.textContent=''
       canvas.focus({preventScroll:true})
-      notify('E 拾取　·　點擊街景控制視角　·　Esc 選單')
+      notify('E 拾取　·　J 委託與車庫　·　Esc 選單')
     }
     view.tick=msg.tick
     view.received=lastFrame=performance.now()
     if(me.reload&&!view.loading)sound('reload')
     view.loading=!!me.reload
+    if(me.threat!==view.threat&&me.threat)sound('threat')
+    view.threat=me.threat
     for(const e of msg.events)eventEffect(e)
     if(wheel.active){
       if(!me.hp||me.vehicle||reset)wheel.close()
       else wheel.update(me)
     }
     hud(me,state,room)
+    view.pin=room.nav?.pin
   }
   socket.onclose=()=>{
     clearTimeout(timeout)
@@ -217,9 +222,25 @@ function pulse(el,ms){
 }
 let lastGlass=-Infinity
 function eventEffect(e){
+  const play=(type,level,src=e)=>spatial(type,level,me,view.yaw,src,undefined,e.voice)
+  if(e.type==='reward'&&e.id===me.id)return sound('ui')
+  if(e.type==='horn'||e.type==='jam'||e.type==='voice'){
+    const d=hypot(me.x-e.x,me.z-e.z)
+    return play(e.cue||e.type,max(0,1-d/(e.type==='voice'?14:46)))
+  }
+  if(e.type==='swing'){
+    if(e.id===me.id){
+      const now=performance.now(),s=view.swing
+      const predicted=s&&!s.strike&&s.weapon===e.weapon&&s.heavy===e.heavy&&now-s.start*1000<450
+      view.lastPunch=predicted?s.start*1000:now
+      view.swing={start:view.lastPunch/1000,weapon:e.weapon,heavy:e.heavy,combo:e.combo,strike:e.strike}
+      if(predicted)return
+    }
+    return play(shotCue(e).sound,max(0,1-hypot(me.x-e.x,me.z-e.z)/14))
+  }
   if(e.type==='bounce'){
     scene.effect(e,me)
-    sound(ordnanceCue(e),.57*max(0,1-hypot(me.x-e.x,me.z-e.z)/26))
+    play(ordnanceCue(e),.57*max(0,1-hypot(me.x-e.x,me.z-e.z)/26))
     return
   }
   if(e.type==='pole'||e.type==='glass'){
@@ -229,13 +250,13 @@ function eventEffect(e){
       if(now-lastGlass<55||hypot(me.x-e.x,me.z-e.z)>30)return
       lastGlass=now
     }
-    sound(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/32))
+    play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/32))
     return
   }
   const actor=id=>state.players.get(id)??state.npcs.get(id)
   if(e.type==='burst'||e.type==='launch'){
     if(e.type==='burst')scene.effect({...e,type:'boom'},me)
-    sound(e.type==='burst'?'boom':'launch',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/70))
+    play(e.type==='burst'?'boom':'launch',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/70))
   }
   if(e.by===me.id&&(e.type==='locked'||e.type==='lost')){
     notify(e.type==='locked'?'目標鎖定　左鍵發射':'失去鎖定')
@@ -246,10 +267,10 @@ function eventEffect(e){
     const contact=contactPoint(e),victim=e.id===me.id,local=e.by===me.id&&!victim
     const screen=contact&&scene.effect({...contact,local},me)
     const level=local||victim?1:contact?.melee?max(0,.68-hypot(me.x-contact.x,me.z-contact.z)/15):0
-    if(level)sound(impactCue(e),level)
+    if(level)play(impactCue(e),level,contact??me)
     if(local||victim)showDamage(e,actor(e.id),label(actor(e.id)),screen,victim)
     if(local){
-      if(contact?.melee&&view.swing?.weapon===e.weapon){
+      if(contact?.melee&&view.swing?.weapon===e.weapon&&e.strike===view.swing.strike){
         view.swing.contact=performance.now()/1000
         view.swing.hold=(contact.strong||contact.down)?.085:.055
       }
@@ -274,21 +295,22 @@ function eventEffect(e){
   if(e.type==='kill')notify(label(actor(e.by))+' 擊倒了 '+label(actor(e.id)))
   if(e.type==='shot'||e.type==='boom'||e.type==='crash'){
     const material=surface(e,state.vehicles,weapons[e.weapon]?.range,state.craft)
-    if(material&&e.first!==false)sound(material,max(0,1-hypot(me.x-e.tx,me.z-e.tz)/32))
+    if(material&&e.first!==false)play(material,max(0,1-hypot(me.x-e.tx,me.z-e.tz)/32),{x:e.tx,y:e.ty,z:e.tz})
     scene.effect(e,me,material)
     const level=max(0,1-hypot(me.x-e.x,me.z-e.z)/42)
-    if(e.type==='crash')sound(e.face==='scrape'?'scrape':'crash',level*min(1,.25+e.speed/20))
-    else if(e.type!=='shot')sound(ordnanceCue(e),level)
+    if(e.type==='crash')play(e.face==='scrape'?'scrape':'crash',level*min(1,.25+e.speed/20))
+    else if(e.type!=='shot')play(ordnanceCue(e),level)
     else{
       const cue=shotCue(e)
-      if(e.id===me.id&&e.weapon<2){
-        const now=performance.now(),s=view.swing
-        const predicted=s&&!s.confirmed&&s.weapon===e.weapon&&s.heavy===e.heavy
-        view.lastPunch=predicted?s.start*1000:now
-        view.swing={start:view.lastPunch/1000,weapon:e.weapon,heavy:e.heavy,combo:me.combo,confirmed:true}
-        if(predicted)return
+      if(e.weapon<2){
+        if(e.id===me.id&&view.swing?.strike===e.strike){
+          view.swing.confirmed=true
+          view.swing.contact=performance.now()/1000
+          view.swing.hold=0
+        }
+        return
       }
-      if(cue)sound(cue.sound,level)
+      if(cue)play(cue.sound,level)
     }
   }
   if((e.type==='buy'||e.type==='delivery')&&e.id===me.id)sound('ui')
@@ -296,7 +318,8 @@ function eventEffect(e){
 const held=k=>keys.has(k)
 function windup(heavy=false){
   const weapon=me.weapon,now=performance.now()
-  if(!me.hp||me.vehicle||me.reload||now<view.readyAt||heavy&&weapon>1)return
+  // Gun recoil, report and muzzle use the same confirmed shot as the tracer.
+  if(weapon>=2&&weapon<=6||!me.hp||me.bail||me.vehicle||me.reload||now<view.readyAt||heavy&&weapon>1)return
   if(weapon>1&&!me.inventory[weapon]?.ammo||weapon<2&&me.stamina<(heavy?22:8))return
   view.readyAt=now+1000*weapons[weapon].rate*(heavy?1.6:1)
   const combo=now-view.lastPunch<850?(me.combo+1)%3:0
@@ -316,8 +339,13 @@ function input(){
 }
 setInterval(input,1000/30)
 function resetInput(){wheel.close();keys.clear();view.aim=drag=false;input()}
-window.addEventListener('blur',resetInput)
-panel.addEventListener('close',resetInput)
+function releaseControl(){
+  cameraControl=acquiring=false
+  $('focusHint').textContent='點一下接手視角　再按左鍵攻擊'
+  resetInput()
+}
+window.addEventListener('blur',releaseControl)
+panel.addEventListener('close',releaseControl)
 function openSettings(){
   releasingPointer=!!document.pointerLockElement
   resetInput()
@@ -344,7 +372,10 @@ document.addEventListener('keydown',e=>{
     else if(open)store(shop,act,me)
   }
   if(e.code==='KeyF')act('enter',e.shiftKey?'steal':undefined)
-  if(e.code==='KeyM')showMap()
+  if(e.code==='KeyM')showMap(room,me,state,act)
+  if(e.code==='KeyJ')showBoard(room,me,state,act)
+  if(e.code==='KeyC')act('jam')
+  if(e.code==='KeyB')act('repair')
   if(e.code==='KeyV')act('reset')
   if(e.code==='KeyR')act('reload')
   if(e.code==='KeyG')act('drop')
@@ -365,11 +396,23 @@ document.addEventListener('keyup',e=>{
 })
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
-  if(!me||!me.hp||panel.open||wheel.active)return
-  if(document.pointerLockElement!==canvas){
-    drag=true
-    try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}
+  if(!me?.hp||panel.open||wheel.active||leaving||backoff||acquiring)return
+  const locked=document.pointerLockElement===canvas
+  drag=!locked
+  if(!cameraControl){
+    // Consume the whole gesture, including any other button until release.
+    cameraControl=acquiring=true
+    const fallback=()=>{if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent='拖曳轉向　左鍵攻擊　右鍵瞄準'}
+    $('focusHint').textContent=''
+    if(!locked){
+      try{
+        if(canvas.requestPointerLock)canvas.requestPointerLock()?.catch(fallback)
+        else fallback()
+      }catch{fallback()}
+    }
+    return
   }
+  if(!locked&&e.button===0)$('focusHint').textContent=''
   if(e.button===0){keys.add('fire');windup()}
   if(e.button===2){keys.add('right');view.aim=true}
   input()
@@ -378,9 +421,14 @@ document.addEventListener('mouseup',e=>{
   if(!me)return
   if(e.button===0)keys.delete('fire')
   if(e.button===2){keys.delete('right');view.aim=held('KeyL')&&!!me.vehicle}
-  drag=false;input()
+  if(!e.buttons)acquiring=drag=false
+  input()
+})
+document.addEventListener('pointerlockerror',()=>{
+  if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent='拖曳轉向　左鍵攻擊　右鍵瞄準'
 })
 document.addEventListener('pointerlockchange',()=>{
+  if(!document.pointerLockElement)releaseControl()
   if(releasingPointer||document.pointerLockElement){releasingPointer=false;return}
   if(!document.pointerLockElement&&me?.hp&&!panel.open){
     openSettings()
@@ -388,7 +436,7 @@ document.addEventListener('pointerlockchange',()=>{
 })
 document.addEventListener('mousemove',e=>{
   if(wheel.active){wheel.move(e,me,document.pointerLockElement===canvas);return}
-  if(!me?.hp||panel.open||document.pointerLockElement!==canvas&&!drag)return
+  if(!me?.hp||panel.open||!cameraControl||document.pointerLockElement!==canvas&&!drag)return
   const speed=options.sensitivity*(view.aim?.00031:.00059)
   view.yaw-=e.movementX*speed
   view.pitch=max(-1.18,min(.97,view.pitch-e.movementY*speed))
@@ -413,6 +461,7 @@ function predict(dt,t){
   }else movement.frame(dt,controls(),me,state,t)
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)
+  environment(me,room.tick/30)
   ambience(v,t/1000,held('Space'),siren)
 }
 let last=performance.now()

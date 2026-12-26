@@ -17,12 +17,14 @@ export function frogPose(s) {
   const bike = s.kind === 'bike' || (!s.kind && a === 'ride')
   const steer = bike ? s.steer || 0 : 0
   const passenger = s.seat > 0 || (s.seat !== 0 && s.role === 'passenger')
+  const brace = seated && !chair && a !== 'enter' ? clamp(s.brace || 0) : 0
   const door = passenger ? 1 : -1
   const entering = a === 'enter' ? 1 - ease(age / .38) : 0
   const exiting = a === 'exit' ? 1 - ease(age / .32) : 0
   const fast = a === 'run' || a === 'flee', jog = a === 'jog', back = a === 'back', lateral = a === 'sidestep'
   const walking = fast || jog || back || lateral || a === 'walk'
-  const rate = fast ? 3.15 : jog ? 2.35 : 1.65
+  const character = (s.variant || 0) % 5
+  const rate = (fast ? 3.15 : jog ? 2.35 : 1.65) * (1 + character * .018)
   const phase = (t * rate) % 1
   const stride = walking ? sin(phase * 2 * PI) : 0
   const stop = a === 'brake' ? 1 - ease(age / .37) : 0
@@ -44,7 +46,7 @@ export function frogPose(s) {
   const lift = a === 'jump' ? .28 * sin(clamp(age / .5) * PI) : 0
   const hit = s.hit > 0 ? sin(clamp(s.hit / .36) ** 2 * Math.PI) : 0
   const impact = (s.impact || 0) - (s.yaw || 0)
-  const bounce = abs(stride) * (fast ? .049 : jog ? .037 : .027)
+  const bounce = abs(stride) * (fast ? .049 : jog ? .037 : .027) * (1 + .05 * character)
   const duck = seated ? .295 : squat + fall * .305
   const lean = chair ? .023 : seated ? (bike ? .14 : -.025) - (passenger ? .081 : 0) :
     fast ? .18 : jog ? .095 : a === 'point' ? .13 : a === 'laugh' ? -.23 :
@@ -55,14 +57,14 @@ export function frogPose(s) {
     x: stride * .036 + (scared ? .012 * sin(t * 39) : 0) + door * (.31 * entering - .137 * exiting),
     y: lift + bounce - duck + quake * .016 - entering * .09 + .004 * sin(t * 2.8),
     z: chair ? .125 : -fall * .15 - (scared ? .06 : 0) - (seated && passenger ? .022 : 0),
-    lean: lean + .21 * (entering + exiting) - .19 * stop - fall * 1.57 + quake * .04 + hit * .31 * cos(impact),
+    lean: lean + brace * (passenger ? .24 : .126) + .21 * (entering + exiting) - .19 * stop - fall * 1.57 + quake * .04 + hit * .31 * cos(impact),
     tilt: slant - hit * .25 * sin(impact) - steer * .22,
-    nod: laugh ? -.18 + quake * .07 : scared ? -.13 : keying ? .26 * keying : arms ? .055 : .029 * sin(t * 2.1),
+    nod: laugh ? -.18 + quake * .07 : scared ? -.13 : keying ? .26 * keying : arms ? .055 : .029 * sin(t * 2.1) + brace * .21,
     roll: a === 'chin' ? -.28 : a === 'tilt' ? .26 : a === 'cheeks' ? .16 : .022 * sin(t * 2.7),
     turn: max(-.63, min(.63, (s.look || 0) + steer * .29 + .49 * keying + (seated && passenger ? .21 : 0) + (scared ? .36 * sin(age * 10) :
       !walking && !arms && !laugh ? .16 * sin(t * 1.4) : 0))),
     belly: 1 + .014 * sin(t * 2.6) + quake * .05 + abs(stride) * .022,
-    laugh: +laugh, scared: +scared, surprise: +surprise, angry: +(angry || arms || warn || punch), hit, fall,
+    laugh: +laugh, scared: max(+scared,brace*.68), surprise: max(+surprise,brace), angry: +(angry || arms || warn || punch), hit, fall,
     smile: +(a === 'tilt' || a === 'cheer' || a === 'belly'), point: +point,
     trade: trade ? ease((age-.43)/.21) * (1 - ease((age-1.34)/.16)) : 0, arms: +arms,
     jump: lift, sides: []
@@ -118,6 +120,14 @@ export function frogPose(s) {
         palm = bike ? [.355, .701, .336] : [.168, .644, .416]
         pitch = bike ? .22 : .34
         yaw = bike ? -.35 : -1.26
+        if (brace) {
+          palm[0] = mix(palm[0], .206, brace)
+          palm[1] = mix(palm[1], 1.145, brace)
+          palm[2] = mix(palm[2], .248, brace)
+          pitch = mix(pitch, -1.31, brace)
+          yaw = mix(yaw, -.35, brace)
+          elbow[1] += .083 * brace
+        }
       } else {
         const target = bike ? [d * .27, .64, .5] : [d * .18, .71, .45]
         palm = toTorso(pose, target)
@@ -228,6 +238,11 @@ export function frogParts(state) {
   const p = frogPose(state), parts = []
   function add(part, [x, y, z], rx, ry, rz) { parts.push({ x, y, z, rx, ry, rz, part }) }
   add('head', torsoPoint(p, [0, 1.313, .05], true), .222, .239, .224)
+  if (state.role === 'rider') add('head', torsoPoint(p,[0,1.433,-.026],true),.247,.202,.25)
+  if (['driver','clerk','cop','swat'].includes(state.role)) {
+    add('head', torsoPoint(p,[0,1.519,.041],true),.203,.071,.195)
+    add('head', torsoPoint(p,[0,1.475,.198],true),.17,.023,.144)
+  }
   add('body', torsoPoint(p, [0, .995, .016]), .31, .304, .299)
   const belly = .397 * p.belly
   add('body', torsoPoint(p, [0, .689, .042 * p.belly]), .422,

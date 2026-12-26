@@ -1,7 +1,8 @@
 const cues=['punch','baton','pistol','smg','shotgun','rifle','scope','throw','throwGrenade']
 const recoil=[0,0,.029,.017,.058,.034,.05,0,0]
 export function shotCue(e){
-  if(e.first===false)return null
+  // A melee shot is the contact ray. Its wind-up already played on swing.
+  if(e.first===false||e.type==='shot'&&e.weapon<2&&e.strike)return null
   return {sound:e.heavy?'heavy':cues[e.weapon]??'throw',kick:recoil[e.weapon]??0}
 }
 export function ordnanceCue(e){
@@ -31,16 +32,18 @@ export function damageText(hit){
 // Only pose time pauses. Room time, input, movement and the camera always advance.
 export function swingAge(swing,t){
   const age=Math.max(0,t-swing.start)
+  const peak=strikePeak(swing.weapon,swing.heavy,swing.combo)
+  // The room accepted this strike. Leave time for the next contact packet;
+  // a rejected local input still recovers quickly without a server reply.
+  const release=swing.strike?.32:.19
   if(swing.contact==null){
     if(swing.weapon>=2||swing.confirmed)return age
-    // Don't retract a predicted fist and strike twice while a normal RTT elapses.
-    const peak=strikePeak(swing.weapon,swing.heavy,swing.combo)
-    return Math.min(peak,age)+Math.max(0,age-.19)
+    return Math.min(peak,age)+Math.max(0,age-release)
   }
-  const peak=strikePeak(swing.weapon,swing.heavy,swing.combo)
   const past=t-swing.contact
   if(past<0)return Math.min(peak,age)
-  return peak+Math.max(0,past-swing.hold)
+  // A delayed hit may arrive in recovery. Never play that strike backwards.
+  return peak+Math.max(0,swing.contact-swing.start-release)+Math.max(0,past-swing.hold)
 }
 export const reaction={point:'laugh',laugh:'laugh',cheer:'laugh',tilt:'curious',angry:'angry',warn:'angry',scared:'scared',surprise:'scared',hurt:'hurt'}
 

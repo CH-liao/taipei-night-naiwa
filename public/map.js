@@ -1,12 +1,31 @@
+import {vendors} from './urban.js'
 // Metres. Road centres are spaced 48 m apart. Both simulation and scenery use these footprints.
 export const roads = [-96, -48, 0, 48, 96]
-export const bounds = { minX: -106, maxX: 106, minZ: -106, maxZ: 162 }
-export const airBounds = {...bounds,minX:-148,maxY:95}
-export const water = [{x:-127.75,z:0,w:40.5,d:224,y:-.52}]
+export const bounds = { minX: -106, maxX: 302, minZ: -302, maxZ: 310 }
+export const airBounds = {minX:-470,maxX:526,minZ:-598,maxZ:660,maxY:106}
+export const water = [{x:-155.75,z:13,w:96.5,d:696,y:-.52}]
+export const marinas=['北門渡口','大稻埕碼頭','南岸水門','燈港渡口'].map((name,i)=>({
+  x:-105.1,z:[-246,-7,188,265][i],name
+}))
+export const expressRoads=[]
+function road(x1,z1,x2,z2,w=13){expressRoads.push({x1,z1,x2,z2,w})}
+for(const z of [-288,-192,192,288])road(-96,z,288,z,15)
+for(const x of [-96,96]){
+  road(x,-288,x,-96)
+  road(x,96,x,288)
+}
+for(const x of [192,288])road(x,-288,x,288,15)
+for(const z of roads)road(96,z,288,z)
+for(const x of [-48,48])road(x,-192,x,-96)
+road(0,162,0,288)
+export const venues=[
+  ['station','北門驛站',-28,-213],['works','南港機廠',231,-24],
+  ['port','燈港貨棧',78,242],['studio','松菸工坊',151,132]
+].map(([id,name,x,z])=>({id,name,x,z,door:{x,z:z+8},shell:[],fixtures:[],props:[]}))
 export const docks = [
   {kind:'heli',x:61,y:0,z:120,yaw:0},
   {kind:'jet',x:-78,y:0,z:144,yaw:Math.PI/2},
-  {kind:'boat',x:-109.3,y:water[0].y,z:-7,yaw:0},
+  {kind:'boat',x:-109.3,y:water[0].y,z:-7,yaw:-.09},
   {kind:'hoverbike',x:0,y:0,z:116,yaw:0}
 ]
 export const spawn = { x: 16, z: -8.1, yaw: Math.PI }
@@ -28,6 +47,9 @@ export const garage = { ...shops.at(-1), door:{x:24,z:-62.5}, displays:[] }
 export const deliveries = [16,32].map(x=>({x,z:-59.5,yaw:0}))
 export function district(x, z) {
   if (x < bounds.minX) return '淡水河航道'
+  if (z < -106) return '北門驛區'
+  if (z > 162) return '燈港物流區'
+  if (x > 106) return z>96?'松菸工藝區':'南港機廠區'
   if (z > 106) return '夜線機場'
   if (x < -55) return '河濱公路'
   if (x > 47 || (x > 0 && z < -48)) return '信義街區'
@@ -98,6 +120,61 @@ for (const side of [-1,1]) {
   }
 }
 warehouse.shell.push(wall(warehouse.x,warehouse.z,11,11,.29,4.2))
+for(const v of vendors){
+  v.counter=wall(v.x,v.z+.8*v.side,1.98,.5,.88)
+  v.awning=wall(v.counter.x,v.counter.z,2.24,1.08,.19,2.20)
+}
+// Double-ended halls: the same slabs define physical cover, optical
+// occlusion and the escape route from either side of each neighbourhood.
+for(const {x,z,shell,fixtures,props,id} of venues){
+  for(const side of [-1,1]){
+    shell.push(wall(x+side*9.84,z,.32,16,5.6),wall(x,z+side*7.84,5.2,.32,1.6,4))
+    for(const end of [-1,1]){
+      shell.push(wall(x+end*6.3,z+side*7.84,7.4,.32,5.6))
+      const [w,d,h]=id==='station'?[4,.8,.48]:id==='works'?[2.4,4.1,1.2]:
+        id==='port'?[3,2.6,end===side?2.7:1.35]:[4.1,1.5,.93]
+      fixtures.push(wall(x+side*6,z+end*3,w,d,h))
+      if(id==='station')props.push(wall(x+side*6,z+end*3.35,4,.11,.41,.48))
+      if(id==='works')props.push(wall(x+side*6,z+end*3,1.57,2.66,.84,h))
+      if(id==='studio')props.push(wall(x+side*6,z+end*3.38,2.31,.16,1.27,h))
+    }
+  }
+  shell.push(wall(x,z,20,16,.39,5.6))
+}
+// Keep a clear departure corridor through x=0, x=61 and z=144.
+export const outskirts=[]
+function skylineBlock(x,z,w,d,h){
+  outskirts.push(wall(x,z,w,d,h))
+  if(h<=20)return
+  const variant=Math.floor(h*1.3)%5,ledge=variant%2?.62:.85
+  wall(x,z,w*ledge,d*ledge,2.7,h)
+  if(variant===3||variant===1)wall(x-1,z,w*.43,d*.51,2,h+2.51)
+  if(h>32)wall(x,z,.2,.2,5,h+2.5)
+}
+for(let i=0;i<12;i++){
+  const x=-75+i*30
+  if(x<82&&Math.abs(x-48)>14&&Math.abs(x+48)>14&&Math.abs(x-5)>21)
+    skylineBlock(x,-123,14,18,9+i*17%32)
+  if(x<190&&Math.abs(x)>11&&Math.abs(x-96)>14&&Math.abs(x-61)>13)
+    skylineBlock(x,173,16,14,12+i*19%22)
+}
+for(let i=0;i<10;i++){
+  const z=-120+i*24
+  for(const x of [122,169,264]){
+    if(z%48===0&&z<120)continue
+    skylineBlock(x,z,16,18,x===122?24+(i*13)%32:10+(i*17)%14)
+  }
+}
+for(const z of [-261,-224,-159,225,263])for(const x of [-70,-22,23,74,119,165,218,261]){
+  if(z===-224&&x===-22||z===225&&x===74)continue
+  skylineBlock(x,z,26,16,7+(x+z+496)*7%12)
+}
+for(const x of [214,267])for(const z of [117,171])skylineBlock(x,z,25,16,8+z%11)
+for(let i=-12;i<=13;i++)skylineBlock(-218,i*25,15,18,9+Math.abs(i*17)%17)
+wall(5,-116,15,15,13)
+wall(5,-116,12.5,12.5,40,13)
+wall(5,-116,5,5,8,53)
+wall(5,-116,.37,.37,7,61)
 // Keep the busiest street first even in low-population rooms.
 for (const x of [24, -24, 72, -72]) {
   for (const z of [-24, 24, -72, 72]) {
@@ -151,7 +228,7 @@ export const parked = [
   { x: 8, z: -5.35, yaw: Math.PI / 2, kind: 'viper' },
   { x: 31, z: -5.35, yaw: Math.PI / 2, kind: 'nova' },
   { x: 37, z: -5.35, yaw: Math.PI / 2, kind: 'gt' },
-  { x: 24, z: 5.35, yaw: -Math.PI / 2, kind: 'rally' },
+  { x: 25, z: 5.35, yaw: -Math.PI / 2, kind: 'rally' },
   { x: -27, z: 5.35, yaw: -Math.PI / 2, kind: 'rally' },
   { x: -38, z: 5.35, yaw: -Math.PI / 2, kind: 'taxi' },
   { x: -101.35, z: 33, yaw: 0, kind: 'viper' },
@@ -184,7 +261,7 @@ for (const x of [flyoverX - 5.6, flyoverX + 5.6]) {
 // Neither the 184 m runway nor the apron has barriers across the taxi paths.
 export const airport={
   runway:{x:0,z:144,w:184,d:18},
-  hangars:[wall(-74.5,115,26,13,9),wall(83,115,20,13,9)],
+  hangars:[wall(-74.5,115,26,13,9),wall(80.5,115,16,13,9)],
   terminal:wall(-29.5,114.5,23,12,7.4),
   tower:[wall(-11.5,115,4.8,4.8,13),wall(-11.5,115,7.1,7.1,4.2,13),
     wall(-11.5,115,.31,.31,5.2,17.2)]
@@ -192,24 +269,24 @@ export const airport={
 
 // Continuous navigation under the river bridge. Higher flying vehicles
 // must also clear the deck and the two curved steel ribs above the deck.
-wall(-131,-22,49.5,6.3,1.81,3.2)
+wall(-157,-22,101.5,6.3,1.81,3.2)
 for(const side of [-1,1]){
-  wall(-131+22.714*side,-22,3.83,6.28,4.46,-.99)
+  wall(-157+48.714*side,-22,3.83,6.28,4.46,-.99)
   for(let j=0;j<12;j++){
     const h=10*Math.sin(Math.PI*(j+.5)/12)
-    wall(-154+(j+.5)*46/12,-22+side*3,46/12,.58,h+.53,4.2)
+    wall(-206+(j+.5)*98/12,-22+side*3,98/12,.58,h+.53,4.2)
   }
 }
 
 // Static geometry. Each 12 m cell includes a 3 m margin for any vehicle corner.
-const cellSize = 12, margin = 3
-const cell = (x, z) => Math.floor(x / cellSize) + 32 * Math.floor(z / cellSize)
+const cellSize = 12, margin = 3, stride = 128
+const cell = (x, z) => Math.floor(x / cellSize) + stride * Math.floor(z / cellSize)
 const wallCells = new Map(), empty = []
 for (const b of walls) {
   const x = b.w / 2 + margin, z = b.d / 2 + margin
   for (let i = Math.floor((b.x - x) / cellSize); i <= (b.x + x) / cellSize; i++) {
     for (let j = Math.floor((b.z - z) / cellSize); j <= (b.z + z) / cellSize; j++) {
-      const key = i + j * 32
+      const key = i + j * stride
       if (!wallCells.has(key)) wallCells.set(key, [])
       wallCells.get(key).push(b)
     }
@@ -225,7 +302,7 @@ function addPole(kind, x, z, yaw) {
   poles.push(pole)
   for (let i = Math.floor((x - margin) / cellSize); i <= (x + margin) / cellSize; i++) {
     for (let j = Math.floor((z - margin) / cellSize); j <= (z + margin) / cellSize; j++) {
-      const key = i + j * 32
+      const key = i + j * stride
       if (!poleCells.has(key)) poleCells.set(key, [])
       poleCells.get(key).push(pole)
     }

@@ -102,7 +102,8 @@ test('jet cannot take off vertically, assisted hover stays level and all airborn
     assert.equal(v.vy,0)
     go(w,80,{z:1,sprint:true})
     assert.ok(v.z+craftStats[kind].d/2<=airBounds.maxZ)
-    assert.ok(w.events.some(e=>e.type==='crash'&&e.id===v.id))
+    assert.ok(!w.events.some(e=>e.type==='crash'&&e.id===v.id))
+    assert.equal(v.hp,craftStats[kind].hp)
   }
 })
 

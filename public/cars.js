@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { vehicleStats, craftStats, seatPose, carShell, vehiclePose, doorAngle } from './rules.js'
+import { vehicleStats, craftStats, seatPose, carShell, vehiclePose, vehiclePerformance, doorAngle } from './rules.js'
 import { parked, bridgeHeight, flyoverX } from './map.js'
-import { parts, finish, brakingPaint, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
+import { parts, section, finish, brakingPaint, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
 import { bodywork } from './bodywork.js'
 import { buildCraft, makeCraft } from './craft.js'
 export {makeBolt} from './craft.js'
@@ -184,6 +184,55 @@ beam.setAttribute('color',new T.Float32BufferAttribute([
   .5,.8,1,0, .5,.8,1,0, .5,.8,1,0
 ],4))
 
+// Keep the shared intact mesh until the first impact. Doors and the closed
+// frame share one private vertex stream so a dent moves with its door.
+function coachDamage(model,doors,kind){
+  const {w,d,belt}=vehicleStats[kind]
+  let local,signature=-1
+  const dispose=()=>{
+    if(!local)return
+    local.closedFrame.dispose()
+    local.frame?.dispose()
+    for(const [i,door] of doors.entries()){
+      door.hinge.children[0].geometry.dispose()
+      door.hinge.children[0].geometry=model.doors[i].panel
+    }
+    local=null
+  }
+  const update=damage=>{
+    const key=damage?Math.round(damage.front*32)+Math.round(damage.rear*32)*64+
+      Math.round(damage.left*32)*4096+Math.round(damage.right*32)*262144:0
+    if(key===signature)return local??model
+    signature=key
+    if(!key){dispose();return model}
+    if(!local){
+      const closedFrame=model.closedFrame.clone()
+      local={closedFrame,frame:model.frame&&section(closedFrame,0,model.frame.drawRange.count)}
+      for(const [i,door] of doors.entries()){
+        const {start,end}=model.doors[i]
+        door.hinge.children[0].geometry=section(closedFrame,start,end)
+      }
+    }
+    const src=model.closedFrame.attributes,dst=local.closedFrame.attributes
+    const base=src.position.array,rgb=src.color.array,out=dst.position.array,color=dst.color.array
+    for(let i=0;i<base.length;i+=3){
+      const x=base[i],y=base[i+1],z=base[i+2]
+      const a=T.MathUtils.smoothstep(abs(z)/d,.29,.5)*(z>0?damage.front:damage.rear)
+      const b=T.MathUtils.smoothstep(abs(x)/w,.33,.5)*(x<0?damage.left:damage.right)
+      const h=1-T.MathUtils.smoothstep(y,belt-.11,belt+.04)
+      const depth=Math.max(a,b)*h,crease=Math.sin(19*x+12*z+7*y)
+      out[i]=x-Math.sign(x)*b*h*(.079+.023*crease)
+      out[i+1]=y+depth*(.032+.047*crease)
+      out[i+2]=z-Math.sign(z)*a*h*(.156+.038*crease)
+      const shade=1-depth*(.61+.24*crease)
+      for(let j=i;j<i+3;j++)color[j]=rgb[j]*shade
+    }
+    dst.position.needsUpdate=dst.color.needsUpdate=true
+    return local
+  }
+  return {update,dispose}
+}
+
 export function makeCar(kind, variant=0) {
   const model = warmCar(kind)
   if(craftStats[kind]){
@@ -237,6 +286,7 @@ export function makeCar(kind, variant=0) {
     return {hinge, opened:-Infinity}
   })
   const shell=glass&&carShell(kind)
+  const deformation=coachDamage(model,doors,kind)
   const windows=glass&&updateGlass(model,shell.panes,glass,doors)
   const fragments=glass&&shards(group,shell)
   if(fragments)group.userData.shatter=fragments.shatter
@@ -254,7 +304,9 @@ export function makeCar(kind, variant=0) {
     const rotation=speed*dt/model.axles[0][1]
     spin=(spin+rotation)%(PI*2)
     rearSpin=(rearSpin+rotation*(1-(v.slip||0)*(v.braking||0)))%(PI*2)
-    const target=Number.isFinite(v.steer)?v.steer*vehicleStats[kind].turn*.285/(1+abs(speed)*.038):
+    const shape=deformation.update(v.damage)
+    const turnRate=v.mod||shape!==model?vehiclePerformance(v.kind?v:{...v,kind}).turn:vehicleStats[kind].turn
+    const target=Number.isFinite(v.steer)?v.steer*turnRate*.285/(1+abs(speed)*.038):
       abs(speed)<.5?0:T.MathUtils.clamp(Math.sin(turn)*1.8/(speed*Math.max(dt,.001)),-.45,.45)
     if(speed||steering!==target||pitch!==lastPitch||lean!==lastLean){
       steering = T.MathUtils.damp(steering,target,11,dt)
@@ -317,10 +369,11 @@ export function makeCar(kind, variant=0) {
         if(door.hinge.rotation.y)open=true
       }
       for (const {hinge} of doors) hinge.visible = open
-      body.geometry = open ? model.frame : model.closedFrame
+      body.geometry = open ? shape.frame : shape.closedFrame
       windows.update(v.broken||0,open)
       fragments.update(time)
     }
+    if (bike) body.geometry = shape.closedFrame
     wash.visible = ratio > 0 && !v.roll && !!v.seats?.[0] && distance < 42
     bar.visible = ratio > 0 && kind === 'patrol' && !!v.siren
     if (bar.visible) bar.position.set(Math.sin(time*21)>0 ? .36 : -.36,2,-.108)
@@ -331,7 +384,7 @@ export function makeCar(kind, variant=0) {
       mist.scale.setScalar((1+t)*(bike ? .49 : 1))
     }
   }
-  group.userData.dispose = () => {wheels.dispose();windows?.dispose();fragments?.dispose()}
+  group.userData.dispose = () => {deformation.dispose();wheels.dispose();windows?.dispose();fragments?.dispose()}
   group.userData.update({speed:0,hp:vehicleStats[kind].hp},0,0,0)
   return group
 }

@@ -1,5 +1,7 @@
 import * as T from 'three'
-import {airport,bounds,docks} from './map.js'
+import {airport,bounds,docks,marinas,venues,water} from './map.js'
+import {vendors} from './urban.js'
+import {buildHalls} from './districts.js'
 
 const {PI,sin,cos}=Math,half=PI/2
 const paint=0x6b716f,iron=0x343d3f,dark=0x262d31,red=0xc4543d,led=0xfff1d3
@@ -42,6 +44,13 @@ function markings(random,anisotropy){
   }
   rect(0,129,214,6.4,'#434a4c')
   rect(0,129,214,.135,ochre)
+  for(const s of [-1,1]){
+    rect(96*s,134.5,13,57,'#353938')
+    for(const offset of [-1,1]){
+      rect(s*96+offset*.115,134.5,.095,57,ochre)
+      rect(s*96+offset*6.14,134.5,.143,57,white)
+    }
+  }
   rect(0,r.z,214,r.d+2,'#515553')
   rect(0,r.z,r.w,r.d,'#2b3033')
   for(const dir of [-1,1]){
@@ -97,7 +106,7 @@ function markings(random,anisotropy){
 }
 
 function airfieldLabels(anisotropy){
-  const c=context(2048,1024)
+  const c=context(2048,2048)
   c.textAlign='center';c.textBaseline='middle'
   const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)}
   rect(0,0,2048,1024,'#202627')
@@ -124,7 +133,12 @@ function airfieldLabels(anisotropy){
     ['夜線機場','NIGHTLINE  AIRFIELD'],['第一機棚','HANGAR    01'],['第二機棚','HANGAR    02'],['管制塔','TOWER'],
     ['河岸碼頭','RIVER  PIER'],['飛行機車','FLIGHT  BIKE'],['直升機坪','HELIPAD'],['跑道   09','RUNWAY'],
     ['航廈','TERMINAL'],['09  —  27','AIRFIELD'],['  01   /   登船','BOARDING'],['河濱公路','RIVERSIDE'],
-    ['第一機棚','HANGAR  01'],['第二機棚','HANGAR  02'],['場務中心','OPERATIONS'],['夜線機場','NIGHTLINE  AIRFIELD']
+    ['第一機棚','HANGAR  01'],['第二機棚','HANGAR  02'],['場務中心','OPERATIONS'],['夜線機場','NIGHTLINE  AIRFIELD'],
+    ...venues.map((v,i)=>[v.name,['NORTH  STATION','EAST  DEPOT','HARBOUR   03','SONG  STUDIO'][i]]),
+    ...vendors.map((v,i)=>[v.name,['GRILL','TEA','COFFEE','HOT  SOUP'][i]+'   '+String(v.open).padStart(2,'0')+'–'+String(v.close).padStart(2,'0')]),
+    ...marinas.map((m,i)=>[m.name,'RIVER   /   PIER   0'+(i+1)]),
+    ['北門　往淡水','01   NORTHBOUND'],['機具檢修區','MAINTENANCE   02'],['裝卸月台','BAY   03'],['版畫工作室','PRINTMAKING'],
+    ['出口　↑','EXIT   /   TICKETS'],['注意轉動','KEEP   CLEAR'],['燈港　貨運','PORT   EXPRESS'],['松菸　特展','CITY   IN   PRINT']
   ]
   for(const [i,[label,english]] of signs.entries()){
     const x=(i%4)*512,y=512+Math.floor(i/4)*128,blue=i%4<2
@@ -133,10 +147,62 @@ function airfieldLabels(anisotropy){
     c.fillStyle='#fff2d8';c.font='bold 55px'+font;c.fillText(label,x+261,y+49,472)
     c.fillStyle=blue?'#aecbc7':'#e7bf82';c.font='bold 23px'+font;c.fillText(english,x+261,y+98,473)
   }
+  // Four wall graphics on the remaining atlas strip, shared by the
+  // concourse, machine shop, freight shed and printmaking studio.
+  for(let i=0;i<4;i++){
+    c.save()
+    c.translate(i*512,1664)
+    rect(0,0,512,384,['#1d2c31','#244051','#6f5141','#d7c89f'][i])
+    if(i===0){
+      rect(15,12,482,74,'#2e5b59')
+      c.font='bold 40px'+font;c.fillStyle='#f1eacd';c.fillText('北門驛　列車時刻',252,50)
+      c.font='bold 32px'+font
+      for(let j=0;j<5;j++){
+        const y=115+j*56
+        rect(15,y+26,482,2,'#50757a')
+        c.fillStyle=j===0?'#edaa63':'#b2d1bb'
+        c.fillText(['06:10　　淡水　　　01','07:45　　西門　　　02','10:05　　南港　　　02','14:28　　信義　　　03','18:30　　燈港　　　01'][j],252,y)
+      }
+    }else if(i===1){
+      for(let k=8;k<510;k+=20)rect(k,0,1,384,'#375d6b')
+      for(let k=8;k<384;k+=20)rect(0,k,512,1,'#375d6b')
+      c.strokeStyle='#afccd3';c.lineWidth=3
+      for(const [x,y,r] of [[164,179,111],[349,216,66],[335,94,43]]){
+        for(const s of [.21,.38,.83,1]){
+          c.beginPath();c.arc(x,y,r*s,0,2*PI);c.stroke()
+        }
+        for(let j=0;j<14;j++){
+          c.save();c.translate(x,y);c.rotate(j*PI/7);c.strokeRect(-r*.12,r*.89,r*.24,r*.19);c.restore()
+        }
+      }
+      c.font='bold 24px'+font;c.fillStyle='#c8d8dc';c.fillText('傳動齒輪組　/　圖號 NG-041',256,344)
+    }else if(i===2){
+      for(let j=0;j<6;j++){
+        const y=13+j*61
+        rect(14,y,484,55,j%2?'#ad8c5a':'#977449')
+        rect(24,y+7,116,41,'#eee1cb')
+        for(let k=0;k<18;k++)rect(30+k*6,y+11,1+k*(j+3)%4,32,'#302825')
+        rect(155,y,15,55,'#5f5642')
+        rect(456,y,15,55,'#5f5642')
+        c.font='bold 25px'+font;c.fillStyle='#382c23';c.fillText('TP  •  406'+j+'     ↑↑',311,y+28)
+      }
+    }else{
+      c.fillStyle='#cd6546';c.beginPath();c.arc(374,90,53,0,2*PI);c.fill()
+      for(let j=0;j<4;j++){
+        c.fillStyle=['#89a090','#568686','#306870','#213d4c'][j]
+        c.beginPath();c.moveTo(0,384)
+        for(let x=0;x<=512;x+=4)c.lineTo(x,171+j*58+36*sin(x*.014+j*2)+14*sin(x*.052+j))
+        c.lineTo(512,384);c.fill()
+      }
+      c.fillStyle='#312d26';c.font='bold 35px'+font;c.fillText('山　水',112,57)
+      rect(61,94,33,33,'#9f3c2c')
+    }
+    c.restore()
+  }
   return map(c,'airfield-panels',anisotropy)
 }
 
-export function buildAirfield(scene,{box,bulb,pool,bloom,surface,anisotropy,noise,random,weather}){
+export function buildAirfield(scene,{box,bulb,disk,pool,bloom,surface,anisotropy,noise,random,weather}){
   const ground=new T.Mesh(new T.PlaneGeometry(apron.w,apron.d),
     weather(new T.MeshPhongMaterial({map:markings(random,anisotropy),bumpMap:noise,bumpScale:.011,specular:0x404746,shininess:47}),'pavement'))
   ground.name='airfield-apron'
@@ -147,7 +213,7 @@ export function buildAirfield(scene,{box,bulb,pool,bloom,surface,anisotropy,nois
     const u=i<0?0:i%4*512,v=i<0?0:512+Math.floor(i/4)*128
     for(const [p,q] of [[0,1],[1,1],[1,0],[0,1],[1,0],[0,0]]){
       xyz.push(x+cos(a)*(p-.5)*w,y+(.5-q)*h,z-sin(a)*(p-.5)*w)
-      uv.push((u+3+p*(i<0?2042:506))/2048,1-(v+3+q*(i<0?506:122))/1024)
+      uv.push((u+3+p*(i<0?2042:506))/2048,1-(v+3+q*(i<0?506:i>=36?378:122))/2048)
     }
   }
   const solid=(b,tint)=>box(tint,b.x,b.base+b.h/2,b.z,b.w,b.h,b.d)
@@ -232,26 +298,28 @@ export function buildAirfield(scene,{box,bulb,pool,bloom,surface,anisotropy,nois
 
   // Fixed quay. The deck starts on the navigable sidewalk, and extends
   // to the boat's gunwale without putting posts in the boarding path.
-  const boat=docks.find(p=>p.kind==='boat')
-  const pier=boat.z
-  box(0x413b35,-105.41,-.16,pier,3.91,.311,9.64)
-  for(let j=-14;j<=14;j++)box(j%2?0x836449:0x8d735a,-105.41,-.018,pier+.33*j,3.89,.055,.318)
-  for(const d of [-1,1]){
-    box(iron,-107.11,.28,pier+4.29*d,.42,1.67,.42)
-    bulb(led,-107.11,1.125,pier+4.29*d,.31,.144,.31)
-    pool(0xe0b57c,-105.73,pier+4.29*d,4.87,4.81)
-    box(0x3d4a4b,-106.32,1.71,pier+d*3.72,.12,3.42,.12)
+  for(const [i,{z:pier}] of marinas.entries()){
+    box(0x413b35,-105.41,-.16,pier,3.91,.311,9.64)
+    for(let j=-14;j<=14;j++)box(j%2?0x836449:0x8d735a,-105.41,-.018,pier+.33*j,3.89,.055,.318)
+    for(const d of [-1,1]){
+      box(iron,-107.11,.28,pier+4.29*d,.42,1.67,.42)
+      bulb(led,-107.11,1.125,pier+4.29*d,.31,.144,.31)
+      pool(0xe0b57c,-105.73,pier+4.29*d,4.87,4.81)
+      box(0x3d4a4b,-106.32,1.71,pier+d*3.72,.12,3.42,.12)
+    }
+    box(iron,-106.32,3.36,pier,.18,.24,7.85)
+    box(dark,-106.32,3.21,pier,.27,1.22,4.87)
+    sign(24+i,-106.165,3.21,pier,4.71,1.118,half)
+    sign(24+i,-106.475,3.21,pier,4.71,1.118,-half)
+    bulb(led,-106.32,2.559,pier,.15,.066,4.65)
   }
-  box(iron,-106.32,3.36,pier,.18,.24,7.85)
-  box(dark,-106.32,3.21,pier,.27,1.22,4.87)
-  sign(4,-106.165,3.21,pier,4.71,1.118,half)
-  sign(10,-106.475,3.21,pier,4.71,1.118,-half)
-  bulb(led,-106.32,2.559,pier,.15,.066,4.65)
-  for(const s of [-1,1])for(let i=0;i<7;i++){
-    const z=s*111.8
-    box(red,-110-i*5.97,-.39,z,.38,.62,.38)
-    bulb(0xf2be71,-110-i*5.97,-.055,z,.25,.11,.25)
+  const channel=water[0]
+  for(const s of [-1,1])for(let i=-7;i<=7;i++){
+    const x=channel.x+6.6*i,z=channel.z+s*(channel.d/2-.8)
+    box(red,x,-.39,z,.38,.62,.38)
+    bulb(0xf2be71,x,-.055,z,.25,.11,.25)
   }
+  buildHalls({box,bulb,disk,pool,bloom,surface,sign})
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
@@ -272,7 +340,11 @@ export function cityEdges(box,bulb){
     }
   }
   const l=bounds.minX-.42,r=bounds.maxX+.42,n=bounds.minZ-.42,s=bounds.maxZ+.42
-  const pier=docks.find(p=>p.kind==='boat').z
   edge(l,s,r,s);edge(r,s,r,n);edge(r,n,l,n)
-  edge(l,n,l,pier-4.8);edge(l,pier+4.8,l,s)
+  let last=n
+  for(const {z} of marinas){
+    edge(l,last,l,z-4.8)
+    last=z+4.8
+  }
+  edge(l,last,l,s)
 }

@@ -70,8 +70,10 @@ test('a simulated scooter follows the river, takes the ramp and rejoins ground t
   const scooter = world.vehicles.find(v => v.kind==='bike' && v._.path?.some(p => Math.abs(p.x-flyoverX)<5))
   const rider = scooter.seats[0]
   let seenDeck = false
-  for (let i=0; i<30*70; i++) {
+  let moving = 0
+  for (let i=0; i<30*145 && moving<30*70; i++) {
     world.step(1/30)
+    if (scooter._.reason !== 'signal' || Math.abs(scooter.speed) >= .2) moving++
     if (scooter.y === 5.6) seenDeck = true
     if (seenDeck && !scooter.y) break
   }

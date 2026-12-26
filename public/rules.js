@@ -103,6 +103,31 @@ for(const [kind,spec] of Object.entries(vehicleStats)){
   spec.height=Math.max(spec.roof,...(fixtures[kind]??[]).map(b=>b.base+b.h))
 }
 export const eyeHeight=p=>p.crouch?1:1.48
+export const safeExitSpeed=6
+export const emptyDamage=Object.freeze({front:0,rear:0,left:0,right:0})
+export function repairCost(v){
+  const s=vehicleStats[v?.kind]
+  if(!s||!v.hp)return 0
+  let glass=0
+  for(let bits=v.broken|0;bits;bits&=bits-1)glass++
+  return Math.ceil(Math.max(0,s.hp-v.hp)*.85)+glass*8
+}
+// Same effective settings for the workshop, the steering animation and the
+// chassis. An impact changes only the systems on the side that was hit.
+export function vehiclePerformance(v){
+  const s=vehicleStats[v.kind],level=v.mod===2?2:v.mod===1?1:0
+  const {front,rear,left,right}=v.damage??emptyDamage
+  const side=Math.max(left,right)
+  return {...s,
+    speed:s.speed*(1+.04*level)*(1-.34*front-.07*side),
+    accel:s.accel*(1+.07*level)*(1-.58*front),
+    brake:s.brake*(1+.06*level)*(1-.36*rear-.1*side),
+    turn:s.turn*(1+.03*level)*(1-.28*side),
+    frontGrip:(1+.04*level)*(1-.27*side),
+    rearGrip:(1+.04*level)*(1-.16*side-.24*rear),
+    pull:(right-left)*.065
+  }
+}
 export const maxHealth=a=>a?.role==='swat'?150:a?.role==='cop'?125:100
 export function needsRest(p){
   // Use the same precision as the network snapshot at both thresholds.
@@ -133,9 +158,9 @@ export function nearestCar(p,vehicles,craft){
     const special=craftStats[v.kind]
     const radius=special?(v.kind==='boat'||v.kind==='jet'?5.5:v.kind==='heli'?4.5:3.4):3.4
     if(Math.abs(v.x-p.x)>radius||Math.abs(v.z-p.z)>radius||!v.hp||v.roll||Math.abs(p.y-v.y)>=1.5)continue
-    if(special?!v.grounded||Math.abs(v.speed)>3:Math.abs(v.speed)>11)continue
+    if(special?!v.grounded||Math.abs(v.speed)>3:Math.hypot(v.speed,v.lateral||0)>11)continue
     const d=Math.hypot(p.x-v.x,p.z-v.z)
-    if(d>range||d>radius||!reachable(p,v,1.1,1.1))continue
+    if(d>range||d>radius||!reachable(p,v,1.1,1.1)||!special&&!reachable(p,v,.28,.28))continue
     range=d;best=v
   }
   return best

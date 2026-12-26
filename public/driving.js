@@ -1,4 +1,4 @@
-import { vehicleStats, craftStats } from './rules.js'
+import { vehicleStats, craftStats, vehiclePerformance } from './rules.js'
 import { bounds, nearbyWalls } from './map.js'
 
 const { abs, atan2, cos, hypot, max, min, sign, sin, tanh } = Math
@@ -30,8 +30,9 @@ export function resetDrive(v) {
 // +Z forward, +X right in the vehicle's local frame. Front wheel velocity
 // includes yaw about the centre of mass, as does the rear in the opposite sense.
 export function drive(v, input, dt) {
-  const s = vehicleStats[v.kind], c = chassis[v.kind]
-  const steer = -(input.x || 0), throttle = input.z || 0, hand = !!input.brake
+  const s = vehiclePerformance(v), c = chassis[v.kind]
+  const steer = clamp(-(input.x || 0) + s.pull * min(1, abs(v.speed) / 8), -1, 1)
+  const throttle = input.z || 0, hand = !!input.brake
   const a = c.base * (1 - c.front), b = c.base * c.front
   const motor = v._ ?? v
   const n = Math.ceil(dt * 120), h = dt / n, old = v.speed
@@ -58,8 +59,8 @@ export function drive(v, input, dt) {
     const vr = v.lateral - b * v.spin
     const frontSlip = atan2(vf, max(4, speed))
     const rearSlip = atan2(vr, max(4, speed))
-    const frontForce = -c.mass * load * c.grip * tanh(frontSlip * 7.4)
-    const rearGrip = hand ? 1 - .78 * min(1, speed / 7) : 1
+    const frontForce = -c.mass * load * c.grip * s.frontGrip * tanh(frontSlip * 7.4)
+    const rearGrip = s.rearGrip * (hand ? 1 - .78 * min(1, speed / 7) : 1)
     const rearForce = -c.mass * (1 - load) * c.grip * tanh(rearSlip * 9.6) * rearGrip
     const fx = frontForce * cs
     const forward = v.speed + h * (longitudinal - frontForce * sn / c.mass)

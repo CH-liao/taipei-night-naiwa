@@ -4,10 +4,64 @@ import { Vector3 } from 'three'
 import { makeFrog } from '../public/frog.js'
 import { frogParts, frogPose } from '../public/shape.js'
 
-const roles = ['ped','clerk','dealer','driver','rider','passenger','cop','swat']
+const roles = ['ped','clerk','dealer','driver','rider','passenger','cop','swat','vendor']
 const actions = ('idle walk run flee scared hurt dead stand wave tilt chin cheeks belly laugh point stretch cross sit jump ' +
   'trade drive ride exit enter aim shoot reload cover angry surprise back sidestep jog brake punch warn register cheer chair').split(' ')
 const seated = action => ['enter','ride','drive'].includes(action) ? 'v1' : null
+
+test('all professions and future quest roles keep the same milk-frog skeleton and physical targets at both detail levels',()=>{
+  const jobs = [...roles.map(role=>[role,0]), ['ped',12], ['ped',24], ['ped',36]]
+  const standard = makeFrog('ped')
+  const reference = standard.children[0].skeleton.bones.map(b=>b.name)
+  for (const distance of [2,100]) {
+    const costumes = new Set()
+    for (const [role,variant] of [...jobs, ['quest',0], ['enemy',0]]) {
+      const model=makeFrog(role,variant), [mesh]=model.children
+      assert.equal(model.children.length,1)
+      assert.deepEqual(mesh.skeleton.bones.map(b=>b.name),reference)
+      for (const action of ['idle','walk','enter','drive','ride','exit','hurt','dead','stand']) {
+        const state={role,variant,action,vehicle:seated(action),age:.21,seat:role==='passenger'?1:0,
+          hit:action==='hurt'?.17:0,brace:action==='drive'?1:0,look:.32}
+        model.userData.update(state,1,0,distance)
+        model.updateMatrixWorld()
+        const targets=frogParts(state)
+        for (const [name,type,point] of [
+          ['head','head',[0,1.476,.09]],['eye1','head',[0,0,.019]],['belly','body',[0,.69,.421]],
+          ['hand1','arm',[0,0,.021]],['hand-1','arm',[0,0,.021]],['foot1','leg',[0,0,.096]]
+        ]){
+          const p=mesh.skeleton.getBoneByName(name).localToWorld(new Vector3(...point))
+          assert.ok(targets.some(b=>b.part===type && Math.hypot((p.x-b.x)/b.rx,(p.y-b.y)/b.ry,(p.z-b.z)/b.rz)<=1),
+            [role,variant,distance,action,name].join(' '))
+        }
+      }
+      if (role==='quest'||role==='enemy') assert.ok(costumes.has(mesh.geometry))
+      else costumes.add(mesh.geometry)
+      model.userData.dispose()
+    }
+    assert.equal(costumes.size,jobs.length)
+  }
+  standard.userData.dispose()
+})
+
+test('an emergency stop lifts the passenger hands and inclines the driver without losing either steering grip',()=>{
+  for(const seat of [0,1]){
+    const state={role:seat?'passenger':'driver',action:'drive',age:1,seat,vehicle:'v1'}
+    const relaxed=frogPose(state), braced=frogPose({...state,brace:1})
+    assert.ok(braced.lean>relaxed.lean+.1)
+    assert.equal(braced.surprise,1)
+    for(const [i,part] of braced.sides.entries()){
+      if(seat)assert.ok(part.palm[1]>relaxed.sides[i].palm[1]+.35)
+      else {
+        const mesh=makeFrog(state.role)
+        mesh.userData.update({...state,brace:1},1,0,2)
+        mesh.updateMatrixWorld()
+        const hand=mesh.children[0].skeleton.getBoneByName('hand'+part.side).getWorldPosition(new Vector3())
+        assert.ok(hand.distanceTo(new Vector3(.18*part.side,.71,.45)) < .03)
+        mesh.userData.dispose()
+      }
+    }
+  }
+})
 
 test('frog recoils along incoming force from the front, back and side',()=>{
   for(const impact of [0,Math.PI,Math.PI/2,-Math.PI/2]){
