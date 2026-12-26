@@ -15,7 +15,7 @@ const state={},view={pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false}
 const wheel=weaponWheel($('loadout'))
 const movement=prediction(view.pos)
 const enterFullscreen=autoFullscreen(document)
-let manualWindow=false,escapeDown=false,leaving=false,exitTimer
+let releasingPointer=false,manualWindow=false,escapeDown=false,leaving=false,exitTimer
 $('windowed').onclick=async()=>{manualWindow=true;await exitScreen(document)}
 // Some hosts consume keydown when releasing fullscreen or pointer lock.
 function escapeScreen(e){
@@ -25,6 +25,7 @@ function escapeScreen(e){
   }else escapeDown=true
   if(e.repeat||!me||panel.open)return
   e.preventDefault()
+  manualWindow=!!document.fullscreenElement
   openSettings()
   exitScreen(document)
 }
@@ -318,6 +319,7 @@ function resetInput(){wheel.close();keys.clear();view.aim=drag=false;input()}
 window.addEventListener('blur',resetInput)
 panel.addEventListener('close',resetInput)
 function openSettings(){
+  releasingPointer=!!document.pointerLockElement
   resetInput()
   if(me)pause(me,leave,room.profile,()=>scene?.resize())
   else settings(false,leave,()=>scene?.resize())
@@ -379,6 +381,7 @@ document.addEventListener('mouseup',e=>{
   drag=false;input()
 })
 document.addEventListener('pointerlockchange',()=>{
+  if(releasingPointer||document.pointerLockElement){releasingPointer=false;return}
   if(!document.pointerLockElement&&me?.hp&&!panel.open){
     openSettings()
   }

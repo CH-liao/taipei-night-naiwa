@@ -108,10 +108,11 @@ try{
     peers.forEach((p,i)=>{
       const angle=i+time*.86
       if(step%20===0)send(p,{type:'ping',stamp:performance.now()})
-      const shoot=i===0&&time>.5&&time<1.4
-      const walk=i>0||time>2
+      // Keep the firing lane empty until all observers have joined the sample.
+      const shoot=i===0&&time>1.2&&time<4&&!kills
+      const walk=time>1.6&&(kills>0||time>=4)
       send(p,{type:'input',yaw:walk?angle:Math.PI,pitch:-.09,x:walk?Math.sin(angle):0,z:walk?Math.cos(angle):0,
-        jump:(step+7*i)%89===0,aim:shoot,fire:shoot||walk&&(step+11*i)%76===0})
+        jump:walk&&(step+7*i)%89===0,aim:shoot,fire:shoot||walk&&(step+11*i)%76===0})
     })
     if(time>=reportAt){console.log(JSON.stringify(stats()));reportAt+=30}
     step++
