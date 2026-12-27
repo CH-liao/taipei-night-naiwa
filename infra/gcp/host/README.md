@@ -1,11 +1,11 @@
 # 彰化主機範本與停寫流程
 
-**尚未上線。** 這裡沒有連線憑證、已核准預算或實際雲端驗收結果。只在主線完成費用、版本與單一寫入端核對後使用。舊站仍由主線管理。禁止直接推送或自動建立資源。
+**尚未上線。** 既有隔離 VM 的規格與停機結果見[交接紀錄](../HANDOFF.md)。範本尚未安裝。只在主線完成費用、版本與單一寫入端核對後使用。舊站仍由主線管理。禁止直接推送或自動建立資源。
 
 ## 啟動前的費用核對
 
 1. 在正確專案逐一比對所連帳單帳戶、仍為非付費 Free Trial 的明示狀態、適用項目、幣別、實際餘額、到期時間與時區。可查 [Google 試用條款](https://docs.cloud.google.com/free/docs/free-cloud-features) 及 [Billing Credits 欄位](https://docs.cloud.google.com/billing/docs/how-to/resolve-issues)。付費帳戶也可能有未用完的贈金。只看餘額無法確認帳戶狀態。不得升級、購買或變更付款方式。
-2. 候選區域為 [彰化 asia-east1](https://docs.cloud.google.com/compute/docs/regions-zones)，機型為 [e2-standard-2，2 vCPU、8 GB](https://docs.cloud.google.com/compute/docs/general-purpose-machines)。目前 [Compute Engine 長期免費 VM](https://docs.cloud.google.com/free/docs/free-cloud-features) 限指定美國區域的 e2-micro。彰化這台必須通過試用核對。現有配額與實際容量仍待確認。
+2. 隔離機位於[彰化 asia-east1](https://docs.cloud.google.com/compute/docs/regions-zones)，機型為 [e2-standard-2，2 vCPU、8 GB](https://docs.cloud.google.com/compute/docs/general-purpose-machines)。目前 [Compute Engine 長期免費 VM](https://docs.cloud.google.com/free/docs/free-cloud-features) 限指定美國區域的 e2-micro。彰化這台每次啟動前都要核對試用，配額另受[試用條款第 3.1 節](https://cloud.google.com/terms/free-trial)限制。隔離機的[時數上限](https://docs.cloud.google.com/compute/docs/instances/limit-vm-runtime)會從每次啟動重新計時，不能用於自動到期保護。停機後[保留磁碟仍耗用額度](https://docs.cloud.google.com/compute/docs/instances/stop-start-instance)。未完成正式站設計與安全驗收前，禁止將這台一小時停機、無備份的主機接入正式流量。
 3. 為最壞情況估算運算、開機與資料磁碟、[外部 IP 和對外傳輸](https://cloud.google.com/vpc/network-pricing)、DNS、管理通道、監控、備份、回退與帳單延遲。另核對舊站和所有供應商的免費餘量。無法涵蓋任何一項，便保留現況。禁止將正式遊戲流量經過 Render。不得把 [預算通知](https://docs.cloud.google.com/billing/docs/how-to/budgets) 當成支出保證。
 4. 確認試用之外有可用的安全備份目的地與不需付費的匯出路徑，實際做過還原核對才可寫入。試用耗盡或到期時資源會停止且資料可能遺失。[官方說明](https://docs.cloud.google.com/free/docs/free-cloud-features) 提到的寬限期涉及升級，這個專案不能依賴它。
 

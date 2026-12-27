@@ -5,8 +5,121 @@
   "notes": [
     "Convoy uses baseline 1485942 and legacy 15 Hz. One incomplete sample matches the deliberately disconnected peer.",
     "Room uses the branch before the final documentation commit, protocol sync 2, 30 Hz. Not a before/after comparison.",
-    "Other work was running on the same PC. Neither test demonstrates internet latency or billable transfer."
+    "Other work was running on the same PC. None of these tests demonstrate internet latency or billable transfer."
   ],
+  "integrationRoom": {
+    "game": "76505ec8acd1971850363464a464f1a51becec2f",
+    "world": "acf30e68d65555bd9a237ef657a15f64889fa79b",
+    "migration": "4efca75981397269c7cd1b2694537763ef9f3f79",
+    "testTools": "82045f61d412ab1efb9135b3e08186eecc8ebbfa",
+    "scope": "Isolated exported gameplay merge plus migration overlay and this NPC-aware benchmark. No production build, internet or TLS.",
+    "command": "node infra/gcp/bench/room.js 180",
+    "exitCode": 0,
+    "passed": true,
+    "mode": "loopback-ws-memory",
+    "node": "v26.13.1",
+    "platform": "win32",
+    "peers": 8,
+    "npcs": 71,
+    "npcSync": {
+      "world": {
+        "min": 71,
+        "max": 73
+      },
+      "synced": {
+        "min": 71,
+        "max": 73
+      },
+      "framesVerified": 43200,
+      "sharedTicks": 5400
+    },
+    "seconds": 180.01,
+    "sharedSamples": 180,
+    "shooters": 6,
+    "drivers": 2,
+    "confirmedPlayerHit": true,
+    "helicopterAbove3m": true,
+    "server": {
+      "seconds": 180.01,
+      "simHz": 30,
+      "cpuPercentOfOneCore": 8.97,
+      "sampledPeakRssMiB": 148.07,
+      "heapUsedAtEndMiB": 44.26,
+      "loopDelayP95ms": 18.25
+    },
+    "inputHz": 29.998,
+    "receivedHzPerClient": 29.998,
+    "framesByAdvertisedHz": {
+      "30": 43200
+    },
+    "missed": 0,
+    "refills": 0,
+    "serverToClientsBytes": 67726566,
+    "projectedGiBPerHour": 1.261,
+    "pingMs": {
+      "n": 2880,
+      "median": 0.413,
+      "p95": 1.937,
+      "max": 4.273
+    },
+    "consecutivePingDeltaMs": {
+      "n": 2872,
+      "median": 0.167,
+      "p95": 1.811,
+      "max": 3.662
+    },
+    "snapshotGapMs": {
+      "n": 43192,
+      "median": 31.062,
+      "p95": 47.018,
+      "max": 53.324
+    },
+    "inputToAckMs": {
+      "n": 43200,
+      "median": 18.197,
+      "p95": 34.1,
+      "max": 52.168
+    },
+    "inputToShotMs": {
+      "n": 784,
+      "median": 19.975,
+      "p95": 36.199,
+      "max": 51.979
+    },
+    "inputToHitMs": {
+      "n": 8,
+      "median": 20.736,
+      "p95": 38.358,
+      "max": 38.358
+    },
+    "predictionGapM": {
+      "walkXZ": {
+        "n": 34683,
+        "median": 0.026,
+        "p95": 0.163,
+        "max": 0.752
+      },
+      "jumpY": {
+        "n": 6873,
+        "median": 0.014,
+        "p95": 0.062,
+        "max": 0.242
+      },
+      "carXZ": {
+        "n": 2925,
+        "median": 0.044,
+        "p95": 0.638,
+        "max": 7.999
+      }
+    },
+    "backwardsStepsOver1mm": 747,
+    "backwardsM": {
+      "n": 747,
+      "median": 0.003,
+      "p95": 0.009,
+      "max": 0.096
+    }
+  },
   "convoy": {
     "command": "CONVOY_SECONDS=600 node tools/convoy.js",
     "seconds": 600.3,
