@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Raycaster, Vector3 } from 'three'
 import { makeCar } from '../public/cars.js'
 import { World } from '../sim.js'
-import { district, parked, spawn, walls, nearbyWalls } from '../public/map.js'
+import { district, parked, spawn, spawns, walls, nearbyWalls } from '../public/map.js'
 import { carShell, frontHeight, seatSide, seatPose, traceActor, traceCar, vehicleStats } from '../public/rules.js'
 import { humanVolumes } from '../public/stance.js'
 import { lowSeat } from '../public/seat-posture.js'
@@ -22,7 +22,8 @@ test('all eleven models are parked, both doors are accessible and every district
   assert.equal(new Set(specs.map(([, s]) => s.name)).size, 11)
   const sports = parked.filter(v => vehicleStats[v.kind].performance)
   assert.equal(new Set(sports.map(v => district(v.x, v.z))).size, 4)
-  assert.ok(sports.filter(v => Math.hypot(v.x - spawn.x, v.z - spawn.z) < 10).length >= 2)
+  for (const p of spawns) assert.equal(sports.filter(v => Math.hypot(v.x - p.x, v.z - p.z) < 30).length, 0)
+  assert.ok(parked.filter(v => !vehicleStats[v.kind].performance && Math.hypot(v.x - spawn.x, v.z - spawn.z) < 10).length >= 2)
   for (const v of w.vehicles.filter(v => !v._.path)) {
     const p = w.add('p', '甲')
     for (const side of [1, -1]) {

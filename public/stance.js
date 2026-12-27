@@ -4,7 +4,7 @@ import {saddle,riderGrip,standing} from './utility-riders.js'
 import {busStand,busGrip,busBalance} from './utility-bus.js'
 import {lowSeat,seatedGrip,steeringRoll,shiftStyle,driverGrip} from './seat-posture.js'
 import {bridgeHeight,flyoverX} from './map.js'
-import {weapons,isGun,isMelee,categoryOf} from './arsenal.js'
+import {weapons,isGun,isMelee,categoryOf,reloadPhase} from './arsenal.js'
 const {abs,min,max,sin,cos,atan2,acos,hypot,sqrt,PI}=Math
 const clamp=(x,a,b)=>max(a,min(b,x))
 const lerp=(a,b,t)=>a+(b-a)*t
@@ -457,7 +457,7 @@ const grips=[0,0,0,.105,.153,.148,.158,0,0,0,0,.017,.008,.128,.146,.126,.144,.15
 // Reload is timed against the server's remaining reload interval. The
 // detachable box and support hand move together, even for late joiners.
 export function clipPosition(index,remaining,duration=weapons[index]?.reload){
-  const time=clamp(1-remaining/(duration||1),0,1)
+  const time=reloadPhase(index,remaining,duration)
   const pistol=categoryOf(index)===1,rocket=index===20,belt=index===19,drum=index===21,pump=index===4
   const reach=smoothstep(time,0,rocket?.13:.17)*(1-smoothstep(time,belt?.86:.8,1))
   const pull=smoothstep(time,rocket?.07:.18,pistol?.39:.43)*(1-smoothstep(time,belt?.65:.56,belt?.85:.79))

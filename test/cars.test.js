@@ -49,8 +49,9 @@ test('sports cars have different silhouettes, alloy designs, lamp patterns and s
   const rims=new Set(),paints=new Set(),lamps=new Set(),profiles=new Set()
   for(const [kind,s] of Object.entries(vehicleStats)){
     if(!s.performance)continue
-    const parkedId=parked.findIndex(p=>p.kind===kind&&p.x>0&&p.x<41&&Math.abs(p.z)<6)
+    const parkedId=parked.findIndex(p=>p.kind===kind)
     assert.ok(parkedId>=0)
+    assert.ok(parked.filter(p=>p.kind===kind).length>=2)
     const car=makeCar(kind,parkedId),body=car.getObjectByName('coachwork')
     rims.add(car.getObjectByName('wheels').geometry)
     paints.add(body.material.map)

@@ -1,11 +1,10 @@
-import {isGun} from './arsenal.js'
-import {weapons} from './rules.js'
+import {isGun,fireInterval} from './arsenal.js'
 import {stepSeconds} from './sync.js'
 
 export const firearm=isGun
 // The simulation can only discharge on a whole tick. Scheduling by the raw
 // .09 s SMG delay, for instance, would create an extra report every second.
-export const cadence=k=>k===19?1000/18:Math.ceil(weapons[k].rate/stepSeconds-1e-8)*stepSeconds*1000
+export const cadence=k=>k===19?1000/18:Math.ceil(fireInterval(k)/stepSeconds-1e-8)*stepSeconds*1000
 
 // Cosmetic reservations only. Neither inventory nor shot events are synthesized.
 export function gunPreview(){

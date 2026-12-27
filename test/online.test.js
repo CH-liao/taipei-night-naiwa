@@ -648,6 +648,36 @@ test('WS · two moving players, shared sedan, driver and passenger seat updates'
   for (const c of [a,restored]) c.send({ type: 'quit' })
 })
 
+// Follow the pavement to the next east-west block using only normal movement
+// input. Slow on approach so the final stop is stable across packet cadences.
+async function walkToApex(a,b,offset=0){
+  const car=[...a.state.vehicles.values()].find(v=>v.kind==='apex'&&!v.seats[0]&&v.x===14&&v.z===42.65)
+  assert.ok(car)
+  const x=car.x+offset,z=car.z-2.75
+  const waypoints=[[9.7,-7.6],[9.7,z],[x,z]]
+  let done=false
+  a.onFrame=()=>{
+    if(done)return
+    const p=a.state.players.get(a.id)
+    const [tx,tz]=waypoints[0],dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz)
+    if(d<.45){
+      if(waypoints.length>1){waypoints.shift();return}
+      done=true
+      a.send({type:'input'})
+    }else a.send({type:'input',x:dx/d,z:dz/d,sprint:d>2.5,crouch:d<1.5})
+  }
+  try{
+    await waitFor('walk to parked apex',()=>done&&[a,b].every(c=>{
+      const p=c.state.players.get(a.id)
+      return !p.speed&&!p.crouch&&p.hp===100&&Math.hypot(p.x-x,p.z-z)<.8
+    }),20000)
+  }finally{
+    a.onFrame=null
+    a.send({type:'input'})
+  }
+  return car
+}
+
 test('WS · two clients see the same performance fleet, driver, acceleration and handbrake', async t => {
   const connect=await setup(t)
   const a=await connect('試駕'),b=await connect('觀眾',a.code)
@@ -657,11 +687,8 @@ test('WS · two clients see the same performance fleet, driver, acceleration and
     assert.equal(fleet.length,41)
     assert.equal(new Set(fleet.map(v=>v.kind)).size,11)
   }
-  const car=[...a.state.vehicles.values()].find(v=>v.kind==='apex'&&!v.seats[0]&&v.x>10&&v.x<16)
+  const car=await walkToApex(a,b)
   const id=car.id,start=car.x
-  a.send({type:'input',x:-1,z:.48})
-  await waitFor('near apex',()=>peers.every(c=>c.state.players.get(a.id).x<15.4))
-  a.send({type:'input'})
   a.send({type:'act',action:'enter'})
   const both=check=>peers.every(c=>check(c.state.vehicles.get(id)))
   await waitFor('shared driver',()=>both(v=>v.seats[0]===a.id))
@@ -679,7 +706,7 @@ test('WS · two clients see the same performance fleet, driver, acceleration and
 test('WS · broken glass is identical for the shooter, witness and a late joiner',async t=>{
   const connect=await setup(t)
   const a=await connect('射手'),b=await connect('目擊者',a.code)
-  const car=[...a.state.vehicles.values()].find(v=>v.kind==='apex'&&v.x>10&&v.x<16)
+  const car=await walkToApex(a,b,2.5)
   const panes=[[],[]]
   for(const [i,c] of [a,b].entries())c.onFrame=m=>{
     for(const e of m.events)if(e.id===car.id&&e.type==='glass')panes[i].push({...e,tick:m.tick})
@@ -687,13 +714,19 @@ test('WS · broken glass is identical for the shooter, witness and a late joiner
   a.send({type:'act',action:'equip',value:2})
   await waitFor('pickup',()=>a.state.players.get(a.id).weapon===2)
   const p=a.state.players.get(a.id)
-  // The previous shot now hits the solid roof of the low coupe.
-  a.send({type:'input',fire:true,aim:true,yaw:Math.atan2(13.2-p.x,car.z-p.z),pitch:-.125})
+  // Same roof and pane-7 intersections as the original low coupe test,
+  // expressed relative to the car for a shooter who walked up to the bay.
+  const aim=(x,y,z)=>{
+    const dx=car.x+x-p.x,dz=car.z+z-p.z
+    return {type:'input',fire:true,aim:true,yaw:Math.atan2(dx,dz),pitch:Math.atan2(y-1.48,Math.hypot(dx,dz))}
+  }
+  a.send(aim(.245,1.083,-.535))
   a.send({type:'input'})
   await waitFor('roof shot',()=>[a,b].every(c=>c.shots.some(e=>e.id===a.id)))
   await delay(340)
+  for(const c of [a,b])assert.equal(c.state.vehicles.get(car.id).hp,190)
   for(const list of panes)assert.equal(list.length,0)
-  const fire={type:'input',fire:true,aim:true,yaw:Math.atan2(12.69-p.x,car.z-p.z),pitch:-.196}
+  const fire=aim(.214,.89,-.851)
   const trigger=()=>{a.send(fire);a.send({type:'input'})}
   trigger()
   await waitFor('one pane on both clients',()=>panes.every(list=>list.length))

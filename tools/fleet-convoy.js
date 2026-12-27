@@ -84,7 +84,7 @@ if(params.has('convoy')){
     const forward=elapsed<1540
     for(const [key,on]of Object.entries({KeyW:forward,KeyD:elapsed>810&&elapsed<1420,
       Space:air?elapsed<980:elapsed>=1580&&k!=='sub'&&!['jet','bizjet','stealth'].includes(k),
-      ControlLeft:air?elapsed>1250:k==='sub'&&elapsed<1250,KeyS:elapsed>=1580&&v.speed>1.2})){
+      KeyC:air?elapsed>1250:k==='sub'&&elapsed<1250,KeyS:elapsed>=1580&&v.speed>1.2})){
       if(on)keys.add(key);else keys.delete(key)
     }
     if(elapsed>1180&&!shot){

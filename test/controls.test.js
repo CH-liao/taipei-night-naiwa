@@ -37,7 +37,7 @@ test('v2 map/camera/summon mappings survive adding Tab and all eight quick slots
   const old={KeyM:'KeyP',KeyP:'KeyM',KeyY:'KeyJ',KeyJ:'KeyY'}
   const keys=migrateKeys(old,2)
   assert.deepEqual(keys,old)
-  assert.equal(keyVersion,3)
+  assert.equal(keyVersion,4)
   for(const action of ['Tab',...Array.from({length:8},(_,i)=>'Digit'+(i+1))]){
     assert.ok(remap(keys,action,'KeyW'))
     assert.equal(resolveKey(keys,'KeyW'),action)
@@ -47,6 +47,22 @@ test('v2 map/camera/summon mappings survive adding Tab and all eight quick slots
   assert.equal(keyHint(keys,'8'),'W')
   assert.equal(keyHint(keys,'Tab 武器輪盤 · 彈藥 8 / 20'),'1 武器輪盤 · 彈藥 8 / 20')
 })
+test('unsafe saved modifiers cannot return, old actions retain safe user-selected keys',()=>{
+  const keys=migrateKeys({ControlLeft:'KeyG',KeyG:'ControlLeft',AltLeft:'KeyB',KeyB:'AltLeft',KeyC:'KeyN',KeyN:'KeyC',KeyV:'KeyH',KeyH:'KeyV'},3)
+  assert.deepEqual(migrateKeys(keys,4),keys)
+  assert.equal(keyHint(keys,'C 下降　V 閃避　反引號 干擾　分號 扶正'),'G 下降　B 閃避　N 干擾　H 扶正')
+  assert.equal(resolveKey(keys,'KeyC'),'KeyN')
+  assert.equal(resolveKey(keys,'KeyV'),'KeyH')
+  for(const modifier of ['AltLeft','AltRight','ControlLeft','ControlRight','MetaLeft','MetaRight']){
+    assert.equal(remap(keys,'KeyW',modifier),false)
+    assert.equal(resolveKey(keys,modifier),null)
+  }
+  assert.deepEqual(migrateKeys({KeyW:'ControlLeft',KeyA:'AltLeft'},4),{})
+  assert.equal(remap(keys,'KeyW','ShiftRight'),true)
+  assert.equal(resolveKey(keys,'ShiftLeft'),'KeyW')
+  assert.equal(resolveKey(keys,'ShiftRight'),'KeyW')
+})
+
 test('player colors and headgear remain distinct even with identical names',()=>{
   const p={id:'p1',name:'同名',number:1,look:2},q={...p,number:2,look:18}
   assert.notEqual(handle(p),handle(q))

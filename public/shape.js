@@ -2,6 +2,7 @@
 import {saddle,riderGrip,standing} from './utility-riders.js'
 import {busStand,busBalance,busGrip} from './utility-bus.js'
 import {newCraft} from './fleet-craft-data.js'
+import {reloadSpeed} from './arsenal.js'
 import {lowSeat,seatedGrip,steeringRoll,shiftStyle,driverGrip} from './seat-posture.js'
 export const FROG_RADIUS = 0.46
 const { sin, cos, abs, min, max, PI } = Math
@@ -356,7 +357,7 @@ export function frogPose(s) {
       const recoil = a === 'shoot' ? max(0, 1 - age * 5) : 0
       elbow = [.319, arms ? .98 : .93, .326]
       if (a === 'reload') {
-        const insert = ease(age / .76)
+        const insert = ease(age * reloadSpeed / .76)
         palm = d < 0 ? [.068, 1.067, .464] : [.217 - .178 * insert, .76 + .213 * insert, .387 + .077 * insert]
       } else palm = [arms ? .049 : .224, 1.118 + recoil * .09, .577 - recoil * .064]
       pitch = -.1

@@ -13,6 +13,11 @@ function damp(v,target,rate,h){
 }
 const river=water[0]
 const idle={}
+// Boost changes forward thrust on the first substep, even below cruising
+// speed. Do not accelerate the return to cruise, reverse or docking brakes.
+export function forwardThrust(i,speed,target,drive){
+  return i.sprint&&i.z>0&&speed>=0&&speed<target?drive*(1+.32*min(1,i.z)):drive
+}
 // Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
 // altitude rate, vertical response, roll gain and lateral compliance.
 export const initialTrim={
@@ -131,7 +136,7 @@ export function fleetControls(v,input,h){
   // Space is also the climb command. Only surface vehicles use it as a brake.
   const stop=i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast
-  const acceleration=(stop?brake:throttle?drive:resistance)*mass
+  const acceleration=(stop?brake:throttle?forwardThrust(i,prior,target,drive):resistance)*mass
   // At the dock, slow before making contact. Reverse remains available.
   let thrustLimit=1
   if(s.marine&&prior>0&&throttle>0){

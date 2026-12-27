@@ -1,7 +1,7 @@
 import {isMelee,isGun} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
-import {resolveKey,keyHint} from './controls.js'
+import {resolveKey,keyHint,shortcut} from './controls.js'
 import {lookControl,ridingPitch} from './look.js'
 import {options,save,$,notify,settings,pause,saveState,dialog,store,showMap,showBoard,hud,showDamage} from './hud.js'
 import {previewRounds,confirmHit,logKill,clearCombat} from './hud.js'
@@ -426,9 +426,10 @@ function connect(ready){
     }
     view.tick=msg.tick
     view.received=lastFrame=performance.now()
-    if(me.reload&&!view.loading&&!view.reloadCue)sound('reload')
+    // A held launcher can load, fire and restart its countdown in one tick.
+    if(me.reload>(view.loading||0)&&!view.reloadCue)sound('reload')
     if(view.reloadCue&&(me.reload||me.ack>=view.reloadCue.seq||me.weapon!==view.reloadCue.weapon||!me.hp))view.reloadCue=null
-    view.loading=!!me.reload
+    view.loading=me.reload
     if(me.threat!==view.threat&&me.threat)sound('threat')
     view.threat=me.threat
     for(const e of msg.events)if(combat.accept(e)&&gun.accept(e))eventEffect(e)
@@ -583,7 +584,28 @@ function eventEffect(e){
   if((e.type==='buy'||e.type==='delivery')&&e.id===me.id)sound('ui')
 }
 const held=k=>keys.has(k)
-const wheelKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ControlLeft','Space'])
+const shifts=new Set()
+// A chrome shortcut can be handled before the page ever sees W. Offer the
+// browser's own close confirmation only while that risky chord is in use.
+let chord=false
+function guardClose(e){
+  if(!chord||!me||leaving||updating||panel.open)return
+  e.preventDefault()
+  e.returnValue=true
+}
+function clearChord(){
+  if(chord)window.removeEventListener('beforeunload',guardClose)
+  chord=false
+}
+function interruptChord(e){
+  if(e.cancelable)e.preventDefault()
+  if(chord)return
+  resetInput()
+  chord=true
+  window.addEventListener('beforeunload',guardClose)
+  notify(keyHint(options.keys,me.vehicle?'放開組合鍵。用 W + 空白 前進爬升，C 下降，Shift 加速':'放開組合鍵。C 蹲下，V 閃避，Shift 衝刺'))
+}
+const wheelKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','KeyC','Space'])
 function windup(heavy=false){
   const weapon=me.weapon,now=performance.now()
   // Firearms run from the sequenced trigger in input(), not the melee timer.
@@ -617,7 +639,7 @@ function controls(){
   const hover=driver&&['hoverbike','gunship'].includes(state.craft.get(driver)?.kind)
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
-    crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
+    crouch:held('KeyC'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
 function input(press=false){
   if(me&&!leaving&&ws?.readyState===WebSocket.OPEN){
@@ -636,7 +658,7 @@ function input(press=false){
   }
 }
 setInterval(input,1000/30)
-function resetInput(){view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input()}
+function resetInput(){shifts.clear();clearChord();view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input()}
 function releaseControl(){
   cameraControl=acquiring=false
   $('focusHint').setAttribute?.('data-state','waiting')
@@ -657,20 +679,30 @@ function openSettings(){
 }
 for(const b of document.querySelectorAll('.settings'))b.onclick=openSettings
 document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.isComposing||document.hidden||!me)return
+  if(e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName))return
   const code=resolveKey(options.keys,e.code)
-  if(!code){if(e.code==='Tab'&&me&&!panel.open)e.preventDefault();return}
-  if(e.defaultPrevented||e.isComposing||document.hidden||!me||e.metaKey)return
   if(panel.open){
+    if(shortcut(e))return
     if(!e.repeat&&code==='KeyP'&&$('map')){e.preventDefault();panel.close()}
     return
   }
-  if(e.code==='Tab'||code==='Tab'||code==='Space'||code==='AltLeft'||code==='ControlLeft'||code==='Slash'||code.startsWith('Arrow'))e.preventDefault()
+  if(shortcut(e))return interruptChord(e)
+  if(chord)clearChord()
+  if(!code){if(e.code==='Tab')e.preventDefault();return}
+  // Includes Shift+Tab and remapped browser Find or scroll keys. Do this
+  // before rejecting autorepeat, so a held Tab cannot move keyboard focus.
+  e.preventDefault()
   if(e.repeat||!me.hp||leaving||backoff)return
   if(picker.held||wheel.active&&!wheelKeys.has(code))return
+  if(e.code==='ShiftLeft'||e.code==='ShiftRight'){
+    shifts.add(e.code)
+    if(shifts.size>1)return
+  }
   if(code==='KeyM'){
     e.preventDefault()
     if(me.vehicle||me.parachute||me.swimming||me.bail)return notify('請先回到地面，再召喚載具')
-    keys.clear();view.aim=view.rear=acquiring=false;view.swing=null
+    keys.clear();shifts.clear();view.aim=view.rear=acquiring=false;view.swing=null
     const now=performance.now()
     look.reset(null,now)
     picker.start(now,options.keys)
@@ -726,12 +758,12 @@ document.addEventListener('keydown',e=>{
   }
   if(code==='KeyK')act('takeOver')
   if(code==='KeyU')act('rescue')
-  if(code==='KeyC')act('jam')
+  if(code==='Backquote')act('jam')
   if(code==='KeyB')act('repair')
-  if(code==='KeyV')act('reset')
+  if(code==='Semicolon')act('reset')
   if(code==='KeyR'&&!me.vehicle)act('reload')
   if(code==='KeyG'&&!me.vehicle)act('drop')
-  if(code==='AltLeft')act('dodge')
+  if(code==='KeyV'&&!me.vehicle)act('dodge')
   if(!me.vehicle&&/^Digit[1-8]$/.test(code)){
     const k=slotWeapon(me,Number(code.at(-1))-1,room.drops)
     if(!me.inventory[k])notify(keyHint(options.keys,missingHint(k,room.drops)))
@@ -741,6 +773,11 @@ document.addEventListener('keydown',e=>{
   else input()
 })
 document.addEventListener('keyup',e=>{
+  if(chord&&!e.ctrlKey&&!e.altKey&&!e.metaKey)clearChord()
+  if(e.code==='ShiftLeft'||e.code==='ShiftRight'){
+    shifts.delete(e.code)
+    if(shifts.size)return
+  }
   const code=resolveKey(options.keys,e.code)
   if(!code)return
   if(code==='KeyM'&&picker.held){
@@ -771,7 +808,7 @@ document.addEventListener('keyup',e=>{
 })
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
-  if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring)return
+  if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring||chord||shortcut(e))return
   const locked=document.pointerLockElement===canvas
   if(!locked&&e.button===1)look.reset(e,performance.now())
   if(!cameraControl){

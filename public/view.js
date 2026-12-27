@@ -1,4 +1,4 @@
-import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion} from './arsenal.js'
+import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,insertedRound,reloadDuration} from './arsenal.js'
 import {projectileModel} from './weapon-model.js'
 import {crewTitles} from './fleet-crew.js'
 import {buildFleetTarget} from './fleet-targets.js'
@@ -273,7 +273,7 @@ export function createView(canvas,options){
     b.instanceColor.setUsage(T.DynamicDrawUsage)
     world.add(b)
   }
-  let soundTime,localSlot,reloadLeft=0,lastWhiz=-Infinity
+  let soundTime,localSlot,reloadLeft=0,reloadReserve=0,lastWhiz=-Infinity
   function markSurface(e,material){
     if(e.targetId&&!models.get(e.targetId)?.m.parent)return
     const host=e.targetId&&models.get(e.targetId).m
@@ -496,10 +496,12 @@ export function createView(canvas,options){
         if(view.draw?.id!==me.weapon)sound('switch',.59,view.audioTime)
         view.draw=null
       }
-      if(me.reload>0&&me.weapon===localSlot&&reloadLeft>weapons[me.weapon].reload*.23&&me.reload<=weapons[me.weapon].reload*.23)
+      const reserve=me.inventory?.[me.weapon]?.reserve||0
+      if(me.hp&&me.weapon===localSlot&&insertedRound(me.weapon,reloadLeft,me.reload,reserve<reloadReserve))
         sound('magIn',.78,view.audioTime)
       localSlot=me.weapon
       reloadLeft=me.reload
+      reloadReserve=reserve
     }
     menu.visible=!me;world.visible=!!me
     if(!me){
@@ -645,7 +647,7 @@ export function createView(canvas,options){
       const smooth=1-Math.exp(-19*dt)
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
       const combatLimit=combatDistance(me,pos,camera.position,options.quality,aim,mount)
-      supplyModels.update(t,camera.position,combatLimit,frustum,state.supplyTimers,rear)
+      supplyModels.update(t,camera.position,combatLimit,frustum,state.supplyTimers,rear,view.photo?null:me,options.keys)
       for(const key of ['vehicles','craft','npcs','players','items','projectiles']){
         const group=key==='vehicles'?cars:key==='craft'?craft:key==='projectiles'?projectiles:key==='players'?players:key==='npcs'?npcs:state[key]
         for(const a of group.values()){
@@ -733,7 +735,7 @@ export function createView(canvas,options){
             if(key==='players'&&a.reload)pose={...pose,reload:max(0,a.reload-elapsed)}
             if(self&&!seated&&a.hp&&view.draw&&view.draw.id!==a.weapon)pose={...pose,stowing:max(0,min(1,(t-view.draw.start)/.11))}
             if(self&&!seated&&view.reloadCue?.weapon===a.weapon&&!a.reload){
-              const remain=weapons[a.weapon].reload-(t-view.reloadCue.start)
+              const remain=reloadDuration(a.weapon,me.inventory?.[a.weapon])-(t-view.reloadCue.start)
               if(remain>0)pose={...pose,reload:remain,action:'reload'}
             }
             if(self&&!seated&&view.motor&&a.weapon===19&&!a.overheat)

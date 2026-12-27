@@ -5,6 +5,7 @@ import {handover,operate,serviceTick,endTrials,trailerBlocked} from './fleet-ope
 import {cityLife} from './world-life.js'
 import {regionSpawns} from './public/world-regions.js'
 import {groups,categoryOf,isMelee,isGun,isLauncher,defaultSlots,spool,smokeBetween,dispersion} from './public/arsenal.js'
+import {reloadSpeed,reloadDuration,pendingLoads,fireInterval} from './public/arsenal.js'
 import { stepSupplies, markSpawnSupply } from './supply-system.js'
 import {callCraft,stepSummons} from './summon-system.js'
 import {submerged} from './public/world-regions.js'
@@ -565,8 +566,7 @@ export class World {
         break
       case 'reload': {
         if (isThrowable(p.weapon)) return
-        const w = weapons[p.weapon], mag = p.inventory[p.weapon]
-        if (!p.reload && mag.reserve > 0 && mag.ammo < w.clip) p.reload = w.reload
+        if (!p.reload) p.reload = reloadDuration(p.weapon,p.inventory[p.weapon])
         break
       }
       case 'use': {
@@ -1410,7 +1410,13 @@ export class World {
     const melee = isMelee(k)
     // A queued melee press can outlive the equipped weapon.
     if (!melee && !i.fire) return
-    if (p.reload || p._.dodge || p._.cooldown || p._.stun) return
+    if (p._.dodge || p._.cooldown || p._.stun) return
+    if (p.reload) {
+      // A new press may interrupt between shells. Holding the trigger through
+      // an automatic reload must not cancel it as soon as one round goes in.
+      if (!w.individual || !mag.ammo || !p._.press?.fire) return
+      p.reload = 0
+    }
     if (w.throwable && (!p._.press?.fire || p._.cancelAim)) return
     if (!melee && !mag.ammo) {
       if (!w.throwable && p._.empty !== k) {
@@ -1426,7 +1432,7 @@ export class World {
     if (p.stamina < cost) return
     p.stamina -= cost
     p.protect = 0
-    p._.cooldown = w.rate * (heavy ? 1.6 : 1)+(k===19?p._.carry||0:0)
+    p._.cooldown = fireInterval(k) * (heavy ? 1.6 : 1)+(k===19?p._.carry||0:0)
     if(k===19){
       p.heat=min(1,p.heat+1/90)
       if(p.heat>=1-1e-8){
@@ -1467,7 +1473,7 @@ export class World {
       const g={id:'g'+this.nextId++,...motion,_:{owner:p,dir,round:p._.rounds.at(-1)}}
       this.projectiles.push(g)
       this.shot(p,k,origin,along(origin,dir,.7),null,true,false,g.id,undefined,undefined,undefined,i.trigger)
-      if(k===20&&mag.reserve)p.reload=w.reload
+      if(k===20)p.reload=reloadDuration(k,mag)
       return
     }
     const hits = new Map()
@@ -1863,11 +1869,15 @@ export class World {
     }
     if (specialMovement(this, p, dt)) return
     if (p.reload) {
+      const k=p.weapon,w=weapons[k],mag=p.inventory[k]
+      const before=pendingLoads(k,p.reload)
       p.reload = down(p.reload, dt)
-      if (!p.reload) {
-        const mag = p.inventory[p.weapon], amt = min(mag.reserve, weapons[p.weapon].clip - mag.ammo)
+      const completed=before-pendingLoads(k,p.reload)
+      if (completed) {
+        const amt=min(mag.reserve,w.clip-mag.ammo,w.individual?completed:w.clip)
         mag.ammo += amt
         mag.reserve -= amt
+        if (!mag.reserve || mag.ammo === w.clip) p.reload = 0
       }
     }
     const i = m.input
@@ -2358,7 +2368,7 @@ export class World {
     if (target === wanted) this.hurt(wanted, n.role === 'swat' ? 12 : 7, n, atan2(dir.x, dir.z), { weapon: 2, point: end, part })
     else if (target?.seats && wanted.vehicle === target.id) this.dent(target, 14, n)
     m.shots = (m.shots + 1) % 6
-    m.cooldown = !m.shots ? 1.8 : n.role === 'swat' ? .68 : 1.18
+    m.cooldown = !m.shots ? 1.8/reloadSpeed : n.role === 'swat' ? .68 : 1.18
     return true
   }
 

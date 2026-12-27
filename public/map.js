@@ -212,11 +212,13 @@ for (const x of [24, -24, 72, -72]) {
 routes.push(loop(0, 0, 98.5), loop(-85.25, 0, 7.75, 93).reverse())
 for (const z of [-24, 24, -72, 72]) walks.push(loop(-61, z, 3, 15.7))
 
+// Array positions are the public vehicle ids. Keep the everyday cars beside
+// the starts and use separated, signed curbside bays for performance cars.
 export const parked = [
   { x: 20, z: -5.28, yaw: Math.PI / 2, kind: 'sedan' },
-  { x: 24, z: -5.35, yaw: Math.PI / 2, kind: 'bike' },
-  { x: 27, z: -5.35, yaw: Math.PI / 2, kind: 'bike' },
-  { x: 33, z: 5.28, yaw: -Math.PI / 2, kind: 'sport' },
+  { x: 24, z: -5.85, yaw: Math.PI / 2, kind: 'bike' },
+  { x: 27, z: -5.85, yaw: Math.PI / 2, kind: 'bike' },
+  { x: 34, z: 53.35, yaw: -Math.PI / 2, kind: 'sport' },
   { x: -5.3, z: -28, yaw: 0, kind: 'patrol' },
   { x: -21, z: 5.3, yaw: -Math.PI / 2, kind: 'suv' },
   { x: -31, z: 42.7, yaw: Math.PI / 2, kind: 'bike' },
@@ -224,22 +226,22 @@ export const parked = [
   { x: -53.3, z: -65, yaw: 0, kind: 'sport' },
   { x: -101.3, z: 23, yaw: 0, kind: 'sport' },
   { x: -66, z: -90.7, yaw: -Math.PI / 2, kind: 'bike' },
-  { x: 62, z: -33, yaw: 0, kind: 'sport' },
-  { x: 66, z: -33, yaw: 0, kind: 'gt' },
+  { x: 80, z: -42.65, yaw: Math.PI / 2, kind: 'sport' },
+  { x: 67, z: 42.65, yaw: Math.PI / 2, kind: 'gt' },
   { x: 53.3, z: 29, yaw: Math.PI, kind: 'patrol' },
-  { x: 79, z: 53.3, yaw: -Math.PI / 2, kind: 'bike' },
+  { x: 25, z: 5.35, yaw: -Math.PI / 2, kind: 'bike' },
   { x: 31, z: 90.7, yaw: Math.PI / 2, kind: 'sedan' },
-  { x: -19, z: -90.7, yaw: Math.PI / 2, kind: 'bike' },
-  { x: 13.5, z: -5.35, yaw: Math.PI / 2, kind: 'apex' },
-  { x: 8, z: -5.35, yaw: Math.PI / 2, kind: 'viper' },
-  { x: 31, z: -5.35, yaw: Math.PI / 2, kind: 'nova' },
-  { x: 37, z: -5.35, yaw: Math.PI / 2, kind: 'gt' },
-  { x: 25, z: 5.35, yaw: -Math.PI / 2, kind: 'rally' },
-  { x: -27, z: 5.35, yaw: -Math.PI / 2, kind: 'rally' },
+  { x: 53.35, z: -21, yaw: Math.PI, kind: 'bike' },
+  { x: 14, z: 42.65, yaw: Math.PI / 2, kind: 'apex' },
+  { x: 5.35, z: 69, yaw: Math.PI, kind: 'viper' },
+  { x: 31, z: -53.35, yaw: Math.PI / 2, kind: 'nova' },
+  { x: -23, z: -42.65, yaw: Math.PI / 2, kind: 'gt' },
+  { x: -19, z: 53.35, yaw: -Math.PI / 2, kind: 'rally' },
+  { x: -42.65, z: -18, yaw: Math.PI, kind: 'rally' },
   { x: -38, z: 5.35, yaw: -Math.PI / 2, kind: 'taxi' },
-  { x: -101.35, z: 33, yaw: 0, kind: 'viper' },
+  { x: -101.35, z: 69, yaw: 0, kind: 'viper' },
   { x: -101.35, z: -24, yaw: 0, kind: 'nova' },
-  { x: 53.35, z: -21, yaw: Math.PI, kind: 'apex' }
+  { x: 84, z: -5.35, yaw: Math.PI / 2, kind: 'apex' }
 ]
 
 export const flyoverX = -75

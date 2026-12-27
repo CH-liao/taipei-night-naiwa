@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { objectModel } from './people.js'
 import { supplyPoints, supplyTypes, visitPoints } from './supply-points.js'
+import { showSupplyHint } from './supply-feedback.js'
 
 const cache=new Map(), paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.65})
 const steel=0x364354, edge=0x142335, paper=0xfffbec, warning=0xffbf48
@@ -200,17 +201,21 @@ export function supplyView(world,soft) {
     stamp.updateMatrix()
     b.setMatrixAt(b.count++,stamp.matrix)
   }
-  let camera,limit,frustum,rear,timers,time
+  let camera,limit,frustum,rear,timers,time,local,fadeAt=0,hintAt=-Infinity,hinted
   function draw(q) {
     if(timers?.has(q.id))return
+    // Only the local player who cannot use the box sees it sink away.
+    // The case, halo and shadow always use the same visibility multiplier.
+    const fade=q.id===local?Math.max(0,1-(time-fadeAt)/.18):1
+    if(!fade)return
     const dx=camera.x-q.x,dz=camera.z-q.z,dy=camera.y-q.y
     const d2=dx*dx+dz*dz+dy*dy
     if(d2>=limit*limit)return
     bounds.center.set(q.x,q.y+.34,q.z)
     if(!frustum.intersectsSphere(bounds)&&!rear?.intersectsSphere(bounds))return
-    const size=Math.min(1,(limit-Math.sqrt(d2))/8)
+    const size=fade*Math.min(1,(limit-Math.sqrt(d2))/8)
     const phase=time*2.1+q.z
-    stamp.position.set(q.x,q.y+.405+.042*Math.sin(phase),q.z)
+    stamp.position.set(q.x,q.y+fade*(.405+.042*Math.sin(phase)),q.z)
     stamp.rotation.set(0,time*.77+q.x,0)
     stamp.scale.setScalar(size)
     put(models[q.type])
@@ -222,9 +227,19 @@ export function supplyView(world,soft) {
     stamp.scale.setScalar(size*(1.38+.065*Math.sin(phase)))
     put(ring)
   }
-  return {batches,update(t,pos,range,volume,cooldowns,mirror){
+  return {batches,update(t,pos,range,volume,cooldowns,mirror,me,keys){
     rear=mirror
     time=t;camera=pos;limit=range+8;frustum=volume;timers=cooldowns
+    const hold=me?.supplyHold
+    const point=hold&&!timers?.has(hold.point)?hold.point:null
+    if(point!==local){
+      local=point
+      fadeAt=t
+      if(point&&(hinted!==point||t-hintAt>2.4)){
+        showSupplyHint(hold,me,keys)
+        hinted=point;hintAt=t
+      }
+    }
     for(const b of batches)b.count=0
     visitPoints(camera.x,camera.z,limit,draw)
     for(const b of batches){

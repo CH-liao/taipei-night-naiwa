@@ -66,8 +66,8 @@ export function stageLook(w,p) {
 const round=(n,k=1e4)=>Number.isFinite(n)?Math.round(n*k)/k:''
 const angle=n=>Math.atan2(Math.sin(n),Math.cos(n))
 const number=(q,key,def,max)=>Math.min(max,Math.max(1,Math.trunc(Number(q.get(key)))||def))
-const tracked=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','ShiftLeft','Space','ControlLeft']
-const gameplay=new Set([...tracked,'Tab','Escape','KeyR','KeyF','KeyV','KeyL','KeyE','KeyC','KeyM','KeyJ','KeyQ','KeyX','KeyP','KeyH','KeyZ','AltLeft',
+const tracked=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','ShiftLeft','Space','KeyC']
+const gameplay=new Set([...tracked,'Tab','Escape','KeyR','KeyF','KeyV','KeyL','KeyE','Backquote','KeyM','KeyJ','KeyQ','KeyX','KeyP','KeyH','KeyZ','Semicolon',
   'Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8'])
 
 function course(kind) {
@@ -76,12 +76,12 @@ function course(kind) {
   if(kind==='drive')return [[480,1630,'KeyW'],[760,1030,'KeyD'],[1270,1460,'KeyA'],
     [1630,2720,'Space'],[2820,3770,'KeyS'],[3900,4710,'KeyW']]
   if(kind==='steering')return [[600,3500,'KeyW'],[620,3220,'ShiftLeft'],[1600,3100,'Tab'],
-    [1800,2350,'KeyD'],[2030,2220,'Space'],[3240,3700,'ArrowLeft'],[3850,4350,'ControlLeft']]
+    [1800,2350,'KeyD'],[2030,2220,'Space'],[3240,3700,'ArrowLeft'],[3850,4350,'KeyC']]
   // Time-based key transitions, not a frame-index replay: a slow renderer
   // must not turn a 0.5 second keystroke into a 5 second one.
   if(kind==='swap')return [[1100,1180,'Digit3'],[2800,2890,'Digit1'],[4200,4300,'Digit3'],[5200,5600,'Tab']]
   if(kind==='walk')return [[550,2500,'KeyW'],[1100,2400,'ShiftLeft'],[1420,1590,'Space'],
-    [2630,3420,'ControlLeft'],[3600,4120,'ArrowRight'],[4360,4650,'ArrowUp'],
+    [2630,3420,'KeyC'],[3600,4120,'ArrowRight'],[4360,4650,'ArrowUp'],
     [4890,5170,'ArrowDown'],[5250,5340,'Digit3'],[6000,6500,'ArrowLeft'],[7030,7100,'Digit1']]
   if(kind==='wall')return [[500,2340,'ArrowRight'],[2600,4850,'ArrowLeft'],[5200,5320,'Digit3'],[5770,6500,'ArrowRight']]
   if(['car','bike','jet','heli','hoverbike','boat'].includes(kind)){

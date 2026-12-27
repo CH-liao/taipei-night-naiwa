@@ -353,6 +353,7 @@ function instrument(dir,baseline,manual=false){
 // slot before the first snapshot. All subsequent motion is authoritative.
 function stage(kind,world,p,map){
   const paths={
+    heli:['heli',300,-779,0],
     jet:['jet',912,-852,-Math.PI/2],
     road:['apex',-448,-767,0],
     river:['boat',-154,-930,0],
@@ -370,6 +371,9 @@ function stage(kind,world,p,map){
 }
 
 const manualStarts=new Map([
+  ['驗收爬升',[301,-779,0,'heli']],
+  ['驗收彈箱',[7.9,64.2,0]],
+  ['驗收滿箱',[7.9,64.2,0]],
   ['驗收補給',[9.8,-10.5,0]],
   ['驗收補給二',[7.7,-8.4,Math.PI/2]],
   ['驗收護甲',[34,-6.3,Math.PI]],
@@ -396,6 +400,8 @@ function stageGuest(world,p,map){
   const at={x,y:map.ground(x,z),z}
   if(!world.free(p,at))return world.notice(p.id,'測試起點已被佔用，沿用正常出生點')
   Object.assign(p,at,{yaw,hp:50,armor:0,helmet:0})
+  if(p.name==='驗收彈箱')p.inventory[5].reserve-=30
+  if(p.name==='驗收滿箱')p.inventory[5].ammo-=4
   if(drive)stage(drive,world,p,map)
   if(world.observingGuests)return
   world.observingGuests=true
@@ -414,6 +420,8 @@ function stageGuest(world,p,map){
       const actors=[...this.players.values()].filter(a=>manualStarts.has(a.name)).map(a=>({
         task:a.name.slice(2),hp:a.hp,armor:a.armor,kind:a.kind,x:digits(a.x),y:digits(a.y),z:digits(a.z),
         speed:digits(a.speed),area:map.district(a.x,a.z),seat:a.seat,weapon:a.weapon,
+        rifle:a.inventory[5],hold:a.supplyHold?.reason,reload:digits(a.reload||0),
+        sprint:a._.input.sprint,ascend:a._.input.jump,descend:a._.input.crouch,
         owns:this.craft.filter(v=>v.owner===a.id).map(v=>[v.kind,v.hp,v.grounded])
       }))
       if(actors.length)appendFileSync(log,JSON.stringify({seconds:digits(this.time),actors,actions})+'\n')

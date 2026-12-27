@@ -32,7 +32,8 @@ for(const k of weapons.keys())test('near lens · '+weapons[k].name+' · rig and 
     const y=base.clip.position.y
     assert.ok(step(.01,{action:'shoot',flash:{weapon:k}}).flare.visible)
     assert.ok(!step(.12,{muzzleGap:.08,flash:{weapon:k}}).flare.visible)
-    assert.ok(step(.6,{reload:weapons[k].reload*.5}).clip.position.y<y-.205)
+    const cycle=weapons[k].reload/(k===4||k===21?6:1)
+    assert.ok(step(.6,{reload:cycle*.5}).clip.position.y<y-.205)
     assert.equal(step(2.7).clip.position.y,y)
     const after=step(3,{aim:true})
     assert.ok(after.tool.localToWorld(new Vector3(0,.14,0)).project(kit.camera).y<-.01)

@@ -2,13 +2,14 @@
 export const groups=[[0,1,9,10],[2,11,12],[3,13],[4,14],[5,15,16],[6,17,18],[19,20,21],[8,7,22,23]]
 export const groupNames=['近戰','手槍','衝鋒槍','霰彈槍','突擊步槍','狙擊槍','重型武器','投擲物']
 export const defaultSlots=groups.map(g=>g[0])
+export const reloadSpeed=1.5
 const base=[0,1,2,3,4,5,6,7,8,1,1,2,2,3,4,5,5,6,6,5,5,4,7,8]
 export const weapons = [
   {name:'徒手',damage:19,range:1.7,rate:.36,clip:0,reload:0,spread:0,price:0},
   {name:'短棍',damage:34,range:2.2,rate:.52,clip:0,reload:0,spread:0,price:120},
   {name:'手槍',damage:35,range:64,rate:.24,clip:12,reload:1.3,spread:.009,price:260},
   {name:'衝鋒槍',damage:18,range:54,rate:.09,clip:30,reload:1.7,spread:.037,price:520},
-  {name:'霰彈槍',damage:14,range:30,rate:.8,clip:6,reload:2.3,spread:.085,price:650},
+  {name:'霰彈槍',damage:14,range:30,rate:.8,clip:6,reload:2.3,individual:true,spread:.085,price:650},
   {name:'步槍',damage:30,range:90,rate:7/30,clip:25,reload:2,spread:.017,price:800},
   {name:'精準步槍',damage:104,range:172,rate:1.3,clip:5,reload:2.6,spread:.002,price:1100},
   {name:'震爆球',damage:115,range:22,rate:1.1,clip:1,reload:0,spread:0,price:300,
@@ -28,7 +29,7 @@ export const weapons = [
   {name:'加特林',damage:12,range:84,rate:1/18,clip:300,reserve:6000,reload:4.9,spread:.045,price:4200,spinUp:.45},
   {name:'火箭筒',damage:250,blast:150,range:170,rate:3.2,clip:1,reserve:12,reload:3.2,spread:.003,price:3650,
     launcher:true,radius:7,speed:42,fuse:4,bounce:0},
-  {name:'榴彈發射器',damage:112,blast:112,range:56,rate:.68,clip:6,reserve:36,reload:3,spread:.012,price:3100,
+  {name:'榴彈發射器',damage:112,blast:112,range:56,rate:.68,clip:6,reserve:36,reload:3,individual:true,spread:.012,price:3100,
     launcher:true,radius:5.5,speed:23,fuse:1.85,bounce:.44},
   {name:'煙霧彈',damage:0,range:24,rate:1.2,clip:1,reload:0,spread:0,price:210,
     throwable:true,max:30,pack:3,fuse:1.25,radius:5.8,speed:16,boost:5,bounce:.32,stun:0},
@@ -37,6 +38,34 @@ export const weapons = [
 ]
 for(const [i,g] of groups.entries())for(const k of g){
   Object.assign(weapons[k],{category:i,base:base[k]})
+  weapons[k].reload/=reloadSpeed
+}
+// The single-shot launcher cycles by reloading its breech. A second cooldown
+// would keep the next rocket locked even after the server loaded the round.
+export const fireInterval=k=>k===20?weapons[k].reload:weapons[k].rate
+export function reloadDuration(k,mag){
+  if(!mag)return 0
+  const w=weapons[k],count=Math.min(w.clip-mag.ammo,mag.reserve)
+  if(!(count>0))return 0
+  return w.individual?w.reload*(count/w.clip):w.reload
+}
+// Keep the whole remaining time on the wire. Tick overshoot carries across
+// shells, so a six-round reload still takes exactly one magazine interval.
+export function pendingLoads(k,remaining){
+  const w=weapons[k]
+  return w.individual?Math.ceil(remaining*w.clip/w.reload-1e-8):Number(remaining>0)
+}
+export function reloadPhase(k,remaining,duration=weapons[k]?.reload){
+  if(!remaining||!duration)return 1
+  const period=duration/(weapons[k].individual?weapons[k].clip:1)
+  // Packet values are rounded to 1 ms, including the start of each insert.
+  const cycle=weapons[k].individual?Math.ceil((remaining-.00051)/period):1
+  return Math.max(0,Math.min(1,Math.max(1,cycle)-remaining/period))
+}
+export function insertedRound(k,previous,remaining,spentReserve=false){
+  if(!(previous>remaining&&(remaining>0||spentReserve)))return false
+  const w=weapons[k],period=w.reload/(w.individual?w.clip:1)
+  return Math.ceil(previous/period-.23)>Math.ceil(remaining/period-.23)
 }
 export const categoryOf=k=>weapons[k]?.category??-1
 export const isMelee=k=>categoryOf(k)===0

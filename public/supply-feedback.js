@@ -1,12 +1,38 @@
 import { supplyById } from './supply-points.js'
 import { sound } from './sfx.js'
 import { weapons } from './arsenal.js'
+import { keyHint } from './controls.js'
 
 const unit=k=>weapons[k].name+(weapons[k].throwable?'':'備彈')
 const detail=([k,n])=>unit(k)+' +'+n
 
 const shown=new WeakMap()
 const labels={hp:'HP',armor:'護甲',helmet:'頭盔耐久'}
+export function supplyHint({point,reason},me,keys={}){
+  const q=supplyById.get(point)
+  if(!q)return ''
+  if(reason==='missing')return q.name+' · 未持有對應裝備'
+  if(reason==='recovery')return q.name+' · 維護期間暫停補充'
+  if(Number.isInteger(reason)&&weapons[reason]){
+    const how=me.weapon!==reason?'切換至此槍並按 R 換彈':me.reload?'換彈完成後可補給':'按 R 換彈後可補給'
+    return weapons[reason].name+'備彈已滿 · '+keyHint(keys,how)
+  }
+  return (labels[q.field]??q.name)+'已滿 · 未取用'
+}
+
+// A refusal stays silent and never lights the meters like an actual award.
+export function showSupplyHint(hold,me,keys){
+  if(!globalThis.document||document.hidden)return
+  const messages=document.getElementById?.('messages')
+  if(!messages)return
+  const line=document.createElement('div')
+  line.textContent=supplyHint(hold,me,keys)
+  line.style.color='#ffe4ae'
+  messages.prepend(line)
+  if(messages.childElementCount>4)messages.lastChild.remove()
+  setTimeout(()=>line.remove(),2400)
+}
+
 export function supplyFeedback(e,me,options) {
   if(e.id!==me.id||!(e.amount>0)||e.seq<=(shown.get(me)??-1))return
   const q=supplyById.get(e.point)

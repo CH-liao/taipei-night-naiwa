@@ -18,7 +18,7 @@ const pose=(m,s,t=0)=>{
 }
 
 for(let weapon=2;weapon<=6;weapon++)test('gun '+weapon+' · magazine, hand, chamber, wall and switch',()=>{
-  const m=person(state),duration=weapons[weapon].reload
+  const m=person(state),duration=weapons[weapon].reload/(weapon===4?6:1)
   const tip=()=>m.userData.barrel(new Vector3())
   pose(m,{weapon})
   const raised=tip(),home=at(m,'magazine')

@@ -1,4 +1,5 @@
 import {motorBank,signature} from './fleet-sound.js'
+import {reloadSpeed} from './arsenal.js'
 import {fleetSpecs,traceWall} from './rules.js'
 import {nearbyWalls,district} from './map.js'
 import {cityTime} from './urban.js'
@@ -182,13 +183,13 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
       for(let i=0;i<5;i++)note(4800,0,.086,'noise',.131-i*.013,.21+i*.072)
       break
     case 'empty':note(4400,0,.035,'noise',.24);note(920,520,.057,'triangle',.21);break
-    case 'magIn':note(2900,0,.051,'noise',.38);note(660,192,.094,'triangle',.26,.021);note(5300,0,.071,'noise',.28,.11);break
+    case 'magIn':note(2900,0,.051,'noise',.38);note(660,192,.094,'triangle',.26,.021/reloadSpeed);note(5300,0,.071,'noise',.28,.11/reloadSpeed);break
     case 'switch':note(1770,0,.12,'noise',.18);note(3500,0,.055,'noise',.31,.106);break
     case 'brass':note(4600,3380,.144,'sine',.11);note(6280,4180,.078,'sine',.067,.017);note(3340,2460,.11,'sine',.046,.077);break
     case 'shell':note(1560,970,.052,'triangle',.13);note(4410,0,.073,'noise',.13,.023);break
     case 'whiz':note(2650,346,.106,'sine',.094);note(8300,0,.13,'noise',.24);break
     case 'miss':note(1230,0,.119,'noise',.19);note(370,118,.103,'triangle',.074);break
-    case 'reload':note(4100,0,.12,'noise',.33);note(1700,0,.11,'noise',.45,.24);break
+    case 'reload':note(4100,0,.12,'noise',.33);note(1700,0,.11,'noise',.45,.24/reloadSpeed);break
     case 'boom':note(850,0,.89,'noise',1);note(85,21,.8,'sine',.95);break
     case 'glass':
       note(9000,0,.16,'noise',.46)

@@ -1,0 +1,173 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {World} from '../sim.js'
+import {weapons,isGun,reloadDuration,reloadPhase,insertedRound} from '../public/arsenal.js'
+import {cadence} from '../public/gun-preview.js'
+import {heldClip} from '../public/stance.js'
+import {stepSeconds as dt,wireNumber} from '../public/sync.js'
+
+// Full magazine duration and independent shot interval before the speed change.
+const baseline=[
+  [2,1.3,.24],[3,1.7,.09],[4,2.3,.8],[5,2,7/30],[6,2.6,1.3],
+  [11,1.65,.43],[12,1.55,.22],[13,1.93,.12],[14,2.7,.46],[15,1.83,.18],
+  [16,2.45,.32],[17,3.55,1.95],[18,2.36,.59],[19,4.9,1/18],[20,3.2,3.2],[21,3,.68]
+]
+const ticks=seconds=>Math.ceil(seconds/dt-1e-8)
+const shells=k=>k===4||k===21
+function stage(k,ammo=0,reserve=weapons[k].clip+3){
+  const w=new World(),p=w.add('a','甲'),cop=w.npcs.find(n=>n.role==='cop')
+  const car=w.vehicles.find(v=>v.kind==='sedan'&&!v.seats[0])
+  w.vehicles=[];w.craft=[];w.shops=[];w.npcs=[];w.items=[];w.actors=[p]
+  Object.assign(p,{x:0,y:0,z:139,protect:0})
+  w.act(p.id,'equip',k)
+  const mag=Object.assign(p.inventory[k],{ammo,reserve})
+  const step=(n=1,fire=false)=>{
+    for(let i=0;i<n;i++){
+      w.input(p.id,{fire,yaw:Math.PI/2,pitch:.45})
+      w.step(dt)
+    }
+  }
+  const shots=()=>w.events.filter(e=>e.type==='shot'&&e.first)
+  return {p,w,mag,step,shots,car,cop}
+}
+
+test('reload coverage includes every firearm and leaves the rotary spool and shot cadence intact',()=>{
+  assert.deepEqual([...weapons.keys()].filter(isGun),baseline.map(([k])=>k))
+  assert.equal(weapons[19].spinUp,.45)
+  for(const [k,old,rate] of baseline){
+    assert.equal(weapons[k].reload,old/1.5)
+    assert.equal(weapons[k].rate,rate)
+    const seconds=k===19?1/18:ticks(k===20?old/1.5:rate)*dt
+    assert.ok(Math.abs(cadence(k)-seconds*1000)<1e-8)
+  }
+})
+for(const [k,old] of baseline)test('reload timing · '+weapons[k].name+' · manual and dry fire',()=>{
+  const duration=old/1.5,capacity=weapons[k].clip
+  for(const manual of [true,false]){
+    const {p,w,mag,step,shots}=stage(k)
+    if(manual)w.act(p.id,'reload')
+    else step(1,true)
+    assert.equal(p.reload,duration)
+    for(let i=1;i<=ticks(duration);i++){
+      const left=p.reload
+      w.act(p.id,'reload')
+      assert.equal(p.reload,left)
+      step()
+      const loaded=shells(k)?Math.floor(i*dt*capacity/duration+1e-8):i===ticks(duration)?capacity:0
+      assert.equal(mag.ammo,loaded)
+      assert.equal(mag.reserve,capacity+3-loaded)
+      assert.equal(!!p.reload,i<ticks(duration))
+    }
+    assert.equal(shots().length,0)
+    w.act(p.id,'reload')
+    assert.equal(p.reload,0)
+  }
+})
+for(const k of [4,21])test('reload one round at a time · '+weapons[k].name+' · interrupt, partial reserve, hold and switch',()=>{
+  const {w,p,mag,step,shots}=stage(k,2,3)
+  const period=weapons[k].reload/6
+  w.act(p.id,'reload')
+  assert.equal(p.reload,weapons[k].reload/2)
+  step(ticks(period)+1)
+  assert.deepEqual(mag,{ammo:3,reserve:2})
+  w.act(p.id,'equip',2)
+  step(10)
+  assert.equal(p.reload,0)
+  assert.deepEqual(mag,{ammo:3,reserve:2})
+  w.act(p.id,'equip',k)
+  w.act(p.id,'reload')
+  step(ticks(period))
+  step(1,true)
+  assert.equal(shots().length,1)
+  assert.equal(p.reload,0)
+  assert.deepEqual(mag,{ammo:3,reserve:1})
+  w.act(p.id,'reload')
+  step(ticks(period))
+  assert.deepEqual(mag,{ammo:4,reserve:0})
+  assert.equal(p.reload,0)
+  const auto=stage(k)
+  auto.step(ticks(weapons[k].reload),true)
+  assert.equal(auto.shots().length,0)
+  auto.step(1,true)
+  assert.equal(auto.shots().length,1)
+  assert.deepEqual(auto.mag,{ammo:5,reserve:3})
+})
+test('reload snapshots at 15 and 30 Hz produce one insertion per round with identical hand and HUD phases',()=>{
+  for(const [k] of baseline)for(const stride of [1,2]){
+    const {p,w,mag,step}=stage(k)
+    w.act(p.id,'reload')
+    let before=wireNumber('reload',p.reload),count=0
+    assert.ok(reloadPhase(k,before)<.003)
+    for(let i=0;p.reload&&i<110;i+=stride){
+      const reserve=mag.reserve
+      step(stride)
+      const next=wireNumber('reload',p.reload)
+      const phase=reloadPhase(k,next)
+      assert.ok(phase>=0&&phase<=1)
+      assert.equal(heldClip({weapon:k,reload:next}).time,phase)
+      if(insertedRound(k,before,next,mag.reserve<reserve))count++
+      assert.ok(!insertedRound(k,next,next))
+      before=next
+    }
+    assert.equal(count,shells(k)?6:1,'weapon '+k+' stride '+stride)
+    assert.equal(p.reload,0)
+    assert.equal(reloadDuration(k,mag),0)
+  }
+})
+test('reload insertion cue at 15 Hz distinguishes cancellation from firing the last shell immediately',()=>{
+  const {w,p,mag,step,shots}=stage(4,0,6)
+  w.act(p.id,'reload')
+  // With 15 Hz snapshots the last threshold falls between ticks 44 and 46.
+  step(44,true)
+  const previous=wireNumber('reload',p.reload)
+  assert.deepEqual(mag,{ammo:5,reserve:1})
+  assert.ok(!insertedRound(4,previous,0,false))
+  step(2,true)
+  assert.equal(shots().length,1)
+  assert.deepEqual(mag,{ammo:5,reserve:0})
+  assert.ok(insertedRound(4,previous,p.reload,mag.reserve<1))
+})
+test('reload cancellation on boarding or death cannot finish the pending magazine',()=>{
+  for(const cause of ['board','death']){
+    const {p,w,car,mag,step}=stage(19,10,220)
+    w.act(p.id,'reload')
+    step(97)
+    if(cause==='board'){
+      w.vehicles=[car]
+      w.board(p,car,0)
+      assert.equal(p.vehicle,car.id)
+    }else{
+      w.hurt(p,200,null,0)
+      assert.equal(p.hp,0)
+    }
+    assert.equal(p.reload,0)
+    step(3)
+    assert.deepEqual(mag,{ammo:10,reserve:220})
+  }
+})
+test('reload a fired rocket automatically by tick 64 and never sooner',()=>{
+  const {p,mag,step,shots}=stage(20,1,2)
+  step(1,true)
+  step(63,true)
+  assert.ok(p.reload>0)
+  assert.equal(shots().length,1)
+  assert.deepEqual(mag,{ammo:0,reserve:2})
+  step(1,true)
+  assert.equal(shots().length,2)
+  assert.deepEqual(mag,{ammo:0,reserve:1})
+})
+test('reload police sidearm every sixth shot without shortening ordinary police intervals',()=>{
+  const {p,w,cop}=stage(2)
+  p.dispatch=5
+  Object.assign(cop,{x:-8,y:0,z:p.z,yaw:Math.PI/2,action:'aim'})
+  Object.assign(cop._,{suspect:p.id,shots:4,cooldown:0})
+  w.actors=[p,cop]
+  w.police(cop,dt)
+  assert.equal(cop._.cooldown,1.18)
+  cop._.cooldown=0
+  w.police(cop,dt)
+  assert.equal(cop._.cooldown,1.8/1.5)
+  cop.age=.24
+  w.police(cop,dt)
+  assert.equal(cop.action,'reload')
+})

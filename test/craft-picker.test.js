@@ -30,14 +30,16 @@ test('all old single swaps including Y and malformed settings yield one physical
   }
   for(const bad of [null,'oops',[],{KeyW:2,KeyE:'Escape',KeyP:'Tab',Bad:'KeyP',KeyT:['KeyR']},
     {KeyP:'KeyX',KeyM:'KeyX',KeyY:'KeyM',KeyC:'Digit2'}])check(bad)
-  const old=names.filter(k=>k!=='KeyY'),meaning=name=>name==='KeyP'?'KeyY':name==='KeyM'?'KeyP':name
-  for(const action of old)for(const physical of [...names,'Minus']){
+  const oldNames={KeyC:'ControlLeft',KeyV:'AltLeft',Backquote:'KeyC',Semicolon:'KeyV'}
+  const old=names.filter(k=>k!=='KeyY').map(k=>oldNames[k]??k)
+  const meaning=name=>({KeyP:'KeyY',KeyM:'KeyP',ControlLeft:'KeyC',AltLeft:'KeyV',KeyC:'Backquote',KeyV:'Semicolon'})[name]??name
+  for(const action of old)for(const physical of [...old,'KeyY','Minus','Semicolon','Backquote']){
     if(action===physical)continue
     const custom={[action]:physical}
     if(old.includes(physical))custom[physical]=action
     const keys=check(custom)
-    assert.equal(resolveKey(keys,physical),meaning(action))
-    if(old.includes(physical))assert.equal(resolveKey(keys,action),meaning(physical))
+    for(const [name,key] of Object.entries(custom))
+      assert.equal(resolveKey(keys,key),['ControlLeft','AltLeft'].includes(key)?null:meaning(name))
   }
   const keys={}
   assert.ok(remap(keys,'KeyM','Home'))

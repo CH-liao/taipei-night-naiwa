@@ -96,6 +96,60 @@ async function session(keys={},query=''){
     change:(patch,events=[])=>receive({type:'frame',tick:2,players:[{id:player.id,...patch}],events})}
 }
 
+test('both shifts immediately sprint while moving, and safe climb, descent and remaps survive release',async()=>{
+  for(const keys of [{},{KeyW:'KeyF',KeyF:'KeyW',Space:'KeyJ',KeyJ:'Space',KeyC:'KeyB',KeyB:'KeyC'}]){
+    const {down,up,change,tick,packets,actions,view,window}=await session(keys)
+    const w=keys.KeyW||'KeyW',upward=keys.Space||'Space',lower=keys.KeyC||'KeyC'
+    down(w);tick()
+    const before=view.pos.z
+    down('ShiftRight')
+    assert.ok(packets.at(-1).sprint)
+    tick()
+    assert.ok(Math.abs(view.pos.z-before-.25)<1e-7)
+    down('ShiftLeft');up('ShiftRight')
+    assert.ok(tick().sprint)
+    up('ShiftLeft')
+    assert.equal(tick().sprint,false)
+    change({vehicle:'c3',seat:0,kind:'heli'})
+    down(w);down(upward);down('ShiftRight')
+    const rising=tick()
+    assert.ok(rising.z===1&&rising.jump&&rising.sprint&&!rising.crouch)
+    up(upward);down(lower)
+    const descending=tick()
+    assert.ok(descending.z===1&&!descending.jump&&descending.crouch)
+    window.dispatchEvent(new Event('blur'))
+    const stopped=tick()
+    assert.ok(!stopped.z&&!stopped.jump&&!stopped.crouch&&!stopped.sprint)
+    assert.deepEqual(actions(),[])
+  }
+})
+
+test('browser modifier chords cancel movement, firing and both wheels without invoking their actions',async()=>{
+  for(const [code,prop] of [['ControlLeft','ctrlKey'],['AltLeft','altKey'],['MetaLeft','metaKey']]){
+    const {down,up,tick,emit,window,actions,acquire,move,wheel,ring,render,press,release,panel}=await session()
+    acquire(true)
+    down('KeyW');down('Tab');move(100,0)
+    assert.equal(emit('keydown',{code,[prop]:true}),false)
+    assert.equal(window.dispatchEvent(new Event('beforeunload',{cancelable:true})),false)
+    assert.ok(wheel.hidden)
+    for(const key of ['KeyW','KeyA','KeyS','KeyD','KeyR','KeyP','KeyF','Tab','Digit1','Digit8','Space','ArrowLeft']){
+      assert.equal(emit('keydown',{code:key,[prop]:true}),false)
+      emit('keyup',{code:key,[prop]:true})
+    }
+    up(code);up('Tab')
+    assert.ok(window.dispatchEvent(new Event('beforeunload',{cancelable:true})))
+    down('KeyM');render(420);move(100,0)
+    emit('keydown',{code,[prop]:true});press(0);release(0)
+    up(code);up('KeyM')
+    const c=tick()
+    assert.ok(ring.hidden&&wheel.hidden&&!panel.open&&!c.fire&&!c.x&&!c.z&&!c.jump)
+    assert.deepEqual(actions(),[])
+    down('KeyP')
+    assert.ok(panel.open)
+    assert.ok(emit('keydown',{code:'KeyP',[prop]:true})&&panel.open)
+  }
+})
+
 test('P opens and closes the map, Y switches view, M tap requires a second confirmation',async()=>{
   const {down,up,panel,view,render,actions,menu,confirm,dialog,press,move,release}=await session()
   down('KeyP');down('KeyP',true)
@@ -305,7 +359,7 @@ test('custom wheel and eight shortcut keys use acknowledged categories and accur
 
 test('wheel honors remapped movement keys, including a held crouch, jump and release while running',async()=>{
   const keys={}
-  for(const [action,key] of [['KeyW','KeyR'],['ControlLeft','KeyF'],['Space','KeyJ'],['ShiftLeft','KeyU']])
+  for(const [action,key] of [['KeyW','KeyR'],['KeyC','KeyF'],['Space','KeyJ'],['ShiftLeft','KeyU']])
     assert.ok(remap(keys,action,key))
   const {down,up,tick,view,actions}=await session(keys)
   down('KeyR');down('KeyF');down('Tab')
@@ -347,7 +401,7 @@ for(const locked of [false,true])test('mouse selects only, repeated Tab never du
   down('Tab');move(92,0)
   down('Tab',true);down('Tab')
   press(0);press(2)
-  for(const k of ['KeyQ','KeyG','KeyR','Digit4','AltLeft']){down(k);up(k)}
+  for(const k of ['KeyQ','KeyG','KeyR','Digit4','KeyV']){down(k);up(k)}
   const selected=tick()
   assert.deepEqual([selected.yaw,selected.pitch],[before.yaw,before.pitch])
   assert.equal(actions().length,0)

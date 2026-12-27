@@ -69,6 +69,11 @@ export function drive(v, input, dt) {
   const n = Math.ceil(dt * 120), h = dt / n, old = v.speed
   const bike = v.kind === 'bike'||s.bike
   const mu=traction(v,c)
+  // A held accelerator requests extra drive torque, not a velocity jump.
+  // Limit the extra load in a bend and on low-grip surfaces. Normal brakes,
+  // gear engagement, damage and tyre slip still act on the same driveline.
+  const boost=input.sprint&&throttle>0&&!hand?
+    .3*throttle*clamp(mu,.25,1)*(1-.62*abs(wheel)):0
   let payload=0
   if(v.seats)for(let i=1;i<v.seats.length;i++)if(v.seats[i])payload+=76
   if(v.kind==='semi'&&!v.mode)payload+=3200+5100*(v.load??1)
@@ -129,9 +134,9 @@ export function drive(v, input, dt) {
       const driveForce=speed<2.4?1:curve*(1-(1-inertia)*min(1,(speed-2.4)*.2))
       // Preserve the flagship’s broad boost plateau after the launch gears.
       const falloff=v.kind==='apex'?.09:.28
-      const power = throttle*s.accel*driveForce*(1-falloff*(speed/s.speed)**2)*(1-.55*water)
-      const prev = v.power * throttle > 0 ? clamp(v.power, -s.accel, s.accel) : 0
-      v.power = approach(prev, power, s.accel * available / c.rise)
+      const power = throttle*s.accel*driveForce*(1-falloff*(speed/s.speed)**2)*(1-.55*water)*(1+boost)
+      const prev = v.power * throttle > 0 ? clamp(v.power, -s.accel, s.accel*1.3) : 0
+      v.power = approach(prev, power, s.accel * available * (1+1.8*boost) / c.rise)
       longitudinal = (prev + v.power) * .5 * (available / h)
     } else {
       // Closing the throttle removes thrust immediately. Let engine drag
@@ -145,9 +150,14 @@ export function drive(v, input, dt) {
     const drag=water*.053*speed*speed+(chute?.013*(v.deploy||0)*speed*speed:0)
     if(drag&&speed)longitudinal-=sign(v.speed)*min(speed/h,drag)
     if(v.grade&&speed>.1)longitudinal-=v.grade*9.81
-    const demand=abs(longitudinal)/s.accel
+    // Account for the extra load carried by the driven wheels on launch.
+    const demand=abs(longitudinal)/(s.accel*(1+.72*boost))
     const excess=throttle<0?0:max(0,demand-mu*thermal*(c.ratio>0&&c.ratio<1?1.15:1.004))
     if(!opposing&&!hand)longitudinal*=max(.28,1-.74*excess)
+    // A small top-end reserve. On release bleed off the overspeed without
+    // instantly clipping the speed or reducing active braking.
+    const limit=s.speed*(1+.084*wing)*(1+.23*boost)
+    const ceiling=max(limit,v.speed-h*3.5)
     if(s.tracks){
       // A skid-steer chassis turns by commanding opposite belt speeds.
       // No tyre aligning torque or steering rack resists a pivot in place.
@@ -156,7 +166,7 @@ export function drive(v, input, dt) {
       v.spin=approach(v.spin,target,h*rate*(.45+.55*mu))
       const yaw=v.spin*h
       v.yaw+=yaw
-      const forward=clamp(v.speed+h*longitudinal,-s.speed*.42,s.speed)
+      const forward=clamp(v.speed+h*longitudinal,-s.speed*.42,ceiling)
       const side=v.lateral*Math.exp(-h*(4+6*mu))
       v.speed=(stop||shifting||opposing&&forward*v.speed<0)?0:forward*cos(yaw)+side*sin(yaw)
       v.lateral=side*cos(yaw)-forward*sin(yaw)
@@ -189,7 +199,7 @@ export function drive(v, input, dt) {
     const yaw = h * v.spin
     v.yaw += yaw
     v.lateral = lateral * cos(yaw) - forward * sin(yaw)
-    v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), s.speed*(1+.084*wing))
+    v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), ceiling)
     const slip = max(excess,abs(rearSlip) * 2.2, abs(frontSlip) * .65, hand ? .55 : 0)
     v.slip = approach(v.slip, min(1, slip) * min(1, hypot(speed, v.lateral) / 6), h * 6)
     // On a slide yaw can rotate lateral momentum across zero before

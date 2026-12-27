@@ -1,5 +1,5 @@
 import { newCraft } from './fleet-craft-data.js'
-import { craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor } from './fleet-craft-physics.js'
+import { craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import { blockedByWall, carsTouch, velocity } from './driving.js'
 import { airBounds, bounds, ground, water } from './map.js'
@@ -124,7 +124,7 @@ function controls(v, input, dt) {
   const brake = (boat || jet&&v.grounded&&!i.jump) && i.brake
   const resistance = jet && v.grounded ? braking*.5 : coast
   const mass=craftLoadRatio(v,craftStats[v.kind])
-  const old = v.speed, rate = mass*(brake ? braking : throttle ? drive : resistance)
+  const old = v.speed, rate = mass*(brake ? braking : throttle ? forwardThrust(i,old,target,drive) : resistance)
   v.speed = settle(old,brake ? 0 : target,rate,rate*(brake ? .018 : .045),dt)
 
   // Normalise by the vehicle's fixed top speed. Toggling boost alone
@@ -316,7 +316,8 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
   if(v.gearBent&&v.hp===stat.hp)v.gearBent=0
-  const guided=guideInput(v,input)
+  // A damaged strut may taxi off the runway, but cannot engage boost.
+  const guided=guideInput(v,v.gearBent&&v.grounded&&input?.sprint?{...input,sprint:false}:input)
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
     if(extra)fleetControls(v,guided,h)
