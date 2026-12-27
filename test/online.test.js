@@ -182,6 +182,37 @@ test('private multiplayer · real WS gunfire, shared injury/death, respawn, eigh
     for (const c of [...peers.slice(1), resumed]) c.send({ type: 'quit' })
   })
 
+test('WS · switch weapons during a moving jump without stopping or firing on either client',async t=>{
+  const connect=await setup(t)
+  const b=await connect('觀察'),a=await connect('移動',b.code)
+  const peers=[a,b],player=c=>c.state.players.get(a.id)
+  const all=fn=>peers.every(c=>player(c)&&fn(player(c)))
+  const forward={type:'input',x:1,yaw:Math.PI/2,sprint:true}
+  a.send(forward)
+  await waitFor('running',()=>all(p=>p.action==='run'&&p.x>18.6))
+  const start=player(a).x
+  const choose={...forward,wheel:true,jump:true}
+  a.send(choose)
+  await waitFor('moving jump while selecting',()=>all(p=>p.airborne&&p.x>start+.4))
+  a.send({...choose,z:-1,jump:false})
+  await waitFor('strafe',()=>all(p=>p.z<-8.45))
+  a.send({type:'act',action:'equip',value:2})
+  a.send(forward)
+  const running=setInterval(()=>a.send(forward),65)
+  try{
+    await waitFor('running with pistol',()=>all(p=>p.weapon===2&&p.action==='run'&&p.x>start+2))
+  }finally{clearInterval(running)}
+  a.send({type:'input'})
+  await waitFor('release',()=>all(p=>!p.speed))
+  for(const c of peers){
+    assert.equal(player(c).inventory[2].ammo,12)
+    assert.equal(c.shots.filter(e=>e.id===a.id).length,0)
+    assert.equal(player(c).wanted,0)
+  }
+  t.diagnostic('Both saw sprint, jumping strafe and pistol with 12 rounds. No shot.')
+  for(const c of peers)c.send({type:'quit'})
+})
+
 test('WS · full starter magazines, chest and head kills, protected PvP and head bonus agree on both ends',async t=>{
   const connect=await setup(t)
   for(const [pitch,part] of [[-.065,'chest'],[-.03,'head']]){

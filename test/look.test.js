@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {lookControl} from '../public/look.js'
+import {World} from '../sim.js'
 
 function rig(){
   const settings={follow:'hold',turnSpeed:3,delay:1.5,horizontal:1,vertical:1,hip:1,ads:1,scope:.5,sensitivity:4}
@@ -51,15 +52,75 @@ test('lock transition ignores cursor warp and exact duplicate, retains immediate
   look.mouse(ev,true,2,104)
   assert.equal(view.yaw,-3*4*.00059)
   look.mouse({...ev,timeStamp:501,movementX:430},true,2,501)
-  assert.ok(view.yaw< -1)
+  assert.equal(view.yaw,-3*4*.00059)
+  for(const [i,x] of [85,165,180].entries()){
+    const at=510+i*8
+    look.mouse({timeStamp:at,movementX:x,movementY:0},true,2,at)
+  }
+  assert.ok(Math.abs(view.yaw+433*4*.00059)<1e-9)
   const before=view.yaw
   tick(9500)
   assert.equal(view.yaw,before)
   view.aim=true
   look.reset({clientX:23,clientY:10},9600)
-  look.mouse({...ev,clientX:21,clientY:10,buttons:4,movementX:975},false,6,9620)
+  look.mouse({...ev,timeStamp:9620,clientX:21,clientY:10,buttons:4,movementX:975},false,6,9620)
   assert.equal(view.yaw,before+2*4*.00031*.5)
   look.reset(null,9700)
   look.mouse({...ev,clientX:86,clientY:10,buttons:4},false,6,9710)
   assert.equal(view.yaw,before+2*4*.00031*.5)
+})
+
+test('active and idle lock/drag discard warps, old samples and post-transition backlog without a tail',()=>{
+  for(const locked of [true,false])for(const hz of [24,60,144]){
+    const {look,view,tick}=rig()
+    let clientX=16,clientY=16
+    const move=(x,y,t,now=t)=>look.mouse({clientX:clientX+=x,clientY:clientY+=y,buttons:4,
+      movementX:x,movementY:y,timeStamp:t},locked,2,now)
+    const reset=t=>look.reset(locked?null:{clientX,clientY},t)
+    reset(100)
+    move(430,0,220)
+    move(-430,0,235)
+    move(0,640,5200)
+    move(0,-640,5210)
+    assert.deepEqual([view.yaw,view.pitch],[0,0])
+    move(3,2,5220)
+    const before=[view.yaw,view.pitch]
+    assert.deepEqual(before,[-3*4*.00059,-2*4*.00059])
+    move(48,32,5230,5430)
+    assert.deepEqual([view.yaw,view.pitch],before)
+    move(2,0,5440)
+    before[0]-=2*4*.00059
+    assert.deepEqual([view.yaw,view.pitch],before)
+    reset(5500)
+    move(60,40,5490,5501)
+    for(let i=1;i<=hz*2;i++)tick(5500+i*1000/hz,null,hz)
+    assert.deepEqual([view.yaw,view.pitch],before)
+  }
+})
+
+test('wheel cancels the pending edge or wind-up, not locomotion or the cost of a committed shot',()=>{
+  for(const weapon of [0,1,2,3,4,5,6,7,8]){
+    const w=new World(),p=w.add('a','甲')
+    Object.assign(p,{x:0,z:0,weapon})
+    const shoot={yaw:0,fire:true,heavy:weapon<2,aim:true}
+    const choose={...shoot,wheel:true,z:1,sprint:true}
+    const stock=structuredClone(p.inventory)
+    if(weapon>=7){
+      w.input(p.id,{aim:true})
+      w.step(1/30)
+      assert.ok(p.primed)
+    }
+    w.input(p.id,shoot)
+    if(weapon<2)w.step(1/30)
+    w.input(p.id,choose)
+    for(let i=0;i<12;i++)w.step(1/30)
+    assert.ok(p.z>2.9&&!p.primed&&!p.aim)
+    assert.deepEqual(p.inventory,stock)
+    assert.ok(!w.snapshot().events.some(e=>e.type==='shot'&&e.id===p.id))
+    if(weapon===2){
+      w.input(p.id,shoot);w.step(1/30)
+      w.input(p.id,choose);w.step(1/30)
+      assert.equal(p.inventory[2].ammo,11)
+    }
+  }
 })

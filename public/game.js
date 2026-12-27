@@ -38,6 +38,7 @@ function escapeScreen(e){
 document.addEventListener('keydown',escapeScreen,true)
 document.addEventListener('keyup',escapeScreen,true)
 document.addEventListener('fullscreenchange',()=>{
+  look.reset(null,performance.now())
   if(!document.fullscreenElement&&me&&!manualWindow&&!panel.open)openSettings()
   manualWindow=false
 })
@@ -202,6 +203,10 @@ function connect(ready){
       $('hud').hidden=false;$('menu').hidden=true;error.textContent=''
       canvas.focus({preventScroll:true})
       notify(keyHint(options.keys,'E 拾取　·　J 委託與車庫　·　Esc 選單'))
+      if(room.starterGrant){
+        notify('舊進度補發完成　保留原進度，餘額至少 100 萬，全武器與彈藥已補滿')
+        room.starterGrant=false
+      }
     }
     view.tick=msg.tick
     view.received=lastFrame=performance.now()
@@ -340,6 +345,8 @@ function eventEffect(e){
   if((e.type==='buy'||e.type==='delivery')&&e.id===me.id)sound('ui')
 }
 const held=k=>keys.has(k)
+const wheelKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ControlLeft','Space',
+  'ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])
 function windup(heavy=false){
   const weapon=me.weapon,now=performance.now()
   // Gun recoil, report and muzzle use the same confirmed shot as the tracer.
@@ -355,7 +362,7 @@ function controls(){
   const driver=me?.vehicle
   const hover=driver&&state.craft.get(driver)?.kind==='hoverbike'
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
-    yaw:y,pitch:view.pitch,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
+    yaw:y,pitch:view.pitch,wheel:wheel.active||undefined,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
     crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
 function input(){
@@ -384,10 +391,17 @@ document.addEventListener('keydown',e=>{
   if(!code)return
   if(e.isComposing||document.hidden||panel.open||!me||e.metaKey)return
   if(code==='Tab'||code==='Space'||code==='AltLeft'||code==='ControlLeft'||code==='Slash'||code.startsWith('Arrow'))e.preventDefault()
-  if(e.repeat)return
-  if(wheel.active||!me.hp||leaving)return
+  if(e.repeat||!me.hp||leaving||backoff)return
+  if(wheel.active&&!wheelKeys.has(code))return
   if(code==='Tab'){
-    if(me.hp&&!me.vehicle){resetInput();wheel.open(me)}
+    if(!me.vehicle){
+      for(const k of keys)if(!wheelKeys.has(k))keys.delete(k)
+      view.aim=view.rear=acquiring=false
+      view.swing=null
+      look.reset(null,performance.now())
+      wheel.open(me)
+      input()
+    }
     return
   }
   keys.add(code)
@@ -431,7 +445,9 @@ document.addEventListener('keyup',e=>{
   if(code==='Tab'&&wheel.active){
     e.preventDefault()
     const id=wheel.close(me)
+    look.reset(null,performance.now())
     if(id!=null)act('equip',id)
+    input()
     return
   }
   if(code==='KeyH')view.rear=false
@@ -487,8 +503,8 @@ document.addEventListener('mousemove',e=>{
 function predict(dt,t){
   const flight=state.craft.get(me.vehicle)
   const v=flight??state.vehicles.get(me.vehicle)
-  if(!panel.open&&!wheel.active&&!document.hidden&&me.hp){
-    if(me.weapon<2&&(held('fire')||held('KeyQ')))windup(held('KeyQ'))
+  if(!panel.open&&!document.hidden&&me.hp){
+    if(!wheel.active&&me.weapon<2&&(held('fire')||held('KeyQ')))windup(held('KeyQ'))
     if(view.aim)view.rear=false
     look.frame(me,v,flight,held,t,dt)
   }

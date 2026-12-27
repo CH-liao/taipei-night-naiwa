@@ -2,11 +2,12 @@ const clamp=p=>Math.max(-1.18,Math.min(.97,p))
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x))
 
 export function lookControl(view,settings){
-  let drag,stamp,previousX,previousY,guardUntil=0,last=0,manual=false
+  let drag,stamp,previousX,previousY,since=0,last=0,manual=false
   function reset(e,now){
     drag=e&&{x:e.clientX,y:e.clientY}
     stamp=undefined
-    guardUntil=now+100
+    previousX=previousY=0
+    since=now
   }
   function turn(x,y,t,source){
     if(!x&&!y)return
@@ -17,17 +18,31 @@ export function lookControl(view,settings){
     manual=true
   }
   function mouse(e,locked,weapon,now){
+    const at=e.timeStamp>0&&e.timeStamp<=now+1?e.timeStamp:now
+    // Reject pre-transition and queued motion instead of playing it back on
+    // focus, lock or wheel release. A drag must restart at a fresh anchor.
+    if(at<since||at<stamp)return
+    if(now-at>80){
+      if(!locked&&drag)drag=e.buttons?{x:e.clientX,y:e.clientY}:null
+      return
+    }
     let x=e.movementX,y=e.movementY
     if(!locked){
       if(!drag||!e.buttons){drag=null;return}
+      if(!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return
       x=e.clientX-drag.x;y=e.clientY-drag.y
       drag.x=e.clientX;drag.y=e.clientY
     }
-    if(!Number.isFinite(x)||!Number.isFinite(y))return
-    if(e.timeStamp===stamp&&x===previousX&&y===previousY)return
-    stamp=e.timeStamp;previousX=x;previousY=y
-    // Pointer warps on a lock or viewport transition can span half a screen.
-    if(locked&&Math.max(Math.abs(x),Math.abs(y))>(now<guardUntil?112:720))return
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!x&&!y)return
+    if(at===stamp&&x===previousX&&y===previousY)return
+    // A lone screen-sized jump has no directional lead-in. Keep full gain
+    // for real flicks made of consecutive samples, with no inertia or queue.
+    const size=Math.hypot(x,y),prior=Math.hypot(previousX,previousY)
+    const continuing=at-stamp<=42&&x*previousX+y*previousY>.8*size*prior
+    const limit=continuing?Math.max(112,Math.min(360,prior*3)):112
+    stamp=at
+    if(size>limit){previousX=previousY=0;return}
+    previousX=x;previousY=y
     const factor=view.aim?.00031*(weapon===6?settings.scope:settings.ads):.00059*settings.hip
     const speed=settings.sensitivity*factor
     turn(-x*speed*settings.horizontal,-y*speed*settings.vertical,now,1)

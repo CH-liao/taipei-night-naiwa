@@ -1,0 +1,234 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Script} from 'node:vm'
+import {fileURLToPath} from 'node:url'
+import {buildSync} from 'esbuild'
+import {World} from '../sim.js'
+import {remap} from '../public/controls.js'
+
+// Use the shipped game, wheel, bindings, look controller and prediction in a
+// fresh document per scenario. Only replace rendering, audio and browser I/O.
+const game=new Script(buildSync({
+  absWorkingDir:fileURLToPath(new URL('../public/',import.meta.url)),
+  entryPoints:['game.js'],external:['./view.js','./hud.js','./sfx.js'],
+  bundle:true,write:false,format:'cjs'
+}).outputFiles[0].text,{filename:'game.bundle.js'})
+
+async function session(keys={}){
+  const document=Object.assign(new EventTarget(),{fullscreenEnabled:false,querySelectorAll:()=>[]})
+  const window=new EventTarget(),nodes=new Map(),packets=[]
+  function element(){
+    return Object.assign(new EventTarget(),{style:{setProperty(){}},classList:{toggle(){}},
+      focus(){},setAttribute(k,v){this[k]=v},querySelector:element})
+  }
+  function $(id){
+    if(!nodes.has(id))nodes.set(id,element())
+    return nodes.get(id)
+  }
+  const wheel=$('loadout'),canvas=$('world'),panel=$('panel')
+  Object.assign(wheel,{ownerDocument:document,hidden:true,firstChild:{getBoundingClientRect:()=>({width:400})},
+    querySelectorAll:selector=>Array.from({length:selector==='.wheel-guide span'?2:8},
+      ()=>Object.assign(element(),{lastChild:element()}))})
+  let socket,renderFrame,sendInput,now=1000,view
+  class Socket{
+    static OPEN=1
+    constructor(){socket=this;this.readyState=1}
+    send(raw){packets.push(JSON.parse(raw))}
+  }
+  const noop=()=>{}
+  const mocks={
+    './view.js':{createView:()=>({waitForAssets:noop,render(t,dt,state,player,v){view=v}})},
+    './hud.js':{$,options:{keys,sensitivity:4,hip:1,vertical:1,horizontal:1},notify:noop,
+      clearCombat:noop,hud:noop,pause(){panel.open=true}},
+    './sfx.js':{startAudio:noop,sound:noop,environment:noop,ambience:noop}
+  }
+  game.runInNewContext({document,window,URL,location:new URL('http://localhost/'),WebSocket:Socket,
+    innerWidth:1280,innerHeight:720,performance:{now:()=>now},require:name=>mocks[name],
+    fetch:async()=>({json:async()=>({ok:true})}),localStorage:{getItem:()=>'',setItem:noop},
+    setTimeout:noop,clearTimeout:noop,requestAnimationFrame:fn=>{renderFrame=fn},
+    setInterval(fn,delay){if(delay===1000/30)sendInput=fn}})
+  $('name').value='輪盤'
+  $('quick').onclick()
+  await socket.onopen()
+  const receive=packet=>socket.onmessage({data:JSON.stringify(packet)})
+  const world=new World(),player=world.add('p1','輪盤')
+  Object.assign(player,{x:0,z:127,yaw:0})
+  receive({type:'welcome',id:player.id})
+  receive({type:'frame',full:true,tick:0,players:world.snapshot().players,events:[]})
+  const emit=(type,data={},stamp=now)=>{
+    const event=Object.assign(new Event(type,{cancelable:true}),data)
+    Object.defineProperty(event,'timeStamp',{value:stamp})
+    return document.dispatchEvent(event)
+  }
+  const down=(code,repeat=false)=>emit('keydown',{code,repeat}),up=code=>emit('keyup',{code})
+  const tick=()=>{
+    renderFrame(now+=1000/30)
+    sendInput()
+    return packets.at(-1)
+  }
+  const press=button=>canvas.onmousedown({button,buttons:button===2?2:1,clientX:640,clientY:360,timeStamp:now})
+  const release=button=>emit('mouseup',{button,buttons:0})
+  const acquire=locked=>{
+    if(locked)document.pointerLockElement=canvas
+    press(0);release(0)
+  }
+  return {wheel,panel,window,document,packets,world,player,view,emit,down,up,tick,press,release,acquire,
+    move:(dx,dy,age=0)=>emit('mousemove',{movementX:dx,movementY:dy,clientX:640+dx,clientY:360+dy,buttons:1},now-age),
+    actions:()=>packets.filter(p=>p.type==='act'),
+    change:patch=>receive({type:'frame',tick:2,players:[{id:player.id,...patch}],events:[]})}
+}
+
+test('opening Tab mid-sprint emits no stop, permits a change of direction and respects every release',async()=>{
+  const {down,up,tick,wheel,packets,world,player,view}=await session()
+  down('ShiftLeft');down('KeyW')
+  const first=tick()
+  assert.deepEqual([first.z,first.sprint,'wheel' in first],[1,true,false])
+  const start=packets.length,z=view.pos.z
+  assert.equal(down('Tab'),false)
+  assert.equal(wheel.hidden,false)
+  for(let i=0;i<5;i++){
+    const input=tick()
+    world.input(player.id,input)
+    world.step(1/30)
+  }
+  for(const p of packets.slice(start).filter(p=>p.type==='input'))
+    assert.deepEqual([p.x,p.z,p.sprint,p.wheel],[0,1,true,true])
+  assert.ok(view.pos.z>z&&player.z>127)
+  down('KeyD');assert.equal(tick().x,-1)
+  up('KeyW');up('ShiftLeft')
+  const side=tick()
+  assert.deepEqual([side.x,side.z,side.sprint],[-1,0,false])
+  up('Tab')
+  assert.equal('wheel' in packets.at(-1),false)
+  assert.equal(tick().x,-1)
+  up('KeyD')
+  assert.equal(tick().x,0)
+})
+
+test('wheel honors remapped movement keys, including a held crouch, jump and release while running',async()=>{
+  const keys={}
+  for(const [action,key] of [['KeyW','KeyR'],['ControlLeft','KeyF'],['Space','KeyJ'],['ShiftLeft','KeyU']])
+    assert.ok(remap(keys,action,key))
+  const {down,up,tick,view,actions}=await session(keys)
+  down('KeyR');down('KeyF');down('Tab')
+  const crouched=tick()
+  assert.deepEqual([crouched.z,crouched.crouch],[1,true])
+  up('KeyF');down('KeyU');down('KeyJ')
+  const jump=tick()
+  assert.deepEqual([jump.z,jump.crouch,jump.sprint,jump.jump],[1,false,true,true])
+  assert.ok(view.pos.airborne&&view.pos.y>0)
+  up('KeyJ');up('KeyU');up('KeyR')
+  const stopped=tick()
+  assert.deepEqual([stopped.z,stopped.jump,stopped.sprint],[0,false,false])
+  down('KeyF');assert.equal(tick().crouch,true)
+  up('Tab');up('KeyF')
+  assert.equal(tick().crouch,false)
+  assert.deepEqual(actions(),[])
+})
+
+test('directional look keys remain usable while running with Tab, and stop on release',async()=>{
+  const {down,up,tick}=await session()
+  down('KeyW');down('Tab')
+  const before=tick()
+  down('ArrowRight');down('ArrowUp')
+  const turned=tick()
+  assert.ok(turned.yaw<before.yaw&&turned.pitch>before.pitch)
+  assert.ok(turned.x<0&&turned.z>.9)
+  up('ArrowRight');up('ArrowUp')
+  const steady=tick()
+  assert.deepEqual([steady.yaw,steady.pitch],[turned.yaw,turned.pitch])
+  up('Tab');up('KeyW')
+  assert.equal(tick().z,0)
+})
+
+for(const locked of [false,true])test('mouse selects only, repeated Tab never duplicates the equip · locked '+locked,async()=>{
+  const {down,up,tick,acquire,move,press,release,packets,actions,wheel}=await session()
+  acquire(locked)
+  down('KeyW')
+  const before=tick(),start=packets.length
+  down('Tab');move(92,0)
+  down('Tab',true);down('Tab')
+  press(0);press(2)
+  for(const k of ['KeyQ','KeyG','KeyR','Digit4','AltLeft']){down(k);up(k)}
+  const selected=tick()
+  assert.deepEqual([selected.yaw,selected.pitch],[before.yaw,before.pitch])
+  assert.equal(actions().length,0)
+  assert.equal(up('Tab'),false)
+  up('Tab');tick();release(0);release(2);tick()
+  assert.ok(wheel.hidden)
+  assert.deepEqual(actions(),[{type:'act',action:'equip',value:2}])
+  for(const input of packets.slice(start).filter(p=>p.type==='input')){
+    assert.equal(input.z,1)
+    assert.ok(!input.fire&&!input.aim&&!input.heavy)
+  }
+  up('KeyW')
+  // This event was recorded in the wheel, but delivered after Tab up.
+  move(28,0,75)
+  assert.equal(tick().yaw,before.yaw)
+  if(!locked)press(0)
+  move(28,0)
+  assert.ok(tick().yaw<before.yaw)
+})
+
+test('opening the wheel releases a held trigger and aim without resuming fire on Tab up',async()=>{
+  const {down,up,tick,acquire,press,release,packets,change}=await session()
+  change({weapon:2})
+  acquire(true)
+  press(2);press(0)
+  const firing=tick()
+  assert.ok(firing.aim&&firing.fire)
+  const start=packets.length
+  down('Tab')
+  assert.equal(packets[start].wheel,true)
+  tick();up('Tab');tick()
+  release(0);release(2);tick()
+  for(const p of packets.slice(start).filter(p=>p.type==='input'))assert.ok(!p.fire&&!p.aim)
+  press(0)
+  assert.equal(tick().fire,true)
+})
+
+test('a click followed by Tab within one server tick cannot become a delayed swing, shot or throw',async()=>{
+  for(const weapon of [0,2,7]){
+    const {world,player,change,acquire,press,down,up,packets}=await session()
+    world.act(player.id,'equip',weapon)
+    change({weapon})
+    const stock=structuredClone(player.inventory)
+    acquire(true);press(0);down('Tab');up('Tab')
+    const inputs=packets.filter(p=>p.type==='input')
+    assert.ok(inputs.some(p=>p.fire))
+    assert.equal(inputs.at(-2).wheel,true)
+    assert.ok(!('wheel' in inputs.at(-1)))
+    for(const p of inputs)world.input(player.id,p)
+    for(let i=0;i<8;i++)world.step(1/30)
+    const attacks=world.snapshot().events.filter(e=>e.id===player.id&&['shot','swing'].includes(e.type))
+    assert.deepEqual(attacks,[])
+    assert.deepEqual(player.inventory,stock)
+  }
+})
+
+for(const reason of ['Escape','blur','hidden','death','vehicle','unlock'])test('wheel cancels cleanly on '+reason,async()=>{
+  const {down,up,tick,window,document,panel,wheel,actions,move,emit,change,acquire}=await session()
+  acquire(true)
+  down('KeyW');down('ShiftLeft');down('Tab');move(100,0)
+  assert.ok(!wheel.hidden)
+  if(reason==='Escape'){down('Escape');up('Escape');assert.ok(panel.open)}
+  if(reason==='blur')window.dispatchEvent(new Event('blur'))
+  if(reason==='hidden'){document.hidden=true;emit('visibilitychange')}
+  if(reason==='death')change({hp:0})
+  if(reason==='vehicle')change({vehicle:'v1',seat:0})
+  if(reason==='unlock'){document.pointerLockElement=null;emit('pointerlockchange')}
+  assert.ok(wheel.hidden)
+  up('Tab')
+  const stop=tick()
+  assert.ok(!('wheel' in stop))
+  assert.deepEqual([stop.x,stop.z,stop.sprint,stop.fire],[0,0,false,false])
+  assert.deepEqual(actions(),[])
+  if(panel.open){panel.open=false;panel.dispatchEvent(new Event('close'))}
+  if(document.hidden){document.hidden=false;emit('visibilitychange')}
+  if(reason==='death')change({hp:100})
+  if(reason==='vehicle')change({vehicle:null,seat:null})
+  up('KeyW');up('ShiftLeft')
+  down('KeyW');assert.equal(tick().z,1)
+  down('Tab');move(90,0);up('Tab')
+  assert.deepEqual(actions(),[{type:'act',action:'equip',value:2}])
+})

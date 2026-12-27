@@ -3,7 +3,7 @@
 // early or starts another take. F9 discards the open take and starts over.
 // auto=0 disables scripted controls. pixels=1 also reads one framebuffer
 // pixel synchronously; use separate takes for frame-time measurements.
-export const lookCases=['free','idle','gun','swap','walk','wall','car','bike','jet','heli','hoverbike','boat','respawn']
+export const lookCases=['free','idle','gun','swap','walk','wall','car','bike','jet','heli','hoverbike','boat','respawn','steering']
 export const lookHeader=[
   'frame,ms,rafMs,dtMs,cpuMs,tick,packets,packetAgeMs,reset,ack,correctionX,correctionY,correctionZ',
   'movementX,movementY,moves,peak,duplicate,buttons,locked,focus,visible,fullscreen,drag,control,acquiring,panel,wheel',
@@ -26,7 +26,7 @@ export function stageLook(w,p) {
     w.act(p.id,'equip',kind==='gun'?2:0)
   }
   if(kind==='wall')Object.assign(p,{x:37.82,z:-10.17,yaw:0})
-  if(kind==='walk')Object.assign(p,{x:0,z:-9,yaw:0})
+  if(kind==='walk'||kind==='steering')Object.assign(p,{x:0,z:-9,yaw:0})
   if(kind==='car'||kind==='bike'){
     const v=w.vehicles.find(v=>v.kind===(kind==='car'?'sedan':'bike')&&!v.seats[0])
     Object.assign(v,{x:0,y:0,z:-26,yaw:0})
@@ -48,6 +48,8 @@ const gameplay=new Set([...tracked,'Tab','Escape','KeyR','KeyF','KeyV','KeyL','K
   'Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8'])
 
 function course(kind) {
+  if(kind==='steering')return [[600,3500,'KeyW'],[620,3220,'ShiftLeft'],[1600,3100,'Tab'],
+    [1800,2350,'KeyD'],[2030,2220,'Space'],[3240,3700,'ArrowLeft'],[3850,4350,'ControlLeft']]
   // Time-based key transitions, not a frame-index replay: a slow renderer
   // must not turn a 0.5 second keystroke into a 5 second one.
   if(kind==='swap')return [[1100,1180,'Digit3'],[2800,2890,'Digit1'],[4200,4300,'Digit3'],[5200,5600,'Tab']]
@@ -83,7 +85,7 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
   report('建立私人房間開始量測')
   const held=new Set()
   let lines=[],start=0,frame=0,previous,point,far,reading,active=false,ready=true,saving=false
-  let cpu=0,buttons=0,lastMouse,source=0,mask=0,yawWrites=0,pitchWrites=0
+  let cpu=0,buttons=0,lastMouse,source=0,mask=0,yawWrites=0,pitchWrites=0,moveIndex=0
   let events=[],dx=0,dy=0,peak=0,count=0,duplicates=0,packets=0,reset=0,cx=0,cy=0,cz=0
   const relative=t=>round(t-start,100)
   function resetFrame(){
@@ -120,6 +122,7 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
     previous=point=far=lastMouse=null
     lines=[lookHeader]
     frame=0
+    moveIndex=0
     resetFrame()
     active=true
     report('run '+run+' / F8 儲存　F9 重錄')
@@ -186,6 +189,12 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
   function correction(x,y,z){
     if(active){cx+=x;cy+=y;cz+=z}
   }
+  // A reproducible drag, two isolated warps, a flick and a wheel selection.
+  // The CSV marks all injected events as untrusted.
+  const moves=[[200,'mousedown',0],[360,'mousemove',3],[540,'mousemove',430],[750,'mousemove',-430],
+    [910,'mousemove',65],[930,'mousemove',92],[950,'mousemove',96],[980,'mouseup',0],
+    [1930,'mousemove',150],[2590,'mousemove',0],[3990,'mousedown',0,2],[4180,'mousemove',3,2],[4590,'mouseup',0,2]]
+  let mouseX
   function before(ms){
     if(!active)return
     const elapsed=ms-start
@@ -193,6 +202,15 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
     for(const [from,to,code] of scripted)if(elapsed>=from&&elapsed<to)next.add(code)
     for(const code of held)if(!next.has(code))key(code,false)
     for(const code of next)if(!held.has(code))key(code,true)
+    if(kind==='steering'&&scripted.length){
+      while(moveIndex<moves.length&&elapsed>=moves[moveIndex][0]){
+        const [,type,dx,button=1]=moves[moveIndex++]
+        if(type==='mousedown'||get().wheel.active&&dx)mouseX=innerWidth/2
+        mouseX+=dx
+        canvas.dispatchEvent(new MouseEvent(type,{bubbles:true,button,buttons:type==='mouseup'||get().wheel.active?0:button===2?2:4,
+          clientX:mouseX,clientY:innerHeight/2,movementX:dx,movementY:0}))
+      }
+    }
     cpu=performance.now()
   }
   const projected=(p,camera)=>{

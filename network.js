@@ -14,14 +14,15 @@ const cleanName=s=>typeof s==='string'?Array.from(s.replace(/[\p{Cc}\p{Cf}<>]/gu
 export function multiplayer(server,profiles){
   const wss=new WebSocketServer({server,path:'/play',maxPayload:2048})
   const rooms=new Map()
+  const atCapacity=room=>room.members.size+room.pending>=8
   function roomFor(mode,code){
     if(mode==='join') return rooms.get(code)
     if(mode==='quick'){
-      for(const r of rooms.values()) if(!r.private&&r.members.size<8)return r
+      for(const r of rooms.values()) if(!r.private&&!r.locked&&!atCapacity(r))return r
     }
     if(!['quick','create'].includes(mode)||rooms.size>=32) return
     do {code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')} while(rooms.has(code))
-    const room={code,private:mode==='create',members:new Map(),world:new World(),frame:0}
+    const room={code,private:mode==='create',members:new Map(),pending:0,world:new World(),frame:0}
     room.world.lag=new ShotHistory()
     rooms.set(code,room)
     return room
@@ -90,19 +91,35 @@ export function multiplayer(server,profiles){
         const resume=msg.resume!==undefined
         if(resume&&msg.mode!=='join')return reject(ws,'請重新加入原房間')
         ws.loading=true
-        let profile
-        if(profileId&&msg.profile===true){
-          try{profile=await profiles.open(profileId,msg.receipt)}
-          catch{return reject(ws,'存檔服務暫時無法連線，請稍後重試')}
+        // Reject impossible joins before opening a save. A reservation is
+        // invisible to the simulation while the first durable write is pending.
+        const room=roomFor(msg.mode,msg.code)
+        if(!room)return reject(ws,msg.mode==='join'?'房間不存在或已關閉':'城市已滿，請稍後再試')
+        let member=room.members.get(msg.resume)
+        if(resume){
+          if(member?.ws)return reject(ws,'這個連線仍在使用中')
+          if(!member||Date.now()>=member.expires)return reject(ws,'重連已失效，請重新加入')
+          if(member.profile&&(msg.profile!==true||member.profile.key!==profileId))return reject(ws,'個人進度已變動，請從主選單重新加入')
+        }else{
+          if(room.locked)return reject(ws,'房主已暫停加入')
+          if(atCapacity(room))return reject(ws,'房間已滿，最多 8 人')
+          room.pending++
+        }
+        let profile,failed=false
+        try{
+          if(profileId&&msg.profile===true&&(!resume||member.profile))profile=await profiles.open(profileId,msg.receipt)
+        }catch{
+          failed=true
+        }finally{
+          if(!resume)room.pending--
         }
         const abort=message=>{
+          if(!room.pending&&!room.members.size&&!room.emptySince)rooms.delete(room.code)
           profile?.release().catch(()=>{})
           if(ws.readyState===WebSocket.OPEN)reject(ws,message)
         }
         if(ws.readyState!==WebSocket.OPEN)return abort()
-        const room=roomFor(msg.mode,msg.code)
-        if(!room)return abort(msg.mode==='join'?'房間不存在或已關閉':'城市已滿，請稍後再試')
-        let member=room.members.get(msg.resume)
+        if(failed)return abort('存檔服務暫時無法連線，請稍後重試')
         if(resume){
           if(member?.ws)return abort('這個連線仍在使用中')
           if(!member||Date.now()>=member.expires)return abort('重連已失效，請重新加入')
@@ -111,8 +128,6 @@ export function multiplayer(server,profiles){
           delete member.saved
           delete member.expires
         }else{
-          if(room.locked)return abort('房主已暫停加入')
-          if(room.members.size>=8)return abort('房間已滿，最多 8 人')
           member={name,id:'p'+id().slice(0,12),token:id()}
           room.members.set(member.token,member)
           room.world.add(member.id,name)
@@ -131,7 +146,9 @@ export function multiplayer(server,profiles){
         room.host??=member.id
         room.emptySince=null
         room.world.notice(null,member.name+' 進入城市')
-        send(ws,{type:'welcome',profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token})
+        send(ws,{type:'welcome',profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token,
+          ...(!resume&&profile?.starterGrant&&{starterGrant:true})})
+        if(profile?.initialReceipt)send(ws,{type:'receipt',receipt:profile.initialReceipt})
         return
       }
       const {member,room}=ws
@@ -171,7 +188,7 @@ export function multiplayer(server,profiles){
         if(!m.ws&&now>=m.expires)r.members.delete(key)
       }
       if(!r.host){
-        if(now-r.emptySince>20000)rooms.delete(r.code)
+        if(!r.pending&&now-r.emptySince>20000)rooms.delete(r.code)
         else if(r.world.projectiles.length){
           // Keep live fuses on the room clock, without replaying effects to a later visitor.
           r.world.step(stepSeconds)

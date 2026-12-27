@@ -100,7 +100,7 @@ test('full carry limits reject redundant buys; replacing a dropped gun still sup
   assert.deepEqual(p.inventory[2],{ammo:12,reserve:24})
 })
 
-test('legacy receipts retain empty and missing slots, zero balances, empty magazines, upgrades and mission progress',async t=>{
+test('already-claimed receipts retain empty and missing slots, zero balances, empty magazines, upgrades and mission progress',async t=>{
   const db=await accounts({file:':memory:'})
   t.after(db.close)
   const lease=await db.open('legacy')

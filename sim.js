@@ -351,6 +351,13 @@ export class World {
       if (i.fire && !p._.input.fire) p._.launch = true
     }
     i.heavy = heavyInput(p, raw.heavy)
+    // Tab can land between an input edge and its simulation step. Keep
+    // locomotion and cooldowns, discard only uncommitted attacks.
+    if(raw.wheel===true&&!p.vehicle){
+      i.aim=i.fire=i.heavy=false
+      cancelThrow(p,true)
+      p._.press=p._.swing=null
+    }
     if (i.jump && !p._.jumpHeld && !p.airborne && !p.vehicle && !p._.dodge && !p._.stun) p._.jump = true
     p._.jumpHeld = i.jump
     if ((i.fire || i.heavy) && !p._.input.fire && !heavyInput(p, p._.input.heavy)) {

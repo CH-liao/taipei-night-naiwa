@@ -69,3 +69,49 @@ test('uneven input replay cannot cross a shop counter at sprint speed',()=>{
   assert.ok(rows.at(-1).z< -12.75)
   assert.ok(Math.abs(rows.at(-1).z-rows.at(-1).server)<.002)
 })
+
+// Every acknowledged position already represents the server's completed
+// tick. Deliver it at different points within a rendered frame. Even with
+// a perfectly aligned clock, a second advance would create a speed pulse
+// and a lead of one frame's travel (25 cm at 30 Hz).
+test('an acknowledged replay advances only once across packet and frame boundaries',()=>{
+  for(const hz of [30,60,120])for(const lag of [1,3,9])for(const phase of [0,.25,.5,1]){
+    const dt=1/hz,start=-220
+    const p={id:'p',x:192,y:0,z:start,hp:100,speed:7.5,weapon:0,stamina:100,action:'walk'}
+    const state={players:[p],npcs:[],vehicles:[]},pos={},m=prediction(pos)
+    const held={x:0,z:1,sprint:true}
+    m.receive(p,state,0,true)
+    const sends=[]
+    for(let i=-lag;i<0;i++)sends.push(m.send({...held},i*1000/30))
+    for(let i=1;i<=hz;i++){
+      const now=i*dt*1000
+      if((i-1)%(hz/30)===0)sends.push(m.send({...held},(i-1)*dt*1000))
+      if(i%(hz/15)===0){
+        p.ack=sends[sends.length-1-lag].seq
+        p.z=start+7.5*(p.ack-lag-.5)/30
+        m.receive(p,state,now-(1-phase)*dt*1000)
+      }
+      m.frame(dt,held,p,state,now)
+      assert.ok(Math.abs(pos.z-start-7.5*i*dt)<1e-8,[hz,lag,phase,i].join('/'))
+    }
+    // Release after a packet but before the render, with no second advance.
+    p.ack=sends.at(-1).seq
+    p.z=start+7.5*(p.ack-lag-.5)/30
+    m.receive(p,state,1000+dt*500)
+    const stop=m.send({x:0,z:0},1000+dt*750)
+    m.frame(dt,stop,p,state,1000+dt*1000)
+    assert.ok(Math.abs(pos.z-start-7.5)<1e-8)
+  }
+})
+
+test('a frame after an idle acknowledgment accepts a fresh diagonal at full speed',()=>{
+  const pos={},m=prediction(pos)
+  const p={id:'p',x:192,y:0,z:-220,hp:100,weapon:0,stamina:100,speed:0,action:'idle'}
+  const state={players:[p],npcs:[],vehicles:[]}
+  m.receive(p,state,0,true)
+  p.ack=m.send({x:0,z:0},0).seq
+  m.receive(p,state,29)
+  const first=m.send({x:1,z:-1,sprint:true},31)
+  m.frame(1/30,first,p,state,1000/30)
+  assert.ok(Math.abs(Math.hypot(pos.x-p.x,pos.z-p.z)-.25)<1e-8)
+})

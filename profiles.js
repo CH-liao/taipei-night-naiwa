@@ -1,9 +1,23 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { weapons, carPrices } from './public/rules.js'
+import { weapons, carPrices, ammoCapacity } from './public/rules.js'
 
 const random=()=>randomBytes(24).toString('hex')
 const lifetime=365*86400
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+
+// An absent marker denotes a pre-grant save. Missing slots in a marked
+// receipt are intentional (e.g. a weapon was dropped or used up).
+function starter(data){
+  const inventory=weapons.map(w=>({
+    ammo:w.clip,
+    reserve:ammoCapacity(w)-(w.throwable?w.clip:0)
+  }))
+  const selected=data?.weapon
+  return {...data,money:Math.max(data?.money??0,1_000_000),
+    armor:data?.armor??0,helmet:data?.helmet??0,garage:data?.garage??[],mods:data?.mods??{},
+    weapon:Number.isInteger(selected)&&inventory[selected]&&data.inventory?.[selected]?selected:0,
+    inventory,starterClaimed:true,rev:(data?.rev??0)+1}
+}
 
 // Keep the latest signed receipt outside the web process. One expiring writer
 // lease per profile covers overlapping deploys as well as competing tabs.
@@ -50,6 +64,12 @@ export async function accounts({url,secret,file='progress.local'}={}){
     close=()=>db.close()
   }
   const sign=(key,text)=>createHmac('sha256',secret).update(key+'.'+text).digest('base64url')
+  function pack(key,data){
+    const text=Buffer.from(JSON.stringify(data)).toString('base64url')
+    const receipt=text+'.'+sign(key,text)
+    if(receipt.length>1700)throw Error('Save exceeds receipt size')
+    return receipt
+  }
   function unpack(key,receipt){
     if(typeof receipt!=='string'||receipt.length>1700)return
     const [text,tag,extra]=receipt.split('.')
@@ -70,20 +90,48 @@ export async function accounts({url,secret,file='progress.local'}={}){
   }
   async function open(key,backup){
     const token=random()
-    let prior=await read(key,token)
-    if(prior===0){
-      // A quick reload can arrive while the previous connection is flushing.
-      await pause(240)
-      prior=await read(key,token)
-      if(prior===0)return null
+    let data,receipt,starterGrant=false
+    try{
+      let prior=await read(key,token)
+      if(prior===0){
+        // A quick reload can arrive while the previous connection is flushing.
+        await pause(240)
+        prior=await read(key,token)
+        if(prior===0)return null
+      }
+      receipt=prior||backup
+      data=unpack(key,receipt)
+      if(prior&&!data)throw Error('Save validation failed')
+      if(data?.starterClaimed!==true){
+        starterGrant=!!data
+        data=starter(data)
+        receipt=pack(key,data)
+      }
+      if(!prior||starterGrant){
+        // Commit the grant and its marker as one signed value while holding
+        // the writer lease. Retry the identical bytes after an ambiguous I/O
+        // failure. A lost lease must never be retried as a different writer.
+        for(let attempt=0;;attempt++){
+          let held
+          try{held=await write(key,token,receipt,false)}
+          catch(error){
+            if(attempt>=2)throw error
+            await pause(60*(attempt+1))
+            continue
+          }
+          if(!held)throw Error('Progress lease expired')
+          break
+        }
+      }
+    }catch(error){
+      // Also clear the local one-process lease after a failed disk write.
+      try{await write(key,token,'',true)}catch{}
+      throw error
     }
-    const data=unpack(key,prior||backup)
-    if(prior&&!data){await write(key,token,'',true);throw Error('Save validation failed')}
-    let serial=Promise.resolve(),last='',updated=0,rev=data?.rev||0,receipt='',closed=false
+    let serial=Promise.resolve(),last='',updated=0,rev=data.rev||0,closed=false
     return {
-      key,rev,
+      key,rev,starterGrant,initialReceipt:receipt,
       restore(p){
-        if(!data)return
         p.money=data.money
         p.armor=data.armor
         p.helmet=data.helmet??0
@@ -109,17 +157,17 @@ export async function accounts({url,secret,file='progress.local'}={}){
       save(p,release=false){
         if(closed)return serial
         // A room change during the countdown must not bypass the respawn loadout.
-        const body=JSON.stringify({money:p.money,armor:p.death?0:p.armor,helmet:p.death?0:p.helmet,
+        const body=JSON.stringify({starterClaimed:true,money:p.money,armor:p.death?0:p.armor,helmet:p.death?0:p.helmet,
           inventory:p.inventory,weapon:p.weapon,garage:p.garage,mods:p.mods,styles:p.styles,completed:p.completed,job:p.job})
         if(!release&&body===last&&Date.now()-updated<4000)return
         const changed=body!==last
+        if(changed){
+          try{receipt=pack(key,{...JSON.parse(body),rev:rev+1})}
+          catch(error){return Promise.reject(error)}
+          this.rev=++rev
+        }
         updated=Date.now()
         last=body
-        if(changed){
-          this.rev=++rev
-          const text=Buffer.from(JSON.stringify({...JSON.parse(body),rev})).toString('base64url')
-          receipt=text+'.'+sign(key,text)
-        }
         const value=receipt
         const commit=async()=>{
           if(!await write(key,token,changed||release?value:'',release))throw Error('Progress lease expired')

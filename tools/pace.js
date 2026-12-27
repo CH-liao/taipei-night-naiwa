@@ -5,9 +5,10 @@ import {createServer} from 'node:http'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {relative} from 'node:path'
 import {lookHeader,lookCases} from './look.js'
-const look=process.argv.includes('--look')
+const steering=process.argv.includes('--steering')
+const look=process.argv.includes('--look')||steering
 const entry=process.argv.includes('--entry'),preview=process.argv.includes('--preview')
-const base=look?'fb53be8f':entry?'11f35fff':'499b3f7c'
+const base=steering?'c4dd8a71':look?'fb53be8f':entry?'11f35fff':'499b3f7c'
 const old=process.argv.includes('--before'),label=old?'before':'after'
 const port=Number(process.env.PACE_PORT)||(old?3058:3059),host='127.0.0.1:'+port
 const read=file=>old?execFileSync('git',['show',base+':'+file],{encoding:'utf8'}):readFileSync(file,'utf8')
@@ -105,7 +106,7 @@ const bundle=async(entry,platform)=>(await build({entryPoints:[entry],bundle:tru
 const {multiplayer}=await import('data:text/javascript;base64,'+Buffer.from(await bundle('network.js','node')).toString('base64'))
 const pages={'/':read('public/index.html'),'/style.css':read('public/style.css'),'/game.js':await bundle('public/game.js','browser'),'/healthz':'{"ok":true}'}
 if(process.argv.includes('--check')){console.log('Built '+label);process.exit(0)}
-const dir=process.env.ROUND_I?'evidence/review-i':look||process.env.ROUND_H?'evidence/review-h':process.env.ROUND_G?'evidence/review-g':process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
+const dir=steering?'evidence/review-l':process.env.ROUND_I?'evidence/review-i':look||process.env.ROUND_H?'evidence/review-h':process.env.ROUND_G?'evidence/review-g':process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
 mkdirSync(dir,{recursive:true})
 const server=createServer((req,res)=>{
   const local=req.headers.host===host&&req.method==='POST'&&req.headers.origin==='http://'+host

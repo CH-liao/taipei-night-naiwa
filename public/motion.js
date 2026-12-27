@@ -7,7 +7,7 @@ import {stepSeconds} from './sync.js'
 export function prediction(pos){
   const sent=[]
   let sequence=0,dx=0,dz=0,last=0,vertical,blocked,clock
-  let held=false,press=0,pending=0,special=false
+  let held=false,press=0,pending=0,special=false,replayed
   function send(input,now){
     input.seq=++sequence
     if(input.jump&&!held)press=sequence
@@ -31,7 +31,7 @@ export function prediction(pos){
   function resetTo(target){
     Object.assign(pos,target)
     dx=dz=press=pending=0;sent.length=0
-    clock=vertical=blocked=null
+    clock=vertical=blocked=replayed=null
   }
   function acknowledgedAt(p){
     const first=sent[0],c=first.input
@@ -65,6 +65,7 @@ export function prediction(pos){
   }
   function receive(p,state,now,reset){
     last=now
+    replayed=null
     changes=Array.isArray(state.poles)?new Map(state.poles.map(a=>[a.id,a])):state.poles
     actors=[...state.players.values(),...state.npcs.values()]
     bodies=mobileBodies(state.vehicles,state.craft)
@@ -83,14 +84,16 @@ export function prediction(pos){
       // Up to 500 ms of acknowledged history accommodates a 300 ms RTT
       // plus jitter. The separate 300 ms no-packet stop below still applies.
       const begin=Math.max(acknowledgedAt(p),now-500)
+      replayed=sent[0].input
       for(let i=0;i<sent.length;i++){
         const from=i?Math.max(sent[i].now,begin):begin
         const to=sent[i+1]?.now??now
+        if(to>from)replayed=sent[i].input
         advance(target,command(sent[i].input),(to-from)/1000,p,sent[i].input.seq===pending)
       }
     }else clock=null
-    // Compare two positions at the same local time, not a running player
-    // with a raw server position from several metres back.
+    // The target is at packet arrival. The rendered position is still at
+    // the previous frame. Resolve that overlap once in frame(), below.
     if(Math.hypot(pos.x-target.x,pos.z-target.z)>3.6)return resetTo(target)
     if(!pending)vertical=target
     dx=target.x-pos.x;dz=target.z-pos.z
@@ -114,6 +117,19 @@ export function prediction(pos){
     const jump=active&&(press||c.jump&&!held)&&!p.airborne&&!pos.airborne&&p.stamina>=jumpCost
     if(jump)pending=press
     held=!!c.jump;press=0
+    if(replayed&&active&&(replayed.x||replayed.z)){
+      // Packets usually arrive partway through a frame. Do not count the
+      // movement up to receipt as a correction and then walk the full dt.
+      // Use the packet's last replayed input, so a fresh direction change
+      // still takes effect immediately. Never apply this probe to the player.
+      const overlap=Math.min(dt,Math.max(0,dt-(now-last)/1000))
+      if(overlap>0){
+        const probe={...pos}
+        advance(probe,command(replayed),overlap,p)
+        dx-=probe.x-pos.x;dz-=probe.z-pos.z
+      }
+    }
+    replayed=null
     // Vary the correction rate continuously, without a sudden 3x change.
     const rate=6+12*Math.min(1,Math.max(0,Math.hypot(dx,dz)-.35))
     const k=1-Math.exp(-rate*dt)
