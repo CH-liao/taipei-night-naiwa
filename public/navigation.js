@@ -97,8 +97,12 @@ function solve(a,b,avoid){
 function compact(path){
   return path.filter(Boolean).filter((p,i,all)=>!i||gap(all[i-1],p)>.01)
 }
+const oneWay=lanes.filter(r=>r.type==='oneway')
+function againstTraffic(a,b){
+  return a.z>b.z&&oneWay.some(r=>a.z>r.z1&&b.z<r.z2&&Math.abs(a.x-r.x1)<r.w/2&&Math.abs(b.x-r.x1)<r.w/2)
+}
 export function route(from,to,alternate=false){
-  if(gap(from,to)<32&&clear(from,to))return [from,to]
+  if(gap(from,to)<32&&!againstTraffic(from,to)&&clear(from,to))return [from,to]
   const first=approach(from),last=approach(to)
   const a=access(first,true),b=access(last,false)
   if(!a||!b)return [from]
@@ -131,19 +135,20 @@ export function finishDelivery(room){
   if(room.pin?.delivery)room.pin=room.beforeDelivery??null
   room.beforeDelivery=null
 }
+const separation=(a,b)=>Math.hypot(gap(a,b),(a.y??ground(a.x,a.z))-(b.y??ground(b.x,b.z)))
 export function navigate(room,me,state){
   const spec=me.job&&contracts[me.job.kind],goal=spec?.steps[me.job.index]
   const craft=state.craft.get(me.vehicle),pin=room.pin??goal,nav=room.nav
   if(!pin){room.nav=null;return}
   const mode=craft?.kind==='boat'?'boat':craft||(!room.pin&&goal?.mode==='air')?'air':'land'
   if(!nav||nav.pin!==pin||nav.mode!==mode||nav.alt!==room.alt||
-      (room.tick-nav.tick>12&&gap(me,nav.origin)>4)){
+      (room.tick-nav.tick>12&&(gap(me,nav.origin)>4||Math.abs(me.y-nav.origin.y)>2))){
     const origin={x:me.x,y:me.y,z:me.z}
     const path=mode==='air'?[origin,pin]:mode==='boat'?waterRoute(origin,pin):route(origin,pin,room.alt)
     room.nav={origin,pin,direct:mode==='air',mode,alt:room.alt,tick:room.tick,path}
   }
   const path=room.nav.path
   room.nav.next=path.slice(1).find(p=>gap(me,p)>6)??pin
-  room.nav.distance=Math.round(path.slice(1).reduce((sum,p,i)=>sum+gap(p,i?path[i]:me),0))
-  room.nav.unreachable=path.length<2&&gap(me,pin)>3
+  room.nav.distance=Math.round(path.slice(1).reduce((sum,p,i)=>sum+separation(p,i?path[i]:me),0))
+  room.nav.unreachable=path.length<2&&separation(me,pin)>3
 }

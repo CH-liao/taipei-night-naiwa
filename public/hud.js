@@ -381,7 +381,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
       const car=[...state.vehicles.values()].find(v=>v.owner===me.id&&v.kind===kind)
       add('h3','',vehicleStats[kind].name+'　'+(level?'性能 '+level+' 階':'原廠'))
       if(car){
-        const locate=button('定位私車','',()=>{room.pin={x:car.x,z:car.z,name:vehicleStats[kind].name}})
+        const locate=button('定位私車','',()=>{room.pin={x:car.x,y:car.y,z:car.z,name:vehicleStats[kind].name}})
         locate.id='locate'
         locate.refresh=()=>{
           const v=state.vehicles.get(car.id)
@@ -422,7 +422,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
       add('h3','',(p.team?'◆ ':'')+handle(p)+(p.id===room.host?' · 房主':'')+(p===me?' · 你':''))
       if(p.job)add('div','',contracts[p.job.kind].name+'　'+p.job.index+'/'+contracts[p.job.kind].steps.length)
       if(p===me)continue
-      if(me.team&&me.team===p.team)button('導航至隊友','目前位置 · '+Math.round(gap(me,p))+' m',()=>{room.pin={name:p.name,x:p.x,z:p.z}})
+      if(me.team&&me.team===p.team)button('導航至隊友','目前位置 · '+Math.round(gap(me,p))+' m',()=>{room.pin={name:p.name,x:p.x,y:p.y,z:p.z}})
       if(room.host===me.id)button('移交房主','對方將能管理房間',()=>act('transfer',p.id))
     }
   }
