@@ -78,6 +78,34 @@ test('a blocked off-axis blow and its counter report the actual ray direction', 
   assert.deepEqual([counter.guard, counter.counter, counter.damage], [false, true, 32])
 })
 
+test('delayed release of a held punch can start a fourth swing, three explicit taps never do',()=>{
+  function replay(held){
+    const {world,p,q}=fight()
+    world.input(q.id,{yaw:-Math.PI/2})
+    const down={fire:true,yaw:Math.PI/2}
+    const up={fire:false,yaw:Math.PI/2}
+    let release=Infinity
+    const hits=[]
+    for(let tick=0;tick<60;tick++){
+      if(held){
+        if(tick<release)world.input(p.id,down)
+        else if(tick===release)world.input(p.id,up)
+      }else if([0,17,34].includes(tick)){
+        world.input(p.id,down)
+        world.input(p.id,up)
+      }
+      for(const e of advance(world).events)if(e.type==='hit'&&e.id===q.id){
+        hits.push([e.combo,e.hp])
+        if(hits.length===3)release=tick+9 // 300 ms from third contact to release
+      }
+    }
+    return hits
+  }
+  const taps=[[0,84],[1,68],[2,52]]
+  assert.deepEqual(replay(true),[...taps,[0,36]])
+  assert.deepEqual(replay(false),taps)
+})
+
 test('melee contact and public animation combo share the same zero-based index', () => {
   const { world, p } = fight()
   for (const [ticks, combo, damage] of [[4, 0, 12], [11, 1, 12], [12, 2, 12]]) {

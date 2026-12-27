@@ -571,19 +571,22 @@ test('WS · two peers see the same jab, cross, third blow and heavy finish with 
   a.send({type:'input',x:.32,yaw:Math.PI/2})
   await waitFor('melee range and protection expired',()=>peers.every(c=>
     target(c)?.protect===0&&c.state.players.get(a.id).x>16.7))
-  const attack=heavy=>a.send({type:'input',fire:!heavy,heavy,yaw:Math.PI/2})
-  attack(false)
-  await waitFor('second blow',()=>a.hits.length>=2)
-  attack(false)
+  // Three taps on the shooter's clock. Holding until the spectator sees
+  // the third hit may start a fourth swing while their packet is in flight.
+  const tap=heavy=>{
+    a.send({type:'input',fire:!heavy,heavy,yaw:Math.PI/2})
+    a.send({type:'input',yaw:Math.PI/2})
+  }
+  for(let i=0;i<3;i++){
+    if(i)await delay(560) // past the 360 ms cooldown, inside the 850 ms combo
+    tap(false)
+  }
   await waitFor('three blows',()=>peers.every(c=>c.hits.length>=3))
-  a.send({type:'input'})
   await delay(900)
-  attack(true)
-  a.send({type:'input'})
+  tap(true)
   await waitFor('survives first heavy',()=>peers.every(c=>c.hits.length>=4))
   await delay(900)
-  attack(true)
-  a.send({type:'input'})
+  tap(true)
   await waitFor('heavy finish',()=>peers.every(c=>c.kills.length>0))
   assert.deepEqual(a.hits,b.hits)
   for(const c of peers){
@@ -596,7 +599,7 @@ test('WS · two peers see the same jab, cross, third blow and heavy finish with 
     assert.equal(target(c).action,'dead')
     c.send({type:'quit'})
   }
-  t.diagnostic('Both players · '+a.hits.map(e=>e.damage+' damage -> '+e.hpSeen+' HP').join(', ')+' · no dispatch')
+  t.diagnostic('Both players · '+a.hits.map(e=>'tick '+e.tick+' · '+e.damage+' damage -> '+e.hpSeen+' HP').join(', ')+' · no dispatch')
 })
 
 test('WS · two moving players, shared sedan, driver and passenger seat updates', async t => {
