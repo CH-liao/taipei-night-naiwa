@@ -405,7 +405,7 @@ export function person(p){
       elbow.rotation.x=flex
 
       hand.scale.set(.123+.047*ready,.165,.142+.034*ready)
-      hand.quaternion.identity()
+      hand.rotation.set(pose.wrist||0,0,0)
       if(d===-1){
         if(index!==s.weapon){
           held?.removeFromParent()

@@ -89,17 +89,17 @@ for (const shop of shops) {
     // Fixed exhibits face inward. Each has its own low bonnet and tall
     // cabin so the third-person camera cannot clip through the roof.
     const models=[
-      ['sport',4.42,2.16,1.607,.555],['apex',4.56,2.18,1.595,.493],['gt',4.88,2.16,1.619,.609],
-      ['rally',4.30,2.17,2.02,.684],['nova',4.73,2.18,1.597,.534],['viper',4.68,2.18,1.602,.516]
+      ['sport',4.42,2.16,1.29,.521],['apex',4.56,2.18,1.18,.351],['gt',4.88,2.16,1.29,.554],
+      ['rally',4.30,2.17,1.929,.684],['nova',4.73,2.18,1.22,.478],['viper',4.68,2.18,1.285,.448]
     ]
     models.forEach(([kind,length,width,height,nose],i)=>{
       const side=i<3?1:-1, yaw=side*Math.PI/2
       const x=24-8*side, z=-79.2+(i%3)*5.7
-      const view={x:x+side*4.2,z:z+.82,yaw:Math.atan2(-side*4.2,-.82)}
+      const view={x:x+side*4.35,z:z+.82,yaw:Math.atan2(-side*4.35,-.82)}
       garage.displays.push({kind,x,y:0,z,yaw,view})
       hall.push(wall(x,z,length,width,nose),
         wall(x-side*.21,z,length*.84,width*.98,.97-nose,nose),
-        wall(x-side*.14,z,length*.63,width*.85,height-.97,.97))
+        Object.assign(wall(x-side*.14,z,length*.63,width*.85,height-.97,.97),{exhibit:true}))
     })
     continue
   }

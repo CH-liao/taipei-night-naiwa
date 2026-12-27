@@ -66,6 +66,7 @@ export function callCraft(world,p,kind,order=false) {
   // occupied site, and a failed replacement cannot lose an existing craft.
   if (previous) world.craft.splice(world.craft.indexOf(previous),1)
   world.craft.push(craft)
+  world.applyMods(p,kind)
   fleet.ready = world.time + replaceDelay
   p.callCooldown = replaceDelay
   world.events.push({type:'craftDelivery',id:p.id,vehicle:craft.id,kind,...site.point})

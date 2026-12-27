@@ -1,5 +1,5 @@
-import {hull,well,loft,disc,tube,steps,oval,ring,outline,cockpit,cabin,grille,lamps,arch,sides,
-  Y,PI,sin,cos,carbon,enamel,dark,chrome,rubber,ice,amber,cyan,red,steel} from './utility-kit.js'
+import {hull,well,disc,tube,steps,curves,oval,ring,outline,cockpit,cabin,grille,shockMount,arch,sides,
+  Y,PI,sin,cos,carbon,enamel,dark,chrome,ice,amber,cyan,red,steel} from './utility-kit.js'
 
 function amphibian(ctx){
   const {m,s,moving}=ctx
@@ -9,11 +9,31 @@ function amphibian(ctx){
     [1.027,.927,.355,.851],[1.734,.891,.471,.738],[2.325,.639,.685,.799]],0,.115,well(s,-.748,.716))
   // Reinforced V-keel below the forward waterline, between both wheel wells.
   hull(m,0x22252e,[[1.085,.687,.313,.817],[1.72,.689,.348,.812],
-    [2.061,.68,.412,.741],[2.308,.567,.635,.779]],0,.197)
+    [2.148,.73,.384,.753],[2.313,.633,.571,.768],[2.343,.503,.723,.781]],0,.138)
+  for(const j of sides){
+    // Raised front and rear wheel ridges run into the door sill.
+    for(const z0 of [1.45,-1.51]){
+      const ribs=steps(23,t=>{
+        const z=z0+.692*cos(t*PI),a=.749+.427*sin(t*PI)**.81
+        return [[j*.65,a-.042,z,.72],[j*.775,a+.041,z],[j*.953,a+.022,z],
+          [j*1.021,a-.032,z,.84],[j*1.058,a-.092,z,.62]]
+      })
+      m.skin(enamel,ribs)
+      m.skin(carbon,ribs.map(row=>[row[4],[1.055*j,row[4][1]-.081,row[4][2]]]))
+    }
+    tube(m,0x484447,[[j*1.028,.588,-.88],[j*1.037,.482,.011],[j*1.019,.528,.906]],.014)
+    m.skin(0x1b1a23,[[[j*.952,.763,2.081],[j*.728,.447,2.071]],
+      [[j*.731,.76,2.262],[j*.527,.516,2.255]],[[j*.423,.775,2.356],[j*.409,.681,2.344]]])
+  }
   for(const j of [-2,-1,0,1,2])m.rail(0x13181e,[j*.21,.394,2.023],[j*.219,.667,2.335],.024)
   hull(m,enamel,[[.788,.877,.763,1.121],[1.591,1.017,.853,1.056],[2.076,.982,.742,.903],[2.34,.52,.759,.812]])
   hull(m,enamel,[[-2.337,.865,.793,1.113],[-1.74,1.027,.834,1.204],[-.713,.931,.78,1.053]])
-  for(const [x,r,z,t] of s.axles)arch(m,carbon,x,r,z,t)
+  for(const [x,r,z,t] of s.axles){
+    arch(m,carbon,x,r,z,t)
+    const j=Math.sign(x)
+    m.skin(0x242632,steps(22,t=>[[x+j*.15,.446+.563*sin(PI*t),z+.581*cos(PI*t)],
+      [x+j*.13,.809+.344*sin(PI*t),z+.643*cos(PI*t)]]))
+  }
   for(const j of sides){
     const p=(x,y,z)=>[x*j,y,z]
     hull(m,enamel,[[-1.135,.121,.845,1.101],[-.632,.089,.664,1.067],[.73,.114,.756,1.064],[1.162,.091,.9,1.106]],.881*j)
@@ -23,8 +43,17 @@ function amphibian(ctx){
     tube(m,carbon,[p(.868,1.067,-.741),p(.738,1.88,-.754)],.042)
     tube(m,steel,[p(.829,1.165,.367),p(1.035,1.248,.367)],.022)
     oval(m,dark,j*1.034,1.262,.363,.204,.116,.149)
-    m.face(carbon,[p(.239,.846,2.302),p(.916,.848,2.139),p(.981,1.013,1.819),p(.581,.969,1.931)])
-    m.rail(ice,p(.437,.878,2.247),p(.876,.982,1.958),.064,.047)
+    const light=curves([[.343,.817,2.316],[.504,.873,2.261],[.815,.992,2.076],[.973,1.07,1.939]])
+    m.skin(0x202537,light.map(([x,y,z],i)=>{
+      const t=sin(i*PI/(light.length-1))
+      return [p(x-.065*t,y+.076*t,z-.061*t),p(x,y+.029,z+.026),p(x+.071*t,y-.046*t,z+.051*t)]
+    }))
+    tube(m,ice,light.map(([x,y,z],i)=>[j*(x+.006),y-.012,z+.051,.005+.011*sin(i*PI/(light.length-1))]))
+    for(const i of [5,7,9]){
+      const [x,y,z]=light[i]
+      disc(m,0x90aecd,x*j,y+.021,z+.016,.051,.025,.051,Y)
+      disc(m,ice,x*j,y+.021,z+.033,.035,.011,.035,Y)
+    }
     m.skin(carbon,[[p(.393,1.112,1.211),p(.577,1.112,1.211)],
       [p(.31,1.076,1.589),p(.477,1.076,1.589)],[p(.237,.978,1.911),p(.326,.977,1.911)]])
     for(let i=0;i<4;i++)m.add(0x344152,(.475-.016*i)*j,1.113-i*.006,1.271+i*.08,.12,.021,.018,.093)
@@ -36,42 +65,84 @@ function amphibian(ctx){
     const prop=moving(j===1?'jetA':'jetB',[.39*j,.617,-2.397])
     for(let k=0;k<4;k++)prop.add(chrome,.085*cos(k*Y),.085*sin(k*Y),0,.157,.052,.027,.26,0,k*Y)
   }
-  grille(m,2.334,.727,.893,.107,3,0x292d38)
+  grille(m,2.328,.747,.791,.066,2,0x292d38)
 }
 function hovercar(ctx){
   const {m,s,moving}=ctx
   cockpit(ctx,0x966440)
-  outline(ctx,.019)
-  const rim=[[-2.41,.625,.506],[-2.292,.91,.427],[-1.92,1.087,.365],[-1.36,1.12,.362],
-    [-.93,1.081,.344],[-.06,1.017,.345],[.972,1.086,.354],[1.526,1.115,.396],[1.92,1.054,.432],[2.29,.714,.464],[2.41,.31,.513]]
-  hull(m,carbon,rim.map(([z,w,y])=>[z,w*.985,y-.112,y+.092]),0,.066)
-  hull(m,enamel,[[-2.41,.65,.5,.756],[-2.132,.938,.447,.988],[-1.489,1.027,.459,1.072],
-    [-.662,.949,.487,.958],[0,.892,.497,.905],[1.093,.953,.489,.92],[1.833,.907,.482,.741],[2.298,.669,.469,.613],[2.404,.334,.518,.575]],0,.096,well(s,-.842,.927))
+  outline(ctx,.016)
+  // The shoulders flow into the nose around an uninterrupted lower diffuser.
+  // The crown, flanks and recessed skirts are different curves on each ring.
+  const spine=curves([
+    [-2.41,.51,.488,.786,.791],[-2.338,.866,.442,.861,.925],[-2.056,1.064,.355,.943,1.035],
+    [-1.525,1.113,.307,1.012,1.145],[-1.027,1.081,.317,.939,1.027],
+    [-.414,1.033,.352,.928,.945],[.155,1.03,.353,.938,.948],[.708,1.061,.326,.931,1.014],
+    [1.246,1.113,.299,.937,1.093],[1.661,1.094,.314,.914,1.025],[1.964,1.014,.343,.774,.859],
+    [2.22,.815,.376,.632,.676],[2.354,.534,.417,.546,.568],[2.41,.212,.446,.506,.516]])
+  hull(m,dark,spine.map(([z,w,b])=>[z,w*.97,b-.055,b+.095]),0,.042)
+  hull(m,enamel,[[-1.71,.721,.421,.942],[-.69,.899,.383,.926],[.683,.914,.377,.932],
+    [1.332,.746,.413,.924],[1.776,.596,.526,.917]],0,.044,well(s,-1.357,1.31))
   const glow=moving('magneticRail',[0,0,0])
+  // The seats sit below the side skirt. A second pressed floor encloses
+  // the rails, even at the lowest point of the suspension travel.
+  hull(m,dark,[[-1.607,.472,.221,.391],[-.638,.842,.113,.182],[.458,.842,.119,.193],[1.391,.432,.242,.394]],0,.096)
+  m.add(0x20263c,0,.819,.993,1.579,.175,.508,-.065)
   for(const j of sides){
-    const p=(x,y,z)=>[x*j,y,z]
-    tube(glow,cyan,rim.map(([z,w,y])=>p(w*.983,y-.076,z)),.021)
-    for(const offset of [-1.531,1.49]){
-      const flank=steps(22,t=>{
-        const a=t*PI,z=offset-.843*cos(a),l=sin(a)**.84,y=.468+.54*l
-        const r=.848+.272*l
-        return [p(.57,y-.053,z),p(r-.174,y+.048,z),p(r-.07,y,z),p(r,y-.048,z),p(r-.039,.376+.036*t,z)]
+    const p=(x,y,z,b=1)=>[x*j,y,z,b]
+    const skin=spine.map(([z,w,b,h,a])=>{
+      const outer=w*(.956+.049*Math.exp(-4*z*z))
+      return [p(0,h,z,.42),p(w*.34,h-.011,z,.62),p(w*.585,h-.009,z,.51),
+        p(w*.78,a-.026,z,.77),p(w*.88,a,z),p(w*.956,a-.024,z,.73),
+        p(w*.989,a-.076,z,.57),p(outer,a-.119,z,.46),p(outer-.029,b+.104,z,.35),
+        p(w*.975,b+.088,z,.57),p(w*.977,b+.026,z,.32),p(w*.913,b-.026,z,.25)]
+    })
+    // Split at the window sill so the passenger cell remains open.
+    m.skin(enamel,skin.slice(0,14).map(r=>r.slice(0,6)))
+    m.skin(enamel,skin.slice(36).map(r=>r.slice(0,6)))
+    m.skin(enamel,skin.slice(13,37).map(r=>{
+      const z=r[4][2],t=Math.min(.999,Math.max(.001,(z-.018)/3.32+.482))
+      const inner=.928*(.394+.606*sin(PI*t)**.74)
+      return [p(inner-.015,.913,z,.61),p(inner,.935,z,.7),...r.slice(4,6)]
+    }))
+    m.skin(enamel,skin.map(r=>r.slice(5,8)))
+    m.skin(dark,skin.map(r=>r.slice(7)))
+    for(const row of [skin[0],skin.at(-1)])m.face(dark,[...row,p(0,row.at(-1)[1],row[0][2])])
+    tube(glow,cyan,spine.map(([z,w,b])=>p(w*.977,b-.011,z).slice(0,3)),.016)
+    // Each magnetic pod is convex with a dark reveal, a bright upper crease,
+    // sapphire midtone and a second recessed emitter at its lower edge.
+    for(const [z0,z1,top] of [[-2.296,-.754,1.061],[.619,2.162,1.021]]){
+      const pod=steps(26,t=>{
+        const f=sin(PI*t)**.82,z=z0+(z1-z0)*t
+        const x=1.011+.101*f-(z>1.74?.245*(z-1.74):0)
+        const lo=.41-.042*f,hi=lo+(top-lo)*f
+        return [p(x-.116,hi+.047,z,.72),p(x-.051,hi+.061,z),p(x-.03,hi+.034,z),
+          p(x-.009,hi,z,.76),p(x+.006,lo+(hi-lo)*.86,z,.96),
+          p(x+.016,lo+(hi-lo)*.38,z,.28),p(x+.004,lo,z,.17),p(x-.087,lo-.019,z,.34)]
       })
-      m.skin(enamel,flank)
-      m.skin(0x321485,flank.map(([a,b,c,d,e])=>[d,p(d[0]*j+.032,e[1]+(d[1]-e[1])*.34,e[2]),e]))
-      tube(m,0x3d70dd,flank.map(r=>r[2]),.013)
-      tube(m,0x551696,flank.slice(1,-1).map(([a,b,c,d,e])=>p(j*d[0]+.019,.015+d[1],d[2])),.014)
-      tube(glow,ice,flank.slice(5,-5).map(([a,b,c,d,e])=>p(j*d[0]+.022,e[1]+.063,e[2])),.017)
+      m.skin(enamel,pod.map(r=>r.slice(0,2)))
+      m.skin(dark,pod.map(r=>r.slice(1,4)))
+      m.skin(enamel,pod.map(r=>r.slice(3)))
+      tube(m,0x8255de,pod.map(r=>r[3].slice(0,3)),.008)
+      tube(glow,cyan,pod.slice(3,-3).map(r=>[r[6][0]+j*.009,r[6][1]+.048,r[6][2]]),.013)
     }
-    m.face(dark,[p(1.078,.888,-.924),p(1.024,.721,.538),p(1.088,.427,.944),p(1.077,.449,-.669)])
-    m.face(0x34237a,[p(1.091,.805,-.921),p(1.104,.652,-.826),p(1.101,.547,.206),p(1.089,.849,-.417)])
-    tube(m,0x2754cc,[p(1.017,.961,-1.454),p(1.058,.912,-.833),p(1.03,.902,.323),p(1.069,.953,1.061)],.026)
-    m.skin(0x273387,[[p(.692,.919,1.184),p(.184,.919,1.184)],
-      [p(.784,.809,1.634),p(.306,.796,1.634)],[p(.675,.639,2.266),p(.146,.645,2.266)]])
-    tube(m,ice,[p(.166,.527,2.418),p(.732,.603,2.313),p(.971,.749,2.101),p(1.046,.84,1.874)],.031)
-    tube(m,red,[p(.125,.651,-2.418),p(.613,.742,-2.42),p(.803,.773,-2.317)],.024)
+    const sill=curves([[1.081,.906,-1.197],[1.081,.738,-.785],[1.014,.63,-.19],[.997,.51,.623]])
+    m.skin(enamel,sill.map(([x,y,z])=>[p(x,y,z),p(x-.022,.469,z,.58),p(1.009,.431,z,.31)]))
+    tube(m,0x2355b0,sill.map(([x,y,z])=>p(x,y,z).slice(0,3)),.009)
+    m.skin(0x2a449b,skin.slice(36,-2).map(r=>[r[2],r[3],r[4]].map(([x,y,z],i)=>[x,y+.005,z,i===1?.86:.51])))
+    const lens=curves([[.104,.493,2.421],[.376,.533,2.396],[.738,.633,2.264],[.939,.758,2.091],[1.019,.802,1.986]])
+    m.skin(dark,lens.map(([x,y,z],i)=>{
+      const t=i/(lens.length-1)
+      return [p(x,y+.029,z),p(x,y-.023,z+.013),p(x-.159*t**4,.447,z-.016+.115*t**3)]
+    }))
+    m.skin(enamel,lens.map(([x,y,z],i)=>{
+      const t=i/(lens.length-1)
+      return [p(x,y+.028,z,.73),p(x-.118*t,y+.051,z-.13,.54),p(x-.122*t,y-.142,z-.139,.37)]
+    }))
+    tube(m,ice,lens.map(([x,y,z],i)=>[j*x,y+.021,z+.019,.008+.014*sin(i*PI/(lens.length-1))]))
+    tube(m,red,curves([p(.091,.746,-2.419),p(.524,.762,-2.419),p(.871,.792,-2.349)]).map(q=>q.slice(0,3)),.016)
   }
-  glow.add(cyan,0,.434,2.409,.63,.034,.016)
+  glow.add(cyan,0,.435,2.41,.418,.03,.016)
+  glow.add(cyan,0,.477,-2.41,1.005,.03,.016)
 }
 export function buggy(ctx){
   const {m}=ctx
@@ -85,14 +156,13 @@ export function buggy(ctx){
       [[.733,1.306,-.935],[.79,.488,.762]],[[.764,.478,-.761],[.786,1.135,-.681],[.716,1.912,-.49]],
       [[.786,1.135,-.681],[.547,1.037,1.112]],[[.764,.478,-.761],[.547,1.037,1.112]]
     ])tube(m,enamel,line.map(a=>p(...a)),.039)
-    for(const k of sides){
-      const z=k*1.331,a=p(.948,.466,z),b=p(.519,1.14,z*.805)
+    for(const [x,,z] of ctx.s.axles){
+      if(x*j<0)continue
+      const b=shockMount(x,z)
       for(const dy of [-.076,.086])for(const dz of [-.356,.356])
         tube(m,steel,[p(.277,.529+dy,z+dz),p(.845,.481+dy,z)],.031)
-      tube(m,chrome,[a,b],.042)
-      tube(m,0x155ff4,steps(69,t=>[
-        a[0]+(b[0]-a[0])*t+.097*cos(16*PI*t),a[1]+(b[1]-a[1])*t+.052*j*cos(16*PI*t),
-        a[2]+(b[2]-a[2])*t+.103*sin(16*PI*t)]),.018,5)
+      tube(m,carbon,[p(.842,.466,z),p(.906,.634,z-.067),p(.91,.682,z+.022)],.041)
+      tube(m,carbon,[b,p(.217,b[1]-.063,b[2])],.034)
       tube(m,carbon,[p(.1,.521,z),b,p(.465,.713,z*.515)],.04)
     }
     tube(m,carbon,[p(.294,.854,-1.467),p(.405,1.394,-1.405),p(.405,1.392,-1.038),p(.246,.912,-.917)],.059)
@@ -105,10 +175,26 @@ export function buggy(ctx){
   for(const [w,h,z] of [[.696,1.934,.338],[.716,1.912,-.49],[.32,.863,1.805],[.733,1.306,-.935]])
     tube(m,enamel,[[-w,h,z],[w,h,z]],.042)
   m.add(carbon,0,2.018,.374,1.202,.162,.153)
-  for(let i=-4;i<=4;i++)m.add(ice,i*.124,2.019,.457,.071,.085,.026)
+  for(let i=-4;i<=4;i++){
+    m.add(steel,i*.124,2.019,.457,.098,.101,.02)
+    disc(m,ice,i*.124,2.019,.471,.075,.023,.075,Y)
+  }
+  for(const j of sides)tube(m,dark,[[j*.45,1.923,.329],[j*.45,2.104,.319],[j*.443,2.116,.448]],.019)
   m.add(steel,0,.553,1.855,.561,.344,.056,-.299)
   for(let j=-1;j<=1;j++)disc(m,dark,j*.157,.572,1.897,.091,.014,.091,Y)
-  lamps(m,1.855,.803,.277,.181,.114)
+  for(const j of sides){
+    m.add(carbon,j*.277,.807,1.862,.239,.184,.115)
+    m.add(steel,j*.277,.807,1.925,.184,.125,.023)
+    for(const k of sides)for(const l of sides)
+      m.add(ice,j*.277+.039*k,.807+.028*l,1.943,.059,.038,.019)
+    const x=j*.412
+    for(const k of sides){
+      tube(m,0x342f30,[[x+k*.152,1.403,-.36],[x+k*.212,1.27,-.241],
+        [x+k*.254,.735,-.161],[x+k*.257,.645,.189]],.064)
+      m.add(0xaf8862,x+k*.117,1.138,-.249,.125,.089,.032,.126)
+      m.add(dark,x+k*.117,1.138,-.227,.087,.049,.025,.126)
+    }
+  }
   for(let i=-2;i<=2;i++)m.add(carbon,i*.104,.838,-1.294,.089,.376,.617)
   m.add(red,0,.752,-1.826,.429,.047,.069)
 }
@@ -122,21 +208,40 @@ function military(ctx){
   for(const j of sides){
     const p=(x,y,z)=>[j*x,y,z]
     for(let i=0;i<=4;i++)tube(m,0x474936,[p(.684,2.212,-1.3-i*.313),p(.987,2.031,-1.3-i*.313),p(.993,1.387,-1.3-i*.313)],.015)
-    for(const z of [-1.194,-.211,.969]){
+    for(const z of [-1.081,.968]){
       m.add(dark,j*1.03,1.017,z,.02,.776,.016)
       m.add(steel,j*1.039,.879,z,.035,.08,.081)
-      if(z<0)m.add(carbon,j*1.047,1.268,z+.185,.042,.061,.193)
     }
     tube(m,dark,[p(1.02,.478,-1.073),p(1.11,.444,-.852),p(1.11,.444,.887),p(1.02,.478,1.061)],.048)
-    m.add(enamel,j*.716,1.292,2.411,.48,.465,.237)
+    hull(m,enamel,[[1.293,.248,1.138,1.455],[1.552,.267,1.104,1.501],
+      [2.131,.276,1.035,1.524],[2.432,.262,.898,1.512],[2.526,.236,.872,1.489]],.716*j,.06)
+    hull(m,enamel,[[1.261,.468,1.315,1.469],[1.744,.454,1.313,1.494],[2.44,.439,1.22,1.457]],0,.036)
+    for(const z of [-1.641,1.602]){
+      const line=[[.665,.505],[.634,.729],[.518,.985],[.437,1.072],[-.359,1.072],[-.494,1.024],[-.599,.783],[-.658,.505]]
+      m.skin(0x33333b,curves(line,3).map(([a,b])=>[p(.966,b,z+a),p(1.061,b+.015,z+a),
+        p(1.101,b-.026,z+a),p(1.081,b-.08,z+a)]))
+    }
+    for(let n=0;n<4;n++){
+      const z=-1.298-.313*n
+      const canvas=steps(8,t=>steps(7,u=>p(.99+.032*sin(u*PI)+.012*sin((t+u)*PI*2),
+        1.473+t*.578,z-.313*u+.038*sin(t*PI)*sin(u*PI))))
+      m.skin(0x756e4d,canvas)
+      tube(m,0x3c392b,[p(1.026,1.521,z),p(1.04,1.34,z-.066),p(1.03,1.199,z-.066)],.017)
+    }
     m.add(0x394031,j*.716,1.317,2.503,.465,.429,.076)
     disc(m,dark,j*.716,1.316,2.56,.357,.126,.357,Y)
-    disc(m,ice,j*.716,1.316,2.627,.283,.023,.283,Y)
+    disc(m,chrome,j*.716,1.316,2.627,.271,.021,.271,Y)
+    disc(m,0xf1c278,j*.716,1.316,2.642,.219,.011,.219,Y)
+    disc(m,ice,j*.716,1.316,2.655,.142,.021,.142,Y)
+    ring(m,0xa2906a,j*.716,1.316,2.66,.117)
+    m.add(amber,.995*j,1.365,2.228,.029,.048,.085)
     disc(m,amber,j*.895,1.154,2.589,.074,.052,.074,Y)
     disc(m,amber,j*.895,1.471,2.571,.066,.048,.066,Y)
     m.add(0x434530,j*.963,.774,1.247,.081,.225,.101)
     tube(m,dark,[p(.501,.703,2.6),p(.501,1.499,2.648),p(.908,1.499,2.648),p(.939,.87,2.632)],.026)
-    ring(m,0xc6190e,j*.461,.546,2.61,.093)
+    m.add(carbon,.461*j,.739,2.692,.157,.143,.123)
+    disc(m,steel,.461*j,.729,2.764,.077,.053,.077,Y)
+    ring(m,0xe42314,j*.461,.619,2.745,.084)
     tube(m,carbon,[p(.838,2.23,-1.094),p(.838,2.461,-1.094),p(.838,2.461,.789),p(.838,2.23,.789)],.028)
     m.add(red,j*.858,1.071,-2.628,.154,.215,.035)
   }
@@ -153,7 +258,11 @@ function military(ctx){
     disc(m,steel,0,y,2.603,.054,.077,.054,Y)
   }
   tube(m,carbon,[[.283,.819,2.621],[.283,1.312,2.621],[.283,2.383,2.562]],.016)
-  grille(m,2.528,1.094,.987,.646,7,carbon)
+  grille(m,2.528,1.163,.987,.611,7,carbon)
+  for(const j of sides){
+    m.add(0x353734,.435*j,1.157,2.598,.028,.615,.033)
+    for(const dz of [-.463,.23,.671])m.add(carbon,.838*j,2.401,dz,.049,.136,.04)
+  }
   m.add(carbon,0,.745,2.584,2.046,.217,.177)
   disc(m,steel,0,.807,2.634,.171,.421,.171,0,0,Y)
   for(let i=0;i<6;i++)m.add(dark,0,2.315,-1.059+i*.369,1.699,.046,.051)

@@ -1,12 +1,16 @@
 import * as T from 'three'
+import {beamFinish,roadEffects} from './utility-effects.js'
 import {dash,dashHousing} from './utility-display.js'
 import {riderTurn} from './utility-riders.js'
+import {shiftPull,selectorAngle} from './seat-posture.js'
 import {newRoad} from './utility-data.js'
+import {cabPanels,cabGeometry,cabRig} from './utility-doors.js'
 import {linkage} from './utility-kinematics.js'
 import {craftPanes,vehiclePose} from './rules.js'
 import {steeringAngle} from './driving.js'
+import {sportFinish,sportGlass} from './sport-custom.js'
 import {parts,finish,brakingPaint} from './coach.js'
-import {runningGeometry,roadWheels,trackGeometry,tracked} from './utility-running.js'
+import {runningGeometry,roadWheels,trackGeometry,tracked,buggyShocks} from './utility-running.js'
 import {heavy} from './utility-heavy.js'
 import {racing} from './utility-racing.js'
 import {field} from './utility-field.js'
@@ -21,12 +25,15 @@ export function buildUtility(kind){
     return data
   }
   makers[kind]({m,s,panes,kind,moving})
-  dashHousing(m,s)
+  dashHousing(m,s,kind)
+  const panels=s.cab&&cabPanels({m,s,kind,panes})
   for(const pane of panes)glass.panel(0xffffff,pane)
   const movingParts=nodes.map(({name,position,parent,data})=>({name,position,parent,geometry:data.finishMesh()}))
-  return {closedFrame:m.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,panes,movingParts,
+  const model={closedFrame:m.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,panes,movingParts,
     tracks:s.tracks?trackGeometry(s):null,tyres:s.noTyres?null:runningGeometry(kind,s),
     trailerTyres:s.trailer?runningGeometry(kind,s):null}
+  if(panels)cabGeometry(model,panels)
+  return model
 }
 // Rods telescope between the real moving pin positions, so the barrel
 // never separates from the shaft when the bucket curls or the arm folds.
@@ -73,14 +80,18 @@ function coachDamage(body,s){
       const side=(x<0?d?.left:d?.right)||0,end=(z<0?d?.rear:d?.front)||0
       const w=side*T.MathUtils.smoothstep(abs(x)/s.w,.3,.51),h=end*T.MathUtils.smoothstep(abs(z)/s.d,.31,.5)
       const a=max(w,h)*(1-T.MathUtils.smoothstep(y,s.belt-.1,s.belt+.14)),j=sin(15*x+7*y+18*z)
-      position.setXYZ(i,x-w*a*x*.09,y+a*.055*j,z-h*a*Math.sign(z)*.172)
+      const mirror=abs(x)>s.w*.5&&y>s.belt+.052&&y<s.belt+.686&&!s.bike
+      const fold=mirror?w*w:0
+      position.setXYZ(i,x*(1-.09*w*a-.139*fold),y+a*.055*j-.102*fold,z-h*a*Math.sign(z)*.172-.125*fold)
       const off=src.uv.getX(i)>.5&&abs(z)>s.d*.304&&(v.lightsBroken&((x<0?1:2)<<(z<0?2:0)))
-      uv.array[i*2]=off?64:src.uv.array[i*2]
-      for(let k=i*3;k<i*3+3;k++)color.array[k]=off?9:src.color.array[k]*(1-a*(.62+.3*j))
+      const scrape=a>.12&&src.uv.array[i*2]===38&&sin(7*x+59*y+3*z+j)>.982-.37*a
+      uv.array[i*2]=off?64:scrape?13:src.uv.array[i*2]
+      uv.array[i*2+1]=scrape?77:src.uv.array[i*2+1]
+      for(let k=i*3;k<i*3+3;k++)color.array[k]=off?9:scrape?71+34*j:src.color.array[k]*(1-a*(.62+.3*j))
     }
     position.needsUpdate=uv.needsUpdate=color.needsUpdate=true
   }
-  return {update,release}
+  return {update,release,frame:()=>copy||source}
 }
 
 export function makeUtility(kind,variant,model){
@@ -89,6 +100,7 @@ export function makeUtility(kind,variant,model){
   body.name='coachwork'
   group.add(body)
   const damage=coachDamage(body,s),display=dash(group,s,kind)
+  const doors=s.cab&&cabRig(group,body,model)
   for(const {name,position,parent,geometry} of model.movingParts){
     const mesh=nodes[name]=new T.Mesh(geometry,name==='stream'?spray:body.material)
     mesh.name=name
@@ -97,28 +109,50 @@ export function makeUtility(kind,variant,model){
   }
   const wheels=model.tyres&&roadWheels(group,model.tyres,s.axles,s.bike)
   const tracks=model.tracks&&tracked(group,model.tracks)
+  const springs=kind==='buggy'?buggyShocks(group,wheels.wheels,s.axles):null
+  const effects=roadEffects(group,s,kind,nodes,wheels?.wheels)
   const trailerWheels=s.trailer&&roadWheels(nodes.trailer,model.trailerTyres,[-1.047,1.047]
     .flatMap(x=>[-5.007,-5.86,-6.713].map(z=>[x,.478,z,.319])))
   if(trailerWheels)trailerWheels.wheels.name='trailerWheels'
   const trailerState={},pin=s.trailer&&new T.Vector3(),counter=s.trailer&&new T.Quaternion()
   const hydraulics=nodes.bucket&&linkageRig(nodes)
+  const selector=nodes.shiftLever||nodes.columnShift||nodes.clutch
+  const shift=selector&&shiftPull()
   const colors=[s.color,0xad1731,0x047369,0xfbefe4,0xff963a,0x333f63]
-  let lastPaint,rpm=0
+  let lastPaint,rpm=0,glass,clearGlass,lastTint
   group.rotation.order='YXZ'
-  group.userData.update=(v,time,dt,distance=0)=>{
+  group.userData.update=(v,time,dt,distance=0,seat=-1,serverTime=time)=>{
     const {pitch,lean,slopePitch,slopeLean}=vehiclePose(v.kind?v:{...v,kind})
     group.rotation.x=pitch
     group.rotation.z=lean
     const turn=steeringAngle(kind,v.steer||0,abs(v.speed||0),s.turn)
-    wheels?.update(v,dt,turn,pitch,lean,slopePitch,slopeLean)
-    tracks?.(v,dt)
-    const alive=v.hp!==0,paint=alive?finish(colors[(v.style||0)%6]):wreck
+    wheels?.update(v,dt,turn,pitch,lean,slopePitch,slopeLean,distance)
+    tracks?.(v,dt,distance,pitch-slopePitch,lean-slopeLean)
+    springs?.()
+    const alive=v.hp!==0,kit=v.kit||0
+    const paint=alive?sportFinish(finish(colors[(v.style||0)%6]),kit):wreck
+    // The shared glass is attached by cars.js after this group's first
+    // update. Capture its original material only after attachment.
+    if(model.closedGlass&&lastTint!==(kit&128)){
+      if(!glass){
+        glass=group.getObjectByName('glass')
+        if(glass)clearGlass=glass.material
+      }
+      if(glass){
+        glass.material=sportGlass(clearGlass,kit)
+        lastTint=kit&128
+      }
+    }
     if(paint!==lastPaint){
       lastPaint=paint
       for(const mesh of Object.values(nodes))if(mesh.name!=='stream')mesh.material=paint
     }
     damage.update(v)
-    body.material=alive&&v.braking>.1?brakingPaint(paint):paint
+    const lit=alive&&v.ignition!==false&&!v.sinking
+    const level=lit?v.beam??1:0
+    body.material=beamFinish(lit&&v.braking>.1?brakingPaint(paint):paint,level)
+    doors?.update(v,damage.frame(),glass)
+    effects(v,serverTime,dt,distance,lit)
     const open=max(0,min(1,v.deploy??(v.mode?1:0)))
     const powered=alive&&v.ignition!==false
     display(v,powered&&distance<14)
@@ -127,6 +161,17 @@ export function makeUtility(kind,variant,model){
       nodes.steering.rotation.set(.361,0,s.tracks?0:max(-1,min(1,v.steer||0))*ratio)
     }
     if(nodes.handlebar)nodes.handlebar.rotation.y=riderTurn(v)
+    if(selector){
+      const pull=group.userData.gearPull=shift(v,time)
+      selector.visible=distance<16
+      if(nodes.shiftLever)selector.rotation.x=selectorAngle(pull)
+      else if(nodes.columnShift)selector.rotation.z=selectorAngle(pull)
+      else{
+        selector.rotation.y=.206*abs(pull)
+        nodes.shiftPedal.visible=selector.visible
+        nodes.shiftPedal.rotation.x=.242*pull
+      }
+    }
     if(nodes.jetA){
       rpm=(rpm+dt*(v.speed||0)*3)%(2*PI)
       nodes.jetA.rotation.z=rpm;nodes.jetB.rotation.z=-rpm
@@ -134,7 +179,7 @@ export function makeUtility(kind,variant,model){
     if(nodes.magneticRail)nodes.magneticRail.visible=powered
     if(nodes.turret)nodes.turret.rotation.y=v.turret||0
     if(nodes.barrel)nodes.barrel.position.z=.517-.346*max(0,((v.cooldown||0)-2.72)/.28)
-    if(nodes.ramp)nodes.ramp.rotation.x=-1.79*open
+    if(nodes.ramp)nodes.ramp.rotation.x=-1.924*open
     if(nodes.vaultA){
       nodes.cash.visible=!!v.load&&open>.01
       nodes.vaultA.rotation.y=open*1.831
@@ -155,7 +200,7 @@ export function makeUtility(kind,variant,model){
         nodes.trailer.rotation.set(0,v.hitch||0,0)
       }
       trailerState.speed=q?0:v.speed
-      trailerWheels.update(trailerState,dt,0,pitch,lean,slopePitch,slopeLean)
+      trailerWheels.update(trailerState,dt,0,pitch,lean,slopePitch,slopeLean,q?0:distance)
     }
     if(nodes.doorFront){
       nodes.doorFront.position.z=4.501-open*1.038
@@ -196,6 +241,7 @@ export function makeUtility(kind,variant,model){
     }
   }
   group.userData.dispose=()=>{
+    doors?.release()
     damage.release()
     group.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
   }

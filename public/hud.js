@@ -7,7 +7,7 @@ import {allContracts as contracts,bonusJob,modPrices,gap,streets,modes} from './
 import {lossNote} from './recovery.js'
 import {navigate,setDestination} from './navigation.js'
 import {openAtlas,drawMap as map} from './atlas.js'
-import {boundaryGuide} from './flight.js'
+import {boundaryGuide,canRollJet} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
 import {weapons,marine,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,roadSpecs as vehicleStats,craftSpecs as craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
 import {powerHit,damageText,killDetails} from './feedback.js'
@@ -365,11 +365,14 @@ export function showBoard(room,me,state,act,tab='jobs'){
     add('p','','倒地或逾時即失敗。駕車及航行關卡限駕駛，空中巡檢高度至少 12 公尺，其他依站點指示。離房後時間照算，換房續跑為單人。')
   }else if(tab==='fleet'){
     button('導航至夜線車行','47 款展示、試駕、購買與交車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
-    for(const kind of me.garage){
+    const favorites=me.favorites??[]
+    for(const kind of [...favorites,...me.garage.filter(k=>!favorites.includes(k))]){
+      const pinned=favorites.includes(kind)
       const level=me.mods?.[kind]??0,cost=modPrices[level+1]
       const special=craftStats[kind],list=special?state.craft:state.vehicles
       const car=[...list.values()].find(v=>v.owner===me.id&&v.kind===kind)
-      add('h3','',specs[kind].name+'　'+(level?'性能 '+level+' 階':'原廠'))
+      add('h3','',(pinned?'★ ':'')+specs[kind].name+'　'+(level?'性能 '+level+' 階':'原廠'))
+      button(pinned?'取消最愛':'加入最愛','收藏的載具優先顯示',()=>act('favorite',{kind,on:!pinned}))
       if(car){
         const locate=button('定位私車','',()=>setDestination(room,{x:car.x,y:car.y,z:car.z,name:specs[kind].name}))
         locate.classList.add('locate')
@@ -383,11 +386,9 @@ export function showBoard(room,me,state,act,tab='jobs'){
       }
       if(special){
         button('安排交付','前往可用的召喚站或碼頭',()=>act('callCraft',kind),!!me.vehicle)
-        continue
-      }
-      button('叫車',me.vehicle?'下車後可叫車':'附近路邊交車 · 需有空位 · 冷卻 25 秒',()=>act('summon',kind),!!me.vehicle)
+      }else button('叫車',me.vehicle?'下車後可叫車':'附近路邊交車 · 需有空位 · 冷卻 25 秒',()=>act('summon',kind),!!me.vehicle)
       const full=Object.hasOwn(carPrices,kind)
-      if(full||vehicleStats[kind].color){
+      {
       const style=me.styles?.[kind]??0
       const form=add('details','dress','')
       const summary=document.createElement('summary')
@@ -408,7 +409,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
       form.onchange=()=>{apply.disabled=!!me.vehicle||me.money<75||code()===style}
       form.onchange()
       }
-      if(full){
+      {
         const prior=me.kits?.[kind]??0
         const form=add('details','dress',''),title=document.createElement('summary')
         title.textContent='進階套件 · 逐項計價，拆回原廠免費'
@@ -541,7 +542,8 @@ export function hud(me,state,room){
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
       car.kind==='hoverbike'?'空白 / Ctrl 升降　右鍵或 L 鎖定　左鍵或 X 發射':
-      car.kind==='jet'?'W 加速　空白爬升　Ctrl 降低　S 煞車':'W / S 前後　空白 / Ctrl 升降　Shift 加速'
+      car.kind==='jet'?(canRollJet(car)?'空白 / Ctrl 升降　鬆油門按 Shift + A / D 滾轉':
+        car.stall?'失速　W 加速恢復升力':'W 加速　空白爬升　Ctrl 降低　S 煞車'):'W / S 前後　空白 / Ctrl 升降　Shift 加速'
   }
   if(car&&!me.seat&&!me.exitConfirm){
     const help={buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'− / = 旋轉砲塔　E 衝擊',excavator:'R 切換關節　− / = 操作　E 推移',
@@ -551,6 +553,8 @@ export function hud(me,state,room){
     if(special){
       if(marine(car.kind))guidance=depth?'空白上浮　Ctrl 下潛':car.kind==='yacht'?'停船按 F 離座　乘客可在甲板行走':'W / S 加減速　靠岸停船後按 F'
       if(car.kind==='maglev')guidance='W / S 加減速　空白 側滑'
+      if(car.kind==='jetski')guidance='W 加速壓身　給油轉彎　落水後游近按 F'
+      if(car.kind==='sub'&&(car.broken&1))guidance='球罩破裂　自動上浮　靠岸停穩後按 B 維修'
       if(['skycar','vtol','bizjet','tandem'].includes(car.kind))guidance+='　E '+({skycar:'展收翼',vtol:'切換巡航',bizjet:'艙門',tandem:'貨艙'})[car.kind]+(car.mode?' · 啟用':'')
     }
     if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance

@@ -1,6 +1,9 @@
 import {isMelee,isGun,isSniper} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3} from 'three'
+import {lowSeat} from './seat-posture.js'
+import {busStand} from './utility-bus.js'
+import {vehiclePose} from './rules.js'
 import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceDeck,traceScene,craftSpecs,roadSpecs as vehicleStats} from './rules.js'
 import {blockedByWall} from './driving.js'
 import {motorBounds} from './roadside.js'
@@ -10,6 +13,13 @@ import {deckPose,smoothDeck} from './fleet-craft-deck.js'
 
 const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad','deploy','gear','turret','boom','elbow','bucket','hitch','flightPitch','lift']
 const interval=stepSeconds*ticksPerPacket
+const fighterEye={eyeY:1.06,eyeZ:0}
+// The solo rider lens sits over the saddle and travels with its bank. A
+// tucked sport rider sees over a much lower screen than a cruiser rider.
+const riderEye={
+  bike:{eyeY:1.06,eyeZ:-.064},superbike:{eyeY:.855,eyeZ:-.064},naked:{eyeY:.912,eyeZ:-.064},
+  dirtbike:{eyeY:.919,eyeZ:-.064},cruiser:{eyeY:.978,eyeZ:-.064},motogp:{eyeY:.811,eyeZ:-.064}
+}
 const {sin,cos,atan2,min,max,hypot,abs}=Math
 
 export function cameraAnchor(cars,me,view,craft){
@@ -31,11 +41,14 @@ function wallRange(o,d,length){
     const y=o.y-b.base-b.h/2,h=b.h/2
     if(Math.abs(y)>h+length+.3)continue
     hard=min(hard,rayBox(o,d,b,near)-.052)
-    const radius=soft/slope+margin
+    // Start retracting before the lens sweeps across a polished display roof.
+    // The physical wall and firing rays retain the actual exhibit height.
+    const shoulder=b.exhibit ? .445 : margin
+    const radius=soft/slope+shoulder
     if(rayBox(o,d,b,radius)>soft)continue
     for(let t=0;t<soft;t+=.082){
-      const gap=max(0,Math.abs(x+d.x*t)-w-margin,Math.abs(z+d.z*t)-l-margin,
-        3.8*(Math.abs(y+d.y*t)-h-margin))
+      const gap=max(0,Math.abs(x+d.x*t)-w-shoulder,Math.abs(z+d.z*t)-l-shoulder,
+        3.8*(Math.abs(y+d.y*t)-h-shoulder))
       soft=min(soft,t+slope*gap)
     }
   }
@@ -92,8 +105,18 @@ export function followCamera(camera){
     if(!firstPerson&&goal===aiming)elevation=max(.115+.33*max(0,1-offset),elevation)
     const next=[goal[0]*offset,lateral*shoulder,elevation,fov,+(!seated&&!firstPerson&&!scope)]
     origin.copy(chassis||(wide?mount:pos))
-    const upright=kind==='jetpack'||mount&&deckPose(mount,me.seat)
-    origin.y+=chassis?vehicleStats[me.kind].height*.51:wide?1.18:seated?firstPerson?upright?1.426:1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
+    const upright=kind==='jetpack'||busStand(me)||mount&&deckPose(mount,me.seat)
+    const seatedEye=seated&&firstPerson&&(kind==='jet'?fighterEye:lowSeat(me.kind||kind)||!me.seat&&riderEye[me.kind])
+    if(seatedEye){
+      const vehicle=mount||cars.get(me.vehicle)
+      const {pitch,lean}=vehicle?vehiclePose(vehicle):{pitch:0,lean:0}
+      const {eyeY,eyeZ}=seatedEye
+      const x=-eyeY*sin(lean),z=eyeZ*cos(pitch)+eyeY*cos(lean)*sin(pitch)
+      const heading=vehicle?.yaw??pos.yaw??0
+      origin.x+=x*cos(heading)+z*sin(heading)
+      origin.z+=z*cos(heading)-x*sin(heading)
+      origin.y+=eyeY*cos(lean)*cos(pitch)-eyeZ*sin(pitch)
+    }else origin.y+=chassis?vehicleStats[me.kind].height*.51:wide?1.18:seated?firstPerson?upright?1.426:1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
     const alive=me.hp!==0
     const reset=!mode||pivot.distanceToSquared(origin)>25||alive&&!wasAlive||seated&&ride===me.vehicle&&wasRear!==rear
     wasAlive=alive
@@ -184,6 +207,7 @@ export function followCamera(camera){
       p.copy(origin).addScaledVector(arm,distance)
     }
     camera.lookAt(look.copy(dir).add(p))
+    if(firstPerson&&kind==='jet'&&mount.bank)camera.rotateZ(-mount.bank)
     // Hysteresis prevents the local body from blinking in and out while
     // skimming a column, a door frame or the edge of a market stall.
     hidden=firstPerson||!seated&&(scope||distance<(hidden&&!reset?1.38:1.15))
@@ -332,7 +356,12 @@ export function poseTrack(){
       if(v.kind==='bolt')p.pitch=a.pitch+(b.pitch-a.pitch)*k
       if(v.seats)for(const field of dynamics){
         const start=a[field]??0
-        p[field]=start+(b[field]-start)*min(k,1)
+        const delta=b[field]-start
+        // The fighter crosses +π to −π inverted. Take the short arc so
+        // remote pilots see a continuous turn instead of a reversed roll.
+        const step=field==='bank'&&v.kind==='jet'&&abs(delta)>Math.PI?
+          atan2(sin(delta),cos(delta)):delta
+        p[field]=start+step*min(k,1)
       }
       if(v.action&&a.action===v.action&&b.action===v.action){
         const u=min(k,1)

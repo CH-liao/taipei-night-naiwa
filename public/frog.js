@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {lowSeat} from './seat-posture.js'
+import {busStand} from './utility-bus.js'
 import { frogPose, frogBuild } from './shape.js'
 import { uniformDye, dressCrew } from './frog-uniforms.js'
 import { flyoverX, bridgeHeight } from './map.js'
@@ -209,9 +211,10 @@ function model(costume, near) {
     disc('head',cloth,1.499,.044,.157,.206,.088)
     orb('head',0x234243,0,1.474,.214,.165,.014,.111)
     for (const d of both) box('torso',0xf1e6a3,d*.187,.971,.269,.041,.235,.026,-d*.32,d*.62)
-    box('torso',0x183c42,0,.859,-.369,.484,.47,.274)
-    box('torso',cloth,0,.874,-.392,.447,.402,.27)
-    box('torso',cream,0,.88,-.533,.247,.047,.014)
+    // The courier stows the insulated box before reclining in a bucket.
+    box('parcel',0x183c42,0,.859,-.369,.484,.47,.274)
+    box('parcel',cloth,0,.874,-.392,.447,.402,.27)
+    box('parcel',cream,0,.88,-.533,.247,.047,.014)
   }
   if (costume==='ped' || runner || office || tea || courier || crew || job&&!dealer) {
     // These accessories use the existing draw call. Separate bones keep the
@@ -400,15 +403,17 @@ export function makeFrog(role, variant = 0, job) {
       mesh.castShadow = near
     }
     const elapsed = time - stamp
-    if (!near && elapsed >= 0 && elapsed < (distance > 43 ? .14 : .063) && s.action === previous && !s.hit) return
+    const onPole=busStand(s)
+    if (!near && !onPole && elapsed >= 0 && elapsed < (distance > 43 ? .14 : .063) && s.action === previous && !s.hit) return
     stamp = time
     previous = s.action
-    const p = frogPose(s), gaze = s.gaze ?? p.turn
+    // Preview models can carry their role in the rig alone.
+    const p = frogPose(!s.role&&s.vehicle&&lowSeat(s.kind)?{...s,role,job:s.job??job}:s), gaze = s.gaze ?? p.turn
     const build = frogBuild(s)
     if(build) mesh.scale.set(build[0],build[1],build[0])
     else mesh.scale.setScalar(1)
     const seat = s.vehicle != null || s.action === 'chair'
-    if (seat === riding && elapsed < .25) blendPose(p, last, near ? dt : elapsed)
+    if (seat===riding && !onPole && !(seat&&lowSeat(s.kind)) && elapsed<.25) blendPose(p,last,near?dt:elapsed)
     riding = seat
     last = p
     mesh.quaternion.identity()
@@ -480,8 +485,14 @@ export function makeFrog(role, variant = 0, job) {
     b.tool.position.copy(b['hand-1'].position)
     b.tool.position.x += .025
     b.tool.scale.setScalar(max(.001, p.arms))
-    b.parcel.position.copy(b.hand1.position)
-    b.parcel.scale.setScalar(max(.001, p.trade))
+    if(costume==='courier'){
+      const stowed=seat&&lowSeat(s.kind)
+      b.parcel.position.set(0,stowed?.73:0,0)
+      b.parcel.scale.setScalar(stowed?.001:1)
+    }else{
+      b.parcel.position.copy(b.hand1.position)
+      b.parcel.scale.setScalar(max(.001, p.trade))
+    }
     for (const name of ['bag','drink','umbrella']) {
       const object = b[name]
       object.position.copy(name==='umbrella'?b['hand-1'].position:b.hand1.position)

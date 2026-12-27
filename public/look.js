@@ -1,6 +1,11 @@
 import {isSniper} from './arsenal.js'
 const clamp=p=>Math.max(-1.18,Math.min(.97,p))
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x))
+// Default glance after boarding, centring or enabling the helmet camera.
+// Manual pitch always wins. Leave the road and the horizon above the bars.
+const visor={bike:-.255,superbike:-.258,motogp:-.272,naked:-.252,dirtbike:-.252,cruiser:-.224,
+  maglev:-.269,jetski:-.269,hoverbike:-.269}
+export const ridingPitch=kind=>visor[kind]
 
 export function lookControl(view,settings){
   let drag,stamp,previousX,previousY,since=0,last=0,manual=false
@@ -53,7 +58,7 @@ export function lookControl(view,settings){
   function center(me,v,t){
     align=null
     view.yaw+=angle((v?.yaw??me.yaw)-view.yaw)
-    view.pitch=v?-.14:-.09
+    view.pitch=v?(settings.firstPerson&&me.seat===0?ridingPitch(v.kind)??-.14:-.14):-.09
     view.turnSource=4
     last=t
     manual=false
@@ -68,7 +73,8 @@ export function lookControl(view,settings){
         const u=Math.min(1,align.time/.26),ease=u*u*(3-2*u)
         align.goal+=angle(v.yaw-align.goal)
         view.yaw=align.from+(align.goal-align.from)*ease
-        view.pitch=align.pitch+((settings.firstPerson?-.055:-.14)-align.pitch)*ease
+        const pitch=settings.firstPerson?ridingPitch(v.kind)??-.055:-.14
+        view.pitch=align.pitch+(pitch-align.pitch)*ease
         view.turnSource=6
         last=t
         if(u===1)align=null

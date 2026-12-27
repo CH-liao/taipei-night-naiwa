@@ -1,5 +1,5 @@
 import { newCraft } from './fleet-craft-data.js'
-import { initialTrim, fleetControls, marineHeight, seaFloor } from './fleet-craft-physics.js'
+import { craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import { blockedByWall, carsTouch, velocity } from './driving.js'
 import { airBounds, bounds, ground, water } from './map.js'
@@ -108,24 +108,32 @@ function settle(value, target, rate, band, dt) {
   return target + (value>target ? left : -left)
 }
 
+// Roll authority is reserved for the single-seat fighter at safe airspeed.
+// Automatic recovery, boundary assist and low-altitude approaches keep yaw.
+export function canRollJet(v){
+  return v.kind==='jet'&&!v.grounded&&!v.returning&&v.assist==null&&!v.stall&&
+    v.speed>24&&v.y-ground(v.x,v.z,v.y)>12
+}
 const idle = {}
 function controls(v, input, dt) {
   const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'
   const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
-  const limit = craftStats[v.kind].speed
+  const {speed:limit,drive,coast,brake:braking,yawRate,climb:rise}=craftTune(v)
   const target = throttle > 0 ? throttle * limit * (i.sprint ? 1 : .8) :
     jet && !v.grounded ? 0 : throttle * (boat ? 7 : jet ? 5 : 12)
-  const [drive,coast,braking,yawRate,rise]=initialTrim[v.kind]
   const brake = (boat || jet&&v.grounded&&!i.jump) && i.brake
-  const resistance = jet && v.grounded ? 9 : coast
-  const old = v.speed, rate = brake ? braking : throttle ? drive : resistance
+  const resistance = jet && v.grounded ? braking*.5 : coast
+  const mass=craftLoadRatio(v,craftStats[v.kind])
+  const old = v.speed, rate = mass*(brake ? braking : throttle ? drive : resistance)
   v.speed = settle(old,brake ? 0 : target,rate,rate*(brake ? .018 : .045),dt)
 
   // Normalise by the vehicle's fixed top speed. Toggling boost alone
   // should not kick the nose or change the turn radius at the same speed.
   const speed = v.speed/limit, pace = min(1,abs(speed))
   const strafe=(light||v.kind==='heli')&&i.jump&&i.crouch
-  const steering = strafe ? 0 : yawRate
+  const roll=jet&&abs(turn)>.15&&(i.jump&&i.crouch||
+    i.sprint&&!throttle&&!i.jump&&!i.crouch)&&canRollJet(v)
+  const steering = strafe||roll ? 0 : yawRate
   // Keep the low-speed propeller wash for docking. A parked jet needs
   // rolling wheels to turn, including reversed steering while backing up.
   let authority = boat ? clamp(abs(v.speed)/4,.28,1)*(v.speed<0 ? -1 : 1) :
@@ -133,23 +141,28 @@ function controls(v, input, dt) {
   if (!v.returning && v.assist==null)
     authority *= 1-(jet ? .2 : boat ? .12 : .16)*pace*pace
   v.steer = settle(v.steer,turn,light ? 8 : 5,.22,dt)
-  v.spin = settle(v.spin,steering*v.steer*authority,jet || boat ? 4 : 7,.23,dt)
+  v.spin = settle(v.spin,steering*v.steer*authority,mass*(jet || boat ? 4 : 7),.23,dt)
   v.yaw = wrap(v.yaw + v.spin*dt)
   const slip = strafe?turn*(light?11:7):-v.spin*v.speed*(boat ? .18 : jet ? .035 : .08)
   v.lateral = settle(v.lateral,slip,16,boat ? 1.5 : .85,dt)
   v.rpm = approach(v.rpm, input ? .45 + .55*pace : 0, dt * 1.5)
 
-  // Preserve the lift threshold, vertical acceleration and impact speeds.
-  // On a released key, taper the last metre per second into level flight.
+  // Taper the last metre per second into level flight when keys are released.
   const vertical = (i.jump ? 1 : 0) - (i.crouch ? 1 : 0)
-  let climb = vertical * rise
+  let climb = vertical * rise * mass
   if(jet){
     const attack=atan2(max(0,v.vy),max(1,v.speed))
-    v.stall=!v.grounded&&(v.speed<10||v.speed<13&&attack>.68)
+    // Holding the nose high near stall cannot produce the same lift as
+    // cruising at speed. Preserve the 14 m/s rotation gate on the runway.
+    const support=clamp((v.speed*v.speed-100)/(17.5*17.5-100),0,1)
+    v.stall=!v.grounded&&(support*(rise+6)<=6||v.speed<16&&attack>.68)
+    if(climb>=0)climb=(climb+6)*support-6
+    if(roll||abs(v.bank)>.67)climb-=2.6*(1-cos(v.bank))
   }
   if (!input || jet && (v.grounded?v.speed<14:v.stall)) climb = -6
   if (boat) climb = 0
-  const lift = light ? 32 : v.kind==='heli'&&climb>0 ? 21+1.2*clamp(1-v.y/3,0,1) : 21
+  const lift = light ? 32 : v.kind==='heli'&&climb>0 ?
+    mass*(21+1.2*clamp(1-(v.y-ground(v.x,v.z,v.y))/3,0,1)) : 21
   v.vy = climb ? approach(v.vy,climb,dt*lift) : settle(v.vy,0,lift,1,dt)
 
   // Acceleration lifts a planing hull and dips the nose of a rotorcraft.
@@ -162,7 +175,8 @@ function controls(v, input, dt) {
   const bank = strafe?-.22*v.steer:-v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
   const tilt = boat ? 1 : v.grounded ? 0 : clamp((v.y-ground(v.x,v.z,v.y))/2,0,1)
   v.pitch = settle(v.pitch,pitch*tilt,1.1,boat ? .13 : .09,dt)
-  v.bank = settle(v.bank,bank*tilt,1.8,light ? .13 : .19,dt)
+  if(roll)v.bank=wrap(v.bank-clamp(turn,-1,1)*3.5*dt)
+  else v.bank=settle(v.bank,bank*tilt,jet&&abs(v.bank)>.67?3.5:1.8,light?.13:.19,dt)
 }
 
 // Low-speed docking, reversing and last-second steering can still reach a
@@ -205,6 +219,15 @@ const contactPoints={
 
 for(const [kind,s] of Object.entries(newCraft)){
   if(s.marine)continue
+  if(kind==='skycar'){
+    // Four separate contact patches, low splitter and rear diffuser.
+    contactPoints[kind]=[-1,1].flatMap(side=>[
+      ['gear',.947*side,0,1.539],['gear',.947*side,0,-1.526],
+      ['belly',.42*side,.117,2.456],['belly',.821*side,.145,-2.372],
+      ['wing',3.258*side,1.039,-1.289]
+    ])
+    continue
+  }
   const reach=s.w*.5,front=s.d*.31
   contactPoints[kind]=[
     ['gear',0,0,front],['gear',-s.w*.15,0,-front*.63],['gear',s.w*.15,0,-front*.63],
@@ -218,6 +241,7 @@ export function touchdown(v,sink){
   const gear=fixedWing(v.kind)?v.gear??1:1
   let low=Infinity,part,x,z
   for(const [name,u,y,w] of contactPoints[v.kind]){
+    if(name==='wing'&&v.kind==='skycar'&&!(v.deploy>.85))continue
     const vertical=cb*(y+(name==='gear'?.475*(1-gear):0))+sb*u
     const height=cp*vertical+sp*w
     if(height<low){

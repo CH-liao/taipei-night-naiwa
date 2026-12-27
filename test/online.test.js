@@ -523,6 +523,7 @@ test('WS · owner controls, team membership, shared pins, checkpoints, reconnect
   assert.equal(fresh.state.players.get(fresh.id).job.index,1)
   assert.ok(!fresh.state.players.get(fresh.id).team)
   for(const c of [fresh,b])c.send({type:'quit'})
+  await waitFor('both final saves before closing storage',()=>fresh.left&&b.left)
 })
 
 test('WS · walk into the showroom, pay once, deliver to both clients and preserve title on reconnect',async t=>{
@@ -686,18 +687,25 @@ test('WS · broken glass is identical for the shooter, witness and a late joiner
   a.send({type:'act',action:'equip',value:2})
   await waitFor('pickup',()=>a.state.players.get(a.id).weapon===2)
   const p=a.state.players.get(a.id)
-  const fire={type:'input',fire:true,aim:true,yaw:Math.atan2(13.2-p.x,car.z-p.z),pitch:-.125}
+  // The previous shot now hits the solid roof of the low coupe.
+  a.send({type:'input',fire:true,aim:true,yaw:Math.atan2(13.2-p.x,car.z-p.z),pitch:-.125})
+  a.send({type:'input'})
+  await waitFor('roof shot',()=>[a,b].every(c=>c.shots.some(e=>e.id===a.id)))
+  await delay(340)
+  for(const list of panes)assert.equal(list.length,0)
+  const fire={type:'input',fire:true,aim:true,yaw:Math.atan2(12.69-p.x,car.z-p.z),pitch:-.196}
   const trigger=()=>{a.send(fire);a.send({type:'input'})}
   trigger()
   await waitFor('one pane on both clients',()=>panes.every(list=>list.length))
   assert.deepEqual(panes[0],panes[1])
   assert.equal(panes[0].length,1)
   const c=await connect('後進者',a.code)
+  assert.equal(panes[0][0].pane,7)
   const mask=1<<panes[0][0].pane
   for(const client of [a,b,c])assert.equal(client.state.vehicles.get(car.id).broken,mask)
   await delay(340)
   trigger()
-  await waitFor('repeat shot',()=>[a,b].every(c=>c.shots.filter(e=>e.id===a.id).length>=2))
+  await waitFor('repeat shot',()=>[a,b].every(c=>c.shots.filter(e=>e.id===a.id).length>=3))
   for(const list of panes)assert.equal(list.length,1)
   for(const client of [a,b,c])client.send({type:'quit'})
 })

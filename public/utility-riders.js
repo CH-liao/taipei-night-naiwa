@@ -17,10 +17,21 @@ const presets={
   motogp:fit(.711,.117,[.289,.311,.482],[.343,-.412,-.107])
 }
 const rearScooter=fit(.193,.373,[.283,.548,.561],[.289,-.127,.314],true)
-// Rise progressively on the pegs when the trail bike gathers speed.
-export const standing=s=>s.kind==='dirtbike'&&!!s.vehicle?min(1,max(0,(abs(s.speed||0)-9)/8)):0
+// On a fast water scooter the rider braces on the foot wells. In tight
+// turns the hips drop towards the saddle while the chest moves forward.
+// Shared speed and rudder input keep both rigs and their hit volumes aligned.
+const skiSpeed=s=>min(1,max(0,((s.speed||0)-6)/16))
+const skiTurn=s=>min(1,abs(s.steer||0))
+const skiPoses=Array.from({length:65},(_,j)=>({...presets.jetski,lean:presets.jetski.lean+j*.0035}))
+export function standing(s){
+  if(!s.vehicle)return 0
+  if(s.kind==='jetski')return .261*skiSpeed(s)*(1-.75*skiTurn(s))
+  return s.kind==='dirtbike'?min(1,max(0,(abs(s.speed||0)-9)/8)):0
+}
 export function saddle(s){
-  return s.seat>0&&presets[s.kind]?s.kind==='bike'?rearScooter:pillion:presets[s.kind]
+  if(s.seat>0&&presets[s.kind])return s.kind==='bike'?rearScooter:pillion
+  if(s.kind==='jetski')return skiPoses[Math.round(skiSpeed(s)*(47+17*skiTurn(s)))]
+  return presets[s.kind]
 }
 export function riderTurn(s){
   return max(-1,min(1,s.steer||0))*.365/(1+abs(s.speed||0)*.074)

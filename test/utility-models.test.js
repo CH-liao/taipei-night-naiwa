@@ -112,3 +112,184 @@ test('Cash cases are visible only with a loaded van and the rear vault open',()=
   }
   g.userData.dispose()
 })
+
+test('Distant wheels and tracks cost less without mutating near instances, contact or joint state',()=>{
+  for(const [kind,s] of Object.entries(newRoad)){
+    if(s.noTyres&&!s.tracks)continue
+    const v=state(kind),near=makeCar(kind),far=makeCar(kind)
+    const names=s.tracks?['tracks','bogies']:s.trailer?['wheels','trailerWheels']:['wheels']
+    const update=distance=>far.userData.update(v,.25,1/30,distance)
+    near.userData.update(v,.25,1/30,1)
+    for(const name of names){
+      const a=near.getObjectByName(name),b=far.getObjectByName(name)
+      const full=a.geometry,contact=a.instanceMatrix.array.slice()
+      update(45)
+      const simple=b.geometry
+      assert.ok(simple.index.count<full.index.count*.4,kind+' '+name)
+      assert.equal(a.geometry,full)
+      assert.equal(b.count,a.count)
+      assert.deepEqual(b.instanceMatrix.array,contact)
+      update(s.tracks?32:28)
+      assert.equal(b.geometry,simple)
+      update(6)
+      assert.equal(b.geometry,full)
+      assert.deepEqual(b.instanceMatrix.array,contact)
+    }
+    near.userData.dispose()
+    far.userData.dispose()
+  }
+})
+
+test('Amphibious, tactical and trail tyres have staggered tread and share a low-gloss material slot',()=>{
+  for(const kind of ['amphibian','military','apc','buggy','dirtbike']){
+    const {position,uv}=warmCar(kind).tyres.attributes
+    const rows=[0,0,0]
+    for(let i=0;i<position.count;i++){
+      const radius=Math.hypot(position.getY(i),position.getZ(i))
+      if(radius<.994)continue
+      assert.ok(radius<1.001)
+      assert.ok(Math.abs(uv.getX(i)-.35)<.003,kind)
+      assert.ok(Math.abs(uv.getY(i)-.1)<.003,kind)
+      rows[1+Math.round(position.getX(i)*3)]++
+    }
+    assert.ok(rows.every(count=>count>30),kind+' tread rows '+rows)
+  }
+})
+
+test('All 18 field, heavy and racing vehicles support pearl and matte. Only the 14 glass models accept tint',()=>{
+  const clear=[]
+  for(const kind of Object.keys(newRoad)){
+    const g=makeCar(kind),other=makeCar(kind),v=state(kind)
+    const frame=g.getObjectByName('coachwork'),glass=g.getObjectByName('glass')
+    const stock=frame.material,original=glass?.material
+    if(glass)clear.push(kind)
+    tick(g,{...v,kit:129})
+    const pearl=frame.material
+    assert.equal(pearl.shininess,159,kind)
+    assert.equal(pearl.reflectivity,.55)
+    if(glass){
+      assert.equal(glass.material.opacity,.69,kind)
+      assert.equal(other.getObjectByName('glass').material,original)
+      const tint=glass.material
+      tick(g,{...v,kit:130,broken:1})
+      assert.equal(glass.material,tint)
+    }
+    tick(g,{...v,kit:2,braking:.92,damage:{front:.61}})
+    assert.equal(frame.material.shininess,9,kind)
+    assert.equal(frame.material.reflectivity,.032)
+    assert.equal(glass?.material,original)
+    tick(g,{...v,kit:1})
+    assert.equal(frame.material,pearl)
+    assert.equal(other.getObjectByName('coachwork').material,stock)
+    tick(g,v)
+    assert.equal(frame.material,stock)
+    g.userData.dispose()
+    other.userData.dispose()
+  }
+  assert.deepEqual(clear.sort(),['amphibian','hovercar','military','armored','apc','tank','semi','bus','firetruck',
+    'ambulance','excavator','superbike','motogp','dragster'].sort())
+})
+
+test('Front and rear signals respect damage, mode and phase. The rain stroke follows server time',()=>{
+  for(const kind of Object.keys(newRoad)){
+    const g=makeCar(kind),v=state(kind),frame=g.getObjectByName('coachwork'),stock=frame.material
+    tick(g,{...v,blink:3,beam:2},.14)
+    const lights=g.getObjectByName('roadSignals')
+    assert.equal(lights.count,kind==='semi'?6:4,kind)
+    assert.ok(frame.material.emissive.r>stock.emissive.r)
+    tick(g,{...v,blink:3,beam:0,lightsBroken:5},.18)
+    assert.equal(lights.count,kind==='semi'?3:2)
+    assert.equal(frame.material.emissiveMap.image.data[20],0)
+    assert.notEqual(stock.emissiveMap.image.data[20],0)
+    tick(g,{...v,blink:3},.51)
+    assert.equal(lights.visible,false)
+    tick(g,{...v,braking:1,speed:-4},.55)
+    assert.equal(lights.count,kind==='semi'?8:newRoad[kind].bike?2:4)
+    const wiper=['amphibian','military','apc','armored','semi','bus','firetruck','ambulance','excavator'].includes(kind)
+    g.userData.update(v,1,.016,5,-1,54)
+    assert.equal(lights.count,wiper?4:0,kind)
+    if(wiper){
+      const pos=lights.instanceMatrix.array.slice()
+      g.userData.update(v,1,.016,5,-1,54.05)
+      assert.notDeepEqual(pos,lights.instanceMatrix.array)
+      g.userData.update({...v,broken:1},1,.016,5,-1,54.05)
+      assert.equal(lights.visible,false)
+    }
+    tick(g,{...v,blink:3,hp:0},.14)
+    assert.equal(lights.visible,false)
+    g.userData.dispose()
+  }
+})
+
+test('Braking hard heats moving discs. Coasting cools them. Track links never spawn discs',()=>{
+  for(const kind of ['dirtbike','firetruck','dragster','tank','hovercar']){
+    const g=makeCar(kind),v=state(kind)
+    for(let i=0;i<30;i++)tick(g,{...v,speed:29,braking:.96},i/30)
+    const ring=g.getObjectByName('brakeHeat')
+    if(newRoad[kind].noTyres)assert.ok(!ring)
+    else{
+      assert.ok(ring.visible)
+      assert.ok(ring.instanceMatrix.array.every(Number.isFinite))
+      for(let i=0;i<180;i++)tick(g,v,1+i/30)
+      assert.equal(ring.visible,false)
+    }
+    g.userData.dispose()
+  }
+})
+
+test('Each buggy spring spans the current wheel and its own fixed upper mount, even after a puncture',()=>{
+  const kind='buggy',v=state(kind),g=makeCar(kind)
+  const wheels=g.getObjectByName('wheels'),springs=g.getObjectByName('shockSprings')
+  const wheel=new T.Matrix4(),coil=new T.Matrix4()
+  const heights=changes=>{
+    tick(g,{...v,...changes})
+    return newRoad[kind].axles.map(([x,,z],i)=>{
+      wheels.getMatrixAt(i,wheel)
+      springs.getMatrixAt(i,coil)
+      const base=new T.Vector3().setFromMatrixPosition(wheel)
+      const tip=new T.Vector3(Math.sign(x)*.519,1.14,z*.805)
+      assert.ok(new T.Vector3().applyMatrix4(coil).distanceTo(base)<1e-6)
+      assert.ok(new T.Vector3(0,0,1).applyMatrix4(coil).distanceTo(tip)<1e-6)
+      return base.y
+    })
+  }
+  const initial=heights({}),left=heights({punctures:1,pressure:[0,1,1,1]}),right=heights({punctures:2,pressure:[1,0,1,1]})
+  assert.ok(left[0]<initial[0]&&right[1]<initial[1])
+  assert.deepEqual(left.slice(1),initial.slice(1))
+  assert.equal(right[0],initial[0])
+  assert.deepEqual(right.slice(2),initial.slice(2))
+  heights({speed:12,steer:.87,spin:.4,spring:.062,braking:1})
+  assert.deepEqual(heights({}),initial)
+  g.userData.dispose()
+})
+
+test('All three hydraulic rod ends stay pinned as the excavator slews and folds',()=>{
+  const kind='excavator',v=state(kind),g=makeCar(kind)
+  const point=(node,...p)=>g.getObjectByName(node).localToWorld(new T.Vector3(...p))
+  for(const q of [-1,-.4,0,.45,1]){
+    tick(g,{...v,yaw:.7,boom:.41*q,elbow:-.72*q,bucket:1.15*q,turret:2.3*q})
+    assert.ok(point('piston',0,0,1).distanceTo(point('boom',-.29,-.223,1.377))<1e-6)
+    assert.ok(point('foldRod',0,0,1).distanceTo(point('elbow',0,0,-.478))<1e-6)
+    assert.ok(point('bucketRod',0,0,1).distanceTo(point('bucket',.232,-.271,-.371))<1e-6)
+  }
+  g.userData.dispose()
+})
+
+test('Scuffed paint and folded mirrors use a damaged copy. Repairs restore the original buffers',()=>{
+  for(const kind of ['military','bus','ambulance']){
+    const v=state(kind),g=makeCar(kind),frame=g.getObjectByName('coachwork')
+    const original=frame.geometry,raw=original.attributes.position,uv=original.attributes.uv
+    tick(g,{...v,damage:{front:.9,right:.98}})
+    const changed=frame.geometry.attributes
+    let scuffs=0,folds=0
+    for(let i=0;i<raw.count;i++){
+      if(changed.uv.array[2*i]===13&&uv.array[2*i]===38)scuffs++
+      if(raw.getX(i)>newRoad[kind].w*.5&&raw.getY(i)>newRoad[kind].belt+.052&&changed.position.getX(i)<raw.getX(i)-.08)folds++
+    }
+    assert.ok(scuffs>0,kind+' paint')
+    assert.ok(folds>0,kind+' mirror')
+    tick(g,v)
+    assert.equal(frame.geometry,original)
+    g.userData.dispose()
+  }
+})

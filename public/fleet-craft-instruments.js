@@ -14,6 +14,7 @@ const accents={
 export const compassHeading=yaw=>((180-round(yaw*180/PI))%360+360)%360
 function modeLabel(kind,v){
   const f=v.deploy||0
+  if(kind==='sub'&&(v.broken&1))return 'SOS'
   if(v.gearBent)return 'GEAR'
   if(v.stall)return 'STALL'
   if(kind==='jetpack')return (v.energy??1)<.16?'LOW':''
@@ -40,9 +41,10 @@ export function makePanel(group,kind,spec){
   const sea=spec.marine||kind==='boat'
   const depth=kind==='sub',hover=kind==='maglev'
   const teal=accents[kind]??'#6cece1',white='#f0faff',gold='#ffbe59'
-  const width=light?.333:kind==='skycar'?.442:.508
+  const low=kind==='skycar'||kind==='catamaran'
+  const width=light?.333:low?.382:.508
   node.name='navigationDisplay'
-  node.position.set(x,y+(pack?1.126:.746),z+(light?.659:.696))
+  node.position.set(x,y+(pack?1.126:low?.644:.746),z+(light?.659:low?.661:.696))
   node.rotation.set(.36,PI,0,'XYZ')
   node.scale.set(width,width/3,1)
   group.add(node)

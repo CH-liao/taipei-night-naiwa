@@ -540,11 +540,15 @@ export function createView(canvas,options){
       const rig=follow(pos,me,view,cars,dt,craft)
       const {foreground}=rig
       const localCar=cars.get(me.vehicle)
-      const cabin=mirror.update(localCar,rig.firstPerson&&me.hp&&!view.photo&&me.seat===0)
-      if(cabin||localCar&&rig.firstPerson&&!view.photo&&me.hp&&!me.seat&&(localCar.kind==='bike'||vehicleStats[localCar.kind]?.bike)){
+      const atWheel=rig.firstPerson&&me.hp&&!view.photo&&me.seat===0
+      const cabin=mirror.update(localCar,atWheel)
+      const grips=localCar?.kind==='bike'||vehicleStats[localCar?.kind]?.bike||
+        mount?.kind==='skycar'||mount?.kind==='catamaran'||mount?.kind==='hoverbike'||
+        mount?.kind==='maglev'||mount?.kind==='jetski'
+      if(cabin||atWheel&&grips){
         if(cabin)rear=mirror.frustum
         drivingHands.root.visible=true
-        drivingHands.update(localCar)
+        drivingHands.update(localCar||mount,t)
       }
       let fov=rig.fov
       const localFlash=view.flash&&me.hp&&!seated&&me.weapon===view.flash.weapon&&!view.flash.cancelled?view.flash:null
@@ -734,7 +738,8 @@ export function createView(canvas,options){
             }
             if(self&&!seated&&view.motor&&a.weapon===19&&!a.overheat)
               pose={...pose,spin:max(a.spin||0,min(1,(t-view.motor)/.45))}
-            if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,(ride.spin||0)/2.7))}
+            if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,ride.steer??(ride.spin||0)/2.7)),
+              gearPull:a.seat===0?models.get(ride.id)?.m.userData.gearPull||0:0}
             const deck=ride&&deckPose(ride,a.seat)
             if(deck){
               pose={...pose,vehicle:null,weapon:0,speed:deck?.[5]||0,action:deck?.[5]?'walk':'idle',aim:false}

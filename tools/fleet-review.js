@@ -4,6 +4,7 @@ import {build} from 'esbuild'
 import {createServer} from 'node:http'
 import {mkdir,writeFile,readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
+import {kitMask} from '../public/sport-package.js'
 import {command} from '../missions.js'
 import {multiplayer} from '../network.js'
 import {garage,water} from '../public/map.js'
@@ -20,6 +21,7 @@ const bundle=await build({entryPoints:['public/game.js'],write:false,format:'esm
       if(path.endsWith('view.js'))source=source.replace('let fov=rig.fov','let fov=view.photo?.fov??rig.fov')
       if(path.endsWith('game.js')){
         source=source.replace("const guest=params.get('guest')==='1'",'const guest=true')
+          .replace('scene=createView(canvas,options)',"if(params.has('photos')||params.has('convoy'))options.recordSize=[1280,720];scene=createView(canvas,options)")
           .replace('enterFullscreen(),scene.waitForAssets()','scene.waitForAssets()')
           .replace('scene.render(ms/1000,dt,state,me,view)','scene.render(ms/1000,dt,state,me,view);if(me)capture?.frame(ms)')
         source='let capture;\n'+source+'\n'+await readFile('tools/fleet-camera.js','utf8')+'\n'+await readFile('tools/fleet-convoy.js','utf8')
@@ -63,6 +65,12 @@ const server=createServer(async(req,res)=>{
     if(!v)throw Error('no handover '+kind)
     // Clear staging marks off taxi lanes, not a replacement model or renderer.
     Object.assign(v,marine(kind)?{x:water[0].x,z:188,y:water[0].y,yaw:0}:{x:490,z:-805,y:0,yaw:0})
+    if(path==='/setup'||url.searchParams.get('package')==='1'){
+      command(socket.room,p.id,'style',{kind,style:2})
+      const kit=(kitMask(kind)&32)?(kind==='viper'?510:509):kitMask(kind)&(2|128|2048|8192)
+      command(socket.room,p.id,'kit',{kind,prior:0,kit})
+      if(!v.kit||v.style!==2)throw Error('kit not applied '+kind)
+    }
     if(path==='/setup'){
       const actor=[...w.players.values()].find(a=>a.name==='旁觀驗收')
       if(!actor)throw Error('需要第二個訪客')
@@ -71,23 +79,37 @@ const server=createServer(async(req,res)=>{
       Object.assign(actor,{x:v.x-(marine(kind)?6:10),y:v.y,z:v.z+6,yaw:Math.PI*.61,hp:100,swimming:marine(kind)})
       return res.end(v.id)
     }
-    if(url.searchParams.get('package')==='1'){
-      command(socket.room,p.id,'style',{kind,style:2})
-      command(socket.room,p.id,'kit',{kind,prior:0,kit:kind==='viper'?510:509})
-      if(!v.kit||v.style!==2)throw Error('kit not applied')
-    }
     if(kind==='skycar'){v.mode=1;v.deploy=1}
     if(kind==='sub'){v.y-=5;v.grounded=false}
-    w.board(p,v,0)
+    w.board(p,v,url.searchParams.has('passenger')?1:0)
     if(p.vehicle!==v.id)throw Error('no seat')
-    if(['sedan','taxi','suv','patrol'].includes(kind)){
+    const withCrew=url.searchParams.get('crew')==='1'
+    if(withCrew||['sedan','taxi','suv','patrol'].includes(kind)){
       const people=w.npcs.filter(n=>n.hp&&n.role==='ped'&&!n.vehicle&&!n._.asleep)
-      for(const index of [2,3]){
+      for(let index=withCrew?1:2;index<v.seats.length;index++){
         const passenger=people.pop()
-        if(passenger){passenger._.photoSeat={x:passenger.x,y:passenger.y,z:passenger.z};w.board(passenger,v,index)}
+        if(passenger){
+          passenger._.photoSeat={x:passenger.x,y:passenger.y,z:passenger.z,role:passenger.role}
+          if(index===1)passenger.role='driver'
+          w.board(passenger,v,index)
+        }
       }
     }
     return res.end(v.id)
+  }
+  if(path==='/doors'){
+    const v=w.vehicles.find(u=>u.id===p.vehicle)
+    if(!v||!fleetSpecs[kind].cab)throw Error('no hinged cab')
+    w.openDoor(v,1,false,0)
+    if(fleetSpecs[kind].cab.count===4)w.openDoor(v,1,false,2)
+    if(!v.door1)throw Error('door closed')
+    return res.end('ok')
+  }
+  if(path==='/scrape'){
+    const v=w.vehicles.find(u=>u.id===p.vehicle),s=fleetSpecs[kind]
+    if(!v)throw Error('no road vehicle')
+    w.dent(v,s.hp*.36,null,{x:v.x+s.w*.49,y:v.y+.5,z:v.z+.01})
+    return res.end('ok')
   }
   if(path==='/dent'){
     const v=(craftSpecs[kind]?w.craft:w.vehicles).find(u=>u.id===p.vehicle)

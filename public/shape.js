@@ -1,6 +1,8 @@
 // Units are metres in the character's (+Z forward) frame, relative to feet or seat.
 import {saddle,riderGrip,standing} from './utility-riders.js'
+import {busStand,busBalance,busGrip} from './utility-bus.js'
 import {newCraft} from './fleet-craft-data.js'
+import {lowSeat,seatedGrip,steeringRoll,shiftStyle,driverGrip} from './seat-posture.js'
 export const FROG_RADIUS = 0.46
 const { sin, cos, abs, min, max, PI } = Math
 const clamp = x => max(0, min(1, x))
@@ -27,6 +29,8 @@ export function frogPose(s) {
   const chair = a === 'chair'
   const seated = chair || s.vehicle != null || a === 'drive' || a === 'ride'
   const rider = seated && !chair && saddle(s)
+  const low = seated && !chair && lowSeat(s.kind)
+  const balance = busStand(s) ? busBalance(s) : null
   const bike = rider || (!s.kind && a === 'ride')
   const steer = seated && !chair ? max(-1, min(1, s.steer || 0)) : 0
   const passenger = s.seat > 0 || (s.seat !== 0 && s.role === 'passenger')
@@ -118,6 +122,30 @@ export function frogPose(s) {
     pose.roll -= hit * .39 * sin(impact)
     pose.turn += hit * .19
   }
+  if(balance){
+    pose.lean=balance.lean
+    pose.tilt=balance.tilt
+    pose.roll-=balance.tilt*.41
+    pose.nod-=balance.lean*.33
+    pose.x=-.037*balance.tilt-.12*entering
+    pose.y=-.061*balance.load-.043*entering
+    pose.z=.135*balance.lean
+  }
+  if(low){
+    // Rotate the pear-shaped torso back into the bucket while bringing
+    // the face forward at the neck. Do not rescale a seated character.
+    const recoil=brace*.029+brake*.021
+    const helmet=s.role==='rider'
+    const cap=s.role==='cop'||s.role==='swat'||s.role==='clerk'||s.job==='cabDriver'||s.job==='busDriver'||s.job==='pilot'
+    pose.lean=(low.craft?-1.208:helmet?-1.337:cap?-1.308:-1.241)+recoil+hit*.026*cos(impact)
+    pose.tilt=steer*.055-hit*.051*sin(impact)
+    // Raise the eyes just above the forward curve of the abdomen.
+    pose.nod=-pose.lean-(helmet?.153:.085)+.015*sin(t*2.1)+recoil*.62
+    pose.roll*=.36
+    pose.x=door*entering*.047
+    pose.y=(low.craft?-.286:-.292)-recoil*.22+.002*sin(t*2.8)
+    pose.z=.018+entering*.029
+  }
   for (const d of [-1, 1]) {
     // During stance, slide the local foot back at the same speed as the advancing body.
     const contact = fast ? .255 : jog ? .38 : .5
@@ -162,7 +190,23 @@ export function frogPose(s) {
       if (d === door) foot[2] -= step * .158
       else foot[1] += step * .098
     }
-    const angle = offGround * .32 - 1.42 * fall - (seated&&!chair&&!bike ? (passenger?.042:d>0?.18*(1-brake):.15*brake) : 0)
+    if(low){
+      foot[0]=d*.18
+      foot[1]=.053+low.pedal
+      foot[2]=.668+d*(passenger?.017:brake*.021)
+      knee[0]=d*.197
+      knee[1]=.205+.021*brake+.48*low.pedal
+      knee[2]=.439
+    }
+    if(balance){
+      foot[0]=d*.18
+      foot[1]=.045
+      foot[2]=-d*.078
+      knee[0]=d*.186
+      knee[1]=.241+pose.y*.45
+      knee[2]=foot[2]*.5+.059+.084*balance.load
+    }
+    const angle = offGround * .32 - 1.42 * fall - (seated&&!chair&&!bike&&!balance ? (passenger?.042:d>0?.18*(1-brake):.15*brake) : 0)
     if (fall) {
       const ankle = torsoPoint(pose, [d * .195, .044, -.24])
       const thigh = torsoPoint(pose, [d * .214, .24, -.11])
@@ -182,6 +226,33 @@ export function frogPose(s) {
       palm = [.21, .563, .392]
       pitch = .48
       yaw = -1.22
+    } else if(balance){
+      if(d<0){
+        // The post is in bus coordinates. Invert the leaning torso before
+        // parenting the hand so both skinned fingers and ray volumes follow.
+        palm=toTorso(pose,busGrip(d))
+        palm[0]*=d
+        elbow=[.442,.916,.181]
+        pitch=-.49-pose.lean
+        yaw=-.41
+        grip=1
+      }else{
+        elbow=[.398,.81,.04]
+        palm=[.358,.633+.18*balance.load,.264]
+        pitch=.69-.42*balance.load
+        yaw=-.78
+      }
+    } else if(low){
+      const protect=passenger?max(brace,brake*.61):0
+      const hand=passenger?[d*.238,.419+.238*protect,.242-.304*protect]:
+        seatedGrip(low,d,steeringRoll(s,true))
+      elbow=toTorso(pose,[d*.343,.342+.065*protect,.009])
+      palm=toTorso(pose,hand)
+      elbow[0]*=d
+      palm[0]*=d
+      pitch=-pose.lean-(passenger?protect*.87:.13)
+      yaw=passenger?-.76:-.31
+      grip=passenger?0:1
     } else if (seated) {
       elbow = [.39, .793, .186]
       if (passenger) {
@@ -207,13 +278,24 @@ export function frogPose(s) {
         }
       } else {
         const wheel = -steer * min(.61, abs(s.speed||0)*.18)
-        const target = bike ? riderGrip(s,d) :
+        const target = bike ? riderGrip(s,d) : shiftStyle(s.kind) ? driverGrip(s.kind,d,wheel,s.gearPull) :
           [d*.18*cos(wheel), .71+d*.18*sin(wheel)*cos(.361), .45+d*.18*sin(wheel)*sin(.361)]
         palm = toTorso(pose, target)
         palm[0] *= d
         pitch = -.1
         yaw = -.39
         grip = 1
+        if(s.gearPull){
+          const load=abs(s.gearPull)
+          if(bike){
+            pitch+=d>0?-.35*load:-.21*s.gearPull
+            if(d>0)grip+=.22*load
+          }else if(d<0){
+            pitch-=.37*load
+            elbow[0]+=.081*load
+            elbow[1]-=.105*load
+          }
+        }
       }
       if (entering && d === door) {
         palm[0] += entering * .17
@@ -312,13 +394,13 @@ export function frogPose(s) {
     }
     elbow[0] *= d
     palm[0] *= d
-    if (s.hitPart === 'arm' && (!seated || passenger) && d * sin(impact) <= 0) {
+    if (s.hitPart === 'arm' && (!seated || passenger) && !(balance&&d<0) && d * sin(impact) <= 0) {
       elbow[0] += d * .073 * hit
       palm[1] += .133 * hit
       palm[2] -= .14 * hit
     }
     pose.sides.push({ hip, knee, foot, elbow, palm, pitch, yaw: yaw * d, grip,
-      ankle: angle, side: d })
+      ankle: angle+(bike&&!passenger&&d>0?.242*(s.gearPull||0):0), side: d })
   }
   return pose
 }
@@ -380,7 +462,8 @@ export function frogParts(state,p = frogPose(state)) {
   function add(part, [x, y, z], rx, ry, rz) { parts.push({ x, y, z, rx, ry, rz, part }) }
   add('head', torsoPoint(p, [0, 1.313, .05], true), .222, .239, .224)
   if (state.role === 'rider') add('head', torsoPoint(p,[0,1.433,-.026],true),.247,.202,.25)
-  if (['driver','clerk','cop','swat'].includes(state.role)) {
+  if (['driver','clerk','cop','swat'].includes(state.role)||state.vehicle&&lowSeat(state.kind)&&
+      ['firefighter','medic','engineer','pilot','sailor','cabDriver','busDriver'].includes(state.job)) {
     add('head', torsoPoint(p,[0,1.519,.041],true),.203,.071,.195)
     add('head', torsoPoint(p,[0,1.475,.198],true),.17,.023,.144)
   }

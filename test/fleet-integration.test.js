@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {World} from '../sim.js'
 import {garage,water} from '../public/map.js'
 import {fleetPrices,fleetSpecs,craftSpecs,marine,repairCost} from '../public/rules.js'
+import {kitMask,quote} from '../public/sport-package.js'
+import {modPrices} from '../public/contracts.js'
 import {command} from '../missions.js'
 import {endTrials} from '../fleet-operations.js'
 import {indexFrame,unpack,delta,wireNumber} from '../public/sync.js'
@@ -81,9 +83,46 @@ test('fleet orders and unsupported tuning fail closed without buying a different
   assert.deepEqual(p.garage,[])
   p.garage=['sub','tank'];p.completed=10
   command(room,p.id,'style',{kind:'tank',style:24})
-  command(room,p.id,'tune',{kind:'sub',level:1})
+  command(room,p.id,'tune',{kind:'sub',level:2})
   command(room,p.id,'summon','sub')
   assert.equal(p.money,1e6)
+})
+test('all 47 owners can mark a favorite, paint, tune and equip, with authoritative totals on the wire',()=>{
+  for(const kind of kinds){
+    const world=new World(),p=visit(world,'a'),room={world}
+    const send=(type,value)=>command(room,p.id,type,{kind,...value})
+    send('favorite',{on:true})
+    assert.equal(p.favorites,undefined)
+    world.act('a','order',kind)
+    const v=owned(world,p,kind),kit=kitMask(kind)&(1|128|2048|8192)
+    const prior=p.money
+    p.completed=2
+    for(let i=0;i<2;i++){
+      send('favorite',{on:true})
+      send('style',{style:4})
+      send('kit',{kit,prior:0})
+      send('tune',{level:1})
+    }
+    assert.deepEqual(p.favorites,[kind])
+    assert.equal(p.money,prior-75-quote(0,kit)-modPrices[1],kind)
+    const key=craftSpecs[kind]?'craft':'vehicles'
+    const original=wire(world.snapshot())
+    const row=original[key].find(a=>a.id===v.id)
+    assert.deepEqual([row.style,row.kit,row.mod],[4,kit,1],kind)
+    v.seats[0]='visitor'
+    send('style',{style:5})
+    send('kit',{prior:kit,kit:0})
+    send('tune',{level:2})
+    assert.deepEqual([v.style,v.kit,v.mod],[4,kit,1],kind)
+    assert.equal(p.money,prior-75-quote(0,kit)-modPrices[1])
+    v.seats[0]=null
+    send('favorite',{on:false})
+    send('kit',{prior:kit,kit:0})
+    send('tune',{level:2})
+    assert.deepEqual(p.favorites,[])
+    assert.equal(p.money,prior-75-quote(0,kit)-modPrices[1]-modPrices[2])
+    assert.deepEqual([v.kit,v.mod],[0,2],kind)
+  }
 })
 test('amphibian holds its waterline across server movement and suspension, other road vehicles sink',()=>{
   for(const k of ['amphibian','suv']){

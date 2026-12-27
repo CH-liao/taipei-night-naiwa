@@ -1,6 +1,6 @@
 import {validKit,quote} from './public/sport-package.js'
 import {acceptsFleetStop} from './public/fleet-contracts.js'
-import {roadSpecs,carPrices,marine} from './public/rules.js'
+import {roadSpecs,carPrices,fleetSpecs,marine} from './public/rules.js'
 import {bounds,airBounds} from './public/map.js'
 import {allContracts as contracts,bonusJob,modPrices,nearbyBays,gap} from './public/contracts.js'
 
@@ -51,11 +51,20 @@ export function command(room,id,op,value,now=Date.now()){
       bonus:other?.bonus??(bonusJob(w.time)===value)}
     return say('已接單 · '+spec.name+'　'+spec.steps[0].name)
   }
+  if(op==='favorite'){
+    const {kind,on}=value??{}
+    if(typeof kind!=='string'||typeof on!=='boolean'||!p.garage.includes(kind))return
+    const favorites=p.favorites??[]
+    if(favorites.includes(kind)===on)return
+    p.favorites=on?[kind,...favorites]:favorites.filter(k=>k!==kind)
+    return say(on?'已加入最愛':'已取消最愛')
+  }
+  const busy=v=>v.owner===id&&(v.seats.some(Boolean)||Math.hypot(v.speed,v.lateral||0,v.vy||0)>=1)
   if(op==='kit'){
     const {kind,prior,kit}=value??{}
-    if(typeof kind!=='string'||!Object.hasOwn(carPrices,kind)||!p.garage.includes(kind)||p.vehicle||
+    if(typeof kind!=='string'||!Object.hasOwn(fleetSpecs,kind)||!p.garage.includes(kind)||p.vehicle||
       !validKit(kit,kind)||prior!==(p.kits?.[kind]??0)||prior===kit)return
-    if(w.vehicles.some(v=>v.owner===id&&(v.seats.some(Boolean)||Math.abs(v.speed)>=1)))return say('請先停妥並等乘客下車')
+    if(w.vehicles.some(busy)||w.craft.some(busy))return say('請先停妥並等乘客下車')
     const cost=quote(prior,kit)
     if(p.money<cost)return say('餘額不足')
     p.money-=cost
@@ -65,10 +74,10 @@ export function command(room,id,op,value,now=Date.now()){
   }
   if(op==='style'){
     const {kind,style}=value??{}
-    if(!p.hp||p.vehicle||!p.garage.includes(kind)||typeof kind!=='string'||!Number.isInteger(style)||style<0||!roadSpecs[kind]||style>=(Object.hasOwn(carPrices,kind)?48:roadSpecs[kind].color?6:0))return
+    if(!p.hp||p.vehicle||!p.garage.includes(kind)||typeof kind!=='string'||!Number.isInteger(style)||style<0||!Object.hasOwn(fleetSpecs,kind)||style>=(Object.hasOwn(carPrices,kind)?48:6))return
     if(style===(p.styles?.[kind]??0))return
     if(p.money<75)return say('餘額不足')
-    if(w.vehicles.some(v=>v.owner===id&&v.seats.some(Boolean)))return say('請等乘客下車')
+    if(w.vehicles.some(busy)||w.craft.some(busy))return say('請等乘客下車')
     p.money-=75
     p.styles={...p.styles,[kind]:style}
     w.applyMods(p,kind)
@@ -76,7 +85,7 @@ export function command(room,id,op,value,now=Date.now()){
   }
   if(op==='summon'||op==='tune'){
     const kind=op==='tune'?value?.kind:value
-    if(!p.garage.includes(kind)||p.vehicle||!Object.hasOwn(roadSpecs,kind))return say('需先購車並下車')
+    if(!p.garage.includes(kind)||p.vehicle||!Object.hasOwn(op==='tune'?fleetSpecs:roadSpecs,kind))return say('需先購車並下車')
     if(op==='summon'){
       if(w.time<p._.nextCall)return say('叫車冷卻中')
       const car=w.callCar(p,kind,nearbyBays(p))
@@ -91,7 +100,7 @@ export function command(room,id,op,value,now=Date.now()){
     if(value.level!==level||!modPrices[level])return
     if((p.completed??0)<level)return say('請先完成 '+level+' 份委託')
     if(p.money<modPrices[level])return say('餘額不足')
-    if(w.vehicles.some(v=>v.owner===id&&v.seats.some(Boolean)))return say('請等乘客下車')
+    if(w.vehicles.some(busy)||w.craft.some(busy))return say('請等乘客下車')
     p.money-=modPrices[level]
     p.mods={...p.mods,[kind]:level}
     w.applyMods(p,kind)

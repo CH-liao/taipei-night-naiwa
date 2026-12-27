@@ -67,21 +67,21 @@ export const craftStats={
 // Lengths in metres. Acceleration and braking are m/s², turn is radians/s.
 export const vehicleStats={
   bike:{name:'輕型機車',w:.78,d:2.14,seatY:.5,roof:1.35,hp:125,speed:24,accel:9.84,brake:18,turn:2.6},
-  sedan:{name:'都會轎車',w:2.14,d:4.5,seatY:.42,seatZ:-.08,hp:280,speed:26,accel:10.66,brake:21,turn:1.7},
-  patrol:{name:'巡邏警車',w:2.14,d:4.6,seatY:.42,seatZ:-.08,hp:350,speed:32,accel:13.12,brake:24,turn:1.82},
-  taxi:{name:'台北小黃',w:2.14,d:4.58,seatY:.42,seatZ:-.08,hp:290,speed:28,accel:11.5,brake:22,turn:1.88},
+  sedan:{name:'都會轎車',w:2.14,d:4.5,seatY:.309,belt:1.046,seatZ:-.08,hp:280,speed:26,accel:10.66,brake:21,turn:1.7},
+  patrol:{name:'巡邏警車',w:2.14,d:4.6,seatY:.309,belt:1.046,seatZ:-.08,hp:350,speed:32,accel:13.12,brake:24,turn:1.82},
+  taxi:{name:'台北小黃',w:2.14,d:4.58,seatY:.309,belt:1.046,seatZ:-.08,hp:290,speed:28,accel:11.5,brake:22,turn:1.88},
   suv:{name:'山岳休旅',w:2.18,d:4.85,seatY:.59,seatZ:-.08,hp:390,speed:30,accel:9.6,brake:20,turn:1.51},
-  sport:{name:'疾風跑車',performance:true,w:2.16,d:4.42,seatY:.187,seatZ:-.08,belt:.937,roof:1.607,hp:245,speed:49,accel:21.2,brake:31,turn:2.24},
-  apex:{name:'極峰超跑',performance:true,w:2.18,d:4.56,seatY:.177,seatZ:.06,belt:.889,roof:1.595,hp:225,speed:60,accel:27.84,brake:36,turn:2.12},
-  gt:{name:'星馳 GT',performance:true,w:2.16,d:4.88,seatY:.198,seatZ:-.28,belt:.973,roof:1.619,hp:295,speed:53,accel:20.4,brake:29,turn:1.92},
-  rally:{name:'碎石拉力',performance:true,w:2.17,d:4.3,seatY:.38,seatZ:-.02,hp:310,speed:47,accel:22.8,brake:34,turn:2.59},
-  nova:{name:'星芒電跑',performance:true,w:2.18,d:4.73,seatY:.179,seatZ:.02,belt:.903,roof:1.597,hp:260,speed:57,accel:28.5,brake:38,turn:2.05},
-  viper:{name:'赤蛇賽車',performance:true,w:2.18,d:4.68,seatY:.182,seatZ:-.07,belt:.923,roof:1.602,hp:235,speed:56,accel:24.2,brake:41,turn:2.39}
+  sport:{name:'疾風跑車',performance:true,w:2.16,d:4.42,seatX:.414,seatY:.148,seatZ:.07,belt:.805,roof:1.29,hp:245,speed:49,accel:21.2,brake:31,turn:2.24},
+  apex:{name:'極峰超跑',performance:true,w:2.18,d:4.56,seatX:.414,seatY:.092,seatZ:.21,belt:.737,roof:1.18,hp:225,speed:60,accel:27.84,brake:36,turn:2.12},
+  gt:{name:'星馳 GT',performance:true,w:2.16,d:4.88,seatX:.414,seatY:.148,seatZ:-.13,belt:.811,roof:1.29,hp:295,speed:53,accel:20.4,brake:29,turn:1.92},
+  rally:{name:'碎石拉力',performance:true,w:2.17,d:4.3,seatY:.289,belt:1.031,seatZ:-.02,hp:310,speed:47,accel:22.8,brake:34,turn:2.59},
+  nova:{name:'星芒電跑',performance:true,w:2.18,d:4.73,seatX:.414,seatY:.115,seatZ:.17,belt:.759,roof:1.22,hp:260,speed:57,accel:28.5,brake:38,turn:2.05},
+  viper:{name:'赤蛇賽車',performance:true,w:2.18,d:4.68,seatX:.414,seatY:.115,seatZ:.08,belt:.767,roof:1.22,hp:235,speed:56,accel:24.2,brake:41,turn:2.39}
 }
 // Front top/base and rear top/base, relative to the seat along the local Z axis.
 const pillars={
-  sport:[.53,1.34,-.82,-1.53],apex:[.42,1.47,-.76,-1.52],gt:[.49,1.22,-.96,-1.58],
-  rally:[.71,1.31,-1.24,-1.48],nova:[.5,1.49,-.91,-1.74],viper:[.43,1.39,-.78,-1.52],
+  sport:[.225,1.057,-1.03,-1.718],apex:[.067,.985,-1.033,-1.803],gt:[.18,1.042,-1.116,-1.744],
+  rally:[.493,1.333,-1.17,-1.497],nova:[.11,1.118,-1.112,-1.938],viper:[.13,1.053,-1.045,-1.739],
   suv:[.78,1.36,-1.25,-1.49]
 }
 for(const [kind,spec] of Object.entries(vehicleStats)){
@@ -94,7 +94,7 @@ for(const [kind,spec] of Object.entries(vehicleStats)){
     // Private versions of the public two-seat roster use both rows.
     // The near-side door and exit point follow the same seat as the mesh.
     const {seatY:y,seatZ:z}=spec
-    if(kind!=='suv')spec.pillars=[.71,1.31,-1.192,-1.576]
+    if(kind!=='suv')spec.pillars=[.49,1.285,-1.137,-1.649]
     spec.seatOffsets=[[.49,y,z],[-.49,y,z],[.445,y-.054,z-.941],[-.445,y-.054,z-.941]]
   }
 }
@@ -103,7 +103,8 @@ const fixtures={
   patrol:[{x:0,z:-.108,w:1.297,d:.32,base:vehicleStats.patrol.roof,h:.172}],
   rally:[{x:0,z:.117,w:.6,d:.716,base:vehicleStats.rally.roof,h:.126},
     {x:0,z:-1.506,w:1.878,d:.289,base:vehicleStats.rally.roof+.04,h:.12}],
-  viper:[{x:0,z:-2.141,w:2.055,d:.327,base:vehicleStats.viper.belt+.56,h:.10}]
+  viper:[{x:0,z:-2.141,w:2.055,d:.327,base:vehicleStats.viper.belt+.354,h:.114},
+    ...[-1,1].map(s=>({x:s*1.027,z:-2.141,w:.017,d:.38,base:vehicleStats.viper.belt+.299,h:.219}))]
 }
 for(const [kind,spec] of Object.entries(vehicleStats)){
   spec.height=Math.max(spec.roof,...(fixtures[kind]??[]).map(b=>b.base+b.h))
@@ -221,6 +222,18 @@ export function entrySeat(p,v,players,mode){
   if(!v.seats)return 0
   const driver=players?.has(v.seats[0])
   let seat=mode==='passenger'||driver&&mode!=='steal'?1:0
+  // Passengers approaching the open APC ramp board from the aft row.
+  // Preserve the owner and driver checks below, even when every seat is full.
+  if(seat&&v.kind==='apc'&&v.mode&&v.deploy>.7&&Math.hypot(v.speed||0,v.lateral||0)<=1){
+    const x=p.x-v.x,z=p.z-v.z,c=Math.cos(v.yaw||0),s=Math.sin(v.yaw||0)
+    if(x*s+z*c< -newRoad.apc.d/2+.72&&Math.abs(x*c-z*s)<1.22){
+      const side=x*c-z*s<0?1:0
+      for(let i=v.seats.length-2;i>=2;i-=2){
+        if(v.seats[i+side]==null){seat=i+side;break}
+        if(v.seats[i+(1-side)]==null){seat=i+(1-side);break}
+      }
+    }
+  }
   if(seat&&v.seats.length>2)while(seat<v.seats.length&&v.seats[seat]!=null)seat++
   if(v.summoned && seat && !driver && v.owner!==p.id)return -1
   if(!seat&&v.owner&&v.owner!==p.id||seat>=v.seats.length)return -1
@@ -505,20 +518,20 @@ function local(o,d,a){
   return [{x:x*c-z*s,y:o.y-a.y,z:z*c+x*s},{x:d.x*c-d.z*s,y:d.y,z:d.z*c+d.x*s}]
 }
 export const frontHeight={sedan:.758,patrol:.783,taxi:.766,suv:.932,
-  sport:.555,apex:.493,gt:.609,rally:.684,nova:.534,viper:.516}
+  sport:.521,apex:.351,gt:.554,rally:.684,nova:.478,viper:.448}
 // Radius, tyre width, front/rear axle station, ground clearance, roof width
 // fraction, nose taper, nose drop, rear kick and alloy pattern.
 const sections={
   sedan:[.34,.225,1.48,1.47,.175,.8,.121,.106,.008,'classic'],
-  patrol:[.345,.24,1.53,1.49,.18,.8,.091,.087,.038,'forged'],
-  taxi:[.337,.218,1.49,1.49,.17,.8,.135,.12,.013,'classic'],
-  suv:[.403,.26,1.58,1.56,.265,.835,.063,.083,.008,'offroad'],
-  sport:[.346,.259,1.41,1.4,.113,.77,.135,.18,.055,'split'],
-  apex:[.346,.278,1.47,1.48,.103,.753,.176,.204,.105,'forged'],
-  gt:[.36,.248,1.61,1.53,.135,.79,.159,.097,.049,'classic'],
-  rally:[.351,.264,1.435,1.422,.215,.81,.078,.092,.027,'rally'],
-  nova:[.356,.265,1.53,1.54,.112,.772,.193,.158,.029,'disc'],
-  viper:[.359,.287,1.505,1.53,.091,.754,.124,.187,.102,'turbine']
+  patrol:[.36,.245,1.53,1.49,.18,.8,.091,.087,.038,'forged'],
+  taxi:[.346,.224,1.49,1.49,.17,.8,.135,.12,.013,'classic'],
+  suv:[.424,.276,1.58,1.56,.265,.835,.063,.083,.008,'offroad'],
+  sport:[.374,.269,1.41,1.4,.113,.77,.135,.18,.055,'split'],
+  apex:[.38,.292,1.346,1.503,.088,.742,.109,.317,.164,'forged'],
+  gt:[.383,.255,1.61,1.53,.135,.79,.159,.097,.049,'classic'],
+  rally:[.369,.269,1.435,1.422,.215,.81,.078,.092,.027,'rally'],
+  nova:[.385,.273,1.53,1.54,.112,.772,.193,.158,.029,'disc'],
+  viper:[.387,.295,1.505,1.53,.091,.754,.124,.187,.102,'turbine']
 }
 
 // Axle order is also the puncture mask order. Keep the model and contact
@@ -590,7 +603,9 @@ export function craftPanes(kind){
   }else if(kind==='jet'){
     glass.push(pane(sweep(18,t=>sweep(14,k=>{
       const a=(k-.5)*Math.PI,h=Math.sin(Math.PI*t)**.55
-      return [.58*h*Math.sin(a),1.13+.931*h*Math.cos(a),-.38+3.38*t]
+      // A flatter brow above the pilot transitions to the long sloping nose.
+      const rise=.831*h*(1-.29*Math.max(0,2*t-1)**2)
+      return [.58*h*Math.sin(a),1.13+rise*Math.cos(a),-.38+3.38*t]
     }))))
   }else if(kind==='boat'){
     glass.push(pane(sweep(4,t=>sweep(10,k=>{
@@ -627,7 +642,7 @@ export function carShell(kind){
   const low=fast&&kind!=='rally',gt=kind==='gt',apex=kind==='apex',nova=kind==='nova'
   const race=kind==='viper',hatch=kind==='rally',coupe=kind==='sport'
   const x=w/2,z=d/2,back=-z+.192,nose=z-.17,rc=r+.045,wingZ=-rear
-  const doorStart=seatZ-.55,doorEnd=seatZ+.888
+  const doorStart=seatZ-(low?.751:.55),doorEnd=seatZ+(low?.695:.888)
   const mix=(a,b,t)=>a+(b-a)*t
   const sweep=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
   const across=[-1,-.96,-.83,-.6,-.24,0,.24,.6,.83,.96,1]
@@ -645,12 +660,15 @@ export function carShell(kind){
     const sill=base+(.025*max(f,b))
     const ahead=max(0,(t-seatZ)/(nose-seatZ))
     const behind=max(0,(seatZ-t)/(seatZ-back))
-    const swell=apex?.136:race?.116:nova?.067:coupe?.127:gt?.087:.047
+    const swell=apex?.107:race?.102:nova?.067:coupe?.127:gt?.087:.047
     const wheelRise=fast?swell*bulge**2:.034*max(0,1-delta/.52)
     const rake=apex?.129:race?.098:nova?.111:gt?.034:.084
     const shoulder=mix(belt+(hatch?.022:.058)*behind-rake*ahead+wheelRise,frontHeight[kind]+.041,
       coupe?f**2.5:apex?f**1.22:hatch?f**2.1:f**1.49)
-    const y=max(shoulder-.151*b*b,arch+.073)
+    // The rim of a low car arcs gently into the nose beyond the tyre.
+    // The inside wall of the arch must fit below the outer bonnet too.
+    const fender=2*r+.096-(apex?.71:.97)*delta*delta
+    const y=max(shoulder-(low?.07:.151)*b*b,arch+(low?.049:.073),low?fender:0)
     const h=mix(belt-.121,frontHeight[kind],f**(1.09+drop))+kick*b
     return {t,u:width,low:max(arch,sill),y,h}
   }
@@ -660,17 +678,20 @@ export function carShell(kind){
     return samples.get(t)
   }
   const inner=(t,sign)=>[sign*at(t).u*.898,at(t).y,t]
-  const arc=t=>(t-seatZ)/(t>seatZ?aTop-seatZ:seatZ-cTop)
-  const crown=low?(nova?.19:coupe?.179:apex?.205:.178):hatch||kind==='suv'?.089:.147
-  const rake=low?(nova?.153:coupe?.166:gt?.135:apex?.114:.104):hatch||kind==='suv'?.05:.088
-  const topY=(t,f)=>roof-crown*abs(f)**(low?5:4)-rake*abs(arc(t))**(low?3:2.2)
+  const crest=seatZ-(low?.36:.213)
+  const arc=t=>(t-crest)/(t>crest?aTop-crest:crest-cTop)
+  const crown=low?(nova?.089:coupe?.112:apex?.074:.091):hatch||kind==='suv'?.089:.141
+  const rake=low?(nova?.063:coupe?.074:gt?.071:apex?.053:.055):hatch||kind==='suv'?.05:.071
+  const topY=(t,f)=>roof-crown*abs(f)**(low?4.5:4)-rake*abs(arc(t))**(low?2.35:2.2)
   const eave=(t,sign)=>[sign*x*cap,topY(t,1),t]
   function lid(t){
     const {u,y,h}=at(t)
     return across.map(f=>{
       const p=abs(f)
-      const ridge=(p===.6||p===.83)?(apex?.043:nova?.009:.024):0
-      return [u*.898*f,mix(h,y,p**3)+ridge,t,1.04-.1*p]
+      const ridge=(p===.6||p===.83)?(apex?.023:nova?.006:.018):0
+      const outer=low&&p>=.6?1-((1-p)/.4)**2:0
+      const rise=low?mix(p**2.58,1,outer*.895):p**3
+      return [u*.898*f,mix(h,y,rise)+ridge,t,1.04-.1*p]
     })
   }
   const roofRow=t=>across.map(f=>[x*f*cap,topY(t,f),t])
@@ -678,7 +699,7 @@ export function carShell(kind){
     const rim=roofRow(upper),lip=lid(lower)
     const row=t=>rim.map(([x,y,z],i)=>{
       const p=lip[i]
-      return [mix(x,p[0],t),mix(y-.043,p[1],t),mix(z,p[2],t)+Math.sign(upper)*.072*(1-abs(across[i])**2)*sin(t*PI)]
+      return [mix(x,p[0],t),mix(y-(low?.021:.043),p[1],t)+(low?.031*sin(t*PI)*(1-abs(across[i])**2):0),mix(z,p[2],t)+Math.sign(upper)*.072*(1-abs(across[i])**2)*sin(t*PI)]
     })
     return {rim,lip,row}
   }
@@ -695,10 +716,10 @@ export function carShell(kind){
   for(const s of [-1,1]){
     for(const [top,bottom] of [[aTop,aBase],[cTop,cBase]]){
       const [u,y]=eave(top,s)
-      posts.push(post([u,y-.036,top],inner(bottom,s),.095,.072))
-      posts.push(post([u+s*.017,y-.004,top],inner(bottom,s),.079,.067,true))
+      posts.push(post([u,y-.036,top],inner(bottom,s),low?.057:.095,low?.038:.072))
+      posts.push(post([u+s*.017,y-.004,top],inner(bottom,s),low?.046:.079,low?.034:.067,true))
     }
-    posts.push(post(inner(doorStart,s),eave(doorStart,s),.063,.082))
+    posts.push(post(inner(doorStart,s),eave(doorStart,s),low?.039:.063,low?.044:.082))
     posts.push(post(inner(quarter,s),glassTop(upperCorner,s),.073,.066))
     haunches.push(pane(sweep(7,k=>{
       const tb=mix(cBase,quarter,k),tt=mix(cTop,upperCorner,k)
@@ -716,7 +737,15 @@ export function carShell(kind){
       return [inner(bottom,s),[x,y-.041,top]]
     })))
   }
-  const shell={r,tire,front,rear,base,cap,rim,aTop,aBase,cTop,cBase,x,z,back,nose,rc,hingeX:x-.072,
+  // These use exactly the bodywork stations and winding. Keep them cached
+  // per kind, and only visit a panel when its bounds can beat the first hit.
+  const capRows=sweep(10,k=>roofRow(mix(cTop,aTop,k)))
+  const cover=low?[pane(capRows),pane(capRows.map(row=>row.map(([x,y,z])=>[x,y-.038,z]))),
+    ...[-1,1].map(s=>pane(capRows.map(row=>{
+      const [x,y,z]=row[s<0?0:row.length-1]
+      return [[x,y,z],[x,y-.049,z]]
+    })))]:null
+  const shell={cover,r,tire,front,rear,base,cap,rim,aTop,aBase,cTop,cBase,x,z,back,nose,rc,hingeX:x-.072,
     doorStart,doorEnd,at,inner,topY,eave,lid,roofRow,screen,quarter,upperCorner,glassTop,panes,posts,haunches}
   bodies.set(kind,shell)
   return shell
@@ -828,14 +857,19 @@ export function traceGlass(origin,end,vehicles,craft){
   for(const car of mobileBodies(vehicles,craft)){
     if(car.kind==='bike'||car.broken===255&&vehicleStats[car.kind])continue
     const dx=car.x-origin.x,dz=car.z-origin.z
-    const radius=Math.max(2.8,fleetSpecs[car.kind].radius)
+    const radius=Math.max(2.8,fleetSpecs[car.kind].radius)+(newRoad[car.kind]?.cab&&doorsMoving(car)?1.5:0)
     if(Math.abs(dx)>length+radius||Math.abs(dz)>length+radius||Math.abs(dx*dir.z-dz*dir.x)>radius)continue
     const [o,d]=vehicleRay(origin,dir,car)
     if(!vehicleStats[car.kind]){
+      const cab=newRoad[car.kind]?.cab
       for(const [pane,glass] of craftPanes(car.kind).entries()){
         if(car.broken&(1<<pane))continue
-        const t=panelHit(o,d,glass,length)
-        if(t<length-1e-5)hits.push({car,pane,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
+        const index=pane-1
+        const angle=cab&&index>=0&&index<cab.count&&doorsMoving(car)?doorAngle(car['door'+index],index,car):0
+        let start=o,ray=d
+        if(angle)[start,ray]=doorRay(o,d,cab,index,angle)
+        const t=panelHit(start,ray,glass,length)
+        if(t<length-1e-5)hits.push({car,pane,angle,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
           dx:dir.x,dy:dir.y,dz:dir.z})
       }
       continue
@@ -859,7 +893,7 @@ export function traceGlass(origin,end,vehicles,craft){
 }
 // Transparent canopies are separate from the solid fuselage. Primitive hulls
 // are measured in the same local frame as the renderer and the seat anchors.
-function traceCraft(o,d,kind,deploy){
+function traceCraft(o,d,kind,deploy,vehicle){
   let hit=Infinity
   const box=(w,base,top,back,front,x=0)=>{hit=Math.min(hit,rayBox(o,d,{x,w,base,h:top-base,z:(front+back)/2,d:front-back}))}
   const oval=(x,y,z,rx,ry,rz)=>{
@@ -869,7 +903,17 @@ function traceCraft(o,d,kind,deploy){
     else if(B<0&&B*B>=A*C)hit=Math.min(hit,(-B-Math.sqrt(B*B-A*C))/A)
   }
   if(newCraft[kind])fleetHull(kind,box,oval,deploy)
-  else if(newRoad[kind])utilityHull(kind,box,oval)
+  else if(newRoad[kind]){
+    const {cab,belt}=newRoad[kind],open=cab&&doorsMoving(vehicle)
+    utilityHull(kind,box,oval,!!open)
+    if(open)for(let i=0;i<cab.count;i++){
+      const angle=doorAngle(vehicle['door'+i],i,vehicle)
+      const front=i<2?cab.doorEnd:cab.doorStart,back=i<2?cab.doorStart:cab.quarter
+      const [start,ray]=doorRay(o,d,cab,i,angle)
+      hit=Math.min(hit,rayBox(start,ray,{x:(i&1?1:-1)*(cab.hingeX-.061),z:(front+back)/2,
+        base:cab.base,w:.134,d:front-back,h:belt-cab.base}))
+    }
+  }
   else if(kind==='heli'){
     box(2.16,.25,1.23,-1.35,2.65)
     oval(0,.74,2.65,1.08,.49,.59)
@@ -899,7 +943,7 @@ function doorsMoving(v){
 export function traceCar(origin,dir,v){
   const [o,d]=vehicleRay(origin,dir,v)
   if(racers[v.kind])return tracePrototype(o,d,v.kind)
-  if(craftSpecs[v.kind]||newRoad[v.kind])return traceCraft(o,d,v.kind,v.deploy)
+  if(craftSpecs[v.kind]||newRoad[v.kind])return traceCraft(o,d,v.kind,v.deploy,v)
   const {w,d:length,belt,roof,seatY,seatZ,pillars}=roadSpecs[v.kind]
   const open=doorsMoving(v)
   if(Math.abs(o.x*d.z-o.z*d.x)>(open?2.85:Math.hypot(w,length)/2))return Infinity
@@ -925,6 +969,23 @@ export function traceCar(origin,dir,v){
     }
   }
   // Glass is penetrable, unlike the roof, dashboard, seat backs and window posts.
+  const {cover}=carShell(v.kind)
+  if(cover){
+    for(const panel of cover)body=Math.min(body,panelHit(o,d,panel,body))
+    const {seatX}=roadSpecs[v.kind]
+    o.z-=seatZ
+    body=Math.min(body,rayBox(o,d,{x:0,z:.604,w:1.862,d:.299,h:.136,base:seatY+.345}))
+    // The reclined back follows z = -.21 - .76 * height. A shear keeps
+    // the ray parameter unchanged and clears the space in front of the headrest.
+    const origin={x:o.x,y:o.y-seatY,z:o.z+.76*(o.y-seatY)}
+    const dir={x:d.x,y:d.y,z:d.z+.76*d.y}
+    for(const side of [-1,1]){
+      const x=seatX*side
+      body=Math.min(body,rayBox(origin,dir,{x,z:-.215,w:.635,d:.119,h:.56}),
+        rayBox(o,d,{x,z:-.658,w:.38,d:.115,h:.257,base:seatY+.56}))
+    }
+    return body
+  }
   o.z-=seatZ
   let hit=Math.min(body,
     rayBox(o,d,{x:0,z:(pillars[0]+pillars[2])/2,w:w*.8,d:pillars[0]-pillars[2],h:.07,base:roof-.07}),

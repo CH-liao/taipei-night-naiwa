@@ -12,7 +12,11 @@ export function deckPose(v,seat){
 function free(deck,i,x,y,z){
   // Saloon table, bridge instrument console and the stairway coaming.
   if(y<2&&abs(x)<.621&&abs(z+.51)<.89)return false
-  if(y<2&&z> -5.76&&abs(x)>1.436)return false
+  if(y<2){
+    if(z>3.048&&abs(x)>.34)return false
+    if(z< -6.74&&abs(x)>1.423)return false
+    if(z> -5.76&&abs(x)>(z< -3.129&&z> -4.786?.885:1.436))return false
+  }
   if(y>2&&x<.139&&z>1.149)return false
   for(let j=0;j<seats.length;j++){
     if(i===j)continue
@@ -45,7 +49,7 @@ export function stepDeck(v,inputOf,dt){
     const x=previous?.[0]??(upper?1.184:sx-Math.sign(sx)*.652)
     const z=previous?.[2]??sz,y=deckHeight(z,upper)
     const tx=clamp(x+dx,upper?-1.188:-1.827,upper?1.188:1.827)
-    const tz=clamp(z+dz,upper?-3.26:-6.75,upper?1.69:3.048)
+    const tz=clamp(z+dz,upper?-3.26:-8.264,upper?1.69:7.94)
     const nextX=free(deck,i,tx,y,z)?tx:x
     const nextZ=free(deck,i,nextX,y,tz)?tz:z
     const speed=hypot(nextX-x,nextZ-z)/max(dt,.0001)
@@ -58,10 +62,15 @@ export function stepDeck(v,inputOf,dt){
 // Match the sloping teak surface at the stern, saloon and bow.
 function deckHeight(z,upper){
   if(upper)return 3.667
+  // The tread extends 122 mm each side of its center. Overlapping
+  // treads support a foot on the higher of the two steps.
+  if(z<-6.757)return .5115+clamp(Math.floor((z+8.569)/.224),0,7)*.122
   if(z<-4.73)return 1.362+(z+4.73)*.0384
   if(z<-.91)return 1.408+(z+.91)*.01204
   if(z<1.759)return 1.408+(z+.91)*.01499
-  return 1.448+(z-1.759)*.0395
+  if(z<4.24)return 1.448+(z-1.759)*.0395
+  if(z<5.673)return 1.546+(z-4.24)*.0956
+  return 1.683+(z-5.673)*.112
 }
 
 export function smoothDeck(before,after,t){

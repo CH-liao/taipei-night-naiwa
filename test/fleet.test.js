@@ -5,6 +5,8 @@ import { makeCar } from '../public/cars.js'
 import { World } from '../sim.js'
 import { district, parked, spawn, walls, nearbyWalls } from '../public/map.js'
 import { carShell, frontHeight, seatSide, seatPose, traceActor, traceCar, vehicleStats } from '../public/rules.js'
+import { humanVolumes } from '../public/stance.js'
+import { lowSeat } from '../public/seat-posture.js'
 import { frogParts } from '../public/shape.js'
 import { delta, unpack, stepSeconds as dt } from '../public/sync.js'
 
@@ -168,10 +170,16 @@ test('side shots reach both occupants through glass while doors, roof and slopin
     for (const a of [p, b]) {
       Object.assign(a, seatPose(v, a.seat))
       const side = a.seat ? 1 : -1, dir = { x: -side, y: 0, z: 0 }
-      const o = { x: side * 3, y: a.y + 1.11, z: a.z }
+      const fit = lowSeat(kind), head = fit ? humanVolumes(a)[0] : { y:1.11, z:0 }
+      const o = { x: side * 3, y: a.y + head.y, z: a.z + head.z }
       assert.equal(traceActor(o, dir, a).part, 'head')
       assert.equal(traceCar(o, dir, v), Infinity, kind)
-      for (const y of [s.belt - .05, s.roof - .05]) assert.ok(traceCar({ ...o, y }, dir, v) < 2.3, kind)
+      const edge = fit ? carShell(kind).eave(o.z,side)[1] : s.roof
+      for (const y of [s.belt - .05, edge - (fit ? .024 : .05)]) assert.ok(traceCar({ ...o, y }, dir, v) < 2.3, kind)
+      if(fit){
+        assert.ok(traceCar({...o,y:s.roof-.05},dir,v) < 3,kind)
+        assert.deepEqual(traceActor({...o,y:a.y+1.11,z:a.z},dir,a),{dist:Infinity,part:null},kind)
+      }
       // Probe the actual inclined pillars below the eaves on the near side.
       for (const i of [0, 2, 4, 5]) for (const t of [.12, .5, .85]) {
         const post = carShell(kind).posts[a.seat * 6 + i]

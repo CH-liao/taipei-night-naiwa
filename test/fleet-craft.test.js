@@ -3,14 +3,20 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {World} from '../sim.js'
 import {person} from '../public/people.js'
+import {makeFrog} from '../public/frog.js'
 import {command} from '../missions.js'
 import {diveLighting} from '../public/fleet-craft-depths.js'
 import {stepDeck,deckPose,smoothDeck} from '../public/fleet-craft-deck.js'
-import {followCamera} from '../public/camera.js'
+import {followCamera,poseTrack} from '../public/camera.js'
+import {lowSeat,seatedGrip} from '../public/seat-posture.js'
+import {standing,saddle,riderGrip} from '../public/utility-riders.js'
+import {humanVolumes,lowerStance} from '../public/stance.js'
+import {frogPose,torsoPoint} from '../public/shape.js'
 import {newCraft} from '../public/fleet-craft-data.js'
 import {compassHeading} from '../public/fleet-craft-instruments.js'
+import {craftInfo,craftTune} from '../public/fleet-craft-physics.js'
 import {craftSpecs,craftPanes,seatPose,traceGlass,traceCar,nearestCar,repairCost} from '../public/rules.js'
-import {parkedCraft,navigate,acquire,touchdown,dentCraft} from '../public/flight.js'
+import {parkedCraft,navigate,acquire,touchdown,dentCraft,canRollJet} from '../public/flight.js'
 import {makeCar,warmCar} from '../public/cars.js'
 import {delta,unpack,wireNumber} from '../public/sync.js'
 import {water,airBounds} from '../public/map.js'
@@ -677,4 +683,437 @@ test('stationary magnetic cushion permits service and normal F exit, never at al
   for(let j=0;j<24;j++)w.step(1/30)
   w.act(p.id,'enter')
   assert.equal(p.vehicle,v.id)
+})
+
+test('a damaged pressure dome automatically surfaces at reduced thrust until repaired',()=>{
+  const v=fresh('sub',{y:river.y-8})
+  const descend={crouch:true,z:1,sprint:true}
+  v.broken=1
+  pilot(v,descend,160)
+  assert.equal(v.y,river.y)
+  assert.ok(v.speed>0&&v.speed<=craftSpecs.sub.speed*.3)
+  assert.equal(v.broken,1)
+  v.broken=0
+  pilot(v,descend,60)
+  assert.ok(v.y<river.y-5&&v.speed>craftSpecs.sub.speed*.7)
+  const reverse=fresh('sub',{y:river.y-8})
+  pilot(reverse,{z:-1},60)
+  assert.equal(reverse.speed,-5)
+  reverse.broken=1
+  pilot(reverse,{z:-1,crouch:true},120)
+  assert.equal(reverse.speed,-1.5)
+  assert.equal(reverse.y,river.y)
+})
+
+test('yacht route from saloon to bow and stern follows the actual teak and clears the front panes',()=>{
+  const v=fresh('yacht',{x:0,y:0,z:0})
+  v.seats[2]='guest'
+  const m=makeCar(v.kind)
+  m.userData.update(v,1,1/30,0,0)
+  m.updateMatrixWorld(true)
+  const solids=m.children.filter(mesh=>mesh.visible)
+  function walk(command,ticks){
+    for(let i=0;i<ticks;i++){
+      v.deck=stepDeck(v,()=>command,1/30)
+      const [x,y,z]=deckPose(v,2)
+      const soles=new T.Vector3(x,y+.082,z)
+      const up=new T.Raycaster(soles,new T.Vector3(0,1,0),0,1.756)
+      const down=new T.Raycaster(soles,new T.Vector3(0,-1,0),0,.224)
+      assert.equal(up.intersectObjects(solids).length,0,'obstruction at '+soles.toArray())
+      assert.ok(down.intersectObjects(solids).length,'missing deck at '+soles.toArray())
+    }
+    return deckPose(v,2)
+  }
+  const besideDoor=walk({z:1},40)
+  assert.ok(besideDoor[2]>3&&besideDoor[2]<3.05&&besideDoor[5]===0)
+  assert.ok(Math.abs(walk({x:-1},11)[0])<.03)
+  const bow=walk({z:1},88)
+  assert.ok(bow[2]===7.94&&bow[1]>1.91)
+  walk({z:-1},80)
+  walk({x:1},11)
+  const platform=walk({z:-1},170)
+  assert.ok(platform[2]===-8.264&&platform[1]<.64)
+  m.userData.dispose()
+})
+
+test('low cockpit screens are legible across the active display from the reclined eye point',t=>{
+  const doc=globalThis.document
+  t.after(()=>{if(doc===undefined)delete globalThis.document;else globalThis.document=doc})
+  const ctx={save(){},restore(){},rotate(){},fillRect(){},translate(){},strokeRect(){},
+    beginPath(){},arc(){},clip(){},fill(){},moveTo(){},lineTo(){},fillText(){}}
+  globalThis.document={createElement:()=>({getContext:()=>ctx})}
+  for(const kind of ['skycar','catamaran']){
+    const m=makeCar(kind),v=fresh(kind,{yaw:0})
+    m.userData.update(v,1,1/30,0,0)
+    m.updateMatrixWorld(true)
+    const display=m.getObjectByName('navigationDisplay')
+    const {seatX:x,seatY:y,seatZ:z}=craftSpecs[kind]
+    const camera=new T.PerspectiveCamera(60,16/9,.01,10)
+    const me={vehicle:'v',kind,seat:0,hp:100}
+    const input={settings:{firstPerson:true},pitch:-.105,yaw:0}
+    followCamera(camera)(seatPose(v,0),me,input,new Map(),1/60,new Map([['v',v]]))
+    camera.position.sub(v)
+    camera.updateMatrixWorld(true)
+    const visible=m.children.filter(mesh=>mesh.visible)
+    function first(eye,target){
+      const sight=new T.Raycaster(eye,target.clone().sub(eye).normalize(),0,eye.distanceTo(target)+.003)
+      return sight.intersectObjects(visible)[0]
+    }
+    for(const eye of [new T.Vector3(-x,y+.905,z-.025),camera.position]){
+      for(const u of [-.45,-.225,0,.225,.45])for(const w of [-.45,0,.45]){
+        const target=display.localToWorld(new T.Vector3(u,w,0))
+        assert.equal(first(eye,target)?.object.name,'navigationDisplay',kind+' instrument obscured at '+[u,w])
+      }
+    }
+    for(const side of [-1,1]){
+      const grip=new T.Vector3(...seatedGrip(lowSeat(kind),side,0)).add(new T.Vector3(-x,y,z))
+      const contact=first(camera.position,grip)
+      assert.equal(contact?.object.name,'coachwork')
+      assert.ok(contact.point.distanceTo(grip)<.06,kind+' grip does not reach handle')
+      const screen=grip.project(camera)
+      assert.ok(Math.abs(screen.x)<1&&screen.y>-1&&screen.y<-.55,kind+' grip out of view')
+    }
+    m.userData.dispose()
+  }
+})
+
+test('road wheels, splitter, diffuser and extended wing tips touch the ground independently',()=>{
+  const car=fresh('skycar',{yaw:0}),m=makeCar('skycar')
+  for(const deploy of [0,1]){
+    m.userData.update({...car,deploy},1,1/30,0,0)
+    const wheels=m.children.filter(n=>n.name==='roadWheel')
+    const doors=m.children.filter(n=>n.name==='wheelDoor')
+    assert.equal(wheels.length,4)
+    assert.equal(doors.length,4)
+    assert.ok(wheels.every(n=>n.visible===!deploy))
+    assert.ok(doors.every(n=>n.visible===!!deploy))
+    const contact=touchdown({...car,deploy},1)
+    assert.equal(contact.part,'gear')
+    assert.equal(contact.damage,0)
+    assert.ok(wheels.some(w=>Math.hypot(w.position.x+car.x-contact.x,w.position.z+car.z-contact.z)<.001))
+    for(const pitch of [-.24,.26]){
+      const hit=touchdown({...car,deploy,pitch},1)
+      assert.equal(hit.part,'belly')
+      assert.ok(hit.damage>0&&Math.sign(hit.z-car.z)===-Math.sign(pitch))
+    }
+    for(const bank of [-.6,.6]){
+      const hit=touchdown({...car,deploy,bank},1)
+      assert.equal(hit.part,deploy?'wing':'gear')
+      assert.equal(Math.sign(hit.x-car.x),-Math.sign(bank))
+      assert.ok(deploy?hit.damage>0:hit.damage===0)
+    }
+  }
+  m.userData.dispose()
+})
+
+for(const kind of Object.keys(craftSpecs)){
+  test(kind+' · six real liveries, pearl, matte and tint are local to each hull',()=>{
+    const model=makeCar(kind),other=makeCar(kind)
+    const body=model.getObjectByName('coachwork'),glass=model.getObjectByName('glass')
+    const paint=body.material,pane=glass?.material
+    const panels=model.children.filter(m=>m.material===paint&&m.name!=='rotorWash')
+    const v=fresh(kind)
+    const update=(style,kit)=>model.userData.update({...v,style,kit},1,1/30,0)
+    const swatches=new Set()
+    const slots=body.geometry.attributes.uv.array
+    let enamel=0
+    for(let j=0;j<slots.length;j+=2)if(slots[j]>=26&&slots[j]<51)enamel++
+    assert.ok(enamel>=120,kind+' has too little enamel for its livery')
+    assert.equal(!!glass,craftPanes(kind).length>0)
+    for(let style=0;style<6;style++){
+      update(style,0)
+      const map=body.material.map
+      swatches.add(map.image.data.slice(4,7).join())
+      update(style,1)
+      const pearl=body.material
+      update(style,2|128)
+      assert.equal(body.material.map,map)
+      assert.ok(body.material.shininess<pearl.shininess&&body.material.reflectivity<pearl.reflectivity)
+      for(const m of panels)assert.equal(m.material,body.material,m.name)
+      assert.equal(other.getObjectByName('coachwork').material,paint)
+      if(glass){
+        assert.ok(glass.material.opacity>pane.opacity)
+        assert.equal(other.getObjectByName('glass').material,pane)
+      }
+    }
+    assert.equal(swatches.size,6)
+    update(0,0)
+    assert.equal(body.material,paint)
+    assert.equal(glass?.material,pane)
+    model.userData.dispose()
+    other.userData.dispose()
+  })
+
+  test(kind+' · workshop levels and upgrades change measured thrust, speed and retardation',()=>{
+    const site=kind==='boat'?{x:river.x,z:-700,y:river.y,yaw:0}:{}
+    const stock=fresh(kind,site),boosted=fresh(kind,site)
+    const base=craftTune(stock)
+    assert.equal(base.speed,craftSpecs[kind].speed)
+    assert.equal(craftTune({kind,mod:9,kit:128}),base)
+    for(const mod of [0,1,2])for(const kit of [0,2048,8192,2048|8192]){
+      const t=craftTune({kind,mod,kit})
+      assert.equal(t.speed,base.speed*(1+.04*mod)*(kit&2048?1.025:1))
+      assert.equal(t.drive,base.drive*(1+.07*mod)*(kit&2048?1.055:1))
+      assert.ok(Math.abs(t.brake-base.brake*(1+.06*mod)*(kit&8192?1.067:1))<1e-10)
+      assert.equal(t.yawRate,base.yawRate*(1+.03*mod))
+      assert.equal(t.climb,base.climb)
+      assert.ok(Object.isFrozen(t))
+    }
+    Object.assign(boosted,{mod:2,kit:2048|8192,style:2})
+    assert.notEqual(craftInfo(kind),craftInfo(kind,boosted))
+    if(kind==='skycar'||kind==='vtol')stock.mode=boosted.mode=1
+    for(const body of [stock,boosted])pilot(body,power,15)
+    assert.ok(boosted.speed>stock.speed*1.2)
+    for(const body of [stock,boosted]){
+      pilot(body,power,225)
+      assert.ok(Math.abs(body.speed-craftTune(body).speed)<.001)
+      body.speed=6
+      pilot(body,{},4)
+    }
+    assert.ok(boosted.speed<stock.speed)
+    const {_:privateData,...state}=boosted
+    const replay=JSON.parse(JSON.stringify(state,wireNumber))
+    assert.equal(craftTune(replay),craftTune(boosted))
+    pilot(boosted,{x:.32,z:.7},1)
+    pilot(replay,{x:.32,z:.7},1)
+    assert.ok(Math.abs(replay.speed-boosted.speed)<.001&&Math.abs(replay.spin-boosted.spin)<.003)
+  })
+}
+test('helmeted driver and milk frog crowns clear the roof across all 41 seats',()=>{
+  const open=new Set(['boat','hoverbike','jetpack','maglev','jetski'])
+  const up=new T.Vector3(0,1,0),point=new T.Vector3()
+  for(const frog of [false,true]){
+    const actor=frog?makeFrog('driver',0,'pilot'):person({id:'p'})
+    let count=0
+    for(const [kind,spec] of Object.entries(craftSpecs)){
+      const craft={kind,x:0,y:0,z:0,yaw:0}
+      const model=makeCar(kind)
+      model.updateMatrixWorld(true)
+      const visible=model.children.filter(m=>m.visible)
+      for(let seat=0;seat<spec.seats;seat++){
+        const state={id:'p',hp:100,helmet:50,speed:12,vehicle:'v',action:'drive',kind,seat,
+          age:1,weapon:0,yaw:0,pitch:0,...(frog?{role:'driver',job:'pilot'}:{})}
+        actor.userData.update(state,1,1/30,1)
+        actor.updateMatrixWorld(true)
+        const top=new T.Vector3(0,-1,0)
+        actor.traverseVisible(mesh=>{
+          if(!mesh.isMesh)return
+          for(let j=0;j<mesh.geometry.attributes.position.count;j++){
+            mesh.getVertexPosition(j,point).applyMatrix4(mesh.matrixWorld)
+            if(point.y>top.y)top.copy(point)
+          }
+        })
+        assert.ok(top.y>.9,kind+' missing occupant')
+        top.add(seatPose(craft,seat))
+        const ray=new T.Raycaster(top.clone().addScaledVector(up,-.28),up,0,2)
+        const hit=ray.intersectObjects(visible)[0]
+        const key=kind+' seat '+seat+(frog?' frog':' helmet')
+        if(open.has(kind))assert.equal(hit,undefined,key)
+        else assert.ok(hit&&hit.point.y-top.y>.06,key+' roof at '+hit?.point.y+' head at '+top.y)
+        count++
+      }
+      model.userData.dispose()
+    }
+    actor.userData.dispose?.()
+    assert.equal(count,41)
+  }
+})
+
+test('all nine shared craft accelerate with the occupied payload and the five aircraft also lose climb rate',()=>{
+  let craft=0,aircraft=0
+  for(const [kind,spec] of Object.entries(craftSpecs)){
+    if(spec.seats<2)continue
+    craft++
+    const wet=spec.marine||kind==='boat'
+    const site=kind==='boat'?{x:river.x,z:-700,y:river.y,yaw:0}:{}
+    const solo=fresh(kind,site),full=fresh(kind,site)
+    full.seats=full.seats.map((_,index)=>'p'+index)
+    solo.seats[0]=full.seats[0]
+    const ratio=spec.mass/(spec.mass+75*(spec.seats-1))
+    const input={z:1,sprint:true,jump:!wet}
+    if(kind==='skycar')solo.mode=full.mode=1
+    for(const v of [solo,full])pilot(v,input,30)
+    assert.ok(Math.abs(full.speed/solo.speed-ratio)<.00001,kind+' acceleration')
+    if(!wet){
+      aircraft++
+      for(const v of [solo,full])pilot(v,input,135)
+      assert.ok(full.vy>0&&full.y<solo.y,kind+' lift')
+      assert.ok(Math.abs(full.vy/solo.vy-ratio)<.00001,kind+' sustained climb')
+    }
+    const {_:priv,...data}=full
+    const peer=JSON.parse(JSON.stringify(data,wireNumber))
+    for(const v of [full,peer])pilot(v,input,1)
+    assert.ok(Math.abs(peer.speed-full.speed)<.002&&Math.abs(peer.vy-full.vy)<.004,kind+' replicated mass')
+  }
+  assert.equal(craft,9)
+  assert.equal(aircraft,5)
+})
+
+test('jet speed changes lift continuously and high angle stalls while a level entry at the same speed climbs',()=>{
+  const aircraft=(speed,vy=0)=>Object.assign(fresh('jet',{y:130,yaw:0}),{grounded:false,speed,vy})
+  const speeds=[12,14,15,17,18]
+  let last=-100
+  for(const speed of speeds){
+    const v=aircraft(speed)
+    pilot(v,{z:speed/craftSpecs.jet.speed,jump:true,sprint:true},40)
+    assert.ok(v.vy>last)
+    assert.equal(v.stall,speed===12)
+    assert.equal(v.vy>0,speed>12)
+    last=v.vy
+  }
+  const steep=aircraft(14,16)
+  pilot(steep,{jump:true},1)
+  assert.ok(steep.stall&&steep.vy<16)
+  pilot(steep,power,20)
+  assert.ok(!steep.stall&&steep.vy>16)
+})
+
+test('jetski rider rises to brace at speed and tucks on the inside with feet and both hands planted',()=>{
+  const rider=person({id:'p'})
+  for(const [speed,steer,height] of [[0,0,0],[14,0,.0249],[28,0,.0499],[28,-1,.0125],[28,1,.0125]]){
+    const s={id:'p',hp:100,age:1,vehicle:'v',seat:0,kind:'jetski',speed,steer,action:'ride',weapon:0}
+    const pose=lowerStance(s,{},0,[{d:-1},{d:1}])
+    assert.ok(Math.abs(pose.hip.y-.34-height)<.0002)
+    if(speed>=28)assert.ok(saddle(s).lean+(standing(s)*.182)>.42)
+    rider.userData.update(s,0,1/30)
+    rider.updateMatrixWorld(true)
+    const frog=frogPose(s),hits=humanVolumes(s,false)
+    for(const d of [-1,1]){
+      const side=d<0?'left':'right'
+      const grip=new T.Vector3(...riderGrip(s,d))
+      const fist=rider.getObjectByName(side+'Fist').getWorldPosition(new T.Vector3())
+      const frogHand=new T.Vector3(...torsoPoint(frog,frog.sides.find(q=>q.side===d).palm))
+      const foot=rider.getObjectByName(side+'Foot').getWorldPosition(new T.Vector3())
+      const [x,y,z]=saddle(s).foot
+      assert.ok(fist.distanceTo(grip)<.00001&&frogHand.distanceTo(grip)<.00001)
+      assert.ok(foot.distanceTo(new T.Vector3(x*d,y+.089,z-.05))<.00001)
+      assert.ok(hits.some(h=>h.part==='arm'&&fist.distanceTo(h)<.00001))
+    }
+  }
+  rider.userData.dispose?.()
+})
+
+test('jetski rider can swim back and reboard the same coasting scooter after leaving at speed',()=>{
+  for(const speed of [0,4,12,27]){
+    const w=new World(),p=w.add('p','水上測試'),v=fresh('jetski')
+    v.id='c986'
+    w.craft.push(v)
+    w.board(p,v,0)
+    for(let j=0;j<26;j++)w.step(1/30)
+    v.speed=speed
+    w.act(p.id,'rescue')
+    assert.ok(p.swimming&&!p.vehicle&&v.seats[0]===null)
+    for(let j=0;j<450&&p.swimming;j++){
+      const x=v.x-p.x,z=v.z-p.z,length=Math.hypot(x,z)
+      w.input(p.id,{x:x/length,z:z/length,sprint:true,yaw:Math.atan2(x,z)})
+      w.step(1/30)
+      if(j>=16&&length<3)w.act(p.id,'enter')
+    }
+    assert.ok(!p.swimming&&p.hp===100&&p.vehicle===v.id)
+    assert.deepEqual(v.seats,[p.id])
+  }
+})
+
+test('fighter rolls both ways over the server input path with seat, cockpit eye and altitude coupled',()=>{
+  for(const x of [-1,1]){
+    const w=new World(),p=w.add('r','飛隼'),v=w.craft.find(q=>q.kind==='jet')
+    Object.assign(v,{x:300,y:90,z:-940,yaw:0,speed:50,grounded:false,gear:0})
+    w.board(p,v,0)
+    let arc=0
+    for(let j=0;j<54;j++){
+      const prior=v.bank
+      w.input(p.id,{x,sprint:true})
+      w.step(1/30)
+      const change=v.bank-prior
+      arc+=Math.atan2(Math.sin(change),Math.cos(change))
+      assert.equal(v.yaw,0)
+      const seat=seatPose(v,0)
+      for(const field of ['x','y','z'])assert.equal(p[field],seat[field])
+      if(j===26){
+        assert.ok(Math.abs(v.bank)>3.13)
+        const cam=new T.PerspectiveCamera(60,16/9,.01,10)
+        followCamera(cam)(seat,p,{yaw:0,pitch:-.105,settings:{firstPerson:true}},new Map(),1/60,new Map([[v.id,v]]))
+        const up=new T.Vector3(0,1,0).applyQuaternion(cam.quaternion)
+        assert.ok(up.y<-.98&&cam.position.y<seat.y-1)
+        const {_:privateState,...pose}=v
+        const peer=JSON.parse(JSON.stringify(pose,wireNumber))
+        pilot(peer,{x,sprint:true},1)
+        assert.ok(Math.abs(peer.bank)<Math.PI&&Math.sign(peer.bank)===-x)
+      }
+    }
+    assert.ok(arc*x>Math.PI*2&&arc*x<6.32)
+    assert.ok(v.y<88&&v.y>82)
+    assert.ok(Math.abs(v.bank)<.02)
+    pilot(v,{},55)
+    assert.equal(v.bank,0)
+  }
+})
+
+test('fighter roll limits preserve low-altitude steering, recovery and the remote inverted horizon',()=>{
+  const v=Object.assign(fresh('jet',{y:90,yaw:0}),{speed:50,grounded:false,gear:0,bank:Math.PI-.08})
+  assert.ok(canRollJet(v))
+  for(const blocked of [{kind:'stealth'},{speed:24},{y:12},{grounded:true},{stall:true},{assist:0},{returning:true}]){
+    assert.equal(canRollJet({...v,...blocked}),false)
+  }
+  const remote=poseTrack(),craft=new Map([[v.id,v]])
+  remote(craft,0,{received:0,tick:0})
+  v.bank=-Math.PI+.08
+  const pose=remote(craft,.1,{received:1000/15,tick:2}).get(v.id)
+  assert.ok(Math.abs(Math.abs(pose.bank)-Math.PI)<1e-6)
+  for(const test of [{y:9},{speed:23},{throttle:1}]){
+    const low={...v,bank:0,...test}
+    pilot(low,{x:1,z:test.throttle||0,sprint:true},22)
+    assert.ok(Math.abs(low.bank)<.65&&Math.abs(low.yaw)>.25)
+  }
+  pilot(v,{x:1,sprint:true},5)
+  pilot(v,{},60)
+  assert.equal(v.bank,0)
+})
+
+test('rotor pressure rings follow the actual hubs and the tilted ducts lose vertical wash in cruise',()=>{
+  for(const kind of ['heli','tandem','vtol','gunship']){
+    const model=makeCar(kind)
+    const v={...fresh(kind),x:river.x,z:-700,y:river.y+2,rpm:.91,pitch:.21,bank:-.32}
+    model.userData.update(v,1,1/30,1)
+    model.updateMatrixWorld(true)
+    const hubs=model.children.filter(m=>['mainRotor','aftRotor','liftFan'].includes(m.name))
+    const rings=model.children.filter(m=>m.name==='rotorWash')
+    assert.equal(rings.length,kind==='tandem'||kind==='vtol'?2:1)
+    assert.equal(rings.length,hubs.length)
+    for(const [j,ring] of rings.entries()){
+      assert.ok(ring.visible)
+      assert.equal(ring.geometry,rings[0].geometry)
+      const local=ring.getWorldPosition(new T.Vector3())
+      const hub=hubs[j].position
+      assert.ok(local.distanceTo(new T.Vector3(hub.x,-1.964,hub.z))<1e-5)
+    }
+    const material=rings[0].material
+    model.userData.update({...v,x:300,z:-940,y:2},1,1/30,1)
+    assert.notEqual(rings[0].material,material)
+    if(kind==='vtol'){
+      model.userData.update({...v,deploy:1},2,1/30,1)
+      assert.ok(rings.every(m=>!m.visible))
+    }
+    model.userData.update({...v,y:15},2,1/30,1)
+    assert.ok(rings.every(m=>!m.visible))
+    model.userData.dispose()
+  }
+})
+
+test('twin water jets use pump power and cut out when coasting, even with a visible wake',()=>{
+  const v=fresh('catamaran'),model=makeCar(v.kind)
+  const jets=model.getObjectByName('waterJets')
+  pilot(v,{z:1,sprint:true},54)
+  model.userData.update(v,1,1/30,1)
+  assert.ok(jets.visible&&jets.scale.z>.65)
+  const pos=jets.geometry.attributes.position
+  for(const x of [-1.283,1.283]){
+    let reached=false
+    for(let j=0;j<pos.count;j++)if(Math.abs(pos.getX(j)-x)<.08&&pos.getZ(j)<-1.8)reached=true
+    assert.ok(reached)
+  }
+  pilot(v,{},18)
+  model.userData.update(v,2,1/30,1)
+  assert.ok(!jets.visible&&model.getObjectByName('wake').visible&&v.speed>10)
+  model.userData.dispose()
 })

@@ -2,6 +2,7 @@
 // closures: every actuator must be recoverable from an acknowledged snapshot.
 import { ground, water } from './map.js'
 import { newCraft } from './fleet-craft-data.js'
+import { craftSpecs } from './rules.js'
 
 const {sin,cos,atan2,hypot,abs,min,max,exp,PI}=Math
 const clamp=(v,a=0,b=1)=>min(b,max(a,v))
@@ -31,6 +32,37 @@ const trim={
   catamaran:[15.3,5.8,17,1.39,0,0,.105,.182],
   sub:[4.4,3.4,6.2,.96,3.8,5.1,.084,.091]
 }
+// The workshop's three levels and two independent performance options
+// produce only twelve sets per model. Reuse those immutable values during
+// substeps and reconciliation. Hover height, landing limits and stall
+// thresholds stay tied to geometry and wing loading.
+const tunes=new Map()
+export function craftTune(v){
+  const {kind,mod,kit}=v
+  if(!Object.hasOwn(craftSpecs,kind))return null
+  let options=tunes.get(kind)
+  if(!options)tunes.set(kind,options=[])
+  const level=mod===1||mod===2?mod:0,engine=kit&2048,retarder=kit&8192
+  const slot=level+(engine?3:0)+(retarder?6:0)
+  if(!options[slot]){
+    const [drive,coast,brake,yawRate,climb,thrust,roll,slip]=trim[kind]??initialTrim[kind]
+    const brakes=(1+.06*level)*(retarder?1.067:1)
+    options[slot]=Object.freeze({
+      speed:craftSpecs[kind].speed*(1+.04*level)*(engine?1.025:1),
+      drive:drive*(1+.07*level)*(engine?1.055:1),
+      coast:coast*brakes,brake:brake*brakes,yawRate:yawRate*(1+.03*level),
+      climb,thrust,roll,slip
+    })
+  }
+  return options[slot]
+}
+// Published mass includes the driver. Only occupied passenger slots and
+// cargo are additional payload, including a passenger walking on the deck.
+export function craftLoadRatio(v,s){
+  let extra=v.kind==='tandem'?3600*(v.load||0):0
+  if(v.seats)for(let j=1;j<v.seats.length;j++)if(v.seats[j])extra+=75
+  return extra?s.mass/(s.mass+extra):1
+}
 const wingLoad={stealth:20,bizjet:25}
 const control=(key)=>key?1:0
 export const seaFloor=v=>{
@@ -42,7 +74,8 @@ export const seaFloor=v=>{
 function sail(v,s,h,vertical,power,pace,load,ascent,thrust){
   if(v.kind==='sub'){
     // Zero command holds depth and vents on pilot loss.
-    const desired=power?vertical*ascent:ascent*.58
+    const cracked=(v.broken&1)!==0
+    const desired=cracked?ascent*.77:power?vertical*ascent:ascent*.58
     v.vy=slew(v.vy,desired,thrust*h)
     v.pitch=damp(v.pitch,.23*v.vy/ascent,4,h)
     return
@@ -72,15 +105,14 @@ export function marineHeight(v,h,onImpact){
 
 export function fleetControls(v,input,h){
   const kind=v.kind,s=newCraft[kind],i=input??idle
-  const [drive,coast,brake,yawRate,climb,thrust,roll,slip]=trim[kind]
+  const {speed:limit,drive,coast,brake,yawRate,climb,thrust,roll,slip}=craftTune(v)
   const jet=s.runway,grounded=v.grounded,car=kind==='skycar',pack=kind==='jetpack'
   const hover=kind==='maglev',rotor=kind==='tandem'||kind==='gunship'
   const plane=kind==='vtol',sub=kind==='sub',yacht=kind==='yacht'
   const mode=v.mode?1:0,prior=v.speed
   const vertical=control(i.jump)-control(i.crouch)
   const throttle=clamp(i.z||0,-1,1),turn=clamp(-(i.x||0),-1,1)
-  const occ=v.seats?.reduce((n,id,j)=>n+(id&&j?1:0),0)??0
-  const mass=s.mass/(s.mass+occ*75+(kind==='tandem'?3600*(v.load||0):0))
+  const mass=craftLoadRatio(v,s)
   if(plane||car||kind==='bizjet'||kind==='tandem'){
     // Passenger doors and the tail ramp interlock above walking speed.
     const target=car?(!grounded?1:mode):plane?mode:grounded&&abs(v.speed)<.6?mode:0
@@ -92,9 +124,10 @@ export function fleetControls(v,input,h){
     v.energy=clamp((v.energy??1)+h*(grounded&&!i.jump?.21:-use))
   }
   const empty=pack&&v.energy<=0
-  const cap=s.speed*(plane?.51+.49*transition:car?.78+.22*wing:1)
+  const emergency=sub&&(v.broken&1)
+  const cap=limit*(emergency?.3:plane?.51+.49*transition:car?.78+.22*wing:1)
   const target=empty?0:throttle>0?cap*throttle*(i.sprint?1:.8):
-    throttle*(jet&&!grounded?0:jet?4:sub?5:s.marine?4:car?9:10)
+    throttle*(jet&&!grounded?0:jet?4:emergency?1.5:sub?5:s.marine?4:car?9:10)
   // Space is also the climb command. Only surface vehicles use it as a brake.
   const stop=i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast
@@ -106,10 +139,11 @@ export function fleetControls(v,input,h){
     if((v.x-river.x)*sin(v.yaw)>.1)thrustLimit=clamp((edge-.2)/6,.12,1)
   }
   v.speed=slew(prior,stop?0:target*thrustLimit,acceleration*h)
-  const pace=clamp(abs(v.speed)/s.speed)
+  const pace=clamp(abs(v.speed)/limit)
   const load=clamp((v.speed-prior)/(drive*h),-1,1)
   const rate=rotor?1.12:jet?.91:2.35
-  v.rpm=slew(v.rpm,input&& !empty?(rotor?.91:.44)+(rotor?.09:.56)*max(pace,abs(throttle)*.78):0,h*rate)
+  const demand=kind==='catamaran'?abs(throttle):max(pace,abs(throttle)*.78)
+  v.rpm=slew(v.rpm,input&&!empty?(rotor?.91:.44)+(rotor?.09:.56)*demand:0,h*rate)
   const strafe=(rotor||pack)&&i.jump&&i.crouch
   const road=car&&wing<.96&&grounded
   const wheelSteer=(jet&&grounded||road)
@@ -133,13 +167,14 @@ export function fleetControls(v,input,h){
     const height=max(0,v.y-floor)
     let lift=vertical*climb
     if(jet){
-      const airflow=v.speed/wingLoad[kind]
+      // At the same speed a heavier plane has less lift per unit mass.
+      const airflow=v.speed*Math.sqrt(mass)/wingLoad[kind]
       const angle=atan2(max(0,v.vy),max(.1,v.speed))
       v.stall=!grounded&&(airflow<.66||(angle>.64&&airflow<.94))
       // Use lift and angle of attack instead of a single climb threshold.
       const flying=clamp((airflow*airflow-.51)/.49)
       if(grounded&&airflow<1)lift=0
-      else lift=(lift+8)*flying-8-(v.stall?4:0)
+      else lift=(lift*mass+8)*flying-8-(v.stall?4:0)
     }else if(plane){
       const fan=cos(transition*PI*.5),airflow=clamp(v.speed/22)
       const supported=clamp(fan+airflow*airflow*transition)
@@ -147,7 +182,7 @@ export function fleetControls(v,input,h){
       lift=lift*supported-8*(1-supported)
     }else if(rotor){
       lift*=clamp(v.rpm*1.76)*mass*(1+.15*clamp(1-height/2.8))
-    }else if(car&&grounded&&wing<.99)lift=0
+    }else if(car)lift=grounded&&wing<.99?0:lift*mass
     if(!input)lift=-4.5
     if(hover){
       const gap=input&&(!i.crouch||abs(v.speed)>1)?.25+.14*pace:0
@@ -171,10 +206,11 @@ const thrustTypes={
 }
 // Unloaded command limits. At speed the effective turn rate is reduced,
 // and additional passengers, payload and contact friction affect acceleration.
-export function craftInfo(k){
-  const p=trim[k]??initialTrim[k]
+export function craftInfo(k,v){
+  const p=craftTune({kind:k,mod:v?.mod,kit:v?.kit})
   if(!p)return ''
-  const [drive,coast,brake,rate,climb]=p
+  const {yawRate:rate,climb}=p
+  const [drive,coast,brake]=[p.drive,p.coast,p.brake].map(n=>Math.round(n*100)/100)
   const sea=k==='boat'||newCraft[k]?.marine
   const turn=sea?'舵轉':k==='maglev'?'轉向':'偏航'
   const lift=climb?' · '+(k==='sub'?'潛升':'升降')+climb+' m/s':''

@@ -655,6 +655,137 @@
     "gaps": []
   },
   {
+    "name": "低座艙複測",
+    "peak": {
+      "index": 981,
+      "priorCPUms": 3.4,
+      "currentCPUms": 3.7,
+      "outsideFrameMs": 17
+    },
+    "source": "lower/after-road-1-58c086.json",
+    "bundle": "7ad9dab5b5e53c76c604331eb05ccfaeeec4815c2191bc532db6d266e975f5bc",
+    "people": 1,
+    "run": 1,
+    "recorded": "2026-12-27T07:31:17.191Z",
+    "fps": 60.003,
+    "low1": 58.617,
+    "low01": 53.908,
+    "frameMs": {
+      "n": 1442,
+      "mean": 16.666,
+      "median": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 20.2
+    },
+    "over33": 0,
+    "over33_3": 0,
+    "over50": 0,
+    "over100": 0,
+    "frameCPUms": {
+      "n": 1442,
+      "mean": 2.813,
+      "median": 2.7,
+      "p95": 4.2,
+      "p99": 5.1,
+      "max": 10.9
+    },
+    "renderMs": {
+      "n": 1442,
+      "mean": 2.693,
+      "median": 2.6,
+      "p95": 4,
+      "p99": 5,
+      "max": 8.3
+    },
+    "predictMs": {
+      "n": 1442,
+      "mean": 0.106,
+      "median": 0.1,
+      "p95": 0.2,
+      "p99": 0.3,
+      "max": 1.5
+    },
+    "geometries": 229,
+    "textures": 51,
+    "draws": 115,
+    "triangles": 161492,
+    "peakHeapMiB": 288.828,
+    "loadMs": 858.4,
+    "assetsMs": 1970.9,
+    "joinMs": 1161.9,
+    "createMs": 205.9,
+    "travelM": 1364.672,
+    "peakSpeed": 60,
+    "physicsHz": 30.006,
+    "intervalMs": {
+      "n": 721,
+      "mean": 33.326,
+      "median": 31.302,
+      "p95": 46.476,
+      "p99": 47.06,
+      "max": 47.605
+    },
+    "stepMs": {
+      "n": 722,
+      "mean": 1.138,
+      "median": 1.033,
+      "p95": 1.876,
+      "p99": 2.576,
+      "max": 8.506
+    },
+    "serverCores": 0.079,
+    "serverRSSMiB": 147.48,
+    "down": 29.1,
+    "up": 4.743,
+    "ping": {
+      "n": 13,
+      "mean": 1.046,
+      "median": 0.7,
+      "p95": 3.3,
+      "p99": 3.3,
+      "max": 3.3
+    },
+    "ackN": 669,
+    "ack50": 32.9,
+    "ack95": 49.6,
+    "firstMovementMs": 18,
+    "firstMovementZ": -766.9969137227604,
+    "snapshotMs": {
+      "n": 1442,
+      "mean": 17.08,
+      "median": 14.3,
+      "p95": 36.7,
+      "p99": 38.1,
+      "max": 40.7
+    },
+    "residualM": {
+      "n": 1440,
+      "mean": 0.003,
+      "median": 0.001,
+      "p95": 0.013,
+      "p99": 0.021,
+      "max": 0.05
+    },
+    "predictedGapM": {
+      "n": 1442,
+      "mean": 1.418,
+      "median": 1.349,
+      "p95": 2.404,
+      "p99": 2.462,
+      "max": 2.674
+    },
+    "displayGapM": {
+      "n": 1442,
+      "mean": 0,
+      "median": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0
+    },
+    "gaps": []
+  },
+  {
     "name": "改版初測",
     "peak": {
       "index": 1219,
@@ -1411,6 +1542,137 @@
     "gaps": []
   },
   {
+    "name": "低座艙複測",
+    "peak": {
+      "index": 454,
+      "priorCPUms": 2.8,
+      "currentCPUms": 2.8,
+      "outsideFrameMs": 14.6
+    },
+    "source": "lower/after-road-2-9a612e.json",
+    "bundle": "7ad9dab5b5e53c76c604331eb05ccfaeeec4815c2191bc532db6d266e975f5bc",
+    "people": 1,
+    "run": 2,
+    "recorded": "2026-12-27T07:31:43.921Z",
+    "fps": 60.002,
+    "low1": 59.195,
+    "low01": 58.14,
+    "frameMs": {
+      "n": 1442,
+      "mean": 16.666,
+      "median": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 17.4
+    },
+    "over33": 0,
+    "over33_3": 0,
+    "over50": 0,
+    "over100": 0,
+    "frameCPUms": {
+      "n": 1442,
+      "mean": 2.717,
+      "median": 2.6,
+      "p95": 4,
+      "p99": 4.6,
+      "max": 14.5
+    },
+    "renderMs": {
+      "n": 1442,
+      "mean": 2.605,
+      "median": 2.5,
+      "p95": 3.9,
+      "p99": 4.4,
+      "max": 14.4
+    },
+    "predictMs": {
+      "n": 1442,
+      "mean": 0.1,
+      "median": 0.1,
+      "p95": 0.2,
+      "p99": 0.3,
+      "max": 0.5
+    },
+    "geometries": 231,
+    "textures": 51,
+    "draws": 114,
+    "triangles": 161492,
+    "peakHeapMiB": 297.821,
+    "loadMs": 865.6,
+    "assetsMs": 2003.9,
+    "joinMs": 1152.4,
+    "createMs": 204.2,
+    "travelM": 1368.672,
+    "peakSpeed": 60,
+    "physicsHz": 30.035,
+    "intervalMs": {
+      "n": 721,
+      "mean": 33.321,
+      "median": 31.299,
+      "p95": 46.648,
+      "p99": 47.342,
+      "max": 48.021
+    },
+    "stepMs": {
+      "n": 722,
+      "mean": 1.068,
+      "median": 1,
+      "p95": 1.635,
+      "p99": 1.945,
+      "max": 3.447
+    },
+    "serverCores": 0.086,
+    "serverRSSMiB": 152.977,
+    "down": 29.147,
+    "up": 4.754,
+    "ping": {
+      "n": 13,
+      "mean": 2.131,
+      "median": 0.8,
+      "p95": 10,
+      "p99": 10,
+      "max": 10
+    },
+    "ackN": 663,
+    "ack50": 32.8,
+    "ack95": 49.9,
+    "firstMovementMs": 21.6,
+    "firstMovementZ": -766.9958817706827,
+    "snapshotMs": {
+      "n": 1442,
+      "mean": 17.222,
+      "median": 15,
+      "p95": 35.3,
+      "p99": 37,
+      "max": 37.6
+    },
+    "residualM": {
+      "n": 1440,
+      "mean": 0.003,
+      "median": 0.001,
+      "p95": 0.013,
+      "p99": 0.02,
+      "max": 0.054
+    },
+    "predictedGapM": {
+      "n": 1442,
+      "mean": 1.426,
+      "median": 1.288,
+      "p95": 2.324,
+      "p99": 2.371,
+      "max": 2.419
+    },
+    "displayGapM": {
+      "n": 1442,
+      "mean": 0,
+      "median": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0
+    },
+    "gaps": []
+  },
+  {
     "name": "改版初測",
     "peak": {
       "index": 67,
@@ -2155,6 +2417,137 @@
       "p95": 2.31,
       "p99": 2.369,
       "max": 2.411
+    },
+    "displayGapM": {
+      "n": 1442,
+      "mean": 0,
+      "median": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0
+    },
+    "gaps": []
+  },
+  {
+    "name": "低座艙複測",
+    "peak": {
+      "index": 1381,
+      "priorCPUms": 1.6,
+      "currentCPUms": 2.9,
+      "outsideFrameMs": 25.2
+    },
+    "source": "lower/after-road-3-fbbf36.json",
+    "bundle": "7ad9dab5b5e53c76c604331eb05ccfaeeec4815c2191bc532db6d266e975f5bc",
+    "people": 1,
+    "run": 3,
+    "recorded": "2026-12-27T07:32:10.619Z",
+    "fps": 60.003,
+    "low1": 56.861,
+    "low01": 44.743,
+    "frameMs": {
+      "n": 1442,
+      "mean": 16.666,
+      "median": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 26.6
+    },
+    "over33": 0,
+    "over33_3": 0,
+    "over50": 0,
+    "over100": 0,
+    "frameCPUms": {
+      "n": 1442,
+      "mean": 2.443,
+      "median": 2.4,
+      "p95": 3.6,
+      "p99": 4.2,
+      "max": 7.7
+    },
+    "renderMs": {
+      "n": 1442,
+      "mean": 2.334,
+      "median": 2.3,
+      "p95": 3.5,
+      "p99": 4.1,
+      "max": 7.2
+    },
+    "predictMs": {
+      "n": 1442,
+      "mean": 0.097,
+      "median": 0.1,
+      "p95": 0.2,
+      "p99": 0.2,
+      "max": 1.2
+    },
+    "geometries": 231,
+    "textures": 51,
+    "draws": 114,
+    "triangles": 162086,
+    "peakHeapMiB": 379.411,
+    "loadMs": 827.8,
+    "assetsMs": 1971,
+    "joinMs": 1173.7,
+    "createMs": 193,
+    "travelM": 1366.672,
+    "peakSpeed": 60,
+    "physicsHz": 30.017,
+    "intervalMs": {
+      "n": 721,
+      "mean": 33.325,
+      "median": 31.264,
+      "p95": 46.568,
+      "p99": 47.209,
+      "max": 48.02
+    },
+    "stepMs": {
+      "n": 722,
+      "mean": 0.953,
+      "median": 0.879,
+      "p95": 1.454,
+      "p99": 1.846,
+      "max": 2.394
+    },
+    "serverCores": 0.049,
+    "serverRSSMiB": 161.633,
+    "down": 29.132,
+    "up": 4.752,
+    "ping": {
+      "n": 13,
+      "mean": 1.269,
+      "median": 0.7,
+      "p95": 4.5,
+      "p99": 4.5,
+      "max": 4.5
+    },
+    "ackN": 668,
+    "ack50": 32.8,
+    "ack95": 49.3,
+    "firstMovementMs": 21.1,
+    "firstMovementZ": -766.9958652806095,
+    "snapshotMs": {
+      "n": 1442,
+      "mean": 17.412,
+      "median": 14.9,
+      "p95": 34.4,
+      "p99": 35.8,
+      "max": 44.8
+    },
+    "residualM": {
+      "n": 1440,
+      "mean": 0.003,
+      "median": 0.001,
+      "p95": 0.013,
+      "p99": 0.018,
+      "max": 0.054
+    },
+    "predictedGapM": {
+      "n": 1442,
+      "mean": 1.421,
+      "median": 1.217,
+      "p95": 2.243,
+      "p99": 2.309,
+      "max": 2.711
     },
     "displayGapM": {
       "n": 1442,
@@ -3154,6 +3547,151 @@
     "gaps": []
   },
   {
+    "name": "低座艙複測",
+    "peak": {
+      "index": 1376,
+      "priorCPUms": 1.8,
+      "currentCPUms": 2.1,
+      "outsideFrameMs": 19.5
+    },
+    "source": "lower/after-road-1-762e35.json",
+    "bundle": "7ad9dab5b5e53c76c604331eb05ccfaeeec4815c2191bc532db6d266e975f5bc",
+    "people": 4,
+    "run": 1,
+    "recorded": "2026-12-27T07:32:37.184Z",
+    "fps": 60.003,
+    "low1": 57.056,
+    "low01": 49.02,
+    "frameMs": {
+      "n": 1442,
+      "mean": 16.666,
+      "median": 16.7,
+      "p95": 16.8,
+      "p99": 16.9,
+      "max": 21.3
+    },
+    "over33": 0,
+    "over33_3": 0,
+    "over50": 0,
+    "over100": 0,
+    "frameCPUms": {
+      "n": 1442,
+      "mean": 2.715,
+      "median": 2.6,
+      "p95": 4,
+      "p99": 5.1,
+      "max": 13.9
+    },
+    "renderMs": {
+      "n": 1442,
+      "mean": 2.591,
+      "median": 2.4,
+      "p95": 3.9,
+      "p99": 4.9,
+      "max": 13.2
+    },
+    "predictMs": {
+      "n": 1442,
+      "mean": 0.102,
+      "median": 0.1,
+      "p95": 0.2,
+      "p99": 0.6,
+      "max": 1
+    },
+    "geometries": 234,
+    "textures": 52,
+    "draws": 169,
+    "triangles": 215790,
+    "peakHeapMiB": 463.456,
+    "loadMs": 782.2,
+    "assetsMs": 1837.8,
+    "joinMs": 1083.4,
+    "createMs": 174.5,
+    "travelM": 1366.676,
+    "convoy": [
+      {
+        "kind": "nova",
+        "metres": 1208.995
+      },
+      {
+        "kind": "viper",
+        "metres": 1264.337
+      },
+      {
+        "kind": "gt",
+        "metres": 1196.803
+      }
+    ],
+    "peakSpeed": 60,
+    "physicsHz": 30.02,
+    "intervalMs": {
+      "n": 721,
+      "mean": 33.327,
+      "median": 31.202,
+      "p95": 46.681,
+      "p99": 47.373,
+      "max": 48.146
+    },
+    "stepMs": {
+      "n": 722,
+      "mean": 1.119,
+      "median": 1.035,
+      "p95": 1.747,
+      "p99": 2.044,
+      "max": 2.87
+    },
+    "serverCores": 0.077,
+    "serverRSSMiB": 163.094,
+    "down": 33.865,
+    "up": 4.747,
+    "ping": {
+      "n": 13,
+      "mean": 0.869,
+      "median": 0.7,
+      "p95": 2.6,
+      "p99": 2.6,
+      "max": 2.6
+    },
+    "ackN": 669,
+    "ack50": 32.8,
+    "ack95": 49.8,
+    "firstMovementMs": 20.8,
+    "firstMovementZ": -766.9959292184701,
+    "snapshotMs": {
+      "n": 1442,
+      "mean": 17.135,
+      "median": 15.2,
+      "p95": 31.1,
+      "p99": 34.4,
+      "max": 35.3
+    },
+    "residualM": {
+      "n": 1440,
+      "mean": 0.003,
+      "median": 0.001,
+      "p95": 0.012,
+      "p99": 0.018,
+      "max": 0.054
+    },
+    "predictedGapM": {
+      "n": 1442,
+      "mean": 1.419,
+      "median": 1.153,
+      "p95": 2.175,
+      "p99": 2.252,
+      "max": 2.303
+    },
+    "displayGapM": {
+      "n": 1442,
+      "mean": 0,
+      "median": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0
+    },
+    "gaps": []
+  },
+  {
     "name": "改版初測",
     "peak": {
       "index": 237,
@@ -4129,6 +4667,151 @@
       "p95": 2.155,
       "p99": 2.228,
       "max": 3.24
+    },
+    "displayGapM": {
+      "n": 1442,
+      "mean": 0,
+      "median": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0
+    },
+    "gaps": []
+  },
+  {
+    "name": "低座艙複測",
+    "peak": {
+      "index": 1024,
+      "priorCPUms": 4.7,
+      "currentCPUms": 3.3,
+      "outsideFrameMs": 12.6
+    },
+    "source": "lower/after-road-2-f9ec45.json",
+    "bundle": "7ad9dab5b5e53c76c604331eb05ccfaeeec4815c2191bc532db6d266e975f5bc",
+    "people": 4,
+    "run": 2,
+    "recorded": "2026-12-27T07:33:03.717Z",
+    "fps": 60.003,
+    "low1": 59.242,
+    "low01": 58.824,
+    "frameMs": {
+      "n": 1442,
+      "mean": 16.666,
+      "median": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 17.1
+    },
+    "over33": 0,
+    "over33_3": 0,
+    "over50": 0,
+    "over100": 0,
+    "frameCPUms": {
+      "n": 1442,
+      "mean": 3.071,
+      "median": 3,
+      "p95": 4.5,
+      "p99": 5.3,
+      "max": 12.7
+    },
+    "renderMs": {
+      "n": 1442,
+      "mean": 2.939,
+      "median": 2.8,
+      "p95": 4.3,
+      "p99": 5.1,
+      "max": 12.5
+    },
+    "predictMs": {
+      "n": 1442,
+      "mean": 0.108,
+      "median": 0.1,
+      "p95": 0.2,
+      "p99": 0.6,
+      "max": 0.9
+    },
+    "geometries": 234,
+    "textures": 52,
+    "draws": 168,
+    "triangles": 215790,
+    "peakHeapMiB": 269.825,
+    "loadMs": 779.8,
+    "assetsMs": 1805.7,
+    "joinMs": 1055.5,
+    "createMs": 190.9,
+    "travelM": 1366.672,
+    "convoy": [
+      {
+        "kind": "nova",
+        "metres": 1207.228
+      },
+      {
+        "kind": "viper",
+        "metres": 1262.471
+      },
+      {
+        "kind": "gt",
+        "metres": 1195.036
+      }
+    ],
+    "peakSpeed": 60,
+    "physicsHz": 29.977,
+    "intervalMs": {
+      "n": 720,
+      "mean": 33.335,
+      "median": 31.235,
+      "p95": 46.596,
+      "p99": 47.173,
+      "max": 48.144
+    },
+    "stepMs": {
+      "n": 721,
+      "mean": 1.05,
+      "median": 0.962,
+      "p95": 1.597,
+      "p99": 2.009,
+      "max": 2.561
+    },
+    "serverCores": 0.061,
+    "serverRSSMiB": 163.758,
+    "down": 33.821,
+    "up": 4.752,
+    "ping": {
+      "n": 13,
+      "mean": 0.915,
+      "median": 0.5,
+      "p95": 4.6,
+      "p99": 4.6,
+      "max": 4.6
+    },
+    "ackN": 664,
+    "ack50": 32.9,
+    "ack95": 49.7,
+    "firstMovementMs": 20.8,
+    "firstMovementZ": -766.9960045447158,
+    "snapshotMs": {
+      "n": 1442,
+      "mean": 17.086,
+      "median": 14,
+      "p95": 29.8,
+      "p99": 33.3,
+      "max": 46
+    },
+    "residualM": {
+      "n": 1440,
+      "mean": 0.003,
+      "median": 0.001,
+      "p95": 0.012,
+      "p99": 0.017,
+      "max": 0.066
+    },
+    "predictedGapM": {
+      "n": 1442,
+      "mean": 1.405,
+      "median": 1.107,
+      "p95": 2.088,
+      "p99": 2.223,
+      "max": 3.177
     },
     "displayGapM": {
       "n": 1442,
@@ -5136,6 +5819,151 @@
       "p95": 2.097,
       "p99": 2.192,
       "max": 2.908
+    },
+    "displayGapM": {
+      "n": 1442,
+      "mean": 0,
+      "median": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0
+    },
+    "gaps": []
+  },
+  {
+    "name": "低座艙複測",
+    "peak": {
+      "index": 756,
+      "priorCPUms": 3.5,
+      "currentCPUms": 4.2,
+      "outsideFrameMs": 13.5
+    },
+    "source": "lower/after-road-3-66a85a.json",
+    "bundle": "7ad9dab5b5e53c76c604331eb05ccfaeeec4815c2191bc532db6d266e975f5bc",
+    "people": 4,
+    "run": 3,
+    "recorded": "2026-12-27T07:33:30.250Z",
+    "fps": 60.003,
+    "low1": 59.218,
+    "low01": 58.309,
+    "frameMs": {
+      "n": 1442,
+      "mean": 16.666,
+      "median": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 17.2
+    },
+    "over33": 0,
+    "over33_3": 0,
+    "over50": 0,
+    "over100": 0,
+    "frameCPUms": {
+      "n": 1442,
+      "mean": 2.705,
+      "median": 2.6,
+      "p95": 4,
+      "p99": 5,
+      "max": 11.4
+    },
+    "renderMs": {
+      "n": 1442,
+      "mean": 2.578,
+      "median": 2.5,
+      "p95": 3.9,
+      "p99": 4.8,
+      "max": 11.2
+    },
+    "predictMs": {
+      "n": 1442,
+      "mean": 0.105,
+      "median": 0.1,
+      "p95": 0.2,
+      "p99": 0.5,
+      "max": 0.7
+    },
+    "geometries": 234,
+    "textures": 52,
+    "draws": 167,
+    "triangles": 215814,
+    "peakHeapMiB": 299.241,
+    "loadMs": 799,
+    "assetsMs": 1803.8,
+    "joinMs": 1037,
+    "createMs": 188.9,
+    "travelM": 1366.672,
+    "convoy": [
+      {
+        "kind": "nova",
+        "metres": 1208.995
+      },
+      {
+        "kind": "viper",
+        "metres": 1264.337
+      },
+      {
+        "kind": "gt",
+        "metres": 1196.803
+      }
+    ],
+    "peakSpeed": 60,
+    "physicsHz": 30.013,
+    "intervalMs": {
+      "n": 721,
+      "mean": 33.326,
+      "median": 31.242,
+      "p95": 46.632,
+      "p99": 47.414,
+      "max": 47.97
+    },
+    "stepMs": {
+      "n": 722,
+      "mean": 1.017,
+      "median": 0.922,
+      "p95": 1.529,
+      "p99": 1.906,
+      "max": 4.261
+    },
+    "serverCores": 0.058,
+    "serverRSSMiB": 165.211,
+    "down": 33.86,
+    "up": 4.75,
+    "ping": {
+      "n": 13,
+      "mean": 1.954,
+      "median": 1.4,
+      "p95": 4.6,
+      "p99": 4.6,
+      "max": 4.6
+    },
+    "ackN": 669,
+    "ack50": 32.6,
+    "ack95": 49.1,
+    "firstMovementMs": 20.5,
+    "firstMovementZ": -766.9959004073262,
+    "snapshotMs": {
+      "n": 1442,
+      "mean": 16.687,
+      "median": 14.6,
+      "p95": 29.8,
+      "p99": 30.6,
+      "max": 47
+    },
+    "residualM": {
+      "n": 1440,
+      "mean": 0.003,
+      "median": 0.001,
+      "p95": 0.012,
+      "p99": 0.017,
+      "max": 0.059
+    },
+    "predictedGapM": {
+      "n": 1442,
+      "mean": 1.337,
+      "median": 1.127,
+      "p95": 2.071,
+      "p99": 2.222,
+      "max": 3.279
     },
     "displayGapM": {
       "n": 1442,

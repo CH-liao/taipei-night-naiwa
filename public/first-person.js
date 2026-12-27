@@ -1,7 +1,8 @@
 import {saddle,riderGrip} from './utility-riders.js'
+import {lowSeat,seatedGrip,steeringRoll,shiftPull,shiftStyle,driverGrip} from './seat-posture.js'
 import * as T from 'three'
 import {objectModel} from './people.js'
-import {roadSpecs as vehicleStats,vehiclePose,isThrowable,throwCount} from './rules.js'
+import {fleetSpecs,vehiclePose,isThrowable,throwCount} from './rules.js'
 import {categoryOf} from './arsenal.js'
 import {upperStance,barrelLengths,drawClock,heldClip,supportPoint} from './stance.js'
 import {parts} from './coach.js'
@@ -168,28 +169,51 @@ export function steeringHands(){
   const stripe=solid(({add})=>add(0xffb33c,0,0,0,.027,.044,.046))
   root.add(stripe)
   const a=new T.Vector3(),b=new T.Vector3()
-  function update(v){
-    const fit=saddle(v),{seatZ=v.kind==='bike'?.28:0,seatY,seatX=fit?0:.49}=vehicleStats[v.kind],{pitch,lean}=vehiclePose(v)
+  const pull=shiftPull()
+  function update(v,t=performance.now()*.001){
+    const fit=saddle(v),{seatZ=v.kind==='bike'?.28:0,seatY,seatX:offset=fit?0:.49,seatOffsets}=fleetSpecs[v.kind]
+    const seatX=seatOffsets?.[0]?.[0]??offset,{pitch,lean}=vehiclePose(v)
     root.position.copy(v)
     root.rotation.set(pitch,v.yaw,lean,'YXZ')
-    const turn=clamp(v.steer||0,-1,1)*.93
+    const low=lowSeat(v.kind),turn=low?.craft?0:steeringRoll(v,false)
     function rim(angle){
       const y=.19*sin(angle)
-      return b.set(seatX+.19*cos(angle),seatY+.71+y*cos(.361),seatZ+.45+y*sin(.361))
+      return b.set(seatX+.19*cos(angle),seatY+(low?.y??.71)+y*cos(.361),seatZ+(low?.z??.45)+y*sin(.361))
     }
-    stripe.visible=!fit&&!['gt1','f1','tank','excavator'].includes(v.kind)
+    stripe.visible=!fit&&!low?.craft&&!['gt1','f1','tank','excavator'].includes(v.kind)
     stripe.position.copy(rim(PI/2+turn))
     stripe.rotation.z=turn
+    const shift=pull(v,t),style=shiftStyle(v.kind)
     for(const d of [-1,1]){
       const side=d===1?left:right
       a.set(seatX+d*.24,seatY+.436,seatZ+.048)
+      if(low){
+        const [x,y,z]=seatedGrip(low,d,turn)
+        a.set(seatX+d*.24,seatY+low.hip+.30*cos(low.lean),seatZ+.30*sin(low.lean))
+        side.reach(a,b.set(seatX+x,seatY+y,seatZ+z),turn+d*.13)
+        side.hand.rotation.x-=.25*max(0,d*shift)
+        continue
+      }
       if(fit){
         const [x,y,z]=riderGrip(v,d)
         a.set(seatX+d*.216,seatY+fit.hip+.26,seatZ+fit.lean*.29)
         side.reach(a,b.set(seatX+x,seatY+y,seatZ+z),turn+d*.19)
+        if(style==='clutch')side.hand.rotation.x+=d>0?-.35*Math.abs(shift):-.21*shift
+        continue
+      }
+      if(style){
+        const [x,y,z]=driverGrip(v.kind,d,turn,shift)
+        const release=d<0?min(1,Math.abs(shift)*1.8):0
+        if(style==='stick'){
+          a.x-=.125*release
+          a.z-=.116*release
+        }
+        side.reach(a,b.set(seatX+x,seatY+y,seatZ+z),turn*(1-release)+d*.13)
+        side.hand.rotation.x-=.37*release
         continue
       }
       side.reach(a,rim((d===1?.265:PI-.265)+turn),turn+d*.13)
+      side.hand.rotation.x-=.25*max(0,d*shift)
     }
     return {left,right}
   }

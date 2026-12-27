@@ -24,7 +24,7 @@ if(params.has('convoy')){
     capture=null
   }
   function sample(v){
-    return [room.tick,v.x,v.y,v.z,v.yaw,v.speed,v.lateral,v.hp,v.broken||0,v.mode||0,v.gearIndex||0,v.seats[0]]
+    return [room.tick,v.x,v.y,v.z,v.yaw,v.speed,v.lateral,v.hp,v.broken||0,v.mode||0,v.gearIndex||0,v.seats[0],v.kit||0,v.style||0,v.mod||0]
   }
   function append(row,v){
     if(row.samples.at(-1)?.[0]===room.tick)return

@@ -72,10 +72,10 @@ export function finish(color){
   if(!paints.has(color)){
     const mat=new T.MeshPhongMaterial({
       vertexColors:true,side:T.DoubleSide,
-      map:table(i=>i===1?color:0xffffff,true),specularMap:specular,
+      map:table(i=>i===1?(color===0xf5f7ff?0xcdd3e1:color):0xffffff,true),specularMap:specular,
       emissive:0xffffff,emissiveMap:emissive,
       specular:color===0xf5f7ff?0xbadaff:0xd6e6ff,shininess:color===0xf5f7ff?49:91,envMap:reflections,
-      combine:T.AddOperation,reflectivity:color===0xf5f7ff?.22:.39
+      combine:T.AddOperation,reflectivity:color===0xf5f7ff?.18:.302
     })
     paints.set(color,mat)
   }
@@ -95,6 +95,34 @@ function swatch(c){
     shades.set(c,[rgb.r,rgb.g,rgb.b,Math.round((slot+.5)*255/slots),Math.round(((surface.get(c)??2)+.5)*51)])
   }
   return shades.get(c)
+}
+
+// CylinderGeometry repeats a cap centre once per UV wedge. The paint atlas
+// assigns one slot to the entire stamp, so those copies have identical
+// position, normal and UV. Reuse one vertex per cap, retaining every face.
+const templates=new WeakMap()
+function template(g){
+  if(templates.has(g))return templates.get(g)
+  const p=g.attributes.position.array
+  const src=g.index?.array
+  let points=p,index=src
+  if(g.type==='CylinderGeometry'&&g.parameters.radiusTop>0&&g.parameters.radiusBottom>0){
+    const out=[],seen=new Map(),remap=[]
+    for(let i=0;i<p.length;i+=3){
+      if(p[i]===0&&p[i+2]===0){
+        const y=p[i+1]
+        if(seen.has(y)){remap.push(seen.get(y));continue}
+        seen.set(y,out.length/3)
+      }
+      remap.push(out.length/3)
+      out.push(p[i],p[i+1],p[i+2])
+    }
+    points=new Float32Array(out)
+    index=src?src.map(i=>remap[i]):remap
+  }
+  const stamp={points,index}
+  templates.set(g,stamp)
+  return stamp
 }
 
 // Append directly to indexed streams. Closed and articulated panels reuse the
@@ -129,14 +157,13 @@ export function parts(){
     }
   }
   function stamp(g,c,x,y,z,w,h,d,pitch=0,yaw=0,roll=0){
-    const base=positions.length/3,attr=g.attributes.position.array
+    const base=positions.length/3,{points:attr,index:ix}=template(g)
     const ca=cos(roll),sa=sin(roll),cb=cos(pitch),sb=sin(pitch),cc=cos(yaw),sc=sin(yaw)
     for(let k=0;k<attr.length;k+=3){
       const a=attr[k]*w,b=attr[k+1]*h,f=attr[k+2]*d
       const ax=a*ca-b*sa,ay=a*sa+b*ca,az=ay*sb+f*cb
       point(c,x+ax*cc+az*sc,y+ay*cb-f*sb,z+az*cc-ax*sc)
     }
-    const ix=g.index?.array
     for(let i=0,n=ix?ix.length:attr.length/3;i<n;i++)indices.push(base+(ix?ix[i]:i))
   }
   const add=(...args)=>stamp(box,...args)
@@ -180,7 +207,7 @@ const rims=new Map()
 export function wheel(style){
   if(rims.has(style))return rims.get(style)
   const m=parts(),{skin,face}=m
-  const spokes={disc:6,split:5,turbine:7,rally:10,forged:5,offroad:6,classic:8,bike:5,mesh:7,blade:7,f1:10,gt1:9}[style]
+  const spokes={disc:6,split:5,turbine:7,rally:10,forged:5,offroad:6,classic:8,bike:5,mesh:7,blade:5,f1:10,gt1:9}[style]
   const slick=style==='f1'||style==='gt1'
   const detail=style==='offroad'||style==='rally'
   const lip=slick?style==='f1'?.647:.741:detail?.67:style==='bike'?.74:style==='blade'||style==='disc'?.817:.784
@@ -235,7 +262,7 @@ export function wheel(style){
           coord(.535,outer,a+d+w*.7),coord(.509,.33,a+d*.32+w*.68)])
       }
       if(style==='split'||style==='mesh'||style==='blade'){
-        for(const s of [-1,1])branch(s*(style==='split'?.16:style==='blade'?.148:.243),style==='split'?.061:style==='blade'?.052:.041)
+        for(const s of [-1,1])branch(s*(style==='split'?.16:style==='blade'?.196:.243),style==='split'?.061:style==='blade'?.064:.041)
       }else branch(turn,flare)
       if(detail)face(dark,[coord(.52,.3,a-.062),coord(.53,.55,a-.042),coord(.53,.55,a+.042),coord(.52,.3,a+.062)])
       // Rotor vents, recessed lug heads and a machined spoke edge.

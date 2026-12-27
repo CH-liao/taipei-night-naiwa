@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { steeringAngle } from './driving.js'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {validKit} from './sport-package.js'
 import { roadSpecs as vehicleStats, craftSpecs as craftStats, seatPose, carShell, vehiclePose, vehiclePerformance, doorAngle } from './rules.js'
 import { parked, bridgeHeight, flyoverX } from './map.js'
 import { curbHeight, tyreRadius } from './roadside.js'
@@ -12,13 +12,14 @@ import { buildUtility, makeUtility } from './utility-models.js'
 import { racers } from './racing-data.js'
 import { buildPrototype } from './sport-prototypes.js'
 import { instruments } from './sport-instruments.js'
+import { impactFinish, engineEffects } from './sport-wear.js'
 import { sportPalette, sportColours, sportFinish, sportGlass, touringTrim, trimDamage } from './sport-custom.js'
 export {makeBolt} from './craft.js'
 
-const white=0xe4e9f4
+const white=0xc9ced9
 const paint=[0x0db79c,0xff5334,0xffae13,0x646eed,0xeee6da,0xb11b4b,0x4083eb,0xb66de5,0xa9dc28]
-const signature={sedan:0x728dbe,suv:0x214735,sport:0xff6f0b,apex:0x9131ec,gt:0x005143,
-  rally:0x174bd4,nova:0xf5f7ff,viper:0xd51224,bike:0x85d4ca,gt1:0x171823,f1:0xe5122d}
+const signature={sedan:0x728dbe,suv:0x183826,sport:0xd85406,apex:0x6418b9,gt:0x003d33,
+  rally:0x0f36ae,nova:0xf5f7ff,viper:0xa40b1b,bike:0x66b9b1,gt1:0x171823,f1:0xe5122d}
 const cache=new Map()
 let stealthTint,sportTint
 function canopyMaterial(kind){
@@ -41,7 +42,7 @@ function canopyMaterial(kind){
   }
   return stealthTint
 }
-const box=new T.BoxGeometry(),fairing=new RoundedBoxGeometry(1,1,1,1,.15)
+const box=new T.BoxGeometry()
 const drum=new T.CylinderGeometry(.5,.5,1,16)
 const mudguard=new T.TorusGeometry(.248,.037,6,12,Math.PI)
 const sides=[-1,1]
@@ -90,7 +91,7 @@ function updateGlass(model,panes,glass,doors){
 
 // Each real-time break uses points sampled directly on its own pane. Loading
 // an existing broken mask never replays the transient fragments.
-function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0}){
+function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0,cabPanels}){
   const pieces=[],place=new T.Object3D(),direction=new T.Vector3(),inverse=new T.Quaternion()
   let mesh,previous
   function shatter(e){
@@ -105,8 +106,9 @@ function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0}){
     }
     direction.set(e.dx,e.dy,e.dz).applyQuaternion(inverse.copy(group.quaternion).invert())
     const {points,indices}=pane
-    const axisX=e.pane===6||e.pane===2?-hingeX:hingeX
-    const axisZ=e.pane===2||e.pane===4?doorStart:doorEnd
+    const cab=cabPanels?.[e.pane-1]
+    const axisX=cab?.x??(e.pane===6||e.pane===2?-hingeX:hingeX)
+    const axisZ=cab?.z??(e.pane===2||e.pane===4?doorStart:doorEnd)
     const cYaw=Math.cos(e.angle||0),sYaw=Math.sin(e.angle||0)
     const count=e.pane<2?21:e.pane<6?6:14
     for(let i=0;i<count&&pieces.length<mesh.instanceMatrix.count;i++){
@@ -150,8 +152,7 @@ function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0}){
 
 function scooter(){
   const driver=seatPose({x:0,y:0,z:0,yaw:0,kind:'bike'},0)
-  const color=enamel,axles=[],body=parts(),{add,stamp,skin,rail}=body
-  const smooth=(...args)=>stamp(fairing,...args)
+  const color=enamel,axles=[],body=parts(),{add,stamp,skin,rail}=body,mirrors=[]
   const oval=f=>Array.from({length:17},(_,i)=>f(Math.cos(PI*i/8),Math.sin(PI*i/8)))
   axles.push([0,.267,.78,.133],[0,.267,-.78,.133])
   add(trim, 0,.22,.045, .46,.12,1.14)
@@ -164,8 +165,12 @@ function scooter(){
   skin(white,[[.164,.461,.132,.064],[.262,.537,.211,.112],[.54,.627,.25,.152],
     [.799,.717,.262,.119],[.902,.727,.217,.096],[.968,.742,.113,.053]]
     .map(([y,z,w,h])=>oval((a,b)=>[w*a,y,z+h*b])))
-  smooth(trim, 0,1.008,.762, .44,.19,.255,-.26)
-  smooth(white, 0,1.077,.765, .52,.145,.28,-.26)
+  const nacelle=([y,w,h,z])=>oval((a,b)=>[w*a,y+b*h*.25,z+b*h])
+  skin(trim,[[.914,.154,.095,.747],[.957,.214,.123,.753],[1.022,.256,.154,.769]].map(nacelle))
+  skin(white,[[1.022,.256,.154,.769],[1.073,.263,.165,.761],[1.114,.223,.14,.742],[1.125,.173,.124,.724]].map(nacelle))
+  skin(alloy,[[1.019,.258,.156,.769],[1.033,.259,.158,.767]].map(nacelle))
+  stamp(drum,alloy,0,.905,.825,.053,.012,.079,Y-.45)
+  stamp(drum,trim,0,.905,.831,.031,.014,.049,Y-.45)
   stamp(mudguard, color, 0,.267,.78, 1,1,2.54,0,Y)
   // Wide inset shield lamp on the fairing, not on the handlebar.
   const visor=(w,d)=>[[-.156,.052],[-.137,-.04],[-.114,-.056],[.114,-.056],[.137,-.04],[.156,.052],[-.156,.052]]
@@ -181,7 +186,10 @@ function scooter(){
   for(let i=0;i<6;i++)add(0x485168,0,.252,.186+i*.04,.39,.014,.018)
   add(alloy, 0,1.14,driver.z+.5, .69,.052,.055)
   for (const side of sides) {
-    add(amber,side*.19,.784,.809,.064,.026,.027,.31)
+    rail(alloy,[side*.135,.76,.861],[side*.221,.806,.79],.018,.014)
+    rail(amber,[side*.157,.776,.846],[side*.217,.804,.793],.008,.013)
+    skin(trim,[[.22,.42,.139],[.255,.373,.221],[.271,.29,.246],[.273,.17,.239],[.266,-.038,.227]]
+      .map(([x,z,y])=>[[side*x,y+.038,z],[side*(x+.009),y+.011,z],[side*(x-.069),y-.034,z]]))
     skin(color,[[-.894,.354,.179],[-.62,.32,.245],[-.218,.24,.26],[.204,.195,.243],[.439,.215,.174]]
       .map(([z,y,u])=>[[side*u,y+.052,z],[side*(u+.009),y,z],[side*(u-.01),y-.069,z],[side*(u-.097),y-.097,z]]))
     skin(0x657188,seat.map(([z,y,w])=>[[side*(w+.001),y,z],[side*(w+.001),y+.008,z]]))
@@ -204,9 +212,12 @@ function scooter(){
     stamp(drum,alloy,side*.341,1.14,driver.z+.5,.081,.021,.081,0,0,Y)
     add(alloy,side*.114,.46,.743, .051,.45,.06,-.2)
     add(trim,side*.108,.283,-.662, .044,.06,.36)
-    add(trim,side*.215,1.211,.8,.026,.22,.028,0,0,-.45*side)
-    stamp(drum,alloy,side*.283,1.313,.8,.164,.027,.124,Y)
-    stamp(drum,0x8796a4,side*.283,1.313,.786,.143,.013,.109,Y)
+    const start=body.count()
+    add(trim,side*.251,1.235,.8,.018,.247,.021,0,0,-.65*side)
+    stamp(drum,alloy,side*.334,1.329,.8,.153,.043,.145,Y)
+    const lens=body.count()
+    stamp(drum,0x8796a4,side*.334,1.329,.775,.136,.014,.128,Y)
+    mirrors.push({side,start,lens,end:body.count(),pivot:[side*.176,1.137,.8]})
     add(trim,side*.267,.31,.511,.173,.055,.325)
     rail(color,[side*.255,.186,.315],[side*.272,.294,.564],.081,.052)
     for(let j=0;j<5;j++)add(0x516376,side*.283,.34,.403+j*.048,.113,.008,.018)
@@ -220,7 +231,7 @@ function scooter(){
   body.add(red,0,.51,-.949,.35,.074,.028)
   add(white,0,.381,-.98,.237,.14,.04,.22)
 
-  return {closedFrame:body.finishMesh(),axles,doors:[],rim:'bike'}
+  return {closedFrame:body.finishMesh(),axles,doors:[],rim:'bike',mirrors}
 }
 
 export function warmCar(kind){
@@ -350,11 +361,13 @@ function accessories(group,kind,shell){
 
 // Keep the shared intact mesh until the first impact. Doors and the closed
 // frame share one private vertex stream so a dent moves with its door.
-function coachDamage(model,doors,kind,shell){
+function coachDamage(group,model,doors,kind,shell){
   const {w,d,belt}=vehicleStats[kind]
+  const wear=impactFinish(group,model,doors,kind)
   let local,signature=-1,colours=0
   const dispose=()=>{
     if(!local)return
+    wear.dispose()
     local.closedFrame.dispose()
     local.frame?.dispose()
     local.rearFrame?.dispose()
@@ -395,17 +408,16 @@ function coachDamage(model,doors,kind,shell){
       dst.uv.array[uv]=broken?64:slot
       dst.uv.array[uv+1]=src.uv.array[uv+1]
       const shade=1-depth*(.61+.24*crease)
-      // Bright scuffed primer and dark chipped enamel alternate along a
-      // shallow score. The marks follow doors through their hinge rotation.
-      const scrape=slot>25&&slot<51&&h>.5&&b>.035&&abs(Math.sin(34*y+1.24*z+.8*x))<.33
-      for(let j=i;j<i+3;j++)color[j]=broken?9:scrape?crease>0?137:31:rgb[j]*shade
-      if(scrape)dst.uv.array[uv]=12
+      // Keep the original paint slot on all corners of a dent. Primer
+      // is exposed only in the score ribbons cut through this surface.
+      for(let j=i;j<i+3;j++)color[j]=broken?9:rgb[j]*shade
     }
     if(palette)sportColours(model.closedFrame,local.closedFrame,palette,shell,vehicleStats[kind])
+    wear.update(dst,damage)
     dst.position.needsUpdate=dst.color.needsUpdate=dst.uv.needsUpdate=true
     return local
   }
-  return {update,dispose}
+  return {update,pose:wear.pose,dispose}
 }
 
 export function makeCar(kind, variant=0) {
@@ -422,7 +434,7 @@ export function makeCar(kind, variant=0) {
       group.userData.shatter=fragments.shatter
       group.userData.update=(v,time,dt,distance,seat,serverTime)=>{
         update(v,time,dt,distance,seat,serverTime)
-        windows.update(v.broken||0,false)
+        windows.update((v.broken||0)|(group.userData.openPanes||0),false)
         fragments.update(time)
       }
       group.userData.dispose=()=>{windows.dispose();fragments.dispose();dispose()}
@@ -434,8 +446,9 @@ export function makeCar(kind, variant=0) {
   const home=parked[variant]
   const showcase=!variant||(home?.kind===kind&&kind!=='bike'&&
     (parked.findIndex(p=>p.kind===kind)===variant||home.x>0&&home.x<41&&abs(home.z)<6))
-  const tint = showcase||vehicleStats[kind].performance||bike||kind==='suv'?signature[kind]:paint[Math.abs(variant|0)%paint.length]
-  let metal = finish(kind==='patrol'?0x152d5c:kind==='taxi'?0xffc214:tint)
+  const tint = kind==='patrol'?0x102348:kind==='taxi'?0xf2a608:
+    showcase||vehicleStats[kind].performance||bike||kind==='suv'?signature[kind]:paint[Math.abs(variant|0)%paint.length]
+  let metal = finish(tint)
   const body = new T.Mesh(model.closedFrame,metal)
   const wheels = new T.InstancedMesh(wheel(model.rim),finish(0xffffff),model.axles.length)
   const mist = new T.Mesh(puff,fumes)
@@ -466,7 +479,7 @@ export function makeCar(kind, variant=0) {
   const kitAvailable=vehicleStats[kind].performance&&!model.prototype
   let style=0,kit=0,palette=0,wing,trimPanel
   function dress(code,next){
-    if(style===code&&kit===next||!vehicleStats[kind].performance)return
+    if(style===code&&kit===next)return
     style=code
     const coat=[tint,0xae1636,0x047369,0xfbefe4,0xff963a,0x333f63][code%6]
     metal=sportFinish(finish(coat),next)
@@ -502,7 +515,8 @@ export function makeCar(kind, variant=0) {
   }
   const cockpit=instruments(group,kind,model,shell)
   const signals=accessories(group,kind,shell)
-  const deformation=coachDamage(model,doors,kind,shell)
+  const deformation=coachDamage(group,model,doors,kind,shell)
+  const thermal=engineEffects(group,model,kind,shell,wheels)
   const windows=glass&&updateGlass(model,shell.panes,glass,doors)
   const fragments=glass&&shards(group,shell)
   if(fragments)group.userData.shatter=fragments.shatter
@@ -510,7 +524,7 @@ export function makeCar(kind, variant=0) {
   let heading, steering=0,lastPitch,lastLean,lastSpring=0,lastPressure=0,lastLight
   const spin=new Float64Array(model.axles.length)
   group.userData.update = (v,time,dt,distance,enterSeat=-1,serverTime=time) => {
-    dress(v.style||0,kitAvailable?v.kit&511:0)
+    dress(v.style||0,kitAvailable?v.kit&511:v.kit&&validKit(v.kit,kind)?v.kit&131:0)
     const speed = v.speed || 0
     const ratio = v.hp / vehicleStats[kind].hp
     const {pitch,lean,slopePitch,slopeLean}=vehiclePose(v.kind?v:{...v,kind})
@@ -606,6 +620,8 @@ export function makeCar(kind, variant=0) {
       fragments.update(time)
     }
     if (!glass) body.geometry = shape.closedFrame
+    if(shape!==model)deformation.pose(distance)
+    thermal.update(v,serverTime,dt,distance)
     cockpit?.update(v,serverTime,dt,distance,body.material)
     signals.update(v,serverTime,distance)
     wash.visible = ratio > 0 && !v.roll && !!light && mask!==3 && !!v.seats?.[0] && distance < 42
@@ -620,7 +636,7 @@ export function makeCar(kind, variant=0) {
       mist.rotation.set(-Math.min(.83,abs(speed)*.043),t*.37,.093*cos(t),'XYZ')
     }
   }
-  group.userData.dispose = () => {cockpit?.dispose();signals.dispose();wing?.geometry.dispose();trimPanel?.geometry.dispose();deformation.dispose();wheels.dispose();windows?.dispose();fragments?.dispose()}
+  group.userData.dispose = () => {cockpit?.dispose();signals.dispose();thermal.dispose();wing?.geometry.dispose();trimPanel?.geometry.dispose();deformation.dispose();wheels.dispose();windows?.dispose();fragments?.dispose()}
   group.userData.update({speed:0,hp:vehicleStats[kind].hp},0,0,0)
   return group
 }
