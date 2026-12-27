@@ -65,6 +65,12 @@ const server=createServer(async(req,res)=>{
     if(!v)throw Error('no handover '+kind)
     // Clear staging marks off taxi lanes, not a replacement model or renderer.
     Object.assign(v,marine(kind)?{x:water[0].x,z:188,y:water[0].y,yaw:0}:{x:490,z:-805,y:0,yaw:0})
+    if(path==='/setup'||url.searchParams.get('package')==='1'){
+      command(socket.room,p.id,'style',{kind,style:2})
+      const kit=(kitMask(kind)&32)?(kind==='viper'?510:509):kitMask(kind)&(2|128|2048|8192)
+      command(socket.room,p.id,'kit',{kind,prior:0,kit})
+      if(!v.kit||v.style!==2)throw Error('kit not applied '+kind)
+    }
     if(path==='/setup'){
       const actor=[...w.players.values()].find(a=>a.name==='旁觀驗收')
       if(!actor)throw Error('需要第二個訪客')
@@ -73,15 +79,9 @@ const server=createServer(async(req,res)=>{
       Object.assign(actor,{x:v.x-(marine(kind)?6:10),y:v.y,z:v.z+6,yaw:Math.PI*.61,hp:100,swimming:marine(kind)})
       return res.end(v.id)
     }
-    if(url.searchParams.get('package')==='1'){
-      command(socket.room,p.id,'style',{kind,style:2})
-      const kit=(kitMask(kind)&32)?(kind==='viper'?510:509):kitMask(kind)&(2|128|2048|8192)
-      command(socket.room,p.id,'kit',{kind,prior:0,kit})
-      if(!v.kit||v.style!==2)throw Error('kit not applied')
-    }
     if(kind==='skycar'){v.mode=1;v.deploy=1}
     if(kind==='sub'){v.y-=5;v.grounded=false}
-    w.board(p,v,0)
+    w.board(p,v,url.searchParams.has('passenger')?1:0)
     if(p.vehicle!==v.id)throw Error('no seat')
     const withCrew=url.searchParams.get('crew')==='1'
     if(withCrew||['sedan','taxi','suv','patrol'].includes(kind)){
@@ -96,6 +96,14 @@ const server=createServer(async(req,res)=>{
       }
     }
     return res.end(v.id)
+  }
+  if(path==='/doors'){
+    const v=w.vehicles.find(u=>u.id===p.vehicle)
+    if(!v||!fleetSpecs[kind].cab)throw Error('no hinged cab')
+    w.openDoor(v,1,false,0)
+    if(fleetSpecs[kind].cab.count===4)w.openDoor(v,1,false,2)
+    if(!v.door1)throw Error('door closed')
+    return res.end('ok')
   }
   if(path==='/scrape'){
     const v=w.vehicles.find(u=>u.id===p.vehicle),s=fleetSpecs[kind]

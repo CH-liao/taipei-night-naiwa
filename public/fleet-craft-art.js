@@ -1030,6 +1030,16 @@ function catamaran(b,part){
   }
   b.add(carbon,0,.817,-3.24,2.314,.068,.412,-.071)
   for(const s of sides)b.add(0xff6012,s*.963,.728,-3.257,.059,.208,.546)
+  const jets=parts()
+  for(const s of sides)for(let j=0;j<9;j++)jets.skin(ice,sweep(9,t=>{
+    const a=tau*j/9,spread=.059+.39*t
+    const x=s*1.283+cos(a)*spread
+    const z=-t*(2.77+.78*sin(5.4*j))
+    const y=sin(a)*spread+.591*t-1.216*t*t+.037*sin(t*18+j)
+    const ribbon=(.025+.086*t)*(1-t*t)
+    return [[x-ribbon,y,z],[x+ribbon,y+sin(a)*ribbon,z]]
+  }))
+  part('waterJets',jets,[0,.21,-4.09])
   wake(part,3.68,8.2)
 }
 function sub(b,part){

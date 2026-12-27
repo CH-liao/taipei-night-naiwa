@@ -1,7 +1,7 @@
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
 import {resolveKey,keyHint} from './controls.js'
-import {lookControl} from './look.js'
+import {lookControl,ridingPitch} from './look.js'
 import {options,save,$,notify,settings,pause,saveState,dialog,store,showMap,showBoard,hud,showDamage} from './hud.js'
 import {confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
@@ -513,7 +513,7 @@ document.addEventListener('keydown',e=>{
   }
   if(code==='KeyY'){
     options.firstPerson=!options.firstPerson
-    if(options.firstPerson&&me.vehicle&&riding(me.kind)&&Math.abs(view.pitch)<.18)view.pitch=-.32
+    if(options.firstPerson&&me.vehicle&&riding(me.kind)&&Math.abs(view.pitch)<.18)view.pitch=ridingPitch(me.kind)??-.32
     save()
   }
   if(code==='KeyZ'){options.shoulder*=-1;save()}

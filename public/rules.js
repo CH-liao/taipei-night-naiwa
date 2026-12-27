@@ -871,14 +871,19 @@ export function traceGlass(origin,end,vehicles,craft){
   for(const car of mobileBodies(vehicles,craft)){
     if(car.kind==='bike'||car.broken===255&&vehicleStats[car.kind])continue
     const dx=car.x-origin.x,dz=car.z-origin.z
-    const radius=Math.max(2.8,fleetSpecs[car.kind].radius)
+    const radius=Math.max(2.8,fleetSpecs[car.kind].radius)+(newRoad[car.kind]?.cab&&doorsMoving(car)?1.5:0)
     if(Math.abs(dx)>length+radius||Math.abs(dz)>length+radius||Math.abs(dx*dir.z-dz*dir.x)>radius)continue
     const [o,d]=vehicleRay(origin,dir,car)
     if(!vehicleStats[car.kind]){
+      const cab=newRoad[car.kind]?.cab
       for(const [pane,glass] of craftPanes(car.kind).entries()){
         if(car.broken&(1<<pane))continue
-        const t=panelHit(o,d,glass,length)
-        if(t<length-1e-5)hits.push({car,pane,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
+        const index=pane-1
+        const angle=cab&&index>=0&&index<cab.count&&doorsMoving(car)?doorAngle(car['door'+index],index,car):0
+        let start=o,ray=d
+        if(angle)[start,ray]=doorRay(o,d,cab,index,angle)
+        const t=panelHit(start,ray,glass,length)
+        if(t<length-1e-5)hits.push({car,pane,angle,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
           dx:dir.x,dy:dir.y,dz:dir.z})
       }
       continue
@@ -902,7 +907,7 @@ export function traceGlass(origin,end,vehicles,craft){
 }
 // Transparent canopies are separate from the solid fuselage. Primitive hulls
 // are measured in the same local frame as the renderer and the seat anchors.
-function traceCraft(o,d,kind,deploy){
+function traceCraft(o,d,kind,deploy,vehicle){
   let hit=Infinity
   const box=(w,base,top,back,front,x=0)=>{hit=Math.min(hit,rayBox(o,d,{x,w,base,h:top-base,z:(front+back)/2,d:front-back}))}
   const oval=(x,y,z,rx,ry,rz)=>{
@@ -912,7 +917,17 @@ function traceCraft(o,d,kind,deploy){
     else if(B<0&&B*B>=A*C)hit=Math.min(hit,(-B-Math.sqrt(B*B-A*C))/A)
   }
   if(newCraft[kind])fleetHull(kind,box,oval,deploy)
-  else if(newRoad[kind])utilityHull(kind,box,oval)
+  else if(newRoad[kind]){
+    const {cab,belt}=newRoad[kind],open=cab&&doorsMoving(vehicle)
+    utilityHull(kind,box,oval,!!open)
+    if(open)for(let i=0;i<cab.count;i++){
+      const angle=doorAngle(vehicle['door'+i],i,vehicle)
+      const front=i<2?cab.doorEnd:cab.doorStart,back=i<2?cab.doorStart:cab.quarter
+      const [start,ray]=doorRay(o,d,cab,i,angle)
+      hit=Math.min(hit,rayBox(start,ray,{x:(i&1?1:-1)*(cab.hingeX-.061),z:(front+back)/2,
+        base:cab.base,w:.134,d:front-back,h:belt-cab.base}))
+    }
+  }
   else if(kind==='heli'){
     box(2.16,.25,1.23,-1.35,2.65)
     oval(0,.74,2.65,1.08,.49,.59)
@@ -942,7 +957,7 @@ function doorsMoving(v){
 export function traceCar(origin,dir,v){
   const [o,d]=vehicleRay(origin,dir,v)
   if(racers[v.kind])return tracePrototype(o,d,v.kind)
-  if(craftSpecs[v.kind]||newRoad[v.kind])return traceCraft(o,d,v.kind,v.deploy)
+  if(craftSpecs[v.kind]||newRoad[v.kind])return traceCraft(o,d,v.kind,v.deploy,v)
   const {w,d:length,belt,roof,seatY,seatZ,pillars}=roadSpecs[v.kind]
   const open=doorsMoving(v)
   if(Math.abs(o.x*d.z-o.z*d.x)>(open?2.85:Math.hypot(w,length)/2))return Infinity

@@ -9,7 +9,7 @@ export function sportNose({body,kind,nose,lid,base,at,z}){
   const track=kind==='viper',electric=kind==='nova'
   const {skin,face,rail}=body
   const tip=at(nose),height=tip.h
-  const start=track?.524:electric?.336:.313
+  const start=track?.524:electric?.336:.276
   const outer=tip.u*1.006
   const position=(u,y=0,extra=0)=>{
     const t=abs(u)/outer
@@ -104,7 +104,7 @@ export function sportNose({body,kind,nose,lid,base,at,z}){
       // Two continuous, converging light guides recessed in one dark lens.
       const lamp=(k,h,d)=>{
         const u=mix(start,outer*1.008,k)
-        const p=position(s*u,h-.062+(track?.063:.049)*k,d+.009)
+        const p=position(s*u,h-.062+(track?.063:.076)*k,d+.009)
         p[2]-=.018*k**4
         return p
       }
@@ -113,7 +113,7 @@ export function sportNose({body,kind,nose,lid,base,at,z}){
         return [lamp(k,f,-.016),lamp(k,f-.004,.002),lamp(k,-f,.002),lamp(k,-f,-.032)]
       }))
       for(const o of track?[.001]:[.017,-.017])skin(ice,sweep(18,t=>{
-        const k=(o>0?.136:.048)+t*(o>0?.835:.817),w=(track?.017:.009)*(.3+.7*sin(PI*t)**.6)
+        const k=(o>0?.136:.048)+t*(o>0?.835:.817),w=(track?.017:.0115)*(.3+.7*sin(PI*t)**.6)
         return [lamp(k,o+w,.009),lamp(k,o-w,.009)]
       }))
     }else{

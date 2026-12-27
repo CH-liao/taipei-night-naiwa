@@ -1,7 +1,8 @@
 // Units are metres in the character's (+Z forward) frame, relative to feet or seat.
 import {saddle,riderGrip,standing} from './utility-riders.js'
+import {busStand,busBalance,busGrip} from './utility-bus.js'
 import {newCraft} from './fleet-craft-data.js'
-import {lowSeat,seatedGrip,steeringRoll} from './seat-posture.js'
+import {lowSeat,seatedGrip,steeringRoll,shiftStyle,driverGrip} from './seat-posture.js'
 export const FROG_RADIUS = 0.46
 const { sin, cos, abs, min, max, PI } = Math
 const clamp = x => max(0, min(1, x))
@@ -29,6 +30,7 @@ export function frogPose(s) {
   const seated = chair || s.vehicle != null || a === 'drive' || a === 'ride'
   const rider = seated && !chair && saddle(s)
   const low = seated && !chair && lowSeat(s.kind)
+  const balance = busStand(s) ? busBalance(s) : null
   const bike = rider || (!s.kind && a === 'ride')
   const steer = seated && !chair ? max(-1, min(1, s.steer || 0)) : 0
   const passenger = s.seat > 0 || (s.seat !== 0 && s.role === 'passenger')
@@ -120,6 +122,15 @@ export function frogPose(s) {
     pose.roll -= hit * .39 * sin(impact)
     pose.turn += hit * .19
   }
+  if(balance){
+    pose.lean=balance.lean
+    pose.tilt=balance.tilt
+    pose.roll-=balance.tilt*.41
+    pose.nod-=balance.lean*.33
+    pose.x=-.037*balance.tilt-.12*entering
+    pose.y=-.061*balance.load-.043*entering
+    pose.z=.135*balance.lean
+  }
   if(low){
     // Rotate the pear-shaped torso back into the bucket while bringing
     // the face forward at the neck. Do not rescale a seated character.
@@ -187,7 +198,15 @@ export function frogPose(s) {
       knee[1]=.205+.021*brake+.48*low.pedal
       knee[2]=.439
     }
-    const angle = offGround * .32 - 1.42 * fall - (seated&&!chair&&!bike ? (passenger?.042:d>0?.18*(1-brake):.15*brake) : 0)
+    if(balance){
+      foot[0]=d*.18
+      foot[1]=.045
+      foot[2]=-d*.078
+      knee[0]=d*.186
+      knee[1]=.241+pose.y*.45
+      knee[2]=foot[2]*.5+.059+.084*balance.load
+    }
+    const angle = offGround * .32 - 1.42 * fall - (seated&&!chair&&!bike&&!balance ? (passenger?.042:d>0?.18*(1-brake):.15*brake) : 0)
     if (fall) {
       const ankle = torsoPoint(pose, [d * .195, .044, -.24])
       const thigh = torsoPoint(pose, [d * .214, .24, -.11])
@@ -207,6 +226,22 @@ export function frogPose(s) {
       palm = [.21, .563, .392]
       pitch = .48
       yaw = -1.22
+    } else if(balance){
+      if(d<0){
+        // The post is in bus coordinates. Invert the leaning torso before
+        // parenting the hand so both skinned fingers and ray volumes follow.
+        palm=toTorso(pose,busGrip(d))
+        palm[0]*=d
+        elbow=[.442,.916,.181]
+        pitch=-.49-pose.lean
+        yaw=-.41
+        grip=1
+      }else{
+        elbow=[.398,.81,.04]
+        palm=[.358,.633+.18*balance.load,.264]
+        pitch=.69-.42*balance.load
+        yaw=-.78
+      }
     } else if(low){
       const protect=passenger?max(brace,brake*.61):0
       const hand=passenger?[d*.238,.419+.238*protect,.242-.304*protect]:
@@ -243,13 +278,24 @@ export function frogPose(s) {
         }
       } else {
         const wheel = -steer * min(.61, abs(s.speed||0)*.18)
-        const target = bike ? riderGrip(s,d) :
+        const target = bike ? riderGrip(s,d) : shiftStyle(s.kind) ? driverGrip(s.kind,d,wheel,s.gearPull) :
           [d*.18*cos(wheel), .71+d*.18*sin(wheel)*cos(.361), .45+d*.18*sin(wheel)*sin(.361)]
         palm = toTorso(pose, target)
         palm[0] *= d
         pitch = -.1
         yaw = -.39
         grip = 1
+        if(s.gearPull){
+          const load=abs(s.gearPull)
+          if(bike){
+            pitch+=d>0?-.35*load:-.21*s.gearPull
+            if(d>0)grip+=.22*load
+          }else if(d<0){
+            pitch-=.37*load
+            elbow[0]+=.081*load
+            elbow[1]-=.105*load
+          }
+        }
       }
       if (entering && d === door) {
         palm[0] += entering * .17
@@ -348,13 +394,13 @@ export function frogPose(s) {
     }
     elbow[0] *= d
     palm[0] *= d
-    if (s.hitPart === 'arm' && (!seated || passenger) && d * sin(impact) <= 0) {
+    if (s.hitPart === 'arm' && (!seated || passenger) && !(balance&&d<0) && d * sin(impact) <= 0) {
       elbow[0] += d * .073 * hit
       palm[1] += .133 * hit
       palm[2] -= .14 * hit
     }
     pose.sides.push({ hip, knee, foot, elbow, palm, pitch, yaw: yaw * d, grip,
-      ankle: angle, side: d })
+      ankle: angle+(bike&&!passenger&&d>0?.242*(s.gearPull||0):0), side: d })
   }
   return pose
 }

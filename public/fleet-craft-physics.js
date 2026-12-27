@@ -56,6 +56,13 @@ export function craftTune(v){
   }
   return options[slot]
 }
+// Published mass includes the driver. Only occupied passenger slots and
+// cargo are additional payload, including a passenger walking on the deck.
+export function craftLoadRatio(v,s){
+  let extra=v.kind==='tandem'?3600*(v.load||0):0
+  if(v.seats)for(let j=1;j<v.seats.length;j++)if(v.seats[j])extra+=75
+  return extra?s.mass/(s.mass+extra):1
+}
 const wingLoad={stealth:20,bizjet:25}
 const control=(key)=>key?1:0
 export const seaFloor=v=>{
@@ -105,8 +112,7 @@ export function fleetControls(v,input,h){
   const mode=v.mode?1:0,prior=v.speed
   const vertical=control(i.jump)-control(i.crouch)
   const throttle=clamp(i.z||0,-1,1),turn=clamp(-(i.x||0),-1,1)
-  const occ=v.seats?.reduce((n,id,j)=>n+(id&&j?1:0),0)??0
-  const mass=s.mass/(s.mass+occ*75+(kind==='tandem'?3600*(v.load||0):0))
+  const mass=craftLoadRatio(v,s)
   if(plane||car||kind==='bizjet'||kind==='tandem'){
     // Passenger doors and the tail ramp interlock above walking speed.
     const target=car?(!grounded?1:mode):plane?mode:grounded&&abs(v.speed)<.6?mode:0
@@ -136,7 +142,8 @@ export function fleetControls(v,input,h){
   const pace=clamp(abs(v.speed)/limit)
   const load=clamp((v.speed-prior)/(drive*h),-1,1)
   const rate=rotor?1.12:jet?.91:2.35
-  v.rpm=slew(v.rpm,input&& !empty?(rotor?.91:.44)+(rotor?.09:.56)*max(pace,abs(throttle)*.78):0,h*rate)
+  const demand=kind==='catamaran'?abs(throttle):max(pace,abs(throttle)*.78)
+  v.rpm=slew(v.rpm,input&&!empty?(rotor?.91:.44)+(rotor?.09:.56)*demand:0,h*rate)
   const strafe=(rotor||pack)&&i.jump&&i.crouch
   const road=car&&wing<.96&&grounded
   const wheelSteer=(jet&&grounded||road)
@@ -160,13 +167,14 @@ export function fleetControls(v,input,h){
     const height=max(0,v.y-floor)
     let lift=vertical*climb
     if(jet){
-      const airflow=v.speed/wingLoad[kind]
+      // At the same speed a heavier plane has less lift per unit mass.
+      const airflow=v.speed*Math.sqrt(mass)/wingLoad[kind]
       const angle=atan2(max(0,v.vy),max(.1,v.speed))
       v.stall=!grounded&&(airflow<.66||(angle>.64&&airflow<.94))
       // Use lift and angle of attack instead of a single climb threshold.
       const flying=clamp((airflow*airflow-.51)/.49)
       if(grounded&&airflow<1)lift=0
-      else lift=(lift+8)*flying-8-(v.stall?4:0)
+      else lift=(lift*mass+8)*flying-8-(v.stall?4:0)
     }else if(plane){
       const fan=cos(transition*PI*.5),airflow=clamp(v.speed/22)
       const supported=clamp(fan+airflow*airflow*transition)
@@ -174,7 +182,7 @@ export function fleetControls(v,input,h){
       lift=lift*supported-8*(1-supported)
     }else if(rotor){
       lift*=clamp(v.rpm*1.76)*mass*(1+.15*clamp(1-height/2.8))
-    }else if(car&&grounded&&wing<.99)lift=0
+    }else if(car)lift=grounded&&wing<.99?0:lift*mass
     if(!input)lift=-4.5
     if(hover){
       const gap=input&&(!i.crouch||abs(v.speed)>1)?.25+.14*pace:0

@@ -1,5 +1,5 @@
 import {saddle,riderGrip} from './utility-riders.js'
-import {lowSeat,seatedGrip,steeringRoll,shiftPull} from './seat-posture.js'
+import {lowSeat,seatedGrip,steeringRoll,shiftPull,shiftStyle,driverGrip} from './seat-posture.js'
 import * as T from 'three'
 import {objectModel,magazine,magazinePose} from './people.js'
 import {fleetSpecs,vehiclePose,isThrowable,throwCount} from './rules.js'
@@ -183,7 +183,7 @@ export function steeringHands(){
     stripe.visible=!fit&&!low?.craft&&!['gt1','f1','tank','excavator'].includes(v.kind)
     stripe.position.copy(rim(PI/2+turn))
     stripe.rotation.z=turn
-    const shift=pull(v,t)
+    const shift=pull(v,t),style=shiftStyle(v.kind)
     for(const d of [-1,1]){
       const side=d===1?left:right
       a.set(seatX+d*.24,seatY+.436,seatZ+.048)
@@ -198,6 +198,18 @@ export function steeringHands(){
         const [x,y,z]=riderGrip(v,d)
         a.set(seatX+d*.216,seatY+fit.hip+.26,seatZ+fit.lean*.29)
         side.reach(a,b.set(seatX+x,seatY+y,seatZ+z),turn+d*.19)
+        if(style==='clutch')side.hand.rotation.x+=d>0?-.35*Math.abs(shift):-.21*shift
+        continue
+      }
+      if(style){
+        const [x,y,z]=driverGrip(v.kind,d,turn,shift)
+        const release=d<0?min(1,Math.abs(shift)*1.8):0
+        if(style==='stick'){
+          a.x-=.125*release
+          a.z-=.116*release
+        }
+        side.reach(a,b.set(seatX+x,seatY+y,seatZ+z),turn*(1-release)+d*.13)
+        side.hand.rotation.x-=.37*release
         continue
       }
       side.reach(a,rim((d===1?.265:PI-.265)+turn),turn+d*.13)

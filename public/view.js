@@ -520,7 +520,8 @@ export function createView(canvas,options){
       const atWheel=rig.firstPerson&&me.hp&&!view.photo&&me.seat===0
       const cabin=mirror.update(localCar,atWheel)
       const grips=localCar?.kind==='bike'||vehicleStats[localCar?.kind]?.bike||
-        mount?.kind==='skycar'||mount?.kind==='catamaran'
+        mount?.kind==='skycar'||mount?.kind==='catamaran'||mount?.kind==='hoverbike'||
+        mount?.kind==='maglev'||mount?.kind==='jetski'
       if(cabin||atWheel&&grips){
         if(cabin)rear=mirror.frustum
         drivingHands.root.visible=true
@@ -691,7 +692,8 @@ export function createView(canvas,options){
           if(m.visible||self){
             let pose=a.action&&(elapsed||a.sampleAge!=null)?{...a,
               age:self?a.age+elapsed:a.sampleAge??a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
-            if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,ride.steer??(ride.spin||0)/2.7))}
+            if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,ride.steer??(ride.spin||0)/2.7)),
+              gearPull:a.seat===0?models.get(ride.id)?.m.userData.gearPull||0:0}
             const deck=ride&&deckPose(ride,a.seat)
             if(deck){
               pose={...pose,vehicle:null,weapon:0,speed:deck?.[5]||0,action:deck?.[5]?'walk':'idle',aim:false}

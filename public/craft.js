@@ -509,7 +509,13 @@ export function buildCraft(kind){
       const w=.167*sin(t*PI)**2
       return [[r*a,.021,r*b],[a*(r+w),.34*w+.171*sin(PI*t),b*(r+w)]]
     }))
-    part('rotorWash',wash,[0,0,0])
+    // Keep each pressure footprint below its own hub. The two rotors
+    // reuse one buffer, including on the tilt-duct aircraft.
+    const geometry=wash.finishMesh()
+    for(const hub of moving.filter(m=>['mainRotor','aftRotor','liftFan'].includes(m.name))){
+      const [x,,z]=hub.position
+      moving.push({name:'rotorWash',geometry,position:[x,0,z]})
+    }
   }
   for(const pane of panes)glass.panel(white,pane)
   return {closedFrame:frame.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,panes,moving}
@@ -580,7 +586,7 @@ export function makeCraft(kind,variant,model){
   body.name='coachwork'
   group.add(body)
   const animated=model.moving.map(({name,geometry,position})=>{
-    const mat=name==='wake'||name==='bubbles'?foam:name==='hotAir'?haze:name==='packPlume'||name==='vectorPlume'?burner:name.endsWith('Plume')?fire:paint
+    const mat=name==='wake'||name==='bubbles'||name==='waterJets'?foam:name==='hotAir'?haze:name==='packPlume'||name==='vectorPlume'?burner:name.endsWith('Plume')?fire:paint
     const m=new T.Mesh(geometry,mat)
     m.name=name
     m.position.fromArray(position)
@@ -704,7 +710,11 @@ export function makeCraft(kind,variant,model){
           m.scale.z=rpm*flicker
           break
         case 'outboard':m.rotation.y=(v.steer||0)*.53;break
-        case 'elevon':m.rotation.x=(v.pitch||0)*.47+Math.sign(m.position.x)*(v.bank||0)*.65;break
+        case 'elevon':{
+          const deflection=kind==='jet'&&abs(v.bank)>.63?-.42*(v.steer||0):(v.bank||0)*.65
+          m.rotation.x=(v.pitch||0)*.47+Math.sign(m.position.x)*deflection
+          break
+        }
         case 'rotorWash':{
           m.visible=false
           if(!alive||rpm<.21||!Number.isFinite(v.x+v.y+v.z))break
@@ -712,12 +722,24 @@ export function makeCraft(kind,variant,model){
           const floor=wet?river.y:ground(v.x,v.z,v.y)
           const h=v.y-floor
           if(h>7)break
-          const r=(kind==='tandem'?4.79:2.8)*(.65+rpm*.29+.104*sin(6*time)+.057*h)
+          const vertical=kind==='vtol'?cos(tilt):1
+          if(vertical<.08)break
+          const span=kind==='vtol'?1.42:kind==='tandem'?3.3:2.8
+          const [x,,z]=m.userData.base
+          const r=span*(.65+rpm*.29+.104*sin(6*time+z+x)+.057*h)*vertical
           m.visible=true
           m.material=wet?foam:dust
           m.rotation.set(-pitch,time*1.53,-lean,'ZXY')
-          m.position.y=.036-h
-          m.scale.set(r,rpm*1.37*(1-h/7),r)
+          const y=cos(pitch)*(.036-h)+sin(pitch)*z
+          m.position.set(cos(lean)*x+sin(lean)*y,cos(lean)*y-sin(lean)*x,cos(pitch)*z-sin(pitch)*(.036-h))
+          m.scale.set(r,vertical*rpm*1.37*(1-h/7),r)
+          break
+        }
+        case 'waterJets':{
+          // Nozzle position is fixed in hull space, even when jumping a crest.
+          const power=max(0,(rpm-.44)/.56)
+          m.visible=alive&&power>.075&&v.speed>.4
+          m.scale.set(1,power*(.92+.08*sin(time*21)),power*(.87+.13*sin(time*16)))
           break
         }
         case 'wake':

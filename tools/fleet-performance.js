@@ -15,7 +15,7 @@ for(const dir of ['driving','tuned',...process.argv.slice(2)]){
     assert.equal(a.vehicleFrames,a.frameMs.n)
     if(s.expected===4)assert.equal(s.convoyTravel.filter(t=>t.metres>50).length,3)
     const t=d.summary,acks=s.trace.ackMs
-    const name=dir==='driving'?file.startsWith('before')?'基準':'改版初測':dir==='tuned'?'調校後':file.startsWith('before')?'基準複測':'交接複測'
+    const name=dir==='lower'?'低座艙複測':dir==='driving'?file.startsWith('before')?'基準':'改版初測':dir==='tuned'?'調校後':file.startsWith('before')?'基準複測':'交接複測'
     const worst=s.rows.findIndex(row=>row[2]===a.frameMs.max)
     const peak={index:worst,priorCPUms:s.rows[worst-1]?.[3],currentCPUms:s.rows[worst]?.[3],outsideFrameMs:s.trace.rows[worst]?.[4]}
     all.push({name,peak,source:dir+'/'+file,bundle:r.hash,people:s.expected,run:s.run,recorded:r.recorded,
@@ -39,7 +39,7 @@ const report=['# 同機高架駕駛量測','',
 '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
 const row=values=>report.push('|'+values.map(n=>n??'—').join('|')+'|')
 const groups=[]
-for(const stage of ['基準','改版初測','調校後','基準複測','交接複測'])for(const people of [1,4]){
+for(const stage of ['基準','改版初測','調校後','基準複測','交接複測','低座艙複測'])for(const people of [1,4]){
   const group=all.filter(r=>r.name===stage&&r.people===people)
   if(!group.length)continue
   assert.deepEqual(group.map(r=>r.run),[1,2,3])

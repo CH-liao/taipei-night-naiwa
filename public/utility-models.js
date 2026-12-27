@@ -2,7 +2,9 @@ import * as T from 'three'
 import {beamFinish,roadEffects} from './utility-effects.js'
 import {dash,dashHousing} from './utility-display.js'
 import {riderTurn} from './utility-riders.js'
+import {shiftPull,selectorAngle} from './seat-posture.js'
 import {newRoad} from './utility-data.js'
+import {cabPanels,cabGeometry,cabRig} from './utility-doors.js'
 import {linkage} from './utility-kinematics.js'
 import {craftPanes,vehiclePose} from './rules.js'
 import {steeringAngle} from './driving.js'
@@ -23,12 +25,15 @@ export function buildUtility(kind){
     return data
   }
   makers[kind]({m,s,panes,kind,moving})
-  dashHousing(m,s)
+  dashHousing(m,s,kind)
+  const panels=s.cab&&cabPanels({m,s,kind,panes})
   for(const pane of panes)glass.panel(0xffffff,pane)
   const movingParts=nodes.map(({name,position,parent,data})=>({name,position,parent,geometry:data.finishMesh()}))
-  return {closedFrame:m.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,panes,movingParts,
+  const model={closedFrame:m.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,panes,movingParts,
     tracks:s.tracks?trackGeometry(s):null,tyres:s.noTyres?null:runningGeometry(kind,s),
     trailerTyres:s.trailer?runningGeometry(kind,s):null}
+  if(panels)cabGeometry(model,panels)
+  return model
 }
 // Rods telescope between the real moving pin positions, so the barrel
 // never separates from the shaft when the bucket curls or the arm folds.
@@ -86,7 +91,7 @@ function coachDamage(body,s){
     }
     position.needsUpdate=uv.needsUpdate=color.needsUpdate=true
   }
-  return {update,release}
+  return {update,release,frame:()=>copy||source}
 }
 
 export function makeUtility(kind,variant,model){
@@ -95,6 +100,7 @@ export function makeUtility(kind,variant,model){
   body.name='coachwork'
   group.add(body)
   const damage=coachDamage(body,s),display=dash(group,s,kind)
+  const doors=s.cab&&cabRig(group,body,model)
   for(const {name,position,parent,geometry} of model.movingParts){
     const mesh=nodes[name]=new T.Mesh(geometry,name==='stream'?spray:body.material)
     mesh.name=name
@@ -110,6 +116,8 @@ export function makeUtility(kind,variant,model){
   if(trailerWheels)trailerWheels.wheels.name='trailerWheels'
   const trailerState={},pin=s.trailer&&new T.Vector3(),counter=s.trailer&&new T.Quaternion()
   const hydraulics=nodes.bucket&&linkageRig(nodes)
+  const selector=nodes.shiftLever||nodes.columnShift||nodes.clutch
+  const shift=selector&&shiftPull()
   const colors=[s.color,0xad1731,0x047369,0xfbefe4,0xff963a,0x333f63]
   let lastPaint,rpm=0,glass,clearGlass,lastTint
   group.rotation.order='YXZ'
@@ -143,6 +151,7 @@ export function makeUtility(kind,variant,model){
     const lit=alive&&v.ignition!==false&&!v.sinking
     const level=lit?v.beam??1:0
     body.material=beamFinish(lit&&v.braking>.1?brakingPaint(paint):paint,level)
+    doors?.update(v,damage.frame(),glass)
     effects(v,serverTime,dt,distance,lit)
     const open=max(0,min(1,v.deploy??(v.mode?1:0)))
     const powered=alive&&v.ignition!==false
@@ -152,6 +161,17 @@ export function makeUtility(kind,variant,model){
       nodes.steering.rotation.set(.361,0,s.tracks?0:max(-1,min(1,v.steer||0))*ratio)
     }
     if(nodes.handlebar)nodes.handlebar.rotation.y=riderTurn(v)
+    if(selector){
+      const pull=group.userData.gearPull=shift(v,time)
+      selector.visible=distance<16
+      if(nodes.shiftLever)selector.rotation.x=selectorAngle(pull)
+      else if(nodes.columnShift)selector.rotation.z=selectorAngle(pull)
+      else{
+        selector.rotation.y=.206*abs(pull)
+        nodes.shiftPedal.visible=selector.visible
+        nodes.shiftPedal.rotation.x=.242*pull
+      }
+    }
     if(nodes.jetA){
       rpm=(rpm+dt*(v.speed||0)*3)%(2*PI)
       nodes.jetA.rotation.z=rpm;nodes.jetB.rotation.z=-rpm
@@ -221,6 +241,7 @@ export function makeUtility(kind,variant,model){
     }
   }
   group.userData.dispose=()=>{
+    doors?.release()
     damage.release()
     group.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
   }

@@ -91,7 +91,7 @@ function updateGlass(model,panes,glass,doors){
 
 // Each real-time break uses points sampled directly on its own pane. Loading
 // an existing broken mask never replays the transient fragments.
-function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0}){
+function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0,cabPanels}){
   const pieces=[],place=new T.Object3D(),direction=new T.Vector3(),inverse=new T.Quaternion()
   let mesh,previous
   function shatter(e){
@@ -106,8 +106,9 @@ function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0}){
     }
     direction.set(e.dx,e.dy,e.dz).applyQuaternion(inverse.copy(group.quaternion).invert())
     const {points,indices}=pane
-    const axisX=e.pane===6||e.pane===2?-hingeX:hingeX
-    const axisZ=e.pane===2||e.pane===4?doorStart:doorEnd
+    const cab=cabPanels?.[e.pane-1]
+    const axisX=cab?.x??(e.pane===6||e.pane===2?-hingeX:hingeX)
+    const axisZ=cab?.z??(e.pane===2||e.pane===4?doorStart:doorEnd)
     const cYaw=Math.cos(e.angle||0),sYaw=Math.sin(e.angle||0)
     const count=e.pane<2?21:e.pane<6?6:14
     for(let i=0;i<count&&pieces.length<mesh.instanceMatrix.count;i++){
@@ -433,7 +434,7 @@ export function makeCar(kind, variant=0) {
       group.userData.shatter=fragments.shatter
       group.userData.update=(v,time,dt,distance,seat,serverTime)=>{
         update(v,time,dt,distance,seat,serverTime)
-        windows.update(v.broken||0,false)
+        windows.update((v.broken||0)|(group.userData.openPanes||0),false)
         fragments.update(time)
       }
       group.userData.dispose=()=>{windows.dispose();fragments.dispose();dispose()}

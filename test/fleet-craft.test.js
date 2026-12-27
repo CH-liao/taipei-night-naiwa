@@ -7,13 +7,16 @@ import {makeFrog} from '../public/frog.js'
 import {command} from '../missions.js'
 import {diveLighting} from '../public/fleet-craft-depths.js'
 import {stepDeck,deckPose,smoothDeck} from '../public/fleet-craft-deck.js'
-import {followCamera} from '../public/camera.js'
+import {followCamera,poseTrack} from '../public/camera.js'
 import {lowSeat,seatedGrip} from '../public/seat-posture.js'
+import {standing,saddle,riderGrip} from '../public/utility-riders.js'
+import {humanVolumes,lowerStance} from '../public/stance.js'
+import {frogPose,torsoPoint} from '../public/shape.js'
 import {newCraft} from '../public/fleet-craft-data.js'
 import {compassHeading} from '../public/fleet-craft-instruments.js'
 import {craftInfo,craftTune} from '../public/fleet-craft-physics.js'
 import {craftSpecs,craftPanes,seatPose,traceGlass,traceCar,nearestCar,repairCost} from '../public/rules.js'
-import {parkedCraft,navigate,acquire,touchdown,dentCraft} from '../public/flight.js'
+import {parkedCraft,navigate,acquire,touchdown,dentCraft,canRollJet} from '../public/flight.js'
 import {makeCar,warmCar} from '../public/cars.js'
 import {delta,unpack,wireNumber} from '../public/sync.js'
 import {water,airBounds} from '../public/map.js'
@@ -914,4 +917,203 @@ test('helmeted driver and milk frog crowns clear the roof across all 41 seats',(
     actor.userData.dispose?.()
     assert.equal(count,41)
   }
+})
+
+test('all nine shared craft accelerate with the occupied payload and the five aircraft also lose climb rate',()=>{
+  let craft=0,aircraft=0
+  for(const [kind,spec] of Object.entries(craftSpecs)){
+    if(spec.seats<2)continue
+    craft++
+    const wet=spec.marine||kind==='boat'
+    const site=kind==='boat'?{x:river.x,z:-700,y:river.y,yaw:0}:{}
+    const solo=fresh(kind,site),full=fresh(kind,site)
+    full.seats=full.seats.map((_,index)=>'p'+index)
+    solo.seats[0]=full.seats[0]
+    const ratio=spec.mass/(spec.mass+75*(spec.seats-1))
+    const input={z:1,sprint:true,jump:!wet}
+    if(kind==='skycar')solo.mode=full.mode=1
+    for(const v of [solo,full])pilot(v,input,30)
+    assert.ok(Math.abs(full.speed/solo.speed-ratio)<.00001,kind+' acceleration')
+    if(!wet){
+      aircraft++
+      for(const v of [solo,full])pilot(v,input,135)
+      assert.ok(full.vy>0&&full.y<solo.y,kind+' lift')
+      assert.ok(Math.abs(full.vy/solo.vy-ratio)<.00001,kind+' sustained climb')
+    }
+    const {_:priv,...data}=full
+    const peer=JSON.parse(JSON.stringify(data,wireNumber))
+    for(const v of [full,peer])pilot(v,input,1)
+    assert.ok(Math.abs(peer.speed-full.speed)<.002&&Math.abs(peer.vy-full.vy)<.004,kind+' replicated mass')
+  }
+  assert.equal(craft,9)
+  assert.equal(aircraft,5)
+})
+
+test('jet speed changes lift continuously and high angle stalls while a level entry at the same speed climbs',()=>{
+  const aircraft=(speed,vy=0)=>Object.assign(fresh('jet',{y:130,yaw:0}),{grounded:false,speed,vy})
+  const speeds=[12,14,15,17,18]
+  let last=-100
+  for(const speed of speeds){
+    const v=aircraft(speed)
+    pilot(v,{z:speed/craftSpecs.jet.speed,jump:true,sprint:true},40)
+    assert.ok(v.vy>last)
+    assert.equal(v.stall,speed===12)
+    assert.equal(v.vy>0,speed>12)
+    last=v.vy
+  }
+  const steep=aircraft(14,16)
+  pilot(steep,{jump:true},1)
+  assert.ok(steep.stall&&steep.vy<16)
+  pilot(steep,power,20)
+  assert.ok(!steep.stall&&steep.vy>16)
+})
+
+test('jetski rider rises to brace at speed and tucks on the inside with feet and both hands planted',()=>{
+  const rider=person({id:'p'})
+  for(const [speed,steer,height] of [[0,0,0],[14,0,.0249],[28,0,.0499],[28,-1,.0125],[28,1,.0125]]){
+    const s={id:'p',hp:100,age:1,vehicle:'v',seat:0,kind:'jetski',speed,steer,action:'ride',weapon:0}
+    const pose=lowerStance(s,{},0,[{d:-1},{d:1}])
+    assert.ok(Math.abs(pose.hip.y-.34-height)<.0002)
+    if(speed>=28)assert.ok(saddle(s).lean+(standing(s)*.182)>.42)
+    rider.userData.update(s,0,1/30)
+    rider.updateMatrixWorld(true)
+    const frog=frogPose(s),hits=humanVolumes(s,false)
+    for(const d of [-1,1]){
+      const side=d<0?'left':'right'
+      const grip=new T.Vector3(...riderGrip(s,d))
+      const fist=rider.getObjectByName(side+'Fist').getWorldPosition(new T.Vector3())
+      const frogHand=new T.Vector3(...torsoPoint(frog,frog.sides.find(q=>q.side===d).palm))
+      const foot=rider.getObjectByName(side+'Foot').getWorldPosition(new T.Vector3())
+      const [x,y,z]=saddle(s).foot
+      assert.ok(fist.distanceTo(grip)<.00001&&frogHand.distanceTo(grip)<.00001)
+      assert.ok(foot.distanceTo(new T.Vector3(x*d,y+.089,z-.05))<.00001)
+      assert.ok(hits.some(h=>h.part==='arm'&&fist.distanceTo(h)<.00001))
+    }
+  }
+  rider.userData.dispose?.()
+})
+
+test('jetski rider can swim back and reboard the same coasting scooter after leaving at speed',()=>{
+  for(const speed of [0,4,12,27]){
+    const w=new World(),p=w.add('p','水上測試'),v=fresh('jetski')
+    v.id='c986'
+    w.craft.push(v)
+    w.board(p,v,0)
+    for(let j=0;j<26;j++)w.step(1/30)
+    v.speed=speed
+    w.act(p.id,'rescue')
+    assert.ok(p.swimming&&!p.vehicle&&v.seats[0]===null)
+    for(let j=0;j<450&&p.swimming;j++){
+      const x=v.x-p.x,z=v.z-p.z,length=Math.hypot(x,z)
+      w.input(p.id,{x:x/length,z:z/length,sprint:true,yaw:Math.atan2(x,z)})
+      w.step(1/30)
+      if(j>=16&&length<3)w.act(p.id,'enter')
+    }
+    assert.ok(!p.swimming&&p.hp===100&&p.vehicle===v.id)
+    assert.deepEqual(v.seats,[p.id])
+  }
+})
+
+test('fighter rolls both ways over the server input path with seat, cockpit eye and altitude coupled',()=>{
+  for(const x of [-1,1]){
+    const w=new World(),p=w.add('r','飛隼'),v=w.craft.find(q=>q.kind==='jet')
+    Object.assign(v,{x:300,y:90,z:-940,yaw:0,speed:50,grounded:false,gear:0})
+    w.board(p,v,0)
+    let arc=0
+    for(let j=0;j<54;j++){
+      const prior=v.bank
+      w.input(p.id,{x,sprint:true})
+      w.step(1/30)
+      const change=v.bank-prior
+      arc+=Math.atan2(Math.sin(change),Math.cos(change))
+      assert.equal(v.yaw,0)
+      const seat=seatPose(v,0)
+      for(const field of ['x','y','z'])assert.equal(p[field],seat[field])
+      if(j===26){
+        assert.ok(Math.abs(v.bank)>3.13)
+        const cam=new T.PerspectiveCamera(60,16/9,.01,10)
+        followCamera(cam)(seat,p,{yaw:0,pitch:-.105,settings:{firstPerson:true}},new Map(),1/60,new Map([[v.id,v]]))
+        const up=new T.Vector3(0,1,0).applyQuaternion(cam.quaternion)
+        assert.ok(up.y<-.98&&cam.position.y<seat.y-1)
+        const {_:privateState,...pose}=v
+        const peer=JSON.parse(JSON.stringify(pose,wireNumber))
+        pilot(peer,{x,sprint:true},1)
+        assert.ok(Math.abs(peer.bank)<Math.PI&&Math.sign(peer.bank)===-x)
+      }
+    }
+    assert.ok(arc*x>Math.PI*2&&arc*x<6.32)
+    assert.ok(v.y<88&&v.y>82)
+    assert.ok(Math.abs(v.bank)<.02)
+    pilot(v,{},55)
+    assert.equal(v.bank,0)
+  }
+})
+
+test('fighter roll limits preserve low-altitude steering, recovery and the remote inverted horizon',()=>{
+  const v=Object.assign(fresh('jet',{y:90,yaw:0}),{speed:50,grounded:false,gear:0,bank:Math.PI-.08})
+  assert.ok(canRollJet(v))
+  for(const blocked of [{kind:'stealth'},{speed:24},{y:12},{grounded:true},{stall:true},{assist:0},{returning:true}]){
+    assert.equal(canRollJet({...v,...blocked}),false)
+  }
+  const remote=poseTrack(),craft=new Map([[v.id,v]])
+  remote(craft,0,{received:0,tick:0})
+  v.bank=-Math.PI+.08
+  const pose=remote(craft,.1,{received:1000/15,tick:2}).get(v.id)
+  assert.ok(Math.abs(Math.abs(pose.bank)-Math.PI)<1e-6)
+  for(const test of [{y:9},{speed:23},{throttle:1}]){
+    const low={...v,bank:0,...test}
+    pilot(low,{x:1,z:test.throttle||0,sprint:true},22)
+    assert.ok(Math.abs(low.bank)<.65&&Math.abs(low.yaw)>.25)
+  }
+  pilot(v,{x:1,sprint:true},5)
+  pilot(v,{},60)
+  assert.equal(v.bank,0)
+})
+
+test('rotor pressure rings follow the actual hubs and the tilted ducts lose vertical wash in cruise',()=>{
+  for(const kind of ['heli','tandem','vtol','gunship']){
+    const model=makeCar(kind)
+    const v={...fresh(kind),x:river.x,z:-700,y:river.y+2,rpm:.91,pitch:.21,bank:-.32}
+    model.userData.update(v,1,1/30,1)
+    model.updateMatrixWorld(true)
+    const hubs=model.children.filter(m=>['mainRotor','aftRotor','liftFan'].includes(m.name))
+    const rings=model.children.filter(m=>m.name==='rotorWash')
+    assert.equal(rings.length,kind==='tandem'||kind==='vtol'?2:1)
+    assert.equal(rings.length,hubs.length)
+    for(const [j,ring] of rings.entries()){
+      assert.ok(ring.visible)
+      assert.equal(ring.geometry,rings[0].geometry)
+      const local=ring.getWorldPosition(new T.Vector3())
+      const hub=hubs[j].position
+      assert.ok(local.distanceTo(new T.Vector3(hub.x,-1.964,hub.z))<1e-5)
+    }
+    const material=rings[0].material
+    model.userData.update({...v,x:300,z:-940,y:2},1,1/30,1)
+    assert.notEqual(rings[0].material,material)
+    if(kind==='vtol'){
+      model.userData.update({...v,deploy:1},2,1/30,1)
+      assert.ok(rings.every(m=>!m.visible))
+    }
+    model.userData.update({...v,y:15},2,1/30,1)
+    assert.ok(rings.every(m=>!m.visible))
+    model.userData.dispose()
+  }
+})
+
+test('twin water jets use pump power and cut out when coasting, even with a visible wake',()=>{
+  const v=fresh('catamaran'),model=makeCar(v.kind)
+  const jets=model.getObjectByName('waterJets')
+  pilot(v,{z:1,sprint:true},54)
+  model.userData.update(v,1,1/30,1)
+  assert.ok(jets.visible&&jets.scale.z>.65)
+  const pos=jets.geometry.attributes.position
+  for(const x of [-1.283,1.283]){
+    let reached=false
+    for(let j=0;j<pos.count;j++)if(Math.abs(pos.getX(j)-x)<.08&&pos.getZ(j)<-1.8)reached=true
+    assert.ok(reached)
+  }
+  pilot(v,{},18)
+  model.userData.update(v,2,1/30,1)
+  assert.ok(!jets.visible&&model.getObjectByName('wake').visible&&v.speed>10)
+  model.userData.dispose()
 })

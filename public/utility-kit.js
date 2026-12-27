@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {parts,carbon,dark,chrome,rubber,ice,amber,cyan,red,enamel} from './coach.js'
 import {newRoad,cabs} from './utility-data.js'
+import {shiftStyle} from './seat-posture.js'
 export {parts,carbon,dark,chrome,rubber,ice,amber,cyan,red,enamel}
 export const sides=[-1,1],white=0xf3f6ff,gold=0xe6a03a,steel=0x738196,leather=0x473638
 export const {PI,sin,cos,abs,min,max,hypot}=Math,Y=PI/2
@@ -40,6 +41,10 @@ export function hull(m,c,sections,x=0,chamfer=.115,well){
     const {rear,front,axles}=well
     sections=sections.slice()
     const cuts=[rear,front]
+    if(well.cab){
+      const {quarter,doorStart,doorEnd}=well.cab
+      cuts.push(quarter??doorStart,doorEnd)
+    }
     for(const [,r,z] of axles)for(let i=0;i<=16;i++)cuts.push(z+(r+.063)*cos(i*PI/16))
     for(const cut of cuts){
       const i=sections.findIndex(a=>a[0]>cut)
@@ -47,6 +52,17 @@ export function hull(m,c,sections,x=0,chamfer=.115,well){
       const a=sections[i-1],b=sections[i],f=(cut-a[0])/(b[0]-a[0])
       sections.splice(i,0,[cut,...a.slice(1,4).map((v,j)=>v+f*(b[j+1]-v))])
     }
+  }
+  if(well?.cab){
+    // Duplicate only the two jamb edges, keeping the unbroken exterior
+    // and the cabin wall joined to a lowered sill under the swinging door.
+    const {quarter,doorStart,doorEnd,base}=well.cab,start=quarter??doorStart
+    sections=sections.flatMap(row=>{
+      const [z,w,y]=row
+      if(z<start||z>doorEnd)return [row]
+      const sill=[z,w,y,base]
+      return z===start?[row,sill]:z===doorEnd?[sill,row]:[sill]
+    })
   }
   const rows=sections.map(([z,w,y,h,top=h+.014])=>{
     // The painted side and the underside both turn up above the tyre.
@@ -82,7 +98,7 @@ export function loft(m,c,rows,x=0,n=16){
 }
 export function well(s,rear,front){
   const axles=s.noTyres?[]:s.axles.filter(([x,,,t])=>x>0&&x-t/2<s.w*.36+.15)
-  return {rear,front,axles,y:Math.max(s.clearance+.028,Math.min(...s.seatOffsets.map(o=>o[1]))-.38)}
+  return {rear,front,axles,cab:s.cab,y:Math.max(s.clearance+.028,Math.min(...s.seatOffsets.map(o=>o[1]))-.38)}
 }
 export function seat(m,x,y,z,color=0x283348,bucket=false){
   hull(m,color,[[z-.273,.278,y-.114,y-.018],[z+.137,.309,y-.127,y],[z+.295,.28,y-.096,y+.036]],x,.048)
@@ -115,8 +131,22 @@ export function cockpit(ctx,trim=0x313849,extraSeats=[]){
     m.add(carbon,0,y+.157,z+.283,.267,.335,.791)
     m.add(steel,0,y+.311,z+.473,.224,.285,.042,-.382)
     m.add(cyan,0,y+.321,z+.451,.184,.212,.023,-.382)
-    disc(m,chrome,0,y+.35,z+.165,.032,.142,.032)
-    oval(m,carbon,0,y+.442,z+.165,.086,.092,.091)
+    if(shiftStyle(kind)==='stick'){
+      const lever=moving('shiftLever',[.018,y+.323,z+.165])
+      disc(lever,chrome,0,.054,0,.032,.125,.032)
+      oval(lever,carbon,0,.119,0,.086,.092,.091)
+      lever.add(steel,0,.16,0,.045,.01,.044)
+    }else{
+      disc(m,chrome,0,y+.35,z+.165,.032,.142,.032)
+      oval(m,carbon,0,y+.442,z+.165,.086,.092,.091)
+    }
+  }
+  if(kind==='bus'){
+    const stalk=moving('columnShift',[x-.208,y+.692,z+.477])
+    m.rail(steel,[x-.017,y+.697,z+.474],[x-.213,y+.692,z+.477],.023)
+    stalk.add(steel,-.047,0,0,.101,.018,.02)
+    stalk.add(carbon,-.104,0,0,.073,.041,.041)
+    stalk.add(amber,-.081,0,0,.009,.043,.043)
   }
   const steering=moving('steering',[x,y+.71,z+.45])
   if(kind==='tank'||kind==='excavator'){
@@ -141,13 +171,18 @@ export function outline(ctx,thick=.028){
 export function cabin(ctx){
   const {m,s,kind}=ctx,[x,r,h,back,base,top,taper]=cabs[kind]
   hull(m,enamel,[[back-.068,r*taper+.043,h,h+.106],[top-.11,r*taper+.055,h,h+.129],[top+.076,r*taper,h,h+.086]],x,.042)
-  outline(ctx,kind==='armored'?.051:.036)
+  const fixed=s.cab?[ctx.panes[0],...ctx.panes.slice(1+s.cab.count)]:ctx.panes
+  outline({m,panes:fixed},kind==='armored'?.051:.036)
   for(const j of sides){
     const xx=x+j*r
     m.rail(enamel,[xx,s.belt,base],[x+j*r*taper,h,top],.085)
     m.rail(enamel,[xx,s.belt,back],[x+j*r*taper,h,back],.099)
-    m.add(carbon,xx,s.belt-.017,(back+base)*.5,.075,.064,base-back)
-    if(kind!=='bus'){
+    if(s.cab){
+      const start=s.cab.quarter??s.cab.doorStart
+      m.face(enamel,[[xx,s.belt,back],[xx,s.belt,start],[xx*taper,h,start],[xx*taper,h,back]])
+      m.add(carbon,xx,s.belt-.017,(base+s.cab.doorEnd)*.5,.075,.064,base-s.cab.doorEnd)
+    }else m.add(carbon,xx,s.belt-.017,(back+base)*.5,.075,.064,base-back)
+    if(kind!=='bus'&&!s.cab){
       const xi=x+j*(r-.116),handle=s.seatZ+.128
       m.add(0x383948,xi,s.belt-.17,handle,.096,.257,.692)
       m.add(0x252838,xi-j*.054,s.belt-.208,handle,.088,.068,.588)
@@ -159,7 +194,7 @@ export function cabin(ctx){
     tube(m,carbon,[[xx,s.belt+.068,base-.17],[xp,s.belt+.198,base-.153],[xp,s.belt+.51,base-.121]],.029)
     m.add(dark,xp,s.belt+.418,base-.119,.208,.389,.109,0,-j*.29)
     m.add(chrome,xp+j*.014,s.belt+.418,base-.185,.181,.357,.019,0,-j*.29)
-    if(kind!=='bus')m.add(dark,xx,s.belt-.201,back+.288,.066,.046,.232)
+    if(!s.cab)m.add(dark,xx,s.belt-.201,back+.288,.066,.046,.232)
   }
   const y=s.belt
   for(const j of sides)m.rail(dark,[x+j*r*.86,y+.076,base+.054],[x+j*.026,y+.048,base+.087],.032)

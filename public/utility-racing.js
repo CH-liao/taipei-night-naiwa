@@ -39,7 +39,14 @@ function cycle(ctx){
     }
     tube(handle,low?chrome:steel,[[0,0,0],p(width*.59,low?.093:.012,-.022),p(width,low?.114:.001,-.07)],.021)
     handle.add(trail?0xdb6214:rubber,j*width*.849,low?.105:.001,-.059,.153,.057,.063,0,j*.176)
-    handle.rail(chrome,p(.164,.032,.02),p(width,.04,.027),.017)
+    if(j>0){
+      const cable=moving('clutch',[.164,low?.139:.032,.02],'handlebar')
+      cable.rail(chrome,[0,0,0],[width-.164,.008,.007],.017)
+      const [fx,fy,fz]=foot
+      const pedal=moving('shiftPedal',[fx-.069,s.seatY+fy+.016,s.seatZ+fz])
+      pedal.rail(steel,[0,0,0],[0,.026,.113],.019)
+      disc(pedal,rubber,.055,.026,.113,.025,.105,.025,0,0,Y)
+    }else handle.rail(chrome,p(.164,.032,.02),p(width,.04,.027),.017)
     if(!trail&&kind!=='motogp'){
       tube(handle,low?chrome:carbon,[p(.19,.03,.041),p(.262,.15,.069),p(width,.177,.087)],.014)
       oval(handle,low?chrome:dark,j*width,.184,.086,.181,.104,.068)

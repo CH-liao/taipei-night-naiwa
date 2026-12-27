@@ -98,7 +98,7 @@
 | [E26 armored](../evidence/vehicle-overhaul/run-46326/armored-studio.jpg) | 前燈改為斜切雙燈座，增厚深色護架、窄窗框、鉸鏈和金色斜帶，輪圈調成深鋼色。 | 引擎蓋斜率與前擋玻璃面積偏大。 |
 | [E27 apc](../evidence/vehicle-overhaul/run-46326/apc-studio.jpg) | 加深四軸八輪胎紋，補指揮塔、側裙、狹縫與拖環。後門鉸鏈、門檻和走道另以開啟測試驗證。 | 側窗仍大於原圖。後門開啟不會移除車尾的固定彈道碰撞面。 |
 | [E28 semi](../evidence/vehicle-overhaul/run-46326/semi-studio.jpg) | 重畫藍色前格柵、遮陽板、頂部示寬燈、頭燈及橘色貨櫃壓紋。拖車底部可見紅白護欄。 | 車頭下緣偏方，櫃面缺少原圖的使用痕跡。 |
-| [E29 bus](../evidence/vehicle-overhaul/run-46326/bus-studio.jpg) | 白綠腰線改成起伏曲線，車頭增加轉角燈及黑色窗帶，移除重複後視鏡。307 路線號可讀。 | 斜前實拍為另一側，無法從該角度檢查車門。客運乘員使用座位，尚無站立乘客。 |
+| [E29 bus](../evidence/vehicle-overhaul/run-46326/bus-studio.jpg) | 白綠腰線改成起伏曲線，車頭增加轉角燈及黑色窗帶，移除重複後視鏡。307 路線號可讀。 | 斜前實拍為另一側，無法從該角度檢查車門。此輪僅設坐席，下方另列走道站位實拍。 |
 | [E30 firetruck](../evidence/vehicle-overhaul/run-46326/firetruck-studio.jpg) | 重做鍍鉻格柵與轉角，補水砲噴口、交叉梯架、工具櫃、紅黃斜紋及車側踏板。 | 輪徑看起來較小。靜態照片無法確認水柱與警示燈時序。 |
 | [E31 ambulance](../evidence/vehicle-overhaul/run-46326/ambulance-studio.jpg) | 加高白色頂艙與藍色標記，調整雙頭燈和紅黃側帶，依乘員實拍將醫護座移入，減少手臂穿出側壁。 | 車頂前緣偏方，採用原創醫療標記。 |
 | [E32 excavator](../evidence/vehicle-overhaul/run-46326/excavator-studio.jpg) | 新增油壓缸銷座、座艙護欄、散熱柵、弧形斗面、履帶滾輪及補強肋，主臂與齒斗均入鏡。 | 底盤正面細節較少，鏟斗角度取決於操作姿勢。 |
@@ -117,7 +117,7 @@
 - 實測轉向、煞車、倒車、熄火及燈具損壞的顯示狀態。九款有雨刷，前擋破裂時停止。煞車碟發熱以車速與煞車輸入估算，未模擬逐輪真實溫度。
 - D23 四支彈簧各自銜接移動輪心與固定上座，包含停車換胎、轉向與單輪失壓。E32 測了五組轉台及臂斗角度，三支油壓桿末端與銷座座標誤差皆小於 0.000001 個世界單位。E25、E32 另測單側上路緣時下段履帶與滾輪離地量。
 - E27 以三名玩家驗證後方登車優先使用後座，離車時檢查斜坡到落腳處。路徑有人或後門關閉會改走側門。另驗證無權使用者、後門開啟後的通道與斜坡落地位置。
-- 一般前車門、換檔手勢、排氣熱折射和集體站立乘車仍有限制。前燈的燈面及亮度動畫無法代表完整體積光照。這組測試沒有測量遠端網路延遲或長時間穩定性。
+- 前燈的燈面及亮度動畫無法代表完整體積光照。這組測試沒有測量遠端網路延遲或長時間穩定性。
 
 ### 遠近輪組幾何量
 
@@ -139,3 +139,25 @@
 - [D23](../evidence/vehicle-overhaul/run-46327/buggy-studio.jpg) 前後藍色彈簧均朝輪軸內側傾斜，上端與支架接合。斜前照片裁到前胎底部，全車照片可看見完整胎面。
 - [E25](../evidence/vehicle-overhaul/run-46327/tank-studio.jpg) 副砲座頂蓋下移 1.8 公分後，與下方底座之間已無明顯亮縫。全車照片保留長砲及履帶，側撞照片左邊緣貼近砲口。
 - [E28](../evidence/vehicle-overhaul/run-46327/semi-sideswipe.jpg) 兩個新增支座接上貨櫃底部及護欄立柱。車頭側撞後能看見前輪拱變形，藍漆刮痕呈較規則的銀色直條。
+
+## 公車站位及五款車的側門複驗
+
+E29 原有八個位置保留駕駛席、四個乘客坐席和三個走道站位。玩家與站點奶蛙共用位置 1、3、5 的站姿。扶桿與車板採用相同的車體座標，在煞車、倒車和轉彎時，乘客固定扶桿側手掌及兩腳，再屈膝及傾身。姿勢由現有的車型、乘員位置、煞車、轉向及速度重建。站位不新增同步欄位。乘客下車時清除乘車狀態，停妥開門時優先使用較近的路側車門。
+
+逐一檢視 [車內走道](../evidence/vehicle-overhaul/run-46330/bus-saloon.jpg)、[車外載客](../evidence/vehicle-overhaul/run-46330/bus-crew.jpg)、[乘客視角](../evidence/vehicle-overhaul/run-46330/bus-passenger.jpg) 及 [駕駛視角](../evidence/vehicle-overhaul/run-46330/bus-cabin.jpg)。走道可見奶蛙抓住垂直黃桿，旁側乘客坐在藍色座椅上。畫面下緣裁到最前方站立乘客的一隻腳，腳底與車板的接觸另以模型和射線測試核對。站位固定，沒有車內自由走動或沿走道排隊的動畫。
+
+D24、E26、E28、E30、E31 改成進出時向外推開對應側門。關門時沿用一組車身與一組玻璃。開門時，門板、門框與可破壞玻璃共用原頂點及索引，分區套用鉸鏈的旋轉。門旁的固定三角窗留在車體上。碰撞與彈道用簡化門板盒，窗戶命中以實際旋轉後的三角形計算。內裝扶手等小零件沒有獨立碰撞盒。
+
+| 圖格與開門實拍 | 斜前及乘客視角 | 實拍觀察 |
+|---|---|---|
+| [D24 軍用越野車](../evidence/vehicle-overhaul/run-46333/military-doors.jpg) | [斜前](../evidence/vehicle-overhaul/run-46333/military-studio.jpg) ・ [乘客](../evidence/vehicle-overhaul/run-46333/military-passenger.jpg) | 前後排同側兩門開啟，從外側可見駕駛雙腿和後排座墊，外踏桿留在車身。 |
+| [E26 裝甲運鈔車](../evidence/vehicle-overhaul/run-46333/armored-doors.jpg) | [斜前](../evidence/vehicle-overhaul/run-46333/armored-studio.jpg) ・ [乘客](../evidence/vehicle-overhaul/run-46333/armored-passenger.jpg) | 前門移出門框，車腰金帶和保險艙不隨前門轉動。 |
+| [E28 貨櫃聯結車](../evidence/vehicle-overhaul/run-46333/semi-doors.jpg) | [斜前](../evidence/vehicle-overhaul/run-46333/semi-studio.jpg) ・ [乘客](../evidence/vehicle-overhaul/run-46333/semi-passenger.jpg) | 開門後可見較高的座椅和車板。後方小側窗與貨櫃保持原位。 |
+| [E30 消防車](../evidence/vehicle-overhaul/run-46333/firetruck-doors.jpg) | [斜前](../evidence/vehicle-overhaul/run-46333/firetruck-studio.jpg) ・ [乘客](../evidence/vehicle-overhaul/run-46333/firetruck-passenger.jpg) | 黃斜帶分段附在前後門上。兩門開啟可看見前後排及輪拱上方的門檻。 |
+| [E31 救護車](../evidence/vehicle-overhaul/run-46333/ambulance-doors.jpg) | [斜前](../evidence/vehicle-overhaul/run-46333/ambulance-studio.jpg) ・ [乘客](../evidence/vehicle-overhaul/run-46333/ambulance-passenger.jpg) | 紅黃帶隨前門分段移動。[車尾雙扇門](../evidence/vehicle-overhaul/run-46333/ambulance-rear.jpg) 及擔架仍由原有救護模式控制。 |
+
+本輪選定回歸測試 107 項全部通過，無略過、失敗或取消。新增的 [公車三項](../test/utility-bus.test.js) 包含兩名站點奶蛙和一名模擬玩家同時站立、遲加入與下車後同步，另檢測手腳節點、車板、立桿、頭部命中與第一人稱視角。[車門四項](../test/utility-doors.test.js) 逐一檢查 14 扇門，涵蓋開口、鉸鏈、玻璃、破窗、事故後修復、上車下車事件、遲加入及鄰車阻擋。多人部分以本機 World 及序列化快照驗證。
+
+```powershell
+node --test --test-concurrency=3 test/utility-*.test.js test/fleet-crew.test.js test/glass.test.js test/camera.test.js test/frog-life.test.js test/human-parts.test.js test/seat-posture.test.js test/sport-rear-doors.test.js test/cars.test.js test/flight.test.js
+```

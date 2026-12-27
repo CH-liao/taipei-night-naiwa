@@ -5,7 +5,8 @@ import {makeCar} from './cars.js'
 import {chassis} from './driving.js'
 
 const aisles={
-  '性能跑車':'apex viper nova gt sport rally gt1 f1 dragster',
+  '性能跑車':'apex viper nova gt sport rally',
+  '賽車':'gt1 f1 dragster',
   '市區與越野':'sedan taxi patrol suv buggy military',
   '機車':'bike superbike naked dirtbike cruiser motogp',
   '機庫':'heli jet stealth gunship bizjet tandem vtol',
@@ -24,7 +25,7 @@ export function showroom(me,act,dialog,panel){
   const categories=Object.keys(aisles)
   dialog('夜線車行',`<section id="garage">
     <header><select aria-label="展示區">${categories.map(k=>'<option>'+k+'</option>').join('')}</select>
-    <span>收藏 ${me.garage.length} / ${Object.keys(fleetSpecs).length}　<b>${price(me.money)}</b></span></header>
+    <span>持有 ${me.garage.length} / ${Object.keys(fleetSpecs).length}　<b>${price(me.money)}</b></span></header>
     <nav aria-label="車款"></nav>
     <article><div class="turntable"><canvas aria-label="拖曳旋轉載具"></canvas><small>拖曳旋轉</small></div>
     <div class="vehicle-info"></div><div class="offers"></div></article>
@@ -90,8 +91,8 @@ export function showroom(me,act,dialog,panel){
     const seats=['sedan','taxi','patrol','suv'].includes(k)?4:s.seats
     const site=marine(k)?'碼頭':craftSpecs[k]?'召喚站':s.d>5.95?'大型車位':'門市車位'
     el('.vehicle-info').innerHTML=`<h3>${s.name}　<small>${site}</small></h3>
-      <p>${s.ability??summary[k]}</p>
-      <div><b>${Math.round(s.speed*3.6)}</b> km/h　<b>${seats}</b> 座　<b>${s.hp}</b> 耐久　${c?.label??''}</div>
+      <p>${me.favorites?.includes(k)?'★ 最愛　':''}${s.ability??summary[k]}</p>
+      <div><b>${Math.round(s.speed*3.6)}</b> km/h　<b>${seats}</b> ${k==='bus'?'人（含 3 站位）':'座'}　<b>${s.hp}</b> 耐久　${c?.label??''}</div>
       <small>${c?'加速 '+s.accel+' · 煞車 '+s.brake+' m/s² · 轉向 '+s.turn+' rad/s':craftInfo(k)}</small>`
     offers.replaceChildren()
     function offer(text,op,disabled=false){

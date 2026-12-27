@@ -358,6 +358,7 @@ export function person(p){
       elbow.rotation.x=flex
 
       hand.scale.set(.123+.047*ready,.165,.142+.034*ready)
+      hand.rotation.x=pose.wrist||0
       if(d===-1){
         if(index!==s.weapon){
           if(held)elbow.remove(held)

@@ -825,7 +825,7 @@ export class World {
   }
 
   doorLimit(v,seat,limit=1.31) {
-    const shell=carShell(v.kind),{hingeX}=shell
+    const shell=vehicleStats[v.kind]?.cab??carShell(v.kind),{hingeX}=shell
     const doorStart=seat<2?shell.doorStart:shell.quarter
     const doorEnd=seat<2?shell.doorEnd:shell.doorStart
     const side=seat&1?1:-1,span=doorEnd-doorStart
@@ -846,8 +846,10 @@ export class World {
   }
 
   openDoor(v,side,blocked=false,occupant=0) {
-    if (vehicleStats[v.kind]?.price||v.kind==='bike'||craftStats[v.kind]||!v.hp||v.roll) return
+    const spec=vehicleStats[v.kind]
+    if ((spec?.price&&!spec.cab)||v.kind==='bike'||craftStats[v.kind]||!v.hp||v.roll) return
     const seat=side+(occupant>=2?2:0)
+    if(spec?.cab&&seat>=spec.cab.count)return
     const limit=this.doorLimit(v,seat,blocked?.095:1.31)
     v['limit'+seat]=limit
     v['stuck'+seat]=blocked?.33:0
@@ -933,6 +935,17 @@ export class World {
       // Probe the actual door opening, not just a free endpoint on the far
       // side of a thin wall. A vacant adjacent seat allows crossing the cabin.
       const seatZ = vehicleStats[v.kind].seatOffsets?.[a.seat]?.[2] ?? vehicleStats[v.kind].seatZ ?? 0
+      // Boarded commuters share the two open kerb doors. Try the nearer door
+      // first and allow two staggered positions across each double door.
+      if (v.kind==='bus' && a.seat>0 && v.deploy>.7 && hypot(v.speed,v.lateral)<=1) {
+        for (const z of (seatZ>1.97?[4.501,-.548]:[-.548,4.501])) {
+          for (const dz of [-.485,.485,0]) {
+            const dest=directed(v,z+dz,-w/2-.68)
+            dest.y=ground(dest.x,dest.z,v.y)
+            if (abs(dest.y-v.y)<=.55 && clear(v,dest,.28,.28) && this.free(a,dest,incoming)) return dest
+          }
+        }
+      }
       const opposite = v.seats[a.seat ^ 1]
       for (const sign of [side, -side]) {
         if (sign !== side && opposite && v.kind !== 'bike') continue
@@ -1007,6 +1020,10 @@ export class World {
       a._.next = a._.path.indexOf(near)
     } else Object.assign(a._, { input: {}, jump: false, press: null })
     if (!a.role) a.exitConfirm = 0
+    else if (v.kind==='bus') {
+      a._.shuttle=undefined
+      a.brace=0
+    }
     Object.assign(a, { seat: -1, kind: null, vehicle: null, speed: 0, steer: 0, braking: 0 })
     if (!dest) dest = this.safeSpawn(a)
     if (!dest) {
@@ -2693,13 +2710,26 @@ export class World {
         const dx=sign*hit.nx, dz=sign*hit.nz, c=cos(car.yaw), s=sin(car.yaw)
         const side=dx*c-dz*s, front=dx*s+dz*c
         const panes=vehicleStats[car.kind].price?craftPanes(car.kind):carShell(car.kind).panes
-        const pane=Math.min(panes.length-1,abs(front)>abs(side) ? front>0?0:1 : side<0?6:7)
+        const cab=vehicleStats[car.kind].cab
+        // Utility cabs have no rear windscreen. Only a side strike breaks
+        // the side glass on the actual struck side, including a rear pair.
+        const door=(side<0?0:1)+(cab?.count===4&&front<0?2:0)
+        const pane=cab?(abs(front)>abs(side)?front>0?0:-1:door+1):
+          Math.min(panes.length-1,abs(front)>abs(side) ? front>0?0:1 : side<0?6:7)
         if (pane>=0 && !(car.broken & (1 << pane))) {
           const {points} = panes[pane]
-          const [x,y,z] = points[Math.floor(points.length/2)]
+          let [x,y,z] = points[Math.floor(points.length/2)]
+          const angle=cab&&pane>0?doorAngle(car['door'+door],door,car):
+            pane>=6?doorAngle(pane===6?car.door0:car.door1,pane-6,car):0
+          if(cab&&angle){
+            const cx=(door&1?1:-1)*cab.hingeX,cz=door<2?cab.doorEnd:cab.doorStart
+            const dx=x-cx,dz=z-cz
+            x=cx+dx*cos(angle)+dz*sin(angle)
+            z=cz+dz*cos(angle)-dx*sin(angle)
+          }
           car.broken |= 1 << pane
           this.events.push({ type:'glass', id:car.id, pane,
-            angle:pane>=6?doorAngle(pane===6?car.door0:car.door1,pane-6,car):0,
+            angle,
             x:car.x+c*x+s*z, y:car.y+y, z:car.z-s*x+c*z, dx,dy:.23,dz })
         }
       }

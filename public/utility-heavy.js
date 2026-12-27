@@ -2,6 +2,7 @@ import {projectors,grilleShell,armature} from './utility-fascia.js'
 import {curves,hull,well,loft,disc,tube,steps,ring,outline,cockpit,cabin,grille,arch,emergency,sides,
   Y,PI,sin,carbon,enamel,dark,chrome,ice,amber,red,steel,gold,white} from './utility-kit.js'
 import {linkage} from './utility-kinematics.js'
+import {busFloor,busPoles,poleX} from './utility-bus.js'
 
 const camo=[0x515640,0x97815c,0x30343a,0x616346,0x606c43,0x33352c]
 function plates(m,x,y,h,start,end,n){
@@ -200,10 +201,8 @@ function armored(ctx){
     m.add(0x494d55,.653*j,.879,3.205,.082,.677,.077)
     m.add(amber,.931*j,2.722,1.342,.234,.081,.09)
     m.add(gold,x,.983,.064,.037,.087,2.818)
-    m.add(carbon,j*1.161,1.487,.235,.048,.723,.034)
     m.add(steel,j*1.154,1.629,1.479,.069,.321,.059)
     for(let k=0;k<5;k++)m.add(dark,j*1.192,2.059+k*.098,-2.418,.031,.061,.808)
-    tube(m,carbon,[[x,1.852,.119],[x,1.852,1.489],[j*1.046,2.675,1.256],[j*1.046,2.675,.119]],.035)
     m.rail(gold,[x,.983,-1.334],[x,1.56,-1.894],.041,.113)
     m.add(gold,x,1.579,-2.539,.035,.122,1.332)
     for(const z of [-1.259,-.104]){
@@ -233,14 +232,12 @@ function semi(ctx){
   ring(m,chrome,0,1.52,2.941,.103)
   for(const j of sides){
     m.add(enamel,j*1.096,1.538,2.779,.137,.757,.077,0,0,-.066*j)
-    tube(m,0x19305a,[[j*1.192,1.298,.529],[j*1.192,2.106,.529],[j*1.192,2.106,2.563]],.016)
+    tube(m,0x19305a,[[j*1.192,1.298,.529],[j*1.192,2.106,.529],[j*1.192,2.106,1.183]],.016)
     m.add(amber,j*.973,3.147,2.679,.189,.066,.08)
     m.add(chrome,j*1.05,.781,.069,.35,.491,.876)
     m.add(dark,j*1.196,1.477,1.005,.028,1.24,.025)
-    m.add(dark,j*1.195,1.879,1.327,.036,.093,.264)
-    m.add(chrome,j*1.218,1.892,1.339,.022,.027,.173)
     m.add(steel,j*1.235,.872,.225,.034,.09,.248)
-    m.add(0x1646af,j*1.168,2.592,.866,.049,.908,.691)
+    m.add(0x1646af,j*1.168,2.592,.853,.049,.908,.653)
     m.add(0x112644,j*1.2,2.534,.817,.021,.677,.497)
     m.add(0x0d192d,j*1.087,.612,2.808,.271,.117,.086)
     m.rail(steel,[j*.658,.907,2.91],[j*1.075,1.001,2.891],.032)
@@ -281,9 +278,19 @@ function semi(ctx){
 
 function bus(ctx){
   const {m,s,moving}=ctx,green=0x038558,lime=0x85c744,yellow=0xfabc2f
-  cockpit(ctx,0x234678,[-2.74,-3.809,-4.775].flatMap(z=>[[.649,.739,z],[-.649,.739,z]]))
+  // Leave the kerb-side aisle open, including the space behind the middle
+  // door. Only the actual seat anchors receive a cushion and a backrest.
+  const seats=s.seatOffsets.filter(([,y])=>y>busFloor)
+  cockpit({...ctx,s:{...s,seatOffsets:seats}},0x234678,[
+    [.649,.739,-3.809],[.649,.739,-4.775],[-.649,.739,-4.775]
+  ])
+  for(const z of busPoles){
+    disc(m,yellow,poleX,(2.528+busFloor)/2,z,.043,2.528-busFloor,.043)
+    disc(m,steel,poleX,busFloor+.024,z,.098,.048,.098)
+    m.add(yellow,(poleX-.381)/2,2.528,z,-poleX-.381,.046,.046)
+  }
   cabin(ctx)
-  hull(m,enamel,[[-5.402,1.087,.269,1.285],[-5.267,1.219,.241,1.285],[5.147,1.219,.241,1.285],[5.396,1.079,.269,1.285]],0,.135,well(s,-5.231,5.151))
+  hull(m,enamel,[[-5.402,1.087,.269,1.285],[-5.267,1.219,.241,1.285],[5.147,1.219,.241,1.285],[5.396,1.079,.269,1.285]],0,.135,{...well(s,-5.231,5.151),y:busFloor})
   hull(m,enamel,[[-5.376,1.085,2.636,2.889],[-5.091,1.188,2.644,3.027],[5.141,1.188,2.644,3.027],[5.359,1.077,2.644,2.89]])
   hull(m,0xe2e2de,[[-3.251,.895,3.017,3.141],[1.561,.895,3.018,3.141],[1.903,.802,3.009,3.038]])
   m.add(dark,0,2.772,5.352,2.092,.361,.042)
@@ -314,7 +321,7 @@ function bus(ctx){
     tube(m,0x2f353d,[p(.064,1.187,5.461),p(.628,1.269,5.454),p(1.074,1.673,5.441)],.019)
     for(const z of [-4.671,-3.712,-2.551,-1.441,-.025,1.378,2.681,3.944,4.993]){
       m.add(carbon,j*1.166,1.948,z,.084,1.399,.084)
-      if(z<3.93)m.add(yellow,j*.384,1.548,z,.043,2.015,.043)
+      if(z<3.93&&(j>0||z< -2.4))m.add(yellow,j*.384,1.524,z,.043,2.008,.043)
     }
     m.add(yellow,j*.381,2.528,-.067,.045,.045,9.628)
     m.add(0xffedb7,j*.658,2.649,-.034,.108,.047,9.925)
@@ -356,8 +363,6 @@ function firetruck(ctx){
   for(const j of sides){
     m.add(ice,j*.869,.563,3.938,.24,.066,.033)
     m.add(steel,j*.841,1.268,3.897,.069,.709,.066,-.001,-.036,j*.201)
-    m.add(dark,j*1.217,1.363,2.476,.027,1.136,.026)
-    m.add(carbon,j*1.226,1.83,2.701,.039,.07,.213)
   }
   for(const j of sides){
     for(const [z,width] of [[-3.419,.785],[-2.286,1.342],[-.454,2.156]]){
@@ -367,10 +372,6 @@ function firetruck(ctx){
       for(let y=bottom+.075;y<top;y+=.102)m.add(steel,1.232*j,y,z,.019,.014,width)
       m.add(dark,1.233*j,bottom+.148,z,.071,.088,.511)
       if(bottom<1)m.add(0xf9d336,j*1.204,.591,z,.059,.082,width)
-    }
-    for(let k=0;k<3;k++){
-      const z=1.165+.681*k
-      m.face(0xf9dd2b,[[j*1.213,1.422,z],[j*1.213,1.422,z+.371],[j*1.213,1.714,z+.648],[j*1.213,1.714,z+.276]])
     }
     disc(m,steel,j*.969,3.141,-1.175,.208,3.708,.208,Y)
     m.add(red,j*1.201,2.932,-3.557,.076,.109,.286)
@@ -415,10 +416,11 @@ function ambulance(ctx){
   m.add(steel,0,.323,-2.962,1.852,.079,.224)
   for(const j of sides){
     const x=j*1.103
-    m.add(0xdf2025,x,1.274,-.221,.041,.249,5.328)
-    m.add(0xf9bc1b,x,.998,-.897,.037,.112,3.814)
+    m.add(0xdf2025,x,1.274,-1.274,.041,.249,3.222)
+    m.add(0xdf2025,x,1.274,1.962,.041,.249,.956)
+    m.add(0xf9bc1b,x,.998,-1.234,.037,.112,3.14)
     m.add(steel,x,1.537,.207,.046,1.935,.017)
-    m.face(0xe22a21,[[x,1.135,-.386],[x,1.162,.094],[x,.861,.489],[x,.861,.059]])
+    m.face(0xe22a21,[[x,1.135,-.386],[x,1.162,.094],[x,.861,.33],[x,.861,.059]])
     m.face(0xe52322,[[j*.517,1.447,2.412],[j*.811,1.447,2.412],[j*.959,1.239,2.775],[j*.865,1.239,2.775]])
     m.add(steel,j*.716,.572,2.979,.443,.06,.041)
     m.add(steel,x,1.628,-2.008,.041,1.788,.021)

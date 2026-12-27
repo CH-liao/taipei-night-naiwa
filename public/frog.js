@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {lowSeat} from './seat-posture.js'
+import {busStand} from './utility-bus.js'
 import { frogPose, frogBuild } from './shape.js'
 import { uniformDye, dressCrew } from './frog-uniforms.js'
 import { flyoverX, bridgeHeight } from './map.js'
@@ -402,7 +403,8 @@ export function makeFrog(role, variant = 0, job) {
       mesh.castShadow = near
     }
     const elapsed = time - stamp
-    if (!near && elapsed >= 0 && elapsed < (distance > 43 ? .14 : .063) && s.action === previous && !s.hit) return
+    const onPole=busStand(s)
+    if (!near && !onPole && elapsed >= 0 && elapsed < (distance > 43 ? .14 : .063) && s.action === previous && !s.hit) return
     stamp = time
     previous = s.action
     // Preview models can carry their role in the rig alone.
@@ -411,7 +413,7 @@ export function makeFrog(role, variant = 0, job) {
     if(build) mesh.scale.set(build[0],build[1],build[0])
     else mesh.scale.setScalar(1)
     const seat = s.vehicle != null || s.action === 'chair'
-    if (seat===riding && !(seat&&lowSeat(s.kind)) && elapsed<.25) blendPose(p,last,near?dt:elapsed)
+    if (seat===riding && !onPole && !(seat&&lowSeat(s.kind)) && elapsed<.25) blendPose(p,last,near?dt:elapsed)
     riding = seat
     last = p
     mesh.quaternion.identity()

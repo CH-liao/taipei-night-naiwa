@@ -34,9 +34,9 @@ function doorArt({body,kind,belt,seatZ,base,x},s){
   if(kind==='apex'||kind==='viper'||kind==='gt'){
     const gt=kind==='gt',apex=kind==='apex'
     const point=(h,z,depth=0)=>[s*(x-.027+depth),h,seatZ+z]
-    const a=gt?.801:apex?-.752:-.66,b=gt?.376:apex?-.174:-.324
+    const a=gt?.801:apex?-.752:-.66,b=gt?.376:apex?-.254:-.324
     const h=gt?belt-.218:apex?belt-.037:belt-.108,low=base+(gt?.169:apex?.104:.114)
-    const q=[point(h,a),point(h-(apex?.085:.034),b),point(low,b+(gt?.229:apex?.12:.096)),point(low+.021,a+(gt?-.07:apex?.249:.09))]
+    const q=[point(h,a),point(h-(apex?.085:.034),b),point(low,b+(gt?.229:apex?.12:.096)),point(low+.021,a+(gt?-.07:apex?.176:.09))]
     face(rubber,q)
     const lip=[...q,q[0]]
     skin(gt?carbon:enamel,lip.map(([u,y,z])=>{
@@ -49,11 +49,12 @@ function doorArt({body,kind,belt,seatZ,base,x},s){
     }else{
       for(let j=1;j<4;j++){
         const dz=mix(a,b,j/4)
-        rail(apex?0x20202a:0x292d3b,point(h-(apex?.085:.051),dz,.006),point(low+.034,dz+(apex?.205:.086),.006),.01,apex?.024:.019)
+        rail(apex?0x20202a:0x292d3b,point(h-(apex?.085:.051),dz,.006),point(low+.034,dz+(apex?.149:.086),.006),.01,apex?.024:.019)
       }
       skin(apex?enamel:carbon,sweep(9,t=>{
-        const y=low-.022-(apex?.059:.051)*Math.sin(t*PI*.62)
+        const y=low-.022-(apex?.029:.051)*Math.sin(t*PI*.62)
         const z=mix(a+.085,.688,t)
+        if(apex)return [point(y-.063,z,-.012),point(y-.051,z,.017),point(y+.016+.057*t,z,.01),point(y+.043+.077*t,z,-.122)]
         return [point(y-.061,z,-.009),point(y-.027,z,.016),point(y,z,.012),point(y+.017,z,-.094)]
       }))
     }
@@ -551,9 +552,13 @@ function accessories({body,kind,roof,aTop,cTop,seatZ,x,base,belt,back,nose,at,li
           [...rib(t,k+.057,rise),1.15],[...rib(t,.917,rise*.6),1.03],[...rib(t,.987,-.003),.88]]
       }))
       if(kind==='apex'){
-        skin(carbon,sweep(12,t=>{
-          const k=.131+.714*t,f=.534+.117*t,w=.042*sin(PI*t)
-          return [rib(k,f-w,.005),rib(k,f,.02),rib(k,f+w,.024)]
+        // Creased bonnet flush with both wings. Taper the crease to
+        // the same radius at each end so it cannot pierce the fender.
+        skin(enamel,sweep(19,t=>{
+          const k=.034+.934*t,f=.461-.202*t,w=.065*sin(PI*t)
+          const lift=.003+.013*sin(PI*t)
+          return [[...rib(k,f-w,.001),.93],[...rib(k,f,lift),1.12],
+            [...rib(k,f+.012,lift-.003),.76],[...rib(k,f+w+.009,.001),.94]]
         }))
       }
       if(kind==='viper'){
@@ -836,11 +841,13 @@ export function bodywork(kind){
     }))
     // A narrow tunnel leaves the pedal box open for the extended shins.
     add(dark,0,seatY+.111,seatZ+.087,.133,.19,.998)
-    add(carbon,0,seatY+.272,seatZ+.475,.183,.331,.092,.203)
-    add(dark,0,seatY+.452,seatZ+.416,.296,.151,.045,.256)
-    add(0x112133,0,seatY+.459,seatZ+.39,.271,.128,.01,.256)
-    // Project the controls onto the tilted glass, clear of its backing.
-    const display=(x,h,d=0)=>[x,seatY+.459+h*.9674+.2532*d,seatZ+.39+h*.2532-.9674*d]
+    // Offset the fascia on the tunnel so the driver's glove can sweep
+    // past the dial without covering its scale or the lower soft keys.
+    const fascia=-.106
+    add(carbon,fascia*.42,seatY+.289,seatZ+.475,.183,.369,.092,.203)
+    add(dark,fascia,seatY+.497,seatZ+.416,.263,.151,.045,.256)
+    add(0x112133,fascia,seatY+.504,seatZ+.39,.241,.128,.01,.256)
+    const display=(x,h,d=0)=>[fascia+.89*x,seatY+.504+h*.9674+.2532*d,seatZ+.39+h*.2532-.9674*d]
     const mark=(color,x,h,w,r)=>face(color,[
       display(x-w,h-r,.008),display(x+w,h-r,.008),display(x+w,h+r,.008),display(x-w,h+r,.008)
     ])

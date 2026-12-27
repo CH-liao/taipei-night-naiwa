@@ -2,14 +2,18 @@ import * as T from 'three'
 import {chassis} from './driving.js'
 import {carbon,steel} from './utility-kit.js'
 
-function anchor(s){
+function anchor(s,kind){
+  if(kind==='cruiser')return [0,s.seatY+.57,s.seatZ+.575,.574]
+  if(kind==='dirtbike'||kind==='naked')return [0,s.seatY+.502,s.seatZ+.625,.619]
+  if(kind==='motogp'||kind==='superbike')return [0,s.seatY+.465,s.seatZ+.574,.642]
   return [s.seatX,s.seatY+(s.bike?.49:.729),s.seatZ+(s.bike?.68:.642),s.bike?.619:.413]
 }
-export function dashHousing(m,s){
-  const [x,y,z,p]=anchor(s)
+export function dashHousing(m,s,kind){
+  const [x,y,z,p]=anchor(s,kind)
   m.add(steel,x,y,z,.236,.113,.052,p)
   m.add(carbon,x,y+.022*Math.sin(p),z-.022*Math.cos(p),.221,.103,.024,p)
   if(!s.bike)m.add(carbon,x,y-.098,z+.015,.109,.147,.046,p)
+  else m.rail(steel,[x,y-.029,z],[x,s.seatY+.304,z-.095],.031,.039)
 }
 const masks=[63,6,91,79,102,109,125,7,127,111,80,84]
 const bars=[[0,2],[1,1],[1,-1],[0,-2],[-1,-1],[-1,1],[0,0]]
@@ -18,7 +22,7 @@ const inks=[0xc3ffff,0x65f3a5,0xffc73c,0xff4b28,0x263843].map(value=>new T.Color
 // A single instance batch for the complete cluster. Parked vehicles retain
 // only the housing. Integer quantization avoids re-uploading unchanged data.
 export function dash(group,s,kind){
-  const [x,y,z,p]=anchor(s)
+  const [x,y,z,p]=anchor(s,kind)
   const transform=new T.Matrix4(),limit=chassis[kind].redline
   let panel,code=-1,index
   function line(x,y,w,h,c){

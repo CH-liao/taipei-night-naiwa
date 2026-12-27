@@ -1,7 +1,8 @@
 // Body coordinates are metres in the player's local frame. Both the
 // drawable rig and the server use these same attack and impact curves.
 import {saddle,riderGrip,standing} from './utility-riders.js'
-import {lowSeat,seatedGrip,steeringRoll} from './seat-posture.js'
+import {busStand,busGrip,busBalance} from './utility-bus.js'
+import {lowSeat,seatedGrip,steeringRoll,shiftStyle,driverGrip} from './seat-posture.js'
 import {bridgeHeight,flyoverX} from './map.js'
 const {abs,min,max,sin,cos,atan2,acos,hypot,sqrt,PI}=Math
 const clamp=(x,a,b)=>max(a,min(b,x))
@@ -105,6 +106,13 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const ridingLean=vehicle&&saddle(s)?.lean||0
   const fit=vehicle&&lowSeat(s.kind)
   let seatZ=0
+  if(gait.balance){
+    const {lean,tilt}=gait.balance
+    rx=lean;rz=tilt;ry=glance*.057
+    y=.24*cos(lean)
+    seatZ=.24*sin(lean)
+    hx-=lean*.42;hz=-tilt*.45
+  }
   if(fit){
     const load=decel*.064+alarm*(passenger?.137:.08)
     rx=fit.lean+load
@@ -253,6 +261,7 @@ function readStride(s){
     landTime:r?r[6]*.001:1,impact:(r?.[7]||0)*.01,lead:r?.[8]??1}
 }
 export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
+  const balance=busStand(s)?busBalance(s):null
   const {phase,vx,vz,turn,brake,crouch,dodge,landTime,impact,lead,step,land}=g
   const off=!!s.vehicle||!s.hp
   const air=!off&&(s.airborne??(s.action==='jump'))
@@ -291,7 +300,15 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
       b.swing=s.vehicle?-1.46:0
       b.bend=s.vehicle?1.37:0
       b.yaw=b.roll=b.pitch=b.grade=0
-      if(fit){
+      if(balance){
+        hip.y=.797-.061*balance.load
+        b.x=d*.154
+        b.z=-d*.078
+        b.y=.089
+        b.yaw=d*.124
+        plant(b,hip)
+        b.pitch=-b.swing-b.bend
+      }else if(fit){
         const brake=clamp(s.braking||0,0,1)
         b.x=d*.18
         b.z=.668+(s.seat?d*.021:d*.027*brake)
@@ -306,7 +323,7 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
         b.z=z-.05
         b.y=y+.089
         plant(b,hip)
-        b.pitch=-b.swing-b.bend
+        b.pitch=-b.swing-b.bend+(d>0&&!s.seat&&shiftStyle(s.kind)==='clutch'?.242*(s.gearPull||0):0)
       }
       continue
     }
@@ -384,7 +401,7 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     for(const b of limbs)plant(b,hip)
   }
   g.front=limbs[0].z>limbs[1].z?-1:1
-  return {hip,step,land,duck:load,run,weight,aimBlend:smoothstep(g.aimBlend??+!!s.aim,0,1),
+  return {hip,balance,step,land,duck:load,run,weight,aimBlend:smoothstep(g.aimBlend??+!!s.aim,0,1),
     lean:.26*load+forward*(weight*(.082+.091*run)-.135*brake)+.16*tuck+.19*cushion,
     tilt:-.049*shift-lateral*(weight*.125+dive*.23-.12*brake)-pivot*.085,
     twist:(.107*forward+.042*lateral)*swing+.19*pivot,
@@ -412,11 +429,13 @@ export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0)
   const {brace,passenger,alarm,decel,lookTime,glance,gesture,heavy,baton,attack,side,
     finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}=stance
   const fit=vehicle&&lowSeat(s.kind)
-  if(vehicle&&!dead&&(fit||saddle(s))){
+  const selector=vehicle&&!passenger&&!saddle(s)&&shiftStyle(s.kind)
+  if(vehicle&&!dead&&(fit||saddle(s)||gait.balance||selector)){
     // Inverse torso transform, then solve the shoulder and elbow in the
     // vertical plane through the grip. This keeps wrists anchored on turns.
     const shield=max(alarm,decel*.56,d<0?0:gesture*.79)
-    const [x,y,z]=!fit?riderGrip(s,d):passenger?
+    const [x,y,z]=selector?driverGrip(s.kind,d,steeringRoll(s,false),s.gearPull):
+      gait.balance?busGrip(d):!fit?riderGrip(s,d):passenger?
       [d*(.164+.019*shield),.414+.235*shield,.191-.31*shield]:
       seatedGrip(fit,d,steeringRoll(s,false))
     const {rx,ry,rz}=stance
@@ -427,7 +446,13 @@ export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0)
     const length=clamp(hypot(dx,dy,dz),.022,.58198)
     const bend=acos(clamp((length*length-.294**2-.288**2)/(2*.294*.288),-1,1))
     const shoulder=atan2(.288*sin(bend),.294+.288*cos(bend))-atan2(hypot(dx,dz),-dy)
-    return {raise:shoulder,shoulder,flex:-bend,sweep:atan2(dx,dz),flare:0}
+    let wrist=0
+    if(!passenger&&s.gearPull){
+      const load=abs(s.gearPull)
+      if(selector)wrist=d<0?-.37*load:0
+      else if(saddle(s))wrist=d>0?-.35*load:-.21*s.gearPull
+    }
+    return {raise:shoulder,shoulder,flex:-bend,sweep:atan2(dx,dz),flare:0,wrist}
   }
   const active=d===side
   const shoulder=vehicle?-1.12:armed?-(s.aim&&s.weapon>1?1.12:1.25)-(baton?max(-.44,s.pitch||0):(s.pitch||0))-recoil*.21:gait.arm*d

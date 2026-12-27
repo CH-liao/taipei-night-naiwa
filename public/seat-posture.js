@@ -1,3 +1,4 @@
+import {newRoad} from './utility-data.js'
 // Measured from the cushion datum returned by seatPose, +Z forward.
 // Human and milk-frog rigs keep their original bone lengths and scale.
 const {cos,sin,abs,min,max}=Math
@@ -23,23 +24,63 @@ export function seatedGrip(fit,d,turn){
   return craft?[d*r,y,z]:[d*r*cos(turn),y+h*cos(tilt),z+h*sin(tilt)]
 }
 
+// Clearance for the selector and the hand is measured from the driver's
+// seat. A column selector leaves the bus aisle unobstructed.
+const consoleShift=new Set(['amphibian','buggy','military','armored','apc','semi','firetruck','ambulance'])
+export function shiftStyle(kind){
+  return consoleShift.has(kind)?'stick':kind==='bus'?'column':newRoad[kind]?.bike?'clutch':null
+}
+export function selectorAngle(pull){
+  // Reach the knob before moving the lever. Return it to centre before
+  // the grip releases, including when changing down under braking.
+  return Math.sign(pull)*.41*max(0,(abs(pull)-.62)/.38)
+}
+export function driverGrip(kind,d,turn,pull=0){
+  const angle=(d===1?.265:Math.PI-.265)+turn,h=.19*sin(angle)
+  const x=.19*cos(angle),y=.71+h*cos(.361),z=.45+h*sin(.361)
+  if(d>0||!pull)return [x,y,z]
+  const column=kind==='bus',a=selectorAngle(pull)
+  const u=min(1,abs(pull)/.62),t=u*u*(3-2*u)
+  const targetX=column?-.208-.104*cos(a):.018-newRoad[kind].seatX
+  const targetY=column?.692-.104*sin(a):.323+.119*cos(a)
+  const targetZ=column?.477:.165+.119*sin(a)
+  return [x+(targetX-x)*t,y+(targetY-y)*t,z+(targetZ-z)*t-.048*4*t*(1-t)]
+}
+
 // Observe the replicated gear change. Missing a packet still produces one
 // pull, and starting to watch another vehicle never replays its last shift.
 export function shiftPull(){
-  let source,last,lastTime=-Infinity,start=-Infinity,side=0
+  let source,last,driver,lastTime=-Infinity,start=-Infinity,side=0,queued=0,duration=0
   return (v,t)=>{
     const gear=v.gearIndex
     const id=v.id??v.kind
-    if(id!==source||t-lastTime>.36||t<lastTime||v.ignition===false||!gear||v.hp<=0)side=0
-    else if(last&&last!==gear){
-      side=gear>last?-1:1
-      start=t
+    const current=v.seats?.[0],enabled=v.ignition!==false&&!(v.hp<=0)&&gear&&(!v.seats||current!=null)
+    if(id!==source||driver!==current||t-lastTime>.36||t<lastTime||!enabled)side=queued=0
+    else{
+      if(side&&t-start>=duration){
+        side=queued
+        queued=0
+        start+=duration
+      }
+      if(last&&last!==gear){
+        const next=gear>last?-1:1
+        // On consecutive downshifts, finish the current reach instead of
+        // snapping the arm to the wheel while it is still on the lever.
+        if(side&&duration>.19)queued=next
+        else{
+          const style=shiftStyle(v.kind)
+          duration=style==='stick'?.41:style==='column'?.29:.19
+          side=next
+          start=t
+        }
+      }
     }
     source=id
-    last=gear
+    driver=current
+    last=enabled?gear:0
     lastTime=t
-    if(!side||t-start>=.19)return 0
-    const phase=(t-start)/.19
-    return side*sin(Math.PI*(phase*.78+.22))**2
+    if(!side)return 0
+    const phase=(t-start)/duration
+    return side*sin(Math.PI*(duration>.19?phase:phase*.78+.22))**2
   }
 }
