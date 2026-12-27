@@ -9,7 +9,8 @@ import { stepSeconds } from './sync.js'
 
 const { abs, max, min, hypot } = Math
 const gravity = 19
-export const jumpCost = 12
+// A new press just before contact can launch on the first grounded step.
+export const jumpBufferMs = 360
 
 // Rotating a diagonal keyboard vector can put just one axis outside [-1,1].
 // Scale both axes together, including for out-of-range network input.
@@ -79,8 +80,7 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
   if (!a.airborne) a.crouch = !!input.crouch
   a.aim = !!input.aim && !a.reload && !stun
   a.exhausted = needsRest(a)
-  if (jump && !a.airborne && !dodge && !stun && a.stamina >= jumpCost) {
-    a.stamina -= jumpCost
+  if (jump && !a.airborne && !dodge && !stun) {
     a.airborne = true
     a.vy = 6.5
   }

@@ -321,10 +321,13 @@ function gunship(b,part){
   axial(turret,steel,0,0,[[-.279,.119],[.323,.104],[.361,.043],[1.663,.041],[1.664,0]])
   axial(turret,dark,0,0,[[1.483,.063],[1.674,.065],[1.687,.033],[1.688,0]],10)
   const [x,y,z]=hardpoints.gunship
-  b.add(carbon,x,y+.253,z+.026,.15,.5,.236)
+  b.rail(carbon,[0,.56,2.901],[0,y+.24,z-.22],.21,.28)
+  b.rail(steel,[0,.82,3.3],[0,y+.45,z-.22],.126,.16)
+  b.add(carbon,x,y+.253,z-.22,.15,.5,.236)
+  b.rail(steel,[0,y,z-.25],[0,y,z],.122,.122)
   for(const side of sides){
-    b.add(0x525638,side*.126,y+.104,z,.081,.342,.309)
-    transverse(b,steel,y,z,[[side*.17,.102],[side*.197,.102],[side*.197,0]],10)
+    b.add(0x525638,side*.126,y+.104,z-.24,.081,.342,.26)
+    transverse(b,steel,y,z-.23,[[side*.17,.102],[side*.197,.102],[side*.197,0]],10)
     for(const station of [.714,.873,1.032])turret.add(carbon,side*.055,.012,station,.036,.061,.101)
     for(const i of [-1,0,1]){
       const pod=side*1.885+i*.094

@@ -475,7 +475,7 @@ export function hud(me,state,room,view){
   const warning=me.threat?(me.threat===2?'飛彈接近':'遭鎖定 '+Math.round(me.lockProgress*100)+'%')+(me.jamCooldown?'　冷卻 '+Math.ceil(me.jamCooldown)+' 秒':keyHint(options.keys,'　按 反引號 干擾')):''
   update('alert',warning||(me.jam?'干擾中':guide?guide.turning?'接近邊界 · 自動回轉':'距離邊界 '+Math.round(guide.distance)+' m · 請轉向':''))
   const mag=me.inventory[me.weapon]
-  $('hp').value=me.hp;$('armor').value=me.armor;$('helmet').value=me.helmet||0;$('energy').value=me.stamina
+  $('hp').value=me.hp;$('armor').value=me.armor;$('helmet').value=me.helmet||0
   update('armorValue',String(me.armor||0))
   update('helmetValue',String(me.helmet||0))
   $('radar').classList.toggle('critical',me.hp>0&&me.hp<=25)

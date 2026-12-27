@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {chinPod,aimBarrel} from './mount-art.js'
-import {hardpoints} from './mount-data.js'
+import {hardpoints,tailZ} from './mount-data.js'
 import {makePanel} from './fleet-craft-instruments.js'
 import {sportFinish,sportGlass} from './sport-custom.js'
 import {ground,water} from './map.js'
@@ -480,6 +480,13 @@ export function buildCraft(kind){
   }
   if(newCraft[kind])fleetCraft(kind,frame,part,panes)
   if(hardpoints[kind]&&kind!=='gunship')chinPod(kind,frame,part)
+  if(tailZ[kind]){
+    const [x,y]=hardpoints[kind],tail=tailZ[kind]
+    const root={jet:-3.3,stealth:-3.5,vtol:-2.49,hoverbike:-1.14,gunship:-3.04}[kind]
+    const size=kind==='hoverbike'?.07:.16
+    frame.rail(carbon,[x,y+(kind==='gunship'?1.12:.36),root],[x,y,tail+size],size,size)
+    frame.rail(chrome,[x,y,tail+size*1.5],[x,y,tail],size*.64,size*.64)
+  }
   if(kind==='heli')helicopter(frame,panes,part)
   if(kind==='jet')jet(frame,panes,part)
   if(kind==='boat')boat(frame,panes,part)
@@ -617,6 +624,11 @@ export function makeCraft(kind,variant,model){
     }
   }
   const wear=hullWear(body,model.closedFrame,craftStats[kind])
+  const standby=tailZ[kind]&&animated.find(m=>m.name==='turret').clone()
+  if(standby){
+    standby.name='standbyPod'
+    group.add(standby);panels.push(standby)
+  }
   let rotor=0,gear=0,rolling=0,panel,harness=0,livery
   group.rotation.order='YXZ'
   group.userData.update=(v,time,dt,distance,seat)=>{
@@ -688,6 +700,13 @@ export function makeCraft(kind,variant,model){
         case 'turret':
           if((kind==='gunship'||kind==='vtol')&&v.recoil>0)m.rotation.z=(m.rotation.z+dt*56*v.recoil)%tau
           aimBarrel(m,v,kind,true)
+          if(standby){
+            const yaw=v.turret||0,[x,y,z]=hardpoints[kind],aft=v.aft??(cos(yaw)<-1e-8)
+            standby.position.set(x,y,aft?z:tailZ[kind])
+            // Both gimbals meet at broadside. The idle one folds away
+            // toward its own hemisphere as the active tube turns away.
+            standby.rotation.set(-(v.elevation||0),Math.PI-yaw,0,'YXZ')
+          }
           break
         case 'tailRamp':m.rotation.x=-deploy*2.01;break
         case 'payload':m.visible=!!v.load;break

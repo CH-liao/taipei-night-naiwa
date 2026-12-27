@@ -92,7 +92,8 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #nextTurn:not(:empty){margin-top:6px;padding:5px 6px;color:#ffdf91;background:#071729ed;border-left:3px solid #67ebff;border-radius:4px;font-weight:700;font-size:clamp(11px,1vw,14px);font-variant-numeric:tabular-nums}
 #mini{width:100%;border:1px solid #ffffff4a;border-radius:8px;display:block;margin:7px 0;box-shadow:0 3px 10px #070b1555}
 #district{font-size:clamp(12px,1.1vw,14px);letter-spacing:.04em;white-space:nowrap}
-.bars,.defence{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#hp{display:block}
+.defence{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .defence label{display:flex;gap:3px;align-items:center;font-size:12px;color:#e2efff}
 .defence span{font:bold 12px Consolas,monospace}
 meter{height:14px;width:100%;min-width:0}
@@ -100,7 +101,6 @@ meter::-webkit-meter-bar{border:0;background:#192334}
 meter::-webkit-meter-optimum-value{background:#65f4ad}
 #armor::-webkit-meter-optimum-value{background:#68b7ff}
 #helmet::-webkit-meter-optimum-value{background:#9fe5ff}
-#energy::-webkit-meter-optimum-value{background:var(--yellow)}
 #radar.critical #district{color:#ff9494}
 #radar.critical #hp::-webkit-meter-optimum-value{background:#ff4257}
 #kit{font-size:17px;white-space:pre-line}#kit b{font:bold 28px Consolas,monospace;color:var(--yellow)}

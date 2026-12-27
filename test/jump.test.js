@@ -176,12 +176,12 @@ test('15 Hz snapshots drive a continuous 30 Hz jump without damping, overshoot o
 
 test('local takeoff is immediate, rejects invalid states and obeys server rejection', () => {
   const { w, p } = stage()
-  for (const overrides of [{ action: 'dodge' }, { action: 'hurt' }, { stamina: 11 }, { hp: 0 }, { vehicle: 'v' }, {}]) {
+  for (const overrides of [{ action: 'dodge' }, { action: 'hurt' }, { hp: 0 }, { vehicle: 'v' }, {stamina:0}, {stamina:11}, {}]) {
     const pos = {}, motion = prediction(pos), me = { ...p, ...overrides }
     motion.receive(me, w, 0, true)
     const c = motion.send({ jump: true }, 5)
     motion.frame(dt / 2, c, me, w, 17)
-    if (Object.keys(overrides).length) {
+    if (Object.keys(overrides).length && overrides.stamina == null) {
       assert.equal(pos.y, 0)
       continue
     }
@@ -193,6 +193,42 @@ test('local takeoff is immediate, rejects invalid states and obeys server reject
     motion.frame(dt / 2, c, me, w, 50)
     assert.deepEqual([pos.airborne, pos.y, pos.vy], [false, 0, 0])
   }
+})
+
+test('no stamina gate, cost or grounded cooldown, including an early tap before contact', () => {
+  for(const stamina of [0,11,100]){
+    const {p,w,step}=stage(192,-220)
+    p.stamina=stamina
+    const c={aim:true}
+    step({...c,jump:true})
+    for(let n=0;n<6;n++){
+      assert.ok(p.airborne&&p.vy>0)
+      assert.equal(p.stamina,stamina)
+      let taps=0
+      for(let i=0;i<32&&p.airborne;i++){
+        const jump=n%2===0&&p.vy<0&&p.y<.34&&!taps
+        step({...c,jump})
+        if(jump)taps++
+      }
+      assert.equal(p.airborne,false)
+      assert.equal(w.snapshot().players[0].jumpQueued,n%2===0)
+      step({...c,jump:n%2===1})
+    }
+    assert.ok(p.airborne&&p.vy>0)
+  }
+})
+
+test('ten rapid taps at 700 ms intervals queue at most one launch per landing', () => {
+  const {p,step}=stage(192,-220)
+  p.stamina=0
+  const takeoffs=[]
+  for(let n=0;n<245;n++){
+    const wasAir=p.airborne
+    step({aim:true,jump:n<210&&n%21===0})
+    if(p.airborne&&!wasAir)takeoffs.push(n)
+    assert.equal(p.stamina,0)
+  }
+  assert.deepEqual(takeoffs,Array.from({length:10},(_,i)=>22*i))
 })
 
 test('100 ms RTT, 60 Hz rendering and quantized 15 Hz packets produce one uninterrupted jump', () => {

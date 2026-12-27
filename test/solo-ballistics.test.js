@@ -36,7 +36,9 @@ test('armoured vehicle: one press, wheel cancellation, rate cap, belts, clamped 
   step({...fire,fire:false})
   const e=w.events.find(a=>a.type==='mounted')
   assert.equal(e.trigger,7)
-  assert.ok(e.x>490&&e.y>2&&e.y<2.5)
+  assert.ok(e.x>490&&e.y>2.45&&e.y<2.95)
+  const fired=gunPose({...v,recoil:0}).muzzle
+  assert.ok(Math.hypot(e.x-fired.x,e.y-fired.y,e.z-fired.z)<1e-6)
   assert.equal(v.rounds,5)
   assert.equal(w.projectiles.length,1)
   // The shared breech stays locked through 27 ticks (900 ms). The
@@ -62,7 +64,7 @@ test('turret follows the shorter arc in world space through 180 degrees, grades 
       const {dir}=traverse(v,{yaw:-1.64,pitch:.094},motor,1/hz,[],null)
       const dot=dir.x*before.dir.x+dir.y*before.dir.y+dir.z*before.dir.z
       peak=Math.max(peak,Math.acos(Math.min(1,dot)))
-      if(i>1)assert.ok(dot>Math.cos(1.8/hz))
+      if(i>1)assert.ok(dot>Math.cos(Math.hypot(4.2,4.2*.66)/hz))
       if(i>4*hz)settled=Math.max(settled,v.trackError)
     }
     assert.ok(v.trackError<.001)

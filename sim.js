@@ -23,7 +23,7 @@ import { heavyInput, entrySeat, nearestCar, nearestPickup, canSupply, ammoCapaci
 import { parkedCraft, navigate, bearing, acquire, dentCraft } from './public/flight.js'
 import { isThrowable, throwCount, throwOffer, launchThrow, stepThrow, dropSurface } from './public/rules.js'
 import { crossing } from './public/obstacles.js'
-import { land, limitCeiling, movePlayer, supportHeight, walkAxes } from './public/locomotion.js'
+import { jumpBufferMs, land, limitCeiling, movePlayer, supportHeight, walkAxes } from './public/locomotion.js'
 import { strikePeak } from './public/feedback.js'
 import { frogBelly, frogParts } from './public/shape.js'
 import { pvpDamage,mitigate } from './public/balance.js'
@@ -420,7 +420,11 @@ export class World {
     // Correlate local sound/flash only. Input ids never authorize a shot.
     if((i.fire||i.heavy)&&Number.isSafeInteger(raw.seq)&&raw.seq>0)
       i.trigger=(p._.input.fire||p._.input.heavy)&&p._.input.trigger||raw.seq
-    if (i.jump && !p._.jumpHeld && !p.airborne && !p.vehicle && !p._.dodge && !p._.stun) p._.jump = true
+    if (i.jump && !p._.jumpHeld && (!p.airborne || p.vy < 0) &&
+        !p.vehicle && !p.bail && !p.swimming && !p.parachute && !p._.dodge && !p._.stun) {
+      p._.jump = true
+      p._.jumpUntil = this.time + jumpBufferMs / 1000
+    }
     p._.jumpHeld = i.jump
     if ((i.fire || i.heavy) && !p._.input.fire && !heavyInput(p, p._.input.heavy)) {
       p._.empty = null
@@ -435,7 +439,7 @@ export class World {
     const events = this.events
     this.events = []
     return {
-      players: Array.from(this.players.values(), plain), npcs: this.npcs.filter(a=>!a._.asleep).map(plain),
+      players: Array.from(this.players.values(), ({_,...p})=>{p.jumpQueued=!!_.jump;return p}), npcs: this.npcs.filter(a=>!a._.asleep).map(plain),
       vehicles: this.vehicles.filter(v=>!v._.asleep).map(plain), craft: this.craft.map(plain), shops: this.shops.map(plain), items: this.items.map(plain),
       supplyTimers: Array.from(this.supplyTimers.values()),
       projectiles: this.projectiles.map(plain), poles: Array.from(this.poles.values(), plain),
@@ -1945,6 +1949,9 @@ export class World {
     const recovery = min(100 - p.stamina, dt * 15)
     const descent=p.airborne?-p.vy:0
     const run = movePlayer(p, i, dt, this.actors, this.mobile ?? this.vehicles.concat(this.craft), m, this.poles,tail)
+    // Retain a fresh downward-phase press through contact, never through
+    // takeoff. Neither a held key nor a late packet can extend its deadline.
+    m.jump = !!m.jump && descent > 0 && this.time <= m.jumpUntil + 1e-8 && !m.stun && !m.dodge
     if(!p.airborne&&p.y<=water[0].y&&submerged(p.x,p.z,p.y)){
       cancelThrow(p)
       return enterWater(this,p,.78+descent*.1+p.speed*.04)
@@ -1956,7 +1963,6 @@ export class World {
     if (run) p.stamina = max(0, p.stamina - (tail?.run??dt) * 13)
     else if (!m.dodge && !m.cooldown && !p.aim) p.stamina += recovery
     if (p.airborne) m.dodge = 0
-    m.jump = false
     if (isThrowable(p.weapon)) {
       const slot = p.inventory[p.weapon]
       if (!slot.ammo && slot.reserve && (p.action !== 'throw' || p.age >= .46)) {

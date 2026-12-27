@@ -86,6 +86,7 @@ const models=['tank','apc','military','gunship','jet','stealth','vtol','hoverbik
 const views=['front','profile','rear','top','cockpit','detail','distance']
 const cases={
   ...Object.fromEntries(models.map((model,i)=>['arm'+i,{model,seconds:9,peers:1,phases:views}])),
+  hop:{seconds:8,peers:1,phases:['land'],photos:[['jump1',900],['jump2',1600],['jump3',2290]]},
   lift:{seconds:8,peers:1,phases:['release'],photos:[['walk',900],['sprint',2760],['jump',4800],['stand',7150]]},
   pedal:{seconds:10,peers:1,phases:['stop'],photos:[['go',1400],['coast',2150],['brake',2650],['park',5900],['reverse',7560],['hold',9000]]},
   stand:{seconds:26,peers:1,phases:stalls.map(s=>s[0]),survey:stalls},
@@ -268,11 +269,28 @@ function client(cases,isBaseline){
     if(cases[kind].model){
       const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
       if(!v)return
+      if(url.searchParams.get('sweep')==='1'){
+        if(options.firstPerson!==(phase===4))tap('KeyY')
+        view.aim=phase===1||phase===5
+        const [bearing,vertical]=[[0,0],[.12,-.1],[-.89,.25],[.99,-.22],[0,.02],[1.58,.05],[Math.PI,.14]][phase]
+        const turn=bearing+v.yaw-view.yaw
+        const factor=options.sensitivity*(view.aim?.00031*options.ads:.00059*options.hip)
+        const x=-Math.atan2(Math.sin(turn),Math.cos(turn))/factor/options.horizontal,y=(view.pitch-vertical)/factor/options.vertical
+        const m=94/Math.max(94,Math.hypot(x,y))
+        // Exercise real middle-drag handler in the isolated benchmark.
+        if(!cameraControl){cameraControl=true;acquiring=false}
+        look.reset({clientX:0,clientY:0},performance.now())
+        document.dispatchEvent(new MouseEvent('mousemove',{clientX:Math.round(x*m),clientY:Math.round(y*m),buttons:4,bubbles:true}))
+        if(phase===2&&u>950&&u<1040||phase===6&&u>970&&u<1040)keys.add('fire')
+        else keys.delete('fire')
+        ;(trace.sweep??=[]).push([phase,elapsed,view.yaw,view.pitch,v.turret,v.elevation,v.trackError,v.extension,v.rounds,v.aft,view.turnSource])
+        return
+      }
       const span=fleetSpecs[v.kind],r=Math.max(span.w,span.d),h=span.height*.49
-      const [u,a,b]=[[.12,.43,1.22],[1.08,.35,0],[.21,.43,-1.19],[.01,1.41,.01],[0,0,0],[.521,.56,.511],[-1.65,.87,-2.22]][phase]
+      const [sideView,a,b]=[[.12,.43,1.22],[1.08,.35,0],[.21,.43,-1.19],[.01,1.41,.01],[0,0,0],[.521,.56,.511],[-1.65,.87,-2.22]][phase]
       if(options.firstPerson!==(phase===4))tap('KeyY')
       view.yaw=v.yaw;view.pitch=-.056
-      view.photo=phase===4?null:{from:[v.x+r*u,v.y+r*a,v.z+r*b],at:[v.x,v.y+h,v.z]}
+      view.photo=phase===4?null:{from:[v.x+r*sideView,v.y+r*a,v.z+r*b],at:[v.x,v.y+h,v.z]}
     }else if(cases[kind].survey){
       const shot=cases[kind].survey[me.tour]
       if(shot&&(kind==='stand'||kind==='noon')){
@@ -307,6 +325,8 @@ function client(cases,isBaseline){
       key('ArrowRight',elapsed>=8700&&elapsed<9280||elapsed>=12700&&elapsed<13280)
       if(name==='shoot'||name==='mixed')keys.add('fire')
       else keys.delete('fire')
+    }else if(kind==='hop'){
+      key('Space',elapsed>380&&(elapsed-380)%700<82)
     }else if(kind==='lift'){
       view.yaw=0
       key('KeyW',elapsed>250&&elapsed<1210||elapsed>2150&&elapsed<3320||elapsed>4120&&elapsed<5250||elapsed>6480&&elapsed<6520)
@@ -688,6 +708,12 @@ function cityDrive(){
 }
 
 function stage(kind,world,p,map){
+  if(kind==='hop'){
+    Object.assign(p,{x:192,z:-220,y:0,yaw:0,stamina:0})
+    const step=world.step.bind(world)
+    world.step=(...args)=>{p.stamina=0;step(...args);p.stamina=0}
+    return true
+  }
   if(kind==='lift'){Object.assign(p,{x:192,z:-220,y:0,yaw:0});return true}
   if(kind==='row'){Object.assign(p,{x:-764,z:-364,y:0,yaw:0});return true}
   if(cases[kind]?.model){
@@ -827,7 +853,7 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(arm[0-7]|armor|jump|pace|city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row|lift|pedal)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(arm[0-7]|armor|jump|pace|city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row|lift|hop|pedal)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
       if(cases[kind].survey){r.world.time=kind==='rain'?46:kind==='ox'?7.5:kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}

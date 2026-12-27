@@ -1,0 +1,49 @@
+import {PerspectiveCamera,Raycaster} from 'three'
+import {makeCar} from '../public/cars.js'
+import {followCamera} from '../public/camera.js'
+import {stations,traverse,aimFromSight,direction} from '../public/gunnery.js'
+import {craftSpecs,seatPose} from '../public/rules.js'
+import {mountedInput} from '../mounted-guns.js'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+for(const kind of Object.keys(stations))test(kind+' • solo gunner centre clears the hull and traverses all four quadrants',t=>{
+  const g=makeCar(kind),air=!!craftSpecs[kind]
+  const v={id:'test',kind,hp:100,x:485,y:0,z:-833,yaw:0,seats:['pilot'],_:{}}
+  const me={id:'pilot',seat:0,hp:100,vehicle:v.id,kind,_:{input:{}}}
+  const cars=new Map(),craft=new Map()
+  ;(air?craft:cars).set(v.id,v)
+  const camera=new PerspectiveCamera(60,1.6,.05,700)
+  let clear=0,blocked=0,ghost=0,worst=0
+  const failures=[]
+  for(const firstPerson of [false,true])for(const aim of [false,true])for(const distance of firstPerson?[1]:[.65,1,1.4])for(const yaw of [0,-.93,Math.PI/2,Math.PI])for(const pitch of [0,-.12,.23]){
+    const view={aim,pitch,yaw,settings:{firstPerson,distance}},origin=seatPose(v,0)
+    const rig=followCamera(camera)(origin,me,view,cars,1/60,craft)
+    camera.fov=rig.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+    const ray=new Raycaster()
+    ray.setFromCamera({x:0,y:0},camera)
+    assert.ok(ray.ray.direction.distanceTo(direction(yaw,pitch))<1e-7)
+    const motor={}
+    for(let j=0;j<36;j++){
+      const target=aimFromSight(v,camera.position,rig.dir,[],[],null),i={}
+      me.pitch=pitch
+      const delta=target.yaw-yaw
+      mountedInput(me,i,{yaw,pitch,aimOffset:[Math.atan2(Math.sin(delta),Math.cos(delta)),target.pitch-pitch]})
+      traverse(v,i,motor,1/30,[],null)
+    }
+    if(v.limited)assert.ok(pitch<0,kind+' unexpected limit')
+    if(!v.limited)worst=Math.max(worst,v.trackError)
+    g.position.copy(v)
+    g.userData.update(v,1,1/60,rig.range,firstPerson?0:-1)
+    g.updateMatrixWorld(true)
+    if(rig.foreground.has(v.id))ghost++
+    else if(ray.intersectObject(g.getObjectByName('coachwork')).length){
+      blocked++;failures.push([firstPerson,aim,distance,yaw,pitch])
+    }else clear++
+  }
+  t.diagnostic(JSON.stringify({kind,clear,ghost,blocked,worst,examples:failures.slice(0,2)}))
+  assert.equal(blocked,0)
+  assert.ok(clear>=74)
+  assert.ok(worst<.01)
+  g.userData.dispose()
+})

@@ -72,6 +72,13 @@ const mounts={
   apc:[13,0,2.1,72],firetruck:[14,0,2.2,72],ambulance:[10.7,0,1.65,72],
   armored:[11,0,1.83,72],jetpack:driving,maglev:driving,jetski:driving
 }
+// Minimum chase length, silhouette height and half-length in metres.
+// Frame from the chassis centre, independent of the gun's traverse and target depth.
+const gunViews={
+  tank:[14.6,3.56,3.6],apc:[14.5,4,4],military:[12,3.8,3],
+  gunship:[19,3.7,5.3],jet:[17,2.6,4.2],stealth:[19,2.7,5],
+  vtol:[15,2.5,3.5],hoverbike:[7,2.18,1.6]
+}
 export function followCamera(camera){
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
@@ -98,23 +105,31 @@ export function followCamera(camera){
     const offset=firstPerson?0:zoom
     const armed=seated&&(mount||cars.get(me.vehicle))
     const operate=isGunner(armed,me)
+    const framing=operate&&!rear&&gunViews[armed.kind]
     const fov=scope?23:operate&&aim?lens*.58:firstPerson&&seated?lens:
       goal===aiming||goal===bikeAim?goal[3]*lens/60:min(85,goal[3]+lens-60)
     // Compose the shoulder in viewport units. Unaimed mode never uses it.
     const shift=goal===aiming?min(.5,.265*goal[0]*camera.aspect*Math.tan(fov*Math.PI/360)):goal[1]*aspect
     // Short zoom cannot shrink the clearance above the player's head.
     // Keep the shoulder's horizontal ratio independent of zoom.
-    const lateral=shift*offset
+    const lateral=framing?0:shift*offset
     let elevation=goal[2]*offset
     if(!firstPerson&&goal===standing)elevation=max(.64,elevation)
     if(!firstPerson&&goal===aiming)elevation=max(.115+.33*max(0,1-offset),elevation)
     const next=[goal[0]*offset,lateral*shoulder,elevation,fov,+(!seated&&!firstPerson&&!scope)]
+    if(framing&&!firstPerson){
+      const [length,height]=framing
+      next[0]=length*max(.92,zoom)*(aim?1.18:1)
+      next[2]=height*.5+next[0]*Math.tan(fov*Math.PI/360)*.34
+    }
     origin.copy(chassis||(wide?mount:pos))
     const upright=kind==='jetpack'||busStand(me)||mount&&deckPose(mount,me.seat)
     const seatedEye=seated&&firstPerson&&(kind==='jet'?fighterEye:lowSeat(me.kind||kind)||!me.seat&&riderEye[me.kind])
-    if(operate&&firstPerson&&!mount){
-      origin.copy(gunPose(armed).pivot)
-      origin.y+=armed.kind==='tank'?.94:.54
+    if(framing&&!firstPerson){
+      origin.copy(armed);origin.y+=framing[1]*.5
+    }else if(operate&&firstPerson&&!mount){
+      origin.copy(gunPose(armed.coax?{...armed,coax:false}:armed).pivot)
+      origin.y+=armed.kind==='tank'?1.12:.68
     }else if(seatedEye){
       const vehicle=mount||cars.get(me.vehicle)
       const {pitch,lean}=vehicle?vehiclePose(vehicle):{pitch:0,lean:0}
@@ -173,6 +188,14 @@ export function followCamera(camera){
     const crown=.64*(1-u*u*(3-2*u))+.115*Math.sin(Math.PI*u)
     const crest=max(lift,crown*onFoot)
     arm.set(-cos(yaw)*side,crest,sin(yaw)*side).addScaledVector(dir,-back)
+    if(framing&&!firstPerson){
+      // Offset in screen-up space so steep views still clear the aft deck.
+      // This is independent of target depth, occupants and nearby traffic.
+      const rise=crest+.76*framing[2]*abs(sin(pitch))
+      arm.x-=rise*sin(yaw)*sin(pitch)
+      arm.z-=rise*cos(yaw)*sin(pitch)
+      arm.y+=rise*cos(pitch)-crest
+    }
     arm.add(pivot).sub(origin)
     // Lift the requested camera point first so that the hard and soft
     // checks both use the final ray, including at steep upward pitches.
@@ -221,6 +244,14 @@ export function followCamera(camera){
     hidden=firstPerson||!seated&&(scope||distance<(hidden&&!reset?1.38:1.15))
     // Foreground traffic fades locally instead of pushing the camera through the player.
     foreground.clear()
+    // When a wall/ceiling collapses the arm, only the local mount and its
+    // crew may fade. Keep physical obstructions and other vehicles intact.
+    if(framing){
+      const across=abs(atan2(sin(yaw-armed.yaw),cos(yaw-armed.yaw)))
+      if(firstPerson?(mount?(aim||across>1.02||pitch<(kind==='gunship'?-.08:-.28)||pitch>.41):pitch<-.12||pitch>.1):
+        range<.72||abs(pitch)>.78||abs(armed.bank||0)>.53)
+        foreground.add(me.vehicle)
+    }
     function occludes(v){
       const radius=distance+4
       if(v.id===me.vehicle||Math.abs(v.x-origin.x)>radius||Math.abs(v.z-origin.z)>radius)return

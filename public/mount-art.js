@@ -1,4 +1,4 @@
-import {hardpoints,boreLength,auxiliary} from './mount-data.js'
+import {podZ,ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
 import {sides,parts,carbon,dark,enamel,amber,steel,cyan,gold,white,disc,Y,loft,hull,tube} from './utility-kit.js'
 
 const olive=0x434b3c,sand=0x948363,black=0x272b28,clay=0x79604b
@@ -20,6 +20,8 @@ export function tankKit(m,t,b){
   const [,y,,pin,length]=hardpoints.tank
   disc(m,black,0,1.68,0,2.088,.36,2.088)
   disc(m,steel,0,1.858,0,2.128,.054,2.128)
+  disc(m,carbon,0,1.858+ringHeight/2,0,2.03,ringHeight,2.03)
+  disc(m,steel,0,1.858+ringHeight,0,2.128,.054,2.128)
   disc(t,olive,0,1.944,0,2.161,.14,2.161)
   for(const j of sides){
     const p=(x,y,z)=>[j*x,y,z]
@@ -139,11 +141,16 @@ export function chinPod(kind,m,part){
   const tone=kind==='jet'?0x225e92:kind==='vtol'?0x529d9c:bike?0x713de8:0x565860
   const w=bike?.074:kind==='stealth'?.213:.164
   const h=bike?.089:kind==='vtol'?.166:.253
-  hull(m,carbon,[[z-.5*length,w*.6,y+.014,y+h],[z-.22*length,w,y-w*.579,y+h],[z,w*.91,y-w*.673,y+h],[z+.081*length,w*.708,y-w*.58,y+w*.612]],x,w*.32)
-  if(bike)m.rail(steel,[.139,.339,.83],[x,.351,.831],.087,.068)
+  const collar=z-(bike?.082:.16)
+  hull(m,carbon,[[collar-.5*length,w*.6,y+.014,y+h],[collar-.22*length,w,y-w*.579,y+h],[collar,w*.91,y-w*.673,y+h]],x,w*.32)
+  m.rail(steel,[x,y,collar-.1],[x,y,z],w*.52,w*.52)
+  const root={jet:2.784,vtol:2.21,stealth:2.972,hoverbike:.93}[kind]
+  m.rail(carbon,[x,y+h*.85,root-.14],[x,y,z-.13],w*1.26,w)
+  m.rail(steel,[x,y+h,root-.11],[x,y+w,z-.12],w*.65,w*.46)
+  if(bike)m.rail(steel,[.139,.339,.83],[x,.351,.931],.087,.068)
   for(const s of sides){
-    m.rail(tone,[x+s*w,y+h*.456,z-.254*length],[x+s*w*.918,y+.043,z+.023*length],w*.314)
-    m.add(bike?cyan:gold,x+s*w,y+.033,z-.059*length,w*.12,.019,.061)
+    m.rail(tone,[x+s*w,y+h*.456,z-.254*length],[x+s*w*.918,y+.043,collar],w*.314)
+    m.add(bike?cyan:gold,x+s*w,y+.033,collar-.02,w*.12,.019,.061)
   }
   const t=parts(),r=w*.313
   loft(t,steel,[[-.06,0,w*.661,w*.683],[length*.186,0,w*.627,w*.598],[length*.238,0,r,r],[length-.012,0,r*.84,r*.84]],0,10)
@@ -175,7 +182,7 @@ export function aimBarrel(mesh,v,kind,air=false){
   const extension=max(0,min(1,v.extension??1)),back=length*extension-tip
   mesh.rotation.set(-pitch,yaw,mesh.rotation.z,'YXZ')
   const retreat=back*cos(pitch)
-  mesh.position.set(x-sin(yaw)*retreat,(air||kind==='tank'?y:0)-back*sin(pitch),(air?z:pin)-cos(yaw)*retreat)
+  mesh.position.set(x-sin(yaw)*retreat,(air||kind==='tank'?y:0)-back*sin(pitch),(air?podZ(kind,yaw,v.aft):pin)-cos(yaw)*retreat)
   mesh.scale.z=extension
   mesh.visible=tip>0
 }

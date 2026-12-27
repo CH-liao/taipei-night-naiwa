@@ -47,9 +47,9 @@ test('Outer bore clears the vehicle nose, armour and gunship gear at traverse li
     const v={kind,hp:100,x:0,y:0,z:0,yaw:0}
     const shell=g.getObjectByName('coachwork')
     const margin=kind==='tank'?.183:kind==='apc'?.08:.043
-    for(const k of [-1,-.5,0,.5,1]){
+    for(const k of [-1,-156/180,-.5,0,.5,156/180,1]){
       v.turret=k*arc
-      const floor=kind==='tank'&&Math.abs(v.turret)<.69?-.08:low
+      const floor=low
       for(const elevation of [floor,0,high]){
         v.elevation=elevation
         g.userData.update(v,0,1/60,4)

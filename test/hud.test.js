@@ -176,7 +176,7 @@ test('shop stays open, waits for the authoritative receipt and updates quantitie
 })
 
 function prepareHud(){
-  for(const id of ['hp','armor','helmet','helmetValue','armorValue','radar','energy','district','money','wanted','dispatch','invite','ping','profile','kit',
+  for(const id of ['hp','armor','helmet','helmetValue','armorValue','radar','district','money','wanted','dispatch','invite','ping','profile','kit',
     'reticle','down','prompt','targeting','mini','clock','arrow','journey','alert'])els[id]=element()
   els.toss={firstChild:element(),lastChild:{firstChild:element()}}
   els.mini.getContext=()=>new Proxy({},{get:()=>()=>{}})

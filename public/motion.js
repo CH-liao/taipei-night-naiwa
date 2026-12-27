@@ -1,5 +1,5 @@
 import {walkBody,mobileBodies} from './rules.js'
-import {movePlayer,supportHeight,land,jumpCost,limitCeiling} from './locomotion.js'
+import {movePlayer,supportHeight,land,jumpBufferMs,limitCeiling} from './locomotion.js'
 import {stepSeconds} from './sync.js'
 import {driverPrediction} from './driver-prediction.js'
 
@@ -9,6 +9,7 @@ export function prediction(pos){
   const sent=[],motor=driverPrediction()
   let sequence=0,dx=0,dz=0,last=0,vertical,blocked,clock
   let held=false,sentHeld=false,press=0,pending=0,special=false,replayed
+  let queued=0,queueUntil=0
   let renderInput,timed=false,riding=false
   const edges=[]
   let contactAt=-Infinity,snapshotTick,rejected=false
@@ -46,7 +47,7 @@ export function prediction(pos){
   function resetTo(target){
     Object.assign(pos,target)
     edges.length=0;renderInput=null;timed=false
-    dx=dz=press=pending=0;sent.length=0
+    dx=dz=press=pending=queued=0;sent.length=0
     clock=vertical=blocked=replayed=null
     contactAt=-Infinity;rejected=false;held=sentHeld=false
   }
@@ -114,8 +115,10 @@ export function prediction(pos){
     if(special)return
     const aligned=timed&&Number.isFinite(p.walkTime)&&Math.abs(now-p.walkTime)<500
     while(sent.length>1&&sent[1].input.seq<=p.ack&&(!aligned||sent[1].now<=p.walkTime))sent.shift()
-    rejected=!!pending&&p.ack>=pending&&!p.airborne
-    if(p.ack>=pending||p.airborne)pending=0
+    // A descending snapshot may still describe the previous arc. An
+    // acknowledged but queued press isn't a rejected takeoff.
+    rejected=!!pending&&p.ack>=pending&&!p.airborne&&!p.jumpQueued
+    if(!p.jumpQueued&&(p.ack>=pending||p.airborne&&p.vy>0))pending=0
     if(sent.length&&(aligned||sent[0].input.seq>=p.ack)&&p.action!=='dodge'&&p.action!=='hurt'){
       const haveAck=aligned||sent[0].input.seq===p.ack
       // Before the first acknowledged press the snapshot can still show a
@@ -177,11 +180,18 @@ export function prediction(pos){
       return
     }
     const active=now-last<300&&p.action!=='dodge'&&p.action!=='hurt'
-    const jump=active&&(press||c.jump&&!held)&&!p.airborne&&!pos.airborne&&p.stamina>=jumpCost
+    const edge=press||(c.jump&&!held?sequence+1:0)
+    if(!active||pos.airborne&&pos.vy>=0||!edge&&now>queueUntil)queued=0
+    else if(edge&&pos.airborne){
+      queued=edge
+      queueUntil=now+jumpBufferMs
+    }
+    const jump=active&&!pos.airborne&&(!p.airborne||p.vy<0)&&!!(edge||queued)
     if(jump){
-      pending=press||sequence+1
+      pending=edge||queued
       contactAt=-Infinity
     }
+    if(!pos.airborne)queued=0
     held=!!c.jump;press=0
     if(replayed&&active&&(timed||replayed.x||replayed.z)){
       // Packets usually arrive partway through a frame. Do not count the

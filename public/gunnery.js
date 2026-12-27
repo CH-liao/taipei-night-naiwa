@@ -1,4 +1,4 @@
-import {hardpoints,boreLength,auxiliary} from './mount-data.js'
+import {tailZ,podZ,ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
 import {cooldownScale} from './arsenal.js'
 import {vehiclePose,traceScene,traceWall} from './rules.js'
 
@@ -17,10 +17,10 @@ const rocket={name:'火箭',voice:'rocket',interval:.78,clip:8,reload:3.25,speed
 for(const gun of [cannon,autocannon,chain,mg,rocket])gun.interval*=cooldownScale
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 export const stations={
-  tank:station(cannon,1.35,PI,-.145,.55),apc:station(autocannon,2.1,PI,-.156,.82),
-  military:station(mg,2.85,PI,-.21,.96),gunship:station(chain,2.36,1.17,-1.09,.094),
-  jet:station(autocannon,1.55,.14,-.14,.14),stealth:station(rocket,1.3,.14,-.14,.14),
-  vtol:station(chain,1.8,.14,-.14,.14),hoverbike:station(rocket,1.6,.14,-.14,.14)
+  tank:station(cannon,4.2,PI,-.24,1.18),apc:station(autocannon,4.9,PI,-.33,1.18),
+  military:station(mg,6,PI,-.46,1.18),gunship:station(chain,5.6,PI,-1.38,1.25),
+  jet:station(autocannon,6,PI,-1.38,1.25),stealth:station(rocket,6,PI,-1.38,1.25),
+  vtol:station(chain,6,PI,-1.38,1.25),hoverbike:station(rocket,6,PI,-1.38,1.25)
 }
 export const guided=k=>k==='hoverbike'||k==='gunship'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
@@ -41,9 +41,12 @@ function angles(m,d){
   return {yaw:atan2(x,z),pitch:atan2(y,hypot(x,z))}
 }
 function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
-  const [x,y,z,pin]=coax?auxiliary:hardpoints[v.kind]
+  const [x,base,,pin]=coax?auxiliary:hardpoints[v.kind]
+  const y=base+(v.kind==='tank'?ringHeight:0)
   const yaw=v.turret||0,el=v.elevation||0
+  const z=podZ(v.kind,yaw,v.aft)
   const pivot=offset(v,coax?transform(m,x*cos(yaw),y,-x*sin(yaw)):transform(m,x,y,z),1)
+
   const joint=offset(pivot,transform(m,sin(yaw),0,cos(yaw)),pin)
   const dir=transform(m,sin(yaw)*cos(el),sin(el),cos(yaw)*cos(el))
   return {pivot,joint,dir,coax,muzzle:offset(joint,dir,boreLength(v,coax))}
@@ -60,13 +63,19 @@ export function barrelClearance(v,pose,bodies,poles){
     const hit=traceScene(null,o,d,r+radius,bodies,[],null,poles)
     return min(traceWall(o,d,radius),distance(o,hit.end)-radius)
   }
+  if(tailZ[v.kind]){
+    const z=podZ(v.kind,v.turret||0,v.aft),span=abs(z)
+    const axis=transform(basis(v),0,0,Math.sign(z))
+    // A protruding mount cannot reach past a wall or a moving obstruction.
+    if(reach(offset(pivot,axis,-span),axis,span)<span-1e-6)return 0
+  }
   if(pin&&reach(pivot,{x:(joint.x-pivot.x)/pin,y:(joint.y-pivot.y)/pin,z:(joint.z-pivot.z)/pin},pin)<pin-1e-6)return 0
   const space=reach(joint,dir,length)
   return space>=length-1e-6?1:clamp(space/length,0,1)
 }
 function servo(delta,rate,cap,dt){
-  const accel=cap*4.2
-  const desired=Math.sign(delta)*min(cap,sqrt(2*accel*abs(delta)),abs(delta)*12)
+  const accel=cap*10
+  const desired=Math.sign(delta)*min(cap,sqrt(2*accel*abs(delta)),abs(delta)*20)
   const next=clamp(desired,rate-accel*dt,rate+accel*dt)
   return abs(next*dt)>=abs(delta)&&delta*next>0?delta/dt:next
 }
@@ -75,16 +84,30 @@ export function traverse(v,control,motor,dt,bodies,poles){
   const target=direction(control.yaw,control.pitch)
   const goal=angles(m,target)
   // Compensate hull yaw and suspension before applying servo limits.
-  const prior=arc===PI&&motor.axis?angles(m,motor.axis):{yaw:v.turret||0,pitch:v.elevation||0}
-  const yaw=clamp(goal.yaw,-arc,arc)
+  const prior=motor.axis?angles(m,motor.axis):{yaw:v.turret||0,pitch:v.elevation||0}
+  let yaw=clamp(goal.yaw,-arc,arc)
+  const dual=!!tailZ[v.kind]
+  const aft=dual&&cos(control.optical?angles(m,control.optical).yaw:yaw)<-1e-8
+  // At very short range the crosshair can sit between the two hardpoints.
+  // Stop at the safe inward angle and show the bore marker instead of
+  // chasing the opposite mount's moving sight solution each packet.
+  if(dual&&(aft?-1:1)*cos(yaw)<-.1)
+    yaw=(yaw<0?-1:1)*Math.acos(aft?.1:-.1)
   const dy=arc===PI?wrap(yaw-prior.yaw):yaw-prior.yaw
   motor.pan=servo(dy,motor.pan||0,rate,dt)
   const next=prior.yaw+motor.pan*dt
   v.turret=arc===PI?wrap(next):clamp(next,-arc,arc)
-  const bottom=v.kind==='tank'&&abs(v.turret)<.69?-.08:low
-  const pitch=clamp(goal.pitch,bottom,high)
+  // A side-on optical ray needs a small inward correction from either end.
+  // Select by the uncorrected lens, not the last muzzle's parallax. Only
+  // switch within the mechanical overlap, never through the fuselage.
+  if(tailZ[v.kind]){
+    const z=cos(v.turret)
+    v.aft=abs(z)<.11?aft:z<0
+  }
+
+  const pitch=clamp(goal.pitch,low,high)
   motor.tilt=servo(pitch-prior.pitch,motor.tilt||0,rate*.66,dt)
-  v.elevation=clamp(prior.pitch+motor.tilt*dt,bottom,high)
+  v.elevation=clamp(prior.pitch+motor.tilt*dt,low,high)
   v.limited=abs(yaw-goal.yaw)>.001||abs(pitch-goal.pitch)>.001
   const pose=stationPose(v,m)
   motor.axis=pose.dir

@@ -611,7 +611,7 @@ export function createView(canvas,options){
       waterFx.update(t,camera.position,state,me,pos)
       const {foreground}=rig
       const localCar=cars.get(me.vehicle)
-      const atWheel=rig.firstPerson&&me.hp&&!view.photo&&me.seat===0
+      const atWheel=rig.firstPerson&&!foreground.has(me.vehicle)&&me.hp&&!view.photo&&me.seat===0
       const cabin=mirror.update(localCar,atWheel)
       const grips=localCar?.kind==='bike'||vehicleStats[localCar?.kind]?.bike||
         mount?.kind==='skycar'||mount?.kind==='catamaran'||mount?.kind==='hoverbike'||

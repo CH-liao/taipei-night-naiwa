@@ -1,5 +1,5 @@
 import {traceScene,traceGlass,vehicleHealth} from './public/rules.js'
-import {gunOf,gunSeat,guided,stations,traverse} from './public/gunnery.js'
+import {direction,gunOf,gunSeat,guided,stations,traverse} from './public/gunnery.js'
 
 // Multipliers are per source. Impact impulse and cosmetic condition never
 // modify the torque, brake, grip or steering maps.
@@ -26,6 +26,7 @@ export function mountedInput(p,i,raw){
   }
   i.yaw=Number.isFinite(raw.yaw)?Math.atan2(Math.sin(raw.yaw),Math.cos(raw.yaw)):p.yaw
   i.pitch=p.pitch||0
+  i.optical=direction(i.yaw,i.pitch)
   i.coax=p.kind==='tank'&&raw.coax===true
   if(Array.isArray(raw.aimOffset)&&raw.aimOffset.length===2){
     const [a,b]=raw.aimOffset

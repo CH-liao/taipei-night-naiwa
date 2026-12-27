@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {ringHeight} from './mount-data.js'
 import {aimBarrel} from './mount-art.js'
 import {beamFinish,roadEffects} from './utility-effects.js'
 import {dash,dashHousing} from './utility-display.js'
@@ -178,7 +179,10 @@ export function makeUtility(kind,variant,model){
       nodes.jetA.rotation.z=rpm;nodes.jetB.rotation.z=-rpm
     }
     if(nodes.magneticRail)nodes.magneticRail.visible=powered
-    if(nodes.turret)nodes.turret.rotation.y=v.turret||0
+    if(nodes.turret){
+      nodes.turret.rotation.y=v.turret||0
+      if(kind==='tank')nodes.turret.position.y=ringHeight
+    }
     if(nodes.barrel)aimBarrel(nodes.barrel,v,kind)
     if(nodes.coax)aimBarrel(nodes.coax,v,kind)
     if(nodes.ramp)nodes.ramp.rotation.x=-1.924*open

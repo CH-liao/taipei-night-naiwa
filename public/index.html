@@ -37,7 +37,7 @@
   </div>
   <div id="beacon" hidden></div><div id="clock"></div><div id="routeBar"><i id="arrow" hidden>↑</i><span id="journey"></span></div><div id="alert" role="alert"></div>
   <div id="radar"><div id="district"></div><div id="nextTurn"></div><canvas id="mini" width="320" height="222"></canvas>
-    <div class="bars"><meter id="hp" max="100" aria-label="生命"></meter><meter id="energy" max="100" aria-label="體力"></meter></div>
+    <meter id="hp" max="100" aria-label="生命"></meter>
     <div class="defence"><label>盔 <span id="helmetValue"></span><meter id="helmet" max="50" aria-label="頭盔"></meter></label>
       <label>甲 <span id="armorValue"></span><meter id="armor" max="100" aria-label="背心"></meter></label></div>
   </div>
@@ -122,7 +122,7 @@
 <template id="guide">
   <dl><dt>W A S D</dt><dd>移動、駕駛</dd><dt>滑鼠移動</dt><dd>第一次點擊只接手視角，不攻擊。未鎖定時按住中鍵拖曳，或使用方向鍵。</dd><dt>左鍵 / 右鍵</dt><dd>攻擊 / 瞄準或格擋</dd><dt>Q / V</dt><dd>重擊 / 閃避</dd>
   <dt>Y / Z / H</dt><dd>切換人稱 / 換肩 / 車上按住後視</dd><dt>Home</dt><dd>視角回正，恢復行駛跟隨</dd>
-  <dt>Shift / C</dt><dd>衝刺或加速 / 蹲下或下降</dd><dt>空白鍵</dt><dd>跳躍、翻越 / 手煞車</dd>
+  <dt>Shift / C</dt><dd>衝刺或加速 / 蹲下或下降</dd><dt>空白鍵</dt><dd>跳躍、翻越，落地可立即再跳 / 手煞車</dd>
   <dt>O / T / N</dt><dd>停穩啟停引擎 / 駐車煞車 / 鳴笛</dd>
   <dt>L　,　.　/</dt><dd>車燈、左轉燈、右轉燈、雙閃。車行外側交車位按 B 維修享七五折。</dd>
   <dt>K / U</dt><dd>接管空駕駛座 / 緊急離座與脫困。高空開傘，水上用 WASD 游泳，靠岸按住空白鍵攀上碼頭。</dd>
