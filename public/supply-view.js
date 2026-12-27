@@ -65,6 +65,23 @@ function geometry(type) {
   return g
 }
 
+// A small radial texture replaces per-pickup lights. The bright rim
+// remains readable head-on, with a soft falloff over the contact shadow.
+function haloTexture(){
+  const n=64,rgba=new Uint8Array(n*n*4)
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const i=4*(x+y*n),r=Math.hypot(x+.5-n/2,y+.5-n/2)/(n/2)
+    const strength=.8*Math.max(0,1-Math.abs(r-.67)/.065)+.2*Math.max(0,1-Math.abs(r-.67)/.32)
+    rgba[i]=rgba[i+1]=rgba[i+2]=255
+    rgba[i+3]=Math.round(255*strength)
+  }
+  const tex=new T.DataTexture(rgba,n,n)
+  tex.generateMipmaps=true
+  tex.minFilter=T.LinearMipmapLinearFilter
+  tex.magFilter=T.LinearFilter
+  tex.needsUpdate=true
+  return tex
+}
 export function supplyView(world,soft) {
   const batches=[],models={},colors={},stamp=new T.Object3D(),bounds=new T.Sphere(undefined,.91)
   const shape=new T.PlaneGeometry()
@@ -85,7 +102,7 @@ export function supplyView(world,soft) {
   }
   const n=supplyPoints.length,axis=new T.Vector3(0,0,1),normal=new T.Vector3()
   const shade=batch(shape,new T.MeshBasicMaterial({map:soft,color:0x10182a,transparent:true,opacity:.76,depthWrite:false}),n)
-  const ring=batch(new T.RingGeometry(.45,.51,24),new T.MeshBasicMaterial({
+  const ring=batch(shape,new T.MeshBasicMaterial({map:haloTexture(),
     transparent:true,opacity:.66,depthWrite:false,side:T.DoubleSide}),n)
   ring.setColorAt(0,colors.patch)
   ring.instanceColor.setUsage(T.DynamicDrawUsage)
@@ -112,7 +129,7 @@ export function supplyView(world,soft) {
     stamp.scale.set(size*.99,size*.78,1)
     put(shade)
     ring.setColorAt(ring.count,colors[q.type])
-    stamp.scale.setScalar(size*(.93+.045*Math.sin(phase)))
+    stamp.scale.setScalar(size*(1.38+.065*Math.sin(phase)))
     put(ring)
   }
   return {batches,update(t,pos,range,volume,cooldowns){

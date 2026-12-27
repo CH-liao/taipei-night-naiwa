@@ -108,7 +108,7 @@ function makeSector(spec,shared){
       box(x,y+.1,z,w+.3,.21,d+.3,0x989c96)
     }
     if(style==='tower')light(x,y+8,z,.51,.56,.51,0xff3419)
-    if(w<5||d<4||h<4||['deck','hangar','factory','crate'].includes(style))continue
+    if(w<5||d<4||h<4||['deck','hangar','factory','crate','tile'].includes(style))continue
     const glass=style==='glass',floors=max(1,floor(h/3.75)),level=h/floors
     const hue=abs(floor(x*17+z*5))%4
     box(x,y+.18,z,w+.32,.36,d+.32,0x565651)

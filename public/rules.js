@@ -276,6 +276,13 @@ export function vehiclePose(v){
     const slope=(bridgeHeight(v.z+span)-bridgeHeight(v.z-span))/(2*span)
     pitch=-atan(slope*cos(v.yaw))
     lean=-atan(slope*sin(v.yaw)*cos(pitch))
+  }else if((v.x< -106||v.x>302||v.z< -302||v.z>310)&&abs(v.y-ground(v.x,v.z,v.y))<.23){
+    const dx=ground(v.x+.5,v.z,v.y)-ground(v.x-.5,v.z,v.y)
+    const dz=ground(v.x,v.z+.5,v.y)-ground(v.x,v.z-.5,v.y)
+    if(abs(dx)<.42&&abs(dz)<.42){
+      pitch=-atan(dx*sin(v.yaw)+dz*cos(v.yaw))
+      lean=atan((dx*cos(v.yaw)-dz*sin(v.yaw))*cos(pitch))
+    }
   }
   const corner=(v.spin||0)*(v.speed||0)
   if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad)return level
@@ -939,7 +946,7 @@ export function traceScene(source, origin, dir, range, vehicles, actors, craft, 
   for (const v of mobileBodies(vehicles,craft)) {
     if (Math.abs(v.x-origin.x)>d+6 || Math.abs(v.z-origin.z)>d+6) continue
     // Both arrays and single-pass Map iterators are used by the HUD and server.
-    if(v.accel||v.spin||v.roll||v.pitch||v.bank||Math.abs(v.x-flyoverX)<5.7)(mounted??=new Map()).set(v.id,v)
+    if(v.accel||v.spin||v.roll||v.pitch||v.bank||Math.abs(v.x-flyoverX)<5.7||Math.abs(v.y)>.1)(mounted??=new Map()).set(v.id,v)
     const t = traceCar(origin, dir, v)
     if (t < d) {
       target = v

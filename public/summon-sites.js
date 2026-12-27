@@ -32,7 +32,7 @@ const piers = marinas.map(m => ({
 
 // A rotor blade reaches 3.38 m from the mast. Include the full swept disk,
 // the tail rotor, and clearance for an immediate vertical departure.
-const size = { heli:3.95, jet:5.55, boat:3.68, hoverbike:1.76 }
+const size = { heli:3.95, jet:5.55, boat:3.60, hoverbike:1.76 }
 const inside = (q,r) => q.x-r > bounds.minX && q.x+r < bounds.maxX &&
   q.z-r > bounds.minZ && q.z+r < bounds.maxZ
 const nearWater = (q,r) => water.some(w => abs(q.x-w.x) < w.w/2+r && abs(q.z-w.z) < w.d/2+r)

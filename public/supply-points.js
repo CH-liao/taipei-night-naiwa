@@ -77,11 +77,11 @@ export function validSupplySite(p) {
   const dirs=target?[[target.x-x,target.z-z]]:[[2,0],[-2,0],[0,2],[0,-2]]
   for(const [dx,dz] of dirs){
     let h=y,ok=true
-    const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.32))
+    const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.45))
     for(let k=1;k<=n;k++){
       const u=x+dx*k/n,v=z+dz*k/n
       const g=ground(u,v,h)
-      const f=supported(u,h,v)?h:g
+      const f=abs(g-h)>.25&&supported(u,h,v)?h:g
       if(abs(f-h)>.25||!free(u,f,v,.35)){ok=false;break}
       h=f
     }

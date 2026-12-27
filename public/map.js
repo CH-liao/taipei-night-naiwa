@@ -353,4 +353,4 @@ for (const x of roads) for (const z of roads) {
   }
   if (z < 96) addPole('pole', x - 6.86, z + 14, Math.PI / 2)
 }
-export const nearbyPoles = (x, z, r = 0) => r > margin ? poles : poleCells.get(cell(x, z)) ?? empty
+export const nearbyPoles = (x, z, r = 0) => r > 3 ? poles : poleCells.get(cell(x, z)) ?? empty

@@ -76,6 +76,7 @@ function link(x1,z1,x2,z2){
   if(x>=-96&&x<=288&&z>=-288&&z<=288)return
   if(x> -256&&x< -96||insideAirfield(x,z)||mountain(x,z)&&x>576&&z>528)return
   if(across&&x<0&&x> -336&&riverZ.includes(z))return
+  if(!across&&x===-448&&z1===720)return road(x,768,x,840)
   if(!across&&x===-448&&abs(z)<768)return
   
   const fast=x===-832&&!across||z===336&&across
@@ -91,9 +92,9 @@ for(const z of riverZ){
   road(-336,z,0,z,18,'bridge')
   solid(-168,z,192,18,.76,5.24,'deck')
   for(const s of [-1,1]){
-    for(let x=-330;x<0;x+=12)solid(x,z+s*8.92,12,.32,1.12,bridgeY(x)-.35,'rail')
+    for(let x=-318;x< -12;x+=12)solid(x,z+s*8.92,12,.32,1.12,bridgeY(x)-.35,'rail')
     for(const x of [-236,-84])solid(x,z+s*6,2,2,6)
-    for(const x of [-217,-96])solid(x,z+s*8.9,2,1.4,17,0,'pylon')
+    for(const x of [-217,-121])solid(x,z+s*8.9,2,1.4,17,0,'pylon')
   }
 }
 road(-448,-768,-448,768,20,'express')
@@ -105,7 +106,7 @@ for(let i=0;i<8;i++){
 }
 road(260,-714,260,-672,14,'apron')
 solid(-448,0,20,1362,.91,7.09,'deck')
-for(let z=-762;z<768;z+=12)for(const s of [-1,1]){
+for(let z=-750;z<756;z+=12)for(const s of [-1,1]){
   solid(-448+s*9.9,z,.28,12,abs(z)<670?2.3:1.5,expressY(z)-.51,'acoustic')
 }
 for(let z=-624;z<666;z+=48)if(zs.every(t=>abs(t-z)>14)){
@@ -142,7 +143,7 @@ for(let i=0;i<6;i++){
   for(let x=662;x<940;x+=62)point(x,z-4,'mountain',{x,z,y:terrain(x,z)})
 }
 road(634,928,634,960,7,'trail')
-solid(947,904,40,20,.4,76.6,'lookout')
+solid(940,914,14,13,.4,76.6,'lookout')
 sign(942,912,80,'象山　觀景臺')
 point(944,910,'mountain',{x:944,z:928,y:77},77)
 solid(514,-35,12,18,4,0,'tile')
@@ -208,8 +209,9 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
     for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
       const u=l+15+(i+.5)*dx,v=n+15+(j+.5)*dz
       const w=dx*(town?.56:dense?.88:.71),d=dz*(horizontal?.54:town?.62:.74)
-      if(roll()<.12){tree(u,v,1.6);continue}
+      if(roll()<.12){if(tag!=='airport'||u<240)tree(u,v,1.6);continue}
       const h=town?6+8*roll():dense?12+23*roll():tag==='office'?26+roll()**2*105:12+33*roll()
+      if(tag==='airport'&&u>240)continue
       lot(u,v,w,d,h,tag==='office'?'glass':tag)
     }
     if(town||tag==='office')tree(l+13,z,1.45)

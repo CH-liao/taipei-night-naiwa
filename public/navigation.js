@@ -1,81 +1,139 @@
-import {traceWall} from './rules.js'
+import {moveBody} from './rules.js'
 import {streets,project,gap,contracts} from './contracts.js'
-import {bounds,venues,shops,garage} from './map.js'
+import {bounds,venues,shops,garage,marinas,ground} from './map.js'
+import {bridgeY,expressY,terrain,riverAt} from './world-regions.js'
 
-const crossings=[]
-for(const a of streets)for(const b of streets){
-  if(a.x1!==a.x2||b.z1!==b.z2)continue
-  const p={x:a.x1,z:b.z1}
-  if(!gap(project(p,a),p)&&!gap(project(p,b),p)&&!crossings.some(q=>!gap(p,q)))crossings.push(p)
+const height=(r,x,z)=>r.type==='bridge'?bridgeY(x):r.type==='express'?expressY(z):
+  r.z1===r.z2&&r.z1===-480&&Math.abs(x-96)<11?0:terrain(x,z)
+const lanes=streets.map(r=>({...r,nodes:[]}))
+const graph=new Map()
+function node(r,x,z){
+  const y=height(r,x,z),key=x+','+z+','+Math.round(y*10)
+  let p=graph.get(key)
+  if(!p){p={x,y,z,edges:[]};graph.set(key,p)}
+  if(!r.nodes.includes(p))r.nodes.push(p)
+  return p
 }
-
+// Two streets crossing in plan only join when they share the same deck.
+for(const r of lanes){
+  node(r,r.x1,r.z1);node(r,r.x2,r.z2)
+  if(r.x1!==r.x2)continue
+  for(const s of lanes){
+    if(s.z1!==s.z2||r.x1<s.x1||r.x1>s.x2||s.z1<r.z1||s.z1>r.z2)continue
+    node(r,r.x1,s.z1);node(s,r.x1,s.z1)
+  }
+}
+for(const r of lanes){
+  r.nodes.sort((a,b)=>a.x-b.x+a.z-b.z)
+  for(let i=1;i<r.nodes.length;i++){
+    const a=r.nodes[i-1],b=r.nodes[i]
+    const dist=Math.hypot(a.x-b.x,a.z-b.z,a.y-b.y)
+    const cost=dist*(r.type==='express'?.8:r.type==='runway'?2:1)
+    a.edges.push({to:b,cost})
+    if(r.type!=='oneway')b.edges.push({to:a,cost})
+  }
+}
 function approach(p){
+  if(Math.abs(p.x-43)<27&&Math.abs(p.z+528)<20)return {x:43,z:-505}
   for(const v of venues)if(Math.abs(p.x-v.x)<10&&Math.abs(p.z-v.z)<9)return v.door
   if(Math.abs(p.x-garage.x)<13&&p.z<garage.door.z&&p.z>-85)return garage.door
   for(const v of shops)if(v.type!=='garage'&&Math.abs(p.x-v.x)<5&&Math.abs(p.z-v.z)<4)return {x:v.x,z:v.z+4.5}
+  if(riverAt(p.x,p.z)&&!(p.y>=5))return marinas.reduce((a,b)=>gap(a,p)<gap(b,p)?a:b)
   return p
 }
-const nearest=p=>streets.map(r=>project(p,r)).reduce((a,b)=>gap(p,a)<gap(p,b)?a:b)
-function graph(start,end){
-  const vertices=[nearest(start),nearest(end),...crossings]
-  const edges=vertices.map(()=>new Set())
-  for(const r of streets){
-    const path=vertices.map((p,i)=>[p,i]).filter(([p])=>gap(project(p,r),p)<.01)
-      .sort(([a],[b])=>a.x-b.x+a.z-b.z)
-    for(let i=1;i<path.length;i++){
-      const a=path[i-1][1],b=path[i][1]
-      edges[a].add(b);edges[b].add(a)
-    }
+function clear(a,b){
+  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),n=Math.ceil(len/.65)
+  let y=a.y??ground(a.x,a.z)
+  for(let i=1;i<=n;i++){
+    const x=a.x+dx*i/n,z=a.z+dz*i/n,next=ground(x,z,y)
+    if(Math.abs(next-y)>.65||!moveBody({x,y:next,z},0,0,.25))return false
+    y=next
   }
-  function solve(avoid=[]){
-    const cost=vertices.map(()=>Infinity),seen=new Set(),prev=[]
-    cost[0]=0
-    for(;;){
-      let i=-1
-      for(let j=0;j<vertices.length;j++)if(!seen.has(j)&&cost[j]<(cost[i]??Infinity))i=j
-      if(i===-1)return []
-      if(i===1)break
-      seen.add(i)
-      for(const j of edges[i]){
-        const score=cost[i]+gap(vertices[i],vertices[j])*(avoid.includes(j)&&avoid.includes(i)?6:1)
-        if(score<cost[j]){cost[j]=score;prev[j]=i}
-      }
-    }
-    const path=[]
-    for(let j=1;j!==undefined;j=prev[j])path.unshift(j)
-    return path
-  }
-  const best=solve()
-  return alternate=>(alternate?solve(best):best).map(i=>vertices[i])
+  return b.y==null||Math.abs(y-b.y)<.75
 }
-
+function access(p,start){
+  const options=lanes.map(r=>{
+    const q=project(p,r)
+    q.y=height(r,q.x,q.z)
+    const diff=Math.abs((p.y??ground(p.x,p.z))-q.y)
+    return {r,q,d:gap(p,q)+diff*2}
+  }).sort((a,b)=>a.d-b.d)
+  for(const {q,r} of options.slice(0,36)){
+    if(!clear(p,q))continue
+    const points=r.nodes
+    const k=points.findIndex(a=>a.x+a.z>=q.x+q.z)
+    const nodes=points[k]&&gap(points[k],q)<.01?[points[k]]:
+      (r.type==='oneway'?[points[start?k:k-1]]:[points[k-1],points[k]]).filter(Boolean)
+    if(nodes.length)return {nodes,q,r}
+  }
+  // Try two corners to get out of a frontage or a recessed passage.
+  for(const {q,r} of options.slice(0,15))for(const end of r.nodes){
+    for(const corner of [{x:p.x,z:end.z},{x:end.x,z:p.z}]){
+      if(clear(p,corner)&&clear(corner,end))return {nodes:[end],q:end,corner,r}
+    }
+  }
+}
+const coords=({x,y,z})=>({x,y,z})
+function solve(a,b,avoid){
+  const pending=new Set(a.nodes),cost=new Map(),previous=new Map()
+  for(const p of pending)cost.set(p,gap(a.q,p))
+  let target,best=Infinity
+  while(pending.size){
+    let p,min=Infinity
+    for(const v of pending)if(cost.get(v)<min){p=v;min=cost.get(v)}
+    if(min>=best)break
+    pending.delete(p)
+    if(b.nodes.includes(p)&&min+gap(p,b.q)<best){best=min+gap(p,b.q);target=p}
+    for(const edge of p.edges){
+      const q=edge.to,d=min+edge.cost*(avoid?.has(q)&&avoid.has(p)?6:1)
+      if(d>=(cost.get(q)??Infinity))continue
+      previous.set(q,p);cost.set(q,d);pending.add(q)
+    }
+  }
+  const out=[]
+  for(let p=target;p;p=previous.get(p))out.unshift(p)
+  return out
+}
+function compact(path){
+  return path.filter(Boolean).filter((p,i,all)=>!i||gap(all[i-1],p)>.01)
+}
 export function route(from,to,alternate=false){
-  if(from.x<bounds.minX||to.x<bounds.minX||from.y>8||
-      gap(from,to)<32&&traceWall({...from,y:1},{x:to.x-from.x,y:0,z:to.z-from.z},.34)>=1)return [from,to]
-  const a=approach(from),b=approach(to)
-  const path=[from,a,...graph(a,b)(alternate),b,to]
-  return path.filter((p,i)=>i===path.length-1||gap(p,path[i+1])>.01)
+  if(gap(from,to)<32&&clear(from,to))return [from,to]
+  const first=approach(from),last=approach(to)
+  const a=access(first,true),b=access(last,false)
+  if(!a||!b)return [from]
+  let path=solve(a,b)
+  if(!path.length)return [from]
+  if(alternate)path=solve(a,b,new Set(path))
+  if(a.r===b.r&&clear(a.q,b.q)&&
+    (a.r.type!=='oneway'||a.q.z<=b.q.z))path=[]
+  const result=compact([from,first,a.corner,a.q,...path.map(coords),b.q,b.corner,last])
+  if(last!==to&&!riverAt(to.x,to.z)&&clear(last,to))result.push(to)
+  return result
 }
-export const mapBox=wide=>wide?{minX:-220,maxX:310,minZ:-348,maxZ:370}:{minX:-116,maxX:116,minZ:-112,maxZ:170}
+export const mapBox=wide=>wide?bounds:{minX:-116,maxX:116,minZ:-112,maxZ:170}
 export function mapPoint(b,u,v){
   const size=Math.max(b.maxX-b.minX+15,b.maxZ-b.minZ+16)
   return {x:Math.round((u-.5)*size+(b.maxX+b.minX)/2),z:Math.round((v-.5)*size+(b.maxZ+b.minZ)/2)}
 }
+function waterRoute(origin,pin){
+  const z=Math.max(-992,Math.min(992,pin.z))
+  const x=Math.max(-199,Math.min(-111,pin.x))
+  return compact([origin,{x:-156,z:origin.z},{x:-156,z},{x,z}])
+}
 export function navigate(room,me,state){
   const spec=me.job&&contracts[me.job.kind],goal=spec?.steps[me.job.index]
-  const craft=state.craft.get(me.vehicle)
-  const pin=room.pin??goal
-  const nav=room.nav
+  const craft=state.craft.get(me.vehicle),pin=room.pin??goal,nav=room.nav
   if(!pin){room.nav=null;return}
-  const direct=!!craft||goal?.mode==='air'
-  if(!nav||gap(nav.pin,pin)>.1||nav.direct!==direct||nav.alt!==room.alt||
+  const mode=craft?.kind==='boat'?'boat':craft||goal?.mode==='air'?'air':'land'
+  if(!nav||gap(nav.pin,pin)>.1||nav.mode!==mode||nav.alt!==room.alt||
       (room.tick-nav.tick>12&&gap(me,nav.origin)>4)){
     const origin={x:me.x,y:me.y,z:me.z}
-    room.nav={origin,pin,direct,alt:room.alt,tick:room.tick,
-      path:direct?[origin,pin]:route(origin,pin,room.alt)}
+    const path=mode==='air'?[origin,pin]:mode==='boat'?waterRoute(origin,pin):route(origin,pin,room.alt)
+    room.nav={origin,pin,direct:mode==='air',mode,alt:room.alt,tick:room.tick,path}
   }
   const path=room.nav.path
-  const next=path.slice(1).find(p=>gap(me,p)>6)??pin
-  room.nav.next=next
-  room.nav.distance=Math.round(gap(me,pin))
+  room.nav.next=path.slice(1).find(p=>gap(me,p)>6)??pin
+  room.nav.distance=Math.round(path.slice(1).reduce((sum,p,i)=>sum+gap(p,i?path[i]:me),0))
+  room.nav.unreachable=path.length<2&&gap(me,pin)>3
 }

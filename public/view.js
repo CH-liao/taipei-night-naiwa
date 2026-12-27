@@ -596,8 +596,10 @@ export function createView(canvas,options){
           if(key==='craft'&&a.y-floor>12)shade.visible=false
           shade.position.set(m.position.x,floor+.027,m.position.z)
           const ramp=abs(m.position.x-flyoverX)<5.7&&abs(floor-bridgeHeight(m.position.z))<.01
-          const tilt=ramp?Math.atan(bridgeHeight(m.position.z-.5)-bridgeHeight(m.position.z+.5)):0
-          shade.rotation.set(tilt-PI/2,0,m.rotation.y,'XYZ')
+          const tilt=ramp?Math.atan(bridgeHeight(m.position.z-.5)-bridgeHeight(m.position.z+.5)):
+            Math.atan(ground(m.position.x,m.position.z-.5,floor)-ground(m.position.x,m.position.z+.5,floor))
+          const bank=Math.atan(ground(m.position.x-.5,m.position.z,floor)-ground(m.position.x+.5,m.position.z,floor))
+          shade.rotation.set(tilt-PI/2,bank,m.rotation.y,'XYZ')
           if(item){
             m.position.y=a.y+.38+.09*sin(t*2.2+a.z)
             m.rotation.y=t*1.25

@@ -1,7 +1,8 @@
 import {bounds,venues,marinas,district,roads,walls,garage,airport,water} from './map.js'
 import {bindings,remap,colors,outfit,handle,keyHint,keyVersion,migrateKeys} from './controls.js'
 import {contracts,bonusJob,modPrices,gap,streets,modes} from './contracts.js'
-import {mapBox,mapPoint,navigate} from './navigation.js'
+import {navigate} from './navigation.js'
+import {openAtlas,drawMap as map} from './atlas.js'
 import {boundaryGuide} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
 import {weapons,conditionPercent,repairCost,workshop,tach,entrySeat,supplies,carPrices,vehicleStats,craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
@@ -427,112 +428,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
   }
 }
 export function showMap(room,me,state,act){
-  room.wide??=me.x>106||me.z>160||me.z< -106
-  dialog('台北夜線地圖','<nav class="boardTabs"><button id="zoom"></button><button id="alt"></button><button id="unpin">清除設點</button></nav>'+
-    '<canvas width="900" height="900" id="map" aria-label="城市地圖，點選可導航"></canvas>'+
-    '<div id="pinLabel"></div><button id="sharePin">分享給車隊</button>'+
-    '<p>點地圖設點。黃箭頭是你，青點是隊友，白點是其他玩家。綠、橘、紫方塊分別是便利店、軍需、車行。粉紅菱形是性能車，白菱形是私人車。路線沿主要道路估算，最後一段請留意出入口。</p>')
-  function refresh(){
-    $('zoom').textContent=room.wide?'市中心':'全區'
-    $('alt').textContent=room.alt?'用最短路':'改走替代路'
-    $('pinLabel').textContent=room.pin?room.pin.name+'　'+Math.round(gap(room.pin,me))+' m':'點擊地圖設點，或按 J 選擇委託'
-    $('sharePin').disabled=!me.team||!room.pin||room.pin.x<bounds.minX
-    navigate(room,me,state);map($('map'),state,me,true,room)
-  }
-  $('map').onclick=e=>{
-    const b=e.target.getBoundingClientRect()
-    const p=mapPoint(mapBox(room.wide),(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height)
-    if(p.x< -204||p.x>bounds.maxX||p.z< -335||p.z>361){$('pinLabel').textContent='請點選市區或航道';return}
-    const choices=[...venues,...marinas,...state.craft.values(),...state.shops.values(),...[...state.players.values()].filter(v=>v!==me&&v.team&&v.team===me.team&&v.pin).map(v=>({...v.pin,name:v.name+' 的標記'}))]
-    const spot=choices.find(v=>gap(v,p)<(room.wide?10:5))
-    const pos=spot??p
-    room.pin={x:pos.x,z:pos.z,name:spot?.name??transport[spot?.kind]??({arms:'軍需店',food:'便利店',garage:'車行'}[spot?.type]||district(p.x,p.z))}
-    refresh()
-  }
-  $('zoom').onclick=()=>{room.wide=!room.wide;refresh()}
-  $('alt').onclick=()=>{room.alt=!room.alt;refresh()}
-  $('unpin').onclick=()=>{room.pin=null;act('pin',null);refresh()}
-  $('sharePin').onclick=()=>{act('pin',room.pin);panel.close()}
-  refresh()
-}
-const buildings=new Path2D()
-for(const b of walls)if(!b.base)buildings.rect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
-function map(canvas,state,me,large,room){
-  const airBounds=mapBox(room.wide)
-  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,scale=large?w/Math.max(airBounds.maxX-airBounds.minX+15,airBounds.maxZ-airBounds.minZ+16):me.vehicle?1.85:4.7
-  c.fillStyle='#131d34ee';c.fillRect(0,0,w,h)
-  c.save();c.translate(w/2,h/2);c.scale(scale,scale)
-  if(!large)c.translate(-me.x,-me.z)
-  else c.translate(-(airBounds.maxX+airBounds.minX)/2,-(airBounds.maxZ+airBounds.minZ)/2)
-  c.fillStyle='#245179'
-  for(const b of water)c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
-  const strip=airport.runway
-  c.fillStyle='#3c5369'
-  c.fillRect(strip.x-strip.w/2,strip.z-strip.d/2,strip.w,strip.d)
-  c.fillRect(-6,96,12,48)
-  c.fillStyle='#b7c7d8'
-  for(let x=-85;x<=85;x+=10)c.fillRect(x,strip.z,4,.95)
-  c.fillStyle='#44506a'
-  for(const r of streets)c.fillRect(r.x1-r.w/2,r.z1-r.w/2,r.x2-r.x1+r.w,r.z2-r.z1+r.w)
-  c.fillStyle='#646e83';c.fillRect(-80,-89,10,178)
-  c.fillStyle='#2a354e'
-  c.fill(buildings)
-  c.font='bold 6px sans-serif';c.fillStyle='#ced5e7';c.textAlign='center'
-  if(large&&!room.wide)for(const [x,z] of [[-79,68],[-31,-40],[66,-55],[17,17]])c.fillText(district(x,z),x,z)
-  if(large&&room.wide){
-    c.fillStyle='#ddffed'
-    c.font='bold 17px sans-serif'
-    for(const v of [...venues,...marinas]){
-      c.fillRect(v.x-2,v.z-2,4,4)
-      c.fillText(v.name,v.x,v.z-10)
-    }
-    c.font='bold 7px sans-serif'
-  }
-  for(const shop of state.shops.values()){
-    c.fillStyle=!businessOpen(shop.id,room.tick/30)?'#747a90':shop.robber?'#ff466a':shop.type==='garage'?'#bb93ff':shop.type==='arms'?'#ff985f':'#4dfedb'
-    c.fillRect(shop.x-2.4,shop.z-2.4,4.8,4.8)
-    if(shop.type==='garage'&&large&&!room.wide){
-      c.fillStyle='#ebdaff'
-      c.fillText('夜線車行',garage.x,garage.z-5)
-    }
-  }
-  function dot(a,color,r){
-    c.beginPath();c.arc(a.x,a.z,r,0,2*Math.PI);c.fillStyle=color;c.fill()
-  }
-  for(const v of state.craft.values())if(v.hp){
-    dot(v,'#56d4ec',2.5)
-    dot(v,'#0a172b',1.2)
-    if(large&&!room.wide){
-      c.fillStyle='#a6f2ff'
-      c.fillText(transport[v.kind],v.x,v.z-4)
-    }
-  }
-  for(const n of state.npcs.values())if(n.hp&&['cop','swat'].includes(n.role))dot(n,'#68a6ff',1.15)
-  for(const v of state.vehicles.values()){
-    if(v.owner&&v.owner!==me.id||!vehicleStats[v.kind].performance||v.seats[0]||!v.hp||v.roll||Math.abs(v.speed)>11)continue
-    const {x,z}=v,r=large?1.7:1.25
-    c.beginPath();c.moveTo(x,z-r);c.lineTo(x+r,z);c.lineTo(x,z+r);c.lineTo(x-r,z);c.closePath()
-    c.fillStyle=v.owner===me.id?'#fff':'#ff71a9';c.fill();c.lineWidth=.32;c.strokeStyle='#381935';c.stroke()
-  }
-  if(room.nav){
-    const {path,pin}=room.nav
-    c.strokeStyle=room.pin?'#62e7ff':'#ffbd52'
-    c.lineWidth=4/scale;c.lineJoin='round';c.beginPath();c.moveTo(me.x,me.z)
-    for(let i=1;i<path.length;i++)c.lineTo(path[i].x,path[i].z)
-    c.stroke();dot(pin,c.strokeStyle,10/scale);dot(pin,'#182641',4/scale)
-  }
-  for(const p of state.players.values())if(p.id!==me.id){
-    const mate=me.team&&p.team===me.team
-    if(mate)dot(p,'#41ffcf',Math.max(1.9,7/scale))
-    dot(p,colors[outfit(p)%8],Math.max(1.4,4/scale))
-    if(large&&p.number){c.fillStyle='white';c.font='bold '+(12/scale)+'px monospace';c.fillText('#'+p.number,p.x+5/scale,p.z-6/scale)}
-    if(mate&&p.pin){dot(p.pin,'#45ffcc',9/scale);dot(p.pin,'#14242e',5/scale)}
-  }
-  for(const item of state.items.values())dot(item,'#ffda54',.56)
-  c.translate(me.x,me.z);c.rotate(-me.yaw)
-  c.fillStyle='#ffda54';c.strokeStyle='#231e16';c.lineWidth=.5
-  c.beginPath();c.moveTo(0,3.2);c.lineTo(2,-2.1);c.lineTo(0,-1.4);c.lineTo(-2,-2.1);c.closePath();c.fill();c.stroke();c.restore()
-  c.fillStyle='#fff';c.font='bold 19px sans-serif';c.fillText('N',w-25,27)
+  openAtlas(room,me,state,act,dialog)
 }
 function update(id,value){
   const el=$(id)
@@ -547,10 +443,10 @@ export function hud(me,state,room){
   navigate(room,me,state)
   const spec=me.job&&contracts[me.job.kind],step=spec?.steps[me.job.index]
   const arrow=$('arrow'),nav=room.nav
-  arrow.hidden=!nav
+  arrow.hidden=!nav||!!nav.unreachable
   if(nav)arrow.style.transform='rotate('+(me.yaw-Math.atan2(nav.next.x-me.x,nav.next.z-me.z)+Math.PI)+'rad)'
   const job=spec?spec.name+' '+me.job.index+'/'+spec.steps.length+' · '+Math.max(0,Math.ceil((me.job.until-room.now)/1000))+' 秒':''
-  const target=nav?(nav.pin.name||'設點')+'　'+nav.distance+' m':''
+  const target=nav?(nav.pin.name||'設點')+'　'+(nav.unreachable?'未找到通行路線':nav.distance+' m'):''
   update('journey',[job,target,!room.pin&&spec?(step?modes[step.mode]:'等待隊友'):''].filter(Boolean).join('　'))
   const guide=special&&boundaryGuide(car)
   const warning=me.threat?(me.threat===2?'飛彈接近':'遭鎖定 '+Math.round(me.lockProgress*100)+'%')+(me.jamCooldown?'　冷卻 '+Math.ceil(me.jamCooldown)+' 秒':'　按 C 干擾'):''

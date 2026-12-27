@@ -211,6 +211,53 @@ test('Memory profile persists only actual armour/helmet and clears them on death
   await dead.release()
 })
 
+test('A queued melee strike still resolves when a supply is collected mid-swing',()=>{
+  const {w,p,q}=fixture('patch')
+  Object.assign(p,{x:q.x-1.51,hp:50,weapon:0})
+  w.input(p.id,{x:1,fire:true,yaw:Math.PI/2})
+  w.step(dt)
+  assert.equal(p.hp,75)
+  assert.ok(p._.swing)
+  const {strike}=p._.swing
+  w.input(p.id,{x:1,yaw:Math.PI/2})
+  for(let i=0;i<15;i++)w.step(dt)
+  assert.equal(w.events.filter(e=>e.type==='shot'&&e.strike===strike).length,1)
+  assert.equal(claims(w).length,1)
+})
+
+test('Pickup confirmation shows actual units once, plays a short effect and honours mute',async t=>{
+  const {supplyFeedback}=await import('../public/supply-feedback.js')
+  const {startAudio}=await import('../public/sfx.js')
+  const sounds=[],labels=[],p={id:'p'},meter=[]
+  const param=()=>({value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}})
+  const node=()=>({gain:param(),frequency:param(),connect(dst){return dst},start(){},stop(sec){sounds.push(sec)}})
+  startAudio({volume:70},{
+    currentTime:1,sampleRate:8000,destination:{},createBuffer:()=>({getChannelData:()=>new Float32Array(8000)}),
+    createGain:node,createBufferSource:node,createOscillator:node,createBiquadFilter:node
+  })
+  const prev=globalThis.document
+  t.after(()=>{if(prev)globalThis.document=prev;else delete globalThis.document})
+  t.mock.method(globalThis,'setTimeout',()=>{})
+  globalThis.document={
+    createElement:()=>({style:{}}),
+    getElementById:key=>key==='messages'?{prepend:line=>labels.push(line.textContent)}:{animate:()=>meter.push(key)}
+  }
+  function feedback(type,seq,amount,mute=false,id=p.id){
+    const q=supplyPoints.find(q=>q.type===type)
+    supplyFeedback({point:q.id,id,seq,amount,weapon:2},p,{mute})
+  }
+  feedback('case',1,20)
+  assert.ok(sounds.length===2&&sounds.every(t=>t>1&&t<1.25))
+  feedback('case',1,20)
+  feedback('plate',2,10,false,'other')
+  feedback('vest',3,40,true)
+  feedback('helmet',4,15,true)
+  feedback('ammo',5,3,true)
+  assert.equal(sounds.length,2)
+  assert.deepEqual(labels,['＋20 HP','＋40 護甲','＋15 頭盔耐久','＋3 手槍備彈'])
+  assert.deepEqual(meter,['hp','armor','helmet','kit'])
+})
+
 test('Every supply type shares one instanced buffer, with a frustum-culled ring and contact shadow',()=>{
   const group=new T.Group(),view=supplyView(group,null),f=new T.Frustum()
   const camera=new T.Vector3(0,0,0)
