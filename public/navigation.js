@@ -188,6 +188,14 @@ export function finishDelivery(room){
   room.beforeDelivery=null
 }
 const separation=(a,b)=>Math.hypot(gap(a,b),(a.y??ground(a.x,a.z))-(b.y??ground(b.x,b.z)))
+// Positive yaw looks from +Z toward +X (screen left). The HUD glyph
+// points up, unlike the map triangle whose tip is along the +Z axis.
+export function routeBearing(nav,view,seated){
+  if(!nav?.next||nav.unreachable)return null
+  const dx=nav.next.x-view.pos.x,dz=nav.next.z-view.pos.z
+  if(dx*dx+dz*dz<.0625)return null
+  return view.yaw+(seated&&view.rear?Math.PI:0)-Math.atan2(dx,dz)
+}
 export function navigate(room,me,state){
   const spec=me.job&&contracts[me.job.kind],goal=spec?.steps[me.job.index]
   const craft=state.craft.get(me.vehicle),pin=room.pin??goal,nav=room.nav
