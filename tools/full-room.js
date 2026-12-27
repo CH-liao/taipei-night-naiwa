@@ -136,7 +136,7 @@ async function join(code){
     }catch(e){failure??=e}
   })
   await once(ws,'open')
-  send(p,{type:'join',mode:code?'join':'create',code,name:'驗收'+peers.indexOf(p),sync:legacy?undefined:2})
+  send(p,{type:'join',mode:code?'join':'create',code,name:'驗收'+peers.indexOf(p),sync:legacy?undefined:3})
   await until('welcome',()=>p.code)
   return p
 }

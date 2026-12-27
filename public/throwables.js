@@ -1,3 +1,4 @@
+import {isLauncher} from './arsenal.js'
 import * as T from 'three'
 import {parts,finish,chrome,carbon,ice,cyan,amber,rubber} from './coach.js'
 import {isThrowable,throwCount,throwPreview,weapons} from './rules.js'
@@ -108,14 +109,15 @@ export function previewGuide(){
   let path,prior,refreshed=-Infinity
   function update(p,state,view,pos,t){
     const k=p?.weapon
-    if(!p?.hp||!isThrowable(k)||p.vehicle||!p.primed||!view.aim||!throwCount(p)||
+    const arc=k===21&&p.inventory?.[k]?.ammo&&!p.reload
+    if(!p?.hp||p.vehicle||!view.aim||(!arc&&(!isThrowable(k)||!p.primed||!throwCount(p)))||
       p.action==='throw'||p.action==='cancel'||view.swing?.weapon===k){
       group.visible=false
       path=prior=null
       return
     }
     group.visible=true
-    const {yaw,pitch}=view,charge=p.charge??0,crouch=pos.crouch??p.crouch
+    const yaw=view.yaw+(arc?view.zero?.dx||0:0),pitch=view.pitch+(arc?view.zero?.dy||0:0),charge=p.charge??0,crouch=pos.crouch??p.crouch
     // Use the displayed launch position with the replicated charge and the
     // same 30 Hz integration as the server. Never extrapolate past a bounce.
     if(!prior||prior.k!==k||yaw!==prior.yaw||pitch!==prior.pitch||charge!==prior.charge||
@@ -166,9 +168,12 @@ export function previewGuide(){
 
 export function throwEffects(){
   const group=new T.Group(),events=[],axis=new T.Vector3()
-  const light=batch(group,'throwFlash',bead,224,.72,true)
+  const light=batch(group,'throwFlash',bead,1024,.72,true)
   const shock=batch(group,'pressure',band,16,.63,true)
-  const smoke=batch(group,'smoke',bead,40,.42)
+  const smoke=batch(group,'smoke',bead,240,.42)
+  const cloud=batch(group,'screen',bead,384,.85)
+  group.children.at(-1).material.side=T.DoubleSide
+  group.children.at(-1).material.forceSinglePass=true
   const trace=batch(group,'liveThrow',bead,96,.88)
   function emit(e){
     if(events.length>=16)events.shift()
@@ -176,9 +181,39 @@ export function throwEffects(){
   }
   function update(dt,projectiles,steady){
     if(!projectiles)events.length=0
-    light.reset();shock.reset();smoke.reset();trace.reset()
+    light.reset();shock.reset();smoke.reset();cloud.reset();trace.reset()
     for(const p of projectiles?.values()??[]){
-      if(!isThrowable(p.weapon))continue
+      if(p.kind==='smoke'){
+        const t=9-p.fuse,scale=min(1,p.fuse,max(.15,t*1.5)),size=5.8*scale
+        // Dense centre and rolling edges, fixed pool shared across the room.
+        for(let j=0;j<21;j++){
+          const a=j*2.4+t*.12,d=size*(j%6)/8,py=p.y+scale*(.38+1.55*(.5+.5*sin(j*97+t*.6)))
+          const r=size*(.34+.09*sin(j+t))
+          cloud.add(j%3===0?0xb3c1c8:0x879399,p.x+sin(a)*d,py,p.z+cos(a)*d,r,r*.78,r)
+        }
+        continue
+      }
+      if(p.kind==='flame'){
+        for(let j=0;j<34;j++){
+          const a=j*2.4,d=3.84*sqrt(j/34)
+          const h=(.6+.29*sin(j*3+p.fuse*17)+.19*cos(p.fuse*9+j)) * min(1,p.fuse)
+          const x=p.x+sin(a)*d,z=p.z+cos(a)*d
+          light.add(j%2?0xff8525:0xff5115,x,p.y+h*.41,z,.27,h,.28,null,.93)
+          light.add(0xffed70,x,p.y+h*.2,z,.185,h*.36,.18,null,.92)
+          if(j%4===0)smoke.add(0x523e3a,x,p.y+1+h,z,.33,.62,.33)
+        }
+        continue
+      }
+      if(!isThrowable(p.weapon)&&!isLauncher(p.weapon))continue
+      if(p.weapon===20){
+        axis.set(p.vx,p.vy,p.vz).normalize()
+        for(let i=1;i<=12;i++){
+          const d=.25+i*.22
+          const x=p.x-axis.x*d,y=p.y-axis.y*d,z=p.z-axis.z*d
+          if(i<=3)light.add(i===1?0xffed80:0xff6c15,x,y,z,.065,.21,.065,axis)
+          smoke.add(0x9d9991,x,y,z,.08+.009*i)
+        }
+      }
       const style=palette(p.weapon)
       const pulse=steady?0:.012*sin(23*p.fuse)
       trace.add(style.light,p.x,p.y+.141,p.z,.041+pulse)
@@ -218,7 +253,7 @@ export function throwEffects(){
           r,r*(bounce?3:6),r,axis,gain*fade)
       }
     }
-    light.finish();shock.finish();smoke.finish();trace.finish()
+    light.finish();shock.finish();smoke.finish();cloud.finish();trace.finish()
   }
   return {group,emit,update}
 }

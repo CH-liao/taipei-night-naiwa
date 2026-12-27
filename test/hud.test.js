@@ -12,17 +12,19 @@ const element=()=>({
   setAttribute(key,value){this[key]=value}
 })
 
-test('eight sectors share the last slot, wheel movement selects either throwable and release rechecks stock',()=>{
+test('throwables occupy sector eight; switching skips missing equipment and release rechecks stock',()=>{
   const world=new World(),p=world.add('p1','旅客')
   p.inventory.fill(null,1);p.money=1200
   world.give(p,8)
   p.weapon=0
   assert.equal(throwableSlot(p),8)
   world.give(p,7)
+  p.weapon=0
+  p.slots[7]=8
   const slot=()=>{const span=element(),path=element()
     return {...element(),lastChild:element(),querySelector:key=>key==='span'?span:path}}
   const slots=Array.from({length:8},slot),paths=Array.from({length:8},element)
-  const totals=[element(),element()],hub={}
+  const totals=[element(),element(),element(),element()],hub={}
   const root={hidden:true,ownerDocument:new EventTarget(),firstChild:{getBoundingClientRect:()=>({width:400})},
     querySelector:key=>hub[key]??=element(),
     querySelectorAll:key=>({'.slot':slots,'.ring path':paths,'.wheel-guide span':totals})[key]}
@@ -38,13 +40,15 @@ test('eight sectors share the last slot, wheel movement selects either throwable
   wheel.open(p)
   assert.equal(scroll(100),false)
   select()
+  assert.equal(hub['.hub b'].textContent,'手榴彈')
+  assert.equal(scroll(100),true)
   assert.equal(hub['.hub b'].textContent,'震爆球')
   assert.equal(scroll(100),true)
   assert.equal(hub['.hub b'].textContent,'手榴彈')
   p.inventory[8].reserve=4
   wheel.update(p)
   assert.equal(slots[7].lastChild.textContent,'共 5 顆')
-  assert.deepEqual(totals.map(el=>el.textContent),['震爆球 × 3','手榴彈 × 5'])
+  assert.deepEqual(totals.map(el=>el.textContent),['手榴彈 × 5','震爆球 × 3','煙霧彈 · 軍需店購買','燃燒瓶 · 軍需店購買'])
   assert.equal(wheel.close(p),8)
   assert.equal(scroll(-100),false)
   p.weapon=8

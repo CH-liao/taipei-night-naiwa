@@ -235,7 +235,7 @@ async function join(u,resume=false) {
   ws.on('error',error=>{failure??=error})
   ws.on('close',()=>{if (!u.leaving && u.ws===ws) failure??=Error('Unexpected close '+u.role)})
   await once(ws,'open')
-  send(u,{type:'join',name:'驗收'+u.i,mode:code?'join':'create',code,sync:2,profile:false,resume:resume?u.token:undefined})
+  send(u,{type:'join',name:'驗收'+u.i,mode:code?'join':'create',code,sync:3,profile:false,resume:resume?u.token:undefined})
   await until('join '+u.role,()=>u.me)
   if(resume) assert.equal(old,u.id)
   else if(old) assert.notEqual(old,u.id)

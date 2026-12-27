@@ -1,3 +1,4 @@
+import {supplyPoints} from '../public/supply-points.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
@@ -9,13 +10,12 @@ import {accounts} from '../profiles.js'
 import {multiplayer} from '../network.js'
 import {weapons,throwCount,ammoOffer,nearestPickup} from '../public/rules.js'
 import {unpack,stepSeconds} from '../public/sync.js'
+import {starterKit} from '../tools/starter.js'
 
 function checkStarter(p){
   assert.equal(p.money,1_000_000)
   assert.equal(p.weapon,0)
-  assert.deepEqual(p.inventory.map(a=>[a.ammo,a.reserve]),[
-    [0,0],[0,0],[12,720],[30,1800],[6,360],[25,1500],[5,300],[1,29],[1,29]
-  ])
+  assert.deepEqual(p.inventory.map(a=>[a.ammo,a.reserve]),starterKit)
   assert.equal(throwCount(p,7),30)
   assert.equal(throwCount(p,8),30)
 }
@@ -112,7 +112,7 @@ test('already-claimed receipts retain empty and missing slots, zero balances, em
   const next=await db.open('legacy',receipt),q=new World().add('q','另一房')
   checkStarter(q)
   next.restore(q)
-  assert.deepEqual(q.inventory,[...p.inventory,null,null])
+  assert.deepEqual(q.inventory,[...p.inventory,...Array(starterKit.length-p.inventory.length).fill(null)])
   for(const key of ['money','armor','weapon','garage','mods','styles','job','completed'])assert.deepEqual(q[key],p[key])
   await next.save(q,true)
   const last=await db.open('legacy'),r=new World().add('r','另一名')
@@ -221,20 +221,25 @@ for(let k=1;k<weapons.length;k++)test(weapons[k].name+' · only persistent playe
   }
 })
 
-test('a guest can return street firearms and street rounds, but paying for ammunition binds the entire gun',()=>{
+test('a guest may return a street firearm, but free or bought refills bind its ammunition to the guest',()=>{
   for(const source of ['street','denied','shop','saved']){
     const {w,p,q,act,loot}=atArmory(2,source!=='saved')
     loot(i=>i.weapon===2)
     assert.deepEqual(p.inventory[2],{ammo:12,reserve:24})
     if(source==='denied')p.money=0
-    if(source==='street')loot(i=>i.supply==='ammo')
+    if(source==='street'){
+      const {x,y,z}=supplyPoints.find(q=>q.type==='ammo'&&!q.y&&Math.abs(q.x)>22)
+      Object.assign(p,{x,y,z})
+      w.step(stepSeconds)
+      Object.assign(p,{x:31,y:0,z:-12.5})
+    }
     else act('buy','ammo')
-    const expected={ammo:12,reserve:source==='denied'?24:48}
+    const expected={ammo:12,reserve:source==='denied'?24:source==='street'?720:48}
     assert.deepEqual(p.inventory[2],expected)
     act('drop')
     w.act(q.id,'use')
-    assert.deepEqual(q.inventory[2],source==='shop'?null:expected)
-    if(source==='shop'){
+    assert.deepEqual(q.inventory[2],['shop','street'].includes(source)?null:expected)
+    if(['shop','street'].includes(source)){
       act('use')
       assert.deepEqual(p.inventory[2],expected)
     }

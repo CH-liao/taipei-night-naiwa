@@ -1,9 +1,11 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {outfit,colors} from './controls.js'
-import {upperStance,armStance,stepStride,lowerStance,barrelLengths,drawTime,clipPosition,supportArm,
+import {upperStance,armStance,stepStride,lowerStance,barrelLengths,drawClock,clipPosition,heldClip,gunStance,
   thigh,shin,recoveryStance,recoveryLimb} from './stance.js'
 import {isThrowable,throwCount,weapons} from './rules.js'
+import {isGun,categoryOf} from './arsenal.js'
+import {weaponModel} from './weapon-model.js'
 import {throwableModel} from './throwables.js'
 import {flyoverX,bridgeHeight} from './map.js'
 const {smoothstep,lerp,clamp}=T.MathUtils
@@ -99,9 +101,11 @@ function fit(parent,part,type,band){
 export function* warmProtection(){
   for(const type of ['helmet','armor'])for(let band=1;band<=4;band++)
     yield new T.Group().add(protection(type,band))
+  for(const k of weapons.keys())if(isGun(k))yield weaponModel(k,true)
 }
 export function objectModel(index,detachable=false){
-  if(isThrowable(index))return throwableModel(index)
+  if(index===7||index===8)return throwableModel(index)
+  if(typeof index==='number')return weaponModel(index,detachable)
   const g=new T.Group()
   if(index==='helmet'||index==='armor'){
     const item=protection(index,4)
@@ -117,35 +121,52 @@ export function objectModel(index,detachable=false){
     part(g,block,index==='med'?0xf4765a:0x308891,0,0,0,.35,.24,.21)
     part(g,block,0xffffed,0,0,0,.06,.245,.22)
     part(g,block,0xffffed,0,0,0,.19,.06,.222)
-  }else if(index===1){
-    part(g,tube,steel,0,0,.22,.074,.73,.074).rotation.x=Math.PI/2
-    part(g,tube,yellow,0,0,.035,.08,.045,.08).rotation.x=Math.PI/2
-  }else if(index){
-    const len=barrelLengths[index]
-    part(g,block,black,0,-.015,0,.073,.21,.085).rotation.x=.22
-    part(g,block,steel,0,.095,len*.27,.086,.104,len*.76)
-    part(g,tube,black,0,.096,len*.72,.056,len*.43,.056).rotation.x=Math.PI/2
-    part(g,block,yellow,0,.147,.036,.051,.026,.07)
-    if(index>2){
-      part(g,block,index===4?0x834632:black,0,.07,-.145,.086,.114,.26)
-      if(!detachable)part(g,block,black,0,.003,len*.31,.08,.166,.11)
-      if(index===6)part(g,tube,black,0,.193,.16,.091,.32,.091).rotation.x=Math.PI/2
-    }
   }
   if(g.children.length)bake(g,key)
   return g
 }
 
 export function magazinePose(index,remaining){return clipPosition(index,remaining,weapons[index].reload)}
-export function magazine(held,index){
-  const g=joint(held,0,0,0)
-  g.name='magazine'
-  const h=index===2?.128:.195,w=index===2?.068:.092
-  part(g,block,0x282c40,0,0,0,w,h,w*1.12)
-  part(g,block,steel,0,-h*.49,0,w+.011,.019,w*1.12+.014)
-  part(g,block,yellow,0,h*.4,0,w+.001,.014,w)
-  bake(g,'mag'+index)
-  return g
+export function magazine(held){return held.getObjectByName('magazine')}
+
+// Only the two last carried arms travel with the character. Mounts are
+// parented to the spine or belt so they cannot drift during a turn.
+function carrier(parent,belt){
+  const rack=joint(parent,0,0,0),stored=new Map()
+  rack.name=belt?'holster':'sling'
+  rack.visible=false
+  if(belt){
+    part(rack,block,black,.025,-.039,.053,.089,.13,.087)
+    part(rack,block,steel,.026,-.037,.066,.096,.037,.094)
+    part(rack,block,0x917356,-.023,-.038,.066,.012,.019,.019)
+  }else{
+    part(rack,block,black,0,.219,.06,.062,.595,.031).rotation.z=.52
+    part(rack,block,steel,-.065,.328,.041,.07,.046,.015).rotation.z=.52
+  }
+  bake(rack,rack.name)
+  let last,model,started=-Infinity
+  return (s,t,previous,allowed)=>{
+    const k=belt?s.holster:s.sling
+    rack.visible=!!allowed&&k!==s.weapon&&isGun(k)&&belt===(categoryOf(k)===1)
+    if(!rack.visible){last=null;return}
+    if(k!==last){
+      model?.removeFromParent()
+      if(!stored.has(k))stored.set(k,objectModel(k))
+      model=stored.get(k)
+      rack.add(model)
+      started=k===previous?t:-Infinity
+      last=k
+    }
+    const settling=1-smoothstep(t-started,0,belt?.12:.22)
+    if(belt){
+      rack.position.set(-.279-.029*settling,.044+.097*settling,-.032+.024*settling)
+      model.rotation.set(PI/2-.38*settling,.02,.07)
+    }else{
+      const long=barrelLengths[k]>.76
+      rack.position.set(.12+.046*settling,-.224-.032*settling,-.229-.051*settling-(k===19?.076:k>=20?.053:.025))
+      model.rotation.set(-PI/2+.076*settling,0,(long?.566:.483)+.284*settling,'ZXY')
+    }
+  }
 }
 
 const axis=new T.Vector3(),tilt=new T.Quaternion()
@@ -239,6 +260,30 @@ function recoveryPose(s,time,body,upper,head,limbs){
   }
 }
 
+function glove(elbow,d){
+  // Curl the fingertips toward the grip. Merge the seam, pads and cuff
+  // into the existing hand draw, with the palm as the anatomical pivot.
+  const key='glove'+d
+  if(!rigid.has(key)){
+    const g=new T.Group()
+    part(g,round,0x432f32,.162*d,0,-.051,.724,.934,.827)
+    part(g,round,0x202331,.31*d,.013,-.069,.511,.704,.665)
+    part(g,block,0x97795a,.529*d,0,-.079,.058,.188,.302)
+    for(let i=0;i<4;i++){
+      const y=.306-i*.207
+      part(g,round,0x5d4540,d*.223,y,.225,.478,.241,.372)
+      part(g,round,0x252838,-d*.027,y,.314,.586,.212,.213)
+      part(g,round,0x3d3336,-d*.268,y,.204,.214,.193,.365)
+    }
+    part(g,round,0x57403a,-d*.189,.269,-.115,.406,.391,.619).rotation.x=.36
+    bake(g,key)
+  }
+  const hand=new T.Mesh(rigid.get(key),paint)
+  hand.position.y=-.288
+  elbow.add(hand)
+  return hand
+}
+
 export function person(p){
   const root=new T.Group(), body=joint(root,0,.85,0), upper=joint(body,0,.24,0)
   body.name='hips'
@@ -304,7 +349,7 @@ export function person(p){
     part(elbow,round,black,0,0,0,.168,.174,.172)
     part(elbow,tube,black,0,-.121,0,.141,.255,.149)
     part(elbow,tube,0x34384a,0,-.216,0,.158,.076,.158)
-    const hand=part(elbow,round,0x402f30,0,-.288,0,.123,.165,.142)
+    const hand=glove(elbow,d)
     bake(foot,'shoe')
     bake(leg,'leg'+d)
     bake(knee,'knee')
@@ -330,17 +375,18 @@ export function person(p){
   }
   equip(p)
   const move=locomotion(root,body,limbs)
-  let held,index,chute,clip,recoveryAge,recoveryTime,drawAt=-Infinity,lastTime=-Infinity
+  const weaponsInHand=new Map()
+  const sling=carrier(upper,false),holster=carrier(body,true)
+  const drawState=drawClock()
+  let held,index,chute,recoveryAge,recoveryTime
   root.userData.update=(s,t,dt)=>{
     const vehicle=!!s.vehicle,dead=!s.hp,age=s.age
     equip(s)
     const gait=move(s,dt)
     const gun=!vehicle&&!dead&&barrelLengths[s.weapon]
-    if(index!==undefined&&index!==s.weapon&&t>lastTime)drawAt=t
-    lastTime=t
-    const draw=gun&&!s.aim&&s.action!=='shoot'?1-smoothstep(t-drawAt,0,drawTime[s.weapon]):0
+    const draw=drawState(s,t)
     const wall=gun?1-smoothstep(s.muzzleGap??Infinity,.25,gun+.71):0
-    const clipPose=gun&&magazinePose(s.weapon,s.reload||0)
+    const clipPose=gun&&heldClip(s)
     const changing=clipPose?.reach||0
     const throwing=!vehicle&&!dead&&isThrowable(s.weapon)
     const stance=upperStance(s,gait,throwing,changing,p.id)
@@ -348,39 +394,51 @@ export function person(p){
     upper.position.set(stance.x,stance.y,stance.z)
     upper.rotation.set(stance.rx,stance.ry,stance.rz)
     head.rotation.set(stance.hx,stance.hy,stance.hz)
-    let primary
+    const rig=gun&&!brace?gunStance(s,gait,stance,clipPose,draw,wall):null
+    const carry=!dead&&!vehicle&&!brace&&!s.parachute&&!s.swimming
+    sling(s,t,index,carry)
+    holster(s,t,index,carry)
     for(const {d,arm,elbow,hand} of limbs){
-      const pose=armStance(s,gait,stance,d,throwing,gun,changing,draw,wall)
-      if(d<0)primary=pose
-      else if(gun&&!brace)supportArm(pose,primary,clipPose)
+      const pose=rig?(d<0?rig.left:rig.right):armStance(s,gait,stance,d,throwing)
       const {raise,flex,sweep,flare,shoulder}=pose
       arm.rotation.set(raise,sweep,flare,'YXZ')
       elbow.rotation.x=flex
 
       hand.scale.set(.123+.047*ready,.165,.142+.034*ready)
+      hand.quaternion.identity()
       if(d===-1){
         if(index!==s.weapon){
-          if(held)elbow.remove(held)
-          index=s.weapon;held=objectModel(index,!!barrelLengths[index]);held.name='held';elbow.add(held);held.position.y=-.28
-          clip=barrelLengths[index]?magazine(held,index):null
-          root.userData.barrel=barrelLengths[index]?point=>held.localToWorld(point.set(0,.096,barrelLengths[index]*.935)):null
-          root.userData.eject=clip?point=>held.localToWorld(point.set(-.057,.12,.075)):null
+          held?.removeFromParent()
+          index=s.weapon
+          if(!weaponsInHand.has(index))weaponsInHand.set(index,objectModel(index,isGun(index)))
+          held=weaponsInHand.get(index);held.name='held'
+          if(isGun(index))upper.add(held)
+          else {elbow.add(held);held.position.set(0,-.288,0)}
+          root.userData.barrel=barrelLengths[index]?point=>held.localToWorld(held.userData.tip(point)):null
+          root.userData.eject=barrelLengths[index]?point=>held.localToWorld(point.set(-.057,.12,.075)):null
         }
         held.visible=!vehicle&&!dead&&!brace&&(!throwing||(!s.inventory||throwCount(s)>0)&&(!released||age>.364))
         if(throwing){
-          held.position.set(-.015,-.354,.033)
+          held.position.set(-.015,index===23?-.293:index===22?-.313:-.354,.033)
           held.rotation.set(-raise-flex,0,0)
           continue
         }
-        if(gun){
-          clip.position.set(clipPose.x,clipPose.y,clipPose.z)
-          clip.rotation.x=clipPose.tilt
-          held.rotation.set(pose.rx,pose.ry,pose.rz,'XYZ')
-          continue
+        if(rig){
+          held.position.set(rig.x,rig.y,rig.z)
+          held.rotation.set(rig.rx,rig.ry,rig.rz,'XYZ')
+          held.userData.animate(s,clipPose,dt||0)
+        }else{
+          const raiseTip=baton?gait.duck*(.97+Math.max(0,shoulder))*(1-ready):0
+          const knife=index===10,bat=index===9
+          held.rotation.set(armed?PI/2+(baton&&!knife?.78:0):1.17+.38*strike-.55*wind+.64*follow-raiseTip+.24*draw,
+            baton?-(bat?.87:.63)*wind-(knife?.2:.31)*strike+(bat?1.03:.82)*follow:0,
+            knife?-.74+.58*strike:0)
         }
-        const raiseTip=baton?gait.duck*(.97+Math.max(0,shoulder))*(1-ready):0
-        held.rotation.set(armed?Math.PI/2:1.17+.38*strike-.55*wind+.64*follow-raiseTip,
-          baton?-.63*wind-.31*strike+.82*follow:0,0)
+      }
+      if(rig){
+        hand.quaternion.copy(arm.quaternion).multiply(elbow.quaternion).invert().multiply(held.quaternion)
+        hand.rotateX(d<0?.22:clipPose.tilt*changing)
+        if(d>0)hand.rotateZ(.51*(1-changing))
       }
     }
     if(chute)chute.visible=false

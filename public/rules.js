@@ -1,4 +1,3 @@
-import { ammoTarget } from './supply-access.js'
 import {buildWallTree} from './wall-tree.js'
 import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ} from './world-regions.js'
 import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
@@ -7,21 +6,9 @@ import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
 import {curbHeight,tyreRadius} from './roadside.js'
 import {humanVolumes} from './stance.js'
 
-export const weapons = [
-  {name:'徒手',damage:19,range:1.7,rate:.36,clip:0,reload:0,spread:0,price:0},
-  {name:'短棍',damage:34,range:2.2,rate:.52,clip:0,reload:0,spread:0,price:120},
-  {name:'手槍',damage:35,range:64,rate:.24,clip:12,reload:1.3,spread:.009,price:260},
-  {name:'衝鋒槍',damage:18,range:54,rate:.09,clip:30,reload:1.7,spread:.037,price:520},
-  {name:'霰彈槍',damage:14,range:30,rate:.8,clip:6,reload:2.3,spread:.085,price:650},
-  {name:'步槍',damage:30,range:90,rate:7/30,clip:25,reload:2,spread:.017,price:800},
-  {name:'精準步槍',damage:104,range:172,rate:1.3,clip:5,reload:2.6,spread:.002,price:1100},
-  {name:'震爆球',damage:115,range:22,rate:1.1,clip:1,reload:0,spread:0,price:300,
-    throwable:true,max:30,pack:3,fuse:1.5,radius:6,speed:17,boost:4,bounce:.29,stun:.4},
-  {name:'手榴彈',damage:135,range:26,rate:1.3,clip:1,reload:0,spread:0,price:360,
-    throwable:true,max:30,pack:3,fuse:2,radius:7,speed:16,boost:6,bounce:.38,stun:0}
-]
-export const contactRange=k=>weapons[k].range+(k<2?.17:0)
-export const isThrowable=k=>weapons[k]?.throwable===true
+import {weapons,isThrowable,isGun,isMelee,isSniper} from './arsenal.js'
+export {weapons,isThrowable}
+export const contactRange=k=>weapons[k].range+(isMelee(k)?.17:0)
 export function throwCount(p,k=p?.weapon){
   const slot=p?.inventory?.[k]
   return slot&&isThrowable(k)?slot.ammo+slot.reserve:0
@@ -34,8 +21,8 @@ export function throwOffer(p,k){
 }
 export function launchThrow(p,{weapon=p.weapon,yaw=p.yaw,pitch=p.pitch??0,charge=p.charge??0}={}){
   const w=weapons[weapon]
-  if(!w?.throwable)return null
-  const angle=Math.min(Math.PI/2,pitch+.24),speed=w.speed+w.boost*Math.min(1,Math.max(0,charge))
+  if(!w?.throwable&&weapon!==21)return null
+  const angle=Math.min(Math.PI/2,pitch+(weapon===21?0:.24)),speed=w.speed+(w.boost??0)*Math.min(1,Math.max(0,charge))
   const flat=Math.cos(angle)*speed
   return {kind:'throwable',weapon,by:p.id,x:p.x,y:p.y+eyeHeight(p),z:p.z,yaw,
     vx:Math.sin(yaw)*flat,vy:Math.sin(angle)*speed,vz:Math.cos(yaw)*flat,
@@ -164,12 +151,12 @@ export function needsRest(p){
   const stamina=Math.round(p.stamina*1000)/1000
   return p.exhausted?stamina<25:stamina<=1
 }
-export const heavyInput=(p,held)=>p?.weapon<2&&held===true
+export const heavyInput=(p,held)=>isMelee(p?.weapon)&&held===true
 
 export const supplyField=key=>key==='armor'||key==='helmet'?key:key==='drink'?'stamina':'hp'
 // Firearms count spare rounds separately from the loaded magazine.
 // A throwable stack includes the one currently in the player's hand.
-export const ammoCapacity=w=>w.max??w.clip*60
+export const ammoCapacity=w=>w.reserve??w.max??w.clip*60
 export function ammoOffer(p){
   const w=weapons[p.weapon],slot=p.inventory[p.weapon]
   const held=isThrowable(p.weapon)?throwCount(p):slot?.reserve??0
@@ -265,8 +252,7 @@ export function useTarget(p,state){
   }
   const clerk=shop&&state.npcs.get(shop.clerk)
   const open=!!(p.hp&&!p.vehicle&&clerk?.hp&&!shop.paused&&!shop.robber&&reachable(p,clerk,1.1,1.1))
-  const ammo=!item&&!open?ammoTarget(p,state):undefined
-  return {item:item??ammo,shop,open,shelf:!!shop&&atShelf(p,shop)}
+  return {item,shop,open,shelf:!!shop&&atShelf(p,shop)}
 }
 
 const level={pitch:0,lean:0,slopePitch:0,slopeLean:0}
@@ -877,7 +863,7 @@ export function cameraLimit(origin,dir,vehicles,own){
 
 function humanParts(a){
   let gap=a.muzzleGap
-  if(!a.vehicle&&a.weapon>=2&&a.weapon<=6&&gap==null){
+  if(!a.vehicle&&isGun(a.weapon)&&gap==null){
     const pitch=a.pitch||0,yaw=a.yaw||0,c=Math.cos(pitch)
     gap=traceWall({x:a.x,y:a.y+eyeHeight(a),z:a.z},
       {x:Math.sin(yaw)*c,y:Math.sin(pitch),z:Math.cos(yaw)*c},.045)
@@ -913,8 +899,8 @@ export function traceActor(origin,dir,actor,vehicle,pad=0){
 // Keep the complete target and any intervening vehicle hull inside the same
 // budget. Include both the predicted anchor and latest server position.
 export function combatDistance(me,pos,camera,quality,aim,mount){
-  const base=mount||aim&&me.weapon===6?178:quality==='low'?45:84
-  const gun=!me.vehicle&&me.weapon>=2&&!isThrowable(me.weapon)
+  const base=mount||aim&&isSniper(me.weapon)?216:quality==='low'?45:84
+  const gun=!me.vehicle&&isGun(me.weapon)
   if(!gun)return base
   const offset=Math.max(Math.hypot(pos.x-camera.x,pos.z-camera.z),Math.hypot(me.x-camera.x,me.z-camera.z))
   return Math.max(base,weapons[me.weapon].range+offset+6)
@@ -1085,6 +1071,7 @@ export function stepThrow(g,state,dt=1/30){
   g.x+=.002*n.x
   g.y+=.002*n.y
   g.z+=.002*n.z
+  if(g.weapon===23){g.fuse=0;g.rest=true;g.vx=g.vy=g.vz=0;return material}
   const normal=g.vx*n.x+g.vy*n.y+g.vz*n.z
   const friction=material==='body'?.3:.58
   const rebound=normal*(friction+weapons[g.weapon].bounce)

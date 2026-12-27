@@ -4,7 +4,7 @@ import {World} from '../sim.js'
 import {command} from '../missions.js'
 import {accounts} from '../profiles.js'
 import {nearbyBays} from '../public/contracts.js'
-import {remap,resolveKey,bindings,handle,keyHint} from '../public/controls.js'
+import {remap,resolveKey,bindings,handle,keyHint,migrateKeys,keyVersion} from '../public/controls.js'
 import {nearestCar,entrySeat,tach,repairCost,conditionPercent,vehicleStats} from '../public/rules.js'
 import {deathNote} from '../public/feedback.js'
 import {person} from '../public/people.js'
@@ -30,8 +30,22 @@ test('movement and interaction remaps swap both key directions, retaining the em
   assert.equal(resolveKey(keys,'KeyE'),null)
   assert.equal(resolveKey(keys,'BracketLeft'),'KeyW')
   assert.equal(keyHint(keys,'E 拾取 · WASD · GT'), 'W 拾取 · [ A S D · GT')
-  for(const key of ['Tab','Escape','Digit2','__proto__'])assert.equal(remap(keys,'KeyQ',key),false)
+  for(const key of ['Escape','Digit0','Digit9','__proto__'])assert.equal(remap(keys,'KeyQ',key),false)
   assert.equal(new Set(Object.keys(bindings).map(k=>keys[k]??k)).size,Object.keys(bindings).length)
+})
+test('v2 map/camera/summon mappings survive adding Tab and all eight quick slots',()=>{
+  const old={KeyM:'KeyP',KeyP:'KeyM',KeyY:'KeyJ',KeyJ:'KeyY'}
+  const keys=migrateKeys(old,2)
+  assert.deepEqual(keys,old)
+  assert.equal(keyVersion,3)
+  for(const action of ['Tab',...Array.from({length:8},(_,i)=>'Digit'+(i+1))]){
+    assert.ok(remap(keys,action,'KeyW'))
+    assert.equal(resolveKey(keys,'KeyW'),action)
+    assert.deepEqual(migrateKeys(keys,keyVersion),keys)
+    assert.equal(new Set(Object.keys(bindings).map(k=>keys[k]??k)).size,Object.keys(bindings).length)
+  }
+  assert.equal(keyHint(keys,'8'),'W')
+  assert.equal(keyHint(keys,'Tab 武器輪盤 · 彈藥 8 / 20'),'1 武器輪盤 · 彈藥 8 / 20')
 })
 test('player colors and headgear remain distinct even with identical names',()=>{
   const p={id:'p1',name:'同名',number:1,look:2},q={...p,number:2,look:18}

@@ -11,6 +11,7 @@ import {multiplayer} from '../network.js'
 import {World} from '../sim.js'
 import {throwCount} from '../public/rules.js'
 import {unpack} from '../public/sync.js'
+import {starterKit} from '../tools/starter.js'
 
 // Match c4dd8a71's signed format without using a real account or a production key.
 const secret=randomBytes(32).toString('hex')
@@ -29,9 +30,7 @@ function inspect(key,receipt){
 }
 function full(p,money=1_000_000){
   assert.equal(p.money,money)
-  assert.deepEqual(p.inventory.map(slot=>[slot.ammo,slot.reserve]),[
-    [0,0],[0,0],[12,720],[30,1800],[6,360],[25,1500],[5,300],[1,29],[1,29]
-  ])
+  assert.deepEqual(p.inventory.map(slot=>[slot.ammo,slot.reserve]),starterKit)
 }
 function restored(lease){
   const w=new World(),p=w.add('p','test')
@@ -179,6 +178,106 @@ test('a superseded writer cannot replace the committed marker or roll back the n
   await final.release()
 })
 
+test('O to P expansion is committed once, preserves nine existing ids and survives a rollback write and stale browser backups',async t=>{
+  const key='migration',file='file:arsenal-'+randomBytes(16).toString('hex')+'?mode=memory&cache=shared'
+  const sqlite=new DatabaseSync(file)
+  sqlite.exec('CREATE TABLE profiles(id TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  const put=sqlite.prepare('INSERT OR REPLACE INTO profiles VALUES(?,?)')
+  const read=()=>sqlite.prepare('SELECT value FROM profiles WHERE id=?').get(key).value
+  const inventory=[{ammo:0,reserve:0},null,{ammo:0,reserve:1},null,null,null,{ammo:5,reserve:37},{ammo:1,reserve:2},null]
+  const old=legacy(key,{starterClaimed:true,inventory,weapon:7,money:0})
+  put.run(key,old)
+  let db=await accounts({file,secret})
+  t.after(()=>{db.close();sqlite.close()})
+  const run=StatementSync.prototype.run
+  const fail=t.mock.method(StatementSync.prototype,'run',function(...args){
+    if(args[0]===key)throw Error('unavailable')
+    return run.apply(this,args)
+  })
+  await assert.rejects(db.open(key),/unavailable/)
+  assert.equal(fail.mock.calls.filter(call=>call.arguments[0]===key).length,3)
+  assert.equal(read(),old)
+  fail.mock.restore()
+  const [a,guest]=await Promise.all([db.open(key),db.open(key,old)])
+  assert.equal(guest,null)
+  assert.ok(a.arsenalGrant&&!a.starterGrant)
+  assert.equal(a.initialReceipt,read())
+  assert.equal(a.rev,43)
+  const data=inspect(key,read())
+  assert.equal(data.arsenalVersion,1)
+  assert.equal(data.money,0)
+  assert.equal(data.weapon,7)
+  assert.deepEqual(data.inventory.slice(0,9),inventory)
+  assert.deepEqual(data.inventory.slice(9).map(i=>[i.ammo,i.reserve]),starterKit.slice(9))
+  const {w,p}=restored(a)
+  assert.equal(p.slots[7],7)
+  for(const k of [9,12,13,14,16,18,21,23])w.act(p.id,'equip',k)
+  assert.deepEqual(p.slots,[9,12,13,14,16,18,21,23])
+  p.inventory[23]={ammo:0,reserve:29}
+  p.inventory[19]={ammo:210,reserve:5790}
+  p.inventory[20]=null
+  p.heat=.81;p.overheat=true;p.spin=.26
+  const paid=await a.save(p,true)
+  assert.ok(paid.length<1700)
+  db.close()
+  db=await accounts({file,secret})
+  const next=await db.open(key,old)
+  assert.ok(!next.starterGrant&&!next.arsenalGrant)
+  const q=restored(next).p
+  assert.deepEqual(q.slots,p.slots)
+  assert.deepEqual([q.weapon,throwCount(q,23),q.inventory[20],q.inventory[19]],[23,29,null,p.inventory[19]])
+  assert.deepEqual([q.heat,q.overheat,q.spin,q.sling,q.holster],[.81,true,0,p.sling,p.holster])
+  const revision=next.rev
+  await next.release()
+  // Match an O server rewriting only known fields after a rollback.
+  put.run(key,legacy(key,{rev:revision+1,starterClaimed:true,inventory,weapon:6,money:93,completed:81}))
+  const reup=await db.open(key,a.initialReceipt)
+  const r=restored(reup).p
+  assert.equal(reup.rev,revision+2)
+  assert.ok(!reup.arsenalGrant&&!reup.starterGrant)
+  assert.deepEqual([r.weapon,r.slots[5],r.money,r.completed],[6,6,93,81])
+  assert.deepEqual(r.inventory.slice(0,9),inventory)
+  assert.deepEqual([r.slots[6],r.slots[7],r.inventory[19],r.inventory[20],throwCount(r,23)],[21,23,p.inventory[19],null,29])
+  await reup.release()
+  // A restored older database row must not supersede the newer server copy.
+  put.run(key,old)
+  const kept=await db.open(key,a.initialReceipt)
+  assert.equal(kept.rev,reup.rev)
+  assert.equal(restored(kept).p.money,93)
+  assert.equal(restored(kept).p.inventory[20],null)
+  await kept.release()
+  put.run(key,legacy(key,{rev:kept.rev+1,inventory,money:12}))
+  const bothStripped=await db.open(key,old)
+  assert.ok(!bothStripped.arsenalGrant&&!bothStripped.starterGrant)
+  assert.equal(restored(bothStripped).p.money,12)
+  assert.equal(restored(bothStripped).p.inventory[20],null)
+  await bothStripped.release()
+})
+
+test('the largest ordinary 24-slot signed receipt fits a reconnect and restores all empty and dropped slots',async t=>{
+  const key='big',db=await memory(t),a=await db.open(key)
+  const {p}=restored(a)
+  const garage=['sport','rally','gt','nova','viper','apex']
+  Object.assign(p,{money:Number.MAX_SAFE_INTEGER,garage,styles:Object.fromEntries(garage.map(k=>[k,47])),
+    mods:Object.fromEntries(garage.map(k=>[k,2])),armor:100,helmet:50,holster:12,sling:18,
+    completed:9999999,job:{kind:10,index:12,until:Date.now()+90000,bonus:true},
+    slots:[10,12,13,14,16,18,21,23],weapon:23,heat:.8765432199999999,overheat:true})
+  const receipt=await a.save(p)
+  assert.ok(receipt.length<=1700)
+  const join={type:'join',mode:'join',sync:3,name:'奶'.repeat(12),code:'ABCDEF',resume:'x'.repeat(32),receipt,profile:true}
+  assert.ok(Buffer.byteLength(JSON.stringify(join))<=2048)
+  p.inventory[20]=null;p.inventory[23]=null;p.inventory[21]={ammo:0,reserve:0}
+  p.weapon=21;p.slots[7]=99
+  const updated=await a.save(p,true)
+  const again=await (await memory(t)).open(key,updated)
+  assert.equal(again.arsenalGrant,false)
+  const q=restored(again).p
+  assert.deepEqual(q.inventory,p.inventory)
+  assert.deepEqual(q.slots,[10,12,13,14,16,18,21,8])
+  assert.equal(q.loaded,false)
+  await again.release()
+})
+
 async function until(label,check){
   const end=performance.now()+5000
   while(!check()){
@@ -207,7 +306,7 @@ test('WS · no grant before admission and durable write, one notification and im
   const old=legacy(key)
   sqlite.prepare('INSERT INTO profiles VALUES(?,?)').run(key,old)
   const stored=()=>sqlite.prepare('SELECT value FROM profiles WHERE id=?').get(key).value
-  async function enter(identity,code,resume){
+  async function enter(identity,code,resume,backup=old){
     const ws=new WebSocket('ws://127.0.0.1:'+port+'/play',{headers:{Cookie:cookie(identity)}})
     const c={ws,state:{},packets:[],maxPlayers:0,me:()=>c.state.players?.get(c.id),
       send:m=>ws.send(JSON.stringify(m)),act:(action,value)=>c.send({type:'act',action,value})}
@@ -227,7 +326,7 @@ test('WS · no grant before admission and durable write, one notification and im
     })
     await once(ws,'open')
     c.send({type:'join',name:'同名',mode:code?'join':'create',code,resume,profile:true,
-      receipt:old,starterClaimed:false,starterGrant:true})
+      receipt:backup,starterClaimed:false,starterGrant:true,arsenalGrant:true,sync:identity==='9'?3:undefined})
     await until('first frame or rejection',()=>c.me()||c.error)
     return c
   }
@@ -309,5 +408,47 @@ test('WS · no grant before admission and durable write, one notification and im
   assert.equal(changed.me().inventory[6],null)
   assert.equal(throwCount(changed.me(),8),29)
   assert.equal(inspect(key,changed.firstReceipt).starterClaimed,true)
-  await leave(changed);await leave(resumedGuest);await leave(host)
+  await leave(changed);await leave(resumedGuest)
+  const modernKey=db.cookie({headers:{cookie:cookie('9')},socket:{localPort:port}})
+  const signed=legacy(modernKey,{starterClaimed:true,money:42,weapon:2})
+  sqlite.prepare('INSERT INTO profiles VALUES(?,?)').run(modernKey,signed)
+  const modern=await enter('9',host.code,undefined,signed)
+  assert.deepEqual(modern.packets.slice(0,2),['welcome','receipt'])
+  assert.equal(modern.sync,3)
+  assert.equal(modern.arsenalGrant,true)
+  assert.equal(modern.starterGrant,undefined)
+  const expanded=inspect(modernKey,modern.firstReceipt)
+  assert.equal(expanded.rev,43)
+  assert.equal(expanded.arsenalVersion,1)
+  assert.equal(expanded.money,42)
+  assert.deepEqual(expanded.inventory[2],{ammo:0,reserve:4})
+  assert.deepEqual(expanded.inventory[19],{ammo:300,reserve:6000})
+  const parallel=await enter('9',host.code,undefined,signed)
+  assert.equal(parallel.profile,false)
+  assert.equal(parallel.arsenalGrant,undefined)
+  assert.equal(parallel.firstReceipt,undefined)
+  await leave(parallel)
+  modern.act('equip',20);modern.act('drop')
+  modern.act('equip',22)
+  modern.send({type:'input',fire:true,pitch:.2,yaw:0})
+  modern.send({type:'input'})
+  await until('new weapon dropped; smoke used',()=>[modern,host].every(peer=>{
+    const p=peer.state.players.get(modern.id)
+    return p&&p.inventory[20]===null&&throwCount(p,22)===29
+  }))
+  modern.ws.terminate()
+  await until('v3 detaches',()=>!host.state.players.has(modern.id))
+  const v3=await enter('9',host.code,modern.resume,signed)
+  assert.equal(v3.arsenalGrant,undefined)
+  assert.equal(v3.me().inventory[20],null)
+  assert.equal(throwCount(v3.me(),22),29)
+  assert.equal(v3.me().slots[7],22)
+  await leave(v3)
+  const after=await enter('9',undefined,undefined,signed)
+  assert.equal(after.arsenalGrant,undefined)
+  assert.equal(after.me().inventory[20],null)
+  assert.equal(throwCount(after.me(),22),29)
+  assert.equal(after.me().money,42)
+  assert.deepEqual(after.me().inventory[2],{ammo:0,reserve:4})
+  await leave(after);await leave(host)
 })

@@ -5,6 +5,34 @@ import { supplyPoints, supplyTypes, visitPoints } from './supply-points.js'
 
 const cache=new Map(), paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.65})
 const steel=0x364354, edge=0x142335, paper=0xfffbec, warning=0xffbf48
+const ammoKinds=Object.keys(supplyTypes).filter(type=>supplyTypes[type].field==='ammo')
+let printed
+function cratePaint(){
+  if(printed)return printed
+  const canvas=globalThis.document?.createElement('canvas')
+  const ctx=canvas?.getContext?.('2d')
+  if(!ctx)return paint
+  // One shared atlas, two sides of each case. The blank final strip is
+  // sampled by the coloured case and payload geometry.
+  canvas.width=canvas.height=512
+  ctx.fillStyle='#fff'
+  ctx.fillRect(0,0,512,512)
+  ctx.textAlign='center'
+  ctx.textBaseline='middle'
+  ctx.font='900 46px "Microsoft JhengHei",sans-serif'
+  for(const [i,type] of ammoKinds.entries()){
+    const x=i%2*256,y=Math.floor(i/2)*64
+    ctx.fillStyle='#101c28'
+    ctx.fillRect(x,y,256,64)
+    ctx.fillStyle=supplyTypes[type].color
+    ctx.fillText(type==='military'?'全補給':supplyTypes[type].name.replace(/備彈$|發射器備彈$/,''),x+128,y+32,229)
+  }
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace
+  printed=paint.clone()
+  printed.map=map
+  return printed
+}
 function geometry(type) {
   if(cache.has(type))return cache.get(type)
   const parts=[],{field,color,amount}=supplyTypes[type]
@@ -29,16 +57,77 @@ function geometry(type) {
     }
     box(edge,0,.22,0,.189,.028,.056)
   }else if(field==='ammo'){
-    box(0x446449,0,-.02,0,.53,.266,.282)
-    box(0x79906e,0,.12,0,.554,.049,.299)
-    box(edge,0,-.143,0,.537,.035,.287)
+    const military=type==='military',belt=type==='belt'
+    const lid=military?.054:.02,w=military?.8:belt?.62:.52,d=military?.46:.31
+    // Two-sided colour bands and distinct exposed payloads keep the type
+    // readable while the crate turns. All pieces share one instanced draw.
+    box(military?0x46533d:steel,0,-.06,0,w,.21,d)
+    box(edge,0,-.17,0,w+.02,.03,d+.014)
+    box(color,0,lid,0,w+.024,.05,d+.022)
     for(const side of [-1,1]){
-      box(edge,side*.18,.016,0,.045,.304,.305)
-      box(steel,side*.18,.086,0,.064,.075,.322)
-      for(let i=-1;i<=1;i++)box(warning,i*.055,-.016,side*.145,.028,.114,.01)
-      box(edge,.09*side,.16,0,.028,.059,.045)
+      box(edge,side*w*.36,-.05,0,.047,.266,d+.034)
+      box(paper,side*w*.36,-.008,0,.052,.06,d+.048)
+      box(color,0,-.103,side*(d/2+.006),w*.49,.032,.014)
     }
-    box(edge,0,.19,0,.197,.029,.05)
+    function tube(c,x,y,z,r,h,tip=r,sides=8){
+      add(new T.CylinderGeometry(tip,r,h,sides),c,x,y,z)
+    }
+    if(military){
+      box(0x678152,0,.108,0,w+.018,.058,d+.012)
+      for(const s of [-1,1]){
+        box(edge,s*.135,.169,0,.036,.085,.058)
+        box(warning,0,-.028,s*.245,.116,.18,.032)
+        for(const i of [-1,1])add(new T.BoxGeometry(.166,.046,.028).rotateZ(-i*.55),
+          paper,i*.151,-.036,s*.246)
+      }
+      box(edge,0,.218,0,.306,.035,.071)
+    }else if(type==='rocket'){
+      add(new T.CylinderGeometry(.077,.077,.468,10).rotateZ(-Math.PI/2),0x718057,-.044,.14,0)
+      add(new T.CylinderGeometry(.008,.095,.192,10).rotateZ(-Math.PI/2),color,.27,.14,0)
+      for(const s of [-1,1])box(edge,-.218,.14+s*.086,0,.12,.125,.025)
+    }else if(type==='fire'){
+      tube(0x479474,0,.14,0,.086,.16)
+      tube(0x479474,0,.246,0,.086,.052,.032)
+      tube(warning,0,.306,0,.031,.069)
+      add(new T.BoxGeometry(.16,.039,.045).rotateZ(-.39),color,.069,.332,0)
+    }else if(['smoke','grenade','flash'].includes(type)){
+      const flash=type==='flash',round=type==='grenade'
+      if(round||flash)add(new T.SphereGeometry(.124,10,6),color,0,.135,0)
+      else tube(paper,0,.145,0,.091,.191)
+      tube(flash?paper:edge,0,.136,0,round||flash?.128:.097,flash?.037:.054)
+      tube(steel,0,.25,0,.072,.06)
+      box(edge,.053,.288,0,.189,.032,.047)
+      add(new T.TorusGeometry(.046,.009,4,10),warning,-.073,.303,0)
+      if(round)box(edge,.141,.212,0,.028,.167,.051)
+    }else{
+      // Casings, exposed tips and bands indicate pistol, SMG, shells,
+      // rifle, long rifle, linked belt and launcher rounds respectively.
+      const [n,r,h,tip]={
+        ammo:[3,.041,.09,.044],smg:[5,.032,.136,.046],shells:[3,.055,.159,0],
+        rifle:[4,.034,.161,.072],sniper:[2,.042,.211,.098],belt:[7,.031,.151,.061],
+        launcher:[2,.081,.096,.068]
+      }[type]
+      const wide=type==='launcher'||type==='shells'
+      for(let i=0;i<n;i++){
+        const x=(i-(n-1)/2)*r*2.33
+        tube(wide?color:warning,x,.05+h/2,0,r,h)
+        tube(wide?warning:steel,x,.07,0,r*1.06,.034)
+        if(tip)tube(wide?edge:color,x,.05+h+tip/2,0,r*.85,tip,wide?r*.48:.006)
+      }
+      if(belt)box(edge,0,.139,0,.534,.037,.075)
+    }
+    if(printed){
+      for(const g of parts)g.attributes.uv.array.fill(.04)
+      const i=ammoKinds.indexOf(type)
+      for(const side of [-1,1]){
+        const badge=new T.PlaneGeometry(military?.42:.31,.096)
+        if(side<0)badge.rotateY(Math.PI)
+        const uv=badge.attributes.uv
+        for(let j=0;j<uv.count;j++)uv.setXY(j,
+          ((i%2)*256+4+uv.getX(j)*248)/512,1-(Math.floor(i/2)*64+4+(1-uv.getY(j))*56)/512)
+        add(badge,0xffffff,0,military?-.101:-.052,side*(d*.5+(military?.037:.018)))
+      }
+    }
   }else if(type==='plate'){
     box(steel,0,0,0,.34,.359,.09)
     box(edge,0,.193,0,.244,.06,.09)
@@ -97,7 +186,8 @@ export function supplyView(world,soft) {
   }
   for(const [type,s] of Object.entries(supplyTypes)){
     const count=supplyPoints.filter(p=>p.type===type).length
-    models[type]=batch(geometry(type),paint,Math.max(1,count))
+    const material=s.field==='ammo'?cratePaint():paint
+    models[type]=batch(geometry(type),material,Math.max(1,count))
     colors[type]=new T.Color(s.color)
   }
   const n=supplyPoints.length,axis=new T.Vector3(0,0,1),normal=new T.Vector3()

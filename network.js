@@ -32,6 +32,7 @@ function broadcast(room,now){
   // Preserve mutable slots even if different streams hold different baselines.
   for(const p of state.players){
     p.inventory=p.inventory.map(slot=>slot&&{...slot})
+    if(p.slots)p.slots=p.slots.slice()
     if(p.garage)p.garage=[...p.garage]
   }
   for(const fleet of [state.vehicles,state.craft])for(const v of fleet){
@@ -58,6 +59,10 @@ function broadcast(room,now){
       meta.steps=steps
       meta.syncHz=s.hz
     }
+    // A mixed v2/v3 stream uses the v2 representation until its last v2
+    // peer leaves. Both representations build on the exact same baseline.
+    let compactKit=s.packed
+    for(const ws of s.clients)if(ws.sync!==3){compactKit=false;break}
     let full,update
     for(const ws of s.clients){
       if(ws.readyState!==WebSocket.OPEN)continue
@@ -66,7 +71,7 @@ function broadcast(room,now){
         full??=encodeFrame({...state,...meta,...lobby,full:true})
         ws.send(full,textFrame);ws.ready=true
       }else{
-        update??=encodeFrame({...delta(state,s.previous,steps,s.packed,current),...meta})
+        update??=encodeFrame({...delta(state,s.previous,steps,s.packed,current,compactKit),...meta})
         ws.send(update,textFrame)
       }
     }
@@ -260,7 +265,8 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         member.ws=ws
         ws.member=member
         ws.room=room
-        ws.stream=room.streams[msg.sync===2?1:0]
+        ws.sync=msg.sync===3?3:msg.sync===2?2:1
+        ws.stream=room.streams[ws.sync>1?1:0]
         ws.stream.clients.add(ws)
         if(!room.host){
           room.host=member.id
@@ -269,7 +275,8 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         room.world.lag.join(room.world.players.get(member.id),ws.probe,room.world.time,ws.stream.hz)
         room.emptySince=null
         room.world.notice(null,member.name+' 進入城市')
-        send(ws,{type:'welcome',profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token,syncHz:ws.stream.hz,
+        send(ws,{type:'welcome',profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token,syncHz:ws.stream.hz,sync:ws.sync,
+          ...(!resume&&profile?.arsenalGrant&&{arsenalGrant:true}),
           ...(!resume&&profile?.starterGrant&&{starterGrant:true})})
         if(profile?.initialReceipt)send(ws,{type:'receipt',receipt:profile.initialReceipt})
         return

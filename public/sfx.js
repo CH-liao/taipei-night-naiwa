@@ -48,7 +48,7 @@ export function acoustics(p,yaw,src){
   const pan=(dz*Math.sin(yaw)-dx*Math.cos(yaw))/Math.max(1,range)
   const block=range>1&&traceWall({x:p.x,y:p.y+1.28,z:p.z},{x:dx,y:dy,z:dz})<.97
   const room=covered(p)
-  return {pan,range,block,room,level:(block?.37:1)/(1+range*.035)}
+  return {pan,range,block,room,underground:p.y< -1.5&&room,level:(block?.37:1)/(1+range*.035)}
 }
 export function spatial(type,vol,p,yaw,src,now,voice){
   if(!ctx||vol<.008)return
@@ -78,7 +78,7 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     low.connect(pan).connect(channel)
     if(mix.room){
       const echo=ctx.createDelay(.1),gain=ctx.createGain()
-      echo.delayTime.value=.042;gain.gain.value=.18
+      echo.delayTime.value=mix.underground?.081:.042;gain.gain.value=mix.underground?.29:.18
       pan.connect(echo).connect(gain).connect(channel)
     }
     out=low
@@ -119,6 +119,25 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
       if(type==='thanks'||type==='panic')note(base,base*pitch*1.1,.17,'triangle',.24,.31)
       break
     }
+    case 'bat':note(1330,0,.21,'noise',.26);note(358,91,.19,'triangle',.15,.03);break
+    case 'knife':note(7300,0,.094,'noise',.35);note(2970,1870,.073,'sine',.059);break
+    case 'magnum':note(5200,0,.232,'noise',.77);note(123,27,.365,'triangle',.72);note(1580,0,.31,'noise',.26,.073);break
+    case 'suppressed':note(1320,0,.137,'noise',.36);note(270,52,.15,'sine',.29);note(6130,0,.05,'noise',.13,.057);break
+    case 'tac':note(5300,0,.135,'noise',.51);note(154,38,.162,'triangle',.46);note(660,270,.06,'triangle',.09,.061);break
+    case 'autoShell':note(3740,0,.29,'noise',.79);note(151,32,.38,'sine',.76);note(4750,0,.089,'noise',.24,.13);break
+    case 'carbine':note(7400,0,.11,'noise',.62);note(165,39,.224,'triangle',.52);note(2240,0,.16,'noise',.18,.067);break
+    case 'heavyRifle':note(6530,0,.21,'noise',.79);note(132,27,.36,'triangle',.69);note(2410,0,.25,'noise',.24,.083);break
+    case 'rail':note(9630,0,.253,'noise',.89);note(92,20,.61,'sine',.88);note(1170,0,.73,'noise',.34,.129);break
+    case 'semiScope':note(8300,0,.151,'noise',.66);note(121,23,.4,'triangle',.71);note(1460,0,.27,'noise',.18,.072);break
+    case 'spool':note(48,342,.59,'sawtooth',.105);note(2120,0,.43,'noise',.13);break
+    case 'overheat':note(326,42,.79,'sawtooth',.113);note(4200,0,.92,'noise',.35);break
+    case 'rotary':note(4900,0,.105,'noise',.42);note(156,41,.12,'triangle',.39);note(377,182,.068,'square',.044,.022);break
+    case 'rocket':note(109,28,.391,'sine',.82);note(4500,0,.62,'noise',.74);note(740,0,.77,'noise',.36,.11);break
+    case 'launcher':note(205,45,.241,'triangle',.65);note(2900,0,.165,'noise',.55);note(5020,0,.09,'noise',.27,.121);break
+    case 'smoke':case 'douse':note(720,0,.14,'noise',.32);note(4100,0,.99,'noise',.35,.09);break
+    case 'flame':note(7620,0,.147,'noise',.55);note(854,0,.85,'noise',.61,.032);note(188,34,.36,'sine',.32,.09);break
+    case 'wood':note(530,79,.14,'triangle',.37);note(2270,0,.13,'noise',.26);break
+    case 'water':note(1300,0,.29,'noise',.34);note(6200,0,.125,'noise',.14,.09);break
     case 'pistol':note(6800,0,.21,'noise',.58);note(167,39,.26,'triangle',.58);note(2100,0,.15,'noise',.14,.059);break
     case 'smg':note(4200,0,.11,'noise',.49);note(190,45,.14,'triangle',.42);break
     case 'shotgun':note(3100,0,.38,'noise',.82);note(125,22,.45,'sine',.85);note(7000,0,.12,'noise',.28,.29);break

@@ -1,6 +1,7 @@
 // Body coordinates are metres in the player's local frame. Both the
 // drawable rig and the server use these same attack and impact curves.
 import {bridgeHeight,flyoverX} from './map.js'
+import {weapons,isGun,isMelee,categoryOf} from './arsenal.js'
 const {abs,min,max,sin,cos,atan2,acos,hypot,sqrt,PI}=Math
 const clamp=(x,a,b)=>max(a,min(b,x))
 const lerp=(a,b,t)=>a+(b-a)*t
@@ -14,7 +15,7 @@ function windowPhase(id=''){
   return n*.091
 }
 export function strikePeak(weapon,heavy,combo){
-  return heavy?.155:weapon===1||combo===2?.13:.105
+  return heavy?.155:weapon===9?.146:weapon===10?.092:weapon===1||combo===2?.13:.105
 }
 
 export function upperStance(s,gait,throwing,changing=0,id=s.id){
@@ -30,8 +31,8 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const free=passenger&&s.kind!=='bike'&&s.kind!=='hoverbike'?(1-alarm)*(1-decel):0
   const glance=free*smoothstep(lookTime,.6,1.5)*(1-smoothstep(lookTime,3.08,4.15))
   const gesture=free*smoothstep(lookTime,5.3,6)*(1-smoothstep(lookTime,7.23,7.85))
-  const heavy=s.action==='heavy',baton=s.weapon===1
-  const attack=!vehicle&&!dead&&s.weapon<2&&(s.action==='punch'||heavy)&&age<.26
+  const heavy=s.action==='heavy',baton=isMelee(s.weapon)&&s.weapon!==0
+  const attack=!vehicle&&!dead&&isMelee(s.weapon)&&(s.action==='punch'||heavy)&&age<.26
   const side=baton||s.combo!==1?-1:1,finish=s.combo===2
   const peak=strikePeak(s.weapon,heavy,s.combo)
   const load=heavy?.08:baton||finish?.052:.032
@@ -39,12 +40,12 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const wind=attack?smoothstep(age,0,load)*(1-smoothstep(age,load,peak)):0
   const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01,.26)):0
   const follow=attack?smoothstep(age,peak,peak+.04)*(1-smoothstep(age,peak+.04,.26)):0
-  const twist=heavy?.76:finish?.66:baton?.59:.46
+  const twist=heavy?.76:finish?.66:s.weapon===9?.73:s.weapon===10?.38:baton?.59:.46
   const turn=-side*(strike*twist-wind*(heavy?.52:baton?.37:.22)+follow*(baton?.32:finish?.24:.095))
   const hit=vehicle||dead?0:(s.hit||0)/.36
   const jolt=hit*Math.sin(hit*2.27),direction=(s.impact||0)-(s.yaw||0)
   const sideways=jolt*Math.sin(direction),forward=jolt*Math.cos(direction)
-  const guarded=(s.blockedHit&&hit>0&&!dead)||s.aim&&s.weapon<2&&!attack&&!vehicle&&!dead
+  const guarded=(s.blockedHit&&hit>0&&!dead)||s.aim&&isMelee(s.weapon)&&!attack&&!vehicle&&!dead
   const released=throwing&&s.action==='throw'&&age<.46
   const cancel=throwing&&s.action==='cancel'&&age<.28
   const cocked=throwing&&!released&&!cancel&&s.primed
@@ -52,16 +53,28 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
     cancel?1-smoothstep(age,0,.28):released?1-smoothstep(age,0,.125):0
   const cast=released?smoothstep(age,0,.116)*(1-smoothstep(age,.169,.46)):0
   const through=released?smoothstep(age,.084,.209)*(1-smoothstep(age,.209,.46)):0
-  const armed=!throwing&&!attack&&!brace&&(s.weapon>1||s.aim)
-  const recoil=s.action==='shoot'?([0,0,.72,.53,1.32,.86,1.18,.36][s.weapon]||0)*Math.exp(-18*age):0
+  const firearm=isGun(s.weapon)
+  const armed=!throwing&&!attack&&!brace&&(firearm||s.aim)
+  const recoil=weaponKick(s)
+  const heavyRig=firearm&&!vehicle&&!dead&&s.weapon>=19
   const x=.062*sideways,z=strike*(heavy?.169:finish?.148:.104)+.059*forward-.045*wind
   let y=.24-.046*jolt-(heavy?.055:.021)*wind
   let rx=gait.lean*(1-strike*.73)+.27*forward-.17*recoil+
     strike*(heavy?.24:baton?.16:.2)-wind*(heavy?.17:.045)
-  const followStep=armed&&s.weapon>1?gait.twist*lerp(.58,.14,gait.aimBlend??+!!s.aim)*(1-changing):0
+  const followStep=armed&&firearm?gait.twist*lerp(.58,.14,gait.aimBlend??+!!s.aim)*(1-changing):0
   let ry=turn-.15*sideways+gait.twist*(armed?0:1-ready)+followStep
   let rz=gait.tilt*(1-ready*.68)-.29*sideways-side*(strike*(heavy?.13:.07)-wind*.09)
   let hx=dead?0:-(s.pitch||0)*.58-strike*.09+.065*forward,hy=-turn*.71-followStep,hz=-sideways*.09-gait.tilt*.43
+  if(firearm&&!vehicle&&!dead){
+    const breath=sin((s.age||0)*2.85+windowPhase(id))*(s.action==='idle'?1:0)
+    y+=.004*breath
+    rx+=.007*breath+.034*(s.action==='shoot'?1-smoothstep(age,.055,.26):0)
+    if(heavyRig){
+      rx+=s.weapon===19?.10+.065*(s.spin||0):.038
+      ry+=s.weapon===20?-.077:.067
+      hx-=.047
+    }
+  }
   if(vehicle&&!dead){
     const turn=clamp(s.steer||0,-1,1),bike=s.kind==='bike'||s.kind==='hoverbike'
     rz+=turn*(bike?-.17:.096)-alarm*.13*sin(direction)
@@ -155,6 +168,7 @@ function plant(b,hip){
 
 const strides=new WeakMap()
 const strideLength=(side,run,load)=>lerp(2.06+run-(.246-.101*run)*abs(side),1.37,load)
+const bodyLoad=(s,off,crouch,dive)=>max(smoothstep(crouch,0,1),dive,s.weapon===19&&!off?.135+.084*(s.spin||0):0)
 // Only the gait clock and quantized blend inputs cross the wire. The
 // integrator keeps unrounded values in a private per-player state.
 export function advanceStride(s,dt){
@@ -204,7 +218,7 @@ export function stepStride(g,s,pos,angle,dt,sync=false){
   crouch=clamp(crouch+(!off&&s.crouch?1:-1)*dt*7,0,1)
   dodge=clamp(dodge+(!off&&s.action==='dodge'?1:-1)*dt*10,0,1)
   const dive=smoothstep(dodge,0,1)
-  const load=max(smoothstep(crouch,0,1),dive)
+  const load=bodyLoad(s,off,crouch,dive)
   const lateral=pace>.04?(vx*cos(angle)-vz*sin(angle))/pace:0
   const length=strideLength(lateral,run,load)
   const before=phase
@@ -240,7 +254,7 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
   const forward=pace>.04?(vz*cos(angle)+vx*sin(angle))/pace:0
   const walk=smoothstep(pace,0,2.6),pivot=turn*(1-walk)
   const dive=smoothstep(dodge,0,1)
-  const load=max(smoothstep(crouch,0,1),dive)
+  const load=bodyLoad(s,off,crouch,dive)
   const length=strideLength(lateral,run,load)
   // Shorter contact when shuffling keeps the feet on their own sides.
   // The ankle still travels at the full ground speed throughout contact.
@@ -349,30 +363,62 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     twist:(.107*forward+.042*lateral)*swing+.19*pivot,
     shoulderBeat:sin(2*PI*phase)*weight,
     arm:forward*swing*(.51+.24*run)+lead*(.39*tuck+.15*push),
-    spread:.14*abs(lateral)*weight+.25*tuck+.12*reachDown+.15*dive}
+    tuck,cushion,spread:.14*abs(lateral)*weight+.25*tuck+.12*reachDown+.15*dive}
 }
 
-export const barrelLengths=[0,0,.26,.39,.7,.62,.86]
-export const drawTime=[0,0,.10,.16,.23,.26,.32]
+export const barrelLengths=[0,0,.26,.39,.7,.62,.86,0,0,0,0,.32,.418,.512,.746,.558,.753,.994,.82,.826,.81,.518,0,0]
+export const drawTime=[0,.125,.10,.16,.23,.26,.32,.15,.15,.21,.09,.152,.136,.188,.252,.19,.286,.358,.297,.395,.37,.3,.17,.186]
+function drawAmount(s,remaining){
+  if(s.action==='shoot'&&(s.age||0)<.26)return 0
+  return smoothstep(remaining,0,drawTime[s.weapon]||.126)
+}
+// Resample a quantised network draw clock at the render rate. Repeated
+// snapshots never replay the start of the draw or stall its finish.
+export function drawClock(){
+  let last=-Infinity,index,end=-Infinity
+  return (s,t)=>{
+    const sample=s.stride?.[9],duration=drawTime[s.weapon]||.126
+    if(index!==s.weapon||t<last){
+      const start=index!==undefined&&t>last?duration:0
+      end=t+(sample==null?start:sample*.001)
+      index=s.weapon
+    }else if(sample!=null)end=min(end,t+sample*.001)
+    if(s.action==='shoot'&&(s.age||0)<.26)end=t
+    last=t
+    return max(clamp(s.stowing||0,0,1),drawAmount(s,end-t))
+  }
+}
+const kickScale=[0,0,.72,.53,1.32,.86,1.18,0,0,0,0,1.06,.58,.48,1.01,.73,1.05,1.42,.94,.32,1.57,.92]
+export function weaponKick(s){
+  if(s.action!=='shoot'||!isGun(s.weapon))return 0
+  const age=max(0,s.age||0)
+  const recovery=[0,25,24,14,18,12,14][categoryOf(s.weapon)]
+  return kickScale[s.weapon]*Math.exp(-recovery*age)
+}
+const grips=[0,0,0,.105,.153,.148,.158,0,0,0,0,.017,.008,.128,.146,.126,.144,.158,.133,.162,.105,.139]
 // Reload is timed against the server's remaining reload interval. The
 // detachable box and support hand move together, even for late joiners.
-export function clipPosition(index,remaining,duration){
-  const time=clamp(1-remaining/duration,0,1)
-  const reach=smoothstep(time,0,.17)*(1-smoothstep(time,.8,1))
-  const pull=smoothstep(time,.18,.43)*(1-smoothstep(time,.56,.79))
-  const pistol=index===2
-  const grip=[0,0,0,.105,.153,.148,.158][index]
-  return {grip,reach,pull,x:pull*.088,y:(pistol?-.077:-.016)-pull*.226,
-    z:(pistol?-.02:barrelLengths[index]*.31)-pull*.046,tilt:(pistol?.22:-.12)+pull*.34}
+export function clipPosition(index,remaining,duration=weapons[index]?.reload){
+  const time=clamp(1-remaining/(duration||1),0,1)
+  const pistol=categoryOf(index)===1,rocket=index===20,belt=index===19,drum=index===21,pump=index===4
+  const reach=smoothstep(time,0,rocket?.13:.17)*(1-smoothstep(time,belt?.86:.8,1))
+  const pull=smoothstep(time,rocket?.07:.18,pistol?.39:.43)*(1-smoothstep(time,belt?.65:.56,belt?.85:.79))
+  const grip=grips[index],supportX=belt?.078:rocket?.057:.042
+  const supportY=belt?.183:rocket?.021:pistol?-.014:.024
+  const x=(belt?.034:0)+pull*(rocket?.139:drum?.163:belt?.103:.088)
+  const y=(pistol?-.077:rocket?.096:belt?-.048:drum?-.03:pump?.034:-.016)-pull*(belt?.208:rocket?.27:.226)
+  const z=(pistol?-.02:belt?.092:drum?.156:rocket?.18:pump?.14:min(.228,barrelLengths[index]*.31))+pull*(rocket?.08:-.046)
+  const tilt=(pistol?.22:rocket||pump||drum||belt?0:-.12)+pull*(rocket?.76:pump?.94:belt?.19:.34)
+  return {grip,supportX,supportY,reach,pull,x,y,z,tilt,time}
 }
 
-export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0){
+export function armStance(s,gait,stance,d,throwing){
   const vehicle=!!s.vehicle,dead=!s.hp,age=s.age||0
   const {brace,passenger,alarm,decel,lookTime,glance,gesture,heavy,baton,attack,side,
     finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}=stance
   const active=d===side
-  const shoulder=vehicle?-1.12:armed?-(s.aim&&s.weapon>1?1.12:1.25)-(baton?max(-.44,s.pitch||0):(s.pitch||0))-recoil*.21:gait.arm*d
-  const bend=vehicle?-.32:armed?s.aim&&s.weapon>1?-.45:-.53:-.24-.27*gait.weight-.44*gait.run
+  const shoulder=vehicle?-1.12:armed?-1.25-(baton?max(-.44,s.pitch||0):(s.pitch||0))-recoil*.21:gait.arm*d
+  const bend=vehicle?-.32:armed?-.53:-.24-.27*gait.weight-.44*gait.run
   let raise=lerp(shoulder,active?(heavy?.26:baton?-.26:-.47):-.84,ready)
   let flex=lerp(bend,active?-1.9:-2.02,ready)-.42*jolt
   let sweep=0,flare=armed?-.22:.092+gait.spread*(1-ready)
@@ -419,47 +465,13 @@ export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0)
     flare=-.29
     sweep=-d*.24
   }
-  if(gun&&d<0&&!brace&&!dead){
-    // Tuck the firing elbow so both arms can reach the same fore-end.
-    const aim=gait.aimBlend??+!!s.aim,loose=lerp(s.action==='shoot'?.27:1,.16,aim)
-    const travel=loose*gait.run,beat=gait.arm*loose
-    const pitch=clamp(s.pitch||0,-.92,1.07)
-    // The two hands on a sidearm rest below the sternum. Lift together
-    // to fire and settle after recoil. Raised hands still stop rounds.
-    const settle=s.action==='shoot'?smoothstep(age,.048,.178):1
-    const low=s.weapon===2?.15*(1-aim)*settle:0
-    raise=low-lerp(.65,.77,aim)-pitch*.72+.34*travel+.104*beat-.11*recoil+.12*jolt
-    flex=(s.weapon===2?-1.52:-1.78)-.16*travel-.128*beat+.044*(gait.shoulderBeat||0)*loose-.067*recoil-.28*jolt
-    sweep=.455-.12*travel+.065*beat-stance.ry*.52
-    flare=-.13-.115*travel-.05*beat
-  }
-  if(gun){
-    raise=lerp(raise,-.644,changing)
-    flex=lerp(flex,-1.77,changing)
-    if(d<0)sweep=lerp(sweep,.418,changing)*(1-max(draw,wall))
-    raise=lerp(raise,.18,draw)
-    flex=lerp(flex,-.89,draw)
-    raise=lerp(raise,.55,wall)
-    flex=lerp(flex,s.weapon===2?-1.095:-1.34,wall)
-    flare=lerp(flare,-.089,wall)
-  }
   if(dead){
     const fall=smoothstep(age,0,.46)
     raise=lerp(raise,.026,fall)
     flex=lerp(flex,-.052,fall)
     flare=lerp(flare,.42+.13*d,fall)
   }
-  const result={raise,flex,sweep,flare:d*(flare+.23*jolt),shoulder}
-  if(gun&&d<0){
-    const loose=s.action==='shoot'?0:1-(gait.aimBlend??+!!s.aim)
-    const pitch=loose*(.135+.34*gait.run-.062*gait.arm)
-    const lift=pitch-clamp(s.pitch||0,-1,1)-stance.rx-.16*recoil
-    const carried=lerp(-raise-flex+lift,-raise-flex+.13,changing)
-    result.rx=lerp(carried,PI/2,Math.max(wall,draw))+.15*draw+.32*wall
-    result.ry=lerp((-sweep-stance.ry)*(1-changing),1.24,wall)
-    result.rz=-.32*changing
-  }
-  return result
+  return {raise,flex,sweep,flare:d*(flare+.23*jolt),shoulder}
 }
 
 export function recoveryStance(s,time=s.age||0){
@@ -499,36 +511,112 @@ function legVector(b,length,angle){
   return {x:cos(b.yaw)*x+sin(b.yaw)*z,y:h*cos(b.roll),z:cos(b.yaw)*z-sin(b.yaw)*x}
 }
 function plus(p,q){return {x:p.x+q.x,y:p.y+q.y,z:p.z+q.z}}
-// Reach the ejecting magazine with the other arm. Its position is solved
-// from the same shoulder, forearm, gun and clip transforms for both rigs.
-export function supportArm(arm,primary,clip){
-  const {raise,flex,sweep,flare,rx,ry,rz}=primary
-  const load=clip.reach
-  const probe=xyz(rx,ry,rz,{x:0,y:-.28,z:0})(
-    lerp(.042,clip.x+.032,load),
-    lerp(clip.grip?.024:-.014,clip.y-.05*cos(clip.tilt),load),
-    lerp(clip.grip,clip.z-.05*sin(clip.tilt),load))
-  const x=probe.x*cos(flare)-(probe.y*cos(flex)-probe.z*sin(flex)-.294)*sin(flare)
-  const y=probe.x*sin(flare)+(probe.y*cos(flex)-probe.z*sin(flex)-.294)*cos(flare)
-  const z=probe.y*sin(flex)+probe.z*cos(flex)
-  const h=y*sin(raise)+z*cos(raise)
-  const dx=x*cos(sweep)+h*sin(sweep)-.52,dy=y*cos(raise)-z*sin(raise),dz=h*cos(sweep)-x*sin(sweep)
-  const distance=clamp(hypot(dx,dy,dz),.02,.5818)
-  const bend=acos(clamp((distance*distance-.294**2-.288**2)/(2*.294*.288),-1,1))
-  const theta=atan2(hypot(dx,dz),-dy)-atan2(.288*sin(bend),.294+.288*cos(bend))
-  arm.raise=-theta
-  arm.sweep=atan2(dx,dz)
-  arm.flare=0
-  arm.flex=-bend
+// The support hand follows a moving pump, the normal grip or the feed itself.
+// All distances are local metres. A partial reload may be interrupted at any frame.
+export function supportPoint(clip){
+  const t=clip.reach
+  return {
+    x:lerp(clip.supportX,clip.x+.032,t),
+    y:lerp(clip.supportY,clip.y-.05*cos(clip.tilt),t),
+    z:lerp(clip.grip,clip.z-.05*sin(clip.tilt),t)
+  }
+}
+export function heldClip(s,duration){
+  const clip=clipPosition(s.weapon,s.reload||0,duration)
+  if(s.weapon===4&&s.action==='shoot'&&!s.reload){
+    const age=s.age||0
+    clip.grip-=.048*smoothstep(age,.047,.155)*(1-smoothstep(age,.155,.32))
+  }
+  return clip
+}
+function reachArm(x,y,z,d,flare){
+  const dx=x-d*.26,dy=y-.221,r=hypot(dx,z)
+  const bend=acos(clamp((r*r+dy*dy-.294**2-.288**2)/(2*.294*.288),-1,1))
+  const k=.294+.288*cos(bend)
+  flare=d*min(flare,Math.asin(min(1,r*.98/k)))
+  const lateral=k*sin(flare),front=sqrt(max(0,r*r-lateral*lateral))
+  return {raise:atan2(.288*sin(bend),k*cos(flare))-atan2(front,-dy),
+    flex:-bend,sweep:atan2(dx,z)-atan2(lateral,front),flare}
+}
+export function gunStance(s,gait,stance,clip,draw,wall){
+  const index=s.weapon,cat=categoryOf(index),sidearm=cat===1,rotary=index===19,rocket=index===20
+  const {recoil,jolt}=stance,age=s.age||0,change=clip.reach
+  const fired=s.action==='shoot'?1-smoothstep(age,.065,.223):0
+  const lifted=max(gait.aimBlend??+!!s.aim,fired,rotary?s.spin||0:0)
+  const loose=1-lifted,travel=gait.run*loose,beat=(gait.shoulderBeat+.8*gait.arm)*(1-.72*lifted)
+  const pitch=clamp(s.pitch||0,-1,1.04)
+  const shock=gait.tuck*.066+gait.cushion*.122+.112*jolt
+  const fold=max(wall,draw)
+  const carry=rotary?.08+.017*(s.spin||0)*sin(age*59):.153
+  const aim=rotary?.162:rocket?.068:sidearm?.125:.163
+  let x=sidearm?-.051:rocket?-.248:rotary?-.115:-.133
+  let y=rotary?-.035+.037*lifted:rocket?.249-.026*loose:sidearm?.085+.118*lifted:.16+.067*lifted
+  let z=sidearm?.344:rocket?.233:rotary?.345:index===17?.321:.298
+  x+=.021*beat-.03*travel-.032*abs(sin(pitch))*(sidearm?0:1)
+  y+=sin(pitch)*aim+.016*beat-.055*travel+.017*recoil-.27*shock
+  z+=aim*(cos(pitch)-1)-.037*recoil-.064*travel-.042*shock+.017*beat
+  let rx=carry*loose+.44*travel-.048*beat-.123*recoil-pitch-stance.rx+shock
+  let ry=-stance.ry-.17*travel+.032*beat
+  // Rotate the working side out for the off hand. Keep the magazine in
+  // front of the chest when the barrel is lowered for a reload.
+  rx=lerp(rx,rocket?-.19:.037,change)
+  ry=lerp(ry,rocket?.095:.42,change)
+  x=lerp(x,rocket?-.198:-.148,change)
+  y=lerp(y,rotary?.025:cat===5?.115:.155,change)
+  z=lerp(z,sidearm?.377:cat===5?.288:.249,change)
+  const long=barrelLengths[index]>.64
+  // Cant the sight away from the cheek at steep elevation. Counter-rotate
+  // by the torso pitch, preserving the barrel line throughout the move.
+  const high=cat===5?smoothstep(-rx,.115,.812):smoothstep(-rx,.28,.97)
+  const tail=smoothstep(rx,.27,.88)
+  x-=high*(sidearm?.029:rotary?.063:.089)+(rocket?.092:.027)*tail
+  y-=high*(sidearm?.023:.089)
+  z-=high*(sidearm?.009:.025)
+  const rz=lerp(.21*change-.042*beat-.17*travel+.328*high-.19*tail,-.174,fold)
+  x=lerp(x,-.247,fold)
+  y=lerp(y,-.064,fold)
+  z=lerp(z,.181,fold)
+  rx=lerp(rx,1.747-stance.rx,fold)
+  ry=lerp(ry,(long?.78+.41*gait.duck:.391),fold)
+  const orient=xyz(rx,ry,rz,{x:0,y:0,z:0})
+  if(long||gait.duck||gait.cushion){
+    // At steep depression the long muzzle can reach the ground before
+    // the avatar's boots. Raise both grips in world-up without changing
+    // the aim vector or the line traced by the server.
+    const tip=orient(0,.096,barrelLengths[index])
+    const c=cos(stance.rx),a=sin(stance.rx),b=sin(stance.ry),d=sin(stance.rz),e=cos(stance.rz)
+    const ux=c*d+a*b*e,uy=c*e-a*b*d,uz=-a*cos(stance.ry)
+    const height=gait.hip.y+stance.y+ux*(x+tip.x)+uy*(y+tip.y)+uz*(z+tip.z)
+    const lift=max(0,(rotary?.109:rocket?.089:index===21?.075:.049)-height)
+    x+=lift*ux;y+=lift*uy;z+=lift*uz
+  }
+  const palm=supportPoint(clip)
+  const v=orient(palm.x,palm.y,palm.z)
+  // Fit the rigid pair of grips to *both* arm reaches before solving the
+  // elbow hinges. Moving the whole tool preserves both contact points.
+  for(let pass=0;pass<4;pass++){
+    let changed=false
+    for(let d=-1;d<=1;d+=2){
+      const dx=x+(d<0?0:v.x)-d*.26,dy=y+(d<0?0:v.y)-.221,dz=z+(d<0?0:v.z)
+      const distance=hypot(dx,dy,dz)
+      if(distance>.5817){
+        const scale=.5816/distance-1
+        x+=dx*scale;y+=dy*scale;z+=dz*scale;changed=true
+      }
+    }
+    if(!changed)break
+  }
+  const flare=.123+.09*travel+.08*change+.07*jolt+.032*beat
+  return {x,y,z,rx,ry,rz,left:reachArm(x,y,z,-1,flare),right:reachArm(x+v.x,y+v.y,z+v.z,1,flare)}
 }
 export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity){
   const limbs=[{d:-1},{d:1}],gait=lowerStance(s,s,s.yaw||0,limbs)
-  const gun=!s.vehicle&&s.hp!==0&&barrelLengths[s.weapon],clip=gun&&clipPosition(s.weapon,s.reload||0,reload||1)
+  const gun=!s.vehicle&&s.hp!==0&&barrelLengths[s.weapon],clip=gun&&heldClip(s,reload||undefined)
   const changing=clip?.reach||0
-  const draw=gun&&!s.aim&&s.action!=='shoot'?smoothstep((s.stride?.[9]||0)*.001,0,drawTime[s.weapon]):0
+  const draw=gun?drawAmount(s,(s.stride?.[9]||0)*.001):0
   const wall=gun?1-smoothstep(muzzleGap,.25,gun+.71):0
-  let primary
   const a=upperStance(s,gait,throwing,changing)
+  const rig=gun&&!a.brace?gunStance(s,gait,a,clip,draw,wall):null
   let hip=gait.hip,body=p=>p
   const recovery=!s.vehicle&&(s.swimming||s.parachute)&&recoveryStance(s)
   if(recovery){
@@ -559,9 +647,7 @@ export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity
   add('belly',point(0,-.152,0),.237,.089,.159)
   for(const b of limbs){
     const {d}=b
-    const arm=armStance(s,gait,a,d,throwing,gun,changing,draw,wall)
-    if(d<0)primary=arm
-    else if(gun&&!a.brace)supportArm(arm,primary,clip)
+    const arm=rig?(d<0?rig.left:rig.right):armStance(s,gait,a,d,throwing)
     if(recovery){
       const pose=recoveryLimb(recovery,d)
       Object.assign(arm,pose)

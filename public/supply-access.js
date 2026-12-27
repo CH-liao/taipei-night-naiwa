@@ -1,5 +1,5 @@
-import { closePoints, pickupRadius } from './supply-points.js'
-import { canSupply, craftStats, rayBox, traceDeck, vehicleContact } from './rules.js'
+import { pickupRadius } from './supply-points.js'
+import { craftStats, rayBox, traceCar, traceDeck, vehicleContact } from './rules.js'
 import { nearbyWalls } from './map.js'
 import { traceShaft } from './obstacles.js'
 
@@ -8,16 +8,21 @@ export function onFoot(p) {
     !p.parachute && !p.swimming && !p.respawn && p._?.offlineSince===undefined
 }
 
-function obstructed(group,q) {
+function obstructed(group,q,o,d) {
   if(!group)return false
   for(const v of group.values()){
     if(Math.abs(v.x-q.x)>7||Math.abs(v.z-q.z)>7||v.y>q.y+.78)continue
-    if(v.y+(craftStats[v.kind]?.height??2.3)>q.y&&vehicleContact(v,q,.36))return true
+    if(v.y+(craftStats[v.kind]?.height??2.3)<=q.y)continue
+    if(vehicleContact(v,q,.36))return true
+    if(!o)continue
+    // A narrow scooter may fit between the collector and a clear box.
+    const length=Math.hypot(d.x,d.y,d.z)
+    if(length>.01&&traceCar(o,{x:d.x/length,y:d.y/length,z:d.z/length},v)<length)return true
   }
   return false
 }
 
-export const blockedByVehicle=(q,state)=>obstructed(state.vehicles,q)||obstructed(state.craft,q)
+export const blockedByVehicle=(q,state,o,d)=>obstructed(state.vehicles,q,o,d)||obstructed(state.craft,q,o,d)
 
 export function canReachSupply(p,q,state) {
   if(!onFoot(p)||!(Math.abs(p.y-q.y)<=(p.airborne?1.32:.48)))return false
@@ -30,15 +35,5 @@ export function canReachSupply(p,q,state) {
     if(rayBox(o,d,wall,.025)<1)return false
   }
   if(traceDeck(o,d,.025)<1||traceShaft(o,d,1,state.poles,.035))return false
-  return !blockedByVehicle(q,state)
-}
-
-// Ammo is always an explicit E action. Priority remains with ordinary
-// droppable weapons, throwables and the original shop interaction.
-export function ammoTarget(p,state) {
-  if(!state.supplyTimers||!onFoot(p))return
-  for(const q of closePoints(p.x,p.z)){
-    if(q.field!=='ammo'||state.supplyTimers.has(q.id)||!canSupply(p,'ammo'))continue
-    if(canReachSupply(p,q,state))return q
-  }
+  return !blockedByVehicle(q,state,o,d)
 }

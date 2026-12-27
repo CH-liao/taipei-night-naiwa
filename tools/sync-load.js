@@ -124,7 +124,7 @@ async function measure(hz,seconds,nRooms){
         }
       })
       await once(ws,'open')
-      ws.send(JSON.stringify({type:'join',mode:code?'join':'create',code,name:'test'+index,profile:true,...(hz?{sync:2}:{})}))
+      ws.send(JSON.stringify({type:'join',mode:code?'join':'create',code,name:'test'+index,profile:true,...(hz?{sync:3}:{})}))
       const end=performance.now()+5000
       while(!p.ready&&performance.now()<end)await delay(10)
       assert.ok(p.ready)

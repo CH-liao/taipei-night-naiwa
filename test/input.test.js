@@ -32,14 +32,14 @@ test('held Shift+W waits for stamina to recover and prediction matches every tra
   for (let i = 1; i < changes.length; i++) assert.ok(changes[i][0] - changes[i - 1][0] >= 48)
 })
 
-test('Q only charges fists or baton, all guns and the grenade require left click', () => {
+test('Q charges all four melee weapons, all guns and thrown weapons require left click', () => {
   for (let k = 0; k < weapons.length; k++) {
     const w = new World(), p = w.add('p', '甲')
     w.give(p, k)
-    assert.equal(heavyInput(p, true), k < 2)
+    assert.equal(heavyInput(p, true), [0,1,9,10].includes(k))
     w.input(p.id, { heavy: true }) // Bypass client filtering.
     w.step(dt)
-    if (k < 2) {
+    if ([0,1,9,10].includes(k)) {
       assert.equal(p.action, 'heavy')
       assert.equal(p.stamina, 78)
       assert.equal(w.events.find(e => e.type === 'swing').heavy, true)
@@ -55,9 +55,14 @@ test('Q only charges fists or baton, all guns and the grenade require left click
     w.input(p.id, { heavy: true, fire: true })
     w.input(p.id, { heavy: true }) // A quick click between simulation ticks.
     w.step(dt)
+    if(k===19){
+      assert.equal(p.inventory[k].ammo,300)
+      w.input(p.id,{fire:true})
+      for(let t=0;t<14;t++)w.step(dt)
+    }
     assert.equal(p.inventory[k].ammo, weapons[k].clip - 1)
     assert.equal(w.events.filter(e => e.type === 'shot' && e.first).length, 1)
-    assert.equal(w.projectiles.length, weapons[k].throwable ? 1 : 0)
+    assert.equal(w.projectiles.length, weapons[k].throwable || weapons[k].launcher ? 1 : 0)
   }
 })
 

@@ -6,8 +6,12 @@ import {pvp,falloff,rangeBands,pvpDamage,mitigate} from '../public/balance.js'
 import {weapons,canSupply} from '../public/rules.js'
 import {stepSeconds as dt,unpack} from '../public/sync.js'
 
-const approved=[[32,16,12],[65,34,25],[85,34,25],[48,24,17],[24,16,12],[108,36,27],[150,90,70]]
-const bands=[null,null,[12,32,64,.85,.6],[9,24,54,.75,.4],[5,13,30,.45,.06],[24,54,90,.95,.8],[50,100,172,1,.95]]
+const approved=[[32,16,12],[65,34,25],[85,34,25],[48,24,17],[24,16,12],[108,36,27],[150,90,70],
+  null,null,[82,43,32],[50,24,18],[99,48,36],[75,30,22],[59,27,20],[20,13,10],
+  [88,30,23],[119,44,33],[175,98,74],[117,63,47],[21,12,9]]
+const bands=[null,null,[12,32,64,.85,.6],[9,24,54,.75,.4],[5,13,30,.45,.06],[24,54,90,.95,.8],[50,100,172,1,.95],
+  null,null,null,null,[13,35,74,.89,.65],[10,26,52,.8,.48],[10,32,63,.81,.45],[4,12,26,.4,.05],
+  [19,45,82,.92,.73],[31,68,109,.97,.86],[60,144,208,1,.96],[35,78,145,.96,.85],[14,42,84,.84,.35]]
 const rounds=[7,3,3,5,1,3,2],intervals=[11,16,8,3,24,7,39]
 function room(){
   const w=new World(),p=w.add('p','阿明'),q=w.add('q','阿明')
@@ -42,11 +46,12 @@ function rangeTest(k,part,metres,kit=false,limit=1){
 test('agreed PvP values, distance limits and continuous falloff at every breakpoint',()=>{
   assert.deepEqual(pvp,approved)
   assert.deepEqual(rangeBands,bands)
-  for(let k=0;k<7;k++){
+  for(let k=0;k<approved.length;k++){
+    if(k===7||k===8)continue
     const [head,chest,arm]=approved[k]
     for(const [zone,expected] of Object.entries({head,neck:chest*1.5,chest,belly:chest*1.15,arm,thigh:arm,shin:chest*.65,foot:chest*.5})){
       assert.equal(pvpDamage(k,zone,1),expected)
-      if(k<2)continue
+      if([0,1,9,10].includes(k))continue
       const [near,mid,far,b,c]=bands[k]
       assert.equal(far,weapons[k].range)
       for(const [d,scale] of [[near,1],[(near+mid)/2,(1+b)/2],[mid,b],[(mid+far)/2,(b+c)/2],[far,c]]){

@@ -103,7 +103,7 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
   function fill(code){
     crew=Array.from({length:7},(_,i)=>{
       const ws=new WebSocket('ws://'+location.host+'/play')
-      ws.onopen=()=>ws.send(JSON.stringify({type:'join',mode:'join',code,sync:2,name:'R-'+i}))
+      ws.onopen=()=>ws.send(JSON.stringify({type:'join',mode:'join',code,sync:3,name:'R-'+i}))
       return ws
     })
     const timer=setInterval(()=>{

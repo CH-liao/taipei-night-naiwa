@@ -80,7 +80,7 @@ async function fixture(t,syncHz,pressure){
   })
   const connect=async(sync,code,resume)=>{
     const ws=new WebSocket('ws://127.0.0.1:'+server.address().port+'/play')
-    const peer={ws,seen:[],hits:[],state:{},frames:[],full:0,compact:0}
+    const peer={ws,seen:[],hits:[],state:{},frames:[],full:0,compact:0,kits:0}
     peers.push(peer)
     ws.on('message',(data,binary)=>{
       assert.equal(binary,false,'all browser messages are UTF-8 text frames')
@@ -89,6 +89,7 @@ async function fixture(t,syncHz,pressure){
       if(m.type!=='frame')return
       if(!m.online)peer.compact++
       if(m.full)peer.full++
+      if(m.players?.some(row=>(Array.isArray(row)?row.at(-1):row)?.kit))peer.kits++
       unpack(m,peer.state)
       const player=peer.state.players.get(peer.id)
       peer.frames.push({tick:m.tick,steps:m.steps,hz:m.syncHz,online:m.online,locked:m.locked,host:m.host,ammo:player.inventory[2].ammo})
@@ -105,6 +106,73 @@ async function fixture(t,syncHz,pressure){
   const socket=peer=>Array.from(wss.clients).find(s=>s.member?.id===peer.id)
   return {connect,socket,peers}
 }
+
+test('v3 ammo debit patches round-trip 24 items, same-tick changes, withdrawals and full refreshes without altering prior snapshots',()=>{
+  const w=new World(),p=w.add('runner','p')
+  const state={},snapshot=structuredClone(w.snapshot()),before=indexFrame(snapshot)
+  unpack(wire({...snapshot,steps:1,full:true}),state)
+  const original=state.players.get(p.id).inventory
+  p.inventory[19].ammo--
+  p.x+=.52
+  p.spin=.74
+  const next=structuredClone(w.snapshot()),current=indexFrame(next)
+  const packet=wire(delta(next,before,1,true,current,true))
+  const v2=wire(delta(next,before,1,true,current,false))
+  assert.ok(JSON.stringify(packet.players).length<JSON.stringify(v2.players).length/4)
+  assert.deepEqual(packet.players[0].at(-1).kit,[19,299,6000])
+  unpack(packet,state)
+  assert.equal(original[19].ammo,300)
+  assert.deepEqual(state.players.get(p.id).inventory,p.inventory)
+  p.inventory[23]=null
+  p.inventory[20]={ammo:0,reserve:0}
+  p.inventory[15].reserve=944
+  const last=delta(w.snapshot(),current,1,true,null,true)
+  assert.deepEqual(last.players[0].kit,[15,30,944,20,0,0,23,null,null])
+  unpack(wire(last),state)
+  assert.deepEqual(state.players.get(p.id).inventory,p.inventory)
+  unpack(wire({...snapshot,steps:1,full:true}),state)
+  assert.deepEqual(state.players.get(p.id).inventory,original)
+})
+
+test('mixed v1/v2/v3 reload and observe the same weapon selection, heat and holster; v3 regains sparse patches on v2 departure',async t=>{
+  const {connect,socket}=await fixture(t,30)
+  const a=await connect(3),b=await connect(3,a.code),classic=await connect(undefined,a.code)
+  const p=socket(a).room.world.find(a.id)
+  const players=[a,b,classic]
+  const actor=peer=>peer.state.players.get(a.id)
+  const waitAll=ok=>until(()=>players.every(peer=>ok(actor(peer))))
+  assert.deepEqual(players.map(c=>c.sync),[3,3,1])
+  Object.assign(p,{x:0,y:0,z:137,yaw:0})
+  for(const k of [12,16,19])a.ws.send(JSON.stringify({type:'act',action:'equip',value:k}))
+  a.ws.send(JSON.stringify({type:'input',seq:1,yaw:0,pitch:1,fire:true}))
+  await waitAll(v=>v.inventory[19].ammo<300&&v.spin>0&&v.heat>0)
+  a.ws.send(JSON.stringify({type:'input',seq:2,yaw:0,pitch:1}))
+  await waitAll(v=>v.ack===2)
+  for(const peer of players){
+    const v=actor(peer)
+    assert.equal(v.loaded,true)
+    assert.equal(v.weapon,19)
+    assert.deepEqual(v.slots,[0,12,3,4,16,6,19,8])
+    assert.equal(v.holster,12)
+    assert.equal(v.sling,16)
+    assert.equal(v.inventory[19].ammo,p.inventory[19].ammo)
+    assert.equal(peer.kits>0,peer!==classic)
+  }
+  const v2=await connect(2,a.code)
+  players.push(v2)
+  const prev=a.kits
+  p.inventory[20]=null
+  await waitAll(v=>v.inventory[20]===null)
+  assert.equal(a.kits,prev)
+  assert.equal(v2.kits,0)
+  players.pop()
+  v2.ws.close()
+  await until(()=>a.state.players.size===3)
+  p.inventory[20]={ammo:1,reserve:4}
+  await waitAll(v=>v.inventory[20]?.reserve===4)
+  assert.ok(a.kits>prev)
+  assert.equal(classic.kits,0)
+})
 
 for(const hz of [15,20,30])test('mixed '+hz+' Hz and classic peers see each event once across joins, refresh and resume',async t=>{
   const {connect,socket,peers}=await fixture(t,hz)

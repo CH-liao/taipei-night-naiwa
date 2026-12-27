@@ -25,7 +25,7 @@ test('only ammunition and designated throwable packs can replenish a stack', () 
   p.inventory[7]=p.inventory[8]=null
   assert.equal(throwCount(null),0)
   assert.equal(throwCount(p,8),0)
-  assert.deepEqual(weapons.map((_,i)=>i).filter(isThrowable),[7,8])
+  assert.deepEqual(weapons.map((_,i)=>i).filter(isThrowable),[7,8,22,23])
   for(const k of [7,8]){
     for(const bad of [k,''+k,[k],{weapon:k,count:30},9,-1]) w.act('p','buy',bad)
     assert.equal(throwCount(p,k),0)

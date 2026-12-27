@@ -1,13 +1,14 @@
+import {isMelee,isGun} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
 import {resolveKey,keyHint} from './controls.js'
 import {lookControl} from './look.js'
 import {options,save,$,notify,settings,pause,saveState,dialog,store,showMap,showBoard,hud,showDamage} from './hud.js'
-import {confirmHit,logKill,clearCombat} from './hud.js'
+import {previewRounds,confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {unpack} from './sync.js'
 import {trackDrops,missingHint} from './recovery.js'
-import {weaponWheel,throwableSlot} from './wheel.js'
+import {weaponWheel,slotWeapon} from './wheel.js'
 import {guideDelivery,finishDelivery,routeBearing} from './navigation.js'
 import {craftPicker} from './summon-ui.js'
 import {prediction} from './motion.js'
@@ -112,6 +113,7 @@ function showMenu(reason=''){
   $('messages').replaceChildren();$('banner').textContent=''
   combat.clear()
   gun.clear()
+  view.draw=view.reloadCue=view.motor=null
   view.flash=view.gun=null
   clearCombat(true)
   error.textContent=reason;busy(false);resetInput();ambience(null,0,false,0)
@@ -122,6 +124,17 @@ function send(packet){
 let order=0
 function act(action,value){
   if(['equip','reload','drop','enter','dodge','use'].includes(action))gun.wait()
+  if(me&&me.hp&&!me.vehicle&&!panel.open&&!backoff&&ws?.readyState===WebSocket.OPEN){
+    if(action==='equip'&&me.weapon!==value&&me.inventory[value]){
+      view.draw={id:value,start:performance.now()/1000}
+      sound('switch',.59)
+    }
+    if(action==='reload'&&!me.reload&&firearm(me.weapon)&&me.inventory[me.weapon]?.reserve&&
+      me.inventory[me.weapon].ammo<weapons[me.weapon].clip&&!view.reloadCue){
+      view.reloadCue={weapon:me.weapon,seq:(view.sent||0)+1,start:performance.now()/1000}
+      sound('reload')
+    }
+  }
   if(action==='buy'){
     if(backoff||!room?.online||ws?.readyState!==WebSocket.OPEN)return null
     order=Math.max(order,me.order||0)+1
@@ -171,7 +184,7 @@ function start(mode,code){
   error.textContent='正在進入城市…'
   let receipt
   if(!guest)try{receipt=localStorage.getItem('tn-save')}catch{}
-  joining={type:'join',sync:2,mode,name,code,look:options.color<0?undefined:+options.color+8*options.outfit,
+  joining={type:'join',sync:3,mode,name,code,look:options.color<0?undefined:+options.color+8*options.outfit,
     outfit:options.outfit,profile:!guest,receipt:receipt?.length<=1700?receipt:undefined}
   backoff=0;connect(ready)
 }
@@ -204,6 +217,7 @@ function connect(ready){
     }
     if(msg.type==='welcome'){
       gun.clear()
+      view.reloadCue=view.motor=view.draw=null
       view.flash=view.gun=null
       if(joining.resume&&room?.id===msg.id&&room.code===msg.code){
         for(const k of ['pin','beforeDelivery','beforeLoss','alt','atlas','layers'])msg[k]=room[k]
@@ -239,6 +253,9 @@ function connect(ready){
       resetInput()
     }
     if(reset){view.zero=view.swing=null;view.readyAt=0;view.lastPunch=-Infinity}
+    if(!me.hp||spawn||me.vehicle){
+      view.reloadCue=view.motor=view.draw=null
+    }
     if(!me.hp||spawn||me.vehicle||view.gun&&view.gun.weapon!==me.weapon)view.flash=view.gun=null
     view.vehicle=me.vehicle
     view.wasDead=!me.hp
@@ -251,11 +268,15 @@ function connect(ready){
       if(room.starterGrant){
         notify('舊進度補發完成　保留原進度，餘額至少 100 萬，全武器與彈藥已補滿')
         room.starterGrant=false
+      }else if(room.arsenalGrant){
+        notify('已補發 15 款新裝備，原有武器、彈藥與餘額均保留')
+        room.arsenalGrant=false
       }
     }
     view.tick=msg.tick
     view.received=lastFrame=performance.now()
-    if(me.reload&&!view.loading)sound('reload')
+    if(me.reload&&!view.loading&&!view.reloadCue)sound('reload')
+    if(view.reloadCue&&(me.reload||me.ack>=view.reloadCue.seq||me.weapon!==view.reloadCue.weapon||!me.hp))view.reloadCue=null
     view.loading=!!me.reload
     if(me.threat!==view.threat&&me.threat)sound('threat')
     view.threat=me.threat
@@ -270,6 +291,7 @@ function connect(ready){
     // Remove only the automatic route. A manual or mission pin survives boarding.
     const delivery=room.pin?.delivery
     if(delivery&&(me.vehicle===delivery||!state.craft.get(delivery)?.hp))finishDelivery(room)
+    room.reserved=gun.reserved(me.weapon)
     hud(me,state,room)
     room.reconnected=false
     view.pin=room.nav?.pin
@@ -305,6 +327,7 @@ function eventEffect(e){
   }
   const play=(type,level,src=e)=>spatial(type,level,me,view.yaw,src,undefined,e.type==='horn'?e.kind:e.voice)
   if(e.type==='tyre'||e.type==='prop'||e.type==='splash')return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/28))
+  if(['smoke','flame','douse','overheat'].includes(e.type))return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/38))
   if(e.type==='empty')return play('empty',e.id===me.id?.75:max(0,.48-hypot(me.x-e.x,me.z-e.z)/12))
   if(e.type==='motor')return play(e.start?'starter':'stopMotor',max(0,1-hypot(me.x-e.x,me.z-e.z)/26))
   if(e.type==='repair')return play('service',max(0,1-hypot(me.x-e.x,me.z-e.z)/16))
@@ -392,7 +415,7 @@ function eventEffect(e){
     else if(e.type!=='shot')play(ordnanceCue(e),level)
     else{
       const cue=shotCue(e)
-      if(e.weapon<2){
+      if(isMelee(e.weapon)){
         if(e.id===me.id&&view.swing?.strike===e.strike){
           view.swing.confirmed=true
           view.swing.contact=performance.now()/1000
@@ -400,33 +423,38 @@ function eventEffect(e){
         }
         return
       }
-      if(cue)play(cue.sound,level)
+      if(cue)play(cue.sound,e.weapon===12?max(0,1-hypot(me.x-e.x,me.z-e.z)/15):level)
     }
   }
   if((e.type==='buy'||e.type==='delivery')&&e.id===me.id)sound('ui')
 }
 const held=k=>keys.has(k)
-const wheelKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ControlLeft','Space',
-  'ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])
+const wheelKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ControlLeft','Space'])
 function windup(heavy=false){
   const weapon=me.weapon,now=performance.now()
   // Firearms run from the sequenced trigger in input(), not the melee timer.
-  if(weapon>=2&&weapon<=6||!me.hp||me.bail||me.vehicle||me.reload||now<view.readyAt||heavy&&weapon>1)return
-  if(weapon>1&&!me.inventory[weapon]?.ammo||weapon<2&&me.stamina<(heavy?22:8))return
+  if(isGun(weapon)||!me.hp||me.bail||me.vehicle||me.reload||now<view.readyAt||heavy&&!isMelee(weapon))return
+  if(!isMelee(weapon)&&!me.inventory[weapon]?.ammo||isMelee(weapon)&&me.stamina<(heavy?22:8))return
   view.readyAt=now+1000*weapons[weapon].rate*(heavy?1.6:1)
   const combo=now-view.lastPunch<850?(me.combo+1)%3:0
   view.swing={start:now/1000,weapon,heavy,combo}
-  if(weapon<2)sound(shotCue(view.swing).sound)
+  if(isMelee(weapon))sound(shotCue(view.swing).sound)
 }
 function previewGun(now){
   if(!me||!me.hp||leaving||backoff||ws?.readyState!==WebSocket.OPEN||
      wheel.active||picker.held||panel.open||document.hidden||now-lastFrame>500)return
   const local=gun.preview(me,now)
+  if(me.weapon===19&&gun.startSpin()){
+    sound('spool')
+    view.motor=now/1000
+  }
   if(!local)return
   local.yaw=view.yaw+(view.zero?.dx||0);local.pitch=view.pitch+(view.zero?.dy||0);local.aim=view.aim
   view.gun=local
   view.flash=local
-  sound(shotCue(local).sound)
+  spatial(shotCue(local).sound,1,me,view.yaw,me)
+  room.reserved=gun.reserved(me.weapon)
+  previewRounds(me,room.reserved)
 }
 function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
@@ -446,6 +474,7 @@ function input(press=false){
       if(press===true){packet.yaw=view.zero.yaw;packet.pitch=view.zero.pitch}
       packet.zero=[view.zero.dx,view.zero.dy]
     }
+    view.sent=packet.seq
     send(packet)
     gun.command(packet)
     if(packet.fire)previewGun(now)
@@ -473,13 +502,13 @@ function openSettings(){
 for(const b of document.querySelectorAll('.settings'))b.onclick=openSettings
 document.addEventListener('keydown',e=>{
   const code=resolveKey(options.keys,e.code)
-  if(!code)return
+  if(!code){if(e.code==='Tab'&&me&&!panel.open)e.preventDefault();return}
   if(e.defaultPrevented||e.isComposing||document.hidden||!me||e.metaKey)return
   if(panel.open){
     if(!e.repeat&&code==='KeyP'&&$('map')){e.preventDefault();panel.close()}
     return
   }
-  if(code==='Tab'||code==='Space'||code==='AltLeft'||code==='ControlLeft'||code==='Slash'||code.startsWith('Arrow'))e.preventDefault()
+  if(e.code==='Tab'||code==='Tab'||code==='Space'||code==='AltLeft'||code==='ControlLeft'||code==='Slash'||code.startsWith('Arrow'))e.preventDefault()
   if(e.repeat||!me.hp||leaving||backoff)return
   if(picker.held||wheel.active&&!wheelKeys.has(code))return
   if(code==='KeyM'){
@@ -512,7 +541,7 @@ document.addEventListener('keydown',e=>{
   if(code==='KeyZ'){options.shoulder*=-1;save()}
   if(code==='KeyH'&&me.vehicle&&!view.aim)view.rear=true
   if(code==='KeyL'&&state.craft.get(me.vehicle)?.kind==='hoverbike')view.aim=true
-  if(code==='KeyQ'&&me.weapon<2)windup(true)
+  if(code==='KeyQ'&&isMelee(me.weapon))windup(true)
   if(code==='KeyI')copyInvite()
   if(code==='KeyE'){
     const {item,shop,open}=useTarget(me,state)
@@ -538,7 +567,7 @@ document.addEventListener('keydown',e=>{
   if(code==='KeyG')act('drop')
   if(code==='AltLeft')act('dodge')
   if(/^Digit[1-8]$/.test(code)){
-    const k=code==='Digit8'?throwableSlot(me):Number(code.at(-1))-1
+    const k=slotWeapon(me,Number(code.at(-1))-1,room.drops)
     if(!me.inventory[k])notify(keyHint(options.keys,missingHint(k,room.drops)))
     else act('equip',k)
   }
@@ -634,9 +663,10 @@ function predict(dt,t){
   if(picker.held||picker.choosing)picker.frame(me,state,t)
   if(!picker.held&&!panel.open&&!document.hidden&&me.hp){
     if(held('fire'))previewGun(t)
-    if(!wheel.active&&me.weapon<2&&(held('fire')||held('KeyQ')))windup(held('KeyQ'))
+    if(!wheel.active&&isMelee(me.weapon)&&(held('fire')||held('KeyQ')))windup(held('KeyQ'))
     if(view.aim)view.rear=false
-    look.frame(me,v,flight,held,t,dt)
+    if(!wheel.active)look.frame(me,v,flight,held,t,dt)
+    if(!held('fire')||me.weapon!==19||me.overheat||!me.inventory[19]?.ammo||me.reload)view.motor=null
   }
   view.predictedCar=movement.frame(dt,controls(),me,state,t)
   let siren=0

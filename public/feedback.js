@@ -1,11 +1,13 @@
+import {baseOf,isSniper,isGun,isMelee,isLauncher} from './arsenal.js'
 import {weapons} from './rules.js'
 import {strikePeak} from './stance.js'
-import {ground,nearbyWalls} from './map.js'
-const cues=['punch','baton','pistol','smg','shotgun','rifle','scope','throw','throwGrenade']
-const recoil=[0,0,.029,.017,.058,.034,.05,0,0]
+import {ground,nearbyWalls,water,benches} from './map.js'
+const cues=['punch','baton','pistol','smg','shotgun','rifle','scope','throw','throwGrenade',
+  'bat','knife','magnum','suppressed','tac','autoShell','carbine','heavyRifle','rail','semiScope','rotary','rocket','launcher','throw','throwGrenade']
+const recoil=[0,0,.029,.017,.058,.034,.05,0,0,0,0,.052,.019,.022,.048,.026,.046,.074,.043,.014,.062,.042,0,0]
 export function shotCue(e){
   // A melee shot is the contact ray. Its wind-up already played on swing.
-  if(e.first===false||e.type==='shot'&&e.weapon<2&&e.strike)return null
+  if(e.first===false||e.type==='shot'&&isMelee(e.weapon)&&e.strike)return null
   return {sound:e.heavy?'heavy':cues[e.weapon]??'throw',kick:recoil[e.weapon]??0}
 }
 export function ordnanceCue(e){
@@ -14,17 +16,17 @@ export function ordnanceCue(e){
   return e.type
 }
 export function contactPoint(hit){
-  if(hit.point)return {type:'impact',...hit.point,melee:hit.weapon<2,down:hit.hp===0,
+  if(hit.point)return {type:'impact',...hit.point,melee:isMelee(hit.weapon),down:hit.hp===0,
     guarded:hit.guard||!hit.damage,strong:powerHit(hit)}
 }
 export {strikePeak}
 export function powerHit(hit){
-  return hit.weapon<2&&(hit.heavy||hit.counter||hit.combo===2)
+  return isMelee(hit.weapon)&&(hit.heavy||hit.counter||hit.combo===2)
 }
 export function impactCue(hit){
   if(hit.guard||!hit.damage)return 'guard'
   if(powerHit(hit))return 'slam'
-  return hit.weapon===1?'crack':hit.weapon===0?'thud':'hit'
+  return baseOf(hit.weapon)===1?'crack':hit.weapon===0?'thud':'hit'
 }
 const parts={head:'頭部',neck:'頸部',chest:'上胸',belly:'腹部',body:'軀幹',arm:'手臂',thigh:'大腿',shin:'小腿',foot:'腳部',leg:'腿部',eye:'眼部'}
 export const bodyPart=k=>parts[k]||''
@@ -68,7 +70,7 @@ export function confirmation(e){
   return {mark,sound,broken,head,fatal}
 }
 export function damageText(hit){
-  const action=hit.guard?'格擋':hit.counter?'反擊':hit.heavy?'重擊':hit.weapon<2&&hit.combo===2?'三連擊':''
+  const action=hit.guard?'格擋':hit.counter?'反擊':hit.heavy?'重擊':isMelee(hit.weapon)&&hit.combo===2?'三連擊':''
   const region=bodyPart(hit.part)
   const loss=[hit.helmetLoss?'頭盔 −'+hit.helmetLoss:'',hit.vestLoss?'背心 −'+hit.vestLoss:''].filter(Boolean).join('  ')||
     (hit.absorbed?'護甲 −'+hit.absorbed:'')
@@ -82,7 +84,7 @@ export function swingAge(swing,t){
   // a rejected local input still recovers quickly without a server reply.
   const release=swing.strike?.32:.19
   if(swing.contact==null){
-    if(swing.weapon>=2||swing.confirmed)return age
+    if(!isMelee(swing.weapon)||swing.confirmed)return age
     return Math.min(peak,age)+Math.max(0,age-release)
   }
   const past=t-swing.contact
@@ -94,10 +96,10 @@ export const reaction={point:'laugh',laugh:'laugh',cheer:'laugh',tilt:'curious',
 
 // One confirmed impulse per trigger. The reticle stays on the projected bore axis.
 export function recoilMotion(weapon,age,aim){
-  const tau=[0,0,.051,.028,.075,.045,.087,0][weapon]
+  const tau=[0,0,.051,.028,.075,.045,.087,0][baseOf(weapon)]
   if(!tau||age<0||age>.68)return 0
   const t=age/tau
-  return recoil[weapon]*t*Math.exp(1-t)*(aim?(weapon===6?.22:.46):.75)
+  return recoil[weapon]*t*Math.exp(1-t)*(aim?(isSniper(weapon)?.22:.46):.75)
 }
 export function killDetails(e){
   const self=e.by!=null&&e.by===e.id,opponent=!!e.by&&!self
@@ -112,13 +114,18 @@ export function deathNote(e,victim,source){
   return (source||e.source||'離線玩家')+' 擊倒了 '+victim+(reason?' · '+reason:'')+(e.part==='head'?' · 頭部':e.part==='chest'?' · 上胸':'')
 }
 export function surface(e,vehicles,range,craft){
-  if(e.type!=='shot'||e.weapon<2||e.weapon>=7)return
+  if(e.type!=='shot'||!isGun(e.weapon)||isLauncher(e.weapon))return
   if(e.post)return 'metal'
   if(e.targetId)return vehicles.has(e.targetId)||craft?.has(e.targetId)?'metal':undefined
-  if(Math.hypot(e.tx-e.x,e.ty-e.y,e.tz-e.z)<range-.002)return e.ty<.04?'road':'stone'
+  if(Math.hypot(e.tx-e.x,e.ty-e.y,e.tz-e.z)<range-.002){
+    if(water.some(r=>Math.abs(e.ty-r.y)<.03&&Math.abs(e.tx-r.x)<r.w/2&&Math.abs(e.tz-r.z)<r.d/2))return 'water'
+    if(benches.some(b=>Math.abs(e.tx-b.x)<1.01&&Math.abs(e.tz-b.z)<.34&&e.ty<=.86)||
+      nearbyWalls(e.tx,e.tz,.1).some(b=>b.style==='bench'&&Math.abs(e.tx-b.x)<=b.w/2+.01&&Math.abs(e.tz-b.z)<=b.d/2+.01&&Math.abs(e.ty-b.base)<=b.h+.01))return 'wood'
+    return e.ty<.04?'road':'stone'
+  }
 }
 
-export const ejectsShell=e=>e.type==='shot'&&e.weapon>=2&&e.weapon<=6&&e.first!==false
+export const ejectsShell=e=>e.type==='shot'&&isGun(e.weapon)&&!isLauncher(e.weapon)&&e.first!==false
 export function nearMiss(e,listener){
   if(!ejectsShell(e)||e.id===listener.id||e.targetId===listener.id)return
   const x=e.tx-e.x,y=e.ty-e.y,z=e.tz-e.z,length=x*x+y*y+z*z
@@ -136,7 +143,7 @@ export function nearMiss(e,listener){
 export function scarNormal(e,material){
   if(material==='road')return [0,1,0]
   const back=[e.x-e.tx,e.y-e.ty,e.z-e.tz]
-  if(material==='stone'){
+  if(material==='stone'||material==='wood'){
     let gap=.05,face
     for(const b of nearbyWalls(e.tx,e.tz,.1)){
       const q=[e.tx-b.x,e.ty-(b.base+b.h/2),e.tz-b.z]

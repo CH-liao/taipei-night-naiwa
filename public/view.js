@@ -1,3 +1,5 @@
+import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion} from './arsenal.js'
+import {projectileModel} from './weapon-model.js'
 import {selfView} from './self-view.js'
 import {createSectors} from './world-sectors.js'
 import { supplyView } from './supply-view.js'
@@ -131,6 +133,7 @@ export function createView(canvas,options){
   const supplyModels=supplyView(world,soft)
   const guide=previewGuide(),ordnance=throwEffects()
   world.add(guide.group,ordnance.group)
+  const effectParents=new Map([guide.group,ordnance.group].flatMap(group=>group.children.map(m=>[m,group])))
   let primed=null
   const models=new Map(),sparks=[],free=[]
   const projection=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere()
@@ -153,7 +156,8 @@ export function createView(canvas,options){
     // variants. Warm real car paint, glass, rim instances, crew and hands
     // in *both* passes before entering a first-person driving scene.
     // Submit the exact instance buffers and material variants used by the first shot.
-    for(const m of [beams,brass,scar])yield m
+    for(const m of [beams,brass,scar,...effectParents.keys()])yield m
+    for(let k=20;k<=23;k++)yield projectileModel(k)
     yield* supplyModels.batches
     for(const m of [makeCar('sedan'),makeFrog('driver')]){
       cutaway(m,true)
@@ -216,7 +220,7 @@ export function createView(canvas,options){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
     const slot=key==='players'?outfit(a):a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?(a.kind==='bolt'?makeBolt():objectModel(a.weapon??7)):a.role?makeFrog(a.role,a.variant,a.job):person(a))
+      key==='projectiles'?(a.kind==='bolt'?makeBolt():a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?makeFrog(a.role,a.variant,a.job):person(a))
     spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
@@ -242,6 +246,10 @@ export function createView(canvas,options){
   }
   // Two bounded batches service the whole room. Scars on moving panels are
   // stored in chassis space, so they move with the vehicle after the shot.
+  const holePool=Array.from({length:72},()=>({pos:vec(),normal:vec()}))
+  const shellPool=Array.from({length:48},()=>({position:vec(),velocity:vec()}))
+  const blastPool=[]
+  const inverse=new T.Quaternion()
   const holes=[],shells=[],stampFx=new T.Object3D(),up=vec(0,0,1),ink=new T.Color()
   const brass=new T.InstancedMesh(new T.CylinderGeometry(.011,.012,.048,7),new T.MeshStandardMaterial({
     roughness:.34,metalness:.35}),48)
@@ -259,16 +267,18 @@ export function createView(canvas,options){
   function markSurface(e,material){
     if(e.targetId&&!models.get(e.targetId)?.m.parent)return
     const host=e.targetId&&models.get(e.targetId).m
-    const pos=vec(e.tx,e.ty,e.tz),normal=vec(...scarNormal(e,material))
+    const mark=holePool.pop()??holes.shift(),{pos,normal}=mark
+    pos.set(e.tx,e.ty,e.tz);normal.set(...scarNormal(e,material))
     if(host){
       host.worldToLocal(pos)
-      normal.applyQuaternion(host.quaternion.clone().invert())
+      normal.applyQuaternion(inverse.copy(host.quaternion).invert())
     }
-    if(holes.length>=72)holes.shift()
-    holes.push({pos,normal,host,post:e.post,kind:material,life:10,size:e.weapon===6?.086:e.weapon===4?.037:.055})
+    mark.host=host;mark.post=e.post;mark.kind=material;mark.life=10
+    mark.size=isSniper(e.weapon)?.086:baseOf(e.weapon)===4?.037:.055
+    holes.push(mark)
   }
   function eject(e,shooter){
-    const position=vec()
+    const shell=shellPool.pop()??shells.shift(),{position,velocity}=shell
     if(!shooter?.visible||!shooter.userData.eject?.(position)||position.distanceToSquared(e)>5)
       position.copy(e).addScaledVector(bore,.58)
     if(!shooter?.visible&&options.firstPerson){
@@ -276,19 +286,23 @@ export function createView(canvas,options){
       position.z+=.143*sin(Math.atan2(bore.x,bore.z))
       position.y-=.095
     }
-    if(shells.length>=48)shells.shift()
     const angle=Math.atan2(bore.x,bore.z),speed=1.46+.17*(shells.length%4)
-    const velocity=vec(-cos(angle)*speed,1.46+.14*(shells.length%3),sin(angle)*speed).addScaledVector(bore,-.3)
-    shells.push({position,velocity,bounces:0,life:2.4,slug:e.weapon===4})
+    velocity.set(-cos(angle)*speed,1.46+.14*(shells.length%3),sin(angle)*speed).addScaledVector(bore,-.3)
+    shell.life=2.4;shell.bounces=0;shell.rest=false;shell.slug=baseOf(e.weapon)===4
+    shells.push(shell)
   }
   function debris(dt,me,view,state){
     const stamp=stampFx
-    if(!me){shells.length=holes.length=0;localSlot=undefined;reloadLeft=0}
+    if(!me){
+      while(shells.length)shellPool.push(shells.pop())
+      while(holes.length){const h=holes.pop();h.host=null;holePool.push(h)}
+      localSlot=undefined;reloadLeft=0
+    }
     brass.count=scar.count=0
     for(let i=shells.length-1;i>=0;i--){
       const s=shells[i]
       if(shellStep(s,dt))spatial(s.slug?'shell':'brass',.74,me,view.yaw,s.position,view.audioTime)
-      if(s.life<=0){shells.splice(i,1);continue}
+      if(s.life<=0){shellPool.push(s);shells.splice(i,1);continue}
       stamp.position.copy(s.position)
       stamp.rotation.set(s.rest?PI/2:32*s.life,s.velocity.x,s.rest?0:19*s.life)
       stamp.scale.setScalar(s.slug?1.42:1)
@@ -300,7 +314,7 @@ export function createView(canvas,options){
     for(let i=holes.length-1;i>=0;i--){
       const h=holes[i]
       if((h.life-=dt)<=0||h.host&&!h.host.parent||h.post&&state.poles?.has(h.post)){
-        holes.splice(i,1);continue
+        h.host=null;holePool.push(h);holes.splice(i,1);continue
       }
       origin.copy(h.pos)
       bore.copy(h.normal)
@@ -322,6 +336,7 @@ export function createView(canvas,options){
       if(b.visible)b.instanceMatrix.needsUpdate=b.instanceColor.needsUpdate=true
     }
   }
+  const spray=new T.Color(0x87dbff),chip=new T.Color(0xc38a58)
   const flash=new T.Color(0xffbe45),flare=new T.Color(0xfff3bf),shield=new T.Color(0x63dfff)
   const sphere=new T.SphereGeometry(1,10,8),gold=new T.MeshBasicMaterial({color:flash})
   const beam=new T.BoxGeometry(),light=new T.MeshBasicMaterial()
@@ -334,7 +349,8 @@ export function createView(canvas,options){
     world.add(mesh)
     return mesh
   }
-  let beams=batch(128)
+  let beams=batch(256)
+  for(let i=0;i<128;i++)free.push({mesh:new T.Object3D(),v:vec()})
   const end=vec(),muzzle=vec(),bore=vec(),heard=new Map()
   const dust=new T.Color(0xd5c5ab),grit=new T.Color(0x878597)
   let recoilWeapon=0,recoilAge=1
@@ -347,7 +363,7 @@ export function createView(canvas,options){
   }
   let punch=0
   function muzzleBurst(weapon){
-    const size=weapon===4?.19:weapon===3?.09:.13
+    const size=weapon===12?.042:weapon===20?.27:baseOf(weapon)===4?.19:baseOf(weapon)===3?.09:.13
     for(let i=0;i<4;i++){
       const m=streak(muzzle,.045,i?flash:flare).mesh
       m.lookAt(end)
@@ -356,7 +372,7 @@ export function createView(canvas,options){
     }
   }
   function localMuzzle(pos,local,me){
-    if(local.weapon===6&&local.aim)return
+    if(isSniper(local.weapon)&&local.aim)return
     const {yaw,pitch}=local
     bore.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
     end.copy(pos);end.y+=eyeHeight(pos)
@@ -371,7 +387,7 @@ export function createView(canvas,options){
   function effect(e,me,material,previewed=false){
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(e.type==='shot'){
-      if(e.id===me.id&&e.first&&e.weapon>=2&&e.weapon<=6){
+      if(e.id===me.id&&e.first&&isGun(e.weapon)&&!isLauncher(e.weapon)){
         lastRound.set(e.tx,e.ty,e.tz)
         impactUntil=performance.now()+190
       }
@@ -380,12 +396,12 @@ export function createView(canvas,options){
         spatial('whiz',miss.level,me,me.yaw,miss,soundTime)
         lastWhiz=now
       }
-      if(e.weapon<2&&!e.targetId&&e.strike&&dist<8)
+      if(isMelee(e.weapon)&&!e.targetId&&e.strike&&dist<8)
         spatial('miss',1-dist/8,me,me.yaw,e,soundTime)
     }
     if(dist>65&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='glass'){models.get(e.id)?.m.userData.shatter?.(e);return}
-    if(isThrowable(e.weapon)&&(e.type==='bounce'||e.type==='boom')){
+    if((isThrowable(e.weapon)||isLauncher(e.weapon))&&(e.type==='bounce'||e.type==='boom')){
       ordnance.emit(e)
       if(e.type==='boom'&&!options.steady&&dist<8){
         bore.set(me.x-e.x,me.y+1-e.y,me.z-e.z)
@@ -420,9 +436,9 @@ export function createView(canvas,options){
       return
     }
     if(!previewed&&e.type==='shot'&&e.id===me.id&&shotCue(e)?.kick){recoilAge=0;recoilWeapon=e.weapon}
-    if(e.type==='shot'&&(e.weapon<2||isThrowable(e.weapon)))return
+    if(e.type==='shot'&&(isMelee(e.weapon)||isThrowable(e.weapon)))return
     if(e.type==='boom'){
-      const mesh=new T.Mesh(sphere,gold)
+      const mesh=blastPool.pop()??new T.Mesh(sphere,gold)
       mesh.position.copy(e)
       world.add(mesh)
       sparks.push({mesh,life:.3,blast:true})
@@ -430,28 +446,28 @@ export function createView(canvas,options){
       end.set(e.tx,e.ty,e.tz)
       const shooter=models.get(e.id)?.m
       bore.copy(end).sub(e).normalize()
-      if(ejectsShell(e)&&dist<24)eject(e,shooter)
-      if(material)markSurface(e,material)
+      if(!previewed&&ejectsShell(e)&&dist<24)eject(e,shooter)
+      if(material&&material!=='water')markSurface(e,material)
       if(!shooter?.visible||!shooter.userData.barrel?.(muzzle)||muzzle.distanceToSquared(e)>5)
         muzzle.copy(e).addScaledVector(bore,.62)
       // Don't let a long barrel draw a tracer backwards through nearby cover.
       if(end.distanceToSquared(e)<muzzle.distanceToSquared(e))muzzle.copy(e).lerp(end,.35)
-      const {mesh}=streak(muzzle,.048,e.weapon===6?flare:flash)
+      const {mesh}=streak(muzzle,.048,isSniper(e.weapon)?flare:flash)
       mesh.scale.set(.009,.009,mesh.position.distanceTo(end))
       mesh.lookAt(end)
       mesh.position.lerp(end,.5)
-      if(!previewed&&e.first!==false&&!(e.id===me.id&&me.weapon===6&&me.aim)){
+      if(!previewed&&e.first!==false&&!(e.id===me.id&&isSniper(me.weapon)&&me.aim)){
         if(e.id===me.id&&options.firstPerson)confirmedFlash=e
         else muzzleBurst(e.weapon)
       }
       if(material){
-        const metal=material==='metal'
+        const metal=material==='metal',wet=material==='water',wood=material==='wood'
         for(let i=0;i<(e.first===false?2:metal?9:6);i++){
-          const s=streak(end,metal?.15:.23,metal?(i%2?flash:flare):material==='road'?grit:dust)
+          const s=streak(end,metal?.15:.23,metal?(i%2?flash:flare):wet?spray:wood?chip:material==='road'?grit:dust)
           s.moving=true
           s.v.set(Math.cos(i*2.4),.25+abs(sin(i)),sin(i*2.4)).addScaledVector(bore,-.86).multiplyScalar(metal?3.3:1.55)
           s.mesh.lookAt(muzzle.copy(end).add(s.v))
-          s.mesh.scale.setScalar(metal?.013:.045)
+          s.mesh.scale.setScalar(metal?.013:wet?.024:wood?.018:.045)
         }
       }
     }
@@ -464,7 +480,11 @@ export function createView(canvas,options){
     mirror.update(null,false)
     let rear
     if(me){
-      if(me.hp&&localSlot!==undefined&&localSlot!==me.weapon)sound('switch',.59,view.audioTime)
+      if(view.draw&&t-view.draw.start>.85)view.draw=null
+      if(me.hp&&localSlot!==undefined&&localSlot!==me.weapon){
+        if(view.draw?.id!==me.weapon)sound('switch',.59,view.audioTime)
+        view.draw=null
+      }
       if(me.reload>0&&me.weapon===localSlot&&reloadLeft>weapons[me.weapon].reload*.23&&me.reload<=weapons[me.weapon].reload*.23)
         sound('magIn',.78,view.audioTime)
       localSlot=me.weapon
@@ -499,7 +519,7 @@ export function createView(canvas,options){
       const pos=cameraAnchor(cars,me,view,craft)
       const projectiles=track.projectiles(state.projectiles,t,view)
       ordnance.update(dt,projectiles,options.steady)
-      const preview=guide.update(me,state,view,pos,t)
+      let preview
       const ready=me.primed&&me.hp&&!seated&&isThrowable(me.weapon)?me.weapon:null
       if(ready!==primed){
         if(ready!==null)sound('unpin',.86,view.audioTime)
@@ -518,7 +538,15 @@ export function createView(canvas,options){
       let fov=rig.fov
       const localFlash=view.flash&&me.hp&&!seated&&me.weapon===view.flash.weapon&&!view.flash.cancelled?view.flash:null
       view.flash=null
-      if(localFlash){recoilAge=0;recoilWeapon=localFlash.weapon}
+      if(localFlash){
+        recoilAge=0;recoilWeapon=localFlash.weapon
+        if(!isLauncher(localFlash.weapon)){
+          const {yaw:y,pitch:p}=localFlash
+          bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
+          end.copy(pos);end.y+=eyeHeight(me)
+          eject({...localFlash,x:end.x,y:end.y,z:end.z},models.get(me.id)?.m)
+        }
+      }
       recoilAge+=dt
       kick=me.hp&&!seated&&me.weapon===recoilWeapon?recoilMotion(me.weapon,recoilAge,aim):0
       if(!options.steady){
@@ -565,8 +593,9 @@ export function createView(canvas,options){
       if(reticle&&!seated&&me.hp){
         const line=aimSight(camera,rig,players.get(me.id)??me,{players,npcs,vehicles:cars,craft,poles:state.poles})
         const {target:aimed,point,part,cross,blocked}=line
-        if(me.weapon<=6&&(me.weapon>=2||aim))view.zero={weapon:me.weapon,yaw,pitch:view.pitch,dx:line.dx,dy:line.dy}
-        const visible=!preview&&abs(cross.z)<1&&abs(cross.x)<1&&abs(cross.y)<1
+        if(isGun(me.weapon)||isMelee(me.weapon)&&aim)view.zero={weapon:me.weapon,yaw,pitch:view.pitch,dx:line.dx,dy:line.dy}
+        preview=guide.update(me,state,view,pos,t)
+        const visible=(!preview||me.weapon===21)&&abs(cross.z)<1&&abs(cross.x)<1&&abs(cross.y)<1
         reticle.style.visibility=visible?'':'hidden'
         if(visible){
           reticle.style.left=reticle.style.top='50%'
@@ -582,8 +611,8 @@ export function createView(canvas,options){
             strikeDot.style.top=(1-actual.y)*50+'%'
           }
         }
-        const zoom=aim&&me.weapon===6
-        const spread=aim&&me.weapon!==4?0:weapons[me.weapon].spread
+        const zoom=aim&&isSniper(me.weapon)
+        const spread=dispersion(me,me.weapon,aim,baseOf(me.weapon)===4)
         const footprint=spread*canvas.clientHeight/(4*Math.tan(camera.fov*PI/360))
         const radius=Math.round(max(footprint,aim?5+kick*100:9+kick*210))
         if(reticle.dataset.radius!==String(radius)){
@@ -593,9 +622,10 @@ export function createView(canvas,options){
         reticle.classList.toggle('scoped',zoom)
         reticle.classList.toggle('aimed',aim)
         const region=bodyPart(part)?' · '+bodyPart(part):''
-        const caption=(blocked?'槍線受阻　':'')+(aimed?label(aimed)+'  '+aimed.hp+' HP'+(region?'　預估'+region:''):'')
+        const caption=(blocked?'槍線受阻　':'')+(aimed&&me.weapon!==21&&!smokeBetween(projectiles.values(),camera.position,line.end??aimed)?label(aimed)+'  '+aimed.hp+' HP'+(region?'　預估'+region:''):'')
         if(target.textContent!==caption)target.textContent=caption
       }
+      else guide.group.visible=false
       punch*=Math.exp(-21*dt)
       const smooth=1-Math.exp(-19*dt)
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
@@ -605,6 +635,11 @@ export function createView(canvas,options){
         const group=key==='vehicles'?cars:key==='craft'?craft:key==='projectiles'?projectiles:key==='players'?players:key==='npcs'?npcs:state[key]
         for(const a of group.values()){
           if(a.site)continue
+          if(a.kind==='smoke'||a.kind==='flame'){
+            const old=models.get(a.id)
+            if(old)old.m.visible=false
+            continue
+          }
           if(a.role&&heard.get(a.id)!==a.action){
             if(heard.has(a.id)&&reaction[a.action]){
               const d=hypot(a.x-camera.position.x,a.z-camera.position.z)
@@ -652,7 +687,7 @@ export function createView(canvas,options){
               const above=m.position.clone().add(vec(0,a.crouch?1.55:2,0))
               const ray=above.clone().sub(camera.position),len=ray.length()
               above.project(camera)
-              if(abs(above.z)<1&&traceWall(camera.position,ray.normalize())>len){
+              if(abs(above.z)<1&&traceWall(camera.position,ray.normalize())>len&&!smokeBetween(projectiles.values(),camera.position,{x:a.x,y:a.y+1,z:a.z})){
                 hidden=false
                 tag.style.left=(above.x+1)*50+'%';tag.style.top=(1-above.y)*50+'%'
               }
@@ -674,6 +709,14 @@ export function createView(canvas,options){
           if(m.visible||self){
             let pose=a.action&&(elapsed||a.sampleAge!=null)?{...a,
               age:self?a.age+elapsed:a.sampleAge??a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
+            if(key==='players'&&a.reload)pose={...pose,reload:max(0,a.reload-elapsed)}
+            if(self&&!seated&&a.hp&&view.draw&&view.draw.id!==a.weapon)pose={...pose,stowing:max(0,min(1,(t-view.draw.start)/.11))}
+            if(self&&!seated&&view.reloadCue?.weapon===a.weapon&&!a.reload){
+              const remain=weapons[a.weapon].reload-(t-view.reloadCue.start)
+              if(remain>0)pose={...pose,reload:remain,action:'reload'}
+            }
+            if(self&&!seated&&view.motor&&a.weapon===19&&!a.overheat)
+              pose={...pose,spin:max(a.spin||0,min(1,(t-view.motor)/.45))}
             if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,(ride.spin||0)/2.7))}
             if(self&&!seated)pose={...pose,yaw:angle,aim,pitch:view.pitch,crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
             if(self&&!seated&&a.hp&&view.gun&&view.gun.weapon===a.weapon&&!view.gun.cancelled){
@@ -687,21 +730,21 @@ export function createView(canvas,options){
               if(isThrowable(a.weapon)){
                 if(age<.46&&!a.hit&&a.action!=='cancel')pose={...pose,action:'throw',primed:false,age}
                 else view.swing=null
-              }else if(age<(swing.weapon<2?.26:.32)&&(!a.hit||swing.weapon<2)&&!(swing.confirmed&&a.age<.08&&age>.18&&a.action==='shoot')){
+              }else if(age<(isMelee(swing.weapon)?.26:.32)&&(!a.hit||isMelee(swing.weapon))&&!(swing.confirmed&&a.age<.08&&age>.18&&a.action==='shoot')){
                 if(a.action==='shoot')swing.confirmed=true
-                pose={...pose,action:a.weapon>1?'shoot':swing.heavy?'heavy':'punch',age,combo:swing.combo}
+                pose={...pose,action:isGun(a.weapon)?'shoot':swing.heavy?'heavy':'punch',age,combo:swing.combo}
               }else view.swing=null
             }
             const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):-1
-            if(key==='players'&&!a.vehicle&&a.hp&&a.weapon>=2&&a.weapon<=6&&(self||dist<22)){
+            if(key==='players'&&!a.vehicle&&a.hp&&isGun(a.weapon)&&(self||dist<22)){
               const y=pose.yaw,p=pose.pitch||0
               end.copy(m.position);end.y+=eyeHeight(pose)
               bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
               pose={...pose,muzzleGap:traceWall(end,bore,.045)}
             }
             if(self&&rig.firstPerson&&a.hp&&!seated&&!view.photo&&!a.parachute&&!a.swimming){
-              overlay=!(a.weapon===6&&aim&&!a.reload)
-              if(overlay)hands.update({...pose,inventory:me.inventory,reload:max(0,(me.reload||0)-elapsed)},t,dt,camera.aspect,localFlash??confirmedFlash)
+              overlay=!(isSniper(a.weapon)&&aim&&!a.reload)
+              if(overlay)hands.update({...pose,inventory:me.inventory,reload:pose.reload||0},t,dt,camera.aspect,localFlash??confirmedFlash)
             }
             const contact=m.userData.update?.(pose,t,dt,dist,entering,key==='vehicles'&&Number.isFinite(view.tick)?view.tick/30:t)
             if(self&&!seated&&a.hp&&!pose.airborne){
@@ -726,7 +769,7 @@ export function createView(canvas,options){
     for(let i=sparks.length-1;i>=0;i--){
       const s=sparks[i]
       if(!me||!s.fresh&&(s.life-=dt)<0){
-        if(s.blast)world.remove(s.mesh)
+        if(s.blast){world.remove(s.mesh);if(blastPool.length<20)blastPool.push(s.mesh)}
         else free.push(s)
         sparks.splice(i,1)
         continue
@@ -793,7 +836,8 @@ export function createView(canvas,options){
     for(const upload of uploads){
       if(upload.isInstancedMesh){
         upload.position.set(0,0,0);upload.visible=false;upload.count=0
-        world.add(upload)
+        const host=effectParents.get(upload)??world
+        host.add(upload)
         continue
       }
       menu.remove(upload)

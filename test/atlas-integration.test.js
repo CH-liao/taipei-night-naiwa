@@ -66,8 +66,8 @@ test('a non-pickable pistol cannot block shelf sales and a basement cannot acces
   const f=useTarget(p,snapshot(w))
   assert.ok(!f.shelf&&!f.open&&!w.atShop(p,shop,true))
 })
-test('a weapon outranks a nearby ammo site, then ammo is granted only once',()=>{
-  const w=new World(),p=w.add('p','訪客'),q=supplyPoints.find(q=>q.type==='ammo'&&q.y===0)
+test('E takes the baton and the separate automatic site refills a holstered pistol just once',()=>{
+  const w=new World(),p=w.add('p','訪客'),q=supplyPoints.find(q=>q.type==='ammo'&&q.y===0&&Math.abs(q.x)>22)
   Object.assign(p,{x:q.x,y:q.y,z:q.z,weapon:2})
   p.inventory[2].reserve=719
   p.inventory[1]=null
@@ -77,9 +77,11 @@ test('a weapon outranks a nearby ammo site, then ammo is granted only once',()=>
   w.act(p.id,'use')
   assert.ok(p.inventory[1])
   assert.equal(w.supplyTimers.size,0)
-  w.act(p.id,'equip',2)
-  assert.equal(useTarget(p,snapshot(w)).item.id,q.id)
+  assert.equal(useTarget(p,snapshot(w)).item,undefined)
   w.act(p.id,'use');w.act(p.id,'use')
+  assert.equal(p.inventory[2].reserve,719)
+  w.step(1/30);w.step(1/30)
+  assert.equal(p.weapon,1)
   assert.equal(w.events.filter(e=>e.type==='supply').length,1)
   assert.equal(p.inventory[2].reserve,720)
   assert.equal(useTarget(p,snapshot(w)).item,undefined)

@@ -1,6 +1,8 @@
 // Offline audit. No renderer, player accounts, sockets or running game required.
 import fs from 'node:fs'
 import { World } from '../sim.js'
+import { isGun, isThrowable, weapons, reserveLimit } from '../public/arsenal.js'
+import { parking } from '../public/world-regions.js'
 import { stepSupplies } from '../supply-system.js'
 import { supplyPoints, validSupplySite } from '../public/supply-points.js'
 import { canReachSupply } from '../public/supply-access.js'
@@ -16,6 +18,11 @@ const failures=[],routes=[]
 function *approaches(q) {
   if(q.tag==='roof'){
     yield [{x:514,z:-96,y:0},{x:514,z:-68,y:0}]
+    return
+  }
+  if(q.tag==='parking'&&q.y<0){
+    const lot=parking.find(v=>v.x===q.access.x)
+    yield [{x:lot.x,y:0,z:lot.z+38},q.access]
     return
   }
   if(q.access)yield [q.access]
@@ -65,16 +72,28 @@ function check(q){
   if(!result)return '步行'
   const {p,metres,steps}=result
   const a=person
-  Object.assign(a,{x:p.x,y:p.y,z:p.z,hp:1,armor:0,helmet:0,weapon:2})
+  Object.assign(a,{x:p.x,y:p.y,z:p.z,hp:1,armor:0,helmet:0,weapon:0})
   a._.lastSupply=null
-  a.inventory[2].reserve=0
-  world.time+=31
+  const expected=[]
+  for(let k=0;k<weapons.length;k++){
+    if(!isThrowable(k)&&!isGun(k))continue
+    a.inventory[k]={ammo:isGun(k)?weapons[k].clip-1:0,reserve:0}
+  }
+  for(const k of q.targets??[])expected.push([k,reserveLimit(k)])
+  world.time+=91
   world.events.length=0
   stepSupplies(world)
-  if(q.field==='ammo')world.act(a.id,'use')
+
   const event=world.events.filter(e=>e.type==='supply')
   if(event.length!==1||event[0].point!==q.id||!world.supplyTimers.has(q.id))return '拾取'
-  routes.push({id:q.id,path,metres:+metres.toFixed(3),steps,gain:event[0].amount})
+  if(world.supplyTimers.get(q.id).nextAt!==world.time+q.seconds)return '刷新時間'
+  if(JSON.stringify(expected)!==JSON.stringify(event[0].gains??[]))return '結算'
+  for(let k=0;k<weapons.length;k++){
+    const slot=a.inventory[k]
+    if(isGun(k)&&slot.ammo!==weapons[k].clip-1)return '彈匣'
+    if((slot.reserve+(isThrowable(k)?slot.ammo:0))!==(q.targets?.includes(k)?reserveLimit(k):0))return '備彈'
+  }
+  routes.push({id:q.id,path,metres:+metres.toFixed(3),steps,gain:event[0].amount,gains:event[0].gains})
 }
 for(const q of supplyPoints){
   const error=check(q)
@@ -96,23 +115,26 @@ for(const r of roads){
     const x=r.x1+(i+.5)/n*(r.x2-r.x1),z=r.z1+(i+.5)/n*(r.z2-r.z1)
     const p={x,y:ground(x,z),z}
     if(!moveBody(p,0,0,.34,1.83))continue
-    let hp=Infinity,armor=Infinity
+    let hp=Infinity,armor=Infinity,ammo=Infinity
     for(const q of supplyPoints){
       const d2=(p.x-q.x)**2+(p.z-q.z)**2+(p.y-q.y)**2
       if(q.field==='hp')hp=Math.min(d2,hp)
       if(q.field==='armor')armor=Math.min(d2,armor)
+      if(q.field==='ammo')ammo=Math.min(d2,ammo)
     }
-    samples.push({hp:Math.sqrt(hp),armor:Math.sqrt(armor)})
+    samples.push({hp:Math.sqrt(hp),armor:Math.sqrt(armor),ammo:Math.sqrt(ammo)})
   }
 }
 const summary={points:supplyPoints.length,byKind:by(supplyPoints,'type'),byDistrict:by(supplyPoints,'region'),
   byLocation:by(supplyPoints,'tag'),passes:routes.length,failures,
+  ammunition:Object.fromEntries(Object.entries(Object.groupBy(supplyPoints.filter(q=>q.field==='ammo'),q=>q.type))
+    .map(([type,sites])=>[type,{seconds:sites[0].seconds,sites:sites.length,byLocation:by(sites,'tag')}])),
   testedWalkMetres:distribution(routes.map(r=>r.metres)),
   nearest3DMetres:{hp:distribution(samples.map(s=>s.hp)),armor:distribution(samples.map(s=>s.armor)),
-    either:distribution(samples.map(s=>Math.min(s.hp,s.armor)))}}
+    ammo:distribution(samples.map(s=>s.ammo)),either:distribution(samples.map(s=>Math.min(s.hp,s.armor)))}}
 console.log(JSON.stringify(summary,null,2))
 if(process.argv.includes('--save')){
-  const folder=process.env.ROUND_O?'evidence/review-o':'evidence/world-expansion'
+  const folder='evidence/review-p'
   fs.mkdirSync(folder,{recursive:true})
   for(const [name,rows] of Object.entries({summary,points:supplyPoints,routes})){
     fs.writeFileSync(folder+'/supply-'+name+'.json',JSON.stringify(rows,null,2)+'\n')

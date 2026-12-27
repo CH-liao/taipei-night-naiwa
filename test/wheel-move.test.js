@@ -51,10 +51,10 @@ async function session(keys={},query=''){
         if(view.flash){flashes.push({weapon:view.flash.weapon,now});view.flash=null}
       }})},
     './hud.js':{$,options:{keys,sensitivity:4,hip:1,vertical:1,horizontal:1},notify:message=>messages.push(message),
-      clearCombat:noop,hud(me,state,room){lobby=room},pause(){panel.open=true},save:noop,
+      clearCombat:noop,previewRounds:noop,hud(me,state,room){lobby=room},pause(){panel.open=true},save:noop,
       showMap(){panel.open=panel.map=true},
       dialog(title,html){content=title+' '+html;panel.open=true}},
-    './sfx.js':{startAudio:noop,sound:hear,spatial:hear,environment:noop,ambience:noop}
+    './sfx.js':{startAudio:noop,sound:hear,spatial:(name,gain,origin,yaw,me)=>hear(name),environment:noop,ambience:noop}
   }
   const storage=[]
   game.runInNewContext({document,window,URL,location:new URL('http://localhost/'+query),WebSocket:Socket,
@@ -243,7 +243,7 @@ test('guest URL opts out of player storage, normal entry still carries the signe
   for(const guest of [true,false]){
     const {packets,storage}=await session({},guest?'?guest=1':'')
     const join=packets.find(p=>p.type==='join')
-    assert.equal(join.sync,2)
+    assert.equal(join.sync,3)
     assert.equal(join.profile,!guest)
     assert.equal(join.receipt,guest?undefined:'receipt')
     assert.equal(storage.length===0,guest)
@@ -277,6 +277,32 @@ test('opening Tab mid-sprint emits no stop, permits a change of direction and re
   assert.equal(tick().x,0)
 })
 
+test('custom wheel and eight shortcut keys use acknowledged categories and accurately select the next model',async()=>{
+  const keys={}
+  remap(keys,'Digit7','KeyJ')
+  remap(keys,'Tab','BracketLeft')
+  const {down,up,change,actions,move,emit,player,wheel}=await session(keys)
+  const slots=[10,12,13,14,16,18,21,23]
+  change({slots})
+  for(const [i,k] of slots.entries()){
+    const code=i===6?'KeyJ':'Digit'+(i+1)
+    down(code);up(code)
+    assert.equal(actions().at(-1).value,k)
+  }
+  assert.equal(actions().length,8)
+  down('BracketLeft')
+  assert.ok(!wheel.hidden)
+  move(-100,0)
+  assert.equal(emit('wheel',{deltaY:100}),false)
+  assert.equal(actions().length,8)
+  up('BracketLeft')
+  assert.deepEqual(actions().at(-1),{type:'act',action:'equip',value:19})
+  player.inventory[21]=null
+  change({inventory:player.inventory})
+  down('KeyJ');up('KeyJ')
+  assert.equal(actions().at(-1).value,19)
+})
+
 test('wheel honors remapped movement keys, including a held crouch, jump and release while running',async()=>{
   const keys={}
   for(const [action,key] of [['KeyW','KeyR'],['ControlLeft','KeyF'],['Space','KeyJ'],['ShiftLeft','KeyU']])
@@ -298,14 +324,14 @@ test('wheel honors remapped movement keys, including a held crouch, jump and rel
   assert.deepEqual(actions(),[])
 })
 
-test('directional look keys remain usable while running with Tab, and stop on release',async()=>{
+test('directional look keys cannot rotate the camera when running with the wheel',async()=>{
   const {down,up,tick}=await session()
   down('KeyW');down('Tab')
   const before=tick()
   down('ArrowRight');down('ArrowUp')
   const turned=tick()
-  assert.ok(turned.yaw<before.yaw&&turned.pitch>before.pitch)
-  assert.ok(turned.x<0&&turned.z>.9)
+  assert.deepEqual([turned.yaw,turned.pitch],[before.yaw,before.pitch])
+  assert.equal(turned.z,1)
   up('ArrowRight');up('ArrowUp')
   const steady=tick()
   assert.deepEqual([steady.yaw,steady.pitch],[turned.yaw,turned.pitch])
@@ -328,7 +354,7 @@ for(const locked of [false,true])test('mouse selects only, repeated Tab never du
   assert.equal(up('Tab'),false)
   up('Tab');tick();release(0);release(2);tick()
   assert.ok(wheel.hidden)
-  assert.deepEqual(actions(),[{type:'act',action:'equip',value:2}])
+  assert.deepEqual(actions(),[{type:'act',action:'equip',value:3}])
   for(const input of packets.slice(start).filter(p=>p.type==='input')){
     assert.equal(input.z,1)
     assert.ok(!input.fire&&!input.aim&&!input.heavy)
@@ -402,7 +428,7 @@ test('wheel release while changing weapons waits for equip, and a stalled connec
   const {down,up,change,move,packets,acquire,press,tick,audio,flashes}=await session()
   change({weapon:2})
   acquire(true)
-  down('Tab');move(90,90);up('Tab')
+  down('Tab');move(90,0);up('Tab')
   const afterEquip=packets.at(-1).seq
   press(0);tick()
   assert.equal(flashes.length,0)
@@ -457,5 +483,5 @@ for(const reason of ['Escape','blur','hidden','death','vehicle','unlock'])test('
   up('KeyW');up('ShiftLeft')
   down('KeyW');assert.equal(tick().z,1)
   down('Tab');move(90,0);up('Tab')
-  assert.deepEqual(actions(),[{type:'act',action:'equip',value:2}])
+  assert.deepEqual(actions(),[{type:'act',action:'equip',value:3}])
 })

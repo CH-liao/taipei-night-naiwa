@@ -135,7 +135,7 @@ async function run(label) {
       } catch(error) {fault??=error}
     })
     await once(ws,'open')
-    u.send({type:'join',mode:code?'join':'create',code,sync:2,name:'車隊'+i,profile:false})
+    u.send({type:'join',mode:code?'join':'create',code,sync:3,name:'車隊'+i,profile:false})
     await until('private room '+i,()=>u.state.players?.has(u.id))
     return u
   }

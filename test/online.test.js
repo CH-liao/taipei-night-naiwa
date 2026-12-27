@@ -8,6 +8,7 @@ import { accounts } from '../profiles.js'
 import { throwCount } from '../public/rules.js'
 import { multiplayer } from '../network.js'
 import { unpack, stepSeconds, broadcastHz } from '../public/sync.js'
+import {starterKit} from '../tools/starter.js'
 const legacy=process.env.ROOM_PROTOCOL==='legacy'
 
 async function waitFor(label, check, ms = 6000) {
@@ -52,7 +53,7 @@ async function setup(t,personal=false) {
       const c = { ws, state: {}, hits: [], kills: [], shots: [], pings: [], bytes: 0 }
       clients.push(c)
       c.send = packet => ws.send(JSON.stringify(packet))
-      ws.on('open', () => c.send({ type: 'join', sync:legacy?undefined:2, mode: code ? 'join' : 'create', name, code, resume:resume??undefined, profile:!!cookie, receipt, money:999999 }))
+      ws.on('open', () => c.send({ type: 'join', sync:legacy?undefined:3, mode: code ? 'join' : 'create', name, code, resume:resume??undefined, profile:!!cookie, receipt, money:999999 }))
       ws.on('error', e => { c.error = e.message })
       ws.on('message', raw => {
         const m = JSON.parse(raw)
@@ -227,8 +228,7 @@ test('WS · full starter magazines, chest and head kills, protected PvP and head
     for(const c of peers){
       const p=player(c)
       assert.equal(p.money,1_000_000)
-      assert.deepEqual(p.inventory.map(s=>[s.ammo,s.reserve]),
-        [[0,0],[0,0],[12,720],[30,1800],[6,360],[25,1500],[5,300],[1,29],[1,29]])
+      assert.deepEqual(p.inventory.map(s=>[s.ammo,s.reserve]),starterKit)
     }
     const fire=(yaw,pitch)=>{
       const input={type:'input',aim:true,yaw,pitch}

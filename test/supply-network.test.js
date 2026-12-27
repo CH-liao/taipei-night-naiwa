@@ -16,7 +16,7 @@ async function waitFor(check,ms=5000){
   }
 }
 
-test('Loopback guests compete for a medkit, resync and rejoin on both protocol versions',async t=>{
+test('Loopback guests compete for a medkit and a military box, resync and rejoin on protocols 1 to 3',async t=>{
   const server=createServer(),wss=multiplayer(server,null),clients=[]
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
@@ -89,4 +89,39 @@ test('Loopback guests compete for a medkit, resync and rejoin on both protocol v
   assert.deepEqual(back.awards[0],other.awards[1])
   assert.equal(back.awards[0].id,other.id)
   assert.equal(back.state.players.get(other.id).hp,85)
+
+  // Repeat on a full-resupply site. A v3 compact kit delta, a legacy
+  // client and a fresh join must agree without replaying the claim.
+  const third=await connect(3,a.code)
+  const crate=supplyPoints.find(s=>s.type==='military'&&s.y===0)
+  for(const [c,side] of [[back,-1],[third,1]]){
+    const actor=world.players.get(c.id)
+    Object.assign(actor,{x:crate.x+side*.53,y:crate.y,z:crate.z,weapon:0})
+    actor.inventory[3]={ammo:23,reserve:1770}
+    actor.inventory[20]={ammo:0,reserve:7}
+  }
+  const peers=[other,back,third]
+  await waitFor(()=>peers.every(c=>c.state.supplyTimers.has(crate.id)))
+  const claims=peers.map(c=>c.awards.filter(e=>e.point===crate.id))
+  assert.ok(claims.every(events=>events.length===1))
+  const event=claims[0][0]
+  assert.deepEqual(event.gains,[[3,30],[20,5]])
+  assert.equal(event.amount,35)
+  assert.deepEqual(claims,[[event],[event],[event]])
+  const won=event.id===third.id?third:back,lost=won===back?third:back
+  function verify(c){
+    const players=c.state.players
+    assert.deepEqual(players.get(won.id).inventory[3],{ammo:23,reserve:1800})
+    assert.deepEqual(players.get(won.id).inventory[20],{ammo:0,reserve:12})
+    assert.deepEqual(players.get(lost.id).inventory[3],{ammo:23,reserve:1770})
+    assert.equal(players.get(lost.id).weapon,0)
+    assert.deepEqual(c.state.supplyTimers.get(crate.id),other.state.supplyTimers.get(crate.id))
+  }
+  for(const c of peers)verify(c)
+  won.ws.close()
+  await waitFor(()=>!world.players.has(won.id))
+  const resumed=await connect(3,a.code,won.resume)
+  verify(resumed)
+  assert.equal(resumed.awards.length,0)
+  assert.equal(other.awards.filter(e=>e.point===crate.id).length,1)
 })

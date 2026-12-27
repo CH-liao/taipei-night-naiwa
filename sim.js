@@ -1,7 +1,7 @@
 import {cityLife} from './world-life.js'
 import {regionSpawns} from './public/world-regions.js'
-import { originalAmmo } from './public/supply-points.js'
-import { stepSupplies, takeAmmo } from './supply-system.js'
+import {groups,categoryOf,isMelee,isGun,isLauncher,defaultSlots,spool,smokeBetween,dispersion} from './public/arsenal.js'
+import { stepSupplies, markSpawnSupply } from './supply-system.js'
 import {callCraft,stepSummons} from './summon-system.js'
 import {submerged} from './public/world-regions.js'
 import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches, nearbyPoles, deliveries, docks, airBounds } from './public/map.js'
@@ -55,7 +55,7 @@ const eyes = (a, height) => ({ x: a.x, y: a.y + height, z: a.z })
 const direction = (yaw, pitch) => ({ x: sin(yaw) * cos(pitch), z: cos(yaw) * cos(pitch), y: sin(pitch) })
 const along = (o, d, t) => ({ x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t })
 const stack = n => ({ ammo: n ? 1 : 0, reserve: max(0, n - 1) })
-const stock = w => isThrowable(w) ? stack(weapons[w].pack) : { ammo: weapons[w].clip, reserve: weapons[w].clip * 2 }
+const stock = w => isThrowable(w) ? stack(weapons[w].pack) : { ammo: weapons[w].clip, reserve: min(ammoCapacity(weapons[w]), weapons[w].clip * 2) }
 const starterInventory = () => weapons.map(w => w.throwable ? stack(ammoCapacity(w)) :
   { ammo: w.clip, reserve: ammoCapacity(w) })
 
@@ -64,6 +64,21 @@ const starterInventory = () => weapons.map(w => w.throwable ? stack(ammoCapacity
 function bindGuestStock(p, weapon, count = 1) {
   const issued = p._.issued
   if (issued) issued[weapon] = isThrowable(weapon) ? issued[weapon] + count : 1
+}
+
+function selectArms(p,k) {
+  const old=p.weapon
+  if (isGun(old) && p.inventory[old]) {
+    if (categoryOf(old)===1) p.holster=old
+    else p.sling=old
+  }
+  if (k===p.sling || !p.inventory[p.sling]) p.sling=null
+  if (k===p.holster || !p.inventory[p.holster]) p.holster=null
+  p.slots[categoryOf(k)]=k
+  p.weapon=k
+  p.loaded=!!p.inventory[k].ammo
+  p.spin=0
+  p.reload=0
 }
 
 function cancelThrow(p, animate = false) {
@@ -249,7 +264,6 @@ export class World {
     this.regionalLife=cityLife(this,npc,car,atPath)
     this.seed = [
       { x: spawn.x, z: spawn.z + .5, weapon: 2 }, { x: 20, z: -9, weapon: 1 },
-      ...originalAmmo.map(({id,x,z})=>({x,z,supply:'ammo',site:id})),
       { x: 26, z: -9, weapon: 8 },
       ...walks.slice(1,20).flatMap((path, i) => {
         if(i%2)return []
@@ -277,6 +291,7 @@ export class World {
     const p = actor(id, pos ?? spawn)
     Object.assign(p, {
       name, armor: 0, helmet:0, death:null, stamina: 100, money: 1_000_000, wanted: 0, weapon: 0, inventory: starterInventory(),
+      slots:defaultSlots.slice(),loaded:false,spin:0,heat:0,overheat:false,holster:null,sling:null,
       protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0,
       airborne: false, vy: 0, garage: [], mods: {}, primed: false, charge: 0,
       waitingSpawn: false, swimming: false, parachute: false, rescue: 0,
@@ -284,6 +299,7 @@ export class World {
     })
     Object.assign(p._, { input: {}, last: 0, dodge: 0, counter: 0, lock: 0, stun: 0, heat: 0, rounds: [] })
     if (!pos) this.waitForSpace(p)
+    else markSpawnSupply(p)
     this.players.set(id, p)
     return p
   }
@@ -340,6 +356,7 @@ export class World {
     // Relative timers were frozen while absent. Keep the same age for recorded shots.
     for (const r of p._.rounds) r.time += this.time - p._.offlineSince
     delete p._.offlineSince
+    markSpawnSupply(p)
     this.players.set(p.id, p)
     this.actors?.push(p)
     return p
@@ -354,7 +371,7 @@ export class World {
     for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake']) i[key] = raw[key] === true
     // Accept only the direction of a shot. No client-supplied origin, hit
     // point or target. Keep the press bearing even if released in one tick.
-    if((i.fire||raw.heavy===true)&&!p.vehicle&&p.weapon<=6&&(p.weapon>=2||i.aim)&&Array.isArray(raw.zero)&&raw.zero.length===2){
+    if((i.fire||raw.heavy===true)&&!p.vehicle&&(isGun(p.weapon)||isMelee(p.weapon)&&i.aim)&&Array.isArray(raw.zero)&&raw.zero.length===2){
       const [x,y]=raw.zero
       if(Number.isFinite(x)&&Number.isFinite(y)&&abs(x)<=PI&&abs(y)<.6){
         const pitch=clamp(p.pitch+y,-PI/2,PI/2)
@@ -532,8 +549,7 @@ export class World {
           cancelThrow(p)
           p._.press = null
           p._.swing = null
-          p.weapon = value
-          p.reload = 0
+          selectArms(p,value)
         }
         break
       case 'reload': {
@@ -544,10 +560,7 @@ export class World {
       }
       case 'use': {
         const item = nearestPickup(p, this.items)
-        if (!item) {
-          if(this.shops.some(s=>!s.robber&&this.atShop(p,s,true)))return
-          return takeAmmo(this,p)
-        }
+        if (!item) return
         if (item.supply) {
           if (!this.supply(p, item.supply)) return
         } else if (isThrowable(item.weapon)) {
@@ -693,8 +706,7 @@ export class World {
     p.inventory[w] = isThrowable(w)
       ? stack(min(weapons[w].max, throwCount(p,w) + ammo.ammo + ammo.reserve))
       : ammo
-    p.weapon = w
-    p.reload = 0
+    selectArms(p,w)
   }
 
   dropSpot(p) {
@@ -747,8 +759,11 @@ export class World {
       this.items.push(item)
     }
     if (p._.issued) p._.issued[p.weapon]=0
+    const lastMelee=p.slots[0],lost=categoryOf(p.weapon)
     p.inventory[p.weapon] = null
-    p.weapon = p.reload = 0
+    selectArms(p,0)
+    if(lost!==0)p.slots[0]=lastMelee
+    p.slots[lost]=groups[lost].find(k=>p.inventory[k]&&(!isThrowable(k)||throwCount(p,k)))??defaultSlots[lost]
   }
 
   supply(p, key) {
@@ -1107,7 +1122,7 @@ export class World {
     const range = hypot(dx,dy,dz)
     if (range < .01) return true
     const ray = { x:dx/range, y:dy/range, z:dz/range }
-    if (traceWall(o,ray) < range) return false
+    if (traceWall(o,ray) < range||smokeBetween(this.projectiles,o,eyes(source,height))) return false
     for (const v of this.vehicles) {
       if (v.id === n.vehicle || v.id === source.vehicle || v.id === source.id) continue
       if (v.x < min(o.x,source.x)-3 || v.x > max(o.x,source.x)+3 ||
@@ -1120,7 +1135,7 @@ export class World {
   // Keep perception separate from damage. A distant shout behind a wall is
   // different from seeing a fight or hearing a gunfire burst at close range.
   witnesses(source, kind) {
-    const blast = kind === 'blast', quiet = !blast && (source.weapon < 2 || isThrowable(source.weapon))
+    const blast = kind === 'blast', quiet = !blast && (isMelee(source.weapon) || weapons[source.weapon]?.silent || isThrowable(source.weapon))
     const reach = blast ? 28 : quiet ? 6 : 20
     for (const n of this.npcs) {
       if (!n.hp || cop(n) || n === source || n.hit || abs(n.x-source.x) > reach || abs(n.z-source.z) > reach) continue
@@ -1159,9 +1174,9 @@ export class World {
 
   hurt(a, damage, by, impact, contact, zones) {
     if (a._.offlineSince !== undefined) return
-    const melee = contact?.weapon < 2
+    const melee = isMelee(contact?.weapon)
     if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
-    const guard = melee && a.aim && a.weapon < 2 && !a._.swing && !a.bail && !a._.stun &&
+    const guard = melee && a.aim && isMelee(a.weapon) && !a._.swing && !a.bail && !a._.stun &&
       a.stamina >= 10 && cos(impact - a.yaw) < -.3
     if (guard) {
       damage *= .18
@@ -1169,7 +1184,7 @@ export class World {
       a.stamina -= 10
     }
     const part=contact?.part
-    const direct=!a.role && contact?.weapon<7
+    const direct=!a.role && (melee||isGun(contact?.weapon))
     const protection=direct ? mitigate(a,damage,
       zones?.head??(part==='head'?damage:0),zones?.torso??(torso(part)?damage:0)) : null
     const {absorbed=0,helmetLoss=0,vestLoss=0}=protection??{}
@@ -1295,9 +1310,9 @@ export class World {
 
   shot(a, weapon, origin, end, target, first = true, heavy = false, projectile, swing, post, part, trigger) {
     this.events.push({ type: 'shot', id: a.id, weapon, first, heavy, targetId: target?.id, projectile, post, part,
-      ...(weapon>=2&&weapon<=6&&{seq:++this.eventSeq,trigger:first?trigger:undefined}),
+      ...(isGun(weapon)&&{seq:++this.eventSeq,trigger:first?trigger:undefined}),
       ...origin, tx: end.x, ty: end.y, tz: end.z, ...(swing && { strike: swing.strike, combo: swing.combo }) })
-    if (isThrowable(weapon)) return
+    if (isThrowable(weapon)||isLauncher(weapon)) return
     for (const { car, pane, angle, x, y, z, dx, dy, dz } of traceGlass(origin, end, this.vehicles, this.craft)) {
       car.broken |= 1 << pane
       this.events.push({ type: 'glass', id: car.id, pane, angle: angle || undefined, x, y, z, dx, dy, dz })
@@ -1310,7 +1325,7 @@ export class World {
     if (!target.role&&!target.seats) return pvpDamage(k,part,metres)
     const base=weapons[k].damage
     if (target.role && (part==='head' || part==='chest')) return max(target.hp,base)
-    if (k>=2 && (part==='leg' || part==='arm')) return base*.8
+    if (isGun(k) && (part==='leg' || part==='arm')) return base*.8
     return base
   }
 
@@ -1318,7 +1333,7 @@ export class World {
     if(!p.hp||p.vehicle||p.bail||p._.offlineSince!==undefined)return
     const k = p.weapon, w = weapons[k], mag = p.inventory[k]
     if(!w||!mag)return
-    const melee = k < 2
+    const melee = isMelee(k)
     // A queued melee press can outlive the equipped weapon.
     if (!melee && !i.fire) return
     if (p.reload || p._.dodge || p._.cooldown || p._.stun) return
@@ -1331,12 +1346,20 @@ export class World {
       return this.act(p.id, 'reload')
     }
     p._.empty = null
+    if(k===19&&(p.spin<1||p.overheat))return
     const heavy = melee && i.heavy
     const cost = melee ? heavy ? 22 : 8 : 0
     if (p.stamina < cost) return
     p.stamina -= cost
     p.protect = 0
-    p._.cooldown = w.rate * (heavy ? 1.6 : 1)
+    p._.cooldown = w.rate * (heavy ? 1.6 : 1)+(k===19?p._.carry||0:0)
+    if(k===19){
+      p.heat=min(1,p.heat+1/90)
+      if(p.heat>=1-1e-8){
+        p.overheat=true
+        this.events.push({type:'overheat',id:p.id,...eyes(p,1.25)})
+      }
+    }
     if (!melee) p._.recent = 4
     action(p, melee ? heavy ? 'heavy' : 'punch' : w.throwable ? 'throw' : 'shoot', true)
     const origin = eyes(p, eyeHeight(p))
@@ -1360,8 +1383,21 @@ export class World {
       this.events.push({ type: 'swing', id: p.id, ...origin, ...swing })
       return
     }
+    if(w.launcher){
+      const aim=i.bearing?.weapon===k?i.bearing:p
+      const dir=direction(aim.yaw,aim.pitch)
+      const motion=k===20?{kind:'rocket',weapon:k,by:p.id,...origin,yaw:aim.yaw,
+        vx:dir.x*w.speed,vy:dir.y*w.speed,vz:dir.z*w.speed,fuse:w.fuse}:
+        launchThrow(p,{weapon:k,yaw:aim.yaw,pitch:aim.pitch})
+      this.gunfire(p,false)
+      const g={id:'g'+this.nextId++,...motion,_:{owner:p,dir,round:p._.rounds.at(-1)}}
+      this.projectiles.push(g)
+      this.shot(p,k,origin,along(origin,dir,.7),null,true,false,g.id,undefined,undefined,undefined,i.trigger)
+      if(k===20&&mag.reserve)p.reload=w.reload
+      return
+    }
     const hits = new Map()
-    const count = k === 4 ? 7 : 1
+    const count = k === 4 ? 7 : w.pellets??1
     const rays=this.lag?.prepare(this,p)??this
     const bearing=i.bearing?.weapon===k?i.bearing:p
     // A click and a release can arrive between the same two world steps.
@@ -1369,7 +1405,7 @@ export class World {
     // player has released the aim button or raised the sights since.
     const aimed=bearing===p?p.aim:i.aim
     for (let j = 0; j < count; j++) {
-      const spread = aimed && !j ? 0 : w.spread
+      const spread = dispersion(p,k,aimed,j>0)
       const yaw = bearing.yaw + (Math.random() - .5) * spread, pitch = bearing.pitch + (Math.random() - .5) * spread
       const { target, part, end, post } = rays.trace(p, origin, direction(yaw, pitch), w.range)
       this.shot(p, k, origin, end, target, !j, false, undefined, undefined, post, part, i.trigger)
@@ -1473,34 +1509,66 @@ export class World {
 
   projectileStep(g, dt) {
     if (g.kind === 'bolt') return this.boltStep(g, dt)
-    const material = stepThrow(g, this, dt)
-    const event = { id: g.by, projectile: g.id, weapon: g.weapon, ...eyes(g, 0) }
-    if (material) this.events.push({ type: 'bounce', ...event, material })
-    if (g.fuse > 0) return true
-    const p = g._?.owner ?? this.players.get(g.by)
-    const w = weapons[g.weapon], bodies = this.vehicles.concat(this.craft)
-    this.events.push({ type: 'boom', ...event, radius: w.radius })
-    this.witnesses(g, 'blast')
-    const impulse = w.stun ? .37 : 1
-    this.blastProps(g, w.radius, bodies, impulse)
-    for (const a of [...this.actors, ...bodies]) {
-      if (!a.hp || distance(g, a) > w.radius) continue
-      const d = bearing(g, lockPoint(a))
-      if (d.dist >= w.radius || traceWall(g, d) < d.dist) continue
-      if (bodies.some(v => v !== a && v.id !== a.vehicle && abs(g.x-v.x) < d.dist+6 &&
-          abs(g.z-v.z) < d.dist+6 && traceCar(g, d, v) < d.dist)) continue
-      const dmg = w.damage * min(1, 2*(1-d.dist/w.radius))
-      if (a.seats) this.dent(a, dmg, p, g)
-      else {
-        this.hurt(a, dmg, p, angle(g, a), {blast:g.weapon})
-        if (w.stun && a.hp && !a.protect) a._.stun = max(a._.stun || 0, w.stun)
-      }
-      this.blastPush(g, a, impulse * (1 - d.dist / w.radius))
+    const p=g._?.owner??this.players.get(g.by),w=weapons[g.weapon]
+    let direct,material
+    if(g.kind==='rocket'){
+      const d=g._.dir,step=dt*w.speed
+      const {target,end}=this.trace(p,g,d,step)
+      const impact=target||separation(end,g)<step-1e-6
+      g.fuse=down(g.fuse,dt)
+      if(!impact&&g.fuse){Object.assign(g,end);return true}
+      direct=target
+      Object.assign(g,along(end,d,-.012))
+    }else if(g.kind==='smoke'||g.kind==='flame'){
+      g.fuse=down(g.fuse,dt)
+      if(!g.fuse)return false
+      if(g.kind==='smoke'||this.time<g._.pulse)return true
+    }else{
+      material=stepThrow(g,this,dt)
+      if(material&&g.weapon!==23)this.events.push({type:'bounce',id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),material})
+      if(g.fuse>0)return true
     }
-    return false
+    const fire=g.weapon===23
+    if(g.kind!=='flame'){
+      const type=g.weapon===22?'smoke':fire?material==='water'?'douse':'flame':'boom'
+      this.events.push({type,id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),radius:w.radius})
+      if(type==='douse')return false
+      if(type==='smoke'||fire){
+        Object.assign(g,{kind:type,fuse:fire?5:9,vx:0,vy:0,vz:0,rest:true})
+        if(!fire)return true
+      }
+      this.witnesses(g,'blast')
+    }
+    if(fire)g._.pulse=this.time+.49999
+    const bodies=this.vehicles.concat(this.craft)
+    const impulse = w.stun ? .37 : 1
+    if(!fire)this.blastProps(g,w.radius,bodies,impulse)
+    let hit=false
+    for (const a of [...this.actors, ...bodies]) {
+      if (!a.hp || a!==direct&&distance(g,a)>w.radius) continue
+      const d=bearing(g,lockPoint(a))
+      if(a!==direct){
+        if(d.dist>=w.radius||traceWall(g,d)<d.dist)continue
+        if(bodies.some(v=>v!==a&&v.id!==a.vehicle&&abs(g.x-v.x)<d.dist+6&&
+          abs(g.z-v.z)<d.dist+6&&traceCar(g,d,v)<d.dist))continue
+      }
+      // Direct impact replaces splash for that entity. A wall blocks both fire and blast.
+      const dmg=a===direct?w.damage:(w.blast??w.damage)*min(1,(w.launcher?1.25:2)*(1-d.dist/w.radius))
+      if(a.seats)this.dent(a,dmg,p,g)
+      else{
+        const before=a.hp
+        this.hurt(a,dmg,p,angle(g,a),{blast:g.weapon})
+        if(a!==p&&a.hp<before)hit=true
+        if(w.stun&&a.hp&&!a.protect)a._.stun=max(a._.stun||0,w.stun)
+      }
+      if(!fire)this.blastPush(g,a,impulse*(1-d.dist/w.radius))
+    }
+    if(g._?.round)g._.round.hit=hit
+    return fire
   }
 
   canLock(pilot, a) {
+    if(smokeBetween(this.projectiles,pilot,lockPoint(a)))return false
     const protectedPeer = p => p && (p.jam || (pilot.team && pilot.team === p.team))
     return a.seats ? !a.seats.some(id => protectedPeer(this.players.get(id))) : !protectedPeer(a)
   }
@@ -1748,13 +1816,13 @@ export class World {
     }
     if (m.press || i.fire || i.heavy) this.attack(p, m.press || i)
     // Alert witnesses only after all pellets have been tested against the visible poses.
-    if (m.recent === 4 && p.weapon >= 2) this.witnesses(p)
+    if (m.recent === 4 && !isMelee(p.weapon)) this.witnesses(p)
     m.press = null
     if (p.primed) return action(p, 'prime')
     if (p.action === 'throw' && p.age < .46 || p.action === 'cancel' && p.age < .28) return
     if (['punch', 'heavy', 'shoot', 'exit'].includes(p.action) && p.age < .26) return
     action(p, m.stun || p.hit > .24 ? 'hurt' : m.dodge ? 'dodge' : p.airborne ? 'jump' : p.reload ? 'reload' :
-      p.aim && p.weapon < 2 ? 'block' : p.crouch ? 'crouch' : run ? 'run' : p.speed ? 'walk' : p.aim ? 'aim' : 'idle')
+      p.aim && isMelee(p.weapon) ? 'block' : p.crouch ? 'crouch' : run ? 'run' : p.speed ? 'walk' : p.aim ? 'aim' : 'idle')
   }
 
   moveNpc(n, heading, speed, dt, name) {
@@ -3036,6 +3104,7 @@ export class World {
     for(const other of this.actors??[])other._.taken?.delete(a)
     Object.assign(m, { fear: 0, wait: 0, cooldown: 0, next: pos.next ?? 0, turn: 0 })
     if (a.role) this.resetNpc(a)
+    else markSpawnSupply(a)
     if (pos.car) return this.board(a,pos.car,m.seat)
     action(a, a.role ? 'stand' : 'idle')
   }
@@ -3060,6 +3129,13 @@ export class World {
       if(a._.asleep)continue
       a.age += dt
       a.hit = down(a.hit, dt)
+      if(!a.role){
+        const held=a.weapon===19&&a._.input.fire&&a.hp&&!a.reload&&!a.vehicle&&!a.bail&&
+          a.inventory[19]?.ammo&&!a._.stun&&!a._.dodge&&this.time-a._.last<=.6
+        spool(a,held,dt)
+        // Preserve the remainder only while firing, never bank time while idle.
+        a._.carry=held&&a._.cooldown>0?min(0,a._.cooldown-dt):0
+      }
       a._.cooldown = down(a._.cooldown, dt)
       if (!a.hp) {
         if (a.age<1.6 && !a.waitingSpawn) this.slideDownhill(a,dt)
@@ -3085,7 +3161,7 @@ export class World {
     // of live firing lanes and blasts even after their owner disconnects.
     for (let i = firstEvent; i < this.events.length; i++) {
       const e = this.events[i]
-      if (e.type === 'boom' || e.type === 'burst' || e.type === 'shot' && e.first && e.weapon >= 2 && e.weapon <= 6)
+      if (e.type === 'boom' || e.type === 'burst' || e.type === 'shot' && e.first && isGun(e.weapon))
         this.hazards.push({ time: this.time, e })
     }
     this.threats()
@@ -3096,5 +3172,6 @@ export class World {
     }
     this.items = this.items.filter(i => !i._.expires || i._.expires > this.time)
     stepSupplies(this)
+    for(const p of this.players.values())p.loaded=!!p.inventory[p.weapon]?.ammo
   }
 }

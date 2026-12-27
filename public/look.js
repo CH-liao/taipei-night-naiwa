@@ -1,3 +1,4 @@
+import {isSniper} from './arsenal.js'
 const clamp=p=>Math.max(-1.18,Math.min(.97,p))
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x))
 
@@ -45,7 +46,7 @@ export function lookControl(view,settings){
     stamp=at
     if(size>limit){previousX=previousY=0;return}
     previousX=x;previousY=y
-    const factor=view.aim?.00031*(weapon===6?settings.scope:settings.ads):.00059*settings.hip
+    const factor=view.aim?.00031*(isSniper(weapon)?settings.scope:settings.ads):.00059*settings.hip
     const speed=settings.sensitivity*factor
     turn(-x*speed*settings.horizontal,-y*speed*settings.vertical,now,1)
   }

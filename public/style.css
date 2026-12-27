@@ -351,3 +351,25 @@ dialog:has(#callList){width:min(94vw,548px)}
 @media(max-height:610px){.atlas aside{gap:4px}.atlas .atlasKey{font-size:11px}}
 #pinLabel{font-size:14px;line-height:1.6;margin-top:5px}
 .atlasKey{font-size:13px;line-height:1.55;color:#b5c8de}.atlasKey span{color:var(--mint)}
+#kit .lowAmmo{color:#ffba83;text-shadow:0 1px 5px #58160b}
+/* Eight sectors, with enough space for four variants in the lower strip. */
+#loadout .wheel{width:min(76vmin,578px)}
+#loadout .slot{font-size:2.86cqw;gap:.35cqw;line-height:1.08;text-shadow:none}
+#loadout .slot span{font-weight:700}
+#loadout .slot small{font-variant-numeric:tabular-nums;margin:0;font-size:2.45cqw}
+#loadout .hub{gap:.64cqw;line-height:1.14;text-align:center;text-shadow:none}
+#loadout .hub svg{width:11.8cqw;height:7.6cqw;stroke:currentColor;stroke-width:1.95;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#loadout .hub small{font-size:2.75cqw;letter-spacing:.055em}
+#loadout .hub b{font-size:4.55cqw}
+#loadout .hub strong{font-size:3.2cqw;font-weight:650;font-variant-numeric:tabular-nums}
+#loadout .hub em{font-size:2.45cqw;font-style:normal;color:#bbcadf;margin-block:.46cqw}
+#loadout .hub span{font-size:2.65cqw}
+#loadout .wheel-guide{top:calc(50% + min(38vmin,289px) + .6vh);width:max-content;max-width:96vw;box-sizing:border-box;justify-content:center;flex-wrap:wrap;gap:.3em 1.05em;padding:.42em .92em;font-size:clamp(10px,2.08vmin,14px)}
+#loadout .wheel-guide span{white-space:nowrap}
+#loadout .wheel-guide .current{border-bottom:1px solid}
+#loadout .wheel-guide .absent{color:#95a2b6}
+@media(max-width:620px){
+  #loadout .wheel{width:min(76vh,97vw)}
+  #loadout .wheel-guide{top:calc(50% + min(38vh,48.5vw) + .5vh);gap:.25em .7em}
+  #loadout .wheel-guide strong{flex-basis:100%;text-align:center}
+}

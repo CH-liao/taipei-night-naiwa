@@ -4,6 +4,7 @@ import {World} from '../sim.js'
 import {firstPersonKit,steeringHands} from '../public/first-person.js'
 import {rearMirror} from '../public/mirror.js'
 import {parkClearance,seatPose,vehicleStats,atShelf,useTarget,weapons} from '../public/rules.js'
+import {isMelee,isGun} from '../public/arsenal.js'
 import {frogPose} from '../public/shape.js'
 import {trackDrops,lossNote,missingHint} from '../public/recovery.js'
 import {mapView,mapPoint,zoomMap,nearbyPlayer,navigate} from '../public/navigation.js'
@@ -22,12 +23,12 @@ for(const k of weapons.keys())test('near lens · '+weapons[k].name+' · rig and 
   }
   const base=step(0)
   assert.equal(!!base.tool,k!==0)
-  if(k<2){
+  if(isMelee(k)){
     const z=base.right.hand.position.z
     const x=step(strikePeak(k,false,0),{action:'punch',combo:0})
     assert.ok(x.stance.strike>.98&&x.right.hand.position.z<z-.3)
     assert.ok(step(.7,{aim:true}).stance.guarded)
-  }else if(k<7){
+  }else if(isGun(k)){
     const y=base.clip.position.y
     assert.ok(step(.01,{action:'shoot',flash:{weapon:k}}).flare.visible)
     assert.ok(!step(.12,{muzzleGap:.08,flash:{weapon:k}}).flare.visible)

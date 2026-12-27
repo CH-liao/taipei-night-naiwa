@@ -40,6 +40,28 @@ function encode(a,b,mask,other,key){
   if(other)row.push(other)
   return row
 }
+
+// Version 3 sends only changed inventory slots. A missing weapon is explicit
+// so spending the last throwable cannot silently revive it on the next frame.
+function inventoryDelta(slots,before){
+  let changes
+  for(let k=0;k<slots.length;k++){
+    const slot=slots[k],prior=before[k]
+    if(slot===prior||slot&&prior&&slot.ammo===prior.ammo&&slot.reserve===prior.reserve)continue
+    changes??=[]
+    changes.push(k,slot?.ammo??null,slot?.reserve??null)
+  }
+  return changes
+}
+function assignPatch(a,patch){
+  if(!patch.kit)return Object.assign(a,patch)
+  const {kit,...fields}=patch
+  const inventory=a.inventory.slice()
+  for(let i=0;i<kit.length;i+=3){
+    inventory[kit[i]]=kit[i+1]===null?null:{ammo:kit[i+1],reserve:kit[i+2]}
+  }
+  return Object.assign(a,fields,{inventory})
+}
 function apply(rows,patch,key){
   const [id,flags]=patch
   const a=rows.get(typeof id==='number'?prefix[key]+id:id)
@@ -49,7 +71,7 @@ function apply(rows,patch,key){
     a[k]=k==='stride'||k==='ack'?v:(units(a[k])+v)/1000
     mask&=mask-1
   }
-  if(i<patch.length)Object.assign(a,patch[i])
+  if(i<patch.length)assignPatch(a,patch[i])
 }
 
 export function indexFrame(frame){
@@ -61,7 +83,7 @@ export function indexFrame(frame){
   return current
 }
 
-export function delta(frame,prior,steps=ticksPerPacket,packed=false,current){
+export function delta(frame,prior,steps=ticksPerPacket,packed=false,current,compactKit=false){
   const packet={events:frame.events}
   const interval=steps*stepSeconds
   for(const key of groups){
@@ -80,6 +102,11 @@ export function delta(frame,prior,steps=ticksPerPacket,packed=false,current){
         }
         const v=a[k],old=b[k]
         if(v===old)continue
+        if(compactKit&&k==='inventory'&&Array.isArray(v)&&v.length===old?.length){
+          const changes=inventoryDelta(v,old)
+          if(changes)(other??={}).kit=changes
+          continue
+        }
         if(packed&&bits[k]&&typeof v==='number'&&typeof old==='number'){
           if(k==='ack'||units(v)!==units(old))mask|=bits[k]
           continue
@@ -114,7 +141,7 @@ export function unpack(packet,state){
     for(const a of packet[key]??[]){
       if(Array.isArray(a))apply(state[key],a,key)
       else if(a.removed)state[key].delete(a.id)
-      else state[key].set(a.id,Object.assign(state[key].get(a.id)??{},a))
+      else state[key].set(a.id,assignPatch(state[key].get(a.id)??{},a))
     }
   }
   return state

@@ -1,3 +1,4 @@
+import {isMelee,isGun,isSniper} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3} from 'three'
 import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceDeck,traceScene,vehicleStats} from './rules.js'
@@ -62,7 +63,7 @@ export function followCamera(camera){
     const shoulder=settings?.shoulder===-1?-1:1
     const zoom=setting(settings?.distance,1,.65,1.4)
     const lens=setting(settings?.fov,60,50,85)
-    const scope=!seated&&aim&&me.weapon===6
+    const scope=!seated&&aim&&isSniper(me.weapon)
     const mount=craft?.get(me.vehicle),kind=mount?.kind
     const wide=mount&&kind!=='hoverbike'&&!firstPerson
     const chase=kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving
@@ -184,9 +185,9 @@ export function followCamera(camera){
 
 export function sight(camera,rig,me,state){
   const {origin,dir}=rig
-  const direct=me.weapon<7&&(me.weapon>=2||rig.aim)
+  const direct=isGun(me.weapon)||isMelee(me.weapon)&&rig.aim
   const {target,end,part}=direct?traceScene(me,origin,dir,contactRange(me.weapon),state.vehicles.values(),
-    [...state.players.values(),...state.npcs.values()],state.craft,state.poles):{end:origin.clone().addScaledVector(dir,me.weapon<2?1.7:12)}
+    [...state.players.values(),...state.npcs.values()],state.craft,state.poles):{end:origin.clone().addScaledVector(dir,isMelee(me.weapon)?1.7:12)}
   const point=new Vector3().copy(end).project(camera)
   return {target:target?.seats?undefined:target,point,part,end}
 }
@@ -196,7 +197,7 @@ export function sight(camera,rig,me,state){
 // The second ray starts at the authoritative eye height and can hit cover.
 export function aimSight(camera,rig,me,state){
   const {origin,dir,yaw,pitch}=rig
-  const direct=me.weapon<=6&&(me.weapon>=2||rig.aim)
+  const direct=isGun(me.weapon)||isMelee(me.weapon)&&rig.aim
   const cross=new Vector3(0,0,0)
   let bore=dir,blocked=false
   if(direct){

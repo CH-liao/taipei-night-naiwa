@@ -120,7 +120,7 @@ function client(cases,isBaseline){
   }
   function peer(k){
     const s=new WebSocket('ws://'+location.host+'/play')
-    s.onopen=()=>s.send(JSON.stringify({type:'join',mode:'join',sync:2,name:'同房'+k,profile:false,code:room.code}))
+    s.onopen=()=>s.send(JSON.stringify({type:'join',mode:'join',sync:3,name:'同房'+k,profile:false,code:room.code}))
     sockets.push(s)
   }
   function controlsAt(ms){

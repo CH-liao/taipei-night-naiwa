@@ -1,7 +1,8 @@
 import * as T from 'three'
-import {objectModel,magazine,magazinePose} from './people.js'
+import {objectModel} from './people.js'
 import {vehicleStats,vehiclePose,isThrowable,throwCount} from './rules.js'
-import {upperStance,barrelLengths,drawTime} from './stance.js'
+import {categoryOf} from './arsenal.js'
+import {upperStance,barrelLengths,drawClock,heldClip,supportPoint} from './stance.js'
 import {parts} from './coach.js'
 
 const {smoothstep,lerp,clamp}=T.MathUtils
@@ -37,33 +38,10 @@ function sleeve(){
       stamp(tube,c,0,y,0,r,h,r)
   })
 }
-function detail(k){
-  const len=barrelLengths[k]
-  return solid(({add,stamp})=>{
-    const accent=[0,0,0xd6964b,0x63ccc6,0xb15b35,0xb6c2d5,0xa0b890][k]
-    for(const d of [-1,1]){
-      for(let i=0;i<6;i++)add(knit,d*.043,.104,-.019+i*.013,.006,.069,.006,.15)
-      add(knit,d*.035,.151,.008,.016,.029,.032)
-      add(accent,d*.032,.158,-.009,.008,.008,.005)
-    }
-    add(knit,0,.151,len*.597,.015,.035,.024)
-    add(accent,0,.169,len*.593,.009,.006,.026)
-    // Rear plate, inset extractor, slide chamfers and sight dots.
-    const back=-len*.11
-    add(knit,0,.096,back,.065,.073,.012)
-    add(0x697689,0,.108,back-.007,.045,.02,.005)
-    add(0x212737,0,.108,back-.011,.012,.014,.004)
-    for(const d of [-1,1])add(0xa7acb2,.039*d,.136,len*.25,.006,.008,len*.692)
-    if(k!==2){
-      for(let i=0;i<10;i++)add(leather,0,.15,len*(.08+i*.042),.082,.011,.012)
-      stamp(tube,knit,0,.097,len*.884,.067,.093,.067,PI/2)
-      if(k===6){
-        stamp(tube,0x193d55,0,.193,-.004,.081,.009,.081,PI/2)
-        stamp(tube,edge,0,.26,.156,.057,.061,.057)
-      }
-    }
-  })
-}
+// Highest sight line in local weapon space. This keeps the centre free,
+// including during recoil, without reducing world or viewmodel FOV.
+const sightHeight=[0,0,.173,.173,.173,.173,.274,0,0,0,0,.173,.173,.226,.226,.226,.226,.274,.274,.264,.226,.226]
+
 function arm(parent,d){
   const hand=glove(d),forearm=sleeve(),axis=new T.Vector3()
   parent.add(hand,forearm)
@@ -86,20 +64,19 @@ export function firstPersonKit(){
   key.position.set(-1,3,2)
   scene.add(new T.HemisphereLight(0xf1f5ff,0xc9b3a0,1.74),key)
   const left=arm(scene,-1),right=arm(scene,1)
-  const a=new T.Vector3(),b=new T.Vector3(),hand=new T.Vector3(),rest=new T.Vector3()
+  const a=new T.Vector3(),b=new T.Vector3(),hand=new T.Vector3()
   const tools=new Map()
   const flare=new T.Mesh(new T.OctahedronGeometry(),new T.MeshBasicMaterial({color:0xffde77}))
-  let k,tool,clip,raised=0,drawAt=-1,lit=0
+  const drawState=drawClock()
+  let k,tool,clip,raised=0,lit=0
   function update(s,t,dt,aspect,flash){
     if(camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix()}
     const gun=barrelLengths[s.weapon],toss=isThrowable(s.weapon),age=s.age||0
     if(s.weapon!==k){
-      drawAt=k===undefined?-1:t
       k=s.weapon
       if(tool)scene.remove(tool)
       if(k&&!tools.has(k)){
         const model=objectModel(k,!!gun)
-        if(gun){model.add(detail(k));magazine(model,k)}
         tools.set(k,model)
       }
       tool=tools.get(k)
@@ -108,46 +85,69 @@ export function firstPersonKit(){
       if(gun)tool.add(flare)
       lit=0
     }
-    const mag=gun&&magazinePose(k,s.reload||0),change=mag?.reach||0
+    const mag=gun&&heldClip(s),change=mag?.reach||0
     const stance=upperStance(s,neutral,toss,change)
     const {wind,strike,follow,recoil,guarded,charge,cast,through}=stance
-    const reach=max(.55,min(1,aspect)),low=1-smoothstep(t-drawAt,0,drawTime[k]||.14)
-    const wall=gun?1-smoothstep(s.muzzleGap??10,.23,gun+.57):0
+    const reach=max(.55,min(1,aspect))
+    const low=drawState(s,t)
+    const wall=gun?1-smoothstep(s.muzzleGap??10,.25,gun+.71):0
     raised=lerp(raised,s.aim&&gun&&!s.reload?1:0,1-Math.exp(-dt*23))
+    const phase=(s.gaitPhase??t*1.53)*2*PI
+    const pace=s.airborne?0:smoothstep(s.speed||0,0,3.75)
+    const land=(s.stride?.[7]||0)*.01*(1-smoothstep((s.stride?.[6]??500)*.001,.025,.23))
+    const bob=pace*(1-.75*raised)
+    const lift=bob*.01*sin(phase*2)-.025*land+(s.airborne?.013*clamp((s.vy||0)/6,-1,1):0)
+    const sway=bob*.014*sin(phase)
     a.set(.305*reach,-.46,-.02);b.set(-.31*reach,-.43,-.06)
     if(gun){
-      const r=raised*(1-wall)
-      const grip=tool.position.set((.167-.142*r+.036*change)*reach,-.224+.027*r-.2*low-.03*wall+.025*recoil+.06*change,
-        -(k===2?.526:.505)-.045*r+.078*recoil+.049*wall)
-      tool.rotation.set(-.088-.124*recoil+.94*wall+.83*low-.37*change,
-        PI+.145*(1-r)+.02*r+.26*change,-.37*change-.036*recoil,'YXZ')
-      clip.position.set(mag.x,mag.y,mag.z);clip.rotation.x=mag.tilt
-      right.reach(a,hand.copy(grip).add(rest.set(.03,-.021,.01)),.02)
-      hand.set(.036,-.034,k===2?.041:gun*.48)
-      hand.lerp(rest.copy(clip.position).add(a.set(.041,-.034,0)),change)
-      hand.applyQuaternion(tool.quaternion).add(grip)
+      const r=raised*(1-wall),spin=k===19?s.spin||0:0
+      const run=smoothstep(s.speed||0,4.5,7.5)*(1-r)*(1-change)
+      const fold=max(wall,low)
+      const x=(.177-.158*r+.065*change+.024*fold+(k===19?.048:0))*reach+sway
+      const y=-sightHeight[k]-.085+.024*r-.14*fold-.035*run+.012*recoil+lift+.003*sin(t*2.79)
+      const z=-(categoryOf(k)===1?.523:k===20?.612:.551)-.042*r+.072*recoil+.046*fold-.225*change
+      const grip=tool.position.set(x,y+.003*spin*sin(age*78),z)
+      tool.rotation.set(.023-.079*recoil+.97*fold+.35*run-.103*change+.012*bob*sin(phase*2),
+        PI+.154*(1-r)+.014*r+.18*change+.25*run,-.37*change-.043*recoil-.22*run-.022*bob*sin(phase),'YXZ')
+      tool.userData.animate(s,mag,dt)
+      // A long barrel can rise above its rear sight under recoil. Constrain
+      // the viewmodel only. No camera kick, ray offset or FOV change.
+      const top=k===19?.216:k===20?.175:k===21?.169:.137
+      grip.y=min(grip.y,-top-.019+min(0,sin(tool.rotation.x))*gun)
+      const support=supportPoint(mag)
+      hand.set(-.019,-.015,.002).applyQuaternion(tool.quaternion).add(grip)
+      right.reach(a,hand,.02-.37*change)
+      hand.set(support.x,support.y,support.z).applyQuaternion(tool.quaternion).add(grip)
       left.reach(b,hand,.4+change*.38)
       lit=flash?.weapon===k?.046:max(0,lit-dt)
       flare.visible=lit>0&&wall<.72
-      flare.position.set(0,.096,gun*.935+.058)
-      flare.scale.set(.036,.041,.114).multiplyScalar(min(1,lit*36))
+      tool.userData.tip(flare.position)
+      flare.position.z+=.036
+      const flashSize=k===20?1.8:k===12?.39:k===19?1.26:1
+      flare.scale.set(.036,.041,.114).multiplyScalar(flashSize*min(1,lit*36))
       flare.rotation.z=t*87
     }else{
       const mixed=stance.side===1
       for(const side of [-1,1]){
         const extend=(side===-1)===mixed?strike:0
-        const lift=guarded?.07:0
+        const guard=guarded?.07:0
         const x=.189*reach*(1-extend*.67)
-        hand.set(side*x,-.168+lift+.087*extend-.18*low,-.389-.36*extend+.087*wind)
-        if(side===1&&toss)hand.set((.155+.075*charge-.114*cast)*reach,-.197+.089*charge+.122*cast-.031*through,-.43+.115*charge-.32*cast)
+        hand.set(side*x+sway,-.173+guard+lift+.073*extend-.18*low,-.389-.36*extend+.087*wind)
+        if(side===1&&toss)hand.set((.177+.075*charge-.044*cast)*reach+sway,-.209+.064*charge+.08*cast-.031*through+lift-.18*low,-.43+.115*charge-.32*cast)
         const limb=side===1?right:left
         limb.reach(side===1?a:b,hand,-side*(.37+extend*.66))
       }
       if(tool){
         tool.position.copy(right.hand.position)
         tool.visible=!toss||(!s.inventory||throwCount(s)>0)&&(!stance.released||age>.364)
-        if(toss){tool.position.y+=.061;tool.position.z-=.038;tool.rotation.set(charge,.1,-.35)}
-        else tool.rotation.set(-.99+.83*strike-.36*wind+.54*follow,PI+.17+.55*follow,-.04)
+        if(toss){
+          tool.position.y+=k===23?-.028:k===22?.011:.058
+          tool.position.z-=.038
+          tool.rotation.set(charge*.71,.1,-.35)
+        }else{
+          const swing=k===9?.29:k===10?.082:.17
+          tool.rotation.set(-.99+.79*strike-.36*wind+.54*follow,PI+swing+.55*follow,-.04)
+        }
       }
     }
     return {tool,clip,flare,stance,left,right}

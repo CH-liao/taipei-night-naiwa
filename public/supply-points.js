@@ -1,9 +1,15 @@
 import { bounds, district, ground, nearbyPoles, nearbyWalls, parked, docks, spawns, walks,
   shops, venues, warehouse, marinas, expressRoads, water, deliveries } from './map.js'
-import { supplySites, riverZ, expressY, decor } from './world-regions.js'
+import { supplySites, riverZ, expressY, decor, parking } from './world-regions.js'
+import { groups } from './arsenal.js'
 import { streetProps } from './roadside.js'
 
 export const pickupRadius = 1.5
+// Match ammunition families against owned slots, regardless of the equipped
+// weapon. Heavy rounds and throwable stacks are never interchangeable.
+const ammo=(name,icon,seconds,color,targets)=>Object.freeze({
+  field:'ammo',amount:null,name,icon,seconds,color,targets:Object.freeze(targets.slice())
+})
 export const supplyTypes = Object.freeze({
   patch:   { name:'小型補血包', field:'hp', amount:25, seconds:8, color:'#ff9182', icon:'+' },
   case:    { name:'大型補血包', field:'hp', amount:50, seconds:15, color:'#ff514f', icon:'+' },
@@ -12,7 +18,19 @@ export const supplyTypes = Object.freeze({
   vest:    { name:'防彈背心', field:'armor', amount:50, seconds:15, color:'#4da4ff', icon:'盾' },
   suit:    { name:'完整護甲', field:'armor', amount:100, seconds:30, color:'#707bff', icon:'盾' },
   helmet:  { name:'防彈頭盔', field:'helmet', amount:50, seconds:20, color:'#42edd0', icon:'盔' },
-  ammo:    { name:'彈藥補給', field:'ammo', amount:null, seconds:15, color:'#ffbf48', icon:'彈' }
+  ammo:    ammo('手槍備彈','手',10,'#ffbf48',groups[1]),
+  smg:     ammo('衝鋒槍備彈','衝',15,'#89ec87',groups[2]),
+  shells:  ammo('霰彈槍備彈','霰',15,'#ff785d',groups[3]),
+  rifle:   ammo('步槍備彈','步',15,'#4dd8f6',groups[4]),
+  sniper:  ammo('狙擊槍備彈','狙',25,'#cfa0ff',groups[5]),
+  belt:    ammo('加特林彈鏈','鏈',45,'#ffe16b',[19]),
+  rocket:  ammo('火箭彈','箭',60,'#ff5664',[20]),
+  launcher:ammo('榴彈發射器備彈','榴',45,'#ff913b',[21]),
+  flash:   ammo('震爆球','震',25,'#94aeff',[7]),
+  grenade: ammo('手榴彈','雷',30,'#aad754',[8]),
+  smoke:   ammo('煙霧彈','煙',20,'#c7deee',[22]),
+  fire:    ammo('燃燒瓶','燃',35,'#ff8767',[23]),
+  military:ammo('全武器軍用補給箱','全',90,'#ffdc95',groups.slice(1).flat())
 })
 
 // Server and client derive the same stationary layout. Only active timers
@@ -101,7 +119,7 @@ function add({x,z,y=ground(x,z),tag='street',access,type,region}) {
   type??=tag==='hospital'?'aid':mix[n%mix.length]
   const tiltX=ground(x-.5,z,y)-ground(x+.5,z,y)
   const tiltZ=ground(x,z-.5,y)-ground(x,z+.5,y)
-  const row=Object.freeze({...p,tiltX,tiltZ,...(type==='ammo'?{supply:'ammo'}:{}),id:'s'+n,type,region:region??district(x,z),...supplyTypes[type]})
+  const row=Object.freeze({...p,tiltX,tiltZ,id:'s'+n,type,region:region??district(x,z),...supplyTypes[type]})
   supplyPoints.push(row)
   supplyById.set(row.id,row)
   const k=key(cell(x),cell(z))
@@ -122,7 +140,7 @@ for(const [i,path] of walks.slice(1,20).entries()){
   const k=.37*path.length,a=path[Math.floor(k)],b=path[(Math.floor(k)+1)%path.length],f=k%1
   core(a.x+f*(b.x-a.x),a.z+f*(b.z-a.z),['aid','suit','ammo'][i%3])
 }
-export const originalAmmo=supplyPoints.filter(q=>q.type==='ammo')
+
 core(9.8,-8.4,'patch','shop')
 for(const s of shops){
   if(s.type==='garage')core(24,-68,'helmet','parking')
@@ -162,5 +180,43 @@ for(const z of [-576,-384,-192,0,192,336,528]){
 }
 for(const z of riverZ){
   add({x:-149,y:6,z:z+6.5,tag:'bridge',region:'淡水河濱',access:{x:-149,y:6,z}})
+}
+// Append to the existing 1,317 sites. Keep every existing health/armour
+// approach, ammunition location and id stable. Pair selected street sites
+// with a box along the same clear pedestrian route, off the vehicle lanes.
+const streets=['smg','rifle','shells','grenade','smg','rifle','flash','sniper','shells','smoke','fire']
+const depot=['belt','rocket','launcher','rifle','smg','sniper','belt','launcher','rocket','shells','military']
+let ordinary=0,heavy=0
+for(const q of supplyPoints.slice()){
+  const depotSite=['airport','industry','port'].includes(q.tag)
+  if(!depotSite&&!['park','market','home','station','office','cinema'].includes(q.tag))continue
+  if(!q.access||(!depotSite&&Number(q.id.slice(1))%2))continue
+  const dx=q.access.x-q.x,dz=q.access.z-q.z,d=Math.hypot(dx,dz)
+  if(d<6)continue
+  const type=depotSite?depot[heavy%depot.length]:streets[ordinary%streets.length]
+  // Both possible offsets use the source's verified street entrance.
+  const count=supplyPoints.length
+  for(const side of [-1,1]){
+    add({...q,x:q.x+side*7*dz/d,z:q.z-side*7*dx/d,type})
+    if(supplyPoints.length>count)break
+  }
+  if(supplyPoints.length>count)depotSite?heavy++:ordinary++
+}
+// Offset from the mid-block weapon pickups so both remain accessible.
+for(const x of [-96,-48,0,48,96])for(const z of [-77,-29,19,67]){
+  for(const side of [-1,1]){
+    add({x:x+side*7.9,z,type:streets[ordinary++%streets.length],access:{x,z,y:0}})
+  }
+}
+for(const [i,{x,z}] of parking.entries()){
+  for(const [offset,type] of [[-16,'military'],[-8,i?'rocket':'launcher'],[8,'belt']]){
+    add({x:x+offset,z:z-(offset===-16?9:16),y:-4.2,type,tag:'parking',access:{x,z:z-9,y:-4.2}})
+  }
+}
+// Ground-level bridge caches and ammunition on the high shoulder use
+// different vertical grid checks even where both have identical x/z.
+for(const z of [-576,-384,-192,0,192,336,528]){
+  const y=expressY(z+7.8)
+  add({x:-455,y,z:z+7.8,type:streets[ordinary++%streets.length],tag:'express',access:{x:-448,y,z:z+7.8}})
 }
 Object.freeze(supplyPoints)

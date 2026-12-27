@@ -1,5 +1,6 @@
+import {groups,isMelee,isGun} from './arsenal.js'
 import {bounds,venues,marinas,district,roads,walls,garage,airport,water} from './map.js'
-import {bindings,remap,colors,outfit,handle,keyHint,keyVersion,migrateKeys} from './controls.js'
+import {bindingLabel,bindings,remap,colors,outfit,handle,keyHint,keyVersion,migrateKeys} from './controls.js'
 import {contracts,bonusJob,modPrices,gap,streets,modes} from './contracts.js'
 import {lossNote} from './recovery.js'
 import {navigate,setDestination} from './navigation.js'
@@ -136,7 +137,7 @@ export function showDamage(hit,actor,name,screen,victim){
   const side=$('damage').childElementCount%2?-1:1
   loss.className='loss'+(strong?' power':'')+(shield?' shield':'')
   loss.style.left=Math.min(78,Math.max(22,(x+1)*50+side*6))+'%'
-  loss.style.top=Math.min(76,Math.max(19,(1-y)*50-(hit.weapon<2?14:4)))+'%'
+  loss.style.top=Math.min(76,Math.max(19,(1-y)*50-(isMelee(hit.weapon)?14:4)))+'%'
   $('damage').append(loss)
   replay(loss,options.steady?[{opacity:1,transform:'translateX(-50%)'},{opacity:0,transform:'translateX(-50%)'}]:[{opacity:1,transform:'translate(-50%,0) scale(.7)'},
     {opacity:1,transform:'translate(-50%,-12px) scale(1.16)',offset:.16},
@@ -181,7 +182,7 @@ export function settings(playing,leave,resize,back){
   if(keys?.append){
     function refresh(){
       $('viewKey').textContent=keyHint(options.keys,'Y')
-      for(const b of keys.children)b.textContent=bindings[b.value]+'　'+(options.keys[b.value]||b.value).replace(/^Key/,'')
+      for(const b of keys.children)b.textContent=bindings[b.value]+'　'+bindingLabel(options.keys[b.value]||b.value)
     }
     for(const action of Object.keys(bindings)){
       const b=document.createElement('button')
@@ -190,7 +191,7 @@ export function settings(playing,leave,resize,back){
         refresh()
         b.textContent='按下新鍵…'
         b.onkeydown=e=>{
-          if(e.code==='Escape'||e.code==='Tab')return
+          if(e.code==='Escape')return
           e.preventDefault()
           if(!remap(options.keys,action,e.code)){b.textContent='請改用其他鍵';return}
           save()
@@ -278,13 +279,13 @@ function showroom(me,act){
 export function store(shop,act,me){
   if(shop.type==='garage')return showroom(me,act)
   const food=shop.type==='food'
-  const stock=food?['food','drink','med']:[1,2,3,4,5,6,7,8,'ammo','armor','helmet']
+  const stock=food?['food','drink','med']:[1,2,3,4,5,6,7,8,'ammo','armor','helmet',...groups.flat().filter(k=>k>8)]
   const listing=i=>{
     const v=weapons[i]??supplies[i],ammo=i==='ammo',offer=isThrowable(i)?throwOffer(me,i):ammo?ammoOffer(me):null
     const price=offer?.price??v.price,owned=me.inventory[i],equipped=i===me.weapon
     const info=ammo?offer.cap?weapons[me.weapon].name+' × '+offer.count+' · '+offer.held+'/'+offer.cap:'請先裝備槍械':
       offer?'× '+offer.count+'　持有 '+throwCount(me,i)+' / '+v.max:weapons[i]?
-      (i===4?'每顆 ':'')+pvp[i].join(' / ')+(v.clip?'　彈匣 '+v.clip:'　近戰'):
+      (v.launcher?'爆風 '+v.blast+' · '+v.radius+' m':(v.category===3?'每顆 ':'')+pvp[i].join(' / '))+(v.clip?'　彈匣 '+v.clip:'　近戰'):
       {armor:'背心 '+(me.armor||0)+'/100 · 減傷 25%',helmet:'頭盔 '+(me.helmet||0)+'/50 · 減傷 20%',med:'恢復生命',food:'恢復生命',drink:'補充體力'}[i]
     const disabled=offer?!offer.count:weapons[i]?!!owned:!canSupply(me,i)
     const cost=disabled?(weapons[i]&&!offer?equipped?'已裝備':'已持有':ammo&&!offer.cap?'—':'已滿'):(price>me.money?'不足 ':'')+'＄'+price
@@ -437,6 +438,14 @@ function update(id,value){
   if(el.textContent!==value)el.textContent=value
 }
 let lastKit
+export function previewRounds(me,reserved){
+  const counter=$('kit')?.querySelector?.('b')
+  if(!counter)return
+  const count=Math.max(0,me.inventory[me.weapon].ammo-reserved)
+  counter.textContent=String(count)
+  counter.classList.toggle('lowAmmo',count<=weapons[me.weapon].clip*.2)
+  lastKit=null
+}
 export function hud(me,state,room){
   const special=state.craft.get(me.vehicle),car=special??state.vehicles.get(me.vehicle)
   const {item,shop,open,shelf}=useTarget(me,state)
@@ -470,10 +479,13 @@ export function hud(me,state,room){
     parkClearance(car,state).map((d,i)=>d<2.99?(i?'後':'前')+' '+d.toFixed(1)+' m':'').filter(Boolean).join('　'):''
   const extra=special?car.kind!=='boat'?'<small>　高度 '+Math.round(car.y)+' m</small>':'':
     car?'<br><small>'+tach(car)+' · '+(['關燈','近燈','遠燈'][car.beam??1])+(car.blink?['',' ◀',' ▶',' ◀▶'][car.blink]:'')+'</small>':''
-  const throwing=!car&&isThrowable(me.weapon)
+  const throwing=!car&&isThrowable(me.weapon),w=weapons[me.weapon]
+  const count=Math.max(0,(mag?.ammo||0)-(room.reserved||0))
+  const load=me.reload?'　裝填 '+Math.floor(100*(1-me.reload/w.reload))+'%':''
+  const motor=me.weapon===19?'<br><small>'+(me.overheat?'過熱冷卻':me.spin>=1?'全速':'轉速 '+Math.round((me.spin||0)*100)+'%')+' · 熱量 '+Math.round((me.heat||0)*100)+'%</small>':''
   const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車體 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+extra+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
-    weapons[me.weapon].name+(me.weapon>=2?'<br><b>'+mag.ammo+'</b> / '+mag.reserve:'')+(me.reload?'　裝填中':'')
+    w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+load+motor
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
   const toss=$('toss')
   toss.hidden=!throwing||!me.hp
@@ -507,7 +519,7 @@ export function hud(me,state,room){
   if(item){
     const k=item.weapon,amount=isThrowable(k)?Math.min(item.count,weapons[k].max-throwCount(me,k)):0
     hint='E　拾取 '+(weapons[k]??supplies[item.supply]).name+
-      (amount?' × '+amount:item.supply==='ammo'&&throwing?' · '+weapons[me.weapon].name+' × 1':'')
+      (amount?' × '+amount:'')
   }
   let guidance=me.exitConfirm?'再按 F 跳車 · 高速離車會受傷':'F　下車'
   if(car&&!special&&!me.seat&&!me.exitConfirm){

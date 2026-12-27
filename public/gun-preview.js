@@ -1,10 +1,11 @@
+import {isGun} from './arsenal.js'
 import {weapons} from './rules.js'
 import {stepSeconds} from './sync.js'
 
-export const firearm=k=>k>=2&&k<=6
+export const firearm=isGun
 // The simulation can only discharge on a whole tick. Scheduling by the raw
 // .09 s SMG delay, for instance, would create an extra report every second.
-export const cadence=k=>Math.ceil(weapons[k].rate/stepSeconds-1e-8)*stepSeconds*1000
+export const cadence=k=>k===19?1000/18:Math.ceil(weapons[k].rate/stepSeconds-1e-8)*stepSeconds*1000
 
 // Cosmetic reservations only. Neither inventory nor shot events are synthesized.
 export function gunPreview(){
@@ -23,7 +24,14 @@ export function gunPreview(){
     if(!burst||waitFor||now+.001<next||!p.hp||p.vehicle||p.bail||p.swimming||p.parachute||
       p.reload||p.action==='dodge'||p.action==='hurt'||!firearm(p.weapon))return
     const weapon=p.weapon,slot=p.inventory[weapon]
-    if(!slot?.ammo)return
+    if(!slot?.ammo||p.overheat&&weapon===19){
+      burst.spinAt=undefined;burst.motor=false
+      return
+    }
+    if(weapon===19){
+      burst.spinAt??=now-450*(p.spin||0)
+      if(now-burst.spinAt<450)return
+    }
     let reserved=0
     for(const cue of pending){
       if(cue.weapon===weapon)reserved++
@@ -31,6 +39,7 @@ export function gunPreview(){
       // Do not keep inventing feedback while waiting for acceptance.
       if(cue.burst===burst&&cue.acknowledged)return
     }
+    if(weapon===19&&(p.heat||0)+reserved/90>=1-1e-8)return
     if(reserved>=slot.ammo||pending.length>=8)return
     // Keep cadence through fractional render frames within a burst. A new
     // press or a long frame starts from now instead of firing catch-up shots.
@@ -63,11 +72,12 @@ export function gunPreview(){
   function reconcile(p){
     const ack=p.ack??0
     if(ack>=waitFor)waitFor=0
+    if(burst&&(p.weapon!==19||p.overheat||p.reload)){burst.spinAt=undefined;burst.motor=false}
     for(let i=pending.length-1;i>=0;i--){
       const cue=pending[i]
       if(ack<cue.sequence)continue
       if(ack<cue.burst.end&&p.hp&&!p.vehicle&&!p.reload&&!p.bail&&!p.swimming&&!p.parachute&&
-        p.action!=='dodge'&&p.weapon===cue.weapon&&p.inventory[cue.weapon]?.ammo){
+        p.action!=='dodge'&&!(p.overheat&&cue.weapon===19)&&p.weapon===cue.weapon&&p.inventory[cue.weapon]?.ammo){
         cue.acknowledged=true
         continue
       }
@@ -85,5 +95,12 @@ export function gunPreview(){
     next=waitFor=sequence=0
   }
   // Wait until an input sent after an equip/reload request was processed.
-  return {command,preview,accept,confirm,reconcile,clear,wait(){waitFor=sequence+1}}
+  return {command,preview,accept,confirm,reconcile,clear,
+    reserved:k=>pending.reduce((n,c)=>n+(c.weapon===k),0),
+    startSpin(){
+      if(burst?.spinAt==null||burst.motor)return false
+      burst.motor=true
+      return true
+    },
+    wait(){waitFor=sequence+1}}
 }

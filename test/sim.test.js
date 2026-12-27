@@ -143,7 +143,7 @@ test('commerce checks distance, type, stock and funds. Robbery cancels on discon
   w.act('p', 'buy', 2)
   assert.equal(p.weapon, 0)
   Object.assign(p, { x: store.x, z: store.z + 2 })
-  for (const bad of ['__proto__', 'constructor', -1, 10, [1], 'food', {}]) w.act('p', 'buy', bad)
+  for (const bad of ['__proto__', 'constructor', -1, weapons.length, 10.1, [1], 'food', {}]) w.act('p', 'buy', bad)
   assert.equal(p.money, 1200)
   w.act('p', 'buy', 3)
   w.act('p', 'buy', 3)
