@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,MeshLambertMaterial} from 'three'
-import {urbanNature,treeKind} from '../public/urban-nature.js'
+import {urbanNature,treeKind,groveMaterial} from '../public/urban-nature.js'
 import {decor,solids,crossesRoad,terrain,regionRoads} from '../public/world-regions.js'
 import {sectorLayout} from '../public/world-sectors.js'
 import {riversideTrees,marinas,poles} from '../public/map.js'
@@ -31,6 +31,8 @@ test('nature · all districts keep physical trunks, six crown silhouettes and bo
     variants.set(kind,1+(variants.get(kind)||0))
     const {mesh}=build(n=>n.tree(o))
     const g=mesh.geometry,{position:p,normal,color}=g.attributes
+    assert.equal(g.attributes.uv.count,p.count)
+    assert.ok(g.attributes.uv.normalized)
     assert.equal(p.count,color.count)
     assert.equal(p.count,normal.count)
     assert.equal(mesh.material.transparent,false)
@@ -105,4 +107,74 @@ test('nature · coils use the existing pier deck margin outside all fourteen lan
       assert.ok(y>.01&&y<.075)
     }
   }
+})
+
+test('nature · packed bark, broad leaves and fronds are reproducible with cutout depth and no blended pass',()=>{
+  const a=groveMaterial(),b=groveMaterial()
+  assert.deepEqual(a.map.image.data,b.map.image.data)
+  assert.equal(a.map.image.width,256)
+  assert.equal(a.map.image.data.byteLength,262144)
+  assert.ok(a.alphaTest>0&&a.depthWrite&&!a.transparent&&a.map.generateMipmaps)
+  let foliage=0,needles=0
+  for(let z=0;z<256;z++)for(let x=0;x<256;x++){
+    const alpha=a.map.image.data[(z*256+x)*4+3]
+    if(z<128)assert.equal(alpha,255)
+    else if(alpha){if(x<128)foliage++;else needles++}
+  }
+  assert.ok(foliage>5000&&foliage<14000)
+  assert.ok(needles>2500&&needles<12000)
+  a.map.dispose();b.map.dispose();a.dispose();b.dispose()
+})
+
+test('nature · verges, meadow deposits and canopy tiers reuse the 143 original batches',t=>{
+  let clumps=0,patches=0,batches=0,triangles=0,street=0,bytes=0,compressed=0
+  for(const cell of sectorLayout()){
+    const hasTrees=cell.features.some(a=>a.kind==='tree')
+    const g=new Group(),soil=ground(),n=urbanNature(hasTrees)
+    for(const [x,z,w,d,tint] of cell.land)if(tint===0x456446||tint===0x57725a){
+      const position=[x-w/2,0,z-d/2,x-w/2,0,z+d/2,x+w/2,0,z+d/2,x+w/2,0,z-d/2]
+      const rgb=position.map(()=>1)
+      n.meadow(x,z,w,d,tint,position,rgb)
+      assert.ok(rgb.every(c=>Number.isFinite(c)&&c>0))
+      if(new Set(rgb).size>4)patches++
+      const single=build(q=>q.meadow(x,z,w,d,tint,position,rgb)).street
+      if(!single.xyz.length)continue
+      clumps++
+      const roads=regionRoads.filter(r=>Math.abs(x-r.x1)<w+10+Math.abs(r.x2-r.x1)&&Math.abs(z-r.z1)<d+10+Math.abs(r.z2-r.z1))
+      for(let i=0;i<single.xyz.length;i+=3){
+        const X=single.xyz[i],Y=single.xyz[i+1],Z=single.xyz[i+2]
+        assert.ok(!roads.some(r=>X>=r.x1-r.w/2&&X<=r.x2+r.w/2&&Z>=r.z1-r.w/2&&Z<=r.z2+r.w/2))
+        assert.ok(Y-terrain(X,Z)<.85)
+        assert.ok(X< -204||X> -107.5)
+      }
+    }
+    for(const a of cell.features){
+      if(a.kind==='tree')n.tree(a)
+      if(a.kind==='treeBase')n.core(a)
+      if(a.kind==='pier'||a.kind==='quayRope'){
+        const bank=a.west?1:-1,core=a.kind==='quayRope'
+        for(const d of [-1,1])n.mooring(core?-107.11:a.x+bank*1.29,a.z+d*(core?4.29:4.89),bank,core)
+      }
+    }
+    for(const r of cell.roads){
+      if(r.type==='bank')n.bank(r)
+      if(r.type!=='hill'||!r.across||r.x<656||r.x>926||r.phase%2)continue
+      for(const dir of [-1,1]){
+        const shade=Math.sin(r.x*.19+r.z*1.3+dir)
+        for(let i=0;i<3;i++)n.verge(r.x+i*1.27-1.3,r.z+dir*(8.6+i+shade),i,shade)
+      }
+    }
+    n.finish(g,material,soil)
+    street+=soil.index.length/3
+    bytes+=soil.index.length*2+soil.xyz.length/3*44
+    for(const {geometry:m} of g.children){
+      batches++
+      compressed+=m.index.array.byteLength+Object.values(m.attributes).reduce((sum,a)=>sum+a.array.byteLength,0)
+      triangles+=m.index.count/3
+    }
+  }
+  t.diagnostic(JSON.stringify({patches,clumps,batches,triangles,street,bytes,compressed}))
+  assert.ok(patches>4000&&clumps>400)
+  assert.equal(batches,143)
+  assert.ok(triangles+street<320000)
 })

@@ -37,71 +37,110 @@ export function displays(seconds,cars,craft){
   ]
 }
 
-// One shared, low-frequency display atlas. Sector faces use static UVs.
-// Do not rebuild sign geometries or allocate one texture per shop.
+// Fixed-size glyph cells keep the clock and dynamic notices in one call.
+// A change in one digit touches only that UV range, with no canvas upload,
+// mipmap generation or hidden synchronous GPU readback during play.
+const alphabet=[...new Set('0123456789:PA?  　←↓市區線再分進站中首班轉運夜間停駛客艙參觀空橋域架剩餘位河岸小心濕滑步道開放環西雨天減速車流密集保持距離夜食街晨間備料日間市集機坪接駁注意落石慢行早班裝卸日分揀晚出貨多雲陣雨細薄霧')]
+const glyphIndex=new Map(alphabet.map((c,i)=>[c,i]))
+const columns=16,maxChars=18
+const corners=[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]
 export function cityDisplays(){
-  const canvas=document.createElement('canvas'),c=canvas.getContext('2d')
-  canvas.width=512;canvas.height=12*64
+  const rows=Math.ceil(alphabet.length/columns)
+  const canvas=document.createElement('canvas')
+  canvas.width=columns*64;canvas.height=rows*64
+  const c=canvas.getContext('2d')
+  c.fillStyle='#091d26';c.fillRect(0,0,canvas.width,canvas.height)
+  c.font='bold 46px "Microsoft JhengHei",sans-serif';c.textBaseline='middle';c.textAlign='center'
+  c.fillStyle='white'
+  for(const [i,ch] of alphabet.entries())c.fillText(ch,(i%columns)*64+32,Math.floor(i/columns)*64+34,50)
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
-  const material=new T.MeshBasicMaterial({map})
-  // All loaded sectors share this single draw. Only change the attribute
-  // ranges on streaming events, never in the middle of a sign refresh.
-  const g=new T.BufferGeometry(),batches=new Map()
-  const xyz=new T.BufferAttribute(new Float32Array(256*18),3),tex=new T.BufferAttribute(new Float32Array(256*12),2)
-  g.setAttribute('position',xyz);g.setAttribute('uv',tex);g.setDrawRange(0,0)
+  const material=new T.MeshBasicMaterial({map,vertexColors:true})
+  const g=new T.BufferGeometry(),batches=new Map(),length=256*maxChars*6
+  const xyz=new T.BufferAttribute(new Float32Array(length*3),3),tex=new T.BufferAttribute(new Float32Array(length*2),2)
+  const rgb=new T.BufferAttribute(new Float32Array(length*3),3)
+  const inks=[0x78eee1,0xffd88a,0xc6e6ff,0x93e3bb].map(v=>new T.Color(v))
+  for(const attr of [xyz,tex,rgb])attr.setUsage(T.DynamicDrawUsage)
+  g.setAttribute('position',xyz);g.setAttribute('uv',tex);g.setAttribute('color',rgb);g.setDrawRange(0,0)
   const mesh=new T.Mesh(g,material)
   mesh.name='local-information';mesh.frustumCulled=false
-  let changed=false
-  function add(group,pos,uv){batches.set(group,{pos,uv});changed=true}
+  let changed=false,labels=[],step=-1
+  const visible=Array.from({length:12},()=>[])
+  function add(group,faces){batches.set(group,faces);changed=true}
   function remove(group){if(batches.delete(group))changed=true}
+  function write(face,text,all){
+    const {start,cells}=face
+    const title=text.replace(/ +/g,' ')
+    const padded=(' '.repeat(Math.max(0,Math.floor((cells-title.length)/2)))+title).padEnd(cells)
+    let dirty=false
+    for(let k=0;k<cells;k++){
+      if(!all&&face.label?.[k]===padded[k])continue
+      const id=glyphIndex.get(padded[k])??glyphIndex.get('?'),base=start+k*6
+      for(let l=0;l<6;l++){
+        const [i,j]=corners[l]
+        tex.setXY(base+l,(id%columns+.047+i*.906)/columns,1-(Math.floor(id/columns)+.953-j*.906)/rows)
+      }
+      if(!all)tex.addUpdateRange(base*2,12)
+      dirty=true
+    }
+    face.label=padded
+    return dirty
+  }
   function flush(){
     if(!changed)return
     let n=0
-    for(const {pos,uv} of batches.values()){
-      xyz.array.set(pos,n*3);tex.array.set(uv,n*2)
-      n+=pos.length/3
+    for(const list of visible)list.length=0
+    for(const attr of [xyz,tex,rgb])attr.clearUpdateRanges()
+    for(const faces of batches.values())for(const face of faces){
+      const {index,points,cells}=face,ink=inks[index%4]
+      visible[index].push(face)
+      xyz.array.set(points,n*3)
+      face.start=n
+      write(face,labels[index],true)
+      for(let k=0;k<cells*6;k++)rgb.setXYZ(n++,ink.r,ink.g,ink.b)
     }
-    xyz.needsUpdate=tex.needsUpdate=true
+    if(n)for(const attr of [xyz,tex,rgb]){
+      attr.addUpdateRange(0,n*attr.itemSize);attr.needsUpdate=true
+    }
     g.setDrawRange(0,n);changed=false
   }
-  let last=[],step=-1
   function update(tick=0,cars,craft){
     const seconds=Math.max(0,tick/30||0),period=Math.floor(seconds*2)
     if(step===period)return
     step=period
-    const labels=displays(seconds,cars,craft)
+    const next=displays(seconds,cars,craft)
     let dirty=false
-    c.font='bold 39px "Microsoft JhengHei",sans-serif';c.textBaseline='middle'
-    for(const [i,text] of labels.entries()){
-      if(last[i]===text)continue
-      const y=64*i
-      c.fillStyle='#0c202a';c.fillRect(0,y,512,64)
-      c.fillStyle=['#78eee1','#ffd88a','#c6e6ff','#93e3bb'][i%4]
-      c.fillRect(6,y+8,5,48);c.fillRect(498,y+8,8,8)
-      c.fillText(text,23,y+34,461)
-      dirty=true
+    for(let i=0;i<next.length;i++)if(labels[i]!==next[i]){
+      for(const face of visible[i])if(write(face,next[i],false))dirty=true
     }
-    if(dirty)map.needsUpdate=true
-    last=labels
+    if(dirty)tex.needsUpdate=true
+    labels=next
   }
   update()
-  return {mesh,update,add,remove,flush}
+  return {mesh,update,add,remove,flush,missing:text=>[...text].filter(ch=>!glyphIndex.has(ch))}
 }
 export function sectorDisplays(group,shared,box,light){
-  const pos=[],uv=[]
-  function board(x,y,z,w,index,side=1){
-    const h=w/8
-    box(x,y,z,w+.14,h+.12,.162,0x283035)
-    light(x,y-h*.5-.039,z,w*.74,.018,.182,0x6eafa9)
-    for(const [i,j] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
-      pos.push(x+side*(i-.5)*w,y+(j-.5)*h,z+side*.084)
-      uv.push(.002+i*.996,1-(index+.977-j*.954)/12)
+  const faces=[]
+  function board(x,y,z,w,index,side=1,bow=0){
+    const h=w/8,cells=[18,13,13,16,13,13,13,11,16,14,15,14][index]
+    const points=[],arc=t=>z+side*bow*(1-4*t*t)
+    if(!bow)box(x,y,z,w+.14,h+.12,.162,0x283035)
+    for(let k=0;k<cells;k++){
+      const center=(k+.5)/cells-.5
+      if(bow){
+        box(x+w*center,y,arc(center)-side*.18,w/cells+.014,h+.13,.273,0x233543)
+        light(x+w*center,y-h/2-.033,arc(center),w/cells-.003,.048,.17,0x74e9e2)
+      }
+      for(const [i,j] of corners){
+        const t=(k+i)/cells-.5
+        points.push(x+w*side*t,y+(j-.5)*h,arc(t)+side*.086)
+      }
     }
+    if(!bow)light(x,y-h*.5-.039,z,w*.74,.018,.182,0x6eafa9)
+    faces.push({index,cells,points})
   }
   function finish(){
-    if(!pos.length)return
-    shared.services.add(group,pos,uv)
+    if(faces.length)shared.services.add(group,faces)
   }
   return {board,finish}
 }

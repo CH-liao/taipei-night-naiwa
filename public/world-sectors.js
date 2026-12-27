@@ -1,11 +1,12 @@
 import * as T from 'three'
 import {terrain,basement,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
 import {marinas,riversideTrees} from './map.js'
-import {urbanNature} from './urban-nature.js'
+import {urbanNature,groveMaterial} from './urban-nature.js'
 import {cityTime} from './urban.js'
 import {cityDisplays,sectorDisplays,vendorKit,menus,orders,marketRoof} from './city-services.js'
 import {districtAtlas,pavingGrain} from './district-atlas.js'
 import {districtBays} from './district-bays.js'
+import {foodCart,stationCanopy,smartStop,parkingLights} from './street-furniture.js'
 import {industrialEquipment} from './industrial.js'
 import {drawAirliner} from './airliner-art.js'
 
@@ -41,13 +42,14 @@ function atlas(){
 // Share materials and source geometries. A sector keeps one instanced batch
 // per material and one continuous triangle surface for roads and markings.
 function makeSector(spec,shared){
-  const group=new T.Group(),batch=[],lit=[],nature=urbanNature(),xyz=[],rgb=[],index=[],panels=[],uv=[],groundUV=[]
+  const group=new T.Group(),batch=[],lit=[],drums=[],paper=[],nature=urbanNature(spec.features.some(a=>a.kind==='tree')),xyz=[],rgb=[],index=[],panels=[],uv=[],groundUV=[]
   group.userData.sector={x:spec.x,z:spec.z}
   const tint=new T.Color(),transform=new T.Object3D(),close=[]
   function box(x,y,z,w,h,d,color,store=batch){store.push([x,y,z,w,h,d,color])}
   function light(x,y,z,w,h,d,color){box(x,y,z,w,h,d,color,lit)}
   function detail(x,y,z,w,h,d,color){box(x,y,z,w,h,d,color,close)}
   function brace(x,y,z,length,h,d,color,angle){close.push([x,y,z,length,h,d,color,angle])}
+  const round=(x,y,z,w,h,d,c,onSide=false)=>drums.push([x,y,z,onSide?h:w,onSide?w:h,d,c,onSide?Math.PI/2:0])
   const bays=districtBays({group,box,light,detail,brace,sign,quad,shared})
   const services=sectorDisplays(group,shared,box,light),{board}=services
   function sign(x,y,z,w,h,label,side=0){
@@ -73,9 +75,9 @@ function makeSector(spec,shared){
     index.push(i,i+1,i+2,i,i+2,i+3)
   }
   function concourse(x,z){
-    board(x,4.11,z+16.27,9.66,0)
-    board(x,4.11,z-16.27,9.66,1,-1)
-    for(const s of [-1,1])for(const end of [-1,1])box(x+s*4.28,6.37,z+end*16.27,.06,3.35,.06,0x435151)
+    stationCanopy(x,z,{box,light,detail,brace,quad,board})
+    // Interior wayfinding is visible after walking through either entrance.
+    for(const s of [-1,1])for(const end of [-1,1])box(x+s*4.28,6.97,z+end*20.85,.06,1.65,.06,0x435151)
     // Lamps and ticket windows are attached to the hall and its two solid counters.
     for(let i=-5;i<=5;i++){
       box(x+i*4,7.7,z,.19,.59,38,0x655650)
@@ -108,6 +110,7 @@ function makeSector(spec,shared){
     const ramp=basement(x,z)
     if(ramp==null)quad(x,z,w,d,(x,z)=>terrain(x,z)-.054,tint)
     else quad(x,z,w,d,(x,z)=>(basement(x,z)??ramp)-.054,0x595f64)
+    if(tint===0x456446||tint===0x57725a)nature.meadow(x,z,w,d,tint,xyz,rgb)
   }
   for(const r of spec.roads){
     const {x,z,w,type,across,length,phase}=r,runway=type==='runway',express=type==='express'
@@ -284,7 +287,7 @@ function makeSector(spec,shared){
     if(style==='glass'&&w>200){
       board(x-22,4.46,z-7.28,11.76,2,-1)
       board(x+21,4.46,z-7.28,11.76,3,-1)
-      board(x+3,4.73,z+7.24,11.1,9)
+      board(x+3,4.73,z+7.24,11.1,9,1,.64)
     }
     if(bays.draw(b))continue
     if(style==='awning'){
@@ -302,12 +305,14 @@ function makeSector(spec,shared){
       const pale=[0xf0c084,0xeee0c3,0xfed38d,0xe3e4cb][type]
       const edge=x+front*2.02,bar=x+front*1.87
       marketRoof(kit,x,z,cloth,pale,{box,detail,brace,light})
+      foodCart(kit,x,z,cloth,pale,{box,detail,light,brace,round})
       box(edge,.507,z,.053,.941,4.93,cloth)
       box(edge,.094,z,.082,.115,5.02,0x3f3937)
       box(x,1.027,z,4.18,.084,5.04,0xa3977f)
       box(x,.495,z+2.514,3.94,.93,.035,cloth)
       for(let k=-2;k<=2;k++){
-        box(x+front*2.49,kit.height-.239,z+k*kit.depth/5,.083,.292+(k%2?.12:0),kit.depth/5-.008,k%2?cloth:pale)
+        const lip=type===0?.16:type===1?.35:type===2?.21:.27
+        box(x+front*2.49,kit.height-.211,z+k*kit.depth/5,.083,lip+(k%2?.12:0),kit.depth/5-.008,type===2||k%2?cloth:pale)
         detail(x+k*.97,2.728,z+2.78,.485,.343,.048,pale)
         detail(edge+.034*front,.484,z+k*.97,.037,.774,.034,0xc88d4d)
       }
@@ -315,12 +320,12 @@ function makeSector(spec,shared){
       light(bar,2.52,z,.18,.076,3.92,0xffebc8)
       for(const s of [-1,1]){
         box(x+s*1.4,2.17,z-2.2,.04,1,.04,0x4c443a)
-        light(x+s*1.4,1.83,z-2.2,.48,.65,.48,tint)
+        paper.push([x+s*1.4,1.83,z-2.2,.48,.65,.48,tint])
         for(let j=-1;j<=1;j++)box(x+s*2,1.06,z+j*1.43,.35,.17,1.24,0xd9ba81)
         box(x+s*1.8,y+.85,z,.076,1.7,.076,0x605c4e)
         box(bar,1.86,z+s*2.36,.071,1.56,.071,0x343631)
         detail(bar,2.24,z+s*2.13,.335,.078,.33,0x533b34)
-        light(bar,1.992,z+s*2.13,.298,.431,.304,tint)
+        paper.push([bar,1.992,z+s*2.13,.298,.431,.304,tint])
         detail(bar,1.748,z+s*2.13,.287,.076,.272,0x513b32)
         const u=x+front*.91
         box(u,1.265,z+1.31*s,.659,.386,.85,type===3?0x436869:0x777570)
@@ -401,13 +406,14 @@ function makeSector(spec,shared){
             }
           }
           for(let row=0;row<5;row++){
-            const v=z-9-row*10
+            const v=z-9-row*10+(row===2?2.2:0)
             box(x,5.34,v,18.15,.05,.052,0x322c2a)
             for(let i=-4;i<=4;i++){
               const u=x+i*1.85,t=Math.abs(i)*.064
               box(u,5.01+t,v,.047,.71-t*2,.041,0x493727)
               const c=(row+i)%3?0xfe5525:0xffd891
-              light(u,4.55+t*2,v,.41,.52,.41,c)
+              paper.push([u,4.55+t*2,v,.485,.539,.485,c])
+              detail(u,4.16+t*2,v,.059,.213,.059,0xab3027)
               for(const m of [-1,1])detail(u,4.55+t*2+m*.274,v,.28,.065,.28,0x472729)
             }
           }
@@ -426,7 +432,8 @@ function makeSector(spec,shared){
         box(x,y+1.31,z,16.4,.31,.4,0x343d46)
         for(const s of [-1,1])box(x+s*8.1,1.93,z,.27,3.9,.32,0x343d46)
       }
-      sign(x,y,z,12,2.42,a.label)
+      if(station)sign(x,6.256,z+.21,11.24,1.536,a.label)
+      else sign(x,y,z,12,2.42,a.label)
       if(a.label==='環西快速　↑　北投'){
         board(x,15.16,z,8.25,7)
         board(x,15.16,z-.18,8.25,7,-1)
@@ -436,7 +443,7 @@ function makeSector(spec,shared){
       }
     }
     if(kind==='bus'){
-      board(x,2.53,z,8,1)
+      smartStop(x,z,{box,light,detail,board,quad})
       light(x,y+2.91,z,12,.07,.14,0xffffe5)
       sign(x,y+3.58,z,9,.95,'公車　市府轉運站')
       for(let j=-5;j<=5;j++)quad(x-4,z+10+j,3.9,.42,.042,0xf3edde)
@@ -452,6 +459,7 @@ function makeSector(spec,shared){
       for(const s of [-1,1])box(x+s*2.38,y+.09,z,.1,.1,10,0xffdc74)
     }
     if(kind==='carpark'){
+      parkingLights(x,y,z,{box,light,quad,detail})
       board(x,3.73,z+35,7.83,x>600?4:5)
       sign(x,2.4,z+35,8,1.35,a.label)
       for(const s of [-1,1]){
@@ -574,6 +582,8 @@ function makeSector(spec,shared){
   }
   bays.finish()
   services.finish()
+  instances(drums,shared.cylinder,shared.wall)
+  instances(paper,shared.lantern,shared.glow)
   instances(batch,shared.cube,shared.wall)
   instances(lit,shared.cube,shared.glow)
   nature.finish(group,shared.nature,{xyz,rgb,index,groundUV})
@@ -619,7 +629,7 @@ export function sectorLayout(){
     const hills=x>=576&&z>=528||x<=-576&&z<=-480
     const tint=hills?0x456446:x<-204&&x>-336?0x57725a:x>240&&z< -672?0x676c70:x>288&&z>=144&&z<528?0x756f67:0x6d6d68
     const w=xs[i]-xs[i-1],d=zs[j]-zs[j-1]
-    const n=hills?4:1
+    const n=hills?4:tint===0x57725a?3:1
     for(let a=0;a<n;a++)for(let b=0;b<n;b++){
       const u=x-w*.5+(a+.5)*w/n,v=z-d*.5+(b+.5)*d/n
       cell(u,v).land.push([u,v,w/n,d/n,tint])
@@ -647,7 +657,8 @@ export function sectorLayout(){
 }
 export function createSectors(parent){
   const specs=sectorLayout(),shared={
-    cube:new T.BoxGeometry(),nature:new T.MeshLambertMaterial({vertexColors:true}),
+    cylinder:new T.CylinderGeometry(.5,.5,1,12),lantern:new T.SphereGeometry(.5,10,6),
+    cube:new T.BoxGeometry(),nature:groveMaterial(),
     wall:new T.MeshLambertMaterial(),glow:new T.MeshBasicMaterial(),
     facades:new T.MeshBasicMaterial({map:districtAtlas(),vertexColors:true}),
     text:new T.MeshBasicMaterial({map:atlas(),side:T.FrontSide}),services:cityDisplays(),

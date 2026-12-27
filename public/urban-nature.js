@@ -1,19 +1,24 @@
 import * as T from 'three'
-import {terrain,regionAt,crossesRoad} from './world-regions.js'
+import {terrain,regionAt,crossesRoad,supplySites} from './world-regions.js'
 
 const {sin,cos,min,max,abs,PI}=Math
 const turn=2*PI
-const seed=(x,z)=>sin(x*3.633+z*1.226)*.5+.5
+// Scramble regularly spaced planting coordinates so neighbouring trees
+// do not repeat the same crown and height along a whole switchback.
+const seed=(x,z)=>{
+  const f=sin(x*12.9898+z*78.233)*43758.5453
+  return f-Math.floor(f)
+}
 const colours=new Map()
 const palettes={
   camphor:[0x1d4331,0x436936,0x91a74b],
   banyan:[0x123e39,0x35704b,0x729849],
   terminalia:[0x2e4932,0x65853c,0xb6af50],
   flame:[0x34472e,0x66883c,0xe66c37],
-  cedar:[0x102f2d,0x245442,0x578466],
+  cedar:[0x183a34,0x367457,0x81a96d],
   pine:[0x193831,0x436849,0x839750]
 }
-const stone=[0x42423c,0x777064,0xaba899],shrub=[0x203e2e,0x537336,0x97aa52]
+const stone=[0x373f36,0x65695b,0x8f8e78],shrub=[0x203e2e,0x537336,0x97aa52]
 const bark=[0x392e27,0x684b34,0x916b49,0x573c2e]
 export function treeKind(x,z){
   const district=regionAt(x,z).tag,k=seed(x,z)
@@ -22,17 +27,64 @@ export function treeKind(x,z){
   return k<.24?'terminalia':k<.47?'banyan':k<.91?'camphor':'flame'
 }
 
-// A single indexed, vertex-coloured surface replaces each former sector
-// of identical instanced ellipsoids. No transparent planes, textures or
-// per-frame updates. Small pier-only details can share the paving buffer.
-export function urbanNature(){
-  const xyz=[],rgb=[],faces=[]
+// Packed bark, sunlit leaves, broadleaf spray and fern/needle silhouettes.
+// Alpha testing keeps the depth buffer solid without per-leaf sort passes.
+export function groveMaterial(){
+  const bytes=new Uint8Array(256*256*4)
+  let state=19607
+  const random=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296)
+  function paint(x,y,c){
+    const i=(x+y*256)*4
+    bytes[i]=bytes[i+1]=bytes[i+2]=min(255,c);bytes[i+3]=255
+  }
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+    const ridge=sin(.45*x+.5*sin(y*.13)+.46*sin(.42*x+y*.14))
+    const grain=sin(x*1.78+sin(y*.14)+cos(y*.034+x*.23))
+    paint(x,y,x<17&&y<17?255:190+28*ridge+19*grain+35*random())
+    paint(128+x,y,149+44*random()+19*sin(x*.33+sin(y*.37)))
+  }
+  function leaf(x,y,a,l,w,c,panel){
+    const u=cos(a),v=sin(a)
+    for(let j=max(2,Math.floor(y-l));j<=min(125,y+l);j++)
+      for(let i=max(2,Math.floor(x-l));i<=min(125,x+l);i++){
+        const dx=i-x,dy=j-y,p=(dx*u+dy*v)/l,q=(dx*v-dy*u)/w
+        if(p*p+q*q<1)paint(i+panel,j+128,c+19*q-24*p*p)
+      }
+  }
+  for(let i=0;i<410;i++){
+    const a=turn*random(),r=Math.sqrt(random())
+    leaf(64+51*r*cos(a),65+49*r*sin(a)+5*sin(5*a),a+.61,4+random()*6,2+random()*1.8,163+92*random(),0)
+    leaf(64+54*r*cos(a),61+54*r*sin(a),a,3+random()*4,1.3+1.5*random(),184+71*random(),128)
+  }
+  for(let j=0;j<12;j++){
+    const y=118-7*j
+    leaf(64,y,-PI/2,10,2.4,169,128)
+    for(const side of [-1,1]){
+      const n=6+Math.floor(random()*5)
+      for(let i=0;i<n;i++){
+        const x=64+side*(i*5+1),z=y-i*3.3
+        leaf(x,z,-.64*side,5,1.4,151,128)
+        leaf(x,z-4,-1.35*side,7+random()*6,2,155+97*random(),128)
+      }
+    }
+  }
+  const map=new T.DataTexture(bytes,256,256)
+  map.generateMipmaps=true
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter
+  map.needsUpdate=true
+  return new T.MeshLambertMaterial({map,vertexColors:true,alphaTest:.36})
+}
+
+// One indexed surface per grove, with one shared texture for the city.
+export function urbanNature(hasTrees=true){
+  const xyz=[],rgb=[],faces=[],uv=[]
   let crowns=0,groves=0
-  function pt(x,y,z,colour,k=1){
+  function pt(x,y,z,colour,k=1,u=8,v=8){
     let c=colours.get(colour)
     if(!c){c=new T.Color(colour);colours.set(colour,c)}
     const i=xyz.length/3
     xyz.push(x,y,z)
+    uv.push(u,v)
     rgb.push(c.r*k,c.g*k,c.b*k)
     return i
   }
@@ -48,22 +100,32 @@ export function urbanNature(){
     const base=xyz.length/3
     for(let j=0;j<2;j++)for(let i=0;i<n;i++){
       const a=phase+i*turn/n,rad=j?R:r
-      pt((j?X:x)+sin(a)*rad,j?Y:y,(j?Z:z)+cos(a)*rad,bark[(i+j*(i%2))%4],j?1:.74)
+      pt((j?X:x)+sin(a)*rad,j?Y:y,(j?Z:z)+cos(a)*rad,bark[(i+j*(i%2))%4],j?1.18:.84,23+19*(i%5),j?123:6)
     }
     join(base,base+n,n)
   }
-  // A scalloped skirt, offset sunlit shoulders and an asymmetric apex.
-  // Small understory clusters and wind-cut pines use the same winding.
+  // The boughs face outward on the crown, never the camera. Sloped cutouts
+  // break the silhouette around a solid core that remains visible far away.
+  function spray(x,y,z,w,h,a,colour,pine=false){
+    const u=sin(a),v=cos(a),j=pine?128:0,o=xyz.length/3
+    for(const side of [-1,1])for(const top of [-1,1]){
+      const span=w*side*(1+.12*top),lean=h*(.36-.42*top)
+      pt(x+lean*u+span*v,y+h*top,z+lean*v-span*u,colour,top<0?.78:1.41,j+(side<0?2:125),top<0?130:253)
+    }
+    faces.push(o,o+2,o+3,o,o+3,o+1)
+  }
   function cluster(x,y,z,w,h,d,a,palette,shape=0,n=6){
-    const lo=pt(x,y-h,z,palette[0],.7)
-    const hi=pt(x+w*.12*sin(a),y+h,z+d*.16*cos(a),palette[2])
+    const tree=n===7
+    if(tree)n=4
+    const lo=pt(x,y-h,z,palette[0],.8,192,7)
+    const hi=pt(x+w*.18*sin(a),y+h,z+d*.19*cos(a),palette[2],1.19,192,120)
     for(let j=0;j<2;j++)for(let i=0;i<n;i++){
-      const b=a+(i+j*.28)*turn/n
+      const b=a+(i+j*.37)*turn/n
       const v=sin(b*3.21+a),k=cos(b*4.5-a)
-      const r=(j?(shape===1?.42:.78):1)*(.93+.1*v+.11*k)
-      const lift=j?.44+.19*v:shape===1?-.69+.15*k:-.28+.24*k
-      const c=j&&shape!==1&&v>.58?palette[2]:!j&&k<.5?palette[0]:palette[1]
-      pt(x+w*r*sin(b),y+h*lift,z+d*r*cos(b),c,(j?1.14:.87)+.2*v)
+      const r=(j?.76:1)*(.89+.18*v+.14*k)
+      const lift=j?.46+.22*v:-.31+.29*k
+      const c=j&&v>.47?palette[2]:!j&&k<.39?palette[0]:palette[1]
+      pt(x+w*r*sin(b),y+h*lift,z+d*r*cos(b),c,(j?1.31:.99)+.2*v,190+55*sin(b),56+26*lift+28*cos(b))
     }
     const l=lo+2,u=l+n
     join(l,u,n)
@@ -71,17 +133,10 @@ export function urbanNature(){
       const j=(i+1)%n
       faces.push(lo,l+j,l+i,hi,u+i,u+j)
     }
-    // Break the silhouette with small pointed sprays sharing a branch
-    // with the lower skirt. Their tips face outward and catch the key light.
-    if(n===7){
-      const i=(l+2)*3,X=xyz[i],Y=xyz[i+1],Z=xyz[i+2]
-      const b=a+2*turn/n,dx=sin(b),dz=cos(b)
-      for(let j=-1;j<=1;j++){
-        const q=pt(X+w*dz*(.13*j-.063),Y+.054,Z-d*dx*(.13*j-.063),palette[1])
-        pt(X+w*dz*(.13*j+.063),Y+.054,Z-d*dx*(.13*j+.063),palette[1])
-        pt(X+w*(.28*dx+.28*j*dz),Y+h*(shape?-.21:.1+.22*sin(a+j*4)),Z+d*(.28*dz-.28*j*dx),palette[2])
-        faces.push(q,q+2,q+1,l+2,q+1,q)
-      }
+    if(tree)for(let i=0;i<3;i++){
+      const b=a+i*turn/3,q=sin(a+b*2)
+      spray(x+w*.76*sin(b),y+h*(.03+.22*q),z+d*.76*cos(b),w*(.83+.16*q),h*.97,b,
+        palette[i===0||shape&&q>0?1:2],shape)
     }
   }
   function tuft(x,y,z,h,a,reeds=false){
@@ -150,7 +205,8 @@ export function urbanNature(){
   }
   function tree({x,y,z,scale:s}){
     const kind=treeKind(x,z),palette=palettes[kind],a=x*3.633+z*1.226
-    const spread=crossesRoad(x,z,3.65*s)?.74:1
+    const age=seed(z+12,x-57),direction=turn*seed(z,x)
+    const spread=crossesRoad(x,z,5*s)?.58:.91+.27*age
     const cedar=kind==='cedar',pine=kind==='pine',wide=kind==='banyan'||kind==='flame'
     const wild=y>0||regionAt(x,z).tag==='park'
     crowns++
@@ -159,42 +215,88 @@ export function urbanNature(){
     stem(x,y+.65*s,z,.149*s,x,y+2.5*s,z,.121*s,0,8)
     for(let i=0;i<3;i++){
       const b=a+i*turn/3,X=x+.33*s*sin(b),Z=z+.33*s*cos(b)
-      stem(X,terrain(X,Z)-.046,Z,.086*s,x,y+.39*s,z,.102*s,b,4)
+      // A triangular root flare disappears into the soil and trunk.
+      // Neither the underside nor the inner face is ever visible.
+      const o=pt(X,terrain(X,Z)+.014,Z,0x583e27)
+      pt(x+.123*s*sin(b),y+.49*s,z+.123*s*cos(b),0x836343)
+      for(const k of [-1,1])pt(x+.17*s*sin(b+k*.67),y-.068,z+.17*s*cos(b+k*.67),0x402c21)
+      faces.push(o,o+1,o+2,o,o+3,o+1)
     }
     // Wind-carved cedar and whorled pine have a continuous leader. The
     // broadleaf species have a low fork and separate secondary branches.
     const conifer=cedar||pine
     const tier=kind==='terminalia'
-    const levels=cedar?5:pine||tier?4:6
-    const height=cedar?6.21:pine?5.05:tier?4.65:wide?3.99:4.46
-    if(conifer||tier)stem(x,y+2.3*s,z,.13*s,x,y+(height-.5)*s,z,.047*s,a)
+    const levels=tier?5:6
+    const height=(cedar?5.37:pine?4.94:tier?4.63:wide?4.17:4.46)+1.25*(age-.5)
+    const bend=(.4+.54*seed(z+44,x))*spread
+    const fx=bend*sin(direction),fz=bend*cos(direction)
+    if(conifer||tier)stem(x,y+2.3*s,z,.13*s,x+fx*s,y+(height-.17)*s,z+fz*s,.043*s,a)
     for(let i=0;i<levels;i++){
-      const b=a+i*2.3999,skew=sin(a*2+b),layer=i/(levels-1)
-      const r=conifer?(cedar?1.6:1.98)*(1-.61*layer):
-        tier?2.13-.92*layer:wide?1.54+skew*.22:1.21+skew*.19
-      const reach=spread*(conifer?.14:tier?.28:i===5?.12:wide?1.36:1.03)
-      const dx=s*reach*sin(b),dz=s*reach*cos(b)
-      const h=cedar?1.04:pine?.63:tier?.58:wide?.73:.89
-      const centre=max(h+2.01/s,conifer||tier?2.72+(height-2.72)*layer:2.94+(height-2.94)*layer+.13*skew)
-      if(i<3&&!cedar){
-        const u=conifer||tier?.87*s:reach*s
-        const X=x+u*sin(b),Z=z+u*cos(b),Y=y+centre*s
-        stem(x,y+(2.05+i*.106)*s,z,.104*s,X,Y,Z,.045*s,b)
+      const b=direction+i*(2.19+.46*age),skew=sin(a*2+b),layer=i/(levels-1)
+      const r=conifer?(cedar?1.17:1.4)*(1-.43*layer)+.12*skew:
+        tier?1.49-.52*layer:wide?1.46+skew*.22:1.21+skew*.19
+      const reach=spread*(conifer?(.91+.28*skew)*(1-layer):tier?.85*(1-.56*layer):i===5?.12:wide?1.36:1.03)
+      const dx=s*(reach*sin(b)+fx*layer),dz=s*(reach*cos(b)+fz*layer)
+      const h=(cedar?.89:pine?.76:tier?.68:wide?.72:.86)+.12*skew
+      const centre=max(1.25*h+2.01/s,2.85+(height-2.85)*layer+.19*skew)
+      if(i<3){
+        const X=x+dx,Z=z+dz,Y=y+centre*s
+        stem(x,y+(2.05+i*.106)*s,z,.104*s,X,Y,Z,.045*s,b,4)
         if(!conifer&&!tier)stem((x+X)/2,(y+2.05*s+Y)/2,(z+Z)/2,.056*s,
-          X+.47*s*cos(b),Y+.13*s,Z-.47*s*sin(b),.018*s,b,4)
+          X+.47*s*cos(b),Y+.13*s,Z-.47*s*sin(b),.018*s,b,3)
       }
-      cluster(x+dx,y+centre*s,z+dz,r*s*spread,h*s,r*s*spread*(.89+.13*skew),b,palette,cedar?1:0,7)
+      cluster(x+dx,y+centre*s,z+dz,r*s*spread,h*s,r*s*spread*(.89+.13*skew),b,palette,conifer,7)
+    }
+  }
+  function meadow(x,z,w,d,tint,land,colour){
+    // Shade by world coordinates, including shared sector edges. Broad
+    // bands describe drainage and sun exposure, with smaller worn gaps.
+    const park=tint===0x57725a,town=x< -576
+    for(let i=land.length-12;i<land.length;i+=3){
+      const X=land[i],Z=land[i+2]
+      const slope=.49*sin(.135*X+.08*Z)+.3*cos(Z*.39-X*.12)+.21*sin(.091*Z+X*.29)
+      const warm=max(0,slope),cool=min(0,slope)
+      colour[i]*=1+.78*warm+.52*cool
+      colour[i+1]*=.94+.22*warm+.33*cool
+      colour[i+2]*=.86-.13*warm+.08*cool
+    }
+    // Place mixed low undergrowth on irregular deposits, not every tile.
+    // Avoid the riverside cycle track, all road caps and supply approaches.
+    const k=seed(x,z)
+    // Many hillside grid cells are only 3–5 m across at terrain seams.
+    // Use their true area rather than doubling coverage at each boundary.
+    if(w<3||d<3||k>(park?.61:town?.34:.19)*min(1,w*d/60))return
+    const a=seed(z,x)*turn
+    const u=x+.33*w*sin(a),v=z+.34*d*cos(a)
+    if(park&&(u> -212||u> -252&&u< -241||u< -332)||crossesRoad(u,v,3.1))return
+    if(supplySites.some(p=>abs(p.x-u)<3.5&&abs(p.z-v)<3.5))return
+    const H=terrain(u,v)
+    const moss=sin(.31*u+.17*v)
+    stain(u,v,2.13+.6*moss,1.46+.49*sin(a),a,park?0x425628:0x333e27,park?0x587555:0x425f3a,-.033,8)
+    const fern=town||moss>0
+    const n=park?3:2
+    for(let j=0;j<n;j++){
+      const t=a+j*2.39,R=.62+j*.31
+      const X=u+sin(t)*R,Z=v+cos(t)*R,h=.28+.17*cos(a+j*3)
+      tuft(X,terrain(X,Z)-.065,Z,h,t,!fern)
+    }
+    if(moss<-.22||town&&k>.12)cluster(u,H+.052,v,.57+.59*k,.24+.25*k,.65,a,fern?shrub:stone,0,4)
+    if(fern&&hasTrees){
+      for(let j=0;j<3;j++)spray(u,H+.124,v,.76,.32+.14*k,a+2.1*j,0x74984c,true)
     }
   }
   function verge(x,z,i,shade){
     groves++
-    const a=x*.49+z*.66
-    const rock=i===0||sin(a*3.2)<-.23
+    const a=turn*seed(x,z)
+    const rock=sin(a*3.2)<-.18
+    x+=1.06*cos(a)
+    z+=.56*sin(a)
     const h=(rock?.43:.37)+.13*i+.15*sin(a)
     cluster(x,terrain(x,z)-.068,z,1.21+.39*shade,h,.91+.2*sin(a),a,rock?stone:shrub,0,5)
     const u=x+.34*cos(a),v=z+.71*sin(a)
     tuft(u,terrain(u,v)-.061,v,.33+.13*sin(a),a)
     if(i===1)stain(x,z,2.12,1.73,a,0x26382a,0x526d41,-.021)
+    if(!rock)spray(u,terrain(u,v)+.18,v,.68,.37,a,0x92a357,true)
   }
   function bank({x,z,phase,across}){
     if(across||phase%2!==0||x!==-256||crossesRoad(x+14,z,3.6))return
@@ -242,6 +344,7 @@ export function urbanNature(){
     }
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+    g.setAttribute('uv',new T.Uint8BufferAttribute(uv,2,true))
     g.setAttribute('color',new T.Uint8BufferAttribute(rgb.map(v=>min(255,Math.round(255*v))),3,true))
     g.setIndex(faces)
     g.computeVertexNormals()
@@ -258,5 +361,5 @@ export function urbanNature(){
     if(x===-104.4&&z===-9)return
     bed(x,z,.78,x+z,false,true)
   }
-  return {tree,verge,bank,mooring,core,finish}
+  return {tree,verge,bank,mooring,core,meadow,finish}
 }

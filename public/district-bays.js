@@ -2,6 +2,7 @@ import * as T from 'three'
 import {terrain,regionAt} from './world-regions.js'
 import {cellRect,atlasHeight} from './district-atlas.js'
 import {identity} from './architecture.js'
+import {upperVolumes} from './district-volumes.js'
 
 const {floor,max,min,round,abs}=Math
 const iron=0x34424a,silver=0x98a4a5,brass=0xd5a047,cream=0xd6d1ba,teal=0x265a66
@@ -18,7 +19,8 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
   const p=[],uv=[],colors=[],indices=[],color=new T.Color()
   const meta={entrances:0,upperRows:0,loading:0,hangars:0,bridges:0,thresholds:0,
     clerestories:0,gantries:0,trusses:0,workbenches:0,security:0,
-    addresses:0,steps:0,solar:0,service:0,transit:0}
+    addresses:0,steps:0,solar:0,service:0,transit:0,podiums:0,curves:0,chamfers:0,
+    rowHouses:0,balconies:0,sawteeth:0}
   function panel(tile,x,y,z,ux,uz,w,h,tint,rise=1){
     const base=p.length/3,[u,v,tw,th]=regions[abs(tile)]
     color.setHex(tint)
@@ -32,6 +34,41 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     indices.push(base,base+1,base+2,base,base+2,base+3)
   }
 
+  function cap(points,y,tint){
+    // The outlines are convex and clockwise in plan. Closed terraces are
+    // visible from above without adding a draw per roof or corner.
+    const start=p.length/3,[u,v,tw,th]=regions[51]
+    let west=Infinity,east=-Infinity,north=Infinity,south=-Infinity
+    color.setHex(tint)
+    for(const [x,z] of points){
+      west=min(west,x);east=max(east,x);north=min(north,z);south=max(south,z)
+    }
+    for(const [x,z] of points){
+      p.push(x,y,z);colors.push(color.r,color.g,color.b)
+      uv.push(u+tw*(x-west)/(east-west),v+th*(z-north)/(south-north))
+    }
+    for(let i=2;i<points.length;i++)indices.push(start,start+i-1,start+i)
+  }
+  function skylight(x,y,z,w,d,rise){
+    const start=p.length/3,[u,v,tw,th]=regions[52]
+    for(const [a,c] of [[-1,1],[1,1],[1,-1],[-1,-1]]){
+      p.push(x+a*w/2,y+(c<0?rise:0),z+c*d/2)
+      uv.push(u+(a>0?tw:0),v+(c<0?th:0));colors.push(.78,.89,1)
+    }
+    indices.push(start,start+1,start+2,start,start+2,start+3)
+    panel(32,x,y+rise/2,z-d/2,-1,0,w,rise,0xc4dae0)
+    // Two triangular end cheeks close the cross section.
+    for(const s of [-1,1]){
+      const i=p.length/3
+      for(const [a,b] of [[0,0],[1,0],[1,1],[0,0]]){
+        p.push(x+s*w*.5,y+rise*b,z+d*(.5-a))
+        uv.push(u+a*tw,v+b*th);colors.push(.72,.69,.61)
+      }
+      if(s>0)indices.push(i,i+1,i+2)
+      else indices.push(i,i+2,i+1)
+    }
+    meta.sawteeth++
+  }
   function face(b,j,inside=false){
     const nx=dx[j],nz=dz[j],w=nx?b.d:b.w
     const x=b.x+nx*b.w/2,z=b.z+nz*b.d/2,s=inside?-1:1
@@ -115,7 +152,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
         quad(x+k*(w/2-.1),z+s*(d/2+1.03),.105,1.96,.017,0xdba944)
       }
       box(x,base+h-.07,z,w,.14,d,0x909b9e)
-      if(seed%3===1)solar(x,base+h,z,w*.63,d*.62)
+      if(seed%3===1)skylight(x,base+h,z,w*.95,d*.87,.73)
       else if(seed%3===2)panel(53,x,base+h+.026,z,1,0,w*.834,d*.38,0xffffff,0)
       for(const s of [-1,1])detail(x,base+h+.043,z+s*1.39,w*.87,.096,.123,0x566366)
     }else{
@@ -226,9 +263,13 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       box(x,base+h*.5,z,w,h,d,0x7e7a6e)
       if(d>10){
         if(!station){
-          const side=seed%2?1:-1
-          for(const s of [-1,1])solar(x+s*9,top+.068,z+side*6,13,12)
-          for(let i=-1;i<=1;i++)box(x+i*10,top+.191,z-side*9,8,.25,5.36,0x2e4756)
+          const teeth=3+seed%3,pitch=d*.75/teeth
+          for(let i=0;i<teeth;i++)skylight(x,top+.055,z-d*.227+pitch*(i+.5),w*.95,pitch-.086,1.27)
+          for(const s of [-1,1])solar(x+s*9,top+.068,z-d*.366,14,6.51)
+          for(const s of [-1,1]){
+            box(x,base-.48,z+s*(d*.5+.56),w*.89,.131,1.24,teal)
+            light(x,base-.564,z+s*(d*.5+1),w*.63,.052,.13,0xefca7f)
+          }
         }
         for(const s of [-1,1]){
           box(x,top-.26,z+s*(d/2-.05),w,.48,.14,0xaa723c)
@@ -387,23 +428,32 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       [0x645954,0x733d35,0x765633,0x795047,0x525758,0xb28459][family]
     // Narrow steps only above street level. An exposed frame and roof rail
     // keep the original outer edge legible for flight and line-of-sight.
-    const setback=!home&&levels>=3&&family!==0
+    const sculpt=office||cinema||style==='station'
+    const setback=!home&&!sculpt&&levels>=3&&family!==0
     const step=setback?min(3,1+family%3):0,depth=step*.198
     const pitch=(h-groundFloor)/levels
-    const plinth=h-step*pitch
-    box(x,base+plinth/2,z,w-.228,plinth,d-.228,metal)
+    const plinth=sculpt?groundFloor:h-step*pitch
+    if(sculpt){
+      const crown=upperVolumes(b,plan,groundFloor,metal,{box,light,panel,cap,solar,meta})
+      if(crown)roof(crown,plan,metal)
+    }
+    else if(home){
+      box(x,base+groundFloor/2,z,w-.228,groundFloor,d-.228,metal)
+      box(x,base+(groundFloor+h)/2,z,w-1.493,h-groundFloor,d-1.493,metal)
+      box(x,base+groundFloor-.081,z,w,.165,d,metal)
+    }else box(x,base+plinth/2,z,w-.228,plinth,d-.228,metal)
     for(let n=1;n<=step;n++){
       const y=base+plinth+(n-1)*pitch,edge=n*.396
       box(x,y+pitch/2,z,w-.228-edge,pitch,d-.228-edge,metal)
       box(x,y,z,w+.16-edge,.113,d+.16-edge,silver)
       meta.steps++
     }
-    box(x,top-.145,z,w-depth*2,.29,d-depth*2,office?silver:metal)
-    if(!home)roof(b,plan,metal)
-    else if(plan.roof<2&&d>12)solar(x,top+2.143,z,w*.47,(d-7.8)*.62)
+    if(!sculpt)box(x,top-.145,z,w-depth*2,.29,d-depth*2,office?silver:metal)
+    if(!home&&!sculpt)roof(b,plan,metal)
+    else if(home&&plan.roof<2&&d>12)solar(x,top+2.143,z,w*.47,(d-7.8)*.62)
     for(let j=0;j<4;j++){
       const {w:span,tile:bay,part}=face(b,j)
-      const cols=max(1,round(span/(home?8+family%3:10.5+family%4))),width=span/cols
+      const cols=max(1,round(span/(cinema?7.6:home?8+family%3:10.5+family%4))),width=span/cols
       const floorY=max(base,terrain(x+dx[j]*w/2,z+dz[j]*d/2))
       const groundH=max(2.8,groundFloor+base-floorY)
       // Uphill entrances take more wall height. Fit window rows above the local lintel.
@@ -470,20 +520,19 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
           meta.addresses++
         }
         meta.entrances++
-        for(let n=0;n<levels;n++){
+        for(let n=0;!sculpt&&n<levels;n++){
           const mix=abs(Math.imul(seed+plan.number*13+i*143+j*37+n*7,2654435761)>>14)
           const variant=lodge?(upper<4.18?45:mix%3?41:50):airport?7:office?
             [6,7,47,48,47,6][(family+i+floor(n/3))%6]:mix%4===1?49:mix%4===2?50:tile
-          const inset=max(0,n+1+step-levels)*.198
+          const inset=home?.64:max(0,n+1+step-levels)*.198
           const frame=1-inset*2/span
           const id=back&&i===entry&&n%3===1?51:mix%2?-variant:variant
           const shade=mix%7===0?0x80929e:mix%5===0?0xb3b6bc:hues[mix%5]
           bay(id,a*frame,upperStart+upper*(n+.5),width*frame,upper,shade,.06+inset)
           meta.upperRows++
         }
-        part(a-width/2+.083,base+h/2,.165,h,.16,metal,0,box)
-        if(office&&family%3===1)part(a+width*.247,upperStart+upper*levels/2,.51,upper*levels,.31,metal,0,box)
-        if(family===2||family===5)for(let n=1;n<levels;n++)
+        part(a-width/2+.083,base+plinth/2,.165,plinth,.16,metal,0,box)
+        if(!sculpt&&(family===2||family===5))for(let n=1;n<levels;n++)
           part(a,upperStart+upper*n,width,office?.51:.24,.33,metal,.025,box)
         if(!office&&family%3===0){
           part(a,floorY+groundH*.788,width*.89,.182,.648,metal,.226)
@@ -521,23 +570,31 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
           }
         }
         if(!back&&(!home||j%2===0))lightStrip(part,a,floorY+groundH*(office?.9:.766),width)
-        if(!office&&seed%2===j%2){
+        if(!sculpt&&!office&&seed%2===j%2){
           const pipe=min(7.2,top-floorY)
           part(a+width*.418,floorY+pipe/2,.142,pipe,.15,0x869092)
           part(a+width*.326,floorY+4.46,1.2,.66,.26,silver)
           for(let k=0;k<5;k++)part(a+width*.326,floorY+4.25+k*.094,.93,.04,.07,iron,.128)
         }
-        for(let n=0;n<min(2,levels);n++){
+        for(let n=0;!sculpt&&n<min(2,levels);n++){
           const y=upperStart+upper*(n+.5)
-          part(a,y,width,.138,.294,metal)
-          if(!office){
+          if(home){
+            const terrace=(i+j+family)%2===0
+            const rail=terrace?.571:.283
+            part(a,y,width,.165,.789+rail,metal,-.322+rail/2,box)
+            part(a,y+.608,width,.068,.115,silver,rail,box)
+            for(const s of [-1,1])part(a+s*(width/2-.096),y+.32,.088,.642,.093,metal,rail)
+            if(terrace)bay(51,a,y+.271,width*.85,.329,lodge?0xb37868:0x75989c,.029-rail)
+            meta.balconies++
+          }else if(!office){
+            part(a,y,width,.138,.294,metal)
             for(const k of [-1,1])part(a+k*width*.34,y+.32,.075,.64,.12,iron,.093)
             part(a,y+.623,width*.72,.062,.1,iron,.1)
           }
         }
       }
       // A shallow cornice and downpipe break the skyline at each corner.
-      part(span/2-.091,base+h/2,.18,h,.172,metal,0,box)
+      part(span/2-.091,base+plinth/2,.18,plinth,.172,metal,0,box)
       part(0,floorY+groundH-.056,span,.109,.16,office?silver:metal,0,box)
       if(main&&office){
         if(family===1||family===4){

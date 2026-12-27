@@ -60,6 +60,7 @@ const sideViews=[
 const cases={
   side:{seconds:45,peers:1,phases:sideViews.map(s=>s[0]),survey:sideViews},
   trip:{seconds:66,peers:1,phases:['ximen','industry','xinyi','airport']},
+  rush:{seconds:24,peers:1,phases:['dinner','shoot','turn','mixed','retreat','exit']},
   lane:{seconds:12,peers:1,phases:['dinner','stalls','exit']},
   cabin:{seconds:9,peers:1,phases:['aisle','return']},
   gate:{seconds:40,peers:1,phases:apronViews.map(s=>s[0]),survey:apronViews},
@@ -124,6 +125,30 @@ function client(cases,isBaseline){
   let stage,viewSetup,firstRender
   const trace={rows:[],lifecycle:[],tasks:[],supported:[],vehicleKind:null,ackMs:[]}
   const sentAt=new Map()
+  const profiling=kind==='lane'||kind==='rush'
+  let gl,gpu,query,packet=0,decoded=0
+  const pending=[]
+  if(profiling){
+    trace.market={columns:['timestamp','prep','sight','actors','skeleton','actorCreate','city','draw','boards','boardUpdate','steam','decode','packet','programs','gpu'],rows:[]}
+  }
+  function beginGPU(){
+    if(!gl){
+      gl=canvas.getContext('webgl2')
+      gpu=gl?.getExtension('EXT_disjoint_timer_query_webgl2')
+      trace.market.gpuAvailable=!!gpu
+    }
+    if(!gpu)return
+    const invalid=gl.getParameter(gpu.GPU_DISJOINT_EXT)
+    while(pending.length&&(invalid||gl.getQueryParameter(pending[0].query,gl.QUERY_RESULT_AVAILABLE))){
+      const {query,row}=pending.shift()
+      if(!invalid)row[14]=ms(gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6)
+      gl.deleteQuery(query)
+    }
+    if(pending.length<8){
+      query=gl.createQuery()
+      gl.beginQuery(gpu.TIME_ELAPSED_EXT,query)
+    }
+  }
   let callback,queued,submitted,renderAt,predictAt,predictMs,oldPose,oldTick,oldCamera
   let pulses=0,beat=performance.now(),maxGap=0,snapshots=0
   const ticker=setInterval(()=>{
@@ -202,6 +227,15 @@ function client(cases,isBaseline){
     }else if(kind==='trip'){
       const car=state.vehicles.get(me.vehicle)
       if(car)view.yaw=car.yaw
+    }else if(kind==='rush'){
+      key('KeyW',elapsed<10600||elapsed>=20100)
+      key('KeyS',elapsed>=10600&&elapsed<20000)
+      key('ShiftLeft',elapsed<2200||elapsed>16300&&elapsed<17200)
+      key('Space',(elapsed>1600&&elapsed<1770)||(elapsed>13400&&elapsed<13570))
+      key('ArrowLeft',elapsed>=8000&&elapsed<8580||elapsed>=12000&&elapsed<12580)
+      key('ArrowRight',elapsed>=8700&&elapsed<9280||elapsed>=12700&&elapsed<13280)
+      if(name==='shoot'||name==='mixed')keys.add('fire')
+      else keys.delete('fire')
     }else if(kind==='lane'||kind==='cabin'){
       key('KeyW',kind==='lane'?elapsed<10800:elapsed<4260)
       key('KeyS',kind==='cabin'&&elapsed>4540)
@@ -318,6 +352,8 @@ function client(cases,isBaseline){
         if(sentAt.size>100)sentAt.delete(sentAt.keys().next().value)
       }
     },
+    decoded(t){decoded+=performance.now()-t},
+    packet(t){packet+=performance.now()-t},
     receive(msg){
       if(msg.type==='frame')snapshots++
       if(msg.type==='pong')pings.push(ms(performance.now()-msg.stamp))
@@ -331,9 +367,18 @@ function client(cases,isBaseline){
     queued(){queued=performance.now()},
     predicting(){predictAt=performance.now()},
     predicted(){predictMs=performance.now()-predictAt},
-    rendering(){renderAt=performance.now()},
+    rendering(){if(profiling&&me&&!done)beginGPU();renderAt=performance.now()},
     after(t,step){
       const stop=performance.now()
+      if(profiling&&me&&!done){
+        if(query)gl.endQuery(gpu.TIME_ELAPSED_EXT)
+        const p=view.benchParts??{}
+        const row=[ms(t),ms(p.prepare),ms(p.sight),ms(p.entities),ms(p.rigs),ms(p.created),ms(p.city),ms(p.draw),
+          ms(p.boards),p.boardVersion,ms(p.steam),ms(decoded),ms(packet),p.programs,null]
+        trace.market.rows.push(row)
+        if(query){pending.push({query,row});query=null}
+        packet=decoded=0
+      }
       if(me&&view.benchParts){
         if(!trace.firstParts)trace.firstParts=view.benchParts
         if(!trace.slowestParts||trace.slowestParts.total<view.benchParts.total)trace.slowestParts=view.benchParts
@@ -400,7 +445,8 @@ function instrument(dir,baseline,manual=false){
         hook("const guest=params.get('guest')==='1'",'const guest=true')
         if(manual)return {contents:code,loader:'js'}
         hook('Promise.all([enterFullscreen(),scene.waitForAssets()])','Promise.all([scene.waitForAssets()])')
-        hook('const msg=JSON.parse(data)','const msg=JSON.parse(data);benchmark.receive(msg)')
+        hook('const msg=JSON.parse(data)','const qaMsg=performance.now(),msg=JSON.parse(data);benchmark.decoded(qaMsg);benchmark.receive(msg)')
+        if(code.includes('    view.pin=room.nav?.pin'))hook('    view.pin=room.nav?.pin','    view.pin=room.nav?.pin;benchmark.packet(qaMsg)')
         hook('let last=performance.now()','const benchmark=('+client.toString()+')('+JSON.stringify(cases)+','+baseline+')\nlet last=performance.now()')
         if(code.includes('function send(packet){'))hook('function send(packet){','function send(packet){benchmark.sent(packet)')
         hook('function frame(ms){','function frame(ms){benchmark.before(ms)')
@@ -416,14 +462,20 @@ function instrument(dir,baseline,manual=false){
       if(file==='public/view.js'&&!manual){
         if(code.includes('const players=track.players(state.players,t,view),npcs=track.npcs(state.npcs,t,view)')){
           const mark=(token,str)=>hook(token,str+';'+token)
-          hook('function render(t,dt,state,me,view){','function render(t,dt,state,me,view){const qa0=performance.now();let qa1=qa0,qa2=qa0,qa3=qa0,qaCreated=0,qaActors=0')
+          hook('function render(t,dt,state,me,view){','function render(t,dt,state,me,view){const qa0=performance.now();let qa1=qa0,qa2=qa0,qa3=qa0,qaCreated=0,qaActors=0,qaRigs=0,qaBoard=0,qaSteam=0,qaVersion=-1')
           mark('const players=track.players(state.players,t,view),npcs=track.npcs(state.npcs,t,view)','qa1=performance.now()')
           mark("for(const key of ['vehicles','craft','npcs','players','items','projectiles']){",'qa2=performance.now()')
           if(code.includes('const {m,shade,tag}=entry??make(a,key)')){
             hook('const {m,shade,tag}=entry??make(a,key)','const qaAt=!entry&&performance.now();const {m,shade,tag}=entry??make(a,key);if(!entry){qaCreated+=performance.now()-qaAt;qaActors++}')
           }
+          if(code.includes('sectors.services(view.tick,cars,craft)')){
+            hook('sectors.services(view.tick,cars,craft)','const qaSign=performance.now();sectors.services(view.tick,cars,craft);qaBoard=performance.now()-qaSign;qaVersion=sectors.boards.geometry.attributes.uv.version')
+          }
+          if(code.includes('steam.update(camera.position,t)'))hook('steam.update(camera.position,t)','const qaJet=performance.now();steam.update(camera.position,t);qaSteam=performance.now()-qaJet')
+          const joint=code.split('\n').find(line=>line.includes('const contact=m.userData.update?.(pose,t,dt,dist,'))
+          if(joint)hook(joint,'const qaBone=performance.now();'+joint+';qaRigs+=performance.now()-qaBone')
           mark('let lens','qa3=performance.now()')
-          hook('renderer.render(scene,camera)','const qa4=performance.now();renderer.render(scene,camera);const qa5=performance.now();if(me)view.benchParts={total:qa5-qa0,prepare:qa1-qa0,sight:qa2-qa1,entities:qa3-qa2,created:qaCreated,count:qaActors,city:qa4-qa3,draw:qa5-qa4}')
+          hook('renderer.render(scene,camera)','const qa4=performance.now();renderer.render(scene,camera);const qa5=performance.now();if(me)view.benchParts={total:qa5-qa0,prepare:qa1-qa0,sight:qa2-qa1,entities:qa3-qa2,created:qaCreated,count:qaActors,city:qa4-qa3,draw:qa5-qa4,rigs:qaRigs,steam:qaSteam,boards:qaBoard,boardVersion:qaVersion,programs:renderer.info.programs.length}')
         }
         hook('const animateCity=buildCity(scene,renderer),','const qaBegin=performance.now(),animateCity=buildCity(scene,renderer),qaBuild=performance.now()-qaBegin,')
         hook('animateCity(t,camera,me?', 'const qaPaint=performance.now();animateCity(t,camera,me?')
@@ -473,7 +525,7 @@ function cityDrive(){
 }
 
 function stage(kind,world,p,map){
-  if(kind==='lane'){Object.assign(p,{x:-516,z:-457,y:0,yaw:0});return true}
+  if(kind==='rush'||kind==='lane'){Object.assign(p,{x:-516,z:-457,y:0,yaw:0});return true}
   if(kind==='cabin'){Object.assign(p,{x:315,z:-693.5,y:4,yaw:-Math.PI/2});return true}
   if(kind==='quay'){Object.assign(p,{x:-106.6,z:100,y:0,yaw:-Math.PI/2});return true}
   const paths={
@@ -595,7 +647,7 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|cabin)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
       if(cases[kind].survey){r.world.time=kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}
@@ -607,7 +659,7 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
           r.world.supplyTimers.set(point.id,{id:point.id,nextAt:r.world.time+8})
         }
       }
-      if(kind==='lane'){r.world.time=45;r.frame=45*30}
+      if(kind==='rush'||kind==='lane'){r.world.time=45;r.frame=45*30}
       const go=kind==='trip'?cityDrive():null
       const run=r.bench={kind,cityTime,district:map.district,started:record.startMs,cpu:process.cpuUsage(),memory:[process.memoryUsage()],
         staged:stage(kind,r.world,p,map),peers:[record],ticks:[],physics:[]}

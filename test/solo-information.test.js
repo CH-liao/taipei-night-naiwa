@@ -41,10 +41,23 @@ test('one board batch across sector reloads, no uploads for an unchanged clock, 
   const services=cityDisplays(),root=new Group(),map=services.mesh.material.map
   const version=map.version
   services.update(8);assert.equal(version,map.version)
-  services.update(61);assert.ok(map.version>version)
+  services.update(61);assert.equal(map.version,version)
   const sector=sectorDisplays(root,{services},()=>{},()=>{})
-  sector.board(1,3,2,5,11,-1);sector.finish();services.flush()
-  assert.equal(services.mesh.geometry.drawRange.count,6)
+  sector.board(1,3,2,5,11,-1);sector.board(7,4,4,9.7,0,1,.76);sector.finish();services.flush()
+  const geo=services.mesh.geometry,uv=geo.attributes.uv,verts=geo.attributes.position
+  assert.equal(geo.drawRange.count,6*(14+18))
+  assert.ok(verts.getZ(14*6+8*6)>verts.getZ(14*6)+.73)
+  const start=uv.version
+  services.update(120)
+  assert.ok(uv.version>start)
+  assert.equal(map.version,version)
+  services.update(121);assert.equal(uv.version,start+1)
+  for(let time=0;time<720;time+=.5){
+    for(const [i,text] of displays(time).entries()){
+      assert.deepEqual(services.missing(text),[])
+      assert.ok(text.replace(/ +/g,' ').length<=[18,13,13,16,13,13,13,11,16,14,15,14][i])
+    }
+  }
   services.remove(root);services.flush();assert.equal(services.mesh.geometry.drawRange.count,0)
   const steam=foodSteam(root)
   steam.update({x:-512,z:-440,y:1},2)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {World} from '../sim.js'
 import {itineraries} from '../street-life.js'
 import {moveBody,traceWall} from '../public/rules.js'
-import {crossesRoad} from '../public/world-regions.js'
+import {crossesRoad,regionRoads} from '../public/world-regions.js'
 import {ground} from '../public/map.js'
 import {cityTime} from '../public/urban.js'
 import {frogParts} from '../public/shape.js'
@@ -27,7 +27,12 @@ test('街頭 · 所有勤務路線逐段檢查牆、樹、路燈與車道',t=>{
     for(let j=0;j<=n;j++){
       const x=a.x+(b.x-a.x)*j/n,z=a.z+(b.z-a.z)*j/n,y=ground(x,z)
       assert.ok(moveBody({x,y,z},0,0,.48,1.55),[tag,x,z].join())
-      assert.ok(!crossesRoad(x,z,.48),[tag,x,z].join())
+      if(tag==='express'&&x>=-444&&x<=-442){
+        assert.equal(y,0)
+        assert.equal(traceWall({x,y:1.1,z},{x:0,y:1,z:0}),5.99)
+        assert.ok(regionRoads.every(a=>a.type==='express'||x<a.x1-a.w/2-.48||x>a.x2+a.w/2+.48||
+          z<a.z1-a.w/2-.48||z>a.z2+a.w/2+.48))
+      }else assert.ok(!crossesRoad(x,z,.48),[tag,x,z].join())
       samples++
     }
   }
@@ -121,4 +126,39 @@ test('街頭 · 攤主受傷避難、顧客不再領貨、死亡後回到同一�
   tick(w,340)
   assert.ok(n.hp>0&&n.id===id&&n.role==='vendor')
   assert.ok(w.snapshot().npcs.some(a=>a.id===id&&a.hp===n.hp&&!a._))
+})
+
+test('背街 · 南港和商港雙人面交、卸貨與接班均由實體奶蛙完成',()=>{
+  for(const [x,z] of [[710,255],[-240,745]]){
+    const {w,people}=at(x,z,57)
+    const workers=people.filter(a=>a._.trip.site.route.work==='relay')
+    assert.equal(workers.length,2)
+    const events=new Set()
+    for(let i=0;i<500;i++){
+      w.step(dt)
+      for(const a of workers){
+        if(a.intent==='handoff')assert.ok(Math.hypot(workers[0].x-workers[1].x,workers[0].z-workers[1].z)<2.23)
+        events.add(a.intent)
+      }
+    }
+    for(const stage of ['load','haul','handoff','unload'])assert.ok(events.has(stage),stage)
+    assert.ok(workers.every(a=>a._.trip.lap>=1))
+  }
+})
+
+test('背街 · 旅客行李、山區鄰居聊天、河岸晨跑及分時休閒',()=>{
+  const has=(x,z,t,work,act)=>{
+    const {people,w}=at(x,z,t)
+    tick(w,56)
+    return people.some(n=>n._.trip.site.route.work===work&&n.intent===act)
+  }
+  assert.ok(has(940,923,0,'neighbours','chat'))
+  assert.ok(has(351,721,0,'neighbours','chat'))
+  assert.ok(has(-245,222,360,'riverside','jog'))
+  assert.ok(has(-245,222,0,'riverside','riverside'))
+  const {people}=at(323,-682,57)
+  assert.ok(people.some(n=>n.intent==='shelter'&&n.carry==='bag'&&!n.umbrella))
+  const beneath=at(-448,239,57).people.filter(n=>n._.trip.site.route.work==='shelter')
+  assert.ok(beneath.length&&beneath.every(n=>n.intent==='shelter'&&!n.umbrella))
+  assert.ok(at(415,-708,57).people.some(n=>n.carry==='bag'&&n.umbrella))
 })

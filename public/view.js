@@ -179,7 +179,7 @@ export function createView(canvas,options){
     yield* prepareAirliner()
     yield* warmFrogs()
     // Warm actual joints, skin weights and bone textures. Each rig is lent
-    // once and has its own skeleton. Visual phase always comes from the NPC.
+    // to one NPC at a time. Visual phase always comes from the current NPC.
     for(const [role,variant,count] of [['vendor',0,4],['ped',36,12],['ped',12,4]]){
       const pool=[]
       residents.set(frogCostume(role,variant),pool)
@@ -265,7 +265,7 @@ export function createView(canvas,options){
       shade.scale.set(v.w*1.12,v.d*1.047,1)
     }
     world.add(m,shade)
-    const entry={m,shade,key}
+    const entry={m,shade,key,costume:a.role&&frogCostume(a.role,a.variant,a.job)}
     if(key==='players'){
       entry.tag=document.createElement('span')
       entry.tag.className='tag';entry.tag.textContent=handle(a)
@@ -276,9 +276,11 @@ export function createView(canvas,options){
     return entry
   }
   function prune(state){
-    for(const [id,{m,shade,key,tag}] of models){
+    for(const [id,{m,shade,key,tag,costume}] of models){
       if(state?.[key].has(id))continue
-      m.userData.dispose?.()
+      const pool=key==='npcs'&&residents.get(costume)
+      if(pool&&pool.length<12)pool.push(m)
+      else m.userData.dispose?.()
       tag?.remove()
       world.remove(m,shade);models.delete(id)
     }

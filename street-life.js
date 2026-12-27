@@ -1,5 +1,6 @@
 import {decor} from './public/world-regions.js'
 import {ground} from './public/map.js'
+import {traceWall} from './public/rules.js'
 
 const {hypot,atan2,sin,cos,abs,min,max,PI}=Math
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
@@ -54,15 +55,54 @@ for(const a of decor)if(a.label?.startsWith('士林')){
   }
 }
 
-const jobs={commute:'commuter',cargo:'port',run:'hiker',friends:'commuter'}
+// Secondary streets use short, individually surveyed pavements, including
+// the far edges of the city. Alternate private errands and pairs of neighbours.
+for(const [tag,streets] of Object.entries({
+  cinema:[[-659,47,-656.9,58],[-970,118,-968,128],[-815,208,-805,210],[-591,242,-589,252]],
+  home:[[344,733,346,742],[-747,346,-745,356],[411,899,421,901],[61,948,71,950],[52,779,62,781],
+    [247,587,249,597],[458,636,468,638],[566,737,568,747]],
+  hills:[[-795,-725,-793,-719],[-735,-884,-733,-874],[-934,-664,-932,-654],[-948,-946,-946,-936]],
+  mountain:[[938,905,940,917],[698,749,700,759],[850,693,852,703],[889,899,891,909]],
+  office:[[914,-37,916,-27],[430,-72,432,-62],[428,-523,430,-513],[780,-457,782,-447],[854,-612,856,-602]],
+  station:[[176,-720,178,-710],[28,-926,30,-916]],
+  park:[[-328,-146,-326,-136],[-300,-270,-298,-260],[-230,-534,-228,-524],[-272,316,-270,326],[-246,224,-244,236]],
+  industry:[[913,457,915,467],[914,202,916,212],[787,376,789,386],[517,209,527,211]],
+  port:[[-228,660,-226,670],[-226,590,-224,600],[-391,777,-389,787],[-540,655,-538,665]]
+})){
+  streets.forEach(([x,z,u,v],i)=>{
+    if(tag==='industry'||tag==='port')circuit(tag,'cargo',2,x,z,u,v,'load','unload')
+    else if(tag==='park')circuit(tag,'riverside',2,x,z,u,v,'watch','stretch')
+    else if(i%2)circuit(tag,'errand',1,x,z,u,v,'collect','return')
+    else circuit(tag,'neighbours',2,x,z,u,v,'meet',tag==='mountain'?'watch':'wait')
+  })
+}
+for(const z of [-632,-159,228,595])circuit('express','shelter',2,-444,z,-442,z+21,'rest','wait')
+circuit('airport','traveller',3,414,-702,433,-700,'hail','depart')
+// Beneath A8's enclosed skybridge, between supports rather than on the ramp.
+circuit('airport','traveller',2,328.7,-689,330.6,-696,'hail','depart')
+// A porter brings a package to the transfer point. A second worker must
+// actually meet the first before carrying that same load to its destination.
+for(const [tag,x,z] of [['industry',710,249],['port',-246,752]]){
+  trip(tag,'relay',2,[[x,z,'load'],[x+6.6,z,'send'],[x+7.9,z,'receive'],[x+14,z,'unload']])
+}
+const jobs={commute:'commuter',cargo:'port',relay:'port',run:'hiker',friends:'commuter',
+  traveller:'commuter',riverside:'hiker',errand:'courier'}
+const bucket=(x,z)=>Math.floor(x/112)+Math.floor(z/112)*128
+const squared=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2
 export function streetLife(world,npc){
-  const districts=itineraries.map((route,i)=>({route,i,people:[],queue:[]}))
+  const cells=new Map()
+  itineraries.forEach((route,i)=>{
+    const k=bucket(route.x,route.z)
+    if(!cells.has(k))cells.set(k,[])
+    cells.get(k).push({route,i,people:[],queue:[]})
+  })
   function populate(site){
     const {route,i,people}=site,{path,work,count}=route
     for(let j=0;j<count;j++){
       if(people[j])continue
       const vendor=work==='stall'&&!j
-      const start=work==='stall'||work==='friends'?j:(j+((i%2)*2))%path.length
+      const start=work==='relay'?j*3:['stall','friends','neighbours','traveller'].includes(work)?j:
+        (j+((i%2)*2))%path.length
       const next=(start+1)%path.length
       const pos={...path[start],y:ground(path[start].x,path[start].z),next,
         yaw:facing(path[start],path[work==='stall'&&!vendor?0:next])}
@@ -70,23 +110,30 @@ export function streetLife(world,npc){
       const n=npc(vendor?'vendor':'ped',pos,path)
       n.id='nLife-'+i+'-'+j
       n.job=vendor?'vendor':jobs[work]??'visitor'
-      const uniform=vendor||work==='cargo'?0:work==='run'?24:work==='browse'||work==='stall'?36:12
+      const uniform=vendor||n.job==='port'?0:n.job==='hiker'?24:work==='errand'?48:
+        work==='browse'||work==='stall'?36:12
       n.variant=uniform+(i*5+j*7)%12
       n._.district=route.tag
       const stagger=.14*((i*7+j*3)%9)
-      n._.trip={site,j,lap:0,release:world.time+(work==='cargo'?1.65:work==='friends'?2.07:.25)+stagger,stop:start}
+      const initial=work==='cargo'?1.65:work==='friends'||work==='neighbours'?2.07:work==='traveller'?3.5:.25
+      n._.trip={site,j,lap:0,release:world.time+initial+stagger,stop:start}
+      if(work==='traveller'){n.carry='bag';n._.carryUntil=Infinity}
       people[j]=n
       if(work==='stall'&&!vendor)site.queue.push(n)
     }
   }
   const active=new Set()
   return players=>{
-    for(const site of districts){
-      const near=players.some(p=>abs(p.x-site.route.x)<104&&abs(p.z-site.route.z)<104&&
-        distance(p,site.route)<104)
-      if(near){
-        if(site.people.length<site.route.count||site.people.includes(undefined))populate(site)
-        active.add(site)
+    for(const p of players){
+      const center=bucket(p.x,p.z)
+      for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+        const sites=cells.get(center+dx+dz*128)
+        if(!sites)continue
+        for(const site of sites){
+          if(squared(p,site.route)>=104**2)continue
+          if(site.people.length<site.route.count||site.people.includes(undefined))populate(site)
+          active.add(site)
+        }
       }
     }
     for(const site of active){
@@ -94,7 +141,7 @@ export function streetLife(world,npc){
       for(const n of site.people){
         if(!n)continue
         const m=n._
-        m.asleep=!!n.hp&&!m.fear&&!n.hit&&!m.alert&&!players.some(p=>distance(n,p)<232)
+        m.asleep=!!n.hp&&!m.fear&&!n.hit&&!m.alert&&!players.some(p=>squared(n,p)<232**2)
         if(!m.asleep)awake=true
       }
       if(!awake)active.delete(site)
@@ -120,7 +167,9 @@ function market(w,n,m,dt,action){
     const trade=open&&available(guest)&&distance(n,guest)<1.9
     turn(n,facing(n,trade?guest:path[1]),dt)
     n.intent=!open?'closed':trade?'trade':'work'
-    action(n,!open?'stock':trade?'trade':(w.time+site.i)%6<1.6?'register':'wave')
+    const phase=(w.time+site.i)%6
+    action(n,!open?phase<1.72?'stock':'chin':
+      trade?guest._.trip.serving-w.time>1.48?'register':'trade':phase<1.6?'stock':'wave')
     return
   }
   const idx=queue.indexOf(n)
@@ -134,6 +183,16 @@ function market(w,n,m,dt,action){
   }
   if(m.exit){
     if(!approach(w,n,path[m.exit],1.42+.33*rain,'browse',dt,action))return
+    // Stop clear of the queue for a sip, or hurry past in a downpour.
+    if(m.exit===5&&rain<.56&&n.carry){
+      if(!m.pause)m.pause=w.time+(n.carry==='drink'?1.75:.74)
+      if(w.time<m.pause){
+        turn(n,facing(n,seller),dt)
+        action(n,n.carry==='drink'?'belly':'tilt')
+        return
+      }
+    }
+    m.pause=0
     m.exit=m.exit===6?0:m.exit+1
     if(m.exit)return
   }
@@ -142,9 +201,16 @@ function market(w,n,m,dt,action){
   for(let i=0;i<idx;i++)if(available(queue[i]))position++
   if(!approach(w,n,path[position+1],1.28+j*.09,position?'queue':'shop',dt,action))return
   turn(n,facing(n,seller),dt)
-  if(position||distance(n,seller)>2){action(n,j===1?'tilt':'chin');return}
+  if(position||distance(n,seller)>2){
+    const first=queue[idx-1]
+    if(available(first)&&position&&((w.time+j+site.i)%7)<2){
+      turn(n,facing(n,first),dt)
+      action(n,'chat')
+    }else action(n,j===1?'tilt':'chin')
+    return
+  }
   if(!m.serving)m.serving=w.time+1.62+j*.24+((site.i*7+m.lap)%9)*.15
-  action(n,'trade')
+  action(n,m.serving-w.time>1.48?'point':'trade')
   if(w.time>=m.serving){
     w.voice(seller,'thanks')
     n.carry=(m.lap++ +j)%2?'drink':'bag'
@@ -155,15 +221,70 @@ function market(w,n,m,dt,action){
   }
 }
 
+function relay(w,n,m,dt,action){
+  const {site,j}=m,{path}=site.route,pal=site.people[1-j]
+  const holding=n.carry==='bag'
+  const transfer=j?!holding:holding
+  const target=path[j?(transfer?2:3):(transfer?1:0)]
+  if(!approach(w,n,target,holding?1.27:1.59,holding?'haul':'shift',dt,action)){
+    m.release=0
+    return
+  }
+  if(!transfer){
+    if(!m.release)m.release=w.time+1.64+(j&&w.weather.lull?1.8:0)
+    action(n,'stock')
+    n.intent=target.stop
+    if(w.time>=m.release){
+      n.carry=j?null:'bag'
+      n._.carryUntil=Infinity
+      m.release=0
+      if(j)m.lap++
+    }
+    return
+  }
+  const ready=available(pal)&&distance(n,pal)<2.22&&!!pal.carry!==holding
+  n.intent=ready?'handoff':'wait'
+  if(available(pal))turn(n,facing(n,pal),dt)
+  if(!ready){
+    site.exchange=0
+    action(n,holding?'idle':'wave')
+    return
+  }
+  action(n,'trade')
+  if(!site.exchange)site.exchange=w.time+1.05
+  if(j||w.time<site.exchange)return
+  pal.carry='bag'
+  pal._.carryUntil=Infinity
+  n.carry=null
+  site.exchange=0
+  m.lap++
+  w.voice(pal,'thanks')
+}
+
+const gestures={check:'point',stretch:'stretch',rest:'recover',browse:'tilt',meet:'wave',
+  watch:'point',collect:'trade',return:'wave',hail:'wave',depart:'check'}
 export function journey(w,n,dt,action){
   const a=n._,m=a.trip,{site,j}=m,{path,work}=site.route
   const {rush,lull,rain,hour}=w.weather
+  // Rain cover is a property of the current floor. Avoid a vertical ray
+  // on every tick for stationary queues, and stagger walkers' checks.
+  if(rain>.27&&(!m.roofAt||w.time>=m.roofAt&&(m.roofX!==n.x||m.roofZ!==n.z||m.roofY!==n.y))){
+    m.sheltered=traceWall({x:n.x,y:n.y+1.58,z:n.z},{x:0,y:1,z:0})<12
+    m.roofX=n.x
+    m.roofY=n.y
+    m.roofZ=n.z
+    m.roofAt=w.time+.21+.014*(n.variant%7)
+  }
   if(work==='stall')return market(w,n,m,dt,action)
+  if(work==='relay')return relay(w,n,m,dt,action)
   const load=work==='cargo',run=work==='run'
+  const social=work==='friends'||work==='neighbours'
+  const traveller=work==='traveller'
+  if(traveller&&!n.carry){n.carry='bag';a.carryUntil=Infinity}
   if(m.stop!=null){
     const goal=path[m.stop]
     const pal=site.people[1-j]
-    const chat=work==='friends'&&available(pal)&&distance(pal,n)<2.7
+    const chat=social&&available(pal)&&distance(pal,n)<2.7
     if(w.time<m.release){
       const state=goal.stop
       turn(n,chat?facing(n,pal):goal.yaw,dt)
@@ -174,25 +295,37 @@ export function journey(w,n,dt,action){
           n.carry=state==='load'?'bag':null
           a.carryUntil=w.time+42
         }
-      }else if(chat)action(n,j?'laugh':'chat')
-      else action(n,({check:'point',stretch:'stretch',rest:'recover',browse:'tilt',meet:'wave'})[state]??'chin')
+      }else if(chat){
+        const reply=(m.lap+j+Math.floor(w.time/1.4))%3
+        action(n,['chat','laugh','wave'][reply])
+      }else if(traveller&&rain>.42){
+        n.intent=m.sheltered?'shelter':'hail'
+        action(n,j?'chin':'wave')
+      }else if(work==='shelter'){
+        n.intent=rain>.25?'shelter':'rest'
+        action(n,rain>.25?'cross':'stretch')
+      }else action(n,gestures[state]??'chin')
       return
     }
     m.stop=null
   }
-  const speed=run?2.65+.16*j-.6*rain:load?n.carry?1.07:1.46:
+  const exercise=run||work==='riverside'&&hour>=5&&hour<11&&rain<.5
+  const speed=exercise?2.65+.16*j-.6*rain:load?n.carry?1.07:1.46:
     work==='commute'?1.51+.9*rush+.65*rain:1.22+.41*rain+.053*j
-  const intent=run?'jog':load?n.carry?'haul':'shift':work
+  const intent=exercise?'jog':load?n.carry?'haul':'shift':work
   if(!approach(w,n,path[a.next],speed,intent,dt,action))return
   const index=a.next,stop=path[index].stop
   a.next=(index+1)%path.length
   if(!a.next)m.lap++
-  if(!stop&&work!=='friends')return
+  if(!stop&&!social)return
   m.stop=index
   const delay=.23*((n.variant+m.lap*3)%5)
   const breakTime=load&&stop==='unload'&&Math.floor(hour/8)%site.route.count===j
-  m.release=w.time+(breakTime?6.4:load?1.86:work==='friends'?2.8:1.42)+delay+1.9*lull-.52*rush
-  if(work==='friends'&&available(site.people[1-j]))w.voice(n,'chat')
+  const hold=breakTime?6.4:load?1.86:social?2.8:traveller&&stop==='hail'?3.8+rain*4:
+    work==='shelter'?2.4+rain*5:stop==='watch'?3.5:1.42
+  m.release=w.time+hold+delay+1.9*lull-.52*rush
+  if(social&&available(site.people[1-j])&&distance(n,site.people[1-j])<3)w.voice(n,'chat')
+  if(work==='errand'){n.carry=stop==='collect'?'bag':null;a.carryUntil=w.time+17}
   if(work==='browse'&&stop==='browse'){n.carry='drink';a.carryUntil=w.time+9}
   action(n,'idle')
 }

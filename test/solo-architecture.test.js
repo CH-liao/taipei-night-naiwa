@@ -75,3 +75,57 @@ test('twelve regions retain their original solids, entrance clearance and determ
     assert.ok(x>=0&&x+w<=2048&&y>=0&&y+h<=256)
   }
 })
+
+test('tower setbacks and shophouse parapets change the actual silhouette with all near-only instances omitted',t=>{
+  const offices=blocks.filter(b=>b.style==='glass')
+  const {meta,mesh}=build(offices)
+  assert.equal(meta.podiums,offices.length)
+  assert.equal(meta.curves+meta.chamfers,offices.length)
+  assert.ok(meta.curves>40&&meta.chamfers>80)
+  const position=mesh.geometry.attributes.position
+  const angles=new Set()
+  for(let i=0;i<position.count;i+=4){
+    const dx=position.getX(i+1)-position.getX(i),dz=position.getZ(i+1)-position.getZ(i)
+    if(Math.abs(dx)>.01&&Math.abs(dz)>.01)angles.add(Math.round(Math.atan2(dz,dx)*180/Math.PI))
+  }
+  assert.ok(angles.size>=12,'multiple chamfers and round returns, independent of textures')
+  for(const b of offices){
+    const {mesh}=build([b]),p=mesh.geometry.attributes.position
+    const width=[]
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i),y=p.getY(i)
+      if(y<b.h-.02||y>b.h+.02)continue
+      assert.ok(Math.abs(z-b.z)<=b.d/2+.01)
+      width.push(x)
+    }
+    assert.ok(width.length>=8&&Math.max(...width)-Math.min(...width)<b.w*.95)
+  }
+  const rows=blocks.filter(b=>['station','cinema'].includes(b.style))
+  let units=0
+  for(const b of rows){
+    const {boxes,meta}=build([b])
+    const roofs=boxes.filter(box=>box[4]===.372)
+    assert.ok(roofs.length>=2&&new Set(roofs.map(box=>box[1])).size===roofs.length)
+    assert.equal(roofs.length,meta.rowHouses)
+    units+=roofs.length
+  }
+  t.diagnostic(JSON.stringify({offices:offices.length,curved:meta.curves,cut:meta.chamfers,units}))
+})
+
+test('deep residential openings and sawtooth roof glazing retain geometry in the far batch',t=>{
+  const homes=blocks.filter(b=>['hills','home'].includes(b.style))
+  const {boxes,meta}=build(homes)
+  const slabs=boxes.filter(b=>b[4]===.165&&Math.abs(Math.min(b[3],b[5])-1.36)<1e-6)
+  assert.ok(slabs.length>900&&meta.balconies>2000)
+  const factories=solids.filter(b=>['factory','crate'].includes(b.style))
+  const {mesh,meta:industry}=build(factories)
+  const {position:p}=mesh.geometry.attributes
+  let tilted=0
+  for(let i=0;i<p.count;i+=4){
+    if(Math.abs(p.getX(i)-p.getX(i+1))<5)continue
+    if(Math.abs(p.getZ(i)-p.getZ(i+2))>2&&p.getY(i+2)-p.getY(i)>.6)tilted++
+  }
+  assert.equal(tilted,industry.sawteeth)
+  assert.ok(tilted>80)
+  t.diagnostic(JSON.stringify({balconies:meta.balconies,tilted}))
+})
