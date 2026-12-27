@@ -364,11 +364,14 @@ export function showBoard(room,me,state,act,tab='jobs'){
     add('p','','倒地或逾時即失敗。駕車及航行關卡限駕駛，空中巡檢高度至少 12 公尺，其他依站點指示。離房後時間照算，換房續跑為單人。')
   }else if(tab==='fleet'){
     button('導航至夜線車行','47 款展示、試駕、購買與交車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
-    for(const kind of me.garage){
+    const favorites=me.favorites??[]
+    for(const kind of [...favorites,...me.garage.filter(k=>!favorites.includes(k))]){
+      const pinned=favorites.includes(kind)
       const level=me.mods?.[kind]??0,cost=modPrices[level+1]
       const special=craftStats[kind],list=special?state.craft:state.vehicles
       const car=[...list.values()].find(v=>v.owner===me.id&&v.kind===kind)
-      add('h3','',specs[kind].name+'　'+(level?'性能 '+level+' 階':'原廠'))
+      add('h3','',(pinned?'★ ':'')+specs[kind].name+'　'+(level?'性能 '+level+' 階':'原廠'))
+      button(pinned?'取消最愛':'加入最愛','收藏的載具優先顯示',()=>act('favorite',{kind,on:!pinned}))
       if(car){
         const locate=button('定位私車','',()=>setDestination(room,{x:car.x,y:car.y,z:car.z,name:specs[kind].name}))
         locate.classList.add('locate')
@@ -382,11 +385,9 @@ export function showBoard(room,me,state,act,tab='jobs'){
       }
       if(special){
         button('安排交付','前往可用的召喚站或碼頭',()=>act('callCraft',kind),!!me.vehicle)
-        continue
-      }
-      button('叫車',me.vehicle?'下車後可叫車':'附近路邊交車 · 需有空位 · 冷卻 25 秒',()=>act('summon',kind),!!me.vehicle)
+      }else button('叫車',me.vehicle?'下車後可叫車':'附近路邊交車 · 需有空位 · 冷卻 25 秒',()=>act('summon',kind),!!me.vehicle)
       const full=Object.hasOwn(carPrices,kind)
-      if(full||vehicleStats[kind].color){
+      {
       const style=me.styles?.[kind]??0
       const form=add('details','dress','')
       const summary=document.createElement('summary')
@@ -407,7 +408,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
       form.onchange=()=>{apply.disabled=!!me.vehicle||me.money<75||code()===style}
       form.onchange()
       }
-      if(full){
+      {
         const prior=me.kits?.[kind]??0
         const form=add('details','dress',''),title=document.createElement('summary')
         title.textContent='進階套件 · 逐項計價，拆回原廠免費'

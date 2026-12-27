@@ -1,6 +1,7 @@
 // Body coordinates are metres in the player's local frame. Both the
 // drawable rig and the server use these same attack and impact curves.
 import {saddle,riderGrip,standing} from './utility-riders.js'
+import {lowSeat,seatedGrip,steeringRoll} from './seat-posture.js'
 import {bridgeHeight,flyoverX} from './map.js'
 const {abs,min,max,sin,cos,atan2,acos,hypot,sqrt,PI}=Math
 const clamp=(x,a,b)=>max(a,min(b,x))
@@ -102,7 +103,20 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
     hy-=twist*.78
   }
   const ridingLean=vehicle&&saddle(s)?.lean||0
-  return {x,y,z:z+.21*sin(ridingLean)+.074*standing(s),rx,ry,rz,hx,hy,hz,brace,passenger,alarm,decel,lookTime,glance,gesture,
+  const fit=vehicle&&lowSeat(s.kind)
+  let seatZ=0
+  if(fit){
+    const load=decel*.064+alarm*(passenger?.137:.08)
+    rx=fit.lean+load
+    ry=glance*.076-gesture*.067
+    rz*=.57
+    hx=clamp(-(s.pitch||0)*.41,-.21,.28)-rx+load*.48
+    // Rotate the pelvis-to-chest segment too, keeping the hip joint
+    // planted while the driver's shoulders advance on a tight turn.
+    y=.24*cos(rx)-load*.39
+    seatZ=.24*sin(rx)+.039*abs(s.steer||0)
+  }
+  return {x,y,z:z+.21*sin(ridingLean)+.074*standing(s)+seatZ,rx,ry,rz,hx,hy,hz,brace,passenger,alarm,decel,lookTime,glance,gesture,
     heavy,baton,attack,side,finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}
 }
 
@@ -145,14 +159,16 @@ function soleHeight(b,pos,angle,ramp,air){
 
 // Bend each leg in the plane of its toe direction. Counter-rotate the ankle
 // so that the lowest corner of the sole, not the ankle pivot, meets the floor.
-function plant(b,hip){
+function plant(b,hip,aligned=false){
   const {d,x,y,z,yaw}=b
   const dx=x-hip.x-d*.117,dz=z-hip.z,down=hip.y-y
   const lateral=dx*cos(yaw)-dz*sin(yaw),forward=dz*cos(yaw)+dx*sin(yaw)
   const length=hypot(dx,down,dz)
   const bend=acos(clamp((length*length-thigh*thigh-shin*shin)/(2*thigh*shin),-1,1))
-  const swing=-atan2(forward,hypot(lateral,down))-atan2(shin*sin(bend),thigh+shin*cos(bend))
-  const roll=atan2(lateral,down)
+  // Reclined race cars carry the pedal box above the hips, on the
+  // sagittal plane. Preserve the signed rise without flipping the knee.
+  const swing=-atan2(forward,aligned?down:hypot(lateral,down))-atan2(shin*sin(bend),thigh+shin*cos(bend))
+  const roll=aligned?0:atan2(lateral,down)
   b.swing=swing
   b.roll=roll
   b.bend=bend
@@ -270,11 +286,20 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     if(off){
       hip.x=hip.z=0
       const rider=s.vehicle&&saddle(s)
-      hip.y=rider?rider.hip+.191*standing(s):s.vehicle?.34:.832
+      const fit=s.vehicle&&lowSeat(s.kind)
+      hip.y=fit?fit.hip:rider?rider.hip+.191*standing(s):s.vehicle?.34:.832
       b.swing=s.vehicle?-1.46:0
       b.bend=s.vehicle?1.37:0
       b.yaw=b.roll=b.pitch=b.grade=0
-      if(rider){
+      if(fit){
+        const brake=clamp(s.braking||0,0,1)
+        b.x=d*.18
+        b.z=.668+(s.seat?d*.021:d*.027*brake)
+        b.y=.117+fit.pedal
+        b.yaw=atan2(b.x-d*.117,b.z)
+        plant(b,hip,true)
+        b.pitch=-b.swing-b.bend-.333-(s.seat?0:d*.062*(brake-.5))
+      }else if(rider){
         const [x,y,z]=rider.foot
         b.yaw=d*.46
         b.x=d*x
@@ -386,10 +411,14 @@ export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0)
   const vehicle=!!s.vehicle,dead=!s.hp,age=s.age||0
   const {brace,passenger,alarm,decel,lookTime,glance,gesture,heavy,baton,attack,side,
     finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}=stance
-  if(vehicle&&!dead&&saddle(s)){
+  const fit=vehicle&&lowSeat(s.kind)
+  if(vehicle&&!dead&&(fit||saddle(s))){
     // Inverse torso transform, then solve the shoulder and elbow in the
     // vertical plane through the grip. This keeps wrists anchored on turns.
-    const [x,y,z]=riderGrip(s,d)
+    const shield=max(alarm,decel*.56,d<0?0:gesture*.79)
+    const [x,y,z]=!fit?riderGrip(s,d):passenger?
+      [d*(.164+.019*shield),.414+.235*shield,.191-.31*shield]:
+      seatedGrip(fit,d,steeringRoll(s,false))
     const {rx,ry,rz}=stance
     const a=x-stance.x,b=y-stance.y-gait.hip.y,c=z-stance.z
     const h=b*cos(rx)+c*sin(rx),f=c*cos(rx)-b*sin(rx)
@@ -580,7 +609,11 @@ export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity
     for(let i=.5;i<n;i++)
       parts.push({x:p.x+i*x,y:p.y+i*y,z:p.z+i*z,rx,ry,rz,part})
   }
-  add('head',point(0,.518,.018),.165,.201,.171)
+  const reclined=s.vehicle&&lowSeat(s.kind)
+  if(reclined){
+    const face=xyz(a.hx,a.hy,a.hz,{x:0,y:.503,z:.018})(0,.015,0)
+    add('head',point(face.x,face.y,face.z),.165,.201,.171)
+  }else add('head',point(0,.518,.018),.165,.201,.171)
   add('neck',point(0,.31,0),.077,.079,.075)
   add('chest',point(0,.19,0),.262,.09,.181)
   add('chest',point(0,.212,-.112),.227,.079,.144)

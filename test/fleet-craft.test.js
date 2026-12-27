@@ -3,12 +3,15 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {World} from '../sim.js'
 import {person} from '../public/people.js'
+import {makeFrog} from '../public/frog.js'
 import {command} from '../missions.js'
 import {diveLighting} from '../public/fleet-craft-depths.js'
 import {stepDeck,deckPose,smoothDeck} from '../public/fleet-craft-deck.js'
 import {followCamera} from '../public/camera.js'
+import {lowSeat,seatedGrip} from '../public/seat-posture.js'
 import {newCraft} from '../public/fleet-craft-data.js'
 import {compassHeading} from '../public/fleet-craft-instruments.js'
+import {craftInfo,craftTune} from '../public/fleet-craft-physics.js'
 import {craftSpecs,craftPanes,seatPose,traceGlass,traceCar,nearestCar,repairCost} from '../public/rules.js'
 import {parkedCraft,navigate,acquire,touchdown,dentCraft} from '../public/flight.js'
 import {makeCar,warmCar} from '../public/cars.js'
@@ -677,4 +680,238 @@ test('stationary magnetic cushion permits service and normal F exit, never at al
   for(let j=0;j<24;j++)w.step(1/30)
   w.act(p.id,'enter')
   assert.equal(p.vehicle,v.id)
+})
+
+test('a damaged pressure dome automatically surfaces at reduced thrust until repaired',()=>{
+  const v=fresh('sub',{y:river.y-8})
+  const descend={crouch:true,z:1,sprint:true}
+  v.broken=1
+  pilot(v,descend,160)
+  assert.equal(v.y,river.y)
+  assert.ok(v.speed>0&&v.speed<=craftSpecs.sub.speed*.3)
+  assert.equal(v.broken,1)
+  v.broken=0
+  pilot(v,descend,60)
+  assert.ok(v.y<river.y-5&&v.speed>craftSpecs.sub.speed*.7)
+  const reverse=fresh('sub',{y:river.y-8})
+  pilot(reverse,{z:-1},60)
+  assert.equal(reverse.speed,-5)
+  reverse.broken=1
+  pilot(reverse,{z:-1,crouch:true},120)
+  assert.equal(reverse.speed,-1.5)
+  assert.equal(reverse.y,river.y)
+})
+
+test('yacht route from saloon to bow and stern follows the actual teak and clears the front panes',()=>{
+  const v=fresh('yacht',{x:0,y:0,z:0})
+  v.seats[2]='guest'
+  const m=makeCar(v.kind)
+  m.userData.update(v,1,1/30,0,0)
+  m.updateMatrixWorld(true)
+  const solids=m.children.filter(mesh=>mesh.visible)
+  function walk(command,ticks){
+    for(let i=0;i<ticks;i++){
+      v.deck=stepDeck(v,()=>command,1/30)
+      const [x,y,z]=deckPose(v,2)
+      const soles=new T.Vector3(x,y+.082,z)
+      const up=new T.Raycaster(soles,new T.Vector3(0,1,0),0,1.756)
+      const down=new T.Raycaster(soles,new T.Vector3(0,-1,0),0,.224)
+      assert.equal(up.intersectObjects(solids).length,0,'obstruction at '+soles.toArray())
+      assert.ok(down.intersectObjects(solids).length,'missing deck at '+soles.toArray())
+    }
+    return deckPose(v,2)
+  }
+  const besideDoor=walk({z:1},40)
+  assert.ok(besideDoor[2]>3&&besideDoor[2]<3.05&&besideDoor[5]===0)
+  assert.ok(Math.abs(walk({x:-1},11)[0])<.03)
+  const bow=walk({z:1},88)
+  assert.ok(bow[2]===7.94&&bow[1]>1.91)
+  walk({z:-1},80)
+  walk({x:1},11)
+  const platform=walk({z:-1},170)
+  assert.ok(platform[2]===-8.264&&platform[1]<.64)
+  m.userData.dispose()
+})
+
+test('low cockpit screens are legible across the active display from the reclined eye point',t=>{
+  const doc=globalThis.document
+  t.after(()=>{if(doc===undefined)delete globalThis.document;else globalThis.document=doc})
+  const ctx={save(){},restore(){},rotate(){},fillRect(){},translate(){},strokeRect(){},
+    beginPath(){},arc(){},clip(){},fill(){},moveTo(){},lineTo(){},fillText(){}}
+  globalThis.document={createElement:()=>({getContext:()=>ctx})}
+  for(const kind of ['skycar','catamaran']){
+    const m=makeCar(kind),v=fresh(kind,{yaw:0})
+    m.userData.update(v,1,1/30,0,0)
+    m.updateMatrixWorld(true)
+    const display=m.getObjectByName('navigationDisplay')
+    const {seatX:x,seatY:y,seatZ:z}=craftSpecs[kind]
+    const camera=new T.PerspectiveCamera(60,16/9,.01,10)
+    const me={vehicle:'v',kind,seat:0,hp:100}
+    const input={settings:{firstPerson:true},pitch:-.105,yaw:0}
+    followCamera(camera)(seatPose(v,0),me,input,new Map(),1/60,new Map([['v',v]]))
+    camera.position.sub(v)
+    camera.updateMatrixWorld(true)
+    const visible=m.children.filter(mesh=>mesh.visible)
+    function first(eye,target){
+      const sight=new T.Raycaster(eye,target.clone().sub(eye).normalize(),0,eye.distanceTo(target)+.003)
+      return sight.intersectObjects(visible)[0]
+    }
+    for(const eye of [new T.Vector3(-x,y+.905,z-.025),camera.position]){
+      for(const u of [-.45,-.225,0,.225,.45])for(const w of [-.45,0,.45]){
+        const target=display.localToWorld(new T.Vector3(u,w,0))
+        assert.equal(first(eye,target)?.object.name,'navigationDisplay',kind+' instrument obscured at '+[u,w])
+      }
+    }
+    for(const side of [-1,1]){
+      const grip=new T.Vector3(...seatedGrip(lowSeat(kind),side,0)).add(new T.Vector3(-x,y,z))
+      const contact=first(camera.position,grip)
+      assert.equal(contact?.object.name,'coachwork')
+      assert.ok(contact.point.distanceTo(grip)<.06,kind+' grip does not reach handle')
+      const screen=grip.project(camera)
+      assert.ok(Math.abs(screen.x)<1&&screen.y>-1&&screen.y<-.55,kind+' grip out of view')
+    }
+    m.userData.dispose()
+  }
+})
+
+test('road wheels, splitter, diffuser and extended wing tips touch the ground independently',()=>{
+  const car=fresh('skycar',{yaw:0}),m=makeCar('skycar')
+  for(const deploy of [0,1]){
+    m.userData.update({...car,deploy},1,1/30,0,0)
+    const wheels=m.children.filter(n=>n.name==='roadWheel')
+    const doors=m.children.filter(n=>n.name==='wheelDoor')
+    assert.equal(wheels.length,4)
+    assert.equal(doors.length,4)
+    assert.ok(wheels.every(n=>n.visible===!deploy))
+    assert.ok(doors.every(n=>n.visible===!!deploy))
+    const contact=touchdown({...car,deploy},1)
+    assert.equal(contact.part,'gear')
+    assert.equal(contact.damage,0)
+    assert.ok(wheels.some(w=>Math.hypot(w.position.x+car.x-contact.x,w.position.z+car.z-contact.z)<.001))
+    for(const pitch of [-.24,.26]){
+      const hit=touchdown({...car,deploy,pitch},1)
+      assert.equal(hit.part,'belly')
+      assert.ok(hit.damage>0&&Math.sign(hit.z-car.z)===-Math.sign(pitch))
+    }
+    for(const bank of [-.6,.6]){
+      const hit=touchdown({...car,deploy,bank},1)
+      assert.equal(hit.part,deploy?'wing':'gear')
+      assert.equal(Math.sign(hit.x-car.x),-Math.sign(bank))
+      assert.ok(deploy?hit.damage>0:hit.damage===0)
+    }
+  }
+  m.userData.dispose()
+})
+
+for(const kind of Object.keys(craftSpecs)){
+  test(kind+' · six real liveries, pearl, matte and tint are local to each hull',()=>{
+    const model=makeCar(kind),other=makeCar(kind)
+    const body=model.getObjectByName('coachwork'),glass=model.getObjectByName('glass')
+    const paint=body.material,pane=glass?.material
+    const panels=model.children.filter(m=>m.material===paint&&m.name!=='rotorWash')
+    const v=fresh(kind)
+    const update=(style,kit)=>model.userData.update({...v,style,kit},1,1/30,0)
+    const swatches=new Set()
+    const slots=body.geometry.attributes.uv.array
+    let enamel=0
+    for(let j=0;j<slots.length;j+=2)if(slots[j]>=26&&slots[j]<51)enamel++
+    assert.ok(enamel>=120,kind+' has too little enamel for its livery')
+    assert.equal(!!glass,craftPanes(kind).length>0)
+    for(let style=0;style<6;style++){
+      update(style,0)
+      const map=body.material.map
+      swatches.add(map.image.data.slice(4,7).join())
+      update(style,1)
+      const pearl=body.material
+      update(style,2|128)
+      assert.equal(body.material.map,map)
+      assert.ok(body.material.shininess<pearl.shininess&&body.material.reflectivity<pearl.reflectivity)
+      for(const m of panels)assert.equal(m.material,body.material,m.name)
+      assert.equal(other.getObjectByName('coachwork').material,paint)
+      if(glass){
+        assert.ok(glass.material.opacity>pane.opacity)
+        assert.equal(other.getObjectByName('glass').material,pane)
+      }
+    }
+    assert.equal(swatches.size,6)
+    update(0,0)
+    assert.equal(body.material,paint)
+    assert.equal(glass?.material,pane)
+    model.userData.dispose()
+    other.userData.dispose()
+  })
+
+  test(kind+' · workshop levels and upgrades change measured thrust, speed and retardation',()=>{
+    const site=kind==='boat'?{x:river.x,z:-700,y:river.y,yaw:0}:{}
+    const stock=fresh(kind,site),boosted=fresh(kind,site)
+    const base=craftTune(stock)
+    assert.equal(base.speed,craftSpecs[kind].speed)
+    assert.equal(craftTune({kind,mod:9,kit:128}),base)
+    for(const mod of [0,1,2])for(const kit of [0,2048,8192,2048|8192]){
+      const t=craftTune({kind,mod,kit})
+      assert.equal(t.speed,base.speed*(1+.04*mod)*(kit&2048?1.025:1))
+      assert.equal(t.drive,base.drive*(1+.07*mod)*(kit&2048?1.055:1))
+      assert.ok(Math.abs(t.brake-base.brake*(1+.06*mod)*(kit&8192?1.067:1))<1e-10)
+      assert.equal(t.yawRate,base.yawRate*(1+.03*mod))
+      assert.equal(t.climb,base.climb)
+      assert.ok(Object.isFrozen(t))
+    }
+    Object.assign(boosted,{mod:2,kit:2048|8192,style:2})
+    assert.notEqual(craftInfo(kind),craftInfo(kind,boosted))
+    if(kind==='skycar'||kind==='vtol')stock.mode=boosted.mode=1
+    for(const body of [stock,boosted])pilot(body,power,15)
+    assert.ok(boosted.speed>stock.speed*1.2)
+    for(const body of [stock,boosted]){
+      pilot(body,power,225)
+      assert.ok(Math.abs(body.speed-craftTune(body).speed)<.001)
+      body.speed=6
+      pilot(body,{},4)
+    }
+    assert.ok(boosted.speed<stock.speed)
+    const {_:privateData,...state}=boosted
+    const replay=JSON.parse(JSON.stringify(state,wireNumber))
+    assert.equal(craftTune(replay),craftTune(boosted))
+    pilot(boosted,{x:.32,z:.7},1)
+    pilot(replay,{x:.32,z:.7},1)
+    assert.ok(Math.abs(replay.speed-boosted.speed)<.001&&Math.abs(replay.spin-boosted.spin)<.003)
+  })
+}
+test('helmeted driver and milk frog crowns clear the roof across all 41 seats',()=>{
+  const open=new Set(['boat','hoverbike','jetpack','maglev','jetski'])
+  const up=new T.Vector3(0,1,0),point=new T.Vector3()
+  for(const frog of [false,true]){
+    const actor=frog?makeFrog('driver',0,'pilot'):person({id:'p'})
+    let count=0
+    for(const [kind,spec] of Object.entries(craftSpecs)){
+      const craft={kind,x:0,y:0,z:0,yaw:0}
+      const model=makeCar(kind)
+      model.updateMatrixWorld(true)
+      const visible=model.children.filter(m=>m.visible)
+      for(let seat=0;seat<spec.seats;seat++){
+        const state={id:'p',hp:100,helmet:50,speed:12,vehicle:'v',action:'drive',kind,seat,
+          age:1,weapon:0,yaw:0,pitch:0,...(frog?{role:'driver',job:'pilot'}:{})}
+        actor.userData.update(state,1,1/30,1)
+        actor.updateMatrixWorld(true)
+        const top=new T.Vector3(0,-1,0)
+        actor.traverseVisible(mesh=>{
+          if(!mesh.isMesh)return
+          for(let j=0;j<mesh.geometry.attributes.position.count;j++){
+            mesh.getVertexPosition(j,point).applyMatrix4(mesh.matrixWorld)
+            if(point.y>top.y)top.copy(point)
+          }
+        })
+        assert.ok(top.y>.9,kind+' missing occupant')
+        top.add(seatPose(craft,seat))
+        const ray=new T.Raycaster(top.clone().addScaledVector(up,-.28),up,0,2)
+        const hit=ray.intersectObjects(visible)[0]
+        const key=kind+' seat '+seat+(frog?' frog':' helmet')
+        if(open.has(kind))assert.equal(hit,undefined,key)
+        else assert.ok(hit&&hit.point.y-top.y>.06,key+' roof at '+hit?.point.y+' head at '+top.y)
+        count++
+      }
+      model.userData.dispose()
+    }
+    actor.userData.dispose?.()
+    assert.equal(count,41)
+  }
 })

@@ -28,7 +28,10 @@ test('a pedestrian can enter the garage, view each car, reach the clerk, and ret
     assert.deepEqual([base.w,base.d,base.h],[d,w,frontHeight[s.kind]])
     assert.ok(Math.abs(cab.base+cab.h-height)<.004)
     assert.equal(moveBody({...s},0,0,.34),false)
-    const toCar=traceWall({...p,y:1.26},{x:Math.sin(s.view.yaw),y:0,z:Math.cos(s.view.yaw)})
+    const toward={x:Math.sin(s.view.yaw),y:0,z:Math.cos(s.view.yaw)}
+    // Check both the actual exhibit and the newly vacant space over low roofs.
+    if(height<1.26)assert.ok(traceWall({...p,y:1.26},toward)>4.5,s.kind+' overhead')
+    const toCar=traceWall({...p,y:Math.min(1.26,height-.05)},toward)
     assert.ok(toCar>1.45&&toCar<4.5,s.kind+' view ray')
     // Looking away from a display pushes the camera toward the car.
     const camera=new PerspectiveCamera(65,16/9,.035,330)

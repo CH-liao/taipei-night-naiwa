@@ -29,7 +29,7 @@ function fairing(b,c,profiles){
     for(const end of [skin[0],skin.at(-1)])b.face(c,[...end,[0,end.at(-1)[1],end[0][2]]])
   }
 }
-function seat(b,x,y,z,paint,drive=false){
+function seat(b,x,y,z,paint,drive=false,low=false){
   b.skin(carbon,sweep(8,k=>{
     const f=k*2-1,u=x+f*.33,q=f*f
     return [[u,y-.14,z+.311],[u,y-.034,z+.35],[u,y+.069*q,z+.232],[u,y+.078*q,z-.254],
@@ -47,14 +47,18 @@ function seat(b,x,y,z,paint,drive=false){
   b.add(paint,x,y+.745,z-.432,.345,.226,.122,-.093)
   for(const s of sides)b.rail(brass,[x+s*.228,y+.544,z-.31],[x+s*.21,y+.554,z-.411],.024)
   if(!drive)return
-  b.add(carbon,x,y+.438,z+.664,.732,.26,.223,-.24)
-  b.add(0x132b3a,x,y+.469,z+.547,.568,.208,.029,-.24)
-  for(let j=0;j<11;j++)b.add(j===7?amber:cyan,x+(j-5)*.044,y+.478+.021*sin(j*.64),z+.512,.022,.036+.029*cos(j*.64),.015,-.24)
-  b.add(0x47705b,x,y+.413,z+.51,.48,.017,.01)
-  b.rail(chrome,[x,y-.046,z+.394],[x,y+.417,z+.329],.043)
-  b.add(rubber,x,y+.435,z+.336,.412,.053,.066)
-  for(const s of sides)b.add(dark,x+s*.198,y+.481,z+.334,.063,.157,.072,-.22)
-  b.add(red,x+.193,y+.558,z+.319,.05,.019,.051)
+  if(!low){
+    b.add(carbon,x,y+.438,z+.664,.732,.26,.223,-.24)
+    b.add(0x132b3a,x,y+.469,z+.547,.568,.208,.029,-.24)
+    for(let j=0;j<11;j++)b.add(j===7?amber:cyan,x+(j-5)*.044,y+.478+.021*sin(j*.64),z+.512,.022,.036+.029*cos(j*.64),.015,-.24)
+    b.add(0x47705b,x,y+.413,z+.51,.48,.017,.01)
+  }
+  // The reclined two-seat cockpits use a higher yoke, in reach and in view.
+  const gx=low?.195:.198,gy=y+(low?.593:.481),gz=z+(low?.43:.334)
+  b.rail(chrome,[x,y-.046,z+.394],[x,gy-.064,gz-.005],.043)
+  b.add(rubber,x,gy-.046,gz+.002,.412,.053,.066)
+  for(const s of sides)b.add(dark,x+s*gx,gy,gz,.063,.157,.072,-.22)
+  b.add(red,x+gx-.005,gy+.077,gz-.015,.05,.019,.051)
 }
 function handlebars(b,y,z){
   for(const s of sides){
@@ -71,9 +75,13 @@ function surround(b,panes,kind){
   if(cabins[kind]){
     for(let j=0;j<cabins[kind].length;j++){
       const [w,y,h,back,z,rake,bow]=cabins[kind][j]
-      const pts=panes[j*3].points
-      for(const row of [0,65])path(b,carbon,pts.slice(row,row+13),.054)
-      for(const offset of kind==='gunship'?[0,12]:[0,6,12])b.rail(carbon,pts[offset],pts[65+offset],.063)
+      const passage=kind==='yacht'&&j===0
+      const start=j*(kind==='yacht'?4:3)
+      for(let panel=start;panel<=start+(passage?1:0);panel++){
+        const pts=panes[panel].points
+        for(const row of [0,65])path(b,carbon,pts.slice(row,row+13),.054)
+        for(const offset of kind==='gunship'||passage?[0,12]:[0,6,12])b.rail(carbon,pts[offset],pts[65+offset],.063)
+      }
       for(const s of sides){
         for(const f of [0,1])b.rail(carbon,[s*w*(1-.2*f),y+h*f,back+.166*f],[s*w*(1-.2*f),y+h*f,z-rake*f],.055)
         for(const f of kind==='yacht'?[0,.22,.51,.76]:[0]){
@@ -90,10 +98,27 @@ function surround(b,panes,kind){
   }else if(kind!=='sub'){
     const pts=panes[0].points
     for(const edge of [0,16])path(b,carbon,pts.filter((_,j)=>j%17===edge),.047)
-    path(b,kind==='stealth'?brass:carbon,pts.slice(5*17,6*17),.043)
     if(kind==='skycar'||kind==='catamaran'){
+      // Blend the rear of the glass into the rear engine cover. The strip
+      // follows the live pane vertices so the visible roof rail and its
+      // impact triangles move together when the roof dimensions change.
+      const flight=kind==='skycar'
+      const rib=(i,r=1)=>pts.slice(i*17,i*17+17).map(([x,y,z])=>[x*r,y+.013,z])
+      b.skin(enamel,Array.from({length:7},(_,j)=>rib(j,1.015)))
+      b.skin(carbon,[rib(6,1.018),rib(7,1.018)])
+      for(const side of sides){
+        const shoulder=[0,1,2,3,4,5,6].map(j=>{
+          const [x,y,z]=rib(j,1.016)[side===1?14:2]
+          const f=j/6
+          return [[side*(flight?.56:.699),flight?.812:.842,z-.54*(1-f)],
+            [x*.78+side*.217,y+.013,z-.28*(1-f)],[x,y,z]]
+        })
+        b.skin(enamel,shoulder)
+        b.skin(carbon,shoulder.slice(1,6).map(p=>[p[1],[p[1][0],p[1][1]-.069,p[1][2]]]))
+      }
+      for(const j of [2,3,4])path(b,carbon,rib(j).slice(4,13),.023)
       for(const edge of [0,16])path(b,chrome,pts.filter((_,j)=>j%17===edge).slice(1,-1).map(([x,y,z])=>[x*1.026,y+.006,z]),.016)
-    }
+    }else path(b,kind==='stealth'?brass:carbon,pts.slice(5*17,6*17),.043)
   }
 }
 function wheel(b,x,y,z,r,w){
@@ -179,6 +204,9 @@ function stealth(b,part){
     [.388,.983,.22,1.02,.449],[1.69,.91,.248,1.02,.553],[2.66,.737,.414,1.02,.457],
     [3.39,.52,.578,1.02],[4.284,.008,.722,.733]])
   for(const s of sides){
+    // Ventral floor follows the lower edge of the pilot's boots.
+    b.skin(0x222a38,[[.349,.239],[.846,.153],[1.944,.129],[2.312,.154],[2.649,.44]].map(([z,h])=>
+      [[0,h,z],[.374*s,h+.018,z],[.513*s,h+.066,z],[.633*s,.592,z]]))
     const edge=[[.48,.804,-3.77,3.586,.22],[.942,.886,-3.82,2.931,.355],
       [1.56,.78,-3.701,1.729,.208],[2.992,.741,-3.423,-.295,.129],[4.894,.666,-3.299,-2.939,.061]]
     wing(b,enamel,s,edge)
@@ -200,9 +228,20 @@ function stealth(b,part){
     }
     fin(b,carbon,s,[[1.199,.899,-3.831,-1.881],[1.777,2.223,-4.133,-3.302],[1.826,2.341,-4.182,-3.563]])
     b.rail(chrome,[s*1.292,.978,-2.008],[s*1.825,2.33,-3.56],.03)
-    const duct=[[.739,.974,-.18],[1.294,.945,-.56],[1.18,1.172,-.672],[.84,1.207,-.22]]
+    const duct=[[.739,1.005,-.18],[1.294,.945,-.56],[1.18,1.172,-.672],[.84,1.207,-.22]]
+    // Low chine line on the nose and overlapping graphite shoulders.
+    const bevel=[[.408,.842,3.667],[.553,.944,3.346],[.737,1.033,2.802],
+      [.926,1.112,2.134],[1.144,1.101,1.546],[1.359,1.05,.911],[1.601,.998,.229]]
+    b.skin(0x474857,bevel.map(([x,y,z])=>[[s*x*.791,y-.017,z],[s*x,y,z],[s*x*1.131,y-.136,z]]))
+    path(b,0x323744,bevel.map(([x,y,z])=>[s*x,y+.008,z]),.015)
+    b.skin(carbon,[[.61,.709,2.817],[1.046,.697,2.302],[1.502,.644,1.556],[1.962,.641,.899]].map(([x,y,z])=>
+      [[s*x,y,z],[s*(x-.256),y-.168,z-.282],[s*(x-.513),y-.151,z-.176]]))
+    for(const j of [1,3,5]){
+      const [x,y,z]=bevel[j]
+      b.rail(0x282e3e,[s*x*.804,y+.002,z],[s*x,y+.008,z],.017)
+    }
     b.face(dark,duct.map(([x,y,z])=>[x*s,y,z]))
-    b.skin(steel,[duct.map(([x,y,z])=>[x*s,y,z]),duct.map(([x,y,z])=>[x*s,y-.018,z-1.686])])
+    b.skin(0x474857,[duct.map(([x,y,z])=>[x*s,y,z]),duct.map(([x,y,z])=>[x*s,y-.097,z-1.686])])
     b.skin(carbon,[[-3.754,.851,.433,.133],[-3.209,.951,.534,.152],[-2.429,1.108,.477,.148]].map(
       ([z,y,w,h])=>sweep(8,t=>[s*(1.11+w*cos(t*PI)),y+h*sin(t*PI),z])))
     b.add(rubber,s*.961,.819,-3.958,.943,.244,.229)
@@ -241,6 +280,18 @@ function gunship(b,part){
     axial(b,dark,s*.751,2.13,[[-2.683,.209],[-2.679,0]])
     for(let j=0;j<6;j++)b.rail(steel,[s*.695,1.944+j*.068,-.214],[s*.81,1.949+j*.068,-.214],.029)
     const pt=(x,y,z)=>[s*x,y,z]
+    b.skin(0x46443a,[[3.37,.687,.928,1.274],[3.774,.634,.861,1.307],[4.086,.548,.872,1.326],
+      [4.47,.293,.984,1.202],[4.583,.182,.986,1.133]].map(([z,w,h,t])=>[pt(w*.811,h,z),pt(w,t-.064,z),pt(w*.836,t,z),pt(0,t+.028,z)]))
+    b.skin(0x5a573c,[[.852,1.74,-1.913],[.986,1.806,-1.423],[.98,1.829,-.762],[.971,1.94,-.402]].map(
+      ([x,y,z])=>[pt(.636,y-.167,z),pt(x,y,z),pt(x+.113,2.087,z),pt(x+.069,2.361,z),pt(x-.043,2.498,z),pt(.461,2.554,z)]))
+    b.face(carbon,[pt(1.049,1.966,-.389),pt(1.017,2.418,-.397),pt(.787,2.433,-.399),pt(.732,1.978,-.374)])
+    path(b,0x695d39,[pt(.71,1.609,.809),pt(.825,1.981,.206),pt(.816,2.499,-.135),pt(.688,2.637,-.801)],.089)
+    for(let j=0;j<4;j++){
+      const z=-1.925-j*.586,w=.423-j*.088,h=1.873+j*.088
+      b.rail(0x383928,pt(w*.867,h-.248,z),pt(w*.876,h+.226,z-.064),.028)
+    }
+    b.rail(steel,pt(.055,1.982,-4.198),pt(.074,2.986,-4.491),.023)
+    b.rail(0x474857,pt(.687,1.092,2.76),pt(.716,.95,2.714),.089)
     const plate=[pt(.663,.864,3.368),pt(.675,1.132,3.216),pt(.77,1.322,1.25),
       pt(.785,1.864,.361),pt(.778,1.739,-.433),pt(.761,.622,.261),pt(.738,.541,2.251)]
     b.skin(enamel,[plate,plate.map(([x,y,z])=>[x*.86,y-.138,z])])
@@ -275,6 +326,13 @@ function gunship(b,part){
 
 // Portholes are cut into the cabin wall. A ring of eight patches joins
 // each oval to its rectangular cell without a solid plate behind the glass.
+function jetBelly(side,z){
+  // Eight shared vertices across each splice prevent the runway and
+  // cabin flooring peeking through the joins in the blue belly.
+  const width=portLayout.bizjet.x*side
+  return [[0,.394],[.35,.408],[.611,.431],[.739,.49],[.882,.613],
+    [.958,.814],[.998,1.079],[1,1.37]].map(([w,y])=>[w*width,y,z])
+}
 function passengerTube(b,panes,biz,part){
   const {x,y:h,ry,rz,spacing,count}=portLayout[biz?'bizjet':'tandem']
   const top=biz?2.73:2.984
@@ -303,8 +361,10 @@ function passengerTube(b,panes,biz,part){
       b.skin(biz?brass:carbon,[p,p.map(([u,y,d])=>[u+s*.022,h+(y-h)*1.15,centre+(d-centre)*1.15])])
       front=back
     }
-    b.skin(enamel,[a,z].map(d=>[[s*x,top-.238,d],[s*x*.826,top-.052,d],[0,top,d]]))
-    b.skin(biz?navy:enamel,[a,z].map(d=>[[s*x,lower,d],[s*x*.981,.817,d],[s*x*.708,.456,d],[0,.394,d]]))
+    b.skin(enamel,[a,z].map(d=>[[s*x,top-.238,d],[s*x*.934,top-.133,d],
+      [s*x*.762,top-.063,d],[s*x*.48,top-.009,d],[0,top+.029,d]]))
+    if(biz)b.skin(navy,[a,z].map(d=>jetBelly(s,d)))
+    else b.skin(enamel,[a,z].map(d=>[[s*x,lower,d],[s*x*.981,.817,d],[s*x*.708,.456,d],[0,.394,d]]))
     b.rail(biz?brass:steel,[s*x,lower,a],[s*x,lower,z],.049)
     if(biz){
       const p=s>0?parts():b,u=s>0?0:s*x,y=s>0?0:lower,d=s>0?0:1.657
@@ -319,13 +379,36 @@ function passengerTube(b,panes,biz,part){
       for(let j=0;j<8;j++)b.rail(0x3d432f,[s*(x+.017),lower,a+j*.788],[s*(x+.017),top-.25,a+j*.788],.023)
     }
   }
-  b.add(biz?0x9b6544:steel,0,biz?.842:.674,-.296,x*1.781,.054,6.75)
+  b.add(biz?0x9b6544:steel,0,biz?.842:.674,biz?0:-.296,biz?1.74:x*1.781,.054,biz?5.864:6.75)
 }
 function bizjet(b,part,panes){
   passengerTube(b,panes,true,part)
-  fairing(b,enamel,[[2.615,1.094,.451,1.69,.942],[4.178,1.06,.532,1.692,.962],
-    [4.951,.941,.578,1.694],[5.686,.61,.656,1.487],[6.518,.293,.801,1.111],[6.774,.019,.932,.968]])
-  loft(b,enamel,[[-6.767,2.095,.026,.094],[-5.97,1.923,.434,.521],[-4.857,1.795,.795,.821],[-3.014,1.593,1.12,1.132]])
+  // Oval nose sections wrap around the footwell and angle up to the
+  // edge of the windshield. A continuous metal brow joins it to the tube.
+  const nose=[[2.623,1.084,.394,1.829,.98],[3.414,1.09,.473,1.829,.981],[4.178,1.076,.51,1.829,.97],
+    [4.917,1.015,.537,1.829,.841],[5.236,.918,.588,1.829,0],[5.686,.806,.656,1.671,0],
+    [6.086,.664,.73,1.501,0],[6.419,.523,.766,1.327,0],[6.652,.348,.793,1.168,0],
+    [6.753,.16,.858,1.069,0],[6.781,.012,.938,.989,0]]
+  for(const s of sides){
+    const front=nose.map(([z,w,y,h,gap])=>{
+      const p=(u,t)=>[s*w*u,y+(h-y)*t,z]
+      const base=z===2.623?jetBelly(s,z):[p(0,0),p(.35,.042),p(.583,.095),
+        p(.738,.137),p(.847,.211),p(.97,.404),p(.997,.543),p(1,.654)]
+      return [...base,p(.983,.861),p(.832,.966),[s*gap,h,z]]
+    })
+    b.skin(navy,front.map(row=>row.slice(0,8)))
+    b.skin(enamel,front.map(row=>row.slice(7)))
+    path(b,brass,front.slice(0,-2).map(row=>row[7]),.037)
+    b.skin(enamel,[[2.617,.824,2.622],[3.261,.843,2.605],[3.914,.828,2.579],[4.232,.341,2.586]].map(
+      ([z,x,h])=>[[s*x,h-.026,z],[s*x*.859,h+.047,z],[0,h+.069,z]]))
+    b.skin(enamel,[[1.827,1.033],[2.096,.982],[2.415,.891],[2.591,.831]].map(
+      ([h,x],j)=>[[s*x,h,2.624+j*.056],[s*(x-.005),h,2.96+j*.071],[s*(x-.01),h,3.12+j*.002]]))
+    b.skin(enamel,[[2.627,1.081,2.492],[2.736,1.041,2.48],[2.926,1.004,2.477]].map(
+      ([d,x,h])=>[[s*x,1.368,d],[s*x,1.883,d],[s*x,h,d],[s*.814,2.621,d],[0,2.691,d]]))
+    b.rail(steel,[s*.996,1.832,3.617],[s*.816,2.542,3.427],.036)
+    b.rail(chrome,[s*1.094,1.789,1.796],[s*1.094,1.787,2.083],.046)
+  }
+  const rear=[[-6.767,2.095,.026,.094],[-5.97,1.923,.434,.521],[-4.857,1.795,.795,.821],[-3.013,1.593,1.084,1.132]]
   fin(b,navy,1,[[0,2.151,-6.489,-4.099],[0,4.156,-6.638,-5.72]])
   for(const s of sides){
     wing(b,enamel,s,[[.827,.824,-2.179,1.08],[2.261,.776,-2.623,-.089],[5.501,1.057,-3.923,-3.26]])
@@ -334,19 +417,26 @@ function bizjet(b,part,panes){
     b.rail(brass,[s*5.468,1.112,-3.293],[s*5.566,1.74,-3.968],.047)
     b.add(s>0?red:cyan,s*5.575,1.81,-4.132,.064,.051,.197)
     wing(b,enamel,s,[[0,4.176,-6.73,-5.631],[2.054,4.027,-6.772,-6.412]])
-    b.skin(navy,[[2.622,1.079,1.37,.424],[4.151,1.065,1.364,.486],[5.016,.933,1.239,.544],
-      [5.61,.654,1.141,.661],[6.354,.399,.981,.752]].map(([z,w,h,bottom])=>
-      [[s*w,h,z],[s*w*1.021,(h+bottom)/2,z],[s*w*.739,bottom+.092,z],[0,bottom,z]]))
-    b.skin(navy,[[-3.014,1.121,1.368,.412],[-4.112,.957,1.443,.697],[-5.923,.456,1.841,1.321]].map(([z,w,h,bottom])=>
-      [[s*w,h,z],[s*w*.829,(h+bottom)/2,z],[0,bottom,z]]))
+
+    const tail=rear.map(([z,y,w,h])=>sweep(16,f=>{
+      const t=(f-.5)*PI
+      return [s*w*cos(t),y+h*sin(t),z]
+    }))
+    const w=s*portLayout.bizjet.x
+    tail[tail.length-1]=[...jetBelly(s,-3.013),[w,1.659,-3.013],[w,1.949,-3.013],
+      [w,2.236,-3.013],[w,2.492,-3.013],[w*.934,2.597,-3.013],[w*.762,2.667,-3.013],
+      [w*.48,2.721,-3.013],[w*.24,2.74,-3.013],[0,2.759,-3.013]]
+    b.skin(navy,tail.map(row=>row.slice(0,8)))
+    b.skin(enamel,tail.map(row=>row.slice(7)))
+    path(b,brass,tail.map(row=>row[7]),.037)
     b.rail(brass,[s*.055,2.373,-4.412],[s*.055,4.152,-5.843],.064)
     wing(b,steel,s,[[.71,2.22,-4.58,-3.068],[1.618,2.197,-4.567,-3.616]])
     axial(b,navy,s*1.666,2.187,[[-5.395,.281],[-4.661,.455],[-3.439,.537],[-3.204,.5]],22)
     axial(b,chrome,s*1.666,2.187,[[-5.446,.257],[-5.428,.31],[-5.213,.35]])
     axial(b,carbon,s*1.666,2.187,[[-5.446,.256],[-5.227,.17],[-5.212,0]])
     turbine(b,s*1.666,2.187,-3.178,.469)
-    path(b,brass,[[s*1.093,1.37,-3.01],[s*.93,1.43,-4.112],[s*.432,1.839,-5.923]],.037)
-    path(b,brass,[[s*1.086,1.37,2.628],[s*1.053,1.35,4.149],[s*.918,1.214,5.034],[s*.402,1.02,6.354]],.034)
+
+
     const flap=parts()
     wing(flap,steel,s,[[0,0,-.232,0,.029],[2.738,.21,-1.243,-1.077,.031]])
     part('elevon',flap,[s*2.021,.811,-2.544])
@@ -357,7 +447,20 @@ function tandem(b,part,panes){
   passengerTube(b,panes,false,part)
   fairing(b,enamel,[[2.693,1.441,.484,1.32,1.226],[4.689,1.45,.514,1.32,1.183],
     [5.339,1.28,.556,1.322],[5.766,.842,.739,1.399]])
-  b.face(carbon,[[-.842,.739,5.766],[.842,.739,5.766],[.842,1.399,5.766],[-.842,1.399,5.766]])
+  for(const s of sides){
+    const p=(x,y,z)=>[s*x,y,z]
+    b.skin(carbon,[[4.998,1.334,.711,1.336],[5.364,1.267,.688,1.339],
+      [5.731,.934,.754,1.363],[5.813,.518,.791,1.314],[5.847,0,.861,1.297]].map(([z,x,y,h])=>
+      [p(0,y,z),p(x*.821,y+.046,z),p(x,y+.148,z),p(x,h,z),p(0,h,z)]))
+    path(b,steel,[p(.067,.833,5.858),p(.082,1.329,5.858),p(.078,1.866,5.509)],.05)
+    b.rail(carbon,p(1.38,1.338,4.573),p(1.093,2.635,4.043),.086)
+    b.rail(steel,p(1.37,1.382,3.716),p(1.097,2.642,3.473),.059)
+    b.face(carbon,[p(1.496,1.646,1.824),p(1.496,2.337,1.824),p(1.496,2.338,2.451),p(1.496,1.646,2.451)])
+    for(const z of [1.829,2.45])b.rail(steel,p(1.503,1.663,z),p(1.503,2.331,z),.047)
+    b.skin(0x51573f,[[2.577,.859],[2.889,.786],[3.225,.499]].map(([h,x])=>
+      [p(x,h,-4.952),p(x,h,-4.384),p(x*.851,h,-3.723)]))
+    b.face(0xcf9128,[p(.622,3.156,-4.392),p(.635,3.156,-4.788),p(.419,3.982,-4.943),p(.413,3.982,-4.582)])
+  }
   for(const s of sides){
     b.skin(enamel,[[-3.539,1.48,.517,2.86],[-4.669,1.417,.847,3.14],[-5.82,1.192,1.35,2.984]].map(([z,x,h,k])=>
       [[s*x,h,z],[s*x,k-.39,z],[s*x*.77,k,z],[0,k+.1,z]]))
@@ -377,8 +480,7 @@ function tandem(b,part,panes){
       [s*.913,2.985,-5.828],[0,3.085,-5.828],[0,2.464,-5.828]])
     b.rail(amber,[s*.741,2.721,-5.849],[s*.96,2.721,-5.849],.058)
     b.rail(steel,[s*1.222,.872,-5.712],[s*1.203,2.478,-5.799],.065)
-    b.rail(amber,[s*.77,1.31,5.726],[s*.77,.84,5.757],.046)
-    b.add(amber,s*.611,.83,5.779,.205,.095,.043)
+    b.add(amber,s*.611,.83,5.836,.205,.095,.043)
   }
   for(const [z,y] of [[3.053,3.545],[-4.398,4.201]]){
     loft(b,enamel,[[z-1.12,2.942,.57,.313],[z-.44,(y+2.76)/2,.786,(y-2.84)/2],
@@ -411,18 +513,36 @@ function vtol(b,part){
     [2.667,.55,.32,1.02],[3.122,.271,.492,.708]])
   for(const s of sides){
     wing(b,steel,s,[[.789,.834,-1.9,.917,.249],[1.491,1.031,-1.174,.27,.153]])
-    b.face(carbon,[[.742*s,.367,1.88],[.681*s,.921,1.952],[.291*s,.631,3.116],[.229*s,.494,3.099]])
+    b.skin(carbon,[[.778,.456,.926,1.94],[.714,.493,.874,2.275],[.56,.512,.751,2.653],
+      [.308,.498,.655,3.119]].map(([x,h,l,z])=>[[s*x*.793,h-.061,z],[s*x,h,z],[s*x,l,z]]))
     path(b,cyan,[[s*.289,.669,3.118],[s*.537,.771,2.651],[s*.752,.906,2.055]],.058)
     path(b,chrome,[[s*.83,.477,1.909],[s*.948,.419,.322],[s*.786,.557,-1.61]],.071)
     for(let j=0;j<5;j++)b.rail(carbon,[s*.873,.69,.79-j*.139],[s*.943,.424,.697-j*.152],.039)
     const duct=parts(),fan=parts(),plume=parts()
+    // Stagger the intake shoulders and shield the exposed fan actuators.
+    const p=(x,y,z)=>[s*x,y,z]
+    b.skin(enamel,[[.995,.912,1.149],[1.01,1.036,.411],[1.053,1.158,-.267],
+      [.989,1.219,-1.181],[.846,1.211,-1.753]].map(([x,h,z])=>[p(.568,1.013,z),p(x-.187,h,z),p(x,h-.183,z),p(x-.078,h-.442,z)]))
+    b.face(dark,[p(1.029,.697,.978),p(1.064,.987,.316),p(1.119,1.011,-.057),p(1.134,.479,-.288),p(.958,.415,.578)])
+    for(let j=0;j<5;j++)b.rail(steel,p(1.079,.566,.286+j*.103),p(1.064,.826,.157+j*.101),.027)
+    axial(b,carbon,s*.792,.471,[[.418,.148],[.851,.194],[1.04,.16],[1.079,.111]],12)
+    axial(b,steel,s*.792,.471,[[1.051,.143],[1.087,.119],[1.089,.097]],12)
+    axial(b,navy,s*.792,.471,[[1.089,.097],[1.072,0]],12)
+    b.skin(carbon,[[.294,.496,3.13],[.52,.59,2.757],[.69,.637,2.366],[.759,.69,2.081]].map(([x,h,z])=>[p(x*.78,.494,z-.038),p(x+.019,h,z),p(x,h+.122,z)]))
     vertical(b,steel,s*1.081,-.491,[[.949,.107],[1.247,.121],[1.425,.072],[1.438,0]],10)
     transverse(duct,chrome,0,0,[[s*-1.403,.092],[s*-1.235,.083]],12)
     vertical(duct,enamel,0,0,[[-.342,1.076],[-.191,1.324],[.127,1.343],[.263,1.242],[.252,1.11],[.149,1.094],[-.34,1.076]],32)
     vertical(duct,carbon,0,0,[[-.601,.679],[-.566,.827],[-.398,1.118],[-.329,1.187]],32)
     vertical(duct,cyan,0,0,[[-.592,.733],[-.541,.866]],32)
     vertical(duct,dark,0,0,[[-.351,1.081],[-.321,1.194],[-.208,1.305],[-.148,1.327]],32)
-    vertical(duct,cyan,0,0,[[-.139,1.338],[-.095,1.341]],32)
+    vertical(duct,carbon,0,0,[[-.142,1.342],[-.044,1.35]],32)
+    for(let j=0;j<4;j++){
+      const angle=j*PI*.5
+      duct.skin(cyan,sweep(8,t=>{
+        const a=angle+(t-.5)*.537
+        return [[1.35*cos(a),-.13,1.35*sin(a)],[1.353*cos(a),-.089,1.353*sin(a)]]
+      }))
+    }
     vertical(duct,chrome,0,0,[[.187,1.085],[.227,1.108],[.229,1.141]],32)
     for(let j=0;j<8;j++){
       const f=j*tau/8
@@ -436,25 +556,41 @@ function vtol(b,part){
         [p(1.073,.254,.059),p(1.073,.491,.126)]])
     }
     vertical(fan,steel,0,0,[[-.131,.241],[.134,.248],[.205,.156],[.245,0]])
-    vertical(plume,ice,0,0,[[-.251,.994],[-.73,.691],[-1.191,.276],[-1.73,0]])
+    vertical(duct,dark,0,0,[[-.265,1.088],[-.34,.843],[-.36,.371],[-.341,0]],28)
+    vertical(plume,ice,0,0,[[-.592,.643],[-.836,.591],[-1.191,.276],[-1.73,0]])
     for(const [key,p] of [['duct',duct],['liftFan',fan],['liftPlume',plume]])part(key,p,[s*2.449,1.109,-.491])
-    b.rail(rubber,[s*.53,.075,-1.58],[s*.533,.075,1.71],.151)
+    // Retracted strakes return to the belly at both ends.
+    b.skin(rubber,[[-1.712,.297],[-1.548,.075],[1.654,.075],[1.863,.291]].map(
+      ([z,y])=>[p(.485,y+.063,z),p(.491,y-.06,z),p(.574,y-.06,z),p(.597,y+.013,z),
+        p(.577,y+.068,z),p(.485,y+.063,z)]))
+    for(const d of [-1.137,1.348])b.rail(steel,p(.53,.091,d),p(.503,.372,d-.103),.067)
   }
   for(const s of sides){
     b.skin(steel,[[.752,.395,.54],[.761,.438,.647],[.725,.407,.803]].map(([x,y,z])=>
       [[s*x,y,z],[s*(x+.08),y+.118,z],[s*x,y+.266,z]]))
-    b.face(rubber,[[s*.734,.488,1.961],[s*.727,.883,1.939],[s*.58,.726,2.643],[s*.409,.513,2.862]])
+    for(let k=0;k<3;k++)b.rail(steel,[s*(.788-.012*k),.548,1.961+k*.073],
+      [s*(.782-.012*k),.788,2.03+k*.073],.018)
     path(b,navy,[[s*.177,1.411,-2.569],[s*.49,1.526,-2.304],[s*.659,1.404,-1.965]],.049)
     b.rail(red,[s*.062,.952,-3.134],[s*.354,.886,-3.134],.036)
     axial(b,carbon,s*.151,.741,[[-3.159,.136],[-3.149,.073],[-3.162,0]],10)
   }
-  b.face(dark,[[-.271,.492,3.122],[.271,.492,3.122],[.271,.708,3.122],[-.271,.708,3.122]])
+  b.face(dark,[[-.271,.492,3.132],[.271,.492,3.132],[.271,.708,3.132],[-.271,.708,3.132]])
 }
 function skycar(b,part){
-  const profiles=[[-2.384,.821,.194,.663],[-2.158,1.009,.125,.773],[-1.58,1.077,.122,.769],
-    [-1.011,1.035,.11,.769,.792],[.012,1.029,.091,.769,.986],[.849,1.016,.095,.769,.826],
-    [1.55,1.071,.109,.769],[2.037,1.02,.124,.538],[2.38,.596,.154,.314]]
-  fairing(b,enamel,profiles)
+  const profiles=[[-2.384,.821,.194,.663],[-2.158,1.009,.125,.773],[-1.684,1.077,.122,.766],
+    [-1.09,1.035,.11,.761,.693],[-.083,.948,.091,.749,.935],[.727,.986,.095,.749,.74],
+    [1.126,1.075,.108,.749,.578],[1.534,1.081,.109,.749],[1.886,1.045,.128,.583],
+    [2.156,.993,.126,.442],[2.379,.595,.133,.311]]
+  for(const s of sides){
+    // Roll the shoulder under the waist, cut a sill for the bucket seat,
+    // and keep the arch open over the rear intake.
+    b.skin(enamel,profiles.map(([z,w,y,h,gap=0])=>{
+      const p=(f,t,l=1)=>[s*f*w,y+(h-y)*t,z,l]
+      return [p(0,0,.61),p(.828,.021,.63),p(.984,.135,.74),p(.911,.318,.72),
+        p(.954,.636,.78),p(1,.757),p(.986,.877,1.076),p(.907,.959,1.133),
+        p(.819,1.018,1.157),[s*gap,h,z,1]]
+    }))
+  }
   b.skin(carbon,[[-2.394,.056,.225],[-2.184,.079,.267],[-1.624,.102,.347]].map(
     ([z,h,w])=>[[-w,h,z],[0,h+.036,z],[w,h,z]]))
   b.skin(dark,[[-2.316,.769],[-2.099,.811],[-1.662,.816]].map(
@@ -463,15 +599,19 @@ function skycar(b,part){
   for(const s of sides){
     const pt=(x,y,z)=>[s*x,y,z]
     // Swept fender crowns and split front air dams sit above each lift pod.
-    b.skin(enamel,[[.279,1.027,.799],[.999,1.089,.853],[1.448,1.127,.845],
+    b.skin(enamel,[[.237,.966,.723],[.487,1.036,.784],[.999,1.089,.853],[1.448,1.127,.845],
       [1.784,1.11,.736],[2.092,1.064,.531],[2.369,.651,.344]].map(([z,x,y])=>
-        [pt(x*.533,y-.063,z),pt(x*.803,y+.026,z),pt(x,y-.067,z),pt(x*.973,y-.171,z)]))
+        [pt(z<.8?.738:z<1.16?.677:x*.533,y-.063,z),pt(x*.803,y+.026,z),pt(x,y-.067,z),pt(x*.973,y-.171,z),pt(x*.903,y-.172,z)]))
     b.skin(enamel,[[-2.343,.878,.687],[-2.106,1.061,.791],[-1.572,1.123,.857],[-.934,1.062,.82],[-.188,1.036,.73]].map(([z,x,y])=>
       [pt(x*.603,y-.047,z),pt(x*.892,y+.032,z),pt(x,y-.069,z),pt(x*.974,y-.176,z)]))
     // The inner wheel well shields the visible front tyre from the driver's eye.
     b.skin(carbon,[[.88,.69,.705],[1.183,.68,.78],[1.531,.683,.789],[1.815,.72,.658]].map(
       ([z,w,h])=>[pt(w,.304,z),pt(w,h-.052,z),pt(.873,h,z)]))
-    path(b,brass,[pt(.278,.342,2.381),pt(.431,.568,2.068),pt(.511,.744,1.69),pt(.587,.802,1.228)],.016)
+    path(b,brass,[pt(.276,.319,2.37),pt(.362,.449,2.156),pt(.476,.592,1.886),
+      pt(.536,.757,1.534),pt(.579,.757,1.23)],.012)
+    // Dark moulded binnacle around both instrument pods.
+    b.skin(carbon,[[.379,.658,.667],[.672,.709,.706],[.915,.711,.679],[1.197,.546,.701]].map(
+      ([z,x,h])=>[pt(0,h,z),pt(x-.119,h+.011,z),pt(x,h-.027,z),pt(x,.497,z)]))
     path(b,carbon,[pt(1.062,.168,1.26),pt(1.068,.101,.526),pt(1.082,.093,-.944)],.071)
     // A continuous intake and lower splitter return into the wheel arch.
     // Adjacent skins share edges so the road cannot show through the chin.
@@ -484,22 +624,37 @@ function skycar(b,part){
       pt(x*.933,h+.018,z-.096),pt(x*.85,h-.059,z-.18)]))
     b.skin(enamel,nose.slice(5).map(([x,h,z])=>[pt(x,.18,z+.007),pt(x,h-.041,z+.007)]))
     for(let j=0;j<3;j++)path(b,steel,nose.slice(2,6).map(([x,h,z])=>pt(x,.194+(h-.27)*j*.31,z+.003)),.012)
-    path(b,ice,nose.slice(2,6).map(([x,h,z])=>pt(x,h-.012,z+.012)),.042)
+    path(b,ice,nose.slice(2,6).map(([x,h,z])=>pt(x,h-.012,z+.012)),.032)
     path(b,cyan,nose.slice(2,5).map(([x,h,z])=>pt(x,h-.042,z+.012)),.017)
     b.rail(enamel,pt(.308,.181,2.439),pt(.415,.342,2.433),.053)
     b.rail(enamel,pt(.505,.775,-1.71),pt(.545,1.121,-2.194),.076)
     wing(b,enamel,s,[[0,1.087,-2.324,-2.126,.036],[.866,1.147,-2.311,-2.229,.029]])
     b.add(red,s*.858,1.164,-2.293,.057,.058,.132)
     b.rail(steel,pt(.782,.174,-2.41),pt(.19,.164,-2.411),.027)
-    for(let j=0;j<6;j++)b.rail(steel,pt(1.082,.296+j*.052,-.997),pt(1.078,.276+j*.049,-.769+j*.085),.013)
-    path(b,enamel,[pt(1.108,.17,-1.001),pt(1.093,.122,-.851),pt(1.06,.518,.083),pt(1.08,.694,-1.154)],.041)
+
+    // Sill and rear side scoop. A carbon return lip surrounds a recessed intake.
+    b.skin(enamel,[[-1.228,1.081,.703],[-.878,1.077,.666],[-.35,.991,.61],
+      [.28,1.003,.498],[.763,1.027,.459],[1.112,1.066,.407]].map(([z,x,h])=>[
+        pt(x,.167,z),pt(x-.015,.224,z),pt(x-.044,h-.12,z),pt(x,h,z),pt(x-.031,.716,z)]))
+    b.skin(carbon,[[-1.198,1.071],[-.878,1.119],[.328,1.072],[1.197,1.099]].map(([z,x])=>[
+      pt(x,.087,z),pt(x,.164,z),pt(x-.156,.241,z)]))
+    const intake=[pt(1.107,.671,-1.189),pt(1.075,.56,.037),pt(1.102,.224,-.77),
+      pt(1.113,.211,-1.093),pt(1.107,.671,-1.189)]
+    b.face(rubber,intake.slice(0,4))
+    path(b,enamel,intake,.037)
+    for(let j=0;j<9;j++){
+      const z=-1.059+j*.079
+      b.rail(steel,pt(1.117,.258+.034*j,z),pt(1.109,.62-j*.006,z+.063),.009)
+    }
+    // Narrow, upswept outer light blade flowing around the front fenders.
+    b.face(navy,[pt(.867,.459,2.289),pt(1.016,.492,2.178),pt(1.099,.631,1.913),pt(1.073,.472,2.061)])
+    path(b,ice,[pt(.899,.453,2.289),pt(1.023,.492,2.173),pt(1.082,.57,2.009)],.031)
+
     const winglet=parts()
     wing(winglet,enamel,s,[[0,0,-.47,.171,.121],[1.423,.184,-.934,-.47,.079],[2.396,.32,-1.196,-1.076,.049]])
     wing(winglet,carbon,s,[[0,.021,-.47,.068,.116],[2.354,.332,-1.196,-1.121,.047]])
     winglet.add(red,s*2.368,.361,-1.121,.081,.064,.175)
-    part('foldWing',winglet,[s*.844,.683,.282])
-
-    b.face(dark,[pt(1.067,.665,-1.198),pt(1.046,.543,-.061),pt(1.041,.19,-.742),pt(1.089,.181,-1.067)])
+    part('foldWing',winglet,[s*.862,.719,-.093])
     b.rail(red,pt(.134,.622,-2.387),pt(.782,.61,-2.392),.047)
     for(const z of [-1.526,1.539]){
       // Outboard wheel faces are visible outside the nacelle lip.
@@ -514,6 +669,21 @@ function skycar(b,part){
       transverse(tyre,chrome,0,0,[[s*.175,.061],[s*.182,.043],[s*.183,0]],12)
       transverse(tyre,cyan,0,0,[[s*.173,.264],[s*.174,.276]],24)
       part('roadWheel',tyre,[x,.355,z])
+      const cover=parts()
+      // With the wing out, sliding wheel doors surround the lift nozzles.
+      // Stowed doors are hidden in the sill and the road tyres stay visible.
+      cover.skin(carbon,sweep(16,t=>{
+        const a=PI*t,d=.356*cos(a),v=.341*sin(a)
+        return [[s*.106,-.282,d],[s*.178,-.254,d],[s*.186,-.193,d],[s*.202,.23*v,d],[s*.189,v,d],[s*.125,v,d]]
+      }))
+      for(const [color,y] of [[steel,-.205],[cyan,-.229]])
+        cover.skin(color,sweep(14,t=>[[s*.191,y,t*.666-.333],[s*.189,y-.019,t*.666-.333]]))
+      for(const u of [-1,1]){
+        cover.rail(steel,[s*.203,.024,u*.067],[s*.194,.258,u*.067],.013)
+        cover.rail(steel,[s*.209,-.009,u*.091],[s*.199,.122,u*.159],.016)
+      }
+      for(let j=0;j<3;j++)cover.rail(steel,[s*.202,-.106+j*.038,-.08],[s*.202,-.106+j*.038,.08],.009)
+      part('wheelDoor',cover,[x,.355,z])
       for(const [r,c] of [[.399,enamel],[.374,carbon]]){
         b.skin(c,[s*1.034,s*1.11].map(u=>sweep(20,t=>[u,.347+r*sin(PI*t),z+r*cos(PI*t)])))
       }
@@ -524,7 +694,17 @@ function skycar(b,part){
     }
   }
   for(let j=-5;j<=5;j++)b.add(steel,j*.123,.311,-2.413,.022,.132,.102)
-  b.face(carbon,[[-.821,.194,-2.388],[.821,.194,-2.388],[.821,.663,-2.388],[-.821,.663,-2.388]])
+  b.skin(carbon,sweep(18,t=>{
+    const x=2*t-1,z=-2.431+.059*x*x
+    return [[.821*x,.145,z],[.847*x,.284,z-.012],[.855*x,.473+.072*x*x,z],
+      [.824*x,.662,z],[.833*x,.684,z+.089]]
+  }))
+  for(const s of sides){
+    const x=s*.573
+    axial(b,chrome,x,.418,[[-2.377,.117],[-2.483,.107],[-2.478,.092]],12)
+    axial(b,dark,x,.418,[[-2.476,.092],[-2.443,0]],12)
+    path(b,red,[[s*.109,.598,-2.446],[s*.59,.622,-2.439],[s*.804,.62,-2.414]],.031)
+  }
   b.add(amber,0,.304,2.419,.049,.029,.01)
 }
 function jetpack(b,part){
@@ -541,6 +721,18 @@ function jetpack(b,part){
       b.rail(chrome,[s*.257,.603,z+.145*d],[s*.303,.623,z+.148*d],.024)
     }
     b.add(rubber,x,.804,z+.139,.094,.288,.017)
+    for(const y of [.264,.338,.382,.624,1.084,1.166,1.351])
+      vertical(b,y<.4?carbon:steel,x,z,[[y,.145],[y+.012,.144]],20)
+    for(let j=0;j<10;j++){
+      const a=tau*j/10
+      vertical(b,amber,x+.089*cos(a),z+.089*sin(a),[[.188,.019],[.217,.022],[.217,0]],7)
+    }
+    const hose=sweep(15,t=>{
+      const u=.34-.05*t,h=.784-.465*sin(PI*t)+.067*t
+      return [s*u,h,-.208+.633*t]
+    })
+    path(b,carbon,hose,.035)
+    b.rail(chrome,[s*.274,.548,-.256],[s*.261,.441,-.073],.05)
     for(let i=0;i<5;i++)b.add(steel,x,.697+.039*i,z+.151,.074,.017,.012)
     const strap=[[s*.172,.354,-.211],[s*.133,.954,-.222],[s*.153,1.414,-.128],
       [s*.197,1.433,.134],[s*.167,1.291,.289],[s*.117,.889,.308],[s*.195,.586,.241],[s*.202,.439,-.132]]
@@ -594,10 +786,26 @@ function maglev(b,part){
     [-.14,.803,.192,.091],[.11,.816,.151,.076],[.293,.849,.145,.076]])
   for(const s of sides){
     const p=(x,y,z)=>[x*s,y,z]
-    path(b,enamel,[p(.197,.165,-.324),p(.237,.286,.266),p(.251,.715,.661),p(.174,.819,.932)],.073)
+    // Swept magnesium side frame surrounds a black inset traction radiator.
+    b.skin(enamel,[[-.46,.663,.526,.214],[-.143,.691,.401,.238],[.248,.769,.298,.266],
+      [.413,.989,.533,.283],[.577,1.097,.746,.304],[.876,1.11,.883,.298]].map(([z,h,l,x])=>
+      [p(x-.04,h,z),p(x,h-.047,z),p(x+.007,l+.057,z),p(x-.046,l,z)]))
+    b.face(rubber,[p(.267,.628,-.251),p(.306,.939,.372),p(.335,1.029,.658),
+      p(.292,.607,.428),p(.284,.43,.127)])
+    for(let j=0;j<6;j++){
+      const h=.571+.034*j
+      b.rail(steel,p(.296,h,.055),p(.327,h+.093,.386),.011)
+    }
+    path(b,cyan,[p(.329,.836,.516),p(.318,.777,.386),p(.302,.716,.123)],.027)
+    path(b,carbon,[p(.041,1.144,.803),p(.133,1.108,.971),p(.145,1.024,1.142),p(.045,.892,1.269)],.039)
+    const lower=[[-.622,.149,.521,.296],[-.325,.203,.46,.172],[-.11,.233,.396,.149],
+      [.218,.264,.449,.257],[.482,.271,.727,.481],[.738,.237,.861,.704],[.922,.169,.994,.81]]
+    b.skin(enamel,lower.map(([z,x,h,l])=>[p(x-.048,h,z),p(x,h-.046,z),p(x,l+.048,z),
+      p(x-.019,l,z),p(0,l+.007,z)]))
+    path(b,carbon,lower.map(([z,x,h,l])=>p(x+.004,l+.06,z)),.017)
     path(b,chrome,[p(.168,.448,-.518),p(.277,.49,-.14),p(.297,.504,.289),p(.247,.77,.731)],.049)
     path(b,cyan,[p(.206,.404,.158),p(.24,.402,.319),p(.229,.286,.221)],.024)
-    b.face(enamel,[p(.168,.298,-.626),p(.212,.301,.275),p(.197,.149,-.021),p(.154,.162,-.523)])
+
     b.rail(steel,p(.164,.57,-.174),p(.126,.703,-.766),.072)
     for(let j=0;j<6;j++)b.add(steel,s*.214,.298+j*.041,.016,.038,.018,.193)
     path(b,cyan,[p(.013,.847,1.331),p(.213,.915,1.153),p(.247,1.039,.943)],.038)
@@ -605,7 +813,8 @@ function maglev(b,part){
     b.skin(carbon,[[.126,.507,.256],[.331,.609,.277],[.741,.98,.321],[.853,1.021,.301]].map(
       ([z,h,x])=>[p(x,h,z),p(x,h+.059,z-.132),p(x,h+.075,z)]))
     b.face(carbon,[p(.298,.773,.355),p(.32,.981,.576),p(.247,.938,.714),p(.271,.655,.533)])
-    b.face(steel,[p(.158,.625,-.779),p(.221,.436,-.531),p(.267,.391,-.051),p(.271,.537,-.318)])
+    b.skin(steel,[[-.744,.181,.617],[-.581,.202,.459],[-.328,.251,.381],[-.051,.267,.383]].map(
+      ([z,x,h])=>[p(x-.065,h+.061,z),p(x,h+.056,z),p(x,h,z),p(x-.056,h-.051,z)]))
     b.rail(steel,p(.311,.391,-.187),p(.242,.412,.192),.069)
     b.add(red,s*.154,.841,-.938,.121,.033,.057)
   }
@@ -627,6 +836,20 @@ function jetski(b,part){
     [.933,.339,.432,.801],[1.285,.223,.387,.548],[1.514,.056,.353,.402]])
   for(const s of sides){
     const p=(x,y,z)=>[s*x,y,z]
+    // Carry the hull stripe under the seat, with a second small side inlet.
+    b.skin(enamel,[[-1.457,.334,.257],[-1.322,.512,.493],[-1.028,.594,.523],[-.613,.586,.318],
+      [-.245,.605,.293],[.252,.585,.449],[.614,.553,.645],[.995,.458,.596],
+      [1.322,.287,.491],[1.502,.123,.413]].map(([z,x,y])=>
+        [p(x*.439,y+.047,z),p(x-.1,y+.031,z),p(x-.014,y,z),p(x,y-.063,z),p(x-.058,y-.131,z),p(x*.713,.202,z)]))
+    b.skin(carbon,[[-1.384,.193,.546,.382],[-1.216,.264,.706,.463],
+      [-.978,.298,.778,.484],[-.619,.235,.836,.52]].map(
+      ([z,x,h,l])=>[p(0,h,z),p(x,h-.027,z),p(x+.034,l,z),p(.089,.319,z)]))
+    b.face(rubber,[p(.556,.427,.537),p(.549,.515,.747),p(.453,.473,1.019),p(.47,.401,.972)])
+    for(let i=0;i<4;i++)b.rail(steel,p(.546-.023*i,.429,.631+i*.087),
+      p(.554-.022*i,.495,.678+i*.087),.014)
+    path(b,enamel,[p(.191,.804,-1.263),p(.283,.869,-.953),p(.189,.934,-.588),p(.16,.848,-.213)],.017)
+    b.skin(carbon,[[.71,.971,.144],[.839,.879,.183],[.988,.799,.158],
+      [1.238,.583,.123],[1.424,.464,.047]].map(([z,h,x])=>[p(0,h+.034,z),p(x,h,z)]))
     path(b,steel,[p(.468,.208,-1.52),p(.585,.29,-.613),p(.614,.314,.26),p(.456,.389,1.049),p(.174,.408,1.443)],.029)
     path(b,enamel,[p(.289,.478,-1.231),p(.287,.484,-.734),p(.36,.29,-.314),p(.468,.33,.326),p(.394,.566,.881)],.085)
     b.face(carbon,[p(.425,.579,.654),p(.415,.792,.764),p(.333,.609,1.138),p(.179,.469,1.41)])
@@ -659,7 +882,8 @@ function yacht(b,part){
     // Angled side lights, salon kick rails and timber bathing platform.
     b.rail(amber,[s*1.886,1.038,-7.977],[s*1.886,1.584,-6.871],.034)
     b.rail(dark,[s*1.853,1.372,6.813],[s*1.134,1.396,7.836],.103)
-    b.rail(amber,[s*1.876,1.403,6.821],[s*1.134,1.419,7.823],.032)
+    for(let j=0;j<4;j++)b.rail(amber,[s*(1.882-.159*j),1.387,6.882+j*.22],
+      [s*(1.808-.159*j),1.396,6.984+j*.22],.032)
     b.rail(steel,[s*.381,.434,8.408],[s*.454,1.281,8.545],.107)
     b.add(ice,s*.505,1.272,8.454,.153,.079,.11)
     b.add(white,s*1.23,1.86,5.91,.994,.291,1.859,-.093)
@@ -677,7 +901,7 @@ function yacht(b,part){
     for(const h of [.866,.3])path(b,chrome,rows.map(([z,w,y])=>[s*w*1.003,h*y,z]),.024)
     for(const [z,w,y] of rows.slice(1)){
       b.rail(chrome,[s*w*.968,y,z],[s*w*.968,y+.573,z],.029)
-      b.add(amber,s*w*1.008,.363,z,.048,.046,.139)
+      if(z<7.7)b.add(amber,s*w*.996,.363,z-.066,.048,.046,.139)
     }
     for(const h of [.571,.285])path(b,chrome,rows.slice(1).map(([z,w,y])=>[s*w*.968,y+h,z]),.037)
     for(let j=0;j<9;j++){
@@ -686,8 +910,21 @@ function yacht(b,part){
       b.rail(0x704b36,[x,1.451,1.72],[x,1.551,4.241],.016)
     }
     for(const [w,y,h,back,z,rake] of cabins.yacht){
-      const stations=[[back-1.218,.896],[back,1],[z-.699,1],[z,.986],[z+.579,.576],[z+.749,.02]]
-      b.skin(enamel,stations.map(([d,f])=>[[s*w*f,y-.594,d],[s*w*f*1.011,y,d],[s*w*f*.946,y,d]]))
+      const stations=[[back-1.218,.896],[back,1],[z-.699,1],[z,.986],[z+.284,.837],[z+.51,.621],[z+.681,.321],[z+.749,.02]]
+      // A pair of radiused fiberglass screens leave the central foredeck passage open.
+      const base=y<2?stations.slice(0,-1):stations
+      b.skin(enamel,base.map(([d,f])=>[[s*w*f,y-.594,d],[s*w*f*1.011,y,d],[s*w*f*.946,y,d]]))
+      b.skin(navy,base.slice(1).map(([d,f])=>[[s*w*f*1.015,y-.125,d],[s*w*f*1.015,y-.053,d]]))
+      b.skin(enamel,[[back-.56,.63,.04],[back+.229,1,.17],[back+1.237,1,.059],[z-.714,1,.095],[z+.215,.812,.46],[z+.506,.649,.69]].map(
+        ([d,f,m])=>[[s*w*f*.804,y+h+.118,d-rake*.54],[s*w*f*.929,y+h-.34*m,d-rake*.777],
+          [s*w*f*.903,y+h-.393*m,d-rake*.888]]))
+      // Curved corner mullions and warm downlights soften the superstructure.
+      for(let k=0;k<7;k++){
+        const d=back+.402+k*(z-back-1.252)/6
+        b.rail(amber,[s*w*.837,y+h-.063,d],[s*w*.84,y+h-.063,d+.09],.036)
+      }
+      b.skin(teak,[[back+.266,y-.453],[back+.386,y-.242],[back+.541,y+.167]].map(
+        ([at,h])=>[[s*w*.748,h,at],[s*w*.777,h,at+.117],[s*w*.837,h+.08,at+.089]]))
       b.skin(enamel,stations.map(([d,f])=>[[s*w*f*.806,y+h-.04,d-rake*.5],[s*w*f*1.087,y+h+.05,d-rake*.43],
         [s*w*f*1.022,y+h+.138,d-rake*.48],[0,y+h+.167,d-rake*.48]]))
       b.rail(0xd39e6c,[s*w*.823,y+h-.044,back-.318],[s*w*.817,y+h-.047,z-rake],.07)
@@ -704,6 +941,23 @@ function yacht(b,part){
     b.skin(enamel,[[-2.462,1.341],[-1.32,1.394],[.124,1.235],[.739,.768],[.931,.031]].map(([z,w])=>
       [[s*w,6.286,z],[s*w,6.385,z-.054],[0,6.458,z-.054]]))
     b.add(enamel,s*1.978,.904,-7.54,.327,.628,1.901,.37)
+    // Exterior promenade chairs and the navigation mast outriggers.
+    for(let j=0;j<2;j++){
+      const z=-4.184+.536*j
+      b.add(0xe0bf91,s*1.427,1.687,z,.531,.144,.476,-.017)
+      b.add(0xb2804a,s*1.686,1.843,z,.117,.444,.483)
+      b.add(teak,s*1.436,1.511,z,.544,.251,.501)
+    }
+    b.rail(steel,[s*.123,6.447,-1.724],[s*.401,6.923,-1.824],.034)
+    b.rail(steel,[s*.388,6.914,-1.807],[s*.689,6.926,-1.837],.025)
+    b.add(s>0?red:cyan,s*.689,6.923,-1.831,.066,.058,.064)
+    axial(b,steel,s*1.264,-.416,[[-8.551,.113],[-7.461,.147]],12)
+    const screw=parts()
+    for(let i=0;i<4;i++){
+      const a=i*PI*.5
+      screw.face(brass,[[0,0,0],[.203*cos(a),.203*sin(a),-.045],[.177*cos(a+.671),.177*sin(a+.671),.024]])
+    }
+    part('turbine',screw,[s*1.264,-.416,-8.571])
     vertical(b,chrome,s*.989,-1.187,[[6.275,.092],[6.482,.124],[6.559,.307]])
     vertical(b,enamel,s*.989,-1.187,sweep(9,t=>[6.559+.328*sin(t*PI/2),.326*cos(t*PI/2)]))
   }
@@ -748,15 +1002,26 @@ function catamaran(b,part){
     b.face(navy,[[s*.857,.247,-4.056],[s*.998,-.46,-4.056],[s*1.584,-.496,-4.056],[s*1.669,.231,-4.056],
       [s*1.388,.346,-4.056]])
 
-    b.rail(0xff6c07,[s*.621,.9,-1.787],[s*.349,1.259,-1.611],.119)
-    b.rail(chrome,[s*.694,.9,-1.674],[s*.378,1.26,-1.537],.033)
+    const taper=hull.slice(0,6).map(row=>{
+      const [x,y,z]=row[5]
+      return [z,Math.abs(x)+.009,y]
+    })
+    b.skin(carbon,taper.map(([z,x,y],j)=>[[s*x,y,z],[s*x,y-(j===0||j===5?.008:.177),z]]))
+    path(b,orange,taper.map(([z,x,y])=>[s*x,y,z]),.024)
+    b.skin(orange,[[-3.83,1.146,.66],[-2.312,1.133,.85],[-1.142,1.231,.869],
+      [.263,1.175,.862],[1.063,.938,.856],[1.88,.411,.709],[2.117,.134,.631]].map(([z,x,y],j)=>
+      [[s*x,y,z],[s*(x-(j<2?.38:j===6?.012:.117)),y+.009,z]]))
+    b.skin(carbon,[[.486,.745,.851],[.944,.668,.853],[1.466,.512,.783],[1.583,.48,.747]].map(
+      ([z,x,y])=>[[s*x,y,z],[s*(x+.214),y,z]]))
+    for(let j=0;j<6;j++)b.rail(steel,[s*(.674-.026*j),.853-.009*j,.982+.071*j],
+      [s*(.835-.026*j),.853-.009*j,.982+.071*j],.012)
     path(b,white,hull.map(r=>r[7]),.019)
-    b.face(orange,[[s*.815,.719,-3.349],[s*1.726,.685,-3.64],[s*.963,.821,-.421]])
+
     axial(b,steel,s*1.283,.21,[[-4.087,.142],[-3.761,.195],[-3.66,.226]])
     axial(b,carbon,s*1.283,.21,[[-4.088,.127],[-4.09,0]])
   }
-  fairing(b,enamel,[[-3.97,1.226,.142,.61],[-2.114,1.283,.111,.837],[-1.17,1.263,.138,.837,.724],
-    [-.236,1.262,.182,.837,.862],[.61,1.274,.222,.837,.693],[1.54,1.281,.323,.837],[2.163,1.163,.447,.616]])
+  fairing(b,enamel,[[-3.97,1.226,.142,.61],[-2.525,1.283,.111,.837],[-1.675,1.263,.138,.837,.674],
+    [-.708,1.262,.182,.837,.838],[.185,1.274,.222,.837,.683],[1.054,1.281,.323,.837],[2.163,1.163,.447,.616]])
   for(const s of sides){
     b.rail(carbon,[s*.689,.857,-.759],[s*1.091,.839,-1.761],.129)
     b.rail(0xff6500,[s*.746,.843,-.812],[s*1.058,.849,-1.67],.028)
@@ -785,14 +1050,30 @@ function sub(b,part){
   for(const s of sides){
     const x=1.52*s
     axial(b,enamel,x,.428,[[-1.986,.187],[-1.842,.287],[.54,.292],[.862,.251],[.868,.193]],20)
-    for(const d of [-1.707,-.891,.232])axial(b,carbon,x,.428,[[d-.047,.293],[d+.073,.305]])
+    for(const d of [-1.707,-.891,.232])axial(b,carbon,x,.428,[[d-.047,.301],[d+.073,.313]],20)
     b.rail(carbon,[s*1.13,1.121,1.138],[s*1.128,1.11,-.489],.176)
     b.rail(steel,[s*1.219,1.132,.986],[s*1.217,1.129,-.306],.103)
     for(let i=0;i<9;i++)b.rail(0x1c364a,[s*1.264,1.083,.878-i*.131],[s*1.273,1.192,.934-i*.131],.036)
     b.rail(carbon,[s*1.126,1.121,-.469],[s*1.01,1.161,-1.004],.171)
-    b.rail(brass,[s*1.14,1.377,.931],[s*1.12,1.378,-.492],.037)
-    axial(b,carbon,x,.428,[[-1.992,.218],[-1.893,.281],[-1.57,.305]])
+    b.rail(brass,[s*1.113,1.377,.931],[s*1.036,1.378,-.492],.037)
+    axial(b,carbon,x,.428,[[-1.992,.218],[-1.893,.31],[-1.57,.317]],20)
     axial(b,steel,x,.428,[[-1.993,.218],[-2.006,.179],[-2.003,0]])
+    // Independent pressure bands, maintenance cut-outs and a ribbed
+    // motor cowl on each side of the observation sphere.
+    for(const [d,r] of [[-.341,1.098],[.437,1.13],[1.213,1.149]]){
+      if(s===1)axial(b,carbon,0,1.02,[[d-.027,r],[d+.029,r]],28)
+      for(const a of [.431,.861,1.231,1.873]){
+        const u=s*(r+.009)*sin(a),y=1.02+r*cos(a)
+        b.add(steel,u,y,d,.051,.048,.083)
+      }
+    }
+    axial(b,carbon,x,.428,[[.651,.283],[.725,.292],[.814,.279]],24)
+    axial(b,enamel,x,.428,[[.773,.292],[.887,.299],[.919,.285],[.923,.251]],24)
+    for(let j=0;j<7;j++){
+      const a=tau*j/7
+      axial(b,steel,x+.277*cos(a),.428+.277*sin(a),[[.913,.014],[.945,.012],[.946,0]],6)
+    }
+    axial(b,dark,s*.608,2.294,[[.215,.114],[.357,.147],[.871,.148],[.934,.127],[.938,0]],10)
     b.rail(steel,[s*.608,2.297,1.243],[s*.641,2.294,1.938],.143)
     b.rail(steel,[s*.791,.07,1.242],[s*.742,.082,1.976],.119)
     turbine(b,x,.428,.903,.237)
@@ -804,9 +1085,12 @@ function sub(b,part){
     path(b,carbon,[[s*.636,.294,1.621],[s*1.219,.484,1.476],[s*1.191,1.554,1.391],
       [s*.654,1.818,1.43],[s*.635,2.344,1.514],[s*.631,2.349,.249],[s*.551,1.831,-.222]],.085)
     for(const [y,u] of [[.067,.764],[2.307,.607]]){
-      b.add(dark,s*u,y,1.851,.471,.229,.429)
-      b.add(chrome,s*u,y,2.073,.429,.193,.047)
-      for(let j=-1;j<=1;j++)b.add(ice,s*u+j*.121,y,2.11,.097,.131,.034)
+      b.add(dark,s*u,y,1.851,.43,.211,.379)
+      b.add(chrome,s*u,y,2.043,.404,.177,.036)
+      for(let j=-1;j<=1;j++){
+        axial(b,dark,s*u+j*.122,y,[[2.053,.075],[2.071,.071]],9)
+        axial(b,ice,s*u+j*.122,y,[[2.069,.059],[2.093,.046],[2.098,0]],9)
+      }
     }
     const prop=parts()
     for(let j=0;j<6;j++)prop.rail(steel,[0,0,0],[.213*cos(j*PI/3),.213*sin(j*PI/3),.047],.054)
@@ -831,5 +1115,5 @@ export function fleetCraft(kind,b,part,panes){
   surround(b,panes,kind)
   if(kind==='maglev'||kind==='jetski'||kind==='jetpack')return
   const colors={skycar:0xb87742,yacht:0xd7b787,sub:0xcaa567,bizjet:0xf1dab5,catamaran:0xf16c1a}
-  for(const [index,p] of newCraft[kind].seatOffsets.entries())seat(b,...p,colors[kind]??0x454b42,index===0||kind==='gunship')
+  for(const [index,p] of newCraft[kind].seatOffsets.entries())seat(b,...p,colors[kind]??0x454b42,index===0||kind==='gunship',kind==='skycar'||kind==='catamaran')
 }

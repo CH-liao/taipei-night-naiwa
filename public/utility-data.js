@@ -15,13 +15,13 @@ export const newRoad={
     [1890,375,34,12.5,20,1.95],0xff650f),
   hovercar:road('懸浮跑車','貼地懸浮與橫向滑移',159000,
     [2.24,4.82,1.68,.98,.21],pair(.414,.27,.018),patches(.9,.14,.22,1.56,-1.49),
-    [1310,240,55,23.6,29,2.1],0x6624e0,{performance:true,noTyres:true}),
+    [1310,240,55,23.6,29,2.1],0x5022a8,{performance:true,noTyres:true}),
   buggy:road('越野巴吉車','長行程獨立懸吊',26000,
     [2.36,3.92,2.11,1.12,.415],pair(.412,.563,-.04),patches(.978,.474,.404,1.33,-1.37),
-    [880,225,39,18.3,24,2.7],0xffb607),
+    [880,225,39,18.3,24,2.7],0xe79108),
   military:road('軍用越野車','高扭力四驅與粗紋越野胎',52000,
-    [2.15,5.27,2.5,1.43,.36],[...pair(.504,.802,.27),...pair(.504,.802,-.7)],patches(.904,.465,.332,1.6,-1.64),
-    [2640,515,29,11.4,18,1.43],0x686738),
+    [2.15,5.27,2.5,1.43,.36],[...pair(.504,.802,.27),...pair(.448,.802,-.7)],patches(.904,.465,.332,1.6,-1.64),
+    [2640,515,29,11.4,18,1.43],0x62623e),
   // Tracked hulls use four road samples for the suspension solver. They
   // have no tyre pressure. Bogies and belt links move on separate paths.
   tank:road('坦克車','左右履帶差速與旋轉砲塔',360000,
@@ -45,7 +45,7 @@ export const newRoad={
     [2.49,7.85,3.6,1.904,.316],[...pair(.611,1.225,2.685),...pair(.611,1.225,1.596)],
     patches(1.04,.515,.385,2.314,-2.286),[11300,690,28,7.6,14.6,1.24],0xcc151e),
   ambulance:road('救護車','開啟後門與運送傷患',74500,
-    [2.27,5.888,2.91,1.468,.26],[...pair(.547,.77,1.012),[.644,.878,-1.025]],
+    [2.27,5.888,2.91,1.468,.26],[...pair(.547,.77,1.012),[.523,.878,-1.025]],
     patches(.948,.423,.31,1.891,-1.785),[3680,468,36,12.25,19.3,1.66],0xf8f7fa),
   excavator:road('大型挖土機','轉台、大臂、小臂與挖斗',153000,
     [2.885,5.07,3.29,1.734,.31],[[.721,1.439,.383]],patches(1.103,.273,.569,1.6,-1.6),
@@ -106,17 +106,25 @@ export function utilityPanes(kind,pane){
     if(kind==='armored')for(const side of [-1,1])
       out.push(pane([2.087,2.349].map(y=>[-1.011,-.416].map(z=>[side*1.18,y,z]))))
   }else if(kind==='amphibian')sweep(0,.917,s.belt,1.768,1.019,.324,.889,.134)
-  else if(kind==='superbike'||kind==='motogp')sweep(0,.227,1.013,s.roof,.89,.537,.712,.083)
+  else if(kind==='superbike'||kind==='motogp'){
+    out.push(pane(range(10,t=>range(18,u=>{
+      const k=2*u-1,bow=1-k*k
+      return [.208*k*(1-.197*t+.092*Math.sin(t*Math.PI)),1.018+(s.roof-1.018)*t-.059*k*k*t,
+        .87-.352*t+bow*(.102+.021*t)]
+    }))))
+  }
   else if(kind==='tank'){
     for(const side of [-1,1])sweep(side*.54,.31,1.45,1.755,2.26,2.155,.94,.01)
   }else if(kind==='dragster'||kind==='hovercar'){
     const drag=kind==='dragster',r=drag?.406:.928
     const y=s.belt-.07,z=s.seatZ
     const canopy=(t,u)=>{
-      const a=(u-.5)*Math.PI,l=Math.sin(t*Math.PI)**.46
-      return [r*Math.sin(a)*(.697+.303*l),y+((drag?1.473:1.668)-y)*l*Math.cos(a)**(drag?1:.77),z+(t-(drag?.362:.47))*(drag?1.895:2.849)]
+      const a=(u-.5)*Math.PI,l=Math.max(0,Math.sin(t*Math.PI))**(drag?.46:.74)
+      if(!drag)return [r*Math.sin(a)*(.394+.606*l),y+(1.635-y)*l*Math.cos(a)**.635,
+        z+(t-.482)*3.32+.197*(1-t)*Math.cos(a)]
+      return [r*Math.sin(a)*(.697+.303*l),y+(1.473-y)*l*Math.cos(a),z+(t-.362)*1.895]
     }
-    for(let j=0;j<2;j++)out.push(pane(range(9,t=>range(18,u=>canopy((j+t)*.5,u)))))
+    for(let j=0;j<2;j++)out.push(pane(range(drag?9:16,t=>range(24,u=>canopy((j+t)*.5,u)))))
   }
   return out
 }

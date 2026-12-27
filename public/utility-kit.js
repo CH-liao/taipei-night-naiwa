@@ -68,13 +68,13 @@ export function hull(m,c,sections,x=0,chamfer=.115,well){
         if(before[0][2]>=rear&&after[0][2]<=front){
           const under=a=>[a[0],y,a[2]]
           m.skin(dark,[before,after].map(row=>[row[3],under(row[3]),under(row[5]),row[5]]))
-          for(const q of [before,after])if(q[0][2]===rear||q[0][2]===front)
+          for(const q of [before,after])if(!well.openRear&&q[0][2]===rear||q[0][2]===front)
             m.face(steel,[q[3],q[5],under(q[5]),under(q[3])])
         }else m.skin(c,[before.slice(3,6),after.slice(3,6)])
       }
     }
   m.skin(c,rows.map(row=>[row.at(-1),row[0]]))
-  m.face(c,rows[0].slice().reverse())
+  if(!well?.openRear)m.face(c,rows[0].slice().reverse())
   m.face(c,rows.at(-1))
 }
 export function loft(m,c,rows,x=0,n=16){
@@ -147,7 +147,14 @@ export function cabin(ctx){
     m.rail(enamel,[xx,s.belt,base],[x+j*r*taper,h,top],.085)
     m.rail(enamel,[xx,s.belt,back],[x+j*r*taper,h,back],.099)
     m.add(carbon,xx,s.belt-.017,(back+base)*.5,.075,.064,base-back)
-    if(kind==='excavator'||kind==='apc')continue
+    if(kind!=='bus'){
+      const xi=x+j*(r-.116),handle=s.seatZ+.128
+      m.add(0x383948,xi,s.belt-.17,handle,.096,.257,.692)
+      m.add(0x252838,xi-j*.054,s.belt-.208,handle,.088,.068,.588)
+      m.add(steel,xi-j*.055,s.belt-.083,handle+.173,.038,.04,.16)
+      for(let q=0;q<3;q++)m.add(dark,xi-j*.066,s.belt-.111,handle-.136+.039*q,.052,.017,.025)
+    }
+    if(kind==='excavator'||kind==='apc'||kind==='bus')continue
     const xp=x+j*(r+.175)
     tube(m,carbon,[[xx,s.belt+.068,base-.17],[xp,s.belt+.198,base-.153],[xp,s.belt+.51,base-.121]],.029)
     m.add(dark,xp,s.belt+.418,base-.119,.208,.389,.109,0,-j*.29)
@@ -161,14 +168,7 @@ export function grille(m,z,y,width,height,n=5,c=steel){
   m.add(dark,0,y,z,width,height,.061)
   for(let i=0;i<n;i++)m.add(c,0,y+height*((i+.5)/n-.5),z+.036,width*.969,height*.39/n,.045)
 }
-export function lamps(m,z,y,x,w=.32,h=.163,c=ice){
-  for(const j of sides){
-    m.add(carbon,j*x,y,z,w+.077,h+.079,.103)
-    m.add(chrome,j*x,y,z+.051,w+.018,h+.031,.027)
-    m.add(c,j*x,y,z+.079,w,h,.036)
-    m.add(amber,j*(x+w*.39),y-h*.305,z+.102,w*.161,h*.298,.02)
-  }
-}
+export const shockMount=(x,z)=>[Math.sign(x)*.519,1.14,z*.805]
 export function arch(m,c,x,r,z,width,thickness=.075){
   const dir=Math.sign(x)||1
   const at=(t,w,a)=>[x+w*dir,r+a*sin(t*PI),z+a*cos(t*PI)]
@@ -184,4 +184,20 @@ export function emergency(ctx,y,z,r=.81){
     const led=moving(j<0?'beaconA':'beaconB',[r*j*.5,y,z])
     for(let i=0;i<6;i++)led.add(i===4?ice:red,r*(i-2.5)/6,0,0,r*.141,.119,.231)
   }
+}
+
+// Catmull–Rom interpolation for tapered bodywork and windswept trim.
+// A fourth point coefficient, where present, is local paint brightness.
+export function curves(points,n=4){
+  const out=[]
+  for(let i=0;i<points.length-1;i++){
+    const a=points[max(0,i-1)],b=points[i],c=points[i+1],d=points[min(points.length-1,i+2)]
+    for(let k=0;k<n;k++){
+      const t=k/n
+      out.push(b.map((x,j)=>x+.5*t*(c[j]-a[j]+t*(2*a[j]-5*x+4*c[j]-d[j]+
+        t*(-a[j]+3*x-3*c[j]+d[j])))))
+    }
+  }
+  out.push(points.at(-1))
+  return out
 }

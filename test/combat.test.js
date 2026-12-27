@@ -101,7 +101,7 @@ for (const role of roles) for (const mode of modes) {
           const yaw = bearing(p, n), d = distance(p, n), follow = !aiming && d > 1.4
           // Aim low enough for ordinary damage. In a car, the shoulder
           // just above the sill is exposed while the abdomen is covered.
-          const pitch = Math.atan2(n.y + (n.vehicle ? n.kind==='bike'?.5:.7 : .73) - 1.48, d)
+          const pitch = Math.atan2(n.y + (n.vehicle ? n.kind==='bike'?.5:.69 : .73) - 1.48, d)
           w.input(p.id, { yaw, pitch, fire: true, aim: aiming, sprint: true,
             x: follow ? Math.sin(yaw) : 0, z: follow ? Math.cos(yaw) : 0 })
         }

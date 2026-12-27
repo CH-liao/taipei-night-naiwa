@@ -12,7 +12,7 @@ if(params.has('photos')){
   const headers={'x-capture':document.querySelector('meta[name="capture"]').content}
   let index=0,angle=0,id,ready=0,busy=false,saved=0
   const request=async(path,body)=>{
-    const r=await fetch('/'+path+'?code='+room.code+'&kind='+kinds[index]+'&package='+(params.get('package')==='1'?1:0),{method:'POST',headers,body})
+    const r=await fetch('/'+path+'?code='+room.code+'&kind='+kinds[index]+'&package='+(params.get('package')==='1'?1:0)+'&crew='+(params.has('crew')?1:0),{method:'POST',headers,body})
     if(!r.ok)throw Error(await r.text())
     return r.text()
   }
@@ -25,11 +25,14 @@ if(params.has('photos')){
     const factor=({excavator:1.48,tank:1.24,bike:1.26,hoverbike:1.2,jetpack:1.45,tandem:1.28,heli:1.18,gunship:1.16})[v.kind]??(s.bike?1.28:.87)
     const radius=length*scale*factor
     options.firstPerson=shot==='cabin';view.yaw=v.yaw;view.pitch=(s.bike||v.kind==='bike')?-.32:-.105
-    if(shot==='studio'){
+    if(['studio','crew','sideswipe','custom'].includes(shot)){
       // Match the low three-quarter reference lens. No postprocess or model transform.
-      const r=length*1.39,az=.88
+      const rider=s.bike||['bike','hoverbike','jetski','maglev','jetpack'].includes(v.kind)
+      const flex=({tank:1.4,excavator:1.63,semi:1.85,skycar:1.22,vtol:1.11,buggy:1.11,heli:1.18,gunship:1.14,tandem:1.14})[v.kind]??(rider?1.48:1)
+      const r=length*(shot==='crew'?1.54:1.39)*flex,az=shot==='crew'?-1.03:shot==='sideswipe'?1.22:v.kind==='jetpack'?2.55:rider?.973:.822
+      const level=v.y+h+(rider?.345:0),targetZ=v.z-(v.kind==='semi'?3:0)
       options.firstPerson=false
-      view.photo={fov:31,at:[v.x,v.y+h,v.z],from:[v.x+sin(az)*r,v.y+h+r*.104,v.z+cos(az)*r]}
+      view.photo={fov:31,at:[v.x,level,targetZ],from:[v.x+sin(az)*r,level+r*(v.kind==='vtol'?.25:.104),targetZ+cos(az)*r]}
       return
     }
     const z=v.z-(v.kind==='semi'?3:0),r=v.kind==='semi'?radius*2:radius
@@ -50,7 +53,7 @@ if(params.has('photos')){
       place(v,shot)
       ready=ms+(shot==='cabin'||angle===0?640:shot==='night'||shot==='rain'?535:275)
       output.textContent=(index+1)+' / '+kinds.length+'　'+catalog[k].name+'　'+shot
-      if(shot==='damage')request('dent').catch(fail)
+      if(shot==='damage'||shot==='sideswipe')request(shot==='damage'?'dent':'scrape').catch(fail)
       return
     }
     if(ms<ready)return

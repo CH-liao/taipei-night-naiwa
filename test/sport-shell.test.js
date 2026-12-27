@@ -118,9 +118,11 @@ test('the two central seats differ in canopy, exposed suspension and unoccupied 
       assert.equal(traceCar(at(.57,.58,2.85),at(0,0,-1),v)>1.4,true)
       assert.ok(traceCar(at(.86,.45,2.85),at(0,0,-1),v)<1.25)
     }else{
-      assert.ok(roof.point.y>pilot.y+1.32)
+      assert.ok(roof.point.y>pilot.y+.99)
+      assert.ok(Math.abs(roof.point.y-(3-traceCar(start,down,v)))<.002)
+      assert.equal(traceCar(at(-3,pilot.y+1.32,pilot.z),at(1,0,0),v),Infinity)
       const glass=car.getObjectByName('glass')
-      const eye=at(0,pilot.y+1.04,pilot.z),o=at(0,eye.y,3)
+      const eye=at(0,pilot.y+.733,pilot.z-.34),o=at(0,eye.y,3)
       const rendered=new Raycaster(o,at(0,0,-1)).intersectObject(glass)[0]
       const [hit]=traceGlass(o,eye,[v])
       assert.ok(rendered&&hit)

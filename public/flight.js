@@ -1,5 +1,5 @@
 import { newCraft } from './fleet-craft-data.js'
-import { initialTrim, fleetControls, marineHeight, seaFloor } from './fleet-craft-physics.js'
+import { craftTune, fleetControls, marineHeight, seaFloor } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import { blockedByWall, carsTouch, velocity } from './driving.js'
 import { airBounds, bounds, ground, water } from './map.js'
@@ -112,12 +112,11 @@ const idle = {}
 function controls(v, input, dt) {
   const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'
   const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
-  const limit = craftStats[v.kind].speed
+  const {speed:limit,drive,coast,brake:braking,yawRate,climb:rise}=craftTune(v)
   const target = throttle > 0 ? throttle * limit * (i.sprint ? 1 : .8) :
     jet && !v.grounded ? 0 : throttle * (boat ? 7 : jet ? 5 : 12)
-  const [drive,coast,braking,yawRate,rise]=initialTrim[v.kind]
   const brake = (boat || jet&&v.grounded&&!i.jump) && i.brake
-  const resistance = jet && v.grounded ? 9 : coast
+  const resistance = jet && v.grounded ? braking*.5 : coast
   const old = v.speed, rate = brake ? braking : throttle ? drive : resistance
   v.speed = settle(old,brake ? 0 : target,rate,rate*(brake ? .018 : .045),dt)
 
@@ -205,6 +204,15 @@ const contactPoints={
 
 for(const [kind,s] of Object.entries(newCraft)){
   if(s.marine)continue
+  if(kind==='skycar'){
+    // Four separate contact patches, low splitter and rear diffuser.
+    contactPoints[kind]=[-1,1].flatMap(side=>[
+      ['gear',.947*side,0,1.539],['gear',.947*side,0,-1.526],
+      ['belly',.42*side,.117,2.456],['belly',.821*side,.145,-2.372],
+      ['wing',3.258*side,1.039,-1.289]
+    ])
+    continue
+  }
   const reach=s.w*.5,front=s.d*.31
   contactPoints[kind]=[
     ['gear',0,0,front],['gear',-s.w*.15,0,-front*.63],['gear',s.w*.15,0,-front*.63],
@@ -218,6 +226,7 @@ export function touchdown(v,sink){
   const gear=fixedWing(v.kind)?v.gear??1:1
   let low=Infinity,part,x,z
   for(const [name,u,y,w] of contactPoints[v.kind]){
+    if(name==='wing'&&v.kind==='skycar'&&!(v.deploy>.85))continue
     const vertical=cb*(y+(name==='gear'?.475*(1-gear):0))+sb*u
     const height=cp*vertical+sp*w
     if(height<low){

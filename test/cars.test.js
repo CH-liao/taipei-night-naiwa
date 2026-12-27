@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {Raycaster,Vector3} from 'three'
 import {makeCar,warmCar} from '../public/cars.js'
 import {vehicleStats,frontHeight,traceCar} from '../public/rules.js'
+import {humanVolumes} from '../public/stance.js'
+import {lowSeat} from '../public/seat-posture.js'
 import {parked} from '../public/map.js'
 
 test('warm-up, paint changes and opening doors reuse the same indexed streams at every distance',()=>{
@@ -80,9 +82,15 @@ test('the bonnet falls to the simulated nose height and the actual roof clears b
     }
     assert.ok(Math.abs(previous-tip)<.001,kind)
     for(const side of [-1,1])for(const dz of [-.18,0,.18]){
-      const origin=new Vector3(side*.49,v.seatY+1.1,v.seatZ+dz)
+      const fit=lowSeat(kind),head=humanVolumes({kind,seat:side>0?0:1,hp:100,vehicle:'car',yaw:0,pitch:0,action:'drive'})[0]
+      const origin=new Vector3(side*(v.seatX??.49),v.seatY+(fit?head.y+head.ry:1.1),v.seatZ+(fit?head.z:0)+dz)
       const roof=new Raycaster(origin,new Vector3(0,1,0)).intersectObject(body)[0]
-      assert.ok(roof.point.y>v.seatY+1.32,kind)
+      assert.ok(roof.point.y>v.seatY+(fit?head.y+head.ry+.07:1.32),kind)
+      if(fit){
+        const carPose={kind,x:0,y:0,z:0,yaw:0}
+        assert.ok(Math.abs(traceCar(origin,new Vector3(0,1,0),carPose)-roof.distance)<.001,kind)
+        assert.equal(traceCar(new Vector3(-3,v.seatY+1.32,origin.z),new Vector3(1,0,0),carPose),Infinity,kind)
+      }
     }
     car.userData.dispose()
   }

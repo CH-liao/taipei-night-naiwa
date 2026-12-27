@@ -45,13 +45,14 @@ function classify(geometry,shell,seatZ,seatY){
   for(let i=0;i<position.count;i++){
     const u=abs(position.getX(i)),y=position.getY(i),z=position.getZ(i)
     const slot=uv.array[2*i],row=uv.array[2*i+1],offset=3*i
-    if(row<102&&abs(z-seatZ)<.63&&u<.88&&y<seatY+.96){
+    if(row<102&&abs(z-seatZ)<.767&&u<.88&&y<seatY+.96){
       const center=y<seatY+.054||u>.288&&u<.692&&y<seatY+.54
       groups[center?'inserts':'bolsters'].push(offset)
       continue
     }
     const q=z-seatZ
-    if((slot===64||slot===13)&&q>.60&&q<.83&&y>seatY+.426&&y<seatY+.66&&u<.95){
+    const dash=q>.443&&q<.76&&y>seatY+.342&&y<seatY+.486
+    if((slot===64||slot===13)&&(dash||q>.60&&q<.83&&y>seatY+.426&&y<seatY+.66)&&u<.95){
       groups.dash.push(offset)
       continue
     }
@@ -81,7 +82,6 @@ export function sportColours(src,dst,kit,shell,spec){
   function coat(group,rgb,row=128){
     for(const j of group){
       const index=j/3*2
-      if(uv[index]===12)continue // abrasion through the finish
       const shade=min(1.08,c[j]/max(1,src.attributes.color.array[j]))
       uv[index]=13
       uv[index+1]=row

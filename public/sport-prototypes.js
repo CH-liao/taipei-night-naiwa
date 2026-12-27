@@ -1,6 +1,7 @@
 import {CylinderGeometry} from 'three'
 import {parts,enamel,carbon,chrome,red,dark,ice,amber,rubber,cyan} from './coach.js'
 import {roadSpecs} from './rules.js'
+import {lowSeat} from './seat-posture.js'
 import {spines,gtFender,gtRoof,gtScreen,prototypePanes} from './sport-shell.js'
 
 const {sin,cos,PI,abs,max,sqrt}=Math
@@ -19,11 +20,11 @@ function foil(m,color,x0,x1,z,h,chord,rise=0,sweep=0){
   }))
 }
 
-function cockpit(body,spec,gt){
+function cockpit(body,spec,gt,mirrors){
   const {skin,add,face,rail}=body
   const accent=gt?gold:enamel
   const {seatZ:z,seatY:y}=spec
-  const point=(x,h,d)=>[x,y+h,z+d-.179*h]
+  const point=(x,h,d)=>[x,y+h*.841,z+d+.093-.713*Math.min(h,.657)]
   skin(rubber,[[-.028,.257],[.27,.391],[.53,.376],[.65,.36],[.699,.21],[.909,.205],[.938,.157]]
     .map(([h,w])=>[point(-w,h,-.21),point(-w*.88,h,-.378),point(-w*.64,h,-.366),point(0,h,-.312),
       point(w*.64,h,-.366),point(w*.88,h,-.378),point(w,h,-.21)]))
@@ -31,21 +32,25 @@ function cockpit(body,spec,gt){
     rail(accent,point(.155*s,.637,-.313),point(.198*s,.019,-.269),.059,.024)
     rail(chrome,point(.185*s,.571,-.301),point(.181*s,.538,-.297),.075,.027)
     // Carbon-shell mirrors on stalks, with an inset face toward the driver.
-    const x=(gt?.668:.623)*s
-    rail(carbon,[s*.421,.659,.339],[x,.912,.366],.025,.036)
-    const rim=(d,w)=>sample(12,t=>[x+.118*w*cos(2*PI*t),.914+.055*w*sin(2*PI*t),.341+d])
+    const x=(gt?.668:.623)*s,start=body.count()
+    rail(carbon,[s*.421,.659,.339],[x,.832,.366],.025,.036)
+    const rim=(d,w)=>sample(12,t=>[x+.118*w*cos(2*PI*t),.834+.044*w*sin(2*PI*t),.341+d])
     skin(accent,[rim(0,.97),rim(.043,1),rim(.102,.35),rim(.11,0)])
+    const lens=body.count()
     face(chrome,rim(-.003,.902).slice(0,-1))
+    mirrors.push({side:s,start,lens,end:body.count(),pivot:[s*.421,.659,.339]})
     add(dark,.284*s,y+.496,z+.51,.14,.18,.039)
+    const pedal=y+.109+lowSeat(gt?'gt1':'f1').pedal
+    add(chrome,s*.18,pedal,z+.802,.089,.113,.016,.54)
+    for(let i=-1;i<=1;i++)add(rubber,s*.18,pedal+.019*i,z+.79+.011*i,.086,.008,.009,.54)
     for(let j=0;j<4;j++)add(j%2?amber:cyan,s*(.238+.029*j),y+.516,z+.488,.014,.016,.006)
   }
   add(rubber,0,y-.027,z,.74,.069,.638)
   add(dark,0,y+.453,z+.645,.72,.152,.159)
-  rail(carbon,[0,y+.555,z+.686],[0,y+.71,z+.45],.076,.096)
-  rail(carbon,[0,y+.483,z+.707],[0,y+.799,z+.641],.109,.073)
-  add(carbon,0,y+.801,z+.636,.288,.128,.048,.357)
-  add(0x1d2d3c,0,y+.801,z+.608,.258,.104,.013,.357)
-  for(const s of sides)for(let j=0;j<3;j++)add(j===2?red:cyan,.108*s,y+.773+.025*j,z+.589+.009*j,.015,.013,.016)
+  rail(carbon,[0,y+.413,z+.537],[0,y+.49,z+.209],.061,.076)
+  add(carbon,0,y+.576,z+.394,.288,.128,.048,.357)
+  add(0x1d2d3c,0,y+.576,z+.368,.258,.104,.013,.357)
+  for(const s of sides)for(let j=0;j<3;j++)add(j===2?red:cyan,.108*s,y+.553+.025*j,z+.343+.009*j,.015,.013,.016)
 }
 
 function tub(body,kind){
@@ -88,8 +93,8 @@ function endurance(body){
       const [x,y,z]=gtRoof(s,mix(-.48,.37,t))
       return [[x,y+.002,z],[x+s*.008,y-.033,z]]
     }))
-    rail(carbon,[s*.353,1.432,-.48],[s*.507,.734,-.66],.044,.053)
-    face(enamel,[[s*.507,.734,-.66],[s*.356,1.431,-.48],[s*.432,.769,-1.85]])
+    rail(carbon,[s*.353,1.069,-.48],[s*.507,.734,-.66],.044,.053)
+    face(enamel,[[s*.507,.734,-.66],[s*.356,1.069,-.48],[s*.432,.769,-1.85]])
     // The gaps between the raised fenders and the tapered nose are open.
     // No opaque body volume spans either duct.
     const strip=(row,f,dy=0)=>{
@@ -133,7 +138,14 @@ function endurance(body){
     }
     const row=(k,w,d)=>[-w,0,w].map(r=>lens(k,r,d))
     skin(carbon,sample(12,k=>row(k,1.27,.021)))
-    for(let i=0;i<4;i++)skin(ice,[0,.09,.181].map(a=>row(.054+.239*i+a,.935,.036)))
+    for(let i=0;i<4;i++){
+      skin(chrome,[0,.09,.186].map(a=>row(.052+.239*i+a,1.015,.032)))
+      skin(ice,[0,.081,.159].map(a=>row(.066+.239*i+a,.797,.036)))
+    }
+    for(const n of [.296,.478]){
+      rail(carbon,[s*n,.11,2.43],[s*(n+.13),.363,2.013],.014,.081)
+      rail(gold,[s*n,.147,2.43],[s*(n+.13),.4,2.013],.011,.013)
+    }
     rail(gold,[s*.982,.118,2.449],[s*1.017,.337,2.193],.021)
     rail(gold,[s*.181,.213,2.431],[s*.219,.248,2.362],.021,.027)
     rail(gold,[s*.219,.248,2.362],[s*.274,.359,2.123],.018,.021)
@@ -158,11 +170,11 @@ function endurance(body){
     [[-1.014,.108,2.463],[1.014,.108,2.463]],[[-.971,.129,2.13],[.971,.129,2.13]]])
   skin(gold,[[[-1.016,.11,2.464],[1.016,.11,2.464]],[[-1.016,.119,2.464],[1.016,.119,2.464]]])
   foil(body,carbon,-.987,.987,-2.279,1.079,.325,.038,.018)
-  face(enamel,[[0,.744,-2.169],[0,1.379,-1.819],[0,1.477,-1.602],[0,1.462,-.591],[0,.694,-.603]])
-  rail(gold,[0,1.479,-1.602],[0,1.382,-1.819],.025,.022)
-  rail(gold,[0,1.382,-1.819],[0,.744,-2.169],.024,.019)
-  skin(carbon,[[[-.131,1.471,-.369],[-.081,1.55,-.369],[.081,1.55,-.369],[.131,1.471,-.369]],
-    [[-.132,1.147,-1.432],[-.081,1.274,-1.432],[.081,1.274,-1.432],[.132,1.147,-1.432]]])
+  face(enamel,[[0,.744,-2.169],[0,1.055,-1.819],[0,1.151,-1.602],[0,1.127,-.591],[0,.694,-.603]])
+  rail(gold,[0,1.153,-1.602],[0,1.057,-1.819],.025,.022)
+  rail(gold,[0,1.057,-1.819],[0,.744,-2.169],.024,.019)
+  skin(carbon,[[[-.131,1.056,-.369],[-.081,1.13,-.369],[.081,1.13,-.369],[.131,1.056,-.369]],
+    [[-.132,.927,-1.432],[-.081,.985,-1.432],[.081,.985,-1.432],[.132,.927,-1.432]]])
   add(rubber,0,.446,-2.361,1.862,.28,.127)
   add(red,0,.36,-2.435,.067,.178,.017)
 }
@@ -194,26 +206,26 @@ function formula(body){
     face(enamel,[[s*.731,1.09,-2.667],[s*.731,.987,-2.134],[s*.731,.658,-2.207],[s*.731,.822,-2.685]])
     rail(carbon,[s*.113,.387,-2.25],[s*.193,.858,-2.399],.059,.114)
     rail(enamel,[s*.109,.158,2.446],[s*.118,.083,2.39],.047,.143)
-    rail(carbon,[s*.424,1.346,-.467],[s*.337,.713,-.487],.058,.071)
-    rail(enamel,[s*.372,.726,-.502],[s*.204,1.343,-.727],.165,.147)
+    rail(carbon,[s*.424,1.027,-.467],[s*.337,.713,-.487],.058,.071)
+    rail(enamel,[s*.372,.726,-.502],[s*.204,1.042,-.727],.165,.147)
     for(let i=0;i<6;i++)rail(rubber,[s*.421,.714,-.604-.064*i],[s*.638,.677,-.604-.064*i],.035,.018)
   }
   const halo=sample(32,k=>{
     const t=PI*k
-    return [.431*cos(t),1.35+.088*sin(t),-.455+1.069*sin(t)**.728]
+    return [.431*cos(t),1.03+.088*sin(t),-.455+1.069*sin(t)**.728]
   })
   skin(carbon,halo.map(([x,y,z],i)=>sample(10,k=>{
     const t=PI*i/32,f=.033*cos(k*2*PI)
     return [x+f*cos(t),y+.028*sin(k*2*PI),z+f*sin(t)]
   })))
-  rail(carbon,[0,.67,.765],[0,1.439,.611],.025,.049)
+  rail(carbon,[0,.67,.765],[0,1.119,.611],.025,.049)
   // Tall roll hoop and hollow intake return to the exhaust spine.
   const inlet=(z,h,w,r)=>sample(20,k=>[w*cos(k*2*PI),h+r*sin(k*2*PI),z])
-  skin(enamel,[inlet(-.563,1.31,.188,.184),inlet(-.676,1.321,.214,.193),
-    inlet(-1.124,1.089,.216,.161),inlet(-1.82,.731,.122,.087),inlet(-2.207,.556,.088,.044)])
-  skin(white,[inlet(-.562,1.31,.189,.185),inlet(-.558,1.31,.139,.141)])
-  face(rubber,inlet(-.563,1.31,.142,.142).slice(0,-1))
-  face(enamel,[[0,.657,-2.17],[0,1.368,-1.014],[0,1.509,-.662],[0,.398,-.636]])
+  skin(enamel,[inlet(-.563,1.043,.188,.184),inlet(-.676,1.052,.214,.181),
+    inlet(-1.124,.944,.216,.161),inlet(-1.82,.731,.122,.087),inlet(-2.207,.556,.088,.044)])
+  skin(white,[inlet(-.562,1.043,.189,.185),inlet(-.558,1.043,.139,.141)])
+  face(rubber,inlet(-.563,1.043,.142,.142).slice(0,-1))
+  face(enamel,[[0,.657,-2.17],[0,1.117,-1.014],[0,1.227,-.662],[0,.398,-.636]])
   stamp(drum,chrome,0,.518,-2.344,.17,.357,.17,PI/2)
   stamp(drum,dark,0,.518,-2.526,.143,.018,.143,PI/2)
   for(let i=-3;i<=3;i++)add(carbon,i*.152,.217,-2.34,.031,.241,.647,.203)
@@ -246,13 +258,13 @@ export function activeWing(kind){
 }
 
 export function buildPrototype(kind){
-  const spec=roadSpecs[kind],body=parts(),glass=parts()
+  const spec=roadSpecs[kind],body=parts(),glass=parts(),mirrors=[]
   tub(body,kind)
-  cockpit(body,spec,kind==='gt1')
+  cockpit(body,spec,kind==='gt1',mirrors)
   if(kind==='f1')formula(body)
   else endurance(body)
   const panes=prototypePanes(kind)
   for(const pane of panes)glass.panel(white,pane)
   return {prototype:true,closedFrame:body.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,
-    panes,axles:spec.axles,doors:[],rim:kind}
+    panes,axles:spec.axles,doors:[],rim:kind,mirrors}
 }

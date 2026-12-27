@@ -158,7 +158,7 @@ test('Pistol rounds break the near window, injure a seated frog and leave the fa
     world.act(p.id,'equip',2)
     assert.equal(p.weapon,2)
     Object.assign(p,{x:n.x+Math.sin(side)*3.2,z:n.z+Math.cos(side)*3.2})
-    world.input(p.id,{yaw:side+Math.PI,pitch:Math.atan2(n.y+.7-1.48,3.2),fire:true,aim:true})
+    world.input(p.id,{yaw:side+Math.PI,pitch:Math.atan2(n.y+.69-1.48,3.2),fire:true,aim:true})
     world.step(1/30)
     assert.ok(n.hp>0&&n.hp<hp&&n.hit>0)
     assert.equal(world.events.find(e=>e.type==='shot'&&e.id===p.id).targetId,n.id)
@@ -241,9 +241,9 @@ test('Body rolls outwards and pitches under acceleration, bike banks inwards, se
     const body=model.getObjectByName('coachwork'),paint=body.material
     render(model,{...v,braking:.9})
     assert.notEqual(body.material,paint)
-    const {seatY,seatZ}=vehicleStats[kind]
+    const {seatY,seatZ,seatX=.49}=vehicleStats[kind]
     for(const seat of [0,1]){
-      const point=kind==='bike'?new T.Vector3(0,seatY,seat?-.54:.28):new T.Vector3(seat?-.49:.49,seatY,seatZ)
+      const point=kind==='bike'?new T.Vector3(0,seatY,seat?-.54:.28):new T.Vector3(seat?-seatX:seatX,seatY,seatZ)
       near(point.applyMatrix4(model.matrixWorld).distanceTo(seatPose(v,seat)),0)
     }
     render(model,v,2)

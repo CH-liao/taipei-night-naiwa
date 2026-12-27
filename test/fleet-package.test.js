@@ -8,7 +8,7 @@ import {nearbyBays} from '../public/contracts.js'
 import {fleetPrices,carPrices,roadSpecs,vehiclePerformance} from '../public/rules.js'
 import {chassis,drive,resetDrive} from '../public/driving.js'
 import {traction,shift} from '../public/powertrain.js'
-import {quote,validKit} from '../public/sport-package.js'
+import {quote,validKit,kitMask} from '../public/sport-package.js'
 
 const maxKit=131071-1-512
 test('large 47-title receipt saves and restores every kit, tune, job and wallet without dropping the backup',async t=>{
@@ -22,18 +22,22 @@ test('large 47-title receipt saves and restores every kit, tune, job and wallet 
   p.job={kind:19,index:3,until:Date.now()+65000,bonus:true}
   p.completed=123456;p.money=999888777
   for(const [k,i] of p.garage.map((k,i)=>[k,i])){
-    if(roadSpecs[k])p.mods[k]=i%2+1
+    p.mods[k]=i%2+1
     if(carPrices[k]){
       p.kits[k]=maxKit-(i%2)*4-(k==='nova'?4096:0)
       p.styles[k]=47-i%6
-    }else if(roadSpecs[k]?.color)p.styles[k]=5
+    }else{
+      p.styles[k]=i%6
+      p.kits[k]=kitMask(k)&maxKit
+    }
   }
+  p.favorites=[...p.garage].reverse()
   await lease.save(p,true)
   const second=await db.open('all'),q=w.add('b','乙')
   assert.ok(second.initialReceipt.length<=1700)
   t.diagnostic('full garage signed backup length '+second.initialReceipt.length)
   second.restore(q)
-  for(const k of ['money','job','garage','mods','styles','kits','completed','inventory'])assert.deepEqual(q[k],p[k],k)
+  for(const k of ['money','job','garage','favorites','mods','styles','kits','completed','inventory'])assert.deepEqual(q[k],p[k],k)
   assert.ok(second.initialReceipt.startsWith('z1_'))
   const larger={...decodePayload(second.initialReceipt.split('.')[0]),
     inventory:Array.from({length:64},(_,i)=>({ammo:5+i%29,reserve:i*13%251})),
@@ -59,7 +63,8 @@ test('only owned kits can be applied once, quotes ignore forged price and stale 
   p.garage=['apex','tank','nova']
   change(4096,0,'nova')
   for(const k of [3,1536,131072,-1,1.5,'32',null,{},false]){assert.ok(!validKit(k));change(k)}
-  change(1,0,'tank')
+  // Tracks take a paint finish but must reject a rubber tyre upgrade.
+  change(512,0,'tank')
   const v=world.callCar(p,'apex',nearbyBays(p))
   assert.ok(v)
   v.seats[1]='other';change(1);v.seats[1]=null

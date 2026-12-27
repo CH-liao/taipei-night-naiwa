@@ -1,3 +1,5 @@
+import {fleetSpecs,carPrices,vehicleStats,roadSpecs,craftPanes} from './rules.js'
+
 // Keep the original paint/rim/wing code intact. Independent options can be
 // removed at no charge. The quote is computed again by the room authority.
 export const packages=[
@@ -17,8 +19,28 @@ export const packages=[
   ['差速器',15,190,'開放','限滑 · 出彎減少空轉'],
   ['空力',16,175,'均衡','高下壓 · 犧牲尾速']
 ]
+const masks=new Map()
+export function kitMask(kind){
+  if(!Object.hasOwn(fleetSpecs,kind))return 0
+  if(!masks.has(kind)){
+    const spec=roadSpecs[kind]
+    const glazed=vehicleStats[kind]?kind!=='bike':craftPanes(kind).length>0
+    let mask=3|2048|8192|(glazed?128:0)
+    if(Object.hasOwn(carPrices,kind))mask=131071
+    else if(spec){
+      if(!spec.noTyres&&!spec.tracks)mask|=1536
+      if(!spec.tracks&&!['bike','hovercar','dragster'].includes(kind))mask|=4096
+      if(!spec.bike&&!spec.tracks&&!spec.noTyres)mask|=32768
+      if(kind==='gt1'||kind==='f1')mask|=65536
+    }
+    masks.set(kind,kind==='nova'?mask&~4096:mask)
+  }
+  return masks.get(kind)
+}
 export function validKit(code,kind){
-  return Number.isSafeInteger(code)&&!(kind==='nova'&&(code&4096))&&code>=0&&code<131072&&(code&3)!==3&&(code>>9&3)!==3
+  const mask=kind===undefined?131071:kitMask(kind)
+  return !!mask&&Number.isSafeInteger(code)&&code>=0&&code<131072&&!(code&~mask)&&
+    (code&3)!==3&&(code>>9&3)!==3
 }
 export function quote(old,code){
   let price=0
@@ -32,9 +54,10 @@ export function quote(old,code){
 export function workshopPanel(form,prior,send,disabled,money,kind){
   const selectors=[]
   for(const [name,bit,cost,...options] of packages){
-    if(kind==='nova'&&bit===12)continue
+    if(!(kitMask(kind)&(1<<bit)))continue
     const label=document.createElement('label'),sel=document.createElement('select')
-    label.textContent=name+' · ＄'+cost
+    const title=!roadSpecs[kind]&&bit===13?'強化減速':bit===11?'動力系統':name
+    label.textContent=title+' · ＄'+cost
     options.forEach((value,i)=>sel.add(new Option(value,i)))
     sel.value=(prior>>bit)&(options.length===3?3:1)
     label.append(sel);form.append(label)

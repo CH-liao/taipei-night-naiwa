@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {makePanel} from './fleet-craft-instruments.js'
+import {sportFinish,sportGlass} from './sport-custom.js'
 import {ground,water} from './map.js'
 import {fleetCraft} from './fleet-craft-art.js'
 import {newCraft} from './fleet-craft-data.js'
@@ -22,7 +23,20 @@ const tube=(b,color,x,y,profile,n=18)=>b.skin(color,profile.map(([z,r])=>
 const ring=(b,color,x,z,profile,n=20)=>b.skin(color,profile.map(([y,r])=>
   circle(n,(a,q)=>[x+a*r,y,z+q*r])))
 function chain(b,color,points,width,height=width){
-  for(let i=1;i<points.length;i++)b.rail(color,points[i-1],points[i],width,height)
+  // A continuous swept section shares vertices between adjacent bends.
+  // Parallel transport preserves the trim's orientation around the canopy.
+  if(points.length<2)return
+  let normal
+  const rows=points.map(([x,y,z],i)=>{
+    const from=points[max(0,i-1)],to=points[min(points.length-1,i+1)]
+    const tangent=new T.Vector3(to[0]-from[0],to[1]-from[1],to[2]-from[2]).normalize()
+    normal??=abs(tangent.y)<.92?new T.Vector3(0,1,0):new T.Vector3(0,0,1)
+    const lateral=new T.Vector3().crossVectors(tangent,normal).normalize()
+    normal.crossVectors(lateral,tangent).normalize()
+    return circle(5,(u,v)=>[x+(u*width*lateral.x+v*height*normal.x)*.5,
+      y+(u*width*lateral.y+v*height*normal.y)*.5,z+(u*width*lateral.z+v*height*normal.z)*.5])
+  })
+  b.skin(color,rows)
 }
 function edge(b,pane,columns,color=carbon,width=.042){
   const {points}=pane
@@ -109,12 +123,23 @@ function helicopter(b,panes,part){
     tube(b,steel,s*.434,1.869,[[-1.624,.139],[-1.414,.24],[-.549,.29],[.019,.225],[.154,.19]])
     tube(b,ink,s*.434,1.869,[[-1.659,.127],[-1.666,0]])
     for(let j=0;j<5;j++)b.add(carbon,s*.91,1.535,-.363-j*.111,.046,.194,.051,-.347)
-    tube(b,ink,s*.547,.849,[[2.991,.118],[3.139,.11]])
-    tube(b,ice,s*.547,.849,[[3.139,.097],[3.159,0]])
+    tube(b,ink,s*.547,.849,[[2.991,.083],[3.139,.068]])
+    tube(b,amber,s*.547,.849,[[3.139,.045],[3.152,0]])
+    const flank=(x,y,z)=>[s*x,y,z]
+    // Scooped engine vents and an arch of orange sheet metal over the fenestron.
+    const scoop=[flank(1.052,1.264,.02),flank(1.012,1.687,-.062),flank(.913,1.783,-.646),
+      flank(.821,1.488,-.954),flank(.942,1.289,-.717)]
+    b.face(ink,scoop)
+    chain(b,chrome,[...scoop,scoop[0]],.023)
+    for(let j=0;j<5;j++)b.face(dark,[flank(1.049-j*.024,1.32,-.09-j*.133),
+      flank(1.011-j*.023,1.629,-.143-j*.125),flank(1.021-j*.023,1.634,-.101-j*.125)])
+    chain(b,ink,[flank(.543,.952,-.953),flank(.344,1.038,-1.757),flank(.119,1.371,-2.433)],.081)
+    chain(b,chrome,[flank(1.024,.762,2.615),flank(1.039,.722,1.392),
+      flank(1.044,.732,.196),flank(.936,.898,-.535),flank(.768,1.161,-1.084)],.027)
   }
-  tube(b,steel,0,.636,[[2.933,.203],[3.243,.185],[3.341,.122]])
-  tube(b,ink,0,.636,[[3.341,.121],[3.362,.098]])
-  tube(b,ice,0,.636,[[3.363,.094],[3.384,0]])
+  tube(b,ink,0,.636,[[2.847,.195],[3.146,.122],[3.243,.106],[3.341,.079]])
+  tube(b,chrome,0,.636,[[3.341,.081],[3.362,.067]])
+  tube(b,amber,0,.636,[[3.363,.063],[3.384,0]])
   // Tapered tail boom, swept stabilizers and a shrouded tail rotor.
   shell(b,enamel,[[-2.43,1.465,.114,.129],[-1.766,1.134,.291,.349],[-.884,1.094,.52,.47]])
   b.skin(enamel,sides.map(s=>[[.06*s,1.838,-3.228],[.06*s,2.173,-3.368],[.06*s,2.146,-3.123],
@@ -171,7 +196,20 @@ function jet(b,panes,part){
   }
   for(const s of sides){
     b.skin(enamel,sections.slice(0,-2).map(p=>row(p,s)))
+    for(const j of [3,7,15,20,23,24])chain(b,steel,row(sections[j],s).map(([x,y,z])=>[x*1.004,y+.005,z]),.012)
+    // Long steel intake ramps and swept shoulders continue the blue line into the delta.
+    b.skin(enamel,[[.711,.91,.318],[.89,.924,-.268],[1.19,.865,-.96],[1.27,.798,-1.614]].map(
+      ([w,h,z])=>[[s*.653,h+.131,z],[s*w,h,z],[s*w,h-.097,z]]))
+    chain(b,0x155fd8,[[s*.69,.838,.879],[s*.774,.901,.327],[s*.916,.923,-.252],[s*1.194,.869,-.968]],.03)
+    b.face(dark,[[s*.66,.822,1.035],[s*1.046,.754,1.025],[s*.976,.413,.943],[s*.751,.413,.925]])
     b.skin(steel,sections.slice(-3).map(p=>row(p,s)))
+    // Small leading-edge splitters wrap the inlet and meet the wing.
+    b.skin(steel,[[1.049,.664,.945,.433],[1.043,.721,1.014,.46],[1.019,.779,1.063,.523],
+      [.741,.838,1.058,.623],[.497,.862,.998,.633]].map(([z,y,x,l])=>[
+        [s*.667,y+.036,z],[s*x,y,z],[s*(x+.023),l,z-.145],[s*.867,l-.038,z-.158]]))
+    b.rail(chrome,[s*.674,.824,.992],[s*1.023,.813,1.016],.019)
+    for(let j=0;j<4;j++)b.rail(steel,[s*(.744+j*.065),.418,.968],
+      [s*(.778+j*.064),.749,1.036],.012)
     chain(b,ink,hood.filter((_,j)=>j%15===(s<0?0:14)),.049)
     // Leading edge extensions flow into swept, two-surface cranked wings.
     const rib=(u,z0,z1,h)=>{
@@ -249,6 +287,9 @@ function jet(b,panes,part){
     gear.skin(rubber,[[0,.067],[.84,.058],[1,.036],[1,-.036],[.84,-.058],[0,-.067]].map(([d,w])=>
       circle(14,(a,c)=>[x+w,r+r*d*a,z+r*d*c])))
     gear.add(chrome,x,r,z,.165,.106,.11)
+    gear.rail(steel,[x,r+.063,z-.074],[x*.934,r+.216,z-.094],.106)
+    gear.rail(ink,[x,r+.087,z+.064],[x*.78,.514,z+.289],.046)
+    gear.rail(chrome,[x*.892,.398,z-.147],[x*.834,.573,z-.111],.072)
     for(const s of sides)gear.skin(steel,[[.052,.106],[.071,.095],[.073,.059]].map(([w,d])=>
       circle(12,(a,c)=>[x+w*s,r+d*a,z+d*c])))
   }
@@ -261,8 +302,8 @@ function boat(b,panes,part){
   // V-bottom with lifting strakes, a stern swim step and a raised bow deck.
   const sections=[[-3.06,1.065,.698,.383],[-2.881,1.273,.765,.419],[-2.418,1.362,.823,.469],
     [-1.7,1.396,.86,.519],[-.62,1.399,.909,.52],[.482,1.372,.927,.494],[1.212,1.271,.948,.42],
-    [1.852,1.063,.989,.273],[2.391,.754,1.052,.096],[2.828,.394,1.104,-.123],
-    [3.138,.067,1.149,-.662],[3.191,.003,1.163,-1.047]]
+    [1.852,1.053,.984,.218],[2.391,.73,1.011,.018],[2.828,.356,1.043,-.318],
+    [3.062,.132,1.054,-.712],[3.191,.003,1.055,-1.047]]
   for(const s of sides){
     const row=(p,levels)=>{
       const [z,w,h,d]=p
@@ -274,7 +315,11 @@ function boat(b,panes,part){
     b.skin(white,sections.map((p,j)=>row(p,[[1,.886-.283*min(1,j/5),.91],[1.004,.916,1.08],[1.004,.931,1.03]])))
     b.skin(0xcd1b2a,sections.slice(0,5).map((p,k)=>row(p,[[1.012,.931-.05*k],[1.016,.97-.06*k]])))
     chain(b,chrome,sections.slice(0,6).map(([z,w,h,d],j)=>[s*w*1.007,mix(-d,h,.884-.056*j),z]),.016)
-    chain(b,amber,sections.slice(7,10).map(([z,w,h,d])=>[s*w*1.01,mix(-d,h,.832),z]),.028)
+    for(const [finish,rad,offset] of [[ink,.072,.006],[amber,.035,.049]])
+      chain(b,finish,sections.slice(7,10).map(([z,w,h,d])=>[s*(w*1.01+offset),mix(-d,h,.832),z]),rad)
+    b.skin(enamel,sections.slice(0,7).map(([z,w,h,d],j)=>[[s*w*1.009,mix(-d,h,.562),z],
+      [s*w*1.011,mix(-d,h,.924-.057*j),z]]))
+    chain(b,chrome,sections.slice(0,7).map(([z,w,h,d],j)=>[s*w*1.011,mix(-d,h,.924-.057*j),z]),.022)
     b.skin(white,sections.map(p=>row(p,[[1,.92],[.992,.982],[.951,1.013],[.868,1],[.839,.964]])))
     b.skin(ink,sections.map(p=>row(p,[[1.001,.871],[1.001,.928]])))
     b.skin(white,sections.slice(6).map(p=>row(p,[[.875,1],[.6,1.025],[0,1.042]])))
@@ -284,13 +329,15 @@ function boat(b,panes,part){
       const x=(j+.3)*.163*s
       b.rail(0x623a2e,[x,.16,-2.7],[x,.169,.776],.011,.014)
     }
-    const guard=sections.slice(6,11).map(([z,w,h])=>[w*s*.932,h+.174,z])
+    const guard=sections.slice(6,11).map(([z,w,h])=>[w*s*.932,h+.115,z])
     chain(b,chrome,guard,.029)
-    for(const [x,y,z] of guard)b.rail(chrome,[x,y-.19,z],[x,y,z],.025)
+    for(const [x,y,z] of guard)b.rail(chrome,[x,y-.133,z],[x,y,z],.025)
     b.add(s<0?cyan:red,1.344*s,.927,.824,.049,.043,.146)
     b.add(white,s*.674,.56,-2.176,.877,.193,.581)
     b.add(0xcd162d,s*.674,.764,-2.49,.861,.317,.143,-.25)
     b.add(chrome,s*.83,.618,-2.866,.337,.186,.593)
+    b.face(white,[[s*.907,.127,-3.065],[s*1.049,.167,-3.065],[s*1.078,.678,-3.065],[s*.96,.685,-3.065]])
+    b.rail(chrome,[s*1.032,.645,-3.071],[s*.992,.267,-3.071],.024)
     b.skin(ink,sweep(7,t=>[[s*(.439+.379*t),.947,.866],[s*(.439+.379*t),.569,.937],
       [s*(.439+.379*t),.201,1.035]]))
     b.add(steel,s*.461,.233,-3.048,.431,.419,.259,-.16)
@@ -307,13 +354,13 @@ function boat(b,panes,part){
     return [[x,y,z],[x+s*w*sin(PI*t),y+.067,z+.114]]
   }))
   b.face(white,[[-1.061,.698,-3.064],[1.061,.698,-3.064],[.922,.131,-3.064],[0,-.383,-3.064],[-.922,.131,-3.064]])
-  edge(b,windscreen,11,chrome,.031)
+  edge(b,windscreen,11,ink,.055)
   b.skin(white,[windscreen.points.slice(0,11),windscreen.points.slice(0,11).map(([x,,z])=>[x,.477,z-.048])])
-  b.skin(0x83492d,sweep(8,t=>{
-    const z=mix(1.48,2.751,t),y=.994+.135*t,w=.527-.288*t
+  b.skin(0x771623,sweep(8,t=>{
+    const z=mix(1.48,2.751,t),y=1.002+.073*t,w=.527-.356*t
     return [[-w,y,z],[0,y+.032,z],[w,y,z]]
   }))
-  b.add(chrome,0,1.028,1.989,.051,.066,.919,-.091)
+  for(const s of sides)chain(b,chrome,[[s*.527,1.021,1.48],[s*.171,1.098,2.751],[0,1.098,2.751]],.033)
   b.rail(chrome,[-1.15,.798,-1.57],[-1.115,1.904,-1.786],.048)
   b.rail(chrome,[-1.115,1.856,-1.786],[-.938,.761,-1.858],.029)
   b.add(white,-1.113,1.929,-1.79,.047,.123,.064)
@@ -360,6 +407,14 @@ function hoverbike(b,part){
   tube(b,ink,0,.584,[[-1.385,.324],[-1.254,.347],[-.939,.341],[-.68,.227],[-.644,0]],24)
   tube(b,chrome,0,.584,[[-1.399,.318],[-1.393,.341],[-1.311,.352],[-1.309,.331]],24)
   tube(b,amber,0,.584,[[-1.404,.311],[-1.408,.247],[-1.406,.071]],24)
+  // Exposed ring of turbine stators visible from either side of the saddle.
+  tube(b,steel,0,.584,[[-1.206,.347],[-1.19,.363],[-1.024,.364],[-.991,.345]],24)
+  for(let j=0;j<23;j++){
+    const a=tau*j/23,p=(offset,z)=>[.366*cos(a+offset),.584+.366*sin(a+offset),z]
+    b.face(amber,[p(0,-1.171),p(.12,-1.171),p(.212,-1.033),p(.079,-1.033)])
+  }
+  tube(b,chrome,0,.584,[[-1.024,.369],[-1.001,.371],[-.98,.347]],24)
+  tube(b,chrome,0,.584,[[-1.201,.365],[-1.181,.369]],24)
   for(let j=0;j<17;j++){
     const f=tau*j/17
     spin.face(steel,[[.065*cos(f),.065*sin(f),-.005],[.309*cos(f+.23),.309*sin(f+.23),0],
@@ -371,6 +426,17 @@ function hoverbike(b,part){
   part('vectorPlume',exhaust,[0,.584,-1.43])
   for(const s of sides){
     const pt=(x,y,z)=>[s*x,y,z]
+    // Origami fairings flank the intake and continue into the dorsal ridge.
+    b.skin(enamel,[[.289,.297,.707],[.602,.316,.83],[.789,.321,.791],
+      [.993,.296,.701],[1.239,.203,.514],[1.393,.047,.383]].map(([z,x,h])=>
+      [pt(.013,h+.014,z),pt(x*.417,h+.026,z),pt(x*.862,h-.073*min(1,x/.269),z),pt(x,h-.164*min(1,x/.269),z)]))
+    chain(b,ink,[pt(.013,.854,.607),pt(.091,.816,.781),pt(.111,.704,1.002),pt(.029,.397,1.378)],.019)
+    b.face(carbon,[pt(.271,.484,.221),pt(.317,.642,.482),pt(.331,.634,.676),
+      pt(.306,.474,.735),pt(.251,.347,.391)])
+    chain(b,chrome,[pt(.235,.432,-.362),pt(.301,.619,-.835),pt(.347,.609,-1.01)],.054)
+    b.rail(chrome,pt(.277,.548,-.446),pt(.35,.41,-.817),.045)
+    b.rail(ink,pt(.151,.839,.563),pt(.249,1.167,.411),.057)
+    b.add(ice,s*.163,.792,.808,.057,.026,.067,.35)
     for(const z of [-.662,.781]){
       b.skin(enamel,[[.098,.35,.18],[.575,.143,.104],[.639,.12,.091]].map(([x,y,w])=>{
         const at=z-.36*x
@@ -419,19 +485,21 @@ export function buildCraft(kind){
   if(kind==='hoverbike'||kind==='jetski'||kind==='maglev'){
     for(const side of sides)frame.rail(steel,[side*.102,y+.422,z+.521],[side*.104,y+.693,z+.676],.039)
   }else if(kind!=='jetpack'){
-    const width=kind==='skycar'?.607:.746
-    frame.add(carbon,x,y+.675,z+.796,width,.314,.124,.356)
+    const low=kind==='skycar'||kind==='catamaran'
+    const width=low?.548:.746
+    const dashY=y-(low?.121:0)
+    frame.add(carbon,x,dashY+.675,z+.796,width,.314,.124,.356)
     for(const side of sides){
       const u=x+side*width*.407
-      frame.add(steel,u,y+.71,z+.702,.087,.127,.026,.359)
-      for(let j=0;j<3;j++)frame.add(j===0?amber:cyan,u,y+.682+j*.033,z+.678+j*.012,.056,.016,.013,.359)
+      frame.add(steel,u,dashY+.71,z+.702,.087,.127,.026,.359)
+      for(let j=0;j<3;j++)frame.add(j===0?amber:cyan,u,dashY+.682+j*.033,z+.678+j*.012,.056,.016,.013,.359)
     }
     if(kind!=='boat'&&kind!=='sub'){
       // Keep the console under the narrowing windscreen, even with
       // asymmetric pilot positions in the side-by-side seats.
       const span={stealth:.639,vtol:.594,skycar:1.311,catamaran:1.137,
         heli:1.674,jet:.83,gunship:.821,bizjet:1.591,tandem:1.866}
-      frame.add(carbon,0,y+.554,z+.866,span[kind]??1.673,.214,.346,.091)
+      frame.add(carbon,0,dashY+.554,z+.866,span[kind]??1.673,.214,.346,.091)
     }
   }
   if(['heli','gunship','tandem','vtol'].includes(kind)){
@@ -488,13 +556,31 @@ function clampHarness(amount,worn,dt){
   return min(1,max(0,amount+(worn?2.32:-1.86)*dt))
 }
 
+const paints=[null,0xae1636,0x047369,0xfbefe4,0xff963a,0x333f63]
+const matte=new Map()
+function craftFinish(kind){
+  const stock=finish(liveries[kind]??craftStats[kind].tint)
+  if(kind!=='stealth'&&kind!=='tandem'&&kind!=='gunship')return stock
+  if(!matte.has(kind)){
+    const finish=stock.clone()
+    finish.reflectivity=kind==='stealth'?.068:.153
+    finish.specular.setHex(0x697788)
+    finish.shininess=27
+    matte.set(kind,finish)
+  }
+  return matte.get(kind)
+}
+const burner=fire.clone()
+burner.color.setHex(0xff8e34)
+
 export function makeCraft(kind,variant,model){
-  const group=new T.Group(),paint=finish(liveries[kind]??craftStats[kind].tint)
+  const group=new T.Group(),stock=craftFinish(kind)
+  let paint=stock,glass,originalGlass,style=0,kit=0
   const body=new T.Mesh(model.closedFrame,paint)
   body.name='coachwork'
   group.add(body)
   const animated=model.moving.map(({name,geometry,position})=>{
-    const mat=name==='wake'||name==='bubbles'?foam:name==='hotAir'?haze:name.endsWith('Plume')?fire:paint
+    const mat=name==='wake'||name==='bubbles'?foam:name==='hotAir'?haze:name==='packPlume'||name==='vectorPlume'?burner:name.endsWith('Plume')?fire:paint
     const m=new T.Mesh(geometry,mat)
     m.name=name
     m.position.fromArray(position)
@@ -503,6 +589,24 @@ export function makeCraft(kind,variant,model){
     return m
   })
 
+  // The moving panels share the body paint. Translucent wakes, flames
+  // and rotor wash have their own materials and are never painted.
+  const panels=animated.filter(m=>m.material===stock&&m.name!=='rotorWash')
+  function dress(code,next){
+    if(style===code&&kit===next)return
+    style=code
+    kit=next
+    const tint=paints[code]
+    paint=sportFinish(tint?finish(tint):stock,kit)
+    for(const panel of panels)panel.material=paint
+    if(model.closedGlass){
+      glass??=group.getObjectByName('glass')
+      if(glass){
+        originalGlass??=glass.material
+        glass.material=sportGlass(originalGlass,kit)
+      }
+    }
+  }
   const wear=hullWear(body,model.closedFrame,craftStats[kind])
   let rotor=0,gear=0,rolling=0,panel,harness=0
   group.rotation.order='YXZ'
@@ -512,6 +616,7 @@ export function makeCraft(kind,variant,model){
     group.rotation.z=lean
     const alive=v.hp!==0,rpm=alive?min(1,max(0,v.rpm??(v.seats?.[0]?1:0))):0
     const speed=abs(v.speed||0)
+    dress((v.style|0)%6,v.kit&131)
     body.material=alive?paint:toasted
     wear.update(v.damage)
     if(alive&&seat===0&&typeof document!=='undefined'){
@@ -524,7 +629,13 @@ export function makeCraft(kind,variant,model){
     const deploy=v.deploy||0,tilt=deploy*half,flicker=.91+.09*sin(time*37)
     for(const m of animated){
       switch(m.name){
+        case 'wheelDoor':
+          m.visible=deploy>.04
+          m.scale.y=max(.01,deploy)
+          m.position.y=.355+.311*(1-deploy)
+          break
         case 'roadWheel':
+          m.visible=deploy<.94
           m.rotation.order='YXZ'
           m.rotation.x=rolling
           m.rotation.y=m.position.z>0?(v.steer||0)*.37*(1-deploy):0

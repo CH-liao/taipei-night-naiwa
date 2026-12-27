@@ -413,7 +413,8 @@ test('window, headrest, panel, roof and bike front distinguish exposed from cove
   const v = { x: 0, y: 0, z: 0, yaw: 0, kind: 'sedan' }
   const across = { x: 1, y: 0, z: 0 }, forward = { x: 0, y: 0, z: 1 }
   assert.equal(traceCar({ x: -3, y: 1.33, z: -.08 }, across, v), Infinity)
-  for (const y of [.75, 1.84]) assert.ok(traceCar({ x: -3, y, z: -.08 }, across, v) < 2.2)
+  for (const y of [.75, 1.756]) assert.ok(traceCar({ x: -3, y, z: -.08 }, across, v) < 2.2)
+  assert.equal(traceCar({ x: -3, y: 1.84, z: -.08 }, across, v), Infinity)
   assert.ok(traceCar({ x: -.49, y: 1.2, z: -3 }, forward, v) < 2.5)
   assert.ok(traceCar({ x: -3, y: 1.12, z: .75 }, across, { ...v, kind: 'bike' }) < 3)
 })

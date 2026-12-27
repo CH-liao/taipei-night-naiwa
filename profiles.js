@@ -137,6 +137,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
         p.armor=data.armor
         p.helmet=data.helmet??0
         p.garage=(data.garage??[]).filter(k=>Object.hasOwn(carPrices,k))
+        p.favorites=[...new Set((data.favorites??[]).filter(k=>p.garage.includes(k)))]
         p.mods=data.mods??{}
         p.styles=data.styles??{}
         p.kits=data.kits??{}
@@ -160,7 +161,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
         if(closed)return serial
         // A room change during the countdown must not bypass the respawn loadout.
         const body=JSON.stringify({starterClaimed:true,money:p.money,armor:p.death?0:p.armor,helmet:p.death?0:p.helmet,
-          inventory:p.inventory,weapon:p.weapon,garage:p.garage,mods:p.mods,styles:p.styles,kits:p.kits,completed:p.completed,job:p.job})
+          inventory:p.inventory,weapon:p.weapon,garage:p.garage,favorites:p.favorites,mods:p.mods,styles:p.styles,kits:p.kits,completed:p.completed,job:p.job})
         if(!release&&body===last&&Date.now()-updated<4000)return
         const changed=body!==last
         if(changed){

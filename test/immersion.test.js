@@ -53,9 +53,14 @@ for(const kind of Object.keys(vehicleStats).filter(x=>x!=='bike'))test(kind+' le
   assert.ok(!mirror.update(car,false))
   for(const steer of [-1,0,1]){
     const {left,right}=hands.update({...car,steer})
-    for(const side of [left,right]){
-      const c=new Vector3(.49,vehicleStats[kind].seatY+.71,vehicleStats[kind].seatZ+.45)
+    const low=['apex','viper','nova','gt','sport'].includes(kind)
+    const c=new Vector3(low?.414:.49,vehicleStats[kind].seatY+(low?.49:.71),vehicleStats[kind].seatZ+(low?.209:.45))
+    for(const [side,d] of [[left,1],[right,-1]]){
       assert.ok(Math.abs(c.distanceTo(side.hand.position)-.19)<.00001)
+      const angle=steer*.93+(low?0:d*.265)
+      const rise=d*.19*Math.sin(angle)
+      const target=c.clone().add(new Vector3(d*.19*Math.cos(angle),rise*Math.cos(.361),rise*Math.sin(.361)))
+      assert.ok(target.distanceTo(side.hand.position)<1e-6)
     }
   }
 })

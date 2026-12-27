@@ -2,6 +2,7 @@
 // closures: every actuator must be recoverable from an acknowledged snapshot.
 import { ground, water } from './map.js'
 import { newCraft } from './fleet-craft-data.js'
+import { craftSpecs } from './rules.js'
 
 const {sin,cos,atan2,hypot,abs,min,max,exp,PI}=Math
 const clamp=(v,a=0,b=1)=>min(b,max(a,v))
@@ -31,6 +32,30 @@ const trim={
   catamaran:[15.3,5.8,17,1.39,0,0,.105,.182],
   sub:[4.4,3.4,6.2,.96,3.8,5.1,.084,.091]
 }
+// The workshop's three levels and two independent performance options
+// produce only twelve sets per model. Reuse those immutable values during
+// substeps and reconciliation. Hover height, landing limits and stall
+// thresholds stay tied to geometry and wing loading.
+const tunes=new Map()
+export function craftTune(v){
+  const {kind,mod,kit}=v
+  if(!Object.hasOwn(craftSpecs,kind))return null
+  let options=tunes.get(kind)
+  if(!options)tunes.set(kind,options=[])
+  const level=mod===1||mod===2?mod:0,engine=kit&2048,retarder=kit&8192
+  const slot=level+(engine?3:0)+(retarder?6:0)
+  if(!options[slot]){
+    const [drive,coast,brake,yawRate,climb,thrust,roll,slip]=trim[kind]??initialTrim[kind]
+    const brakes=(1+.06*level)*(retarder?1.067:1)
+    options[slot]=Object.freeze({
+      speed:craftSpecs[kind].speed*(1+.04*level)*(engine?1.025:1),
+      drive:drive*(1+.07*level)*(engine?1.055:1),
+      coast:coast*brakes,brake:brake*brakes,yawRate:yawRate*(1+.03*level),
+      climb,thrust,roll,slip
+    })
+  }
+  return options[slot]
+}
 const wingLoad={stealth:20,bizjet:25}
 const control=(key)=>key?1:0
 export const seaFloor=v=>{
@@ -42,7 +67,8 @@ export const seaFloor=v=>{
 function sail(v,s,h,vertical,power,pace,load,ascent,thrust){
   if(v.kind==='sub'){
     // Zero command holds depth and vents on pilot loss.
-    const desired=power?vertical*ascent:ascent*.58
+    const cracked=(v.broken&1)!==0
+    const desired=cracked?ascent*.77:power?vertical*ascent:ascent*.58
     v.vy=slew(v.vy,desired,thrust*h)
     v.pitch=damp(v.pitch,.23*v.vy/ascent,4,h)
     return
@@ -72,7 +98,7 @@ export function marineHeight(v,h,onImpact){
 
 export function fleetControls(v,input,h){
   const kind=v.kind,s=newCraft[kind],i=input??idle
-  const [drive,coast,brake,yawRate,climb,thrust,roll,slip]=trim[kind]
+  const {speed:limit,drive,coast,brake,yawRate,climb,thrust,roll,slip}=craftTune(v)
   const jet=s.runway,grounded=v.grounded,car=kind==='skycar',pack=kind==='jetpack'
   const hover=kind==='maglev',rotor=kind==='tandem'||kind==='gunship'
   const plane=kind==='vtol',sub=kind==='sub',yacht=kind==='yacht'
@@ -92,9 +118,10 @@ export function fleetControls(v,input,h){
     v.energy=clamp((v.energy??1)+h*(grounded&&!i.jump?.21:-use))
   }
   const empty=pack&&v.energy<=0
-  const cap=s.speed*(plane?.51+.49*transition:car?.78+.22*wing:1)
+  const emergency=sub&&(v.broken&1)
+  const cap=limit*(emergency?.3:plane?.51+.49*transition:car?.78+.22*wing:1)
   const target=empty?0:throttle>0?cap*throttle*(i.sprint?1:.8):
-    throttle*(jet&&!grounded?0:jet?4:sub?5:s.marine?4:car?9:10)
+    throttle*(jet&&!grounded?0:jet?4:emergency?1.5:sub?5:s.marine?4:car?9:10)
   // Space is also the climb command. Only surface vehicles use it as a brake.
   const stop=i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast
@@ -106,7 +133,7 @@ export function fleetControls(v,input,h){
     if((v.x-river.x)*sin(v.yaw)>.1)thrustLimit=clamp((edge-.2)/6,.12,1)
   }
   v.speed=slew(prior,stop?0:target*thrustLimit,acceleration*h)
-  const pace=clamp(abs(v.speed)/s.speed)
+  const pace=clamp(abs(v.speed)/limit)
   const load=clamp((v.speed-prior)/(drive*h),-1,1)
   const rate=rotor?1.12:jet?.91:2.35
   v.rpm=slew(v.rpm,input&& !empty?(rotor?.91:.44)+(rotor?.09:.56)*max(pace,abs(throttle)*.78):0,h*rate)
@@ -171,10 +198,11 @@ const thrustTypes={
 }
 // Unloaded command limits. At speed the effective turn rate is reduced,
 // and additional passengers, payload and contact friction affect acceleration.
-export function craftInfo(k){
-  const p=trim[k]??initialTrim[k]
+export function craftInfo(k,v){
+  const p=craftTune({kind:k,mod:v?.mod,kit:v?.kit})
   if(!p)return ''
-  const [drive,coast,brake,rate,climb]=p
+  const {yawRate:rate,climb}=p
+  const [drive,coast,brake]=[p.drive,p.coast,p.brake].map(n=>Math.round(n*100)/100)
   const sea=k==='boat'||newCraft[k]?.marine
   const turn=sea?'舵轉':k==='maglev'?'轉向':'偏航'
   const lift=climb?' · '+(k==='sub'?'潛升':'升降')+climb+' m/s':''

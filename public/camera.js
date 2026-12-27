@@ -1,5 +1,7 @@
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3} from 'three'
+import {lowSeat} from './seat-posture.js'
+import {vehiclePose} from './rules.js'
 import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceDeck,traceScene,craftSpecs,roadSpecs as vehicleStats} from './rules.js'
 import {blockedByWall} from './driving.js'
 import {motorBounds} from './roadside.js'
@@ -30,11 +32,14 @@ function wallRange(o,d,length){
     const y=o.y-b.base-b.h/2,h=b.h/2
     if(Math.abs(y)>h+length+.3)continue
     hard=min(hard,rayBox(o,d,b,near)-.052)
-    const radius=soft/slope+margin
+    // Start retracting before the lens sweeps across a polished display roof.
+    // The physical wall and firing rays retain the actual exhibit height.
+    const shoulder=b.exhibit ? .445 : margin
+    const radius=soft/slope+shoulder
     if(rayBox(o,d,b,radius)>soft)continue
     for(let t=0;t<soft;t+=.082){
-      const gap=max(0,Math.abs(x+d.x*t)-w-margin,Math.abs(z+d.z*t)-l-margin,
-        3.8*(Math.abs(y+d.y*t)-h-margin))
+      const gap=max(0,Math.abs(x+d.x*t)-w-shoulder,Math.abs(z+d.z*t)-l-shoulder,
+        3.8*(Math.abs(y+d.y*t)-h-shoulder))
       soft=min(soft,t+slope*gap)
     }
   }
@@ -92,7 +97,17 @@ export function followCamera(camera){
     const next=[goal[0]*offset,lateral*shoulder,elevation,fov,+(!seated&&!firstPerson&&!scope)]
     origin.copy(chassis||(wide?mount:pos))
     const upright=kind==='jetpack'||mount&&deckPose(mount,me.seat)
-    origin.y+=chassis?vehicleStats[me.kind].height*.51:wide?1.18:seated?firstPerson?upright?1.426:1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
+    const seatedEye=seated&&firstPerson&&lowSeat(me.kind||kind)
+    if(seatedEye){
+      const vehicle=mount||cars.get(me.vehicle)
+      const {pitch,lean}=vehicle?vehiclePose(vehicle):{pitch:0,lean:0}
+      const {eyeY,eyeZ}=seatedEye
+      const x=-eyeY*sin(lean),z=eyeZ*cos(pitch)+eyeY*cos(lean)*sin(pitch)
+      const heading=vehicle?.yaw??pos.yaw??0
+      origin.x+=x*cos(heading)+z*sin(heading)
+      origin.z+=z*cos(heading)-x*sin(heading)
+      origin.y+=eyeY*cos(lean)*cos(pitch)-eyeZ*sin(pitch)
+    }else origin.y+=chassis?vehicleStats[me.kind].height*.51:wide?1.18:seated?firstPerson?upright?1.426:1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
     const alive=me.hp!==0
     const reset=!mode||pivot.distanceToSquared(origin)>25||alive&&!wasAlive||seated&&ride===me.vehicle&&wasRear!==rear
     wasAlive=alive
