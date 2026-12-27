@@ -97,7 +97,7 @@ export class SnapshotPressure {
   }
 }
 
-export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure(),release,recovery=false,revision='local'}={}){
+export function multiplayer(server,profiles,{verifyClient,requireIdentity=false,syncHz,pressure=new SnapshotPressure(),release,recovery=false,revision='local'}={}){
   const version={release,protocol,format,recovery,revision}
   const pending=new Set(),retryable=new Set()
   let draining=false,shutdown
@@ -109,7 +109,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
   }
   let rate=syncHz??broadcastHz,recoverAt=0
   if(![15,20,30].includes(rate))throw Error('Invalid snapshot rate')
-  const wss=new WebSocketServer({server,path:'/play',maxPayload:2048})
+  const wss=new WebSocketServer({server,path:'/play',verifyClient,maxPayload:2048})
   const rooms=new Map()
   // Count live worlds only. Do not lose the stream baseline, pending events
   // or the shooter's join time when changing the broadcast cadence.
@@ -252,7 +252,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
           send(ws,{type:'update',...version})
           return ws.close(1008)
         }
-        if(release&&msg.profile===true&&!profileId)return reject(ws,'無法確認原本的瀏覽器身分，請保留網站資料並重新開啟遊戲。')
+        if((release||requireIdentity)&&msg.profile===true&&!profileId)return reject(ws,'無法確認原本的瀏覽器身分，請保留網站資料並重新開啟遊戲。')
         const resume=msg.resume!==undefined
         if(resume&&msg.mode!=='join')return reject(ws,'請重新加入原房間')
         ws.loading=true

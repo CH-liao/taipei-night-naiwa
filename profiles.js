@@ -64,9 +64,10 @@ const reportable=(stamp,rev,receipt)=>!stamp||rev>stamp.rev||rev===stamp.rev&&re
 
 // Keep the latest signed receipt outside the web process. One expiring writer
 // lease per profile covers overlapping deploys as well as competing tabs.
-export async function accounts({url,secret,file='progress.local'}={}){
-  const store=await profileStore({url,secret,file})
-  secret=store.secret
+export async function accounts({url,secret,file='progress.local',store:managed}={}){
+  const store=managed??await profileStore({url,secret,file})
+  if(managed&&(!secret||secret.length<32))throw rescue()
+  secret=managed?secret:store.secret
   const {read,write,close}=store
   const sign=(key,text)=>createHmac('sha256',secret).update(key+'.'+text).digest('base64url')
   const authentic=(key,text,tag)=>/^[A-Za-z0-9_-]{43}$/.test(tag)&&
@@ -95,7 +96,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
       }
     }catch{}
   }
-  const secure=req=>!!url||req.socket.encrypted
+  const secure=req=>!!managed||!!url||req.socket.encrypted
   const nameOf=req=>secure(req)?'__Host-tn-player':'tn-player-'+req.socket.localPort
   const pending=key=>'pending.'+sign(key,'first-activation')
   function identity(req,res,prepareNew){
@@ -121,12 +122,12 @@ export async function accounts({url,secret,file='progress.local'}={}){
       return key
     }
     const reserved=store.reserve(key,pending(key))
-    return url?reserved.then(issue):issue(reserved)
+    return url||managed?reserved.then(issue):issue(reserved)
   }
   // Existing callers that use the synchronous SQLite store may still get
   // cookies synchronously. HTTP on either backend should await prepare().
   function cookie(req,res){
-    return identity(req,res,!url)
+    return identity(req,res,!url&&!managed)
   }
   async function prepare(req,res){
     try{return await identity(req,res,true)}
@@ -165,6 +166,10 @@ export async function accounts({url,secret,file='progress.local'}={}){
       }
       const [primary,copy,mark]=rows
       const unused=mark===pending(key)
+      if(managed&&!unused){
+        if(!primary||options===true)throw rescue()
+        if(backup!=null)managed.validate(key,primary,backup)
+      }
       let stamp
       if(mark!=null&&!unused){
         const match=/^([1-9]\d*)\.([A-Za-z0-9_-]{43})(?:\.[a-f0-9]{48})?$/.exec(mark)
@@ -301,5 +306,12 @@ export async function accounts({url,secret,file='progress.local'}={}){
       }
     }
   }
-  return {cookie,prepare,canStart,open,close}
+  // Only the server-side, origin-checked enrollment route may request this.
+  async function enroll(key){
+    if(!managed||!await store.reserve(key,pending(key)))throw rescue()
+    const session=await open(key,undefined,{allowNew:true})
+    if(!session)throw rescue()
+    await session.release()
+  }
+  return {cookie,prepare,canStart,open,close,enroll}
 }

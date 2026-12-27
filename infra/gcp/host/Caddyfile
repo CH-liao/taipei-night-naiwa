@@ -1,0 +1,43 @@
+{
+	admin off
+	# The service confines Caddy's autosave to its private runtime directory.
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+		timeouts {
+			read_header 10s
+		}
+	}
+	log default {
+		exclude http.log.access http.log.error
+	}
+}
+
+{$GAME_ORIGIN} {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header {
+		-Server
+		# Keep the transfer pages' strict-origin policy for the POST Origin check.
+		X-Content-Type-Options nosniff
+	}
+	@play {
+		path /play
+		method GET
+		header Origin {$GAME_ORIGIN}
+		header Upgrade websocket
+	}
+	handle @play {
+		reverse_proxy 127.0.0.1:3030
+	}
+	@public path / /index.html /game.js /style.css /credits.txt /healthz /transfer/*
+	handle @public {
+		reverse_proxy 127.0.0.1:3030
+	}
+	handle {
+		respond 404
+	}
+}
