@@ -49,7 +49,7 @@ const setting=(value,defaultValue,lo,hi)=>Number.isFinite(value)?max(lo,min(hi,v
 export function followCamera(camera){
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
-  const boarding=new Vector3()
+  const boarding=new Vector3(),up=new Vector3(0,1,0)
   let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden,previousFootY
   return (pos,me,view,cars,dt,craft)=>{
     if(!me){mode=null;return}
@@ -143,23 +143,42 @@ export function followCamera(camera){
       const response=desired<range?35:6.8
       range=reset?desired:min(hard/length,range+(desired-range)*(1-Math.exp(-dt*response)))
     }
-    camera.position.copy(origin).addScaledVector(arm,range*length)
-    const p=camera.position
+    let distance=range*length
+    const p=camera.position.copy(origin).addScaledVector(arm,distance)
+    // Compress the boom, not the headroom. A door frame behind the
+    // avatar can halve the horizontal arm even in a spacious interior.
+    // Check both the lift itself and the diagonal back to the player.
+    const closeSide=min(1,abs(side*range)/.405)
+    const compressed=.56*(1-closeSide*closeSide*(3-2*closeSide))
+    const missing=(crest+pivot.y-origin.y)*(1-range)+max(0,compressed-crest)
+    const clearance=max(0,missing)*onFoot*min(1,distance/.84)
+    let raised=0,scale=range
+    if(clearance>.00001){
+      raised=wallRange(p,up,clearance).hard
+      p.y+=raised
+      arm.copy(p).sub(origin)
+      distance=arm.length()
+      arm.normalize()
+      const clipped=wallRange(origin,arm,distance).hard
+      scale*=clipped/distance
+      distance=clipped
+      p.copy(origin).addScaledVector(arm,distance)
+    }
     camera.lookAt(look.copy(dir).add(p))
     // Hysteresis prevents the local body from blinking in and out while
     // skimming a column, a door frame or the edge of a market stall.
-    hidden=firstPerson||!seated&&(scope||range*length<(hidden&&!reset?1.38:1.15))
+    hidden=firstPerson||!seated&&(scope||distance<(hidden&&!reset?1.38:1.15))
     // Foreground traffic fades locally instead of pushing the camera through the player.
     foreground.clear()
     function occludes(v){
-      const radius=range*length+4
+      const radius=distance+4
       if(v.id===me.vehicle||Math.abs(v.x-origin.x)>radius||Math.abs(v.z-origin.z)>radius)return
-      if(cameraCar(origin,arm,v)<range*length)foreground.add(v.id)
+      if(cameraCar(origin,arm,v)<distance)foreground.add(v.id)
     }
     for(const v of cars.values())occludes(v)
     if(craft)for(const v of craft.values())occludes(v)
-    return {fov:mode[3],range:range*length,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
-      side:side*range,lift:lift*range,back:back*range,yaw,pitch}
+    return {fov:mode[3],range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
+      side:side*scale,lift:(crest*range+raised)*(range?scale/range:1),back:back*scale,yaw,pitch}
   }
 }
 

@@ -70,8 +70,9 @@ for(const weapon of [2,3,4,5,6])test('support grip, posture and replicated arms 
 test('at the reported resolution the centre ray clears the actual meshes during firing and transitions',t=>{
   const ray=new Raycaster(),cars=new Map()
   let frames=0
+  for(const site of [{x:0,z:127},{x:17.291,z:-12.893}])
   for(const distance of [.65,.8,1,1.4])for(const action of ['jump','crouch','aim','cancel','stand'])for(const helmet of [0,50]){
-    const p={...origin(),helmet,armor:helmet},m=person(p),camera=new PerspectiveCamera(60,1825/1066,.035,330),follow=followCamera(camera)
+    const p={...origin(),...site,helmet,armor:helmet},m=person(p),camera=new PerspectiveCamera(60,1825/1066,.035,330),follow=followCamera(camera)
     const v={settings:{distance,shoulder:-1},yaw:p.yaw,pitch:p.pitch}
     for(let i=-25;i<36;i++){
       const time=Math.max(0,i/60)
@@ -96,7 +97,7 @@ test('at the reported resolution the centre ray clears the actual meshes during 
       assert.ok(!hit||rig.hideSelf,[distance,action,helmet,i,hit?.object.name].join(' '))
     }
   }
-  assert.equal(frames,1440)
+  assert.equal(frames,2880)
   t.diagnostic(frames+' central rays')
 })
 
