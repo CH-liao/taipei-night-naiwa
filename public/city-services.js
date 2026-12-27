@@ -139,6 +139,12 @@ export function foodSteam(scene){
   const cloud=new T.Points(g,new T.PointsMaterial({size:.52,map,depthWrite:false,transparent:true,opacity:.16}))
   cloud.visible=false;cloud.frustumCulled=false;scene.add(cloud)
   function hide(){cloud.visible=false}
+  function prime(){
+    // Warm the sprite shader, its radial texture and the reusable position
+    // buffer in a normal scene pass. The point stays under the terrain.
+    xyz.setXYZ(0,0,-120,0);xyz.needsUpdate=true
+    g.setDrawRange(0,1);cloud.visible=true
+  }
   function update(p,t){
     if(p.x> -338||p.z> -285||p.z< -580||p.y>44){hide();return}
     let i=0
@@ -152,7 +158,7 @@ export function foodSteam(scene){
     g.setDrawRange(0,i);cloud.visible=i>0
     if(i)xyz.needsUpdate=true
   }
-  return {hide,update}
+  return {hide,update,prime}
 }
 
 export const menus=['酥炸杏鮑菇','紅麵線','炙燒魚串','鮮奶茶','鹽酥雞','蚵仔麵線','甜不辣','青梅冰飲']

@@ -372,10 +372,13 @@ export function* warmFrogs() {
   }
 }
 
-export function makeFrog(role, variant = 0, job) {
+export function frogCostume(role,variant=0,job){
   // Any future job falls back to the same milk-frog rig and proportions.
-  const costume = Object.hasOwn(uniformDye,job)?job:role==='ped'&&(job==='airport'||job==='port') ? job : role === 'ped' && variant >= 12 ? variant >= 48 ? 'courier' : variant >= 36 ? 'tea' : variant >= 24 ? 'runner' : 'office' :
+  return Object.hasOwn(uniformDye,job)?job:role==='ped'&&(job==='airport'||job==='port') ? job : role === 'ped' && variant >= 12 ? variant >= 48 ? 'courier' : variant >= 36 ? 'tea' : variant >= 24 ? 'runner' : 'office' :
     ['cop','swat','rider','clerk','dealer','driver','passenger','vendor'].includes(role) ? role : 'ped'
+}
+export function makeFrog(role, variant = 0, job) {
+  const costume=frogCostume(role,variant,job)
   const root = new T.Group()
   const mesh = new T.SkinnedMesh(model(costume, false), material)
   mesh.boundingSphere = new T.Sphere(new T.Vector3(0, .69, 0), 1.56)
@@ -402,6 +405,12 @@ export function makeFrog(role, variant = 0, job) {
   mesh.bind(new T.Skeleton(bones))
   root.userData.dispose = () => mesh.skeleton.dispose()
   let last, stamp = -Infinity, near = false, riding = false, previous
+  root.userData.resetPose = () => {
+    last = previous = undefined
+    stamp = -Infinity
+    riding = near = mesh.castShadow = false
+    mesh.geometry = model(costume,false)
+  }
   root.userData.update = (s, time, dt, distance = 0) => {
     const close = distance < (near ? 20 : 17)
     if (near !== close) {
@@ -434,14 +443,15 @@ export function makeFrog(role, variant = 0, job) {
         mesh.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(upper.set(cos(yaw),0,sin(yaw)),slope*p.fall))
       }
     }
-    const t = time + variant * 1.73 + (Number(s.id?.slice(1)) || 0) * .093
+    const offset=s.variant??variant
+    const t = time + offset * 1.73 + (Number(s.id?.slice(1)) || 0) * .093
     pivot(b.torso, .66, p.lean, p.tilt)
     b.torso.position.x += p.x
     b.torso.position.y += p.y
     b.torso.position.z += p.z
     pivot(b.head, 1.083, p.nod, p.roll, p.turn)
     b.belly.scale.z = p.belly
-    const blink = max(0, (cos(t * (1.82 + (variant % 12) * .032) + (variant % 5) * .063 * sin(t*.63)) - .984) / .016)
+    const blink = max(0, (cos(t * (1.82 + (offset % 12) * .032) + (offset % 5) * .063 * sin(t*.63)) - .984) / .016)
     const wince = min(1,max(p.hit*1.6,p.fall,p.scared*.65,p.angry))
     const shut = min(1, max(p.laugh, p.hit * 1.8, p.fall * 2, blink, p.yawn*.94))
     for (const { hip, knee, foot, palm, elbow, pitch, yaw, ankle, grip, side: d } of p.sides) {
@@ -509,5 +519,6 @@ export function makeFrog(role, variant = 0, job) {
     }
   }
   root.userData.update({ action: 'idle', variant }, 0, 0, 99)
+  root.userData.resetPose()
   return root
 }

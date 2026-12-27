@@ -16,7 +16,7 @@ import {rearMirror} from './mirror.js'
 import {buildCity} from './city.js'
 import {buildRoadside} from './props.js'
 import {makeCar,warmCar,makeBolt} from './cars.js'
-import {makeFrog,warmFrogs} from './frog.js'
+import {makeFrog,warmFrogs,frogCostume} from './frog.js'
 import {outfit,colors,handle} from './controls.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
@@ -149,6 +149,7 @@ export function createView(canvas,options){
   const projection=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere()
   // Build and upload small batches in the lobby, including a join on the first paint.
   const spare=new Map()
+  const residents=new Map()
   function* prepare(){
     for(let i=0;i<4;i++){
       const m=person({id:'p'+i})
@@ -158,6 +159,7 @@ export function createView(canvas,options){
     const preview=person({id:'preview'})
     allowSight(preview,true)
     yield preview
+    steam.prime()
     yield mirror.prepare(renderer,scene)
     hands.update({id:'preview',weapon:2,action:'idle',hp:100},0,1/60,camera.aspect)
     yield renderer.compileAsync(hands.scene,hands.camera)
@@ -176,6 +178,18 @@ export function createView(canvas,options){
     }
     yield* prepareAirliner()
     yield* warmFrogs()
+    // Warm actual joints, skin weights and bone textures. Each rig is lent
+    // once and has its own skeleton. Visual phase always comes from the NPC.
+    for(const [role,variant,count] of [['vendor',0,4],['ped',36,12],['ped',12,4]]){
+      const pool=[]
+      residents.set(frogCostume(role,variant),pool)
+      for(let i=0;i<count;i++){
+        const m=makeFrog(role,variant)
+        m.userData.update({role,variant,action:'idle',hp:100},0,0,i%2?24:1)
+        pool.push(m)
+        yield m
+      }
+    }
     for(const kind of Object.keys(traffic))yield warmCar(kind)
     for(const kind of Object.keys(publicStands))yield warmCar(kind)
     yield* warmProtection()
@@ -239,7 +253,9 @@ export function createView(canvas,options){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
     const slot=key==='players'?outfit(a):a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?(a.kind==='bolt'?makeBolt():a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?makeFrog(a.role,a.variant,a.job):person(a))
+      key==='projectiles'?(a.kind==='bolt'?makeBolt():a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
+        residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job):person(a))
+    if(a.role)m.userData.resetPose?.()
     spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])

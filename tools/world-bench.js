@@ -334,6 +334,10 @@ function client(cases,isBaseline){
     rendering(){renderAt=performance.now()},
     after(t,step){
       const stop=performance.now()
+      if(me&&view.benchParts){
+        if(!trace.firstParts)trace.firstParts=view.benchParts
+        if(!trace.slowestParts||trace.slowestParts.total<view.benchParts.total)trace.slowestParts=view.benchParts
+      }
       first??=stop
       const dt=t-prev
       prev=t
@@ -410,6 +414,17 @@ function instrument(dir,baseline,manual=false){
         hook('parent.add(s.mesh)','stats.added++;parent.add(s.mesh)')
       }
       if(file==='public/view.js'&&!manual){
+        if(code.includes('const players=track.players(state.players,t,view),npcs=track.npcs(state.npcs,t,view)')){
+          const mark=(token,str)=>hook(token,str+';'+token)
+          hook('function render(t,dt,state,me,view){','function render(t,dt,state,me,view){const qa0=performance.now();let qa1=qa0,qa2=qa0,qa3=qa0,qaCreated=0,qaActors=0')
+          mark('const players=track.players(state.players,t,view),npcs=track.npcs(state.npcs,t,view)','qa1=performance.now()')
+          mark("for(const key of ['vehicles','craft','npcs','players','items','projectiles']){",'qa2=performance.now()')
+          if(code.includes('const {m,shade,tag}=entry??make(a,key)')){
+            hook('const {m,shade,tag}=entry??make(a,key)','const qaAt=!entry&&performance.now();const {m,shade,tag}=entry??make(a,key);if(!entry){qaCreated+=performance.now()-qaAt;qaActors++}')
+          }
+          mark('let lens','qa3=performance.now()')
+          hook('renderer.render(scene,camera)','const qa4=performance.now();renderer.render(scene,camera);const qa5=performance.now();if(me)view.benchParts={total:qa5-qa0,prepare:qa1-qa0,sight:qa2-qa1,entities:qa3-qa2,created:qaCreated,count:qaActors,city:qa4-qa3,draw:qa5-qa4}')
+        }
         hook('const animateCity=buildCity(scene,renderer),','const qaBegin=performance.now(),animateCity=buildCity(scene,renderer),qaBuild=performance.now()-qaBegin,')
         hook('animateCity(t,camera,me?', 'const qaPaint=performance.now();animateCity(t,camera,me?')
         hook('const rig=follow(pos,me,view,cars,dt,craft)',

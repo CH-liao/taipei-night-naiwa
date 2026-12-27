@@ -263,6 +263,9 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
         #include <opaque_fragment>
       `)
   }
+  // Submit the transparent rain pass once in the lobby, even on a dry
+  // day. Otherwise the first wet street pays for shader and buffer setup.
+  let rainReady=false
   return (time,camera,conditions)=>{
     const {night,rain:strength,mist}=conditions
     const daylight=1-night,up=T.MathUtils.smoothstep(camera.position.y,12,89)
@@ -274,7 +277,8 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
     scene.fog.density=(.0072+.0022*strength+.0035*mist-.0007*daylight)*(1-.37*up)*(1-.67*T.MathUtils.smoothstep(camera.position.y,95,490))
     scene.fog.color.copy(dusk).lerp(day,daylight).lerp(fog,mist*.53+strength*.24)
     scene.background.copy(scene.fog.color)
-    rain.visible=strength>.02
+    rain.visible=!rainReady||strength>.02
+    rainReady=true
     rain.material.uniforms.clock.value=time
     rain.material.uniforms.intensity.value=strength
   }
