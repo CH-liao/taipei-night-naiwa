@@ -6,6 +6,7 @@ import {crewTitles} from './fleet-crew.js'
 import {buildFleetTarget} from './fleet-targets.js'
 import {selfView} from './self-view.js'
 import {createSectors} from './world-sectors.js'
+import {foodSteam} from './city-services.js'
 import {prepareAirliner} from './airliner-art.js'
 import { supplyView } from './supply-view.js'
 import * as T from 'three'
@@ -135,6 +136,8 @@ export function createView(canvas,options){
   // hidden gameplay group defers every GPU upload to the first playable
   // frame even when the sector builder has already finished in the lobby.
   const sectors=createSectors(scene)
+  scene.add(sectors.boards)
+  const steam=foodSteam(scene)
   const allowSight=selfView(canvas)
   const rubber=tracks(world,soft)
   const supplyModels=supplyView(world,soft)
@@ -191,15 +194,19 @@ export function createView(canvas,options){
     // A pickup badge and an entire car used to each consume a quarter
     // of a lobby frame. Batch the small meshes, but yield on the CPU
     // budget as well as the upload limit. All passes still run.
-    const deadline=performance.now()+4
+    // While connecting, complete a little more preparation between draws.
+    // Keep actual uploads in the normal render pass, including the mirror.
+    const deadline=performance.now()+(eager?6:4)
     do{
       const {value,done}=queue.next()
       if(done){prepared=true;break}
       if(value?.isGroup||value?.isInstancedMesh)uploads.push(value)
       if(value?.then)compiles.push(value)
-    }while(uploads.length<12&&performance.now()<deadline)
+    }while(uploads.length<(eager?19:12)&&performance.now()<deadline)
   }
+  let eager=false
   function waitForAssets(){
+    eager=true
     // A background tab may stop generating frames. It must not strand an open socket.
     return new Promise(resolve=>{
       const timer=setTimeout(resolve,document.hidden?1200:2800)
@@ -512,6 +519,7 @@ export function createView(canvas,options){
       reloadReserve=reserve
     }
     menu.visible=!me;world.visible=!!me
+    if(!me)steam.hide()
     if(!me){
       waterFx.reset()
       if(firstFrame)sectors.update(camera,null)
@@ -588,6 +596,8 @@ export function createView(canvas,options){
         camera.lookAt(...view.photo.at)
       }
       sectors.update(camera,mount??cars.get(me.vehicle),view.tick)
+      sectors.services(view.tick,cars,craft)
+      steam.update(camera.position,t)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       if(waypoint){

@@ -3,6 +3,7 @@ import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
 import {roadHeight,roadSurface} from './public/powertrain.js'
 import {handover,operate,serviceTick,endTrials,trailerBlocked} from './fleet-operations.js'
 import {cityLife} from './world-life.js'
+import {journey} from './street-life.js'
 import {airportOperations} from './airport-operations.js'
 import {regionSpawns} from './public/world-regions.js'
 import {groups,categoryOf,isMelee,isGun,isLauncher,defaultSlots,spool,smokeBetween,dispersion} from './public/arsenal.js'
@@ -2420,6 +2421,7 @@ export class World {
   }
 
   resetNpc(n) {
+    if(n._.trip)Object.assign(n._.trip,{stop:null,serving:0,exit:0})
     Object.assign(n, { intent:'', look:0, gaze:0, brace:0, steer:0, braking:0, carry:null, umbrella:false })
     Object.assign(n._, { alert:null, crossing:null, visit:null, paid:null, partner:null, startle:0,
       escapeYaw:null, threat:null, greeting:false, suspect:null, lastSeen:null, stun:0, planAt:0,
@@ -2487,6 +2489,10 @@ export class World {
     if (recovering && !m.fear) {
       this.voice(n,'relief')
       if (m.path) m.next = m.path.indexOf(nearest(n,m.path,Infinity))
+    }
+    if(m.trip){
+      if(m.fear){m.trip.stop=null;m.trip.serving=0;n.carry=null;return this.evade(n,dt)}
+      return journey(this,n,dt,action)
     }
     if (n.role === 'clerk' || n.role === 'dealer' || n.role === 'vendor') return this.staffStep(n, dt)
     if (m.fear) return this.evade(n, dt)

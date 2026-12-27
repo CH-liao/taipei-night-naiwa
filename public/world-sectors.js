@@ -1,7 +1,9 @@
 import * as T from 'three'
 import {terrain,basement,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
-import {marinas} from './map.js'
+import {marinas,riversideTrees} from './map.js'
+import {urbanNature} from './urban-nature.js'
 import {cityTime} from './urban.js'
+import {cityDisplays,sectorDisplays,vendorKit,menus,orders,marketRoof} from './city-services.js'
 import {districtAtlas,pavingGrain} from './district-atlas.js'
 import {districtBays} from './district-bays.js'
 import {industrialEquipment} from './industrial.js'
@@ -18,7 +20,7 @@ const palette={
 }
 const textRows=['北投溫泉','信義百貨','新光咖啡','西門映街','夜線影城','奶蛙茶鋪','南港機廠','鹽酥雞','麵線','甜不辣','急診　＋','台北商港','松庭會館','快車道　↑','Ｈ','０９　→','環西快速　↑　商港','公車　市府轉運站','機車停放區','北投雜貨舖','西門便利店','自動售票','高鐵　台鐵　捷運','往北門　↑','往淡水　↑','轉乘公車　↑','服務臺','０１ 月台','０２ 月台']
 const airLabels=['松山機場　國內線','安檢入口　↑','報到櫃台　→','←　抵達大廳','H 01','H 02','H 03','H 04']
-const labels=[...new Set([...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name),...airLabels])]
+const labels=[...new Set([...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name),...airLabels,...menus,...orders])]
 function atlas(){
   const canvas=document.createElement('canvas')
   canvas.width=1024;canvas.height=64*ceil(labels.length/4)
@@ -39,7 +41,7 @@ function atlas(){
 // Share materials and source geometries. A sector keeps one instanced batch
 // per material and one continuous triangle surface for roads and markings.
 function makeSector(spec,shared){
-  const group=new T.Group(),batch=[],lit=[],leaves=[],xyz=[],rgb=[],index=[],panels=[],uv=[],groundUV=[]
+  const group=new T.Group(),batch=[],lit=[],nature=urbanNature(),xyz=[],rgb=[],index=[],panels=[],uv=[],groundUV=[]
   group.userData.sector={x:spec.x,z:spec.z}
   const tint=new T.Color(),transform=new T.Object3D(),close=[]
   function box(x,y,z,w,h,d,color,store=batch){store.push([x,y,z,w,h,d,color])}
@@ -47,6 +49,7 @@ function makeSector(spec,shared){
   function detail(x,y,z,w,h,d,color){box(x,y,z,w,h,d,color,close)}
   function brace(x,y,z,length,h,d,color,angle){close.push([x,y,z,length,h,d,color,angle])}
   const bays=districtBays({group,box,light,detail,brace,sign,quad,shared})
+  const services=sectorDisplays(group,shared,box,light),{board}=services
   function sign(x,y,z,w,h,label,side=0){
     if(!side){
       sign(x,y,z,w,h,label,1)
@@ -70,6 +73,9 @@ function makeSector(spec,shared){
     index.push(i,i+1,i+2,i,i+2,i+3)
   }
   function concourse(x,z){
+    board(x,4.11,z+16.27,9.66,0)
+    board(x,4.11,z-16.27,9.66,1,-1)
+    for(const s of [-1,1])for(const end of [-1,1])box(x+s*4.28,6.37,z+end*16.27,.06,3.35,.06,0x435151)
     // Lamps and ticket windows are attached to the hall and its two solid counters.
     for(let i=-5;i<=5;i++){
       box(x+i*4,7.7,z,.19,.59,38,0x655650)
@@ -97,41 +103,6 @@ function makeSector(spec,shared){
       }
     }
     for(let k=-4;k<=4;k++)quad(x,z+k*4,48,.08,.008,0x464748)
-  }
-  function tree({x,y,z,scale:s}){
-    // Carve the shared crown once. Coincident polygon corners get the
-    // same displacement, so the irregular outline stays closed at distance.
-    if(!shared.leaf.userData.clustered){
-      const {position,normal}=shared.leaf.attributes
-      for(let i=0;i<position.count;i++){
-        const u=position.getX(i),v=position.getY(i),w=position.getZ(i)
-        const bulge=Math.sin(13*u+9*v+5*w),notch=Math.cos(11*w-4*u+7*v)
-        const r=.99+.21*bulge+.094*notch
-        position.setXYZ(i,u*r,v*r+.12*notch,w*r)
-        const a=u+.28*notch,b=v+.19*bulge,c=w-.21*notch,len=Math.hypot(a,b,c)
-        normal.setXYZ(i,a/len,b/len,c/len)
-      }
-      shared.leaf.computeBoundingSphere()
-      shared.leaf.userData.clustered=true
-    }
-    box(x,y+1.25*s,z,.32*s,2.5*s,.32*s,0x5d4633)
-    const a=x*3.633+z*1.226,lean=Math.sin(a),ridge=x>=576&&z>=528
-    const conifer=ridge&&lean<.44
-    const colors=conifer?[0x203e35,0x2e5343,0x386746,0x54795c]:
-      lean<0?[0x29492d,0x466439,0x5d7742,0x7f9355]:[0x234731,0x315939,0x4b754a,0x659057]
-    for(let k=0;k<4;k++){
-      const t=a+k*2.4,sway=Math.sin(t),reach=conifer?.17:k===3?.53:1.03
-      const r=conifer?1.64-.296*k:1.36+.28*Math.cos(t*2)
-      const level=conifer?2.61+k*.79:2.96+.24*sway+k*(.38+.14*lean)
-      leaves.push([x+s*reach*sway,y+level*s,z+s*reach*Math.cos(t),
-        r*s,(conifer?.78+.109*k:.72+.16*Math.cos(t))*s,r*s*(.88+.13*sway),colors[k],sway*(conifer?.09:.29)])
-    }
-    for(const side of [-1,1]){
-      const h=side*lean*.16
-      brace(x+.475*s*side,y+(2.39+h)*s,z,1.45*s,.141*s,.15*s,0x574331,side*(.79+h))
-      brace(x+.17*s*side,y+.208*s,z,.57*s,.122*s,.18*s,0x524031,-side*.94)
-    }
-    detail(x-.11*s,y+.924*s,z+.156*s,.047*s,1.84*s,.018*s,0x957256)
   }
   for(const [x,z,w,d,tint] of spec.land){
     const ramp=basement(x,z)
@@ -165,12 +136,31 @@ function makeSector(spec,shared){
           const shade=Math.sin(x*.19+z*1.3+dir)
           for(let i=0;i<3;i++){
             const ax=px+i*1.27-1.3,az=pz+dir*(i+shade)
-            box(ax,terrain(ax,az)-.13,az,1.44+shade*.46,.43+i*.13,1.24,shade<-.38?0x687a44:i===1?0x4e6536:0x334c33,leaves)
+            nature.verge(ax,az,i,shade)
           }
         }
       }
     }
     if(type==='bank'){
+      nature.bank(r)
+      if(x===-217&&!across){
+        // Riveted loading aprons on both sides of the port service road.
+        // Keep the bank beside the boarding lane open for watercraft.
+        for(const side of [-1,1]){
+          const width=side===1?6.55:26
+          band(side*(6+width/2),width,-.016,phase%3?0x6c6862:0x686663)
+          band(side*(6+width/2),width,-.003,0x373d43,.069)
+          band(side*6.29,.119,.029,0xffc862)
+          if(phase%4!==0)band(side*6.56,.09,.029,0xe8daa1)
+        }
+        band(-16,1.63,.016,0x57666b)
+        band(-16,.085,.019,0xddcc8c,length*.57)
+        if(phase%4===1){
+          band(-10.52,5.4,.028,0xd5b16a,.153)
+          band(-23.1,9.7,.028,0xceba93,.163)
+          for(let k=-3;k<=3;k++)band(12.63,.481,.03,k%2?0x383631:0xedb540,length/7-.015,k*length/7)
+        }
+      }
       // Riverside two-way cycle track and the painted separation strip.
       band(9.4,3.9,-.019,0x955448)
       band(7.45,.16,.005,0xe8d5ac)
@@ -274,6 +264,11 @@ function makeSector(spec,shared){
       detail(x,base+.31,z,.19,.62,.19,0x293c43)
       detail(x,base+1.24,z,.142,.21,.142,0xd9bb76)
       light(x,y+.04,z,.52,.16,.52,0xffdfa0)
+      // Integrated luminaire, ambient light sensor and service indicator.
+      detail(x,y+.174,z,.43,.094,.43,0x405263)
+      detail(x,y-.198,z,.158,.29,.158,0x323942)
+      detail(x,base+1.673,z,.142,.338,.148,0x273e44)
+      light(x,base+1.726,z,.151,.036,.156,0x99d7cf)
       continue
     }
     if(style==='rail'&&x>=645&&z>=576){
@@ -285,25 +280,34 @@ function makeSector(spec,shared){
       detail(x,y-.35,z-.152,w,.12,.038,0x444b46)
     }
     if(industrialEquipment(b,box,detail,light,quad,sign))continue
+    if(style==='factory'&&base===8)board(x,6.91,z+d/2+.18,9.28,11)
+    if(style==='glass'&&w>200){
+      board(x-22,4.46,z-7.28,11.76,2,-1)
+      board(x+21,4.46,z-7.28,11.76,3,-1)
+      board(x+3,4.73,z+7.24,11.1,9)
+    }
     if(bays.draw(b))continue
+    if(style==='awning'){
+      box(x,y-h/2,z,w,h,d,0x453f39)
+      continue
+    }
     box(x,base+h/2,z,w,h,d,palette[style]??0x756759)
     if(style==='stall'){
       // Two rows flank the market. The front counter, lanterns and
       // cross-street lettering face the pedestrian aisle in both rows.
-      const aisle=x< -440?Math.round(x/128)*128:-392,front=x<aisle?1:-1
-      const seed=abs(Math.round(z/8)+x*5),type=seed%4
-      const name=textRows[[7,8,9,5][type]]
+      const kit=vendorKit(x,z),{front,seed,type}=kit
+      const name=menus[kit.menu]
       const tint=[0xff853a,0xffcf84,0xf04c37,0xa0dfb9][type]
       const cloth=[0x933529,0x243f59,0x9e5426,0x2c635b][type]
       const pale=[0xf0c084,0xeee0c3,0xfed38d,0xe3e4cb][type]
       const edge=x+front*2.02,bar=x+front*1.87
-      box(x,2.739,z,5.037,.371,5.53,cloth)
+      marketRoof(kit,x,z,cloth,pale,{box,detail,brace,light})
       box(edge,.507,z,.053,.941,4.93,cloth)
       box(edge,.094,z,.082,.115,5.02,0x3f3937)
       box(x,1.027,z,4.18,.084,5.04,0xa3977f)
       box(x,.495,z+2.514,3.94,.93,.035,cloth)
       for(let k=-2;k<=2;k++){
-        box(x+front*2.49,2.484,z+k*1.071,.083,.292+(k%2?.12:0),1.064,k%2?cloth:pale)
+        box(x+front*2.49,kit.height-.239,z+k*kit.depth/5,.083,.292+(k%2?.12:0),kit.depth/5-.008,k%2?cloth:pale)
         detail(x+k*.97,2.728,z+2.78,.485,.343,.048,pale)
         detail(edge+.034*front,.484,z+k*.97,.037,.774,.034,0xc88d4d)
       }
@@ -351,17 +355,29 @@ function makeSector(spec,shared){
       sign(x,2,z+2.55,3.8,.76,name)
       const start=panels.length
       sign(x,2.125,z,3.25,.54,name)
+      sign(x,1.652,z,2.28,.351,orders[kit.menu])
       for(let i=start;i<panels.length;i+=3){
         panels[i+2]=z-front*(panels[i]-x)
         panels[i]=x+front*2.201
       }
     }
-    if(style==='table')for(const s of [-1,1])box(x+s*1.6,.26,z,.55,.52,.55,0xab4040)
+    if(style==='table'){
+      const setting=abs(Math.round(x+z/8))%4
+      for(const s of [-1,1]){
+        const k=setting%2?1:0
+        box(x+s*1.37*k,.26,z+s*1.37*(1-k),.55,.52,.55,setting<2?0xab4040:0x435e66)
+        detail(x+s*.43,.82,z,.34,.14,.34,0xf7e9cc)
+        detail(x+s*.43,.893,z,.28,.024,.28,0xc07e4f)
+      }
+      detail(x,.924,z+.67,.17,.36,.17,0x885e3b)
+    }
   }
   for(const a of spec.features){
     const {kind,x,y,z}=a
     if(kind==='airliner')drawAirliner(group,light,quad,sign,{xyz,rgb,index,groundUV})
-    if(kind==='tree')tree(a)
+    if(kind==='tree')nature.tree(a)
+    if(kind==='treeBase')nature.core(a)
+    if(kind==='quayRope')for(const s of [-1,1])nature.mooring(-107.11,z+s*4.29,-1,true)
     if(kind==='sign'){
       const station=a.label==='臺北車站　南出口'
       const gate=a.label.startsWith('士林')||a.label.startsWith('西門')
@@ -369,6 +385,9 @@ function makeSector(spec,shared){
       if(gate){
         const red=a.label.startsWith('士林')
         if(red){
+          board(x,4.05,z-29,8.13,8,-1)
+          board(x,4.05,z-29+.18,8.13,8)
+          for(const side of [-1,1])box(x+side*3.61,4.85,z-29,.065,.964,.064,0x3e4045)
           // Non-slip centre tiles, trench drains and a string of lanterns
           // along the pedestrian aisle between both rows of vendors.
           quad(x,z-30,17.96,59,.005,0x786d66)
@@ -399,19 +418,25 @@ function makeSector(spec,shared){
         box(x,y+1.32,z,13.65,.2,.72,0x383134)
         for(let j=-6;j<=6;j++)light(x+j,y+1.41,z,.23,.21,.86,j%2?0xffeb96:0xf83f60)
       }
-      if(a.label==='象山　觀景臺')for(const k of [-1,1])box(x+k*4,78.6,z,.24,3.2,.22,0x674632)
+      if(a.label==='象山　觀景臺'){
+        board(x,78.38,z,7.5,10)
+        for(const k of [-1,1])box(x+k*4,78.6,z,.24,3.2,.22,0x674632)
+      }
       if(a.label==='地下道　↓　車站'){
         box(x,y+1.31,z,16.4,.31,.4,0x343d46)
         for(const s of [-1,1])box(x+s*8.1,1.93,z,.27,3.9,.32,0x343d46)
       }
       sign(x,y,z,12,2.42,a.label)
       if(a.label==='環西快速　↑　北投'){
+        board(x,15.16,z,8.25,7)
+        board(x,15.16,z-.18,8.25,7,-1)
         for(const s of [-1,1])box(x+s*9.7,10.63,z,.22,5.8,.22,0x67756f)
         box(x,14.34,z,19.5,.23,.36,0x67756f)
         for(const s of [-1,1])light(x+s*4,14.19,z,2.5,.1,.55,0xfff5db)
       }
     }
     if(kind==='bus'){
+      board(x,2.53,z,8,1)
       light(x,y+2.91,z,12,.07,.14,0xffffe5)
       sign(x,y+3.58,z,9,.95,'公車　市府轉運站')
       for(let j=-5;j<=5;j++)quad(x-4,z+10+j,3.9,.42,.042,0xf3edde)
@@ -427,6 +452,7 @@ function makeSector(spec,shared){
       for(const s of [-1,1])box(x+s*2.38,y+.09,z,.1,.1,10,0xffdc74)
     }
     if(kind==='carpark'){
+      board(x,3.73,z+35,7.83,x>600?4:5)
       sign(x,2.4,z+35,8,1.35,a.label)
       for(const s of [-1,1]){
         box(x+s*4.5,1.3,z+35,.18,2.6,.18,0x282c32)
@@ -445,6 +471,7 @@ function makeSector(spec,shared){
       for(let i=0;i<48;i++)light(x+6*Math.sin(i*Math.PI/24),.16,z+6*Math.cos(i*Math.PI/24),.32,.16,.32,0x61ffb3)
     }
     if(kind==='pier'){
+      board(x,3.38,z-4.42,4.08,6)
       const bank=a.west?1:-1,waterEdge=x+bank*1.899
       box(x,-.22,z,4,.4,11,0x725746)
       // Individually toned boards use the existing ground grain and a
@@ -473,6 +500,7 @@ function makeSector(spec,shared){
           quad(waterEdge-.242*bank,v,.118,.692,.028,0x262928)
         }
         const cleat=x+bank*1.29,v=z+4.89*s
+        nature.mooring(cleat,v,bank)
         box(cleat,.102,v,.25,.192,.342,0x484841)
         box(cleat,.236,v,.284,.1,.633,0x2e373a)
         detail(cleat,.161,v,.286,.046,.415,0xc0a276)
@@ -489,6 +517,14 @@ function makeSector(spec,shared){
     }
     if(kind==='crane'){
       const steel=0x7d4b28,paint=0xe49a38,cable=0x262e31
+      const berth=Math.abs(Math.round(z/12))%11+1
+      // Two rails under every crane and an unbroken safe path to the wharf.
+      for(const side of [-1,1]){
+        quad(x+side*2.19,z,.68,32,.017,steel)
+        quad(x+side*2.19,z,.136,32,.031,0xb9b3a7)
+        box(x+side*.57,.444,z,1.07,.88,1.66,0x334043)
+      }
+      for(let k=0;k<berth;k++)light(x+1.044,2.22+k*.139,z,.092,.067,1.47,k%4?0xffd47e:0xff8555)
       // Both laced girders and diagonal stays share the original box
       // batch, so the silhouette survives the near-detail cut-off.
       const beam=(x1,y1,x2,y2,v,r,c)=>batch.push([(x1+x2)/2,(y1+y2)/2,v,
@@ -537,9 +573,10 @@ function makeSector(spec,shared){
     mesh.computeBoundingSphere();group.add(mesh)
   }
   bays.finish()
+  services.finish()
   instances(batch,shared.cube,shared.wall)
   instances(lit,shared.cube,shared.glow)
-  instances(leaves,shared.leaf,shared.wall)
+  nature.finish(group,shared.nature,{xyz,rgb,index,groundUV})
   if(close.length){
     instances(close,shared.cube,shared.wall)
     spec.detail=group.children.at(-1)
@@ -602,25 +639,43 @@ export function sectorLayout(){
   }
   for(const b of solids)cell(b.x,b.z).boxes.push(b)
   for(const a of decor)cell(a.x,a.z).features.push(a)
+  for(const row of riversideTrees.values())for(const {x,z} of row)cell(x,z).features.push({x,z,kind:'treeBase'})
+  for(const {x,z} of marinas.slice(0,4))cell(x,z).features.push({x,z,kind:'quayRope'})
   for(const a of marinas.slice(4))cell(a.x,a.z).features.push({...a,y:0,kind:'pier',label:a.name})
   for(const s of cells.values())s.span=s.boxes.some(b=>b.w>128||b.d>128)
   return [...cells.values()]
 }
 export function createSectors(parent){
   const specs=sectorLayout(),shared={
-    cube:new T.BoxGeometry(),leaf:new T.IcosahedronGeometry(1,1),
+    cube:new T.BoxGeometry(),nature:new T.MeshLambertMaterial({vertexColors:true}),
     wall:new T.MeshLambertMaterial(),glow:new T.MeshBasicMaterial(),
     facades:new T.MeshBasicMaterial({map:districtAtlas(),vertexColors:true}),
-    text:new T.MeshBasicMaterial({map:atlas(),side:T.FrontSide}),
+    text:new T.MeshBasicMaterial({map:atlas(),side:T.FrontSide}),services:cityDisplays(),
     street:new T.MeshPhongMaterial({vertexColors:true,map:pavingGrain(),specular:0x393b3d,shininess:25})
   }
+  const breeze={value:0},shower={value:0}
+  // Only the green portions of the canopy move. Keep the trunk, footings
+  // and contact geometry steady. The same pass is used in the rear mirror.
+  shared.nature.onBeforeCompile=shader=>{
+    shader.uniforms.streetTime=breeze
+    shader.uniforms.streetRain=shower
+    shader.vertexShader='uniform float streetTime, streetRain;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+       float leaf = smoothstep(0.002,0.027,color.g-color.r);
+       float gust = sin(position.x*.49+position.z*.17+streetTime*1.42);
+       transformed.x += leaf*(.018+.021*streetRain)*gust;
+       transformed.z += leaf*.012*sin(streetTime*.83+position.z*.62);
+       vColor.rgb *= 1.0-streetRain*(.05+.07*leaf);`)
+  }
   const queue=[]
-  const stats={pending:0,buildMs:0,update}
+  const stats={pending:0,buildMs:0,update,services:shared.services.update,boards:shared.services.mesh}
   let litAt=-Infinity
   let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0
   function update(camera,v,tick=0){
+    breeze.value=performance.now()*.001
     if(Math.abs(tick-litAt)>5){
       const {night,rain}=cityTime(tick/30)
+      shower.value=rain
       shared.glow.color.setScalar(.63+.55*night+.095*rain)
       shared.text.color.setScalar(.84+.27*night)
       shared.facades.color.setScalar(.98-.38*night+.035*rain)
@@ -648,6 +703,7 @@ export function createSectors(parent){
           s.mesh.visible=near<distance+156||s.span
           if(s.detail)s.detail.visible=s.detailed
           if(near>distance+360&&!preload){
+            shared.services.remove(s.mesh)
             parent.remove(s.mesh)
             for(const m of s.mesh.children){
               if(m.isInstancedMesh)m.dispose()
@@ -669,6 +725,7 @@ export function createSectors(parent){
       parent.add(s.mesh)
       if(performance.now()-start>1.6)break
     }
+    shared.services.flush()
     stats.pending=queue.length;stats.buildMs=performance.now()-start
   }
   return stats

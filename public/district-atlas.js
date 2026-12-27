@@ -1,18 +1,52 @@
 import * as T from 'three'
+import {names} from './architecture.js'
 
 // Four 512 × 256 bays per row. Mipmaps preserve the shape of complete rooms,
 // blinds and mullions as the camera moves from pavement to aircraft height.
-const shopNames=['文山書局','城南旅店','長春診所','松庭別墅','西門影城','好味麵家','松柏金融','星光百貨']
+export const atlasHeight=3328
+// UVs are shared by the static mesh builder and all sectors. The subdivision
+// avoids a separate material or an extra draw for individual address signs.
+export function cellRect(tile){
+  if(tile>=200){
+    const n=tile-200
+    return [1536+n%16*32,512+Math.floor(n/16)*32,32,32]
+  }
+  if(tile>=100){
+    const n=tile-100
+    return [n%8*256,Math.floor(n/8)*32,256,32]
+  }
+  if(tile>=47)return [(tile-47)%4*512,256+Math.floor((tile-47)/4)*256,512,256]
+  const sub=tile>=32&&tile<38,small=sub&&tile>=34,bulbs=tile===46
+  const id=bulbs?5:tile>=38?tile-38:8+(small?31:sub?30:tile)
+  return [id%4*512+(small?tile%2*256:0),768+Math.floor(id/4)*256+(sub&&(small?tile>=36:tile===33)?128:0),
+    small?256:512,bulbs?16:sub?128:256]
+}
 const faces=['#9c836c','#ad8c7e','#c9ccbf','#bc9671','#884c45','#b88855','#556677','#71949a']
 const stripe=['#224e4d','#733f33','#247977','#504135','#892d37','#c76927','#29465a','#345461']
 export function districtAtlas(){
   const canvas=document.createElement('canvas')
-  canvas.width=2048;canvas.height=2560
+  canvas.width=2048;canvas.height=atlasHeight
   const c=canvas.getContext('2d')
   let seed=171
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  for(let i=0;i<40;i++){
-    const X=i%4*512,Y=(Math.floor(i/4)+2)%10*256,k=i%8
+  c.textAlign='center';c.textBaseline='middle'
+  for(const [i,name] of names.entries()){
+    const [x,y,w,h]=cellRect(100+i)
+    c.fillStyle=['#32433e','#42372e','#173d58','#702035','#335160','#843620','#235169','#2e444c'][i>>3]
+    c.fillRect(x,y,w,h)
+    c.fillStyle=i%2?'#f9dda7':'#eefbff'
+    c.font='bold 22px "Microsoft JhengHei", sans-serif'
+    c.fillText(name,x+128,y+16,193)
+    for(const a of [8,235])c.fillRect(x+a,y+14,13,3)
+  }
+  for(let n=0;n<128;n++){
+    const [x,y]=cellRect(200+n)
+    c.fillStyle='#145448';c.fillRect(x,y,32,32)
+    c.fillStyle='#f8f8e2';c.font='bold 15px sans-serif';c.fillText(String(12+n),x+16,y+16,26)
+    c.fillRect(x+4,y+25,24,1)
+  }
+  for(let i=0;i<47;i++){
+    const X=i%4*512,Y=i>=40?256+Math.floor((i-40)/4)*256:768+(Math.floor(i/4)+2)%10*256,k=i%8
     function rect(color,x,y,w,h){
       c.fillStyle=color;c.fillRect(X+x,Y+y,w,h)
     }
@@ -42,7 +76,53 @@ export function districtAtlas(){
     }
     const base=faces[k],metal='#24333a',steel='#839496',white='#fff1d4'
     rect(base,0,0,512,256)
-    if(i===32||i===33){
+    if(i>=40&&i<=43){
+      // Ribbon glazing, paired slots, deep ceramic fins, setback loggias.
+      const n=[3,8,5,4][i-40],pitch=512/n
+      const width=pitch-[12,23,26,36][i-40]
+      rect(['#2d4b60','#b6b6a7','#846456','#594238'][i-40],0,0,512,256)
+      for(let r=0;r<2;r++){
+        const y=128*r
+        for(let j=0;j<n;j++){
+          const a=(j+.5)*pitch-width/2,h=i===40?63:i===41?99:80
+          window(a,y+101-h,width,h,random()<(i===40?.17:.28))
+          for(let k=0;k<random()*8;k++)rect('#26313a92',a,y+101-h+6*k,width,3)
+          if(i===42)for(let k=0;k<3;k++)rect('#bf9667',a-13+k*4,y,2,128)
+          if(i===43){
+            rect('#c7b592',a-13,y+103,width+26,5)
+            for(let k=-6;k<width+10;k+=6)rect('#212527',a+k,y+71,2,34)
+            rect('#d6d5b6',a-8,y+70,width+16,3)
+          }
+        }
+        rect('#172732',0,y+120,512,8)
+      }
+    }else if(i===44){
+      rect('#343f44',0,0,512,256)
+      for(let j=0;j<8;j++){
+        const x=5+63*j
+        rect('#9ca8a5',x,8,59,239)
+        for(let k=0;k<33;k++)rect('#424e54',x+3,14+k*7,53,5)
+      }
+    }else if(i===45){
+      // Photovoltaic cassette, bus bars and mounting rails.
+      rect('#b3b8b5',0,0,512,256)
+      for(let a=0;a<6;a++)for(let b=0;b<2;b++){
+        const x=5+84*a,y=5+126*b
+        rect('#1a3143',x,y,81,121)
+        for(let j=0;j<5;j++)for(let k=0;k<8;k++)
+          rect(k%3===0?'#456988':'#324f6e',x+2+j*16,y+2+k*15,14,13)
+        for(let j=1;j<5;j++)rect('#8fabc5',x+16*j,y,1,121)
+      }
+    }else if(i===46){
+      rect('#6a7172',0,0,512,256)
+      for(let j=0;j<5;j++){
+        const x=7+j*101
+        rect('#2f3f49',x,5,93,249)
+        window(x+6,22,81,86,j===2)
+        for(let k=0;k<14;k++)rect('#869795',x+6,122+k*9,81,6)
+      }
+      rect('#ddb55d',3,109,506,5)
+    }else if(i===32||i===33){
       // Garden apartments. One shared entrance, living rooms and planted sills.
       const lobby=i===32
       rect('#d5cbbb',0,0,512,256)
@@ -63,7 +143,6 @@ export function districtAtlas(){
         rect('#8c5937',197,64,118,171)
         for(let j=0;j<11;j++)rect('#60402c',201+j*11,65,2,170)
         rect('#d0b265',247,114,5,57);rect('#d0b265',260,114,5,57)
-        label('松 庭 會 館',256,31,22,white,137)
         rect('#f7dfb6',182,50,148,3)
         rect('#263945',320,109,15,33);rect('#73bbaf',323,114,9,8)
         for(let j=0;j<3;j++)rect('#bdb09c',182-j*5,236+j*7,148+j*10,5)
@@ -84,7 +163,7 @@ export function districtAtlas(){
         rect('#181d22',177,45,158,211)
         for(let j=0;j<3;j++)rect('#214f62',181+j*51,54,48,94-j%2*8)
         label('湯',255,101,34,'#f4ecdb',53)
-        rect('#33261f',123,4,266,44);label('北 投 溫 泉',256,26,32,white,246)
+        rect('#33261f',123,4,266,44)
         rect('#735541',176,232,160,24);rect('#caac79',174,234,164,4)
       }else for(let level=0;level<2;level++){
         const y=level*128
@@ -109,8 +188,6 @@ export function districtAtlas(){
       }
       rect('#182e42',0,37,512,61)
       rect('#f1c169',22,49,9,32);rect('#efdbab',35,58,9,23)
-      label('信義商務中心',253,60,30,white,282)
-      label('X I N Y I    ·    B U S I N E S S    C E N T R E',253,85,10,'#e5c579',313)
       rect('#1b3542',187,106,139,34);label('辦公大廳',257,123,18,white,123)
       for(let j=0;j<5;j++)rect('#a0a99d',42,141+j*12,101,8)
       rect('#1a3039',377,158,59,73);label('1F',406,176,17,'#ffe2a1',44)
@@ -118,7 +195,6 @@ export function districtAtlas(){
     }else if(i===37){
       rect('#371b2a',0,0,512,256)
       rect('#912d46',0,8,512,48)
-      label('西 門 電 影 街',256,32,34,white,338)
       for(const y of [6,56])for(let j=0;j<35;j++)rect('#ffe2a5',14+j*14,y,6,5)
       window(196,84,120,160,true)
       for(const x of [11,333]){
@@ -207,8 +283,6 @@ export function districtAtlas(){
       for(const x of [246,263])rect('#fac885',x,150,4,25)
       rect('#88a6a5',194,229,124,5);rect('#d8d8cb',190,241,132,4)
       rect(stripe[k],6,5,500,47)
-      label(shopNames[k],256,28,33,white,274)
-      label(String(117+k),470,28,20,white,56)
       rect('#ffedc9',10,47,492,2)
     }else if(i<20){
       // Corrugated industrial wall, loading shutter, dock seals, louvers and safety paint.
@@ -254,7 +328,7 @@ export function districtAtlas(){
         rect('#30383b',x-4,10,12,236);rect('#b1bbb5',x,10,5,236)
         for(const y of [29,98,165,224])rect('#687274',x-5,y,16,7)
       }
-      label('NLTU  80'+(i*67)+'  2',371,51,18,white,143)
+      label('NLTU    45G1',371,51,18,white,143)
       label('台 北 港 航 運',130,89,23,white,135)
       rect('#e9bc40',350,168,66,35);label('高櫃',383,185,17,metal,57)
     }else if(i<28){

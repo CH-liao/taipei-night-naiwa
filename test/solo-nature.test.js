@@ -1,0 +1,108 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Group,MeshLambertMaterial} from 'three'
+import {urbanNature,treeKind} from '../public/urban-nature.js'
+import {decor,solids,crossesRoad,terrain,regionRoads} from '../public/world-regions.js'
+import {sectorLayout} from '../public/world-sectors.js'
+import {riversideTrees,marinas,poles} from '../public/map.js'
+
+const material=new MeshLambertMaterial({vertexColors:true})
+const ground=()=>({xyz:[],rgb:[],index:[],groundUV:[]})
+function build(f){
+  const g=new Group(),n=urbanNature(),street=ground()
+  f(n)
+  n.finish(g,material,street)
+  assert.ok(g.children.length<=1)
+  return {mesh:g.children[0],street}
+}
+test('nature · all districts keep physical trunks, six crown silhouettes and bounded opaque batches',t=>{
+  const trees=decor.filter(o=>o.kind==='tree'),trunks=solids.filter(b=>b.style==='treeTrunk')
+  assert.equal(trees.length,595)
+  assert.equal(trunks.length,trees.length)
+  assert.equal(poles.length,57)
+  assert.equal([...riversideTrees.values()].flat().length,39)
+  const variants=new Map()
+  let triangles=0,vertices=0,bytes=0
+  for(const [i,o] of trees.entries()){
+    const {x,y,z,scale:s}=o
+    const solid=trunks[i]
+    assert.deepEqual([solid.x,solid.base,solid.z,solid.w,solid.h],[x,y,z,.32*s,2.5*s])
+    const kind=treeKind(x,z)
+    variants.set(kind,1+(variants.get(kind)||0))
+    const {mesh}=build(n=>n.tree(o))
+    const g=mesh.geometry,{position:p,normal,color}=g.attributes
+    assert.equal(p.count,color.count)
+    assert.equal(p.count,normal.count)
+    assert.equal(mesh.material.transparent,false)
+    assert.ok(normal.array.every(Number.isFinite)&&p.array.every(Number.isFinite))
+    assert.ok(g.index.array.every(i=>i<p.count))
+    const roads=regionRoads.filter(a=>x>=a.x1-a.w/2-9&&x<=a.x2+a.w/2+9&&z>=a.z1-a.w/2-9&&z<=a.z2+a.w/2+9)
+    let stem=0,height=0
+    for(let i=0;i<p.count;i++){
+      const a=p.getX(i),b=p.getY(i),c=p.getZ(i)
+      assert.ok(!roads.some(r=>a>=r.x1-r.w/2&&a<=r.x2+r.w/2&&c>=r.z1-r.w/2&&c<=r.z2+r.w/2),[kind,x,z,a,c].join(' '))
+      if(Math.abs(b-y-.65*s)<.0001&&Math.hypot(a-x,c-z)<.17*s)stem++
+      height=Math.max(height,b-y)
+    }
+    assert.equal(stem,16)
+    assert.ok(height>3.9*s&&height<7.4*s)
+    triangles+=g.index.count/3
+    vertices+=p.count
+    bytes+=g.index.array.byteLength+Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,0)
+  }
+  assert.equal(variants.size,6)
+  assert.ok(bytes<4800000)
+  const before=trees.length*(80*4+12*6)
+  assert.ok(triangles<trees.length*332)
+  t.diagnostic(JSON.stringify({trees:trees.length,variants:Object.fromEntries(variants),before,triangles,vertices,bytes}))
+})
+test('nature · slopes keep the road clear and reeds stay on dry land',t=>{
+  let hillTriangles=0,bankTriangles=0,groves=0
+  for(const chunk of sectorLayout())for(const r of chunk.roads){
+    const {type,across,x,z,w,phase}=r
+    const hill=type==='hill'&&across&&x>=656&&x<=926&&phase%2===0
+    if(!hill&&type!=='bank')continue
+    const {mesh,street}=build(n=>{
+      if(!hill)return n.bank(r)
+      for(const dir of [-1,1]){
+        const shade=Math.sin(x*.19+z*1.3+dir)
+        for(let i=0;i<3;i++)n.verge(x+i*1.27-1.3,z+dir*(8.6+i+shade),i,shade)
+      }
+    })
+    const points=mesh?.geometry.attributes.position.array??street.xyz
+    for(let i=0;i<points.length;i+=3){
+      const a=points[i],b=points[i+1],c=points[i+2]
+      assert.ok(Number.isFinite(a+b+c))
+      if(hill){
+        assert.ok(Math.abs(c-z)>w/2)
+        assert.ok(b-terrain(a,c)<1)
+      }else{
+        assert.ok(a< -204)
+        assert.ok(a-x>11.35,'outside the cycle path')
+        assert.ok(!crossesRoad(a,c,0),'clear at crossings')
+      }
+    }
+    if(hill){groves+=mesh.userData.groves;hillTriangles+=mesh.geometry.index.count/3}
+    else bankTriangles+=street.index.length/3
+  }
+  assert.equal(groves,1620)
+  assert.ok(bankTriangles>0&&bankTriangles+hillTriangles<groves*80)
+  t.diagnostic(JSON.stringify({groves,before:groves*80,hillTriangles,bankTriangles}))
+})
+test('nature · coils use the existing pier deck margin outside all fourteen landing corridors',()=>{
+  for(const [i,{x,z,west}] of marinas.entries()){
+    const bank=west?1:-1,core=i<4
+    const {mesh,street}=build(n=>{
+      for(const d of [-1,1])n.mooring(core?-107.11:x+bank*1.29,z+(core?4.29:4.89)*d,bank,core)
+    })
+    assert.equal(mesh,undefined)
+    assert.equal(street.groundUV.length*3,street.xyz.length*2)
+    assert.equal(street.rgb.length,street.xyz.length)
+    for(let j=0;j<street.xyz.length;j+=3){
+      const u=street.xyz[j],y=street.xyz[j+1],v=street.xyz[j+2]
+      assert.ok(Math.abs(v-z)>4&&Math.abs(v-z)<5.5)
+      assert.ok(u> -107.5||u< -204)
+      assert.ok(y>.01&&y<.075)
+    }
+  }
+})

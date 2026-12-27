@@ -876,7 +876,7 @@ function predict(dt,t){
   view.predictedCar=movement.frame(dt,controls(),me,state,t)
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)
-  environment(me,room.tick/30)
+  environment(me,room.tick/30,view.yaw)
   ambience(view.predictedCar??v,t/1000,held('Space'),siren,undefined,options.firstPerson,state,me,view.yaw)
 }
 const routeArrow=$('arrow')

@@ -1,28 +1,31 @@
 import * as T from 'three'
 import {terrain,regionAt} from './world-regions.js'
+import {cellRect,atlasHeight} from './district-atlas.js'
+import {identity} from './architecture.js'
 
 const {floor,max,min,round,abs}=Math
 const iron=0x34424a,silver=0x98a4a5,brass=0xd5a047,cream=0xd6d1ba,teal=0x265a66
 const hues=[0xffffff,0xe9f0f1,0xffecce,0xcedfed,0xd8c7b5]
 const dx=[0,1,0,-1],dz=[1,0,-1,0]
+const regions=Array.from({length:328},(_,tile)=>{
+  const [x,y,w,h]=cellRect(tile),inset=h<64?1.3:3
+  return [(x+inset)/2048,1-(y+h-inset)/atlasHeight,(w-2*inset)/2048,(h-2*inset)/atlasHeight]
+})
 
 // A complete building side is a batch of indexed textured bays. Keep the
 // panes recessed and the outer frames on the original collision envelope.
 export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
   const p=[],uv=[],colors=[],indices=[],color=new T.Color()
   const meta={entrances:0,upperRows:0,loading:0,hangars:0,bridges:0,thresholds:0,
-    clerestories:0,gantries:0,trusses:0,workbenches:0,security:0}
+    clerestories:0,gantries:0,trusses:0,workbenches:0,security:0,
+    addresses:0,steps:0,solar:0,service:0,transit:0}
   function panel(tile,x,y,z,ux,uz,w,h,tint,rise=1){
-    const sub=tile>=32&&tile<38,small=sub&&tile>=34,bulbs=tile===46
-    const id=bulbs?5:tile>=38?tile-38:8+(small?31:sub?30:tile)
-    const base=p.length/3,u=id%4*.25+(small?tile%2*.125:0)
-    const v=1-floor(id/4)*.1-(sub&&(small?tile>=36:tile===33)?.05:0)
-    const tw=small?.125:.25,th=bulbs?.006:sub?.05:.1
+    const base=p.length/3,[u,v,tw,th]=regions[abs(tile)]
     color.setHex(tint)
     for(let j=0;j<4;j++){
       const a=+(j===1||j===2),b=+(j>1),offset=(a-.5)*w,l=(b-.5)*h
       p.push(x+ux*offset+(rise?0:uz*l),y+rise*l,z+uz*offset-(rise?0:ux*l))
-      uv.push(u+.0015+a*(tw-.003),v-th+.002+b*(th-.004))
+      uv.push(u+(tile<0?1-a:a)*tw,v+b*th)
       const shade=b?1:.78
       colors.push(color.r*shade,color.g*shade,color.b*shade)
     }
@@ -40,6 +43,37 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       part(a,y,width,h,d,c,depth=0,fn=detail){
         fn(x+nz*a+nx*depth,y,z-nx*a+nz*depth,nx?d:width,h,nx?width:d,c)
       }
+    }
+  }
+  function solar(x,y,z,w,d){
+    meta.solar++
+    box(x,y+.076,z,w,.15,d,iron)
+    panel(52,x,y+.167,z,1,0,w-.08,d-.08,0xffffff,0)
+  }
+
+  function roof(b,plan,metal){
+    const {x,z,w,d,base,h}=b,y=base+h
+    const kind=plan.roof,side=plan.front%2?1:-1
+    const u=x+w*(kind===2?-.14:.154),v=z+side*d*.19
+    const height=kind===3?.81:1.37
+    const width=w*(kind===1?.32:.48),depth=d*(kind===2?.21:.339)
+    box(u,y+height/2,v,width,height,depth,metal)
+    for(const s of [-1,1])panel(51,u,y+height*.5,v+s*(depth/2+.02),s,0,width*.89,height*.76,0xffffff)
+    if(h>30)light(u,y+height+.12,v,.22,.25,.22,0xff4034)
+    if(kind===0||kind===1){
+      solar(x,y,z-side*d*.24,w*.673,d*.32)
+      if(kind===1)solar(x-w*.258,y,v,w*.286,d*.315)
+    }else if(kind===2){
+      for(const s of [-1,1]){
+        box(x+w*.277,y+.392,z+s*d*.221,w*.229,.78,d*.325,iron)
+        panel(53,x+w*.277,y+.802,z+s*d*.221,1,0,w*.219,d*.308,0xffffff,0)
+      }
+    }else if(kind===3){
+      box(u,y+height+.278,v,width*.667,.54,depth*.691,0x39596c)
+      for(const s of [-1,1])box(x,y+.234,z+s*d*.44,w*.897,.474,.233,metal)
+    }else{
+      box(x,y+.15,z-side*d*.242,w*.74,.302,d*.28,0x264552)
+      for(let i=-2;i<=2;i++)box(x+i*w*.165,y+.32,z-side*d*.242,.104,.096,d*.29,cream)
     }
   }
   function cargo(b,seed){
@@ -81,8 +115,13 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
         quad(x+k*(w/2-.1),z+s*(d/2+1.03),.105,1.96,.017,0xdba944)
       }
       box(x,base+h-.07,z,w,.14,d,0x909b9e)
+      if(seed%3===1)solar(x,base+h,z,w*.63,d*.62)
+      else if(seed%3===2)panel(53,x,base+h+.026,z,1,0,w*.834,d*.38,0xffffff,0)
       for(const s of [-1,1])detail(x,base+h+.043,z+s*1.39,w*.87,.096,.123,0x566366)
-    }else box(x,base+h-.06,z,w,.12,d,0x61676b)
+    }else{
+      box(x,base+h-.06,z,w,.12,d,0x61676b)
+      panel(51,x,base+h+.014,z,1,0,w-.19,d-.19,0x9c8a76,0)
+    }
   }
 
   function aircraftHangar(b){
@@ -186,6 +225,11 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     if(h<1.4||base>0){
       box(x,base+h*.5,z,w,h,d,0x7e7a6e)
       if(d>10){
+        if(!station){
+          const side=seed%2?1:-1
+          for(const s of [-1,1])solar(x+s*9,top+.068,z+side*6,13,12)
+          for(let i=-1;i<=1;i++)box(x+i*10,top+.191,z-side*9,8,.25,5.36,0x2e4756)
+        }
         for(const s of [-1,1]){
           box(x,top-.26,z+s*(d/2-.05),w,.48,.14,0xaa723c)
           light(x,base-.055,z+s*d*.29,w*.77,.081,.14,0xffe9bd)
@@ -208,8 +252,15 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       const count=max(1,round(span/10))
       for(let k=0;k<count;k++){
         const width=span/count,a=width*(k+.5)-span*.5
-        const tileId=station?8+(seed%2):16+(k+seed)%4
+        const outside=j===(z> -528?0:2)
+        const tileId=station?45:j%2?53:16+(k+seed)%4
         tile(tileId,a,base+h*.5,width,h,hues[(seed+k)%5])
+        if(station&&w>d&&outside&&k===0)tile(x>43?163:162,a,h*.74,width*.8,.72,0xffffff,-.048)
+        if(!station&&j%2===0&&k===0){
+          const port=regionAt(x,z).tag==='port'
+          tile(port?(j?159:161):(j?156:160),a,h*.904,width*.91,.85,0xffffff,-.085)
+          tile(200+seed%128,a+width*.354,1.83,.5,.46,0xffffff,-.112)
+        }
         part(a-width/2+.08,top/2,.18,h,.21,silver,0,box)
         part(a,top*.85,width,.17,.15,brass)
         part(a-width*.37,top*.53,.12,h*.91,.156,0x9f6843)
@@ -326,19 +377,30 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     const {x,z,w,h,d,style,base}=b,top=base+h
     const office=style==='glass',home=style==='home'||style==='hills'
     const lodge=style==='hills',cinema=style==='cinema',airport=style==='airport'
-    const family=(seed+floor(abs(x*3.5-z*9.6)))%6
+    const plan=identity(b)??{front:0,name:56,number:seed%128,profile:seed%6,roof:seed%5}
+    const family=plan.profile
     const tile=office?6+family%2:style==='hospital'?2:style==='market'?5:style==='cinema'?[4,4,0,1,5,4][family]:
       home?[3,0,1,3,3,1][family]:family
     const groundFloor=min(h,office?5.1:home?3.04:3.74)
     const levels=max(1,round((h-groundFloor)/(office?7.7:6.68)))
     const metal=office?[0x496268,0xa9afa6,0x364552][family%3]:home?[0x674436,0x4e615f,0xb39977][family%3]:
       [0x645954,0x733d35,0x765633,0x795047,0x525758,0xb28459][family]
-    box(x,base+h/2,z,w-.228,h,d-.228,metal)
-    box(x,top-.145,z,w,.29,d,office?silver:metal)
-    if(!home){
-      box(x+w*.082,top+.69,z,w*.52,1.36,d*.42,0x646f73)
-      if(h>30)light(x+w*.082,top+1.51,z,.22,.32,.22,0xff4034)
+    // Narrow steps only above street level. An exposed frame and roof rail
+    // keep the original outer edge legible for flight and line-of-sight.
+    const setback=!home&&levels>=3&&family!==0
+    const step=setback?min(3,1+family%3):0,depth=step*.198
+    const pitch=(h-groundFloor)/levels
+    const plinth=h-step*pitch
+    box(x,base+plinth/2,z,w-.228,plinth,d-.228,metal)
+    for(let n=1;n<=step;n++){
+      const y=base+plinth+(n-1)*pitch,edge=n*.396
+      box(x,y+pitch/2,z,w-.228-edge,pitch,d-.228-edge,metal)
+      box(x,y,z,w+.16-edge,.113,d+.16-edge,silver)
+      meta.steps++
     }
+    box(x,top-.145,z,w-depth*2,.29,d-depth*2,office?silver:metal)
+    if(!home)roof(b,plan,metal)
+    else if(plan.roof<2&&d>12)solar(x,top+2.143,z,w*.47,(d-7.8)*.62)
     for(let j=0;j<4;j++){
       const {w:span,tile:bay,part}=face(b,j)
       const cols=max(1,round(span/(home?8+family%3:10.5+family%4))),width=span/cols
@@ -347,6 +409,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       // Uphill entrances take more wall height. Fit window rows above the local lintel.
       const upperStart=floorY+groundH,upper=(top-upperStart)/levels
       const entry=(seed+j)%cols
+      const main=j===plan.front,back=j===(plan.front+2)%4
       if(home){
         // Dormers sit in the existing stepped roof, retaining the same ridge height.
         const width=min(5.15,span*.44),trim=lodge?0x53382a:0xc2b699
@@ -366,18 +429,56 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
         const block=(family+3*j+i)%6
         const shop=cinema?[4,0,5,4,7,1][block]:style==='market'?[5,0,1,5,7,5][block]:
           style==='hospital'?2:[0,1,5,7,2,0][block]
-        const door=i===entry
+        const door=i===entry&&main
         let groundTile=8+shop
         if(lodge)groundTile=door?40:45
         else if(home)groundTile=door?38:39
-        else if(airport)groundTile=44
-        else if(office)groundTile=door?42:[14,7,15,6,7,14][block]
+        else if(airport)groundTile=door?42:53
+        else if(office)groundTile=door?42:[14,47,15,6,48,14][block]
         else if(cinema&&door)groundTile=43
+        if(back){
+          groundTile=home?(lodge?45:39):i===entry?34:block%2?53:51
+          meta.service++
+        }
         bay(groundTile,a,floorY+groundH/2,width,groundH,hues[(i+seed)%5])
+        if(door&&main){
+          // Lead from each independent threshold towards its own pavement.
+          // Sample both sides on the mountain to avoid a floating flat ramp.
+          const nx=dx[j],nz=dz[j],u=x+nx*w/2+nz*a,v=z+nz*d/2-nx*a
+          const paving=lodge?0x997e63:home?0x95938b:office?0x586675:0x918885
+          const run=plan.approach||0,steps=Math.ceil(run/(lodge?1.18:2.34))
+          const apron=min(width*.71,office?5.38:home?2.66:3.46)
+          for(let k=0;k<steps;k++){
+            const lane=run/steps,dist=(k+.5)*lane
+            quad(u+nx*dist,v+nz*dist,nx?lane-.035:apron,nx?apron:lane-.035,
+              (x,z)=>terrain(x,z)-.009,k<1?metal:paving)
+          }
+          for(const s of [-1,1]){
+            const column=a+s*width*.36
+            part(column,floorY+1.01,.113,2.02,.096,iron,.073)
+            part(column,floorY+1.58,.075,.618,.135,lodge?0xf4bb69:0xabe4e5,.104,light)
+            if(steps){
+              const r=apron*s*.514
+              quad(u+nx*run/2+nz*r,v+nz*run/2-nx*r,nx?run:.072,nx?.072:run,
+                (x,z)=>terrain(x,z)-.006,lodge?0x735346:0xc3b48d)
+            }
+          }
+          const scale=office||airport?.775:home?.887:.889
+          const headerW=min(width*.75,groundH*1.54)
+          bay(100+plan.name,a,floorY+groundH*scale,headerW,headerW*.125,0xffffff,-.106)
+          bay(200+plan.number,a-width*.286,floorY+1.572,.416,.416,0xffffff,-.15)
+          meta.addresses++
+        }
         meta.entrances++
         for(let n=0;n<levels;n++){
-          const variant=lodge?(upper<4.18?45:41):airport?7:office&&family>2?6+(seed+i)%2:tile
-          bay(variant,a,upperStart+upper*(n+.5),width,upper,hues[(seed+2*i+n*3)%5])
+          const mix=abs(Math.imul(seed+plan.number*13+i*143+j*37+n*7,2654435761)>>14)
+          const variant=lodge?(upper<4.18?45:mix%3?41:50):airport?7:office?
+            [6,7,47,48,47,6][(family+i+floor(n/3))%6]:mix%4===1?49:mix%4===2?50:tile
+          const inset=max(0,n+1+step-levels)*.198
+          const frame=1-inset*2/span
+          const id=back&&i===entry&&n%3===1?51:mix%2?-variant:variant
+          const shade=mix%7===0?0x80929e:mix%5===0?0xb3b6bc:hues[mix%5]
+          bay(id,a*frame,upperStart+upper*(n+.5),width*frame,upper,shade,.06+inset)
           meta.upperRows++
         }
         part(a-width/2+.083,base+h/2,.165,h,.16,metal,0,box)
@@ -390,7 +491,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
         }
         part(a,floorY+groundH*(office?.924:.805),width,.12,.35,metal,.077)
         part(a,floorY+.09,width,.18,.15,iron)
-        if(!home&&groundTile>=8||door)for(const k of [-1,1]){
+        if(!back&&(!home&&groundTile>=8&&groundTile<=15||door))for(const k of [-1,1]){
           part(a+k*width*.125,floorY+groundH*.347,.09,groundH*.67,.174,silver)
           part(a+k*width*.019,floorY+groundH*.358,.035,.39,.058,cream,-.02)
         }
@@ -419,7 +520,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
             part(a+s*width*.453,floorY+groundH*.5,.284,groundH,.277,marquee,.047,box)
           }
         }
-        if(!home||j%2===0)lightStrip(part,a,floorY+groundH*(office?.9:.766),width)
+        if(!back&&(!home||j%2===0))lightStrip(part,a,floorY+groundH*(office?.9:.766),width)
         if(!office&&seed%2===j%2){
           const pipe=min(7.2,top-floorY)
           part(a+width*.418,floorY+pipe/2,.142,pipe,.15,0x869092)
@@ -438,12 +539,43 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       // A shallow cornice and downpipe break the skyline at each corner.
       part(span/2-.091,base+h/2,.18,h,.172,metal,0,box)
       part(0,floorY+groundH-.056,span,.109,.16,office?silver:metal,0,box)
+      if(main&&office){
+        if(family===1||family===4){
+          const strip=span*.186,side=family===1?1:-1
+          // Staggered planted louvers on the solar facade.
+          for(let k=0;k<min(6,levels);k++){
+            const centre=side*(span*.31+.45*Math.sin(1.8*k)),y=upperStart+(k+.37)*upper
+            part(centre,y,strip+.23,.4,.42,0x334140,.146,box)
+            part(centre,y+.76,strip,1.24,.29,k%2?0x41634d:0x325c49,.124,box)
+            for(const s of [-1,1])part(centre+s*strip*.223,y+1.12+s*.17,strip*.375,.92,.23,0x64855a,.245)
+          }
+        }
+        for(const s of [-1,1]){
+          part(s*(span*.5-.67),base+plinth/2,.683,plinth,.178,iron,-.012,box)
+          part(s*(span*.5-.649),base+plinth*.557,.077,plinth*.806,.115,0xa2dcde,.106,light)
+        }
+      }
     }
   }
 
   function draw(b){
     const {x,z,w,d,h,style}=b
     const seed=abs(round(x*23+z*11+w*2+h*7))
+    if(style==='acoustic'){
+      const j=x< -448?1:3
+      face(b,j).tile(32,0,b.base+.86,d-.16,1.087,0x7496a9,-.03)
+      detail(x,b.base+.75,z-5.896,w+.047,1.53,.136,silver)
+      meta.transit++
+    }else if(style==='pylon'){
+      for(const j of [1,3])face(b,j).tile(51,0,8.88,d*.63,3.19,0xa58f79,-.04)
+      meta.transit++
+    }else if(style==='lookout'){
+      for(let n=-6;n<=6;n++)quad(x+n,z,.966,d,b.base+h+.022,n%2?0x8d7158:0x89614b)
+      for(const s of [-1,1])quad(x+s*5.399,z,.13,d-.17,b.base+h+.031,0xd6b578)
+      meta.transit++
+    }else if(style==='limestone'){
+      for(const s of [-1,1])box(x,b.base+h*.5+s*(h*.5-.245),z,w+.081,.263,d+.081,0x98714e)
+    }
     if(b.base===0&&w>3&&d>3&&h>2){
       // Ground contact and narrow occlusion fringe, including open halls'
       // interior crate fixtures. No new collision volumes or free-standing props.

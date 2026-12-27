@@ -2,6 +2,7 @@ import {circuits,terrain,decor} from './public/world-regions.js'
 import {ground} from './public/map.js'
 import {blockedByWall} from './public/driving.js'
 import {vehicleStats} from './public/rules.js'
+import {streetLife} from './street-life.js'
 
 // Each room owns its residents. Keep dormant sectors in memory, including
 // damage and seat assignments, without retransmitting static distant actors.
@@ -46,6 +47,7 @@ for(const [tag,x,z,dx,dz,job] of [
 
 export function cityLife(world,npc,car,atPath){
   let next=0
+  const visitors=streetLife(world,npc)
   const residents=new Map()
   function populate(lane,index){
     const {walk,drive,tag,job}=lane,group=[]
@@ -100,5 +102,6 @@ export function cityLife(world,npc,car,atPath){
         a.seats?.some(id=>world.players.has(id)))
       for(const a of group)a._.asleep=!awake
     }
+    visitors(players)
   }
 }

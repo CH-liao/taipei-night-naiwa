@@ -227,8 +227,15 @@ function model(costume, near) {
     cylinder('drink',color,.014,.169,.072,.007,.007,.11)
     if (near) for(let i=-1;i<=1;i++)orb('drink',ink,i*.026,-.042,.101-.007*abs(i),.011,.01,.012)
     for (const d of both) box('bag',0xa76731,d*.042,-.08,.026,.015,.18,.016,d*.459)
-    box('bag',0xf5c369,0,-.244,.026,.245,.218,.162)
-    box('bag',color,0,-.244,.026,.249,.056,.166)
+    if(industrial){
+      box('bag',0xb57843,0,-.264,.067,.337,.289,.302)
+      box('bag',0xeac392,0,-.264,.067,.068,.294,.307)
+      box('bag',cream,.084,-.242,.222,.114,.078,.007)
+      if(near)for(let i=0;i<4;i++)box('bag',ink,.058+i*.016,-.242,.227,.008,.047,.005)
+    }else{
+      box('bag',0xf5c369,0,-.244,.026,.245,.218,.162)
+      box('bag',color,0,-.244,.026,.249,.056,.166)
+    }
     rings([[-.092,0],[.176,0],[.955,1],[1.018,1]],near?10:6,([y,f],u,v)=>
       vertex(.012*u+.174*f,y,.012*v+.035-.192*f,steel,'umbrella'))
     cylinder('umbrella',ink,0,-.044,.035,.021,.021,.14)

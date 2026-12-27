@@ -3,7 +3,7 @@ import {reloadSpeed} from './arsenal.js'
 import {fleetSpecs,traceWall} from './rules.js'
 import {nearbyWalls,district} from './map.js'
 import {cityTime} from './urban.js'
-let ctx,master,noise,motors,hum,airFilter,rainGain,lastOutdoor
+let ctx,master,noise,motors,hum,airFilter,rainGain,lastOutdoor,lastSceneCue
 const bus={},levels=['combat','motors','outdoor','voices']
 const soundsOfCars=new Set(['door','ram','upshift','downshift','brake','tread','bypass','passBy','horn','starter','stopMotor','service','rotor','skid','siren','touch','tyre','glass','pole','prop','crash','scrape','splash'])
 const soundsOfPeople=new Set(['ui','supply','greet','thanks','panic','chat','relief','warn','step','land','jump','laugh'])
@@ -31,7 +31,7 @@ export function startAudio(options,offline){
   for(let i=0;i<channel.length;i++)channel[i]=Math.random()*2-1
   motors=motorBank(ctx,noise,bus.motors,sound)
   const air=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
-  airFilter=filter;lastOutdoor=-Infinity
+  airFilter=filter;lastOutdoor=-Infinity;lastSceneCue=-1
   air.buffer=noise;air.loop=true;filter.frequency.value=260
   const rain=ctx.createBiquadFilter()
   rain.type='highpass';rain.frequency.value=2400
@@ -56,7 +56,11 @@ export function spatial(type,vol,p,yaw,src,now,voice){
   const mix=acoustics(p,yaw,src)
   sound(type,vol*mix.level,now,mix,voice)
 }
-export function environment(p,t){
+const streetSounds=[
+  ['platform',43,-510,48,6],['conveyor',719,281,66,5],['conveyor',-235,739,63,7],
+  ['groundCrew',304,-706,56,6],['platform',440,-698,52,9]
+]
+export function environment(p,t,yaw=0){
   if(!ctx||t>=lastOutdoor&&t-lastOutdoor<.45)return
   lastOutdoor=t
   const now=ctx.currentTime,zone=district(p.x,p.z),clock=cityTime(t),inside=covered(p)
@@ -65,10 +69,26 @@ export function environment(p,t){
   airFilter.frequency.setTargetAtTime(hz,now,.45)
   hum.gain.setTargetAtTime((inside?.015:river?.078:.058)*(1-clock.night*.28),now,.5)
   rainGain.gain.setTargetAtTime(clock.rain*(inside?.009:.043),now,.38)
+  if(!bus.outdoor.gain.value)return
+  const interval=zone.includes('夜市')?2.7:4.3
+  const beat=Math.floor(t/interval)
+  if(beat===lastSceneCue)return
+  lastSceneCue=beat
+  if(zone.includes('夜市')){
+    const middle=p.x< -440?Math.round(p.x/128)*128:-392
+    const x=middle+(beat%2?9:-9),z=Math.round((p.z+4)/8)*8-4
+    if(Math.abs(p.x-middle)<25&&Math.abs(p.z-Math.round((p.z-48)/96)*96-48)<=26)
+      spatial('sizzle',clock.hour>=17?.39:.21,p,yaw,{x,z,y:1.42},now)
+  }else for(const [type,x,z,range,first] of streetSounds){
+    if(clock.hour<first||Math.hypot(x-p.x,z-p.z)>range)continue
+    spatial(type,clock.rush>.5?.56:.35,p,yaw,{x,z,y:1.8},now)
+    break
+  }
 }
+const outdoorCues=new Set(['platform','groundCrew','conveyor','sizzle'])
 export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
   if(!ctx||vol<.008)return
-  const channel=soundsOfCars.has(type)?bus.motors:soundsOfPeople.has(type)?bus.voices:bus.combat
+  const channel=outdoorCues.has(type)?bus.outdoor:soundsOfCars.has(type)?bus.motors:soundsOfPeople.has(type)?bus.voices:bus.combat
   if(!channel.gain.value)return
   let out=channel
   if(mix){
@@ -98,6 +118,10 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     gain.connect(out);node.start(start);node.stop(start+d)
   }
   switch(type){
+    case 'platform':note(930,920,.13,'sine',.12);note(930,920,.12,'sine',.1,.21);note(390,0,.57,'noise',.15,.43);break
+    case 'conveyor':note(174,122,.79,'triangle',.17);note(790,0,.17,'noise',.24,.55);note(180,113,.114,'triangle',.25,.623);break
+    case 'groundCrew':for(let i=0;i<3;i++)note(812,798,.128,'sine',.12,i*.47);break
+    case 'sizzle':note(2700,0,.84,'noise',.29);note(4260,0,.27,'noise',.16,.41);note(378,220,.083,'triangle',.21,.7);break
     case 'supply':note(1860,0,.048,'noise',.18);note(460,910,.14,'sine',.2,.025);break
     case 'jam':note(2190,173,.4,'sawtooth',.09);note(7800,0,.29,'noise',.24);break
     case 'threat':note(1080,1290,.12,'sine',.34);note(1210,1460,.11,'sine',.27,.16);break

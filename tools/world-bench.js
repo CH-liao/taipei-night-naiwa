@@ -49,7 +49,19 @@ const apronViews=[
   ['garage',720,-245,0,-.07,-4.2],['port',-214,745,1.7],['courtyard',720,281,1.18],
   ['arrival',445,-747,0],['tree',-280,219,1.35],['birdseye',321,-726,-.52,-.65,32]
 ]
+const sideViews=[
+  ['departures',433,-708,-.67,.03],['rail',43,-501,Math.PI,.07],['cityHall',683,-205,1.08,-.025],
+  ['orders',-516.5,-441,-1.4,-.087],['browse',-513,-417,Math.PI,-.07],['kitchens',-508,-336,1.4,-.035],
+  ['workshop',721,270,Math.PI,-.05],['cargo',-227,754,-1.48],['harbour',-209,746,-1.43,-.045],
+  ['garden',351,721,-.55],['hotels',-792,-726,-.43],['lookout',940,923,Math.PI],
+  ['storefront',-664,55,2.36],['bank',-247,227,.3],['basement',720,-209,Math.PI,-.14,-2.3],
+  ['screen',-448,240,0,-.05,8],['rooftops',669,-131,1.63,-.52,83]
+]
 const cases={
+  side:{seconds:45,peers:1,phases:sideViews.map(s=>s[0]),survey:sideViews},
+  trip:{seconds:66,peers:1,phases:['ximen','industry','xinyi','airport']},
+  lane:{seconds:12,peers:1,phases:['dinner','stalls','exit']},
+  cabin:{seconds:9,peers:1,phases:['aisle','return']},
   gate:{seconds:40,peers:1,phases:apronViews.map(s=>s[0]),survey:apronViews},
   dusk:{seconds:56,peers:1,phases:survey.map(s=>s[0]),survey},
   tour:{seconds:56,peers:1,phases:survey.map(s=>s[0]),survey},
@@ -104,7 +116,7 @@ function client(cases,isBaseline){
     const n=Number(url.searchParams.get(key))
     return Number.isInteger(n)&&n>=min&&n<=max?n:defaultValue
   }
-  const duration=1000*number('seconds',seconds,8,60),expected=number('peers',peers,1,8)
+  const duration=1000*number('seconds',seconds,8,kind==='trip'?80:60),expected=number('peers',peers,1,8)
   const convoy=kind==='road'&&expected===4&&url.searchParams.get('convoy')==='1'
   const run=number('run',1,1,9999),id=crypto.randomUUID().slice(0,6)
   const rows=[],sockets=[],pings=[],held=new Set(),events={shots:0,jumps:0,deliveries:0,full:0,peers:1,maps:0,weaponFrames:0,callFrames:0,menuFrames:0}
@@ -186,7 +198,13 @@ function client(cases,isBaseline){
     }
     if(cases[kind].survey){
       const shot=cases[kind].survey[me.tour]
-      if(shot){view.yaw=shot[3];view.pitch=shot[4]??-.09;key('KeyW',kind!=='gate'&&shot[0]!=='river'&&elapsed%2600<600)}
+      if(shot){view.yaw=shot[3];view.pitch=shot[4]??-.09;key('KeyW',kind!=='gate'&&kind!=='side'&&shot[0]!=='river'&&elapsed%2600<600)}
+    }else if(kind==='trip'){
+      const car=state.vehicles.get(me.vehicle)
+      if(car)view.yaw=car.yaw
+    }else if(kind==='lane'||kind==='cabin'){
+      key('KeyW',kind==='lane'?elapsed<10800:elapsed<4260)
+      key('KeyS',kind==='cabin'&&elapsed>4540)
     }else if(kind==='quay'){
       key('KeyW',elapsed<800)
       key('KeyS',elapsed>2300&&elapsed<5090)
@@ -419,9 +437,32 @@ function instrument(dir,baseline,manual=false){
 
 // The four routes move an unoccupied public vehicle to a fixed starting
 // slot before the first snapshot. All subsequent motion is authoritative.
+function cityDrive(){
+  const points=[[16,-1],[192,-1],[192,192],[768,192],[768,-672],[604,-672]]
+  let i=1
+  return function input(v){
+    const [x,z]=points[i],dx=x-v.x,dz=z-v.z,len=Math.hypot(dx,dz)
+    if(len<8.5&&i<points.length-1)i++
+    const [u,w]=points[i-1],[a,b]=points[i]
+    const speed=Math.abs(v.speed)
+    const lead=Math.min(25,4+speed*.44)
+    const tx=u===a?u:Math.max(Math.min(a,u),Math.min(Math.max(a,u),v.x+Math.sign(a-u)*lead))
+    const tz=w===b?w:Math.max(Math.min(b,w),Math.min(Math.max(b,w),v.z+Math.sign(b-w)*lead))
+    const e=Math.atan2(tx-v.x,tz-v.z)-v.yaw
+    const error=Math.atan2(Math.sin(e),Math.cos(e))
+    const left=Math.hypot(a-v.x,b-v.z)
+    const target=Math.abs(error)>.46?8:Math.min(47,Math.sqrt(70+Math.max(0,left-11)*18))
+    const done=i===points.length-1&&left<6
+    return {yaw:v.yaw,x:-Math.max(-1,Math.min(1,error*2.2-v.spin*.39)),z:done?0:speed<target?1:speed>target+1?-1:0,sprint:target>30,brake:done}
+  }
+}
+
 function stage(kind,world,p,map){
+  if(kind==='lane'){Object.assign(p,{x:-516,z:-457,y:0,yaw:0});return true}
+  if(kind==='cabin'){Object.assign(p,{x:315,z:-693.5,y:4,yaw:-Math.PI/2});return true}
   if(kind==='quay'){Object.assign(p,{x:-106.6,z:100,y:0,yaw:-Math.PI/2});return true}
   const paths={
+    trip:['apex',16,-1,Math.PI/2],
     strip:['heli',252,-756,Math.PI/2],
     turn:['apex',485,-833,Math.PI/2],
     heli:['heli',300,-779,0],
@@ -539,7 +580,7 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|cabin)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
       if(cases[kind].survey){r.world.time=kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}
@@ -551,6 +592,8 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
           r.world.supplyTimers.set(point.id,{id:point.id,nextAt:r.world.time+8})
         }
       }
+      if(kind==='lane'){r.world.time=45;r.frame=45*30}
+      const go=kind==='trip'?cityDrive():null
       const run=r.bench={kind,cityTime,district:map.district,started:record.startMs,cpu:process.cpuUsage(),memory:[process.memoryUsage()],
         staged:stage(kind,r.world,p,map),peers:[record],ticks:[],physics:[]}
       runs.set(id,run)
@@ -569,6 +612,10 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
               if(heli){Object.assign(heli,{x,z,y:alt,yaw,grounded:false,speed:0,vy:0});this.board(p,heli,0,true)}
             }
           }
+        }
+        if(go){
+          const v=this.vehicles.find(car=>car.id===p.vehicle)
+          if(v)this.input(p.id,go(v))
         }
         const out=step.call(this,dt)
         run.physics.push(performance.now()-start)
