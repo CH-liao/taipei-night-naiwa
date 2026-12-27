@@ -1,5 +1,7 @@
 # 台北夜線｜奶蛙世界
 
+遊戲網址 : <https://taipei-night-naiwa.onrender.com/>
+
 [開啟遊戲](https://taipei-night-naiwa.onrender.com/) · [伺服器健康狀態](https://taipei-night-naiwa.onrender.com/healthz) · [Render 管理](https://dashboard.render.com/web/srv-dcnq0qui0phs73bvbi80) · [私人原始碼](https://github.com/CH-liao/taipei-night-naiwa)
 
 用桌面鍵鼠和支援 WebGL 2、WebSocket 的瀏覽器遊玩。原創縮尺地圖包含西門商店街、信義廣場、大稻埕、河濱高架、淡水河航道與南區機場。每間房最多 **8 名玩家**，開局有 **71 隻奶蛙、41 輛道路載具、3 架飛行器與 1 艘快艇**。只有連線玩家使用人類造型。
