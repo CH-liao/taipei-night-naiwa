@@ -4,7 +4,7 @@ import {once} from 'node:events'
 import {createServer} from 'node:http'
 import {setTimeout as delay} from 'node:timers/promises'
 import WebSocket from 'ws'
-import {multiplayer} from '../network.js'
+import {multiplayer,SnapshotPressure} from '../network.js'
 import {World} from '../sim.js'
 import {delta,groups,indexFrame,sendAt,stepSeconds,unpack,wireNumber} from '../public/sync.js'
 
@@ -69,8 +69,8 @@ async function until(ok){
   assert.ok(ok())
 }
 
-async function fixture(t,syncHz){
-  const server=createServer(),wss=multiplayer(server,null,{syncHz}),peers=[]
+async function fixture(t,syncHz,pressure){
+  const server=createServer(),wss=multiplayer(server,null,{syncHz,pressure}),peers=[]
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>{
@@ -156,6 +156,55 @@ for(const hz of [15,20,30])test('mixed '+hz+' Hz and classic peers see each even
   assert.equal(resumed.frames[0].ammo,7)
   assert.equal(resumed.seen.length,0)
   await until(()=>old.frames.at(-1).online.length===2)
+})
+
+test('single minor timer spikes do not cut cadence, repeated debt extends the quiet window',()=>{
+  const s=new SnapshotPressure()
+  assert.equal(s.observe(1000,60),false)
+  assert.equal(s.observe(1100,80),false)
+  assert.equal(s.observe(3700,97),false)
+  assert.equal(s.observe(6200,70),true)
+  assert.equal(s.until,21200)
+  assert.equal(s.observe(6250,73),true)
+  assert.equal(s.until,21250)
+  assert.equal(s.observe(11000,170),true)
+  assert.equal(s.until,26000)
+})
+
+test('a busy single world preserves every step and event on both clients and restores its cadence',async t=>{
+  const pressure=new SnapshotPressure()
+  let hold=false
+  pressure.observe=function(now){
+    if(!hold)return false
+    hold=false
+    return SnapshotPressure.prototype.observe.call(this,now,190)
+  }
+  const {connect,socket}=await fixture(t,undefined,pressure)
+  const a=await connect(2),b=await connect(2,a.code)
+  const w=socket(a).room.world,step=w.step.bind(w)
+  const conn=w.lag.connections.get(w.find(a.id))
+  let n=0
+  w.step=dt=>{step(dt);w.events.push({type:'marker',value:++n})}
+  await until(()=>a.seen.length>4)
+  hold=true
+  await until(()=>b.frames.at(-1).hz===15)
+  assert.equal(conn.interval,1/15)
+  const c=await connect(2,a.code)
+  assert.equal(c.syncHz,15)
+  await delay(14500)
+  assert.equal(conn.interval,1/15)
+  await until(()=>[a,b,c].every(p=>p.frames.at(-1).hz===30))
+  assert.ok(Date.now()>=pressure.until)
+  assert.equal(conn.interval,1/30)
+  for(const p of [a,b,c]){
+    assert.equal(p.full,1)
+    assert.deepEqual(p.seen,Array.from({length:p.seen.length},(_,i)=>p.seen[0]+i))
+    for(let i=1;i<p.frames.length;i++){
+      const {tick,steps}=p.frames[i]
+      assert.ok(steps===1||steps===2)
+      assert.equal(tick-p.frames[i-1].tick,steps)
+    }
+  }
 })
 
 test('fixed test rates remain fixed with two active rooms',async t=>{

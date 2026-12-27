@@ -4,7 +4,7 @@ import {contracts,bonusJob,modPrices,gap,streets,modes} from './contracts.js'
 import {mapBox,mapPoint,navigate} from './navigation.js'
 import {boundaryGuide} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
-import {weapons,repairCost,workshop,tach,entrySeat,supplies,carPrices,vehicleStats,craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
+import {weapons,conditionPercent,repairCost,workshop,tach,entrySeat,supplies,carPrices,vehicleStats,craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
 import {powerHit,damageText,killDetails} from './feedback.js'
 import {pvp} from './balance.js'
 import {startAudio,sound,volume} from './sfx.js'
@@ -569,7 +569,7 @@ export function hud(me,state,room){
   const extra=special?car.kind!=='boat'?'<small>　高度 '+Math.round(car.y)+' m</small>':'':
     car?'<br><small>'+tach(car)+' · '+(['關燈','近燈','遠燈'][car.beam??1])+(car.blink?['',' ◀',' ▶',' ◀▶'][car.blink]:'')+'</small>':''
   const throwing=!car&&isThrowable(me.weapon)
-  const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車況 '+Math.ceil(car.hp/specs[car.kind].hp*100)+'%'+extra:
+  const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車體 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+extra:
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
     weapons[me.weapon].name+(me.weapon>=2?'<br><b>'+mag.ammo+'</b> / '+mag.reserve:'')+(me.reload?'　裝填中':'')
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
@@ -610,7 +610,10 @@ export function hud(me,state,room){
   if(car&&!special&&!me.seat&&!me.exitConfirm){
     const price=repairCost(car)
     const parts=Object.entries(car.damage??{}).filter(([,d])=>d>.15).map(([k])=>({left:'左',right:'右',rear:'後',front:'前'}[k])).join('')
-    if(price)guidance+='　'+parts+(car.punctures?' 爆胎':'')+'受損 · '+(workshop(car)?'車行七五折':'停穩')+'按 B 維修 ＄'+price
+    if(price){
+      const faults=[parts&&parts+'側',car.broken&&'玻璃',car.punctures&&'輪胎',car.lightsBroken&&'車燈'].filter(Boolean)
+      guidance+='　'+(faults.join('、')||'車體')+'受損 · '+(workshop(car)?'車行七五折':'停穩')+'按 B 維修 ＄'+price
+    }
     if(car.service)guidance='已修復　收尾 '+car.service.toFixed(1)+' 秒'
     if(car.park)guidance+='　T 鬆開駐車'
     if(car.ignition===false)guidance+='　O 發動引擎'

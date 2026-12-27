@@ -119,6 +119,13 @@ export function tach(v){
   const rpm=Math.min(7900,800+Math.round((speed<1?0:(load/gear)*56+Math.max(0,v.accel||0)*.44))*100)
   return (v.speed<-.2?'R':speed<.2?'N':gear+' 檔')+' · '+rpm+' rpm'
 }
+export function conditionPercent(hp,capacity){
+  // Reserve the endpoints for a fresh or destroyed chassis. Even one point
+  // of lost integrity can already incur a repair charge.
+  if(hp<=0)return 0
+  if(hp>=capacity)return 100
+  return Math.max(1,Math.min(99,Math.round(hp*100/capacity)))
+}
 export function repairCost(v){
   const s=vehicleStats[v?.kind]
   if(!s||!v.hp)return 0
@@ -178,7 +185,7 @@ function reachable(p,target,from,to){
   return traceWall({x:p.x,y,z:p.z},{x:target.x-p.x,y:target.y+to-y,z:target.z-p.z})>=1
 }
 
-const rows=list=>list?.values?.()??list??[]
+const rows=list=>Array.isArray(list)?list:list?.values?.()??list??[]
 export const mobileBodies=(vehicles,craft)=>craft?[...rows(vehicles),...rows(craft)]:rows(vehicles)
 
 export function entrySeat(p,v,players,mode){
@@ -340,10 +347,14 @@ export function walkBody(a, dx, dz, actors, vehicles, craft, changes) {
   const x = a.x, z = a.z, r = bodyRadius(a)
   const height = a.role ? 1.55 : playerHeight(a)
   const ok = moveBody(a, dx, dz, r, height, changes)
+  const reach = r + Math.max(.34, FROG_RADIUS)
   for (const b of actors) {
-    if (a.id === b.id || !b.hp || b.vehicle || Math.abs(a.y - b.y) > 1.3) continue
+    // A previous contact can push us into another body in this same pass.
+    // Always read the live centre, and reject distant pairs before pose tests.
+    const ax = Math.abs(a.x - b.x)
+    if (ax >= reach || Math.abs(a.z - b.z) >= reach || a.id === b.id || !b.hp || b.vehicle || Math.abs(a.y - b.y) > 1.3) continue
     const gap = r + bodyRadius(b)
-    if (Math.abs(a.x - b.x) >= gap || Math.abs(a.z - b.z) >= gap) continue
+    if (ax >= gap || Math.abs(a.z - b.z) >= gap) continue
     const d = Math.hypot(a.x - b.x, a.z - b.z)
     if (d >= gap || d >= Math.hypot(x - b.x, z - b.z)) continue
     const yaw = Math.atan2(a.x - b.x, a.z - b.z)

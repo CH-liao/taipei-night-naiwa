@@ -5,10 +5,21 @@ import {command} from '../missions.js'
 import {accounts} from '../profiles.js'
 import {nearbyBays} from '../public/contracts.js'
 import {remap,resolveKey,bindings,handle,keyHint} from '../public/controls.js'
-import {nearestCar,entrySeat,tach,repairCost} from '../public/rules.js'
+import {nearestCar,entrySeat,tach,repairCost,conditionPercent,vehicleStats} from '../public/rules.js'
 import {deathNote} from '../public/feedback.js'
 import {person} from '../public/people.js'
 import {makeCar} from '../public/cars.js'
+
+test('minor dents no longer show full chassis integrity with a nonzero repair bill',()=>{
+  for(const [kind,spec] of Object.entries(vehicleStats)){
+    const hp=spec.hp
+    assert.equal(conditionPercent(hp,hp),100)
+    assert.equal(conditionPercent(hp-1,hp),99)
+    assert.equal(conditionPercent(.1,hp),1)
+    assert.equal(conditionPercent(0,hp),0)
+    assert.equal(repairCost({kind,hp:hp-1,x:0,z:0}),1)
+  }
+})
 
 test('movement and interaction remaps swap both key directions, retaining the emergency shortcuts',()=>{
   const keys={}

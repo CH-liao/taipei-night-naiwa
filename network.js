@@ -75,7 +75,22 @@ function broadcast(room,now){
   }
 }
 
-export function multiplayer(server,profiles,{syncHz}={}){
+// Count late timer callbacks, never the number of catch-up steps inside one
+// callback. This is server scheduling debt, independent of any client's ping.
+export class SnapshotPressure {
+  last=-Infinity
+  until=-Infinity
+  observe(now,lateMs){
+    if(lateMs<2000*stepSeconds)return false
+    const sustained=now-this.last<=2500
+    this.last=now
+    if(!sustained&&lateMs<5000*stepSeconds)return false
+    this.until=now+15000
+    return true
+  }
+}
+
+export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure()}={}){
   let rate=syncHz??broadcastHz,recoverAt=0
   if(![15,20,30].includes(rate))throw Error('Invalid snapshot rate')
   const wss=new WebSocketServer({server,path:'/play',maxPayload:2048})
@@ -86,15 +101,19 @@ export function multiplayer(server,profiles,{syncHz}={}){
     if(syncHz!==undefined)return
     let active=0,live
     for(const r of rooms.values())if(r.host){active++;live=r}
-    if(active>=2)recoverAt=0
-    else if(rate!==broadcastHz){
-      if(!recoverAt)recoverAt=now+5000
-      if(now<recoverAt)return
-      // Finish the last two-step packet before announcing a one-step rate.
-      if(live?.streams[1].previous&&live.streams[1].tick!==live.frame)return
+    if(!active){
+      pressure.last=pressure.until=-Infinity
       recoverAt=0
+    }else if(active>=2)recoverAt=0
+    else if(rate!==broadcastHz || now<pressure.until){
+      recoverAt=Math.max(pressure.until,recoverAt||now+5000)
+      if(now>=recoverAt){
+        // Finish the last two-step packet before announcing a one-step rate.
+        if(live.streams[1].previous&&live.streams[1].tick!==live.frame)return
+        recoverAt=0
+      }
     }
-    const target=active>=2?15:broadcastHz
+    const target=(active>=2||recoverAt)?15:broadcastHz
     if(target===rate)return
     rate=target
     for(const r of rooms.values()){
@@ -316,6 +335,7 @@ export function multiplayer(server,profiles,{syncHz}={}){
   let next=performance.now()
   const timer=setInterval(()=>{
     const now=performance.now()
+    if(syncHz===undefined && rooms.size && pressure.observe(Date.now(),now-next))updateRate(Date.now())
     next=Math.max(next,now-100)
     while(next<=now){tick();next+=1000*stepSeconds}
   },10)

@@ -35,6 +35,7 @@ function check(p,m) {
   if(m.online.length!==8)throw Error('Lost seat at '+m.tick)
   const changed=m.syncHz&&m.syncHz!==p.hz
   if(changed)p.hz=m.syncHz
+  if(p===peers[0]&&(!p.frames||changed))console.log(JSON.stringify({tick:m.tick,atMs:rounded(performance.now()-start),cadence:p.hz}))
   if(p.tick){
     let expected=p.tick+1
     while(!sendAt(expected,p.hz))expected++
