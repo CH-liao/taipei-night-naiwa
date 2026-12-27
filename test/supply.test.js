@@ -1,0 +1,234 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { World } from '../sim.js'
+import { accounts } from '../profiles.js'
+import { stepSupplies } from '../supply-system.js'
+import { supplyById, supplyPoints, supplyTypes, validSupplySite, closePoints } from '../public/supply-points.js'
+import { canReachSupply } from '../public/supply-access.js'
+import { stepSeconds as dt, delta, unpack, indexFrame } from '../public/sync.js'
+import { ammoCapacity, moveBody, useTarget, weapons } from '../public/rules.js'
+import { supportHeight } from '../public/locomotion.js'
+import { districts } from '../public/world-regions.js'
+import { supplyView } from '../public/supply-view.js'
+import * as T from 'three'
+
+function fixture(type) {
+  const w=new World(),p=w.add('one','甲')
+  const q=supplyPoints.find(q=>q.type===type&&q.y===0)
+  Object.assign(p,{x:q.x,y:q.y,z:q.z})
+  return {w,p,q}
+}
+const claims=w=>w.events.filter(e=>e.type==='supply')
+
+test('All supply sites have unique ids, a walkable floor, vehicle clearance and a spatial index entry',()=>{
+  assert.ok(supplyPoints.length>=1000)
+  assert.equal(supplyById.size,supplyPoints.length)
+  const w=new World()
+  for(const p of supplyPoints){
+    assert.ok(validSupplySite(p),p.id)
+    assert.ok(moveBody({...p},0,0,.34,1.83),p.id)
+    assert.ok(Math.abs(supportHeight(p)-p.y)<.01,p.id)
+    assert.ok(canReachSupply({...p,hp:100},p,w),p.id)
+    assert.ok(!w.items.some(i=>i.weapon&&Math.hypot(p.x-i.x,p.z-i.z)<1),p.id)
+    for(const s of [-1,1])assert.ok(closePoints(p.x+s*1.5,p.z).includes(p),p.id)
+  }
+  for(const {name} of districts)for(const field of ['hp','armor'])
+    assert.ok(supplyPoints.some(p=>p.region===name&&p.field===field),name+' '+field)
+  for(const tag of ['shop','lobby','hospital','roof','parking','park','bridge','industry','airport','port','mountain'])
+    assert.ok(supplyPoints.some(q=>q.tag===tag),tag)
+  assert.ok(!validSupplySite({x:-145,z:230,y:0}))
+  assert.ok(!validSupplySite({x:16,z:-13.65,y:0}))
+  assert.ok(!validSupplySite({x:20,z:-5.28,y:0}))
+  assert.ok(!validSupplySite({x:0,z:0,y:13}))
+})
+
+for(const [type,amount,seconds] of [
+  ['patch',25,8],['case',50,15],['aid',100,30],['plate',25,10],['vest',50,15],['suit',100,30],['helmet',50,20]
+])test(type+' · capped restoration, no consumption at full, exact respawn, no repeat while standing',()=>{
+  const {w,p,q}=fixture(type)
+  const key=q.field,cap=key==='helmet'?50:100
+  p[key]=cap
+  stepSupplies(w)
+  assert.equal(w.supplyTimers.size,0)
+  p[key]=key==='hp'?1:0
+  const initial=p[key]
+  stepSupplies(w)
+  assert.equal(p[key],Math.min(cap,initial+amount))
+  assert.equal(claims(w)[0].amount,p[key]-initial)
+  assert.equal(w.supplyTimers.get(q.id).nextAt,seconds)
+  p[key]=cap-10
+  w.time=seconds-dt
+  stepSupplies(w)
+  assert.ok(w.supplyTimers.has(q.id))
+  w.time+=dt
+  stepSupplies(w)
+  assert.ok(!w.supplyTimers.has(q.id))
+  assert.equal(p[key],cap-10)
+  p.x+=2.2
+  stepSupplies(w)
+  p.x-=2.2
+  stepSupplies(w)
+  assert.equal(p[key],cap)
+  assert.deepEqual(claims(w).map(e=>e.amount),[Math.min(cap-initial,amount),10])
+})
+
+test('No award through shop glass, a counter, a different floor, a vehicle, or invalid state',()=>{
+  const {w,p,q}=fixture('patch')
+  for(const [from,to] of [
+    [[16,0,-14.35],[16,0,-12.97]],
+    [[19.98,0,-15.2],[21.4,0,-15.2]],
+    [[-75,0,20],[-75,5.6,20]],
+    [[-448,8,0],[-448,0,0]]
+  ]){
+    const [x,y,z]=from
+    assert.equal(canReachSupply({hp:80,x,y,z},{x:to[0],y:to[1],z:to[2]},w),false)
+  }
+  p.hp=80
+  for(const change of [{vehicle:'x'},{swimming:true},{parachute:true},{waitingSpawn:true},
+    {respawn:1},{hp:0},{bail:1},{x:q.x+1.51},{y:q.y+.6},{airborne:true,y:q.y+1.4}]){
+    assert.equal(canReachSupply({...p,...change},q,w),false)
+  }
+  const car={x:q.x,y:q.y,z:q.z,kind:'sedan',yaw:0}
+  w.vehicles.push(car)
+  stepSupplies(w)
+  assert.equal(w.supplyTimers.size,0)
+  w.vehicles.pop()
+  stepSupplies(w)
+  assert.equal(p.hp,100)
+  assert.equal(claims(w)[0].amount,20)
+  w.vehicles.push(car)
+  w.time=q.seconds
+  stepSupplies(w)
+  assert.equal(w.supplyTimers.get(q.id).nextAt,q.seconds+1)
+  w.vehicles.pop()
+  w.time++
+  stepSupplies(w)
+  assert.equal(w.supplyTimers.size,0)
+})
+
+for(const [name,input] of Object.entries({walk:{x:1},sprint:{x:1,sprint:true},
+  crouch:{x:1,crouch:true},jump:{x:1,jump:true},strafe:{x:1,yaw:0},
+  reverse:{x:1,yaw:-Math.PI/2},aim:{x:1,aim:true},fire:{x:1,fire:true},reload:{x:1}})){
+  test('Walk over a medkit during '+name+' without cancelling the action',()=>{
+    const {w,p,q}=fixture('patch')
+    w.npcs=[];w.shops=[];w.vehicles=[]
+    Object.assign(p,{x:q.x-2,hp:80,weapon:2})
+    if(name==='reload'){p.inventory[2].ammo=2;w.act(p.id,'reload')}
+    w.input(p.id,input)
+    for(let i=0;i<15&&p.hp<100;i++)w.step(dt)
+    assert.equal(p.hp,100)
+    assert.equal(claims(w).length,1)
+    assert.equal(p.weapon,2)
+    assert.ok(p.speed>0)
+    if(name==='reload')assert.ok(p.reload>0)
+    if(name==='fire')assert.ok(p.inventory[2].ammo<12)
+    if(name==='jump')assert.ok(p.airborne)
+    if(name==='crouch')assert.ok(p.crouch)
+    if(name==='aim')assert.ok(p.aim)
+  })
+}
+
+test('Claims are authoritative and single-use across simultaneous entry, resume, death and repacking',()=>{
+  const {w,p,q}=fixture('case'),b=w.add('two','乙')
+  p.hp=80
+  Object.assign(b,{hp:80,x:q.x+.78,y:q.y,z:q.z})
+  w.act(p.id,'supply',{point:q.id,amount:300})
+  assert.equal(p.hp,80)
+  const state={},before=w.snapshot()
+  unpack({...before,full:true},state)
+  stepSupplies(w)
+  const first=w.snapshot()
+  const patch=delta(first,indexFrame(before),1,true)
+  unpack({...patch,steps:1},state)
+  assert.equal(p.hp+b.hp,180)
+  assert.equal(first.events.filter(e=>e.type==='supply').length,1)
+  assert.equal(state.players.get(p.id).hp,100)
+  assert.equal(state.players.get(b.id).hp,80)
+  assert.deepEqual([...state.supplyTimers.values()],first.supplyTimers)
+  assert.deepEqual(Object.keys(first.supplyTimers[0]),['id','nextAt'])
+  const saved=w.disconnect(p.id)
+  saved.hp=80
+  stepSupplies(w)
+  assert.ok(w.restore(saved))
+  w.disconnect(b.id)
+  w.time=q.seconds
+  stepSupplies(w)
+  assert.equal(saved.hp,80)
+  const after=w.snapshot()
+  const reset=delta(after,indexFrame(first),2,true)
+  unpack({...reset,steps:2},state)
+  assert.equal(state.supplyTimers.size,0)
+  assert.equal(claims(w).length,0)
+  assert.ok(!('lastSupply' in after.players[0]))
+  const other=fixture('case')
+  assert.equal(other.w.supplyTimers.size,0)
+})
+
+for(let weapon=2;weapon<weapons.length;weapon++)test(weapons[weapon].name+' · ammo is manual, uses actual reserve cap and never switches',()=>{
+  const {w,p,q}=fixture('ammo')
+  p.weapon=weapon
+  const slot=p.inventory[weapon],cap=ammoCapacity(weapons[weapon])-(weapons[weapon].throwable?1:0)
+  w.act(p.id,'use')
+  assert.equal(w.supplyTimers.size,0)
+  slot.reserve=cap-1
+  stepSupplies(w)
+  assert.equal(slot.reserve,cap-1)
+  const state=unpack({...w.snapshot(),full:true},{})
+  assert.equal(useTarget(state.players.get(p.id),state).item.id,q.id)
+  for(let i=0;i<3;i++)w.act(p.id,'use')
+  assert.equal(p.inventory[weapon].reserve,cap)
+  assert.equal(claims(w).length,1)
+  assert.equal(claims(w)[0].amount,1)
+  assert.equal(p.weapon,weapon)
+  assert.equal(w.supplyTimers.get(q.id).nextAt,15)
+  assert.equal(p.money,1_000_000)
+})
+
+test('Memory profile persists only actual armour/helmet and clears them on death, including a room change',async t=>{
+  const db=await accounts({file:':memory:'})
+  t.after(db.close)
+  const {w,p,q}=fixture('vest')
+  const load=async()=>{
+    const profile=await db.open('supplies-local')
+    profile.restore(p)
+    return profile
+  }
+  const owner=await load()
+  stepSupplies(w)
+  const h=supplyPoints.find(q=>q.type==='helmet')
+  Object.assign(p,{x:h.x,y:h.y,z:h.z})
+  stepSupplies(w)
+  await owner.save(p,true)
+  p.armor=p.helmet=0
+  const saved=await load()
+  assert.deepEqual([p.armor,p.helmet],[q.amount,50])
+  p.protect=0
+  w.hurt(p,999,null,0)
+  assert.equal(p.hp,0)
+  await saved.save(p,true)
+  const dead=await load()
+  assert.deepEqual([p.armor,p.helmet,p.money],[0,0,1_000_000])
+  await dead.release()
+})
+
+test('Every supply type shares one instanced buffer, with a frustum-culled ring and contact shadow',()=>{
+  const group=new T.Group(),view=supplyView(group,null),f=new T.Frustum()
+  const camera=new T.Vector3(0,0,0)
+  // Six inward-facing world planes. Three's default planes clip x < 0.
+  f.setFromProjectionMatrix(new T.Matrix4().makeOrthographic(-1100,1100,1100,-1100,-1100,1100))
+  view.update(0,camera,2000,f,new Map())
+  const n=Object.keys(supplyTypes).length
+  assert.equal(group.children.length,n+2)
+  assert.ok(group.children.every(m=>m.isInstancedMesh&&m.count>0))
+  assert.equal(group.children.slice(0,n).reduce((v,b)=>v+b.count,0),supplyPoints.length)
+  assert.equal(group.children[n].count,supplyPoints.length)
+  assert.equal(group.children[n+1].count,supplyPoints.length)
+  const q=supplyPoints[0]
+  view.update(1,camera,2000,f,new Map([[q.id,{id:q.id,nextAt:15}]]))
+  assert.equal(group.children[n].count,supplyPoints.length-1)
+  f.setFromProjectionMatrix(new T.Matrix4().makeOrthographic(-1100,-50,1100,-1100,-1100,1100))
+  view.update(2,camera,2000,f,new Map())
+  assert.equal(group.children[n].count,supplyPoints.filter(p=>p.x<=-50+.91).length)
+  view.update(2,new T.Vector3(1900,450,1900),178,f,new Map())
+  assert.ok(group.children.every(m=>!m.visible))
+})

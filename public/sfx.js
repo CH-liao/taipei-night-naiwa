@@ -4,7 +4,7 @@ import {cityTime} from './urban.js'
 let ctx,master,noise,engine,throttle,hum,airFilter,rainGain,lastOutdoor
 const bus={},levels=['combat','motors','outdoor','voices']
 const soundsOfCars=new Set(['horn','starter','stopMotor','service','rotor','skid','siren','touch','tyre','glass','pole','prop','crash','scrape','splash'])
-const soundsOfPeople=new Set(['ui','greet','thanks','panic','chat','relief','warn','step','land','jump','laugh'])
+const soundsOfPeople=new Set(['ui','supply','greet','thanks','panic','chat','relief','warn','step','land','jump','laugh'])
 export function volume(options){
   if(!ctx)return
   for(const key of levels)bus[key].gain.value=(options[key]??100)/100
@@ -97,6 +97,7 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     gain.connect(out);node.start(start);node.stop(start+d)
   }
   switch(type){
+    case 'supply':note(1860,0,.048,'noise',.18);note(460,910,.14,'sine',.2,.025);break
     case 'jam':note(2190,173,.4,'sawtooth',.09);note(7800,0,.29,'noise',.24);break
     case 'threat':note(1080,1290,.12,'sine',.34);note(1210,1460,.11,'sine',.27,.16);break
     case 'horn':{

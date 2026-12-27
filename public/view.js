@@ -1,3 +1,5 @@
+import {createSectors} from './world-sectors.js'
+import { supplyView } from './supply-view.js'
 import * as T from 'three'
 import {buildCity} from './city.js'
 import {buildRoadside} from './props.js'
@@ -112,7 +114,9 @@ export function createView(canvas,options){
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
   const roadFurniture=buildRoadside(scene)
   scene.add(world,menu)
+  const sectors=createSectors(world)
   const rubber=tracks(world,soft)
+  const supplyModels=supplyView(world,soft)
   const guide=previewGuide(),ordnance=throwEffects()
   world.add(guide.group,ordnance.group)
   let primed=null
@@ -128,6 +132,7 @@ export function createView(canvas,options){
     }
     // Submit the exact instance buffers and material variants used by the first shot.
     for(const m of [beams,brass,scar])yield m
+    yield* supplyModels.batches
     for(const m of [makeCar('sedan'),makeFrog('driver')]){
       cutaway(m,true)
       yield renderer.compileAsync(m,camera,scene)
@@ -425,6 +430,7 @@ export function createView(canvas,options){
     }
     menu.visible=!me;world.visible=!!me
     if(!me){
+      if(firstFrame)sectors.update(camera,null)
       if(!prepared&&firstFrame)warm()
       if(camera.fov!==55){camera.fov=55;camera.updateProjectionMatrix()}
       kick=punch=0;recoilAge=1
@@ -477,6 +483,7 @@ export function createView(canvas,options){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)
       }
+      sectors.update(camera,mount??cars.get(me.vehicle))
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       if(waypoint){
@@ -526,9 +533,11 @@ export function createView(canvas,options){
       const smooth=1-Math.exp(-19*dt)
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
       const combatLimit=combatDistance(me,pos,camera.position,options.quality,aim,mount)
+      supplyModels.update(t,camera.position,combatLimit,frustum,state.supplyTimers)
       for(const key of ['vehicles','craft','npcs','players','items','projectiles']){
         const group=key==='vehicles'?cars:key==='craft'?craft:key==='projectiles'?projectiles:track[key]?.(state[key],t,view)??state[key]
         for(const a of group.values()){
+          if(a.site)continue
           if(a.role&&heard.get(a.id)!==a.action){
             if(heard.has(a.id)&&reaction[a.action]){
               const d=hypot(a.x-camera.position.x,a.z-camera.position.z)
