@@ -311,21 +311,33 @@ for(const side of [-1,1]){
 }
 
 walls.push(...solids)
-// Static geometry. Each 12 m cell includes a 3 m margin for any vehicle corner.
+// Keep the compact grid for movement and pole queries. Chase cameras extend
+// beyond 7 m, especially on aircraft. Index their longer reach separately so
+// neither query has to merge cells, allocate or reorder the static walls.
 const cellSize = 12, margin = 7, stride = 1024
-const cell = (x, z) => Math.floor(x / cellSize) + stride * Math.floor(z / cellSize)
-const wallCells = new Map(), empty = []
-for (const b of walls) {
-  const x = b.w / 2 + margin, z = b.d / 2 + margin
-  for (let i = Math.floor((b.x - x) / cellSize); i <= (b.x + x) / cellSize; i++) {
-    for (let j = Math.floor((b.z - z) / cellSize); j <= (b.z + z) / cellSize; j++) {
-      const key = i + j * stride
-      if (!wallCells.has(key)) wallCells.set(key, [])
-      wallCells.get(key).push(b)
+const wideSize = 32, wideMargin = 24
+const cell = (x, z, size = cellSize) => Math.floor(x / size) + stride * Math.floor(z / size)
+function indexWalls(size, padding) {
+  const cells = new Map()
+  for (const b of walls) {
+    const x = b.w / 2 + padding, z = b.d / 2 + padding
+    for (let i = Math.floor((b.x - x) / size); i <= (b.x + x) / size; i++) {
+      for (let j = Math.floor((b.z - z) / size); j <= (b.z + z) / size; j++) {
+        const key = i + j * stride
+        if (!cells.has(key)) cells.set(key, [])
+        cells.get(key).push(b)
+      }
     }
   }
+  return cells
 }
-export const nearbyWalls = (x, z, r = 0) => r > margin ? walls : wallCells.get(cell(x, z)) ?? empty
+const wallCells = indexWalls(cellSize, margin), empty = []
+// Include tangencies on a cell seam despite rounding in the camera arm test.
+const wideWallCells = indexWalls(wideSize, wideMargin + 1e-7)
+export function nearbyWalls(x, z, r = 0) {
+  if (r > margin) return r > wideMargin ? walls : wideWallCells.get(cell(x, z, wideSize)) ?? empty
+  return wallCells.get(cell(x, z)) ?? empty
+}
 
 // Street-level poles can break away. Lamps attached to bridge railings stay fixed.
 export const poles = []

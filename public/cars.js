@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { steeringAngle } from './driving.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { vehicleStats, craftStats, seatPose, carShell, vehiclePose, vehiclePerformance, doorAngle } from './rules.js'
 import { parked, bridgeHeight, flyoverX } from './map.js'
@@ -418,7 +419,7 @@ export function makeCar(kind, variant=0) {
     rearSpin=(rearSpin+rotation*(1-(v.slip||0)*(v.braking||0)))%(PI*2)
     const shape=deformation.update(v.damage,v.lightsBroken)
     const turnRate=v.mod||shape!==model?vehiclePerformance(v.kind?v:{...v,kind}).turn:vehicleStats[kind].turn
-    const target=Number.isFinite(v.steer)?v.steer*turnRate*.285/(1+abs(speed)*.038):
+    const target=Number.isFinite(v.steer)?steeringAngle(kind,v.steer,speed,turnRate):
       abs(speed)<.5?0:T.MathUtils.clamp(Math.sin(turn)*1.8/(speed*Math.max(dt,.001)),-.45,.45)
     const spring=v.spring||0,pressure=v.punctures?v.pressure.reduce((a,b)=>a+b,0):0
     const light=v.ignition===false||v.sinking?0:v.beam??1

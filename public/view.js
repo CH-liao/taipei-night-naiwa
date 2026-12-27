@@ -494,6 +494,7 @@ export function createView(canvas,options){
       if(cars!==state.vehicles&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(cars,view.predictedCar)
       rubber(cars,t)
       const craft=track.craft(state.craft,t,view)
+      if(craft!==state.craft&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(craft,view.predictedCar)
       const mount=craft.get(me.vehicle)
       const pos=cameraAnchor(cars,me,view,craft)
       const projectiles=track.projectiles(state.projectiles,t,view)

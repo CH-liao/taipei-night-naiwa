@@ -2,11 +2,13 @@
 // databases, browser accounts or external services are used for recording.
 // node tools/world-bench.js <baseline directory> [--check]
 // 4031 = baseline, 4032 = new. Compare one foreground tab at a time.
+// --port=4051 --out=evidence/vehicle-feel/browser selects 4051 + 4052.
+// Expanded baselines also support vehicle routes. Older builds use city only.
 // ?case=city&peers=8&run=1 or ?case=jet (road, river, hill, call, cycle).
 // ?case=manual&guest=1 leaves the real lobby open for manual local tests.
 import {build} from 'esbuild'
 import {createServer} from 'node:http'
-import {readFileSync,mkdirSync,writeFileSync,appendFileSync} from 'node:fs'
+import {existsSync,readFileSync,mkdirSync,writeFileSync,appendFileSync} from 'node:fs'
 import {join,resolve,relative} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createHash} from 'node:crypto'
@@ -14,8 +16,19 @@ import {once} from 'node:events'
 
 const base=process.argv.slice(2).find(s=>!s.startsWith('--'))
 if(!base||resolve(base)===process.cwd())throw Error('Supply a separate checkout of the baseline as the first argument')
+const option=name=>process.argv.slice(2).find(s=>s.startsWith('--'+name+'='))?.slice(name.length+3)
+const firstPort=Number(option('port')??(process.env.ROUND_O?3068:4031))
+if(!Number.isInteger(firstPort)||firstPort<1024||firstPort>65534)throw Error('Invalid first loopback port')
+const outputDir=option('out')??(process.env.ROUND_O?'evidence/review-o/browser':'evidence/world-expansion/browser')
+if(!/^evidence(?:\/[a-z0-9_-]+)+$/i.test(outputDir))throw Error('Use --out=evidence/<folder> with forward slashes')
 const columns=['phase','ms','dt','frameCPUms','calls','triangles','geometries','textures',
   'players','x','y','z','speed','tick','syncHz','hp','heapBytes','cameraYaw','inVehicle','cityCPUms','pendingSectors','buildMs','inactiveSupplies']
+// Keep the original sample schema and summaries intact. Parallel rows share
+// the same index as samples.rows. Null indicates unavailable (not zero).
+const traceColumns=['callbackMs','callbackDeltaMs','rafLagMs','rafWaitMs','outsideFrameMs','predictMs','renderMs',
+  'visible','focused','timerCount','timerGapMs','snapshots','snapshotAgeMs','tickJump','gameDtMs',
+  'serverX','serverY','serverZ','predX','predY','predZ','drawX','drawY','drawZ','drawYaw',
+  'predictionVsSnapshotM','drawVsSnapshotM','drawVsPredictionM','drawStepM','drawYawStepRad','cameraStepM','drawResidualM','sectorTotalMs','sectorsAdded','sectorsRemoved']
 const cases={
   city:{seconds:20,peers:8,phases:['enter','join','sprint','jump','shoot','look','weapons','map','mixed']},
   call:{seconds:14,peers:8,phases:['enter','menu','cancel','summon','cooldown']},
@@ -70,6 +83,31 @@ function client(cases,isBaseline){
   const rows=[],sockets=[],pings=[],held=new Set(),events={shots:0,jumps:0,deliveries:0,full:0,peers:1,maps:0,weaponFrames:0,callFrames:0,menuFrames:0}
   let done=false,first,prev,start,joinAt,frameAt,firstFull,readyAt,sent=0,phase=0,previous=-1,air=false,background=document.hidden,requested=false
   let stage,viewSetup,firstRender
+  const trace={rows:[],lifecycle:[],tasks:[],supported:[],vehicleKind:null}
+  let callback,queued,submitted,renderAt,predictAt,predictMs,oldPose,oldTick,oldCamera
+  let pulses=0,beat=performance.now(),maxGap=0,snapshots=0
+  const ticker=setInterval(()=>{
+    const now=performance.now()
+    maxGap=Math.max(maxGap,now-beat);beat=now;pulses++
+  },50)
+  function lifecycle(e){
+    if(!done)trace.lifecycle.push([ms(performance.now()),e.type,!document.hidden,document.hasFocus()])
+  }
+  for(const type of ['focus','blur','pageshow','pagehide'])window.addEventListener(type,lifecycle)
+  for(const type of ['visibilitychange','freeze','resume'])document.addEventListener(type,lifecycle)
+  function collect(entries){
+    for(const entry of entries)trace.tasks.push([entry.entryType,ms(entry.startTime),ms(entry.duration),
+      ms(entry.blockingDuration),ms(entry.renderStart),ms(entry.styleAndLayoutStart)])
+  }
+  const observers=[]
+  for(const type of ['longtask','long-animation-frame']){
+    if(!globalThis.PerformanceObserver?.supportedEntryTypes?.includes(type))continue
+    try{
+      const observer=new PerformanceObserver(list=>collect(list.getEntries()))
+      observer.observe({type})
+      trace.supported.push(type);observers.push(observer)
+    }catch{} // unsupported telemetry must not prevent a run
+  }
   document.addEventListener('visibilitychange',()=>{background||=document.hidden})
   function key(code,on){
     if(on===held.has(code))return
@@ -139,12 +177,41 @@ function client(cases,isBaseline){
     }
   }
   const ms=n=>Number.isFinite(n)?Math.round(n*1000)/1000:null
+  const distance=(a,b)=>a&&b?ms(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)):null
+  const xyz=a=>[ms(a?.x),ms(a?.y),ms(a?.z)]
+  function sample(t,dt,body,step,stop){
+    const live=me.vehicle&&body!==me?body:null
+    if(live)trace.vehicleKind??=live.kind
+    const candidate=view.predictedCraft??view.predictedCar
+    const pred=live&&candidate?.id===live.id?candidate:null
+    const draw=live&&view.benchPose?.id===live.id?view.benchPose:null
+    const last=draw&&oldPose?.id===draw.id?oldPose:null
+    const yaw=last?draw.yaw-last.yaw:0
+    // Extrapolate the prior rendered segment for just one normal frame.
+    // A large pause belongs to the scheduling trace, never to this metric.
+    let residual=null
+    if(last?.vx!=null&&dt<=50)residual=distance(draw,{x:last.x+last.vx*dt,y:last.y+last.vy*dt,z:last.z+last.vz*dt})
+    trace.rows.push([ms(frameAt),ms(frameAt-callback),ms(frameAt-t),ms(frameAt-queued),ms(frameAt-submitted),
+      ms(predictMs),ms(stop-renderAt),+!document.hidden,+document.hasFocus(),pulses,ms(Math.max(maxGap,frameAt-beat)),
+      snapshots,ms(frameAt-view.received),ms(room.tick-oldTick),ms(step*1000),
+      ...xyz(live),...xyz(pred),...xyz(draw),ms(draw?.yaw),distance(pred,live),distance(draw,live),distance(draw,pred),
+      distance(draw,last),last?ms(Math.abs(Math.atan2(Math.sin(yaw),Math.cos(yaw)))):null,
+      distance(view.benchEye,oldCamera),residual,ms(view.benchSectorTotal),view.benchAdded??null,view.benchRemoved??null])
+    oldPose=draw?{id:draw.id,x:draw.x,y:draw.y,z:draw.z,yaw:draw.yaw}:null
+    if(last&&dt<=50)for(const axis of ['x','y','z'])oldPose['v'+axis]=(draw[axis]-last[axis])/dt
+    const eye=view.benchEye
+    if(eye)oldCamera={x:eye.x,y:eye.y,z:eye.z}
+    callback=frameAt;submitted=stop;oldTick=room.tick
+    pulses=maxGap=snapshots=0
+  }
   async function finish(){
     done=true
+    clearInterval(ticker)
+    for(const observer of observers){collect(observer.takeRecords());observer.disconnect()}
     const summary={kind,run,id,background,expected,events,width:canvas.width,height:canvas.height,quality:options.quality,dpr:devicePixelRatio,
       joinMs:ms(firstRender-joinAt),firstFullMs:ms(firstFull-joinAt),firstFrameMs:ms(first),
       createViewMs:ms(viewSetup),assetsReadyMs:ms(readyAt),cityBuildMs:ms(view.benchBuild),
-      scriptStartMs:ms(stage),pings,rows}
+      scriptStartMs:ms(stage),pings,rows,trace}
     const output=document.createElement('pre')
     output.style.cssText='position:fixed;inset:9%;z-index:2000;padding:20px;background:#0b1426;color:#edf6ff;white-space:pre-wrap;overflow:auto'
     output.textContent='正在寫入本機量測記錄…'
@@ -159,13 +226,14 @@ function client(cases,isBaseline){
     }
   }
   return {
-    init(){stage=performance.now();view.benchReady=()=>{readyAt=performance.now()};Object.assign(options,{recordSize:[1280,800],quality:'mid'})},
+    init(){lifecycle({type:'init'});stage=performance.now();view.benchReady=()=>{readyAt=performance.now()};Object.assign(options,{recordSize:[1280,800],quality:'mid'})},
     boot(){
       viewSetup=performance.now()-stage
       nick.value=kind+'-'+id;nick.oninput()
       requestAnimationFrame(()=>{joinAt=performance.now();$('create').click()})
     },
     receive(msg){
+      if(msg.type==='frame')snapshots++
       if(msg.type==='pong')pings.push(ms(performance.now()-msg.stamp))
       if(msg.full){firstFull??=performance.now();events.full++}
       for(const e of msg.events??[]){
@@ -174,12 +242,17 @@ function client(cases,isBaseline){
       }
     },
     before(t){frameAt=performance.now();controlsAt(t)},
-    after(t){
-      first??=performance.now()
+    queued(){queued=performance.now()},
+    predicting(){predictAt=performance.now()},
+    predicted(){predictMs=performance.now()-predictAt},
+    rendering(){renderAt=performance.now()},
+    after(t,step){
+      const stop=performance.now()
+      first??=stop
       const dt=t-prev
       prev=t
       if(done||!me)return
-      if(!start){start=t;firstRender=performance.now()}
+      if(!start){start=t;firstRender=stop;beat=frameAt;pulses=maxGap=0}
       if(me.airborne&&!air)events.jumps++
       air=me.airborne
       events.peers=Math.max(events.peers,state.players.size)
@@ -189,8 +262,9 @@ function client(cases,isBaseline){
       const dial=$('summonWheel')
       if(dial&&!dial.hidden)events.callFrames++
       const body=state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle)??me
-      if(dt>0)rows.push([phase,ms(t),ms(dt),ms(performance.now()-frameAt),view.benchCalls,view.benchTriangles,view.benchGeoms,view.benchTextures,
+      if(dt>0)rows.push([phase,ms(t),ms(dt),ms(stop-frameAt),view.benchCalls,view.benchTriangles,view.benchGeoms,view.benchTextures,
         state.players.size,me.x,me.y,me.z,Math.abs(body.speed||0),room.tick,room.syncHz||15,me.hp,performance.memory?.usedJSHeapSize||0,ms(view.yaw),+!!me.vehicle,ms(view.benchCity),view.benchPending??-1,ms(view.benchSectors??0),state.supplyTimers?.size??-1])
+      if(dt>0)sample(t,dt,body,step,stop)
       if(t-start>=duration)finish()
     }
   }
@@ -200,7 +274,7 @@ function instrument(dir,baseline,manual=false){
   return {name:'measure',setup(b){
     b.onLoad({filter:/\.js$/},({path})=>{
       const file=relative(dir,path).replaceAll('\\','/')
-      if(!['public/hud.js','public/game.js','public/view.js'].includes(file))return
+      if(!['public/hud.js','public/game.js','public/view.js','public/world-sectors.js'].includes(file))return
       let code=readFileSync(path,'utf8')
       function hook(find,replace){
         if(code.split(find).length!==2)throw Error(file+' missing hook '+find)
@@ -216,12 +290,24 @@ function instrument(dir,baseline,manual=false){
         hook('const msg=JSON.parse(data)','const msg=JSON.parse(data);benchmark.receive(msg)')
         hook('let last=performance.now()','const benchmark=('+client.toString()+')('+JSON.stringify(cases)+','+baseline+')\nlet last=performance.now()')
         hook('function frame(ms){','function frame(ms){benchmark.before(ms)')
-        hook('scene.render(ms/1000,dt,state,me,view)','scene.render(ms/1000,dt,state,me,view);benchmark.after(ms)')
+        hook('if(me)predict(dt,ms)','if(me){benchmark.predicting();predict(dt,ms);benchmark.predicted()}')
+        hook('requestAnimationFrame(frame)','benchmark.queued();requestAnimationFrame(frame)')
+        hook('scene.render(ms/1000,dt,state,me,view)','benchmark.rendering();scene.render(ms/1000,dt,state,me,view);benchmark.after(ms,dt)')
         hook('scene=createView(canvas,options)','benchmark.init();scene=createView(canvas,options);benchmark.boot()')
+      }
+      if(file==='public/world-sectors.js'&&!manual){
+        hook('parent.remove(s.mesh)','stats.removed++;parent.remove(s.mesh)')
+        hook('parent.add(s.mesh)','stats.added++;parent.add(s.mesh)')
       }
       if(file==='public/view.js'&&!manual){
         hook('const animateCity=buildCity(scene,renderer),','const qaBegin=performance.now(),animateCity=buildCity(scene,renderer),qaBuild=performance.now()-qaBegin,')
         hook('animateCity(t,camera,me?', 'const qaPaint=performance.now();animateCity(t,camera,me?')
+        hook('const rig=follow(pos,me,view,cars,dt,craft)',
+          'const rig=follow(pos,me,view,cars,dt,craft);view.benchPose=craft.get(me.vehicle)??cars.get(me.vehicle);view.benchEye=camera.position')
+        if(code.includes('sectors.update(camera,mount??cars.get(me.vehicle),view.tick)')){
+          hook('sectors.update(camera,mount??cars.get(me.vehicle),view.tick)',
+            'const qaSectorStart=performance.now();sectors.added=sectors.removed=0;sectors.update(camera,mount??cars.get(me.vehicle),view.tick);view.benchSectorTotal=performance.now()-qaSectorStart;view.benchAdded=sectors.added;view.benchRemoved=sectors.removed')
+        }
         const sectors=code.includes('createSectors(')?'view.benchPending=sectors.pending;view.benchSectors=sectors.buildMs;':''
         hook('renderer.render(scene,camera)','view.benchCity=performance.now()-qaPaint;view.benchBuild=qaBuild;'+sectors+'renderer.render(scene,camera)')
         // Capture after the last pass, including the mirror and first-person
@@ -289,7 +375,7 @@ function stageGuest(world,p,map){
   if(drive)stage(drive,world,p,map)
   if(world.observingGuests)return
   world.observingGuests=true
-  const folder=process.env.ROUND_O?'evidence/review-o/browser':'evidence/world-expansion/browser'
+  const folder=outputDir
   mkdirSync(folder,{recursive:true})
   const log=join(folder,'guest-'+Date.now()+'.jsonl')
   const step=world.step
@@ -382,6 +468,37 @@ function backlog(rows){
   return {completedMs:stats(backlog),unfinishedSince:enter??null}
 }
 
+function diagnostics(rows,trace){
+  if(!trace)return null
+  const frames=trace.rows
+  if(!Array.isArray(frames)||frames.length!==rows.length||!Array.isArray(trace.tasks)||
+    trace.tasks.length>4000||!Array.isArray(trace.supported)||
+    trace.tasks.some(a=>!Array.isArray(a)||!Number.isFinite(a[1])||!Number.isFinite(a[2]))||
+    frames.some(r=>!Array.isArray(r)||r.length!==traceColumns.length||!r.every(n=>n===null||Number.isFinite(n))))throw Error('Invalid frame trace')
+  const field=(i,k)=>frames[i][traceColumns.indexOf(k)]
+  const summary=Object.fromEntries(traceColumns.filter(k=>/Ms$|M$|Rad$|tickJump/.test(k)&&k!=='callbackMs')
+    .map(k=>[k,stats(frames.map((r,i)=>field(i,k)).filter(Number.isFinite))]))
+  const gaps=[]
+  for(let i=1;i<rows.length;i++){
+    if(rows[i][2]<50&&field(i,'callbackDeltaMs')<50)continue
+    // The frame that *preceded* the gap may have blocked the next callback.
+    const from=field(i-1,'callbackMs'),to=field(i,'callbackMs')
+    const tasks=trace.tasks.filter(([,t,d])=>t<to&&t+d>from)
+    const overlap=type=>!trace.supported.includes(type)?null:digits(tasks.reduce((n,[k,t,d])=>
+      n+(k===type?Math.min(to,t+d)-Math.max(from,t):0),0))
+    gaps.push({row:i,rafMs:rows[i][2],callbackDeltaMs:field(i,'callbackDeltaMs'),rafWaitMs:field(i,'rafWaitMs'),
+      previousFrameMs:rows[i-1][3],currentFrameMs:rows[i][3],outsideFrameMs:field(i,'outsideFrameMs'),
+      previousBuildMs:rows[i-1][21],currentBuildMs:rows[i][21],pending:rows[i][20],
+      timerCount:field(i,'timerCount'),timerGapMs:field(i,'timerGapMs'),snapshots:field(i,'snapshots'),
+      longTaskMs:overlap('longtask'),longAnimationFrameMs:overlap('long-animation-frame'),
+      visible:!!field(i,'visible'),focused:!!field(i,'focused'),drawStepM:field(i,'drawStepM')})
+  }
+  return {columns:traceColumns,summary,gaps,unfocusedFrames:frames.filter((r,i)=>!field(i,'focused')).length,
+    hiddenFrames:frames.filter((r,i)=>!field(i,'visible')).length,
+    taskColumns:['type','startMs','durationMs','blockingMs','renderStartMs','styleAndLayoutStartMs'],
+    lifecycleColumns:['ms','event','visible','focused']}
+}
+
 function save(body,runs,label,hash){
   const data=JSON.parse(body)
   const {kind,rows,run,id,events,expected}=data
@@ -407,13 +524,17 @@ function save(body,runs,label,hash){
   }
   const report={label,hash,recorded:new Date(),ready,all,phaseStats,transitions,server,pingMs:stats(data.pings),
     gpuUtilization:null,clientCpuUtilization:null,pendingSectorIntervals:backlog(rows),
-    notes:['Foreground guest with programmatic browser input and loopback WebSocket peers. No human or remote players.',
+    notes:['Guest with programmatic browser input and loopback WebSocket peers. No human or remote players.',
+      'samples.trace.rows and samples.rows align by index. RAF dt is timestamp spacing. callbackDelta uses actual callback entry. rafLag = entry minus RAF timestamp. rafWait includes normal vsync wait after requesting the next callback.',
+      'Outside-frame time includes all work since previous render submission. Timer gaps use a 50 ms heartbeat. Check focus, visibility, snapshot arrivals and long tasks together. No metric alone attributes a stall.',
+      'Task lists depend on observer support and delivery before the final frame. Gap overlaps refer to consecutive callback entries. Long tasks and long animation frames overlap; do not add them.',
+      'Draw pose is the local vehicle transform supplied to rendering. Prediction vs latest snapshot includes normal transport delay. drawResidualM is a constant-velocity residual over two adjacent frame intervals at most 50 ms each. Null means unavailable.',
       '1% and 0.1% lows use 1000 / mean of the slowest ceil(n*q) frame intervals. CPU frame time spans JS update to render submission, not GPU completion.',
       'Server process figures include the two idle loopback listeners. Bytes count game WebSocket payloads, excluding headers and control frames.',
       'Queue intervals count continuous non-empty preload backlogs. A single sector completed in its first frame may never enter the backlog.',
       'Script, assets and first frame times are relative to navigation. Join times are relative to simulated join click. Browser JS heap is an estimate where exposed.'],
-    columns,samples:data}
-  const dir=process.env.ROUND_O?'evidence/review-o/browser':'evidence/world-expansion/browser'
+    diagnostics:diagnostics(rows,data.trace),columns,samples:data}
+  const dir=outputDir
   mkdirSync(dir,{recursive:true})
   const file=[label,kind,run,id].join('-')+'.json'
   writeFileSync(join(dir,file),JSON.stringify(report)+'\n',{flag:'wx'})
@@ -430,13 +551,14 @@ function save(body,runs,label,hash){
 
 async function serve(dir,baseline){
   const local=file=>pathToFileURL(join(dir,file)).href
-  const label=baseline?'before':'after',port=process.env.ROUND_O?(baseline?3068:3069):(baseline?4031:4032),host='127.0.0.1:'+port
+  const label=baseline?'before':'after',port=firstPort+(baseline?0:1),host='127.0.0.1:'+port
+  const legacy=baseline&&!existsSync(join(dir,'public/world-regions.js'))
   const {multiplayer}=await import(local('network.js'))
   const map=await import(local('public/map.js'))
   const {cityTime}=await import(local('public/urban.js'))
-  const {supplyPoints}=baseline?{}:await import(local('public/supply-points.js'))
+  const {supplyPoints}=legacy?{}:await import(local('public/supply-points.js'))
   const bundle=manual=>build({absWorkingDir:dir,entryPoints:['public/game.js'],bundle:true,write:false,format:'esm',
-    minify:true,platform:'browser',plugins:[instrument(dir,baseline,manual)]})
+    minify:true,platform:'browser',plugins:[instrument(dir,legacy,manual)]})
   const output=await bundle(false)
   const pages={'/':readFileSync(join(dir,'public/index.html')),'/style.css':readFileSync(join(dir,'public/style.css')),
     '/game.js':output.outputFiles[0].contents,'/healthz':'{"ok":true}'}
@@ -455,7 +577,7 @@ async function serve(dir,baseline){
     if(req.method==='POST'&&req.headers.origin==='http://'+host&&route==='/bench'){
       res.setHeader('Content-Type','text/plain; charset=utf-8')
       let data=''
-      req.on('data',part=>{data+=part;if(data.length>4e6)req.destroy()})
+      req.on('data',part=>{data+=part;if(data.length>12e6)req.destroy()})
       req.on('end',()=>{
         try{res.end(save(data,runs,label,hash))}
         catch{res.writeHead(400);res.end('量測檔案寫入失敗，請確認資料格式和訪客房間。')}
@@ -468,7 +590,7 @@ async function serve(dir,baseline){
     const manual=route==='/'&&new URL(req.url,'http://'+host).searchParams.get('case')==='manual'
     res.end(manual?manualPage:pages[route])
   })
-  observe(multiplayer(server),host,runs,map,baseline,supplyPoints,cityTime)
+  observe(multiplayer(server),host,runs,map,legacy,supplyPoints,cityTime)
   server.listen(port,'127.0.0.1')
   await once(server,'listening')
   console.log(label,'http://'+host+'/?case=city&run=1')
