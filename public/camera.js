@@ -1,6 +1,8 @@
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3} from 'three'
-import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceScene} from './rules.js'
+import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceScene,vehicleStats} from './rules.js'
+import {blockedByWall} from './driving.js'
+import {motorBounds} from './roadside.js'
 import {walls,ground} from './map.js'
 
 const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad']
@@ -48,7 +50,7 @@ export function followCamera(camera){
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
   const boarding=new Vector3()
-  let mode,from,to,elapsed,range,ride,wasAlive,wasRear,hidden
+  let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden
   return (pos,me,view,cars,dt,craft)=>{
     if(!me){mode=null;return}
     const {pitch,aim,settings}=view
@@ -89,6 +91,11 @@ export function followCamera(camera){
       }
       if(seated){
         if(ride!==me.vehicle)boarding.copy(pivot).sub(origin)
+        else if(seat!==me.seat){
+          // The near-wall arm scales all offsets. Preserve the old seat's
+          // apparent position before the blend, with a bounded correction.
+          boarding.copy(pivot).sub(origin).multiplyScalar(1/max(.4,range))
+        }
         pivot.copy(origin).add(boarding.multiplyScalar(Math.exp(-dt*18)))
       }else{
         const y=pivot.y
@@ -97,6 +104,7 @@ export function followCamera(camera){
       }
     }
     ride=me.vehicle
+    seat=me.seat
     const [back,side,lift]=mode
     dir.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
     arm.set(-cos(yaw)*side,lift,sin(yaw)*side).addScaledVector(dir,-back)
@@ -148,32 +156,36 @@ export function sight(camera,rig,me,state){
 }
 
 // The car, its occupants and the chase camera must all see the same transform.
-// Play one packet behind the simulation, not behind the irregular arrival times.
+// Play one negotiated interval behind the server clock. Never use a
+// packet's arrival time as the duration of the movement it contains.
+const movementFields=['speed','pitch','steer','braking','look']
 export function poseTrack(){
   const history=[],displayed=new Map()
-  let offset=0
-  return (objects,t,{received,tick}={})=>{
+  let offset=0,playhead,prior
+  return (objects,t,{received,tick,syncHz}={})=>{
     if(!Number.isFinite(received)){
       history.length=0
       displayed.clear()
       return objects // local replay already supplies a new pose each frame
     }
+    const delay=syncHz===20||syncHz===30?1/syncHz:interval
     const last=history.at(-1)
     const arrival=received/1000
     if(!last||received!==last.received||tick!==last.tick){
-      const time=Number.isFinite(tick)?tick*stepSeconds:(last?.time??-interval)+interval
+      const time=Number.isFinite(tick)?tick*stepSeconds:(last?.time??-delay)+delay
       const error=arrival-time-offset
-      if(!last||time<=last.time||time-last.time>.25||Math.abs(error)>.25){
+      if(!last||time<=last.time||time-last.time>.5||Math.abs(error)>.5){
         history.length=0
         offset=arrival-time
+        playhead=undefined
         // Seed the first few frames when joining traffic already in motion.
         const start=new Map()
         for(const [id,v] of objects){
-          const travel=last||v.action?0:(v.speed||0)*interval
+          const travel=last||v.action?0:(v.speed||0)*delay
           const yaw=v.yaw??0
           start.set(id,{...v,yaw,x:v.x-sin(yaw)*travel,z:v.z-cos(yaw)*travel})
         }
-        history.push({time:time-interval,poses:start})
+        history.push({time:time-delay,poses:start})
       }else offset+=max(-.002,min(.002,error*.06))
       // unpack() mutates existing objects in place.
       const poses=new Map()
@@ -182,20 +194,33 @@ export function poseTrack(){
         const {x,y,z,yaw=0,kind,vehicle,roll,speed,airborne,vy,pitch}=v
         const pose={x,y,z,yaw,kind,vehicle,roll,speed,airborne,vy,pitch}
         if(v.seats)for(const field of dynamics)pose[field]=v[field]??0
+        else if(v.action){
+          pose.action=v.action;pose.age=v.age;pose.gaitPhase=v.gaitPhase
+          pose.steer=v.steer;pose.braking=v.braking;pose.look=v.look
+        }
         poses.set(id,pose)
         displayed.set(id,{...v})
       }
       history.push({time,poses,received,tick})
-      if(history.length>3)history.shift()
+      if(history.length>10)history.shift()
     }
-    const sample=t-offset-interval
-    const i=history.length===3&&sample<history[1].time?0:history.length-2
+    const dt=max(0,t-(prior??t))
+    prior=t
+    // Slow the playback clock during a late packet, then recover gradually.
+    // A fixed cap on extrapolation still freezes traffic on a lost link.
+    const newest=history.at(-1).time
+    const target=min(t-offset-delay,newest+stepSeconds)
+    if(playhead===undefined||t<arrival-.3)playhead=target
+    else playhead+=max(0,min(target-playhead,dt*1.4))
+    const sample=max(playhead,history[0].time)
+    let i=history.length-2
+    while(i>0&&sample<history[i].time)i--
     const from=history[i],to=history[i+1],span=to.time-from.time
-    // Bridge up to half a packet of jitter. Do not keep driving on a lost link.
-    const phase=max(0,min(sample-from.time,span+interval/2))/span
+    const phase=max(0,min(sample-from.time,span+stepSeconds))/span
     for(const [id,v] of objects){
       const a=from.poses.get(id),b=to.poses.get(id)
-      if(!a||!b||a.kind!==v.kind||a.vehicle!==v.vehicle||!v.hp&&v.action||a.roll||v.roll||hypot(a.x-b.x,a.y-b.y,a.z-b.z)>1+(v.seats?60:45)*span){
+      if(!a||!b||a.kind!==v.kind||b.kind!==v.kind||a.vehicle!==v.vehicle||b.vehicle!==v.vehicle||
+        !v.hp&&v.action||a.roll||b.roll||v.roll||hypot(a.x-b.x,a.y-b.y,a.z-b.z)>1+(v.seats?60:45)*span){
         continue
       }
       const k=b.speed?phase:min(1,phase)
@@ -205,10 +230,25 @@ export function poseTrack(){
       p.y=a.y+(b.y-a.y)*k
       p.z=a.z+(b.z-a.z)*k
       p.yaw=a.yaw+atan2(sin(turn),cos(turn))*k
+      // A short extrapolation can still take the nose through a wall
+      // just before the server reports the stop. Hold the last clear pose.
+      if(k>1&&v.seats&&vehicleStats[v.kind]&&blockedByWall(p,vehicleStats[v.kind],null,motorBounds)){
+        p.x=b.x;p.y=b.y;p.z=b.z;p.yaw=b.yaw
+      }
       if(v.kind==='bolt')p.pitch=a.pitch+(b.pitch-a.pitch)*k
       if(v.seats)for(const field of dynamics){
         const start=a[field]??0
         p[field]=start+(b[field]-start)*min(k,1)
+      }
+      if(v.action&&a.action===v.action&&b.action===v.action){
+        const u=min(k,1)
+        for(const key of movementFields)if(Number.isFinite(a[key])&&Number.isFinite(b[key]))
+          p[key]=a[key]+(b[key]-a[key])*u
+        if(Number.isFinite(a.gaitPhase)&&Number.isFinite(b.gaitPhase)){
+          const d=b.gaitPhase-a.gaitPhase
+          p.gaitPhase=(1+a.gaitPhase+(d-Math.round(d))*k)%1
+        }
+        if(a.age<=b.age)p.sampleAge=a.age+(b.age-a.age)*k
       }
       // Keep the jump pose until the displayed feet reach the landing, even during a shot.
       if(a.airborne||b.airborne){

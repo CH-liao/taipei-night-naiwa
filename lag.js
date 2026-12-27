@@ -4,7 +4,6 @@ import { stepSeconds, ticksPerPacket } from './public/sync.js'
 
 const packet = stepSeconds * ticksPerPacket
 export const maxRewind = .25
-const maxFrames = Math.ceil(maxRewind / packet) + 2
 
 // A browser automatically echoes a WS control ping. Never use timestamps or
 // target IDs from gameplay messages. A reply can satisfy one challenge only.
@@ -30,20 +29,20 @@ export class LatencyProbe {
 
 // The client renders other bodies one packet behind delivery. A shot takes
 // another trip to the server and on average half a step to be processed.
-export function rewindSeconds(rtt) {
+export function rewindSeconds(rtt, interval=packet) {
   if (!Number.isFinite(rtt) || rtt < 0) return 0
-  return Math.min(maxRewind, rtt + packet + stepSeconds/2)
+  return Math.min(maxRewind, rtt + interval + stepSeconds/2)
 }
 
 const wrap = x => Math.atan2(Math.sin(x), Math.cos(x))
 const bodyFields = ['pitch','vy','speed','steer','braking','age','hit','look']
 const carFields = ['pitch','bank','speed','accel','spin','pitchRoad','rollRoad','door0','door1']
-function between(a, b, k) {
+function between(a, b, k, span) {
   const near = k < .5 ? a : b
   // Never invent a body crossing a teleport, a seat change, or a new life.
   if (!a || !b || !a.hp || !b.hp || a.vehicle !== b.vehicle || a.kind !== b.kind ||
       a.seat !== b.seat || a.roll || b.roll ||
-      Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z) > 1+(a.seats||a.vehicle?80:30)*packet) return near
+      Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z) > 1+(a.seats||a.vehicle?80:30)*span) return near
   const pose = { ...near, x:a.x+(b.x-a.x)*k, y:a.y+(b.y-a.y)*k, z:a.z+(b.z-a.z)*k,
     yaw:a.yaw+wrap(b.yaw-a.yaw)*k }
   for (const name of a.seats ? carFields : bodyFields) {
@@ -67,33 +66,39 @@ function between(a, b, k) {
 export class ShotHistory {
   frames = []
   connections = new WeakMap()
-  join(p, probe, time) {
-    this.connections.set(p,{probe,time})
+  join(p, probe, time, hz=15) {
+    this.connections.set(p,{probe,time,interval:1/hz})
+  }
+  setRate(p,hz) {
+    const connection=this.connections.get(p)
+    if(connection)connection.interval=1/hz
   }
   record(time, {players,npcs,vehicles,craft,poles}) {
     const bodies = new Map()
     for (const group of [players,npcs,vehicles,craft]) for (const a of group) bodies.set(a.id,a)
     this.frames.push({time,bodies,poles:new Map(poles.map(p=>[p.id,p]))})
-    if (this.frames.length>maxFrames) this.frames.shift()
+    // Mixed clients can produce either one- or two-tick gaps. Bound history
+    // by elapsed simulation time, with one earlier pose for interpolation.
+    while (this.frames.length>2 && this.frames[1].time<time-maxRewind) this.frames.shift()
   }
   prepare(world, shooter) {
     const connection = this.connections.get(shooter)
-    const delay = rewindSeconds(connection?.probe.rtt)
+    const delay = rewindSeconds(connection?.probe.rtt,connection?.interval)
     if (!delay || !shooter.hp || shooter.vehicle) return
     const time = world.time-delay
     if (time<connection.time) return
-    const i = this.frames.findIndex(frame=>frame.time>=time)
+    const i = this.frames.findIndex(frame=>frame.time+1e-8>=time)
     if (i<=0) return
     const a=this.frames[i-1], b=this.frames[i]
     if (b.time-a.time>packet*1.5) return
-    const k=(time-a.time)/(b.time-a.time)
+    const k=Math.min(1,(time-a.time)/(b.time-a.time))
     const near=k<.5?a:b
     const actors=[],vehicles=[],craft=[],live=new Map()
     for (const group of [world.actors,world.vehicles,world.craft]) {
       const rows = group===world.actors ? actors : group===world.vehicles ? vehicles : craft
       for (const current of group) {
         if (current===shooter || this.connections.get(current)?.time>time) continue
-        const pose=between(a.bodies.get(current.id),b.bodies.get(current.id),k)
+        const pose=between(a.bodies.get(current.id),b.bodies.get(current.id),k,b.time-a.time)
         if (!pose) continue
         rows.push(pose)
         live.set(current.id,current)

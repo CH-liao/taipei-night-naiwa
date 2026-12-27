@@ -2,7 +2,7 @@ import { WebSocketServer, WebSocket } from 'ws'
 import { randomBytes,randomInt } from 'node:crypto'
 import { World } from './sim.js'
 import { command,runJobs } from './missions.js'
-import { groups,delta,stepSeconds,ticksPerPacket } from './public/sync.js'
+import { broadcastHz,delta,indexFrame,sendAt,stepSeconds,wireNumber } from './public/sync.js'
 import { LatencyProbe, ShotHistory } from './lag.js'
 
 const id=()=>randomBytes(16).toString('hex')
@@ -11,9 +11,98 @@ const send=(socket,packet)=>socket.send(JSON.stringify(packet))
 const reject=(ws,message)=>{send(ws,{type:'error',message});ws.close(1008)}
 const cleanName=s=>typeof s==='string'?Array.from(s.replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim()).slice(0,12).join(''):''
 
-export function multiplayer(server,profiles){
+// Each active protocol shares one encoding across all its sockets. Legacy
+// clients retain their 15 Hz cadence, even when joining an upgraded room.
+const textFrame={binary:false}
+const encodeFrame=packet=>Buffer.from(JSON.stringify(packet,wireNumber))
+function stream(hz,packed){
+  return {hz,packed,clients:new Set(),events:[],previous:null,tick:0}
+}
+
+function sameLobby(a,b){
+  return a&&a.host===b.host&&a.locked===b.locked&&a.online.length===b.online.length&&
+    a.online.every((id,i)=>id===b.online[i])
+}
+
+function broadcast(room,now){
+  const tick=room.frame
+  if(!room.streams.some(s=>s.clients.size&&sendAt(tick,s.hz)))return
+  const state=room.world.snapshot()
+  // Preserve mutable slots even if different streams hold different baselines.
+  for(const p of state.players){
+    p.inventory=p.inventory.map(slot=>slot&&{...slot})
+    if(p.garage)p.garage=[...p.garage]
+  }
+  for(const fleet of [state.vehicles,state.craft])for(const v of fleet){
+    v.seats=[...v.seats]
+    if(v.pressure)v.pressure=[...v.pressure]
+  }
+  room.world.lag.record(room.world.time,state)
+  const current=indexFrame(state)
+  const lobby={host:room.host,locked:!!room.locked,online:[]}
+  for(const m of room.members.values())if(m.ws)lobby.online.push(m.id)
+  for(const s of room.streams){
+    if(!s.clients.size)continue
+    if(!sendAt(tick,s.hz)){
+      // snapshot() drains events once. Keep them for this slower stream only.
+      s.events.push(...state.events)
+      continue
+    }
+    const steps=s.previous?tick-s.tick:1
+    const events=s.events.length?s.events.concat(state.events):state.events
+    s.events.length=0
+    const meta={type:'frame',now,tick,events}
+    if(!s.packed||!s.previous||!sameLobby(s.lobby,lobby))Object.assign(meta,lobby)
+    if(s.packed){
+      meta.steps=steps
+      meta.syncHz=s.hz
+    }
+    let full,update
+    for(const ws of s.clients){
+      if(ws.readyState!==WebSocket.OPEN)continue
+      if(ws.bufferedAmount>256*1024){ws.ready=false;continue}
+      if(!ws.ready){
+        full??=encodeFrame({...state,...meta,...lobby,full:true})
+        ws.send(full,textFrame);ws.ready=true
+      }else{
+        update??=encodeFrame({...delta(state,s.previous,steps,s.packed,current),...meta})
+        ws.send(update,textFrame)
+      }
+    }
+    s.previous=current
+    s.lobby=lobby
+    s.tick=tick
+  }
+}
+
+export function multiplayer(server,profiles,{syncHz}={}){
+  let rate=syncHz??broadcastHz,recoverAt=0
+  if(![15,20,30].includes(rate))throw Error('Invalid snapshot rate')
   const wss=new WebSocketServer({server,path:'/play',maxPayload:2048})
   const rooms=new Map()
+  // Count live worlds only. Do not lose the stream baseline, pending events
+  // or the shooter's join time when changing the broadcast cadence.
+  function updateRate(now){
+    if(syncHz!==undefined)return
+    let active=0,live
+    for(const r of rooms.values())if(r.host){active++;live=r}
+    if(active>=2)recoverAt=0
+    else if(rate!==broadcastHz){
+      if(!recoverAt)recoverAt=now+5000
+      if(now<recoverAt)return
+      // Finish the last two-step packet before announcing a one-step rate.
+      if(live?.streams[1].previous&&live.streams[1].tick!==live.frame)return
+      recoverAt=0
+    }
+    const target=active>=2?15:broadcastHz
+    if(target===rate)return
+    rate=target
+    for(const r of rooms.values()){
+      const stream=r.streams[1]
+      stream.hz=rate
+      for(const ws of stream.clients)r.world.lag.setRate(r.world.players.get(ws.member.id),rate)
+    }
+  }
   const atCapacity=room=>room.members.size+room.pending>=8
   function roomFor(mode,code){
     if(mode==='join') return rooms.get(code)
@@ -23,6 +112,7 @@ export function multiplayer(server,profiles){
     if(!['quick','create'].includes(mode)||rooms.size>=32) return
     do {code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')} while(rooms.has(code))
     const room={code,private:mode==='create',members:new Map(),pending:0,world:new World(),frame:0}
+    room.streams=[stream(15,false),stream(rate,true)]
     room.world.lag=new ShotHistory()
     rooms.set(code,room)
     return room
@@ -39,13 +129,21 @@ export function multiplayer(server,profiles){
     const {room,member}=ws
     if(!member||member.ws!==ws||ws.exiting)return
     member.ws=null
+    ws.stream.clients.delete(ws)
+    if(!ws.stream.clients.size){
+      ws.stream.previous=null
+      ws.stream.events.length=0
+    }
     const saved=room.world.disconnect(member.id)
     // Reserve the room slot for 15s, with no actor or vehicle seat left in play.
     if(quit)room.members.delete(member.token)
     else Object.assign(member,{saved,expires:Date.now()+15000})
     if(room.host===member.id)room.host=Array.from(room.members.values()).find(m=>m.ws)?.id
     room.world.notice(null,member.name+(quit?' 離開城市':' 連線中斷'))
-    if(!room.host)room.emptySince=Date.now()
+    if(!room.host){
+      room.emptySince=Date.now()
+      updateRate(room.emptySince)
+    }
     ws.exiting=true
     ws.departure=saved
     await finish(ws,quit)
@@ -142,11 +240,16 @@ export function multiplayer(server,profiles){
         member.ws=ws
         ws.member=member
         ws.room=room
-        room.world.lag.join(room.world.players.get(member.id),ws.probe,room.world.time)
-        room.host??=member.id
+        ws.stream=room.streams[msg.sync===2?1:0]
+        ws.stream.clients.add(ws)
+        if(!room.host){
+          room.host=member.id
+          updateRate(Date.now())
+        }
+        room.world.lag.join(room.world.players.get(member.id),ws.probe,room.world.time,ws.stream.hz)
         room.emptySince=null
         room.world.notice(null,member.name+' 進入城市')
-        send(ws,{type:'welcome',profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token,
+        send(ws,{type:'welcome',profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token,syncHz:ws.stream.hz,
           ...(!resume&&profile?.starterGrant&&{starterGrant:true})})
         if(profile?.initialReceipt)send(ws,{type:'receipt',receipt:profile.initialReceipt})
         return
@@ -183,6 +286,7 @@ export function multiplayer(server,profiles){
   },1500)
   function tick(){
     const now=Date.now()
+    if(recoverAt&&now>=recoverAt)updateRate(now)
     for(const r of rooms.values()){
       for(const [key,m] of r.members){
         if(!m.ws&&now>=m.expires)r.members.delete(key)
@@ -205,32 +309,8 @@ export function multiplayer(server,profiles){
           if(conn.readyState===WebSocket.OPEN&&!conn.exiting)reject(conn,'無法寫入個人進度，請稍後重連')
         })
       }
-      if(++r.frame%ticksPerPacket) continue
-      const state=r.world.snapshot()
-      r.world.lag.record(r.world.time,state)
-      // Preserve the last sent inventory and seats when the simulation mutates them in place.
-      for(const p of state.players){
-        p.inventory=p.inventory.map(slot=>slot&&{...slot})
-        if(p.garage)p.garage=[...p.garage]
-      }
-      for(const fleet of [state.vehicles,state.craft])for(const v of fleet){
-        v.seats=[...v.seats]
-        if(v.pressure)v.pressure=[...v.pressure]
-      }
-      const meta={type:'frame',host:r.host,locked:!!r.locked,now,online:Array.from(r.members.values()).filter(m=>m.ws).map(m=>m.id),tick:r.frame}
-      const compact=(key,v)=>typeof v==='number'&&!Number.isInteger(v)?Math.round(v*1000)/1000:v
-      const update=JSON.stringify({...meta,...delta(state,r.previous)},compact)
-      let full
-      for(const {ws} of r.members.values()){
-        if(!ws||ws.readyState!==WebSocket.OPEN)continue
-        if(ws.bufferedAmount>256*1024){ws.ready=false;continue}
-        if(!ws.ready){
-          full??=JSON.stringify({...meta,full:true,...state},compact)
-          ws.send(full);ws.ready=true
-        }else ws.send(update)
-      }
-      r.previous={}
-      for(const key of groups)r.previous[key]=new Map(state[key].map(a=>[a.id,a]))
+      r.frame++
+      broadcast(r,now)
     }
   }
   let next=performance.now()

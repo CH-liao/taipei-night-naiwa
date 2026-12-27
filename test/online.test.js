@@ -7,7 +7,8 @@ import WebSocket from 'ws'
 import { accounts } from '../profiles.js'
 import { throwCount } from '../public/rules.js'
 import { multiplayer } from '../network.js'
-import { unpack, stepSeconds, ticksPerPacket } from '../public/sync.js'
+import { unpack, stepSeconds, broadcastHz } from '../public/sync.js'
+const legacy=process.env.ROOM_PROTOCOL==='legacy'
 
 async function waitFor(label, check, ms = 6000) {
   const end = performance.now() + ms
@@ -51,7 +52,7 @@ async function setup(t,personal=false) {
       const c = { ws, state: {}, hits: [], kills: [], shots: [], pings: [], bytes: 0 }
       clients.push(c)
       c.send = packet => ws.send(JSON.stringify(packet))
-      ws.on('open', () => c.send({ type: 'join', mode: code ? 'join' : 'create', name, code, resume:resume??undefined, profile:!!cookie, receipt, money:999999 }))
+      ws.on('open', () => c.send({ type: 'join', sync:legacy?undefined:2, mode: code ? 'join' : 'create', name, code, resume:resume??undefined, profile:!!cookie, receipt, money:999999 }))
       ws.on('error', e => { c.error = e.message })
       ws.on('message', raw => {
         const m = JSON.parse(raw)
@@ -61,6 +62,8 @@ async function setup(t,personal=false) {
         if (m.type === 'error') c.error = m.message
         if (m.type === 'pong') c.pings.push(performance.now() - m.stamp)
         if (m.type !== 'frame') return
+        if(!legacy)assert.ok([15,broadcastHz].includes(m.syncHz))
+        if(m.syncHz)c.syncHz=m.syncHz
         unpack(m, c.state)
         c.bytes += raw.length
         c.host = m.host
@@ -76,6 +79,7 @@ async function setup(t,personal=false) {
         c.onFrame?.(m)
       })
       await waitFor('first frame or rejection', () => c.online || c.error, 70000)
+      if(c.online&&legacy)assert.equal(c.syncHz,15)
       return c
     }
     return connect
@@ -447,7 +451,7 @@ test('WS · sustained gunfire triggers a shared patrol response, excludes observ
       assert.ok(c.called >= 75)
       assert.equal(c.involved, undefined)
       assert.ok(actor(c).hp > 0)
-      assert.ok(Math.abs(c.withdrawn - c.lastShot - 8 / stepSeconds) <= ticksPerPacket)
+      assert.ok(Math.abs(c.withdrawn - c.lastShot - 8 / stepSeconds) <= Math.ceil(1/(c.syncHz*stepSeconds)))
     }
     for (const c of peers) c.send({ type: 'quit' })
     t.diagnostic('3 peers saw patrol sirens at ' + shooter.called + ' shots and withdrawal ' +

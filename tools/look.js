@@ -3,7 +3,7 @@
 // early or starts another take. F9 discards the open take and starts over.
 // auto=0 disables scripted controls. pixels=1 also reads one framebuffer
 // pixel synchronously; use separate takes for frame-time measurements.
-export const lookCases=['free','idle','gun','swap','walk','wall','car','bike','jet','heli','hoverbike','boat','respawn','steering']
+export const lookCases=['free','idle','gun','swap','walk','wall','car','bike','jet','heli','hoverbike','boat','respawn','steering','pistol','drive','run']
 export const lookHeader=[
   'frame,ms,rafMs,dtMs,cpuMs,tick,packets,packetAgeMs,reset,ack,correctionX,correctionY,correctionZ',
   'movementX,movementY,moves,peak,duplicate,buttons,locked,focus,visible,fullscreen,drag,control,acquiring,panel,wheel',
@@ -26,9 +26,10 @@ export function stageLook(w,p) {
     w.act(p.id,'equip',kind==='gun'?2:0)
   }
   if(kind==='wall')Object.assign(p,{x:37.82,z:-10.17,yaw:0})
-  if(kind==='walk'||kind==='steering')Object.assign(p,{x:0,z:-9,yaw:0})
-  if(kind==='car'||kind==='bike'){
-    const v=w.vehicles.find(v=>v.kind===(kind==='car'?'sedan':'bike')&&!v.seats[0])
+  if(['walk','steering','run','pistol'].includes(kind))Object.assign(p,{x:0,z:-9,yaw:0})
+  if(kind==='pistol')w.act(p.id,'equip',2)
+  if(kind==='car'||kind==='drive'||kind==='bike'){
+    const v=w.vehicles.find(v=>v.kind===(kind==='bike'?'bike':'sedan')&&!v.seats[0])
     Object.assign(v,{x:0,y:0,z:-26,yaw:0})
     w.board(p,v,0,true)
   }
@@ -48,6 +49,10 @@ const gameplay=new Set([...tracked,'Tab','Escape','KeyR','KeyF','KeyV','KeyL','K
   'Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8'])
 
 function course(kind) {
+  if(kind==='run')return [[510,1420,'KeyW'],[1700,3150,'KeyW'],[1700,3150,'ShiftLeft'],
+    [2010,2270,'KeyA'],[2310,2580,'KeyD'],[2600,2760,'Space'],[3900,4510,'KeyS']]
+  if(kind==='drive')return [[480,1630,'KeyW'],[760,1030,'KeyD'],[1270,1460,'KeyA'],
+    [1630,2720,'Space'],[2820,3770,'KeyS'],[3900,4710,'KeyW']]
   if(kind==='steering')return [[600,3500,'KeyW'],[620,3220,'ShiftLeft'],[1600,3100,'Tab'],
     [1800,2350,'KeyD'],[2030,2220,'Space'],[3240,3700,'ArrowLeft'],[3850,4350,'ControlLeft']]
   // Time-based key transitions, not a frame-index replay: a slow renderer
@@ -71,6 +76,22 @@ function course(kind) {
 // second camera or a copy of the game's input calculations.
 export function watchLook({canvas,nick,view,get,traceWall,label}){
   const query=new URL(location.href).searchParams
+  const full=query.get('peers')==='8'&&location.hostname==='127.0.0.1'
+  let crew
+  function fill(code){
+    crew=Array.from({length:7},(_,i)=>{
+      const ws=new WebSocket('ws://'+location.host+'/play')
+      ws.onopen=()=>ws.send(JSON.stringify({type:'join',mode:'join',code,sync:2,name:'R-'+i}))
+      return ws
+    })
+    const timer=setInterval(()=>{
+      const t=performance.now()/1000
+      crew.forEach((ws,i)=>{
+        if(ws.readyState===1)ws.send(JSON.stringify({type:'input',x:Math.cos(t+i),z:Math.sin(t+i),yaw:t+i,sprint:i%2===0}))
+      })
+    },100)
+    window.addEventListener('pagehide',()=>{clearInterval(timer);crew.forEach(ws=>ws.close())},{once:true})
+  }
   const kind=lookCases.includes(query.get('case'))?query.get('case'):'free'
   const max=number(query,'frames',600,6000)
   const scripted=query.get('auto')!=='0'?course(kind):[]
@@ -180,6 +201,10 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
       +!!document.fullscreenElement,+!document.hidden].join(':')),true)
   }
   function receive(force){
+    if(full&&ready){
+      if(!crew)fill(get().room.code)
+      if(get().state.players.size!==8)return
+    }
     if(ready)begin()
     if(!active)return
     packets++
@@ -191,7 +216,9 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
   }
   // A reproducible drag, two isolated warps, a flick and a wheel selection.
   // The CSV marks all injected events as untrusted.
-  const moves=[[200,'mousedown',0],[360,'mousemove',3],[540,'mousemove',430],[750,'mousemove',-430],
+  const moves=kind==='pistol'?[[200,'mousedown',0,0],[270,'mouseup',0,0],
+    ...[610,1360,2170,3110,3940,4810].flatMap(t=>[[t,'mousedown',0,0],[t+62,'mouseup',0,0]])]:
+    [[200,'mousedown',0],[360,'mousemove',3],[540,'mousemove',430],[750,'mousemove',-430],
     [910,'mousemove',65],[930,'mousemove',92],[950,'mousemove',96],[980,'mouseup',0],
     [1930,'mousemove',150],[2590,'mousemove',0],[3990,'mousedown',0,2],[4180,'mousemove',3,2],[4590,'mouseup',0,2]]
   let mouseX
@@ -202,12 +229,12 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
     for(const [from,to,code] of scripted)if(elapsed>=from&&elapsed<to)next.add(code)
     for(const code of held)if(!next.has(code))key(code,false)
     for(const code of next)if(!held.has(code))key(code,true)
-    if(kind==='steering'&&scripted.length){
+    if(kind==='steering'&&scripted.length||kind==='pistol'&&query.get('auto')!=='0'){
       while(moveIndex<moves.length&&elapsed>=moves[moveIndex][0]){
         const [,type,dx,button=1]=moves[moveIndex++]
         if(type==='mousedown'||get().wheel.active&&dx)mouseX=innerWidth/2
         mouseX+=dx
-        canvas.dispatchEvent(new MouseEvent(type,{bubbles:true,button,buttons:type==='mouseup'||get().wheel.active?0:button===2?2:4,
+        canvas.dispatchEvent(new MouseEvent(type,{bubbles:true,button,buttons:type==='mouseup'||get().wheel.active?0:button===2?2:button===0?1:4,
           clientX:mouseX,clientY:innerHeight/2,movementX:dx,movementY:0}))
       }
     }
@@ -251,7 +278,7 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
   function after(ms,dt){
     if(!active)return
     const cost=performance.now()-cpu
-    const {me,keys,drag,control,acquiring,panel,wheel,state}=get()
+    const {me,keys,drag,control,acquiring,panel,wheel,state,room}=get()
     if(!me){save();return}
     const r=reading
     if(!r)return
@@ -261,6 +288,10 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
       for(const a of all.values())if(!me.vehicle||a.id!==me.vehicle&&a.vehicle!==me.vehicle)
         d=Math.min(d,Math.hypot(a.x-r.pos[0],a.y-r.pos[1],a.z-r.pos[2]))
       return round(d,100)
+    }
+    if(full){
+      signal('draw')
+      events.push('seats@'+state.players.size,'ping@'+(room.ping||0),'rate@'+(room.syncHz||15))
     }
     const precise=n=>round(n,1e8)
     const values=[++frame,relative(ms),round(view.frameMs,1000),round(dt*1000,1000),round(cost-(r.read||0),1000),
@@ -281,5 +312,9 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
     if(frame===max)save()
     else if(frame%30===0)report('run '+run+' / '+frame+' of '+max+'　F8 儲存　F9 重錄')
   }
-  return {before,after,receive,correction,cameraFrame,rendered}
+  function signal(name){
+    if(active)events.push(name+'@'+relative(performance.now()))
+  }
+  globalThis.qaSignal=signal
+  return {before,after,receive,correction,cameraFrame,rendered,signal}
 }

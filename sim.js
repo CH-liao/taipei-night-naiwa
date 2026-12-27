@@ -358,6 +358,9 @@ export class World {
       cancelThrow(p,true)
       p._.press=p._.swing=null
     }
+    // Correlate local sound/flash only. Input ids never authorize a shot.
+    if(i.fire&&Number.isSafeInteger(raw.seq)&&raw.seq>0)
+      i.trigger=p._.input.fire&&p._.input.trigger||raw.seq
     if (i.jump && !p._.jumpHeld && !p.airborne && !p.vehicle && !p._.dodge && !p._.stun) p._.jump = true
     p._.jumpHeld = i.jump
     if ((i.fire || i.heavy) && !p._.input.fire && !heavyInput(p, p._.input.heavy)) {
@@ -1258,8 +1261,9 @@ export class World {
     return traceScene(source, origin, dir, range, this.vehicles, this.actors, this.craft, this.poles)
   }
 
-  shot(a, weapon, origin, end, target, first = true, heavy = false, projectile, swing, post, part) {
+  shot(a, weapon, origin, end, target, first = true, heavy = false, projectile, swing, post, part, trigger) {
     this.events.push({ type: 'shot', id: a.id, weapon, first, heavy, targetId: target?.id, projectile, post, part,
+      ...(weapon>=2&&weapon<=6&&{seq:++this.eventSeq,trigger:first?trigger:undefined}),
       ...origin, tx: end.x, ty: end.y, tz: end.z, ...(swing && { strike: swing.strike, combo: swing.combo }) })
     if (isThrowable(weapon)) return
     for (const { car, pane, angle, x, y, z, dx, dy, dz } of traceGlass(origin, end, this.vehicles, this.craft)) {
@@ -1331,7 +1335,7 @@ export class World {
       const spread = p.aim && !j ? 0 : w.spread
       const yaw = p.yaw + (Math.random() - .5) * spread, pitch = p.pitch + (Math.random() - .5) * spread
       const { target, part, end, post } = rays.trace(p, origin, direction(yaw, pitch), w.range)
-      this.shot(p, k, origin, end, target, !j, false, undefined, undefined, post, part)
+      this.shot(p, k, origin, end, target, !j, false, undefined, undefined, post, part, i.trigger)
       if (target) {
         // A later pellet can be the vital hit. Keep its actual point and
         // direction, apply armour once and produce one hit/kill per victim.

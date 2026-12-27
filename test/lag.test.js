@@ -7,7 +7,7 @@ import WebSocket from 'ws'
 import { World } from '../sim.js'
 import { multiplayer } from '../network.js'
 import { LatencyProbe, ShotHistory, rewindSeconds, maxRewind } from '../lag.js'
-import { unpack, stepSeconds as dt, ticksPerPacket } from '../public/sync.js'
+import { sendAt, unpack, stepSeconds as dt, ticksPerPacket } from '../public/sync.js'
 
 test('only current control pong counts, jitter and extreme RTT are bounded',()=>{
   const probe=new LatencyProbe(),token=probe.ping(20)
@@ -45,6 +45,26 @@ function scene(){
   const shot=(o={x:0,y:1.22,z:136},d={x:0,y:0,z:1})=>lag.prepare(w,a).trace(a,o,d,64)
   return {w,a,b,car,lag,shot,record,probe}
 }
+
+for(const hz of [15,20,30])test('shot rewind follows '+hz+' Hz connection timing and keeps the full capped history',()=>{
+  const {w,a,b,lag,probe,shot}=scene()
+  lag.join(a,probe,0,hz)
+  probe.rtt=.1
+  const delay=.1+1/hz+dt/2
+  for(let tick=1;tick<60;tick++){
+    w.time=tick*dt
+    b.x=(w.time-2+delay)*8
+    if(sendAt(tick,hz))lag.record(w.time,w.snapshot())
+  }
+  w.time=2
+  assert.ok(Math.abs(lag.prepare(w,a).time-(2-delay))<1e-8)
+  assert.equal(shot().target,b)
+  probe.rtt=2
+  assert.ok(Math.abs(lag.prepare(w,a).time-(2-maxRewind))<1e-8)
+  assert.ok(lag.frames.length<=Math.ceil(maxRewind*hz)+2)
+  lag.join(a,probe,w.time,hz)
+  assert.equal(lag.prepare(w,a),undefined)
+})
 
 test('interpolated pose is hittable without moving live actors or reviving stale targets',()=>{
   const {w,a,b,lag,shot,record,probe}=scene()
@@ -195,10 +215,10 @@ async function until(check,label){
   }
 }
 
-test('local WS · two delayed viewpoints of the same runner, jitter, duplicate packets and forged time',async t=>{
+for(const hz of [15,30])test('local WS '+hz+' Hz · two delayed viewpoints of the same runner, jitter, duplicate packets and forged time',async t=>{
   // Local isolated server. Only the fixture can arrange players on the empty
   // runway. All controls, probe challenges and observations travel over WS.
-  const server=createServer(),sockets=multiplayer(server),peers=[]
+  const server=createServer(),sockets=multiplayer(server,null,{syncHz:hz}),peers=[]
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(async()=>{
@@ -225,12 +245,13 @@ test('local WS · two delayed viewpoints of the same runner, jitter, duplicate p
       }
     })
     await once(ws,'open')
-    c.send({type:'join',mode:peers.length===1?'create':'join',code:peers[0].code,name:'runner',resume})
+    c.send({type:'join',mode:peers.length===1?'create':'join',code:peers[0].code,name:'runner',resume,sync:hz===30?2:undefined})
     await until(()=>c.tick,'first frame')
+    assert.equal(c.syncHz,hz)
     c.conn=[...sockets.clients].find(s=>s.member?.id===c.id)
     return c
   }
-  const a=await join([40,57,34]),b=await join([131,153,115]),runner=await join([7])
+  const a=await join([40,57,34]),b=await join(hz===30?[164,186,148]:[131,153,115]),runner=await join([7])
   const room=a.conn.room,w=room.world
   for(const [c,x,z] of [[a,-1,136],[b,1,136],[runner,-3,146]])
     Object.assign(w.find(c.id),{x,y:0,z,yaw:c===runner?Math.PI:0,protect:0})
@@ -252,7 +273,9 @@ test('local WS · two delayed viewpoints of the same runner, jitter, duplicate p
   }
   for(const c of [a,b])c.send({type:'act',action:'equip',value:2})
   for(const [i,c] of [a,b].entries()){
-    runner.send({type:'input',yaw:Math.PI,x:1})
+    // At 30 Hz the shorter rewind can still clip the live swinging arm
+    // while walking. Sprint so the two rays genuinely test distinct poses.
+    runner.send({type:'input',yaw:Math.PI,x:1,sprint:hz===30})
     const start=c.tick
     await until(()=>c.tick>=start+6&&c.state.players.get(runner.id).speed>4,'crossing target')
     const source=c.state.players.get(c.id),target=c.state.players.get(runner.id)
@@ -262,7 +285,7 @@ test('local WS · two delayed viewpoints of the same runner, jitter, duplicate p
       stamp:-999999,tick:-1024,rewind:123,damage:900,part:'head',targetId:c.id}
     // Hold the shot by measured RTT plus one interpolation packet. The
     // server simulates at 30 Hz, so release just before that processing tick.
-    const ticks=Math.round((rtt(c)+dt*ticksPerPacket)/dt+.5)
+    const ticks=Math.round((rtt(c)+1/hz)/dt+.5)
     await until(()=>room.frame>=frame+ticks-1,'delayed packet')
     c.send(cmd)
     c.send({...cmd,seq:2,fire:false})
@@ -299,7 +322,7 @@ test('local WS · two delayed viewpoints of the same runner, jitter, duplicate p
   let seq=3
   for(const heading of [1,-1]){
     await wait(450)
-    const steps=Math.round(rewindSeconds(rtt(b))/dt)
+    const steps=Math.round(rewindSeconds(rtt(b),1/hz)/dt)
     dst.x=heading>0?src.x:src.x+(steps-1)*.15
     assert.equal(visible(),heading>0)
     const start=room.frame

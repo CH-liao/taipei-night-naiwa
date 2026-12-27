@@ -10,6 +10,7 @@ import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
 import {weapons,heavyInput,useTarget} from './rules.js'
+import {gunPreview,firearm} from './gun-preview.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
 const {sin,cos,min,max,PI,hypot}=Math
@@ -19,6 +20,7 @@ const look=lookControl(view,options)
 const wheel=weaponWheel($('loadout'))
 const movement=prediction(view.pos)
 const combat=combatHistory()
+const gun=gunPreview()
 const enterFullscreen=autoFullscreen(document)
 let cameraControl=false,acquiring=false
 let releasingPointer=false,manualWindow=false,escapeDown=false,leaving=false,exitTimer
@@ -42,7 +44,11 @@ document.addEventListener('fullscreenchange',()=>{
   if(!document.fullscreenElement&&me&&!manualWindow&&!panel.open)openSettings()
   manualWindow=false
 })
-let invite=new URL(location.href).searchParams.get('room')?.toUpperCase()
+const params=new URL(location.href).searchParams
+// Opt-in guest sessions can exercise the deployed client without loading an
+// existing identity's name or receipt. Never persist this mode in settings.
+const guest=params.get('guest')==='1'
+let invite=params.get('room')?.toUpperCase()
 if(!/^[A-Z0-9]{6}$/.test(invite))invite=null
 const status=$('server'),error=$('error')
 function report(e){
@@ -59,7 +65,11 @@ async function health(){
   }catch{status.textContent='等候伺服器';status.style.setProperty('--light','#ffb26b');setTimeout(health,5000)}
 }
 health()
-try{nick.value=localStorage.getItem('tn-name')||''}catch{}
+if(guest){
+  $('subtitle').textContent='訪客遊玩　不讀取或儲存個人進度'
+  nick.autocomplete='off'
+  nick.value=''
+}else try{nick.value=localStorage.getItem('tn-name')||''}catch{}
 nick.oninput=()=>{$('count').textContent=nick.value.length+' / 12';error.textContent=''}
 nick.oninput()
 if(invite&&/^[A-Z0-9]{6}$/.test(invite))$('quick').firstChild.textContent='加入房間 '+invite
@@ -80,6 +90,8 @@ function showMenu(reason=''){
   $('menu').hidden=false;$('hud').hidden=true
   $('messages').replaceChildren();$('banner').textContent=''
   combat.clear()
+  gun.clear()
+  view.flash=view.gun=null
   clearCombat(true)
   error.textContent=reason;busy(false);resetInput();ambience(null,0,false,0)
 }
@@ -88,6 +100,7 @@ function send(packet){
 }
 let order=0
 function act(action,value){
+  if(['equip','reload','drop','enter','dodge','use'].includes(action))gun.wait()
   if(action==='buy'){
     if(backoff||!room?.online||ws?.readyState!==WebSocket.OPEN)return null
     order=Math.max(order,me.order||0)+1
@@ -131,13 +144,15 @@ function start(mode,code){
   if(!name){error.textContent='先輸入你的暱稱';nick.focus();return}
   const ready=Promise.all([enterFullscreen(),scene.waitForAssets()])
   view.joinedAt=performance.now()
-  try{localStorage.setItem('tn-name',name)}catch{}
+  if(!guest)try{localStorage.setItem('tn-name',name)}catch{}
   try{startAudio(options);sound('ui')}catch{/* Play without audio if no device is available. */}
   busy(true)
   error.textContent='正在進入城市…'
   let receipt
-  try{receipt=localStorage.getItem('tn-save')}catch{}
-  joining={type:'join',mode,name,code,look:options.color<0?undefined:+options.color+8*options.outfit,outfit:options.outfit,profile:true,receipt:receipt?.length<=1700?receipt:undefined};backoff=0;connect(ready)
+  if(!guest)try{receipt=localStorage.getItem('tn-save')}catch{}
+  joining={type:'join',sync:2,mode,name,code,look:options.color<0?undefined:+options.color+8*options.outfit,
+    outfit:options.outfit,profile:!guest,receipt:receipt?.length<=1700?receipt:undefined}
+  backoff=0;connect(ready)
 }
 function connect(ready){
   const socket=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play')
@@ -160,29 +175,33 @@ function connect(ready){
       return
     }
     if(msg.type==='save-error'){clearTimeout(exitTimer);saveState('retry');return}
-    if(msg.type==='receipt'&&room?.profile){
+    if(msg.type==='receipt'&&!guest&&room?.profile){
       joining.receipt=msg.receipt
       room.savedAt=new Date().toLocaleTimeString('zh-TW',{hour12:false})
       try{localStorage.setItem('tn-save',msg.receipt);room.backupFailed=false}catch{room.backupFailed=true;$('banner').textContent='瀏覽器無法儲存備份，請檢查網站儲存設定。'}
       return
     }
     if(msg.type==='welcome'){
+      gun.clear()
+      view.flash=view.gun=null
       room=msg;backoff=0
+      view.syncHz=room.syncHz??15
       room.reconnected=!!joining.resume
-      joining={...joining,mode:'join',code:room.code,resume:room.resume,profile:room.profile}
+      joining={...joining,mode:'join',code:room.code,resume:room.resume,profile:!guest&&room.profile}
       $('banner').textContent=''
       send({type:'ping',stamp:performance.now()})
       return
     }
     if(msg.type!=='frame'||!room)return
     unpack(msg,state)
+    if(msg.syncHz)view.syncHz=room.syncHz=msg.syncHz
     Object.assign(room,{host:msg.host,online:msg.online,tick:msg.tick,locked:msg.locked,now:msg.now})
     const prev=me
     me=state.players.get(room.id)
     if(!me)return
     const spawn=!prev||prev.id!==me.id||view.wasDead&&me.hp>0
     const reset=spawn||msg.full||me.vehicle!==view.vehicle
-    movement.receive(me,state,performance.now(),reset)
+    movement.receive(me,state,performance.now(),reset,msg.tick)
     if(!me.hp&&!view.wasDead||spawn&&view.wasDead){
       resetInput()
       if(panel.open&&!$('saveExit'))panel.close()
@@ -196,6 +215,7 @@ function connect(ready){
       resetInput()
     }
     if(reset){view.swing=null;view.readyAt=0;view.lastPunch=-Infinity}
+    if(!me.hp||spawn||me.vehicle||view.gun&&view.gun.weapon!==me.weapon)view.flash=view.gun=null
     view.vehicle=me.vehicle
     view.wasDead=!me.hp
     if(msg.full){
@@ -214,7 +234,8 @@ function connect(ready){
     view.loading=!!me.reload
     if(me.threat!==view.threat&&me.threat)sound('threat')
     view.threat=me.threat
-    for(const e of msg.events)if(combat.accept(e))eventEffect(e)
+    for(const e of msg.events)if(combat.accept(e)&&gun.accept(e))eventEffect(e)
+    gun.reconcile(me)
     if(combat.heartbeat(me.hp,view.received)&&!document.hidden&&!options.mute)sound('heartbeat')
     if(wheel.active){
       if(!me.hp||me.vehicle||reset)wheel.close()
@@ -323,9 +344,13 @@ function eventEffect(e){
   if(e.type==='kill')logKill(e,me)
   if(e.landing==='buffer')return play('touch',max(0,.75-hypot(me.x-e.x,me.z-e.z)/25))
   if(e.type==='shot'||e.type==='boom'||e.type==='crash'){
+    const ours=e.type==='shot'&&e.first!==false&&e.id===me.id&&firearm(e.weapon)
+    const previewed=ours&&gun.confirm(e,view.received)
+    if(ours&&!previewed&&me.hp&&me.weapon===e.weapon)view.gun={start:view.received/1000,weapon:e.weapon}
     const material=surface(e,state.vehicles,weapons[e.weapon]?.range,state.craft)
     if(material&&e.first!==false)play(material,max(0,1-hypot(me.x-e.tx,me.z-e.tz)/32),{x:e.tx,y:e.ty,z:e.tz})
-    scene.effect(e,me,material)
+    scene.effect(e,me,material,previewed)
+    if(previewed)return
     const level=max(0,1-hypot(me.x-e.x,me.z-e.z)/42)
     if(e.type==='crash')play(e.face==='scrape'?'scrape':'crash',level*min(1,.25+e.speed/20))
     else if(e.type!=='shot')play(ordnanceCue(e),level)
@@ -349,13 +374,23 @@ const wheelKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ControlLeft','
   'ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])
 function windup(heavy=false){
   const weapon=me.weapon,now=performance.now()
-  // Gun recoil, report and muzzle use the same confirmed shot as the tracer.
+  // Firearms run from the sequenced trigger in input(), not the melee timer.
   if(weapon>=2&&weapon<=6||!me.hp||me.bail||me.vehicle||me.reload||now<view.readyAt||heavy&&weapon>1)return
   if(weapon>1&&!me.inventory[weapon]?.ammo||weapon<2&&me.stamina<(heavy?22:8))return
   view.readyAt=now+1000*weapons[weapon].rate*(heavy?1.6:1)
   const combo=now-view.lastPunch<850?(me.combo+1)%3:0
   view.swing={start:now/1000,weapon,heavy,combo}
   if(weapon<2)sound(shotCue(view.swing).sound)
+}
+function previewGun(now){
+  if(!me||!me.hp||leaving||backoff||ws?.readyState!==WebSocket.OPEN||
+     wheel.active||panel.open||document.hidden||now-lastFrame>500)return
+  const local=gun.preview(me,now)
+  if(!local)return
+  local.yaw=view.yaw;local.pitch=view.pitch;local.aim=view.aim
+  view.gun=local
+  view.flash=local
+  sound(shotCue(local).sound)
 }
 function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
@@ -366,7 +401,13 @@ function controls(){
     crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
 function input(){
-  if(me&&!leaving&&ws?.readyState===1)send(movement.send(controls(),performance.now()))
+  if(me&&!leaving&&ws?.readyState===WebSocket.OPEN){
+    const now=performance.now()
+    const packet=movement.send(controls(),now)
+    send(packet)
+    gun.command(packet)
+    if(packet.fire)previewGun(now)
+  }
 }
 setInterval(input,1000/30)
 function resetInput(){wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input()}
@@ -504,15 +545,16 @@ function predict(dt,t){
   const flight=state.craft.get(me.vehicle)
   const v=flight??state.vehicles.get(me.vehicle)
   if(!panel.open&&!document.hidden&&me.hp){
+    if(held('fire'))previewGun(t)
     if(!wheel.active&&me.weapon<2&&(held('fire')||held('KeyQ')))windup(held('KeyQ'))
     if(view.aim)view.rear=false
     look.frame(me,v,flight,held,t,dt)
   }
-  if(!v)movement.frame(dt,controls(),me,state,t)
+  view.predictedCar=movement.frame(dt,controls(),me,state,t)
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)
   environment(me,room.tick/30)
-  ambience(v,t/1000,held('Space'),siren)
+  ambience(view.predictedCar??v,t/1000,held('Space'),siren)
 }
 let last=performance.now()
 function frame(ms){

@@ -14,6 +14,7 @@ import {seatPose,vehiclePose,traceWall,vehicleStats,craftStats,lockPoint,rollLif
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,sight} from './camera.js'
+import {displayDrive} from './driver-prediction.js'
 import {combatDistance,eyeHeight} from './rules.js'
 
 const {sin,cos,PI,abs,min,max,hypot}=Math
@@ -310,7 +311,29 @@ export function createView(canvas,options){
     return s
   }
   let punch=0
-  function effect(e,me,material){
+  function muzzleBurst(weapon){
+    const size=weapon===4?.19:weapon===3?.09:.13
+    for(let i=0;i<4;i++){
+      const m=streak(muzzle,.045,i?flash:flare).mesh
+      m.lookAt(end)
+      m.rotateZ(i*1.04)
+      m.scale.set(i?size*.27:size,i?size*1.65:size,size*(i?.7:2.4))
+    }
+  }
+  function localMuzzle(pos,local,me){
+    if(local.weapon===6&&local.aim)return
+    const {yaw,pitch}=local
+    bore.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
+    end.copy(pos);end.y+=eyeHeight(pos)
+    const gun=models.get(me.id)?.m
+    const gap=traceWall(end,bore,.045)
+    if(!gun?.visible||!gun.userData.barrel?.(muzzle)||muzzle.distanceToSquared(end)>5)
+      muzzle.copy(end).addScaledVector(bore,.62)
+    if(gap*gap<muzzle.distanceToSquared(end))muzzle.copy(end).addScaledVector(bore,gap*.35)
+    end.copy(muzzle).add(bore)
+    muzzleBurst(local.weapon)
+  }
+  function effect(e,me,material,previewed=false){
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(e.type==='shot'){
       const miss=nearMiss(e,me),now=soundTime??performance.now()/1000
@@ -357,7 +380,7 @@ export function createView(canvas,options){
       if(abs(point.z)<1)return point
       return
     }
-    if(e.type==='shot'&&e.id===me.id&&shotCue(e)?.kick){recoilAge=0;recoilWeapon=e.weapon}
+    if(!previewed&&e.type==='shot'&&e.id===me.id&&shotCue(e)?.kick){recoilAge=0;recoilWeapon=e.weapon}
     if(e.type==='shot'&&(e.weapon<2||isThrowable(e.weapon)))return
     if(e.type==='boom'){
       const mesh=new T.Mesh(sphere,gold)
@@ -378,15 +401,7 @@ export function createView(canvas,options){
       mesh.scale.set(.009,.009,mesh.position.distanceTo(end))
       mesh.lookAt(end)
       mesh.position.lerp(end,.5)
-      if(e.first!==false&&!(e.id===me.id&&me.weapon===6&&me.aim)){
-        const size=e.weapon===4?.19:e.weapon===3?.09:.13
-        for(let i=0;i<4;i++){
-          const m=streak(muzzle,.045,i?flash:flare).mesh
-          m.lookAt(end)
-          m.rotateZ(i*1.04)
-          m.scale.set(i?size*.27:size,i?size*1.65:size,size*(i?.7:2.4))
-        }
-      }
+      if(!previewed&&e.first!==false&&!(e.id===me.id&&me.weapon===6&&me.aim))muzzleBurst(e.weapon)
       if(material){
         const metal=material==='metal'
         for(let i=0;i<(e.first===false?2:metal?9:6);i++){
@@ -428,6 +443,7 @@ export function createView(canvas,options){
       const {yaw,aim}=view
       const seated=!!me.vehicle
       const cars=track.vehicles(state.vehicles,t,view)
+      if(cars!==state.vehicles&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(cars,view.predictedCar)
       rubber(cars,t)
       const craft=track.craft(state.craft,t,view)
       const mount=craft.get(me.vehicle)
@@ -444,6 +460,9 @@ export function createView(canvas,options){
       const rig=follow(pos,me,view,cars,dt,craft)
       const {foreground}=rig
       let fov=rig.fov
+      const localFlash=view.flash&&me.hp&&!seated&&me.weapon===view.flash.weapon&&!view.flash.cancelled?view.flash:null
+      view.flash=null
+      if(localFlash){recoilAge=0;recoilWeapon=localFlash.weapon}
       recoilAge+=dt
       kick=me.hp&&!seated&&me.weapon===recoilWeapon?recoilMotion(me.weapon,recoilAge,aim):0
       if(!options.steady){
@@ -575,8 +594,15 @@ export function createView(canvas,options){
             m.rotation.y=t*1.25
           }
           if(m.visible||self){
-            let pose=a.action&&elapsed?{...a,age:a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
+            let pose=a.action&&(elapsed||a.sampleAge!=null)?{...a,
+              age:self?a.age+elapsed:a.sampleAge??a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
+            if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,(ride.spin||0)/2.7))}
             if(self&&!seated)pose={...pose,yaw,aim,pitch:view.pitch,crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
+            if(self&&!seated&&a.hp&&view.gun&&view.gun.weapon===a.weapon&&!view.gun.cancelled){
+              const age=max(0,t-view.gun.start)
+              // A delayed snapshot must not restart an already played arm kick.
+              if(a.action==='shoot'||age<.26&&!a.reload&&!a.hit&&a.action!=='dodge')pose={...pose,action:'shoot',age}
+            }
             const swing=self&&view.swing
             if(swing&&a.hp&&!seated&&swing.weapon===a.weapon){
               const age=swingAge(swing,t)
@@ -604,6 +630,7 @@ export function createView(canvas,options){
           }
         }
       }
+      if(localFlash)localMuzzle(pos,localFlash,me)
       prune(state)
     }
     debris(dt,me,view,state)

@@ -14,7 +14,7 @@ const game=new Script(buildSync({
   bundle:true,write:false,format:'cjs'
 }).outputFiles[0].text,{filename:'game.bundle.js'})
 
-async function session(keys={}){
+async function session(keys={},query=''){
   const document=Object.assign(new EventTarget(),{fullscreenEnabled:false,querySelectorAll:()=>[]})
   const window=new EventTarget(),nodes=new Map(),packets=[]
   function element(){
@@ -35,16 +35,24 @@ async function session(keys={}){
     constructor(){socket=this;this.readyState=1}
     send(raw){packets.push(JSON.parse(raw))}
   }
-  const noop=()=>{}
+  const noop=()=>{},audio=[],effects=[],flashes=[]
+  const hear=name=>audio.push({name,now})
   const mocks={
-    './view.js':{createView:()=>({waitForAssets:noop,render(t,dt,state,player,v){view=v}})},
+    './view.js':{createView:()=>({waitForAssets:noop,
+      effect(e,me,material,previewed){effects.push({e,previewed,now})},
+      render(t,dt,state,player,v){
+        view=v
+        if(view.flash){flashes.push({weapon:view.flash.weapon,now});view.flash=null}
+      }})},
     './hud.js':{$,options:{keys,sensitivity:4,hip:1,vertical:1,horizontal:1},notify:noop,
       clearCombat:noop,hud:noop,pause(){panel.open=true}},
-    './sfx.js':{startAudio:noop,sound:noop,environment:noop,ambience:noop}
+    './sfx.js':{startAudio:noop,sound:hear,spatial:hear,environment:noop,ambience:noop}
   }
-  game.runInNewContext({document,window,URL,location:new URL('http://localhost/'),WebSocket:Socket,
+  const storage=[]
+  game.runInNewContext({document,window,URL,location:new URL('http://localhost/'+query),WebSocket:Socket,
     innerWidth:1280,innerHeight:720,performance:{now:()=>now},require:name=>mocks[name],
-    fetch:async()=>({json:async()=>({ok:true})}),localStorage:{getItem:()=>'',setItem:noop},
+    fetch:async()=>({json:async()=>({ok:true})}),localStorage:{
+      getItem(k){storage.push(k);return k==='tn-save'?'receipt':''},setItem(k){storage.push(k)}},
     setTimeout:noop,clearTimeout:noop,requestAnimationFrame:fn=>{renderFrame=fn},
     setInterval(fn,delay){if(delay===1000/30)sendInput=fn}})
   $('name').value='輪盤'
@@ -72,11 +80,23 @@ async function session(keys={}){
     if(locked)document.pointerLockElement=canvas
     press(0);release(0)
   }
-  return {wheel,panel,window,document,packets,world,player,view,emit,down,up,tick,press,release,acquire,
+  return {wheel,panel,window,document,packets,world,player,view,emit,down,up,tick,press,release,acquire,storage,
+    audio,effects,flashes,render:ms=>renderFrame(now+=ms),
     move:(dx,dy,age=0)=>emit('mousemove',{movementX:dx,movementY:dy,clientX:640+dx,clientY:360+dy,buttons:1},now-age),
     actions:()=>packets.filter(p=>p.type==='act'),
-    change:patch=>receive({type:'frame',tick:2,players:[{id:player.id,...patch}],events:[]})}
+    change:(patch,events=[])=>receive({type:'frame',tick:2,players:[{id:player.id,...patch}],events})}
 }
+
+test('guest URL opts out of player storage, normal entry still carries the signed backup',async()=>{
+  for(const guest of [true,false]){
+    const {packets,storage}=await session({},guest?'?guest=1':'')
+    const join=packets.find(p=>p.type==='join')
+    assert.equal(join.sync,2)
+    assert.equal(join.profile,!guest)
+    assert.equal(join.receipt,guest?undefined:'receipt')
+    assert.equal(storage.length===0,guest)
+  }
+})
 
 test('opening Tab mid-sprint emits no stop, permits a change of direction and respects every release',async()=>{
   const {down,up,tick,wheel,packets,world,player,view}=await session()
@@ -185,6 +205,57 @@ test('opening the wheel releases a held trigger and aim without resuming fire on
   for(const p of packets.slice(start).filter(p=>p.type==='input'))assert.ok(!p.fire&&!p.aim)
   press(0)
   assert.equal(tick().fire,true)
+})
+
+test('press to local gun feedback precedes the server reply, with no invented hit or second report',async t=>{
+  for(const latency of [50,150,320]){
+    const {acquire,press,release,change,packets,render,audio,flashes,effects,world,player}=await session()
+    world.act(player.id,'equip',2)
+    change({weapon:2})
+    acquire(true);press(0)
+    const fire=packets.at(-1),start=1000
+    assert.ok(fire.fire)
+    assert.equal(audio.at(-1).name,'pistol')
+    const soundMs=audio.at(-1).now-start
+    assert.equal(soundMs,0)
+    release(0)
+    render(1000/60)
+    assert.equal(flashes.length,1)
+    const flashMs=flashes[0].now-start
+    assert.ok(flashMs>0&&flashMs<=16.67)
+    assert.equal(effects.length,0)
+    world.input(player.id,fire)
+    world.step(1/30)
+    const shots=world.snapshot().events.filter(e=>e.id===player.id&&e.type==='shot')
+    assert.equal(shots.length,1)
+    assert.equal(shots[0].trigger,fire.seq)
+    render(latency-flashMs)
+    const ack={ack:packets.at(-1).seq,inventory:player.inventory}
+    change(ack,shots)
+    change(ack,shots)
+    render(1000/60)
+    assert.equal(effects.length,1)
+    assert.ok(effects[0].previewed)
+    assert.equal(audio.filter(s=>s.name==='pistol').length,1)
+    assert.equal(flashes.length,1)
+    t.diagnostic('simulated ms · server shot '+latency+' / sound request '+soundMs+' / first 60 Hz frame with flash '+flashMs.toFixed(2))
+  }
+})
+
+test('wheel release while changing weapons waits for equip, and a stalled connection stops previews',async()=>{
+  const {down,up,change,move,packets,acquire,press,tick,audio,flashes}=await session()
+  change({weapon:2})
+  acquire(true)
+  down('Tab');move(90,90);up('Tab')
+  const afterEquip=packets.at(-1).seq
+  press(0);tick()
+  assert.equal(flashes.length,0)
+  change({weapon:3,ack:afterEquip})
+  for(let i=0;i<20;i++)tick()
+  assert.ok(audio.some(s=>s.name==='smg')&&!audio.some(s=>s.name==='pistol'))
+  const count=audio.length
+  for(let i=0;i<35;i++)tick()
+  assert.equal(audio.length,count)
 })
 
 test('a click followed by Tab within one server tick cannot become a delayed swing, shot or throw',async()=>{

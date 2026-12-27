@@ -1,15 +1,17 @@
 import {walkBody,mobileBodies} from './rules.js'
 import {movePlayer,supportHeight,land,jumpCost,limitCeiling} from './locomotion.js'
 import {stepSeconds} from './sync.js'
+import {driverPrediction} from './driver-prediction.js'
 
 // Inputs live on the local clock. Rebuild the position from the last processed input,
 // then distribute only the remaining discrepancy across rendered frames.
 export function prediction(pos){
-  const sent=[]
+  const sent=[],motor=driverPrediction()
   let sequence=0,dx=0,dz=0,last=0,vertical,blocked,clock
   let held=false,press=0,pending=0,special=false,replayed
   function send(input,now){
     input.seq=++sequence
+    motor.send(input,now)
     if(input.jump&&!held)press=sequence
     held=!!input.jump
     sent.push({input,now})
@@ -33,7 +35,7 @@ export function prediction(pos){
     dx=dz=press=pending=0;sent.length=0
     clock=vertical=blocked=replayed=null
   }
-  function acknowledgedAt(p){
+  function acknowledgedAt(p,tick){
     const first=sent[0],c=first.input
     // An acknowledgement says which input ran, not how many ticks it ran.
     // In uniform motion the displacement itself tells us that tick count.
@@ -42,8 +44,20 @@ export function prediction(pos){
     const len=Math.hypot(c.x,c.z)
     const previous=clock
     clock=null
-    if(!p.speed||!len||p.airborne||pending)return at
-    if(previous&&previous.speed===p.speed){
+    if(previous&&tick>previous.tick&&tick-previous.tick<=10){
+      // Receipt time moves with network jitter. A server tick always covers
+      // the same interval even during a turn, jump or a coalesced packet.
+      const expected=previous.at+(tick-previous.tick)*stepSeconds*1000
+      const error=at-expected
+      // A straight run constrains the interval very well. While turning or
+      // changing pace the input timestamp is the better heading sample.
+      const turning=Math.abs(c.x-previous.cx)+Math.abs(c.z-previous.cz)>.003||
+        !!c.sprint!==previous.sprint||!!c.aim!==previous.aim
+      // A 30 Hz stream must not correct the steady clock twice as quickly
+      // as a 15 Hz one. Bound the influence of a single late observation.
+      const gain=turning?.55:1-Math.pow(.98,Math.min(1,(tick-previous.tick)/2))
+      if(Math.abs(error)<160)at=expected+Math.max(-22,Math.min(22,error*gain))
+    }else if(previous&&previous.speed===p.speed&&p.speed&&len&&!p.airborne&&!pending){
       const x=p.x-previous.x,z=p.z-previous.z
       const distance=(x*c.x+z*c.z)/len
       const stride=p.speed*stepSeconds,ticks=Math.round(distance/stride)
@@ -55,7 +69,7 @@ export function prediction(pos){
         if(Math.abs(error)<190)at=expected+Math.max(-2,Math.min(2,error*.04))
       }
     }
-    clock={x:p.x,z:p.z,speed:p.speed,at}
+    clock={x:p.x,z:p.z,speed:p.speed,at,tick,cx:c.x,cz:c.z,sprint:!!c.sprint,aim:!!c.aim}
     // Never trim the start of a pending direction, speed or jump change.
     for(let i=1;i<sent.length&&sent[i].now<at;i++){
       const n=sent[i].input
@@ -63,7 +77,7 @@ export function prediction(pos){
     }
     return at
   }
-  function receive(p,state,now,reset){
+  function receive(p,state,now,reset,tick){
     last=now
     replayed=null
     changes=Array.isArray(state.poles)?new Map(state.poles.map(a=>[a.id,a])):state.poles
@@ -71,6 +85,7 @@ export function prediction(pos){
     bodies=mobileBodies(state.vehicles,state.craft)
     // Without a craft collection, mobileBodies may return a single-use iterator.
     if(!Array.isArray(bodies))bodies=[...bodies]
+    motor.receive(p,now,tick,reset,bodies,changes)
     const target={x:p.x,y:p.y,z:p.z,id:p.id,airborne:!!p.airborne,vy:p.vy??0,crouch:!!p.crouch}
     blocked=vertical=null
     const prior=special
@@ -79,11 +94,14 @@ export function prediction(pos){
     if(special)return
     while(sent.length>1&&sent[1].input.seq<=p.ack)sent.shift()
     if(p.ack>=pending||p.airborne)pending=0
-    if(sent.length&&sent[0].input.seq===p.ack&&p.action!=='dodge'&&p.action!=='hurt'){
-      if(!p.speed&&!p.airborne)blocked=sent[0].input
+    if(sent.length&&sent[0].input.seq>=p.ack&&p.action!=='dodge'&&p.action!=='hurt'){
+      const haveAck=sent[0].input.seq===p.ack
+      // Before the first acknowledged press the snapshot can still show a
+      // stationary character. Replay from the press, not from the stale stop.
+      if(haveAck&&!p.speed&&!p.airborne)blocked=sent[0].input
       // Up to 500 ms of acknowledged history accommodates a 300 ms RTT
       // plus jitter. The separate 300 ms no-packet stop below still applies.
-      const begin=Math.max(acknowledgedAt(p),now-500)
+      const begin=Math.max(haveAck?acknowledgedAt(p,tick):sent[0].now,now-500)
       replayed=sent[0].input
       for(let i=0;i<sent.length;i++){
         const from=i?Math.max(sent[i].now,begin):begin
@@ -105,7 +123,8 @@ export function prediction(pos){
       !!blocked.crouch===!!c.crouch&&!c.jump&&!pos.airborne?{...c,x:0,z:0}:c
   }
   function frame(dt,c,p,state,now){
-    if(!p.hp||p.vehicle||p.bail||!pos.id)return
+    if(p.vehicle)return motor.frame(dt,c,p,now)
+    if(!p.hp||p.bail||!pos.id)return
     if(special){
       const k=Math.hypot(p.x-pos.x,p.y-pos.y,p.z-pos.z)>4?1:1-Math.exp(-dt*24)
       for(const axis of ['x','y','z'])pos[axis]+=(p[axis]-pos[axis])*k
@@ -130,11 +149,18 @@ export function prediction(pos){
       }
     }
     replayed=null
-    // Vary the correction rate continuously, without a sudden 3x change.
-    const rate=6+12*Math.min(1,Math.max(0,Math.hypot(dx,dz)-.35))
-    const k=1-Math.exp(-rate*dt)
+    // Ease correction while the controls are changing. An old packet must
+    // not cancel or reverse the very first frame of a new direction.
+    const error=Math.hypot(dx,dz),moving=active&&(c.x||c.z)
+    const rate=(moving?4.4:7.5)+8*Math.min(1,Math.max(0,error-.35))
+    let k=1-Math.exp(-rate*dt)
+    if(moving&&dx*c.x+dz*c.z<0){
+      const speed=c.crouch?2.2:c.aim?2.7:c.sprint&&!p.exhausted?7.5:4.5
+      k=Math.min(k,speed*.58*dt/error)
+    }
     if(dx||dz){
-      walkBody(pos,dx*k,dz*k,actors,bodies,null,changes)
+      const steps=Math.max(1,Math.ceil(error*k/.14))
+      for(let i=0;i<steps;i++)walkBody(pos,dx*k/steps,dz*k/steps,actors,bodies,null,changes)
       dx*=1-k;dz*=1-k
     }
     advance(pos,active?command(c):{crouch:p.crouch},dt,p,jump)
@@ -143,7 +169,10 @@ export function prediction(pos){
       if(goal.airborne)advance(goal,{crouch:goal.crouch},Math.min(.1,(now-last)/1000),p)
       if(goal.airborne){
         const floor=supportHeight(pos,pos.y,changes)
-        if(pos.airborne||goal.y>floor+.01){
+        // The final descending sample can arrive one simulation step after
+        // local contact. Never lift a grounded avatar for that last fraction.
+        const contact=Math.max(.01,-goal.vy*stepSeconds)
+        if(pos.airborne||goal.y>floor+contact){
           const from=pos.y,blend=pos.airborne?.3:1
           pos.y=Math.max(floor,pos.y+(goal.y-pos.y)*blend)
           pos.vy+=(goal.vy-pos.vy)*blend

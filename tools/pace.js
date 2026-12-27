@@ -5,10 +5,12 @@ import {createServer} from 'node:http'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {relative} from 'node:path'
 import {lookHeader,lookCases} from './look.js'
+import {delayedLoopback} from './rtt.js'
+const reaction=process.argv.includes('--reaction')
 const steering=process.argv.includes('--steering')
-const look=process.argv.includes('--look')||steering
+const look=process.argv.includes('--look')||steering||reaction
 const entry=process.argv.includes('--entry'),preview=process.argv.includes('--preview')
-const base=steering?'c4dd8a71':look?'fb53be8f':entry?'11f35fff':'499b3f7c'
+const base=reaction?'6e6df28c':steering?'c4dd8a71':look?'fb53be8f':entry?'11f35fff':'499b3f7c'
 const old=process.argv.includes('--before'),label=old?'before':'after'
 const port=Number(process.env.PACE_PORT)||(old?3058:3059),host='127.0.0.1:'+port
 const read=file=>old?execFileSync('git',['show',base+':'+file],{encoding:'utf8'}):readFileSync(file,'utf8')
@@ -24,10 +26,11 @@ function lookHooks(file,text){
   if(file==='public/game.js'){
     text="import {watchLook} from '../tools/look.js'\nimport {traceWall as lookWall} from './rules.js'\n"+text
     const dragging=text.includes('const look=lookControl')?'look.drag':'drag'
-    const init="const take=view.localTrace=watchLook({canvas,nick,view,traceWall:lookWall,label:'"+label+"',get:()=>({me,state,keys,drag:"+dragging+",control:cameraControl,acquiring,panel,wheel})})"
+    const init="const take=view.localTrace=watchLook({canvas,nick,view,traceWall:lookWall,label:'"+label+"',get:()=>({me,state,keys,room,drag:"+dragging+",control:cameraControl,acquiring,panel,wheel})})"
+    if(reaction)insert('function eventEffect(e){',"$&if(e.type==='shot'&&e.id===me.id&&e.first!==false)take.signal('confirm')")
     insert('let last=performance.now()',init+'\n$&')
     insert('prediction(view.pos)','prediction(view.pos,()=>view.localTrace)')
-    insert('movement.receive(me,state,performance.now(),reset)','take.receive(reset);$&')
+    insert('movement.receive(me,state,performance.now(),reset','take.receive(reset);$&')
     insert('function frame(ms){','$&take.before(ms)')
     insert('scene.render(ms/1000,dt,state,me,view)','$&;take.after(ms,dt)')
     if(!text.includes('view.turnSource')&&!text.includes("from './look.js'")){
@@ -41,9 +44,15 @@ function lookHooks(file,text){
     }
   }
   if(file==='public/view.js'){
+    if(reaction){
+      if(!text.includes('recoilAge=0;recoilWeapon='))throw Error('Recoil hook')
+      text=text.replaceAll('recoilAge=0;recoilWeapon=',"globalThis.qaSignal('recoil');$&")
+      insert('const m=streak(muzzle,.045',"if(i===0)globalThis.qaSignal('flash');$&")
+    }
     insert('camera.updateMatrixWorld()','$&;view.localTrace?.cameraFrame(camera,pos,rig,rig.range)')
     insert('renderer.render(scene,camera)','$&;view.localTrace?.rendered(renderer)')
   }
+  if(reaction&&file==='public/sfx.js')insert("case 'pistol':","$&globalThis.qaSignal('pistol');")
   if(file==='public/motion.js'){
     // Sample actual reconciliation deltas, excluding intentional walking.
     insert('if(dx||dz){','const oldX=pos.x,oldZ=pos.z; $&')
@@ -106,7 +115,7 @@ const bundle=async(entry,platform)=>(await build({entryPoints:[entry],bundle:tru
 const {multiplayer}=await import('data:text/javascript;base64,'+Buffer.from(await bundle('network.js','node')).toString('base64'))
 const pages={'/':read('public/index.html'),'/style.css':read('public/style.css'),'/game.js':await bundle('public/game.js','browser'),'/healthz':'{"ok":true}'}
 if(process.argv.includes('--check')){console.log('Built '+label);process.exit(0)}
-const dir=steering?'evidence/review-l':process.env.ROUND_I?'evidence/review-i':look||process.env.ROUND_H?'evidence/review-h':process.env.ROUND_G?'evidence/review-g':process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
+const dir=reaction?'evidence/review-m':steering?'evidence/review-l':process.env.ROUND_I?'evidence/review-i':look||process.env.ROUND_H?'evidence/review-h':process.env.ROUND_G?'evidence/review-g':process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
 mkdirSync(dir,{recursive:true})
 const server=createServer((req,res)=>{
   const local=req.headers.host===host&&req.method==='POST'&&req.headers.origin==='http://'+host
@@ -145,4 +154,6 @@ const server=createServer((req,res)=>{
   res.end(pages[route])
 })
 multiplayer(server)
-server.listen(port,'127.0.0.1',()=>console.log(label+' http://'+host+'/'))
+const ready=()=>console.log(label+' http://'+host+'/')
+if(reaction)delayedLoopback(server,port,ready)
+else server.listen(port,'127.0.0.1',ready)

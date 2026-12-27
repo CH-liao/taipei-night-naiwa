@@ -5,10 +5,13 @@ import {once} from 'node:events'
 import {setTimeout as wait} from 'node:timers/promises'
 import WebSocket from 'ws'
 import {multiplayer} from '../network.js'
-import {unpack} from '../public/sync.js'
+import {unpack,sendAt} from '../public/sync.js'
 import {checkStarter} from './starter.js'
 
 const seconds=Number(process.env.ROOM_SECONDS||180)
+const legacy=process.env.ROOM_PROTOCOL==='legacy'
+const timing=process.argv.includes('--timing')
+const measureAck=process.argv.includes('--ack')
 assert.ok(Number.isInteger(seconds)&&seconds>=10&&seconds<=600)
 const server=process.env.GAME_URL?null:createServer()
 if(server){
@@ -21,10 +24,24 @@ const endpoint=origin.replace(/^http/,'ws')+'/play'
 const peers=[],rtts=[],samples=new Map()
 let failure,measuring=false,checks=0,start=0,last=0,first=0,hits=0,kills=0
 let clerk,partner,drillShots=0,partnerHits=0,walking=false
-const send=(p,msg)=>p.ws.send(JSON.stringify(msg))
+function send(p,msg){
+  if(measureAck&&msg.type==='input'){
+    p.pending.push(performance.now())
+    msg.seq=++p.seq
+  }
+  p.ws.send(JSON.stringify(msg))
+}
 function check(p,m) {
   if(m.online.length!==8)throw Error('Lost seat at '+m.tick)
-  if(p.tick&&m.tick!==p.tick+2)throw Error('Missing frame at '+m.tick)
+  const changed=m.syncHz&&m.syncHz!==p.hz
+  if(changed)p.hz=m.syncHz
+  if(p.tick){
+    let expected=p.tick+1
+    while(!sendAt(expected,p.hz))expected++
+    const gap=m.tick-p.tick
+    if(gap!==(m.steps??2)||gap<1||gap>2||!changed&&expected!==m.tick)throw Error('Missing frame at '+m.tick)
+  }
+  p.frames++
   p.tick=m.tick
   if(!first)first=m.tick
   if(!walking){
@@ -79,7 +96,8 @@ async function until(label,done,timeout=15000){
   }
 }
 async function join(code){
-  const ws=new WebSocket(endpoint,{origin}),p={ws,state:{},bytes:0,tick:0}
+  const ws=new WebSocket(endpoint,{origin}),p={ws,state:{},bytes:0,tick:0,frames:0,
+    rtt:[],sent:[],delivery:[],acks:[],pending:[],seq:0,ack:0}
   peers.push(p)
   ws.on('error',e=>failure=e)
   ws.on('close',()=>failure??=Error('Socket closed'))
@@ -87,21 +105,46 @@ async function join(code){
     try{
       const m=JSON.parse(raw)
       if(m.type==='error')throw Error(m.message)
-      if(m.type==='welcome'){p.id=m.id;p.code=m.code}
-      if(m.type==='pong')rtts.push(performance.now()-m.stamp)
+      if(m.type==='welcome'){p.id=m.id;p.code=m.code;p.hz=m.syncHz??15}
+      if(m.type==='pong'){
+        const d=performance.now()-m.stamp
+        rtts.push(d)
+        p.rtt.push(d)
+      }
       if(m.type!=='frame')return
       unpack(m,p.state)
       p.online=m.online.length
       p.count??=p.state.npcs.size
-      if(measuring){p.bytes+=raw.length;check(p,m)}
+      if(measuring){
+        if(timing||measureAck){
+          const now=performance.now()
+          if(p.at){p.delivery.push(now-p.at);p.sent.push(m.now-p.ts)}
+          p.at=now;p.ts=m.now
+          if(measureAck){
+            const ack=p.state.players.get(p.id).ack??0
+            assert.ok(ack>=p.ack&&ack<=p.seq)
+            while(p.ack<ack){
+              p.acks.push(now-p.pending.shift())
+              p.ack++
+            }
+          }
+        }
+        p.bytes+=raw.length
+        check(p,m)
+      }
     }catch(e){failure??=e}
   })
   await once(ws,'open')
-  send(p,{type:'join',mode:code?'join':'create',code,name:'驗收'+peers.indexOf(p)})
+  send(p,{type:'join',mode:code?'join':'create',code,name:'驗收'+peers.indexOf(p),sync:legacy?undefined:2})
   await until('welcome',()=>p.code)
   return p
 }
 const rounded=v=>Math.round(v*10)/10
+function quantiles(arr){
+  assert.ok(arr.length)
+  arr.sort((a,b)=>a-b)
+  return [.5,.95,.99,1].map(n=>rounded(arr[Math.ceil(arr.length*n)-1]))
+}
 const stats=()=>{
   const time=(performance.now()-start)/1000
   const ordered=[...rtts].sort((a,b)=>a-b)
@@ -109,7 +152,7 @@ const stats=()=>{
   const {heapUsed,rss}=process.memoryUsage()
   return {seconds:rounded(time),online:peers.filter(p=>p.online===8).length,
     sharedSamples:checks,hits,kills,chestConfirmations:peers.filter(p=>p.confirmed).length,partnerHits,
-    framesPerSec:rounded((last-first)/2/time),
+    syncHz:peers[0].hz,framesPerSec:rounded(peers[0].frames/time),
     pingSamples:ordered.length,medianMs:percentile(.5),p95ms:percentile(.95),maxMs:percentile(1),
     meanKiBpsPerPeer:rounded(peers.reduce((sum,p)=>sum+p.bytes,0)/8192/time),
     ...(server?{combinedHeapMiB:rounded(heapUsed/1048576),combinedRssMiB:rounded(rss/1048576)}:{})}
@@ -127,7 +170,7 @@ try{
   clerk=host.state.shops.get('ximen').clerk
   send(host,{type:'act',action:'equip',value:2})
   await until('pistol equipped',()=>peers.every(p=>p.state.players.get(host.id).weapon===2))
-  console.log(JSON.stringify({origin,revision,began:new Date().toISOString(),npcs:host.count,seconds}))
+  console.log(JSON.stringify({origin,revision,began:new Date().toISOString(),npcs:host.count,seconds,syncHz:host.hz,legacy}))
   start=performance.now();measuring=true
   let step=0,reportAt=30,lastTrigger=-1
   while(performance.now()-start<seconds*1000){
@@ -165,6 +208,11 @@ try{
   assert.ok([...samples.keys()].every(t=>t>stopTick))
   assert.ok(peers.every(p=>p.confirmed&&p.confirmed===host.confirmed)&&drillShots===3&&partnerHits===2&&walking)
   assert.ok(checks>=seconds*.85&&hits>=3&&kills>=1&&rtts.length>=seconds*3)
+  if(timing||measureAck)for(const [index,p] of peers.entries()){
+    console.log(JSON.stringify({index,count:p.rtt.length,rtt:quantiles(p.rtt),
+      serverStep:quantiles(p.sent),receiveStep:quantiles(p.delivery),
+      ...(measureAck&&{ackCount:p.ack,ackStep:quantiles(p.acks)})}))
+  }
   console.log(JSON.stringify({passed:true,...stats()}))
 } finally{
   measuring=false
