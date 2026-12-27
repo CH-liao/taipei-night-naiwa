@@ -31,13 +31,13 @@ function stage(k,ammo=0,reserve=weapons[k].clip+3){
   return {p,w,mag,step,shots,car,cop}
 }
 
-test('reload coverage includes every firearm and leaves the rotary spool and shot cadence intact',()=>{
+test('all firearms use half shot intervals independently of faster loads and unchanged rotary spool',()=>{
   assert.deepEqual([...weapons.keys()].filter(isGun),baseline.map(([k])=>k))
   assert.equal(weapons[19].spinUp,.45)
   for(const [k,old,rate] of baseline){
     assert.equal(weapons[k].reload,old/1.5)
-    assert.equal(weapons[k].rate,rate)
-    const seconds=k===19?1/18:ticks(k===20?old/1.5:rate)*dt
+    assert.equal(weapons[k].rate,rate/2)
+    const seconds=k===20?old/1.5:rate/2
     assert.ok(Math.abs(cadence(k)-seconds*1000)<1e-8)
   }
 })

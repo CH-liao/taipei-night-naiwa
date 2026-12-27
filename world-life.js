@@ -20,8 +20,8 @@ local('station',70,-548,8,11,'clerk')
 local('mountain',856,929,75,2,'hiker')
 local('park',-238,183,4,61,'courier')
 local('hills',-780,-716,38,3,'commuter')
-local('market',-512,-430,5,26,'vendor')
-local('market',-384,-528,5,26,'vendor')
+local('market',-512,-430,5,26,'courier')
+local('market',-392,-528,5,26,'courier')
 local('port',-277,692,4,26,'port')
 for(const z of [568,746])local('port',-209,z,1,14,'port')
 local('industry',743,326,31,3,'port')
@@ -33,7 +33,7 @@ for(const {z} of [{z:-720},{z:-384},{z:365},{z:780}])local('park',-101,z,1,15,'p
 // all other residents. Its two people use the normal damage and AI paths.
 for(const {x,z,label} of decor)if(label?.startsWith('士林')){
   const bank=(Math.abs(x+z)%3===0?1:-1)
-  local('market',x+bank*7.5,z-30,.52,17,'vendor')
+  local('market',x+bank*7.5,z-30,.52,17,'courier')
   local('market',x-bank*5.75,z-30,1.6,23,'commuter')
 }
 for(const [tag,x,z,dx,dz,job] of [
@@ -65,7 +65,7 @@ export function cityLife(world,npc,car,atPath){
       pos.y=ground(pos.x,pos.z)
       if(!world.free({},pos,null,.55))continue
       const work=job??(tag==='port'?'port':index%6===2?'courier':'commuter')
-      const role=job==='vendor'&&!j?'vendor':job==='clerk'&&!j?'clerk':index%11===0&&!job?'cop':'ped'
+      const role=job==='clerk'&&!j?'clerk':index%11===0&&!job?'cop':'ped'
       const n=actor(role,pos,walk,work)
       if(role==='ped'){
         if(work==='courier')n.variant=48+n.variant%12

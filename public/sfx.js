@@ -51,10 +51,10 @@ export function acoustics(p,yaw,src){
   const room=covered(p)
   return {pan,range,block,room,underground:p.y< -1.5&&room,level:(block?.37:1)/(1+range*.035)}
 }
-export function spatial(type,vol,p,yaw,src,now,voice){
+export function spatial(type,vol,p,yaw,src,now,voice,offset=0){
   if(!ctx||vol<.008)return
   const mix=acoustics(p,yaw,src)
-  sound(type,vol*mix.level,now,mix,voice)
+  sound(type,vol*mix.level,(now??ctx.currentTime)+offset,mix,voice)
 }
 const streetSounds=[
   ['platform',43,-510,48,6],['conveyor',719,281,66,5],['conveyor',-235,739,63,7],

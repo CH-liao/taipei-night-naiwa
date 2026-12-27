@@ -478,6 +478,31 @@ test('press to local gun feedback precedes the server reply, with no invented hi
   }
 })
 
+test('late melee confirmation cannot overwrite the next combo or replay its sound',async()=>{
+  const {world,player,acquire,press,packets,render,audio,change,release}=await session()
+  acquire(true)
+  press(0)
+  const attack=packets.at(-1)
+  const steps=n=>{
+    for(let i=0;i<n;i++){
+      world.input(player.id,attack)
+      world.step(1/30)
+    }
+    return world.snapshot().events.filter(e=>e.type==='swing'&&e.id===player.id)
+  }
+  const first=steps(1),second=steps(6)
+  assert.equal(first[0].trigger,attack.seq)
+  assert.equal(second[0].trigger,attack.seq)
+  render(182)
+  release(0)
+  assert.equal(audio.filter(a=>a.name==='punch').length,2)
+  render(90)
+  change({combo:0},first)
+  render(182)
+  change({combo:1},second)
+  assert.equal(audio.filter(a=>a.name==='punch').length,2)
+})
+
 test('wheel release while changing weapons waits for equip, and a stalled connection stops previews',async()=>{
   const {down,up,change,move,packets,acquire,press,tick,audio,flashes}=await session()
   change({weapon:2})

@@ -234,7 +234,7 @@ test('two independent decoders see the lock, launch, turning bolt, damage and co
   sync()
   assert.equal(w.projectiles.length,1)
   assert.equal(w.projectiles[0].kind,'bolt')
-  assert.ok(v.cooldown>2)
+  assert.ok(Math.abs(v.cooldown-(1.3-dt))<1e-8)
   for(let i=0;i<24;i+=2){
     w.input(q.id,{x:1,sprint:true})
     go(w,1,aim)
@@ -245,7 +245,7 @@ test('two independent decoders see the lock, launch, turning bolt, damage and co
   assert.ok(turn>1&&q.hp===0&&p.wanted>0)
   for(const type of ['locked','launch','burst','hit','kill'])assert.equal(events.filter(e=>e.type===type).length,1)
   assert.equal(w.projectiles.length,0)
-  assert.ok(v.cooldown>1)
+  assert.ok(Math.abs(v.cooldown-(1.3-25*dt))<1e-8)
 })
 
 for(const restore of [false,true])test('a launched bolt remains owned and live '+(restore?'after reconnect':'while the pilot is gone'),()=>{
@@ -266,7 +266,7 @@ for(const restore of [false,true])test('a launched bolt remains owned and live '
   assert.equal(q.hp,0)
   assert.equal(w.events.filter(e=>e.type==='burst'&&e.projectile===launched.id&&e.by===p.id&&e.target===q.id).length,1)
   for(const type of ['hit','kill'])assert.equal(w.events.filter(e=>e.type===type&&e.id===q.id&&e.by===p.id).length,1)
-  assert.ok(v.cooldown>1)
+  assert.ok(Math.abs(v.cooldown-(1.3-28*dt))<1e-8)
   assert.ok(saved.wanted>0)
 })
 
@@ -277,7 +277,7 @@ test('after pilot departure an intervening car still intercepts the missile',()=
   w.remove(p.id)
   Object.assign(car,{x:0,z:128,yaw:0})
   go(w,25)
-  assert.ok(v.cooldown>1)
+  assert.ok(Math.abs(v.cooldown-(1.3-25*dt))<1e-8)
   assert.equal(car.hp,hp-180)
   assert.equal(q.hp,100)
   assert.equal(w.events.filter(e=>e.type==='burst'&&e.by===p.id&&e.target===car.id).length,1)

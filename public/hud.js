@@ -461,7 +461,7 @@ export function radarFrame(me,state,room,view){
 }
 export function hud(me,state,room,view){
   const special=state.craft.get(me.vehicle),car=special??state.vehicles.get(me.vehicle)
-  const {item,shop,open,shelf}=useTarget(me,state)
+  const {item,shop,open,shelf,booth,serving}=useTarget(me,state)
   const time=cityTime(room.tick/30)
   update('clock',time.label+'　'+time.weather+keyHint(options.keys,'　J 委託　P 地圖　M 召喚'))
   navigate(room,me,state)
@@ -532,6 +532,8 @@ export function hud(me,state,room,view){
   if(shop&&!businessOpen(shop.id,room.tick/30))hint='休息中 · '+time.label
   if(shop?.cooldown&&!shop.robber)hint+='　警戒 '+Math.ceil(shop.cooldown)+' 秒'
   if(shop?.robber)hint='搶劫中　'+Math.floor(shop.progress*100)+'% · 距櫃檯 '+Math.hypot(me.x-shop.x,me.z-shop.z).toFixed(1)+' / 3.3 m'
+  if(booth)hint=serving?'E　'+booth.name+(me.hp>=100?' · 免費試吃':' · ＄'+booth.price+'　生命 ＋'+Math.min(30,100-me.hp)):
+    booth.name+(time.hour>=2&&time.hour<16?' · 休息中　16:00 開攤':' · 暫停接單')
   if(item){
     const k=item.weapon,amount=isThrowable(k)?Math.min(item.count,weapons[k].max-throwCount(me,k)):0
     hint='E　拾取 '+(weapons[k]??supplies[item.supply]).name+

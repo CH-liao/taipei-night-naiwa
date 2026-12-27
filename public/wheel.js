@@ -1,4 +1,4 @@
-import {categoryOf,defaultSlots,groups,groupNames,weapons,isMelee,isThrowable} from './arsenal.js'
+import {categoryOf,defaultSlots,groups,groupNames,weapons,isMelee,isThrowable,repeatInterval} from './arsenal.js'
 import {throwCount} from './rules.js'
 
 // Clockwise from twelve o'clock. A small margin on either edge prevents
@@ -139,7 +139,7 @@ export function weaponWheel(root,hintKey=t=>t){
     text(name,weapons[k].name)
     selectedIcon.setAttribute('d',symbols[k])
     text(quantityLabel,owned?quantity(me,k):'未持有')
-    text(stats,statLine(k))
+    text(stats,statLine(k)+'\n'+(k===20?'裝填 ':'間隔 ')+Math.round(repeatInterval(k)*1000)+' ms')
     text(hint,pick<0?'移動滑鼠選擇':!owned?missing(k):k===me.weapon?'已裝備':hintKey('放開 Tab 確認'))
     text(guide,hintKey('滾輪切換 · Esc 取消'))
     totals.forEach((el,i)=>{

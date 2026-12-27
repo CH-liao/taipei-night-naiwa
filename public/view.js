@@ -605,7 +605,9 @@ export function createView(canvas,options){
           const {yaw:y,pitch:p}=localFlash
           bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
           end.copy(pos);end.y+=eyeHeight(me)
-          eject({...localFlash,x:end.x,y:end.y,z:end.z},models.get(me.id)?.m)
+          // A single displayed flash can represent two rounds at 30 fps.
+          const casing={...localFlash,x:end.x,y:end.y,z:end.z}
+          for(let i=0;i<(localFlash.casings||1);i++)eject(casing,models.get(me.id)?.m)
         }
       }
       recoilAge+=dt
@@ -623,7 +625,6 @@ export function createView(canvas,options){
       }
       sectors.update(camera,mount??cars.get(me.vehicle),view.tick)
       sectors.services(view.tick,cars,craft)
-      steam.update(camera.position,t)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       if(waypoint){
@@ -693,6 +694,7 @@ export function createView(canvas,options){
       const smooth=1-Math.exp(-19*dt)
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
       const combatLimit=combatDistance(me,pos,camera.position,options.quality,aim,mount)
+      steam.update(camera.position,t,state.npcs,view.tick,combatLimit)
       supplyModels.update(t,camera.position,combatLimit,frustum,state.supplyTimers,rear,view.photo?null:me,options.keys)
       for(const key of ['vehicles','craft','npcs','players','items','projectiles']){
         const group=key==='vehicles'?cars:key==='craft'?craft:key==='projectiles'?projectiles:key==='players'?players:key==='npcs'?npcs:state[key]

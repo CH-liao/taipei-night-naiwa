@@ -5,7 +5,7 @@ import {climbPose,climbLimb} from './water-climb.js'
 import {busStand,busGrip,busBalance} from './utility-bus.js'
 import {lowSeat,seatedGrip,steeringRoll,shiftStyle,driverGrip} from './seat-posture.js'
 import {bridgeHeight,flyoverX} from './map.js'
-import {weapons,isGun,isMelee,categoryOf,reloadPhase} from './arsenal.js'
+import {weapons,isGun,isMelee,categoryOf,reloadPhase,fireInterval} from './arsenal.js'
 const {abs,min,max,sin,cos,atan2,acos,hypot,sqrt,PI}=Math
 const clamp=(x,a,b)=>max(a,min(b,x))
 const lerp=(a,b,t)=>a+(b-a)*t
@@ -36,14 +36,18 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const glance=free*smoothstep(lookTime,.6,1.5)*(1-smoothstep(lookTime,3.08,4.15))
   const gesture=free*smoothstep(lookTime,5.3,6)*(1-smoothstep(lookTime,7.23,7.85))
   const heavy=s.action==='heavy',baton=isMelee(s.weapon)&&s.weapon!==0
-  const attack=!vehicle&&!dead&&isMelee(s.weapon)&&(s.action==='punch'||heavy)&&age<.26
+  // Keep the authored contact frame and shorten only the recoveries that
+  // would otherwise run into the next swing (bare hands and knife).
+  const recovery=isMelee(s.weapon)?min(.26,fireInterval(s.weapon,heavy)):.26
+  const attack=!vehicle&&!dead&&isMelee(s.weapon)&&(s.action==='punch'||heavy)&&age<recovery
   const side=baton||s.combo!==1?-1:1,finish=s.combo===2
   const peak=strikePeak(s.weapon,heavy,s.combo)
   const load=heavy?.08:baton||finish?.052:.032
-  const ready=attack?smoothstep(age,0,load)*(1-smoothstep(age,.18,.26)):0
+  const ready=attack?smoothstep(age,0,load)*(1-smoothstep(age,max(peak,recovery-.08),recovery)):0
   const wind=attack?smoothstep(age,0,load)*(1-smoothstep(age,load,peak)):0
-  const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01,.26)):0
-  const follow=attack?smoothstep(age,peak,peak+.04)*(1-smoothstep(age,peak+.04,.26)):0
+  const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01,recovery)):0
+  const followPeak=peak+min(.04,(recovery-peak)*.38)
+  const follow=attack?smoothstep(age,peak,followPeak)*(1-smoothstep(age,followPeak,recovery)):0
   const twist=heavy?.76:finish?.66:s.weapon===9?.73:s.weapon===10?.38:baton?.59:.46
   const turn=-side*(strike*twist-wind*(heavy?.52:baton?.37:.22)+follow*(baton?.32:finish?.24:.095))
   const hit=vehicle||dead?0:(s.hit||0)/.36
@@ -475,7 +479,11 @@ export function weaponKick(s){
   // Distribute the impulse over the first two render frames without
   // delaying the muzzle flash or altering the firing interval.
   const rise=.025
-  return kickScale[s.weapon]*(age<rise?.22+.78*smoothstep(age,0,rise):Math.exp(-recovery*(age-rise)))
+  // On very short cycles the weapon is still raised when the next round
+  // goes off. Match that residual instead of snapping back to low ready.
+  const period=weapons[s.weapon].rate
+  const start=period<.08?min(.62,Math.exp(-recovery*(period-rise))):.22
+  return kickScale[s.weapon]*(age<rise?lerp(start,1,smoothstep(age,0,rise)):Math.exp(-recovery*(age-rise)))
 }
 const grips=[0,0,0,.105,.153,.148,.158,0,0,0,0,.017,.008,.128,.146,.126,.144,.158,.133,.162,.105,.139]
 // Reload is timed against the server's remaining reload interval. The

@@ -4,7 +4,8 @@ import {marinas,riversideTrees} from './map.js'
 import {urbanNature,groveMaterial,registerPlantingSurface} from './urban-nature.js'
 import {structure} from './metropolitan.js'
 import {cityTime} from './urban.js'
-import {cityDisplays,sectorDisplays,vendorKit,menus,orders,marketRoof} from './city-services.js'
+import {cityDisplays,sectorDisplays,marketRoof} from './city-services.js'
+import {stallPlan,menus,orders} from './market.js'
 import {districtAtlas,pavingGrain} from './district-atlas.js'
 import {districtBays} from './district-bays.js'
 import {foodCart,stationCanopy,smartStop,parkingLights} from './street-furniture.js'
@@ -17,7 +18,7 @@ const palette={
   canopy:0x394c57,bench:0xefa136,pole:0x739197,crane:0xc98541,gate:0xb0322e,blueGate:0x245467,
   station:0x8c6758,glass:0x294758,home:0xaf9173,hills:0x907261,market:0x866656,
   cinema:0x6a4852,hospital:0xdddac5,factory:0x627377,crate:0xad4427,hangar:0x4d5c65,
-  pylon:0xe04a3b,rail:0x969789,acoustic:0x5d7778,awning:0xd02238,stall:0xb78256,
+  pylon:0xe04a3b,rail:0x969789,acoustic:0x5d7778,awning:0xd02238,stall:0x453f39,
   table:0x925242,tile:0x817b64,concrete:0x616265,deck:0x4f565d,step:0x9b8d77,tower:0x9a9fa6
 }
 const textRows=['北投溫泉','信義百貨','新光咖啡','西門映街','夜線影城','奶蛙茶鋪','南港機廠','鹽酥雞','麵線','甜不辣','急診　＋','台北商港','松庭會館','快車道　↑','Ｈ','０９　→','環西快速　↑　商港','公車　市府轉運站','機車停放區','北投雜貨舖','西門便利店','自動售票','高鐵　台鐵　捷運','往北門　↑','往淡水　↑','轉乘公車　↑','服務臺','０１ 月台','０２ 月台']
@@ -322,7 +323,8 @@ function makeSector(spec,shared){
     if(b.airliner)continue
     const {x,z,w,h,d,base,style}=b,y=base+h
     if(b.series!=null&&structure(b,kit))continue
-    if(style==='treeTrunk')continue
+    // The counter mesh shares the roof's cell, including across a sector boundary.
+    if(style==='treeTrunk'||style==='stallCounter'||style==='stallRack')continue
     if(style==='concrete'&&base===0&&((x===-448&&h===7.1)||((x===-84||x===-236)&&h===6))){
       box(x,.882,z,w+.047,1.764,d+.047,0x273846)
       for(let k=0;k<3;k++)light(x,.445+k*.396,z,w+.061,.106,d+.061,0xf3b95e)
@@ -389,72 +391,82 @@ function makeSector(spec,shared){
     if(style==='stall'){
       // Two rows flank the market. The front counter, lanterns and
       // cross-street lettering face the pedestrian aisle in both rows.
-      const kit=vendorKit(x,z),{front,seed,type}=kit
+      const kit=stallPlan(x,z),{front,seed,type,counter:c}=kit
       const name=menus[kit.menu]
       const tint=[0xff853a,0xffcf84,0xf04c37,0xa0dfb9][type]
       const cloth=[0x933529,0x243f59,0x9e5426,0x2c635b][type]
       const pale=[0xf0c084,0xeee0c3,0xfed38d,0xe3e4cb][type]
-      const edge=x+front*2.02,bar=x+front*1.87
+      const edge=c.x+front*c.w/2,bar=c.x
       marketRoof(kit,x,z,cloth,pale,{box,detail,brace,light,round,sign})
       foodCart(kit,x,z,cloth,pale,{box,detail,light,brace,round})
-      box(edge,.507,z,.053,.941,4.93,cloth)
-      box(edge,.094,z,.082,.115,5.02,0x3f3937)
-      box(x,1.027,z,4.18,.084,5.04,0xa3977f)
-      box(x,.495,z+2.514,3.94,.93,.035,cloth)
+      box(bar,.34,z,c.w-.046,.68,c.d-.04,cloth)
+      box(edge,.064,z,.082,.112,c.d,0x3f3937)
+      box(bar,c.h-.04,z,c.w,.08,c.d,0xb6aea0)
+      // Low passing shelf in the centre. Store hot food at the ends, clear
+      // of both the host's face and the handover animation.
+      box(bar,.782,z,.76,.044,1.57,0xd8b383)
+      detail(edge-front*.061,.808,z,.059,.037,1.57,0x815a42)
+      for(const side of [-1,1])detail(bar,.818,z+side*.744,.76,.048,.048,0x795337)
       for(let k=-2;k<=2;k++){
         const lip=type===0?.16:type===1?.35:type===2?.21:.27
         box(x+front*2.49,kit.height-.211,z+k*kit.depth/5,.083,lip+(k%2?.12:0),kit.depth/5-.008,type===2||k%2?cloth:pale)
         detail(x+k*.97,2.728,z+2.78,.485,.343,.048,pale)
-        detail(edge+.034*front,.484,z+k*.97,.037,.774,.034,0xc88d4d)
+        detail(edge,.377,z+k*.97,.055,.581,.034,0xc88d4d)
       }
-      light(x,y+.2,z,2.63,.28,.9,0xffac4e)
-      light(bar,2.52,z,.18,.076,3.92,0xffebc8)
+      box(x+front*2.167,2.335,z,.089,.306,1.716,0x263139)
       for(const s of [-1,1]){
-        box(x+s*1.4,2.17,z-2.2,.04,1,.04,0x4c443a)
-        paper.push([x+s*1.4,1.83,z-2.2,.48,.65,.48,tint])
-        for(let j=-1;j<=1;j++)box(x+s*2,1.06,z+j*1.43,.35,.17,1.24,0xd9ba81)
-        box(x+s*1.8,y+.85,z,.076,1.7,.076,0x605c4e)
-        box(bar,1.86,z+s*2.36,.071,1.56,.071,0x343631)
+        box(x-front*1.4,2.17,z+s*2.2,.04,1,.04,0x4c443a)
+        paper.push([x-front*1.4,1.95,z+s*2.2,.48,.65,.48,tint])
+        box(bar,1.717,z+s*2.36,.071,1.955,.071,0x343631)
+        detail(x+front*2.155,2.558,z+s*.746,.065,.162,.056,0x2c4140)
         detail(bar,2.24,z+s*2.13,.335,.078,.33,0x533b34)
         paper.push([bar,1.992,z+s*2.13,.298,.431,.304,tint])
         detail(bar,1.748,z+s*2.13,.287,.076,.272,0x513b32)
-        const u=x+front*.91
-        box(u,1.265,z+1.31*s,.659,.386,.85,type===3?0x436869:0x777570)
-        detail(u,1.477,z+1.31*s,.72,.048,.906,0xc9bca1)
       }
       // Products are in the near material batch. The larger pans,
       // serving shelf and awning remain visible all the way up the lane.
-      for(let k=-1;k<=1;k++){
-        const v=z+k*1.268
-        box(bar,1.186,v,.535,.146,1.09,type===1?0x949da0:0x5b4736)
-        detail(bar,1.263,v,.446,.035,.99,type===1?0x985434:0x40332a)
+      for(const k of [-1,1]){
+        const v=z+k*1.428,tray=bar+front*.245
+        box(tray,.817,v,.35,.114,1.024,type===1?0x949da0:0x5b4736)
+        detail(tray,.877,v,.33,.031,.99,type===1?0x985434:0x40332a)
         if(type===1){
-          detail(bar,1.343,v,.492,.142,.59,0xb6c1bf)
-          detail(bar,1.424,v,.423,.036,.51,0xccad72)
-          detail(bar-.09,1.453,v+.09,.16,.033,.21,0x7a903f)
-          brace(bar,1.607,v-.142,.45,.025,.028,0xd7bf8d,1.16)
+          detail(tray,.969,v,.337,.16,.59,0xb6c1bf)
+          detail(tray,1.05,v,.295,.036,.51,0xccad72)
+          detail(tray-.04,1.081,v+.09,.16,.033,.21,0x7a903f)
+          for(const i of [-1,1])brace(tray,1.164,v+k*(.222+i*.026),.27,.019,.016,0xd7bf8d,1.16)
         }else for(let n=-1;n<=1;n++){
-          const pos=v+n*.316,h=.17+.047*Math.sin(n*3+k+seed)
+          const pos=v+n*.316,h=.128+.032*Math.sin(n*3+k+seed)
           if(type===3){
-            detail(bar,1.421,pos,.195,.297,.201,[0xb77841,0xe4cb9b,0x778859][n+1])
-            detail(bar,1.581,pos,.22,.04,.224,pale)
-            brace(bar,1.696,pos,.221,.023,.023,0x712829,1.31)
+            detail(tray,.976,pos,.173,.187,.173,[0xb77841,0xe4cb9b,0x778859][n+1])
+            detail(tray,1.076,pos,.193,.019,.19,pale)
+            brace(tray,1.104,pos+.062*k,.116,.017,.018,0x712829,1.31)
           }else if(type===2){
-            detail(bar,1.319,pos,.59,.026,.024,0xf5cf89)
-            for(const s of [-1,1])detail(bar+.108*s,1.347,pos,.18,h,.19,s===1?0xcef0aa:0xdb7d34)
+            detail(tray,.959,pos,.431,.026,.024,0xf5cf89)
+            for(const s of [-1,1])detail(tray+.081*s,.962,pos,.144,h,.19,s===1?0xcef0aa:0xdb7d34)
           }else{
-            detail(bar,1.299+h/2,pos,.367,h,.238,n===0?0xb96a27:0xeda241)
-            brace(bar,1.314+h,pos,.241,.073,.144,0xf8c369,(k-n)*.41)
+            detail(tray,.894+h/2,pos,.309,h,.238,n===0?0xb96a27:0xeda241)
+            brace(tray,.90+h,pos,.164,.059,.144,0xf8c369,(k-n)*.26)
           }
         }
       }
-      sign(x,2,z+2.55,3.8,.76,name)
-      const start=panels.length
-      sign(x,2.125,z,3.25,.54,name)
-      sign(x,1.652,z,2.28,.351,orders[kit.menu])
-      for(let i=start;i<panels.length;i+=3){
-        panels[i+2]=z-front*(panels[i]-x)
-        panels[i]=x+front*2.201
+      for(const s of [-1,1]){
+        box(x,2.625,z+s*(kit.depth/2-.077),3.45,.55,.212,0x493836)
+        sign(x,2.625,z+s*(kit.depth/2+.039),3.38,.515,name,s)
+      }
+      const shade=(seed*29+floor(seed/7))%11<4
+      const fascia=shade?3.84:2.64
+      for(const s of [-1,1]){
+        box(x+front*(fascia-.178),2.683,z+s*1.235,.332,.097,.074,0x555659)
+        box(edge+front*.046,.388,z+s*.885,.19,.18,.063,0x754d37)
+      }
+      for(const [offset,level,width,height,text] of [[fascia,2.762,3.07,.506,name],[2.218,.399,2.04,.318,orders[kit.menu]]]){
+        box(x+front*(offset-.066),level,z,.118,height+.052,width+.092,0x493836)
+        const start=panels.length
+        sign(x,level,z,width,height,text,1)
+        for(let i=start;i<panels.length;i+=3){
+          panels[i+2]=z-front*(panels[i]-x)
+          panels[i]=x+front*offset
+        }
       }
     }
     if(style==='table'){

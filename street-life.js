@@ -1,4 +1,5 @@
 import {decor} from './public/world-regions.js'
+import {booths,marketOpen,onDuty} from './public/market-sites.js'
 import {ground} from './public/map.js'
 import {traceWall} from './public/rules.js'
 import {isSniper,weapons} from './public/arsenal.js'
@@ -50,10 +51,13 @@ circuit('airport','commute',3,402,-698.3,437,-696.4,'wait','check')
 circuit('airport','friends',2,440,-698.1,441.8,-695.6,'meet','check')
 for(const a of decor)if(a.label?.startsWith('士林')){
   const main=a.x===-512&&a.z===-402
-  for(const [side,offset] of main?[[-1,38],[1,30],[-1,14]]:[[1,30]]){
+  for(const [side,offset] of main?[[-1,22],[1,30],[-1,14]]:[[1,30]]){
     const z=a.z-offset,x=a.x
-    trip('market','stall',4,[[x+side*8.23,z],[x+side*6.74,z],[x+side*5.27,z],[x+side*3.8,z],
-      [x+side*6.74,z+2.22],[x+side*2.55,z+2.22],[x+side*2.55,z-2.72]])
+    const booth=booths.find(b=>b.x===x+side*11&&b.z===z)
+    const {x:line}=booth.customer
+    trip('market','stall',4,[[line,z],[line,z],[line-side*1.48,z],[line-side*2.96,z],
+      [line,z+2.22],[x+side*2.55,z+2.22],[x+side*2.55,z-2.72]])
+    itineraries.at(-1).booth=booth
   }
 }
 
@@ -89,6 +93,11 @@ for(const [tag,x,z] of [['industry',710,249],['port',-246,752]]){
 }
 // Append rather than interleave: existing nLife-<route>-<actor> identities survive.
 addRounds(itineraries)
+// Busy stalls keep their original three regulars. Every other counter
+// has its own employee without inventing a second queue across the aisle.
+const queued=new Set(itineraries.map(a=>a.booth))
+const sites=itineraries.concat(booths.filter(b=>!queued.has(b)).map(booth=>
+  ({tag:'market',work:'stall',count:1,booth,path:[booth.customer]})))
 const jobs={commute:'commuter',cargo:'port',relay:'port',run:'hiker',friends:'commuter',
   traveller:'commuter',riverside:'hiker',errand:'courier'}
 const span=140
@@ -96,7 +105,7 @@ const bucket=(x,z)=>Math.floor(x/span)+Math.floor(z/span)*128
 const squared=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2
 export function streetLife(world,npc){
   const cells=new Map()
-  itineraries.forEach((route,i)=>{
+  sites.forEach((route,i)=>{
     const xs=route.path.map(p=>p.x),zs=route.path.map(p=>p.z)
     const x=(min(...xs)+max(...xs))/2,z=(min(...zs)+max(...zs))/2
     const radius=max(...route.path.map(p=>hypot(x-p.x,z-p.z)))
@@ -116,7 +125,8 @@ export function streetLife(world,npc){
       // the route. Never materialise on the spot they just stepped off.
       for(let k=0;k<(route.uniform?2:1);k++){
         const at=path[start],next=(start+1)%path.length
-        const spot={...at,y:ground(at.x,at.z),next,yaw:facing(at,path[work==='stall'&&!vendor?0:next])}
+        const spot=vendor?{...route.booth.owner}:{...at,y:ground(at.x,at.z),next,
+          yaw:facing(at,route.booth?.owner??path[next])}
         if((!route.uniform||!players.some(p=>squared(p,spot)<2.4**2))&&world.free({},spot,null,.56)){
           pos=spot
           break
@@ -125,7 +135,7 @@ export function streetLife(world,npc){
       }
       if(!pos)continue
       const n=npc(vendor?'vendor':'ped',pos,path)
-      n.id='nLife-'+i+'-'+j
+      n.id=vendor?route.booth.id:'nLife-'+i+'-'+j
       n.job=vendor?'vendor':route.uniform??jobs[work]??'visitor'
       const uniform=vendor||n.job==='port'?0:n.job==='hiker'?24:n.job==='courier'?48:
         work==='browse'||work==='stall'||work==='kitchen'?36:12
@@ -133,7 +143,8 @@ export function streetLife(world,npc){
       n._.district=route.tag
       const stagger=.14*((i*7+j*3)%9)
       const initial=work==='cargo'?1.65:work==='friends'||work==='neighbours'?2.07:work==='traveller'?3.5:.25
-      n._.trip={site,j,lap:0,release:world.time+initial+stagger,stop:start}
+      if(vendor)n._.worksite=site
+      if(!vendor||count>1)n._.trip={site,j,lap:0,release:world.time+initial+stagger,stop:start}
       if(work==='traveller'){n.carry='bag';n._.carryUntil=Infinity}
       people[j]=n
       if(work==='stall'&&!vendor)site.queue.push(n)
@@ -172,7 +183,7 @@ export function streetLife(world,npc){
           // Continue the interrupted task. A clock jump on waking must not
           // finish a sale, empty a queue or advance everybody simultaneously.
           const pause=world.time-m.slept,trip=m.trip
-          for(const key of ['release','serving','pause'])if(trip[key])trip[key]+=pause
+          for(const key of ['release','serving','pause'])if(trip?.[key])trip[key]+=pause
           if(n.carry)m.carryUntil+=pause
         }
         m.asleep=sleep
@@ -191,23 +202,48 @@ function approach(w,n,to,speed,intent,dt,action){
   w.moveNpc(n,facing(n,to),min(speed,d/dt),dt,speed>2.02?'jog':'walk')
   return false
 }
-function market(w,n,m,dt,action){
-  const {site,j}=m,{queue,people}=site,{path}=site.route
-  const {hour,rain}=w.weather,open=hour>=16||hour<2
-  const seller=people[0]
-  if(!j){
-    if(!approach(w,n,path[0],1.35,'return',dt,action))return
-    const guest=queue.find(available)
-    const trade=open&&available(guest)&&distance(n,guest)<1.9
-    turn(n,facing(n,trade?guest:path[1]),dt)
-    n.intent=!open?'closed':trade?'trade':'work'
-    const phase=(w.time+site.i)%6
-    action(n,!open?phase<1.72?'stock':'chin':
-      trade?guest._.trip.serving-w.time>1.48?'register':'trade':phase<1.6?'stock':'wave')
+export function behindCounter(w,n,dt,action){
+  const site=n._.worksite,b=site.route.booth
+  const scared=n._.fear>0,open=marketOpen(w.weather.hour)
+  // The rear of the stall is a reserved refuge. A normal pedestrian
+  // escape route would run around the booth and strand the cook outside.
+  const dx=(scared?b.x-b.front*.91:b.owner.x)-n.x,dz=b.z-n.z,d=hypot(dx,dz)
+  if(scared||!open){site.handoff=0;site.customer=null}
+  n.carry=null
+  if(scared||d>.034){
+    n.intent=scared?'shelter':'return'
+    turn(n,scared?b.owner.yaw+PI:b.owner.yaw,dt)
+    const step=min(d,dt*(scared?3.25:1.62))
+    if(d>.034&&w.walk(n,dx*step/d,dz*step/d)){
+      n.speed=step/dt
+      action(n,scared?'flee':'walk')
+    }else action(n,scared?'scared':'idle')
     return
   }
+  turn(n,b.owner.yaw,dt)
+  const phase=(w.time+site.i*1.79)%8.4
+  if(!open){
+    n.intent='closed'
+    action(n,phase<1.72?'stock':'chin')
+    return
+  }
+  const buyer=site.handoff>w.time?site.customer:null
+  const guest=buyer??site.queue.find(available)
+  const trade=buyer||guest&&distance(n,guest)<2.8&&guest._.trip.serving>w.time
+  n.intent=trade?'trade':phase>6.4?'greet':'work'
+  if(guest)n.look=max(-.55,min(.55,-b.front*(guest.z-n.z)*.42))
+  if(trade){
+    const left=(buyer?site.handoff:guest._.trip.serving)-w.time
+    action(n,left>1.48?'register':'trade')
+    if(left<=1.48)n.carry=b.type===3?'drink':'bag'
+  }else action(n,phase<1.75?'stock':phase<3.3?'register':phase<4.91?'trade':phase<6.4?'stock':'wave')
+}
+function market(w,n,m,dt,action){
+  const {site,j}=m,{queue,people}=site,{path,booth}=site.route
+  const {hour,rain}=w.weather,open=marketOpen(hour)
+  const seller=people[0]
   const idx=queue.indexOf(n)
-  if(!open||!available(seller)){
+  if(!open||!available(seller)||!onDuty(booth,seller)){
     if(idx!==-1)queue.splice(idx,1)
     m.serving=0
     m.exit=6
@@ -235,7 +271,8 @@ function market(w,n,m,dt,action){
   for(let i=0;i<idx;i++)if(available(queue[i]))position++
   if(!approach(w,n,path[position+1],1.28+j*.09,position?'queue':'shop',dt,action))return
   turn(n,facing(n,seller),dt)
-  if(position||distance(n,seller)>2){
+  if(position||distance(n,seller)>2.8||site.handoff>w.time){
+    if(site.handoff>w.time)m.serving=0
     const first=queue[idx-1]
     if(available(first)&&position&&((w.time+j+site.i)%7)<2){
       turn(n,facing(n,first),dt)

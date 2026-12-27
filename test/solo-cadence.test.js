@@ -1,0 +1,138 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {World} from '../sim.js'
+import {weapons,fireInterval,isMelee,isGun,isThrowable} from '../public/arsenal.js'
+import {gunPreview} from '../public/gun-preview.js'
+import {strikePeak} from '../public/stance.js'
+import {stepSeconds as dt} from '../public/sync.js'
+import {parkedCraft} from '../public/flight.js'
+
+// Active cooldowns from 74f5e5d8. The rocket used its actual breech cycle.
+const old=[.36,.52,.24,.09,.8,7/30,1.3,1.1,1.3,.72,.32,.43,.22,.12,.46,.18,.32,1.95,.59,1/18,3.2/1.5,.68,1.2,1.45]
+const tick=s=>Math.ceil(s/dt-1e-8)||0
+function range(k){
+  const w=new World(),p=w.add('solo','試射')
+  Object.assign(p,{x:-58,y:0,z:139,yaw:Math.PI/2})
+  w.vehicles=[];w.craft=[];w.npcs=[];w.shops=[];w.items=[]
+  w.act(p.id,'equip',k)
+  const step=(fire=true,heavy=false)=>{
+    w.input(p.id,{fire,heavy,aim:false,yaw:Math.PI/2,pitch:.55})
+    w.step(dt)
+    return w.snapshot().events.filter(e=>e.id===p.id)
+  }
+  return {w,p,step}
+}
+for(const [k,was] of old.entries())test('single trigger timing · '+weapons[k].name,t=>{
+  assert.equal(old.length,weapons.length)
+  assert.equal(fireInterval(k),was/2)
+  for(const heavy of isMelee(k)?[false,true]:[false]){
+    const {p,step}=range(k),mag=p.inventory[k],actual=[],contacts=[],ids=new Set()
+    const period=(k===20?was:was/2)*(heavy?1.6:1)
+    const repeat=isThrowable(k)?tick(period):0
+    const target=k===19?90:k===20?2:heavy?4:isMelee(k)?9:isThrowable(k)?3:Math.min(mag.ammo,20)
+    const expected=Array.from({length:target},(_,i)=>repeat?i*repeat:
+      k===19?tick(.45+i*period)-1:tick(i*period))
+    const last=expected.at(-1)+(isMelee(k)?6:0)
+    let rays=0,overheat=0
+    const stock=mag.ammo+mag.reserve
+    for(let i=0;i<=last;i++){
+      for(const e of step(i<=expected.at(-1)&&!heavy&&(!repeat||i%repeat===0),heavy&&i<=expected.at(-1))){
+        if(e.type==='overheat')overheat++
+        if(e.type==='swing'){
+          assert.equal(e.peak,strikePeak(k,heavy,e.combo))
+          assert.ok(!ids.has(e.strike));ids.add(e.strike)
+          actual.push(i);contacts.push({strike:e.strike,at:i+Math.round(e.peak/dt)})
+        }
+        if(e.type!=='shot')continue
+        rays++
+        if(isMelee(k))assert.deepEqual(contacts.shift(),{strike:e.strike,at:i})
+        else if(e.first)actual.push(i)
+        if(isGun(k)){assert.ok(!ids.has(e.seq));ids.add(e.seq)}
+      }
+    }
+    assert.deepEqual(actual,expected)
+    assert.equal(contacts.length,0)
+    assert.equal(rays,target*([4,14].includes(k)?7:1))
+    assert.equal(overheat,k===19?1:0)
+    if(!isMelee(k))assert.equal(stock-mag.ammo-mag.reserve,target)
+    t.diagnostic(JSON.stringify({k,heavy,cooldownMs:fireInterval(k,heavy)*1000,firstTicks:actual.slice(0,6),rounds:target,rays}))
+  }
+})
+test('rotary double deadline still validates heat, ammo, release and a new trigger',()=>{
+  for(const cause of ['heat','ammo','release','ordinary']){
+    const {p,step}=range(19)
+    p.spin=1
+    step()
+    p._.cooldown=.002
+    if(cause==='ammo')p.inventory[19].ammo=1
+    if(cause==='heat')p.heat=89/90
+    const before=p.inventory[19].ammo
+    const shots=step(cause!=='release').filter(e=>e.type==='shot')
+    const count=cause==='ordinary'?2:cause==='release'?0:1
+    assert.equal(shots.length,count)
+    assert.equal(before-p.inventory[19].ammo,count)
+    if(cause==='release'){
+      for(let i=0;i<16;i++)step(false)
+      p.spin=1
+      assert.equal(step().filter(e=>e.type==='shot').length,1)
+    }
+  }
+})
+test('15–144 fps preplays, delayed confirmations and overheat keep one reservation per shot',()=>{
+  for(const hz of [15,24,30,60,75,120,144]){
+    const gun=gunPreview(),p={hp:100,weapon:19,heat:0,inventory:{19:{ammo:300}}}
+    let seq=0,spins=0
+    const cues=[]
+    for(let i=0;i<=hz*4;i++){
+      const now=i*1000/hz
+      gun.command({seq:i+1,fire:true})
+      gun.frame(p,now,(cue,j)=>{
+        assert.ok(now>=450&&j<=2)
+        cues.push({cue,now})
+      })
+      if(gun.startSpin())spins++
+      while(cues.length&&now-cues[0].now>=150){
+        cues.shift()
+        const e={type:'shot',seq:++seq,trigger:1,weapon:19}
+        assert.ok(gun.accept(e)&&gun.confirm(e,now))
+        assert.ok(!gun.accept(e))
+        p.heat=seq/90
+        p.inventory[19].ammo--
+      }
+      assert.equal(gun.reserved(19),cues.length)
+    }
+    assert.deepEqual([seq,spins,p.inventory[19].ammo],[90,1,210])
+  }
+})
+test('tank cooldown lasts exactly 45 steps even when the key was tapped one step early',()=>{
+  const {w,p}=range(0),v=w.placeCar(p,'tank',[{x:410,z:-874,yaw:Math.PI/2}])
+  w.board(p,v,0)
+  const fire=()=>w.act(p.id,'equipment','mode')
+  fire()
+  assert.equal(v.cooldown,1.5)
+  for(let i=0;i<44;i++)w.step(dt)
+  fire()
+  assert.equal(w.events.filter(e=>e.type==='burst').length,1)
+  w.step(dt);fire()
+  assert.equal(w.events.filter(e=>e.type==='burst').length,2)
+})
+for(const kind of ['hoverbike','gunship'])test(kind+' · reacquisition stays separate from the 39-step missile cooldown',()=>{
+  const {w,p}=range(0)
+  const v=parkedCraft({kind,x:410,y:0,z:-874,yaw:Math.PI/2},26)
+  w.craft.push(v)
+  w.placeCar(p,'sedan',[{x:450,z:-874,yaw:Math.PI/2}])
+  w.board(p,v,0)
+  const step=(n,fire=false)=>{
+    for(let i=0;i<n;i++){
+      w.input(p.id,{fire,aim:true,yaw:Math.PI/2,pitch:0})
+      w.step(dt)
+    }
+  }
+  step(25);assert.ok(v.lock>0&&v.lock<1)
+  step(1);assert.equal(v.lock,1)
+  step(1,true);assert.equal(v.cooldown,1.3)
+  assert.equal(w.projectiles.length,1)
+  step(38);assert.ok(v.cooldown>0&&v.lock===0)
+  step(1);assert.equal(v.cooldown,0)
+  assert.equal(w.events.filter(e=>e.type==='launch').length,1)
+})

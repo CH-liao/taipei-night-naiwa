@@ -492,7 +492,7 @@ test('the forward gunship seat controls targeting while the pilot alone steers',
   assert.equal(w.projectiles.length,0)
   step({},{...aim,fire:true},1)
   assert.equal(w.projectiles[0]?.by,gunner.id)
-  assert.ok(v.cooldown>2)
+  assert.equal(v.cooldown,1.3)
 })
 
 test('bizjet passenger stair and tandem cargo ramp are pilot-operated and close under power',()=>{

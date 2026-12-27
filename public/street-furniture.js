@@ -1,62 +1,89 @@
 // Fixtures share the cell's existing batches. No additional lights or
 // scene nodes per appliance. Dimensions are in metres from the counter.
-export function foodCart(kit,x,z,cloth,pale,{box,detail,light,brace,round}){
-  const {type,front:f,seed,height:h}=kit,edge=x+f*2.07
+export function foodCart(kit,x,z,cloth,pale,{box,detail,brace,round}){
+  const {type,front:f,seed,height:h,counter}=kit,edge=x+f*2.07
   const graphite=0x292f35,aluminium=0xb2bcc0,bamboo=0xbb8458
   const side=seed%7<3?-1:1
-  const u=x+f*.98
+  // A narrow prep cabinet, open from both ends of the booth. Its back
+  // carries the awning and leaves the centre of the service lane clear.
+  const {x:rail,d:width}=kit.rack
+  box(rail-f*.22,1.29,z,.08,2.58,width,graphite)
+  box(rail,.47,z,.52,.94,width,type%2?bamboo:aluminium)
+  box(rail-f*.17,1.63,z,.044,1.32,width-.14,type===3?0x557e81:0x715248)
+  for(const s of [-1,1]){
+    box(rail,1.79,z+s*1.94,.52,1.74,.08,graphite)
+    box(rail,2.39,z+s*1.01,.47,.31,1.92,cloth)
+    detail(rail+f*.243,2.26,z+s*1.01,.026,.044,1.91,pale)
+    for(const y of [1,1.63,2.213])box(rail,y,z+s*.96,.52,.067,1.92,aluminium)
+    for(let i=0;i<5;i++){
+      const d=z+s*(.316+i*.336),full=(seed+i*3+s)%7
+      if(full===0)continue
+      const y=i%2?1.662:1.033,h=.19+full*.036
+      const tint=[pale,0xdaa45f,0xbd694b,0x6c9494][(seed+i+(s+1))%4]
+      detail(rail+f*.039,y+h/2,d,.314,h,.243,tint)
+      detail(rail+f*.194,y+.12,d,.025,.067,.162,0xffe7be)
+      detail(rail+f*.039,y+h,d,.316,.046,.256,cloth)
+    }
+  }
+  const u=counter.x-f*.188
   if(type===0){
     // Basket fryer and extraction hood over a narrow two-wheel cart.
     for(const s of [-1,1]){
       round(edge,.34,z+s*1.64,.69,.154,.69,graphite,true)
       round(edge+f*.078,.34,z+s*1.64,.415,.043,.415,aluminium,true)
       round(edge+f*.111,.34,z+s*1.64,.134,.051,.134,graphite,true)
-      detail(u,1.526,z+s*1.297,.53,.072,.53,0xf6ad47)
-      brace(u-f*.364,1.643,z+s*1.29,.49,.046,.083,graphite,-f*.63)
+      box(u,.883,z+s*1.44,.49,.244,.95,aluminium)
+      detail(u,1.006,z+s*1.44,.403,.072,.8,0xf6ad47)
+      brace(u-f*.332,1.126,z+s*1.44,.41,.046,.083,graphite,-f*.63)
+      for(let j=-2;j<=2;j++)detail(u,1.059,z+s*1.44+j*.139,.401,.031,.027,0x695344)
     }
     box(u,2.52,z,1.25,.26,3.76,aluminium)
     for(let i=-3;i<=3;i++)detail(u+f*.635,2.54,z+i*.454,.035,.148,.36,graphite)
-    light(u,2.37,z,1.04,.04,3.53,0xffdeb2)
+    detail(u,2.37,z,1.04,.04,3.53,0x777270)
   }else if(type===1){
     // Bamboo steamers on a timber noodle shop with a cloth entrance curtain.
     for(const s of [-1,1])for(let i=0;i<3+(s===side?1:0);i++){
-      round(u,1.583+i*.136,z+1.27*s,.816,.126,.816,i%2?bamboo:0xe4b076)
+      round(u,.823+i*.126,z+1.43*s,.516,.126,.516,i%2?bamboo:0xe4b076)
     }
     for(let i=-2;i<=2;i++){
       const w=.662,v=z+i*.699
-      box(x-f*1.73,2.04,v,.064,1.196,w,i===0?pale:cloth)
-      detail(x-f*1.69,1.64,v,.063,.054,w,0xf5bf71)
+      box(x-f*1.73,2.298,v,.064,.674,w,i===0?pale:cloth)
+      detail(x-f*1.69,2.079,v,.063,.054,w,0xf5bf71)
     }
-    for(let i=-2;i<=2;i++)detail(edge,.52,z+i*.991,.067,.858,.86,bamboo)
+    for(let i=-2;i<=2;i++)detail(edge-f*.053,.39,z+i*.991,.067,.61,.86,bamboo)
   }else if(type===2){
     // A split charcoal grill with a flue, radiant bars and a folded wind shield.
-    box(u,1.367,z,1.14,.504,2.02,graphite)
-    for(let i=-4;i<=4;i++){
-      light(u,1.63,z+i*.192,.89,.041,.098,i%3?0xeb612a:0xffcc65)
-      detail(u,1.69,z+i*.192+.076,1.18,.052,.039,0x534d46)
+    for(const s of [-1,1]){
+      const v=z+s*1.44
+      box(u,.862,v,.495,.204,1.03,graphite)
+      for(let i=-3;i<=3;i++){
+        detail(u,.973,v+i*.13,.412,.041,.086,i%3?0xbc5426:0xf78d3e)
+        detail(u,1.011,v+i*.13+.063,.489,.036,.029,0x534d46)
+      }
+      box(u-f*.247,1.023,v,.036,.351,1.036,aluminium)
     }
-    box(u-f*.62,1.78,z,.08,.58,2.44,aluminium)
     for(let i=0;i<4;i++)box(u,2.55+i*.23,z,1.9-i*.36,.247,2.9-i*.65,graphite)
     round(u,3.8,z,.39,.93,.39,aluminium)
     round(u,4.281,z,.578,.116,.578,graphite)
   }else{
-    // Tea dispensers, illuminated cooling cabinet and an oversize cup sign.
+    // Tea dispensers, cooling cabinet and an oversize cup sign.
     for(const s of [-1,1]){
-      round(u,1.808,z+s*1.31,.609,.62,.609,s===1?0xc4894b:0x875742)
-      round(u,2.139,z+s*1.31,.65,.081,.65,aluminium)
-      detail(u+f*.33,1.674,z+s*1.31,.17,.091,.093,graphite)
+      round(u,1.07,z+s*1.53,.464,.62,.464,s===1?0xc4894b:0x875742)
+      round(u,1.411,z+s*1.53,.485,.081,.485,aluminium)
+      detail(u+f*.257,1.28,z+s*1.53,.17,.091,.093,graphite)
     }
-    box(edge,.54,z,.083,.828,2.81,0x1f4756)
-    for(let i=-4;i<=4;i++)detail(edge+f*.056,.532,z+i*.294,.064,.411,.192,i%2?0xf3c48c:0x97b48c)
-    light(edge+f*.045,.858,z,.086,.059,2.79,0xd3f7fc)
+    for(const s of [-1,1]){
+      box(edge-f*.062,.39,z+s*1.749,.083,.58,1.27,0x1f4756)
+      for(let i=-1;i<=1;i++)detail(edge,.388,z+s*1.749+i*.315,.064,.374,.192,i%2?0xf3c48c:0x97b48c)
+    }
     round(x+f*.83,h+.838,z+side*1.48,1.08,1.46,1.08,0xeab574)
     round(x+f*.83,h+1.595,z+side*1.48,1.32,.165,1.32,0xfff2e1)
     brace(x+f*1.05,h+1.931,z+side*1.48,.83,.136,.136,0xb5de9f,1.19)
   }
   // Separate cashier's module and tip tray, on alternating sides.
   const v=z+side*2.17
-  detail(edge,.91,v,.198,.12,.56,graphite)
-  for(let j=0;j<3;j++)light(edge+f*.101,.937,v+j*.094-.094,.029,.036,.042,j===2?0xffc15b:0x80efe4)
+  detail(edge-f*.176,.82,v,.198,.12,.348,graphite)
+  for(let j=0;j<3;j++)detail(edge-f*.078,.844,v+j*.094-.094,.029,.036,.042,j===2?0xffc15b:0x80efe4)
 }
 
 // The information band faces the taxi lanes, outside the stone piers.

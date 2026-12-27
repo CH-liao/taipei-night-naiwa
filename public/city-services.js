@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {cityTime} from './urban.js'
-import {solids} from './world-regions.js'
+import {menus} from './market.js'
+import {booths,onDuty,marketOpen} from './market-sites.js'
+export {vendorKit,menus,orders} from './market.js'
 
 // Room time, not the user's location or a connection to real transit services.
 export function displays(seconds,cars,craft){
@@ -163,24 +165,63 @@ export function sectorDisplays(group,shared,box,light){
   return {board,finish}
 }
 
-// The two banks have different vendor sequences. Vary the section and
-// slope of the roof while matching the original 4 x 5 m solid counters.
-export function vendorKit(x,z){
-  const aisle=x< -440?Math.round(x/128)*128:-392,front=x<aisle?1:-1
-  const n=Math.round(z/8),series=Math.round((aisle+896)/32)
-  const seed=Math.abs(503+series*23+n*(front===1?5:3)+(front===1?7:24))
-  return {front,seed,type:seed%4,roof:Math.floor(seed/4)%4,menu:seed%8,
-    depth:5.53+.16*(seed%5),height:2.74+.064*(seed%6)}
+// One text atlas and one draw for the service lamps of both banks.
+function serviceLamps(scene){
+  const canvas=document.createElement('canvas')
+  canvas.width=512;canvas.height=256
+  const ctx=canvas.getContext('2d')
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 47px sans-serif'
+  for(const [i,label] of ['●　營 業 中','暫 停 接 單','休 息 至 16:00','●　取 餐 口'].entries()){
+    ctx.fillStyle=['#044136','#612f1c','#262a31','#074258'][i]
+    ctx.fillRect(0,i*64,512,64)
+    ctx.fillStyle=['#b9fff0','#ffcd88','#d1d1ca','#c4f7ff'][i]
+    ctx.fillText(label,256,i*64+34)
+    ctx.fillRect(0,i*64+60,512,4)
+  }
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace
+  const g=new T.BufferGeometry(),pos=[],uv=[],index=[]
+  for(const {x,z,front} of booths){
+    const start=pos.length/3
+    for(const dy of [-1,1])for(const side of [-1,1]){
+      pos.push(x+front*2.24,2.32+.12*dy,z-front*side*.83)
+      uv.push((1+side)/2,0)
+    }
+    index.push(start,start+1,start+2,start+2,start+1,start+3)
+  }
+  const tex=new T.Float32BufferAttribute(uv,2).setUsage(T.DynamicDrawUsage)
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('uv',tex);g.setIndex(index)
+  const mesh=new T.Mesh(g,new T.MeshBasicMaterial({map,toneMapped:false}))
+  const last=new Int8Array(booths.length).fill(-1),corners=[0,1,2,2,1,3]
+  mesh.visible=false;scene.add(mesh)
+  return {mesh,update(p,npcs,opened,limit){
+    let count=0,dirty=false,changed=false
+    for(let i=0;i<booths.length;i++){
+      const b=booths[i]
+      if((p.x-b.x)**2+(p.z-b.z)**2>limit*limit)continue
+      const n=npcs.get(b.id)
+      const status=!opened?2:!onDuty(b,n)?1:n.intent==='trade'?3:0
+      if(status!==last[i]){
+        last[i]=status;dirty=true
+        for(let k=0;k<4;k++)tex.setY(i*4+k,1-(status+(k<2?.986:.014))/4)
+      }
+      const offset=i*4
+      if(g.index.array[count]!==offset){
+        for(let k=0;k<6;k++)g.index.array[count+k]=offset+corners[k]
+        changed=true
+      }
+      count+=6
+    }
+    g.setDrawRange(0,count)
+    if(changed)g.index.needsUpdate=true
+    if(dirty)tex.needsUpdate=true
+    mesh.visible=count>0
+  }}
 }
 
 export function foodSteam(scene){
-  const vents=[]
-  for(const b of solids){
-    if(b.style==='stall'){
-      const kit=vendorKit(b.x,b.z)
-      if(kit.type!==3)vents.push([b.x+kit.front*1.87,b.z,kit.seed])
-    }
-  }
+  const vents=booths.filter(b=>b.type!==3)
   const mist=new Uint8Array(32*32*4)
   for(let i=0;i<1024;i++){
     const u=(i%32-15.5)/16,v=((i>>5)-15.5)/16
@@ -195,21 +236,27 @@ export function foodSteam(scene){
   g.setAttribute('position',xyz)
   const cloud=new T.Points(g,new T.PointsMaterial({size:.52,map,depthWrite:false,transparent:true,opacity:.16}))
   cloud.visible=false;cloud.frustumCulled=false;scene.add(cloud)
-  function hide(){cloud.visible=false}
+  const lamps=serviceLamps(scene)
+  function hide(){cloud.visible=lamps.mesh.visible=false}
   function prime(){
     // Warm the sprite shader, its radial texture and the reusable position
     // buffer in a normal scene pass. The point stays under the terrain.
     xyz.setXYZ(0,0,-120,0);xyz.needsUpdate=true
     g.setDrawRange(0,1);cloud.visible=true
   }
-  function update(p,t){
-    if(p.x> -338||p.z> -285||p.z< -580||p.y>44){hide();return}
+  function update(p,t,npcs,tick,limit=84){
+    if(p.x> -381+limit||p.x< -907-limit||p.z> -312+limit||p.z< -552-limit||p.y>limit){hide();return}
+    const opened=marketOpen(cityTime((tick??0)/30).hour)
+    if(npcs)lamps.update(p,npcs,opened,limit)
+    if(!opened||p.y>44){cloud.visible=false;return}
     let i=0
-    for(const [x,z,seed] of vents){
+    for(const b of vents){
+      const {x,z,seed}=b
       if((p.x-x)**2+(p.z-z)**2>38**2)continue
+      if(npcs&&!onDuty(b,npcs.get(b.id)))continue
       for(let k=0;k<3;k++){
         const u=(t*(.51+seed%5*.037)+k/3+seed*.17)%1
-        xyz.setXYZ(i++,x+Math.sin(seed+t*2+k)*.115,1.38+u*.96,z+u*.187+.076*k)
+        xyz.setXYZ(i++,b.counter.x+Math.sin(seed+t*2+k)*.115,1.14+u*.96,z+(seed%2?1:-1)*1.61+u*.187+.076*k)
       }
     }
     g.setDrawRange(0,i);cloud.visible=i>0
@@ -217,9 +264,6 @@ export function foodSteam(scene){
   }
   return {hide,update,prime}
 }
-
-export const menus=['酥炸杏鮑菇','紅麵線','炙燒魚串','鮮奶茶','鹽酥雞','蚵仔麵線','甜不辣','青梅冰飲']
-export const orders=['小份 55　大份 85','外帶取餐 →','現點現烤 65','半糖　少冰　45','線上點餐　取餐口','加辣　加蒜　60','綜合串 70','無糖　微冰　50']
 
 export function marketRoof(kit,x,z,cloth,pale,{box,detail,light,brace,round,sign}){
   const {front,depth,height,roof,seed}=kit,frame=0x36414b
@@ -259,14 +303,14 @@ export function marketRoof(kit,x,z,cloth,pale,{box,detail,light,brace,round,sign
       box(a+s*.655,height+.169,b,.087,.473,.079,frame)
       light(a,y+s*.574,b,1.486,.047,.261,pale)
     }
-  }else if(round){
+  }else if(round&&kit.type!==0){
     const edge=x+front*2.094
     for(const side of [-1,1]){
       const v=z+side*1.649
       round(edge,.341,v,.646,.138,.646,0x343237,true)
       round(edge+front*.062,.341,v,.386,.102,.386,0xb69976,true)
     }
-    box(edge,1.117,z,.222,.113,3.81,0xdbc791)
+    box(edge-front*.044,.698,z,.104,.113,3.81,0xdbc791)
   }
   // Condenser, hood, pan handles, napkin bin and a separate pickup screen.
   const rear=x-front*1.17
@@ -275,8 +319,8 @@ export function marketRoof(kit,x,z,cloth,pale,{box,detail,light,brace,round,sign
     box(rear,height+1.21,z+1.38,.737,.12,.74,0x45464b)
     detail(rear,2.253,z+1.38,1.27,.22,1.136,0xb1a59a)
   }
-  detail(x+front*1.67,1.42,z-1.97,.34,.68,.11,frame)
-  light(x+front*1.859,1.481,z-1.97,.044,.29,.38,0x7dcac9)
-  detail(x+front*1.56,1.21,z+1.97,.32,.28,.33,0xe2dac9)
-  for(let k=0;k<3;k++)detail(x-front*.82,1.217,z-1.75+.24*k,.135,.33,.13,[0xe29144,0x914838,0xb3aa62][(seed+k)%3])
+  detail(x+front*1.42,1.102,z-2.111,.128,.686,.336,frame)
+  detail(x+front*1.495,1.262,z-2.111,.044,.278,.273,0x4d8b89)
+  detail(x+front*1.314,.899,z+2.094,.32,.28,.33,0xe2dac9)
+  for(let k=0;k<3;k++)detail(x+front*1.202,.878,z-.57+.24*k,.135,.148,.13,[0xe29144,0x914838,0xb3aa62][(seed+k)%3])
 }

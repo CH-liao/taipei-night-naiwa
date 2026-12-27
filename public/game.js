@@ -1,4 +1,4 @@
-import {isMelee,isGun} from './arsenal.js'
+import {isMelee,isGun,fireInterval} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
 import {resolveKey,keyHint,shortcut} from './controls.js'
@@ -30,6 +30,8 @@ const picker=craftPicker($('summonWheel'),panel,dialog,kind=>{
 const movement=prediction(view.pos)
 const combat=combatHistory()
 const gun=gunPreview()
+const swings=[]
+let swingTrigger
 const enterFullscreen=autoFullscreen(document)
 let cameraControl=false,acquiring=false
 let releasingPointer=false,manualWindow=false,escapeDown=false,leaving=false,exitTimer
@@ -401,7 +403,7 @@ function connect(ready){
       view.seat=me.seat
       resetInput()
     }
-    if(reset){view.zero=view.swing=null;view.readyAt=0;view.lastPunch=-Infinity}
+    if(reset){view.zero=view.swing=null;view.readyAt=0;view.lastPunch=-Infinity;swings.length=0;swingTrigger=undefined}
     if(!me.hp||spawn||me.vehicle){
       view.reloadCue=view.motor=view.draw=null
     }
@@ -494,11 +496,19 @@ function eventEffect(e){
   }
   if(e.type==='swing'){
     if(e.id===me.id){
-      const now=performance.now(),s=view.swing
-      const predicted=s&&!s.strike&&s.weapon===e.weapon&&s.heavy===e.heavy&&now-s.start*1000<450
-      view.lastPunch=predicted?s.start*1000:now
-      view.swing={start:view.lastPunch/1000,weapon:e.weapon,heavy:e.heavy,combo:e.combo,strike:e.strike}
-      if(predicted)return
+      // A slow acknowledgement may arrive during the next jab. Bind
+      // confirmed strikes in trigger order without restarting the new pose.
+      const now=performance.now()
+      const i=swings.findIndex(s=>s.weapon===e.weapon&&s.heavy===e.heavy&&s.trigger===e.trigger)
+      if(i>=0){
+        const [s]=swings.splice(i,1)
+        s.strike=e.strike
+        s.combo=e.combo
+        view.lastPunch=s.start*1000
+        return
+      }
+      view.lastPunch=now
+      view.swing={start:now/1000,weapon:e.weapon,heavy:e.heavy,combo:e.combo,strike:e.strike}
     }
     return play(shotCue(e).sound,max(0,1-hypot(me.x-e.x,me.z-e.z)/14))
   }
@@ -612,24 +622,34 @@ function windup(heavy=false){
   // Firearms run from the sequenced trigger in input(), not the melee timer.
   if(isGun(weapon)||!me.hp||me.bail||me.vehicle||me.reload||now<view.readyAt||heavy&&!isMelee(weapon))return
   if(!isMelee(weapon)&&!me.inventory[weapon]?.ammo||isMelee(weapon)&&me.stamina<(heavy?22:8))return
-  view.readyAt=now+1000*weapons[weapon].rate*(heavy?1.6:1)
-  const combo=now-view.lastPunch<850?(me.combo+1)%3:0
+  const due=view.readyAt
+  view.readyAt=(due&&now-due<40?due:now)+1000*fireInterval(weapon,heavy)
+  const previous=swings.at(-1)
+  const combo=previous&&now-previous.start*1000<850?(previous.combo+1)%3:
+    now-view.lastPunch<850?(me.combo+1)%3:0
   view.swing={start:now/1000,weapon,heavy,combo}
-  if(isMelee(weapon))sound(shotCue(view.swing).sound)
+  if(isMelee(weapon)){
+    view.swing.trigger=swingTrigger
+    swings.push(view.swing)
+    if(swings.length>8)swings.shift()
+    sound(shotCue(view.swing).sound)
+  }
 }
 function previewGun(now){
   if(!me||!me.hp||leaving||backoff||ws?.readyState!==WebSocket.OPEN||
      wheel.active||picker.held||panel.open||document.hidden||now-lastFrame>500)return
-  const local=gun.preview(me,now)
+  gun.frame(me,now,previewRound)
   if(me.weapon===19&&gun.startSpin()){
     sound('spool')
     view.motor=now/1000
   }
-  if(!local)return
+}
+function previewRound(local,index){
   local.yaw=view.yaw+(view.zero?.dx||0);local.pitch=view.pitch+(view.zero?.dy||0);local.aim=view.aim
+  local.casings=view.flash?.weapon===local.weapon&&!view.flash.cancelled?(view.flash.casings||1)+1:1
   view.gun=local
   view.flash=local
-  spatial(shotCue(local).sound,1,me,view.yaw,me)
+  spatial(shotCue(local).sound,1,me,view.yaw,me,undefined,0,index*.015)
   room.reserved=gun.reserved(me.weapon)
   previewRounds(me,room.reserved)
 }
@@ -655,6 +675,10 @@ function input(press=false){
     }
     view.sent=packet.seq
     send(packet)
+    if(packet.fire||packet.heavy){
+      swingTrigger??=packet.seq
+      if(swings.length)swings.at(-1).trigger??=swingTrigger
+    }else swingTrigger=undefined
     gun.command(packet)
     if(packet.fire)previewGun(now)
   }
@@ -738,8 +762,9 @@ document.addEventListener('keydown',e=>{
   if(code==='KeyQ'&&isMelee(me.weapon))windup(true)
   if(code==='KeyI')copyInvite()
   if(code==='KeyE'&&!me.vehicle){
-    const {item,shop,open}=useTarget(me,state)
+    const {item,shop,open,booth,serving}=useTarget(me,state)
     if(item)act('use')
+    else if(serving)act(me.hp>=100?'taste':'buy',booth.id)
     else if(open){resetInput();store(shop,act,me)}
   }
   if(code==='KeyF')act('enter',held('ShiftLeft')?'steal':undefined)

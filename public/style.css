@@ -421,7 +421,7 @@ dialog #callList+p{margin:0}
 #loadout .hub small{font-size:2.75cqw;letter-spacing:.055em}
 #loadout .hub b{font-size:4.55cqw}
 #loadout .hub strong{font-size:3.2cqw;font-weight:650;font-variant-numeric:tabular-nums}
-#loadout .hub em{font-size:2.45cqw;font-style:normal;color:#bbcadf;margin-block:.46cqw}
+#loadout .hub em{font-size:2.45cqw;font-style:normal;color:#bbcadf;margin-block:.46cqw;white-space:pre-line}
 #loadout .hub span{font-size:2.65cqw}
 #loadout .wheel-guide{top:calc(50% + min(38vmin,289px) + .6vh);width:max-content;max-width:96vw;box-sizing:border-box;justify-content:center;flex-wrap:wrap;gap:.3em 1.05em;padding:.42em .92em;font-size:clamp(10px,2.08vmin,14px)}
 #loadout .wheel-guide span{white-space:nowrap}

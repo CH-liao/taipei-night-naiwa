@@ -39,18 +39,20 @@ test('100 category switches, active sling, drop, death and return leave unrelate
   assert.deepEqual(groups.flat().sort((a,b)=>a-b),weapons.map((_,i)=>i))
 })
 
-test('rotary uses the fractional 30 Hz remainder, reaches 18/s, stops at 90 and cools while stowed',()=>{
+test('rotary uses the fractional 30 Hz remainder, reaches 36/s, stops at 90 and cools while stowed',()=>{
   const {w,p,step,shots,equip}=stage()
   p.protect=5
   const held={fire:true,pitch:.38}
   step(13,held)
   assert.ok(p.spin>.9&&p.spin<1)
   assert.equal(shots().length,0)
-  for(let i=1;i<=5;i++){
+  for(let i=1;i<=2;i++){
     step(30,held)
-    assert.equal(shots().length,i*18)
-    assert.equal(p.inventory[19].ammo,300-i*18)
+    assert.equal(shots().length,i*36)
+    assert.equal(p.inventory[19].ammo,300-i*36)
   }
+  step(15,held)
+  assert.equal(shots().length,90)
   assert.equal(p.protect,0)
   assert.ok(p.overheat)
   assert.equal(w.events.filter(e=>e.type==='overheat').length,1)
@@ -102,7 +104,7 @@ test('client rotary warmup, reservations and server confirmations cannot replay 
     }
     assert.equal(motors,1)
     assert.equal(p.inventory[19].ammo,300)
-    assert.ok(count>=Math.min(23,Math.floor(1.45*fps))&&count<=28)
+    assert.ok(count>=Math.floor(1.45*Math.min(36,fps))&&count<=56)
   }
 })
 

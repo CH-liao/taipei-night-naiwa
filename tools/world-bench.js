@@ -75,7 +75,17 @@ const oxViews=[
   ['crouch',1.98,1.02,.81,.84],['rotary',2.25,1.47,.98,-.55],
   ['shoulder'],['scope'],['hands'],['unarmed']
 ].map(([name,d,y,h,angle=0])=>[name,-512,-447,Math.PI-(name==='market'?.32:0),-.04,null,d,y,h,angle])
+const stalls=[
+  ['rain-2253',-518,-416,-2.82,-.036],['counter',-520.14,-440,-Math.PI/2,-.16],
+  ['alarm',-520.14,-440,-Math.PI/2,-.16],['away',-520.14,-440,-Math.PI/2,-.16],
+  ['return',-520.14,-440,-Math.PI/2,-.16],['east',-505,-440,Math.PI/2,-.08],
+  ['side',-775,-331,-2.17,-.08],['side-east',-762,-337,.97,-.07],
+  ['revisit',-520.14,-440,-Math.PI/2,-.16],['queue',-513,-432,-.92,-.05]
+]
 const cases={
+  stand:{seconds:26,peers:1,phases:stalls.map(s=>s[0]),survey:stalls},
+  noon:{seconds:10,peers:1,phases:stalls.slice(0,4).map(s=>s[0]),survey:stalls.slice(0,4)},
+  row:{seconds:14,peers:1,phases:['start','cross','last']},
   bays:{seconds:39,peers:1,phases:futureViews.map(s=>s[0]),survey:futureViews},
   rain:{seconds:39,peers:1,phases:futureViews.map(s=>s[0]),survey:futureViews},
   ox:{seconds:34,peers:1,phases:oxViews.map(s=>s[0]),survey:oxViews},
@@ -244,7 +254,14 @@ function client(cases,isBaseline){
     }
     if(cases[kind].survey){
       const shot=cases[kind].survey[me.tour]
-      if(shot&&kind==='ox'){
+      if(shot&&(kind==='stand'||kind==='noon')){
+        view.yaw=shot[3];view.pitch=shot[4]
+        if(trace.marketView!==me.tour){
+          trace.marketView=me.tour
+          if(me.tour===1||me.tour===9)tap('KeyY')
+          if([1,2,8].includes(me.tour))tap('KeyE')
+        }
+      }else if(shot&&kind==='ox'){
         const [label,x,z,yaw,pitch,,distance,height,focus,bearing]=shot
         view.yaw=yaw;view.pitch=pitch
         view.photo=distance?{from:[x+distance*Math.sin(bearing),height,z-distance*Math.cos(bearing)],at:[x,focus,z]}:null
@@ -269,6 +286,10 @@ function client(cases,isBaseline){
       key('ArrowRight',elapsed>=8700&&elapsed<9280||elapsed>=12700&&elapsed<13280)
       if(name==='shoot'||name==='mixed')keys.add('fire')
       else keys.delete('fire')
+    }else if(kind==='row'){
+      view.pitch=-.07
+      key('KeyW',elapsed<12400)
+      view.yaw=0
     }else if(kind==='lane'||kind==='cabin'){
       key('KeyW',kind==='lane'?elapsed<10800:elapsed<4260)
       key('KeyS',kind==='cabin'&&elapsed>4540)
@@ -446,6 +467,12 @@ function client(cases,isBaseline){
         if(trace.station!==i){trace.station=i;trace.began=t}
         if(t-trace.began>1540&&!photographed.has(i)){
           photographed.add(i)
+          if(kind==='stand'||kind==='noon'){
+            const npc=state.npcs.get('nStall-523_-440')
+            ;(trace.visits??=[]).push({i,tick:room.tick,hp:me.hp,money:me.money,
+              owners:[...state.npcs.keys()].filter(id=>id.startsWith('nStall')).length,
+              counter:npc&&[npc.x,npc.z,npc.hp,npc.action,npc.intent]})
+          }
           const data=canvas.toDataURL('image/jpeg',.94)
           pictures.push(fetch('/scene/'+id+'/'+i,{method:'POST',body:data}).then(r=>r.ok))
         }
@@ -558,6 +585,7 @@ function cityDrive(){
 }
 
 function stage(kind,world,p,map){
+  if(kind==='row'){Object.assign(p,{x:-764,z:-364,y:0,yaw:0});return true}
   if(kind==='rush'||kind==='lane'){Object.assign(p,{x:-516,z:-457,y:0,yaw:0});return true}
   if(kind==='cabin'){Object.assign(p,{x:315,z:-693.5,y:4,yaw:-Math.PI/2});return true}
   if(kind==='quay'){Object.assign(p,{x:-106.6,z:100,y:0,yaw:-Math.PI/2});return true}
@@ -680,7 +708,7 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
       if(cases[kind].survey){r.world.time=kind==='rain'?46:kind==='ox'?7.5:kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}
@@ -693,6 +721,10 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         }
       }
       if(kind==='rush'||kind==='lane'){r.world.time=45;r.frame=45*30}
+      if(kind==='stand'||kind==='noon'||kind==='row'){
+        r.world.time=kind==='noon'?480:85;r.frame=r.world.time*30
+        p.hp=50;p.armor=0;p.helmet=0
+      }
       const go=kind==='trip'?cityDrive():null
       const run=r.bench={kind,cityTime,district:map.district,started:record.startMs,cpu:process.cpuUsage(),memory:[process.memoryUsage()],
         staged:stage(kind,r.world,p,map),peers:[record],ticks:[],physics:[]}
@@ -705,6 +737,10 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
           const survey=cases[kind].survey,n=Math.min(survey.length-1,Math.floor(run.ticks.length/78))
           if(p.tour!==n){
             const [,x,z,yaw,,alt]=survey[n]
+            if(kind==='stand'&&n===2){
+              const seller=this.find('nStall-523_-440')
+              if(seller)this.hurt(seller,12,p,0,{cause:'shot'})
+            }
             Object.assign(p,{x,z,y:alt??map.ground(x,z,100),yaw,vy:0,tour:n,swimming:false,parachute:false,climb:0,airborne:false,rescue:0})
             if(kind==='ox'){
               p.weapon=[0,0,0,0,0,2,5,3,19,3,6,5,0][n]

@@ -216,7 +216,7 @@ export const roofs=[...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z-1,
   ...[...busStops,...marketRows].map(b=>b.roof),
   ...vendors.map(v=>v.awning),{x:flyoverX,z:0,w:11.4,d:118,base:4.96},
   ...airport.hangars.map(b=>({...b,base:b.h})),
-  ...solids.filter(b=>b.style==='deck'||b.style==='awning'||b.base>=3&&b.w>3&&b.d>3),
+  ...solids.filter(b=>b.style==='deck'||b.style==='awning'||b.style==='stall'||b.base>=3&&b.w>3&&b.d>3),
   ...solids.filter(b=>b.style==='canopy'||b.style==='sail'||b.style==='leafRoof'||b.style==='kioskCover')]
 export const sheltered=({x,y,z})=>{
   if(abs(x+448)<10&&abs(z)<768&&y<expressY(z)-.91)return true

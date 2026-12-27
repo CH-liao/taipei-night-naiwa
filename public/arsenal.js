@@ -3,6 +3,10 @@ export const groups=[[0,1,9,10],[2,11,12],[3,13],[4,14],[5,15,16],[6,17,18],[19,
 export const groupNames=['近戰','手槍','衝鋒槍','霰彈槍','突擊步槍','狙擊槍','重型武器','投擲物']
 export const defaultSlots=groups.map(g=>g[0])
 export const reloadSpeed=1.5
+// Scale the interval once at the shared source. Reload, thermal budget,
+// spool, tracking and the NPC decision clock are independent of this.
+const cooldownScale=.5
+export const tankInterval=3*cooldownScale,missileInterval=2.6*cooldownScale
 const base=[0,1,2,3,4,5,6,7,8,1,1,2,2,3,4,5,5,6,6,5,5,4,7,8]
 export const weapons = [
   {name:'徒手',damage:19,range:1.7,rate:.36,clip:0,reload:0,spread:0,price:0},
@@ -39,10 +43,13 @@ export const weapons = [
 for(const [i,g] of groups.entries())for(const k of g){
   Object.assign(weapons[k],{category:i,base:base[k]})
   weapons[k].reload/=reloadSpeed
+  weapons[k].rate*=cooldownScale
 }
-// The single-shot launcher cycles by reloading its breech. A second cooldown
-// would keep the next rocket locked even after the server loaded the round.
-export const fireInterval=k=>k===20?weapons[k].reload:weapons[k].rate
+// The old rocket cooldown was the duration of the breech cycle. The shot
+// lock now expires earlier but a repeat still needs a loaded rocket.
+export const fireInterval=(k,heavy=false)=>k===20?weapons[k].reload*cooldownScale:
+  weapons[k].rate*(heavy?1.6:1)
+export const repeatInterval=k=>k===20?weapons[k].reload:fireInterval(k)
 export function reloadDuration(k,mag){
   if(!mag)return 0
   const w=weapons[k],count=Math.min(w.clip-mag.ammo,mag.reserve)

@@ -3,11 +3,12 @@ import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
 import {roadHeight,roadSurface} from './public/powertrain.js'
 import {handover,operate,serviceTick,endTrials,trailerBlocked} from './fleet-operations.js'
 import {cityLife} from './world-life.js'
-import {journey} from './street-life.js'
+import {journey,behindCounter} from './street-life.js'
+import {boothAt,marketOpen,onDuty} from './public/market-sites.js'
 import {airportOperations} from './airport-operations.js'
 import {regionSpawns} from './public/world-regions.js'
 import {groups,categoryOf,isMelee,isGun,isLauncher,defaultSlots,spool,smokeBetween,dispersion} from './public/arsenal.js'
-import {reloadSpeed,reloadDuration,pendingLoads,fireInterval} from './public/arsenal.js'
+import {reloadSpeed,reloadDuration,pendingLoads,fireInterval,missileInterval} from './public/arsenal.js'
 import { stepSupplies, markSpawnSupply } from './supply-system.js'
 import {callCraft,stepSummons} from './summon-system.js'
 import {submerged} from './public/world-regions.js'
@@ -411,8 +412,8 @@ export class World {
       p._.press=p._.swing=null
     }
     // Correlate local sound/flash only. Input ids never authorize a shot.
-    if(i.fire&&Number.isSafeInteger(raw.seq)&&raw.seq>0)
-      i.trigger=p._.input.fire&&p._.input.trigger||raw.seq
+    if((i.fire||i.heavy)&&Number.isSafeInteger(raw.seq)&&raw.seq>0)
+      i.trigger=(p._.input.fire||p._.input.heavy)&&p._.input.trigger||raw.seq
     if (i.jump && !p._.jumpHeld && !p.airborne && !p.vehicle && !p._.dodge && !p._.stun) p._.jump = true
     p._.jumpHeld = i.jump
     if ((i.fire || i.heavy) && !p._.input.fire && !heavyInput(p, p._.input.heavy)) {
@@ -600,11 +601,31 @@ export class World {
         if (!isThrowable(item.weapon)) this.notice(id, '拾取 ' + (item.supply ? supplies[item.supply] : weapons[item.weapon]).name)
         break
       }
+      case 'taste':
       case 'buy':
       case 'order':
       case 'trial':
       case 'deliver':
       case 'rob': {
+        if(op==='taste'||op==='buy'&&typeof value==='string'&&value.startsWith('nStall')){
+          const b=boothAt(p)
+          if(!b||b.id!==value)return this.notice(id,'請到原攤位的點餐口')
+          const n=this.find(b.id)
+          if(!marketOpen(cityTime(this.time).hour))return this.notice(id,'夜市休息中 · 下午四點開攤')
+          if(!onDuty(b,n)||n._.fear||n._.asleep)return this.notice(id,'攤主暫停接單')
+          const site=n._.worksite
+          if(site.handoff>this.time||p._.nextMeal>this.time)return
+          const free=op==='taste'||p.hp>=100
+          if(!free&&p.money<b.price)return this.notice(id,'金幣不足 · '+b.name+' 要 '+b.price+' 元')
+          const healed=free?0:min(30,100-p.hp)
+          if(!free){p.money-=b.price;p.hp+=healed}
+          p._.nextMeal=site.handoff=this.time+2.32
+          site.customer={x:p.x,z:p.z}
+          n.intent='trade'
+          action(n,free?'wave':'register',true)
+          this.voice(n,'thanks')
+          return this.notice(id,free?'招待試吃 · '+b.name+'（免費）':b.name+' －'+b.price+' 元 · 生命 ＋'+healed)
+        }
         const s = nearest(p, this.shops, op==='buy'?6:3.3, s => this.atShop(p, s,op==='buy'))
         if (!s || s.robber) return this.notice(id, '店員暫時無法服務')
         const n = this.find(s.clerk)
@@ -1438,7 +1459,8 @@ export class World {
     if (p.stamina < cost) return
     p.stamina -= cost
     p.protect = 0
-    p._.cooldown = fireInterval(k) * (heavy ? 1.6 : 1)+(k===19?p._.carry||0:0)
+    p._.cooldown = fireInterval(k,heavy)
+    p._.lastWeapon = k
     if(k===19){
       p.heat=min(1,p.heat+1/90)
       if(p.heat>=1-1e-8){
@@ -1466,7 +1488,7 @@ export class World {
       const swing = { strike, weapon: k, heavy, combo: p.combo, peak }
       p._.swing = { ...swing, yaw: p.yaw, aim: !!(i.aim || p.aim), bearing:i.bearing, at: this.time + peak, counter: !!p._.counter }
       p._.counter = 0
-      this.events.push({ type: 'swing', id: p.id, ...origin, ...swing })
+      this.events.push({ type: 'swing', id: p.id, trigger:i.trigger, ...origin, ...swing })
       return
     }
     if(w.launcher){
@@ -1729,7 +1751,7 @@ export class World {
       target: id, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3, owner: pilot } }
     this.projectiles.push(bolt)
     event('launch', bolt.id)
-    v.cooldown = 2.6
+    v.cooldown = missileInterval
     v.lock = 0
     v.target = null
   }
@@ -1915,7 +1937,20 @@ export class World {
         if (p.charge > 1 - 1e-8) p.charge = 1
       } else if (p.primed && !m.press?.fire) cancelThrow(p, true)
     }
-    if (m.press || i.fire || i.heavy) this.attack(p, m.press || i)
+    if (!m.cooldown && (m.press || i.fire || i.heavy)) {
+      // At 30 Hz two rotary rounds can fall in the same step. Run the full
+      // validation, ray, ammo, heat and event path for each. Never replay a
+      // rejected shot, a released trigger or a click buffered across a tick.
+      let spare=m.carry
+      this.attack(p, m.press || i)
+      while (spare>0 && m.cooldown>0) {
+        const interval=m.cooldown
+        m.cooldown=down(interval,spare)
+        if(m.cooldown || p.weapon!==19 || !i.fire || !p.inventory[19]?.ammo || p.overheat)break
+        spare-=interval
+        this.attack(p,i)
+      }
+    }
     // Alert witnesses only after all pellets have been tested against the visible poses.
     if (m.recent === 4 && !isMelee(p.weapon)) this.witnesses(p)
     m.press = null
@@ -2490,6 +2525,7 @@ export class World {
       this.voice(n,'relief')
       if (m.path) m.next = m.path.indexOf(nearest(n,m.path,Infinity))
     }
+    if(m.worksite)return behindCounter(this,n,dt,action)
     if(m.trip){
       if(m.fear){m.trip.stop=null;m.trip.serving=0;n.carry=null;return this.evade(n,dt)}
       return journey(this,n,dt,action)
@@ -3237,6 +3273,7 @@ export class World {
     }
     const pos = { ...home, y:ground(home.x,home.z) }
     if (this.safeAt(a,pos)) return pos
+    if(m.worksite)return // Never substitute the customer aisle for a blocked work station.
     const staff = a.role === 'clerk' || a.role === 'dealer' || a.role === 'vendor'
     // Keep workers behind their own counter. If an aisle is completely
     // blocked, retry there instead of respawning on another street.
@@ -3291,9 +3328,15 @@ export class World {
       if(!a.role){
         const held=a.weapon===19&&a._.input.fire&&a.hp&&!a.reload&&!a.vehicle&&!a.bail&&
           a.inventory[19]?.ammo&&!a._.stun&&!a._.dodge&&this.time-a._.last<=.6
+        const spin=a.spin
         spool(a,held,dt)
-        // Preserve the remainder only while firing, never bank time while idle.
-        a._.carry=held&&a._.cooldown>0?min(0,a._.cooldown-dt):0
+        // Only carry the fraction of this step after the same uninterrupted
+        // trigger became due. A tap, weapon change or reload starts fresh.
+        const m=a._
+        m.carry=!m.press && (m.input.fire||m.input.heavy) && m.lastWeapon===a.weapon &&
+          !a.reload && m.cooldown>0 ? max(0,dt-m.cooldown) : 0
+        if(held && spin<1 && a.spin===1)
+          m.carry=max(0,dt-max(m.cooldown,(1-spin)*weapons[19].spinUp))
       }
       a._.cooldown = down(a._.cooldown, dt)
       if (!a.hp) {

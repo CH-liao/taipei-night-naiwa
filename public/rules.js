@@ -1,4 +1,5 @@
 import {cornerDistance} from './sky-collision.js'
+import {boothAt,onDuty} from './market-sites.js'
 import {trailerBody} from './utility-kinematics.js'
 import {deckPose} from './fleet-craft-deck.js'
 import {newCraft,fleetPanes,fleetHull} from './fleet-craft-data.js'
@@ -308,7 +309,8 @@ export function useTarget(p,state){
   }
   const clerk=shop&&state.npcs.get(shop.clerk)
   const open=!!(p.hp&&!p.vehicle&&clerk?.hp&&!shop.paused&&!shop.robber&&reachable(p,clerk,1.1,1.1))
-  return {item,shop,open,shelf:!!shop&&atShelf(p,shop)}
+  const booth=boothAt(p)
+  return {item,shop,open,shelf:!!shop&&atShelf(p,shop),booth,serving:!!booth&&onDuty(booth,state.npcs.get(booth.id))}
 }
 
 const level={pitch:0,lean:0,slopePitch:0,slopeLean:0}

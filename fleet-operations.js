@@ -1,4 +1,5 @@
 import {emergencyExit} from './recovery.js'
+import {tankInterval} from './public/arsenal.js'
 import {deliveries,busStops,ground} from './public/map.js'
 import {roadSpecs,craftSpecs,seatPose,traceWall,setVehicleHealth,vehicleHealth} from './public/rules.js'
 import {streetProps} from './public/roadside.js'
@@ -24,6 +25,8 @@ export function operate(world,p,op){
   if(!v?.hp||v.seats[0]!==p.id||v.roll||v.sinking||v._.actionAt>world.time||typeof op!=='string')return
   const k=v.kind,tell=s=>world.notice(p.id,s)
   if(!equipment.has(k))return
+  // A failed button press must not extend lockout beyond the due shot.
+  if(k==='tank'&&op==='mode'&&v.cooldown>0)return
   v._.actionAt=world.time+.08
   if(op!=='mode'){
     const name=op.slice(1)
@@ -48,7 +51,6 @@ export function operate(world,p,op){
     if(trailerBlocked(world,{...v,mode:0,hitch:angle},v))return tell('後方沒有接掛空間')
   }
   if(k==='tank'){
-    if(v.cooldown>0)return
     const yaw=v.yaw+(v.turret||0),dir={x:sin(yaw),y:0,z:cos(yaw)}
     const origin={x:v.x,y:v.y+1.62,z:v.z}
     // A concussive vehicle-only pulse. The room picks the closest visible hull.
@@ -59,7 +61,7 @@ export function operate(world,p,op){
       if(d>0&&d<dist&&abs(x*dir.z-z*dir.x)<roadSpecs[u.kind].w*.6){best=u;dist=d}
     }
     if(best){world.dent(best,36,p,origin);best.lateral+=3*sin(yaw-best.yaw);best.speed+=3*cos(yaw-best.yaw)}
-    v.cooldown=3
+    v.cooldown=tankInterval
     world.events.push({type:'burst',id:v.id,by:p.id,x:v.x+dir.x*dist,y:origin.y,z:v.z+dir.z*dist})
     return
   }
@@ -111,7 +113,7 @@ function moveProp(w,v,tip){
 }
 export function serviceTick(w,v,dt){
   const k=v.kind
-  if(k==='tank'&&v.cooldown)v.cooldown=max(0,v.cooldown-dt)
+  if(k==='tank'&&v.cooldown)v.cooldown=v.cooldown>dt+1e-9?v.cooldown-dt:0
   if(k==='excavator'&&v.mode&&v.seats[0])moveProp(w,v,scoopPoint(v))
   if(k==='patrol'||k==='firetruck'||k==='ambulance')v.siren=!!v.mode&&!!v.seats[0]
   if(k==='firetruck'&&v.mode&&v.seats[0]){

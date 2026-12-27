@@ -1,10 +1,9 @@
-import {isGun,fireInterval} from './arsenal.js'
-import {stepSeconds} from './sync.js'
+import {isGun,repeatInterval} from './arsenal.js'
 
 export const firearm=isGun
-// The simulation can only discharge on a whole tick. Scheduling by the raw
-// .09 s SMG delay, for instance, would create an extra report every second.
-export const cadence=k=>k===19?1000/18:Math.ceil(fireInterval(k)/stepSeconds-1e-8)*stepSeconds*1000
+// The room carries fractional ticks during continuous fire. The breech,
+// rather than trigger lockout, limits repeat shots on the rocket launcher.
+export const cadence=k=>1000*repeatInterval(k)
 
 // Cosmetic reservations only. Neither inventory nor shot events are synthesized.
 export function gunPreview(){
@@ -39,15 +38,24 @@ export function gunPreview(){
       if(cue.burst===burst&&cue.acknowledged)return
     }
     if(weapon===19&&(p.heat||0)+reserved/90>=1-1e-8)return
-    if(reserved>=slot.ammo||pending.length>=8)return
+    if(reserved>=slot.ammo||pending.length>=Math.max(8,Math.ceil(500/cadence(weapon))))return
     // Keep cadence through fractional render frames within a burst. A new
     // press or a long frame starts from now instead of firing catch-up shots.
-    const origin=burst.started&&now-next<stepSeconds*1000?next:now
+    const origin=burst.started&&now-next<70?next:now
     const cue={weapon,start:now/1000,burst,sequence,previous:next,due:origin+cadence(weapon)}
     burst.started=true
     pending.push(cue)
     next=cue.due
     return cue
+  }
+  // A low refresh display can receive several trigger deadlines per frame.
+  // Limit the catch-up to one 15 Hz frame and never replay a background tab.
+  function frame(p,now,emit){
+    for(let i=0;i<3;i++){
+      const cue=preview(p,now)
+      if(!cue)break
+      emit(cue,i)
+    }
   }
   function accept(e){
     if(e.type!=='shot'||e.seq==null)return true
@@ -94,7 +102,7 @@ export function gunPreview(){
     next=waitFor=sequence=0
   }
   // Wait until an input sent after an equip/reload request was processed.
-  return {command,preview,accept,confirm,reconcile,clear,
+  return {command,preview,frame,accept,confirm,reconcile,clear,
     reserved:k=>pending.reduce((n,c)=>n+(c.weapon===k),0),
     startSpin(){
       if(burst?.spinAt==null||burst.motor)return false

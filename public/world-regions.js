@@ -7,6 +7,7 @@ export const submerged=(x,z,y=0)=>riverAt(x,z)&&!(onBridge(x,z)&&y>=5)
 import {industrialLot} from './industrial.js'
 import {installStructures} from './metropolitan.js'
 import {boardingFloor,gate,installAirliner} from './airliner.js'
+import {stallPlan} from './market.js'
 export const districts=[
   ['station','台北車站',43,-528],['office','信義商圈',624,-144],
   ['cinema','西門映街',-640,48],['market','士林夜市',-512,-432],
@@ -247,8 +248,10 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
   }else if(tag==='market'&&depth>64&&z> -610){
     for(const side of [-1,1])for(let k=-3;k<=3;k++){
       const u=x+side*11,v=z+k*8
-      solid(u,v,4,5,1,0,'stall')
-      solid(u,v,5,5.5,.3,2.6,'awning')
+      const {counter:c,rack}=stallPlan(u,v)
+      solid(u,v,5,5.5,.3,2.6,'stall')
+      solid(c.x,c.z,c.w,c.d,c.h,0,'stallCounter')
+      solid(rack.x,rack.z,rack.w,rack.d,rack.h,0,'stallRack')
       solid(x+side*19,v,2,2,.74,0,'table')
     }
     sign(x,z+30,4,'士林夜市　夜食街')

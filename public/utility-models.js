@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {tankInterval} from './arsenal.js'
 import {beamFinish,roadEffects} from './utility-effects.js'
 import {dash,dashHousing} from './utility-display.js'
 import {riderTurn} from './utility-riders.js'
@@ -178,7 +179,7 @@ export function makeUtility(kind,variant,model){
     }
     if(nodes.magneticRail)nodes.magneticRail.visible=powered
     if(nodes.turret)nodes.turret.rotation.y=v.turret||0
-    if(nodes.barrel)nodes.barrel.position.z=.517-.346*max(0,((v.cooldown||0)-2.72)/.28)
+    if(nodes.barrel)nodes.barrel.position.z=.517-.346*max(0,1-(tankInterval-(v.cooldown||0))/.28)
     if(nodes.ramp)nodes.ramp.rotation.x=-1.924*open
     if(nodes.vaultA){
       nodes.cash.visible=!!v.load&&open>.01

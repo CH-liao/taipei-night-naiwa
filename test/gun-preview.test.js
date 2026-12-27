@@ -7,7 +7,7 @@ import {stepSeconds,ticksPerPacket} from '../public/sync.js'
 
 // Simulate the real 30 Hz authority, 15 Hz snapshots and a delayed delivery
 // queue. A delayed snapshot must not observe mutations to newer inventory.
-for(const [weapon,ticks] of [[2,8],[3,3],[4,24],[5,7],[6,39]]){
+for(const [weapon,ticks] of [[2,3.6],[3,1.35],[4,12],[5,3.5],[6,19.5]]){
   test('held weapon '+weapon+' · one local report per server round, even for delayed batches',()=>{
     const w=new World(),p=w.add('p1','連射'),gun=gunPreview()
     w.vehicles=[];w.craft=[];w.npcs=[]
@@ -17,7 +17,8 @@ for(const [weapon,ticks] of [[2,8],[3,3],[4,24],[5,7],[6,39]]){
     let me=structuredClone(w.snapshot().players[0])
     const delay=8,frames=[],local=[],first=[],ids=new Set()
     const rounds=weapon===3?initial:4
-    const end=ticks*(rounds-1)+1
+    const at=i=>Math.ceil(i*ticks-1e-8)||0
+    const end=at(rounds-1)+1
     function receive(){
       const {events,actor,time}=frames.shift()
       me=actor
@@ -53,7 +54,7 @@ for(const [weapon,ticks] of [[2,8],[3,3],[4,24],[5,7],[6,39]]){
       if(i%4===3)while(frames[0]?.time<=(i-delay)*stepSeconds*1000+.01)receive()
     }
     while(frames.length)receive()
-    assert.deepEqual(local,Array.from({length:rounds},(_,i)=>i*ticks))
+    assert.deepEqual(local,Array.from({length:rounds},(_,i)=>at(i)))
     assert.equal(first.length,rounds)
     assert.equal(ids.size,rounds*(weapon===4?7:1))
     assert.equal(p.inventory[weapon].ammo,initial-rounds)
@@ -69,8 +70,8 @@ test('a preview cannot spend ammo or bypass reload, incapacitation, an action ch
     assert.equal(g.preview(actor(change),0),undefined)
   const first=g.preview(p,1)
   assert.ok(first)
-  assert.equal(g.preview(p,99),undefined)
-  assert.ok(g.preview(p,101))
+  assert.equal(g.preview(p,45),undefined)
+  assert.ok(g.preview(p,46))
   assert.equal(g.preview(p,210),undefined)
   assert.equal(p.inventory[3].ammo,2)
   g.command({fire:false,seq:2})
@@ -113,7 +114,7 @@ test('a brief press released before the server step keeps its trigger on the act
     w.input(p.id,{seq,fire:true})
     w.step(stepSeconds)
   }
-  assert.deepEqual(w.events.filter(e=>e.type==='shot'&&e.id===p.id).map(e=>e.trigger),[10,12])
+  assert.deepEqual(w.events.filter(e=>e.type==='shot'&&e.id===p.id).map(e=>e.trigger),[10,12,12])
 })
 
 test('non-integer display rates produce no extra rounds and a long frame causes no burst of missed reports',()=>{
@@ -127,8 +128,8 @@ test('non-integer display rates produce no extra rounds and a long frame causes 
       times.push(now)
       assert.ok(g.confirm({trigger:1,weapon:3},now))
     }
-    assert.equal(times.length,30)
-    times.forEach((t,i)=>assert.ok(Math.abs(t-1000-i*100)<=1000/hz+.001))
+    assert.equal(times.length,Math.floor((3000-1000/hz)/45+1e-8)+1)
+    times.forEach((t,i)=>assert.ok(Math.abs(t-1000-i*45)<=1000/hz+.001))
     assert.ok(g.preview(p,4420))
     assert.ok(!g.preview(p,4430))
   }

@@ -239,7 +239,7 @@ test('Authority resolves an aircraft against a truck, a tank shot and a charged 
   assert.ok(events.some(e=>e.type==='splash'&&e.id===fire.id))
   assert.ok(fire.water>0&&fire.water<1&&fire.siren)
   assert.ok(!fire.turret&&!heli.mode&&!tank.speed&&!tank.load)
-  assert.ok(tank.cooldown>2)
+  assert.ok(Math.abs(tank.cooldown-(1.5-21*dt))<1e-8)
 })
 
 test('Three simultaneous public-car entries choose one driver. A fourth guest joins during acceleration',async t=>{

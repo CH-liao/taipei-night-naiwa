@@ -27,7 +27,8 @@ test('jab, cross and finishing swing alternate, reach forward and recover',()=>{
     assert.ok(guard.z<.4&&guard.y>1.2)
   }
   assert.ok(peaks[2].left.z>peaks[0].left.z+.06)
-  assert.ok(pose('punch',.17,{combo:2}).left.x>.12)
+  assert.ok(pose('punch',.15,{combo:2}).left.x>.12)
+  assert.deepEqual(pose('punch',.18,{combo:2}),rest)
   const wind=pose('heavy',.08),hit=pose('heavy',strikePeak(0,true,0))
   assert.ok(wind.left.z<rest.left.z&&hit.left.z>peaks[2].left.z)
   assert.deepEqual(pose('heavy',.26),rest)
