@@ -21,9 +21,12 @@ function starter(data){
 
 // Keep the latest signed receipt outside the web process. One expiring writer
 // lease per profile covers overlapping deploys as well as competing tabs.
-export async function accounts({url,secret,file='progress.local'}={}){
+export async function accounts({url,secret,file='progress.local',store}={}){
   let read,write,close
-  if(url){
+  if(store){
+    if(url||!secret||secret.length<32)throw Error('Invalid managed save configuration')
+    ;({read,write,close}=store)
+  }else if(url){
     if(!secret||secret.length<32)throw Error('Save signing key missing')
     const {createClient}=await import('@redis/client')
     const client=createClient({url,disableOfflineQueue:true,socket:{connectTimeout:3500}})
@@ -78,7 +81,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
     return JSON.parse(Buffer.from(text,'base64url').toString())
   }
   function cookie(req,res){
-    const secure=!!url||req.socket.encrypted
+    const secure=!!store||!!url||req.socket.encrypted
     const name=secure?'__Host-tn-player':'tn-player-'+req.socket.localPort
     let id=req.headers.cookie?.split(/;\s*/).find(s=>s.startsWith(name+'='))?.slice(name.length+1)
     if(!/^[0-9a-f]{48}$/.test(id)){
@@ -88,7 +91,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
     if(res)res.setHeader('Set-Cookie',name+'='+id+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+lifetime+(secure?'; Secure':''))
     return 'tn:'+createHash('sha256').update(id).digest('hex')
   }
-  async function open(key,backup){
+  async function open(key,backup,create=false){
     const token=random()
     let data,receipt,starterGrant=false
     try{
@@ -99,7 +102,12 @@ export async function accounts({url,secret,file='progress.local'}={}){
         prior=await read(key,token)
         if(prior===0)return null
       }
-      receipt=prior||backup
+      if(store){
+        // Only the explicit server-side registration path may mint a new identity.
+        if(create?!!prior:!prior)throw Error('Unexpected profile state')
+        if(prior)store.validate(key,prior,backup)
+      }
+      receipt=prior||(store?undefined:backup)
       data=unpack(key,receipt)
       if(prior&&!data)throw Error('Save validation failed')
       if(data?.starterClaimed!==true){
@@ -162,7 +170,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
         if(!release&&body===last&&Date.now()-updated<4000)return
         const changed=body!==last
         if(changed){
-          try{receipt=pack(key,{...JSON.parse(body),rev:rev+1})}
+          try{receipt=pack(key,{...(store?data:{}),...JSON.parse(body),rev:rev+1})}
           catch(error){return Promise.reject(error)}
           this.rev=++rev
         }

@@ -90,10 +90,10 @@ export class SnapshotPressure {
   }
 }
 
-export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure()}={}){
+export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure(),verifyClient,requireIdentity=false}={}){
   let rate=syncHz??broadcastHz,recoverAt=0
   if(![15,20,30].includes(rate))throw Error('Invalid snapshot rate')
-  const wss=new WebSocketServer({server,path:'/play',maxPayload:2048})
+  const wss=new WebSocketServer({server,path:'/play',maxPayload:2048,verifyClient})
   const rooms=new Map()
   // Count live worlds only. Do not lose the stream baseline, pending events
   // or the shooter's join time when changing the broadcast cadence.
@@ -170,11 +170,12 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
   async function finish(ws,quit){
     if(ws.flushing)return
     ws.flushing=true
+    ws.retryPending=false
     try{
       await save(ws,ws.departure,true)
       if(quit&&ws.readyState===WebSocket.OPEN){send(ws,{type:'left'});ws.close()}
     }catch{
-      if(ws.readyState===WebSocket.OPEN)send(ws,{type:'save-error'})
+      if(ws.readyState===WebSocket.OPEN){ws.retryPending=true;send(ws,{type:'save-error'})}
       else if((ws.retries=(ws.retries||0)+1)<4)setTimeout(()=>finish(ws,false),1000).unref()
       else console.warn('Progress commit not confirmed')
     }finally{ws.flushing=false}
@@ -189,7 +190,11 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
     ws.ping(ws.probe.ping())
     let since=Date.now(),count=0,acts=0
     const welcomeTimer=setTimeout(()=>{if(!ws.member) ws.terminate()},10000)
-    ws.on('close',()=>{clearTimeout(welcomeTimer);leave(ws)})
+    ws.on('close',()=>{
+      clearTimeout(welcomeTimer)
+      if(requireIdentity&&ws.exiting&&!ws.flushing&&ws.retryPending)finish(ws,false)
+      else leave(ws)
+    })
     ws.on('message',async(raw,binary)=>{
       if(ws.readyState!==WebSocket.OPEN)return
       if(Date.now()-since>=1000){count=acts=0;since=Date.now()}
@@ -237,6 +242,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         }
         if(ws.readyState!==WebSocket.OPEN)return abort()
         if(failed)return abort('存檔服務暫時無法連線，請稍後重試')
+        if(requireIdentity&&msg.profile===true&&!profile)return abort('請確認原本的瀏覽器身分並關閉其他遊戲分頁後重試')
         if(resume){
           if(member?.ws)return abort('這個連線仍在使用中')
           if(!member||Date.now()>=member.expires)return abort('重連已失效，請重新加入')
@@ -340,5 +346,12 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
     while(next<=now){tick();next+=1000*stepSeconds}
   },10)
   server.on('close',()=>{clearInterval(timer);clearInterval(heartbeat);wss.close()})
+  // Stop simulation before disconnecting. The managed store separately waits
+  // for pending opens, final writes and lease releases before marking clean.
+  wss.drain=()=>{
+    clearInterval(timer)
+    clearInterval(heartbeat)
+    for(const ws of wss.clients)ws.terminate()
+  }
   return wss
 }

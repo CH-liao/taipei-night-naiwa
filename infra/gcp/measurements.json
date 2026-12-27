@@ -1,0 +1,145 @@
+{
+  "date": "2026-12-27",
+  "gameBase": "14859421ea6158744e6b33a04cb5f017c5c0e95a",
+  "scope": "Windows local loopback, synthetic clients, no public network or TLS. No player data.",
+  "notes": [
+    "Convoy uses baseline 1485942 and legacy 15 Hz. One incomplete sample matches the deliberately disconnected peer.",
+    "Room uses the branch before the final documentation commit, protocol sync 2, 30 Hz. Not a before/after comparison.",
+    "Other work was running on the same PC. Neither test demonstrates internet latency or billable transfer."
+  ],
+  "convoy": {
+    "command": "CONVOY_SECONDS=600 node tools/convoy.js",
+    "seconds": 600.3,
+    "allFrames": 72009,
+    "fullFrames": 20,
+    "sharedTicks": 5324,
+    "snapshotPairs": 37274,
+    "movingCar": 1378,
+    "jet": 8978,
+    "heli": 8947,
+    "concurrent": 1346,
+    "shots": 2523,
+    "throws": 54,
+    "explosions": 54,
+    "switches": 173,
+    "paidCars": 2,
+    "commits": 2973,
+    "profileRestores": 30,
+    "reconnects": 10,
+    "interruptedSamples": 1,
+    "blur": 1016,
+    "refocus": 7837,
+    "peakKmh": 216,
+    "online": 8,
+    "framesPerSec": 15,
+    "meanKiBpsPerPeer": 49.2,
+    "p95LoopbackMs": 7.2,
+    "p95InputDelayMs": 113.2,
+    "rssMiB": 141.3,
+    "heapMiB": 34.2,
+    "externalMiB": 6.5,
+    "passed": true,
+    "interruption": {
+      "incompleteTick": 17254,
+      "missing": [
+        6
+      ],
+      "droppedPeer": 6
+    }
+  },
+  "room": {
+    "command": "node infra/gcp/bench/room.js 180",
+    "passed": true,
+    "mode": "loopback-ws-memory",
+    "node": "v26.13.1",
+    "platform": "win32",
+    "peers": 8,
+    "npcs": 71,
+    "seconds": 180.002,
+    "sharedSamples": 180,
+    "shooters": 6,
+    "drivers": 2,
+    "confirmedPlayerHit": true,
+    "helicopterAbove3m": true,
+    "server": {
+      "seconds": 180,
+      "simHz": 30,
+      "cpuPercentOfOneCore": 13.9,
+      "sampledPeakRssMiB": 143.24,
+      "heapUsedAtEndMiB": 16.73,
+      "loopDelayP95ms": 20.17
+    },
+    "inputHz": 29.989,
+    "receivedHzPerClient": 30,
+    "framesByAdvertisedHz": {
+      "30": 43200
+    },
+    "missed": 0,
+    "refills": 0,
+    "serverToClientsBytes": 68186535,
+    "projectedGiBPerHour": 1.27,
+    "pingMs": {
+      "n": 2880,
+      "median": 0.879,
+      "p95": 4.573,
+      "max": 11.499
+    },
+    "consecutivePingDeltaMs": {
+      "n": 2872,
+      "median": 0.516,
+      "p95": 3.656,
+      "max": 9.487
+    },
+    "snapshotGapMs": {
+      "n": 43192,
+      "median": 31.341,
+      "p95": 47.185,
+      "max": 99.434
+    },
+    "inputToAckMs": {
+      "n": 43184,
+      "median": 19.948,
+      "p95": 49.169,
+      "max": 102.37
+    },
+    "inputToShotMs": {
+      "n": 860,
+      "median": 24.055,
+      "p95": 48.519,
+      "max": 62.177
+    },
+    "inputToHitMs": {
+      "n": 11,
+      "median": 22.767,
+      "p95": 52.04,
+      "max": 52.04
+    },
+    "predictionGapM": {
+      "walkXZ": {
+        "n": 31055,
+        "median": 0.027,
+        "p95": 0.096,
+        "max": 1.722
+      },
+      "jumpY": {
+        "n": 6848,
+        "median": 0.014,
+        "p95": 0.089,
+        "max": 0.37
+      },
+      "carXZ": {
+        "n": 6744,
+        "median": 0.039,
+        "p95": 0.218,
+        "max": 7.933
+      }
+    },
+    "backwardsStepsOver1mm": 1155,
+    "backwardsM": {
+      "n": 1155,
+      "median": 0.003,
+      "p95": 0.014,
+      "max": 0.115
+    }
+  }
+}

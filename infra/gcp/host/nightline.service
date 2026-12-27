@@ -1,0 +1,42 @@
+[Unit]
+Description=Nightline game or identity bridge
+After=network-online.target time-sync.target
+Wants=network-online.target nightline-edge.service
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=exec
+User=nightline
+Group=nightline
+WorkingDirectory=/srv/nightline/current
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/nightline/site.env
+LoadCredential=TRANSFER_KEY:/etc/nightline/keys/TRANSFER_KEY
+ExecStart=/usr/bin/node --import ./infra/gcp/host/preload.mjs ./infra/gcp/serve.js
+ExecStartPost=/usr/bin/node ./infra/gcp/host/ready.mjs
+TimeoutStartSec=45s
+TimeoutStopSec=120s
+KillSignal=SIGTERM
+Restart=on-failure
+RestartSec=24s
+RestartPreventExitStatus=78
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1
+MemoryAccounting=yes
+
+[Install]
+WantedBy=multi-user.target
