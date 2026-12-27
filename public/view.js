@@ -1,3 +1,4 @@
+import {selfView} from './self-view.js'
 import {createSectors} from './world-sectors.js'
 import { supplyView } from './supply-view.js'
 import * as T from 'three'
@@ -125,6 +126,7 @@ export function createView(canvas,options){
   // hidden gameplay group defers every GPU upload to the first playable
   // frame even when the sector builder has already finished in the lobby.
   const sectors=createSectors(scene)
+  const allowSight=selfView(canvas)
   const rubber=tracks(world,soft)
   const supplyModels=supplyView(world,soft)
   const guide=previewGuide(),ordnance=throwEffects()
@@ -140,6 +142,9 @@ export function createView(canvas,options){
       spare.set(i,m)
       yield m
     }
+    const preview=person({id:'preview'})
+    allowSight(preview,true)
+    yield preview
     yield mirror.prepare(renderer,scene)
     hands.update({id:'preview',weapon:2,action:'idle',hp:100},0,1/60,camera.aspect)
     yield renderer.compileAsync(hands.scene,hands.camera)
@@ -621,7 +626,7 @@ export function createView(canvas,options){
           if(!m.parent){world.add(m,shade);m.position.copy(a)}
           m.visible=!(self&&rig.hideSelf&&!view.photo)
           shade.visible=!a.vehicle&&key!=='projectiles'
-          let goal=self?pos:a,angle=self&&!seated?yaw+(view.zero?.dx||0):a.yaw||0
+          let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
           const ride=a.vehicle&&(cars.get(a.vehicle)??craft.get(a.vehicle))
           if(ride){
             goal=self?pos:seatPose(ride,a.seat)
@@ -669,7 +674,7 @@ export function createView(canvas,options){
             let pose=a.action&&(elapsed||a.sampleAge!=null)?{...a,
               age:self?a.age+elapsed:a.sampleAge??a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
             if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,(ride.spin||0)/2.7))}
-            if(self&&!seated)pose={...pose,yaw:angle,aim,pitch:view.pitch+(view.zero?.dy||0),crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
+            if(self&&!seated)pose={...pose,yaw:angle,aim,pitch:view.pitch,crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
             if(self&&!seated&&a.hp&&view.gun&&view.gun.weapon===a.weapon&&!view.gun.cancelled){
               const age=max(0,t-view.gun.start)
               // A delayed snapshot must not restart an already played arm kick.
@@ -702,6 +707,7 @@ export function createView(canvas,options){
               if(contact?.land)sound('land',min(1,contact.land/5),view.audioTime)
               else if(contact?.step)sound('step',pose.crouch?.5:1,view.audioTime)
             }
+            if(self)allowSight(m,!seated&&!!a.hp&&!view.photo&&!rig.hideSelf&&!a.parachute&&!a.swimming)
             cutaway(m,!view.photo&&(foreground.has(a.id)||foreground.has(a.vehicle)||rig.firstPerson&&key==='craft'&&a.id===me.vehicle))
           }
         }

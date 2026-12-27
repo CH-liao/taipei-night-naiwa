@@ -58,9 +58,10 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   let y=.24-.046*jolt-(heavy?.055:.021)*wind
   let rx=gait.lean*(1-strike*.73)+.27*forward-.17*recoil+
     strike*(heavy?.24:baton?.16:.2)-wind*(heavy?.17:.045)
-  let ry=turn-.15*sideways+gait.twist*(armed?0:1-ready)
+  const followStep=armed&&s.weapon>1?gait.twist*lerp(.58,.14,gait.aimBlend??+!!s.aim)*(1-changing):0
+  let ry=turn-.15*sideways+gait.twist*(armed?0:1-ready)+followStep
   let rz=gait.tilt*(1-ready*.68)-.29*sideways-side*(strike*(heavy?.13:.07)-wind*.09)
-  let hx=dead?0:-(s.pitch||0)*.58-strike*.09+.065*forward,hy=-turn*.71,hz=-sideways*.09-gait.tilt*.43
+  let hx=dead?0:-(s.pitch||0)*.58-strike*.09+.065*forward,hy=-turn*.71-followStep,hz=-sideways*.09-gait.tilt*.43
   if(vehicle&&!dead){
     const turn=clamp(s.steer||0,-1,1),bike=s.kind==='bike'||s.kind==='hoverbike'
     rz+=turn*(bike?-.17:.096)-alarm*.13*sin(direction)
@@ -153,6 +154,7 @@ function plant(b,hip){
 
 
 const strides=new WeakMap()
+const strideLength=(side,run,load)=>lerp(2.06+run-(.246-.101*run)*abs(side),1.37,load)
 // Only the gait clock and quantized blend inputs cross the wire. The
 // integrator keeps unrounded values in a private per-player state.
 export function advanceStride(s,dt){
@@ -165,7 +167,7 @@ export function advanceStride(s,dt){
   s.gaitPhase=Math.round(g.phase*10000)/10000
   const sample=[Math.round(g.vx*100),Math.round(g.vz*100),Math.round(g.turn*100),
     Math.round(g.brake*100),Math.round(g.crouch*100),Math.round(g.dodge*100),
-    Math.round(g.landTime*1000),Math.round(g.impact*100),g.lead,Math.round(g.draw*1000)]
+    Math.round(g.landTime*1000),Math.round(g.impact*100),g.lead,Math.round(g.draw*1000),Math.round(g.aimBlend*100)]
   if(!s.stride||sample.some((value,i)=>s.stride[i]!==value))s.stride=sample
 }
 export function stepStride(g,s,pos,angle,dt,sync=false){
@@ -203,7 +205,8 @@ export function stepStride(g,s,pos,angle,dt,sync=false){
   dodge=clamp(dodge+(!off&&s.action==='dodge'?1:-1)*dt*10,0,1)
   const dive=smoothstep(dodge,0,1)
   const load=max(smoothstep(crouch,0,1),dive)
-  const length=lerp(2.06+run,1.37,load)
+  const lateral=pace>.04?(vx*cos(angle)-vz*sin(angle))/pace:0
+  const length=strideLength(lateral,run,load)
   const before=phase
   if(!off&&!air&&valid)phase=(phase+(min(travel,dt*9)+abs(rotation)*.46*(1-walk))/lerp(length,3.6,dive))%1
   // Keep local motion responsive between snapshots. Gradually align the
@@ -215,12 +218,14 @@ export function stepStride(g,s,pos,angle,dt,sync=false){
   }
   const step=off||air||land||landTime<.08||!valid?0:phase<before?1:before<.5&&phase>=.5?-1:0
   const initial=g.phase===undefined
+  const aim=!off&&s.aim?1:0
+  g.aimBlend=initial?aim:clamp(g.aimBlend+(aim?1:-1)*dt/.145,0,1)
   Object.assign(g,{x,z,yaw,vx,vz,turn,phase,crouch,dodge,brake,airborne,vy,landTime,impact,lead,step,land})
   if(sync&&s.stride&&initial)Object.assign(g,readStride(s))
 }
 function readStride(s){
   const r=s.stride
-  return {phase:s.gaitPhase??.16,vx:(r?.[0]||0)*.01,vz:(r?.[1]||0)*.01,
+  return {aimBlend:r?.[10]!=null?r[10]*.01:+!!s.aim,phase:s.gaitPhase??.16,vx:(r?.[0]||0)*.01,vz:(r?.[1]||0)*.01,
     turn:(r?.[2]||0)*.01,brake:(r?.[3]||0)*.01,crouch:r?r[4]*.01:+!!s.crouch,
     dodge:r?r[5]*.01:s.action==='dodge'?clamp((s.age??.1)*10,0,1):0,
     landTime:r?r[6]*.001:1,impact:(r?.[7]||0)*.01,lead:r?.[8]??1}
@@ -236,8 +241,10 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
   const walk=smoothstep(pace,0,2.6),pivot=turn*(1-walk)
   const dive=smoothstep(dodge,0,1)
   const load=max(smoothstep(crouch,0,1),dive)
-  const length=lerp(2.06+run,1.37,load)
-  const support=.34-.09*run+.08*load
+  const length=strideLength(lateral,run,load)
+  // Shorter contact when shuffling keeps the feet on their own sides.
+  // The ankle still travels at the full ground speed throughout contact.
+  const support=min(.36-.108*run+.065*load,.495/(length*max(.01,abs(lateral))))
   // The jump is independent of upper-body actions. Freeze the gait clock,
   // push off through the toes, tuck at the apex, then extend before contact.
   const push=air?1-smoothstep(6.5-vy,0,2.6):0
@@ -264,26 +271,59 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     }
     const cycle=(phase+(d<0?.5:0))%1
     const flight=max(0,(cycle-support)/(1-support))
-    const stride=length*(flight?support*.5*-cos(PI*flight):support*.5-cycle)*weight
+    // Match ankle velocity at lift-off and heel strike. Blend into the
+    // outward swing only after the toe leaves the ground.
+    const edge=min(flight,1-flight)
+    // Bound the arc by leg reach. At running speed a linear continuation
+    // for the entire transfer would require stretching a leg past the hip.
+    const transfer=(.5-support)*.5/(1-support)
+    const released=lerp(transfer,.04,run)
+    const beyond=length*(support*.5+edge*(1-support))
+    const extension=max(0,beyond-.354)
+    const plantEnd=beyond-extension+extension/(1+extension/.115)
+    const arc=lerp(plantEnd,length*support*.5*cos(PI*edge),smoothstep(edge,released,.34))
+    const stride=(flight?(flight<.5?-arc:arc):length*(support*.5-cycle))*weight
     const lift=sin(PI*flight)**2*weight
     const front=d===lead
-    b.x=d*(.117+.043*load+.147*abs(lateral)*weight)+.41*stride*lateral
+    // Stagger the trailing shoe and curve the recovery foot inward when
+    // the legs pass. Limit the split on the outside of a lateral step.
+    const side=abs(lateral)*weight
+    const width=.117+.043*load+.183*side
+    const travel=stride*lateral
+    const allowance=width-.029
+    const leadIn=allowance*.9
+    const extra=max(0,abs(travel)-leadIn)
+    const sideShift=abs(travel)-extra+extra/(1+extra/(allowance-leadIn))
+    b.x=d*width+Math.sign(travel)*sideShift
     b.z=(forward-d*pivot)*stride+d*.058*load+
-      (front?.175:-.217)*tuck+d*.062*reachDown
+      (front?.175:-.217)*tuck+d*.062*reachDown+d*.126*side*abs(lateral)
     b.yaw=d*(.066+.105*load)+lateral*.32*weight-.24*pivot
-    const roll=flight?cos(PI*flight):smoothstep(cycle,0,support)*2-1
-    b.pitch=.28*forward*roll*weight+.37*push+(front?-.14:.42)*tuck
+    const roll=flight?cos(PI*flight):smoothstep(cycle/support,.75,1)+smoothstep(cycle/support,0,.2)-1
+    b.pitch=.22*forward*roll*weight+.37*push+(front?-.14:.42)*tuck
+    // As the heel rises, move the ankle over the toe pivot (and vice versa).
+    const toe=b.pitch>0?.211:-.085
+    const rock=(toe*(1-cos(b.pitch))+.089*sin(b.pitch))*(1-tuck)
+    b.x+=rock*sin(b.yaw);b.z+=rock*cos(b.yaw)
     b.clearance=lift*(.114+.12*run-.041*load)+(front?.315:.183)*tuck*(1-.46*load)
   }
   if(!off){
     // Limit the double-flight interval of a fast stride. Lower the pelvis
     // when a long step would otherwise require stretching a bone.
-    const float=air?0:max(0,min(limbs[0].clearance,limbs[1].clearance)-run*.033)
     let ramp=0
     if(abs(pos.x-flyoverX)<5.7&&bridgeHeight(pos.z-.85)!==bridgeHeight(pos.z+.85)){
       const gap=pos.y-bridgeHeight(pos.z)
       if(abs(gap)<.18)ramp=air?1-smoothstep(abs(gap),.06,.18):1
     }
+    // On a fast side shuffle the trailing foot pushes off before the
+    // leading foot lands. Let both shoes leave level ground briefly
+    // instead of dragging the trailing toe across the road. Keep the
+    // support foot planted through a grade change or a low stance.
+    const shiftSpeed=abs(lateral)*pace
+    const interval=(.5-support)*length/max(2,pace)
+    const transferHeight=min(.027,19*interval*interval/8)
+    const hop=transferHeight*smoothstep(shiftSpeed,1.4,3)*(1-load)*(1-ramp)
+    const bounce=max(.032*run,hop)*weight
+    const float=air?0:max(0,min(limbs[0].clearance,limbs[1].clearance)-bounce)
     for(const b of limbs){
       b.y=.0001+b.clearance-float+soleHeight(b,pos,angle,ramp,air)
       const span=hypot(b.x-hip.x-b.d*.117,b.z-hip.z)
@@ -292,10 +332,11 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     for(const b of limbs)plant(b,hip)
   }
   g.front=limbs[0].z>limbs[1].z?-1:1
-  return {hip,step,land,duck:load,run,weight,
+  return {hip,step,land,duck:load,run,weight,aimBlend:smoothstep(g.aimBlend??+!!s.aim,0,1),
     lean:.26*load+forward*(weight*(.082+.091*run)-.135*brake)+.16*tuck+.19*cushion,
     tilt:-.049*shift-lateral*(weight*.125+dive*.23-.12*brake)-pivot*.085,
-    twist:.107*forward*swing+.19*pivot,
+    twist:(.107*forward+.042*lateral)*swing+.19*pivot,
+    shoulderBeat:sin(2*PI*phase)*weight,
     arm:forward*swing*(.51+.24*run)+lead*(.39*tuck+.15*push),
     spread:.14*abs(lateral)*weight+.25*tuck+.12*reachDown+.15*dive}
 }
@@ -309,7 +350,8 @@ export function clipPosition(index,remaining,duration){
   const reach=smoothstep(time,0,.17)*(1-smoothstep(time,.8,1))
   const pull=smoothstep(time,.18,.43)*(1-smoothstep(time,.56,.79))
   const pistol=index===2
-  return {reach,pull,x:pull*.088,y:(pistol?-.077:-.016)-pull*.226,
+  const grip=[0,0,0,.105,.153,.148,.158][index]
+  return {grip,reach,pull,x:pull*.088,y:(pistol?-.077:-.016)-pull*.226,
     z:(pistol?-.02:barrelLengths[index]*.31)-pull*.046,tilt:(pistol?.22:-.12)+pull*.34}
 }
 
@@ -366,14 +408,24 @@ export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0)
     flare=-.29
     sweep=-d*.24
   }
+  if(gun&&d<0&&!brace&&!dead){
+    // Tuck the firing elbow so both arms can reach the same fore-end.
+    const aim=gait.aimBlend??+!!s.aim,loose=lerp(s.action==='shoot'?.27:1,.16,aim)
+    const travel=loose*gait.run,beat=gait.arm*loose
+    const pitch=clamp(s.pitch||0,-.92,1.07)
+    raise=-lerp(.65,.77,aim)-pitch*.72+.34*travel+.104*beat-.11*recoil+.12*jolt
+    flex=(s.weapon===2?-1.52:-1.78)-.16*travel-.128*beat+.044*(gait.shoulderBeat||0)*loose-.067*recoil-.28*jolt
+    sweep=.455-.12*travel+.065*beat-stance.ry*.52
+    flare=-.13-.115*travel-.05*beat
+  }
   if(gun){
     raise=lerp(raise,-.644,changing)
     flex=lerp(flex,-1.77,changing)
-    if(d<0)sweep=.418*changing
+    if(d<0)sweep=lerp(sweep,.418,changing)*(1-max(draw,wall))
     raise=lerp(raise,.18,draw)
     flex=lerp(flex,-.89,draw)
-    raise=lerp(raise,.41,wall)
-    flex=lerp(flex,-1.25,wall)
+    raise=lerp(raise,.55,wall)
+    flex=lerp(flex,-1.34,wall)
     flare=lerp(flare,-.089,wall)
   }
   if(dead){
@@ -382,7 +434,17 @@ export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0)
     flex=lerp(flex,-.052,fall)
     flare=lerp(flare,.42+.13*d,fall)
   }
-  return {raise,flex,sweep,flare:d*(flare+.23*jolt),shoulder}
+  const result={raise,flex,sweep,flare:d*(flare+.23*jolt),shoulder}
+  if(gun&&d<0){
+    const loose=s.action==='shoot'?0:1-(gait.aimBlend??+!!s.aim)
+    const pitch=loose*(.135+.34*gait.run-.062*gait.arm)
+    const lift=pitch-clamp(s.pitch||0,-1,1)-stance.rx-.16*recoil
+    const carried=lerp(-raise-flex+lift,-raise-flex+.13,changing)
+    result.rx=lerp(carried,PI/2,Math.max(wall,draw))+.15*draw+.32*wall
+    result.ry=lerp((-sweep-stance.ry)*(1-changing),1.24,wall)
+    result.rz=-.32*changing
+  }
+  return result
 }
 
 export function recoveryStance(s,time=s.age||0){
@@ -424,10 +486,13 @@ function legVector(b,length,angle){
 function plus(p,q){return {x:p.x+q.x,y:p.y+q.y,z:p.z+q.z}}
 // Reach the ejecting magazine with the other arm. Its position is solved
 // from the same shoulder, forearm, gun and clip transforms for both rigs.
-export function supportArm(arm,primary,clip,draw,wall){
-  const {raise,flex,sweep,flare}=primary,w=clip.reach
-  const probe=xyz(lerp(PI/2,-raise-flex+.13,w)+.15*draw,wall*1.38,-.32*w,
-    {x:0,y:-.28,z:0})(clip.x+.032,clip.y-.05*cos(clip.tilt),clip.z-.05*sin(clip.tilt))
+export function supportArm(arm,primary,clip){
+  const {raise,flex,sweep,flare,rx,ry,rz}=primary
+  const load=clip.reach
+  const probe=xyz(rx,ry,rz,{x:0,y:-.28,z:0})(
+    lerp(.042,clip.x+.032,load),
+    lerp(clip.grip?.024:-.014,clip.y-.05*cos(clip.tilt),load),
+    lerp(clip.grip,clip.z-.05*sin(clip.tilt),load))
   const x=probe.x*cos(flare)-(probe.y*cos(flex)-probe.z*sin(flex)-.294)*sin(flare)
   const y=probe.x*sin(flare)+(probe.y*cos(flex)-probe.z*sin(flex)-.294)*cos(flare)
   const z=probe.y*sin(flex)+probe.z*cos(flex)
@@ -436,14 +501,14 @@ export function supportArm(arm,primary,clip,draw,wall){
   const distance=clamp(hypot(dx,dy,dz),.02,.5818)
   const bend=acos(clamp((distance*distance-.294**2-.288**2)/(2*.294*.288),-1,1))
   const theta=atan2(hypot(dx,dz),-dy)-atan2(.288*sin(bend),.294+.288*cos(bend))
-  arm.raise=lerp(arm.raise,-theta,w)
-  arm.sweep=lerp(arm.sweep,atan2(dx,dz),w)
-  arm.flare*=1-w
-  arm.flex=lerp(arm.flex,-bend,w)
+  arm.raise=-theta
+  arm.sweep=atan2(dx,dz)
+  arm.flare=0
+  arm.flex=-bend
 }
 export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity){
   const limbs=[{d:-1},{d:1}],gait=lowerStance(s,s,s.yaw||0,limbs)
-  const gun=!s.vehicle&&barrelLengths[s.weapon],clip=gun&&s.reload&&clipPosition(s.weapon,s.reload,reload)
+  const gun=!s.vehicle&&s.hp!==0&&barrelLengths[s.weapon],clip=gun&&clipPosition(s.weapon,s.reload||0,reload||1)
   const changing=clip?.reach||0
   const draw=gun&&!s.aim&&s.action!=='shoot'?smoothstep((s.stride?.[9]||0)*.001,0,drawTime[s.weapon]):0
   const wall=gun?1-smoothstep(muzzleGap,.25,gun+.71):0
@@ -481,7 +546,7 @@ export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity
     const {d}=b
     const arm=armStance(s,gait,a,d,throwing,gun,changing,draw,wall)
     if(d<0)primary=arm
-    else if(changing)supportArm(arm,primary,clip,draw,wall)
+    else if(gun&&!a.brace)supportArm(arm,primary,clip)
     if(recovery){
       const pose=recoveryLimb(recovery,d)
       Object.assign(arm,pose)

@@ -7,7 +7,7 @@ import {nearbyWalls,ground} from './map.js'
 
 const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad']
 const interval=stepSeconds*ticksPerPacket
-const {sin,cos,atan2,min,max,hypot}=Math
+const {sin,cos,atan2,min,max,hypot,abs}=Math
 
 export function cameraAnchor(cars,me,view,craft){
   const ride=cars.get(me.vehicle)??craft?.get(me.vehicle)
@@ -50,7 +50,7 @@ export function followCamera(camera){
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
   const boarding=new Vector3()
-  let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden
+  let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden,previousFootY
   return (pos,me,view,cars,dt,craft)=>{
     if(!me){mode=null;return}
     const {pitch,aim,settings}=view
@@ -73,7 +73,13 @@ export function followCamera(camera){
       goal===aiming||goal===bikeAim?goal[3]*lens/60:min(85,goal[3]+lens-60)
     // Compose the shoulder in viewport units. Unaimed mode never uses it.
     const shift=goal===aiming?min(.5,.265*goal[0]*camera.aspect*Math.tan(fov*Math.PI/360)):goal[1]*aspect
-    const next=[goal[0]*offset,shift*offset*shoulder,goal[2]*offset,fov]
+    // Short zoom cannot shrink the clearance above the player's head.
+    // Keep the shoulder's horizontal ratio independent of zoom.
+    const lateral=shift*offset
+    let elevation=goal[2]*offset
+    if(!firstPerson&&goal===standing)elevation=max(.64,elevation)
+    if(!firstPerson&&goal===aiming)elevation=max(.115+.33*max(0,1-offset),elevation)
+    const next=[goal[0]*offset,lateral*shoulder,elevation,fov,+(!seated&&!firstPerson&&!scope)]
     origin.copy(wide?mount:pos)
     origin.y+=wide?1.18:seated?firstPerson?1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
     const alive=me.hp!==0
@@ -107,14 +113,23 @@ export function followCamera(camera){
         boarding.multiplyScalar(Math.exp(-dt*31))
         if(boarding.lengthSq()<1e-12)boarding.set(0,0,0)
         pivot.copy(origin).add(boarding)
-        pivot.y=y+(origin.y-y)*(1-Math.exp(-dt*15))
+        const jumped=pos.airborne??me.airborne
+        const footRise=jumped?max(-8*dt,min(7*dt,pos.y-previousFootY)):0
+        const lifted=y+footRise*.81
+        pivot.y=lifted+(origin.y-lifted)*(1-Math.exp(-dt*15))
       }
     }
+    previousFootY=pos.y
     ride=me.vehicle
     seat=me.seat
-    const [back,side,lift]=mode
+    const [back,side,lift,,onFoot]=mode
     dir.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
-    arm.set(-cos(yaw)*side,lift,sin(yaw)*side).addScaledVector(dir,-back)
+    // Rise over the crown during the shoulder change. This depends on
+    // the camera mount only and never on a character or the hit distance.
+    const u=min(1,abs(side)/.405)
+    const crown=.56*(1-u*u*(3-2*u))
+    const crest=max(lift,crown*onFoot)
+    arm.set(-cos(yaw)*side,crest,sin(yaw)*side).addScaledVector(dir,-back)
     arm.add(pivot).sub(origin)
     // Lift the requested camera point first so that the hard and soft
     // checks both use the final ray, including at steep upward pitches.

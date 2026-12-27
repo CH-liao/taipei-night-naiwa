@@ -34,7 +34,7 @@ test('default hip view leaves room for shoes below and a clear line above the he
   const head=new Vector3(p.x,p.y+1.85,p.z).project(c)
   assert.ok(foot.y>-.94&&head.y<-.06)
 })
-for(const [width,height] of [[1918,1198],[1280,800],[1920,1080],[844,390],[390,844]])for(const hz of [15,24,60,120]){
+for(const [width,height] of [[1825,1066],[1918,1198],[1280,800],[1920,1080],[844,390],[390,844]])for(const hz of [15,24,60,120]){
   test('centre composition, strafing and interrupted shoulder easing '+[width,height,hz],t=>{
     const {p,v,c,frame}=setup(width,height),dt=1/hz
     let maxBody=0,maxCross=0,aimMs,exitMs

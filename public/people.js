@@ -352,7 +352,7 @@ export function person(p){
     for(const {d,arm,elbow,hand} of limbs){
       const pose=armStance(s,gait,stance,d,throwing,gun,changing,draw,wall)
       if(d<0)primary=pose
-      else if(changing)supportArm(pose,primary,clipPose,draw,wall)
+      else if(gun&&!brace)supportArm(pose,primary,clipPose)
       const {raise,flex,sweep,flare,shoulder}=pose
       arm.rotation.set(raise,sweep,flare,'YXZ')
       elbow.rotation.x=flex
@@ -375,7 +375,7 @@ export function person(p){
         if(gun){
           clip.position.set(clipPose.x,clipPose.y,clipPose.z)
           clip.rotation.x=clipPose.tilt
-          held.rotation.set(lerp(PI/2,-raise-flex+.13,changing)+.15*draw,wall*1.38,-.32*changing,'XYZ')
+          held.rotation.set(pose.rx,pose.ry,pose.rz,'XYZ')
           continue
         }
         const raiseTip=baton?gait.duck*(.97+Math.max(0,shoulder))*(1-ready):0
