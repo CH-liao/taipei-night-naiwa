@@ -7,6 +7,7 @@ import { canReachSupply, onFoot, blockedByVehicle } from './public/supply-access
 function refill(p,q,world){
   let gains
   for(const k of q.targets){
+    if(world.recovery&&k>=9)continue
     const slot=p.inventory[k]
     if(!slot)continue
     const stack=isThrowable(k)

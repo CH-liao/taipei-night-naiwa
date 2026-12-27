@@ -260,11 +260,11 @@ test('the largest ordinary 24-slot signed receipt fits a reconnect and restores 
   const garage=['sport','rally','gt','nova','viper','apex']
   Object.assign(p,{money:Number.MAX_SAFE_INTEGER,garage,styles:Object.fromEntries(garage.map(k=>[k,47])),
     mods:Object.fromEntries(garage.map(k=>[k,2])),armor:100,helmet:50,holster:12,sling:18,
-    completed:9999999,job:{kind:10,index:12,until:Date.now()+90000,bonus:true},
+    completed:9999999,job:{kind:10,index:2,until:Date.now()+90000,bonus:true},
     slots:[10,12,13,14,16,18,21,23],weapon:23,heat:.8765432199999999,overheat:true})
   const receipt=await a.save(p)
   assert.ok(receipt.length<=1700)
-  const join={type:'join',mode:'join',sync:3,name:'奶'.repeat(12),code:'ABCDEF',resume:'x'.repeat(32),receipt,profile:true}
+  const join={type:'join',mode:'join',sync:3,release:'a'.repeat(16),recovery:false,look:23,outfit:2,name:'🐸'.repeat(12),code:'ABCDEF',resume:'x'.repeat(32),receipt,profile:true}
   assert.ok(Buffer.byteLength(JSON.stringify(join))<=2048)
   p.inventory[20]=null;p.inventory[23]=null;p.inventory[21]={ammo:0,reserve:0}
   p.weapon=21;p.slots[7]=99

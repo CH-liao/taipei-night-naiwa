@@ -5,6 +5,7 @@ import { World } from './sim.js'
 import { command,runJobs } from './missions.js'
 import { broadcastHz,delta,indexFrame,sendAt,stepSeconds,wireNumber } from './public/sync.js'
 import { LatencyProbe, ShotHistory } from './lag.js'
+import {protocol,format} from './release.js'
 
 const id=()=>randomBytes(16).toString('hex')
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -96,7 +97,16 @@ export class SnapshotPressure {
   }
 }
 
-export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure()}={}){
+export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure(),release,recovery=false,revision='local'}={}){
+  const version={release,protocol,format,recovery,revision}
+  const pending=new Set(),retryable=new Set()
+  let draining=false,shutdown
+  function track(task){
+    pending.add(task)
+    const done=()=>pending.delete(task)
+    task.then(done,done)
+    return task
+  }
   let rate=syncHz??broadcastHz,recoverAt=0
   if(![15,20,30].includes(rate))throw Error('Invalid snapshot rate')
   const wss=new WebSocketServer({server,path:'/play',maxPayload:2048})
@@ -137,6 +147,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
     if(!['quick','create'].includes(mode)||rooms.size>=32) return
     do {code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')} while(rooms.has(code))
     const room={code,private:mode==='create',members:new Map(),pending:0,world:new World(),frame:0}
+    room.world.recovery=recovery
     room.streams=[stream(15,false),stream(rate,true)]
     room.world.lag=new ShotHistory()
     rooms.set(code,room)
@@ -147,10 +158,10 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
     const pending=profile?.save(player,release)
     if(!pending)return
     return pending.then(receipt=>{
-      if(receipt&&ws.readyState===WebSocket.OPEN)send(ws,{type:'receipt',receipt})
+      if(receipt&&ws.readyState===WebSocket.OPEN)send(ws,{type:'receipt',receipt,rev:profile.rev})
     })
   }
-  async function leave(ws,quit=false){
+  function leave(ws,quit=false){
     const {room,member}=ws
     if(!member||member.ws!==ws||ws.exiting)return
     member.ws=null
@@ -171,21 +182,42 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
     }
     ws.exiting=true
     ws.departure=saved
-    await finish(ws,quit)
+    return finish(ws,quit)
   }
-  async function finish(ws,quit){
-    if(ws.flushing)return
-    ws.flushing=true
-    try{
-      await save(ws,ws.departure,true)
-      if(quit&&ws.readyState===WebSocket.OPEN){send(ws,{type:'left'});ws.close()}
-    }catch{
-      if(ws.readyState===WebSocket.OPEN)send(ws,{type:'save-error'})
-      else if((ws.retries=(ws.retries||0)+1)<4)setTimeout(()=>finish(ws,false),1000).unref()
-      else console.warn('Progress commit not confirmed')
-    }finally{ws.flushing=false}
+  function finish(ws,quit){
+    if(ws.flushing||ws.finished)return ws.flushing
+    retryable.delete(ws)
+    const flush=async()=>{
+      for(let attempt=0;attempt<4;attempt++){
+        try{
+          await save(ws,ws.departure,true)
+          ws.finished=true
+          if((quit||draining)&&ws.readyState===WebSocket.OPEN){
+            send(ws,{type:'left',...(draining&&{update:true})})
+            ws.close(1000)
+          }
+          return
+        }catch(error){
+          if(error?.code==='LEASE_LOST'||attempt===3){
+            if(ws.readyState===WebSocket.OPEN)reject(ws,'未能確認最後進度，請保留網站資料並稍後重新登入。')
+            console.warn('Progress commit not confirmed')
+            if(draining)throw error
+            return
+          }
+          if(!draining&&ws.readyState===WebSocket.OPEN){
+            retryable.add(ws)
+            send(ws,{type:'save-error'})
+            return
+          }
+          await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)))
+        }
+      }
+    }
+    ws.flushing=track(flush().finally(()=>{ws.flushing=null}))
+    return ws.flushing
   }
   wss.on('connection',(ws,req)=>{
+    if(draining)return ws.close(1012)
     const origin=req.headers.origin
     if(origin&&origin!=='https://'+req.headers.host&&origin!=='http://'+req.headers.host) return ws.close(1008)
     const profileId=profiles?.cookie(req)
@@ -195,22 +227,32 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
     ws.ping(ws.probe.ping())
     let since=Date.now(),count=0,acts=0
     const welcomeTimer=setTimeout(()=>{if(!ws.member) ws.terminate()},10000)
-    ws.on('close',()=>{clearTimeout(welcomeTimer);leave(ws)})
+    ws.on('close',()=>{
+      clearTimeout(welcomeTimer)
+      if(retryable.has(ws))finish(ws,false)
+      else leave(ws)
+    })
     ws.on('message',async(raw,binary)=>{
-      if(ws.readyState!==WebSocket.OPEN)return
+      if(ws.readyState!==WebSocket.OPEN||draining)return
       if(Date.now()-since>=1000){count=acts=0;since=Date.now()}
       if(binary||++count>100)return ws.close(1008)
       let msg
       try{msg=JSON.parse(raw.toString())}catch{return ws.close(1007)}
       if(!msg||typeof msg!=='object') return
       if(ws.exiting){
-        if(msg.type==='quit')await finish(ws,true)
+        if(msg.type==='quit')finish(ws,true)
         return
       }
       if(!ws.member){
         if(ws.loading)return
         const name=cleanName(msg.name)
         if(msg.type!=='join'||!name)return reject(ws,'請輸入暱稱')
+        if(release&&(msg.sync!==protocol||msg.release!==release||msg.recovery!==recovery)){
+          if(!msg.release)return reject(ws,'遊戲已更新，請重新整理這個分頁再加入，無須清除任何資料。')
+          send(ws,{type:'update',...version})
+          return ws.close(1008)
+        }
+        if(release&&msg.profile===true&&!profileId)return reject(ws,'無法確認原本的瀏覽器身分，請保留網站資料並重新開啟遊戲。')
         const resume=msg.resume!==undefined
         if(resume&&msg.mode!=='join')return reject(ws,'請重新加入原房間')
         ws.loading=true
@@ -228,21 +270,25 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
           if(atCapacity(room))return reject(ws,'房間已滿，最多 8 人')
           room.pending++
         }
-        let profile,failed=false
+        let profile,failed
         try{
-          if(profileId&&msg.profile===true&&(!resume||member.profile))profile=await profiles.open(profileId,msg.receipt)
-        }catch{
-          failed=true
+          if(profileId&&msg.profile===true&&(!resume||member.profile)){
+            profile=await track(profiles.open(profileId,msg.receipt,release?{allowNew:profiles.canStart(req,profileId)}:undefined))
+          }
+        }catch(error){
+          failed=error?.code||true
         }finally{
           if(!resume)room.pending--
         }
         const abort=message=>{
           if(!room.pending&&!room.members.size&&!room.emptySince)rooms.delete(room.code)
-          profile?.release().catch(()=>{})
+          if(profile)track(profile.release())
           if(ws.readyState===WebSocket.OPEN)reject(ws,message)
         }
-        if(ws.readyState!==WebSocket.OPEN)return abort()
+        if(ws.readyState!==WebSocket.OPEN||draining)return abort('更新中，請稍後重新進入')
+        if(failed==='SAVE_RESCUE')return abort('無法驗證既有進度，已停止寫入。請保留原瀏覽器與網站資料，稍後再試或聯絡管理員。')
         if(failed)return abort('存檔服務暫時無法連線，請稍後重試')
+        if(release&&msg.profile===true&&!profile)return abort('進度仍在另一分頁使用或同步中，請稍後再連線。')
         if(resume){
           if(member?.ws)return abort('這個連線仍在使用中')
           if(!member||Date.now()>=member.expires)return abort('重連已失效，請重新加入')
@@ -275,10 +321,10 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         room.world.lag.join(room.world.players.get(member.id),ws.probe,room.world.time,ws.stream.hz)
         room.emptySince=null
         room.world.notice(null,member.name+' 進入城市')
-        send(ws,{type:'welcome',profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token,syncHz:ws.stream.hz,sync:ws.sync,
+        send(ws,{type:'welcome',...version,profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token,syncHz:ws.stream.hz,sync:ws.sync,
           ...(!resume&&profile?.arsenalGrant&&{arsenalGrant:true}),
           ...(!resume&&profile?.starterGrant&&{starterGrant:true})})
-        if(profile?.initialReceipt)send(ws,{type:'receipt',receipt:profile.initialReceipt})
+        if(profile?.initialReceipt)send(ws,{type:'receipt',receipt:profile.initialReceipt,rev:profile.rev})
         return
       }
       const {member,room}=ws
@@ -293,6 +339,10 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         if(msg.seq!==undefined)room.world.players.get(member.id).ack=msg.seq
       }
       if(msg.type==='act'&&++acts<=16){
+        if(recovery&&['order','style','tune','kit','favorite','trial','deliver','summon'].includes(msg.action)){
+          room.world.notice(member.id,'維護模式 · 暫停車行交易與改裝，持有車輛已保留')
+          return
+        }
         if((msg.action==='buy'||msg.action==='order')&&msg.order!==undefined){
           if(!Number.isSafeInteger(msg.order)||msg.order<=(member.lastOrder??0))return
           member.lastOrder=msg.order
@@ -300,7 +350,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         }
         command(room,member.id,msg.action,msg.value)
       }
-      if(msg.type==='quit')await leave(ws,true)
+      if(msg.type==='quit')leave(ws,true)
     })
   })
   const heartbeat=setInterval(()=>{
@@ -348,5 +398,28 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
     while(next<=now){tick();next+=1000*stepSeconds}
   },10)
   server.on('close',()=>{clearInterval(timer);clearInterval(heartbeat);wss.close()})
+  // Stop the simulation first. Never tell a tab it can reload until its
+  // final signed balance and release of the writer lease are acknowledged.
+  wss.drain=()=>{
+    if(shutdown)return shutdown
+    draining=true
+    clearInterval(timer)
+    clearInterval(heartbeat)
+    for(const ws of wss.clients){
+      if(ws.readyState===WebSocket.OPEN)send(ws,{type:'draining'})
+      if(retryable.has(ws))finish(ws,true)
+      else if(!ws.member)ws.close(1012)
+      else if(!ws.exiting)leave(ws,true)
+    }
+    shutdown=(async()=>{
+      let failed=false
+      while(pending.size){
+        const results=await Promise.allSettled([...pending])
+        if(results.some(r=>r.status==='rejected'))failed=true
+      }
+      if(failed)throw Error('Final progress not confirmed')
+    })()
+    return shutdown
+  }
   return wss
 }

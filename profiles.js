@@ -1,3 +1,5 @@
+import {profileStore} from './profile-store.js'
+import {validProfile} from './profile-validation.js'
 import {encodePayload,decodePayload} from './profile-payload.js'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { fleetPrices as carPrices } from './public/rules.js'
@@ -38,152 +40,199 @@ function expand(data,prior){
   const weapon=inventory[selected]?selected:0
   const slots=preferences({inventory,weapon,slots:prior?.slots})
   if(weapon)slots[weapons[weapon].category]=weapon
-  return {...data,inventory,slots,weapon,heat:prior?.heat??0,overheat:prior?.overheat??false,
+  // Older fleet binaries omit favorites and may only know six titles.
+  // Explicitly clearing a list or a modification is still a real change.
+  const fleet=prior?{
+    garage:[...new Set([...data.garage,...prior.garage])],
+    favorites:data.favorites??prior.favorites??[],
+    mods:{...prior.mods,...data.mods},styles:{...prior.styles,...data.styles},
+    kits:{...prior.kits,...data.kits}
+  }:{}
+  return {...data,...fleet,inventory,slots,weapon,heat:prior?.heat??0,overheat:prior?.overheat??false,
     sling:prior?.sling??null,holster:prior?.holster??null,
     starterClaimed:true,arsenalVersion:1,rev:(data.rev??0)+1}
 }
 
+const rescue=()=>Object.assign(Error('Progress requires recovery'),{code:'SAVE_RESCUE'})
+const lost=()=>Object.assign(Error('Progress lease expired'),{code:'LEASE_LOST'})
+const cookieValue=(req,name)=>{
+  const values=req.headers.cookie?.split(/;\s*/).filter(s=>s.startsWith(name+'='))||[]
+  return values.length>1?'':values[0]?.slice(name.length+1)
+}
+const stampOf=(rev,receipt)=>rev+'.'+receipt.split('.')[1]
+const reportable=(stamp,rev,receipt)=>!stamp||rev>stamp.rev||rev===stamp.rev&&receipt.split('.')[1]===stamp.tag
+
 // Keep the latest signed receipt outside the web process. One expiring writer
 // lease per profile covers overlapping deploys as well as competing tabs.
 export async function accounts({url,secret,file='progress.local'}={}){
-  let read,readArsenal,write,close
-  if(url){
-    if(!secret||secret.length<32)throw Error('Save signing key missing')
-    const {createClient}=await import('@redis/client')
-    const client=createClient({url,disableOfflineQueue:true,socket:{connectTimeout:3500}})
-    client.on('error',()=>console.warn('Progress storage unavailable'))
-    await client.connect()
-    read=async(key,token)=>client.eval(`
-      if not redis.call('SET',KEYS[2],ARGV[1],'NX','EX',15) then return 0 end
-      return redis.call('GET',KEYS[1]) or ''`,{keys:[key,key+':writer'],arguments:[token]})
-    readArsenal=key=>client.get(key+':arsenal')
-    write=(key,token,value,release)=>client.eval(`
-      if redis.call('GET',KEYS[2])~=ARGV[1] then return 0 end
-      if ARGV[2]~='' then
-        redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3])
-        redis.call('SET',KEYS[3],ARGV[2],'EX',ARGV[3])
-      end
-      if ARGV[4]=='1' then redis.call('DEL',KEYS[2]) else redis.call('EXPIRE',KEYS[2],15) end
-      return 1`,{keys:[key,key+':writer',key+':arsenal'],arguments:[token,value,String(lifetime),release?'1':'0']})
-    close=()=>client.destroy()
-  }else{
-    // A standalone server runs one process. Store only signed receipts on disk.
-    const {DatabaseSync}=await import('node:sqlite')
-    const db=new DatabaseSync(file)
-    db.exec('CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, value TEXT NOT NULL)')
-    const set=db.prepare('INSERT OR REPLACE INTO profiles VALUES(?,?)')
-    const setBoth=db.prepare('INSERT OR REPLACE INTO profiles VALUES(?,?),(?,?)')
-    const get=db.prepare('SELECT value FROM profiles WHERE id=?')
-    if(!secret){
-      if(!get.get('key'))set.run('key',random())
-      secret=get.get('key').value
-    }
-    const active=new Map()
-    readArsenal=key=>get.get(key+':arsenal')?.value
-    read=(key,token)=>{
-      if(active.has(key))return 0
-      active.set(key,token)
-      return get.get(key)?.value??''
-    }
-    write=(key,token,value,release)=>{
-      if(active.get(key)!==token)return 0
-      if(value)setBoth.run(key,value,key+':arsenal',value)
-      if(release)active.delete(key)
-      return 1
-    }
-    close=()=>db.close()
-  }
+  const store=await profileStore({url,secret,file})
+  secret=store.secret
+  const {read,write,close}=store
   const sign=(key,text)=>createHmac('sha256',secret).update(key+'.'+text).digest('base64url')
+  const authentic=(key,text,tag)=>/^[A-Za-z0-9_-]{43}$/.test(tag)&&
+    timingSafeEqual(Buffer.from(tag),Buffer.from(sign(key,text)))
   function pack(key,data){
+    if(!validProfile(data))throw rescue()
     const text=encodePayload(data)
     const receipt=text+'.'+sign(key,text)
     if(receipt.length>1700)throw Error('Save exceeds receipt size')
     return receipt
   }
-  function unpack(key,receipt){
+  function unpack(key,receipt,prior){
     if(typeof receipt!=='string'||receipt.length>1700)return
-    const [text,tag,extra]=receipt.split('.')
-    if(extra!==undefined||!tag||!/^[A-Za-z0-9_-]{43}$/.test(tag)||
-      !timingSafeEqual(Buffer.from(tag),Buffer.from(sign(key,text))))return
-    return decodePayload(text)
-  }
-  function cookie(req,res){
-    const secure=!!url||req.socket.encrypted
-    const name=secure?'__Host-tn-player':'tn-player-'+req.socket.localPort
-    let id=req.headers.cookie?.split(/;\s*/).find(s=>s.startsWith(name+'='))?.slice(name.length+1)
-    if(!/^[0-9a-f]{48}$/.test(id)){
-      if(!res)return
-      id=random()
-    }
-    if(res)res.setHeader('Set-Cookie',name+'='+id+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+lifetime+(secure?'; Secure':''))
-    return 'tn:'+createHash('sha256').update(id).digest('hex')
-  }
-  async function open(key,backup){
-    const token=random()
-    let data,receipt,starterGrant=false,arsenalGrant=false
+    const parts=receipt.split('.')
+    if(parts.length!==2||!authentic(key,...parts))return
     try{
-      let prior=await read(key,token)
-      if(prior===0){
-        // A quick reload can arrive while the previous connection is flushing.
-        await pause(240)
-        prior=await read(key,token)
-        if(prior===0)return null
+      const data=decodePayload(parts[0])
+      if(validProfile(data))return {data,receipt}
+      // The six-car release filtered garage names but retained their styles
+      // and tunes. Only a verified, earlier server copy can prove ownership
+      // of such a missing title. Recheck the whole legacy row after repair.
+      if(prior?.arsenalVersion===1&&prior.rev<data?.rev&&data.arsenalVersion===undefined&&
+        data.kits===undefined&&Array.isArray(data.garage)&&new Set(data.garage).size===data.garage.length){
+        data.garage=[...new Set([...data.garage,...prior.garage])]
+        if(validProfile(data))return {data,receipt}
       }
-      const serverReceipt=prior||await readArsenal(key)
-      receipt=serverReceipt||backup
-      data=unpack(key,receipt)
-      if(serverReceipt&&!data)throw Error('Save validation failed')
-      const copy=prior&&!data.arsenalVersion&&await readArsenal(key)
-      if(copy){
-        const saved=unpack(key,copy)
-        if(!saved?.arsenalVersion)throw Error('Arsenal recovery validation failed')
-        // A previous release can strip either marker. Always reconcile with
-        // the signed server copy first, before considering any starter grant.
-        data=saved.rev>=data.rev?saved:expand(data,saved)
-        receipt=pack(key,data)
-      }else if(data?.starterClaimed!==true){
-        starterGrant=!!data
-        data=starter(data)
-        receipt=pack(key,data)
-      }else if(!data.arsenalVersion){
-        arsenalGrant=true
-        data=expand(data)
-        receipt=pack(key,data)
-      }
-      if(prior!==receipt){
-        // Commit the grant and its marker as one signed value while holding
-        // the writer lease. Retry the identical bytes after an ambiguous I/O
-        // failure. A lost lease must never be retried as a different writer.
-        for(let attempt=0;;attempt++){
-          let held
-          try{held=await write(key,token,receipt,false)}
-          catch(error){
-            if(attempt>=2)throw error
-            await pause(60*(attempt+1))
-            continue
-          }
-          if(!held)throw Error('Progress lease expired')
-          break
+    }catch{}
+  }
+  const secure=req=>!!url||req.socket.encrypted
+  const nameOf=req=>secure(req)?'__Host-tn-player':'tn-player-'+req.socket.localPort
+  const pending=key=>'pending.'+sign(key,'first-activation')
+  function identity(req,res,prepareNew){
+    const name=nameOf(req)
+    let id=cookieValue(req,name)
+    const fresh=id===undefined&&cookieValue(req,name+'-start')===undefined
+    if(fresh&&res&&prepareNew)id=random()
+    if(!/^[0-9a-f]{48}$/.test(id))return
+    const key='tn:'+createHash('sha256').update(id).digest('hex')
+    if(!res)return key
+    const attributes='; Path=/; HttpOnly; SameSite=Lax; Max-Age='+lifetime+(secure(req)?'; Secure':'')
+    const primary=name+'='+id+attributes
+    if(!fresh){
+      res.setHeader('Set-Cookie',primary)
+      return key
+    }
+    // Never authorize a new profile solely from a browser proof. The server
+    // must have retained the matching unused activation record as well.
+    const issue=reserved=>{
+      if(!reserved)return
+      const until=Math.floor(Date.now()/1000)+lifetime
+      res.setHeader('Set-Cookie',[primary,name+'-start='+until+'.'+sign(key,'start:'+until)+attributes])
+      return key
+    }
+    const reserved=store.reserve(key,pending(key))
+    return url?reserved.then(issue):issue(reserved)
+  }
+  // Existing callers that use the synchronous SQLite store may still get
+  // cookies synchronously. HTTP on either backend should await prepare().
+  function cookie(req,res){
+    return identity(req,res,!url)
+  }
+  async function prepare(req,res){
+    try{return await identity(req,res,true)}
+    catch{return undefined}
+  }
+  function canStart(req,key){
+    if(!key||cookie(req)!==key)return false
+    const ticket=cookieValue(req,nameOf(req)+'-start')?.split('.')
+    return ticket?.length===2&&/^\d{10}$/.test(ticket[0])&&Number(ticket[0])>Date.now()/1000&&
+      authentic(key,'start:'+ticket[0],ticket[1])
+  }
+
+  async function open(key,backup,options){
+    const token=random(),releaseProof=random(),strict=options!==undefined
+    let data,receipt,starterGrant=false,arsenalGrant=false
+    async function commit(value,revision,release,attempts){
+      const stamp=value?stampOf(revision,value)+(release?'.'+releaseProof:''):''
+      for(let attempt=1;;attempt++){
+        let held
+        try{held=await write(key,token,value,stamp,release)}
+        catch(error){
+          if(attempt>=attempts)throw error
+          await pause(60*attempt)
+          continue
         }
+        if(!held)throw lost()
+        return
       }
+    }
+    try{
+      let rows=await read(key,token)
+      if(rows===0){
+        await pause(240)
+        rows=await read(key,token)
+        if(rows===0)return null
+      }
+      const [primary,copy,mark]=rows
+      const unused=mark===pending(key)
+      let stamp
+      if(mark!=null&&!unused){
+        const match=/^([1-9]\d*)\.([A-Za-z0-9_-]{43})(?:\.[a-f0-9]{48})?$/.exec(mark)
+        if(!match||!Number.isSafeInteger(+match[1]))throw rescue()
+        stamp={rev:+match[1],tag:match[2]}
+      }
+      const b=unpack(key,copy)
+      const verified=b&&reportable(stamp,b.data.rev,b.receipt)
+      const a=copy===primary?b:unpack(key,primary,verified?b.data:null)
+      // Before watermarks existed, a damaged record could have been the
+      // newest one. Do not replace either original with an unverifiable age.
+      if(!stamp&&((primary!=null&&!a)||(copy!=null&&!b)))throw rescue()
+      const sources=[a,b].filter(row=>row&&reportable(stamp,row.data.rev,row.receipt))
+        .sort((x,y)=>y.data.rev-x.data.rev)
+      if(sources.length===2&&sources[0].data.rev===sources[1].data.rev&&a.receipt!==b.receipt)throw rescue()
+      // A browser may supply missing bytes but may never choose a revision
+      // over an existing, newer server record, including after a rollback.
+      let browser
+      if(!sources.length||!sources[0].data.arsenalVersion){
+        browser=unpack(key,backup)
+        if(stamp&&browser&&(browser.data.rev!==stamp.rev||browser.receipt.split('.')[1]!==stamp.tag))browser=null
+      }
+      const selected=sources[0]??browser
+      if(selected){
+        data=selected.data
+        receipt=selected.receipt
+        if(!data.arsenalVersion){
+          const previous=(sources.find(row=>row.data.arsenalVersion)||
+            (stamp&&browser?.data.arsenalVersion?browser:null))?.data
+          if(previous)data=expand(data,previous)
+          else if(stamp||copy!=null)throw rescue()
+          else if(data.starterClaimed===true){
+            arsenalGrant=true
+            data=expand(data)
+          }else{
+            starterGrant=true
+            data=starter(data)
+          }
+          receipt=pack(key,data)
+        }
+      }else{
+        // All production joins pass explicit options. Older local fixtures
+        // with arbitrary synthetic ids retain their no-options constructor.
+        if(primary!=null||copy!=null||stamp||
+          strict&&(!unused||options?.allowNew!==true||backup!=null))throw rescue()
+        data=starter()
+        receipt=pack(key,data)
+      }
+      if(primary!==receipt||copy!==receipt||!stamp||stamp.rev!==data.rev)
+        await commit(receipt,data.rev,false,3)
     }catch(error){
-      // Also clear the local one-process lease after a failed disk write.
-      try{await write(key,token,'',true)}catch{}
+      try{await write(key,token,'','',true)}catch{}
       throw error
     }
-    let serial=Promise.resolve(),last='',updated=0,rev=data.rev||0,closed=false,retry=false
+    let serial=Promise.resolve(),last='',updated=0,queued=data,closed=false,closing=false,retry=false
     return {
-      key,rev,starterGrant,arsenalGrant,initialReceipt:receipt,
+      key,rev:data.rev,starterGrant,arsenalGrant,initialReceipt:receipt,
       restore(p){
         p.money=data.money
         p.armor=data.armor
         p.helmet=data.helmet??0
         p.garage=(data.garage??[]).filter(k=>Object.hasOwn(carPrices,k))
-        p.mods=data.mods??{}
-        p.styles=data.styles??{}
-        p.kits=data.kits??{}
+        p.favorites=[...new Set((data.favorites??[]).filter(k=>p.garage.includes(k)))]
+        p.mods={...data.mods}
+        p.styles={...data.styles}
+        p.kits={...data.kits}
         p.completed=data.completed??0
-        p.job=data.job??null
+        p.job=data.job?{...data.job}:null
         p.inventory=weapons.map((w,i)=>{
           // Empty and pre-expansion slots both mean the weapon was absent.
           // Never fill a returning player's inventory from the starter kit.
@@ -203,48 +252,54 @@ export async function accounts({url,secret,file='progress.local'}={}){
         p.spin=0
       },
       async release(){
-        await write(key,token,'',true)
-        closed=true
+        if(closed||closing)return serial
+        closing=true
+        try{
+          await commit('',0,true,1)
+          closed=true
+        }finally{closing=false}
       },
       save(p,release=false){
-        if(closed)return serial
-        // A room change during the countdown must not bypass the respawn loadout.
+        if(closed||closing)return serial
         const body=JSON.stringify({starterClaimed:true,arsenalVersion:1,money:p.money,armor:p.death?0:p.armor,helmet:p.death?0:p.helmet,
           inventory:p.inventory,slots:p.slots,weapon:p.weapon,sling:p.sling,holster:p.holster,
-          garage:p.garage,mods:p.mods,styles:p.styles,kits:p.kits,completed:p.completed,job:p.job})
-        // Save firing heat with each ammo debit. Cooling alone is sampled on
-        // the regular lease refresh or disconnect, not 30 writes per second.
+          garage:p.garage,favorites:p.favorites,mods:p.mods,styles:p.styles,kits:p.kits,completed:p.completed,job:p.job})
+        // Save heat with every debit. Idle cooling only needs the lease renewal.
         if(!release&&!retry&&body===last&&Date.now()-updated<4000)return
         const heat=p.heat??0,overheat=!!p.overheat
-        const changed=body!==last||heat!==data.heat||overheat!==data.overheat
+        const changed=body!==last||heat!==queued.heat||overheat!==queued.overheat
         if(changed){
-          const next={...JSON.parse(body),heat,overheat,rev:rev+1}
+          const next={...JSON.parse(body),heat,overheat,rev:queued.rev+1}
+          // Older local callers pass a short array after dropping a weapon.
+          if(Array.isArray(next.inventory))while(next.inventory.length<weapons.length)next.inventory.push(null)
+          next.slots=preferences(next)
           try{receipt=pack(key,next)}
           catch(error){return Promise.reject(error)}
-          data=next
-          this.rev=++rev
+          queued=next
         }
+        if(release)closing=true
         updated=Date.now()
         last=body
-        const value=receipt
-        const commit=async()=>{
-          // A failed commit may have reached the store. Retry the same signed
-          // revision, even when a subsequent call has no new gameplay changes.
-          const persist=changed||release||retry
+        const value=receipt,snapshot=queued
+        const persist=async()=>{
+          const transfer=changed||release||retry
           retry=false
           try{
-            if(!await write(key,token,persist?value:'',release))throw Error('Progress lease expired')
+            await commit(transfer?value:'',snapshot.rev,release,release||strict?3:1)
           }catch(error){
             retry=true
+            if(release)closing=false
             throw error
           }
+          data=snapshot
+          this.rev=snapshot.rev
           if(release)closed=true
-          return persist?value:null
+          return transfer?value:null
         }
-        serial=serial.then(commit,commit)
+        serial=serial.then(persist,persist)
         return serial
       }
     }
   }
-  return {cookie,open,close}
+  return {cookie,prepare,canStart,open,close}
 }

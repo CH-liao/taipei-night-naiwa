@@ -60,7 +60,7 @@ async function session(keys={},query=''){
   game.runInNewContext({document,window,URL,location:new URL('http://localhost/'+query),WebSocket:Socket,
     innerWidth:1280,innerHeight:720,performance:{now:()=>now},require:name=>mocks[name],
     fetch:async()=>({json:async()=>({ok:true})}),localStorage:{
-      getItem(k){storage.push(k);return k==='tn-save'?'receipt':''},setItem(k){storage.push(k)}},
+      getItem(k){storage.push(k);return k==='tn-save'?'receipt':null},setItem(k){storage.push(k)}},
     setTimeout:noop,clearTimeout:noop,requestAnimationFrame:fn=>{renderFrame=fn},
     setInterval(fn,delay){if(delay===1000/30)sendInput=fn}})
   $('name').value='輪盤'

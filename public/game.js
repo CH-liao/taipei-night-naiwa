@@ -16,6 +16,7 @@ import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
 import {weapons,heavyInput,useTarget,riding,craftSpecs as craftStats} from './rules.js'
 import {gunPreview,firearm} from './gun-preview.js'
+import {clientVersion,maintenanceNote,profileBackups,updatePage} from './release.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
 const {sin,cos,min,max,PI,hypot}=Math
@@ -32,6 +33,7 @@ const gun=gunPreview()
 const enterFullscreen=autoFullscreen(document)
 let cameraControl=false,acquiring=false
 let releasingPointer=false,manualWindow=false,escapeDown=false,leaving=false,exitTimer
+let draining=false,updating=false,refreshing=false,finishing=false,unconfirmed=false
 $('windowed').onclick=async()=>{manualWindow=true;await exitScreen(document)}
 // Some hosts consume keydown when releasing fullscreen or pointer lock.
 // Browsers can deliver pointer-lock exit, fullscreen exit and Escape in
@@ -69,6 +71,10 @@ const params=new URL(location.href).searchParams
 // Opt-in guest sessions can exercise the deployed client without loading an
 // existing identity's name or receipt. Never persist this mode in settings.
 const guest=params.get('guest')==='1'
+const backups=guest?null:profileBackups()
+const meta=name=>document.querySelector?.('meta[name="'+name+'"]')?.content
+const version=clientVersion(typeof __TN_RELEASE__!=='undefined'?__TN_RELEASE__:'',
+  meta('tn-release'),meta('tn-recovery'))
 let invite=params.get('room')?.toUpperCase()
 if(!/^[A-Z0-9]{6}$/.test(invite))invite=null
 const status=$('server'),error=$('error')
@@ -78,7 +84,7 @@ function report(e){
   console.error(e)
 }
 async function health(){
-  if(room)return
+  if(room||version.enabled)return
   try{
     const response=await fetch('/healthz',{cache:'no-store',signal:AbortSignal.timeout(8500)})
     if(!(await response.json()).ok)throw Error()
@@ -91,7 +97,8 @@ if(guest){
   nick.autocomplete='off'
   nick.value=''
 }else try{nick.value=localStorage.getItem('tn-name')||''}catch{}
-nick.oninput=()=>{$('count').textContent=nick.value.length+' / 12';error.textContent=''}
+if(version.recovery)$('subtitle').textContent=(guest?'訪客 · ':'')+maintenanceNote
+nick.oninput=()=>{$('count').textContent=nick.value.length+' / 12';if(!updating&&!unconfirmed)error.textContent=''}
 nick.oninput()
 if(invite&&/^[A-Z0-9]{6}$/.test(invite))$('quick').firstChild.textContent='加入房間 '+invite
 function busy(on){
@@ -99,14 +106,16 @@ function busy(on){
 }
 function showMenu(reason=''){
   picker.dismiss()
-  clearTimeout(exitTimer);leaving=false
+  clearTimeout(exitTimer);leaving=draining=finishing=false
   if(panel.open)panel.close()
   document.exitPointerLock?.()
   exitScreen(document)
   joining=room=me=null
   if(invite){
     invite=null
-    history.replaceState(null,'',location.pathname)
+    const url=new URL(location.href)
+    url.searchParams.delete('room')
+    history.replaceState(null,'',url.href)
     $('quick').firstChild.textContent='快速加入'
   }
   $('menu').hidden=false;$('hud').hidden=true
@@ -116,13 +125,91 @@ function showMenu(reason=''){
   view.draw=view.reloadCue=view.motor=null
   view.flash=view.gun=null
   clearCombat(true)
-  error.textContent=reason;busy(false);resetInput();ambience(null,0,false,0)
+  error.textContent=reason;busy(updating);resetInput();ambience(null,0,false,0)
+}
+function savingForUpdate(){
+  picker.dismiss()
+  releaseControl()
+  releasingPointer=!!document.pointerLockElement
+  document.exitPointerLock?.()
+  const note=room?.profile?'版本更新中，正在儲存個人進度。請勿關閉分頁。':'版本更新中，正在安全離房。'
+  if(room){
+    pause(me,leave,room.profile,()=>scene?.resize())
+    saveState('saving',note)
+  }
+  error.textContent=$('banner').textContent=note
+}
+function outdated(info){
+  if(unconfirmed)return
+  updating=true
+  if(refreshing||leaving||finishing||draining)return
+  if(ws?.readyState===WebSocket.OPEN&&ws.joinSent){
+    // An initial join may still be acquiring a profile lease. Wait for its
+    // welcome/rejection rather than racing quit against the server's open.
+    if(ws.accepted){savingForUpdate();leave()}
+    return
+  }
+  const pending=ws
+  ws=null
+  pending?.close()
+  showMenu()
+  refreshing=true
+  let next=updatePage(location.href,info)
+  try{
+    // Share the rolling-deploy guard with the server's stale-module stub.
+    const key='tn-asset-refresh',last=Number(sessionStorage.getItem(key))
+    if(last&&Date.now()-last<30000)next=null
+    else if(next)sessionStorage.setItem(key,String(Date.now()))
+  }catch{} // The URL marker alone still prevents a reload loop.
+  if(!next){
+    error.textContent='更新尚未完成，請稍後重新整理。瀏覽器備份已保留。'
+    return
+  }
+  error.textContent='有新版本，將自動更新並返回主選單。'
+  setTimeout(()=>location.replace(next),1250)
+}
+async function verify(force=false){
+  if(!version.enabled)return true
+  let info
+  try{info=await version.check(force)}
+  catch{
+    status.textContent='等候伺服器';status.style.setProperty('--light','#ffb26b')
+    if(!room&&!unconfirmed&&!refreshing)error.textContent='無法確認遊戲版本，請稍後重試。'
+    return false
+  }
+  status.textContent='伺服器在線';status.style.setProperty('--light','#69ffd0')
+  if(!version.matches(info)){outdated(info);return false}
+  // A restart can bring back exactly the same build. Only a successful
+  // check on the menu may release the join buttons. Never auto-rejoin.
+  if(updating&&!refreshing&&!unconfirmed&&!joining&&!room&&!finishing&&!leaving){
+    updating=false
+    busy(false)
+    error.textContent='伺服器已恢復，請重新選擇房間。'
+  }
+  if(updating||unconfirmed)return false
+  if(params.has('tn-update')){
+    const url=new URL(location.href)
+    url.searchParams.delete('tn-update')
+    params.delete('tn-update')
+    history.replaceState(null,'',url.href)
+    if(!joining&&!room)error.textContent='已完成更新，請選擇房間。'
+  }
+  return true
+}
+if(version.enabled){
+  const wake=force=>{if(!document.hidden&&!leaving&&!refreshing&&!unconfirmed)verify(force)}
+  window.addEventListener('pageshow',e=>wake(e.persisted))
+  document.addEventListener('visibilitychange',()=>wake(true))
+  setInterval(()=>{if(!room&&!joining)wake()},180000)
+  wake()
 }
 function send(packet){
+  if(packet.type!=='join'&&!ws?.accepted)return
   if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(packet))
 }
 let order=0
 function act(action,value){
+  if(leaving)return null
   if(['equip','reload','drop','enter','dodge','use'].includes(action))gun.wait()
   if(me&&me.hp&&!me.vehicle&&!panel.open&&!backoff&&ws?.readyState===WebSocket.OPEN){
     if(action==='equip'&&me.weapon!==value&&me.inventory[value]){
@@ -173,8 +260,8 @@ $('join').onclick=()=>{
 }
 nick.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('quick').click()}
 function start(mode,code){
-  if(joining||room||!scene)return
-  const name=nick.value.trim()
+  if(joining||room||!scene||updating||finishing)return
+  const name=nick.value.trim().slice(0,12)
   if(!name){error.textContent='先輸入你的暱稱';nick.focus();return}
   const ready=Promise.all([enterFullscreen(),scene.waitForAssets()])
   view.joinedAt=performance.now()
@@ -182,11 +269,44 @@ function start(mode,code){
   try{startAudio(options);sound('ui')}catch{/* Play without audio if no device is available. */}
   busy(true)
   error.textContent='正在進入城市…'
-  let receipt
-  if(!guest)try{receipt=localStorage.getItem('tn-save')}catch{}
+  unconfirmed=false
   joining={type:'join',sync:3,mode,name,code,look:options.color<0?undefined:+options.color+8*options.outfit,
-    outfit:options.outfit,profile:!guest,receipt:receipt?.length<=1700?receipt:undefined}
-  backoff=0;connect(ready)
+    outfit:options.outfit,profile:!guest,release:version.release,recovery:version.recovery}
+  backoff=0;prepare(ready)
+}
+async function prepare(ready){
+  const attempt=joining
+  if(version.enabled){
+    const ok=await verify(true)
+    if(!attempt||joining!==attempt||updating||leaving)return
+    if(!ok){
+      if(room)retry(ws)
+      else showMenu('無法確認遊戲版本，請稍後重試。')
+      return
+    }
+  }
+  connect(ready)
+}
+function retry(socket){
+  if(++backoff>5){ws=null;showMenu('連線中斷，請重新加入');return}
+  const line='正在重新連線… '+backoff+'/5'
+  error.textContent=$('banner').textContent=line
+  setTimeout(()=>{if(ws===socket&&joining&&!updating)prepare()},min(4000,450*2**backoff))
+}
+async function left(socket,msg){
+  finishing=leaving=true
+  updating=version.enabled&&(updating||draining||!!msg.update)
+  ws=null
+  socket.close()
+  if(room?.profile)await backups?.settled()
+  const notice=room?.profile?'已儲存個人進度'+(room.backupFailed?'，瀏覽器備份未更新。':''):'已離開房間'
+  showMenu(notice+(updating?'　正在確認更新…':''))
+  health()
+  if(!await verify(true)&&updating&&!refreshing){
+    // A draining instance may still be serving the old /version briefly.
+    error.textContent=notice+'　等待新版上線，將自動更新。'
+    setTimeout(()=>{if(updating&&!refreshing&&!document.hidden)verify(true)},15000)
+  }
 }
 function connect(ready){
   const socket=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play')
@@ -195,27 +315,55 @@ function connect(ready){
     clearTimeout(timeout)
     // Connect in parallel, but don't spawn a vulnerable player during the browser transition.
     await ready
-    if(ws===socket&&joining&&socket.readyState===1)send(joining)
+    if(version.enabled&&joining?.profile)await backups.settled()
+    if(ws!==socket||!joining||socket.readyState!==1||updating||leaving)return
+    if(joining.profile){
+      const prior=backups.read()
+      joining.receipt=prior.receipt
+      if(prior.warning)error.textContent=$('banner').textContent=socket.warning=prior.warning
+    }
+    socket.joinSent=true
+    send(joining)
   }
   socket.onmessage=({data})=>{
     if(ws!==socket)return
     const msg=JSON.parse(data)
-    if(msg.type==='error'){ws=null;socket.close();showMenu(msg.message);return}
-    if(msg.type==='pong'&&room){room.ping=Math.round(performance.now()-msg.stamp);return}
-    if(msg.type==='left'){
-      ws=null;socket.close()
-      showMenu(room?.profile?'已儲存個人進度':'已離開房間')
-      health()
+    if(msg.type==='draining'){
+      if(!draining){
+        draining=updating=true
+        savingForUpdate()
+        leaving=true
+        clearTimeout(exitTimer)
+      }
       return
     }
+    if(msg.type==='update'){
+      if(!socket.accepted)socket.joinSent=false
+      if(msg.release)outdated(msg)
+      else verify(true)
+      return
+    }
+    if(msg.type==='error'){
+      ws=null;socket.close()
+      showMenu(msg.message+(socket.warning?' 已保留原有備份。':''))
+      if(updating)verify(true)
+      return
+    }
+    if(msg.type==='pong'&&room){room.ping=Math.round(performance.now()-msg.stamp);return}
+    if(msg.type==='left')return left(socket,msg)
     if(msg.type==='save-error'){clearTimeout(exitTimer);saveState('retry');return}
     if(msg.type==='receipt'&&!guest&&room?.profile){
-      joining.receipt=msg.receipt
+      const session=room
       room.savedAt=new Date().toLocaleTimeString('zh-TW',{hour12:false})
-      try{localStorage.setItem('tn-save',msg.receipt);room.backupFailed=false}catch{room.backupFailed=true;$('banner').textContent='瀏覽器無法儲存備份，請檢查網站儲存設定。'}
+      backups.save(msg).then(result=>{
+        if(session!==room)return
+        room.backupFailed=!!result.warning
+        if(result.warning&&!leaving)$('banner').textContent=result.warning
+      })
       return
     }
     if(msg.type==='welcome'){
+      socket.accepted=true
       gun.clear()
       view.reloadCue=view.motor=view.draw=null
       view.flash=view.gun=null
@@ -226,11 +374,12 @@ function connect(ready){
       view.syncHz=room.syncHz??15
       room.reconnected=!!joining.resume
       joining={...joining,mode:'join',code:room.code,resume:room.resume,profile:!guest&&room.profile}
+      if(updating||!version.matches(msg)){outdated(msg);return}
       $('banner').textContent=''
       send({type:'ping',stamp:performance.now()})
       return
     }
-    if(msg.type!=='frame'||!room)return
+    if(msg.type!=='frame'||!room||leaving)return
     unpack(msg,state)
     if(msg.syncHz)view.syncHz=room.syncHz=msg.syncHz
     Object.assign(room,{host:msg.host,online:msg.online,tick:msg.tick,locked:msg.locked,now:msg.now})
@@ -265,6 +414,8 @@ function connect(ready){
       canvas.focus({preventScroll:true})
       notify(keyHint(options.keys,'P 地圖　·　M 免費召喚　·　Y 切換人稱'))
       notify(keyHint(options.keys,'E 互動　·　J 委託與車庫　·　Esc 選單'))
+      if(room.recovery)notify(maintenanceNote)
+      if(socket.warning)notify('瀏覽器備份無法驗證，原件已保留。')
       if(room.starterGrant){
         notify('舊進度補發完成　保留原進度，餘額至少 100 萬，全武器與彈藥已補滿')
         room.starterGrant=false
@@ -299,13 +450,14 @@ function connect(ready){
   socket.onclose=()=>{
     clearTimeout(timeout)
     if(ws!==socket||!joining)return
-    if(leaving){ws=null;showMenu('退出時失去連線，請重新加入確認最後存檔。');health();return}
+    if(leaving||updating){
+      ws=null;updating=false;unconfirmed=true
+      showMenu('退出時失去連線，尚未確認最後存檔。請重新加入核對。')
+      health();return
+    }
     picker.dismiss()
     releaseControl()
-    if(++backoff>5){showMenu('連線中斷，請重新加入');return}
-    const line='正在重新連線… '+backoff+'/5'
-    error.textContent=$('banner').textContent=line
-    setTimeout(()=>{if(ws===socket&&joining)connect()},min(4000,450*2**backoff))
+    retry(socket)
   }
 }
 setInterval(()=>{
@@ -497,6 +649,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)lostFocus()
 window.addEventListener('resize',()=>look.reset(null,performance.now()))
 panel.addEventListener('close',releaseControl)
 function openSettings(){
+  if(leaving||updating)return
   releasingPointer=!!document.pointerLockElement
   resetInput()
   if(me)pause(me,leave,room.profile,()=>scene?.resize())

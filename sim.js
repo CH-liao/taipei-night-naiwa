@@ -433,6 +433,10 @@ export class World {
   act(id, op, value) {
     const p = this.players.get(id)
     if (!p?.hp) return
+    if(this.recovery&&((op==='equip'||op==='buy')&&Number.isInteger(value)&&value>=9||
+      p.weapon>=9&&(op==='reload'||op==='drop'||op==='buy'&&value==='ammo'))){
+      return this.notice(id,'維護模式 · 新增裝備暫停使用，庫存已保留')
+    }
     if(op==='equipment')return operate(this,p,value)
     if (op === 'jam') return this.jam(p)
     if (p._.stun > 0 || p.bail) return
@@ -568,6 +572,7 @@ export class World {
       case 'use': {
         const item = nearestPickup(p, this.items)
         if (!item) return
+        if(this.recovery&&(item.weapon>=9||item.supply==='ammo'&&p.weapon>=9))return
         if (item.supply) {
           if (!this.supply(p, item.supply)) return
         } else if (isThrowable(item.weapon)) {
@@ -604,6 +609,7 @@ export class World {
           return
         }
         if (s.type === 'garage') {
+          if(this.recovery)return this.notice(id,'維護模式 · 車行交易暫停，持有車輛已保留')
           if(op==='buy'&&(typeof value!=='string'||!Object.hasOwn(carPrices,value)))return
           return this.deliver(p,n,value,op==='buy'||op==='order',op==='trial')
         }
@@ -754,6 +760,7 @@ export class World {
   }
 
   drop(p) {
+    if(this.recovery&&p.weapon>=9)return
     if (!p.weapon || !p.inventory[p.weapon]) return
     const count = throwCount(p)
     const stocked = !isThrowable(p.weapon) || count > 0
@@ -1363,6 +1370,7 @@ export class World {
 
   attack(p, i) {
     if(!p.hp||p.vehicle||p.bail||p._.offlineSince!==undefined)return
+    if(this.recovery&&p.weapon>=9)return
     const k = p.weapon, w = weapons[k], mag = p.inventory[k]
     if(!w||!mag)return
     const melee = isMelee(k)
