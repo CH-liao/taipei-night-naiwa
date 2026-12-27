@@ -13,7 +13,7 @@ import {craftPicker} from './summon-ui.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
-import {weapons,heavyInput,useTarget,craftStats} from './rules.js'
+import {weapons,heavyInput,useTarget,craftSpecs as craftStats} from './rules.js'
 import {gunPreview,firearm} from './gun-preview.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
@@ -428,10 +428,11 @@ function previewGun(now){
   view.flash=local
   sound(shotCue(local).sound)
 }
+let joint=0
 function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
   const driver=me?.vehicle
-  const hover=driver&&state.craft.get(driver)?.kind==='hoverbike'
+  const hover=driver&&['hoverbike','gunship'].includes(state.craft.get(driver)?.kind)
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
     crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
@@ -511,7 +512,7 @@ document.addEventListener('keydown',e=>{
   if(code==='KeyY'){options.firstPerson=!options.firstPerson;save()}
   if(code==='KeyZ'){options.shoulder*=-1;save()}
   if(code==='KeyH'&&me.vehicle&&!view.aim)view.rear=true
-  if(code==='KeyL'&&state.craft.get(me.vehicle)?.kind==='hoverbike')view.aim=true
+  if(code==='KeyL'&&['hoverbike','gunship'].includes(state.craft.get(me.vehicle)?.kind))view.aim=true
   if(code==='KeyQ'&&me.weapon<2)windup(true)
   if(code==='KeyI')copyInvite()
   if(code==='KeyE'){
@@ -528,6 +529,12 @@ document.addEventListener('keydown',e=>{
   if(me.vehicle&&me.seat===0){
     const value={KeyN:'horn',KeyL:'beam',KeyO:'engine',KeyT:'park',Comma:1,Period:2,Slash:3}[code]
     if(value)act('vehicle',value)
+  }
+  if(me.vehicle&&!me.seat){
+    if(code==='KeyE')act('equipment','mode')
+    const names=['turret','boom','elbow','bucket']
+    if(code==='Backslash'||me.kind==='excavator'&&code==='KeyR'){joint=(joint+1)%names.length;notify(['旋轉台','大臂','小臂','挖斗'][joint])}
+    if(code==='BracketLeft'||code==='BracketRight'||code==='Minus'||code==='Equal')act('equipment',(code==='BracketLeft'||code==='Minus'?'-':'+')+(me.kind==='tank'?'turret':names[joint]))
   }
   if(code==='KeyK')act('takeOver')
   if(code==='KeyU')act('rescue')

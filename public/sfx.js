@@ -1,4 +1,4 @@
-import {vehicleStats,traceWall} from './rules.js'
+import {roadSpecs as vehicleStats,traceWall} from './rules.js'
 import {nearbyWalls,district} from './map.js'
 import {cityTime} from './urban.js'
 let ctx,master,noise,engine,throttle,hum,airFilter,rainGain,lastOutdoor

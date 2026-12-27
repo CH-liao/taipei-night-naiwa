@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {vehicleStats} from './rules.js'
+import {roadSpecs as vehicleStats} from './rules.js'
 
 // Dedicated rear lens, reflected horizontally on the final screen.
 // Its frustum is included during actor selection, even at a full stop.
@@ -15,7 +15,7 @@ export function rearMirror(){
   layer.add(frame,image)
   let target,visible=false
   function update(v,driver){
-    visible=!!(driver&&v&&v.kind!=='bike'&&v.hp&&!v.roll)
+    visible=!!(driver&&v&&v.kind!=='bike'&&!vehicleStats[v.kind]?.bike&&v.hp&&!v.roll)
     if(!visible)return false
     const spec=vehicleStats[v.kind]
     camera.rotation.set(-.142,v.yaw,0,'YXZ')

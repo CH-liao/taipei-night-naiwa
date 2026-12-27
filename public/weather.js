@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {parking,solids,bridgeY,riverZ,expressY} from './world-regions.js'
-import {airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues,busStops,marketRows,flyoverX} from './map.js'
+import {water as waterways,airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues,busStops,marketRows,flyoverX} from './map.js'
 import {vendors} from './urban.js'
 
 // Keep all geometry. Upload a new compact set of instances only when a
@@ -65,6 +65,8 @@ function ridge(x,z){
   const d=max(minX-x,x-maxX,minZ-z,z-maxZ)
   // Outside scenery uses a coarse ~60 m grid. Lower every surrounding
   // vertex, including the next cell beyond the driveway and retaining walls.
+  const river=waterways[0]
+  if(abs(x-river.x)<river.w/2+62&&abs(z-river.z)<river.d/2+55)return river.y-river.depth-2
   const underground=abs(x-96)<85&&abs(z+480)<160||parking.some(p=>abs(x-p.x)<92&&abs(z-p.z)<96)
   return (underground?-10:-.84)+T.MathUtils.smoothstep(d,20,96)*(103+18*sin(x*.061+z*.035)+12*cos(z*.077-x*.036))
 }
@@ -161,6 +163,7 @@ function rainStreaks(random){
         // Evaluate the same world-space segment for both endpoints. That
         // also stops slanted streaks clipping under a roof at a threshold.
         vec3 middle=cameraPosition+p+drift*((.5-end)*.038);
+        if(middle.y-.21<${waterways[0].y}&&abs(middle.x-(${waterways[0].x}))<${waterways[0].w/2}&&abs(middle.z)<${waterways[0].d/2}.0)opacity=0.;
         // Analytic undersides match sheltered() and the shared ramp surfaces.
         // Do this per streak, including the rear lens and both deck edges.
         if(abs(middle.x+448.)<10.03&&abs(middle.z)<768.01){

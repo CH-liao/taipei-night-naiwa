@@ -1,5 +1,5 @@
 import { bounds, district, docks, ground, marinas, nearbyWalls, water, airport, flyoverX } from './map.js'
-import { craftStats, vehicleStats, mobileBodies, traceWall, moveBody, vehicleContact, nearestCar } from './rules.js'
+import { marine, craftSpecs as craftStats, roadSpecs as vehicleStats, mobileBodies, traceWall, moveBody, vehicleContact, nearestCar } from './rules.js'
 import { gap, streets } from './contracts.js'
 import { postContact } from './obstacles.js'
 import { visitPoints } from './supply-points.js'
@@ -33,6 +33,7 @@ const piers = marinas.map(m => ({
 // A rotor blade reaches 3.38 m from the mast. Include the full swept disk,
 // the tail rotor, and clearance for an immediate vertical departure.
 const size = { heli:3.95, jet:5.55, boat:3.60, hoverbike:1.76 }
+for(const [kind,s] of Object.entries(craftStats))size[kind]??=s.radius+.35
 const inside = (q,r) => q.x-r > bounds.minX && q.x+r < bounds.maxX &&
   q.z-r > bounds.minZ && q.z+r < bounds.maxZ
 const nearWater = (q,r) => water.some(w => abs(q.x-w.x) < w.w/2+r && abs(q.z-w.z) < w.d/2+r)
@@ -49,9 +50,9 @@ function onStreet(q,r,roads) {
 
 function clearSurface(q,r,state) {
   if (!inside(q,r)) return false
-  const boat = q.kind === 'boat'
+  const boat = marine(q.kind)
   if (boat) {
-    const spec = craftStats.boat
+    const spec = craftStats[q.kind]
     if (!(river.depth >= 1) || abs(q.x-river.x) + spec.w/2 + .35 > river.w/2 ||
         abs(q.z-river.z) + spec.d/2 + .35 > river.d/2) return false
   } else {
@@ -94,7 +95,7 @@ function incoming(q,v,r) {
 }
 
 function clearTraffic(q,r,ctx) {
-  const top = q.y + (q.kind === 'boat' ? 4 : 20)
+  const top = q.y + (marine(q.kind) ? max(4,craftStats[q.kind].height) : 20)
   for (const a of ctx.walkers) {
     if (a.y+2.2>q.y && a.y<top && gap(a,q)<r+1) return false
   }
@@ -138,7 +139,7 @@ function boardingPoint(p,q,ctx) {
 }
 
 function* candidates(p,kind) {
-  if (kind==='heli' || kind==='hoverbike') {
+  if (kind==='heli'||kind==='hoverbike'||['skycar','jetpack','maglev'].includes(kind)) {
     const rings = kind==='heli' ? [5.4,8,12,17,23] : [2.95,3.35,4.7,6,8,12]
     if (kind==='hoverbike') rings.push(17,23,30,38)
     for (const radius of rings) for (let i=0; i<16; i++) {
@@ -147,9 +148,10 @@ function* candidates(p,kind) {
       yield {x,z,yaw,y:ground(x,z,0),kind,local:true,aroundCorner:radius>12 && kind==='hoverbike',name:district(x,z)+'空地'}
     }
   }
-  const stands = kind==='jet' ? runways : kind==='boat' ? piers : pads
+  const stands = kind==='jet'||craftStats[kind].runway ? runways : marine(kind) ? piers : pads
   for (const s of [...stands].sort((a,b)=>gap(a,p)-gap(b,p))) {
-    yield {...s,kind,y:s.y ?? ground(s.x,s.z,0)}
+    const x=s.pier?river.x+Math.sign(s.x-river.x)*(river.w/2-max(2.25,craftStats[kind].w/2+.55)):s.x
+    yield {...s,kind,x,y:s.y ?? ground(s.x,s.z,0)}
   }
 }
 
@@ -168,7 +170,7 @@ export function findCraftSite(p,kind,state) {
     if (q.local && (abs(p.y-q.y)>.9 || onStreet(q,r,roads))) continue
     if (!clearSurface(q,r,state) || !clearTraffic(q,r,ctx)) continue
     if (q.local && !q.aroundCorner && traceWall({x:p.x,y:p.y+1.1,z:p.z},{x:q.x-p.x,y:q.y-p.y,z:q.z-p.z},.35)<1) continue
-    if (kind==='jet' && !launchLane(q,ctx)) continue
+    if ((kind==='jet'||craftStats[kind].runway) && !launchLane(q,ctx)) continue
     const point = boardingPoint(p,q,ctx)
     if (point) {
       const {x,y,z,yaw} = q

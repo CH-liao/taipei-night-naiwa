@@ -16,7 +16,8 @@ import {sound,spatial} from './sfx.js'
 import {shotCue,reaction,swingAge,recoilMotion,bodyPart} from './feedback.js'
 import {ejectsShell,nearMiss,scarNormal,shellStep} from './feedback.js'
 import {tracks} from './tracks.js'
-import {seatPose,vehiclePose,traceWall,vehicleStats,craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
+import {vehicleStats as traffic,craftStats as publicStands,seatPose,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
+import {deckPose} from './fleet-craft-deck.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,aimSight} from './camera.js'
@@ -161,8 +162,8 @@ export function createView(canvas,options){
       m.userData.dispose()
     }
     yield* warmFrogs()
-    for(const kind of Object.keys(vehicleStats))yield warmCar(kind)
-    for(const kind of Object.keys(craftStats))yield warmCar(kind)
+    for(const kind of Object.keys(traffic))yield warmCar(kind)
+    for(const kind of Object.keys(publicStands))yield warmCar(kind)
     yield* warmProtection()
     for(const id of [...weapons.keys(),'ammo','med'])if(id!==0)yield objectModel(id)
     for(const [i,v] of parked.entries()){
@@ -549,7 +550,7 @@ export function createView(canvas,options){
         const id=mount?.target
         const subject=id&&(cars.get(id)??craft.get(id)??state.npcs.get(id)??state.players.get(id))
         if(subject)mark.copy(lockPoint(subject)).project(camera)
-        const visible=!!(me.hp&&mount?.kind==='hoverbike'&&aim&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
+        const visible=!!(me.hp&&(mount?.kind==='hoverbike'||mount?.kind==='gunship')&&aim&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
         if(bracket.hidden===visible)bracket.hidden=!visible
         if(visible){
           bracket.style.left=(1+mark.x)*50+'%'
@@ -616,7 +617,7 @@ export function createView(canvas,options){
           const dist=hypot(a.x-camera.position.x,a.z-camera.position.z)
           const entry=models.get(a.id)
           bounds.center.copy(a);bounds.center.y+=1
-          bounds.radius=key==='craft'?7:key==='vehicles'?5:a.vehicle?4:2.5
+          bounds.radius=key==='craft'?max(7,craftStats[a.kind].radius):key==='vehicles'?5:a.vehicle?4:2.5
           const limit=key==='craft'||a.kind==='bolt'?max(178,combatLimit):combatLimit
           if(!self&&(dist>limit||!frustum.intersectsSphere(bounds)&&!(cabin&&mirror.frustum.intersectsSphere(bounds)))){
             if(entry?.m.parent)world.remove(entry.m,entry.shade)
@@ -659,8 +660,8 @@ export function createView(canvas,options){
             }
             if(tag.hidden!==hidden)tag.hidden=hidden
           }
-          const floor=key==='players'?supportHeight(m.position):a.kind==='boat'?water[0].y:ground(m.position.x,m.position.z,m.position.y)
-          if(key==='craft'&&a.y-floor>12)shade.visible=false
+          const floor=key==='players'?supportHeight(m.position):a.kind==='boat'||craftStats[a.kind]?.marine?water[0].y:ground(m.position.x,m.position.z,m.position.y)
+          if(key==='craft'&&(a.y-floor>12||a.kind==='sub'&&a.y<floor-.1))shade.visible=false
           shade.position.set(m.position.x,floor+.027,m.position.z)
           const ramp=abs(m.position.x-flyoverX)<5.7&&abs(floor-bridgeHeight(m.position.z))<.01
           const tilt=ramp?Math.atan(bridgeHeight(m.position.z-.5)-bridgeHeight(m.position.z+.5)):
@@ -675,6 +676,10 @@ export function createView(canvas,options){
             let pose=a.action&&(elapsed||a.sampleAge!=null)?{...a,
               age:self?a.age+elapsed:a.sampleAge??a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
             if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,(ride.spin||0)/2.7))}
+            const deck=ride&&deckPose(ride,a.seat)
+            if(deck||ride?.kind==='jetpack'){
+              pose={...pose,vehicle:null,weapon:0,speed:deck?.[5]||0,action:deck?.[5]?'walk':'idle',aim:false}
+            }
             if(self&&!seated)pose={...pose,yaw:angle,aim,pitch:view.pitch,crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
             if(self&&!seated&&a.hp&&view.gun&&view.gun.weapon===a.weapon&&!view.gun.cancelled){
               const age=max(0,t-view.gun.start)
@@ -709,7 +714,7 @@ export function createView(canvas,options){
               else if(contact?.step)sound('step',pose.crouch?.5:1,view.audioTime)
             }
             if(self)allowSight(m,!seated&&!!a.hp&&!view.photo&&!rig.hideSelf&&!a.parachute&&!a.swimming)
-            cutaway(m,!view.photo&&(foreground.has(a.id)||foreground.has(a.vehicle)||rig.firstPerson&&key==='craft'&&a.id===me.vehicle))
+            cutaway(m,!view.photo&&(foreground.has(a.id)||foreground.has(a.vehicle)))
           }
         }
       }

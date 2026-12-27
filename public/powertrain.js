@@ -1,0 +1,82 @@
+import {curbHeight} from './roadside.js'
+import {onBridge,submerged,regionAt,xs,zs} from './world-regions.js'
+import {ground,water} from './map.js'
+const {abs,sin,cos,max,min}=Math
+const clamp=(x,a,b)=>min(b,max(a,x))
+const offRoad=new Set(['buggy','suv','rally','military','apc','dirtbike','amphibian'])
+const front=new Set(['sedan','taxi','ambulance','bus'])
+const all=new Set(['rally','suv','military','apc','nova','apex','patrol','amphibian','firetruck'])
+const aero={apex:.26,viper:.44,sport:.08,gt:.1,gt1:.89,f1:1.12,motogp:.22,dragster:.07}
+const peak={f1:15000,gt1:9800,viper:8750,gt:6950,sport:8110,apex:9400,rally:7700,
+  superbike:14300,naked:10700,dirtbike:9100,motogp:16700,cruiser:5600,dragster:9700}
+export function buildPowertrain(k,s){
+  const ev=k==='nova'||k==='hovercar',diesel=s.mass>3500,ratio=front.has(k)?1:all.has(k)?k==='apex'?.36:.5:0
+  const count=ev||k==='bike'||s.tracks||k==='dragster'?1:k==='f1'?8:s.performance&&!s.bike?7:diesel?6:s.bike?6:5
+  const redline=peak[k]??(diesel?3450:ev?15200:6850)
+  const range=Array.from({length:count},(_,i)=>s.speed*(.075+.925*((i+1)/count)**1.29))
+  const type=ev?'電動':s.tracks?'履帶差速':k==='bike'?'CVT':diesel?'柴油':''
+  return {ev,diesel,ratio,range,redline,off:offRoad.has(k),aero:aero[k]||0,
+    slick:k==='f1'||k==='motogp'||k==='dragster'||k==='gt1',
+    label:type+(s.tracks?'':ratio===1?'前驅':ratio?'四驅':'後驅'),shift:k==='f1'?.038:s.performance?.081:diesel?.23:.128}
+}
+
+// The main road grid, quays and mountain gradients are shared with the world.
+export function roadSurface(v,rain){
+  const {x,y,z}=v
+  if(v.kind==='amphibian'&&submerged(x,z,y))return 'water'
+  if(curbHeight(x,z)>.01)return 'curb'
+  if(onBridge(x,z)&&y>2||abs(x+75)<5.7&&y>1)return 'bridge'
+  if(y<-.3)return 'concrete'
+  if(abs(x)>302||z>310||z< -302||x< -204){
+    const area=regionAt(x,z).tag
+    if(area==='port'&&x< -240&&abs(z%32)<4)return 'metal'
+    if(area==='airport')return rain>.25?'wet':'concrete'
+    if(area==='express')return 'bridge'
+    if(!xs.some(a=>abs(a-x)<8)&&!zs.some(a=>abs(a-z)<8)){
+      if(area==='park')return abs(x+204)<9?'sand':'grass'
+      if(area==='mountain'||area==='hills')return rain>.27?'mud':'gravel'
+    }
+  }
+  if(y>.2&&abs(ground(x,z+1,y)-ground(x,z-1,y))>.08)return 'slope'
+  return rain>.6&&sin(x*.48)+cos(z*.32)>1.38?'puddle':rain>.2?'wet':'asphalt'
+}
+const grip={asphalt:1,wet:.79,puddle:.58,concrete:.98,grass:.59,mud:.43,gravel:.66,sand:.49,curb:.74,slope:.98,bridge:.98,metal:.77,water:.45}
+export function traction(v,c){
+  const s=v.surface,mu=grip[s]??1
+  if(s==='wet'||s==='puddle')return c.slick?mu*.7:mu
+  if(['mud','gravel','sand','grass'].includes(s))return c.off?mu+.27:c.slick?mu*.55:mu
+  return mu
+}
+export function roadHeight(v,previous){
+  const y=ground(v.x,v.z,previous)
+  if(v.kind!=='amphibian'||y>=5)return y
+  const w=water[0]
+  const immersion=clamp((w.w/2-abs(v.x-w.x)+1.4)/3,0,1)
+  return y+(w.y-y)*immersion*immersion*(3-2*immersion)
+}
+export function shift(v,c,speed,h){
+  const a=c.range
+  let i=clamp((v.gearIndex||1)-1,0,a.length-1)
+  v.shiftTime=max(0,(v.shiftTime||0)-h)
+  if(!v.shiftTime){
+    const next=speed>a[i]*.955&&i<a.length-1?i+1:i&&speed<a[i-1]*.75?i-1:i
+    if(next!==i){v.shiftTime=c.shift;i=next}
+  }
+  v.gearIndex=i+1
+  const fraction=clamp(speed/a[i],0,1)
+  v.motorRpm=Math.round((c.ev?0:c.diesel?620:860)+(c.redline-(c.ev?0:c.diesel?620:860))*fraction)
+  const curve=c.ev?1-.12*fraction:c.diesel?1-.19*fraction**2:1-.19*(fraction-.55)**2
+  return (v.shiftTime?.77:1)*curve
+}
+export function articulation(v,h){
+  if(v.kind==='semi'&&!v.mode){
+    const a=v.hitch||0
+    v.hitch=clamp(a+h*((-v.speed*sin(a)+(v.lateral-1.45*v.spin)*cos(a))/5.86-v.spin),-1.43,1.43)
+  }
+  if(v.kind==='f1'&&(v.braking||abs(v.steer)>.42||v.speed<18))v.mode=0
+  if(v.kind==='dragster'&&v.speed<2)v.mode=0
+  if(v.mode!=null||v.deploy){
+    const step=h*(v.kind==='f1'?4:1.6)
+    v.deploy=(v.deploy||0)+clamp((v.mode||0)-(v.deploy||0),-step,step)
+  }
+}

@@ -1,6 +1,6 @@
 import { parkedCraft } from './public/flight.js'
 import { docks } from './public/map.js'
-import { craftStats } from './public/rules.js'
+import { craftSpecs as craftStats } from './public/rules.js'
 import { findCraftSite } from './public/summon-sites.js'
 import { gap } from './public/contracts.js'
 
@@ -30,9 +30,10 @@ function wreck(world,v) {
   world.notice(v.owner, '召喚載具已損毀，30 秒後可重新召喚')
 }
 
-export function callCraft(world,p,kind) {
+export function callCraft(world,p,kind,order=false) {
   if (!p?.hp || world.players.get(p.id)!==p || p._.offlineSince!==undefined ||
       typeof kind!=='string' || !Object.hasOwn(craftStats,kind)) return
+  if (craftStats[kind].price && !order && !p.garage.includes(kind)) return world.notice(p.id,'請先至夜線車行選購')
   const tell = text => world.notice(p.id,text)
   if (p.vehicle || p.parachute || p.swimming || p.bail || p.airborne || p._.stun ||
       p.primed || p.rescue || p.waitingSpawn) return tell('請先在地面站穩再召喚')

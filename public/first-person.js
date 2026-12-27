@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {objectModel,magazine,magazinePose} from './people.js'
-import {vehicleStats,vehiclePose,isThrowable,throwCount} from './rules.js'
+import {roadSpecs as vehicleStats,vehiclePose,isThrowable,throwCount} from './rules.js'
 import {upperStance,barrelLengths,drawTime} from './stance.js'
 import {parts} from './coach.js'
 
@@ -168,19 +168,19 @@ export function steeringHands(){
   root.add(stripe)
   const a=new T.Vector3(),b=new T.Vector3()
   function update(v){
-    const {seatZ,seatY}=vehicleStats[v.kind],{pitch,lean}=vehiclePose(v)
+    const {seatZ,seatY,seatX=.49}=vehicleStats[v.kind],{pitch,lean}=vehiclePose(v)
     root.position.copy(v)
     root.rotation.set(pitch,v.yaw,lean,'YXZ')
     const turn=clamp(v.steer||0,-1,1)*.93
     function rim(angle){
       const y=.19*sin(angle)
-      return b.set(.49+.19*cos(angle),seatY+.71+y*cos(.361),seatZ+.45+y*sin(.361))
+      return b.set(seatX+.19*cos(angle),seatY+.71+y*cos(.361),seatZ+.45+y*sin(.361))
     }
     stripe.position.copy(rim(PI/2+turn))
     stripe.rotation.z=turn
     for(const d of [-1,1]){
       const side=d===1?left:right
-      a.set(.49+d*.24,seatY+.436,seatZ+.048)
+      a.set(seatX+d*.24,seatY+.436,seatZ+.048)
       side.reach(a,rim((d===1?.265:PI-.265)+turn),turn+d*.13)
     }
     return {left,right}

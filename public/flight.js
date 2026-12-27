@@ -1,4 +1,6 @@
-import { craftStats, lockPoint, traceCar, traceWall } from './rules.js'
+import { newCraft } from './fleet-craft-data.js'
+import { fleetControls, marineHeight, seaFloor } from './fleet-craft-physics.js'
+import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import { blockedByWall, carsTouch, velocity } from './driving.js'
 import { airBounds, bounds, ground, water } from './map.js'
 
@@ -7,6 +9,8 @@ const clamp = (x, lo, hi) => max(lo, min(hi, x))
 const approach = (x, target, delta) => x + clamp(target - x, -delta, delta)
 const wrap = a => atan2(sin(a), cos(a))
 const wet = (x, z) => water.find(r => abs(x - r.x) <= r.w / 2 && abs(z - r.z) <= r.d / 2)
+const isMarine=kind=>kind==='boat'||!!newCraft[kind]?.marine
+const fixedWing=kind=>kind==='jet'||!!newCraft[kind]?.runway
 const channel=water[0]
 const banks={
   minX:channel.x-channel.w/2,maxX:channel.x+channel.w/2,
@@ -18,7 +22,7 @@ const banks={
 export function boundaryGuide(v){
   const kind=v?.kind,stat=craftStats[kind]
   if(!stat)return null
-  const boat=kind==='boat',b=boat?banks:airBounds
+  const boat=isMarine(kind),b=boat?banks:airBounds
   const dx=sin(v.yaw),dz=cos(v.yaw)
   const dist=(p,d,lo,hi)=>abs(d)<1e-6?Infinity:((d<0?lo:hi)-p)/d
   const x=dist(v.x,dx,b.minX,b.maxX),z=dist(v.z,dz,b.minZ,b.maxZ)
@@ -33,7 +37,7 @@ export function boundaryGuide(v){
 const airportAim={x:0,z:144}
 
 function guideInput(v,input){
-  const i=input??{},boat=v.kind==='boat'
+  const i=input??{},boat=isMarine(v.kind)
   if(!input||i.z<0||(!i.z&&v.speed<3)||(boat&&i.brake)){
     v.assist=null
     return input
@@ -46,7 +50,7 @@ function guideInput(v,input){
     v.assist=null
     return input
   }
-  if(!guide||!guide.turning&&guide.distance>v.speed*(v.kind==='jet'?1.72:boat?1.46:1.28)+4)return input
+  if(!guide||!guide.turning&&guide.distance>v.speed*(v.kind==='bizjet'?3.6:v.kind==='stealth'?2.86:fixedWing(v.kind)?1.72:boat?1.46:1.28)+4)return input
   let error=wrap(guide.heading-v.yaw)
   if(abs(error)<(boat?.028:.12)){
     v.assist=null
@@ -70,6 +74,7 @@ export function parkedCraft(pos, i) {
     seats: Array(stat.seats).fill(null), hp: stat.hp, respawn: 0, broken: 0, grounded: true,
     speed: 0, spin: 0, lateral: 0, vy: 0, steer: 0, pitch: 0, bank: 0, roll: 0, rpm: 0,
     target: null, lock: 0, cooldown: 0, assist:null, returning:false, gear:1,
+    ...(newCraft[kind]&&{mode:0,deploy:0,energy:1,load:0,stall:false}),
     _: { home: pos, index: i, abandoned: 0, crash: 0 }
   }
 }
@@ -104,7 +109,8 @@ function controls(v, input, dt) {
   // Normalise by the vehicle's fixed top speed. Toggling boost alone
   // should not kick the nose or change the turn radius at the same speed.
   const speed = v.speed/limit, pace = min(1,abs(speed))
-  const steering = boat ? 1.3 : light ? 2.25 : jet ? 1.27 : 1.6
+  const strafe=(light||v.kind==='heli')&&i.jump&&i.crouch
+  const steering = strafe ? 0 : boat ? 1.3 : light ? 2.25 : jet ? 1.27 : 1.6
   // Keep the low-speed propeller wash for docking. A parked jet needs
   // rolling wheels to turn, including reversed steering while backing up.
   let authority = boat ? clamp(abs(v.speed)/4,.28,1)*(v.speed<0 ? -1 : 1) :
@@ -114,7 +120,7 @@ function controls(v, input, dt) {
   v.steer = settle(v.steer,turn,light ? 8 : 5,.22,dt)
   v.spin = settle(v.spin,steering*v.steer*authority,jet || boat ? 4 : 7,.23,dt)
   v.yaw = wrap(v.yaw + v.spin*dt)
-  const slip = -v.spin*v.speed*(boat ? .18 : jet ? .035 : .08)
+  const slip = strafe?turn*(light?11:7):-v.spin*v.speed*(boat ? .18 : jet ? .035 : .08)
   v.lateral = settle(v.lateral,slip,16,boat ? 1.5 : .85,dt)
   v.rpm = approach(v.rpm, input ? .45 + .55*pace : 0, dt * 1.5)
 
@@ -124,7 +130,7 @@ function controls(v, input, dt) {
   let climb = vertical * (jet ? 17 : light ? 13 : 10)
   if (!input || (jet && v.speed < (v.grounded ? 14 : 10))) climb = -6
   if (boat) climb = 0
-  const lift = light ? 32 : 21
+  const lift = light ? 32 : v.kind==='heli'&&climb>0 ? 21+1.2*clamp(1-v.y/3,0,1) : 21
   v.vy = climb ? approach(v.vy,climb,dt*lift) : settle(v.vy,0,lift,1,dt)
 
   // Acceleration lifts a planing hull and dips the nose of a rotorcraft.
@@ -132,7 +138,7 @@ function controls(v, input, dt) {
   const load = clamp((v.speed-old)/(drive*dt),-1,1)
   const pitch = boat ? .076*speed + .035*load : jet ? atan2(v.vy,max(20,v.speed)) :
     -.13*speed + .006*v.vy - (light ? .038 : .055)*load
-  const bank = -v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
+  const bank = strafe?-.22*v.steer:-v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
   const tilt = boat ? 1 : v.grounded ? 0 : clamp((v.y-ground(v.x,v.z,v.y))/2,0,1)
   v.pitch = settle(v.pitch,pitch*tilt,1.1,boat ? .13 : .09,dt)
   v.bank = settle(v.bank,bank*tilt,1.8,light ? .13 : .19,dt)
@@ -176,9 +182,19 @@ const contactPoints={
   ]
 }
 
+for(const [kind,s] of Object.entries(newCraft)){
+  if(s.marine)continue
+  const reach=s.w*.5,front=s.d*.31
+  contactPoints[kind]=[
+    ['gear',0,0,front],['gear',-s.w*.15,0,-front*.63],['gear',s.w*.15,0,-front*.63],
+    ['belly',0,.29,s.d*.432],['belly',0,.31,-s.d*.419],
+    ['wing',-reach,.58,-front*.57],['wing',reach,.58,-front*.57]
+  ]
+}
+
 export function touchdown(v,sink){
   const cp=cos(v.pitch),sp=sin(v.pitch),cb=cos(v.bank),sb=sin(v.bank)
-  const gear=v.kind==='jet'?v.gear??1:1
+  const gear=fixedWing(v.kind)?v.gear??1:1
   let low=Infinity,part,x,z
   for(const [name,u,y,w] of contactPoints[v.kind]){
     const vertical=cb*(y+(name==='gear'?.475*(1-gear):0))+sb*u
@@ -207,16 +223,41 @@ const wallHit = {}
 function obstacleAt(v,stat,prev,bodies) {
   if (blockedByWall(v,stat,prev,airBounds)) return wallHit
   for (const u of bodies) {
-    if (u===v || v.id!=null && u.id===v.id || abs(v.x-u.x)>11 || abs(v.z-u.z)>11) continue
+    if (u===v || v.id!=null && u.id===v.id || abs(v.x-u.x)>20 || abs(v.z-u.z)>20) continue
     if (carsTouch(v,u,prev)) return u
   }
 }
 
 // A visual correction has to pass the same bounds and hull checks as a
 // simulated step. It must not place an airborne camera under a rising slope.
+function footprint(v){
+  const s=craftStats[v.kind]
+  if(!s.span||!v.deploy)return s
+  return {...s,w:s.w+(s.span-s.w)*v.deploy}
+}
+
+// A full sweep is required before opening the first hinge. Even a parked
+// vehicle must not unfold through an adjacent aircraft or a building.
+function wingClear(v,bodies){
+  const s=craftStats.skycar
+  if(blockedByWall(v,{...s,w:s.span},null,airBounds))return false
+  const c=cos(v.yaw),t=sin(v.yaw)
+  for(const b of bodies){
+    if(v===b||v.id===b.id)continue
+    const dx=b.x-v.x,dz=b.z-v.z
+    if(abs(dx)>18||abs(dz)>18)continue
+    const other=craftStats[b.kind]??roadSpecs[b.kind]
+    if(!other||b.y>=v.y+s.height||b.y+other.height<=v.y)continue
+    const a=b.yaw-v.yaw,l=abs(cos(a)),k=abs(sin(a))
+    if(abs(dx*c-dz*t)*2<s.span+other.w*l+other.d*k&&
+       abs(dx*t+dz*c)*2<s.d+other.w*k+other.d*l)return false
+  }
+  return true
+}
+
 export function craftBlocked(v,bodies) {
-  const stat=craftStats[v.kind], boat=v.kind==='boat'
-  const floor=boat?channel.y:validLanding(v)?ground(v.x,v.z,v.y):1
+  const stat=footprint(v), boat=isMarine(v.kind)
+  const floor=v.kind==='sub'?seaFloor(v):boat?channel.y-(stat.marine?.28:0):validLanding(v)?ground(v.x,v.z,v.y):1
   return v.y<floor-.001 || v.y+stat.height>airBounds.maxY+.001 ||
     boat&&blockedByWall(v,stat,null,banks) || obstacleAt(v,stat,null,bodies)
 }
@@ -224,29 +265,39 @@ export function craftBlocked(v,bodies) {
 // Sweep in increments below half a metre. A blocked horizontal step can
 // still climb free, and a blocked climb can fly back out under a bridge.
 export function navigate(v, input, dt, bodies, onImpact, onMove) {
-  const stat = craftStats[v.kind], boat = v.kind === 'boat'
-  const count = Math.ceil(dt * 120), h = dt / count
+  let stat = footprint(v)
+  const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar'
+  const count = Math.ceil(dt * (stat.speed>60?240:120)), h = dt / count
+  if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
   const guided=guideInput(v,input)
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
-    controls(v, guided, h)
+    if(extra)fleetControls(v,guided,h)
+    else controls(v,guided,h)
+    if(road)stat=footprint(v)
     const vel = velocity(v)
     v.x += vel.x * h
     v.z += vel.z * h
-    contain(v,stat,boat?banks:airBounds)
+    contain(v,stat,boat?banks:road&&v.grounded&&v.deploy<1?bounds:airBounds)
     let touch,sink
-    if(boat)v.y=channel.y
+    if(extra?.marine)marineHeight(v,h,onImpact)
+    else if(boat)v.y=channel.y
     else {
       const runway=validLanding(v)
       const floor = runway ? ground(v.x, v.z, prev.y) : 1
-      if(v.kind==='jet'){
+      if(road&&v.grounded&&v.deploy<1&&!runway){
+        Object.assign(v,prev,{speed:0,lateral:0,spin:0})
+        onImpact(hypot(vel.x,vel.z),null)
+        break
+      }
+      if(fixedWing(v.kind)){
         const target=v.y-floor>2.5?0:1
         v.gear=target+((v.gear??1)-target)*Math.exp(-6*h)
         if(abs(target-v.gear)<.0001)v.gear=target
       }
       if(v.vy>0||v.grounded)v._.contact=false
-      if(runway&&!v.grounded&&!v._.contact&&v.vy<0&&v.y-floor<2.9){
+      if(v.kind!=='maglev'&&runway&&!v.grounded&&!v._.contact&&v.vy<0&&v.y-floor<2.9){
         sink=max(0,-v.vy+(floor-ground(prev.x,prev.z,prev.y))/h)
         const probe=touchdown(v,sink)
         if(v.y+v.vy*h<=floor+probe.clearance)touch={...probe,y:floor}
@@ -278,7 +329,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       v.speed*=1-min(.57,touch.damage/stat.hp*.8)
       onImpact(sink,null,touch)
     }
-    v.grounded = boat || validLanding(v) && v.y <= ground(v.x, v.z, v.y) + .005 && abs(v.vy) < .1
+    v.grounded = boat ? v.kind!=='sub'||v.y>=channel.y-.01 : validLanding(v) && v.y <= ground(v.x, v.z, v.y) + .005 && abs(v.vy) < .1
     if (v.hp && !onMove(prev)) break
   }
 }
@@ -301,7 +352,7 @@ export function acquire(v, origin, aim, actors, bodies, eligible) {
     if (eligible && !eligible(a)) return
     if (a === v || !a.hp || a.vehicle || a.protect) return
     const d = bearing(origin, lockPoint(a))
-    if (d.dist < 2 || d.dist > 90) return
+    if (d.dist < 2 || d.dist > (a.kind==='stealth'?54:90)) return
     const current = v.target === a.id
     const error = 1 - (dx*d.x + dy*d.y + dz*d.z)
     if (error > (current ? .035 : .014)) return

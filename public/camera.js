@@ -1,11 +1,13 @@
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3} from 'three'
-import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceDeck,traceScene,vehicleStats} from './rules.js'
+import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceDeck,traceScene,roadSpecs as vehicleStats} from './rules.js'
 import {blockedByWall} from './driving.js'
 import {motorBounds} from './roadside.js'
-import {nearbyWalls,ground} from './map.js'
+import {nearbyWalls,ground,water} from './map.js'
+import {seaFloor} from './fleet-craft-physics.js'
+import {deckPose} from './fleet-craft-deck.js'
 
-const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad']
+const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad','deploy','gear','turret','boom','elbow','bucket','hitch']
 const interval=stepSeconds*ticksPerPacket
 const {sin,cos,atan2,min,max,hypot,abs}=Math
 
@@ -65,7 +67,8 @@ export function followCamera(camera){
     const scope=!seated&&aim&&me.weapon===6
     const mount=craft?.get(me.vehicle),kind=mount?.kind
     const wide=mount&&kind!=='hoverbike'&&!firstPerson
-    const chase=kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving
+    const long=me.kind==='yacht'||me.kind==='semi'||me.kind==='bus'||me.kind==='bizjet'
+    const chase=long?[me.kind==='yacht'?23:18,0,4.5,72]:kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving
     const goal=seated?chase:scope?scoped:aim?aiming:standing
     const aspect=min(1,camera.aspect/1.2)
     const offset=firstPerson?0:zoom
@@ -81,7 +84,8 @@ export function followCamera(camera){
     if(!firstPerson&&goal===aiming)elevation=max(.115+.33*max(0,1-offset),elevation)
     const next=[goal[0]*offset,lateral*shoulder,elevation,fov,+(!seated&&!firstPerson&&!scope)]
     origin.copy(wide?mount:pos)
-    origin.y+=wide?1.18:seated?firstPerson?1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
+    const upright=kind==='jetpack'||mount&&deckPose(mount,me.seat)
+    origin.y+=wide?1.18:seated?firstPerson?upright?1.426:1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
     const alive=me.hp!==0
     const reset=!mode||pivot.distanceToSquared(origin)>25||alive&&!wasAlive||seated&&ride===me.vehicle&&wasRear!==rear
     wasAlive=alive
@@ -133,7 +137,14 @@ export function followCamera(camera){
     arm.add(pivot).sub(origin)
     // Lift the requested camera point first so that the hard and soft
     // checks both use the final ray, including at steep upward pitches.
-    arm.y=max(arm.y,(me.swimming?-.52:ground(origin.x+arm.x,origin.z+arm.z,pos.y))+.12-origin.y)
+    if(kind==='sub'){
+      const channel=water[0],margin=.18
+      const reach=(pos,extent,d)=>abs(d)<1e-6?1:(Math.sign(d)*(extent-margin)-pos)/d
+      arm.multiplyScalar(max(0,min(1,reach(origin.x-channel.x,channel.w/2,arm.x),reach(origin.z-channel.z,channel.d/2,arm.z))))
+      // Stay beneath the reflective surface once the pilot's eye submerges.
+      if(origin.y<channel.y-.05)arm.y=min(arm.y,channel.y-.049-origin.y)
+      arm.y=max(arm.y,seaFloor({x:origin.x+arm.x,z:origin.z+arm.z})+.16-origin.y)
+    }else arm.y=max(arm.y,(me.swimming?-.52:ground(origin.x+arm.x,origin.z+arm.z,pos.y))+.12-origin.y)
     const length=arm.length()
     arm.normalize()
     if(length<1e-6)range=1

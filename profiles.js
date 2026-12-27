@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { weapons, carPrices, ammoCapacity } from './public/rules.js'
+import { weapons, fleetPrices as carPrices, ammoCapacity } from './public/rules.js'
 
 const random=()=>randomBytes(24).toString('hex')
 const lifetime=365*86400

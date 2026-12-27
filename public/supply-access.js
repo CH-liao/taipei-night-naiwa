@@ -1,5 +1,5 @@
 import { closePoints, pickupRadius } from './supply-points.js'
-import { canSupply, craftStats, rayBox, traceDeck, vehicleContact } from './rules.js'
+import { canSupply, craftSpecs as craftStats, rayBox, traceDeck, vehicleContact } from './rules.js'
 import { nearbyWalls } from './map.js'
 import { traceShaft } from './obstacles.js'
 

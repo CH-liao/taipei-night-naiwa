@@ -1,4 +1,4 @@
-import {craftStats,conditionPercent} from './rules.js'
+import {craftSpecs as craftStats,conditionPercent} from './rules.js'
 import {keyHint} from './controls.js'
 import {previewCraft} from './summon-sites.js'
 

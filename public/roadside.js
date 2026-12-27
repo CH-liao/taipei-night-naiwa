@@ -48,7 +48,7 @@ export const healthParts = { punctures:0, pressure:fullPressure, lightsBroken:0,
 export function deflate(v,dt) {
   if(!v.punctures)return
   let next
-  for(let i=0;i<4;i++)if((v.punctures & (1<<i)) && v.pressure[i]>0){
+  for(let i=0;i<v.pressure.length;i++)if((v.punctures & (1<<i)) && v.pressure[i]>0){
     next??=v.pressure.slice()
     next[i]=max(0,v.pressure[i]-dt*.72)
   }
@@ -84,7 +84,7 @@ export function suspension(v,stats,old,steps,dt) {
     if(!lift&&!side&&!long&&!v.spring&&!v.bankRoad&&!v.pitchRoad&&!m.bounce&&!m.cross&&!m.dive)continue
     spring(v,'spring','bounce',lift/axles.length,rate,h)
     spring(v,'pitchRoad','dive',2*long/(axles.length*(axles[0][2]-axles[1][2])),rate,h)
-    if(axles.length===4)spring(v,'bankRoad','cross',side/(4*abs(axles[0][0])),rate,h)
+    if(axles.length>=4)spring(v,'bankRoad','cross',side/(axles.length*abs(axles[0][0])),rate,h)
   }
   v.y=baseY+v.spring
 }

@@ -1,6 +1,6 @@
 import {onBridge} from './public/world-regions.js'
 import {bounds,water,marinas,ground,nearbyWalls,walls} from './public/map.js'
-import {craftStats,vehicleStats,seatPose,vehicleContact,bodyRadius,traceWall} from './public/rules.js'
+import {marine,craftSpecs as craftStats,roadSpecs as vehicleStats,seatPose,vehicleContact,bodyRadius,traceWall} from './public/rules.js'
 import {land,supportHeight} from './public/locomotion.js'
 import {blockedByWall,carsTouch} from './public/driving.js'
 
@@ -41,7 +41,7 @@ export function switchSeat(world,p){
 }
 
 function steer(v,x,z,limit){
-  const boat=v.kind==='boat',d=hypot(x-v.x,z-v.z)
+  const boat=marine(v.kind),d=hypot(x-v.x,z-v.z)
   const err=wrap(atan2(x-v.x,z-v.z)-v.yaw)
   const speed=abs(err)>.43||d<.48?0:min(limit,d*1.36,sqrt(d*12))
   return {x:d<.48?0:-clamp(err*2.7,-1,1),z:speed/(craftStats[v.kind].speed*.8),brake:boat&&!speed}
@@ -61,7 +61,7 @@ function clearDescent(world,v,pad,top){
 }
 
 function recoveryRoute(world,v){
-  if(v.kind==='boat'){
+  if(marine(v.kind)){
     // Approach parallel to the bank. A boat heading straight into a quay
     // cannot bring its centre close enough to the boarding strip.
     const end=closestPier(v)
@@ -82,7 +82,7 @@ function recoveryRoute(world,v){
 // Return commands use the ordinary rudder, brakes, lift and collision sweep.
 export function recoveryInput(world,v,driver){
   const m=v._
-  const passenger=world.find(v.seats[1])
+  const passenger=world.find(v.seats.find((id,i)=>i>0&&id))
   if(driver||!passenger||v.grounded&&abs(v.speed)<.12&&world.exitSpot(passenger,v)){
     v.returning=false
     m.plan=null
@@ -91,7 +91,8 @@ export function recoveryInput(world,v,driver){
   if(!v.returning)world.notice(passenger.id,'自動返航中 · K 接管 · U 緊急離座')
   v.returning=true
   const plan=m.plan??=recoveryRoute(world,v)
-  if(v.kind==='boat'){
+  if(marine(v.kind)){
+    if(v.kind==='sub'&&!v.grounded)return {jump:true,z:0,x:0}
     // If the boat can slide past the pier but doesn't have space to yaw,
     // pull or back out along the keel before requesting a turn.
     if(plan.clearPier&&nearPier(v)){
@@ -159,7 +160,7 @@ function open(world,p,q){
 }
 
 export function emergencyExit(world,p,v){
-  const stat=craftStats[v.kind]??vehicleStats[v.kind],boat=v.kind==='boat'||!!vehicleStats[v.kind]
+  const stat=craftStats[v.kind]??vehicleStats[v.kind],boat=marine(v.kind)||!!vehicleStats[v.kind]
   const side=p.seat?1:-1
   for(const sign of [side,-side]){
     for(const back of [0,-1,1,-2,2]){
@@ -194,7 +195,7 @@ export function craftExit(world,p,urgent=false){
   if(!urgent){
     if(!p.exitConfirm){
       p.exitConfirm=1.8
-      return world.notice(p.id,v.kind==='boat'?'再按 F 離船游泳':'再按 F 緊急離座 · 高空自動開傘')
+      return world.notice(p.id,marine(v.kind)?'再按 F 離船游泳':'再按 F 緊急離座 · 高空自動開傘')
     }
     if(p.exitConfirm>1.67)return
   }

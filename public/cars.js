@@ -1,24 +1,29 @@
 import * as T from 'three'
 import { steeringAngle } from './driving.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { vehicleStats, craftStats, seatPose, carShell, vehiclePose, vehiclePerformance, doorAngle } from './rules.js'
+import { roadSpecs as vehicleStats, craftSpecs as craftStats, seatPose, carShell, vehiclePose, vehiclePerformance, doorAngle } from './rules.js'
 import { parked, bridgeHeight, flyoverX } from './map.js'
 import { curbHeight, tyreRadius } from './roadside.js'
 import { parts, section, finish, brakingPaint, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
 import { bodywork } from './bodywork.js'
 import { buildCraft, makeCraft } from './craft.js'
+import { newRoad } from './utility-data.js'
+import { buildUtility, makeUtility } from './utility-models.js'
+import { racers } from './racing-data.js'
+import { buildPrototype } from './sport-prototypes.js'
+import { instruments } from './sport-instruments.js'
 export {makeBolt} from './craft.js'
 
 const white=0xe4e9f4
 const paint=[0x0db79c,0xff5334,0xffae13,0x646eed,0xeee6da,0xb11b4b,0x4083eb,0xb66de5,0xa9dc28]
-const signature={sedan:0x728dbe,suv:0x497568,sport:0xff9821,apex:0x7148f8,gt:0x0aa687,
-  rally:0x246dff,nova:0xf4faff,viper:0xff273b,bike:0x58dfd8}
+const signature={sedan:0x728dbe,suv:0x214735,sport:0xff6f0b,apex:0x9131ec,gt:0x005143,
+  rally:0x174bd4,nova:0xf5f7ff,viper:0xd51224,bike:0x85d4ca,gt1:0x171823,f1:0xe5122d}
 const cache=new Map()
 const box=new T.BoxGeometry(),fairing=new RoundedBoxGeometry(1,1,1,1,.15)
 const drum=new T.CylinderGeometry(.5,.5,1,16)
 const mudguard=new T.TorusGeometry(.248,.037,6,12,Math.PI)
 const sides=[-1,1]
-const {PI,abs}=Math
+const {PI,abs,cos,sin}=Math
 const Y=PI/2
 const shard=new T.OctahedronGeometry(1)
 const shardTint=new T.MeshPhongMaterial({
@@ -125,23 +130,45 @@ function scooter(){
   const oval=f=>Array.from({length:17},(_,i)=>f(Math.cos(PI*i/8),Math.sin(PI*i/8)))
   axles.push([0,.267,.78,.133],[0,.267,-.78,.133])
   add(trim, 0,.22,.045, .46,.12,1.14)
-  skin(color,[[-.949,.416,.146,.094],[-.818,.418,.214,.128],[-.61,.348,.251,.128],
+  skin(white,[[-.949,.416,.146,.094],[-.818,.418,.214,.128],[-.61,.348,.251,.128],
     [-.28,.329,.262,.142],[-.056,.331,.232,.094],[.219,.347,.192,.089],[.386,.278,.158,.074]]
     .map(([z,y,w,h])=>oval((a,b)=>[w*a,y+h*b,z])))
   skin(trim,[[-.818,.483,.116],[-.698,.468,.216],[-.395,.451,.227],[.142,.451,.216],[.314,.454,.187],[.419,.423,.076]]
     .map(([z,y,w])=>oval((a,b)=>[w*a,y+.056*b,z])))
-  skin(color,[[.164,.461,.132,.064],[.262,.537,.211,.112],[.54,.627,.25,.152],
+  skin(white,[[.164,.461,.132,.064],[.262,.537,.211,.112],[.54,.627,.25,.152],
     [.799,.717,.262,.119],[.902,.727,.217,.096],[.968,.742,.113,.053]]
     .map(([y,z,w,h])=>oval((a,b)=>[w*a,y,z+h*b])))
   smooth(trim, 0,1.008,.762, .44,.19,.255,-.26)
-  smooth(color, 0,1.077,.765, .52,.145,.28,-.26)
+  smooth(white, 0,1.077,.765, .52,.145,.28,-.26)
   stamp(mudguard, color, 0,.267,.78, 1,1,2.54,0,Y)
-  stamp(drum,alloy,0,1.048,.894,.278,.081,.278,Y)
-  body.stamp(drum,ice,0,1.048,.935,.221,.022,.221,Y)
-  for (let j=0;j<3;j++) add(trim,0,.637+.047*j,.796+.012*j,.156-.018*j,.017,.023,.24)
+  // Wide inset shield lamp on the fairing, not on the handlebar.
+  const visor=(w,d)=>[[-.156,.052],[-.137,-.04],[-.114,-.056],[.114,-.056],[.137,-.04],[.156,.052],[-.156,.052]]
+    .map(([x,y])=>[x*w,.733+y*w,.839+.196*y+d])
+  skin(alloy,[visor(1.219,-.057),visor(1.108,.014),visor(1,.018)])
+  skin(trim,[visor(1,.018),visor(.858,.021)])
+  skin(ice,[visor(.858,.022),visor(.721,.027)])
+  body.face(trim,visor(.72,.021).slice(0,-1))
+  for(const s of sides)stamp(drum,ice,.056*s,.736,.867,.048,.017,.048,Y)
+  stamp(drum,trim,0,1.11,.65,.24,.081,.162,-.692)
+  stamp(drum,alloy,0,1.143,.621,.204,.014,.143,-.692)
+  stamp(drum,0x1c363d,0,1.151,.614,.189,.013,.13,-.692)
+  add(ice,0,1.158,.602,.081,.009,.041,-.692)
+  for(let i=0;i<6;i++)add(0x485168,0,.252,.186+i*.04,.39,.014,.018)
   add(alloy, 0,1.14,driver.z+.5, .69,.052,.055)
   for (const side of sides) {
-    add(amber,side*.173,.784,.809,.042,.133,.026,.31)
+    add(amber,side*.19,.784,.809,.064,.026,.027,.31)
+    skin(color,[[-.894,.354,.179],[-.62,.32,.245],[-.218,.24,.26],[.204,.195,.243],[.439,.215,.174]]
+      .map(([z,y,u])=>[[side*u,y+.052,z],[side*(u+.009),y,z],[side*(u-.01),y-.069,z],[side*(u-.097),y-.097,z]]))
+    rail(alloy,[side*.195,.469,-.648],[side*.184,.572,-.831],.028)
+    rail(alloy,[side*.184,.572,-.831],[side*.108,.56,-.961],.027)
+    const spring=Array.from({length:89},(_,i)=>{
+      const k=i/88,a=k*PI*14
+      const x=side*(.158+.038*cos(a)),z=-.78+.221*k+.024*sin(a),h=.282+.202*k-.023*sin(a)
+      return [[x,h+.008,z],[x+.009,h,z],[x,h-.008,z],[x-.009,h,z],[x,h+.008,z]]
+    })
+    skin(alloy,spring)
+    stamp(drum,alloy,side*.063,.267,.78,.252,.021,.252,0,0,Y)
+    add(0xe3ac37,side*.076,.306,.681,.055,.084,.042,-.11)
     rail(alloy,[side*.174,.705,.801],[side*.126,.437,.745],.017,.023)
     rail(trim,[side*.227,.368,-.713],[side*.25,.312,-.13],.053,.087)
     rail(alloy,[side*.249,.393,-.723],[side*.267,.331,-.17],.024,.021)
@@ -151,10 +178,11 @@ function scooter(){
     add(alloy,side*.114,.46,.743, .051,.45,.06,-.2)
     add(trim,side*.108,.283,-.662, .044,.06,.36)
     add(trim,side*.215,1.211,.8,.026,.22,.028,0,0,-.45*side)
-    smooth(color,side*.283,1.313,.8,.15,.084,.062)
-    add(alloy,side*.283,1.313,.766,.12,.06,.01)
+    stamp(drum,alloy,side*.283,1.313,.8,.164,.064,.124,Y)
+    stamp(drum,0x8796a4,side*.283,1.313,.766,.143,.013,.109,Y)
     add(trim,side*.274,.23,.428,.169,.052,.31)
   }
+  rail(alloy,[-.108,.56,-.961],[.108,.56,-.961],.031)
   stamp(drum,trim,.186,.228,-.61,.108,.568,.108,Y+.134)
   stamp(drum,alloy,.186,.232,-.678,.116,.309,.116,Y+.134)
   stamp(drum,trim,.186,.269,-.903,.088,.032,.088,Y+.134)
@@ -168,7 +196,8 @@ function scooter(){
 
 export function warmCar(kind){
   if(!cache.has(kind)){
-    const model=craftStats[kind]?buildCraft(kind):kind==='bike'?scooter():bodywork(kind)
+    const model=craftStats[kind]?buildCraft(kind):newRoad[kind]?buildUtility(kind):
+      racers[kind]?buildPrototype(kind):kind==='bike'?scooter():bodywork(kind)
     if(model.rim)wheel(model.rim)
     cache.set(kind,model)
   }
@@ -213,8 +242,10 @@ const brakeLight=new T.Color(0xff1828),sparkLight=new T.Color(0xffde8b)
 
 function accessories(group,kind,shell){
   const bike=kind==='bike',depth=vehicleStats[kind].d/2
-  const fy=bike?.784:shell.at(shell.nose).h-.078,ry=bike?.51:shell.at(shell.back).h-.156
-  const fx=bike?.173:shell.at(shell.nose).u*.836,rx=bike?.133:shell.at(shell.back).u*.79
+  const fy=bike?.784:shell.prototype?.281:shell.at(shell.nose).h-.078
+  const ry=bike?.51:shell.prototype?kind==='gt1'?.511:.316:shell.at(shell.back).h-.156
+  const fx=bike?.173:shell.prototype?.751:shell.at(shell.nose).u*.836
+  const rx=bike?.133:shell.prototype?kind==='gt1'?.692:.067:shell.at(shell.back).u*.79
   const pose=new T.Object3D()
   let lamps,count=0
   function emit(x,y,z,w,h,d,color,t=0){
@@ -323,8 +354,8 @@ function coachDamage(model,doors,kind){
 
 export function makeCar(kind, variant=0) {
   const model = warmCar(kind)
-  if(craftStats[kind]){
-    const group=makeCraft(kind,variant,model)
+  if(craftStats[kind]||newRoad[kind]){
+    const group=newRoad[kind]?makeUtility(kind,variant,model):makeCraft(kind,variant,model)
     if(model.closedGlass){
       const glass=new T.Mesh(model.closedGlass,glassMaterial)
       glass.name='glass'
@@ -333,8 +364,8 @@ export function makeCar(kind, variant=0) {
       const fragments=shards(group,model)
       const {update,dispose}=group.userData
       group.userData.shatter=fragments.shatter
-      group.userData.update=(v,time,dt,distance)=>{
-        update(v,time,dt,distance)
+      group.userData.update=(v,time,dt,distance,seat,serverTime)=>{
+        update(v,time,dt,distance,seat,serverTime)
         windows.update(v.broken||0,false)
         fragments.update(time)
       }
@@ -347,8 +378,8 @@ export function makeCar(kind, variant=0) {
   const home=parked[variant]
   const showcase=!variant||(home?.kind===kind&&kind!=='bike'&&
     (parked.findIndex(p=>p.kind===kind)===variant||home.x>0&&home.x<41&&abs(home.z)<6))
-  const tint = showcase?signature[kind]:paint[Math.abs(variant|0)%paint.length]
-  let metal = finish(kind==='patrol'?0x24429d:kind==='taxi'?0xffc214:tint)
+  const tint = showcase||vehicleStats[kind].performance||bike||kind==='suv'?signature[kind]:paint[Math.abs(variant|0)%paint.length]
+  let metal = finish(kind==='patrol'?0x152d5c:kind==='taxi'?0xffc214:tint)
   const body = new T.Mesh(model.closedFrame,metal)
   const wheels = new T.InstancedMesh(wheel(model.rim),finish(0xffffff),model.axles.length)
   const mist = new T.Mesh(puff,fumes)
@@ -359,7 +390,7 @@ export function makeCar(kind, variant=0) {
   wash.position.set(0,.018,vehicleStats[kind].d/2+1.85)
   wash.scale.set(bike ? 2.1 : 3.7,4.25,1)
   const bar = new T.Mesh(box,flash)
-  bar.scale.set(.48,.144,.345)
+  bar.scale.set(.476,.081,.337)
   const place = new T.Object3D()
   body.name='coachwork';wheels.name='wheels'
   group.add(body,wheels,mist,wash,bar)
@@ -382,7 +413,7 @@ export function makeCar(kind, variant=0) {
     metal=finish(coat)
     for(const {hinge} of doors)hinge.children[0].material=metal
     wheels.geometry=wheel([model.rim,'mesh','turbine','rally'][Math.floor(code/6)%4])
-    if(code>=24&&!wing){
+    if(code>=24&&!wing&&!model.prototype){
       const {w,d}=vehicleStats[kind],z=-d*.424,y=kind==='rally'?1.24:1.08
       const spoiler=parts()
       spoiler.add(trim,0,y,z,w*.86,.045,.25,-.1)
@@ -396,14 +427,16 @@ export function makeCar(kind, variant=0) {
     }
     if(wing){wing.visible=code>=24;wing.material=metal}
   }
-  const shell=glass&&carShell(kind)
+  const shell=model.prototype?model:glass&&carShell(kind)
+  const cockpit=bike?null:instruments(group,kind,model,shell)
   const signals=accessories(group,kind,shell)
   const deformation=coachDamage(model,doors,kind)
   const windows=glass&&updateGlass(model,shell.panes,glass,doors)
   const fragments=glass&&shards(group,shell)
   if(fragments)group.userData.shatter=fragments.shatter
   const inverse=new T.Quaternion(),grade=new T.Quaternion(),orientation=new T.Euler(0,0,0,'YXZ')
-  let heading, spin=0,rearSpin=0,steering=0,lastPitch,lastLean,lastSpring=0,lastPressure=0,lastLight
+  let heading, steering=0,lastPitch,lastLean,lastSpring=0,lastPressure=0,lastLight
+  const spin=new Float64Array(model.axles.length)
   group.userData.update = (v,time,dt,distance,enterSeat=-1,serverTime=time) => {
     dress(v.style||0)
     const speed = v.speed || 0
@@ -414,9 +447,6 @@ export function makeCar(kind, variant=0) {
     group.rotation.z=lean
     const turn = (v.yaw||0) - (heading??v.yaw??0)
     heading = v.yaw
-    const rotation=speed*dt/model.axles[0][1]
-    spin=(spin+rotation)%(PI*2)
-    rearSpin=(rearSpin+rotation*(1-(v.slip||0)*(v.braking||0)))%(PI*2)
     const shape=deformation.update(v.damage,v.lightsBroken)
     const turnRate=v.mod||shape!==model?vehiclePerformance(v.kind?v:{...v,kind}).turn:vehicleStats[kind].turn
     const target=Number.isFinite(v.steer)?steeringAngle(kind,v.steer,speed,turnRate):
@@ -452,7 +482,8 @@ export function makeCar(kind, variant=0) {
           curbHeight(v.x+Math.cos(heading)*x+Math.sin(heading)*z,v.z-Math.sin(heading)*x+Math.cos(heading)*z):0
         place.position.set(x,radius+lift-spring,z)
         place.scale.set(w*(1+.58*(1-radius/y)),radius,radius)
-        place.rotation.set((x<0?-1:1)*(z>0?spin:rearSpin),(x<0?PI:0)+(z>0?steering:0),0,'YXZ')
+        spin[i]=(spin[i]+speed*dt/radius*(z>0?1:1-(v.slip||0)*(v.braking||0)))%(PI*2)
+        place.rotation.set((x<0?-1:1)*spin[i],(x<0?PI:0)+(z>0?steering:0),0,'YXZ')
         if(suspended){
           const p=place.position.applyQuaternion(grade)
           if(bike)p.y+=w*.4*abs(Math.sin(lean-slopeLean))
@@ -497,11 +528,12 @@ export function makeCar(kind, variant=0) {
       windows.update(v.broken||0,open)
       fragments.update(time)
     }
-    if (bike) body.geometry = shape.closedFrame
+    if (!glass) body.geometry = shape.closedFrame
+    cockpit?.update(v,serverTime,dt,distance,body.material)
     signals.update(v,serverTime,distance)
     wash.visible = ratio > 0 && !v.roll && !!light && mask!==3 && !!v.seats?.[0] && distance < 42
     bar.visible = ratio > 0 && kind === 'patrol' && !!v.siren
-    if (bar.visible) bar.position.set(Math.sin(time*21)>0 ? .36 : -.36,2,-.108)
+    if (bar.visible) bar.position.set(Math.sin(time*21)>0 ? .36 : -.36,vehicleStats[kind].roof+.122,-.108)
     const engine=v.damage?.front||0
     mist.visible = !v.sinking && (ratio < .36 || engine>.43) && distance < 52
     if (mist.visible) {
@@ -510,7 +542,7 @@ export function makeCar(kind, variant=0) {
       mist.scale.setScalar((1+t)*(bike ? .49 : 1)*(.61+.7*engine))
     }
   }
-  group.userData.dispose = () => {signals.dispose();wing?.geometry.dispose();deformation.dispose();wheels.dispose();windows?.dispose();fragments?.dispose()}
+  group.userData.dispose = () => {cockpit?.dispose();signals.dispose();wing?.geometry.dispose();deformation.dispose();wheels.dispose();windows?.dispose();fragments?.dispose()}
   group.userData.update({speed:0,hp:vehicleStats[kind].hp},0,0,0)
   return group
 }

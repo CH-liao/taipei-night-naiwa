@@ -8,6 +8,7 @@ import { frontages } from './frontages.js'
 import { streetlights } from './streetlights.js'
 import { showroom, showroomLabels } from './showroom.js'
 import { buildAirfield, cityEdges } from './airfield.js'
+import { diveLighting } from './fleet-craft-depths.js'
 import { nightSky, streetShade, streetLighting, wetNoise, rainReflections, riverside } from './atmosphere.js'
 
 const { PI, sin, cos } = Math
@@ -1342,6 +1343,7 @@ export function buildCity(scene, renderer) {
   }
   const water=riverside(bank,waterNoise,random)
   scene.add(water)
+  const belowSurface=diveLighting(scene,sky,water,waterNoise)
   
   const signsGeo = new T.BufferGeometry()
   signsGeo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
@@ -1394,6 +1396,7 @@ export function buildCity(scene, renderer) {
     sky.position.copy(camera.position)
     water.material.uniforms.clock.value=time
     updateWeather(time,camera,cityTime(seconds))
+    belowSurface(camera,state)
     splash(time,camera.position,state,weather.rain.value,sheltered)
     lettering.material.color.setScalar(1.05-.32*weather.ambient.value+.04*weather.rain.value)
     camera.updateMatrixWorld()

@@ -1,4 +1,5 @@
-import {vehicleStats,vehicleContact,craftStats} from './rules.js'
+import {roadHeight} from './powertrain.js'
+import {roadSpecs as vehicleStats,vehicleContact,craftSpecs as craftStats} from './rules.js'
 import {drive,velocity,carsTouch,blockedByWall,resetDrive,impact} from './driving.js'
 import {nearbyPoles,ground} from './map.js'
 import {submerged} from './world-regions.js'
@@ -8,8 +9,8 @@ import {stepSeconds} from './sync.js'
 
 const {abs,min,max,hypot,ceil,sin,cos,atan2,exp}=Math
 const wrap=x=>atan2(sin(x),cos(x))
-const dynamics=['speed','lateral','spin','steer','accel','slip','braking','spring','bankRoad','pitchRoad','power']
-const flight=['speed','lateral','spin','steer','pitch','bank','rpm','vy','gear']
+const dynamics=['speed','lateral','spin','steer','accel','slip','braking','spring','bankRoad','pitchRoad','power','tyreHeat','deploy','hitch','float']
+const flight=['speed','lateral','spin','steer','pitch','bank','rpm','vy','gear','energy','deploy']
 const fields=v=>craftStats[v.kind]?flight:dynamics
 const ignoreImpact=()=>{}
 const parked={brake:true}
@@ -40,7 +41,7 @@ function poleAt(v,poles){
 }
 
 function contact(v,bodies,poles,prev){
-  if(submerged(v.x,v.z,v.y))return {stop:true}
+  if(v.kind!=='amphibian'&&submerged(v.x,v.z,v.y))return {stop:true}
   const wall=blockedByWall(v,vehicleStats[v.kind],prev,motorBounds)
   if(wall)return wall
   for(const other of bodies){
@@ -84,7 +85,7 @@ function advance(v,input,seconds,bodies,poles){
       const safe=i?{x:v.x,y:v.y,z:v.z}:old
       v.x+=vel.x*dt/steps
       v.z+=vel.z*dt/steps
-      v.y=ground(v.x,v.z,safe.y)
+      v.y=roadHeight(v,safe.y)
       const hit=contact(v,bodies,poles,safe)
       if(hit){
         if(!separate(v,hit,bodies,poles))Object.assign(v,safe)
@@ -119,7 +120,7 @@ function reconcile(v,goal,dt,bodies,poles){
       next.y=c+y*f
       if(craftBlocked(next,bodies)||v.kind!=='boat'&&next.y<7&&poleAt(next,poles))break
     }else{
-      next.y=ground(next.x,next.z,v.y)
+      next.y=roadHeight(next,v.y)
       const hit=contact(next,bodies,poles,v)
       if(hit&&(!separate(next,hit,bodies,poles)||hypot(next.x-a,next.z-b)>.003+sweep*f))break
     }
@@ -167,7 +168,7 @@ export function driverPrediction(){
     const floor=elapsed>0&&elapsed<300?min(now,arrival.at+elapsed*1.001):now
     arrival={tick,at:floor}
     // Controls and health always belong to the latest snapshot.
-    for(const key of ['hp','park','ignition','mod','damage','pressure','punctures','assist'])car[key]=v[key]
+    for(const key of ['hp','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired'])car[key]=v[key]
     while(inputs.length>1&&inputs[1].input.seq<=p.ack)inputs.shift()
     goal=copy(v)
     const ack=inputs[0]

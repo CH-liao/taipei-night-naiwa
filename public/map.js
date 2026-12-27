@@ -4,7 +4,7 @@ import {vendors} from './urban.js'
 export const roads = [-96, -48, 0, 48, 96]
 export const bounds = worldBounds
 export const airBounds = {minX:-2000,maxX:2000,minZ:-2000,maxZ:2000,maxY:500}
-export const water = [{x:-155.75,z:0,w:96.5,d:2000,y:-.52,depth:4}]
+export const water = [{x:-155.75,z:0,w:96.5,d:2000,y:-.52,depth:14}]
 export const marinas=['北門渡口','大稻埕碼頭','南岸水門','燈港渡口'].map((name,i)=>({
   x:-105.1,z:[-246,-7,188,265][i],name
 }))

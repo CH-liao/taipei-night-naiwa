@@ -24,7 +24,7 @@ export function frogPose(s) {
   const age = max(0, s.age ?? 1), t = age + (Number(s.variant) || 0) * 1.73
   const chair = a === 'chair'
   const seated = chair || s.vehicle != null || a === 'drive' || a === 'ride'
-  const bike = s.kind === 'bike' || (!s.kind && a === 'ride')
+  const bike = s.kind === 'bike' || ['superbike','naked','dirtbike','cruiser','motogp','jetski','maglev','hoverbike'].includes(s.kind) || (!s.kind && a === 'ride')
   const steer = seated && !chair ? max(-1, min(1, s.steer || 0)) : 0
   const passenger = s.seat > 0 || (s.seat !== 0 && s.role === 'passenger')
   const brake = seated && !chair ? clamp(s.braking || 0) : 0
