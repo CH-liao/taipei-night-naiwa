@@ -444,9 +444,7 @@ export function hud(me,state,room){
   update('clock',time.label+'　'+time.weather+keyHint(options.keys,'　J 委託　P 地圖　M 召喚'))
   navigate(room,me,state)
   const spec=me.job&&contracts[me.job.kind],step=spec?.steps[me.job.index]
-  const arrow=$('arrow'),nav=room.nav
-  arrow.hidden=!nav||!!nav.unreachable
-  if(nav)arrow.style.transform='rotate('+(me.yaw-Math.atan2(nav.next.x-me.x,nav.next.z-me.z)+Math.PI)+'rad)'
+  const nav=room.nav
   const job=spec?spec.name+' '+me.job.index+'/'+spec.steps.length+' · '+Math.max(0,Math.ceil((me.job.until-room.now)/1000))+' 秒':''
   const target=nav?(nav.pin.name||'設點')+'　'+(nav.unreachable?'未找到通行路線':nav.distance+' m'):''
   update('journey',[job,target,!room.pin&&spec?(step?modes[step.mode]:'等待隊友'):''].filter(Boolean).join('　'))

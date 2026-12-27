@@ -8,7 +8,7 @@ import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {unpack} from './sync.js'
 import {trackDrops,missingHint} from './recovery.js'
 import {weaponWheel,throwableSlot} from './wheel.js'
-import {guideDelivery,finishDelivery} from './navigation.js'
+import {guideDelivery,finishDelivery,routeBearing} from './navigation.js'
 import {craftPicker} from './summon-ui.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
@@ -644,11 +644,15 @@ function predict(dt,t){
   environment(me,room.tick/30)
   ambience(view.predictedCar??v,t/1000,held('Space'),siren)
 }
+const routeArrow=$('arrow')
 let last=performance.now()
 function frame(ms){
   view.frameMs=Math.max(0,ms-last)
   const dt=min(.085,view.frameMs/1000);last=ms
   if(me)predict(dt,ms)
+  const routeAngle=me?routeBearing(room.nav,view,me.vehicle):null
+  if(routeArrow.hidden!==(routeAngle===null))routeArrow.hidden=routeAngle===null
+  if(routeAngle!==null)routeArrow.style.transform='rotate('+routeAngle+'rad)'
   if(me&&ms<view.bearingUntil)$('direction').style.transform='rotate('+hitBearing(view.yaw,view.impact,me.vehicle&&view.rear)+'rad)'
   scene.render(ms/1000,dt,state,me,view)
   view.turnSource=0
