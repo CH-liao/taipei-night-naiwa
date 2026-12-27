@@ -1,3 +1,4 @@
+import {onBridge} from './public/world-regions.js'
 import {bounds,water,marinas,ground,nearbyWalls,walls} from './public/map.js'
 import {craftStats,vehicleStats,seatPose,vehicleContact,bodyRadius,traceWall} from './public/rules.js'
 import {land,supportHeight} from './public/locomotion.js'
@@ -17,8 +18,8 @@ const river=(x,z)=>x>=left&&x<=right&&z>=top&&z<=bottom
 const inland=(x,z)=>x>=bounds.minX+.4&&x<=bounds.maxX-.4&&z>=bounds.minZ+.4&&z<=bounds.maxZ-.4
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 const seat=(world,p)=>world.craft.find(v=>v.id===p.vehicle&&v.seats[p.seat]===p.id)
-function closestPier(z){
-  return marinas.reduce((best,m)=>abs(z-m.z)<abs(z-best.z)?m:best)
+function closestPier(v){
+  return marinas.reduce((best,m)=>distance(v,m)<distance(v,best)?m:best)
 }
 
 // The vacated seat never passes through a second board/exit interaction.
@@ -51,7 +52,7 @@ function clearDescent(world,v,pad,top){
   // A craft already under a bridge can descend there; one over a roof or
   // standing light needs to clear the obstacle before beginning its flare.
   const stat=craftStats[v.kind]
-  if(!inland(pad.x,pad.z)||blockedByWall(pad,{...stat,height:stat.height+max(0,top-pad.y)},null,bounds)||
+  if(!inland(pad.x,pad.z)||river(pad.x,pad.z)||blockedByWall(pad,{...stat,height:stat.height+max(0,top-pad.y)},null,bounds)||
      world.poleContact(pad,true))return false
   for(const group of [world.vehicles,world.craft])for(const body of group){
     if(body!==v&&carsTouch(pad,body))return false
@@ -63,12 +64,12 @@ function recoveryRoute(world,v){
   if(v.kind==='boat'){
     // Approach parallel to the bank. A boat heading straight into a quay
     // cannot bring its centre close enough to the boarding strip.
-    const end=closestPier(v.z)
+    const end=closestPier(v)
     const ahead=v.z<end.z?1:-1
     // On the upstream leg pass the eastern bridge pier out in the river.
     // Leave room beyond its southern face to straighten before docking.
     const bridge=end.z===-7&&v.z< -15
-    return {x:-109.62,z:end.z,gate:end.z-ahead*(bridge?6:8),bridge,clearPier:nearPier(v),
+    return {x:end.west?left+2.12:right-2.12,gateX:end.west?left+3.96:right-3.96,z:end.z,gate:end.z-ahead*(bridge?6:8),bridge,clearPier:nearPier(v),
       phase:bridge?'bridge':'approach'}
   }
   const pad={...v,y:ground(v.x,v.z,v.y)}
@@ -103,11 +104,22 @@ export function recoveryInput(world,v,driver){
       if(hypot(v.x+118,v.z+15)>.97)return steer(v,-118,-15,6.8)
       plan.phase='approach'
     }
-    if(plan.phase==='approach'&&hypot(v.x+111.46,v.z-plan.gate)<.91)plan.phase='dock'
-    if(plan.phase==='approach')return steer(v,-111.46,plan.gate,plan.bridge?3.2:6.8)
+    if(plan.phase==='approach'&&hypot(v.x-plan.gateX,v.z-plan.gate)<.91)plan.phase='dock'
+    if(plan.phase==='approach')return steer(v,plan.gateX,plan.gate,plan.bridge?3.2:6.8)
     return steer(v,plan.x,plan.z,2.35)
   }
-  if(plan.phase==='climb'&&v.y>76)plan.phase='cruise'
+  if(plan.phase==='climb'){
+    // Choose a safe transit height for the swept rotor corridor.
+    if(plan.cruiseY==null){
+      plan.cruiseY=76
+      for(const b of walls){
+        if(b.x+b.w/2<min(v.x,plan.x)-5||b.x-b.w/2>max(v.x,plan.x)+5||
+           b.z+b.d/2<min(v.z,plan.z)-5||b.z-b.d/2>max(v.z,plan.z)+5)continue
+        plan.cruiseY=max(plan.cruiseY,b.base+b.h+6)
+      }
+    }
+    if(v.y>plan.cruiseY)plan.phase='cruise'
+  }
   if(plan.phase==='cruise'&&distance(v,plan)<1.3&&abs(v.speed)<1){
     const pad={...v,y:plan.y}
     if(clearDescent(world,v,pad,v.y))plan.phase='descend'
@@ -153,7 +165,7 @@ export function emergencyExit(world,p,v){
     for(const back of [0,-1,1,-2,2]){
       const off=sign*(stat.w/2+1.22)
       const x=v.x+cos(v.yaw)*off+sin(v.yaw)*back,z=v.z-sin(v.yaw)*off+cos(v.yaw)*back
-      const wet=river(x,z),height=wet?channel.y:supportHeight({x,z,y:v.y},v.y)
+      const wet=river(x,z)&&!(onBridge(x,z)&&v.y>=5.8),height=wet?channel.y:supportHeight({x,z,y:v.y},v.y)
       if(boat&&!wet)continue
       const swimming=wet&&v.y-height<2.4
       const parachute=!swimming&&v.y-height>1.1
@@ -192,7 +204,7 @@ export function craftExit(world,p,urgent=false){
 function safeQuay(world,p,all){
   const sorted=[...marinas].sort((a,b)=>distance(a,p)-distance(b,p))
   for(const pier of sorted){
-    if(!all&&abs(p.z-pier.z)>3.6)continue
+    if(!all&&(abs(p.z-pier.z)>3.6||abs(p.x-pier.x)>5))continue
     for(const dz of [0,-1,1,-2,2,-3,3]){
       const s={x:pier.x,z:pier.z+dz,y:0}
       if(world.safeAt(p,s))return s
@@ -257,7 +269,7 @@ export function specialMovement(world,p,dt){
   }
   const before={x:p.x,y:p.y,z:p.z}
   if(swim){
-    if(i.x>0&&p.x>right-1.7){
+    if(i.x>0&&p.x>right-1.7||i.x<0&&p.x<left+1.7){
       const pier=safeQuay(world,p,false)
       if(pier){arrive(p,pier);return true}
     }
@@ -271,7 +283,7 @@ export function specialMovement(world,p,dt){
   }
   p.speed=distance(before,p)/dt
   if(!swim){
-    const wet=river(p.x,p.z)
+    const wet=river(p.x,p.z)&&!(onBridge(p.x,p.z)&&before.y>=5.8)
     const floor=wet?channel.y:inland(p.x,p.z)?supportHeight(p,before.y):0
     p.vy=max(-4.3,p.vy-dt*7)
     p.y+=p.vy*dt

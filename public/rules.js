@@ -1,3 +1,6 @@
+import { ammoTarget } from './supply-access.js'
+import {buildWallTree} from './wall-tree.js'
+import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ} from './world-regions.js'
 import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
 import {postContact,traceShaft} from './obstacles.js'
 import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
@@ -192,6 +195,7 @@ export function entrySeat(p,v,players,mode){
   if(!v.seats)return 0
   const driver=players?.has(v.seats[0])
   const seat=mode==='passenger'||driver&&mode!=='steal'?1:0
+  if(v.summoned && seat && !driver && v.owner!==p.id)return -1
   if(!seat&&v.owner&&v.owner!==p.id||seat>=v.seats.length)return -1
   const occupant=v.seats[seat]
   if(occupant&&(craftStats[v.kind]||seat&&players?.has(occupant)))return -1
@@ -220,7 +224,7 @@ export function nearestPickup(p,items){
   if(!p.hp||p.vehicle)return
   let best,range=2
   for(const item of items.values()){
-    if(item.bound&&item.bound!==p.id)continue
+    if(item.site||item.bound&&item.bound!==p.id)continue
     const d=Math.hypot(p.x-item.x,p.z-item.z)
     if(d>range||Math.abs(p.y-item.y)>=1.9)continue
     if(item.supply?!canSupply(p,item.supply):isThrowable(item.weapon)?!throwOffer(p,item.weapon).count:p.inventory[item.weapon])continue
@@ -250,18 +254,19 @@ export function dropSurface(x,z,height){
 // aisle. Distance to a clerk alone would also permit buying through glass.
 export function atShelf(p,shop){
   const x=Math.abs(p.x-shop.x),z=p.z-shop.z
-  return shop.type!=='garage'&&!p.vehicle&&p.hp>0&&p.y<.45&&x>=2.28&&x<=3.64&&z>=-4.5&&z<=1.49
+  return shop.type!=='garage'&&!p.vehicle&&p.hp>0&&Math.abs(p.y-(shop.y??0))<.45&&x>=2.28&&x<=3.64&&z>=-4.5&&z<=1.49
 }
 export function useTarget(p,state){
   const item=nearestPickup(p,state.items)
   let shop,range=3.3
   for(const s of state.shops.values()){
     const d=Math.hypot(p.x-s.x,p.z-s.z)
-    if(d<=range||atShelf(p,s)){shop=s;range=d}
+    if(Math.abs(p.y-(s.y??0))<1.9&&(d<=range||atShelf(p,s))){shop=s;range=d}
   }
   const clerk=shop&&state.npcs.get(shop.clerk)
   const open=!!(p.hp&&!p.vehicle&&clerk?.hp&&!shop.paused&&!shop.robber&&reachable(p,clerk,1.1,1.1))
-  return {item,shop,open,shelf:!!shop&&atShelf(p,shop)}
+  const ammo=!item&&!open?ammoTarget(p,state):undefined
+  return {item:item??ammo,shop,open,shelf:!!shop&&atShelf(p,shop)}
 }
 
 const level={pitch:0,lean:0,slopePitch:0,slopeLean:0}
@@ -278,6 +283,13 @@ export function vehiclePose(v){
     const slope=(bridgeHeight(v.z+span)-bridgeHeight(v.z-span))/(2*span)
     pitch=-atan(slope*cos(v.yaw))
     lean=-atan(slope*sin(v.yaw)*cos(pitch))
+  }else if((v.x< -106||v.x>302||v.z< -302||v.z>310)&&abs(v.y-ground(v.x,v.z,v.y))<.23){
+    const dx=ground(v.x+.5,v.z,v.y)-ground(v.x-.5,v.z,v.y)
+    const dz=ground(v.x,v.z+.5,v.y)-ground(v.x,v.z-.5,v.y)
+    if(abs(dx)<.42&&abs(dz)<.42){
+      pitch=-atan(dx*sin(v.yaw)+dz*cos(v.yaw))
+      lean=atan((dx*cos(v.yaw)-dz*sin(v.yaw))*cos(pitch))
+    }
   }
   const corner=(v.spin||0)*(v.speed||0)
   if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad)return level
@@ -322,9 +334,10 @@ export function moveBody(a,dx,dz,r,h=1.75,changes){
   const y=a.y??0
   function open(x,z){
     if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r) return false
+    if(!a.swimming&&!a.parachute&&submerged(x,z,y))return false
     if(postContact(x,z,y,h,r,changes))return false
     for(const b of nearbyWalls(x,z,r)){
-      if(y>=b.base+b.h-.01||y+h<=b.base) continue
+      if(y>=b.base+b.h-.01||y+h<=b.base||b.style==='deck'&&y>b.base||b.style==='step'&&y>=b.base+b.h-.28) continue
       const u=Math.max(0,Math.abs(b.x-x)-b.w/2),v=Math.max(0,Math.abs(b.z-z)-b.d/2)
       if(u*u+v*v<r*r) return false
     }
@@ -392,26 +405,39 @@ export function rayBox(o,d,b,pad=0){
   }
   return slab(b.x-o.x,d.x,b.w/2)&&slab(b.z-o.z,d.z,b.d/2)&&slab((b.base??0)+b.h/2-o.y,d.y,b.h/2)?t0:Infinity
 }
+const tree=buildWallTree(walls.slice())
 export function traceWall(o,d,pad=0,contact){
-  let t=Infinity
-  const dx=Math.abs(d.x),dz=Math.abs(d.z)
-  for(const b of walls){
-    // Project onto the horizontal normal to the ray. Also valid for non-unit pickup rays.
-    const x=b.x-o.x,z=b.z-o.z,w=b.w/2+pad,l=b.d/2+pad
-    if(Math.abs(x*d.z-z*d.x)>w*dz+l*dx+1e-8)continue
-    if(x*d.x<0&&Math.abs(x)>w||z*d.z<0&&Math.abs(z)>l)continue
-    const hit=rayBox(o,d,b,pad)
-    if(hit<t){
-      t=hit
-      if(contact)contact.post=b.post
+  let t=traceDeck(o,d,pad)
+  if(contact)contact.post=undefined
+  function visit(node){
+    if(rayBox(o,d,node,pad+1e-7)>=t)return
+    if(!node.leaf){visit(node.a);visit(node.b);return}
+    for(const b of node.leaf){
+      const hit=rayBox(o,d,b,pad)
+      if(hit<t){
+        t=hit
+        if(contact)contact.post=b.post
+      }
     }
   }
-  const deck=traceDeck(o,d,pad)
-  if(contact&&deck<t)contact.post=undefined
-  return Math.min(t,deck)
+  visit(tree)
+  return t
 }
 export function traceDeck(o,d,pad=0){
   let t=Infinity
+  // Shear the new approaches as well as the original viaduct.
+  for(const side of [-1,1]){
+    const x=-168+side*132,z=724.5*side
+    const u=side*6/72,v=side*8/87
+    if(Math.abs(o.z-z)<44+pad||d.z*(z-o.z)>0){
+      t=Math.min(t,rayBox({x:o.x,y:o.y+v*(o.z-z),z:o.z},{x:d.x,y:d.y+v*d.z,z:d.z},
+        {x:-448,z,w:20,d:87,base:expressY(z)-.91,h:.91},pad))
+    }
+    if(Math.abs(o.x-x)<36+pad||d.x*(x-o.x)>0)for(const k of riverZ){
+      t=Math.min(t,rayBox({x:o.x,y:o.y+u*(o.x-x),z:o.z},{x:d.x,y:d.y+u*d.x,z:d.z},
+        {x,z:k,w:72,d:18,base:bridgeY(x)-.76,h:.76},pad))
+    }
+  }
   // Shear each approach onto the horizontal plane, keeping the underside open.
   if(Math.abs(o.x-flyoverX)<=5.7+pad||d.x*(flyoverX-o.x)>0){
     if(Math.abs(o.z)<=61+pad||o.z*d.z<0)
@@ -896,7 +922,25 @@ export function combatDistance(me,pos,camera,quality,aim,mount){
 
 // When crossing the shoreline the ray can continue below the pavement
 // plane, but only as far as the water surface or the next bank.
-function terrainHit(o,d){
+function terrainHit(o,d,limit){
+  // Sample only rays whose finite combat segment can reach uneven terrain.
+  const x2=o.x+d.x*limit,z2=o.z+d.z*limit
+  if(Math.max(o.x,x2)>576&&Math.max(o.z,z2)>528 ||
+     Math.min(o.x,x2)<-576&&Math.min(o.z,z2)<-480 ||
+     Math.max(o.x,x2)>86&&Math.min(o.x,x2)<106&&Math.min(o.z,z2)<-390&&Math.max(o.z,z2)>-568 ||
+     Math.max(o.x,x2)>408&&parking.some(p=>Math.max(o.x,x2)>=p.x-24&&Math.min(o.x,x2)<=p.x+24&&Math.max(o.z,z2)>=p.z-24&&Math.min(o.z,z2)<=p.z+36)){
+    const below=t=>{
+      const x=o.x+t*d.x,z=o.z+t*d.z
+      return o.y+t*d.y<=(basement(x,z)??terrain(x,z))
+    }
+    for(let s=0;s<limit;s+=1){
+      let a=s,b=Math.min(s+1,limit)
+      if(!below(b))continue
+      for(let i=0;i<14;i++){const m=(a+b)/2;if(below(m))b=m;else a=m}
+      return b
+    }
+    return Infinity
+  }
   if(d.y>=0)return Infinity
   const floor=Math.max(0,-o.y/d.y)
   const x=o.x+floor*d.x,z=o.z+floor*d.z
@@ -929,13 +973,13 @@ export function parkClearance(car,state){
 
 export function traceScene(source, origin, dir, range, vehicles, actors, craft, changes) {
   const contact={},wall=traceWall(origin,dir,0,contact)
-  let d = Math.min(range, terrainHit(origin,dir), wall), target, part, mounted
+  let d = Math.min(range, terrainHit(origin,dir,Math.min(wall,range,5000)), wall), target, part, mounted
   const post=traceShaft(origin,dir,d,changes)
   if(post)d=post.time
   for (const v of mobileBodies(vehicles,craft)) {
     if (Math.abs(v.x-origin.x)>d+6 || Math.abs(v.z-origin.z)>d+6) continue
     // Both arrays and single-pass Map iterators are used by the HUD and server.
-    if(v.accel||v.spin||v.roll||v.pitch||v.bank||Math.abs(v.x-flyoverX)<5.7)(mounted??=new Map()).set(v.id,v)
+    if(v.accel||v.spin||v.roll||v.pitch||v.bank||Math.abs(v.x-flyoverX)<5.7||Math.abs(v.y)>.1)(mounted??=new Map()).set(v.id,v)
     const t = traceCar(origin, dir, v)
     if (t < d) {
       target = v

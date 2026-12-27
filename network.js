@@ -1,3 +1,4 @@
+import {releaseSummon} from './summon-system.js'
 import { WebSocketServer, WebSocket } from 'ws'
 import { randomBytes,randomInt } from 'node:crypto'
 import { World } from './sim.js'
@@ -155,7 +156,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
     }
     const saved=room.world.disconnect(member.id)
     // Reserve the room slot for 15s, with no actor or vehicle seat left in play.
-    if(quit)room.members.delete(member.token)
+    if(quit){room.members.delete(member.token);releaseSummon(room.world,member.id)}
     else Object.assign(member,{saved,expires:Date.now()+15000})
     if(room.host===member.id)room.host=Array.from(room.members.values()).find(m=>m.ws)?.id
     room.world.notice(null,member.name+(quit?' 離開城市':' 連線中斷'))
@@ -308,7 +309,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
     if(recoverAt&&now>=recoverAt)updateRate(now)
     for(const r of rooms.values()){
       for(const [key,m] of r.members){
-        if(!m.ws&&now>=m.expires)r.members.delete(key)
+        if(!m.ws&&now>=m.expires){r.members.delete(key);releaseSummon(r.world,m.id)}
       }
       if(!r.host){
         if(!r.pending&&now-r.emptySince>20000)rooms.delete(r.code)

@@ -1,12 +1,17 @@
+import {worldBounds,solids,regionAt,riverAt,surface} from './world-regions.js'
 import {vendors} from './urban.js'
 // Metres. Road centres are spaced 48 m apart. Both simulation and scenery use these footprints.
 export const roads = [-96, -48, 0, 48, 96]
-export const bounds = { minX: -106, maxX: 302, minZ: -302, maxZ: 310 }
-export const airBounds = {minX:-470,maxX:526,minZ:-598,maxZ:660,maxY:106}
-export const water = [{x:-155.75,z:13,w:96.5,d:696,y:-.52}]
+export const bounds = worldBounds
+export const airBounds = {minX:-2000,maxX:2000,minZ:-2000,maxZ:2000,maxY:500}
+export const water = [{x:-155.75,z:0,w:96.5,d:2000,y:-.52,depth:4}]
 export const marinas=['北門渡口','大稻埕碼頭','南岸水門','燈港渡口'].map((name,i)=>({
   x:-105.1,z:[-246,-7,188,265][i],name
 }))
+for(const [i,z] of [-940,-740,-600,-384,376,566,744,948].entries()){
+  marinas.push({x:-105.1,z,name:['關渡','北投','站前','北堤','水岸','南港','貨運','南堤'][i]+'碼頭'})
+}
+marinas.push({x:-205.4,z:568,west:true,name:'商港北碼頭'},{x:-205.4,z:746,west:true,name:'商港南碼頭'})
 export const expressRoads=[]
 function road(x1,z1,x2,z2,w=13){expressRoads.push({x1,z1,x2,z2,w})}
 for(const z of [-288,-192,192,288])road(-96,z,288,z,15)
@@ -46,7 +51,8 @@ export const shops = [
 export const garage = { ...shops.at(-1), door:{x:24,z:-62.5}, displays:[] }
 export const deliveries = [16,32].map(x=>({x,z:-59.5,yaw:0}))
 export function district(x, z) {
-  if (x < bounds.minX) return '淡水河航道'
+  if(riverAt(x,z))return '淡水河航道'
+  if(x< -106||x>302||z< -302||z>310)return regionAt(x,z).name
   if (z < -106) return '北門驛區'
   if (z > 162) return '燈港物流區'
   if (x > 106) return z>96?'松菸工藝區':'南港機廠區'
@@ -239,6 +245,7 @@ export const parked = [
 export const flyoverX = -75
 export const bridgeHeight = z => Math.min(5.6, Math.max(0, (89 - Math.abs(z)) * .2))
 export function ground(x, z, oldY = 0) {
+  if(x< -106||x>302||z< -302||z>310)return surface(x,z,oldY)
   const h = bridgeHeight(z)
   // Stay on the lower road when entering the viaduct from below.
   return Math.abs(x - flyoverX) < 5.7 && oldY >= h - .7 ? h : 0
@@ -303,8 +310,9 @@ for(const side of [-1,1]){
   }
 }
 
+walls.push(...solids)
 // Static geometry. Each 12 m cell includes a 3 m margin for any vehicle corner.
-const cellSize = 12, margin = 3, stride = 128
+const cellSize = 12, margin = 7, stride = 1024
 const cell = (x, z) => Math.floor(x / cellSize) + stride * Math.floor(z / cellSize)
 const wallCells = new Map(), empty = []
 for (const b of walls) {
@@ -346,4 +354,4 @@ for (const x of roads) for (const z of roads) {
   }
   if (z < 96) addPole('pole', x - 6.86, z + 14, Math.PI / 2)
 }
-export const nearbyPoles = (x, z, r = 0) => r > margin ? poles : poleCells.get(cell(x, z)) ?? empty
+export const nearbyPoles = (x, z, r = 0) => r > 3 ? poles : poleCells.get(cell(x, z)) ?? empty

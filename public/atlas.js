@@ -1,0 +1,276 @@
+import {bounds,venues,marinas,airport,water,walls,district} from './map.js'
+import {gap,streets} from './contracts.js'
+import {dropTitle,remaining} from './recovery.js'
+import {navigate,finishDelivery,guideLoss,finishLoss,setDestination,nearbyPlayer} from './navigation.js'
+import {visitPoints} from './supply-points.js'
+import {districts,parking} from './world-regions.js'
+import {heliPads} from './summon-sites.js'
+import {craftStats,vehicleStats} from './rules.js'
+import {businessOpen} from './urban.js'
+
+const layerNames={places:'地標',travel:'交通',cars:'汽車',craft:'海空',people:'玩家',goods:'物品',shops:'店家',hp:'醫療',armor:'護甲',helmet:'頭盔',ammo:'彈藥'}
+const byId=id=>document.getElementById(id)
+const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
+const facility={arms:'軍需店',food:'便利店',garage:'夜線車行'}
+export const usableCraft=(a,me)=>a.hp&&(a.owner===me.id||!a.owner&&!a.summoned&&!a.seats?.some(Boolean))
+export const visiblePlayer=nearbyPlayer
+export function mapLocation(view,u,v){
+  return {x:view.x+(u-.5)*view.size,z:view.z+(v-.5)*view.size}
+}
+export function magnify(view,u,v,ratio){
+  const p=mapLocation(view,u,v)
+  view.size=clamp(view.size*ratio,70,4200)
+  view.x=clamp(p.x-(u-.5)*view.size,-2000,2000)
+  view.z=clamp(p.z-(v-.5)*view.size,-2000,2000)
+}
+export function openAtlas(room,me,state,act,dialog,hint=s=>s){
+  const view=room.atlas??={x:0,z:0,size:2120}
+  const layers=room.layers??={hp:false,armor:false,ammo:false,helmet:false}
+  dialog('台北夜線地圖','<div class="atlas"><canvas width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas><aside><div class="atlasTools"><button id="out" aria-label="縮小">−</button><button id="in" aria-label="放大">＋</button><button id="zoom">全市</button><button id="skyMap">空域</button><button id="centerMap">回到我</button><button id="alt"></button><button id="unpin">清除</button></div>'+
+    '<div id="atlasLayers">'+Object.entries(layerNames).map(([id,name])=>'<button data-layer="'+id+'">'+name+'</button>').join('')+'</div>'+
+    '<div id="recoverList"></div>'+
+    '<div id="pinLabel"></div><button id="sharePin">分享給車隊</button>'+
+    '<p class="atlasKey">▲ 自己　<span>◎ 隊友</span>　● 附近可見玩家<br>粉菱形 性能車　白菱形 私車　金環 掉落物<br>H 停機坪　⚓ 碼頭　藍圈 飛行器與船</p><small>拖曳平移，滾輪縮放，點選目的地導航。綠色為便利店，橘色為軍需店，紫色為車行。</small></aside></div>')
+  const canvas=byId('map'),buttons=byId('atlasLayers').querySelectorAll('button')
+  function refresh(){
+    me=state.players.get(room.id)??me
+    for(const b of buttons)b.setAttribute('aria-pressed',layers[b.dataset.layer]!==false)
+    byId('alt').textContent=room.alt?'最短路':'替代路'
+    navigate(room,me,state)
+    drawMap(canvas,state,me,true,room)
+  }
+  canvas.updateGuide=()=>{
+    me=state.players.get(room.id)??me
+    const {pin,nav,drops=[]}=room
+    const unpin=byId('unpin'),share=byId('sharePin'),title=byId('pinLabel')
+    const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
+    set(unpin,pin?.delivery?'結束交付導航':pin?.loss?'結束拾回導航':'清除設點')
+    share.disabled=!me.team||!pin||!!pin.loss||!!pin.delivery||Math.abs(pin.x)>1000||Math.abs(pin.z)>1000
+    set(title,nav?nav.pin.name+'　'+(nav.unreachable?'未找到可通行路線':nav.distance+' m'):hint('點選目的地　·　J 查看委託'))
+    const list=byId('recoverList'),signature=drops.map(i=>i.id).join(',')
+    if(list.dataset.items!==signature){
+      list.dataset.items=signature
+      list.replaceChildren()
+      for(const {id} of drops){
+        const b=document.createElement('button')
+        b.onclick=()=>{
+          const item=room.drops.find(i=>i.id===id)
+          if(!item||!remaining(item,room.tick))return
+          guideLoss(room,item,'拾回 '+dropTitle(item))
+          layers.goods=true
+          Object.assign(view,{x:item.x,z:item.z,size:140})
+          refresh()
+        }
+        list.append(b)
+      }
+    }
+    drops.forEach((i,j)=>set(list.children[j],'拾回 '+dropTitle(i)+' · '+remaining(i,room.tick)+' 秒'))
+  }
+  for(const [id,factor] of [['out',1.35],['in',1/1.35]])byId(id).onclick=()=>{magnify(view,.5,.5,factor);refresh()}
+  const uv=e=>{
+    const b=canvas.getBoundingClientRect()
+    return [(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]
+  }
+  let drag
+  canvas.onpointerdown=e=>{
+    if(e.button!==0)return
+    canvas.setPointerCapture?.(e.pointerId)
+    drag={uv:uv(e),x:view.x,z:view.z}
+  }
+  canvas.onpointermove=e=>{
+    if(!drag)return
+    const [u,v]=uv(e),dx=drag.uv[0]-u,dz=drag.uv[1]-v
+    if(Math.hypot(dx,dz)<.006&&!drag.moved)return
+    drag.moved=true
+    view.x=clamp(drag.x+dx*view.size,-2000,2000)
+    view.z=clamp(drag.z+dz*view.size,-2000,2000)
+    drawMap(canvas,state,me,true,room)
+  }
+  canvas.onpointercancel=()=>{drag=null}
+  canvas.onpointerup=e=>{
+    me=state.players.get(room.id)??me
+    if(!drag||drag.moved){drag=null;return}
+    drag=null
+    const point=mapLocation(view,...uv(e))
+    const candidates=[...state.players.values()].filter(p=>p!==me&&p.team&&p.team===me.team&&p.pin)
+      .map(p=>({...p.pin,name:p.name+' 的標記'}))
+    if(layers.goods!==false)candidates.unshift(...(room.drops??[]))
+    if(layers.places!==false)candidates.push(...venues,...districts)
+    if(layers.travel!==false)candidates.push(...marinas,...heliPads,...parking.map(p=>({...p,z:p.z-9,y:-4.2})))
+    if(layers.shops!==false)candidates.push(...state.shops.values())
+    if(layers.craft!==false)candidates.push(...[...state.craft.values()].filter(a=>usableCraft(a,me)))
+    if(layers.cars!==false)candidates.push(...[...state.vehicles.values()].filter(v=>carMarker(v,me,view.size)))
+    if(layers.hp||layers.armor||layers.helmet||layers.ammo)visitPoints(point.x,point.z,view.size*.017,q=>{
+      if(layers[q.field]&&!state.supplyTimers?.has(q.id))candidates.push(q)
+    })
+    const tolerance=view.size*.017
+    const best=candidates.filter(p=>gap(p,point)<tolerance).sort((a,b)=>gap(a,point)-gap(b,point))[0]
+    const p=best??point
+    if(Math.abs(p.x)>1000||Math.abs(p.z)>1000){byId('pinLabel').textContent='請選擇地面或水上目的地';return}
+    if(p.lostBy===me.id)guideLoss(room,p,'拾回 '+dropTitle(p))
+    else setDestination(room,{x:p.x,y:p.y,z:p.z,name:p.name??facility[p.type]??craftStats[p.kind]?.name??vehicleStats[p.kind]?.name??district(p.x,p.z)})
+    refresh()
+  }
+  canvas.onwheel=e=>{e.preventDefault();magnify(view,...uv(e),e.deltaY<0?.77:1/.77);refresh()}
+  for(const b of buttons)b.onclick=()=>{const k=b.dataset.layer;layers[k]=layers[k]===false;refresh()}
+  const focus=(x,z,size)=>()=>{Object.assign(view,{x,z,size});refresh()}
+  byId('zoom').onclick=focus(0,0,2120)
+  byId('skyMap').onclick=focus(0,0,4200)
+  byId('centerMap').onclick=()=>focus(me.x,me.z,254)()
+  byId('alt').onclick=()=>{room.alt=!room.alt;refresh()}
+  byId('unpin').onclick=()=>{
+    if(room.pin?.delivery)finishDelivery(room)
+    else if(room.pin?.loss)finishLoss(room)
+    else {setDestination(room,null);act('pin',null)}
+    refresh()
+  }
+  byId('sharePin').onclick=()=>{act('pin',room.pin);byId('panel').close()}
+  refresh()
+}
+
+// Keep exact vector footprints at every zoom. The small moving minimap
+// visits only the intersecting 128 m squares. The full atlas reuses its
+// stationary, native-resolution background until the camera moves.
+const colors=['#4a5c71','#738593','#344358','#988064']
+const all=colors.map(()=>new Path2D()),tiles=new Map()
+function footprint(layer,x,z,w,d){
+  all[layer].rect(x,z,w,d)
+  for(let i=Math.floor(x/128);i<=Math.floor((x+w)/128);i++){
+    for(let j=Math.floor(z/128);j<=Math.floor((z+d)/128);j++){
+      const id=i*64+j
+      if(!tiles.has(id))tiles.set(id,colors.map(()=>new Path2D()))
+      tiles.get(id)[layer].rect(x,z,w,d)
+    }
+  }
+}
+for(const b of walls)if(b.h>=1.6&&b.style!=='acoustic')footprint(2,b.x-b.w/2,b.z-b.d/2,b.w,b.d)
+for(const r of streets){
+  const layer=r.type==='bridge'||r.type==='express'?3:r.type==='runway'?1:0
+  footprint(layer,r.x1-r.w/2,r.z1-r.w/2,r.x2-r.x1+r.w,r.z2-r.z1+r.w)
+}
+const strip=airport.runway
+footprint(1,strip.x-strip.w/2,strip.z-strip.d/2,strip.w,strip.d)
+function place(c,x,z,w,h,scale){
+  c.save();c.translate(w/2,h/2);c.scale(scale,scale);c.translate(-x,-z)
+}
+function backdrop(c,x,z,w,h,scale){
+  c.fillStyle='#0a1626';c.fillRect(0,0,w,h)
+  place(c,x,z,w,h,scale)
+  c.fillStyle='#19293a';c.fillRect(bounds.minX,bounds.minZ,2000,2000)
+  c.fillStyle='#26443f';c.fillRect(-1000,-1000,424,520);c.fillRect(576,528,424,472)
+  c.fillStyle='#205686'
+  for(const b of water)c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
+  const rx=w/scale/2,rz=h/scale/2
+  const paths=[]
+  if(rx>=190)paths.push(all)
+  else for(let i=Math.floor((x-rx)/128);i<=Math.floor((x+rx)/128);i++){
+    for(let j=Math.floor((z-rz)/128);j<=Math.floor((z+rz)/128);j++){
+      const part=tiles.get(i*64+j)
+      if(part)paths.push(part)
+    }
+  }
+  for(let i=0;i<colors.length;i++){
+    c.fillStyle=colors[i]
+    for(const part of paths)c.fill(part[i])
+  }
+  c.restore()
+}
+let cached
+function baseMap(c,x,z,w,h,scale,large){
+  if(!large||!c.drawImage)return backdrop(c,x,z,w,h,scale)
+  if(!cached||cached.x!==x||cached.z!==z||cached.scale!==scale||cached.w!==w||cached.h!==h){
+    const image=cached?.image??document.createElement('canvas')
+    if(image.width!==w)image.width=w
+    if(image.height!==h)image.height=h
+    backdrop(image.getContext('2d'),x,z,w,h,scale)
+    cached={image,x,z,scale,w,h}
+  }
+  c.drawImage(cached.image,0,0)
+}
+
+const carMarker=(v,me,size)=>v.hp&&(v.owner===me.id||!v.owner&&vehicleStats[v.kind]?.performance&&!v.seats.some(Boolean)&&!v.roll&&Math.abs(v.speed)<=11&&size<=950)
+export function drawMap(canvas,state,me,large,room){
+  if(large)canvas.updateGuide?.()
+  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height
+  const {x,z,size}=large?room.atlas:{x:me.x,z:me.z,size:w/(me.vehicle?1.85:4.7)}
+  const pixel=size/w,scale=1/pixel,layers=large?room.layers:{}
+  const visible=a=>Math.abs(a.x-x)<size*.56&&Math.abs(a.z-z)<size*.56
+  baseMap(c,x,z,w,h,scale,large)
+  place(c,x,z,w,h,scale)
+  c.textAlign='center'
+  function dot(a,color,r){c.beginPath();c.arc(a.x,a.z,r*pixel,0,2*Math.PI);c.fillStyle=color;c.fill()}
+  function label(p,str,color,px=17,offset=0){
+    c.font='bold '+px*pixel+'px "Microsoft JhengHei",sans-serif'
+    c.lineWidth=4*pixel;c.strokeStyle='#0a1626';c.lineJoin='round'
+    c.strokeText(str,p.x,p.z+offset*pixel);c.fillStyle=color;c.fillText(str,p.x,p.z+offset*pixel)
+  }
+  if(layers.shops!==false)for(const shop of state.shops.values()){
+    c.fillStyle=!businessOpen(shop.id,room.tick/30)?'#747a90':shop.robber?'#ff466a':shop.type==='garage'?'#bb93ff':shop.type==='arms'?'#ff985f':'#4dfedb'
+    const r=Math.max(2.4,4*pixel)
+    c.fillRect(shop.x-r,shop.z-r,r*2,r*2)
+    if(large&&size<530&&visible(shop))label(shop,facility[shop.type],'#feecce',16,-12)
+  }
+  if(large&&layers.travel!==false){
+    for(const m of marinas)if(visible(m))label(m,size<700?'⚓ '+m.name:'⚓','#7fdcff',17)
+    for(const p of heliPads)if(visible(p))label(p,'H','#ffdd93',17)
+    label({x:61,z:120},'H','#ffdd93')
+    for(const p of parking)if(visible(p))label({...p,z:p.z-9},size<570?p.name:'P','#bcdbff',17)
+  }
+  if(layers.craft!==false){
+    for(const v of state.craft.values())if(usableCraft(v,me)&&visible(v)){
+      dot(v,v.owner===me.id?'#ffdf68':'#56d4ec',6);dot(v,'#0a172b',2.5)
+      if(large&&(size<670||v.owner===me.id))label(v,craftStats[v.kind].name,'#a6f2ff',15,-10)
+    }
+  }
+  if(layers.cars!==false){
+    const occupied=new Set()
+    for(const v of state.vehicles.values()){
+      if(!visible(v)||!carMarker(v,me,size))continue
+      const cell=Math.floor(v.x*scale/19)+':'+Math.floor(v.z*scale/19)
+      if(!v.owner&&occupied.has(cell))continue
+      occupied.add(cell)
+      label(v,'◆',v.owner===me.id?'#fff':'#ff71a9',v.owner?19:12,5)
+    }
+  }
+  for(const n of state.npcs.values())if(n.hp&&['cop','swat'].includes(n.role)&&visible(n))dot(n,'#68a6ff',3)
+  if(layers.goods!==false)for(const item of state.items.values())if(!item.site&&visible(item)&&size<640&&(!item.bound||item.bound===me.id))dot(item,'#ffda54',2.7)
+  const cells=new Set()
+  if(!large||['hp','armor','helmet','ammo'].some(k=>layers[k])){
+    visitPoints(x,z,size*.57,q=>{
+      if(!visible(q)||large&&!layers[q.field]||state.supplyTimers?.has(q.id))return
+      const id=Math.floor((q.x-x)*scale/20)*1024+Math.floor((q.z-z)*scale/20)
+      if(cells.has(id))return
+      cells.add(id)
+      if(large&&size<680)label(q,q.icon,q.color,18,6)
+      else dot(q,q.color,large?3.2:3)
+    })
+  }
+  if(room.nav){
+    const {path,pin}=room.nav
+    c.strokeStyle=room.pin?'#62e7ff':'#ffbd52'
+    c.lineWidth=4*pixel;c.lineJoin='round';c.beginPath();c.moveTo(me.x,me.z)
+    for(let i=1;i<path.length;i++)c.lineTo(path[i].x,path[i].z)
+    c.stroke();dot(pin,c.strokeStyle,10);dot(pin,'#182641',4)
+  }
+  if(large&&layers.places!==false){
+    for(const p of districts)if(visible(p))label(p,p.name,'#eff5ed',size>2700?17:22,-12)
+    if(size<1200)for(const v of venues)if(visible(v))label(v,v.name,'#e0e3ee',16)
+    if(size<600)for(const [x,z] of [[-79,68],[-31,-40],[66,-55],[17,17]])label({x,z},district(x,z),'#ced5e7',16)
+  }
+  if(layers.goods!==false)for(const item of room.drops??[])if(visible(item)){
+    dot(item,'#ffbc47',10);dot(item,'#392814',6)
+    if(large&&size<480)label(item,dropTitle(item)+' '+remaining(item,room.tick)+' 秒','#ffd886',17,22)
+  }
+  if(layers.people!==false)for(const p of state.players.values())if(p.id!==me.id){
+    const mate=me.team&&p.team===me.team
+    if(!mate&&!visiblePlayer(me,p,state))continue
+    dot(p,mate?'#41ffcf':'#ffffff',mate?10:7);dot(p,'#182641',mate?7:3);if(mate)dot(p,'#41ffcf',3)
+    if(large&&p.number)label(p,'#'+p.number,'#fff',15,-10)
+    if(mate&&p.pin){dot(p.pin,'#45ffcc',9);dot(p.pin,'#14242e',5)}
+  }
+  if(large&&me.number)label(me,'#'+me.number,'#ffda54',16,-12)
+  c.translate(me.x,me.z);c.rotate(-me.yaw);c.scale(pixel,pixel)
+  c.fillStyle='#ffda54';c.strokeStyle='#231e16';c.lineWidth=2
+  c.beginPath();c.moveTo(0,14);c.lineTo(9,-9);c.lineTo(0,-6);c.lineTo(-9,-9);c.closePath();c.fill();c.stroke();c.restore()
+  c.fillStyle='#fff';c.font='bold 19px sans-serif';c.fillText('N',w-25,27)
+}

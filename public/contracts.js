@@ -1,3 +1,4 @@
+import {regionRoads} from './world-regions.js'
 import {venues,marinas,roads,expressRoads} from './map.js'
 
 const stop=(name,x,z,mode='walk')=>({name,x,z,mode})
@@ -20,7 +21,7 @@ export const modPrices=[0,1250,2850]
 export const bonusJob=seconds=>Math.floor(seconds/180)%contracts.length
 export const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export const modes={walk:'徒步',drive:'駕車',air:'飛行 ≥ 12 m',boat:'快艇'}
-export const streets=[...expressRoads,{x1:0,z1:96,x2:0,z2:162,w:12},
+export const streets=[...expressRoads,...regionRoads,{x1:0,z1:96,x2:0,z2:162,w:12},
   ...roads.flatMap(i=>[{x1:i,z1:-96,x2:i,z2:96,w:12},{x1:-96,z1:i,x2:96,z2:i,w:12}])]
 export function project(p,r){
   return {x:Math.min(r.x2,Math.max(r.x1,p.x)),z:Math.min(r.z2,Math.max(r.z1,p.z))}

@@ -4,7 +4,7 @@ import {World} from '../sim.js'
 import {command,runJobs} from '../missions.js'
 import {accounts} from '../profiles.js'
 import {contracts,nearbyBays} from '../public/contracts.js'
-import {route,mapPoint,mapBox} from '../public/navigation.js'
+import {route,navigate,mapPoint,mapBox} from '../public/navigation.js'
 import {acoustics} from '../public/sfx.js'
 import {vehiclePerformance} from '../public/rules.js'
 
@@ -13,6 +13,35 @@ function setup(){
   const act=(p,k,v)=>command(r,p.id,k,v,1000)
   return {w,a,b,r,act}
 }
+test('crew markers preserve deck height, reject invalid heights and retain old two-field messages',()=>{
+  const {a,act}=setup()
+  act(a,'squad',true)
+  act(a,'pin',{x:24.1,z:-61})
+  assert.deepEqual(a.pin,{x:24,z:-61})
+  for(const y of [Infinity,NaN,-20,501,'-4.2'])act(a,'pin',{x:720,y,z:-249})
+  assert.deepEqual(a.pin,{x:24,z:-61})
+  for(const [x,z,y] of [[720,-249,-4.2],[96,-480,-6],[-448,192,8]]){
+    act(a,'pin',{x,y,z,delivery:42})
+    assert.deepEqual(a.pin,{x,y,z})
+    const room={pin:a.pin,tick:0},state={craft:new Map()}
+    navigate(room,{x,y:0,z},state)
+    assert.ok(!room.nav.unreachable&&room.nav.distance>40)
+    assert.equal(room.nav.path.at(-1).y,y)
+    room.tick=15
+    navigate(room,{x,y,z},state)
+    assert.equal(room.nav.distance,0)
+  }
+  act(a,'pin',null)
+  assert.equal(a.pin,null)
+})
+test('a short hop along the one-way street cannot guide traffic backwards',()=>{
+  const a={x:-704,z:55,y:0},b={...a,z:42}
+  assert.equal(route(b,a).length,2)
+  const path=route(a,b)
+  assert.ok(path.length>3)
+  assert.ok(path[1].z>a.z)
+  assert.equal(path.at(-1).z,b.z)
+})
 test('all five jobs enforce their travel mode, time, checkpoint order and settle once',()=>{
   for(const [i,spec] of contracts.entries()){
     const {w,a,r,act}=setup()

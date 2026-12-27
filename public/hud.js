@@ -1,8 +1,9 @@
 import {bounds,venues,marinas,district,roads,walls,garage,airport,water} from './map.js'
-import {bindings,remap,colors,outfit,handle,keyHint} from './controls.js'
+import {bindings,remap,colors,outfit,handle,keyHint,keyVersion,migrateKeys} from './controls.js'
 import {contracts,bonusJob,modPrices,gap,streets,modes} from './contracts.js'
-import {lossNote,dropTitle,remaining} from './recovery.js'
-import {mapView,mapPoint,navigate,zoomMap,nearbyPlayer} from './navigation.js'
+import {lossNote} from './recovery.js'
+import {navigate,setDestination} from './navigation.js'
+import {openAtlas,drawMap as map} from './atlas.js'
 import {boundaryGuide} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
 import {weapons,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,vehicleStats,craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
@@ -28,6 +29,8 @@ export const options={volume:40,sensitivity:4,horizontal:1,vertical:1,hip:1,ads:
   keys:{},color:-1,outfit:0,cross:'ring',reticle:'#ffffff',numbers:true,contrast:false,ui:1,
   combat:100,motors:100,outdoor:100,voices:100}
 try{Object.assign(options,JSON.parse(localStorage.getItem('tn-options')))}catch{}
+options.keys=migrateKeys(options.keys,options.keyVersion)
+options.keyVersion=keyVersion
 export function save(){
   $('sound').innerHTML=icon(options.mute?'mute':'audio')
   const display=$('hud')
@@ -160,6 +163,7 @@ export function dialog(title,html){
 }
 function guide(back=()=>panel.close()){
   dialog('操作說明',$('guide').innerHTML)
+  for(const row of content.querySelectorAll('dt,dd,p'))row.textContent=keyHint(options.keys,row.textContent)
   $('guideBack').onclick=back
 }
 export function settings(playing,leave,resize,back){
@@ -176,6 +180,7 @@ export function settings(playing,leave,resize,back){
   const keys=$('rebind')
   if(keys?.append){
     function refresh(){
+      $('viewKey').textContent=keyHint(options.keys,'Y')
       for(const b of keys.children)b.textContent=bindings[b.value]+'　'+(options.keys[b.value]||b.value).replace(/^Key/,'')
     }
     for(const action of Object.keys(bindings)){
@@ -356,7 +361,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
       const {kind,index}=me.job,spec=contracts[kind]
       add('h3','',spec.name+'　'+index+' / '+spec.steps.length)
       for(const [i,step] of spec.steps.entries())add('div',i===index?'current':'', (index>i?'✓　':(i+1)+'　')+step.name+' · '+modes[step.mode])
-      button('導航至委託目標','取代手動設點',()=>{room.pin=null})
+      button('導航至委託目標','取代手動設點',()=>setDestination(room,null))
       button('取消委託','放棄這次報酬，可重新接單',()=>act('cancelJob'))
       return
     }
@@ -367,18 +372,18 @@ export function showBoard(room,me,state,act,tab='jobs'){
       const start=shared&&active.kind===i?'跟隊　':''
       const title=start+spec.name+'　＄'+spec.reward+(bonus&&(!shared||start)?'　+25%':'')
       button(title,spec.seconds+' 秒 · '+spec.steps.map(s=>s.name).join(' → '),()=>{
-        room.pin=null;act('job',i)
+        setDestination(room,null);act('job',i)
       },!!shared&&!start)
     })
     add('p','','倒地或逾時即失敗。駕車及航行關卡限駕駛，空中點高度至少 12 公尺。離房後時間照算，換房續跑為單人。')
   }else if(tab==='fleet'){
-    button('導航至夜線車行','前往櫃台選購六款跑車',()=>{room.pin={...garage.door,name:'夜線車行'}})
+    button('導航至夜線車行','前往櫃台選購六款跑車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
     for(const kind of me.garage){
       const level=me.mods?.[kind]??0,cost=modPrices[level+1]
       const car=[...state.vehicles.values()].find(v=>v.owner===me.id&&v.kind===kind)
       add('h3','',vehicleStats[kind].name+'　'+(level?'性能 '+level+' 階':'原廠'))
       if(car){
-        const locate=button('定位私車','',()=>{room.pin={x:car.x,z:car.z,name:vehicleStats[kind].name}})
+        const locate=button('定位私車','',()=>setDestination(room,{x:car.x,y:car.y,z:car.z,name:vehicleStats[kind].name}))
         locate.id='locate'
         locate.refresh=()=>{
           const v=state.vehicles.get(car.id)
@@ -419,182 +424,13 @@ export function showBoard(room,me,state,act,tab='jobs'){
       add('h3','',(p.team?'◆ ':'')+handle(p)+(p.id===room.host?' · 房主':'')+(p===me?' · 你':''))
       if(p.job)add('div','',contracts[p.job.kind].name+'　'+p.job.index+'/'+contracts[p.job.kind].steps.length)
       if(p===me)continue
-      if(me.team&&me.team===p.team)button('導航至隊友','目前位置 · '+Math.round(gap(me,p))+' m',()=>{room.pin={name:p.name,x:p.x,z:p.z}})
+      if(me.team&&me.team===p.team)button('導航至隊友','目前位置 · '+Math.round(gap(me,p))+' m',()=>setDestination(room,{name:p.name,x:p.x,y:p.y,z:p.z}))
       if(room.host===me.id)button('移交房主','對方將能管理房間',()=>act('transfer',p.id))
     }
   }
 }
 export function showMap(room,me,state,act){
-  room.wide??=me.x>106||me.z>160||me.z< -106
-  dialog('台北夜線地圖','<div class="atlas"><canvas width="1000" height="1000" id="map" aria-label="城市地圖，點選導航，滾輪縮放"></canvas>'+
-    '<aside><nav class="boardTabs"><button id="zoom"></button><button id="out" aria-label="縮小">−</button><button id="in" aria-label="放大">＋</button></nav>'+
-    '<div id="pinLabel"></div><div id="recoverList"></div><div class="routeTools"><button id="alt"></button><button id="unpin">清除設點</button><button id="sharePin">分享給車隊</button></div>'+
-    '<div id="layers"></div><p><b>▲ 自己　<span>◎ 隊友</span>　● 附近可見玩家</b><br>綠色便利店　橘色軍需店　紫色車行<br>粉菱形性能車　白菱形私人車<br>藍圈飛行器與船　金環掉落武器</p>'+
-    '<small>點選導航，滾輪以游標縮放。道路只供參考，請留意入口。</small></aside></div>')
-  room.layers??={}
-  for(const [id,label] of Object.entries({cars:'汽車',goods:'補給',shops:'店家',craft:'海空',people:'玩家'})){
-    const b=document.createElement('button')
-    b.textContent=label
-    b.setAttribute('aria-pressed',room.layers[id]!==false)
-    b.onclick=()=>{room.layers[id]=room.layers[id]===false;b.setAttribute('aria-pressed',room.layers[id]);refresh()}
-    $('layers').append(b)
-  }
-  function refresh(){
-    $('zoom').textContent=room.wide?'市中心':'全區'
-    $('alt').textContent=room.alt?'用最短路':'改走替代路'
-    $('pinLabel').textContent=room.pin?room.pin.name+'　'+Math.round(gap(room.pin,me))+' m':'點擊地圖設點，或按 J 選擇委託'
-    $('sharePin').disabled=!me.team||!room.pin||room.pin.x<bounds.minX
-    navigate(room,me,state);map($('map'),state,me,true,room)
-  }
-  $('map').onclick=e=>{
-    const b=e.target.getBoundingClientRect()
-    const p=mapPoint(mapView(room),(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height)
-    if(p.x< -204||p.x>bounds.maxX||p.z< -335||p.z>361){$('pinLabel').textContent='請點選市區或航道';return}
-    const choices=[...(room.drops??[]),...(room.layers.craft===false?[]:state.craft.values()),...(room.layers.shops===false?[]:state.shops.values()),...venues,...marinas,...[...state.players.values()].filter(v=>v!==me&&v.team&&v.team===me.team&&v.pin).map(v=>({...v.pin,name:v.name+' 的標記'}))]
-    const spot=choices.filter(v=>gap(v,p)<Math.max(2,(room.wide?13:6)/(room.zoom||1))).sort((a,b)=>gap(a,p)-gap(b,p))[0]
-    const pos=spot??p
-    room.pin=spot?.lostBy?dropPin(spot):{x:pos.x,z:pos.z,name:spot?.name??transport[spot?.kind]??({arms:'軍需店',food:'便利店',garage:'車行'}[spot?.type]||district(p.x,p.z))}
-    refresh()
-  }
-  $('zoom').onclick=()=>{room.wide=!room.wide;room.zoom=1;room.focus=null;refresh()}
-  $('in').onclick=()=>{zoomMap(room,1.5);refresh()}
-  $('out').onclick=()=>{zoomMap(room,1/1.5);refresh()}
-  $('map').onwheel=e=>{
-    e.preventDefault()
-    const b=e.target.getBoundingClientRect()
-    zoomMap(room,e.deltaY<0?1.28:1/1.28,(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height)
-    refresh()
-  }
-  $('alt').onclick=()=>{room.alt=!room.alt;refresh()}
-  $('unpin').onclick=()=>{room.pin=null;act('pin',null);refresh()}
-  $('sharePin').onclick=()=>{act('pin',room.pin);panel.close()}
-  refresh()
-}
-const dropPin=i=>({x:i.x,z:i.z,loss:i.id,name:'拾回 '+dropTitle(i)})
-function mapDetails(room,me){
-  update('pinLabel',room.pin?room.pin.name+'　'+Math.round(gap(room.pin,me))+' m':keyHint(options.keys,'點地圖設點，或按 J 選擇委託'))
-  $('sharePin').disabled=!me.team||!room.pin||room.pin.x<bounds.minX
-  const list=$('recoverList')
-  const drops=room.drops??[]
-  const signature=drops.map(i=>i.id).join(',')
-  if(list.dataset.items!==signature){
-    list.dataset.items=signature
-    list.replaceChildren()
-    for(const i of drops){
-      const b=document.createElement('button')
-      b.onclick=()=>{
-        if(!room.drops.some(d=>d.id===i.id))return
-        room.pin=dropPin(i)
-        room.focus={x:i.x,z:i.z}
-        room.zoom=room.wide?4:2
-      }
-      list.append(b)
-    }
-  }
-  drops.forEach((i,j)=>{list.children[j].textContent='拾回 '+dropTitle(i)+' · '+remaining(i,room.tick)+' 秒'})
-}
-const buildings=new Path2D()
-for(const b of walls)if(!b.base)buildings.rect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
-function map(canvas,state,me,large,room){
-  if(large)mapDetails(room,me)
-  const layer=key=>room.layers?.[key]!==false
-  const airBounds=mapView(room)
-  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,scale=large?w/Math.max(airBounds.maxX-airBounds.minX+15,airBounds.maxZ-airBounds.minZ+16):me.vehicle?1.85:4.7
-  c.fillStyle='#131d34ee';c.fillRect(0,0,w,h)
-  c.save();c.translate(w/2,h/2);c.scale(scale,scale)
-  if(!large)c.translate(-me.x,-me.z)
-  else c.translate(-(airBounds.maxX+airBounds.minX)/2,-(airBounds.maxZ+airBounds.minZ)/2)
-  c.fillStyle='#245179'
-  for(const b of water)c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
-  const strip=airport.runway
-  c.fillStyle='#3c5369'
-  c.fillRect(strip.x-strip.w/2,strip.z-strip.d/2,strip.w,strip.d)
-  c.fillRect(-6,96,12,48)
-  c.fillStyle='#b7c7d8'
-  for(let x=-85;x<=85;x+=10)c.fillRect(x,strip.z,4,.95)
-  c.fillStyle='#44506a'
-  for(const r of streets)c.fillRect(r.x1-r.w/2,r.z1-r.w/2,r.x2-r.x1+r.w,r.z2-r.z1+r.w)
-  c.fillStyle='#646e83';c.fillRect(-80,-89,10,178)
-  c.fillStyle='#2a354e'
-  c.fill(buildings)
-  c.font='bold '+(25/scale)+'px sans-serif';c.fillStyle='#ced5e7';c.textAlign='center'
-  if(large&&!room.wide)for(const [x,z] of [[-79,68],[-31,-40],[66,-55],[17,17]])c.fillText(district(x,z),x,z)
-  if(large&&room.wide){
-    c.fillStyle='#ddffed'
-    c.font='bold '+(23/scale)+'px sans-serif'
-    for(const v of [...venues,...marinas]){
-      c.fillRect(v.x-2,v.z-2,4,4)
-      c.fillText(v.name,v.x,v.z-10)
-    }
-    c.font='bold '+(21/scale)+'px sans-serif'
-  }
-  if(layer('shops'))for(const shop of state.shops.values()){
-    c.fillStyle=!businessOpen(shop.id,room.tick/30)?'#747a90':shop.robber?'#ff466a':shop.type==='garage'?'#bb93ff':shop.type==='arms'?'#ff985f':'#4dfedb'
-    c.fillRect(shop.x-2.4,shop.z-2.4,4.8,4.8)
-    if(shop.type==='garage'&&large&&!room.wide){
-      c.fillStyle='#ebdaff'
-      c.fillText('夜線車行',garage.x,garage.z-5)
-    }
-  }
-  function dot(a,color,r){
-    c.beginPath();c.arc(a.x,a.z,r,0,2*Math.PI);c.fillStyle=color;c.fill()
-  }
-  if(layer('craft'))for(const v of state.craft.values())if(v.hp){
-    dot(v,'#56d4ec',Math.max(2.5,9/scale))
-    dot(v,'#0a172b',Math.max(1.2,4/scale))
-    if(large&&!room.wide){
-      c.fillStyle='#a6f2ff'
-      c.fillText(transport[v.kind],v.x,v.z-4)
-    }
-  }
-  for(const n of state.npcs.values())if(n.hp&&['cop','swat'].includes(n.role))dot(n,'#68a6ff',1.15)
-  const marked=[]
-  if(layer('cars'))for(const v of state.vehicles.values()){
-    if(v.owner&&v.owner!==me.id||!v.owner&&!vehicleStats[v.kind].performance||v.seats[0]||!v.hp||v.roll||Math.abs(v.speed)>11)continue
-    const {x,z}=v,r=(large?8:5)/scale
-    if(!v.owner&&marked.some(p=>gap(p,v)<r*2.2))continue
-    marked.push(v)
-    c.beginPath();c.moveTo(x,z-r);c.lineTo(x+r,z);c.lineTo(x,z+r);c.lineTo(x-r,z);c.closePath()
-    c.fillStyle=v.owner===me.id?'#fff':'#ff71a9';c.fill();c.lineWidth=.32;c.strokeStyle='#381935';c.stroke()
-  }
-  if(room.nav){
-    const {path,pin}=room.nav
-    c.strokeStyle=room.pin?'#62e7ff':'#ffbd52'
-    c.lineWidth=4/scale;c.lineJoin='round';c.beginPath();c.moveTo(me.x,me.z)
-    for(let i=1;i<path.length;i++)c.lineTo(path[i].x,path[i].z)
-    c.stroke();dot(pin,c.strokeStyle,10/scale);dot(pin,'#182641',4/scale)
-  }
-  if(layer('goods'))for(const item of state.items.values()){
-    if(!item.bound||item.bound===me.id)dot(item,'#ffda54',Math.max(.38,2/scale))
-  }
-  for(const item of room.drops??[]){
-    dot(item,'#ffcd4a',13/scale);dot(item,'#202539',9/scale);dot(item,'#ffcd4a',4/scale)
-  }
-  const labels=[]
-  for(const p of state.players.values())if(p.id!==me.id){
-    const mate=me.team&&p.team===me.team
-    if(mate&&p.pin){dot(p.pin,'#45ffcc',9/scale);dot(p.pin,'#14242e',5/scale)}
-    if(!layer('people')||!mate&&!nearbyPlayer(me,p,state))continue
-    const color=mate?'#41ffcf':'#ffffff'
-    dot(p,'#162139',(mate?14:10)/scale);dot(p,color,(mate?11:7)/scale)
-    if(mate)dot(p,'#162139',6/scale)
-    if(p.number){
-      const x=p.x+22/scale
-      let z=p.z-10/scale
-      while(labels.some(a=>Math.abs(a.x-x)*scale<37&&Math.abs(a.z-z)*scale<24))z-=24/scale
-      labels.push({x,z})
-      c.font='bold '+((large?24:16)/scale)+'px monospace'
-      c.lineWidth=5/scale;c.strokeStyle='#121a2e'
-      c.strokeText?.('#'+p.number,x,z)
-      c.fillStyle=color;c.fillText('#'+p.number,x,z)
-    }
-  }
-  c.translate(me.x,me.z);c.rotate(-me.yaw)
-  const markerScale=(large?5:4)/scale
-  c.scale(markerScale,markerScale)
-  c.fillStyle='#ffda54';c.strokeStyle='#231e16';c.lineWidth=.5
-  c.beginPath();c.moveTo(0,3.2);c.lineTo(2,-2.1);c.lineTo(0,-1.4);c.lineTo(-2,-2.1);c.closePath();c.fill();c.stroke();c.restore()
-  c.fillStyle='#fff';c.font='bold 19px sans-serif';c.fillText('N',w-25,27)
+  openAtlas(room,me,state,act,dialog,s=>keyHint(options.keys,s))
 }
 function update(id,value){
   const el=$(id)
@@ -605,14 +441,14 @@ export function hud(me,state,room){
   const special=state.craft.get(me.vehicle),car=special??state.vehicles.get(me.vehicle)
   const {item,shop,open,shelf}=useTarget(me,state)
   const time=cityTime(room.tick/30)
-  update('clock',time.label+'　'+time.weather+keyHint(options.keys,'　J 委託　M 導航'))
+  update('clock',time.label+'　'+time.weather+keyHint(options.keys,'　J 委託　P 地圖　M 召喚'))
   navigate(room,me,state)
   const spec=me.job&&contracts[me.job.kind],step=spec?.steps[me.job.index]
   const arrow=$('arrow'),nav=room.nav
-  arrow.hidden=!nav
+  arrow.hidden=!nav||!!nav.unreachable
   if(nav)arrow.style.transform='rotate('+(me.yaw-Math.atan2(nav.next.x-me.x,nav.next.z-me.z)+Math.PI)+'rad)'
   const job=spec?spec.name+' '+me.job.index+'/'+spec.steps.length+' · '+Math.max(0,Math.ceil((me.job.until-room.now)/1000))+' 秒':''
-  const target=nav?(nav.pin.name||'設點')+'　'+nav.distance+' m':''
+  const target=nav?(nav.pin.name||'設點')+'　'+(nav.unreachable?'未找到通行路線':nav.distance+' m'):''
   update('journey',[job,target,!room.pin&&spec?(step?modes[step.mode]:'等待隊友'):''].filter(Boolean).join('　'))
   const guide=special&&boundaryGuide(car)
   const warning=me.threat?(me.threat===2?'飛彈接近':'遭鎖定 '+Math.round(me.lockProgress*100)+'%')+(me.jamCooldown?'　冷卻 '+Math.ceil(me.jamCooldown)+' 秒':'　按 C 干擾'):''

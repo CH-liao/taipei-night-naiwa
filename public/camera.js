@@ -3,7 +3,7 @@ import {Vector3} from 'three'
 import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceScene,vehicleStats} from './rules.js'
 import {blockedByWall} from './driving.js'
 import {motorBounds} from './roadside.js'
-import {walls,ground} from './map.js'
+import {nearbyWalls,ground} from './map.js'
 
 const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad']
 const interval=stepSeconds*ticksPerPacket
@@ -22,7 +22,7 @@ export function cameraAnchor(cars,me,view,craft){
 function wallRange(o,d,length){
   const slope=1.42,margin=.145,near=.079
   let hard=length,soft=length
-  for(const b of walls){
+  for(const b of nearbyWalls(o.x,o.z,length+.3)){
     const x=o.x-b.x,z=o.z-b.z,w=b.w/2,l=b.d/2
     if(Math.abs(x)>w+length+.3||Math.abs(z)>l+length+.3)continue
     const y=o.y-b.base-b.h/2,h=b.h/2

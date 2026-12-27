@@ -1,4 +1,4 @@
-import {bounds} from './public/map.js'
+import {bounds,airBounds} from './public/map.js'
 import {contracts,bonusJob,modPrices,nearbyBays,gap} from './public/contracts.js'
 
 export function command(room,id,op,value,now=Date.now()){
@@ -23,9 +23,15 @@ export function command(room,id,op,value,now=Date.now()){
   if(op==='pin'){
     if(!p.team)return
     if(value===null){p.pin=null;return}
-    const {x,z}=value??{}
-    if(Number.isFinite(x)&&Number.isFinite(z)&&x>=bounds.minX&&x<=bounds.maxX&&z>=bounds.minZ&&z<=bounds.maxZ)
-      p.pin={x:Math.round(x),z:Math.round(z)}
+    const {x,y,z}=value??{}
+    if(!Number.isFinite(x)||!Number.isFinite(z)||x<bounds.minX||x>bounds.maxX||z<bounds.minZ||z>bounds.maxZ)return
+    // Preserve legacy two-coordinate markers. Never copy client labels,
+    // ownership or delivery metadata into the crew's shared destination.
+    if(y==null)p.pin={x:Math.round(x),z:Math.round(z)}
+    else if(Number.isFinite(y)&&y>=-6&&y<=airBounds.maxY){
+      const cm=n=>Math.round(n*100)/100
+      p.pin={x:cm(x),y:cm(y),z:cm(z)}
+    }
     return
   }
   if(op==='cancelJob'){

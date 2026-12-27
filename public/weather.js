@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {parking,solids,bridgeY,riverZ,expressY} from './world-regions.js'
 import {airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues,busStops,marketRows,flyoverX} from './map.js'
 import {vendors} from './urban.js'
 
@@ -62,7 +63,10 @@ const {max,min,abs,sin,cos}=Math
 function ridge(x,z){
   // Ridges rise outside the clear air corridor, beyond the soft return line.
   const d=max(minX-x,x-maxX,minZ-z,z-maxZ)
-  return -.84+T.MathUtils.smoothstep(d,20,96)*(103+18*sin(x*.061+z*.035)+12*cos(z*.077-x*.036))
+  // Outside scenery uses a coarse ~60 m grid. Lower every surrounding
+  // vertex, including the next cell beyond the driveway and retaining walls.
+  const underground=abs(x-96)<85&&abs(z+480)<160||parking.some(p=>abs(x-p.x)<92&&abs(z-p.z)<96)
+  return (underground?-10:-.84)+T.MathUtils.smoothstep(d,20,96)*(103+18*sin(x*.061+z*.035)+12*cos(z*.077-x*.036))
 }
 
 export function beacons({box,bulb,bloom}){
@@ -157,6 +161,16 @@ function rainStreaks(random){
         // Evaluate the same world-space segment for both endpoints. That
         // also stops slanted streaks clipping under a roof at a threshold.
         vec3 middle=cameraPosition+p+drift*((.5-end)*.038);
+        // Analytic undersides match sheltered() and the shared ramp surfaces.
+        // Do this per streak, including the rear lens and both deck edges.
+        if(abs(middle.x+448.)<10.03&&abs(middle.z)<768.01){
+          float road=8.*clamp((768.-abs(middle.z))/87.,0.,1.);
+          if(middle.y-.21<road-.91)opacity=0.;
+        }
+        if(middle.x>=-336.03&&middle.x<=.03&&(${riverZ.map(z=>'abs(middle.z-('+z+'.))<9.01').join('||')})){
+          float bridge=6.*clamp(min(middle.x+336.,-middle.x)/72.,0.,1.);
+          if(middle.y-.21<bridge-.76)opacity=0.;
+        }
         for(int j=0;j<coverCount;j++){
           vec4 roof=covers[j];
           if(middle.y-.21<eaves[j] && all(lessThan(abs(middle.xz-roof.xy),roof.zw+vec2(.026,.009)))){
@@ -198,8 +212,14 @@ export const roofs=[...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z-1,
   ...arcades.map(a=>a.canopy),...venues.map(v=>v.shell.at(-1)),
   ...[...busStops,...marketRows].map(b=>b.roof),
   ...vendors.map(v=>v.awning),{x:flyoverX,z:0,w:11.4,d:118,base:4.96},
-  ...airport.hangars.map(b=>({...b,base:b.h}))]
-export const sheltered=({x,y,z})=>roofs.some(b=>y<b.base&&abs(x-b.x)<b.w/2&&abs(z-b.z)<b.d/2)
+  ...airport.hangars.map(b=>({...b,base:b.h})),
+  ...solids.filter(b=>b.style==='deck'||b.style==='awning'||b.base>=3&&b.w>3&&b.d>3),
+  ...solids.filter(b=>b.style==='canopy')]
+export const sheltered=({x,y,z})=>{
+  if(abs(x+448)<10&&abs(z)<768&&y<expressY(z)-.91)return true
+  if(x>=-336&&x<=0&&y<bridgeY(x)-.76&&riverZ.some(b=>abs(z-b)<9))return true
+  return roofs.some(b=>y<b.base&&abs(x-b.x)<b.w/2&&abs(z-b.z)<b.d/2)
+}
 
 // The 22 m rain tile is centred on each lens. Include the whole tile plus
 // the slanted segment on both sides of every cell boundary. No roof cap.
@@ -248,7 +268,7 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
     key.intensity=1.99+daylight*1.49-strength*.65
     rim.intensity=1.38-.44*daylight-strength*.23
     ambient.intensity=1.34+.89*daylight+mist*.14
-    scene.fog.density=(.0072+.0022*strength+.0035*mist-.0007*daylight)*(1-.37*up)
+    scene.fog.density=(.0072+.0022*strength+.0035*mist-.0007*daylight)*(1-.37*up)*(1-.67*T.MathUtils.smoothstep(camera.position.y,95,490))
     scene.fog.color.copy(dusk).lerp(day,daylight).lerp(fog,mist*.53+strength*.24)
     scene.background.copy(scene.fog.color)
     rain.visible=strength>.02

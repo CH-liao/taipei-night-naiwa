@@ -1,3 +1,5 @@
+import {createSectors} from './world-sectors.js'
+import { supplyView } from './supply-view.js'
 import * as T from 'three'
 import {firstPersonKit,steeringHands} from './first-person.js'
 import {nearbyPlayer} from './navigation.js'
@@ -119,7 +121,9 @@ export function createView(canvas,options){
   let overlay=false,confirmedFlash
   const roadFurniture=buildRoadside(scene)
   scene.add(world,menu)
+  const sectors=createSectors(world)
   const rubber=tracks(world,soft)
+  const supplyModels=supplyView(world,soft)
   const guide=previewGuide(),ordnance=throwEffects()
   world.add(guide.group,ordnance.group)
   let primed=null
@@ -142,6 +146,7 @@ export function createView(canvas,options){
     // in *both* passes before entering a first-person driving scene.
     // Submit the exact instance buffers and material variants used by the first shot.
     for(const m of [beams,brass,scar])yield m
+    yield* supplyModels.batches
     for(const m of [makeCar('sedan'),makeFrog('driver')]){
       cutaway(m,true)
       yield renderer.compileAsync(m,camera,scene)
@@ -203,7 +208,7 @@ export function createView(canvas,options){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
     const slot=key==='players'?outfit(a):a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?(a.kind==='bolt'?makeBolt():objectModel(a.weapon??7)):a.role?makeFrog(a.role,a.variant):person(a))
+      key==='projectiles'?(a.kind==='bolt'?makeBolt():objectModel(a.weapon??7)):a.role?makeFrog(a.role,a.variant,a.job):person(a))
     spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
@@ -459,6 +464,7 @@ export function createView(canvas,options){
     }
     menu.visible=!me;world.visible=!!me
     if(!me){
+      if(firstFrame)sectors.update(camera,null)
       if(!prepared&&firstFrame)warm()
       if(camera.fov!==55){camera.fov=55;camera.updateProjectionMatrix()}
       kick=punch=0;recoilAge=1
@@ -518,11 +524,12 @@ export function createView(canvas,options){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)
       }
+      sectors.update(camera,mount??cars.get(me.vehicle),view.tick)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       if(waypoint){
         const pin=view.pin
-        if(pin)mark.set(pin.x,pin.mode==='air'?24:2.45,pin.z).project(camera)
+        if(pin)mark.set(pin.x,(pin.y??ground(pin.x,pin.z))+(pin.mode==='air'?24:2.45),pin.z).project(camera)
         const visible=!!(pin&&me.hp&&!aim&&abs(mark.x)<.94&&abs(mark.y)<.9&&mark.z<1&&mark.z>0)
         if(waypoint.hidden===visible)waypoint.hidden=!visible
         if(visible){
@@ -586,9 +593,11 @@ export function createView(canvas,options){
       const smooth=1-Math.exp(-19*dt)
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
       const combatLimit=combatDistance(me,pos,camera.position,options.quality,aim,mount)
+      supplyModels.update(t,camera.position,combatLimit,frustum,state.supplyTimers,rear)
       for(const key of ['vehicles','craft','npcs','players','items','projectiles']){
         const group=key==='vehicles'?cars:key==='craft'?craft:key==='projectiles'?projectiles:key==='players'?players:key==='npcs'?npcs:state[key]
         for(const a of group.values()){
+          if(a.site)continue
           if(a.role&&heard.get(a.id)!==a.action){
             if(heard.has(a.id)&&reaction[a.action]){
               const d=hypot(a.x-camera.position.x,a.z-camera.position.z)
@@ -647,8 +656,10 @@ export function createView(canvas,options){
           if(key==='craft'&&a.y-floor>12)shade.visible=false
           shade.position.set(m.position.x,floor+.027,m.position.z)
           const ramp=abs(m.position.x-flyoverX)<5.7&&abs(floor-bridgeHeight(m.position.z))<.01
-          const tilt=ramp?Math.atan(bridgeHeight(m.position.z-.5)-bridgeHeight(m.position.z+.5)):0
-          shade.rotation.set(tilt-PI/2,0,m.rotation.y,'XYZ')
+          const tilt=ramp?Math.atan(bridgeHeight(m.position.z-.5)-bridgeHeight(m.position.z+.5)):
+            Math.atan(ground(m.position.x,m.position.z-.5,floor)-ground(m.position.x,m.position.z+.5,floor))
+          const bank=Math.atan(ground(m.position.x-.5,m.position.z,floor)-ground(m.position.x+.5,m.position.z,floor))
+          shade.rotation.set(tilt-PI/2,bank,m.rotation.y,'XYZ')
           if(item){
             m.position.y=a.y+.38+.09*sin(t*2.2+a.z)
             m.rotation.y=t*1.25

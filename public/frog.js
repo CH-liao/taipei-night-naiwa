@@ -25,8 +25,9 @@ function model(costume, near) {
   const passenger = costume === 'passenger', driver = costume === 'driver'
   const runner = costume === 'runner', tea = costume === 'tea'
   const courier = costume === 'courier'
-  const uniform = police || clerk || dealer || office || vendor || passenger || driver || runner || tea || courier
-  const cloth = office ? 0xbddaf3 : clerk ? mint : dealer || costume === 'swat' ? armor :
+  const apron = costume === 'airport', industrial = costume === 'port', crew = apron || industrial
+  const uniform = crew || police || clerk || dealer || office || vendor || passenger || driver || runner || tea || courier
+  const cloth = apron ? 0xd2e938 : industrial ? 0xf18433 : office ? 0xbddaf3 : clerk ? mint : dealer || costume === 'swat' ? armor :
     courier ? 0x0f978d : vendor ? 0xbd4735 : tea ? 0x24504d : passenger ? 0x8e629b : driver ? 0x23658f : runner ? 0xef6650 : navy
   const pos = [], col = [], joints = [], weights = [], indices = []
   const dye = new T.Color()
@@ -178,6 +179,20 @@ function model(costume, near) {
     }
   }
 
+  if (crew) {
+    // High visibility vests, hard hats and ground crew hearing protection.
+    for(const d of both){
+      box('torso',cream,d*.18,.935,.275,.046,.246,.023,-d*.29,d*.56)
+      box('torso',cream,d*.135,.886,-.28,.051,.288,.018,-d*.81,-d*.47)
+      if(apron)orb('head',steel,d*.234,1.305,-.032,.046,.081,.062)
+    }
+    if(industrial){
+      orb('head',gold,0,1.458,-.02,.236,.109,.22)
+      disc('head',0xefad32,1.46,.035,.246,.256,.027)
+    }
+    box('torso',navy,-.147,.912,.318,.078,.089,.014,0,-.39)
+    box('torso',cream,-.147,.925,.327,.053,.027,.013,0,-.39)
+  }
   if (courier) {
     disc('head',cloth,1.499,.044,.157,.206,.088)
     orb('head',0x234243,0,1.474,.214,.165,.014,.111)
@@ -186,7 +201,7 @@ function model(costume, near) {
     box('torso',cloth,0,.874,-.392,.447,.402,.27)
     box('torso',cream,0,.88,-.533,.247,.047,.014)
   }
-  if (costume==='ped' || runner || office || tea || courier) {
+  if (costume==='ped' || runner || office || tea || courier || crew) {
     // These accessories use the existing draw call. Separate bones keep the
     // straw and umbrella upright as the wrist grips and the fingers curl.
     const color = tea?0x9a3d51:office?0x2663a3:courier?0x067773:runner?0xeb5944:0xe16a91
@@ -325,14 +340,14 @@ function blendPose(p, last, dt) {
 }
 
 export function* warmFrogs() {
-  for (const costume of ['office','dealer','rider','swat','cop','ped','clerk','driver','passenger','vendor','runner','tea','courier']) {
+  for (const costume of ['office','dealer','rider','swat','cop','ped','clerk','driver','passenger','vendor','runner','tea','courier','airport','port']) {
     for (const near of [false,true]) yield model(costume,near)
   }
 }
 
-export function makeFrog(role, variant = 0) {
+export function makeFrog(role, variant = 0, job) {
   // Any future job falls back to the same milk-frog rig and proportions.
-  const costume = role === 'ped' && variant >= 12 ? variant >= 48 ? 'courier' : variant >= 36 ? 'tea' : variant >= 24 ? 'runner' : 'office' :
+  const costume = role==='ped'&&(job==='airport'||job==='port') ? job : role === 'ped' && variant >= 12 ? variant >= 48 ? 'courier' : variant >= 36 ? 'tea' : variant >= 24 ? 'runner' : 'office' :
     ['cop','swat','rider','clerk','dealer','driver','passenger','vendor'].includes(role) ? role : 'ped'
   const root = new T.Group()
   const mesh = new T.SkinnedMesh(model(costume, false), material)

@@ -50,7 +50,7 @@ export function weaponWheel(root,hintKey=t=>t){
       const state=(i===pick?'hot ':'')+(item?'owned':'locked')+(k===me.weapon?' equipped':'')
       slots[i].className='slot '+state
       paths[i].setAttribute('class',state)
-      set(slots[i].lastChild,!item?(drops.some(x=>x.weapon===k)?hintKey('掉落 · M 導航'):'未持有'):i===7?'共 '+throwCount(me,k)+' 顆':i>=2?item.ammo+' / '+item.reserve:i===me.weapon?'裝備中':'已持有')
+      set(slots[i].lastChild,!item?(drops.some(x=>x.weapon===k)?hintKey('掉落 · P 導航'):'未持有'):i===7?'共 '+throwCount(me,k)+' 顆':i>=2?item.ammo+' / '+item.reserve:i===me.weapon?'裝備中':'已持有')
     }
     set(slots[7].querySelector('span'),'8 '+weapons[throwable].name)
     slots[7].querySelector('path').setAttribute('d',symbols[throwable])
@@ -61,7 +61,7 @@ export function weaponWheel(root,hintKey=t=>t){
     const i=pick<0?me.weapon:selected()
     set(category,pick===7?'滾輪切換投擲物':'隨身武器')
     set(name,weapons[i].name)
-    set(hint,pick<0?'移動滑鼠選擇':!me.inventory[i]?(drops.some(x=>x.weapon===i)?hintKey('M 定位拾回'):'軍需店購買'):i===me.weapon?'已裝備':'放開 Tab 切換')
+    set(hint,pick<0?'移動滑鼠選擇':!me.inventory[i]?(drops.some(x=>x.weapon===i)?hintKey('P 定位拾回'):'軍需店購買'):i===me.weapon?'已裝備':'放開 Tab 切換')
   }
   // Pointer lock routes scroll events to the canvas, even over the overlay.
   root.ownerDocument.addEventListener('wheel',e=>{

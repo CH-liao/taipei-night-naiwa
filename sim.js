@@ -1,3 +1,9 @@
+import {cityLife} from './world-life.js'
+import {regionSpawns} from './public/world-regions.js'
+import { originalAmmo } from './public/supply-points.js'
+import { stepSupplies, takeAmmo } from './supply-system.js'
+import {callCraft,stepSummons} from './summon-system.js'
+import {submerged} from './public/world-regions.js'
 import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches, nearbyPoles, deliveries, docks, airBounds } from './public/map.js'
 import { weapons, contactRange, supplies, atShelf, seatPose, seatSide, vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
 import { walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
@@ -97,10 +103,11 @@ function action(a, name, restart = false) {
   }
 }
 
+const regionalJobs={airport:'機場地勤',port:'貨運人員',commuter:'通勤族',hiker:'登山客',courier:'外送員'}
 const professions={ped:'路人',driver:'駕駛',passenger:'乘客',clerk:'店員',dealer:'店員',vendor:'攤販',cop:'巡警',swat:'特勤',rider:'騎士'}
 function identity(a) {
   if (!a) return '環境'
-  if (a.role) return '奶蛙'+(a.garageShop?'車行店員':professions[a.role]??'市民')
+  if (a.role) return '奶蛙'+(a.garageShop?'車行店員':(a.role==='ped'?regionalJobs[a.job]:null)??professions[a.role]??'市民')
   return a.name+(a.number?' #'+a.number:'')
 }
 const separation=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -142,6 +149,7 @@ export class World {
   vehicles = []
   craft = docks.map(parkedCraft)
   items = []
+  supplyTimers = new Map()
   shops = []
   projectiles = []
   poles = new Map()
@@ -238,13 +246,15 @@ export class World {
       friend._.friend = lead.id
       friend._.partUntil = 12
     }
+    this.regionalLife=cityLife(this,npc,car,atPath)
     this.seed = [
       { x: spawn.x, z: spawn.z + .5, weapon: 2 }, { x: 20, z: -9, weapon: 1 },
-      { x: 15, z: -9, supply: 'ammo' },
+      ...originalAmmo.map(({id,x,z})=>({x,z,supply:'ammo',site:id})),
       { x: 26, z: -9, weapon: 8 },
-      ...walks.slice(1).map((path, i) => {
+      ...walks.slice(1,20).flatMap((path, i) => {
+        if(i%2)return []
         const { x, z } = atPath(path, .37)
-        return { x, z, ...(i % 2 ? { supply: ['med', 'armor', 'ammo'][i % 3] } : { weapon: 1 + i % 7 }) }
+        return [{x,z,weapon:1+i%7}]
       })
     ]
     for (const item of this.seed) this.spawnItem(item)
@@ -385,8 +395,9 @@ export class World {
     const events = this.events
     this.events = []
     return {
-      players: Array.from(this.players.values(), plain), npcs: this.npcs.map(plain),
-      vehicles: this.vehicles.map(plain), craft: this.craft.map(plain), shops: this.shops.map(plain), items: this.items.map(plain),
+      players: Array.from(this.players.values(), plain), npcs: this.npcs.filter(a=>!a._.asleep).map(plain),
+      vehicles: this.vehicles.filter(v=>!v._.asleep).map(plain), craft: this.craft.map(plain), shops: this.shops.map(plain), items: this.items.map(plain),
+      supplyTimers: Array.from(this.supplyTimers.values()),
       projectiles: this.projectiles.map(plain), poles: Array.from(this.poles.values(), plain),
       debris: Array.from(this.debris.values(), plain), events
     }
@@ -404,6 +415,7 @@ export class World {
     if (op === 'takeOver' && craftStats[p.kind]) return switchSeat(this, p)
     if (op === 'rescue') return requestRescue(this, p)
     if (p.parachute || p.swimming && op !== 'enter') return
+    if(op==='callCraft')return callCraft(this,p,value)
     if (op === 'cancel') return cancelThrow(p, true)
     if (op === 'drop') return this.drop(p)
     if (op === 'repair') return this.repair(p)
@@ -532,7 +544,10 @@ export class World {
       }
       case 'use': {
         const item = nearestPickup(p, this.items)
-        if (!item) return
+        if (!item) {
+          if(this.shops.some(s=>!s.robber&&this.atShop(p,s,true)))return
+          return takeAmmo(this,p)
+        }
         if (item.supply) {
           if (!this.supply(p, item.supply)) return
         } else if (isThrowable(item.weapon)) {
@@ -753,7 +768,7 @@ export class World {
 
   atShop(p, s, browsing=false) {
     const clerk = this.find(s.clerk)
-    return p?.hp && !p.vehicle && clerk.hp && !clerk._.fear && businessOpen(s.id,this.time) && (distance(p, s) <= 3.3 || browsing && atShelf(p,s)) && clear(p, clerk)
+    return p?.hp && !p.vehicle && Math.abs(p.y-(s.y??0))<1.9 && clerk.hp && !clerk._.fear && businessOpen(s.id,this.time) && (distance(p, s) <= 3.3 || browsing && atShelf(p,s)) && clear(p, clerk)
   }
 
   cancelRobbery(s) {
@@ -815,6 +830,7 @@ export class World {
   board(a, v, seat, initial = false) {
     if (!a.hp || a.vehicle || !v.hp || v.roll || v.sinking || v.seats[seat] !== null) return
     if (v.owner && !seat && v.owner !== a.id) return
+    if(v.summoned && seat && !v.seats[0] && v.owner!==a.id)return
     v.seats[seat] = a.id
     if (!seat && !craftStats[v.kind]) {
       v.ignition = true
@@ -860,7 +876,7 @@ export class World {
   exitSpot(a, v, incoming) {
     if (v.kind === 'boat') {
       for (const dz of [0, 1, -1, 2, -2]) {
-        const spot = { x: bounds.minX + .9, y: 0, z: v.z + dz }
+        const spot = { x: v.x < water[0].x ? water[0].x-water[0].w/2-1.4 : shore+2.4, y: 0, z: v.z + dz }
         if (distance(v, spot) <= 5.5 && clear(v, spot) && this.free(a, spot)) return spot
       }
       return
@@ -1603,7 +1619,8 @@ export class World {
     const m = v._
     m.crash = down(m.crash, dt)
     v.cooldown = down(v.cooldown, dt)
-    if (!v.hp || m.abandoned > 70 && !v.seats.some(Boolean)) {
+    if(v.summoned && !v.hp)return
+    if (!v.summoned && (!v.hp || m.abandoned > 70 && !v.seats.some(Boolean))) {
       v.respawn = down(v.respawn, dt)
       if (v.respawn) return
       const home = parkedCraft(m.home, m.index)
@@ -2304,6 +2321,18 @@ export class World {
     }
     if (n.role === 'clerk' || n.role === 'dealer' || n.role === 'vendor') return this.staffStep(n, dt)
     if (m.fear) return this.evade(n, dt)
+    if (n.role==='ped' && (n.job==='airport'||n.job==='port') && !m.crossing) {
+      const apron=n.job==='airport'
+      const v=nearest(n,this.craft,apron?29:18,v=>v.hp&&v.y<n.y+12&&
+        (apron?v.kind!=='boat':v.kind==='boat')&&v.seats[0]&&clear(n,v))
+      if(v){
+        if(distance(v,n)<7&&Math.abs(v.speed)>4){this.alarm(n,v);return}
+        n.intent=apron?'marshal':'mooring'
+        n.yaw=angle(n,v)
+        action(n,apron?'wave':'stock')
+        return
+      }
+    }
     if (n.role==='ped' && !m.crossing && n.action!=='chair') {
       if(n.action==='stumble') {
         if (n.age<.54) return
@@ -2835,7 +2864,7 @@ export class World {
         if (!v.hp || v.roll) return
         break
       } else m.blocked = 0
-      if (v.x<shore) return this.sink(v,dt)
+      if (submerged(v.x,v.z,v.y)) return this.sink(v,dt)
       this.roadsideContact(v,vel)
       for (const a of this.actors) {
         if (!a.hp || a.vehicle || abs(a.y - v.y) > 1.65 || abs(a.x - v.x) > 4 || abs(a.z - v.z) > 4) continue
@@ -2960,7 +2989,10 @@ export class World {
       if (nearest(at,this.vehicles,3.2,v=>abs(v.y-at.y)<2)) score += 130
       if (score < low) { low = score; best = at }
     }
-    for (const s of spawns) consider(s)
+    if(a.x< -110||a.x>302||a.z< -302||a.z>310){
+      for(const s of regionSpawns)if(distance(a,s)<330)consider(s)
+    }
+    if(!best||low>=100)for (const s of spawns) consider(s)
     if (low >= 100) for (const path of walks) for (const s of path) consider(s)
     return best
   }
@@ -3009,6 +3041,7 @@ export class World {
 
   step(dt) {
     this.time += dt
+    this.regionalLife()
     const firstEvent = this.events.length
     while (this.hazards.length && this.time-this.hazards[0].time > 1) this.hazards.shift()
     for (const p of this.players.values()) {
@@ -3023,6 +3056,7 @@ export class World {
     this.actors = [...this.players.values(), ...this.npcs]
     this.mobile = this.vehicles.concat(this.craft)
     for (const a of this.actors) {
+      if(a._.asleep)continue
       a.age += dt
       a.hit = down(a.hit, dt)
       a._.cooldown = down(a._.cooldown, dt)
@@ -3036,7 +3070,7 @@ export class World {
     this.mobile = null
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i]
-      this.carStep(v, dt)
+      if(!v._.asleep)this.carStep(v, dt)
       if (v._.stored) this.vehicles.splice(i--, 1)
     }
     const bodies = this.vehicles.concat(this.craft)
@@ -3054,10 +3088,12 @@ export class World {
         this.hazards.push({ time: this.time, e })
     }
     this.threats()
-    for (const item of this.seed) if (item.ready && item.ready <= this.time) {
+    stepSummons(this,dt)
+    for (const item of this.seed) if (item.ready && item.ready <= this.time+1e-8) {
       delete item.ready
       this.spawnItem(item)
     }
     this.items = this.items.filter(i => !i._.expires || i._.expires > this.time)
+    stepSupplies(this)
   }
 }

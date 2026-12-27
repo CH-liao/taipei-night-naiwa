@@ -1,4 +1,4 @@
-export const groups=['players','npcs','vehicles','items','shops','projectiles','poles','craft','debris']
+export const groups=['players','npcs','vehicles','items','shops','projectiles','poles','craft','debris','supplyTimers']
 // The original protocol and offline simulations always run two ticks per
 // packet. Version 2 carries the actual step count, including alternating 1/2.
 export const ticksPerPacket=2,stepSeconds=1/30

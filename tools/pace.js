@@ -13,7 +13,7 @@ const entry=process.argv.includes('--entry'),preview=process.argv.includes('--pr
 const base=process.env.ROUND_N?'14859421':reaction?'6e6df28c':steering?'c4dd8a71':look?'fb53be8f':entry?'11f35fff':'499b3f7c'
 const old=process.argv.includes('--before'),label=old?'before':'after'
 const port=Number(process.env.PACE_PORT)||(old?3058:3059),host='127.0.0.1:'+port
-const read=file=>old?execFileSync('git',['show',base+':'+file],{encoding:'utf8'}):readFileSync(file,'utf8')
+const read=file=>old?execFileSync('git',['show',base+':'+file],{encoding:'utf8'}):readFileSync(file,'utf8').replaceAll('\r\n','\n')
 function lookHooks(file,text){
   const insert=(key,body)=>{
     if(!text.includes(key))throw Error(file+' missing local hook: '+key)

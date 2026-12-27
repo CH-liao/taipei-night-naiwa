@@ -1,0 +1,480 @@
+// Loopback-only performance harness. No files in dist, gameplay sources,
+// databases, browser accounts or external services are used for recording.
+// node tools/world-bench.js <baseline directory> [--check]
+// 4031 = baseline, 4032 = new. Compare one foreground tab at a time.
+// ?case=city&peers=8&run=1 or ?case=jet (road, river, hill, call, cycle).
+// ?case=manual&guest=1 leaves the real lobby open for manual local tests.
+import {build} from 'esbuild'
+import {createServer} from 'node:http'
+import {readFileSync,mkdirSync,writeFileSync,appendFileSync} from 'node:fs'
+import {join,resolve,relative} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {createHash} from 'node:crypto'
+import {once} from 'node:events'
+
+const base=process.argv.slice(2).find(s=>!s.startsWith('--'))
+if(!base||resolve(base)===process.cwd())throw Error('Supply a separate checkout of the baseline as the first argument')
+const columns=['phase','ms','dt','frameCPUms','calls','triangles','geometries','textures',
+  'players','x','y','z','speed','tick','syncHz','hp','heapBytes','cameraYaw','inVehicle','cityCPUms','pendingSectors','buildMs','inactiveSupplies']
+const cases={
+  city:{seconds:20,peers:8,phases:['enter','join','sprint','jump','shoot','look','weapons','map','mixed']},
+  call:{seconds:14,peers:8,phases:['enter','menu','cancel','summon','cooldown']},
+  jet:{seconds:34,peers:1,phases:['takeoff','climb','cruise','west']},
+  road:{seconds:24,peers:1,phases:['ramp','accelerate','cross','express']},
+  river:{seconds:28,peers:1,phases:['launch','river','bridge','waterfront']},
+  cycle:{seconds:56,peers:1,phases:['dawnRain','mist','sunrise','day']},
+  hill:{seconds:8,peers:1,phases:['ascent','slope','ridge','brake']}
+}
+const digits=n=>Number(n.toFixed(3))
+function stats(values){
+  if(!values.length)return null
+  const a=values.slice().sort((x,y)=>x-y),pct=q=>digits(a[Math.ceil(a.length*q)-1])
+  return {n:a.length,mean:digits(a.reduce((s,x)=>s+x,0)/a.length),median:pct(.5),p95:pct(.95),p99:pct(.99),max:pct(1)}
+}
+function summarize(rows){
+  if(!rows.length)return null
+  const field=name=>rows.map(r=>r[columns.indexOf(name)])
+  const dt=field('dt').sort((a,b)=>b-a)
+  const fps=(q=1)=>{
+    const slow=dt.slice(0,Math.ceil(dt.length*q))
+    return digits(1000*slow.length/slow.reduce((sum,t)=>sum+t,0))
+  }
+  return {fps:fps(),low1:fps(.01),low01:fps(.001),frameMs:stats(dt),
+    over33_3:dt.filter(t=>t>33.3).length,over50:dt.filter(t=>t>50).length,over100:dt.filter(t=>t>100).length,
+    frameCPUms:stats(field('frameCPUms')),cityCPUms:stats(field('cityCPUms')),
+    calls:stats(field('calls')),triangles:stats(field('triangles')),
+    inactiveSupplies:stats(field('inactiveSupplies').filter(n=>n>=0)),
+    sectorQueue:stats(field('pendingSectors').filter(n=>n>=0)),
+    sectorCPUms:rows[0][20]===-1?null:stats(field('buildMs')),
+    geometryCount:stats(field('geometries')),textures:stats(field('textures')),
+    heapBytes:stats(field('heapBytes').filter(v=>v>0)),
+    maxPlayers:Math.max(...field('players')),travelM:digits(rows.reduce((n,r,i)=>{
+      const a=rows[i-1]
+      return i?n+Math.hypot(r[9]-a[9],r[10]-a[10],r[11]-a[11]):0
+    },0)),speed:stats(field('speed')),height:stats(field('y')),
+    vehicleFrames:rows.filter(r=>r[18]).length,deadFrames:rows.filter(r=>!r[15]).length}
+}
+
+// Included only in the transient game.js bundle. Use actual WebSockets,
+// game handlers and the animation clock. No WebDriver or external browser.
+function client(cases,isBaseline){
+  const url=new URL(location.href),kind=url.searchParams.get('case')||'city'
+  if(!Object.hasOwn(cases,kind)||isBaseline&&kind!=='city')throw Error('Unsupported benchmark case')
+  const {seconds,peers,phases}=cases[kind]
+  const number=(key,defaultValue,min,max)=>{
+    const n=Number(url.searchParams.get(key))
+    return Number.isInteger(n)&&n>=min&&n<=max?n:defaultValue
+  }
+  const duration=1000*number('seconds',seconds,8,60),expected=number('peers',peers,1,8)
+  const run=number('run',1,1,9999),id=crypto.randomUUID().slice(0,6)
+  const rows=[],sockets=[],pings=[],held=new Set(),events={shots:0,jumps:0,deliveries:0,full:0,peers:1,maps:0,weaponFrames:0,callFrames:0,menuFrames:0}
+  let done=false,first,prev,start,joinAt,frameAt,firstFull,readyAt,sent=0,phase=0,previous=-1,air=false,background=document.hidden,requested=false
+  let stage,viewSetup,firstRender
+  document.addEventListener('visibilitychange',()=>{background||=document.hidden})
+  function key(code,on){
+    if(on===held.has(code))return
+    if(on)held.add(code);else held.delete(code)
+    document.dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code,bubbles:true,cancelable:true}))
+  }
+  const tap=code=>{key(code,true);key(code,false)}
+  function hover(dx,dy){
+    document.dispatchEvent(new MouseEvent('mousemove',{clientX:innerWidth/2+dx,clientY:innerHeight/2+dy,bubbles:true}))
+  }
+  function peer(k){
+    const s=new WebSocket('ws://'+location.host+'/play')
+    s.onopen=()=>s.send(JSON.stringify({type:'join',mode:'join',sync:2,name:'同房'+k,profile:false,code:room.code}))
+    sockets.push(s)
+  }
+  function controlsAt(ms){
+    if(!start||done)return
+    const elapsed=Math.max(0,ms-start)
+    phase=Math.min(phases.length-1,Math.floor(elapsed*phases.length/duration))
+    const name=phases[phase],u=elapsed-phase*duration/phases.length
+    if(previous!==phase){
+      if(panel.open){
+        if(!isBaseline&&$('map'))tap('KeyP')
+        else panel.close()
+      }
+      for(const code of [...held])key(code,false)
+      if(phase===1)while(sockets.length<expected-1)peer(sockets.length+1)
+      if(kind==='road'&&(name==='accelerate'||name==='express'))tap('KeyY')
+      if(name==='map')tap(isBaseline?'KeyM':'KeyP')
+      if(name==='weapons')key('Tab',true)
+      if(name==='shoot')tap('Digit3')
+      if(name==='menu')tap('KeyM')
+      if(name==='cancel'||name==='summon'||name==='cooldown')key('KeyM',true)
+      previous=phase
+    }
+    if(elapsed-sent>85){
+      sent=elapsed
+      for(const [i,s] of sockets.entries())if(s.readyState===1){
+        const t=elapsed/600+i
+        s.send(JSON.stringify({type:'input',yaw:t,x:Math.sin(t),z:Math.cos(t),sprint:true,jump:t%3<.14,fire:name==='mixed'}))
+      }
+    }
+    if(kind==='city'){
+      if(name==='sprint'||name==='mixed'){
+        key('ShiftLeft',true);key('KeyA',u%1600<800);key('KeyD',u%1600>=800)
+      }
+      if(name==='jump'||name==='mixed')key('Space',u%1100<180)
+      if(name==='shoot'||name==='mixed'){
+        if(u>320)keys.add('fire')
+      }else keys.delete('fire')
+      if(name==='look'||name==='mixed')key('ArrowRight',true)
+      if(name==='weapons')hover(150*Math.sin(elapsed/250),-150*Math.cos(elapsed/250))
+    }else if(kind==='call'){
+      if(name==='cancel'&&u>1100&&held.has('KeyM')){hover(0,0);key('KeyM',false)}
+      if(name==='summon'&&u>680&&!requested){
+        requested=true
+        hover(170,0);key('KeyM',false)
+        for(const s of sockets)if(s.readyState===1)s.send(JSON.stringify({type:'act',action:'callCraft',value:'heli'}))
+      }
+    }else if(kind==='cycle'){
+      key('ArrowLeft',elapsed%9000<2100)
+    }else{
+      if(kind==='road')key('KeyH',name==='cross'&&u>800&&u<2200)
+      const stop=kind==='hill'&&elapsed>5900
+      key('KeyW',!stop);key('ShiftLeft',!stop)
+      key('Space',stop||kind==='jet'&&elapsed<8900)
+    }
+  }
+  const ms=n=>Number.isFinite(n)?Math.round(n*1000)/1000:null
+  async function finish(){
+    done=true
+    const summary={kind,run,id,background,expected,events,width:canvas.width,height:canvas.height,quality:options.quality,dpr:devicePixelRatio,
+      joinMs:ms(firstRender-joinAt),firstFullMs:ms(firstFull-joinAt),firstFrameMs:ms(first),
+      createViewMs:ms(viewSetup),assetsReadyMs:ms(readyAt),cityBuildMs:ms(view.benchBuild),
+      scriptStartMs:ms(stage),pings,rows}
+    const output=document.createElement('pre')
+    output.style.cssText='position:fixed;inset:9%;z-index:2000;padding:20px;background:#0b1426;color:#edf6ff;white-space:pre-wrap;overflow:auto'
+    output.textContent='正在寫入本機量測記錄…'
+    document.body.append(output)
+    try{
+      const response=await fetch('/bench',{method:'POST',body:JSON.stringify(summary)})
+      output.textContent=await response.text()
+    }catch{output.textContent='本機量測寫入失敗'}
+    finally{
+      for(const s of sockets)s.close()
+      if(ws?.readyState===1)send({type:'quit'})
+    }
+  }
+  return {
+    init(){stage=performance.now();view.benchReady=()=>{readyAt=performance.now()};Object.assign(options,{recordSize:[1280,800],quality:'mid'})},
+    boot(){
+      viewSetup=performance.now()-stage
+      nick.value=kind+'-'+id;nick.oninput()
+      requestAnimationFrame(()=>{joinAt=performance.now();$('create').click()})
+    },
+    receive(msg){
+      if(msg.type==='pong')pings.push(ms(performance.now()-msg.stamp))
+      if(msg.full){firstFull??=performance.now();events.full++}
+      for(const e of msg.events??[]){
+        if(e.type==='shot'&&e.id===room.id&&e.first!==false)events.shots++
+        if(e.type==='craftDelivery')events.deliveries++
+      }
+    },
+    before(t){frameAt=performance.now();controlsAt(t)},
+    after(t){
+      first??=performance.now()
+      const dt=t-prev
+      prev=t
+      if(done||!me)return
+      if(!start){start=t;firstRender=performance.now()}
+      if(me.airborne&&!air)events.jumps++
+      air=me.airborne
+      events.peers=Math.max(events.peers,state.players.size)
+      if(wheel.active)events.weaponFrames++
+      if(panel.open&&$('map'))events.maps++
+      if(panel.open&&$('callList'))events.menuFrames++
+      const dial=$('summonWheel')
+      if(dial&&!dial.hidden)events.callFrames++
+      const body=state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle)??me
+      if(dt>0)rows.push([phase,ms(t),ms(dt),ms(performance.now()-frameAt),view.benchCalls,view.benchTriangles,view.benchGeoms,view.benchTextures,
+        state.players.size,me.x,me.y,me.z,Math.abs(body.speed||0),room.tick,room.syncHz||15,me.hp,performance.memory?.usedJSHeapSize||0,ms(view.yaw),+!!me.vehicle,ms(view.benchCity),view.benchPending??-1,ms(view.benchSectors??0),state.supplyTimers?.size??-1])
+      if(t-start>=duration)finish()
+    }
+  }
+}
+
+function instrument(dir,baseline,manual=false){
+  return {name:'measure',setup(b){
+    b.onLoad({filter:/\.js$/},({path})=>{
+      const file=relative(dir,path).replaceAll('\\','/')
+      if(!['public/hud.js','public/game.js','public/view.js'].includes(file))return
+      let code=readFileSync(path,'utf8')
+      function hook(find,replace){
+        if(code.split(find).length!==2)throw Error(file+' missing hook '+find)
+        code=code.replace(find,()=>replace)
+      }
+      if(file==='public/hud.js'){
+        code='const localStorage={getItem(){return null},setItem(){}}\n'+code
+      }
+      if(file==='public/game.js'){
+        hook("const guest=params.get('guest')==='1'",'const guest=true')
+        if(manual)return {contents:code,loader:'js'}
+        hook('Promise.all([enterFullscreen(),scene.waitForAssets()])','Promise.all([scene.waitForAssets()])')
+        hook('const msg=JSON.parse(data)','const msg=JSON.parse(data);benchmark.receive(msg)')
+        hook('let last=performance.now()','const benchmark=('+client.toString()+')('+JSON.stringify(cases)+','+baseline+')\nlet last=performance.now()')
+        hook('function frame(ms){','function frame(ms){benchmark.before(ms)')
+        hook('scene.render(ms/1000,dt,state,me,view)','scene.render(ms/1000,dt,state,me,view);benchmark.after(ms)')
+        hook('scene=createView(canvas,options)','benchmark.init();scene=createView(canvas,options);benchmark.boot()')
+      }
+      if(file==='public/view.js'&&!manual){
+        hook('const animateCity=buildCity(scene,renderer),','const qaBegin=performance.now(),animateCity=buildCity(scene,renderer),qaBuild=performance.now()-qaBegin,')
+        hook('animateCity(t,camera,me?', 'const qaPaint=performance.now();animateCity(t,camera,me?')
+        const sectors=code.includes('createSectors(')?'view.benchPending=sectors.pending;view.benchSectors=sectors.buildMs;':''
+        hook('renderer.render(scene,camera)','view.benchCity=performance.now()-qaPaint;view.benchBuild=qaBuild;'+sectors+'renderer.render(scene,camera)')
+        // Capture after the last pass, including the mirror and first-person
+        // overlay on builds that have them. Fail if the measurement anchor drifts.
+        const lastPass=code.includes('mirror.draw(renderer)')?'mirror.draw(renderer)':'renderer.render(scene,camera)'
+        const lastIndex=code.lastIndexOf(lastPass)
+        if(lastIndex<0)throw Error('Missing final render pass')
+        const end=lastIndex+lastPass.length
+        code=code.slice(0,end)+';view.benchCalls=renderer.info.render.calls;view.benchTriangles=renderer.info.render.triangles;'+
+          'view.benchGeoms=renderer.info.memory.geometries;view.benchTextures=renderer.info.memory.textures;'+code.slice(end)
+        hook('Promise.allSettled(compiles).then(finish)','Promise.allSettled(compiles).then(finish).then(()=>view.benchReady?.())')
+      }
+      return {contents:code,loader:'js'}
+    })
+  }}
+}
+
+// The four routes move an unoccupied public vehicle to a fixed starting
+// slot before the first snapshot. All subsequent motion is authoritative.
+function stage(kind,world,p,map){
+  const paths={
+    jet:['jet',912,-852,-Math.PI/2],
+    road:['apex',-448,-767,0],
+    river:['boat',-154,-930,0],
+    hill:['apex',594,578,Math.PI/2],
+    parking:['apex',720,-198,Math.PI]
+  }
+  if(!Object.hasOwn(paths,kind))return true
+  const [model,x,z,yaw]=paths[kind]
+  const group=model==='apex'?world.vehicles:world.craft
+  const v=group.find(v=>v.kind===model&&v.hp&&!v.seats.some(Boolean))
+  if(!v)return false
+  Object.assign(v,{x,y:model==='boat'?map.water[0].y:map.ground(x,z,100),z,yaw,speed:0,lateral:0})
+  world.board(p,v,0,true)
+  return p.vehicle===v.id
+}
+
+const manualStarts=new Map([
+  ['驗收補給',[9.8,-10.5,0]],
+  ['驗收補給二',[7.7,-8.4,Math.PI/2]],
+  ['驗收護甲',[34,-6.3,Math.PI]],
+  ['驗收戰機',[300,-779,Math.PI]],
+  ['驗收快艇',[-105.1,-740,0]],
+  ['驗收地勤',[550,-698,0]],
+  ['驗收高架',[-448,-766,0,'road']],
+  ['驗收山路',[594,578,Math.PI/2,'hill']],
+  ['驗收比賽',[768,336,0]],
+  ['驗收對手',[768,343,Math.PI]],
+  ['驗收停車',[720,-198,Math.PI,'parking']],
+  ['驗收夜市',[-512,-447,0]],
+  ['驗收車站',[43,-496,Math.PI]],
+  ['驗收西門',[-640,48,0]],
+  ['驗收北投',[-832,-720,Math.PI]],
+  ['驗收別墅',[340,736,0]],
+  ['驗收商港',[-217,746,-Math.PI/2]],
+  ['驗收倉庫',[720,288,Math.PI]],
+  ['驗收公園',[-281,220,Math.PI/2]],
+  ['驗收市集',[-512,-432,0]]
+])
+function stageGuest(world,p,map){
+  const [x,z,yaw,drive]=manualStarts.get(p.name)
+  const at={x,y:map.ground(x,z),z}
+  if(!world.free(p,at))return world.notice(p.id,'測試起點已被佔用，沿用正常出生點')
+  Object.assign(p,at,{yaw,hp:50,armor:0,helmet:0})
+  if(drive)stage(drive,world,p,map)
+  if(world.observingGuests)return
+  world.observingGuests=true
+  const folder='evidence/world-expansion/browser'
+  mkdirSync(folder,{recursive:true})
+  const log=join(folder,'guest-'+Date.now()+'.jsonl')
+  const step=world.step
+  let last=0
+  world.step=function(dt){
+    const from=this.events.length
+    const result=step.call(this,dt)
+    const actions=this.events.slice(from).filter(e=>['supply','craftDelivery','shot','death'].includes(e.type))
+      .map(({type,point,amount,kind,weapon})=>({type,point,amount,kind,weapon}))
+    if(this.time>=last+.5||actions.length){
+      last=this.time
+      const actors=[...this.players.values()].filter(a=>manualStarts.has(a.name)).map(a=>({
+        task:a.name.slice(2),hp:a.hp,armor:a.armor,kind:a.kind,x:digits(a.x),y:digits(a.y),z:digits(a.z),
+        speed:digits(a.speed),area:map.district(a.x,a.z),seat:a.seat,weapon:a.weapon,
+        owns:this.craft.filter(v=>v.owner===a.id).map(v=>[v.kind,v.hp,v.grounded])
+      }))
+      if(actors.length)appendFileSync(log,JSON.stringify({seconds:digits(this.time),actors,actions})+'\n')
+    }
+    return result
+  }
+}
+
+function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
+  wss.on('connection',(ws,req)=>{
+    if(req.headers.host!==host||req.headers.origin!=='http://'+host){ws.close(1008);return}
+    const record={downBytes:0,upBytes:0}
+    const send=ws.send
+    ws.send=function(data,...rest){
+      record.downBytes+=Buffer.byteLength(data)
+      return send.call(this,data,...rest)
+    }
+    ws.on('message',raw=>{
+      record.upBytes+=raw.length
+      const r=ws.room
+      if(!r||record.startMs)return
+      record.startMs=performance.now()
+      if(r.bench){r.bench.peers.push(record);return}
+      const p=r.world.players.get(ws.member.id)
+      if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
+      const match=/^(city|call|jet|road|river|hill|cycle)-([a-f0-9]{6})$/.exec(p?.name)
+      if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
+      const [,kind,id]=match
+      if(kind==='cycle'){
+        // Start at 05:22 in a pre-staged guest room. The simulation and
+        // weather clock continue advancing at the normal rate.
+        r.world.time=281;r.frame=281*30
+        for(const point of supplyPoints)if(point.field!=='ammo'){
+          r.world.supplyTimers.set(point.id,{id:point.id,nextAt:r.world.time+8})
+        }
+      }
+      const run=r.bench={kind,cityTime,district:map.district,started:record.startMs,cpu:process.cpuUsage(),memory:[process.memoryUsage()],
+        staged:stage(kind,r.world,p,map),peers:[record],ticks:[],physics:[]}
+      runs.set(id,run)
+      setTimeout(()=>runs.delete(id),120000).unref()
+      const step=r.world.step
+      r.world.step=function(dt){
+        const start=performance.now()
+        const out=step.call(this,dt)
+        run.physics.push(performance.now()-start)
+        run.ticks.push(start)
+        if(run.ticks.length%30===0)run.memory.push(process.memoryUsage())
+        return out
+      }
+    })
+  })
+}
+
+function metrics(run){
+  const now=performance.now(),cpu=process.cpuUsage(run.cpu),duration=now-run.started
+  const memory=run.memory.concat(process.memoryUsage())
+  return {duration,staged:run.staged,physicsSteps:run.ticks.length,physicsHz:digits(1000*run.ticks.length/duration),
+    stepMs:stats(run.physics),intervalMs:stats(run.ticks.slice(1).map((t,i)=>t-run.ticks[i])),
+    processCpuCores:digits((cpu.user+cpu.system)/1000/duration),rssBytes:stats(memory.map(m=>m.rss)),
+    heapBytes:stats(memory.map(m=>m.heapUsed)),
+    peers:run.peers.map(({startMs,downBytes,upBytes})=>({downBytes,upBytes,
+      seconds:digits((now-startMs)/1000),downKiBs:digits(downBytes*1000/(now-startMs)/1024),upKiBs:digits(upBytes*1000/(now-startMs)/1024)}))}
+}
+
+function backlog(rows){
+  if(!rows.length||rows[0][20]<0)return null
+  const backlog=[]
+  let enter
+  for(const row of rows){
+    if(row[20]>0)enter??=row[1]
+    else if(enter!=null){
+      backlog.push(digits(row[1]-enter))
+      enter=null
+    }
+  }
+  return {completedMs:stats(backlog),unfinishedSince:enter??null}
+}
+
+function save(body,runs,label,hash){
+  const data=JSON.parse(body)
+  const {kind,rows,run,id,events,expected}=data
+  const session=runs.get(id)
+  if(!session||session.kind!==kind||!Number.isInteger(run)||run<1||run>9999||
+    !Array.isArray(rows)||!rows.length||rows.some(r=>!Array.isArray(r)||r.length!==columns.length||
+      !r.every(Number.isFinite)||r[2]<=0))throw Error('Invalid benchmark sample')
+  const server=metrics(session)
+  const {phases}=cases[kind]
+  const phaseStats=Object.fromEntries(phases.map((phase,i)=>[phase,summarize(rows.filter(r=>r[0]===i))]))
+  const all=summarize(rows)
+  const ready=!data.background&&events.peers===expected&&server.staged&&data.width===1280&&data.height===800&&
+    Object.values(phaseStats).every(Boolean)&&server.peers.length===expected
+  const transitions=[]
+  for(const row of rows){
+    const district=session.district(row[9],row[11])
+    const {label:clock,night,weather,rain,mist}=session.cityTime(row[13]/30)
+    const last=transitions.at(-1)
+    if(!last||district!==last.district||weather!==last.weather||row===rows.at(-1)||
+        kind==='cycle'&&row[1]-last.ms>1000){
+      transitions.push({ms:row[1],district,clock,weather,night,rain,mist})
+    }
+  }
+  const report={label,hash,recorded:new Date(),ready,all,phaseStats,transitions,server,pingMs:stats(data.pings),
+    gpuUtilization:null,clientCpuUtilization:null,pendingSectorIntervals:backlog(rows),
+    notes:['Foreground guest with programmatic browser input and loopback WebSocket peers. No human or remote players.',
+      '1% and 0.1% lows use 1000 / mean of the slowest ceil(n*q) frame intervals. CPU frame time spans JS update to render submission, not GPU completion.',
+      'Server process figures include the two idle loopback listeners. Bytes count game WebSocket payloads, excluding headers and control frames.',
+      'Queue intervals count continuous non-empty preload backlogs. A single sector completed in its first frame may never enter the backlog.',
+      'Script, assets and first frame times are relative to navigation. Join times are relative to simulated join click. Browser JS heap is an estimate where exposed.'],
+    columns,samples:data}
+  const dir=process.env.ROUND_O?'evidence/review-o/browser':'evidence/world-expansion/browser'
+  mkdirSync(dir,{recursive:true})
+  const file=[label,kind,run,id].join('-')+'.json'
+  writeFileSync(join(dir,file),JSON.stringify(report)+'\n',{flag:'wx'})
+  runs.delete(id)
+  return [(ready?'量測完成':'量測條件未滿足')+' · '+file,
+    '人數 '+events.peers+' / '+expected+'   '+data.width+' × '+data.height+'   背景 '+data.background,
+    '平均 FPS '+all.fps+'   1% low '+all.low1+'   0.1% low '+all.low01,
+    'p95 '+all.frameMs.p95+' ms   p99 '+all.frameMs.p99+' ms   最長 '+all.frameMs.max+' ms',
+    '入房 '+data.joinMs+' ms   物理 '+server.physicsHz+' Hz',
+    '階段　幀　FPS　p95　最長　繪製次數中位數',
+    ...Object.entries(phaseStats).map(([name,m])=>m?[name,m.frameMs.n,m.fps,m.frameMs.p95,m.frameMs.max,m.calls.median].join('  '):name+' 缺少樣本'),
+    JSON.stringify(events)].join('\n')
+}
+
+async function serve(dir,baseline){
+  const local=file=>pathToFileURL(join(dir,file)).href
+  const label=baseline?'before':'after',port=process.env.ROUND_O?(baseline?3068:3069):(baseline?4031:4032),host='127.0.0.1:'+port
+  const {multiplayer}=await import(local('network.js'))
+  const map=await import(local('public/map.js'))
+  const {cityTime}=await import(local('public/urban.js'))
+  const {supplyPoints}=baseline?{}:await import(local('public/supply-points.js'))
+  const bundle=manual=>build({absWorkingDir:dir,entryPoints:['public/game.js'],bundle:true,write:false,format:'esm',
+    minify:true,platform:'browser',plugins:[instrument(dir,baseline,manual)]})
+  const output=await bundle(false)
+  const pages={'/':readFileSync(join(dir,'public/index.html')),'/style.css':readFileSync(join(dir,'public/style.css')),
+    '/game.js':output.outputFiles[0].contents,'/healthz':'{"ok":true}'}
+  // Manual guests use the ordinary lobby, fullscreen flow and game
+  // controls. No benchmark input, timing hooks or automatic join.
+  pages['/manual.js']=(await bundle(true)).outputFiles[0].contents
+  const manualPage=pages['/'].toString().replace('src="/game.js"','src="/manual.js"')
+  const hash=createHash('sha256').update(pages['/game.js']).digest('hex')
+  if(process.argv.includes('--check')){console.log(label,'build OK',hash);return}
+  const runs=new Map()
+  const server=createServer((req,res)=>{
+    res.setHeader('Cache-Control','no-store')
+    res.setHeader('X-Content-Type-Options','nosniff')
+    const route=req.url.split('?')[0]
+    if(req.headers.host!==host){res.writeHead(403);return res.end()}
+    if(req.method==='POST'&&req.headers.origin==='http://'+host&&route==='/bench'){
+      res.setHeader('Content-Type','text/plain; charset=utf-8')
+      let data=''
+      req.on('data',part=>{data+=part;if(data.length>4e6)req.destroy()})
+      req.on('end',()=>{
+        try{res.end(save(data,runs,label,hash))}
+        catch{res.writeHead(400);res.end('量測檔案寫入失敗，請確認資料格式和訪客房間。')}
+      })
+      return
+    }
+    if(req.method!=='GET'||!Object.hasOwn(pages,route)){res.writeHead(404);return res.end()}
+    const mime={'/':'text/html','/game.js':'text/javascript','/manual.js':'text/javascript','/style.css':'text/css','/healthz':'application/json'}
+    res.setHeader('Content-Type',mime[route]+'; charset=utf-8')
+    const manual=route==='/'&&new URL(req.url,'http://'+host).searchParams.get('case')==='manual'
+    res.end(manual?manualPage:pages[route])
+  })
+  observe(multiplayer(server),host,runs,map,baseline,supplyPoints,cityTime)
+  server.listen(port,'127.0.0.1')
+  await once(server,'listening')
+  console.log(label,'http://'+host+'/?case=city&run=1')
+}
+
+try{
+  await serve(resolve(base),true)
+  await serve(process.cwd(),false)
+}catch(error){console.error(error.message);process.exit(1)}

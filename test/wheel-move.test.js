@@ -22,6 +22,7 @@ async function session(keys={},query=''){
       focus(){},setAttribute(k,v){this[k]=v},querySelector:element})
   }
   function $(id){
+    if(id==='map')return nodes.get('panel')?.map
     if(!nodes.has(id))nodes.set(id,element())
     return nodes.get(id)
   }
@@ -29,13 +30,18 @@ async function session(keys={},query=''){
   Object.assign(wheel,{ownerDocument:document,hidden:true,firstChild:{getBoundingClientRect:()=>({width:400})},
     querySelectorAll:selector=>Array.from({length:selector==='.wheel-guide span'?2:8},
       ()=>Object.assign(element(),{lastChild:element()}))})
-  let socket,renderFrame,sendInput,now=1000,view
+  const ring=$('summonWheel'),menu=Array.from({length:4},element),confirm=element()
+  Object.assign(ring,{hidden:true,firstChild:wheel.firstChild,querySelectorAll:()=>Array.from({length:4},element)})
+  Object.assign(panel,{querySelectorAll:()=>menu,querySelector:sel=>sel==='#callConfirm'?confirm:element(),
+    close(){this.open=this.map=false;this.dispatchEvent(new Event('close'))}})
+  let socket,renderFrame,sendInput,now=1000,view,content
   class Socket{
     static OPEN=1
     constructor(){socket=this;this.readyState=1}
     send(raw){packets.push(JSON.parse(raw))}
   }
-  const noop=()=>{},audio=[],effects=[],flashes=[]
+  const noop=()=>{},audio=[],effects=[],flashes=[],messages=[]
+  let lobby
   const hear=name=>audio.push({name,now})
   const mocks={
     './view.js':{createView:()=>({waitForAssets:noop,
@@ -44,8 +50,10 @@ async function session(keys={},query=''){
         view=v
         if(view.flash){flashes.push({weapon:view.flash.weapon,now});view.flash=null}
       }})},
-    './hud.js':{$,options:{keys,sensitivity:4,hip:1,vertical:1,horizontal:1},notify:noop,
-      clearCombat:noop,hud:noop,pause(){panel.open=true}},
+    './hud.js':{$,options:{keys,sensitivity:4,hip:1,vertical:1,horizontal:1},notify:message=>messages.push(message),
+      clearCombat:noop,hud(me,state,room){lobby=room},pause(){panel.open=true},save:noop,
+      showMap(){panel.open=panel.map=true},
+      dialog(title,html){content=title+' '+html;panel.open=true}},
     './sfx.js':{startAudio:noop,sound:hear,spatial:hear,environment:noop,ambience:noop}
   }
   const storage=[]
@@ -81,11 +89,155 @@ async function session(keys={},query=''){
     press(0);release(0)
   }
   return {wheel,panel,window,document,packets,world,player,view,emit,down,up,tick,press,release,acquire,storage,
-    audio,effects,flashes,render:ms=>renderFrame(now+=ms),
+    audio,effects,flashes,ring,menu,confirm,dialog:()=>content,render:ms=>renderFrame(now+=ms),
+    messages,room:()=>lobby,receive,
     move:(dx,dy,age=0)=>emit('mousemove',{movementX:dx,movementY:dy,clientX:640+dx,clientY:360+dy,buttons:1},now-age),
     actions:()=>packets.filter(p=>p.type==='act'),
     change:(patch,events=[])=>receive({type:'frame',tick:2,players:[{id:player.id,...patch}],events})}
 }
+
+test('P opens and closes the map, Y switches view, M tap requires a second confirmation',async()=>{
+  const {down,up,panel,view,render,actions,menu,confirm,dialog,press,move,release}=await session()
+  down('KeyP');down('KeyP',true)
+  assert.ok(panel.open&&panel.map)
+  assert.ok(!view.settings.firstPerson)
+  down('KeyY');down('KeyM');up('KeyM')
+  assert.ok(panel.map&&!view.settings.firstPerson)
+  up('KeyP');down('KeyP')
+  assert.ok(!panel.open)
+  up('KeyP');down('KeyY');down('KeyY',true);up('KeyY')
+  assert.ok(view.settings.firstPerson)
+  down('KeyM');render(399);up('KeyM')
+  assert.ok(panel.open&&!panel.map)
+  assert.ok(confirm.disabled)
+  assert.match(dialog(),/特殊載具召喚/)
+  for(const model of ['凌雲直升機','飛隼戰機','流螢飛行機車','海風快艇'])assert.ok(dialog().includes(model))
+  for(const code of ['KeyP','KeyM','KeyY','Tab','KeyE','KeyJ','Digit3']){down(code);up(code)}
+  press(0);move(100,0);release(0)
+  assert.deepEqual(actions(),[])
+  assert.ok(view.settings.firstPerson&&panel.open&&!panel.map)
+  assert.ok(!menu[1].disabled)
+  menu[1].onclick()
+  assert.deepEqual(actions(),[])
+  assert.equal(confirm.disabled,false)
+  confirm.onclick();confirm.onclick()
+  assert.deepEqual(actions(),[{type:'act',action:'callCraft',value:'hoverbike'}])
+  assert.equal(panel.open,false)
+})
+
+for(const locked of [false,true])test('M hold suppresses attacks, look, other panels and repeated input · lock '+locked,async()=>{
+  const {down,up,acquire,press,release,render,ring,wheel,panel,move,tick,actions,packets}=await session()
+  acquire(locked)
+  press(2);press(0)
+  const before=tick(),start=packets.length
+  down('KeyM');render(399)
+  assert.ok(ring.hidden)
+  render(1)
+  assert.ok(!ring.hidden)
+  move(100,0)
+  for(const code of ['KeyP','KeyY','KeyM','Tab','KeyE','KeyJ','KeyQ','Digit7']){
+    down(code);down(code,true)
+    if(code!=='KeyM')up(code)
+  }
+  press(0);press(2)
+  const input=tick()
+  assert.ok(input.wheel&&wheel.hidden&&!panel.open)
+  assert.deepEqual([input.yaw,input.pitch],[before.yaw,before.pitch])
+  assert.deepEqual(actions(),[])
+  up('KeyM');up('KeyM')
+  assert.ok(ring.hidden&&!panel.open)
+  release(0);release(2)
+  move(81,0,75)
+  assert.equal(tick().yaw,before.yaw)
+  assert.deepEqual(actions(),[{type:'act',action:'callCraft',value:'hoverbike'}])
+  assert.ok(packets.slice(start).filter(x=>x.type==='input').every(x=>!x.aim&&!x.fire&&!x.heavy))
+})
+
+test('M selection cancels at centre, on Esc, focus loss, lock loss, death, vehicle entry or cooldown',async()=>{
+  for(const reason of ['centre','Escape','blur','hidden','unlock','death','vehicle','cooldown']){
+    const {down,up,acquire,render,ring,move,document,emit,window,panel,actions,change,tick}=await session()
+    acquire(true)
+    down('KeyM');render(450);move(102,0)
+    if(reason==='centre')move(-102,0)
+    if(reason==='Escape'){down('Escape');up('Escape')}
+    if(reason==='blur')window.dispatchEvent(new Event('blur'))
+    if(reason==='hidden'){document.hidden=true;emit('visibilitychange')}
+    if(reason==='unlock'){document.pointerLockElement=null;emit('pointerlockchange');up('Escape')}
+    if(reason==='death')change({hp:0})
+    if(reason==='vehicle')change({vehicle:'v1',seat:0})
+    if(reason==='cooldown')change({callCooldown:8})
+    up('KeyM')
+    assert.ok(ring.hidden&&!panel.open,reason)
+    assert.deepEqual(actions(),[],reason)
+    assert.ok(!tick().wheel,reason)
+  }
+})
+
+test('custom bindings keep P, M, Y distinct and Tab blocks both summon paths',async()=>{
+  const keys={}
+  remap(keys,'KeyM','KeyP')
+  remap(keys,'KeyY','KeyJ')
+  const {down,up,render,view,panel,actions,wheel,ring,move}=await session(keys)
+  down('KeyJ');up('KeyJ')
+  assert.ok(view.settings.firstPerson)
+  down('KeyM');up('KeyM')
+  assert.ok(panel.map)
+  down('KeyM');up('KeyM')
+  down('Tab');down('KeyP');render(600);up('KeyP')
+  assert.ok(!wheel.hidden&&ring.hidden&&!panel.open)
+  up('Tab')
+  down('KeyP');render(440);move(0,-110);up('KeyP')
+  assert.deepEqual(actions(),[{type:'act',action:'callCraft',value:'heli'}])
+})
+
+test('all directions request only a model, and delivery navigation follows the server point',async()=>{
+  const {down,up,render,move,actions,receive,room,messages,change}=await session()
+  for(const [x,y,kind] of [[0,-115,'heli'],[-115,0,'jet'],[115,0,'hoverbike'],[0,115,'boat']]){
+    down('KeyM');render(430);move(x,y);up('KeyM')
+    assert.deepEqual(actions().at(-1),{type:'act',action:'callCraft',value:kind})
+  }
+  assert.equal(actions().length,4)
+  const point={x:311,y:0,z:-850,name:'測試停機坪'}
+  const delivery={type:'craftDelivery',kind:'heli',id:'p1',vehicle:'c30',...point}
+  const craft={id:'c30',owner:'p1',kind:'heli',hp:370,seats:[null,null],summoned:true,...point}
+  receive({type:'frame',tick:4,craft:[craft],events:[{...delivery,id:'p2'}]})
+  assert.ok(!room().pin)
+  receive({type:'frame',tick:6,events:[delivery]})
+  assert.equal(room().pin.x,point.x)
+  assert.equal(room().pin.z,point.z)
+  assert.ok(messages.at(-1).includes(point.name))
+  change({vehicle:'c30',seat:0})
+  assert.equal(room().pin,null)
+  change({vehicle:null,seat:-1})
+  const original=room().pin={x:-448,y:8,z:288,name:'高架設點'}
+  receive({type:'frame',tick:8,events:[delivery]})
+  assert.equal(room().pin.delivery,craft.id)
+  receive({type:'frame',tick:10,events:[delivery]})
+  change({vehicle:'c30',seat:0})
+  assert.equal(room().pin,original)
+})
+
+test('pointer release during a short menu cannot fire, reopen settings or submit a stale choice',async()=>{
+  const {down,up,panel,acquire,document,emit,menu,confirm,change,render,actions,window,tick}=await session()
+  acquire(true)
+  down('KeyM');up('KeyM')
+  menu[1].onclick()
+  document.pointerLockElement=null;emit('pointerlockchange')
+  assert.ok(panel.open&&!confirm.disabled)
+  change({callCooldown:12});render(500)
+  assert.ok(confirm.disabled&&menu.every(button=>button.disabled))
+  assert.match(confirm.textContent,/12 秒/)
+  change({callCooldown:0});render(500)
+  assert.ok(!confirm.disabled)
+  down('Escape');up('Escape')
+  confirm.onclick()
+  assert.ok(!panel.open)
+  down('KeyM');up('KeyM');menu[1].onclick()
+  window.dispatchEvent(new Event('blur'))
+  confirm.onclick()
+  assert.ok(!panel.open&&!tick().wheel)
+  assert.deepEqual(actions(),[])
+})
 
 test('guest URL opts out of player storage, normal entry still carries the signed backup',async()=>{
   for(const guest of [true,false]){

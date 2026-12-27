@@ -266,6 +266,52 @@ dialog:has(#map) .dialoghead{margin-bottom:10px}
 #garage+ p{font-size:13px;line-height:1.65}
 #garage button:disabled{cursor:default}
 
+
+/* The central disc is a neutral target. Match the weapon dial's contrast
+   and keep the delivery information at the centre of the player's gaze. */
+#summonWheel{position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;z-index:6;background:radial-gradient(circle,#080e1ab8,#05081995)}
+#hud:has(#summonWheel:not([hidden])) :is(#focusHint,#reticle,#prompt,#toss,#wound,#targeting){display:none}
+.callDial{position:relative;width:min(80vmin,568px);aspect-ratio:1;container-type:inline-size;filter:drop-shadow(0 6px 14px #0007)}
+.callTile,.callCenter{position:absolute;display:grid;transform:translate(-50%,-50%);text-align:center;align-content:center;justify-items:center;line-height:1.25}
+.callTile{font-size:clamp(10px,3cqw,16px);gap:.4cqw;white-space:nowrap}
+.callOption svg,.callTile svg{stroke:currentColor;stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.callTile svg{width:11cqw;height:7cqw}
+.callTile span,.callTile small{font-size:clamp(9px,2.35cqw,13px)}
+.callTile span,.callCenter small,.callNotice strong{color:var(--mint)}
+.callTile.hot{color:#171726;text-shadow:none}
+.callTile.hot span,.callTile.locked span{color:inherit}
+.callTile.locked{color:#e8c9ca}
+.callCenter{top:50%;left:50%;width:41%;aspect-ratio:1;gap:1.3cqw;border-radius:50%;background:#0b1426f7;border:1px solid #89a3c662}
+.callCenter small,.callCenter span,.callCenter em{font-size:clamp(10px,2.55cqw,14px)}
+.callCenter span{max-width:88%;text-wrap:balance}
+.callCenter b{font-size:4.05cqw}
+.callCenter em{font-style:normal;color:var(--yellow)}
+.callFooter{position:absolute;top:calc(50% + min(40vmin,284px) + 1vh);text-align:center;padding:.45em .95em;border-radius:7px;background:#0b1426ed;color:#deebff;border:1px solid #8dabc759;font-size:clamp(10px,2vmin,14px)}
+dialog:has(#callList){width:min(94vw,548px)}
+.callNotice{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;line-height:1.5}
+#callList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.callOption{display:grid;justify-items:start;justify-content:stretch;gap:3px;text-align:left;padding:13px 15px;background:linear-gradient(120deg,#1c3048,#141c33);line-height:1.35;letter-spacing:0}
+.callOption svg{width:60px;height:38px;color:var(--mint)}
+.callOption strong{font-size:17px}
+.callOption small,.callOption span,#callList+p{font-size:13px;color:#c6d7eb;font-weight:400}
+.callOption b{font-size:12px;color:var(--mint);margin-top:3px}
+.callOption[aria-pressed=true]{border-color:var(--yellow);box-shadow:inset 0 0 0 1px var(--yellow);background:#302d29}
+.callOption[aria-pressed=true] :is(svg,b){color:var(--yellow)}
+.callOption:hover:enabled{background:#224650}
+.callOption:disabled{opacity:.8;cursor:default}
+.callOption:disabled b{color:#ffa7a7}
+#callConfirm:disabled{background:#27344a;color:#d9e6fa;cursor:default}
+@media(max-width:430px){
+  .callOption{padding:9px}.callOption strong{font-size:15px}
+  .callOption small,.callOption span{font-size:12px}
+  #callList{gap:6px}
+}
+@media(max-height:550px){
+  .callOption{grid-template-columns:auto 1fr;padding:7px 10px}
+  .callOption svg{width:43px;height:27px}
+  .callOption :is(small,span,b){grid-column:1/-1}
+}
+
 #loadout{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle,#090c16aa,#06091bb0);z-index:6;pointer-events:auto}
 #hud:has(#loadout:not([hidden])) :is(#prompt,#reticle,#wound,#toss){display:none}
 .wheel{position:relative;width:min(78vmin,536px);aspect-ratio:1;container-type:inline-size;filter:drop-shadow(0 8px 18px #0007)}
@@ -293,3 +339,15 @@ dialog:has(#map) .dialoghead{margin-bottom:10px}
 @media(max-height:570px){
 .start{margin-top:30px}h1{font-size:47px}.title span{font-size:11px}.subtitle{margin:6px 0 13px}.entry{gap:8px}.primary,.row button,.nick{height:40px;min-height:40px}header{top:2.5%}footer{bottom:2%}
 }
+
+.atlasTools,#atlasLayers{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0}
+.atlasTools button,#atlasLayers button{padding:5px 7px;min-height:29px;flex:1 0 auto;font-size:13px}
+#atlasLayers button[aria-pressed=true]{background:#1c464e;color:#94fbe2;border-color:#5ca897}
+#atlasLayers [data-layer=hp]{color:#ff8177}#atlasLayers [data-layer=armor]{color:#79aeff}
+#atlasLayers [data-layer=helmet]{color:#42edd0}#atlasLayers [data-layer=ammo]{color:#ffbf48}
+#map{display:block;margin:0 auto;touch-action:none}
+.atlas aside{min-height:0;max-height:var(--mapSize);overflow-y:auto;gap:7px}
+@media(max-width:780px){.atlas aside{max-height:none}.atlas .atlasTools,.atlas #atlasLayers{margin:0}}
+@media(max-height:610px){.atlas aside{gap:4px}.atlas .atlasKey{font-size:11px}}
+#pinLabel{font-size:14px;line-height:1.6;margin-top:5px}
+.atlasKey{font-size:13px;line-height:1.55;color:#b5c8de}.atlasKey span{color:var(--mint)}
