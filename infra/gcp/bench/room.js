@@ -7,6 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import WebSocket from 'ws'
 import { sendAt, unpack } from '../../../public/sync.js'
 import { prediction } from '../../../public/motion.js'
+import { recordNpcs, verifyNpcs } from './npcs.js'
 
 const duration = Number(process.argv[2] ?? 180)
 assert.ok(process.argv.length <= 3 && Number.isInteger(duration) && duration >= 8 && duration <= 3600,
@@ -52,7 +53,8 @@ function compare(p, m) {
   if (m.tick < onlineSince || m.tick % 30) return
   const {players, vehicles, craft, npcs} = p.state
   const actors = rows => [...rows.values()].map(a => [a.id, a.x, a.y, a.z, a.hp, a.vehicle, a.inventory])
-  const view = JSON.stringify([actors(players), actors(npcs), [...vehicles.values()], [...craft.values()], m.events])
+  const npcRows = actors(npcs).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+  const view = JSON.stringify([actors(players), npcRows, [...vehicles.values()], [...craft.values()], m.events])
   const match = samples.get(m.tick)
   if (!match) samples.set(m.tick, {view, count: 1})
   else {
@@ -83,7 +85,8 @@ function message(p, raw) {
   p.vehicle = me.vehicle
   p.alive = me.hp > 0
   if (measuring) {
-    assert.ok(p.online === 8 && p.state.players.size === 8 && p.state.npcs.size === p.npcs)
+    assert.ok(p.online === 8 && p.state.players.size === 8)
+    recordNpcs(p.npcHistory, m.tick, p.state.npcs)
     compare(p, m)
     frames++
     rates[m.syncHz] = (rates[m.syncHz] ?? 0) + 1
@@ -186,7 +189,7 @@ try {
   for (let i = 0; i < 8; i++) await join(port)
   const {npcs} = await control('seat')
   for (const p of peers) {
-    p.npcs = npcs
+    p.npcHistory = []
     if (p.index < 5) send(p, {type:'act', action:'equip', value:2})
   }
   await until(() => peers.every(p => p.online === 8 && !player(p).protect &&
@@ -210,10 +213,12 @@ try {
   const elapsed = (now() - start) / 1000
   finalTick = Math.min(...peers.map(p => p.tick))
   const bytes = peers.reduce((n, p) => n + p.ws._socket.bytesRead - p.startBytes, 0)
-  const server = await control('stop')
+  const {npcHistory, ...server} = await control('stop')
   for (const p of peers) send(p, {type:'quit'})
   await until(() => peers.every(p => p.left))
   if (failure) throw failure
+  const npcSync = verifyNpcs(npcHistory, peers, onlineSince, finalTick)
+  assert.equal(npcSync.framesVerified, frames)
   const checksOk = checks > 0 && [...samples.keys()].every(tick => tick > finalTick)
   const shooters = peers.filter(p => p.shots > 0).length
   const drivers = peers.filter(p => p.drove).length
@@ -221,7 +226,7 @@ try {
     drivers === 2 && peers[7].flew === true && ping.length > 8 && ack.length > 0 && jumpError.length > 0
   console.log(JSON.stringify({
     passed, mode:'loopback-ws-memory', node:process.version, platform:process.platform,
-    peers:peers.length, npcs, seconds:round(elapsed), sharedSamples:checks, shooters, drivers,
+    peers:peers.length, npcs, npcSync, seconds:round(elapsed), sharedSamples:checks, shooters, drivers,
     confirmedPlayerHit:!!peers[0].confirmed, helicopterAbove3m:!!peers[7].flew, server,
     inputHz:round(step / elapsed), receivedHzPerClient:round(frames / elapsed / 8),
     framesByAdvertisedHz:rates, missed, refills,

@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { multiplayer } from '../../../network.js'
 import { accounts } from '../../../profiles.js'
+import { recordNpcs } from './npcs.js'
 
 assert.ok(process.send && process.connected, 'Start with node infra/gcp/bench/room.js')
 process.on('disconnect', () => process.exit(0))
@@ -17,6 +18,7 @@ await once(server, 'listening')
 process.send({port: server.address().port})
 
 const loop = monitorEventLoopDelay({resolution: 10})
+const npcHistory = []
 let room, cpu, start, frame, timer, peak
 const round = n => Math.round(n * 100) / 100
 const sample = () => {peak = Math.max(peak, process.memoryUsage.rss())}
@@ -36,6 +38,16 @@ process.on('message', op => {
       world.board(players[i], v, 0)
       assert.equal(players[i].vehicle, v.id)
     }
+    // Observe the real broadcast once. Taking another snapshot drains events.
+    // Start before the timing window to include frames in flight at start.
+    const snapshot = world.snapshot
+    world.snapshot = function (...args) {
+      const state = snapshot.apply(this, args)
+      const ids = new Set(state.npcs.map(a => a.id))
+      assert.equal(ids.size, state.npcs.length, 'Duplicate NPC ID in server snapshot')
+      recordNpcs(npcHistory, room.frame, ids, world.npcs.length)
+      return state
+    }
     process.send({npcs: world.npcs.length})
   } else if (op === 'start') {
     loop.enable()
@@ -53,6 +65,7 @@ process.on('message', op => {
     loop.disable()
     sample()
     process.send({
+      npcHistory,
       seconds: round(seconds), simHz: round((room.frame - frame) / seconds),
       cpuPercentOfOneCore: round((used.user + used.system) / 1e4 / seconds),
       sampledPeakRssMiB: round(peak / 2 ** 20),
