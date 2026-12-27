@@ -354,7 +354,7 @@ export class World {
     for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake']) i[key] = raw[key] === true
     // Accept only the direction of a shot. No client-supplied origin, hit
     // point or target. Keep the press bearing even if released in one tick.
-    if(i.fire&&!p.vehicle&&p.weapon>=2&&p.weapon<=6&&Array.isArray(raw.zero)&&raw.zero.length===2){
+    if((i.fire||raw.heavy===true)&&!p.vehicle&&p.weapon<=6&&(p.weapon>=2||i.aim)&&Array.isArray(raw.zero)&&raw.zero.length===2){
       const [x,y]=raw.zero
       if(Number.isFinite(x)&&Number.isFinite(y)&&abs(x)<=PI&&abs(y)<.6){
         const pitch=clamp(p.pitch+y,-PI/2,PI/2)
@@ -1355,7 +1355,7 @@ export class World {
       p._.lastPunch = this.time
       const peak = strikePeak(k, heavy, p.combo), strike = 'm' + this.nextId++
       const swing = { strike, weapon: k, heavy, combo: p.combo, peak }
-      p._.swing = { ...swing, yaw: p.yaw, aim: !!(i.aim || p.aim), at: this.time + peak, counter: !!p._.counter }
+      p._.swing = { ...swing, yaw: p.yaw, aim: !!(i.aim || p.aim), bearing:i.bearing, at: this.time + peak, counter: !!p._.counter }
       p._.counter = 0
       this.events.push({ type: 'swing', id: p.id, ...origin, ...swing })
       return
@@ -1413,7 +1413,8 @@ export class World {
     if (cos(p.yaw-s.yaw) < .3) return
     const yaw = s.yaw + clamp(wrap(p.yaw - s.yaw), -.32, .32)
     let dir
-    if (s.aim || p.aim) dir=direction(p.yaw,p.pitch)
+    if (s.aim || p.aim) dir=s.bearing&&s.bearing.weapon===weapon?
+      direction(s.bearing.yaw,s.bearing.pitch):direction(p.yaw,p.pitch)
     else {
       const a = nearest(p, this.actors, w.range, a => a !== p && a.hp && !a._.dodge &&
         abs(a.y - p.y) < 1.1 && cos(angle(p, a) - yaw) > .48)

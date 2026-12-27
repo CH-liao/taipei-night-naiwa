@@ -238,7 +238,7 @@ function connect(ready){
       view.seat=me.seat
       resetInput()
     }
-    if(reset){view.swing=null;view.readyAt=0;view.lastPunch=-Infinity}
+    if(reset){view.zero=view.swing=null;view.readyAt=0;view.lastPunch=-Infinity}
     if(!me.hp||spawn||me.vehicle||view.gun&&view.gun.weapon!==me.weapon)view.flash=view.gun=null
     view.vehicle=me.vehicle
     view.wasDead=!me.hp
@@ -436,11 +436,14 @@ function controls(){
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
     crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
-function input(){
+function input(press=false){
   if(me&&!leaving&&ws?.readyState===WebSocket.OPEN){
     const now=performance.now()
     const packet=movement.send(controls(),now)
-    if(packet.fire&&!me.vehicle&&view.zero?.weapon===me.weapon&&firearm(me.weapon)){
+    if((packet.fire||packet.heavy)&&!me.vehicle&&view.zero?.weapon===me.weapon&&(firearm(me.weapon)||packet.aim)){
+      // The first trigger uses the displayed lens. Pointer events received
+      // since the last frame must not rotate a shot already on screen.
+      if(press===true){packet.yaw=view.zero.yaw;packet.pitch=view.zero.pitch}
       packet.zero=[view.zero.dx,view.zero.dy]
     }
     send(packet)
@@ -449,7 +452,7 @@ function input(){
   }
 }
 setInterval(input,1000/30)
-function resetInput(){picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input()}
+function resetInput(){view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input()}
 function releaseControl(){
   cameraControl=acquiring=false
   $('focusHint').setAttribute?.('data-state','waiting')
@@ -592,7 +595,7 @@ canvas.onmousedown=e=>{
   }
   if(e.button===0){keys.add('fire');windup()}
   if(e.button===2){keys.add('right');view.aim=true}
-  input()
+  input(e.button===0)
 }
 document.addEventListener('mouseup',e=>{
   if(!me)return

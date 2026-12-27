@@ -289,7 +289,7 @@ function stageGuest(world,p,map){
   if(drive)stage(drive,world,p,map)
   if(world.observingGuests)return
   world.observingGuests=true
-  const folder='evidence/world-expansion/browser'
+  const folder=process.env.ROUND_O?'evidence/review-o/browser':'evidence/world-expansion/browser'
   mkdirSync(folder,{recursive:true})
   const log=join(folder,'guest-'+Date.now()+'.jsonl')
   const step=world.step

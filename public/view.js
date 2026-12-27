@@ -121,7 +121,10 @@ export function createView(canvas,options){
   let overlay=false,confirmedFlash
   const roadFurniture=buildRoadside(scene)
   scene.add(world,menu)
-  const sectors=createSectors(world)
+  // Terrain is static scenery, not a room actor. Putting it under the
+  // hidden gameplay group defers every GPU upload to the first playable
+  // frame even when the sector builder has already finished in the lobby.
+  const sectors=createSectors(scene)
   const rubber=tracks(world,soft)
   const supplyModels=supplyView(world,soft)
   const guide=previewGuide(),ordnance=throwEffects()
@@ -516,7 +519,6 @@ export function createView(canvas,options){
         camera.rotateX(kick)
         if(punch>.001){
           fov-=punch*1.55
-          camera.rotateZ(punch*.007)
         }
       }
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
@@ -557,12 +559,11 @@ export function createView(canvas,options){
       if(reticle&&!seated&&me.hp){
         const line=aimSight(camera,rig,players.get(me.id)??me,{players,npcs,vehicles:cars,craft,poles:state.poles})
         const {target:aimed,point,part,cross,blocked}=line
-        if(me.weapon>=2&&me.weapon<=6)view.zero={weapon:me.weapon,dx:line.dx,dy:line.dy}
+        if(me.weapon<=6&&(me.weapon>=2||aim))view.zero={weapon:me.weapon,yaw,pitch:view.pitch,dx:line.dx,dy:line.dy}
         const visible=!preview&&abs(cross.z)<1&&abs(cross.x)<1&&abs(cross.y)<1
         reticle.style.visibility=visible?'':'hidden'
         if(visible){
-          reticle.style.left=(1+cross.x)*50+'%'
-          reticle.style.top=(1-cross.y)*50+'%'
+          reticle.style.left=reticle.style.top='50%'
           if(obstruction&&blocked&&abs(point.z)<1&&abs(point.x)<1&&abs(point.y)<1){
             obstruction.hidden=false
             obstruction.style.left=(1+point.x)*50+'%'
@@ -630,7 +631,7 @@ export function createView(canvas,options){
           }else if(key==='npcs'||key==='players'){
             m.rotation.x=m.rotation.z=0
           }
-          const blend=track[key]||m.position.distanceToSquared(goal)>20?1:smooth
+          const blend=self||track[key]||m.position.distanceToSquared(goal)>20?1:smooth
           m.position.lerp(goal,blend)
           m.rotation.y=lerpAngle(m.rotation.y,angle,blend)
           if(key==='craft'||a.kind==='bolt')m.rotation.set(-(a.pitch||0),angle,a.bank||0,'YXZ')

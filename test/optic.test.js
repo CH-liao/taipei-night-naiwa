@@ -44,7 +44,9 @@ for(const d of [2.3,6,18,46])for(const side of [-1,1]){
     const {w,p,target,view}=fixture(2,true,false,side)
     view.pitch=p.pitch=0
     const a=w.add('q','乙')
-    Object.assign(a,{x:side*.43*(1-(d+1.55)/7.55),y:0,z:127-d,protect:0})
+    // An aimed third-person lens has its own parallel centre ray.
+    const lens=target().rig
+    Object.assign(a,{x:lens.side,y:0,z:127-d,protect:0})
     w.actors=[p,a]
     const {dx,dy,point,cross,end}=target()
     assert.ok(Math.hypot(point.x-cross.x,point.y-cross.y)<.002)

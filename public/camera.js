@@ -1,6 +1,6 @@
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3} from 'three'
-import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceScene,vehicleStats} from './rules.js'
+import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceDeck,traceScene,vehicleStats} from './rules.js'
 import {blockedByWall} from './driving.js'
 import {motorBounds} from './roadside.js'
 import {nearbyWalls,ground} from './map.js'
@@ -21,7 +21,7 @@ export function cameraAnchor(cars,me,view,craft){
 // The tightest point anticipates occlusion before the centre line hits.
 function wallRange(o,d,length){
   const slope=1.42,margin=.145,near=.079
-  let hard=length,soft=length
+  let hard=min(length,traceDeck(o,d,near)-.052),soft=length
   for(const b of nearbyWalls(o.x,o.z,length+.3)){
     const x=o.x-b.x,z=o.z-b.z,w=b.w/2,l=b.d/2
     if(Math.abs(x)>w+length+.3||Math.abs(z)>l+length+.3)continue
@@ -41,8 +41,8 @@ function wallRange(o,d,length){
 
 // Back, shoulder, lift and vertical lens angle. Offsets change the composition
 // by parallax alone. The viewing direction and the shot always share yaw/pitch.
-const driving=[6.7,0,1.3,70],fighting=[2.68,1.02,.16,60],scoped=[.42,0,0,23]
-const aiming=[1.55,.43,.115,44],standing=[3.45,1.02,.16,60]
+const driving=[6.7,0,1.3,70],scoped=[.42,0,0,23]
+const aiming=[1.55,.43,.115,44],standing=[3.92,0,.64,60]
 const largeRide=[10.6,0,1.85,72],runway=[13.8,0,2.15,72],bikeAim=[4.85,.4,.58,58]
 const setting=(value,defaultValue,lo,hi)=>Number.isFinite(value)?max(lo,min(hi,value)):defaultValue
 
@@ -62,16 +62,18 @@ export function followCamera(camera){
     const shoulder=settings?.shoulder===-1?-1:1
     const zoom=setting(settings?.distance,1,.65,1.4)
     const lens=setting(settings?.fov,60,50,85)
-    const melee=!seated&&me.weapon<2,scope=!seated&&aim&&me.weapon===6
+    const scope=!seated&&aim&&me.weapon===6
     const mount=craft?.get(me.vehicle),kind=mount?.kind
     const wide=mount&&kind!=='hoverbike'&&!firstPerson
     const chase=kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving
-    const goal=seated?chase:melee?fighting:scope?scoped:aim?aiming:standing
+    const goal=seated?chase:scope?scoped:aim?aiming:standing
     const aspect=min(1,camera.aspect/1.2)
     const offset=firstPerson?0:zoom
     const fov=scope?23:firstPerson&&seated?lens:
       goal===aiming||goal===bikeAim?goal[3]*lens/60:min(85,goal[3]+lens-60)
-    const next=[goal[0]*offset,goal[1]*offset*shoulder*aspect,goal[2]*offset,fov]
+    // Compose the shoulder in viewport units. Unaimed mode never uses it.
+    const shift=goal===aiming?min(.5,.265*goal[0]*camera.aspect*Math.tan(fov*Math.PI/360)):goal[1]*aspect
+    const next=[goal[0]*offset,shift*offset*shoulder,goal[2]*offset,fov]
     origin.copy(wide?mount:pos)
     origin.y+=wide?1.18:seated?firstPerson?1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
     const alive=me.hp!==0
@@ -99,7 +101,12 @@ export function followCamera(camera){
         pivot.copy(origin).add(boarding.multiplyScalar(Math.exp(-dt*18)))
       }else{
         const y=pivot.y
-        pivot.lerp(origin,1-Math.exp(-dt*31))
+        // Horizontal prediction already contains the position correction. A
+        // second spring here would displace the root on every strafe.
+        if(ride)boarding.copy(pivot).sub(origin)
+        boarding.multiplyScalar(Math.exp(-dt*31))
+        if(boarding.lengthSq()<1e-12)boarding.set(0,0,0)
+        pivot.copy(origin).add(boarding)
         pivot.y=y+(origin.y-y)*(1-Math.exp(-dt*15))
       }
     }
@@ -109,12 +116,6 @@ export function followCamera(camera){
     dir.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
     arm.set(-cos(yaw)*side,lift,sin(yaw)*side).addScaledVector(dir,-back)
     arm.add(pivot).sub(origin)
-    if(firstPerson&&!seated){
-      // Preserve the vertical landing and crouch damper. Eliminate lateral
-      // following error at eye level, even on a fast direction change.
-      arm.x-=(pivot.x-origin.x)*elapsed
-      arm.z-=(pivot.z-origin.z)*elapsed
-    }
     // Lift the requested camera point first so that the hard and soft
     // checks both use the final ray, including at steep upward pitches.
     arm.y=max(arm.y,(me.swimming?-.52:ground(origin.x+arm.x,origin.z+arm.z,pos.y))+.12-origin.y)
@@ -156,34 +157,31 @@ export function sight(camera,rig,me,state){
   return {target:target?.seats?undefined:target,point,part,end}
 }
 
-// The sight line belongs to the lens. Calibrate the optical axis at 6 m,
-// without consulting traffic, other actors or the last impact depth.
-// A second trace from the actual firing origin catches near-side cover.
+// Cast along the rendered centre, including visible recoil. Begin at the
+// actor plane so a car passing behind the shooter cannot steer the shot.
+// The second ray starts at the authoritative eye height and can hit cover.
 export function aimSight(camera,rig,me,state){
-  const {origin,dir,yaw,pitch,back,side,lift}=rig
-  const firearm=me.weapon>=2&&me.weapon<=6
-  const zero=firearm?6:me.weapon<2?1.7:12
-  const optical=new Vector3(cos(yaw)*side,-lift,-sin(yaw)*side).addScaledVector(dir,back+zero)
-  const cross=optical.clone().add(camera.position).project(camera)
+  const {origin,dir,yaw,pitch}=rig
+  const direct=me.weapon<=6&&(me.weapon>=2||rig.aim)
+  const cross=new Vector3(0,0,0)
   let bore=dir,blocked=false
-  if(firearm){
-    optical.normalize()
-    const cosine=optical.dot(dir)
-    const travel=origin.clone().sub(camera.position).dot(dir)/cosine
-    // Start the optical test at shoulder depth. A car between the chase
-    // camera and the player must never turn a bullet backwards.
+  if(direct){
+    const optical=camera.getWorldDirection(new Vector3())
+    const travel=Math.max(0,origin.clone().sub(camera.position).dot(optical))
     const eye=camera.position.clone().addScaledVector(optical,travel)
-    if(eye.distanceToSquared(origin)>1e-8||cosine<.99999999){
+    if(eye.distanceToSquared(origin)<1e-10)bore=optical
+    else{
       const hits=traceScene(me,eye,optical,contactRange(me.weapon),state.vehicles.values(),
         [...state.players.values(),...state.npcs.values()],state.craft,state.poles)
       const candidate=new Vector3().copy(hits.end).sub(origin).normalize()
       if(candidate.dot(dir)>.83)bore=candidate
+      else blocked=true
     }
   }
   const hit=sight(camera,{origin,dir:bore,aim:rig.aim},me,state)
-  if(firearm)blocked=Math.hypot((cross.x-hit.point.x)*camera.aspect,cross.y-hit.point.y)>.014
+  if(direct)blocked||=Math.hypot(hit.point.x*camera.aspect,hit.point.y)>.014
   const dyaw=atan2(bore.x,bore.z)-yaw
-  return {...hit,cross,bore,blocked,dx:atan2(sin(dyaw),cos(dyaw)),dy:Math.asin(bore.y)-pitch}
+  return {...hit,cross,bore,blocked,dx:atan2(sin(dyaw),cos(dyaw)),dy:Math.asin(max(-1,min(1,bore.y)))-pitch}
 }
 
 // The car, its occupants and the chase camera must all see the same transform.

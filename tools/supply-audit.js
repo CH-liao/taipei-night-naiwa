@@ -112,7 +112,7 @@ const summary={points:supplyPoints.length,byKind:by(supplyPoints,'type'),byDistr
     either:distribution(samples.map(s=>Math.min(s.hp,s.armor)))}}
 console.log(JSON.stringify(summary,null,2))
 if(process.argv.includes('--save')){
-  const folder='evidence/world-expansion'
+  const folder=process.env.ROUND_O?'evidence/review-o':'evidence/world-expansion'
   fs.mkdirSync(folder,{recursive:true})
   for(const [name,rows] of Object.entries({summary,points:supplyPoints,routes})){
     fs.writeFileSync(folder+'/supply-'+name+'.json',JSON.stringify(rows,null,2)+'\n')

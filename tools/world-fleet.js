@@ -20,7 +20,7 @@ import { unpack } from '../public/sync.js'
 const kinds=['jet','heli','hoverbike','boat']
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const round=n=>Math.round(n*1000)/1000
-const log=new URL('../evidence/world-expansion/fleet-'+Date.now()+'-'+process.pid+'.jsonl',import.meta.url)
+const log=new URL((process.env.ROUND_O?'../evidence/review-o/fleet-':'../evidence/world-expansion/fleet-')+Date.now()+'-'+process.pid+'.jsonl',import.meta.url)
 mkdirSync(new URL('.',log),{recursive:true})
 function record(row){
   const line=JSON.stringify({time:new Date().toISOString(),...row})

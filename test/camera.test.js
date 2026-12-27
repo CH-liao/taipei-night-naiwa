@@ -32,7 +32,10 @@ test('traffic and targets do not shift the background, including melee, ADS and 
     const ref=landmark()
     if(weapon<2){
       const x=z=>new Vector3(0,1,z).project(camera).x
-      assert.ok(Math.abs(x(1)-x(0))*640>60)
+      close(x(0),0);close(x(1),0)
+      // Show the opponent above our head instead of displacing the player.
+      const y=(z,h)=>new Vector3(0,h,z).project(camera).y
+      assert.ok((y(1.45,1.82)-y(0,1.82))*360>12)
       assert.ok(Math.abs(x(0))<.85&&Math.abs(x(1))<.85)
     }else assert.equal(first.target,peer)
     state.vehicles.set('c1',{...car(),yaw:Math.PI/2,z:-2.25})
@@ -250,7 +253,7 @@ test('airport reference stays on the same bearing when changing hands, weapons, 
   Object.assign(me,{hp:100,crouch:false,x:2,z:128,action:'idle'})
   const respawn=step()
   close(camera.getWorldDirection(new Vector3()).distanceTo(axis),0)
-  close(camera.position.x,me.x+1.02)
+  close(camera.position.x,me.x)
   assert.ok(!respawn.hideSelf)
 })
 
@@ -320,11 +323,11 @@ test('both shoulders project hits on the same world ray, with lens limits, first
     Object.assign(settings,{firstPerson:false,distance:3,fov:150})
     const far=settle()
     close(far.fov,85)
-    close(camera.position.z,-3.45*1.4)
+    close(camera.position.z,-3.92*1.4)
     assert.ok(!far.hideSelf)
     Object.assign(settings,{distance:-2,fov:3})
     close(settle().fov,50)
-    close(camera.position.z,-3.45*.65)
+    close(camera.position.z,-3.92*.65)
     view.rear=true
     step()
     close(camera.getWorldDirection(new Vector3()).z,1)
@@ -402,6 +405,6 @@ test('driver and passenger can board, check behind from both views and exit thro
       prevRear=view.rear
     }
     assert.equal(view.rideYaw,undefined)
-    assert.ok(Math.abs(camera.position.z-(view.pos.z-axis.z*3.45))<1e-6)
+    assert.ok(Math.abs(camera.position.z-(view.pos.z-axis.z*3.92))<1e-6)
   }
 })
