@@ -3,7 +3,7 @@ import {trailerBody} from './utility-kinematics.js'
 import {jumpCommand} from './roadside.js'
 import {buildPowertrain,traction,shift,articulation} from './powertrain.js'
 import { roadSpecs as vehicleStats, craftSpecs as craftStats, vehiclePerformance } from './rules.js'
-import { bounds, nearbyWalls } from './map.js'
+import { bounds, nearbyWalls, flyoverX, bridgeHeight, ground } from './map.js'
 
 const { abs, atan2, cos, hypot, max, min, sign, sin, tanh } = Math
 const clamp = (n, lo, hi) => max(lo, min(hi, n))
@@ -29,7 +29,10 @@ for(const [kind,s] of Object.entries(vehicleStats)){
 export const chassis = {}
 for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   const { w, d } = vehicleStats[kind]
-  const c = chassis[kind] = { ...buildPowertrain(kind,vehicleStats[kind]), mass, base, front, height, grip, inertia: mass * (w*w + d*d) / 12 }
+  // The turret sits above the ring. The power pack, transmission and
+  // running gear sit low, unlike the raised bodies of cargo trucks.
+  const cg={tank:.82,apc:.91,military:.79,armored:.92}[kind]??height
+  const c = chassis[kind] = { ...buildPowertrain(kind,vehicleStats[kind]), mass, base, front, height:cg, grip, inertia: mass * (w*w + d*d) / 12 }
   // Rack response, torque rise time, coast drag and gear engagement time.
   const bike = kind === 'bike'||vehicleStats[kind].bike, electric = c.ev
   const race=vehicleStats[kind].performance,heavy=c.mass>5000
@@ -44,8 +47,8 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   c.shift = electric ? .083 : bike ? .1 : vehicleStats[kind].performance ? .117 : .142
   c.springRate = race ? 18 : bike ? 16 : heavy ? 10.4 : 13
   c.damping = race ? .78 : bike ? .73 : heavy ? .64 : .69
-  c.pitchGain = (race?.0031:heavy?.0045:.0041)*clamp(height/base*5.6,.74,1.4)
-  c.rollGain = (race?.0019:heavy?.0045:.0034)*clamp(height/w*3,.7,1.5)
+  c.pitchGain = (race?.0031:heavy?.0045:.0041)*clamp(c.height/base*5.6,.74,1.4)
+  c.rollGain = (race?.0019:heavy?.0045:.0034)*clamp(c.height/w*3,.7,1.5)
 }
 
 export function resetDrive(v) {
@@ -113,8 +116,7 @@ export function drive(v, input, dt) {
   // A held accelerator requests extra drive torque, not a velocity jump.
   // Limit the extra load in a bend and on low-grip surfaces. Normal brakes,
   // gear engagement and tyre slip still act on the same driveline.
-  const boost=input.sprint&&throttle>0&&!hand?
-    .3*throttle*clamp(mu,.25,1)*(1-.62*abs(wheel)):0
+  const reserve=input.sprint&&throttle>0&&!hand?.3*throttle*clamp(mu,.25,1):0
   let payload=0
   if(v.seats)for(let i=1;i<v.seats.length;i++)if(v.seats[i])payload+=76
   if(v.kind==='semi'&&!v.mode)payload+=3200+5100*(v.load??1)
@@ -155,6 +157,9 @@ export function drive(v, input, dt) {
     const rack = unwind ? 8.45 + 2.6 * lock + fast : c.rack * (.84 + .42 * lock) * (1 - .36 * fast)
     v.steer = approach(v.steer, steer, h * rack)
     const angle = steeringAngle(v.kind, v.steer, speed, s.turn)
+    // Torque reserve follows actual rack travel and grip. Touching A/D
+    // must not instantly cut boost while the rack is still centred.
+    const boost=reserve*(1-(.38+.24*fast)*abs(v.steer))
     const cs = cos(angle), sn = sin(angle)
     const opposing = foot || throttle * v.speed < 0
     // The front axle contributes to a straight emergency stop. Applying
@@ -309,6 +314,18 @@ function overlap(v, b, shape, yaw, previous) {
   const s = footprint(v), c = cos(v.yaw), t = sin(v.yaw), u = cos(yaw), r = sin(yaw)
   const a = abs(c*u + t*r), d = abs(c*r - t*u)
   const right = x*c - z*t, forward = x*t + z*c, across = x*u - z*r, along = x*r + z*u
+  // For a round trunk the closest feature of the *rotated* vehicle
+  // may be a corner. A square enclosing the cylinder invents two walls
+  // on a diagonal scrape, in particular on the east flyover approach.
+  if(b.round){
+    const u=right-clamp(right,-s.w/2,s.w/2),v=forward-clamp(forward,-s.d/2,s.d/2)
+    const gap=hypot(u,v),depth=shape.w/2-gap
+    if(depth<=0)return null
+    if(gap>1e-9){
+      const nx=(u*c+v*t)/gap,nz=(v*c-u*t)/gap
+      return {nx,nz,depth,arm:x*nz-z*nx,otherArm:0}
+    }
+  }
   const p = s.w/2 + (b.cuts?projection(b,c,-t):(a*shape.w + d*shape.d)/2) - abs(right)
   const q = s.d/2 + (b.cuts?projection(b,t,c):(d*shape.w + a*shape.d)/2) - abs(forward)
   const j = (shape.w + a*s.w + d*s.d)/2 - abs(across)
@@ -363,11 +380,8 @@ export function carsTouch(a, b, previous) {
     }
   }
   if (abs(a.x - b.x) > 20 || abs(a.z - b.z) > 20) return null
-  const sa = craftStats[a.kind], sb = craftStats[b.kind]
-  if (sa || sb) {
-    if (a.y + (sa ?? vehicleStats[a.kind]).height <= b.y ||
-        b.y + (sb ?? vehicleStats[b.kind]).height <= a.y) return null
-  } else if (abs(a.y - b.y) > 1.7) return null
+  const sa=craftStats[a.kind]??vehicleStats[a.kind],sb=craftStats[b.kind]??vehicleStats[b.kind]
+  if(a.y+sa.height<=b.y||b.y+sb.height<=a.y)return null
   return overlap(a, b, footprint(b), b.yaw, previous)
 }
 
@@ -378,13 +392,30 @@ export function blockedByWall(v, stats, previous, limits = bounds) {
   if (v.x + rx > limits.maxX) return { nx: -1, nz: 0, depth: v.x + rx - limits.maxX }
   if (v.z - rz < limits.minZ) return { nx: 0, nz: 1, depth: limits.minZ - v.z + rz }
   if (v.z + rz > limits.maxZ) return { nx: 0, nz: -1, depth: v.z + rz - limits.maxZ }
+  // A high cab may touch the pole, control box and countdown panel
+  // together. Resolve their outermost face in a single substep.
+  let signal
   for (const b of nearbyWalls(v.x, v.z, max(rx, rz))) {
     if (v.y >= b.base + b.h - .01 || v.y + stats.height <= b.base || b.style==='deck'&&v.y>b.base) continue
     if (abs(v.x - b.x) >= rx + b.w/2 || abs(v.z - b.z) >= rz + b.d/2) continue
+    // The front axle reaches the slab before the chassis centre crests
+    // the 1:5 ramps. Keep all piers and the soffit solid for the lower road.
+    // On the 1:7 car park approach the back of a long roof passes
+    // under the lintel while the front axle is still well up the incline.
+    // Test vertical clearance at the slab edge, retaining the full roof.
+    if(b.style==='deck'&&b.base<0&&v.y<0&&v.z>b.z+b.d/2){
+      const edge=b.z+b.d/2
+      const floor=ground(v.x,edge,v.y)
+      const slope=(v.y-floor)/(v.z-edge)
+      if(floor<0&&abs(slope)<.18&&floor+stats.height*hypot(1,slope)<=b.base)continue
+    }
+    if(b.viaduct&&v.y>0&&abs(v.x-flyoverX)<5.7&&v.y>=bridgeHeight(v.z)-.18)continue
     const hit = overlap(v, b, b, 0, previous)
-    if (hit) return hit
+    if(!hit)continue
+    if(b.style!=='signalPost'&&b.style!=='signalHead')return hit
+    if(!signal||hit.depth>signal.depth)signal=hit
   }
-  return null
+  return signal??null
 }
 
 function impulse(v, nx, nz, normal, tangent, arm) {
@@ -398,7 +429,8 @@ function impulse(v, nx, nz, normal, tangent, arm) {
   // of mass above the outside tyre. Straight-on impacts don't cause a roll.
   const halfTrack = vehicleStats[v.kind].w * .43
   const rise = hypot(c.height, halfTrack) - c.height
-  const work = (.26 * side * c.height) ** 2 / (halfTrack**2 + c.height**2)
+  const coupling=v.kind==='tank'?.12:v.kind==='apc'?.19:v.kind==='military'?.235:.26
+  const work = (coupling * side * c.height) ** 2 / (halfTrack**2 + c.height**2)
   return { delta: abs(normal) / c.mass, flip: work > 19.62 * rise ? sign(side) : 0 }
 }
 

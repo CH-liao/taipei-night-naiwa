@@ -101,9 +101,12 @@ function exchange(world,v){
     n._.shuttle=undefined
     n._.transfer=world.time+10
   }
+  // Platform commuters board first. Leave one standing place for a player
+  // when the other pedestrians already have their own walking itineraries.
   let riders=0
-  for(const n of world.npcs){
-    if(riders===3)break
+  for(const platform of [true,false])for(const n of world.npcs){
+    if(riders===3)return
+    if((n._.platform===v)!==platform||(!platform&&n._.trip&&riders>=2))continue
     if(n.role!=='ped'||!n.hp||n.vehicle||n._.asleep||n._.fear||n.hit||n._.crossing||
        n._.transfer>world.time||n.z>v.z||distance(n,station)>5.4||!visible(n,v))continue
     const seat=roadSpecs.bus.seatOffsets.findIndex(([x],i)=>x<0&&v.seats[i]===null)

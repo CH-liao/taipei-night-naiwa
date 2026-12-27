@@ -16,16 +16,19 @@ test('road feel · braking crosses a complete stop before reverse at different f
     const run = hz => {
       const v = car(kind, 12)
       let stopped = 0
-      for (let i = 0; i < hz; i++) {
+      for (let i = 0; i < 3*hz; i++) {
         drive(v, { z: -1 }, 1 / hz)
         if (v.speed === 0) {
           stopped++
           assert.equal(v.power, 0)
           assert.equal(v.braking, 1)
         }
-        if (v.speed < 0) assert.ok(stopped > 0, kind)
+        assert.ok(v.speed>=0,kind)
       }
-      assert.ok(stopped / hz >= .06 && stopped / hz < .18, kind)
+      assert.ok(stopped / hz >= .06, kind)
+      assert.equal(v.speed,0)
+      drive(v,{},1/hz)
+      for(let i=0;i<hz;i++)drive(v,{z:-1},1/hz)
       assert.ok(v.speed < 0 && v.shiftDelay === 0, kind)
       return v.speed
     }
@@ -76,12 +79,13 @@ test('road feel · torque and shift state round-trip through full and packed sna
   const full = { full: true, vehicles: [{ ...v }] }
   unpack(wire(full), state)
   let prior = indexFrame(full)
-  for (const z of [1, 1, -1, -1, -1, -1, -1, -1]) {
+  for (const z of [1, 1, -1, -1, -1, -1, -1, -1, 0, -1, -1]) {
     drive(v, { z }, 1 / 30)
     const frame = { vehicles: [{ ...v }] }
     unpack(wire({ ...delta(frame, prior, 1, true), steps: 1 }), state)
     const replica = state.vehicles.get(v.id)
-    for (const key of ['power', 'shiftDelay']) assert.equal(replica[key], wireNumber(key, v[key]))
+    const expected=wire(v) // JSON serializes a rounded -0 as 0.
+    for (const key of ['power', 'shiftDelay','dive','sway','diveRate','swayRate','stopHold']) assert.equal(replica[key],expected[key])
     prior = indexFrame(frame)
   }
   assert.ok(v.power < 0)
@@ -104,7 +108,7 @@ test('road feel · braking with the wheel held stops once without spinning out',
     const v = car(kind, 18)
     let shifts = 0
     for (let i = 0; i < 40; i++) drive(v, { x: -1, z: 1 }, 1 / 120)
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 480; i++) {
       const delay = v.shiftDelay
       drive(v, { x: -1, z: -1 }, 1 / 120)
       if (v.shiftDelay > delay) {
@@ -114,6 +118,9 @@ test('road feel · braking with the wheel held stops once without spinning out',
       if (!shifts) assert.ok(Math.abs(v.spin) < 1.8 && Math.abs(v.lateral) < 4.5, kind)
     }
     assert.equal(shifts, 1, kind)
+    assert.equal(v.speed,0,kind)
+    drive(v,{},1/120)
+    for(let i=0;i<40;i++)drive(v,{x:-1,z:-1},1/120)
     assert.ok(v.speed < 0, kind)
   }
 })

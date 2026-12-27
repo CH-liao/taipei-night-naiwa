@@ -62,6 +62,7 @@ export function operate(world,p,op){
     }
     if(best){world.dent(best,36,p,origin);best.lateral+=3*sin(yaw-best.yaw);best.speed+=3*cos(yaw-best.yaw)}
     v.cooldown=tankInterval
+    v.recoil=1
     world.events.push({type:'burst',id:v.id,by:p.id,x:v.x+dir.x*dist,y:origin.y,z:v.z+dir.z*dist})
     return
   }

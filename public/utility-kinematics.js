@@ -1,3 +1,4 @@
+import {ground} from './map.js'
 import {newRoad} from './utility-data.js'
 
 // Angles are deltas from the parked pose. Positive boom raises the shoulder,
@@ -22,7 +23,15 @@ export function scoopPoint(v){
 export function trailerPose(v){
   const {pin,z}=newRoad.semi.trailer
   const t=v.hitch||0
-  return world(v,z*sin(t),0,pin+z*cos(t),t)
+  const box=world(v,z*sin(t),0,pin+z*cos(t),t)
+  if(v.y!=null&&Math.abs(v.y-ground(v.x,v.z,v.y))<.25){
+    // A trailer can still be on the upper slab after its tractor has
+    // started down the ramp. Follow the connected floor in short samples.
+    let floor=v.y
+    for(let i=1;i<=3;i++)floor=ground(v.x+(box.x-v.x)*i/3,v.z+(box.z-v.z)*i/3,floor)
+    if(Math.abs(floor-v.y)<1.2)box.y=floor
+  }
+  return box
 }
 
 // Stored in world space. The hitch lives at local -trailer.z, not the

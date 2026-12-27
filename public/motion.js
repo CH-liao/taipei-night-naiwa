@@ -8,9 +8,10 @@ import {driverPrediction} from './driver-prediction.js'
 export function prediction(pos){
   const sent=[],motor=driverPrediction()
   let sequence=0,dx=0,dz=0,last=0,vertical,blocked,clock
-  let held=false,press=0,pending=0,special=false,replayed
+  let held=false,sentHeld=false,press=0,pending=0,special=false,replayed
   let renderInput,timed=false,riding=false
   const edges=[]
+  let contactAt=-Infinity,snapshotTick,rejected=false
   function send(input,now){
     input.seq=++sequence
     if(input.type==='input'&&!special&&!riding){
@@ -20,8 +21,10 @@ export function prediction(pos){
       if(edges.length>64)edges.shift()
     }
     motor.send(input,now)
-    if(input.jump&&!held)press=sequence
-    held=!!input.jump
+    // The render loop may see a key edge before the 30 Hz sender. A
+    // render sample must never eat the sequence that acknowledges that edge.
+    if(input.jump&&!sentHeld)press=sequence
+    sentHeld=!!input.jump
     sent.push({input,now})
     if(sent.length>64)sent.shift()
     return input
@@ -30,10 +33,12 @@ export function prediction(pos){
   // collision checks, including the other players and moving vehicles.
   let actors,bodies,changes
   function advance(at,c,dt,p,jump=false){
-    at.stamina=p.stamina;at.exhausted=p.exhausted;at.reload=p.reload;at.weapon=p.weapon
+    at.stamina??=p.stamina;at.exhausted??=p.exhausted;at.reload=p.reload;at.weapon=p.weapon
     while(dt>1e-8){
       const step=Math.min(dt,stepSeconds)
-      movePlayer(at,c,step,actors,bodies,{jump},changes)
+      const running=movePlayer(at,c,step,actors,bodies,{jump},changes)
+      if(running)at.stamina=Math.max(0,at.stamina-13*step)
+      else if(!at.aim&&!c.fire)at.stamina=Math.min(100,at.stamina+15*step)
       jump=false
       dt-=step
     }
@@ -43,6 +48,7 @@ export function prediction(pos){
     edges.length=0;renderInput=null;timed=false
     dx=dz=press=pending=0;sent.length=0
     clock=vertical=blocked=replayed=null
+    contactAt=-Infinity;rejected=false;held=sentHeld=false
   }
   function acknowledgedAt(p,tick){
     const first=sent[0],c=first.input
@@ -89,6 +95,8 @@ export function prediction(pos){
     return at
   }
   function receive(p,state,now,reset,tick){
+    if(!reset&&Number.isFinite(tick)&&tick<snapshotTick)return
+    snapshotTick=tick
     riding=!!p.vehicle
     last=now
     replayed=null
@@ -97,8 +105,8 @@ export function prediction(pos){
     bodies=mobileBodies(state.vehicles,state.craft)
     // Without a craft collection, mobileBodies may return a single-use iterator.
     if(!Array.isArray(bodies))bodies=[...bodies]
-    motor.receive(p,now,tick,reset,bodies,changes)
-    const target={x:p.x,y:p.y,z:p.z,id:p.id,airborne:!!p.airborne,vy:p.vy??0,crouch:!!p.crouch}
+    motor.receive(p,now,tick,reset,bodies,changes,actors,state.debris)
+    const target={x:p.x,y:p.y,z:p.z,id:p.id,stamina:p.stamina,exhausted:p.exhausted,airborne:!!p.airborne,vy:p.vy??0,crouch:!!p.crouch}
     blocked=vertical=null
     const prior=special
     special=!!(p.swimming||p.parachute)
@@ -106,6 +114,7 @@ export function prediction(pos){
     if(special)return
     const aligned=timed&&Number.isFinite(p.walkTime)&&Math.abs(now-p.walkTime)<500
     while(sent.length>1&&sent[1].input.seq<=p.ack&&(!aligned||sent[1].now<=p.walkTime))sent.shift()
+    rejected=!!pending&&p.ack>=pending&&!p.airborne
     if(p.ack>=pending||p.airborne)pending=0
     if(sent.length&&(aligned||sent[0].input.seq>=p.ack)&&p.action!=='dodge'&&p.action!=='hurt'){
       const haveAck=aligned||sent[0].input.seq===p.ack
@@ -132,7 +141,11 @@ export function prediction(pos){
     // The target is at packet arrival. The rendered position is still at
     // the previous frame. Resolve that overlap once in frame(), below.
     if(Math.hypot(pos.x-target.x,pos.z-target.z)>3.6)return resetTo(target)
-    if(!pending)vertical=target
+    if(!pending){
+      vertical=target
+      pos.stamina=target.stamina
+      pos.exhausted=target.exhausted
+    }
     dx=target.x-pos.x;dz=target.z-pos.z
   }
   // A blocked 30 Hz step can fit into two shorter render steps. Respect the
@@ -165,7 +178,10 @@ export function prediction(pos){
     }
     const active=now-last<300&&p.action!=='dodge'&&p.action!=='hurt'
     const jump=active&&(press||c.jump&&!held)&&!p.airborne&&!pos.airborne&&p.stamina>=jumpCost
-    if(jump)pending=press
+    if(jump){
+      pending=press||sequence+1
+      contactAt=-Infinity
+    }
     held=!!c.jump;press=0
     if(replayed&&active&&(timed||replayed.x||replayed.z)){
       // Packets usually arrive partway through a frame. Do not count the
@@ -195,29 +211,39 @@ export function prediction(pos){
       for(let i=0;i<steps;i++)walkBody(pos,dx*k/steps,dz*k/steps,actors,bodies,null,changes)
       dx*=1-k;dz*=1-k
     }
+    const flying=pos.airborne
     if(active&&timed&&edges.length)segments(pos,c,p,now-dt*1000,now,jump)
     else advance(pos,active?command(c):{crouch:p.crouch},dt,p,jump)
     if(timed){
       while(edges.length&&edges[0].now<=now)renderInput=edges.shift().input
       if(!edges.length)renderInput=c
     }
+    if(flying&&!pos.airborne)contactAt=now
     if(vertical&&!jump){
       const goal=vertical
-      if(goal.airborne)advance(goal,{crouch:goal.crouch},Math.min(.1,(now-last)/1000),p)
+      if(goal.airborne)advance(goal,{crouch:goal.crouch},Math.max(0,Math.min(.1,(now-last)/1000)),p)
       if(goal.airborne){
-        const floor=supportHeight(pos,pos.y,changes)
+        const floor=supportHeight(pos,pos.y,changes,bodies)
         // The final descending sample can arrive one simulation step after
         // local contact. Never lift a grounded avatar for that last fraction.
         const contact=Math.max(.01,-goal.vy*stepSeconds)
-        if(pos.airborne||goal.y>floor+contact){
-          const from=pos.y,blend=pos.airborne?.3:1
+        if(pos.airborne||goal.y>floor+contact&&(goal.vy>0||now-contactAt>300)){
+          // Arrival jitter perturbs flight phase. Compare the two ballistic
+          // arcs at their apex: a small clock difference on the same arc
+          // needs no change to vertical velocity or height.
+          const apex=a=>a.y+(a.vy+19*stepSeconds/2)**2/38
+          const parallel=pos.airborne&&Math.abs(apex(pos)-apex(goal))<.012&&Math.abs(pos.vy-goal.vy)<3.8
+          const from=pos.y,blend=!pos.airborne?1:parallel?0:Math.min(.32,dt*8)
           pos.y=Math.max(floor,pos.y+(goal.y-pos.y)*blend)
           pos.vy+=(goal.vy-pos.vy)*blend
           pos.airborne=true;pos.crouch=goal.crouch
           limitCeiling(pos,from)
         }
-      }else if(pos.airborne&&Math.abs(goal.y-supportHeight(pos,pos.y,changes))<.02){
-        land(pos)
+      }else if(pos.airborne&&!p.airborne&&Math.abs(goal.y-supportHeight(pos,pos.y,changes,bodies))<.02){
+        if(rejected||pos.y<=goal.y+.08){
+          land(pos,goal.y)
+          contactAt=now
+        }
       }
     }
     vertical=null

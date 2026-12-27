@@ -86,6 +86,9 @@ test('zero condition · predicted accelerator, reverse, doors, shooting and re-e
   assert.ok(v.speed>0&&Math.abs(shown.speed-v.speed)<.001)
   assert.doesNotMatch(tach(shown),/熄火/)
   for(let j=0;j<20;j++){w.input(p.id,{z:-1});w.step(dt)}
+  assert.equal(v.speed,0)
+  w.input(p.id,{});w.step(dt)
+  for(let j=0;j<14;j++){w.input(p.id,{z:-1});w.step(dt)}
   assert.ok(v.speed<0)
   for(let j=0;j<24;j++){w.input(p.id,{brake:true});w.step(dt)}
   assert.equal(v.speed,0)

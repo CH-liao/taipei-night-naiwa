@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {auditKind} from '../tools/armed-audit.js'
+import {fleetSpecs,craftSpecs} from '../public/rules.js'
+import {guided,stations} from '../public/gunnery.js'
+
+test('solo guest · 47 catalogue entries and eight armed platforms',()=>{
+  assert.equal(Object.keys(fleetSpecs).length,47)
+  assert.deepEqual(Object.keys(stations).sort(),['apc','gunship','hoverbike','jet','military','stealth','tank','vtol'])
+})
+
+for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, start and turn · '+kind,t=>{
+  const {route,service,impacts,range,blocked,verticalStart}=auditKind(kind)
+  assert.ok(route.delivery&&route.boarded&&route.active,JSON.stringify(route))
+  assert.ok(route.onset>=1&&route.onset<=3)
+  assert.ok(route.speed>1&&route.travel>.1&&route.steering>.1&&route.yaw>.001)
+  // Turning into live traffic can produce a genuine impact. Keep those
+  // events visible rather than treating an observed hit as a free path.
+  if(route.contacts.length)t.diagnostic(JSON.stringify(route.contacts))
+  if(!stations[kind])return
+  const {gun}=stations[kind]
+  assert.ok(route.precise&&route.traverse>.01)
+  assert.deepEqual(route.shots.map(e=>e.trigger),kind==='gunship'?[25,34]:[25])
+  assert.ok(route.shots.some(e=>e.speed>.5&&Math.abs(e.steer)>.01))
+  for(const [i,e] of route.shots.entries()){
+    assert.equal(e.voice,gun.voice)
+    assert.ok(e.error<1e-6)
+    assert.equal(e.rounds,gun.clip-i-1)
+    assert.ok(e.cooldown>0)
+  }
+  for(const k of ['retained','exited','reboarded','recall','driven'])assert.equal(service[k],true,k+' '+JSON.stringify(service))
+  for(const loss of Object.values(service.losses))assert.ok(loss>0&&loss<=40)
+  assert.equal(range.shots,1)
+  assert.equal(range.confirmations,1)
+  assert.equal(range.loss,Math.min(gun.damage,fleetSpecs.sedan.hp))
+  assert.equal(range.burst,!!gun.radius)
+  assert.ok(range.metres>20&&range.offAxis!==null&&range.offAxis<1e-6)
+  if(guided(kind))assert.ok(verticalStart.height>5&&verticalStart.speed>2&&verticalStart.crashes===0)
+  if(!craftSpecs[kind]){
+    assert.ok(blocked.extension>=0&&blocked.extension<1)
+    assert.equal(blocked.remaining,gun.clip)
+    assert.equal(blocked.shots,0)
+  }
+  for(const [object,result] of Object.entries(impacts)){
+    assert.ok(!result.embedded&&result.touched&&!result.turnedOver&&result.driver,object+' '+JSON.stringify(result))
+    assert.equal(result.overlap,0)
+    assert.ok(result.loss>0&&result.speed<result.approach)
+  }
+  assert.ok(impacts.wall.frontZ>=121.5)
+  assert.ok(impacts.sedan.otherLoss>0)
+  if(kind==='hoverbike'){
+    assert.ok(!impacts.pole.fallen&&impacts.pole.gap>0&&impacts.pole.speed===0)
+    assert.ok(impacts.fastPole.fallen)
+  }else assert.ok(impacts.pole.fallen)
+  if(kind==='tank'){
+    assert.ok(service.losses.bullet<=2&&service.losses.blast<=10)
+    assert.ok(impacts.sedan.speed>13&&impacts.sedan.otherSpeed>10)
+    assert.ok(impacts.sedan.loss<impacts.sedan.otherLoss/4)
+  }
+})

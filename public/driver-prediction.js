@@ -1,7 +1,8 @@
 import {roadHeight} from './powertrain.js'
-import {roadSpecs as vehicleStats,vehicleContact,craftSpecs as craftStats} from './rules.js'
+import {roadSpecs as vehicleStats,craftSpecs as craftStats,marine} from './rules.js'
 import {drive,velocity,carsTouch,blockedByWall,resetDrive,impact} from './driving.js'
-import {nearbyPoles,ground} from './map.js'
+import {cityTime} from './urban.js'
+import {roadConditions,roadSweep,roadSample,postImpact,trailerObstruction,streetSample,updateStreet,streetResponse} from './road-step.js'
 import {submerged} from './world-regions.js'
 import {motorBounds,suspension,roadJump} from './roadside.js'
 import {navigate,craftBlocked} from './flight.js'
@@ -22,25 +23,15 @@ function copy(v){
   return car
 }
 
-// Same vehicle footprints, world bounds, bridge level and standing poles
-// as carStep. Never write an impulse, damage or a collision event to a peer.
-function poleAt(v,poles){
-  const aircraft=craftStats[v.kind]
-  // The small grid already covers 7 m, including the jet's 5.3 m half diagonal.
-  for(const pole of nearbyPoles(v.x,v.z,0)){
-    if(poles?.has(pole.id))continue
-    const lamp=pole.kind==='lamp'
-    if(aircraft?v.y>=pole.y+(lamp?5.6:7):abs(v.y-pole.y)>1.6)continue
-    const push=vehicleContact(v,pole,lamp?.16:.2)
-    if(push){
-      const depth=hypot(push.x,push.z)
-      return {nx:-push.x/depth,nz:-push.z/depth,depth}
-    }
-  }
-  return false
+// Tentative falls belong to a private prediction branch. Never commit
+// them to the received pole map or emit damage from a replay.
+function rememberFall(v,pole){
+  v._.fallen??=new Set()
+  v._.fallen.add(pole.id)
 }
 
-function contact(v,bodies,poles,prev){
+function contact(v,bodies,poles,prev,moving=false){
+  if(trailerObstruction(v,bodies))return {trailerStop:true}
   if(v.kind!=='amphibian'&&submerged(v.x,v.z,v.y))return {stop:true}
   const wall=blockedByWall(v,vehicleStats[v.kind],prev,motorBounds)
   if(wall)return wall
@@ -49,14 +40,14 @@ function contact(v,bodies,poles,prev){
     const hit=carsTouch(v,other,prev)
     if(hit)return hit.trailer?hit:{...hit,other}
   }
-  return poleAt(v,poles)
+  return postImpact(v,poles,moving?rememberFall:null)
 }
 
 // As in World.carStep, separate only along the contact normal. Stopping
 // all four wheels at a glancing contact leaves the car stuck on a rail
 // while the server and its passengers continue along the tangent.
 function separate(v,hit,bodies,poles){
-  if(hit.stop||hit.depth>.7)return false
+  if(hit.stop||hit.trailerStop||hit.depth>.7)return false
   v.x+=hit.nx*(hit.depth+.003)
   v.z+=hit.nz*(hit.depth+.003)
   return !contact(v,bodies,poles,null)
@@ -68,7 +59,7 @@ function advance(v,input,seconds,bodies,poles){
     seconds-=dt
     if(craftStats[v.kind]){
       navigate(v,input,dt,bodies,ignoreImpact,prev=>{
-        if(v.kind==='boat'||v.y>=7||!poleAt(v,poles))return true
+        if(marine(v.kind)||v.y>=7||!postImpact(v,poles,rememberFall))return true
         Object.assign(v,prev)
         v.speed=v.lateral=v.vy=0
         return false
@@ -76,24 +67,34 @@ function advance(v,input,seconds,bodies,poles){
       continue
     }
     const old={x:v.x,y:v.y,z:v.z,yaw:v.yaw}
+    if(v.kind==='semi')old.hitch=v.hitch||0
+    roadConditions(v,v._.rain||0)
     drive(v,v.expired||v.park||v.ignition===false?parked:input,dt)
     // Do not zero the motor's initial sub-tick acceleration at high FPS.
     if(abs(v.speed)<.03&&!v.braking&&(!input.z||input.brake))v.speed=0
-    const vel=velocity(v,dt)
-    const steps=max(old.yaw!==v.yaw?1:0,ceil(hypot(vel.x,vel.z)*dt/.4))
+    const sweep=roadSweep(v,old,dt),steps=sweep.steps
     for(let i=0;i<steps;i++){
-      const safe=i?{x:v.x,y:v.y,z:v.z}:old
-      v.x+=vel.x*dt/steps
-      v.z+=vel.z*dt/steps
-      v.y=roadHeight(v,safe.y)
-      const hit=contact(v,bodies,poles,safe)
+      const vel=velocity(v),safe=roadSample(v,old,sweep,i,dt,vel)
+      const hit=contact(v,bodies,poles,safe,true)
       if(hit){
-        if(!separate(v,hit,bodies,poles))Object.assign(v,safe)
+        if(hit.trailerStop){
+          Object.assign(v,safe)
+          v.speed*=-.08;v.lateral*=.2
+          break
+        }
+        const clear=separate(v,hit,bodies,poles)
+        if(!clear)Object.assign(v,safe)
         if(hit.stop)resetDrive(v)
         else{
           const u=hit.other
           impact(v,u?.hp&&!u.roll&&vehicleStats[u.kind]?copy(u):null,hit)
+          if(clear&&!u)continue
         }
+        break
+      }
+      if(!streetResponse(v,vel,poles)){
+        Object.assign(v,safe)
+        resetDrive(v)
         break
       }
     }
@@ -123,7 +124,7 @@ function reconcile(v,goal,dt,bodies,poles){
     const next={...v,x:a+x*f,z:b+z*f,yaw:wrap(yaw+angle*f)}
     if(craft){
       next.y=c+y*f
-      if(craftBlocked(next,bodies)||v.kind!=='boat'&&next.y<7&&poleAt(next,poles))break
+      if(craftBlocked(next,bodies)||!marine(v.kind)&&next.y<7&&postImpact(next,poles))break
     }else{
       next.y=roadHeight(next,v.y)+(v.lift||0)
       const hit=contact(next,bodies,poles,v)
@@ -158,7 +159,7 @@ export function driverPrediction(){
     inputs.push({input,now})
     if(inputs.length>64)inputs.shift()
   }
-  function receive(p,now,tick,reset,nearby,changes){
+  function receive(p,now,tick,reset,nearby,changes,actors,debris){
     const v=p.vehicle&&p.seat===0&&nearby.find(b=>b.id===p.vehicle)
     if(!p.hp||!v?.hp||!(vehicleStats[v.kind]||craftStats[v.kind])||v.returning||v.seats[0]!==p.id||v.roll||v.sinking)return clear()
     // carsTouch rejects axes beyond 20 m. Include the maximum 500 ms
@@ -170,13 +171,32 @@ export function driverPrediction(){
       bodies=nearby.filter(u=>u.kind==='semi'||abs(u.x-v.x)<=reach&&abs(u.z-v.z)<=reach)
     }
     poles=changes
-    const lost=now-received>=300
+    // A 300 ms snapshot gap at 90 km/h already covers 7.5 m. Decide
+    // continuity from elapsed time and measured speed, not a fixed 8 m
+    // threshold. Explicit respawns, seat changes and rescues still reset.
+    const outage=(now-received)/1000
+    const pace=max(hypot(v.speed,v.lateral||0),hypot(car?.speed||0,car?.lateral||0))
+    // Inside the replay horizon, a lost packet is still ordinary traffic.
+    const reach=max(outage>.5?8:25,2+min(outage,1)*pace)
+    const rain=vehicleStats[v.kind]?cityTime((tick||0)/30).rain:0
+    const scene=vehicleStats[v.kind]?streetSample(v,actors,debris,now):null
     prior=goal
     priorAt=at
     received=at=now
-    if(reset||!car||car.id!==v.id||car.kind!==v.kind||hypot(car.x-v.x,car.y-v.y,car.z-v.z)>(lost?8:25)){
+    if(reset||!car||car.id!==v.id||car.kind!==v.kind||hypot(car.x-v.x,car.y-v.y,car.z-v.z)>reach){
       clear()
       car=copy(v)
+      car._.rain=rain
+      if(scene)updateStreet(car,scene)
+      // A reconnect may start partially embedded in a static corner.
+      // Resolve it once before establishing the first displayed pose.
+      if(vehicleStats[v.kind]){
+        const wall=blockedByWall(car,vehicleStats[v.kind])
+        if(wall&&wall.depth<.7){
+          const x=car.x,z=car.z
+          if(!separate(car,wall,bodies,poles)){car.x=x;car.z=z}
+        }
+      }
       return
     }
     // Track the earliest delivery on the fixed server timeline. The
@@ -191,12 +211,21 @@ export function driverPrediction(){
     for(const key of ['hp','depleted','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent'])car[key]=v[key]
     while(inputs.length>1&&inputs[1].input.seq<=p.ack)inputs.shift()
     goal=copy(v)
+    goal._.rain=car._.rain=rain
+    if(scene){updateStreet(goal,scene);updateStreet(car,scene)}
+    // Keep an unconfirmed post clear during the prediction horizon. A
+    // later rejection or an actual pole respawn must restore collision.
+    if(car._.fallen){
+      for(const id of car._.fallen){
+        if(changes?.has(id)||now-car._.fallAt>500)car._.fallen.delete(id)
+      }
+      if(!car._.fallen.size)car._.fallAt=null
+    }
     const ack=inputs[0]
     let start=now
     if(ack&&ack.input.seq===p.ack){
-      // A craft snapshot already includes the complete lift/steering
-      // step of this command. Replaying half that step again at 55 m/s
-      // would add 92 cm to the local pilot's position.
+      // Road commands are sampled at the midpoint. A craft snapshot
+      // already includes its full lift and steering step.
       start=ack.now+stepSeconds*(craftStats[v.kind]?1000:500)
       if(clock&&tick>clock.tick){
         const expected=clock.at+(tick-clock.tick)*stepSeconds*1000
@@ -219,6 +248,7 @@ export function driverPrediction(){
     if(!car||car.id!==p.vehicle||p.seat!==0||!p.hp)return null
     if(now-received>=300||dt<=0)return car
     advance(car,input,dt,bodies,poles)
+    if(car._.fallen?.size)car._.fallAt??=now
     // A RAF timestamp can precede a packet delivered just before its
     // callback. Do not rewind the goal and then count that time twice.
     // At a phase-locked 30 FPS this can happen on every single frame.

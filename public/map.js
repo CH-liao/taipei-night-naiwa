@@ -1,5 +1,6 @@
+import {roadFixtures} from './road-fixtures.js'
 import {indexLot} from './sky-collision.js'
-import {worldBounds,solids,regionAt,riverAt,surface} from './world-regions.js'
+import {worldBounds,solids,regionAt,riverAt,surface,decor as roadDecor} from './world-regions.js'
 import {vendors} from './urban.js'
 // Metres. Road centres are spaced 48 m apart. Both simulation and scenery use these footprints.
 export const roads = [-96, -48, 0, 48, 96]
@@ -260,7 +261,8 @@ export function ground(x, z, oldY = 0) {
   return Math.abs(x - flyoverX) < 5.7 && oldY >= h - .7 ? h : 0
 }
 export const piers = [-59, -37, -12, 12, 37, 59].map(z => wall(flyoverX, z, 2.5, 1.8, 5.55))
-wall(flyoverX, 0, 11.4, 118, .64, 4.96)
+const viaduct=wall(flyoverX, 0, 11.4, 118, .64, 4.96)
+for(const part of [...piers,viaduct])part.viaduct=true
 // Fixed rail lamps are mounted on the deck, never on the street below it.
 // Match both the shaft and the arm of the fixtures in city.js.
 for(let z=-84;z<92;z+=14){
@@ -324,9 +326,11 @@ for(const side of [-1,1]){
 export const riversideTrees=new Map()
 for(let section=-84;section<92;section+=14){
   const z=section===0?-9:Math.abs(section)===42?Math.sign(section)*39:section
-  const row=[-104.4,-84.9,-66.5].map(x=>wall(x,z,.38,.38,2.8))
+  // Keep the food stall service path clear without trimming the trunk.
+  const row=[-104.4,-84.9,z===39?-67.05:-66.5].map(x=>wall(x,z,.38,.38,2.8))
   riversideTrees.set(section,row)
 }
+roadFixtures(wall,roads,roadDecor,riversideTrees)
 for(const b of solids)indexLot(b,walls)
 // Keep the compact grid for movement and pole queries. Chase cameras extend
 // beyond 7 m, especially on aircraft. Index their longer reach separately so

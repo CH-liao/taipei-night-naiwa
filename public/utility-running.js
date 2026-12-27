@@ -193,7 +193,25 @@ export function buggyShocks(group,wheels,axles){
   }
 }
 
-export function trackGeometry(s){
+// One pair of final drives on the tank. The sprocket is a continuous
+// toothed ring rather than one draw call per tooth. Its forward face has
+// alternating bolt heads so its direction is visible at low speed.
+function finalDrive(){
+  const m=parts(),teeth=13
+  for(const j of sides){
+    m.skin(0x807663,steps(teeth*4,t=>{
+      const a=2*PI*t,r=Math.round(t*teeth*4)%4<2?.901:.806
+      return [[.442,.508],[.442,r],[.498,r],[.498,.508],[.442,.508]].map(([x,u])=>[j*x,u*cos(a),u*sin(a)])
+    }))
+    for(let i=0;i<teeth;i++){
+      const a=2*PI*i/teeth
+      m.add(i%3?carbon:gold,j*.505,.678*cos(a),.678*sin(a),.019,.102,.107,a)
+    }
+  }
+  return m.finishMesh()
+}
+
+export function trackGeometry(s,armored=false){
   const roller=parts(),link=parts(),x=s.axles[1][0],r=s.axles[0][1],w=s.axles[0][3]
   const run=s.d-.96-2*r,span=2*run+2*PI*r,count=Math.ceil(span/.213),n=Math.ceil(run/(2*r)),pitch=span/count
   disc(roller,rubber,0,0,0,1.85,.654,1.85,0,0,Y)
@@ -216,14 +234,16 @@ export function trackGeometry(s){
   compact.add(carbon,0,0,0,w,.084,pitch*.966)
   disc(simple,0x4d5041,0,0,0,1.82,.811,1.82,0,0,Y)
   return {roller:roller.finishMesh(),link:link.finishMesh(),simple:simple.finishMesh(),compact:compact.finishMesh(),
-    x:abs(x),r,w,run,span,count,n,pitch}
+    x:abs(x),r,w,run,span,count,n,pitch,sprocket:armored?finalDrive():null}
 }
-export function tracked(group,{roller,link,simple,compact,x,r,w,run,span,count,n,pitch}){
+export function tracked(group,{roller,link,simple,compact,x,r,w,run,span,count,n,pitch,sprocket}){
   const pose=new T.Object3D(),rollers=new T.InstancedMesh(roller,finish(0xffffff),2*(n+1))
   const links=new T.InstancedMesh(link,finish(0xffffff),2*count)
   rollers.name='bogies';links.name='tracks'
   group.add(rollers,links)
-  let left=0,right=0,lastX,lastZ,lastYaw,lastDive,lastRoll,lastSpring
+  const gears=sprocket&&new T.InstancedMesh(sprocket,rollers.material,2)
+  if(gears){gears.name='sprockets';group.add(gears)}
+  let left=0,right=0,leftAngle=0,rightAngle=0,lastX,lastZ,lastYaw,lastDive,lastRoll,lastSpring
   const lift=new Float32Array(n+1)
   return (v,dt,distance=0,dive=0,roll=0)=>{
     if(distance>34){rollers.geometry=simple;links.geometry=compact}
@@ -233,8 +253,13 @@ export function tracked(group,{roller,link,simple,compact,x,r,w,run,span,count,n
        dive===lastDive&&roll===lastRoll&&spring===lastSpring)return
     lastX=v.x;lastZ=v.z;lastYaw=heading;lastDive=dive;lastRoll=roll;lastSpring=spring
     const c=cos(heading),sn=sin(heading),grounded=!v.roll&&!v.sinking&&v.y<=.3&&v.x!=null&&v.z!=null
-    left=(left+(speed-spin*x)*dt)%span
-    right=(right+(speed+spin*x)*dt)%span
+    // A belt loop is not a whole number of wheel revolutions. Wrapping
+    // bogie rotation at the belt seam otherwise produces a visible jerk.
+    const dl=(speed-spin*x)*dt,dr=(speed+spin*x)*dt
+    left=(left+dl)%span
+    right=(right+dr)%span
+    leftAngle=(leftAngle+dl/r)%(2*PI)
+    rightAngle=(rightAngle+dr/r)%(2*PI)
     for(const j of sides){
       const dist=j<0?right:left
       pose.scale.set(w,r,r)
@@ -243,9 +268,10 @@ export function tracked(group,{roller,link,simple,compact,x,r,w,run,span,count,n
         const curb=grounded?curbHeight(v.x+c*j*x+sn*z,v.z-sn*j*x+c*z):0
         lift[i]=v.roll?0:max(-.164,min(.164,curb+z*dive-j*x*roll-spring))
         pose.position.set(j*x,r+.048+lift[i],z)
-        pose.rotation.x=dist/r
+        pose.rotation.x=j<0?rightAngle:leftAngle
         pose.updateMatrix()
         rollers.setMatrixAt(i+(j>0?n+1:0),pose.matrix)
+        if(gears&&i===0)gears.setMatrixAt(j>0?1:0,pose.matrix)
       }
       pose.scale.set(1,1,1)
       for(let i=0;i<count;i++){
@@ -266,6 +292,7 @@ export function tracked(group,{roller,link,simple,compact,x,r,w,run,span,count,n
         links.setMatrixAt(i+(j>0?count:0),pose.matrix)
       }
     }
+    if(gears)gears.instanceMatrix.needsUpdate=true
     links.instanceMatrix.needsUpdate=rollers.instanceMatrix.needsUpdate=true
   }
 }

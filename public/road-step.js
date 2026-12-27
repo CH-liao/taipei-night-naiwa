@@ -1,0 +1,165 @@
+import {nearbyPoles,ground} from './map.js'
+import {roadSpecs,craftSpecs,vehicleContact,bodyRadius,carTop,moveBody} from './rules.js'
+import {nearbyProps,streetProps} from './roadside.js'
+import {chassis,velocity,blockedByWall,carsTouch} from './driving.js'
+import {trailerBody} from './utility-kinematics.js'
+import {roadSurface,roadHeight} from './powertrain.js'
+
+const {abs,atan2,cos,sin,hypot,max,min,ceil,sqrt}=Math
+const wrap=a=>atan2(sin(a),cos(a))
+const trailer={...roadSpecs.semi,...roadSpecs.semi.trailer}
+
+// Run on the position being integrated, including unacknowledged commands.
+// Forward grade follows the road even on east-west ramps and below grade.
+export function roadConditions(v,rain){
+  v.surface=roadSurface(v,rain)
+  const old=v.y-(v.lift||0)-(v.spring||0)
+  const base=ground(v.x,v.z,old)
+  const rise=ground(v.x+sin(v.yaw),v.z+cos(v.yaw),base)-base
+  v.grade=abs(rise)>.34||v.surface==='water'?0:rise
+}
+
+// Sweep the corners as well as the centre. In a zero-speed differential
+// turn the distance moved by the outside corner is the only motion.
+export function roadSweep(v,old,dt,integrate=true){
+  const arc=wrap(v.yaw-old.yaw)
+  const coupled=v.kind==='semi'&&!v.mode
+  const link=coupled?(v.hitch||0)-(old.hitch||0):0
+  // Integrate the mean longitudinal velocity exactly once, including
+  // throttle release. AI traffic and abandoned cars have their own drag.
+  const roll=integrate?-(v.accel||0)*dt*.5:0
+  const travel=hypot(v.speed+roll,v.lateral)*dt
+  const radial=abs(arc)*roadSpecs[v.kind].radius+(coupled?abs(link+arc)*7.6:0)
+  const steps=ceil((travel+radial)/.32)
+  return {steps,arc,link,roll,speed:v.speed}
+}
+
+export function roadSample(v,old,sweep,index,dt,vel){
+  const safe=index?{x:v.x,y:v.y,z:v.z,yaw:v.yaw}:old
+  if(v.kind==='semi'&&index)safe.hitch=v.hitch
+  const f=(index+1)/sweep.steps
+  v.yaw=wrap(old.yaw+sweep.arc*f)
+  if(sweep.link)v.hitch=(old.hitch||0)+sweep.link*f
+  const roll=sweep.speed===v.speed?sweep.roll:0
+  v.x+=(roll?vel.x+sin(v.yaw)*roll:vel.x)*dt/sweep.steps
+  v.z+=(roll?vel.z+cos(v.yaw)*roll:vel.z)*dt/sweep.steps
+  v.y=roadHeight(v,safe.y)
+  return safe
+}
+
+export function trailerObstruction(v,bodies){
+  if(v.kind!=='semi'||v.mode)return false
+  const box=trailerBody(v)
+  return !!(blockedByWall(box,trailer)||bodies.some(o=>o.id!==v.id&&carsTouch(box,o)))
+}
+
+// No world writes here. A probe cannot break a post. Live simulation and
+// prediction issue the same impulse but register the fall independently.
+export function postImpact(v,changes,onFall){
+  const aircraft=craftSpecs[v.kind],body=aircraft??roadSpecs[v.kind]
+  const r=body.radius+.2
+  for(const pole of nearbyPoles(v.x,v.z,r>7?r:0)){
+    if(changes?.has(pole.id)||v._?.fallen?.has(pole.id))continue
+    const lamp=pole.kind==='lamp'
+    if(v.y>=pole.y+(lamp?5.6:7)||v.y+body.height<=pole.y)continue
+    const push=vehicleContact(v,pole,lamp?.16:.2)
+    if(!push)continue
+    const depth=hypot(push.x,push.z),nx=-push.x/depth,nz=-push.z/depth
+    if(!onFall)return {nx,nz,depth}
+    const vel=velocity(v),speed=-(vel.x*nx+vel.z*nz)
+    const energy=.5*(aircraft??chassis[v.kind]).mass*max(0,speed)**2
+    const resistance=lamp?16000:42000
+    if(energy<resistance)return {nx,nz,depth}
+    const retained=sqrt(max(.25,1-resistance/energy))
+    v.speed*=retained
+    v.lateral*=retained
+    onFall(v,pole,vel,speed)
+    if(!v.hp)return
+  }
+}
+
+// Prediction samples the latest actors and debris but only modifies the
+// private chassis. The room owns every fall, movement, hit and respawn.
+// Build this shortlist once per received packet, not per swept corner.
+const propsById=new Map(streetProps.map(p=>[p.id,p]))
+export function streetSample(v,actors,debris,now){
+  const reach=15+max(12,hypot(v.speed,v.lateral||0))*.9
+  const nearby=o=>abs(o.x-v.x)<reach&&abs(o.z-v.z)<reach
+  const walkers=actors?.filter(a=>!a.vehicle&&a.hp&&nearby(a))
+  const displaced=Array.isArray(debris)?new Map(debris.map(o=>[o.id,o])):debris
+  let fallen
+  if(displaced?.size)for(const o of displaced.values()){
+    if(!o.crushed&&o.tilt>=1.5&&o.y<=.42&&nearby(o)){
+      fallen??=[]
+      fallen.push(o)
+    }
+  }
+  return {walkers,displaced,fallen,now}
+}
+
+function remember(m,id){
+  m.contacts??=new Map()
+  m.contacts.set(id,m.scene.now+500)
+}
+
+export function updateStreet(v,scene){
+  const m=v._
+  m.scene=scene
+  if(!m.contacts)return
+  for(const [id,expires] of m.contacts)if(scene.now>expires)m.contacts.delete(id)
+}
+
+function propStep(v,vel){
+  const m=v._,{fallen,displaced}=m.scene
+  if(abs(v.y)>.45)return
+  const props=nearbyProps(v)
+  if(!props&&!fallen)return
+  const speed=hypot(vel.x,vel.z)
+  if(speed<.55)return
+  if(fallen&&speed>1.5)for(const o of fallen){
+    const prop=propsById.get(o.id)
+    if(!prop||abs(o.x-v.x)>4||abs(o.z-v.z)>4||m.contacts?.has(prop))continue
+    const r=prop.radius
+    const dx=o.x-v.x+sin(o.yaw)*r,dz=o.z-v.z+cos(o.yaw)*r
+    const x=dx*cos(v.yaw)-dz*sin(v.yaw),z=dx*sin(v.yaw)+dz*cos(v.yaw)
+    if(!roadSpecs[v.kind].axles.some(([u,,w,t])=>abs(x-u)<r+t/2&&abs(z-w)<r+.21))continue
+    m.kick=(r+.04)*min(1,speed/6)
+    v.speed*=.985
+    remember(m,prop)
+  }
+  if(!props)return
+  for(const prop of props){
+    if(displaced?.has(prop.id)||m.contacts?.has(prop.id)||!vehicleContact(v,prop,prop.radius))continue
+    const bin=prop.kind==='bin',loss=bin?.94:.988
+    v.speed*=loss
+    v.lateral*=loss
+    m.kick=(bin?.25:.12)*min(1,speed/4)
+    remember(m,prop.id)
+  }
+}
+
+export function streetResponse(v,vel,poles){
+  const m=v._
+  if(!m.scene)return true
+  propStep(v,vel)
+  const actors=m.scene.walkers
+  if(!actors?.length)return true
+  for(const a of actors){
+    if(abs(a.y-v.y)>1.65||abs(a.x-v.x)>4||abs(a.z-v.z)>4)continue
+    const r=bodyRadius(a),push=vehicleContact(v,a,r)
+    if(!push)continue
+    if(!a.role&&a.y>v.y+.25){
+      const top=carTop(v,a.x,a.z,r)
+      if(Number.isFinite(top)&&a.y>=top-.02)continue
+    }
+    if(!a.hit&&!m.contacts?.has(a.id)&&hypot(v.speed,v.lateral)>3){
+      v.speed*=.8
+      v.lateral*=.8
+      remember(m,a.id)
+    }
+    // Match the jam test without moving a person in the received snapshot.
+    const probe={x:a.x,y:a.y,z:a.z,swimming:a.swimming,parachute:a.parachute}
+    if(!moveBody(probe,push.x,push.z,r,1.75,poles))return false
+  }
+  return true
+}

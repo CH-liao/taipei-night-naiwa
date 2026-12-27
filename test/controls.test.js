@@ -66,7 +66,8 @@ test('unsafe saved modifiers cannot return, old actions retain safe user-selecte
 test('player colors and headgear remain distinct even with identical names',()=>{
   const p={id:'p1',name:'同名',number:1,look:2},q={...p,number:2,look:18}
   assert.notEqual(handle(p),handle(q))
-  const geom=a=>person(a).getObjectByName('head').children[0].geometry
+  // The coat is shared. Player colour and headgear live on the ear tag.
+  const geom=a=>person(a).getObjectByName('ox-insignia').geometry
   assert.notEqual(geom(p),geom(q))
   assert.ok(geom(q).attributes.position.count>geom(p).attributes.position.count)
 })

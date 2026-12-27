@@ -1,0 +1,232 @@
+// Offline, one guest per fresh World. No listener, profile, browser or network.
+// Run from the project root with node tools/armed-audit.js.
+import {mkdirSync,writeFileSync} from 'node:fs'
+import {pathToFileURL} from 'node:url'
+import {World} from '../sim.js'
+import {craftSpecs,fleetSpecs,marine,vehicleHealth} from '../public/rules.js'
+import {stepSeconds as dt} from '../public/sync.js'
+import {stations,gunPose,guided} from '../public/gunnery.js'
+import {blockedByWall,carsTouch} from '../public/driving.js'
+import {poles} from '../public/map.js'
+
+const {sin,cos,PI,atan2,hypot,abs,max}=Math
+const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+const angle=d=>atan2(sin(d),cos(d))
+const at=v=>({x:v.x,y:v.y,z:v.z,yaw:v.yaw})
+const driveSeat=(p,v)=>p.vehicle===v.id&&p.seat===0&&v.seats[0]===p.id
+function delivery(kind){
+  const w=new World(),p=w.add('local','單人測試')
+  const v=w.act(p.id,'callCraft',kind)
+  const arrive=()=>{
+    const event=w.events.findLast(e=>e.type==='craftDelivery'&&e.id===p.id)
+    if(!event||!v)return false
+    // Start at the destination indicated by the summon UI. Don't warp the
+    // vehicle or force an occupied seat if the boarding action fails.
+    Object.assign(p,{x:event.x,y:event.y,z:event.z,yaw:atan2(v.x-event.x,v.z-event.z)})
+    w.act(p.id,'enter')
+    return driveSeat(p,v)
+  }
+  function tick(input){
+    w.input(p.id,input)
+    w.step(dt)
+  }
+  return {w,p,v,arrive,tick}
+}
+
+function route(kind){
+  const {w,p,v,arrive,tick}=delivery(kind)
+  if(!v)return {delivery:false,notice:w.events.at(-1)}
+  const from=at(v),boarded=arrive()
+  if(!boarded)return {delivery:true,from,boarded,notice:w.events.at(-1)}
+  const airborne=!!craftSpecs[kind]&&!marine(kind)
+  const armed=!!stations[kind]
+  let speed=0,steering=0,yaw=0,travel=0,onset=null,traverse=0,precise=false
+  const shots=[],contacts=[]
+  for(let i=0;i<36;i++){
+    const aim=armed&&(i<21||!guided(kind))
+    const start=w.events.length
+    const demand=from.yaw+(armed?Math.min(stations[kind].arc*.58,.46):0)
+    const fire=armed&&(i===24||kind==='gunship'&&i===33)
+    tick({x:i<16?0:-.57,z:1,sprint:true,jump:airborne,yaw:demand,pitch:.075,aim,fire,seq:i+1})
+    speed=max(speed,abs(v.speed))
+    steering=max(steering,abs(v.steer||0))
+    yaw=max(yaw,abs(angle(v.yaw-from.yaw)))
+    travel=max(travel,distance(v,from))
+    if(onset===null&&distance(v,from)>.0001)onset=i+1
+    for(let j=start;j<w.events.length;j++){
+      const event=w.events[j]
+      if(event.id===v.id&&event.type==='crash')contacts.push({tick:i+1,at:at(v),speed:event.speed,other:event.other})
+    }
+    if(armed){
+      precise||=aim&&p._.input.aim&&Number.isFinite(v.trackError)
+      traverse=max(traverse,abs(v.turret||0))
+      for(let j=start;j<w.events.length;j++){
+        const e=w.events[j]
+        if(e.type!=='mounted'||e.source!==v.id)continue
+        const reference=gunPose({...v,recoil:0})
+        shots.push({tick:i+1,trigger:e.trigger,voice:e.voice,speed:v.speed,vy:v.vy||0,steer:v.steer,yaw:v.yaw,
+          azimuth:v.turret,elevation:v.elevation,point:{x:e.x,y:e.y,z:e.z},
+          error:distance(e,reference.muzzle),rounds:v.rounds,cooldown:v.gunWait})
+      }
+    }
+  }
+  return {delivery:true,from,boarded,active:driveSeat(p,v)&&v.ignition!==false,
+    speed,steering,yaw,travel,onset,contacts,...armed&&{precise,traverse,shots,extension:v.extension}}
+}
+
+function service(kind){
+  const {w,p,v,arrive,tick}=delivery(kind)
+  if(!arrive())return {boarded:false}
+  const losses={}
+  for(const channel of ['bullet','blast','heavy','collision']){
+    const before=vehicleHealth(v)
+    w.dent(v,40,null,v,channel)
+    losses[channel]=before-vehicleHealth(v)
+  }
+  w.dent(v,2*fleetSpecs[kind].hp,null,v)
+  const retained=driveSeat(p,v)&&vehicleHealth(v)===0
+  for(let i=0;i<15;i++)tick({yaw:v.yaw})
+  w.act(p.id,'enter')
+  const exited=!p.vehicle
+  for(let i=0;i<18;i++)tick({})
+  w.act(p.id,'enter')
+  const reboarded=exited&&driveSeat(p,v)
+  for(let i=0;i<15;i++)tick({yaw:v.yaw})
+  w.act(p.id,'enter')
+  // Advance only the M cooldown, without using a production save.
+  w.time+=16
+  const next=w.act(p.id,'callCraft',kind)
+  const recall=!!next&&next.id!==v.id&&next.kind===kind&&
+    !(craftSpecs[kind]?w.craft:w.vehicles).includes(v)&&vehicleHealth(next)===0
+  if(!recall)return {losses,retained,exited,reboarded,recall,notice:w.events.at(-1)}
+  const e=w.events.findLast(e=>e.type==='craftDelivery')
+  Object.assign(p,{x:e.x,y:e.y,z:e.z,yaw:atan2(next.x-e.x,next.z-e.z)})
+  for(let i=0;i<18;i++)tick({})
+  w.act(p.id,'enter')
+  const origin=at(next)
+  for(let i=0;i<22;i++)tick({z:1,x:i>12?.35:0,jump:!!craftSpecs[kind],yaw:next.yaw})
+  const driven=driveSeat(p,next)&&vehicleHealth(next)===0&&distance(next,origin)>.08&&next.speed>0
+  return {losses,retained,exited,reboarded,recall,driven,metres:distance(next,origin),speed:next.speed}
+}
+
+// Contact fixtures start at speed on real map geometry. Exercise both
+// craftStep and carStep, not a hand-authored impulse or damage estimate.
+function collision(kind,obstacle,speed=16){
+  const {w,p,v,arrive,tick}=delivery(kind)
+  if(!arrive())return {boarded:false}
+  const craft=!!craftSpecs[kind],s=fleetSpecs[kind],half=s.d/2
+  const sedan=w.vehicles.find(u=>u.kind==='sedan'&&!u.seats.some(Boolean)&&!u.owner)
+  w.vehicles=craft?[]:[v]
+  w.craft=craft?[v]:[]
+  w.npcs=[]
+  const post=poles.find(q=>q.kind==='pole'&&q.x===-6.86&&q.z===-34)
+  if(obstacle==='sedan'){
+    Object.assign(sedan,{x:0,y:0,z:144,yaw:PI/2,speed:0})
+    Object.assign(v,{x:-half-fleetSpecs.sedan.d/2-.81,y:0,z:144,yaw:PI/2})
+    w.vehicles.push(sedan)
+  }else if(obstacle==='pole'){
+    Object.assign(v,{x:post.x+half+.98,y:0,z:post.z,yaw:-PI/2})
+  }else Object.assign(v,{x:-74.5,z:121.5+half+1.52,y:0,yaw:PI})
+  Object.assign(v,{speed,lateral:0,spin:0})
+  const from=at(v),hp=vehicleHealth(v)
+  const embedded=!!blockedByWall(v,s)||!!w.poleContact(v,true)
+  let touched=false,overlap=0,turnedOver=false,peakSpeed=0
+  for(let i=0;i<12;i++){
+    const start=w.events.length
+    tick({yaw:from.yaw})
+    for(let j=start;j<w.events.length;j++){
+      const e=w.events[j]
+      if(e.id===v.id&&(obstacle==='pole'?e.type==='pole'&&e.pole===post.id:
+        e.type==='crash'&&(obstacle==='sedan'?e.other===sedan.id:!e.other)))touched=true
+    }
+    if(blockedByWall(v,s)||obstacle==='sedan'&&carsTouch(v,sedan))overlap++
+    turnedOver||=!!v.roll
+    peakSpeed=max(peakSpeed,abs(sedan.speed))
+    // A light craft may stop at the post instead of bringing it down.
+    // Stop on first contact so the building behind it cannot affect the result.
+    if(obstacle==='pole'){
+      const gap=v.x-post.x-half
+      const stopped=gap>=0&&gap<.5&&abs(v.speed)<.01&&w.events.slice(start).some(e=>e.id===v.id&&e.type==='crash')
+      if(touched||stopped){touched=true;break}
+    }
+  }
+  return {from,approach:speed,embedded,touched,overlap,turnedOver,driver:driveSeat(p,v),speed:v.speed,
+    loss:hp-vehicleHealth(v),...obstacle==='sedan'&&{otherSpeed:peakSpeed,otherLoss:fleetSpecs.sedan.hp-vehicleHealth(sedan)},
+    ...obstacle==='pole'&&{fallen:w.poles.has(post.id),gap:v.x-post.x-half},...obstacle==='wall'&&{frontZ:v.z-half}}
+}
+
+// Isolated flat range, same-pitch broadside sedan. Keep the ordinary
+// command, trigger, barrel, flight, pane and damage paths in World.step.
+function range(kind){
+  const {w,p,v,arrive,tick}=delivery(kind)
+  if(!arrive())return {boarded:false}
+  const target=w.vehicles.find(a=>a.kind==='sedan'&&!a.seats.some(Boolean))
+  w.vehicles=craftSpecs[kind]?[target]:[v,target]
+  w.craft=craftSpecs[kind]?[v]:[]
+  w.npcs=[]
+  Object.assign(v,{x:300,y:0,z:-940,yaw:PI/2})
+  Object.assign(target,{x:330,y:0,z:-940,yaw:0})
+  const {joint}=gunPose(v),before=vehicleHealth(target)
+  const yaw=atan2(target.x-joint.x,target.z-joint.z)
+  const pitch=atan2(.705-joint.y,hypot(target.x-joint.x,target.z-joint.z))
+  for(let i=0;i<50;i++)tick({yaw,pitch,fire:i===24,seq:i+1})
+  const shots=w.events.filter(e=>e.type==='mounted'&&e.source===v.id)
+  const hit=w.events.find(e=>e.type==='boom'&&e.projectile===shots[0]?.projectile)
+  const plates=w.events.filter(e=>e.type==='plate'&&e.target===target.id)
+  const shot=shots[0]
+  const point=hit?{x:hit.x,y:hit.y,z:hit.z}:shot&&!shot.projectile?{x:shot.tx,y:shot.ty,z:shot.tz}:null
+  let offAxis=null,metres=null
+  if(point){
+    metres=distance(shot,point)
+    const dx=shot.tx-shot.x,dy=shot.ty-shot.y,dz=shot.tz-shot.z
+    const a=metres/hypot(dx,dy,dz)
+    offAxis=hypot(shot.x+dx*a-point.x,shot.y+dy*a-point.y,shot.z+dz*a-point.z)
+  }
+  return {shots:shots.length,confirmations:plates.length,loss:before-vehicleHealth(target),
+    point,offAxis,metres,burst:!!hit,broken:!!target.broken}
+}
+
+function blockedBarrel(kind){
+  const {w,p,v,arrive,tick}=delivery(kind)
+  if(!arrive())return {boarded:false}
+  w.vehicles=[v];w.npcs=[];w.craft=[]
+  Object.assign(v,{x:-74.5,z:121.5+fleetSpecs[kind].w/2+.127,y:0,yaw:PI/2})
+  for(let i=0;i<60;i++)tick({yaw:PI,pitch:0,fire:i===59,seq:i+1})
+  return {extension:v.extension,remaining:v.rounds,shots:w.events.filter(e=>e.type==='mounted'&&e.source===v.id).length}
+}
+
+function liftOff(kind){
+  const {w,v,arrive,tick}=delivery(kind)
+  if(!arrive())return {boarded:false}
+  const from=at(v)
+  for(let i=0;i<60;i++)tick({yaw:from.yaw,pitch:0,jump:true,z:i<36?0:1,x:i>52?.35:0})
+  return {height:v.y-from.y,speed:v.speed,crashes:w.events.filter(e=>e.id===v.id&&e.type==='crash').length}
+}
+
+export function auditKind(kind){
+  const result={kind,name:fleetSpecs[kind].name,route:route(kind)}
+  if(stations[kind]){
+    result.service=service(kind)
+    result.range=range(kind)
+    if(!craftSpecs[kind])result.blocked=blockedBarrel(kind)
+    if(guided(kind))result.verticalStart=liftOff(kind)
+    result.impacts=Object.fromEntries(['sedan','pole','wall'].map(key=>[key,collision(kind,key)]))
+    if(kind==='hoverbike')result.impacts.fastPole=collision(kind,'pole',32)
+  }
+  return result
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  const rows=Object.keys(fleetSpecs).map(kind=>{
+    try{return auditKind(kind)}
+    catch(e){process.exitCode=1;return {kind,error:e.stack}}
+  })
+  const dir=new URL('../evidence/art/',import.meta.url)
+  mkdirSync(dir,{recursive:true})
+  writeFileSync(new URL('fleet.json',dir),JSON.stringify({dt,mode:'single-guest offline',rows},null,2)+'\n')
+  for(const {kind,error,route,service,impacts} of rows){
+    if(error){console.error(error);continue}
+    console.log(kind,route.boarded,route.speed?.toFixed(2),route.yaw?.toFixed(3),route.shots?.length??'-',
+      service?.driven??'-',impacts?Object.values(impacts).map(i=>[i.touched,i.overlap,i.turnedOver]):'')
+  }
+}

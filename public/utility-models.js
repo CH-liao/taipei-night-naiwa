@@ -1,12 +1,12 @@
 import * as T from 'three'
-import {tankInterval} from './arsenal.js'
+import {aimBarrel} from './mount-art.js'
 import {beamFinish,roadEffects} from './utility-effects.js'
 import {dash,dashHousing} from './utility-display.js'
 import {riderTurn} from './utility-riders.js'
 import {shiftPull,selectorAngle} from './seat-posture.js'
 import {newRoad} from './utility-data.js'
 import {cabPanels,cabGeometry,cabRig} from './utility-doors.js'
-import {linkage} from './utility-kinematics.js'
+import {linkage,trailerPose} from './utility-kinematics.js'
 import {craftPanes,vehiclePose} from './rules.js'
 import {steeringAngle} from './driving.js'
 import {sportFinish,sportGlass} from './sport-custom.js'
@@ -31,7 +31,7 @@ export function buildUtility(kind){
   for(const pane of panes)glass.panel(0xffffff,pane)
   const movingParts=nodes.map(({name,position,parent,data})=>({name,position,parent,geometry:data.finishMesh()}))
   const model={closedFrame:m.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,panes,movingParts,
-    tracks:s.tracks?trackGeometry(s):null,tyres:s.noTyres?null:runningGeometry(kind,s),
+    tracks:s.tracks?trackGeometry(s,kind==='tank'):null,tyres:s.noTyres?null:runningGeometry(kind,s),
     trailerTyres:s.trailer?runningGeometry(kind,s):null}
   if(panels)cabGeometry(model,panels)
   return model
@@ -179,7 +179,8 @@ export function makeUtility(kind,variant,model){
     }
     if(nodes.magneticRail)nodes.magneticRail.visible=powered
     if(nodes.turret)nodes.turret.rotation.y=v.turret||0
-    if(nodes.barrel)nodes.barrel.position.z=.517-.346*max(0,1-(tankInterval-(v.cooldown||0))/.28)
+    if(nodes.barrel)aimBarrel(nodes.barrel,v,kind)
+    if(nodes.coax)aimBarrel(nodes.coax,v,kind)
     if(nodes.ramp)nodes.ramp.rotation.x=-1.924*open
     if(nodes.vaultA){
       nodes.cash.visible=!!v.load&&open>.01
@@ -198,7 +199,11 @@ export function makeUtility(kind,variant,model){
         nodes.trailer.quaternion.premultiply(counter)
       }else{
         nodes.trailer.position.set(0,0,s.trailer.pin)
-        nodes.trailer.rotation.set(0,v.hitch||0,0)
+        const dz=s.trailer.z,groundY=trailerPose(v).y
+        const hitch=v.hitch||0
+        const projected=(v.y||0)-Math.sin(pitch)*(s.trailer.pin+dz*Math.cos(hitch))
+        const tilt=Math.atan2(groundY-projected,-dz)
+        nodes.trailer.rotation.set(tilt,hitch,0,'YXZ')
       }
       trailerState.speed=q?0:v.speed
       trailerWheels.update(trailerState,dt,0,pitch,lean,slopePitch,slopeLean,q?0:distance)

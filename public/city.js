@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
+import {signalLocation} from './road-fixtures.js'
 import { cityTime, signalAt, businessOpen } from './urban.js'
 import { buildRoads, shopLights, statusLamps } from './districts.js'
 import { climate, visibility, beacons, sheltered } from './weather.js'
@@ -1109,7 +1110,7 @@ export function buildCity(scene, renderer) {
   for (const x of roads) for (const z of roads) {
     junction(0xffffff,x,-.009,z,13,13,1,0,-quarter)
     for (const side of [1,-1]) {
-      const px = x+side*6.85, pz = z+side*6.85
+      const {px,pz,qz}=signalLocation(x,z,side)
       // Leave the waterfront ramp entries open.
       disk(0x646760, px, 2.52, pz, .13, 5.04, .13)
       box(0x636765, px-1.65*side, 4.94, pz, 3.3, .1, .1)
@@ -1120,7 +1121,6 @@ export function buildCity(scene, renderer) {
       for(const dir of [-1,1])panel(offset,4.57,pz+dir*.046,1.75,.581,dir>0?0:PI,1408+address*160,1664,160,58)
       box(0x191c2a, px-3.2*side, 4.85, pz, 1.12, .43, .37)
       box(0x3a4140,px-3.2*side,4.935,pz-side*.191,.84,.063,.032)
-      const qz=z-side*6.85
       disk(0x646760,px,2.52,qz,.13,5.04,.13)
       box(0x636765,px,4.94,qz+1.65*side,.1,.1,3.3)
       box(0x191c2a,px,4.85,qz+3.2*side,.37,.43,1.12)
