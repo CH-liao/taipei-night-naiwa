@@ -141,7 +141,18 @@ for(let i=0;i<8;i++){
 for(const x of [260,950])road(x,-940,x,-672,15,'taxiway')
 road(260,-748,950,-748,13,'taxiway')
 road(260,-714,660,-714,14,'apron')
-for(let i=0;i<4;i++)solid(717+i*57,-713,48,49,14,0,'hangar')
+// The north aprons lead to 26 m clear doors. Keep the wall, lintel and
+// roof solids shared by the renderer, collision solver and rain shelter.
+for(let i=0;i<4;i++){
+  const x=717+i*57
+  for(const s of [-1,1]){
+    solid(x+s*23.5,-713,1,49,12.8,0,'hangar')
+    solid(x+s*18,-737,10,1,12.8,0,'hangar')
+  }
+  solid(x,-689,46,1,12.8,0,'hangar')
+  solid(x,-737,26,1,2.8,10,'hangar')
+  solid(x,-713,48,49,1.2,12.8,'hangar')
+}
 solid(679,-702,11,11,36,0,'tower')
 solid(679,-702,17,17,7,36,'glass')
 solid(440,-687,212,14,8,0,'glass')

@@ -47,6 +47,59 @@ test('eight sports models retain distinct wheel, body and paint sets on the road
   for(const unique of [rims,panels,liveries])assert.equal(unique.size,8)
 })
 
+test('digital instruments follow motor data, glass-aware wipers sweep in rain and stop at distance',()=>{
+  for(const kind of [...expected,'patrol','taxi','sedan','suv','bike']){
+    const v={...state(kind),speed:16,gearIndex:1,motorRpm:0}
+    const car=makeCar(kind)
+    const update=(time,dist=2)=>car.userData.update(v,time,1/60,dist)
+    update(54)
+    const panel=car.getObjectByName('cockpitDisplay'),wiper=car.getObjectByName('windscreenWipers')
+    assert.ok(panel.visible)
+    const oldCount=panel.count,oldSweep=wiper?.instanceMatrix.array.slice()
+    v.motorRpm=16000
+    update(54.2)
+    assert.equal(panel.count,oldCount+14)
+    if(!['bike','nova'].includes(kind)){
+      v.gearIndex=2
+      update(54.25)
+      assert.equal(panel.count,oldCount+17)
+    }
+    if(['f1','bike'].includes(kind))assert.equal(wiper,undefined)
+    else {
+      assert.ok(wiper.visible)
+      assert.notDeepEqual(wiper.instanceMatrix.array,oldSweep)
+      v.broken=1
+      update(54.3)
+      assert.equal(wiper.visible,false)
+    }
+    v.broken=0
+    v.ignition=false
+    update(54.4)
+    assert.equal(panel.visible,false)
+    v.ignition=true
+    update(54.5,45)
+    assert.equal(panel.visible,false)
+    if(wiper)assert.equal(wiper.visible,false)
+    car.userData.dispose()
+  }
+})
+
+test('F1 front wing can be bent, lost and repaired without changing other models',()=>{
+  const a=makeCar('f1'),b=makeCar('f1'),v=state('f1')
+  const left=a.getObjectByName('frontWing'),right=b.getObjectByName('frontWing')
+  for(const damage of [.48,1,0]){
+    v.frontWing=damage
+    a.userData.update(v,4,1/60,3)
+    assert.equal(left.visible,damage!==1)
+    assert.equal(left.scale.x<1,damage>0)
+    assert.equal(left.geometry,right.geometry)
+    assert.ok(right.visible)
+    assert.equal(right.scale.x,1)
+  }
+  a.userData.dispose()
+  b.userData.dispose()
+})
+
 test('the two central seats differ in canopy, exposed suspension and unoccupied air',()=>{
   for(const kind of ['gt1','f1']){
     const car=poses(makeCar(kind)),v=state(kind),spec=roadSpecs[kind]

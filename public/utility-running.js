@@ -27,7 +27,8 @@ export function runningGeometry(kind,s){
   for(const side of sides){
     const skin=(c,p,n)=>revolve(c,p.map(([x,r])=>[x*side,r]),n)
     skin(edge,[[.465,rim-.04],[.512,rim-.024],[.486,rim+.009]])
-    skin(steel,[[.291,.138],[.286,rim*.729],[.238,rim*.74],[.232,.138]],24)
+    const rotor=wire?.338:kind==='dragster'?.278:rim*.729
+    skin(steel,[[.291,.138],[.286,rotor],[.238,rotor+.01],[.232,.138]],24)
     skin(cast,[[.266,.138],[.465,.163],[.531,.115],[.531,0]],18)
     if(rough&&!wire||key==='fleet')skin(cast,[[.356,.102],[.322,rim-.093],[.466,rim-.039]],20)
     const n=wire?28:slick?6:kind==='cruiser'?9:rough?7:8
@@ -61,7 +62,7 @@ export function roadWheels(group,geometry,axles,bike=false){
     if(!speed&&lastAngle===angle&&lastPitch===pitch&&lastLean===lean&&lastHeight===height&&lastPressure===pressure&&lastX===v.x&&lastZ===v.z)return
     lastAngle=angle;lastPitch=pitch;lastLean=lean;lastHeight=height;lastPressure=pressure;lastX=v.x;lastZ=v.z
     inverse.setFromEuler(orientation.set(pitch,0,lean)).invert()
-    grade.setFromEuler(orientation.set(slopePitch,0,bike?lean:slopeLean))
+    grade.setFromEuler(orientation.set(slopePitch+(v.flightPitch||0),0,bike?lean:slopeLean))
     inverse.multiply(grade)
     const c=cos(heading),sn=sin(heading)
     for(let i=0;i<axles.length;i++){

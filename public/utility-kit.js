@@ -37,9 +37,11 @@ export function hull(m,c,sections,x=0,chamfer=.115,well){
   // Split the skin at the sill and bulkhead edges. A section passing below
   // a seat must never cap the cabin across the driver's torso.
   if(well){
-    const {rear,front}=well
+    const {rear,front,axles}=well
     sections=sections.slice()
-    for(const cut of [rear,front]){
+    const cuts=[rear,front]
+    for(const [,r,z] of axles)for(let i=0;i<=16;i++)cuts.push(z+(r+.063)*cos(i*PI/16))
+    for(const cut of cuts){
       const i=sections.findIndex(a=>a[0]>cut)
       if(i<1||sections[i-1][0]===cut)continue
       const a=sections[i-1],b=sections[i],f=(cut-a[0])/(b[0]-a[0])
@@ -47,6 +49,12 @@ export function hull(m,c,sections,x=0,chamfer=.115,well){
     }
   }
   const rows=sections.map(([z,w,y,h,top=h+.014])=>{
+    // The painted side and the underside both turn up above the tyre.
+    // Leave the cabin floor at its original height under the passenger seats.
+    if(well)for(const [,r,station] of well.axles){
+      const sq=(r+.063)**2-(station-z)**2
+      if(sq>=-1e-8)y=min(h-.06,max(y,r+Math.sqrt(max(0,sq))))
+    }
     const a=min((h-y)*.35,chamfer),b=min(w*.43,chamfer)
     return [[x-w+b,y,z],[x-w,y+a,z],[x-w,h-a,z],[x-w+b,h,z],
       [x,top,z],[x+w-b,h,z],[x+w,h-a,z],[x+w,y+a,z],[x+w-b,y,z]]
@@ -73,7 +81,8 @@ export function loft(m,c,rows,x=0,n=16){
   m.skin(c,rows.map(([z,y,w,h])=>steps(n,t=>[x+cos(2*PI*t)*w,y+sin(2*PI*t)*h,z])))
 }
 export function well(s,rear,front){
-  return {rear,front,y:Math.max(s.clearance+.028,Math.min(...s.seatOffsets.map(o=>o[1]))-.38)}
+  const axles=s.noTyres?[]:s.axles.filter(([x,,,t])=>x>0&&x-t/2<s.w*.36+.15)
+  return {rear,front,axles,y:Math.max(s.clearance+.028,Math.min(...s.seatOffsets.map(o=>o[1]))-.38)}
 }
 export function seat(m,x,y,z,color=0x283348,bucket=false){
   hull(m,color,[[z-.273,.278,y-.114,y-.018],[z+.137,.309,y-.127,y],[z+.295,.28,y-.096,y+.036]],x,.048)
@@ -109,14 +118,14 @@ export function cockpit(ctx,trim=0x313849,extraSeats=[]){
     disc(m,chrome,0,y+.35,z+.165,.032,.142,.032)
     oval(m,carbon,0,y+.442,z+.165,.086,.092,.091)
   }
-  const steering=moving('steering',[x,y+.583,z+.424])
+  const steering=moving('steering',[x,y+.71,z+.45])
   if(kind==='tank'||kind==='excavator'){
     for(const j of sides)tube(steering,carbon,[[j*.193,-.247,.048],[j*.193,0,0],[j*.193,.074,0,.034]],.022)
   }else{
-    ring(steering,rubber,0,0,0,.203)
-    for(const j of [-1,0,1])steering.rail(chrome,[0,0,0],[j*.196,j?0:-.195,0],.032,.028)
+    ring(steering,rubber,0,0,0,.19)
+    for(const j of [-1,0,1])steering.rail(chrome,[0,0,0],[j*.19,j?0:-.19,0],.032,.028)
     disc(steering,carbon,0,0,0,.136,.061,.114,Y)
-    m.rail(dark,[x,y+.583,z+.425],[x,y+.411,z+.749],.071)
+    m.rail(dark,[x,y+.71,z+.45],[x,y+.411,z+.749],.071)
   }
 }
 export function outline(ctx,thick=.028){

@@ -1,9 +1,10 @@
-import {roadSpecs as vehicleStats,traceWall} from './rules.js'
+import {motorBank,signature} from './fleet-sound.js'
+import {fleetSpecs,traceWall} from './rules.js'
 import {nearbyWalls,district} from './map.js'
 import {cityTime} from './urban.js'
-let ctx,master,noise,engine,throttle,hum,airFilter,rainGain,lastOutdoor
+let ctx,master,noise,motors,hum,airFilter,rainGain,lastOutdoor
 const bus={},levels=['combat','motors','outdoor','voices']
-const soundsOfCars=new Set(['horn','starter','stopMotor','service','rotor','skid','siren','touch','tyre','glass','pole','prop','crash','scrape','splash'])
+const soundsOfCars=new Set(['door','ram','upshift','downshift','brake','tread','bypass','passBy','horn','starter','stopMotor','service','rotor','skid','siren','touch','tyre','glass','pole','prop','crash','scrape','splash'])
 const soundsOfPeople=new Set(['ui','supply','greet','thanks','panic','chat','relief','warn','step','land','jump','laugh'])
 export function volume(options){
   if(!ctx)return
@@ -16,7 +17,7 @@ export function startAudio(options,offline){
   if(!offline&&!window.AudioContext)return
   if(ctx&&!offline){ctx.resume().catch(()=>{});return}
   ctx=offline??new AudioContext()
-  siren=skid=rpm=rotor=0;driving=false
+  siren=passAt=0;lastRide=null
   master=ctx.createGain();master.connect(ctx.destination)
   master.gain.value=options.mute?0:options.volume/100
   for(const key of levels){
@@ -27,8 +28,7 @@ export function startAudio(options,offline){
   noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
   const channel=noise.getChannelData(0)
   for(let i=0;i<channel.length;i++)channel[i]=Math.random()*2-1
-  engine=ctx.createOscillator();throttle=ctx.createGain()
-  throttle.gain.value=0;engine.type='triangle';engine.connect(throttle).connect(bus.motors);engine.start()
+  motors=motorBank(ctx,noise,bus.motors,sound)
   const air=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
   airFilter=filter;lastOutdoor=-Infinity
   air.buffer=noise;air.loop=true;filter.frequency.value=260
@@ -103,6 +103,17 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'horn':{
       const pitch=({bike:487,taxi:365,suv:284,patrol:399,sport:330,nova:445,gt:294,apex:312,viper:348,rally:373})[voice]??342
       note(pitch,pitch*.98,.38,'sawtooth',.12);note(pitch*1.25,pitch*1.23,.32,'square',.055);break
+    }
+    case 'door':note(144,46,.155,'triangle',.22);note(670,0,.083,'noise',.18,.04);break
+    case 'ram':note(197,360,.24,'sawtooth',.065);note(960,0,.28,'noise',.13);break
+    case 'upshift':note(170,82,.078,'triangle',.18);note(510,0,.085,'noise',.28);break
+    case 'downshift':note(86,215,.13,'sawtooth',.086);break
+    case 'brake':note(2600,0,.25,'noise',.17);note(1540,1190,.17,'sine',.049);break
+    case 'tread':note(185,49,.082,'triangle',.32);note(1800,0,.072,'noise',.32);break
+    case 'bypass':note(4870,0,.31,'noise',.24);note(1890,560,.25,'sine',.043);break
+    case 'passBy':{
+      const [,a,b]=signature(voice)
+      note(a+.46*b,a+.34*b,.32,'triangle',.2);note(920,0,.26,'noise',.15);break
     }
     case 'starter':note(43,154,.28,'sawtooth',.13);note(124,55,.32,'triangle',.21,.24);break
     case 'stopMotor':note(83,25,.34,'triangle',.2);note(900,0,.09,'noise',.12,.22);break
@@ -222,27 +233,27 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     default:note(660,1090,.14,'sine',.19)
   }
 }
-let siren=0,skid=0,rpm=0,driving=false,rotor=0
-export function ambience(v,t,brake,police,now=ctx?.currentTime){
+let siren=0,passAt=0,lastRide=null
+export function ambience(v,t,brake,police,now=ctx?.currentTime,inside=false,state,listener,yaw){
   if(!ctx)return
+  if(t&&state&&listener)trafficNoise(state,listener,yaw,t)
   if(!t)rainGain.gain.setTargetAtTime(0,now,.06)
+  if(lastRide!==(v?.id??null)){
+    if(t)sound('door',.65,now)
+    lastRide=v?.id??null
+  }
   if(v?.ignition===false||v?.hp===0)v=null
-  if(!!v!==driving){
-    driving=!!v
-    throttle.gain.setTargetAtTime(driving?.16:0,now,.07)
-  }
-  if(v){
-    const speed=Math.abs(v.speed),spec=vehicleStats[v.kind]
-    if(v.kind==='heli'&&t>rotor){
-      rotor=t+.14-.065*v.rpm
-      sound('rotor',.36+.6*v.rpm,now)
-    }
-    const pitch=v.kind==='jet'?135+v.rpm*321:v.kind==='heli'?49+v.rpm*48:
-      v.kind==='hoverbike'?98+v.rpm*177:v.kind==='boat'?53+speed*2.8:Math.max(0,v.accel||0)*2.1+(v.kind==='nova'?98+speed*6.7:spec?.performance?
-      55+speed*3.8+(speed%12)*5:(v.kind==='bike'?74:41)+speed*5.2)
-    if(pitch!==rpm){rpm=pitch;engine.frequency.setTargetAtTime(pitch,now,.08)}
-    const slip=v.slip??(brake?1:0)
-    if(slip>.35&&Math.hypot(speed,v.lateral||0)>3&&t>skid){sound('skid',slip,now);skid=t+.12}
-  }
+  motors(v,fleetSpecs[v?.kind],t,brake,inside,now)
   if(police&&t>siren){sound('siren',police,now);siren=t+1.31}
+}
+export function trafficNoise(state,me,yaw,t){
+  if(!ctx||passAt>t||!bus.motors.gain.value||!master.gain.value)return
+  passAt=t+.21
+  let best,range=26
+  for(const group of [state.vehicles,state.craft])for(const v of group.values()){
+    if(!v.hp||v.id===me.vehicle||Math.abs(v.speed)<3)continue
+    const d=Math.hypot(v.x-me.x,v.z-me.z,v.y-me.y)
+    if(d<range){range=d;best=v}
+  }
+  if(best)spatial('passBy',.49,me,yaw,best,undefined,best.kind)
 }

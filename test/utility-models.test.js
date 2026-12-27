@@ -96,3 +96,19 @@ test('Road equipment responds to the synchronized state at its own pivots',()=>{
     g.userData.dispose()
   }
 })
+
+test('Cash cases are visible only with a loaded van and the rear vault open',()=>{
+  const kind='armored',v=state(kind),g=makeUtility(kind,0,buildUtility(kind))
+  const cash=g.getObjectByName('cash')
+  for(const load of [0,1])for(const deploy of [0,1]){
+    tick(g,{...v,load,deploy})
+    assert.equal(cash.visible,!!(load&&deploy))
+    if(!cash.visible)continue
+    const ray=new T.Raycaster(new T.Vector3(.47,1.33,-6),new T.Vector3(0,0,1))
+    for(const name of ['vaultA','vaultB','coachwork']){
+      const first=ray.intersectObjects([g.getObjectByName(name),cash])[0]
+      assert.equal(first?.object?.name,'cash')
+    }
+  }
+  g.userData.dispose()
+})

@@ -57,7 +57,7 @@ function strength(t){
 // One small instanced stream for digits, tachometer and health lamps. No
 // canvases, dynamic textures or per-frame allocation for parked vehicles.
 export function instruments(group,kind,model,shell){
-  const s=roadSpecs[kind],single=!!model.prototype,drs=kind==='f1',apex=kind==='apex'
+  const s=roadSpecs[kind],single=!!model.prototype,drs=kind==='f1',apex=kind==='apex',bike=kind==='bike'
   const add=(name,g)=>{
     const m=new T.Mesh(g,finish(0xffffff))
     m.name=name
@@ -65,9 +65,11 @@ export function instruments(group,kind,model,shell){
     group.add(m)
     return m
   }
-  const steer=add('steeringRim',shared(single?'yoke':'rim',()=>spokes(single)))
-  steer.position.set(s.seatX??.49,s.seatY+.71,s.seatZ+.45)
-  steer.rotation.x=.361
+  const steer=bike?null:add('steeringRim',shared(single?'yoke':'rim',()=>spokes(single)))
+  if(steer){
+    steer.position.set(s.seatX??.49,s.seatY+.71,s.seatZ+.45)
+    steer.rotation.x=.361
+  }
   const blade=apex||drs?add(apex?'airBrake':'drsFlap',shared(kind,()=>activeWing(kind))):null
   const front=drs?add('frontWing',shared('nose',frontWing)):null
   const cursor=new T.Object3D()
@@ -84,13 +86,14 @@ export function instruments(group,kind,model,shell){
       emit(x-hs*a,vs*.67*b,0,h?.017:.0035,h?.0035:.016,.003,c)
     }
   }
-  function gauges(v,angle){
+  function gauges(v){
     if(!lights){
       lights=new T.InstancedMesh(segment,light,56)
       lights.name='cockpitDisplay'
       lights.frustumCulled=false
-      lights.rotation.x=.361
-      lights.position.set(s.seatX??.49,s.seatY+(single?.724:.774),s.seatZ+(single?.414:.567))
+      lights.rotation.x=bike?.858:.361
+      if(bike)lights.position.set(0,1.224,.697)
+      else lights.position.set(s.seatX??.49,s.seatY+(single?.81:.774),s.seatZ+(single?.59:.567))
       group.add(lights)
     }
     lights.visible=true
@@ -102,7 +105,6 @@ export function instruments(group,kind,model,shell){
       min(1,.1+load*(nGears-.4)/max(1,gear)*.84)
     const revs=max(0,min(14,Math.round(14*rpm))),health=Math.ceil(8*v.hp/s.hp)
     const code=speed+1000*(gear+12*(revs+15*health))
-    if(single)lights.rotation.z=angle
     if(code===lastCode)return
     lastCode=code;n=0
     emit(0,0,.006,.184,.079,.004,4)
@@ -166,12 +168,16 @@ export function instruments(group,kind,model,shell){
     wipers.instanceMatrix.needsUpdate=true
   }
   function update(v,t,dt,dist,material){
-    const live=v.hp>0&&!v.roll&&!v.sinking,driver=live&&v.seats?.[0]!=null,angle=(v.steer||0)*.93
-    steer.visible=driver||single
-    if(lastSteer!==angle){steer.rotation.z=angle;lastSteer=angle}
-    if(driver&&dist<=5&&v.ignition!==false)gauges(v,angle)
+    const live=v.hp>0&&!v.roll&&!v.sinking,driver=live&&v.seats?.[0]!=null
+    const npc=v.seats?.[0]?.startsWith?.('n')
+    const angle=(v.steer||0)*(npc?-min(.61,abs(v.speed||0)*.18):.93)
+    if(steer){
+      steer.visible=driver||single
+      if(lastSteer!==angle){steer.rotation.z=angle;lastSteer=angle}
+    }
+    if(driver&&dist<=5&&v.ignition!==false)gauges(v)
     else if(lights)lights.visible=false
-    if(driver&&dist<12&&!drs&&!(v.broken&1)&&strength(t)>.07)sweep(t,rain)
+    if(driver&&dist<12&&!drs&&!bike&&!(v.broken&1)&&strength(t)>.07)sweep(t,rain)
     else if(wipers)wipers.visible=false
     if(front){
       const damage=v.frontWing||0

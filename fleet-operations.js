@@ -1,7 +1,8 @@
+import {emergencyExit} from './recovery.js'
 import {deliveries,busStops,ground} from './public/map.js'
 import {roadSpecs,craftSpecs,seatPose,traceWall} from './public/rules.js'
 import {streetProps} from './public/roadside.js'
-import {scoopPoint,trailerPose} from './public/utility-kinematics.js'
+import {scoopPoint,trailerPose,coupleAngle} from './public/utility-kinematics.js'
 import {blockedByWall,carsTouch} from './public/driving.js'
 const {sin,cos,hypot,abs,min,max}=Math
 const heavyBays=[-48,0,48,96,192,288].flatMap(x=>[-51,-45].map(z=>({x,z,yaw:Math.PI/2})))
@@ -41,7 +42,11 @@ export function operate(world,p,op){
      (hypot(v.speed,v.lateral)>.55||v.grounded===false))return tell('請先停穩再操作')
   if(k==='skycar'&&!v.grounded)return tell('請先降落再收翼')
   if(k==='f1'&&(v.frontWing>.4||abs(v.steer)>.38||v.speed<22))return tell('需車翼完好並在直線上加速')
-  if(k==='semi'&&v.mode&&trailerBlocked(world,{...v,mode:0,hitch:0},v))return tell('後方沒有接掛空間')
+  const angle=k==='semi'&&v.mode?coupleAngle(v):0
+  if(k==='semi'&&v.mode){
+    if(angle==null)return tell('請倒車對準原貨櫃的牽引銷再接掛')
+    if(trailerBlocked(world,{...v,mode:0,hitch:angle},v))return tell('後方沒有接掛空間')
+  }
   if(k==='tank'){
     if(v.cooldown>0)return
     const yaw=v.yaw+(v.turret||0),dir={x:sin(yaw),y:0,z:cos(yaw)}
@@ -59,7 +64,12 @@ export function operate(world,p,op){
     return
   }
   v.mode=v.mode?0:1
-  if(k==='semi'){v.hitch=0;v.load=v.mode?0:1}
+  if(k==='patrol')v.siren=!!v.mode
+  if(k==='semi'){
+    v.detached=v.mode?trailerPose(v):null
+    v.hitch=angle;v.load=v.mode?0:1
+    tell(v.mode?'貨櫃已停放，倒回原位按 E 接掛':'已完成接掛')
+  }
   if(k==='tandem'||k==='armored')v.load=v.mode?1-(v.load||0):v.load
   if(k==='taxi'||k==='bus'||k==='ambulance'){
     if(k==='bus'&&!busStops.some(b=>close(v,b,13))){v.mode=0;return tell('請靠近公車站牌再開門')}
@@ -121,13 +131,19 @@ export function serviceTick(w,v,dt){
 export function endTrials(world){
   for(const list of [world.vehicles,world.craft])for(let i=list.length-1;i>=0;i--){
     const v=list[i]
-    if(!(v.trialUntil<=world.time))continue
+    if(!((v.trialUntil??v.trialPickup)<=world.time))continue
     if(v.seats.some(Boolean)){
       if(!v.expired)world.notice(v.owner,'試駕結束，請停妥離座')
       v.expired=true
       if(craftSpecs[v.kind]&&!v.grounded)continue
       if(hypot(v.speed,v.lateral)>.55)continue
-      for(const id of v.seats)if(id)world.leave(world.find(id))
+      for(const id of v.seats)if(id){
+        const rider=world.find(id)
+        if(!rider)continue
+        const spot=world.exitSpot(rider,v)
+        if(spot)world.leave(rider,spot)
+        else if(!craftSpecs[v.kind]||!emergencyExit(world,rider,v))world.leave(rider,null,true)
+      }
     }
     if(!v.seats.some(Boolean))list.splice(i,1)
   }

@@ -65,7 +65,19 @@ export async function accounts({url,secret,file='progress.local'}={}){
   }
   const sign=(key,text)=>createHmac('sha256',secret).update(key+'.'+text).digest('base64url')
   function pack(key,data){
-    const text=Buffer.from(JSON.stringify(data)).toString('base64url')
+    let text=Buffer.from(JSON.stringify(data)).toString('base64url')
+    if(text.length>1656&&Array.isArray(data.garage)){
+      // Keep the full ownership list, inventory, grant marker and receipt
+      // envelope. Only large garages need this optional dense tuning vector.
+      // Slots follow the saved list (never a changing catalogue index).
+      const {mods,styles,kits,...rest}=data
+      const slots=Buffer.alloc(4*data.garage.length)
+      data.garage.forEach((kind,i)=>{
+        slots[i*4]=(styles?.[kind]??0)*3+(mods?.[kind]??0)
+        slots.writeUIntLE(kits?.[kind]??0,i*4+1,3)
+      })
+      text=Buffer.from(JSON.stringify({...rest,fleet1:slots.toString('base64url')})).toString('base64url')
+    }
     const receipt=text+'.'+sign(key,text)
     if(receipt.length>1700)throw Error('Save exceeds receipt size')
     return receipt
@@ -75,7 +87,21 @@ export async function accounts({url,secret,file='progress.local'}={}){
     const [text,tag,extra]=receipt.split('.')
     if(extra!==undefined||!tag||!/^[A-Za-z0-9_-]{43}$/.test(tag)||
       !timingSafeEqual(Buffer.from(tag),Buffer.from(sign(key,text))))return
-    return JSON.parse(Buffer.from(text,'base64url').toString())
+    const data=JSON.parse(Buffer.from(text,'base64url').toString())
+    if(data.fleet1!==undefined){
+      const slots=Buffer.from(data.fleet1,'base64url')
+      if(slots.length!==data.garage.length*4)throw Error('Incomplete garage settings')
+      data.mods={};data.styles={};data.kits={}
+      data.garage.forEach((kind,i)=>{
+        if(!Object.hasOwn(carPrices,kind))return
+        const packed=slots[i*4],kit=slots.readUIntLE(i*4+1,3)
+        if(packed%3)data.mods[kind]=packed%3
+        if(packed>=3)data.styles[kind]=Math.floor(packed/3)
+        if(kit)data.kits[kind]=kit
+      })
+      delete data.fleet1
+    }
+    return data
   }
   function cookie(req,res){
     const secure=!!url||req.socket.encrypted
@@ -138,6 +164,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
         p.garage=(data.garage??[]).filter(k=>Object.hasOwn(carPrices,k))
         p.mods=data.mods??{}
         p.styles=data.styles??{}
+        p.kits=data.kits??{}
         p.completed=data.completed??0
         p.job=data.job??null
         p.inventory=weapons.map((w,i)=>{
@@ -158,7 +185,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
         if(closed)return serial
         // A room change during the countdown must not bypass the respawn loadout.
         const body=JSON.stringify({starterClaimed:true,money:p.money,armor:p.death?0:p.armor,helmet:p.death?0:p.helmet,
-          inventory:p.inventory,weapon:p.weapon,garage:p.garage,mods:p.mods,styles:p.styles,completed:p.completed,job:p.job})
+          inventory:p.inventory,weapon:p.weapon,garage:p.garage,mods:p.mods,styles:p.styles,kits:p.kits,completed:p.completed,job:p.job})
         if(!release&&body===last&&Date.now()-updated<4000)return
         const changed=body!==last
         if(changed){

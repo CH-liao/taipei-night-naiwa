@@ -258,13 +258,34 @@ dialog:has(#map) .dialoghead{margin-bottom:10px}
 
 .balance{display:flex;justify-content:space-between;align-items:center;font-size:14px}
 .balance b{font:bold 20px Consolas,monospace;color:var(--mint)}
-#garage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-#garage button{display:grid;justify-content:stretch;justify-items:start;text-align:left;gap:5px;padding:12px;border-left:3px solid var(--paint);background:linear-gradient(115deg,color-mix(in srgb,var(--paint) 18%,#141e30),#121928)}
-#garage button:hover:enabled{border-color:var(--paint)}
-#garage b{color:var(--yellow);font-size:14px}
-#garage small{color:#dbe3f5;font-weight:400;letter-spacing:0}
-#garage+ p{font-size:13px;line-height:1.65}
-#garage button:disabled{cursor:default}
+dialog:has(#garage){width:min(94vw,810px);max-height:95vh}
+#garage{display:grid;grid-template-columns:minmax(150px,26%) 1fr;gap:14px}
+#garage header,#garage>p{grid-column:1/-1;position:static}
+#garage header select{min-width:148px;background:#182641}
+#garage nav{display:flex;flex-direction:column;gap:4px;overflow:auto;max-height:min(58vh,470px)}
+#garage nav button{justify-content:flex-start;min-height:43px;font-size:14px}
+#garage nav button[aria-pressed=true]{background:#163a40;color:var(--mint);border-color:#63fbd299}
+#garage article{display:grid;gap:12px;min-width:0;align-content:start}
+.turntable{position:relative;overflow:hidden;border-radius:10px;background:radial-gradient(ellipse 64% 13% at 50% 76%,#010613a6,transparent),linear-gradient(#202d49 44%,#344663 64%,#17243c)}
+.turntable canvas{width:100%;height:clamp(165px,31vh,284px);display:block;cursor:grab;touch-action:none}
+.turntable small{position:absolute;bottom:9px;right:13px;color:#abbfdb;pointer-events:none}
+#garage b,#garage .vehicle-info h3{color:var(--mint)}
+#garage .vehicle-info h3{margin:0;font-size:20px}
+#garage .vehicle-info small{color:#bbcae3;font-size:13px;font-weight:500}
+#garage .vehicle-info p{margin:5px 0 9px;font-size:15px}
+#garage .offers{display:flex;gap:8px}
+#garage .offers button{flex:1;padding:0 5px}
+#garage .offers button:last-child{color:#151926;background:var(--yellow)}
+#garage .offers button:disabled{opacity:.65;cursor:default}
+#garage>p{line-height:1.6;font-size:13px}
+@media(max-width:600px){
+ dialog:has(#garage){padding:14px}
+ #garage{grid-template-columns:1fr;gap:9px}
+ #garage header select{min-width:0}
+ #garage nav{flex-direction:row}
+ #garage nav button{white-space:nowrap}
+ #garage .offers button{font-size:14px}
+}
 
 
 /* The central disc is a neutral target. Match the weapon dial's contrast

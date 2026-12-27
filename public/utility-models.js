@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {dash,dashHousing} from './utility-display.js'
+import {riderTurn} from './utility-riders.js'
 import {newRoad} from './utility-data.js'
 import {linkage} from './utility-kinematics.js'
 import {craftPanes,vehiclePose} from './rules.js'
@@ -19,6 +21,7 @@ export function buildUtility(kind){
     return data
   }
   makers[kind]({m,s,panes,kind,moving})
+  dashHousing(m,s)
   for(const pane of panes)glass.panel(0xffffff,pane)
   const movingParts=nodes.map(({name,position,parent,data})=>({name,position,parent,geometry:data.finishMesh()}))
   return {closedFrame:m.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,panes,movingParts,
@@ -85,7 +88,7 @@ export function makeUtility(kind,variant,model){
   const body=new T.Mesh(model.closedFrame,finish(s.color))
   body.name='coachwork'
   group.add(body)
-  const damage=coachDamage(body,s)
+  const damage=coachDamage(body,s),display=dash(group,s,kind)
   for(const {name,position,parent,geometry} of model.movingParts){
     const mesh=nodes[name]=new T.Mesh(geometry,name==='stream'?spray:body.material)
     mesh.name=name
@@ -97,7 +100,7 @@ export function makeUtility(kind,variant,model){
   const trailerWheels=s.trailer&&roadWheels(nodes.trailer,model.trailerTyres,[-1.047,1.047]
     .flatMap(x=>[-5.007,-5.86,-6.713].map(z=>[x,.478,z,.319])))
   if(trailerWheels)trailerWheels.wheels.name='trailerWheels'
-  const trailerState={}
+  const trailerState={},pin=s.trailer&&new T.Vector3(),counter=s.trailer&&new T.Quaternion()
   const hydraulics=nodes.bucket&&linkageRig(nodes)
   const colors=[s.color,0xad1731,0x047369,0xfbefe4,0xff963a,0x333f63]
   let lastPaint,rpm=0
@@ -118,8 +121,12 @@ export function makeUtility(kind,variant,model){
     body.material=alive&&v.braking>.1?brakingPaint(paint):paint
     const open=max(0,min(1,v.deploy??(v.mode?1:0)))
     const powered=alive&&v.ignition!==false
-    if(nodes.steering)nodes.steering.rotation.set(-.38,0,s.tracks?0:-turn*1.87)
-    if(nodes.handlebar)nodes.handlebar.rotation.y=turn
+    display(v,powered&&distance<14)
+    if(nodes.steering){
+      const ratio=v.seats?.[0]?.startsWith?.('n')?-min(.61,abs(v.speed||0)*.18):.93
+      nodes.steering.rotation.set(.361,0,s.tracks?0:max(-1,min(1,v.steer||0))*ratio)
+    }
+    if(nodes.handlebar)nodes.handlebar.rotation.y=riderTurn(v)
     if(nodes.jetA){
       rpm=(rpm+dt*(v.speed||0)*3)%(2*PI)
       nodes.jetA.rotation.z=rpm;nodes.jetB.rotation.z=-rpm
@@ -129,13 +136,25 @@ export function makeUtility(kind,variant,model){
     if(nodes.barrel)nodes.barrel.position.z=.517-.346*max(0,((v.cooldown||0)-2.72)/.28)
     if(nodes.ramp)nodes.ramp.rotation.x=-1.79*open
     if(nodes.vaultA){
+      nodes.cash.visible=!!v.load&&open>.01
       nodes.vaultA.rotation.y=open*1.831
       nodes.vaultB.rotation.y=-open*1.831
     }
     if(nodes.trailer){
-      nodes.trailer.visible=!v.mode
-      nodes.trailer.rotation.y=v.hitch||0
-      trailerState.speed=v.speed
+      const q=v.mode&&v.detached
+      nodes.trailer.visible=!v.mode||!!q
+      if(q){
+        const t=s.trailer.z
+        counter.copy(group.quaternion).invert()
+        pin.set(q.x-t*Math.sin(q.yaw),q.y,q.z-t*Math.cos(q.yaw))
+        nodes.trailer.position.copy(pin.sub(group.position).applyQuaternion(counter))
+        nodes.trailer.rotation.set(0,q.yaw,0)
+        nodes.trailer.quaternion.premultiply(counter)
+      }else{
+        nodes.trailer.position.set(0,0,s.trailer.pin)
+        nodes.trailer.rotation.set(0,v.hitch||0,0)
+      }
+      trailerState.speed=q?0:v.speed
       trailerWheels.update(trailerState,dt,0,pitch,lean,slopePitch,slopeLean)
     }
     if(nodes.doorFront){
@@ -151,7 +170,7 @@ export function makeUtility(kind,variant,model){
       nodes.ladder.rotation.x=-open*.553
       nodes.extension.position.z=open*3.85
       nodes.stream.visible=powered&&open>.12
-      nodes.stream.scale.z=open*(.983+.017*sin(time*23))
+      nodes.stream.scale.set(1+.1*sin(time*23),1,open)
     }
     if(nodes.medicalDoor){
       nodes.medicalDoor.rotation.y=-open*1.935

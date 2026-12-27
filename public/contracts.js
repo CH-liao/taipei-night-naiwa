@@ -1,3 +1,4 @@
+import {fleetContracts} from './fleet-contracts.js'
 import {regionRoads} from './world-regions.js'
 import {venues,marinas,roads,expressRoads} from './map.js'
 
@@ -17,10 +18,11 @@ export const contracts=[
     stop('機場起飛',0,121,'air'),stop('燈港上空',78,242,'air'),stop('東區上空',231,-24,'air'),
     stop('北門上空',-28,-213,'air'),stop('返回機場',0,144,'air')]}
 ]
+export const allContracts=[...contracts,...fleetContracts]
 export const modPrices=[0,1250,2850]
-export const bonusJob=seconds=>Math.floor(seconds/180)%contracts.length
+export const bonusJob=seconds=>Math.floor(seconds/180)%allContracts.length
 export const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
-export const modes={walk:'徒步',drive:'駕車',air:'飛行 ≥ 12 m',boat:'快艇'}
+export const modes={walk:'徒步',drive:'駕車',air:'航空',boat:'水上'}
 export const streets=[...expressRoads,...regionRoads,{x1:0,z1:96,x2:0,z2:162,w:12},
   ...roads.flatMap(i=>[{x1:i,z1:-96,x2:i,z2:96,w:12},{x1:-96,z1:i,x2:96,z2:i,w:12}])]
 export function project(p,r){

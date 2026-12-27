@@ -15,19 +15,19 @@ export const newCraft={
     420,65,6930,262000,0xf4f5f7,'六座長程巡航，停妥可開艙門',{runway:true}),
   tandem:craft('運輸直升機',3.64,11.8,4.35,[...pair(.55,1.02,3.88),...pair(.88,.87,1.1),...pair(.88,.87,-.4),...pair(.88,.87,-1.9)],
     610,26,8910,193000,0x5a5e45,'雙旋翼，後艙門裝卸貨物'),
-  vtol:craft('垂直起降戰機',7.6,6.3,2.22,[[0,.52,.84]],295,61,2200,296000,0xf7f5ec,
+  vtol:craft('垂直起降戰機',7.6,6.3,2.81,[[0,.52,.84]],295,61,2200,296000,0xf7f5ec,
     '涵道風扇轉向，懸停與巡航切換'),
-  skycar:craft('飛行超跑',2.17,4.78,1.65,pair(.46,.23,.02),245,54,1690,317000,0xff640c,
+  skycar:craft('飛行超跑',2.17,4.78,1.65,pair(.39,.216,-.02),245,54,1690,317000,0xff640c,
     '公路行駛，展翼後可垂直起飛',{span:6.5}),
-  jetpack:craft('噴射背包',1.02,1.12,1.85,[[0,.24,.13]],105,20,136,49000,0xd8dde7,
+  jetpack:craft('噴射背包',1.02,1.12,1.85,[[0,.018,.078]],105,20,136,49000,0xd8dde7,
     '穿戴飛行，著陸回充，耗盡自動緩降'),
   maglev:craft('磁浮機車',.86,2.78,1.38,[[0,.66,-.19]],175,49,293,78000,0xd0d8e4,
     '無輪轂磁環貼地滑行，煞車側漂'),
   jetski:craft('水上摩托車',1.23,3.2,1.4,[[0,.69,-.16]],165,28,316,24000,0xcbfa15,
     '噴流急彎，高速跳浪',{marine:true}),
-  yacht:craft('豪華遊艇',5.4,17.6,6.9,[...pair(.6,3.38,.88),...pair(1.45,1.58,.36),...pair(1.45,1.58,-1.56),...pair(1.5,1.58,-5.46)],
+  yacht:craft('豪華遊艇',5.4,17.6,6.9,[...pair(.6,3.87,.88),...pair(1.45,1.58,.36),...pair(1.45,1.58,-1.56),...pair(1.5,1.58,-5.46)],
     820,14,37600,376000,0xfafafa,'三層甲板，八座遠航',{marine:true}),
-  catamaran:craft('競速快艇',3.68,8.2,1.85,pair(.39,.35,-.23),235,46,1530,108000,0x1041ae,
+  catamaran:craft('競速快艇',3.68,8.2,1.85,pair(.39,.31,-.23),235,46,1530,108000,0x1041ae,
     '雙體滑航與高速跳浪',{marine:true}),
   sub:craft('潛水艇',3.62,5.48,2.64,pair(.4,.41,1),425,12,3670,146000,0xffb019,
     '蹲下潛航，跳躍上浮，鬆開定深',{marine:true})
@@ -39,7 +39,7 @@ const sweep=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
 const domes={
   stealth:[.59,1.02,1.08,-.46,3.39],
   vtol:[.566,1.02,1.114,-1.16,2.66],
-  skycar:[.977,.769,.86,-1.58,1.55],
+  skycar:[.974,.769,.835,-1.58,1.55],
   catamaran:[.85,.837,.97,-2.11,1.54]
 }
 // [half width, sill, height, rear edge, front edge, rake, bow]
@@ -47,15 +47,21 @@ export const cabins={
   gunship:[[.54,1.26,1.03,1.16,3.52,.784,.203],[.536,1.83,.967,-.58,1.56,.61,.156]],
   bizjet:[[1.06,1.693,.936,2.623,4.87,.748,.332]],
   tandem:[[1.38,1.32,1.317,2.697,5.417,.68,.346]],
-  yacht:[[2.22,1.94,1.009,-4.79,3.901,.802,.73],[1.826,3.76,1.117,-3.932,2.39,.601,.647]]
+  yacht:[[2.22,1.94,1.499,-4.79,3.901,.802,.73],[1.826,4.25,1.407,-3.932,2.39,.601,.647]]
+}
+export const portLayout={
+  bizjet:{count:10,x:1.084,y:1.965,ry:.17,rz:.116,z:1.344,spacing:.446},
+  tandem:{count:5,x:1.474,y:1.987,ry:.247,rz:.241,z:1.74,spacing:1.153}
 }
 export function fleetPanes(kind,pane){
   const panes=[]
   if(domes[kind]){
     const [w,y,height,tail,nose]=domes[kind]
+    // Side-by-side buckets need a broad roof at the outer head positions.
+    const arch=kind==='skycar'?.205:kind==='catamaran'?.24:.82
     panes.push(pane(sweep(22,t=>sweep(16,k=>{
-      const f=PI*(k-.5),r=sin(t*PI)**.58
-      return [w*sin(f)*r,y+height*r*cos(f)**.82,tail+t*(nose-tail)]
+      const f=PI*(k-.5),r=sin(t*PI)**(kind==='skycar'?.434:.58)
+      return [w*sin(f)*r,y+height*r*cos(f)**arch,tail+t*(nose-tail)]
     }))))
   }else if(kind==='sub'){
     panes.push(pane(sweep(12,t=>sweep(28,k=>{
@@ -74,10 +80,10 @@ export function fleetPanes(kind,pane){
       ])))
     }
     if(kind==='bizjet'||kind==='tandem'){
-      const biz=kind==='bizjet',x=biz?1.084:1.474,y=biz?1.965:1.987
-      for(const s of [-1,1])for(let j=0;j<(biz?7:5);j++){
-        const z=biz?1.19-.635*j:1.74-1.153*j
-        panes.push(pane([sweep(15,t=>[s*x,y+.247*sin(2*t*PI),z+(biz?.151:.241)*cos(2*t*PI)])],true))
+      const {count,x,y,ry,rz,z,spacing}=portLayout[kind]
+      for(const s of [-1,1])for(let j=0;j<count;j++){
+        const at=z-spacing*j
+        panes.push(pane([sweep(15,t=>[s*x,y+ry*sin(2*t*PI),at+rz*cos(2*t*PI)])],true))
       }
     }
   }
@@ -113,10 +119,14 @@ export function fleetHull(kind,box,oval,deploy=0){
       box(2.71,2.65,3.03,-5.113,4.932)
       box(2.74,.85,2.61,-5.76,-4.67)
       break
-    case 'vtol':
+    case 'vtol':{
       oval(0,.727,0,1.05,.44,3.147)
-      for(const x of [-2.447,2.447])oval(x,1.11,-.491,1.35,.421,1.35)
+      // The bearings slide up as the duct rotates clear of the tarmac.
+      const q=sin(deploy*PI*.5)**2
+      for(const x of [-2.447,2.447])oval(x,1.109+.32*q,-.491,1.35,
+        Math.sqrt(.177+1.646*q),Math.sqrt(1.823-1.646*q))
       break
+    }
     case 'skycar':
       box(2.16,.122,.755,-2.27,2.208)
       if(deploy>.01)box(2.16+4.34*deploy,.714,.899,-1.97,-.651)
@@ -136,9 +146,9 @@ export function fleetHull(kind,box,oval,deploy=0){
     case 'yacht':
       box(5.32,-.592,1.451,-8.53,4.312)
       oval(0,.491,4.213,2.616,.901,4.572)
-      box(4.64,2.903,3.472,-5.816,3.692)
-      box(3.87,4.78,5.117,-4.542,2.391)
-      box(1,5.062,6.87,-2.131,-1.629)
+      box(4.64,3.393,3.962,-5.816,3.692)
+      box(3.87,5.56,5.897,-4.542,2.391)
+      box(1,5.842,6.87,-2.131,-1.629)
       break
     case 'catamaran':
       for(const x of [-1.273,1.273])oval(x,.165,0,.568,.508,4.09)

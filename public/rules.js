@@ -1,3 +1,4 @@
+import {trailerBody} from './utility-kinematics.js'
 import {deckPose} from './fleet-craft-deck.js'
 import {newCraft,fleetPanes,fleetHull} from './fleet-craft-data.js'
 import {newRoad,utilityPanes,utilityHull} from './utility-data.js'
@@ -84,7 +85,7 @@ export const vehicleStats={
   taxi:{name:'台北小黃',w:2.14,d:4.58,seatY:.42,seatZ:-.08,hp:290,speed:28,accel:11.5,brake:22,turn:1.88},
   suv:{name:'山岳休旅',w:2.18,d:4.85,seatY:.59,seatZ:-.08,hp:390,speed:30,accel:9.6,brake:20,turn:1.51},
   sport:{name:'疾風跑車',performance:true,w:2.16,d:4.42,seatY:.187,seatZ:-.08,belt:.937,roof:1.607,hp:245,speed:49,accel:21.2,brake:31,turn:2.24},
-  apex:{name:'極峰超跑',performance:true,w:2.18,d:4.56,seatY:.177,seatZ:.06,belt:.889,roof:1.595,hp:225,speed:60,accel:25.3,brake:36,turn:2.12},
+  apex:{name:'極峰超跑',performance:true,w:2.18,d:4.56,seatY:.177,seatZ:.06,belt:.889,roof:1.595,hp:225,speed:60,accel:27.84,brake:36,turn:2.12},
   gt:{name:'星馳 GT',performance:true,w:2.16,d:4.88,seatY:.198,seatZ:-.28,belt:.973,roof:1.619,hp:295,speed:53,accel:20.4,brake:29,turn:1.92},
   rally:{name:'碎石拉力',performance:true,w:2.17,d:4.3,seatY:.38,seatZ:-.02,hp:310,speed:47,accel:22.8,brake:34,turn:2.59},
   nova:{name:'星芒電跑',performance:true,w:2.18,d:4.73,seatY:.179,seatZ:.02,belt:.903,roof:1.597,hp:260,speed:57,accel:28.5,brake:38,turn:2.05},
@@ -102,6 +103,13 @@ for(const [kind,spec] of Object.entries(vehicleStats)){
   spec.belt??=kind==='bike'?.65:spec.seatY+(low?.79:.72)
   spec.roof??=spec.seatY+(low?1.43:1.48)
   spec.pillars=pillars[kind]??[.71,1.31,-1.03,-1.46]
+  if(!spec.performance&&kind!=='bike'){
+    // Private versions of the public two-seat roster use both rows.
+    // The near-side door and exit point follow the same seat as the mesh.
+    const {seatY:y,seatZ:z}=spec
+    if(kind!=='suv')spec.pillars=[.71,1.31,-1.192,-1.576]
+    spec.seatOffsets=[[.49,y,z],[-.49,y,z],[.445,y-.054,z-.941],[-.445,y-.054,z-.941]]
+  }
 }
 const fixtures={
   taxi:[{x:0,z:.05,w:.643,d:.262,base:vehicleStats.taxi.roof,h:.21}],
@@ -168,6 +176,7 @@ export function repairCost(v){
 // chassis. An impact changes only the systems on the side that was hit.
 export function vehiclePerformance(v){
   const s=roadSpecs[v.kind],level=v.mod===2?2:v.mod===1?1:0
+  const kit=v.kit|0
   const {front,rear,left,right}=v.damage??emptyDamage
   const side=Math.max(left,right)
   const p=v.pressure
@@ -179,9 +188,9 @@ export function vehiclePerformance(v){
     imbalance+=Math.sign(x)*loss*(z>0?1:.48)
   }
   return {...s,
-    speed:s.speed*(1+.04*level)*(1-.34*front-.07*side)*(1-.29*f-.24*r),
-    accel:s.accel*(1+.07*level)*(1-.58*front)*(1-.14*f-.25*r),
-    brake:s.brake*(1+.06*level)*(1-.36*rear-.1*side)*(1-.18*f-.12*r),
+    speed:s.speed*(1+.04*level)*(kit&2048?1.025:1)*(kit&65536?.964:1)*(1-.34*front-.07*side)*(1-.29*f-.24*r),
+    accel:s.accel*(1+.07*level)*(kit&2048?1.055:1)*(1-.58*front)*(1-.14*f-.25*r),
+    brake:s.brake*(1+.06*level)*(kit&8192?1.067:1)*(1-.36*rear-.1*side)*(1-.18*f-.12*r),
     turn:s.turn*(1+.03*level)*(1-.28*side)*(1-.21*f),
     frontGrip:(1+.04*level)*(1-.27*side)*(1-.39*f),
     rearGrip:(1+.04*level)*(1-.16*side-.24*rear)*(1-.39*r),
@@ -324,7 +333,7 @@ export function vehiclePose(v){
     }
   }
   const corner=(v.spin||0)*(v.speed||0)
-  if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad)return level
+  if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad&&!v.flightPitch)return level
   const stats=roadSpecs[v.kind],firm=stats?.performance
   const slopePitch=pitch,slopeLean=lean
   const dive=max(-.043,min(.062,-(v.accel||0)*(firm?.00135:.002)))
@@ -337,7 +346,7 @@ export function vehiclePose(v){
     const clearance=v.kind==='rally'?.069:(sections[v.kind]?.[4]??stats.clearance??.11)-.04
     travel=min(1,2*clearance/(abs(dive)*stats.d+abs(bank)*stats.w))
   }
-  pitch+=dive*travel+(v.pitchRoad||0)
+  pitch+=dive*travel+(v.pitchRoad||0)+(v.flightPitch||0)
   if(v.kind==='superbike'||v.kind==='dragster')pitch-=max(0,min(.17,((v.accel||0)-15)*.009))
   if(v.kind==='amphibian')pitch-=.071*(v.float||0)*min(1,abs(v.speed)/10)
   lean+=bank*travel+(v.bankRoad||0)
@@ -355,10 +364,6 @@ export function seatPose(v,seat){
   const bike=v.kind==='bike'
   let x=bike?0:seatSide(v.kind,seat)*seatX, z=bike?(seat?-.54:.28):seatZ,y=seatY
   if(seatOffsets?.[seat])[x,y,z]=seatOffsets[seat]
-  if(seat>=2&&!seatOffsets){
-    x=seat===2?.445:-.445
-    z-=.941
-  }
   const deck=deckPose(v,seat)
   if(deck)[x,y,z]=deck
   if(v.kind==='excavator'&&v.turret){
@@ -402,7 +407,9 @@ export const bodyRadius = a => a.role ? FROG_RADIUS : .34
 
 // Local contact vector from the vehicle surface to a circular character.
 export function vehicleContact(v, a, r) {
-  const { w, d } = roadSpecs[v.kind]??craftSpecs[v.kind]
+  return boxPush(v,a,r,roadSpecs[v.kind]??craftSpecs[v.kind])
+}
+function boxPush(v,a,r,{w,d}){
   const c = Math.cos(v.yaw), s = Math.sin(v.yaw)
   const dx = a.x - v.x, dz = a.z - v.z
   const x = dx * c - dz * s, z = dx * s + dz * c
@@ -433,7 +440,15 @@ export function walkBody(a, dx, dz, actors, vehicles, craft, changes) {
     moveBody(a, Math.sin(yaw) * (gap - d), Math.cos(yaw) * (gap - d), r, height, changes)
   }
   for (const v of mobileBodies(vehicles,craft)) {
-    if (Math.abs(a.x - v.x) > 6 || Math.abs(a.z - v.z) > 6) continue
+    if(v.kind==='semi'){
+      const q=trailerBody(v)
+      if(q&&Math.abs(a.y-q.y)<2){
+        const blocked=boxPush(q,a,r,roadSpecs.semi.trailer)
+        if(blocked)moveBody(a,blocked.x,blocked.z,r,height,changes)
+      }
+    }
+    const limit=craftSpecs[v.kind]?.radius??roadSpecs[v.kind]?.radius??5
+    if (Math.abs(a.x - v.x) > limit+1 || Math.abs(a.z - v.z) > limit+1) continue
     if (craftSpecs[v.kind] ? a.y+height<=v.y || a.y>=v.y+craftSpecs[v.kind].height : Math.abs(a.y-v.y)>1.55) continue
     const push = vehicleContact(v, a, r)
     if (push) moveBody(a, push.x, push.z, r, height, changes)
@@ -578,11 +593,13 @@ export function craftPanes(kind){
   else if(kind==='heli'){
     glass.push(pane(sweep(6,t=>sweep(12,k=>{
       const f=2*k-1
-      return [(1.04-.19*t)*f,1.23+.885*t+.085*(1-f*f)*t,2.86-.79*t+.27*(1-f*f)]
+      const crown=Math.sin(Math.PI*t)
+      return [(1.04-.19*t+.049*crown)*f,1.23+.885*t+.085*(1-f*f)*t,
+        2.731-.966*t+.373*(1-f*f)+.197*crown]
     }))))
     for(const s of [-1,1])glass.push(pane(sweep(6,t=>[
-      [s*(1.04-.19*t),1.23+.885*t,.3],
-      [s*(1.04-.19*t),1.23+.885*t,2.86-.79*t]
+      [s*(1.04-.19*t+.049*Math.sin(Math.PI*t)),1.23+.885*t,.3],
+      [s*(1.04-.19*t+.049*Math.sin(Math.PI*t)),1.23+.885*t,2.731-.966*t+.197*Math.sin(Math.PI*t)]
     ])))
   }else if(kind==='jet'){
     glass.push(pane(sweep(18,t=>sweep(14,k=>{
@@ -658,8 +675,9 @@ export function carShell(kind){
   }
   const inner=(t,sign)=>[sign*at(t).u*.898,at(t).y,t]
   const arc=t=>(t-seatZ)/(t>seatZ?aTop-seatZ:seatZ-cTop)
-  const topY=(t,f)=>roof-(low?(nova?.158:coupe?.167:.144):.086)*abs(f)**4-
-    (low?(nova?.147:coupe?.161:gt?.121:apex?.103:.086):.046)*abs(arc(t))**(low?2.6:2)
+  const crown=low?(nova?.19:coupe?.179:apex?.205:.178):hatch||kind==='suv'?.089:.147
+  const rake=low?(nova?.153:coupe?.166:gt?.135:apex?.114:.104):hatch||kind==='suv'?.05:.088
+  const topY=(t,f)=>roof-crown*abs(f)**(low?5:4)-rake*abs(arc(t))**(low?3:2.2)
   const eave=(t,sign)=>[sign*x*cap,topY(t,1),t]
   function lid(t){
     const {u,y,h}=at(t)
@@ -720,15 +738,15 @@ export function carShell(kind){
 
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
 export function doorAngle(remaining,seat,v){
-  const cap=(seat?v?.limit1:v?.limit0)??1.31
-  const blocked=seat?v?.stuck1:v?.stuck0
-  if(blocked)return (seat?-1:1)*Math.min(.095,cap)*Math.sin(blocked*Math.PI/.33)**2
+  const cap=v?.['limit'+seat]??1.31
+  const blocked=v?.['stuck'+seat]
+  if(blocked)return (seat&1?-1:1)*Math.min(.095,cap)*Math.sin(blocked*Math.PI/.33)**2
   if(!remaining)return 0
   const age=.49-remaining
-  return (seat?-cap:cap)*ease((age+.024)/.085)*(1-ease((age-.32)/.17))
+  return (seat&1?-cap:cap)*ease((age+.024)/.085)*(1-ease((age-.32)/.17))
 }
 function doorRay(o,d,shell,seat,angle){
-  const x=shell.hingeX*(seat?1:-1),z=shell.doorEnd
+  const x=shell.hingeX*(seat&1?1:-1),z=seat>=2?shell.doorStart:shell.doorEnd
   const [start,dir]=local(o,d,{x,y:0,z,yaw:angle})
   start.x+=x
   start.z+=z
@@ -837,14 +855,15 @@ export function traceGlass(origin,end,vehicles,craft){
       continue
     }
     const {w,d:depth,seatY,roof}=roadSpecs[car.kind]
-    const open=!car.roll&&car.hp!==0&&(car.door0||car.door1||car.stuck0||car.stuck1)
+    const open=doorsMoving(car)
     if(rayBox(o,d,{x:0,z:0,w:open?w+3:w,d:depth,base:seatY+.3,h:roof-seatY-.3})>=length)continue
     const shell=carShell(car.kind),{panes}=shell
     for(let pane=0;pane<panes.length;pane++){
       if(car.broken&(1<<pane))continue
-      const angle=open&&pane>=6?doorAngle(pane===6?car.door0:car.door1,pane-6,car):0
+      const door=pane>=6?pane-6:pane===2?2:pane===4?3:-1
+      const angle=open&&door>=0?doorAngle(car['door'+door],door,car):0
       let start=o,ray=d
-      if(angle)[start,ray]=doorRay(o,d,shell,pane-6,angle)
+      if(angle)[start,ray]=doorRay(o,d,shell,door,angle)
       const t=panelHit(start,ray,panes[pane],length)
       if(t<length-1e-5)hits.push({car,pane,angle,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
         dx:dir.x,dy:dir.y,dz:dir.z})
@@ -888,12 +907,15 @@ function traceCraft(o,d,kind,deploy){
   }
   return hit
 }
+function doorsMoving(v){
+  return !v.roll&&v.hp!==0&&(v.door0||v.door1||v.stuck0||v.stuck1||v.door2||v.door3||v.stuck2||v.stuck3)
+}
 export function traceCar(origin,dir,v){
   const [o,d]=vehicleRay(origin,dir,v)
   if(racers[v.kind])return tracePrototype(o,d,v.kind)
   if(craftSpecs[v.kind]||newRoad[v.kind])return traceCraft(o,d,v.kind,v.deploy)
   const {w,d:length,belt,roof,seatY,seatZ,pillars}=roadSpecs[v.kind]
-  const open=!v.roll&&v.hp!==0&&(v.door0||v.door1||v.stuck0||v.stuck1)
+  const open=doorsMoving(v)
   if(Math.abs(o.x*d.z-o.z*d.x)>(open?2.85:Math.hypot(w,length)/2))return Infinity
   if(v.kind==='bike')return Math.min(rayBox(o,d,{x:0,z:0,w,d:length,h:belt}),
     rayBox(o,d,{x:0,z:.763,w:.48,d:.27,h:.5,base:.65}))
@@ -905,12 +927,14 @@ export function traceCar(origin,dir,v){
     for(const panel of haunches)body=Math.min(body,panelHit(o,d,panel,body))
   }
   if(open){
-    const shell=carShell(v.kind),{doorStart,doorEnd,base,hingeX}=shell
-    for(let seat=0;seat<=1;seat++){
-      const angle=doorAngle(seat?v.door1:v.door0,seat,v)
+    const shell=carShell(v.kind),{base,hingeX}=shell
+    for(let seat=0;seat<4;seat++){
+      const angle=doorAngle(v['door'+seat],seat,v)
       if(!angle)continue
+      const doorStart=seat<2?shell.doorStart:shell.quarter
+      const doorEnd=seat<2?shell.doorEnd:shell.doorStart
       const [start,ray]=doorRay(o,d,shell,seat,angle)
-      body=Math.min(body,rayBox(start,ray,{x:seat?hingeX:-hingeX,z:(doorStart+doorEnd)/2,
+      body=Math.min(body,rayBox(start,ray,{x:seat&1?hingeX:-hingeX,z:(doorStart+doorEnd)/2,
         base,w:.13,d:doorEnd-doorStart,h:belt-base}))
     }
   }
@@ -957,6 +981,7 @@ export function traceActor(origin,dir,actor,vehicle,pad=0){
   if(vehicle)untilt(o,d,vehicle)
   if(Math.abs(o.x*d.z-o.z*d.x)>1+pad || Math.abs(o.y)>2+pad && o.y*d.y>=0) return hit
   // Transform each animated ellipsoid to a unit sphere, preserving world ray distance.
+  if(vehicle&&deckPose(vehicle,actor.seat))actor={...actor,vehicle:null,weapon:0,action:'walk',aim:false}
   const pose=actor.role&&frogPose(actor)
   for(const b of pose?frogParts(actor,pose):humanParts(actor)){
     const rx=b.rx+pad,ry=b.ry+pad,rz=b.rz+pad

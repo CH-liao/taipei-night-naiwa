@@ -1,21 +1,28 @@
+import {saddle} from './utility-riders.js'
 import {hull,well,loft,disc,tube,steps,oval,ring,outline,cockpit,arch,sides,
   Y,PI,sin,cos,carbon,enamel,dark,chrome,rubber,ice,amber,cyan,red,steel,gold,white} from './utility-kit.js'
 
 function cycle(ctx){
   const {m,kind,s,moving}=ctx,low=kind==='cruiser',trail=kind==='dirtbike',sport=kind==='superbike'||kind==='motogp'
-  const [[,r,z,t],[,rr,rz]]=s.axles,barY=trail?1.281:low?1.094:sport?.977:1.148
-  const handle=moving('handlebar',[0,barY,.476]),width=s.w*.43
+  const [[,r,z,t],[,rr,rz]]=s.axles
+  const {hand,foot}=saddle({kind}),width=hand[0]/.849
+  const barY=s.seatY+hand[1]-(low?.105:.001),barZ=s.seatZ+hand[2]+.059
+  const handle=moving('handlebar',[0,barY,barZ])
   for(const j of sides){
     const p=(x,y,k)=>[x*j,y,k]
-    const axle=p(t*.76,r,z),neck=p(.114,barY,.466)
+    const axle=p(t*.76,r,z),neck=p(.114,barY,barZ)
     tube(m,chrome,[axle,neck],.038)
-    tube(m,low?steel:gold,[p(.106,barY*.533+r*.467,(z+.466)*.5),neck],.052)
+    tube(m,low?steel:gold,[p(.106,barY*.533+r*.467,(z+barZ)*.5),neck],.052)
     tube(m,trail?enamel:carbon,[axle,p(.104,r+.211,z-.071)],.052)
     disc(m,steel,j*t*.718,r,z,.107,.061,.107,0,0,Y)
     m.add(low?steel:0xb02e29,j*t*.499,r+.071,z-.134,.048,.14,.071,.19)
     tube(m,steel,[p(.148,rr,rz),p(.153,rr+.063,-.138),p(.145,.729,.334)],.047)
     tube(m,carbon,[p(.126,.413,-.213),p(.093,s.seatY+.03,-.554),p(.106,s.seatY+.029,.245)],.043)
-    m.add(rubber,j*.198,s.seatY-.44,low?.262:trail?-.058:-.216,.187,.038,.093)
+    for(const [n,[,y,k]] of s.seatOffsets.entries()){
+      const [x,h,q]=n?saddle({kind,seat:n}).foot:foot
+      m.add(rubber,j*x,y+h-.018,k+q,.161,.036,.103)
+      tube(m,steel,[p(.113,y-.164,k+.119),p(x-.077,y+h-.015,k+q)],.029)
+    }
     tube(handle,low?chrome:steel,[[0,0,0],p(width*.59,low?.093:.012,-.022),p(width,low?.114:.001,-.07)],.021)
     handle.add(rubber,j*width*.849,low?.105:.001,-.059,.153,.057,.063,0,j*.176)
     handle.rail(chrome,p(.164,.032,.02),p(width,.04,.027),.017)
@@ -28,13 +35,28 @@ function cycle(ctx){
   disc(m,steel,0,rr,rz,.281,.252,.281,0,0,Y)
   m.rail(dark,[.157,rr+.131,rz],[.157,.399,-.167],.019)
   m.rail(dark,[.157,rr-.131,rz],[.157,.314,-.167],.019)
-  m.add(carbon,0,barY+.053,.519,.244,.151,.081,-.434)
-  m.add(cyan,0,barY+.053,.474,.19,.106,.024,-.434)
+  tube(m,carbon,[[0,barY,barZ],[0,s.seatY+.477,s.seatZ+.692]],.044)
+  if(low)disc(m,chrome,0,barY,barZ,.154,.071,.131)
   m.add(red,0,s.seatY+.104,-s.d*.428,.174,.04,.046,.28)
-  if(!trail)arch(m,enamel,0,r,z,t*1.092,.018)
+  if(!trail){
+    // Short curved front fender with rolled edges and a fork stay.
+    const arc=steps(18,u=>{
+      const a=low?.369+2.614*u:.71+1.637*u
+      const width=t*(.458+.119*sin(u*PI))
+      const point=(x,h)=>[x,r+(r+h)*sin(a),z+(r+h)*cos(a)]
+      return [point(-width,.041),point(-width*.71,.061),point(0,.066),
+        point(width*.71,.061),point(width,.041)]
+    })
+    m.skin(enamel,arc)
+    for(const j of sides){
+      const x=j*t*.591
+      m.face(enamel,[[x,r+.162,z-.021],[x,r+.192,z-.106],[x,r*2+.048,z-.169],[x,r*2+.05,z-.013]])
+      disc(m,chrome,x*1.025,r+.212,z-.057,.027,.022,.027,0,0,Y)
+    }
+  }
   if(!low){
     disc(m,0x49505e,0,trail?.548:.443,.026,.4,.372,.421,0,0,Y)
-    for(const j of sides){
+    if(!sport)for(const j of sides){
       disc(m,carbon,j*.193,trail?.548:.443,.026,.257,.053,.257,0,0,Y)
       disc(m,0x797269,j*.222,trail?.548:.443,.026,.153,.019,.153,0,0,Y)
     }
@@ -53,13 +75,17 @@ function fairing(ctx){
   for(let i=0;i<9;i++)m.add(0x333742,0,.429+i*.038,.523,.394,.012,.023)
   for(const j of sides){
     const p=(x,y,z)=>[j*x,y,z]
-    const sweep=[p(.164,.745,-.14),p(.227,.692,.039),p(.296,.763,.344),p(.282,.809,.597),p(.226,.864,.827),p(.017,.85,1.012)]
-    const middle=[p(.203,.594,-.096),p(.251,.536,.162),p(.319,.643,.29),p(.306,.751,.499),p(.247,.823,.688),p(.028,.824,.985)]
-    const lower=[p(.161,.233,-.266),p(.189,.189,-.191),p(.231,.154,.162),p(.239,.256,.306),p(.262,.467,.422),p(.247,.786,.642)]
+    const sweep=[p(.187,.745,-.14),p(.245,.692,.039),p(.296,.763,.344),p(.282,.809,.597),p(.226,.864,.827),p(.017,.85,1.012)]
+    const middle=[p(.229,.57,-.14),p(.273,.534,.046),p(.319,.643,.29),p(.306,.751,.499),p(.247,.823,.688),p(.028,.824,.985)]
+    const lower=[p(.209,.263,-.236),p(.239,.172,.028),p(.269,.157,.187),p(.275,.368,.329),p(.258,.567,.452),p(.217,.751,.631)]
     m.skin(race?white:enamel,[sweep,middle,lower])
     const brow=[p(.136,.842,.194),p(.196,.896,.362),p(.313,1.033,.552),p(.274,1.06,.704),p(.234,1.026,.883),p(0,.93,1.036)]
     m.skin(enamel,[sweep,brow])
-    m.face(carbon,[p(.303,.746,.541),p(.315,.75,.352),p(.246,.421,.245)])
+    m.skin(carbon,[[p(.324,.741,.394),p(.311,.617,.287),p(.275,.344,.137)],
+      [p(.317,.733,.509),p(.319,.639,.332),p(.278,.345,.171)]])
+    m.face(carbon,[p(.274,.383,.356),p(.318,.662,.319),p(.313,.746,.509),p(.317,.596,.335)])
+    m.face(race?enamel:carbon,[p(.249,.175,-.009),p(.272,.159,.183),p(.271,.283,.241),p(.255,.207,.046)])
+    tube(m,steel,[p(.27,.215,.079),p(.257,.164,-.014),p(.223,.236,-.205)],.007)
     if(race){
       m.face(enamel,[p(.243,.749,.746),p(.392,.706,.728),p(.371,.713,.523),p(.269,.726,.448)])
       m.rail(enamel,p(.397,.704,.67),p(.296,.783,.547),.046)
@@ -78,6 +104,7 @@ function naked(ctx){
   loft(m,enamel,[[-.128,.766,.105,.034],[.061,.855,.213,.151],[.252,.867,.251,.202],[.441,.852,.219,.169],[.496,.84,.094,.061]])
   loft(m,dark,[[-1.001,.908,.078,.025],[-.668,.828,.184,.086],[-.154,.744,.172,.047],[.064,.799,.08,.046]])
   m.add(carbon,0,.652,.447,.434,.327,.154,.164)
+  for(let i=0;i<8;i++)m.add(0x434348,0,.537+i*.031,.514+i*.005,.386,.009,.026)
   for(let i=0;i<4;i++){
     const x=-.121+.081*i
     tube(m,0xb69164,[[x,.607,.36],[x,.466,.443],[x,.31,.389],[x,.219,.206],[x,.209,-.253],[-.195,.296,-.489]],.032)
@@ -89,14 +116,15 @@ function naked(ctx){
     tube(m,enamel,[p(.198,.716,.136),p(.181,.709,-.362),p(.195,.434,-.183)],.022)
     m.face(enamel,[p(.174,.999,.345),p(.262,.927,.232),p(.268,.766,.129),p(.19,.719,.556)])
     m.face(carbon,[p(.01,.739,.778),p(.169,.911,.741),p(.196,1.058,.654),p(.032,1.063,.703)])
-    m.rail(ice,p(.042,.85,.774),p(.171,.988,.701),.049)
+    m.rail(ice,p(.042,.85,.774),p(.171,.988,.701),.031)
+    tube(m,enamel,[p(.033,1.061,.714),p(.172,1.057,.677),p(.221,.986,.647),p(.178,.86,.728)],.019)
   }
 }
 function dirtbike(ctx){
   const {m}=ctx
   cycle(ctx)
   loft(m,carbon,[[-.994,1.029,.065,.02],[-.686,.966,.121,.054],[.116,.92,.129,.043],[.421,1.039,.109,.042]])
-  hull(m,enamel,[[.526,.103,.993,1.016],[.713,.123,1.047,1.09],[1.114,.101,.936,.986]])
+  hull(m,enamel,[[.482,.094,.951,1.002],[.616,.121,1.029,1.076],[.733,.137,1.051,1.106],[.845,.136,1.039,1.091],[1.026,.118,.98,1.046],[1.136,.104,.928,.981]])
   hull(m,enamel,[[-1.101,.078,.993,1.05],[-.869,.144,.934,1.003],[-.369,.122,.863,.896]])
   hull(m,white,[[.632,.18,.966,1.25],[.702,.167,.965,1.23]])
   m.add(steel,0,.373,.174,.326,.084,.526,-.384)
@@ -106,6 +134,7 @@ function dirtbike(ctx){
     m.face(enamel,[p(.156,.891,-.076),p(.211,1.021,.438),p(.18,.688,.316),p(.199,.671,.161)])
     tube(m,steel,[p(.106,.811,.401),p(.141,.443,.258),p(.104,.397,-.16),p(.132,.718,-.272)],.03)
     tube(m,enamel,[p(.116,.409,.807),p(.113,.732,.681)],.043)
+    m.face(white,[p(.213,.985,.362),p(.219,.991,.421),p(.189,.784,.269),p(.203,.813,.151)])
     tube(m,0xff921a,[[j*.172,.481,.012],[j*.163,.653,.325],[j*.138,.736,-.417],[j*.147,.88,-.83]],.033)
   }
   loft(m,chrome,[[-.908,.91,.073,.067],[-.675,.86,.079,.074],[-.546,.835,.044,.046]],-.167)
@@ -123,10 +152,21 @@ function cruiser(ctx){
     disc(m,amber,j*.211,.837,.736,.104,.061,.104,Y)
     tube(m,chrome,[[j*.129,.635,.238],[j*.212,.521,.359],[j*.231,.349,.237],[j*.237,.261,-.328],[j*.247,.289,-1.03]],.039)
   }
-  for(let i=0;i<2;i++)disc(m,chrome,-.274,.254+i*.151,-.711,.144,.947,.144,Y)
+  for(let i=0;i<2;i++){
+    const y=.254+i*.151
+    disc(m,chrome,-.274,y,-.711,.144,.947,.144,Y)
+    disc(m,dark,-.274,y,-1.186,.12,.013,.12,Y)
+    for(const z of [-1.163,-.913,-.36])disc(m,steel,-.274,y,z,.161,.024,.161,Y)
+  }
+  for(const j of sides){
+    disc(m,dark,j*.27,.361,0,.166,.022,.166,0,0,Y)
+    for(let i=0;i<8;i++)disc(m,0xd3cab1,j*.273,.361+.126*cos(i*PI/4),.126*sin(i*PI/4),.023,.028,.023,0,0,Y)
+  }
   disc(m,dark,0,.961,.637,.333,.233,.333,Y)
   ring(m,chrome,0,.961,.763,.154)
   disc(m,ice,0,.961,.763,.269,.032,.269,Y)
+  m.add(steel,0,.963,.784,.263,.021,.009)
+  ring(m,steel,0,.961,.788,.12)
 }
 function dragster(ctx){
   const {m,moving}=ctx
@@ -142,10 +182,15 @@ function dragster(ctx){
   for(const j of sides){
     const p=(x,y,z)=>[x*j,y,z]
     m.face(carbon,[p(.466,.581,-2.023),p(.441,.14,-1.73),p(.268,.148,1.061),p(.216,.221,2.631)])
+    m.face(enamel,[p(.276,.152,1.166),p(.338,.302,.334),p(.439,.465,-1.431),p(.322,.246,.469)])
+    m.rail(carbon,p(.098,.152,4.203),p(.175,.35,2.293),.014)
+    m.rail(carbon,p(.175,.35,2.293),p(.238,.487,.198),.016)
     m.rail(carbon,p(.196,.214,3.619),p(.834,.267,3.45),.047)
     m.rail(steel,p(.224,.204,2.743),p(.822,.262,3.452),.037)
     for(let i=0;i<4;i++){
       const z=-2.438-i*.191
+      disc(m,steel,.405*j,1.135,z,.147,.076,.147,0,0,Y)
+      tube(m,0xcf3026,[p(.149,1.464,z-.081),p(.418,1.402,z-.043),p(.423,1.187,z)],.019)
       tube(m,chrome,[p(.365,1.284,z),p(.519,1.173,z),p(.557,.589,z+.193),p(.754,.423,z-.078)],.048)
     }
     for(const z of [-2.96,-4.136])tube(m,carbon,[p(.255,.454,z),p(.462,1.981,-3.971)],.036)

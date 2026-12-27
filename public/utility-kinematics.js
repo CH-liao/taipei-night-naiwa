@@ -24,3 +24,20 @@ export function trailerPose(v){
   const t=v.hitch||0
   return world(v,z*sin(t),0,pin+z*cos(t),t)
 }
+
+// Stored in world space. The hitch lives at local -trailer.z, not the
+// geometric centre of the box. Detached trailers do not follow the cab.
+export function trailerBody(v){
+  if(v.kind!=='semi'||v.trailer)return
+  const pose=v.mode?v.detached:trailerPose(v)
+  if(pose)return {...pose,kind:'semi',trailer:true}
+}
+export function coupleAngle(v){
+  const q=v.detached
+  if(!q)return null
+  const {pin,z}=newRoad.semi.trailer
+  const x=v.x+pin*sin(v.yaw)-q.x+z*sin(q.yaw)
+  const d=v.z+pin*cos(v.yaw)-q.z+z*cos(q.yaw)
+  const a=Math.atan2(sin(q.yaw-v.yaw),cos(q.yaw-v.yaw))
+  return Math.hypot(x,d)<.82&&Math.abs(q.y-v.y)<.65&&Math.abs(a)<.48?a:null
+}

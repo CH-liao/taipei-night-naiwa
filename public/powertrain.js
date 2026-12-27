@@ -42,7 +42,14 @@ export function roadSurface(v,rain){
 }
 const grip={asphalt:1,wet:.79,puddle:.58,concrete:.98,grass:.59,mud:.43,gravel:.66,sand:.49,curb:.74,slope:.98,bridge:.98,metal:.77,water:.45}
 export function traction(v,c){
-  const s=v.surface,mu=grip[s]??1
+  const s=v.surface,kit=v.kit|0,tyres=(kit>>9)&3
+  let mu=grip[s]??1
+  if(kit){
+    const wet=s==='wet'||s==='puddle'
+    if(tyres===1)mu*=wet?.78:mu>=.98?1.085:.84
+    if(tyres===2)mu*=wet?1.145:.946
+    if(kit&16384)mu*=mu>=.96?1.02:s==='gravel'||s==='mud'?.89:1
+  }
   if(s==='wet'||s==='puddle')return c.slick?mu*.7:mu
   if(['mud','gravel','sand','grass'].includes(s))return c.off?mu+.27:c.slick?mu*.55:mu
   return mu
@@ -60,7 +67,7 @@ export function shift(v,c,speed,h){
   v.shiftTime=max(0,(v.shiftTime||0)-h)
   if(!v.shiftTime){
     const next=speed>a[i]*.955&&i<a.length-1?i+1:i&&speed<a[i-1]*.75?i-1:i
-    if(next!==i){v.shiftTime=c.shift;i=next}
+    if(next!==i){v.shiftTime=c.shift*(v.kit&4096?.53:1);i=next}
   }
   v.gearIndex=i+1
   const fraction=clamp(speed/a[i],0,1)

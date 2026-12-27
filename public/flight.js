@@ -1,5 +1,5 @@
 import { newCraft } from './fleet-craft-data.js'
-import { fleetControls, marineHeight, seaFloor } from './fleet-craft-physics.js'
+import { initialTrim, fleetControls, marineHeight, seaFloor } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import { blockedByWall, carsTouch, velocity } from './driving.js'
 import { airBounds, bounds, ground, water } from './map.js'
@@ -45,7 +45,7 @@ function guideInput(v,input){
   const guide=boundaryGuide(v)
   // Preserve precise low-speed approaches to the quay. Coasting or
   // braking lets the skipper dock even if a return manoeuvre had begun.
-  if(guide?.bank&&v.speed<8&&!guide.turning)return input
+  if(guide?.bank&&!guide.turning&&(v.speed<8||i.z>0&&i.z<=.36&&v.speed<12))return input
   if(boat&&!i.z&&v.speed<8){
     v.assist=null
     return input
@@ -67,14 +67,29 @@ function guideInput(v,input){
   return {...input,sprint:false,x:-clamp(error*1.8,-1,1),z:Math.min(i.z||0,.78)}
 }
 
+// Preserve contact zones in local hull coordinates. Allocate a new damage
+// object per hit so delta snapshots can compare immutable previous states.
+export function dentCraft(v,point,lost){
+  const spec=craftStats[v.kind]
+  if(!spec||!(lost>0))return
+  let side=v.speed<0?'rear':'front'
+  if(point){
+    const dx=point.x-v.x,dz=point.z-v.z,c=cos(v.yaw),s=sin(v.yaw)
+    const x=(dx*c-dz*s)/spec.w,z=(dx*s+dz*c)/spec.d
+    side=abs(z)>=abs(x)?z<0?'rear':'front':x<0?'left':'right'
+  }
+  v.damage={...v.damage,[side]:min(1,(v.damage?.[side]||0)+lost*2/spec.hp)}
+}
+
 export function parkedCraft(pos, i) {
   const { kind, x, z, yaw } = pos, stat = craftStats[kind]
   return {
     id: 'c' + i, kind, x, y: pos.y ?? ground(x, z), z, yaw,
-    seats: Array(stat.seats).fill(null), hp: stat.hp, respawn: 0, broken: 0, grounded: true,
+    seats: Array(stat.seats).fill(null), hp: stat.hp, respawn: 0, broken: 0, damage:null, grounded: true,
     speed: 0, spin: 0, lateral: 0, vy: 0, steer: 0, pitch: 0, bank: 0, roll: 0, rpm: 0,
     target: null, lock: 0, cooldown: 0, assist:null, returning:false, gear:1,
     ...(newCraft[kind]&&{mode:0,deploy:0,energy:1,load:0,stall:false}),
+    ...(fixedWing(kind)&&{gearBent:0}),
     _: { home: pos, index: i, abandoned: 0, crash: 0 }
   }
 }
@@ -100,17 +115,17 @@ function controls(v, input, dt) {
   const limit = craftStats[v.kind].speed
   const target = throttle > 0 ? throttle * limit * (i.sprint ? 1 : .8) :
     jet && !v.grounded ? 0 : throttle * (boat ? 7 : jet ? 5 : 12)
-  const brake = boat && i.brake
-  const drive = boat ? 10 : light ? 24 : jet ? 18 : 13
-  const resistance = jet && !v.grounded ? 1.6 : boat ? 5 : light ? 14 : 9
-  const old = v.speed, rate = brake ? 23 : throttle ? drive : resistance
+  const [drive,coast,braking,yawRate,rise]=initialTrim[v.kind]
+  const brake = (boat || jet&&v.grounded&&!i.jump) && i.brake
+  const resistance = jet && v.grounded ? 9 : coast
+  const old = v.speed, rate = brake ? braking : throttle ? drive : resistance
   v.speed = settle(old,brake ? 0 : target,rate,rate*(brake ? .018 : .045),dt)
 
   // Normalise by the vehicle's fixed top speed. Toggling boost alone
   // should not kick the nose or change the turn radius at the same speed.
   const speed = v.speed/limit, pace = min(1,abs(speed))
   const strafe=(light||v.kind==='heli')&&i.jump&&i.crouch
-  const steering = strafe ? 0 : boat ? 1.3 : light ? 2.25 : jet ? 1.27 : 1.6
+  const steering = strafe ? 0 : yawRate
   // Keep the low-speed propeller wash for docking. A parked jet needs
   // rolling wheels to turn, including reversed steering while backing up.
   let authority = boat ? clamp(abs(v.speed)/4,.28,1)*(v.speed<0 ? -1 : 1) :
@@ -127,8 +142,12 @@ function controls(v, input, dt) {
   // Preserve the lift threshold, vertical acceleration and impact speeds.
   // On a released key, taper the last metre per second into level flight.
   const vertical = (i.jump ? 1 : 0) - (i.crouch ? 1 : 0)
-  let climb = vertical * (jet ? 17 : light ? 13 : 10)
-  if (!input || (jet && v.speed < (v.grounded ? 14 : 10))) climb = -6
+  let climb = vertical * rise
+  if(jet){
+    const attack=atan2(max(0,v.vy),max(1,v.speed))
+    v.stall=!v.grounded&&(v.speed<10||v.speed<13&&attack>.68)
+  }
+  if (!input || jet && (v.grounded?v.speed<14:v.stall)) climb = -6
   if (boat) climb = 0
   const lift = light ? 32 : v.kind==='heli'&&climb>0 ? 21+1.2*clamp(1-v.y/3,0,1) : 21
   v.vy = climb ? approach(v.vy,climb,dt*lift) : settle(v.vy,0,lift,1,dt)
@@ -136,7 +155,9 @@ function controls(v, input, dt) {
   // Acceleration lifts a planing hull and dips the nose of a rotorcraft.
   // Bank follows yaw rate and forward speed, with little lean on the spot.
   const load = clamp((v.speed-old)/(drive*dt),-1,1)
-  const pitch = boat ? .076*speed + .035*load : jet ? atan2(v.vy,max(20,v.speed)) :
+  // Port and starboard trim is independent of fore/aft wave loading.
+  const swell=boat?.018*pace*(sin(v.z*.51+v.x*.16)+.41*sin(v.z*.72-v.x*.36)):0
+  const pitch = boat ? .076*speed + .035*load + swell : jet ? atan2(v.vy,max(20,v.speed)) :
     -.13*speed + .006*v.vy - (light ? .038 : .055)*load
   const bank = strafe?-.22*v.steer:-v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
   const tilt = boat ? 1 : v.grounded ? 0 : clamp((v.y-ground(v.x,v.z,v.y))/2,0,1)
@@ -266,33 +287,53 @@ export function craftBlocked(v,bodies) {
 // still climb free, and a blocked climb can fly back out under a bridge.
 export function navigate(v, input, dt, bodies, onImpact, onMove) {
   let stat = footprint(v)
-  const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar'
+  const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar',magnet=v.kind==='maglev'
   const count = Math.ceil(dt * (stat.speed>60?240:120)), h = dt / count
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
+  if(v.gearBent&&v.hp===stat.hp)v.gearBent=0
   const guided=guideInput(v,input)
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
     if(extra)fleetControls(v,guided,h)
     else controls(v,guided,h)
     if(road)stat=footprint(v)
+    // A buckled strut produces substantial runway drag. Keep enough power
+    // to clear a lane, but not enough to rotate before the undercarriage is repaired.
+    if(v.gearBent&&v.grounded){
+      v.vy=min(0,v.vy)
+      v.speed*=Math.exp(-h*1.7)
+    }
     const vel = velocity(v)
     v.x += vel.x * h
     v.z += vel.z * h
-    contain(v,stat,boat?banks:road&&v.grounded&&v.deploy<1?bounds:airBounds)
+    if(boat){
+      const side=abs(v.x-channel.x)-channel.w*.5
+      const edge=abs(v.z-channel.z)-channel.d*.5
+      const nx=abs(cos(v.yaw)),nz=abs(sin(v.yaw))
+      // Let a grounded boat reverse off the shelf without a teleport.
+      const cross=side+(stat.w*nx+stat.d*nz)*.5
+      const end=edge+(stat.w*nz+stat.d*nx)*.5
+      const toward=cross>end?(v.x-channel.x)*vel.x:(v.z-channel.z)*vel.z
+      const gap=-max(cross,end)
+      v.aground=gap<.098&&toward>=0
+      if(v.aground)v.speed=v.lateral=0
+      else if(gap<1.34&&toward>0)v.speed*=Math.exp(-h*2.29*(1.34-gap))
+    }
+    contain(v,stat,boat?banks:magnet||road&&v.grounded&&v.deploy<1?bounds:airBounds)
     let touch,sink
     if(extra?.marine)marineHeight(v,h,onImpact)
     else if(boat)v.y=channel.y
     else {
       const runway=validLanding(v)
       const floor = runway ? ground(v.x, v.z, prev.y) : 1
-      if(road&&v.grounded&&v.deploy<1&&!runway){
+      if((magnet||road&&v.grounded&&v.deploy<1)&&!runway){
         Object.assign(v,prev,{speed:0,lateral:0,spin:0})
         onImpact(hypot(vel.x,vel.z),null)
         break
       }
       if(fixedWing(v.kind)){
-        const target=v.y-floor>2.5?0:1
+        const target=v.y-floor>2.5?0:v.gearBent?.29:1
         v.gear=target+((v.gear??1)-target)*Math.exp(-6*h)
         if(abs(target-v.gear)<.0001)v.gear=target
       }
@@ -323,6 +364,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       }
     }else if(touch){
       v._.contact=true
+      if(fixedWing(v.kind)&&touch.part==='gear'&&sink>=8.4&&touch.damage>0)v.gearBent=1
       // Cushion the remaining strut travel after the first point touches.
       v.vy*=.35
       v.lateral*=.42

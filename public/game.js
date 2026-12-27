@@ -13,7 +13,7 @@ import {craftPicker} from './summon-ui.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
-import {weapons,heavyInput,useTarget,craftSpecs as craftStats} from './rules.js'
+import {weapons,heavyInput,useTarget,riding,craftSpecs as craftStats} from './rules.js'
 import {gunPreview,firearm} from './gun-preview.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
@@ -122,7 +122,7 @@ function send(packet){
 let order=0
 function act(action,value){
   if(['equip','reload','drop','enter','dodge','use'].includes(action))gun.wait()
-  if(action==='buy'){
+  if(action==='buy'||action==='order'){
     if(backoff||!room?.online||ws?.readyState!==WebSocket.OPEN)return null
     order=Math.max(order,me.order||0)+1
     send({type:'act',action,value,order})
@@ -269,7 +269,7 @@ function connect(ready){
     }
     // Remove only the automatic route. A manual or mission pin survives boarding.
     const delivery=room.pin?.delivery
-    if(delivery&&(me.vehicle===delivery||!state.craft.get(delivery)?.hp))finishDelivery(room)
+    if(delivery&&(me.vehicle===delivery||!(state.craft.get(delivery)??state.vehicles.get(delivery))?.hp))finishDelivery(room)
     hud(me,state,room)
     room.reconnected=false
     view.pin=room.nav?.pin
@@ -298,6 +298,8 @@ function pulse(el,ms){
 let lastGlass=-Infinity
 function eventEffect(e){
   if(e.type==='supply')return supplyFeedback(e,me,options)
+  if(e.type==='delivery'&&e.id===me.id&&!craftStats[e.kind]&&hypot(e.x-me.x,e.z-me.z)>18)
+    guideDelivery(room,{...e,name:'交車位'})
   if(e.type==='craftDelivery'&&e.id===me.id&&Object.hasOwn(craftStats,e.kind)){
     guideDelivery(room,e)
     notify(craftStats[e.kind].name+' · '+e.name+'　'+Math.round(hypot(me.x-e.x,me.z-e.z))+' m　'+keyHint(options.keys,'靠近按 F 搭乘'))
@@ -509,13 +511,17 @@ document.addEventListener('keydown',e=>{
     e.preventDefault()
     look.center(me,state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle),performance.now())
   }
-  if(code==='KeyY'){options.firstPerson=!options.firstPerson;save()}
+  if(code==='KeyY'){
+    options.firstPerson=!options.firstPerson
+    if(options.firstPerson&&me.vehicle&&riding(me.kind)&&Math.abs(view.pitch)<.18)view.pitch=-.32
+    save()
+  }
   if(code==='KeyZ'){options.shoulder*=-1;save()}
   if(code==='KeyH'&&me.vehicle&&!view.aim)view.rear=true
   if(code==='KeyL'&&['hoverbike','gunship'].includes(state.craft.get(me.vehicle)?.kind))view.aim=true
   if(code==='KeyQ'&&me.weapon<2)windup(true)
   if(code==='KeyI')copyInvite()
-  if(code==='KeyE'){
+  if(code==='KeyE'&&!me.vehicle){
     const {item,shop,open}=useTarget(me,state)
     if(item)act('use')
     else if(open){resetInput();store(shop,act,me)}
@@ -649,7 +655,7 @@ function predict(dt,t){
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)
   environment(me,room.tick/30)
-  ambience(view.predictedCar??v,t/1000,held('Space'),siren)
+  ambience(view.predictedCar??v,t/1000,held('Space'),siren,undefined,options.firstPerson,state,me,view.yaw)
 }
 const routeArrow=$('arrow')
 let last=performance.now()

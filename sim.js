@@ -1,3 +1,4 @@
+import {busStop,crewTask,crewTitles,installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
 import {roadHeight,roadSurface} from './public/powertrain.js'
 import {handover,operate,serviceTick,endTrials,trailerBlocked} from './fleet-operations.js'
@@ -11,7 +12,7 @@ import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, 
 import { weapons, contactRange, supplies, craftPanes, marine, riding, fleetPrices, fleetSpecs, atShelf, seatPose, seatSide, roadSpecs as vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
 import { walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
 import { heavyInput, entrySeat, nearestCar, nearestPickup, canSupply, ammoCapacity, ammoOffer, supplyField, carPrices, craftSpecs as craftStats, lockPoint } from './public/rules.js'
-import { parkedCraft, navigate, bearing, acquire } from './public/flight.js'
+import { parkedCraft, navigate, bearing, acquire, dentCraft } from './public/flight.js'
 import { isThrowable, throwCount, throwOffer, launchThrow, stepThrow, dropSurface } from './public/rules.js'
 import { crossing } from './public/obstacles.js'
 import { land, limitCeiling, movePlayer, supportHeight, walkAxes } from './public/locomotion.js'
@@ -23,8 +24,8 @@ import { safeExitSpeed, emptyDamage, repairCost } from './public/rules.js'
 import { chassis, drive, resetDrive, velocity, carsTouch, blockedByWall, impact } from './public/driving.js'
 import { signalAt, cityTime, vendors, businessOpen } from './public/urban.js'
 import { arcades, busStops, marketRows } from './public/map.js'
-import { recoveryInput, switchSeat, craftExit, requestRescue, specialMovement, emergencyExit } from './recovery.js'
-import { shore, motorBounds, nearbyProps, streetProps, healthParts, deflate, suspension } from './public/roadside.js'
+import { recoveryInput, switchSeat, craftExit, atRestHeight, requestRescue, specialMovement, emergencyExit } from './recovery.js'
+import { shore, motorBounds, nearbyProps, streetProps, healthParts, deflate, suspension, roadJump } from './public/roadside.js'
 import { wheelContact, carShell, doorAngle } from './public/rules.js'
 import { water } from './public/map.js'
 
@@ -110,7 +111,7 @@ const regionalJobs={airport:'機場地勤',port:'貨運人員',commuter:'通勤�
 const professions={ped:'路人',driver:'駕駛',passenger:'乘客',clerk:'店員',dealer:'店員',vendor:'攤販',cop:'巡警',swat:'特勤',rider:'騎士'}
 function identity(a) {
   if (!a) return '環境'
-  if (a.role) return '奶蛙'+(a.garageShop?'車行店員':(a.role==='ped'?regionalJobs[a.job]:null)??professions[a.role]??'市民')
+  if (a.role) return '奶蛙'+(crewTitles[a.job]??(a.garageShop?'車行店員':(a.role==='ped'?regionalJobs[a.job]:null)??professions[a.role]??'市民'))
   return a.name+(a.number?' #'+a.number:'')
 }
 const separation=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -251,6 +252,7 @@ export class World {
       friend._.partUntil = 12
     }
     this.regionalLife=cityLife(this,npc,car,atPath)
+    this.fleetCrew=installCrew(this,npc,car,atPath)
     this.seed = [
       { x: spawn.x, z: spawn.z + .5, weapon: 2 }, { x: 20, z: -9, weapon: 1 },
       ...originalAmmo.map(({id,x,z})=>({x,z,supply:'ammo',site:id})),
@@ -466,7 +468,7 @@ export class World {
         p.exitConfirm = 0
         const spot = this.exitSpot(p, v)
         if (!spot) {
-          this.openDoor(v,seatSide(v.kind,p.seat)>0?1:0,true)
+          this.openDoor(v,seatSide(v.kind,p.seat)>0?1:0,true,p.seat)
           return this.notice(id, '車門被擋住，請移至空曠處')
         }
         this.leave(p, spot)
@@ -631,7 +633,7 @@ export class World {
     const special=craftStats[kind]
     const v = special?callCraft(this,p,kind,true):this.placeCar(p, kind, handover(kind))
     if(v && trial){
-      v.trialUntil=this.time+90
+      v.trialPickup=this.time+300
       p._.trialAt=this.time+120
     }
     if (!v) return this.notice(id, '請先清空交車位，並確認原車已停妥、無人乘坐且可行駛')
@@ -648,7 +650,7 @@ export class World {
   repair(p) {
     if (!p?.hp || p.seat !== 0 || !p.vehicle) return
     const v = (craftStats[p.kind]?this.craft:this.vehicles).find(v => v.id === p.vehicle)
-    if(craftStats[p.kind]&&!v?.grounded)return
+    if(craftStats[p.kind]&&!atRestHeight(v))return
     if (!v?.hp || v.roll || v.sinking || v.seats[0] !== p.id) return
     if (hypot(v.speed, v.lateral) >= 1 || abs(v.spin) > .2) return this.notice(p.id, '請先停穩再修車')
     const price = repairCost(v)
@@ -657,6 +659,7 @@ export class World {
     p.money -= price
     Object.assign(v, { hp: fleetSpecs[v.kind].hp, broken: 0, damage: emptyDamage,
       punctures: 0, lightsBroken: 0, pressure: Array(Math.max(4,vehicleStats[v.kind]?.axles.length??0)).fill(1), frontWing:0, service: 1.25 })
+    if(v.gearBent)v.gearBent=0
     this.events.push({ type: 'repair', id: p.id, vehicle: v.id, price, ...eyes(v, .6) })
     this.notice(p.id, '維修完成，花費 $' + price)
   }
@@ -667,6 +670,7 @@ export class World {
     if (v) {
       v.mod = [1,2].includes(p.mods?.[kind]) ? p.mods[kind] : 0
       v.style = p.styles?.[kind] ?? 0
+      v.kit = p.kits?.[kind] ?? 0
     }
     return v
   }
@@ -821,8 +825,10 @@ export class World {
   }
 
   doorLimit(v,seat,limit=1.31) {
-    const {hingeX,doorStart,doorEnd}=carShell(v.kind)
-    const side=seat?1:-1,span=doorEnd-doorStart
+    const shell=carShell(v.kind),{hingeX}=shell
+    const doorStart=seat<2?shell.doorStart:shell.quarter
+    const doorEnd=seat<2?shell.doorEnd:shell.doorStart
+    const side=seat&1?1:-1,span=doorEnd-doorStart
     // Sweep the actual hinge, allowing for the thickness of the panel.
     // A wall, a post or the neighbouring car can stop it part-way through.
     for (let i=1;i<=12;i++) {
@@ -839,24 +845,27 @@ export class World {
     return limit
   }
 
-  openDoor(v,seat,blocked=false) {
+  openDoor(v,side,blocked=false,occupant=0) {
     if (vehicleStats[v.kind]?.price||v.kind==='bike'||craftStats[v.kind]||!v.hp||v.roll) return
+    const seat=side+(occupant>=2?2:0)
     const limit=this.doorLimit(v,seat,blocked?.095:1.31)
-    v[seat?'limit1':'limit0']=limit
-    v[seat?'stuck1':'stuck0']=blocked?.33:0
-    v[seat?'door1':'door0']=blocked?0:.49
+    v['limit'+seat]=limit
+    v['stuck'+seat]=blocked?.33:0
+    v['door'+seat]=blocked?0:.49
   }
 
   board(a, v, seat, initial = false) {
     if (!a.hp || a.vehicle || !v.hp || v.roll || v.sinking || v.seats[seat] !== null) return
     if (v.owner && !seat && v.owner !== a.id) return
     if(v.summoned && seat && !v.seats[0] && v.owner!==a.id)return
+    if(v.expired)return
+    if(!seat&&v.trialPickup){v.trialUntil=this.time+90;v.trialPickup=0}
     v.seats[seat] = a.id
     if (!seat && !craftStats[v.kind]) {
       v.ignition = true
       v.park = false
     }
-    if (!initial) this.openDoor(v,seatSide(v.kind,seat)>0?1:0)
+    if (!initial) this.openDoor(v,seatSide(v.kind,seat)>0?1:0,false,seat)
     v._.abandoned = 0
     Object.assign(a, seatPose(v, seat), { vehicle: v.id, kind: v.kind, seat, speed: v.speed })
     if (initial) Object.assign(a._, { car: v.id, seat })
@@ -897,7 +906,7 @@ export class World {
     if (marine(v.kind)) {
       for (const dz of [0, 1, -1, 2, -2]) {
         const spot = { x: v.x < water[0].x ? water[0].x-water[0].w/2-1.4 : shore+2.4, y: 0, z: v.z + dz }
-        if (distance(v, spot) <= 5.5 && clear(v, spot) && this.free(a, spot)) return spot
+        if (distance(v, spot) <= Math.max(5.5,craftStats[v.kind].w/2+4) && clear(v, spot) && this.free(a, spot)) return spot
       }
       return
     }
@@ -907,8 +916,9 @@ export class World {
       // Probe the actual door opening, not just a free endpoint on the far
       // side of a thin wall. A vacant adjacent seat allows crossing the cabin.
       const seatZ = vehicleStats[v.kind].seatOffsets?.[a.seat]?.[2] ?? vehicleStats[v.kind].seatZ ?? 0
+      const opposite = v.seats[a.seat ^ 1]
       for (const sign of [side, -side]) {
-        if (sign !== side && v.seats[1 - a.seat] && v.kind !== 'bike') continue
+        if (sign !== side && opposite && v.kind !== 'bike') continue
         for (const dz of [0, -.42, .42, .85, -.85]) {
           let dest
           for (const offset of [radius(a) + .02, .68]) {
@@ -925,7 +935,7 @@ export class World {
       }
       // If both doors are pinned, climb clear over an end of a stopped
       // vehicle. Never cross an occupied seat or emerge in front at speed.
-      if ((!v.seats[1-a.seat] || v.kind === 'bike') && hypot(v.speed,v.lateral) <= 1) {
+      if ((!opposite || v.kind === 'bike') && hypot(v.speed,v.lateral) <= 1) {
         for (const end of [-1,1]) {
           for (const offset of [0,side*.48,-side*.48]) {
             const edge = directed(v,end*(d/2+radius(a)+.02),offset)
@@ -952,7 +962,7 @@ export class World {
     if (!v || v.seats[a.seat] !== a.id) return false
     let dest = spot || ((!special || v.grounded) && this.exitSpot(a, v))
     if (!dest && !forced) {
-      this.openDoor(v,seatSide(v.kind,a.seat)>0?1:0,true)
+      this.openDoor(v,seatSide(v.kind,a.seat)>0?1:0,true,a.seat)
       this.notice(a.id, '車門被擋住，請移至空曠處')
       return false
     }
@@ -973,7 +983,7 @@ export class World {
     const door = dest && (dest.x-v.x)*cos(v.yaw) - (dest.z-v.z)*sin(v.yaw) > 0 ? 1 : 0
     v.seats[a.seat] = null
     if (!special && dest && abs((dest.x-v.x)*cos(v.yaw)-(dest.z-v.z)*sin(v.yaw))>vehicleStats[v.kind].w/2)
-      this.openDoor(v,door)
+      this.openDoor(v,door,false,a.seat)
     if (a.role) {
       const near = nearest(v, walks.flat(), Infinity)
       a._.path = walks.find(path => path.includes(near))
@@ -1272,6 +1282,7 @@ export class World {
     const lost = min(v.hp, Math.ceil(damage*(v.kind==='f1'?1.45:1)))
     v.hp -= lost
     const spec = vehicleStats[v.kind]
+    if (!spec && craftStats[v.kind] && lost>0) dentCraft(v,point,lost)
     if (spec && lost > 0) {
       const dx = point ? point.x - v.x : 0, dz = point ? point.z - v.z : 0
       const x = (dx * cos(v.yaw) - dz * sin(v.yaw)) / spec.w
@@ -2344,6 +2355,7 @@ export class World {
     }
     if (n.role === 'clerk' || n.role === 'dealer' || n.role === 'vendor') return this.staffStep(n, dt)
     if (m.fear) return this.evade(n, dt)
+    if(crewTask(this,n,action))return
     if (n.role==='ped' && (n.job==='airport'||n.job==='port') && !m.crossing) {
       const apron=n.job==='airport'
       const v=nearest(n,this.craft,apron?29:18,v=>v.hp&&v.y<n.y+12&&
@@ -2574,6 +2586,7 @@ export class World {
         m.nextFare=this.time+28
       }
     }
+    if(v.kind==='bus'&&busStop(v,driver,this.time,dt,this))return
     const turn = wrap(angle(v, goal) - v.yaw)
     if (abs(turn) > .5) speed *= .52
     v.yaw = wrap(v.yaw + clamp(turn, -dt * 2.7, dt * 2.7))
@@ -2785,6 +2798,10 @@ export class World {
     if (v.door1) v.door1 = down(v.door1, dt)
     if (v.stuck0) v.stuck0 = down(v.stuck0, dt)
     if (v.stuck1) v.stuck1 = down(v.stuck1, dt)
+    if (v.door2) v.door2 = down(v.door2, dt)
+    if (v.door3) v.door3 = down(v.door3, dt)
+    if (v.stuck2) v.stuck2 = down(v.stuck2, dt)
+    if (v.stuck3) v.stuck3 = down(v.stuck3, dt)
     if (v.owner) {
       m.vacant = this.players.has(v.owner) ? 0 : (m.vacant || 0) + dt
       // Hold the car throughout the room's reconnect window. Afterwards a
@@ -2817,10 +2834,10 @@ export class World {
       return
     }
     m.crash = down(m.crash, dt)
-    if (!v.speed && !v.lateral && !v.spin && !v.seats.some(Boolean)) {
+    if (!v.speed && !v.lateral && !v.spin && !v.lift && !v.seats.some(Boolean)) {
       resetDrive(v)
-      if (v.punctures||v.spring||v.pitchRoad||v.bankRoad||m.kick) {
-        v.y=ground(v.x,v.z,v.y)
+      if ((v.kit&16)||v.punctures||v.spring||v.pitchRoad||v.bankRoad||m.kick) {
+        v.y=roadHeight(v,v.y)
         suspension(v,stats,v,1,dt)
       }
       v.siren = false
@@ -2874,7 +2891,7 @@ export class World {
       let obstacle, hit = blockedByWall(v, stats, safe, motorBounds)
       if (!hit) for (const u of this.vehicles) {
         if (u !== v && (hit = carsTouch(v, u, safe))) {
-          obstacle = u
+          obstacle = hit.trailer?null:u
           break
         }
       }
@@ -2918,10 +2935,16 @@ export class World {
         }
       }
     }
-    v.y=ground(v.x,v.z,v.y)
+    v.y=roadHeight(v,v.y)
     suspension(v,stats,old,steps,dt)
+    const landing=roadJump(v,old,driver&&!driver.role&&!v.expired?driver._.input:null,dt)
+    // The graded expressway has a brief 5.5 m/s crest at the stock top
+    // speed. Suspension absorbs a normal crest. Hard drops still damage it.
+    if(landing>6.15)this.dent(v,Math.ceil((landing-6.15)*8),null,{...v})
     if (steps && v.door0 && v.limit0) v.limit0=this.doorLimit(v,0,v.limit0)
     if (steps && v.door1 && v.limit1) v.limit1=this.doorLimit(v,1,v.limit1)
+    if (steps && v.door2 && v.limit2) v.limit2=this.doorLimit(v,2,v.limit2)
+    if (steps && v.door3 && v.limit3) v.limit3=this.doorLimit(v,3,v.limit3)
     for (let seat = 0; seat < v.seats.length; seat++) {
       const a = this.find(v.seats[seat])
       if (!a) continue
@@ -3077,6 +3100,7 @@ export class World {
   step(dt) {
     this.time += dt
     this.regionalLife()
+    this.fleetCrew()
     endTrials(this)
     const firstEvent = this.events.length
     while (this.hazards.length && this.time-this.hazards[0].time > 1) this.hazards.shift()

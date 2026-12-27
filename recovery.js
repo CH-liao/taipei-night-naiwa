@@ -186,11 +186,23 @@ export function emergencyExit(world,p,v){
   return false
 }
 
+// A mounted magnetic bike stops 25 cm above the roadway. Keep the usual
+// speed and clearance checks, but do not treat that cushion as high flight.
+export function atRestHeight(v){
+  if(v?.grounded)return true
+  if(v?.kind!=='maglev'||abs(v.vy)>.1)return false
+  const gap=v.y-ground(v.x,v.z,v.y)
+  return gap>=0&&gap<.43
+}
+
 export function craftExit(world,p,urgent=false){
   const v=seat(world,p)
   if(!v)return
-  const spot=v.grounded&&abs(v.speed)<=3&&world.exitSpot(p,v)
-  if(spot)return world.leave(p,spot)
+  const spot=atRestHeight(v)&&abs(v.speed)<=3&&world.exitSpot(p,v)
+  if(spot&&v.kind==='maglev'){
+    spot.y=ground(spot.x,spot.z,v.y)
+    if(abs(spot.y-v.y)<.55&&world.free(p,spot))return world.leave(p,spot)
+  }else if(spot)return world.leave(p,spot)
   if(!urgent&&p.seat&&!v.seats[0])return switchSeat(world,p)
   if(!urgent){
     if(!p.exitConfirm){

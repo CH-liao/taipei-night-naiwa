@@ -1,3 +1,4 @@
+import {saddle,riderGrip} from './utility-riders.js'
 import * as T from 'three'
 import {objectModel,magazine,magazinePose} from './people.js'
 import {roadSpecs as vehicleStats,vehiclePose,isThrowable,throwCount} from './rules.js'
@@ -168,7 +169,7 @@ export function steeringHands(){
   root.add(stripe)
   const a=new T.Vector3(),b=new T.Vector3()
   function update(v){
-    const {seatZ,seatY,seatX=.49}=vehicleStats[v.kind],{pitch,lean}=vehiclePose(v)
+    const fit=saddle(v),{seatZ=v.kind==='bike'?.28:0,seatY,seatX=fit?0:.49}=vehicleStats[v.kind],{pitch,lean}=vehiclePose(v)
     root.position.copy(v)
     root.rotation.set(pitch,v.yaw,lean,'YXZ')
     const turn=clamp(v.steer||0,-1,1)*.93
@@ -176,11 +177,18 @@ export function steeringHands(){
       const y=.19*sin(angle)
       return b.set(seatX+.19*cos(angle),seatY+.71+y*cos(.361),seatZ+.45+y*sin(.361))
     }
+    stripe.visible=!fit&&!['gt1','f1','tank','excavator'].includes(v.kind)
     stripe.position.copy(rim(PI/2+turn))
     stripe.rotation.z=turn
     for(const d of [-1,1]){
       const side=d===1?left:right
       a.set(seatX+d*.24,seatY+.436,seatZ+.048)
+      if(fit){
+        const [x,y,z]=riderGrip(v,d)
+        a.set(seatX+d*.216,seatY+fit.hip+.26,seatZ+fit.lean*.29)
+        side.reach(a,b.set(seatX+x,seatY+y,seatZ+z),turn+d*.19)
+        continue
+      }
       side.reach(a,rim((d===1?.265:PI-.265)+turn),turn+d*.13)
     }
     return {left,right}

@@ -110,11 +110,11 @@ export function utilityPanes(kind,pane){
   else if(kind==='tank'){
     for(const side of [-1,1])sweep(side*.54,.31,1.45,1.755,2.26,2.155,.94,.01)
   }else if(kind==='dragster'||kind==='hovercar'){
-    const drag=kind==='dragster',r=drag?.406:.875
+    const drag=kind==='dragster',r=drag?.406:.928
     const y=s.belt-.07,z=s.seatZ
     const canopy=(t,u)=>{
-      const a=(u-.5)*Math.PI,l=Math.sin(t*Math.PI)**.54
-      return [r*Math.sin(a)*(.697+.303*l),y+(s.roof-y)*l*Math.cos(a),z+(t-.47)*(drag?1.584:2.849)]
+      const a=(u-.5)*Math.PI,l=Math.sin(t*Math.PI)**.46
+      return [r*Math.sin(a)*(.697+.303*l),y+((drag?1.473:1.668)-y)*l*Math.cos(a)**(drag?1:.77),z+(t-(drag?.362:.47))*(drag?1.895:2.849)]
     }
     for(let j=0;j<2;j++)out.push(pane(range(9,t=>range(18,u=>canopy((j+t)*.5,u)))))
   }

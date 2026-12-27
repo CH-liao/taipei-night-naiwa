@@ -17,7 +17,7 @@ function remember(world,v) {
   // Hoverbike missiles use a launch timer, not a finite ammunition pack.
   // Neither reordering the same model nor alternating models repairs it.
   v._.fleet.stock[v.kind] = {
-    hp:v.hp, broken:v.broken, reloadAt:world.time+v.cooldown
+    hp:v.hp, broken:v.broken, damage:v.damage, gearBent:v.gearBent, reloadAt:world.time+v.cooldown
   }
 }
 
@@ -56,6 +56,8 @@ export function callCraft(world,p,kind,order=false) {
   if (saved) {
     craft.hp = saved.hp
     craft.broken = saved.broken
+    if(saved.damage)craft.damage=saved.damage
+    if(saved.gearBent)craft.gearBent=saved.gearBent
     craft.cooldown = Math.max(0,saved.reloadAt-world.time)
   }
   Object.assign(craft, {owner:p.id, summoned:true})
