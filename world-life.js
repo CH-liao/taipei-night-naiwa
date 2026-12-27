@@ -20,6 +20,7 @@ local('hills',-780,-716,38,3,'commuter')
 local('market',-512,-430,5,26,'vendor')
 local('market',-384,-528,5,26,'vendor')
 local('port',-277,692,4,26,'port')
+for(const z of [568,746])local('port',-209,z,1,14,'port')
 local('industry',743,326,31,3,'port')
 local('express',-472,2,11,4,'courier')
 for(const {z} of [{z:-720},{z:-384},{z:365},{z:780}])local('park',-101,z,1,15,'ped')
@@ -44,7 +45,11 @@ export function cityLife(world,npc,car,atPath){
       const work=job??(tag==='port'?'port':index%6===2?'courier':'commuter')
       const role=job==='vendor'&&!j?'vendor':job==='clerk'&&!j?'clerk':index%11===0&&!job?'cop':'ped'
       const n=actor(role,pos,walk,work)
-      if(work==='courier')n.variant=48+n.variant%12
+      if(role==='ped'){
+        if(work==='courier')n.variant=48+n.variant%12
+        if(work==='commuter')n.variant=12+n.variant%12
+        if(work==='hiker')n.variant=24+n.variant%12
+      }
     }
     if(drive&&index%2===0){
       const pos=atPath(drive,.123),kind=['taxi','suv','sedan','bike'][index/2%4]

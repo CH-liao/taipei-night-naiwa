@@ -191,7 +191,7 @@ export function createView(canvas,options){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
     const slot=key==='players'?outfit(a):a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?(a.kind==='bolt'?makeBolt():objectModel(a.weapon??7)):a.role?makeFrog(a.role,a.variant):person(a))
+      key==='projectiles'?(a.kind==='bolt'?makeBolt():objectModel(a.weapon??7)):a.role?makeFrog(a.role,a.variant,a.job):person(a))
     spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
@@ -483,12 +483,12 @@ export function createView(canvas,options){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)
       }
-      sectors.update(camera,mount??cars.get(me.vehicle))
+      sectors.update(camera,mount??cars.get(me.vehicle),view.tick)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       if(waypoint){
         const pin=view.pin
-        if(pin)mark.set(pin.x,pin.mode==='air'?24:2.45,pin.z).project(camera)
+        if(pin)mark.set(pin.x,(pin.y??ground(pin.x,pin.z))+(pin.mode==='air'?24:2.45),pin.z).project(camera)
         const visible=!!(pin&&me.hp&&!aim&&abs(mark.x)<.94&&abs(mark.y)<.9&&mark.z<1&&mark.z>0)
         if(waypoint.hidden===visible)waypoint.hidden=!visible
         if(visible){

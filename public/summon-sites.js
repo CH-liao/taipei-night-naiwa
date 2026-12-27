@@ -25,9 +25,9 @@ const apron = [-62,-39,-28,-17,9,27,38,49].map((x,i)=>({
   x, z:126, yaw:0, name:'夜線機場 '+(i+1)+' 號停機區'
 }))
 const pads = [...heliPads,...apron]
-const scenery = decor.filter(a=>['tree','sign','crane','taxi'].includes(a.kind))
+const scenery = decor.filter(a=>['tree','sign','crane','taxi','bus','stand','carpark'].includes(a.kind))
 const piers = marinas.map(m => ({
-  x: river.x + river.w/2 - 2.25, y: river.y, z:m.z, yaw:0, name:m.name, pier:m
+  x: river.x + (m.west?-1:1)*(river.w/2 - 2.25), y: river.y, z:m.z, yaw:0, name:m.name, pier:m
 }))
 
 // A rotor blade reaches 3.38 m from the mast. Include the full swept disk,
@@ -71,7 +71,9 @@ function clearSurface(q,r,state) {
     if (docks.some(v=>gap(q,v)<r+size[v.kind])) return false
     let overlap=false
     visitPoints(q.x,q.z,r+1,s=>{if (gap(q,s)<r+.65 && abs(q.y-s.y)<2) overlap=true})
-    if (overlap || scenery.some(a=>abs(q.x-a.x)<r+8 && abs(q.z-a.z)<r+8 &&
+    if (overlap || scenery.some(a=>a.kind==='bus'?abs(q.x-a.x)<r+8&&abs(q.z-a.z)<r+2:
+      a.kind==='stand'?abs(q.x-a.x)<r+15&&abs(q.z-a.z)<r+3:
+      a.kind==='carpark'&&abs(q.x-a.x)<r+5&&abs(q.z-a.z-35)<r+.4) || scenery.some(a=>abs(q.x-a.x)<r+8 && abs(q.z-a.z)<r+8 &&
         gap(q,a)<r+(a.kind==='crane'?8:a.kind==='sign'?4:2.5*(a.scale||1)))) return false
   }
   for (const prop of streetProps) {

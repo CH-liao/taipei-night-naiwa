@@ -208,6 +208,13 @@ test('all directions request only a model, and delivery navigation follows the s
   assert.ok(messages.at(-1).includes(point.name))
   change({vehicle:'c30',seat:0})
   assert.equal(room().pin,null)
+  change({vehicle:null,seat:-1})
+  const original=room().pin={x:-448,y:8,z:288,name:'高架設點'}
+  receive({type:'frame',tick:8,events:[delivery]})
+  assert.equal(room().pin.delivery,craft.id)
+  receive({type:'frame',tick:10,events:[delivery]})
+  change({vehicle:'c30',seat:0})
+  assert.equal(room().pin,original)
 })
 
 test('pointer release during a short menu cannot fire, reopen settings or submit a stale choice',async()=>{

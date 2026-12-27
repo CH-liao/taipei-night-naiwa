@@ -37,7 +37,23 @@ export function terrain(x,z){
 }
 export const bridgeY=x=>6*min(ramp(x+336,72),ramp(-x,72))
 export const expressY=z=>8*min(ramp(768-abs(z),87),1)
+// Both basements are open to traffic from the south. A continuous 1:7
+// driveway meets the parking aisle below a separate, walkable roof slab.
+export const parking=[
+  {x:720,z:-240,name:'信義百貨地下停車場'},
+  {x:432,z:672,name:'松庭社區地下停車場'}
+]
+export function basement(x,z){
+  if(x<408||x>744)return
+  for(const p of parking){
+    const dx=abs(x-p.x),dz=z-p.z
+    if(dx<=24&&dz>=-24&&dz<=6)return -4.2
+    if(dx<=4.5&&dz>6&&dz<=36)return (dz-36)*.14
+  }
+}
 export function surface(x,z,previous){
+  const floor=basement(x,z)
+  if(floor!=null)return floor===-4.2&&previous>=-.85?0:floor
   if(onBridge(x,z)){
     const h=bridgeY(x)
     if(previous>=h-.85||x< -264||x> -72)return h
@@ -98,6 +114,8 @@ for(const z of riverZ){
   }
 }
 road(-448,-768,-448,768,20,'express')
+road(-217,537,-217,790,12,'bank')
+for(const z of [624,720])road(-256,z,-217,z,12,'bank')
 // The apron and taxi lanes meet the runway thresholds.
 for(let i=0;i<8;i++){
   const z=-940+22*i
@@ -128,6 +146,7 @@ solid(679,-702,11,11,36,0,'tower')
 solid(679,-702,17,17,7,36,'glass')
 solid(440,-687,212,14,8,0,'glass')
 sign(444,-695,6,'松山空港　國內線')
+decor.push({kind:'stand',x:290,y:0,z:-703})
 for(let i=0;i<14;i++)point(287+i*44,-737,'airport',{x:287+i*44,z:-748,y:0})
 for(let i=0;i<8;i++)point(304+i*42,-704,'airport',{x:304+i*42,z:-714,y:0})
 // Switchbacks. Ends alternate, avoiding a shortcut straight up the hill.
@@ -162,6 +181,10 @@ function hall(x,z,w,d,style){
 function lot(x,z,w,d,h,style){
   const base=min(...[-1,1].flatMap(i=>[-1,1].map(j=>terrain(x+i*w/2,z+j*d/2))))
   const b=solid(x,z,w,d,h+terrain(x,z)-base,base,style)
+  if(style==='home'||style==='hills'){
+    const tint=abs(Math.floor(x*17+z*5))%4
+    for(let j=0;j<4;j++)solid(x,z,w+1-j*1.35,d+1-j*2.6,.54,b.base+b.h+.07+j*.51,tint%2?'roofTile':'roofSlate')
+  }
   blocks.push(b)
   return b
 }
@@ -178,8 +201,15 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
     point(540,-12,'hospital',{x:540,z:0,y:0})
   }else if(l===0&&n===-576){
     hall(43,z,54,39,'station')
+    solid(43,z,56,41,.39,8.65,'roofTile')
+    for(let i=0;i<5;i++)solid(43,z,52-5*i,38-4*i,.68,8.84+i*.62,i%2?'roofTile':'roofRed')
+    for(const k of [-1,1])for(let j=-3;j<=3;j++)solid(43+k*25,z+j*5,1.3,1.3,4.5,0,'limestone')
+    solid(76,-490,15,3.4,.2,2.96,'canopy')
+    solid(76,-490,8,.55,.57,0,'bench')
+    for(const s of [-1,1])solid(76+s*6.7,-490.95,.14,.14,3,0,'pole')
     for(let i=0;i<5;i++)decor.push({kind:'taxi',x:20+i*10,z:-495,y:0})
     sign(43,z+20,6,'臺北車站　南出口')
+    decor.push({kind:'bus',x:76,z:-490,y:0})
     point(43,z,'station',{x:43,y:0,z:-480})
   }else if(tag==='park'){
     for(let j=0;j<4;j++)tree(x+(j%2?12:-12),z+(j-1.5)*depth/6)
@@ -192,7 +222,11 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
       if(depth<60&&k)continue
       solid(x+side*17,z+k*13,18,6,3+3*(roll()>.5),0,'crate')
     }
-    if(tag==='port'&&r===-256)decor.push({kind:'crane',x:r-15,z,y:0})
+    if(tag==='port'&&r===-256){
+      solid(r-15,z,2,2,30,0,'crane')
+      solid(r-6,z,43,2,2,28,'crane')
+      decor.push({kind:'crane',x:r-15,z,y:0})
+    }
   }else if(tag==='market'&&depth>64&&z> -610){
     for(const side of [-1,1])for(let k=-3;k<=3;k++){
       const u=x+side*11,v=z+k*8
@@ -212,6 +246,7 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
       if(roll()<.12){if(tag!=='airport'||u<240)tree(u,v,1.6);continue}
       const h=town?6+8*roll():dense?12+23*roll():tag==='office'?26+roll()**2*105:12+33*roll()
       if(tag==='airport'&&u>240)continue
+      if(u===432&&v===688.5)continue // entrance courtyard above the ramp
       lot(u,v,w,d,h,tag==='office'?'glass':tag)
     }
     if(town||tag==='office')tree(l+13,z,1.45)
@@ -227,6 +262,23 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
     tag==='hills'||tag==='mountain'||l===96||r===96||l===288||l===192&&s<=-672)continue
   const loop=inset=>[{x:l+inset,z:n+inset},{x:r-inset,z:n+inset},{x:r-inset,z:s-inset},{x:l+inset,z:s-inset}]
   circuits.push({x,z,tag,walk:loop(10.3),drive:loop(3),bay:{x,z:n+5.15,yaw:Math.PI/2}})
+}
+for(const {x,y,z,label} of decor){
+  if(!label?.startsWith('士林')&&!label?.startsWith('西門'))continue
+  for(const s of [-1,1])solid(x+s*6.15,z,.36,.41,5.36,0,label.startsWith('士林')?'gate':'blueGate')
+}
+for(const {x,z,name} of parking){
+  solid(x,z-9,48,30,.54,-.54,'deck')
+  solid(x,z-23.75,48,.5,4.2,-4.2,'tile')
+  for(const s of [-1,1]){
+    solid(x+s*23.75,z-9,.5,30,4.2,-4.2,'tile')
+    solid(x+s*14.25,z+5.75,19.5,.5,4.2,-4.2,'tile')
+    solid(x+s*4.65,z+21,.38,30,5,-4.2,'tile')
+    for(const m of [-18,0])solid(x+s*9,z+m,.66,.66,3.66,-4.2,'parking')
+  }
+  road(x,z-9,x,z+48,8,'parking')
+  decor.push({kind:'carpark',x,z,y:-4.2,label:name})
+  point(x+16,z-9,'parking',{x,z:z-9,y:-4.2},-4.2)
 }
 for(const district of districts){
   const {x,z,tag}=district

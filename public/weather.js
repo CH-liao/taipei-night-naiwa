@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {nearbyWalls,airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues,busStops,marketRows,flyoverX} from './map.js'
+import {parking,solids,bridgeY,riverZ,expressY} from './world-regions.js'
+import {airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues,busStops,marketRows,flyoverX} from './map.js'
 import {vendors} from './urban.js'
 
 // Keep all geometry. Upload a new compact set of instances only when a
@@ -62,7 +63,10 @@ const {max,min,abs,sin,cos}=Math
 function ridge(x,z){
   // Ridges rise outside the clear air corridor, beyond the soft return line.
   const d=max(minX-x,x-maxX,minZ-z,z-maxZ)
-  return (abs(x-96)<85&&abs(z+480)<160?-10:-.84)+T.MathUtils.smoothstep(d,20,96)*(103+18*sin(x*.061+z*.035)+12*cos(z*.077-x*.036))
+  // Outside scenery uses a coarse ~60 m grid. Lower every surrounding
+  // vertex, including the next cell beyond the driveway and retaining walls.
+  const underground=abs(x-96)<85&&abs(z+480)<160||parking.some(p=>abs(x-p.x)<92&&abs(z-p.z)<96)
+  return (underground?-10:-.84)+T.MathUtils.smoothstep(d,20,96)*(103+18*sin(x*.061+z*.035)+12*cos(z*.077-x*.036))
 }
 
 export function beacons({box,bulb,bloom}){
@@ -170,8 +174,14 @@ export const roofs=[...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z-1,
   ...arcades.map(a=>a.canopy),...venues.map(v=>v.shell.at(-1)),
   ...[...busStops,...marketRows].map(b=>b.roof),
   ...vendors.map(v=>v.awning),{x:flyoverX,z:0,w:11.4,d:118,base:4.96},
-  ...airport.hangars.map(b=>({...b,base:b.h}))]
-export const sheltered=({x,y,z})=>nearbyWalls(x,z).some(b=>b.style&&y<b.base&&abs(x-b.x)<b.w/2&&abs(z-b.z)<b.d/2)||roofs.some(b=>y<b.base&&abs(x-b.x)<b.w/2&&abs(z-b.z)<b.d/2)
+  ...airport.hangars.map(b=>({...b,base:b.h})),
+  ...solids.filter(b=>b.style==='deck'||b.style==='awning'||b.base>=3&&b.w>3&&b.d>3),
+  ...solids.filter(b=>b.style==='canopy')]
+export const sheltered=({x,y,z})=>{
+  if(abs(x+448)<10&&abs(z)<768&&y<expressY(z)-.91)return true
+  if(x>=-336&&x<=0&&y<bridgeY(x)-.76&&riverZ.some(b=>abs(z-b)<9))return true
+  return roofs.some(b=>y<b.base&&abs(x-b.x)<b.w/2&&abs(z-b.z)<b.d/2)
+}
 
 export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
   const rain=rainStreaks(random)

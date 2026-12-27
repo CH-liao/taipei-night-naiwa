@@ -7,6 +7,7 @@ import {confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {unpack} from './sync.js'
 import {weaponWheel,throwableSlot} from './wheel.js'
+import {guideDelivery,finishDelivery} from './navigation.js'
 import {craftPicker} from './summon-ui.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
@@ -203,6 +204,9 @@ function connect(ready){
     if(msg.type==='welcome'){
       gun.clear()
       view.flash=view.gun=null
+      if(joining.resume&&room?.id===msg.id&&room.code===msg.code){
+        for(const k of ['pin','beforeDelivery','alt','atlas','layers'])msg[k]=room[k]
+      }
       room=msg;backoff=0
       view.syncHz=room.syncHz??15
       room.reconnected=!!joining.resume
@@ -263,7 +267,7 @@ function connect(ready){
     }
     // Remove only the automatic route. A manual or mission pin survives boarding.
     const delivery=room.pin?.delivery
-    if(delivery&&(me.vehicle===delivery||!state.craft.get(delivery)?.hp))room.pin=null
+    if(delivery&&(me.vehicle===delivery||!state.craft.get(delivery)?.hp))finishDelivery(room)
     hud(me,state,room)
     room.reconnected=false
     view.pin=room.nav?.pin
@@ -293,7 +297,7 @@ let lastGlass=-Infinity
 function eventEffect(e){
   if(e.type==='supply')return supplyFeedback(e,me,options)
   if(e.type==='craftDelivery'&&e.id===me.id&&Object.hasOwn(craftStats,e.kind)){
-    room.pin={x:e.x,y:e.y,z:e.z,name:e.name,delivery:e.vehicle}
+    guideDelivery(room,e)
     notify(craftStats[e.kind].name+' · '+e.name+'　'+Math.round(hypot(me.x-e.x,me.z-e.z))+' m　'+keyHint(options.keys,'靠近按 F 搭乘'))
     return sound('ui')
   }

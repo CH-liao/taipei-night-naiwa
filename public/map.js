@@ -11,6 +11,7 @@ export const marinas=['北門渡口','大稻埕碼頭','南岸水門','燈港渡
 for(const [i,z] of [-940,-740,-600,-384,376,566,744,948].entries()){
   marinas.push({x:-105.1,z,name:['關渡','北投','站前','北堤','水岸','南港','貨運','南堤'][i]+'碼頭'})
 }
+marinas.push({x:-205.4,z:568,west:true,name:'商港北碼頭'},{x:-205.4,z:746,west:true,name:'商港南碼頭'})
 export const expressRoads=[]
 function road(x1,z1,x2,z2,w=13){expressRoads.push({x1,z1,x2,z2,w})}
 for(const z of [-288,-192,192,288])road(-96,z,288,z,15)

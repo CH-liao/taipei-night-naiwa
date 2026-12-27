@@ -6,7 +6,7 @@
 // ?case=manual&guest=1 leaves the real lobby open for manual local tests.
 import {build} from 'esbuild'
 import {createServer} from 'node:http'
-import {readFileSync,mkdirSync,writeFileSync} from 'node:fs'
+import {readFileSync,mkdirSync,writeFileSync,appendFileSync} from 'node:fs'
 import {join,resolve,relative} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createHash} from 'node:crypto'
@@ -97,6 +97,7 @@ function client(cases,isBaseline){
       }
       for(const code of [...held])key(code,false)
       if(phase===1)while(sockets.length<expected-1)peer(sockets.length+1)
+      if(kind==='road'&&(name==='accelerate'||name==='express'))tap('KeyY')
       if(name==='map')tap(isBaseline?'KeyM':'KeyP')
       if(name==='weapons')key('Tab',true)
       if(name==='shoot')tap('Digit3')
@@ -131,6 +132,7 @@ function client(cases,isBaseline){
     }else if(kind==='cycle'){
       key('ArrowLeft',elapsed%9000<2100)
     }else{
+      if(kind==='road')key('KeyH',name==='cross'&&u>800&&u<2200)
       const stop=kind==='hill'&&elapsed>5900
       key('KeyW',!stop);key('ShiftLeft',!stop)
       key('Space',stop||kind==='jet'&&elapsed<8900)
@@ -139,7 +141,7 @@ function client(cases,isBaseline){
   const ms=n=>Number.isFinite(n)?Math.round(n*1000)/1000:null
   async function finish(){
     done=true
-    const summary={kind,run,id,background,expected,events,width:canvas.width,height:canvas.height,quality:options.quality,
+    const summary={kind,run,id,background,expected,events,width:canvas.width,height:canvas.height,quality:options.quality,dpr:devicePixelRatio,
       joinMs:ms(firstRender-joinAt),firstFullMs:ms(firstFull-joinAt),firstFrameMs:ms(first),
       createViewMs:ms(viewSetup),assetsReadyMs:ms(readyAt),cityBuildMs:ms(view.benchBuild),
       scriptStartMs:ms(stage),pings,rows}
@@ -221,9 +223,15 @@ function instrument(dir,baseline,manual=false){
         hook('const animateCity=buildCity(scene,renderer),','const qaBegin=performance.now(),animateCity=buildCity(scene,renderer),qaBuild=performance.now()-qaBegin,')
         hook('animateCity(t,camera,me?', 'const qaPaint=performance.now();animateCity(t,camera,me?')
         const sectors=code.includes('createSectors(')?'view.benchPending=sectors.pending;view.benchSectors=sectors.buildMs;':''
-        hook('renderer.render(scene,camera)','view.benchCity=performance.now()-qaPaint;view.benchBuild=qaBuild;'+sectors+
-          'renderer.render(scene,camera);view.benchCalls=renderer.info.render.calls;view.benchTriangles=renderer.info.render.triangles;'+
-          'view.benchGeoms=renderer.info.memory.geometries;view.benchTextures=renderer.info.memory.textures')
+        hook('renderer.render(scene,camera)','view.benchCity=performance.now()-qaPaint;view.benchBuild=qaBuild;'+sectors+'renderer.render(scene,camera)')
+        // Capture after the last pass, including the mirror and first-person
+        // overlay on builds that have them. Fail if the measurement anchor drifts.
+        const lastPass=code.includes('mirror.draw(renderer)')?'mirror.draw(renderer)':'renderer.render(scene,camera)'
+        const lastIndex=code.lastIndexOf(lastPass)
+        if(lastIndex<0)throw Error('Missing final render pass')
+        const end=lastIndex+lastPass.length
+        code=code.slice(0,end)+';view.benchCalls=renderer.info.render.calls;view.benchTriangles=renderer.info.render.triangles;'+
+          'view.benchGeoms=renderer.info.memory.geometries;view.benchTextures=renderer.info.memory.textures;'+code.slice(end)
         hook('Promise.allSettled(compiles).then(finish)','Promise.allSettled(compiles).then(finish).then(()=>view.benchReady?.())')
       }
       return {contents:code,loader:'js'}
@@ -238,7 +246,8 @@ function stage(kind,world,p,map){
     jet:['jet',912,-852,-Math.PI/2],
     road:['apex',-448,-767,0],
     river:['boat',-154,-930,0],
-    hill:['apex',594,578,Math.PI/2]
+    hill:['apex',594,578,Math.PI/2],
+    parking:['apex',720,-198,Math.PI]
   }
   if(!Object.hasOwn(paths,kind))return true
   const [model,x,z,yaw]=paths[kind]
@@ -253,13 +262,54 @@ function stage(kind,world,p,map){
 const manualStarts=new Map([
   ['驗收補給',[9.8,-10.5,0]],
   ['驗收補給二',[7.7,-8.4,Math.PI/2]],
-  ['驗收護甲',[34,-6.3,Math.PI]]
+  ['驗收護甲',[34,-6.3,Math.PI]],
+  ['驗收戰機',[300,-779,Math.PI]],
+  ['驗收快艇',[-105.1,-740,0]],
+  ['驗收地勤',[550,-698,0]],
+  ['驗收高架',[-448,-766,0,'road']],
+  ['驗收山路',[594,578,Math.PI/2,'hill']],
+  ['驗收比賽',[768,336,0]],
+  ['驗收對手',[768,343,Math.PI]],
+  ['驗收停車',[720,-198,Math.PI,'parking']],
+  ['驗收夜市',[-512,-447,0]],
+  ['驗收車站',[43,-496,Math.PI]],
+  ['驗收西門',[-640,48,0]],
+  ['驗收北投',[-832,-720,Math.PI]],
+  ['驗收別墅',[340,736,0]],
+  ['驗收商港',[-217,746,-Math.PI/2]],
+  ['驗收倉庫',[720,288,Math.PI]],
+  ['驗收公園',[-281,220,Math.PI/2]],
+  ['驗收市集',[-512,-432,0]]
 ])
 function stageGuest(world,p,map){
-  const [x,z,yaw]=manualStarts.get(p.name)
+  const [x,z,yaw,drive]=manualStarts.get(p.name)
   const at={x,y:map.ground(x,z),z}
   if(!world.free(p,at))return world.notice(p.id,'測試起點已被佔用，沿用正常出生點')
   Object.assign(p,at,{yaw,hp:50,armor:0,helmet:0})
+  if(drive)stage(drive,world,p,map)
+  if(world.observingGuests)return
+  world.observingGuests=true
+  const folder='evidence/world-expansion/browser'
+  mkdirSync(folder,{recursive:true})
+  const log=join(folder,'guest-'+Date.now()+'.jsonl')
+  const step=world.step
+  let last=0
+  world.step=function(dt){
+    const from=this.events.length
+    const result=step.call(this,dt)
+    const actions=this.events.slice(from).filter(e=>['supply','craftDelivery','shot','death'].includes(e.type))
+      .map(({type,point,amount,kind,weapon})=>({type,point,amount,kind,weapon}))
+    if(this.time>=last+.5||actions.length){
+      last=this.time
+      const actors=[...this.players.values()].filter(a=>manualStarts.has(a.name)).map(a=>({
+        task:a.name.slice(2),hp:a.hp,armor:a.armor,kind:a.kind,x:digits(a.x),y:digits(a.y),z:digits(a.z),
+        speed:digits(a.speed),area:map.district(a.x,a.z),seat:a.seat,weapon:a.weapon,
+        owns:this.craft.filter(v=>v.owner===a.id).map(v=>[v.kind,v.hp,v.grounded])
+      }))
+      if(actors.length)appendFileSync(log,JSON.stringify({seconds:digits(this.time),actors,actions})+'\n')
+    }
+    return result
+  }
 }
 
 function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){

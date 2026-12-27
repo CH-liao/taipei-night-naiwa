@@ -1,9 +1,9 @@
 import {moveBody} from './rules.js'
 import {streets,project,gap,contracts} from './contracts.js'
 import {bounds,venues,shops,garage,marinas,ground} from './map.js'
-import {bridgeY,expressY,terrain,riverAt} from './world-regions.js'
+import {bridgeY,expressY,terrain,riverAt,basement} from './world-regions.js'
 
-const height=(r,x,z)=>r.type==='bridge'?bridgeY(x):r.type==='express'?expressY(z):
+const height=(r,x,z)=>r.type==='parking'?(basement(x,z)??0):r.type==='bridge'?bridgeY(x):r.type==='express'?expressY(z):
   r.z1===r.z2&&r.z1===-480&&Math.abs(x-96)<11?0:terrain(x,z)
 const lanes=streets.map(r=>({...r,nodes:[]}))
 const graph=new Map()
@@ -121,12 +121,22 @@ function waterRoute(origin,pin){
   const x=Math.max(-199,Math.min(-111,pin.x))
   return compact([origin,{x:-156,z:origin.z},{x:-156,z},{x,z}])
 }
+// A delivery temporarily guides the owner to its boarding point. It must
+// never discard an ordinary pin or clear a pin shared with teammates.
+export function guideDelivery(room,event){
+  if(!room.pin?.delivery)room.beforeDelivery=room.pin??null
+  room.pin={x:event.x,y:event.y,z:event.z,name:event.name,delivery:event.vehicle}
+}
+export function finishDelivery(room){
+  if(room.pin?.delivery)room.pin=room.beforeDelivery??null
+  room.beforeDelivery=null
+}
 export function navigate(room,me,state){
   const spec=me.job&&contracts[me.job.kind],goal=spec?.steps[me.job.index]
   const craft=state.craft.get(me.vehicle),pin=room.pin??goal,nav=room.nav
   if(!pin){room.nav=null;return}
-  const mode=craft?.kind==='boat'?'boat':craft||goal?.mode==='air'?'air':'land'
-  if(!nav||gap(nav.pin,pin)>.1||nav.mode!==mode||nav.alt!==room.alt||
+  const mode=craft?.kind==='boat'?'boat':craft||(!room.pin&&goal?.mode==='air')?'air':'land'
+  if(!nav||nav.pin!==pin||nav.mode!==mode||nav.alt!==room.alt||
       (room.tick-nav.tick>12&&gap(me,nav.origin)>4)){
     const origin={x:me.x,y:me.y,z:me.z}
     const path=mode==='air'?[origin,pin]:mode==='boat'?waterRoute(origin,pin):route(origin,pin,room.alt)

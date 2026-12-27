@@ -1,15 +1,18 @@
 import * as T from 'three'
-import {terrain,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
+import {terrain,basement,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
 import {marinas} from './map.js'
+import {cityTime} from './urban.js'
 
 const {abs,max,min,ceil,floor,hypot}=Math
 const palette={
+  roofTile:0x71443d,roofSlate:0x424e56,roofRed:0xa44230,limestone:0xab8b69,
+  canopy:0x394c57,bench:0xefa136,pole:0x739197,crane:0xc98541,gate:0xb0322e,blueGate:0x245467,
   station:0x8c6758,glass:0x294758,home:0xaf9173,hills:0x907261,market:0x866656,
   cinema:0x6a4852,hospital:0xdddac5,factory:0x627377,crate:0xad4427,hangar:0x4d5c65,
   pylon:0xe04a3b,rail:0x969789,acoustic:0x5d7778,awning:0xd02238,stall:0xb78256,
   table:0x925242,tile:0x817b64,concrete:0x616265,deck:0x4f565d,step:0x9b8d77,tower:0x9a9fa6
 }
-const textRows=['北投溫泉','信義百貨','新光咖啡','西門映街','夜線影城','奶蛙茶鋪','南港機廠','鹽酥雞','麵線','甜不辣','急診　＋','台北商港','松庭會館','快車道　↑','Ｈ','０９　→']
+const textRows=['北投溫泉','信義百貨','新光咖啡','西門映街','夜線影城','奶蛙茶鋪','南港機廠','鹽酥雞','麵線','甜不辣','急診　＋','台北商港','松庭會館','快車道　↑','Ｈ','０９　→','環西快速　↑　商港','公車　市府轉運站','機車停放區','北投雜貨舖','西門便利店','自動售票','高鐵　台鐵　捷運','往北門　↑','往淡水　↑','轉乘公車　↑','服務臺','０１ 月台','０２ 月台']
 const labels=[...new Set([...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name)])]
 function atlas(){
   const canvas=document.createElement('canvas')
@@ -35,7 +38,12 @@ function makeSector(spec,shared){
   const tint=new T.Color(),transform=new T.Object3D()
   function box(x,y,z,w,h,d,color,store=batch){store.push([x,y,z,w,h,d,color])}
   function light(x,y,z,w,h,d,color){box(x,y,z,w,h,d,color,lit)}
-  function sign(x,y,z,w,h,label,side=1){
+  function sign(x,y,z,w,h,label,side=0){
+    if(!side){
+      sign(x,y,z,w,h,label,1)
+      sign(x,y,z,w,h,label==='環西快速　↑　北投'?'環西快速　↑　商港':label,-1)
+      return
+    }
     const i=labels.indexOf(label),u=i%4/4,v=1-floor(i/4)/16
     for(const [a,b] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
       panels.push(x+(a-.5)*w*side,y+(b-.5)*h,z)
@@ -51,21 +59,54 @@ function makeSector(spec,shared){
     }
     index.push(i,i+1,i+2,i,i+2,i+3)
   }
+  function concourse(x,z){
+    // Lamps and ticket windows are attached to the hall and its two solid counters.
+    for(let i=-5;i<=5;i++){
+      box(x+i*4,7.7,z,.19,.59,38,0x655650)
+      light(x+i*4,7.32,z,.36,.14,29,0xffe6bb)
+      if(i%2)for(const s of [-1,1]){
+        box(x+i*4,3.5,z+s*19.51,2.9,4.25,.18,0x2c434c)
+        for(const y of [2.9,4.2])light(x+i*4,y,z+s*19.63,2.7,.16,.11,0xffca7c)
+      }
+    }
+    for(const s of [-1,1]){
+      sign(x,5.3,z+s*10,10.2,1.75,s<0?'轉乘公車　↑':'高鐵　台鐵　捷運')
+      for(const k of [-1,1]){
+        box(x+k*4,6.86,z+s*10,.06,1.93,.06,0x635644)
+        const u=x+7*k
+        box(u,1.64,z+s*3.02,4.78,1.82,.06,0x244456)
+        for(let i=-1;i<=1;i++){
+          light(u+i*1.51,1.44,z+s*3.07,.96,.79,.05,0x7ec0cb)
+          box(u+i*1.51,1,z+s*3.12,.93,.16,.25,0x1c363d)
+        }
+        sign(u,2.39,z+s*3.14,4.76,.78,k<0?'自動售票':'服務臺',s)
+        light(x+k*1.69,.018,z+s*10,.22,.02,18,0xdbac42)
+        for(let j=-3;j<=3;j++){
+          light(x+k*24.29,3.09,z+j*5,.08,1.46,.22,0xffd083)
+        }
+      }
+    }
+    for(let k=-4;k<=4;k++)quad(x,z+k*4,48,.08,.008,0x464748)
+  }
   function tree({x,y,z,scale:s}){
     box(x,y+1.2*s,z,.29*s,2.5*s,.29*s,0x533d32)
     for(const k of [-1,1])box(x+k*.65*s,y+(3.8+k*.45)*s,z,1.63*s,2*s,1.48*s,k<0?0x345537:0x436f48,leaves)
   }
-  for(const [x,z,w,d,tint] of spec.land)quad(x,z,w,d,(x,z)=>terrain(x,z)-.054,tint)
+  for(const [x,z,w,d,tint] of spec.land){
+    const ramp=basement(x,z)
+    if(ramp==null)quad(x,z,w,d,(x,z)=>terrain(x,z)-.054,tint)
+    else quad(x,z,w,d,(x,z)=>(basement(x,z)??ramp)-.054,0x595f64)
+  }
   for(const r of spec.roads){
     const {x,z,w,type,across,length,phase}=r,runway=type==='runway',express=type==='express'
-    const base=(a,b)=>type==='bridge'?bridgeY(a):express?expressY(b):
+    const base=(a,b)=>type==='parking'?(basement(a,b)??0):type==='bridge'?bridgeY(a):express?expressY(b):
       across&&z===-480&&abs(a-96)<11?0:terrain(a,b)
     function band(offset,width,h,color,len=length,advance=0){
       const a=x+(across?advance:offset),b=z+(across?offset:advance)
       quad(a,b,across?len:width,across?width:len,(a,b)=>base(a,b)+h,color)
     }
     const y=base(x,z),top=across?.016:.006
-    if(!runway&&type!=='bridge'&&!express&&type!=='hill'&&type!=='tunnel'){
+    if(!runway&&type!=='bridge'&&!express&&type!=='hill'&&type!=='tunnel'&&type!=='parking'){
       band(0,w+4,-.023,0x878278)
     }
     band(0,w,top,runway?0x484b52:type==='trail'?0x806952:0x33383f)
@@ -78,7 +119,7 @@ function makeSector(spec,shared){
         band(s*(w/2-.52),.11,top+.019,0xbabbb6)
         if(runway)light(x,y+.1,z+s*(w/2-.3),.22,.15,.22,0xffeca9)
       }
-      if(phase%4===2&&!express&&!runway&&type==='road'){
+      if(phase%4===2&&!express&&!runway&&type==='road'&&abs(x+448)>16){
         const a=x+(across?0:w/2+.44),b=z+(across?w/2+.44:0),h=terrain(a,b)
         box(a,h+2.8,b,.13,5.6,.13,0x575b58)
         light(a,h+5.64,b,.52,.16,.52,0xffdfa0)
@@ -98,7 +139,13 @@ function makeSector(spec,shared){
     const {x,z,w,h,d,base,style}=b,y=base+h
     box(x,base+h/2,z,w,h,d,palette[style]??0x756759)
     if(style==='stall'){
+      const tint=[0xe83739,0xf7bc49,0xf07847][abs(Math.round(z/8))%3]
       light(x,y+.2,z,2.63,.28,.9,0xffac4e)
+      for(const s of [-1,1]){
+        box(x+s*1.4,2.17,z-2.2,.04,1,.04,0x4c443a)
+        light(x+s*1.4,1.83,z-2.2,.48,.65,.48,tint)
+        for(let j=-1;j<=1;j++)box(x+s*2,1.06,z+j*1.43,.35,.17,1.24,0xd9ba81)
+      }
       for(const s of [-1,1])box(x+s*1.8,y+.85,z,.076,1.7,.076,0x605c4e)
       sign(x,2,z+2.55,3.8,.76,textRows[7+abs(Math.round(z/8))%3])
     }
@@ -113,7 +160,20 @@ function makeSector(spec,shared){
     const hue=abs(floor(x*17+z*5))%4
     box(x,y+.18,z,w+.32,.36,d+.32,0x565651)
     box(x+.8,y+1,z,w*.53,1.85,d*.46,0x696e6a)
-    const wall=glass?0x162d42:0x34373b
+    const wall=glass?[0x162d42,0x1e3847,0x224454,0x193543][hue]:0x34373b
+    if(style==='home'||style==='hills'){
+      for(const s of [-1,1]){
+        const p=z+s*(d/2+.19),g=terrain(x,p)
+        box(x,g+1.14,p,1.5,2.3,.26,0x684837)
+        light(x+.52,g+1,p+s*.145,.13,.14,.02,0xffca69)
+        box(x,g+2.58,p,4.1,.21,1.53,0xb6936a)
+        for(const k of [-1,1]){
+          const u=x+k*w*.29
+          box(u,g+.36,p,2.8,.71,.85,0x614938)
+          box(u,g+.94,p,2.88,.78,.91,0x365f44)
+        }
+      }
+    }
     for(let i=0;i<floors;i++){
       const wy=base+level*(i+.55),seed=(hue+i*3)%7
       box(x,wy,z,w+.052,level*(glass?.83:.51),d+.052,wall)
@@ -127,8 +187,8 @@ function makeSector(spec,shared){
     }
     for(let k=-w/2+.25;k<w/2;k+=glass?3.3:4.6)box(x+k,y-h/2,z,.22,h,d+.18,0x6b7170)
     for(let k=-d/2+.25;k<d/2;k+=4.2)box(x,y-h/2,z+k,w+.18,h,.21,0x646969)
-    if(style==='cinema'||glass||style==='hospital'||style==='market'){
-      const label=style==='hospital'?10:glass?1:style==='cinema'?2+hue:7+hue%3
+    if(style==='cinema'||glass||style==='hospital'||style==='market'||style==='hills'&&hue===0){
+      const label=style==='hills'?19:style==='hospital'?10:glass?1:style==='cinema'?(hue===0?20:2+hue):7+hue%3
       for(const s of [-1,1]){
         box(x,base+3,z+s*(d/2+.57),w, .27,1.24,0x312f35)
         sign(x,base+3.99,z+s*(d/2+.2),min(w*.86,9),1.54,textRows[label],s)
@@ -140,10 +200,57 @@ function makeSector(spec,shared){
   for(const a of spec.features){
     const {kind,x,y,z}=a
     if(kind==='tree')tree(a)
-    if(kind==='sign')sign(x,y,z,12,2.42,a.label)
+    if(kind==='sign'){
+      const station=a.label==='臺北車站　南出口'
+      const gate=a.label.startsWith('士林')||a.label.startsWith('西門')
+      if(station)concourse(x,z-20)
+      if(gate){
+        const red=a.label.startsWith('士林')
+        for(const s of [-1,1]){
+          light(x+s*6.15,3.19,z+.24,.13,3.45,.06,red?0xffa03a:0x4ee7ef)
+        }
+        box(x,y+1.32,z,13.65,.2,.72,0x383134)
+        for(let j=-6;j<=6;j++)light(x+j,y+1.41,z,.23,.21,.86,j%2?0xffeb96:0xf83f60)
+      }
+      if(a.label==='象山　觀景臺')for(const k of [-1,1])box(x+k*4,78.6,z,.24,3.2,.22,0x674632)
+      if(a.label==='地下道　↓　車站'){
+        box(x,y+1.31,z,16.4,.31,.4,0x343d46)
+        for(const s of [-1,1])box(x+s*8.1,1.93,z,.27,3.9,.32,0x343d46)
+      }
+      sign(x,y,z,12,2.42,a.label)
+      if(a.label==='環西快速　↑　北投'){
+        for(const s of [-1,1])box(x+s*9.7,10.63,z,.22,5.8,.22,0x67756f)
+        box(x,14.34,z,19.5,.23,.36,0x67756f)
+        for(const s of [-1,1])light(x+s*4,14.19,z,2.5,.1,.55,0xfff5db)
+      }
+    }
+    if(kind==='bus'){
+      light(x,y+2.91,z,12,.07,.14,0xffffe5)
+      sign(x,y+3.58,z,9,.95,'公車　市府轉運站')
+      for(let j=-5;j<=5;j++)quad(x-4,z+10+j,3.9,.42,.042,0xf3edde)
+      for(const s of [-1,1])box(x+s*6.7,y+.047,z+5,.13,.034,6,0xfdd452)
+    }
+    if(kind==='stand'){
+      for(let i=-5;i<=5;i++)box(x+i*3,y+.032,z,.12,.052,4,0xc6dbe1)
+      for(const s of [-1,1])box(x+s*4,y+1.26,z-2,.11,2.55,.11,0x383d42)
+      sign(x,y+2.54,z-2,8,1.34,'機車停放區')
+    }
     if(kind==='taxi'){
       box(x,y+.04,z,5,.08,10,0x8f7841)
       for(const s of [-1,1])box(x+s*2.38,y+.09,z,.1,.1,10,0xffdc74)
+    }
+    if(kind==='carpark'){
+      sign(x,2.4,z+35,8,1.35,a.label)
+      for(const s of [-1,1]){
+        box(x+s*4.5,1.3,z+35,.18,2.6,.18,0x282c32)
+        light(x+s*3.91,1.75,z+35,.62,.13,.24,0x6affbd)
+        for(let i=0;i<7;i++){
+          box(x-18+i*6,y+.014,z-9+s*9,.14,.03,8,0xefeacf)
+          light(x-18+i*6,-.63,z-9+s*7,2.2,.13,.23,0xffedbd)
+        }
+        for(const m of [-18,0])for(let j=0;j<4;j++)
+          box(x+s*9,y+.47+j*.38,z+m,.68,.2,.68,0xf2ab2f)
+      }
     }
     if(kind==='pad'){
       for(const s of [-1,1])box(x+s*2,.085,z,.96,.1,7,0xf9ecba)
@@ -156,7 +263,10 @@ function makeSector(spec,shared){
       sign(x+1,3,z,6,1.46,a.label)
     }
     if(kind==='crane'){
-      box(x,15,z,2,30,2,0xc98541);box(x+9,29,z,43,2,2,0xdbaa50)
+      for(const k of [-1,1]){
+        box(x,8,z+k*3,.74,16,.84,0x9f5f26)
+        box(x,16,z,2,.56,7,0xc98541)
+      }
       box(x+27,22,z,.11,14,.11,0x232322);box(x+27,15,z,.7,.82,.55,0xc34230)
       light(x,31,z,.62,.63,.62,0xff4932)
     }
@@ -201,8 +311,8 @@ export function sectorLayout(){
   }
   // Split at both banks, at the cut-and-cover trench, and on grade changes.
   const step=(a,b,n=32)=>Array.from({length:ceil((b-a)/n)},(_,i)=>a+n*i)
-  const xs=[...new Set([...step(-1000,1000),-204,-107.5,86,88,104,106,576,-576,1000])].sort((a,b)=>a-b)
-  const zs=[...new Set([...step(-1000,1000),-567,-519,-480,-441,-393,528,1000])].sort((a,b)=>a-b)
+  const xs=[...new Set([...step(-1000,1000),-204,-107.5,86,88,104,106,576,-576,1000,...parking.flatMap(({x})=>[x-24,x-4.5,x+4.5,x+24])])].sort((a,b)=>a-b)
+  const zs=[...new Set([...step(-1000,1000),-567,-519,-480,-441,-393,528,1000,...parking.flatMap(({z})=>[z-24,z+6,z+36])])].sort((a,b)=>a-b)
   for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
     const x=(xs[i-1]+xs[i])/2,z=(zs[j-1]+zs[j])/2
     if(x> -204&&x< -107.5)continue
@@ -217,7 +327,7 @@ export function sectorLayout(){
   }
   for(const {x1,z1,x2,z2,w,type} of regionRoads){
     const across=z1===z2,len=across?x2-x1:z2-z1
-    const cuts=type==='bridge'?[0,72,264,336]:type==='express'?[0,87,1449,1536]:[0,len]
+    const cuts=type==='bridge'?[0,72,264,336]:type==='express'?[0,87,1449,1536]:type==='parking'?[0,15,45,57]:[0,len]
     for(let j=1;j<cuts.length;j++){
       const n=ceil((cuts[j]-cuts[j-1])/(type==='hill'||type==='tunnel'?3:9))
       const length=(cuts[j]-cuts[j-1])/n
@@ -236,13 +346,22 @@ export function createSectors(parent){
   const specs=sectorLayout(),shared={
     cube:new T.BoxGeometry(),leaf:new T.IcosahedronGeometry(1,1),
     wall:new T.MeshLambertMaterial(),glow:new T.MeshBasicMaterial(),
-    text:new T.MeshBasicMaterial({map:atlas(),side:T.DoubleSide}),
+    text:new T.MeshBasicMaterial({map:atlas(),side:T.FrontSide}),
     street:new T.MeshPhongMaterial({vertexColors:true,specular:0x393b3d,shininess:25})
   }
   const queue=[]
   const stats={pending:0,buildMs:0,update}
+  let litAt=-Infinity
   let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0
-  function update(camera,v){
+  function update(camera,v,tick=0){
+    if(Math.abs(tick-litAt)>5){
+      const {night,rain}=cityTime(tick/30)
+      shared.glow.color.setScalar(.63+.55*night+.095*rain)
+      shared.text.color.setScalar(.84+.27*night)
+      shared.street.shininess=25+42*rain
+      shared.street.specular.setScalar(.041+.094*rain)
+      litAt=tick
+    }
     const {x,y,z}=camera.position
     const speed=abs(v?.speed??0)
     const distance=330+max(0,y-45)*1.76

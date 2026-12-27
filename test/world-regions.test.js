@@ -39,7 +39,7 @@ test('all road centrelines clear both ways at 0.5 m spacing for walkers, motorbi
   for(const {x1,z1,x2,z2,type} of regionRoads){
     const a={x:x1,z:z1},b={x:x2,z:z2}
     metres+=Math.hypot(x2-x1,z2-z1)
-    const h=type==='tunnel'?terrain:ground
+    const h=type==='tunnel'?terrain:type==='parking'?(x,z)=>ground(x,z,-4.2):ground
     for(const kind of ['sedan','apex','bike']){
       scan(a,b,h(a.x,a.z),kind)
       scan(b,a,h(b.x,b.z),kind)
@@ -137,5 +137,92 @@ test('regional entities sleep, return and share high altitude deltas without dup
     }
     for(const k of ['x','y','z'])assert.ok(Math.abs(peer.players.get(p.id)[k]-p[k])<.001)
     if(x===672)assert.ok(state.npcs.some(n=>n.id.startsWith('nr')&&n.hp))
+  }
+})
+
+import {parking} from '../public/world-regions.js'
+import {sheltered} from '../public/weather.js'
+import {supplyPoints} from '../public/supply-points.js'
+import {stepSupplies} from '../supply-system.js'
+import {makeFrog,warmFrogs} from '../public/frog.js'
+
+test('garages route through both ramps with solid ceilings and no cross-level grants',()=>{
+  const w=new World(),actor=w.add('visitor','visitor')
+  w.step(dt)
+  for(const {x,z} of parking){
+    const aisle={x,y:-4.2,z:z-9},spawn={x:16,y:0,z:-8}
+    assert.equal(ground(x,z-9),0)
+    assert.equal(ground(x,z-9,-4.2),-4.2)
+    assert.ok(Math.abs(traceWall({x,z:z-9,y:-3},{x:0,y:1,z:0})-2.46)<1e-6)
+    assert.ok(Math.abs(traceScene({}, {x,z:z-9,y:-3},{x:0,y:-1,z:0},30,[],[],[]).end.y+4.2)<.001)
+    for(const [a,b] of [[spawn,aisle],[aisle,spawn]]){
+      const way=route(a,b)
+      assert.equal(way.at(-1).x,b.x)
+      assert.equal(way.at(-1).z,b.z)
+      assert.ok(way.some(q=>q.x===x&&q.z===z+48))
+    }
+    const cache=supplyPoints.find(q=>q.x===x+16&&q.z===z-9)
+    Object.assign(actor,{x:cache.x,y:0,z:cache.z,hp:25,armor:0,helmet:0})
+    stepSupplies(w)
+    assert.ok(!w.supplyTimers.has(cache.id))
+    actor.y=-4.2
+    stepSupplies(w)
+    assert.ok(w.supplyTimers.has(cache.id))
+    for(const kind of ['bike','sedan','apex']){
+      const v=w.vehicles.find(v=>v.kind===kind&&!v.seats.some(Boolean))
+      resetDrive(v)
+      Object.assign(v,{x,y:0,z:z+43,yaw:Math.PI})
+      w.board(actor,v,0,true)
+      const hp=v.hp
+      for(const dir of [1,-1]){
+        v.speed=dir*7
+        w.input(actor.id,{z:dir*.36})
+        let i=0
+        while((dir===1?v.z>z-7:v.z<z+41)&&i++<460){
+          const old=v.y
+          w.carStep(v,dt)
+          assert.ok(Math.abs(old-v.y)<.25)
+        }
+        assert.ok(i<460,JSON.stringify([kind,x,z,v.x,v.z,v.y,dir]))
+        assert.equal(v.y,dir===1?-4.2:0)
+        assert.equal(v.hp,hp)
+      }
+      w.leave(actor,null,true)
+      Object.assign(v,{x:0,y:0,z:0})
+    }
+  }
+})
+
+test('airport and harbour staff share frog rig and react to occupied local craft',()=>{
+  const models=new Set(warmFrogs()),styles=new Set()
+  for(const [job,x,z,kind] of [['airport',463,-737,'heli'],['port',-277,692,'boat']]){
+    const w=new World(),p=w.add('pilot','pilot')
+    Object.assign(p,{x,y:0,z})
+    w.step(dt)
+    const actor=w.npcs.find(n=>n.job===job&&n.role==='ped'&&Math.hypot(n.x-x,n.z-z)<152)
+    assert.ok(actor?.hp)
+    const root=makeFrog(actor.role,actor.variant,actor.job)
+    assert.ok(models.has(root.children[0].geometry))
+    styles.add(root.children[0].geometry)
+    root.userData.dispose()
+    const v=w.craft.find(a=>a.kind===kind)
+    Object.assign(v,{x:actor.x,y:0,z:actor.z+6})
+    v.seats[0]=p.id
+    w.npcStep(actor,dt)
+    assert.equal(actor.intent,job==='airport'?'marshal':'mooring')
+    w.alarm(actor,p)
+    w.npcStep(actor,dt)
+    assert.ok(actor._.fear>0)
+  }
+  assert.equal(styles.size,2)
+})
+
+test('rain reaches the open road but not underground aisles, halls, canopies or the water below bridges',()=>{
+  for(const [x,y,z] of [[43,1,-528],[96,-4,-480],[-448,1,288],[76,1,-490],[-155,1,432],[720,-2,-249],[432,-3,663]]){
+    assert.equal(sheltered({x,y,z}),true)
+    assert.equal(sheltered({x,y:155,z}),false)
+  }
+  for(const [x,y,z] of [[96,2,-480],[-448,10,288],[-155,8,432],[720,-1,-224]]){
+    assert.equal(sheltered({x,y,z}),false)
   }
 })

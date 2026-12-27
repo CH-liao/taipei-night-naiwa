@@ -103,10 +103,11 @@ function action(a, name, restart = false) {
   }
 }
 
+const regionalJobs={airport:'機場地勤',port:'貨運人員',commuter:'通勤族',hiker:'登山客',courier:'外送員'}
 const professions={ped:'路人',driver:'駕駛',passenger:'乘客',clerk:'店員',dealer:'店員',vendor:'攤販',cop:'巡警',swat:'特勤',rider:'騎士'}
 function identity(a) {
   if (!a) return '環境'
-  if (a.role) return '奶蛙'+(a.garageShop?'車行店員':professions[a.role]??'市民')
+  if (a.role) return '奶蛙'+(a.garageShop?'車行店員':(a.role==='ped'?regionalJobs[a.job]:null)??professions[a.role]??'市民')
   return a.name+(a.number?' #'+a.number:'')
 }
 const separation=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -2296,6 +2297,18 @@ export class World {
     }
     if (n.role === 'clerk' || n.role === 'dealer' || n.role === 'vendor') return this.staffStep(n, dt)
     if (m.fear) return this.evade(n, dt)
+    if (n.role==='ped' && (n.job==='airport'||n.job==='port') && !m.crossing) {
+      const apron=n.job==='airport'
+      const v=nearest(n,this.craft,apron?29:18,v=>v.hp&&v.y<n.y+12&&
+        (apron?v.kind!=='boat':v.kind==='boat')&&v.seats[0]&&clear(n,v))
+      if(v){
+        if(distance(v,n)<7&&Math.abs(v.speed)>4){this.alarm(n,v);return}
+        n.intent=apron?'marshal':'mooring'
+        n.yaw=angle(n,v)
+        action(n,apron?'wave':'stock')
+        return
+      }
+    }
     if (n.role==='ped' && !m.crossing && n.action!=='chair') {
       if(n.action==='stumble') {
         if (n.age<.54) return

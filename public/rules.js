@@ -1,6 +1,6 @@
 import { ammoTarget } from './supply-access.js'
 import {buildWallTree} from './wall-tree.js'
-import {submerged, terrain, expressY, bridgeY, riverZ} from './world-regions.js'
+import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ} from './world-regions.js'
 import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
 import {postContact,traceShaft} from './obstacles.js'
 import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
@@ -915,8 +915,12 @@ function terrainHit(o,d,limit){
   const x2=o.x+d.x*limit,z2=o.z+d.z*limit
   if(Math.max(o.x,x2)>576&&Math.max(o.z,z2)>528 ||
      Math.min(o.x,x2)<-576&&Math.min(o.z,z2)<-480 ||
-     Math.max(o.x,x2)>86&&Math.min(o.x,x2)<106&&Math.min(o.z,z2)<-390&&Math.max(o.z,z2)>-568){
-    const below=t=>o.y+t*d.y<=terrain(o.x+t*d.x,o.z+t*d.z)
+     Math.max(o.x,x2)>86&&Math.min(o.x,x2)<106&&Math.min(o.z,z2)<-390&&Math.max(o.z,z2)>-568 ||
+     Math.max(o.x,x2)>408&&parking.some(p=>Math.max(o.x,x2)>=p.x-24&&Math.min(o.x,x2)<=p.x+24&&Math.max(o.z,z2)>=p.z-24&&Math.min(o.z,z2)<=p.z+36)){
+    const below=t=>{
+      const x=o.x+t*d.x,z=o.z+t*d.z
+      return o.y+t*d.y<=(basement(x,z)??terrain(x,z))
+    }
     for(let s=0;s<limit;s+=1){
       let a=s,b=Math.min(s+1,limit)
       if(!below(b))continue
