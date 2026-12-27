@@ -298,6 +298,7 @@ for(const hz of [15,30])test('local WS '+hz+' Hz · two delayed viewpoints of th
       const h=v.hits.at(-1)
       assert.equal(h.id,runner.id)
       assert.equal(h.by,c.id)
+      if(v===peers[0])t.diagnostic(JSON.stringify({index:i,frame,point:1.22,part:h.part,damage:h.damage,pose:target.gaitPhase,y:target.y,stamp:comparison[i]}))
       assert.ok(h.damage>0&&h.damage<=39)
       assert.deepEqual(v.hits,peers[0].hits)
     }

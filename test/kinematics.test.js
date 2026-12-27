@@ -40,6 +40,21 @@ for(const [x,z] of [[0,4.5],[4.5,0],[-4.5,0],[0,-4.5],[3.182,3.182],[5.303,5.303
   assert.ok(span(twist)>.03&&span(elbow)>.02)
 })
 
+test('lateral transfer keeps the sternum on the chest ray for every phase without pulling the hips down',()=>{
+  for(const speed of [2.4,4.5,7.5])for(let i=0;i<120;i++){
+    const s={...origin(),z:0,yaw:0,pitch:0,action:'walk',weapon:0,
+      stride:[100*speed,0,0,0,0,0,260,0,1],gaitPhase:i/120}
+    const legs=[{d:-1},{d:1}],{hip}=lowerStance(s,s,0,legs)
+    assert.ok(hip.y>.745&&hip.y<.815)
+    assert.ok(legs[1].x-legs[0].x>.155)
+    for(const offset of [-4,-1,1,4]){
+      const eye=new Vector3(offset,1.48,10)
+      const dir=new Vector3(-offset,-.26,-10).normalize()
+      assert.equal(traceActor(eye,dir,s).part,'chest')
+    }
+  }
+})
+
 test('pelvis and knee reach across strafe angles at walking and sprinting speeds',()=>{
   for(const speed of [2.4,4.5,5.9,7.5])for(let a=0;a<6.28;a+=Math.PI/12)for(let i=0;i<120;i++){
     const p={...origin(),stride:[100*speed*Math.sin(a),100*speed*Math.cos(a),0,0,0,0,260,0,1],gaitPhase:i/120}

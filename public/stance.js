@@ -288,9 +288,9 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     // Stagger the trailing shoe and curve the recovery foot inward when
     // the legs pass. Limit the split on the outside of a lateral step.
     const side=abs(lateral)*weight
-    const width=.117+.043*load+.183*side
+    const width=.117+.043*load+.071*side
     const travel=stride*lateral
-    const allowance=width-.029
+    const allowance=width+.112*side-.029
     const leadIn=allowance*.9
     const extra=max(0,abs(travel)-leadIn)
     const sideShift=abs(travel)-extra+extra/(1+extra/(allowance-leadIn))
@@ -309,6 +309,17 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
   if(!off){
     // Limit the double-flight interval of a fast stride. Lower the pelvis
     // when a long step would otherwise require stretching a bone.
+    // Feet can approach the midline during a fast side step. Let the
+    // unloaded shoe clear the planted shoe instead of spreading both legs
+    // to their limit and pulling the torso down on each change of support.
+    const [left,right]=limbs
+    const gap=.16-(right.x-left.x)
+    if(gap>0){
+      const lift=left.clearance+right.clearance
+      const share=lift>1e-7?right.clearance/lift:.5
+      left.x-=gap*(1-share)
+      right.x+=gap*share
+    }
     let ramp=0
     if(abs(pos.x-flyoverX)<5.7&&bridgeHeight(pos.z-.85)!==bridgeHeight(pos.z+.85)){
       const gap=pos.y-bridgeHeight(pos.z)
@@ -416,7 +427,7 @@ export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0)
     // The two hands on a sidearm rest below the sternum. Lift together
     // to fire and settle after recoil. Raised hands still stop rounds.
     const settle=s.action==='shoot'?smoothstep(age,.048,.178):1
-    const low=s.weapon===2?.235*(1-aim)*settle:0
+    const low=s.weapon===2?.15*(1-aim)*settle:0
     raise=low-lerp(.65,.77,aim)-pitch*.72+.34*travel+.104*beat-.11*recoil+.12*jolt
     flex=(s.weapon===2?-1.52:-1.78)-.16*travel-.128*beat+.044*(gait.shoulderBeat||0)*loose-.067*recoil-.28*jolt
     sweep=.455-.12*travel+.065*beat-stance.ry*.52
@@ -429,7 +440,7 @@ export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0)
     raise=lerp(raise,.18,draw)
     flex=lerp(flex,-.89,draw)
     raise=lerp(raise,.55,wall)
-    flex=lerp(flex,-1.34,wall)
+    flex=lerp(flex,s.weapon===2?-1.095:-1.34,wall)
     flare=lerp(flare,-.089,wall)
   }
   if(dead){
