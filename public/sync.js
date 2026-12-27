@@ -53,8 +53,10 @@ function inventoryDelta(slots,before){
   }
   return changes
 }
-function assignPatch(a,patch){
-  if(!patch.kit)return Object.assign(a,patch)
+function assignPatch(a,patch,key){
+  // A vehicle's numeric kit is its installed tuning package, including on
+  // full frames. Only player deltas can carry sparse inventory triples.
+  if(key!=='players'||!Array.isArray(patch.kit))return Object.assign(a,patch)
   const {kit,...fields}=patch
   const inventory=a.inventory.slice()
   for(let i=0;i<kit.length;i+=3){
@@ -71,7 +73,7 @@ function apply(rows,patch,key){
     a[k]=k==='stride'||k==='ack'?v:(units(a[k])+v)/1000
     mask&=mask-1
   }
-  if(i<patch.length)assignPatch(a,patch[i])
+  if(i<patch.length)assignPatch(a,patch[i],key)
 }
 
 export function indexFrame(frame){
@@ -102,7 +104,7 @@ export function delta(frame,prior,steps=ticksPerPacket,packed=false,current,comp
         }
         const v=a[k],old=b[k]
         if(v===old)continue
-        if(compactKit&&k==='inventory'&&Array.isArray(v)&&v.length===old?.length){
+        if(compactKit&&key==='players'&&k==='inventory'&&Array.isArray(v)&&v.length===old?.length){
           const changes=inventoryDelta(v,old)
           if(changes)(other??={}).kit=changes
           continue
@@ -141,7 +143,7 @@ export function unpack(packet,state){
     for(const a of packet[key]??[]){
       if(Array.isArray(a))apply(state[key],a,key)
       else if(a.removed)state[key].delete(a.id)
-      else state[key].set(a.id,assignPatch(state[key].get(a.id)??{},a))
+      else state[key].set(a.id,assignPatch(state[key].get(a.id)??{},a,key))
     }
   }
   return state

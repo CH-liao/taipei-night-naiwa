@@ -47,6 +47,29 @@ for(const hz of [15,20,30])test('packed '+hz+' Hz snapshots round-trip full enti
   assert.ok(tuples>count*15)
 })
 
+test('A car tuning kit and inventory delta coexist on spawn, modification, late join and full resync',()=>{
+  const player=(ammo,x=0)=>({id:'p1',age:0,x,inventory:[null,{ammo,reserve:720}]})
+  const car=(kit,x=0)=>({id:'g4',kind:'apex',kit,x})
+  for(const mode of [1,2,3]){
+    const state={},initial={players:[player(12)],vehicles:[car(0)]}
+    unpack({...initial,full:true},state)
+    let prior=indexFrame(initial)
+    for(const [kit,ammo,x] of [[256,11,0],[768,10,2],[0,9,4],[128,8,4]]){
+      const frame={players:[player(ammo,x)],vehicles:[car(kit,x)]}
+      const index=indexFrame(frame),packet=delta(frame,prior,1,mode>=2,index,mode===3)
+      unpack(JSON.parse(JSON.stringify(packet)),state)
+      const late=unpack(JSON.parse(JSON.stringify({...frame,full:true})),{})
+      for(const replica of [state,late]){
+        assert.deepEqual(replica.vehicles.get('g4'),car(kit,x))
+        assert.deepEqual(replica.players.get('p1').inventory,player(ammo).inventory)
+      }
+      prior=index
+    }
+    unpack({vehicles:[car(128)],full:true},state)
+    assert.deepEqual(state.vehicles.get('g4'),car(128))
+  }
+})
+
 test('repeating submillimetre moves never accumulate drift across numeric and opaque ids',()=>{
   const client={}
   let previous
