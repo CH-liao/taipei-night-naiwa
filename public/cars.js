@@ -483,10 +483,10 @@ export function makeCar(kind, variant=0) {
           }
         }else{
           // Scripted demonstrations can still provide just an entering seat.
-          const occupant=v.seats?.[i]??null
+          const occupant=v.seats?.[1-i]??null
           if(door.occupant!==undefined&&door.occupant!==occupant)door.opened=time
           if(v.seats)door.occupant=occupant
-          if(enterSeat===i)door.opened=time-.32
+          if(enterSeat===1-i)door.opened=time-.32
         }
         door.hinge.rotation.y=v.roll||ratio<=0?0:doorAngle(.49-(time-door.opened),i,v)
         if(door.hinge.rotation.y)open=true

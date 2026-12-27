@@ -110,7 +110,7 @@ test('each car door and its glass clear the correct seat on entry, exit and driv
       car.userData.update(state,time,.016,4,entering)
       car.updateMatrixWorld()
       for (const seat of [0,1]) for (const height of [seatY+.22,seatY+.89]) {
-        const side = seat ? 1 : -1
+        const side = seat ? -1 : 1
         const ray = new Raycaster(new Vector3(3*side,height,seatZ), new Vector3(-side,0,0), 0, 2.26)
         const hits = ray.intersectObjects(car.children.filter(m=>m.visible))
         assert.equal(hits.length === 0, openSeat === seat, kind+' seat '+seat+' at '+time)
@@ -121,13 +121,13 @@ test('each car door and its glass clear the correct seat on entry, exit and driv
     check(2.2)
     state.seats[1] = null
     check(2.25)
-    assert.ok(car.getObjectByName('door1').rotation.y < 0)
+    assert.ok(car.getObjectByName('door0').rotation.y > 0)
     check(2.35,1)
     check(2.5,1)
     check(2.8)
     state.seats[0] = 'p2'
     check(3)
-    assert.ok(car.getObjectByName('door0').rotation.y > 0)
+    assert.ok(car.getObjectByName('door1').rotation.y < 0)
     check(3.2,0)
     check(3.53)
     car.userData.dispose()

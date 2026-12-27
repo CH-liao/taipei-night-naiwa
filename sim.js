@@ -1,5 +1,5 @@
 import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches, nearbyPoles, deliveries, docks, airBounds } from './public/map.js'
-import { weapons, contactRange, supplies, seatPose, vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
+import { weapons, contactRange, supplies, atShelf, seatPose, seatSide, vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
 import { walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
 import { heavyInput, entrySeat, nearestCar, nearestPickup, canSupply, ammoCapacity, ammoOffer, supplyField, carPrices, craftStats, lockPoint } from './public/rules.js'
 import { parkedCraft, navigate, bearing, acquire } from './public/flight.js'
@@ -342,6 +342,16 @@ export class World {
     if (!p.vehicle && !p.bail && Number.isFinite(raw.yaw)) p.yaw = wrap(raw.yaw)
     if (Number.isFinite(raw.pitch)) p.pitch = clamp(raw.pitch, -1.45, 1.45)
     for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake']) i[key] = raw[key] === true
+    // Accept only the direction of a shot. No client-supplied origin, hit
+    // point or target. Keep the press bearing even if released in one tick.
+    if(i.fire&&!p.vehicle&&p.weapon>=2&&p.weapon<=6&&Array.isArray(raw.zero)&&raw.zero.length===2){
+      const [x,y]=raw.zero
+      if(Number.isFinite(x)&&Number.isFinite(y)&&abs(x)<=PI&&abs(y)<.6){
+        const pitch=clamp(p.pitch+y,-PI/2,PI/2)
+        if(cos(p.pitch)*cos(pitch)*cos(x)+sin(p.pitch)*sin(pitch)>.83)
+          i.bearing={yaw:p.yaw+x,pitch,weapon:p.weapon}
+      }
+    }
     if (!i.aim) p._.cancelAim = false
     if (!i.fire) p._.blockFire = false
     if (p._.blockFire) i.fire = false
@@ -439,7 +449,7 @@ export class World {
         p.exitConfirm = 0
         const spot = this.exitSpot(p, v)
         if (!spot) {
-          this.openDoor(v,p.seat,true)
+          this.openDoor(v,seatSide(v.kind,p.seat)>0?1:0,true)
           return this.notice(id, '車門被擋住，請移至空曠處')
         }
         this.leave(p, spot)
@@ -545,10 +555,11 @@ export class World {
       case 'buy':
       case 'deliver':
       case 'rob': {
-        const s = nearest(p, this.shops, 3.3, s => this.atShop(p, s))
+        const s = nearest(p, this.shops, op==='buy'?6:3.3, s => this.atShop(p, s,op==='buy'))
         if (!s || s.robber) return this.notice(id, '店員暫時無法服務')
         const n = this.find(s.clerk)
         if (op === 'rob') {
+          if (atShelf(p,s)) return this.notice(id,'請前往櫃檯')
           if (s.cooldown) return this.notice(id, '商店警戒中，剩餘 ' + Math.ceil(s.cooldown) + ' 秒')
           s.robber = id
           action(n, 'scared')
@@ -705,6 +716,11 @@ export class World {
     if (stocked) {
       const item = { id: 'i' + this.nextId++, ...spot, weapon: p.weapon,
         _: { expires: this.time + 60 } }
+      if(!p.hp){
+        item.lostBy=p.id
+        if(p.death)p.death.dropTick=Math.round(this.time*30)
+        item.expiresTick=Math.round(item._.expires*30)
+      }
       const issued=p._.issued?.[p.weapon] || 0
       if (isThrowable(p.weapon)) {
         // Keep independently acquired units transferable even in a mixed stack.
@@ -735,9 +751,9 @@ export class World {
     return true
   }
 
-  atShop(p, s) {
+  atShop(p, s, browsing=false) {
     const clerk = this.find(s.clerk)
-    return p?.hp && !p.vehicle && clerk.hp && !clerk._.fear && businessOpen(s.id,this.time) && distance(p, s) <= 3.3 && clear(p, clerk)
+    return p?.hp && !p.vehicle && clerk.hp && !clerk._.fear && businessOpen(s.id,this.time) && (distance(p, s) <= 3.3 || browsing && atShelf(p,s)) && clear(p, clerk)
   }
 
   cancelRobbery(s) {
@@ -804,7 +820,7 @@ export class World {
       v.ignition = true
       v.park = false
     }
-    if (!initial) this.openDoor(v,seat)
+    if (!initial) this.openDoor(v,seatSide(v.kind,seat)>0?1:0)
     v._.abandoned = 0
     Object.assign(a, seatPose(v, seat), { vehicle: v.id, kind: v.kind, seat, speed: v.speed })
     if (initial) Object.assign(a._, { car: v.id, seat })
@@ -849,7 +865,7 @@ export class World {
       }
       return
     }
-    const side = a.seat ? 1 : -1
+    const side = seatSide(v.kind,a.seat)
     const { w, d } = vehicleStats[v.kind] ?? craftStats[v.kind]
     if (vehicleStats[v.kind]) {
       // Probe the actual door opening, not just a free endpoint on the far
@@ -900,7 +916,7 @@ export class World {
     if (!v || v.seats[a.seat] !== a.id) return false
     let dest = spot || ((!special || v.grounded) && this.exitSpot(a, v))
     if (!dest && !forced) {
-      this.openDoor(v,a.seat,true)
+      this.openDoor(v,seatSide(v.kind,a.seat)>0?1:0,true)
       this.notice(a.id, '車門被擋住，請移至空曠處')
       return false
     }
@@ -1331,9 +1347,14 @@ export class World {
     const hits = new Map()
     const count = k === 4 ? 7 : 1
     const rays=this.lag?.prepare(this,p)??this
+    const bearing=i.bearing?.weapon===k?i.bearing:p
+    // A click and a release can arrive between the same two world steps.
+    // Keep the sight mode that produced the sampled ray, even if the
+    // player has released the aim button or raised the sights since.
+    const aimed=bearing===p?p.aim:i.aim
     for (let j = 0; j < count; j++) {
-      const spread = p.aim && !j ? 0 : w.spread
-      const yaw = p.yaw + (Math.random() - .5) * spread, pitch = p.pitch + (Math.random() - .5) * spread
+      const spread = aimed && !j ? 0 : w.spread
+      const yaw = bearing.yaw + (Math.random() - .5) * spread, pitch = bearing.pitch + (Math.random() - .5) * spread
       const { target, part, end, post } = rays.trace(p, origin, direction(yaw, pitch), w.range)
       this.shot(p, k, origin, end, target, !j, false, undefined, undefined, post, part, i.trigger)
       if (target) {

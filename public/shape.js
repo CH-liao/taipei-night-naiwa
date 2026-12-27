@@ -29,7 +29,7 @@ export function frogPose(s) {
   const passenger = s.seat > 0 || (s.seat !== 0 && s.role === 'passenger')
   const brake = seated && !chair ? clamp(s.braking || 0) : 0
   const brace = seated && !chair && a !== 'enter' ? clamp(max(s.brace || 0, (s.hit||0)/.36, a==='scared'?1:0)) : 0
-  const door = passenger ? 1 : -1
+  const door = (passenger ? -1 : 1) * (bike ? -1 : 1)
   const entering = a === 'enter' ? 1 - ease(age / .38) : 0
   const exiting = a === 'exit' ? 1 - ease(age / .32) : 0
   const fast = a === 'run' || a === 'flee', jog = a === 'jog', back = a === 'back', lateral = a === 'sidestep'
@@ -81,7 +81,7 @@ export function frogPose(s) {
     tilt: slant - hit * .25 * sin(impact) + steer * (bike ? -.22 : .093),
     nod: laugh ? -.18 + quake * .07 : scared ? -.13 : keying ? .26 * keying : arms ? .055 : .029 * sin(t * 2.1) + brace * .21,
     roll: a === 'chin' ? -.28 : a === 'tilt' ? .26 : a === 'cheeks' ? .16 : .022 * sin(t * 2.7),
-    turn: max(-.63, min(.63, (s.look || 0) + steer * .29 + .49 * keying + (seated && passenger ? .21 : 0) + (scared ? .36 * sin(age * 10) :
+    turn: max(-.63, min(.63, (s.look || 0) + steer * .29 + .49 * keying + (seated && passenger ? door*.21 : 0) + (scared ? .36 * sin(age * 10) :
       !walking && !arms && !laugh ? .16 * sin(t * 1.4) : 0))),
     belly: 1 + (.018 + breathe*.034) * sin(t * (2.41+.053*character) + 4.3*breathe) + quake * .05 + abs(stride) * .022,
     laugh: +laugh, scared: max(+scared,brace*.68), surprise: max(+surprise,brace), angry: +(angry || arms || warn || punch), hit, fall,
@@ -97,6 +97,13 @@ export function frogPose(s) {
   if (s.intent==='watch'||concern) pose.scared = max(pose.scared,.34)
   if (chat) pose.smile = .8
   if (stock) pose.trade = stock
+  // The clerk scans the order, looks up to the customer and gives a
+  // small nod at hand-off. Same joint motion for render and ray tests.
+  if(trade){
+    pose.nod+=.16*sin(Math.PI*clamp((age-.66)/.51))
+    pose.smile=max(pose.smile,pass)
+  }
+  if(register||stock)pose.turn+=.081*sin(age*7.5+character)
   if (a==='brake') {
     pose.tilt -= .11*stop
     pose.nod += .21*stop

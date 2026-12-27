@@ -210,7 +210,7 @@ export function nearestCar(p,vehicles,craft,players,mode){
     if(seat<0||!reachable(p,v,1.1,1.1)||!special&&!reachable(p,v,.28,.28))continue
     const side=(p.x-v.x)*Math.cos(v.yaw||0)-(p.z-v.z)*Math.sin(v.yaw||0)
     const facing=(Math.sin(p.yaw||0)*(v.x-p.x)+Math.cos(p.yaw||0)*(v.z-p.z))/(d||1)
-    const score=d-.39*facing+(side*(seat?1:-1)<-.5?.18:0)+Math.abs(v.speed||0)*.023
+    const score=d-.39*facing+(side*seatSide(v.kind,seat)<-.5?.18:0)+Math.abs(v.speed||0)*.023
     if(score<range){range=score;best=v}
   }
   return best
@@ -246,16 +246,22 @@ export function dropSurface(x,z,height){
   if(moveBody(at,0,0,.34,1.83))return at
 }
 
+// Shelves are inside the solid outer walls and may be browsed from the
+// aisle. Distance to a clerk alone would also permit buying through glass.
+export function atShelf(p,shop){
+  const x=Math.abs(p.x-shop.x),z=p.z-shop.z
+  return shop.type!=='garage'&&!p.vehicle&&p.hp>0&&p.y<.45&&x>=2.28&&x<=3.64&&z>=-4.5&&z<=1.49
+}
 export function useTarget(p,state){
   const item=nearestPickup(p,state.items)
   let shop,range=3.3
   for(const s of state.shops.values()){
     const d=Math.hypot(p.x-s.x,p.z-s.z)
-    if(d<=range){shop=s;range=d}
+    if(d<=range||atShelf(p,s)){shop=s;range=d}
   }
   const clerk=shop&&state.npcs.get(shop.clerk)
   const open=!!(p.hp&&!p.vehicle&&clerk?.hp&&!shop.paused&&!shop.robber&&reachable(p,clerk,1.1,1.1))
-  return {item,shop,open}
+  return {item,shop,open,shelf:!!shop&&atShelf(p,shop)}
 }
 
 const level={pitch:0,lean:0,slopePitch:0,slopeLean:0}
@@ -290,10 +296,15 @@ export function vehiclePose(v){
   lean+=bank*travel+(v.bankRoad||0)
   return {pitch,lean,slopePitch,slopeLean}
 }
+// Vehicles face local +Z. The driver's left is local +X. Door and glass
+// indices are physical sides (-X, +X), independent of occupant order.
+export function seatSide(kind,seat){
+  return (seat?-1:1)*(craftStats[kind]||kind==='bike'?-1:1)
+}
 export function seatPose(v,seat){
   const {seatY,seatZ,seatX=.49}=vehicleStats[v.kind]??craftStats[v.kind]
   const bike=v.kind==='bike'
-  let x=bike?0:seat?seatX:-seatX, z=bike?(seat?-.54:.28):seatZ,y=seatY
+  let x=bike?0:seatSide(v.kind,seat)*seatX, z=bike?(seat?-.54:.28):seatZ,y=seatY
   const {pitch,lean}=vehiclePose(v)
   if(lean){
     const a=Math.cos(lean),b=Math.sin(lean)
@@ -899,6 +910,23 @@ function terrainHit(o,d){
 }
 
 // Use the same centre ray for HUD projection and the server's individual pellets.
+// Probe along the bumper at parking speed. Exclude our own shell and riders.
+export function parkClearance(car,state){
+  const {w,d}=vehicleStats[car.kind],s=Math.sin(car.yaw),c=Math.cos(car.yaw)
+  const cars=[...state.vehicles.values()].filter(v=>v.id!==car.id&&Math.hypot(v.x-car.x,v.z-car.z)<11)
+  const actors=[...state.players.values(),...state.npcs.values()].filter(a=>!a.vehicle&&a.hp&&Math.hypot(a.x-car.x,a.z-car.z)<8)
+  return [1,-1].map(sign=>{
+    let gap=3
+    const dir={x:s*sign,y:0,z:c*sign}
+    for(const u of [-.44,-.22,0,.22,.44]){
+      const start={x:car.x+s*sign*(d/2-.18)+u*w*c,y:car.y+.49,z:car.z+c*sign*(d/2-.18)-u*w*s}
+      const {end}=traceScene(car,start,dir,gap+.18,cars,actors,state.craft,state.poles)
+      gap=Math.max(0,Math.min(gap,Math.hypot(end.x-start.x,end.z-start.z)-.18))
+    }
+    return gap
+  })
+}
+
 export function traceScene(source, origin, dir, range, vehicles, actors, craft, changes) {
   const contact={},wall=traceWall(origin,dir,0,contact)
   let d = Math.min(range, terrainHit(origin,dir), wall), target, part, mounted

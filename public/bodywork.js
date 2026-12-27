@@ -590,7 +590,7 @@ export function bodywork(kind){
     }))
     // Wrap the rear quarter up from the fender, leaving a smaller triangular
     // rear window instead of a transparent wall behind the front seats.
-    body.panel(enamel,haunches[side<0?0:1])
+    body.panel(enamel,haunches[side<0?1:0])
     const pane=side<0?2:4
     glass.panel(white,panes[pane])
     glass.panel(white,panes[pane+1])
@@ -644,15 +644,27 @@ export function bodywork(kind){
   add(dark,0,seatY+.126,seatZ+.13,.14,.278,1.12)
   add(carbon,0,seatY+.238,seatZ+.338,.267,.619,.235,-.39)
   add(cyan,0,seatY+.469,seatZ+.481,.211,.133,.012,-.39)
-  add(carbon,-.49,seatY+.643,seatZ+.599,.078,.07,.326,.32)
-  stamp(ring,rubber,-.49,seatY+.71,seatZ+.45,1,1,1,.361)
-  add(carbon,-.49,seatY+.71,seatZ+.45,.382,.05,.049,.361)
-  add(chrome,-.49,seatY+.626,seatZ+.42,.045,.144,.032,.361)
-  stamp(drum,red,-.49,seatY+.71,seatZ+.42,.083,.04,.083,PI/2+.36)
-  for(const u of [-.58,-.39]){
+  add(carbon,.49,seatY+.643,seatZ+.599,.078,.07,.326,.32)
+  stamp(ring,rubber,.49,seatY+.71,seatZ+.45,1,1,1,.361)
+  add(carbon,.49,seatY+.71,seatZ+.45,.382,.05,.049,.361)
+  add(chrome,.49,seatY+.626,seatZ+.42,.045,.144,.032,.361)
+  stamp(drum,red,.49,seatY+.71,seatZ+.42,.083,.04,.083,PI/2+.36)
+  for(const u of [.58,.39]){
     stamp(drum,dark,u,seatY+.629,seatZ+.643,.187,.074,.187,PI/2+.37)
     stamp(drum,cyan,u,seatY+.641,seatZ+.604,.135,.009,.135,PI/2+.37)
   }
+  // Recessed gauge bezels, ticks, double-stitched dash and defrost vents.
+  for(const x of [.58,.39]){
+    stamp(drum,0x172334,x,seatY+.641,seatZ+.596,.122,.011,.122,PI/2+.37)
+    for(let i=0;i<11;i++){
+      const a=i*.45-.68
+      add(i>8?red:0xdfecfe,x+.051*cos(a),seatY+.641+.047*sin(a),seatZ+.586+.018*sin(a),.006,.007,.008)
+    }
+  }
+  for(const x of [-.68,-.36,.39,.65]){
+    for(let j=0;j<3;j++)add(rubber,x,seatY+.587,seatZ+.76+j*.021,.168,.009,.012)
+  }
+  for(let i=0;i<32;i++)add(fast?amber:chrome,-.85+i*.021,seatY+.539,seatZ+.55,.014,.005,.007)
   if(fast){
     const trim=gt?0xb67248:nova?0x9baabd:carbon
     const light=gt||rally?amber:viper?red:cyan
@@ -661,7 +673,7 @@ export function bodywork(kind){
       return [[u,seatY+.438,seatZ+.617],[u,y-.048,seatZ+.61],[u,y,seatZ+.634],
         [u,y+.018,seatZ+.694],[u,y-.029,seatZ+.817]]
     }))
-    rail(light,[.179,seatY+.548,seatZ+.6],[.887,seatY+.51,seatZ+.606],.008,.011)
+    rail(light,[-.179,seatY+.548,seatZ+.6],[-.887,seatY+.51,seatZ+.606],.008,.011)
     for(const s of sides)for(const j of [0,1,2]){
       const x=s*(.706+j*.055)
       rail(rubber,[x,seatY+.553,seatZ+.602],[x,seatY+.521,seatZ+.602],.029,.012)
@@ -671,8 +683,8 @@ export function bodywork(kind){
     for(let j=0;j<8;j++)add(light,(j-3.5)*.029,seatY+.596+.028*sin(j),seatZ+.524,
       .014,.054+.026*cos(j),.009,-.16)
     for(const s of sides){
-      rail(chrome,[-.49,seatY+.699,seatZ+.446],[-.49+s*.101,seatY+.571,seatZ+.391],.034,.022)
-      add(viper||rally?gold:chrome,-.49+s*.127,seatY+.735,seatZ+.488,.036,.121,.021,.36)
+      rail(chrome,[.49,seatY+.699,seatZ+.446],[.49+s*.101,seatY+.571,seatZ+.391],.034,.022)
+      add(viper||rally?gold:chrome,.49+s*.127,seatY+.735,seatZ+.488,.036,.121,.021,.36)
     }
   }
 

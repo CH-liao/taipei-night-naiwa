@@ -185,7 +185,11 @@ for(const locked of [false,true])test('mouse selects only, repeated Tab never du
   // This event was recorded in the wheel, but delivered after Tab up.
   move(28,0,75)
   assert.equal(tick().yaw,before.yaw)
-  if(!locked)press(0)
+  if(!locked){
+    press(0);move(28,0)
+    assert.equal(tick().yaw,before.yaw,'attack cannot drag the sight')
+    release(0);press(1)
+  }
   move(28,0)
   assert.ok(tick().yaw<before.yaw)
 })

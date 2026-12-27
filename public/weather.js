@@ -32,10 +32,10 @@ export function visibility(mesh){
   }
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.instanceColor.setUsage(T.DynamicDrawUsage)
-  return (frustum,eye)=>{
+  return (frustum,eye,rear)=>{
     let dirty=false
     for(const part of groups){
-      const visible=frustum.intersectsBox(part.extent)||part.extent.distanceToPoint(eye)<32
+      const visible=frustum.intersectsBox(part.extent)||part.extent.distanceToPoint(eye)<32||!!rear?.intersectsBox(part.extent)
       if(visible===part.visible)continue
       part.visible=visible
       dirty=true
@@ -137,10 +137,15 @@ function rainStreaks(random){
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   const rain=new T.LineSegments(geo,new T.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{clock:{value:0},intensity:{value:0}},
+    uniforms:{clock:{value:0},intensity:{value:0},
+      covers:{value:Array.from({length:capacity},()=>new T.Vector4())},
+      eaves:{value:new Float32Array(capacity)},coverCount:{value:0}},
     vertexShader:`
       uniform float clock;
       uniform float intensity;
+      uniform vec4 covers[${capacity}];
+      uniform float eaves[${capacity}];
+      uniform int coverCount;
       varying float opacity;
       void main(){
         float end=mod(float(gl_VertexID),2.);
@@ -149,6 +154,15 @@ function rainStreaks(random){
         vec3 p=mod(position+clock*drift-cameraPosition,tile)-tile*.5;
         p+=drift*(end*.038);
         opacity=intensity*(.15+.25*end)*(1.-smoothstep(6.,11.,length(p)));
+        // Evaluate the same world-space segment for both endpoints. That
+        // also stops slanted streaks clipping under a roof at a threshold.
+        vec3 middle=cameraPosition+p+drift*((.5-end)*.038);
+        for(int j=0;j<coverCount;j++){
+          vec4 roof=covers[j];
+          if(middle.y-.21<eaves[j] && all(lessThan(abs(middle.xz-roof.xy),roof.zw+vec2(.026,.009)))){
+            opacity=0.;break;
+          }
+        }
         gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p,1.);
       }
     `,
@@ -162,16 +176,47 @@ function rainStreaks(random){
   }))
   rain.frustumCulled=false
   rain.name='rain-streaks'
+  let previous
+  rain.onBeforeRender=(_renderer,_scene,lens)=>{
+    const list=rainCovers(lens.position)
+    if(previous===list)return
+    previous=list
+    const u=rain.material.uniforms
+    u.coverCount.value=list.length
+    list.forEach((b,i)=>{
+      u.covers.value[i].set(b.x,b.z,b.w/2,b.d/2)
+      u.eaves.value[i]=b.base
+    })
+    rain.material.uniformsNeedUpdate=true
+  }
   return rain
 }
 
 export const roofs=[...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z-1,w:10,d:9,base:4})),
+  ...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z+3.81,w:10.1,d:1,base:2.875})),
   {x:24,z:-73.5,w:26,d:22,base:5.4},{...warehouse,w:11,d:11,base:4.2},skywalk,
   ...arcades.map(a=>a.canopy),...venues.map(v=>v.shell.at(-1)),
   ...[...busStops,...marketRows].map(b=>b.roof),
   ...vendors.map(v=>v.awning),{x:flyoverX,z:0,w:11.4,d:118,base:4.96},
   ...airport.hangars.map(b=>({...b,base:b.h}))]
 export const sheltered=({x,y,z})=>roofs.some(b=>y<b.base&&abs(x-b.x)<b.w/2&&abs(z-b.z)<b.d/2)
+
+// The 22 m rain tile is centred on each lens. Include the whole tile plus
+// the slanted segment on both sides of every cell boundary. No roof cap.
+const coverCells=new Map(),empty=[]
+const cell=x=>Math.floor(x/16)
+let capacity=1
+for(const roof of roofs){
+  const {x,w,z,d}=roof
+  for(let i=cell(x-w/2-12);i<=cell(x+w/2+12);i++){
+    for(let j=cell(z-d/2-12);j<=cell(z+d/2+12);j++){
+      const key=i+':'+j
+      if(!coverCells.has(key))coverCells.set(key,[])
+      capacity=Math.max(capacity,coverCells.get(key).push(roof))
+    }
+  }
+}
+export const rainCovers=({x,z})=>coverCells.get(cell(x)+':'+cell(z))??empty
 
 export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
   const rain=rainStreaks(random)
@@ -206,7 +251,7 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
     scene.fog.density=(.0072+.0022*strength+.0035*mist-.0007*daylight)*(1-.37*up)
     scene.fog.color.copy(dusk).lerp(day,daylight).lerp(fog,mist*.53+strength*.24)
     scene.background.copy(scene.fog.color)
-    rain.visible=strength>.02&&!sheltered(camera.position)
+    rain.visible=strength>.02
     rain.material.uniforms.clock.value=time
     rain.material.uniforms.intensity.value=strength
   }

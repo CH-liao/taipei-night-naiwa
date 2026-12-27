@@ -5,6 +5,7 @@ import {options,save,$,notify,settings,pause,saveState,dialog,store,showMap,show
 import {confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {unpack} from './sync.js'
+import {trackDrops,missingHint} from './recovery.js'
 import {weaponWheel,throwableSlot} from './wheel.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
@@ -17,7 +18,7 @@ const {sin,cos,min,max,PI,hypot}=Math
 let scene,ws,room,me,joining,backoff=0,lastFrame=0,keys=new Set()
 const state={},view={pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false,settings:options}
 const look=lookControl(view,options)
-const wheel=weaponWheel($('loadout'))
+const wheel=weaponWheel($('loadout'),t=>keyHint(options.keys,t))
 const movement=prediction(view.pos)
 const combat=combatHistory()
 const gun=gunPreview()
@@ -210,7 +211,7 @@ function connect(ready){
     }
     if(spawn){clearCombat(false);view.bearingUntil=0;view.yaw=me.yaw;view.pitch=-.09;view.turnSource=5}
     if(me.vehicle!==view.vehicle||me.seat!==view.seat){
-      if(me.vehicle!==view.vehicle)look.board(performance.now())
+      look.board(performance.now(),me,state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle))
       view.seat=me.seat
       resetInput()
     }
@@ -237,9 +238,10 @@ function connect(ready){
     for(const e of msg.events)if(combat.accept(e)&&gun.accept(e))eventEffect(e)
     gun.reconcile(me)
     if(combat.heartbeat(me.hp,view.received)&&!document.hidden&&!options.mute)sound('heartbeat')
+    trackDrops(room,me,state,txt=>notify(keyHint(options.keys,txt)),spawn)
     if(wheel.active){
       if(!me.hp||me.vehicle||reset)wheel.close()
-      else wheel.update(me)
+      else wheel.update(me,room.drops)
     }
     hud(me,state,room)
     room.reconnected=false
@@ -387,7 +389,7 @@ function previewGun(now){
      wheel.active||panel.open||document.hidden||now-lastFrame>500)return
   const local=gun.preview(me,now)
   if(!local)return
-  local.yaw=view.yaw;local.pitch=view.pitch;local.aim=view.aim
+  local.yaw=view.yaw+(view.zero?.dx||0);local.pitch=view.pitch+(view.zero?.dy||0);local.aim=view.aim
   view.gun=local
   view.flash=local
   sound(shotCue(local).sound)
@@ -404,6 +406,9 @@ function input(){
   if(me&&!leaving&&ws?.readyState===WebSocket.OPEN){
     const now=performance.now()
     const packet=movement.send(controls(),now)
+    if(packet.fire&&!me.vehicle&&view.zero?.weapon===me.weapon&&firearm(me.weapon)){
+      packet.zero=[view.zero.dx,view.zero.dy]
+    }
     send(packet)
     gun.command(packet)
     if(packet.fire)previewGun(now)
@@ -413,7 +418,8 @@ setInterval(input,1000/30)
 function resetInput(){wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input()}
 function releaseControl(){
   cameraControl=acquiring=false
-  $('focusHint').textContent='點一下接手視角　再按左鍵攻擊'
+  $('focusHint').setAttribute?.('data-state','waiting')
+  $('focusHint').textContent='尚未接手 · 點一下取得控制，這次不會攻擊'
   resetInput()
 }
 window.addEventListener('blur',releaseControl)
@@ -440,7 +446,7 @@ document.addEventListener('keydown',e=>{
       view.aim=view.rear=acquiring=false
       view.swing=null
       look.reset(null,performance.now())
-      wheel.open(me)
+      wheel.open(me,room.drops)
       input()
     }
     return
@@ -476,7 +482,11 @@ document.addEventListener('keydown',e=>{
   if(code==='KeyR')act('reload')
   if(code==='KeyG')act('drop')
   if(code==='AltLeft')act('dodge')
-  if(/^Digit[1-8]$/.test(code))act('equip',code==='Digit8'?throwableSlot(me):Number(code.at(-1))-1)
+  if(/^Digit[1-8]$/.test(code)){
+    const k=code==='Digit8'?throwableSlot(me):Number(code.at(-1))-1
+    if(!me.inventory[k])notify(keyHint(options.keys,missingHint(k,room.drops)))
+    else act('equip',k)
+  }
   if(panel.open)resetInput()
   else input()
 })
@@ -499,12 +509,13 @@ canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
   if(!me?.hp||panel.open||wheel.active||leaving||backoff||acquiring)return
   const locked=document.pointerLockElement===canvas
-  if(!locked)look.reset(e,performance.now())
+  if(!locked&&e.button===1)look.reset(e,performance.now())
   if(!cameraControl){
     // Consume the whole gesture, including any other button until release.
     cameraControl=acquiring=true
-    const fallback=()=>{if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent='拖曳轉向　左鍵攻擊　右鍵瞄準'}
-    $('focusHint').textContent=''
+    $('focusHint').setAttribute?.('data-state','ready')
+    const fallback=()=>{if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent='可操作 · 中鍵拖曳轉向　左鍵攻擊　右鍵瞄準'}
+    $('focusHint').textContent='放開後即可操作'
     if(!locked){
       try{
         if(canvas.requestPointerLock)canvas.requestPointerLock()?.catch(fallback)
@@ -513,7 +524,6 @@ canvas.onmousedown=e=>{
     }
     return
   }
-  if(!locked&&e.button===0)$('focusHint').textContent=''
   if(e.button===0){keys.add('fire');windup()}
   if(e.button===2){keys.add('right');view.aim=true}
   input()
@@ -522,15 +532,20 @@ document.addEventListener('mouseup',e=>{
   if(!me)return
   if(e.button===0)keys.delete('fire')
   if(e.button===2){keys.delete('right');view.aim=held('KeyL')&&!!me.vehicle}
-  if(!e.buttons){acquiring=false;if(!document.pointerLockElement)look.reset(null,performance.now())}
+  if(e.button===1&&!document.pointerLockElement)look.reset(null,performance.now())
+  if(!e.buttons){
+    if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'已鎖定 · 移動滑鼠轉向　左鍵攻擊':'可操作 · 中鍵拖曳轉向　左鍵攻擊　右鍵瞄準'
+    acquiring=false;if(!document.pointerLockElement)look.reset(null,performance.now())
+  }
   input()
 })
 document.addEventListener('pointerlockerror',()=>{
-  if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent='拖曳轉向　左鍵攻擊　右鍵瞄準'
+  if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent='可操作 · 中鍵拖曳轉向　左鍵攻擊　右鍵瞄準'
 })
 document.addEventListener('pointerlockchange',()=>{
   look.reset(null,performance.now())
   if(!document.pointerLockElement)releaseControl()
+  else if(cameraControl)$('focusHint').textContent='已鎖定 · 移動滑鼠轉向　左鍵攻擊'
   if(releasingPointer||document.pointerLockElement){releasingPointer=false;return}
   if(!document.pointerLockElement&&me?.hp&&!panel.open){
     openSettings()

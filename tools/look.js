@@ -3,7 +3,7 @@
 // early or starts another take. F9 discards the open take and starts over.
 // auto=0 disables scripted controls. pixels=1 also reads one framebuffer
 // pixel synchronously; use separate takes for frame-time measurements.
-export const lookCases=['free','idle','gun','swap','walk','wall','car','bike','jet','heli','hoverbike','boat','respawn','steering','pistol','drive','run']
+export const lookCases=['cross','cabin','rain','loss','free','idle','gun','swap','walk','wall','car','bike','jet','heli','hoverbike','boat','respawn','steering','pistol','drive','run']
 export const lookHeader=[
   'frame,ms,rafMs,dtMs,cpuMs,tick,packets,packetAgeMs,reset,ack,correctionX,correctionY,correctionZ',
   'movementX,movementY,moves,peak,duplicate,buttons,locked,focus,visible,fullscreen,drag,control,acquiring,panel,wheel',
@@ -24,6 +24,28 @@ export function stageLook(w,p) {
     // camera fixture. Leave a stocked player's reserve untouched.
     if(!p.inventory[2])w.give(p,2)
     w.act(p.id,'equip',kind==='gun'?2:0)
+  }
+  if(kind==='cross'){
+    Object.assign(p,{x:0,y:0,z:127,yaw:Math.PI,pitch:-.09,weapon:2})
+    const car=w.vehicles.find(v=>v.kind==='sedan'&&!v.seats[0])
+    const advance=w.step.bind(w)
+    // A repeatable crossing for both revisions. Real client interpolation,
+    // world geometry and camera, controlled traffic in this loopback room.
+    w.step=dt=>{
+      advance(dt)
+      Object.assign(car,{x:6*Math.sin(w.time*2),z:125,y:0,yaw:Math.PI/2,speed:0})
+    }
+  }
+  if(kind==='rain'){
+    Object.assign(p,{x:16,y:0,z:-12.36,yaw:Math.PI,pitch:-.09,weapon:2})
+  }
+  if(kind==='cabin'){
+    const v=w.vehicles.find(v=>v.kind==='apex'&&!v.seats[0])
+    w.board(p,v,0,true)
+  }
+  if(kind==='loss'){
+    p.protect=0;p.weapon=5
+    setTimeout(()=>{if(w.players.get(p.id)===p)w.hurt(p,105,null,0)},2600)
   }
   if(kind==='wall')Object.assign(p,{x:37.82,z:-10.17,yaw:0})
   if(['walk','steering','run','pistol'].includes(kind))Object.assign(p,{x:0,z:-9,yaw:0})
@@ -93,6 +115,7 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
     window.addEventListener('pagehide',()=>{clearInterval(timer);crew.forEach(ws=>ws.close())},{once:true})
   }
   const kind=lookCases.includes(query.get('case'))?query.get('case'):'free'
+  if(query.has('fp'))view.settings.firstPerson=query.get('fp')==='1'
   const max=number(query,'frames',600,6000)
   const scripted=query.get('auto')!=='0'?course(kind):[]
   const pixels=query.get('pixels')==='1',color=new Uint8Array(4)
@@ -266,7 +289,14 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
       pos:[pos.x,pos.y,pos.z],cam:camera.position.toArray(),fov:camera.fov,
       x,y,inside,fx,fy,visible,farStep,yaw:view.yaw,pitch:view.pitch}
   }
-  function rendered(renderer){
+  const snap=number(query,'photo',0,5000)
+  function rendered(renderer,final=false){
+    if(final){
+      if(active&&query.has('photo')&&frame+1===snap&&location.hostname==='127.0.0.1'){
+        canvas.toBlob(blob=>fetch('/frame-'+kind+'-'+run,{method:'POST',body:blob}),'image/jpeg',.97)
+      }
+      return
+    }
     if(!active||!reading||!pixels||!reading.inside)return
     const begin=performance.now(),gl=renderer.getContext()
     const x=Math.min(canvas.width-1,Math.max(0,Math.floor(reading.x*canvas.width/canvas.clientWidth)))
@@ -292,6 +322,11 @@ export function watchLook({canvas,nick,view,get,traceWall,label}){
     if(full){
       signal('draw')
       events.push('seats@'+state.players.size,'ping@'+(room.ping||0),'rate@'+(room.syncHz||15))
+    }
+    if(kind==='cross'){
+      const ret=document.getElementById('reticle').style
+      const obstruction=document.getElementById('obstruction')
+      events.push('sight@'+round(parseFloat(ret.left)*canvas.clientWidth/100)+':'+round(parseFloat(ret.top)*canvas.clientHeight/100)+':'+Number(!!obstruction&&!obstruction.hidden))
     }
     const precise=n=>round(n,1e8)
     const values=[++frame,relative(ms),round(view.frameMs,1000),round(dt*1000,1000),round(cost-(r.read||0),1000),

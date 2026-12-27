@@ -7,7 +7,7 @@ import {World} from '../sim.js'
 import {person} from '../public/people.js'
 import {frogBuild,frogPose,frogTorsoRegion,torsoPoint} from '../public/shape.js'
 import {damageText,deathNote,strikePeak} from '../public/feedback.js'
-import {eyeHeight,traceActor,seatPose,vehiclePose,weapons} from '../public/rules.js'
+import {eyeHeight,traceActor,seatSide,seatPose,vehiclePose,weapons} from '../public/rules.js'
 import {unpack,stepSeconds as dt} from '../public/sync.js'
 
 const {PI,atan2,hypot}=Math
@@ -69,7 +69,7 @@ test('real moving seats clear after an aimed punch, baton swing or shot through 
       const n=w.npcs.find(a=>a.role===role&&a.vehicle&&a.seat===seat)
       const v=w.vehicles.find(a=>a.id===n.vehicle)
       w.vehicles=[v];w.craft=[];w.npcs=w.npcs.filter(a=>a.vehicle===v.id);w.shops=[]
-      const yaw=n.yaw+(seat?1:-1)*PI/2,d=weapon===2?3.2:1.24
+      const yaw=n.yaw+seatSide(v.kind,seat)*PI/2,d=weapon===2?3.2:1.24
       Object.assign(p,{x:n.x+Math.sin(yaw)*d,y:0,z:n.z+Math.cos(yaw)*d})
       w.act(p.id,'equip',weapon)
       w.input(p.id,{fire:true,aim:true,yaw:yaw+PI,pitch:atan2(n.y+height-1.48,d)})
@@ -77,7 +77,7 @@ test('real moving seats clear after an aimed punch, baton swing or shot through 
       const frame=w.snapshot(),kill=frame.events.find(e=>e.type==='kill'&&e.id===n.id)
       assert.equal(kill?.part,part)
       assert.equal(kill.by,p.id)
-      assert.equal(v.broken,v.kind==='bike'?0:1<<(6+seat))
+      assert.equal(v.broken,v.kind==='bike'?0:1<<(7-seat))
       for(const peer of [{},{}]){
         unpack(JSON.parse(JSON.stringify({...frame,full:true})),peer)
         const victim=peer.npcs.get(n.id),vehicle=peer.vehicles.get(v.id)
@@ -104,7 +104,7 @@ test('the chest boundary moves with the build, crouch, seated forward lean, turn
       vehicle:'v1',seat,action:'drive',age:.91}
     const {pitch,lean}=vehiclePose(v)
     const world=p=>p.applyEuler(new Euler(pitch,v.yaw,lean,'YXZ'))
-    const dir=world(new Vector3(seat?-1:1,0,0))
+    const dir=world(new Vector3(seat?1:-1,0,0))
     for(const [height,part] of [[.42,'body'],[.81,'chest'],[1.07,'head']]){
       const origin=world(new Vector3(0,height,.03)).add(n).addScaledVector(dir,-3)
       assert.equal(traceActor(origin,dir,n,v).part,part)

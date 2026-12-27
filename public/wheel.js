@@ -26,7 +26,7 @@ const symbols=[
   'M14 20a10 10 0 1 0 20 0 10 10 0 1 0-20 0M20 10V6h8v4M12 13l-4-3m28 3 4-3M24 14l-4 7h5l-1 5 5-8h-6l2-4',
   'M16 12h16l5 9-4 8H15l-4-8ZM19 12V6h10v6M23 6l9-3 6 9M17 18h14M18 23h12M21 13v15m6 0V13'
 ]
-export function weaponWheel(root){
+export function weaponWheel(root,hintKey=t=>t){
   const arc='M-83 -207 A223 223 0 0 1 83 -207 L40 -101 A109 109 0 0 0 -40 -101Z'
   root.innerHTML='<div class="wheel"><svg class="ring" viewBox="-226 -226 452 452" aria-hidden="true">'+
     sectors.map(i=>'<path transform="rotate('+i*45+')" d="'+arc+'"/>').join('')+'</svg>'+
@@ -41,14 +41,16 @@ export function weaponWheel(root){
   const set=(el,value)=>{if(el.textContent!==value)el.textContent=value}
   let x=0,y=0,r=1,pick=-1,throwable=7,player
   const selected=()=>pick===7?throwable:pick
-  function paint(me){
+  let losses=[]
+  function paint(me,drops=losses){
+    losses=drops
     player=me
     for(let i=0;i<slots.length;i++){
       const k=i===7?throwable:i,item=me.inventory[k]
       const state=(i===pick?'hot ':'')+(item?'owned':'locked')+(k===me.weapon?' equipped':'')
       slots[i].className='slot '+state
       paths[i].setAttribute('class',state)
-      set(slots[i].lastChild,!item?'未持有':i===7?'共 '+throwCount(me,k)+' 顆':i>=2?item.ammo+' / '+item.reserve:i===me.weapon?'裝備中':'已持有')
+      set(slots[i].lastChild,!item?(drops.some(x=>x.weapon===k)?hintKey('掉落 · M 導航'):'未持有'):i===7?'共 '+throwCount(me,k)+' 顆':i>=2?item.ammo+' / '+item.reserve:i===me.weapon?'裝備中':'已持有')
     }
     set(slots[7].querySelector('span'),'8 '+weapons[throwable].name)
     slots[7].querySelector('path').setAttribute('d',symbols[throwable])
@@ -59,7 +61,7 @@ export function weaponWheel(root){
     const i=pick<0?me.weapon:selected()
     set(category,pick===7?'滾輪切換投擲物':'隨身武器')
     set(name,weapons[i].name)
-    set(hint,pick<0?'移動滑鼠選擇':!me.inventory[i]?'未持有':i===me.weapon?'已裝備':'放開 Tab 切換')
+    set(hint,pick<0?'移動滑鼠選擇':!me.inventory[i]?(drops.some(x=>x.weapon===i)?hintKey('M 定位拾回'):'軍需店購買'):i===me.weapon?'已裝備':'放開 Tab 切換')
   }
   // Pointer lock routes scroll events to the canvas, even over the overlay.
   root.ownerDocument.addEventListener('wheel',e=>{
@@ -70,11 +72,11 @@ export function weaponWheel(root){
   },{passive:false})
   return {
     get active(){return !root.hidden},
-    open(me){
+    open(me,drops=[]){
       root.hidden=false;throwable=throwableSlot(me)
       x=y=0;pick=-1
       r=dial.getBoundingClientRect().width/2
-      paint(me)
+      paint(me,drops)
     },
     move(e,me,locked){
       if(locked){

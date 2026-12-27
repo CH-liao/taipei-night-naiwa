@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
-import { weapons, moveBody, seatPose, traceCar, walkBody } from '../public/rules.js'
+import { weapons, moveBody, seatSide, seatPose, traceCar, walkBody } from '../public/rules.js'
 import { bounds } from '../public/map.js'
 
 const advance = (w, frames = 1) => {
@@ -52,7 +52,7 @@ for (const role of ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'c
     Object.assign(p, { x: store.x, z: store.z + 2 })
     w.act('p', 'buy', 6)
     assert.equal(p.weapon, 6)
-    const yaw = a.yaw + (a.vehicle ? (a.seat ? 1 : -1) * Math.PI / 2 : 0)
+    const yaw = a.yaw + (a.vehicle ? seatSide(a.kind, a.seat) * Math.PI / 2 : 0)
     p.x = a.x + Math.sin(yaw) * 3.2
     p.z = a.z + Math.cos(yaw) * 3.2
     assert.ok(moveBody(p, 0, 0, .34))
@@ -220,8 +220,8 @@ test('a seated driver is vulnerable through the open side and evacuates the vehi
   const driver = w.npcs.find(a => a.role === 'driver')
   const v = w.vehicles.find(v => v.id === driver.vehicle)
   p.x = driver.x
-  p.z = driver.z + 1.2
-  w.input('p', { fire: true, yaw: Math.PI })
+  p.z = driver.z - 1.2
+  w.input('p', { fire: true, yaw: 0 })
   advance(w, 4)
   w.input('p', {})
   assert.equal(driver.hp, 81)

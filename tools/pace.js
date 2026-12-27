@@ -10,7 +10,7 @@ const reaction=process.argv.includes('--reaction')
 const steering=process.argv.includes('--steering')
 const look=process.argv.includes('--look')||steering||reaction
 const entry=process.argv.includes('--entry'),preview=process.argv.includes('--preview')
-const base=reaction?'6e6df28c':steering?'c4dd8a71':look?'fb53be8f':entry?'11f35fff':'499b3f7c'
+const base=process.env.ROUND_N?'14859421':reaction?'6e6df28c':steering?'c4dd8a71':look?'fb53be8f':entry?'11f35fff':'499b3f7c'
 const old=process.argv.includes('--before'),label=old?'before':'after'
 const port=Number(process.env.PACE_PORT)||(old?3058:3059),host='127.0.0.1:'+port
 const read=file=>old?execFileSync('git',['show',base+':'+file],{encoding:'utf8'}):readFileSync(file,'utf8')
@@ -44,6 +44,15 @@ function lookHooks(file,text){
     }
   }
   if(file==='public/view.js'){
+    if(process.env.ROUND_N){
+      insert('animateCity(t,camera,me?state:undefined,me&&Number.isFinite(view.tick)?view.tick/30:0', "animateCity(t,camera,me?state:undefined,location.search.includes('case=rain')?54:me&&Number.isFinite(view.tick)?view.tick/30:0")
+      if(!old){
+        for(const [expression,tag] of [['const rig=follow','rig'],['const combatLimit=combatDistance','models'],['debris(dt,me,view,state)\n    if','city'],['mirror.capture(renderer,scene)\n    renderer.render','rear'],['renderer.render(scene,camera)','main'],['if(overlay)hands.render','arms'],['mirror.draw(renderer)\n    for','glass']]){
+          insert(expression,"if(me)view.localTrace?.signal('"+tag+"');"+expression)
+        }
+        insert("mirror.draw(renderer)\n    for","mirror.draw(renderer);if(me){view.localTrace?.signal('drawn');view.localTrace?.rendered(renderer,true)}\n    for")
+      }
+    }
     if(reaction){
       if(!text.includes('recoilAge=0;recoilWeapon='))throw Error('Recoil hook')
       text=text.replaceAll('recoilAge=0;recoilWeapon=',"globalThis.qaSignal('recoil');$&")
@@ -115,10 +124,23 @@ const bundle=async(entry,platform)=>(await build({entryPoints:[entry],bundle:tru
 const {multiplayer}=await import('data:text/javascript;base64,'+Buffer.from(await bundle('network.js','node')).toString('base64'))
 const pages={'/':read('public/index.html'),'/style.css':read('public/style.css'),'/game.js':await bundle('public/game.js','browser'),'/healthz':'{"ok":true}'}
 if(process.argv.includes('--check')){console.log('Built '+label);process.exit(0)}
-const dir=reaction?'evidence/review-m':steering?'evidence/review-l':process.env.ROUND_I?'evidence/review-i':look||process.env.ROUND_H?'evidence/review-h':process.env.ROUND_G?'evidence/review-g':process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
+const dir=process.env.ROUND_N?'evidence/review-n':reaction?'evidence/review-m':steering?'evidence/review-l':process.env.ROUND_I?'evidence/review-i':look||process.env.ROUND_H?'evidence/review-h':process.env.ROUND_G?'evidence/review-g':process.env.ROUND_E||preview?'evidence/review-e':entry||process.env.ROUND_D?'evidence/review-d':'evidence/review-c'
 mkdirSync(dir,{recursive:true})
 const server=createServer((req,res)=>{
   const local=req.headers.host===host&&req.method==='POST'&&req.headers.origin==='http://'+host
+  const photo=process.env.ROUND_N&&local&&/^\/frame-([a-z]+)-(\d{1,4})$/.exec(req.url)
+  if(photo&&lookCases.includes(photo[1])&&req.headers['content-type']==='image/jpeg'){
+    const chunks=[]
+    let size=0
+    req.on('data',c=>{size+=c.length;if(size>4e6)req.destroy();else chunks.push(c)})
+    req.on('end',()=>{
+      const bytes=Buffer.concat(chunks)
+      if(bytes[0]!==255||bytes[1]!==216){res.writeHead(400);res.end();return}
+      try{writeFileSync(dir+'/'+label+'-'+photo[1]+'-'+photo[2]+'.jpg',bytes,{flag:'wx'});res.end('saved')}
+      catch{res.writeHead(409);res.end()}
+    })
+    return
+  }
   const capture=look&&local&&/^\/look-([a-z]+)-([1-9][0-9]{0,3})$/.exec(req.url)
   if(capture&&lookCases.includes(capture[1])){
     let csv=''

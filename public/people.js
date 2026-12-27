@@ -137,7 +137,7 @@ export function objectModel(index,detachable=false){
 }
 
 export function magazinePose(index,remaining){return clipPosition(index,remaining,weapons[index].reload)}
-function magazine(held,index){
+export function magazine(held,index){
   const g=joint(held,0,0,0)
   g.name='magazine'
   const h=index===2?.128:.195,w=index===2?.068:.092
@@ -253,6 +253,14 @@ export function person(p){
   part(upper,block,0xece7dd,0,.109,-.165,.229,.033,.04).rotation.z=.62
   part(upper,block,trim,.015,.064,-.166,.154,.03,.043).rotation.z=.62
   part(upper,tube,skin,0,.36,0,.154,.22,.148)
+  for(const d of [-1,1]){
+    part(upper,tube,0x353648,d*.135,.146,.077,.133,.193,.137).rotation.z=d*.33
+    part(upper,block,trim,d*.129,.082,.144,.104,.017,.009).rotation.z=-d*.09
+    part(upper,block,0x434658,d*.174,-.09,-.108,.019,.118,.039).rotation.z=-d*.38
+    part(upper,tube,0x424655,d*.077,.198,.151,.012,.163,.012).rotation.z=-d*.21
+  }
+  part(upper,block,0x626775,0,.043,.16,.012,.38,.014)
+  part(upper,block,steel,0,.139,.173,.023,.044,.016)
   const head=joint(upper,0,.503,.018)
   head.name='head'
   const accessory=gear?new T.Group():null
@@ -273,15 +281,21 @@ export function person(p){
   const limbs=[]
   for(const d of [-1,1]){
     part(head,round,black,.066*d,.05,.138,.032,.021,.016)
+    part(head,round,0x36241f,.066*d,.075,.136,.069,.014,.013).rotation.z=d*.12
+    part(head,round,0xd6ab92,.092*d,.008,.119,.055,.035,.019)
     part(head,round,skin,.145*d,-.016,0,.058,.09,.061)
     const leg=joint(body,d*.117,0,0),knee=joint(leg,0,-thigh,0)
     const ankle=joint(knee,0,-shin,0),foot=joint(ankle,0,0,0)
     const side=d<0?'left':'right'
     knee.name=side+'Knee';foot.name=side+'Foot'
     part(leg,tube,pants,0,-.165,0,.207,.451,.212)
+    part(leg,round,0x3b4059,d*.013,-.178,-.005,.214,.329,.208)
+    part(leg,tube,0x282e45,0,-.316,0,.221,.055,.217)
     part(knee,round,pants,0,0,0,.2,.206,.2)
     part(knee,tube,pants,0,-.177,0,.161,.363,.174)
     part(foot,round,black,0,0,.063,.19,.176,.32)
+    part(foot,round,0x495168,0,.026,-.012,.183,.113,.16)
+    for(let i=0;i<3;i++)part(foot,block,0xc4bec2,0,.083-i*.009,.072+i*.029,.102,.011,.012)
     part(foot,block,0xe1e1db,0,-.066,.063,.165,.046,.296).name=side+'Sole'
     const arm=joint(upper,d*.26,.221,0),elbow=joint(arm,0,-.294,0)
     part(arm,round,black,0,0,0,.19,.19,.19)
@@ -289,7 +303,10 @@ export function person(p){
     part(arm,tube,trim,0,-.169,0,.181,.053,.189)
     part(elbow,round,black,0,0,0,.168,.174,.172)
     part(elbow,tube,black,0,-.121,0,.141,.255,.149)
-    const hand=part(elbow,round,skin,0,-.288,0,.123,.165,.142)
+    part(elbow,tube,0x34384a,0,-.216,0,.158,.076,.158)
+    const hand=part(elbow,round,0x402f30,0,-.288,0,.123,.165,.142)
+    bake(foot,'shoe')
+    bake(leg,'leg'+d)
     bake(knee,'knee')
     bake(arm,'arm'+trim)
     hand.name=d<0?'leftFist':'rightFist'

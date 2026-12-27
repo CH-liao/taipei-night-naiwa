@@ -4,7 +4,7 @@ import { Raycaster, Vector3 } from 'three'
 import { makeCar } from '../public/cars.js'
 import { World } from '../sim.js'
 import { district, parked, spawn, walls, nearbyWalls } from '../public/map.js'
-import { carShell, frontHeight, seatPose, traceActor, traceCar, vehicleStats } from '../public/rules.js'
+import { carShell, frontHeight, seatSide, seatPose, traceActor, traceCar, vehicleStats } from '../public/rules.js'
 import { frogParts } from '../public/shape.js'
 import { delta, unpack, stepSeconds as dt } from '../public/sync.js'
 
@@ -193,7 +193,7 @@ test('live rifle shots reach a seated frog in either seat of every vehicle', () 
     w.npcs = [n]; w.shops = []; w.vehicles = [v]
     Object.assign(v, { x: 0, y: 0, z: 0, yaw: 0 })
     w.board(n, v, seat, true)
-    const side = seat ? 1 : -1, head = frogParts(n).find(b => b.part === 'head')
+    const side = seatSide(v.kind, seat), head = frogParts(n).find(b => b.part === 'head')
     Object.assign(p, { x: n.x + 3 * side, z: n.z + head.z })
     w.give(p, 6)
     w.input(p.id, { yaw: -side * Math.PI / 2, pitch: Math.atan2(n.y + head.y - 1.48, 3), aim: true, fire: true })

@@ -152,7 +152,7 @@ test('Pistol rounds break the near window, injure a seated frog and leave the fa
     const world=new World(),p=world.add('p1','A')
     const n=world.npcs.find(actor=>actor.role===role&&actor.vehicle)
     const car=world.vehicles.find(v=>v.id===n.vehicle)
-    const hp=n.hp,seat=n.seat,side=car.yaw+(seat?1:-1)*Math.PI/2
+    const hp=n.hp,seat=n.seat,side=car.yaw+(seat?-1:1)*Math.PI/2
     const item=world.items.find(row=>row.weapon===2)
     Object.assign(p,{x:item.x,z:item.z})
     world.act(p.id,'equip',2)
@@ -162,8 +162,8 @@ test('Pistol rounds break the near window, injure a seated frog and leave the fa
     world.step(1/30)
     assert.ok(n.hp>0&&n.hp<hp&&n.hit>0)
     assert.equal(world.events.find(e=>e.type==='shot'&&e.id===p.id).targetId,n.id)
-    assert.deepEqual(world.events.filter(e=>e.type==='glass'&&e.id===car.id).map(e=>e.pane),[6+seat])
-    assert.equal(car.broken,1<<(6+seat))
+    assert.deepEqual(world.events.filter(e=>e.type==='glass'&&e.id===car.id).map(e=>e.pane),[7-seat])
+    assert.equal(car.broken,1<<(7-seat))
   }
 })
 
@@ -243,7 +243,7 @@ test('Body rolls outwards and pitches under acceleration, bike banks inwards, se
     assert.notEqual(body.material,paint)
     const {seatY,seatZ}=vehicleStats[kind]
     for(const seat of [0,1]){
-      const point=kind==='bike'?new T.Vector3(0,seatY,seat?-.54:.28):new T.Vector3(seat?.49:-.49,seatY,seatZ)
+      const point=kind==='bike'?new T.Vector3(0,seatY,seat?-.54:.28):new T.Vector3(seat?-.49:.49,seatY,seatZ)
       near(point.applyMatrix4(model.matrixWorld).distanceTo(seatPose(v,seat)),0)
     }
     render(model,v,2)

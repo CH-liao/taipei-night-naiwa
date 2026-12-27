@@ -180,11 +180,16 @@ export function frontages(random) {
     for(let i=0;i<count;i++){
       if(i%3===0)color=hues[Math.floor(random()*hues.length)]
       const l=span*.12+x+i*span,b=h*(.65+random()*.22),top=y+h-b-4
-      rect(color,l,top,span*.77,b)
+      if(!dim&&i%19===7)continue
+      const can=i%8<3,neck=can?0:b*.21
+      rect(color,l,top+neck,span*.77,b-neck)
+      if(neck)rect(color,l+span*.15,top,span*.43,neck+2)
+      if(can)rect('#c4c4af',l,top,span*.77,3)
       rect('#fff4d68c',l,top+3,span*.59,2)
       rect('#fff4cfbf',l+1,top+b*.35,span*.69,b*.31)
       rect('#160c235e',l+span*.55,top,span*.22,b)
-      if(!dim)rect('#fbebce',l+span*.14,top-4,span*.48,5)
+      if(!dim&&!can)rect('#fbebce',l+span*.14,top-4,span*.48,5)
+      if(!dim&&i%4===0){rect('#ffdf97',l,y+h-7,span*1.52,7);rect('#604322',l+3,y+h-5,span*.89,2)}
     }
     rect('#121628',x,y+h-4,w,4)
     rect('#e0c0aa',x,y+h-6,w,3)

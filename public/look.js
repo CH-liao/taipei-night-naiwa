@@ -9,8 +9,10 @@ export function lookControl(view,settings){
     previousX=previousY=0
     since=now
   }
+  let align=null
   function turn(x,y,t,source){
     if(!x&&!y)return
+    align=null
     view.yaw+=x
     view.pitch=clamp(view.pitch+y)
     view.turnSource=source
@@ -48,6 +50,7 @@ export function lookControl(view,settings){
     turn(-x*speed*settings.horizontal,-y*speed*settings.vertical,now,1)
   }
   function center(me,v,t){
+    align=null
     view.yaw+=angle((v?.yaw??me.yaw)-view.yaw)
     view.pitch=v?-.14:-.09
     view.turnSource=4
@@ -57,6 +60,20 @@ export function lookControl(view,settings){
   function frame(me,v,flight,held,t,dt){
     const x=+held('ArrowLeft')-held('ArrowRight'),y=+held('ArrowUp')-held('ArrowDown')
     if(x||y){turn(x*dt*1.7,y*dt*.94,t,2);return}
+    if(align){
+      if(!v||me.seat!==0||v.id!==align.id||view.rear||view.aim||held('KeyS')||held('Space'))align=null
+      else{
+        align.time+=Math.min(dt,.05)
+        const u=Math.min(1,align.time/.26),ease=u*u*(3-2*u)
+        align.goal+=angle(v.yaw-align.goal)
+        view.yaw=align.from+(align.goal-align.from)*ease
+        view.pitch=align.pitch+((settings.firstPerson?-.055:-.14)-align.pitch)*ease
+        view.turnSource=6
+        last=t
+        if(u===1)align=null
+        return
+      }
+    }
     if(!v||me.seat!==0||settings.steady||settings.follow==='off'||view.rear||view.aim||
       v.speed<3||Math.abs(v.lateral||0)>v.speed*.26||held('KeyS')||held('Space')&&!flight){
       last=t
@@ -71,5 +88,10 @@ export function lookControl(view,settings){
     view.pitch+=lift*mix
     view.turnSource=3
   }
-  return {mouse,frame,center,reset,get drag(){return !!drag},board(t){last=t;manual=false}}
+  function board(t,me,v){
+    last=t;manual=false
+    align=v&&me?.seat===0&&!view.rear&&!view.aim?
+      {id:v.id,from:view.yaw,goal:view.yaw+angle(v.yaw-view.yaw),pitch:view.pitch,time:0}:null
+  }
+  return {mouse,frame,center,reset,get drag(){return !!drag},board}
 }

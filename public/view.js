@@ -1,4 +1,7 @@
 import * as T from 'three'
+import {firstPersonKit,steeringHands} from './first-person.js'
+import {nearbyPlayer} from './navigation.js'
+import {rearMirror} from './mirror.js'
 import {buildCity} from './city.js'
 import {buildRoadside} from './props.js'
 import {makeCar,warmCar,makeBolt} from './cars.js'
@@ -13,7 +16,7 @@ import {tracks} from './tracks.js'
 import {seatPose,vehiclePose,traceWall,vehicleStats,craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
-import {cameraAnchor,poseTrack,followCamera,sight} from './camera.js'
+import {cameraAnchor,poseTrack,followCamera,aimSight} from './camera.js'
 import {displayDrive} from './driver-prediction.js'
 import {combatDistance,eyeHeight} from './rules.js'
 
@@ -110,6 +113,10 @@ export function createView(canvas,options){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
+  const hands=firstPersonKit(),drivingHands=steeringHands(),mirror=rearMirror()
+  world.add(drivingHands.root)
+  renderer.info.autoReset=false
+  let overlay=false,confirmedFlash
   const roadFurniture=buildRoadside(scene)
   scene.add(world,menu)
   const rubber=tracks(world,soft)
@@ -126,6 +133,13 @@ export function createView(canvas,options){
       spare.set(i,m)
       yield m
     }
+    yield mirror.prepare(renderer,scene)
+    hands.update({id:'preview',weapon:2,action:'idle',hp:100},0,1/60,camera.aspect)
+    yield renderer.compileAsync(hands.scene,hands.camera)
+    yield renderer.compileAsync(drivingHands.root,camera,scene)
+    // The rear lens has its own colour-space and multisample shader
+    // variants. Warm real car paint, glass, rim instances, crew and hands
+    // in *both* passes before entering a first-person driving scene.
     // Submit the exact instance buffers and material variants used by the first shot.
     for(const m of [beams,brass,scar])yield m
     for(const m of [makeCar('sedan'),makeFrog('driver')]){
@@ -146,7 +160,7 @@ export function createView(canvas,options){
   }
   const queue=prepare()
   const uploads=[],compiles=[]
-  let prepared=false,finish
+  let prepared=false,prime=0,finish
   const ready=new Promise(resolve=>{finish=resolve})
   function warm(){
     const deadline=performance.now()+3
@@ -160,13 +174,16 @@ export function createView(canvas,options){
   function waitForAssets(){
     // A background tab may stop generating frames. It must not strand an open socket.
     return new Promise(resolve=>{
-      const timer=setTimeout(resolve,1200)
+      const timer=setTimeout(resolve,document.hidden?1200:2800)
       ready.then(()=>{clearTimeout(timer);resolve()})
     })
   }
   const track={craft:poseTrack(),projectiles:poseTrack(),vehicles:poseTrack(),players:poseTrack(),npcs:poseTrack()}
   const waypoint=document.querySelector('#beacon')
   const follow=followCamera(camera),reticle=document.querySelector('#reticle')
+  const obstruction=document.querySelector('#obstruction'),strikeDot=document.querySelector('#strikeDot')
+  const lastRound=new T.Vector3()
+  let impactUntil=0
   const bracket=document.querySelector('#lockOn'),mark=vec()
   const target=document.querySelector('#target'),stats=document.querySelector('#stats')
   let frames=0,stamp,kick=0,start=performance.now()/1000,firstFrame
@@ -240,7 +257,12 @@ export function createView(canvas,options){
   function eject(e,shooter){
     const position=vec()
     if(!shooter?.visible||!shooter.userData.eject?.(position)||position.distanceToSquared(e)>5)
-      position.copy(e).addScaledVector(bore,.36)
+      position.copy(e).addScaledVector(bore,.58)
+    if(!shooter?.visible&&options.firstPerson){
+      position.x-=.143*cos(Math.atan2(bore.x,bore.z))
+      position.z+=.143*sin(Math.atan2(bore.x,bore.z))
+      position.y-=.095
+    }
     if(shells.length>=48)shells.shift()
     const angle=Math.atan2(bore.x,bore.z),speed=1.46+.17*(shells.length%4)
     const velocity=vec(-cos(angle)*speed,1.46+.14*(shells.length%3),sin(angle)*speed).addScaledVector(bore,-.3)
@@ -336,6 +358,10 @@ export function createView(canvas,options){
   function effect(e,me,material,previewed=false){
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(e.type==='shot'){
+      if(e.id===me.id&&e.first&&e.weapon>=2&&e.weapon<=6){
+        lastRound.set(e.tx,e.ty,e.tz)
+        impactUntil=performance.now()+190
+      }
       const miss=nearMiss(e,me),now=soundTime??performance.now()/1000
       if(miss&&now-lastWhiz>.085){
         spatial('whiz',miss.level,me,me.yaw,miss,soundTime)
@@ -401,7 +427,10 @@ export function createView(canvas,options){
       mesh.scale.set(.009,.009,mesh.position.distanceTo(end))
       mesh.lookAt(end)
       mesh.position.lerp(end,.5)
-      if(!previewed&&e.first!==false&&!(e.id===me.id&&me.weapon===6&&me.aim))muzzleBurst(e.weapon)
+      if(!previewed&&e.first!==false&&!(e.id===me.id&&me.weapon===6&&me.aim)){
+        if(e.id===me.id&&options.firstPerson)confirmedFlash=e
+        else muzzleBurst(e.weapon)
+      }
       if(material){
         const metal=material==='metal'
         for(let i=0;i<(e.first===false?2:metal?9:6);i++){
@@ -416,6 +445,11 @@ export function createView(canvas,options){
   }
   function render(t,dt,state,me,view){
     soundTime=view.audioTime
+    renderer.info.reset()
+    overlay=false
+    drivingHands.root.visible=false
+    mirror.update(null,false)
+    let rear
     if(me){
       if(me.hp&&localSlot!==undefined&&localSlot!==me.weapon)sound('switch',.59,view.audioTime)
       if(me.reload>0&&me.weapon===localSlot&&reloadLeft>weapons[me.weapon].reload*.23&&me.reload<=weapons[me.weapon].reload*.23)
@@ -459,6 +493,13 @@ export function createView(canvas,options){
       }
       const rig=follow(pos,me,view,cars,dt,craft)
       const {foreground}=rig
+      const localCar=cars.get(me.vehicle)
+      const cabin=mirror.update(localCar,rig.firstPerson&&me.hp&&!view.photo&&me.seat===0)
+      if(cabin){
+        rear=mirror.frustum
+        drivingHands.root.visible=true
+        drivingHands.update(localCar)
+      }
       let fov=rig.fov
       const localFlash=view.flash&&me.hp&&!seated&&me.weapon===view.flash.weapon&&!view.flash.cancelled?view.flash:null
       view.flash=null
@@ -502,16 +543,35 @@ export function createView(canvas,options){
           bracket.classList.toggle('fixed',mount.lock>=1)
         }
       }
+      const players=track.players(state.players,t,view),npcs=track.npcs(state.npcs,t,view)
+      view.zero=null
+      if(obstruction)obstruction.hidden=true
+      if(strikeDot)strikeDot.hidden=true
       if(reticle&&!seated&&me.hp){
-        const {target:aimed,point,part}=sight(camera,rig,me,state)
-        const visible=!preview&&abs(point.z)<1&&abs(point.x)<1&&abs(point.y)<1
+        const line=aimSight(camera,rig,players.get(me.id)??me,{players,npcs,vehicles:cars,craft,poles:state.poles})
+        const {target:aimed,point,part,cross,blocked}=line
+        if(me.weapon>=2&&me.weapon<=6)view.zero={weapon:me.weapon,dx:line.dx,dy:line.dy}
+        const visible=!preview&&abs(cross.z)<1&&abs(cross.x)<1&&abs(cross.y)<1
         reticle.style.visibility=visible?'':'hidden'
         if(visible){
-          reticle.style.left=(1+point.x)*50+'%'
-          reticle.style.top=(1-point.y)*50+'%'
+          reticle.style.left=(1+cross.x)*50+'%'
+          reticle.style.top=(1-cross.y)*50+'%'
+          if(obstruction&&blocked&&abs(point.z)<1&&abs(point.x)<1&&abs(point.y)<1){
+            obstruction.hidden=false
+            obstruction.style.left=(1+point.x)*50+'%'
+            obstruction.style.top=(1-point.y)*50+'%'
+          }
+          if(strikeDot&&performance.now()<impactUntil){
+            const actual=mark.copy(lastRound).project(camera)
+            strikeDot.hidden=abs(actual.z)>1||abs(actual.x)>1||abs(actual.y)>1
+            strikeDot.style.left=(1+actual.x)*50+'%'
+            strikeDot.style.top=(1-actual.y)*50+'%'
+          }
         }
         const zoom=aim&&me.weapon===6
-        const radius=Math.round(aim?5+kick*100:9+kick*210)
+        const spread=aim&&me.weapon!==4?0:weapons[me.weapon].spread
+        const footprint=spread*canvas.clientHeight/(4*Math.tan(camera.fov*PI/360))
+        const radius=Math.round(max(footprint,aim?5+kick*100:9+kick*210))
         if(reticle.dataset.radius!==String(radius)){
           reticle.dataset.radius=radius
           reticle.style.setProperty('--focus',radius+'px')
@@ -519,7 +579,7 @@ export function createView(canvas,options){
         reticle.classList.toggle('scoped',zoom)
         reticle.classList.toggle('aimed',aim)
         const region=bodyPart(part)?' · '+bodyPart(part):''
-        const caption=aimed?label(aimed)+'  '+aimed.hp+' HP'+region:''
+        const caption=(blocked?'槍線受阻　':'')+(aimed?label(aimed)+'  '+aimed.hp+' HP'+(region?'　預估'+region:''):'')
         if(target.textContent!==caption)target.textContent=caption
       }
       punch*=Math.exp(-21*dt)
@@ -527,7 +587,7 @@ export function createView(canvas,options){
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
       const combatLimit=combatDistance(me,pos,camera.position,options.quality,aim,mount)
       for(const key of ['vehicles','craft','npcs','players','items','projectiles']){
-        const group=key==='vehicles'?cars:key==='craft'?craft:key==='projectiles'?projectiles:track[key]?.(state[key],t,view)??state[key]
+        const group=key==='vehicles'?cars:key==='craft'?craft:key==='projectiles'?projectiles:key==='players'?players:key==='npcs'?npcs:state[key]
         for(const a of group.values()){
           if(a.role&&heard.get(a.id)!==a.action){
             if(heard.has(a.id)&&reaction[a.action]){
@@ -542,7 +602,7 @@ export function createView(canvas,options){
           bounds.center.copy(a);bounds.center.y+=1
           bounds.radius=key==='craft'?7:key==='vehicles'?5:a.vehicle?4:2.5
           const limit=key==='craft'||a.kind==='bolt'?max(178,combatLimit):combatLimit
-          if(!self&&(dist>limit||!frustum.intersectsSphere(bounds))){
+          if(!self&&(dist>limit||!frustum.intersectsSphere(bounds)&&!(cabin&&mirror.frustum.intersectsSphere(bounds)))){
             if(entry?.m.parent)world.remove(entry.m,entry.shade)
             if(entry?.tag)entry.tag.hidden=true
             continue
@@ -551,7 +611,7 @@ export function createView(canvas,options){
           if(!m.parent){world.add(m,shade);m.position.copy(a)}
           m.visible=!(self&&rig.hideSelf&&!view.photo)
           shade.visible=!a.vehicle&&key!=='projectiles'
-          let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
+          let goal=self?pos:a,angle=self&&!seated?yaw+(view.zero?.dx||0):a.yaw||0
           const ride=a.vehicle&&(cars.get(a.vehicle)??craft.get(a.vehicle))
           if(ride){
             goal=self?pos:seatPose(ride,a.seat)
@@ -572,7 +632,7 @@ export function createView(canvas,options){
           if(tag){
             tag.classList.toggle('mate',!!me.team&&me.team===a.team)
             let hidden=true
-            if(!self&&dist<26&&!a.vehicle&&a.hp){
+            if(!self&&dist<26&&!a.vehicle&&a.hp&&(me.team&&me.team===a.team||nearbyPlayer(me,a,state))){
               const above=m.position.clone().add(vec(0,a.crouch?1.55:2,0))
               const ray=above.clone().sub(camera.position),len=ray.length()
               above.project(camera)
@@ -597,7 +657,7 @@ export function createView(canvas,options){
             let pose=a.action&&(elapsed||a.sampleAge!=null)?{...a,
               age:self?a.age+elapsed:a.sampleAge??a.age+elapsed,hit:max(0,a.hit-elapsed)}:a
             if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,(ride.spin||0)/2.7))}
-            if(self&&!seated)pose={...pose,yaw,aim,pitch:view.pitch,crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
+            if(self&&!seated)pose={...pose,yaw:angle,aim,pitch:view.pitch+(view.zero?.dy||0),crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
             if(self&&!seated&&a.hp&&view.gun&&view.gun.weapon===a.weapon&&!view.gun.cancelled){
               const age=max(0,t-view.gun.start)
               // A delayed snapshot must not restart an already played arm kick.
@@ -621,6 +681,10 @@ export function createView(canvas,options){
               bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
               pose={...pose,muzzleGap:traceWall(end,bore,.045)}
             }
+            if(self&&rig.firstPerson&&a.hp&&!seated&&!view.photo&&!a.parachute&&!a.swimming){
+              overlay=!(a.weapon===6&&aim&&!a.reload)
+              if(overlay)hands.update({...pose,inventory:me.inventory,reload:max(0,(me.reload||0)-elapsed)},t,dt,camera.aspect,localFlash??confirmedFlash)
+            }
             const contact=m.userData.update?.(pose,t,dt,dist,entering,key==='vehicles'&&Number.isFinite(view.tick)?view.tick/30:t)
             if(self&&!seated&&a.hp&&!pose.airborne){
               if(contact?.land)sound('land',min(1,contact.land/5),view.audioTime)
@@ -630,7 +694,8 @@ export function createView(canvas,options){
           }
         }
       }
-      if(localFlash)localMuzzle(pos,localFlash,me)
+      confirmedFlash=null
+      if(localFlash&&!rig.firstPerson)localMuzzle(pos,localFlash,me)
       prune(state)
     }
     debris(dt,me,view,state)
@@ -661,8 +726,27 @@ export function createView(canvas,options){
     if(beams.visible){
       beams.instanceMatrix.needsUpdate=beams.instanceColor.needsUpdate=true
     }
-    animateCity(t,camera,me?state:undefined,me&&Number.isFinite(view.tick)?view.tick/30:0)
-    roadFurniture(me?state.debris:null)
+    let lens
+    // Pre-draw the travel view with the same two frusta as gameplay.
+    // Only warming the lobby view misses the city sectors behind the car.
+    if(!me&&prepared&&prime===0){
+      const slot=parked.findIndex(v=>v.kind==='apex')
+      if(slot>=0){
+        const v={...parked[slot],y:0,hp:1,speed:0}
+        lens=camera.clone()
+        lens.position.copy(seatPose(v,0));lens.position.y+=1.06
+        lens.rotation.set(-.09,v.yaw+PI,0,'YXZ')
+        mirror.update(v,true)
+        animateCity(t,lens,undefined,0,mirror.frustum)
+        const grip=drivingHands.root.clone()
+        grip.visible=true
+        const samples=[grip,spare.get(0),spare.get('v'+slot),shadow(3,5,false)]
+        for(const m of samples){
+          if(!m||uploads.includes(m))continue
+          uploads.push(m)
+        }
+      }
+    }
     // Upload upcoming assets below the city during the existing lobby pass.
     // Compiling shaders alone leaves vertex buffers and textures cold on first use.
     for(const upload of uploads){
@@ -671,7 +755,22 @@ export function createView(canvas,options){
       upload.traverse(m=>{if(m.isMesh)m.frustumCulled=false})
       menu.add(upload)
     }
+    if(lens){
+      mirror.capture(renderer,scene)
+      renderer.render(scene,lens)
+      mirror.draw(renderer)
+      mirror.update(null,false)
+    }
+    animateCity(t,camera,me?state:undefined,me&&Number.isFinite(view.tick)?view.tick/30:0,rear)
+    roadFurniture(me?state.debris:null)
+    if(!me&&prepared&&prime<2){
+      if(prime===1)hands.render(renderer)
+      prime++
+    }
+    mirror.capture(renderer,scene)
     renderer.render(scene,camera)
+    if(overlay)hands.render(renderer)
+    mirror.draw(renderer)
     for(const upload of uploads){
       if(upload.isInstancedMesh){
         upload.position.set(0,0,0);upload.visible=false;upload.count=0
@@ -682,7 +781,7 @@ export function createView(canvas,options){
       upload.traverse(m=>{if(m.isMesh)m.frustumCulled=true})
     }
     uploads.length=0
-    if(prepared&&finish){Promise.allSettled(compiles).then(finish);finish=null}
+    if(prepared&&prime===2&&finish){Promise.allSettled(compiles).then(finish);finish=null}
     firstFrame??=Math.round(performance.now())
     if(stats.hidden===!!options.stats)stats.hidden=!options.stats
     if(stamp==null){stamp=t;return}

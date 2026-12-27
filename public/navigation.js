@@ -1,4 +1,4 @@
-import {traceWall} from './rules.js'
+import {traceWall,cameraCar} from './rules.js'
 import {streets,project,gap,contracts} from './contracts.js'
 import {bounds,venues,shops,garage} from './map.js'
 
@@ -60,6 +60,37 @@ export const mapBox=wide=>wide?{minX:-220,maxX:310,minZ:-348,maxZ:370}:{minX:-11
 export function mapPoint(b,u,v){
   const size=Math.max(b.maxX-b.minX+15,b.maxZ-b.minZ+16)
   return {x:Math.round((u-.5)*size+(b.maxX+b.minX)/2),z:Math.round((v-.5)*size+(b.maxZ+b.minZ)/2)}
+}
+export function mapView(room){
+  const base=mapBox(room.wide)
+  if(!room.zoom||!room.focus)return base
+  const span=Math.max(base.maxX-base.minX+15,base.maxZ-base.minZ+16)/(2*room.zoom)
+  const {x,z}=room.focus
+  return {minX:x-span+7.5,maxX:x+span-7.5,minZ:z-span+8,maxZ:z+span-8}
+}
+export function zoomMap(room,factor,u=.5,v=.5){
+  const box=mapView(room)
+  const size=Math.max(box.maxX-box.minX+15,box.maxZ-box.minZ+16)
+  const zoom=Math.min(8,Math.max(1,(room.zoom||1)*factor))
+  const delta=size*(1-(room.zoom||1)/zoom)
+  room.focus=zoom===1?null:{x:(box.minX+box.maxX)/2+(u-.5)*delta,z:(box.minZ+box.maxZ)/2+(v-.5)*delta}
+  room.zoom=zoom
+}
+// Names and map markers use the same sight restrictions. The simulation
+// still receives remote poses for rendering and authoritative combat.
+export function nearbyPlayer(me,p,state){
+  if(!p.hp||!me.hp||p.protect||p.vehicle)return false
+  const distance=gap(me,p)
+  if(distance>26||Math.abs(p.y-me.y)>6)return false
+  const eye={x:me.x,y:me.y+(me.crouch?1:1.48),z:me.z}
+  const d={x:p.x-me.x,y:p.y+(p.crouch?1:1.48)-eye.y,z:p.z-me.z}
+  const len=Math.hypot(d.x,d.y,d.z)||1
+  d.x/=len;d.y/=len;d.z/=len
+  if(traceWall(eye,d)<len)return false
+  for(const group of [state.vehicles,state.craft])if(group)for(const v of group.values()){
+    if(v.id!==me.vehicle&&gap(me,v)<len+5&&cameraCar(eye,d,v)<len)return false
+  }
+  return true
 }
 export function navigate(room,me,state){
   const spec=me.job&&contracts[me.job.kind],goal=spec?.steps[me.job.index]

@@ -142,7 +142,8 @@ export function followCamera(camera){
     }
     for(const v of cars.values())occludes(v)
     if(craft)for(const v of craft.values())occludes(v)
-    return {fov:mode[3],range:range*length,origin,dir,foreground,firstPerson,hideSelf:hidden,aim}
+    return {fov:mode[3],range:range*length,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
+      side:side*range,lift:lift*range,back:back*range,yaw,pitch}
   }
 }
 
@@ -152,7 +153,37 @@ export function sight(camera,rig,me,state){
   const {target,end,part}=direct?traceScene(me,origin,dir,contactRange(me.weapon),state.vehicles.values(),
     [...state.players.values(),...state.npcs.values()],state.craft,state.poles):{end:origin.clone().addScaledVector(dir,me.weapon<2?1.7:12)}
   const point=new Vector3().copy(end).project(camera)
-  return {target:target?.seats?undefined:target,point,part}
+  return {target:target?.seats?undefined:target,point,part,end}
+}
+
+// The sight line belongs to the lens. Calibrate the optical axis at 6 m,
+// without consulting traffic, other actors or the last impact depth.
+// A second trace from the actual firing origin catches near-side cover.
+export function aimSight(camera,rig,me,state){
+  const {origin,dir,yaw,pitch,back,side,lift}=rig
+  const firearm=me.weapon>=2&&me.weapon<=6
+  const zero=firearm?6:me.weapon<2?1.7:12
+  const optical=new Vector3(cos(yaw)*side,-lift,-sin(yaw)*side).addScaledVector(dir,back+zero)
+  const cross=optical.clone().add(camera.position).project(camera)
+  let bore=dir,blocked=false
+  if(firearm){
+    optical.normalize()
+    const cosine=optical.dot(dir)
+    const travel=origin.clone().sub(camera.position).dot(dir)/cosine
+    // Start the optical test at shoulder depth. A car between the chase
+    // camera and the player must never turn a bullet backwards.
+    const eye=camera.position.clone().addScaledVector(optical,travel)
+    if(eye.distanceToSquared(origin)>1e-8||cosine<.99999999){
+      const hits=traceScene(me,eye,optical,contactRange(me.weapon),state.vehicles.values(),
+        [...state.players.values(),...state.npcs.values()],state.craft,state.poles)
+      const candidate=new Vector3().copy(hits.end).sub(origin).normalize()
+      if(candidate.dot(dir)>.83)bore=candidate
+    }
+  }
+  const hit=sight(camera,{origin,dir:bore,aim:rig.aim},me,state)
+  if(firearm)blocked=Math.hypot((cross.x-hit.point.x)*camera.aspect,cross.y-hit.point.y)>.014
+  const dyaw=atan2(bore.x,bore.z)-yaw
+  return {...hit,cross,bore,blocked,dx:atan2(sin(dyaw),cos(dyaw)),dy:Math.asin(bore.y)-pitch}
 }
 
 // The car, its occupants and the chase camera must all see the same transform.

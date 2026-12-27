@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
 import { groups, delta, unpack, stepSeconds, ticksPerPacket } from '../public/sync.js'
-import { moveBody, vehicleStats } from '../public/rules.js'
+import { moveBody, seatSide, vehicleStats } from '../public/rules.js'
 
 const roles = ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'cop', 'swat', 'vendor',
   'office','runner','tea','courier']
@@ -64,7 +64,7 @@ for (const role of roles) for (const mode of modes) {
     const { hp, seat } = n
     const cabin = w.vehicles.find(v => v.id === n.vehicle)
     // The west-facing pavement in the tea district backs onto a building.
-    const side = cabin ? cabin.yaw + (seat ? 1 : -1) * Math.PI / 2 : (role === 'tea' ? -1 : 1) * Math.PI / 2
+    const side = cabin ? cabin.yaw + seatSide(cabin.kind, seat) * Math.PI / 2 : (role === 'tea' ? -1 : 1) * Math.PI / 2
     const riding = mode === 'vehicle', aiming = mode === 'pistol'
     const car = w.vehicles.find(v => v.kind === (['clerk', 'dealer', 'vendor', 'courier'].includes(role) ? 'bike' : 'sedan'))
     // Retain the actual cabin, crew, shop and map geometry, isolate unrelated traffic.

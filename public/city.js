@@ -778,9 +778,25 @@ export function buildCity(scene, renderer) {
       const y=level+(row+.5)*size
       surface((old?2:modern?4:0)+(row+index)%2,X+.03*u,y,Z+.03*v,width-.045,size-.04,yaw)
       if (modern) {
+        if((row+index)%5===2){
+          detail(box,0x253438,0,y,.064,width-.23,size*.71,.107)
+          for(let l=-3;l<=3;l++)detail(box,0x637177,0,y+l*.239,.159,width-.31,.061,.14)
+          detail(bulb,variant%2?0x73929e:0xac8155,0,y-1.04,.216,width-.24,.036,.076)
+        }
         if((row+variant)%4===0)detail(box,variant%2?0x6e7573:0x232c2f,0,y-size*.48,.143,width,.39,.286)
         if(variant===2&&row%5===1)detail(bulb,0xa29d87,0,y-size*.47,.298,width,.053,.05)
       } else {
+        if(old&&(row+variant)%2===0){
+          for(const unit of [-1,0,1]){
+            const a=width*unit/3
+            detail(box,0x552e22,a,y-.83,.27,2.37,.16,.49)
+            for(const d of [-1,1])detail(box,0x5a4130,a+d*.99,y,.127,.19,1.74,.16)
+            if((unit+variant+row)%2===0){
+              detail(box,0x956145,a,y-.63,.34,.98,.28,.26)
+              detail(box,0x38533d,a,y-.391,.36,1.2,.26,.31)
+            }
+          }
+        }
         if(!old&&random()<.64){
           const px=width*(random()<.5?-.28:.28)
           detail(box,0x858481,px,y-.63,.27,.97,.57,.47)
@@ -845,10 +861,24 @@ export function buildCity(scene, renderer) {
       const u=sin(yaw),v=cos(yaw)
       const X = x+u*(w/2+.024), Z = z+v*(d/2+.024)
       const width=Math.abs(u)>.5?d:w
-      surface(11,X,1.72,Z,width-.08,3.44,yaw)
+      // Side streets mix arcaded shops, glazed lobbies and service bays.
+      const bay=(i+Math.round(Math.abs(yaw)*2)+Math.round(w))%5
+      surface(bay===0?11:old?9:modern?10:8,X,1.72,Z,width-.08,3.44,yaw)
+      if(bay){
+        const trim=old?0x763b27:modern?0x263e4e:0x434c46
+        box(trim,X+u*.113,3.08,Z+v*.113,width,.43,.24,yaw)
+        const id=old?8+i%4:modern?12+i%4:2+i%6
+        sign(id,X+u*.245,3.09,Z+v*.245,3.15,.56,yaw)
+        for(const d of [-1,1]){
+          const a=d*.109
+          box(0xc4ad85,X+v*a+.055*u,1.13,Z-u*a+.055*v,.027,.57,.079,yaw)
+          const outer=d*width*.47
+          box(trim,X+v*outer+.073*u,1.56,Z-u*outer+.073*v,.17,3.12,.154,yaw)
+        }
+      }
       const n=Math.max(1,Math.round((h-3.44)/3.25)),size=(h-3.44)/n
       for(let j=0;j<n;j++)surface((old?2:modern?4:0)+(i+j)%2,X,3.44+size*(j+.5),Z,width-.08,size-.028,yaw)
-      panel(X+u*.028,1.29,Z+v*.028,3.83,2.58,yaw,1536,1024,512,512)
+      if(!bay)panel(X+u*.028,1.29,Z+v*.028,3.83,2.58,yaw,1536,1024,512,512)
       bulb(old ? gold : 0xabcaff,X,2.75,Z,2.9,.077,.22,yaw)
       pool(old ? gold : 0x7f9cd5,X+u,Z+v,4.5,4.5)
     }
@@ -1001,12 +1031,20 @@ export function buildCity(scene, renderer) {
           box(0xd0c8bd,x+side*3.979,y,z-1.5,.355,.047,6)
           if(row===3)break
           for(let j=0;j<12;j++){
-            const pz=z-4.25+j*.5
-            const flavor=(row*2+Math.floor(j/2)+(side===1?1:0))%6
+            const sku=(row*29+j*13+(side+1)*17+(id==='wharf'?37:0))%43
+            const pz=z-4.25+j*.5+.033*sin(sku)
+            const flavor=(row*2+Math.floor(j/2)+(side===1?1:0)+(id==='wharf'?3:0))%6
             const label=[0x405c80,0x205642,0x853229,0x634331,0xb99653,0xb56926][flavor]
-            const height=[.335,.29,.27,.24,.312,.269][flavor]
+            const height=[.335,.29,.27,.24,.312,.269][flavor]*(.82+.205*(sku%6)/5)
             const width=row===2?.186:.23
-            box(label,x+side*3.874,y+.027+height/2,pz,.184,height,width)
+            if(sku%3===1){
+              disk(label,x+side*3.874,y+.027+height/2,pz,.184,height,.184)
+              disk(pearl,x+side*3.874,y+.042+height,pz,.18,.018,.18)
+            }else{
+              box(label,x+side*3.874,y+.027+height/2,pz,.184,height,width)
+              if(sku%4===2)box(0xf5e7c2,x+side*3.874,y+.052+height,pz,.091,.05,width-.01)
+            }
+            if(sku%4===0)disk(label,x+side*3.911,y+.127,pz+.18,.124,.2,.124)
             panel(x+side*3.777,y+.027+height/2,pz,width,height,-side*quarter,512+flavor*128,1664,128,128)
             if(row||flavor%2)box(pearl,x+side*3.862,y+.047+height,pz,.08,.045,.091)
             if(j%2===1)box(0xeed990,x+side*3.797,y,pz-.2,.017,.053,.152)
@@ -1016,6 +1054,14 @@ export function buildCity(scene, renderer) {
         for (let k=0; k<3; k++) {
           for (let j=0; j<3; j++) {
             const y=.742+k*.529,pz=z-3.44+j*1.95
+            if((j+k+(side===1?1:0))%3===0){
+              for(let i=-1;i<=1;i++){
+                box(0x616741,x+side*3.81,y,pz+.41*i,.135,.27,.34)
+                box(0xa7a17a,x+side*3.81,y+.098,pz+.41*i,.146,.041,.35)
+                box(0xe6ca82,x+side*3.73,y,pz+.41*i,.012,.077,.19)
+              }
+              continue
+            }
             box(0x11172c,x+side*3.819,y,pz,.12,.154,.736)
             box(0x67433c,x+side*3.816,y-.124,pz-.18,.11,.218,.133,0,.31)
             box(0x1d2838,x+side*3.815,y-.125,pz+.119,.092,.201,.092,0,-.13)
@@ -1341,7 +1387,7 @@ export function buildCity(scene, renderer) {
   const tints={green:0x46ffa8,yellow:0xffbd36,red:0xff4332}
   const shifts={green:.33,yellow:0,red:-.33}
   let last=-1,until=0
-  return (time, camera, state, seconds=time) => {
+  return (time, camera, state, seconds=time, rear) => {
     animatePoles(time,state)
     showCars(camera,state)
     shopLighting(camera,seconds)
@@ -1352,7 +1398,7 @@ export function buildCity(scene, renderer) {
     lettering.material.color.setScalar(1.05-.32*weather.ambient.value+.04*weather.rain.value)
     camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    for(const cull of select)cull(frustum,camera.position)
+    for(const cull of select)cull(frustum,camera.position,rear)
     if(seconds>=last&&seconds<until)return
     last=seconds
     until=updateDisplays(displays,signsGeo.attributes.uv,seconds,(Math.floor(seconds/30)+1)*30)
