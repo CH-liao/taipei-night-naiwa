@@ -16,6 +16,12 @@ import { supplyPoints, supplyById } from '../public/supply-points.js'
 import { unpack } from '../public/sync.js'
 
 const seconds=Number(process.argv[2]??1800)
+// Optional field workload: delay outgoing control packets on two clients,
+// in order, without delaying observation of incoming ticks. Never delay
+// authentication, closing or ping messages. RTT remains a loopback value.
+const actions=process.argv.includes('--actions')
+const played=new Map()
+let nextThrow=2,throwNumber=0,nextEquip=0
 assert.ok(Number.isInteger(seconds)&&seconds>=10&&seconds<=3600,'Duration must be 10–3600 seconds')
 const directory=new URL(process.env.ROUND_O?'../evidence/review-o/':'../evidence/world-expansion/',import.meta.url)
 mkdirSync(directory,{recursive:true})
@@ -39,7 +45,7 @@ const users=roles.map((role,i)=>({
 const nearest=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const one=x=>Math.round(x*100)/100
 const pct=(values,q)=>values.length?one([...values].sort((a,b)=>a-b)[Math.floor(q*(values.length-1))]):null
-const stats={shared:0,reconnects:0,newJoins:0,shots:0,deliveries:0,supplies:0,verifiedRefreshes:0,
+const stats={tosses:0,blasts:0,delayedInputs:0,shared:0,reconnects:0,newJoins:0,shots:0,deliveries:0,supplies:0,verifiedRefreshes:0,
   fixtureInjuries:0,jetPeak:0,hoverPeak:0,expressPeakKmh:0,mountainPeak:0,riverRange:0,
   maxStepMetres:0,simultaneous:0,invalidSeat:0,unexpectedJumps:0}
 const active=Object.fromEntries(roles.map(r=>[r,0]))
@@ -66,7 +72,15 @@ function send(u,packet) {
   if (u.ws.readyState!==WebSocket.OPEN) return
   const data=JSON.stringify(packet)
   u.upload+=Buffer.byteLength(data)
-  u.ws.send(data)
+  if(actions&&watch&&(u.i===0||u.i===5)&&['input','act'].includes(packet.type)){
+    const now=performance.now(),socket=u.ws
+    const delay=10+((u.seq*41+u.i*7)%86)
+    u.due=Math.max(now+delay,(u.due??0)+1)
+    if(packet.type==='input')stats.delayedInputs++
+    setTimeout(()=>{
+      if(watch&&!u.leaving&&u.ws===socket&&socket.readyState===WebSocket.OPEN)socket.send(data)
+    },Math.ceil(u.due-now))
+  }else u.ws.send(data)
 }
 const act=(u,action,value)=>send(u,{type:'act',action,value})
 function input(u,axes) {
@@ -137,6 +151,17 @@ function observe(u,m) {
   for (const e of m.events) {
     if (e.type==='craftDelivery') stats.deliveries++
     if (e.type==='shot' && e.first && e.id===gun?.id) stats.shots++
+    if(actions && e.id===city?.id && e.projectile && (e.type==='shot'||e.type==='boom')) {
+      if(e.type==='shot'){
+        assert.ok(!played.has(e.projectile),'duplicate launch')
+        played.set(e.projectile,e.weapon)
+        stats.tosses++
+      }else{
+        assert.equal(played.get(e.projectile),e.weapon,'explosion without unique throw')
+        played.delete(e.projectile)
+        stats.blasts++
+      }
+    }
     if (e.type!=='supply') continue
     const q=supplyById.get(e.point),timer=s.supplyTimers.get(e.point)
     assert.ok(q && timer && e.amount>0,'supply event missing timer')
@@ -175,7 +200,7 @@ function frame(u,m) {
   // Compare the same server ticks across clients. Store only bounded
   // samples, not the stream of frames or their session credentials.
   const bucket=Math.floor(m.tick/30)
-  if (m.online.length!==8 || (bucket===u.bucket && !m.events.some(e=>['craftDelivery','supply'].includes(e.type)))) return
+  if (m.online.length!==8 || (bucket===u.bucket && !m.events.some(e=>['craftDelivery','supply','boom'].includes(e.type)))) return
   u.bucket=bucket
   const rows=[...s.players.values(),...s.craft.values()].map(a=>[a.id,a.kind,a.x,a.y,a.z,a.hp,
     a.armor,a.helmet,a.vehicle,a.seat,a.seats,a.owner,a.summoned,a.callCooldown]).sort((a,b)=>a[0].localeCompare(b[0]))
@@ -290,7 +315,16 @@ let ridge=1,highway=1,river=1,trigger=0,nextPing=0
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
 function controls(t) {
   const [city,car,jet,boat,bike,gun,fast,supply]=users
-  input(city,{x:Math.sin(t),z:Math.cos(t),sprint:true,jump:t%5<.18,yaw:t})
+  const throwable=7+throwNumber%2
+  const arm=actions&&t>=nextThrow-.75&&seconds-t>4&&throwNumber<60
+  const toss=arm&&t>=nextThrow&&city.me.weapon===throwable&&!!city.me.hp
+  if(arm&&city.me.weapon!==throwable&&city.me.hp&&t>=nextEquip){
+    if(city.me.inventory[throwable])act(city,'equip',throwable)
+    else{throwNumber++;nextThrow=t+5}
+    nextEquip=t+.35
+  }
+  input(city,{x:Math.sin(t),z:Math.cos(t),sprint:true,jump:t%5<.18,yaw:t,pitch:actions?.34:0,fire:toss})
+  if(toss){throwNumber++;nextThrow=t+(seconds>200?36:8)}
   if (car.me.x>904) ridge=-1
   if (car.me.x<657) ridge=1
   input(car,{z:ridge<0?-1:.82})
@@ -345,7 +379,7 @@ try {
   firstCPU=process.cpuUsage()
   firstUsage=performance.eventLoopUtilization()
   watch=true
-  record({stage:'start',log:fileURLToPath(log),duration:seconds,local:address.address,port:address.port,
+  record({stage:'start',actions,log:fileURLToPath(log),duration:seconds,local:address.address,port:address.port,
     node:process.version,clients:users.length,guest:true,database:':memory:',initialDeliveries:stats.deliveries,
     fixtures:'Initial player, boarding, car positions and repeated supply injury. Guest rejoin resets walker position.',
     ...memory()})
@@ -366,6 +400,11 @@ try {
   watch=false
   report('summary')
   assert.ok(stats.shared>seconds*.65 && stats.reconnects && stats.supplies && stats.shots,'mixed coverage')
+  if(actions&&seconds>=30){
+    assert.ok(stats.tosses&&stats.delayedInputs)
+    assert.equal(stats.blasts,stats.tosses)
+    assert.equal(played.size,0)
+  }
   assert.equal(stats.invalidSeat,0)
   assert.equal(stats.unexpectedJumps,0)
   assert.ok(active.mountain && active.jet && active.river && active.express && active.supply)
