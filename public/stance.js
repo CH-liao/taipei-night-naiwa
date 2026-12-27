@@ -4,7 +4,7 @@ import {saddle,riderGrip,standing} from './utility-riders.js'
 import {climbPose,climbLimb} from './water-climb.js'
 import {busStand,busGrip,busBalance} from './utility-bus.js'
 import {lowSeat,seatedGrip,steeringRoll,shiftStyle,driverGrip} from './seat-posture.js'
-import {bridgeHeight,flyoverX} from './map.js'
+import {bridgeHeight,flyoverX,ground} from './map.js'
 import {weapons,isGun,isMelee,categoryOf,reloadPhase} from './arsenal.js'
 const {abs,min,max,sin,cos,atan2,acos,hypot,sqrt,PI}=Math
 const clamp=(x,a,b)=>max(a,min(b,x))
@@ -143,15 +143,52 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
 }
 
 export const thigh=.384,shin=.358,reach=thigh+shin-.001
+// Sample both axes under the ankle on the outer districts, parking ramps
+// and A8 jetway. The movement plane selects the correct level at overpasses.
+// After rotating the shoe about the slope axis, recheck each corner.
+function terrainSole(b,pos,angle,flat,c,s,air){
+  const x=pos.x+b.x*cos(angle)+b.z*sin(angle)
+  const z=pos.z+b.z*cos(angle)-b.x*sin(angle)
+  const floor=ground(pos.x,pos.z,pos.y)
+  const gap=pos.y-floor
+  if(abs(gap)>.19)return flat
+  const base=ground(x,z,pos.y)
+  if(abs(base-floor)>.38)return flat
+  const dx=(ground(x+.12,z,pos.y)-ground(x-.12,z,pos.y))/.24
+  const dz=(ground(x,z+.12,pos.y)-ground(x,z-.12,pos.y))/.24
+  const grade=hypot(dx,dz)
+  if(!grade&&base===floor&&ground(x+.21,z+.21,pos.y)===floor&&ground(x-.21,z-.21,pos.y)===floor&&
+     ground(x+.21,z-.21,pos.y)===floor&&ground(x-.21,z+.21,pos.y)===floor)return flat
+  const blend=air?1-smoothstep(abs(gap),.04,.19):1
+  const gx=grade?dx/grade:0,gz=grade?dz/grade:0
+  const a=blend*Math.atan(min(grade,.47)),ca=cos(a),sa=sin(a)
+  b.grade=a
+  b.axis=atan2(gx,-gz)
+  const cy=cos(angle+b.yaw),sy=sin(angle+b.yaw)
+  let high=-Infinity
+  for(let i=0;i<5;i++){
+    const along=i===4?.063:i<2?-.085:.211,lateral=i===4?0:i%2?-.0825:.0825
+    const h=-.089*c-along*s,front=along*c-.089*s
+    const u=cy*lateral+sy*front,v=cy*front-sy*lateral
+    const run=u*gx+v*gz,offset=(ca-1)*run-sa*h
+    const y=ground(x+u+gx*offset,z+v+gz*offset,pos.y)
+    high=max(high,(abs(y-floor)>.38?base:y)-h*ca-sa*run)
+  }
+  return high-floor+(1-blend)*(floor-base)
+}
+
 const soleZ=new Float64Array(4),soleY=new Float64Array(4)
 
 // Rotate the whole shoe about the world X axis, even when the character
 // moves across the viaduct. The contact can be a corner or the ramp crest.
 function soleHeight(b,pos,angle,ramp,air){
   const c=cos(b.pitch),s=sin(b.pitch)
-  b.grade=0
+  b.grade=b.axis=0
   const flat=.089*c+.063*s+.148*abs(s)
-  if(!ramp)return flat
+  if(!ramp){
+    if(pos.x< -105||pos.x>301||pos.z< -301||pos.z>309)return terrainSole(b,pos,angle,flat,c,s,air)
+    return flat
+  }
   const z=pos.z+b.z*cos(angle)-b.x*sin(angle)
   const cy=cos(angle+b.yaw),sy=sin(angle+b.yaw)
   const centre=z+cy*(.063*c-.089*s)
@@ -183,7 +220,7 @@ function soleHeight(b,pos,angle,ramp,air){
 // so that the lowest corner of the sole, not the ankle pivot, meets the floor.
 function plant(b,hip,aligned=false){
   const {d,x,y,z,yaw}=b
-  const dx=x-hip.x-d*.117,dz=z-hip.z,down=hip.y-y
+  const dx=x-hip.x-d*.117,dz=z-hip.z-(b.hipZ||0),down=hip.y-y
   const lateral=dx*cos(yaw)-dz*sin(yaw),forward=dz*cos(yaw)+dx*sin(yaw)
   const length=hypot(dx,down,dz)
   const bend=acos(clamp((length*length-thigh*thigh-shin*shin)/(2*thigh*shin),-1,1))
@@ -198,10 +235,18 @@ function plant(b,hip,aligned=false){
 
 
 const strides=new WeakMap()
-const strideLength=(side,run,load)=>lerp(2.06+run-(.246-.101*run)*abs(side),1.37,load)
+function strideLength(side,run,load,pos,vx,vz,pace){
+  const base=lerp(lerp(1.747+1.313*run,1.814+1.101*run,abs(side)),1.37,load)
+  if(pace<.04||!(pos.x< -105||pos.x>301||pos.z< -301||pos.z>309))return base
+  const x=vx*.38/pace,z=vz*.38/pace
+  const rise=ground(pos.x+x,pos.z+z,pos.y)-ground(pos.x-x,pos.z-z,pos.y)
+  // A shorter, faster step on a steep climb keeps the loaded leg within
+  // reach without a deep dip of the pelvis. Ignore discontinuous deck edges.
+  return abs(rise)>.42?base:base*(1-.43*smoothstep(abs(rise),.045,.34))
+}
 // Ease the first swing through the full walking speed after stopping. A
 // crouched walk has a shorter stride and reaches full support earlier.
-const walkWeight=(pace,crouch)=>smoothstep(pace,0,lerp(3.25,2.6,crouch))
+const walkWeight=(pace,crouch)=>smoothstep(pace,0,lerp(3.25,2.13,crouch))
 const bodyLoad=(s,off,crouch,dive)=>max(smoothstep(crouch,0,1),dive,s.weapon===19&&!off?.135+.084*(s.spin||0):0)
 // Only the gait clock and quantized blend inputs cross the wire. The
 // integrator keeps unrounded values in a private per-player state.
@@ -245,6 +290,7 @@ export function stepStride(g,s,pos,angle,dt,sync=false){
   // place lifts the trailing foot, while changing aim never drives a run.
   const travel=hypot(dx,dz),valid=dt>0&&travel<max(.55,dt*14)
   const rotation=valid&&abs(da)<.65?da:0
+  g.continuous=sync&&valid&&abs(da)<.65&&!off&&!air&&!s.swimming&&!s.parachute&&!s.bail&&landTime>.135
   if(off||!valid){
     vx=vz=turn=brake=0
     if(off)crouch=dodge=impact=0
@@ -253,7 +299,13 @@ export function stepStride(g,s,pos,angle,dt,sync=false){
     // Bound the rate of weight transfer, not the player's travel. Otherwise
     // a sprint reversal can swap both support legs in a single frame.
     const dvx=dx*rate-vx,dvz=dz*rate-vz
-    const transfer=min(k,dt*54/max(.001,hypot(dvx,dvz)))
+    // When the player cuts across the current line of travel, let the
+    // loaded shin turn with the hips instead of crossing the other leg.
+    const cross=abs(vx*dvz-vz*dvx)
+    // A long first frame can cover more than half the leg reach. Move
+    // directly into the corresponding run phase rather than a short walk.
+    const launch=hypot(vx,vz)<.04?smoothstep(travel,.29,.55):0
+    const transfer=max(launch,min(k,dt*lerp(54,64,smoothstep(cross,4,16))/max(.001,hypot(dvx,dvz))))
     brake=lerp(brake,smoothstep(hypot(vx,vz)-travel*rate,.15,4),k)
     if(brake<.001)brake=0
     vx+=dvx*transfer;vz+=dvz*transfer
@@ -266,8 +318,15 @@ export function stepStride(g,s,pos,angle,dt,sync=false){
   const dive=smoothstep(dodge,0,1)
   const load=bodyLoad(s,off,crouch,dive)
   const lateral=pace>.04?(vx*cos(angle)-vz*sin(angle))/pace:0
-  const length=strideLength(lateral,run,load)
+  const length=strideLength(lateral,run,load,pos,vx,vz,pace)
+  if(!air&&!off&&!travel&&!rotation&&pace<.03&&abs(turn)<.01)phase=phase<.5?.16:.66
   const before=phase
+  // Start over the supporting ankle. On a sprint the neutral point moves
+  // back slightly to account for the shorter contact interval.
+  if(valid&&travel&&!off&&!air&&pace>.04&&hypot(g.vx||0,g.vz||0)<.04&&abs(lateral)<.25){
+    const mid=.5*(.36-.108*run+.065*load)
+    phase=(phase<.5?0:.5)+mid
+  }
   if(!off&&!air&&valid)phase=(phase+(min(travel,dt*9)+abs(rotation)*.46*(1-walk))/lerp(length,3.6,dive))%1
   // Keep local motion responsive between snapshots. Gradually align the
   // phase after corrections, without generating a backward footfall.
@@ -281,7 +340,7 @@ export function stepStride(g,s,pos,angle,dt,sync=false){
   // Keep the stock shouldered across shots; only recoil restarts per round.
   const firing=!off&&s.action==='shoot'&&isGun(s.weapon)&&!s.reload
   const aim=!off&&(s.aim||firing)?1:0
-  g.aimBlend=initial?aim:clamp(g.aimBlend+(aim?1:-1)*dt/(firing?.091:.145),0,1)
+  g.aimBlend=initial?aim:clamp(g.aimBlend+(aim?1:-1)*dt/(firing?.106:.145),0,1)
   Object.assign(g,{x,z,yaw,vx,vz,turn,phase,crouch,dodge,brake,airborne,vy,landTime,impact,lead,step,land})
   if(sync&&s.stride&&initial)Object.assign(g,readStride(s))
 }
@@ -292,6 +351,26 @@ function readStride(s){
     dodge:r?r[5]*.01:s.action==='dodge'?clamp((s.age??.1)*10,0,1):0,
     landTime:r?r[6]*.001:1,impact:(r?.[7]||0)*.01,lead:r?.[8]??1}
 }
+// Hold the heel-to-toe pivot in world space through small turns and
+// packet rounding. Limit the cosmetic residual to stay inside the same
+// contact volumes. A cut, a jump or a loss of support clears both locks.
+function lockSole(b,pos,angle,contact){
+  if(!contact){b.planted=false;return}
+  const ca=cos(angle),sa=sin(angle),yaw=angle+b.yaw
+  const x=pos.x+ca*b.x+sa*b.z-b.rock*sin(yaw)
+  const z=pos.z+ca*b.z-sa*b.x-b.rock*cos(yaw)
+  if(b.planted){
+    const dx=b.anchorX-x,dz=b.anchorZ-z
+    const scale=min(1,.004/max(.00001,hypot(dx,dz)))
+    b.x+=(ca*dx-sa*dz)*scale
+    b.z+=(ca*dz+sa*dx)*scale
+    b.anchorX=x+scale*dx
+    b.anchorZ=z+scale*dz
+  }else{
+    b.anchorX=x;b.anchorZ=z;b.planted=true
+  }
+}
+
 export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
   const balance=busStand(s)?busBalance(s):null
   const {phase,vx,vz,turn,brake,crouch,dodge,landTime,impact,lead,step,land}=g
@@ -304,7 +383,7 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
   const walk=walkWeight(pace,crouch),pivot=turn*(1-walk)
   const dive=smoothstep(dodge,0,1)
   const load=bodyLoad(s,off,crouch,dive)
-  const length=strideLength(lateral,run,load)
+  const length=strideLength(lateral,run,load,pos,vx,vz,pace)
   // Shorter contact when shuffling keeps the feet on their own sides.
   // The ankle still travels at the full ground speed throughout contact.
   const support=min(.36-.108*run+.065*load,.495/(length*max(.01,abs(lateral))))
@@ -319,11 +398,14 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
   const swing=cos(2*PI*phase)*weight
   const strikeDrop=(.021+.008*run)*(1+cos(4*PI*phase))*abs(forward)*weight*(1-load)
   const hip={x:.039*shift+.057*lateral*dive,
-    y:.824-.35*load-(.137-.07*load)*cushion-.042*reachDown-.025*tuck-.017*weight-strikeDrop-
+    y:.824-.35*load-(.137-.07*load)*cushion-.042*reachDown-.025*tuck-.017*weight-.031*weight*abs(forward)*(1-load)-strikeDrop-
       .028*brake-.06*push+.037*sin(PI*push),
     z:-.09*load-.037*cushion+.042*forward*brake}
   for(const b of limbs){
     const {d}=b
+    // The left and right sockets counter-rotate below the shoulder girdle.
+    // Keep the foot target fixed while each thigh moves from its new origin.
+    b.hipZ=off?0:d*.117*sin((.087*forward+.035*lateral)*swing+.12*pivot)
     if(off){
       hip.x=hip.z=0
       const rider=s.vehicle&&saddle(s)
@@ -331,7 +413,8 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
       hip.y=fit?fit.hip:rider?rider.hip+.191*standing(s):s.vehicle?.34:.832
       b.swing=s.vehicle?-1.46:0
       b.bend=s.vehicle?1.37:0
-      b.yaw=b.roll=b.pitch=b.grade=0
+      b.yaw=b.roll=b.pitch=b.grade=b.axis=0
+      b.planted=false
       if(balance){
         hip.y=.797-.061*balance.load
         b.x=d*.154
@@ -369,22 +452,31 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     const transfer=(.5-support)*.5/(1-support)
     const released=lerp(transfer,.04,run)
     const beyond=length*(support*.5+edge*(1-support))
-    const extension=max(0,beyond-.354)
+    // During double support the low shoe is still carrying weight even
+    // when the nominal swing has started. Preserve its ground speed up
+    // to the transfer, then compress just the unweighted part of the arc.
+    const extension=max(0,beyond-(.421-.022*run-.049*abs(lateral)))
     // At a deliberate walk a little extra toe travel limits the shoe's
     // horizontal drift on the ground. Blend it out by the jogging pace.
-    const releaseDistance=.115+.046*(1-smoothstep(pace,3.25,4.5))*walk*abs(forward)
+    const releaseDistance=.022+.035*abs(lateral)+.008*(1-smoothstep(pace,3.25,4.5))*walk*abs(forward)
     const plantEnd=beyond-extension+extension/(1+extension/releaseDistance)
     const arc=lerp(plantEnd,length*support*.5*cos(PI*edge),smoothstep(edge,released,.34))
-    const stride=(flight?(flight<.5?-arc:arc):length*(support*.5-cycle))*weight
-    const lift=sin(PI*flight)**2*weight
+    // Slow aimed walking uses the full support velocity before the arms
+    // reach their full swing amplitude. Blend that correction out on landing.
+    const soleWeight=lerp(weight,1,smoothstep(pace,2.1,2.7)*(1-smoothstep(pace,2.7,3.25))*(air?0:smoothstep(landTime,.1,.19)))
+    // At launch, a loaded ankle cancels ground velocity immediately.
+    // Keep the other leg and the arms on the gradual swing blend.
+    const planted=!air&&!dive&&s.speed>4&&pace>.04&&abs(lateral)<.25&&landTime>.17&&cycle>=support*.5&&cycle<.43
+    const stride=(flight?(flight<.5?-arc:arc):length*(support*.5-cycle))*(planted?1:soleWeight)
+    const lift=sin(PI*flight)**2*weight*(1-.41*load*run)
     const front=d===lead
     // Stagger the trailing shoe and curve the recovery foot inward when
     // the legs pass. Limit the split on the outside of a lateral step.
     const side=abs(lateral)*weight
     const width=.117+.043*load+.071*side
     const travel=stride*lateral
-    const allowance=width+.112*side-.029
-    const leadIn=allowance*.9
+    const allowance=width+(.113+.057*(1-abs(lateral)))*side-.029
+    const leadIn=allowance*(.87+.075*side)
     const extra=max(0,abs(travel)-leadIn)
     const sideShift=abs(travel)-extra+extra/(1+extra/(allowance-leadIn))
     b.x=d*width+Math.sign(travel)*sideShift
@@ -397,6 +489,7 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     const toe=b.pitch>0?.211:-.085
     const rock=(toe*(1-cos(b.pitch))+.089*sin(b.pitch))*(1-tuck)
     b.x+=rock*sin(b.yaw);b.z+=rock*cos(b.yaw)
+    b.rock=rock
     b.clearance=lift*(.114+.12*run-.041*load)+(front?.315:.183)*tuck*(1-.46*load)
   }
   if(!off){
@@ -425,12 +518,15 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     const shiftSpeed=abs(lateral)*pace
     const interval=(.5-support)*length/max(2,pace)
     const transferHeight=min(.027,19*interval*interval/8)
-    const hop=transferHeight*smoothstep(shiftSpeed,1.4,3)*(1-load)*(1-ramp)
+    const onBridge=abs(pos.x-flyoverX)<5.7&&abs(pos.y-bridgeHeight(pos.z))<.18
+    const hop=onBridge?0:transferHeight*smoothstep(shiftSpeed,1.4,3)*(1-load)
     const bounce=max(.032*run,hop)*weight
     const float=air?0:max(0,min(limbs[0].clearance,limbs[1].clearance)-bounce)
     for(const b of limbs){
-      b.y=.0001+b.clearance-float+soleHeight(b,pos,angle,ramp,air)
-      const span=hypot(b.x-hip.x-b.d*.117,b.z-hip.z)
+      const height=b.clearance-float
+      if(b.foot)lockSole(b,pos,angle,g.continuous&&height<.0009&&weight>.3)
+      b.y=.0001+height+soleHeight(b,pos,angle,ramp,air)
+      const span=hypot(b.x-hip.x-b.d*.117,b.z-hip.z-b.hipZ)
       hip.y=min(hip.y,b.y+sqrt(max(0,reach*reach-span*span)))
     }
     for(const b of limbs)plant(b,hip)
@@ -672,7 +768,7 @@ export function gunStance(s,gait,stance,clip,draw,wall){
   x+=.021*beat-.03*travel-.032*abs(sin(pitch))*(sidearm?0:1)
   y+=sin(pitch)*aim+.016*beat-.055*travel+.017*recoil-.27*shock
   z+=aim*(cos(pitch)-1)-.037*recoil-.064*travel-.042*shock+.017*beat
-  let rx=carry*loose+.44*travel-.048*beat-.123*recoil-pitch-stance.rx+shock
+  let rx=carry*loose+.44*travel-.04*beat-.123*recoil-pitch-stance.rx+shock
   let ry=-stance.ry-.17*travel+.032*beat
   // Rotate the working side out for the off hand. Keep the magazine in
   // front of the chest when the barrel is lowered for a reload.
@@ -772,7 +868,7 @@ export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity
     if(recovery){
       const pose=recoveryLimb(recovery,d)
       Object.assign(arm,pose)
-      b.swing=pose.swing;b.roll=pose.roll;b.bend=pose.bend;b.yaw=b.grade=0
+      b.swing=pose.swing;b.roll=pose.roll;b.bend=pose.bend;b.yaw=b.grade=b.hipZ=0
       b.pitch=pose.pitch+b.swing+b.bend
     }
     const shoulder={x:d*.26,y:.221,z:0},at=p=>point(p.x,p.y,p.z)
@@ -783,13 +879,13 @@ export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity
     add('arm',at(elbow),.085)
     link('arm',at(elbow),at(fist),.073,3)
     add('arm',at(fist),.07+.012*a.ready,.081,.072+.015*a.ready)
-    const upper={x:hip.x+d*.117,y:hip.y,z:hip.z}
+    const upper={x:hip.x+d*.117,y:hip.y,z:hip.z+b.hipZ}
     const knee=plus(upper,legVector(b,thigh,b.swing))
     const ankle=plus(knee,legVector(b,shin,b.swing+b.bend))
     link('thigh',body(upper),body(knee),.102,3)
     add('shin',body(knee),.098)
     link('shin',body(knee),body(ankle),.084,4)
-    const pitch=b.pitch+(s.vehicle?b.swing+b.bend:0)+b.grade*cos((s.yaw||0)+b.yaw)
+    const pitch=b.pitch+(s.vehicle?b.swing+b.bend:0)+b.grade*cos((s.yaw||0)+b.yaw+(b.axis||0))
     for(const z of [-.012,.074,.157])
       add('foot',body(plus(ankle,{x:z*sin(b.yaw),y:-.007-z*sin(pitch),z:z*cos(b.yaw)*cos(pitch)})),.093,.084,.082)
   }

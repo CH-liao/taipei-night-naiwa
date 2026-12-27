@@ -1,3 +1,4 @@
+import {stations,isGunner,gunPose} from './gunnery.js'
 import {isSniper} from './arsenal.js'
 const clamp=p=>Math.max(-1.18,Math.min(.97,p))
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x))
@@ -81,7 +82,7 @@ export function lookControl(view,settings){
         return
       }
     }
-    if(!v||me.seat!==0||settings.steady||settings.follow==='off'||view.rear||view.aim||
+    if(!v||stations[v.kind]||me.seat!==0||settings.steady||settings.follow==='off'||view.rear||view.aim||
       v.speed<3||Math.abs(v.lateral||0)>v.speed*.26||held('KeyS')||held('Space')&&!flight){
       last=t
       return
@@ -97,6 +98,17 @@ export function lookControl(view,settings){
   }
   function board(t,me,v){
     last=t;manual=false
+    // The rider's helmet still needs the instrument panel and both grips.
+    const helmet=settings.firstPerson&&v&&ridingPitch(v.kind)!=null
+    if(v&&me&&isGunner(v,me)&&!helmet){
+      // On re-entry use the existing sight axis. Do not slew a parked
+      // turret to the previous on-foot view during the boarding blend.
+      const {dir}=gunPose(v)
+      view.yaw+=angle(Math.atan2(dir.x,dir.z)-view.yaw)
+      view.pitch=clamp(Math.asin(Math.max(-1,Math.min(1,dir.y))))
+      align=null
+      return
+    }
     align=v&&me?.seat===0&&!view.rear&&!view.aim?
       {id:v.id,from:view.yaw,goal:view.yaw+angle(v.yaw-view.yaw),pitch:view.pitch,time:0}:null
   }

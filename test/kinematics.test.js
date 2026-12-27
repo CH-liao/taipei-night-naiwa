@@ -152,6 +152,9 @@ test('idle pistol grip clears the sternum, raised hands intercept the same 2m sh
     const hit=traceActor(o,d,s)
     assert.equal(hit.part,aim?'arm':'chest')
     assert.ok(Math.abs(hit.dist-first.distance)<.02)
-    assert.equal(first.object.name.endsWith('Fist'),aim)
+    // The palm and thumb live below the hand joint on Niu Lai's skinned rig.
+    const hand=first.object.parent
+    assert.equal(hand===m.getObjectByName('leftFist')||hand===m.getObjectByName('rightFist'),aim)
+    if(aim)assert.match(first.object.name,/^ox-(palm-?1|thumb)$/)
   }
 })

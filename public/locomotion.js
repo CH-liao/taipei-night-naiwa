@@ -4,7 +4,7 @@ import { crossing } from './obstacles.js'
 import { ground, nearbyWalls, water } from './map.js'
 import { submerged } from './world-regions.js'
 import { westLip } from './water-climb.js'
-import { bodyRadius, needsRest, playerHeight, walkBody } from './rules.js'
+import { carTop, bodyRadius, needsRest, playerHeight, walkBody } from './rules.js'
 import { stepSeconds } from './sync.js'
 
 const { abs, max, min, hypot } = Math
@@ -29,10 +29,17 @@ function overlaps(a, wall) {
   return x * x + z * z < bodyRadius(a) ** 2 && (!wall.cuts || cornerDistance(wall,a.x,a.z)<bodyRadius(a))
 }
 
-export function supportHeight(a, previous = a.y, changes) {
+export function supportHeight(a, previous = a.y, changes, vehicles) {
   let floor = ground(a.x, a.z, previous)
   const step=crossing(a.x,a.z,bodyRadius(a),changes,previous,playerHeight(a))
   if(step>0&&Number.isFinite(step))floor=max(floor,step)
+  if(vehicles&&previous>floor+.2&&!a.role){
+    for(const v of vehicles.values()){
+      if(abs(v.x-a.x)>9||abs(v.z-a.z)>9||previous-v.y<.25)continue
+      const top=carTop(v,a.x,a.z,.18)
+      if(top>floor&&(!a.airborne||a.vy<=0)&&top<=previous+(a.airborne?.012:.16))floor=top
+    }
+  }
   if (previous <= floor) return floor
   for (const wall of nearbyWalls(a.x,a.z)) {
     const top = wall.base + wall.h
@@ -86,12 +93,12 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
     const scale=a.weapon===19?(input.fire?.4:.7):1
     const speed = dodge ? 10 : scale*(a.crouch ? 2.2 : a.aim ? (categoryOf(a.weapon)===2?3.25:2.7) : sprint ? 7.5 : 4.5)
     const ox = a.x, oz = a.z
-    walkBody(a, x * speed * dt, z * speed * dt, actors, vehicles, null, changes, true)
+    walkBody(a, x * speed * dt, z * speed * dt, actors, vehicles, null, changes, true,from)
     const moved = hypot(a.x - ox, a.z - oz)
     if (moved > dt * .01) a.speed = moved >= speed * dt - 1e-9 ? speed : moved / dt
   }
   const floor = submerged(a.x,a.z,max(from,a.y))&&a.x>=westLip(a.z) ?
-    water[0].y : supportHeight(a, max(from, a.y), changes)
+    water[0].y : supportHeight(a, max(from, a.y), changes,vehicles)
   if (!a.airborne && a.y > floor + .2) {
     a.airborne = true
     a.vy = -.1

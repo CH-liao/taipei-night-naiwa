@@ -177,18 +177,23 @@ function carrier(parent,belt){
 const axis=new T.Vector3(),tilt=new T.Quaternion()
 function locomotion(root,body,limbs){
   const g={}
+  const neck=body.getObjectByName('head')
   return (s,dt)=>{
     const pos=root.position,angle=root.rotation.y,off=!!s.vehicle||!s.hp
     stepStride(g,s,pos,angle,dt,true)
     const gait=lowerStance(s,pos,angle,limbs,g)
     body.position.copy(gait.hip)
     body.rotation.set(0,0,0,'YXZ')
+    neck.position.z=.018
     if(off){
       const amount=s.vehicle?0:smoothstep(s.age,0,.52)
       const fall=amount*PI/2,dir=(s.impact??(angle+PI))-angle
       const front=cos(dir)>0
       const yaw=atan2(sin(dir+(front?0:PI)),cos(dir+(front?0:PI)))
-      body.position.set(0,s.vehicle?gait.hip.y:.832*cos(fall)+(front?.226:.258)*sin(fall),0)
+      // Settle the chest or back against the road. In a forward fall the
+      // neck withdraws as the muzzle reaches the surface before the chest.
+      if(front)neck.position.z-=.054*smoothstep(amount,.63,1)
+      body.position.set(0,s.vehicle?gait.hip.y:.832*cos(fall)+(front?.243:.201)*sin(fall),0)
       body.rotation.set((front?1:-1)*fall,amount*yaw,0,'YXZ')
       if(amount&&abs(pos.x-flyoverX)<5.7&&abs(pos.y-bridgeHeight(pos.z))<.05){
         const slope=atan2(bridgeHeight(pos.z-.75)-bridgeHeight(pos.z+.75),1.5)
@@ -198,11 +203,15 @@ function locomotion(root,body,limbs){
 
     for(const b of limbs){
       const {swing,yaw,roll,bend,pitch,grade}=b
+      b.leg.position.z=b.hipZ
       b.leg.rotation.set(swing,yaw,roll,'YZX')
       b.knee.rotation.x=bend
       b.ankle.rotation.set(off?0:-swing-bend,0,-roll,'XZY')
       b.foot.rotation.set(pitch,0,0)
-      if(grade)b.foot.quaternion.premultiply(tilt.setFromAxisAngle(axis.set(cos(angle+yaw),0,sin(angle+yaw)),grade))
+      if(grade){
+        const slope=angle+yaw+b.axis
+        b.foot.quaternion.premultiply(tilt.setFromAxisAngle(axis.set(cos(slope),0,sin(slope)),grade))
+      }
     }
     return gait
   }
@@ -258,6 +267,7 @@ function recoveryPose(s,time,body,upper,head,limbs){
     const p=recoveryLimb(pose,d)
     arm.rotation.set(p.raise,p.sweep,p.flare,'YXZ')
     elbow.rotation.x=p.flex
+    leg.position.z=0
     leg.rotation.set(p.swing,0,p.roll,'YZX')
     knee.rotation.x=p.bend
     ankle.rotation.set(0,0,0)
@@ -287,8 +297,9 @@ function insignia(head,gear,trim,look){
     }
   }
   bake(head,'ox-style'+look)
-  head.children[0].name='ox-insignia'
-  return head.children[0]
+  const badge=head.children.at(-1)
+  badge.name='ox-insignia'
+  return badge
 }
 export function person(p){
   const root=new T.Group(), body=joint(root,0,.85,0), upper=joint(body,0,.24,0)
@@ -296,8 +307,9 @@ export function person(p){
   const look=outfit(p),gear=Math.floor(look/8),trim=Number.parseInt(colors[look%8].slice(1),16)
   const head=joint(upper,0,.503,.018)
   head.name='head'
-  const badge=insignia(head,gear,trim,look)
   const animateFace=buildOxHead(head,oxFur())
+  const badge=insignia(head,gear,trim,look)
+  const expression=head.getObjectByName('ox-coat').morphTargetInfluences
   const limbs=[]
   for(const d of [-1,1]){
     const leg=joint(body,d*.117,0,0),knee=joint(leg,0,-thigh,0)
@@ -352,8 +364,12 @@ export function person(p){
   root.userData.update=(s,t,dt)=>{
     const vehicle=!!s.vehicle,dead=!s.hp,age=s.age
     animateFace(s,t,dt)
-    breathe(s,t)
     const gait=move(s,dt)
+    breathe(s,t,gait)
+    // The fur and inner ear share the twitch channel. Let them trail a
+    // footfall, then settle together without perturbing the head or lens.
+    if(!vehicle&&!dead&&!s.swimming&&!s.parachute)
+      expression[2]=clamp(expression[2]+.086*gait.shoulderBeat-.22*gait.cushion,-1,1)
     const gun=!vehicle&&!dead&&barrelLengths[s.weapon]
     const draw=drawState(s,t)
     const wall=gun?1-smoothstep(s.muzzleGap??Infinity,.25,gun+.71):0

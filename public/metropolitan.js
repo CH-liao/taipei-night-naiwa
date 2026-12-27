@@ -74,7 +74,9 @@ export function installStructures(solid,blocks,solids,site){
   for(let z=-912;z<=384;z+=96){
     const code=round(z/48)
     if(abs(code)%7===3)continue
-    const x=-296+3*sin(code*14.3)
+    // Keep the river jump approach clear. Move this fountain and its
+    // seven roof panels together, preserving the full pedestrian apron.
+    const x=z===48?-301:-296+3*sin(code*14.3)
     if(regionAt(x,z).tag!=='park'||crossesRoad(x,z,11))continue
     if(solids.some(b=>abs(b.x-x)<b.w*.5+8&&abs(b.z-z)<b.d*.5+5))continue
     if(supplySites.some(p=>abs(p.x-x)<8&&abs(p.z-z)<7))continue

@@ -1,6 +1,9 @@
+import {absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
+import {stations,gunPose,barrelClearance} from './public/gunnery.js'
 import {busStop,crewTask,crewTitles,installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
-import {roadHeight,roadSurface} from './public/powertrain.js'
+import {roadHeight} from './public/powertrain.js'
+import {roadConditions,roadSweep,roadSample,postImpact} from './public/road-step.js'
 import {handover,operate,serviceTick,endTrials,trailerBlocked} from './fleet-operations.js'
 import {cityLife} from './world-life.js'
 import {journey} from './street-life.js'
@@ -13,7 +16,7 @@ import {callCraft,stepSummons} from './summon-system.js'
 import {submerged} from './public/world-regions.js'
 import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches, nearbyPoles, deliveries, docks, airBounds } from './public/map.js'
 import { weapons, contactRange, supplies, craftPanes, marine, riding, fleetPrices, fleetSpecs, atShelf, seatPose, seatSide, roadSpecs as vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
-import { walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
+import { carTop, walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
 import { heavyInput, entrySeat, nearestCar, nearestPickup, canSupply, ammoCapacity, ammoOffer, supplyField, carPrices, craftSpecs as craftStats, lockPoint } from './public/rules.js'
 import { parkedCraft, navigate, bearing, acquire, dentCraft } from './public/flight.js'
 import { isThrowable, throwCount, throwOffer, launchThrow, stepThrow, dropSurface } from './public/rules.js'
@@ -24,7 +27,7 @@ import { frogBelly, frogParts } from './public/shape.js'
 import { pvpDamage,mitigate } from './public/balance.js'
 import { advanceStride } from './public/stance.js'
 import { safeExitSpeed, emptyDamage, repairCost, vehicleHealth, setVehicleHealth } from './public/rules.js'
-import { chassis, drive, resetDrive, velocity, carsTouch, blockedByWall, impact } from './public/driving.js'
+import { drive, resetDrive, velocity, carsTouch, blockedByWall, impact } from './public/driving.js'
 import { signalAt, cityTime, vendors, businessOpen } from './public/urban.js'
 import { arcades, busStops, marketRows } from './public/map.js'
 import { recoveryInput, switchSeat, craftExit, atRestHeight, requestRescue, specialMovement, emergencyExit, enterWater } from './recovery.js'
@@ -397,11 +400,7 @@ export class World {
     if (!i.aim) p._.cancelAim = false
     if (!i.fire) p._.blockFire = false
     if (p._.blockFire) i.fire = false
-    if ((p.kind === 'hoverbike'||p.kind==='gunship') && p.vehicle) {
-      i.yaw = Number.isFinite(raw.yaw) ? wrap(raw.yaw) : p.yaw
-      i.pitch = p.pitch
-      if (i.fire && !p._.input.fire) p._.launch = true
-    }
+    mountedInput(p,i,raw)
     i.heavy = heavyInput(p, raw.heavy)
     // Tab can land between an input edge and its simulation step. Keep
     // locomotion and cooldowns, discard only uncommitted attacks.
@@ -920,7 +919,8 @@ export class World {
       a._.swing = null
       a.exitConfirm = 0
       a._.jump = false
-      if (craftStats[v.kind]) Object.assign(a._, { input: {}, press: null, launch: false })
+      if (craftStats[v.kind]||stations[v.kind]) Object.assign(a._, { input: {}, press: null, launch: false, mountPress:null })
+      if(stations[v.kind])v._.servo=null
       a.crouch = a.aim = false
       a._.lock = .4
     }
@@ -1264,6 +1264,12 @@ export class World {
     if (a._.offlineSince !== undefined) return
     const melee = isMelee(contact?.weapon)
     if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
+    if(a.vehicle&&(contact?.blast!=null||contact?.cause==='crash'||contact?.cause==='bolt'||contact?.cause==='mounted'||isGun(contact?.weapon))){
+      const body=this.vehicles.find(v=>v.id===a.vehicle)??this.craft.find(v=>v.id===a.vehicle)
+      const factor=absorption(body,'crew')
+      damage*=factor
+      if(factor!==1&&zones)zones={head:(zones.head||0)*factor,torso:(zones.torso||0)*factor}
+    }
     const guard = melee && a.aim && isMelee(a.weapon) && !a._.swing && !a.bail && !a._.stun &&
       a.stamina >= 10 && cos(impact - a.yaw) < -.3
     if (guard) {
@@ -1351,7 +1357,8 @@ export class World {
     this.events.push(report)
   }
 
-  dent(v, damage, by, point) {
+  dent(v, damage, by, point, channel) {
+    if(channel)damage*=absorption(v,channel)
     if (!v.hp || !(damage>0)) return
     const before=vehicleHealth(v)
     // Condition can bottom out without erasing velocity or unseating anyone.
@@ -1512,7 +1519,7 @@ export class World {
     let injured = false
     for (const [target, hit] of hits) {
       const {damage,point,impact,part,distance}=hit
-      if (target.seats) this.dent(target, damage, p, point)
+      if (target.seats) this.dent(target, damage, p, point,'bullet')
       else if (target.hp && !target.protect) {
         this.hurt(target, damage, p, impact, { weapon: k, point, part, distance },hit)
         injured = true
@@ -1560,7 +1567,7 @@ export class World {
     this.shot(p, weapon, origin, end, target?._.dodge ? null : target, true, heavy, undefined, s, post,
       target?._.dodge ? undefined : part)
     const strength = counter ? 2 : heavy ? 1.8 : combo===2&&(target?.role||target?.seats) ? 1.5 : 1
-    if (target?.seats) this.dent(target, w.damage*strength, p, end)
+    if (target?.seats) this.dent(target, w.damage*strength, p, end,'bullet')
     else if (target) this.hurt(target, this.directDamage(target,part,weapon,separation(origin,end))*strength, p, atan2(dir.x, dir.z),
       { weapon, point: end, heavy, counter, combo, strike, part })
     this.witnesses(p)
@@ -1573,7 +1580,7 @@ export class World {
     const yaw = angle(g, a)
     if (a.seats) {
       if (a.roll || a.sinking || craftStats[a.kind]) return
-      const side = sin(yaw - a.yaw), impulse = strength * (a.kind === 'bike' ? 3.1 : 1.55)
+      const side = sin(yaw - a.yaw), impulse = strength * absorption(a,'impulse') * (a.kind === 'bike' ? 3.1 : 1.55)
       a.speed += impulse * cos(yaw - a.yaw)
       a.lateral += impulse * side
       a.spin += impulse * side * .19
@@ -1601,11 +1608,13 @@ export class World {
 
   projectileStep(g, dt) {
     if (g.kind === 'bolt') return this.boltStep(g, dt)
-    const p=g._?.owner??this.players.get(g.by),w=weapons[g.weapon]
+    const p=g._?.owner??this.players.get(g.by),w=g._?.gun??weapons[g.weapon]
     let direct,material
     if(g.kind==='rocket'){
       const d=g._.dir,step=dt*w.speed
-      const {target,end}=this.trace(p,g,d,step)
+      const peers=g.source?this.vehicles.concat(this.craft).filter(v=>v.id!==g.source):null
+      const {target,end}=peers?traceScene(p,g,d,step,peers,this.actors.filter(a=>a.vehicle!==g.source),null,this.poles):this.trace(p,g,d,step)
+      if(peers)paneHits(this,g,end,peers)
       const impact=target||separation(end,g)<step-1e-6
       g.fuse=down(g.fuse,dt)
       if(!impact&&g.fuse){Object.assign(g,end);return true}
@@ -1623,7 +1632,10 @@ export class World {
     const fire=g.weapon===23
     if(g.kind!=='flame'){
       const type=g.weapon===22?'smoke':fire?material==='water'?'douse':'flame':'boom'
-      this.events.push({type,id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),radius:w.radius})
+      this.events.push({type,id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),radius:w.radius,
+        ...(g.source&&{source:g.source,metal:!!direct?.seats})})
+      if(g.source&&water.some(r=>abs(g.x-r.x)<r.w/2&&abs(g.z-r.z)<r.d/2&&abs(g.y-r.y)<.3))
+        this.events.push({type:'splash',id:g.by,...eyes(g,0),speed:16})
       if(type==='douse')return false
       if(type==='smoke'||fire){
         Object.assign(g,{kind:type,fuse:fire?5:9,vx:0,vy:0,vz:0,rest:true})
@@ -1646,7 +1658,11 @@ export class World {
       }
       // Direct impact replaces splash for that entity. A wall blocks both fire and blast.
       const dmg=a===direct?w.damage:(w.blast??w.damage)*min(1,(w.launcher?1.25:2)*(1-d.dist/w.radius))
-      if(a.seats)this.dent(a,dmg,p,g)
+      if(a.seats){
+        const hp=vehicleHealth(a)
+        this.dent(a,dmg,p,g,a===direct?'heavy':'blast')
+        if(g.source)confirmArmor(this,a,p,hp)
+      }
       else{
         const before=a.hp
         this.hurt(a,dmg,p,angle(g,a),{blast:g.weapon})
@@ -1708,7 +1724,7 @@ export class World {
     const fire = !!pilot?._.launch
     if (pilot) pilot._.launch = false
     const origin = eyes(v, .88)
-    const target = !v.cooldown && pilot && acquire(v, origin, input, this.actors, bodies, a => this.canLock(pilot, a))
+    const target = !v.cooldown && pilot && acquire(v, origin, input?.lockRay??input, this.actors, bodies, a => this.canLock(pilot, a))
     const id = target?.id ?? null
     const event = (type, projectile) => this.events.push({
       type, id: v.id, by: pilot?.id, target: v.target, projectile, ...origin
@@ -1724,7 +1740,10 @@ export class World {
       if (v.lock === 1) event('locked')
     }
     if (!fire || v.lock < 1) return
-    const dir = bearing(origin, lockPoint(target))
+    const pose=gunPose(v)
+    if(barrelClearance(v,pose,bodies.filter(a=>a!==v),this.poles)<1)return
+    Object.assign(origin,pose.muzzle)
+    const dir = pose.dir
     const bolt = { id: 'b' + this.nextId++, kind: 'bolt', source: v.id, by: pilot.id,
       target: id, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3, owner: pilot } }
     this.projectiles.push(bolt)
@@ -1754,7 +1773,7 @@ export class World {
     const d = m.dir, travel = dt * 52
     g.yaw = atan2(d.x, d.z)
     g.pitch = Math.asin(clamp(d.y, -1, 1))
-    const { target: struck, end } = traceScene(pilot, g, d, travel, bodies, this.actors, null, this.poles)
+    const { target: struck, end } = traceScene(pilot, g, d, travel, bodies, this.actors.filter(a=>a.vehicle!==g.source), null, this.poles)
     const blocked = hypot(distance(g, end), g.y - end.y) < travel - 1e-6
     Object.assign(g, end)
     if (!struck && !blocked && m.life > 0) return true
@@ -1769,7 +1788,11 @@ export class World {
       const range = a === struck ? 0 : hypot(distance(g, point), g.y - point.y)
       if (range >= 4 || (range && traceWall(along(g, d, -.06), bearing(g, point)) < range)) continue
       const damage = (a.seats ? 180 : a.vehicle ? 38 : 110) * (1 - range / 4)
-      if (a.seats) this.dent(a, damage, pilot, g)
+      if (a.seats) {
+        const before=vehicleHealth(a)
+        this.dent(a,damage,pilot,g,a===struck?'heavy':'blast')
+        confirmArmor(this,a,pilot,before)
+      }
       else this.hurt(a, damage, pilot, a === struck ? g.yaw : angle(g, a), {cause:'bolt'})
       this.blastPush(g, a, 1 - range / 4)
     }
@@ -1810,8 +1833,8 @@ export class World {
       if (m.crash || speed < 4 || !v.hp) return
       m.crash = .5
       this.events.push({ type: 'crash', id: v.id, other: other?.id, face: 'front', speed, ...eyes(v, .65) })
-      if (other?.hp) this.dent(other, speed * 2, driver)
-      this.dent(v, speed * 2.2, driver)
+      if (other?.hp) this.dent(other, speed * 2, driver,undefined,'collision')
+      this.dent(v, speed * 2.2, driver,undefined,'collision')
     }
     const command = v.expired?{crouch:true,z:0,brake:true}:recoveryInput(this, v, driver)
     navigate(v, command, dt, bodies, crash, prev => {
@@ -2376,7 +2399,7 @@ export class World {
     action(n, 'shoot', true)
     this.shot(n, 2, origin, end, target)
     if (target === wanted) this.hurt(wanted, n.role === 'swat' ? 12 : 7, n, atan2(dir.x, dir.z), { weapon: 2, point: end, part })
-    else if (target?.seats && wanted.vehicle === target.id) this.dent(target, 14, n)
+    else if (target?.seats && wanted.vehicle === target.id) this.dent(target, 14, n,undefined,'bullet')
     m.shots = (m.shots + 1) % 6
     m.cooldown = !m.shots ? 1.8/reloadSpeed : n.role === 'swat' ? .68 : 1.18
     return true
@@ -2737,28 +2760,13 @@ export class World {
   }
 
   poleContact(v, probe = false) {
-    const aircraft = craftStats[v.kind]
-    for (const pole of nearbyPoles(v.x, v.z, aircraft ? Math.hypot(aircraft.w,aircraft.d)/2 + .2 : 0)) {
-      if (this.poles.has(pole.id)) continue
-      const lamp = pole.kind === 'lamp'
-      if (aircraft ? v.y >= pole.y + (lamp ? 5.6 : 7) : abs(pole.y - v.y) > 1.6) continue
-      const push = contact(v, pole, lamp ? .16 : .20)
-      if (!push) continue
-      if (probe) return true
-      const depth = hypot(push.x, push.z), nx = -push.x / depth, nz = -push.z / depth
-      const vel = velocity(v), speed = -(vel.x * nx + vel.z * nz)
-      const energy = .5 * (aircraft ?? chassis[v.kind]).mass * max(0, speed) ** 2
-      const resistance = lamp ? 16000 : 42000
-      if (energy < resistance) return { nx, nz, depth }
+    if (probe) return !!postImpact(v,this.poles)
+    return postImpact(v,this.poles,(vehicle,pole,vel,speed)=>{
       this.poles.set(pole.id, { id: pole.id, fallYaw: atan2(vel.x, vel.z), tilt: .015,
         respawn: 30, _: { pole, spin: min(2.4, .55 + speed * .07) } })
-      this.events.push({ type: 'pole', id: v.id, pole: pole.id, x: pole.x, y: pole.y, z: pole.z })
-      const retained = Math.sqrt(max(.25, 1 - resistance / energy))
-      v.speed *= retained
-      v.lateral *= retained
-      this.dent(v, lamp ? 7 : 14, this.find(v.seats[0]), pole)
-      if (!v.hp) return
-    }
+      this.events.push({ type: 'pole', id: vehicle.id, pole: pole.id, x: pole.x, y: pole.y, z: pole.z })
+      this.dent(vehicle, pole.kind==='lamp'?7:14, this.find(vehicle.seats[0]), pole,'collision')
+    })
   }
 
   poleStep(dt) {
@@ -2807,7 +2815,7 @@ export class World {
       }
       const sign = struck ? 1 : -1
       this.dent(car, force * (1.3 + .021 * force), driver,
-        { x: car.x + sign * hit.nx, z: car.z + sign * hit.nz })
+        { x: car.x + sign * hit.nx, z: car.z + sign * hit.nz },'collision')
       if (!scrape && force > 12 && car.kind !== 'bike') {
         const dx=sign*hit.nx, dz=sign*hit.nz, c=cos(car.yaw), s=sin(car.yaw)
         const side=dx*c-dz*s, front=dx*s+dz*c
@@ -3015,8 +3023,7 @@ export class World {
     v.siren = false
     if(driver&&!driver.role){
       serviceTick(this,v,dt)
-      v.surface=roadSurface(v,this.weather?.rain||0)
-      v.grade=v.surface==='slope'?clamp(ground(v.x+sin(v.yaw),v.z+cos(v.yaw),v.y)-ground(v.x,v.z,v.y),-.34,.34):0
+      roadConditions(v,this.weather?.rain||0)
     }
     if (driver?.role && driver._.fear && driver._.wait < .26) {
       resetDrive(v)
@@ -3042,17 +3049,13 @@ export class World {
     m.abandoned = !v.seats.some(Boolean) && (m.owner || m.path) ? m.abandoned + dt : 0
     // The brake solver owns the last centimetres and the reverse interlock.
     if (abs(v.speed) < .03 && !v.braking) v.speed = 0
-    // Bound each sweep well below the narrowest vehicle's width.
-    const steps = max(v.yaw !== old.yaw ? 1 : 0, Math.ceil(hypot(v.speed, v.lateral) * dt / .4))
+    const sweep=roadSweep(v,old,dt),steps=sweep.steps
     for (let i = 0; i < steps; i++) {
-      const safe = i ? { x: v.x, y: v.y, z: v.z } : old
       const vel = velocity(v)
-      v.x += vel.x * dt / steps
-      v.z += vel.z * dt / steps
-      v.y = roadHeight(v,safe.y)
+      const safe = roadSample(v,old,sweep,i,dt,vel)
       if (v.kind==='semi'&&trailerBlocked(this,v)){
         Object.assign(v,safe)
-        v.speed*=-.08;v.lateral*=.2;v.hitch=old.hitch;v.yaw=old.yaw
+        v.speed*=-.08;v.lateral*=.2
         break
       }
       let obstacle, hit = blockedByWall(v, stats, safe, motorBounds)
@@ -3075,12 +3078,15 @@ export class World {
         // second vehicle, over the map edge or through another surface.
         v.x += hit.nx * (hit.depth + .003)
         v.z += hit.nz * (hit.depth + .003)
-        if (hit.depth > .7 || blockedByWall(v, stats, null, motorBounds) || this.poleContact(v, true) || this.craft.some(u => carsTouch(v,u)) ||
-            this.vehicles.some(u => u !== v && carsTouch(v, u))) Object.assign(v, safe)
+        const wedged=hit.depth > .7 || blockedByWall(v, stats, null, motorBounds) || this.poleContact(v, true) ||
+            this.craft.some(u => carsTouch(v,u)) || this.vehicles.some(u => u !== v && carsTouch(v, u))
+        if (wedged) Object.assign(v,safe)
         m.blocked = (m.blocked || 0) + dt
         this.crash(v, obstacle, hit, driver)
         if (driver?.role) resetDrive(v)
         if (!v.hp || v.roll) return
+        // Do not discard the remaining tangent of the tick on a scrape.
+        if(!wedged&&!driver?.role&&!obstacle)continue
         break
       } else m.blocked = 0
       if (v.kind!=='amphibian' && submerged(v.x,v.z,v.y)) return this.sink(v,dt)
@@ -3089,6 +3095,8 @@ export class World {
         if (!a.hp || a.vehicle || abs(a.y - v.y) > 1.65 || abs(a.x - v.x) > 4 || abs(a.z - v.z) > 4) continue
         const push = contact(v, a, radius(a))
         if (!push) continue
+        const top=!a.role&&a.y>v.y+.25?carTop(v,a.x,a.z,radius(a)):-Infinity
+        if(Number.isFinite(top)&&a.y>=top-.02)continue
         const contactSpeed = hypot(v.speed, v.lateral)
         if (contactSpeed > 3 && !a.hit) {
           this.hurt(a, contactSpeed * 6, driver, atan2(push.x, push.z), {cause:'vehicle'})
@@ -3311,6 +3319,7 @@ export class World {
     }
     const bodies = this.vehicles.concat(this.craft)
     for (const v of this.craft) this.craftStep(v, bodies, dt)
+    for (const v of bodies) if(stations[v.kind]&&!v._.asleep)stationStep(this,v,bodies,dt)
     for (const p of this.players.values()) if (p._.swing) this.resolveSwing(p, dt)
     this.poleStep(dt)
     this.roadsideStep(dt)

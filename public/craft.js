@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {chinPod,aimBarrel} from './mount-art.js'
+import {hardpoints} from './mount-data.js'
 import {makePanel} from './fleet-craft-instruments.js'
 import {sportFinish,sportGlass} from './sport-custom.js'
 import {ground,water} from './map.js'
@@ -477,6 +479,7 @@ export function buildCraft(kind){
     moving.push({name,geometry:data.finishMesh(),position})
   }
   if(newCraft[kind])fleetCraft(kind,frame,part,panes)
+  if(hardpoints[kind]&&kind!=='gunship')chinPod(kind,frame,part)
   if(kind==='heli')helicopter(frame,panes,part)
   if(kind==='jet')jet(frame,panes,part)
   if(kind==='boat')boat(frame,panes,part)
@@ -682,7 +685,10 @@ export function makeCraft(kind,variant,model){
             m.scale.y=rpm*flicker
           }
           break
-        case 'turret':m.rotation.y=v.turret??(v.steer||0)*.36;break
+        case 'turret':
+          if((kind==='gunship'||kind==='vtol')&&v.recoil>0)m.rotation.z=(m.rotation.z+dt*56*v.recoil)%tau
+          aimBarrel(m,v,kind,true)
+          break
         case 'tailRamp':m.rotation.x=-deploy*2.01;break
         case 'payload':m.visible=!!v.load;break
         case 'cabinDoor':m.rotation.z=-deploy*2.52;break

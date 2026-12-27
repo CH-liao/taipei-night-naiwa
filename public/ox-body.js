@@ -190,10 +190,15 @@ export function oxBody(upper,limbs){
     thumb.position.set(-d*.33,.013,.283)
     thumb.scale.set(.258,.33,.223);thumb.rotation.x=-.31
   }
-  function breathe(s,t){
+  function breathe(s,t,gait){
     torso.geometry=shapes.get(s.vehicle?'ox-seated':'ox-torso')
     const breath=s.hp&&!s.vehicle?.0064*sin(t*2.77):0
-    torso.scale.set(1+breath*.49,1,1+breath)
+    // Secondary motion stays wholly on the cosmetic mesh. Hands, camera,
+    // aiming, and the authoritative spine remain independent of the coat.
+    const moving=s.hp&&!s.vehicle&&!s.swimming&&!s.parachute
+    const pulse=moving?.006*gait.shoulderBeat+.022*gait.cushion:0
+    torso.scale.set(1+breath*.49+pulse*.46,1-pulse*.39,1+breath+pulse)
+    torso.position.y=-.005*gait.cushion
   }
   return {breathe,dispose:()=>bones.forEach(skeleton=>skeleton.dispose())}
 }

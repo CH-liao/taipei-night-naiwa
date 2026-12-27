@@ -21,6 +21,7 @@ import {outfit,colors,handle} from './controls.js'
 import {warmOxBody} from './ox-body.js'
 import {warmOxHead} from './ox-head.js'
 import {prepareNap} from './ox-coat.js'
+import {stations,gunOf,isGunner,aimFromSight} from './gunnery.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
@@ -200,6 +201,7 @@ export function createView(canvas,options){
     }
     for(const kind of Object.keys(traffic))yield warmCar(kind)
     for(const kind of Object.keys(publicStands))yield warmCar(kind)
+    for(const kind of Object.keys(stations))if(!traffic[kind]&&!publicStands[kind])yield warmCar(kind)
     yield* warmProtection()
     for(const id of [...weapons.keys(),'ammo','med'])if(id!==0)yield objectModel(id)
     for(const [i,v] of parked.entries()){
@@ -453,11 +455,34 @@ export function createView(canvas,options){
     if(e.type==='glass'){models.get(e.id)?.m.userData.shatter?.(e);return}
     if((isThrowable(e.weapon)||isLauncher(e.weapon))&&(e.type==='bounce'||e.type==='boom')){
       ordnance.emit(e)
+      if(e.source&&e.metal)effect({...e,type:'crash',speed:11},me)
       if(e.type==='boom'&&!options.steady&&dist<8){
         bore.set(me.x-e.x,me.y+1-e.y,me.z-e.z)
         const distance=bore.length()
         if(distance<8&&traceWall(e,bore.normalize())>=distance)punch=max(punch,(1-distance/8)*1.04)
       }
+      return
+    }
+    if(e.type==='mounted'){
+      muzzle.copy(e)
+      end.set(e.tx,e.ty,e.tz)
+      if(!previewed){
+        const heavy=e.voice==='cannon'
+        muzzleBurst(heavy?20:5)
+        for(let i=0;i<(heavy?9:2);i++){
+          const puff=streak(muzzle,.09+i*.024,dust)
+          puff.moving=true
+          puff.v.set(cos(i*2.4),.4+abs(sin(i)),sin(i*2.4)).multiplyScalar(1+i*.18)
+          puff.mesh.scale.setScalar(heavy?.08:.024)
+        }
+      }
+      if(e.preview||e.projectile)return
+      // Confirm the actual authoritative endpoint once, even on a local preview.
+      const line=streak(muzzle,.05,flash).mesh
+      line.scale.set(.012,.012,muzzle.distanceTo(end))
+      line.lookAt(end)
+      line.position.lerp(end,.5)
+      if(material)effect({type:'crash',speed:5,x:e.tx,y:e.ty,z:e.tz},me)
       return
     }
     if(e.type==='crash'){
@@ -653,7 +678,39 @@ export function createView(canvas,options){
       view.zero=null
       if(obstruction)obstruction.hidden=true
       if(strikeDot)strikeDot.hidden=true
-      if(reticle&&!seated&&me.hp){
+      const station=mount??localCar
+      view.mountSight=null
+      if(reticle&&isGunner(station,me)&&!view.rear){
+        guide.group.visible=false
+        const bodies=[]
+        for(const group of [cars,craft])for(const v of group.values())if(v.id!==station.id)bodies.push(v)
+        const actors=[]
+        for(const group of [players,npcs])for(const a of group.values())if(a.vehicle!==station.id)actors.push(a)
+        const sight=aimFromSight(station,camera.position,rig.dir,bodies,actors,state.poles)
+        const delta=sight.yaw-yaw,offset=[Math.atan2(sin(delta),cos(delta)),sight.pitch-view.pitch]
+        const clear=station.extension===1
+        view.mountSight={offset,id:station.id,pose:sight.pose,ready:clear}
+        reticle.style.left=reticle.style.top='50%'
+        reticle.style.visibility=''
+        reticle.classList.toggle('scoped',false)
+        reticle.classList.toggle('aimed',aim)
+        reticle.dataset.radius='8'
+        reticle.style.setProperty('--focus','8px')
+        const gun=gunOf(station),wait=station.gunWait||0
+        const progress=wait?Math.floor(100*(1-wait/station.gunSpan)):100
+        const count=(station.coax?station.belt:station.rounds)??gun.clip
+        const status=!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
+        const hit=performance.now()<view.plate?.until?'　'+view.plate.text:''
+        const caption=gun.name+' '+count+'　'+status+'　'+(wait?'裝填 '+progress+'%':'就緒')+hit
+        if(target.textContent!==caption)target.textContent=caption
+        const dot=clear?strikeDot:obstruction
+        if(dot){
+          mark.copy(clear?sight.impact:sight.pose.muzzle).project(camera)
+          dot.hidden=abs(mark.z)>=1||abs(mark.x)>1||abs(mark.y)>1
+          dot.style.left=(1+mark.x)*50+'%'
+          dot.style.top=(1-mark.y)*50+'%'
+        }
+      }else if(reticle&&!seated&&me.hp){
         const line=aimSight(camera,rig,players.get(me.id)??me,{players,npcs,vehicles:cars,craft,poles:state.poles})
         const {target:aimed,point,part,cross,blocked}=line
         if(isGun(me.weapon)||isMelee(me.weapon)&&aim)view.zero={weapon:me.weapon,yaw,pitch:view.pitch,dx:line.dx,dy:line.dy}

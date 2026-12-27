@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {terrain,basement,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
+import {foundation,sourceLot} from './sky-collision.js'
 import {marinas,riversideTrees} from './map.js'
 import {urbanNature,groveMaterial,registerPlantingSurface} from './urban-nature.js'
 import {structure} from './metropolitan.js'
@@ -318,7 +319,8 @@ function makeSector(spec,shared){
       }
     }
   }
-  for(const b of spec.boxes){
+  for(const boxSpec of spec.boxes){
+    const b=sourceLot(boxSpec)
     if(b.airliner)continue
     const {x,z,w,h,d,base,style}=b,y=base+h
     if(b.series!=null&&structure(b,kit))continue
@@ -763,7 +765,7 @@ export function sectorLayout(){
       }
     }
   }
-  for(const b of solids)cell(b.x,b.z).boxes.push(b)
+  for(const b of solids)cell(b.x,b.z).boxes.push(foundation(b))
   for(const a of decor)cell(a.x,a.z).features.push(a)
   for(const row of riversideTrees.values())for(const {x,z} of row)cell(x,z).features.push({x,z,kind:'treeBase'})
   for(const {x,z} of marinas.slice(0,4))cell(x,z).features.push({x,z,kind:'quayRope'})

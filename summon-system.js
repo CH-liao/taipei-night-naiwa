@@ -21,6 +21,8 @@ function remember(world,v) {
   // Neither reordering the same model nor alternating models repairs it.
   v._.fleet.stock[v.kind] = {
     hp:v.hp, depleted:v.depleted, broken:v.broken, damage:v.damage, gearBent:v.gearBent, reloadAt:world.time+(v.cooldown||0),
+    ...(v.rounds!=null||v.belt!=null?{mount:{rounds:v.rounds,belt:v.belt,gunSpan:v.gunSpan,
+      ready:world.time+(v.gunWait||0)}}:{}),
     pressure:v.pressure,punctures:v.punctures,lightsBroken:v.lightsBroken,frontWing:v.frontWing
   }
 }
@@ -71,6 +73,10 @@ export function callCraft(world,p,kind,order=false) {
       for(const k of ['pressure','punctures','lightsBroken','frontWing'])if(saved[k]!=null)craft[k]=saved[k]
     }
     craft.cooldown = Math.max(0,saved.reloadAt-world.time)
+    if(saved.mount){
+      const {ready,...stock}=saved.mount
+      Object.assign(craft,stock,{gunWait:Math.max(0,ready-world.time)})
+    }
   }
   Object.assign(craft, {owner:p.id, summoned:true,loan:!order})
   Object.assign(craft._, {fleet, owner:p.id, idle:0, closest:gap(craft,p)})

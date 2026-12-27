@@ -1,3 +1,4 @@
+import {roofMount} from './mount-art.js'
 import {hull,well,disc,tube,steps,curves,oval,ring,outline,cockpit,cabin,grille,shockMount,arch,sides,
   Y,PI,sin,cos,carbon,enamel,dark,chrome,ice,amber,cyan,red,steel} from './utility-kit.js'
 
@@ -199,6 +200,7 @@ export function buggy(ctx){
   m.add(red,0,.752,-1.826,.429,.047,.069)
 }
 function military(ctx){
+  roofMount(ctx)
   const {m,s}=ctx
   cockpit(ctx,0x484634)
   cabin(ctx)

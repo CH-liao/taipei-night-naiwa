@@ -1,3 +1,4 @@
+import {isGunner,gunPose} from './gunnery.js'
 import {cornerDistance} from './sky-collision.js'
 import {isMelee,isGun,isSniper} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
@@ -12,7 +13,7 @@ import {nearbyWalls,ground,water} from './map.js'
 import {seaFloor} from './fleet-craft-physics.js'
 import {deckPose,smoothDeck} from './fleet-craft-deck.js'
 
-const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad','deploy','gear','turret','boom','elbow','bucket','hitch','flightPitch','lift']
+const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad','deploy','gear','turret','elevation','recoil','boom','elbow','bucket','hitch','flightPitch','lift']
 const interval=stepSeconds*ticksPerPacket
 const fighterEye={eyeY:1.06,eyeZ:0}
 // The solo rider lens sits over the saddle and travels with its bank. A
@@ -95,7 +96,9 @@ export function followCamera(camera){
     const goal=seated?chase:scope?scoped:aim?aiming:standing
     const aspect=min(1,camera.aspect/1.2)
     const offset=firstPerson?0:zoom
-    const fov=scope?23:firstPerson&&seated?lens:
+    const armed=seated&&(mount||cars.get(me.vehicle))
+    const operate=isGunner(armed,me)
+    const fov=scope?23:operate&&aim?lens*.58:firstPerson&&seated?lens:
       goal===aiming||goal===bikeAim?goal[3]*lens/60:min(85,goal[3]+lens-60)
     // Compose the shoulder in viewport units. Unaimed mode never uses it.
     const shift=goal===aiming?min(.5,.265*goal[0]*camera.aspect*Math.tan(fov*Math.PI/360)):goal[1]*aspect
@@ -109,7 +112,10 @@ export function followCamera(camera){
     origin.copy(chassis||(wide?mount:pos))
     const upright=kind==='jetpack'||busStand(me)||mount&&deckPose(mount,me.seat)
     const seatedEye=seated&&firstPerson&&(kind==='jet'?fighterEye:lowSeat(me.kind||kind)||!me.seat&&riderEye[me.kind])
-    if(seatedEye){
+    if(operate&&firstPerson&&!mount){
+      origin.copy(gunPose(armed).pivot)
+      origin.y+=armed.kind==='tank'?.94:.54
+    }else if(seatedEye){
       const vehicle=mount||cars.get(me.vehicle)
       const {pitch,lean}=vehicle?vehiclePose(vehicle):{pitch:0,lean:0}
       const {eyeY,eyeZ}=seatedEye
@@ -163,8 +169,8 @@ export function followCamera(camera){
     dir.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
     // Rise over the crown during the shoulder change. This depends on
     // the camera mount only and never on a character or the hit distance.
-    const u=min(1,abs(side)/.405)
-    const crown=.56*(1-u*u*(3-2*u))
+    const u=min(1,abs(side)/.476)
+    const crown=.64*(1-u*u*(3-2*u))+.115*Math.sin(Math.PI*u)
     const crest=max(lift,crown*onFoot)
     arm.set(-cos(yaw)*side,crest,sin(yaw)*side).addScaledVector(dir,-back)
     arm.add(pivot).sub(origin)
@@ -192,8 +198,8 @@ export function followCamera(camera){
     // Compress the boom, not the headroom. A door frame behind the
     // avatar can halve the horizontal arm even in a spacious interior.
     // Check both the lift itself and the diagonal back to the player.
-    const closeSide=min(1,abs(side*range)/.405)
-    const compressed=.56*(1-closeSide*closeSide*(3-2*closeSide))
+    const closeSide=min(1,abs(side*range)/.476)
+    const compressed=.64*(1-closeSide*closeSide*(3-2*closeSide))+.115*Math.sin(Math.PI*closeSide)
     const missing=(crest+pivot.y-origin.y)*(1-range)+max(0,compressed-crest)
     const clearance=max(0,missing)*onFoot*min(1,distance/.84)
     let raised=0,scale=range
@@ -361,7 +367,7 @@ export function poseTrack(){
         const delta=b[field]-start
         // The fighter crosses +π to −π inverted. Take the short arc so
         // remote pilots see a continuous turn instead of a reversed roll.
-        const step=field==='bank'&&v.kind==='jet'&&abs(delta)>Math.PI?
+        const step=(field==='turret'||field==='bank'&&v.kind==='jet')&&abs(delta)>Math.PI?
           atan2(sin(delta),cos(delta)):delta
         p[field]=start+step*min(k,1)
       }

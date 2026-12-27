@@ -4,12 +4,20 @@ import {upperVolumes} from './district-volumes.js'
 // The rendering pass describes each closed prism in clockwise order. Supply
 // exactly those plans to the static wall index without importing WebGL.
 const noop=()=>{}
+// Let a render cell hold the actual indexed ground-floor slab. Drawing
+// still needs its full lot, including all the separate upper setbacks.
+const foundations=new WeakMap(),lots=new WeakMap()
+export const foundation=b=>foundations.get(b)??b
+export const sourceLot=b=>lots.get(b)??b
 export function indexLot(b,walls){
   const {style,base}=b
   const plan=(style==='glass'||style==='cinema'||style==='station')&&identity(b)
   if(!plan){walls.push(b);return}
   const first=Math.min(b.h,style==='glass'?5.1:3.74)
-  walls.push({...b,h:first})
+  const baseWall=foundations.get(b)??{...b,h:first}
+  foundations.set(b,baseWall)
+  lots.set(baseWall,b)
+  walls.push(baseWall)
   function solid(rim,base,h){
     let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity
     const cuts=[]

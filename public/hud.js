@@ -1,3 +1,4 @@
+import {isGunner} from './gunnery.js'
 import {groups,isMelee,isGun} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
 import {showroom} from './fleet-showroom.js'
@@ -511,7 +512,8 @@ export function hud(me,state,room,view){
     toss.lastChild.hidden=!me.primed
     if(me.primed)toss.lastChild.firstChild.style.transform='scaleX('+me.charge+')'
   }
-  if($('reticle').hidden!==(!!car||!me.hp))$('reticle').hidden=!!car||!me.hp
+  const hideReticle=!me.hp||!!car&&(!isGunner(car,me)||!!view?.rear)
+  if($('reticle').hidden!==hideReticle)$('reticle').hidden=hideReticle
   const down=$('down')
   if(down.hidden!==!!me.hp)down.hidden=!!me.hp
   if(!me.hp){
@@ -557,7 +559,7 @@ export function hud(me,state,room,view){
         car.stall?'失速　W 加速恢復升力':'W 助跑　W + 空白 爬升　C 下降　S 煞車'):'W / S 前後　W + 空白 爬升　C 下降　Shift 加速'
   }
   if(car&&!me.seat&&!me.exitConfirm){
-    const help={buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'− / = 旋轉砲塔　E 衝擊',excavator:'R 切換關節　− / = 操作　E 推移',
+    const help={buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'滑鼠操砲　左鍵開火　右鍵精瞄　R 切換主砲／機槍　E 衝擊',excavator:'R 切換關節　− / = 操作　E 推移',
       semi:'E 停妥裝卸貨櫃',taxi:'E 接送行人',bus:'E 站牌開關門',apc:'E 後艙',armored:'E 保全裝卸',
       ambulance:'E 救援',firetruck:'E 雲梯及水柱',patrol:'E 警示',dragster:'E 減速傘'}
     if(help[car.kind])guidance+='　'+help[car.kind]+(car.mode?' · 啟用':'')
@@ -573,6 +575,7 @@ export function hud(me,state,room,view){
       const price=repairCost(car)
       if(price)guidance+='　'+(marine(car.kind)?'靠岸停穩':car.grounded?'停穩':'降落停穩')+'後按 B 維修 ＄'+price
     }
+    if(isGunner(car,me)&&car.kind!=='tank'&&car.kind!=='hoverbike')guidance+=car.kind==='gunship'?'　左鍵機砲　右鍵鎖定後發射':'　左鍵開火　右鍵精瞄'
     if(car.depleted)guidance+='　0% 仍可駕駛'
     if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance
   }

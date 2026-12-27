@@ -75,7 +75,10 @@ const oxViews=[
   ['crouch',1.98,1.02,.81,.84],['rotary',2.25,1.47,.98,-.55],
   ['shoulder'],['scope'],['hands'],['unarmed']
 ].map(([name,d,y,h,angle=0])=>[name,-512,-447,Math.PI-(name==='market'?.32:0),-.04,null,d,y,h,angle])
+const models=['tank','apc','military','gunship','jet','stealth','vtol','hoverbike']
+const views=['front','profile','rear','top','cockpit','detail','distance']
 const cases={
+  ...Object.fromEntries(models.map((model,i)=>['arm'+i,{model,seconds:9,peers:1,phases:views}])),
   bays:{seconds:39,peers:1,phases:futureViews.map(s=>s[0]),survey:futureViews},
   rain:{seconds:39,peers:1,phases:futureViews.map(s=>s[0]),survey:futureViews},
   ox:{seconds:34,peers:1,phases:oxViews.map(s=>s[0]),survey:oxViews},
@@ -87,6 +90,9 @@ const cases={
   gate:{seconds:40,peers:1,phases:apronViews.map(s=>s[0]),survey:apronViews},
   dusk:{seconds:58,peers:1,phases:survey.map(s=>s[0]),survey},
   tour:{seconds:58,peers:1,phases:survey.map(s=>s[0]),survey},
+  armor:{seconds:14,peers:1,phases:['start','traverse','salvo','cab','brake','reverse']},
+  pace:{seconds:12,peers:1,phases:['start','sprint','leap','rifle','strafe','stop']},
+  jump:{seconds:12,peers:1,phases:['start','sprint','leap','rifle','strafe','stop']},
   turn:{seconds:10,peers:1,phases:['start','right','brake','turn','left','stop']},
   quay:{seconds:9,peers:1,phases:['entry','swim','return','grab','stand']},
   strip:{seconds:12,peers:1,phases:['departure','climb','fly','pass']},
@@ -138,7 +144,7 @@ function client(cases,isBaseline){
     const n=Number(url.searchParams.get(key))
     return Number.isInteger(n)&&n>=min&&n<=max?n:defaultValue
   }
-  const duration=1000*number('seconds',seconds,8,kind==='trip'?80:60),expected=number('peers',peers,1,8)
+  const duration=1000*number('seconds',seconds,8,kind==='trip'?80:60),expected=url.searchParams.get('solo')==='1'?1:number('peers',peers,1,8)
   const convoy=kind==='road'&&expected===4&&url.searchParams.get('convoy')==='1'
   const run=number('run',1,1,9999),id=crypto.randomUUID().slice(0,6)
   const rows=[],sockets=[],pings=[],held=new Set(),events={shots:0,jumps:0,deliveries:0,full:0,peers:1,maps:0,weaponFrames:0,callFrames:0,menuFrames:0}
@@ -195,13 +201,17 @@ function client(cases,isBaseline){
     }catch{} // unsupported telemetry must not prevent a run
   }
   document.addEventListener('visibilitychange',()=>{background||=document.hidden})
-  let pressedForward
+  let pressedForward,initialPosition
   const photographed=new Set()
   const pictures=[]
   function key(code,on){
     if(on===held.has(code))return
     if(on)held.add(code);else held.delete(code)
-    if(kind==='road'&&code==='KeyW'&&on)pressedForward??=performance.now()
+    if(code==='KeyW'&&on&&pressedForward==null){
+      const pos=view.benchPose??view.pos
+      if(pos)initialPosition={x:pos.x,y:pos.y,z:pos.z}
+      pressedForward=performance.now()
+    }
     document.dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code,bubbles:true,cancelable:true}))
   }
   const tap=code=>{key(code,true);key(code,false)}
@@ -242,7 +252,15 @@ function client(cases,isBaseline){
         s.send(JSON.stringify({type:'input',yaw:t,x:Math.sin(t),z:Math.cos(t),sprint:true,jump:t%3<.14,fire:name==='mixed'}))
       }
     }
-    if(cases[kind].survey){
+    if(cases[kind].model){
+      const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
+      if(!v)return
+      const span=fleetSpecs[v.kind],r=Math.max(span.w,span.d),h=span.height*.49
+      const [u,a,b]=[[.12,.43,1.22],[1.08,.35,0],[.21,.43,-1.19],[.01,1.41,.01],[0,0,0],[.521,.56,.511],[-1.65,.87,-2.22]][phase]
+      if(options.firstPerson!==(phase===4))tap('KeyY')
+      view.yaw=v.yaw;view.pitch=-.056
+      view.photo=phase===4?null:{from:[v.x+r*u,v.y+r*a,v.z+r*b],at:[v.x,v.y+h,v.z]}
+    }else if(cases[kind].survey){
       const shot=cases[kind].survey[me.tour]
       if(shot&&kind==='ox'){
         const [label,x,z,yaw,pitch,,distance,height,focus,bearing]=shot
@@ -276,6 +294,29 @@ function client(cases,isBaseline){
       key('KeyW',elapsed<800)
       key('KeyS',elapsed>2300&&elapsed<5090)
       key('Space',elapsed>5100&&elapsed<6700)
+    }else if(kind==='armor'){
+      key('KeyW',elapsed<7700);key('KeyD',elapsed>2350&&elapsed<3080)
+      key('KeyS',elapsed>11200);key('Space',elapsed>8200&&elapsed<10800)
+      key('ArrowLeft',elapsed>2800&&elapsed<3510)
+      key('ArrowRight',elapsed>9400&&elapsed<11200)
+      if(name==='cab'&&!options.firstPerson||name==='brake'&&options.firstPerson)tap('KeyY')
+      view.aim=name==='salvo'||name==='cab'
+      if(elapsed>4250&&elapsed<9100)keys.add('fire');else keys.delete('fire')
+    }else if(kind==='jump'||kind==='pace'){
+      if(kind==='pace'){
+        // Lateral observer for foot strikes. Do not follow the vertical bob
+        // or the jump. This camera is exclusive to the recorded outdoor view.
+        const {x,z}=view.pos
+        view.yaw=Math.PI/2
+        view.photo={from:[x+1.2,1.17,z+3.85],at:[x,1.42,z]}
+        if(elapsed>9800&&!trace.reloaded){trace.reloaded=true;tap('KeyR')}
+      }
+      key('KeyW',elapsed>500&&elapsed<8300)
+      key('ShiftLeft',elapsed>2000&&elapsed<5400)
+      key('Space',elapsed>2300&&elapsed<8500&&elapsed%1300<170)
+      if(name==='rifle'&&!requested){tap('Digit3');requested=true}
+      if(elapsed>6300&&elapsed<9450)keys.add('fire');else keys.delete('fire')
+      key('KeyA',elapsed>8300&&elapsed<9900)
     }else if(kind==='turn'){
       key('KeyW',elapsed<2850||elapsed>4170&&elapsed<8050)
       key('KeyD',elapsed>1940&&elapsed<2410)
@@ -321,9 +362,19 @@ function client(cases,isBaseline){
     const candidate=view.predictedCraft??view.predictedCar
     const pred=live&&candidate?.id===live.id?candidate:null
     const draw=live&&view.benchPose?.id===live.id?view.benchPose:null
-    if(pressedForward!=null&&draw&&draw.z> -766.999&&trace.firstMovementMs==null){
-      trace.firstMovementMs=ms(stop-pressedForward)
-      trace.firstMovementZ=draw.z
+    if(pressedForward!=null&&trace.firstMovementMs==null){
+      const pos=draw??view.pos
+      const moved=kind==='road'?draw&&draw.z> -766.999:initialPosition&&distance(pos,initialPosition)>.001
+      if(moved){
+        trace.firstMovementMs=ms(stop-pressedForward)
+        trace.firstMovementZ=pos.z
+      }
+    }
+    if(url.searchParams.get('solo')==='1'){
+      trace.localFields??=['x','y','z','vy','airborne','ack','stamina','turret','elevation','trackError','extension','gunWait']
+      const pos=draw??view.pos
+      ;(trace.local??=[]).push([...xyz(pos),ms(pos?.vy),+!!pos?.airborne,me.ack,me.stamina,ms(draw?.turret),
+        ms(draw?.elevation),ms(draw?.trackError),ms(draw?.extension),ms(draw?.gunWait)])
     }
     const last=draw&&oldPose?.id===draw.id?oldPose:null
     const yaw=last?draw.yaw-last.yaw:0
@@ -357,10 +408,16 @@ function client(cases,isBaseline){
     output.textContent='正在寫入本機量測記錄…'
     document.body.append(output)
     try{
-      if(cases[kind].survey)events.images=(await Promise.all(pictures)).filter(Boolean).length
+      if(pictures.length)events.images=(await Promise.all(pictures)).filter(Boolean).length
       const response=await fetch('/bench',{method:'POST',body:JSON.stringify(summary)})
       output.textContent=await response.text()
       // Optional local sequence. Each pass loads a fresh page and room.
+      const sequence=url.searchParams.get('solo')==='1'&&url.searchParams.get('sequence')?.split(',')
+      if(sequence&&sequence.every(s=>['turn','jump','pace','armor','road','city','trip','quay','ox','call'].includes(s)||cases[s]?.model)){
+        url.searchParams.set('case',sequence.shift())
+        url.searchParams.set('sequence',sequence.join(','))
+        setTimeout(()=>location.replace(url.href),700)
+      }
       if(kind==='road'&&url.searchParams.get('series')==='drive'&&output.textContent.startsWith('量測完成')&&(run<3||expected===1)){
         url.searchParams.set('run',run===3?1:run+1)
         if(run===3){url.searchParams.set('peers','4');url.searchParams.set('convoy','1')}
@@ -394,6 +451,7 @@ function client(cases,isBaseline){
       for(const e of msg.events??[]){
         if(e.type==='shot'&&e.id===room.id&&e.first!==false)events.shots++
         if(e.type==='craftDelivery')events.deliveries++
+        if(e.type==='mounted')events.mounted=(events.mounted||0)+1
       }
     },
     before(t){frameAt=performance.now();controlsAt(t)},
@@ -430,6 +488,11 @@ function client(cases,isBaseline){
         if(Number.isFinite(x))events.reloadMax=Math.max(events.reloadMax||0,x)
       }
       if(center?.style?.left&&(center.style.left!=='50%'||center.style.top!=='50%'))events.offAxis=(events.offAxis||0)+1
+      if(view.mountSight){
+        events.gunnerFrames=(events.gunnerFrames||0)+1
+        if(view.mountSight.ready)events.clearFrames=(events.clearFrames||0)+1
+        if(view.aim)events.scopedFrames=(events.scopedFrames||0)+1
+      }
       if(me.airborne&&!air)events.jumps++
       air=me.airborne
       events.peers=Math.max(events.peers,state.players.size)
@@ -441,6 +504,17 @@ function client(cases,isBaseline){
       const body=state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle)??me
       if(dt>0)rows.push([phase,ms(t),ms(dt),ms(stop-frameAt),view.benchCalls,view.benchTriangles,view.benchGeoms,view.benchTextures,
         state.players.size,me.x,me.y,me.z,Math.abs(body.speed||0),room.tick,room.syncHz||15,me.hp,performance.memory?.usedJSHeapSize||0,ms(view.yaw),+!!me.vehicle,ms(view.benchCity),view.benchPending??-1,ms(view.benchSectors??0),state.supplyTimers?.size??-1])
+      if(cases[kind].model&&t-start-phase*duration/phases.length>880&&!photographed.has(phase)){
+        photographed.add(phase)
+        pictures.push(fetch('/scene/'+id+'/'+phase,{method:'POST',body:canvas.toDataURL('image/jpeg',.94)}).then(r=>r.ok))
+      }
+      if(url.searchParams.get('film')==='1'&&['jump','armor','pace'].includes(kind)){
+        const i=Math.floor((t-start)/150)
+        if(i<96&&!photographed.has(i)){
+          photographed.add(i)
+          pictures.push(fetch('/scene/'+id+'/'+i,{method:'POST',body:canvas.toDataURL('image/jpeg',.91)}).then(r=>r.ok))
+        }
+      }
       if(cases[kind].survey&&Number.isInteger(me.tour)){
         const i=me.tour
         if(trace.station!==i){trace.station=i;trace.began=t}
@@ -558,12 +632,21 @@ function cityDrive(){
 }
 
 function stage(kind,world,p,map){
+  if(cases[kind]?.model){
+    const v=world.act(p.id,'callCraft',cases[kind].model)
+    if(!v)return false
+    Object.assign(v,{x:485,y:map.ground(485,-833,0),z:-833,yaw:0,speed:0,lateral:0})
+    world.board(p,v,0,true)
+    return p.vehicle===v.id
+  }
+  if(kind==='pace'){Object.assign(p,{x:485,z:-833,y:0,yaw:Math.PI/2});return true}
   if(kind==='rush'||kind==='lane'){Object.assign(p,{x:-516,z:-457,y:0,yaw:0});return true}
   if(kind==='cabin'){Object.assign(p,{x:315,z:-693.5,y:4,yaw:-Math.PI/2});return true}
   if(kind==='quay'){Object.assign(p,{x:-106.6,z:100,y:0,yaw:-Math.PI/2});return true}
   const paths={
     trip:['apex',16,-1,Math.PI/2],
     strip:['heli',252,-756,Math.PI/2],
+    armor:['tank',485,-833,Math.PI/2],
     turn:['apex',485,-833,Math.PI/2],
     heli:['heli',300,-779,0],
     jet:['jet',912,-852,-Math.PI/2],
@@ -574,7 +657,11 @@ function stage(kind,world,p,map){
   }
   if(!Object.hasOwn(paths,kind))return true
   const [model,x,z,yaw]=paths[kind]
-  const group=model==='apex'?world.vehicles:world.craft
+  const group=model==='apex'||model==='tank'?world.vehicles:world.craft
+  if(model==='tank'){
+    Object.assign(p,{x:map.garage.x,y:0,z:map.garage.z+2})
+    world.act(p.id,'trial',model)
+  }
   const v=group.find(v=>v.kind===model&&v.hp&&!v.seats.some(Boolean))
   if(!v)return false
   Object.assign(v,{x,y:model==='boat'?map.water[0].y:map.ground(x,z,100),z,yaw,speed:0,lateral:0})
@@ -592,6 +679,7 @@ const manualStarts=new Map([
   ['驗收機棚',[717,-739,0]],
   ['驗收工業',[720,288,Math.PI/2]],
   ['驗收單人',[16,-8.1,Math.PI]],
+  ['驗收坦克',[16,-8.1,Math.PI,'armor']],
   ['驗收爬升',[301,-779,0,'heli']],
   ['驗收彈箱',[7.9,64.2,0]],
   ['驗收滿箱',[7.9,64.2,0]],
@@ -634,8 +722,8 @@ function stageGuest(world,p,map){
   world.step=function(dt){
     const from=this.events.length
     const result=step.call(this,dt)
-    const actions=this.events.slice(from).filter(e=>['supply','craftDelivery','shot','death'].includes(e.type))
-      .map(({type,point,amount,kind,weapon})=>({type,point,amount,kind,weapon}))
+    const actions=this.events.slice(from).filter(e=>['supply','craftDelivery','shot','death','mounted','plate','boom'].includes(e.type))
+      .map(({type,point,amount,kind,weapon,voice,trigger})=>({type,point,amount,kind,weapon,voice,trigger}))
     if(this.time>=last+.5||actions.length){
       last=this.time
       const actors=[...this.players.values()].filter(a=>manualStarts.has(a.name)).map(a=>({
@@ -680,7 +768,7 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(arm[0-7]|armor|jump|pace|city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
       if(cases[kind].survey){r.world.time=kind==='rain'?46:kind==='ox'?7.5:kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}
@@ -814,7 +902,8 @@ function save(body,runs,label,hash){
   }
   const report={label,hash,recorded:new Date(),ready,all,phaseStats,transitions,server,pingMs:stats(data.pings),
     gpuUtilization:null,clientCpuUtilization:null,pendingSectorIntervals:backlog(rows),
-    notes:['Guest with programmatic browser input and loopback WebSocket peers. No human or remote players.',
+    notes:[expected===1?'One local guest using programmatic input, without other connected players.':
+      'Guest with programmatic browser input and loopback WebSocket peers. No human or remote players.',
       'samples.trace.rows and samples.rows align by index. RAF dt is timestamp spacing. callbackDelta uses actual callback entry. rafLag = entry minus RAF timestamp. rafWait includes normal vsync wait after requesting the next callback.',
       'Outside-frame time includes all work since previous render submission. Timer gaps use a 50 ms heartbeat. Check focus, visibility, snapshot arrivals and long tasks together. No metric alone attributes a stall.',
       'Task lists depend on observer support and delivery before the final frame. Gap overlaps refer to consecutive callback entries. Long tasks and long animation frames overlap; do not add them.',
@@ -866,7 +955,8 @@ async function serve(dir,baseline){
     if(req.headers.host!==host){res.writeHead(403);return res.end()}
     const shot=/^\/scene\/([a-f0-9]{6})\/(\d{1,2})$/.exec(route)
     const gallery=shot&&cases[runs.get(shot[1])?.kind]
-    if(shot&&req.method==='POST'&&req.headers.origin==='http://'+host&&gallery?.survey?.[+shot[2]]){
+    const frameName=shot&&(gallery?.model?views[+shot[2]]:['jump','armor','pace'].includes(runs.get(shot[1])?.kind)?shot[2].padStart(2,'0'):gallery?.survey?.[+shot[2]]?.[0])
+    if(shot&&req.method==='POST'&&req.headers.origin==='http://'+host&&frameName){
       let body=''
       req.on('data',chunk=>{body+=chunk;if(body.length>2500000)req.destroy()})
       return req.on('end',()=>{
@@ -875,7 +965,7 @@ async function serve(dir,baseline){
           if(bytes.readUInt16BE(0)!==0xffd8)throw Error('JPEG required')
           const folder=join(outputDir,label+'-'+runs.get(shot[1]).kind+'-'+shot[1])
           mkdirSync(folder,{recursive:true})
-          writeFileSync(join(folder,gallery.survey[+shot[2]][0]+'.jpg'),bytes,{flag:'wx'})
+          writeFileSync(join(folder,frameName+'.jpg'),bytes,{flag:'wx'})
           res.writeHead(201).end()
         }catch{res.writeHead(400).end()}
       })

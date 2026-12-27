@@ -1,5 +1,7 @@
 import { bounds, district, docks, ground, marinas, nearbyWalls, water, airport, flyoverX } from './map.js'
 import { marine, fleetSpecs, craftSpecs as craftStats, roadSpecs as vehicleStats, mobileBodies, traceWall, moveBody, vehicleContact, nearestCar } from './rules.js'
+import {navigate,parkedCraft} from './flight.js'
+import {postImpact} from './road-step.js'
 import { gap, streets } from './contracts.js'
 import { postContact } from './obstacles.js'
 import { visitPoints } from './supply-points.js'
@@ -68,9 +70,22 @@ function clearSurface(q,r,state) {
     if(blockedByWall(q,s))return false
     for(let dz=-s.d/2;dz<s.d/2;dz++)if(postContact(q.x,q.z+dz,q.y,s.height,s.w/2+.12,state.poles))return false
   }
-  if(!boat)for (const b of nearbyWalls(q.x,q.z,r)) {
+  if(q.kind==='tandem'&&blockedByWall(q,craftStats.tandem))return false
+  if(!boat)for (const b of nearbyWalls(q.x,q.z,q.kind==='tandem'?8.3:r)) {
     if (b.base+b.h <= q.y+.001) continue
-    if (abs(q.x-b.x) < r+b.w/2 && abs(q.z-b.z) < r+b.d/2) return false
+    if(q.kind==='tandem'){
+      // All heights swept by the front and rear rotors on vertical takeoff.
+      for(const [offset,base] of [[3.053,3.545],[-4.398,4.201]]){
+        if(b.base+b.h<q.y+base-.1)continue
+        const dx=max(0,abs(q.x+sin(q.yaw)*offset-b.x)-b.w/2)
+        const dz=max(0,abs(q.z+cos(q.yaw)*offset-b.z)-b.d/2)
+        if(dx*dx+dz*dz<3.8**2)return false
+      }
+      continue
+    }
+    // A corner of the enclosing square is outside the rotor disc.
+    const dx=max(0,abs(q.x-b.x)-b.w/2),dz=max(0,abs(q.z-b.z)-b.d/2)
+    if (dx*dx+dz*dz<r*r) return false
   }
   if (!boat && postContact(q.x,q.z,q.y,24,r,state.poles)) return false
   if (q.local) {
@@ -186,8 +201,26 @@ function roadClear(q,s,ctx) {
   }
   return true
 }
+// A clear ground lane can pass beneath a signal mast yet hit its
+// overhanging sign during simultaneous climb and throttle. Replay a short
+// powered takeoff only for finalists that cleared the inexpensive tests.
+const climb={z:1,jump:true,brake:true,sprint:true}
+function poweredClear(q,ctx){
+  const v=parkedCraft(q,'-probe')
+  const nearby=ctx.bodies.filter(b=>abs(b.x-q.x)<48&&abs(b.z-q.z)<48)
+  let clear=true
+  const impact=()=>{clear=false}
+  const step=()=>{
+    if(v.y<7&&postImpact(v,ctx.state.poles))clear=false
+    return clear
+  }
+  for(let i=0;i<36&&clear;i++)navigate(v,climb,1/30,nearby,impact,step)
+  return clear
+}
 function launchClear(q,s,ctx){
-  const length=marine(q.kind)?14:q.kind==='dragster'?15:q.kind==='jetpack'?6:9
+  // Reserve at least the first second of boosted launch, including a
+  // fast GT departing a bay immediately beside a junction signal.
+  const length=marine(q.kind)?14:q.kind==='jetpack'?6:vehicleStats[q.kind]?max(9,Math.ceil(s.accel*.65)):9
   const beam=s.w/2+.24
   for(let d=1;d<=length;d++){
     const x=q.x+sin(q.yaw)*d,z=q.z+cos(q.yaw)*d
@@ -199,7 +232,7 @@ function launchClear(q,s,ctx){
     if(postContact(nose.x,nose.z,q.y,s.height,beam,ctx.state.poles))return false
     if(ctx.walkers.some(b=>b.hp&&abs(b.y-q.y)<s.height&&gap(b,nose)<beam+.55))return false
   }
-  return true
+  return q.kind!=='gunship'&&q.kind!=='hoverbike'||poweredClear(q,ctx)
 }
 function roadSite(p,kind,ctx,roads){
   const spec=vehicleStats[kind],base=spec.w/2+1.32
@@ -237,8 +270,8 @@ function* candidates(p,kind) {
         yield {x,z,yaw:0,y:ground(x,z,0),kind,local:true,rampExit:true,exitX:lot.x,exitZ:lot.z+36,aroundCorner:true,name:'停車場坡道出口'}
       }
     }
-    for(const radius of [start,start+1.4,start+3.2,10,13,17,22,27,34,42,52,64])for(let i=0;i<24;i++){
-      const angle=(p.yaw||0)+PI/12*(i%2?(i+1)/2:-i/2)
+    for(const radius of [start,start+1.4,start+3.2,10,13,17,22,27,34,42,52,64])for(let i=0;i<(kind==='tandem'&&radius<20?72:24);i++){
+      const angle=(p.yaw||0)+PI/(kind==='tandem'&&radius<20?36:12)*(i%2?(i+1)/2:-i/2)
       const x=p.x+sin(angle)*radius,z=p.z+cos(angle)*radius
       yield {x,z,yaw:angle,y:ground(x,z,p.y),kind,local:true,aroundCorner:radius>13,name:district(x,z)+'空地'}
     }
@@ -285,13 +318,16 @@ export function findCraftSite(p,kind,state,order=false) {
       const slope=p.y>=0&&abs(terrain(q.x,q.z)-q.y)<.01&&abs(terrain(p.x,p.z)-p.y)<.1
       if((!q.rampExit&&abs(p.y-q.y)>(slope ? .9+gap(p,q)*.24 : .9))||runwayZone(q,r))continue
     }
-    if (!clearSurface(q,r,state) || !clearTraffic(q,r,ctx)) continue
+    const twin=q.local&&kind==='tandem'
+    if ((!twin&&!clearSurface(q,r,state)) || !clearTraffic(q,r,ctx)) continue
     if (q.local && !q.aroundCorner && traceWall({x:p.x,y:p.y+1.1,z:p.z},{x:q.x-p.x,y:q.y-p.y,z:q.z-p.z},.35)<1) continue
     if ((kind==='jet'||craftStats[kind].runway) && !launchLane(q,ctx)) continue
     if(marine(kind)&&!launchClear(q,craftStats[kind],ctx))continue
     if(q.local){
-      const headings=[0,PI/2,-PI/2,PI]
-      const direction=headings.map(h=>h+q.yaw).find(yaw=>launchClear({...q,yaw},craftStats[kind],ctx))
+      const headings=[0,PI/2,-PI/2,PI].map(h=>h+q.yaw)
+      if(twin)headings.push(0,PI/2,-PI/2,PI)
+      const direction=headings.find(yaw=>
+        (!twin||clearSurface({...q,yaw},r,state))&&launchClear({...q,yaw},craftStats[kind],ctx))
       if(direction==null)continue
       q.yaw=direction
     }

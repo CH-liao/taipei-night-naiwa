@@ -57,7 +57,68 @@ function weather(t){
   return rain
 }
 
+// Soft volume made from three crossed fans. A whole pair of tracks and
+// both exhaust pipes share one draw and the same immutable buffers.
+let plume
+const mist=new T.MeshBasicMaterial({transparent:true,opacity:.26,vertexColors:true,depthWrite:false,side:T.DoubleSide})
+mist.forceSinglePass=true
+function tankPlume(group){
+  if(!plume){
+    const pts=[],rgba=[],indices=[]
+    for(let i=0;i<3;i++){
+      const a=i*PI/3,n=pts.length/3
+      pts.push(0,0,0)
+      rgba.push(255,255,255,255)
+      for(let j=0;j<8;j++){
+        const b=j*PI/4
+        pts.push(cos(a)*cos(b),sin(b),sin(a)*cos(b))
+        rgba.push(255,255,255,0)
+        indices.push(n,n+j+1,n+(j+1)%8+1)
+      }
+    }
+    plume=new T.BufferGeometry()
+    plume.setAttribute('position',new T.Float32BufferAttribute(pts,3))
+    plume.setAttribute('color',new T.Uint8BufferAttribute(rgba,4,true))
+    plume.setIndex(indices)
+  }
+  const cloud=new T.InstancedMesh(plume,mist,16)
+  cloud.name='trackPlumes'
+  cloud.frustumCulled=false
+  group.add(cloud)
+  const pose=new T.Object3D(),earth=new T.Color(0xbfa87c),wet=new T.Color(0xacc6dc),ash=new T.Color(0x5a595d)
+  function write(x,y,z,r,h,angle,shade){
+    pose.position.set(x,y,z)
+    pose.rotation.y=angle
+    pose.scale.set(r,h,r)
+    pose.updateMatrix()
+    cloud.setMatrixAt(cloud.count,pose.matrix)
+    cloud.setColorAt(cloud.count++,shade)
+  }
+  return (v,t,distance,powered)=>{
+    cloud.count=0
+    if(powered&&distance<61){
+      const rain=weather(t),spin=v.spin||0
+      for(let j=-1;j<=1;j+=2){
+        const speed=(v.speed||0)-j*spin*1.296
+        const lift=min(1.14,abs(speed)*.094+abs(spin)*.34)
+        if(lift>.075&&!v.lift&&!v.roll)for(let i=0;i<5;i++){
+          const phase=(t*2.3+i*.2+(j+1)*.071)%1,r=lift*(.08+.63*sin(PI*phase))
+          write(j*(1.41+.36*phase),.13+r*.37,-Math.sign(speed)*(2.6+phase*1.42),
+            r,r*(rain>.39?.42:.71),i*1.66+phase,rain>.39?wet:earth)
+        }
+        if(v.seats?.[0])for(let i=0;i<3;i++){
+          const phase=(t*1.71+i/3+(j+1)*.111)%1,r=(.092+.22*sin(PI*phase))*(1-phase*.62)
+          write(1.273*j,.858+phase*.54,-3.459-phase*(.38+.677*lift),r,r*1.32,phase+i*2,ash)
+        }
+      }
+    }
+    cloud.visible=!!cloud.count
+    if(cloud.visible)cloud.instanceMatrix.needsUpdate=cloud.instanceColor.needsUpdate=true
+  }
+}
+
 export function roadEffects(group,s,kind,nodes,wheels){
+  const tracks=kind==='tank'&&tankPlume(group)
   const [fx,fy,fz,rx,ry,rz]=lamps[kind]
   const pose=new T.Object3D(),blade=new T.Vector3(),pivot=new T.Vector3(),arm=new T.Vector3()
   const matrix=new T.Matrix4(),color=new T.Color()
@@ -165,5 +226,6 @@ export function roadEffects(group,s,kind,nodes,wheels){
       if(count)batch.instanceMatrix.needsUpdate=batch.instanceColor.needsUpdate=true
     }
     brakeHeat(v,dt,distance)
+    if(tracks)tracks(v,time,distance,powered)
   }
 }

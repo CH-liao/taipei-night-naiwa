@@ -109,7 +109,7 @@ export function firstPersonKit(){
   const tools=new Map()
   const flare=new T.Mesh(new T.OctahedronGeometry(),new T.MeshBasicMaterial({color:0xffde77}))
   const drawState=drawClock()
-  let k,tool,clip,raised=0,lit=0,pace=0,running=0,sway=0,lift=0
+  let k,tool,clip,raised=0,lit=0,pace=0,running=0,sway=0,lift=0,brace=0
   function update(s,t,dt,aspect,flash){
     if(camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix()}
     const gun=barrelLengths[s.weapon],toss=isThrowable(s.weapon),age=s.age||0
@@ -124,7 +124,7 @@ export function firstPersonKit(){
       clip=tool?.getObjectByName('magazine')
       if(tool)scene.add(tool)
       if(gun)tool.add(flare)
-      lit=0
+      lit=brace=0
     }
     const mag=gun&&heldClip(s),change=mag?.carry||0
     const stance=upperStance(s,neutral,toss,change)
@@ -146,7 +146,11 @@ export function firstPersonKit(){
     a.set(.305*reach,-.46,-.02);b.set(-.31*reach,-.43,-.06)
     if(gun){
       const r=focus*(1-wall),spin=k===19?s.spin||0:0
-      const run=running*(1-r)*(1-change)
+      // Keep the sprinting arms raised across the burst, even outside ADS.
+      // A shot never moves the camera, the aiming ray or the player's feet.
+      const shooting=s.action==='shoot'&&!s.reload?1-smoothstep(age,.13,.28):0
+      brace=lerp(brace,shooting,1-Math.exp(-dt*(shooting>brace?27:12)))
+      const run=running*(1-r)*(1-change)*(1-brace)
       const fold=max(wall,low)
       const x=(.177-.158*r+.065*change+.024*fold+(k===19?.048:0))*reach+sway
       const y=-sightHeight[k]-.085+.024*r-.14*fold-.035*run+.012*recoil+lift+.003*sin(t*2.79)

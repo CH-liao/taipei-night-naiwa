@@ -334,7 +334,7 @@ export function vehiclePose(v){
     }
   }
   const corner=(v.spin||0)*(v.speed||0)
-  if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad&&!v.flightPitch)return level
+  if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad&&!v.flightPitch&&!v.recoil)return level
   const stats=roadSpecs[v.kind],firm=stats?.performance
   const slopePitch=pitch,slopeLean=lean
   const braking=v.braking>.1&&v.accel<0
@@ -352,6 +352,11 @@ export function vehiclePose(v){
   if(v.kind==='superbike'||v.kind==='dragster')pitch-=max(0,min(.17,((v.accel||0)-15)*.009))
   if(v.kind==='amphibian')pitch-=.071*(v.float||0)*min(1,abs(v.speed)/10)
   lean+=bank*travel+(v.bankRoad||0)
+  if(v.recoil){
+    const kick=v.recoil*(v.kind==='tank'?.013:v.kind==='apc'?.005:.0018)
+    pitch-=kick*cos(v.turret||0)
+    lean+=kick*sin(v.turret||0)
+  }
   return {pitch,lean,slopePitch,slopeLean}
 }
 // Vehicles face local +Z. The driver's left is local +X. Door and glass
@@ -425,7 +430,22 @@ function boxPush(v,a,r,{w,d}){
 
 export const playerHeight=a=>a.crouch?1.52:1.83
 
-export function walkBody(a, dx, dz, actors, vehicles, craft, changes, allowWater=false) {
+const downRay={x:0,y:-1,z:0}
+// Sample the solid hood or roof on a stopped vehicle. A standing player
+// can step from an edge onto the hood without an entire-car box at roof height.
+export function carTop(v,x,z,margin=0){
+  const spec=roadSpecs[v.kind]
+  if(!spec||spec.bike||v.kind==='bike'||v.roll||v.sinking||!v.hp||Math.abs(v.speed)>.75)return -Infinity
+  if(Math.abs(x-v.x)>spec.radius+margin||Math.abs(z-v.z)>spec.radius+margin)return -Infinity
+  const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
+  const u=(x-v.x)*c-(z-v.z)*s,t=(x-v.x)*s+(z-v.z)*c
+  const w=spec.w/2,d=spec.d/2
+  if(Math.abs(u)>w+margin||Math.abs(t)>d+margin)return -Infinity
+  const a=Math.max(-w*.79,Math.min(w*.79,u)),b=Math.max(-d*.94,Math.min(d*.94,t))
+  const origin={x:v.x+a*c+b*s,y:v.y+spec.height+1,z:v.z+b*c-a*s}
+  return origin.y-traceCar(origin,downRay,v)
+}
+export function walkBody(a, dx, dz, actors, vehicles, craft, changes, allowWater=false,previousY=a.y) {
   const x = a.x, z = a.z, r = bodyRadius(a)
   const height = a.role ? 1.55 : playerHeight(a)
   const ok = moveBody(a, dx, dz, r, height, changes, allowWater)
@@ -453,6 +473,19 @@ export function walkBody(a, dx, dz, actors, vehicles, craft, changes, allowWater
     const limit=craftSpecs[v.kind]?.radius??roadSpecs[v.kind]?.radius??5
     if (Math.abs(a.x - v.x) > limit+1 || Math.abs(a.z - v.z) > limit+1) continue
     if (craftSpecs[v.kind] ? a.y+height<=v.y || a.y>=v.y+craftSpecs[v.kind].height : Math.abs(a.y-v.y)>1.55) continue
+    if(!a.role&&roadSpecs[v.kind]&&Math.max(a.y,previousY)>v.y+.27){
+      const top=carTop(v,a.x,a.z,r)
+      if(Number.isFinite(top)&&Math.max(previousY,a.y)+(a.airborne?.012:.16)>=top)continue
+      if(!Number.isFinite(top)&&a.y>v.y+.3&&a.y>=previousY&&
+        Math.hypot(a.x-v.x,a.z-v.z)>Math.hypot(x-v.x,z-v.z))continue
+      // A step into the taller cabin should stop at its edge, not push
+      // the avatar back out through an entire bonnet.
+      const start=carTop(v,x,z,r)
+      if(Number.isFinite(top)&&start<=previousY+.16&&start>v.y+.2){
+        a.x=x;a.z=z
+        continue
+      }
+    }
     const push = vehicleContact(v, a, r)
     if (push) moveBody(a, push.x, push.z, r, height, changes, allowWater)
   }

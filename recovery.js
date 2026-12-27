@@ -38,7 +38,7 @@ export function switchSeat(world,p){
   v.returning=false
   v._.plan=null
   Object.assign(p,seatPose(v,next),{seat:next,exitConfirm:0})
-  Object.assign(p._,{lock:.4,input:{},jump:false,press:null,launch:false})
+  Object.assign(p._,{lock:.4,input:{},jump:false,press:null,launch:false,mountPress:null})
   world.notice(p.id,next?'已切換至乘客座':'已接管駕駛座')
 }
 

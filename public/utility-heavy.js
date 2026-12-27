@@ -1,3 +1,5 @@
+import {tankKit,roofMount} from './mount-art.js'
+import {hardpoints,auxiliary} from './mount-data.js'
 import {projectors,grilleShell,armature} from './utility-fascia.js'
 import {curves,hull,well,loft,disc,tube,steps,ring,outline,cockpit,cabin,grille,arch,emergency,sides,
   Y,PI,sin,carbon,enamel,dark,chrome,ice,amber,red,steel,gold,white} from './utility-kit.js'
@@ -55,13 +57,13 @@ function tank(ctx){
     m.add(amber,j*1.446,1.439,2.645,.105,.049,.074)
     for(const z of [-2.908,-1.919,-.932,.143,.979,1.978])m.add(0x3b4030,1.635*j,1.432,z,.057,.081,.307)
   }
-  disc(m,carbon,0,1.474,-.442,2.288,.19,2.288)
+  disc(m,carbon,0,1.474,0,2.068,.19,2.068)
   const t=moving('turret',[0,0,0])
-  hull(t,enamel,[[-2.657,1.125,1.626,2.163],[-1.421,1.335,1.534,2.271],
-    [.425,1.163,1.598,2.302],[1.254,.548,1.75,2.002]],0,.214)
-  plates(t,1.313,1.686,.54,-2.267,.19,5)
+  hull(t,enamel,[[-2.657,1.125,1.956,2.294],[-1.421,1.335,1.945,2.41],
+    [.425,1.163,1.938,2.347],[1.254,.548,1.949,2.098]],0,.214)
+  plates(t,1.313,1.949,.382,-2.267,.19,5)
   for(const j of sides){
-    disc(t,0x424636,j*.623,2.298,-.793,.758,.088,.758)
+    disc(t,0x424636,j*.623,2.421,-.793,.758,.088,.758)
     for(let i=0;i<6;i++)t.add(carbon,j*1.357,2.055,-2.501+i*.196,.069,.309,.06)
     for(let i=0;i<3;i++){
       disc(t,0x434835,j*(1.089-.077*i),2.033+i*.009,.489+.161*i,.119,.407,.119,.811,0,-.572*j)
@@ -69,28 +71,32 @@ function tank(ctx){
     }
     for(const y of [1.854,2.064,2.214])t.add(0x575948,j*1.373,y,-2.057,.072,.038,1.143)
     for(const q of [.351,.529]){
-      disc(t,0x34372e,j*q,2.356,-.722,.12,.107,.12,Y)
-      disc(t,0x101321,j*q,2.356,-.664,.081,.037,.081,Y)
+      disc(t,0x34372e,j*q,2.496,-.722,.12,.107,.12,Y)
+      disc(t,0x101321,j*q,2.496,-.664,.081,.037,.081,Y)
     }
     t.add(0x393a34,j*.879,2.359,-1.624,.375,.229,.397)
-    tube(t,carbon,[[j*.441,2.361,-.941],[j*.441,2.464,-.941],[j*.668,2.464,-.941],[j*.668,2.361,-.941]],.019)
+    tube(t,carbon,[[j*.441,2.451,-.941],[j*.441,2.539,-.941],[j*.668,2.539,-.941],[j*.668,2.451,-.941]],.019)
     t.add(0x2b2a21,j*.962,2.691,-1.986,.029,.923,.028)
     t.add(0x454b36,j*.962,2.328,-1.986,.094,.199,.094)
   }
   t.add(0x383c32,.226,2.516,-.475,.592,.421,.567)
-  disc(t,0x424238,.419,2.607,-.011,.156,.617,.156,Y)
-  disc(t,0x252822,.419,2.607,1.346,.109,.132,.109,Y)
+  const coax=moving('coax',auxiliary.slice(0,3),'turret')
+  disc(t,0x424238,.419,2.722,-.011,.156,.328,.156)
+  disc(coax,0x424238,0,0,-.011,.156,.617,.156,Y)
+  disc(coax,0x252822,0,0,auxiliary[4]-.066,.109,.132,.109,Y)
   t.add(0x171f33,.238,2.538,-.185,.301,.193,.03)
   t.add(steel,.231,2.759,-.472,.51,.082,.471)
-  disc(t,dark,.419,2.607,.561,.079,1.657,.079,Y)
-  const barrel=moving('barrel',[0,1.938,.517],'turret')
+  disc(coax,dark,0,0,.561,.079,1.657,.079,Y)
+  const barrel=moving('barrel',[0,hardpoints.tank[1],hardpoints.tank[3]],'turret')
   loft(barrel,0x454930,[[0,0,.324,.324],[.744,0,.272,.272],[.81,0,.163,.163],[2.15,0,.155,.155],
     [2.39,0,.192,.192],[2.943,0,.192,.192],[3.143,0,.131,.131],[5.268,0,.122,.122]])
   for(const z of [.81,2.42,2.937,3.897,5.213])disc(barrel,0x30342e,0,0,z,z<3?.415:.272,.083,z<3?.415:.272,Y)
   ring(barrel,steel,0,0,5.265,.123)
   disc(barrel,dark,0,0,5.264,.228,.02,.228,Y)
+  tankKit(m,t,barrel)
 }
 function apc(ctx){
+  roofMount(ctx)
   const {m,s,moving}=ctx
   cockpit(ctx,0x535440)
   cabin(ctx)

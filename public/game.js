@@ -1,3 +1,4 @@
+import {gunOf,isGunner,guided} from './gunnery.js'
 import {isMelee,isGun} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
@@ -399,6 +400,7 @@ function connect(ready){
     if(me.vehicle!==view.vehicle||me.seat!==view.seat){
       look.board(performance.now(),me,state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle))
       view.seat=me.seat
+      coax=false;localShot=0;view.gunReady=0;view.plate=null
       resetInput()
     }
     if(reset){view.zero=view.swing=null;view.readyAt=0;view.lastPunch=-Infinity}
@@ -481,6 +483,18 @@ function eventEffect(e){
     return sound('ui')
   }
   const play=(type,level,src=e)=>spatial(type,level,me,view.yaw,src,undefined,e.type==='horn'?e.kind:e.voice)
+  if(e.type==='plate'&&e.id===me.id){
+    view.plate={until:performance.now()+580,text:(e.broken?'破甲':'命中車體')+' −'+Math.round(e.damage)}
+    return
+  }
+  if(e.type==='mounted'){
+    const predicted=e.id===me.id&&localShot&&e.trigger===localShot
+    if(predicted)localShot=0
+    const material=e.projectile?null:surface({...e,type:'shot',weapon:3},state.vehicles,245,state.craft)
+    scene.effect(e,me,material,predicted)
+    if(!predicted)play(e.voice,max(0,1-hypot(me.x-e.x,me.z-e.z)/85))
+    return
+  }
   if(e.type==='splash')scene.effect(e,me)
   if(e.type==='tyre'||e.type==='prop'||e.type==='splash')return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/28))
   if(['smoke','flame','douse','overheat'].includes(e.type))return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/38))
@@ -633,20 +647,37 @@ function previewGun(now){
   room.reserved=gun.reserved(me.weapon)
   previewRounds(me,room.reserved)
 }
-let joint=0
+let joint=0,coax=false,localShot=0
+function mountedFlash(v,pose,voice){
+  const {muzzle,dir}=pose
+  scene.effect({type:'mounted',...muzzle,voice,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z,preview:true},me)
+  spatial(voice,1,me,view.yaw,v)
+}
 function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
   const driver=me?.vehicle
   const hover=driver&&['hoverbike','gunship'].includes(state.craft.get(driver)?.kind)
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
+    ...(driver&&{coax,aimOffset:view.mountSight?.offset}),
     footBrake:driver&&state.vehicles.has(driver)&&held('KeyW')&&held('KeyS')||undefined,
     crouch:held('KeyC'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
-function input(press=false){
+function input(press=false,safe=false){
   if(me&&!leaving&&ws?.readyState===WebSocket.OPEN){
     const now=performance.now()
     const packet=movement.send(controls(),now)
+    if(safe===true)packet.safe=true
+    if(press===true&&packet.fire&&me.vehicle&&view.mountSight){
+      const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
+      if(isGunner(v,me)&&!v.gunWait&&v.ignition!==false&&!(guided(v.kind)&&packet.aim)&&
+        view.mountSight.ready&&view.mountSight.id===v.id&&now>=(view.gunReady||0)){
+        const gun=gunOf({...v,coax})
+        localShot=packet.seq
+        view.gunReady=now+gun.interval*1000
+        mountedFlash(v,view.mountSight.pose,gun.voice)
+      }
+    }
     if((packet.fire||packet.heavy)&&!me.vehicle&&view.zero?.weapon===me.weapon&&(firearm(me.weapon)||packet.aim)){
       // The first trigger uses the displayed lens. Pointer events received
       // since the last frame must not rotate a shot already on screen.
@@ -660,7 +691,7 @@ function input(press=false){
   }
 }
 setInterval(input,1000/30)
-function resetInput(){shifts.clear();clearChord();view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input()}
+function resetInput(){view.mountSight=null;shifts.clear();clearChord();view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input(false,true)}
 function releaseControl(){
   cameraControl=acquiring=false
   $('focusHint').setAttribute?.('data-state','waiting')
@@ -754,6 +785,7 @@ document.addEventListener('keydown',e=>{
   }
   if(me.vehicle&&!me.seat){
     if(code==='KeyE')act('equipment','mode')
+    if(me.kind==='tank'&&code==='KeyR'){coax=!coax;input()}
     const names=['turret','boom','elbow','bucket']
     if(code==='Backslash'||me.kind==='excavator'&&code==='KeyR'){joint=(joint+1)%names.length;notify(['旋轉台','大臂','小臂','挖斗'][joint])}
     if(code==='BracketLeft'||code==='BracketRight'||code==='Minus'||code==='Equal')act('equipment',(code==='BracketLeft'||code==='Minus'?'-':'+')+(me.kind==='tank'?'turret':names[joint]))

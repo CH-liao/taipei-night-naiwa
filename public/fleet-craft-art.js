@@ -1,4 +1,5 @@
 import { parts, enamel, chrome, carbon, rubber, dark, red, ice, amber, cyan } from './coach.js'
+import {hardpoints} from './mount-data.js'
 import { newCraft, cabins, portLayout } from './fleet-craft-data.js'
 
 // Lofted frames and machinery share coach's packed vertex and finish tables.
@@ -319,8 +320,23 @@ function gunship(b,part){
   const turret=parts()
   axial(turret,steel,0,0,[[-.279,.119],[.323,.104],[.361,.043],[1.663,.041],[1.664,0]])
   axial(turret,dark,0,0,[[1.483,.063],[1.674,.065],[1.687,.033],[1.688,0]],10)
-  turret.add(carbon,0,.214,.026,.15,.416,.236)
-  part('turret',turret,[0,.272,2.901])
+  const [x,y,z]=hardpoints.gunship
+  b.add(carbon,x,y+.253,z+.026,.15,.5,.236)
+  for(const side of sides){
+    b.add(0x525638,side*.126,y+.104,z,.081,.342,.309)
+    transverse(b,steel,y,z,[[side*.17,.102],[side*.197,.102],[side*.197,0]],10)
+    for(const station of [.714,.873,1.032])turret.add(carbon,side*.055,.012,station,.036,.061,.101)
+    for(const i of [-1,0,1]){
+      const pod=side*1.885+i*.094
+      axial(b,steel,pod,.962,[[.242,.043],[.34,.043],[.342,.029]],8)
+      axial(b,dark,pod,.962,[[.341,.029],[.342,0]],8)
+    }
+  }
+  for(let i=0;i<5;i++){
+    const a=tau*i/5
+    axial(turret,steel,.058*cos(a),.058*sin(a),[[.305,.017],[1.645,.017],[1.658,.014],[1.658,0]],6)
+  }
+  part('turret',turret,[x,y,z])
   landing('gunship',b,part)
 }
 
