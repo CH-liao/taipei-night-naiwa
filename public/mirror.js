@@ -1,5 +1,6 @@
+import {trailerPose} from './utility-kinematics.js'
 import * as T from 'three'
-import {vehicleStats} from './rules.js'
+import {roadSpecs as vehicleStats} from './rules.js'
 
 // Dedicated rear lens, reflected horizontally on the final screen.
 // Its frustum is included during actor selection, even at a full stop.
@@ -15,11 +16,13 @@ export function rearMirror(){
   layer.add(frame,image)
   let target,visible=false
   function update(v,driver){
-    visible=!!(driver&&v&&v.kind!=='bike'&&v.hp&&!v.roll)
+    visible=!!(driver&&v&&v.kind!=='bike'&&!vehicleStats[v.kind]?.bike&&v.hp&&!v.roll)
     if(!visible)return false
     const spec=vehicleStats[v.kind]
-    camera.rotation.set(-.142,v.yaw,0,'YXZ')
-    camera.position.set(v.x-Math.sin(v.yaw)*spec.d*.494,v.y+spec.belt+.25,v.z-Math.cos(v.yaw)*spec.d*.494)
+    const towed=v.kind==='semi'&&!v.mode,base=towed?trailerPose(v):v
+    const offset=towed?spec.trailer.d*.5+.16:spec.d*.5+.09
+    camera.rotation.set(towed?-.22:-.142,base.yaw,0,'YXZ')
+    camera.position.set(base.x-Math.sin(base.yaw)*offset,base.y+(towed?2.86:spec.belt+.25),base.z-Math.cos(base.yaw)*offset)
     camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     return true

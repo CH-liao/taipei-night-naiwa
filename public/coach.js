@@ -36,18 +36,26 @@ function nightSky(){
 const reflections=nightSky()
 const lights=[ice,cyan,amber,red,blue]
 const slots=5+lights.length
-function table(pixel,srgb=false){
-  const bytes=new Uint8Array(slots*4)
-  for(let i=0;i<slots;i++){
-    const c=pixel(i)
+function table(pixel,srgb=false,rows=1){
+  const bytes=new Uint8Array(slots*rows*4)
+  for(let i=0;i<slots*rows;i++){
+    const c=pixel(i%slots,Math.floor(i/slots))
     bytes.set([c>>16,c>>8&255,c&255,255],i*4)
   }
-  const map=new T.DataTexture(bytes,slots,1)
+  const map=new T.DataTexture(bytes,slots,rows)
   if(srgb)map.colorSpace=T.SRGBColorSpace
   map.needsUpdate=true
   return map
 }
-const specular=table(i=>[0x989898,0xe2e2e2,0x333333,0x101010,0xc8c8c8][i]??0x292929)
+// U keeps the existing paint and light masks intact. V selects surface
+// response within the very same draw, including coarser seat textiles.
+const gloss=[0x989898,0xdadada,0x383838,0x101010,0xd8d8d8]
+const specular=table((i,row)=>[0x101010,0x424242,gloss[i]??0x292929,0x242424,0x5b5b5b][row],false,5)
+const surface=new Map([
+  ...[0x383948,0x474857,0x574754,0x672f3d,0xced6db,0x394055].map(c=>[c,0]),
+  ...[0x602e25,0x966248,0xc48459,0xb67248,0x222531,0x899ab0,0x47392e].map(c=>[c,1]),
+  [dark,3],[carbon,4]
+])
 const emissive=table(i=>lights[i-5]??0,true)
 const stopLight=table(i=>lights[i-5]===red?0xff8c71:lights[i-5]??0,true)
 const brakes=new WeakMap()
@@ -66,8 +74,8 @@ export function finish(color){
       vertexColors:true,side:T.DoubleSide,
       map:table(i=>i===1?color:0xffffff,true),specularMap:specular,
       emissive:0xffffff,emissiveMap:emissive,
-      specular:0xd6e6ff,shininess:86,envMap:reflections,
-      combine:T.AddOperation,reflectivity:.39
+      specular:color===0xf5f7ff?0xbadaff:0xd6e6ff,shininess:color===0xf5f7ff?49:91,envMap:reflections,
+      combine:T.AddOperation,reflectivity:color===0xf5f7ff?.22:.39
     })
     paints.set(color,mat)
   }
@@ -84,7 +92,7 @@ function swatch(c){
     const lamp=lights.indexOf(c)
     const slot=lamp!==-1?lamp+5:c===enamel?1:c===carbon||c===dark?2:c===rubber?3:c===chrome?4:0
     const rgb=new T.Color(c===enamel?0xffffff:c).multiplyScalar(lamp===-1?255:46)
-    shades.set(c,[rgb.r,rgb.g,rgb.b,(slot+.5)/slots])
+    shades.set(c,[rgb.r,rgb.g,rgb.b,Math.round((slot+.5)*255/slots),Math.round(((surface.get(c)??2)+.5)*51)])
   }
   return shades.get(c)
 }
@@ -97,7 +105,7 @@ export function parts(){
     const tone=swatch(c)
     positions.push(x,y,z)
     colors.push(min(255,tone[0]*light+.5),min(255,tone[1]*light+.5),min(255,tone[2]*light+.5))
-    uv.push(Math.round(tone[3]*255),128)
+    uv.push(tone[3],tone[4])
   }
   function skin(c,rows){
     const n=rows[0].length
@@ -172,28 +180,47 @@ const rims=new Map()
 export function wheel(style){
   if(rims.has(style))return rims.get(style)
   const m=parts(),{skin,face}=m
-  const spokes={disc:6,split:5,turbine:7,rally:10,forged:5,offroad:6,classic:8,bike:5,mesh:10,blade:5}[style]
+  const spokes={disc:6,split:5,turbine:7,rally:10,forged:5,offroad:6,classic:8,bike:5,mesh:7,blade:7,f1:10,gt1:9}[style]
+  const slick=style==='f1'||style==='gt1'
   const detail=style==='offroad'||style==='rally'
-  const lip=detail?.67:style==='bike'?.74:style==='blade'||style==='disc'?.817:.784
+  const lip=slick?style==='f1'?.647:.741:detail?.67:style==='bike'?.74:style==='blade'||style==='disc'?.817:.784
   let outside=1
   const coord=(x,r,a)=>[x*outside,r*cos(a),r*sin(a)]
   const ring=(c,profile,n=32)=>skin(c,Array.from({length:n+1},(_,i)=>profile.map(([x,r])=>coord(x,r,i*PI*2/n))))
   ring(rubber,[[-.49,lip],[-.47,.925],[-.294,1],[.294,1],[.452,.941],[.5,.84],[.488,lip]])
+  if(slick){
+    ring(style==='f1'?0xd51828:0xe0aa48,[[.508,.83],[.508,.865]],40)
+    ring(dark,[[-.48,lip],[-.397,.51],[-.394,.067]],24)
+    for(let i=0;i<4;i++){
+      const a=i*PI/2
+      skin(style==='f1'?0xfd4536:0xf3c664,Array.from({length:9},(_,j)=>[.756,.783]
+        .map(r=>coord(.514,r,a+.051*j))))
+    }
+  }else{
+    // Circumferential channels and chevron shoulder cuts, flush with the
+    // rubber. Preserve the exact circular contact radius at every angle.
+    for(let i=0;i<32;i++){
+      const a=i*PI/16
+      for(const s of [-1,1])face(detail?0x363948:0x040717,
+        [coord(s*.06,1.001,a),coord(s*.294,1.001,a+.075),
+          coord(s*.402,.961,a+.108),coord(s*.294,1.001,a+.132)])
+    }
+  }
   ring(0x363849,[[.495,.859],[.494,.883]],28)
-  const fill=style==='rally'?0xffbf54:style==='disc'?0x364860:style==='turbine'?0x39445e:
-    style==='blade'?0x757e9c:style==='mesh'?0xdbc5a4:chrome
+  const fill=style==='rally'?0xf8faff:style==='disc'?0x263044:style==='turbine'?0x222638:
+    style==='split'||style==='blade'||slick?0x282a36:style==='mesh'?0xdde6eb:chrome
   // Only the scooter exposes both outer wheel faces. Concentric rings use
   // fewer vertices near the hub, independent of the camera distance.
   for(const side of style==='bike'?[1,-1]:[1]){
     outside=side
     ring(carbon,[[.26,0],[.32,lip],[.473,lip]],20)
-    ring(chrome,[[.469,lip+.01],[.515,lip-.018],[.46,lip-.051]])
-    ring(0x586579,[[.349,.205],[.35,lip-.142],[.325,lip-.132]],28)
+    ring(style==='blade'?0x474350:chrome,[[.469,lip+.01],[.515,lip-.018],[.46,lip-.051]])
+    ring(slick||style==='blade'?0x171d29:0x32394b,[[.349,.205],[.35,lip-.142],[.325,lip-.132]],28)
     ring(0x2b3240,[[.351,.302],[.355,.323]],20)
     ring(dark,[[.458,0],[.516,.17],[.493,.217]],20)
     ring(style==='turbine'?red:style==='disc'?cyan:0x8f99ad,[[.518,.072],[.52,.096]],20)
     ring(chrome,[[.513,.096],[.521,.126]],16)
-    ring(style==='rally'?fill:0x596478,[[.516,lip-.038],[.517,lip-.016]])
+    ring(style==='disc'?cyan:style==='gt1'?0xd7a94f:style==='rally'?fill:0x596478,[[.516,lip-.038],[.517,lip-.016]])
     for(let i=0;i<spokes;i++){
       const a=i*2*PI/spokes,outer=lip-.023
       const flare=style==='disc'?.415:style==='turbine'?.217:style==='offroad'?.2:style==='blade'?.148:.082
@@ -204,11 +231,11 @@ export function wheel(style){
         const row=(r,x,angle,half)=>[coord(x-.055,r,angle-half),coord(x,r,angle-half*.81),
           coord(x+.022,r,angle+half*.53),coord(x-.044,r,angle+half)]
         skin(fill,[row(.186,.488,a+d*.19,.182),row(.407,.481,a+d*.41,w*1.21),row(outer,.51,a+d,w)])
-        face(chrome,[coord(.509,.41,a+d*.41+w*.35),coord(.535,outer,a+d+w*.38),
-          coord(.535,outer,a+d+w*.56),coord(.509,.41,a+d*.41+w*.55)])
+        face(slick?0x52596a:style==='blade'?0x444151:chrome,[coord(.509,.33,a+d*.32+w*.21),coord(.535,outer,a+d+w*.28),
+          coord(.535,outer,a+d+w*.7),coord(.509,.33,a+d*.32+w*.68)])
       }
-      if(style==='split'||style==='mesh'){
-        for(const s of [-1,1])branch(s*(style==='split'?.16:.243),style==='mesh'?.041:.061)
+      if(style==='split'||style==='mesh'||style==='blade'){
+        for(const s of [-1,1])branch(s*(style==='split'?.16:style==='blade'?.148:.243),style==='split'?.061:style==='blade'?.052:.041)
       }else branch(turn,flare)
       if(detail)face(dark,[coord(.52,.3,a-.062),coord(.53,.55,a-.042),coord(.53,.55,a+.042),coord(.52,.3,a+.062)])
       // Rotor vents, recessed lug heads and a machined spoke edge.

@@ -183,7 +183,7 @@ function locomotion(root,body,limbs){
       const fall=amount*PI/2,dir=(s.impact??(angle+PI))-angle
       const front=cos(dir)>0
       const yaw=atan2(sin(dir+(front?0:PI)),cos(dir+(front?0:PI)))
-      body.position.set(0,s.vehicle?.34:.832*cos(fall)+(front?.226:.258)*sin(fall),0)
+      body.position.set(0,s.vehicle?gait.hip.y:.832*cos(fall)+(front?.226:.258)*sin(fall),0)
       body.rotation.set((front?1:-1)*fall,amount*yaw,0,'YXZ')
       if(amount&&abs(pos.x-flyoverX)<5.7&&abs(pos.y-bridgeHeight(pos.z))<.05){
         const slope=atan2(bridgeHeight(pos.z-.75)-bridgeHeight(pos.z+.75),1.5)

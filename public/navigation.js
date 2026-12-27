@@ -1,5 +1,5 @@
 import {traceWall,cameraCar,moveBody} from './rules.js'
-import {streets,project,gap,contracts} from './contracts.js'
+import {streets,project,gap,allContracts as contracts} from './contracts.js'
 import {bounds,venues,shops,garage,marinas,ground} from './map.js'
 import {bridgeY,expressY,terrain,riverAt,basement} from './world-regions.js'
 

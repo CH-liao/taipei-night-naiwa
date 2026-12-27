@@ -1,4 +1,6 @@
 // Units are metres in the character's (+Z forward) frame, relative to feet or seat.
+import {saddle,riderGrip,standing} from './utility-riders.js'
+import {newCraft} from './fleet-craft-data.js'
 export const FROG_RADIUS = 0.46
 const { sin, cos, abs, min, max, PI } = Math
 const clamp = x => max(0, min(1, x))
@@ -24,12 +26,15 @@ export function frogPose(s) {
   const age = max(0, s.age ?? 1), t = age + (Number(s.variant) || 0) * 1.73
   const chair = a === 'chair'
   const seated = chair || s.vehicle != null || a === 'drive' || a === 'ride'
-  const bike = s.kind === 'bike' || (!s.kind && a === 'ride')
+  const rider = seated && !chair && saddle(s)
+  const bike = rider || (!s.kind && a === 'ride')
   const steer = seated && !chair ? max(-1, min(1, s.steer || 0)) : 0
   const passenger = s.seat > 0 || (s.seat !== 0 && s.role === 'passenger')
   const brake = seated && !chair ? clamp(s.braking || 0) : 0
   const brace = seated && !chair && a !== 'enter' ? clamp(max(s.brace || 0, (s.hit||0)/.36, a==='scared'?1:0)) : 0
-  const door = (passenger ? -1 : 1) * (bike ? -1 : 1)
+  // Road seats alternate +X/-X from the driver, including every rear row.
+  const bank = newCraft[s.kind]?.seatOffsets?.[s.seat]?.[0]
+  const door = bank ? Math.sign(bank) : (passenger && s.seat%2!==0 ? -1 : 1) * (bike ? -1 : 1)
   const entering = a === 'enter' ? 1 - ease(age / .38) : 0
   const exiting = a === 'exit' ? 1 - ease(age / .32) : 0
   const fast = a === 'run' || a === 'flee', jog = a === 'jog', back = a === 'back', lateral = a === 'sidestep'
@@ -67,8 +72,8 @@ export function frogPose(s) {
   const impact = (s.impact || 0) - (s.yaw || 0)
   const buckle = !seated && s.hitPart === 'leg' ? hit : 0
   const bounce = abs(stride) * (fast ? .063 : jog ? .043 : .027) * (1 + .05 * character)
-  const duck = seated ? .295 : squat + fall * .305
-  const lean = chair ? .023 : seated ? (bike ? .14 : -.025) - (passenger ? .081 : 0) :
+  const duck = seated ? s.kind==='jetpack' ? 0 : .295-.191*standing(s) : squat + fall * .305
+  const lean = chair ? .023 : seated ? (rider ? rider.lean*.72+.14*standing(s) : bike ? .14 : -.025) - (passenger ? .081 : 0) :
     fast ? .18 : jog ? .095 : a === 'point' ? .13 : a === 'laugh' ? -.23 :
     register || trade ? .122 : angry || arms || warn ? .08 : punch ? .16 * strike :
     scared ? -.12 : sit ? .09 : a === 'stretch' ? -.092 : 0
@@ -130,6 +135,16 @@ export function frogPose(s) {
       [d * (.173 + squat * .22) + sideStep, .045 + offGround * (fast ? .145 : .083) + lift * 1.3, forward + squat * .38 + .135 * stop]
     const knee = chair ? [d * .188, -.021, .45] : seated ? [d * (bike ? .285 : .18), .135, .304] :
       [d * (.169 + squat * .46), .235 + (foot[1] - .044) * .65 - squat * .26, .022 + forward * .56 + squat * .99]
+    if (rider) {
+      const [x,y,z] = rider.foot
+      foot[0] = d*x
+      foot[1] = y+.046
+      foot[2] = z
+      knee[0] = d*(x+.026)
+      knee[1] = .081+.074*standing(s)
+      knee[2] = z*.51+(s.kind==='jetpack'?.139:.266)
+      if(s.kind==='jetpack')knee[0]=d*.165
+    }
     knee[0] += sideStep * .65
     knee[2] += buckle * .105
     if (concern) {
@@ -192,7 +207,7 @@ export function frogPose(s) {
         }
       } else {
         const wheel = -steer * min(.61, abs(s.speed||0)*.18)
-        const target = bike ? [d * .27, .64, .5] :
+        const target = bike ? riderGrip(s,d) :
           [d*.18*cos(wheel), .71+d*.18*sin(wheel)*cos(.361), .45+d*.18*sin(wheel)*sin(.361)]
         palm = toTorso(pose, target)
         palm[0] *= d

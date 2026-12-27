@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { World } from '../sim.js'
 import { accounts } from '../profiles.js'
 import { stepSupplies } from '../supply-system.js'
-import { closePoints, supplyPoints, supplyTypes } from '../public/supply-points.js'
+import { closePoints, supplyPoints, supplyTypes, validSupplySite } from '../public/supply-points.js'
 import { canReachSupply } from '../public/supply-access.js'
 import { stepSeconds as dt } from '../public/sync.js'
 import { isGun, isThrowable, reserveLimit, weapons } from '../public/arsenal.js'
@@ -36,6 +36,18 @@ test('Existing supply coverage plus separately labelled depots, intervals and or
   }
   for(const type of ['ammo','smg','rifle','shells','sniper','flash','grenade','smoke','fire'])
     assert.ok(supplyPoints.some(q=>q.type===type&&Math.abs(q.x)<100&&Math.abs(q.z)<100),type)
+})
+
+test('Aircraft entrances stay clear without renumbering the original airport and river caches',()=>{
+  for(const x of [727,771]){
+    assert.equal(validSupplySite({x,y:0,z:-737,tag:'airport',access:{x,y:0,z:-748}}),false)
+  }
+  const location=i=>{
+    const {id,x,y,z,type}=supplyPoints[i]
+    return [id,x,y,z,type]
+  }
+  assert.deepEqual(location(183),['s183',859,0,-737,'case'])
+  assert.deepEqual(location(1316),['s1316',-149,6,846.5,'patch'])
 })
 
 test('Standing on a box at login, respawn, reconnect or room switch never refills a saved weapon',()=>{

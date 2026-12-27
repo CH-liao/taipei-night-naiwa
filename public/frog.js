@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { frogPose, frogBuild } from './shape.js'
+import { uniformDye, dressCrew } from './frog-uniforms.js'
 import { flyoverX, bridgeHeight } from './map.js'
 
 const { PI, sin, cos, abs, min, max } = Math
@@ -20,22 +21,25 @@ function model(costume, near) {
   const key = costume + near
   if (cache.has(key)) return cache.get(key)
   const police = costume === 'cop' || costume === 'swat'
-  const clerk = costume === 'clerk', dealer = costume === 'dealer'
+  const job=Object.hasOwn(uniformDye,costume)
+  const clerk = costume === 'clerk', dealer = costume === 'dealer'||costume==='garageClerk'
   const office = costume === 'office', vendor = costume === 'vendor'
   const passenger = costume === 'passenger', driver = costume === 'driver'
   const runner = costume === 'runner', tea = costume === 'tea'
   const courier = costume === 'courier'
   const apron = costume === 'airport', industrial = costume === 'port', crew = apron || industrial
-  const uniform = crew || police || clerk || dealer || office || vendor || passenger || driver || runner || tea || courier
-  const cloth = apron ? 0xd2e938 : industrial ? 0xf18433 : office ? 0xbddaf3 : clerk ? mint : dealer || costume === 'swat' ? armor :
+  const uniform = job || crew || police || clerk || dealer || office || vendor || passenger || driver || runner || tea || courier
+  const cloth = job ? uniformDye[costume] : apron ? 0xd2e938 : industrial ? 0xf18433 : office ? 0xbddaf3 : clerk ? mint : dealer || costume === 'swat' ? armor :
     courier ? 0x0f978d : vendor ? 0xbd4735 : tea ? 0x24504d : passenger ? 0x8e629b : driver ? 0x23658f : runner ? 0xef6650 : navy
   const pos = [], col = [], joints = [], weights = [], indices = []
   const dye = new T.Color()
   function vertex(x, y, z, color, a, b = a, w = 0) {
     pos.push(x, y, z)
-    dye.set(color).toArray(col, col.length)
+    dye.set(color)
+    col.push(Math.round(65535*dye.r),Math.round(65535*dye.g),Math.round(65535*dye.b))
     joints.push(index[a], index[b], 0, 0)
-    weights.push(1 - w, w, 0, 0)
+    const blend=Math.round(w*65535)
+    weights.push(65535-blend,blend,0,0)
   }
   function rings(rows, n, point) {
     const base = pos.length / 3
@@ -97,6 +101,13 @@ function model(costume, near) {
       if (vendor && v > 0 && abs(u) < .74 && y < .94) skin.set(0xffe5ae)
       if (runner && abs(u) > .86 && y < .87) skin.set(0x71eee2)
       if (driver && !open && y > .87 && y < .95) skin.set(0xffdd8e)
+      if (job&&!open){
+        if(costume==='sailor'&&y>.595&&y<1&&Math.floor(y*17)%2)skin.set(0xf7f1eb)
+        if(costume==='cabDriver'&&y>.85&&y<.931)skin.set(0xffb527)
+        if(costume==='medic'&&y<.688)skin.set(0x06aa9c)
+        if((costume==='firefighter'||costume==='engineer')&&y>.627&&y<.716)
+          skin.set(y>.659&&y<.694?0xffffdb:0xf4c02f)
+      }
       if (passenger && !open && y < .66) skin.set(0x4c315c)
       if (clerk && y < .598) skin.set(0x087567)
       if ((police || office) && y < .598) skin.set(steel)
@@ -179,6 +190,7 @@ function model(costume, near) {
     }
   }
 
+  if(job)dressCrew(costume,{orb,box,disc},near)
   if (crew) {
     // High visibility vests, hard hats and ground crew hearing protection.
     for(const d of both){
@@ -201,7 +213,7 @@ function model(costume, near) {
     box('torso',cloth,0,.874,-.392,.447,.402,.27)
     box('torso',cream,0,.88,-.533,.247,.047,.014)
   }
-  if (costume==='ped' || runner || office || tea || courier || crew) {
+  if (costume==='ped' || runner || office || tea || courier || crew || job&&!dealer) {
     // These accessories use the existing draw call. Separate bones keep the
     // straw and umbrella upright as the wrist grips and the fingers curl.
     const color = tea?0x9a3d51:office?0x2663a3:courier?0x067773:runner?0xeb5944:0xe16a91
@@ -296,12 +308,17 @@ function model(costume, near) {
     }
   }
   const geo = new T.BufferGeometry()
+  // Preserve the full position stream for collision correspondence.
+  // The rig has 42 joints and no vertex has more than two influences.
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  geo.setAttribute('color', new T.Float32BufferAttribute(col, 3))
-  geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(joints, 4))
-  geo.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
+  geo.setAttribute('color', new T.Uint16BufferAttribute(col, 3,true))
+  geo.setAttribute('skinIndex', new T.Uint8BufferAttribute(joints, 4))
+  geo.setAttribute('skinWeight', new T.Uint16BufferAttribute(weights, 4,true))
   geo.setIndex(indices)
   geo.computeVertexNormals()
+  const normals=geo.attributes.normal.array,packed=new Int16Array(normals.length)
+  for(let i=0;i<packed.length;i++)packed[i]=Math.round(32767*normals[i])
+  geo.setAttribute('normal',new T.BufferAttribute(packed,3,true))
   cache.set(key, geo)
   return geo
 }
@@ -340,14 +357,14 @@ function blendPose(p, last, dt) {
 }
 
 export function* warmFrogs() {
-  for (const costume of ['office','dealer','rider','swat','cop','ped','clerk','driver','passenger','vendor','runner','tea','courier','airport','port']) {
+  for (const costume of ['office','dealer','rider','swat','cop','ped','clerk','driver','passenger','vendor','runner','tea','courier','airport','port',...Object.keys(uniformDye)]) {
     for (const near of [false,true]) yield model(costume,near)
   }
 }
 
 export function makeFrog(role, variant = 0, job) {
   // Any future job falls back to the same milk-frog rig and proportions.
-  const costume = role==='ped'&&(job==='airport'||job==='port') ? job : role === 'ped' && variant >= 12 ? variant >= 48 ? 'courier' : variant >= 36 ? 'tea' : variant >= 24 ? 'runner' : 'office' :
+  const costume = Object.hasOwn(uniformDye,job)?job:role==='ped'&&(job==='airport'||job==='port') ? job : role === 'ped' && variant >= 12 ? variant >= 48 ? 'courier' : variant >= 36 ? 'tea' : variant >= 24 ? 'runner' : 'office' :
     ['cop','swat','rider','clerk','dealer','driver','passenger','vendor'].includes(role) ? role : 'ped'
   const root = new T.Group()
   const mesh = new T.SkinnedMesh(model(costume, false), material)

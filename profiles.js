@@ -1,5 +1,6 @@
+import {encodePayload,decodePayload} from './profile-payload.js'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { carPrices } from './public/rules.js'
+import { fleetPrices as carPrices } from './public/rules.js'
 import { weapons, groups, defaultSlots, categoryOf, isGun, reserveLimit } from './public/arsenal.js'
 
 const random=()=>randomBytes(24).toString('hex')
@@ -94,7 +95,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
   }
   const sign=(key,text)=>createHmac('sha256',secret).update(key+'.'+text).digest('base64url')
   function pack(key,data){
-    const text=Buffer.from(JSON.stringify(data)).toString('base64url')
+    const text=encodePayload(data)
     const receipt=text+'.'+sign(key,text)
     if(receipt.length>1700)throw Error('Save exceeds receipt size')
     return receipt
@@ -104,7 +105,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
     const [text,tag,extra]=receipt.split('.')
     if(extra!==undefined||!tag||!/^[A-Za-z0-9_-]{43}$/.test(tag)||
       !timingSafeEqual(Buffer.from(tag),Buffer.from(sign(key,text))))return
-    return JSON.parse(Buffer.from(text,'base64url').toString())
+    return decodePayload(text)
   }
   function cookie(req,res){
     const secure=!!url||req.socket.encrypted
@@ -170,7 +171,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
       try{await write(key,token,'',true)}catch{}
       throw error
     }
-    let serial=Promise.resolve(),last='',updated=0,rev=data.rev||0,closed=false
+    let serial=Promise.resolve(),last='',updated=0,rev=data.rev||0,closed=false,retry=false
     return {
       key,rev,starterGrant,arsenalGrant,initialReceipt:receipt,
       restore(p){
@@ -180,6 +181,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
         p.garage=(data.garage??[]).filter(k=>Object.hasOwn(carPrices,k))
         p.mods=data.mods??{}
         p.styles=data.styles??{}
+        p.kits=data.kits??{}
         p.completed=data.completed??0
         p.job=data.job??null
         p.inventory=weapons.map((w,i)=>{
@@ -209,10 +211,10 @@ export async function accounts({url,secret,file='progress.local'}={}){
         // A room change during the countdown must not bypass the respawn loadout.
         const body=JSON.stringify({starterClaimed:true,arsenalVersion:1,money:p.money,armor:p.death?0:p.armor,helmet:p.death?0:p.helmet,
           inventory:p.inventory,slots:p.slots,weapon:p.weapon,sling:p.sling,holster:p.holster,
-          garage:p.garage,mods:p.mods,styles:p.styles,completed:p.completed,job:p.job})
+          garage:p.garage,mods:p.mods,styles:p.styles,kits:p.kits,completed:p.completed,job:p.job})
         // Save firing heat with each ammo debit. Cooling alone is sampled on
         // the regular lease refresh or disconnect, not 30 writes per second.
-        if(!release&&body===last&&Date.now()-updated<4000)return
+        if(!release&&!retry&&body===last&&Date.now()-updated<4000)return
         const heat=p.heat??0,overheat=!!p.overheat
         const changed=body!==last||heat!==data.heat||overheat!==data.overheat
         if(changed){
@@ -226,9 +228,18 @@ export async function accounts({url,secret,file='progress.local'}={}){
         last=body
         const value=receipt
         const commit=async()=>{
-          if(!await write(key,token,changed||release?value:'',release))throw Error('Progress lease expired')
+          // A failed commit may have reached the store. Retry the same signed
+          // revision, even when a subsequent call has no new gameplay changes.
+          const persist=changed||release||retry
+          retry=false
+          try{
+            if(!await write(key,token,persist?value:'',release))throw Error('Progress lease expired')
+          }catch(error){
+            retry=true
+            throw error
+          }
           if(release)closed=true
-          return changed||release?value:null
+          return persist?value:null
         }
         serial=serial.then(commit,commit)
         return serial

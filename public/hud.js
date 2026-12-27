@@ -1,13 +1,15 @@
 import {groups,isMelee,isGun} from './arsenal.js'
+import {workshopPanel} from './sport-package.js'
+import {showroom} from './fleet-showroom.js'
 import {bounds,venues,marinas,district,roads,walls,garage,airport,water} from './map.js'
 import {bindingLabel,bindings,remap,colors,outfit,handle,keyHint,keyVersion,migrateKeys} from './controls.js'
-import {contracts,bonusJob,modPrices,gap,streets,modes} from './contracts.js'
+import {allContracts as contracts,bonusJob,modPrices,gap,streets,modes} from './contracts.js'
 import {lossNote} from './recovery.js'
 import {navigate,setDestination} from './navigation.js'
 import {openAtlas,drawMap as map} from './atlas.js'
 import {boundaryGuide} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
-import {weapons,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,vehicleStats,craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
+import {weapons,marine,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,roadSpecs as vehicleStats,craftSpecs as craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
 import {powerHit,damageText,killDetails} from './feedback.js'
 import {pvp} from './balance.js'
 import {startAudio,sound,volume} from './sfx.js'
@@ -260,24 +262,8 @@ export function saveState(status,message=''){
     (personal?'未能確認儲存成功，請檢查連線後重試。':'退出失敗，請重試。'):'')
   if(failed)exit.focus()
 }
-function showroom(me,act){
-  const trims={
-    sport:['#ff873e','輕快雙門'],rally:['#668dff','寬體拉力'],gt:['#3ed8b4','長途巡航'],
-    nova:['#d6f5ff','電力驅動'],viper:['#f05058','賽道制動'],apex:['#b494ff','旗艦極速']
-  }
-  const entries=Object.entries(carPrices)
-  dialog('夜線車行', '<div class="balance">我的車庫 <b>＄'+me.money.toLocaleString('en-US')+'</b></div><div id="garage">'+entries.map(([kind,price])=>{
-    const owned=me.garage.includes(kind),v=vehicleStats[kind],[color,trim]=trims[kind]
-    return '<button style="--paint:'+color+'" '+(!owned&&price>me.money?'disabled':'')+'><span>'+v.name+'</span><small>'+trim+' · '+Math.round(v.speed*3.6)+' km/h</small><b>'+
-      (owned?'已擁有　免費取車':'購買　＄'+price.toLocaleString('en-US'))+'</b></button>'
-  }).join('')+'</div><p>交車在店外車格，白色菱形標示你的車。每次能領一輛，換車會收回上一輛。個人存檔會保留已購車款，訪客的進度不會保留。</p>')
-  content.querySelectorAll('#garage button').forEach((button,i)=>{
-    const [kind]=entries[i]
-    button.onclick=()=>{act(me.garage.includes(kind)?'deliver':'buy',kind);panel.close()}
-  })
-}
 export function store(shop,act,me){
-  if(shop.type==='garage')return showroom(me,act)
+  if(shop.type==='garage')return showroom(me,act,dialog,panel)
   const food=shop.type==='food'
   const stock=food?['food','drink','med']:[1,2,3,4,5,6,7,8,'ammo','armor','helmet',...groups.flat().filter(k=>k>8)]
   const listing=i=>{
@@ -372,36 +358,43 @@ export function showBoard(room,me,state,act,tab='jobs'){
       const bonus=shared?active.bonus:bonusJob(room.tick/30)===i
       const start=shared&&active.kind===i?'跟隊　':''
       const title=start+spec.name+'　＄'+spec.reward+(bonus&&(!shared||start)?'　+25%':'')
-      button(title,spec.seconds+' 秒 · '+spec.steps.map(s=>s.name).join(' → '),()=>{
+      button(title,spec.seconds+' 秒 · '+(spec.steps[0].fleet?spec.steps[0].fleet.kinds.map(k=>specs[k].name).join('、')+' · ':'')+spec.steps.map(s=>s.name).join(' → '),()=>{
         setDestination(room,null);act('job',i)
       },!!shared&&!start)
     })
-    add('p','','倒地或逾時即失敗。駕車及航行關卡限駕駛，空中點高度至少 12 公尺。離房後時間照算，換房續跑為單人。')
+    add('p','','倒地或逾時即失敗。駕車及航行關卡限駕駛，空中巡檢高度至少 12 公尺，其他依站點指示。離房後時間照算，換房續跑為單人。')
   }else if(tab==='fleet'){
-    button('導航至夜線車行','前往櫃台選購六款跑車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
+    button('導航至夜線車行','47 款展示、試駕、購買與交車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
     for(const kind of me.garage){
       const level=me.mods?.[kind]??0,cost=modPrices[level+1]
-      const car=[...state.vehicles.values()].find(v=>v.owner===me.id&&v.kind===kind)
-      add('h3','',vehicleStats[kind].name+'　'+(level?'性能 '+level+' 階':'原廠'))
+      const special=craftStats[kind],list=special?state.craft:state.vehicles
+      const car=[...list.values()].find(v=>v.owner===me.id&&v.kind===kind)
+      add('h3','',specs[kind].name+'　'+(level?'性能 '+level+' 階':'原廠'))
       if(car){
-        const locate=button('定位私車','',()=>setDestination(room,{x:car.x,y:car.y,z:car.z,name:vehicleStats[kind].name}))
-        locate.id='locate'
+        const locate=button('定位私車','',()=>setDestination(room,{x:car.x,y:car.y,z:car.z,name:specs[kind].name}))
+        locate.classList.add('locate')
         locate.refresh=()=>{
-          const v=state.vehicles.get(car.id)
+          const v=list.get(car.id)
           locate.disabled=!v?.hp
           locate.lastChild.textContent=!v?'已回庫':!v.hp?'維修回庫倒數 '+Math.ceil(v.respawn)+' 秒':
             district(v.x,v.z)+'　'+Math.round(Math.hypot(v.x-me.x,v.z-me.z))+' m · 耐久 '+Math.ceil(v.hp)
         }
         locate.refresh()
       }
+      if(special){
+        button('安排交付','前往可用的召喚站或碼頭',()=>act('callCraft',kind),!!me.vehicle)
+        continue
+      }
       button('叫車',me.vehicle?'下車後可叫車':'附近路邊交車 · 需有空位 · 冷卻 25 秒',()=>act('summon',kind),!!me.vehicle)
+      const full=Object.hasOwn(carPrices,kind)
+      if(full||vehicleStats[kind].color){
       const style=me.styles?.[kind]??0
       const form=add('details','dress','')
       const summary=document.createElement('summary')
-      summary.textContent='外觀改裝 · 車漆、輪圈與尾翼'
+      summary.textContent=full?'外觀改裝 · 車漆、輪圈與尾翼':'外觀改裝 · 車漆'
       form.append(summary)
       const choices=[['車漆','原廠','絳紅','針葉綠','珍珠白','琥珀','風暴藍'],['輪圈','原廠','網格','渦輪','拉力'],['尾翼','原廠','碳纖維高尾翼']]
-      const selects=choices.map(([title,...list],i)=>{
+      const selects=choices.slice(0,full?3:1).map(([title,...list],i)=>{
         const label=document.createElement('label'),sel=document.createElement('select')
         label.textContent=title
         list.forEach((text,k)=>sel.add(new Option(text,k)))
@@ -410,10 +403,18 @@ export function showBoard(room,me,state,act,tab='jobs'){
         return sel
       })
       const apply=button('套用外觀　＄75',room.profile?'變更後自動儲存':'僅適用本局',()=>act('style',{kind,style:code()}))
-      const code=()=>+selects[0].value+6*selects[1].value+24*selects[2].value
+      const code=()=>+selects[0].value+6*(selects[1]?.value||0)+24*(selects[2]?.value||0)
       form.append(apply)
       form.onchange=()=>{apply.disabled=!!me.vehicle||me.money<75||code()===style}
       form.onchange()
+      }
+      if(full){
+        const prior=me.kits?.[kind]??0
+        const form=add('details','dress',''),title=document.createElement('summary')
+        title.textContent='進階套件 · 逐項計價，拆回原廠免費'
+        form.append(title)
+        workshopPanel(form,prior,kit=>{panel.close();act('kit',{kind,prior,kit})},!!me.vehicle,me.money,kind)
+      }
       if(cost)button('升級至 '+(level+1)+' 階　＄'+cost,
         '需完成 '+(level+1)+' 份委託 · 加速 +7% · 煞車 +6% · 極速 +4%',
         ()=>act('tune',{kind,level:level+1}),!!me.vehicle||me.money<cost||!(me.completed>level))
@@ -477,7 +478,10 @@ export function hud(me,state,room){
   $('profile').classList.toggle('guest',!room.profile)
   const clearance=car&&!special&&!me.seat&&Math.abs(car.speed)<5?
     parkClearance(car,state).map((d,i)=>d<2.99?(i?'後':'前')+' '+d.toFixed(1)+' m':'').filter(Boolean).join('　'):''
-  const extra=special?car.kind!=='boat'?'<small>　高度 '+Math.round(car.y)+' m</small>':'':
+  const depth=car?.kind==='sub'
+  const extra=special?'<br><small>'+(depth?'深度 '+Math.max(0,water[0].y-car.y).toFixed(1)+' m':
+    marine(car.kind)?'航速 '+Math.round(Math.abs(car.speed)*1.944)+' 節':'高度 '+Math.round(car.y)+' m · 升降 '+(car.vy||0).toFixed(1)+' m/s')+
+    (car.stall?'　失速':car.kind==='jetpack'?'　電量 '+Math.round((car.energy??1)*100)+'%':'')+'</small>':
     car?'<br><small>'+tach(car)+' · '+(['關燈','近燈','遠燈'][car.beam??1])+(car.blink?['',' ◀',' ▶',' ◀▶'][car.blink]:'')+'</small>':''
   const throwing=!car&&isThrowable(me.weapon),w=weapons[me.weapon]
   const count=Math.max(0,(mag?.ammo||0)-(room.reserved||0))
@@ -539,12 +543,25 @@ export function hud(me,state,room){
       car.kind==='hoverbike'?'空白 / Ctrl 升降　右鍵或 L 鎖定　左鍵或 X 發射':
       car.kind==='jet'?'W 加速　空白爬升　Ctrl 降低　S 煞車':'W / S 前後　空白 / Ctrl 升降　Shift 加速'
   }
+  if(car&&!me.seat&&!me.exitConfirm){
+    const help={buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'− / = 旋轉砲塔　E 衝擊',excavator:'R 切換關節　− / = 操作　E 推移',
+      semi:'E 停妥裝卸貨櫃',taxi:'E 接送行人',bus:'E 站牌開關門',apc:'E 後艙',armored:'E 保全裝卸',
+      ambulance:'E 救援',firetruck:'E 雲梯及水柱',patrol:'E 警示',dragster:'E 減速傘'}
+    if(help[car.kind])guidance+='　'+help[car.kind]+(car.mode?' · 啟用':'')
+    if(special){
+      if(marine(car.kind))guidance=depth?'空白上浮　Ctrl 下潛':car.kind==='yacht'?'停船按 F 離座　乘客可在甲板行走':'W / S 加減速　靠岸停船後按 F'
+      if(car.kind==='maglev')guidance='W / S 加減速　空白 側滑'
+      if(['skycar','vtol','bizjet','tandem'].includes(car.kind))guidance+='　E '+({skycar:'展收翼',vtol:'切換巡航',bizjet:'艙門',tandem:'貨艙'})[car.kind]+(car.mode?' · 啟用':'')
+    }
+    if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance
+  }
+  if(special&&me.seat>0&&car.kind==='yacht')guidance='WASD 甲板移動　F 靠岸離開'
   if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
   if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
   if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
   if(me.parachute||me.swimming)hint=(me.parachute?'降落傘 · WASD 滑行':'游泳 · WASD 靠岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
-  const sight=$('targeting'),show=!!(me.hp&&car?.kind==='hoverbike')
+  const sight=$('targeting'),show=!!(me.hp&&['hoverbike','gunship'].includes(car?.kind))
   if(sight.hidden===show)sight.hidden=!show
   if(show){
     const line=car.cooldown>0?'冷卻 '+car.cooldown.toFixed(1)+' s':car.lock>=1?'已鎖定　發射':car.target?'鎖定 '+Math.floor(car.lock*100)+'%':'搜尋目標'
@@ -556,7 +573,7 @@ export function hud(me,state,room){
   if(panel.open&&$('map'))map($('map'),state,me,true,room)
   if(panel.open){
     if($('garage')&&(!open||shop?.type!=='garage'))panel.close()
-    $('locate')?.refresh()
+    for(const locator of content.querySelectorAll('.locate'))locator.refresh()
     const rob=$('rob')
     if(rob){
       const s=state.shops.get(rob.dataset.shop)

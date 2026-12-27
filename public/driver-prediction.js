@@ -1,15 +1,16 @@
-import {vehicleStats,vehicleContact,craftStats} from './rules.js'
+import {roadHeight} from './powertrain.js'
+import {roadSpecs as vehicleStats,vehicleContact,craftSpecs as craftStats} from './rules.js'
 import {drive,velocity,carsTouch,blockedByWall,resetDrive,impact} from './driving.js'
 import {nearbyPoles,ground} from './map.js'
 import {submerged} from './world-regions.js'
-import {motorBounds,suspension} from './roadside.js'
+import {motorBounds,suspension,roadJump} from './roadside.js'
 import {navigate,craftBlocked} from './flight.js'
 import {stepSeconds} from './sync.js'
 
 const {abs,min,max,hypot,ceil,sin,cos,atan2,exp}=Math
 const wrap=x=>atan2(sin(x),cos(x))
-const dynamics=['speed','lateral','spin','steer','accel','slip','braking','spring','bankRoad','pitchRoad','power']
-const flight=['speed','lateral','spin','steer','pitch','bank','rpm','vy','gear']
+const dynamics=['speed','lateral','spin','steer','accel','slip','braking','spring','bankRoad','pitchRoad','power','tyreHeat','deploy','hitch','float','lift','liftSpeed','flightPitch']
+const flight=['speed','lateral','spin','steer','pitch','bank','rpm','vy','gear','energy','deploy']
 const fields=v=>craftStats[v.kind]?flight:dynamics
 const ignoreImpact=()=>{}
 const parked={brake:true}
@@ -40,13 +41,13 @@ function poleAt(v,poles){
 }
 
 function contact(v,bodies,poles,prev){
-  if(submerged(v.x,v.z,v.y))return {stop:true}
+  if(v.kind!=='amphibian'&&submerged(v.x,v.z,v.y))return {stop:true}
   const wall=blockedByWall(v,vehicleStats[v.kind],prev,motorBounds)
   if(wall)return wall
   for(const other of bodies){
     if(other.id===v.id)continue
     const hit=carsTouch(v,other,prev)
-    if(hit)return {...hit,other}
+    if(hit)return hit.trailer?hit:{...hit,other}
   }
   return poleAt(v,poles)
 }
@@ -75,7 +76,7 @@ function advance(v,input,seconds,bodies,poles){
       continue
     }
     const old={x:v.x,y:v.y,z:v.z,yaw:v.yaw}
-    drive(v,v.park||v.ignition===false?parked:input,dt)
+    drive(v,v.expired||v.park||v.ignition===false?parked:input,dt)
     // Do not zero the motor's initial sub-tick acceleration at high FPS.
     if(abs(v.speed)<.03&&(!input.z||input.brake))v.speed=0
     const steps=max(old.yaw!==v.yaw?1:0,ceil(hypot(v.speed,v.lateral)*dt/.4))
@@ -84,7 +85,7 @@ function advance(v,input,seconds,bodies,poles){
       const safe=i?{x:v.x,y:v.y,z:v.z}:old
       v.x+=vel.x*dt/steps
       v.z+=vel.z*dt/steps
-      v.y=ground(v.x,v.z,safe.y)
+      v.y=roadHeight(v,safe.y)
       const hit=contact(v,bodies,poles,safe)
       if(hit){
         if(!separate(v,hit,bodies,poles))Object.assign(v,safe)
@@ -96,8 +97,9 @@ function advance(v,input,seconds,bodies,poles){
         break
       }
     }
-    v.y=ground(v.x,v.z,v.y)
+    v.y=roadHeight(v,v.y)
     suspension(v,vehicleStats[v.kind],old,steps,dt)
+    roadJump(v,old,v.expired?null:input,dt)
   }
 }
 
@@ -119,7 +121,7 @@ function reconcile(v,goal,dt,bodies,poles){
       next.y=c+y*f
       if(craftBlocked(next,bodies)||v.kind!=='boat'&&next.y<7&&poleAt(next,poles))break
     }else{
-      next.y=ground(next.x,next.z,v.y)
+      next.y=roadHeight(next,v.y)+(v.lift||0)
       const hit=contact(next,bodies,poles,v)
       if(hit&&(!separate(next,hit,bodies,poles)||hypot(next.x-a,next.z-b)>.003+sweep*f))break
     }
@@ -148,7 +150,15 @@ export function driverPrediction(){
   function receive(p,now,tick,reset,nearby,changes){
     const v=p.vehicle&&p.seat===0&&nearby.find(b=>b.id===p.vehicle)
     if(!p.hp||!v?.hp||!(vehicleStats[v.kind]||craftStats[v.kind])||v.returning||v.seats[0]!==p.id||v.roll||v.sinking)return clear()
-    bodies=nearby;poles=changes
+    // carsTouch rejects axes beyond 20 m. Include the maximum 500 ms
+    // replay, next-frame coast and reconciliation headroom. Rebuild at
+    // every snapshot so live obstacles never rely on a stale spatial list.
+    if(craftStats[v.kind])bodies=nearby
+    else{
+      const reach=20+Math.max(92,abs(v.speed)+abs(v.lateral||0))*.9
+      bodies=nearby.filter(u=>u.kind==='semi'||abs(u.x-v.x)<=reach&&abs(u.z-v.z)<=reach)
+    }
+    poles=changes
     const lost=now-received>=300
     prior=goal
     priorAt=at
@@ -167,7 +177,7 @@ export function driverPrediction(){
     const floor=elapsed>0&&elapsed<300?min(now,arrival.at+elapsed*1.001):now
     arrival={tick,at:floor}
     // Controls and health always belong to the latest snapshot.
-    for(const key of ['hp','park','ignition','mod','damage','pressure','punctures','assist'])car[key]=v[key]
+    for(const key of ['hp','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent'])car[key]=v[key]
     while(inputs.length>1&&inputs[1].input.seq<=p.ack)inputs.shift()
     goal=copy(v)
     const ack=inputs[0]

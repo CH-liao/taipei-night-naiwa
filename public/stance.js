@@ -1,5 +1,6 @@
 // Body coordinates are metres in the player's local frame. Both the
 // drawable rig and the server use these same attack and impact curves.
+import {saddle,riderGrip,standing} from './utility-riders.js'
 import {bridgeHeight,flyoverX} from './map.js'
 import {weapons,isGun,isMelee,categoryOf} from './arsenal.js'
 const {abs,min,max,sin,cos,atan2,acos,hypot,sqrt,PI}=Math
@@ -28,7 +29,7 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const decel=vehicle?clamp(s.braking||0,0,1)*smoothstep(abs(s.speed||0),.35,4)*(1-alarm):0
   const passengerOffset=passenger?windowPhase(id):0
   const lookTime=((age||0)+passengerOffset)%9.3
-  const free=passenger&&s.kind!=='bike'&&s.kind!=='hoverbike'?(1-alarm)*(1-decel):0
+  const free=passenger&&!saddle(s)?(1-alarm)*(1-decel):0
   const glance=free*smoothstep(lookTime,.6,1.5)*(1-smoothstep(lookTime,3.08,4.15))
   const gesture=free*smoothstep(lookTime,5.3,6)*(1-smoothstep(lookTime,7.23,7.85))
   const heavy=s.action==='heavy',baton=isMelee(s.weapon)&&s.weapon!==0
@@ -76,7 +77,11 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
     }
   }
   if(vehicle&&!dead){
-    const turn=clamp(s.steer||0,-1,1),bike=s.kind==='bike'||s.kind==='hoverbike'
+    const turn=clamp(s.steer||0,-1,1),bike=saddle(s)
+    if(bike){
+      rx+=bike.lean+.182*standing(s)
+      hx-=(bike.lean+.182*standing(s))*.84
+    }
     rz+=turn*(bike?-.17:.096)-alarm*.13*sin(direction)
     rx+=alarm*(passenger?.28:.126)+decel*(passenger?.155:.073)
     y-=alarm*.045+decel*.012
@@ -109,7 +114,8 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
     rz+=.074*charge-.112*cast
     hy-=twist*.78
   }
-  return {x,y,z,rx,ry,rz,hx,hy,hz,brace,passenger,alarm,decel,lookTime,glance,gesture,
+  const ridingLean=vehicle&&saddle(s)?.lean||0
+  return {x,y,z:z+.21*sin(ridingLean)+.074*standing(s),rx,ry,rz,hx,hy,hz,brace,passenger,alarm,decel,lookTime,glance,gesture,
     heavy,baton,attack,side,finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}
 }
 
@@ -277,10 +283,20 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     const {d}=b
     if(off){
       hip.x=hip.z=0
-      hip.y=s.vehicle?.34:.832
+      const rider=s.vehicle&&saddle(s)
+      hip.y=rider?rider.hip+.191*standing(s):s.vehicle?.34:.832
       b.swing=s.vehicle?-1.46:0
       b.bend=s.vehicle?1.37:0
       b.yaw=b.roll=b.pitch=b.grade=0
+      if(rider){
+        const [x,y,z]=rider.foot
+        b.yaw=d*.46
+        b.x=d*x
+        b.z=z-.05
+        b.y=y+.089
+        plant(b,hip)
+        b.pitch=-b.swing-b.bend
+      }
       continue
     }
     const cycle=(phase+(d<0?.5:0))%1
@@ -416,6 +432,20 @@ export function armStance(s,gait,stance,d,throwing){
   const vehicle=!!s.vehicle,dead=!s.hp,age=s.age||0
   const {brace,passenger,alarm,decel,lookTime,glance,gesture,heavy,baton,attack,side,
     finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}=stance
+  if(vehicle&&!dead&&saddle(s)){
+    // Inverse torso transform, then solve the shoulder and elbow in the
+    // vertical plane through the grip. This keeps wrists anchored on turns.
+    const [x,y,z]=riderGrip(s,d)
+    const {rx,ry,rz}=stance
+    const a=x-stance.x,b=y-stance.y-gait.hip.y,c=z-stance.z
+    const h=b*cos(rx)+c*sin(rx),f=c*cos(rx)-b*sin(rx)
+    const v=a*cos(ry)-f*sin(ry),dz=a*sin(ry)+f*cos(ry)
+    const dx=v*cos(rz)+h*sin(rz)-d*.26,dy=h*cos(rz)-v*sin(rz)-.221
+    const length=clamp(hypot(dx,dy,dz),.022,.58198)
+    const bend=acos(clamp((length*length-.294**2-.288**2)/(2*.294*.288),-1,1))
+    const shoulder=atan2(.288*sin(bend),.294+.288*cos(bend))-atan2(hypot(dx,dz),-dy)
+    return {raise:shoulder,shoulder,flex:-bend,sweep:atan2(dx,dz),flare:0}
+  }
   const active=d===side
   const shoulder=vehicle?-1.12:armed?-1.25-(baton?max(-.44,s.pitch||0):(s.pitch||0))-recoil*.21:gait.arm*d
   const bend=vehicle?-.32:armed?-.53:-.24-.27*gait.weight-.44*gait.run

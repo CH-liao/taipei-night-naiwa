@@ -1,5 +1,7 @@
 import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion} from './arsenal.js'
 import {projectileModel} from './weapon-model.js'
+import {crewTitles} from './fleet-crew.js'
+import {buildFleetTarget} from './fleet-targets.js'
 import {selfView} from './self-view.js'
 import {createSectors} from './world-sectors.js'
 import { supplyView } from './supply-view.js'
@@ -18,7 +20,8 @@ import {sound,spatial} from './sfx.js'
 import {shotCue,reaction,swingAge,recoilMotion,bodyPart} from './feedback.js'
 import {ejectsShell,nearMiss,scarNormal,shellStep} from './feedback.js'
 import {tracks} from './tracks.js'
-import {seatPose,vehiclePose,traceWall,vehicleStats,craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
+import {vehicleStats as traffic,craftStats as publicStands,seatPose,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
+import {deckPose} from './fleet-craft-deck.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,aimSight} from './camera.js'
@@ -50,7 +53,7 @@ function shadow(width,depth,item){
   return obj
 }
 const roles={vendor:'奶蛙攤販',ped:'奶蛙路人',clerk:'便利店員',dealer:'軍需店員',cop:'巡警',swat:'特勤',driver:'駕駛',rider:'騎士',passenger:'乘客'}
-export const label=a=>a?.name?handle(a):(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
+export const label=a=>a?.name?handle(a):crewTitles[a?.job]||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
 const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
 
 // A passing car and its occupants share the same cutaway, never the normal material.
@@ -122,7 +125,7 @@ export function createView(canvas,options){
   world.add(drivingHands.root)
   renderer.info.autoReset=false
   let overlay=false,confirmedFlash
-  const roadFurniture=buildRoadside(scene)
+  const roadFurniture=buildRoadside(scene),fleetTarget=buildFleetTarget(scene)
   scene.add(world,menu)
   // Terrain is static scenery, not a room actor. Putting it under the
   // hidden gameplay group defers every GPU upload to the first playable
@@ -165,8 +168,8 @@ export function createView(canvas,options){
       m.userData.dispose()
     }
     yield* warmFrogs()
-    for(const kind of Object.keys(vehicleStats))yield warmCar(kind)
-    for(const kind of Object.keys(craftStats))yield warmCar(kind)
+    for(const kind of Object.keys(traffic))yield warmCar(kind)
+    for(const kind of Object.keys(publicStands))yield warmCar(kind)
     yield* warmProtection()
     for(const id of [...weapons.keys(),'ammo','med'])if(id!==0)yield objectModel(id)
     for(const [i,v] of parked.entries()){
@@ -225,6 +228,10 @@ export function createView(canvas,options){
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
     const shade=shadow(v?v.w*1.45:1.3,v?v.d*1.22:1,item)
+    if(key==='craft'){
+      shade.material=materials[0]
+      shade.scale.set(v.w*1.12,v.d*1.047,1)
+    }
     world.add(m,shade)
     const entry={m,shade,key}
     if(key==='players'){
@@ -473,6 +480,7 @@ export function createView(canvas,options){
     }
   }
   function render(t,dt,state,me,view){
+    fleetTarget(me,t)
     soundTime=view.audioTime
     renderer.info.reset()
     overlay=false
@@ -530,8 +538,8 @@ export function createView(canvas,options){
       const {foreground}=rig
       const localCar=cars.get(me.vehicle)
       const cabin=mirror.update(localCar,rig.firstPerson&&me.hp&&!view.photo&&me.seat===0)
-      if(cabin){
-        rear=mirror.frustum
+      if(cabin||localCar&&rig.firstPerson&&!view.photo&&me.hp&&!me.seat&&(localCar.kind==='bike'||vehicleStats[localCar.kind]?.bike)){
+        if(cabin)rear=mirror.frustum
         drivingHands.root.visible=true
         drivingHands.update(localCar)
       }
@@ -577,7 +585,7 @@ export function createView(canvas,options){
         const id=mount?.target
         const subject=id&&(cars.get(id)??craft.get(id)??state.npcs.get(id)??state.players.get(id))
         if(subject)mark.copy(lockPoint(subject)).project(camera)
-        const visible=!!(me.hp&&mount?.kind==='hoverbike'&&aim&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
+        const visible=!!(me.hp&&(mount?.kind==='hoverbike'||mount?.kind==='gunship')&&aim&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
         if(bracket.hidden===visible)bracket.hidden=!visible
         if(visible){
           bracket.style.left=(1+mark.x)*50+'%'
@@ -648,12 +656,18 @@ export function createView(canvas,options){
             heard.set(a.id,a.action)
           }
           const self=a.id===me.id,item=key==='items'
-          const dist=hypot(a.x-camera.position.x,a.z-camera.position.z)
+          const dist=Math.sqrt((a.x-camera.position.x)**2+(a.z-camera.position.z)**2)
           const entry=models.get(a.id)
           bounds.center.copy(a);bounds.center.y+=1
-          bounds.radius=key==='craft'?7:key==='vehicles'?5:a.vehicle?4:2.5
+          bounds.radius=key==='craft'?max(7,craftStats[a.kind].radius):
+            key==='vehicles'?(a.kind==='semi'&&!a.mode?10:max(5,vehicleStats[a.kind].radius)):a.vehicle?4:2.5
           const limit=key==='craft'||a.kind==='bolt'?max(178,combatLimit):combatLimit
-          if(!self&&(dist>limit||!frustum.intersectsSphere(bounds)&&!(cabin&&mirror.frustum.intersectsSphere(bounds)))){
+          let hiddenActor=dist>limit||!frustum.intersectsSphere(bounds)&&!(cabin&&mirror.frustum.intersectsSphere(bounds))
+          if(hiddenActor&&a.detached){
+            bounds.center.copy(a.detached)
+            hiddenActor=bounds.center.distanceTo(camera.position)>limit||!frustum.intersectsSphere(bounds)&&!(cabin&&mirror.frustum.intersectsSphere(bounds))
+          }
+          if(!self&&hiddenActor){
             if(entry?.m.parent)world.remove(entry.m,entry.shade)
             if(entry?.tag)entry.tag.hidden=true
             continue
@@ -694,8 +708,8 @@ export function createView(canvas,options){
             }
             if(tag.hidden!==hidden)tag.hidden=hidden
           }
-          const floor=key==='players'?supportHeight(m.position):a.kind==='boat'?water[0].y:ground(m.position.x,m.position.z,m.position.y)
-          if(key==='craft'&&a.y-floor>12)shade.visible=false
+          const floor=key==='players'?supportHeight(m.position):a.kind==='boat'||craftStats[a.kind]?.marine?water[0].y:ground(m.position.x,m.position.z,m.position.y)
+          if(key==='craft'&&(a.y-floor>12||a.kind==='sub'&&a.y<floor-.1))shade.visible=false
           shade.position.set(m.position.x,floor+.027,m.position.z)
           const ramp=abs(m.position.x-flyoverX)<5.7&&abs(floor-bridgeHeight(m.position.z))<.01
           const tilt=ramp?Math.atan(bridgeHeight(m.position.z-.5)-bridgeHeight(m.position.z+.5)):
@@ -718,6 +732,10 @@ export function createView(canvas,options){
             if(self&&!seated&&view.motor&&a.weapon===19&&!a.overheat)
               pose={...pose,spin:max(a.spin||0,min(1,(t-view.motor)/.45))}
             if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,(ride.spin||0)/2.7))}
+            const deck=ride&&deckPose(ride,a.seat)
+            if(deck){
+              pose={...pose,vehicle:null,weapon:0,speed:deck?.[5]||0,action:deck?.[5]?'walk':'idle',aim:false}
+            }
             if(self&&!seated)pose={...pose,yaw:angle,aim,pitch:view.pitch,crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
             if(self&&!seated&&a.hp&&view.gun&&view.gun.weapon===a.weapon&&!view.gun.cancelled){
               const age=max(0,t-view.gun.start)
@@ -735,7 +753,8 @@ export function createView(canvas,options){
                 pose={...pose,action:isGun(a.weapon)?'shoot':swing.heavy?'heavy':'punch',age,combo:swing.combo}
               }else view.swing=null
             }
-            const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):-1
+            const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):
+              key==='craft'&&a.id===me.vehicle&&rig.firstPerson?me.seat:-1
             if(key==='players'&&!a.vehicle&&a.hp&&isGun(a.weapon)&&(self||dist<22)){
               const y=pose.yaw,p=pose.pitch||0
               end.copy(m.position);end.y+=eyeHeight(pose)
@@ -752,7 +771,7 @@ export function createView(canvas,options){
               else if(contact?.step)sound('step',pose.crouch?.5:1,view.audioTime)
             }
             if(self)allowSight(m,!seated&&!!a.hp&&!view.photo&&!rig.hideSelf&&!a.parachute&&!a.swimming)
-            cutaway(m,!view.photo&&(foreground.has(a.id)||foreground.has(a.vehicle)||rig.firstPerson&&key==='craft'&&a.id===me.vehicle))
+            cutaway(m,!view.photo&&(foreground.has(a.id)||foreground.has(a.vehicle)))
           }
         }
       }

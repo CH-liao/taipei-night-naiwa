@@ -79,11 +79,13 @@ function client(cases,isBaseline){
     return Number.isInteger(n)&&n>=min&&n<=max?n:defaultValue
   }
   const duration=1000*number('seconds',seconds,8,60),expected=number('peers',peers,1,8)
+  const convoy=kind==='road'&&expected===4&&url.searchParams.get('convoy')==='1'
   const run=number('run',1,1,9999),id=crypto.randomUUID().slice(0,6)
   const rows=[],sockets=[],pings=[],held=new Set(),events={shots:0,jumps:0,deliveries:0,full:0,peers:1,maps:0,weaponFrames:0,callFrames:0,menuFrames:0}
   let done=false,first,prev,start,joinAt,frameAt,firstFull,readyAt,sent=0,phase=0,previous=-1,air=false,background=document.hidden,requested=false
   let stage,viewSetup,firstRender
-  const trace={rows:[],lifecycle:[],tasks:[],supported:[],vehicleKind:null}
+  const trace={rows:[],lifecycle:[],tasks:[],supported:[],vehicleKind:null,ackMs:[]}
+  const sentAt=new Map()
   let callback,queued,submitted,renderAt,predictAt,predictMs,oldPose,oldTick,oldCamera
   let pulses=0,beat=performance.now(),maxGap=0,snapshots=0
   const ticker=setInterval(()=>{
@@ -109,9 +111,11 @@ function client(cases,isBaseline){
     }catch{} // unsupported telemetry must not prevent a run
   }
   document.addEventListener('visibilitychange',()=>{background||=document.hidden})
+  let pressedForward
   function key(code,on){
     if(on===held.has(code))return
     if(on)held.add(code);else held.delete(code)
+    if(kind==='road'&&code==='KeyW'&&on)pressedForward??=performance.now()
     document.dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code,bubbles:true,cancelable:true}))
   }
   const tap=code=>{key(code,true);key(code,false)}
@@ -120,7 +124,7 @@ function client(cases,isBaseline){
   }
   function peer(k){
     const s=new WebSocket('ws://'+location.host+'/play')
-    s.onopen=()=>s.send(JSON.stringify({type:'join',mode:'join',sync:3,name:'同房'+k,profile:false,code:room.code}))
+    s.onopen=()=>s.send(JSON.stringify({type:'join',mode:'join',sync:3,name:(convoy?'車隊':'同房')+k,profile:false,code:room.code}))
     sockets.push(s)
   }
   function controlsAt(ms){
@@ -134,7 +138,7 @@ function client(cases,isBaseline){
         else panel.close()
       }
       for(const code of [...held])key(code,false)
-      if(phase===1)while(sockets.length<expected-1)peer(sockets.length+1)
+      if(phase===(convoy?0:1))while(sockets.length<expected-1)peer(sockets.length+1)
       if(kind==='road'&&(name==='accelerate'||name==='express'))tap('KeyY')
       if(name==='map')tap(isBaseline?'KeyM':'KeyP')
       if(name==='weapons')key('Tab',true)
@@ -147,6 +151,7 @@ function client(cases,isBaseline){
       sent=elapsed
       for(const [i,s] of sockets.entries())if(s.readyState===1){
         const t=elapsed/600+i
+        if(convoy){s.send(JSON.stringify({type:'input',yaw:0,z:1,x:0}));continue}
         s.send(JSON.stringify({type:'input',yaw:t,x:Math.sin(t),z:Math.cos(t),sprint:true,jump:t%3<.14,fire:name==='mixed'}))
       }
     }
@@ -185,6 +190,10 @@ function client(cases,isBaseline){
     const candidate=view.predictedCraft??view.predictedCar
     const pred=live&&candidate?.id===live.id?candidate:null
     const draw=live&&view.benchPose?.id===live.id?view.benchPose:null
+    if(pressedForward!=null&&draw&&draw.z> -766.999&&trace.firstMovementMs==null){
+      trace.firstMovementMs=ms(stop-pressedForward)
+      trace.firstMovementZ=draw.z
+    }
     const last=draw&&oldPose?.id===draw.id?oldPose:null
     const yaw=last?draw.yaw-last.yaw:0
     // Extrapolate the prior rendered segment for just one normal frame.
@@ -208,7 +217,7 @@ function client(cases,isBaseline){
     done=true
     clearInterval(ticker)
     for(const observer of observers){collect(observer.takeRecords());observer.disconnect()}
-    const summary={kind,run,id,background,expected,events,width:canvas.width,height:canvas.height,quality:options.quality,dpr:devicePixelRatio,
+    const summary={kind,run,id,convoy,background,expected,events,width:canvas.width,height:canvas.height,quality:options.quality,dpr:devicePixelRatio,
       joinMs:ms(firstRender-joinAt),firstFullMs:ms(firstFull-joinAt),firstFrameMs:ms(first),
       createViewMs:ms(viewSetup),assetsReadyMs:ms(readyAt),cityBuildMs:ms(view.benchBuild),
       scriptStartMs:ms(stage),pings,rows,trace}
@@ -219,6 +228,12 @@ function client(cases,isBaseline){
     try{
       const response=await fetch('/bench',{method:'POST',body:JSON.stringify(summary)})
       output.textContent=await response.text()
+      // Optional local sequence. Each pass loads a fresh page and room.
+      if(kind==='road'&&url.searchParams.get('series')==='drive'&&output.textContent.startsWith('量測完成')&&(run<3||expected===1)){
+        url.searchParams.set('run',run===3?1:run+1)
+        if(run===3){url.searchParams.set('peers','4');url.searchParams.set('convoy','1')}
+        setTimeout(()=>location.replace(url.href),650)
+      }
     }catch{output.textContent='本機量測寫入失敗'}
     finally{
       for(const s of sockets)s.close()
@@ -231,6 +246,12 @@ function client(cases,isBaseline){
       viewSetup=performance.now()-stage
       nick.value=kind+'-'+id;nick.oninput()
       requestAnimationFrame(()=>{joinAt=performance.now();$('create').click()})
+    },
+    sent(packet){
+      if(packet.type==='input'&&packet.seq){
+        sentAt.set(packet.seq,performance.now())
+        if(sentAt.size>100)sentAt.delete(sentAt.keys().next().value)
+      }
     },
     receive(msg){
       if(msg.type==='frame')snapshots++
@@ -253,6 +274,8 @@ function client(cases,isBaseline){
       prev=t
       if(done||!me)return
       if(!start){start=t;firstRender=stop;beat=frameAt;pulses=maxGap=0}
+      const at=sentAt.get(me.ack)
+      if(at!=null){trace.ackMs.push(ms(stop-at));sentAt.delete(me.ack)}
       if(me.airborne&&!air)events.jumps++
       air=me.airborne
       events.peers=Math.max(events.peers,state.players.size)
@@ -289,6 +312,7 @@ function instrument(dir,baseline,manual=false){
         hook('Promise.all([enterFullscreen(),scene.waitForAssets()])','Promise.all([scene.waitForAssets()])')
         hook('const msg=JSON.parse(data)','const msg=JSON.parse(data);benchmark.receive(msg)')
         hook('let last=performance.now()','const benchmark=('+client.toString()+')('+JSON.stringify(cases)+','+baseline+')\nlet last=performance.now()')
+        if(code.includes('function send(packet){'))hook('function send(packet){','function send(packet){benchmark.sent(packet)')
         hook('function frame(ms){','function frame(ms){benchmark.before(ms)')
         hook('if(me)predict(dt,ms)','if(me){benchmark.predicting();predict(dt,ms);benchmark.predicted()}')
         hook('requestAnimationFrame(frame)','benchmark.queued();requestAnimationFrame(frame)')
@@ -412,8 +436,20 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
       const r=ws.room
       if(!r||record.startMs)return
       record.startMs=performance.now()
-      if(r.bench){r.bench.peers.push(record);return}
       const p=r.world.players.get(ws.member.id)
+      if(r.bench){
+        if(r.bench.kind==='road'&&/^車隊[123]$/.test(p.name)){
+          const i=Number(p.name.at(-1))-1
+          const kind=['nova','viper','gt'][i],x=-448+[-4,4,-4][i],z=-767+[12,8,29][i]
+          const v=r.world.vehicles.find(v=>v.kind===kind&&v.hp&&!v.seats.some(Boolean))
+          if(v){
+            Object.assign(v,{x,y:map.ground(x,z,100),z,yaw:0,speed:0,lateral:0})
+            r.world.board(p,v,0,true)
+            record.car=v;record.from=z
+          }
+        }
+        r.bench.peers.push(record);return
+      }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
       const match=/^(city|call|jet|road|river|hill|cycle)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
@@ -510,7 +546,9 @@ function save(body,runs,label,hash){
   const {phases}=cases[kind]
   const phaseStats=Object.fromEntries(phases.map((phase,i)=>[phase,summarize(rows.filter(r=>r[0]===i))]))
   const all=summarize(rows)
-  const ready=!data.background&&events.peers===expected&&server.staged&&data.width===1280&&data.height===800&&
+  const convoyTravel=session.peers.slice(1).map(p=>p.car?{kind:p.car.kind,metres:digits(p.car.z-p.from)}:null)
+  if(data.convoy)data.convoyTravel=convoyTravel
+  const ready=(!data.convoy||convoyTravel.every(p=>p?.metres>50))&&!data.background&&events.peers===expected&&server.staged&&data.width===1280&&data.height===800&&
     Object.values(phaseStats).every(Boolean)&&server.peers.length===expected
   const transitions=[]
   for(const row of rows){

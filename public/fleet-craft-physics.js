@@ -1,0 +1,183 @@
+// 120 Hz controls used on both sides of the wire. Do not store state in
+// closures: every actuator must be recoverable from an acknowledged snapshot.
+import { ground, water } from './map.js'
+import { newCraft } from './fleet-craft-data.js'
+
+const {sin,cos,atan2,hypot,abs,min,max,exp,PI}=Math
+const clamp=(v,a=0,b=1)=>min(b,max(a,v))
+const slew=(v,target,step)=>v+clamp(target-v,-step,step)
+function damp(v,target,rate,h){
+  const next=target+(v-target)*exp(-rate*h)
+  return abs(next-target)<1e-4?target:next
+}
+const river=water[0]
+const idle={}
+// Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
+// altitude rate, vertical response, roll gain and lateral compliance.
+export const initialTrim={
+  heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
+}
+const trim={
+  stealth:[15.6,2.15,15,1.08,18,18,.66,.045],
+  bizjet:[8.7,1.55,8.8,.74,10,9,.51,.034],
+  gunship:[11.1,6,14,1.34,8.5,15,.21,.113],
+  tandem:[7.3,3.9,9,.83,6.5,11,.17,.132],
+  vtol:[19,8,17,1.78,13,23,.33,.078],
+  skycar:[18.8,4.7,25,1.85,10,16,.28,.063],
+  jetpack:[16.5,10,14,2.67,12,28,.30,.125],
+  maglev:[21,4.5,12,2.3,0,27,.29,.19],
+  jetski:[19,7,20,2.5,0,0,.21,.165],
+  yacht:[2.05,.71,2.7,.51,0,0,.071,.235],
+  catamaran:[15.3,5.8,17,1.39,0,0,.105,.182],
+  sub:[4.4,3.4,6.2,.96,3.8,5.1,.084,.091]
+}
+const wingLoad={stealth:20,bizjet:25}
+const control=(key)=>key?1:0
+export const seaFloor=v=>{
+  // Shelving river banks leave less dive room close to the quay.
+  const margin=min(river.w*.5-abs(v.x-river.x),river.d*.5-abs(v.z-river.z))
+  return river.y-max(.08,river.depth-.72)*clamp((margin-1.5)/18,.16,1)
+}
+
+function sail(v,s,h,vertical,power,pace,load,ascent,thrust){
+  if(v.kind==='sub'){
+    // Zero command holds depth and vents on pilot loss.
+    const desired=power?vertical*ascent:ascent*.58
+    v.vy=slew(v.vy,desired,thrust*h)
+    v.pitch=damp(v.pitch,.23*v.vy/ascent,4,h)
+    return
+  }
+  const light=v.kind==='jetski',yacht=v.kind==='yacht'
+  // Carry the local swell phase over the wire so an anchored hull can
+  // continue to heave, even with no change in its horizontal coordinates.
+  if(yacht)v.swell=((v.swell||0)+h*1.248)%(2*PI)
+  const chop=sin(v.z*.394+v.x*.16+(v.swell||0))+.41*sin(v.z*.72-v.x*.36)
+  const planing=pace*pace*(light?.15:yacht?.012:.092)
+  const heave=planing+chop*(yacht?.021:light?.119:.081)
+  // The hull follows a damped water spring. When a fast hull leaves the
+  // crest, the spring no longer pulls it down and gravity takes over.
+  const y=v.y-river.y
+  const lift=(heave-y)*(yacht?13:83)-v.vy*(yacht?5:7)
+  v.vy+=clamp(lift,-9.81,22)*h
+  v.pitch=damp(v.pitch,(yacht?.018:.086)*pace+.039*load+.024*v.vy,yacht?1.7:6,h)
+}
+
+export function marineHeight(v,h,onImpact){
+  const submerged=v.kind==='sub',floor=submerged?seaFloor(v):river.y-.28
+  const next=v.y+v.vy*h
+  if(next<floor&&v.vy<0&&submerged)onImpact(-v.vy*1.7,null)
+  v.y=clamp(next,floor,river.y+(submerged?0:1.7))
+  if(next!==v.y)v.vy=0
+}
+
+export function fleetControls(v,input,h){
+  const kind=v.kind,s=newCraft[kind],i=input??idle
+  const [drive,coast,brake,yawRate,climb,thrust,roll,slip]=trim[kind]
+  const jet=s.runway,grounded=v.grounded,car=kind==='skycar',pack=kind==='jetpack'
+  const hover=kind==='maglev',rotor=kind==='tandem'||kind==='gunship'
+  const plane=kind==='vtol',sub=kind==='sub',yacht=kind==='yacht'
+  const mode=v.mode?1:0,prior=v.speed
+  const vertical=control(i.jump)-control(i.crouch)
+  const throttle=clamp(i.z||0,-1,1),turn=clamp(-(i.x||0),-1,1)
+  const occ=v.seats?.reduce((n,id,j)=>n+(id&&j?1:0),0)??0
+  const mass=s.mass/(s.mass+occ*75+(kind==='tandem'?3600*(v.load||0):0))
+  if(plane||car||kind==='bizjet'||kind==='tandem'){
+    // Passenger doors and the tail ramp interlock above walking speed.
+    const target=car?(!grounded?1:mode):plane?mode:grounded&&abs(v.speed)<.6?mode:0
+    v.deploy=slew(v.deploy||0,target,h*(plane?.53:car?.68:.81))
+  }
+  const transition=plane?v.deploy:0,wing=car?v.deploy:0
+  if(pack){
+    const use=.023+.018*abs(throttle)+.025*max(vertical,0)+(i.sprint?.014:0)
+    v.energy=clamp((v.energy??1)+h*(grounded&&!i.jump?.21:-use))
+  }
+  const empty=pack&&v.energy<=0
+  const cap=s.speed*(plane?.51+.49*transition:car?.78+.22*wing:1)
+  const target=empty?0:throttle>0?cap*throttle*(i.sprint?1:.8):
+    throttle*(jet&&!grounded?0:jet?4:sub?5:s.marine?4:car?9:10)
+  // Space is also the climb command. Only surface vehicles use it as a brake.
+  const stop=i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
+  const resistance=jet&&grounded?coast*2:coast
+  const acceleration=(stop?brake:throttle?drive:resistance)*mass
+  // At the dock, slow before making contact. Reverse remains available.
+  let thrustLimit=1
+  if(s.marine&&prior>0&&throttle>0){
+    const edge=river.w*.5-abs(v.x-river.x)-s.w*.5
+    if((v.x-river.x)*sin(v.yaw)>.1)thrustLimit=clamp((edge-.2)/6,.12,1)
+  }
+  v.speed=slew(prior,stop?0:target*thrustLimit,acceleration*h)
+  const pace=clamp(abs(v.speed)/s.speed)
+  const load=clamp((v.speed-prior)/(drive*h),-1,1)
+  const rate=rotor?1.12:jet?.91:2.35
+  v.rpm=slew(v.rpm,input&& !empty?(rotor?.91:.44)+(rotor?.09:.56)*max(pace,abs(throttle)*.78):0,h*rate)
+  const strafe=(rotor||pack)&&i.jump&&i.crouch
+  const road=car&&wing<.96&&grounded
+  const wheelSteer=(jet&&grounded||road)
+  let authority=1-(v.assist!=null?0:jet?.51:kind==='catamaran'?.65:.31)*pace*pace
+  if(wheelSteer)authority*=clamp(v.speed/8,-1,1)
+  if(s.marine&&!sub){
+    const wash=kind==='jetski'?.17+.83*abs(throttle):1
+    authority*=wash*clamp(abs(v.speed)/(yacht?6:4),.17,1)*(v.speed<0?-1:1)
+  }
+  if(plane)authority*=1-.41*transition
+  v.steer=damp(v.steer,turn,yacht?2.7:rotor?5:10,h)
+  v.spin=damp(v.spin,strafe?0:v.steer*authority*yawRate,(yacht?2.3:jet?4:8)*mass,h)
+  v.yaw=atan2(sin(v.yaw+v.spin*h),cos(v.yaw+v.spin*h))
+  const drift=hover&&i.brake
+  const slide=strafe?turn*(pack?8:6):-v.spin*v.speed*(road?.037:drift?.37:slip)
+  v.lateral=damp(v.lateral,slide,drift?1.75:wheelSteer?15:yacht?2.3:5.2,h)
+  if(s.marine){
+    sail(v,s,h,vertical,input&&!v.returning&&!v.expired,pace,load,climb,thrust)
+  }else{
+    const floor=ground(v.x,v.z,v.y)
+    const height=max(0,v.y-floor)
+    let lift=vertical*climb
+    if(jet){
+      const airflow=v.speed/wingLoad[kind]
+      const angle=atan2(max(0,v.vy),max(.1,v.speed))
+      v.stall=!grounded&&(airflow<.66||(angle>.64&&airflow<.94))
+      // Use lift and angle of attack instead of a single climb threshold.
+      const flying=clamp((airflow*airflow-.51)/.49)
+      if(grounded&&airflow<1)lift=0
+      else lift=(lift+8)*flying-8-(v.stall?4:0)
+    }else if(plane){
+      const fan=cos(transition*PI*.5),airflow=clamp(v.speed/22)
+      const supported=clamp(fan+airflow*airflow*transition)
+      v.stall=!grounded&&transition>.8&&supported<.62
+      lift=lift*supported-8*(1-supported)
+    }else if(rotor){
+      lift*=clamp(v.rpm*1.76)*mass*(1+.15*clamp(1-height/2.8))
+    }else if(car&&grounded&&wing<.99)lift=0
+    if(!input)lift=-4.5
+    if(hover){
+      const gap=input&&(!i.crouch||abs(v.speed)>1)?.25+.14*pace:0
+      lift=clamp((gap-height)*12,-9,7)
+    }
+    if(empty)lift=-2.35
+    v.vy=slew(v.vy,lift,h*thrust*mass)
+    const tilt=jet?atan2(v.vy,max(18,v.speed)):road?-.03*load:
+      hover?-.026*load:-.12*pace+.008*v.vy-.045*load
+    v.pitch=damp(v.pitch,grounded&&!road?0:tilt,jet?4.1:7,h)
+  }
+  const tilt=strafe?-.22*v.steer:-v.spin*roll*(.26+.74*pace)
+  v.bank=damp(v.bank,wheelSteer?0:tilt,yacht?2.6:7,h)
+}
+
+const thrustTypes={
+  heli:'單主旋翼',jet:'雙渦輪',boat:'船外機',hoverbike:'單渦輪',
+  stealth:'埋入式噴射',gunship:'重型主旋翼',bizjet:'尾置雙發',tandem:'串列雙旋翼',
+  vtol:'傾轉雙風扇',skycar:'輪驅／四點升力',jetpack:'背負雙噴筒',maglev:'雙磁環',
+  jetski:'水噴射',yacht:'雙軸螺槳',catamaran:'雙體噴流',sub:'雙側推進器'
+}
+// Unloaded command limits. At speed the effective turn rate is reduced,
+// and additional passengers, payload and contact friction affect acceleration.
+export function craftInfo(k){
+  const p=trim[k]??initialTrim[k]
+  if(!p)return ''
+  const [drive,coast,brake,rate,climb]=p
+  const sea=k==='boat'||newCraft[k]?.marine
+  const turn=sea?'舵轉':k==='maglev'?'轉向':'偏航'
+  const lift=climb?' · '+(k==='sub'?'潛升':'升降')+climb+' m/s':''
+  return thrustTypes[k]+' · 加速／滑行減速／制動 '+drive+'／'+coast+'／'+brake+' m/s² · '+turn+roundRate(rate)+'°/s'+lift
+}
+const roundRate=v=>Math.round(v*180/PI)

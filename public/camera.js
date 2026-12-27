@@ -1,12 +1,14 @@
 import {isMelee,isGun,isSniper} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3} from 'three'
-import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceDeck,traceScene,vehicleStats} from './rules.js'
+import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceDeck,traceScene,craftSpecs,roadSpecs as vehicleStats} from './rules.js'
 import {blockedByWall} from './driving.js'
 import {motorBounds} from './roadside.js'
-import {nearbyWalls,ground} from './map.js'
+import {nearbyWalls,ground,water} from './map.js'
+import {seaFloor} from './fleet-craft-physics.js'
+import {deckPose,smoothDeck} from './fleet-craft-deck.js'
 
-const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad']
+const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad','deploy','gear','turret','boom','elbow','bucket','hitch','flightPitch','lift']
 const interval=stepSeconds*ticksPerPacket
 const {sin,cos,atan2,min,max,hypot,abs}=Math
 
@@ -47,6 +49,13 @@ const aiming=[1.55,.43,.115,44],standing=[3.92,0,.64,60]
 const largeRide=[10.6,0,1.85,72],runway=[13.8,0,2.15,72],bikeAim=[4.85,.4,.58,58]
 const setting=(value,defaultValue,lo,hi)=>Number.isFinite(value)?max(lo,min(hi,value)):defaultValue
 
+const mounts={
+  yacht:[24,0,3.6,72],semi:[22,0,3.1,72],bus:[19,0,2.9,72],tandem:[19,0,3.4,72],
+  bizjet:[19,0,3.3,72],gunship:[14,0,2.4,72],stealth:[14,0,2.2,72],
+  military:[9.5,0,1.62,72],excavator:[12.3,0,2.02,72],tank:[12,0,1.72,72],
+  apc:[13,0,2.1,72],firetruck:[14,0,2.2,72],ambulance:[10.7,0,1.65,72],
+  armored:[11,0,1.83,72],jetpack:driving,maglev:driving,jetski:driving
+}
 export function followCamera(camera){
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
@@ -66,7 +75,8 @@ export function followCamera(camera){
     const scope=!seated&&aim&&isSniper(me.weapon)
     const mount=craft?.get(me.vehicle),kind=mount?.kind
     const wide=mount&&kind!=='hoverbike'&&!firstPerson
-    const chase=kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving
+    const chase=mounts[me.kind]??(kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving)
+    const chassis=seated&&!firstPerson&&!mount&&mounts[me.kind]&&cars.get(me.vehicle)
     const goal=seated?chase:scope?scoped:aim?aiming:standing
     const aspect=min(1,camera.aspect/1.2)
     const offset=firstPerson?0:zoom
@@ -81,8 +91,9 @@ export function followCamera(camera){
     if(!firstPerson&&goal===standing)elevation=max(.64,elevation)
     if(!firstPerson&&goal===aiming)elevation=max(.115+.33*max(0,1-offset),elevation)
     const next=[goal[0]*offset,lateral*shoulder,elevation,fov,+(!seated&&!firstPerson&&!scope)]
-    origin.copy(wide?mount:pos)
-    origin.y+=wide?1.18:seated?firstPerson?1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
+    origin.copy(chassis||(wide?mount:pos))
+    const upright=kind==='jetpack'||mount&&deckPose(mount,me.seat)
+    origin.y+=chassis?vehicleStats[me.kind].height*.51:wide?1.18:seated?firstPerson?upright?1.426:1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
     const alive=me.hp!==0
     const reset=!mode||pivot.distanceToSquared(origin)>25||alive&&!wasAlive||seated&&ride===me.vehicle&&wasRear!==rear
     wasAlive=alive
@@ -134,7 +145,14 @@ export function followCamera(camera){
     arm.add(pivot).sub(origin)
     // Lift the requested camera point first so that the hard and soft
     // checks both use the final ray, including at steep upward pitches.
-    arm.y=max(arm.y,(me.swimming?-.52:ground(origin.x+arm.x,origin.z+arm.z,pos.y))+.12-origin.y)
+    if(kind==='sub'){
+      const channel=water[0],margin=.18
+      const reach=(pos,extent,d)=>abs(d)<1e-6?1:(Math.sign(d)*(extent-margin)-pos)/d
+      arm.multiplyScalar(max(0,min(1,reach(origin.x-channel.x,channel.w/2,arm.x),reach(origin.z-channel.z,channel.d/2,arm.z))))
+      // Stay beneath the reflective surface once the pilot's eye submerges.
+      if(origin.y<channel.y-.05)arm.y=min(arm.y,channel.y-.049-origin.y)
+      arm.y=max(arm.y,seaFloor({x:origin.x+arm.x,z:origin.z+arm.z})+.16-origin.y)
+    }else arm.y=max(arm.y,(me.swimming?-.52:ground(origin.x+arm.x,origin.z+arm.z,pos.y))+.12-origin.y)
     const length=arm.length()
     arm.normalize()
     if(length<1e-6)range=1
@@ -252,21 +270,26 @@ export function poseTrack(){
         history.push({time:time-delay,poses:start})
       }else offset+=max(-.002,min(.002,error*.06))
       // unpack() mutates existing objects in place.
-      const poses=new Map()
+      // Reuse the tenth (oldest) buffer only once it has left the
+      // interpolation window. No packet or live actor is mutated here.
+      const poses=history.length===10?history.shift().poses:new Map()
+      for(const id of poses.keys())if(!objects.has(id))poses.delete(id)
       for(const id of displayed.keys())if(!objects.has(id))displayed.delete(id)
       for(const [id,v] of objects){
-        const {x,y,z,yaw=0,kind,vehicle,roll,speed,airborne,vy,pitch}=v
-        const pose={x,y,z,yaw,kind,vehicle,roll,speed,airborne,vy,pitch}
+        let pose=poses.get(id)
+        if(!pose||pose.kind!==v.kind){pose={};poses.set(id,pose)}
+        pose.x=v.x;pose.y=v.y;pose.z=v.z;pose.yaw=v.yaw??0
+        pose.kind=v.kind;pose.vehicle=v.vehicle;pose.roll=v.roll;pose.speed=v.speed
+        pose.airborne=v.airborne;pose.vy=v.vy;pose.pitch=v.pitch
+        if(v.kind==='yacht')pose.deck=v.deck
         if(v.seats)for(const field of dynamics)pose[field]=v[field]??0
         else if(v.action){
           pose.action=v.action;pose.age=v.age;pose.gaitPhase=v.gaitPhase
           pose.steer=v.steer;pose.braking=v.braking;pose.look=v.look
         }
-        poses.set(id,pose)
         displayed.set(id,{...v})
       }
       history.push({time,poses,received,tick})
-      if(history.length>10)history.shift()
     }
     const dt=max(0,t-(prior??t))
     prior=t
@@ -284,9 +307,15 @@ export function poseTrack(){
     for(const [id,v] of objects){
       const a=from.poses.get(id),b=to.poses.get(id)
       if(!a||!b||a.kind!==v.kind||b.kind!==v.kind||a.vehicle!==v.vehicle||b.vehicle!==v.vehicle||
-        !v.hp&&v.action||a.roll||b.roll||v.roll||hypot(a.x-b.x,a.y-b.y,a.z-b.z)>1+(v.seats?60:45)*span){
+        !v.hp&&v.action||a.roll||b.roll||v.roll||hypot(a.x-b.x,a.y-b.y,a.z-b.z)>1+(v.seats?max(60,craftSpecs[v.kind]?.speed||0):45)*span){
         continue
       }
+      // A stationary parked body needs no angular extrapolation or
+      // per-axle interpolation while its network pose is unchanged.
+      if(v.seats&&!v.speed&&!a.speed&&!b.speed&&!v.seats.some(Boolean)&&
+          a.x===b.x&&a.y===b.y&&a.z===b.z&&a.yaw===b.yaw&&
+          b.x===v.x&&b.y===v.y&&b.z===v.z&&b.yaw===v.yaw&&
+          !a.steer&&!b.steer&&!a.rpm&&!b.rpm&&!v.mode&&!v.deploy&&!v.lift&&!v.spring)continue
       const k=b.speed?phase:min(1,phase)
       const turn=b.yaw-a.yaw
       const p=displayed.get(id)
@@ -299,6 +328,7 @@ export function poseTrack(){
       if(k>1&&v.seats&&vehicleStats[v.kind]&&blockedByWall(p,vehicleStats[v.kind],null,motorBounds)){
         p.x=b.x;p.y=b.y;p.z=b.z;p.yaw=b.yaw
       }
+      if(v.kind==='yacht')p.deck=smoothDeck(a.deck,b.deck,k)
       if(v.kind==='bolt')p.pitch=a.pitch+(b.pitch-a.pitch)*k
       if(v.seats)for(const field of dynamics){
         const start=a[field]??0

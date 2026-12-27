@@ -14,7 +14,7 @@ import {craftPicker} from './summon-ui.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
-import {weapons,heavyInput,useTarget,craftStats} from './rules.js'
+import {weapons,heavyInput,useTarget,riding,craftSpecs as craftStats} from './rules.js'
 import {gunPreview,firearm} from './gun-preview.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
@@ -135,7 +135,7 @@ function act(action,value){
       sound('reload')
     }
   }
-  if(action==='buy'){
+  if(action==='buy'||action==='order'){
     if(backoff||!room?.online||ws?.readyState!==WebSocket.OPEN)return null
     order=Math.max(order,me.order||0)+1
     send({type:'act',action,value,order})
@@ -290,7 +290,7 @@ function connect(ready){
     }
     // Remove only the automatic route. A manual or mission pin survives boarding.
     const delivery=room.pin?.delivery
-    if(delivery&&(me.vehicle===delivery||!state.craft.get(delivery)?.hp))finishDelivery(room)
+    if(delivery&&(me.vehicle===delivery||!(state.craft.get(delivery)??state.vehicles.get(delivery))?.hp))finishDelivery(room)
     room.reserved=gun.reserved(me.weapon)
     hud(me,state,room)
     room.reconnected=false
@@ -320,6 +320,8 @@ function pulse(el,ms){
 let lastGlass=-Infinity
 function eventEffect(e){
   if(e.type==='supply')return supplyFeedback(e,me,options)
+  if(e.type==='delivery'&&e.id===me.id&&!craftStats[e.kind]&&hypot(e.x-me.x,e.z-me.z)>18)
+    guideDelivery(room,{...e,name:'交車位'})
   if(e.type==='craftDelivery'&&e.id===me.id&&Object.hasOwn(craftStats,e.kind)){
     guideDelivery(room,e)
     notify(craftStats[e.kind].name+' · '+e.name+'　'+Math.round(hypot(me.x-e.x,me.z-e.z))+' m　'+keyHint(options.keys,'靠近按 F 搭乘'))
@@ -456,10 +458,11 @@ function previewGun(now){
   room.reserved=gun.reserved(me.weapon)
   previewRounds(me,room.reserved)
 }
+let joint=0
 function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
   const driver=me?.vehicle
-  const hover=driver&&state.craft.get(driver)?.kind==='hoverbike'
+  const hover=driver&&['hoverbike','gunship'].includes(state.craft.get(driver)?.kind)
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
     crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
@@ -537,13 +540,17 @@ document.addEventListener('keydown',e=>{
     e.preventDefault()
     look.center(me,state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle),performance.now())
   }
-  if(code==='KeyY'){options.firstPerson=!options.firstPerson;save()}
+  if(code==='KeyY'){
+    options.firstPerson=!options.firstPerson
+    if(options.firstPerson&&me.vehicle&&riding(me.kind)&&Math.abs(view.pitch)<.18)view.pitch=-.32
+    save()
+  }
   if(code==='KeyZ'){options.shoulder*=-1;save()}
   if(code==='KeyH'&&me.vehicle&&!view.aim)view.rear=true
-  if(code==='KeyL'&&state.craft.get(me.vehicle)?.kind==='hoverbike')view.aim=true
+  if(code==='KeyL'&&['hoverbike','gunship'].includes(state.craft.get(me.vehicle)?.kind))view.aim=true
   if(code==='KeyQ'&&isMelee(me.weapon))windup(true)
   if(code==='KeyI')copyInvite()
-  if(code==='KeyE'){
+  if(code==='KeyE'&&!me.vehicle){
     const {item,shop,open}=useTarget(me,state)
     if(item)act('use')
     else if(open){resetInput();store(shop,act,me)}
@@ -558,15 +565,21 @@ document.addEventListener('keydown',e=>{
     const value={KeyN:'horn',KeyL:'beam',KeyO:'engine',KeyT:'park',Comma:1,Period:2,Slash:3}[code]
     if(value)act('vehicle',value)
   }
+  if(me.vehicle&&!me.seat){
+    if(code==='KeyE')act('equipment','mode')
+    const names=['turret','boom','elbow','bucket']
+    if(code==='Backslash'||me.kind==='excavator'&&code==='KeyR'){joint=(joint+1)%names.length;notify(['旋轉台','大臂','小臂','挖斗'][joint])}
+    if(code==='BracketLeft'||code==='BracketRight'||code==='Minus'||code==='Equal')act('equipment',(code==='BracketLeft'||code==='Minus'?'-':'+')+(me.kind==='tank'?'turret':names[joint]))
+  }
   if(code==='KeyK')act('takeOver')
   if(code==='KeyU')act('rescue')
   if(code==='KeyC')act('jam')
   if(code==='KeyB')act('repair')
   if(code==='KeyV')act('reset')
-  if(code==='KeyR')act('reload')
-  if(code==='KeyG')act('drop')
+  if(code==='KeyR'&&!me.vehicle)act('reload')
+  if(code==='KeyG'&&!me.vehicle)act('drop')
   if(code==='AltLeft')act('dodge')
-  if(/^Digit[1-8]$/.test(code)){
+  if(!me.vehicle&&/^Digit[1-8]$/.test(code)){
     const k=slotWeapon(me,Number(code.at(-1))-1,room.drops)
     if(!me.inventory[k])notify(keyHint(options.keys,missingHint(k,room.drops)))
     else act('equip',k)
@@ -629,7 +642,7 @@ canvas.onmousedown=e=>{
 document.addEventListener('mouseup',e=>{
   if(!me)return
   if(e.button===0)keys.delete('fire')
-  if(e.button===2){keys.delete('right');view.aim=held('KeyL')&&!!me.vehicle}
+  if(e.button===2){keys.delete('right');view.aim=held('KeyL')&&['hoverbike','gunship'].includes(state.craft.get(me.vehicle)?.kind)}
   if(e.button===1&&!document.pointerLockElement)look.reset(null,performance.now())
   if(!e.buttons){
     if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'已鎖定 · 移動滑鼠轉向　左鍵攻擊':'可操作 · 中鍵拖曳轉向　左鍵攻擊　右鍵瞄準'
@@ -672,7 +685,7 @@ function predict(dt,t){
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)
   environment(me,room.tick/30)
-  ambience(view.predictedCar??v,t/1000,held('Space'),siren)
+  ambience(view.predictedCar??v,t/1000,held('Space'),siren,undefined,options.firstPerson,state,me,view.yaw)
 }
 const routeArrow=$('arrow')
 let last=performance.now()

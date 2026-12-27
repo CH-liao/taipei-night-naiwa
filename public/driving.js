@@ -1,4 +1,7 @@
-import { vehicleStats, craftStats, vehiclePerformance } from './rules.js'
+import {trailerBody} from './utility-kinematics.js'
+import {jumpCommand} from './roadside.js'
+import {buildPowertrain,traction,shift,articulation} from './powertrain.js'
+import { roadSpecs as vehicleStats, craftSpecs as craftStats, vehiclePerformance } from './rules.js'
 import { bounds, nearbyWalls } from './map.js'
 
 const { abs, atan2, cos, hypot, max, min, sign, sin, tanh } = Math
@@ -15,12 +18,19 @@ const setup = {
   rally: [1280, 2.857, .55, .57, 15.8], nova: [1990, 3.07, .48, .46, 16.1],
   viper: [1450, 3.035, .46, .42, 18.3]
 }
+for(const [kind,s] of Object.entries(vehicleStats)){
+  if(setup[kind])continue
+  const base=s.axles[0][2]-s.axles[1][2]
+  const grip={gt1:18,f1:20,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:8,hovercar:7.3,buggy:13}
+  setup[kind]=[s.mass,base,s.bike?.51:kind==='semi'?.62:kind==='dragster'?.31:s.performance?.43:.55,
+    s.bike?.66:s.performance?.32:s.roof*.34,grip[kind]??(s.tracks?12:s.mass>5000?8.4:10)]
+}
 export const chassis = {}
 for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   const { w, d } = vehicleStats[kind]
-  const c = chassis[kind] = { mass, base, front, height, grip, inertia: mass * (w*w + d*d) / 12 }
+  const c = chassis[kind] = { ...buildPowertrain(kind,vehicleStats[kind]), mass, base, front, height, grip, inertia: mass * (w*w + d*d) / 12 }
   // Rack response, torque rise time, coast drag and gear engagement time.
-  const bike = kind === 'bike', electric = kind === 'nova'
+  const bike = kind === 'bike'||vehicleStats[kind].bike, electric = c.ev
   c.rack = bike ? 5.85 : vehicleStats[kind].performance ? 5.35 : 5.05 * 2.95 / c.base
   // Integrating mean torque over each step needs a shorter sports ramp
   // than sampling at the end to preserve the original launch pace.
@@ -32,15 +42,20 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
 export function resetDrive(v) {
   v.speed = v.spin = v.lateral = v.steer = v.accel = v.braking = v.slip = 0
   v.power = v.shiftDelay = 0
+  v.gearIndex=1;v.shiftTime=0;v.motorRpm=0
 }
 
 const steeringSpeed = (bike, speed) => clamp((speed - (bike ? 8 : 13)) / (bike ? 16 : 32), 0, 1)
 
 // The front tyre mesh and the contact patch take the same wheel angle.
 export function steeringAngle(kind, steer, speed, turn) {
-  const bike = kind === 'bike', fast = steeringSpeed(bike, abs(speed))
+  const bike = kind === 'bike'||vehicleStats[kind].bike, fast = steeringSpeed(bike, abs(speed))
   const ratio = (.75 + .25 * abs(steer)) * (1 - fast * (bike ? .42 : .29))
-  return steer * ratio * turn * .285 / (1 + abs(speed) * .038)
+  // A long-wheelbase city bus needs extra lock when turning out of a
+  // station bay. Blend it away smoothly before reaching 36 km/h.
+  const bay = kind==='bus' ? clamp((10-abs(speed))/5,0,1) : 0
+  const lowSpeedLock = 1 + 1.28 * bay*bay*(3-2*bay)
+  return steer * ratio * turn * .285 * lowSpeedLock / (1 + abs(speed) * .038)
 }
 
 // +Z forward, +X right in the vehicle's local frame. Front wheel velocity
@@ -49,10 +64,22 @@ export function drive(v, input, dt) {
   const s = vehiclePerformance(v), c = chassis[v.kind]
   if (!(dt > 0)) return
   const wheel = clamp(-(input.x || 0), -1, 1)
-  const throttle = clamp(input.z || 0, -1, 1), hand = !!input.brake
+  const throttle = clamp(input.z || 0, -1, 1), hand = !!input.brake && !jumpCommand(v,input)
   const a = c.base * (1 - c.front), b = c.base * c.front
   const n = Math.ceil(dt * 120), h = dt / n, old = v.speed
-  const bike = v.kind === 'bike'
+  const bike = v.kind === 'bike'||s.bike
+  const mu=traction(v,c)
+  let payload=0
+  if(v.seats)for(let i=1;i<v.seats.length;i++)if(v.seats[i])payload+=76
+  if(v.kind==='semi'&&!v.mode)payload+=3200+5100*(v.load??1)
+  if(v.kind==='firetruck')payload+=2800*(v.water??1)
+  if(v.kind==='armored')payload+=1400*(v.load||0)
+  const inertia=c.mass/(c.mass+payload)
+  // Hydraulic capacity covers the first passenger. Cargo needs a longer stopping distance.
+  const brakeReserve=c.mass/(c.mass+max(0,payload-76))
+  const immersed=v.kind==='amphibian'
+  const racing=v.kind==='f1'
+  const chute=v.kind==='dragster'
   // Both values must survive a snapshot. A replay should continue the
   // torque ramp or gear change instead of engaging from rest at each ack.
   v.power ??= 0
@@ -62,6 +89,15 @@ export function drive(v, input, dt) {
     // already stationary and should not trigger another brake/shift cycle.
     if (abs(v.speed) < 1e-9) v.speed = 0
     const speed = abs(v.speed)
+    const curve=throttle<0?1:shift(v,c,speed,h)
+    if(immersed)v.float=(v.float||0)+clamp((v.surface==='water'?1:0)-(v.float||0),-h*1.3,h*1.3)
+    const water=v.float||0
+    if(c.slick)v.tyreHeat=clamp((v.tyreHeat||0)+h*(.023*speed/25+.16*v.slip-.012-(mu<.75?.063:0)),0,1)
+    const thermal=c.slick?.81+.19*(v.tyreHeat||0):1
+    const wing=racing?v.deploy||0:0
+    const downforce=1+(c.aero+(v.kit&65536?.23:0)+(v.kit&32?.056:0))*(speed/s.speed)**2*(1-.52*wing)
+    const bite=mu*thermal*(throttle<0?1:downforce)
+    articulation(v,h)
     const steer = clamp(wheel + s.pull * min(1, speed / 8), -1, 1)
     const fast = steeringSpeed(bike, speed)
     const lock = abs(v.steer)
@@ -73,7 +109,7 @@ export function drive(v, input, dt) {
     const angle = steeringAngle(v.kind, v.steer, speed, s.turn)
     const cs = cos(angle), sn = sin(angle)
     const opposing = throttle * v.speed < 0
-    const brake = hand ? s.brake * (.52 + .48 * max(0, 1 - speed / 8)) : abs(throttle) * s.brake
+    const brake = s.brake*min(1.28,bite)*brakeReserve*(hand?.52+.48*max(0,1-speed/8):abs(throttle))
     // Complete a stop before engaging reverse, independent of how many
     // substeps happen to fit in the current render or physics frame.
     const available = speed < .05 ? max(0, h - v.shiftDelay) : h
@@ -88,7 +124,12 @@ export function drive(v, input, dt) {
       longitudinal = -sign(v.speed) * min(speed / h, brake)
       v.power = 0
     } else if (throttle) {
-      const power = throttle * s.accel * (1 - .28 * (speed / s.speed) ** 2)
+      // Low gearing is grip limited at launch. Payload progressively matters
+      // as wheel torque drops and the driveline becomes power limited.
+      const driveForce=speed<2.4?1:curve*(1-(1-inertia)*min(1,(speed-2.4)*.2))
+      // Preserve the flagship’s broad boost plateau after the launch gears.
+      const falloff=v.kind==='apex'?.09:.28
+      const power = throttle*s.accel*driveForce*(1-falloff*(speed/s.speed)**2)*(1-.55*water)
       const prev = v.power * throttle > 0 ? clamp(v.power, -s.accel, s.accel) : 0
       v.power = approach(prev, power, s.accel * available / c.rise)
       longitudinal = (prev + v.power) * .5 * (available / h)
@@ -101,13 +142,38 @@ export function drive(v, input, dt) {
     }
     // Weight transfers to the front wheels under braking. Locking the rear
     // wheels removes most of their lateral grip until the handbrake releases.
-    const load = clamp(c.front - longitudinal * c.height / (c.base * 28), .32, .72)
+    const drag=water*.053*speed*speed+(chute?.013*(v.deploy||0)*speed*speed:0)
+    if(drag&&speed)longitudinal-=sign(v.speed)*min(speed/h,drag)
+    if(v.grade&&speed>.1)longitudinal-=v.grade*9.81
+    const demand=abs(longitudinal)/s.accel
+    const excess=throttle<0?0:max(0,demand-mu*thermal*(c.ratio>0&&c.ratio<1?1.15:1.004))
+    if(!opposing&&!hand)longitudinal*=max(.28,1-.74*excess)
+    if(s.tracks){
+      // A skid-steer chassis turns by commanding opposite belt speeds.
+      // No tyre aligning torque or steering rack resists a pivot in place.
+      const rate=v.kind==='tank'?1.82:1.37
+      const target=hand?0:v.steer*s.turn*(1-.54*fast)*Math.min(1,mu)
+      v.spin=approach(v.spin,target,h*rate*(.45+.55*mu))
+      const yaw=v.spin*h
+      v.yaw+=yaw
+      const forward=clamp(v.speed+h*longitudinal,-s.speed*.42,s.speed)
+      const side=v.lateral*Math.exp(-h*(4+6*mu))
+      v.speed=(stop||shifting||opposing&&forward*v.speed<0)?0:forward*cos(yaw)+side*sin(yaw)
+      v.lateral=side*cos(yaw)-forward*sin(yaw)
+      v.slip=min(1,abs(v.lateral)*.37+abs(v.spin)*.16)
+      continue
+    }
+    const load = clamp(c.front - longitudinal * (c.height-(v.kit&16?.025:0)) / (c.base * 28), .32, .72)
     const vf = (v.lateral + a * v.spin) * cs - v.speed * sn
     const vr = v.lateral - b * v.spin
     const frontSlip = atan2(vf, max(4, speed))
     const rearSlip = atan2(vr, max(4, speed))
-    const frontForce = -c.mass * load * c.grip * s.frontGrip * tanh(frontSlip * 7.4)
-    const rearGrip = s.rearGrip * (hand ? 1 - .78 * min(1, speed / 7) : 1)
+    const push=hand||opposing?0:min(1,demand*abs(v.steer)+excess)
+    const rearBias=v.kind==='viper'?.66:v.kind==='gt'?.46:v.kind==='sport'?.073:.21
+    const frontForce = -c.mass * load * c.grip * bite * s.frontGrip * tanh(frontSlip * 7.4)*
+      (1-.33*c.ratio*push)*(1-.57*(v.frontWing||0))
+    const rearGrip = s.rearGrip*bite*(1-rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
+      (hand ? 1 - (v.kind==='rally'?.88:.78) * min(1, speed / 7) : 1)
     const rearForce = -c.mass * (1 - load) * c.grip * tanh(rearSlip * 9.6) * rearGrip
     const fx = frontForce * cs
     const forward = v.speed + h * (longitudinal - frontForce * sn / c.mass)
@@ -123,8 +189,8 @@ export function drive(v, input, dt) {
     const yaw = h * v.spin
     v.yaw += yaw
     v.lateral = lateral * cos(yaw) - forward * sin(yaw)
-    v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), s.speed)
-    const slip = max(abs(rearSlip) * 2.2, abs(frontSlip) * .65, hand ? .55 : 0)
+    v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), s.speed*(1+.084*wing))
+    const slip = max(excess,abs(rearSlip) * 2.2, abs(frontSlip) * .65, hand ? .55 : 0)
     v.slip = approach(v.slip, min(1, slip) * min(1, hypot(speed, v.lateral) / 6), h * 6)
     // On a slide yaw can rotate lateral momentum across zero before
     // the nominal braking distance. Count that as the same single stop.
@@ -150,7 +216,7 @@ export function velocity(v) {
 // shared along the tangent gives a contact arm for off-centre impacts.
 function overlap(v, b, shape, yaw, previous) {
   const x = v.x - b.x, z = v.z - b.z
-  const s = vehicleStats[v.kind] ?? craftStats[v.kind], c = cos(v.yaw), t = sin(v.yaw), u = cos(yaw), r = sin(yaw)
+  const s = footprint(v), c = cos(v.yaw), t = sin(v.yaw), u = cos(yaw), r = sin(yaw)
   const a = abs(c*u + t*r), d = abs(c*r - t*u)
   const right = x*c - z*t, forward = x*t + z*c, across = x*u - z*r, along = x*r + z*u
   const p = (s.w + a*shape.w + d*shape.d)/2 - abs(right)
@@ -185,14 +251,26 @@ function overlap(v, b, shape, yaw, previous) {
   return { nx, nz, depth, arm, otherArm: arm - separation }
 }
 
+function footprint(v){
+  const s=vehicleStats[v.kind]??craftStats[v.kind]
+  if(v.trailer)return s.trailer
+  return s.span&&v.deploy?{...s,w:s.w+(s.span-s.w)*v.deploy}:s
+}
 export function carsTouch(a, b, previous) {
-  if (abs(a.x - b.x) > 11 || abs(a.z - b.z) > 11) return null
+  if(b.kind==='semi'&&!b.trailer){
+    const box=trailerBody(b)
+    if(box){
+      const hit=carsTouch(a,box,previous)
+      if(hit)return {...hit,trailer:true}
+    }
+  }
+  if (abs(a.x - b.x) > 20 || abs(a.z - b.z) > 20) return null
   const sa = craftStats[a.kind], sb = craftStats[b.kind]
   if (sa || sb) {
     if (a.y + (sa ?? vehicleStats[a.kind]).height <= b.y ||
         b.y + (sb ?? vehicleStats[b.kind]).height <= a.y) return null
   } else if (abs(a.y - b.y) > 1.7) return null
-  return overlap(a, b, sb ?? vehicleStats[b.kind], b.yaw, previous)
+  return overlap(a, b, footprint(b), b.yaw, previous)
 }
 
 export function blockedByWall(v, stats, previous, limits = bounds) {

@@ -1,15 +1,16 @@
 import * as T from 'three'
+import {makePanel} from './fleet-craft-instruments.js'
+import {ground,water} from './map.js'
+import {fleetCraft} from './fleet-craft-art.js'
+import {newCraft} from './fleet-craft-data.js'
 import {parts,finish,chrome,carbon,rubber,dark,ice,cyan,red,amber,enamel} from './coach.js'
-import {craftStats,craftPanes,vehiclePose} from './rules.js'
+import {craftSpecs as craftStats,craftPanes,vehiclePose} from './rules.js'
 
 const {sin,cos,PI,abs,max,min}=Math
 const tau=2*PI,half=PI/2,sides=[-1,1]
 const white=0xe8eff9,brass=0xe5b675,steel=0x4f637d,ink=0x162336
 const liveries={
-  heli:[0xff6340,0x34b8a9,0x557cff],
-  jet:[0x738caa,0x95a5b5,0x3c5072],
-  boat:[0x146998,0x1c9687,0xc63850],
-  hoverbike:[0x6140d4,0x1c749f,0xa12d85]
+  heli:0xff6816,jet:0xb2bed0,boat:0xba1127,hoverbike:0x7c21db
 }
 const sweep=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
 const circle=(n,fn)=>sweep(n,t=>fn(cos(t*tau),sin(t*tau)))
@@ -32,9 +33,13 @@ function edge(b,pane,columns,color=carbon,width=.042){
 function cockpit(b,kind){
   const {seatX,seatY:y,seatZ:z,seats}=craftStats[kind]
   const boat=kind==='boat',jet=kind==='jet'
-  const trim=boat?white:carbon,seat=boat?0xc49c72:jet?0x536151:steel
+  const trim=boat?0x8a1626:carbon,seat=boat?0xe32941:jet?0x536151:0xc28753
   for(let i=0;i<seats;i++){
     const x=seatX*(i?1:-1)
+    b.skin(seat,sweep(6,t=>{
+      const f=2*t-1,u=x+f*.271
+      return [[u,y+.036,z+.275],[u,y+.184,z+.224],[u,y+.23+.024*f*f,z-.215],[u,y+.519,z-.345]]
+    }))
     b.skin(trim,sweep(10,k=>{
       const f=k*2-1,q=f*f
       const u=x+f*.327
@@ -46,7 +51,7 @@ function cockpit(b,kind){
       const h=.107+k*.453,d=z-.385-k*.045
       return [[x-.256,y+h,d],[x,y+h,d+.034],[x+.256,y+h,d]]
     }))
-    b.add(ink,x,y+.736,z-.479,.331,.211,.127,-.09)
+    b.add(boat?seat:ink,x,y+.736,z-.479,.331,.211,.127,-.09)
     if(boat&&i)continue
     b.add(carbon,x,y+.423,z+.71,.715,.221,.264,-.205)
     b.add(dark,x,y+.505,z+.58,.516,.229,.055,-.205)
@@ -71,19 +76,28 @@ function helicopter(b,panes,part){
   const rim=[...front.slice(0,13),...back(1.04,1.23,2.13),front[0]]
   b.skin(enamel,[[.23,.08],[.259,.61],[.379,.812],[.603,.961],[.98,1.036],[1.212,1.004],[1.23,1]]
     .map(([y,r])=>rim.map(([x,,z])=>[x*r,y,.3+(z-.3)*r])))
-  b.skin(white,[[.737,.998],[.89,1.024],[.948,1.036]]
-    .map(([y,r])=>rim.map(([x,,z])=>[x*r,y-.073*(z-.3),.3+(z-.3)*r])))
+  b.skin(ink,[[.229,.082],[.251,.615],[.373,.821],[.597,.973],[.831,1.019]]
+    .map(([y,r])=>rim.map(([x,,z])=>[x*r,y,.3+(z-.3)*r])))
+  b.skin(carbon,[[.829,1.019],[.984,1.049],[1.228,1.009]]
+    .map(([y,r])=>front.slice(0,13).map(([x,,z])=>[x*r,y,.3+(z-.3)*r])))
+  shell(b,enamel,[[-1.479,1.878,.342,.147],[-.748,2.096,.621,.292],[-.128,2.221,.538,.21],[.343,2.23,.091,.096]],12)
   b.skin(enamel,[back(1.04,1.23,2.13),back(1.017,1.537,1.84),back(.945,1.917,1.592),back(.85,2.115,1.298)])
   b.face(ink,[[-1.04,1.23,.3],[-.85,2.115,.3],[.85,2.115,.3],[1.04,1.23,.3]])
   const crown=[...front.slice(-13),...back(.85,2.115,1.298),front.at(-13)]
-  b.skin(white,[[1,0],[1.017,.03],[.877,.11],[.595,.157],[0,.184]].map(([r,h])=>
+  b.skin(ink,[[1,0],[1.017,.03],[.877,.11],[.595,.157],[0,.184]].map(([r,h])=>
     crown.map(([x,y,z])=>[x*r,mix(2.115,y,r)+h,.3+(z-.3)*r])))
   edge(b,panes[0],13,ink,.067)
   chain(b,ink,front.filter((_,j)=>j%13===6),.049)
   for(const s of sides){
     const i=s<0?1:2
-    edge(b,panes[i],2,enamel,.043)
-    b.rail(ink,[s*1.046,1.23,.721],[s*.858,2.116,.722],.057,.035)
+    edge(b,panes[i],2,ink,.064)
+    // Deep black windscreen pillars sweep down to the cheek panels.
+    const side=panes[i].points
+    b.skin(ink,[side.filter((_,j)=>j%2).map(([x,y,z])=>[x*1.018,y,z]),
+      side.filter((_,j)=>j%2).map(([x,y,z],j)=>[x*1.018,y,z-.087-.317*((j-2)/4)**2])])
+    chain(b,chrome,[[s*1.049,1.214,2.643],[s*1.049,1.211,.378],[s*.959,1.222,-.557],[s*.721,1.391,-1.03]],.026)
+    chain(b,ink,[[s*1.021,.818,2.714],[s*1.042,.87,.127],[s*.974,.993,-.524],[s*.758,1.362,-1.006]],.062)
+    chain(b,ink,side.filter((_,j)=>!(j%2)).map(([x,y])=>[x,y,.722]),.057,.035)
     b.add(chrome,s*1.079,1.071,.989,.026,.042,.23)
     b.add(s>0?red:cyan,s*1.078,1.165,1.74,.068,.068,.207)
     for(const z of [-.357,1.932]){
@@ -91,7 +105,7 @@ function helicopter(b,panes,part){
       b.rail(chrome,[s*.697,.415,z],[s*.985,.103,z+.078],.036,.042)
     }
     chain(b,ink,[[s*1.025,.125,-.986],[s*1.025,.055,-.757],[s*1.025,.055,2.516],
-      [s*1.025,.138,2.831],[s*1.025,.229,2.964]],.104,.107)
+      [s*1.025,.138,2.831],[s*1.025,.229,2.964]],.114,.119)
     tube(b,steel,s*.434,1.869,[[-1.624,.139],[-1.414,.24],[-.549,.29],[.019,.225],[.154,.19]])
     tube(b,ink,s*.434,1.869,[[-1.659,.127],[-1.666,0]])
     for(let j=0;j<5;j++)b.add(carbon,s*.91,1.535,-.363-j*.111,.046,.194,.051,-.347)
@@ -102,9 +116,16 @@ function helicopter(b,panes,part){
   tube(b,ink,0,.636,[[3.341,.121],[3.362,.098]])
   tube(b,ice,0,.636,[[3.363,.094],[3.384,0]])
   // Tapered tail boom, swept stabilizers and a shrouded tail rotor.
-  shell(b,enamel,[[-3.38,1.465,.084,.129],[-2.944,1.381,.184,.202],[-1.766,1.134,.291,.349],[-.884,1.094,.52,.47]])
-  b.skin(ink,sides.map(s=>[[.06*s,1.345,-3.327],[.06*s,2.173,-3.368],[.06*s,2.146,-3.123],
-    [.06*s,1.364,-2.531],[.06*s,1.345,-3.327]]))
+  shell(b,enamel,[[-2.43,1.465,.114,.129],[-1.766,1.134,.291,.349],[-.884,1.094,.52,.47]])
+  b.skin(enamel,sides.map(s=>[[.06*s,1.838,-3.228],[.06*s,2.173,-3.368],[.06*s,2.146,-3.123],
+    [.06*s,1.919,-2.783],[.06*s,1.838,-3.228]]))
+  b.skin(enamel,[[0,.548],[-.126,.524],[-.135,.49],[.135,.49],[.126,.524],[0,.548]].map(([x,r])=>
+    circle(22,(c,d)=>[x,1.484+r*c,-2.865+r*d])))
+  b.skin(ink,[[-.136,.49],[.136,.49]].map(([x,r])=>circle(22,(c,d)=>[x,1.484+r*c,-2.865+r*d])))
+  for(const s of sides){
+    b.face(enamel,[[s*.056,1.838,-3.228],[s*.056,2.173,-3.368],[s*.056,2.146,-3.123],[s*.056,1.919,-2.783]])
+    b.face(ink,[[s*.064,1.937,-3.18],[s*.064,2.16,-3.326],[s*.064,2.151,-3.195]])
+  }
   b.add(white,0,2.168,-3.233,.135,.059,.278)
   b.add(red,0,2.217,-3.244,.064,.042,.115)
   b.skin(white,sweep(10,t=>{
@@ -125,12 +146,12 @@ function helicopter(b,panes,part){
   }
   part('mainRotor',rotor,[0,2.58,0])
   const anti=parts()
-  for(let j=0;j<5;j++){
-    const a=j*tau/5
+  for(let j=0;j<10;j++){
+    const a=j*tau/10
     anti.rail(steel,[0,0,0],[0,.422*cos(a),.422*sin(a)],.069,.061)
     anti.rail(brass,[0,.419*cos(a),.419*sin(a)],[0,.478*cos(a),.478*sin(a)],.064,.065)
   }
-  part('tailRotor',anti,[.217,1.484,-2.865])
+  part('tailRotor',anti,[0,1.484,-2.865])
   cockpit(b,'heli')
 }
 
@@ -150,7 +171,7 @@ function jet(b,panes,part){
   }
   for(const s of sides){
     b.skin(enamel,sections.slice(0,-2).map(p=>row(p,s)))
-    b.skin(ink,sections.slice(-3).map(p=>row(p,s)))
+    b.skin(steel,sections.slice(-3).map(p=>row(p,s)))
     chain(b,ink,hood.filter((_,j)=>j%15===(s<0?0:14)),.049)
     // Leading edge extensions flow into swept, two-surface cranked wings.
     const rib=(u,z0,z1,h)=>{
@@ -166,17 +187,20 @@ function jet(b,panes,part){
     b.skin(ink,[rib(2.704,-2.214,-.883,.646),rib(2.806,-2.207,-.966,.642)])
     b.face(brass,[[s*1.637,.778,-.689],[s*2.289,.756,-1.328],[s*1.948,.764,-1.213],[s*1.465,.797,-.623]])
     b.rail(steel,[s*.995,.784,.986],[s*3.246,.659,-1.361],.043,.032)
-    // Amber navigation stripe running from the nose to the intake shoulder.
-    chain(b,brass,sections.slice(14,-2).map(p=>{
+    const flap=parts()
+    flap.skin(enamel,[[.02,.04],[2.13,-.14]].map(([x,y])=>[[s*x,y,0],[s*x,y-.035,-.255],[s*x,y-.058,0],[s*x,y,0]]))
+    part('elevon',flap,[s*.952,.782,-2.071])
+    // Blue navigation stripe running from the nose to the intake shoulder.
+    chain(b,0x135be1,sections.slice(7,-2).map(p=>{
       const [x,y,z]=row(p,s)[2]
-      return [x*1.008,y+.01,z]
-    }),.023)
+      return [x*1.012,y+.01,z]
+    }),.036)
     b.face(brass,[[s*2.992,.697,-2.074],[s*3.233,.673,-2.071],[s*3.234,.701,-1.408],[s*2.99,.721,-1.176]])
     b.add(s<0?cyan:red,3.268*s,.658,-1.543,.06,.049,.191)
     // Canted fins and separate intake lips around each nacelle.
     const fin=(x,y,z,w)=>[[s*(x-.03),y,z],[s*x,y,z+w],[s*(x+.03),y,z],[s*(x-.03),y,z]]
-    b.skin(ink,[fin(.631,1.083,-3.698,1.967),fin(.937,2.066,-3.791,.931),fin(.991,2.222,-3.842,.806)])
-    b.skin(brass,[fin(.991,2.222,-3.842,.806),fin(1.016,2.288,-3.859,.758)])
+    b.skin(enamel,[fin(.631,1.083,-3.698,1.967),fin(.937,2.066,-3.791,.931),fin(.991,2.222,-3.842,.806)])
+    b.skin(steel,[fin(.991,2.222,-3.842,.806),fin(1.016,2.288,-3.859,.758)])
     for(let j=0;j<3;j++){
       const k=.031*j
       b.rail(white,[s*(.855+k),1.694+.09*j,-3.533],[s*(.822+k),1.596+.09*j,-3.061],.034,.046)
@@ -196,23 +220,37 @@ function jet(b,panes,part){
     const lip=(z,w,h)=>[[s*.542,h+.306,z],[s*w,h+.245,z],[s*(w+.053),h-.146,z-.181],
       [s*.589,h-.193,z-.158],[s*.542,h+.306,z]]
     b.skin(steel,[lip(-2.571,.887,.642),lip(-.551,.936,.578),lip(.504,.893,.556),lip(.642,.837,.583)])
-    b.skin(ink,[lip(.652,.837,.583),lip(.452,.783,.582)])
-    b.face(rubber,lip(.447,.788,.583).slice(0,-1))
+    b.skin(steel,[lip(.641,.84,.583),lip(.93,1.02,.563),lip(.987,1.005,.54)])
+    b.face(rubber,lip(.993,1.019,.54).slice(0,-1))
+    b.rail(ink,[s*.681,.71,.999],[s*1.007,.729,.999],.043)
     b.rail(chrome,[s*.619,.812,1.45],[s*.924,.797,.406],.066,.04)
     b.add(ice,s*.232,.777,3.355,.111,.071,.136)
     for(let j=0;j<5;j++)b.rail(steel,[s*.197,1.428,-2.119+.172*j],
       [s*.441,1.405,-2.172+.172*j],.054,.077)
   }
+  // Both exhausts share a single low-opacity set of wavering hot-air
+  // contours. No second scene pass or screen-space texture is needed.
+  const heat=parts()
+  for(const s of sides)for(let j=0;j<3;j++){
+    const z=-.657*(j+.15)
+    heat.skin(ice,sweep(4,t=>{
+      const r=.207+.121*t+.047*j
+      return circle(9,(u,w)=>[s*.424+u*r,.892+w*r+.057*sin(t*PI),z-.51*t])
+    }))
+  }
+  part('hotAir',heat,[0,0,-4.091])
   // Narrow canopy hoop behind the pilot, leaving both sides visible.
   chain(b,carbon,hood.slice(45,60),.047)
   const gear=parts()
   for(const x of [-.765,.765,0]){
-    const z=x?-1.34:2.183,r=x?.183:.14
+    const z=x?-1.34:2.183,r=x?.219:.194
     gear.rail(steel,[x*.678,.634,z-.163],[x,r,z],.089,.078)
     gear.rail(chrome,[x,r,z],[x*.81,.57,z+.259],.043,.049)
     gear.skin(rubber,[[0,.067],[.84,.058],[1,.036],[1,-.036],[.84,-.058],[0,-.067]].map(([d,w])=>
       circle(14,(a,c)=>[x+w,r+r*d*a,z+r*d*c])))
-    gear.add(chrome,x,r,z,.165,.078,.07)
+    gear.add(chrome,x,r,z,.165,.106,.11)
+    for(const s of sides)gear.skin(steel,[[.052,.106],[.071,.095],[.073,.059]].map(([w,d])=>
+      circle(12,(a,c)=>[x+w*s,r+d*a,z+d*c])))
   }
   part('landingGear',gear,[0,0,0])
   cockpit(b,'jet')
@@ -232,7 +270,11 @@ function boat(b,panes,part){
     }
     b.skin(enamel,sections.map(p=>row(p,[[0,0,.49],[.518,.14,.736],[.674,.173,.63],
       [.795,.312,.83],[.926,.374,.87],[.987,.639,1.02],[1,.92,1.09]])))
-    b.skin(white,sections.map(p=>row(p,[[.961,.506,.82],[.992,.677,1.12],[1,.712,1]])))
+    // The red sheer rises aft and fades into a silver chine forward.
+    b.skin(white,sections.map((p,j)=>row(p,[[1,.886-.283*min(1,j/5),.91],[1.004,.916,1.08],[1.004,.931,1.03]])))
+    b.skin(0xcd1b2a,sections.slice(0,5).map((p,k)=>row(p,[[1.012,.931-.05*k],[1.016,.97-.06*k]])))
+    chain(b,chrome,sections.slice(0,6).map(([z,w,h,d],j)=>[s*w*1.007,mix(-d,h,.884-.056*j),z]),.016)
+    chain(b,amber,sections.slice(7,10).map(([z,w,h,d])=>[s*w*1.01,mix(-d,h,.832),z]),.028)
     b.skin(white,sections.map(p=>row(p,[[1,.92],[.992,.982],[.951,1.013],[.868,1],[.839,.964]])))
     b.skin(ink,sections.map(p=>row(p,[[1.001,.871],[1.001,.928]])))
     b.skin(white,sections.slice(6).map(p=>row(p,[[.875,1],[.6,1.025],[0,1.042]])))
@@ -247,7 +289,7 @@ function boat(b,panes,part){
     for(const [x,y,z] of guard)b.rail(chrome,[x,y-.19,z],[x,y,z],.025)
     b.add(s<0?cyan:red,1.344*s,.927,.824,.049,.043,.146)
     b.add(white,s*.674,.56,-2.176,.877,.193,.581)
-    b.add(0xc49c72,s*.674,.764,-2.49,.861,.317,.143,-.25)
+    b.add(0xcd162d,s*.674,.764,-2.49,.861,.317,.143,-.25)
     b.add(chrome,s*.83,.618,-2.866,.337,.186,.593)
     b.skin(ink,sweep(7,t=>[[s*(.439+.379*t),.947,.866],[s*(.439+.379*t),.569,.937],
       [s*(.439+.379*t),.201,1.035]]))
@@ -255,9 +297,15 @@ function boat(b,panes,part){
     for(let j=0;j<4;j++)b.add(dark,s*.461,.172+.065*j,-3.175,.341,.024,.021)
     spray.skin(ice,sweep(18,t=>{
       const u=1.07+t*1.943+sin(t*33)*.052,h=.074*sin(PI*t)+.011,z=-2.2-t*5.5
-      return [[s*u,h,z,.57],[s*(u+.182),h+sin(15*t)**2*.147,z,1.17],[s*(u+.35),h,z,.64]]
+      const w=(.09+.23*sin(12*t)**2)*(.16+.84*sin(PI*t))
+      return [[s*u,h,z,.57],[s*(u+w*.4),h+sin(15*t)**2*.147,z,1.17],[s*(u+w),h,z,.64]]
     }))
   }
+  for(const s of sides)for(let i=0;i<14;i++)spray.skin(ice,sweep(4,t=>{
+    const f=i/14,w=.064+.071*abs(sin(11*i)),y=.04+(.357-.14*f)*sin(PI*t)
+    const z=-2.39-3.88*f-.476*t,x=s*(1.03+1.52*f+.487*t)
+    return [[x,y,z],[x+s*w*sin(PI*t),y+.067,z+.114]]
+  }))
   b.face(white,[[-1.061,.698,-3.064],[1.061,.698,-3.064],[.922,.131,-3.064],[0,-.383,-3.064],[-.922,.131,-3.064]])
   edge(b,windscreen,11,chrome,.031)
   b.skin(white,[windscreen.points.slice(0,11),windscreen.points.slice(0,11).map(([x,,z])=>[x,.477,z-.048])])
@@ -270,6 +318,13 @@ function boat(b,panes,part){
   b.rail(chrome,[-1.115,1.856,-1.786],[-.938,.761,-1.858],.029)
   b.add(white,-1.113,1.929,-1.79,.047,.123,.064)
   b.add(red,-1.113,1.983,-1.79,.064,.031,.064)
+  const motor=parts()
+  motor.skin(ink,[[-.464,.091],[.166,.135],[.666,.174],[.714,.287],[1.377,.315],[1.551,.214],[1.603,0]]
+    .map(([y,r])=>circle(16,(x,z)=>[x*r*1.2,y,z*r*.837-.011])))
+  ring(motor,chrome,0,.059,[[.813,.345],[.847,.338]])
+  motor.add(red,0,1.161,-.266,.27,.045,.031)
+  motor.add(steel,0,-.283,.187,.092,.084,.314)
+  part('outboard',motor,[0,0,-2.947])
   part('wake',spray,[0,0,0])
   cockpit(b,'boat')
 }
@@ -290,62 +345,55 @@ function boltBody(b,x,y,z,scale=1){
   }
 }
 function hoverbike(b,part){
+  // Single axial turbine with two short pairs of winglets; the launch rails
+  // sit beneath the rear wing, clear of the pilot's boots.
   const spin=parts(),exhaust=parts()
-  shell(b,enamel,[[-1.381,.531,.051,.084],[-1.232,.446,.254,.248],[-.95,.394,.287,.241],
-    [-.347,.397,.201,.18],[.217,.359,.208,.184],[.631,.513,.31,.326],
-    [.996,.75,.307,.371],[1.282,.891,.128,.249],[1.391,.981,.019,.042]])
-  shell(b,carbon,[[-1.13,.583,.118,.126],[-.712,.599,.235,.161],[-.494,.563,.194,.082],
-    [.239,.526,.172,.091],[.399,.487,.111,.046]],14)
+  shell(b,carbon,[[-1.027,.494,.176,.118],[-.469,.36,.192,.131],[.026,.32,.215,.16],
+    [.528,.344,.251,.203],[1.137,.279,.181,.189],[1.397,.296,.022,.063]])
+  const stations=[[-1.293,.956,.047,.022],[-1.074,.966,.255,.043],[-.797,.919,.28,.08],
+    [-.467,.593,.257,.116],[-.207,.502,.224,.108],[.094,.501,.172,.089],[.41,.635,.277,.197],
+    [.674,.639,.306,.181],[.957,.564,.285,.174],[1.232,.418,.19,.102],[1.392,.337,.027,.047]]
+  shell(b,enamel,stations)
+  shell(b,carbon,[[-.769,.58,.216,.175],[-.251,.528,.217,.281],[.116,.548,.195,.292],[.621,.538,.258,.196]],12)
+  shell(b,rubber,[[-1.047,1.014,.072,.02],[-.819,.991,.196,.046],[-.613,.873,.248,.091],
+    [-.362,.791,.225,.073],[-.146,.788,.198,.064],[.231,.772,.178,.081],[.39,.679,.074,.06]],14)
+  tube(b,ink,0,.584,[[-1.385,.324],[-1.254,.347],[-.939,.341],[-.68,.227],[-.644,0]],24)
+  tube(b,chrome,0,.584,[[-1.399,.318],[-1.393,.341],[-1.311,.352],[-1.309,.331]],24)
+  tube(b,amber,0,.584,[[-1.404,.311],[-1.408,.247],[-1.406,.071]],24)
+  for(let j=0;j<17;j++){
+    const f=tau*j/17
+    spin.face(steel,[[.065*cos(f),.065*sin(f),-.005],[.309*cos(f+.23),.309*sin(f+.23),0],
+      [.308*cos(f+.423),.308*sin(f+.423),-.009],[.072*cos(f+.15),.072*sin(f+.15),-.015]])
+  }
+  tube(spin,chrome,0,0,[[.02,.096],[-.025,.082],[-.029,0]],14)
+  part('turbine',spin,[0,.584,-1.407])
+  tube(exhaust,amber,0,0,[[-.77,0],[-.219,.141],[0,.261]])
+  part('vectorPlume',exhaust,[0,.584,-1.43])
   for(const s of sides){
-    // Low side nacelles carry the paired lift fans below the foot rests.
-    const x=s*.466
-    for(const z of [-.728,.747]){
-      b.rail(steel,[0,.345,z],[x,.274,z],.102,.121)
-      ring(b,enamel,x,z,[[.094,.117],[.226,.166],[.383,.177],[.426,.158],[.426,.132],[.267,.125],[.094,.117]])
-      ring(b,cyan,x,z,[[.257,.174],[.292,.176]])
-      ring(b,ink,x,z,[[.419,.164],[.433,.158],[.433,.126]])
+    const pt=(x,y,z)=>[s*x,y,z]
+    for(const z of [-.662,.781]){
+      b.skin(enamel,[[.098,.35,.18],[.575,.143,.104],[.639,.12,.091]].map(([x,y,w])=>{
+        const at=z-.36*x
+        return [pt(x,y,at-w),pt(x,y+.046,at),pt(x,y+.027,at+w),pt(x,y-.028,at),pt(x,y,at-w)]
+      }))
+      b.rail(cyan,pt(.642,.123,z-.329),pt(.642,.142,z-.139),.031)
     }
-    b.rail(carbon,[x*.541,.281,-.677],[x,.259,.296],.076,.096)
-    b.add(chrome,s*.239,.309,.311,.223,.051,.191)
-    b.rail(steel,[s*.088,.57,-.789],[s*.447,.589,-.753],.053,.065)
-    boltBody(b,s*.461,.588,-.689,.769)
-    const point=(u,y,z)=>[s*u,y,z]
-    b.skin(enamel,[[point(.118,.526,.256),point(.292,.637,.373),point(.403,.358,.331)],
-      [point(.12,.931,.73),point(.341,.824,.747),point(.449,.432,.724)],
-      [point(.069,1.231,1.04),point(.284,1.04,1.124),point(.22,.734,1.128)],
-      [point(.044,1.213,1.22),point(.191,1.104,1.199),point(.101,.823,1.257)]])
-    chain(b,ice,[point(.187,1.139,1.229),point(.289,1.043,1.143),point(.347,.823,.775)],.027)
-    chain(b,steel,[point(.072,.736,.714),point(.137,1.013,.658),point(.297,1.173,.414)],.059)
-    b.rail(rubber,point(.22,1.169,.413),point(.401,1.169,.414),.061)
-    b.rail(chrome,point(.247,1.148,.446),point(.414,1.117,.517),.016)
-    b.rail(carbon,point(.218,.374,.476),point(.393,.267,.777),.106,.089)
-    b.rail(carbon,point(.21,.428,-.79),point(.427,.281,-.729),.117,.064)
-    b.skin(enamel,sweep(9,t=>{
-      const x=mix(.161,.515,t),y=mix(.585,.928,t),z=mix(-.632,-1.246,t)
-      const breadth=.094*(1-t)+.041
-      return [point(x-.032,y+.027,z),point(x,y+.094,z+.072),point(x+.035,y,z),
-        point(x,y-breadth,z-.103),point(x-.032,y+.027,z)]
-    }))
-    chain(b,ice,[point(.267,.718,-.761),point(.415,.852,-1.036),point(.51,.932,-1.214)],.018)
-    for(let j=0;j<4;j++)b.rail(carbon,point(.28,.726+j*.043,.522+j*.039),
-      point(.382,.542+j*.045,.508+j*.038),.032,.039)
-    b.rail(red,point(.493,.862,-1.199),point(.518,.928,-1.253),.045,.067)
-    tube(b,carbon,s*.116,.436,[[-1.382,.114],[-1.174,.147],[-.957,.103]])
-    tube(b,cyan,s*.116,.436,[[-1.387,.108],[-1.388,.083],[-1.272,.056]])
-    tube(exhaust,cyan,s*.116,0,[[-.656,0],[-.18,.064],[0,.085]])
+    chain(b,enamel,[pt(.161,.841,-1.164),pt(.244,.757,-.524),pt(.213,.659,-.246),pt(.193,.679,.189)],.056)
+    b.rail(chrome,pt(.144,.285,-.181),pt(.321,.304,-.837),.059)
+    b.rail(ink,pt(.29,.25,-.443),pt(.377,.25,-.689),.128)
+    boltBody(b,s*.378,.251,-.669,.614)
+    chain(b,cyan,[pt(.009,.341,1.411),pt(.189,.38,1.247),pt(.293,.516,.989)],.039)
+    chain(b,steel,[pt(.046,.692,.687),pt(.096,.829,.562),pt(.169,1.213,.411),pt(.295,1.225,.413)],.048)
+    b.rail(rubber,pt(.201,1.221,.413),pt(.414,1.221,.417),.064)
+    b.rail(chrome,pt(.212,1.191,.456),pt(.437,1.146,.518),.012)
+    b.rail(steel,pt(.203,.37,.321),pt(.344,.26,.068),.055)
+    b.add(chrome,s*.317,.278,.064,.129,.061,.229)
+    for(let j=0;j<5;j++)b.rail(ink,pt(.241,.38+j*.039,.633+j*.024),pt(.297,.389+j*.041,.819+j*.023),.022)
   }
-  shell(b,carbon,[[.478,.724,.112,.075],[.644,.842,.176,.231],[.827,.924,.198,.207],[1.111,1.026,.105,.147]],14)
-  b.add(ink,0,1.107,.693,.305,.182,.065,-.463)
-  b.add(cyan,0,1.113,.655,.243,.115,.016,-.463)
-  b.rail(chrome,[0,.846,.748],[0,1.279,1.152],.052)
-  for(const z of [-.631,.615])b.add(carbon,0,.088,z,.313,.176,.262)
-  for(let j=0;j<7;j++){
-    const a=tau*j/7
-    spin.rail(steel,[0,0,0],[.124*cos(a),.005,.124*sin(a)],.031,.018)
-  }
-  ring(spin,chrome,0,0,[[-.018,.04],[.026,.031],[.041,0]],10)
-  part('fans',spin,[0,0,0])
-  part('vectorPlume',exhaust,[0,.436,-1.39])
+  b.add(ink,0,.942,.516,.265,.159,.061,-.47)
+  b.add(cyan,0,.955,.483,.218,.09,.014,-.47)
+  for(const z of [-.457,.47])b.add(carbon,0,.109,z,.26,.218,.232)
+  b.rail(ink,[-.096,1.223,.429],[.117,1.282,.464],.029)
 }
 
 const toasted=new T.MeshLambertMaterial({color:0x272431})
@@ -353,69 +401,220 @@ const fire=new T.MeshBasicMaterial({color:0x62e7ff,transparent:true,opacity:.81,
   blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false})
 const foam=new T.MeshBasicMaterial({color:0xd5f6ff,transparent:true,opacity:.47,
   blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false})
-foam.forceSinglePass=fire.forceSinglePass=true
+const dust=new T.MeshBasicMaterial({color:0xdfc997,transparent:true,opacity:.24,depthWrite:false,side:T.DoubleSide})
+const haze=new T.MeshBasicMaterial({color:0xffedd3,transparent:true,opacity:.069,depthWrite:false})
+foam.forceSinglePass=fire.forceSinglePass=dust.forceSinglePass=true
 
 export function buildCraft(kind){
   const frame=parts(),glass=parts(),panes=craftPanes(kind),moving=[]
   function part(name,data,position){
     moving.push({name,geometry:data.finishMesh(),position})
   }
+  if(newCraft[kind])fleetCraft(kind,frame,part,panes)
   if(kind==='heli')helicopter(frame,panes,part)
   if(kind==='jet')jet(frame,panes,part)
   if(kind==='boat')boat(frame,panes,part)
   if(kind==='hoverbike')hoverbike(frame,part)
+  const s=craftStats[kind],x=-s.seatX,y=s.seatY,z=s.seatZ
+  if(kind==='hoverbike'||kind==='jetski'||kind==='maglev'){
+    for(const side of sides)frame.rail(steel,[side*.102,y+.422,z+.521],[side*.104,y+.693,z+.676],.039)
+  }else if(kind!=='jetpack'){
+    const width=kind==='skycar'?.607:.746
+    frame.add(carbon,x,y+.675,z+.796,width,.314,.124,.356)
+    for(const side of sides){
+      const u=x+side*width*.407
+      frame.add(steel,u,y+.71,z+.702,.087,.127,.026,.359)
+      for(let j=0;j<3;j++)frame.add(j===0?amber:cyan,u,y+.682+j*.033,z+.678+j*.012,.056,.016,.013,.359)
+    }
+    if(kind!=='boat'&&kind!=='sub'){
+      // Keep the console under the narrowing windscreen, even with
+      // asymmetric pilot positions in the side-by-side seats.
+      const span={stealth:.639,vtol:.594,skycar:1.311,catamaran:1.137,
+        heli:1.674,jet:.83,gunship:.821,bizjet:1.591,tandem:1.866}
+      frame.add(carbon,0,y+.554,z+.866,span[kind]??1.673,.214,.346,.091)
+    }
+  }
+  if(['heli','gunship','tandem','vtol'].includes(kind)){
+    const wash=parts()
+    for(let j=0;j<16;j++)wash.skin(ice,sweep(5,t=>{
+      const angle=(j+.63*t)*tau/7,r=.58+.47*abs(sin(j*7.31))+.19*t,a=cos(angle),b=sin(angle)
+      const w=.167*sin(t*PI)**2
+      return [[r*a,.021,r*b],[a*(r+w),.34*w+.171*sin(PI*t),b*(r+w)]]
+    }))
+    part('rotorWash',wash,[0,0,0])
+  }
   for(const pane of panes)glass.panel(white,pane)
   return {closedFrame:frame.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,panes,moving}
 }
 
+// Scuff the struck side only. A shared clean buffer remains on every
+// untouched vehicle, including two clients viewing the same type.
+function hullWear(body,base,spec){
+  let key=0,local
+  const {w,d}=spec
+  const dispose=()=>{
+    if(local){body.geometry=base;local.dispose();local=null}
+  }
+  const update=damage=>{
+    const a=damage?.front||0,b=damage?.rear||0,c=damage?.left||0,e=damage?.right||0
+    const next=Math.round(a*32)+Math.round(b*32)*64+Math.round(c*32)*4096+Math.round(e*32)*262144
+    if(next===key)return
+    key=next
+    if(!next)return dispose()
+    if(!local)body.geometry=local=base.clone()
+    const src=base.attributes,dst=local.attributes
+    const p=src.position.array,q=dst.position.array,colors=dst.color.array,slots=dst.uv.array
+    for(let i=0,j=0;i<p.length;i+=3,j+=2){
+      const x=p[i],y=p[i+1],z=p[i+2]
+      const length=T.MathUtils.smoothstep(abs(z)/d,.24,.46)*(z<0?b:a)
+      const cross=T.MathUtils.smoothstep(abs(x)/w,.26,.46)*(x<0?c:e)
+      const amount=max(cross,length),crease=sin(23*x+19*y+9*z)
+      q[i]=x-Math.sign(x)*cross*min(.078,w*.041)
+      q[i+1]=y+amount*.029*crease
+      q[i+2]=z-Math.sign(z)*length*min(.128,d*.053)
+      const original=src.uv.array[j]
+      const lamp=amount>.47&&original>=128
+      const chip=amount>.14&&original>25&&original<51&&abs(sin(3.2*x+26*y+2.8*z))<.34
+      slots[j]=lamp?64:chip?12:original
+      const level=1-amount*(.59+.21*crease)
+      for(let k=i;k<i+3;k++)colors[k]=lamp?9:chip?crease>0?129:28:src.color.array[k]*level
+    }
+    dst.position.needsUpdate=dst.color.needsUpdate=dst.uv.needsUpdate=true
+  }
+  return {update,dispose}
+}
+
+function clampHarness(amount,worn,dt){
+  return min(1,max(0,amount+(worn?2.32:-1.86)*dt))
+}
+
 export function makeCraft(kind,variant,model){
-  const group=new T.Group(),palette=liveries[kind],paint=finish(palette[Math.abs(variant|0)%palette.length])
+  const group=new T.Group(),paint=finish(liveries[kind]??craftStats[kind].tint)
   const body=new T.Mesh(model.closedFrame,paint)
   body.name='coachwork'
   group.add(body)
   const animated=model.moving.map(({name,geometry,position})=>{
-    const mat=name==='wake'?foam:name.endsWith('Plume')?fire:paint
-    const m=name==='fans'?new T.InstancedMesh(geometry,mat,4):new T.Mesh(geometry,mat)
+    const mat=name==='wake'||name==='bubbles'?foam:name==='hotAir'?haze:name.endsWith('Plume')?fire:paint
+    const m=new T.Mesh(geometry,mat)
     m.name=name
     m.position.fromArray(position)
+    m.userData.base=position
     group.add(m)
     return m
   })
-  const fan=new T.Matrix4()
-  let rotor=0,gear=0
+
+  const wear=hullWear(body,model.closedFrame,craftStats[kind])
+  let rotor=0,gear=0,rolling=0,panel,harness=0
   group.rotation.order='YXZ'
-  group.userData.update=(v,time,dt)=>{
+  group.userData.update=(v,time,dt,distance,seat)=>{
     const {pitch,lean}=vehiclePose(v.kind?v:{...v,kind})
     group.rotation.x=pitch
     group.rotation.z=lean
     const alive=v.hp!==0,rpm=alive?min(1,max(0,v.rpm??(v.seats?.[0]?1:0))):0
     const speed=abs(v.speed||0)
     body.material=alive?paint:toasted
+    wear.update(v.damage)
+    if(alive&&seat===0&&typeof document!=='undefined'){
+      panel??=makePanel(group,kind,craftStats[kind])
+      panel.refresh(v,time)
+    }else if(panel)panel.node.visible=false
+    if(kind==='jetpack')harness=clampHarness(harness,!!v.seats?.[0],dt)
     rotor=(rotor+rpm*dt*27)%tau
+    rolling=(rolling+(v.speed||0)*dt/(kind==='maglev'?.431:.354))%tau
+    const deploy=v.deploy||0,tilt=deploy*half,flicker=.91+.09*sin(time*37)
     for(const m of animated){
       switch(m.name){
+        case 'roadWheel':
+          m.rotation.order='YXZ'
+          m.rotation.x=rolling
+          m.rotation.y=m.position.z>0?(v.steer||0)*.37*(1-deploy):0
+          break
+        case 'magRing':m.rotation.x=rolling;break
+        case 'stand':m.visible=!rpm&&!v.seats?.[0];break
+        case 'aftRotor':m.rotation.y=-rotor;break
+        case 'radar':m.rotation.y=alive?time*2.4:0;break
+        case 'foldWing':
+          m.rotation.y=Math.sign(m.position.x)*1.57*(1-deploy)
+          m.scale.y=m.scale.z=.118+.882*deploy
+          break
+        case 'verticalPlume':
+          m.visible=alive&&rpm>.04&&deploy>.04
+          m.scale.y=rpm*deploy*flicker
+          break
+        case 'harness':
+          m.rotation.y=Math.sign(m.position.x)*.85*(1-harness*harness*(3-2*harness))
+          break
+        case 'packPlume':
+          m.visible=alive&&rpm>.04
+          m.scale.y=rpm*flicker
+          break
+        case 'duct':
+        case 'liftFan':
+        case 'liftPlume':
+          m.position.y=m.userData.base[1]+.32*sin(tilt)**2
+          m.rotation.x=tilt
+          if(m.name==='liftFan')m.rotation.y=Math.sign(m.position.x)*rotor*2
+          if(m.name==='liftPlume'){
+            m.visible=alive&&rpm>.04
+            m.scale.y=rpm*flicker
+          }
+          break
+        case 'turret':m.rotation.y=v.turret??(v.steer||0)*.36;break
+        case 'tailRamp':m.rotation.x=-deploy*2.01;break
+        case 'payload':m.visible=!!v.load;break
+        case 'cabinDoor':m.rotation.z=-deploy*2.52;break
+        case 'rudder':m.rotation.y=(v.steer||0)*.59;break
+        case 'bubbles':
+          m.visible=alive&&rpm>.02&&v.y<water[0].y-2.58
+          m.position.y=1.882+time%.367
+          m.position.x=.077*sin(time*2.7)
+          m.rotation.y=.45*sin(time*1.33)
+          m.rotation.x=-.05-speed*.057
+          m.scale.y=min(1,max(0,(water[0].y-v.y-2.32)/2.25))
+          break
         case 'mainRotor':m.rotation.y=rotor;break
         case 'tailRotor':m.rotation.x=-rotor*3;break
         case 'landingGear':
           gear=v.gear==null?T.MathUtils.damp(gear,(v.y||0)>2.5?1:0,6,dt):1-v.gear
-          m.position.y=gear*.475
+          m.position.y=v.gearBent&&v.grounded?.046:gear*.475
+          m.rotation.z=v.gearBent?.062:0
+          m.rotation.x=v.gearBent?.022:0
+          m.scale.y=v.gearBent?.79:1
           m.visible=gear<.98
           break
-        case 'fans':
-          if(!rpm&&m.instanceMatrix.version)break
-          for(let i=0;i<4;i++){
-            const direction=i===1||i===2?-1:1
-            fan.makeRotationY(rotor*direction*2)
-            fan.setPosition(i%2?.466:-.466,.382,i<2?-.728:.747)
-            m.setMatrixAt(i,fan)
-          }
-          m.instanceMatrix.needsUpdate=true
+        case 'turbine':m.rotation.z=rotor*2;break
+        case 'hotAir':
+          m.visible=alive&&rpm>.41&&speed>8
+          m.scale.set(1,1+.058*sin(34*time),rpm*(1+.13*sin(25*time)))
+          m.rotation.x=.034*sin(time*29)
           break
+        case 'vectorPlume':
+          m.visible=alive&&speed>5&&rpm>.4
+          m.scale.z=rpm*flicker
+          break
+        case 'outboard':m.rotation.y=(v.steer||0)*.53;break
+        case 'elevon':m.rotation.x=(v.pitch||0)*.47+Math.sign(m.position.x)*(v.bank||0)*.65;break
+        case 'rotorWash':{
+          m.visible=false
+          if(!alive||rpm<.21||!Number.isFinite(v.x+v.y+v.z))break
+          const river=water[0],wet=abs(v.x-river.x)<river.w/2&&abs(v.z-river.z)<river.d/2
+          const floor=wet?river.y:ground(v.x,v.z,v.y)
+          const h=v.y-floor
+          if(h>7)break
+          const r=(kind==='tandem'?4.79:2.8)*(.65+rpm*.29+.104*sin(6*time)+.057*h)
+          m.visible=true
+          m.material=wet?foam:dust
+          m.rotation.set(-pitch,time*1.53,-lean,'ZXY')
+          m.position.y=.036-h
+          m.scale.set(r,rpm*1.37*(1-h/7),r)
+          break
+        }
         case 'wake':
           m.visible=alive&&speed>.6
+          m.scale.y=min(1.27,speed*.105)*(.87+.13*sin(time*19))
           m.scale.z=min(1.34,.33+speed*.057)
-          m.position.z=2.2*m.scale.z-2.2
-          m.position.y=.022*sin(time*14)
+          m.position.z=kind==='boat'?2.2*m.scale.z-2.2:m.userData.base[2]
+          m.position.y=.022*sin(time*14)+(kind==='boat'?0:-.52-(v.y??-.52))
           m.rotation.set(-pitch,0,-lean)
           break
         default:
@@ -424,7 +623,7 @@ export function makeCraft(kind,variant,model){
       }
     }
   }
-  group.userData.dispose=()=>{for(const m of animated)if(m.isInstancedMesh)m.dispose()}
+  group.userData.dispose=()=>{wear.dispose();panel?.dispose();for(const m of animated)if(m.isInstancedMesh)m.dispose()}
   group.userData.update({kind,hp:craftStats[kind].hp},0,0)
   return group
 }

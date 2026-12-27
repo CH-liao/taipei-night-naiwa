@@ -58,7 +58,9 @@ function inside(p,b,r) {
 function free(x,y,z,r) {
   if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r)return false
   for(const b of nearbyWalls(x,z,r)){
-    if(y+1.88<=b.base||y>=b.base+b.h-.01)continue
+    // Reserve hangar doors and interiors for aircraft even where a person
+    // could walk under the lintel. Opening a door must not add a cache.
+    if(y>=b.base+b.h-.01||(b.style!=='hangar'&&y+1.88<=b.base))continue
     if(abs(x-b.x)<b.w/2+r&&abs(z-b.z)<b.d/2+r)return false
   }
   for(const p of nearbyPoles(x,z,r)){

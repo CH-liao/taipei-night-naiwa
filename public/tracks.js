@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {vehicleStats} from './rules.js'
+import {roadSpecs as vehicleStats} from './rules.js'
 import {ground} from './map.js'
 
 const {abs,sin,cos,hypot,min,atan2}=Math

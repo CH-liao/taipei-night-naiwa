@@ -1,5 +1,8 @@
+import {validKit,quote} from './public/sport-package.js'
+import {acceptsFleetStop} from './public/fleet-contracts.js'
+import {roadSpecs,carPrices,marine} from './public/rules.js'
 import {bounds,airBounds} from './public/map.js'
-import {contracts,bonusJob,modPrices,nearbyBays,gap} from './public/contracts.js'
+import {allContracts as contracts,bonusJob,modPrices,nearbyBays,gap} from './public/contracts.js'
 
 export function command(room,id,op,value,now=Date.now()){
   const w=room.world,p=w.players.get(id)
@@ -48,9 +51,21 @@ export function command(room,id,op,value,now=Date.now()){
       bonus:other?.bonus??(bonusJob(w.time)===value)}
     return say('已接單 · '+spec.name+'　'+spec.steps[0].name)
   }
+  if(op==='kit'){
+    const {kind,prior,kit}=value??{}
+    if(typeof kind!=='string'||!Object.hasOwn(carPrices,kind)||!p.garage.includes(kind)||p.vehicle||
+      !validKit(kit,kind)||prior!==(p.kits?.[kind]??0)||prior===kit)return
+    if(w.vehicles.some(v=>v.owner===id&&(v.seats.some(Boolean)||Math.abs(v.speed)>=1)))return say('請先停妥並等乘客下車')
+    const cost=quote(prior,kit)
+    if(p.money<cost)return say('餘額不足')
+    p.money-=cost
+    p.kits={...p.kits,[kind]:kit}
+    w.applyMods(p,kind)
+    return say('套件已更新　−＄'+cost)
+  }
   if(op==='style'){
     const {kind,style}=value??{}
-    if(!p.hp||p.vehicle||!p.garage.includes(kind)||typeof kind!=='string'||!Number.isInteger(style)||style<0||style>=48)return
+    if(!p.hp||p.vehicle||!p.garage.includes(kind)||typeof kind!=='string'||!Number.isInteger(style)||style<0||!roadSpecs[kind]||style>=(Object.hasOwn(carPrices,kind)?48:roadSpecs[kind].color?6:0))return
     if(style===(p.styles?.[kind]??0))return
     if(p.money<75)return say('餘額不足')
     if(w.vehicles.some(v=>v.owner===id&&v.seats.some(Boolean)))return say('請等乘客下車')
@@ -61,7 +76,7 @@ export function command(room,id,op,value,now=Date.now()){
   }
   if(op==='summon'||op==='tune'){
     const kind=op==='tune'?value?.kind:value
-    if(!p.garage.includes(kind)||p.vehicle)return say('需先購車並下車')
+    if(!p.garage.includes(kind)||p.vehicle||!Object.hasOwn(roadSpecs,kind))return say('需先購車並下車')
     if(op==='summon'){
       if(w.time<p._.nextCall)return say('叫車冷卻中')
       const car=w.callCar(p,kind,nearbyBays(p))
@@ -86,13 +101,14 @@ export function command(room,id,op,value,now=Date.now()){
 }
 
 function reached(w,p,goal){
+  if(goal.fleet)return acceptsFleetStop(w,p,goal)
   const v=p.vehicle&&w.craft.find(a=>a.id===p.vehicle)
   const radius={walk:2.2,drive:9,boat:13,air:78}[goal.mode]
   if(gap(p,goal)>radius)return false
   switch(goal.mode){
     case 'drive':return p.vehicle&&!v&&!p.seat
-    case 'boat':return v?.kind==='boat'&&!p.seat
-    case 'air':return v&&v.kind!=='boat'&&!p.seat&&v.y>=12
+    case 'boat':return v&&marine(v.kind)&&!p.seat
+    case 'air':return v&&!marine(v.kind)&&!p.seat&&v.y>=12
     case 'walk':return !p.vehicle&&!p.airborne&&p.y<1.2
   }
 }

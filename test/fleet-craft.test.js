@@ -1,0 +1,680 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {World} from '../sim.js'
+import {person} from '../public/people.js'
+import {command} from '../missions.js'
+import {diveLighting} from '../public/fleet-craft-depths.js'
+import {stepDeck,deckPose,smoothDeck} from '../public/fleet-craft-deck.js'
+import {followCamera} from '../public/camera.js'
+import {newCraft} from '../public/fleet-craft-data.js'
+import {compassHeading} from '../public/fleet-craft-instruments.js'
+import {craftSpecs,craftPanes,seatPose,traceGlass,traceCar,nearestCar,repairCost} from '../public/rules.js'
+import {parkedCraft,navigate,acquire,touchdown,dentCraft} from '../public/flight.js'
+import {makeCar,warmCar} from '../public/cars.js'
+import {delta,unpack,wireNumber} from '../public/sync.js'
+import {water,airBounds} from '../public/map.js'
+import {blockedByWall} from '../public/driving.js'
+
+const river=water[0]
+function fresh(kind,options={}){
+  const marine=craftSpecs[kind].marine
+  const site=marine?{x:river.x,y:river.y,z:-700,yaw:0}:{x:300,z:-940,y:0,yaw:Math.PI/2}
+  return parkedCraft({kind,...site,...options},5)
+}
+function pilot(v,input,ticks,others=[],dt=1/30,onImpact=()=>assert.fail('unexpected impact '+v.kind)){
+  for(let i=0;i<ticks;i++)navigate(v,input,dt,others,onImpact,()=>true)
+}
+const power={z:1,jump:true,sprint:true}
+const movement=['x','y','z','yaw','pitch','bank','speed','vy','lateral','rpm','gear','deploy','energy']
+
+for(const [kind,spec] of Object.entries(newCraft)){
+  test(kind+' geometry, seats, pane damage and articulated parts',()=>{
+    assert.equal(craftSpecs[kind],spec)
+    const m=makeCar(kind),v=fresh(kind,{x:0,y:0,z:0,yaw:0})
+    const art=warmCar(kind),body=m.getObjectByName('coachwork')
+    assert.equal(body.geometry,art.closedFrame)
+    assert.ok(body.geometry.index.count>950,kind+' missing hull details')
+    const bbox=new T.Box3().setFromObject(body,true)
+    assert.ok(bbox.max.x<=spec.w/2+.09 && bbox.min.x>=-spec.w/2-.09,kind+' width mismatch '+JSON.stringify(bbox))
+    assert.ok(bbox.max.y<=spec.height+.09,kind+' height mismatch '+JSON.stringify(bbox))
+    assert.ok(bbox.min.z>=-spec.d/2-.09&&bbox.max.z<=spec.d/2+.09,kind+' length mismatch '+JSON.stringify(bbox))
+    for(const node of m.children)if(node.geometry){
+      const g=node.geometry
+      for(const attr of Object.values(g.attributes))assert.ok(attr.array.every(Number.isFinite),node.name)
+      assert.ok(g.index.array.every(ix=>ix<g.attributes.position.count))
+    }
+    assert.equal(v.seats.length,spec.seatOffsets.length)
+    for(const [i,[x,y,z]] of spec.seatOffsets.entries()){
+      const p=seatPose(v,i)
+      assert.ok(Math.hypot(p.x-x,p.y-y,p.z-z)<1e-5)
+    }
+    assert.ok(new Set(spec.seatOffsets.map(String)).size===spec.seats)
+    const glass=m.getObjectByName('glass')
+    for(const [index,g] of craftPanes(kind).entries()){
+      const at=3*Math.floor(.39*g.indices.length/3)
+      const triangle=new T.Triangle(...g.indices.slice(at,at+3).map(id=>new T.Vector3(...g.points[id])))
+      const p=triangle.getMidpoint(new T.Vector3()),n=triangle.getNormal(new T.Vector3())
+      const a=p.clone().addScaledVector(n,-.18),b=p.clone().addScaledVector(n,.18)
+      assert.ok(traceGlass(a,b,[],[v]).some(h=>h.pane===index),kind+' missing glass contact '+index)
+      const broken={...v,broken:1<<index}
+      assert.ok(!traceGlass(a,b,[],[broken]).some(h=>h.pane===index))
+      m.userData.update(broken,.25,.016,1)
+      assert.equal(glass.geometry.drawRange.count,art.closedGlass.index.count-g.indices.length)
+    }
+    assert.ok([.25,.5,.7].some(k=>Number.isFinite(traceCar({x:0,y:k*spec.height,z:12},{x:0,y:0,z:-1},v))))
+    for(const t of [0,.25,.5,.75,1]){
+      m.userData.update({...v,deploy:t,gear:1-t,rpm:t,speed:t*spec.speed},t,.25,3)
+      m.updateMatrixWorld(true)
+      m.traverse(n=>assert.ok(n.matrixWorld.elements.every(Number.isFinite),n.name))
+    }
+    m.userData.dispose()
+  })
+  test(kind+' powered travel, deterministic integrated steps and replay',()=>{
+    const v=fresh(kind)
+    if(kind==='skycar')v.mode=1
+    pilot(v,power,150)
+    assert.ok(v.speed>2,kind+' no thrust')
+    if(!spec.marine&&kind!=='maglev')assert.ok(v.y>2)
+    if(kind==='maglev')assert.ok(v.y>.1&&v.y<1)
+    const visible={...v}
+    delete visible._
+    const split=structuredClone(v),copy=JSON.parse(JSON.stringify(visible,wireNumber))
+    const input={...power,x:-.64}
+    pilot(v,input,1)
+    pilot(copy,input,1,[visible])
+    pilot(split,input,4,[],1/120)
+    for(const key of movement){
+      assert.ok(Math.abs(v[key]-split[key])<1e-7,kind+' substep discrepancy '+key)
+      assert.ok(Math.abs(v[key]-copy[key])<.005,kind+' replay discrepancy '+key)
+    }
+    assert.ok(v.spin>0)
+    if(!spec.marine)assert.ok(Number.isFinite(touchdown(v,7).damage))
+  })
+}
+
+
+test('runway lift, high pitch loss of airspeed, stall recovery and wheel contact',()=>{
+  for(const kind of ['stealth','bizjet']){
+    const v=fresh(kind)
+    pilot(v,{jump:true},25)
+    assert.equal(v.y,0)
+    pilot(v,power,132)
+    assert.ok(!v.grounded&&v.gear<.1&&v.vy>0)
+    const disoriented={...v,y:100,speed:11,vy:15}
+    pilot(disoriented,power,1)
+    assert.ok(disoriented.stall)
+    pilot(disoriented,power,120)
+    assert.equal(disoriented.stall,false)
+    const level={...v,bank:0,pitch:0,lateral:0}
+    assert.ok(touchdown({...level,gear:0},3).damage>touchdown({...level,gear:1},3).damage)
+  }
+})
+
+test('tandem hoist slows and lengthens braking under cargo weight',()=>{
+  const empty=fresh('tandem'),loaded=fresh('tandem')
+  loaded.load=1
+  pilot(empty,power,85)
+  pilot(loaded,power,85)
+  assert.ok(loaded.y<empty.y && loaded.speed<empty.speed)
+  loaded.speed=empty.speed
+  pilot(empty,{},30)
+  pilot(loaded,{},30)
+  assert.ok(loaded.speed>empty.speed)
+})
+
+test('VTOL fans rotate progressively and road wings are interlocked by obstacles',()=>{
+  const v=fresh('vtol')
+  pilot(v,{jump:true},40)
+  assert.ok(v.y>4)
+  v.mode=1
+  pilot(v,power,20)
+  assert.ok(v.deploy>.1&&v.deploy<.5)
+  pilot(v,power,60)
+  assert.equal(v.deploy,1)
+  const car=fresh('skycar')
+  const neighbour=fresh('maglev',{z:-937.4})
+  neighbour.id='other'
+  car.mode=1
+  pilot(car,{jump:true},90,[neighbour])
+  assert.ok(car.grounded&&car.deploy===0)
+  car.mode=1
+  pilot(car,{jump:true},90)
+  assert.ok(car.y>5&&car.deploy===1)
+  car.mode=0
+  pilot(car,{},10)
+  assert.equal(car.deploy,1)
+  for(let i=0;i<250&&!car.grounded;i++)
+    pilot(car,{crouch:car.vy> -1.9},1,[],1/30,(_n,_u,hit)=>assert.equal(hit.damage,0))
+  assert.ok(car.grounded)
+  pilot(car,{},18)
+  assert.ok(car.deploy>0&&car.deploy<1)
+  pilot(car,{},50)
+  assert.equal(car.deploy,0)
+})
+
+test('jetpack spends pack energy then limits emergency descent and recharges',()=>{
+  const v=fresh('jetpack')
+  pilot(v,{jump:true},40)
+  v.energy=.001
+  pilot(v,{jump:true},40)
+  assert.equal(v.energy,0)
+  assert.ok(v.vy<0&&v.vy>-3)
+  pilot(v,{},280,[],1/30,(_n,_u,hit)=>assert.equal(hit.damage,0))
+  assert.ok(v.grounded&&v.energy>.5)
+})
+
+test('submarine descent stops at bed, releases to neutral trim, surfaces on pilot loss',()=>{
+  const v=fresh('sub')
+  pilot(v,{crouch:true},210,[],1/30,n=>assert.ok(n>0))
+  assert.ok(v.y<river.y-1&&v.y>river.y-river.depth)
+  pilot(v,{jump:true},22)
+  pilot(v,{},30)
+  const y=v.y
+  pilot(v,{},50)
+  assert.equal(v.y,y)
+  pilot(v,null,290)
+  assert.equal(v.y,river.y)
+  assert.ok(v.grounded)
+})
+
+test('stealth target breaks acquisition earlier than a conventional jet',()=>{
+  const near=fresh('stealth',{y:60,x:0,z:30})
+  const far={...near,z:80}
+  const pilot={x:0,y:60,z:0,yaw:0,kind:'hoverbike'}
+  const aim={aim:true,yaw:0,pitch:0}
+  assert.equal(acquire(pilot,pilot,aim,[],[far]),undefined)
+  assert.equal(acquire(pilot,pilot,aim,[],[near]),near)
+  const jet={...far,kind:'jet'}
+  assert.equal(acquire(pilot,pilot,aim,[],[jet]),jet)
+})
+
+
+test('deck passengers move in local coordinates on a rolling yacht and keep their reserved seats over packed snapshots',()=>{
+  const v=fresh('yacht'),peers=[{},{}]
+  v.seats=['captain','navigator','first','second',null,null,null,null]
+  const inputs={navigator:{z:-1},first:{z:1},second:{z:-1}}
+  const synchronize=()=>{
+    const body={...v}
+    delete body._
+    const wire=JSON.stringify(delta({craft:[body]},peers[0],1,true),wireNumber)
+    for(const peer of peers)unpack({...JSON.parse(wire),steps:1},peer)
+    const [a,b]=peers.map(p=>p.craft.get(v.id))
+    assert.deepEqual(a.deck,b.deck)
+    assert.deepEqual(a.seats,v.seats)
+    for(const i of [0,1,2,3]){
+      const local=seatPose(v,i),remote=seatPose(a,i)
+      assert.ok(Math.hypot(local.x-remote.x,local.y-remote.y,local.z-remote.z)<.004)
+    }
+  }
+  synchronize()
+  for(let j=0;j<32;j++){
+    pilot(v,{z:1,x:.4},1)
+    const last=v.deck
+    v.deck=stepDeck(v,id=>inputs[id],1/30)
+    if(last){
+      assert.ok(Math.abs(smoothDeck(last,v.deck,.5)[2][2]-(last[2][2]+v.deck[2][2])*.5)<1e-6)
+      assert.ok(last[2]!==v.deck[2])
+    }
+    synchronize()
+  }
+  assert.equal(deckPose(v,0),null)
+  assert.ok(deckPose(v,1)[1]>3&&deckPose(v,1)[2]<0)
+  assert.ok(deckPose(v,2)[2]>2.4&&deckPose(v,3)[2]<-1.7)
+  inputs.first={crouch:true}
+  v.deck=stepDeck(v,id=>inputs[id],1/30)
+  assert.equal(deckPose(v,2)[5],0)
+  v.seats[2]='new'
+  assert.equal(deckPose(v,2),null)
+  v.deck=stepDeck(v,()=>({}),1/30)
+  synchronize()
+  v.seats.fill(null)
+  v.deck=stepDeck(v,()=>({}),1/30)
+  assert.equal(v.deck,null)
+  synchronize()
+})
+
+test('submerged camera, underwater seabed material, headlamp and resurfacing work without loading the river before a dive',()=>{
+  const scene=new T.Scene(),sky=new T.Object3D(),cam=new T.PerspectiveCamera(60,16/9,.03,400)
+  scene.background=new T.Color(0xcccccc)
+  scene.fog=new T.FogExp2(0xcccccc,.01)
+  const light=diveLighting(scene,sky,{material:{uniforms:{clock:{value:1}}}},new T.Texture())
+  const v=fresh('sub'),craft=new Map([[v.id,v]])
+  const me={id:'a',kind:'sub',vehicle:v.id,seat:0,hp:100}
+  const chase=followCamera(cam)
+  cam.position.copy(v)
+  light(cam,{craft})
+  assert.equal(scene.children.length,0)
+  pilot(v,{crouch:true},57)
+  pilot(v,{},23)
+  for(const firstPerson of [false,true]){
+    for(let j=0;j<35;j++)chase(seatPose(v,0),me,{settings:{firstPerson},pitch:-.17,yaw:0},new Map(),1/60,craft)
+    assert.ok(cam.position.y<river.y-.03)
+    light(cam,{craft})
+    assert.equal(scene.children.length,1)
+    assert.equal(sky.visible,false)
+    const bed=scene.children[0]
+    assert.ok(bed.visible)
+    assert.ok(bed.geometry.attributes.position.array.every(Number.isFinite))
+    assert.ok(bed.userData.lamp.distanceTo(v)<3)
+    assert.ok(scene.fog.density>.029)
+  }
+  v.expired=true
+  pilot(v,{crouch:true,brake:true},200)
+  assert.equal(v.y,river.y)
+  cam.position.y=3
+  light(cam,{craft})
+  assert.equal(sky.visible,true)
+  assert.equal(scene.children[0].visible,false)
+})
+
+test('combined jump/brake binding does not arrest takeoff or prevent rotor strafing',()=>{
+  for(const kind of ['heli','jet','hoverbike','gunship','tandem','vtol','jetpack','skycar','bizjet','stealth']){
+    const v=fresh(kind)
+    if(kind==='skycar')v.mode=1
+    pilot(v,{...power,brake:true},135)
+    assert.ok(v.speed>15&&v.y>3,kind)
+    if(['heli','hoverbike','gunship','tandem','jetpack'].includes(kind)){
+      const yaw=v.yaw
+      pilot(v,{jump:true,brake:true,crouch:true,x:1},24)
+      assert.equal(v.yaw,yaw)
+      assert.ok(v.lateral< -1)
+    }
+  }
+})
+
+
+test('airport hangars admit aircraft at door height and block lintels, roofs, side panels and back walls',()=>{
+  for(let i=0;i<4;i++){
+    const x=717+i*57
+    const at=(dx,y,z)=>blockedByWall(fresh('bizjet',{x:x+dx,y,z,yaw:0}),craftSpecs.bizjet,null,airBounds)
+    assert.equal(at(0,0,-737),null,'centre of hangar door')
+    assert.equal(at(0,0,-713),null,'parking space')
+    assert.equal(at(0,14.1,-713),null,'flight above roof')
+    assert.ok(at(0,10,-737),'lintel')
+    assert.ok(at(0,12,-713),'roof')
+    assert.ok(at(0,0,-689),'back wall')
+    for(const d of [-1,1]){
+      assert.ok(at(d*15,0,-737),'door jamb')
+      assert.ok(at(d*21,0,-713),'side wall')
+    }
+    const v=fresh('bizjet',{x,y:0,z:-748,yaw:0})
+    v.speed=49
+    let hit=false
+    pilot(v,{z:1},48,[],1/30,()=>hit=true)
+    assert.ok(hit&&v.z< -689-craftSpecs.bizjet.d/2,'high-speed impact stops before the back wall')
+  }
+})
+
+test('mounting the pack closes both harness halves around the standing pilot and opens them again on exit',()=>{
+  const model=makeCar('jetpack'),v=fresh('jetpack')
+  const straps=model.children.filter(m=>m.name==='harness')
+  assert.equal(straps.length,2)
+  const opening=()=>Math.abs(straps[0].rotation.y-straps[1].rotation.y)
+  const open=opening()
+  v.seats[0]='pilot'
+  model.userData.update(v,.18,.18,0)
+  assert.ok(opening()>0&&opening()<open)
+  model.userData.update(v,.5,.32,0)
+  assert.equal(opening(),0)
+  v.seats[0]=null
+  model.userData.update(v,1.1,.6,0)
+  assert.equal(opening(),open)
+  model.userData.dispose()
+})
+
+test('shallow banks stop five kinds of watercraft and each can reverse back to deep water',()=>{
+  for(const kind of ['boat','jetski','yacht','catamaran','sub']){
+    const edge=river.x+river.w/2-craftSpecs[kind].d/2
+    const v=fresh(kind,{x:edge-5,yaw:Math.PI/2})
+    pilot(v,{z:.33},270)
+    assert.ok(v.aground&&v.x<=edge&&v.speed===0,kind)
+    const start=v.x
+    pilot(v,{z:-1},45)
+    assert.ok(!v.aground&&v.x<start-.5,kind)
+  }
+})
+
+for(const kind of Object.keys(newCraft)){
+  test(kind+' · eight same-tick craft orders, walkable delivery markers and F seat assignment',()=>{
+    const w=new World()
+    const pilots=Array.from({length:8},(_,i)=>w.add('pilot'+i,'試車'+i))
+    for(const p of pilots){
+      p.garage=[kind]
+      command({world:w},p.id,'callCraft',kind)
+    }
+    const fleet=w.craft.filter(v=>v.summoned)
+    assert.equal(fleet.length,8,'eight deliveries required')
+    for(const p of pilots){
+      const v=fleet.find(a=>a.owner===p.id)
+      assert.equal(v.kind,kind)
+      const event=w.events.findLast(e=>e.type==='craftDelivery'&&e.id===p.id)
+      assert.equal(event.vehicle,v.id)
+      // Feed the actual navigation marker to both the prompt and F action.
+      const {x,y,z,name}=event
+      Object.assign(p,{x,y,z,yaw:Math.atan2(v.x-x,v.z-z)})
+      assert.ok(w.free(p,{...p}),name+' unsafe approach')
+      assert.equal(nearestCar(p,w.vehicles,w.craft,w.players),v,name)
+      w.act(p.id,'enter')
+      assert.equal(p.vehicle,v.id,name)
+      assert.equal(v.seats[0],p.id,name)
+    }
+    w.step(1/30)
+    for(const p of pilots){
+      const v=fleet.find(a=>a.owner===p.id)
+      assert.equal(p.vehicle,v.id)
+      assert.equal(v.seats[0],p.id)
+    }
+  })
+}
+
+test('fixed-wing heavy landing buckles the struts and repair restores full travel and takeoff',()=>{
+  for(const kind of ['jet','stealth','bizjet']){
+    const w=new World(),p=w.add('tester','試飛員'),v=fresh(kind,{y:.06})
+    v.id='c651'
+    w.craft.push(v)
+    w.board(p,v,0)
+    Object.assign(v,{grounded:false,speed:29,vy:-10})
+    const command=(input,n)=>{
+      for(let j=0;j<n;j++){w.input(p.id,input);w.step(1/30)}
+    }
+    command({crouch:true},1)
+    const landing=w.events.find(e=>e.id===v.id&&e.type==='crash')
+    assert.equal(landing.part,'gear')
+    assert.equal(landing.landing,'heavy')
+    assert.ok(v.hp&&v.hp<craftSpecs[kind].hp&&v.gearBent)
+    command(power,99)
+    assert.ok(v.grounded&&v.gear<.33&&v.speed>0&&v.speed<13)
+    command({brake:true},66)
+    const cost=repairCost(v)
+    assert.ok(cost>0)
+    p.money=cost
+    w.act(p.id,'repair')
+    assert.equal(p.money,0)
+    assert.equal(v.hp,craftSpecs[kind].hp)
+    assert.equal(v.gearBent,0)
+    command({},50)
+    assert.equal(v.gear,1)
+    command(power,132)
+    assert.ok(v.y>1&&!v.grounded)
+  }
+})
+
+test('low airspeed in VTOL cruise loses lift until a speed recovery or fan transition',()=>{
+  const v=fresh('vtol',{y:40})
+  Object.assign(v,{grounded:false,deploy:1,mode:1,speed:9})
+  pilot(v,{},20)
+  assert.ok(v.stall&&v.vy<0)
+  const recovery=structuredClone(v)
+  pilot(recovery,power,90)
+  assert.ok(!recovery.stall&&recovery.vy>0)
+  v.mode=0
+  pilot(v,{jump:true},92)
+  assert.ok(!v.stall&&v.deploy===0&&v.vy>0)
+})
+
+test('new pilot and passenger seats leave headroom under the actual canopy, roof or glass',()=>{
+  const pilot=person({id:'pilot'})
+  let seats=0
+  for(const [kind,s] of Object.entries(newCraft)){
+    const model=makeCar(kind)
+    model.updateMatrixWorld(true)
+    for(const [seat,[x,y,z]] of s.seatOffsets.entries()){
+      pilot.userData.update({id:'pilot',hp:100,speed:12,vehicle:'v',action:'drive',kind,seat,
+        age:1,weapon:0,yaw:0,pitch:0},1,1/30)
+      const box=new T.Box3().setFromObject(pilot,true)
+      assert.ok(y+box.min.y>0,kind+' feet below contact')
+      if(craftPanes(kind).length){
+        for(const offset of [-.18,0,.18]){
+          const point=new T.Vector3(x+offset,y+.924,z)
+          const ray=new T.Raycaster(point,new T.Vector3(0,1,0),0,2)
+          const hit=ray.intersectObjects(model.children.filter(m=>m.visible))[0]
+          assert.ok(hit&&hit.point.y>y+box.max.y+.015,kind+' head clearance for seat '+seat)
+        }
+      }
+      seats++
+    }
+    model.userData.dispose()
+  }
+  assert.equal(seats,35)
+  pilot.userData.dispose?.()
+})
+
+test('standing saloon and bridge walkers clear the raised cabin roofs',()=>{
+  const model=makeCar('yacht'),v=fresh('yacht')
+  model.updateMatrixWorld(true)
+  v.seats[1]='mate'
+  v.seats[2]='guest'
+  for(let j=0;j<89;j++){
+    v.deck=stepDeck(v,id=>({z:id==='mate'?-1:1}),1/30)
+    for(const seat of [1,2]){
+      const [x,y,z]=deckPose(v,seat)
+      const probe=new T.Raycaster(new T.Vector3(x,y+1.17,z),new T.Vector3(0,1,0),0,2)
+      const hit=probe.intersectObjects(model.children.filter(m=>m.visible))[0]
+      assert.ok(hit&&hit.point.y-y>1.84,'standing clearance '+JSON.stringify([seat,x,y,z,hit?.point.y]))
+    }
+  }
+  model.userData.dispose()
+})
+
+test('the forward gunship seat controls targeting while the pilot alone steers',()=>{
+  const w=new World(),v=fresh('gunship',{yaw:0})
+  v.id='c651'
+  w.craft.push(v)
+  const pilot=w.add('pilot','駕駛'),gunner=w.add('gunner','協同'),target=w.add('target','目標')
+  w.board(pilot,v,0)
+  w.board(gunner,v,1)
+  Object.assign(target,{x:v.x,y:0,z:v.z+27,protect:0})
+  const aim={aim:true,yaw:0,pitch:0}
+  const step=(a,b,n)=>{
+    for(let i=0;i<n;i++){
+      w.input(pilot.id,a)
+      w.input(gunner.id,b)
+      w.step(1/30)
+    }
+  }
+  step(aim,{z:1,x:1},30)
+  assert.ok(!v.speed&&!v.spin&&!v.lock)
+  step({},{...aim,z:1,x:-1},29)
+  assert.equal(v.lock,1)
+  assert.equal(v.target,target.id)
+  step({...aim,fire:true},aim,1)
+  assert.equal(w.projectiles.length,0)
+  step({},{...aim,fire:true},1)
+  assert.equal(w.projectiles[0]?.by,gunner.id)
+  assert.ok(v.cooldown>2)
+})
+
+test('bizjet passenger stair and tandem cargo ramp are pilot-operated and close under power',()=>{
+  for(const kind of ['bizjet','tandem']){
+    const w=new World(),v=fresh(kind)
+    v.id='c651'
+    w.craft.push(v)
+    const pilot=w.add('pilot','駕駛'),other=w.add('other','乘客')
+    w.board(pilot,v,0)
+    w.board(other,v,1)
+    const command=(input,n)=>{
+      for(let j=0;j<n;j++){w.input(pilot.id,input);w.step(1/30)}
+    }
+    w.act(other.id,'equipment','mode')
+    assert.equal(v.mode,0)
+    w.act(pilot.id,'equipment','mode')
+    command({},10)
+    assert.ok(v.deploy>0&&v.deploy<.5)
+    command({},33)
+    assert.equal(v.deploy,1)
+    if(kind==='tandem')assert.equal(v.load,1)
+    const m=makeCar(kind),door=m.getObjectByName(kind==='tandem'?'tailRamp':'cabinDoor')
+    m.userData.update(v,1,1/30,0)
+    assert.ok(door.rotation.x< -1.5||door.rotation.z< -1.5)
+    command({z:1},60)
+    assert.equal(v.deploy,0)
+    w.act(pilot.id,'equipment','mode')
+    assert.equal(v.mode,1)
+    m.userData.update(v,3,1/30,0)
+    assert.equal(Math.abs(door.rotation.x)+Math.abs(door.rotation.z),0)
+    m.userData.dispose()
+  }
+})
+
+test('magnetic rings drift further under braking, jet-steering depends on throttle and the yacht has the largest turn radius',()=>{
+  const ring=fresh('maglev')
+  pilot(ring,{z:1},50)
+  const dry=structuredClone(ring)
+  pilot(ring,{x:-1,z:1,brake:true},26)
+  pilot(dry,{x:-1,z:1},26)
+  assert.ok(Math.abs(ring.lateral)>Math.abs(dry.lateral))
+  const bike=fresh('jetski'),ship=fresh('yacht')
+  const radius=v=>v.speed/Math.abs(v.spin)
+  bike.speed=ship.speed=10
+  const coasting=structuredClone(bike)
+  pilot(bike,{z:.7,x:-1},13)
+  pilot(coasting,{x:-1},13)
+  pilot(ship,{z:.7,x:-1},13)
+  assert.ok(bike.spin>coasting.spin*2)
+  assert.ok(radius(ship)>radius(bike)*3)
+})
+
+test('all hull finishes respond to local impact zones without affecting another craft, repaired hulls release private geometry',()=>{
+  for(const [kind,s] of Object.entries(craftSpecs)){
+    const v=fresh(kind,{x:0,z:0,yaw:Math.PI/2}),first=makeCar(kind),second=makeCar(kind)
+    const hull=first.getObjectByName('coachwork'),other=second.getObjectByName('coachwork')
+    assert.equal(hull.geometry,other.geometry)
+    dentCraft(v,{x:1,z:0},s.hp*.31)
+    const previous=v.damage
+    assert.equal(previous.front,.62)
+    first.userData.update(v,1,1/30,0)
+    assert.notEqual(hull.geometry,other.geometry,kind)
+    const panel=hull.geometry.attributes
+    assert.ok(panel.position.array.some((p,i)=>p!==other.geometry.attributes.position.array[i]),kind)
+    assert.ok(panel.color.array.some((p,i)=>p!==other.geometry.attributes.color.array[i]),kind)
+    let released=0
+    hull.geometry.addEventListener('dispose',()=>released++)
+    dentCraft(v,{x:0,z:1},s.hp*.23)
+    assert.ok(v.damage.left>0)
+    assert.equal(previous.left,undefined)
+    first.userData.update(v,2,1/30,0)
+    v.damage=null
+    first.userData.update(v,3,1/30,0)
+    assert.equal(hull.geometry,other.geometry)
+    assert.equal(released,1)
+    first.userData.dispose()
+    second.userData.dispose()
+  }
+})
+
+test('replacement deliveries retain real hull impacts and strut state until a paid repair',()=>{
+  for(const kind of ['sub','bizjet']){
+    const w=new World(),p=w.add('tester','測試')
+    p.garage=[kind,'skycar']
+    const order=k=>{
+      command({world:w},p.id,'callCraft',k)
+      const v=w.craft.find(v=>v.owner===p.id&&v.summoned)
+      assert.equal(v.kind,k)
+      w.time+=16
+      return v
+    }
+    const v=order(kind)
+    w.dent(v,45,null,{x:v.x+Math.sin(v.yaw),z:v.z+Math.cos(v.yaw)})
+    if(kind==='bizjet')v.gearBent=1
+    assert.ok(v.damage.front>0)
+    const other=order('skycar')
+    assert.equal(other.damage,null)
+    const returned=order(kind)
+    assert.equal(returned.hp,v.hp)
+    assert.equal(returned.damage.front,v.damage.front)
+    assert.equal(returned.gearBent,v.gearBent)
+    assert.notEqual(returned.id,v.id)
+    w.board(p,returned,0)
+    p.money=repairCost(returned)
+    w.act(p.id,'repair')
+    assert.equal(p.money,0)
+    assert.equal(returned.hp,craftSpecs[kind].hp)
+    assert.equal(returned.damage.front,0)
+    assert.ok(!returned.gearBent)
+  }
+})
+
+test('VTOL rotating shrouds and their fans clear the ramp throughout the 90-degree transition',()=>{
+  const v=fresh('vtol'),model=makeCar(v.kind)
+  const ducts=model.children.filter(m=>m.name==='duct')
+  const fans=model.children.filter(m=>m.name==='liftFan')
+  assert.equal(ducts.length,2)
+  assert.equal(fans.length,2)
+  for(let j=0;j<=90;j++){
+    v.deploy=j/90
+    v.rpm=.8
+    model.userData.update(v,j/30,1/30,0)
+    model.updateMatrixWorld(true)
+    for(const node of [...ducts,...fans]){
+      const bounds=new T.Box3().setFromObject(node,true)
+      assert.ok(bounds.min.y>.05&&bounds.max.y<=craftSpecs.vtol.height)
+      assert.ok(Math.abs(node.rotation.x-j*Math.PI/180)<1e-6)
+    }
+    assert.equal(ducts[0].position.y,fans[0].position.y)
+  }
+  model.userData.dispose()
+})
+
+test('cockpit telemetry follows map north, depth and actual actuator state, and updates only for the pilot',t=>{
+  assert.deepEqual([Math.PI,Math.PI/2,0,-Math.PI/2,-Math.PI].map(compassHeading),[0,90,180,270,0])
+  const doc=globalThis.document,labels=new Set()
+  t.after(()=>{if(doc===undefined)delete globalThis.document;else globalThis.document=doc})
+  const ctx={save(){},restore(){},rotate(){},fillRect(){},translate(){},strokeRect(){},
+    beginPath(){},arc(){},clip(){},fill(){},moveTo(){},lineTo(){},fillText(text){labels.add(text)}}
+  globalThis.document={createElement:()=>({getContext:()=>ctx})}
+  for(const kind of Object.keys(craftSpecs)){
+    const m=makeCar(kind),v=fresh(kind)
+    v.y=kind==='sub'?water[0].y-5:0
+    v.yaw=Math.PI/2
+    v.deploy=1
+    labels.clear()
+    m.userData.update(v,1,1/30,0,1)
+    assert.equal(labels.size,0)
+    m.userData.update(v,2,1/30,0,0)
+    assert.ok(labels.has('KM/H'))
+    if(kind==='boat'||craftSpecs[kind].marine){
+      for(const letter of 'NESW')assert.ok(labels.has(letter))
+      assert.ok(labels.has(kind==='sub'?'5.0':90))
+    }
+    if(kind==='jetpack')assert.ok(labels.has(100))
+    if(kind==='maglev')assert.ok(labels.has('GAP CM'))
+    if(kind==='vtol')assert.ok(labels.has('CRUISE'))
+    if(kind==='skycar')assert.ok(labels.has('FLY'))
+    labels.clear()
+    m.userData.update(v,2.01,1/30,0,0)
+    assert.equal(labels.size,0)
+    m.userData.update(v,3,1/30,0,1)
+    assert.equal(m.getObjectByName('navigationDisplay').visible,false)
+    m.userData.dispose()
+  }
+})
+
+test('stationary magnetic cushion permits service and normal F exit, never at altitude or with speed',()=>{
+  const w=new World(),p=w.add('pilot','測試'),v=fresh('maglev')
+  w.craft.push(v)
+  w.board(p,v,0)
+  w.dent(v,39)
+  p.money=repairCost(v)
+  for(let j=0;j<55;j++)w.step(1/30)
+  assert.ok(!v.grounded&&Math.abs(v.y-.25)<.01)
+  const paid=p.money
+  for(const [y,speed,vy] of [[.6,0,0],[.25,5,0],[.23,0,-2]]){
+    Object.assign(v,{y,speed,vy})
+    w.act(p.id,'repair')
+    assert.equal(p.money,paid)
+    w.act(p.id,'enter')
+    assert.ok(p.exitConfirm&&p.vehicle===v.id)
+    p.exitConfirm=0
+  }
+  Object.assign(v,{y:.25,speed:0,vy:0})
+  w.act(p.id,'repair')
+  assert.equal(p.money,0)
+  assert.equal(v.hp,craftSpecs.maglev.hp)
+  w.act(p.id,'enter')
+  assert.ok(!p.vehicle&&!p.parachute&&!p.swimming)
+  assert.equal(p.y,0)
+  for(let j=0;j<24;j++)w.step(1/30)
+  w.act(p.id,'enter')
+  assert.equal(p.vehicle,v.id)
+})

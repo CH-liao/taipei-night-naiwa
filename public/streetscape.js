@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { busStops, marketRows, parked } from './map.js'
 import { signalAt } from './urban.js'
-import { vehicleStats } from './rules.js'
+import { roadSpecs as vehicleStats } from './rules.js'
 
 const half=Math.PI/2
 // Blades 12–15 aren't used by the modern glass towers. Share their atlas

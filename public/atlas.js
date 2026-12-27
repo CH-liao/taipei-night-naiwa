@@ -5,7 +5,7 @@ import {navigate,finishDelivery,guideLoss,finishLoss,setDestination,nearbyPlayer
 import {visitPoints} from './supply-points.js'
 import {districts,parking} from './world-regions.js'
 import {heliPads} from './summon-sites.js'
-import {craftStats,vehicleStats} from './rules.js'
+import {craftSpecs as craftStats,roadSpecs as vehicleStats} from './rules.js'
 import {businessOpen} from './urban.js'
 
 const layerNames={places:'地標',travel:'交通',cars:'汽車',craft:'海空',people:'玩家',goods:'物品',shops:'店家',hp:'醫療',armor:'護甲',helmet:'頭盔',ammo:'彈藥'}

@@ -293,7 +293,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         if(msg.seq!==undefined)room.world.players.get(member.id).ack=msg.seq
       }
       if(msg.type==='act'&&++acts<=16){
-        if(msg.action==='buy'&&msg.order!==undefined){
+        if((msg.action==='buy'||msg.action==='order')&&msg.order!==undefined){
           if(!Number.isSafeInteger(msg.order)||msg.order<=(member.lastOrder??0))return
           member.lastOrder=msg.order
           room.world.players.get(member.id).order=msg.order

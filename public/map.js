@@ -4,7 +4,7 @@ import {vendors} from './urban.js'
 export const roads = [-96, -48, 0, 48, 96]
 export const bounds = worldBounds
 export const airBounds = {minX:-2000,maxX:2000,minZ:-2000,maxZ:2000,maxY:500}
-export const water = [{x:-155.75,z:0,w:96.5,d:2000,y:-.52,depth:4}]
+export const water = [{x:-155.75,z:0,w:96.5,d:2000,y:-.52,depth:14}]
 export const marinas=['北門渡口','大稻埕碼頭','南岸水門','燈港渡口'].map((name,i)=>({
   x:-105.1,z:[-246,-7,188,265][i],name
 }))
@@ -89,8 +89,8 @@ for (const shop of shops) {
     // Fixed exhibits face inward. Each has its own low bonnet and tall
     // cabin so the third-person camera cannot clip through the roof.
     const models=[
-      ['sport',4.42,2.16,1.71,.555],['apex',4.56,2.18,1.64,.493],['gt',4.88,2.16,1.72,.609],
-      ['rally',4.30,2.17,2.02,.684],['nova',4.73,2.18,1.66,.534],['viper',4.68,2.18,1.69,.516]
+      ['sport',4.42,2.16,1.607,.555],['apex',4.56,2.18,1.595,.493],['gt',4.88,2.16,1.619,.609],
+      ['rally',4.30,2.17,2.02,.684],['nova',4.73,2.18,1.597,.534],['viper',4.68,2.18,1.602,.516]
     ]
     models.forEach(([kind,length,width,height,nose],i)=>{
       const side=i<3?1:-1, yaw=side*Math.PI/2

@@ -1,0 +1,1895 @@
+{
+  "node": "v26.13.1",
+  "runs": [
+    {
+      "ms": 291.818,
+      "handling": [
+        {
+          "kind": "bike",
+          "t50": 1.525,
+          "t100": null,
+          "t200": null,
+          "kmh": 86.4,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 1,
+          "exitYaw": 0.826
+        },
+        {
+          "kind": "sedan",
+          "t50": 1.483,
+          "t100": null,
+          "t200": null,
+          "kmh": 93.6,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.225
+        },
+        {
+          "kind": "patrol",
+          "t50": 1.225,
+          "t100": 2.525,
+          "t200": null,
+          "kmh": 115.2,
+          "dry": 16.075,
+          "wet": 20.348,
+          "maxSlip": 0.55,
+          "exitYaw": 0.25
+        },
+        {
+          "kind": "taxi",
+          "t50": 1.383,
+          "t100": 2.925,
+          "t200": null,
+          "kmh": 100.8,
+          "dry": 17.537,
+          "wet": 22.198,
+          "maxSlip": 0.55,
+          "exitYaw": 0.228
+        },
+        {
+          "kind": "suv",
+          "t50": 1.633,
+          "t100": 3.417,
+          "t200": null,
+          "kmh": 108,
+          "dry": 19.29,
+          "wet": 24.418,
+          "maxSlip": 0.55,
+          "exitYaw": 0.207
+        },
+        {
+          "kind": "sport",
+          "t50": 0.767,
+          "t100": 1.533,
+          "t200": null,
+          "kmh": 176.4,
+          "dry": 12.446,
+          "wet": 15.754,
+          "maxSlip": 0.55,
+          "exitYaw": 0.358
+        },
+        {
+          "kind": "apex",
+          "t50": 0.583,
+          "t100": 1.15,
+          "t200": 2.308,
+          "kmh": 216,
+          "dry": 10.717,
+          "wet": 13.566,
+          "maxSlip": 0.55,
+          "exitYaw": 0.382
+        },
+        {
+          "kind": "gt",
+          "t50": 0.775,
+          "t100": 1.567,
+          "t200": null,
+          "kmh": 190.8,
+          "dry": 13.304,
+          "wet": 16.84,
+          "maxSlip": 0.55,
+          "exitYaw": 0.331
+        },
+        {
+          "kind": "rally",
+          "t50": 0.725,
+          "t100": 1.442,
+          "t200": null,
+          "kmh": 169.2,
+          "dry": 11.347,
+          "wet": 14.364,
+          "maxSlip": 0.55,
+          "exitYaw": 0.385
+        },
+        {
+          "kind": "nova",
+          "t50": 0.542,
+          "t100": 1.067,
+          "t200": 2.342,
+          "kmh": 205.2,
+          "dry": 10.153,
+          "wet": 12.852,
+          "maxSlip": 0.55,
+          "exitYaw": 0.356
+        },
+        {
+          "kind": "viper",
+          "t50": 0.658,
+          "t100": 1.325,
+          "t200": 2.817,
+          "kmh": 201.6,
+          "dry": 9.41,
+          "wet": 11.911,
+          "maxSlip": 0.55,
+          "exitYaw": 0.474
+        },
+        {
+          "kind": "f1",
+          "t50": 0.675,
+          "t100": 1.325,
+          "t200": 2.633,
+          "kmh": 295.2,
+          "dry": 8.388,
+          "wet": 15.231,
+          "maxSlip": 0.55,
+          "exitYaw": 0.431
+        },
+        {
+          "kind": "gt1",
+          "t50": 0.717,
+          "t100": 1.4,
+          "t200": 2.8,
+          "kmh": 284.4,
+          "dry": 9.186,
+          "wet": 16.689,
+          "maxSlip": 0.55,
+          "exitYaw": 0.407
+        },
+        {
+          "kind": "amphibian",
+          "t50": 1.283,
+          "t100": 2.625,
+          "t200": null,
+          "kmh": 122.4,
+          "dry": 19.29,
+          "wet": 24.418,
+          "maxSlip": 0.55,
+          "exitYaw": 0.231
+        },
+        {
+          "kind": "hovercar",
+          "t50": 0.642,
+          "t100": 1.283,
+          "t200": null,
+          "kmh": 198,
+          "dry": 13.304,
+          "wet": 16.84,
+          "maxSlip": 0.55,
+          "exitYaw": 0.212
+        },
+        {
+          "kind": "buggy",
+          "t50": 0.85,
+          "t100": 1.758,
+          "t200": null,
+          "kmh": 140.4,
+          "dry": 16.075,
+          "wet": 20.348,
+          "maxSlip": 0.55,
+          "exitYaw": 0.32
+        },
+        {
+          "kind": "military",
+          "t50": 1.4,
+          "t100": 2.933,
+          "t200": null,
+          "kmh": 104.4,
+          "dry": 21.434,
+          "wet": 27.131,
+          "maxSlip": 0.55,
+          "exitYaw": 0.198
+        },
+        {
+          "kind": "tank",
+          "t50": 3.067,
+          "t100": null,
+          "t200": null,
+          "kmh": 57.6,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.365,
+          "exitYaw": 0.172
+        },
+        {
+          "kind": "armored",
+          "t50": 2.425,
+          "t100": null,
+          "t200": null,
+          "kmh": 97.2,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.152
+        },
+        {
+          "kind": "apc",
+          "t50": 2.542,
+          "t100": null,
+          "t200": null,
+          "kmh": 82.8,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.115
+        },
+        {
+          "kind": "semi",
+          "t50": 4.058,
+          "t100": 9.842,
+          "t200": null,
+          "kmh": 111.6,
+          "dry": 66.803,
+          "wet": 84.561,
+          "maxSlip": 0.55,
+          "exitYaw": 0.158
+        },
+        {
+          "kind": "bus",
+          "t50": 3.133,
+          "t100": null,
+          "t200": null,
+          "kmh": 86.4,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.076
+        },
+        {
+          "kind": "firetruck",
+          "t50": 2.592,
+          "t100": 5.85,
+          "t200": null,
+          "kmh": 100.8,
+          "dry": 32.795,
+          "wet": 41.513,
+          "maxSlip": 0.55,
+          "exitYaw": 0.122
+        },
+        {
+          "kind": "ambulance",
+          "t50": 1.408,
+          "t100": 2.942,
+          "t200": null,
+          "kmh": 129.6,
+          "dry": 19.99,
+          "wet": 25.304,
+          "maxSlip": 0.55,
+          "exitYaw": 0.191
+        },
+        {
+          "kind": "excavator",
+          "t50": null,
+          "t100": null,
+          "t200": null,
+          "kmh": 28.8,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.17,
+          "exitYaw": 0.141
+        },
+        {
+          "kind": "superbike",
+          "t50": 0.658,
+          "t100": 1.308,
+          "t200": null,
+          "kmh": 187.2,
+          "dry": 12.019,
+          "wet": 15.214,
+          "maxSlip": 1,
+          "exitYaw": 0.551
+        },
+        {
+          "kind": "naked",
+          "t50": 0.758,
+          "t100": 1.525,
+          "t200": null,
+          "kmh": 154.8,
+          "dry": 13.556,
+          "wet": 17.16,
+          "maxSlip": 1,
+          "exitYaw": 0.46
+        },
+        {
+          "kind": "dirtbike",
+          "t50": 0.842,
+          "t100": 1.725,
+          "t200": null,
+          "kmh": 126,
+          "dry": 17.779,
+          "wet": 22.505,
+          "maxSlip": 0.781,
+          "exitYaw": 0.349
+        },
+        {
+          "kind": "cruiser",
+          "t50": 1.058,
+          "t100": 2.142,
+          "t200": null,
+          "kmh": 147.6,
+          "dry": 17.41,
+          "wet": 22.038,
+          "maxSlip": 0.55,
+          "exitYaw": 0.328
+        },
+        {
+          "kind": "motogp",
+          "t50": 0.617,
+          "t100": 1.2,
+          "t200": 2.425,
+          "kmh": 219.6,
+          "dry": 10.201,
+          "wet": 18.543,
+          "maxSlip": 1,
+          "exitYaw": 0.597
+        },
+        {
+          "kind": "dragster",
+          "t50": 0.45,
+          "t100": 0.858,
+          "t200": 1.667,
+          "kmh": 327.6,
+          "dry": 16.009,
+          "wet": 29.185,
+          "maxSlip": 0.55,
+          "exitYaw": 0.064
+        }
+      ],
+      "models": [
+        {
+          "kind": "bike",
+          "buildMs": 12.286,
+          "triangles": 8328,
+          "meshes": 2
+        },
+        {
+          "kind": "sedan",
+          "buildMs": 13.528,
+          "triangles": 14154,
+          "meshes": 3
+        },
+        {
+          "kind": "patrol",
+          "buildMs": 6.359,
+          "triangles": 15390,
+          "meshes": 3
+        },
+        {
+          "kind": "taxi",
+          "buildMs": 8.961,
+          "triangles": 14670,
+          "meshes": 3
+        },
+        {
+          "kind": "suv",
+          "buildMs": 6.037,
+          "triangles": 13846,
+          "meshes": 3
+        },
+        {
+          "kind": "sport",
+          "buildMs": 9.047,
+          "triangles": 16102,
+          "meshes": 3
+        },
+        {
+          "kind": "apex",
+          "buildMs": 4.572,
+          "triangles": 15222,
+          "meshes": 3
+        },
+        {
+          "kind": "gt",
+          "buildMs": 5.558,
+          "triangles": 17744,
+          "meshes": 3
+        },
+        {
+          "kind": "rally",
+          "buildMs": 9.673,
+          "triangles": 17008,
+          "meshes": 3
+        },
+        {
+          "kind": "nova",
+          "buildMs": 4.692,
+          "triangles": 14650,
+          "meshes": 3
+        },
+        {
+          "kind": "viper",
+          "buildMs": 3.912,
+          "triangles": 15590,
+          "meshes": 3
+        },
+        {
+          "kind": "f1",
+          "buildMs": 4.361,
+          "triangles": 11524,
+          "meshes": 5
+        },
+        {
+          "kind": "gt1",
+          "buildMs": 3.816,
+          "triangles": 11875,
+          "meshes": 4
+        },
+        {
+          "kind": "amphibian",
+          "buildMs": 7.189,
+          "triangles": 18766,
+          "meshes": 6
+        },
+        {
+          "kind": "hovercar",
+          "buildMs": 4.485,
+          "triangles": 8506,
+          "meshes": 4
+        },
+        {
+          "kind": "buggy",
+          "buildMs": 2.747,
+          "triangles": 19876,
+          "meshes": 3
+        },
+        {
+          "kind": "military",
+          "buildMs": 3.625,
+          "triangles": 22736,
+          "meshes": 4
+        },
+        {
+          "kind": "tank",
+          "buildMs": 5.023,
+          "triangles": 29414,
+          "meshes": 7
+        },
+        {
+          "kind": "armored",
+          "buildMs": 4.559,
+          "triangles": 20188,
+          "meshes": 6
+        },
+        {
+          "kind": "apc",
+          "buildMs": 6.957,
+          "triangles": 37776,
+          "meshes": 5
+        },
+        {
+          "kind": "semi",
+          "buildMs": 2.449,
+          "triangles": 42454,
+          "meshes": 6
+        },
+        {
+          "kind": "bus",
+          "buildMs": 3.155,
+          "triangles": 23408,
+          "meshes": 6
+        },
+        {
+          "kind": "firetruck",
+          "buildMs": 3.395,
+          "triangles": 22386,
+          "meshes": 6
+        },
+        {
+          "kind": "ambulance",
+          "buildMs": 1.903,
+          "triangles": 19388,
+          "meshes": 7
+        },
+        {
+          "kind": "excavator",
+          "buildMs": 3.233,
+          "triangles": 22408,
+          "meshes": 15
+        },
+        {
+          "kind": "superbike",
+          "buildMs": 2.237,
+          "triangles": 6334,
+          "meshes": 4
+        },
+        {
+          "kind": "naked",
+          "buildMs": 1.274,
+          "triangles": 6044,
+          "meshes": 3
+        },
+        {
+          "kind": "dirtbike",
+          "buildMs": 1.154,
+          "triangles": 6568,
+          "meshes": 3
+        },
+        {
+          "kind": "cruiser",
+          "buildMs": 2.659,
+          "triangles": 8582,
+          "meshes": 3
+        },
+        {
+          "kind": "motogp",
+          "buildMs": 1.035,
+          "triangles": 5402,
+          "meshes": 4
+        },
+        {
+          "kind": "dragster",
+          "buildMs": 2.643,
+          "triangles": 11164,
+          "meshes": 4
+        },
+        {
+          "kind": "heli",
+          "buildMs": 3.621,
+          "triangles": 5376,
+          "meshes": 4
+        },
+        {
+          "kind": "jet",
+          "buildMs": 2.46,
+          "triangles": 4820,
+          "meshes": 5
+        },
+        {
+          "kind": "boat",
+          "buildMs": 3.086,
+          "triangles": 3535,
+          "meshes": 4
+        },
+        {
+          "kind": "hoverbike",
+          "buildMs": 1.308,
+          "triangles": 2458,
+          "meshes": 2
+        },
+        {
+          "kind": "stealth",
+          "buildMs": 3.152,
+          "triangles": 4742,
+          "meshes": 5
+        },
+        {
+          "kind": "gunship",
+          "buildMs": 2.931,
+          "triangles": 7068,
+          "meshes": 5
+        },
+        {
+          "kind": "bizjet",
+          "buildMs": 4.678,
+          "triangles": 8710,
+          "meshes": 6
+        },
+        {
+          "kind": "tandem",
+          "buildMs": 4.211,
+          "triangles": 9844,
+          "meshes": 5
+        },
+        {
+          "kind": "vtol",
+          "buildMs": 2.233,
+          "triangles": 5514,
+          "meshes": 6
+        },
+        {
+          "kind": "skycar",
+          "buildMs": 3.133,
+          "triangles": 6954,
+          "meshes": 8
+        },
+        {
+          "kind": "jetpack",
+          "buildMs": 1.399,
+          "triangles": 2376,
+          "meshes": 4
+        },
+        {
+          "kind": "maglev",
+          "buildMs": 2.062,
+          "triangles": 4268,
+          "meshes": 3
+        },
+        {
+          "kind": "jetski",
+          "buildMs": 1.225,
+          "triangles": 1966,
+          "meshes": 3
+        },
+        {
+          "kind": "yacht",
+          "buildMs": 4.87,
+          "triangles": 9344,
+          "meshes": 4
+        },
+        {
+          "kind": "catamaran",
+          "buildMs": 1.697,
+          "triangles": 4360,
+          "meshes": 3
+        },
+        {
+          "kind": "sub",
+          "buildMs": 3.294,
+          "triangles": 5760,
+          "meshes": 4
+        }
+      ]
+    },
+    {
+      "ms": 197.717,
+      "handling": [
+        {
+          "kind": "bike",
+          "t50": 1.525,
+          "t100": null,
+          "t200": null,
+          "kmh": 86.4,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 1,
+          "exitYaw": 0.826
+        },
+        {
+          "kind": "sedan",
+          "t50": 1.483,
+          "t100": null,
+          "t200": null,
+          "kmh": 93.6,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.225
+        },
+        {
+          "kind": "patrol",
+          "t50": 1.225,
+          "t100": 2.525,
+          "t200": null,
+          "kmh": 115.2,
+          "dry": 16.075,
+          "wet": 20.348,
+          "maxSlip": 0.55,
+          "exitYaw": 0.25
+        },
+        {
+          "kind": "taxi",
+          "t50": 1.383,
+          "t100": 2.925,
+          "t200": null,
+          "kmh": 100.8,
+          "dry": 17.537,
+          "wet": 22.198,
+          "maxSlip": 0.55,
+          "exitYaw": 0.228
+        },
+        {
+          "kind": "suv",
+          "t50": 1.633,
+          "t100": 3.417,
+          "t200": null,
+          "kmh": 108,
+          "dry": 19.29,
+          "wet": 24.418,
+          "maxSlip": 0.55,
+          "exitYaw": 0.207
+        },
+        {
+          "kind": "sport",
+          "t50": 0.767,
+          "t100": 1.533,
+          "t200": null,
+          "kmh": 176.4,
+          "dry": 12.446,
+          "wet": 15.754,
+          "maxSlip": 0.55,
+          "exitYaw": 0.358
+        },
+        {
+          "kind": "apex",
+          "t50": 0.583,
+          "t100": 1.15,
+          "t200": 2.308,
+          "kmh": 216,
+          "dry": 10.717,
+          "wet": 13.566,
+          "maxSlip": 0.55,
+          "exitYaw": 0.382
+        },
+        {
+          "kind": "gt",
+          "t50": 0.775,
+          "t100": 1.567,
+          "t200": null,
+          "kmh": 190.8,
+          "dry": 13.304,
+          "wet": 16.84,
+          "maxSlip": 0.55,
+          "exitYaw": 0.331
+        },
+        {
+          "kind": "rally",
+          "t50": 0.725,
+          "t100": 1.442,
+          "t200": null,
+          "kmh": 169.2,
+          "dry": 11.347,
+          "wet": 14.364,
+          "maxSlip": 0.55,
+          "exitYaw": 0.385
+        },
+        {
+          "kind": "nova",
+          "t50": 0.542,
+          "t100": 1.067,
+          "t200": 2.342,
+          "kmh": 205.2,
+          "dry": 10.153,
+          "wet": 12.852,
+          "maxSlip": 0.55,
+          "exitYaw": 0.356
+        },
+        {
+          "kind": "viper",
+          "t50": 0.658,
+          "t100": 1.325,
+          "t200": 2.817,
+          "kmh": 201.6,
+          "dry": 9.41,
+          "wet": 11.911,
+          "maxSlip": 0.55,
+          "exitYaw": 0.474
+        },
+        {
+          "kind": "f1",
+          "t50": 0.675,
+          "t100": 1.325,
+          "t200": 2.633,
+          "kmh": 295.2,
+          "dry": 8.388,
+          "wet": 15.231,
+          "maxSlip": 0.55,
+          "exitYaw": 0.431
+        },
+        {
+          "kind": "gt1",
+          "t50": 0.717,
+          "t100": 1.4,
+          "t200": 2.8,
+          "kmh": 284.4,
+          "dry": 9.186,
+          "wet": 16.689,
+          "maxSlip": 0.55,
+          "exitYaw": 0.407
+        },
+        {
+          "kind": "amphibian",
+          "t50": 1.283,
+          "t100": 2.625,
+          "t200": null,
+          "kmh": 122.4,
+          "dry": 19.29,
+          "wet": 24.418,
+          "maxSlip": 0.55,
+          "exitYaw": 0.231
+        },
+        {
+          "kind": "hovercar",
+          "t50": 0.642,
+          "t100": 1.283,
+          "t200": null,
+          "kmh": 198,
+          "dry": 13.304,
+          "wet": 16.84,
+          "maxSlip": 0.55,
+          "exitYaw": 0.212
+        },
+        {
+          "kind": "buggy",
+          "t50": 0.85,
+          "t100": 1.758,
+          "t200": null,
+          "kmh": 140.4,
+          "dry": 16.075,
+          "wet": 20.348,
+          "maxSlip": 0.55,
+          "exitYaw": 0.32
+        },
+        {
+          "kind": "military",
+          "t50": 1.4,
+          "t100": 2.933,
+          "t200": null,
+          "kmh": 104.4,
+          "dry": 21.434,
+          "wet": 27.131,
+          "maxSlip": 0.55,
+          "exitYaw": 0.198
+        },
+        {
+          "kind": "tank",
+          "t50": 3.067,
+          "t100": null,
+          "t200": null,
+          "kmh": 57.6,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.365,
+          "exitYaw": 0.172
+        },
+        {
+          "kind": "armored",
+          "t50": 2.425,
+          "t100": null,
+          "t200": null,
+          "kmh": 97.2,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.152
+        },
+        {
+          "kind": "apc",
+          "t50": 2.542,
+          "t100": null,
+          "t200": null,
+          "kmh": 82.8,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.115
+        },
+        {
+          "kind": "semi",
+          "t50": 4.058,
+          "t100": 9.842,
+          "t200": null,
+          "kmh": 111.6,
+          "dry": 66.803,
+          "wet": 84.561,
+          "maxSlip": 0.55,
+          "exitYaw": 0.158
+        },
+        {
+          "kind": "bus",
+          "t50": 3.133,
+          "t100": null,
+          "t200": null,
+          "kmh": 86.4,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.076
+        },
+        {
+          "kind": "firetruck",
+          "t50": 2.592,
+          "t100": 5.85,
+          "t200": null,
+          "kmh": 100.8,
+          "dry": 32.795,
+          "wet": 41.513,
+          "maxSlip": 0.55,
+          "exitYaw": 0.122
+        },
+        {
+          "kind": "ambulance",
+          "t50": 1.408,
+          "t100": 2.942,
+          "t200": null,
+          "kmh": 129.6,
+          "dry": 19.99,
+          "wet": 25.304,
+          "maxSlip": 0.55,
+          "exitYaw": 0.191
+        },
+        {
+          "kind": "excavator",
+          "t50": null,
+          "t100": null,
+          "t200": null,
+          "kmh": 28.8,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.17,
+          "exitYaw": 0.141
+        },
+        {
+          "kind": "superbike",
+          "t50": 0.658,
+          "t100": 1.308,
+          "t200": null,
+          "kmh": 187.2,
+          "dry": 12.019,
+          "wet": 15.214,
+          "maxSlip": 1,
+          "exitYaw": 0.551
+        },
+        {
+          "kind": "naked",
+          "t50": 0.758,
+          "t100": 1.525,
+          "t200": null,
+          "kmh": 154.8,
+          "dry": 13.556,
+          "wet": 17.16,
+          "maxSlip": 1,
+          "exitYaw": 0.46
+        },
+        {
+          "kind": "dirtbike",
+          "t50": 0.842,
+          "t100": 1.725,
+          "t200": null,
+          "kmh": 126,
+          "dry": 17.779,
+          "wet": 22.505,
+          "maxSlip": 0.781,
+          "exitYaw": 0.349
+        },
+        {
+          "kind": "cruiser",
+          "t50": 1.058,
+          "t100": 2.142,
+          "t200": null,
+          "kmh": 147.6,
+          "dry": 17.41,
+          "wet": 22.038,
+          "maxSlip": 0.55,
+          "exitYaw": 0.328
+        },
+        {
+          "kind": "motogp",
+          "t50": 0.617,
+          "t100": 1.2,
+          "t200": 2.425,
+          "kmh": 219.6,
+          "dry": 10.201,
+          "wet": 18.543,
+          "maxSlip": 1,
+          "exitYaw": 0.597
+        },
+        {
+          "kind": "dragster",
+          "t50": 0.45,
+          "t100": 0.858,
+          "t200": 1.667,
+          "kmh": 327.6,
+          "dry": 16.009,
+          "wet": 29.185,
+          "maxSlip": 0.55,
+          "exitYaw": 0.064
+        }
+      ],
+      "models": [
+        {
+          "kind": "bike",
+          "buildMs": 0.165,
+          "triangles": 8328,
+          "meshes": 2
+        },
+        {
+          "kind": "sedan",
+          "buildMs": 0.149,
+          "triangles": 14154,
+          "meshes": 3
+        },
+        {
+          "kind": "patrol",
+          "buildMs": 0.235,
+          "triangles": 15390,
+          "meshes": 3
+        },
+        {
+          "kind": "taxi",
+          "buildMs": 0.177,
+          "triangles": 14670,
+          "meshes": 3
+        },
+        {
+          "kind": "suv",
+          "buildMs": 0.165,
+          "triangles": 13846,
+          "meshes": 3
+        },
+        {
+          "kind": "sport",
+          "buildMs": 0.125,
+          "triangles": 16102,
+          "meshes": 3
+        },
+        {
+          "kind": "apex",
+          "buildMs": 0.111,
+          "triangles": 15222,
+          "meshes": 3
+        },
+        {
+          "kind": "gt",
+          "buildMs": 0.782,
+          "triangles": 17744,
+          "meshes": 3
+        },
+        {
+          "kind": "rally",
+          "buildMs": 0.121,
+          "triangles": 17008,
+          "meshes": 3
+        },
+        {
+          "kind": "nova",
+          "buildMs": 0.083,
+          "triangles": 14650,
+          "meshes": 3
+        },
+        {
+          "kind": "viper",
+          "buildMs": 0.084,
+          "triangles": 15590,
+          "meshes": 3
+        },
+        {
+          "kind": "f1",
+          "buildMs": 0.056,
+          "triangles": 11524,
+          "meshes": 5
+        },
+        {
+          "kind": "gt1",
+          "buildMs": 0.046,
+          "triangles": 11875,
+          "meshes": 4
+        },
+        {
+          "kind": "amphibian",
+          "buildMs": 0.08,
+          "triangles": 18766,
+          "meshes": 6
+        },
+        {
+          "kind": "hovercar",
+          "buildMs": 0.032,
+          "triangles": 8506,
+          "meshes": 4
+        },
+        {
+          "kind": "buggy",
+          "buildMs": 0.027,
+          "triangles": 19876,
+          "meshes": 3
+        },
+        {
+          "kind": "military",
+          "buildMs": 0.033,
+          "triangles": 22736,
+          "meshes": 4
+        },
+        {
+          "kind": "tank",
+          "buildMs": 0.298,
+          "triangles": 29414,
+          "meshes": 7
+        },
+        {
+          "kind": "armored",
+          "buildMs": 0.05,
+          "triangles": 20188,
+          "meshes": 6
+        },
+        {
+          "kind": "apc",
+          "buildMs": 0.169,
+          "triangles": 37776,
+          "meshes": 5
+        },
+        {
+          "kind": "semi",
+          "buildMs": 0.115,
+          "triangles": 42454,
+          "meshes": 6
+        },
+        {
+          "kind": "bus",
+          "buildMs": 0.061,
+          "triangles": 23408,
+          "meshes": 6
+        },
+        {
+          "kind": "firetruck",
+          "buildMs": 0.115,
+          "triangles": 22386,
+          "meshes": 6
+        },
+        {
+          "kind": "ambulance",
+          "buildMs": 0.069,
+          "triangles": 19388,
+          "meshes": 7
+        },
+        {
+          "kind": "excavator",
+          "buildMs": 0.134,
+          "triangles": 22408,
+          "meshes": 15
+        },
+        {
+          "kind": "superbike",
+          "buildMs": 0.047,
+          "triangles": 6334,
+          "meshes": 4
+        },
+        {
+          "kind": "naked",
+          "buildMs": 0.042,
+          "triangles": 6044,
+          "meshes": 3
+        },
+        {
+          "kind": "dirtbike",
+          "buildMs": 0.03,
+          "triangles": 6568,
+          "meshes": 3
+        },
+        {
+          "kind": "cruiser",
+          "buildMs": 0.021,
+          "triangles": 8582,
+          "meshes": 3
+        },
+        {
+          "kind": "motogp",
+          "buildMs": 0.025,
+          "triangles": 5402,
+          "meshes": 4
+        },
+        {
+          "kind": "dragster",
+          "buildMs": 0.057,
+          "triangles": 11164,
+          "meshes": 4
+        },
+        {
+          "kind": "heli",
+          "buildMs": 0.038,
+          "triangles": 5376,
+          "meshes": 4
+        },
+        {
+          "kind": "jet",
+          "buildMs": 0.038,
+          "triangles": 4820,
+          "meshes": 5
+        },
+        {
+          "kind": "boat",
+          "buildMs": 0.022,
+          "triangles": 3535,
+          "meshes": 4
+        },
+        {
+          "kind": "hoverbike",
+          "buildMs": 0.012,
+          "triangles": 2458,
+          "meshes": 2
+        },
+        {
+          "kind": "stealth",
+          "buildMs": 0.027,
+          "triangles": 4742,
+          "meshes": 5
+        },
+        {
+          "kind": "gunship",
+          "buildMs": 0.058,
+          "triangles": 7068,
+          "meshes": 5
+        },
+        {
+          "kind": "bizjet",
+          "buildMs": 0.022,
+          "triangles": 8710,
+          "meshes": 6
+        },
+        {
+          "kind": "tandem",
+          "buildMs": 0.05,
+          "triangles": 9844,
+          "meshes": 5
+        },
+        {
+          "kind": "vtol",
+          "buildMs": 0.034,
+          "triangles": 5514,
+          "meshes": 6
+        },
+        {
+          "kind": "skycar",
+          "buildMs": 0.036,
+          "triangles": 6954,
+          "meshes": 8
+        },
+        {
+          "kind": "jetpack",
+          "buildMs": 0.021,
+          "triangles": 2376,
+          "meshes": 4
+        },
+        {
+          "kind": "maglev",
+          "buildMs": 0.011,
+          "triangles": 4268,
+          "meshes": 3
+        },
+        {
+          "kind": "jetski",
+          "buildMs": 0.012,
+          "triangles": 1966,
+          "meshes": 3
+        },
+        {
+          "kind": "yacht",
+          "buildMs": 0.018,
+          "triangles": 9344,
+          "meshes": 4
+        },
+        {
+          "kind": "catamaran",
+          "buildMs": 0.014,
+          "triangles": 4360,
+          "meshes": 3
+        },
+        {
+          "kind": "sub",
+          "buildMs": 0.019,
+          "triangles": 5760,
+          "meshes": 4
+        }
+      ]
+    },
+    {
+      "ms": 171.734,
+      "handling": [
+        {
+          "kind": "bike",
+          "t50": 1.525,
+          "t100": null,
+          "t200": null,
+          "kmh": 86.4,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 1,
+          "exitYaw": 0.826
+        },
+        {
+          "kind": "sedan",
+          "t50": 1.483,
+          "t100": null,
+          "t200": null,
+          "kmh": 93.6,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.225
+        },
+        {
+          "kind": "patrol",
+          "t50": 1.225,
+          "t100": 2.525,
+          "t200": null,
+          "kmh": 115.2,
+          "dry": 16.075,
+          "wet": 20.348,
+          "maxSlip": 0.55,
+          "exitYaw": 0.25
+        },
+        {
+          "kind": "taxi",
+          "t50": 1.383,
+          "t100": 2.925,
+          "t200": null,
+          "kmh": 100.8,
+          "dry": 17.537,
+          "wet": 22.198,
+          "maxSlip": 0.55,
+          "exitYaw": 0.228
+        },
+        {
+          "kind": "suv",
+          "t50": 1.633,
+          "t100": 3.417,
+          "t200": null,
+          "kmh": 108,
+          "dry": 19.29,
+          "wet": 24.418,
+          "maxSlip": 0.55,
+          "exitYaw": 0.207
+        },
+        {
+          "kind": "sport",
+          "t50": 0.767,
+          "t100": 1.533,
+          "t200": null,
+          "kmh": 176.4,
+          "dry": 12.446,
+          "wet": 15.754,
+          "maxSlip": 0.55,
+          "exitYaw": 0.358
+        },
+        {
+          "kind": "apex",
+          "t50": 0.583,
+          "t100": 1.15,
+          "t200": 2.308,
+          "kmh": 216,
+          "dry": 10.717,
+          "wet": 13.566,
+          "maxSlip": 0.55,
+          "exitYaw": 0.382
+        },
+        {
+          "kind": "gt",
+          "t50": 0.775,
+          "t100": 1.567,
+          "t200": null,
+          "kmh": 190.8,
+          "dry": 13.304,
+          "wet": 16.84,
+          "maxSlip": 0.55,
+          "exitYaw": 0.331
+        },
+        {
+          "kind": "rally",
+          "t50": 0.725,
+          "t100": 1.442,
+          "t200": null,
+          "kmh": 169.2,
+          "dry": 11.347,
+          "wet": 14.364,
+          "maxSlip": 0.55,
+          "exitYaw": 0.385
+        },
+        {
+          "kind": "nova",
+          "t50": 0.542,
+          "t100": 1.067,
+          "t200": 2.342,
+          "kmh": 205.2,
+          "dry": 10.153,
+          "wet": 12.852,
+          "maxSlip": 0.55,
+          "exitYaw": 0.356
+        },
+        {
+          "kind": "viper",
+          "t50": 0.658,
+          "t100": 1.325,
+          "t200": 2.817,
+          "kmh": 201.6,
+          "dry": 9.41,
+          "wet": 11.911,
+          "maxSlip": 0.55,
+          "exitYaw": 0.474
+        },
+        {
+          "kind": "f1",
+          "t50": 0.675,
+          "t100": 1.325,
+          "t200": 2.633,
+          "kmh": 295.2,
+          "dry": 8.388,
+          "wet": 15.231,
+          "maxSlip": 0.55,
+          "exitYaw": 0.431
+        },
+        {
+          "kind": "gt1",
+          "t50": 0.717,
+          "t100": 1.4,
+          "t200": 2.8,
+          "kmh": 284.4,
+          "dry": 9.186,
+          "wet": 16.689,
+          "maxSlip": 0.55,
+          "exitYaw": 0.407
+        },
+        {
+          "kind": "amphibian",
+          "t50": 1.283,
+          "t100": 2.625,
+          "t200": null,
+          "kmh": 122.4,
+          "dry": 19.29,
+          "wet": 24.418,
+          "maxSlip": 0.55,
+          "exitYaw": 0.231
+        },
+        {
+          "kind": "hovercar",
+          "t50": 0.642,
+          "t100": 1.283,
+          "t200": null,
+          "kmh": 198,
+          "dry": 13.304,
+          "wet": 16.84,
+          "maxSlip": 0.55,
+          "exitYaw": 0.212
+        },
+        {
+          "kind": "buggy",
+          "t50": 0.85,
+          "t100": 1.758,
+          "t200": null,
+          "kmh": 140.4,
+          "dry": 16.075,
+          "wet": 20.348,
+          "maxSlip": 0.55,
+          "exitYaw": 0.32
+        },
+        {
+          "kind": "military",
+          "t50": 1.4,
+          "t100": 2.933,
+          "t200": null,
+          "kmh": 104.4,
+          "dry": 21.434,
+          "wet": 27.131,
+          "maxSlip": 0.55,
+          "exitYaw": 0.198
+        },
+        {
+          "kind": "tank",
+          "t50": 3.067,
+          "t100": null,
+          "t200": null,
+          "kmh": 57.6,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.365,
+          "exitYaw": 0.172
+        },
+        {
+          "kind": "armored",
+          "t50": 2.425,
+          "t100": null,
+          "t200": null,
+          "kmh": 97.2,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.152
+        },
+        {
+          "kind": "apc",
+          "t50": 2.542,
+          "t100": null,
+          "t200": null,
+          "kmh": 82.8,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.115
+        },
+        {
+          "kind": "semi",
+          "t50": 4.058,
+          "t100": 9.842,
+          "t200": null,
+          "kmh": 111.6,
+          "dry": 66.803,
+          "wet": 84.561,
+          "maxSlip": 0.55,
+          "exitYaw": 0.158
+        },
+        {
+          "kind": "bus",
+          "t50": 3.133,
+          "t100": null,
+          "t200": null,
+          "kmh": 86.4,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.55,
+          "exitYaw": 0.076
+        },
+        {
+          "kind": "firetruck",
+          "t50": 2.592,
+          "t100": 5.85,
+          "t200": null,
+          "kmh": 100.8,
+          "dry": 32.795,
+          "wet": 41.513,
+          "maxSlip": 0.55,
+          "exitYaw": 0.122
+        },
+        {
+          "kind": "ambulance",
+          "t50": 1.408,
+          "t100": 2.942,
+          "t200": null,
+          "kmh": 129.6,
+          "dry": 19.99,
+          "wet": 25.304,
+          "maxSlip": 0.55,
+          "exitYaw": 0.191
+        },
+        {
+          "kind": "excavator",
+          "t50": null,
+          "t100": null,
+          "t200": null,
+          "kmh": 28.8,
+          "dry": null,
+          "wet": null,
+          "maxSlip": 0.17,
+          "exitYaw": 0.141
+        },
+        {
+          "kind": "superbike",
+          "t50": 0.658,
+          "t100": 1.308,
+          "t200": null,
+          "kmh": 187.2,
+          "dry": 12.019,
+          "wet": 15.214,
+          "maxSlip": 1,
+          "exitYaw": 0.551
+        },
+        {
+          "kind": "naked",
+          "t50": 0.758,
+          "t100": 1.525,
+          "t200": null,
+          "kmh": 154.8,
+          "dry": 13.556,
+          "wet": 17.16,
+          "maxSlip": 1,
+          "exitYaw": 0.46
+        },
+        {
+          "kind": "dirtbike",
+          "t50": 0.842,
+          "t100": 1.725,
+          "t200": null,
+          "kmh": 126,
+          "dry": 17.779,
+          "wet": 22.505,
+          "maxSlip": 0.781,
+          "exitYaw": 0.349
+        },
+        {
+          "kind": "cruiser",
+          "t50": 1.058,
+          "t100": 2.142,
+          "t200": null,
+          "kmh": 147.6,
+          "dry": 17.41,
+          "wet": 22.038,
+          "maxSlip": 0.55,
+          "exitYaw": 0.328
+        },
+        {
+          "kind": "motogp",
+          "t50": 0.617,
+          "t100": 1.2,
+          "t200": 2.425,
+          "kmh": 219.6,
+          "dry": 10.201,
+          "wet": 18.543,
+          "maxSlip": 1,
+          "exitYaw": 0.597
+        },
+        {
+          "kind": "dragster",
+          "t50": 0.45,
+          "t100": 0.858,
+          "t200": 1.667,
+          "kmh": 327.6,
+          "dry": 16.009,
+          "wet": 29.185,
+          "maxSlip": 0.55,
+          "exitYaw": 0.064
+        }
+      ],
+      "models": [
+        {
+          "kind": "bike",
+          "buildMs": 0.183,
+          "triangles": 8328,
+          "meshes": 2
+        },
+        {
+          "kind": "sedan",
+          "buildMs": 0.277,
+          "triangles": 14154,
+          "meshes": 3
+        },
+        {
+          "kind": "patrol",
+          "buildMs": 0.203,
+          "triangles": 15390,
+          "meshes": 3
+        },
+        {
+          "kind": "taxi",
+          "buildMs": 0.522,
+          "triangles": 14670,
+          "meshes": 3
+        },
+        {
+          "kind": "suv",
+          "buildMs": 0.073,
+          "triangles": 13846,
+          "meshes": 3
+        },
+        {
+          "kind": "sport",
+          "buildMs": 0.042,
+          "triangles": 16102,
+          "meshes": 3
+        },
+        {
+          "kind": "apex",
+          "buildMs": 0.132,
+          "triangles": 15222,
+          "meshes": 3
+        },
+        {
+          "kind": "gt",
+          "buildMs": 0.042,
+          "triangles": 17744,
+          "meshes": 3
+        },
+        {
+          "kind": "rally",
+          "buildMs": 0.066,
+          "triangles": 17008,
+          "meshes": 3
+        },
+        {
+          "kind": "nova",
+          "buildMs": 0.111,
+          "triangles": 14650,
+          "meshes": 3
+        },
+        {
+          "kind": "viper",
+          "buildMs": 0.072,
+          "triangles": 15590,
+          "meshes": 3
+        },
+        {
+          "kind": "f1",
+          "buildMs": 0.031,
+          "triangles": 11524,
+          "meshes": 5
+        },
+        {
+          "kind": "gt1",
+          "buildMs": 0.027,
+          "triangles": 11875,
+          "meshes": 4
+        },
+        {
+          "kind": "amphibian",
+          "buildMs": 0.056,
+          "triangles": 18766,
+          "meshes": 6
+        },
+        {
+          "kind": "hovercar",
+          "buildMs": 0.039,
+          "triangles": 8506,
+          "meshes": 4
+        },
+        {
+          "kind": "buggy",
+          "buildMs": 0.061,
+          "triangles": 19876,
+          "meshes": 3
+        },
+        {
+          "kind": "military",
+          "buildMs": 0.039,
+          "triangles": 22736,
+          "meshes": 4
+        },
+        {
+          "kind": "tank",
+          "buildMs": 0.113,
+          "triangles": 29414,
+          "meshes": 7
+        },
+        {
+          "kind": "armored",
+          "buildMs": 0.063,
+          "triangles": 20188,
+          "meshes": 6
+        },
+        {
+          "kind": "apc",
+          "buildMs": 0.051,
+          "triangles": 37776,
+          "meshes": 5
+        },
+        {
+          "kind": "semi",
+          "buildMs": 0.124,
+          "triangles": 42454,
+          "meshes": 6
+        },
+        {
+          "kind": "bus",
+          "buildMs": 0.074,
+          "triangles": 23408,
+          "meshes": 6
+        },
+        {
+          "kind": "firetruck",
+          "buildMs": 0.073,
+          "triangles": 22386,
+          "meshes": 6
+        },
+        {
+          "kind": "ambulance",
+          "buildMs": 0.12,
+          "triangles": 19388,
+          "meshes": 7
+        },
+        {
+          "kind": "excavator",
+          "buildMs": 0.094,
+          "triangles": 22408,
+          "meshes": 15
+        },
+        {
+          "kind": "superbike",
+          "buildMs": 0.031,
+          "triangles": 6334,
+          "meshes": 4
+        },
+        {
+          "kind": "naked",
+          "buildMs": 0.017,
+          "triangles": 6044,
+          "meshes": 3
+        },
+        {
+          "kind": "dirtbike",
+          "buildMs": 0.014,
+          "triangles": 6568,
+          "meshes": 3
+        },
+        {
+          "kind": "cruiser",
+          "buildMs": 0.014,
+          "triangles": 8582,
+          "meshes": 3
+        },
+        {
+          "kind": "motogp",
+          "buildMs": 0.019,
+          "triangles": 5402,
+          "meshes": 4
+        },
+        {
+          "kind": "dragster",
+          "buildMs": 0.025,
+          "triangles": 11164,
+          "meshes": 4
+        },
+        {
+          "kind": "heli",
+          "buildMs": 0.024,
+          "triangles": 5376,
+          "meshes": 4
+        },
+        {
+          "kind": "jet",
+          "buildMs": 0.023,
+          "triangles": 4820,
+          "meshes": 5
+        },
+        {
+          "kind": "boat",
+          "buildMs": 0.013,
+          "triangles": 3535,
+          "meshes": 4
+        },
+        {
+          "kind": "hoverbike",
+          "buildMs": 0.008,
+          "triangles": 2458,
+          "meshes": 2
+        },
+        {
+          "kind": "stealth",
+          "buildMs": 0.019,
+          "triangles": 4742,
+          "meshes": 5
+        },
+        {
+          "kind": "gunship",
+          "buildMs": 0.017,
+          "triangles": 7068,
+          "meshes": 5
+        },
+        {
+          "kind": "bizjet",
+          "buildMs": 0.016,
+          "triangles": 8710,
+          "meshes": 6
+        },
+        {
+          "kind": "tandem",
+          "buildMs": 0.017,
+          "triangles": 9844,
+          "meshes": 5
+        },
+        {
+          "kind": "vtol",
+          "buildMs": 0.02,
+          "triangles": 5514,
+          "meshes": 6
+        },
+        {
+          "kind": "skycar",
+          "buildMs": 0.024,
+          "triangles": 6954,
+          "meshes": 8
+        },
+        {
+          "kind": "jetpack",
+          "buildMs": 0.016,
+          "triangles": 2376,
+          "meshes": 4
+        },
+        {
+          "kind": "maglev",
+          "buildMs": 0.008,
+          "triangles": 4268,
+          "meshes": 3
+        },
+        {
+          "kind": "jetski",
+          "buildMs": 0.009,
+          "triangles": 1966,
+          "meshes": 3
+        },
+        {
+          "kind": "yacht",
+          "buildMs": 0.012,
+          "triangles": 9344,
+          "meshes": 4
+        },
+        {
+          "kind": "catamaran",
+          "buildMs": 0.01,
+          "triangles": 4360,
+          "meshes": 3
+        },
+        {
+          "kind": "sub",
+          "buildMs": 0.016,
+          "triangles": 5760,
+          "meshes": 4
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { roads, water, bounds } from './map.js'
+import { roads, water, bounds, ground } from './map.js'
 
 const { abs, min, max, sin, cos } = Math
 export const shore = water[0].x + water[0].w / 2
@@ -48,7 +48,7 @@ export const healthParts = { punctures:0, pressure:fullPressure, lightsBroken:0,
 export function deflate(v,dt) {
   if(!v.punctures)return
   let next
-  for(let i=0;i<4;i++)if((v.punctures & (1<<i)) && v.pressure[i]>0){
+  for(let i=0;i<v.pressure.length;i++)if((v.punctures & (1<<i)) && v.pressure[i]>0){
     next??=v.pressure.slice()
     next[i]=max(0,v.pressure[i]-dt*.72)
   }
@@ -56,6 +56,57 @@ export function deflate(v,dt) {
 }
 export function tyreRadius(v,i,r){
   return r*(1-.21*(1-(v.pressure?.[i]??1)))
+}
+
+// Called after suspension, with the pre-sweep position in old. Store vertical
+// speed in world coordinates and clearance separately. Re-projecting on each
+// tick allows the road to rise under a wheel without launching a second jump.
+const preload={buggy:3.08,military:2.45,dirtbike:4.35}
+export function jumpCommand(v,input){
+  return !!(input?.jump&&input.sprint&&preload[v.kind])
+}
+export function roadJump(v,old,input,dt){
+  if(!(dt>0)||!old||v.roll||v.sinking)return 0
+  const pace=abs(v.speed),lift=v.lift||0
+  const base=v.y-(v.spring||0)
+  const prev=old.y-lift
+  const impulse=preload[v.kind]
+  const pressed=jumpCommand(v,input)
+  const hop=pressed&&!v.jumpHeld&&pace>=4
+  v.jumpHeld=pressed
+  const rise=base-ground(old.x,old.z,prev)
+  const travel=Math.hypot(v.x-old.x,v.z-old.z)
+  const grade=travel>.01&&abs(rise)<.4*travel?rise/travel:0
+  const ramp=v.takeoffGrade||0
+  v.takeoffGrade=lift?0:grade
+  let up=v.liftSpeed||0
+  if(!lift){
+    // An actual uphill crest is necessary for a passive launch. A curb or
+    // ordinary braking bounce must not start a ballistic arc.
+    const crest=ramp>.072&&grade<ramp-.055&&pace>14&&travel>.01
+    if((!hop&&!crest)||v.surface==='water'||v.float>.02)return 0
+    // Only the sprung mass rebounds over a smooth crest. Sharp drops
+    // continue to accelerate under gravity after leaving the road.
+    up=hop?impulse:min(5.4,ramp*pace*.88)
+    v.takeoffGrade=0
+  }
+  const gravity=15.8
+  const height=(lift?old.y:v.y)+(up-gravity*dt*.5)*dt
+  up-=gravity*dt
+  if(height<=v.y){
+    v.lift=v.liftSpeed=v.flightPitch=0
+    const force=max(0,-up)
+    if(v._)v._.bounce=-min(1.74,force*.284)
+    return force
+  }
+  v.lift=height-v.y
+  v.liftSpeed=up
+  const trick=impulse?max(-1,min(1,(input?.z||0))):0
+  const target=-Math.atan2(up,max(9,pace))*.56-trick*(v.kind==='dirtbike'?.23:.094)
+  const pitch=v.flightPitch||0
+  v.flightPitch=(pitch+(target-pitch)*(1-Math.exp(-8*dt)))*min(1,v.lift*5)
+  v.y=height
+  return 0
 }
 
 // Integrate sprung height, fore-aft pitch and cross-axle roll. The tyre
@@ -67,7 +118,12 @@ export function suspension(v,stats,old,steps,dt) {
   const flat=!!v.punctures
   const n=max(1,steps)
   const h=dt/n
-  const rate=stats.performance?23:18
+  // Ride height belongs to the sprung chassis. The server and local
+  // prediction move the seats and glazing together, never the tyre contact.
+  const kit=stats.performance&&stats.pillars?v.kit|0:0
+  const firm=!!(kit&16384)
+  const drop=kit&16?.025:0
+  const rate=firm?30:stats.performance?23:18
   const baseY=v.y
   for(let k=1;k<=n;k++){
     const x=old.x+(v.x-old.x)*k/n,z=old.z+(v.z-old.z)*k/n
@@ -80,11 +136,12 @@ export function suspension(v,stats,old,steps,dt) {
       side+=u<0?-offset:offset
       long+=w<0?offset:-offset
     }
-    if(m.kick){lift+=m.kick;m.kick*=Math.exp(-h*20);if(m.kick<.0001)m.kick=0}
+    if(m.kick){lift+=m.kick*(firm?.67:1);m.kick*=Math.exp(-h*20);if(m.kick<.0001)m.kick=0}
+    lift-=drop*axles.length
     if(!lift&&!side&&!long&&!v.spring&&!v.bankRoad&&!v.pitchRoad&&!m.bounce&&!m.cross&&!m.dive)continue
     spring(v,'spring','bounce',lift/axles.length,rate,h)
     spring(v,'pitchRoad','dive',2*long/(axles.length*(axles[0][2]-axles[1][2])),rate,h)
-    if(axles.length===4)spring(v,'bankRoad','cross',side/(4*abs(axles[0][0])),rate,h)
+    if(axles.length>=4)spring(v,'bankRoad','cross',side/(axles.length*abs(axles[0][0])),rate,h)
   }
   v.y=baseY+v.spring
 }

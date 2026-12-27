@@ -358,6 +358,7 @@ export function riverside(bank,noise,random) {
   map.colorSpace=T.SRGBColorSpace
   const material=new T.ShaderMaterial({
     fog:true,
+    side:T.DoubleSide,
     uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),
       bank:{value:map},noise:{value:noise},clock:{value:0},rainfall:{value:0},skyLight:{value:0}},
     vertexShader:`
@@ -395,6 +396,11 @@ export function riverside(bank,noise,random) {
         }
         float grazing=pow(max(.0,1.+look.y),2.);
         gl_FragColor=vec4(mix(vec3(.005,.022,.05),color,.16+.51*grazing)+skyLight*vec3(.055,.112,.146),1.);
+        if(!gl_FrontFacing){
+          float shafts=pow(max(0.,look.y),4.);
+          float ripple=1.-smoothstep(.0,.08,abs(d.x+d.y));
+          gl_FragColor=vec4(vec3(.014,.134,.19)+vec3(.066,.245,.31)*(shafts+.44*ripple)*(.47+skyLight),1.);
+        }
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`
