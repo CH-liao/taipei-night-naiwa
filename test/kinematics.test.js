@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,PerspectiveCamera,Raycaster,Vector3,ShaderLib} from 'three'
 import {person} from '../public/people.js'
+import {traceActor} from '../public/rules.js'
 import {advanceStride,humanVolumes,lowerStance} from '../public/stance.js'
 import {selfView,clearRadius} from '../public/self-view.js'
 import {followCamera} from '../public/camera.js'
@@ -120,4 +121,22 @@ test('centre clearance is local, resizes in drawing-buffer pixels and restores s
   assert.equal(shader.uniforms.sightSize.value.y,1620)
   apply(me,false)
   assert.equal(mesh(me).material,shared)
+})
+
+test('idle pistol grip clears the sternum, raised hands intercept the same 2m shot',()=>{
+  const o=new Vector3(0,1.48,2),d=new Vector3(0,-.28,-2).normalize()
+  for(const aim of [false,true]){
+    const s={...origin(),z:0,yaw:0,pitch:0,weapon:2,aim}
+    const m=person(s)
+    for(let i=0;i<30;i++)m.userData.update(s,i*dt,dt)
+    m.updateMatrixWorld(true)
+    const first=new Raycaster(o,d).intersectObject(m,true).find(hit=>{
+      for(let n=hit.object;n;n=n.parent)if(n.name==='held'||!n.visible)return false
+      return true
+    })
+    const hit=traceActor(o,d,s)
+    assert.equal(hit.part,aim?'arm':'chest')
+    assert.ok(Math.abs(hit.dist-first.distance)<.02)
+    assert.equal(first.object.name.endsWith('Fist'),aim)
+  }
 })

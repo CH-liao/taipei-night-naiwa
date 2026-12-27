@@ -413,7 +413,11 @@ export function armStance(s,gait,stance,d,throwing,gun,changing=0,draw=0,wall=0)
     const aim=gait.aimBlend??+!!s.aim,loose=lerp(s.action==='shoot'?.27:1,.16,aim)
     const travel=loose*gait.run,beat=gait.arm*loose
     const pitch=clamp(s.pitch||0,-.92,1.07)
-    raise=-lerp(.65,.77,aim)-pitch*.72+.34*travel+.104*beat-.11*recoil+.12*jolt
+    // The two hands on a sidearm rest below the sternum. Lift together
+    // to fire and settle after recoil. Raised hands still stop rounds.
+    const settle=s.action==='shoot'?smoothstep(age,.048,.178):1
+    const low=s.weapon===2?.235*(1-aim)*settle:0
+    raise=low-lerp(.65,.77,aim)-pitch*.72+.34*travel+.104*beat-.11*recoil+.12*jolt
     flex=(s.weapon===2?-1.52:-1.78)-.16*travel-.128*beat+.044*(gait.shoulderBeat||0)*loose-.067*recoil-.28*jolt
     sweep=.455-.12*travel+.065*beat-stance.ry*.52
     flare=-.13-.115*travel-.05*beat
