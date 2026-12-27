@@ -57,7 +57,17 @@ const sideViews=[
   ['storefront',-664,55,2.36],['bank',-247,227,.3],['basement',720,-209,Math.PI,-.14,-2.3],
   ['screen',-448,240,0,-.05,8],['rooftops',669,-131,1.63,-.52,83]
 ]
+// Single-guest inspection only. The first view is composed at 20:18
+// along the Shilin aisle. Camera overrides exist only in this local bundle.
+const oxViews=[
+  ['market',3.78,1.93,1.67],['front',2.4,1.15,.93],['face',.88,1.57,1.55],
+  ['profile',2.19,1.19,.93,Math.PI/2],['back',2.22,1.32,.91,Math.PI],
+  ['sidearm',2.07,1.33,1.01,-.58],['rifle',2.25,1.3,1.1,1.03],
+  ['crouch',1.98,1.02,.81,.84],['rotary',2.25,1.47,.98,-.55],
+  ['shoulder'],['scope'],['hands'],['unarmed']
+].map(([name,d,y,h,angle=0])=>[name,-512,-447,Math.PI-(name==='market'?.32:0),-.04,null,d,y,h,angle])
 const cases={
+  ox:{seconds:34,peers:1,phases:oxViews.map(s=>s[0]),survey:oxViews},
   side:{seconds:45,peers:1,phases:sideViews.map(s=>s[0]),survey:sideViews},
   trip:{seconds:66,peers:1,phases:['ximen','industry','xinyi','airport']},
   rush:{seconds:24,peers:1,phases:['dinner','shoot','turn','mixed','retreat','exit']},
@@ -223,7 +233,19 @@ function client(cases,isBaseline){
     }
     if(cases[kind].survey){
       const shot=cases[kind].survey[me.tour]
-      if(shot){view.yaw=shot[3];view.pitch=shot[4]??-.09;key('KeyW',kind!=='gate'&&kind!=='side'&&shot[0]!=='river'&&elapsed%2600<600)}
+      if(shot&&kind==='ox'){
+        const [label,x,z,yaw,pitch,,distance,height,focus,bearing]=shot
+        view.yaw=yaw;view.pitch=pitch
+        view.photo=distance?{from:[x+distance*Math.sin(bearing),height,z-distance*Math.cos(bearing)],at:[x,focus,z]}:null
+        if(trace.oxView!==label){
+          trace.oxView=label
+          if(label==='hands')tap('KeyY')
+        }
+        key('KeyC',label==='crouch')
+        view.aim=['rifle','shoulder','scope'].includes(label)
+        if(view.aim)keys.add('right')
+        else keys.delete('right')
+      }else if(shot){view.yaw=shot[3];view.pitch=shot[4]??-.09;key('KeyW',kind!=='gate'&&kind!=='side'&&shot[0]!=='river'&&elapsed%2600<600)}
     }else if(kind==='trip'){
       const car=state.vehicles.get(me.vehicle)
       if(car)view.yaw=car.yaw
@@ -647,10 +669,10 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
-      if(cases[kind].survey){r.world.time=kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}
+      if(cases[kind].survey){r.world.time=kind==='ox'?7.5:kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}
       if(kind==='cycle'){
         // Start at 05:22 in a pre-staged guest room. The simulation and
         // weather clock continue advancing at the normal rate.
@@ -673,6 +695,10 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
           if(p.tour!==n){
             const [,x,z,yaw,,alt]=survey[n]
             Object.assign(p,{x,z,y:alt??map.ground(x,z,100),yaw,vy:0,tour:n,swimming:false,parachute:false,climb:0,airborne:false,rescue:0})
+            if(kind==='ox'){
+              p.weapon=[0,0,0,0,0,2,5,3,19,3,6,5,0][n]
+              p.holster=p.sling=0;p.helmet=n===8?50:0;p.armor=n===8?100:0
+            }
             p._.ascent=null
             if(alt>10){
               const heli=this.craft.find(v=>v.kind==='heli'&&!v.seats.some(Boolean)&&v.hp)

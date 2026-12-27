@@ -5,47 +5,84 @@ import {objectModel} from './people.js'
 import {fleetSpecs,vehiclePose,isThrowable,throwCount} from './rules.js'
 import {categoryOf} from './arsenal.js'
 import {upperStance,barrelLengths,drawClock,heldClip,supportPoint} from './stance.js'
-import {parts} from './coach.js'
+import {oxFur} from './ox-coat.js'
 
 const {smoothstep,lerp,clamp}=T.MathUtils
 const {PI,sin,cos,max,min}=Math
 const up=new T.Vector3(0,1,0),neutral={lean:0,twist:0,tilt:0}
-const knit=0x20283a,leather=0x3b4150,hem=0xaa7146,edge=0x68768d
-const sphere=new T.SphereGeometry(.5,14,10),tube=new T.CylinderGeometry(.5,.59,1,20)
-const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.77})
-function solid(builder){
-  const body=parts()
-  builder(body)
-  return new T.Mesh(body.finishMesh(),cloth)
+const horn=new T.MeshStandardMaterial({vertexColors:true,roughness:.62})
+horn.name='ox-apricot-hoof'
+// Weld the shading of the U seam without losing the UV wrap.
+function finishShape(g,count){
+  g.computeVertexNormals()
+  const n=g.attributes.normal
+  for(let i=0;i<n.count;i+=count+1){
+    const v=new T.Vector3().fromBufferAttribute(n,i).add(new T.Vector3().fromBufferAttribute(n,i+count)).normalize()
+    for(const j of [i,i+count])n.setXYZ(j,v.x,v.y,v.z)
+  }
+  return g
 }
-function glove(d){
-  // The four curled digits have individual knuckles, seams and leather pads.
-  return solid(({stamp,add})=>{
-    stamp(sphere,knit,0,0,0,.105,.133,.136)
-    stamp(sphere,leather,.027*d,.005,.018,.078,.111,.115)
-    add(hem,.054*d,-.004,.025,.011,.046,.054,.21)
-    for(let i=0;i<4;i++){
-      const y=.043-i*.029,x=(i===3?.027:.022)*d
-      stamp(sphere,edge,x,y,-.041,.05,.036,.054)
-      stamp(sphere,knit,x-d*.034,y,-.051,.069,.031,.045)
-      stamp(sphere,leather,x-d*.062,y,-.023,.032,.03,.06)
+// Each palm is one closed surface. The cleft deepens only towards
+// the tips so the two rounded toes stay joined at the wrist.
+function hoofShape(){
+  const count=48,g=new T.SphereGeometry(1,count,44),p=g.attributes.position,tones=[]
+  const shade=new T.Color(0xac6440),base=new T.Color(0xffc699),tip=new T.Color(0xffe2bb)
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),edge=Math.abs(y)
+    const front=smoothstep(-z,-.85,.86)
+    const groove=(.42+.58*front)*Math.exp(-edge*18)
+    const r=1+.12*sin(edge*PI)-.25*groove
+    p.setXYZ(i,x*.058*r,y*.069,z*.064*r+.014*groove*front)
+    const color=base.clone().lerp(tip,.48*front+.14*(1+y)).lerp(shade,.91*groove+.13*(1-front))
+    tones.push(color.r,color.g,color.b)
+  }
+  g.setAttribute('color',new T.Float32BufferAttribute(tones,3))
+  finishShape(g,count)
+  const n=g.attributes.normal
+  for(let i=0;i<=count;i++){
+    n.setXYZ(i,0,1,0)
+    n.setXYZ(n.count-1-i,0,-1,0)
+  }
+  return g
+}
+
+// Shoulder to wrist follows local +Y. Wrap the common coat texture
+// once around the arm and comb it along decreasing V towards the hoof.
+function forelegShape(){
+  const g=new T.BufferGeometry(),pos=[],uv=[],tones=[],idx=[]
+  const rings=[[-.50,.012],[-.48,.055],[-.44,.077],[-.37,.082],[-.18,.081],[.04,.074],[.23,.062],
+    [.31,.058],[.36,.059],[.40,.056],[.434,.049],[.465,.036],[.48,.014]]
+  const count=96
+  for(const [j,[y,r]] of rings.entries())for(let i=0;i<=count;i++){
+    const u=i/count,a=u*2*PI
+    const tuft=.53*sin(27*a)+.28*sin(14*a+.7)+.19*sin(9*a+2.6)
+    const end=smoothstep(y,.21,.44)
+    const radius=r+.00085*sin(a*5-y*3)+(.0007+.0019*end)*tuft
+    const tone=.96+.03*tuft-.13*end
+    pos.push(radius*cos(a),y+end*.017*tuft*(1-smoothstep(y,.435,.48)),radius*sin(a))
+    uv.push(u,.5-y)
+    tones.push(tone,tone,tone)
+    if(i&&j){
+      const b=pos.length/3-1,c=b-count-1
+      idx.push(c-1,b-1,c,c,b-1,b)
     }
-    stamp(sphere,leather,-d*.041,.048,.014,.046,.056,.099,.62,-d*.5)
-  })
+  }
+  // The cabin camera can look almost straight down at the proximal end.
+  const end=(rings.length-1)*(count+1)
+  for(let i=1;i<count-1;i++)idx.push(0,i,i+1,end,end+i+1,end+i)
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setAttribute('color',new T.Float32BufferAttribute(tones,3))
+  g.setIndex(idx)
+  return finishShape(g,count)
 }
-function sleeve(){
-  return solid(({stamp})=>{
-    stamp(tube,0x303c54,0,0,0,.133,1,.134)
-    for(const [y,c,r,h] of [[.12,knit,.145,.087],[.215,edge,.14,.028],[.34,knit,.138,.2],[.427,hem,.139,.021]])
-      stamp(tube,c,0,y,0,r,h,r)
-  })
-}
+const palm=hoofShape(),drivingPalm=palm.clone().rotateY(PI),leg=forelegShape()
 // Highest sight line in local weapon space. This keeps the centre free,
 // including during recoil, without reducing world or viewmodel FOV.
 const sightHeight=[0,0,.173,.173,.173,.173,.274,0,0,0,0,.173,.173,.226,.226,.226,.226,.274,.274,.264,.226,.226]
 
-function arm(parent,d){
-  const hand=glove(d),forearm=sleeve(),axis=new T.Vector3()
+function arm(parent,d,driving=false){
+  const hand=new T.Mesh(driving?drivingPalm:palm,horn),forearm=new T.Mesh(leg,oxFur()),axis=new T.Vector3()
   parent.add(hand,forearm)
   const reach=(from,to,roll)=>{
     hand.position.copy(to)
@@ -62,9 +99,11 @@ function arm(parent,d){
 // buffer. Both perspectives consume the same attack, draw and reload clocks.
 export function firstPersonKit(){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.012,4)
-  const key=new T.DirectionalLight(0xffede0,2.36)
+  const key=new T.DirectionalLight(0xfff3e9,2.21)
   key.position.set(-1,3,2)
-  scene.add(new T.HemisphereLight(0xf1f5ff,0xc9b3a0,1.74),key)
+  const rim=new T.DirectionalLight(0xffeccb,.64)
+  rim.position.set(2,1,-2)
+  scene.add(new T.HemisphereLight(0xf1f5ff,0xc9b3a0,1.61),key,rim)
   const left=arm(scene,-1),right=arm(scene,1)
   const a=new T.Vector3(),b=new T.Vector3(),hand=new T.Vector3()
   const tools=new Map()
@@ -169,8 +208,8 @@ export function firstPersonKit(){
 }
 
 export function steeringHands(){
-  const root=new T.Group(),left=arm(root,-1),right=arm(root,1)
-  const stripe=solid(({add})=>add(0xffb33c,0,0,0,.027,.044,.046))
+  const root=new T.Group(),left=arm(root,-1,true),right=arm(root,1,true)
+  const stripe=new T.Mesh(new T.BoxGeometry(.027,.044,.046),new T.MeshStandardMaterial({color:0xffb33c}))
   root.add(stripe)
   const a=new T.Vector3(),b=new T.Vector3()
   const pull=shiftPull()

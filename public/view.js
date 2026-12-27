@@ -18,6 +18,9 @@ import {buildRoadside} from './props.js'
 import {makeCar,warmCar,makeBolt} from './cars.js'
 import {makeFrog,warmFrogs,frogCostume} from './frog.js'
 import {outfit,colors,handle} from './controls.js'
+import {warmOxBody} from './ox-body.js'
+import {warmOxHead} from './ox-head.js'
+import {prepareNap} from './ox-coat.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
@@ -122,6 +125,7 @@ function lobby(){
 }
 
 export function createView(canvas,options){
+  const coatReady=prepareNap()
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
@@ -151,6 +155,9 @@ export function createView(canvas,options){
   const spare=new Map()
   const residents=new Map()
   function* prepare(){
+    yield coatReady
+    yield* warmOxHead()
+    yield* warmOxBody()
     for(let i=0;i<4;i++){
       const m=person({id:'p'+i})
       spare.set(i,m)
@@ -158,6 +165,7 @@ export function createView(canvas,options){
     }
     const preview=person({id:'preview'})
     allowSight(preview,true)
+    preview.userData.previewOnly=true
     yield preview
     steam.prime()
     yield mirror.prepare(renderer,scene)
@@ -908,6 +916,7 @@ export function createView(canvas,options){
         continue
       }
       menu.remove(upload)
+      if(upload.userData.previewOnly)upload.userData.dispose()
       upload.traverse(m=>{if(m.isMesh)m.frustumCulled=true})
     }
     uploads.length=0

@@ -1,5 +1,9 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {buildOxHead} from './ox-head.js'
+import {oxBody} from './ox-body.js'
+import {oxFur} from './ox-coat.js'
+import {lowSeat} from './seat-posture.js'
 import {outfit,colors} from './controls.js'
 import {upperStance,armStance,stepStride,lowerStance,barrelLengths,drawClock,clipPosition,heldClip,gunStance,
   thigh,shin,recoveryStance,recoveryLimb} from './stance.js'
@@ -21,6 +25,7 @@ function joint(parent,x,y,z){
   const g=new T.Group()
   g.position.set(x,y,z);parent.add(g);return g
 }
+const helmetFit=new T.Vector3(1.15,.85,.964)
 const black=0x191a2b,steel=0x465266,yellow=0xf7bd31
 // Parts fixed to the same joint keep their colours and normals in one shared buffer.
 const rigid=new Map(),paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.78})
@@ -260,118 +265,83 @@ function recoveryPose(s,time,body,upper,head,limbs){
   }
 }
 
-function glove(elbow,d){
-  // Curl the fingertips toward the grip. Merge the seam, pads and cuff
-  // into the existing hand draw, with the palm as the anatomical pivot.
-  const key='glove'+d
-  if(!rigid.has(key)){
-    const g=new T.Group()
-    part(g,round,0x432f32,.162*d,0,-.051,.724,.934,.827)
-    part(g,round,0x202331,.31*d,.013,-.069,.511,.704,.665)
-    part(g,block,0x97795a,.529*d,0,-.079,.058,.188,.302)
-    for(let i=0;i<4;i++){
-      const y=.306-i*.207
-      part(g,round,0x5d4540,d*.223,y,.225,.478,.241,.372)
-      part(g,round,0x252838,-d*.027,y,.314,.586,.212,.213)
-      part(g,round,0x3d3336,-d*.268,y,.204,.214,.193,.365)
+// Keep the outfit colour and both unlock-free accessories. The narrow
+// identification tag sits below the ear, clear of the moving eyelid.
+function insignia(head,gear,trim,look){
+  part(head,round,0x6e4532,-.221,-.003,-.012,.049,.07,.047)
+  part(head,round,trim,-.231,-.012,-.011,.047,.058,.045)
+  part(head,round,0xffdc8c,-.247,.001,-.01,.018,.02,.021)
+  if(gear===1){
+    part(head,round,trim,0,.146,-.023,.398,.176,.33)
+    part(head,round,0x292643,0,.141,.142,.322,.028,.22)
+    part(head,round,trim,0,.15,.142,.327,.026,.229)
+    part(head,round,0xffde9f,0,.233,-.017,.038,.019,.04)
+  }else if(gear===2){
+    part(head,round,trim,0,.143,-.058,.429,.17,.068)
+    for(const d of [-1,1]){
+      part(head,round,black,d*.199,.094,-.067,.027,.16,.057).rotation.z=d*.19
+      part(head,round,0x313245,d*.218,-.044,-.05,.093,.152,.148)
+      part(head,round,trim,d*.25,-.043,-.05,.047,.127,.124)
+      part(head,round,0x344367,d*.264,-.042,-.05,.027,.098,.095)
+      part(head,round,trim,d*.276,-.042,-.05,.012,.068,.065)
     }
-    part(g,round,0x57403a,-d*.189,.269,-.115,.406,.391,.619).rotation.x=.36
-    bake(g,key)
   }
-  const hand=new T.Mesh(rigid.get(key),paint)
-  hand.position.y=-.288
-  elbow.add(hand)
-  return hand
+  bake(head,'ox-style'+look)
+  head.children[0].name='ox-insignia'
+  return head.children[0]
 }
-
 export function person(p){
   const root=new T.Group(), body=joint(root,0,.85,0), upper=joint(body,0,.24,0)
   body.name='hips'
-  const look=outfit(p),gear=Math.floor(look/8)
-  const skin=0xca8765,pants=0x303451,trim=Number.parseInt(colors[look%8].slice(1),16)
-  // Leave a visible strip of neck between the jaw and collar.
-  part(upper,tube,black,0,.028,0,.47,.488,.319)
-  part(upper,round,black,0,.202,0,.55,.16,.365)
-  part(upper,tube,trim,0,-.18,0,.492,.034,.33)
-  part(upper,round,trim,0,.212,-.112,.455,.158,.288)
-  part(upper,round,black,0,.221,-.111,.404,.135,.25)
-  part(upper,block,0xece7dd,0,.109,-.165,.229,.033,.04).rotation.z=.62
-  part(upper,block,trim,.015,.064,-.166,.154,.03,.043).rotation.z=.62
-  part(upper,tube,skin,0,.36,0,.154,.22,.148)
-  for(const d of [-1,1]){
-    part(upper,tube,0x353648,d*.135,.146,.077,.133,.193,.137).rotation.z=d*.33
-    part(upper,block,trim,d*.129,.082,.144,.104,.017,.009).rotation.z=-d*.09
-    part(upper,block,0x434658,d*.174,-.09,-.108,.019,.118,.039).rotation.z=-d*.38
-    part(upper,tube,0x424655,d*.077,.198,.151,.012,.163,.012).rotation.z=-d*.21
-  }
-  part(upper,block,0x626775,0,.043,.16,.012,.38,.014)
-  part(upper,block,steel,0,.139,.173,.023,.044,.016)
+  const look=outfit(p),gear=Math.floor(look/8),trim=Number.parseInt(colors[look%8].slice(1),16)
   const head=joint(upper,0,.503,.018)
   head.name='head'
-  const accessory=gear?new T.Group():null
-  if(gear===1){
-    part(accessory,round,trim,0,.125,-.014,.374,.194,.383)
-    part(accessory,block,trim,0,.11,.202,.303,.027,.165,-.1)
-  }else if(gear===2){
-    for(const d of [-1,1])part(accessory,round,trim,d*.169,.01,0,.090,.177,.148)
-    part(accessory,round,trim,0,.13,-.01,.396,.228,.084)
-    part(accessory,block,0x344367,0,.049,.144,.279,.068,.037)
-  }
-
-  part(head,round,skin,0,0,0,.306,.383,.316)
-  part(head,round,black,0,.084,-.029,.352,.304,.36)
-  part(head,round,black,0,-.019,-.083,.317,.314,.246)
-  part(head,round,0x191b29,0,-.047,.081,.3,.159,.172)
-  part(head,round,skin,0,.023,.153,.04,.061,.045)
+  const badge=insignia(head,gear,trim,look)
+  const animateFace=buildOxHead(head,oxFur())
   const limbs=[]
   for(const d of [-1,1]){
-    part(head,round,black,.066*d,.05,.138,.032,.021,.016)
-    part(head,round,0x36241f,.066*d,.075,.136,.069,.014,.013).rotation.z=d*.12
-    part(head,round,0xd6ab92,.092*d,.008,.119,.055,.035,.019)
-    part(head,round,skin,.145*d,-.016,0,.058,.09,.061)
     const leg=joint(body,d*.117,0,0),knee=joint(leg,0,-thigh,0)
     const ankle=joint(knee,0,-shin,0),foot=joint(ankle,0,0,0)
     const side=d<0?'left':'right'
     knee.name=side+'Knee';foot.name=side+'Foot'
-    part(leg,tube,pants,0,-.165,0,.207,.451,.212)
-    part(leg,round,0x3b4059,d*.013,-.178,-.005,.214,.329,.208)
-    part(leg,tube,0x282e45,0,-.316,0,.221,.055,.217)
-    part(knee,round,pants,0,0,0,.2,.206,.2)
-    part(knee,tube,pants,0,-.177,0,.161,.363,.174)
-    part(foot,round,black,0,0,.063,.19,.176,.32)
-    part(foot,round,0x495168,0,.026,-.012,.183,.113,.16)
-    for(let i=0;i<3;i++)part(foot,block,0xc4bec2,0,.083-i*.009,.072+i*.029,.102,.011,.012)
-    part(foot,block,0xe1e1db,0,-.066,.063,.165,.046,.296).name=side+'Sole'
+    const sole=joint(foot,0,-.066,.063)
+    sole.name=side+'Sole';sole.scale.set(.165,.046,.296)
     const arm=joint(upper,d*.26,.221,0),elbow=joint(arm,0,-.294,0)
-    part(arm,round,black,0,0,0,.19,.19,.19)
-    part(arm,tube,black,0,-.135,0,.174,.299,.181)
-    part(arm,tube,trim,0,-.169,0,.181,.053,.189)
-    part(elbow,round,black,0,0,0,.168,.174,.172)
-    part(elbow,tube,black,0,-.121,0,.141,.255,.149)
-    part(elbow,tube,0x34384a,0,-.216,0,.158,.076,.158)
-    const hand=glove(elbow,d)
-    bake(foot,'shoe')
-    bake(leg,'leg'+d)
-    bake(knee,'knee')
-    bake(arm,'arm'+trim)
-    hand.name=d<0?'leftFist':'rightFist'
-    bake(elbow,'elbow')
+    const hand=joint(elbow,0,-.288,0)
+    hand.name=side+'Fist'
+    hand.scale.set(.123,.165,.142)
     arm.rotation.order='YXZ'
     limbs.push({d,leg,knee,ankle,foot,arm,elbow,hand})
   }
-  bake(upper,'torso'+trim)
-  bake(head,'head')
-  const face=head.children[0],hair=face.geometry
-  if(accessory&&!rigid.has('style'+look)){
-    bake(accessory,'accessory'+look)
-    rigid.set('style'+look,mergeGeometries([hair,accessory.children[0].geometry]))
-  }
-  const style=gear?rigid.get('style'+look):hair
+  const {breathe,dispose}=oxBody(upper,limbs)
+  root.userData.dispose=dispose
   let helmet,vest
-  function equip(s){
+  function equip(s,lifted=0,clear=0){
     helmet=fit(head,helmet,'helmet',clamp(Math.ceil((s.helmet||0)/12.5),0,4))
     vest=fit(upper,vest,'armor',clamp(Math.ceil((s.armor||0)/25),0,4))
-    face.geometry=helmet?hair:style
+    if(vest)vest.scale.set(1.064,1,1.145)
+    badge.visible=!helmet||!gear
+    // Only the cosmetic assembly tucks in under a low roof. Never scale
+    // the head joint: its anchor also defines visor and hit coordinates.
+    const fitSeat=s.vehicle&&lowSeat(s.kind)
+    const size=fitSeat?.91:s.vehicle?.925:.957
+    // Let the cheek move off the stock, and lift the muzzle of the face
+    // as the barrel rises. Do not change joint, gun, ray or camera pose.
+    const pistol=categoryOf(s.weapon)===1
+    const high=clear*smoothstep(s.pitch||0,s.weapon===21?-.52:-.255,pistol?.24:.135)
+    const side=(s.weapon===19||s.weapon===20)?0:high
+    const palm=pistol?lifted*side:0
+    const offset=pistol?(.031+.009*smoothstep(s.pitch||0,1,1.45))*palm:
+      (s.weapon===17?.024:.015)*side
+    for(const m of head.children){
+      m.rotation.set(-.095*high-.352*palm,pistol?.135*palm:.265*side,0)
+      m.scale.set(size,size*.922,size*.962)
+      m.position.set(offset,-.029,-.009-.031*palm)
+      if(m===helmet){
+        m.position.y+=.03*size
+        m.scale.multiply(helmetFit)
+      }
+    }
   }
   equip(p)
   const move=locomotion(root,body,limbs)
@@ -381,7 +351,8 @@ export function person(p){
   let held,index,chute,recoveryAge,recoveryTime
   root.userData.update=(s,t,dt)=>{
     const vehicle=!!s.vehicle,dead=!s.hp,age=s.age
-    equip(s)
+    animateFace(s,t,dt)
+    breathe(s,t)
     const gait=move(s,dt)
     const gun=!vehicle&&!dead&&barrelLengths[s.weapon]
     const draw=drawState(s,t)
@@ -395,6 +366,7 @@ export function person(p){
     upper.rotation.set(stance.rx,stance.ry,stance.rz)
     head.rotation.set(stance.hx,stance.hy,stance.hz)
     const rig=gun&&!brace?gunStance(s,gait,stance,clipPose,draw,wall):null
+    equip(s,gait.aimBlend,rig?(1-draw)*(1-.52*changing):0)
     const carry=!dead&&!vehicle&&!brace&&!s.parachute&&!s.swimming
     sling(s,t,index,carry)
     holster(s,t,index,carry)
