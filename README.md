@@ -1,6 +1,6 @@
 # 台北夜線｜奶蛙世界
 
-遊戲網址 : <https://taipei-night-naiwa.onrender.com/>
+遊戲網址 : <https://taipeinight.duckdns.org>
 
 
 ## 和朋友進入同一間房
