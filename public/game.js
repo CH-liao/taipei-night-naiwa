@@ -1,3 +1,4 @@
+import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
 import {resolveKey,keyHint} from './controls.js'
 import {lookControl} from './look.js'
@@ -6,10 +7,11 @@ import {confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {unpack} from './sync.js'
 import {weaponWheel,throwableSlot} from './wheel.js'
+import {craftPicker} from './summon-ui.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
-import {weapons,heavyInput,useTarget} from './rules.js'
+import {weapons,heavyInput,useTarget,craftStats} from './rules.js'
 import {gunPreview,firearm} from './gun-preview.js'
 
 const canvas=$('world'),panel=$('panel'),nick=$('name')
@@ -18,6 +20,9 @@ let scene,ws,room,me,joining,backoff=0,lastFrame=0,keys=new Set()
 const state={},view={pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false,settings:options}
 const look=lookControl(view,options)
 const wheel=weaponWheel($('loadout'))
+const picker=craftPicker($('summonWheel'),panel,dialog,kind=>{
+  if(me?.hp&&!leaving&&!backoff&&!document.hidden&&ws?.readyState===WebSocket.OPEN)act('callCraft',kind)
+},notify)
 const movement=prediction(view.pos)
 const combat=combatHistory()
 const gun=gunPreview()
@@ -26,11 +31,24 @@ let cameraControl=false,acquiring=false
 let releasingPointer=false,manualWindow=false,escapeDown=false,leaving=false,exitTimer
 $('windowed').onclick=async()=>{manualWindow=true;await exitScreen(document)}
 // Some hosts consume keydown when releasing fullscreen or pointer lock.
+// Browsers can deliver pointer-lock exit, fullscreen exit and Escape in
+// different orders. Consume a single cancellation without reopening Pause.
+let cancelledPicker=-Infinity
+function cancelPicker(){
+  if(picker.held||picker.choosing){
+    picker.dismiss()
+    resetInput()
+    cancelledPicker=performance.now()
+    return true
+  }
+  return performance.now()-cancelledPicker<250
+}
 function escapeScreen(e){
   if(e.key!=='Escape'&&e.code!=='Escape')return
   if(e.type==='keyup'){
     if(escapeDown){escapeDown=false;return}
   }else escapeDown=true
+  if(!e.repeat&&cancelPicker()){e.preventDefault();return}
   if(e.repeat||!me||panel.open)return
   e.preventDefault()
   manualWindow=!!document.fullscreenElement
@@ -41,7 +59,7 @@ document.addEventListener('keydown',escapeScreen,true)
 document.addEventListener('keyup',escapeScreen,true)
 document.addEventListener('fullscreenchange',()=>{
   look.reset(null,performance.now())
-  if(!document.fullscreenElement&&me&&!manualWindow&&!panel.open)openSettings()
+  if(!document.fullscreenElement&&me&&!manualWindow&&!cancelPicker()&&!panel.open)openSettings()
   manualWindow=false
 })
 const params=new URL(location.href).searchParams
@@ -77,6 +95,7 @@ function busy(on){
   for(const el of document.querySelectorAll('.entry button'))el.disabled=on
 }
 function showMenu(reason=''){
+  picker.dismiss()
   clearTimeout(exitTimer);leaving=false
   if(panel.open)panel.close()
   document.exitPointerLock?.()
@@ -222,7 +241,8 @@ function connect(ready){
       releaseControl()
       $('hud').hidden=false;$('menu').hidden=true;error.textContent=''
       canvas.focus({preventScroll:true})
-      notify(keyHint(options.keys,'E 拾取　·　J 委託與車庫　·　Esc 選單'))
+      notify(keyHint(options.keys,'P 地圖　·　M 免費召喚　·　Y 切換人稱'))
+      notify(keyHint(options.keys,'E 互動　·　J 委託與車庫　·　Esc 選單'))
       if(room.starterGrant){
         notify('舊進度補發完成　保留原進度，餘額至少 100 萬，全武器與彈藥已補滿')
         room.starterGrant=false
@@ -241,6 +261,9 @@ function connect(ready){
       if(!me.hp||me.vehicle||reset)wheel.close()
       else wheel.update(me)
     }
+    // Remove only the automatic route. A manual or mission pin survives boarding.
+    const delivery=room.pin?.delivery
+    if(delivery&&(me.vehicle===delivery||!state.craft.get(delivery)?.hp))room.pin=null
     hud(me,state,room)
     room.reconnected=false
     view.pin=room.nav?.pin
@@ -249,6 +272,7 @@ function connect(ready){
     clearTimeout(timeout)
     if(ws!==socket||!joining)return
     if(leaving){ws=null;showMenu('退出時失去連線，請重新加入確認最後存檔。');health();return}
+    picker.dismiss()
     releaseControl()
     if(++backoff>5){showMenu('連線中斷，請重新加入');return}
     const line='正在重新連線… '+backoff+'/5'
@@ -267,6 +291,12 @@ function pulse(el,ms){
 }
 let lastGlass=-Infinity
 function eventEffect(e){
+  if(e.type==='supply')return supplyFeedback(e,me,options)
+  if(e.type==='craftDelivery'&&e.id===me.id&&Object.hasOwn(craftStats,e.kind)){
+    room.pin={x:e.x,y:e.y,z:e.z,name:e.name,delivery:e.vehicle}
+    notify(craftStats[e.kind].name+' · '+e.name+'　'+Math.round(hypot(me.x-e.x,me.z-e.z))+' m　'+keyHint(options.keys,'靠近按 F 搭乘'))
+    return sound('ui')
+  }
   const play=(type,level,src=e)=>spatial(type,level,me,view.yaw,src,undefined,e.type==='horn'?e.kind:e.voice)
   if(e.type==='tyre'||e.type==='prop'||e.type==='splash')return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/28))
   if(e.type==='empty')return play('empty',e.id===me.id?.75:max(0,.48-hypot(me.x-e.x,me.z-e.z)/12))
@@ -384,7 +414,7 @@ function windup(heavy=false){
 }
 function previewGun(now){
   if(!me||!me.hp||leaving||backoff||ws?.readyState!==WebSocket.OPEN||
-     wheel.active||panel.open||document.hidden||now-lastFrame>500)return
+     wheel.active||picker.held||panel.open||document.hidden||now-lastFrame>500)return
   const local=gun.preview(me,now)
   if(!local)return
   local.yaw=view.yaw;local.pitch=view.pitch;local.aim=view.aim
@@ -397,7 +427,7 @@ function controls(){
   const driver=me?.vehicle
   const hover=driver&&state.craft.get(driver)?.kind==='hoverbike'
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
-    yaw:y,pitch:view.pitch,wheel:wheel.active||undefined,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
+    yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
     crouch:held('ControlLeft'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
 function input(){
@@ -410,14 +440,15 @@ function input(){
   }
 }
 setInterval(input,1000/30)
-function resetInput(){wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input()}
+function resetInput(){picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input()}
 function releaseControl(){
   cameraControl=acquiring=false
   $('focusHint').textContent='點一下接手視角　再按左鍵攻擊'
   resetInput()
 }
-window.addEventListener('blur',releaseControl)
-document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseControl()})
+function lostFocus(){picker.dismiss();releaseControl()}
+window.addEventListener('blur',lostFocus)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)lostFocus()})
 window.addEventListener('resize',()=>look.reset(null,performance.now()))
 panel.addEventListener('close',releaseControl)
 function openSettings(){
@@ -430,10 +461,24 @@ for(const b of document.querySelectorAll('.settings'))b.onclick=openSettings
 document.addEventListener('keydown',e=>{
   const code=resolveKey(options.keys,e.code)
   if(!code)return
-  if(e.isComposing||document.hidden||panel.open||!me||e.metaKey)return
+  if(e.defaultPrevented||e.isComposing||document.hidden||!me||e.metaKey)return
+  if(panel.open){
+    if(!e.repeat&&code==='KeyP'&&$('map')){e.preventDefault();panel.close()}
+    return
+  }
   if(code==='Tab'||code==='Space'||code==='AltLeft'||code==='ControlLeft'||code==='Slash'||code.startsWith('Arrow'))e.preventDefault()
   if(e.repeat||!me.hp||leaving||backoff)return
-  if(wheel.active&&!wheelKeys.has(code))return
+  if(picker.held||wheel.active&&!wheelKeys.has(code))return
+  if(code==='KeyM'){
+    e.preventDefault()
+    if(me.vehicle||me.parachute||me.swimming||me.bail)return notify('請先回到地面，再召喚載具')
+    keys.clear();view.aim=view.rear=acquiring=false;view.swing=null
+    const now=performance.now()
+    look.reset(null,now)
+    picker.start(now,options.keys)
+    input()
+    return
+  }
   if(code==='Tab'){
     if(!me.vehicle){
       for(const k of keys)if(!wheelKeys.has(k))keys.delete(k)
@@ -450,7 +495,7 @@ document.addEventListener('keydown',e=>{
     e.preventDefault()
     look.center(me,state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle),performance.now())
   }
-  if(code==='KeyP'){options.firstPerson=!options.firstPerson;save()}
+  if(code==='KeyY'){options.firstPerson=!options.firstPerson;save()}
   if(code==='KeyZ'){options.shoulder*=-1;save()}
   if(code==='KeyH'&&me.vehicle&&!view.aim)view.rear=true
   if(code==='KeyL'&&state.craft.get(me.vehicle)?.kind==='hoverbike')view.aim=true
@@ -462,7 +507,10 @@ document.addEventListener('keydown',e=>{
     else if(open)store(shop,act,me)
   }
   if(code==='KeyF')act('enter',held('ShiftLeft')?'steal':undefined)
-  if(code==='KeyM')showMap(room,me,state,act)
+  if(code==='KeyP'){
+    releasingPointer=!!document.pointerLockElement
+    showMap(room,me,state,act)
+  }
   if(code==='KeyJ')showBoard(room,me,state,act)
   if(me.vehicle&&me.seat===0){
     const value={KeyN:'horn',KeyL:'beam',KeyO:'engine',KeyT:'park',Comma:1,Period:2,Slash:3}[code]
@@ -483,6 +531,20 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{
   const code=resolveKey(options.keys,e.code)
   if(!code)return
+  if(code==='KeyM'&&picker.held){
+    e.preventDefault()
+    if(!me?.hp||me.vehicle||document.hidden||panel.open||leaving||backoff)return resetInput()
+    const now=performance.now()
+    const locked=!!document.pointerLockElement
+    picker.release(me,state,now)
+    if(panel.open){
+      releasingPointer=locked
+      cameraControl=false
+    }
+    look.reset(null,now)
+    input()
+    return
+  }
   if(code==='Tab'&&wheel.active){
     e.preventDefault()
     const id=wheel.close(me)
@@ -497,7 +559,7 @@ document.addEventListener('keyup',e=>{
 })
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
-  if(!me?.hp||panel.open||wheel.active||leaving||backoff||acquiring)return
+  if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring)return
   const locked=document.pointerLockElement===canvas
   if(!locked)look.reset(e,performance.now())
   if(!cameraControl){
@@ -530,13 +592,16 @@ document.addEventListener('pointerlockerror',()=>{
 })
 document.addEventListener('pointerlockchange',()=>{
   look.reset(null,performance.now())
+  const cancelled=!document.pointerLockElement&&!releasingPointer&&!panel.open&&cancelPicker()
   if(!document.pointerLockElement)releaseControl()
+  if(cancelled)return
   if(releasingPointer||document.pointerLockElement){releasingPointer=false;return}
   if(!document.pointerLockElement&&me?.hp&&!panel.open){
     openSettings()
   }
 })
 document.addEventListener('mousemove',e=>{
+  if(picker.held){picker.move(e,document.pointerLockElement===canvas);return}
   if(wheel.active){wheel.move(e,me,document.pointerLockElement===canvas);return}
   if(!me?.hp||panel.open||!cameraControl||document.hidden||view.rear)return
   look.mouse(e,document.pointerLockElement===canvas,me.weapon,performance.now())
@@ -544,7 +609,8 @@ document.addEventListener('mousemove',e=>{
 function predict(dt,t){
   const flight=state.craft.get(me.vehicle)
   const v=flight??state.vehicles.get(me.vehicle)
-  if(!panel.open&&!document.hidden&&me.hp){
+  if(picker.held||picker.choosing)picker.frame(me,state,t)
+  if(!picker.held&&!panel.open&&!document.hidden&&me.hp){
     if(held('fire'))previewGun(t)
     if(!wheel.active&&me.weapon<2&&(held('fire')||held('KeyQ')))windup(held('KeyQ'))
     if(view.aim)view.rear=false

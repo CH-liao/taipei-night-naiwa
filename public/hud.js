@@ -1,5 +1,5 @@
 import {bounds,venues,marinas,district,roads,walls,garage,airport,water} from './map.js'
-import {bindings,remap,colors,outfit,handle,keyHint} from './controls.js'
+import {bindings,remap,colors,outfit,handle,keyHint,keyVersion,migrateKeys} from './controls.js'
 import {contracts,bonusJob,modPrices,gap,streets,modes} from './contracts.js'
 import {mapBox,mapPoint,navigate} from './navigation.js'
 import {boundaryGuide} from './flight.js'
@@ -27,6 +27,8 @@ export const options={volume:40,sensitivity:4,horizontal:1,vertical:1,hip:1,ads:
   keys:{},color:-1,outfit:0,cross:'ring',reticle:'#ffffff',numbers:true,contrast:false,ui:1,
   combat:100,motors:100,outdoor:100,voices:100}
 try{Object.assign(options,JSON.parse(localStorage.getItem('tn-options')))}catch{}
+options.keys=migrateKeys(options.keys,options.keyVersion)
+options.keyVersion=keyVersion
 export function save(){
   $('sound').innerHTML=icon(options.mute?'mute':'audio')
   const display=$('hud')
@@ -159,6 +161,7 @@ export function dialog(title,html){
 }
 function guide(back=()=>panel.close()){
   dialog('操作說明',$('guide').innerHTML)
+  for(const row of content.querySelectorAll('dt,dd,p'))row.textContent=keyHint(options.keys,row.textContent)
   $('guideBack').onclick=back
 }
 export function settings(playing,leave,resize,back){
@@ -175,6 +178,7 @@ export function settings(playing,leave,resize,back){
   const keys=$('rebind')
   if(keys?.append){
     function refresh(){
+      $('viewKey').textContent=keyHint(options.keys,'Y')
       for(const b of keys.children)b.textContent=bindings[b.value]+'　'+(options.keys[b.value]||b.value).replace(/^Key/,'')
     }
     for(const action of Object.keys(bindings)){
@@ -539,7 +543,7 @@ export function hud(me,state,room){
   const special=state.craft.get(me.vehicle),car=special??state.vehicles.get(me.vehicle)
   const {item,shop,open}=useTarget(me,state)
   const time=cityTime(room.tick/30)
-  update('clock',time.label+'　'+time.weather+keyHint(options.keys,'　J 委託　M 導航'))
+  update('clock',time.label+'　'+time.weather+keyHint(options.keys,'　J 委託　P 地圖　M 召喚'))
   navigate(room,me,state)
   const spec=me.job&&contracts[me.job.kind],step=spec?.steps[me.job.index]
   const arrow=$('arrow'),nav=room.nav

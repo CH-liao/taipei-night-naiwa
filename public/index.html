@@ -51,6 +51,7 @@
   <div id="damage"></div><div id="injury"></div>
   <div id="focusHint"></div><div id="prompt"></div><div id="banner" role="status"></div>
   <div id="loadout" hidden></div>
+  <div id="summonWheel" hidden></div>
   <section id="down" role="status" hidden><div><small id="downCause">生命歸零</small><strong id="downTitle">你已倒地</strong><em id="deathNote"></em>
     <div id="deathReport" hidden>
       <div id="fatalInfo"></div>
@@ -82,7 +83,7 @@
   <label>行駛跟隨<select data-setting="follow"><option value="hold">手動轉向後暫停</option><option value="off">關閉</option><option value="delay">閒置後跟隨</option></select></label>
   <label>跟隨延遲 0–5 秒<input type="range" min="0" max="5" step=".25" data-setting="delay"></label>
   <label>跟隨速度<input type="range" min="1" max="7" step=".5" data-setting="turnSpeed"></label>
-  <label>第一人稱 P<input type="checkbox" data-setting="firstPerson"></label>
+  <label><span>第一人稱 <b id="viewKey">Y</b></span><input type="checkbox" data-setting="firstPerson"></label>
   <label>換肩 Z<select data-setting="shoulder"><option value="1">右肩</option><option value="-1">左肩</option></select></label>
   <label>鏡距<input type="range" min=".65" max="1.4" step=".05" data-setting="distance"></label>
   <label>視野 50–85°<input type="range" min="50" max="85" data-setting="fov"></label>
@@ -110,7 +111,7 @@
   <label>介面與人物<input type="range" min="0" max="100" data-setting="voices"></label>
   </details>
   <details><summary>自訂按鍵</summary>
-  <p>點按功能後按新鍵，重複按鍵會交換。Tab、Esc 和數字保留。操作說明列出原始鍵位。</p>
+  <p>點按功能後按新鍵，重複按鍵會交換。Tab、Esc 和數字保留。P 開關地圖、M 召喚載具、Y 切換人稱為預設鍵位。</p>
   <div id="rebind"></div>
   <button id="restoreKeys">還原預設按鍵</button></details>
   <label>顯示效能資訊<input type="checkbox" data-setting="stats"></label>
@@ -119,19 +120,21 @@
 </template>
 <template id="guide">
   <dl><dt>W A S D</dt><dd>移動、駕駛</dd><dt>滑鼠移動</dt><dd>第一次點擊只接手視角，不攻擊。未鎖定時按住中鍵拖曳，或使用方向鍵。</dd><dt>左鍵 / 右鍵</dt><dd>攻擊 / 瞄準或格擋</dd><dt>Q / Alt</dt><dd>重擊 / 閃避</dd>
-  <dt>P / Z / H</dt><dd>切換人稱 / 換肩 / 車上按住後視</dd><dt>Home</dt><dd>視角回正，恢復行駛跟隨</dd>
+  <dt>Y / Z / H</dt><dd>切換人稱 / 換肩 / 車上按住後視</dd><dt>Home</dt><dd>視角回正，恢復行駛跟隨</dd>
   <dt>Shift / Ctrl</dt><dd>衝刺 / 蹲下</dd><dt>空白鍵</dt><dd>跳躍、翻越 / 手煞車</dd>
   <dt>O / T / N</dt><dd>停穩啟停引擎 / 駐車煞車 / 鳴笛</dd>
   <dt>L　,　.　/</dt><dd>車燈、左轉燈、右轉燈、雙閃。車行外側交車位按 B 維修享七五折。</dd>
   <dt>K / U</dt><dd>接管空駕駛座 / 緊急離座與脫困。高空開傘，水上游泳，使用 WASD 控制方向。</dd>
   <dt>F / Shift + F</dt><dd>上下車、搭乘 / 搶駕駛座</dd><dt>V</dt><dd>停車後或靠近翻覆車輛時扶正</dd>
-  <dt>E / G</dt><dd>撿取、商店 / 丟棄武器</dd><dt>R / 1–8</dt><dd>裝填 / 切換武器</dd><dt>Tab</dt><dd>按住開輪盤，移動滑鼠後放開切換。第 8 格用滾輪切換震爆球和手榴彈。</dd><dt>M / I</dt><dd>點地圖導航、分享測點及替代路線 / 複製邀請連結</dd><dt>J</dt><dd>委託、組隊、私人車庫、房主管理</dd><dt>B / C</dt><dd>停車維修 / 受飛彈威脅時施放干擾</dd><dt>Esc</dt><dd>遊戲選單、設定或儲存並退出至主選單</dd></dl>
+  <dt>E / G</dt><dd>撿取武器、商店互動 / 丟棄武器</dd><dt>R / 1–8</dt><dd>裝填 / 切換武器</dd><dt>Tab</dt><dd>按住開輪盤，移動滑鼠後放開切換。第 8 格用滾輪切換震爆球和手榴彈。</dd><dt>P / I</dt><dd>開關大地圖，點選地點導航 / 複製邀請連結</dd>
+  <dt>M</dt><dd>短按開啟免費召喚選單，選擇載具後確認。按住 0.4 秒開啟輪盤，移動滑鼠後放開召喚，回到中央或按 Esc 取消。</dd><dt>J</dt><dd>委託、組隊、私人車庫、房主管理</dd><dt>B / C</dt><dd>停車維修 / 受飛彈威脅時施放干擾</dd><dt>Esc</dt><dd>遊戲選單、設定或儲存並退出至主選單</dd></dl>
   <h3>初始裝備</h3>
   <p>新進度有 1,000,000 遊戲幣、全套武器、滿彈匣與滿備彈。預設徒手，按 3 拿手槍。重生、換房和重新連線會沿用存量。舊存檔保留原有餘額與裝備。</p>
   <h3>投擲物</h3>
   <p>左鍵快投，或按住右鍵預覽軌跡，再按左鍵投出。放開右鍵取消，不會耗用。軍需店可購買兩種投擲物，數字顯示該種類的剩餘總數。</p>
   <h3>陸海空載具</h3>
-  <p>按 M 找粉紅菱形標記的性能車，靠近按 F 駕駛。高速時按兩次 F 才會跳車。入彎時短按空白鍵甩尾，鬆開後反打方向、補油回正。撞倒燈桿會減速，車窗可擊碎，躲在玻璃後仍可能中彈。</p>
+  <p>徒步時按 M，所有玩家都能免費召喚。每人可保留一輛，換車前須等乘員離座。戰機在機場、快艇在碼頭交付。依導航前往，靠近後按 F 搭乘。</p>
+  <p>按 P 找粉紅菱形標記的性能車，靠近按 F 駕駛。高速時按兩次 F 才會跳車。入彎時短按空白鍵甩尾，鬆開後反打方向、補油回正。撞倒燈桿會減速，車窗可擊碎，躲在玻璃後仍可能中彈。</p>
   <p>在紫色車行櫃檯按 E 購車或取車。藍綠圓圈是快艇與飛行器。空白鍵升高、Ctrl 下降，戰機要先按 W 助跑。飛行機車按住右鍵或 L 鎖定，左鍵或 X 發射。快艇用空白鍵煞停。靠岸或降落停穩後按 F 離開。</p>
   <h3>瞄準、近戰與通緝</h3>
   <p>槍械、拳頭或短棍直接擊中奶蛙頭部或上胸可一擊擊倒。對玩家的傷害依武器、距離和命中部位計算。軍需店可買頭盔和背心，耐久足夠時，頭部直接受擊減傷 20%，胸腹減傷 25%。</p>
