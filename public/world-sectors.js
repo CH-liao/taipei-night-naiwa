@@ -340,6 +340,7 @@ export function sectorLayout(){
   for(const b of solids)cell(b.x,b.z).boxes.push(b)
   for(const a of decor)cell(a.x,a.z).features.push(a)
   for(const a of marinas.slice(4))cell(a.x,a.z).features.push({...a,y:0,kind:'pier',label:a.name})
+  for(const s of cells.values())s.span=s.boxes.some(b=>b.w>128||b.d>128)
   return [...cells.values()]
 }
 export function createSectors(parent){
@@ -373,9 +374,12 @@ export function createSectors(parent){
       for(const s of specs){
         const near=hypot(x-s.x,z-s.z)
         const priority=min(near,hypot(x+dx-s.x,z+dz-s.z)+45)
+        // At 55 m/s the lead disk extends 378 m beyond the far plane.
+        // A tile in the outer 18 m used to be built and discarded repeatedly.
+        const preload=priority<distance+203||s.span
         if(s.mesh){
           s.mesh.visible=near<distance+156||s.span
-          if(near>distance+360&&!s.span){
+          if(near>distance+360&&!preload){
             parent.remove(s.mesh)
             for(const m of s.mesh.children){
               if(m.isInstancedMesh)m.dispose()
@@ -383,7 +387,7 @@ export function createSectors(parent){
             }
             s.mesh=null
           }
-        }else if(priority<distance+203||s.boxes.some(b=>b.w>128||b.d>128)){
+        }else if(preload){
           s.priority=priority;queue.push(s)
         }
       }
@@ -392,7 +396,6 @@ export function createSectors(parent){
     const start=performance.now()
     while(queue.length){
       const s=queue.pop()
-      s.span=s.boxes.some(b=>b.w>128||b.d>128)
       s.mesh=makeSector(s,shared)
       parent.add(s.mesh)
       if(performance.now()-start>1.6)break

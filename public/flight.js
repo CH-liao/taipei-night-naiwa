@@ -55,7 +55,8 @@ function guideInput(v,input){
   // At a bend, commit to the side with room for a full turning circle,
   // even when going the other way would be a few degrees shorter.
   if(boat&&abs(error)>1.57){
-    if(!guide.turning)v._.turnSide=Math.sign((channel.x-v.x)*cos(v.yaw))||1
+    if(!guide.turning || !v._.turnSide) v._.turnSide = guide.turning && abs(v.steer)>.04 ?
+      Math.sign(v.steer) : Math.sign((channel.x-v.x)*cos(v.yaw))||1
     error=abs(error)*(v._.turnSide||1)
   }
   v.assist=guide.heading
@@ -73,38 +74,68 @@ export function parkedCraft(pos, i) {
   }
 }
 
-// Game controls are speed and climb requests. Momentum, yaw rate and the
-// approach to level flight use the server's clock, never client positions.
+// Slew at the actuator's full rate, then damp out the last part of its
+// travel. Integrate both phases, including a transition within one substep.
+// All state lives in the ordinary craft fields so an acknowledged snapshot
+// is sufficient to replay the same input on the next physics tick.
+function settle(value, target, rate, band, dt) {
+  const gap = abs(target-value), travel = rate*dt
+  if (!gap) return target || 0
+  if (gap >= band+travel) return value + (target>value ? travel : -travel)
+  const tail = min(gap,band)
+  const left = tail * Math.exp((gap-tail-travel)/band)
+  if (left < .00045) return target || 0
+  return target + (value>target ? left : -left)
+}
+
+const idle = {}
 function controls(v, input, dt) {
   const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'
-  const i = input ?? {}, throttle = i.z || 0, turn = -(i.x || 0)
-  const top = craftStats[v.kind].speed * (i.sprint ? 1 : .8)
-  const target = throttle > 0 ? throttle * top : jet && !v.grounded ? 0 : throttle * (boat ? 7 : jet ? 5 : 12)
+  const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
+  const limit = craftStats[v.kind].speed
+  const target = throttle > 0 ? throttle * limit * (i.sprint ? 1 : .8) :
+    jet && !v.grounded ? 0 : throttle * (boat ? 7 : jet ? 5 : 12)
   const brake = boat && i.brake
-  const coasting = !throttle && !brake
   const drive = boat ? 10 : light ? 24 : jet ? 18 : 13
   const resistance = jet && !v.grounded ? 1.6 : boat ? 5 : light ? 14 : 9
-  v.speed = approach(v.speed, brake ? 0 : target, dt * (brake ? 23 : coasting ? resistance : drive))
+  const old = v.speed, rate = brake ? 23 : throttle ? drive : resistance
+  v.speed = settle(old,brake ? 0 : target,rate,rate*(brake ? .018 : .045),dt)
+
+  // Normalise by the vehicle's fixed top speed. Toggling boost alone
+  // should not kick the nose or change the turn radius at the same speed.
+  const speed = v.speed/limit, pace = min(1,abs(speed))
   const steering = boat ? 1.3 : light ? 2.25 : jet ? 1.27 : 1.6
-  const rudder = boat ? clamp(abs(v.speed) / 4, .28, 1) * (v.speed < 0 ? -1 : 1) : 1
-  v.steer = approach(v.steer, turn, dt * (light ? 8 : 5))
-  v.spin = approach(v.spin, steering * v.steer * rudder, dt * (jet || boat ? 4 : 7))
-  v.yaw = wrap(v.yaw + v.spin * dt)
-  v.lateral = approach(v.lateral, -v.spin * v.speed * (boat ? .18 : jet ? .035 : .08), dt * 16)
-  v.rpm = approach(v.rpm, input ? .45 + .55 * abs(v.speed) / craftStats[v.kind].speed : 0, dt * 1.5)
+  // Keep the low-speed propeller wash for docking. A parked jet needs
+  // rolling wheels to turn, including reversed steering while backing up.
+  let authority = boat ? clamp(abs(v.speed)/4,.28,1)*(v.speed<0 ? -1 : 1) :
+    jet && v.grounded ? clamp(v.speed/10,-1,1) : 1
+  if (!v.returning && v.assist==null)
+    authority *= 1-(jet ? .2 : boat ? .12 : .16)*pace*pace
+  v.steer = settle(v.steer,turn,light ? 8 : 5,.22,dt)
+  v.spin = settle(v.spin,steering*v.steer*authority,jet || boat ? 4 : 7,.23,dt)
+  v.yaw = wrap(v.yaw + v.spin*dt)
+  const slip = -v.spin*v.speed*(boat ? .18 : jet ? .035 : .08)
+  v.lateral = settle(v.lateral,slip,16,boat ? 1.5 : .85,dt)
+  v.rpm = approach(v.rpm, input ? .45 + .55*pace : 0, dt * 1.5)
+
+  // Preserve the lift threshold, vertical acceleration and impact speeds.
+  // On a released key, taper the last metre per second into level flight.
   const vertical = (i.jump ? 1 : 0) - (i.crouch ? 1 : 0)
   let climb = vertical * (jet ? 17 : light ? 13 : 10)
-  // A jet must have runway speed. Releasing the climb key levels the nose,
-  // while slowing below lift speed or losing the pilot makes it descend.
   if (!input || (jet && v.speed < (v.grounded ? 14 : 10))) climb = -6
   if (boat) climb = 0
-  v.vy = approach(v.vy, climb, dt * (light ? 32 : 21))
-  const speed = v.speed / top
-  const pitch = boat ? speed * .07 : jet ? atan2(v.vy, max(20, v.speed)) : -.14 * speed + .006 * v.vy
-  const bank = -v.spin * (boat ? .09 : light ? .22 : jet ? .52 : .17)
-  const tilt = boat ? 1 : clamp(v.y / 2, 0, 1)
-  v.pitch = approach(v.pitch, pitch * tilt, dt * 1.1)
-  v.bank = approach(v.bank, bank * tilt, dt * 1.8)
+  const lift = light ? 32 : 21
+  v.vy = climb ? approach(v.vy,climb,dt*lift) : settle(v.vy,0,lift,1,dt)
+
+  // Acceleration lifts a planing hull and dips the nose of a rotorcraft.
+  // Bank follows yaw rate and forward speed, with little lean on the spot.
+  const load = clamp((v.speed-old)/(drive*dt),-1,1)
+  const pitch = boat ? .076*speed + .035*load : jet ? atan2(v.vy,max(20,v.speed)) :
+    -.13*speed + .006*v.vy - (light ? .038 : .055)*load
+  const bank = -v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
+  const tilt = boat ? 1 : v.grounded ? 0 : clamp((v.y-ground(v.x,v.z,v.y))/2,0,1)
+  v.pitch = settle(v.pitch,pitch*tilt,1.1,boat ? .13 : .09,dt)
+  v.bank = settle(v.bank,bank*tilt,1.8,light ? .13 : .19,dt)
 }
 
 // Low-speed docking, reversing and last-second steering can still reach a
@@ -169,11 +200,33 @@ export function touchdown(v,sink){
     clearance:max(0,-low),gear,part,landing,damage:Math.ceil(craftStats[v.kind].hp*loss)}
 }
 
+// Avoid allocating a closure and a search callback on each 120 Hz sweep.
+// A local replay may use a copy of the pilot's craft alongside the last
+// received body list. Test against the other bodies only.
+const wallHit = {}
+function obstacleAt(v,stat,prev,bodies) {
+  if (blockedByWall(v,stat,prev,airBounds)) return wallHit
+  for (const u of bodies) {
+    if (u===v || v.id!=null && u.id===v.id || abs(v.x-u.x)>11 || abs(v.z-u.z)>11) continue
+    if (carsTouch(v,u,prev)) return u
+  }
+}
+
+// A visual correction has to pass the same bounds and hull checks as a
+// simulated step. It must not place an airborne camera under a rising slope.
+export function craftBlocked(v,bodies) {
+  const stat=craftStats[v.kind], boat=v.kind==='boat'
+  const floor=boat?channel.y:validLanding(v)?ground(v.x,v.z,v.y):1
+  return v.y<floor-.001 || v.y+stat.height>airBounds.maxY+.001 ||
+    boat&&blockedByWall(v,stat,null,banks) || obstacleAt(v,stat,null,bodies)
+}
+
 // Sweep in increments below half a metre. A blocked horizontal step can
 // still climb free, and a blocked climb can fly back out under a bridge.
 export function navigate(v, input, dt, bodies, onImpact, onMove) {
   const stat = craftStats[v.kind], boat = v.kind === 'boat'
   const count = Math.ceil(dt * 120), h = dt / count
+  v._ ??= {}
   const guided=guideInput(v,input)
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
@@ -201,18 +254,16 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       v.y = clamp(v.y + v.vy * h, floor, airBounds.maxY - stat.height)
       if (v.y <= floor || v.y + stat.height >= airBounds.maxY) v.vy = 0
     }
-    let other
-    const blocked = () => blockedByWall(v, stat, prev, airBounds) ||
-      (other = bodies.find(u => u !== v && carsTouch(v, u, prev)))
-    if (blocked()) {
+    const hit = obstacleAt(v,stat,prev,bodies)
+    if (hit) {
       const speed = hypot(v.speed, v.lateral), climb = v.vy
-      const obstacle = other
+      const obstacle = hit===wallHit ? undefined : hit
       const horizontal = { x: v.x, z: v.z, yaw: v.yaw }, y = v.y
       Object.assign(v, prev, { y })
-      if (!boat && blocked()) {
+      if (!boat && obstacleAt(v,stat,prev,bodies)) {
         Object.assign(v, horizontal, { y: prev.y })
         v.vy = 0
-        if (blocked()) Object.assign(v, prev)
+        if (obstacleAt(v,stat,prev,bodies)) Object.assign(v, prev)
         onImpact(abs(climb), obstacle)
       } else {
         v.speed = speed > 4 ? -.1 * v.speed : 0

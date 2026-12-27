@@ -18,40 +18,87 @@ const setup = {
 export const chassis = {}
 for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   const { w, d } = vehicleStats[kind]
-  chassis[kind] = { mass, base, front, height, grip, inertia: mass * (w*w + d*d) / 12 }
+  const c = chassis[kind] = { mass, base, front, height, grip, inertia: mass * (w*w + d*d) / 12 }
+  // Rack response, torque rise time, coast drag and gear engagement time.
+  const bike = kind === 'bike', electric = kind === 'nova'
+  c.rack = bike ? 5.85 : vehicleStats[kind].performance ? 5.35 : 5.05 * 2.95 / c.base
+  // Integrating mean torque over each step needs a shorter sports ramp
+  // than sampling at the end to preserve the original launch pace.
+  c.rise = electric ? .079 : bike ? .094 : vehicleStats[kind].performance ? .093 : min(.148, .116 * c.mass / 1490)
+  c.coast = electric ? 1.42 : bike ? 1.19 : .86 + .14 * 1490 / c.mass
+  c.shift = electric ? .083 : bike ? .1 : vehicleStats[kind].performance ? .117 : .142
 }
 
 export function resetDrive(v) {
   v.speed = v.spin = v.lateral = v.steer = v.accel = v.braking = v.slip = 0
-  const motor = v._ ?? v
-  motor.power = 0
+  v.power = v.shiftDelay = 0
+}
+
+const steeringSpeed = (bike, speed) => clamp((speed - (bike ? 8 : 13)) / (bike ? 16 : 32), 0, 1)
+
+// The front tyre mesh and the contact patch take the same wheel angle.
+export function steeringAngle(kind, steer, speed, turn) {
+  const bike = kind === 'bike', fast = steeringSpeed(bike, abs(speed))
+  const ratio = (.75 + .25 * abs(steer)) * (1 - fast * (bike ? .42 : .29))
+  return steer * ratio * turn * .285 / (1 + abs(speed) * .038)
 }
 
 // +Z forward, +X right in the vehicle's local frame. Front wheel velocity
 // includes yaw about the centre of mass, as does the rear in the opposite sense.
 export function drive(v, input, dt) {
   const s = vehiclePerformance(v), c = chassis[v.kind]
-  const steer = clamp(-(input.x || 0) + s.pull * min(1, abs(v.speed) / 8), -1, 1)
-  const throttle = input.z || 0, hand = !!input.brake
+  if (!(dt > 0)) return
+  const wheel = clamp(-(input.x || 0), -1, 1)
+  const throttle = clamp(input.z || 0, -1, 1), hand = !!input.brake
   const a = c.base * (1 - c.front), b = c.base * c.front
-  const motor = v._ ?? v
   const n = Math.ceil(dt * 120), h = dt / n, old = v.speed
-  const service = throttle * v.speed < 0
-  v.braking = hand ? 1 : service ? abs(throttle) : 0
+  const bike = v.kind === 'bike'
+  // Both values must survive a snapshot. A replay should continue the
+  // torque ramp or gear change instead of engaging from rest at each ack.
+  v.power ??= 0
+  v.shiftDelay ??= 0
   for (let i = 0; i < n; i++) {
+    // A resting contact can leave tiny signed impulse round-off. It is
+    // already stationary and should not trigger another brake/shift cycle.
+    if (abs(v.speed) < 1e-9) v.speed = 0
     const speed = abs(v.speed)
-    v.steer = approach(v.steer, steer, h * (steer * v.steer > 0 ? 4.8 : 7.2) * (s.performance ? 1.18 : 1))
-    const angle = v.steer * s.turn * .285 / (1 + speed * .038)
+    const steer = clamp(wheel + s.pull * min(1, speed / 8), -1, 1)
+    const fast = steeringSpeed(bike, speed)
+    const lock = abs(v.steer)
+    const unwind = !steer || v.steer * steer < 0 || abs(steer) < lock
+    // A brief tap gives a lane correction. Full lock remains available
+    // in a tight junction, and opposite lock unwinds the wheel first.
+    const rack = unwind ? 5.55 + 2.2 * lock + fast : c.rack * (.77 + .47 * lock) * (1 - .27 * fast)
+    v.steer = approach(v.steer, steer, h * rack)
+    const angle = steeringAngle(v.kind, v.steer, speed, s.turn)
     const cs = cos(angle), sn = sin(angle)
     const opposing = throttle * v.speed < 0
     const brake = hand ? s.brake * (.52 + .48 * max(0, 1 - speed / 8)) : abs(throttle) * s.brake
+    // Complete a stop before engaging reverse, independent of how many
+    // substeps happen to fit in the current render or physics frame.
+    const available = speed < .05 ? max(0, h - v.shiftDelay) : h
+    const shifting = available <= 1e-9 && !!throttle && !hand
+    const stop = !hand && opposing && speed <= brake * h + 1e-9
+    v.braking = hand ? 1 : opposing || shifting ? abs(throttle) : 0
+    if (stop && !shifting) v.shiftDelay = c.shift - max(0, h - speed / brake)
+    else if (hand || speed >= .05) v.shiftDelay = 0
+    else v.shiftDelay = max(0, v.shiftDelay - h)
     let longitudinal
-    if (hand || service || opposing) longitudinal = -sign(v.speed) * min(speed / h, brake)
-    else if (throttle) {
+    if (hand || shifting || opposing) {
+      longitudinal = -sign(v.speed) * min(speed / h, brake)
+      v.power = 0
+    } else if (throttle) {
       const power = throttle * s.accel * (1 - .28 * (speed / s.speed) ** 2)
-      longitudinal = approach(motor.power * throttle > 0 ? motor.power : 0, power, s.accel * h * 10)
-    } else longitudinal = -sign(v.speed) * min(speed / h, .85 + .028 * speed + .0015 * speed * speed)
-    motor.power = hand || service || opposing || !throttle ? 0 : longitudinal
+      const prev = v.power * throttle > 0 ? clamp(v.power, -s.accel, s.accel) : 0
+      v.power = approach(prev, power, s.accel * available / c.rise)
+      longitudinal = (prev + v.power) * .5 * (available / h)
+    } else {
+      // Closing the throttle removes thrust immediately. Let engine drag
+      // build as the driveline unloads instead of instantly snapping to it.
+      v.power = approach(v.power, 0, s.accel * h * 7)
+      const drag = c.coast * (.78 + .034 * speed + .00155 * speed * speed)
+      longitudinal = -sign(v.speed) * min(speed / h, drag * (1 - .7 * min(1, abs(v.power) / s.accel)))
+    }
     // Weight transfers to the front wheels under braking. Locking the rear
     // wheels removes most of their lateral grip until the handbrake releases.
     const load = clamp(c.front - longitudinal * c.height / (c.base * 28), .32, .72)
@@ -67,20 +114,31 @@ export function drive(v, input, dt) {
     const lateral = v.lateral + h * (fx + rearForce) / c.mass
     const torque = fx * a - rearForce * b
     v.spin = clamp(v.spin + h * torque / c.inertia, -3.2, 3.2)
-    v.spin *= Math.exp(-h * (hand && speed > 5 ? .46 : steer && speed > 5 ? .95 : 3.8))
+    const steering = min(1, abs(steer) * 3) * clamp((speed - 2) / 3, 0, 1)
+    // A hard stop unloads the rear tyre, especially on the bike. Bleed
+    // excess yaw as the body slides, preserving intentional handbrake drift.
+    const instability = opposing ? abs(throttle) * min(1, abs(v.lateral) / 3) * (bike ? 7 : 3.5) : 0
+    const damping = .95 + instability + (1 - steering) * (2.85 + fast * 3.4)
+    v.spin *= Math.exp(-h * (hand && speed > 5 ? .46 : damping))
     const yaw = h * v.spin
     v.yaw += yaw
     v.lateral = lateral * cos(yaw) - forward * sin(yaw)
     v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), s.speed)
     const slip = max(abs(rearSlip) * 2.2, abs(frontSlip) * .65, hand ? .55 : 0)
     v.slip = approach(v.slip, min(1, slip) * min(1, hypot(speed, v.lateral) / 6), h * 6)
-    if (hand && abs(v.speed) < .05) v.speed = 0
+    // On a slide yaw can rotate lateral momentum across zero before
+    // the nominal braking distance. Count that as the same single stop.
+    if (stop || shifting || (hand && abs(v.speed) < .05)) v.speed = 0
+    else if (opposing && !hand && throttle * v.speed >= 0) {
+      v.shiftDelay = c.shift - h * abs(v.speed) / (speed + abs(v.speed))
+      v.speed = 0
+    } else if (speed === 0 && throttle * v.speed < 0) v.speed = 0
   }
   v.yaw = atan2(sin(v.yaw), cos(v.yaw))
-  v.accel = (v.speed - old) / dt
-  if ((!throttle || hand || service) && abs(v.speed) < .03 && abs(v.lateral) < .05 && abs(v.spin) < .03) {
+  if ((!throttle || hand || v.shiftDelay > 0) && abs(v.speed) < .03 && abs(v.lateral) < .05 && abs(v.spin) < .03) {
     v.speed = v.lateral = v.spin = v.slip = 0
   }
+  v.accel = (v.speed - old) / dt
 }
 
 export function velocity(v) {
