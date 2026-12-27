@@ -523,6 +523,7 @@ test('WS · owner controls, team membership, shared pins, checkpoints, reconnect
   assert.equal(fresh.state.players.get(fresh.id).job.index,1)
   assert.ok(!fresh.state.players.get(fresh.id).team)
   for(const c of [fresh,b])c.send({type:'quit'})
+  await waitFor('both final saves before closing storage',()=>fresh.left&&b.left)
 })
 
 test('WS · walk into the showroom, pay once, deliver to both clients and preserve title on reconnect',async t=>{
