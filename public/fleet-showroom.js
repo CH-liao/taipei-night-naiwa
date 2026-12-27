@@ -70,6 +70,10 @@ export function showroom(me,act,dialog,panel){
     model=makeCar(k,0)
     v={kind:k,x:0,y:0,z:0,hp:s.hp,yaw:0,speed:0,steer:0,spin:0,seats:[],grounded:true,
       style:me.styles?.[k]||0,kit:me.kits?.[k]||0,mode:+(k==='skycar'),deploy:+(k==='skycar')}
+    if(v.kit&16){
+      v.y=v.spring=-.025
+      model.position.y=v.y
+    }
     model.userData.update(v,0,.016,4)
     scene.add(model)
     const box=new T.Box3()

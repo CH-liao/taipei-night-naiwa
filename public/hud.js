@@ -412,7 +412,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
         const form=add('details','dress',''),title=document.createElement('summary')
         title.textContent='進階套件 · 逐項計價，拆回原廠免費'
         form.append(title)
-        workshopPanel(form,prior,kit=>act('kit',{kind,prior,kit}),!!me.vehicle,me.money)
+        workshopPanel(form,prior,kit=>{panel.close();act('kit',{kind,prior,kit})},!!me.vehicle,me.money,kind)
       }
       if(cost)button('升級至 '+(level+1)+' 階　＄'+cost,
         '需完成 '+(level+1)+' 份委託 · 加速 +7% · 煞車 +6% · 極速 +4%',

@@ -17,8 +17,8 @@ export const packages=[
   ['差速器',15,190,'開放','限滑 · 出彎減少空轉'],
   ['空力',16,175,'均衡','高下壓 · 犧牲尾速']
 ]
-export function validKit(code){
-  return Number.isSafeInteger(code)&&code>=0&&code<131072&&(code&3)!==3&&(code>>9&3)!==3
+export function validKit(code,kind){
+  return Number.isSafeInteger(code)&&!(kind==='nova'&&(code&4096))&&code>=0&&code<131072&&(code&3)!==3&&(code>>9&3)!==3
 }
 export function quote(old,code){
   let price=0
@@ -29,9 +29,10 @@ export function quote(old,code){
   }
   return price
 }
-export function workshopPanel(form,prior,send,disabled,money){
+export function workshopPanel(form,prior,send,disabled,money,kind){
   const selectors=[]
   for(const [name,bit,cost,...options] of packages){
+    if(kind==='nova'&&bit===12)continue
     const label=document.createElement('label'),sel=document.createElement('select')
     label.textContent=name+' · ＄'+cost
     options.forEach((value,i)=>sel.add(new Option(value,i)))

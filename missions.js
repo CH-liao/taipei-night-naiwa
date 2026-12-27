@@ -54,7 +54,7 @@ export function command(room,id,op,value,now=Date.now()){
   if(op==='kit'){
     const {kind,prior,kit}=value??{}
     if(typeof kind!=='string'||!Object.hasOwn(carPrices,kind)||!p.garage.includes(kind)||p.vehicle||
-      !validKit(kit)||prior!==(p.kits?.[kind]??0)||prior===kit)return
+      !validKit(kit,kind)||prior!==(p.kits?.[kind]??0)||prior===kit)return
     if(w.vehicles.some(v=>v.owner===id&&(v.seats.some(Boolean)||Math.abs(v.speed)>=1)))return say('請先停妥並等乘客下車')
     const cost=quote(prior,kit)
     if(p.money<cost)return say('餘額不足')

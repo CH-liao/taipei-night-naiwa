@@ -214,8 +214,8 @@ export function wheel(style){
   for(const side of style==='bike'?[1,-1]:[1]){
     outside=side
     ring(carbon,[[.26,0],[.32,lip],[.473,lip]],20)
-    ring(chrome,[[.469,lip+.01],[.515,lip-.018],[.46,lip-.051]])
-    ring(slick?0x171d29:0x32394b,[[.349,.205],[.35,lip-.142],[.325,lip-.132]],28)
+    ring(style==='blade'?0x474350:chrome,[[.469,lip+.01],[.515,lip-.018],[.46,lip-.051]])
+    ring(slick||style==='blade'?0x171d29:0x32394b,[[.349,.205],[.35,lip-.142],[.325,lip-.132]],28)
     ring(0x2b3240,[[.351,.302],[.355,.323]],20)
     ring(dark,[[.458,0],[.516,.17],[.493,.217]],20)
     ring(style==='turbine'?red:style==='disc'?cyan:0x8f99ad,[[.518,.072],[.52,.096]],20)
@@ -231,11 +231,11 @@ export function wheel(style){
         const row=(r,x,angle,half)=>[coord(x-.055,r,angle-half),coord(x,r,angle-half*.81),
           coord(x+.022,r,angle+half*.53),coord(x-.044,r,angle+half)]
         skin(fill,[row(.186,.488,a+d*.19,.182),row(.407,.481,a+d*.41,w*1.21),row(outer,.51,a+d,w)])
-        face(slick?0x52596a:chrome,[coord(.509,.33,a+d*.32+w*.21),coord(.535,outer,a+d+w*.28),
+        face(slick?0x52596a:style==='blade'?0x444151:chrome,[coord(.509,.33,a+d*.32+w*.21),coord(.535,outer,a+d+w*.28),
           coord(.535,outer,a+d+w*.7),coord(.509,.33,a+d*.32+w*.68)])
       }
       if(style==='split'||style==='mesh'||style==='blade'){
-        for(const s of [-1,1])branch(s*(style==='split'?.16:style==='blade'?.113:.243),style==='split'?.061:.041)
+        for(const s of [-1,1])branch(s*(style==='split'?.16:style==='blade'?.148:.243),style==='split'?.061:style==='blade'?.052:.041)
       }else branch(turn,flare)
       if(detail)face(dark,[coord(.52,.3,a-.062),coord(.53,.55,a-.042),coord(.53,.55,a+.042),coord(.52,.3,a+.062)])
       // Rotor vents, recessed lug heads and a machined spoke edge.

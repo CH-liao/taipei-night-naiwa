@@ -33,9 +33,9 @@ function doorArt({body,kind,belt,seatZ,base,x},s){
   if(kind==='apex'||kind==='viper'||kind==='gt'){
     const gt=kind==='gt',apex=kind==='apex'
     const point=(h,z,depth=0)=>[s*(x-.027+depth),h,seatZ+z]
-    const a=gt?.801:-.526,b=gt?.376:apex?-.039:-.279
-    const h=gt?belt-.218:belt-.175,low=base+(gt?.179:apex?.198:.137)
-    const q=[point(h,a),point(h-.034,b),point(low,b+(gt?.229:.09)),point(low+.021,a+(gt?-.07:.084))]
+    const a=gt?.801:apex?-.665:-.526,b=gt?.376:apex?-.035:-.279
+    const h=gt?belt-.218:apex?belt-.088:belt-.175,low=base+(gt?.179:apex?.134:.137)
+    const q=[point(h,a),point(h-(apex?.085:.034),b),point(low,b+(gt?.229:apex?.172:.09)),point(low+.021,a+(gt?-.07:apex?.262:.084))]
     face(rubber,q)
     const lip=[...q,q[0]]
     skin(gt?carbon:enamel,lip.map(([u,y,z])=>{
@@ -48,10 +48,10 @@ function doorArt({body,kind,belt,seatZ,base,x},s){
     }else{
       for(let j=1;j<4;j++){
         const dz=mix(a,b,j/4)
-        rail(0x292d3b,point(h-.051,dz,.006),point(low+.034,dz+.086,.006),.012,.024)
+        rail(apex?0x20202a:0x292d3b,point(h-(apex?.087:.051),dz,.006),point(low+.034,dz+(apex?.205:.086),.006),.012,apex?.041:.024)
       }
       skin(apex?enamel:carbon,sweep(9,t=>{
-        const y=low-.022-(apex?.11:.051)*Math.sin(t*PI*.62)
+        const y=low-.022-(apex?.059:.051)*Math.sin(t*PI*.62)
         const z=mix(a+.085,.841,t)
         return [point(y-.061,z,-.009),point(y-.027,z,.016),point(y,z,.012),point(y+.017,z,-.094)]
       }))
@@ -465,9 +465,13 @@ function accessories({body,kind,roof,aTop,cTop,seatZ,x,base,belt,back,nose,at,li
     // Buttresses run from the C posts to a vented engine cover.
     for(const s of sides){
       const u=s*x
+      // Anchor the buttress to the curved eave, including its longitudinal
+      // drop. A fixed distance below the centre peak floats above the post.
+      const e=topY(cTop,1),z=cTop+.04
       skin(track?carbon:enamel,[
-        [[u*.698,roof-.182,cTop],[u*.765,roof-.137,cTop],[u*.809,roof-.214,cTop]],
-        [[u*.674,belt-.07,hatch],[u*.794,belt+.196,hatch],[u*.915,belt-.054,hatch]],
+        [[u*cap*.91,topY(z,.91)-.035,z],[u*cap,topY(z,1)+.005,z],[u*(cap+.024),topY(z,1)-.044,z]],
+        [[u*.682,e-.09,cTop-.16],[u*.768,e-.037,cTop-.16],[u*.815,e-.117,cTop-.16]],
+        [[u*.674,belt-.07,hatch],[u*.794,belt+.129,hatch],[u*.915,belt-.054,hatch]],
         [[u*.69,belt-.067,back+.131],[u*.802,belt+.074,back+.131],[u*.888,belt-.091,back+.131]]
       ])
       contour(hood,nose,s*(track?.023:.47),s*(track?.181:.501),carbon)

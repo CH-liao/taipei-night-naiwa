@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
 import {command} from '../missions.js'
+import {encodePayload,decodePayload} from '../profile-payload.js'
 import {accounts} from '../profiles.js'
 import {nearbyBays} from '../public/contracts.js'
 import {fleetPrices,carPrices,roadSpecs,vehiclePerformance} from '../public/rules.js'
@@ -23,7 +24,7 @@ test('large 47-title receipt saves and restores every kit, tune, job and wallet 
   for(const [k,i] of p.garage.map((k,i)=>[k,i])){
     if(roadSpecs[k])p.mods[k]=i%2+1
     if(carPrices[k]){
-      p.kits[k]=maxKit-(i%2)*4
+      p.kits[k]=maxKit-(i%2)*4-(k==='nova'?4096:0)
       p.styles[k]=47-i%6
     }else if(roadSpecs[k]?.color)p.styles[k]=5
   }
@@ -33,14 +34,30 @@ test('large 47-title receipt saves and restores every kit, tune, job and wallet 
   t.diagnostic('full garage signed backup length '+second.initialReceipt.length)
   second.restore(q)
   for(const k of ['money','job','garage','mods','styles','kits','completed','inventory'])assert.deepEqual(q[k],p[k],k)
+  assert.ok(second.initialReceipt.startsWith('z1_'))
+  const larger={...decodePayload(second.initialReceipt.split('.')[0]),
+    inventory:Array.from({length:64},(_,i)=>({ammo:5+i%29,reserve:i*13%251})),
+    slots:[0,9,4,11,17,2,3,12],sling:3,holster:4,arsenalVersion:1}
+  const packed=encodePayload(larger)
+  assert.ok(packed.length+44<=1700)
+  assert.deepEqual(decodePayload(packed),larger)
+  t.diagnostic('synthetic 64-slot receipt size including signature '+(packed.length+44))
   await second.release()
+})
+test('small saves preserve old JSON encoding and compressed profiles enforce a size ceiling',()=>{
+  const data={starterClaimed:true,money:12,garage:['apex'],mods:{apex:1},styles:{apex:47}}
+  const legacy=Buffer.from(JSON.stringify(data)).toString('base64url')
+  assert.equal(encodePayload(data),legacy)
+  assert.deepEqual(decodePayload(legacy),data)
+  assert.throws(()=>encodePayload({oversized:'x'.repeat(65536)}))
 })
 test('only owned kits can be applied once, quotes ignore forged price and stale base, and occupied cars are protected',()=>{
   const world=new World(),room={world},p=world.add('a','一')
   const change=(kit,prior=0,kind='apex')=>command(room,p.id,'kit',{kind,prior,kit,cost:-100000})
   const wallet=p.money
   change(1)
-  p.garage=['apex','tank']
+  p.garage=['apex','tank','nova']
+  change(4096,0,'nova')
   for(const k of [3,1536,131072,-1,1.5,'32',null,{},false]){assert.ok(!validKit(k));change(k)}
   change(1,0,'tank')
   const v=world.callCar(p,'apex',nearbyBays(p))

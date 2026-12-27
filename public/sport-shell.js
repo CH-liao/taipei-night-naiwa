@@ -20,8 +20,8 @@ export const gtFender=[[-2.405,.742,.284,.59],[-2.17,.753,.277,.752],[-1.72,.791
 export const gtRoof=(f,z)=>[f*.354,1.549-.092*abs(f)**3-.122*(z+.055)**2,z]
 export function gtScreen(f,t){
   const [x,y,z]=gtRoof(f,.37)
-  return [mix(x,.493*f,t),mix(y,.644+.052*f*f,t)+.128*Math.sin(Math.PI*t),
-    mix(z,1.246-.337*f*f,t)+.044*(1-f*f)*Math.sin(Math.PI*t)]
+  return [mix(x,.493*f,t),mix(y,.575+.087*f*f,t)+.079*Math.sin(Math.PI*t),
+    mix(z,1.419-.393*f*f,t)+.065*(1-f*f)*Math.sin(Math.PI*t)]
 }
 function panel(rows){
   const n=rows[0].length,points=rows.flat().map(p=>p.map(Math.fround)),indices=[]

@@ -1,3 +1,4 @@
+import {encodePayload,decodePayload} from './profile-payload.js'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { weapons, fleetPrices as carPrices, ammoCapacity } from './public/rules.js'
 
@@ -65,19 +66,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
   }
   const sign=(key,text)=>createHmac('sha256',secret).update(key+'.'+text).digest('base64url')
   function pack(key,data){
-    let text=Buffer.from(JSON.stringify(data)).toString('base64url')
-    if(text.length>1656&&Array.isArray(data.garage)){
-      // Keep the full ownership list, inventory, grant marker and receipt
-      // envelope. Only large garages need this optional dense tuning vector.
-      // Slots follow the saved list (never a changing catalogue index).
-      const {mods,styles,kits,...rest}=data
-      const slots=Buffer.alloc(4*data.garage.length)
-      data.garage.forEach((kind,i)=>{
-        slots[i*4]=(styles?.[kind]??0)*3+(mods?.[kind]??0)
-        slots.writeUIntLE(kits?.[kind]??0,i*4+1,3)
-      })
-      text=Buffer.from(JSON.stringify({...rest,fleet1:slots.toString('base64url')})).toString('base64url')
-    }
+    const text=encodePayload(data)
     const receipt=text+'.'+sign(key,text)
     if(receipt.length>1700)throw Error('Save exceeds receipt size')
     return receipt
@@ -87,21 +76,7 @@ export async function accounts({url,secret,file='progress.local'}={}){
     const [text,tag,extra]=receipt.split('.')
     if(extra!==undefined||!tag||!/^[A-Za-z0-9_-]{43}$/.test(tag)||
       !timingSafeEqual(Buffer.from(tag),Buffer.from(sign(key,text))))return
-    const data=JSON.parse(Buffer.from(text,'base64url').toString())
-    if(data.fleet1!==undefined){
-      const slots=Buffer.from(data.fleet1,'base64url')
-      if(slots.length!==data.garage.length*4)throw Error('Incomplete garage settings')
-      data.mods={};data.styles={};data.kits={}
-      data.garage.forEach((kind,i)=>{
-        if(!Object.hasOwn(carPrices,kind))return
-        const packed=slots[i*4],kit=slots.readUIntLE(i*4+1,3)
-        if(packed%3)data.mods[kind]=packed%3
-        if(packed>=3)data.styles[kind]=Math.floor(packed/3)
-        if(kit)data.kits[kind]=kit
-      })
-      delete data.fleet1
-    }
-    return data
+    return decodePayload(text)
   }
   function cookie(req,res){
     const secure=!!url||req.socket.encrypted
