@@ -4,6 +4,11 @@ import {randomBytes} from 'node:crypto'
 // must still own the lease when it commits. A released writer can only
 // confirm its own exact, already committed final receipt, never write again.
 const leaseSeconds=15,retention=365*86400
+// During a rolling deploy, 944aca48 takes the same key with SET NX and
+// cannot read the new watermark. Keep its NX check closed after release
+// or a crash. A current client can take over immediately on release, or
+// after exactly the normal lease interval if the previous process died.
+const overlapMs=180_000
 export async function profileStore({url,secret,file}){
   if(url){
     if(!secret||secret.length<32)throw Error('Save signing key missing')
@@ -16,14 +21,20 @@ export async function profileStore({url,secret,file}){
       if redis.call('EXISTS',KEYS[1],KEYS[2],KEYS[3],KEYS[4])~=0 then return 0 end
       redis.call('SET',KEYS[4],ARGV[1],'EX',ARGV[2])
       return 1`,{keys:keys(key),arguments:[proof,String(retention)]})
-    const read=(key,token)=>client.eval(`
+    const leaseMs=String(overlapMs+leaseSeconds*1000)
+    const leaseState=`
       local owner=redis.call('GET',KEYS[2])
+      if owner and string.sub(owner,1,3)=='v3.' then
+        local ttl=redis.call('PTTL',KEYS[2])
+        if ttl>=0 and ttl<=tonumber(ARGV[#ARGV]) then owner=nil end
+      end
+    `
+    const read=(key,token)=>client.eval(leaseState+`
       if owner and owner~=ARGV[1] then return 0 end
-      redis.call('SET',KEYS[2],ARGV[1],'EX',ARGV[2])
+      redis.call('SET',KEYS[2],ARGV[1],'PX',ARGV[2])
       return redis.call('MGET',KEYS[1],KEYS[3],KEYS[4])`,
-      {keys:keys(key),arguments:[token,String(leaseSeconds)]})
-    const write=(key,token,value,stamp,release)=>client.eval(`
-      local owner=redis.call('GET',KEYS[2])
+      {keys:keys(key),arguments:['v3.'+token,leaseMs,String(overlapMs)]})
+    const write=(key,token,value,stamp,release)=>client.eval(leaseState+`
       if not owner and ARGV[4]=='1' and ARGV[2]~='' and
         redis.call('GET',KEYS[4])==ARGV[3] and redis.call('GET',KEYS[1])==ARGV[2] and
         redis.call('GET',KEYS[3])==ARGV[2] then return 1 end
@@ -33,8 +44,9 @@ export async function profileStore({url,secret,file}){
         redis.call('EXPIRE',KEYS[1],ARGV[5])
         redis.call('EXPIRE',KEYS[3],ARGV[5])
       end
-      if ARGV[4]=='1' then redis.call('DEL',KEYS[2]) else redis.call('EXPIRE',KEYS[2],ARGV[6]) end
-      return 1`,{keys:keys(key),arguments:[token,value,stamp,release?'1':'0',String(retention),String(leaseSeconds)]})
+      if ARGV[4]=='1' then redis.call('SET',KEYS[2],'v3.closed','PX',ARGV[7])
+      else redis.call('PEXPIRE',KEYS[2],ARGV[6]) end
+      return 1`,{keys:keys(key),arguments:['v3.'+token,value,stamp,release?'1':'0',String(retention),leaseMs,String(overlapMs)]})
     return {secret,reserve,read,write,close:()=>client.destroy()}
   }
 
