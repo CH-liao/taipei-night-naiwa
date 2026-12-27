@@ -19,7 +19,9 @@ test('all departures have a clear corridor, a warning, then a rate-limited autom
     const v=parkedCraft(dock,0),stat=craftStats[v.kind]
     const input=v.kind==='boat'?{z:1,sprint}:{...clear,sprint}
     let warning=0,turned=0,released=false,first=-1
-    for(let i=0;i<30*(v.kind==='boat'?78:42);i++){
+    const metres=v.kind==='boat'?water[0].d/2:airBounds.maxX
+    const seconds=Math.ceil(metres/(stat.speed*(sprint?1:.8)))+18
+    for(let i=0;i<30*seconds;i++){
       const prev=v.yaw
       navigate(v,input,dt,[v],unexpected,noop)
       const guide=boundaryGuide(v)

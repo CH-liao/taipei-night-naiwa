@@ -1,7 +1,8 @@
 import {vehicleStats,vehicleContact} from './rules.js'
 import {drive,velocity,carsTouch,blockedByWall,resetDrive} from './driving.js'
 import {nearbyPoles,ground} from './map.js'
-import {motorBounds,shore,suspension} from './roadside.js'
+import {submerged} from './world-regions.js'
+import {motorBounds,suspension} from './roadside.js'
 import {stepSeconds} from './sync.js'
 
 const {abs,min,max,hypot,ceil,sin,cos,atan2,exp}=Math
@@ -18,7 +19,7 @@ function copy(v){
 // Same vehicle footprints, world bounds, bridge level and standing poles
 // as carStep. Never write an impulse, damage or a collision event to a peer.
 function blocked(v,bodies,poles){
-  if(v.x<shore||blockedByWall(v,vehicleStats[v.kind],null,motorBounds))return true
+  if(submerged(v.x,v.z,v.y)||blockedByWall(v,vehicleStats[v.kind],null,motorBounds))return true
   for(const other of bodies){
     if(other.id===v.id)continue
     const x=other.x-v.x,z=other.z-v.z

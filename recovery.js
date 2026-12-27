@@ -1,3 +1,4 @@
+import {onBridge} from './public/world-regions.js'
 import {bounds,water,marinas,ground,nearbyWalls,walls} from './public/map.js'
 import {craftStats,vehicleStats,seatPose,vehicleContact,bodyRadius,traceWall} from './public/rules.js'
 import {land,supportHeight} from './public/locomotion.js'
@@ -51,7 +52,7 @@ function clearDescent(world,v,pad,top){
   // A craft already under a bridge can descend there; one over a roof or
   // standing light needs to clear the obstacle before beginning its flare.
   const stat=craftStats[v.kind]
-  if(!inland(pad.x,pad.z)||blockedByWall(pad,{...stat,height:stat.height+max(0,top-pad.y)},null,bounds)||
+  if(!inland(pad.x,pad.z)||river(pad.x,pad.z)||blockedByWall(pad,{...stat,height:stat.height+max(0,top-pad.y)},null,bounds)||
      world.poleContact(pad,true))return false
   for(const group of [world.vehicles,world.craft])for(const body of group){
     if(body!==v&&carsTouch(pad,body))return false
@@ -107,7 +108,18 @@ export function recoveryInput(world,v,driver){
     if(plan.phase==='approach')return steer(v,-111.46,plan.gate,plan.bridge?3.2:6.8)
     return steer(v,plan.x,plan.z,2.35)
   }
-  if(plan.phase==='climb'&&v.y>76)plan.phase='cruise'
+  if(plan.phase==='climb'){
+    // Choose a safe transit height for the swept rotor corridor.
+    if(plan.cruiseY==null){
+      plan.cruiseY=76
+      for(const b of walls){
+        if(b.x+b.w/2<min(v.x,plan.x)-5||b.x-b.w/2>max(v.x,plan.x)+5||
+           b.z+b.d/2<min(v.z,plan.z)-5||b.z-b.d/2>max(v.z,plan.z)+5)continue
+        plan.cruiseY=max(plan.cruiseY,b.base+b.h+6)
+      }
+    }
+    if(v.y>plan.cruiseY)plan.phase='cruise'
+  }
   if(plan.phase==='cruise'&&distance(v,plan)<1.3&&abs(v.speed)<1){
     const pad={...v,y:plan.y}
     if(clearDescent(world,v,pad,v.y))plan.phase='descend'
@@ -153,7 +165,7 @@ export function emergencyExit(world,p,v){
     for(const back of [0,-1,1,-2,2]){
       const off=sign*(stat.w/2+1.22)
       const x=v.x+cos(v.yaw)*off+sin(v.yaw)*back,z=v.z-sin(v.yaw)*off+cos(v.yaw)*back
-      const wet=river(x,z),height=wet?channel.y:supportHeight({x,z,y:v.y},v.y)
+      const wet=river(x,z)&&!(onBridge(x,z)&&v.y>=5.8),height=wet?channel.y:supportHeight({x,z,y:v.y},v.y)
       if(boat&&!wet)continue
       const swimming=wet&&v.y-height<2.4
       const parachute=!swimming&&v.y-height>1.1
@@ -271,7 +283,7 @@ export function specialMovement(world,p,dt){
   }
   p.speed=distance(before,p)/dt
   if(!swim){
-    const wet=river(p.x,p.z)
+    const wet=river(p.x,p.z)&&!(onBridge(p.x,p.z)&&before.y>=5.8)
     const floor=wet?channel.y:inland(p.x,p.z)?supportHeight(p,before.y):0
     p.vy=max(-4.3,p.vy-dt*7)
     p.y+=p.vy*dt

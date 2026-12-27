@@ -97,7 +97,7 @@ test('jet cannot take off vertically, assisted hover stays level and all airborn
     go(w,20)
     assert.equal(v.y,height)
     assert.ok(height>8 && v.vy===0 && !v.grounded)
-    go(w,310,{jump:true})
+    go(w,30*Math.ceil(airBounds.maxY/10+2),{jump:true})
     assert.equal(v.y + craftStats[kind].height,airBounds.maxY)
     assert.equal(v.vy,0)
     go(w,80,{z:1,sprint:true})

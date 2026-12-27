@@ -136,7 +136,7 @@ function airfieldLabels(anisotropy){
     ['第一機棚','HANGAR  01'],['第二機棚','HANGAR  02'],['場務中心','OPERATIONS'],['夜線機場','NIGHTLINE  AIRFIELD'],
     ...venues.map((v,i)=>[v.name,['NORTH  STATION','EAST  DEPOT','HARBOUR   03','SONG  STUDIO'][i]]),
     ...vendors.map((v,i)=>[v.name,['GRILL','TEA','COFFEE','HOT  SOUP'][i]+'   '+String(v.open).padStart(2,'0')+'–'+String(v.close).padStart(2,'0')]),
-    ...marinas.map((m,i)=>[m.name,'RIVER   /   PIER   0'+(i+1)]),
+    ...marinas.slice(0,4).map((m,i)=>[m.name,'RIVER   /   PIER   0'+(i+1)]),
     ['北門　往淡水','01   NORTHBOUND'],['機具檢修區','MAINTENANCE   02'],['裝卸月台','BAY   03'],['版畫工作室','PRINTMAKING'],
     ['出口　↑','EXIT   /   TICKETS'],['注意轉動','KEEP   CLEAR'],['燈港　貨運','PORT   EXPRESS'],['松菸　特展','CITY   IN   PRINT']
   ]
@@ -298,7 +298,7 @@ export function buildAirfield(scene,{box,bulb,disk,pool,bloom,surface,anisotropy
 
   // Fixed quay. The deck starts on the navigable sidewalk, and extends
   // to the boat's gunwale without putting posts in the boarding path.
-  for(const [i,{z:pier}] of marinas.entries()){
+  for(const [i,{z:pier}] of marinas.slice(0,4).entries()){
     box(0x413b35,-105.41,-.16,pier,3.91,.311,9.64)
     for(let j=-14;j<=14;j++)box(j%2?0x836449:0x8d735a,-105.41,-.018,pier+.33*j,3.89,.055,.318)
     for(const d of [-1,1]){
@@ -341,10 +341,5 @@ export function cityEdges(box,bulb){
   }
   const l=bounds.minX-.42,r=bounds.maxX+.42,n=bounds.minZ-.42,s=bounds.maxZ+.42
   edge(l,s,r,s);edge(r,s,r,n);edge(r,n,l,n)
-  let last=n
-  for(const {z} of marinas){
-    edge(l,last,l,z-4.8)
-    last=z+4.8
-  }
-  edge(l,last,l,s)
+  edge(l,n,l,s)
 }

@@ -1,5 +1,5 @@
 import { crossing } from './obstacles.js'
-import { ground, walls } from './map.js'
+import { ground, nearbyWalls } from './map.js'
 import { bodyRadius, needsRest, playerHeight, walkBody } from './rules.js'
 import { stepSeconds } from './sync.js'
 
@@ -28,9 +28,9 @@ function overlaps(a, wall) {
 export function supportHeight(a, previous = a.y, changes) {
   let floor = ground(a.x, a.z, previous)
   const step=crossing(a.x,a.z,bodyRadius(a),changes,previous,playerHeight(a))
-  if(Number.isFinite(step))floor=max(floor,step)
+  if(step>0&&Number.isFinite(step))floor=max(floor,step)
   if (previous <= floor) return floor
-  for (const wall of walls) {
+  for (const wall of nearbyWalls(a.x,a.z)) {
     const top = wall.base + wall.h
     if (top > floor && top <= previous + .01 && overlaps(a, wall)) floor = top
   }
@@ -46,7 +46,7 @@ export function land(a, floor = supportHeight(a)) {
 export function limitCeiling(a, from) {
   if (a.y <= from) return
   const height = playerHeight(a)
-  for (const wall of walls) {
+  for (const wall of nearbyWalls(a.x,a.z)) {
     if (wall.base < from + height || wall.base >= a.y + height || !overlaps(a, wall)) continue
     a.y = wall.base - height
     a.vy = 0

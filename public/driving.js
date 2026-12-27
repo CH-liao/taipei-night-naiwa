@@ -145,7 +145,7 @@ export function blockedByWall(v, stats, previous, limits = bounds) {
   if (v.z - rz < limits.minZ) return { nx: 0, nz: 1, depth: limits.minZ - v.z + rz }
   if (v.z + rz > limits.maxZ) return { nx: 0, nz: -1, depth: v.z + rz - limits.maxZ }
   for (const b of nearbyWalls(v.x, v.z, max(rx, rz))) {
-    if (v.y >= b.base + b.h - .01 || v.y + stats.height <= b.base) continue
+    if (v.y >= b.base + b.h - .01 || v.y + stats.height <= b.base || b.style==='deck'&&v.y>b.base) continue
     if (abs(v.x - b.x) >= rx + b.w/2 || abs(v.z - b.z) >= rz + b.d/2) continue
     const hit = overlap(v, b, b, 0, previous)
     if (hit) return hit

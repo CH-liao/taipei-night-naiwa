@@ -2,7 +2,7 @@ import { roads, water, bounds } from './map.js'
 
 const { abs, min, max, sin, cos } = Math
 export const shore = water[0].x + water[0].w / 2
-export const motorBounds = { ...bounds, minX: shore - 12 }
+export const motorBounds = bounds
 
 // Raised, bevelled strips on the long edges of the old square blocks. Leave
 // intersections and crossing ramps open. Sampling follows the same grid as
