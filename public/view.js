@@ -183,13 +183,16 @@ export function createView(canvas,options){
   let prepared=false,prime=0,finish
   const ready=new Promise(resolve=>{finish=resolve})
   function warm(){
-    const deadline=performance.now()+3
+    // A pickup badge and an entire car used to each consume a quarter
+    // of a lobby frame. Batch the small meshes, but yield on the CPU
+    // budget as well as the upload limit. All passes still run.
+    const deadline=performance.now()+4
     do{
       const {value,done}=queue.next()
       if(done){prepared=true;break}
       if(value?.isGroup||value?.isInstancedMesh)uploads.push(value)
       if(value?.then)compiles.push(value)
-    }while(uploads.length<4&&performance.now()<deadline)
+    }while(uploads.length<12&&performance.now()<deadline)
   }
   function waitForAssets(){
     // A background tab may stop generating frames. It must not strand an open socket.
