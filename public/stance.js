@@ -1,6 +1,7 @@
 // Body coordinates are metres in the player's local frame. Both the
 // drawable rig and the server use these same attack and impact curves.
 import {saddle,riderGrip,standing} from './utility-riders.js'
+import {climbPose,climbLimb} from './water-climb.js'
 import {busStand,busGrip,busBalance} from './utility-bus.js'
 import {lowSeat,seatedGrip,steeringRoll,shiftStyle,driverGrip} from './seat-posture.js'
 import {bridgeHeight,flyoverX} from './map.js'
@@ -198,6 +199,9 @@ function plant(b,hip,aligned=false){
 
 const strides=new WeakMap()
 const strideLength=(side,run,load)=>lerp(2.06+run-(.246-.101*run)*abs(side),1.37,load)
+// Ease the first swing through the full walking speed after stopping. A
+// crouched walk has a shorter stride and reaches full support earlier.
+const walkWeight=(pace,crouch)=>smoothstep(pace,0,lerp(3.25,2.6,crouch))
 const bodyLoad=(s,off,crouch,dive)=>max(smoothstep(crouch,0,1),dive,s.weapon===19&&!off?.135+.084*(s.spin||0):0)
 // Only the gait clock and quantized blend inputs cross the wire. The
 // integrator keeps unrounded values in a private per-player state.
@@ -212,7 +216,15 @@ export function advanceStride(s,dt){
   const sample=[Math.round(g.vx*100),Math.round(g.vz*100),Math.round(g.turn*100),
     Math.round(g.brake*100),Math.round(g.crouch*100),Math.round(g.dodge*100),
     Math.round(g.landTime*1000),Math.round(g.impact*100),g.lead,Math.round(g.draw*1000),Math.round(g.aimBlend*100)]
-  if(!s.stride||sample.some((value,i)=>s.stride[i]!==value))s.stride=sample
+  // Shooting and jumping can overlap a partial reload and reset action age.
+  // Keep its starting clock only during individual loading so the whole
+  // skeleton and its contact volumes use the same continuous working pose.
+  if(s.reload&&weapons[s.weapon]?.individual){
+    if(g.reloading!==s.weapon||s.reload>g.remaining)g.start=s.reload
+    g.reloading=s.weapon;g.remaining=s.reload
+    sample.push(Math.round(g.start*1000))
+  }else g.reloading=0
+  if(!s.stride||sample.length!==s.stride.length||sample.some((value,i)=>s.stride[i]!==value))s.stride=sample
 }
 export function stepStride(g,s,pos,angle,dt,sync=false){
   let {x,z,yaw,vx=0,vz=0,turn=0,phase=s.gaitPhase??.16,crouch=0,dodge=0,brake=0,
@@ -238,13 +250,17 @@ export function stepStride(g,s,pos,angle,dt,sync=false){
     if(off)crouch=dodge=impact=0
   }else if(!air){
     const k=1-Math.exp(-22*dt),rate=min(1/dt,10/(travel||1e-8))
+    // Bound the rate of weight transfer, not the player's travel. Otherwise
+    // a sprint reversal can swap both support legs in a single frame.
+    const dvx=dx*rate-vx,dvz=dz*rate-vz
+    const transfer=min(k,dt*54/max(.001,hypot(dvx,dvz)))
     brake=lerp(brake,smoothstep(hypot(vx,vz)-travel*rate,.15,4),k)
     if(brake<.001)brake=0
-    vx=lerp(vx,dx*rate,k);vz=lerp(vz,dz*rate,k)
+    vx+=dvx*transfer;vz+=dvz*transfer
     turn=lerp(turn,clamp(rotation/(4*dt),-1,1),k)
   }
   const pace=hypot(vx,vz),run=smoothstep(pace,4.5,7.5)
-  const walk=smoothstep(pace,0,2.6)
+  const walk=walkWeight(pace,crouch)
   crouch=clamp(crouch+(!off&&s.crouch?1:-1)*dt*7,0,1)
   dodge=clamp(dodge+(!off&&s.action==='dodge'?1:-1)*dt*10,0,1)
   const dive=smoothstep(dodge,0,1)
@@ -258,12 +274,14 @@ export function stepStride(g,s,pos,angle,dt,sync=false){
   if(sync&&Number.isFinite(s.gaitPhase)&&!air&&!off){
     const diff=(1.5+s.gaitPhase-phase)%1-.5
     if(g.phase===undefined||!walk)phase=s.gaitPhase
-    else phase=(phase+clamp(diff*.12,-.4*((1+phase-before)%1),.18*dt))%1
+    else phase=(phase+clamp(diff*(1-Math.exp(-7.67*dt)),-.4*((1+phase-before)%1),.18*dt))%1
   }
-  const step=off||air||land||landTime<.08||!valid?0:phase<before?1:before<.5&&phase>=.5?-1:0
+  const step=off||air||land||landTime<.08||!valid||(!travel&&!rotation)?0:phase<before?1:before<.5&&phase>=.5?-1:0
   const initial=g.phase===undefined
-  const aim=!off&&s.aim?1:0
-  g.aimBlend=initial?aim:clamp(g.aimBlend+(aim?1:-1)*dt/.145,0,1)
+  // Keep the stock shouldered across shots; only recoil restarts per round.
+  const firing=!off&&s.action==='shoot'&&isGun(s.weapon)&&!s.reload
+  const aim=!off&&(s.aim||firing)?1:0
+  g.aimBlend=initial?aim:clamp(g.aimBlend+(aim?1:-1)*dt/(firing?.091:.145),0,1)
   Object.assign(g,{x,z,yaw,vx,vz,turn,phase,crouch,dodge,brake,airborne,vy,landTime,impact,lead,step,land})
   if(sync&&s.stride&&initial)Object.assign(g,readStride(s))
 }
@@ -283,7 +301,7 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
   const pace=hypot(vx,vz),run=smoothstep(pace,4.5,7.5)
   const lateral=pace>.04?(vx*cos(angle)-vz*sin(angle))/pace:0
   const forward=pace>.04?(vz*cos(angle)+vx*sin(angle))/pace:0
-  const walk=smoothstep(pace,0,2.6),pivot=turn*(1-walk)
+  const walk=walkWeight(pace,crouch),pivot=turn*(1-walk)
   const dive=smoothstep(dodge,0,1)
   const load=bodyLoad(s,off,crouch,dive)
   const length=strideLength(lateral,run,load)
@@ -352,7 +370,10 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     const released=lerp(transfer,.04,run)
     const beyond=length*(support*.5+edge*(1-support))
     const extension=max(0,beyond-.354)
-    const plantEnd=beyond-extension+extension/(1+extension/.115)
+    // At a deliberate walk a little extra toe travel limits the shoe's
+    // horizontal drift on the ground. Blend it out by the jogging pace.
+    const releaseDistance=.115+.046*(1-smoothstep(pace,3.25,4.5))*walk*abs(forward)
+    const plantEnd=beyond-extension+extension/(1+extension/releaseDistance)
     const arc=lerp(plantEnd,length*support*.5*cos(PI*edge),smoothstep(edge,released,.34))
     const stride=(flight?(flight<.5?-arc:arc):length*(support*.5-cycle))*weight
     const lift=sin(PI*flight)**2*weight
@@ -451,7 +472,10 @@ export function weaponKick(s){
   if(s.action!=='shoot'||!isGun(s.weapon))return 0
   const age=max(0,s.age||0)
   const recovery=[0,25,24,14,18,12,14][categoryOf(s.weapon)]
-  return kickScale[s.weapon]*Math.exp(-recovery*age)
+  // Distribute the impulse over the first two render frames without
+  // delaying the muzzle flash or altering the firing interval.
+  const rise=.025
+  return kickScale[s.weapon]*(age<rise?.22+.78*smoothstep(age,0,rise):Math.exp(-recovery*(age-rise)))
 }
 const grips=[0,0,0,.105,.153,.148,.158,0,0,0,0,.017,.008,.128,.146,.126,.144,.158,.133,.162,.105,.139]
 // Reload is timed against the server's remaining reload interval. The
@@ -559,11 +583,13 @@ export function armStance(s,gait,stance,d,throwing){
 }
 
 export function recoveryStance(s,time=s.age||0){
+  if(s.swimming&&s.climb>0)return climbPose(s.climb)
   const swim=s.swimming,stroke=swim?min(1,(s.speed||0)*.42):0,beat=time*5.2
   return {swim,stroke,beat,time,y:swim?1.02+.04*sin(beat):.84,
     angle:swim?.38+stroke*.61:-.13,roll:swim?.13*sin(beat):.034*sin(time*3)}
 }
-export function recoveryLimb({swim,stroke,beat,time},d){
+export function recoveryLimb({swim,stroke,beat,time,climb},d){
+  if(climb)return climbLimb(climb,d)
   const phase=beat+(d<0?PI:0)
   return {raise:swim?-.65+(.43+stroke*1.77)*sin(phase):-2.54,
     sweep:swim?.4*cos(phase):.04*d,flare:d*(swim?.83+.37*cos(phase):.49),
@@ -607,6 +633,14 @@ export function supportPoint(clip){
 }
 export function heldClip(s,duration){
   const clip=clipPosition(s.weapon,s.reload||0,duration)
+  clip.carry=clip.reach
+  if(s.reload&&weapons[s.weapon].individual){
+    // The free hand feeds each shell. The stock stays in one working pose
+    // until the final insert, including partial magazines.
+    const elapsed=s.stride?.[11]!=null?s.stride[11]*.001-s.reload:
+      s.action==='reload'?s.age??0:weapons[s.weapon].reload-s.reload
+    clip.carry=smoothstep(min(elapsed,s.reload),0,.14)
+  }
   if(s.weapon===4&&s.action==='shoot'&&!s.reload){
     const age=s.age||0
     clip.grip-=.048*smoothstep(age,.047,.155)*(1-smoothstep(age,.155,.32))
@@ -624,9 +658,8 @@ function reachArm(x,y,z,d,flare){
 }
 export function gunStance(s,gait,stance,clip,draw,wall){
   const index=s.weapon,cat=categoryOf(index),sidearm=cat===1,rotary=index===19,rocket=index===20
-  const {recoil,jolt}=stance,age=s.age||0,change=clip.reach
-  const fired=s.action==='shoot'?1-smoothstep(age,.065,.223):0
-  const lifted=max(gait.aimBlend??+!!s.aim,fired,rotary?s.spin||0:0)
+  const {recoil,jolt}=stance,age=s.age||0,change=clip.carry??clip.reach
+  const lifted=max(gait.aimBlend??+!!s.aim,rotary?s.spin||0:0)
   const loose=1-lifted,travel=gait.run*loose,beat=(gait.shoulderBeat+.8*gait.arm)*(1-.72*lifted)
   const pitch=clamp(s.pitch||0,-1,1.04)
   const shock=gait.tuck*.066+gait.cushion*.122+.112*jolt
@@ -696,7 +729,7 @@ export function gunStance(s,gait,stance,clip,draw,wall){
 export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity){
   const limbs=[{d:-1},{d:1}],gait=lowerStance(s,s,s.yaw||0,limbs)
   const gun=!s.vehicle&&s.hp!==0&&barrelLengths[s.weapon],clip=gun&&heldClip(s,reload||undefined)
-  const changing=clip?.reach||0
+  const changing=clip?.carry||0
   const draw=gun?drawAmount(s,(s.stride?.[9]||0)*.001):0
   const wall=gun?1-smoothstep(muzzleGap,.25,gun+.71):0
   const a=upperStance(s,gait,throwing,changing)

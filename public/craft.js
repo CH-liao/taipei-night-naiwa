@@ -2,7 +2,7 @@ import * as T from 'three'
 import {makePanel} from './fleet-craft-instruments.js'
 import {sportFinish,sportGlass} from './sport-custom.js'
 import {ground,water} from './map.js'
-import {fleetCraft} from './fleet-craft-art.js'
+import {fleetCraft,passengerLivery} from './fleet-craft-art.js'
 import {newCraft} from './fleet-craft-data.js'
 import {parts,finish,chrome,carbon,rubber,dark,ice,cyan,red,amber,enamel} from './coach.js'
 import {craftSpecs as craftStats,craftPanes,vehiclePose} from './rules.js'
@@ -614,7 +614,7 @@ export function makeCraft(kind,variant,model){
     }
   }
   const wear=hullWear(body,model.closedFrame,craftStats[kind])
-  let rotor=0,gear=0,rolling=0,panel,harness=0
+  let rotor=0,gear=0,rolling=0,panel,harness=0,livery
   group.rotation.order='YXZ'
   group.userData.update=(v,time,dt,distance,seat)=>{
     const {pitch,lean}=vehiclePose(v.kind?v:{...v,kind})
@@ -624,6 +624,12 @@ export function makeCraft(kind,variant,model){
     const speed=abs(v.speed||0)
     dress((v.style|0)%6,v.kit&131)
     body.material=alive?paint:toasted
+    if(kind==='bizjet'&&v.airline&&!livery){
+      livery=new T.Mesh(passengerLivery(),stock)
+      livery.name='airline'
+      body.add(livery)
+    }
+    if(livery)livery.visible=alive&&!!v.airline
     wear.update(v.damage)
     if(alive&&seat===0&&typeof document!=='undefined'){
       panel??=makePanel(group,kind,craftStats[kind])

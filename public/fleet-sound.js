@@ -42,7 +42,7 @@ export function motorBank(ctx,noise,bus,fx){
   air.buffer=noise;air.loop=true;band.type='bandpass'
   air.connect(band).connect(gust).connect(cabinet);air.start()
   const target=(param,n,time)=>param.setTargetAtTime(n,time,.036)
-  let previous,gear,load=0,beat=0,action=0,last=-Infinity,joint
+  let previous,gear,load=0,beat=0,action=0,last=-Infinity,joint,slowing=0
   return (v,s,t,brake,inside,now)=>{
     if(!v){
       if(previous){target(master.gain,0,now);previous=null}
@@ -68,11 +68,18 @@ export function motorBank(ctx,noise,bus,fx){
     }else if(gear&&v.gearIndex&&gear!==v.gearIndex)fx(gear<v.gearIndex?'upshift':'downshift',.56,now)
     else if(load>.63&&stress<.2&&(type==='turbo'||type==='race'))fx('bypass',.53,now)
     gear=v.gearIndex;load=stress
+    // S and Space are separate from the climb / jump command. Use actual
+    // wheel braking so a boost jump cannot trigger a tyre squeal.
+    const pedal=!!s.brake&&!sea&&v.braking>.1&&speed>1.6
+    const hand=pedal&&(v.handbrake??brake)
+    if(pedal&&(!engaged||slowing!==(hand?2:1)))beat=0
+    slowing=pedal?(hand?2:1):0
     if(t>beat){
       if(rot&&spin>.05){fx('rotor',.26+.45*spin,now);beat=t+(.145-.071*spin)*(k==='tandem'?.75:1)}
+      else if(hand&&!track&&speed>3){fx('skid',min(.94,.25+.42*pace+.26*(v.slip||0)),now);beat=t+.17}
+      else if(pedal){fx('brake',min(.93,.22+.42*pace+.29*min(1,abs(v.accel||0)/s.brake)),now);beat=t+.34}
       else if(track&&speed>1){fx('tread',.34+.37*pace,now);beat=t+.16-.102*pace}
-      else if((v.slip??+brake)>.35&&speed>3&&!sea&&!jet){fx('skid',min(1,v.slip??1),now);beat=t+.15}
-      else if(brake&&speed>4&&!sea&&!jet){fx('brake',.36,now);beat=t+.47}
+      else if(v.slip>.35&&speed>3&&!sea&&!jet){fx('skid',min(1,v.slip),now);beat=t+.15}
     }
     const arm=(v.boom||0)+(v.elbow||0)+(v.bucket||0)+(v.turret||0)+(v.deploy||0)
     if(engaged&&joint!==arm&&t>action){fx('ram',.42,now);action=t+.32}

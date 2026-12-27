@@ -70,7 +70,7 @@ export function firstPersonKit(){
   const tools=new Map()
   const flare=new T.Mesh(new T.OctahedronGeometry(),new T.MeshBasicMaterial({color:0xffde77}))
   const drawState=drawClock()
-  let k,tool,clip,raised=0,lit=0
+  let k,tool,clip,raised=0,lit=0,pace=0,running=0,sway=0,lift=0
   function update(s,t,dt,aspect,flash){
     if(camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix()}
     const gun=barrelLengths[s.weapon],toss=isThrowable(s.weapon),age=s.age||0
@@ -87,23 +87,27 @@ export function firstPersonKit(){
       if(gun)tool.add(flare)
       lit=0
     }
-    const mag=gun&&heldClip(s),change=mag?.reach||0
+    const mag=gun&&heldClip(s),change=mag?.carry||0
     const stance=upperStance(s,neutral,toss,change)
     const {wind,strike,follow,recoil,guarded,charge,cast,through}=stance
     const reach=max(.55,min(1,aspect))
     const low=drawState(s,t)
     const wall=gun?1-smoothstep(s.muzzleGap??10,.25,gun+.71):0
-    raised=lerp(raised,s.aim&&gun&&!s.reload?1:0,1-Math.exp(-dt*23))
+    // Match the shoulder's raise time even when aim changes on a shot.
+    raised=clamp(raised+(s.aim&&gun&&!s.reload?1:-1)*dt/.145,0,1)
+    const focus=smoothstep(raised,0,1)
     const phase=(s.gaitPhase??t*1.53)*2*PI
-    const pace=s.airborne?0:smoothstep(s.speed||0,0,3.75)
+    const blend=1-Math.exp(-24*dt)
+    pace=lerp(pace,s.airborne?0:smoothstep(s.speed||0,0,3.75),blend)
+    running=lerp(running,s.airborne?0:smoothstep(s.speed||0,4.5,7.5),blend)
     const land=(s.stride?.[7]||0)*.01*(1-smoothstep((s.stride?.[6]??500)*.001,.025,.23))
-    const bob=pace*(1-.75*raised)
-    const lift=bob*.01*sin(phase*2)-.025*land+(s.airborne?.013*clamp((s.vy||0)/6,-1,1):0)
-    const sway=bob*.014*sin(phase)
+    const bob=pace*(1-.75*focus)
+    lift=lerp(lift,bob*.01*sin(phase*2)-.025*land+(s.airborne?.013*clamp((s.vy||0)/6,-1,1):0),blend)
+    sway=lerp(sway,bob*.014*sin(phase),blend)
     a.set(.305*reach,-.46,-.02);b.set(-.31*reach,-.43,-.06)
     if(gun){
-      const r=raised*(1-wall),spin=k===19?s.spin||0:0
-      const run=smoothstep(s.speed||0,4.5,7.5)*(1-r)*(1-change)
+      const r=focus*(1-wall),spin=k===19?s.spin||0:0
+      const run=running*(1-r)*(1-change)
       const fold=max(wall,low)
       const x=(.177-.158*r+.065*change+.024*fold+(k===19?.048:0))*reach+sway
       const y=-sightHeight[k]-.085+.024*r-.14*fold-.035*run+.012*recoil+lift+.003*sin(t*2.79)
@@ -120,7 +124,7 @@ export function firstPersonKit(){
       hand.set(-.019,-.015,.002).applyQuaternion(tool.quaternion).add(grip)
       right.reach(a,hand,.02-.37*change)
       hand.set(support.x,support.y,support.z).applyQuaternion(tool.quaternion).add(grip)
-      left.reach(b,hand,.4+change*.38)
+      left.reach(b,hand,.4+mag.reach*.38)
       lit=flash?.weapon===k?.046:max(0,lit-dt)
       flare.visible=lit>0&&wall<.72
       tool.userData.tip(flare.position)

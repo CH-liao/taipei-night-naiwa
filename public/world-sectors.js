@@ -2,6 +2,10 @@ import * as T from 'three'
 import {terrain,basement,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
 import {marinas} from './map.js'
 import {cityTime} from './urban.js'
+import {districtAtlas,pavingGrain} from './district-atlas.js'
+import {districtBays} from './district-bays.js'
+import {industrialEquipment} from './industrial.js'
+import {drawAirliner} from './airliner-art.js'
 
 const {abs,max,min,ceil,floor,hypot}=Math
 const palette={
@@ -13,10 +17,11 @@ const palette={
   table:0x925242,tile:0x817b64,concrete:0x616265,deck:0x4f565d,step:0x9b8d77,tower:0x9a9fa6
 }
 const textRows=['北投溫泉','信義百貨','新光咖啡','西門映街','夜線影城','奶蛙茶鋪','南港機廠','鹽酥雞','麵線','甜不辣','急診　＋','台北商港','松庭會館','快車道　↑','Ｈ','０９　→','環西快速　↑　商港','公車　市府轉運站','機車停放區','北投雜貨舖','西門便利店','自動售票','高鐵　台鐵　捷運','往北門　↑','往淡水　↑','轉乘公車　↑','服務臺','０１ 月台','０２ 月台']
-const labels=[...new Set([...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name)])]
+const airLabels=['松山機場　國內線','安檢入口　↑','報到櫃台　→','←　抵達大廳','H 01','H 02','H 03','H 04']
+const labels=[...new Set([...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name),...airLabels])]
 function atlas(){
   const canvas=document.createElement('canvas')
-  canvas.width=1024;canvas.height=1024
+  canvas.width=1024;canvas.height=64*ceil(labels.length/4)
   const c=canvas.getContext('2d')
   c.textAlign='center';c.textBaseline='middle'
   for(const [i,label] of labels.entries()){
@@ -34,20 +39,24 @@ function atlas(){
 // Share materials and source geometries. A sector keeps one instanced batch
 // per material and one continuous triangle surface for roads and markings.
 function makeSector(spec,shared){
-  const group=new T.Group(),batch=[],lit=[],leaves=[],xyz=[],rgb=[],index=[],panels=[],uv=[]
-  const tint=new T.Color(),transform=new T.Object3D()
+  const group=new T.Group(),batch=[],lit=[],leaves=[],xyz=[],rgb=[],index=[],panels=[],uv=[],groundUV=[]
+  group.userData.sector={x:spec.x,z:spec.z}
+  const tint=new T.Color(),transform=new T.Object3D(),close=[]
   function box(x,y,z,w,h,d,color,store=batch){store.push([x,y,z,w,h,d,color])}
   function light(x,y,z,w,h,d,color){box(x,y,z,w,h,d,color,lit)}
+  function detail(x,y,z,w,h,d,color){box(x,y,z,w,h,d,color,close)}
+  function brace(x,y,z,length,h,d,color,angle){close.push([x,y,z,length,h,d,color,angle])}
+  const bays=districtBays({group,box,light,detail,brace,sign,quad,shared})
   function sign(x,y,z,w,h,label,side=0){
     if(!side){
       sign(x,y,z,w,h,label,1)
       sign(x,y,z,w,h,label==='環西快速　↑　北投'?'環西快速　↑　商港':label,-1)
       return
     }
-    const i=labels.indexOf(label),u=i%4/4,v=1-floor(i/4)/16
+    const i=labels.indexOf(label),u=i%4/4,unit=1/ceil(labels.length/4),v=1-floor(i/4)*unit
     for(const [a,b] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
       panels.push(x+(a-.5)*w*side,y+(b-.5)*h,z)
-      uv.push(u+.003+a*.244,v-.06+b*.057)
+      uv.push(u+.003+a*.244,v-(.96-b*.912)*unit)
     }
   }
   function quad(x,z,w,d,f,color){
@@ -55,6 +64,7 @@ function makeSector(spec,shared){
     tint.setHex(color)
     for(const [u,v] of [[-1,-1],[-1,1],[1,1],[1,-1]]){
       const a=x+w*u/2,b=z+d*v/2
+      groundUV.push(a/10,b/10)
       xyz.push(a,typeof f==='number'?f:f(a,b),b);rgb.push(tint.r,tint.g,tint.b)
     }
     index.push(i,i+1,i+2,i,i+2,i+3)
@@ -89,8 +99,39 @@ function makeSector(spec,shared){
     for(let k=-4;k<=4;k++)quad(x,z+k*4,48,.08,.008,0x464748)
   }
   function tree({x,y,z,scale:s}){
-    box(x,y+1.2*s,z,.29*s,2.5*s,.29*s,0x533d32)
-    for(const k of [-1,1])box(x+k*.65*s,y+(3.8+k*.45)*s,z,1.63*s,2*s,1.48*s,k<0?0x345537:0x436f48,leaves)
+    // Carve the shared crown once. Coincident polygon corners get the
+    // same displacement, so the irregular outline stays closed at distance.
+    if(!shared.leaf.userData.clustered){
+      const {position,normal}=shared.leaf.attributes
+      for(let i=0;i<position.count;i++){
+        const u=position.getX(i),v=position.getY(i),w=position.getZ(i)
+        const bulge=Math.sin(13*u+9*v+5*w),notch=Math.cos(11*w-4*u+7*v)
+        const r=.99+.21*bulge+.094*notch
+        position.setXYZ(i,u*r,v*r+.12*notch,w*r)
+        const a=u+.28*notch,b=v+.19*bulge,c=w-.21*notch,len=Math.hypot(a,b,c)
+        normal.setXYZ(i,a/len,b/len,c/len)
+      }
+      shared.leaf.computeBoundingSphere()
+      shared.leaf.userData.clustered=true
+    }
+    box(x,y+1.25*s,z,.32*s,2.5*s,.32*s,0x5d4633)
+    const a=x*3.633+z*1.226,lean=Math.sin(a),ridge=x>=576&&z>=528
+    const conifer=ridge&&lean<.44
+    const colors=conifer?[0x203e35,0x2e5343,0x386746,0x54795c]:
+      lean<0?[0x29492d,0x466439,0x5d7742,0x7f9355]:[0x234731,0x315939,0x4b754a,0x659057]
+    for(let k=0;k<4;k++){
+      const t=a+k*2.4,sway=Math.sin(t),reach=conifer?.17:k===3?.53:1.03
+      const r=conifer?1.64-.296*k:1.36+.28*Math.cos(t*2)
+      const level=conifer?2.61+k*.79:2.96+.24*sway+k*(.38+.14*lean)
+      leaves.push([x+s*reach*sway,y+level*s,z+s*reach*Math.cos(t),
+        r*s,(conifer?.78+.109*k:.72+.16*Math.cos(t))*s,r*s*(.88+.13*sway),colors[k],sway*(conifer?.09:.29)])
+    }
+    for(const side of [-1,1]){
+      const h=side*lean*.16
+      brace(x+.475*s*side,y+(2.39+h)*s,z,1.45*s,.141*s,.15*s,0x574331,side*(.79+h))
+      brace(x+.17*s*side,y+.208*s,z,.57*s,.122*s,.18*s,0x524031,-side*.94)
+    }
+    detail(x-.11*s,y+.924*s,z+.156*s,.047*s,1.84*s,.018*s,0x957256)
   }
   for(const [x,z,w,d,tint] of spec.land){
     const ramp=basement(x,z)
@@ -110,8 +151,82 @@ function makeSector(spec,shared){
       band(0,w+4,-.023,0x878278)
     }
     band(0,w,top,runway?0x484b52:type==='trail'?0x806952:0x33383f)
+    if(type==='hill'){
+      // Moss verge, storm ditch, reflective edge studs and painted rumble
+      // strips. Follow the same gradient as the road, including hairpins.
+      for(const dir of [-1,1]){
+        const bend=across&&(x<656||x>926)
+        band(dir*(w/2+.48),1.04,-.013,0x817960)
+        band(dir*(w/2+.08),.21,.024,0x384036)
+        if(phase%3===0)band(dir*(w/2-.51),.16,.055,0xf9c035,.19)
+        if(bend&&phase%4===1)for(const t of [-.52,0,.52])band(dir*(w*.23),3.25,.042,0xe2d5a2,.136,t)
+        const px=x+(across?0:dir*8.6),pz=z+(across?dir*8.6:0)
+        if(!bend&&across&&phase%2===0){
+          const shade=Math.sin(x*.19+z*1.3+dir)
+          for(let i=0;i<3;i++){
+            const ax=px+i*1.27-1.3,az=pz+dir*(i+shade)
+            box(ax,terrain(ax,az)-.13,az,1.44+shade*.46,.43+i*.13,1.24,shade<-.38?0x687a44:i===1?0x4e6536:0x334c33,leaves)
+          }
+        }
+      }
+    }
+    if(type==='bank'){
+      // Riverside two-way cycle track and the painted separation strip.
+      band(9.4,3.9,-.019,0x955448)
+      band(7.45,.16,.005,0xe8d5ac)
+      band(9.4,.081,.006,0xfdf6ca,length*.44)
+      if(phase%5===2){
+        for(const dir of [-1,1]){
+          band(9.4+dir,.083,.025,0xf2ecda,1.35)
+          for(let k=0;k<5;k++)band(9.4+dir,.1+.12*k,.026,0xf2ecda,.095,dir*(.8-k*.09))
+        }
+      }
+    }
+    if(runway){
+      if(phase===0)bays.runway(x-length/2,z,1)
+      if(x+length/2>939)bays.runway(x+length/2,z,-1)
+      if(phase%3===0)band(0,w-.42,.032,0x353b43,.068)
+    }
+    if(type==='taxiway'||type==='apron'){
+      band(0,.25,top+.028,0xf6bf45)
+      for(const s of [-1,1]){
+        light(x+(across?0:s*(w/2-.56)),y+.095,z+(across?s*(w/2-.56):0),.2,.115,.2,0x5bcdff)
+        band(s*(w/2-.93),.1,top+.026,0xf6bf45)
+      }
+    }
+    if(x>288&&z>=192&&z<=528&&(type==='road'||type==='boulevard')){
+      if(phase>0){
+        for(const side of [-1,1]){
+          band(side*(w/2+.85),1.72,.025,0x85857b)
+          band(side*(w/2+.14),.15,.04,phase%6<4?0xbb412a:0xe2c68a)
+          band(side*(w/2+1.82),.21,.036,0x494e50)
+          if(phase%5===2){
+            band(side*(w/2+2.8),1.9,.024,0x42474e,length-.4)
+            for(let k=-3;k<=3;k++)band(side*(w/2+2.8),1.9,.035,0xe5d5ac,.09,k*1.12)
+          }
+        }
+      }
+      if(phase===2){
+        for(const side of [-1,1]){
+          band(side*w*.255,.27,.048,0xf0ece0,3.6)
+          for(let i=0;i<6;i++)band(side*w*.255,.2+i*.28,.049,0xf0ece0,.27,side*(2.4-i*.25))
+        }
+      }
+    }
+    if(type==='road'&&abs(y)<.05&&length>7){
+      // Keep markings on the existing road envelope. At phase one the
+      // crossing is beyond the perpendicular carriageway on both axes.
+      if(phase===1){
+        for(let i=-5;i<=5;i++)band(i,.52,.056,0xdcd9c8,2.25)
+        band(-w/4,w*.41,.054,0xf7f3df,.21,2.2)
+      }
+      if(phase%4===1){
+        band(w*.44,.26,.037,0x1d2529,1.42)
+        for(let j=-3;j<=3;j++)band(w*.44,.235,.048,0x636970,.048,j*.17)
+      }
+    }
     if(type!=='trail'){
-      if(phase>6||express||runway){
+      if(runway?x>315&&x<905:type!=='taxiway'&&type!=='apron'&&(phase>6||express)){
         band(0,runway?.52:.16,top+.025,runway?0xf0ecdc:0xdda349,length*.57)
         if(express||type==='boulevard')for(const s of [-1,1])band(s*w/4,.15,top+.022,0xfff1de,length*.49)
       }
@@ -119,11 +234,15 @@ function makeSector(spec,shared){
         band(s*(w/2-.52),.11,top+.019,0xbabbb6)
         if(runway)light(x,y+.1,z+s*(w/2-.3),.22,.15,.22,0xffeca9)
       }
-      if(phase%4===2&&!express&&!runway&&type==='road'&&abs(x+448)>16){
-        const a=x+(across?0:w/2+.44),b=z+(across?w/2+.44:0),h=terrain(a,b)
-        box(a,h+2.8,b,.13,5.6,.13,0x575b58)
-        light(a,h+5.64,b,.52,.16,.52,0xffdfa0)
+    }
+    if((type==='road'||type==='boulevard')&&phase>0&&length>6){
+      // Alternate signed parking strips and gutter runs between crossings.
+      const side=across?1:-1
+      if(phase>=3&&phase<8&&phase%2===1&&x>300&&z<144){
+        band(side*(w/2+2.86),2.48,.015,0x52565b,length-.65)
+        for(let j=-2;j<=2;j++)band(side*(w/2+2.86),2.46,.032,0xdadcd6,.082,(length-.83)*j/4)
       }
+      if(phase%4===2)band(-side*(w/2-.24),.131,.034,0xd04f35)
     }
     if(type==='bridge'||express){
       // Slab edges on the ramps, including their underside silhouette.
@@ -136,69 +255,112 @@ function makeSector(spec,shared){
     }
   }
   for(const b of spec.boxes){
+    if(b.airliner)continue
     const {x,z,w,h,d,base,style}=b,y=base+h
+    if(style==='treeTrunk')continue
+    if(style==='pylon'){
+      // Fan stays attach to the rail, outside the driving lane. Retain
+      // the clear channel below the deck for boat traffic.
+      for(const side of [-1,1])for(let i=1;i<=6;i++){
+        const span=side*(5+i*5.6),rise=4.75+i*.8
+        batch.push([x+span/2,6.72+rise/2,z,hypot(span,rise),.093,.093,0xf4f4d6,-Math.atan(rise/span)])
+        light(x+span,6.72,z,.2,.17,.26,0x68f0d7)
+      }
+      light(x,17.07,z,w+.05,.13,d+.06,0xff6451)
+      for(const h of [7,12,16])box(x,h,z,w+.16,.36,d+.16,0xd2d8d9)
+    }
+    if(style==='streetPole'){
+      box(x,base+h/2,z,w,h,d,0x575b58)
+      detail(x,base+.31,z,.19,.62,.19,0x293c43)
+      detail(x,base+1.24,z,.142,.21,.142,0xd9bb76)
+      light(x,y+.04,z,.52,.16,.52,0xffdfa0)
+      continue
+    }
+    if(style==='rail'&&x>=645&&z>=576){
+      // Breaks in the retaining wall line up with the mountain hairpins.
+      for(const k of [-4,0,4]){
+        detail(x+k,y-.31,z,.145,.66,.34,0x555c57)
+        light(x+k,y-.103,z-.163,.21,.127,.041,0xffbd40)
+      }
+      detail(x,y-.35,z-.152,w,.12,.038,0x444b46)
+    }
+    if(industrialEquipment(b,box,detail,light,quad,sign))continue
+    if(bays.draw(b))continue
     box(x,base+h/2,z,w,h,d,palette[style]??0x756759)
     if(style==='stall'){
-      const tint=[0xe83739,0xf7bc49,0xf07847][abs(Math.round(z/8))%3]
+      // Two rows flank the market. The front counter, lanterns and
+      // cross-street lettering face the pedestrian aisle in both rows.
+      const aisle=x< -440?Math.round(x/128)*128:-392,front=x<aisle?1:-1
+      const seed=abs(Math.round(z/8)+x*5),type=seed%4
+      const name=textRows[[7,8,9,5][type]]
+      const tint=[0xff853a,0xffcf84,0xf04c37,0xa0dfb9][type]
+      const cloth=[0x933529,0x243f59,0x9e5426,0x2c635b][type]
+      const pale=[0xf0c084,0xeee0c3,0xfed38d,0xe3e4cb][type]
+      const edge=x+front*2.02,bar=x+front*1.87
+      box(x,2.739,z,5.037,.371,5.53,cloth)
+      box(edge,.507,z,.053,.941,4.93,cloth)
+      box(edge,.094,z,.082,.115,5.02,0x3f3937)
+      box(x,1.027,z,4.18,.084,5.04,0xa3977f)
+      box(x,.495,z+2.514,3.94,.93,.035,cloth)
+      for(let k=-2;k<=2;k++){
+        box(x+front*2.49,2.484,z+k*1.071,.083,.292+(k%2?.12:0),1.064,k%2?cloth:pale)
+        detail(x+k*.97,2.728,z+2.78,.485,.343,.048,pale)
+        detail(edge+.034*front,.484,z+k*.97,.037,.774,.034,0xc88d4d)
+      }
       light(x,y+.2,z,2.63,.28,.9,0xffac4e)
+      light(bar,2.52,z,.18,.076,3.92,0xffebc8)
       for(const s of [-1,1]){
         box(x+s*1.4,2.17,z-2.2,.04,1,.04,0x4c443a)
         light(x+s*1.4,1.83,z-2.2,.48,.65,.48,tint)
         for(let j=-1;j<=1;j++)box(x+s*2,1.06,z+j*1.43,.35,.17,1.24,0xd9ba81)
+        box(x+s*1.8,y+.85,z,.076,1.7,.076,0x605c4e)
+        box(bar,1.86,z+s*2.36,.071,1.56,.071,0x343631)
+        detail(bar,2.24,z+s*2.13,.335,.078,.33,0x533b34)
+        light(bar,1.992,z+s*2.13,.298,.431,.304,tint)
+        detail(bar,1.748,z+s*2.13,.287,.076,.272,0x513b32)
+        const u=x+front*.91
+        box(u,1.265,z+1.31*s,.659,.386,.85,type===3?0x436869:0x777570)
+        detail(u,1.477,z+1.31*s,.72,.048,.906,0xc9bca1)
       }
-      for(const s of [-1,1])box(x+s*1.8,y+.85,z,.076,1.7,.076,0x605c4e)
-      sign(x,2,z+2.55,3.8,.76,textRows[7+abs(Math.round(z/8))%3])
+      // Products are in the near material batch. The larger pans,
+      // serving shelf and awning remain visible all the way up the lane.
+      for(let k=-1;k<=1;k++){
+        const v=z+k*1.268
+        box(bar,1.186,v,.535,.146,1.09,type===1?0x949da0:0x5b4736)
+        detail(bar,1.263,v,.446,.035,.99,type===1?0x985434:0x40332a)
+        if(type===1){
+          detail(bar,1.343,v,.492,.142,.59,0xb6c1bf)
+          detail(bar,1.424,v,.423,.036,.51,0xccad72)
+          detail(bar-.09,1.453,v+.09,.16,.033,.21,0x7a903f)
+          brace(bar,1.607,v-.142,.45,.025,.028,0xd7bf8d,1.16)
+        }else for(let n=-1;n<=1;n++){
+          const pos=v+n*.316,h=.17+.047*Math.sin(n*3+k+seed)
+          if(type===3){
+            detail(bar,1.421,pos,.195,.297,.201,[0xb77841,0xe4cb9b,0x778859][n+1])
+            detail(bar,1.581,pos,.22,.04,.224,pale)
+            brace(bar,1.696,pos,.221,.023,.023,0x712829,1.31)
+          }else if(type===2){
+            detail(bar,1.319,pos,.59,.026,.024,0xf5cf89)
+            for(const s of [-1,1])detail(bar+.108*s,1.347,pos,.18,h,.19,s===1?0xcef0aa:0xdb7d34)
+          }else{
+            detail(bar,1.299+h/2,pos,.367,h,.238,n===0?0xb96a27:0xeda241)
+            brace(bar,1.314+h,pos,.241,.073,.144,0xf8c369,(k-n)*.41)
+          }
+        }
+      }
+      sign(x,2,z+2.55,3.8,.76,name)
+      const start=panels.length
+      sign(x,2.125,z,3.25,.54,name)
+      for(let i=start;i<panels.length;i+=3){
+        panels[i+2]=z-front*(panels[i]-x)
+        panels[i]=x+front*2.201
+      }
     }
     if(style==='table')for(const s of [-1,1])box(x+s*1.6,.26,z,.55,.52,.55,0xab4040)
-    if(style==='crate'||style==='hangar'||style==='factory'){
-      for(let q=-w/2+.32;q<w/2;q+=1.8)box(x+q,y-h/2,z,.11,h,d+.1,0x444e53)
-      box(x,y+.1,z,w+.3,.21,d+.3,0x989c96)
-    }
-    if(style==='tower')light(x,y+8,z,.51,.56,.51,0xff3419)
-    if(w<5||d<4||h<4||['deck','hangar','factory','crate','tile'].includes(style))continue
-    const glass=style==='glass',floors=max(1,floor(h/3.75)),level=h/floors
-    const hue=abs(floor(x*17+z*5))%4
-    box(x,y+.18,z,w+.32,.36,d+.32,0x565651)
-    box(x+.8,y+1,z,w*.53,1.85,d*.46,0x696e6a)
-    const wall=glass?[0x162d42,0x1e3847,0x224454,0x193543][hue]:0x34373b
-    if(style==='home'||style==='hills'){
-      for(const s of [-1,1]){
-        const p=z+s*(d/2+.19),g=terrain(x,p)
-        box(x,g+1.14,p,1.5,2.3,.26,0x684837)
-        light(x+.52,g+1,p+s*.145,.13,.14,.02,0xffca69)
-        box(x,g+2.58,p,4.1,.21,1.53,0xb6936a)
-        for(const k of [-1,1]){
-          const u=x+k*w*.29
-          box(u,g+.36,p,2.8,.71,.85,0x614938)
-          box(u,g+.94,p,2.88,.78,.91,0x365f44)
-        }
-      }
-    }
-    for(let i=0;i<floors;i++){
-      const wy=base+level*(i+.55),seed=(hue+i*3)%7
-      box(x,wy,z,w+.052,level*(glass?.83:.51),d+.052,wall)
-      if(seed<5){
-        const c=glass?[0x518098,0x659ca9,0xc79a6b,0x678999][hue]:[0xc3976b,0x718b87,0xc8af86,0x86776d][hue]
-        for(const s of [-1,1]){
-          light(x+((i%3)-1)*w*.25,wy,z+s*(d/2+.04),w*.27,1.24,.05,c)
-          if(i%2===0)light(x+s*(w/2+.04),wy,z+((i%3)-1)*d*.2,.05,1.33,d*.32,c)
-        }
-      }
-    }
-    for(let k=-w/2+.25;k<w/2;k+=glass?3.3:4.6)box(x+k,y-h/2,z,.22,h,d+.18,0x6b7170)
-    for(let k=-d/2+.25;k<d/2;k+=4.2)box(x,y-h/2,z+k,w+.18,h,.21,0x646969)
-    if(style==='cinema'||glass||style==='hospital'||style==='market'||style==='hills'&&hue===0){
-      const label=style==='hills'?19:style==='hospital'?10:glass?1:style==='cinema'?(hue===0?20:2+hue):7+hue%3
-      for(const s of [-1,1]){
-        box(x,base+3,z+s*(d/2+.57),w, .27,1.24,0x312f35)
-        sign(x,base+3.99,z+s*(d/2+.2),min(w*.86,9),1.54,textRows[label],s)
-      }
-    }
-    // Low, inset contact band shadows the foot of the building.
-    box(x,base+.056,z,w+.72,.14,d+.72,0x36383a)
   }
   for(const a of spec.features){
     const {kind,x,y,z}=a
+    if(kind==='airliner')drawAirliner(group,light,quad,sign,{xyz,rgb,index,groundUV})
     if(kind==='tree')tree(a)
     if(kind==='sign'){
       const station=a.label==='臺北車站　南出口'
@@ -206,6 +368,31 @@ function makeSector(spec,shared){
       if(station)concourse(x,z-20)
       if(gate){
         const red=a.label.startsWith('士林')
+        if(red){
+          // Non-slip centre tiles, trench drains and a string of lanterns
+          // along the pedestrian aisle between both rows of vendors.
+          quad(x,z-30,17.96,59,.005,0x786d66)
+          for(let i=0;i<28;i++){
+            const v=z-2-i*2
+            quad(x,v,17.96,.057,.013,0x423d3c)
+            for(const side of [-1,1]){
+              quad(x+side*7.315,v,.31,1.9,.018,0x454448)
+              quad(x+side*6.93,v,.063,1.96,.017,0xc8b893)
+              if(i%2)quad(x+side*5.88,v,.47,.47,.021,0xb4946f)
+            }
+          }
+          for(let row=0;row<5;row++){
+            const v=z-9-row*10
+            box(x,5.34,v,18.15,.05,.052,0x322c2a)
+            for(let i=-4;i<=4;i++){
+              const u=x+i*1.85,t=Math.abs(i)*.064
+              box(u,5.01+t,v,.047,.71-t*2,.041,0x493727)
+              const c=(row+i)%3?0xfe5525:0xffd891
+              light(u,4.55+t*2,v,.41,.52,.41,c)
+              for(const m of [-1,1])detail(u,4.55+t*2+m*.274,v,.28,.065,.28,0x472729)
+            }
+          }
+        }
         for(const s of [-1,1]){
           light(x+s*6.15,3.19,z+.24,.13,3.45,.06,red?0xffa03a:0x4ee7ef)
         }
@@ -258,16 +445,83 @@ function makeSector(spec,shared){
       for(let i=0;i<48;i++)light(x+6*Math.sin(i*Math.PI/24),.16,z+6*Math.cos(i*Math.PI/24),.32,.16,.32,0x61ffb3)
     }
     if(kind==='pier'){
+      const bank=a.west?1:-1,waterEdge=x+bank*1.899
       box(x,-.22,z,4,.4,11,0x725746)
-      for(const s of [-1,1]){box(x,1.52,z+s*4.4,.19,3,.19,0x393e3d);light(x,3.1,z+s*4.4,.37,.4,.37,0xffce84)}
-      sign(x+1,3,z,6,1.46,a.label)
+      // Individually toned boards use the existing ground grain and a
+      // narrow dark seam. Low rubber fenders keep the landing edge open.
+      for(let i=-16;i<=16;i++){
+        const v=z+i/3
+        const board=[0x907451,0x795538,0xa37b50,0x84603f,0x996847][abs(i*3+z)%5]
+        quad(x,v,3.966,.318,.004,board)
+        if(!(i%2))for(const s of [-1,1])detail(x+s*1.61,.011,v,.066,.013,.066,0x53463c)
+      }
+      box(waterEdge,-.166,z,.246,.33,11.12,0x2c373a)
+      quad(waterEdge-bank*.242,z,.105,10.88,.023,0xe5bb5b)
+      box(x,3.93,z,.148,.167,9.03,0x373f45)
+      box(x-bank*.57,3.86,z+4.4,4.66,.114,.14,0x44494c)
+      for(const s of [-1,1]){
+        box(x,1.52,z+s*4.4,.19,3,.19,0x393e3d)
+        box(x,3.594,z+s*4.4,.131,.78,.131,0x384144)
+        light(x,3.1,z+s*4.4,.37,.4,.37,0xffce84)
+        for(const h of [2.874,3.318])box(x,h,z+s*4.4,.442,.065,.442,0x42444a)
+        box(x,.24,z+s*4.4,.29,.498,.29,0x273237)
+        light(x,.48,z+s*4.4,.312,.094,.312,0xdd9a28)
+        for(let k=0;k<3;k++){
+          const v=z+s*(1+k*1.934)
+          box(waterEdge+.094*bank,-.24,v,.218,.637,.64,0x25282b)
+          box(waterEdge+.12*bank,-.157,v,.209,.087,.655,0xe7ae36)
+          quad(waterEdge-.242*bank,v,.118,.692,.028,0x262928)
+        }
+        const cleat=x+bank*1.29,v=z+4.89*s
+        box(cleat,.102,v,.25,.192,.342,0x484841)
+        box(cleat,.236,v,.284,.1,.633,0x2e373a)
+        detail(cleat,.161,v,.286,.046,.415,0xc0a276)
+        box(x-bank*.57+s*2.04,3.79,z+4.4,.046,.24,.066,0x2e373a)
+        box(x+bank*.11,3.85,z+s*2.12,.34,.17,.076,0x2e373a)
+      }
+      sign(x-bank*.57,3.144,z+4.66,4.28,1.064,a.label)
+      const start=panels.length
+      sign(x,3.327,z,4.8,.998,a.label)
+      for(let i=start;i<panels.length;i+=3){
+        panels[i+2]=z-(panels[i]-x)
+        panels[i]=x+bank*.23
+      }
     }
     if(kind==='crane'){
+      const steel=0x7d4b28,paint=0xe49a38,cable=0x262e31
+      // Both laced girders and diagonal stays share the original box
+      // batch, so the silhouette survives the near-detail cut-off.
+      const beam=(x1,y1,x2,y2,v,r,c)=>batch.push([(x1+x2)/2,(y1+y2)/2,v,
+        Math.hypot(x2-x1,y2-y1),r,r,c,Math.atan2(y2-y1,x2-x1)])
+      box(x,16,z,2,.56,7,0xc98541)
+      box(x,30.588,z,2.44,1.285,2.47,steel)
+      box(x-10,27.084,z,4.815,1.861,2.584,0x576167)
+      for(let i=-2;i<=2;i++)detail(x-10+i*.928,26.989,z,.122,1.78,2.647,0x364245)
+      box(x+2.37,26.59,z,2.92,2.875,2.98,paint)
+      box(x+2.42,26.87,z,3.03,1.68,3.1,0x2c4959)
+      for(const s of [-1,1])detail(x+2.6,26.87,z+s*1.575,.147,1.74,.117,steel)
+      box(x+2.32,27.786,z,3.4,.236,3.49,0x995021)
+      light(x+3.704,25.145,z,.345,.27,1.49,0xffe4b4)
       for(const k of [-1,1]){
         box(x,8,z+k*3,.74,16,.84,0x9f5f26)
-        box(x,16,z,2,.56,7,0xc98541)
+        const v=z+k*1.099
+        for(const n of [0,10,20])box(x,4+n,z+k*1.024,2.245,.262,.195,steel)
+        for(let n=0;n<9;n++)beam(x-.991,1+n*2.88,x+.991,3.88+n*2.88,v,.147,steel)
+        for(let n=0;n<14;n++){
+          const u=x-12.5+n*3.07
+          beam(u,n%2?29.84:28.15,u+3.07,n%2?28.15:29.84,v,.163,steel)
+        }
+        for(const h of [28.09,29.91])box(x+9,h,v,43.13,.171,.174,paint)
+        beam(x,30.75,x+29.98,30.057,v,.092,cable)
+        beam(x,30.75,x-12.41,30.057,v,.096,cable)
+        beam(x+26.48,27.92,x+26.87,15.24,z+k*.44,.092,cable)
+        box(x+26.93,27.854,z+k*.756,2.74,.73,.288,0xe0a133)
+        box(x+27,14.46,z+k*1.16,.834,.568,1.29,paint)
+        light(x+(k===1?30.46:-12.46),30.22,z,.405,.436,.494,0xff543c)
+        for(let n=0;n<6;n++)detail(x+.423,1.049+n*2.4,z+3*k,.104,.426,.873,0xf8c455)
       }
       box(x+27,22,z,.11,14,.11,0x232322);box(x+27,15,z,.7,.82,.55,0xc34230)
+      box(x+27,14.51,z,.894,.34,3.76,cable)
       light(x,31,z,.62,.63,.62,0xff4932)
     }
   }
@@ -275,18 +529,27 @@ function makeSector(spec,shared){
     if(!rows.length)return
     const mesh=new T.InstancedMesh(geometry,material,rows.length)
     for(let i=0;i<rows.length;i++){
-      const [x,y,z,w,h,d,color]=rows[i]
+      const [x,y,z,w,h,d,color,angle=0]=rows[i]
+      if(angle||transform.rotation.z)transform.rotation.z=angle
       transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.updateMatrix()
       mesh.setMatrixAt(i,transform.matrix);mesh.setColorAt(i,tint.setHex(color))
     }
     mesh.computeBoundingSphere();group.add(mesh)
   }
+  bays.finish()
   instances(batch,shared.cube,shared.wall)
   instances(lit,shared.cube,shared.glow)
   instances(leaves,shared.leaf,shared.wall)
+  if(close.length){
+    instances(close,shared.cube,shared.wall)
+    spec.detail=group.children.at(-1)
+    spec.detail.name='district-near'
+    spec.detail.visible=false
+  }
   if(xyz.length){
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(groundUV,2))
     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
     g.setIndex(index);g.computeVertexNormals();g.computeBoundingSphere()
     group.add(new T.Mesh(g,shared.street))
@@ -317,7 +580,7 @@ export function sectorLayout(){
     const x=(xs[i-1]+xs[i])/2,z=(zs[j-1]+zs[j])/2
     if(x> -204&&x< -107.5)continue
     const hills=x>=576&&z>=528||x<=-576&&z<=-480
-    const tint=hills?0x405c42:x<-204&&x>-336?0x506b51:0x666864
+    const tint=hills?0x456446:x<-204&&x>-336?0x57725a:x>240&&z< -672?0x676c70:x>288&&z>=144&&z<528?0x756f67:0x6d6d68
     const w=xs[i]-xs[i-1],d=zs[j]-zs[j-1]
     const n=hills?4:1
     for(let a=0;a<n;a++)for(let b=0;b<n;b++){
@@ -347,8 +610,9 @@ export function createSectors(parent){
   const specs=sectorLayout(),shared={
     cube:new T.BoxGeometry(),leaf:new T.IcosahedronGeometry(1,1),
     wall:new T.MeshLambertMaterial(),glow:new T.MeshBasicMaterial(),
+    facades:new T.MeshBasicMaterial({map:districtAtlas(),vertexColors:true}),
     text:new T.MeshBasicMaterial({map:atlas(),side:T.FrontSide}),
-    street:new T.MeshPhongMaterial({vertexColors:true,specular:0x393b3d,shininess:25})
+    street:new T.MeshPhongMaterial({vertexColors:true,map:pavingGrain(),specular:0x393b3d,shininess:25})
   }
   const queue=[]
   const stats={pending:0,buildMs:0,update}
@@ -359,6 +623,7 @@ export function createSectors(parent){
       const {night,rain}=cityTime(tick/30)
       shared.glow.color.setScalar(.63+.55*night+.095*rain)
       shared.text.color.setScalar(.84+.27*night)
+      shared.facades.color.setScalar(.98-.38*night+.035*rain)
       shared.street.shininess=25+42*rain
       shared.street.specular.setScalar(.041+.094*rain)
       litAt=tick
@@ -373,19 +638,22 @@ export function createSectors(parent){
       const lead=min(235,speed*4),yaw=v?.yaw??0,dx=lead*Math.sin(yaw),dz=lead*Math.cos(yaw)
       for(const s of specs){
         const near=hypot(x-s.x,z-s.z)
+        const edge=hypot(max(0,abs(x-s.x)-64),max(0,abs(z-s.z)-64),max(0,y-42))
+        s.detailed=edge<(s.detailed?121:98)
         const priority=min(near,hypot(x+dx-s.x,z+dz-s.z)+45)
         // At 55 m/s the lead disk extends 378 m beyond the far plane.
         // A tile in the outer 18 m used to be built and discarded repeatedly.
         const preload=priority<distance+203||s.span
         if(s.mesh){
           s.mesh.visible=near<distance+156||s.span
+          if(s.detail)s.detail.visible=s.detailed
           if(near>distance+360&&!preload){
             parent.remove(s.mesh)
             for(const m of s.mesh.children){
               if(m.isInstancedMesh)m.dispose()
-              else m.geometry.dispose()
+              else if(!m.geometry.userData.permanentGate)m.geometry.dispose()
             }
-            s.mesh=null
+            s.mesh=s.detail=null
           }
         }else if(preload){
           s.priority=priority;queue.push(s)
@@ -397,6 +665,7 @@ export function createSectors(parent){
     while(queue.length){
       const s=queue.pop()
       s.mesh=makeSector(s,shared)
+      if(s.detail)s.detail.visible=s.detailed
       parent.add(s.mesh)
       if(performance.now()-start>1.6)break
     }

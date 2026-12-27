@@ -124,7 +124,7 @@ export function makePanel(group,kind,spec){
       ctx.fillRect(128,38,13,3)
       ctx.fillRect(118,37,4,5)
     }
-    const rpm=min(1,max(0,v.rpm||0)),health=max(0,v.hp/spec.hp)
+    const rpm=min(1,max(0,v.rpm||0)),health=v.depleted?0:max(0,v.hp/spec.hp)
     for(let j=0;j<9;j++){
       ctx.fillStyle=j<9*rpm?j>6?gold:teal:'#173238'
       ctx.fillRect(12+7*j,61,5,7)

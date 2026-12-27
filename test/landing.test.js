@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
-import {craftStats} from '../public/rules.js'
+import {craftStats,vehicleHealth} from '../public/rules.js'
 import {touchdown} from '../public/flight.js'
 import {ground,flyoverX} from '../public/map.js'
 
@@ -16,7 +16,8 @@ function drop(kind,altitude,sink,extra={}){
   }
   const contacts=w.events.filter(e=>e.type==='crash'&&e.id===v.id&&e.landing)
   assert.equal(contacts.length,1,kind+' duplicate or missing contact')
-  assert.equal(v.hp,craftStats[kind].hp-contacts[0].damage)
+  assert.equal(vehicleHealth(v),craftStats[kind].hp-contacts[0].damage)
+  if(v.depleted)assert.deepEqual([p.vehicle,p.hp,v.seats[0]],[v.id,100,p.id])
   return {v,p,hit:contacts[0]}
 }
 

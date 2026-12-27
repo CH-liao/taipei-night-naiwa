@@ -1,0 +1,70 @@
+import {parkedCraft} from './public/flight.js'
+
+// Draw without replacement once per world. The apron bays sit between
+// helicopter pads, south of the taxiway and clear of the supply strip.
+// Park fixed-wing fighters nose-out under the open hangars. Rotorcraft
+// never start beneath roofs, even if they can fit with the rotors stopped.
+export function airportPlan(random=Math.random){
+  const apron=[0,1,2,3,4], hangars=[0,1,2,3]
+  const take=bays=>bays.splice(Math.floor(random()*bays.length),1)[0]
+  const fleet=[]
+  function park(kind,bay,indoor){
+    const x=indoor?717+57*bay:361+42*bay
+    const home={x,z:indoor?-718:-728,yaw:Math.PI,kind}
+    const plane=parkedCraft(home,'TSA-'+fleet.length)
+    plane.stand=(indoor?'B':'A')+(bay+1)
+    if(kind==='bizjet')plane.airline=true
+    fleet.push(plane)
+  }
+  for(const kind of ['bizjet','bizjet'])park(kind,take(apron),false)
+  apron.push(5,6)
+  for(const kind of ['heli','tandem','gunship'])park(kind,take(apron),false)
+  for(const kind of ['jet','stealth','jet'])park(kind,take(hangars),true)
+  return fleet
+}
+
+export function airportOperations(world,npc,cityLife,random){
+  const fleet=airportPlan(random)
+  world.craft.push(...fleet)
+  // Each occupied bay gets an ordinary physical marshal. The outboard
+  // inspection loop stays clear of doors, rotors and the taxi corridor.
+  const stations=[]
+  function station(v,job,offset){
+    const {x,z}=v._.home
+    const left=x+offset
+    const path=[{x:left,z:z+4},{x:left,z:z-3},{x:left+2,z:z-3},{x:left+2,z:z+4}]
+    stations.push({x,z,path,job,id:v.id.slice(1)+(job==='pilot'?'-flight':'')})
+  }
+  for(const v of fleet){
+    station(v,'airport',v.stand[0]==='A'?10:8)
+    if(v.airline)station(v,'pilot',-11)
+  }
+  // The service lanes stay on opposite sides of the heavy aircraft,
+  // outside its engine inlets and clear of the passenger ramp.
+  for(const [id,x,z,reach] of [['gate',311,-702,10],['hold',284,-682,14]]){
+    const path=[{x,z},{x:x+reach,z},{x:x+reach,z:z+1.1},{x,z:z+1.1}]
+    stations.push({id:'TSA-'+id,job:'airport',x,z,path})
+  }
+  let check=0
+  return ()=>{
+    cityLife()
+    if(world.time<check)return
+    check=world.time+.4
+    const players=Array.from(world.players.values())
+    for(const bay of stations){
+      const near=players.some(p=>(p.x-bay.x)**2+(p.z-bay.z)**2<225**2)
+      if(!bay.worker){
+        if(!near)continue
+        const pos={...bay.path[0],yaw:Math.PI,y:0,next:1}
+        if(!world.free({},pos,null,.55))continue
+        const worker=npc('ped',pos,bay.path)
+        worker.id='n'+bay.id
+        worker.job=bay.job
+        worker._.district='airport'
+        bay.worker=worker
+      }
+      const n=bay.worker
+      n._.asleep=!near&&!!n.hp&&!n.hit&&!n._.fear
+    }
+  }
+}

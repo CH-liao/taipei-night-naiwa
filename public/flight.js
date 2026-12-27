@@ -85,7 +85,7 @@ export function parkedCraft(pos, i) {
   const { kind, x, z, yaw } = pos, stat = craftStats[kind]
   return {
     id: 'c' + i, kind, x, y: pos.y ?? ground(x, z), z, yaw,
-    seats: Array(stat.seats).fill(null), hp: stat.hp, respawn: 0, broken: 0, damage:null, grounded: true,
+    seats: Array(stat.seats).fill(null), hp: stat.hp, depleted:false, respawn: 0, broken: 0, damage:null, grounded: true,
     speed: 0, spin: 0, lateral: 0, vy: 0, steer: 0, pitch: 0, bank: 0, roll: 0, rpm: 0,
     target: null, lock: 0, cooldown: 0, assist:null, returning:false, gear:1,
     ...(newCraft[kind]&&{mode:0,deploy:0,energy:1,load:0,stall:false}),
@@ -316,19 +316,13 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
   if(v.gearBent&&v.hp===stat.hp)v.gearBent=0
-  // A damaged strut may taxi off the runway, but cannot engage boost.
-  const guided=guideInput(v,v.gearBent&&v.grounded&&input?.sprint?{...input,sprint:false}:input)
+  // A buckled strut changes the visible gear, not thrust or takeoff controls.
+  const guided=guideInput(v,input)
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
     if(extra)fleetControls(v,guided,h)
     else controls(v,guided,h)
     if(road)stat=footprint(v)
-    // A buckled strut produces substantial runway drag. Keep enough power
-    // to clear a lane, but not enough to rotate before the undercarriage is repaired.
-    if(v.gearBent&&v.grounded){
-      v.vy=min(0,v.vy)
-      v.speed*=Math.exp(-h*1.7)
-    }
     const vel = velocity(v)
     v.x += vel.x * h
     v.z += vel.z * h
@@ -358,7 +352,9 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
         break
       }
       if(fixedWing(v.kind)){
-        const target=v.y-floor>2.5?0:v.gearBent?.29:1
+        // Bent gear is drawn by the model, never fed into the following
+        // touchdown's clearance or severity calculation.
+        const target=v.y-floor>2.5?0:1
         v.gear=target+((v.gear??1)-target)*Math.exp(-6*h)
         if(abs(target-v.gear)<.0001)v.gear=target
       }

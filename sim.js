@@ -3,6 +3,7 @@ import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
 import {roadHeight,roadSurface} from './public/powertrain.js'
 import {handover,operate,serviceTick,endTrials,trailerBlocked} from './fleet-operations.js'
 import {cityLife} from './world-life.js'
+import {airportOperations} from './airport-operations.js'
 import {regionSpawns} from './public/world-regions.js'
 import {groups,categoryOf,isMelee,isGun,isLauncher,defaultSlots,spool,smokeBetween,dispersion} from './public/arsenal.js'
 import {reloadSpeed,reloadDuration,pendingLoads,fireInterval} from './public/arsenal.js'
@@ -21,11 +22,11 @@ import { strikePeak } from './public/feedback.js'
 import { frogBelly, frogParts } from './public/shape.js'
 import { pvpDamage,mitigate } from './public/balance.js'
 import { advanceStride } from './public/stance.js'
-import { safeExitSpeed, emptyDamage, repairCost } from './public/rules.js'
+import { safeExitSpeed, emptyDamage, repairCost, vehicleHealth, setVehicleHealth } from './public/rules.js'
 import { chassis, drive, resetDrive, velocity, carsTouch, blockedByWall, impact } from './public/driving.js'
 import { signalAt, cityTime, vendors, businessOpen } from './public/urban.js'
 import { arcades, busStops, marketRows } from './public/map.js'
-import { recoveryInput, switchSeat, craftExit, atRestHeight, requestRescue, specialMovement, emergencyExit } from './recovery.js'
+import { recoveryInput, switchSeat, craftExit, atRestHeight, requestRescue, specialMovement, emergencyExit, enterWater } from './recovery.js'
 import { shore, motorBounds, nearbyProps, streetProps, healthParts, deflate, suspension, roadJump } from './public/roadside.js'
 import { wheelContact, carShell, doorAngle } from './public/rules.js'
 import { water } from './public/map.js'
@@ -157,6 +158,12 @@ function makeVehicle(id, kind, pos, path) {
   return v
 }
 
+function storeCondition(p,v) {
+  p._.storedCars ??= {}
+  const {hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}=v
+  p._.storedCars[v.kind]={hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}
+}
+
 function atPath(path, fraction) {
   const i = Math.floor(fraction * path.length)
   const a = path[i], b = path[(i + 1) % path.length]
@@ -181,7 +188,7 @@ export class World {
   nextId = 0
   time = 0
 
-  constructor() {
+  constructor(airportRandom) {
     const npc = (role, pos, path) => {
       const i = this.npcs.length
       const a = actor('n' + i, pos, role, i % 12)
@@ -267,7 +274,7 @@ export class World {
       friend._.friend = lead.id
       friend._.partUntil = 12
     }
-    this.regionalLife=cityLife(this,npc,car,atPath)
+    this.regionalLife=airportOperations(this,npc,cityLife(this,npc,car,atPath),airportRandom)
     this.fleetCrew=installCrew(this,npc,car,atPath)
     this.seed = [
       { x: spawn.x, z: spawn.z + .5, weapon: 2 }, { x: 20, z: -9, weapon: 1 },
@@ -375,7 +382,7 @@ export class World {
     const i = p.vehicle ? { x: axis(raw.x), z: axis(raw.z) } : walkAxes(raw)
     if (!p.vehicle && !p.bail && Number.isFinite(raw.yaw)) p.yaw = wrap(raw.yaw)
     if (Number.isFinite(raw.pitch)) p.pitch = clamp(raw.pitch, -1.45, 1.45)
-    for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake']) i[key] = raw[key] === true
+    for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake', 'footBrake']) i[key] = raw[key] === true
     // Accept only the direction of a shot. No client-supplied origin, hit
     // point or target. Keep the press bearing even if released in one tick.
     if((i.fire||raw.heavy===true)&&!p.vehicle&&(isGun(p.weapon)||isMelee(p.weapon)&&i.aim)&&Array.isArray(raw.zero)&&raw.zero.length===2){
@@ -443,7 +450,7 @@ export class World {
     if (p._.stun > 0 || p.bail) return
     if (op === 'takeOver' && craftStats[p.kind]) return switchSeat(this, p)
     if (op === 'rescue') return requestRescue(this, p)
-    if (p.parachute || p.swimming && op !== 'enter') return
+    if (p.parachute || p.climb || p.swimming && op !== 'enter') return
     if(op==='callCraft')return callCraft(this,p,value)
     if (op === 'cancel') return cancelThrow(p, true)
     if (op === 'drop') return this.drop(p)
@@ -566,7 +573,7 @@ export class World {
         break
       case 'reload': {
         if (isThrowable(p.weapon)) return
-        if (!p.reload) p.reload = reloadDuration(p.weapon,p.inventory[p.weapon])
+        if (!p.reload) p.reloadSpan = p.reload = reloadDuration(p.weapon,p.inventory[p.weapon])
         break
       }
       case 'use': {
@@ -676,7 +683,8 @@ export class World {
     if (!price) return this.notice(p.id, '車況良好')
     if (p.money < price) return this.notice(p.id, '餘額不足')
     p.money -= price
-    Object.assign(v, { hp: fleetSpecs[v.kind].hp, broken: 0, damage: emptyDamage,
+    setVehicleHealth(v,fleetSpecs[v.kind].hp)
+    Object.assign(v, { broken: 0, damage: emptyDamage,
       punctures: 0, lightsBroken: 0, pressure: Array(Math.max(4,vehicleStats[v.kind]?.axles.length??0)).fill(1), frontWing:0, service: 1.25 })
     if(v.gearBent)v.gearBent=0
     this.events.push({ type: 'repair', id: p.id, vehicle: v.id, price, ...eyes(v, .6) })
@@ -685,7 +693,7 @@ export class World {
 
   applyMods(p, kind) {
     if (!p.garage.includes(kind)) return
-    const v = (craftStats[kind]?this.craft:this.vehicles).find(v => v.owner === p.id && v.kind === kind)
+    const v = (craftStats[kind]?this.craft:this.vehicles).find(v => !v.loan && v.owner === p.id && v.kind === kind)
     if (v) {
       v.mod = [1,2].includes(p.mods?.[kind]) ? p.mods[kind] : 0
       v.style = p.styles?.[kind] ?? 0
@@ -699,8 +707,17 @@ export class World {
     return this.placeCar(p, kind, bays)
   }
 
+  loanVehicle(kind, place, previous) {
+    const v=makeVehicle('g'+this.nextId,kind,place)
+    v.y=place.y
+    if(trailerBlocked(this,v,previous)||blockedByWall(v,vehicleStats[kind])||this.poleContact(v,true))return
+    if(['taxi','sedan','patrol','suv'].includes(kind))v.seats.push(null,null)
+    this.nextId++
+    return v
+  }
+
   placeCar(p, kind, bays) {
-    const id = p.id, previous = this.vehicles.find(v => v.owner === id)
+    const id = p.id, previous = this.vehicles.find(v => !v.summoned && v.owner === id)
     if (previous && (!previous.hp || previous.sinking || previous.seats.some(Boolean) || hypot(previous.speed, previous.lateral) >= 1)) return null
     // Reserve space for the body and opening doors. Validate before replacing
     // the old vehicle or debiting the wallet, including same-tick purchases.
@@ -713,9 +730,7 @@ export class World {
       if (this.npcs.some(inWay) || [...this.players.values()].some(inWay)) continue
       if (previous) {
         this.vehicles.splice(this.vehicles.indexOf(previous), 1)
-        p._.storedCars ??= {}
-        const { hp, broken, damage, pressure, punctures, lightsBroken } = previous
-        p._.storedCars[previous.kind] = { hp, broken, damage, pressure, punctures, lightsBroken }
+        storeCondition(p,previous)
       }
       Object.assign(v, p._.storedCars?.[kind])
       if (p._.storedCars) delete p._.storedCars[kind]
@@ -896,6 +911,7 @@ export class World {
     if (!a.role) {
       cancelThrow(a)
       a.parachute = a.swimming = false
+      if(a.climb){a.climb=0;a._.ascent=null}
       a.rescue = 0
       if (seat === 0) v._.owner = a.id
       land(a, a.y)
@@ -1327,6 +1343,7 @@ export class World {
       a._.swing = a._.bailVel = null
       a.bail = a.exitConfirm = a.jam = 0
       a.parachute = a.swimming = false
+      if(a.climb){a.climb=0;a._.ascent=null}
       a.rescue = 0
     }
     action(a, 'dead')
@@ -1334,9 +1351,13 @@ export class World {
   }
 
   dent(v, damage, by, point) {
-    if (!v.hp) return
-    const lost = min(v.hp, Math.ceil(damage*(v.kind==='f1'?1.45:1)))
-    v.hp -= lost
+    if (!v.hp || !(damage>0)) return
+    const before=vehicleHealth(v)
+    // Condition can bottom out without erasing velocity or unseating anyone.
+    // Future hits still dent panels and damage individual lamps and tyres.
+    const lost = min(fleetSpecs[v.kind].hp, Math.ceil(damage*(v.kind==='f1'?1.45:1)))
+    setVehicleHealth(v,before-lost)
+    if(before>0&&v.depleted&&by)this.crime(by,1)
     const spec = vehicleStats[v.kind]
     if (!spec && craftStats[v.kind] && lost>0) dentCraft(v,point,lost)
     if (spec && lost > 0) {
@@ -1357,22 +1378,6 @@ export class World {
       if (lampHit || abs(z) > abs(x) && lost > spec.hp * .13) {
         const side = bike || abs(x) < .1 ? 3 : x < 0 ? 1 : 2
         v.lightsBroken |= side << (z >= 0 ? 0 : 2)
-      }
-    }
-    if (!v.hp) {
-      if (by) this.crime(by, 1)
-      v.respawn = 16
-      resetDrive(v)
-      if (craftStats[v.kind]) Object.assign(v, { vy: 0, bank: 0, pitch: 0, rpm: 0, target: null, lock: 0 })
-      v.siren = false
-      this.events.push({ type: 'boom', ...eyes(v, .8) })
-      this.blastProps(eyes(v,.8), 5, this.vehicles.concat(this.craft).filter(t=>t!==v), 1)
-      for (const id of v.seats) {
-        const a = this.find(id)
-        if (a) {
-          if (a.role || !craftStats[v.kind] && !v.sinking || !emergencyExit(this, a, v)) this.leave(a, null, true)
-          this.hurt(a, 85, by, angle(v, a), {cause:'explosion'})
-        }
       }
     }
   }
@@ -1473,7 +1478,7 @@ export class World {
       const g={id:'g'+this.nextId++,...motion,_:{owner:p,dir,round:p._.rounds.at(-1)}}
       this.projectiles.push(g)
       this.shot(p,k,origin,along(origin,dir,.7),null,true,false,g.id,undefined,undefined,undefined,i.trigger)
-      if(k===20)p.reload=reloadDuration(k,mag)
+      if(k===20)p.reloadSpan=p.reload=reloadDuration(k,mag)
       return
     }
     const hits = new Map()
@@ -1884,6 +1889,10 @@ export class World {
     const recovery = min(100 - p.stamina, dt * 15)
     const descent=p.airborne?-p.vy:0
     const run = movePlayer(p, i, dt, this.actors, this.mobile ?? this.vehicles.concat(this.craft), m, this.poles)
+    if(!p.airborne&&p.y<=water[0].y&&submerged(p.x,p.z,p.y)){
+      cancelThrow(p)
+      return enterWater(this,p,.78+descent*.1+p.speed*.04)
+    }
     if (descent>9 && !p.airborne) {
       this.fallImpact(p,descent)
       if(!p.hp||p.bail)return
@@ -2898,13 +2907,17 @@ export class World {
   sink(v, dt) {
     const m=v._
     if (!v.sinking) {
-      const vel=velocity(v), scale=min(1,7/max(1,hypot(vel.x,vel.z)))
-      m.driftX=min(-.9,vel.x*scale)
+      const vel=velocity(v), speed=hypot(vel.x,vel.z),scale=min(1,10/max(1,speed))
+      const side=v.x<water[0].x?1:-1
+      m.driftX=side*max(.8,side*vel.x*scale)
       m.driftZ=vel.z*scale
+      m.waterStart=v.y
+      m.waterPitch=clamp(v.speed/8,-1,1)
+      m.waterRoll=clamp(v.lateral/6,-1,1)
       resetDrive(v)
       v.spring=v.bankRoad=0
-      v.siren=false
-      this.events.push({ type:'splash', id:v.id, ...eyes(v,0) })
+      v.siren=v.ignition=false
+      this.events.push({ type:'splash', id:v.id, x:v.x,y:water[0].y,z:v.z,force:1.8+min(1.7,speed*.068) })
       for (const id of v.seats) if (this.players.has(id)) this.notice(id,'車輛落水，按 F 或 U 逃生')
     }
     v.sinking+=dt
@@ -2915,8 +2928,10 @@ export class World {
       v.x=q.x
       v.z=q.z
     }
-    v.y=(water[0].y-.16)*min(1,t*2.3)+.15*sin(7*t)*Math.exp(-t*.85)-max(0,t-1.4)**1.5*.59
-    v.pitchRoad=min(.43,t*.14)*(sin(v.yaw)>0?-1:1)
+    const float=water[0].y-.16,rock=Math.exp(-t*1.2)
+    v.y=float+(m.waterStart-float)*Math.exp(-t*5)*cos(t*6)+.14*sin(7*t)*rock-max(0,t-1.4)**1.5*.59
+    v.pitchRoad=(m.waterPitch||.65)*(min(.43,t*.14)+.14*sin(t*8)*rock)
+    v.bankRoad=(.12*m.waterRoll+.036)*sin(t*6)*rock
     for (const id of v.seats) {
       const a=this.find(id)
       if(!a)continue
@@ -2941,13 +2956,18 @@ export class World {
     if (v.door3) v.door3 = down(v.door3, dt)
     if (v.stuck2) v.stuck2 = down(v.stuck2, dt)
     if (v.stuck3) v.stuck3 = down(v.stuck3, dt)
-    if (v.owner) {
+    if (v.summoned) {
+      if(!v.hp)return
+      m.abandoned=0
+    } else if (v.owner) {
       m.vacant = this.players.has(v.owner) ? 0 : (m.vacant || 0) + dt
       // Hold the car throughout the room's reconnect window. Afterwards a
       // returned or wrecked car goes to storage, never back into a busy bay.
       if (!v.hp) v.respawn = down(v.respawn, dt)
       if ((!v.hp && !v.respawn) || m.abandoned > 70 || m.vacant > 16) {
         for (const id of v.seats) if (id) this.leave(this.find(id), null, true)
+        const owner=this.players.get(v.owner)
+        if(v.hp&&owner&&!v.loan&&!v.trialUntil&&!v.trialPickup)storeCondition(owner,v)
         m.stored = true
         return
       }
@@ -2959,13 +2979,13 @@ export class World {
       const home = { kind: v.kind, x: m.home.x, y: ground(m.home.x, m.home.z), z: m.home.z, yaw: m.home.yaw }
       if (blockedByWall(home, stats) || this.poleContact(home, true) || this.craft.some(u => carsTouch(home,u)) ||
           this.vehicles.some(u => u !== v && carsTouch(home, u))) return
-      Object.assign(v, home, { hp: stats.hp, speed:0, roll:0, broken:0, damage:emptyDamage, ...healthParts,
+      Object.assign(v, home, { hp: stats.hp, depleted:false, frontWing:0, speed:0, roll:0, broken:0, damage:emptyDamage, ...healthParts,
         blink:0, beam:1, ignition:true, park:false, service:0, door0:0, door1:0, stuck0:0, stuck1:0 })
       m.kick=m.bounce=m.cross=m.dive=0
       resetDrive(v)
       Object.assign(m, { owner: null, next: m.home.next, abandoned: 0, crash: 0, blocked: 0, detour: null, backing: 0 })
     }
-    if (v.sinking) return this.sink(v, dt)
+    if (v.sinking || v.kind!=='amphibian'&&submerged(v.x,v.z,v.y)) return this.sink(v, dt)
     deflate(v,dt)
     if (v.roll) {
       v.roll = Math.sign(v.roll) * min(PI, abs(v.roll) + dt * (m.rollRate || 4))
@@ -3002,6 +3022,7 @@ export class World {
       this.autopilot(v, driver, dt)
       v.accel = clamp((v.speed - before) / dt, -20, 10)
       v.braking = v.accel < -2 ? 1 : 0
+      v.handbrake = false
       v.spin = wrap(v.yaw - old.yaw) / dt
       v.steer = v.spin / 2.7
       v.lateral *= Math.exp(-dt * 6)
@@ -3013,7 +3034,8 @@ export class World {
       v.speed *= Math.exp(-dt * 1.6)
     }
     m.abandoned = !v.seats.some(Boolean) && (m.owner || m.path) ? m.abandoned + dt : 0
-    if (abs(v.speed) < .03) v.speed = 0
+    // The brake solver owns the last centimetres and the reverse interlock.
+    if (abs(v.speed) < .03 && !v.braking) v.speed = 0
     // Bound each sweep well below the narrowest vehicle's width.
     const steps = max(v.yaw !== old.yaw ? 1 : 0, Math.ceil(hypot(v.speed, v.lateral) * dt / .4))
     for (let i = 0; i < steps; i++) {
@@ -3220,6 +3242,7 @@ export class World {
     const pos = a.role ? this.npcSpawn(a) : m.waitingHP ? this.entrySpot() : this.safeSpawn(a)
     if (!pos) return this.waitForSpace(a)
     if (!a.role) {
+      if(a.climb){a.climb=0;m.ascent=null}
       Object.assign(a, { protect: 3, stamina: 100, aim: false, crouch: false, airborne: false, vy: 0,
         swimming: false, parachute: false, rescue: 0, waitingSpawn: false })
       if (!m.waitingHP) a.armor = a.helmet = 0

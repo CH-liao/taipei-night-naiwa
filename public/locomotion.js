@@ -1,6 +1,8 @@
 import {categoryOf} from './arsenal.js'
 import { crossing } from './obstacles.js'
-import { ground, nearbyWalls } from './map.js'
+import { ground, nearbyWalls, water } from './map.js'
+import { submerged } from './world-regions.js'
+import { westLip } from './water-climb.js'
 import { bodyRadius, needsRest, playerHeight, walkBody } from './rules.js'
 import { stepSeconds } from './sync.js'
 
@@ -83,11 +85,12 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
     const scale=a.weapon===19?(input.fire?.4:.7):1
     const speed = dodge ? 10 : scale*(a.crouch ? 2.2 : a.aim ? (categoryOf(a.weapon)===2?3.25:2.7) : sprint ? 7.5 : 4.5)
     const ox = a.x, oz = a.z
-    walkBody(a, x * speed * dt, z * speed * dt, actors, vehicles, null, changes)
+    walkBody(a, x * speed * dt, z * speed * dt, actors, vehicles, null, changes, true)
     const moved = hypot(a.x - ox, a.z - oz)
     if (moved > dt * .01) a.speed = moved >= speed * dt - 1e-9 ? speed : moved / dt
   }
-  const floor = supportHeight(a, max(from, a.y), changes)
+  const floor = submerged(a.x,a.z,max(from,a.y))&&a.x>=westLip(a.z) ?
+    water[0].y : supportHeight(a, max(from, a.y), changes)
   if (!a.airborne && a.y > floor + .2) {
     a.airborne = true
     a.vy = -.1

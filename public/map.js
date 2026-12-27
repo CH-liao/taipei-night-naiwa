@@ -176,7 +176,13 @@ for(const z of [-261,-224,-159,225,263])for(const x of [-70,-22,23,74,119,165,21
   skylineBlock(x,z,26,16,7+(x+z+496)*7%12)
 }
 for(const x of [214,267])for(const z of [117,171])skylineBlock(x,z,25,16,8+z%11)
-for(let i=-12;i<=13;i++)skylineBlock(-218,i*25,15,18,9+Math.abs(i*17)%17)
+// Across the river the tea warehouses alternate with stepped flats and
+// offices. All remain inside the former 15 x 18 m sites, clear of the quay.
+const quayHeights=[8,16,25,12,10,35,14,19,8,12,23,9,15,27,11,8,18,32,12,21,10,14,25,9,19,11]
+for(const [i,h] of quayHeights.entries()){
+  const tower=h>20
+  skylineBlock(-218,(i-12)*25,tower?14:10+i*7%6,tower?13+i%5:12+i*5%7,h)
+}
 wall(5,-116,15,15,13)
 wall(5,-116,12.5,12.5,40,13)
 wall(5,-116,5,5,8,53)
@@ -312,6 +318,14 @@ for(const side of [-1,1]){
   }
 }
 
+// Three riverside rows flank the viaduct. Keep the gaps at intersections,
+// parking bays and the two pedestrian loops, with the same centres in city.js.
+export const riversideTrees=new Map()
+for(let section=-84;section<92;section+=14){
+  const z=section===0?-9:Math.abs(section)===42?Math.sign(section)*39:section
+  const row=[-104.4,-84.9,-66.5].map(x=>wall(x,z,.38,.38,2.8))
+  riversideTrees.set(section,row)
+}
 walls.push(...solids)
 // Keep the compact grid for movement and pole queries. Chase cameras extend
 // beyond 7 m, especially on aircraft. Index their longer reach separately so

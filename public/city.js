@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues } from './map.js'
+import { roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
 import { cityTime, signalAt, businessOpen } from './urban.js'
 import { buildRoads, shopLights, statusLamps } from './districts.js'
 import { climate, visibility, beacons, sheltered } from './weather.js'
@@ -603,8 +603,10 @@ export function buildCity(scene, renderer) {
 
   const bank=[]
   function skyline(x, z, w, d, h, tint) {
-    if(x===-218)bank.push({z,h})
+    const quay=x===-218,lot=(z+300)/25
+    if(quay)bank.push({z,h})
     const variant=Math.floor(h*1.3)%5
+    if(quay)tint=[0x815944,0x5b6262,0x314652,0x886654,0x766450,0x475958][lot%6]
     box(tint, x, h/2, z, w, h, d)
     const accent = [0xc0cece,0xa14840,0xbd9266,0x517580][Math.floor(h)%4]
     if (h > 20) {
@@ -627,7 +629,7 @@ export function buildCity(scene, renderer) {
         bulb(coral,x,h+7.5,z,.21,.32,.21)
       }
     }
-    const low=h<18&&(x<0||variant<2)
+    const low=quay?h<18:h<18&&(x<0||variant<2)
     const rows=low?Math.max(2,Math.round(h/3.6)):Math.ceil(h/13),size=h/rows
     for(let side=0;side<4;side++){
       const yaw=side*quarter
@@ -635,10 +637,27 @@ export function buildCity(scene, renderer) {
       const width=side%2?d:w
       const px=x+sin(yaw)*depth,pz=z+cos(yaw)*depth
       for(let row=0;row<rows;row++){
-        const tile=low?row?x<0?2:1:11:6+(row+side)%2
+        const tile=quay?(low?row?[2,1,0,2,1][lot%5]:[8,9,11,10][lot%4]:
+          lot%3===1?4:6+(row+side)%2):low?row?x<0?2:1:11:6+(row+side)%2
         surface(tile,px,(row+.5)*size,pz,width-.37,size-(low?.15:.39),yaw)
       }
-      if((side%2===0?z*cos(yaw):x*sin(yaw))<0){
+      if(quay&&side===1){
+        const trim=[0xb38556,0x476966,0xb59674,0x784a43][lot%4]
+        if(low){
+          // Low warehouse cornices, stepped pediments and street canopies.
+          box(trim,px+.36,size-.1,z,1.04,.2,width*.96)
+          for(const s of [-1,1])box(trim,px+.056,h/2,z+s*(width/2-.22),.22,h,.4)
+          box(trim,px,h-.12,z,.58,.28,width+.15)
+          if(lot%3===0)for(let k=0;k<3;k++)
+            box(trim,px-.21,h+.16+.34*k,z,.81,.36,width*(.75-k*.19))
+          if(lot%3===1)disk(0x6f746f,x,h+.84,z-2,2.34,1.68,2.34)
+          if(lot%3===2)for(let k=1;k<rows;k++)box(0x555957,px+.21,k*size,z,.7,.16,width*.79)
+        }else{
+          for(const k of [-1,1])box(tint,px,h/2,z+k*width*.37,.54,h,.38)
+          if(lot%2)for(let r=1;r<rows;r++)box(trim,px+.1,r*size,z,.61,.38,width)
+          bulb(0xeec07b,px+.16,3.31,z,.14,.092,width*.7)
+        }
+      }else if((side%2===0?z*cos(yaw):x*sin(yaw))<0){
         if(!low&&variant===1) {
           const a=width*.351
           box(0x323e44,px+a*cos(yaw),h*.5,pz-a*sin(yaw),width*.124,h,.38,yaw)
@@ -1290,7 +1309,8 @@ export function buildCity(scene, renderer) {
     disk(0x555571,flyoverX-5.58,y+2.55,z,.11,5.1,.11)
     bulb(gold,flyoverX-5.58,y+5.1,z,1.35,.1,.35)
     bloom(gold,flyoverX-5.58,y+5.1,z,4,4,1)
-    for (const x of [-103,-86,-66.5]) {
+    const treeRow=riversideTrees.get(z)
+    for (const {x,z} of treeRow) {
       disk(0x442b36,x,1.4,z,.38,2.8,.38)
       const height=3.55+random()*1.35
       for(let k=0;k<4;k++){

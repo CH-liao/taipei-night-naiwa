@@ -374,7 +374,7 @@ for(const kind of Object.keys(newCraft)){
   })
 }
 
-test('fixed-wing heavy landing buckles the struts and repair restores full travel and takeoff',()=>{
+test('fixed-wing heavy landing buckles visible struts but preserves takeoff before and after repair',()=>{
   for(const kind of ['jet','stealth','bizjet']){
     const w=new World(),p=w.add('tester','試飛員'),v=fresh(kind,{y:.06})
     v.id='c651'
@@ -389,9 +389,13 @@ test('fixed-wing heavy landing buckles the struts and repair restores full trave
     assert.equal(landing.part,'gear')
     assert.equal(landing.landing,'heavy')
     assert.ok(v.hp&&v.hp<craftSpecs[kind].hp&&v.gearBent)
-    command(power,99)
-    assert.ok(v.grounded&&v.gear<.33&&v.speed>0&&v.speed<13)
-    command({brake:true},66)
+    const damaged={...v,_:{}},intact={...v,hp:craftSpecs[kind].hp,gearBent:0,_:{}}
+    for(const sample of [damaged,intact])pilot(sample,power,132)
+    assert.ok(damaged.y>1&&!damaged.grounded)
+    for(const key of ['speed','vy','y','x','z','pitch','bank','yaw'])assert.equal(damaged[key],intact[key])
+    command({brake:true},120)
+    assert.ok(v.grounded&&v.gear===1&&v.gearBent&&v.speed===0)
+    assert.deepEqual(touchdown(v,2),touchdown({...v,gearBent:0},2))
     const cost=repairCost(v)
     assert.ok(cost>0)
     p.money=cost
@@ -685,23 +689,31 @@ test('stationary magnetic cushion permits service and normal F exit, never at al
   assert.equal(p.vehicle,v.id)
 })
 
-test('a damaged pressure dome automatically surfaces at reduced thrust until repaired',()=>{
+test('a damaged pressure dome keeps ascent, descent and thrust under pilot control',()=>{
   const v=fresh('sub',{y:river.y-8})
+  const intact=fresh('sub',{y:river.y-8})
   const descend={crouch:true,z:1,sprint:true}
   v.broken=1
-  pilot(v,descend,160)
-  assert.equal(v.y,river.y)
-  assert.ok(v.speed>0&&v.speed<=craftSpecs.sub.speed*.3)
+  for(const sample of [v,intact]){
+    pilot(sample,descend,24)
+    pilot(sample,{z:1,sprint:true},136)
+  }
+  assert.ok(v.y<river.y-8&&v.speed>craftSpecs.sub.speed*.7)
+  for(const key of movement)assert.equal(v[key],intact[key])
   assert.equal(v.broken,1)
   v.broken=0
-  pilot(v,descend,60)
+  pilot(v,{z:1,jump:true,sprint:true},30)
+  pilot(v,descend,30)
   assert.ok(v.y<river.y-5&&v.speed>craftSpecs.sub.speed*.7)
   const reverse=fresh('sub',{y:river.y-8})
   pilot(reverse,{z:-1},60)
   assert.equal(reverse.speed,-5)
   reverse.broken=1
-  pilot(reverse,{z:-1,crouch:true},120)
-  assert.equal(reverse.speed,-1.5)
+  pilot(reverse,{z:-1,crouch:true},24)
+  pilot(reverse,{z:-1},96)
+  assert.equal(reverse.speed,-5)
+  assert.ok(reverse.y<river.y-8)
+  pilot(reverse,{jump:true},180)
   assert.equal(reverse.y,river.y)
 })
 

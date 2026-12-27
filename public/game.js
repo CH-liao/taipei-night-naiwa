@@ -3,7 +3,7 @@ import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
 import {resolveKey,keyHint,shortcut} from './controls.js'
 import {lookControl,ridingPitch} from './look.js'
-import {options,save,$,notify,settings,pause,saveState,dialog,store,showMap,showBoard,hud,showDamage} from './hud.js'
+import {options,save,$,notify,settings,pause,saveState,dialog,store,showMap,showBoard,hud,radarFrame,showDamage} from './hud.js'
 import {previewRounds,confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {unpack} from './sync.js'
@@ -14,7 +14,7 @@ import {craftPicker} from './summon-ui.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
-import {weapons,heavyInput,useTarget,riding,craftSpecs as craftStats} from './rules.js'
+import {weapons,heavyInput,useTarget,riding,fleetSpecs,craftSpecs as craftStats} from './rules.js'
 import {gunPreview,firearm} from './gun-preview.js'
 import {clientVersion,maintenanceNote,profileBackups,updatePage} from './release.js'
 
@@ -444,7 +444,7 @@ function connect(ready){
     const delivery=room.pin?.delivery
     if(delivery&&(me.vehicle===delivery||!(state.craft.get(delivery)??state.vehicles.get(delivery))?.hp))finishDelivery(room)
     room.reserved=gun.reserved(me.weapon)
-    hud(me,state,room)
+    hud(me,state,room,view)
     room.reconnected=false
     view.pin=room.nav?.pin
   }
@@ -475,12 +475,13 @@ function eventEffect(e){
   if(e.type==='supply')return supplyFeedback(e,me,options)
   if(e.type==='delivery'&&e.id===me.id&&!craftStats[e.kind]&&hypot(e.x-me.x,e.z-me.z)>18)
     guideDelivery(room,{...e,name:'交車位'})
-  if(e.type==='craftDelivery'&&e.id===me.id&&Object.hasOwn(craftStats,e.kind)){
+  if(e.type==='craftDelivery'&&e.id===me.id&&Object.hasOwn(fleetSpecs,e.kind)){
     guideDelivery(room,e)
-    notify(craftStats[e.kind].name+' · '+e.name+'　'+Math.round(hypot(me.x-e.x,me.z-e.z))+' m　'+keyHint(options.keys,'靠近按 F 搭乘'))
+    notify(fleetSpecs[e.kind].name+' · '+(e.reason?e.reason+' · ':'')+e.name+'　'+Math.round(hypot(me.x-e.x,me.z-e.z))+' m　'+keyHint(options.keys,'靠近按 F 搭乘'))
     return sound('ui')
   }
   const play=(type,level,src=e)=>spatial(type,level,me,view.yaw,src,undefined,e.type==='horn'?e.kind:e.voice)
+  if(e.type==='splash')scene.effect(e,me)
   if(e.type==='tyre'||e.type==='prop'||e.type==='splash')return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/28))
   if(['smoke','flame','douse','overheat'].includes(e.type))return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/38))
   if(e.type==='empty')return play('empty',e.id===me.id?.75:max(0,.48-hypot(me.x-e.x,me.z-e.z)/12))
@@ -639,6 +640,7 @@ function controls(){
   const hover=driver&&['hoverbike','gunship'].includes(state.craft.get(driver)?.kind)
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
+    footBrake:driver&&state.vehicles.has(driver)&&held('KeyW')&&held('KeyS')||undefined,
     crouch:held('KeyC'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
 }
 function input(press=false){
@@ -883,6 +885,7 @@ function frame(ms){
   view.frameMs=Math.max(0,ms-last)
   const dt=min(.085,view.frameMs/1000);last=ms
   if(me)predict(dt,ms)
+  if(me)radarFrame?.(me,state,room,view)
   const routeAngle=me?routeBearing(room.nav,view,me.vehicle):null
   if(routeArrow.hidden!==(routeAngle===null))routeArrow.hidden=routeAngle===null
   if(routeAngle!==null)routeArrow.style.transform='rotate('+routeAngle+'rad)'

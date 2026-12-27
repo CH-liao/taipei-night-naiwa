@@ -38,7 +38,7 @@ function receivers(w){
   }
 }
 
-test('every tyre takes an aimed shot, progressive pressure loss is isolated, steering pulls to the damaged side',()=>{
+test('every tyre takes an aimed shot, progressive pressure loss is visual and steering stays straight',()=>{
   let shots=0
   for(const [kind,s] of Object.entries(vehicleStats))for(const [i,[x,r,z,t]] of s.axles.entries()){
     assert.deepEqual(s.axles,warmCar(kind).axles)
@@ -62,9 +62,10 @@ test('every tyre takes an aimed shot, progressive pressure loss is isolated, ste
     send()
     for(let j=0;j<4;j++)assert.equal(v.pressure[j],j===i?0:1)
     const flat=vehiclePerformance(v)
-    assert.ok(flat.speed<s.speed&&flat.brake<s.brake&&flat.accel<s.accel)
-    assert.ok(z>0?flat.frontGrip<.7:flat.rearGrip<.7)
-    if(x)assert.equal(Math.sign(flat.pull),side)
+    assert.deepEqual(flat,vehiclePerformance({kind}))
+    assert.equal(flat.frontGrip,1)
+    assert.equal(flat.rearGrip,1)
+    assert.equal(flat.pull,0)
     const mesh=makeCar(kind),m=new T.Matrix4()
     mesh.userData.update(v,1,dt,1)
     mesh.getObjectByName('wheels').getMatrixAt(i,m)

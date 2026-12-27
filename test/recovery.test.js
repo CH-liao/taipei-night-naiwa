@@ -153,11 +153,17 @@ test('emergency exit to the river, reboarding and climbing to a pier all release
   assert.deepEqual(v.seats,[pilot.id,p.id])
   world.act(p.id,'rescue')
   Object.assign(p,{x:-110,z:-7})
-  for(let i=0;i<14;i++){
+  for(let i=0;i<30;i++){
     world.input(p.id,{x:1})
     world.step(dt)
   }
+  assert.ok(p.swimming&&!p.climb&&p.x< -107.5)
+  for(let i=0;i<40;i++){
+    world.input(p.id,{x:1,jump:true})
+    world.step(dt)
+  }
   assert.ok(!p.swimming&&!p.vehicle&&p.x>=-105.1)
+  assert.ok(!p.airborne&&p.y===0)
 })
 
 test('a chute lands on dry ground, interrupted requests never teleport or refill the player',()=>{

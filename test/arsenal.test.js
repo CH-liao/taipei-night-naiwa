@@ -6,7 +6,7 @@ import {recoilMotion,surface} from '../public/feedback.js'
 import {poseTrack,followCamera} from '../public/camera.js'
 import {World} from '../sim.js'
 import {person} from '../public/people.js'
-import {traceScene,craftStats,seatPose} from '../public/rules.js'
+import {traceScene,craftSpecs as craftStats,seatPose} from '../public/rules.js'
 
 test('eight clockwise sectors, centre cancellation, locked slots and dead or seated players',()=>{
   for(let i=0;i<8;i++)for(const offset of [-.36,0,.36]){
@@ -71,7 +71,7 @@ test('wide craft fit the narrow chase view including the tail at takeoff',()=>{
     const camera=new PerspectiveCamera(72,587/669,.035,330),{w:width,d}=craftStats[v.kind]
     const follow=followCamera(camera)
     Object.assign(v,{x:0,z:0,y:30,yaw:0})
-    follow(seatPose(v,0),{vehicle:v.id},{pitch:-.28,yaw:0},new Map(),1/60,new Map([[v.id,v]]))
+    follow(seatPose(v,0),{vehicle:v.id,kind:v.kind,seat:0},{pitch:-.28,yaw:0},new Map(),1/60,new Map([[v.id,v]]))
     camera.updateMatrixWorld()
     for(const sign of [-1,1]){
       const tail=new Vector3(sign*width/2,v.y,v.z-d/2).project(camera)

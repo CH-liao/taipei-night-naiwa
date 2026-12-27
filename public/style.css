@@ -89,6 +89,7 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #breakNotice{display:flex;align-items:center;gap:5px;top:38%;color:#85d9ff}
 #breakNotice[data-mine=yes]{color:#ffb088}
 #radar,#kit{bottom:5%}#radar{width:clamp(130px,16vw,212px)}
+#nextTurn:not(:empty){margin-top:6px;padding:5px 6px;color:#ffdf91;background:#071729ed;border-left:3px solid #67ebff;border-radius:4px;font-weight:700;font-size:clamp(11px,1vw,14px);font-variant-numeric:tabular-nums}
 #mini{width:100%;border:1px solid #ffffff4a;border-radius:8px;display:block;margin:7px 0;box-shadow:0 3px 10px #070b1555}
 #district{font-size:clamp(12px,1.1vw,14px);letter-spacing:.04em;white-space:nowrap}
 .bars,.defence{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -108,6 +109,9 @@ meter::-webkit-meter-optimum-value{background:#65f4ad}
 #toss i{display:block;height:100%;background:var(--yellow);transform-origin:left;transition:transform .067s linear}
 #reticle{top:50%;left:50%;transform:translate(-50%,-50%);width:6px;height:6px;background:white;border-radius:100%;box-shadow:0 0 0 1px #222,0 0 4px #000}
 #reticle:before{content:"";position:absolute;inset:calc(0px - var(--focus,8px));border-radius:50%;border:1px solid #ffffffba}
+#reloadDial{position:absolute;left:50%;top:50%;width:calc(40px + var(--focus,8px));height:calc(40px + var(--focus,8px));translate:-50% -50%;border-radius:50%;background:conic-gradient(#ffdc79 0 var(--loaded),#0c1824bd var(--loaded) 360deg);mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px),#000 calc(100% - 1px),transparent 100%);pointer-events:none}
+#hud:has(#reloadDial:not([hidden])) #target{top:calc(24px + var(--focus,8px))}
+body:has(#panel[open]) #reloadDial{display:none}
 #reticle.aimed{width:4px;height:4px;background:var(--mint)}
 #reticle.scoped:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:83vmin;height:83vmin;border-radius:50%;box-shadow:0 0 0 130vmax #030714e6,inset 0 0 0 2px #192c42,inset 0 0 40px #000b;background:linear-gradient(#111c,#111c) center / 100% 1px no-repeat,linear-gradient(#111c,#111c) center / 1px 100% no-repeat;z-index:-1}
 #mountedMark{top:50%;left:50%;margin:-21px;width:42px;height:42px}
@@ -308,7 +312,41 @@ dialog:has(#garage){width:min(94vw,810px);max-height:95vh}
 .callCenter b{font-size:4.05cqw}
 .callCenter em{font-style:normal;color:var(--yellow)}
 .callFooter{position:absolute;top:calc(50% + min(40vmin,284px) + 1vh);text-align:center;padding:.45em .95em;border-radius:7px;background:#0b1426ed;color:#deebff;border:1px solid #8dabc759;font-size:clamp(10px,2vmin,14px)}
-dialog:has(#callList){width:min(94vw,548px)}
+dialog[open]:has(#callList){display:grid;grid-template-rows:auto minmax(0,1fr);width:min(95vw,826px);height:min(92dvh,760px);max-height:94dvh;overflow:hidden}
+dialog:has(#callList) .dialoghead{margin-bottom:9px}
+dialog #content:has(#callList){grid-template-rows:auto auto minmax(0,1fr) auto auto;min-height:0}
+dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
+dialog #callList+p{margin:0}
+@media(max-height:600px),(max-width:520px){
+  #panel:has(#callList){padding:11px}
+  #panel:has(#callList) h2{font-size:17px}
+  #panel #content:has(#callList){gap:6px}
+  #panel #fleetTabs{flex-wrap:nowrap;overflow:auto;scrollbar-width:thin}
+  #panel #fleetTabs button{flex-shrink:0;padding:6px 9px}
+  #panel #callConfirm{min-height:39px;padding:7px}
+}
+@media(max-height:460px){
+  #panel #callList+p{display:none}
+  #panel #content:has(#callList){grid-template-rows:auto auto minmax(0,1fr) auto}
+  #panel #callList .callOption{min-height:0}
+}
+#fleetTabs{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
+#fleetTabs button{padding:7px 9px;font-size:13px;letter-spacing:0;border-radius:7px;color:#d4e6ee;background:#20304a}
+#fleetTabs button[aria-pressed=true]{color:#071923;background:var(--mint)}
+#callList{grid-auto-rows:max-content;align-content:start;max-height:clamp(142px,45vh,480px);overflow:auto;overscroll-behavior:contain;padding:1px 5px 2px 1px;scrollbar-color:#477d8d #101c32}
+#callList :is(button,button:disabled)[hidden]{display:none}
+#callList .callOption{min-width:0;padding:10px 12px;gap:3px;min-height:104px;height:auto;grid-template-columns:54px 1fr;align-content:center;align-items:center;backdrop-filter:none}
+#callList .callOption :is(small,span,b){grid-column:1/-1}
+#callList .callOption strong{font-size:16px}
+@media(max-width:520px){#callList .callOption{grid-template-columns:1fr}#fleetTabs button{min-height:32px}}
+#callList .callOption svg{width:54px;height:30px}
+#callList b:empty,#callList span:empty{display:none}
+#callList .callOption small{font-size:12px}
+@media(min-width:800px){dialog #callList{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.callDial .callTile{font-size:clamp(9px,2.7cqw,15px);gap:0}
+.callDial .callTile svg{height:5.6cqw;width:9cqw}
+.callDial .callTile small,.callDial .callTile span{font-size:clamp(8px,2.1cqw,12px)}
+.callDial .callCenter{width:40%}
 .callNotice{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;line-height:1.5}
 #callList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .callOption{display:grid;justify-items:start;justify-content:stretch;gap:3px;text-align:left;padding:13px 15px;background:linear-gradient(120deg,#1c3048,#141c33);line-height:1.35;letter-spacing:0}

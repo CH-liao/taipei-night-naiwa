@@ -338,7 +338,7 @@ function accessories(group,kind,shell){
         const z=bike?-.975:-depth-.007
         if(signal)emit(rx*side,ry+.026,z,bike?.076:.178,.073,.027,amberLight)
         if(power&&v.speed<-.25)emit(rx*.575*side,ry-.064,z,bike?.059:.14,.046,.027,reverseLight)
-        if(power&&v.braking>.1)emit(rx*.73*side,ry+.016,z,bike?.08:.176,.052,.032,brakeLight)
+        if(power&&v.braking>.1)emit(rx*.73*side,ry+.016,z,bike?.1:.226,.069,.036,brakeLight)
       }
       if(v.service>0&&distance<36){
         const center=bike?-.51:depth-.49

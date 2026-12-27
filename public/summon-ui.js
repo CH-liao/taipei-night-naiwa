@@ -1,19 +1,44 @@
-import {craftSpecs as craftStats,conditionPercent} from './rules.js'
+import {fleetSpecs as craftStats,conditionPercent} from './rules.js'
 import {keyHint} from './controls.js'
 import {previewCraft} from './summon-sites.js'
 
-// Clockwise from north. The paths are original side profiles shared by
-// the four-way selector and the click-to-confirm menu.
-const catalog=[
+import {wheelSteps} from './wheel.js'
+
+// Keep the four original quick picks on the cardinal directions. Diagonals
+// expose the road fleet. A category has the same ordering in both controls.
+export const callGroups=[
+  ['垂直起降','heli','tandem','vtol','skycar','jetpack'],
+  ['二輪機車','hoverbike','bike','superbike','naked','dirtbike','cruiser','motogp','maglev'],
+  ['水上載具','boat','jetski','catamaran','yacht','sub'],
+  ['固定翼','jet','stealth','bizjet'],
+  ['跑車賽道','gt','sport','apex','rally','nova','viper','f1','gt1','hovercar','dragster'],
+  ['一般四輪','sedan','taxi','suv','buggy','amphibian'],
+  ['武裝防護','tank','apc','armored','military','gunship'],
+  ['工程勤務','patrol','bus','firetruck','ambulance','semi','excavator']
+]
+const slots=[0,4,1,5,2,6,3,7]
+const profiles=[
   ['heli','直升機','垂直起降','M4 8h41M25 8v6M14 14h15l5 4h14q10 0 13 10l-4 3H28l-8-7L4 20v-8h4l3 5h8ZM44 18v9h16M31 31l-2 4m22-4 2 4M22 35h36'],
   ['hoverbike','飛行機車','鎖定飛彈','M4 25l7-8h16l6 6h7l6-14 7 4-1 4 8 3-8 6H40l-6 5H16l3-6ZM9 21h12m12 2h-9m20-8-5-4h-6M5 31h7m-10 4h15m22-4h14'],
   ['boat','快艇','水上巡航','M4 20h53l4-3-10 12H14ZM17 20l5-10h15l11 10M27 10l5 10m-8-10-2-5h-7M6 34q6-4 12 0t12 0 12 0 12 0'],
   ['jet','戰鬥機','跑道起飛','M3 23l5-5-3-11h6l13 11h10q8-8 15 0l11 4-7 3H8ZM32 21 16 32h8l21-10M10 19l8 1m21-5 4 4h8m-47 7h8']
 ]
+const paths=profiles.map(e=>e[3]).concat([
+  'M4 28v-6l14-3 15-8h12l9 6 6 1v9h-6m-12 0H23m-12 0H4M24 19h22l-4-6m-7 1-4 5M12 27a5 5 0 1 0 10 0 5 5 0 1 0-10 0m30 0a5 5 0 1 0 10 0 5 5 0 1 0-10 0',
+  'M4 29V16h9l7-8h21l9 10 10 3v8h-7m-11 0H22m-11 0H4M16 17h30m-16-8v8M11 28a5 5 0 1 1 10 0 5 5 0 1 1-10 0m31 0a5 5 0 1 1 10 0 5 5 0 1 1-10 0',
+  'M6 21h50l4 4-8 7H12L4 25ZM17 21l4-10h19l6 10M42 14l19-3m-39 0V7m-9 19h37',
+  'M4 28V8h30v20H21m16 0V15h13l10 8v5h-7m-11 0h-9m16-10v5h9M10 28a5 5 0 1 1 10 0 5 5 0 1 1-10 0m32 0a5 5 0 1 1 10 0 5 5 0 1 1-10 0'
+])
+export const callModels=callGroups.map(row=>row[1]).concat(callGroups.flatMap(row=>row.slice(2)))
+const groups=callModels.map(k=>callGroups.findIndex(row=>row.includes(k)))
+const catalog=callModels.map((k,i)=>{
+  const g=groups[i]
+  return [k,callGroups[g][0],g===3?'跑道交付':g===2?'河岸交付':'就近交付',paths[k==='gunship'?0:g]]
+})
 const holdMs=400
 export function callSector(x,y,r){
   if(!Number.isFinite(x+y)||Math.hypot(x,y)<.41*r)return -1
-  return (Math.round(Math.atan2(x,-y)*2/Math.PI)+4)%4
+  return slots[(Math.round(Math.atan2(x,-y)*4/Math.PI)+8)%8]
 }
 function icon(path){
   return '<svg viewBox="0 0 64 40" aria-hidden="true"><path d="'+path+'"/></svg>'
@@ -26,20 +51,21 @@ function card([kind,type,trait,path]){
     '<small>'+type+' · '+spec.seats+' 人 · '+trait+'</small><span></span><b></b></button>'
 }
 const menuHTML='<div class="callNotice"><strong>全員免費</strong><span id="callCurrent"></span></div>'+
+  '<nav id="fleetTabs" aria-label="載具分類">'+['全部 '+catalog.length,...callGroups.map(g=>g[0])].map((g,i)=>'<button data-tab="'+(i-1)+'" aria-pressed="'+(!i)+'">'+g+'</button>').join('')+'</nav>'+
   '<div id="callList">'+catalog.map(card).join('')+'</div>'+
-  '<p>每人一輛。選定後確認，伺服器會再檢查空位並標出交付位置。多人遊戲仍在進行。</p>'+
+  '<p>免費借用一輛，不會替換私人車。選取後查看取車點，確認時再檢查空位。</p>'+
   '<button class="primary" disabled id="callConfirm">請選擇載具</button>'
 const ringHTML='<div class="callDial"><svg class="ring" viewBox="-250 -250 500 500" aria-hidden="true">'+
-  catalog.map((item,i)=>'<path transform="rotate('+90*i+')" d="M-171 -175 A245 245 0 0 1 171 -175 L73 -77 A106 106 0 0 0 -73 -77 Z"/>').join('')+
-  '</svg>'+catalog.map(([kind,type,trait,path],i)=>{
-    const spec=craftStats[kind],angle=i*Math.PI/2
+  callGroups.map((item,i)=>'<path transform="rotate('+45*slots.indexOf(i)+')" d="M-91 -227 A245 245 0 0 1 91 -227 L38 -102 A109 109 0 0 0 -38 -102 Z"/>').join('')+
+  '</svg>'+catalog.slice(0,8).map(([kind,type,trait,path],i)=>{
+    const spec=craftStats[kind],angle=slots.indexOf(i)*Math.PI/4
     return '<div class="callTile" style="left:'+(50+35*Math.sin(angle))+'%;top:'+(50-35*Math.cos(angle))+'%">'+icon(path)+
       '<strong>'+spec.name+'</strong><small>'+spec.seats+' 人 · '+trait+'</small><span></span></div>'
   }).join('')+
   '<div class="callCenter" role="status"><small></small><b></b><span></span><em></em></div></div><div class="callFooter"></div>'
 
 function activeCraft(me,state){
-  for(const v of state.craft.values())if(v.owner===me.id&&v.summoned)return v
+  for(const group of [state.craft,state.vehicles])for(const v of group.values())if(v.owner===me.id&&v.loan)return v
 }
 function blocked(me,craft){
   if(!me.hp||me.vehicle||me.swimming||me.parachute||me.bail||me.airborne||me.primed||me.rescue||me.waitingSpawn)return '請先回到地面'
@@ -54,23 +80,39 @@ function current(v){
   return spec.name+' · '+(!v.hp?'已摧毀':(v.seats.some(Boolean)?'搭乘中':'待命')+' · 耐久 '+conditionPercent(v.hp,spec.hp)+'%')
 }
 function where(place){
-  return place?place.name+' · '+Math.round(place.distance)+' m':'暫無安全空位'
+  return place?place.name+' · '+Math.round(place.distance)+' m'+(place.reason?' · '+place.reason:''):'暫無安全空位'
 }
 
 // A pending key press also masks input. Only a release after an actual
 // wheel selection, or the separate confirmation button, can make a call.
 export function craftPicker(root,panel,dialog,request,notify){
   let started=null,ring,menu,pick=-1,dx=0,dy=0,radius,refreshAt,places,subject,state,shortcut
+  const chosen=callGroups.map((_,i)=>i)
+  let scroll=wheelSteps(),sector=-1
+  function locate(i){
+    if(i>=0)places[i]=previewCraft(subject,catalog[i][0],state)
+  }
+  root.ownerDocument?.addEventListener('wheel',e=>{
+    if(!ring||sector<0||e.ctrlKey||e.metaKey)return
+    e.preventDefault()
+    const step=scroll(e)
+    if(!step)return
+    const row=callGroups[sector].slice(1)
+    const next=row[(row.indexOf(callModels[pick])+step+row.length)%row.length]
+    pick=callModels.indexOf(next)
+    locate(pick);paint()
+  },{passive:false})
   panel.addEventListener('close',()=>{if(!panel.open)menu=null})
   function cancel(){
     if(!menu)pick=-1
-    started=null;ring=null;root.hidden=true
+    started=null;ring=null;root.hidden=true;sector=-1
   }
   function commit(){
     const i=pick
     if(i<0)return
     const denial=blocked(subject,activeCraft(subject,state))
     if(denial||!places[i])return notify(denial||'暫無安全空位')
+    chosen[groups[i]]=i
     request(catalog[i][0])
   }
   function paint(){
@@ -80,25 +122,28 @@ export function craftPicker(root,panel,dialog,request,notify){
     if(menu){
       mark(menu.current,current(own))
       menu.rows.forEach((el,i)=>{
-        el.disabled=!allowed(i)
+        el.disabled=!!reason
         el.setAttribute('aria-pressed',String(i===pick))
-        mark(el.querySelector('span'),where(places[i]))
-        mark(el.querySelector('b'),status(i))
+        mark(el.querySelector('span'),i===pick?where(places[i]):'')
+        mark(el.querySelector('b'),reason||(i===pick?status(i):'查看取車點'))
       })
       menu.confirm.disabled=!allowed(pick)
       mark(menu.confirm,pick<0?'請選擇載具':allowed(pick)?'確認召喚 '+family(pick).name:status(pick))
     }else if(ring){
-      ring.tiles.forEach((el,i)=>{
-        const style=(i===pick?'hot ':'')+(allowed(i)?'owned':'locked')
+      ring.tiles.forEach((el,g)=>{
+        const i=sector===g?pick:chosen[g]
+        const style=(sector===g?'hot ':'')+(!reason&&(sector!==g||places[i])?'owned':'locked')
         el.className='callTile '+style
-        ring.arcs[i].setAttribute('class',style)
-        mark(el.querySelector('span'),status(i))
+        ring.arcs[g].setAttribute('class',style)
+        mark(el.querySelector('strong'),family(i).name)
+        mark(el.querySelector('small'),callGroups[g][0])
+        mark(el.querySelector('span'),callGroups[g].indexOf(callModels[i])+' / '+(callGroups[g].length-1))
       })
-      mark(ring.type,pick<0?'特殊載具 · 免費':catalog[pick][1]+' · '+family(pick).seats+' 人')
+      mark(ring.type,pick<0?'免費借用 · 47 款':catalog[pick][1]+' · '+family(pick).seats+' 人')
       mark(ring.name,pick<0?'移動滑鼠':family(pick).name)
       mark(ring.place,pick<0?'中央取消':where(places[pick]))
       mark(ring.hint,pick<0?'Esc 取消':allowed(pick)?'放開 '+shortcut+' 召喚':status(pick))
-      mark(ring.footer,current(own)+'　·　中央或 Esc 取消')
+      mark(ring.footer,current(own)+'　·　滾輪換款　·　中央或 Esc 取消')
     }
   }
   function update(me,world,now){
@@ -106,14 +151,25 @@ export function craftPicker(root,panel,dialog,request,notify){
     if(!menu&&!ring)return
     subject=me;state=world
     if(now<refreshAt)return
-    places=catalog.map(([kind])=>previewCraft(me,kind,state))
+    places=[];locate(pick)
     refreshAt=now+500
     paint()
   }
   function showMenu(me,world,now){
-    dialog('特殊載具召喚',menuHTML)
+    dialog('車庫快選 · 特殊載具召喚',menuHTML)
     menu={rows:panel.querySelectorAll('.callOption'),confirm:panel.querySelector('#callConfirm'),current:panel.querySelector('#callCurrent')}
-    menu.rows.forEach((el,i)=>{el.onclick=()=>{pick=i;paint()}})
+    menu.rows.forEach((el,i)=>{el.onclick=()=>{pick=i;locate(i);paint();el.scrollIntoView?.({block:'nearest'})}})
+    const tabs=panel.querySelector('#fleetTabs')
+    tabs.onclick=e=>{
+      const tab=e.target.closest('button[data-tab]')
+      if(!tab)return
+      const g=Number(tab.dataset.tab)
+      if(g!==-1&&groups[pick]!==g)pick=-1
+      for(const b of tabs.children)b.setAttribute('aria-pressed',String(tab===b))
+      menu.rows.forEach((el,i)=>{el.hidden=g!==-1&&g!==groups[i]})
+      panel.querySelector('#callList').scrollTop=0
+      paint()
+    }
     menu.confirm.onclick=()=>{
       if(!menu||!panel.open||menu.confirm.disabled||pick<0)return
       menu.confirm.disabled=true
@@ -127,7 +183,7 @@ export function craftPicker(root,panel,dialog,request,notify){
     ring={tiles:root.querySelectorAll('.callTile'),arcs:root.querySelectorAll('.ring path'),
       type:root.querySelector('.callCenter small'),name:root.querySelector('.callCenter b'),
       place:root.querySelector('.callCenter span'),hint:root.querySelector('.callCenter em'),footer:root.querySelector('.callFooter')}
-    dx=dy=0
+    dx=dy=0;sector=-1;scroll=wheelSteps()
     radius=root.firstChild.getBoundingClientRect().width/2
     refreshAt=0
     update(me,world,now)
@@ -155,7 +211,7 @@ export function craftPicker(root,panel,dialog,request,notify){
         dx=e.clientX-innerWidth/2;dy=e.clientY-innerHeight/2
       }
       const i=callSector(dx,dy,radius)
-      if(i!==pick){pick=i;paint()}
+      if(i!==sector){sector=i;pick=chosen[i]??-1;scroll=wheelSteps();locate(pick);paint()}
     },
     release(me,world,now){
       if(started==null)return

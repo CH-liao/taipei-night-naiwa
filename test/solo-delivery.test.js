@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {World} from '../sim.js'
+import {command} from '../missions.js'
+import {callModels,callGroups,callSector,craftPicker} from '../public/summon-ui.js'
+import {marine,fleetSpecs,nearestCar,craftSpecs} from '../public/rules.js'
+import {deliveries} from '../public/map.js'
+import {releaseSummon} from '../summon-system.js'
+import {previewCraft} from '../public/summon-sites.js'
+import {stepSeconds as dt,unpack} from '../public/sync.js'
+
+test('eight compass groups and short menu each contain the complete catalogue exactly once',()=>{
+  assert.equal(callModels.length,47)
+  assert.deepEqual([...callModels].sort(),Object.keys(fleetSpecs).sort())
+  assert.deepEqual(callGroups.flatMap(g=>g.slice(1)).sort(),Object.keys(fleetSpecs).sort())
+  assert.equal(callSector(0,0,160),-1)
+  for(const [i,g] of [0,4,1,5,2,6,3,7].entries())assert.equal(callSector(140*Math.sin(i*Math.PI/4),-140*Math.cos(i*Math.PI/4),160),g)
+})
+
+function select(p,w,k){
+  const el=()=>({setAttribute(){},querySelector:el})
+  const rows=callModels.map(el),confirm=el(),panel={
+    addEventListener(){},querySelectorAll:()=>rows,querySelector:key=>key==='#callConfirm'?confirm:el(),
+    close(){this.open=false}
+  }
+  const asked=[]
+  const ui=craftPicker({},panel,()=>{panel.open=true},v=>asked.push(v),m=>assert.fail(m))
+  const state=unpack({...structuredClone(w.snapshot()),full:true},{})
+  ui.start(1,{})
+  ui.release(p,state,150)
+  rows[callModels.indexOf(k)].onclick()
+  assert.equal(confirm.disabled,false)
+  confirm.onclick();confirm.onclick()
+  assert.deepEqual(asked,[k])
+  return previewCraft(p,k,state)
+}
+
+for(const k of callModels)test('solo M menu to F driver and powered departure · '+k,t=>{
+  const w=new World(),p=w.add('p','旅程')
+  const before=JSON.stringify([p.money,p.garage,p.mods,p.kits,p.styles])
+  const at=select(p,w,k)
+  command({world:w},p.id,'callCraft',k)
+  const evt=w.events.findLast(e=>e.type==='craftDelivery')
+  assert.ok(evt,JSON.stringify(w.events.slice(-2)))
+  const list=craftSpecs[k]?w.craft:w.vehicles
+  const v=list.find(q=>q.id===evt.vehicle)
+  assert.equal(v.kind,k)
+  assert.ok(v.loan&&v.summoned)
+  assert.ok(Math.hypot(evt.x-at.x,evt.z-at.z)<.03,'preview and actual differ')
+  assert.equal(before,JSON.stringify([p.money,p.garage,p.mods,p.kits,p.styles]))
+  if(!marine(k)&&!craftSpecs[k]?.runway&&k!=='jet')assert.ok(evt.distance<18)
+  const {x,y,z}=evt
+  Object.assign(p,{x,y,z,yaw:Math.atan2(v.x-x,v.z-z)})
+  assert.ok(w.free(p,{...p}),'boarding point blocked')
+  assert.equal(nearestCar(p,w.vehicles,w.craft,w.players),v)
+  w.act(p.id,'enter')
+  assert.equal(p.vehicle,v.id)
+  assert.equal(v.seats[0],p.id)
+  const from={x:v.x,y:v.y,z:v.z}
+  const lift=!!craftSpecs[k]&&!marine(k)&&!['maglev','skycar'].includes(k)
+  let first=-1
+  for(let tick=0;tick<30;tick++){
+    const rise=lift&&k!=='jet'&&!craftSpecs[k].runway
+    w.input(p.id,{z:rise&&tick<16?0:1,jump:lift,brake:lift,sprint:true})
+    w.step(dt)
+    if(first<0&&Math.hypot(v.speed,v.vy||0)>.01)first=tick+1
+  }
+  const metres=Math.hypot(v.x-from.x,v.z-from.z,v.y-from.y)
+  t.diagnostic(JSON.stringify({k,walk:+evt.distance.toFixed(2),m:+metres.toFixed(2),first,hp:v.hp,loss:fleetSpecs[k].hp-v.hp}))
+  assert.equal(p.vehicle,v.id)
+  assert.ok(metres>.15&&v.hp>0,'blocked at departure')
+  assert.equal(v.hp,fleetSpecs[k].hp,'damage during first second')
+})
+
+test('free M rentals leave purchased cars, tuning, balances and separate garage deliveries intact',()=>{
+  const w=new World(),p=w.add('p','試車')
+  p.garage=['apex'];p.mods={apex:2}
+  const stored=w.callCar(p,'apex',deliveries)
+  assert.ok(stored)
+  const money=p.money
+  w.act(p.id,'callCraft','apex')
+  const loan=w.vehicles.find(u=>u.loan)
+  assert.ok(loan&&loan!==stored)
+  assert.equal(loan.mod,0)
+  assert.equal(stored.mod,2)
+  loan.hp=13
+  w.act(p.id,'callCraft','bus')
+  assert.ok(w.vehicles.includes(loan))
+  w.time=16;w.act(p.id,'callCraft','heli')
+  assert.ok(!w.vehicles.includes(loan)&&w.craft.some(u=>u.loan))
+  w.time=32;w.act(p.id,'callCraft','apex')
+  assert.equal(w.vehicles.find(u=>u.loan)?.hp,13)
+  releaseSummon(w,p.id)
+  assert.equal(w.vehicles.some(u=>u.loan),false)
+  assert.ok(w.vehicles.includes(stored))
+  assert.equal(p.money,money)
+  assert.deepEqual(p.garage,['apex'])
+  assert.deepEqual(p.mods,{apex:2})
+})

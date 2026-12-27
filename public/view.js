@@ -1,9 +1,12 @@
+import {reloadDial} from './load-ring.js'
+import {waterEffects} from './water-effects.js'
 import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,insertedRound,reloadDuration} from './arsenal.js'
 import {projectileModel} from './weapon-model.js'
 import {crewTitles} from './fleet-crew.js'
 import {buildFleetTarget} from './fleet-targets.js'
 import {selfView} from './self-view.js'
 import {createSectors} from './world-sectors.js'
+import {prepareAirliner} from './airliner-art.js'
 import { supplyView } from './supply-view.js'
 import * as T from 'three'
 import {firstPersonKit,steeringHands} from './first-person.js'
@@ -121,6 +124,7 @@ export function createView(canvas,options){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
+  const waterFx=waterEffects(world)
   const hands=firstPersonKit(),drivingHands=steeringHands(),mirror=rearMirror()
   world.add(drivingHands.root)
   renderer.info.autoReset=false
@@ -167,6 +171,7 @@ export function createView(canvas,options){
       yield renderer.compileAsync(m,camera,scene)
       m.userData.dispose()
     }
+    yield* prepareAirliner()
     yield* warmFrogs()
     for(const kind of Object.keys(traffic))yield warmCar(kind)
     for(const kind of Object.keys(publicStands))yield warmCar(kind)
@@ -204,6 +209,7 @@ export function createView(canvas,options){
   const track={craft:poseTrack(),projectiles:poseTrack(),vehicles:poseTrack(),players:poseTrack(),npcs:poseTrack()}
   const waypoint=document.querySelector('#beacon')
   const follow=followCamera(camera),reticle=document.querySelector('#reticle')
+  const updateDial=reloadDial(document.getElementById('reloadDial'))
   const obstruction=document.querySelector('#obstruction'),strikeDot=document.querySelector('#strikeDot')
   const lastRound=new T.Vector3()
   let impactUntil=0
@@ -395,6 +401,7 @@ export function createView(canvas,options){
     muzzleBurst(local.weapon)
   }
   function effect(e,me,material,previewed=false){
+    if(e.type==='splash')return waterFx.splash(e)
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(e.type==='shot'){
       if(e.id===me.id&&e.first&&isGun(e.weapon)&&!isLauncher(e.weapon)){
@@ -484,6 +491,7 @@ export function createView(canvas,options){
   }
   function render(t,dt,state,me,view){
     fleetTarget(me,t)
+    updateDial(me,view,t)
     soundTime=view.audioTime
     renderer.info.reset()
     overlay=false
@@ -505,6 +513,7 @@ export function createView(canvas,options){
     }
     menu.visible=!me;world.visible=!!me
     if(!me){
+      waterFx.reset()
       if(firstFrame)sectors.update(camera,null)
       if(!prepared&&firstFrame)warm()
       if(camera.fov!==55){camera.fov=55;camera.updateProjectionMatrix()}
@@ -540,6 +549,7 @@ export function createView(canvas,options){
         primed=ready
       }
       const rig=follow(pos,me,view,cars,dt,craft)
+      waterFx.update(t,camera.position,state,me,pos)
       const {foreground}=rig
       const localCar=cars.get(me.vehicle)
       const atWheel=rig.firstPerson&&me.hp&&!view.photo&&me.seat===0

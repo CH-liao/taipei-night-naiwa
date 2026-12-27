@@ -3,6 +3,8 @@ import {bounds,water,marinas,ground,nearbyWalls,walls} from './public/map.js'
 import {marine,craftSpecs as craftStats,roadSpecs as vehicleStats,seatPose,vehicleContact,bodyRadius,traceWall} from './public/rules.js'
 import {land,supportHeight} from './public/locomotion.js'
 import {blockedByWall,carsTouch} from './public/driving.js'
+import {climbSeconds,climbPoint,quayPost,westLip} from './public/water-climb.js'
+import {postContact} from './public/obstacles.js'
 
 const {abs,min,max,sin,cos,atan2,hypot,sqrt,PI}=Math
 const clamp=(n,a,b)=>max(a,min(n,b))
@@ -146,15 +148,66 @@ export function recoveryInput(world,v,driver){
 // The river and open air instead share this three-dimensional clearance test.
 function open(world,p,q){
   const r=bodyRadius(p)
+  if(quayPost(q.x,q.y,q.z,r,1.83)||postContact(q.x,q.z,q.y,1.83,r,world.poles))return false
   for(const b of nearbyWalls(q.x,q.z)){
-    if(q.y>=b.base+b.h-.01||q.y+1.8<=b.base)continue
+    if(q.y>=b.base+b.h-.01||q.y+1.83<=b.base)continue
     if(abs(q.x-b.x)<r+b.w/2&&abs(q.z-b.z)<r+b.d/2)return false
   }
   for(const v of [world.vehicles,world.craft])for(const body of v){
-    if(abs(q.y-body.y)<1.8&&vehicleContact(body,q,r))return false
+    if(abs(q.x-body.x)>13||abs(q.z-body.z)>13)continue
+    if(q.y+1.83>body.y&&q.y<body.y+(craftStats[body.kind]?.height??2.1)&&vehicleContact(body,q,r))return false
   }
   for(const group of [world.players.values(),world.npcs])for(const a of group){
     if(a!==p&&a.hp&&!a.vehicle&&abs(q.y-a.y)<1.45&&distance(q,a)<r+bodyRadius(a))return false
+  }
+  return true
+}
+
+export function enterWater(world,p,force=1){
+  p._.entryDepth=clamp(p.y-waterline,0,1.14)
+  land(p,waterline+p._.entryDepth)
+  Object.assign(p,{swimming:true,parachute:false,rescue:0,climb:0,action:'swim',age:0,
+    aim:false,crouch:false,reload:0,primed:false,charge:0})
+  Object.assign(p._,{jump:false,press:null,swing:null,dodge:0,ascent:null})
+  world.events.push({type:'splash',id:p.id,x:p.x,y:channel.y,z:p.z,force:clamp(force,.55,2.5)})
+}
+
+// A low bank is reachable with either hand. Never use the nearest marina
+// as the exit: the player must pull over the particular lip they touched.
+function bankPlan(world,p){
+  const dir=p.x<channel.x?-1:1,lip=dir<0?westLip(p.z):right
+  if(abs(p.x-lip)>.58||(p._.input.x||0)*dir<-.1)return
+  const x=dir<0?left-.46:right+.46,z=p.z
+  const y=ground(x,z,0)
+  if(!inland(x,z)||y-channel.y>1.08||y-channel.y<-.05)return
+  const plan={x:p.x,y:p.y,z,dir,end:{x,y,z}}
+  // Sweep both the head room during the pull and the landing footprint.
+  for(let j=0;j<=16;j++)if(!open(world,p,climbPoint(plan,j/16)))return
+  if(!world.free(p,{x,y,z}))return
+  return plan
+}
+function pullUp(world,p,dt){
+  const m=p._,i=m.input
+  if(!m.ascent&&i.jump&&!p.hit&&!p.rescue)m.ascent=bankPlan(world,p)
+  const plan=m.ascent
+  if(!plan)return false
+  const progress=min(1,(p.climb||0)+dt/climbSeconds)
+  const at=climbPoint(plan,progress)
+  if((!i.jump&&progress<.54)||p.hit||!open(world,p,at)||!open(world,p,plan.end)){
+    // If a vehicle moves over the exit while the swimmer is rising, stay
+    // on the water side instead of slipping through or landing inside it.
+    if(open(world,p,plan))Object.assign(p,{x:plan.x,y:plan.y,z:plan.z})
+    m.ascent=null
+    p.climb=0
+    return false
+  }
+  p.yaw=plan.dir*PI/2
+  if(progress>=1-1e-8){
+    arrive(p,plan.end)
+    m.jumpHeld=!!i.jump
+  }else{
+    if(!p.climb)p.age=0
+    Object.assign(p,at,{climb:progress,speed:0,action:'climb'})
   }
   return true
 }
@@ -180,6 +233,7 @@ export function emergencyExit(world,p,v){
       Object.assign(p,{x,y,z,swimming,parachute,airborne:parachute,vy:parachute?-1.4:0,
         action:swimming?'swim':parachute?'parachute':'exit',age:0,aim:false,crouch:false,rescue:0})
       p._.press=null
+      if(swimming)enterWater(world,p,.74)
       return true
     }
   }
@@ -227,8 +281,8 @@ function safeQuay(world,p,all){
 
 function arrive(p,s){
   land(p,s.y)
-  Object.assign(p,{x:s.x,z:s.z,swimming:false,parachute:false,rescue:0,action:'idle',speed:0,age:0})
-  Object.assign(p._,{jump:false,press:null,lock:.3})
+  Object.assign(p,{x:s.x,z:s.z,swimming:false,parachute:false,rescue:0,climb:0,action:'idle',speed:0,age:0})
+  Object.assign(p._,{jump:false,press:null,lock:.3,ascent:null})
 }
 
 export function requestRescue(world,p){
@@ -282,12 +336,12 @@ export function specialMovement(world,p,dt){
   }
   const before={x:p.x,y:p.y,z:p.z}
   if(swim){
-    if(i.x>0&&p.x>right-1.7||i.x<0&&p.x<left+1.7){
-      const pier=safeQuay(world,p,false)
-      if(pier){arrive(p,pier);return true}
-    }
-    dx=clamp(p.x+dx,left+.45,right-.12)-p.x
+    if(pullUp(world,p,dt))return true
+    dx=clamp(p.x+dx,westLip(p.z)+.36,right-.36)-p.x
     dz=clamp(p.z+dz,top+.45,bottom-.45)-p.z
+    if(p.x+dx<westLip(p.z+dz)+.36)dz=0
+    p.y=waterline+.033*sin(p.age*4.7)+(m.entryDepth||0)*Math.exp(-p.age*7)*cos(9*p.age)
+    if(p.age>.75)m.entryDepth=0
   }
   for(const [axis,offset] of [['x',dx],['z',dz]]){
     if(!offset)continue
@@ -302,7 +356,7 @@ export function specialMovement(world,p,dt){
     p.y+=p.vy*dt
     if(p.y<=floor){
       if(wet){
-        Object.assign(p,{swimming:true,parachute:false,airborne:false,vy:0,y:waterline})
+        enterWater(world,p,1.22)
       }else if(inland(p.x,p.z)){
         arrive(p,{x:p.x,y:floor,z:p.z})
         return true

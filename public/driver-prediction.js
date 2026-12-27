@@ -78,7 +78,7 @@ function advance(v,input,seconds,bodies,poles){
     const old={x:v.x,y:v.y,z:v.z,yaw:v.yaw}
     drive(v,v.expired||v.park||v.ignition===false?parked:input,dt)
     // Do not zero the motor's initial sub-tick acceleration at high FPS.
-    if(abs(v.speed)<.03&&(!input.z||input.brake))v.speed=0
+    if(abs(v.speed)<.03&&!v.braking&&(!input.z||input.brake))v.speed=0
     const steps=max(old.yaw!==v.yaw?1:0,ceil(hypot(v.speed,v.lateral)*dt/.4))
     const vel=velocity(v)
     for(let i=0;i<steps;i++){
@@ -177,7 +177,7 @@ export function driverPrediction(){
     const floor=elapsed>0&&elapsed<300?min(now,arrival.at+elapsed*1.001):now
     arrival={tick,at:floor}
     // Controls and health always belong to the latest snapshot.
-    for(const key of ['hp','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent'])car[key]=v[key]
+    for(const key of ['hp','depleted','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent'])car[key]=v[key]
     while(inputs.length>1&&inputs[1].input.seq<=p.ack)inputs.shift()
     goal=copy(v)
     const ack=inputs[0]
@@ -234,4 +234,5 @@ export function displayDrive(cars,v){
   body.x=v.x;body.y=v.y;body.z=v.z;body.yaw=v.yaw
   for(const key of fields(v))body[key]=v[key]
   if(craftStats[v.kind])body.grounded=v.grounded
+  else body.handbrake=v.handbrake
 }

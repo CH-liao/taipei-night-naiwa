@@ -1,11 +1,12 @@
 import { bounds, district, docks, ground, marinas, nearbyWalls, water, airport, flyoverX } from './map.js'
-import { marine, craftSpecs as craftStats, roadSpecs as vehicleStats, mobileBodies, traceWall, moveBody, vehicleContact, nearestCar } from './rules.js'
+import { marine, fleetSpecs, craftSpecs as craftStats, roadSpecs as vehicleStats, mobileBodies, traceWall, moveBody, vehicleContact, nearestCar } from './rules.js'
 import { gap, streets } from './contracts.js'
 import { postContact } from './obstacles.js'
 import { visitPoints } from './supply-points.js'
-import { decor } from './world-regions.js'
+import { decor,terrain,onBridge,submerged,parking } from './world-regions.js'
 import { streetProps } from './roadside.js'
-import { velocity } from './driving.js'
+import {trailerPose} from './utility-kinematics.js'
+import { velocity, blockedByWall, carsTouch } from './driving.js'
 
 const { abs, cos, sin, min, max, hypot, PI } = Math
 const river = water[0]
@@ -39,12 +40,7 @@ const inside = (q,r) => q.x-r > bounds.minX && q.x+r < bounds.maxX &&
 const nearWater = (q,r) => water.some(w => abs(q.x-w.x) < w.w/2+r && abs(q.z-w.z) < w.d/2+r)
 const above = (q,r) => abs(q.x-flyoverX) <= 5.7+r && abs(q.z) <= 89+r
 
-function onStreet(q,r,roads) {
-  for (const s of roads) {
-    const keepClear = r + max(2.7, s.w/2-2)
-    if (q.x >= s.x1-keepClear && q.x <= s.x2+keepClear &&
-        q.z >= s.z1-keepClear && q.z <= s.z2+keepClear) return true
-  }
+function runwayZone(q,r) {
   return runways.some(s => q.x >= s.from-r && q.x <= s.to+r && abs(q.z-s.z)<10+r)
 }
 
@@ -56,17 +52,27 @@ function clearSurface(q,r,state) {
     if (!(river.depth >= 1) || abs(q.x-river.x) + spec.w/2 + .35 > river.w/2 ||
         abs(q.z-river.z) + spec.d/2 + .35 > river.d/2) return false
   } else {
-    if (nearWater(q,r) || above(q,r)) return false
-    // Reject steps and grades even when the centre alone is level.
+    const bridge=onBridge(q.x,q.z)&&q.y>=5
+    if (nearWater(q,r)&&!bridge || above(q,r)&&q.y<5) return false
+    const hillside=q.local&&q.y>0&&abs(terrain(q.x,q.z)-q.y)<.01
+    // Allow the actual hillside grade, never a ledge, tunnel ceiling or deck edge.
     for (const dx of [-r,0,r]) for (const dz of [-r,0,r]) {
-      if (abs(ground(q.x+dx,q.z+dz,0)-q.y) > .08) return false
+      const x=q.x+dx,z=q.z+dz,y=ground(x,z,q.y)
+      if (abs(y-q.y)>.08&&(!hillside||abs(terrain(x,z)-y)>.01||abs(y-q.y)>.24*hypot(dx,dz))) return false
     }
   }
-  for (const b of nearbyWalls(q.x,q.z,r)) {
+  if(boat){
+    // Test the actual hull and headroom. A yacht's bounding circle reaches
+    // 6 metres inland and used to reject empty quays with a tree ashore.
+    const s=craftStats[q.kind]
+    if(blockedByWall(q,s))return false
+    for(let dz=-s.d/2;dz<s.d/2;dz++)if(postContact(q.x,q.z+dz,q.y,s.height,s.w/2+.12,state.poles))return false
+  }
+  if(!boat)for (const b of nearbyWalls(q.x,q.z,r)) {
     if (b.base+b.h <= q.y+.001) continue
     if (abs(q.x-b.x) < r+b.w/2 && abs(q.z-b.z) < r+b.d/2) return false
   }
-  if (postContact(q.x,q.z,q.y,24,r,state.poles)) return false
+  if (!boat && postContact(q.x,q.z,q.y,24,r,state.poles)) return false
   if (q.local) {
     // Leave public parking stands, supplies, trees and street signs clear.
     if (docks.some(v=>gap(q,v)<r+size[v.kind])) return false
@@ -79,7 +85,7 @@ function clearSurface(q,r,state) {
   }
   for (const prop of streetProps) {
     const at = state.debris?.get(prop.id) ?? prop
-    if (abs(q.y-at.y)<1.5 && gap(q,at) < r+prop.radius) return false
+    if (abs(q.y-at.y)<1.5 && gap(q,at) < r+prop.radius && (!boat||vehicleContact(q,at,prop.radius))) return false
   }
   return true
 }
@@ -95,9 +101,9 @@ function incoming(q,v,r) {
 }
 
 function clearTraffic(q,r,ctx) {
-  const top = q.y + (marine(q.kind) ? max(4,craftStats[q.kind].height) : 20)
+  const top = q.y + (marine(q.kind) ? max(4,craftStats[q.kind].height) : vehicleStats[q.kind]?.height??20)
   for (const a of ctx.walkers) {
-    if (a.y+2.2>q.y && a.y<top && gap(a,q)<r+1) return false
+    if (a.y+2.2>q.y && a.y<top && gap(a,q)<r+(vehicleStats[q.kind] ? .62 : 1) && (!marine(q.kind)||vehicleContact(q,a,.65))) return false
   }
   for (const v of ctx.bodies) {
     const s = craftStats[v.kind] ?? vehicleStats[v.kind]
@@ -121,31 +127,132 @@ function launchLane(q,ctx) {
   return true
 }
 
+// The free patch of pavement at a door must be reachable from this side.
+// A clear marker behind a parked bus is not a valid short walk. Also check
+// the ramp approach to rotors arriving by a basement exit.
+function walkIn(p,q,at,ctx){
+  const source=q.rampExit?{x:q.exitX,y:0,z:q.exitZ}:p
+  const distance=gap(source,at)
+  if(distance>20)return true
+  const obstacles=ctx.bodies.filter(v=>abs(at.x-v.x)<distance+12&&abs(at.z-v.z)<distance+12)
+  const steps=Math.ceil(distance/.33)||1
+  let y=source.y
+  for(let i=0;i<=steps;i++){
+    const x=source.x+(at.x-source.x)*i/steps,z=source.z+(at.z-source.z)*i/steps
+    const probe={x,y:ground(x,z,y),z}
+    if(abs(probe.y-y)>.5||vehicleContact(q,probe,.42)||
+        !moveBody(probe,0,0,.35,1.85,ctx.state.poles)||
+        obstacles.some(v=>abs(v.y-probe.y)<1.8&&vehicleContact(v,probe,.38)))return false
+    y=probe.y
+  }
+  return abs(at.y-y)<.5
+}
 function boardingPoint(p,q,ctx) {
-  const spec = craftStats[q.kind], offset = spec.w/2 + .95
+  const spec = fleetSpecs[q.kind], offset = spec.w/2 + .95
   const approaches = q.pier ? [q.pier] : [-offset,offset].map(d => ({
     x:q.x+cos(q.yaw)*d, z:q.z-sin(q.yaw)*d
-  }))
+  })).sort((a,b)=>gap(p,a)-gap(p,b))
   for (const a of approaches) {
-    const at = {x:a.x,y:ground(a.x,a.z,0),z:a.z}
-    if (nearWater(at,.42) || !moveBody(at,0,0,.4,1.85,ctx.state.poles)) continue
+    const at = {x:a.x,y:ground(a.x,a.z,q.y),z:a.z}
+    if (abs(q.y-at.y)>.9 || submerged(at.x,at.z,at.y) || at.y<1&&nearWater(at,.42) || !moveBody(at,0,0,.4,1.85,ctx.state.poles)) continue
     if (ctx.bodies.some(v=>abs(v.y-at.y)<1.8 && vehicleContact(v,at,.42))) continue
     if (ctx.walkers.some(b=>b.id!==p.id && abs(b.y-at.y)<1.8 && gap(b,at)<1)) continue
+    if(!walkIn(p,q,at,ctx))continue
     const probe = {...at,id:p.id,yaw:Math.atan2(q.x-at.x,q.z-at.z)}
     const candidate = {...q,hp:spec.hp,speed:0,grounded:true,owner:p.id,seats:Array(spec.seats).fill(null)}
     if (nearestCar(probe,ctx.bodies,[candidate],ctx.state.players)!==candidate) continue
-    return {...at,name:q.name,distance:gap(p,at)}
+    const distance=gap(p,at)
+    const reason=distance<=18?'':marine(q.kind)?'就近可航岸線':fixedWing(q.kind)?'需跑道起飛':'近處空間不足'
+    return {...at,name:q.name,distance,...(reason?{reason}:{})}
   }
 }
 
+const fixedWing=k=>k==='jet'||craftStats[k]?.runway
+// Several overlapping discs cover the length of a road body, including a
+// coupled trailer. A single enclosing disc would reject even a wide street
+// for a bus. Narrow-phase body checks use the same shapes as actual driving.
+function roadClear(q,s,ctx) {
+  if(blockedByWall(q,s)||ctx.bodies.some(v=>carsTouch(q,v)))return false
+  const n=Math.max(1,Math.ceil(s.d/1.8)),r=hypot(s.w/2,s.d/(2*n))+.13
+  for(let i=0;i<n;i++){
+    const d=((i+.5)/n-.5)*s.d,x=q.x+sin(q.yaw)*d,z=q.z+cos(q.yaw)*d
+    const a={x,y:q.y,z,kind:q.kind}
+    if(!inside(a,r)||nearWater(a,r)&&q.y<1||abs(ground(x,z,q.y)-q.y)>.3||
+       postContact(x,z,q.y,s.height||4,r,ctx.state.poles)||!clearTraffic(a,r,ctx))return false
+    if(runways.some(l=>x>l.from-r&&x<l.to+r&&abs(z-l.z)<r+7))return false
+    let supply=false
+    visitPoints(x,z,r+1,t=>{if(abs(q.y-t.y)<2&&gap(a,t)<r+.48)supply=true})
+    if(supply)return false
+  }
+  return true
+}
+function launchClear(q,s,ctx){
+  const length=marine(q.kind)?14:q.kind==='dragster'?15:q.kind==='jetpack'?6:9
+  const beam=s.w/2+.24
+  for(let d=1;d<=length;d++){
+    const x=q.x+sin(q.yaw)*d,z=q.z+cos(q.yaw)*d
+    const a={...q,x,z}
+    if(!inside(a,beam)||blockedByWall(a,s)||ctx.bodies.some(v=>carsTouch(a,v)))return false
+    if(postContact(x,z,q.y,s.height,beam,ctx.state.poles))return false
+    if(!marine(q.kind)&&nearWater(a,beam)&&q.y<1)return false
+    const nose={x:x+sin(q.yaw)*s.d/2,z:z+cos(q.yaw)*s.d/2}
+    if(postContact(nose.x,nose.z,q.y,s.height,beam,ctx.state.poles))return false
+    if(ctx.walkers.some(b=>b.hp&&abs(b.y-q.y)<s.height&&gap(b,nose)<beam+.55))return false
+  }
+  return true
+}
+function roadSite(p,kind,ctx,roads){
+  const spec=vehicleStats[kind],base=spec.w/2+1.32
+  for(const radius of [base,base+.9,base+2,base+3.5,7,9,12,16,20,24,31,40,52,65]){
+    for(let i=0;i<20;i++){
+      const a=(p.yaw||0)+PI/10*(i%2?(i+1)/2:-i/2)
+      const x=p.x+sin(a)*radius,z=p.z+cos(a)*radius,y=ground(x,z,p.y)
+      if(abs(y-p.y)>.9||y<-.1&&p.y>=0)continue
+      if(radius<14&&traceWall({x:p.x,y:p.y+1.1,z:p.z},{x:x-p.x,y:y-p.y,z:z-p.z},.35)<1)continue
+      const street=roads.find(s=>x>=s.x1-s.w/2&&x<=s.x2+s.w/2&&z>=s.z1-s.w/2&&z<=s.z2+s.w/2)
+      const yaw0=street?(street.x1===street.x2?0:PI/2):Math.round((p.yaw||0)*2/PI)*PI/2
+      const heading=yaw0+(cos((p.yaw||0)-yaw0)<0?PI:0)
+      for(const yaw of [heading,heading+PI,heading+PI/2,heading-PI/2]){
+        const q={x,y,z,yaw,kind}
+        if(!roadClear(q,spec,ctx))continue
+        if(kind==='semi'&&!roadClear({...trailerPose(q),kind,trailer:true},{...spec,...spec.trailer},ctx))continue
+        // Reserve the first second of travel, including narrow shafts
+        // that may fit between the current and final vehicle footprints.
+        if(!launchClear(q,spec,ctx))continue
+        const point=boardingPoint(p,{...q,name:district(x,z)+'取車點'},ctx)
+        if(point)return {place:q,point}
+      }
+    }
+  }
+  return null
+}
 function* candidates(p,kind) {
-  if (kind==='heli'||kind==='hoverbike'||['skycar','jetpack','maglev'].includes(kind)) {
-    const rings = kind==='heli' ? [5.4,8,12,17,23] : [2.95,3.35,4.7,6,8,12]
-    if (kind==='hoverbike') rings.push(17,23,30,38)
-    for (const radius of rings) for (let i=0; i<16; i++) {
-      const yaw = (p.yaw||0) + PI/8 * (i%2 ? (i+1)/2 : -i/2)
-      const x=p.x+sin(yaw)*radius, z=p.z+cos(yaw)*radius
-      yield {x,z,yaw,y:ground(x,z,0),kind,local:true,aroundCorner:radius>12 && kind==='hoverbike',name:district(x,z)+'空地'}
+  if (!fixedWing(kind)&&!marine(kind)) {
+    const start=max(2.6,size[kind]+1.14)
+    // A basement has a solid roof. Place rotorcraft beyond the top of the
+    // closest exit ramp rather than falling back to the distant airport.
+    if(p.y<-.85)for(const lot of parking)if(abs(p.x-lot.x)<25&&abs(p.z-lot.z)<36){
+      for(const setback of [3,10,18,26])for(const dx of [0,8,-8,16,-16]){
+        const x=lot.x+dx,z=lot.z+36+start+setback
+        yield {x,z,yaw:0,y:ground(x,z,0),kind,local:true,rampExit:true,exitX:lot.x,exitZ:lot.z+36,aroundCorner:true,name:'停車場坡道出口'}
+      }
+    }
+    for(const radius of [start,start+1.4,start+3.2,10,13,17,22,27,34,42,52,64])for(let i=0;i<24;i++){
+      const angle=(p.yaw||0)+PI/12*(i%2?(i+1)/2:-i/2)
+      const x=p.x+sin(angle)*radius,z=p.z+cos(angle)*radius
+      yield {x,z,yaw:angle,y:ground(x,z,p.y),kind,local:true,aroundCorner:radius>13,name:district(x,z)+'空地'}
+    }
+  }
+  // Along the river prefer a safe landing by the player's bank over a
+  // marked pier further downstream. Test both banks and avoid bridge piers.
+  if(marine(kind)){
+    const right=p.x>=river.x
+    for(const d of [0,5,-5,11,-11,17,-17,24,-24,32,-32,42,-42,58,-58]){
+      const z=p.z+d,sign=right?1:-1
+      const x=river.x+sign*(river.w/2-max(2.25,craftStats[kind].w/2+.65))
+      const pier={x:river.x+sign*(river.w/2+1.04),z}
+      if(abs(z)>988||ground(pier.x,z,0)>.3||onBridge(pier.x,z)&&p.y>=5)continue
+      for(const yaw of (z>0?[PI,0]:[0,PI]))yield {kind,x,y:river.y,z,yaw,name:'淡水河 · '+(right?'東':'西')+'岸',pier}
     }
   }
   const stands = kind==='jet'||craftStats[kind].runway ? runways : marine(kind) ? piers : pads
@@ -158,19 +265,36 @@ function* candidates(p,kind) {
 // Both the menu and the room use this search. The wire carries only a
 // craft kind. On each accepted command the server recomputes the search
 // synchronously, including all deliveries already made on this tick.
-export function findCraftSite(p,kind,state) {
-  if (!p || !state || typeof kind!=='string' || !Object.hasOwn(size,kind)) return null
+export function findCraftSite(p,kind,state,order=false) {
+  if (!p || !state || typeof kind!=='string' || !Object.hasOwn(fleetSpecs,kind)) return null
   const r = size[kind], ctx = {
     state,
-    bodies:mobileBodies(state.vehicles,state.craft).filter(v=>!(v.summoned && v.owner===p.id)),
+    bodies:mobileBodies(state.vehicles,state.craft).filter(v=>!(v.summoned && v.owner===p.id && !!v.loan!==order)),
     walkers:[...state.players.values(), ...state.npcs.values()].filter(a=>!a.vehicle)
   }
   const roads = streets.filter(s => p.x>s.x1-50 && p.x<s.x2+50 && p.z>s.z1-50 && p.z<s.z2+50)
+  if(vehicleStats[kind]){
+    // Restrict the many local footprint probes, keeping a one-second
+    // approach horizon for crossing traffic even at top speed.
+    ctx.bodies=ctx.bodies.filter(v=>abs(v.x-p.x)<195&&abs(v.z-p.z)<195)
+    ctx.walkers=ctx.walkers.filter(v=>abs(v.x-p.x)<100&&abs(v.z-p.z)<100)
+    return roadSite(p,kind,ctx,roads)
+  }
   for (const q of candidates(p,kind)) {
-    if (q.local && (abs(p.y-q.y)>.9 || onStreet(q,r,roads))) continue
+    if(q.local){
+      const slope=p.y>=0&&abs(terrain(q.x,q.z)-q.y)<.01&&abs(terrain(p.x,p.z)-p.y)<.1
+      if((!q.rampExit&&abs(p.y-q.y)>(slope ? .9+gap(p,q)*.24 : .9))||runwayZone(q,r))continue
+    }
     if (!clearSurface(q,r,state) || !clearTraffic(q,r,ctx)) continue
     if (q.local && !q.aroundCorner && traceWall({x:p.x,y:p.y+1.1,z:p.z},{x:q.x-p.x,y:q.y-p.y,z:q.z-p.z},.35)<1) continue
     if ((kind==='jet'||craftStats[kind].runway) && !launchLane(q,ctx)) continue
+    if(marine(kind)&&!launchClear(q,craftStats[kind],ctx))continue
+    if(q.local){
+      const headings=[0,PI/2,-PI/2,PI]
+      const direction=headings.map(h=>h+q.yaw).find(yaw=>launchClear({...q,yaw},craftStats[kind],ctx))
+      if(direction==null)continue
+      q.yaw=direction
+    }
     const point = boardingPoint(p,q,ctx)
     if (point) {
       const {x,y,z,yaw} = q

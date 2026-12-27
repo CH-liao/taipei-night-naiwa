@@ -66,8 +66,9 @@ for (const kind of Object.keys(craftStats)) {
       }
       assert.equal(call(w,p,'heli'),v)
     }
-    assert.deepEqual(w.craft.slice(0,docks.length),publicFleet)
-    assert.equal(w.craft.length,docks.length+8)
+    assert.equal(publicFleet.length,docks.length+8)
+    assert.deepEqual(w.craft.slice(0,publicFleet.length),publicFleet)
+    assert.equal(w.craft.length,publicFleet.length+8)
     assert.equal(new Set(w.craft.map(v=>v.id)).size,w.craft.length)
     for (const p of guests) arrive(w,p)
     if (kind==='jet' || kind==='boat') {
@@ -117,7 +118,7 @@ test('authoritative choice rejects forged payloads and invalid actor states, pre
   const car=w.callCar(p,'apex',deliveries)
   assert.ok(car)
   const old=structuredClone({money:p.money,garage:p.garage,inventory:p.inventory})
-  for(const kind of [null,{},['jet'],'apex','toString','__proto__',{kind:'heli',x:5,y:5,z:10,hp:999}])
+  for(const kind of [null,{},['jet'],'unknownCar','toString','__proto__',{kind:'heli',x:5,y:5,z:10,hp:999}])
     assert.ok(!call(w,p,kind))
   for (const key of ['airborne','swimming','parachute','bail','rescue','primed','vehicle']) {
     p[key]=1
@@ -189,6 +190,9 @@ test('damage, disconnect and restoration never reset a live delivery or bypass t
   assert.equal(v.hp,craftStats.heli.hp-25)
   w.time=16
   w.dent(v,v.hp)
+  assert.ok(v.depleted&&v.hp>0)
+  // Physical loss (e.g. submerged wreck) has its own recovery delay.
+  Object.assign(v,{hp:0,respawn:15})
   assert.equal(call(w,p,'jet'),v)
   assert.equal(p.callCooldown,30)
   const restored=w.disconnect(p.id)

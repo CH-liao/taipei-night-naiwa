@@ -1,4 +1,4 @@
-import {groups,isMelee,isGun,reloadPhase} from './arsenal.js'
+import {groups,isMelee,isGun} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
 import {showroom} from './fleet-showroom.js'
 import {bounds,venues,marinas,district,roads,walls,garage,airport,water} from './map.js'
@@ -370,7 +370,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
       const pinned=favorites.includes(kind)
       const level=me.mods?.[kind]??0,cost=modPrices[level+1]
       const special=craftStats[kind],list=special?state.craft:state.vehicles
-      const car=[...list.values()].find(v=>v.owner===me.id&&v.kind===kind)
+      const car=[...list.values()].find(v=>!v.loan&&v.owner===me.id&&v.kind===kind)
       add('h3','',(pinned?'★ ':'')+specs[kind].name+'　'+(level?'性能 '+level+' 階':'原廠'))
       button(pinned?'取消最愛':'加入最愛','收藏的載具優先顯示',()=>act('favorite',{kind,on:!pinned}))
       if(car){
@@ -380,7 +380,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
           const v=list.get(car.id)
           locate.disabled=!v?.hp
           locate.lastChild.textContent=!v?'已回庫':!v.hp?'維修回庫倒數 '+Math.ceil(v.respawn)+' 秒':
-            district(v.x,v.z)+'　'+Math.round(Math.hypot(v.x-me.x,v.z-me.z))+' m · 耐久 '+Math.ceil(v.hp)
+            district(v.x,v.z)+'　'+Math.round(Math.hypot(v.x-me.x,v.z-me.z))+' m · 耐久 '+conditionPercent(v.hp,specs[v.kind].hp)+'%'
         }
         locate.refresh()
       }
@@ -448,7 +448,18 @@ export function previewRounds(me,reserved){
   counter.classList.toggle('lowAmmo',count<=weapons[me.weapon].clip*.2)
   lastKit=null
 }
-export function hud(me,state,room){
+export function radarFrame(me,state,room,view){
+  const canvas=$('mini')
+  const car=me.vehicle&&(view.predictedCar??state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle))
+  const {x,z,yaw}=car||view.pos
+  const bearing=car?yaw:view.yaw
+  // Redraw in sync with steering, even between packets. When standing still
+  // the next incoming world tick refreshes all moving map markers.
+  if(canvas.tick===room.tick&&Math.abs(canvas.bearing-bearing)<.0001&&canvas.cx===x&&canvas.cz===z)return
+  canvas.cx=x;canvas.cz=z;canvas.tick=room.tick
+  map(canvas,state,me,false,room,view)
+}
+export function hud(me,state,room,view){
   const special=state.craft.get(me.vehicle),car=special??state.vehicles.get(me.vehicle)
   const {item,shop,open,shelf}=useTarget(me,state)
   const time=cityTime(room.tick/30)
@@ -486,11 +497,11 @@ export function hud(me,state,room){
     car?'<br><small>'+tach(car)+' · '+(['關燈','近燈','遠燈'][car.beam??1])+(car.blink?['',' ◀',' ▶',' ◀▶'][car.blink]:'')+'</small>':''
   const throwing=!car&&isThrowable(me.weapon),w=weapons[me.weapon]
   const count=Math.max(0,(mag?.ammo||0)-(room.reserved||0))
-  const load=me.reload?(w.individual?'　逐發裝填 ':'　裝填 ')+Math.floor(100*reloadPhase(me.weapon,me.reload))+'%':''
+
   const motor=me.weapon===19?'<br><small>'+(me.overheat?'過熱冷卻':me.spin>=1?'全速':'轉速 '+Math.round((me.spin||0)*100)+'%')+' · 熱量 '+Math.round((me.heat||0)*100)+'%</small>':''
   const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車體 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+extra+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
-    w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+load+motor
+    w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+motor
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
   const toss=$('toss')
   toss.hidden=!throwing||!me.hp
@@ -554,17 +565,22 @@ export function hud(me,state,room){
       if(marine(car.kind))guidance=depth?'W + 空白 上浮　C 下潛':car.kind==='yacht'?'停船按 F 離座　乘客可在甲板行走':'W / S 加減速　靠岸停船後按 F'
       if(car.kind==='maglev')guidance='W / S 加減速　空白 側滑'
       if(car.kind==='jetski')guidance='W 加速壓身　給油轉彎　落水後游近按 F'
-      if(car.kind==='sub'&&(car.broken&1))guidance='球罩破裂　自動上浮　靠岸停穩後按 B 維修'
+      if(car.kind==='sub'&&(car.broken&1))guidance='球罩破裂　操控正常'
       if(['skycar','vtol','bizjet','tandem'].includes(car.kind))guidance+='　E '+({skycar:'展收翼',vtol:'切換巡航',bizjet:'艙門',tandem:'貨艙'})[car.kind]+(car.mode?' · 啟用':'')
     }
     if(special&&!guidance.includes('Shift')&&!car.stall&&!car.returning&&!(depth&&car.broken&1))guidance+='　Shift 加速'
+    if(special){
+      const price=repairCost(car)
+      if(price)guidance+='　'+(marine(car.kind)?'靠岸停穩':car.grounded?'停穩':'降落停穩')+'後按 B 維修 ＄'+price
+    }
+    if(car.depleted)guidance+='　0% 仍可駕駛'
     if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance
   }
   if(special&&me.seat>0&&car.kind==='yacht')guidance='WASD 甲板移動　C 回座　F 靠岸離開'
   if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
   if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
   if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
-  if(me.parachute||me.swimming)hint=(me.parachute?'降落傘 · WASD 滑行':'游泳 · WASD 靠岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
+  if(me.parachute||me.swimming)hint=(me.parachute?'降落傘 · WASD 滑行':me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按住空白上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
   const sight=$('targeting'),show=!!(me.hp&&['hoverbike','gunship'].includes(car?.kind))
   if(sight.hidden===show)sight.hidden=!show
@@ -574,7 +590,7 @@ export function hud(me,state,room){
   }
   $('prompt').classList.toggle('riding',!!car)
   update('prompt',!me.hp?'':keyHint(options.keys,car?guidance:hint))
-  map($('mini'),state,me,false,room)
+  if(!view)map($('mini'),state,me,false,room,view)
   if(panel.open&&$('map'))map($('map'),state,me,true,room)
   if(panel.open){
     if($('garage')&&(!open||shop?.type!=='garage'))panel.close()

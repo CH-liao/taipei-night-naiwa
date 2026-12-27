@@ -115,7 +115,6 @@ export function roadJump(v,old,input,dt){
 export function suspension(v,stats,old,steps,dt) {
   const m=v._,axles=stats.axles
   const c=cos(v.yaw),s=sin(v.yaw)
-  const flat=!!v.punctures
   const n=max(1,steps)
   const h=dt/n
   // Ride height belongs to the sprung chassis. The server and local
@@ -129,9 +128,10 @@ export function suspension(v,stats,old,steps,dt) {
     const x=old.x+(v.x-old.x)*k/n,z=old.z+(v.z-old.z)*k/n
     let lift=0,side=0,long=0
     for(let i=0;i<axles.length;i++){
-      const [u,r,w]=axles[i]
-      let offset=baseY>.3?0:curbHeight(x+c*u+s*w,z-s*u+c*w)
-      if(flat)offset+=tyreRadius(v,i,r)-r
+      const [u,,w]=axles[i]
+      // Sidewall collapse is drawn on the wheel. Keep the platform at
+      // road height so a puncture cannot tip a rider or trigger a crest.
+      const offset=baseY>.3?0:curbHeight(x+c*u+s*w,z-s*u+c*w)
       lift+=offset
       side+=u<0?-offset:offset
       long+=w<0?offset:-offset

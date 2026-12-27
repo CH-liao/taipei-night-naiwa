@@ -31,7 +31,11 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   const c = chassis[kind] = { ...buildPowertrain(kind,vehicleStats[kind]), mass, base, front, height, grip, inertia: mass * (w*w + d*d) / 12 }
   // Rack response, torque rise time, coast drag and gear engagement time.
   const bike = kind === 'bike'||vehicleStats[kind].bike, electric = c.ev
-  c.rack = bike ? 5.85 : vehicleStats[kind].performance ? 5.35 : 5.05 * 2.95 / c.base
+  const race=vehicleStats[kind].performance,heavy=c.mass>5000
+  c.rack = bike ? 7.35 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
+  c.lock = bike ? 1.16 : kind==='bus' ? 3.02 : kind==='dragster' ? 2.16 :
+    heavy ? 1.88 : race ? 1.36 : clamp(.55+.37*c.base,1.43,1.85)
+  c.corner = bike ? 1.39 : heavy ? 1.33 : race ? 1.26 : 1.39
   // Integrating mean torque over each step needs a shorter sports ramp
   // than sampling at the end to preserve the original launch pace.
   c.rise = electric ? .079 : bike ? .094 : vehicleStats[kind].performance ? .093 : min(.148, .116 * c.mass / 1490)
@@ -41,6 +45,7 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
 
 export function resetDrive(v) {
   v.speed = v.spin = v.lateral = v.steer = v.accel = v.braking = v.slip = 0
+  v.handbrake=false
   v.power = v.shiftDelay = 0
   v.gearIndex=1;v.shiftTime=0;v.motorRpm=0
 }
@@ -51,27 +56,32 @@ const steeringSpeed = (bike, speed) => clamp((speed - (bike ? 8 : 13)) / (bike ?
 export function steeringAngle(kind, steer, speed, turn) {
   const bike = kind === 'bike'||vehicleStats[kind].bike, fast = steeringSpeed(bike, abs(speed))
   const ratio = (.75 + .25 * abs(steer)) * (1 - fast * (bike ? .42 : .29))
-  // A long-wheelbase city bus needs extra lock when turning out of a
-  // station bay. Blend it away smoothly before reaching 36 km/h.
-  const bay = kind==='bus' ? clamp((10-abs(speed))/5,0,1) : 0
-  const lowSpeedLock = 1 + 1.28 * bay*bay*(3-2*bay)
-  return steer * ratio * turn * .285 * lowSpeedLock / (1 + abs(speed) * .038)
+  // Extra lock in alleys. Leave a smaller range at motorway speed so
+  // a tap changes lane progressively instead of snapping to full lock.
+  const fraction=clamp((abs(speed)-5)/16,0,1)
+  const lowSpeedLock = 1+(chassis[kind].lock-1)*(1-fraction*fraction*(3-2*fraction))
+  const rack=min(bike?.65:.935,turn*.285*lowSpeedLock/(1+abs(speed)*.038))
+  return steer*ratio*rack*(1-.14*fast)
 }
 
 // +Z forward, +X right in the vehicle's local frame. Front wheel velocity
 // includes yaw about the centre of mass, as does the rear in the opposite sense.
 export function drive(v, input, dt) {
-  const s = vehiclePerformance(v), c = chassis[v.kind]
   if (!(dt > 0)) return
+  if(v.hp===0)return resetDrive(v)
+  const s = vehiclePerformance(v), c = chassis[v.kind]
   const wheel = clamp(-(input.x || 0), -1, 1)
-  const throttle = clamp(input.z || 0, -1, 1), hand = !!input.brake && !jumpCommand(v,input)
+  const hand = !!input.brake && !jumpCommand(v,input)
+  const foot = !hand&&!!input.footBrake
+  const throttle = foot?0:clamp(input.z || 0, -1, 1)
+  v.handbrake=hand
   const a = c.base * (1 - c.front), b = c.base * c.front
   const n = Math.ceil(dt * 120), h = dt / n, old = v.speed
   const bike = v.kind === 'bike'||s.bike
   const mu=traction(v,c)
   // A held accelerator requests extra drive torque, not a velocity jump.
   // Limit the extra load in a bend and on low-grip surfaces. Normal brakes,
-  // gear engagement, damage and tyre slip still act on the same driveline.
+  // gear engagement and tyre slip still act on the same driveline.
   const boost=input.sprint&&throttle>0&&!hand?
     .3*throttle*clamp(mu,.25,1)*(1-.62*abs(wheel)):0
   let payload=0
@@ -93,8 +103,9 @@ export function drive(v, input, dt) {
     // A resting contact can leave tiny signed impulse round-off. It is
     // already stationary and should not trigger another brake/shift cycle.
     if (abs(v.speed) < 1e-9) v.speed = 0
-    const speed = abs(v.speed)
-    const curve=throttle<0?1:shift(v,c,speed,h)
+    const approachSpeed=v.speed,speed=abs(approachSpeed)
+    const transmission=shift(v,c,speed,h,hand||foot||throttle<0||v.speed<0)
+    const curve=throttle<0?1:transmission
     if(immersed)v.float=(v.float||0)+clamp((v.surface==='water'?1:0)-(v.float||0),-h*1.3,h*1.3)
     const water=v.float||0
     if(c.slick)v.tyreHeat=clamp((v.tyreHeat||0)+h*(.023*speed/25+.16*v.slip-.012-(mu<.75?.063:0)),0,1)
@@ -103,25 +114,29 @@ export function drive(v, input, dt) {
     const downforce=1+(c.aero+(v.kit&65536?.23:0)+(v.kit&32?.056:0))*(speed/s.speed)**2*(1-.52*wing)
     const bite=mu*thermal*(throttle<0?1:downforce)
     articulation(v,h)
-    const steer = clamp(wheel + s.pull * min(1, speed / 8), -1, 1)
+    const steer = wheel
     const fast = steeringSpeed(bike, speed)
     const lock = abs(v.steer)
     const unwind = !steer || v.steer * steer < 0 || abs(steer) < lock
     // A brief tap gives a lane correction. Full lock remains available
     // in a tight junction, and opposite lock unwinds the wheel first.
-    const rack = unwind ? 5.55 + 2.2 * lock + fast : c.rack * (.77 + .47 * lock) * (1 - .27 * fast)
+    const rack = unwind ? 8.45 + 2.6 * lock + fast : c.rack * (.84 + .42 * lock) * (1 - .36 * fast)
     v.steer = approach(v.steer, steer, h * rack)
     const angle = steeringAngle(v.kind, v.steer, speed, s.turn)
     const cs = cos(angle), sn = sin(angle)
-    const opposing = throttle * v.speed < 0
-    const brake = s.brake*min(1.28,bite)*brakeReserve*(hand?.52+.48*max(0,1-speed/8):abs(throttle))
+    const opposing = foot || throttle * v.speed < 0
+    // The front axle contributes to a straight emergency stop. Applying
+    // steering with Space progressively releases the rear for a slide.
+    const release=(bike?.13:v.kind==='viper'?.39:.30)*(.58*abs(wheel)+.42*lock)
+    const force=hand?1-(.15+release)*min(1,speed/8):foot?1:abs(throttle)
+    const brake = s.brake*min(1.28,mu*thermal)*brakeReserve*force
     // Complete a stop before engaging reverse, independent of how many
     // substeps happen to fit in the current render or physics frame.
     const available = speed < .05 ? max(0, h - v.shiftDelay) : h
     const shifting = available <= 1e-9 && !!throttle && !hand
     const stop = !hand && opposing && speed <= brake * h + 1e-9
-    v.braking = hand ? 1 : opposing || shifting ? abs(throttle) : 0
-    if (stop && !shifting) v.shiftDelay = c.shift - max(0, h - speed / brake)
+    v.braking = hand || foot ? 1 : opposing || shifting ? abs(throttle) : 0
+    if (stop && !shifting && speed>0) v.shiftDelay = c.shift - max(0, h - speed / brake)
     else if (hand || speed >= .05) v.shiftDelay = 0
     else v.shiftDelay = max(0, v.shiftDelay - h)
     let longitudinal
@@ -152,7 +167,7 @@ export function drive(v, input, dt) {
     if(v.grade&&speed>.1)longitudinal-=v.grade*9.81
     // Account for the extra load carried by the driven wheels on launch.
     const demand=abs(longitudinal)/(s.accel*(1+.72*boost))
-    const excess=throttle<0?0:max(0,demand-mu*thermal*(c.ratio>0&&c.ratio<1?1.15:1.004))
+    const excess=throttle<0||opposing||hand?0:max(0,demand-mu*thermal*(c.ratio>0&&c.ratio<1?1.15:1.004))
     if(!opposing&&!hand)longitudinal*=max(.28,1-.74*excess)
     // A small top-end reserve. On release bleed off the overspeed without
     // instantly clipping the speed or reducing active braking.
@@ -161,13 +176,16 @@ export function drive(v, input, dt) {
     if(s.tracks){
       // A skid-steer chassis turns by commanding opposite belt speeds.
       // No tyre aligning torque or steering rack resists a pivot in place.
-      const rate=v.kind==='tank'?1.82:1.37
-      const target=hand?0:v.steer*s.turn*(1-.54*fast)*Math.min(1,mu)
-      v.spin=approach(v.spin,target,h*rate*(.45+.55*mu))
+      const rate=v.kind==='tank'?2.38:1.73
+      const target=hand||foot?0:v.steer*s.turn*1.22*(1-.58*fast)*Math.min(1,mu)
+      // Braking the faster track to match the slower one is quicker than
+      // building differential speed. Avoid carrying the turn through a lane change.
+      const neutral=abs(v.spin)>abs(target)||v.spin*target<0
+      v.spin=approach(v.spin,target,h*rate*(.45+.55*mu)*(neutral?2.45:1))
       const yaw=v.spin*h
       v.yaw+=yaw
       const forward=clamp(v.speed+h*longitudinal,-s.speed*.42,ceiling)
-      const side=v.lateral*Math.exp(-h*(4+6*mu))
+      const side=v.lateral*Math.exp(-h*(6+10*mu))
       v.speed=(stop||shifting||opposing&&forward*v.speed<0)?0:forward*cos(yaw)+side*sin(yaw)
       v.lateral=side*cos(yaw)-forward*sin(yaw)
       v.slip=min(1,abs(v.lateral)*.37+abs(v.spin)*.16)
@@ -180,11 +198,12 @@ export function drive(v, input, dt) {
     const rearSlip = atan2(vr, max(4, speed))
     const push=hand||opposing?0:min(1,demand*abs(v.steer)+excess)
     const rearBias=v.kind==='viper'?.66:v.kind==='gt'?.46:v.kind==='sport'?.073:.21
-    const frontForce = -c.mass * load * c.grip * bite * s.frontGrip * tanh(frontSlip * 7.4)*
-      (1-.33*c.ratio*push)*(1-.57*(v.frontWing||0))
-    const rearGrip = s.rearGrip*bite*(1-rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
-      (hand ? 1 - (v.kind==='rally'?.88:.78) * min(1, speed / 7) : 1)
-    const rearForce = -c.mass * (1 - load) * c.grip * tanh(rearSlip * 9.6) * rearGrip
+    const grip=c.grip*(hand?1:c.corner)
+    const frontForce = -c.mass * load * grip * bite * s.frontGrip * tanh(frontSlip * 8.4)*
+      (1-.21*c.ratio*push)
+    const rearGrip = s.rearGrip*bite*(1-.54*rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
+      (hand ? 1 - (bike?.78:v.kind==='rally'?.95:.91) * min(1, speed / 7) : 1)
+    const rearForce = -c.mass * (1 - load) * grip * tanh(rearSlip * 11.8) * rearGrip
     const fx = frontForce * cs
     const forward = v.speed + h * (longitudinal - frontForce * sn / c.mass)
     const lateral = v.lateral + h * (fx + rearForce) / c.mass
@@ -193,25 +212,28 @@ export function drive(v, input, dt) {
     const steering = min(1, abs(steer) * 3) * clamp((speed - 2) / 3, 0, 1)
     // A hard stop unloads the rear tyre, especially on the bike. Bleed
     // excess yaw as the body slides, preserving intentional handbrake drift.
-    const instability = opposing ? abs(throttle) * min(1, abs(v.lateral) / 3) * (bike ? 7 : 3.5) : 0
-    const damping = .95 + instability + (1 - steering) * (2.85 + fast * 3.4)
+    const instability = opposing ? (foot?1:abs(throttle)) * (2+min(1,abs(v.lateral)/3)*(bike?7:3.5)) : 0
+    const damping = 1.05 + instability + (1 - steering) * (3.45 + fast * 3.4) + fast*.86
     v.spin *= Math.exp(-h * (hand && speed > 5 ? .46 : damping))
     const yaw = h * v.spin
     v.yaw += yaw
-    v.lateral = lateral * cos(yaw) - forward * sin(yaw)
+    // Bias ordinary cornering towards a rolling contact patch. Do not
+    // damp a deliberate handbrake drift, including the initial release.
+    const stabilise=hand?0:(1.1+fast*3.2)*min(1,mu)*clamp(1-v.slip,0,1)
+    v.lateral = (lateral * cos(yaw) - forward * sin(yaw))*Math.exp(-h*stabilise)
     v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), ceiling)
     const slip = max(excess,abs(rearSlip) * 2.2, abs(frontSlip) * .65, hand ? .55 : 0)
     v.slip = approach(v.slip, min(1, slip) * min(1, hypot(speed, v.lateral) / 6), h * 6)
     // On a slide yaw can rotate lateral momentum across zero before
     // the nominal braking distance. Count that as the same single stop.
-    if (stop || shifting || (hand && abs(v.speed) < .05)) v.speed = 0
-    else if (opposing && !hand && throttle * v.speed >= 0) {
+    if (stop || shifting || (hand && abs(v.speed) < .05) || (foot && approachSpeed*v.speed<=0)) v.speed = 0
+    else if (opposing && !foot && !hand && throttle * v.speed >= 0) {
       v.shiftDelay = c.shift - h * abs(v.speed) / (speed + abs(v.speed))
       v.speed = 0
     } else if (speed === 0 && throttle * v.speed < 0) v.speed = 0
   }
   v.yaw = atan2(sin(v.yaw), cos(v.yaw))
-  if ((!throttle || hand || v.shiftDelay > 0) && abs(v.speed) < .03 && abs(v.lateral) < .05 && abs(v.spin) < .03) {
+  if ((!throttle&&!foot || hand || v.shiftDelay > 0) && abs(v.speed) < .03 && abs(v.lateral) < .05 && abs(v.spin) < .03) {
     v.speed = v.lateral = v.spin = v.slip = 0
   }
   v.accel = (v.speed - old) / dt

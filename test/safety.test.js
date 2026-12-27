@@ -147,7 +147,7 @@ test('a side-slipping scooter needs confirmation and disconnecting at speed cann
   assert.ok(p.hp<100 && p.hp>0 && !p.bail)
 })
 
-for (const kind of ['bike','sedan','apex','suv']) test(kind+' local damage changes handling, damages only private vertices and repairs atomically',()=>{
+for (const kind of ['bike','sedan','apex','suv']) test(kind+' local damage keeps handling intact, damages only private vertices and repairs atomically',()=>{
   const {w,v,p,q}=road(kind)
   const s=vehicleStats[kind],sync=receivers(w),before=sync()
   assert.ok(Array.isArray(before))
@@ -159,28 +159,30 @@ for (const kind of ['bike','sedan','apex','suv']) test(kind+' local damage chang
   hit(0,2)
   assert.deepEqual(originalState.damage,emptyDamage)
   const front=vehiclePerformance(v)
-  assert.ok(front.accel<s.accel && front.speed<s.speed && front.turn===s.turn && front.brake===s.brake)
+  assert.deepEqual(front,vehiclePerformance({kind}))
   const limp={kind,damage:v.damage,yaw:0},intact={kind,yaw:0}
   for(const trial of [limp,intact]){
     resetDrive(trial)
     for(let i=0;i<30;i++)drive(trial,{z:1},dt)
   }
-  assert.ok(limp.speed<intact.speed)
+  assert.equal(limp.speed,intact.speed)
   assert.equal(v.damage.left+v.damage.right+v.damage.rear,0)
   hit(-1,0)
-  assert.ok(vehiclePerformance(v).turn<s.turn && vehiclePerformance(v).pull<0)
+  assert.equal(vehiclePerformance(v).turn,s.turn)
+  assert.equal(vehiclePerformance(v).pull,0)
   limp.damage=v.damage
   for(let i=0;i<15;i++)drive(limp,{z:1},dt)
-  assert.ok(limp.yaw<0)
+  assert.equal(limp.yaw,0)
   hit(0,-2)
-  assert.ok(vehiclePerformance(v).brake<s.brake && vehiclePerformance(v).rearGrip<1)
+  assert.equal(vehiclePerformance(v).brake,s.brake)
+  assert.equal(vehiclePerformance(v).rearGrip,1)
   limp.damage=v.damage
   for(const trial of [limp,intact]){
     resetDrive(trial)
     trial.speed=14
     drive(trial,{z:-1},dt)
   }
-  assert.ok(limp.speed>intact.speed)
+  assert.equal(limp.speed,intact.speed)
   hit(1,0)
   assert.equal(vehiclePerformance(v).pull,0)
   assert.ok(Object.values(v.damage).every(n=>n>.19))

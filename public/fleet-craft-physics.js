@@ -79,8 +79,7 @@ export const seaFloor=v=>{
 function sail(v,s,h,vertical,power,pace,load,ascent,thrust){
   if(v.kind==='sub'){
     // Zero command holds depth and vents on pilot loss.
-    const cracked=(v.broken&1)!==0
-    const desired=cracked?ascent*.77:power?vertical*ascent:ascent*.58
+    const desired=power?vertical*ascent:ascent*.58
     v.vy=slew(v.vy,desired,thrust*h)
     v.pitch=damp(v.pitch,.23*v.vy/ascent,4,h)
     return
@@ -129,10 +128,9 @@ export function fleetControls(v,input,h){
     v.energy=clamp((v.energy??1)+h*(grounded&&!i.jump?.21:-use))
   }
   const empty=pack&&v.energy<=0
-  const emergency=sub&&(v.broken&1)
-  const cap=limit*(emergency?.3:plane?.51+.49*transition:car?.78+.22*wing:1)
+  const cap=limit*(plane?.51+.49*transition:car?.78+.22*wing:1)
   const target=empty?0:throttle>0?cap*throttle*(i.sprint?1:.8):
-    throttle*(jet&&!grounded?0:jet?4:emergency?1.5:sub?5:s.marine?4:car?9:10)
+    throttle*(jet&&!grounded?0:jet?4:sub?5:s.marine?4:car?9:10)
   // Space is also the climb command. Only surface vehicles use it as a brake.
   const stop=i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast

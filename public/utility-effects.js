@@ -149,13 +149,13 @@ export function roadEffects(group,s,kind,nodes,wheels){
         if(v.lightsBroken&(bit<<2))continue
         if(signal)emit(rx*j,ry+.049,rz,side,.051,.032,0)
         if(powered&&v.speed<-.25&&!s.bike)emit(rx*j,ry-.061,rz,side,.043,.027,1)
-        if(powered&&v.braking>.1)emit(rx*j,ry,rz,side,.043,.027,2)
+        if(powered&&v.braking>.1)emit(rx*j,ry,rz,side*1.23,.065,.034,2)
         if(nodes.trailer&&!v.mode){
           const a=v.hitch||0,x=.926*j,z=-7.602
           const u=cos(a)*x+sin(a)*z,b=s.trailer.pin+cos(a)*z-sin(a)*x
           if(signal)emit(u,1.059,b,.238,.051,.043,0,a)
           if(powered&&v.speed<-.25)emit(u,.911,b,.201,.052,.043,1,a)
-          if(powered&&v.braking>.1)emit(u,.984,b,.255,.046,.043,2,a)
+          if(powered&&v.braking>.1)emit(u,.984,b,.302,.068,.046,2,a)
         }
       }
     }

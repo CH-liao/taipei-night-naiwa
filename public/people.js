@@ -387,7 +387,7 @@ export function person(p){
     const draw=drawState(s,t)
     const wall=gun?1-smoothstep(s.muzzleGap??Infinity,.25,gun+.71):0
     const clipPose=gun&&heldClip(s)
-    const changing=clipPose?.reach||0
+    const changing=clipPose?.carry||0
     const throwing=!vehicle&&!dead&&isThrowable(s.weapon)
     const stance=upperStance(s,gait,throwing,changing,p.id)
     const {brace,baton,ready,wind,strike,follow,released,armed}=stance
@@ -437,8 +437,8 @@ export function person(p){
       }
       if(rig){
         hand.quaternion.copy(arm.quaternion).multiply(elbow.quaternion).invert().multiply(held.quaternion)
-        hand.rotateX(d<0?.22:clipPose.tilt*changing)
-        if(d>0)hand.rotateZ(.51*(1-changing))
+        hand.rotateX(d<0?.22:clipPose.tilt*clipPose.reach)
+        if(d>0)hand.rotateZ(.51*(1-clipPose.reach))
       }
     }
     if(chute)chute.visible=false

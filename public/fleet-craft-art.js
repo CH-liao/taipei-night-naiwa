@@ -381,6 +381,28 @@ function passengerTube(b,panes,biz,part){
   }
   b.add(biz?0x9b6544:steel,0,biz?.842:.674,biz?0:-.296,biz?1.74:x*1.781,.054,biz?5.864:6.75)
 }
+// An original rising wing motif for the airport's scheduled six-seaters.
+// The livery stops short of both moving doors and every glazed opening.
+let airline
+export function passengerLivery(){
+  if(airline)return airline
+  const b=parts(),jade=0x00aeb2,gold=0xffb746
+  for(const s of sides){
+    const flank=(y,z)=>[s*(portLayout.bizjet.x+.008),y,z]
+    b.face(jade,[flank(1.4,-3),flank(1.76,-3),flank(1.58,-1.24),flank(1.43,1.625),flank(1.4,1.625)])
+    b.face(gold,[flank(1.68,-1.8),flank(1.73,-1.8),flank(1.505,1.63),flank(1.472,1.63)])
+    b.face(navy,[flank(2.35,-3),flank(2.415,-3),flank(2.375,1.625),flank(2.35,1.625)])
+    // Offset each point from the tapered vertical stabilizer by 6 mm.
+    const tail=(h,t)=>[s*(.006+.037*(1-t)),2.151+2.005*h,-6.489-h*.149+t*(2.39-1.472*h)]
+    b.skin(jade,[[.15,.92],[.39,.9],[.62,.75],[.88,.36],[.98,.1]]
+      .map(([h,end])=>[tail(h,.015),tail(h,end)]))
+    b.skin(white,[[.23,.79,.86],[.47,.39,.56],[.79,.09,.11]]
+      .map(([h,i,j])=>[tail(h,i),tail(h,j)]))
+    b.skin(gold,[[.135,.03,.78],[.235,.03,.55],[.388,.03,.04]]
+      .map(([h,i,j])=>[tail(h,i),tail(h,j)]))
+  }
+  return airline=b.finishMesh()
+}
 function bizjet(b,part,panes){
   passengerTube(b,panes,true,part)
   // Oval nose sections wrap around the footwell and angle up to the

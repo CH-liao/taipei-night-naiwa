@@ -1,4 +1,4 @@
-import {traceWall,cameraCar,moveBody} from './rules.js'
+import {marine,traceWall,cameraCar,moveBody} from './rules.js'
 import {streets,project,gap,allContracts as contracts} from './contracts.js'
 import {bounds,venues,shops,garage,marinas,ground} from './map.js'
 import {bridgeY,expressY,terrain,riverAt,basement} from './world-regions.js'
@@ -200,7 +200,7 @@ export function navigate(room,me,state){
   const spec=me.job&&contracts[me.job.kind],goal=spec?.steps[me.job.index]
   const craft=state.craft.get(me.vehicle),pin=room.pin??goal,nav=room.nav
   if(!pin){room.nav=null;return}
-  const mode=craft?.kind==='boat'?'boat':craft||(!room.pin&&goal?.mode==='air')?'air':'land'
+  const mode=marine(craft?.kind)?'boat':craft||(!room.pin&&goal?.mode==='air')?'air':'land'
   if(!nav||nav.pin!==pin||nav.mode!==mode||nav.alt!==room.alt||
       (room.tick-nav.tick>12&&(gap(me,nav.origin)>4||Math.abs(me.y-nav.origin.y)>2))){
     const origin={x:me.x,y:me.y,z:me.z}

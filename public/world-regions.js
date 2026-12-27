@@ -4,6 +4,8 @@ export const riverZ=[-864,-480,432,840]
 export const riverAt=(x,z)=>x>=-204&&x<=-107.5&&Math.abs(z)<=1000
 export const onBridge=(x,z)=>x>=-336&&x<=0&&riverZ.some(k=>Math.abs(k-z)<=9)
 export const submerged=(x,z,y=0)=>riverAt(x,z)&&!(onBridge(x,z)&&y>=5)
+import {industrialLot} from './industrial.js'
+import {boardingFloor,gate,installAirliner} from './airliner.js'
 export const districts=[
   ['station','台北車站',43,-528],['office','信義商圈',624,-144],
   ['cinema','西門映街',-640,48],['market','士林夜市',-512,-432],
@@ -15,7 +17,7 @@ export const districts=[
 export function regionAt(x,z){
   if(x<=-576&&z<=-480)return districts[7]
   if(x>=576&&z>=528)return districts[4]
-  if(x>=240&&z<=-672)return districts[5]
+  if(x>=240&&z<=-662)return districts[5] // Include the terminal access road and its south pavement.
   if(x<-204){
     if(Math.abs(x+448)<12&&Math.abs(z)<768)return districts[9]
     if(z>=432&&x>=-576)return districts[11]
@@ -52,6 +54,7 @@ export function basement(x,z){
   }
 }
 export function surface(x,z,previous){
+  if(x>=289&&x<=334&&z>=-696&&z<=-678.8)return boardingFloor(x,z,previous)
   const floor=basement(x,z)
   if(floor!=null)return floor===-4.2&&previous>=-.85?0:floor
   if(onBridge(x,z)){
@@ -157,7 +160,8 @@ solid(679,-702,11,11,36,0,'tower')
 solid(679,-702,17,17,7,36,'glass')
 solid(440,-687,212,14,8,0,'glass')
 sign(444,-695,6,'松山空港　國內線')
-decor.push({kind:'stand',x:290,y:0,z:-703})
+decor.push({kind:'stand',x:276,y:0,z:-703},gate)
+installAirliner(solid)
 for(let i=0;i<14;i++)point(287+i*44,-737,'airport',{x:287+i*44,z:-748,y:0})
 for(let i=0;i<8;i++)point(304+i*42,-704,'airport',{x:304+i*42,z:-714,y:0})
 // Switchbacks. Ends alternate, avoiding a shortcut straight up the hill.
@@ -233,6 +237,7 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
       if(depth<60&&k)continue
       solid(x+side*17,z+k*13,18,6,3+3*(roll()>.5),0,'crate')
     }
+    if(tag==='industry')industrialLot(solid,x,z,depth)
     if(tag==='port'&&r===-256){
       solid(r-15,z,2,2,30,0,'crane')
       solid(r-6,z,43,2,2,28,'crane')
@@ -260,7 +265,9 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
       if(u===432&&v===688.5)continue // entrance courtyard above the ramp
       lot(u,v,w,d,h,tag==='office'?'glass':tag)
     }
-    if(town||tag==='office')tree(l+13,z,1.45)
+    // Keep the trunk clear of the mid-block supply point and its two
+    // alternative approaches. The short connector uses the centre line.
+    if(town||tag==='office')tree(l+13,z+(horizontal?13:3.4),1.45)
     if(dense&&roll()<.42)sign(x,s-15,5,'西門戲院　午夜場')
   }
   if(horizontal)continue
@@ -295,4 +302,32 @@ for(const district of districts){
   const {x,z,tag}=district
   const near=[...supplySites].filter(p=>p.tag===tag&&p.access&&!riverAt(p.x,p.z)).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0]
   if(near)regionSpawns.push({...near.access,tag,yaw:0})
+}
+
+// Objects that never fall use the same indexed solids as walls. Reserve the
+// full roadway, including its end caps where adjacent road segments overlap.
+export function crossesRoad(x,z,r){
+  return regionRoads.some(a=>x>=a.x1-a.w/2-r&&x<=a.x2+a.w/2+r&&z>=a.z1-a.w/2-r&&z<=a.z2+a.w/2+r)
+}
+for(const t of decor)if(t.kind==='tree'){
+  const width=.32*t.scale
+  solid(t.x,t.z,width,width,2.5*t.scale,t.y,'treeTrunk')
+}
+let lampId=0
+for(const r of regionRoads){
+  if(r.type!=='road')continue
+  const across=r.z1===r.z2,length=across?r.x2-r.x1:r.z2-r.z1
+  const count=Math.ceil(length/9),step=length/count
+  for(let i=2;i<count;i+=4){
+    // Leave the diagonal walks to mid-block supplies and their paired
+    // ammunition crates open. The old grid has its own crossing lamps.
+    const nominal=(i+.5)*step,side=r.w/2+.64
+    const travel=abs(nominal-length/2)<9?length/2+14:nominal
+    const x=r.x1+(across?travel:side),z=r.z1+(across?side:travel)
+    if(x>=-106&&x<=296&&abs(z)<=296)continue
+    if(abs(x+448)<=16||crossesRoad(x,z,.32)||insideAirfield(x,z)||riverAt(x,z))continue
+    if(solids.some(b=>abs(b.x-x)<b.w/2+.32&&abs(b.z-z)<b.d/2+.32))continue
+    const post=solid(x,z,.13,.13,5.6,terrain(x,z),'streetPole')
+    post.post='district-lamp-'+lampId++
+  }
 }

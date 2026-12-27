@@ -128,14 +128,17 @@ test('four cars block all exits; ordinary F and leave retain the occupied seat u
   }
 })
 
-test('a destroyed or disconnected vehicle releases a blocked seat and relocates outside the wreck',()=>{
-  for(const destroy of [true,false]){
+test('zero condition retains a blocked seat until a safe forced exit or disconnect',()=>{
+  for(const force of [true,false]){
     const {w,p,v}=surround()
-    if(destroy)w.dent(v,1000,null)
+    w.dent(v,1000,null)
+    assert.equal(v.depleted,true)
+    assert.deepEqual([p.vehicle,v.seats[0],p.hp],[v.id,p.id,100])
+    if(force)w.leave(p,null,true)
     else w.disconnect(p.id)
     assert.equal(p.vehicle,null)
     assert.equal(v.seats[0],null)
     assert.ok(w.free(p,p))
-    assert.equal(p.hp,destroy?15:100)
+    assert.equal(p.hp,100)
   }
 })

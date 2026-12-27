@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {parts,finish,rubber,carbon,chrome,cyan,amber,red,ice} from './coach.js'
 import {cityTime} from './urban.js'
-import {roadSpecs} from './rules.js'
+import {roadSpecs,vehicleHealth} from './rules.js'
 import {chassis} from './driving.js'
 import {activeWing,frontWing} from './sport-prototypes.js'
 import {gtScreen} from './sport-shell.js'
@@ -166,7 +166,7 @@ export function instruments(group,kind,model,shell){
     const gear=v.speed<-.2?10:speed===0?11:!multi?12:min(nGears,max(1,Math.floor(v.gearIndex||1+load*(nGears-.4))))
     const rpm=Number.isFinite(v.motorRpm)?v.motorRpm/drive.redline:
       min(1,.1+load*(nGears-.4)/max(1,gear)*.84)
-    const revs=max(0,min(14,Math.round(14*rpm))),health=Math.ceil(8*v.hp/s.hp)
+    const revs=max(0,min(14,Math.round(14*rpm))),health=Math.ceil(8*vehicleHealth(v)/s.hp)
     const code=speed+1000*(gear+13*(revs+15*health))
     if(code===lastCode)return
     lastCode=code;n=0

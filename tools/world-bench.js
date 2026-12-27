@@ -29,7 +29,33 @@ const traceColumns=['callbackMs','callbackDeltaMs','rafLagMs','rafWaitMs','outsi
   'visible','focused','timerCount','timerGapMs','snapshots','snapshotAgeMs','tickJump','gameDtMs',
   'serverX','serverY','serverZ','predX','predY','predZ','drawX','drawY','drawZ','drawYaw',
   'predictionVsSnapshotM','drawVsSnapshotM','drawVsPredictionM','drawStepM','drawYawStepRad','cameraStepM','drawResidualM','sectorTotalMs','sectorsAdded','sectorsRemoved']
+// Isolated visitor camera survey. These positions are staged in a single
+// local private room. Export the game's canvas only, never names or codes.
+// Survey cuts and JPEG capture must not be counted as timed driving runs.
+const survey=[
+  ['station',43,-485,Math.PI],['office',672,-192,2.28],['cinema',-640,48,2.7],
+  ['market',-512,-447,0],['mountain',659,578,1.45],['airport',717,-739,0],
+  ['park',-245,216,-.84],['hills',-832,-720,1.02],['industry',720,288,Math.PI/2],
+  ['express',-448,-766,.05],['home',340,736,1.13],['port',-217,746,-1.57],
+  ['bridge',-160,-480,1.75,-.12,6],['hangar',717,-724,0],['ramp',720,-198,Math.PI],
+  ['factory',768,277,-2.12],['terminal',415,-719,-.17],['river',-105.1,-740,-1.65],
+  ['crossing',0,0,-.85],['tower',556,-6,Math.PI],['service',604,-746,0],['below',-88,-480,1.55,-.04,0]
+]
+const apronViews=[
+  ['forecourt',440,-669,Math.PI,.05],['gangway',323,-675,Math.PI,.095],
+  ['nose',339,-705,-1.24,.03],['airliner',313,-728,-.32,.05],['portWing',280,-721,.595,.04],
+  ['turbine',310,-704,-1.22,-.05],['service',289,-705,.83,.02],
+  ['stairs',323,-684,Math.PI,.19],['cabin',313,-693.5,-Math.PI/2,-.045],
+  ['garage',720,-245,0,-.07,-4.2],['port',-214,745,1.7],['courtyard',720,281,1.18],
+  ['arrival',445,-747,0],['tree',-280,219,1.35],['birdseye',321,-726,-.52,-.65,32]
+]
 const cases={
+  gate:{seconds:40,peers:1,phases:apronViews.map(s=>s[0]),survey:apronViews},
+  dusk:{seconds:56,peers:1,phases:survey.map(s=>s[0]),survey},
+  tour:{seconds:56,peers:1,phases:survey.map(s=>s[0]),survey},
+  turn:{seconds:10,peers:1,phases:['start','right','brake','turn','left','stop']},
+  quay:{seconds:9,peers:1,phases:['entry','swim','return','grab','stand']},
+  strip:{seconds:12,peers:1,phases:['departure','climb','fly','pass']},
   city:{seconds:20,peers:8,phases:['enter','join','sprint','jump','shoot','look','weapons','map','mixed']},
   call:{seconds:14,peers:8,phases:['enter','menu','cancel','summon','cooldown']},
   jet:{seconds:34,peers:1,phases:['takeoff','climb','cruise','west']},
@@ -112,6 +138,8 @@ function client(cases,isBaseline){
   }
   document.addEventListener('visibilitychange',()=>{background||=document.hidden})
   let pressedForward
+  const photographed=new Set()
+  const pictures=[]
   function key(code,on){
     if(on===held.has(code))return
     if(on)held.add(code);else held.delete(code)
@@ -143,6 +171,7 @@ function client(cases,isBaseline){
       if(name==='map')tap(isBaseline?'KeyM':'KeyP')
       if(name==='weapons')key('Tab',true)
       if(name==='shoot')tap('Digit3')
+      if(name==='look')tap('KeyR')
       if(name==='menu')tap('KeyM')
       if(name==='cancel'||name==='summon'||name==='cooldown')key('KeyM',true)
       previous=phase
@@ -155,12 +184,29 @@ function client(cases,isBaseline){
         s.send(JSON.stringify({type:'input',yaw:t,x:Math.sin(t),z:Math.cos(t),sprint:true,jump:t%3<.14,fire:name==='mixed'}))
       }
     }
-    if(kind==='city'){
+    if(cases[kind].survey){
+      const shot=cases[kind].survey[me.tour]
+      if(shot){view.yaw=shot[3];view.pitch=shot[4]??-.09;key('KeyW',kind!=='gate'&&shot[0]!=='river'&&elapsed%2600<600)}
+    }else if(kind==='quay'){
+      key('KeyW',elapsed<800)
+      key('KeyS',elapsed>2300&&elapsed<5090)
+      key('Space',elapsed>5100&&elapsed<6700)
+    }else if(kind==='turn'){
+      key('KeyW',elapsed<2850||elapsed>4170&&elapsed<8050)
+      key('KeyD',elapsed>1940&&elapsed<2410)
+      key('KeyS',elapsed>2850&&elapsed<3260)
+      key('KeyA',elapsed>5320&&elapsed<5830)
+      key('Space',elapsed>8100)
+    }else if(kind==='strip'){
+      key('KeyW',elapsed>1230)
+      key('Space',elapsed<3500)
+    }else if(kind==='city'){
       if(name==='sprint'||name==='mixed'){
         key('ShiftLeft',true);key('KeyA',u%1600<800);key('KeyD',u%1600>=800)
       }
       if(name==='jump'||name==='mixed')key('Space',u%1100<180)
       if(name==='shoot'||name==='mixed'){
+        if(name==='shoot')key('KeyD',u%1300<650)
         if(u>320)keys.add('fire')
       }else keys.delete('fire')
       if(name==='look'||name==='mixed')key('ArrowRight',true)
@@ -226,6 +272,7 @@ function client(cases,isBaseline){
     output.textContent='正在寫入本機量測記錄…'
     document.body.append(output)
     try{
+      if(cases[kind].survey)events.images=(await Promise.all(pictures)).filter(Boolean).length
       const response=await fetch('/bench',{method:'POST',body:JSON.stringify(summary)})
       output.textContent=await response.text()
       // Optional local sequence. Each pass loads a fresh page and room.
@@ -276,6 +323,13 @@ function client(cases,isBaseline){
       if(!start){start=t;firstRender=stop;beat=frameAt;pulses=maxGap=0}
       const at=sentAt.get(me.ack)
       if(at!=null){trace.ackMs.push(ms(stop-at));sentAt.delete(me.ack)}
+      const center=$('reticle'),progress=$('reloadDial')
+      if(progress&&!progress.hidden){
+        events.reloadFrames=(events.reloadFrames||0)+1
+        const x=parseFloat(progress.style.getPropertyValue('--loaded'))
+        if(Number.isFinite(x))events.reloadMax=Math.max(events.reloadMax||0,x)
+      }
+      if(center?.style?.left&&(center.style.left!=='50%'||center.style.top!=='50%'))events.offAxis=(events.offAxis||0)+1
       if(me.airborne&&!air)events.jumps++
       air=me.airborne
       events.peers=Math.max(events.peers,state.players.size)
@@ -287,6 +341,20 @@ function client(cases,isBaseline){
       const body=state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle)??me
       if(dt>0)rows.push([phase,ms(t),ms(dt),ms(stop-frameAt),view.benchCalls,view.benchTriangles,view.benchGeoms,view.benchTextures,
         state.players.size,me.x,me.y,me.z,Math.abs(body.speed||0),room.tick,room.syncHz||15,me.hp,performance.memory?.usedJSHeapSize||0,ms(view.yaw),+!!me.vehicle,ms(view.benchCity),view.benchPending??-1,ms(view.benchSectors??0),state.supplyTimers?.size??-1])
+      if(cases[kind].survey&&Number.isInteger(me.tour)){
+        const i=me.tour
+        if(trace.station!==i){trace.station=i;trace.began=t}
+        if(t-trace.began>1540&&!photographed.has(i)){
+          photographed.add(i)
+          const data=canvas.toDataURL('image/jpeg',.94)
+          pictures.push(fetch('/scene/'+id+'/'+i,{method:'POST',body:data}).then(r=>r.ok))
+        }
+      }
+      if(me.swimming)events.swimming=(events.swimming||0)+1
+      if(me.climb)events.climbing=(events.climbing||0)+1
+      if(me.vehicle)events.ridden=(events.ridden||0)+1
+      events.highest=Math.max(events.highest||0,me.y||0)
+      events.minHealth=Math.min(events.minHealth??100,me.hp)
       if(dt>0)sample(t,dt,body,step,stop)
       if(t-start>=duration)finish()
     }
@@ -352,7 +420,10 @@ function instrument(dir,baseline,manual=false){
 // The four routes move an unoccupied public vehicle to a fixed starting
 // slot before the first snapshot. All subsequent motion is authoritative.
 function stage(kind,world,p,map){
+  if(kind==='quay'){Object.assign(p,{x:-106.6,z:100,y:0,yaw:-Math.PI/2});return true}
   const paths={
+    strip:['heli',252,-756,Math.PI/2],
+    turn:['apex',485,-833,Math.PI/2],
     heli:['heli',300,-779,0],
     jet:['jet',912,-852,-Math.PI/2],
     road:['apex',-448,-767,0],
@@ -371,6 +442,15 @@ function stage(kind,world,p,map){
 }
 
 const manualStarts=new Map([
+  ['驗收攀岸',[-106.6,100,-Math.PI/2]],
+  ['驗收空橋',[323,-675,Math.PI]],
+  ['驗收客機',[313,-728,-.32]],
+  ['驗收碼頭',[-104.2,100,-Math.PI/2]],
+  ['驗收岸邊',[-103,100,-Math.PI/2]],
+  ['驗收航廈',[440,-669,Math.PI]],
+  ['驗收機棚',[717,-739,0]],
+  ['驗收工業',[720,288,Math.PI/2]],
+  ['驗收單人',[16,-8.1,Math.PI]],
   ['驗收爬升',[301,-779,0,'heli']],
   ['驗收彈箱',[7.9,64.2,0]],
   ['驗收滿箱',[7.9,64.2,0]],
@@ -422,7 +502,7 @@ function stageGuest(world,p,map){
         speed:digits(a.speed),area:map.district(a.x,a.z),seat:a.seat,weapon:a.weapon,
         rifle:a.inventory[5],hold:a.supplyHold?.reason,reload:digits(a.reload||0),
         sprint:a._.input.sprint,ascend:a._.input.jump,descend:a._.input.crouch,
-        owns:this.craft.filter(v=>v.owner===a.id).map(v=>[v.kind,v.hp,v.grounded])
+        climb:a.climb,swimming:a.swimming,owns:this.craft.concat(this.vehicles).filter(v=>v.owner===a.id).map(v=>[v.kind,v.hp,v.grounded])
       }))
       if(actors.length)appendFileSync(log,JSON.stringify({seconds:digits(this.time),actors,actions})+'\n')
     }
@@ -459,9 +539,10 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(city|call|jet|road|river|hill|cycle)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
+      if(cases[kind].survey){r.world.time=kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}
       if(kind==='cycle'){
         // Start at 05:22 in a pre-staged guest room. The simulation and
         // weather clock continue advancing at the normal rate.
@@ -477,6 +558,18 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
       const step=r.world.step
       r.world.step=function(dt){
         const start=performance.now()
+        if(cases[kind].survey){
+          const survey=cases[kind].survey,n=Math.min(survey.length-1,Math.floor(run.ticks.length/78))
+          if(p.tour!==n){
+            const [,x,z,yaw,,alt]=survey[n]
+            Object.assign(p,{x,z,y:alt??map.ground(x,z,100),yaw,vy:0,tour:n,swimming:false,parachute:false,climb:0,airborne:false,rescue:0})
+            p._.ascent=null
+            if(alt>10){
+              const heli=this.craft.find(v=>v.kind==='heli'&&!v.seats.some(Boolean)&&v.hp)
+              if(heli){Object.assign(heli,{x,z,y:alt,yaw,grounded:false,speed:0,vy:0});this.board(p,heli,0,true)}
+            }
+          }
+        }
         const out=step.call(this,dt)
         run.physics.push(performance.now()-start)
         run.ticks.push(start)
@@ -620,6 +713,22 @@ async function serve(dir,baseline){
     res.setHeader('X-Content-Type-Options','nosniff')
     const route=req.url.split('?')[0]
     if(req.headers.host!==host){res.writeHead(403);return res.end()}
+    const shot=/^\/scene\/([a-f0-9]{6})\/(\d{1,2})$/.exec(route)
+    const gallery=shot&&cases[runs.get(shot[1])?.kind]
+    if(shot&&req.method==='POST'&&req.headers.origin==='http://'+host&&gallery?.survey?.[+shot[2]]){
+      let body=''
+      req.on('data',chunk=>{body+=chunk;if(body.length>2500000)req.destroy()})
+      return req.on('end',()=>{
+        try{
+          const bytes=Buffer.from(body.split(',')[1],'base64')
+          if(bytes.readUInt16BE(0)!==0xffd8)throw Error('JPEG required')
+          const folder=join(outputDir,label+'-'+runs.get(shot[1]).kind+'-'+shot[1])
+          mkdirSync(folder,{recursive:true})
+          writeFileSync(join(folder,gallery.survey[+shot[2]][0]+'.jpg'),bytes,{flag:'wx'})
+          res.writeHead(201).end()
+        }catch{res.writeHead(400).end()}
+      })
+    }
     if(req.method==='POST'&&req.headers.origin==='http://'+host&&route==='/bench'){
       res.setHeader('Content-Type','text/plain; charset=utf-8')
       let data=''

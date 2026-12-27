@@ -1,4 +1,4 @@
-import {circuits,terrain} from './public/world-regions.js'
+import {circuits,terrain,decor} from './public/world-regions.js'
 import {ground} from './public/map.js'
 import {blockedByWall} from './public/driving.js'
 import {vehicleStats} from './public/rules.js'
@@ -10,8 +10,10 @@ function local(tag,x,z,dx,dz,job){
   const walk=[{x:x-dx,z:z-dz},{x:x+dx,z:z-dz},{x:x+dx,z:z+dz},{x:x-dx,z:z+dz}]
   lanes.push({tag,x,z,walk,job})
 }
-local('airport',463,-737,145,2,'airport')
-local('airport',730,-755,147,2,'airport')
+// Passenger check-in walk and the service passage between hangars.
+// Keep both outside the tow-out lanes leading to the runways.
+local('airport',463,-700,124,1.5,'airport')
+local('airport',745,-716,2,14,'airport')
 local('station',44,-498,25,3,'commuter')
 local('station',70,-548,8,11,'clerk')
 local('mountain',856,929,75,2,'hiker')
@@ -24,6 +26,23 @@ for(const z of [568,746])local('port',-209,z,1,14,'port')
 local('industry',743,326,31,3,'port')
 local('express',-472,2,11,4,'courier')
 for(const {z} of [{z:-720},{z:-384},{z:365},{z:780}])local('park',-101,z,1,15,'ped')
+
+// Short shopfront routes supplement the main pavement circuits. A new
+// service lane wakes within the maximum precision sightline, just like
+// all other residents. Its two people use the normal damage and AI paths.
+for(const {x,z,label} of decor)if(label?.startsWith('士林')){
+  const bank=(Math.abs(x+z)%3===0?1:-1)
+  local('market',x+bank*7.5,z-30,.52,17,'vendor')
+  local('market',x-bank*5.75,z-30,1.6,23,'commuter')
+}
+for(const [tag,x,z,dx,dz,job] of [
+  ['cinema',-640,46,1,22,'courier'],['cinema',-674,48,1.83,22,'commuter'],
+  ['office',681,-146,1.35,31,'commuter'],['office',632,-202,26,1,'courier'],
+  ['hills',-806,-709,12,1,'hiker'],['home',339,735,21,.91,'commuter'],
+  ['industry',745,298,28,.8,'port'],['industry',778,252,.7,22,'courier'],
+  ['park',-236,256,.78,17,'hiker'],['mountain',704,584.6,35,.45,'hiker'],
+  ['port',-241,753,.8,27,'port'],['station',54,-504,22,.72,'commuter']
+])local(tag,x,z,dx,dz,job)
 
 export function cityLife(world,npc,car,atPath){
   let next=0

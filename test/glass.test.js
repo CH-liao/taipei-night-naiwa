@@ -193,9 +193,14 @@ test('Seven pellets shatter two panes once, delta and late full snapshots agree 
   assert.equal(v.hp,vehicleStats[v.kind].hp)
   world.dent(v,1000,null)
   assert.equal(v.broken,192)
-  v.respawn=.01
+  assert.equal(v.depleted,true)
+  world.carStep(v,1/30)
+  assert.equal(v.broken,192)
+  // Only public fleet cleanup can recycle an unrepaired, abandoned car.
+  v._.abandoned=71
   world.carStep(v,1/30)
   assert.equal(v.hp,vehicleStats[v.kind].hp)
+  assert.equal(v.depleted,false)
   const restored=delta(world.snapshot(),peers[0])
   for(const peer of peers)assert.equal(unpack(structuredClone(restored),peer).vehicles.get(v.id).broken,0)
 })
@@ -239,12 +244,14 @@ test('Body rolls outwards and pitches under acceleration, bike banks inwards, se
   for(const kind of [...kinds,'bike']){
     const model=makeCar(kind),v={...corner,kind}
     const body=model.getObjectByName('coachwork'),paint=body.material
-    render(model,{...v,braking:.9})
+    const braking={...v,braking:.9}
+    render(model,braking)
+    assert.ok(vehiclePose(braking).pitch>=vehiclePose(v).pitch)
     assert.notEqual(body.material,paint)
     const {seatY,seatZ,seatX=.49}=vehicleStats[kind]
     for(const seat of [0,1]){
       const point=kind==='bike'?new T.Vector3(0,seatY,seat?-.54:.28):new T.Vector3(seat?-seatX:seatX,seatY,seatZ)
-      near(point.applyMatrix4(model.matrixWorld).distanceTo(seatPose(v,seat)),0)
+      near(point.applyMatrix4(model.matrixWorld).distanceTo(seatPose(braking,seat)),0)
     }
     render(model,v,2)
     assert.equal(body.material,paint)

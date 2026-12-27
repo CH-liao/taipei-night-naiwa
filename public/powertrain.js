@@ -61,12 +61,12 @@ export function roadHeight(v,previous){
   const immersion=clamp((w.w/2-abs(v.x-w.x)+1.4)/3,0,1)
   return y+(w.y-y)*immersion*immersion*(3-2*immersion)
 }
-export function shift(v,c,speed,h){
+export function shift(v,c,speed,h,braking=false){
   const a=c.range
   let i=clamp((v.gearIndex||1)-1,0,a.length-1)
   v.shiftTime=max(0,(v.shiftTime||0)-h)
   if(!v.shiftTime){
-    const next=speed>a[i]*.955&&i<a.length-1?i+1:i&&speed<a[i-1]*.75?i-1:i
+    const next=!braking&&speed>a[i]*.955&&i<a.length-1?i+1:i&&speed<a[i-1]*.75?i-1:i
     if(next!==i){v.shiftTime=c.shift*(v.kit&4096?.53:1);i=next}
   }
   v.gearIndex=i+1

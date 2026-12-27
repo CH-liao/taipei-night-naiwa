@@ -7,6 +7,7 @@ import {racers} from './racing-data.js'
 import {buildWallTree} from './wall-tree.js'
 import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ} from './world-regions.js'
 import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
+import {quayPost} from './water-climb.js'
 import {postContact,traceShaft} from './obstacles.js'
 import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
 import {curbHeight,tyreRadius} from './roadside.js'
@@ -119,6 +120,10 @@ for(const [kind,s] of Object.entries(roadSpecs)){
   s.height??=s.roof
   s.seats??=2
   s.radius=Math.hypot(s.w,s.d)/2
+  // Publish the dry-road service brake figure used by both the solver and
+  // showroom. A loaded truck still has to decelerate the extra payload.
+  const gain=s.tracks?1.34:s.mass>5000?1.45:s.performance?1.23:s.bike||kind==='bike'?1.28:1.33
+  s.brake=Math.round(s.brake*gain*100)/100
 }
 for(const s of Object.values(craftSpecs))s.radius=Math.hypot(s.w,s.d)/2
 export const fleetPrices={...carPrices,sedan:700,bike:480,suv:1300,taxi:1250,patrol:21500,
@@ -136,17 +141,25 @@ export function tach(v){
   const speed=Math.abs(v.speed),n=s.performance?7:5
   if(v.motorRpm!=null){
     const gear=v.speed<-.2?'R':speed<.2?'N':v.kind==='bike'?'CVT':['nova','hovercar'].includes(v.kind)?'D':v.gearIndex+' 檔'
-    return gear+' · '+Math.round(v.motorRpm)+' rpm'+(v.tyreHeat!=null?' · 胎溫 '+Math.round(23+72*v.tyreHeat)+'°':'')
+    const braking=v.braking>.1?(speed<.1?' · 停穩':v.handbrake?' · 手煞':' · 制動'):''
+    return gear+' · '+Math.round(v.motorRpm)+' rpm'+braking+(v.tyreHeat!=null?' · 胎溫 '+Math.round(23+72*v.tyreHeat)+'°':'')
   }
   const load=speed/s.speed*(n-.4)
   const gear=Math.min(n,1+Math.floor(load))
   const rpm=Math.min(7900,800+Math.round((speed<1?0:(load/gear)*56+Math.max(0,v.accel||0)*.44))*100)
   return (v.speed<-.2?'R':speed<.2?'N':gear+' 檔')+' · '+rpm+' rpm'
 }
+// hp === 0 is reserved for a vehicle removed from play (e.g. submerged).
+// Keep an active vehicle truthy for collision, boarding and older clients.
+// This marker survives the three-decimal wire format and is never billable HP.
+const operatingFloor=.01
+export const vehicleHealth=v=>v.depleted||v.hp===operatingFloor?0:v.hp
+export function setVehicleHealth(v,health){
+  v.depleted=health<=0
+  v.hp=v.depleted?operatingFloor:health
+}
 export function conditionPercent(hp,capacity){
-  // Reserve the endpoints for a fresh or destroyed chassis. Even one point
-  // of lost integrity can already incur a repair charge.
-  if(hp<=0)return 0
+  if(hp<=0||hp===operatingFloor)return 0
   if(hp>=capacity)return 100
   return Math.max(1,Math.min(99,Math.round(hp*100/capacity)))
 }
@@ -157,32 +170,20 @@ export function repairCost(v){
   for(let bits=v.broken|0;bits;bits&=bits-1)glass++
   let parts=0
   for(let n=0;n<Math.max(4,s.axles?.length??0);n++)parts+=((v.punctures>>n)&1)*35+((v.lightsBroken>>n)&1)*12
-  const cost=Math.ceil(Math.max(0,s.hp-v.hp)*.85)+glass*8+parts
+  const cost=Math.ceil(Math.max(0,s.hp-vehicleHealth(v))*.85)+glass*8+parts
   return workshop(v)?Math.ceil(cost*.75):cost
 }
-// Same effective settings for the workshop, the steering animation and the
-// chassis. An impact changes only the systems on the side that was hit.
+// Damage stays visible on panels, glazing and tyres and still costs money
+// to repair. Only tuning and installed parts change the working drivetrain.
 export function vehiclePerformance(v){
   const s=roadSpecs[v.kind],level=v.mod===2?2:v.mod===1?1:0
   const kit=v.kit|0
-  const {front,rear,left,right}=v.damage??emptyDamage
-  const side=Math.max(left,right)
-  const p=v.pressure
-  let f=0,r=0,imbalance=0
-  if(p&&!s.noTyres)for(let i=0;i<s.axles.length;i++){
-    const [x,,z]=s.axles[i],loss=1-(p[i]??1)
-    if(z>0)f=Math.max(f,loss)
-    else r=Math.max(r,loss)
-    imbalance+=Math.sign(x)*loss*(z>0?1:.48)
-  }
   return {...s,
-    speed:s.speed*(1+.04*level)*(kit&2048?1.025:1)*(kit&65536?.964:1)*(1-.34*front-.07*side)*(1-.29*f-.24*r),
-    accel:s.accel*(1+.07*level)*(kit&2048?1.055:1)*(1-.58*front)*(1-.14*f-.25*r),
-    brake:s.brake*(1+.06*level)*(kit&8192?1.067:1)*(1-.36*rear-.1*side)*(1-.18*f-.12*r),
-    turn:s.turn*(1+.03*level)*(1-.28*side)*(1-.21*f),
-    frontGrip:(1+.04*level)*(1-.27*side)*(1-.39*f),
-    rearGrip:(1+.04*level)*(1-.16*side-.24*rear)*(1-.39*r),
-    pull:(right-left)*.065+imbalance*.1
+    speed:s.speed*(1+.04*level)*(kit&2048?1.025:1)*(kit&65536?.964:1),
+    accel:s.accel*(1+.07*level)*(kit&2048?1.055:1),
+    brake:s.brake*(1+.06*level)*(kit&8192?1.067:1),
+    turn:s.turn*(1+.03*level),
+    frontGrip:1+.04*level,rearGrip:1+.04*level,pull:0
   }
 }
 export const maxHealth=a=>a?.role==='swat'?150:a?.role==='cop'?125:100
@@ -335,7 +336,8 @@ export function vehiclePose(v){
   if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad&&!v.flightPitch)return level
   const stats=roadSpecs[v.kind],firm=stats?.performance
   const slopePitch=pitch,slopeLean=lean
-  const dive=max(-.043,min(.062,-(v.accel||0)*(firm?.00135:.002)))
+  const braking=v.braking>.1&&v.accel<0
+  const dive=max(-.043,min(braking?.077:.062,-(v.accel||0)*(firm?.00135:.002)*(braking?1.25:1)))
   const limit=v.kind==='cruiser'?.31:stats?.bike?.81:.38
   const bank=bike?max(-limit,min(limit,-corner*(stats?.bike?.034:.018))):max(-.069,min(.069,corner*(firm?.0018:.003)))
   // Combined braking and cornering consume the same suspension travel.
@@ -382,11 +384,12 @@ export function seatPose(v,seat){
   return {x:v.x+c*x+s*z,y:v.y+y,z:v.z+c*z-s*x,yaw:v.yaw+(deck?.[3]||0)+(v.kind==='excavator'?v.turret||0:0)}
 }
 
-export function moveBody(a,dx,dz,r,h=1.75,changes){
+export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false){
   const y=a.y??0
   function open(x,z){
     if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r) return false
-    if(!a.swimming&&!a.parachute&&submerged(x,z,y))return false
+    if(!allowWater&&!a.swimming&&!a.parachute&&submerged(x,z,y))return false
+    if(allowWater&&quayPost(x,y,z,r,h))return false
     if(postContact(x,z,y,h,r,changes))return false
     for(const b of nearbyWalls(x,z,r)){
       if(y>=b.base+b.h-.01||y+h<=b.base||b.style==='deck'&&y>b.base||b.style==='step'&&y>=b.base+b.h-.28) continue
@@ -421,10 +424,10 @@ function boxPush(v,a,r,{w,d}){
 
 export const playerHeight=a=>a.crouch?1.52:1.83
 
-export function walkBody(a, dx, dz, actors, vehicles, craft, changes) {
+export function walkBody(a, dx, dz, actors, vehicles, craft, changes, allowWater=false) {
   const x = a.x, z = a.z, r = bodyRadius(a)
   const height = a.role ? 1.55 : playerHeight(a)
-  const ok = moveBody(a, dx, dz, r, height, changes)
+  const ok = moveBody(a, dx, dz, r, height, changes, allowWater)
   const reach = r + Math.max(.34, FROG_RADIUS)
   for (const b of actors) {
     // A previous contact can push us into another body in this same pass.
@@ -436,21 +439,21 @@ export function walkBody(a, dx, dz, actors, vehicles, craft, changes) {
     const d = Math.hypot(a.x - b.x, a.z - b.z)
     if (d >= gap || d >= Math.hypot(x - b.x, z - b.z)) continue
     const yaw = Math.atan2(a.x - b.x, a.z - b.z)
-    moveBody(a, Math.sin(yaw) * (gap - d), Math.cos(yaw) * (gap - d), r, height, changes)
+    moveBody(a, Math.sin(yaw) * (gap - d), Math.cos(yaw) * (gap - d), r, height, changes, allowWater)
   }
   for (const v of mobileBodies(vehicles,craft)) {
     if(v.kind==='semi'){
       const q=trailerBody(v)
       if(q&&Math.abs(a.y-q.y)<2){
         const blocked=boxPush(q,a,r,roadSpecs.semi.trailer)
-        if(blocked)moveBody(a,blocked.x,blocked.z,r,height,changes)
+        if(blocked)moveBody(a,blocked.x,blocked.z,r,height,changes,allowWater)
       }
     }
     const limit=craftSpecs[v.kind]?.radius??roadSpecs[v.kind]?.radius??5
     if (Math.abs(a.x - v.x) > limit+1 || Math.abs(a.z - v.z) > limit+1) continue
     if (craftSpecs[v.kind] ? a.y+height<=v.y || a.y>=v.y+craftSpecs[v.kind].height : Math.abs(a.y-v.y)>1.55) continue
     const push = vehicleContact(v, a, r)
-    if (push) moveBody(a, push.x, push.z, r, height, changes)
+    if (push) moveBody(a, push.x, push.z, r, height, changes, allowWater)
   }
   return ok && Math.hypot(a.x - x, a.z - z) > Math.hypot(dx, dz) * .25
 }

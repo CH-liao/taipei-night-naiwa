@@ -1,6 +1,6 @@
 import {emergencyExit} from './recovery.js'
 import {deliveries,busStops,ground} from './public/map.js'
-import {roadSpecs,craftSpecs,seatPose,traceWall} from './public/rules.js'
+import {roadSpecs,craftSpecs,seatPose,traceWall,setVehicleHealth,vehicleHealth} from './public/rules.js'
 import {streetProps} from './public/roadside.js'
 import {scoopPoint,trailerPose,coupleAngle} from './public/utility-kinematics.js'
 import {blockedByWall,carsTouch} from './public/driving.js'
@@ -41,7 +41,7 @@ export function operate(world,p,op){
   if(['semi','bus','taxi','apc','ambulance','bizjet','tandem','armored'].includes(k)&&
      (hypot(v.speed,v.lateral)>.55||v.grounded===false))return tell('請先停穩再操作')
   if(k==='skycar'&&!v.grounded)return tell('請先降落再收翼')
-  if(k==='f1'&&(v.frontWing>.4||abs(v.steer)>.38||v.speed<22))return tell('需車翼完好並在直線上加速')
+  if(k==='f1'&&(abs(v.steer)>.38||v.speed<22))return tell('需在直線上加速')
   const angle=k==='semi'&&v.mode?coupleAngle(v):0
   if(k==='semi'&&v.mode){
     if(angle==null)return tell('請倒車對準原貨櫃的牽引銷再接掛')
@@ -123,7 +123,7 @@ export function serviceTick(w,v,dt){
       moveProp(w,v,tip)
       w.events.push({type:'splash',id:v.id,...tip})
       for(const u of w.vehicles)if(u!==v&&u.hp>0&&u.hp<roadSpecs[u.kind].hp*.34&&close(u,tip,3))
-        u.hp=min(roadSpecs[u.kind].hp*.34,u.hp+2)
+        setVehicleHealth(u,min(roadSpecs[u.kind].hp*.34,vehicleHealth(u)+2))
     }
   }
   if(k==='firetruck'&&!v.mode&&abs(v.speed)<.3)v.water=min(1,(v.water??1)+dt/20)

@@ -128,7 +128,7 @@ test('full throttle against a thin pillar never penetrates, reversing gets clear
   close(crashes[0].speed, specs.apex.speed)
   assert.ok(crashes[1].speed > 5 && crashes[1].speed < 10)
   assert.equal(p.vehicle, v.id)
-  // A crushed engine bay still lets the driver reverse out under reduced power.
+  // A crushed engine bay still lets the driver reverse out at full power.
   assert.equal(v.damage.front, 1)
   for (let i = 0; i < 30; i++) {
     w.input(p.id, { z: -1 })
@@ -137,18 +137,24 @@ test('full throttle against a thin pillar never penetrates, reversing gets clear
   assert.ok(v.z < 1 && v.speed < -8)
 })
 
-test('destroyed car waits for a clear home, restores its pose and clears every motion channel', () => {
+test('a zero-condition car keeps its driver until submerged, then waits for a clear home', () => {
   const { v, p, w } = course('apex')
   const blocker = new World().vehicles[0]
   Object.assign(blocker, v._.home, { kind: 'sedan' })
   w.vehicles.push(blocker)
   Object.assign(v, { speed: 25, spin: 1, lateral: 3, slip: .5, braking: 1, steer: -.5, accel: -4 })
   w.dent(v, 500, p)
+  assert.equal(v.depleted,true)
+  assert.deepEqual([p.hp,p.vehicle,v.speed,v.spin,v.lateral],[100,v.id,25,1,3])
+  assert.ok(!w.events.some(e=>e.type==='boom'))
+  w.leave(p,null,true)
+  Object.assign(v,{hp:0,respawn:16,sinking:5})
   for (let i = 0; i < 490; i++) w.step(dt)
   assert.equal(v.hp, 0)
   w.vehicles.pop()
   w.step(dt)
   assert.equal(v.hp, specs.apex.hp)
+  assert.equal(v.depleted,false)
   for (const key of ['speed', 'spin', 'lateral', 'slip', 'steer', 'accel', 'braking', 'roll']) assert.equal(v[key], 0)
   for (const key of ['x', 'z', 'yaw']) assert.equal(v[key], v._.home[key])
   assert.equal(blockedByWall(v, specs.apex), null)
@@ -162,7 +168,7 @@ test('struck seats move with an already-stepped car, stationary wrecks and overt
     w.vehicles.unshift(other)
     const b = w.add('b', '乙')
     if (status === 'driving') w.board(b, other, 0)
-    else if (status === 'wreck') w.dent(other, 500)
+    else if (status === 'wreck') Object.assign(other,{hp:0,respawn:16})
     else other.roll = Math.PI
     v.speed = 12
     w.input(p.id, { z: 1 })

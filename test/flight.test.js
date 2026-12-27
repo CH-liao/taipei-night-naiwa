@@ -162,10 +162,15 @@ test('each seated pilot is exposed above the hull and shooting through a canopy 
   }
 })
 
-test('destroyed craft remains unavailable until the dock clears, then respawns without stale state', () => {
+test('depletion keeps thrust and pilot, separately retired craft wait for a clear dock before respawn', () => {
   const {w,v,p}=start('hoverbike')
   go(w,30,{jump:true})
+  const vy=v.vy
   w.dent(v,500,p)
+  assert.deepEqual([v.depleted,p.vehicle,p.hp,v.vy],[true,v.id,100,vy])
+  assert.ok(!w.events.some(e=>e.type==='boom'))
+  w.leave(p,null,true)
+  Object.assign(v,{hp:0,respawn:16,vy:0})
   assert.equal(p.vehicle,null)
   assert.equal(v.hp,0)
   assert.equal(v.vy,0)
@@ -176,6 +181,7 @@ test('destroyed craft remains unavailable until the dock clears, then respawns w
   blocker.z=125
   go(w,1)
   assert.equal(v.hp,craftStats.hoverbike.hp)
+  assert.equal(v.depleted,false)
   assert.deepEqual([v.x,v.y,v.z,v.lock,v.cooldown,v.target,v.broken],[0,0,116,0,0,null,0])
 })
 
