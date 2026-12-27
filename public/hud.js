@@ -482,7 +482,7 @@ export function hud(me,state,room,view){
   update('district',district(me.x,me.z)+'　'+me.hp+' HP')
   update('money','＄'+me.money.toLocaleString('en-US'))
   update('wanted','★'.repeat(me.wanted)+'☆'.repeat(5-me.wanted))
-  update('dispatch',me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':me.wanted?'僅記錄　未出警':'')
+  update('dispatch',me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':'')
   update('invite',(room.host===me.id?'♛ ':'')+room.code+' · '+room.online.length+'/8　邀請')
   update('ping',room.ping==null?'連線中':room.ping+' ms')
   const saved=room.profile&&room.savedAt?' · '+room.savedAt+(room.backupFailed?' 備份失敗':''):''

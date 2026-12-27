@@ -198,6 +198,72 @@ function commerce(){
   return {world,p,frame}
 }
 
+test('wanted stars only have a caption while police are responding',()=>{
+  const {p,frame}=commerce()
+  p.wanted=5
+  p.dispatch=0
+  frame()
+  assert.equal(els.wanted.textContent,'★★★★★')
+  assert.equal(els.dispatch.textContent,'')
+  p.dispatch=3.2
+  frame()
+  assert.equal(els.dispatch.textContent,'警方介入　4 秒')
+  p.dispatch=0
+  frame()
+  assert.equal(els.dispatch.textContent,'')
+  assert.equal(els.wanted.textContent,'★★★★★')
+})
+
+test('radar marks live players in the rotated viewport, keeps team pins and hides NPCs on both maps',async()=>{
+  const {drawMap}=await import('../public/atlas.js')
+  const me={id:'self',x:0,y:0,z:0,hp:100,team:'a',yaw:0}
+  const point=(id,x,z,extra)=>({...me,id,x,z,team:null,...extra})
+  const rider=point('driver',5,29,{vehicle:'car'})
+  const protectedPlayer=point('new',31,3,{protect:2})
+  const mate=point('mate',-9,8,{team:'a',pin:{x:4,z:5}})
+  const behind=point('behind',11,-18)
+  const down=point('down',6,8,{hp:0})
+  const players=[me,rider,protectedPlayer,mate,behind,down]
+  const npcs=[point('police',-3,6,{role:'cop'}),point('swat',2,4,{role:'swat'})]
+  const byId=list=>new Map(list.map(p=>[p.id,p]))
+  const state={players:byId(players),npcs:byId(npcs),vehicles:new Map(),craft:new Map(),items:new Map(),shops:new Map()}
+  const room={tick:0,atlas:{x:0,z:0,size:500},layers:{places:false,travel:false}}
+  const marks=[]
+  let arc,scale
+  const ctx=new Proxy({
+    drawImage:false,
+    scale(s){scale=s},
+    arc(x,z,r){arc={x,z,r:r*scale}},
+    beginPath(){arc=null},
+    fill(){if(arc)marks.push({...arc,color:this.fillStyle})}
+  },{get:(obj,key)=>obj[key]??(()=>{})})
+  function draw(large,view){
+    marks.length=0
+    drawMap({width:320,height:222,getContext:()=>ctx},state,me,large,room,view)
+  }
+  const at=p=>marks.filter(m=>m.x===p.x&&m.z===p.z)
+  const ring=(p,color)=>at(p).some(m=>m.color===color&&m.r>10)
+  draw(false)
+  assert.ok(ring(rider,'#ffffff')&&ring(protectedPlayer,'#ffffff')&&ring(mate,'#41ffcf'))
+  for(const p of [behind,down,...npcs])assert.deepEqual(at(p),[])
+  assert.ok(!ring(me,'#41ffcf')&&!ring(me,'#ffffff'))
+  draw(false,{yaw:Math.PI})
+  assert.ok(ring(behind,'#ffffff'))
+  assert.deepEqual(at(rider),[])
+  mate.z=100
+  draw(false)
+  assert.deepEqual(at(mate),[])
+  assert.ok(at(mate.pin).length)
+  draw(true)
+  for(const p of [rider,protectedPlayer,...npcs])assert.deepEqual(at(p),[])
+  assert.ok(at(mate).length)
+  me.vehicle='car'
+  const predictedCar={id:'car',x:125,z:50,yaw:Math.PI/2,speed:60}
+  draw(false,{predictedCar})
+  assert.ok(ring(predictedCar,'#ffffff'))
+  assert.deepEqual(at(rider),[])
+})
+
 test('both armour slots purchase separately and show authoritative durability across a reconnect',()=>{
   const {world,p,frame}=commerce(),initial=frame()
   const orders=[]

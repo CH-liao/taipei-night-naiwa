@@ -1,4 +1,4 @@
-import {headingFrame,nextTurn,turnBanner} from './copilot.js'
+import {headingFrame,headingUp,nextTurn,turnBanner} from './copilot.js'
 import {bounds,venues,marinas,airport,water,walls,district} from './map.js'
 import {gap,streets} from './contracts.js'
 import {dropTitle,remaining} from './recovery.js'
@@ -251,7 +251,6 @@ export function drawMap(canvas,state,me,large,room,view){
       label(v,'◆',v.owner===me.id?'#fff':'#ff71a9',v.owner?19:12,5)
     }
   }
-  for(const n of state.npcs.values())if(n.hp&&['cop','swat'].includes(n.role)&&visible(n))dot(n,'#68a6ff',3)
   if(layers.goods!==false)for(const item of state.items.values())if(!item.site&&visible(item)&&size<640&&(!item.bound||item.bound===me.id))dot(item,'#ffda54',2.7)
   const cells=new Set()
   if(!large||['hp','armor','helmet','ammo'].some(k=>layers[k])){
@@ -289,10 +288,19 @@ export function drawMap(canvas,state,me,large,room,view){
   }
   if(layers.people!==false)for(const p of state.players.values())if(p.id!==me.id){
     const mate=me.team&&p.team===me.team
-    if(!mate&&!visiblePlayer(me,p,state))continue
-    dot(p,mate?'#41ffcf':'#ffffff',mate?10:7);dot(p,'#182641',mate?7:3);if(mate)dot(p,'#41ffcf',3)
-    if(large&&p.number)label(p,'#'+p.number,'#fff',15,-10)
     if(mate&&p.pin){dot(p.pin,'#45ffcc',9);dot(p.pin,'#14242e',5)}
+    const color=mate?'#41ffcf':'#ffffff'
+    if(large){
+      if(!mate&&!visiblePlayer(me,p,state))continue
+      dot(p,color,mate?10:7);dot(p,'#182641',mate?7:3);if(mate)dot(p,color,3)
+      if(p.number)label(p,'#'+p.number,'#fff',15,-10)
+    }else if(p.hp>0){
+      // The radar follows the camera or predicted vehicle, with more room ahead than behind.
+      const pos=riding&&p.vehicle===me.vehicle?riding:p
+      const offset=headingUp(pos,center,canvas.bearing)
+      if(Math.abs(offset.x)>w/2*pixel||offset.y < -cy*pixel||offset.y>(h-cy)*pixel)continue
+      dot(pos,'#081420',14);dot(pos,color,11.5);dot(pos,'#182641',6)
+    }
   }
   if(large&&me.number)label(me,'#'+me.number,'#ffda54',16,-12)
   c.translate(large?me.x:x,large?me.z:z);c.rotate(large?-me.yaw:-canvas.bearing);c.scale(pixel,pixel)
