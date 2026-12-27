@@ -52,7 +52,11 @@ export function cityDisplays(){
   c.fillStyle='#091d26';c.fillRect(0,0,canvas.width,canvas.height)
   c.font='bold 46px "Microsoft JhengHei",sans-serif';c.textBaseline='middle';c.textAlign='center'
   c.fillStyle='white'
-  for(const [i,ch] of alphabet.entries())c.fillText(ch,(i%columns)*64+32,Math.floor(i/columns)*64+34,50)
+  for(const [i,ch] of alphabet.entries()){
+    const y=Math.floor(i/columns)*64+34
+    c.setTransform?.(1,0,0,.776,0,y*.224)
+    c.fillText(ch,(i%columns)*64+32,y,50)
+  }
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   const material=new T.MeshBasicMaterial({map,vertexColors:true})

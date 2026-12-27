@@ -113,7 +113,7 @@ function makeSector(spec,shared){
     if(tint===0x456446||tint===0x57725a)nature.meadow(x,z,w,d,tint,xyz,rgb)
   }
   for(const r of spec.roads){
-    const {x,z,w,type,across,length,phase}=r,runway=type==='runway',express=type==='express'
+    const {x,z,w,type,across,length,phase,interior}=r,runway=type==='runway',express=type==='express'
     const base=(a,b)=>type==='parking'?(basement(a,b)??0):type==='bridge'?bridgeY(a):express?expressY(b):
       across&&z===-480&&abs(a-96)<11?0:terrain(a,b)
     function band(offset,width,h,color,len=length,advance=0){
@@ -206,6 +206,13 @@ function makeSector(spec,shared){
         }
       }
     }
+    if(type==='road'&&interior&&length>=7&&abs(y)<.05){
+      for(const side of [-1,1]){
+        const offset=side*(w/2+.18)
+        band(offset,.28,.043,phase%4===1?0xe4ddd0:0x948d82)
+        if(phase%3===1)band(side*(w/2+1),1.56,.032,0x716f6b,.07)
+      }
+    }
     if(type==='road'&&abs(y)<.05&&length>7){
       // Keep markings on the existing road envelope. At phase one the
       // crossing is beyond the perpendicular carriageway on both axes.
@@ -219,7 +226,7 @@ function makeSector(spec,shared){
       }
     }
     if(type!=='trail'){
-      if(runway?x>315&&x<905:type!=='taxiway'&&type!=='apron'&&(phase>6||express)){
+      if(runway?x>315&&x<905:type!=='taxiway'&&type!=='apron'&&type!=='parking'&&(interior||express||type==='bridge'||type==='hill')){
         band(0,runway?.52:.16,top+.025,runway?0xf0ecdc:0xdda349,length*.57)
         if(express||type==='boulevard')for(const s of [-1,1])band(s*w/4,.15,top+.022,0xfff1de,length*.49)
       }
@@ -240,9 +247,41 @@ function makeSector(spec,shared){
     if(type==='bridge'||express){
       // Slab edges on the ramps, including their underside silhouette.
       const h=express?.91:.76
+      const rise=across?bridgeY(x+length/2)-bridgeY(x-length/2):expressY(z+length/2)-expressY(z-length/2)
+      const angle=Math.atan2(rise,length)
+      // Light the pedestrian crossing beneath each high abutment.
+      // Both walking clearances and the water under the bridge stay open.
+      const dry=express||x> -107||x< -204
+      if(y>2.95&&dry){
+        const line=(u,tint,wide=1,len=length,dy=.002)=>quad(x+(across?0:u),z+(across?u:0),across?len:wide,across?wide:len,dy,tint)
+        line(0,0x42484c,w-.72,length,-.036)
+        const wharf=!express&&x> -96&&x< -36
+        if(wharf||express&&Math.abs(z%96)>16){
+          const stripe=wharf?0xb4864a:0x619491
+          for(const side of [-1,1]){
+            line(side*4.64,0x555f5c,2.38,length,-.016)
+            line(side*3.59,stripe,.136)
+            line(side*4.68,0xd1d0bc,.118,length*.56)
+            line(side*6.67,0xbbbaa7,1.14,.124)
+            line(side*7.57,0x2a3337,.208)
+          }
+        }
+        if(y>5.9){
+          box(x,y-h-.122,z,across?.283:w-.94,.242,across?w-.94:.283,0x484d55)
+          for(const s of [-1,1]){
+            const u=x+(across?0:s*4.2),v=z+(across?s*4.2:0)
+            box(u,y-h-.272,v,across?.413:2.89,.119,across?2.89:.413,0x233346)
+            light(u,y-h-.339,v,across?.266:2.68,.027,across?2.68:.266,phase%3?0xffedcf:0x97eeea)
+          }
+        }
+      }
       for(const sign of [-1,1]){
         const a=x+(across?0:sign*(w/2-.21)),b=z+(across?sign*(w/2-.21):0)
-        box(a,y-h*.6,b,across?length:.42,h,across?.42:length,0x535861)
+        const span=hypot(length,rise)+.024
+        batch.push([a,y-h*.6,b,across?span:.42,h,across?.42:span,0x535861,across?angle:0,across?0:-angle])
+        if(rise){
+          batch.push([a,y-h*.42,b,across?span:.18,.412,across?.18:span,0x455259,across?angle:0,across?0:-angle])
+        }
         light(a,y+.44,b,.33,.13,.33,0xffb559)
       }
     }
@@ -251,6 +290,18 @@ function makeSector(spec,shared){
     if(b.airliner)continue
     const {x,z,w,h,d,base,style}=b,y=base+h
     if(style==='treeTrunk')continue
+    if(style==='concrete'&&base===0&&((x===-448&&h===7.1)||((x===-84||x===-236)&&h===6))){
+      box(x,.882,z,w+.047,1.764,d+.047,0x273846)
+      for(let k=0;k<3;k++)light(x,.445+k*.396,z,w+.061,.106,d+.061,0xf3b95e)
+      box(x,h-.924,z,w+.085,.473,d+.085,0x3e5556)
+      for(const side of [-1,1])light(x+side*(w/2+.032),3.145,z,.081,2.217,.104,0x80dfd2)
+    }
+    if(style==='rail'&&w===12&&x<0){
+      const delta=bridgeY(x+6)-bridgeY(x-6),incline=Math.atan2(delta,12)
+      batch.push([x,base+h/2,z,hypot(12,delta)+.023,h,d,0x707c84,incline])
+      batch.push([x,base+h,z,hypot(12,delta)+.023,.081,d+.057,0xb8c8c8,incline])
+      continue
+    }
     if(style==='pylon'){
       // Fan stays attach to the rail, outside the driving lane. Retain
       // the clear channel below the deck for boat traffic.
@@ -573,8 +624,8 @@ function makeSector(spec,shared){
     if(!rows.length)return
     const mesh=new T.InstancedMesh(geometry,material,rows.length)
     for(let i=0;i<rows.length;i++){
-      const [x,y,z,w,h,d,color,angle=0]=rows[i]
-      if(angle||transform.rotation.z)transform.rotation.z=angle
+      const [x,y,z,w,h,d,color,angle=0,incline=0]=rows[i]
+      if(angle||incline||transform.rotation.z||transform.rotation.x)transform.rotation.set(incline,0,angle)
       transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.updateMatrix()
       mesh.setMatrixAt(i,transform.matrix);mesh.setColorAt(i,tint.setHex(color))
     }
@@ -643,7 +694,7 @@ export function sectorLayout(){
       const length=(cuts[j]-cuts[j-1])/n
       for(let i=0;i<n;i++){
         const advance=cuts[j-1]+length*(i+.5),x=x1+(across?advance:0),z=z1+(across?0:advance)
-        cell(x,z).roads.push({x,z,w,type,length,phase:i,across})
+        cell(x,z).roads.push({x,z,w,type,length,phase:i,across,interior:advance>=10&&advance<=len-10})
       }
     }
   }
