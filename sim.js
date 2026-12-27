@@ -387,6 +387,11 @@ export class World {
     if (!p.vehicle && !p.bail && Number.isFinite(raw.yaw)) p.yaw = wrap(raw.yaw)
     if (Number.isFinite(raw.pitch)) p.pitch = clamp(raw.pitch, -1.45, 1.45)
     for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake', 'footBrake']) i[key] = raw[key] === true
+    if(p.vehicle&&p.seat===0&&i.z>=0&&!i.footBrake&&(p._.input.z<0||p._.input.footBrake)){
+      // S up and a new S down can both arrive inside one server step.
+      const v=this.vehicles.find(v=>v.id===p.vehicle)
+      if(v?.seats[0]===id)v.stopHold=false
+    }
     // Accept only the direction of a shot. No client-supplied origin, hit
     // point or target. Keep the press bearing even if released in one tick.
     if((i.fire||raw.heavy===true)&&!p.vehicle&&(isGun(p.weapon)||isMelee(p.weapon)&&i.aim)&&Array.isArray(raw.zero)&&raw.zero.length===2){
@@ -3084,10 +3089,12 @@ export class World {
     // The brake solver owns the last centimetres and the reverse interlock.
     if (abs(v.speed) < .03 && !v.braking) v.speed = 0
     // Bound each sweep well below the narrowest vehicle's width.
-    const steps = max(v.yaw !== old.yaw ? 1 : 0, Math.ceil(hypot(v.speed, v.lateral) * dt / .4))
+    const travel=velocity(v,driver&&!driver.role?dt:0)
+    const steps = max(v.yaw !== old.yaw ? 1 : 0, Math.ceil(hypot(travel.x, travel.z) * dt / .4))
+    const initialSpeed=v.speed
     for (let i = 0; i < steps; i++) {
       const safe = i ? { x: v.x, y: v.y, z: v.z } : old
-      const vel = velocity(v)
+      const vel = v.speed===initialSpeed?travel:velocity(v)
       v.x += vel.x * dt / steps
       v.z += vel.z * dt / steps
       v.y = roadHeight(v,safe.y)
@@ -3156,7 +3163,7 @@ export class World {
     for (let seat = 0; seat < v.seats.length; seat++) {
       const a = this.find(v.seats[seat])
       if (!a) continue
-      Object.assign(a, seatPose(v, seat), { speed: v.speed, braking:v.braking, steer: clamp(v.steer ?? wrap(v.yaw - old.yaw) / (dt * 2.7), -1, 1) })
+      Object.assign(a, seatPose(v, seat), { speed: v.speed, braking:v.braking,seatLoad:v.dive==null?null:v.dive*21, steer: clamp(v.steer ?? wrap(v.yaw - old.yaw) / (dt * 2.7), -1, 1) })
       if (seat && a.role && a._.fear && a._.wait < .26) {
         this.leave(a)
         continue

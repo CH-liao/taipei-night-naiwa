@@ -12,7 +12,7 @@ import {nearbyWalls,ground,water} from './map.js'
 import {seaFloor} from './fleet-craft-physics.js'
 import {deckPose,smoothDeck} from './fleet-craft-deck.js'
 
-const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad','deploy','gear','turret','boom','elbow','bucket','hitch','flightPitch','lift']
+const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad','deploy','gear','turret','boom','elbow','bucket','hitch','flightPitch','lift','dive','sway']
 const interval=stepSeconds*ticksPerPacket
 const fighterEye={eyeY:1.06,eyeZ:0}
 // The solo rider lens sits over the saddle and travels with its bank. A
@@ -357,6 +357,7 @@ export function poseTrack(){
       if(v.kind==='yacht')p.deck=smoothDeck(a.deck,b.deck,k)
       if(v.kind==='bolt')p.pitch=a.pitch+(b.pitch-a.pitch)*k
       if(v.seats)for(const field of dynamics){
+        if((field==='dive'||field==='sway')&&v[field]==null)continue
         const start=a[field]??0
         const delta=b[field]-start
         // The fighter crosses +π to −π inverted. Take the short arc so

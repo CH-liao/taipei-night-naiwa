@@ -70,7 +70,10 @@ test('service brake stops before engaging reverse, handbrake holds against throt
       if (reverse.speed < 0) assert.ok(stopped)
       assert.ok(hand.speed >= 0 && hand.braking === 1)
     }
-    assert.ok(stopped && reverse.speed < -8 && reverse.speed >= -12)
+    assert.ok(stopped && reverse.speed===0)
+    drive(reverse,{},dt)
+    for(let i=0;i<120;i++)drive(reverse,{z:-1},dt)
+    assert.ok(reverse.speed < -8 && reverse.speed >= -12)
     assert.equal(hand.speed, 0)
     assert.equal(hand.slip, 0)
   }

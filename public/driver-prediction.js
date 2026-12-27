@@ -9,7 +9,7 @@ import {stepSeconds} from './sync.js'
 
 const {abs,min,max,hypot,ceil,sin,cos,atan2,exp}=Math
 const wrap=x=>atan2(sin(x),cos(x))
-const dynamics=['speed','lateral','spin','steer','accel','slip','braking','spring','bankRoad','pitchRoad','power','tyreHeat','deploy','hitch','float','lift','liftSpeed','flightPitch']
+const dynamics=['speed','lateral','spin','steer','accel','slip','braking','spring','bankRoad','pitchRoad','power','tyreHeat','deploy','hitch','float','lift','liftSpeed','flightPitch','dive','sway','diveRate','swayRate']
 const flight=['speed','lateral','spin','steer','pitch','bank','rpm','vy','gear','energy','deploy']
 const fields=v=>craftStats[v.kind]?flight:dynamics
 const ignoreImpact=()=>{}
@@ -79,8 +79,8 @@ function advance(v,input,seconds,bodies,poles){
     drive(v,v.expired||v.park||v.ignition===false?parked:input,dt)
     // Do not zero the motor's initial sub-tick acceleration at high FPS.
     if(abs(v.speed)<.03&&!v.braking&&(!input.z||input.brake))v.speed=0
-    const steps=max(old.yaw!==v.yaw?1:0,ceil(hypot(v.speed,v.lateral)*dt/.4))
-    const vel=velocity(v)
+    const vel=velocity(v,dt)
+    const steps=max(old.yaw!==v.yaw?1:0,ceil(hypot(vel.x,vel.z)*dt/.4))
     for(let i=0;i<steps;i++){
       const safe=i?{x:v.x,y:v.y,z:v.z}:old
       v.x+=vel.x*dt/steps
@@ -111,7 +111,11 @@ function reconcile(v,goal,dt,bodies,poles){
   const d=hypot(x,y,z),sweep=d+abs(angle)*(craft?.d??5.6)/2
   // Bound added correction separately from ordinary travel, even on a
   // late frame. Do not turn an 8 m accumulated error into a one-frame jump.
-  const k=min(1-exp(-dt*min(19,7+2*d)),min(.32,6*dt)/max(.001,sweep))
+  // Take up small braking errors while there is still forward travel.
+  // Do not accelerate convergence after stopping or across obstacles.
+  const braking=!craft&&goal.braking&&v.braking&&d<.18&&v.speed*goal.speed>0
+  const rate=braking?7+9*min(1,abs(v.speed)/1.6):7+2*d
+  const k=min(1-exp(-dt*min(19,rate)),min(.32,6*dt)/max(.001,sweep))
   const steps=max(1,ceil(sweep*k/.18))
   const a=v.x,b=v.z,c=v.y,yaw=v.yaw
   for(let i=1;i<=steps;i++){
@@ -129,8 +133,11 @@ function reconcile(v,goal,dt,bodies,poles){
     v.y=craft?next.y:next.y+v.spring
   }
   const blend=1-exp(-dt*11)
-  for(const key of fields(v))v[key]+=(goal[key]-v[key])*blend
-  if(!craft)v.shiftDelay=goal.shiftDelay
+  for(const key of fields(v)){
+    if(v.kind==='hovercar'&&(key==='dive'||key==='sway'))continue
+    v[key]+=(goal[key]-v[key])*blend
+  }
+  if(!craft){v.shiftDelay=goal.shiftDelay;v.stopHold=goal.stopHold}
 }
 
 // This queue is independent of the on-foot history: changing seat, driver,
@@ -144,6 +151,10 @@ export function driverPrediction(){
   }
   function send(input,now){
     if(!car)return
+    if(!craftStats[car.kind]&&input.z>=0&&!input.footBrake){
+      car.stopHold=false
+      if(goal)goal.stopHold=false
+    }
     inputs.push({input,now})
     if(inputs.length>64)inputs.shift()
   }

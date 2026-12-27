@@ -118,14 +118,22 @@ export const craftSpecs={...craftStats,...newCraft}
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
 export const riding=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||['maglev','jetski','hoverbike'].includes(kind)
 export const fleetSpecs={...roadSpecs,...craftSpecs}
+// Effective straight-line service limits (m/s²) on level, dry tarmac.
+// The track cars gain additional downforce at speed in the tyre solver.
+const serviceLimit={
+  bike:8.9,sedan:9.85,patrol:10.65,taxi:9.6,suv:9.05,sport:11.7,apex:12.8,gt:11.45,
+  rally:11.3,nova:12.35,viper:13.15,f1:15.8,gt1:14.6,amphibian:8.4,hovercar:35.67,
+  buggy:9.2,military:8.6,tank:7.35,armored:8.25,apc:7.85,semi:9.6,bus:7.6,
+  firetruck:8.4,ambulance:9.1,excavator:6.7,superbike:11.55,naked:10.45,dirtbike:9.25,
+  cruiser:9.4,motogp:12.5,dragster:10.4
+}
 for(const [kind,s] of Object.entries(roadSpecs)){
   s.height??=s.roof
   s.seats??=2
   s.radius=Math.hypot(s.w,s.d)/2
   // Publish the dry-road service brake figure used by both the solver and
   // showroom. A loaded truck still has to decelerate the extra payload.
-  const gain=s.tracks?1.34:s.mass>5000?1.45:s.performance?1.23:s.bike||kind==='bike'?1.28:1.33
-  s.brake=Math.round(s.brake*gain*100)/100
+  s.brake=serviceLimit[kind]??s.brake
 }
 for(const s of Object.values(craftSpecs))s.radius=Math.hypot(s.w,s.d)/2
 export const fleetPrices={...carPrices,sedan:700,bike:480,suv:1300,taxi:1250,patrol:21500,
@@ -336,13 +344,13 @@ export function vehiclePose(v){
     }
   }
   const corner=(v.spin||0)*(v.speed||0)
-  if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad&&!v.flightPitch)return level
+  if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad&&!v.flightPitch&&!v.dive&&!v.sway)return level
   const stats=roadSpecs[v.kind],firm=stats?.performance
   const slopePitch=pitch,slopeLean=lean
   const braking=v.braking>.1&&v.accel<0
-  const dive=max(-.043,min(braking?.077:.062,-(v.accel||0)*(firm?.00135:.002)*(braking?1.25:1)))
+  const dive=v.dive??max(-.043,min(braking?.077:.062,-(v.accel||0)*(firm?.00135:.002)*(braking?1.25:1)))
   const limit=v.kind==='cruiser'?.31:stats?.bike?.81:.38
-  const bank=bike?max(-limit,min(limit,-corner*(stats?.bike?.034:.018))):max(-.069,min(.069,corner*(firm?.0018:.003)))
+  const bank=v.sway??(bike?max(-limit,min(limit,-corner*(stats?.bike?.034:.018))):max(-.069,min(.069,corner*(firm?.0018:.003))))
   // Combined braking and cornering consume the same suspension travel.
   // Allow room for the splitter below the sill and the rally car's mudflaps.
   let travel=1
@@ -1144,7 +1152,7 @@ export function traceScene(source, origin, dir, range, vehicles, actors, craft, 
   for (const v of mobileBodies(vehicles,craft)) {
     if (Math.abs(v.x-origin.x)>d+6 || Math.abs(v.z-origin.z)>d+6) continue
     // Both arrays and single-pass Map iterators are used by the HUD and server.
-    if(v.accel||v.spin||v.roll||v.pitch||v.bank||Math.abs(v.x-flyoverX)<5.7||Math.abs(v.y)>.1)(mounted??=new Map()).set(v.id,v)
+    if(v.accel||v.dive||v.sway||v.spin||v.roll||v.pitch||v.bank||Math.abs(v.x-flyoverX)<5.7||Math.abs(v.y)>.1)(mounted??=new Map()).set(v.id,v)
     const t = traceCar(origin, dir, v)
     if (t < d) {
       target = v

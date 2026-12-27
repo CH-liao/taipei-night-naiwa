@@ -29,10 +29,13 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const brace=vehicle||dead?0:smoothstep(s.bail||0,0,.2)
   const passenger=vehicle&&s.seat>0
   const alarm=vehicle&&!dead?max(s.action==='scared'?1:0,clamp((s.hit||0)/.36,0,1)):0
-  const decel=vehicle?clamp(s.braking||0,0,1)*smoothstep(abs(s.speed||0),.35,4)*(1-alarm):0
+  // The pedal can still be down after the body has settled. Use the
+  // signed fore/aft load for the rider and retain brake input for feet.
+  const decel=vehicle?(s.seatLoad==null?
+    clamp(s.braking||0,0,1)*smoothstep(abs(s.speed||0),.35,4):clamp(s.seatLoad,-.48,1))*(1-alarm):0
   const passengerOffset=passenger?windowPhase(id):0
   const lookTime=((age||0)+passengerOffset)%9.3
-  const free=passenger&&!saddle(s)?(1-alarm)*(1-decel):0
+  const free=passenger&&!saddle(s)?(1-alarm)*(1-abs(decel)):0
   const glance=free*smoothstep(lookTime,.6,1.5)*(1-smoothstep(lookTime,3.08,4.15))
   const gesture=free*smoothstep(lookTime,5.3,6)*(1-smoothstep(lookTime,7.23,7.85))
   const heavy=s.action==='heavy',baton=isMelee(s.weapon)&&s.weapon!==0

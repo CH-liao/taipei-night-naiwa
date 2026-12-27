@@ -789,6 +789,7 @@ export function createView(canvas,options){
             if(self&&!seated&&view.motor&&a.weapon===19&&!a.overheat)
               pose={...pose,spin:max(a.spin||0,min(1,(t-view.motor)/.45))}
             if(ride)pose={...pose,speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,ride.steer??(ride.spin||0)/2.7)),
+              seatLoad:ride.dive==null?undefined:ride.dive*21,
               gearPull:a.seat===0?models.get(ride.id)?.m.userData.gearPull||0:0}
             const deck=ride&&deckPose(ride,a.seat)
             if(deck){

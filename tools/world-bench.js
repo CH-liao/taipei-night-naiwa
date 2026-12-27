@@ -83,6 +83,8 @@ const stalls=[
   ['revisit',-520.14,-440,-Math.PI/2,-.16],['queue',-513,-432,-.92,-.05]
 ]
 const cases={
+  lift:{seconds:8,peers:1,phases:['release'],photos:[['walk',900],['sprint',2760],['jump',4800],['stand',7150]]},
+  pedal:{seconds:10,peers:1,phases:['stop'],photos:[['go',1400],['coast',2150],['brake',2650],['park',5900],['reverse',7560],['hold',9000]]},
   stand:{seconds:26,peers:1,phases:stalls.map(s=>s[0]),survey:stalls},
   noon:{seconds:10,peers:1,phases:stalls.slice(0,4).map(s=>s[0]),survey:stalls.slice(0,4)},
   row:{seconds:14,peers:1,phases:['start','cross','last']},
@@ -210,6 +212,7 @@ function client(cases,isBaseline){
   const pictures=[]
   function key(code,on){
     if(on===held.has(code))return
+    if(cases[kind].photos)(trace.edges??=[]).push([performance.now(),code,+on])
     if(on)held.add(code);else held.delete(code)
     if(kind==='road'&&code==='KeyW'&&on)pressedForward??=performance.now()
     document.dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code,bubbles:true,cancelable:true}))
@@ -286,6 +289,19 @@ function client(cases,isBaseline){
       key('ArrowRight',elapsed>=8700&&elapsed<9280||elapsed>=12700&&elapsed<13280)
       if(name==='shoot'||name==='mixed')keys.add('fire')
       else keys.delete('fire')
+    }else if(kind==='lift'){
+      view.yaw=0
+      key('KeyW',elapsed>250&&elapsed<1210||elapsed>2150&&elapsed<3320||elapsed>4120&&elapsed<5250||elapsed>6480&&elapsed<6520)
+      key('ShiftLeft',elapsed>2150&&elapsed<3320)
+      key('KeyD',elapsed>1430&&elapsed<1870||elapsed>4400&&elapsed<4880)
+      key('Space',elapsed>4480&&elapsed<4610)
+      key('KeyA',elapsed>5560&&elapsed<6000)
+    }else if(kind==='pedal'){
+      if(run%2===0&&!trace.interior){tap('KeyY');trace.interior=true}
+      key('KeyW',elapsed>250&&elapsed<1830)
+      key('ShiftLeft',elapsed>720&&elapsed<1350)
+      key('KeyS',elapsed>2330&&elapsed<6450||elapsed>6860&&elapsed<7890)
+      key('Space',elapsed>7890&&elapsed<9550)
     }else if(kind==='row'){
       view.pitch=-.07
       key('KeyW',elapsed<12400)
@@ -342,6 +358,18 @@ function client(cases,isBaseline){
     const candidate=view.predictedCraft??view.predictedCar
     const pred=live&&candidate?.id===live.id?candidate:null
     const draw=live&&view.benchPose?.id===live.id?view.benchPose:null
+    if(cases[kind].photos){
+      const elapsed=t-start
+      ;(trace.stops??=[]).push([elapsed,frameAt,me.ack,room.tick,...xyz(body),...xyz(draw??view.pos),...xyz(view.benchEye),
+        draw?.speed??me.speed,draw?.braking,draw?.dive,draw?.sway,me.walkTime,me.action,view.yaw,view.pitch])
+      if(url.searchParams.get('photos')==='1'){
+        const i=photographed.size,shot=cases[kind].photos[i]
+        if(shot&&elapsed>=shot[1]){
+          photographed.add(i)
+          pictures.push(fetch('/scene/'+id+'/'+i,{method:'POST',body:canvas.toDataURL('image/jpeg',.94)}).then(r=>r.ok))
+        }
+      }
+    }
     if(pressedForward!=null&&draw&&draw.z> -766.999&&trace.firstMovementMs==null){
       trace.firstMovementMs=ms(stop-pressedForward)
       trace.firstMovementZ=draw.z
@@ -378,7 +406,7 @@ function client(cases,isBaseline){
     output.textContent='正在寫入本機量測記錄…'
     document.body.append(output)
     try{
-      if(cases[kind].survey)events.images=(await Promise.all(pictures)).filter(Boolean).length
+      if(cases[kind].survey||pictures.length)events.images=(await Promise.all(pictures)).filter(Boolean).length
       const response=await fetch('/bench',{method:'POST',body:JSON.stringify(summary)})
       output.textContent=await response.text()
       // Optional local sequence. Each pass loads a fresh page and room.
@@ -402,6 +430,7 @@ function client(cases,isBaseline){
     },
     sent(packet){
       if(packet.type==='input'&&packet.seq){
+        if(cases[kind].photos)(trace.driverInputs??=[]).push([performance.now(),packet.seq,packet.x,packet.z,packet.walkAt])
         sentAt.set(packet.seq,performance.now())
         if(sentAt.size>100)sentAt.delete(sentAt.keys().next().value)
       }
@@ -585,11 +614,13 @@ function cityDrive(){
 }
 
 function stage(kind,world,p,map){
+  if(kind==='lift'){Object.assign(p,{x:192,z:-220,y:0,yaw:0});return true}
   if(kind==='row'){Object.assign(p,{x:-764,z:-364,y:0,yaw:0});return true}
   if(kind==='rush'||kind==='lane'){Object.assign(p,{x:-516,z:-457,y:0,yaw:0});return true}
   if(kind==='cabin'){Object.assign(p,{x:315,z:-693.5,y:4,yaw:-Math.PI/2});return true}
   if(kind==='quay'){Object.assign(p,{x:-106.6,z:100,y:0,yaw:-Math.PI/2});return true}
   const paths={
+    pedal:['sedan',620,-940,Math.PI/2],
     trip:['apex',16,-1,Math.PI/2],
     strip:['heli',252,-756,Math.PI/2],
     turn:['apex',485,-833,Math.PI/2],
@@ -602,7 +633,7 @@ function stage(kind,world,p,map){
   }
   if(!Object.hasOwn(paths,kind))return true
   const [model,x,z,yaw]=paths[kind]
-  const group=model==='apex'?world.vehicles:world.craft
+  const group=model==='apex'||model==='sedan'?world.vehicles:world.craft
   const v=group.find(v=>v.kind===model&&v.hp&&!v.seats.some(Boolean))
   if(!v)return false
   Object.assign(v,{x,y:model==='boat'?map.water[0].y:map.ground(x,z,100),z,yaw,speed:0,lateral:0})
@@ -708,7 +739,7 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row|lift|pedal)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
       if(cases[kind].survey){r.world.time=kind==='rain'?46:kind==='ox'?7.5:kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}
@@ -902,7 +933,8 @@ async function serve(dir,baseline){
     if(req.headers.host!==host){res.writeHead(403);return res.end()}
     const shot=/^\/scene\/([a-f0-9]{6})\/(\d{1,2})$/.exec(route)
     const gallery=shot&&cases[runs.get(shot[1])?.kind]
-    if(shot&&req.method==='POST'&&req.headers.origin==='http://'+host&&gallery?.survey?.[+shot[2]]){
+    const scenes=gallery?.survey??gallery?.photos
+    if(shot&&req.method==='POST'&&req.headers.origin==='http://'+host&&scenes?.[+shot[2]]){
       let body=''
       req.on('data',chunk=>{body+=chunk;if(body.length>2500000)req.destroy()})
       return req.on('end',()=>{
@@ -911,7 +943,7 @@ async function serve(dir,baseline){
           if(bytes.readUInt16BE(0)!==0xffd8)throw Error('JPEG required')
           const folder=join(outputDir,label+'-'+runs.get(shot[1]).kind+'-'+shot[1])
           mkdirSync(folder,{recursive:true})
-          writeFileSync(join(folder,gallery.survey[+shot[2]][0]+'.jpg'),bytes,{flag:'wx'})
+          writeFileSync(join(folder,scenes[+shot[2]][0]+'.jpg'),bytes,{flag:'wx'})
           res.writeHead(201).end()
         }catch{res.writeHead(400).end()}
       })
