@@ -387,7 +387,7 @@ export function seatPose(v,seat){
   return {x:v.x+c*x+s*z,y:v.y+y,z:v.z+c*z-s*x,yaw:v.yaw+(deck?.[3]||0)+(v.kind==='excavator'?v.turret||0:0)}
 }
 
-export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false){
+export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false,approach=false){
   const y=a.y??0
   function open(x,z){
     if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r) return false
@@ -401,10 +401,23 @@ export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false){
     }
     return true
   }
+  // On an approach a long step and several short steps must finish at
+  // the same edge. Never push a stationary body forward into a blocker.
+  function edge(axis,d){
+    let lo=0,hi=1
+    for(let j=0;j<10;j++){
+      const f=(lo+hi)/2
+      if(open(a.x+(axis==='x'?d*f:0),a.z+(axis==='z'?d*f:0)))lo=f
+      else hi=f
+    }
+    a[axis]+=d*lo
+  }
   const ox=open(a.x+dx,a.z)
   if(ox) a.x+=dx
+  else if(approach&&dx)edge('x',dx)
   const oz=open(a.x,a.z+dz)
   if(oz) a.z+=dz
+  else if(approach&&dz)edge('z',dz)
   return ox&&oz
 }
 
@@ -427,10 +440,10 @@ function boxPush(v,a,r,{w,d}){
 
 export const playerHeight=a=>a.crouch?1.52:1.83
 
-export function walkBody(a, dx, dz, actors, vehicles, craft, changes, allowWater=false) {
+export function walkBody(a, dx, dz, actors, vehicles, craft, changes, allowWater=false,approach=false) {
   const x = a.x, z = a.z, r = bodyRadius(a)
   const height = a.role ? 1.55 : playerHeight(a)
-  const ok = moveBody(a, dx, dz, r, height, changes, allowWater)
+  const ok = moveBody(a, dx, dz, r, height, changes, allowWater,approach)
   const reach = r + Math.max(.34, FROG_RADIUS)
   for (const b of actors) {
     // A previous contact can push us into another body in this same pass.

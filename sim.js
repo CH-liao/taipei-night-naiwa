@@ -4,6 +4,7 @@ import {roadHeight,roadSurface} from './public/powertrain.js'
 import {handover,operate,serviceTick,endTrials,trailerBlocked} from './fleet-operations.js'
 import {cityLife} from './world-life.js'
 import {journey,behindCounter} from './street-life.js'
+import {markStride,strideSlice} from './walk-timing.js'
 import {boothAt,marketOpen,onDuty} from './public/market-sites.js'
 import {airportOperations} from './airport-operations.js'
 import {regionSpawns} from './public/world-regions.js'
@@ -354,6 +355,7 @@ export class World {
       exitConfirm: 0, threat: 0, lockedBy: null, lockProgress: 0 })
     p._.swing = null
     Object.assign(p._, { offlineSince: this.time, input: {}, press: null, jump: false, dodge: 0, counter: 0 })
+    p._.walkPhase=p.walkTime=null
     delete p._.lastPunch
     return p
   }
@@ -420,6 +422,7 @@ export class World {
       p._.empty = null
       p._.press = isThrowable(p.weapon) ? { ...i, yaw: p.yaw, pitch: p.pitch } : i
     }
+    markStride(p,i,raw.walkAt)
     p._.input = i
     p._.last = this.time
   }
@@ -1360,6 +1363,7 @@ export class World {
       this.drop(a)
       a.dispatch = a.wanted = a.reload = 0
       a._.rounds.length = 0
+      a._.walkPhase=a.walkTime=null
       a._.input = {}
       a._.press = null
       a._.swing = a._.bailVel = null
@@ -1880,7 +1884,7 @@ export class World {
   playerStep(p, dt) {
     const m = p._
     if (p.combo && this.time - m.lastPunch >= .85) p.combo = 0
-    if (this.time - m.last > .6) m.input = {}
+    if (this.time - m.last > .6) {m.input = {}; m.walkPhase=null}
     for (const key of ['dodge', 'counter', 'stun', 'lock', 'heat', 'recent', 'crimeDelay']) m[key] = down(m[key] || 0, dt)
     if (!m.heat && p.wanted) {
       p.wanted--
@@ -1890,6 +1894,7 @@ export class World {
     p.exitConfirm = down(p.exitConfirm, dt)
     p.jam = down(p.jam, dt)
     p.jamCooldown = down(p.jamCooldown, dt)
+    const tail=strideSlice(p,dt)
     if (p.bail) return this.bailStep(p, dt)
     if (p.vehicle) {
       m.press = m.jump = null
@@ -1911,7 +1916,7 @@ export class World {
     const i = m.input
     const recovery = min(100 - p.stamina, dt * 15)
     const descent=p.airborne?-p.vy:0
-    const run = movePlayer(p, i, dt, this.actors, this.mobile ?? this.vehicles.concat(this.craft), m, this.poles)
+    const run = movePlayer(p, i, dt, this.actors, this.mobile ?? this.vehicles.concat(this.craft), m, this.poles,tail)
     if(!p.airborne&&p.y<=water[0].y&&submerged(p.x,p.z,p.y)){
       cancelThrow(p)
       return enterWater(this,p,.78+descent*.1+p.speed*.04)
@@ -1920,7 +1925,7 @@ export class World {
       this.fallImpact(p,descent)
       if(!p.hp||p.bail)return
     }
-    if (run) p.stamina = max(0, p.stamina - dt * 13)
+    if (run) p.stamina = max(0, p.stamina - (tail?.run??dt) * 13)
     else if (!m.dodge && !m.cooldown && !p.aim) p.stamina += recovery
     if (p.airborne) m.dodge = 0
     m.jump = false

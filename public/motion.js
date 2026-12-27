@@ -9,8 +9,16 @@ export function prediction(pos){
   const sent=[],motor=driverPrediction()
   let sequence=0,dx=0,dz=0,last=0,vertical,blocked,clock
   let held=false,press=0,pending=0,special=false,replayed
+  let renderInput,timed=false,riding=false
+  const edges=[]
   function send(input,now){
     input.seq=++sequence
+    if(input.type==='input'&&!special&&!riding){
+      input.walkAt=Math.round(now*1000)/1000
+      timed=true
+      edges.push({input,now})
+      if(edges.length>64)edges.shift()
+    }
     motor.send(input,now)
     if(input.jump&&!held)press=sequence
     held=!!input.jump
@@ -32,11 +40,14 @@ export function prediction(pos){
   }
   function resetTo(target){
     Object.assign(pos,target)
+    edges.length=0;renderInput=null;timed=false
     dx=dz=press=pending=0;sent.length=0
     clock=vertical=blocked=replayed=null
   }
   function acknowledgedAt(p,tick){
     const first=sent[0],c=first.input
+    if(Number.isFinite(p.walkTime)&&Number.isFinite(c.walkAt)&&Math.abs(p.walkTime-c.walkAt)<300)
+      return p.walkTime
     // An acknowledgement says which input ran, not how many ticks it ran.
     // In uniform motion the displacement itself tells us that tick count.
     // This avoids treating a late or coalesced input as a change of speed.
@@ -78,6 +89,7 @@ export function prediction(pos){
     return at
   }
   function receive(p,state,now,reset,tick){
+    riding=!!p.vehicle
     last=now
     replayed=null
     changes=Array.isArray(state.poles)?new Map(state.poles.map(a=>[a.id,a])):state.poles
@@ -92,20 +104,27 @@ export function prediction(pos){
     special=!!(p.swimming||p.parachute)
     if(reset||!p.hp||p.vehicle||p.bail||prior!==special)return resetTo(target)
     if(special)return
-    while(sent.length>1&&sent[1].input.seq<=p.ack)sent.shift()
+    const aligned=timed&&Number.isFinite(p.walkTime)&&Math.abs(now-p.walkTime)<500
+    while(sent.length>1&&sent[1].input.seq<=p.ack&&(!aligned||sent[1].now<=p.walkTime))sent.shift()
     if(p.ack>=pending||p.airborne)pending=0
-    if(sent.length&&sent[0].input.seq>=p.ack&&p.action!=='dodge'&&p.action!=='hurt'){
-      const haveAck=sent[0].input.seq===p.ack
+    if(sent.length&&(aligned||sent[0].input.seq>=p.ack)&&p.action!=='dodge'&&p.action!=='hurt'){
+      const haveAck=aligned||sent[0].input.seq===p.ack
       // Before the first acknowledged press the snapshot can still show a
       // stationary character. Replay from the press, not from the stale stop.
-      if(haveAck&&!p.speed&&!p.airborne)blocked=sent[0].input
+      if(haveAck&&!aligned&&!p.speed&&!p.airborne)blocked=sent[0].input
       // Up to 500 ms of acknowledged history accommodates a 300 ms RTT
       // plus jitter. The separate 300 ms no-packet stop below still applies.
       const begin=Math.max(haveAck?acknowledgedAt(p,tick):sent[0].now,now-500)
       replayed=sent[0].input
+      if(timed&&p.speed&&begin>now){
+        // A LAN acknowledgement can be part of a step ahead of this frame.
+        const d=Math.hypot(replayed.x,replayed.z)
+        const ahead=p.speed*Math.min(stepSeconds,(begin-now)/1000)
+        if(d>0)walkBody(target,-ahead*replayed.x/d,-ahead*replayed.z/d,actors,bodies,null,changes)
+      }
       for(let i=0;i<sent.length;i++){
         const from=i?Math.max(sent[i].now,begin):begin
-        const to=sent[i+1]?.now??now
+        const to=Math.min(now,sent[i+1]?.now??now)
         if(to>from)replayed=sent[i].input
         advance(target,command(sent[i].input),(to-from)/1000,p,sent[i].input.seq===pending)
       }
@@ -122,6 +141,18 @@ export function prediction(pos){
     return blocked&&blocked.x===c.x&&blocked.z===c.z&&!!blocked.sprint===!!c.sprint&&
       !!blocked.crouch===!!c.crouch&&!c.jump&&!pos.airborne?{...c,x:0,z:0}:c
   }
+  function segments(at,c,p,from,to,jump){
+    let prior=renderInput??{},t=from
+    for(const edge of edges){
+      if(edge.now>to)break
+      if(t<edge.now){
+        advance(at,command(prior),(edge.now-t)/1000,p,jump)
+        jump=false;t=edge.now
+      }
+      prior=edge.input
+    }
+    if(t<to)advance(at,command(edges.length?prior:c),(to-t)/1000,p,jump)
+  }
   function frame(dt,c,p,state,now){
     if(p.vehicle)return motor.frame(dt,c,p,now)
     if(!p.hp||p.bail||!pos.id)return
@@ -136,15 +167,16 @@ export function prediction(pos){
     const jump=active&&(press||c.jump&&!held)&&!p.airborne&&!pos.airborne&&p.stamina>=jumpCost
     if(jump)pending=press
     held=!!c.jump;press=0
-    if(replayed&&active&&(replayed.x||replayed.z)){
+    if(replayed&&active&&(timed||replayed.x||replayed.z)){
       // Packets usually arrive partway through a frame. Do not count the
       // movement up to receipt as a correction and then walk the full dt.
       // Use the packet's last replayed input, so a fresh direction change
       // still takes effect immediately. Never apply this probe to the player.
-      const overlap=Math.min(dt,Math.max(0,dt-(now-last)/1000))
+      const overlap=Math.min(dt+(timed?.025:0),Math.max(0,dt-(now-last)/1000))
       if(overlap>0){
         const probe={...pos}
-        advance(probe,command(replayed),overlap,p)
+        if(timed)segments(probe,replayed,p,now-dt*1000,now+(overlap-dt)*1000,false)
+        else advance(probe,command(replayed),overlap,p)
         dx-=probe.x-pos.x;dz-=probe.z-pos.z
       }
     }
@@ -163,7 +195,12 @@ export function prediction(pos){
       for(let i=0;i<steps;i++)walkBody(pos,dx*k/steps,dz*k/steps,actors,bodies,null,changes)
       dx*=1-k;dz*=1-k
     }
-    advance(pos,active?command(c):{crouch:p.crouch},dt,p,jump)
+    if(active&&timed&&edges.length)segments(pos,c,p,now-dt*1000,now,jump)
+    else advance(pos,active?command(c):{crouch:p.crouch},dt,p,jump)
+    if(timed){
+      while(edges.length&&edges[0].now<=now)renderInput=edges.shift().input
+      if(!edges.length)renderInput=c
+    }
     if(vertical&&!jump){
       const goal=vertical
       if(goal.airborne)advance(goal,{crouch:goal.crouch},Math.min(.1,(now-last)/1000),p)

@@ -67,12 +67,11 @@ function fly(a, dt) {
 }
 
 // Ground contact and flight are independent of the upper-body action.
-export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, stun } = {}, changes) {
+export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, stun } = {}, changes,tail) {
   const from = a.y
   if (!a.airborne) a.crouch = !!input.crouch
   a.aim = !!input.aim && !a.reload && !stun
   a.exhausted = needsRest(a)
-  const sprint = input.sprint && !a.crouch && !a.aim && !a.exhausted && !dodge
   if (jump && !a.airborne && !dodge && !stun && a.stamina >= jumpCost) {
     a.stamina -= jumpCost
     a.airborne = true
@@ -80,15 +79,24 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
   }
   if (a.airborne) fly(a, dt)
 
+  const approaching=a.speed>.01
   a.speed = 0
-  if (!stun && (dodge || input.x || input.z)) {
-    const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(input)
+  let ran=false
+  for(let i=0;i<(tail?.segments.length??1);i++){
+    const seg=tail?.segments[i],travel=seg?.input??input,seconds=seg?.seconds??dt
+    if(stun||(!dodge&&!travel.x&&!travel.z))continue
+    const sprint=travel.sprint&&!a.crouch&&!a.aim&&!a.exhausted&&!dodge
+    const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(travel)
     const scale=a.weapon===19?(input.fire?.4:.7):1
     const speed = dodge ? 10 : scale*(a.crouch ? 2.2 : a.aim ? (categoryOf(a.weapon)===2?3.25:2.7) : sprint ? 7.5 : 4.5)
     const ox = a.x, oz = a.z
-    walkBody(a, x * speed * dt, z * speed * dt, actors, vehicles, null, changes, true)
+    walkBody(a, x * speed * seconds, z * speed * seconds, actors, vehicles, null, changes, true,approaching)
     const moved = hypot(a.x - ox, a.z - oz)
-    if (moved > dt * .01) a.speed = moved >= speed * dt - 1e-9 ? speed : moved / dt
+    if(sprint&&moved>seconds*.01){
+      ran=true
+      if(tail)tail.run+=seconds
+    }
+    if (!tail?.stopped&&moved>seconds*.01) a.speed = moved >= speed * seconds - 1e-9 ? speed : moved / seconds
   }
   const floor = submerged(a.x,a.z,max(from,a.y))&&a.x>=westLip(a.z) ?
     water[0].y : supportHeight(a, max(from, a.y), changes)
@@ -97,5 +105,5 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
     a.vy = -.1
   }
   if (!a.airborne || a.y <= floor) land(a, floor)
-  return sprint && a.speed > 0
+  return ran
 }
