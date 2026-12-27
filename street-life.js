@@ -1,6 +1,8 @@
 import {decor} from './public/world-regions.js'
 import {ground} from './public/map.js'
 import {traceWall} from './public/rules.js'
+import {isSniper,weapons} from './public/arsenal.js'
+import {addRounds,roundStep} from './neighbourhood-life.js'
 
 const {hypot,atan2,sin,cos,abs,min,max,PI}=Math
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
@@ -85,33 +87,48 @@ circuit('airport','traveller',2,328.7,-689,330.6,-696,'hail','depart')
 for(const [tag,x,z] of [['industry',710,249],['port',-246,752]]){
   trip(tag,'relay',2,[[x,z,'load'],[x+6.6,z,'send'],[x+7.9,z,'receive'],[x+14,z,'unload']])
 }
+// Append rather than interleave: existing nLife-<route>-<actor> identities survive.
+addRounds(itineraries)
 const jobs={commute:'commuter',cargo:'port',relay:'port',run:'hiker',friends:'commuter',
   traveller:'commuter',riverside:'hiker',errand:'courier'}
-const bucket=(x,z)=>Math.floor(x/112)+Math.floor(z/112)*128
+const span=140
+const bucket=(x,z)=>Math.floor(x/span)+Math.floor(z/span)*128
 const squared=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2
 export function streetLife(world,npc){
   const cells=new Map()
   itineraries.forEach((route,i)=>{
-    const k=bucket(route.x,route.z)
+    const xs=route.path.map(p=>p.x),zs=route.path.map(p=>p.z)
+    const x=(min(...xs)+max(...xs))/2,z=(min(...zs)+max(...zs))/2
+    const radius=max(...route.path.map(p=>hypot(x-p.x,z-p.z)))
+    const k=bucket(x,z)
     if(!cells.has(k))cells.set(k,[])
-    cells.get(k).push({route,i,people:[],queue:[]})
+    cells.get(k).push({route,i,x,z,radius,people:[],queue:[]})
   })
-  function populate(site){
+  function populate(site,players){
     const {route,i,people}=site,{path,work,count}=route
     for(let j=0;j<count;j++){
       if(people[j])continue
       const vendor=work==='stall'&&!j
-      const start=work==='relay'?j*3:['stall','friends','neighbours','traveller'].includes(work)?j:
-        (j+((i%2)*2))%path.length
-      const next=(start+1)%path.length
-      const pos={...path[start],y:ground(path[start].x,path[start].z),next,
-        yaw:facing(path[start],path[work==='stall'&&!vendor?0:next])}
-      if(!world.free({},pos,null,.56))continue
+      let start=route.uniform?(work==='porch'?j:j*3):work==='relay'?j*3:
+        ['stall','friends','neighbours','traveller'].includes(work)?j:(j+((i%2)*2))%path.length
+      let pos
+      // If the visitor arrives right on a stop, use the opposite end of
+      // the route. Never materialise on the spot they just stepped off.
+      for(let k=0;k<(route.uniform?2:1);k++){
+        const at=path[start],next=(start+1)%path.length
+        const spot={...at,y:ground(at.x,at.z),next,yaw:facing(at,path[work==='stall'&&!vendor?0:next])}
+        if((!route.uniform||!players.some(p=>squared(p,spot)<2.4**2))&&world.free({},spot,null,.56)){
+          pos=spot
+          break
+        }
+        start=(start+2)%path.length
+      }
+      if(!pos)continue
       const n=npc(vendor?'vendor':'ped',pos,path)
       n.id='nLife-'+i+'-'+j
-      n.job=vendor?'vendor':jobs[work]??'visitor'
-      const uniform=vendor||n.job==='port'?0:n.job==='hiker'?24:work==='errand'?48:
-        work==='browse'||work==='stall'?36:12
+      n.job=vendor?'vendor':route.uniform??jobs[work]??'visitor'
+      const uniform=vendor||n.job==='port'?0:n.job==='hiker'?24:n.job==='courier'?48:
+        work==='browse'||work==='stall'||work==='kitchen'?36:12
       n.variant=uniform+(i*5+j*7)%12
       n._.district=route.tag
       const stagger=.14*((i*7+j*3)%9)
@@ -124,14 +141,22 @@ export function streetLife(world,npc){
   }
   const active=new Set()
   return players=>{
+    let keep=232
     for(const p of players){
       const center=bucket(p.x,p.z)
-      for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+      // Wake the whole loop before the nearest end reaches view. Previously
+      // the far station exit could materialise at 59 m. Leave a packet and
+      // one activation interval of headroom for sprinting / driving.
+      const range=p.vehicle?max(138,112+abs(p.speed||0)*.46):isSniper(p.weapon)?236:
+        max(112,(weapons[p.weapon]?.range||0)+20)
+      const cellsOut=Math.ceil((range+24)/span)
+      keep=max(keep,range+10)
+      for(let dx=-cellsOut;dx<=cellsOut;dx++)for(let dz=-cellsOut;dz<=cellsOut;dz++){
         const sites=cells.get(center+dx+dz*128)
         if(!sites)continue
         for(const site of sites){
-          if(squared(p,site.route)>=104**2)continue
-          if(site.people.length<site.route.count||site.people.includes(undefined))populate(site)
+          if(squared(p,site)>=(range+site.radius)**2)continue
+          if(site.people.length<site.route.count||site.people.includes(undefined))populate(site,players)
           active.add(site)
         }
       }
@@ -141,7 +166,16 @@ export function streetLife(world,npc){
       for(const n of site.people){
         if(!n)continue
         const m=n._
-        m.asleep=!!n.hp&&!m.fear&&!n.hit&&!m.alert&&!players.some(p=>squared(n,p)<232**2)
+        const sleep=!!n.hp&&!m.fear&&!n.hit&&!m.alert&&!players.some(p=>squared(n,p)<keep*keep)
+        if(sleep&&!m.asleep)m.slept=world.time
+        if(!sleep&&m.asleep){
+          // Continue the interrupted task. A clock jump on waking must not
+          // finish a sale, empty a queue or advance everybody simultaneously.
+          const pause=world.time-m.slept,trip=m.trip
+          for(const key of ['release','serving','pause'])if(trip[key])trip[key]+=pause
+          if(n.carry)m.carryUntil+=pause
+        }
+        m.asleep=sleep
         if(!m.asleep)awake=true
       }
       if(!awake)active.delete(site)
@@ -277,6 +311,7 @@ export function journey(w,n,dt,action){
   }
   if(work==='stall')return market(w,n,m,dt,action)
   if(work==='relay')return relay(w,n,m,dt,action)
+  if(site.route.uniform)return roundStep(w,n,m,dt,action,approach,turn,facing)
   const load=work==='cargo',run=work==='run'
   const social=work==='friends'||work==='neighbours'
   const traveller=work==='traveller'

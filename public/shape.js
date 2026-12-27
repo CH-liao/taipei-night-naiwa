@@ -53,6 +53,8 @@ export function frogPose(s) {
   const handFree = !seated && !['dead','stand','exit','enter','flee','hurt','scared','surprise','cover','stumble','brake'].includes(a)
   const parcel = handFree && s.carry==='bag', drink = handFree && s.carry==='drink'
   const umbrella = handFree && !!s.umbrella
+  const sip=drink&&a==='sip'?ease(age/.54)*(1-ease((age-1.37)/.44)):0
+  const survey=a==='survey'?ease(age/.46)*(1-ease((age-1.54)/.49)):0
   const rate = (fast ? 3.15 : jog ? 2.35 : 1.65) * (1 + character * .018)
   const phase = (t * rate) % 1
   const stride = walking ? sin(phase * 2 * PI) : 0
@@ -97,7 +99,7 @@ export function frogPose(s) {
     laugh: +laugh, scared: max(+scared,brace*.68), surprise: max(+surprise,brace), angry: +(angry || arms || warn || punch), hit, fall,
     smile: +(a === 'tilt' || a === 'cheer' || a === 'belly'), point: +point,
     trade: trade ? ease((age-.43)/.21) * (1 - ease((age-1.34)/.16)) : 0, arms: +arms,
-    jump: lift, yawn, drink:+drink, bag:+parcel, umbrella:+umbrella, sides: []
+    jump: lift, yawn, drink:+drink, sip, bag:+parcel, umbrella:+umbrella, sides: []
   }
   pose.lean += brake*(passenger?.113:.074)+.071*abs(wobble)+stock*.24+breathe*.19
   pose.nod += brake*.086-.26*yawn+.24*stock+.14*breathe+(concern?.33:0)+(chat?.105*sin(age*8):0)
@@ -106,6 +108,15 @@ export function frogPose(s) {
   if (s.intent==='hail') pose.turn = -.57
   if (s.intent==='watch'||concern) pose.scared = max(pose.scared,.34)
   if (chat) pose.smile = .8
+  if(sip){
+    pose.turn*=1-sip
+    pose.nod+=.046*sip
+    pose.smile=.5*sip
+  }
+  if(survey){
+    pose.turn+=.22*survey*sin(age*3.1)
+    pose.nod-=.087*survey
+  }
   if (stock) pose.trade = stock
   // The clerk scans the order, looks up to the customer and gives a
   // small nod at hand-off. Same joint motion for render and ray tests.
@@ -310,10 +321,15 @@ export function frogPose(s) {
       pitch = .05
       grip = 1
     } else if (d > 0 && (parcel || drink)) {
-      palm = drink ? [.286,.86+.018*sin(t*5),.415] : [.501,.669+.036*sin(t*6),.157]
-      elbow = [.425,.778,.212]
-      pitch = drink ? .04 : .63
+      palm = drink ? [.286-.299*sip,.86+.188*sip+.018*sin(t*5)*(1-sip),.415-.03*sip] : [.501,.669+.036*sin(t*6),.157]
+      elbow = [.425-.122*sip,.778+.093*sip,.212+.06*sip]
+      pitch = drink ? .04-.61*sip : .63
       grip = .91
+    } else if (a==='survey'&&d<0) {
+      palm = [.437-.322*survey,.724+.683*survey,.163+.144*survey]
+      elbow = [.435,.82+.368*survey,.115+.043*survey]
+      pitch = -1.49*survey
+      yaw = -.76*survey
     } else if (a==='stock' && d>0) {
       palm = [.451-.24*stock,.642+.32*stock,.236+.32*stock]
       elbow = [.45,.78,.237+.12*stock]

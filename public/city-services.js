@@ -40,7 +40,21 @@ export function displays(seconds,cars,craft){
 // Fixed-size glyph cells keep the clock and dynamic notices in one call.
 // A change in one digit touches only that UV range, with no canvas upload,
 // mipmap generation or hidden synchronous GPU readback during play.
-const alphabet=[...new Set('0123456789:PA?  　←↓市區線再分進站中首班轉運夜間停駛客艙參觀空橋域架剩餘位河岸小心濕滑步道開放環西雨天減速車流密集保持距離夜食街晨間備料日間市集機坪接駁注意落石慢行早班裝卸日分揀晚出貨多雲陣雨細薄霧')]
+export function facilities(seconds){
+  const {label,hour,weather,rain}=cityTime(seconds)
+  const open=hour>=10&&hour<22,wet=rain>.1
+  return [
+    '信義 '+label+' '+(open?'商場營業中':'商場休息'),
+    '西門 '+label+' '+(hour<9?'早場 09:00':hour<21?'日間放映':'午夜場'),
+    '港區 '+label+' '+(wet?'防滑裝卸':hour<8?'早班進港':hour<16?'集貨中':'晚班出港'),
+    '北投 '+weather+' '+(wet?'坡道濕滑':'溫泉街'),
+    '松庭 '+label+' '+(hour<6?'夜間靜音':hour<17?'社區配送':'晚間取件'),
+    '轉乘 '+label+' '+(wet?'雨天慢行':'自行車道'),
+    '河濱 '+label+' '+(wet?'注意濕滑':'觀景步道')
+  ]
+}
+const cellsPerBoard=[18,13,13,16,13,13,13,11,16,14,15,14,15,18,15,13,15,15,15]
+const alphabet=[...new Set('0123456789:PA?  　←↓市區線再分進站中首班轉運夜間停駛客艙參觀空橋域架剩餘位河岸小心濕滑步道開放環西雨天減速車流密集保持距離夜食街晨間備料日間市集機坪接駁注意落石慢行早班裝卸日分揀晚出貨多雲陣雨細薄霧信義商場營業休息門映午港防北投坡溫泉松庭靜音社配送取件乘自濱景')]
 const glyphIndex=new Map(alphabet.map((c,i)=>[c,i]))
 const columns=16,maxChars=18
 const corners=[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]
@@ -60,7 +74,7 @@ export function cityDisplays(){
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   const material=new T.MeshBasicMaterial({map,vertexColors:true})
-  const g=new T.BufferGeometry(),batches=new Map(),length=256*maxChars*6
+  const g=new T.BufferGeometry(),batches=new Map(),length=512*maxChars*6
   const xyz=new T.BufferAttribute(new Float32Array(length*3),3),tex=new T.BufferAttribute(new Float32Array(length*2),2)
   const rgb=new T.BufferAttribute(new Float32Array(length*3),3)
   const inks=[0x78eee1,0xffd88a,0xc6e6ff,0x93e3bb].map(v=>new T.Color(v))
@@ -69,7 +83,7 @@ export function cityDisplays(){
   const mesh=new T.Mesh(g,material)
   mesh.name='local-information';mesh.frustumCulled=false
   let changed=false,labels=[],step=-1
-  const visible=Array.from({length:12},()=>[])
+  const visible=cellsPerBoard.map(()=>[])
   function add(group,faces){batches.set(group,faces);changed=true}
   function remove(group){if(batches.delete(group))changed=true}
   function write(face,text,all){
@@ -112,7 +126,7 @@ export function cityDisplays(){
     const seconds=Math.max(0,tick/30||0),period=Math.floor(seconds*2)
     if(step===period)return
     step=period
-    const next=displays(seconds,cars,craft)
+    const next=displays(seconds,cars,craft).concat(facilities(seconds))
     let dirty=false
     for(let i=0;i<next.length;i++)if(labels[i]!==next[i]){
       for(const face of visible[i])if(write(face,next[i],false))dirty=true
@@ -126,7 +140,7 @@ export function cityDisplays(){
 export function sectorDisplays(group,shared,box,light){
   const faces=[]
   function board(x,y,z,w,index,side=1,bow=0){
-    const h=w/8,cells=[18,13,13,16,13,13,13,11,16,14,15,14][index]
+    const h=w/8,cells=cellsPerBoard[index]
     const points=[],arc=t=>z+side*bow*(1-4*t*t)
     if(!bow)box(x,y,z,w+.14,h+.12,.162,0x283035)
     for(let k=0;k<cells;k++){
@@ -207,7 +221,7 @@ export function foodSteam(scene){
 export const menus=['酥炸杏鮑菇','紅麵線','炙燒魚串','鮮奶茶','鹽酥雞','蚵仔麵線','甜不辣','青梅冰飲']
 export const orders=['小份 55　大份 85','外帶取餐 →','現點現烤 65','半糖　少冰　45','線上點餐　取餐口','加辣　加蒜　60','綜合串 70','無糖　微冰　50']
 
-export function marketRoof(kit,x,z,cloth,pale,{box,detail,light,brace}){
+export function marketRoof(kit,x,z,cloth,pale,{box,detail,light,brace,round,sign}){
   const {front,depth,height,roof,seed}=kit,frame=0x36414b
   box(x,height,z,5.09,.21,depth,cloth)
   if(roof===0){
@@ -223,6 +237,36 @@ export function marketRoof(kit,x,z,cloth,pale,{box,detail,light,brace}){
   }else{
     for(let i=-3;i<=3;i++)box(x,height+.165,z+i*depth/7,5.12,.13,depth/7,i%2?cloth:pale)
     for(const s of [-1,1])box(x+s*2.21,height+.34,z,.058,.126,depth,frame)
+  }
+  // Side-on signs, folding awnings and sprung counter carts interrupt
+  // the long lines of vendors. The wings open above the customer path.
+  const run=(seed*29+Math.floor(seed/7))%11
+  if(run<4){
+    const pos=x+front*2.98,shade=height-.025
+    for(let i=-3;i<=3;i++){
+      const v=z+i*.64,c=i%2?cloth:pale
+      brace(pos,shade,v,1.63,.102,.635,c,-front*.22)
+      detail(pos+front*.771,shade-.23,v,.06,.153,.634,c)
+    }
+    for(const s of [-1,1])brace(pos-.16*front,shade-.383,z+s*2.149,1.76,.06,.067,frame,.314*front)
+  }else if(run<8&&sign){
+    const a=x+front*2.428,b=z+(seed%2?1:-1)*1.566
+    const y=height+.891
+    box(a,y,b,1.66,1.372,.239,frame)
+    sign(a,y,b+.126,1.56,.53,menus[kit.menu],1)
+    sign(a,y,b-.126,1.56,.53,menus[kit.menu],-1)
+    for(const s of [-1,1]){
+      box(a+s*.655,height+.169,b,.087,.473,.079,frame)
+      light(a,y+s*.574,b,1.486,.047,.261,pale)
+    }
+  }else if(round){
+    const edge=x+front*2.094
+    for(const side of [-1,1]){
+      const v=z+side*1.649
+      round(edge,.341,v,.646,.138,.646,0x343237,true)
+      round(edge+front*.062,.341,v,.386,.102,.386,0xb69976,true)
+    }
+    box(edge,1.117,z,.222,.113,3.81,0xdbc791)
   }
   // Condenser, hood, pan handles, napkin bin and a separate pickup screen.
   const rear=x-front*1.17

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {terrain,basement,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
 import {marinas,riversideTrees} from './map.js'
-import {urbanNature,groveMaterial} from './urban-nature.js'
+import {urbanNature,groveMaterial,registerPlantingSurface} from './urban-nature.js'
+import {structure} from './metropolitan.js'
 import {cityTime} from './urban.js'
 import {cityDisplays,sectorDisplays,vendorKit,menus,orders,marketRoof} from './city-services.js'
 import {districtAtlas,pavingGrain} from './district-atlas.js'
@@ -52,6 +53,21 @@ function makeSector(spec,shared){
   const round=(x,y,z,w,h,d,c,onSide=false)=>drums.push([x,y,z,onSide?h:w,onSide?w:h,d,c,onSide?Math.PI/2:0])
   const bays=districtBays({group,box,light,detail,brace,sign,quad,shared})
   const services=sectorDisplays(group,shared,box,light),{board}=services
+  const movingRows=[]
+  function moving(x,y,z,w,h,d,color,reach,period,phase){
+    movingRows.push([lit.length,reach,Math.PI*2/period,phase])
+    light(x,y,z,w,h,d,color)
+  }
+  const beam=(a,b,c,d,z,r,paint)=>batch.push([(a+c)*.5,(b+d)*.5,z,hypot(c-a,d-b),r,r,paint,Math.atan2(d-b,c-a)])
+  function ribbon(x,z,u,v,r,y,c){
+    tint.setHex(c)
+    const first=xyz.length/3
+    for(const [a,b] of [[x,z-r],[x,z+r],[u,v+r],[u,v-r]]){
+      xyz.push(a,y,b);groundUV.push(a/10,b/10);rgb.push(tint.r,tint.g,tint.b)
+    }
+    index.push(first,first+1,first+2,first,first+2,first+3)
+  }
+  const kit={box,detail,light,quad,beam,round,board,moving,ribbon}
   function sign(x,y,z,w,h,label,side=0){
     if(!side){
       sign(x,y,z,w,h,label,1)
@@ -77,7 +93,7 @@ function makeSector(spec,shared){
   function concourse(x,z){
     stationCanopy(x,z,{box,light,detail,brace,quad,board})
     // Interior wayfinding is visible after walking through either entrance.
-    for(const s of [-1,1])for(const end of [-1,1])box(x+s*4.28,6.97,z+end*20.85,.06,1.65,.06,0x435151)
+    for(const s of [-1,1])for(const end of [-1,1])box(x+s*5.26,6.95,z+end*(end===1?22.02:20.85),.076,1.02,.084,0x435151)
     // Lamps and ticket windows are attached to the hall and its two solid counters.
     for(let i=-5;i<=5;i++){
       box(x+i*4,7.7,z,.19,.59,38,0x655650)
@@ -267,6 +283,22 @@ function makeSector(spec,shared){
           }
         }
         if(y>5.9){
+          // Soffit channels follow the span. Leave the maintenance lane,
+          // navigation channel and the clearance round each pier open.
+          const ceiling=y-h
+          if(!rise)for(const side of [-1,1]){
+            const edge=side*(w*.5-1.35),ink=express?0x6ed5d3:0xe0ad65
+            const strip=(p,level,thickness,height,run,c,fn=box)=>
+              fn(x+(across?0:p),ceiling-level,z+(across?p:0),across?run:thickness,height,across?thickness:run,c)
+            strip(edge,.213,1.42,.424,length,0x313e49)
+            strip(edge,.43,.136,.025,length*.872,ink,light)
+            for(let j=0;j<3;j++)strip(edge+side*(.16+j*.177),.449,.079,.068,length,0x816f5e,detail)
+            for(const offset of [-2.63,2.63]){
+              const run=2.58,dip=.37
+              batch.push([x+(across?offset:edge-side*1.336),ceiling-.245,z+(across?edge-side*1.336:offset),
+                across?.21:run,.127,across?run:.21,0x9aa2aa,across?0:side*dip/run,across?-side*dip/run:0])
+            }
+          }
           box(x,y-h-.122,z,across?.283:w-.94,.242,across?w-.94:.283,0x484d55)
           for(const s of [-1,1]){
             const u=x+(across?0:s*4.2),v=z+(across?s*4.2:0)
@@ -289,11 +321,19 @@ function makeSector(spec,shared){
   for(const b of spec.boxes){
     if(b.airliner)continue
     const {x,z,w,h,d,base,style}=b,y=base+h
+    if(b.series!=null&&structure(b,kit))continue
     if(style==='treeTrunk')continue
     if(style==='concrete'&&base===0&&((x===-448&&h===7.1)||((x===-84||x===-236)&&h===6))){
       box(x,.882,z,w+.047,1.764,d+.047,0x273846)
       for(let k=0;k<3;k++)light(x,.445+k*.396,z,w+.061,.106,d+.061,0xf3b95e)
       box(x,h-.924,z,w+.085,.473,d+.085,0x3e5556)
+      // A pair of forked capitals carries the cantilevered edge girders.
+      for(const side of [-1,1]){
+        const span=x===-448?4.7:3.4,dy=1.07,angle=side*Math.atan2(dy,span)
+        const along=x===-448,len=hypot(span,dy),u=side*(span*.5+.54)
+        batch.push([x+(along?u:0),h-.726,z+(along?0:u),along?len:1.03,.41,along?1.03:len,0x768087,along?angle:0,along?0:-angle])
+        for(let j=0;j<3;j++)detail(x+side*(w/2+.018),2.31,z+(j-1)*.35,.062,1.27,.134,0x515863)
+      }
       for(const side of [-1,1])light(x+side*(w/2+.032),3.145,z,.081,2.217,.104,0x80dfd2)
     }
     if(style==='rail'&&w===12&&x<0){
@@ -355,7 +395,7 @@ function makeSector(spec,shared){
       const cloth=[0x933529,0x243f59,0x9e5426,0x2c635b][type]
       const pale=[0xf0c084,0xeee0c3,0xfed38d,0xe3e4cb][type]
       const edge=x+front*2.02,bar=x+front*1.87
-      marketRoof(kit,x,z,cloth,pale,{box,detail,brace,light})
+      marketRoof(kit,x,z,cloth,pale,{box,detail,brace,light,round,sign})
       foodCart(kit,x,z,cloth,pale,{box,detail,light,brace,round})
       box(edge,.507,z,.053,.941,4.93,cloth)
       box(edge,.094,z,.082,.115,5.02,0x3f3937)
@@ -483,13 +523,27 @@ function makeSector(spec,shared){
         box(x,y+1.31,z,16.4,.31,.4,0x343d46)
         for(const s of [-1,1])box(x+s*8.1,1.93,z,.27,3.9,.32,0x343d46)
       }
-      if(station)sign(x,6.256,z+.21,11.24,1.536,a.label)
+      if(station){
+        // Same leading edge as the bowed departure board. A sign fixed
+        // to the concourse wall is hidden by the ticker on approach.
+        box(x,6.227,z+2.101,11.18,1.511,.148,0x303c42)
+        sign(x,6.227,z+2.193,11.086,1.426,a.label,1)
+      }
       else sign(x,y,z,12,2.42,a.label)
       if(a.label==='環西快速　↑　北投'){
         board(x,15.16,z,8.25,7)
         board(x,15.16,z-.18,8.25,7,-1)
         for(const s of [-1,1])box(x+s*9.7,10.63,z,.22,5.8,.22,0x67756f)
         box(x,14.34,z,19.5,.23,.36,0x67756f)
+        for(const s of [-1,1]){
+          beam(x+s*9.7,12.65,x+s*5.49,16.296,z,.22,0x7b878e)
+          for(let n=0;n<5;n++){
+            const u=x+s*(1.098+n*2.08)
+            box(u,16.368,z,2.047,.2,3.8,0x234057)
+            detail(u,16.483,z,.052,.03,3.79,0xb5bfc2)
+            light(u,16.294,z+1.902,1.946,.063,.049,0x89e3ec)
+          }
+        }
         for(const s of [-1,1])light(x+s*4,14.19,z,2.5,.1,.55,0xfff5db)
       }
     }
@@ -629,6 +683,17 @@ function makeSector(spec,shared){
       transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.updateMatrix()
       mesh.setMatrixAt(i,transform.matrix);mesh.setColorAt(i,tint.setHex(color))
     }
+    if(rows===lit&&movingRows.length){
+      const a=mesh.instanceMatrix
+      a.setUsage(T.DynamicDrawUsage)
+      const tracks=movingRows.map(([i,r,f,p])=>({at:i*16+12,origin:a.array[i*16+12],r,f,p}))
+      group.userData.advance=t=>{
+        for(const {at,origin,r,f,p} of tracks)a.array[at]=origin+r*Math.sin(t*f+p)
+        // Coalesce transfers until the mesh is actually in view.
+        if(!a.updateRanges.length)for(const {at} of tracks)a.addUpdateRange(at,1)
+        a.needsUpdate=true
+      }
+    }
     mesh.computeBoundingSphere();group.add(mesh)
   }
   bays.finish()
@@ -704,6 +769,7 @@ export function sectorLayout(){
   for(const {x,z} of marinas.slice(0,4))cell(x,z).features.push({x,z,kind:'quayRope'})
   for(const a of marinas.slice(4))cell(a.x,a.z).features.push({...a,y:0,kind:'pier',label:a.name})
   for(const s of cells.values())s.span=s.boxes.some(b=>b.w>128||b.d>128)
+  registerPlantingSurface(cells.values())
   return [...cells.values()]
 }
 export function createSectors(parent){
@@ -731,7 +797,7 @@ export function createSectors(parent){
   }
   const queue=[]
   const stats={pending:0,buildMs:0,update,services:shared.services.update,boards:shared.services.mesh}
-  let litAt=-Infinity
+  let litAt=-Infinity,lastMotion=-Infinity
   let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0
   function update(camera,v,tick=0){
     breeze.value=performance.now()*.001
@@ -788,6 +854,10 @@ export function createSectors(parent){
       if(performance.now()-start>1.6)break
     }
     shared.services.flush()
+    if(lastMotion!==tick){
+      lastMotion=tick
+      for(const s of specs)if(s.mesh?.visible)s.mesh.userData.advance?.(tick/30)
+    }
     stats.pending=queue.length;stats.buildMs=performance.now()-start
   }
   return stats

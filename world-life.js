@@ -49,6 +49,7 @@ export function cityLife(world,npc,car,atPath){
   let next=0
   const visitors=streetLife(world,npc)
   const residents=new Map()
+  const origins=new Map()
   function populate(lane,index){
     const {walk,drive,tag,job}=lane,group=[]
     const actor=(role,pos,path,work)=>{
@@ -86,9 +87,20 @@ export function cityLife(world,npc,car,atPath){
     residents.set(index,group)
   }
   return ()=>{
-    if(world.time<next)return
+    if(world.time<next){
+      // A respawn / fast travel can skip the entire prefetch band. Populate
+      // on this physics step instead of leaving the destination empty for .4s.
+      let moved=false
+      for(const p of world.players.values()){
+        const last=origins.get(p)
+        if(!last||(last.x-p.x)**2+(last.z-p.z)**2>70**2){moved=true;break}
+      }
+      if(!moved)return
+    }
     next=world.time+.4
     const players=Array.from(world.players.values())
+    origins.clear()
+    for(const p of players)origins.set(p,{x:p.x,z:p.z})
     const near=(a,r)=>players.some(p=>Math.abs(a.x-p.x)<r&&Math.abs(a.z-p.z)<r&&
       (a.x-p.x)**2+(a.z-p.z)**2<r*r)
     for(let i=0;i<lanes.length;i++){

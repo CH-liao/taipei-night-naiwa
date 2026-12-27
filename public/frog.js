@@ -516,6 +516,7 @@ export function makeFrog(role, variant = 0, job) {
       object.scale.setScalar(max(.0001,p[name]))
       object.quaternion.copy(b.torso.quaternion).invert()
       if (name==='bag') object.rotateX(.116*sin(t*7.4))
+      if (name==='drink') object.rotateX(-.7*p.sip)
     }
   }
   root.userData.update({ action: 'idle', variant }, 0, 0, 99)

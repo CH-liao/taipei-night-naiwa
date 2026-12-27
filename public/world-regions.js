@@ -5,6 +5,7 @@ export const riverAt=(x,z)=>x>=-204&&x<=-107.5&&Math.abs(z)<=1000
 export const onBridge=(x,z)=>x>=-336&&x<=0&&riverZ.some(k=>Math.abs(k-z)<=9)
 export const submerged=(x,z,y=0)=>riverAt(x,z)&&!(onBridge(x,z)&&y>=5)
 import {industrialLot} from './industrial.js'
+import {installStructures} from './metropolitan.js'
 import {boardingFloor,gate,installAirliner} from './airliner.js'
 export const districts=[
   ['station','台北車站',43,-528],['office','信義商圈',624,-144],
@@ -331,3 +332,4 @@ for(const r of regionRoads){
     post.post='district-lamp-'+lampId++
   }
 }
+installStructures(solid,blocks,solids,{terrain,crossesRoad,supplySites,regionAt})

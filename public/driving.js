@@ -1,3 +1,4 @@
+import {projection} from './sky-collision.js'
 import {trailerBody} from './utility-kinematics.js'
 import {jumpCommand} from './roadside.js'
 import {buildPowertrain,traction,shift,articulation} from './powertrain.js'
@@ -251,8 +252,8 @@ function overlap(v, b, shape, yaw, previous) {
   const s = footprint(v), c = cos(v.yaw), t = sin(v.yaw), u = cos(yaw), r = sin(yaw)
   const a = abs(c*u + t*r), d = abs(c*r - t*u)
   const right = x*c - z*t, forward = x*t + z*c, across = x*u - z*r, along = x*r + z*u
-  const p = (s.w + a*shape.w + d*shape.d)/2 - abs(right)
-  const q = (s.d + d*shape.w + a*shape.d)/2 - abs(forward)
+  const p = s.w/2 + (b.cuts?projection(b,c,-t):(a*shape.w + d*shape.d)/2) - abs(right)
+  const q = s.d/2 + (b.cuts?projection(b,t,c):(d*shape.w + a*shape.d)/2) - abs(forward)
   const j = (shape.w + a*s.w + d*s.d)/2 - abs(across)
   const k = (shape.d + d*s.w + a*s.d)/2 - abs(along)
   let depth = min(p, q, j, k)
@@ -276,6 +277,14 @@ function overlap(v, b, shape, yaw, previous) {
   plane(q, t, c, forward)
   plane(j, u, -r, across)
   plane(k, r, u, along)
+  if(b.cuts)for(const cut of b.cuts){
+    const {nx:a,nz:f}=cut
+    const radius=(abs(a*c-f*t)*s.w+abs(a*t+f*c)*s.d)/2
+    const delta=cut.k+radius-v.x*a-v.z*f
+    if(delta<=0)return null
+    depth=min(depth,delta)
+    plane(delta,a,f,1)
+  }
   const halfA = (abs(nx*t + nz*c)*s.w + abs(nx*c - nz*t)*s.d)/2
   const halfB = (abs(nx*r + nz*u)*shape.w + abs(nx*u - nz*r)*shape.d)/2
   const separation = x*nz - z*nx

@@ -1,3 +1,4 @@
+import {cornerDistance} from './sky-collision.js'
 import {trailerBody} from './utility-kinematics.js'
 import {deckPose} from './fleet-craft-deck.js'
 import {newCraft,fleetPanes,fleetHull} from './fleet-craft-data.js'
@@ -284,7 +285,7 @@ export function dropSurface(x,z,height){
   let y=road
   for(const b of nearbyWalls(x,z)){
     const top=b.base+b.h
-    if(top>y&&top<=height+.01&&Math.abs(x-b.x)<=b.w/2&&Math.abs(z-b.z)<=b.d/2)y=top
+    if(top>y&&top<=height+.01&&Math.abs(x-b.x)<=b.w/2&&Math.abs(z-b.z)<=b.d/2&&(!b.cuts||cornerDistance(b,x,z)<=0))y=top
   }
   // An aircraft over a rooftop must not put a gun on an inaccessible roof.
   if(y-road>1.2)return
@@ -394,7 +395,7 @@ export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false){
     for(const b of nearbyWalls(x,z,r)){
       if(y>=b.base+b.h-.01||y+h<=b.base||b.style==='deck'&&y>b.base||b.style==='step'&&y>=b.base+b.h-.28) continue
       const u=Math.max(0,Math.abs(b.x-x)-b.w/2),v=Math.max(0,Math.abs(b.z-z)-b.d/2)
-      if(u*u+v*v<r*r) return false
+      if(u*u+v*v<r*r&&(!b.cuts||cornerDistance(b,x,z)<r)) return false
     }
     return true
   }
@@ -468,7 +469,15 @@ export function rayBox(o,d,b,pad=0){
     t1=Math.min(t1,Math.max(a,c))
     return t1>=t0
   }
-  return slab(b.x-o.x,d.x,b.w/2)&&slab(b.z-o.z,d.z,b.d/2)&&slab((b.base??0)+b.h/2-o.y,d.y,b.h/2)?t0:Infinity
+  if(!slab(b.x-o.x,d.x,b.w/2)||!slab(b.z-o.z,d.z,b.d/2)||!slab((b.base??0)+b.h/2-o.y,d.y,b.h/2))return Infinity
+  if(b.cuts)for(const {nx,nz,k} of b.cuts){
+    const reach=k+pad-o.x*nx-o.z*nz,rate=d.x*nx+d.z*nz
+    if(Math.abs(rate)<1e-9){if(reach< -1e-9)return Infinity;continue}
+    if(rate>0)t1=Math.min(t1,reach/rate)
+    else t0=Math.max(t0,reach/rate)
+    if(t0>t1)return Infinity
+  }
+  return t0
 }
 const tree=buildWallTree(walls.slice())
 export function traceWall(o,d,pad=0,contact){

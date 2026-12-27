@@ -20,7 +20,9 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
   const meta={entrances:0,upperRows:0,loading:0,hangars:0,bridges:0,thresholds:0,
     clerestories:0,gantries:0,trusses:0,workbenches:0,security:0,
     addresses:0,steps:0,solar:0,service:0,transit:0,podiums:0,curves:0,chamfers:0,
-    rowHouses:0,balconies:0,sawteeth:0}
+    rowHouses:0,balconies:0,sawteeth:0,planters:0,twins:0,links:0,openCrowns:0,
+    lanterns:0,overhangs:0,terraces:0,blades:0,portals:0,screens:0,hoods:0,
+    pitched:0,dormers:0,scallops:0,struts:0}
   function panel(tile,x,y,z,ux,uz,w,h,tint,rise=1){
     const base=p.length/3,[u,v,tw,th]=regions[abs(tile)]
     color.setHex(tint)
@@ -34,7 +36,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     indices.push(base,base+1,base+2,base,base+2,base+3)
   }
 
-  function cap(points,y,tint){
+  function cap(points,y,tint,underside=false){
     // The outlines are convex and clockwise in plan. Closed terraces are
     // visible from above without adding a draw per roof or corner.
     const start=p.length/3,[u,v,tw,th]=regions[51]
@@ -47,7 +49,31 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       p.push(x,y,z);colors.push(color.r,color.g,color.b)
       uv.push(u+tw*(x-west)/(east-west),v+th*(z-north)/(south-north))
     }
-    for(let i=2;i<points.length;i++)indices.push(start,start+i-1,start+i)
+    for(let i=2;i<points.length;i++){
+      if(underside)indices.push(start,start+i,start+i-1)
+      else indices.push(start,start+i-1,start+i)
+    }
+  }
+  // Extruded steel diagonals share the opaque atlas batch. Construct a
+  // section normal to the beam even when its two ends differ in height.
+  function strut(x,y,z,a,h,c,size,tint){
+    const start=p.length/3,[u,v,tw,th]=regions[51]
+    const run=Math.hypot(a-x,c-z),length=Math.hypot(run,h-y)
+    const ux=(a-x)/run,uz=(c-z)/run,slope=(h-y)/length,cosine=run/length
+    color.setHex(tint)
+    for(const end of [0,1])for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+      const r=size*.5
+      p.push((end?a:x)-r*(i*slope*ux+j*uz),(end?h:y)+r*i*cosine,(end?c:z)+r*(j*ux-i*slope*uz))
+      uv.push(u+tw*(.035+.88*end),v+th*(.039+.005*i))
+      const shade=i>0?1:.43
+      colors.push(color.r*shade,color.g*shade,color.b*shade)
+    }
+    for(let i=0;i<4;i++){
+      const l=start+i,r=start+(i+1)%4
+      indices.push(l,r,l+4,l+4,r,r+4)
+    }
+    // Ends are embedded in the adjoining structural members.
+    meta.struts++
   }
   function skylight(x,y,z,w,d,rise){
     const start=p.length/3,[u,v,tw,th]=regions[52]
@@ -84,8 +110,42 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
   }
   function solar(x,y,z,w,d){
     meta.solar++
-    box(x,y+.076,z,w,.15,d,iron)
+    box(x,y+.073,z,w,.158,d,iron)
     panel(52,x,y+.167,z,1,0,w-.08,d-.08,0xffffff,0)
+  }
+
+  // Cap the actual four roof slabs. Each inclined plane meets all four
+  // nosings, retaining the stepped collision volume and the top ridge.
+  function hipRoof(b,plan,lodge){
+    const {x,z,w,d}=b,y=b.base+b.h
+    const shape=(plan.number+plan.roof)%5
+    const tile=lodge?51:shape===1||shape===2?52:51
+    const [u,v,tw,th]=regions[tile]
+    const edges=shape===0?2:4,offset=shape===0?plan.front%2:0
+    const trim=lodge?0x824d33:plan.roof%2?0x9d493a:0x435761
+    for(let k=0;k<edges;k++){
+      const j=k*4/edges+offset,nx=dx[j],nz=dz[j]
+      const side=!!nx,width=(side?d:w)+1,depth=(side?w:d)+1
+      const start=p.length/3
+      color.setHex(tile===52?0xb0ddde:trim)
+      for(const [a,t] of [[-1,0],[1,0],[1,1],[-1,1]]){
+        const length=a*(width/2-t*(side?3.9:2.025)),run=depth/2-t*(side?2.025:3.9)
+        p.push(x+nz*length+nx*run,y+.618+t*1.53,z-nx*length+nz*run)
+        uv.push(u+(a+1)*.5*tw,v+t*th)
+        const shade=(j===0?.92:j===2?.59:.76)+t*.08
+        colors.push(color.r*shade,color.g*shade,color.b*shade)
+      }
+      indices.push(start,start+1,start+2,start,start+2,start+3)
+    }
+    meta.pitched++
+    if(shape===3||lodge){
+      for(const s of [-1,1])box(x,y+2.177,z+s*(d/2-3.49),w-2.93,.14,.25,trim)
+    }else if(shape===4){
+      // Upright fins over one side of the attic, tied to the roof slab.
+      const a=x+(plan.number%2?1:-1)*w*.168
+      for(let k=-1;k<=1;k++)box(a+k*.651,y+2.434,z,.126,.607,d*.314,iron)
+      solar(a,y+2.724,z,2.07,d*.325)
+    }
   }
 
   function roof(b,plan,metal){
@@ -97,6 +157,25 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     box(u,y+height/2,v,width,height,depth,metal)
     for(const s of [-1,1])panel(51,u,y+height*.5,v+s*(depth/2+.02),s,0,width*.89,height*.76,0xffffff)
     if(h>30)light(u,y+height+.12,v,.22,.25,.22,0xff4034)
+    if(b.style==='glass'){
+      // The exposed air handling plant changes footprint with the crown.
+      // Keep it seated even on the slender twin and blade tops.
+      if(plan.profile===0||plan.profile===3){
+        for(const s of [-1,1]){
+          const at=x+s*w*.351
+          box(at,y+.144,z,w*.086,.291,d*.79,iron)
+          light(at,y+.307,z,w*.053,.059,d*.696,0xc9f1fd)
+        }
+      }else if(plan.profile===1||plan.profile===4){
+        for(const s of [-1,1]){
+          box(x+s*w*.407,y+.379,z,.181,.767,d*.782,silver)
+          panel(52,x+s*w*.407,y+.781,z,1,0,.193,d*.75,0xc5d6df,0)
+        }
+      }else{
+        panel(53,u,y+height+.013,v,1,0,width*.93,depth*.93,0xe0e3de,0)
+        for(let k=-1;k<=1;k++)box(u+width*.328*k,y+height+.062,v,.097,.142,depth,silver)
+      }
+    }
     if(kind===0||kind===1){
       solar(x,y,z-side*d*.24,w*.673,d*.32)
       if(kind===1)solar(x-w*.258,y,v,w*.286,d*.315)
@@ -154,6 +233,12 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       box(x,base+h-.07,z,w,.14,d,0x909b9e)
       if(seed%3===1)skylight(x,base+h,z,w*.95,d*.87,.73)
       else if(seed%3===2)panel(53,x,base+h+.026,z,1,0,w*.834,d*.38,0xffffff,0)
+      else {
+        const side=seed%2?1:-1
+        box(x+side*w*.233,base+h+.345,z,w*.379,.704,d*.687,silver)
+        panel(51,x+side*w*.233,base+h+.704,z,1,0,w*.351,d*.633,0x9ea8a9,0)
+        solar(x-side*w*.214,base+h,z,w*.388,d*.713)
+      }
       for(const s of [-1,1])detail(x,base+h+.043,z+s*1.39,w*.87,.096,.123,0x566366)
     }else{
       box(x,base+h-.06,z,w,.12,d,0x61676b)
@@ -264,11 +349,21 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       if(d>10){
         if(!station){
           const teeth=3+seed%3,pitch=d*.75/teeth
-          for(let i=0;i<teeth;i++)skylight(x,top+.055,z-d*.227+pitch*(i+.5),w*.95,pitch-.086,1.27)
-          for(const s of [-1,1])solar(x+s*9,top+.068,z-d*.366,14,6.51)
+          for(let i=0;i<teeth;i++)skylight(x,top-.017,z-d*.25+pitch*(i+.5),w*.95,pitch-.086,1.27)
+          for(const s of [-1,1])solar(x+s*9,top,z-d*.366,14,6.51)
           for(const s of [-1,1]){
-            box(x,base-.48,z+s*(d*.5+.56),w*.89,.131,1.24,teal)
-            light(x,base-.564,z+s*(d*.5+1),w*.63,.052,.13,0xefca7f)
+            const projection=s>0?1.36:.85+.33*(seed%4)
+            const run=s>0?w*.89:w*(.58+.092*(seed%4))
+            // The canopy projects over the unobstructed 8 m doorway.
+            // Tie its edge into the roof instead of hanging it in thin air.
+            box(x,base-.48,z+s*(d*.5+projection/2-.1),run,.161,projection,teal)
+            light(x,base-.562,z+s*(d*.5+projection-.191),run*.83,.052,.13,0xefca7f)
+            for(const k of [-2,-1,1,2]){
+              const u=x+run*.209*k
+              box(u,base-.167,z+s*(d*.5-.117),.18,.592,.286,silver)
+              box(u,base-.341,z+s*(d*.5+projection/2-.19),.19,.144,projection,iron)
+            }
+            meta.hoods++
           }
         }
         for(const s of [-1,1]){
@@ -306,6 +401,18 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
         part(a,top*.85,width,.17,.15,brass)
         part(a-width*.37,top*.53,.12,h*.91,.156,0x9f6843)
         lightStrip(part,a,top*.67,width)
+        if(!station&&j===2){
+          // Service side. Twin risers feed a high-level distribution
+          // trunk. All pipes are above the rear loading approach.
+          const riser=a+width*((k+seed)%2?.264:-.264)
+          part(a,top-2.21,width,.341,.372,iron,.121,box)
+          for(const s of [-1,1]){
+            part(riser+s*.24,top-1.125,.212,2.17,.356,s>0?brass:iron,.11,box)
+            part(a,top-2.21+s*.296,width,.115,.177,silver,.024)
+          }
+          part(riser,top-1.7,1.16,.584,.253,iron,.182)
+          tile(51,riser,top-1.7,.974,.424,0xefe7d8,-.322)
+        }
       }
     }
     // Ends of the wall solids frame an open, traversable central portal.
@@ -434,7 +541,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     const pitch=(h-groundFloor)/levels
     const plinth=sculpt?groundFloor:h-step*pitch
     if(sculpt){
-      const crown=upperVolumes(b,plan,groundFloor,metal,{box,light,panel,cap,solar,meta})
+      const crown=upperVolumes(b,plan,groundFloor,metal,{box,light,panel,cap,solar,meta,detail,strut})
       if(crown)roof(crown,plan,metal)
     }
     else if(home){
@@ -448,9 +555,13 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       box(x,y,z,w+.16-edge,.113,d+.16-edge,silver)
       meta.steps++
     }
-    if(!sculpt)box(x,top-.145,z,w-depth*2,.29,d-depth*2,office?silver:metal)
+    // The first residential roof slab begins 70 mm above the wall line.
+    if(!sculpt)box(x,top-(home?.103:.145),z,w-depth*2,home?.374:.29,d-depth*2,metal)
     if(!home&&!sculpt)roof(b,plan,metal)
-    else if(home&&plan.roof<2&&d>12)solar(x,top+2.143,z,w*.47,(d-7.8)*.62)
+    else if(home){
+      if(lodge||family!==0)hipRoof(b,plan,lodge)
+      if(plan.roof<2&&d>12&&(plan.roof+plan.number)%5!==4)solar(x,top+2.14,z,w*.47,(d-7.8)*.62)
+    }
     for(let j=0;j<4;j++){
       const {w:span,tile:bay,part}=face(b,j)
       const cols=max(1,round(span/(cinema?7.6:home?8+family%3:10.5+family%4))),width=span/cols
@@ -462,11 +573,16 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       const main=j===plan.front,back=j===(plan.front+2)%4
       if(home){
         // Dormers sit in the existing stepped roof, retaining the same ridge height.
-        const width=min(5.15,span*.44),trim=lodge?0x53382a:0xc2b699
-        if(j%2===family%2){
-          part(0,top+1.26,width+.15,1.56,1.94,trim,-.49,box)
-          bay(45,0,top+1.26,width,1.47,lodge?0xffddbc:0xf4fbff,-.506)
-          part(0,top+2.048,width+.38,.158,1.97,lodge?0x38484c:metal,-.433,box)
+        const trim=lodge?0x53382a:0xc2b699
+        if(j%2===family%2||main&&family===4){
+          const pair=span>15&&(plan.roof===2||lodge&&family%3===0)
+          const width=min(pair?3.28:6.23,span*(.236+family*.047))
+          for(const a of pair?[-span*.246,span*.246]:[(plan.roof-2)*span*.09]){
+            meta.dormers++
+            part(a,top+1.26,width+.15,1.56,1.94,trim,-.49,box)
+            bay(lodge?45:39,a,top+1.26,width,1.47,lodge?0xffddbc:0xf4fbff,-.506)
+            part(a,top+2.048,width+.38,.158,1.97,lodge?0x38484c:metal,-.433,box)
+          }
         }
         part(0,top+.051,span+.94,.183,.42,trim,.344,box)
         if(lodge){
@@ -572,19 +688,27 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
         if(!back&&(!home||j%2===0))lightStrip(part,a,floorY+groundH*(office?.9:.766),width)
         if(!sculpt&&!office&&seed%2===j%2){
           const pipe=min(7.2,top-floorY)
-          part(a+width*.418,floorY+pipe/2,.142,pipe,.15,0x869092)
-          part(a+width*.326,floorY+4.46,1.2,.66,.26,silver)
-          for(let k=0;k<5;k++)part(a+width*.326,floorY+4.25+k*.094,.93,.04,.07,iron,.128)
+          const recess=home?.64:0,y=min(floorY+4.46,top-.45)
+          part(a+width*.418,floorY+pipe/2,.142,pipe,.15,0x869092,-recess)
+          part(a+width*.326,y,1.2,.66,.32,silver,-recess)
+          for(let k=0;k<5;k++)part(a+width*.326,y-.21+k*.094,.93,.04,.07,iron,.158-recess)
         }
         for(let n=0;!sculpt&&n<min(2,levels);n++){
           const y=upperStart+upper*(n+.5)
           if(home){
             const terrace=(i+j+family)%2===0
             const rail=terrace?.571:.283
+            if(!terrace&&(main||back)&&upper>2.4){
+              const height=upper*.82,screen=width*(lodge?.39:.22)
+              const side=(plan.roof%2?1:-1)*(width-screen)*.45
+              part(a+side,y,screen,height,.776,lodge?0x593b2a:0xb2a288,-.351,box)
+              for(let k=-2;k<=2;k++)part(a+side+k*screen*.18,y,.094,height,.235,lodge?0xc19764:0x5b675e,.087)
+              meta.screens++
+            }
             part(a,y,width,.165,.789+rail,metal,-.322+rail/2,box)
             part(a,y+.608,width,.068,.115,silver,rail,box)
             for(const s of [-1,1])part(a+s*(width/2-.096),y+.32,.088,.642,.093,metal,rail)
-            if(terrace)bay(51,a,y+.271,width*.85,.329,lodge?0xb37868:0x75989c,.029-rail)
+            if(terrace)bay(51,a,y+.318,width-.19,.513,lodge?0xb37868:0x75989c,.029-rail)
             meta.balconies++
           }else if(!office){
             part(a,y,width,.138,.294,metal)
@@ -597,16 +721,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       part(span/2-.091,base+plinth/2,.18,plinth,.172,metal,0,box)
       part(0,floorY+groundH-.056,span,.109,.16,office?silver:metal,0,box)
       if(main&&office){
-        if(family===1||family===4){
-          const strip=span*.186,side=family===1?1:-1
-          // Staggered planted louvers on the solar facade.
-          for(let k=0;k<min(6,levels);k++){
-            const centre=side*(span*.31+.45*Math.sin(1.8*k)),y=upperStart+(k+.37)*upper
-            part(centre,y,strip+.23,.4,.42,0x334140,.146,box)
-            part(centre,y+.76,strip,1.24,.29,k%2?0x41634d:0x325c49,.124,box)
-            for(const s of [-1,1])part(centre+s*strip*.223,y+1.12+s*.17,strip*.375,.92,.23,0x64855a,.245)
-          }
-        }
+        // The planted screen now follows each setback in upperVolumes.
         for(const s of [-1,1]){
           part(s*(span*.5-.67),base+plinth/2,.683,plinth,.178,iron,-.012,box)
           part(s*(span*.5-.649),base+plinth*.557,.077,plinth*.806,.115,0xa2dcde,.106,light)

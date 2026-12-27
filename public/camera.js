@@ -1,3 +1,4 @@
+import {cornerDistance} from './sky-collision.js'
 import {isMelee,isGun,isSniper} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3} from 'three'
@@ -48,7 +49,8 @@ function wallRange(o,d,length){
     if(rayBox(o,d,b,radius)>soft)continue
     for(let t=0;t<soft;t+=.082){
       const gap=max(0,Math.abs(x+d.x*t)-w-shoulder,Math.abs(z+d.z*t)-l-shoulder,
-        3.8*(Math.abs(y+d.y*t)-h-shoulder))
+        3.8*(Math.abs(y+d.y*t)-h-shoulder),
+        b.cuts?cornerDistance(b,o.x+d.x*t,o.z+d.z*t)-shoulder:0)
       soft=min(soft,t+slope*gap)
     }
   }

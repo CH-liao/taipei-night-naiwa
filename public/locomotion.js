@@ -1,3 +1,4 @@
+import {cornerDistance} from './sky-collision.js'
 import {categoryOf} from './arsenal.js'
 import { crossing } from './obstacles.js'
 import { ground, nearbyWalls, water } from './map.js'
@@ -25,7 +26,7 @@ export function walkAxes(input) {
 function overlaps(a, wall) {
   const x = max(0, abs(wall.x - a.x) - wall.w / 2)
   const z = max(0, abs(wall.z - a.z) - wall.d / 2)
-  return x * x + z * z < bodyRadius(a) ** 2
+  return x * x + z * z < bodyRadius(a) ** 2 && (!wall.cuts || cornerDistance(wall,a.x,a.z)<bodyRadius(a))
 }
 
 export function supportHeight(a, previous = a.y, changes) {
