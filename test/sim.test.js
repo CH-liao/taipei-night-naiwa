@@ -175,10 +175,16 @@ test('PvP blocks, protection and re-entry in the same world', () => {
   const attack = { yaw: Math.PI / 2, fire: true }
   w.input('p', attack)
   advance(w)
+  w.input('p', {})
+  advance(w, 2)
   assert.equal(b.hp, 100)
   b.protect = 0
   w.input('b', { yaw: -Math.PI / 2, aim: true })
-  advance(w, 11)
+  w.input('p', attack)
+  advance(w)
+  w.input('p', {})
+  advance(w, 2)
+  assert.equal(w.events.filter(e=>e.type==='hit'&&e.guard&&e.id===b.id).length,1)
   assert.ok(b.hp > 90 && b.hp < 100 && !('stamina' in b))
   w.input('p', {})
   w.input('b', {})

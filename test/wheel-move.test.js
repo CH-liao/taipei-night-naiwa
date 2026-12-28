@@ -562,10 +562,10 @@ test('late melee confirmation cannot overwrite the next combo or replay its soun
     }
     return world.snapshot().events.filter(e=>e.type==='swing'&&e.id===player.id)
   }
-  const first=steps(1),second=steps(6)
+  const first=steps(1),second=steps(2)
   assert.equal(first[0].trigger,attack.seq)
   assert.equal(second[0].trigger,attack.seq)
-  render(182)
+  render(37)
   release(0)
   assert.equal(audio.filter(a=>a.name==='punch').length,2)
   render(90)

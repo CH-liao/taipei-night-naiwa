@@ -714,7 +714,8 @@ function windup(heavy=false){
   if(isMelee(weapon)){
     view.swing.trigger=swingTrigger
     swings.push(view.swing)
-    if(swings.length>8)swings.shift()
+    // Keep enough matching triggers for a fast knife burst at high latency.
+    if(swings.length>24)swings.shift()
     sound(shotCue(view.swing).sound)
   }
 }

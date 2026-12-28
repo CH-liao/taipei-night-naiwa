@@ -1625,7 +1625,15 @@ export class World {
       p._.lastPunch = this.time
       const peak = strikePeak(k, heavy, p.combo), strike = 'm' + this.nextId++
       const swing = { strike, weapon: k, heavy, combo: p.combo, peak }
-      p._.swing = { ...swing, yaw: p.yaw, aim: !!(i.aim || p.aim), bearing:i.bearing, at: this.time + peak, counter: !!p._.counter }
+      // A follow-up can start before the previous contact runs at the end
+      // of this physics step. Keep the pending chain cancellable as one.
+      const contact = { ...swing, yaw: p.yaw, aim: !!(i.aim || p.aim), bearing:i.bearing, at: this.time + peak, counter: !!p._.counter }
+      let last=p._.swing
+      if(!last)p._.swing=contact
+      else {
+        while(last.next)last=last.next
+        last.next=contact
+      }
       p._.counter = 0
       this.events.push({ type: 'swing', id: p.id, seq:++this.eventSeq,at:this.time,trigger:i.trigger, ...origin, ...swing })
       return
@@ -1685,9 +1693,14 @@ export class World {
   // Resolve once on the nearest simulation tick to the animated strike, after
   // everyone has moved. No target id or point is reserved on button press.
   resolveSwing(p, dt) {
-    const s = p._.swing
-    if (!s || this.time + dt / 2 < s.at) return
-    p._.swing = null
+    while(p._.swing && this.time + dt / 2 >= p._.swing.at){
+      const s=p._.swing
+      p._.swing=s.next??null
+      this.swingContact(p,s)
+    }
+  }
+
+  swingContact(p,s) {
     const { weapon, heavy, combo, counter, strike } = s
     if (!p.hp || p.vehicle || p.weapon !== weapon || p._.stun || p._.dodge || p.bail) return
     p._.recent = 4
@@ -2202,7 +2215,7 @@ export class World {
       } else if (p.primed && !m.press?.fire) cancelThrow(p, true)
     }
     if (!m.cooldown && (m.press || i.fire || i.heavy)) {
-      // At 30 Hz two rotary rounds can fall in the same step. Run the full
+      // At 30 Hz two knife strikes or rotary rounds can fall in the same step. Run the full
       // validation, ray, ammo, heat and event path for each. Never replay a
       // rejected shot, a released trigger or a click buffered across a tick.
       let spare=m.carry
@@ -2210,7 +2223,9 @@ export class World {
       while (spare>0 && m.cooldown>0) {
         const interval=m.cooldown
         m.cooldown=down(interval,spare)
-        if(m.cooldown || p.weapon!==19 || !i.fire || !p.inventory[19]?.ammo || p.overheat)break
+        if(m.cooldown || !i.fire || m.press)break
+        const rotary=p.weapon===19&&p.inventory[19]?.ammo&&!p.overheat
+        if(!rotary&&!isMelee(p.weapon))break
         spare-=interval
         this.attack(p,i)
       }

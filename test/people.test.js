@@ -27,9 +27,9 @@ test('jab, cross and finishing swing alternate, reach forward and recover',()=>{
     assert.ok(guard.z<.4&&guard.y>1.2)
   }
   assert.ok(peaks[2].left.z>peaks[0].left.z+.06)
-  assert.ok(pose('punch',.15,{combo:2}).left.x>.12)
-  assert.deepEqual(pose('punch',.18,{combo:2}),rest)
-  const wind=pose('heavy',.08),hit=pose('heavy',strikePeak(0,true,0))
+  assert.ok(pose('punch',.15*.2,{combo:2}).left.x>.12)
+  assert.deepEqual(pose('punch',.18*.2,{combo:2}),rest)
+  const wind=pose('heavy',.08*.2),hit=pose('heavy',strikePeak(0,true,0))
   assert.ok(wind.left.z<rest.left.z&&hit.left.z>peaks[2].left.z)
   assert.deepEqual(pose('heavy',.26),rest)
 })
@@ -39,7 +39,7 @@ test('baton arcs across the forward line and resets without a weapon switch',()=
   const rest=pose('idle',0,baton)
   for(const heavy of [false,true]){
     const action=heavy?'heavy':'punch',peak=strikePeak(1,heavy,0)
-    const lead=pose(action,peak-.05,baton),hit=pose(action,peak,baton),follow=pose(action,peak+.04,baton)
+    const lead=pose(action,peak-.05*.2,baton),hit=pose(action,peak,baton),follow=pose(action,peak+.04*.2,baton)
     assert.ok(lead.tip.x<-.4&&follow.tip.x>.5)
     assert.ok(Math.abs(hit.tip.x)<.1&&hit.tip.z>1.3&&hit.tip.y>.75&&hit.tip.y<1.35)
     assert.deepEqual(pose('idle',0,baton),rest)

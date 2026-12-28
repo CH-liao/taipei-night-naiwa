@@ -24,12 +24,13 @@ function range(k){
 }
 for(const [k,was] of old.entries())test('single trigger timing · '+weapons[k].name,t=>{
   assert.equal(old.length,weapons.length)
-  assert.equal(fireInterval(k),was/2)
+  const normal=isMelee(k)?was/2*.2:was/2
+  assert.equal(fireInterval(k),normal)
   for(const heavy of isMelee(k)?[false,true]:[false]){
     const {p,step}=range(k),mag=p.inventory[k],actual=[],contacts=[],ids=new Set()
-    const period=(k===20?was:was/2)*(heavy?1.6:1)
+    const period=(k===20?was:normal)*(heavy?1.6:1)
     const repeat=isThrowable(k)?tick(period):0
-    const target=k===19?90:k===20?2:heavy?4:isMelee(k)?9:isThrowable(k)?3:Math.min(mag.ammo,20)
+    const target=k===19?90:k===20?2:isMelee(k)?(heavy?40:101):isThrowable(k)?3:Math.min(mag.ammo,20)
     const expected=Array.from({length:target},(_,i)=>repeat?i*repeat:
       k===19?tick(.45+i*period)-1:tick(i*period))
     const last=expected.at(-1)+(isMelee(k)?6:0)

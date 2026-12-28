@@ -77,9 +77,9 @@ test('coalesced melee events survive duplicates and clear on death',()=>{
   const a=gestures(),p={id:'p',hp:100,weapon:0}
   for(const seq of [1,1,2])a.accept({type:'swing',seq,id:p.id,weapon:0,combo:seq},1)
   assert.equal(a.pose(p,1).combo,1)
-  assert.equal(a.pose(p,1.26).combo,2)
-  a.pose({...p,hp:0},1.27)
-  assert.equal(a.pose(p,1.28),p)
+  assert.equal(a.pose(p,1.05).combo,2)
+  a.pose({...p,hp:0},1.06)
+  assert.equal(a.pose(p,1.07),p)
 })
 test('render pitch interpolates across action transitions, free motion and aim have separate headings',()=>{
   const track=poseTrack(),v={id:'p',yaw:0,pitch:-.3,x:1,y:0,z:0,hp:100,action:'idle',age:0}

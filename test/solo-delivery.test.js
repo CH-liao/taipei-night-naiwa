@@ -16,6 +16,8 @@ test('eight compass groups and short menu each contain the complete catalogue ex
   assert.deepEqual(fleetMenu[1].children.map(c=>c.title),['直升機','戰機','商務機'])
   assert.deepEqual(fleetMenu[1].children[1].models,['jet','stealth','vtol','b2'])
   assert.ok(fleetMenu[0].children[0].models.includes('maglev'))
+  assert.ok(fleetMenu[0].children[2].models.includes('amphibian'))
+  assert.ok(callGroups[7].includes('amphibian'))
   assert.ok(fleetMenu[3].models.includes('hovercar')&&stations.hovercar)
   assert.ok(fleetMenu[0].models.every(k=>!stations[k]))
   assert.ok(!fleetMenu[2].children&&!fleetMenu[3].children)
