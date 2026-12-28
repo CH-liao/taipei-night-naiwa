@@ -100,7 +100,7 @@ export function steeringAngle(kind, steer, speed, turn) {
   return steer*ratio*rack*(1-.14*fast)*(1+assist*(kind==='dragster'?1.68:.48))
 }
 
-// +Z forward, +X right in the vehicle's local frame. Front wheel velocity
+// +Z forward, -X screen right when looking along the vehicle's heading. Front wheel velocity
 // includes yaw about the centre of mass, as does the rear in the opposite sense.
 export function drive(v, input, dt) {
   if (!(dt > 0)) return
@@ -248,7 +248,10 @@ export function drive(v, input, dt) {
       // A skid-steer chassis turns by commanding opposite belt speeds.
       // No tyre aligning torque or steering rack resists a pivot in place.
       const rate=walker?(v.kind==='mech'?5.6:6.8):v.kind==='tank'?2.38:1.73
-      const target=hand||foot?0:v.steer*s.turn*1.22*(1-.58*fast)*Math.min(1,mu)
+      // Reverse the turn only when travelling backwards. A/D alone can
+      // still pivot in place, and braking from forward speed keeps its sign.
+      const direction=v.speed<0||(!v.speed&&throttle<0)?-1:1
+      const target=hand||foot?0:direction*v.steer*s.turn*1.22*(1-.58*fast)*Math.min(1,mu)
       // Braking the faster track to match the slower one is quicker than
       // building differential speed. Avoid carrying the turn through a lane change.
       const neutral=abs(v.spin)>abs(target)||v.spin*target<0
@@ -265,8 +268,14 @@ export function drive(v, input, dt) {
     }
     const transfer=-longitudinal*(c.height-(v.kit&16?.025:0))/(c.base*9.81*downforce)
     const load=clamp(c.front+transfer*(opposing||hand?.72:.35),.32,.79)
-    const vf = (v.lateral + a * v.spin) * cs - v.speed * sn
-    const vr = v.lateral - b * v.spin
+    // Solve cornering in the direction of travel. In reverse the rear
+    // leads, so the body follows the requested side from the first turn
+    // instead of swinging the nose across it before the tail catches up.
+    // A collision can also push an unsteered or abandoned car backwards.
+    // Keep its passive tyre response intact.
+    const direction=v.speed<0&&(wheel||throttle<0&&v.steer)?-1:1
+    const vf = (v.lateral + direction*a*v.spin) * cs - direction*v.speed*sn
+    const vr = v.lateral - direction*b*v.spin
     const frontSlip = atan2(vf, max(4, speed))
     const rearSlip = atan2(vr, max(4, speed))
     const push=hand||opposing?0:min(1,demand*abs(v.steer)+excess)
@@ -282,9 +291,9 @@ export function drive(v, input, dt) {
       (hand ? 1 - (bike?.78:v.kind==='rally'?.95:.91) * min(1, speed / 7) : 1)
     const rearForce = -c.mass * (1 - load) * grip * tanh(rearSlip * (11.8+2.2*corner)) * rearGrip
     const fx = frontForce * cs
-    const forward = v.speed + h * (longitudinal - frontForce * sn / c.mass)
+    const forward = v.speed + h * (longitudinal - direction * frontForce * sn / c.mass)
     const lateral = v.lateral + h * (fx + rearForce) / c.mass
-    const torque = fx * a - rearForce * b
+    const torque = direction * (fx * a - rearForce * b)
     v.spin = clamp(v.spin + h * torque / c.inertia, -3.2, 3.2)
     const steering = min(1, abs(steer) * 3) * clamp((speed - 2) / 3, 0, 1)
     // A hard stop unloads the rear tyre, especially on the bike. Bleed

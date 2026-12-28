@@ -25,7 +25,7 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
 export const stations={
   mech:station(capacitor('電漿短砲',.4,'autocannon',94,145,49,31,3,2.5),5.6,PI,-0.38,1.14),
   railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,220,28,1.8,220,{piercing:true}),3.32,PI,-.24,.94),
-  spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,5.6,0,{web:true,stun:1.6}),6.4,PI,-.32,1.13),
+  spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,8.4,0,{web:true,stun:3.2}),6.4,PI,-.32,1.13),
   skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-PI/2,0.64),
   ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',75,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,1.18),
   hovercar:station(mg,5,1.75,-1.35,0.14),

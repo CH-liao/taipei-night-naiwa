@@ -165,10 +165,13 @@ export function fleetControls(v,input,h,ceiling=Infinity){
   const road=car&&wing<.96&&grounded
   const wheelSteer=(jet&&grounded||road)
   let authority=1-(v.assist!=null?0:jet?.51:kind==='catamaran'?.65:.31)*pace*pace
+  // Taxi steering already carries the speed sign. Apply it exactly
+  // once to free-turning craft as well, without reversing strafing.
   if(wheelSteer)authority*=clamp(v.speed/8,-1,1)
+  else if(v.speed<0)authority=-authority
   if(s.marine&&!sub){
     const wash=kind==='jetski'?.17+.83*abs(throttle):1
-    authority*=wash*clamp(abs(v.speed)/(yacht?6:4),.17,1)*(v.speed<0?-1:1)
+    authority*=wash*clamp(abs(v.speed)/(yacht?6:4),.17,1)
   }
   if(plane)authority*=1-.41*transition
   v.steer=damp(v.steer,turn,yacht?2.7:rotor?5:10,h)

@@ -143,7 +143,7 @@ function controls(v, input, dt, ceiling) {
   // Keep the low-speed propeller wash for docking. A parked jet needs
   // rolling wheels to turn, including reversed steering while backing up.
   let authority = boat ? clamp(abs(v.speed)/4,.28,1)*(v.speed<0 ? -1 : 1) :
-    jet && v.grounded ? clamp(v.speed/10,-1,1) : 1
+    jet && v.grounded ? clamp(v.speed/10,-1,1) : v.speed<0 ? -1 : 1
   if (!v.returning && v.assist==null)
     authority *= 1-(jet ? .2 : boat ? .12 : .16)*pace*pace
   v.steer = settle(v.steer,turn,light ? 8 : 5,.22,dt)

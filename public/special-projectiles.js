@@ -35,7 +35,7 @@ export function payload(web,venom){
     root.add(net)
     root.userData.update=(a,t)=>{
       net.rotation.z=t*3.4
-      net.scale.setScalar(.33+Math.min(1,Math.max(0,112/76-a.fuse)*4)*.68)
+      net.scale.setScalar(1.5*(.33+Math.min(1,Math.max(0,112/76-a.fuse)*4)*.68))
     }
   }else{
     const body=new T.Mesh(shell,paint),ring=new T.Mesh(band,safety)

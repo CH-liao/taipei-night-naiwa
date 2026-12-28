@@ -99,20 +99,45 @@ test('web catches a frog, blocks travel and jumping, releases without damage and
   assert.ok(net.web)
   const original={...net}
   for(let i=0;i<60&&w.projectileStep(net,dt);i++);
-  assert.equal(n.webbed,1.6)
+  assert.equal(n.webbed,3.2)
+  assert.equal(w.events.find(e=>e.type==='web').radius,8.4)
   assert.equal(w.events.filter(e=>e.type==='web').length,1)
   assert.equal(w.events.filter(e=>e.type==='boom').length,0)
   const actor={...n,airborne:false,stamina:100,weapon:0}
   movePlayer(actor,{z:1,x:0,sprint:true,yaw:0},dt,[],[],{jump:true})
   assert.ok(!actor.airborne&&actor.z===-809&&actor.speed===0)
-  for(let i=0;i<47;i++){
+  for(let i=0;i<95;i++){
     w.time+=dt
     w.npcStep(n,dt)
+    assert.ok(n.webbed>0)
     assert.equal(n.speed,0)
     assert.equal(n.z,-809)
   }
-  for(let i=0;i<2;i++){w.time+=dt;w.npcStep(n,dt)}
+  w.time+=dt;w.npcStep(n,dt)
   assert.equal(n.webbed,0)
   for(let i=0;i<60&&w.projectileStep(original,dt);i++);
   assert.ok(!n.webbed&&n.hp===100)
+})
+
+test('spider web expands to 8.4 m without binding protected or mounted targets',()=>{
+  const {w,p,v,tick}=fixture('spider')
+  const gun=gunOf({...v,coax:false})
+  assert.equal(gun.interval,2.4)
+  assert.equal(gunOf({...v,coax:true}).venom,true)
+  tick(true)
+  const net=w.projectiles[0]
+  // Let the actual shot expire just above open ground with a known centre.
+  const d=net._.dir,travel=gun.speed*dt-.012
+  Object.assign(net,{x:485-d.x*travel,y:.93-d.y*travel,z:-809-d.z*travel,fuse:dt})
+  const targets=w.npcs.filter(a=>!a.vehicle&&a.hp).slice(0,4)
+  assert.equal(targets.length,4)
+  for(const [i,n] of targets.entries()){
+    Object.assign(n,{x:485+[8.39,-8.41,7,-7][i],y:0,z:-809,hp:100,protect:i===2?1:0,
+      vehicle:i===3?v.id:null,crouch:false,swimming:false,parachute:false,bail:false})
+  }
+  w.actors.push(...targets)
+  assert.equal(w.projectileStep(net,dt),false)
+  assert.deepEqual(targets.map(n=>n.webbed||0),[3.2,0,0,0])
+  assert.equal(targets[0]._.webReady,w.time+3.2+1.25)
+  assert.ok(!p.webbed)
 })
