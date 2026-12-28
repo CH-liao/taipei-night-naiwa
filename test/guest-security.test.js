@@ -50,6 +50,9 @@ test('built guest service delivers protected assets, one guest can enter and lea
     assert.match(page.headers['content-security-policy'],/script-src 'self';/)
     assert.equal(page.headers['x-content-type-options'],'nosniff')
     assert.equal((await read('/')).headers.location,'/?guest=1')
+    assert.equal((await read('/?room=007')).headers.location,'/?guest=1&room=007')
+    assert.equal((await read('/?guest=1&room=007')).status,200)
+    for(const bad of ['7','12A','ABC123','0123','123%0A'])assert.equal((await read('/?room='+bad)).headers.location,'/?guest=1')
     assert.equal((await read('/server.js')).status,404)
     const version=JSON.parse((await read('/version')).body)
     assert.ok(page.body.includes('/game.js?v='+version.release))
@@ -64,6 +67,7 @@ test('built guest service delivers protected assets, one guest can enter and lea
       ws.on('message',data=>{
         const event=JSON.parse(data)
         if(event.type==='frame'&&seen.includes('frame'))return
+        if(event.type==='welcome'&&!/^\d{3}$/.test(event.code))return reject(Error('Room must contain three digits'))
         seen.push(event.type)
         if(event.profile||event.receipt)return reject(Error('Profile access in guest mode'))
         if(event.type==='frame')ws.send(JSON.stringify({type:'quit'}))

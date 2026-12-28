@@ -17,6 +17,8 @@ function stage(job,weapon,distance=1.34){
   const w=new World(),p=w.add('p1','甲'),style=uniforms[job]
   const q=job?w.npcs.find(n=>style?n.variant>=style&&n.variant<style+12&&n.role==='ped':n.role===job):w.add('p2','乙')
   w.vehicles=[];w.craft=[];w.shops=[];w.npcs=job?[q]:[];w.actors=[p,q]
+  // The raw damage cases need an unarmoured target regardless of spawn equipment.
+  if(!job)Object.assign(q,{armor:0,helmet:0})
   Object.assign(q,{x:-74,y:0,z:139+distance,yaw:PI,vehicle:null,seat:-1,kind:null,action:'idle',age:1.5,protect:0})
   Object.assign(p,{x:-74,y:0,z:139,yaw:0,aim:true})
   w.act(p.id,'equip',weapon)
@@ -162,7 +164,7 @@ test('PvP uses independent damage values before armour, protection and frontal b
     [68,17,32,33,100])
   block.q.weapon=0;block.q.aim=true
   const guard=strike(block,1.6)
-  assert.deepEqual([guard.part,guard.guard,guard.damage,block.q.stamina],['head',true,6,90])
+  assert.deepEqual([guard.part,guard.guard,guard.damage,'stamina' in block.q],['head',true,6,false])
   for(const role of [null,'ped'])for(const weapon of [0,1,2,4]){
     const setup=stage(role,weapon)
     setup.q.protect=1
@@ -187,6 +189,8 @@ test('a natural three-hit combo still connects; precision does not snap to off-a
   const {w,p,q}=stage('ped',0)
   q._.wait=5
   for(let i=0;i<28;i++){
+    // Stop at the third contact, before the faster cooldown starts a new combo.
+    if(w.events.filter(e=>e.type==='hit'&&e.id===q.id).length>=3)break
     w.input(p.id,{fire:true,yaw:0})
     w.step(dt)
   }

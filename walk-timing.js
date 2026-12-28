@@ -1,6 +1,6 @@
 // The input clock labels durations only. It never grants simulation time:
 // horizontal movement is capped at one normal step, even for forged stamps.
-// All vertical motion, posture and stamina still use the server tick.
+// Vertical motion and posture still use the server tick.
 export function markStride(p,i,stamp){
   const m=p._
   if(p.vehicle||p.bail||p.swimming||p.parachute||!Number.isFinite(stamp)||stamp<0||stamp>1e12){
@@ -55,5 +55,5 @@ export function strideSlice(p,dt){
     m.brakeAt=p.walkTime=end
   }
   else p.walkTime=a.at
-  return {segments,stopped,run:0}
+  return {segments,stopped}
 }

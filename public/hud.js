@@ -280,7 +280,7 @@ export function store(shop,act,me){
     const info=ammo?offer.cap?weapons[me.weapon].name+' × '+offer.count+' · '+offer.held+'/'+offer.cap:'請先裝備槍械':
       offer?'× '+offer.count+'　持有 '+throwCount(me,i)+' / '+v.max:weapons[i]?
       (v.launcher?'爆風 '+v.blast+' · '+v.radius+' m':(v.category===3?'每顆 ':'')+pvp[i].join(' / '))+(v.clip?'　彈匣 '+v.clip:'　近戰'):
-      {armor:'背心 '+(me.armor||0)+'/100 · 減傷 25%',helmet:'頭盔 '+(me.helmet||0)+'/50 · 減傷 20%',med:'恢復生命',food:'恢復生命',drink:'補充體力'}[i]
+      {armor:'背心 '+(me.armor||0)+'/100 · 減傷 25%',helmet:'頭盔 '+(me.helmet||0)+'/50 · 減傷 20%',med:'恢復生命',food:'恢復生命',drink:'恢復 15 點生命'}[i]
     const disabled=offer?!offer.count:weapons[i]?!!owned:!canSupply(me,i)
     const cost=disabled?(weapons[i]&&!offer?equipped?'已裝備':'已持有':ammo&&!offer.cap?'—':'已滿'):(price>me.money?'不足 ':'')+'＄'+price
     return {disabled:disabled||price>me.money,html:v.name+(equipped&&offer?' ✓':'')+'<small>'+info+'</small><b>'+cost+'</b>'}
@@ -493,9 +493,7 @@ export function hud(me,state,room,view){
   update('invite',(room.host===me.id?'♛ ':'')+room.code+' · '+room.online.length+'/8　邀請')
   update('ping',room.ping==null?'連線中':room.ping+' ms')
   const saved=room.profile&&room.savedAt?' · '+room.savedAt+(room.backupFailed?' 備份失敗':''):''
-  update('profile',(me.number?'#'+me.number+' · ':'')+profileLabel(room.profile)+saved)
   if($('saveMode'))update('saveMode',profileLabel(room.profile)+saved)
-  $('profile').classList.toggle('guest',!room.profile)
   const clearance=car&&!special&&!me.seat&&Math.abs(car.speed)<5?
     parkClearance(car,state).map((d,i)=>d<2.99?(i?'後':'前')+' '+d.toFixed(1)+' m':'').filter(Boolean).join('　'):''
   const speedLimit=special&&!car.grounded?specialAirLimit(car):Infinity

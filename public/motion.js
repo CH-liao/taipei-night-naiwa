@@ -11,7 +11,7 @@ export function prediction(pos){
   let held=false,sentHeld=false,press=0,pending=0,special=false,replayed
   let queued=0,queueUntil=0,rollStart=-Infinity
   function roll(input,p,now){
-    if(special||!p.hp||p.vehicle||p.bail||pos.airborne||p.webbed||p.stunned||p.attackWait||p.stamina<24||pos.rollLeft>0)return
+    if(special||!p.hp||p.vehicle||p.bail||pos.airborne||p.webbed||p.stunned||p.attackWait||pos.rollLeft>0)return
     rollStart=now
     pos.rollLeft=.34
     pos.rollYaw=input.x||input.z?Math.atan2(input.x,input.z):input.yaw+Math.PI/2
@@ -43,14 +43,12 @@ export function prediction(pos){
   let actors,bodies,changes
   function advance(at,c,dt,p,jump=false){
     at.webbed=p.webbed||0
-    at.stamina??=p.stamina;at.exhausted??=p.exhausted;at.reload=p.reload;at.weapon=p.weapon
+    at.reload=p.reload;at.weapon=p.weapon
     while(dt>1e-8){
       const step=Math.min(dt,stepSeconds)
-      const running=movePlayer(at,c,step,actors,bodies,{jump,dodge:at.rollLeft,roll:at.rollYaw,stun:at.stunned},changes)
+      movePlayer(at,c,step,actors,bodies,{jump,dodge:at.rollLeft,roll:at.rollYaw,stun:at.stunned},changes)
       at.rollLeft=Math.max(0,(at.rollLeft||0)-step)
       at.stunned=Math.max(0,(at.stunned||0)-step)
-      if(running)at.stamina=Math.max(0,at.stamina-13*step)
-      else if(!at.aim&&!c.fire)at.stamina=Math.min(100,at.stamina+15*step)
       jump=false
       dt-=step
     }
@@ -119,7 +117,7 @@ export function prediction(pos){
     // Without a craft collection, mobileBodies may return a single-use iterator.
     if(!Array.isArray(bodies))bodies=[...bodies]
     motor.receive(p,now,tick,reset,bodies,changes,actors,state.debris)
-    const target={stopRate:p.stopRate||0,bodyYaw:p.bodyYaw??p.yaw,wasWalking:p.wasWalking,walkX:p.walkX??(p.speed||0)*Math.sin(p.bodyYaw??p.yaw??0),walkZ:p.walkZ??(p.speed||0)*Math.cos(p.bodyYaw??p.yaw??0),rollLeft:p.rollLeft??(p.action==='dodge'?.2:0),rollYaw:p.rollYaw||0,stunned:p.stunned??(p.action==='hurt'?.05:0),grace:p.grace||0,shortJump:p.shortJump,x:p.x,y:p.y,z:p.z,id:p.id,stamina:p.stamina,exhausted:p.exhausted,airborne:!!p.airborne,vy:p.vy??0,crouch:!!p.crouch}
+    const target={stopRate:p.stopRate||0,bodyYaw:p.bodyYaw??p.yaw,wasWalking:p.wasWalking,walkX:p.walkX??(p.speed||0)*Math.sin(p.bodyYaw??p.yaw??0),walkZ:p.walkZ??(p.speed||0)*Math.cos(p.bodyYaw??p.yaw??0),rollLeft:p.rollLeft??(p.action==='dodge'?.2:0),rollYaw:p.rollYaw||0,stunned:p.stunned??(p.action==='hurt'?.05:0),grace:p.grace||0,shortJump:p.shortJump,x:p.x,y:p.y,z:p.z,id:p.id,airborne:!!p.airborne,vy:p.vy??0,crouch:!!p.crouch}
     blocked=vertical=null
     const prior=special
     special=!!(p.swimming||p.parachute)
@@ -171,8 +169,6 @@ export function prediction(pos){
     if(Math.hypot(pos.x-target.x,pos.z-target.z)>3.6)return resetTo(target)
     if(!pending){
       vertical=target
-      pos.stamina=target.stamina
-      pos.exhausted=target.exhausted
     }
     dx=target.x-pos.x;dz=target.z-pos.z
   }
@@ -239,7 +235,7 @@ export function prediction(pos){
     const rate=(moving?4.4:7.5)+8*Math.min(1,Math.max(0,error-.35))
     let k=1-Math.exp(-rate*dt)
     if(moving&&dx*c.x+dz*c.z<0){
-      const speed=c.crouch?2.2:c.aim?2.7:c.sprint&&!p.exhausted?sprintSpeed:4.5
+      const speed=c.crouch?2.2:c.aim?2.7:c.sprint?sprintSpeed:4.5
       k=Math.min(k,speed*.58*dt/error)
     }
     if(dx||dz){

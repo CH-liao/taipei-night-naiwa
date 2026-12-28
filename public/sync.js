@@ -11,6 +11,7 @@ export const wireNumber=(key,v)=>typeof v==='number'&&!Number.isInteger(v)?Math.
 // Version 2: [id, field mask, values in bit order, optional object patch].
 // New entities, removals and full refreshes are ordinary objects. Positions
 // use the difference of two rounded integers to avoid accumulating drift.
+// Keep the retired stamina slot unused so existing field masks stay aligned.
 const fields=['x','z','yaw','speed','y','steer','spin','accel','look','pitch','stamina',
   'gaitPhase','stride','ack','hit','vy','braking','slip','pitchRoad','bankRoad','spring','lateral']
 const bits=Object.fromEntries(fields.map((k,i)=>[k,1<<i]))

@@ -5,7 +5,7 @@ import { heavyInput, useTarget, weapons } from '../public/rules.js'
 import { prediction } from '../public/motion.js'
 import { stepSeconds as dt, unpack } from '../public/sync.js'
 
-test('held Shift+W waits for stamina to recover and prediction matches every transition', () => {
+test('held Shift+W sustains full speed and prediction for 15 seconds', () => {
   const w = new World(), p = w.add('p', '甲')
   // Leave the street unobstructed for a continuous 15-second run.
   w.shops = []
@@ -13,23 +13,28 @@ test('held Shift+W waits for stamina to recover and prediction matches every tra
   w.vehicles = []
   Object.assign(p, { x: 0, z: -60 })
   const input = { x: 0, z: 1, sprint: true }
-  const pos = {}, motion = prediction(pos), changes = []
+  const pos = {}, motion = prediction(pos)
   for (let tick = 0; tick < 450; tick++) {
     const frame = w.snapshot(), before = frame.players[0], now = tick * dt * 1000
-    before.stamina = Math.round(before.stamina * 1000) / 1000
+    assert.ok(!('stamina' in before)&&!('exhausted' in before))
     motion.receive(before, frame, now, tick === 0)
     motion.frame(dt, input, before, frame, now + dt * 1000)
     w.input(p.id, input)
     w.step(dt)
     assert.ok(Math.abs(pos.z - p.z) < 1e-6, 'prediction drift at tick ' + tick)
-    if (!tick || before.exhausted !== p.exhausted) {
-      changes.push([tick, p.exhausted ? 4.5 : 9])
-      if (!p.exhausted) assert.ok(before.stamina >= 25)
-      else assert.ok(before.stamina <= 1)
-    }
+    if(tick>=3)assert.ok(Math.abs(p.speed-9)<1e-6,'speed at tick '+tick)
   }
-  assert.deepEqual(changes.map(c => c[1]), [9, 4.5, 9, 4.5, 9, 4.5])
-  for (let i = 1; i < changes.length; i++) assert.ok(changes[i][0] - changes[i - 1][0] >= 48)
+  assert.ok(p.z>74 && p.z<=75)
+})
+
+test('winter melon tea restores modest health without reintroducing stamina',()=>{
+  const w=new World(),p=w.add('p','甲')
+  p.hp=72
+  w.supply(p,'drink')
+  assert.equal(p.hp,87)
+  w.supply(p,'drink')
+  assert.equal(p.hp,100)
+  assert.ok(!('stamina' in p))
 })
 
 test('Q charges all four melee weapons, all guns and thrown weapons require left click', () => {
@@ -41,7 +46,7 @@ test('Q charges all four melee weapons, all guns and thrown weapons require left
     w.step(dt)
     if ([0,1,9,10].includes(k)) {
       assert.equal(p.action, 'heavy')
-      assert.equal(p.stamina, 78)
+      assert.equal('stamina' in p, false)
       assert.equal(w.events.find(e => e.type === 'swing').heavy, true)
       assert.ok(!w.events.some(e => e.type === 'shot'))
       for (let i=0;i<5;i++) w.step(dt)

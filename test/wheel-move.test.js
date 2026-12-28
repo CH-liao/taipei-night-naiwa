@@ -27,6 +27,7 @@ async function session(keys={},query=''){
     return nodes.get(id)
   }
   const wheel=$('loadout'),canvas=$('world'),panel=$('panel')
+  $('quick').firstChild=element()
   document.createElement=element
   canvas.parentElement={append(){}}
   Object.assign(wheel,{ownerDocument:document,hidden:true,firstChild:{getBoundingClientRect:()=>({width:400})},
@@ -98,6 +99,12 @@ async function session(keys={},query=''){
     actions:()=>packets.filter(p=>p.type==='act'),
     change:(patch,events=[])=>receive({type:'frame',tick:2,players:[{id:player.id,...patch}],events})}
 }
+
+test('three-digit invitations preserve leading zeros without requesting personal progress',async()=>{
+  const {packets}=await session({},'?guest=1&room=007')
+  const join=packets.find(p=>p.type==='join')
+  assert.deepEqual([join.mode,join.code,join.profile],['join','007',false])
+})
 
 test('R while climbing, rolling, boosting and firing sends a single switch without cancelling the chord',async()=>{
   const {receive,player,down,up,tick,press,release,emit,acquire}=await session()

@@ -63,6 +63,25 @@ for(const [k,old] of baseline)test('reload timing · '+weapons[k].name+' · manu
     assert.equal(p.reload,0)
   }
 })
+test('Shift during manual and automatic reload preserves timing and ammo across every firearm',()=>{
+  for(const [k] of baseline)for(const manual of [false,true]){
+    const capacity=weapons[k].clip,start=manual?Math.floor(capacity/2):0
+    const {w,p,mag,shots}=stage(k,start)
+    const duration=reloadDuration(k,mag),total=mag.ammo+mag.reserve
+    if(manual)w.act(p.id,'reload')
+    else w.step(dt)
+    assert.equal(p.reload,duration)
+    for(let i=1;i<=ticks(duration);i++){
+      w.input(p.id,{z:1,sprint:i%8>=2})
+      w.step(dt)
+      assert.ok(Math.abs(p.reload-Math.max(0,duration-i*dt))<1e-7,weapons[k].name+' tick '+i)
+      assert.equal(mag.ammo+mag.reserve,total)
+    }
+    assert.equal(mag.ammo,capacity)
+    assert.equal(shots().length,0)
+  }
+})
+
 for(const k of [4,21])test('reload one round at a time · '+weapons[k].name+' · interrupt, partial reserve, hold and switch',()=>{
   const {w,p,mag,step,shots}=stage(k,2,3)
   const period=weapons[k].reload/6

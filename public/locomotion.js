@@ -4,7 +4,7 @@ import { crossing } from './obstacles.js'
 import { ground, nearbyWalls, water } from './map.js'
 import { submerged } from './world-regions.js'
 import { westLip } from './water-climb.js'
-import { carTop, bodyRadius, needsRest, playerHeight, walkBody } from './rules.js'
+import { carTop, bodyRadius, playerHeight, walkBody } from './rules.js'
 import { stepSeconds } from './sync.js'
 
 const { abs, max, min, hypot } = Math
@@ -89,7 +89,6 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
     a.shortJump=false
   }
   a.aim = !!input.aim && !a.reload && !stun
-  a.exhausted = needsRest(a)
   if (jump && !a.webbed && (!a.airborne||a.grace>0) && !dodge && !stun) {
     a.airborne = true
     a.vy = 6.5
@@ -105,7 +104,7 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
   for(let i=0;i<(tail?.segments.length??1);i++){
     const seg=tail?.segments[i],travel=seg?.input??input,seconds=seg?.seconds??dt
     if(stun||a.webbed){a.walkX=a.walkZ=0;continue}
-    const sprint=travel.sprint&&!a.crouch&&!a.aim&&!a.exhausted&&!dodge
+    const sprint=travel.sprint&&!a.crouch&&!a.aim&&!dodge
     const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(travel)
     const scale=a.weapon===19?(input.fire?.4:.7):1
     const speed = dodge ? 10 : scale*(a.crouch ? 2.2 : a.aim ? (categoryOf(a.weapon)===2?3.25:2.7) : sprint ? sprintSpeed : 4.5)
@@ -132,10 +131,7 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
     if(abs(a.z-oz-mz)>.0001)a.walkZ=0
     if(dodge)a.walkX=a.walkZ=0
     const moved = hypot(a.x - ox, a.z - oz)
-    if(sprint&&(x||z)&&moved>seconds*.01){
-      ran=true
-      if(tail)tail.run+=seconds
-    }
+    if(sprint&&(x||z)&&moved>seconds*.01)ran=true
     if(moved>seconds*.01)a.speed=dodge?10:hypot(a.walkX,a.walkZ)
   }
   const floor = submerged(a.x,a.z,max(from,a.y))&&a.x>=westLip(a.z) ?

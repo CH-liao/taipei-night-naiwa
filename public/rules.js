@@ -207,14 +207,9 @@ export function vehiclePerformance(v){
   }
 }
 export const maxHealth=a=>a?.role==='swat'?150:a?.role==='cop'?125:100
-export function needsRest(p){
-  // Use the same precision as the network snapshot at both thresholds.
-  const stamina=Math.round(p.stamina*1000)/1000
-  return p.exhausted?stamina<25:stamina<=1
-}
 export const heavyInput=(p,held)=>isMelee(p?.weapon)&&held===true
 
-export const supplyField=key=>key==='armor'||key==='helmet'?key:key==='drink'?'stamina':'hp'
+export const supplyField=key=>key==='armor'||key==='helmet'?key:'hp'
 // Firearms count spare rounds separately from the loaded magazine.
 // A throwable stack includes the one currently in the player's hand.
 export const ammoCapacity=w=>w.reserve??w.max??w.clip*60

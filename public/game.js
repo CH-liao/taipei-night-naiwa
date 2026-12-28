@@ -84,8 +84,9 @@ const backups=guest?null:profileBackups()
 const meta=name=>document.querySelector?.('meta[name="'+name+'"]')?.content
 const version=clientVersion(typeof __TN_RELEASE__!=='undefined'?__TN_RELEASE__:'',
   meta('tn-release'),meta('tn-recovery'))
-let invite=params.get('room')?.toUpperCase()
-if(!/^[A-Z0-9]{6}$/.test(invite))invite=null
+const roomCode=/^\d{3}$/
+let invite=params.get('room')
+if(!roomCode.test(invite))invite=null
 const status=$('server'),error=$('error')
 function report(e){
   error.textContent='無法顯示 3D 場景，請確認 WebGL 2 已啟用或重新載入。'
@@ -109,7 +110,7 @@ if(guest){
 if(version.recovery)$('subtitle').textContent=(guest?'訪客 · ':'')+maintenanceNote
 nick.oninput=()=>{$('count').textContent=nick.value.length+' / 12';if(!updating&&!unconfirmed)error.textContent=''}
 nick.oninput()
-if(invite&&/^[A-Z0-9]{6}$/.test(invite))$('quick').firstChild.textContent='加入房間 '+invite
+if(invite)$('quick').firstChild.textContent='加入房間 '+invite
 function busy(on){
   for(const el of document.querySelectorAll('.entry button'))el.disabled=on
 }
@@ -259,11 +260,11 @@ $('invite').onclick=copyInvite
 $('quick').onclick=()=>invite?start('join',invite):start('quick')
 $('create').onclick=()=>start('create')
 $('join').onclick=()=>{
-  dialog('輸入房號','<input id="code" maxlength="6" placeholder="6 位房號" aria-label="房號"><button class="primary" id="go">加入房間</button>')
+  dialog('輸入房號','<input id="code" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="3 位數房號" aria-label="房號"><button class="primary" id="go">加入房間</button>')
   $('code').focus()
   $('go').onclick=()=>{
-    const code=$('code').value.trim().toUpperCase()
-    if(!/^[A-Z0-9]{6}$/.test(code)){$('heading').textContent='房號需為 6 位英數字';return}
+    const code=$('code').value.trim()
+    if(!roomCode.test(code)){$('heading').textContent='房號需為 3 位數字';return}
     panel.close();start('join',code)
   }
   $('code').onkeydown=e=>{if(e.key==='Enter')$('go').click()}
@@ -703,7 +704,7 @@ function windup(heavy=false){
   const weapon=me.weapon,now=performance.now()
   // Firearms run from the sequenced trigger in input(), not the melee timer.
   if(isGun(weapon)||!me.hp||me.bail||me.vehicle||me.reload||now<view.readyAt||heavy&&!isMelee(weapon))return
-  if(!isMelee(weapon)&&!me.inventory[weapon]?.ammo||isMelee(weapon)&&me.stamina<(heavy?22:8))return
+  if(!isMelee(weapon)&&!me.inventory[weapon]?.ammo)return
   const due=view.readyAt
   view.readyAt=(due&&now-due<40?due:now)+1000*fireInterval(weapon,heavy)
   const previous=swings.at(-1)

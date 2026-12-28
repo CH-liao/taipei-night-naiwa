@@ -45,7 +45,11 @@ const server = createServer({headersTimeout:10000,requestTimeout:15000,maxHeader
   if (!file) { res.writeHead(404); return res.end() }
   if(file.type==='text/html'){
     res.setHeader('Cache-Control','private, no-store')
-    if(guestOnly&&req.url!=='/?guest=1')return res.writeHead(302,{Location:'/?guest=1'}).end()
+    if(guestOnly){
+      const room=params.get('room')
+      const target='/?guest=1'+(/^\d{3}$/.test(room)?'&room='+room:'')
+      if(req.url!==target)return res.writeHead(302,{Location:target}).end()
+    }
     if(params.get('guest')!=='1'&&req.method==='GET'&&!draining){
       try{await profiles.prepare(req,res)}catch{console.warn('Unable to prepare profile')}
       if(res.destroyed)return

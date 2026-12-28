@@ -783,7 +783,7 @@ test('WS · airborne pistol shot, movement, dodge rejection and landing agree on
     assert.ok(rows.some(r => r.airborne && r.vy > 0))
     assert.ok(rows.some(r => r.airborne && r.vy < 0))
     assert.ok(rows.slice(0, -1).every(r => r.y > 0 && r.airborne === true))
-    assert.ok(rows.every(r => r.hp === 100 && r.stamina >= 88 && r.action !== 'dodge'))
+    assert.ok(rows.every(r => r.hp === 100 && r.stamina === undefined && r.action !== 'dodge'))
     const landed = rows.at(-1)
     assert.deepEqual([landed.y, landed.vy, landed.clerkHP], [0, 0, 65])
   }

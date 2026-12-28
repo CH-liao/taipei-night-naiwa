@@ -311,7 +311,7 @@ export class World {
     const pos = this.entrySpot()
     const p = actor(id, pos ?? spawn)
     Object.assign(p, {
-      name, armor: 100, helmet:50, death:null, stamina: 100, money: 1_000_000, wanted: 0, weapon: 0, inventory: starterInventory(),
+      name, armor: 100, helmet:50, death:null, money: 1_000_000, wanted: 0, weapon: 0, inventory: starterInventory(),
       slots:defaultSlots.slice(),loaded:false,spin:0,heat:0,overheat:false,holster:null,sling:null,
       protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0,
       airborne: false, vy: 0, garage: [], mods: {}, primed: false, charge: 0,
@@ -605,7 +605,7 @@ export class World {
     }
     switch (op) {
       case 'dodge':
-        if (!p.airborne && !p._.jump && !p.webbed && p.stamina >= 24 && !p._.dodge && !p._.cooldown) {
+        if (!p.airborne && !p._.jump && !p.webbed && !p._.dodge && !p._.cooldown) {
           cancelThrow(p)
           const { x, z } = p._.input
           p._.roll = x || z ? atan2(x, z) : p.yaw + PI / 2
@@ -616,7 +616,6 @@ export class World {
           p._.swing=null
           action(p,'dodge',true)
           this.events.push({type:'dodge',id,seq:++this.eventSeq,at:this.time,heading:p.rollYaw})
-          p.stamina -= 24
         }
         break
       case 'equip':
@@ -899,7 +898,7 @@ export class World {
       p.inventory[p.weapon].reserve += ammoOffer(p).count
     } else {
       const field = supplyField(key)
-      p[field] = min(key==='helmet'?50:100, p[field] + (key === 'food' ? 30 : 100))
+      p[field] = min(key==='helmet'?50:100, p[field] + (key === 'food' ? 30 : key === 'drink' ? 15 : 100))
     }
     return true
   }
@@ -1207,7 +1206,6 @@ export class World {
         vel.landed = true
         vel.x *= .46
         vel.z *= .46
-        p.stamina = max(0, p.stamina - min(60, vel.speed*1.4))
         this.hurt(p, min(100, (vel.speed - 4) * 1.68), null, vel.impact, {cause:'bail'})
         if (!p.hp) return
       }
@@ -1234,7 +1232,6 @@ export class World {
     p.bail=min(1.2,.34+damage*.012)
     p._.bailVel={x:0,z:0,speed:0,impact:p.yaw,landed:true}
     p._.press=p._.swing=null
-    p.stamina=max(0,p.stamina-damage*.4)
   }
 
   slideDownhill(a, dt) {
@@ -1356,11 +1353,10 @@ export class World {
       if(factor!==1&&zones)zones={head:(zones.head||0)*factor,torso:(zones.torso||0)*factor}
     }
     const guard = melee && a.aim && isMelee(a.weapon) && !a._.swing && !a.bail && !a._.stun &&
-      a.stamina >= 10 && cos(impact - a.yaw) < -.3
+      cos(impact - a.yaw) < -.3
     if (guard) {
       damage *= .18
       a._.counter = .65
-      a.stamina -= 10
     }
     const part=contact?.part
     const direct=!a.role && (melee||isGun(contact?.weapon))
@@ -1600,9 +1596,6 @@ export class World {
     p._.empty = null
     if(k===19&&(p.spin<1||p.overheat))return
     const heavy = melee && i.heavy
-    const cost = melee ? heavy ? 22 : 8 : 0
-    if (p.stamina < cost) return
-    p.stamina -= cost
     p.protect = 0
     p._.lastShotAt=this.time
     p._.cooldown = fireInterval(k,heavy)
@@ -2147,8 +2140,6 @@ export class World {
       if(this.time>until||p.vehicle||p.bail||p.webbed||p.parachute||p.swimming)m.buffer=null
       else if(!m.stun&&!m.dodge&&(op!=='dodge'||!p.airborne&&!m.cooldown))this.act(p.id,op,value)
     }
-    if(!p.vehicle&&p.reload&&m.input.sprint&&!m.sprinting&&(m.input.x||m.input.z)&&p.inventory[p.weapon]?.ammo)p.reload=p.reloadSpan=0
-    m.sprinting=!!(m.input.sprint&&(m.input.x||m.input.z))
     const tail=strideSlice(p,dt)
     if (p.bail) return this.bailStep(p, dt)
     if (p.vehicle&&!p.rideGun) {
@@ -2183,7 +2174,6 @@ export class World {
       m.press=m.jump=null
       return
     }
-    const recovery = min(100 - p.stamina, dt * 15)
     const descent=p.airborne?-p.vy:0
     const run = movePlayer(p, i, dt, this.actors, this.mobile ?? this.vehicles.concat(this.craft), m, this.poles,tail)
     // Retain a fresh downward-phase press through contact, never through
@@ -2197,8 +2187,6 @@ export class World {
       this.fallImpact(p,descent)
       if(!p.hp||p.bail)return
     }
-    if (run) p.stamina = max(0, p.stamina - (tail?.run??dt) * 13)
-    else if (!m.dodge && !m.cooldown && !p.aim) p.stamina += recovery
     if (p.airborne) m.dodge = 0
     if (isThrowable(p.weapon)) {
       const slot = p.inventory[p.weapon]
@@ -3609,7 +3597,7 @@ export class World {
     if (!pos) return this.waitForSpace(a)
     if (!a.role) {
       if(a.climb){a.climb=0;m.ascent=null}
-      Object.assign(a, { protect: 3, stamina: 100, aim: false, crouch: false, airborne: false, vy: 0,
+      Object.assign(a, { protect: 3, aim: false, crouch: false, airborne: false, vy: 0,
         swimming: false, parachute: false, rescue: 0, waitingSpawn: false })
       if(!m.waitingHP){a.armor=100;a.helmet=50}
       if(m.pendingKit&&!m.waitingHP){

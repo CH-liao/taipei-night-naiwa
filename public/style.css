@@ -41,10 +41,9 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #content h3{font-size:15px;color:var(--yellow);letter-spacing:.06em;margin:6px 0 0}
 .save-profile{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;background:#0a1021bf;border:1px solid #afcaff2e;border-radius:9px;padding:14px 16px;margin-bottom:5px}
 .save-profile>span{font-size:12px;color:#c7d2ea}
-#saveMode,#profile{color:var(--mint)}
-#saveMode.guest,#profile.guest{color:#ffd58f}
-#saveMode::before,#profile::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin:0 .55em .15em 0}
-#profile{white-space:nowrap;font-size:12px}
+#saveMode{color:var(--mint)}
+#saveMode.guest{color:#ffd58f}
+#saveMode::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin:0 .55em .15em 0}
 #saveScope{grid-column:1/-1;font-size:14px;line-height:1.7}
 #resume{font-size:17px;min-height:51px}
 #saveExit{min-height:50px;color:var(--mint);border-color:#78f4da88;background:#78f4da12}
@@ -237,7 +236,6 @@ dialog:has(#map) .dialoghead{margin-bottom:10px}
 #hud #account{transform-origin:top right}
 #hud #radar{transform-origin:bottom left}
 #hud #kit{transform-origin:bottom right}
-@media(max-width:840px){#hud #profile{max-width:8.2rem;overflow:hidden;display:inline-block;text-overflow:ellipsis;vertical-align:middle}}
 
 #clock,#routeBar,#alert{position:absolute;left:3%;top:calc(4% + 49px);font-size:12px;font-weight:600;letter-spacing:.03em;background:#0b142acc;border-radius:6px;padding:6px 9px}
 #clock{color:#b8ede3}
@@ -424,7 +422,6 @@ dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
 .wheel-guide strong{color:#fff}.wheel-guide .current{color:var(--yellow)}
 @media(max-width:540px){
   #ping{display:none}#top{padding-inline:8px}
-  #profile{font-size:10px}
   .listing{font-size:13px;padding-inline:8px;gap:5px}
   dialog{padding:19px}
   .wheel-guide{gap:.65em}

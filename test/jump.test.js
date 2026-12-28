@@ -44,12 +44,12 @@ test('W+D at yaw π/8 preserves direction and speed in prediction and the simula
   }
 })
 
-test('running against a counter costs no stamina and does not animate steps', () => {
+test('running against a counter does not animate steps or require stamina', () => {
   const { p, step } = stage(16, -13.034)
   for (let i = 0; i < 60; i++) step({ z: -1, sprint: true })
-  assert.deepEqual([p.z, p.speed, p.action, p.stamina], [-13.034, 0, 'idle', 100])
+  assert.deepEqual([p.z, p.speed, p.action], [-13.034, 0, 'idle'])
   step({ x: 1, z: -1, sprint: true })
-  assert.ok(p.speed && p.stamina < 100)
+  assert.ok(p.speed && !('stamina' in p))
 })
 
 test('a held or re-pressed jump, crouch and dodge cannot restart flight or change the pose midair', () => {
@@ -78,7 +78,7 @@ test('one dodge cannot be stacked or converted into a buffered jump', () => {
   for (let i = 0; i < 9; i++) {
     w.act(p.id, 'dodge')
     step({ jump: true })
-    assert.equal(p.stamina, 76)
+    assert.ok(p._.dodge>0 && !('stamina' in p))
   }
   for (let i = 0; i < 25; i++) step({ jump: true })
   assert.equal(p.airborne, false)

@@ -9,7 +9,6 @@ import {protocol,format} from './release.js'
 import {admission,packetShape} from './transport.js'
 
 const id=()=>randomBytes(16).toString('hex')
-const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const send=(socket,packet)=>socket.send(JSON.stringify(packet))
 const reject=(ws,message)=>{send(ws,{type:'error',message});ws.close(1008)}
 const cleanName=s=>typeof s==='string'?Array.from(s.replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim()).slice(0,12).join(''):''
@@ -148,7 +147,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
       for(const r of rooms.values()) if(!r.private&&!r.locked&&!atCapacity(r))return r
     }
     if(!['quick','create'].includes(mode)||rooms.size>=32) return
-    do {code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')} while(rooms.has(code))
+    do {code=String(randomInt(1000)).padStart(3,'0')} while(rooms.has(code))
     const room={code,private:mode==='create',members:new Map(),pending:0,world:new World(),frame:0}
     room.world.recovery=recovery
     room.streams=[stream(15,false),stream(rate,true)]

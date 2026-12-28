@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
-import { weapons, moveBody, seatSide, seatPose, traceCar, walkBody } from '../public/rules.js'
+import { weapons, eyeHeight, moveBody, seatSide, seatPose, traceCar, walkBody } from '../public/rules.js'
 import { bounds } from '../public/map.js'
 
 const advance = (w, frames = 1) => {
@@ -169,7 +169,7 @@ test('commerce checks distance, type, stock and funds. Robbery cancels on discon
   assert.equal(store.robber, null)
 })
 
-test('PvP blocks, stamina, protection and re-entry in the same world', () => {
+test('PvP blocks, protection and re-entry in the same world', () => {
   const w = new World(), p = w.add('p', '甲'), b = w.add('b', '乙')
   Object.assign(b, { x: p.x + 1.2, z: p.z })
   const attack = { yaw: Math.PI / 2, fire: true }
@@ -179,12 +179,12 @@ test('PvP blocks, stamina, protection and re-entry in the same world', () => {
   b.protect = 0
   w.input('b', { yaw: -Math.PI / 2, aim: true })
   advance(w, 11)
-  assert.ok(b.hp > 90 && b.hp < 100 && b.stamina < 100)
+  assert.ok(b.hp > 90 && b.hp < 100 && !('stamina' in b))
   w.input('p', {})
   w.input('b', {})
   advance(w, 12)
   w.give(p, 6)
-  w.input('p', { ...attack, aim: true, pitch: -.24 })
+  w.input('p', { ...attack, aim: true, pitch: Math.atan2(1.6 - eyeHeight(p), b.x - p.x) })
   advance(w)
   assert.equal(b.hp, 0)
   assert.ok(b.respawn > 0)

@@ -176,7 +176,7 @@ test('shop stays open, waits for the authoritative receipt and updates quantitie
 })
 
 function prepareHud(){
-  for(const id of ['hp','armor','helmet','helmetValue','armorValue','radar','district','money','wanted','dispatch','invite','ping','profile','kit',
+  for(const id of ['hp','armor','helmet','helmetValue','armorValue','radar','district','money','wanted','dispatch','invite','ping','kit',
     'reticle','down','prompt','targeting','mini','clock','arrow','journey','alert'])els[id]=element()
   els.toss={firstChild:element(),lastChild:{firstChild:element()}}
   els.mini.getContext=()=>new Proxy({},{get:()=>()=>{}})
@@ -187,7 +187,7 @@ function commerce(){
   const world=new World(),p=world.add('p1','旅客')
   p.inventory.fill(null,1);p.money=1200
   Object.assign(p,{x:31,z:-12.5})
-  const state={},room={online:[p.id],profile:true,code:'ABC123'}
+  const state={},room={online:[p.id],profile:true,code:'007'}
   function frame(reconnected=false){
     if(reconnected)assert.equal(world.restore(world.disconnect(p.id)),p)
     unpack({ ...structuredClone(world.snapshot()),full:true },state)
@@ -427,7 +427,7 @@ test('a disconnected buy never enters pending state, and a reconnect preserves t
 test('HUD follows a real grenade pickup, prepare and cancel without spending the stack',()=>{
   const {hud}=ui
   prepareHud()
-  const w=new World(),p=w.add('p1','職員'),room={online:['p1'],profile:true,code:'ABC123'}
+  const w=new World(),p=w.add('p1','職員'),room={online:['p1'],profile:true,code:'007'}
   p.inventory.fill(null,1);p.money=1200
   const update=()=>{
     const state=unpack({...w.snapshot(),full:true},{})
@@ -437,7 +437,7 @@ test('HUD follows a real grenade pickup, prepare and cancel without spending the
   Object.assign(p,{x:item.x,z:item.z})
   update()
   assert.match(els.prompt.textContent,/拾取 手榴彈 × 3/)
-  assert.equal(els.profile.textContent,'個人存檔')
+  assert.equal(els.invite.textContent,'007 · 1/8　邀請')
   w.act(p.id,'use')
   w.input(p.id,{aim:true})
   w.step(1/30)
@@ -449,7 +449,8 @@ test('HUD follows a real grenade pickup, prepare and cancel without spending the
   w.input(p.id,{aim:false})
   w.step(1/30)
   update()
-  assert.equal(els.profile.textContent,'訪客 · 不存檔')
+  assert.equal(els.invite.textContent,'007 · 1/8　邀請')
+  assert.doesNotMatch(readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),/id="profile"/)
   assert.equal(els.toss.lastChild.hidden,true)
   assert.match(els.kit.innerHTML,/手榴彈.*<b>3<\/b> 顆/)
 })
