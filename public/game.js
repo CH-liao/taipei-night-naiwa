@@ -395,6 +395,7 @@ function connect(ready){
     trace.decode+=performance.now()-beginDecode
     if(msg.full)trace.mark('full-snapshot')
     if(msg.syncHz)view.syncHz=room.syncHz=msg.syncHz
+    view.online=msg.online
     Object.assign(room,{host:msg.host,online:msg.online,tick:msg.tick,locked:msg.locked,now:msg.now})
     const prev=me
     me=state.players.get(room.id)
@@ -505,8 +506,9 @@ function eventEffect(e){
   const play=(type,level,src=e)=>spatial(type,level,me,view.yaw,src,undefined,e.type==='horn'?e.kind:e.voice)
   if(e.type==='plate'&&e.id===me.id){
     const label=e.heat==null?(e.broken?'破甲':'命中車體'):
-      e.broken?'熔毀':e.heat===100?'熔穿裝甲':'熔甲 '+e.heat+'%'
-    view.plate={until:performance.now()+(e.heat!=null&&!e.broken?180:580),text:label+' −'+Math.round(e.damage)}
+      e.broken?'車體熔毀':e.heat===100?'熔穿裝甲':'命中 · 熔甲 '+e.heat+'%'
+    view.plate={until:performance.now()+(e.broken?850:e.heat!=null?390:580),heat:e.heat,broken:e.broken,
+      text:label+' −'+Math.round(e.damage)}
     return
   }
   if(e.type==='mounted'){

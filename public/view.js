@@ -13,13 +13,13 @@ import {prepareAirliner} from './airliner-art.js'
 import { supplyView } from './supply-view.js'
 import * as T from 'three'
 import {firstPersonKit,steeringHands} from './first-person.js'
-import {nearbyPlayer} from './navigation.js'
+import {playerTags} from './player-tags.js'
 import {rearMirror} from './mirror.js'
 import {buildCity} from './city.js'
 import {buildRoadside} from './props.js'
 import {makeCar,warmCar,makeBolt} from './cars.js'
 import {makeFrog,warmFrogs,frogCostume} from './frog.js'
-import {outfit,colors,handle} from './controls.js'
+import {outfit,handle} from './controls.js'
 import {warmOxBody} from './ox-body.js'
 import {warmOxHead} from './ox-head.js'
 import {prepareNap} from './ox-coat.js'
@@ -157,6 +157,7 @@ export function createView(canvas,options){
   world.add(guide.group,ordnance.group)
   const effectParents=new Map([guide.group,ordnance.group,blasts.group].flatMap(group=>group.children.map(m=>[m,group])))
   let primed=null
+  const updateNames=playerTags(document.querySelector('#hud'))
   const models=new Map(),sparks=[],free=[]
   const projection=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere()
   // Build and upload small batches in the lobby, including a join on the first paint.
@@ -184,7 +185,7 @@ export function createView(canvas,options){
     // variants. Warm real car paint, glass, rim instances, crew and hands
     // in *both* passes before entering a first-person driving scene.
     // Submit the exact instance buffers and material variants used by the first shot.
-    for(const m of [beams,halos,brass,scar,...effectParents.keys()])yield m
+    for(const m of [beams,halos,waves,brass,scar,...effectParents.keys()])yield m
     for(let k=20;k<=23;k++)yield projectileModel(k)
     yield* supplyModels.batches
     for(const m of [makeCar('sedan'),makeFrog('driver')]){
@@ -253,6 +254,7 @@ export function createView(canvas,options){
   const lastRound=new T.Vector3()
   let impactUntil=0
   const bracket=document.querySelector('#lockOn'),mark=vec()
+  const pulseHit=document.querySelector('#pulseHit')
   const target=document.querySelector('#target'),stats=document.querySelector('#stats')
   let frames=0,stamp,kick=0,start=performance.now()/1000,firstFrame
   const frameTimes=[]
@@ -302,23 +304,16 @@ export function createView(canvas,options){
     }
     world.add(m,shade)
     const entry={m,shade,key,costume:a.role&&frogCostume(a.role,a.variant,a.job)}
-    if(key==='players'){
-      entry.tag=document.createElement('span')
-      entry.tag.className='tag';entry.tag.textContent=handle(a)
-      entry.tag.style.borderLeft='4px solid '+colors[outfit(a)%8]
-      document.querySelector('#hud').append(entry.tag)
-    }
     models.set(a.id,entry)
     return entry
   }
   function prune(state){
-    for(const [id,{m,shade,key,tag,costume}] of models){
+    for(const [id,{m,shade,key,costume}] of models){
       if(state?.[key].has(id))continue
       allowSight(m,false)
       const pool=key==='npcs'&&residents.get(costume)
       if(pool&&pool.length<12)pool.push(m)
       else m.userData.dispose?.()
-      tag?.remove()
       world.remove(m,shade);models.delete(id)
     }
   }
@@ -437,13 +432,47 @@ export function createView(canvas,options){
   const hot=new T.Color(0xdfffff),aqua=new T.Color(0x00caff),azure=new T.Color(0x004bf9)
   const tint=new T.Color()
   const halos=batch(192,glowTube,glowLight)
+  const waveLight=glowLight.clone()
+  waveLight.side=T.DoubleSide
+  waveLight.forceSinglePass=true
+  const waves=batch(40,new T.RingGeometry(.84,1,40),waveLight)
+  const impactPoint=vec(),scatter=vec()
+  function pulseContact(e,line){
+    const heat=e.heat/100
+    impactPoint.copy(end).lerp(muzzle,min(1,.21/max(.001,line.scale.z)))
+    const spot=streak(impactPoint,.096,heat>.25?molten:aqua)
+    spot.glow=true
+    spot.mesh.scale.set(.32+.65*heat,.32+.65*heat,.18)
+    spot.mesh.quaternion.copy(line.quaternion)
+    // Even the first cold round gives a visible contact. Limit expanding
+    // ripples and radial sprays per shooter during continuous 30 Hz fire.
+    const source=models.get(e.source),now=performance.now()
+    if(source){
+      if(source.lastHull===e.targetId&&now<source.nextWave&&!(e.heat===100&&source.warming))return
+      source.lastHull=e.targetId
+      source.warming=e.heat<100
+      source.nextWave=now+138
+    }
+    const ring=streak(impactPoint,.31,heat>.68?molten:aqua)
+    ring.wave=true
+    ring.mesh.quaternion.copy(line.quaternion)
+    ring.radius=min(2.4,1.04+line.scale.z*.009)+.35*heat
+    for(let j=0;j<6;j++){
+      const a=e.seq*.51+j*PI/3
+      const spark=streak(impactPoint,.17+.03*(j%3),j%2?flare:heat>.35?molten:hot)
+      spark.moving=true
+      spark.mesh.scale.set(.04,.04,.18)
+      spark.v.set(cos(a),sin(a),-.35-.13*(j%3)).applyQuaternion(line.quaternion).multiplyScalar(4+heat*3)
+      spark.mesh.lookAt(scatter.copy(impactPoint).add(spark.v))
+    }
+  }
   for(let i=0;i<128;i++)free.push({mesh:new T.Object3D(),v:vec()})
   const end=vec(),muzzle=vec(),bore=vec(),heard=new Map()
   const dust=new T.Color(0xd5c5ab),grit=new T.Color(0x878597)
   let recoilWeapon=0,recoilAge=1
   function streak(e,life,color){
     const s=free.pop()??{mesh:new T.Object3D(),v:vec()}
-    s.glow=false;s.life=life;s.color=color;s.moving=false;s.fresh=true
+    s.glow=s.wave=false;s.life=life;s.color=color;s.moving=false;s.fresh=true
     s.mesh.position.copy(e)
     sparks.push(s)
     return s
@@ -524,20 +553,7 @@ export function createView(canvas,options){
       line.lookAt(end)
       line.position.lerp(end,.5)
       if(e.pulse){
-        if(e.heat>0){
-          const heat=e.heat/100
-          const spot=streak(end,.096,molten)
-          spot.glow=true
-          spot.mesh.scale.set(.12+.68*heat,.12+.68*heat,.14)
-          spot.mesh.quaternion.copy(line.quaternion)
-          if(e.heat>35){
-            const spark=streak(end,.12+.16*heat,e.heat===100?flare:molten)
-            spark.moving=true
-            spark.mesh.scale.set(.031,.031,.15)
-            spark.v.set(sin(e.seq*2.4)*1.5,1.6*heat,cos(e.seq*2.4)*1.5)
-            spark.mesh.lookAt(bore.copy(end).add(spark.v))
-          }
-        }
+        if(e.heat!=null)pulseContact(e,line)
         for(const color of [aqua,azure]){
           const halo=streak(muzzle,.096,color)
           halo.glow=true
@@ -643,7 +659,7 @@ export function createView(canvas,options){
       reloadReserve=reserve
     }
     menu.visible=!me;world.visible=!!me
-    if(!me)steam.hide()
+    if(!me){steam.hide();updateNames()}
     if(!me){
       waterFx.reset()
       if(firstFrame)sectors.update(camera,null)
@@ -758,10 +774,21 @@ export function createView(canvas,options){
         }
       }
       const players=track.players(state.players,t,view),npcs=track.npcs(state.npcs,t,view)
+      updateNames(camera,view.photo?null:me,players,cars,craft,projectiles,view.online,canvas.clientWidth,canvas.clientHeight)
       view.zero=null
       if(obstruction)obstruction.hidden=true
       if(strikeDot)strikeDot.hidden=true
       const station=mount??localCar
+      const plate=performance.now()<view.plate?.until?view.plate:null
+      const confirmed=plate?.heat!=null&&station?.kind==='ufo'&&isGunner(station,me)&&!view.rear
+      if(pulseHit){
+        if(pulseHit.hidden===confirmed)pulseHit.hidden=!confirmed
+        if(confirmed&&pulseHit.textContent!==plate.text){
+          pulseHit.textContent=plate.text
+          pulseHit.style.setProperty('--heat',(plate.broken?100:plate.heat)+'%')
+          pulseHit.style.setProperty('--ion',plate.broken?'#ff7766':plate.heat>=70?'#ffbd66':'#74faff')
+        }
+      }
       view.mountSight=null
       if(reticle&&isGunner(station,me)&&!view.rear){
         guide.group.visible=false
@@ -781,7 +808,7 @@ export function createView(canvas,options){
         reticle.style.setProperty('--focus','8px')
         const gun=gunOf(station)
         const status=!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
-        const hit=performance.now()<view.plate?.until?'　'+view.plate.text:''
+        const hit=plate&&plate.heat==null?'　'+plate.text:''
         const missile=guided(station.kind)&&aim
         const heavy=missile||gun.interval
         const count=station.rounds??magazine.clip
@@ -860,7 +887,8 @@ export function createView(canvas,options){
           bounds.center.copy(a);bounds.center.y+=1
           bounds.radius=key==='craft'?max(7,craftStats[a.kind].radius):
             key==='vehicles'?(a.kind==='semi'&&!a.mode?10:max(5,vehicleStats[a.kind].radius)):a.vehicle?4:2.5
-          const limit=key==='craft'||a.kind==='bolt'?max(178,combatLimit):combatLimit
+          const occupied=a.seats?.some(id=>id&&players.has(id))
+          const limit=key==='players'||occupied?max(270,combatLimit):key==='craft'||a.kind==='bolt'?max(178,combatLimit):combatLimit
           let hiddenActor=dist>limit||!frustum.intersectsSphere(bounds)&&!(cabin&&mirror.frustum.intersectsSphere(bounds))
           if(hiddenActor&&a.detached){
             bounds.center.copy(a.detached)
@@ -869,10 +897,9 @@ export function createView(canvas,options){
           if(!self&&hiddenActor){
             if(entry?.m.userData.localSight)allowSight(entry.m,false)
             if(entry?.m.parent)world.remove(entry.m,entry.shade)
-            if(entry?.tag)entry.tag.hidden=true
             continue
           }
-          const {m,shade,tag}=entry??make(a,key)
+          const {m,shade}=entry??make(a,key)
           if(!m.parent){world.add(m,shade);m.position.copy(a)}
           m.visible=!(self&&rig.hideSelf&&!view.photo)
           shade.visible=!a.vehicle&&key!=='projectiles'
@@ -893,20 +920,6 @@ export function createView(canvas,options){
           if(key==='vehicles'){
             m.rotation.order='YXZ';m.rotation.z=a.roll||0
             if(a.roll)m.position.y=a.y+rollLift(a)
-          }
-          if(tag){
-            tag.classList.toggle('mate',!!me.team&&me.team===a.team)
-            let hidden=true
-            if(!self&&dist<26&&!a.vehicle&&a.hp&&(me.team&&me.team===a.team||nearbyPlayer(me,a,state))){
-              const above=m.position.clone().add(vec(0,a.crouch?1.55:2,0))
-              const ray=above.clone().sub(camera.position),len=ray.length()
-              above.project(camera)
-              if(abs(above.z)<1&&traceWall(camera.position,ray.normalize())>len&&!smokeBetween(projectiles.values(),camera.position,{x:a.x,y:a.y+1,z:a.z})){
-                hidden=false
-                tag.style.left=(above.x+1)*50+'%';tag.style.top=(1-above.y)*50+'%'
-              }
-            }
-            if(tag.hidden!==hidden)tag.hidden=hidden
           }
           const floor=key==='players'?supportHeight(m.position):a.kind==='boat'||craftStats[a.kind]?.marine?water[0].y:ground(m.position.x,m.position.z,m.position.y)
           if(key==='craft'&&(a.y-floor>12||a.kind==='sub'&&a.y<floor-.1))shade.visible=false
@@ -989,7 +1002,7 @@ export function createView(canvas,options){
       world.remove(beams);beams.dispose()
       beams=batch(sparks.length*2)
     }
-    beams.count=halos.count=0
+    beams.count=halos.count=waves.count=0
     for(let i=sparks.length-1;i>=0;i--){
       const s=sparks[i]
       if(!me||!s.fresh&&(s.life-=dt)<0){
@@ -1000,6 +1013,16 @@ export function createView(canvas,options){
       }
       s.fresh=false
       if(s.blast){s.mesh.scale.setScalar(2*sin(s.life/.3*PI));continue}
+      if(s.wave){
+        if(waves.count<waves.instanceMatrix.count){
+          const fade=s.life/.31
+          s.mesh.scale.setScalar(.22+s.radius*(1-fade*fade))
+          s.mesh.updateMatrix()
+          waves.setMatrixAt(waves.count,s.mesh.matrix)
+          waves.setColorAt(waves.count++,tint.copy(s.color).multiplyScalar(fade*1.7))
+        }
+        continue
+      }
       if(s.moving){
         s.mesh.position.addScaledVector(s.v,dt);s.v.y-=5*dt
         s.mesh.scale.z=max(.005,s.life*.7)
@@ -1016,6 +1039,8 @@ export function createView(canvas,options){
       beams.setMatrixAt(beams.count,s.mesh.matrix)
       beams.setColorAt(beams.count++,s.color)
     }
+    waves.visible=waves.count>0
+    if(waves.visible)waves.instanceMatrix.needsUpdate=waves.instanceColor.needsUpdate=true
     halos.visible=halos.count>0
     if(halos.visible)halos.instanceMatrix.needsUpdate=halos.instanceColor.needsUpdate=true
     beams.visible=beams.count>0

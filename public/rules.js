@@ -1148,7 +1148,7 @@ export function combatDistance(me,pos,camera,quality,aim,mount){
 
 // When crossing the shoreline the ray can continue below the pavement
 // plane, but only as far as the water surface or the next bank.
-function terrainHit(o,d,limit){
+export function terrainHit(o,d,limit){
   // Sample only rays whose finite combat segment can reach uneven terrain.
   const x2=o.x+d.x*limit,z2=o.z+d.z*limit
   if(Math.max(o.x,x2)>576&&Math.max(o.z,z2)>528 ||

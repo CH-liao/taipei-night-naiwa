@@ -135,8 +135,7 @@ export function zoomMap(room,factor,u=.5,v=.5){
   room.focus=zoom===1?null:{x:(box.minX+box.maxX)/2+(u-.5)*delta,z:(box.minZ+box.maxZ)/2+(v-.5)*delta}
   room.zoom=zoom
 }
-// Names and full-map markers use the same sight restrictions. The simulation
-// still receives remote poses for rendering and authoritative combat.
+// Map markers keep their local range independently of the overhead name tags.
 export function nearbyPlayer(me,p,state){
   if(!p.hp||!me.hp||p.protect||p.vehicle)return false
   const distance=gap(me,p)

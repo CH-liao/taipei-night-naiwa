@@ -627,10 +627,53 @@ function craftFinish(kind){
 const burner=fire.clone()
 burner.color.setHex(0xff8e34)
 
+// A translucent, depth-tested drive field. The rim, corona and underside
+// share a single buffer. Vertex alpha gives the fringe a soft falloff
+// without adding a scene light or a full-screen bloom pass.
+let saucerField
+const litRim=new T.MeshBasicMaterial({color:0xb8ffff,toneMapped:false,fog:false,side:T.DoubleSide})
+function driveField(){
+  if(!saucerField){
+    const points=[],colors=[],indices=[]
+    const blue=new T.Color(0x116aff),cyan=new T.Color(0x12efff),white=new T.Color(0xbaffff)
+    function strip(profile,lobes=0){
+      const start=points.length/3
+      let base=start
+      for(const [radius,y,color,alpha] of profile){
+        for(let i=0;i<96;i++){
+          const a=tau*i/96
+          points.push(radius*sin(a),y,radius*cos(a))
+          colors.push(color.r,color.g,color.b,alpha*(lobes ? .63+.37*cos(a*lobes):1))
+          const j=base+i,k=base+(i+1)%96
+          if(base!==start)indices.push(j-96,k-96,j,j,k-96,k)
+        }
+        base+=96
+      }
+    }
+    strip([[1.08,1.15,cyan,0],[1.4,1.1,cyan,.24],[2.18,.91,cyan,.33],[2.32,.8,white,.96],
+      [2.39,.77,cyan,.69],[2.62,.74,blue,.22],[3.05,.7,blue,0]],8)
+    strip([[2.38,1.25,blue,0],[2.36,.84,cyan,.42],[2.36,.73,white,.9],[2.36,.61,cyan,.45],[2.38,.18,blue,0]])
+    strip([[2.36,.72,cyan,.5],[2.11,.39,blue,.14],[1.45,.05,blue,0],[.83,.08,cyan,.5],
+      [.58,.09,white,.9],[.69,-.21,cyan,.52],[1.12,-1.57,blue,0]],6)
+    saucerField=new T.BufferGeometry()
+    saucerField.setAttribute('position',new T.Float32BufferAttribute(points,3))
+    saucerField.setAttribute('color',new T.Float32BufferAttribute(colors,4))
+    saucerField.setIndex(indices)
+  }
+  const material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
+    side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false,fog:false})
+  material.forceSinglePass=true
+  const field=new T.Mesh(saucerField,material)
+  field.name='driveField'
+  return field
+}
+
 export function makeCraft(kind,variant,model){
   const group=new T.Group(),stock=craftFinish(kind)
   let paint=stock,glass,originalGlass,style=0,kit=0
   const body=new T.Mesh(model.closedFrame,paint)
+  const field=kind==='ufo'&&driveField()
+  if(field)group.add(field)
   const wreck=wreckShell(body,kind)
   body.name='coachwork'
   group.add(body)
@@ -676,6 +719,13 @@ export function makeCraft(kind,variant,model){
     group.rotation.z=lean
     const alive=v.hp!==0,rpm=alive?min(1,max(0,v.rpm??(v.seats?.[0]?1:0))):0
     const speed=abs(v.speed||0)
+    if(field){
+      field.visible=alive&&!v.destroyed&&v.grounded===false
+      if(field.visible){
+        field.rotation.y=time*(v.boost>0?1.65:.74)
+        field.material.opacity=min(1,.63+.07*sin(time*3.4)+speed*.009+(v.boost>0?.27:0))
+      }
+    }
     dress((v.style|0)%6,v.kit&131)
     body.material=alive?paint:toasted
     if(kind==='bizjet'&&v.airline&&!livery){
@@ -705,7 +755,10 @@ export function makeCraft(kind,variant,model){
         delete m.userData.brokenMount
       }
       switch(m.name){
-        case 'driveRim':m.rotation.y=rotor;break
+        case 'driveRim':
+          m.rotation.y=rotor
+          m.material=field.visible?litRim:paint
+          break
         case 'wheelDoor':
           m.visible=deploy>.04
           m.scale.y=max(.01,deploy)
@@ -837,7 +890,7 @@ export function makeCraft(kind,variant,model){
       }
     }
   }
-  group.userData.dispose=()=>{wreck.restore();wear.dispose();panel?.dispose();for(const m of animated)if(m.isInstancedMesh)m.dispose()}
+  group.userData.dispose=()=>{if(field)field.material.dispose();wreck.restore();wear.dispose();panel?.dispose();for(const m of animated)if(m.isInstancedMesh)m.dispose()}
   group.userData.update({kind,hp:craftStats[kind].hp},0,0)
   return group
 }
