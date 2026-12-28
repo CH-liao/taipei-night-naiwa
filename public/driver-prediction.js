@@ -117,7 +117,13 @@ function reconcile(v,goal,dt,bodies,poles){
   // Do not accelerate convergence after stopping or across obstacles.
   const braking=!craft&&goal.braking&&v.braking&&d<.18&&v.speed*goal.speed>0
   const rate=braking?7+9*min(1,abs(v.speed)/1.6):7+2*d
-  const k=min(1-exp(-dt*min(19,rate)),min(.32,6*dt)/max(.001,sweep))
+  let k=min(1-exp(-dt*min(19,rate)),min(.32,6*dt)/max(.001,sweep))
+  // During an impact the replay can reverse before the displayed wheels do.
+  // Consume at most the distance travelled this frame until they slow to a stop.
+  if(!craft&&abs(v.speed)>.3&&v.speed*goal.speed<=0){
+    const vel=velocity(v),opposition=-(x*vel.x+z*vel.z)
+    if(opposition>0)k=min(k,dt*(vel.x*vel.x+vel.z*vel.z)/opposition)
+  }
   const steps=max(1,ceil(sweep*k/.18))
   const a=v.x,b=v.z,c=v.y,yaw=v.yaw
   for(let i=1;i<=steps;i++){

@@ -50,13 +50,13 @@ test('rear wheel lock increases yaw and slip, releasing steering restores straig
   close(skid.yaw, -mirror.yaw)
   close(skid.lateral, -mirror.lateral)
   close(skid.speed, mirror.speed)
-  assert.ok(skid.spin > normal.spin * 1.8 && skid.speed < normal.speed)
+  assert.ok(skid.yaw > normal.yaw * 2 && skid.spin > normal.spin * 1.5 && skid.speed < normal.speed)
   assert.ok(skid.slip > .35 && normal.slip < .25)
   assert.ok(Math.abs(skid.lateral) > Math.abs(normal.lateral))
   for (let i = 0; i < 30; i++) drive(skid, { z: 1 }, dt)
   assert.equal(skid.steer, 0)
   assert.ok(skid.slip < .01 && Math.abs(skid.lateral) < .05 && Math.abs(skid.spin) < .01)
-  assert.ok(skid.yaw > normal.yaw && skid.yaw < .6)
+  assert.ok(skid.yaw > .8 && skid.yaw < 1)
 })
 
 test('service brake stops before engaging reverse, handbrake holds against throttle', () => {

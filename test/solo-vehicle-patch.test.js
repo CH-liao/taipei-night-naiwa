@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {PerspectiveCamera} from 'three'
+import {PerspectiveCamera,Vector3} from 'three'
 import {World} from '../sim.js'
 import {ShotHistory} from '../lag.js'
 import {absorption,stationStep} from '../mounted-guns.js'
@@ -10,7 +10,7 @@ import {fleetSpecs,weapons,conditionPercent,seatPose} from '../public/rules.js'
 import {flightKeys} from '../public/flight-input.js'
 import {navigate} from '../public/flight.js'
 import {followCamera} from '../public/camera.js'
-import {stations,gunOf,gunPose,bombImpact} from '../public/gunnery.js'
+import {stations,gunOf,gunPose,bombImpact,aimFromSight} from '../public/gunnery.js'
 import {autoFullscreen,exitScreen} from '../public/fullscreen.js'
 import {driverPrediction} from '../public/driver-prediction.js'
 const dt=1/30
@@ -215,6 +215,37 @@ test('no fore/aft discontinuity during a full traverse',()=>{
     for(let degree=-180;degree<=180;degree++){
       v.turret=Math.PI*degree/180
       assert.deepEqual(gunPose(v).pivot,pivot)
+    }
+  }
+})
+
+for(const kind of ['ufo2','skyfort'])test(kind+' · ground reticle, impact dot and server field agree in a dive',()=>{
+  for(const [height,tilt,bank] of [[3,0,0],[36,.1,-.12]]){
+    for(const firstPerson of [false,true])for(const aim of [false,true])for(const pitch of [-.43,-.8,-1.18])for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2]){
+      const {w,p,v}=setup(kind)
+      Object.assign(v,{x:520,y:height,z:-840,grounded:false,yaw:0,pitch:tilt,bank})
+      const camera=new PerspectiveCamera(60,1.6,.05,700)
+      const view={pitch,yaw,aim,settings:{firstPerson,distance:1}}
+      const rig=followCamera(camera)(seatPose(v,0),p,view,new Map(),dt,new Map([[v.id,v]]))
+      camera.fov=rig.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+      const sight=()=>aimFromSight(v,camera.position,rig.dir,[],[],w.poles)
+      const goal=sight(),delta=goal.yaw-yaw
+      const aimOffset=[Math.atan2(Math.sin(delta),Math.cos(delta)),goal.pitch-pitch]
+      for(let j=0;j<45;j++){
+        w.time+=dt
+        w.input(p.id,{pitch,yaw,aim,aimOffset,fire:j===44})
+        stationStep(w,v,[v],dt)
+      }
+      const hit=sight(),projected=new Vector3().copy(hit.impact).project(camera)
+      const g=w.projectiles[0]
+      for(let j=0;g&&!g.field&&j<75;j++)w.projectileStep(g,dt)
+      const gap=g?new Vector3().copy(g).distanceTo(hit.impact):Infinity
+      const pixels=Math.hypot(projected.x*864,projected.y*540)
+      const info=JSON.stringify({height,firstPerson,aim,yaw,pitch,pixels,gap})
+      assert.ok(!v.limited&&v.extension===1,info)
+      assert.ok(pixels<1,info)
+      assert.equal(g?.field,kind==='ufo2'?'gravity':'strike',info)
+      assert.ok(gap<.03,info)
     }
   }
 })

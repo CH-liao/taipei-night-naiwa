@@ -2,7 +2,7 @@
 // Hull basis is vehiclePose (YXZ), then local Y turret and local -X elevation.
 export const hardpoints={
   mech:[0,7.02,0,.18,2.56],railtank:[0,2.68,0,.38,5.32],spider:[0,3.35,0,.15,3.34],
-  skyfort:[0,3.74,0,.36,1.45],ufo2:[0,3.53,0,.36,.87],
+  skyfort:[0,6.04,0,10.62,1.45],ufo2:[0,3.53,0,3.72,.87],
   tank:[0,2.25,0,.517,5.275],
   apc:[0,3.65,-.673,.275,1.985],
   military:[0,3.44,-.365,.225,1.46],

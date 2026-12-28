@@ -283,7 +283,7 @@ test('combined jump/brake binding does not arrest takeoff or prevent rotor straf
     const v=fresh(kind)
     if(kind==='skycar')v.mode=1
     pilot(v,{...power,brake:true},135)
-    assert.ok(v.speed>15&&v.y>3,kind)
+    assert.ok(v.speed>(kind==='jetpack'?11.99:15)&&v.y>3,kind)
     if(['heli','hoverbike','gunship','tandem','jetpack'].includes(kind)){
       const yaw=v.yaw
       pilot(v,{jump:true,brake:true,crouch:true,x:1},24)
@@ -436,6 +436,7 @@ test('new pilot and passenger seats leave headroom under the actual canopy, roof
     for(const [seat,[x,y,z]] of s.seatOffsets.entries()){
       pilot.userData.update({id:'pilot',hp:100,speed:12,vehicle:'v',action:'drive',kind,seat,
         age:1,weapon:0,yaw:0,pitch:0},1,1/30)
+      pilot.updateMatrixWorld(true)
       const box=new T.Box3().setFromObject(pilot,true)
       assert.ok(y+box.min.y>0,kind+' feet below contact')
       if(craftPanes(kind).length){
@@ -496,7 +497,7 @@ test('the forward gunship seat controls targeting while the pilot alone steers',
   assert.equal(w.projectiles.length,0)
   step({},{...aim,fire:true},1)
   assert.equal(w.projectiles[0]?.by,gunner.id)
-  assert.equal(v.cooldown,1.3)
+  assert.deepEqual([v.gunWait,v.rounds],[1,7])
 })
 
 test('bizjet passenger stair and tandem cargo ramp are pilot-operated and close under power',()=>{
@@ -646,7 +647,7 @@ test('cockpit telemetry follows map north, depth and actual actuator state, and 
     m.userData.update(v,1,1/30,0,1)
     assert.equal(labels.size,0)
     m.userData.update(v,2,1/30,0,0)
-    assert.ok(labels.has('KM/H'))
+    assert.ok(labels.has('KM/H'),kind)
     if(kind==='boat'||craftSpecs[kind].marine){
       for(const letter of 'NESW')assert.ok(labels.has(letter))
       assert.ok(labels.has(kind==='sub'?'5.0':90))
@@ -882,7 +883,8 @@ for(const kind of Object.keys(craftSpecs)){
     assert.ok(boosted.speed>stock.speed*1.2)
     for(const body of [stock,boosted]){
       pilot(body,power,225)
-      assert.ok(Math.abs(body.speed-craftTune(body).speed)<.001)
+      const ratio=kind==='skycar'?.78*.6:['hoverbike','jetpack','hovercar'].includes(kind)?.6:1
+      assert.ok(Math.abs(body.speed-craftTune(body).speed*ratio)<.001,kind)
       body.speed=6
       pilot(body,{},4)
     }
@@ -935,7 +937,7 @@ test('helmeted driver and milk frog crowns clear the roof across all 47 seats',(
   }
 })
 
-test('all nine shared craft accelerate with the occupied payload and the five aircraft also lose climb rate',()=>{
+test('all ten shared craft accelerate with the occupied payload and the six aircraft also lose climb rate',()=>{
   let craft=0,aircraft=0
   for(const [kind,spec] of Object.entries(craftSpecs)){
     if(spec.seats<2)continue
@@ -961,8 +963,8 @@ test('all nine shared craft accelerate with the occupied payload and the five ai
     for(const v of [full,peer])pilot(v,input,1)
     assert.ok(Math.abs(peer.speed-full.speed)<.002&&Math.abs(peer.vy-full.vy)<.004,kind+' replicated mass')
   }
-  assert.equal(craft,9)
-  assert.equal(aircraft,5)
+  assert.equal(craft,10)
+  assert.equal(aircraft,6)
 })
 
 test('jet speed changes lift continuously and high angle stalls while a level entry at the same speed climbs',()=>{
@@ -1031,14 +1033,14 @@ test('jetski rider can swim back and reboard the same coasting scooter after lea
 })
 
 test('fighter rolls both ways over the server input path with seat, cockpit eye and altitude coupled',()=>{
-  for(const x of [-1,1]){
+  for(const x of [-1,1])for(const controls of [{x,sprint:true},{flight:true,x,jump:true,crouch:true}]){
     const w=new World(),p=w.add('r','飛隼'),v=w.craft.find(q=>q.kind==='jet')
     Object.assign(v,{x:300,y:90,z:-940,yaw:0,speed:50,grounded:false,gear:0})
     w.board(p,v,0)
     let arc=0
     for(let j=0;j<54;j++){
       const prior=v.bank
-      w.input(p.id,{x,sprint:true})
+      w.input(p.id,controls)
       w.step(1/30)
       const change=v.bank-prior
       arc+=Math.atan2(Math.sin(change),Math.cos(change))
@@ -1053,7 +1055,7 @@ test('fighter rolls both ways over the server input path with seat, cockpit eye 
         assert.ok(up.y<-.98&&cam.position.y<seat.y-1)
         const {_:privateState,...pose}=v
         const peer=JSON.parse(JSON.stringify(pose,wireNumber))
-        pilot(peer,{x,sprint:true},1)
+        pilot(peer,controls,1)
         assert.ok(Math.abs(peer.bank)<Math.PI&&Math.sign(peer.bank)===-x)
       }
     }

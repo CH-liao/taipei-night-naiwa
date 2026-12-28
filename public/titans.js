@@ -1,7 +1,10 @@
 import * as T from 'three'
 import {parts,finish,enamel as paint,chrome,carbon,dark,cyan,ice,amber,red,blue} from './coach.js'
-import {fleetSpecs,vehiclePose} from './rules.js'
+import {fleetSpecs,craftSpecs,vehiclePose} from './rules.js'
 import {hardpoints,boreLength} from './mount-data.js'
+import {hullWear} from './craft.js'
+import {sportFinish} from './sport-custom.js'
+import {pilotPanel} from './fleet-craft-instruments.js'
 import {wreckShell} from './wreck.js'
 
 const sides=[-1,1],tau=2*Math.PI,half=Math.PI/2
@@ -116,8 +119,16 @@ function carrier(b){
   b.add(carbon,0,1.65,0,6.9,1.97,16.83)
   b.add(paint,0,2.54,0,8.1,.61,17.4)
   b.add(0x2e3f58,0,2.88,0,9.98,.32,17.96)
-  b.add(paint,-2.6,3.83,-3.47,1.88,1.59,3.81)
-  b.add(glass,-2.6,4.61,-3.28,2.18,.58,3.84)
+  // Leave the bridge interior clear for the seated pilot and cockpit camera.
+  b.add(paint,-2.6,3.16,-3.47,1.88,.25,3.81)
+  b.add(paint,-2.6,3.8,-5.31,1.88,1.1,.12)
+  b.add(paint,-2.6,3.76,-1.61,1.88,1.01,.09)
+  b.add(glass,-2.6,4.59,-5.16,2.18,.58,.08)
+  for(const s of sides){
+    b.add(paint,-2.6+s*.9,3.76,-3.47,.08,1.12,3.81)
+    b.add(glass,-2.6+s*1.05,4.59,-3.28,.08,.58,3.84)
+    b.add(chrome,-2.6+s*.94,4.58,-1.52,.095,.64,.095)
+  }
   b.add(chrome,-2.6,4.97,-3.28,2.27,.19,3.98)
   b.add(dark,-2.6,5.28,-4.21,.14,.62,.14)
   b.add(red,-2.6,5.58,-4.21,.21,.09,.21)
@@ -145,7 +156,7 @@ function carrier(b){
     b.add(carbon,s*4.77,3.31,-7.25,.29,.72,2.32,-.41,0,-s*.16)
     b.add(red,s*4.8,3.71,-7.4,.17,.078,1.64,-.41)
   }
-  for(let j=0;j<7;j++)b.add(carbon,-2.6,4.63,-4.91+.54*j,2.22,.62,.068,.12)
+  for(const side of sides)for(let j=0;j<7;j++)b.add(carbon,-2.6+side*1.05,4.63,-4.91+.54*j,.12,.62,.068,.12)
   b.add(ice,-2.6,4.62,-5.22,1.94,.15,.09)
   b.stamp(pod,chrome,-2.45,5.29,-2.69,.87,.58,.87)
   for(let j=-7;j<=8;j++)b.add(ice,.68,3.056,j,.095,.027,.55)
@@ -198,6 +209,11 @@ export function buildTitan(kind){
     design[kind](b)
     if(['skyfort','mech','ufo2'].includes(kind)){
       const y=hardpoints[kind][1]
+      if(kind==='skyfort'){
+        // Carry the bearing above the bridge radar. The foot stays on the flight deck.
+        b.stamp(drum,paint,0,4.19,0,.85,2.42,.85)
+        for(const h of [3.18,4.25,5.24])b.stamp(drum,chrome,0,h,0,.96,.11,.96)
+      }
       b.stamp(drum,carbon,0,y-.43,0,.9,.7,.9)
       b.stamp(drum,chrome,0,y-.19,0,.93,.1,.93)
     }
@@ -206,6 +222,24 @@ export function buildTitan(kind){
     if(kind==='railtank'){
       b.add(paint,0,-.36,0,2.46,1.04,2.65)
       for(const s of sides)b.add(carbon,s*1.17,-.21,-.35,.36,.66,2.34)
+    }
+    if(kind==='ufo2'||kind==='skyfort'){
+      // Keep the emitter outside the hull, even when shooting straight down.
+      const pin=hardpoints[kind][3]
+      b.add(carbon,0,0,pin/2,.29,.19,pin)
+      if(kind==='skyfort'){
+        b.add(paint,0,0,-.58,.57,.4,.94)
+        b.add(amber,0,.21,-.78,.42,.04,.18)
+        for(let j=0;j<9;j++){
+          b.rail(chrome,[0,.09,j+1],[0,.29,j+1.5],.08)
+          b.rail(chrome,[0,.29,j+1.5],[0,.09,j+2],.08)
+        }
+      }
+      for(const side of sides){
+        b.add(paint,side*.168,0,pin/2,.085,.23,pin)
+        b.add(cyan,side*.175,.12,pin/2,.052,.02,pin-.18)
+        b.add(chrome,side*.275,0,pin,.11,.32,.32)
+      }
     }
     b.stamp(pod,carbon,0,0,0,.72,.63,.62)
   })
@@ -252,7 +286,10 @@ export function makeTitan(kind,model){
     legs.push({leg,s,z})
   }
   group.rotation.order='YXZ'
-  let phase=0,last
+  const spec=craftSpecs[kind]
+  const wear=spec&&hullWear(body,model.closedFrame,spec)
+  const panel=spec&&pilotPanel(group,kind,spec)
+  let phase=0,last,lastKit
   group.userData.update=(v,time,dt,dist,seat=-1)=>{
     const {pitch,lean}=vehiclePose(v.kind?v:{...v,kind})
     group.rotation.x=pitch;group.rotation.z=lean
@@ -273,18 +310,25 @@ export function makeTitan(kind,model){
         leg.rotation.z=s*lift*.068
       }
     }
-    hull.pose(v)
+    if(!v.destroyed){
+      hull.restore()
+      wear?.update(v.damage)
+    }else hull.pose(v)
+    panel?.update(v,time,seat)
     const style=v.destroyed?-1:v.style||0
-    if(last!==style){
+    const kit=style<0?0:v.kit&3
+    if(last!==style||lastKit!==kit){
       const color=style===-1?0x352c35:[tint[kind],0xad1731,0x047369,0xfbefe4,0xff963a,0x333f63][style%6]
-      for(const node of nodes)node.material=finish(color)
+      const material=sportFinish(finish(color),kit)
+      for(const node of nodes)node.material=material
+      lastKit=kit
       last=style
     }
     body.visible=true
     if(rotor)rotor.visible=!v.cabin&&!v.destroyed
     turret.visible=!v.destroyed
   }
-  group.userData.dispose=hull.restore
+  group.userData.dispose=()=>{hull.restore();wear?.dispose();panel?.dispose()}
   group.userData.update({kind,hp:fleetSpecs[kind].hp},0,0)
   return group
 }

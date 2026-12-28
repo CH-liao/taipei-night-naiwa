@@ -63,7 +63,7 @@ export const carPrices={sport:1100,rally:1550,gt:1800,nova:2350,viper:2750,apex:
 // Craft origins are at the landing gear or waterline, nose along local +Z.
 export const craftStats={
   heli:{name:'凌雲直升機',w:2.4,d:6.8,height:2.7,seatX:.49,seatY:.68,seatZ:1.18,seats:2,hp:370,speed:31,mass:1560},
-  jet:{name:'飛隼戰機',w:6.6,d:8.2,height:2.3,seatX:0,seatY:.53,seatZ:1.23,seats:1,hp:140,speed:55,mass:3200},
+  jet:{name:'飛隼戰機',w:6.6,d:8.2,height:2.3,seatX:0,seatY:.495,seatZ:1.23,seats:1,hp:140,speed:55,mass:3200},
   boat:{name:'海風快艇',w:2.8,d:6.4,height:2,seatX:.49,seatY:.54,seatZ:.14,seats:2,hp:295,speed:24,mass:910},
   hoverbike:{name:'流螢飛行機車',w:1.3,d:2.8,height:1.3,seatX:0,seatY:.62,seatZ:-.08,seats:1,hp:190,speed:39,mass:310}
 }

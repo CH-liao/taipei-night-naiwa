@@ -17,19 +17,26 @@ function tick(w, seconds) {
   for (let i = 0; i < seconds * 30; i++) w.step(dt)
 }
 
-test('all showroom cars have improved acceleration, steering, top speed, brakes and server prices', () => {
-  const before = {
-    sport:[46,18.5,28,2.06], apex:[57,22,33,1.96], gt:[49,17.5,26,1.77],
-    rally:[43,19,30,2.42], nova:[55,25,35,1.91], viper:[53,21,37,2.22]
+test('showroom performance, dry-road braking, acceleration and server prices', () => {
+  // Top speed, peak thrust, dry service deceleration, steering, and measured
+  // speed after a one-second launch through the actual gearbox and tyre solver.
+  const tuning = {
+    sport:[49,21.2,11.7,2.24,12.97], apex:[60,27.84,12.8,2.12,16.04],
+    gt:[53,20.4,11.45,1.92,11.91], rally:[47,22.8,11.3,2.59,14.85],
+    nova:[57,28.5,12.35,2.05,15.28], viper:[56,24.2,13.15,2.39,15.90]
   }
-  assert.deepEqual(new Set(garage.displays.map(d => d.kind)), new Set(Object.keys(before)))
-  for (const [kind, old] of Object.entries(before)) {
+  assert.deepEqual(new Set(garage.displays.map(d => d.kind)), new Set(Object.keys(tuning)))
+  for (const [kind, [speed,accel,brake,turn,launch]] of Object.entries(tuning)) {
     const s = vehicleStats[kind]
-    for (const [i,k] of ['speed','accel','brake','turn'].entries()) assert.ok(s[k] > old[i])
+    assert.deepEqual([s.speed,s.accel,s.brake,s.turn],[speed,accel,brake,turn])
     const v = { kind, yaw: 0 }
     resetDrive(v)
     for (let i = 0; i < 30; i++) drive(v, { z: 1 }, dt)
-    assert.ok(v.speed > old[1] * .95)
+    assert.ok(Math.abs(v.speed-launch)<.05,kind)
+    resetDrive(v)
+    v.speed=20
+    for(let i=0;i<30;i++)drive(v,{z:-1},dt)
+    assert.ok(Math.abs(20-v.speed-brake)<.25,kind+' service braking '+v.speed)
     const w = new World(), p = visit(w)
     p.money += 3 * 650
     const balance = p.money

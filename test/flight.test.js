@@ -38,8 +38,8 @@ for (const kind of Object.keys(craftStats)) test(kind + ' · production dock, bo
   const controls = { z:1, jump:kind!=='boat', x:0, speed:999, altitude:999, vy:999 }
   if(kind==='heli')go(w,90,{z:1})
   go(w, 20, controls)
-  if (kind === 'jet') assert.ok(v.grounded && v.speed < 14)
-  go(w, 20, controls)
+  if (kind === 'jet') assert.ok(v.grounded && v.speed > 15 && v.speed < 16)
+  go(w, kind==='jet'?42:20, controls)
   checkedPose(p,v)
   assert.ok(v.speed > 10 && v.rpm > .4)
   assert.ok(Math.hypot(v.x-home.x,v.z-home.z)>6)
@@ -156,6 +156,8 @@ test('each seated pilot is exposed above the hull and shooting through a canopy 
     const hit=traceScene(shooter,o,dir,9,w.vehicles,[p],w.craft)
     assert.equal(hit.target,p,kind)
     assert.equal(hit.part,'head')
+    // Isolate canopy penetration from the default helmet's extra absorption.
+    p.helmet=0
     w.give(shooter,6)
     w.input(shooter.id,{yaw,pitch:Math.atan2(y-1.48,5),aim:true,fire:true})
     w.step(dt)
@@ -192,14 +194,19 @@ function range() {
   return {w,p,v,q}
 }
 const aim={aim:true,yaw:0,pitch:0}
-test('server rejects spoofed targets and premature fire, loses lock on occlusion, angular exit or release', () => {
+test('server rejects spoofed guidance, fires straight before lock, loses lock on occlusion, angular exit or release', () => {
   const {w,v,q}=range()
   go(w,12,{...aim,target:q.id,lock:1,fire:true})
   assert.ok(v.lock>0&&v.lock<.5)
-  assert.equal(w.projectiles.length,0)
+  assert.equal(w.projectiles.length,1)
+  assert.equal(w.projectiles[0].target,null)
+  // Move the actor clear of the untracked round before reacquiring.
+  q.x=6
   go(w,1,{...aim,yaw:Math.PI})
   assert.equal(v.target,null)
   assert.ok(w.events.some(e=>e.type==='lost'&&e.target===q.id))
+  go(w,16)
+  q.x=0
   go(w,27,aim)
   assert.equal(v.lock,1)
   go(w,1,{})
@@ -208,7 +215,8 @@ test('server rejects spoofed targets and premature fire, loses lock on occlusion
   Object.assign(w.vehicles[0],{x:0,z:126,yaw:0})
   go(w,1,{...aim,fire:true})
   assert.notEqual(v.target,q.id)
-  assert.ok(v.lock<.05 && !w.projectiles.length)
+  assert.ok(v.lock<.05)
+  assert.ok(w.projectiles.every(g=>g.target!==q.id))
 })
 
 test('two independent decoders see the lock, launch, turning bolt, damage and cooldown', () => {
@@ -234,7 +242,7 @@ test('two independent decoders see the lock, launch, turning bolt, damage and co
   sync()
   assert.equal(w.projectiles.length,1)
   assert.equal(w.projectiles[0].kind,'bolt')
-  assert.ok(Math.abs(v.cooldown-(1.3-dt))<1e-8)
+  assert.ok(Math.abs(v.gunWait-(1-dt))<1e-8)
   for(let i=0;i<24;i+=2){
     w.input(q.id,{x:1,sprint:true})
     go(w,1,aim)
@@ -245,7 +253,7 @@ test('two independent decoders see the lock, launch, turning bolt, damage and co
   assert.ok(turn>1&&q.hp===0&&p.wanted>0)
   for(const type of ['locked','launch','burst','hit','kill'])assert.equal(events.filter(e=>e.type===type).length,1)
   assert.equal(w.projectiles.length,0)
-  assert.ok(Math.abs(v.cooldown-(1.3-25*dt))<1e-8)
+  assert.ok(Math.abs(v.gunWait-(1-25*dt))<1e-8)
 })
 
 for(const restore of [false,true])test('a launched bolt remains owned and live '+(restore?'after reconnect':'while the pilot is gone'),()=>{
@@ -266,7 +274,7 @@ for(const restore of [false,true])test('a launched bolt remains owned and live '
   assert.equal(q.hp,0)
   assert.equal(w.events.filter(e=>e.type==='burst'&&e.projectile===launched.id&&e.by===p.id&&e.target===q.id).length,1)
   for(const type of ['hit','kill'])assert.equal(w.events.filter(e=>e.type===type&&e.id===q.id&&e.by===p.id).length,1)
-  assert.ok(Math.abs(v.cooldown-(1.3-28*dt))<1e-8)
+  assert.ok(Math.abs(v.gunWait-(1-28*dt))<1e-8)
   assert.ok(saved.wanted>0)
 })
 
@@ -277,7 +285,7 @@ test('after pilot departure an intervening car still intercepts the missile',()=
   w.remove(p.id)
   Object.assign(car,{x:0,z:128,yaw:0})
   go(w,25)
-  assert.ok(Math.abs(v.cooldown-(1.3-25*dt))<1e-8)
+  assert.ok(Math.abs(v.gunWait-(1-25*dt))<1e-8)
   assert.equal(car.hp,hp-180)
   assert.equal(q.hp,100)
   assert.equal(w.events.filter(e=>e.type==='burst'&&e.by===p.id&&e.target===car.id).length,1)

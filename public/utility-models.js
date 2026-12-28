@@ -3,6 +3,7 @@ import * as T from 'three'
 import {ringHeight} from './mount-data.js'
 import {aimBarrel,chinPod} from './mount-art.js'
 import {beamFinish,roadEffects} from './utility-effects.js'
+import {pilotPanel} from './fleet-craft-instruments.js'
 import {dash,dashHousing} from './utility-display.js'
 import {riderTurn} from './utility-riders.js'
 import {shiftPull,selectorAngle} from './seat-posture.js'
@@ -104,6 +105,7 @@ export function makeUtility(kind,variant,model){
   const hull=wreckShell(body,kind)
   body.name='coachwork'
   group.add(body)
+  const cockpit=kind==='hovercar'?pilotPanel(group,kind,s):null
   const damage=coachDamage(body,s),display=dash(group,s,kind)
   const doors=s.cab&&cabRig(group,body,model)
   for(const {name,position,parent,geometry} of model.movingParts){
@@ -161,7 +163,8 @@ export function makeUtility(kind,variant,model){
     effects(v,serverTime,dt,distance,lit)
     const open=max(0,min(1,v.deploy??(v.mode?1:0)))
     const powered=alive&&v.ignition!==false
-    display(v,powered&&distance<14)
+    cockpit?.update(v,time,seat)
+    display(v,powered&&distance<14&&(!cockpit||seat!==0))
     if(nodes.steering){
       const ratio=v.seats?.[0]?.startsWith?.('n')?-min(.61,abs(v.speed||0)*.18):.93
       nodes.steering.rotation.set(.361,0,s.tracks?0:max(-1,min(1,v.steer||0))*ratio)
@@ -256,6 +259,7 @@ export function makeUtility(kind,variant,model){
     }
   }
   group.userData.dispose=()=>{
+    cockpit?.dispose()
     hull.restore()
     doors?.release()
     damage.release()

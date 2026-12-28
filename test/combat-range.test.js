@@ -63,7 +63,8 @@ for(const [weapon,range] of [[2,58],[3,53],[4,29],[5,87],[6,169]])
     assert.ok(target.hp<100)
     if(weapon===2){
       assert.equal(shot.part,role?'body':'belly')
-      assert.equal(target.hp,role?65:76)
+      assert.equal(target.hp,role?65:82)
+      if(!role)assert.equal(target.armor,94)
     }
     const end=new Vector3(shot.tx,shot.ty,shot.tz).project(camera)
     assert.ok(end.distanceTo(reticle.point)<1e-6)

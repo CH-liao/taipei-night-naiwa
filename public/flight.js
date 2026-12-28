@@ -137,8 +137,8 @@ function controls(v, input, dt, ceiling) {
   // should not kick the nose or change the turn radius at the same speed.
   const speed = v.speed/cruise, pace = min(1,abs(speed))
   const strafe=(light||v.kind==='heli')&&i.jump&&i.crouch
-  const roll=jet&&!i.flight&&abs(turn)>.15&&(i.jump&&i.crouch||
-    i.sprint&&!throttle&&!i.jump&&!i.crouch)&&canRollJet(v)
+  const roll=jet&&abs(turn)>.15&&(i.jump&&i.crouch||
+    !i.flight&&i.sprint&&!throttle&&!i.jump&&!i.crouch)&&canRollJet(v)
   const steering = strafe||roll ? 0 : yawRate
   // Keep the low-speed propeller wash for docking. A parked jet needs
   // rolling wheels to turn, including reversed steering while backing up.
@@ -336,7 +336,9 @@ function limitTravel(v,limit){
 export function navigate(v, input, dt, bodies, onImpact, onMove) {
   let stat = footprint(v)
   const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar',magnet=v.kind==='maglev'
-  const count = Math.ceil(dt * max(stat.speed>60?240:120,(abs(v.speed)+abs(v.lateral)+6)*2.2)), h = dt / count
+  // Fast craft need the same subdivisions at the 30 Hz server and 120 Hz display.
+  const hz=stat.speed>60||magnet?240:120
+  const count = Math.ceil(dt * max(hz,(abs(v.speed)+abs(v.lateral)+6)*2.2)), h = dt / count
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
   if(v.gearBent&&v.hp===stat.hp)v.gearBent=0
@@ -398,7 +400,8 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
         if(-(sx*vel.x+sz*vel.z)>2.4)rebound(v,sx,sz)
         else v.speed=v.lateral=0
       }
-      else if(gap<1.34&&toward>0)v.speed*=Math.exp(-h*2.29*(1.34-gap))
+      // sin(π) leaves a tiny bank-normal component even when moving parallel.
+      else if(gap<1.34&&toward>1e-8)v.speed*=Math.exp(-h*2.29*(1.34-gap))
     }
     contain(v,stat,boat?banks:magnet||road&&v.grounded&&v.deploy<1?bounds:airBounds)
     let touch,sink

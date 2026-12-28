@@ -12,7 +12,9 @@ function setup(lean,craft=false,pedal=0){
 const air=setup(-.22,true)
 const positions={
   apex:setup(-.685),gt1:setup(-.71,false,.03),f1:setup(-.71,false,.092),viper:setup(-.642),
-  nova:setup(-.642),gt:setup(-.553),sport:setup(-.553),skycar:air,catamaran:air
+  nova:setup(-.642),gt:setup(-.553),sport:setup(-.553),skycar:air,catamaran:air,
+  // The hover coupe keeps its raised sight line above the dashboard.
+  hovercar:{...air,eyeY:1.06,eyeZ:0}
 }
 export const lowSeat=kind=>positions[kind]
 export function steeringRoll(s,npc){

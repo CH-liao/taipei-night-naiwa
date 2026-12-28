@@ -396,6 +396,10 @@ export class World {
     if(p.vehicle&&flies(p.kind)){
       // Legacy inputs used Space for climb and brake simultaneously.
       if(raw.flight!==true&&i.jump)i.brake=false
+      // Older pilots rolled with lateral input + sprint at neutral throttle.
+      // Map to the same chord as current clients, retaining the safety gates in canRollJet.
+      if(p.kind==='jet'&&raw.flight!==true&&i.sprint&&!i.z&&Math.abs(i.x)>.15&&
+         !i.jump&&!i.crouch&&!i.brake&&!raw.safe&&!raw.wheel&&!p.seat)i.jump=i.crouch=true
       i.flight=true
       if(helicopter(p.kind))i.rotorStart=!raw.safe&&!raw.wheel&&i.z>0&&(raw.rotorStart??!i.sprint)===true
       i.sprint=i.z>=0&&raw.flight===true&&i.sprint&&!i.brake&&!raw.safe&&!raw.wheel&&!p.seat

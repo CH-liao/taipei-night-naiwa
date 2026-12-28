@@ -1,4 +1,5 @@
 import {isGunner,gunPose,bombImpact} from './gunnery.js'
+import {hardpoints} from './mount-data.js'
 import {cornerDistance} from './sky-collision.js'
 import {isMelee,isGun,isSniper} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
@@ -246,6 +247,13 @@ export function followCamera(camera){
     const crown=.64*(1-u*u*(3-2*u))+.115*Math.sin(Math.PI*u)
     const crest=max(lift,crown*onFoot)
     arm.set(-cos(yaw)*side,crest,sin(yaw)*side).addScaledVector(dir,-back)
+    if(firstPerson&&operate&&(kind==='ufo2'||kind==='skyfort')&&!rear&&pitch<0){
+      // Ease the downward sight toward the outboard emitter. The normal wall
+      // sweep below still limits the camera when the arm faces cover.
+      const reach=hardpoints[kind][3]*min(1,sin(pitch)**2*1.45)
+      arm.x+=sin(yaw)*reach
+      arm.z+=cos(yaw)*reach
+    }
     if(framing&&!firstPerson){
       // Offset in screen-up space so steep views still clear the aft deck.
       // This is independent of target depth, occupants and nearby traffic.

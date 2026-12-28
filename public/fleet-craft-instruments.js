@@ -26,6 +26,19 @@ function modeLabel(kind,v){
   if(kind==='jet'||kind==='b2'||kind==='stealth'||kind==='bizjet')return v.gear>.02?'GEAR':''
   return ''
 }
+// Keep the canvas and GPU texture local to a cockpit that has actually been used.
+export function pilotPanel(group,kind,spec){
+  let panel
+  return {
+    update(v,time,seat){
+      if(seat===0&&v.hp&&!v.destroyed&&typeof document!=='undefined'){
+        panel??=makePanel(group,kind,spec)
+        panel.refresh(v,time)
+      }else if(panel)panel.node.visible=false
+    },
+    dispose(){panel?.dispose()}
+  }
+}
 export function makePanel(group,kind,spec){
   const canvas=document.createElement('canvas')
   canvas.width=240
@@ -41,7 +54,7 @@ export function makePanel(group,kind,spec){
   const sea=spec.marine||kind==='boat'
   const depth=kind==='sub',hover=kind==='maglev'
   const teal=accents[kind]??'#6cece1',white='#f0faff',gold='#ffbe59'
-  const low=kind==='skycar'||kind==='catamaran'
+  const low=kind==='skycar'||kind==='catamaran'||kind==='hovercar'
   const width=light?.333:low?.382:.508
   node.name='navigationDisplay'
   node.position.set(x,y+(pack?1.126:low?.644:.746),z+(light?.659:low?.661:.696))

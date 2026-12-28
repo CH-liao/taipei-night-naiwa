@@ -2,7 +2,7 @@ import {wreckShell} from './wreck.js'
 import * as T from 'three'
 import {chinPod,aimBarrel} from './mount-art.js'
 import {hardpoints} from './mount-data.js'
-import {makePanel} from './fleet-craft-instruments.js'
+import {pilotPanel} from './fleet-craft-instruments.js'
 import {sportFinish,sportGlass} from './sport-custom.js'
 import {ground,water} from './map.js'
 import {fleetCraft,passengerLivery} from './fleet-craft-art.js'
@@ -599,7 +599,7 @@ export function buildCraft(kind){
 
 // Scuff the struck side only. A shared clean buffer remains on every
 // untouched vehicle, including two clients viewing the same type.
-function hullWear(body,base,spec){
+export function hullWear(body,base,spec){
   let key=0,local
   const {w,d}=spec
   const dispose=()=>{
@@ -734,7 +734,8 @@ export function makeCraft(kind,variant,model){
     }
   }
   const wear=hullWear(body,model.closedFrame,craftStats[kind])
-  let rotor=0,gear=0,rolling=0,panel,harness=0,livery
+  const panel=pilotPanel(group,kind,craftStats[kind])
+  let rotor=0,gear=0,rolling=0,harness=0,livery
   group.rotation.order='YXZ'
   group.userData.update=(v,time,dt,distance,seat)=>{
     const {pitch,lean}=vehiclePose(v.kind?v:{...v,kind})
@@ -757,12 +758,11 @@ export function makeCraft(kind,variant,model){
       body.add(livery)
     }
     if(livery)livery.visible=alive&&!!v.airline
-    wear.update(v.damage)
-    wreck.pose(v)
-    if(alive&&seat===0&&typeof document!=='undefined'){
-      panel??=makePanel(group,kind,craftStats[kind])
-      panel.refresh(v,time)
-    }else if(panel)panel.node.visible=false
+    if(!v.destroyed){
+      wreck.restore()
+      wear.update(v.damage)
+    }else wreck.pose(v)
+    panel.update(v,time,seat)
     if(kind==='jetpack')harness=clampHarness(harness,!!v.seats?.[0],dt)
     rotor=(rotor+rpm*dt*27)%tau
     rolling=(rolling+(v.speed||0)*dt/(kind==='maglev'?.431:.354))%tau

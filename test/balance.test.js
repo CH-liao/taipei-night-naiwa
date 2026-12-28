@@ -12,7 +12,7 @@ const approved=[[32,16,12],[65,34,25],[85,34,25],[48,24,17],[24,16,12],[108,36,2
 const bands=[null,null,[12,32,64,.85,.6],[9,24,54,.75,.4],[5,13,30,.45,.06],[24,54,90,.95,.8],[50,100,172,1,.95],
   null,null,null,null,[13,35,74,.89,.65],[10,26,52,.8,.48],[10,32,63,.81,.45],[4,12,26,.4,.05],
   [19,45,82,.92,.73],[31,68,109,.97,.86],[60,144,208,1,.96],[35,78,145,.96,.85],[14,42,84,.84,.35]]
-const rounds=[7,3,3,5,1,3,2],intervals=[6,8,4,2,12,4,20]
+const rounds=[7,3,3,5,1,3,2],intervals=[6,2,4,2,12,4,20]
 function room(){
   const w=new World(),p=w.add('p','阿明'),q=w.add('q','阿明')
   Object.assign(p,{x:-74,z:139,y:0,number:1,protect:0,yaw:Math.PI/2})
@@ -25,7 +25,7 @@ function room(){
 // either side of a band. The real ray against meshes is covered in vitals.
 function rangeTest(k,part,metres,kit=false,limit=1){
   const {w,p,q}=room()
-  if(kit)Object.assign(q,{armor:100,helmet:50})
+  if(!kit)Object.assign(q,{armor:0,helmet:0})
   w.act('p','equip',k)
   const end={x:p.x+metres,y:1.48,z:p.z}
   let pellets=0
@@ -103,6 +103,7 @@ test('unmodified runway rays, default punches and held aimed fire hit a standing
   // Keep every pellet within the torso at point blank range, even at full spread.
   for(let k=0;k<7;k++){
     const {w,p,q}=room()
+    q.armor=q.helmet=0
     q.x=p.x+(k<2?1.35:k===4?1.55:3.2)
     w.act(p.id,'equip',k)
     const hits=[]
@@ -152,7 +153,8 @@ test('mixed pellets charge only the intended armour pools and cause one hit and 
 test('helmet shop, full cap and signed cross-room save keep vest and head separate',async t=>{
   const w=new World(),p=w.add('p','甲')
   const shop=w.shops.find(s=>s.id==='forge')
-  Object.assign(p,{x:shop.x,z:shop.z+2})
+  assert.deepEqual([p.armor,p.helmet],[100,50])
+  Object.assign(p,{x:shop.x,z:shop.z+2,armor:0,helmet:0})
   w.act('p','buy','helmet');w.act('p','buy','helmet')
   assert.equal(canSupply(p,'helmet'),false)
   assert.deepEqual([p.money,p.helmet,p.armor],[999850,50,0])
@@ -176,6 +178,7 @@ test('helmet shop, full cap and signed cross-room save keep vest and head separa
 
 test('kill records persist for reconnect, count only actual damage, and expire at respawn',()=>{
   const {w,p,q}=room()
+  p.armor=0
   w.hurt(p,34,q,0,{weapon:2,part:'chest'})
   w.hurt(q,85,p,0,{weapon:2,part:'head'})
   w.hurt(q,85,p,0,{weapon:2,part:'head'})
@@ -190,7 +193,7 @@ test('kill records persist for reconnect, count only actual damage, and expire a
   assert.ok(q.protect>0)
   assert.equal(p._.taken.get(q),undefined)
   for(const [id,expected,time] of [['r',2,4.2],['s',3,7],['u',1,13]]){
-    const a=w.add(id,id);a.protect=0
+    const a=w.add(id,id);a.protect=a.helmet=0
     w.time=time;w.hurt(a,120,p,0,{weapon:5,part:'head'})
     assert.equal(a.death.streak,expected)
   }

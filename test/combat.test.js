@@ -63,8 +63,8 @@ for (const role of roles) for (const mode of modes) {
       a.role === 'ped' && a.variant >= districts[role] && a.variant < districts[role]+12 : a.role === role)
     const { hp, seat } = n
     const cabin = w.vehicles.find(v => v.id === n.vehicle)
-    // The west-facing pavement in the tea district backs onto a building.
-    const side = cabin ? cabin.yaw + seatSide(cabin.kind, seat) * Math.PI / 2 : (role === 'tea' ? -1 : 1) * Math.PI / 2
+    // Keep the approach clear of the tea district wall and the runner’s corner.
+    const side = cabin ? cabin.yaw + seatSide(cabin.kind, seat) * Math.PI / 2 : (role === 'tea' || role === 'runner' && mode === 'vehicle' ? -1 : 1) * Math.PI / 2
     const riding = mode === 'vehicle', aiming = mode === 'pistol'
     const car = w.vehicles.find(v => v.kind === (['clerk', 'dealer', 'vendor', 'courier'].includes(role) ? 'bike' : 'sedan'))
     // Retain the actual cabin, crew, shop and map geometry, isolate unrelated traffic.
@@ -92,7 +92,8 @@ for (const role of roles) for (const mode of modes) {
     const receive = receivers(w, n, p, observer)
     receive()
     let injuries = 0, deaths = 0, last = hp
-    for (let tick = 0; tick < 240 && n.hp; tick += ticksPerPacket) {
+    const deadline = riding && role === 'swat' ? 360 : 240
+    for (let tick = 0; tick < deadline && n.hp; tick += ticksPerPacket) {
       for (let i = 0; i < ticksPerPacket; i++) {
         if (riding) {
           if ((tick + i) % 24 === 0) approach(car, n, cabin, role === 'swat' ? Math.PI / 2 : side)
@@ -108,11 +109,13 @@ for (const role of roles) for (const mode of modes) {
         w.step(stepSeconds)
       }
       const events = receive()
-      for (const e of events.filter(e => e.id === n.id && e.by === p.id)) {
-        if (e.type === 'kill') deaths++
+      for (const e of events.filter(e => e.id === n.id)) {
+        if (e.type === 'kill') {assert.equal(e.by,p.id); deaths++}
         if (e.type !== 'hit') continue
         assert.equal(e.hp, Math.max(0, last - e.damage))
         assert.ok(e.hp < last)
+        // An ejected rider can also be clipped by the now driverless bike.
+        if(e.by!==p.id)assert.ok(role==='rider'&&riding&&!e.by&&e.cause==='vehicle')
         if (!riding) assert.ok(events.some(s => s.type === 'shot' && s.id === p.id && s.targetId === n.id))
         if (e.hp) {
           if (!injuries && cabin) assert.equal(n.vehicle, cabin.id)

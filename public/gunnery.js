@@ -25,8 +25,8 @@ export const stations={
   mech:station(capacitor('電漿短砲',.4,'autocannon',94,145,49,31,3,2.5),5.6,PI,-0.38,1.14),
   railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,220,28,1.8,220,{piercing:true}),3.32,PI,-.24,.94),
   spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,5.6,0,{web:true,stun:1.6}),6.4,PI,-.32,1.13),
-  skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-0.25,0.64),
-  ufo2:station(capacitor('重力黑洞彈',5,'rocket',75,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-0.32,1.18),
+  skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-PI/2,0.64),
+  ufo2:station(capacitor('重力黑洞彈',5,'rocket',75,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,1.18),
   hovercar:station(mg,5,1.75,-1.35,0.14),
   ufo:station(pulse,4.5,PI,-1.32,0.15),
   heli:station(mg,6,2,-1.42,0.16),tandem:station(mg,6,2,-1.42,0.16),
@@ -152,9 +152,23 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles){
   const pose=gunPose(v),o=pose.pivot
   const start=offset(camera,optical,max(0,(o.x-camera.x)*optical.x+(o.y-camera.y)*optical.y+(o.z-camera.z)*optical.z))
   const range=gunOf(v).range??245
-  const {end}=traceScene(null,start,optical,range,bodies,actors,null,poles)
+  const outboard=v.kind==='ufo2'||v.kind==='skyfort'
+  // Even against empty sky the dot represents the projectile at its maximum
+  // range from the muzzle. Keep the near portion of the sight ray for cover.
+  const travel=outboard?(pose.muzzle.x-start.x)*optical.x+(pose.muzzle.y-start.y)*optical.y+(pose.muzzle.z-start.z)*optical.z:0
+  const {end}=traceScene(null,start,optical,range+travel,bodies,actors,null,poles)
   const x=end.x-o.x,z=end.z-o.z
-  const pitch=atan2(end.y-o.y,hypot(x,z)-(pose.coax?0:hardpoints[v.kind][3]))
+  const pin=pose.coax?0:hardpoints[v.kind][3]
+  let yaw=atan2(x,z),pitch=atan2(end.y-o.y,hypot(x,z)-pin)
+  if(outboard){
+    // The offset of the rotating arm is horizontal in hull space, even in a bank.
+    const m=basis(v),local=angles(m,{x,y:end.y-o.y,z})
+    const reach=distance(o,end)
+    const tilt=atan2(sin(local.pitch)*reach,max(0,cos(local.pitch)*reach-pin))
+    const d=direction(local.yaw,tilt),world=transform(m,d.x,d.y,d.z)
+    yaw=atan2(world.x,world.z)
+    pitch=atan2(world.y,hypot(world.x,world.z))
+  }
   const hit=traceScene(null,pose.muzzle,pose.dir,range,bodies,actors,null,poles)
-  return {yaw:atan2(x,z),pitch,end,impact:hit.end,pose}
+  return {yaw,pitch,end,impact:hit.end,pose}
 }
