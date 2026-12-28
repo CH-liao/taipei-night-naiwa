@@ -138,6 +138,7 @@ export function createView(canvas,options){
     return true
   }
   let lastHeap=0,dirty=true,previousDpr=0
+  let cssWidth,cssHeight
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
   const waterFx=waterEffects(world)
@@ -275,6 +276,10 @@ export function createView(canvas,options){
       renderer.setDrawingBufferSize(w,h,ratio)
     camera.aspect=w/h
     camera.updateProjectionMatrix()
+    // HUD coordinates follow the fixed viewport, not the recording buffer.
+    // Measure before frame-by-frame HUD writes can trigger layout.
+    cssWidth=canvas.clientWidth
+    cssHeight=canvas.clientHeight
     dirty=false;previousDpr=devicePixelRatio
   }
   syncSize()
@@ -805,7 +810,7 @@ export function createView(canvas,options){
           break
         }
       }
-      updateNames(camera,view.photo?null:me,players,cars,craft,projectiles,view.online,canvas.clientWidth,canvas.clientHeight)
+      updateNames(camera,view.photo?null:me,players,cars,craft,projectiles,view.online,cssWidth,cssHeight)
       view.zero=null
       if(obstruction)obstruction.hidden=true
       if(strikeDot)strikeDot.hidden=true
@@ -877,7 +882,7 @@ export function createView(canvas,options){
         }
         const zoom=aim&&isSniper(me.weapon)
         const spread=dispersion(me,me.weapon,aim,baseOf(me.weapon)===4)
-        const footprint=spread*canvas.clientHeight/(4*Math.tan(camera.fov*PI/360))
+        const footprint=spread*cssHeight/(4*Math.tan(camera.fov*PI/360))
         const radius=Math.round(max(footprint,aim?5+kick*100:9+kick*210))
         if(reticle.dataset.radius!==String(radius)){
           reticle.dataset.radius=radius
