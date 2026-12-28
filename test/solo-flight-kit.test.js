@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {flies,flightKeys,nitrous} from '../public/flight-input.js'
-import {craftSpecs,marine} from '../public/rules.js'
+import {craftSpecs,marine,fleetSpecs} from '../public/rules.js'
 import {water} from '../public/map.js'
 import {blockedByWall} from '../public/driving.js'
 import {navigate,parkedCraft} from '../public/flight.js'
@@ -52,11 +52,11 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
   assert.ok(v.boost>1)
 })
 test('station ring only on the confirmed empty slot and stops on death, exit, swap or explosion',()=>{
-  const me={hp:100,id:'p',vehicle:'v',seat:0},v={id:'v',kind:'tank',coax:true,belt:0,reloadSlot:'belt',seats:['p'],gunSpan:.65,gunWait:.65}
-  const progress=()=>loadFraction(me,{received:1000},1.325,v)
+  const me={hp:100,id:'p',vehicle:'v',seat:0},v={id:'v',kind:'tank',coax:false,rounds:0,reloadSlot:'rounds',seats:['p'],gunSpan:2,gunWait:2}
+  const progress=()=>loadFraction(me,{received:1000},2,v)
   assert.ok(Math.abs(progress()-.5)<1e-6)
-  assert.equal(gunOf(v).reload,0)
-  for(const [obj,key,val] of [[v,'coax',false],[v,'destroyed',true],[me,'vehicle',null],[me,'hp',0],[v,'belt',1],[v,'gunWait',0]]){
+  assert.equal(gunOf(v).reload,2)
+  for(const [obj,key,val] of [[v,'coax',true],[v,'destroyed',true],[me,'vehicle',null],[me,'hp',0],[v,'rounds',1],[v,'gunWait',0]]){
     const before=obj[key];obj[key]=val;assert.equal(progress(),null);obj[key]=before
   }
 })
@@ -111,4 +111,80 @@ for(const [kind,s] of Object.entries(craftSpecs))test('wall or bank deflects the
   assert.ok(!blockedByWall(v,s))
   if(boat)assert.ok(v.x+s.d/2<=channel.x+channel.w/2)
   else assert.ok(impact>14)
+})
+
+for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
+  test(kind+' · half of tuned road speed through takeoff, strafe and nitro, full speed after landing',()=>{
+    for(const upgraded of [false,true]){
+      const v=parkedCraft({kind,x:340,y:0,z:-940,yaw:Math.PI/2},1)
+      if(upgraded)Object.assign(v,{kit:2048,mod:2})
+      const cruise={z:1,flight:true}
+      const step=input=>navigate(v,input,dt,[],(speed,body,landing)=>assert.ok(landing,'unexpected wall'),()=>true)
+      for(let i=0;i<115;i++)step(cruise)
+      assert.ok(v.grounded)
+      const groundSpeed=v.speed
+      assert.ok(groundSpeed>18)
+      if(kind==='skycar')v.mode=v.deploy=1
+      const speed=()=>Math.hypot(v.speed,v.lateral)
+      for(let i=0;i<24;i++){
+        step({...cruise,jump:true})
+        assert.ok(!v.grounded&&speed()<=groundSpeed*.5+1e-6)
+      }
+      assert.ok(v.y>3&&Math.abs(speed()-groundSpeed*.5)<1e-6)
+      for(let i=0;i<55;i++){
+        step({...cruise,sprint:true,nitro:true,x:.8,jump:i>25,crouch:i>25})
+        assert.ok(speed()<=groundSpeed*.5+1e-6)
+      }
+      assert.ok(v.charge<1)
+      for(let i=0;i<90;i++)step({flight:true,brake:true,crouch:true})
+      assert.ok(v.grounded)
+      v.mode=0
+      v.yaw=Math.PI/2
+      for(let i=0;i<115;i++)step(cruise)
+      assert.ok(Math.abs(v.speed-groundSpeed)<1e-6)
+    }
+  })
+}
+
+test('UFO, helicopters and fixed wing aircraft keep full airspeed',()=>{
+  for(const kind of ['ufo','heli','gunship','tandem','jet','stealth','bizjet','vtol']){
+    const v=parkedCraft({kind,x:340,y:60,z:-940,yaw:Math.PI/2},1)
+    Object.assign(v,{speed:craftSpecs[kind].speed,grounded:false,mode:1,deploy:1})
+    navigate(v,{flight:true,z:1,sprint:true},dt,[],()=>assert.fail('unexpected impact'),()=>true)
+    assert.ok(v.speed>=craftSpecs[kind].speed,kind)
+  }
+})
+
+test('holding S brakes into reverse across the entire catalogue on land or water',()=>{
+  for(const kind of Object.keys(fleetSpecs)){
+    const w=new World(),p=w.add('a','solo'),v=w.act(p.id,'callCraft',kind)
+    const river=water[0]
+    const pos=marine(kind)?{x:river.x,y:river.y,z:river.z,yaw:0}:{x:620,y:0,z:-940,yaw:Math.PI/2}
+    Object.assign(v,pos,{speed:3,grounded:true})
+    w.vehicles=w.vehicles.filter(u=>u===v)
+    w.craft=w.craft.filter(u=>u===v)
+    w.npcs=[]
+    w.board(p,v,0,true)
+    const reverse={z:-1,...flightKeys(kind,k=>k==='KeyS')}
+    for(let i=0;i<90;i++){
+      w.input(p.id,reverse)
+      w.step(dt)
+      if(i===0)assert.ok(v.speed>0&&v.speed<3,kind)
+    }
+    const along=(v.x-pos.x)*Math.sin(pos.yaw)+(v.z-pos.z)*Math.cos(pos.yaw)
+    assert.ok(v.speed<0&&along<0&&p.vehicle===v.id,kind)
+  }
+})
+test('reverse cancels jet boost, with airborne braking for wings and backward thrust for hover',()=>{
+  for(const kind of Object.keys(craftSpecs).filter(flies)){
+    const v=parkedCraft({kind,x:330,y:0,z:-940,yaw:Math.PI/2},1)
+    Object.assign(v,{grounded:false,y:112,speed:4,boost:1,deploy:1,mode:1})
+    const reverse=flightKeys(kind,k=>['KeyS','Space','KeyX'].includes(k))
+    assert.equal(reverse.z,-1)
+    assert.ok(!reverse.nitro&&!reverse.sprint)
+    for(let i=0;i<50;i++)navigate(v,reverse,dt,[v],()=>{},()=>true)
+    assert.ok(!v.boost&&!v.grounded,kind)
+    if(kind==='jet'||craftSpecs[kind].runway||kind==='vtol')assert.equal(v.speed,0,kind)
+    else assert.ok(v.speed<0,kind)
+  }
 })

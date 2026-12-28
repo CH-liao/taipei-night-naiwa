@@ -57,7 +57,6 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
 export function resetDrive(v) {
   v.speed = v.spin = v.lateral = v.steer = v.accel = v.braking = v.slip = 0
   v.handbrake=false
-  v.stopHold=false
   delete v.dive;delete v.sway
   v.diveRate=v.swayRate=0
   v.power = v.shiftDelay = 0
@@ -105,11 +104,9 @@ export function drive(v, input, dt) {
   const s = vehiclePerformance(v), c = chassis[v.kind]
   const wheel = clamp(-(input.x || 0), -1, 1)
   const hand = !!input.brake && !jumpCommand(v,input)
-  // Once S has acted as a service brake, keep it a brake until released.
-  // W+S and S+Space must not arm reverse when one pedal is released.
-  if(input.footBrake||input.z<0&&(v.speed>1e-9||hand))v.stopHold=true
-  else if(!(input.z<0))v.stopHold=false
-  const foot = !hand&&(!!input.footBrake||!!v.stopHold)
+  // Opposing torque below brakes to zero and observes the chassis shift
+  // delay. Only simultaneous pedals are a sustained service brake.
+  const foot = !hand&&!!input.footBrake
   const throttle = foot?0:clamp(input.z || 0, -1, 1)
   v.handbrake=hand
   const a = c.base * (1 - c.front), b = c.base * c.front

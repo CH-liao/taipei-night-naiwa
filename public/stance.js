@@ -145,6 +145,11 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
     y=.24*cos(rx)-load*.39
     seatZ=.24*sin(rx)+.039*abs(s.steer||0)
   }
+  if(s.rideGun&&vehicle&&!dead&&Number.isFinite(s.gunYaw)){
+    ry=s.gunYaw-s.yaw
+    rx*=.25
+    hx=-(s.pitch||0)*.6
+  }
   return {x,y,z:z+.21*sin(ridingLean)+.074*standing(s)+seatZ,rx,ry,rz,hx,hy,hz,brace,passenger,alarm,decel,lookTime,glance,gesture,
     heavy,baton,attack,side,finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}
 }
@@ -346,7 +351,7 @@ export function stepStride(g,s,pos,angle,dt,sync=false){
   const initial=g.phase===undefined
   // Keep the stock shouldered across shots; only recoil restarts per round.
   const firing=!off&&s.action==='shoot'&&isGun(s.weapon)&&!s.reload
-  const aim=!off&&(s.aim||firing)?1:0
+  const aim=s.rideGun&&s.hp&&!s.reload||!off&&(s.aim||firing)?1:0
   g.aimBlend=initial?aim:clamp(g.aimBlend+(aim?1:-1)*dt/(firing?.106:.145),0,1)
   Object.assign(g,{x,z,yaw,vx,vz,turn,phase,crouch,dodge,brake,airborne,vy,landTime,impact,lead,step,land})
   if(sync&&s.stride&&initial)Object.assign(g,readStride(s))
@@ -837,7 +842,7 @@ export function gunStance(s,gait,stance,clip,draw,wall){
 }
 export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity){
   const limbs=[{d:-1},{d:1}],gait=lowerStance(s,s,s.yaw||0,limbs)
-  const gun=!s.vehicle&&s.hp!==0&&barrelLengths[s.weapon],clip=gun&&heldClip(s,reload||undefined)
+  const gun=(!s.vehicle||s.rideGun)&&s.hp!==0&&barrelLengths[s.weapon],clip=gun&&heldClip(s,reload||undefined)
   const changing=clip?.carry||0
   const draw=gun?drawAmount(s,(s.stride?.[9]||0)*.001):0
   const wall=gun?1-smoothstep(muzzleGap,.25,gun+.71):0

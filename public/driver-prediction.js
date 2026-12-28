@@ -138,7 +138,7 @@ function reconcile(v,goal,dt,bodies,poles){
     if(v.kind==='hovercar'&&(key==='dive'||key==='sway'))continue
     v[key]+=(goal[key]-v[key])*blend
   }
-  if(!craft){v.shiftDelay=goal.shiftDelay;v.stopHold=goal.stopHold}
+  if(!craft)v.shiftDelay=goal.shiftDelay
 }
 
 // This queue is independent of the on-foot history: changing seat, driver,
@@ -152,10 +152,6 @@ export function driverPrediction(){
   }
   function send(input,now){
     if(!car)return
-    if(!craftStats[car.kind]&&input.z>=0&&!input.footBrake){
-      car.stopHold=false
-      if(goal)goal.stopHold=false
-    }
     inputs.push({input,now})
     if(inputs.length>64)inputs.shift()
   }

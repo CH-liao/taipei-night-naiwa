@@ -53,7 +53,8 @@ for(const [k,was] of old.entries())test('single trigger timing · '+weapons[k].n
     assert.deepEqual(actual,expected)
     assert.equal(contacts.length,0)
     assert.equal(rays,target*([4,14].includes(k)?7:1))
-    assert.equal(overheat,k===19?1:0)
+    assert.equal(overheat,0)
+    if(k===19)assert.ok(Math.abs(p.heat-.25)<1e-8)
     if(!isMelee(k))assert.equal(stock-mag.ammo-mag.reserve,target)
     t.diagnostic(JSON.stringify({k,heavy,cooldownMs:fireInterval(k,heavy)*1000,firstTicks:actual.slice(0,6),rounds:target,rays}))
   }
@@ -65,7 +66,7 @@ test('rotary double deadline still validates heat, ammo, release and a new trigg
     step()
     p._.cooldown=.002
     if(cause==='ammo')p.inventory[19].ammo=1
-    if(cause==='heat')p.heat=89/90
+    if(cause==='heat')p.heat=359/360
     const before=p.inventory[19].ammo
     const shots=step(cause!=='release').filter(e=>e.type==='shot')
     const count=cause==='ordinary'?2:cause==='release'?0:1
@@ -80,7 +81,7 @@ test('rotary double deadline still validates heat, ammo, release and a new trigg
 })
 test('15–144 fps preplays, delayed confirmations and overheat keep one reservation per shot',()=>{
   for(const hz of [15,24,30,60,75,120,144]){
-    const gun=gunPreview(),p={hp:100,weapon:19,heat:0,inventory:{19:{ammo:300}}}
+    const gun=gunPreview(),p={hp:100,weapon:19,heat:.75,inventory:{19:{ammo:300}}}
     let seq=0,spins=0
     const cues=[]
     for(let i=0;i<=hz*4;i++){
@@ -96,7 +97,7 @@ test('15–144 fps preplays, delayed confirmations and overheat keep one reserva
         const e={type:'shot',seq:++seq,trigger:1,weapon:19}
         assert.ok(gun.accept(e)&&gun.confirm(e,now))
         assert.ok(!gun.accept(e))
-        p.heat=seq/90
+        p.heat=.75+seq/360
         p.inventory[19].ammo--
       }
       assert.equal(gun.reserved(19),cues.length)
@@ -130,7 +131,7 @@ for(const kind of ['hoverbike','gunship','hovercar'])test(kind+' · reacquisitio
   }
   step(25);assert.ok(v.lock>0&&v.lock<1)
   step(1);assert.equal(v.lock,1)
-  step(1,true);assert.equal(v.cooldown,0)
+  step(1,true);assert.equal(v.rounds,7);assert.equal(v.gunWait,1)
   assert.equal(w.projectiles.length,1)
   step(1);assert.ok(v.lock>0&&v.lock<1)
   step(1);assert.equal(v.cooldown,0)
@@ -168,5 +169,47 @@ test('hover coupe can lock a pedestrian, follow a walk and miss a crossing sprin
     assert.equal(w.events.find(e=>e.type==='burst').target,pace<6?a.id:null)
     assert.equal(a.hp<before,pace<6)
     if(pace===6)assert.equal(g.target,null)
+  }
+})
+
+test('a cold 300-round belt heats to 5/6, without changing the cooldown or fire rate',()=>{
+  const {p,step}=range(19)
+  let shots=0
+  for(let n=0;n<280&&shots<300;n++)shots+=step().filter(e=>e.type==='shot').length
+  assert.equal(shots,300)
+  assert.ok(Math.abs(p.heat-5/6)<1e-7&&!p.overheat)
+  step(false)
+  assert.ok(Math.abs(p.heat-(5/6-.24*dt))<1e-7)
+})
+
+test('rotary has a 15% structural damage bonus only against vehicles',()=>{
+  const {p,w}=range(19)
+  const tank=w.loanVehicle('tank',{x:300,z:-940,yaw:0,y:0})
+  w.vehicles=[tank]
+  Object.assign(p,{spin:1,x:290,z:-940,y:0})
+  const base=w.directDamage(tank,'body',19,10)
+  assert.equal(base,12)
+  assert.equal(w.directDamage({role:'local'},'arm',19,10),12*.8)
+  w.input(p.id,{fire:true,yaw:Math.PI/2,pitch:-.04,aim:true})
+  w.step(dt)
+  assert.ok(Math.abs(tank._.lastStructuralLoss-3.1*1.15*.63)<1e-7)
+})
+
+test('homing launches use the same eight-shot clock even when lock reacquires early',()=>{
+  for(const kind of ['hoverbike','hovercar','gunship']){
+    const {w,p}=range(0)
+    const v=parkedCraft({kind,x:410,y:0,z:-874,yaw:Math.PI/2},26)
+    w.craft=[v]
+    w.vehicles=[w.loanVehicle('tank',{x:450,y:0,z:-874,yaw:Math.PI/2})]
+    w.board(p,v,0,true)
+    const launches=[]
+    for(let i=0;i<300;i++){
+      w.input(p.id,{fire:true,aim:true,yaw:Math.PI/2,pitch:0})
+      w.step(dt)
+      if(w.events.some(e=>e.type==='launch'))launches.push(i)
+      w.projectiles=[] // Keep the target alive for the whole magazine.
+      w.events=[]
+    }
+    assert.deepEqual(launches,[25,55,85,115,145,175,205,235,295],kind)
   }
 })

@@ -1,5 +1,5 @@
 import {flies,nitrous} from './public/flight-input.js'
-import {absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
+import {spendHeavy,absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
 import {stations,guided,gunPose,barrelClearance} from './public/gunnery.js'
 import {busStop,crewTask,crewTitles,installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
@@ -12,13 +12,13 @@ import {markStride,strideSlice} from './walk-timing.js'
 import {boothAt,marketOpen,onDuty} from './public/market-sites.js'
 import {airportOperations} from './airport-operations.js'
 import {regionSpawns} from './public/world-regions.js'
-import {groups,categoryOf,isMelee,isGun,isLauncher,defaultSlots,spool,smokeBetween,dispersion} from './public/arsenal.js'
+import {groups,riderWeapon,categoryOf,isMelee,isGun,isLauncher,defaultSlots,spool,smokeBetween,dispersion} from './public/arsenal.js'
 import {reloadSpeed,reloadDuration,pendingLoads,fireInterval} from './public/arsenal.js'
 import { stepSupplies, markSpawnSupply } from './supply-system.js'
 import {callCraft,stepSummons} from './summon-system.js'
 import {submerged} from './public/world-regions.js'
 import { shops, spawns, spawn, walks, routes, parked, ground, bounds, district, benches, nearbyPoles, deliveries, docks, airBounds } from './public/map.js'
-import { weapons, contactRange, supplies, craftPanes, marine, riding, fleetPrices, fleetSpecs, atShelf, seatPose, seatSide, roadSpecs as vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
+import { weapons, contactRange, supplies, craftPanes, marine, riding, twoWheeler, riderEye, fleetPrices, fleetSpecs, atShelf, seatPose, seatSide, roadSpecs as vehicleStats, traceWall, traceScene, traceCar, traceGlass, moveBody, eyeHeight } from './public/rules.js'
 import { carTop, walkBody, bodyRadius as radius, vehicleContact as contact, maxHealth as health } from './public/rules.js'
 import { heavyInput, entrySeat, nearestCar, nearestPickup, canSupply, ammoCapacity, ammoOffer, supplyField, carPrices, craftSpecs as craftStats, lockPoint } from './public/rules.js'
 import { parkedCraft, navigate, bearing, acquire, dentCraft } from './public/flight.js'
@@ -311,7 +311,7 @@ export class World {
     const pos = this.entrySpot()
     const p = actor(id, pos ?? spawn)
     Object.assign(p, {
-      name, armor: 0, helmet:0, death:null, stamina: 100, money: 1_000_000, wanted: 0, weapon: 0, inventory: starterInventory(),
+      name, armor: 100, helmet:50, death:null, stamina: 100, money: 1_000_000, wanted: 0, weapon: 0, inventory: starterInventory(),
       slots:defaultSlots.slice(),loaded:false,spin:0,heat:0,overheat:false,holster:null,sling:null,
       protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0,
       airborne: false, vy: 0, garage: [], mods: {}, primed: false, charge: 0,
@@ -395,24 +395,26 @@ export class World {
       // Legacy inputs used Space for climb and brake simultaneously.
       if(raw.flight!==true&&i.jump)i.brake=false
       i.flight=true
-      i.sprint=raw.flight===true&&i.sprint&&!i.brake&&!raw.safe&&!raw.wheel&&!p.seat
+      i.sprint=i.z>=0&&raw.flight===true&&i.sprint&&!i.brake&&!raw.safe&&!raw.wheel&&!p.seat
       if(i.sprint)i.z=1
-      i.nitro=!p.seat&&nitrous(p.kind)&&raw.nitro===true&&!raw.safe&&!raw.wheel
-      if(i.z<0){i.z=0;i.brake=true}
-    }
-    if(p.vehicle&&p.seat===0&&i.z>=0&&!i.footBrake&&(p._.input.z<0||p._.input.footBrake)){
-      // S up and a new S down can both arrive inside one server step.
-      const v=this.vehicles.find(v=>v.id===p.vehicle)
-      if(v?.seats[0]===id)v.stopHold=false
+      i.nitro=i.z>=0&&!p.seat&&nitrous(p.kind)&&raw.nitro===true&&!raw.safe&&!raw.wheel
     }
     // Accept only the direction of a shot. No client-supplied origin, hit
     // point or target. Keep the press bearing even if released in one tick.
-    if((i.fire||raw.heavy===true)&&!p.vehicle&&(isGun(p.weapon)||isMelee(p.weapon)&&i.aim)&&Array.isArray(raw.zero)&&raw.zero.length===2){
+    if(p.rideGun){
+      p.gunYaw=Number.isFinite(raw.yaw)?wrap(raw.yaw):p.yaw
+      i.bearing={yaw:p.gunYaw,pitch:p.pitch,weapon:p.weapon}
+      if(raw.safe===true||raw.wheel===true){
+        i.fire=i.aim=false
+        p._.press=null
+      }
+    }
+    if((i.fire||raw.heavy===true)&&(!p.vehicle||p.rideGun)&&(isGun(p.weapon)||isMelee(p.weapon)&&i.aim)&&Array.isArray(raw.zero)&&raw.zero.length===2){
       const [x,y]=raw.zero
       if(Number.isFinite(x)&&Number.isFinite(y)&&abs(x)<=PI&&abs(y)<.6){
         const pitch=clamp(p.pitch+y,-PI/2,PI/2)
         if(cos(p.pitch)*cos(pitch)*cos(x)+sin(p.pitch)*sin(pitch)>.83)
-          i.bearing={yaw:p.yaw+x,pitch,weapon:p.weapon}
+          i.bearing={yaw:(i.bearing?.yaw??p.yaw)+x,pitch,weapon:p.weapon}
       }
     }
     if (!i.aim) p._.cancelAim = false
@@ -560,6 +562,20 @@ export class World {
       return
     }
     if (p.vehicle) {
+      if(twoWheeler(p.kind)){
+        if(op==='equip'&&Number.isInteger(value)&&p.inventory[value]&&(value===0||riderWeapon(value))){
+          if(value===p.weapon&&p.rideGun===!!value)return
+          if(value!==p.weapon)selectArms(p,value)
+          p.rideGun=!!value
+          p.gunYaw=p.yaw
+          p.aim=false
+          Object.assign(p._,{press:null,mountPress:null,launch:false})
+          Object.assign(p._.input,{fire:false,aim:false,bearing:null})
+          return
+        }
+        if(op==='reload'&&p.rideGun&&!p.reload)
+          p.reloadSpan=p.reload=reloadDuration(p.weapon,p.inventory[p.weapon])
+      }
       if (craftStats[p.kind]) return
       if (op === 'reset' && !p.seat) {
         const v = this.vehicles.find(v => v.id === p.vehicle)
@@ -959,7 +975,9 @@ export class World {
       a._.swing = null
       a.exitConfirm = 0
       a._.jump = false
-      if (craftStats[v.kind]||stations[v.kind]) Object.assign(a._, { input: {}, press: null, launch: false, mountPress:null })
+      a.rideGun=twoWheeler(v.kind)&&!stations[v.kind]&&riderWeapon(a.weapon)
+      if(a.rideGun)a.gunYaw=v.yaw
+      if (twoWheeler(v.kind)||craftStats[v.kind]||stations[v.kind]) Object.assign(a._, { input: {}, press: null, launch: false, mountPress:null })
       if(stations[v.kind])v._.servo=null
       a.crouch = a.aim = false
       a._.lock = .4
@@ -1103,6 +1121,12 @@ export class World {
       a._.shuttle=undefined
       a.brace=0
     }
+    if(a.rideGun){
+      a.aim=false
+      a._.press=null
+      a._.input={}
+    }
+    if(!a.role){a.rideGun=false;a.gunYaw=null}
     Object.assign(a, { seat: -1, kind: null, vehicle: null, speed: 0, steer: 0, braking: 0 })
     if (!dest) dest = this.safeSpawn(a)
     if (!dest) {
@@ -1500,7 +1524,8 @@ export class World {
   }
 
   attack(p, i) {
-    if(!p.hp||p.vehicle||p.bail||p._.offlineSince!==undefined)return
+    if(!p.hp||p.bail||p._.offlineSince!==undefined)return
+    if(p.vehicle&&!(p.rideGun&&twoWheeler(p.kind)&&riderWeapon(p.weapon)))return
     if(this.recovery&&p.weapon>=9)return
     const k = p.weapon, w = weapons[k], mag = p.inventory[k]
     if(!w||!mag)return
@@ -1532,7 +1557,7 @@ export class World {
     p._.cooldown = fireInterval(k,heavy)
     p._.lastWeapon = k
     if(k===19){
-      p.heat=min(1,p.heat+1/90)
+      p.heat=min(1,p.heat+w.heatPerShot)
       if(p.heat>=1-1e-8){
         p.overheat=true
         this.events.push({type:'overheat',id:p.id,...eyes(p,1.25)})
@@ -1540,7 +1565,7 @@ export class World {
     }
     if (!melee) p._.recent = 4
     action(p, melee ? heavy ? 'heavy' : 'punch' : w.throwable ? 'throw' : 'shoot', true)
-    const origin = eyes(p, eyeHeight(p))
+    const origin = eyes(p, p.rideGun?riderEye:eyeHeight(p))
     if (!melee) mag.ammo--
     if (w.throwable) {
       if (p._.issued?.[k]) p._.issued[k]--
@@ -1604,7 +1629,7 @@ export class World {
     let injured = false
     for (const [target, hit] of hits) {
       const {damage,point,impact,part,distance}=hit
-      if (target.seats) this.dent(target, damage, p, point,'bullet',k===19?3.1:undefined)
+      if (target.seats) this.dent(target, damage*(w.vehicleMultiplier??1), p, point,'bullet',k===19?3.1*w.vehicleMultiplier:undefined)
       else if (target.hp && !target.protect) {
         this.hurt(target, damage, p, impact, { weapon: k, point, part, distance },hit)
         injured = true
@@ -1805,8 +1830,9 @@ export class World {
   }
 
   flightLock(v, pilot, bodies, dt) {
+    if(pilot?.rideGun||pilot?._.offlineSince!==undefined||pilot&&this.time-pilot._.last>.6)pilot=null
     const input = pilot?._.input
-    const fire = !!pilot?._.launch
+    const fire = !!pilot?._.launch||input?.aim&&input.fire
     if (pilot) pilot._.launch = false
     const origin = eyes(v, .88)
     const target = pilot && acquire(v, origin, input?.lockRay??input, this.actors, bodies, a => this.canLock(pilot, a))
@@ -1827,6 +1853,7 @@ export class World {
     if (!fire || v.lock < 1) return
     const pose=gunPose(v)
     if(barrelClearance(v,pose,bodies.filter(a=>a!==v),this.poles)<1)return
+    if(!spendHeavy(this,v))return
     Object.assign(origin,pose.muzzle)
     const dir = pose.dir
     const bolt = { id: 'b' + this.nextId++, kind: 'bolt', source: v.id, by: pilot.id,
@@ -1998,11 +2025,11 @@ export class World {
     p.jamCooldown = down(p.jamCooldown, dt)
     const tail=strideSlice(p,dt)
     if (p.bail) return this.bailStep(p, dt)
-    if (p.vehicle) {
+    if (p.vehicle&&!p.rideGun) {
       m.press = m.jump = null
       return
     }
-    if (specialMovement(this, p, dt)) return
+    if (!p.vehicle&&specialMovement(this, p, dt)) return
     if (p.reload) {
       const k=p.weapon,w=weapons[k],mag=p.inventory[k]
       const before=pendingLoads(k,p.reload)
@@ -2016,6 +2043,16 @@ export class World {
       }
     }
     const i = m.input
+    if(p.vehicle){
+      p.aim=!!i.aim
+      if(!m.cooldown&&(m.press||i.fire)){
+        this.attack(p,m.press||i)
+        if(m.cooldown)m.cooldown=down(m.cooldown,m.carry||0)
+        if(m.recent===4)this.witnesses(p)
+      }
+      m.press=m.jump=null
+      return
+    }
     const recovery = min(100 - p.stamina, dt * 15)
     const descent=p.airborne?-p.vy:0
     const run = movePlayer(p, i, dt, this.actors, this.mobile ?? this.vehicles.concat(this.craft), m, this.poles,tail)
@@ -3170,7 +3207,7 @@ export class World {
     }
     m.abandoned = !v.seats.some(Boolean) && (m.owner || m.path) ? m.abandoned + dt : 0
     // The brake solver owns the last centimetres and the reverse interlock.
-    if (abs(v.speed) < .03 && !v.braking) v.speed = 0
+    if (abs(v.speed) < .03 && !v.braking && !driver?._.input?.z) v.speed = 0
     const sweep=roadSweep(v,old,dt,!!driver&&!driver.role),steps=sweep.steps
     for (let i = 0; i < steps; i++) {
       const vel = velocity(v)
@@ -3382,7 +3419,7 @@ export class World {
       if(a.climb){a.climb=0;m.ascent=null}
       Object.assign(a, { protect: 3, stamina: 100, aim: false, crouch: false, airborne: false, vy: 0,
         swimming: false, parachute: false, rescue: 0, waitingSpawn: false })
-      if (!m.waitingHP) a.armor = a.helmet = 0
+      if(!m.waitingHP){a.armor=100;a.helmet=50}
       if(m.pendingKit&&!m.waitingHP){
         delete m.pendingKit
         a.inventory=starterInventory()
@@ -3391,7 +3428,7 @@ export class World {
           this.markGuestKit(a)
         }
         Object.assign(a,{heat:0,spin:0,overheat:false,reload:0,reloadSpan:0,loaded:!!a.inventory[a.weapon]?.ammo})
-        this.notice(a.id,'已重生 · 全部武器與彈藥已補滿')
+        this.notice(a.id,'已重生 · 武器、彈藥與護具已補滿')
       }
       a.death=null
       Object.assign(m, { stun: 0, dodge: 0, jump: false })

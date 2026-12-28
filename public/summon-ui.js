@@ -213,7 +213,7 @@ export function craftPicker(root,panel,dialog,request,notify){
       // Keep reading and keyboard order identical to the visible grid.
       if(!items)for(const kind of page.models)list.append?.(menu.rows[callModels.indexOf(kind)])
       help.textContent=items?'選擇分類查看載具。免費借用不會替換私人車。':
-        page.title==='特殊'?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。UFO 按住左鍵發射脈衝光束。':'選擇載具查看取車點，再確認召喚。'
+        page.title==='特殊'?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。UFO 按住左鍵持續命中同一輛載具可熔穿裝甲。':'選擇載具查看取車點，再確認召喚。'
       list.scrollTop=choices.scrollTop=0
       paint()
     }

@@ -39,9 +39,10 @@ test('100 category switches, active sling, drop, death and return leave unrelate
   assert.deepEqual(groups.flat().sort((a,b)=>a-b),weapons.map((_,i)=>i))
 })
 
-test('rotary uses the fractional 30 Hz remainder, reaches 36/s, stops at 90 and cools while stowed',()=>{
+test('rotary uses the fractional 30 Hz remainder, reaches 36/s, gains 25% heat per 90 rounds and cools while stowed',()=>{
   const {w,p,step,shots,equip}=stage()
   p.protect=5
+  p.heat=.75
   const held={fire:true,pitch:.38}
   step(13,held)
   assert.ok(p.spin>.9&&p.spin<1)

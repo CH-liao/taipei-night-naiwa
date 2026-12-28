@@ -4,6 +4,7 @@ import {PerspectiveCamera,Vector3} from 'three'
 import {World} from '../sim.js'
 import {airBounds,bounds,docks,water,marinas,expressRoads,venues,arcades,busStops,marketRows} from '../public/map.js'
 import {signalAt,businessOpen,cityTime,vendors} from '../public/urban.js'
+import {specialAirLimit} from '../public/fleet-craft-physics.js'
 import {navigate,parkedCraft,boundaryGuide} from '../public/flight.js'
 import {blockedByWall} from '../public/driving.js'
 import {craftStats,vehicleStats,moveBody,traceWall} from '../public/rules.js'
@@ -20,7 +21,7 @@ test('all departures have a clear corridor, a warning, then a rate-limited autom
     const input=v.kind==='boat'?{z:1,sprint}:{...clear,sprint}
     let warning=0,turned=0,released=false,first=-1
     const metres=v.kind==='boat'?water[0].d/2:airBounds.maxX
-    const seconds=Math.ceil(metres/(stat.speed*(sprint?1:.8)))+18
+    const seconds=Math.ceil(metres/(Math.min(stat.speed,specialAirLimit(v))*(sprint?1:.8)))+18
     for(let i=0;i<30*seconds;i++){
       const prev=v.yaw
       navigate(v,input,dt,[v],unexpected,noop)

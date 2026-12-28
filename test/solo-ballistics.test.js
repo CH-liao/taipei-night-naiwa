@@ -46,7 +46,8 @@ test('armoured vehicle: one press, wheel cancellation, step cap, immediate weapo
   assert.equal(w.projectiles.length,1)
   step(fire)
   assert.equal(w.projectiles.length,2)
-  assert.equal(v.gunWait,0)
+  assert.equal(v.gunWait,1)
+  assert.equal(v.rounds,6)
   assert.ok(w.events.filter(e=>e.type==='mounted').every(a=>Number.isFinite(a.ty)))
 })
 test('turret follows the shorter arc in world space through 180 degrees, grades and bank',t=>{

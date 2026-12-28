@@ -5,7 +5,7 @@ import {gunOf,stations,hasSecondary,guided} from '../public/gunnery.js'
 import {stationStep,mountedInput} from '../mounted-guns.js'
 const dt=1/30
 for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[false,true]:[false]){
-  test('uninterrupted trigger for 120 ticks · '+kind+(coax?' MG':''),()=>{
+  test('held trigger cadence · '+kind+(coax?' MG':''),()=>{
     const w=new World(()=>.5),p=w.add('p','測試')
     const v=w.act(p.id,'callCraft',kind)
     Object.assign(v,{x:620,y:0,z:-940,yaw:Math.PI/2,coax,extension:1})
@@ -13,18 +13,21 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     w.actors=[p]
     assert.equal(v.seats[0],p.id)
     const gun=gunOf(v)
-    assert.equal(gun.interval,0)
-    assert.equal(gun.reload,0)
-    for(let tick=0;tick<120;tick++){
+    const heavy=!coax&&['tank','stealth','hoverbike'].includes(kind)
+    assert.equal(gun.interval,heavy?1:0)
+    assert.equal(gun.reload,heavy?2:0)
+    for(let tick=0;tick<(heavy?271:120);tick++){
       w.time+=dt
       const state={fire:true,trigger:tick}
       mountedInput(p,state,{yaw:v.yaw,coax})
       p._.input=state;p._.last=w.time
       w.events=[]
       stationStep(w,v,[v],dt)
-      assert.equal(w.events.filter(e=>e.type==='mounted').length,1)
-      assert.equal(v.gunWait,0)
-      assert.equal(v.reloadSlot,null)
+      const shot=!heavy||tick%30===0&&tick!==240
+      assert.equal(w.events.filter(e=>e.type==='mounted').length,+shot)
+      if(heavy)assert.equal(v.rounds,tick===270?7:Math.max(0,7-Math.floor(tick/30)))
+      else assert.equal(v.gunWait,0)
+      assert.equal(v.reloadSlot,heavy&&tick>=210&&tick<270?'rounds':null)
     }
   })
 }
@@ -47,5 +50,96 @@ test('UFO trades damage and reach for hovering and manual aim',()=>{
     assert.ok(shot.pulse)
     assert.equal(shot.targetId===u.id,distance<155)
     assert.ok(Math.hypot(shot.tx-shot.x,shot.ty-shot.y,shot.tz-shot.z)<=155.001)
+  }
+})
+
+test('UFO beam burns through one full tank, without transferring heat or repeating the explosion',()=>{
+  const w=new World(),p=w.add('pilot','測試'),v=w.act(p.id,'callCraft','ufo')
+  Object.assign(v,{x:300,y:0,z:-940,yaw:Math.PI/2,extension:1})
+  const tank=w.loanVehicle('tank',{x:330,z:-940,y:0,yaw:0})
+  const spare=w.loanVehicle('tank',{x:360,z:-940,y:0,yaw:0})
+  w.vehicles=[tank,spare];w.npcs=[];w.craft=[v]
+  w.board(p,v,0,true)
+  let bursts=0
+  function step(fire){
+    w.events=[]
+    w.input(p.id,{fire,yaw:v.yaw,pitch:0})
+    w.step(dt)
+    bursts+=w.events.filter(e=>e.type==='boom'&&e.wreck===tank.id).length
+    return w.events.find(e=>e.type==='plate')
+  }
+  const cold=step(true)
+  assert.equal(cold.target,tank.id)
+  assert.equal(cold.heat,0)
+  for(let i=0;i<22;i++)step(true)
+  const warm=step(true)
+  assert.ok(warm.damage>cold.damage&&warm.heat>40&&warm.heat<60)
+  tank.z+=20
+  const switched=step(true)
+  assert.equal(switched.target,spare.id)
+  assert.equal(switched.heat,0)
+  tank.z-=20
+  assert.equal(step(true).heat,0)
+  for(let i=0;i<10;i++)step(true)
+  for(let i=0;i<10;i++)step(false)
+  assert.equal(step(true).heat,0)
+  for(let i=0;i<45;i++)step(true)
+  const hot=step(true)
+  assert.equal(hot.heat,100)
+  assert.ok(hot.damage>cold.damage*9)
+  for(let i=0;i<120;i++)step(true)
+  assert.ok(tank.destroyed)
+  assert.equal(bursts,1)
+})
+
+for(const kind of ['bike','superbike','naked','dirtbike','cruiser','motogp','maglev','hoverbike']){
+  test(kind+' · shoot across the moving bike, reload, holster, retain seat and heading',()=>{
+    const w=new World(),p=w.add('r','solo'),v=w.act(p.id,'callCraft',kind)
+    Object.assign(v,{x:300,y:0,z:-940,yaw:0})
+    w.vehicles=w.vehicles.filter(u=>u===v)
+    w.craft=w.craft.filter(u=>u===v)
+    w.npcs=[]
+    w.board(p,v,0,true)
+    const step=(fire=false,z=0)=>{
+      w.input(p.id,{yaw:Math.PI/2,pitch:0,fire,aim:true,z})
+      w.step(dt)
+      return w.snapshot().events
+    }
+    for(const k of [2,3,11,12,13]){
+      w.act(p.id,'equip',k)
+      w.act(p.id,'equip',19)
+      assert.equal(p.weapon,k)
+      const slot=p.inventory[k],before=slot.ammo,reserve=slot.reserve
+      const events=step(true,1)
+      const shot=events.find(e=>e.type==='shot')
+      assert.ok(shot&&shot.weapon===k&&shot.tx-shot.x>8)
+      assert.ok(!events.some(e=>e.type==='mounted'||e.type==='launch'))
+      assert.equal(slot.ammo,before-1)
+      assert.ok(Math.abs(p.yaw)<.01&&v.speed>0)
+      w.act(p.id,'reload')
+      assert.ok(p.reload>0)
+      for(let t=0;t<75;t++)step()
+      assert.deepEqual([slot.ammo,slot.reserve,p.vehicle],[before,reserve-1,v.id])
+    }
+    w.act(p.id,'equip',0)
+    assert.ok(!p.rideGun)
+    if(kind==='hoverbike'){
+      w.input(p.id,{yaw:v.yaw,pitch:0,fire:true})
+      w.step(dt)
+      assert.equal(v.rounds,7)
+    }
+    w.act(p.id,'equip',2)
+    w.leave(p,null,true)
+    assert.ok(!p.rideGun&&!p.vehicle)
+  })
+}
+
+test('four wheels and jet skis reject handheld fire',()=>{
+  for(const kind of ['sedan','jetski']){
+    const w=new World(),p=w.add('r','solo'),v=w.act(p.id,'callCraft',kind)
+    w.board(p,v,0,true)
+    w.act(p.id,'equip',3)
+    assert.equal(p.weapon,0)
+    assert.ok(!p.rideGun)
   }
 })

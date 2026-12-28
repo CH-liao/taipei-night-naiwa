@@ -23,12 +23,10 @@ test('road feel · braking crosses a complete stop before reverse at different f
           assert.equal(v.power, 0)
           assert.equal(v.braking, 1)
         }
-        assert.ok(v.speed>=0,kind)
+        if(v.speed<0)assert.ok(stopped>0,kind)
       }
       assert.ok(stopped / hz >= .06, kind)
-      assert.equal(v.speed,0)
-      drive(v,{},1/hz)
-      for(let i=0;i<hz;i++)drive(v,{z:-1},1/hz)
+      assert.ok(v.speed<0,kind)
       assert.ok(v.speed < 0 && v.shiftDelay === 0, kind)
       return v.speed
     }
@@ -85,7 +83,7 @@ test('road feel · torque and shift state round-trip through full and packed sna
     unpack(wire({ ...delta(frame, prior, 1, true), steps: 1 }), state)
     const replica = state.vehicles.get(v.id)
     const expected=wire(v) // JSON serializes a rounded -0 as 0.
-    for (const key of ['power', 'shiftDelay','dive','sway','diveRate','swayRate','stopHold']) assert.equal(replica[key],expected[key])
+    for (const key of ['power', 'shiftDelay','dive','sway','diveRate','swayRate']) assert.equal(replica[key],expected[key])
     prior = indexFrame(frame)
   }
   assert.ok(v.power < 0)
@@ -118,9 +116,6 @@ test('road feel · braking with the wheel held stops once without spinning out',
       if (!shifts) assert.ok(Math.abs(v.spin) < 1.8 && Math.abs(v.lateral) < 4.5, kind)
     }
     assert.equal(shifts, 1, kind)
-    assert.equal(v.speed,0,kind)
-    drive(v,{},1/120)
-    for(let i=0;i<40;i++)drive(v,{x:-1,z:-1},1/120)
     assert.ok(v.speed < 0, kind)
   }
 })

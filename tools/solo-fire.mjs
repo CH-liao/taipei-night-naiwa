@@ -32,7 +32,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
       }
       frames=i
     }
-    const row={source,target,interval:gun.interval,clip:'unlimited',reload:gun.reload,shots:counts,hits:losses,explosions:booms,seconds:u.destroyed?+((frames-first)*dt).toFixed(3):null}
+    const row={source,target,interval:gun.interval,clip:gun.interval?gun.clip:'unlimited',reload:gun.reload,shots:counts,hits:losses,explosions:booms,seconds:u.destroyed?+((frames-first)*dt).toFixed(3):null}
     result.push(row)
   }
 }

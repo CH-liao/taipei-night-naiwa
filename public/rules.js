@@ -122,7 +122,9 @@ export const craftSpecs={...craftStats,...newCraft,
   ufo:{name:'UFO',w:4.6,d:4.6,height:2.14,seatX:0,seatY:.72,seatZ:0,seats:1,hp:255,speed:32,mass:1040,price:108000}
 }
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
-export const riding=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||['maglev','jetski','hoverbike'].includes(kind)
+export const twoWheeler=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||kind==='maglev'||kind==='hoverbike'
+export const riding=kind=>twoWheeler(kind)||kind==='jetski'
+export const riderEye=1.06
 export const fleetSpecs={...roadModels,...craftSpecs}
 // Effective straight-line service limits (m/s²) on level, dry tarmac.
 // The track cars gain additional downforce at speed in the tyre solver.
@@ -1201,6 +1203,7 @@ export function traceScene(source, origin, dir, range, vehicles, actors, craft, 
   const post=traceShaft(origin,dir,d,changes)
   if(post)d=post.time
   for (const v of mobileBodies(vehicles,craft)) {
+    if(source?.rideGun&&source.vehicle===v.id)continue
     if (Math.abs(v.x-origin.x)>d+6 || Math.abs(v.z-origin.z)>d+6) continue
     // Both arrays and single-pass Map iterators are used by the HUD and server.
     if(v.accel||v.dive||v.sway||v.spin||v.roll||v.pitch||v.bank||Math.abs(v.x-flyoverX)<5.7||Math.abs(v.y)>.1)(mounted??=new Map()).set(v.id,v)
@@ -1211,7 +1214,7 @@ export function traceScene(source, origin, dir, range, vehicles, actors, craft, 
     }
   }
   for (const a of actors) {
-    if (!a.hp || a === source || Math.hypot(origin.x - a.x, origin.z - a.z) > d + 1) continue
+    if (!a.hp || a === source || source?.rideGun&&a.vehicle===source.vehicle || Math.hypot(origin.x - a.x, origin.z - a.z) > d + 1) continue
     const across = (a.x - origin.x) * dir.z - (a.z - origin.z) * dir.x
     if (Math.abs(across) > 1.1) continue
     const hit = traceActor(origin, dir, a,a.vehicle&&mounted?.get(a.vehicle))

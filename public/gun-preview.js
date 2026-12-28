@@ -1,4 +1,4 @@
-import {isGun,repeatInterval} from './arsenal.js'
+import {weapons,isGun,repeatInterval} from './arsenal.js'
 
 export const firearm=isGun
 // The room carries fractional ticks during continuous fire. The breech,
@@ -19,7 +19,7 @@ export function gunPreview(){
     }
   }
   function preview(p,now){
-    if(!burst||waitFor||now+.001<next||!p.hp||p.vehicle||p.bail||p.swimming||p.parachute||
+    if(!burst||waitFor||now+.001<next||!p.hp||p.vehicle&&!p.rideGun||p.bail||p.swimming||p.parachute||
       p.reload||p.action==='dodge'||p.action==='hurt'||!firearm(p.weapon))return
     const weapon=p.weapon,slot=p.inventory[weapon]
     if(!slot?.ammo||p.overheat&&weapon===19){
@@ -37,7 +37,7 @@ export function gunPreview(){
       // Do not keep inventing feedback while waiting for acceptance.
       if(cue.burst===burst&&cue.acknowledged)return
     }
-    if(weapon===19&&(p.heat||0)+reserved/90>=1-1e-8)return
+    if(weapon===19&&(p.heat||0)+reserved*weapons[19].heatPerShot>=1-1e-8)return
     if(reserved>=slot.ammo||pending.length>=Math.max(8,Math.ceil(500/cadence(weapon))))return
     // Keep cadence through fractional render frames within a burst. A new
     // press or a long frame starts from now instead of firing catch-up shots.
@@ -83,7 +83,7 @@ export function gunPreview(){
     for(let i=pending.length-1;i>=0;i--){
       const cue=pending[i]
       if(ack<cue.sequence)continue
-      if(ack<cue.burst.end&&p.hp&&!p.vehicle&&!p.reload&&!p.bail&&!p.swimming&&!p.parachute&&
+      if(ack<cue.burst.end&&p.hp&&(!p.vehicle||p.rideGun)&&!p.reload&&!p.bail&&!p.swimming&&!p.parachute&&
         p.action!=='dodge'&&!(p.overheat&&cue.weapon===19)&&p.weapon===cue.weapon&&p.inventory[cue.weapon]?.ammo){
         cue.acknowledged=true
         continue

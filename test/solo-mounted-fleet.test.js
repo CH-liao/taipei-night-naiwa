@@ -25,8 +25,8 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   for(const [i,e] of route.shots.entries()){
     assert.equal(e.voice,gun.voice)
     assert.ok(e.error<1e-6)
-    assert.equal(e.rounds,gun.clip)
-    assert.equal(e.cooldown,0)
+    assert.equal(e.rounds,gun.interval?7:guided(kind)?8:gun.clip)
+    assert.equal(e.cooldown,gun.interval)
   }
   for(const k of ['retained','exited','reboarded','recall','driven'])assert.equal(service[k],true,k+' '+JSON.stringify(service))
   for(const loss of Object.values(service.losses))assert.ok(loss>0&&loss<=40)

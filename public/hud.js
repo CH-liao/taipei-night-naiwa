@@ -1,3 +1,4 @@
+import {specialAirLimit} from './fleet-craft-physics.js'
 import {nitrous} from './flight-input.js'
 import {guided,isGunner,hasSecondary} from './gunnery.js'
 import {groups,isMelee,isGun} from './arsenal.js'
@@ -11,7 +12,7 @@ import {navigate,setDestination} from './navigation.js'
 import {openAtlas,drawMap as map} from './atlas.js'
 import {boundaryGuide,canRollJet} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
-import {weapons,marine,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,roadSpecs as vehicleStats,craftSpecs as craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
+import {weapons,twoWheeler,marine,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,roadSpecs as vehicleStats,craftSpecs as craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
 import {powerHit,damageText,killDetails} from './feedback.js'
 import {pvp} from './balance.js'
 import {startAudio,sound,volume} from './sfx.js'
@@ -448,7 +449,7 @@ function update(id,value){
 }
 let lastKit
 export function previewRounds(me,reserved){
-  const counter=$('kit')?.querySelector?.('b')
+  const counter=$('kit')?.querySelector?.(me.rideGun?'[data-rider-ammo]':'b')
   if(!counter)return
   const count=Math.max(0,me.inventory[me.weapon].ammo-reserved)
   counter.textContent=String(count)
@@ -497,9 +498,11 @@ export function hud(me,state,room,view){
   $('profile').classList.toggle('guest',!room.profile)
   const clearance=car&&!special&&!me.seat&&Math.abs(car.speed)<5?
     parkClearance(car,state).map((d,i)=>d<2.99?(i?'後':'前')+' '+d.toFixed(1)+' m':'').filter(Boolean).join('　'):''
+  const speedLimit=special&&!car.grounded?specialAirLimit(car):Infinity
   const depth=car?.kind==='sub'
   const extra=special?'<br><small>'+(depth?'深度 '+Math.max(0,water[0].y-car.y).toFixed(1)+' m':
     marine(car.kind)?'航速 '+Math.round(Math.abs(car.speed)*1.944)+' 節':'高度 '+Math.round(car.y)+' m · 升降 '+(car.vy||0).toFixed(1)+' m/s')+
+    (Number.isFinite(speedLimit)?' · 限速 '+Math.round(speedLimit*3.6)+' km/h':'')+
     (car.stall?'　失速':car.kind==='jetpack'?'　電量 '+Math.round((car.energy??1)*100)+'%':'')+'</small>':
     car?'<br><small>'+tach(car)+' · '+(['關燈','近燈','遠燈'][car.beam??1])+(car.blink?['',' ◀',' ▶',' ◀▶'][car.blink]:'')+'</small>':''
   const throwing=!car&&isThrowable(me.weapon),w=weapons[me.weapon]
@@ -510,7 +513,8 @@ export function hud(me,state,room,view){
   const charge=boost?Math.floor((car.charge??1)*100):0
   const meter=boost?'<div class="nitro"><i style="width:'+charge+'%"></i></div><small>'+
     (car.boost>0?'推進中':charge===100?keyHint(options.keys,car.kind==='skycar'&&car.deploy<.99?'E 展翼後按 X':'X 氮氣就緒'):'氮氣 '+charge+'%')+'</small>':''
-  const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車體 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(car.structure!=null?' · 結構 '+Math.ceil(car.structure/specs[car.kind].hp*100)+'%':'')+extra+meter+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
+  const riderAmmo=me.rideGun?'<br>'+w.name+'　<b data-rider-ammo>'+count+'</b> / '+mag.reserve+(me.reload?' · 裝填中':''):''
+  const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車體 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(car.structure!=null?' · 結構 '+Math.ceil(car.structure/specs[car.kind].hp*100)+'%':'')+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
     w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+motor
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
@@ -522,7 +526,7 @@ export function hud(me,state,room,view){
     toss.lastChild.hidden=!me.primed
     if(me.primed)toss.lastChild.firstChild.style.transform='scaleX('+me.charge+')'
   }
-  const hideReticle=!me.hp||!!car&&(!isGunner(car,me)||!!view?.rear)
+  const hideReticle=!me.hp||!!car&&(!me.rideGun&&!isGunner(car,me)||!!view?.rear)
   if($('reticle').hidden!==hideReticle)$('reticle').hidden=hideReticle
   const down=$('down')
   if(down.hidden!==!!me.hp)down.hidden=!!me.hp
@@ -551,7 +555,7 @@ export function hud(me,state,room,view){
     hint='E　拾取 '+(weapons[k]??supplies[item.supply]).name+
       (amount?' × '+amount:'')
   }
-  let guidance=me.exitConfirm?'再按 F 跳車 · 高速離車會受傷':'F　下車　W + Shift 加速'
+  let guidance=me.exitConfirm?'再按 F 跳車 · 高速離車會受傷':'F　下車　W + Shift 加速　S 煞停後倒車'
   if(car&&!special&&!me.seat&&!me.exitConfirm){
     const price=repairCost(car)
     const parts=Object.entries(car.damage??{}).filter(([,d])=>d>.15).map(([k])=>({left:'左',right:'右',rear:'後',front:'前'}[k])).join('')
@@ -566,8 +570,8 @@ export function hud(me,state,room,view){
   }
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
-      car.stall?'失速　W 加速恢復升力':'W 推進　S 制動　Ctrl 或 C 抬頭　Shift 壓頭　空白加速　X 噴射'+
-        (isGunner(car,me)?'　左鍵開火':'')+(guided(car.kind)?'　右鍵或 L 鎖定':'')
+      car.stall?'失速　W 加速恢復升力':'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway||car.kind==='vtol'&&car.deploy>.8)?'減速':'減速／倒退')+'　Ctrl 或 C 抬頭　Shift 壓頭　空白加速　X 噴射'+
+        (isGunner(car,me)?'　左鍵開火':'')+(!me.rideGun&&guided(car.kind)?'　右鍵或 L 鎖定':'')
 
   }
   if(car&&!me.seat&&!me.exitConfirm){
@@ -592,6 +596,10 @@ export function hud(me,state,room,view){
     if(car.depleted)guidance+='　0% 仍可駕駛'
     if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance
   }
+  if(car&&twoWheeler(car.kind)&&!me.exitConfirm){
+    if(me.rideGun)guidance='左鍵射擊　右鍵瞄準　R 裝填　1 '+(car.kind==='hoverbike'?'切回車載武器':'收槍')+'　2 手槍　3 衝鋒槍'
+    else guidance+='　2 手槍　3 衝鋒槍'
+  }
   if(special&&me.seat>0&&isGunner(car,me))guidance='左鍵開火　右鍵鎖定飛彈　R 切換機槍　F 離座'
   if(special&&me.seat>0&&car.kind==='yacht')guidance='WASD 甲板移動　C 回座　F 靠岸離開'
   if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
@@ -599,10 +607,10 @@ export function hud(me,state,room,view){
   if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
   if(me.parachute||me.swimming)hint=(me.parachute?'降落傘 · WASD 滑行':me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按住空白上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
-  const sight=$('targeting'),show=!!(me.hp&&guided(car?.kind))
+  const sight=$('targeting'),show=!!(me.hp&&!me.rideGun&&guided(car?.kind))
   if(sight.hidden===show)sight.hidden=!show
   if(show){
-    const line=car.lock>=1?'已鎖定　左鍵發射':car.target?'鎖定 '+Math.floor(car.lock*100)+'%':car.kind==='hovercar'?'熱追蹤 · 右鍵或 L 鎖定':'搜尋目標'
+    const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'%':car.kind==='hovercar'?'熱追蹤 · 右鍵或 L 鎖定':'搜尋目標'
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
   $('prompt').classList.toggle('riding',!!car)

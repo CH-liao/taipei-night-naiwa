@@ -30,7 +30,7 @@ export const weapons = [
   {name:'重型步槍',damage:43,range:109,rate:.32,clip:20,reload:2.45,spread:.023,price:1240},
   {name:'重型狙擊槍',damage:132,range:208,rate:1.95,clip:4,reload:3.55,spread:.0015,price:1650},
   {name:'半自動狙擊槍',damage:64,range:145,rate:.59,clip:10,reload:2.36,spread:.004,price:1320},
-  {name:'加特林',damage:12,range:84,rate:1/18,clip:300,reserve:6000,reload:4.9,spread:.045,price:4200,spinUp:.45},
+  {name:'加特林',damage:12,range:84,rate:1/18,clip:300,reserve:6000,reload:4.9,spread:.045,price:4200,spinUp:.45,heatPerShot:1/360,vehicleMultiplier:1.15},
   {name:'火箭筒',damage:250,blast:150,range:170,rate:3.2,clip:1,reserve:12,reload:3.2,spread:.003,price:3650,
     launcher:true,radius:7,speed:42,fuse:4,bounce:0},
   {name:'榴彈發射器',damage:112,blast:112,range:56,rate:.68,clip:6,reserve:36,reload:3,individual:true,spread:.012,price:3100,
@@ -75,6 +75,7 @@ export function insertedRound(k,previous,remaining,spentReserve=false){
   return Math.ceil(previous/period-.23)>Math.ceil(remaining/period-.23)
 }
 export const categoryOf=k=>weapons[k]?.category??-1
+export const riderWeapon=k=>categoryOf(k)===1||categoryOf(k)===2
 export const isMelee=k=>categoryOf(k)===0
 export const isGun=k=>categoryOf(k)>0&&categoryOf(k)<7
 export const isThrowable=k=>categoryOf(k)===7

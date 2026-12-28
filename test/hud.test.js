@@ -265,7 +265,10 @@ test('radar marks live players in the rotated viewport, keeps team pins and hide
 })
 
 test('both armour slots purchase separately and show authoritative durability across a reconnect',()=>{
-  const {world,p,frame}=commerce(),initial=frame()
+  const {world,p,frame}=commerce()
+  assert.deepEqual([p.armor,p.helmet],[100,50])
+  p.armor=p.helmet=0
+  const initial=frame()
   const orders=[]
   ui.store({type:'arms',id:'forge'},(action,value)=>{
     orders.push(value)

@@ -1,6 +1,6 @@
 import {boostStep} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
-import { craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
+import { specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import { blockedByWall, carsTouch, velocity, rebound } from './driving.js'
 import { airBounds, bounds, ground, water } from './map.js'
@@ -116,13 +116,14 @@ export function canRollJet(v){
     v.speed>24&&v.y-ground(v.x,v.z,v.y)>12
 }
 const idle = {}
-function controls(v, input, dt) {
+function controls(v, input, dt, ceiling) {
   const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'||v.kind==='ufo'||v.kind==='hovercar'
   const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
   const {speed:limit,drive,coast,brake:braking,yawRate,climb:rise}=craftTune(v)
-  const target = throttle > 0 ? throttle * limit * (i.flight&&i.sprint ? 1.18 : i.sprint||i.flight ? 1 : .8) :
+  const cruise=min(ceiling,limit)
+  const target = throttle > 0 ? min(ceiling,throttle * cruise * (i.flight&&i.sprint ? 1.18 : i.sprint||i.flight ? 1 : .8)) :
     jet && !v.grounded ? 0 : throttle * (boat ? 7 : jet ? 5 : 12)
-  const brake = i.flight&&i.brake||(boat || jet&&v.grounded&&!i.jump) && i.brake
+  const brake = throttle<0&&(v.speed>0||jet&&!v.grounded)||i.brake&&(i.flight||boat||jet&&v.grounded&&!i.jump)
   const resistance = jet && v.grounded ? braking*.5 : coast
   const mass=craftLoadRatio(v,craftStats[v.kind])
   const old = v.speed, rate = mass*(brake ? braking : throttle ? forwardThrust(i,old,target,drive) : resistance)
@@ -130,7 +131,7 @@ function controls(v, input, dt) {
 
   // Normalise by the vehicle's fixed top speed. Toggling boost alone
   // should not kick the nose or change the turn radius at the same speed.
-  const speed = v.speed/limit, pace = min(1,abs(speed))
+  const speed = v.speed/cruise, pace = min(1,abs(speed))
   const strafe=(light||v.kind==='heli')&&i.jump&&i.crouch
   const roll=jet&&!i.flight&&abs(turn)>.15&&(i.jump&&i.crouch||
     i.sprint&&!throttle&&!i.jump&&!i.crouch)&&canRollJet(v)
@@ -314,6 +315,16 @@ export function craftBlocked(v,bodies) {
     boat&&blockedByWall(v,stat,null,banks) || obstacleAt(v,stat,null,bodies)
 }
 
+// Bound the actual horizontal vector, including drift and sideways thrust.
+// Never attenuate vertical lift, or rotate the velocity toward the nose.
+function limitTravel(v,limit){
+  const speed=hypot(v.speed,v.lateral)
+  if(speed>limit){
+    v.speed*=limit/speed
+    v.lateral*=limit/speed
+  }
+}
+
 // Sweep in increments below half a metre. A blocked horizontal step can
 // still climb free, and a blocked climb can fly back out under a bridge.
 export function navigate(v, input, dt, bodies, onImpact, onMove) {
@@ -325,13 +336,16 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
   if(v.gearBent&&v.hp===stat.hp)v.gearBent=0
   // A buckled strut changes the visible gear, not thrust or takeoff controls.
   boostStep(v,input,dt)
+  const airLimit=specialAirLimit(v)
   const guided=guideInput(v,input)
   const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
-    if(extra)fleetControls(v,guided,h)
-    else controls(v,guided,h)
+    const ceiling=v.grounded?Infinity:airLimit
+    if(extra)fleetControls(v,guided,h,ceiling)
+    else controls(v,guided,h,ceiling)
     if(thrust)v.speed=min(stat.speed*1.58,v.speed+h*(stat.speed*1.28+14))
+    if(airLimit!==Infinity&&(!v.grounded||v.vy>0))limitTravel(v,airLimit)
     if(road)stat=footprint(v)
     const vel = velocity(v)
     v.x += vel.x * h
@@ -414,6 +428,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       onImpact(sink,null,touch)
     }
     v.grounded = boat ? v.kind!=='sub'||v.y>=channel.y-.01 : validLanding(v) && v.y <= ground(v.x, v.z, v.y) + .005 && abs(v.vy) < .1
+    if(airLimit!==Infinity&&!v.grounded)limitTravel(v,airLimit)
     if (v.hp && !onMove(prev)) break
   }
 }

@@ -26,7 +26,7 @@ function starter(data){
   const selected=data?.weapon
   const weapon=Number.isInteger(selected)&&inventory[selected]&&data.inventory?.[selected]?selected:0
   return {...data,money:Math.max(data?.money??0,1_000_000),
-    armor:data?.armor??0,helmet:data?.helmet??0,garage:data?.garage??[],mods:data?.mods??{},
+    armor:data?.armor??100,helmet:data?.helmet??50,garage:data?.garage??[],mods:data?.mods??{},
     weapon,slots:preferences({weapon,inventory}),inventory,starterClaimed:true,arsenalVersion:1,rev:(data?.rev??0)+1}
 }
 

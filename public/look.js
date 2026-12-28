@@ -82,7 +82,7 @@ export function lookControl(view,settings){
         return
       }
     }
-    if(!v||stations[v.kind]||me.seat!==0||settings.steady||settings.follow==='off'||view.rear||view.aim||
+    if(!v||stations[v.kind]||me.rideGun||me.seat!==0||settings.steady||settings.follow==='off'||view.rear||view.aim||
       v.speed<3||Math.abs(v.lateral||0)>v.speed*.26||held('KeyS')||held('Space')&&!flight){
       last=t
       return

@@ -102,7 +102,7 @@ export function followCamera(camera){
     const wide=mount&&kind!=='hoverbike'&&!firstPerson
     const chase=mounts[me.kind]??(kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving)
     const chassis=seated&&!firstPerson&&!mount&&mounts[me.kind]&&cars.get(me.vehicle)
-    const goal=seated?chase:scope?scoped:aim?aiming:standing
+    const goal=me.rideGun&&aim?bikeAim:seated?chase:scope?scoped:aim?aiming:standing
     const aspect=min(1,camera.aspect/1.2)
     const offset=firstPerson?0:zoom
     const armed=seated&&(mount||cars.get(me.vehicle))

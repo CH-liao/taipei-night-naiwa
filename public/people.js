@@ -370,7 +370,7 @@ export function person(p){
     // footfall, then settle together without perturbing the head or lens.
     if(!vehicle&&!dead&&!s.swimming&&!s.parachute)
       expression[2]=clamp(expression[2]+.086*gait.shoulderBeat-.22*gait.cushion,-1,1)
-    const gun=!vehicle&&!dead&&barrelLengths[s.weapon]
+    const gun=(!vehicle||!!s.rideGun)&&!dead&&barrelLengths[s.weapon]
     const draw=drawState(s,t)
     const wall=gun?1-smoothstep(s.muzzleGap??Infinity,.25,gun+.71):0
     const clipPose=gun&&heldClip(s)
@@ -405,7 +405,7 @@ export function person(p){
           root.userData.barrel=barrelLengths[index]?point=>held.localToWorld(held.userData.tip(point)):null
           root.userData.eject=barrelLengths[index]?point=>held.localToWorld(point.set(-.057,.12,.075)):null
         }
-        held.visible=!vehicle&&!dead&&!brace&&(!throwing||(!s.inventory||throwCount(s)>0)&&(!released||age>.364))
+        held.visible=(!vehicle||!!s.rideGun)&&!dead&&!brace&&(!throwing||(!s.inventory||throwCount(s)>0)&&(!released||age>.364))
         if(throwing){
           held.position.set(-.015,index===23?-.293:index===22?-.313:-.354,.033)
           held.rotation.set(-raise-flex,0,0)

@@ -99,9 +99,6 @@ for(const kind of kinds)test('solo handling · '+kind,t=>{
     if(v.speed<0)assert.ok(stopFrames>0)
   }
   assert.ok(stopFrames>0)
-  assert.equal(v.speed,0)
-  drive(v,{},1/30)
-  for(let i=0;i<20;i++)drive(v,{z:-1},1/30)
   assert.ok(v.speed<0)
   for(let i=0;i<90;i++)drive(v,{z:1,sprint:true,brake:true},1/30)
   assert.equal(v.speed,0)

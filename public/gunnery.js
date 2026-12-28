@@ -6,16 +6,16 @@ const clamp=(x,l,h)=>max(l,min(h,x))
 const wrap=x=>atan2(sin(x),cos(x))
 const offset=(p,d,s)=>({x:p.x+d.x*s,y:p.y+d.y*s,z:p.z+d.z*s})
 const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
-// One confirmed shot per simulation tick while held. Values are per
-// 30 Hz step, rounded from sustained damage including the former reloads.
-// The clip field is retained only for compatibility with old state readers.
+// Automatic guns fire every simulation tick. Each vehicle shares one
+// heavy magazine between its unguided and guided launch modes.
+export const magazine={interval:1,reload:2,clip:8}
 const continuous={interval:0,reload:0,clip:1}
-const cannon={...continuous,name:'主砲',voice:'cannon',speed:94,damage:12,blast:5,radius:8.6,impulse:.021}
+const cannon={...magazine,name:'主砲',voice:'cannon',speed:94,damage:360,blast:150,radius:8.6,impulse:.7}
 const autocannon={...continuous,name:'機砲',voice:'autocannon',speed:124,damage:22,blast:8,radius:2.1,structure:3.16,impulse:.226}
 const chain={...continuous,name:'旋轉機砲',voice:'chain',speed:173,damage:28,blast:8,radius:1.25,structure:3.4,impulse:.523}
 const mg={...continuous,name:'車載機槍',voice:'mountedMG',speed:190,damage:17,blast:0,radius:0,structure:3.1}
-const rocket={...continuous,name:'火箭',voice:'rocket',speed:59,damage:12,blast:6,radius:5.6,impulse:.044}
-const pulse={...mg,name:'脈衝機槍',damage:13,structure:2.25,range:155}
+const rocket={...magazine,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
+const pulse={...mg,name:'脈衝機槍',damage:13,structure:2.25,range:155,heatTime:1.5,melt:21}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 export const stations={
   hovercar:station(mg,5,PI,-1.35,1.18),
@@ -30,7 +30,7 @@ export const stations={
 }
 export const guided=k=>k==='hovercar'||k==='hoverbike'||k==='gunship'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
-export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
+export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
 export const hasSecondary=kind=>kind==='tank'||!!tailZ[kind]&&stations[kind]?.gun.voice!=='mountedMG'
 export const gunOf=v=>v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 // Rotation columns of the rendered chassis (Y X Z). Transposition converts

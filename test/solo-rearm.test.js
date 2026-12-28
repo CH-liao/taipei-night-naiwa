@@ -7,6 +7,7 @@ test('ten actual deaths restore every slot once without changing property or min
   w.npcs=[];w.items=[];w.vehicles=[];w.craft=[]
   const full=structuredClone(p.inventory)
   assert.equal(full.length,24)
+  assert.deepEqual([p.armor,p.helmet],[100,50])
   p.money=2871;p.garage=['sedan']
   for(let i=0;i<10;i++){
     if(i===5)w.markGuestKit(p)
@@ -17,7 +18,7 @@ test('ten actual deaths restore every slot once without changing property or min
     assert.equal(p.hp,0)
     assert.equal(p.inventory[2].reserve,5)
     for(let j=0;j<125;j++)w.step(1/30)
-    assert.equal(p.hp,100)
+    assert.deepEqual([p.hp,p.armor,p.helmet],[100,100,50])
     assert.deepEqual(p.inventory,full)
     assert.equal(p.money,2871)
     assert.deepEqual(p.garage,['sedan'])

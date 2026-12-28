@@ -16,7 +16,7 @@ import {craftPicker} from './summon-ui.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
-import {weapons,heavyInput,useTarget,riding,fleetSpecs,craftSpecs as craftStats} from './rules.js'
+import {weapons,heavyInput,useTarget,riding,twoWheeler,fleetSpecs,craftSpecs as craftStats} from './rules.js'
 import {gunPreview,firearm} from './gun-preview.js'
 import {clientVersion,maintenanceNote,profileBackups,updatePage} from './release.js'
 
@@ -220,7 +220,7 @@ let order=0
 function act(action,value){
   if(leaving)return null
   if(['equip','reload','drop','enter','dodge','use'].includes(action))gun.wait()
-  if(me&&me.hp&&!me.vehicle&&!panel.open&&!backoff&&ws?.readyState===WebSocket.OPEN){
+  if(me&&me.hp&&(!me.vehicle||me.rideGun)&&!panel.open&&!backoff&&ws?.readyState===WebSocket.OPEN){
     if(action==='equip'&&me.weapon!==value&&me.inventory[value]){
       view.draw={id:value,start:performance.now()/1000}
       sound('switch',.59)
@@ -416,10 +416,10 @@ function connect(ready){
       resetInput()
     }
     if(reset){view.zero=view.swing=null;view.readyAt=0;view.lastPunch=-Infinity;swings.length=0;swingTrigger=undefined}
-    if(!me.hp||spawn||me.vehicle){
+    if(!me.hp||spawn||me.vehicle&&!me.rideGun){
       view.reloadCue=view.motor=view.draw=null
     }
-    if(!me.hp||spawn||me.vehicle||view.gun&&view.gun.weapon!==me.weapon)view.flash=view.gun=null
+    if(!me.hp||spawn||me.vehicle&&!me.rideGun||view.gun&&view.gun.weapon!==me.weapon)view.flash=view.gun=null
     view.vehicle=me.vehicle
     view.wasDead=!me.hp
     if(msg.full){
@@ -504,7 +504,9 @@ function eventEffect(e){
   }
   const play=(type,level,src=e)=>spatial(type,level,me,view.yaw,src,undefined,e.type==='horn'?e.kind:e.voice)
   if(e.type==='plate'&&e.id===me.id){
-    view.plate={until:performance.now()+580,text:(e.broken?'破甲':'命中車體')+' −'+Math.round(e.damage)}
+    const label=e.heat==null?(e.broken?'破甲':'命中車體'):
+      e.broken?'熔毀':e.heat===100?'熔穿裝甲':'熔甲 '+e.heat+'%'
+    view.plate={until:performance.now()+(e.heat!=null&&!e.broken?180:580),text:label+' −'+Math.round(e.damage)}
     return
   }
   if(e.type==='mounted'){
@@ -706,7 +708,7 @@ function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
   const driver=me?.vehicle
   const flight=flightKeys(driver&&me.kind,held)
-  return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?flight.flight?flight.sprint&&!flight.brake?1:max(0,z):z:cos(y)*z+sin(y)*x,
+  return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,heavy:heavyInput(me,held('KeyQ')),
     ...(driver&&{coax,aimOffset:view.mountSight?.offset}),
     footBrake:driver&&state.vehicles.has(driver)&&held('KeyW')&&held('KeyS')||undefined,
@@ -722,11 +724,13 @@ function input(press=false,safe=false){
       if(isGunner(v,me)&&v.ignition!==false&&!(guided(v.kind)&&packet.aim)&&
         view.mountSight.ready&&view.mountSight.id===v.id){
         const gun=gunOf({...v,coax})
-        localShot=packet.seq
-        mountedFlash(v,view.mountSight.pose,gun.voice)
+        if(!gun.interval||!v.gunWait){
+          localShot=packet.seq
+          mountedFlash(v,view.mountSight.pose,gun.voice)
+        }
       }
     }
-    if((packet.fire||packet.heavy)&&!me.vehicle&&view.zero?.weapon===me.weapon&&(firearm(me.weapon)||packet.aim)){
+    if((packet.fire||packet.heavy)&&(!me.vehicle||me.rideGun)&&view.zero?.weapon===me.weapon&&(firearm(me.weapon)||packet.aim)){
       // The first trigger uses the displayed lens. Pointer events received
       // since the last frame must not rotate a shot already on screen.
       if(press===true){packet.yaw=view.zero.yaw;packet.pitch=view.zero.pitch}
@@ -865,11 +869,11 @@ document.addEventListener('keydown',e=>{
   if(code==='Backquote')act('jam')
   if(code==='KeyB')act('repair')
   if(code==='Semicolon')act('reset')
-  if(code==='KeyR'&&!me.vehicle)act('reload')
+  if(code==='KeyR'&&(!me.vehicle||me.rideGun))act('reload')
   if(code==='KeyG'&&!me.vehicle)act('drop')
   if(code==='KeyV'&&!me.vehicle)act('dodge')
-  if(!me.vehicle&&/^Digit[1-8]$/.test(code)){
-    const k=slotWeapon(me,Number(code.at(-1))-1,room.drops)
+  if(me.vehicle?twoWheeler(me.kind)&&/^Digit[1-3]$/.test(code):/^Digit[1-8]$/.test(code)){
+    const k=me.vehicle&&code==='Digit1'?0:slotWeapon(me,Number(code.at(-1))-1,room.drops)
     if(!me.inventory[k])notify(keyHint(options.keys,missingHint(k,room.drops)))
     else act('equip',k)
   }

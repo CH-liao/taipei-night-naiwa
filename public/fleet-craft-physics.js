@@ -61,6 +61,15 @@ export function craftTune(v){
   }
   return options[slot]
 }
+// The skycar's road gearing is measured with its wings stowed. Use the
+// tuned sustained speed, excluding temporary sprint and nitro multipliers.
+const foldedRatio=.78
+export function specialAirLimit(v){
+  const k=v.kind
+  if(k!=='hoverbike'&&k!=='hovercar'&&k!=='skycar'&&k!=='jetpack')return Infinity
+  return craftTune(v).speed*(k==='skycar'?foldedRatio:1)*.5
+}
+
 // Published mass includes the driver. Only occupied passenger slots and
 // cargo are additional payload, including a passenger walking on the deck.
 export function craftLoadRatio(v,s){
@@ -107,7 +116,7 @@ export function marineHeight(v,h,onImpact){
   if(next!==v.y)v.vy=0
 }
 
-export function fleetControls(v,input,h){
+export function fleetControls(v,input,h,ceiling=Infinity){
   const kind=v.kind,s=newCraft[kind],i=input??idle
   const {speed:limit,drive,coast,brake,yawRate,climb,thrust,roll,slip}=craftTune(v)
   const jet=s.runway,grounded=v.grounded,car=kind==='skycar',pack=kind==='jetpack'
@@ -128,11 +137,12 @@ export function fleetControls(v,input,h){
     v.energy=clamp((v.energy??1)+h*(grounded&&!i.jump?.21:-use))
   }
   const empty=pack&&v.energy<=0
-  const cap=limit*(plane?.51+.49*transition:car?.78+.22*wing:1)
-  const target=empty?0:throttle>0?cap*throttle*(i.flight&&i.sprint?1.18:i.sprint||i.flight?1:.8):
-    throttle*(jet&&!grounded?0:jet?4:sub?5:s.marine?4:car?9:10)
+  const cap=min(ceiling,limit*(plane?.51+.49*transition:car?foldedRatio+(1-foldedRatio)*wing:1))
+  const forwardOnly=!grounded&&(jet||plane&&transition>.8)
+  const target=empty?0:throttle>0?min(ceiling,cap*throttle*(i.flight&&i.sprint?1.18:i.sprint||i.flight?1:.8)):
+    throttle*(forwardOnly?0:jet?4:sub?5:s.marine?4:car?9:10)
   // Flight separates the service brake from the accelerator.
-  const stop=i.flight&&i.brake||i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
+  const stop=forwardOnly&&throttle<0||i.flight&&i.brake||i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast
   const acceleration=(stop?brake:throttle?forwardThrust(i,prior,target,drive):resistance)*mass
   // At the dock, slow before making contact. Reverse remains available.
@@ -142,7 +152,7 @@ export function fleetControls(v,input,h){
     if((v.x-river.x)*sin(v.yaw)>.1)thrustLimit=clamp((edge-.2)/6,.12,1)
   }
   v.speed=slew(prior,stop?0:target*thrustLimit,acceleration*h)
-  const pace=clamp(abs(v.speed)/limit)
+  const pace=clamp(abs(v.speed)/min(limit,ceiling))
   const load=clamp((v.speed-prior)/(drive*h),-1,1)
   const rate=rotor?1.12:jet?.91:2.35
   const demand=kind==='catamaran'?abs(throttle):max(pace,abs(throttle)*.78)

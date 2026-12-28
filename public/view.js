@@ -23,7 +23,7 @@ import {outfit,colors,handle} from './controls.js'
 import {warmOxBody} from './ox-body.js'
 import {warmOxHead} from './ox-head.js'
 import {prepareNap} from './ox-coat.js'
-import {stations,guided,gunOf,isGunner,aimFromSight} from './gunnery.js'
+import {stations,magazine,guided,gunOf,isGunner,aimFromSight} from './gunnery.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
@@ -36,7 +36,7 @@ import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,aimSight} from './camera.js'
 import {displayDrive} from './driver-prediction.js'
-import {combatDistance,eyeHeight} from './rules.js'
+import {combatDistance,riderEye,eyeHeight} from './rules.js'
 
 const {sin,cos,PI,abs,min,max,hypot}=Math
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
@@ -433,6 +433,7 @@ export function createView(canvas,options){
   const glowTube=new T.CylinderGeometry(.5,.5,1,12,1,true).rotateX(PI/2)
   const glowLight=new T.MeshBasicMaterial({transparent:true,blending:T.AdditiveBlending,
     depthWrite:false,toneMapped:false,fog:false})
+  const molten=new T.Color(0xff561a)
   const hot=new T.Color(0xdfffff),aqua=new T.Color(0x00caff),azure=new T.Color(0x004bf9)
   const tint=new T.Color()
   const halos=batch(192,glowTube,glowLight)
@@ -523,6 +524,20 @@ export function createView(canvas,options){
       line.lookAt(end)
       line.position.lerp(end,.5)
       if(e.pulse){
+        if(e.heat>0){
+          const heat=e.heat/100
+          const spot=streak(end,.096,molten)
+          spot.glow=true
+          spot.mesh.scale.set(.12+.68*heat,.12+.68*heat,.14)
+          spot.mesh.quaternion.copy(line.quaternion)
+          if(e.heat>35){
+            const spark=streak(end,.12+.16*heat,e.heat===100?flare:molten)
+            spark.moving=true
+            spark.mesh.scale.set(.031,.031,.15)
+            spark.v.set(sin(e.seq*2.4)*1.5,1.6*heat,cos(e.seq*2.4)*1.5)
+            spark.mesh.lookAt(bore.copy(end).add(spark.v))
+          }
+        }
         for(const color of [aqua,azure]){
           const halo=streak(muzzle,.096,color)
           halo.glow=true
@@ -676,13 +691,13 @@ export function createView(canvas,options){
       const grips=localCar?.kind==='bike'||vehicleStats[localCar?.kind]?.bike||
         mount?.kind==='skycar'||mount?.kind==='hovercar'||mount?.kind==='catamaran'||mount?.kind==='hoverbike'||
         mount?.kind==='maglev'||mount?.kind==='jetski'
-      if(cabin||atWheel&&grips){
+      if(!me.rideGun&&(cabin||atWheel&&grips)){
         if(cabin)rear=mirror.frustum
         drivingHands.root.visible=true
         drivingHands.update(localCar||mount,t)
       }
       let fov=rig.fov
-      const localFlash=view.flash&&me.hp&&!seated&&me.weapon===view.flash.weapon&&!view.flash.cancelled?view.flash:null
+      const localFlash=view.flash&&me.hp&&(!seated||me.rideGun)&&me.weapon===view.flash.weapon&&!view.flash.cancelled?view.flash:null
       view.flash=null
       if(localFlash){
         recoilAge=0;recoilWeapon=localFlash.weapon
@@ -696,7 +711,7 @@ export function createView(canvas,options){
         }
       }
       recoilAge+=dt
-      kick=me.hp&&!seated&&me.weapon===recoilWeapon?recoilMotion(me.weapon,recoilAge,aim):0
+      kick=me.hp&&(!seated||me.rideGun)&&me.weapon===recoilWeapon?recoilMotion(me.weapon,recoilAge,aim):0
       if(!options.steady){
         camera.rotateX(kick)
         if(punch>.001){
@@ -767,7 +782,11 @@ export function createView(canvas,options){
         const gun=gunOf(station)
         const status=!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
         const hit=performance.now()<view.plate?.until?'　'+view.plate.text:''
-        const caption=gun.name+' ∞　'+status+hit
+        const missile=guided(station.kind)&&aim
+        const heavy=missile||gun.interval
+        const count=station.rounds??magazine.clip
+        const wait=heavy&&station.gunWait>0?(count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
+        const caption=(missile?'追蹤飛彈':gun.name)+' '+(heavy?count+'/'+magazine.clip:'∞')+'　'+wait+hit
         if(target.textContent!==caption)target.textContent=caption
         const dot=clear?strikeDot:obstruction
         if(dot){
@@ -776,8 +795,9 @@ export function createView(canvas,options){
           dot.style.left=(1+mark.x)*50+'%'
           dot.style.top=(1-mark.y)*50+'%'
         }
-      }else if(reticle&&!seated&&me.hp){
-        const line=aimSight(camera,rig,players.get(me.id)??me,{players,npcs,vehicles:cars,craft,poles:state.poles})
+      }else if(reticle&&(!seated||me.rideGun&&!view.rear)&&me.hp){
+        const sightRig=me.rideGun?{...rig,origin:new T.Vector3(pos.x,pos.y+riderEye,pos.z)}:rig
+        const line=aimSight(camera,sightRig,players.get(me.id)??me,{players,npcs,vehicles:cars,craft,poles:state.poles})
         const {target:aimed,point,part,cross,blocked}=line
         if(isGun(me.weapon)||isMelee(me.weapon)&&aim)view.zero={weapon:me.weapon,yaw,pitch:view.pitch,dx:line.dx,dy:line.dy}
         preview=guide.update(me,state,view,pos,t)
@@ -919,7 +939,8 @@ export function createView(canvas,options){
               pose={...pose,vehicle:null,weapon:0,speed:deck?.[5]||0,action:deck?.[5]?'walk':'idle',aim:false}
             }
             if(self&&!seated)pose={...pose,yaw:angle,aim,pitch:view.pitch,crouch:pos.crouch??a.crouch,airborne:pos.airborne??a.airborne,vy:pos.vy??a.vy}
-            if(self&&!seated&&a.hp&&view.gun&&view.gun.weapon===a.weapon&&!view.gun.cancelled){
+            if(self&&a.rideGun)pose={...pose,yaw:angle,gunYaw:yaw,aim,pitch:view.pitch}
+            if(self&&(!seated||a.rideGun)&&a.hp&&view.gun&&view.gun.weapon===a.weapon&&!view.gun.cancelled){
               const age=max(0,t-view.gun.start)
               // A delayed snapshot must not restart an already played arm kick.
               if(a.action==='shoot'||age<.26&&!a.reload&&!a.hit&&a.action!=='dodge')pose={...pose,action:'shoot',age}
@@ -943,7 +964,7 @@ export function createView(canvas,options){
               bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
               pose={...pose,muzzleGap:traceWall(end,bore,.045)}
             }
-            if(self&&rig.firstPerson&&a.hp&&!seated&&!view.photo&&!a.parachute&&!a.swimming){
+            if(self&&rig.firstPerson&&a.hp&&(!seated||a.rideGun)&&!view.photo&&!a.parachute&&!a.swimming){
               overlay=!(isSniper(a.weapon)&&aim&&!a.reload)
               if(overlay)hands.update({...pose,inventory:me.inventory,reload:pose.reload||0},t,dt,camera.aspect,localFlash??confirmedFlash)
             }
@@ -987,7 +1008,7 @@ export function createView(canvas,options){
       if(s.glow){
         if(halos.count<halos.instanceMatrix.count){
           halos.setMatrixAt(halos.count,s.mesh.matrix)
-          const gain=(s.color===aqua?.68:.19)*s.life/.096
+          const gain=(s.color===molten?.92:s.color===aqua?.68:.19)*s.life/.096
           halos.setColorAt(halos.count++,tint.copy(s.color).multiplyScalar(gain))
         }
         continue

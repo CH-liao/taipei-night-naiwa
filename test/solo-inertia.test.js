@@ -35,7 +35,7 @@ for(const kind of Object.keys(roadSpecs))test(kind+' · service stop, intentiona
     assert.ok(Math.abs(coarse.distance-dry.distance)<.01)
   }
   for(let i=0;i<240;i++){
-    drive(v,{z:-1},dt)
+    drive(v,{footBrake:true},dt)
     assert.equal(v.speed,0)
     assert.equal(v.power,0)
   }
@@ -48,16 +48,20 @@ for(const kind of Object.keys(roadSpecs))test(kind+' · service stop, intentiona
   assert.equal(v.speed,0)
   assert.equal(v.handbrake,true)
 })
-test('single driver · releasing S and pressing again within a tick authorizes reverse after stop',()=>{
+test('single driver · holding S crosses zero and engages reverse without another keydown',()=>{
   const w=new World(()=>.5),p=w.add('driver','測試')
   const v=w.vehicles.find(v=>v.kind==='sedan'&&!v.seats[0])
   w.vehicles=[v]; w.npcs=[];w.craft=[]
   Object.assign(v,{x:620,y:0,z:-940,yaw:Math.PI/2})
   w.board(p,v,0)
   v.speed=3
-  for(let i=0;i<30;i++){w.input(p.id,{z:-1});w.step(1/30)}
-  assert.equal(v.speed,0)
-  w.input(p.id,{z:0});w.input(p.id,{z:-1});w.step(1/30)
+  let stopped=false
+  for(let i=0;i<30;i++){
+    w.input(p.id,{z:-1});w.step(1/30)
+    if(v.speed===0)stopped=true
+    if(v.speed<0)assert.ok(stopped)
+  }
+  assert.ok(stopped)
   assert.ok(v.speed<0)
 })
 test('slope drag and torque limit leave an overspeeding car free to coast',()=>{

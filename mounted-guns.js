@@ -1,5 +1,5 @@
 import {traceScene,traceGlass,vehicleHealth} from './public/rules.js'
-import {direction,gunOf,gunSeat,guided,hasSecondary,stations,traverse} from './public/gunnery.js'
+import {magazine,direction,gunOf,gunSeat,guided,hasSecondary,stations,traverse} from './public/gunnery.js'
 
 // Multipliers are per source. Impact impulse and cosmetic condition never
 // modify the torque, brake, grip or steering maps.
@@ -17,7 +17,7 @@ export const absorption=(v,channel)=>armor[v?.kind]?.[channel]??1
 
 export function mountedInput(p,i,raw){
   const m=p._
-  if(!p.vehicle||!stations[p.kind])return
+  if(p.rideGun||!p.vehicle||!stations[p.kind])return
   if(raw.wheel===true||raw.safe===true){
     i.fire=i.aim=false
     m.launch=false
@@ -47,18 +47,52 @@ export function paneHits(world,start,end,bodies){
     world.events.push({type:'glass',id:car.id,pane,angle:angle||undefined,x,y,z,dx,dy,dz})
   }
 }
-export function confirmArmor(world,v,owner,before){
+// Heat belongs to a single confirmed beam and target. A new hull or
+// pilot starts cold. Missed ticks do not contribute any heating time.
+function pulseHeat(world,v,p,target,gun,dt){
+  const focus=v._.pulseFocus
+  const gap=focus?world.time-focus.time:Infinity
+  const duration=focus&&focus.id===target.id&&focus.pilot===p.id&&gap>=0&&gap<=.15
+    ? Math.min(gun.heatTime,focus.duration+Math.min(gap,dt)) : 0
+  v._.pulseFocus={id:target.id,pilot:p.id,time:world.time,duration}
+  return duration/gun.heatTime
+}
+export function confirmArmor(world,v,owner,before,heat){
   if(!owner)return
   const loss=v._.lastStructuralLoss||before-vehicleHealth(v)
-  if(loss>0)world.events.push({type:'plate',id:owner.id,target:v.id,damage:loss,broken:!!v.destroyed})
+  if(loss>0)world.events.push({type:'plate',id:owner.id,target:v.id,damage:loss,broken:!!v.destroyed,...(heat!=null&&{heat})})
+}
+// Use one absolute deadline even if flightLock and stationStep run in the same tick.
+function refreshMagazine(world,v){
+  v.rounds??=magazine.clip
+  v._.heavyReady??=world.time+(v.gunWait||0)
+  v.gunWait=Math.max(0,v._.heavyReady-world.time)
+  if(v.gunWait<1e-7){
+    v.gunWait=v.gunSpan=0
+    v.reloadSlot=null
+    if(!v.rounds)v.rounds=magazine.clip
+  }
+}
+export function spendHeavy(world,v){
+  refreshMagazine(world,v)
+  if(v.gunWait)return false
+  v.rounds--
+  v.gunWait=v.gunSpan=v.rounds?magazine.interval:magazine.reload
+  v.reloadSlot=v.rounds?null:'rounds'
+  v._.heavyReady=world.time+v.gunWait
+  return true
 }
 export function stationStep(world,v,bodies,dt){
   if(!stations[v.kind])return
   v.recoil=Math.max(0,(v.recoil||0)-dt*(v.kind==='tank'?4.6:12))
-  v.gunWait=v.gunSpan=0
-  v.reloadSlot=null
+  if(guided(v.kind)||stations[v.kind].gun.interval)refreshMagazine(world,v)
+  else{
+    v.rounds=stations[v.kind].gun.clip
+    v.gunWait=v.gunSpan=0
+    v.reloadSlot=null
+  }
   const p=world.players.get(v.seats[gunSeat(v)])
-  if(!p||!p.hp||p.vehicle!==v.id||!v.hp||v.expired||v.returning||v.sinking||v.roll){
+  if(!p||p.rideGun||!p.hp||p.vehicle!==v.id||!v.hp||v.expired||v.returning||v.sinking||v.roll){
     v._.servo=null
     return
   }
@@ -67,11 +101,12 @@ export function stationStep(world,v,bodies,dt){
   if(!Number.isFinite(i.yaw)||world.time-m.last>.6||m.offlineSince!==undefined)return
   v.coax=i.coax
   const gun=gunOf(v)
-  v[v.coax?'belt':'rounds']=gun.clip
+  if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
   const pose=traverse(v,i,v._.servo??={},dt,near,world.poles)
   const fire=press||i.fire&&!(guided(v.kind)&&i.aim)
   if(!fire||v.extension<1||v.ignition===false)return
+  if(gun.interval&&!spendHeavy(world,v))return
   const {dir,muzzle}=pose
   v.recoil=v.coax?.12:1
   p.protect=0
@@ -91,8 +126,14 @@ export function stationStep(world,v,bodies,dt){
     paneHits(world,muzzle,end,peers)
     if(target?.seats){
       const before=vehicleHealth(target)
-      world.dent(target,gun.damage,p,end,'bullet',gun.structure)
-      confirmArmor(world,target,p,before)
+      let structural=gun.structure
+      if(gun.melt&&!target.destroyed){
+        const heat=pulseHeat(world,v,p,target,gun,dt)
+        e.heat=Math.round(heat*100)
+        structural+=gun.melt*heat*heat
+      }
+      world.dent(target,gun.damage,p,end,'bullet',structural)
+      confirmArmor(world,target,p,before,e.heat)
     }else if(target)world.hurt(target,gun.damage,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end})
   }
 }
