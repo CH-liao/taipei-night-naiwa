@@ -3,7 +3,7 @@ import {boothAt,onDuty} from './market-sites.js'
 import {trailerBody} from './utility-kinematics.js'
 import {deckPose} from './fleet-craft-deck.js'
 import {newCraft,fleetPanes,fleetHull} from './fleet-craft-data.js'
-import {newRoad,utilityPanes,utilityHull} from './utility-data.js'
+import {newRoad,titanRoad,utilityPanes,utilityHull} from './utility-data.js'
 import {prototypePanes,tracePrototype} from './sport-shell.js'
 import {racers} from './racing-data.js'
 import {buildWallTree} from './wall-tree.js'
@@ -116,16 +116,18 @@ for(const [kind,spec] of Object.entries(vehicleStats)){
 // Preserve the saved catalogue order and bodywork of the former road coupe.
 const roadModels={...vehicleStats,...racers,...newRoad}
 const {hovercar,...groundModels}=roadModels
-export const roadSpecs=groundModels
+export const roadSpecs={...groundModels,...titanRoad}
 export const craftSpecs={...craftStats,...newCraft,
   hovercar:{...hovercar,height:hovercar.roof},
-  ufo:{name:'UFO',w:4.6,d:4.6,height:2.14,seatX:0,seatY:.72,seatZ:0,seats:1,hp:255,speed:32,mass:1040,price:108000}
+  ufo:{name:'UFO',w:4.6,d:4.6,height:2.14,seatX:0,seatY:.72,seatZ:0,seats:1,hp:255,speed:32,mass:1040,price:108000},
+  skyfort:{name:'空中航空母艦',ability:'浮空甲板 · 延遲轟炸',w:10,d:18,height:5.6,seatX:-2.6,seatY:3.38,seatZ:-2.35,seats:1,hp:1380,speed:20,mass:27800,price:420000},
+  ufo2:{name:'UFO（2）',ability:'重力黑洞彈 · 冷卻 5 秒',w:6.4,d:5.8,height:3.38,seatX:0,seatY:1.02,seatZ:.34,seats:1,hp:325,speed:30,mass:1700,price:190000}
 }
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
 export const twoWheeler=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||kind==='maglev'||kind==='hoverbike'
 export const riding=kind=>twoWheeler(kind)||kind==='jetski'
 export const riderEye=1.06
-export const fleetSpecs={...roadModels,...craftSpecs}
+export const fleetSpecs={...roadModels,...craftSpecs,...titanRoad}
 // Effective straight-line service limits (m/s²) on level, dry tarmac.
 // The track cars gain additional downforce at speed in the tyre solver.
 const serviceLimit={
@@ -985,7 +987,32 @@ function traceCraft(o,d,kind,deploy,vehicle){
     if(C<=0)hit=0
     else if(B<0&&B*B>=A*C)hit=Math.min(hit,(-B-Math.sqrt(B*B-A*C))/A)
   }
-  if(newCraft[kind])fleetHull(kind,box,oval,deploy)
+  if(kind==='mech'){
+    box(2.53,2.42,5.39,-1.15,1.09)
+    box(1.3,5.31,6.54,-.64,.77)
+    for(const side of [-1,1]){
+      box(1.02,3.28,5.51,-.79,1.03,side*1.58)
+      box(.93,0,2.75,-.66,.79,side*.98)
+      box(1.2,0,.65,-.89,1.23,side*.98)
+    }
+  }else if(kind==='railtank'){
+    box(3.72,.21,1.64,-3.54,3.54)
+    box(2.48,1.6,2.63,-1.53,1.21)
+  }else if(kind==='spider'){
+    oval(0,1.94,0,1.49,1.05,2.15)
+    for(const side of [-1,1])for(const z of [-2.4,-.8,.8,2.4]){
+      box(.38,.08,2.45,z-.24,z+.24,side*2.62)
+      box(1.4,1.9,2.35,z*.78-.23,z*.78+.23,side*1.94)
+    }
+  }else if(kind==='skyfort'){
+    box(7.3,.55,2.78,-8.45,8.61)
+    box(9.98,2.55,3.06,-8.98,8.98)
+    box(2.12,3,5.18,-5.54,-1.57,-2.6)
+    for(const s of [-1,1])for(const z of [-5,5])oval(4*s,1.61,z,1,1.37,2.2)
+  }else if(kind==='ufo2'){
+    oval(0,1.5,.1,1.46,1.49,1.66)
+    for(const side of [-1,1])oval(side*2.34,1.45,0,.84,.55,2.82)
+  }else if(newCraft[kind])fleetHull(kind,box,oval,deploy)
   else if(newRoad[kind]){
     const {cab,belt}=newRoad[kind],open=cab&&doorsMoving(vehicle)
     utilityHull(kind,box,oval,!!open)
@@ -1031,7 +1058,7 @@ function doorsMoving(v){
 export function traceCar(origin,dir,v){
   const [o,d]=vehicleRay(origin,dir,v)
   if(racers[v.kind])return tracePrototype(o,d,v.kind)
-  if(craftSpecs[v.kind]||newRoad[v.kind])return traceCraft(o,d,v.kind,v.deploy,v)
+  if(craftSpecs[v.kind]||newRoad[v.kind]||titanRoad[v.kind])return traceCraft(o,d,v.kind,v.deploy,v)
   const {w,d:length,belt,roof,seatY,seatZ,pillars}=roadSpecs[v.kind]
   const open=doorsMoving(v)
   if(Math.abs(o.x*d.z-o.z*d.x)>(open?2.85:Math.hypot(w,length)/2))return Infinity

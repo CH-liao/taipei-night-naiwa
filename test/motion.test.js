@@ -46,7 +46,7 @@ function replay(rtt,jitter,controls,x=192,z=-220){
 
 for(const [rtt,jitter] of [[0,0],[100,20],[305,80],[390,100]]){
   test('steady motion and unchanged yaw over '+rtt+' ms RTT, '+jitter+' ms jitter',()=>{
-    for(const speed of [0,4.5,7.5]){
+    for(const speed of [0,4.5,9]){
       const rows=replay(rtt,jitter,()=>({x:0,z:speed?1:0,yaw:0,sprint:speed>5}))
       assert.ok(rows.every(p=>p.yaw===0&&p.x===192&&p.y===0))
       const steps=rows.slice(61).map((p,i)=>(p.z-rows[i+60].z)*60)
@@ -77,7 +77,7 @@ test('uneven input replay cannot cross a shop counter at sprint speed',()=>{
 test('an acknowledged replay advances only once across packet and frame boundaries',()=>{
   for(const hz of [30,60,120])for(const lag of [1,3,9])for(const phase of [0,.25,.5,1]){
     const dt=1/hz,start=-220
-    const p={id:'p',x:192,y:0,z:start,hp:100,speed:7.5,weapon:0,stamina:100,action:'walk'}
+    const p={id:'p',x:192,y:0,z:start,hp:100,speed:9,weapon:0,stamina:100,action:'walk'}
     const state={players:[p],npcs:[],vehicles:[]},pos={},m=prediction(pos)
     const held={x:0,z:1,sprint:true}
     m.receive(p,state,0,true)
@@ -88,19 +88,19 @@ test('an acknowledged replay advances only once across packet and frame boundari
       if((i-1)%(hz/30)===0)sends.push(m.send({...held},(i-1)*dt*1000))
       if(i%(hz/15)===0){
         p.ack=sends[sends.length-1-lag].seq
-        p.z=start+7.5*(p.ack-lag-.5)/30
+        p.z=start+9*(p.ack-lag-.5)/30
         m.receive(p,state,now-(1-phase)*dt*1000)
       }
       m.frame(dt,held,p,state,now)
-      assert.ok(Math.abs(pos.z-start-7.5*i*dt)<1e-8,[hz,lag,phase,i].join('/'))
+      assert.ok(Math.abs(pos.z-start-9*i*dt)<1e-8,[hz,lag,phase,i].join('/'))
     }
     // Release after a packet but before the render, with no second advance.
     p.ack=sends.at(-1).seq
-    p.z=start+7.5*(p.ack-lag-.5)/30
+    p.z=start+9*(p.ack-lag-.5)/30
     m.receive(p,state,1000+dt*500)
     const stop=m.send({x:0,z:0},1000+dt*750)
     m.frame(dt,stop,p,state,1000+dt*1000)
-    assert.ok(Math.abs(pos.z-start-7.5)<1e-8)
+    assert.ok(Math.abs(pos.z-start-9)<1e-8)
   }
 })
 
@@ -113,5 +113,5 @@ test('a frame after an idle acknowledgment accepts a fresh diagonal at full spee
   m.receive(p,state,29)
   const first=m.send({x:1,z:-1,sprint:true},31)
   m.frame(1/30,first,p,state,1000/30)
-  assert.ok(Math.abs(Math.hypot(pos.x-p.x,pos.z-p.z)-.25)<1e-8)
+  assert.ok(Math.abs(Math.hypot(pos.x-p.x,pos.z-p.z)-.30)<1e-8)
 })

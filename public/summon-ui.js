@@ -8,13 +8,13 @@ import {wheelSteps} from './wheel.js'
 // Keep the four original quick picks on the cardinal directions. Diagonals
 // expose the road fleet. The tap menu uses its own branching catalogue.
 export const callGroups=[
-  ['垂直起降','heli','tandem','vtol','skycar','jetpack','ufo'],
+  ['垂直起降','heli','tandem','vtol','skycar','jetpack','ufo','skyfort','ufo2'],
   ['二輪機車','hoverbike','bike','superbike','naked','dirtbike','cruiser','motogp','maglev'],
   ['水上載具','boat','jetski','catamaran','yacht','sub'],
   ['固定翼','jet','stealth','bizjet'],
   ['跑車賽道','gt','sport','apex','rally','nova','viper','f1','gt1','hovercar','dragster'],
   ['一般四輪','sedan','taxi','suv','buggy','amphibian'],
-  ['武裝防護','tank','apc','armored','military','gunship'],
+  ['武裝防護','mech','railtank','spider','tank','apc','armored','military','gunship'],
   ['工程勤務','patrol','bus','firetruck','ambulance','semi','excavator']
 ]
 const slots=[0,4,1,5,2,6,3,7]
@@ -58,7 +58,7 @@ export const fleetMenu=[
     branch('戰機',paths[3],'jet stealth vtol bizjet')
   ]),
   branch('船',paths[2],'boat jetski catamaran yacht sub'),
-  branch('特殊',disc,'ufo tank apc military hoverbike skycar jetpack hovercar amphibian')
+  branch('特殊',disc,'mech skyfort railtank spider ufo2 ufo tank apc military hoverbike skycar jetpack hovercar amphibian')
 ]
 for(const k of fleetMenu[0].children[0].models)modelIcons[k]=bikeOutline
 const holdMs=400
@@ -74,7 +74,7 @@ const family=i=>craftStats[catalog[i][0]]
 function card([kind,type,trait,path]){
   const spec=craftStats[kind]
   const armed=stations[kind]?'<em class="fireTag">武裝</em>':''
-  const summary=kind==='ufo'?'脈衝機槍 · '+stations.ufo.gun.range+' m':kind==='hovercar'?'懸停 · 熱追蹤飛彈':trait
+  const summary=spec.ability??(kind==='ufo'?'脈衝機槍 · '+stations.ufo.gun.range+' m':kind==='hovercar'?'懸停 · 熱追蹤飛彈':trait)
   return '<button class="callOption" data-model="'+kind+'" aria-pressed="false" hidden>'+armed+
     icon(modelIcons[kind]??path)+'<strong>'+spec.name+'</strong>'+
     '<small>'+spec.seats+' 人 · '+summary+'</small><span></span><b></b></button>'
@@ -213,7 +213,7 @@ export function craftPicker(root,panel,dialog,request,notify){
       // Keep reading and keyboard order identical to the visible grid.
       if(!items)for(const kind of page.models)list.append?.(menu.rows[callModels.indexOf(kind)])
       help.textContent=items?'選擇分類查看載具。免費借用不會替換私人車。':
-        page.title==='特殊'?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。UFO 按住左鍵持續命中同一輛載具可熔穿裝甲。':'選擇載具查看取車點，再確認召喚。'
+        page.title==='特殊'?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。UFO 連擊熔甲。UFO（2）發射起冷卻 5 秒，黑洞形成後 2 秒引爆。':'選擇載具查看取車點，再確認召喚。'
       list.scrollTop=choices.scrollTop=0
       paint()
     }

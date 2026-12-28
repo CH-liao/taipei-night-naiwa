@@ -17,7 +17,7 @@ test('large 48-title receipt saves and restores every kit, tune, job and wallet 
   const lease=await db.open('all')
   const w=new World(),p=w.add('a','甲')
   p.garage=Object.keys(fleetPrices).reverse()
-  assert.equal(p.garage.length,48)
+  assert.equal(p.garage.length,53)
   p.mods={};p.styles={};p.kits={}
   p.job={kind:19,index:3,until:Date.now()+65000,bonus:true}
   p.completed=123456;p.money=999888777

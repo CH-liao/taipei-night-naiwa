@@ -5,8 +5,8 @@ import {fleetSpecs,craftSpecs} from '../public/rules.js'
 import {guided,stations} from '../public/gunnery.js'
 
 test('solo guest · 48 catalogue entries and fifteen armed platforms',()=>{
-  assert.equal(Object.keys(fleetSpecs).length,48)
-  assert.deepEqual(Object.keys(stations).sort(),['apc','bizjet','gunship','heli','hoverbike','hovercar','jet','jetpack','military','skycar','stealth','tandem','tank','ufo','vtol'])
+  assert.equal(Object.keys(fleetSpecs).length,53)
+  assert.deepEqual(Object.keys(stations).sort(),['apc','bizjet','gunship','heli','hoverbike','hovercar','jet','jetpack','mech','military','railtank','skycar','skyfort','spider','stealth','tandem','tank','ufo','ufo2','vtol'])
 })
 
 for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, start and turn · '+kind,t=>{
@@ -25,7 +25,7 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   for(const [i,e] of route.shots.entries()){
     assert.equal(e.voice,gun.voice)
     assert.ok(e.error<1e-6)
-    assert.equal(e.rounds,gun.interval?7:guided(kind)?8:gun.clip)
+    assert.equal(e.rounds,gun.capacitor?0:gun.interval?7:guided(kind)?8:gun.clip)
     assert.equal(e.cooldown,gun.interval)
   }
   for(const k of ['retained','exited','reboarded','recall','driven'])assert.equal(service[k],true,k+' '+JSON.stringify(service))

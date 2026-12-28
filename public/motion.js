@@ -1,5 +1,5 @@
 import {walkBody,mobileBodies} from './rules.js'
-import {movePlayer,supportHeight,land,jumpBufferMs,limitCeiling} from './locomotion.js'
+import {sprintSpeed,movePlayer,supportHeight,land,jumpBufferMs,limitCeiling} from './locomotion.js'
 import {stepSeconds} from './sync.js'
 import {driverPrediction} from './driver-prediction.js'
 
@@ -213,7 +213,7 @@ export function prediction(pos){
     const rate=(moving?4.4:7.5)+8*Math.min(1,Math.max(0,error-.35))
     let k=1-Math.exp(-rate*dt)
     if(moving&&dx*c.x+dz*c.z<0){
-      const speed=c.crouch?2.2:c.aim?2.7:c.sprint&&!p.exhausted?7.5:4.5
+      const speed=c.crouch?2.2:c.aim?2.7:c.sprint&&!p.exhausted?sprintSpeed:4.5
       k=Math.min(k,speed*.58*dt/error)
     }
     if(dx||dz){

@@ -17,7 +17,7 @@ function visit(w,id){
 const owned=(w,p,k)=>(craftSpecs[k]?w.craft:w.vehicles).find(v=>v.owner===p.id&&v.kind===k)
 const wire=x=>JSON.parse(JSON.stringify(x,wireNumber))
 test('all 48 guest purchases use server prices, prevent duplicate charges, reserve the driver and charge only for a completed repair',()=>{
-  assert.equal(kinds.length,48)
+  assert.equal(kinds.length,53)
   for(const k of kinds){
     const w=new World(),p=visit(w,'a'),b=visit(w,'b'),price=fleetPrices[k]
     assert.ok(price>0&&price<=1e6,k)

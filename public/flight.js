@@ -117,7 +117,7 @@ export function canRollJet(v){
 }
 const idle = {}
 function controls(v, input, dt, ceiling) {
-  const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'||v.kind==='ufo'||v.kind==='hovercar'
+  const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'||v.kind==='ufo'||v.kind==='ufo2'||v.kind==='skyfort'||v.kind==='hovercar'
   const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
   const {speed:limit,drive,coast,brake:braking,yawRate,climb:rise}=craftTune(v)
   const cruise=min(ceiling,limit)
@@ -215,6 +215,8 @@ const contactPoints={
     ['gear',.9*side,0,1.56],['gear',.9*side,0,-1.49],
     ['belly',.72*side,.28,2.37],['belly',.72*side,.31,-2.37]
   ])],
+  skyfort:[...[-1,1].flatMap(x=>[-1,1].flatMap(z=>[['gear',x*3.1,0,z*6],['belly',x*4.98,2.75,z*8.95],['belly',x*4,.23,z*5]]))],
+  ufo2:[...[-1,1].flatMap(x=>[-1,1].flatMap(z=>[['gear',x*.85,0,z*.84],['belly',x*2.32,1.12,z*2.76],['belly',x*3.18,1.32,z*.91]]))],
   ufo:[
     ...Array.from({length:8},(_,i)=>['belly',2.28*sin(i*Math.PI/4),.68,2.28*cos(i*Math.PI/4)]),
     ...[-1,1].flatMap(x=>[-1,1].map(z=>['gear',.76*x,0,.76*z]))

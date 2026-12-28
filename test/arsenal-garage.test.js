@@ -32,7 +32,7 @@ function player(lease){
 }
 function fleet(){
   const garage=Object.keys(fleetPrices).reverse(),mods={},styles={},kits={}
-  assert.equal(garage.length,48)
+  assert.equal(garage.length,53)
   for(const [i,k] of garage.entries()){
     if(roadSpecs[k])mods[k]=i%2+1
     if(carPrices[k]){

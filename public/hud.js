@@ -372,7 +372,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
     })
     add('p','','倒地或逾時即失敗。駕車及航行關卡限駕駛，空中巡檢高度至少 12 公尺，其他依站點指示。離房後時間照算，換房續跑為單人。')
   }else if(tab==='fleet'){
-    button('導航至夜線車行','48 款展示、試駕、購買與交車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
+    button('導航至夜線車行','53 款展示、試駕、購買與交車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
     const favorites=me.favorites??[]
     for(const kind of [...favorites,...me.garage.filter(k=>!favorites.includes(k))]){
       const pinned=favorites.includes(kind)

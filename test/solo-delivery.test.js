@@ -20,7 +20,7 @@ test('eight compass groups and short menu each contain the complete catalogue ex
   assert.ok(!fleetMenu[2].children&&!fleetMenu[3].children)
   assert.deepEqual(fleetMenu[2].models.slice().sort(),Object.keys(fleetSpecs).filter(marine).sort())
   assert.deepEqual(fleetMenu.flatMap(c=>c.models).sort(),Object.keys(fleetSpecs).sort())
-  assert.equal(callModels.length,48)
+  assert.equal(callModels.length,53)
   assert.deepEqual([...callModels].sort(),Object.keys(fleetSpecs).sort())
   assert.deepEqual(callGroups.flatMap(g=>g.slice(1)).sort(),Object.keys(fleetSpecs).sort())
   assert.equal(callSector(0,0,160),-1)

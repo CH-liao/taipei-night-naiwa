@@ -10,6 +10,17 @@ function road(name,ability,price,[w,d,roof,belt,clearance],seatOffsets,axles,[ma
 }
 const trackDrive={tracks:true,noTyres:true}
 const motorcycle={bike:true,performance:true}
+export const titanRoad={
+  mech:road('巨型戰鬥機甲','雙足突擊 · 電漿短砲',295000,
+    [4.2,3.6,6.85,4.2,.45],[[0,3.96,.55]],patches(1.02,.36,.55,1.12,-1.12),
+    [12500,840,19,10,9.4,1.72],0xb74e28,trackDrive),
+  railtank:road('電磁軌道砲坦克','長程穿甲 · 精準單發',390000,
+    [3.74,7.2,3.08,1.62,.38],[[0,.69,1.21]],patches(1.45,.39,.72,2.63,-2.63),
+    [31500,1120,17,6.1,7.9,1.17],0x274873,trackDrive),
+  spider:road('巨型機械蜘蛛','八足快攻 · 麻痺彈',240000,
+    [5.8,5.9,3.48,2.21,.42],[[0,1.47,.62]],patches(2.48,.34,.32,2.34,-2.34),
+    [7700,590,24,13,10.4,2.22],0x6c2447,trackDrive)
+}
 export const newRoad={
   amphibian:road('水陸兩用車','水密底盤與船尾推進器',72000,
     [2.23,4.68,1.99,1.12,.31],pair(.49,.6,-.16),patches(.944,.449,.342,1.45,-1.51),

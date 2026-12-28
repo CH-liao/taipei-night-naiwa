@@ -811,9 +811,9 @@ export function createView(canvas,options){
         const hit=plate&&plate.heat==null?'　'+plate.text:''
         const missile=guided(station.kind)&&aim
         const heavy=missile||gun.interval
-        const count=station.rounds??magazine.clip
-        const wait=heavy&&station.gunWait>0?(count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
-        const caption=(missile?'追蹤飛彈':gun.name)+' '+(heavy?count+'/'+magazine.clip:'∞')+'　'+wait+hit
+        const count=station.rounds??(gun.capacitor?1:magazine.clip)
+        const wait=heavy&&station.gunWait>0?(gun.capacitor?'冷卻 ':count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
+        const caption=(missile?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?count+'/'+magazine.clip:'∞')+'　'+wait+hit
         if(target.textContent!==caption)target.textContent=caption
         const dot=clear?strikeDot:obstruction
         if(dot){
