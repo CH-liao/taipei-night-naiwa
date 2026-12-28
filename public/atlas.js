@@ -180,9 +180,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
   refresh()
 }
 
-// Keep exact vector footprints at every zoom. The small moving minimap
-// visits only the intersecting 128 m squares. The full atlas reuses its
-// stationary, native-resolution background until the camera moves.
+// Both caches store north-up geometry. Markers and routes always use live positions.
 const colors=['#4a5c71','#738593','#344358','#988064']
 const all=colors.map(()=>new Path2D()),tiles=new Map()
 function footprint(layer,x,z,w,d){
@@ -240,6 +238,37 @@ function baseMap(c,x,z,w,h,scale,large){
   c.drawImage(cached.image,0,0)
 }
 
+const radars=new WeakMap()
+function radarBase(c,canvas,x,z,w,h,scale,angle,cy,now){
+  if(!c.drawImage||!globalThis.document?.createElement)return backdrop(c,x,z,w,h,scale,angle,cy)
+  // The driver is below centre. Cover the farthest rotated corner plus a
+  // pan margin, even during a rapid change of zoom. Supersample fine edges.
+  const reach=Math.hypot(w/2,Math.max(cy,h-cy))
+  let tile=radars.get(canvas)
+  if(!tile){
+    const image=document.createElement('canvas')
+    if(!image.getContext)return backdrop(c,x,z,w,h,scale,angle,cy)
+    tile={image,scale:0}
+    radars.set(canvas,tile)
+  }
+  const half=Math.ceil((reach+116)*1.5)
+  const moved=Math.max(Math.abs(x-tile.x),Math.abs(z-tile.z))
+  if(!tile.scale||half!==tile.half||(moved+reach/scale)*tile.density>=half-2||
+    (Math.abs(scale/tile.scale-1)>.05&&now-tile.at>=120)){
+    const image=tile.image
+    if(image.width!==2*half||image.height!==2*half)image.width=image.height=2*half
+    Object.assign(tile,{x,z,half,scale,density:scale*1.5,at:now})
+    backdrop(image.getContext('2d'),x,z,2*half,2*half,tile.density)
+  }
+  const radius=reach+1,src=radius*tile.density/scale
+  const sx=half+(x-tile.x)*tile.density,sz=half+(z-tile.z)*tile.density
+  c.save()
+  c.translate(w/2,cy)
+  c.rotate(angle)
+  c.drawImage(tile.image,sx-src,sz-src,2*src,2*src,-radius,-radius,2*radius,2*radius)
+  c.restore()
+}
+
 const carMarker=(v,me,size)=>v.hp&&(v.owner===me.id||!v.owner&&vehicleStats[v.kind]?.performance&&!v.seats.some(Boolean)&&!v.roll&&Math.abs(v.speed)<=11&&size<=950)
 export function drawMap(canvas,state,me,large,room,view){
   if(large)canvas.updateGuide?.()
@@ -264,12 +293,16 @@ export function drawMap(canvas,state,me,large,room,view){
   const pixel=size/w,scale=1/pixel,layers=large?room.layers:{}
   const range=large?.56:.69,visible=a=>Math.abs(a.x-x)<size*range&&Math.abs(a.z-z)<size*range
   if(large)baseMap(c,x,z,w,h,scale,true)
-  else backdrop(c,x,z,w,h,scale,angle,cy)
+  else radarBase(c,canvas,x,z,w,h,scale,angle,cy,now)
   place(c,x,z,w,h,scale,angle,cy)
   c.textAlign='center'
   function dot(a,color,r){c.beginPath();c.arc(a.x,a.z,r*pixel,0,2*Math.PI);c.fillStyle=color;c.fill()}
+  let fontSize
   function label(p,str,color,px=17,offset=0){
-    c.font='bold '+px*pixel+'px "Microsoft JhengHei",sans-serif'
+    if(fontSize!==px){
+      c.font='bold '+px*pixel+'px "Microsoft JhengHei",sans-serif'
+      fontSize=px
+    }
     c.lineWidth=4*pixel;c.strokeStyle='#0a1626';c.lineJoin='round'
     c.save();c.translate(p.x,p.z);if(angle)c.rotate(-angle)
     c.strokeText(str,0,offset*pixel);c.fillStyle=color;c.fillText(str,0,offset*pixel);c.restore()
@@ -290,9 +323,12 @@ export function drawMap(canvas,state,me,large,room,view){
       label(p,p.icon,p.color,px,7)
     }
   }else{
+    const shopRadius=Math.max(2.4,4*pixel)
+    const shopReach=Math.hypot(w/2,cy)*pixel+shopRadius
     if(layers.shops!==false)for(const shop of state.shops.values()){
+      if(Math.abs(shop.x-x)>shopReach||Math.abs(shop.z-z)>shopReach)continue
       c.fillStyle=!businessOpen(shop.id,room.tick/30)?'#747a90':shop.robber?'#ff466a':shop.type==='garage'?'#bb93ff':shop.type==='arms'?'#ff985f':'#4dfedb'
-      const r=Math.max(2.4,4*pixel)
+      const r=shopRadius
       c.fillRect(shop.x-r,shop.z-r,r*2,r*2)
     }
     if(layers.craft!==false){

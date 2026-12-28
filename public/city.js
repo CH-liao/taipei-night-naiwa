@@ -1,3 +1,4 @@
+import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import { signalPosts, taipei101, roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
 import {signalLocation} from './road-fixtures.js'
@@ -517,7 +518,7 @@ export function buildCity(scene, renderer) {
     outside.intensity=fade*(dealer?22:9.5)
   }
   const sky=nightSky(random)
-  scene.add(sky,streetShade())
+  scene.add(sky,freezeTransform(streetShade()))
   const architecture=frontages(random)
   const surface=architecture.panel
 
@@ -1150,7 +1151,7 @@ export function buildCity(scene, renderer) {
   }
   const lamps = new T.InstancedMesh(new T.SphereGeometry(.5, 6, 5), lit, signals.length*3+statusLamps.length)
   lamps.name='crossing-lights'
-  scene.add(lamps)
+  scene.add(freezeTransform(lamps))
   for (const {x,y,z} of benches) {
     for (const side of [-1,1]) {
       box(0x1c2334,x+side*.77,.182,z,.105,.364,.54)
@@ -1173,7 +1174,8 @@ export function buildCity(scene, renderer) {
   crate.beginPath();crate.arc(95,78,37,0,2*PI);crate.stroke()
   crate.font='bold 48px "Microsoft JhengHei", sans-serif'
   crate.fillText('茶',71,95)
-  const packing=batch(unitBox,weather(new T.MeshLambertMaterial({map:texture(crate)}),'walls'))
+  const crateMap=texture(crate)
+  const packing=batch(unitBox,weather(new T.MeshLambertMaterial({map:crateMap}),'walls'))
   for(const b of warehouse.shell)box(0x985142,b.x,b.base+b.h/2,b.z,b.w,b.h,b.d)
   for (const b of warehouse.crates) {
     packing(0xffffff,b.x,b.h/2,b.z,b.w,b.h,b.d)
@@ -1389,7 +1391,7 @@ export function buildCity(scene, renderer) {
   lettering.name='city-labels'
   lettering.userData.displays=displays
   signsGeo.attributes.uv.setUsage(T.DynamicDrawUsage)
-  scene.add(lettering)
+  scene.add(freezeTransform(lettering))
   architecture.finish(scene,anisotropy,weather)
   const reflections=rainReflections(reflectionPos,reflectionUV,labels,waterNoise)
   reflections.material.uniforms.rainfall=weather.rain
@@ -1397,9 +1399,10 @@ export function buildCity(scene, renderer) {
   reflections.material.uniforms.clock=water.material.uniforms.clock
   weather.clock=water.material.uniforms.clock
   const splash=roadSpray(scene)
-  scene.add(reflections)
+  scene.add(freezeTransform(reflections))
   const color = new T.Color()
   const select=[]
+  let crateWalls
   for (const {geometry, material, entries} of batches) {
     const instances = new T.InstancedMesh(geometry, material, entries.length)
     const movable=new Map()
@@ -1412,7 +1415,8 @@ export function buildCity(scene, renderer) {
       instances.setMatrixAt(i, mat)
       instances.setColorAt(i, color.setHex(tint))
     })
-    scene.add(instances)
+    if(material.map===crateMap)crateWalls=instances
+    scene.add(freezeTransform(instances))
     if(entries.length>170&&(geometry!==quad||material.transparent))
       select.push(visibility(instances,movable))
   }
@@ -1469,7 +1473,7 @@ export function buildCity(scene, renderer) {
       attr.needsUpdate=true
     }
   }
-  return (time, camera, state, seconds=time, rear) => {
+  function animateCity(time,camera,state,seconds=time,rear,sharedFrustum){
     animatePoles(time,state)
     tipSignals(state?.poles)
     showCars(camera,state)
@@ -1480,9 +1484,11 @@ export function buildCity(scene, renderer) {
     belowSurface(camera,state)
     splash(time,camera.position,state,weather.rain.value,sheltered)
     lettering.material.color.setScalar(1.05-.32*weather.ambient.value+.04*weather.rain.value)
-    camera.updateMatrixWorld()
-    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    for(const cull of select)cull(frustum,camera.position,rear)
+    if(!sharedFrustum){
+      camera.updateMatrixWorld()
+      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    }
+    for(const cull of select)cull(sharedFrustum??frustum,camera.position,rear)
     if(seconds>=last&&seconds<until)return
     last=seconds
     until=updateDisplays(displays,signsGeo.attributes.uv,seconds,(Math.floor(seconds/30)+1)*30)
@@ -1499,4 +1505,7 @@ export function buildCity(scene, renderer) {
     lamps.count=index
     lamps.instanceMatrix.needsUpdate = lamps.instanceColor.needsUpdate = true
   }
+  animateCity.prepare=belowSurface.prepare
+  animateCity.crateWalls=crateWalls
+  return animateCity
 }

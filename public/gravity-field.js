@@ -24,7 +24,7 @@ export function fieldEffects(world){
     return {group,zone,clock,core,tails,motes,pull}
   }
   const matrix=new T.Matrix4()
-  return (time,projectiles)=>{
+  function update(time,projectiles){
     let index=0
     for(const g of projectiles?.values()??[]){
       if(!g.field)continue
@@ -56,4 +56,10 @@ export function fieldEffects(world){
     }
     while(index<pool.length)pool[index++].group.visible=false
   }
+  update.prepare=()=>{
+    const field=pool[0]??=create()
+    field.group.visible=false
+    return field.group
+  }
+  return update
 }

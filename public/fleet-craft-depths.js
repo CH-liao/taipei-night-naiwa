@@ -1,22 +1,28 @@
+import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import {water} from './map.js'
 import {seaFloor} from './fleet-craft-physics.js'
 
 const river=water[0],{sin,cos,abs}=Math
-function riverBed(noise,clock){
+function* riverBed(noise,clock){
   const ground=new T.PlaneGeometry(river.w,river.d,32,250)
+  yield
   ground.rotateX(-Math.PI/2)
   ground.translate(river.x,0,river.z)
   const xyz=ground.attributes.position
   for(let i=0;i<xyz.count;i++){
+    if(i&&i%1024===0)yield
     const x=xyz.getX(i),z=xyz.getZ(i)
     const bank=abs(x-river.x)>river.w/2-.01||abs(z-river.z)>river.d/2-.01
     const ripple=.132*sin(z*.43+x*.32)+.075*cos(x*.74-z*.19)
     xyz.setY(i,bank?river.y+.01:seaFloor({x,z})-.67+ripple)
   }
+  yield
   ground.computeVertexNormals()
+  yield
   const uniform={value:new T.Vector3()},direction={value:new T.Vector3(0,-.36,1)}
   const mat=new T.MeshLambertMaterial({color:0x567265,side:T.DoubleSide})
+  mat.customProgramCacheKey=()=>'river-bed'
   mat.onBeforeCompile=shader=>{
     shader.uniforms.silt={value:noise}
     shader.uniforms.tide=clock
@@ -48,15 +54,27 @@ function riverBed(noise,clock){
   bed.name='tamsui-river-bed'
   bed.userData.lamp=uniform.value
   bed.userData.direction=direction.value
-  return bed
+  return freezeTransform(bed)
 }
 
-// Allocate the single shared river mesh only on the first dive. The regular
+// Build in the lobby, with a synchronous fallback for standalone viewers. The
 // weather updater restores the exact surface light/fog before each call.
 export function diveLighting(scene,sky,waterMesh,noise){
   const shallows=new T.Color(0x207b87),deep=new T.Color(0x072844),tone=new T.Color()
   let bed
-  return (camera,state)=>{
+  let job
+  function* prepare(){
+    job??=riverBed(noise,waterMesh.material.uniforms.clock)
+    while(!bed){
+      const next=job.next()
+      if(!next.done){yield;continue}
+      bed=next.value
+      bed.visible=false
+      scene.add(bed)
+    }
+    return bed
+  }
+  function update(camera,state){
     const {x,y,z}=camera.position
     const inside=y<river.y&&abs(x-river.x)<river.w/2&&abs(z-river.z)<river.d/2
     if(!inside){
@@ -64,10 +82,7 @@ export function diveLighting(scene,sky,waterMesh,noise){
       sky.visible=true
       return
     }
-    if(!bed){
-      bed=riverBed(noise,waterMesh.material.uniforms.clock)
-      scene.add(bed)
-    }
+    if(!bed)for(const _ of prepare()){}
     sky.visible=false
     bed.visible=true
     const range=T.MathUtils.smoothstep(river.y-y,0,river.depth)
@@ -89,4 +104,6 @@ export function diveLighting(scene,sky,waterMesh,noise){
       lamp.y+=1.3
     }
   }
+  update.prepare=prepare
+  return update
 }

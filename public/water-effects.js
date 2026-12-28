@@ -1,3 +1,4 @@
+import {uploadInstances} from './render-buffers.js'
 import * as T from 'three'
 import {water,marinas} from './map.js'
 import {marine} from './rules.js'
@@ -181,9 +182,12 @@ export function waterEffects(world){
     for(const mesh of batches){
       mesh.visible=mesh.count>0
       if(!mesh.visible)continue
-      mesh.instanceMatrix.needsUpdate=true
-      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+      uploadInstances(mesh)
     }
   }
-  return {update,reset,splash}
+  function prepare(){
+    rings.setColorAt(0,tint)
+    return [rings,drops,world.getObjectByName('quay-reflections'),world.getObjectByName('mooring-fenders')]
+  }
+  return {update,reset,splash,prepare}
 }

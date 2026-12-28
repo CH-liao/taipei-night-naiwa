@@ -325,9 +325,13 @@ export function useTarget(p,state){
 const level={pitch:0,lean:0,slopePitch:0,slopeLean:0}
 // Applied in YXZ order by the renderer. Seats and ballistic tests use
 // the same pose, without adding a second spring to the authoritative forces.
-export function vehiclePose(v){
-  if(craftSpecs[v.kind])return {pitch:-(v.pitch||0),lean:v.bank||0,slopePitch:0,slopeLean:0}
-  if(v.roll)return {pitch:0,lean:v.roll,slopePitch:0,slopeLean:0}
+function setPose(out,pitch,lean,slopePitch,slopeLean){
+  out.pitch=pitch;out.lean=lean;out.slopePitch=slopePitch;out.slopeLean=slopeLean
+  return out
+}
+export function vehiclePose(v,out){
+  if(craftSpecs[v.kind])return setPose(out??{},-(v.pitch||0),v.bank||0,0,0)
+  if(v.roll)return setPose(out??{},0,v.roll,0,0)
   const {abs,sin,cos,atan,min,max}=Math
   const bike=riding(v.kind)
   let pitch=0,lean=0
@@ -345,7 +349,7 @@ export function vehiclePose(v){
     }
   }
   const corner=(v.spin||0)*(v.speed||0)
-  if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad&&!v.flightPitch&&!v.dive&&!v.sway&&!v.recoil)return level
+  if(!pitch&&!lean&&!corner&&!v.accel&&!v.pitchRoad&&!v.bankRoad&&!v.flightPitch&&!v.dive&&!v.sway&&!v.recoil)return out?setPose(out,0,0,0,0):level
   const stats=roadSpecs[v.kind],firm=stats?.performance
   const slopePitch=pitch,slopeLean=lean
   const braking=v.braking>.1&&v.accel<0
@@ -368,7 +372,7 @@ export function vehiclePose(v){
     pitch-=kick*cos(v.turret||0)
     lean+=kick*sin(v.turret||0)
   }
-  return {pitch,lean,slopePitch,slopeLean}
+  return setPose(out??{},pitch,lean,slopePitch,slopeLean)
 }
 // Vehicles face local +Z. The driver's left is local +X. Door and glass
 // indices are physical sides (-X, +X), independent of occupant order.

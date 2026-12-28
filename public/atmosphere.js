@@ -130,7 +130,8 @@ export function streetLighting(noise) {
       `+shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec3 p=vCityPoint;
         vec2 groundUV=vec2(p.x+107.,163.-p.z)/vec2(214.,270.);
-        vec3 shopLight=texture2D(cityField,groundUV).rgb;
+        vec4 fieldSample=texture2D(cityField,groundUV);
+        vec3 shopLight=fieldSample.rgb;
         float inset=min(min(groundUV.x,groundUV.y),min(1.-groundUV.x,1.-groundUV.y));
         shopLight*=smoothstep(-.016,.0,inset)*(1.-.49*skyLight);
         vec2 surfaceUV=p.xz+vec2(.471,1.)*p.y;
@@ -139,20 +140,23 @@ export function streetLighting(noise) {
         float scatter=.82+.26*grit.r+.14*stain.g-.21*stain.b;
         ${kind==='pavement'?`
           float damp=smoothstep(.12,.7,stain.b+.27*grit.b+.23*rainfall)*(1.-.57*skyLight*(1.-rainfall));
-          float graze=1.-clamp((cameraPosition.y-p.y)/max(.1,distance(cameraPosition,p)),0.,1.);
+          float camDist=distance(cameraPosition,p);
+          float graze=1.-clamp((cameraPosition.y-p.y)/max(.1,camDist),0.,1.);
           outgoingLight*=scatter*(vec3(.81)-.34*damp+1.19*shopLight);
           outgoingLight+=shopLight*shopLight*(.053+.19*damp)*graze*graze;
           // Anchor rings to the pavement. Fade before a ripple shrinks
           // below one pixel to avoid shimmer on the far side of a street.
-          float exposed=max(step(5.,p.y),texture2D(cityField,groundUV).a);
-          if(rainfall>.04 && damp>.38 && distance(cameraPosition,p)<17. && exposed>.35){
-            vec2 cell=p.xz*1.33;
-            vec3 rnd=texture2D(cityGrain,(floor(cell)+.5)/256.).rgb;
-            float t=fract(cityClock*(.74+rnd.r)+rnd.g*9.);
-            float radial=length(fract(cell)-.5-(rnd.rg-.5)*.51);
-            float ring=1.-smoothstep(.0,.019,abs(radial-.223*t));
-            outgoingLight+=(vec3(.068,.082,.093)+shopLight*.18)*ring*(1.-t)*damp*rainfall*
-              (1.-smoothstep(7.,17.,distance(cameraPosition,p)));
+          if(rainfall>.04 && damp>.38 && camDist<17.){
+            float exposed=max(step(5.,p.y),fieldSample.a);
+            if(exposed>.35){
+              vec2 cell=p.xz*1.33;
+              vec3 rnd=texture2D(cityGrain,(floor(cell)+.5)/256.).rgb;
+              float t=fract(cityClock*(.74+rnd.r)+rnd.g*9.);
+              float radial=length(fract(cell)-.5-(rnd.rg-.5)*.51);
+              float ring=1.-smoothstep(.0,.019,abs(radial-.223*t));
+              outgoingLight+=(vec3(.068,.082,.093)+shopLight*.18)*ring*(1.-t)*damp*rainfall*
+                (1.-smoothstep(7.,17.,camDist));
+            }
           }
         `:kind==='walls'?`
           float bounce=1.-smoothstep(2.,7.5,p.y);

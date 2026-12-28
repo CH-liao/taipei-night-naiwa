@@ -1097,6 +1097,11 @@ function predict(dt,t){
   environment(me,room.tick/30,view.yaw)
   ambience(view.predictedCar??v,t/1000,held('Space'),siren,undefined,options.firstPerson,state,me,view.yaw)
 }
+function rotateIndicator(element,angle){
+  if(Math.abs(angle-element.lastBearing)<.002)return
+  element.lastBearing=angle
+  element.style.transform='rotate('+angle+'rad)'
+}
 const routeArrow=$('arrow')
 let last=performance.now()
 function frame(ms){
@@ -1111,8 +1116,8 @@ function frame(ms){
   }
   const routeAngle=me?routeBearing(room.nav,view,me.vehicle):null
   if(routeArrow.hidden!==(routeAngle===null))routeArrow.hidden=routeAngle===null
-  if(routeAngle!==null)routeArrow.style.transform='rotate('+routeAngle+'rad)'
-  if(me&&ms<view.bearingUntil)$('direction').style.transform='rotate('+hitBearing(view.yaw,view.impact,me.vehicle&&view.rear)+'rad)'
+  if(routeAngle!==null)rotateIndicator(routeArrow,routeAngle)
+  if(me&&ms<view.bearingUntil)rotateIndicator($('direction'),hitBearing(view.yaw,view.impact,me.vehicle&&view.rear))
   const renderStart=performance.now()
   scene.render(ms/1000,dt,state,me,view)
   trace.sample(ms,begin,predicted,renderStart,me?lastFrame:0,scene.metrics,document.hidden)

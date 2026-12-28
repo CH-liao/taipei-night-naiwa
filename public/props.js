@@ -1,3 +1,4 @@
+import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import {parts} from './coach.js'
 import {curbs,streetProps} from './roadside.js'
@@ -45,14 +46,14 @@ export function buildRoadside(scene){
     o.updateMatrix()
     edge.setMatrixAt(i,o.matrix)
   })
-  scene.add(edge)
+  scene.add(freezeTransform(edge))
   o.scale.setScalar(1)
   const mat=new T.MeshLambertMaterial({vertexColors:true})
   const groups=[['cone',cone()],['bin',bin()]].map(([kind,g])=>{
     const items=streetProps.filter(p=>p.kind===kind)
     const mesh=new T.InstancedMesh(g,mat,items.length)
     mesh.name=kind
-    scene.add(mesh)
+    scene.add(freezeTransform(mesh))
     return {items,mesh}
   })
   let previous=true

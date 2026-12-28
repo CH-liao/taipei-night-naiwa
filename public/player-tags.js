@@ -79,17 +79,23 @@ export function playerTags(hud){
         if(current&&!current.tag.hidden)current.tag.hidden=true
         continue
       }
-      const {tag,range,pin}=current??create(p)
+      const entry=current??create(p)
+      const {tag,range,pin}=entry
       const {left,bottom,x,y}=placeName(point,width,height,stack)
       const text=p.protect?'保護中':point.metres+' m'
       if(text!==range.textContent)range.textContent=text
-      tag.classList.toggle('mate',!!me.team&&me.team===p.team)
-      tag.classList.toggle('protected',!!p.protect)
-      tag.style.transform='translate('+left+'px,'+bottom+'px) translate(-50%,-100%)'
-      pin.style.marginLeft=(x-left)+'px'
-      pin.style.top=(bottom<y?'100%':'0')
-      pin.style.height=max(4,abs(y-bottom)-(bottom<y?5:28))+'px'
-      pin.classList.toggle('up',bottom>y)
+      const mate=!!me.team&&me.team===p.team,shield=!!p.protect,up=bottom>y
+      if(entry.mate!==mate)tag.classList.toggle('mate',entry.mate=mate)
+      if(entry.protected!==shield)tag.classList.toggle('protected',entry.protected=shield)
+      if(entry.left!==left||entry.bottom!==bottom){
+        entry.left=left;entry.bottom=bottom
+        tag.style.transform='translate('+left+'px,'+bottom+'px) translate(-50%,-100%)'
+      }
+      const margin=x-left,top=bottom<y?'100%':'0',pinHeight=max(4,abs(y-bottom)-(bottom<y?5:28))
+      if(entry.margin!==margin)pin.style.marginLeft=(entry.margin=margin)+'px'
+      if(entry.top!==top)pin.style.top=entry.top=top
+      if(entry.height!==pinHeight)pin.style.height=(entry.height=pinHeight)+'px'
+      if(entry.up!==up)pin.classList.toggle('up',entry.up=up)
       if(tag.hidden)tag.hidden=false
     }
   }

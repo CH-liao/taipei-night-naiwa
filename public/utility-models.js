@@ -128,6 +128,7 @@ export function makeUtility(kind,variant,model){
   const colors=[s.color,0xad1731,0x047369,0xfbefe4,0xff963a,0x333f63]
   let lastPaint,rpm=0,glass,clearGlass,lastTint
   group.rotation.order='YXZ'
+  let baseBodyMat
   group.userData.update=(v,time,dt,distance=0,seat=-1,serverTime=time)=>{
     const {pitch,lean,slopePitch,slopeLean}=vehiclePose(v.kind?v:{...v,kind})
     group.rotation.x=pitch
@@ -157,7 +158,10 @@ export function makeUtility(kind,variant,model){
     damage.update(v)
     const lit=alive&&v.ignition!==false&&!v.sinking
     const level=lit?v.beam??1:0
-    body.material=beamFinish(lit&&v.braking>.1?brakingPaint(paint):paint,level)
+    const nextBodyMat=beamFinish(lit&&v.braking>.1?brakingPaint(paint):paint,level)
+    if(nextBodyMat!==baseBodyMat){
+      body.material=baseBodyMat=nextBodyMat
+    }
     doors?.update(v,damage.frame(),glass)
     hull.pose(v)
     effects(v,serverTime,dt,distance,lit)

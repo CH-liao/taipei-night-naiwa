@@ -162,7 +162,8 @@ export function showroom(scene,{box,bulb,glass,panel,surface,indoor,pool}){
   const group=new T.Group()
   group.name='showroom-cars'
   scene.add(group)
-  return ({position:p},state)=>{
+  return ({position:p,far},state)=>{
+    if(Math.hypot(p.x-24,p.z+73.5)>far+35){group.visible=false;return}
     const inside=p.x>11&&p.x<37&&p.z>-84.5&&p.z<-62.5&&p.y<5.4
     const front=p.z>=-62.5&&p.y<5.4+1.34*(p.z+62.5)
     group.visible=inside||front

@@ -14,7 +14,7 @@ export function rearMirror(){
   const px=new T.Vector2()
   image.position.z=-.5;frame.position.z=-.6
   layer.add(frame,image)
-  let target,visible=false
+  let target,visible=false,lastWidth,lastHeight
   function update(v,driver){
     visible=!!(driver&&v&&v.kind!=='bike'&&!vehicleStats[v.kind]?.bike&&v.hp&&!v.roll)
     if(!visible)return false
@@ -29,6 +29,8 @@ export function rearMirror(){
   }
   function size(renderer){
     renderer.getDrawingBufferSize(px)
+    if(target&&px.x===lastWidth&&px.y===lastHeight)return
+    lastWidth=px.x;lastHeight=px.y
     const w=Math.max(1,Math.round(Math.min(px.x*.239,px.y*.45))),h=Math.max(1,Math.round(w/4.6))
     if(!target){
       target=new T.WebGLRenderTarget(w,h,{samples:2})

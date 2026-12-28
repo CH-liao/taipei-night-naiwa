@@ -1,3 +1,4 @@
+import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import {terrain,basement,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
 import {foundation,sourceLot} from './sky-collision.js'
@@ -44,8 +45,10 @@ function atlas(){
 
 // Share materials and source geometries. A sector keeps one instanced batch
 // per material and one continuous triangle surface for roads and markings.
-function makeSector(spec,shared){
+function* buildSector(spec,shared,job){
+  let work=0
   const group=new T.Group(),batch=[],lit=[],drums=[],paper=[],nature=urbanNature(spec.features.some(a=>a.kind==='tree')),xyz=[],rgb=[],index=[],panels=[],uv=[],groundUV=[]
+  job.group=group
   group.userData.sector={x:spec.x,z:spec.z}
   const tint=new T.Color(),transform=new T.Object3D(),close=[]
   const posts=[],parts=new Map()
@@ -126,12 +129,14 @@ function makeSector(spec,shared){
     for(let k=-4;k<=4;k++)quad(x,z+k*4,48,.08,.008,0x464748)
   }
   for(const [x,z,w,d,tint] of spec.land){
+    if(++work%32===0)yield
     const ramp=basement(x,z)
     if(ramp==null)quad(x,z,w,d,(x,z)=>terrain(x,z)-.054,tint)
     else quad(x,z,w,d,(x,z)=>(basement(x,z)??ramp)-.054,0x595f64)
     if(tint===0x456446||tint===0x57725a)nature.meadow(x,z,w,d,tint,xyz,rgb)
   }
   for(const r of spec.roads){
+    if(++work%32===0)yield
     const {x,z,w,type,across,length,phase,interior}=r,runway=type==='runway',express=type==='express'
     const base=(a,b)=>type==='parking'?(basement(a,b)??0):type==='bridge'?bridgeY(a):express?expressY(b):
       across&&z===-480&&abs(a-96)<11?0:terrain(a,b)
@@ -322,6 +327,7 @@ function makeSector(spec,shared){
     }
   }
   for(const boxSpec of spec.boxes){
+    if(++work%8===0)yield
     const b=sourceLot(boxSpec)
     if(b.airliner)continue
     const {x,z,w,h,d,base,style}=b,y=base+h
@@ -489,6 +495,7 @@ function makeSector(spec,shared){
     }
   }
   for(const a of spec.features){
+    if(++work%2===0)yield
     const {kind,x,y,z}=a
     if(kind==='airliner')drawAirliner(group,light,quad,sign,{xyz,rgb,index,groundUV})
     if(kind==='tree')nature.tree(a)
@@ -693,11 +700,14 @@ function makeSector(spec,shared){
       box(x+27,14.51,z,.894,.34,3.76,cable)
       light(x,31,z,.62,.63,.62,0xff4932)
     }
+    if(kind==='sign'||kind==='crane'||kind==='pier'||kind==='airliner')yield
   }
-  function instances(rows,geometry,material){
+  yield
+  function* instances(rows,geometry,material){
     if(!rows.length)return
     const mesh=new T.InstancedMesh(geometry,material,rows.length)
     for(let i=0;i<rows.length;i++){
+      if(i&&i%128===0)yield
       const [x,y,z,w,h,d,color,angle=0,incline=0]=rows[i]
       if(angle||incline||transform.rotation.z||transform.rotation.x)transform.rotation.set(incline,0,angle)
       transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.updateMatrix()
@@ -751,17 +761,20 @@ function makeSector(spec,shared){
     }
   }
   bays.finish()
-  services.finish()
-  instances(drums,shared.cylinder,shared.wall)
-  instances(paper,shared.lantern,shared.glow)
-  instances(batch,shared.cube,shared.wall)
-  instances(lit,shared.cube,shared.glow)
+  yield
+  yield* instances(drums,shared.cylinder,shared.wall)
+  yield* instances(paper,shared.lantern,shared.glow)
+  yield* instances(batch,shared.cube,shared.wall)
+  yield* instances(lit,shared.cube,shared.glow)
+  yield
   nature.finish(group,shared.nature,{xyz,rgb,index,groundUV})
+  yield
   if(close.length){
-    instances(close,shared.cube,shared.wall)
-    spec.detail=group.children.at(-1)
-    spec.detail.name='district-near'
-    spec.detail.visible=false
+    yield* instances(close,shared.cube,shared.wall)
+    const detail=group.children.at(-1)
+    detail.name='district-near'
+    detail.visible=false
+    job.detail=detail
   }
   if(xyz.length){
     const g=new T.BufferGeometry()
@@ -777,6 +790,8 @@ function makeSector(spec,shared){
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
     group.add(new T.Mesh(g,shared.text))
   }
+  group.traverse(freezeTransform)
+  services.finish()
   return group
 }
 
@@ -849,7 +864,14 @@ export function createSectors(parent){
        transformed.z += leaf*.012*sin(streetTime*.83+position.z*.62);
        vColor.rgb *= 1.0-streetRain*(.05+.07*leaf);`)
   }
-  const queue=[],retire=[]
+  const queue=[],retire=[],loadedSectors=new Set()
+  let building=null
+  function discard(mesh){
+    for(const m of mesh.children){
+      if(m.isInstancedMesh)m.dispose()
+      else if(!m.geometry.userData.permanentGate)m.geometry.dispose()
+    }
+  }
   const stats={pending:0,buildMs:0,update,services:shared.services.update,boards:shared.services.mesh}
   let litAt=-Infinity,lastMotion=-Infinity
   let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0,lastYaw=0
@@ -887,6 +909,12 @@ export function createSectors(parent){
           s.mesh.visible=near<distance+156||s.span
           if(s.detail)s.detail.visible=s.detailed
           if(near>distance+360&&!preload)retire.push(s)
+        }else if(s===building?.spec){
+          if(!preload){
+            building.gen.return()
+            discard(building.group)
+            building=null
+          }
         }else if(preload){
           s.priority=priority;queue.push(s)
         }
@@ -894,12 +922,22 @@ export function createSectors(parent){
       queue.sort((a,b)=>b.priority-a.priority)
     }
     const start=performance.now()
-    while(queue.length){
-      const s=queue.pop()
-      s.mesh=makeSector(s,shared)
-      if(s.detail)s.detail.visible=s.detailed
-      parent.add(s.mesh)
-      if(performance.now()-start>1.6)break
+    while(building||queue.length){
+      if(!building){
+        building={spec:queue.pop()}
+        building.gen=buildSector(building.spec,shared,building)
+      }
+      const result=building.gen.next()
+      if(result.done){
+        const s=building.spec
+        s.mesh=result.value
+        s.detail=building.detail
+        if(s.detail)s.detail.visible=s.detailed
+        parent.add(s.mesh)
+        loadedSectors.add(s)
+        building=null
+      }
+      if(performance.now()-start>=1.5)break
     }
     // Dispose only invisible, out-of-range tiles. Recompute this list on
     // each route change so a returning player can immediately reuse them.
@@ -907,22 +945,20 @@ export function createSectors(parent){
       const s=retire.pop()
       shared.services.remove(s.mesh)
       parent.remove(s.mesh)
-      for(const m of s.mesh.children){
-        if(m.isInstancedMesh)m.dispose()
-        else if(!m.geometry.userData.permanentGate)m.geometry.dispose()
-      }
+      loadedSectors.delete(s)
+      discard(s.mesh)
       s.mesh=s.detail=null
-      if(performance.now()-start>1.6)break
+      if(performance.now()-start>1.5)break
     }
     shared.services.flush()
     if(lastMotion!==tick){
       lastMotion=tick
-      for(const s of specs)if(s.mesh?.visible){
+      for(const s of loadedSectors)if(s.mesh.visible){
         s.mesh.userData.advance?.(tick/30)
         s.mesh.userData.tipLamps?.(poles)
       }
     }
-    stats.pending=queue.length;stats.buildMs=performance.now()-start
+    stats.pending=queue.length+Number(!!building);stats.buildMs=performance.now()-start
   }
   return stats
 }

@@ -1,3 +1,4 @@
+import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { poles } from './map.js'
@@ -114,7 +115,7 @@ function serviceLines(scene,posts) {
   const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:0x1c222a,transparent:true,opacity:.63}))
   lines.name='utility-lines'
   lines.frustumCulled=false
-  scene.add(lines)
+  scene.add(freezeTransform(lines))
   return changes=>{
     let n=0
     for(const [a,b] of segments) {
@@ -139,7 +140,7 @@ export function streetlights(scene,halo) {
     group.name=name
     group.instanceMatrix.setUsage(T.DynamicDrawUsage)
     group.frustumCulled=false
-    scene.add(group)
+    scene.add(freezeTransform(group))
     return group
   }
   const posts=instances('lamp-posts',casting(true),finish,lamp.length)

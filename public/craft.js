@@ -737,6 +737,7 @@ export function makeCraft(kind,variant,model){
   const panel=pilotPanel(group,kind,craftStats[kind])
   let rotor=0,gear=0,rolling=0,harness=0,livery
   group.rotation.order='YXZ'
+  let baseBodyMat
   group.userData.update=(v,time,dt,distance,seat)=>{
     const {pitch,lean}=vehiclePose(v.kind?v:{...v,kind})
     group.rotation.x=pitch
@@ -751,7 +752,10 @@ export function makeCraft(kind,variant,model){
       }
     }
     dress((v.style|0)%6,v.kit&131)
-    body.material=alive?paint:toasted
+    const nextBodyMat=alive?paint:toasted
+    if(nextBodyMat!==baseBodyMat){
+      body.material=baseBodyMat=nextBodyMat
+    }
     if(kind==='bizjet'&&v.airline&&!livery){
       livery=new T.Mesh(passengerLivery(),stock)
       livery.name='airline'

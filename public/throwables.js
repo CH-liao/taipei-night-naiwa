@@ -1,3 +1,4 @@
+import {uploadInstances} from './render-buffers.js'
 import {isLauncher} from './arsenal.js'
 import * as T from 'three'
 import {parts,finish,chrome,carbon,ice,cyan,amber,rubber} from './coach.js'
@@ -96,7 +97,7 @@ export function batch(group,name,geo,count,opacity,glow=false){
   }
   function finish(){
     m.visible=!!m.count
-    if(m.count)m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true
+    uploadInstances(m)
   }
   return {add,finish,reset:()=>{m.count=0}}
 }

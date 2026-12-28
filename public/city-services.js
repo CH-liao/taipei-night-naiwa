@@ -1,3 +1,4 @@
+import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import {cityTime} from './urban.js'
 import {menus} from './market.js'
@@ -83,6 +84,7 @@ export function cityDisplays(){
   for(const attr of [xyz,tex,rgb])attr.setUsage(T.DynamicDrawUsage)
   g.setAttribute('position',xyz);g.setAttribute('uv',tex);g.setAttribute('color',rgb);g.setDrawRange(0,0)
   const mesh=new T.Mesh(g,material)
+  freezeTransform(mesh)
   mesh.name='local-information';mesh.frustumCulled=false
   let changed=false,labels=[],step=-1
   const visible=cellsPerBoard.map(()=>[])

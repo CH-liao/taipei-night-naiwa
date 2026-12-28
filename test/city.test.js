@@ -180,7 +180,13 @@ test('fixed shop lighting and surface grain bind to every road and frontage, ind
     const shader={...source,uniforms:{}}
     m.material.onBeforeCompile(shader)
     assert.ok(shader.vertexShader.includes('vCityPoint=(modelMatrix*cityVertex).xyz'))
-    assert.ok(shader.fragmentShader.includes('vec3 shopLight=texture2D(cityField,groundUV).rgb'))
+    assert.equal(shader.fragmentShader.split('texture2D(cityField,groundUV)').length-1,1)
+    assert.ok(shader.fragmentShader.includes('vec3 shopLight=fieldSample.rgb'))
+    if(shader.fragmentShader.includes('float damp=')){
+      assert.equal(shader.fragmentShader.split('distance(cameraPosition,p)').length-1,1)
+      assert.ok(shader.fragmentShader.includes('stain.b+.27*grit.b+.23*rainfall'))
+      assert.ok(shader.fragmentShader.includes('max(step(5.,p.y),fieldSample.a)'))
+    }
     assert.equal(shader.uniforms.cityGrain.value.isDataTexture,true)
     fields.add(shader.uniforms.cityField.value)
   }

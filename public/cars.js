@@ -254,6 +254,14 @@ function shareIndex(g){
   }
   group.push(index)
 }
+export function signalEffect(){
+  const lamp=new T.InstancedMesh(box,ledMaterial,1)
+  lamp.setColorAt(0,new T.Color())
+  return lamp
+}
+export function glassEffect(){
+  return new T.InstancedMesh(shard,shardTint,1)
+}
 export function warmCar(kind){
   if(!cache.has(kind)){
     const model=isTitan(kind)?buildTitan(kind):newRoad[kind]?buildUtility(kind):craftStats[kind]?buildCraft(kind):
@@ -555,6 +563,7 @@ export function makeCar(kind, variant=0) {
   const inverse=new T.Quaternion(),grade=new T.Quaternion(),orientation=new T.Euler(0,0,0,'YXZ')
   let heading, steering=0,lastPitch,lastLean,lastSpring=0,lastPressure=0,lastLight
   const spin=new Float64Array(model.axles.length)
+  let baseBodyMat
   group.userData.update = (v,time,dt,distance,enterSeat=-1,serverTime=time) => {
     dress(v.style||0,kitAvailable?v.kit&511:v.kit&&validKit(v.kit,kind)?v.kit&131:0)
     const speed = v.speed || 0
@@ -621,10 +630,13 @@ export function makeCar(kind, variant=0) {
       lastPitch=pitch;lastLean=lean;lastSpring=spring;lastPressure=pressure
     }
     const finish=v.braking>.1&&v.ignition!==false?brakingPaint(metal):metal
-    body.material = ratio <= 0 ? scorch : light?finish:dimLamps(finish)
+    const nextBodyMat=ratio <= 0 ? scorch : light?finish:dimLamps(finish)
+    if(nextBodyMat!==baseBodyMat){
+      body.material=baseBodyMat=nextBodyMat
+      if(trimPanel)trimPanel.material=baseBodyMat
+    }
     if(trimPanel){
       trimDamage(trimPanel.geometry,v.damage,vehicleStats[kind])
-      trimPanel.material=body.material
       trimPanel.visible=ratio>0&&distance<72
     }
     if (glass) {
@@ -654,7 +666,7 @@ export function makeCar(kind, variant=0) {
     if (!glass) body.geometry = shape.closedFrame
     if(shape!==model)deformation.pose(distance)
     thermal.update(v,serverTime,dt,distance)
-    cockpit?.update(v,serverTime,dt,distance,body.material)
+    cockpit?.update(v,serverTime,dt,distance,baseBodyMat)
     signals.update(v,serverTime,distance)
     wreck.pose(v)
     wash.visible = ratio > 0 && !v.roll && !!light && mask!==3 && !!v.seats?.[0] && distance < 42

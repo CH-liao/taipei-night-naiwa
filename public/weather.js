@@ -1,3 +1,4 @@
+import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import {parking,solids,bridgeY,riverZ,expressY} from './world-regions.js'
 import {water as waterways,airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues,busStops,marketRows,flyoverX} from './map.js'
@@ -35,7 +36,22 @@ export function visibility(mesh,movable){
   }
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.instanceColor.setUsage(T.DynamicDrawUsage)
+  const previous=new T.Frustum(),mirror=new T.Frustum(),position=new T.Vector3()
+  let valid=false,hadMirror=false
+  function same(a,b){
+    for(let i=0;i<6;i++)if(!a.planes[i].equals(b.planes[i]))return false
+    return true
+  }
   return (frustum,eye,rear)=>{
+    // Compare plane values, since both cameras mutate the same objects in place.
+    if(valid&&position.equals(eye)&&hadMirror===!!rear&&same(previous,frustum)&&(!rear||same(mirror,rear))){
+      let changed=false
+      for(const part of groups)if(part.changed){changed=true;break}
+      if(!changed)return
+    }
+    valid=true;position.copy(eye);previous.copy(frustum)
+    hadMirror=!!rear
+    if(rear)mirror.copy(rear)
     let dirty=false
     for(const part of groups){
       const visible=frustum.intersectsBox(part.extent)||part.extent.distanceToPoint(eye)<32||!!rear?.intersectsBox(part.extent)
@@ -246,7 +262,7 @@ export const rainCovers=({x,z})=>coverCells.get(cell(x)+':'+cell(z))??empty
 
 export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
   const rain=rainStreaks(random)
-  scene.add(countryside(random),rain)
+  scene.add(freezeTransform(countryside(random)),rain)
   const uniforms=water.material.uniforms
   const dusk=new T.Color(0x3b4853),day=new T.Color(0xb7cdce),fog=new T.Color(0x899a9d)
   const skyDay={value:0},skyRain={value:0}

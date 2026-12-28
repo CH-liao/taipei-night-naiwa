@@ -1,3 +1,4 @@
+import {uploadInstances} from './render-buffers.js'
 import * as T from 'three'
 import {roadSpecs} from './rules.js'
 import {chassis} from './driving.js'
@@ -176,6 +177,9 @@ function outlets(kind,shell){
   return [-1,1].flatMap(s=>(pairs?[-.082,.082]:[0]).map(x=>[s*center+x,shell.base+.095,-shell.z+.023]))
 }
 const matrix=new T.Matrix4(),point=new T.Object3D(),color=new T.Color()
+export function warmSportEffects(group){
+  group.add(new T.InstancedMesh(plume,shimmer,1),new T.InstancedMesh(rotor,rotorGlow,1))
+}
 export function engineEffects(group,model,kind,shell,wheels){
   const drive=chassis[kind],bike=kind==='bike'
   let exhaust,ports,discs,front=0,rear=0,running=false,started=-1
@@ -223,7 +227,7 @@ export function engineEffects(group,model,kind,shell,wheels){
         }
       }
       discs.count=n
-      discs.instanceMatrix.needsUpdate=discs.instanceColor.needsUpdate=true
+      uploadInstances(discs)
     }else if(discs)discs.visible=false
     const firing=live&&!drive.ev&&v.ignition!==false&&v.seats?.[0]!=null
     if(firing&&!running&&speed<.5)started=time
@@ -245,7 +249,7 @@ export function engineEffects(group,model,kind,shell,wheels){
         exhaust.setMatrixAt(i,point.matrix)
         exhaust.setColorAt(i,color.setRGB(phase+i*1.21,intensity,min(1,speed*.054)))
       }
-      exhaust.instanceMatrix.needsUpdate=exhaust.instanceColor.needsUpdate=true
+      uploadInstances(exhaust)
     }else if(exhaust)exhaust.visible=false
   }
   return {update,dispose:()=>{discs?.dispose();exhaust?.dispose()}}

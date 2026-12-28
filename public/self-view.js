@@ -60,7 +60,8 @@ export function selfView(canvas){
     model.userData.localSight=active
     model.traverse(child=>{
       if(!child.isMesh)return
-      child.material=choose(child.material,active)
+      const next=choose(child.material,active)
+      if(child.material!==next)child.material=next
     })
   }
   apply.coverage=value=>{visibility.value=value}

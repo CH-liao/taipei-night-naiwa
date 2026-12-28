@@ -1,3 +1,4 @@
+import {uploadInstances} from './render-buffers.js'
 import * as T from 'three'
 import {cityTime} from './urban.js'
 import {cabs} from './utility-data.js'
@@ -113,10 +114,14 @@ function tankPlume(group){
       }
     }
     cloud.visible=!!cloud.count
-    if(cloud.visible)cloud.instanceMatrix.needsUpdate=cloud.instanceColor.needsUpdate=true
+    if(cloud.visible)uploadInstances(cloud)
   }
 }
 
+export function warmUtilityEffects(group){
+  tankPlume(group)
+  group.add(new T.InstancedMesh(disc,heat,1))
+}
 export function roadEffects(group,s,kind,nodes,wheels){
   const tracks=kind==='tank'&&tankPlume(group)
   const [fx,fy,fz,rx,ry,rz]=lamps[kind]
@@ -197,7 +202,7 @@ export function roadEffects(group,s,kind,nodes,wheels){
         rotors.setColorAt(n++,color)
       }
     }
-    rotors.instanceMatrix.needsUpdate=rotors.instanceColor.needsUpdate=true
+    uploadInstances(rotors)
   }
   return (v,time,dt,distance,powered)=>{
     count=0
@@ -223,7 +228,7 @@ export function roadEffects(group,s,kind,nodes,wheels){
     if(batch){
       batch.visible=!!count
       batch.count=count
-      if(count)batch.instanceMatrix.needsUpdate=batch.instanceColor.needsUpdate=true
+      if(count)uploadInstances(batch)
     }
     brakeHeat(v,dt,distance)
     if(tracks)tracks(v,time,distance,powered)

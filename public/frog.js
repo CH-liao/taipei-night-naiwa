@@ -1,4 +1,5 @@
 import * as T from 'three'
+const slopeQuat=new T.Quaternion()
 import {lowSeat} from './seat-posture.js'
 import {busStand} from './utility-bus.js'
 import { frogPose, frogBuild } from './shape.js'
@@ -440,7 +441,7 @@ export function makeFrog(role, variant = 0, job) {
       const {x,y,z} = root.position
       if (abs(x-flyoverX)<5.7 && abs(y-bridgeHeight(z))<.05) {
         const slope = Math.atan2(bridgeHeight(z-.75)-bridgeHeight(z+.75),1.5)
-        mesh.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(upper.set(cos(yaw),0,sin(yaw)),slope*p.fall))
+        mesh.quaternion.premultiply(slopeQuat.setFromAxisAngle(upper.set(cos(yaw),0,sin(yaw)),slope*p.fall))
       }
     }
     const offset=s.variant??variant

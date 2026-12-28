@@ -375,37 +375,48 @@ export function followCamera(camera){
   }
 }
 
-export function sight(camera,rig,me,state){
+// Internal buffers are reused for the two rays of a single sight calculation.
+const opticalRay=new Vector3(),eyePlane=new Vector3(),candidateRay=new Vector3()
+const aimActors=[]
+function collectActors(state){
+  aimActors.length=0
+  for(const p of state.players.values())aimActors.push(p)
+  for(const a of state.npcs.values())aimActors.push(a)
+  return aimActors
+}
+export function sight(camera,rig,me,state,actors,point=new Vector3()){
   const {origin,dir}=rig
   const direct=isGun(me.weapon)||isMelee(me.weapon)&&rig.aim
   const {target,end,part}=direct?traceScene(me,origin,dir,contactRange(me.weapon),state.vehicles.values(),
-    [...state.players.values(),...state.npcs.values()],state.craft,state.poles):{end:origin.clone().addScaledVector(dir,isMelee(me.weapon)?1.7:12)}
-  const point=new Vector3().copy(end).project(camera)
+    actors??collectActors(state),state.craft,state.poles):{end:origin.clone().addScaledVector(dir,isMelee(me.weapon)?1.7:12)}
+  point.copy(end).project(camera)
   return {target:target?.seats?undefined:target,point,part,end}
 }
 
 // Cast along the rendered centre, including visible recoil. Begin at the
 // actor plane so a car passing behind the shooter cannot steer the shot.
 // The second ray starts at the authoritative eye height and can hit cover.
-export function aimSight(camera,rig,me,state){
+export function aimSight(camera,rig,me,state,scratch){
   const {origin,dir,yaw,pitch}=rig
   const direct=isGun(me.weapon)||isMelee(me.weapon)&&rig.aim
-  const cross=new Vector3(0,0,0)
+  const cross=scratch?.cross??new Vector3()
+  const actors=direct?collectActors(state):null
   let bore=dir,blocked=false
   if(direct){
-    const optical=camera.getWorldDirection(new Vector3())
-    const travel=Math.max(0,origin.clone().sub(camera.position).dot(optical))
-    const eye=camera.position.clone().addScaledVector(optical,travel)
+    const optical=camera.getWorldDirection(opticalRay)
+    const travel=Math.max(0,eyePlane.subVectors(origin,camera.position).dot(optical))
+    const eye=eyePlane.copy(camera.position).addScaledVector(optical,travel)
     if(eye.distanceToSquared(origin)<1e-10)bore=optical
     else{
       const hits=traceScene(me,eye,optical,contactRange(me.weapon),state.vehicles.values(),
-        [...state.players.values(),...state.npcs.values()],state.craft,state.poles)
-      const candidate=new Vector3().copy(hits.end).sub(origin).normalize()
+        actors,state.craft,state.poles)
+      const candidate=candidateRay.subVectors(hits.end,origin).normalize()
       if(candidate.dot(dir)>.83)bore=candidate
       else blocked=true
     }
   }
-  const hit=sight(camera,{origin,dir:bore,aim:rig.aim},me,state)
+  if(bore!==dir)bore=(scratch?.bore??new Vector3()).copy(bore)
+  const hit=sight(camera,{origin,dir:bore,aim:rig.aim},me,state,actors,scratch?.point)
   if(direct)blocked||=Math.hypot(hit.point.x*camera.aspect,hit.point.y)>.014
   const dyaw=atan2(bore.x,bore.z)-yaw
   return {...hit,cross,bore,blocked,dx:atan2(sin(dyaw),cos(dyaw)),dy:Math.asin(max(-1,min(1,bore.y)))-pitch}

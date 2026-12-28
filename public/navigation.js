@@ -195,19 +195,44 @@ export function routeBearing(nav,view,seated){
   if(dx*dx+dz*dz<.0625)return null
   return view.yaw+(seated&&view.rear?Math.PI:0)-Math.atan2(dx,dz)
 }
+// Project onto the next few legs, including grade. Never snap across a
+// multi-level junction just because the roads overlap in plan view.
+function advancePath(path,me){
+  let best=144,passed=-1
+  for(let i=1;i<path.length&&i<=5;i++){
+    const a=path[i-1],b=path[i],dx=b.x-a.x,dz=b.z-a.z
+    const t=Math.max(0,Math.min(1,((me.x-a.x)*dx+(me.z-a.z)*dz)/(dx*dx+dz*dz||1)))
+    const x=me.x-a.x-dx*t,z=me.z-a.z-dz*t,d2=x*x+z*z
+    if(d2>=best)continue
+    const y=(a.y??ground(a.x,a.z))*(1-t)+(b.y??ground(b.x,b.z))*t
+    if(Math.abs((me.y??0)-y)>=2.5)continue
+    passed=i-1
+    best=d2
+  }
+  if(passed>0)path.splice(0,passed)
+  return passed>=0
+}
 export function navigate(room,me,state){
   const spec=me.job&&contracts[me.job.kind],goal=spec?.steps[me.job.index]
   const craft=state.craft.get(me.vehicle),pin=room.pin??goal,nav=room.nav
   if(!pin){room.nav=null;return}
   const mode=marine(craft?.kind)?'boat':craft||(!room.pin&&goal?.mode==='air')?'air':'land'
-  if(!nav||nav.pin!==pin||nav.mode!==mode||nav.alt!==room.alt||
-      (room.tick-nav.tick>12&&(gap(me,nav.origin)>4||Math.abs(me.y-nav.origin.y)>2))){
+  const same=nav&&nav.pin===pin&&nav.mode===mode&&nav.alt===room.alt
+  const onPath=same&&nav.path.length>=2&&(nav.direct||advancePath(nav.path,me))
+  if(!same||(!onPath&&room.tick-nav.tick>12)){
     const origin={x:me.x,y:me.y,z:me.z}
     const path=mode==='air'?[origin,pin]:mode==='boat'?waterRoute(origin,pin):route(origin,pin,room.alt)
     room.nav={origin,pin,direct:mode==='air',mode,alt:room.alt,tick:room.tick,path}
   }
   const path=room.nav.path
-  room.nav.next=path.slice(1).find(p=>gap(me,p)>6)??pin
-  room.nav.distance=Math.round(path.slice(1).reduce((sum,p,i)=>sum+separation(p,i?path[i]:me),0))
+  let next,distance=0,prev=me
+  for(let i=1;i<path.length;i++){
+    const p=path[i]
+    if(!next&&gap(me,p)>6)next=p
+    distance+=separation(prev,p)
+    prev=p
+  }
+  room.nav.next=next??pin
+  room.nav.distance=Math.round(distance)
   room.nav.unreachable=path.length<2&&separation(me,pin)>3
 }
