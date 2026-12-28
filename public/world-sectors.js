@@ -579,14 +579,14 @@ function makeSector(spec,shared){
     }
     if(kind==='carpark'){
       parkingLights(x,y,z,{box,light,quad,detail})
-      board(x,3.73,z+35,7.83,x>600?4:5)
-      sign(x,2.4,z+35,8,1.35,a.label)
+      board(x,5.82,z+35,7.83,x>600?4:5)
+      sign(x,4.52,z+35,8,1.35,a.label)
       for(const s of [-1,1]){
-        box(x+s*4.5,1.3,z+35,.18,2.6,.18,0x282c32)
+        box(x+s*4.5,2.45,z+35,.18,4.9,.18,0x282c32)
         light(x+s*3.91,1.75,z+35,.62,.13,.24,0x6affbd)
         for(let i=0;i<7;i++){
           box(x-18+i*6,y+.014,z-9+s*9,.14,.03,8,0xefeacf)
-          light(x-18+i*6,-.63,z-9+s*7,2.2,.13,.23,0xffedbd)
+          light(x-18+i*6,-.39,z-9+s*7,2.2,.13,.23,0xffedbd)
         }
         for(const m of [-18,0])for(let j=0;j<4;j++)
           box(x+s*9,y+.47+j*.38,z+m,.68,.2,.68,0xf2ab2f)

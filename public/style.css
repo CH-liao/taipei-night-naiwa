@@ -74,11 +74,16 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #money{font:bold 25px Consolas,monospace}#wanted{font-size:22px;color:#ffe373;letter-spacing:4px}
 #account{width:min(42vw,430px)}
 #messages{font-size:14px;line-height:1.65;margin-top:8px}
-#killFeed{display:grid;gap:4px;justify-items:end;font-size:clamp(11px,1vw,14px)}
+#killFeed{display:grid;gap:5px;justify-items:end;font-size:clamp(13px,1.08vw,16px)}
 #killFeed:not(:empty){margin-top:10px}
 #killFeed>div{display:flex;align-items:center;gap:9px;background:linear-gradient(90deg,#0a1127b0,#080f23ec);border-radius:4px;border-right:3px solid #ffffff60;padding:5px 9px;max-width:100%;min-width:0;white-space:nowrap}
 #killFeed span{overflow:hidden;text-overflow:ellipsis;min-width:2ch}
-#killFeed b{font-size:.9em;color:#bbc7da;letter-spacing:.04em;font-weight:700}
+#killFeed b{font-size:.84em;color:#cbd9ec;letter-spacing:.03em;font-weight:700}
+#killFeed b:after{content:' →';color:#ffcc67}
+#killFeed span:first-child{color:#82eadf}
+#killFeed span:last-child{color:#ffb7bb}
+#killFeed>div{background:#091223e8;border-right:0;border-left:3px solid #668098;font-variant-numeric:tabular-nums}
+@media(max-width:520px){#killFeed b{font-size:0}#killFeed b:after{font-size:14px}}
 #killFeed [data-head=yes] b,#finish[data-head=yes]{color:#ffdc66}
 #killFeed [data-side=mine]{border-color:var(--mint)}
 #killFeed [data-side=mine] span:first-child{color:var(--mint)}

@@ -22,6 +22,9 @@ for(const [gun,structure] of [[mg,5.8],[chain,6.5],[autocannon,14]]){
 }
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 export const stations={
+  heli:station(mg,6,PI,-1.42,1.25),tandem:station(mg,6,PI,-1.42,1.25),
+  bizjet:station(mg,6,PI,-1.42,1.25),skycar:station(mg,6,PI,-1.42,1.25),
+  jetpack:station(mg,6,PI,-1.42,1.25),
   tank:station(cannon,4.2,PI,-.24,1.18),apc:station(autocannon,4.9,PI,-.33,1.18),
   military:station(mg,6,PI,-.46,1.18),gunship:station(chain,5.6,PI,-1.38,1.25),
   jet:station(autocannon,6,PI,-1.38,1.25),stealth:station(rocket,6,PI,-1.38,1.25),
@@ -30,7 +33,8 @@ export const stations={
 export const guided=k=>k==='hoverbike'||k==='gunship'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
-export const gunOf=v=>v.kind==='tank'&&v.coax?mg:stations[v.kind]?.gun
+export const hasSecondary=kind=>kind==='tank'||!!tailZ[kind]&&stations[kind]?.gun!==mg
+export const gunOf=v=>v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 // Rotation columns of the rendered chassis (Y X Z). Transposition converts
 // the centred world ray to a local gun solution even while banked.
 function basis(v){

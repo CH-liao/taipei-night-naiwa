@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
+import { taipei101, roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
 import {signalLocation} from './road-fixtures.js'
 import { cityTime, signalAt, businessOpen } from './urban.js'
 import { buildRoads, shopLights, statusLamps } from './districts.js'
@@ -674,34 +674,40 @@ export function buildCity(scene, renderer) {
   }
   for(const {x,z,w,d,h} of outskirts)skyline(x,z,w,d,h,z< -130?0x453f3b:x>150?0x394146:h>20?0x233549:0x313b42)
   // Eight flared, illuminated sections with a stepped crown.
-  const tower = batch(new T.CylinderGeometry(8.7, 7.2, 5, 4), diffuse)
-  skyline(5, -116, 15, 15, 13, 0x124461)
-  for (let j = 0; j < 8; j++) {
-    const y = 15.5 + j * 5
-    tower(0x156386, 5, y, -116, 1, 1, 1, PI / 4)
+  const {base:podium,module:bay,roof,tip}=taipei101
+  const tower=batch(new T.CylinderGeometry(8.8,7.15,bay,4),diffuse)
+  skyline(5,-116,15,15,podium,0x124461)
+  for(let j=0;j<8;j++){
+    const y=podium+(j+.5)*bay
+    tower(0x156386,5,y,-116,1,1,1,PI/4)
     const trim=[0x7de0cd,0x9cd9cf,0xb1ced6,0xe0c798][Math.floor(j/2)]
     for(let side=0;side<4;side++){
       const yaw=quarter*side
-      surface(6+j%2,5+sin(yaw)*5.665,y,-116+cos(yaw)*5.665,10.98,4.89,yaw,1.04,1.04)
+      surface(6+j%2,5+sin(yaw)*5.665,y,-116+cos(yaw)*5.665,10.98,bay-.16,yaw,1.04,1.7)
+      for(const edge of [-1,1]){
+        const x=5+sin(yaw)*5.69+edge*4.86*cos(yaw)
+        const z=-116+cos(yaw)*5.69-edge*4.86*sin(yaw)
+        box(0x7eaaa8,x,y,z,.19,bay,.19)
+        bulb(trim,x,y+bay*.42,z,.28,.3,.28)
+      }
     }
-    bulb(trim,5,y+2.29,-116,12.48,.19,12.48)
-    box(0x133856,5,y+2.45,-116,12.51,.11,12.51)
-    for (const dy of [-1.6,-.48,.69]) bulb(0x548e92, 5, y+dy, -116, 11.55+dy*.43, .08, 11.55+dy*.43)
-    for (const side of [-1,1]) {
-      bulb(0xffc769, 5 + 4.5 * side, y, -110.2, .24, 4.9, 1)
-      bulb(0x9acbff, 5 + 5.8 * side, y, -116, .95, 4.9, .27)
+    for(let level=1;level<8;level++){
+      const width=10.18+2.32*level/8
+      bulb(0x548e92,5,y-bay/2+level*bay/8,-116,width,.061,width)
     }
+    bulb(trim,5,y+bay/2-.24,-116,12.5,.17,12.5)
+    box(0x133856,5,y+bay/2-.07,-116,12.52,.14,12.52)
   }
-  for (let j = 0; j < 3; j++) {
-    box(0x437492, 5, 54+j*2, -116, 8-2*j, 2, 8-2*j)
-    bulb(pearl, 5, 55+j*2, -116, 8.1-2*j, .22, 8.1-2*j)
+  for(let j=0;j<3;j++){
+    box(0x437492,5,roof+1.5+j*3,-116,8-2*j,3,8-2*j)
+    bulb(pearl,5,roof+2.9+j*3,-116,8.1-2*j,.22,8.1-2*j)
   }
-  disk(0x3b5f79,5,60.5,-116,1.18,3.7,1.18)
-  bulb(aqua, 5, 63, -116, .3, 9, .3)
-  for(const y of [59.42,60.22,61.02,61.82])bulb(pearl,5,y,-116,1.52,.12,1.52)
-  bulb(coral, 5, 67.5, -116, .38, .66, .38)
-  bloom(aqua, 5, 38, -107, 28, 72, 1)
-  bloom(0xff5c7c,5,67.5,-115.5,4.3,4.3,1)
+  disk(0x3b5f79,5,103,-116,1.18,4,1.18)
+  bulb(aqua,5,109.5,-116,.32,9,.32)
+  for(const y of [101.42,102.32,103.22,104.12])bulb(pearl,5,y,-116,1.52,.12,1.52)
+  bulb(coral,5,tip,-116,.38,.66,.38)
+  bloom(aqua,5,58,-107,28,94,1)
+  bloom(0xff5c7c,5,tip,-115.5,4.3,4.3,1)
   function paperLantern(x,y,z,s=1){
     lantern(0xffffff,x,y,z,.45*s,.6*s,.45*s)
     for(const side of [-1,1]){

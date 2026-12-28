@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3,Raycaster} from 'three'
+import {visibleContact} from '../public/impact-surface.js'
 import {person} from '../public/people.js'
 import {traceActor,weapons} from '../public/rules.js'
 import {advanceStride,humanVolumes} from '../public/stance.js'
@@ -14,7 +15,9 @@ function pose(m,s,t=0){
   m.updateMatrixWorld(true)
 }
 
-test('first contact agrees with the visible standing rig in all eight zones after yaw',()=>{
+test('standing hit zones retain ballistic depths and put effects on the visible ox after yaw',()=>{
+  const ballistic={head:1.811305,neck:1.925096,chest:1.832413,belly:1.849074,
+    arm:1.919750,thigh:1.871858,shin:1.887233,foot:1.762217}
   for(const yaw of [0,1.7,-2.85]){
     const s={...actor(),yaw},m=person(s)
     pose(m,s)
@@ -24,7 +27,10 @@ test('first contact agrees with the visible standing rig in all eight zones afte
       const first=new Raycaster(origin,dir).intersectObject(m,true)[0]
       const hit=traceActor(origin,dir,s)
       assert.equal(hit.part,part)
-      assert.ok(Math.abs(hit.dist-first.distance)<.025,part)
+      assert.ok(Math.abs(hit.dist-ballistic[part])<.00001,part)
+      const p=origin.clone().addScaledVector(dir,hit.dist)
+      const surface=visibleContact(m,p,dir)
+      assert.ok(surface.distanceTo(first.point)<.001,part)
     }
   }
 })

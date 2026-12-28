@@ -80,7 +80,7 @@ function service(kind){
   const losses={}
   for(const channel of ['bullet','blast','heavy','collision']){
     const before=vehicleHealth(v)
-    w.dent(v,40,null,v,channel)
+    w.dent(v,Math.min(40,Math.floor(fleetSpecs[kind].hp/5)),null,v,channel)
     losses[channel]=before-vehicleHealth(v)
   }
   w.dent(v,2*fleetSpecs[kind].hp,null,v)

@@ -1,12 +1,12 @@
 import {World} from '../sim.js'
-import {gunPose,gunOf,stations} from '../public/gunnery.js'
+import {gunPose,gunOf,hasSecondary,stations} from '../public/gunnery.js'
 import {craftSpecs,roadSpecs} from '../public/rules.js'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const result=[]
 const dt=1/30
-for(const source of [...Object.keys(stations),'coax']){
-  const kind=source==='coax'?'tank':source,coax=source==='coax'
+for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[false,true]:[false]){
+  const source=coax?kind+'-mg':kind
   for(const target of ['sedan','sport','semi','armored','tank']){
     const w=new World(),p=w.add('local','測試')
     const v=w.act(p.id,'callCraft',kind)

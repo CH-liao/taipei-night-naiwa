@@ -1,11 +1,11 @@
 export const flies=kind=>['heli','jet','hoverbike','stealth','gunship','bizjet','tandem','vtol','skycar','jetpack'].includes(kind)
-export const nitrous=kind=>kind==='hoverbike'||kind==='skycar'||kind==='vtol'
+export const nitrous=flies
 export function flightKeys(kind,held){
   const air=flies(kind)
   return {
-    fire:held('fire')||air&&held('Space'),
-    crouch:held(air?'ShiftLeft':'KeyC'),jump:held(air?'KeyC':'Space'),
-    sprint:!air&&held('ShiftLeft'),brake:air?held('KeyS'):held('Space'),
+    fire:held('fire'),
+    crouch:held(air?'ShiftLeft':'KeyC'),jump:air?held('KeyC')||held('ControlLeft')||held('ControlRight'):held('Space'),
+    sprint:held(air?'Space':'ShiftLeft'),brake:air?held('KeyS'):held('Space'),
     ...(air&&{flight:true,nitro:nitrous(kind)&&held('KeyX')})
   }
 }

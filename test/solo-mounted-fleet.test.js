@@ -4,9 +4,9 @@ import {auditKind} from '../tools/armed-audit.js'
 import {fleetSpecs,craftSpecs} from '../public/rules.js'
 import {guided,stations} from '../public/gunnery.js'
 
-test('solo guest · 47 catalogue entries and eight armed platforms',()=>{
+test('solo guest · 47 catalogue entries and thirteen armed platforms',()=>{
   assert.equal(Object.keys(fleetSpecs).length,47)
-  assert.deepEqual(Object.keys(stations).sort(),['apc','gunship','hoverbike','jet','military','stealth','tank','vtol'])
+  assert.deepEqual(Object.keys(stations).sort(),['apc','bizjet','gunship','heli','hoverbike','jet','jetpack','military','skycar','stealth','tandem','tank','vtol'])
 })
 
 for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, start and turn · '+kind,t=>{
@@ -51,7 +51,8 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   if(kind==='hoverbike'){
     assert.ok(!impacts.pole.fallen&&impacts.pole.gap>0&&impacts.pole.speed===0)
     assert.ok(impacts.fastPole.fallen)
-  }else assert.ok(impacts.pole.fallen)
+  }else if(kind==='jetpack')assert.ok(!impacts.pole.fallen&&impacts.pole.gap>0&&impacts.pole.speed===0)
+  else assert.ok(impacts.pole.fallen)
   if(kind==='tank'){
     assert.ok(service.losses.bullet<=2&&service.losses.blast<=10)
     assert.ok(impacts.sedan.speed>13&&impacts.sedan.otherSpeed>10)

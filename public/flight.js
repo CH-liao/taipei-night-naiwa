@@ -120,7 +120,7 @@ function controls(v, input, dt) {
   const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'
   const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
   const {speed:limit,drive,coast,brake:braking,yawRate,climb:rise}=craftTune(v)
-  const target = throttle > 0 ? throttle * limit * (i.sprint||i.flight ? 1 : .8) :
+  const target = throttle > 0 ? throttle * limit * (i.flight&&i.sprint ? 1.18 : i.sprint||i.flight ? 1 : .8) :
     jet && !v.grounded ? 0 : throttle * (boat ? 7 : jet ? 5 : 12)
   const brake = i.flight&&i.brake||(boat || jet&&v.grounded&&!i.jump) && i.brake
   const resistance = jet && v.grounded ? braking*.5 : coast
@@ -172,7 +172,7 @@ function controls(v, input, dt) {
   // Port and starboard trim is independent of fore/aft wave loading.
   const swell=boat?.018*pace*(sin(v.z*.51+v.x*.16)+.41*sin(v.z*.72-v.x*.36)):0
   const pitch = boat ? .076*speed + .035*load + swell : jet ? atan2(v.vy,max(20,v.speed)) :
-    -.13*speed + .006*v.vy - (light ? .038 : .055)*load
+    (i.flight&&vertical?.26*vertical-.025*speed:-.13*speed) + .006*v.vy - (light ? .038 : .055)*load
   const bank = strafe?-.22*v.steer:-v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
   const tilt = boat ? 1 : v.grounded ? 0 : clamp((v.y-ground(v.x,v.z,v.y))/2,0,1)
   v.pitch = settle(v.pitch,pitch*tilt,1.1,boat ? .13 : .09,dt)

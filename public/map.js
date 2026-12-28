@@ -185,10 +185,13 @@ for(const [i,h] of quayHeights.entries()){
   const tower=h>20
   skylineBlock(-218,(i-12)*25,tower?14:10+i*7%6,tower?13+i%5:12+i*5%7,h)
 }
-wall(5,-116,15,15,13)
-wall(5,-116,12.5,12.5,40,13)
-wall(5,-116,5,5,8,53)
-wall(5,-116,.37,.37,7,61)
+// Keep the original parcel, with eight flared sections and a stepped crown.
+export const taipei101={x:5,z:-116,name:'台北 101',base:22,module:8.75,roof:92,tip:114}
+wall(5,-116,15,15,taipei101.base)
+wall(5,-116,12.52,12.52,8*taipei101.module,taipei101.base)
+for(let i=0;i<3;i++)wall(5,-116,8-2*i,8-2*i,3,taipei101.roof+3*i)
+wall(5,-116,1.6,1.6,4,101)
+wall(5,-116,.4,.4,9,105)
 // Keep the busiest street first even in low-population rooms.
 for (const x of [24, -24, 72, -72]) {
   for (const z of [-24, 24, -72, 72]) {

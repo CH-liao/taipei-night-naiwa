@@ -137,17 +137,17 @@ export function roofMount({kind,m,moving}){
 // A chin pod on the jets, a compact rail on the bike. Only the short
 // traversing assembly moves, keeping its static fairing in the hull batch.
 export function chinPod(kind,m,part){
-  const [x,y,z,,length]=hardpoints[kind],bike=kind==='hoverbike'
+  const [x,y,z,,length]=hardpoints[kind],bike=kind==='hoverbike'||kind==='jetpack'
   const tone=kind==='jet'?0x225e92:kind==='vtol'?0x529d9c:bike?0x713de8:0x565860
   const w=bike?.074:kind==='stealth'?.213:.164
   const h=bike?.089:kind==='vtol'?.166:.253
   const collar=z-(bike?.082:.16)
   hull(m,carbon,[[collar-.5*length,w*.6,y+.014,y+h],[collar-.22*length,w,y-w*.579,y+h],[collar,w*.91,y-w*.673,y+h]],x,w*.32)
   m.rail(steel,[x,y,collar-.1],[x,y,z],w*.52,w*.52)
-  const root={jet:2.784,vtol:2.21,stealth:2.972,hoverbike:.93}[kind]
+  const root={jet:2.784,vtol:2.21,stealth:2.972,hoverbike:.93}[kind]??z*.68
   m.rail(carbon,[x,y+h*.85,root-.14],[x,y,z-.13],w*1.26,w)
   m.rail(steel,[x,y+h,root-.11],[x,y+w,z-.12],w*.65,w*.46)
-  if(bike)m.rail(steel,[.139,.339,.83],[x,.351,.931],.087,.068)
+  if(kind==='hoverbike')m.rail(steel,[.139,.339,.83],[x,.351,.931],.087,.068)
   for(const s of sides){
     m.rail(tone,[x+s*w,y+h*.456,z-.254*length],[x+s*w*.918,y+.043,collar],w*.314)
     m.add(bike?cyan:gold,x+s*w,y+.033,collar-.02,w*.12,.019,.061)

@@ -153,7 +153,7 @@ test('garages route through both ramps with solid ceilings and no cross-level gr
     const aisle={x,y:-4.2,z:z-9},spawn={x:16,y:0,z:-8}
     assert.equal(ground(x,z-9),0)
     assert.equal(ground(x,z-9,-4.2),-4.2)
-    assert.ok(Math.abs(traceWall({x,z:z-9,y:-3},{x:0,y:1,z:0})-2.46)<1e-6)
+    assert.ok(Math.abs(traceWall({x,z:z-9,y:-3},{x:0,y:1,z:0})-2.68)<1e-6)
     assert.ok(Math.abs(traceScene({}, {x,z:z-9,y:-3},{x:0,y:-1,z:0},30,[],[],[]).end.y+4.2)<.001)
     for(const [a,b] of [[spawn,aisle],[aisle,spawn]]){
       const way=route(a,b)

@@ -395,7 +395,8 @@ export class World {
       // Legacy inputs used Space for climb and brake simultaneously.
       if(raw.flight!==true&&i.jump)i.brake=false
       i.flight=true
-      i.sprint=false
+      i.sprint=raw.flight===true&&i.sprint&&!i.brake&&!raw.safe&&!raw.wheel&&!p.seat
+      if(i.sprint)i.z=1
       i.nitro=!p.seat&&nitrous(p.kind)&&raw.nitro===true&&!raw.safe&&!raw.wheel
       if(i.z<0){i.z=0;i.brake=true}
     }
@@ -1354,7 +1355,7 @@ export class World {
       return
     }
     const enemy=by&&by!==a
-    const report={type:'kill',seq:++this.eventSeq,id:a.id,by:by?.id,source:by?.name,attacker:identity(by),
+    const report={type:'kill',pvp:!!(enemy&&!a.role&&!by.role),seq:++this.eventSeq,id:a.id,by:by?.id,source:by?.name,attacker:identity(by),
       victim:identity(a),weapon:contact?.weapon??contact?.blast,cause:contact?.cause,part:part??'body',
       distance:enemy?Math.round((contact?.distance??separation(a,by))*10)/10:0,
       taken:enemy?a._.taken.get(by):lost,dealt:enemy?by._.taken?.get(a)??0:0,

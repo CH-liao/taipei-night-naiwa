@@ -290,13 +290,15 @@ for(const {x,y,z,label} of decor){
   for(const s of [-1,1])solid(x+s*6.15,z,.36,.41,5.36,0,label.startsWith('士林')?'gate':'blueGate')
 }
 for(const {x,z,name} of parking){
-  solid(x,z-9,48,30,.54,-.54,'deck')
+  // Reserve 3.88 m below grade for the tractor roof and trailer on
+  // the ramp. The slab top remains at street level.
+  solid(x,z-9,48,30,.32,-.32,'deck')
   solid(x,z-23.75,48,.5,4.2,-4.2,'tile')
   for(const s of [-1,1]){
     solid(x+s*23.75,z-9,.5,30,4.2,-4.2,'tile')
     solid(x+s*14.25,z+5.75,19.5,.5,4.2,-4.2,'tile')
     solid(x+s*4.65,z+21,.38,30,5,-4.2,'tile')
-    for(const m of [-18,0])solid(x+s*9,z+m,.66,.66,3.66,-4.2,'parking')
+    for(const m of [-18,0])solid(x+s*9,z+m,.66,.66,3.88,-4.2,'parking')
   }
   road(x,z-9,x,z+48,8,'parking')
   decor.push({kind:'carpark',x,z,y:-4.2,label:name})

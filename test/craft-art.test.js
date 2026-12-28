@@ -50,7 +50,19 @@ test('Craft dimensions match the simulated hulls, including the submerged keel a
     const model=makeCar(kind),{w,d,height}=craftStats[kind]
     const box=new T.Box3()
     model.updateMatrixWorld(true)
-    for(const part of model.children)if(part.visible&&part.name!=='mainRotor')box.expandByObject(part,true)
+    for(const part of model.children){
+      if(!part.visible||part.name==='mainRotor')continue
+      if(['turret','standbyPod'].includes(part.name)){
+        const muzzle=new T.Box3().setFromObject(part,true)
+        assert.ok(part.name==='turret'?muzzle.max.z>d/2:muzzle.min.z< -d/2,kind)
+        continue
+      }
+      if(part.name!=='coachwork'){box.expandByObject(part,true);continue}
+      const g=part.geometry,pt=new T.Vector3()
+      assert.ok(g.userData.hullIndices>0)
+      for(let i=0;i<g.userData.hullIndices;i++)
+        box.expandByPoint(pt.fromBufferAttribute(g.attributes.position,g.index.getX(i)).applyMatrix4(part.matrixWorld))
+    }
     for(const [axis,length] of [['x',w],['z',d]]){
       near(box.min[axis],-length/2,.05)
       near(box.max[axis],length/2,.05)

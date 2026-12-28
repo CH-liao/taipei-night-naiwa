@@ -5,6 +5,7 @@ import {craftSpecs} from '../public/rules.js'
 import {navigate,parkedCraft} from '../public/flight.js'
 import {loadFraction} from '../public/load-ring.js'
 import {gunOf} from '../public/gunnery.js'
+import {resolveKey} from '../public/controls.js'
 import {World} from '../sim.js'
 const dt=1/30
 for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope and control edges · '+kind,t=>{
@@ -20,7 +21,10 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
       yaw=Math.max(yaw,Math.abs(v.yaw-Math.PI/2))
     }
   }
-  run(99,['KeyW','KeyC'])
+  assert.equal(flightKeys(kind,k=>k==='KeyC').jump,true)
+  assert.equal(flightKeys(kind,k=>k==='Space').fire,false)
+  assert.equal(flightKeys(kind,k=>k==='ControlRight').jump,true)
+  run(99,['KeyW','ControlLeft'])
   assert.ok(v.y>1&&v.speed>1,JSON.stringify([v.y,v.speed]))
   run(8,['KeyW'],.4)
   assert.ok(yaw>.001)
@@ -29,7 +33,7 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
   assert.ok(v.grounded&&v.y<.1,JSON.stringify([v.x,v.z,v.y]))
   const shot=flightKeys(kind,k=>['Space','fire','ShiftLeft'].includes(k))
   assert.equal(shot.fire,true)
-  assert.ok(!shot.jump&&!shot.sprint&&shot.crouch)
+  assert.ok(!shot.jump&&shot.sprint&&shot.crouch)
   t.diagnostic(JSON.stringify({kind,top,altitude,yaw}))
   if(!nitrous(kind))return
   if(kind==='skycar')v.deploy=1
@@ -63,4 +67,19 @@ test('a held X cannot refresh a boost when leaving or boarding',()=>{
   w.leave(p,null,true);w.board(p,v,0,true)
   w.input('p',{nitro:true,flight:true,z:1});w.step(dt)
   assert.equal(w.events.filter(e=>e.type==='nitro').length,1)
+})
+
+for(const kind of Object.keys(craftSpecs).filter(flies))test('server follows held flight controls · '+kind,()=>{
+  const w=new World(),p=w.add('a','solo'),v=w.act('a','callCraft',kind)
+  Object.assign(v,{x:5,y:72,z:22,yaw:0,grounded:false,mode:1,deploy:1,rpm:1,speed:35})
+  w.board(p,v,0,true)
+  for(let i=0;i<40;i++){
+    const keys=['Space',i<14?'ControlLeft':resolveKey({},'ShiftRight')]
+    w.input('a',flightKeys(kind,k=>keys.includes(k)))
+    w.step(dt)
+    if(i===13||i===39){
+      const sign=i===13?1:-1
+      assert.ok(sign*v.pitch>0 && sign*v.vy>0 && v.speed>0,JSON.stringify([v.pitch,v.vy,v.speed]))
+    }
+  }
 })

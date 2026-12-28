@@ -480,14 +480,6 @@ export function buildCraft(kind){
     moving.push({name,geometry:data.finishMesh(),position})
   }
   if(newCraft[kind])fleetCraft(kind,frame,part,panes)
-  if(hardpoints[kind]&&kind!=='gunship')chinPod(kind,frame,part)
-  if(tailZ[kind]){
-    const [x,y]=hardpoints[kind],tail=tailZ[kind]
-    const root={jet:-3.3,stealth:-3.5,vtol:-2.49,hoverbike:-1.14,gunship:-3.04}[kind]
-    const size=kind==='hoverbike'?.07:.16
-    frame.rail(carbon,[x,y+(kind==='gunship'?1.12:.36),root],[x,y,tail+size],size,size)
-    frame.rail(chrome,[x,y,tail+size*1.5],[x,y,tail],size*.64,size*.64)
-  }
   if(kind==='heli')helicopter(frame,panes,part)
   if(kind==='jet')jet(frame,panes,part)
   if(kind==='boat')boat(frame,panes,part)
@@ -529,7 +521,20 @@ export function buildCraft(kind){
     }
   }
   for(const pane of panes)glass.panel(white,pane)
-  return {closedFrame:frame.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,panes,moving}
+  // The hull and exterior weapon supports share a draw call. Keep the
+  // index boundary so tools can measure the hull and the pods separately.
+  const hullIndices=frame.count()
+  if(hardpoints[kind]&&kind!=='gunship')chinPod(kind,frame,part)
+  if(tailZ[kind]){
+    const [x,y]=hardpoints[kind],tail=tailZ[kind]
+    const root={jet:-3.3,stealth:-3.5,vtol:-2.49,hoverbike:-1.14,gunship:-3.04}[kind]??tail*.68
+    const size=kind==='hoverbike'||kind==='jetpack'?.07:.16
+    frame.rail(carbon,[x,y+(kind==='gunship'?1.12:.36),root],[x,y,tail+size],size,size)
+    frame.rail(chrome,[x,y,tail+size*1.5],[x,y,tail],size*.64,size*.64)
+  }
+  const closedFrame=frame.finishMesh()
+  closedFrame.userData.hullIndices=hullIndices
+  return {closedFrame,closedGlass:panes.length?glass.finishMesh():null,panes,moving}
 }
 
 // Scuff the struck side only. A shared clean buffer remains on every

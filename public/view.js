@@ -1,3 +1,4 @@
+import {visibleContact} from './impact-surface.js'
 import {detonation} from './detonation.js'
 import {reloadDial} from './load-ring.js'
 import {waterEffects} from './water-effects.js'
@@ -527,6 +528,11 @@ export function createView(canvas,options){
       return
     }
     if(e.type==='impact'){
+      if(!e.melee&&Number.isFinite(e.impact)&&dist<28){
+        const model=models.get(e.targetId)?.m
+        const hit=visibleContact(model,e,bore.set(sin(e.impact),0,cos(e.impact)))
+        if(hit!==e)e={...e,x:hit.x,y:hit.y,z:hit.z}
+      }
       const point=vec(e.x,e.y,e.z).project(camera)
       if(e.melee&&e.local&&!options.steady)punch=e.guarded?.42:e.strong||e.down?1.65:1
       for(let i=0;i<(e.down||e.strong?12:7);i++){
@@ -607,7 +613,7 @@ export function createView(canvas,options){
       waterFx.reset()
       if(firstFrame)sectors.update(camera,null)
       if(!prepared&&firstFrame)warm()
-      if(camera.fov!==55){camera.fov=55;camera.updateProjectionMatrix()}
+      if(camera.fov!==55||camera.near!==.035){camera.near=.035;camera.fov=55;camera.updateProjectionMatrix()}
       kick=punch=0;recoilAge=1
       primed=null
       guide.group.visible=false
@@ -677,7 +683,14 @@ export function createView(canvas,options){
           fov-=punch*1.55
         }
       }
-      if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
+      // At altitude a 35 mm near plane quantizes street markings and roofs
+      // into the same depth samples. Use the unobstructed chase arm as
+      // headroom, keeping cockpit and compressed views close to the lens.
+      const near=mount&&!rig.firstPerson&&!view.photo?Math.max(.035,Math.min(1.8,
+        (mount.y-6)*.023,(rig.range-2)*.16)):.035
+      if(camera.fov!==fov||camera.near!==near){
+        camera.near=near;camera.fov=fov;camera.updateProjectionMatrix()
+      }
       if(view.photo){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)

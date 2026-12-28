@@ -16,7 +16,7 @@ const idle={}
 // Boost changes forward thrust on the first substep, even below cruising
 // speed. Do not accelerate the return to cruise, reverse or docking brakes.
 export function forwardThrust(i,speed,target,drive){
-  return (i.sprint||i.flight)&&i.z>0&&speed>=0&&speed<target?drive*(1+.32*min(1,i.z)):drive
+  return (i.sprint||i.flight)&&i.z>0&&speed>=0&&speed<target?drive*(1+(i.flight&&i.sprint?.72:.32)*min(1,i.z)):drive
 }
 // Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
 // altitude rate, vertical response, roll gain and lateral compliance.
@@ -129,9 +129,9 @@ export function fleetControls(v,input,h){
   }
   const empty=pack&&v.energy<=0
   const cap=limit*(plane?.51+.49*transition:car?.78+.22*wing:1)
-  const target=empty?0:throttle>0?cap*throttle*(i.sprint||i.flight?1:.8):
+  const target=empty?0:throttle>0?cap*throttle*(i.flight&&i.sprint?1.18:i.sprint||i.flight?1:.8):
     throttle*(jet&&!grounded?0:jet?4:sub?5:s.marine?4:car?9:10)
-  // Space is also the climb command. Only surface vehicles use it as a brake.
+  // Flight separates the service brake from the accelerator.
   const stop=i.flight&&i.brake||i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast
   const acceleration=(stop?brake:throttle?forwardThrust(i,prior,target,drive):resistance)*mass
@@ -194,7 +194,7 @@ export function fleetControls(v,input,h){
     if(empty)lift=-2.35
     v.vy=slew(v.vy,lift,h*thrust*mass)
     const tilt=jet?atan2(v.vy,max(18,v.speed)):road?-.03*load:
-      hover?-.026*load:-.12*pace+.008*v.vy-.045*load
+      hover?-.026*load:i.flight&&vertical?.28*vertical-.028*pace:-.12*pace+.008*v.vy-.045*load
     v.pitch=damp(v.pitch,grounded&&!road?0:tilt,jet?4.1:7,h)
   }
   const tilt=strafe?-.22*v.steer:-v.spin*roll*(.26+.74*pace)

@@ -1,5 +1,5 @@
-import {flightKeys} from './flight-input.js'
-import {gunOf,isGunner,guided} from './gunnery.js'
+import {flightKeys,flies} from './flight-input.js'
+import {gunOf,isGunner,guided,hasSecondary} from './gunnery.js'
 import {isMelee,isGun,fireInterval} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
@@ -575,7 +575,7 @@ function eventEffect(e){
   }
   if(e.type==='hit'){
     const contact=contactPoint(e),victim=e.id===me.id,local=e.by===me.id&&!victim
-    const screen=contact&&scene.effect({...contact,local},me)
+    const screen=contact&&scene.effect({...contact,local,targetId:e.id,impact:e.impact},me)
     if(local||victim){
       const c=confirmation(e)
       confirmHit(c,local,!!me.vehicle)
@@ -631,17 +631,19 @@ function eventEffect(e){
   if((e.type==='buy'||e.type==='delivery')&&e.id===me.id)sound('ui')
 }
 const held=k=>keys.has(k)
+const piloting=()=>me?.hp&&me.vehicle&&me.seat===0&&flies(me.kind)
+const flightModifier=e=>piloting()&&!e.altKey&&!e.metaKey&&(e.ctrlKey||e.code==='ControlLeft'||e.code==='ControlRight')
 const shifts=new Set()
 // A chrome shortcut can be handled before the page ever sees W. Offer the
 // browser's own close confirmation only while that risky chord is in use.
 let chord=false
 function guardClose(e){
-  if(!chord||!me||leaving||updating||panel.open)return
+  if(!(chord||held('ControlLeft')||held('ControlRight'))||!me||leaving||updating||panel.open)return
   e.preventDefault()
   e.returnValue=true
 }
 function clearChord(){
-  if(chord)window.removeEventListener('beforeunload',guardClose)
+  window.removeEventListener('beforeunload',guardClose)
   chord=false
 }
 function interruptChord(e){
@@ -699,7 +701,7 @@ function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
   const driver=me?.vehicle
   const flight=flightKeys(driver&&me.kind,held)
-  return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?flight.flight?max(0,z):z:cos(y)*z+sin(y)*x,
+  return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?flight.flight?flight.sprint&&!flight.brake?1:max(0,z):z:cos(y)*z+sin(y)*x,
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,heavy:heavyInput(me,held('KeyQ')),
     ...(driver&&{coax,aimOffset:view.mountSight?.offset}),
     footBrake:driver&&state.vehicles.has(driver)&&held('KeyW')&&held('KeyS')||undefined,
@@ -766,7 +768,21 @@ document.addEventListener('keydown',e=>{
     if(!e.repeat&&code==='KeyP'&&$('map')){e.preventDefault();panel.close()}
     return
   }
-  if(shortcut(e))return interruptChord(e)
+  // Let the simulator use either Ctrl only at the flight controls. Keep
+  // the close guard during the entire key hold, even if W never reaches us.
+  if(flightModifier(e)&&!leaving&&!backoff&&!interrupted){
+    if(e.code==='ControlLeft'||e.code==='ControlRight'){
+      e.preventDefault()
+      if(!e.repeat){
+        clearChord()
+        keys.add(e.code)
+        window.addEventListener('beforeunload',guardClose)
+        input()
+      }
+      return
+    }
+    if(!['KeyW','KeyS','KeyA','KeyD','Space','KeyX','ShiftLeft','KeyC'].includes(code))return interruptChord(e)
+  }else if(shortcut(e))return interruptChord(e)
   if(chord)clearChord()
   if(!code){if(e.code==='Tab')e.preventDefault();return}
   // Includes Shift+Tab and remapped browser Find or scroll keys. Do this
@@ -832,10 +848,13 @@ document.addEventListener('keydown',e=>{
   }
   if(me.vehicle&&!me.seat){
     if(code==='KeyE')act('equipment','mode')
-    if(me.kind==='tank'&&code==='KeyR'){coax=!coax;input()}
     const names=['turret','boom','elbow','bucket']
     if(code==='Backslash'||me.kind==='excavator'&&code==='KeyR'){joint=(joint+1)%names.length;notify(['旋轉台','大臂','小臂','挖斗'][joint])}
     if(code==='BracketLeft'||code==='BracketRight'||code==='Minus'||code==='Equal')act('equipment',(code==='BracketLeft'||code==='Minus'?'-':'+')+(me.kind==='tank'?'turret':names[joint]))
+  }
+  if(code==='KeyR'&&me.vehicle&&hasSecondary(me.kind)){
+    const body=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
+    if(isGunner(body,me)){coax=!coax;input()}
   }
   if(code==='KeyK')act('takeOver')
   if(code==='KeyU')act('rescue')
@@ -854,6 +873,13 @@ document.addEventListener('keydown',e=>{
   else input()
 })
 document.addEventListener('keyup',e=>{
+  if(e.code==='ControlLeft'||e.code==='ControlRight'){
+    if(keys.delete(e.code)){
+      if(!held('ControlLeft')&&!held('ControlRight'))clearChord()
+      input()
+      return
+    }
+  }
   if(chord&&!e.ctrlKey&&!e.altKey&&!e.metaKey)clearChord()
   if(e.code==='ShiftLeft'||e.code==='ShiftRight'){
     shifts.delete(e.code)
@@ -890,7 +916,7 @@ document.addEventListener('keyup',e=>{
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
   if(interrupted)return
-  if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring||chord||shortcut(e))return
+  if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring||chord||shortcut(e)&&!flightModifier(e))return
   const locked=document.pointerLockElement===canvas
   if(!locked&&e.button===1)look.reset(e,performance.now())
   if(!cameraControl){

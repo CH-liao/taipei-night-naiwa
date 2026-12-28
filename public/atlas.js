@@ -1,5 +1,5 @@
 import {headingFrame,headingUp,nextTurn,turnBanner} from './copilot.js'
-import {bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
+import {taipei101,bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
 import {gap,streets,allContracts} from './contracts.js'
 import {dropTitle,remaining} from './recovery.js'
 import {navigate,finishDelivery,guideLoss,finishLoss,setDestination,nearbyPlayer} from './navigation.js'
@@ -35,7 +35,7 @@ const transport=[
   {...airport.runway,name:'夜線機場跑道',icon:'✈',use:'固定翼起降'},
   {x:ramp.x,z:ramp.foot,name:'松山 A8 展示客機',icon:'A8',use:'步行登機參觀'}
 ]
-const sites=[...districts,...venues.map(q=>({...q,use:'室內空間'})),
+const sites=[{...taipei101,tag:true,use:'信義地標'},...districts,...venues.map(q=>({...q,use:'室內空間'})),
   {...warehouse,name:'倉庫'},...marketRows.map(q=>({...q,name:'夜市攤區'}))]
 const service={garage:'購車與改裝 · J 私人車庫',food:'購買補給',arms:'購買武器與護具'}
 export function atlasPoints(state,me,room,size){

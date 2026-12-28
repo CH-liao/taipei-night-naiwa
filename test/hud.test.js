@@ -324,7 +324,12 @@ test('kill log keeps names as text, caps old rows and isolates only the local ki
   }
   document.createElement=node
   const feed=els.killFeed=node(),finish=els.finish=node()
-  const me={id:'a'},e={type:'kill',id:'b',by:'a',attacker:'<img> #1',victim:'<img> #2',part:'head',weapon:2,streak:2}
+  const me={id:'a'},e={type:'kill',pvp:true,id:'b',by:'a',attacker:'<img> #1',victim:'<img> #2',part:'head',weapon:2,streak:2}
+  for(const change of [{pvp:false},{pvp:undefined},{id:me.id},{by:null}])ui.logKill({...e,...change},me)
+  assert.equal(feed.childElementCount,0)
+  ui.logKill(e,{id:'observer'})
+  assert.equal(feed.children[0].dataset.side,'other')
+  feed.children[0].animation.onfinish()
   ui.logKill(e,me)
   const row=feed.children[0]
   assert.deepEqual(row.children.map(el=>el.textContent),['<img> #1','手槍 ⊕','<img> #2'])

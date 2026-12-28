@@ -184,7 +184,9 @@ export function parts(){
     // Material slots only need one byte per UV component. Keep positions
     // full precision for the shared ballistic surface and pack unit normals.
     geometry.setAttribute('uv',new T.Uint8BufferAttribute(uv,2,true))
-    geometry.setIndex(indices)
+    // Small moving parts fit in byte indices. Reserve 255 for primitive
+    // restart, retaining exactly the same vertices, triangles and normals.
+    geometry.setIndex(positions.length<=255*3?new T.Uint8BufferAttribute(indices,1):indices)
     geometry.computeVertexNormals()
     const source=geometry.attributes.normal.array
     const normal=new Int16Array(source.length)

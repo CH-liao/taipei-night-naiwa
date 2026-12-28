@@ -1,5 +1,5 @@
 import {nitrous} from './flight-input.js'
-import {isGunner} from './gunnery.js'
+import {isGunner,hasSecondary} from './gunnery.js'
 import {groups,isMelee,isGun} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
 import {showroom} from './fleet-showroom.js'
@@ -78,6 +78,7 @@ export function confirmHit(c,local,mounted){
   }
 }
 export function logKill(e,me){
+  if(!e.pvp||!e.by||!e.id||e.by===e.id)return
   const {attacker,victim,reason,streak,head}=killDetails(e)
   const local=e.by===me.id&&e.id!==me.id
   const row=document.createElement('div')
@@ -92,7 +93,7 @@ export function logKill(e,me){
   const feed=$('killFeed')
   feed.prepend(row)
   if(feed.childElementCount>4)feed.lastChild.remove()
-  fade(row,5900).onfinish=()=>row.remove()
+  fade(row,6800).onfinish=()=>row.remove()
   if(local){
     const badge=$('finish')
     badge.dataset.head=head?'yes':'no'
@@ -565,8 +566,8 @@ export function hud(me,state,room,view){
   }
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
-      car.stall?'失速　W 加速恢復升力':'W 推進　S 制動　C 爬升　Shift 下降'+
-        (isGunner(car,me)?'　空白／左鍵發射':'')+(['gunship','hoverbike'].includes(car.kind)?'　右鍵或 L 鎖定':'')
+      car.stall?'失速　W 加速恢復升力':'W 推進　S 制動　Ctrl 或 C 抬頭　Shift 壓頭　空白加速　X 噴射'+
+        (isGunner(car,me)?'　左鍵開火':'')+(['gunship','hoverbike'].includes(car.kind)?'　右鍵或 L 鎖定':'')
 
   }
   if(car&&!me.seat&&!me.exitConfirm){
@@ -586,10 +587,12 @@ export function hud(me,state,room,view){
       const price=repairCost(car)
       if(price)guidance+='　'+(marine(car.kind)?'靠岸停穩':car.grounded?'停穩':'降落停穩')+'後按 B 維修 ＄'+price
     }
-    if(isGunner(car,me)&&car.kind!=='tank'&&car.kind!=='hoverbike')guidance+=car.kind==='gunship'?'　左鍵機砲　右鍵鎖定後發射':'　左鍵開火　右鍵精瞄'
+    if(isGunner(car,me)&&!special&&car.kind!=='tank')guidance+='　左鍵開火　右鍵精瞄'
+    if(special&&isGunner(car,me)&&hasSecondary(car.kind))guidance+='　R 切換'+(car.coax?'原武裝':'機槍')
     if(car.depleted)guidance+='　0% 仍可駕駛'
     if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance
   }
+  if(special&&me.seat>0&&isGunner(car,me))guidance='左鍵開火　右鍵鎖定飛彈　R 切換機槍　F 離座'
   if(special&&me.seat>0&&car.kind==='yacht')guidance='WASD 甲板移動　C 回座　F 靠岸離開'
   if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
   if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
