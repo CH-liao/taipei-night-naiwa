@@ -42,7 +42,7 @@ for (const kind of Object.keys(craftStats)) {
       assert.equal(v.hp,craftStats[kind].hp)
       assert.equal(p.money,0)
       assert.deepEqual(p.garage,[])
-      assert.equal(p.callCooldown,15)
+      assert.equal(p.callCooldown,7.5)
       assert.equal(delivery(w,p).vehicle,v.id)
       assert.equal(v.y,kind==='boat'?water[0].y:ground(v.x,v.z,0))
       assert.ok(!blockedByWall(v,craftStats[kind]))
@@ -133,9 +133,9 @@ test('authoritative choice rejects forged payloads and invalid actor states, pre
   assert.ok(bike)
   assert.deepEqual(predicted,(( {x,y,z,name,distance})=>({x,y,z,name,distance}))(delivery(w,p)))
   assert.equal(call(w,p,'jet'),bike)
-  w.time=14.999
+  w.time=7.499
   assert.equal(call(w,p,'heli'),bike)
-  w.time=15
+  w.time=7.5
   w.dent(bike,53)
   bike.cooldown=2.4
   bike.broken=3
@@ -194,14 +194,14 @@ test('damage, disconnect and restoration never reset a live delivery or bypass t
   // Physical loss (e.g. submerged wreck) has its own recovery delay.
   Object.assign(v,{hp:0,respawn:15})
   assert.equal(call(w,p,'jet'),v)
-  assert.equal(p.callCooldown,30)
+  assert.equal(p.callCooldown,15)
   const restored=w.disconnect(p.id)
   for(let i=0;i<481;i++) stepSummons(w,dt)
   assert.equal(ownerCraft(w,p),undefined)
   assert.ok(w.restore(restored))
-  w.time=45.999
+  w.time=30.999
   assert.ok(!call(w,p,'jet'))
-  w.time=46
+  w.time=31
   assert.equal(call(w,p,'jet').kind,'jet')
 })
 

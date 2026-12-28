@@ -48,7 +48,7 @@ const branch=(title,path,models)=>({title,path,models:models.split(' ')})
 const group=(title,path,children)=>({title,path,children,models:children.flatMap(c=>c.models)})
 export const fleetMenu=[
   group('車輛',paths[4],[
-    branch('二輪',bikeOutline,'bike superbike naked dirtbike cruiser motogp'),
+    branch('二輪',bikeOutline,'bike superbike naked dirtbike cruiser motogp maglev'),
     branch('一般四輪',paths[5],'sedan taxi suv patrol buggy armored'),
     branch('工程車',paths[7],'excavator semi firetruck ambulance bus'),
     branch('跑車',paths[4],'sport apex gt rally nova viper f1 gt1 dragster')
@@ -58,7 +58,7 @@ export const fleetMenu=[
     branch('戰機',paths[3],'jet stealth vtol bizjet')
   ]),
   branch('船',paths[2],'boat jetski catamaran yacht sub'),
-  branch('特殊',disc,'ufo tank apc military hoverbike skycar jetpack maglev hovercar amphibian')
+  branch('特殊',disc,'ufo tank apc military hoverbike skycar jetpack hovercar amphibian')
 ]
 for(const k of fleetMenu[0].children[0].models)modelIcons[k]=bikeOutline
 const holdMs=400
@@ -73,8 +73,8 @@ const mark=(el,text)=>{if(el.textContent!==text)el.textContent=text}
 const family=i=>craftStats[catalog[i][0]]
 function card([kind,type,trait,path]){
   const spec=craftStats[kind]
-  const armed=stations[kind]?'<em class="fireTag">開火</em>':''
-  const summary=kind==='ufo'?'脈衝機槍 · 105 m':trait
+  const armed=stations[kind]?'<em class="fireTag">武裝</em>':''
+  const summary=kind==='ufo'?'脈衝機槍 · '+stations.ufo.gun.range+' m':kind==='hovercar'?'懸停 · 熱追蹤飛彈':trait
   return '<button class="callOption" data-model="'+kind+'" aria-pressed="false" hidden>'+armed+
     icon(modelIcons[kind]??path)+'<strong>'+spec.name+'</strong>'+
     '<small>'+spec.seats+' 人 · '+summary+'</small><span></span><b></b></button>'
@@ -104,7 +104,7 @@ function activeCraft(me,state){
 }
 function blocked(me,craft){
   if(!me.hp||me.vehicle||me.swimming||me.parachute||me.bail||me.airborne||me.primed||me.rescue||me.waitingSpawn)return '請先回到地面'
-  if(me.callCooldown>0)return '冷卻 '+Math.ceil(me.callCooldown)+' 秒'
+  if(me.callCooldown>0)return '冷卻 '+me.callCooldown+' 秒'
   if(craft?.seats.some(Boolean))return '尚有乘員'
   if(craft&&Math.hypot(craft.speed||0,craft.lateral||0,craft.vy||0)>=.2)return '原載具未停穩'
   return ''
@@ -213,7 +213,7 @@ export function craftPicker(root,panel,dialog,request,notify){
       // Keep reading and keyboard order identical to the visible grid.
       if(!items)for(const kind of page.models)list.append?.(menu.rows[callModels.indexOf(kind)])
       help.textContent=items?'選擇分類查看載具。免費借用不會替換私人車。':
-        page.title==='特殊'?'UFO 可懸停，手動瞄準，射程 105 m。武裝載具按住左鍵連射。':'選擇載具查看取車點，再確認召喚。'
+        page.title==='特殊'?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。UFO 按住左鍵發射脈衝光束。':'選擇載具查看取車點，再確認召喚。'
       list.scrollTop=choices.scrollTop=0
       paint()
     }

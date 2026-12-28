@@ -113,18 +113,22 @@ for(const [kind,spec] of Object.entries(vehicleStats)){
   spec.height=Math.max(spec.roof,...(fixtures[kind]??[]).map(b=>b.base+b.h))
 }
 // Original display and public-stand rosters stay stable. Runtime lookups cover the full garage.
-export const roadSpecs={...vehicleStats,...racers,...newRoad}
+// Preserve the saved catalogue order and bodywork of the former road coupe.
+const roadModels={...vehicleStats,...racers,...newRoad}
+const {hovercar,...groundModels}=roadModels
+export const roadSpecs=groundModels
 export const craftSpecs={...craftStats,...newCraft,
+  hovercar:{...hovercar,height:hovercar.roof},
   ufo:{name:'UFO',w:4.6,d:4.6,height:2.14,seatX:0,seatY:.72,seatZ:0,seats:1,hp:255,speed:32,mass:1040,price:108000}
 }
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
 export const riding=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||['maglev','jetski','hoverbike'].includes(kind)
-export const fleetSpecs={...roadSpecs,...craftSpecs}
+export const fleetSpecs={...roadModels,...craftSpecs}
 // Effective straight-line service limits (m/s²) on level, dry tarmac.
 // The track cars gain additional downforce at speed in the tyre solver.
 const serviceLimit={
   bike:8.9,sedan:9.85,patrol:10.65,taxi:9.6,suv:9.05,sport:11.7,apex:12.8,gt:11.45,
-  rally:11.3,nova:12.35,viper:13.15,f1:15.8,gt1:14.6,amphibian:8.4,hovercar:35.67,
+  rally:11.3,nova:12.35,viper:13.15,f1:15.8,gt1:14.6,amphibian:8.4,
   buggy:9.2,military:8.6,tank:7.35,armored:8.25,apc:7.85,semi:9.6,bus:7.6,
   firetruck:8.4,ambulance:9.1,excavator:6.7,superbike:11.55,naked:10.45,dirtbike:9.25,
   cruiser:9.4,motogp:12.5,dragster:10.4

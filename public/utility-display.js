@@ -23,7 +23,7 @@ const inks=[0xc3ffff,0x65f3a5,0xffc73c,0xff4b28,0x263843].map(value=>new T.Color
 // only the housing. Integer quantization avoids re-uploading unchanged data.
 export function dash(group,s,kind){
   const [x,y,z,p]=anchor(s,kind)
-  const transform=new T.Matrix4(),limit=chassis[kind].redline
+  const transform=new T.Matrix4(),limit=kind==='hovercar'?1:chassis[kind].redline
   let panel,code=-1,index
   function line(x,y,w,h,c){
     transform.makeScale(w,h,.002)
@@ -54,7 +54,7 @@ export function dash(group,s,kind){
     panel.visible=true
     const kph=Math.min(999,Math.round(Math.abs(v.speed||0)*3.6))
     const gear=kph<1?11:v.speed<0?10:Math.min(9,v.gearIndex||1)
-    const rpm=T.MathUtils.clamp(Math.round((v.motorRpm||0)*18/limit),0,18)
+    const rpm=T.MathUtils.clamp(Math.round(((kind==='hovercar'?v.rpm:v.motorRpm)||0)*18/limit),0,18)
     const hp=Math.round(T.MathUtils.clamp(v.hp/s.hp,0,1)*20)
     const signature=kph+gear*1000+rpm*12000+hp*228000
     if(code===signature)return

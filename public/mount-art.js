@@ -162,7 +162,7 @@ export function chinPod(kind,m,part){
       const a=i*2*Math.PI/5,u=cos(a)*.065,h=sin(a)*.065
       t.rail(steel,[u,h,.172],[u,h,length*.961],.026)
     }
-  }else if(kind==='stealth'||bike){
+  }else if(kind==='stealth'||kind==='hovercar'||bike){
     // Flush launcher with an open polygonal lip, leaving the bore centre clear.
     const radius=r*1.784
     loft(t,bike?tone:carbon,[[.047,0,w*.653,w*.681],[.153,0,radius,radius],[length,0,radius,radius],

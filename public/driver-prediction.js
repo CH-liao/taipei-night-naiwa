@@ -79,7 +79,7 @@ function advance(v,input,seconds,bodies,poles){
       if(hit){
         if(hit.trailerStop){
           Object.assign(v,safe)
-          v.speed*=-.08;v.lateral*=.2
+          v.speed*=-.38;v.lateral*=.2
           break
         }
         const clear=separate(v,hit,bodies,poles)

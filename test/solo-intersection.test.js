@@ -26,7 +26,8 @@ for(const [kind,s] of Object.entries(roadSpecs))test('powered right and left tur
     const hit=impact(v,null,scrape?{nx:-1,nz:0}:{nx:0,nz:-1})
     assert.equal(hit.face,scrape?'scrape':'front')
     assert.deepEqual([v.x,v.z],[0,0])
-    if(scrape)assert.ok(v.speed>0)
+    if(scrape)assert.ok(v.speed>0&&v.lateral<0)
+    else assert.ok(v.speed<0)
     for(let i=0;i<60;i++){
       const old={...v}
       drive(v,{z:1},dt)

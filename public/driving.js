@@ -320,6 +320,23 @@ export function velocity(v,dt=0) {
   return { x: s * forward + c * v.lateral, z: c * forward - s * v.lateral }
 }
 
+// Bound the speed away from a static surface. Change only the normal
+// component so a glancing strike still carries the vehicle along the wall.
+export function rebound(v,nx,nz,incoming,lever=0){
+  const s=sin(v.yaw),c=cos(v.yaw)
+  const forward=nx*s+nz*c,side=nx*c-nz*s
+  const out=v.speed*forward+v.lateral*side
+  const speed=incoming??-out
+  if(speed<=0)return 0
+  // Soften successive low-speed taps under held throttle to avoid a bounce loop.
+  const spring=.18+.27*clamp((speed-10)/6,0,1)
+  const exit=speed<.45?0:min(7.65,speed*spring)/(1+.35*abs(lever))
+  const change=max(0,exit-out)
+  v.speed+=change*forward
+  v.lateral+=change*side
+  return speed
+}
+
 // Minimum translation axis of the two rectangular footprints. The interval
 // shared along the tangent gives a contact arm for off-centre impacts.
 function overlap(v, b, shape, yaw, previous) {
@@ -464,5 +481,6 @@ export function impact(v, other, { nx, nz, arm = 0, otherArm = 0 }) {
   const tangent = -clamp(slide / inverse, -.28*normal, .28*normal)
   const first = impulse(v, nx, nz, normal, tangent, arm)
   const second = other && impulse(other, nx, nz, -normal, -tangent, otherArm)
+  if(!other)rebound(v,nx,nz,-(va.x*nx+va.z*nz),arm)
   return { face, closing, first, second }
 }

@@ -831,7 +831,7 @@ document.addEventListener('keydown',e=>{
   }
   if(code==='KeyZ'){options.shoulder*=-1;save()}
   if(code==='KeyH'&&me.vehicle&&!view.aim)view.rear=true
-  if(code==='KeyL'&&['hoverbike','gunship'].includes(state.craft.get(me.vehicle)?.kind))view.aim=true
+  if(code==='KeyL'&&guided(state.craft.get(me.vehicle)?.kind))view.aim=true
   if(code==='KeyQ'&&isMelee(me.weapon))windup(true)
   if(code==='KeyI')copyInvite()
   if(code==='KeyE'&&!me.vehicle){
@@ -944,7 +944,7 @@ canvas.onmousedown=e=>{
 document.addEventListener('mouseup',e=>{
   if(!me)return
   if(e.button===0)keys.delete('fire')
-  if(e.button===2){keys.delete('right');view.aim=held('KeyL')&&['hoverbike','gunship'].includes(state.craft.get(me.vehicle)?.kind)}
+  if(e.button===2){keys.delete('right');view.aim=held('KeyL')&&guided(state.craft.get(me.vehicle)?.kind)}
   if(e.button===1&&!document.pointerLockElement)look.reset(null,performance.now())
   if(!e.buttons){
     if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'已鎖定 · 移動滑鼠轉向　左鍵攻擊':'可操作 · 中鍵拖曳轉向　左鍵攻擊　右鍵瞄準'

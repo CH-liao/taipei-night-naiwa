@@ -100,7 +100,7 @@ test('wall impulses distinguish scrape, side, nose and rear, including an off-ce
   const scrape = car('sedan', 18, 3), side = car('sedan', 18, 10)
   assert.equal(impact(scrape, null, edge).face, 'scrape')
   assert.equal(impact(side, null, edge).face, 'side')
-  assert.ok(scrape.speed > 17 && scrape.lateral === 0)
+  assert.ok(scrape.speed > 17 && scrape.lateral < 0 && scrape.lateral > -3)
   assert.ok(side.speed < scrape.speed && side.lateral < 0)
   const rear = car('sedan', -8), front = car('apex', 57), corner = car('apex', 57)
   assert.equal(impact(rear, null, { nx: 0, nz: 1 }).face, 'rear')
@@ -118,9 +118,11 @@ test('wall impulses distinguish scrape, side, nose and rear, including an off-ce
 test('full throttle against a thin pillar never penetrates, reversing gets clear', () => {
   const { v, p, w } = course('apex')
   Object.assign(v, { x: 13, z: 4.4, speed: specs.apex.speed })
+  let clearance=0
   for (let i = 0; i < 90; i++) {
     w.input(p.id, { z: 1 })
     w.step(dt)
+    if(v.speed<0)clearance=Math.max(clearance,7.16-v.z-specs.apex.d/2)
     assert.equal(blockedByWall(v, specs.apex), null)
     assert.ok(v.z + specs.apex.d / 2 <= 7.16 && !v.roll && v.hp > 0)
   }
@@ -129,6 +131,7 @@ test('full throttle against a thin pillar never penetrates, reversing gets clear
   const crashes = w.events.filter(e => e.type === 'crash')
   assert.equal(crashes.length, 2)
   close(crashes[0].speed, specs.apex.speed)
+  assert.ok(clearance>2)
   assert.ok(crashes[1].speed > 5 && crashes[1].speed < 10)
   assert.equal(p.vehicle, v.id)
   // A crushed engine bay still lets the driver reverse out at full power.

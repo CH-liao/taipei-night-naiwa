@@ -232,7 +232,7 @@ function launchClear(q,s,ctx){
     if(postContact(nose.x,nose.z,q.y,s.height,beam,ctx.state.poles))return false
     if(ctx.walkers.some(b=>b.hp&&abs(b.y-q.y)<s.height&&gap(b,nose)<beam+.55))return false
   }
-  return q.kind!=='gunship'&&q.kind!=='hoverbike'||poweredClear(q,ctx)
+  return !['gunship','hoverbike','hovercar','vtol'].includes(q.kind)||poweredClear(q,ctx)
 }
 function roadSite(p,kind,ctx,roads){
   const spec=vehicleStats[kind],base=spec.w/2+1.32

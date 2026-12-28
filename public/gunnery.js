@@ -15,9 +15,10 @@ const autocannon={...continuous,name:'機砲',voice:'autocannon',speed:124,damag
 const chain={...continuous,name:'旋轉機砲',voice:'chain',speed:173,damage:28,blast:8,radius:1.25,structure:3.4,impulse:.523}
 const mg={...continuous,name:'車載機槍',voice:'mountedMG',speed:190,damage:17,blast:0,radius:0,structure:3.1}
 const rocket={...continuous,name:'火箭',voice:'rocket',speed:59,damage:12,blast:6,radius:5.6,impulse:.044}
-const pulse={...mg,name:'脈衝機槍',damage:13,structure:2.25,range:105}
+const pulse={...mg,name:'脈衝機槍',damage:13,structure:2.25,range:155}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 export const stations={
+  hovercar:station(mg,5,PI,-1.35,1.18),
   ufo:station(pulse,4.5,PI,-1.32,1.1),
   heli:station(mg,6,PI,-1.42,1.25),tandem:station(mg,6,PI,-1.42,1.25),
   bizjet:station(mg,6,PI,-1.42,1.25),skycar:station(mg,6,PI,-1.42,1.25),
@@ -27,7 +28,7 @@ export const stations={
   jet:station(autocannon,6,PI,-1.38,1.25),stealth:station(rocket,6,PI,-1.38,1.25),
   vtol:station(chain,6,PI,-1.38,1.25),hoverbike:station(rocket,6,PI,-1.38,1.25)
 }
-export const guided=k=>k==='hoverbike'||k==='gunship'
+export const guided=k=>k==='hovercar'||k==='hoverbike'||k==='gunship'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
 export const hasSecondary=kind=>kind==='tank'||!!tailZ[kind]&&stations[kind]?.gun.voice!=='mountedMG'

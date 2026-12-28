@@ -1,5 +1,5 @@
 import {nitrous} from './flight-input.js'
-import {isGunner,hasSecondary} from './gunnery.js'
+import {guided,isGunner,hasSecondary} from './gunnery.js'
 import {groups,isMelee,isGun} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
 import {showroom} from './fleet-showroom.js'
@@ -567,7 +567,7 @@ export function hud(me,state,room,view){
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
       car.stall?'失速　W 加速恢復升力':'W 推進　S 制動　Ctrl 或 C 抬頭　Shift 壓頭　空白加速　X 噴射'+
-        (isGunner(car,me)?'　左鍵開火':'')+(['gunship','hoverbike'].includes(car.kind)?'　右鍵或 L 鎖定':'')
+        (isGunner(car,me)?'　左鍵開火':'')+(guided(car.kind)?'　右鍵或 L 鎖定':'')
 
   }
   if(car&&!me.seat&&!me.exitConfirm){
@@ -599,10 +599,10 @@ export function hud(me,state,room,view){
   if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
   if(me.parachute||me.swimming)hint=(me.parachute?'降落傘 · WASD 滑行':me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按住空白上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
-  const sight=$('targeting'),show=!!(me.hp&&['hoverbike','gunship'].includes(car?.kind))
+  const sight=$('targeting'),show=!!(me.hp&&guided(car?.kind))
   if(sight.hidden===show)sight.hidden=!show
   if(show){
-    const line=car.lock>=1?'已鎖定　發射':car.target?'鎖定 '+Math.floor(car.lock*100)+'%':'搜尋目標'
+    const line=car.lock>=1?'已鎖定　左鍵發射':car.target?'鎖定 '+Math.floor(car.lock*100)+'%':car.kind==='hovercar'?'熱追蹤 · 右鍵或 L 鎖定':'搜尋目標'
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
   $('prompt').classList.toggle('riding',!!car)

@@ -1,6 +1,6 @@
 import {flies,nitrous} from './public/flight-input.js'
 import {absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
-import {stations,gunPose,barrelClearance} from './public/gunnery.js'
+import {stations,guided,gunPose,barrelClearance} from './public/gunnery.js'
 import {busStop,crewTask,crewTitles,installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
 import {roadHeight} from './public/powertrain.js'
@@ -1830,7 +1830,7 @@ export class World {
     Object.assign(origin,pose.muzzle)
     const dir = pose.dir
     const bolt = { id: 'b' + this.nextId++, kind: 'bolt', source: v.id, by: pilot.id,
-      target: id, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3, owner: pilot } }
+      target: id, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3, owner: pilot, thermal:v.kind==='hovercar' } }
     this.projectiles.push(bolt)
     event('launch', bolt.id)
     v.cooldown = 0
@@ -1848,38 +1848,44 @@ export class World {
       const next = bearing(g, lockPoint(target))
       // Blend the game projectile's heading, then sweep its whole travelled
       // segment. The selected target cannot override an intervening collider.
-      const u = max(1 - Math.exp(-dt * 11), clamp((9 - next.dist) / 7, 0, 1))
+      // The coupe's seeker has limited steering authority. A late sidestep
+      // can leave its tracking cone. It coasts straight after losing lock.
+      const aligned=m.dir.x*next.x+m.dir.y*next.y+m.dir.z*next.z
+      if(m.thermal&&(aligned<.78||traceWall(g,next)<next.dist))g.target=null
+      const u = m.thermal ? (g.target ? 1-Math.exp(-dt*4) : 0) :
+        max(1 - Math.exp(-dt * 11), clamp((9 - next.dist) / 7, 0, 1))
       const x = m.dir.x + u * (next.x - m.dir.x)
       const y = m.dir.y + u * (next.y - m.dir.y)
       const z = m.dir.z + u * (next.z - m.dir.z)
       const length = hypot(x, y, z)
       if (length > .001) m.dir = { x: x/length, y: y/length, z: z/length }
     } else g.target = null
-    const d = m.dir, travel = dt * 52
+    const d = m.dir, travel = dt * (m.thermal?42:52)
     g.yaw = atan2(d.x, d.z)
     g.pitch = Math.asin(clamp(d.y, -1, 1))
     const { target: struck, end } = traceScene(pilot, g, d, travel, bodies, this.actors.filter(a=>a.vehicle!==g.source), null, this.poles)
     const blocked = hypot(distance(g, end), g.y - end.y) < travel - 1e-6
     Object.assign(g, end)
     if (!struck && !blocked && m.life > 0) return true
-    this.events.push({ type: 'burst', projectile: g.id, id: g.source, by: g.by, target: struck?.id ?? null, metal:!!struck?.seats,vx:d.x,vz:d.z,radius:4, ...end })
+    const radius=m.thermal?2.4:4
+    this.events.push({ type: 'burst', projectile: g.id, id: g.source, by: g.by, target: struck?.id ?? null, metal:!!struck?.seats,vx:d.x,vz:d.z,radius, ...end })
     if (!struck && !blocked) return false
     this.witnesses(g, 'blast')
-    this.blastProps(g, 4, bodies, 1)
+    this.blastProps(g, radius, bodies, 1)
     // Process actors first: a destroyed hull may immediately unseat them.
     for (const a of [...this.actors, ...bodies]) {
       if (a === pilot || !a.hp) continue
       const point = lockPoint(a)
       const range = a === struck ? 0 : hypot(distance(g, point), g.y - point.y)
-      if (range >= 4 || (range && traceWall(along(g, d, -.06), bearing(g, point)) < range)) continue
-      const damage = (a.seats ? 180 : a.vehicle ? 38 : 110) * (1 - range / 4)
+      if (range >= radius || (range && traceWall(along(g, d, -.06), bearing(g, point)) < range)) continue
+      const damage = (a.seats ? 180 : a.vehicle ? 38 : 110) * (1 - range / radius)
       if (a.seats) {
         const before=vehicleHealth(a)
         this.dent(a,damage,pilot,g,a===struck?'heavy':'blast')
         confirmArmor(this,a,pilot,before)
       }
       else this.hurt(a, damage, pilot, a === struck ? g.yaw : angle(g, a), {cause:'bolt'})
-      this.blastPush(g, a, 1 - range / 4)
+      this.blastPush(g, a, 1 - range / radius)
     }
     return false
   }
@@ -1970,7 +1976,7 @@ export class World {
       if (a.action === 'enter' && a.age < .38 || a.action === 'hurt' && a.hit > .14) continue
       action(a,deckPose(v,seat)?'walk':riding(v.kind)?'ride':'drive')
     }
-    if (v.kind === 'hoverbike'||v.kind==='gunship') this.flightLock(v, v.kind==='gunship'?this.find(v.seats[1])??driver:driver, bodies, dt)
+    if (guided(v.kind)) this.flightLock(v, v.kind==='gunship'?this.find(v.seats[1])??driver:driver, bodies, dt)
   }
 
   walk(a, dx, dz) {
@@ -3171,7 +3177,7 @@ export class World {
       const safe = roadSample(v,old,sweep,i,dt,vel)
       if (v.kind==='semi'&&trailerBlocked(this,v)){
         Object.assign(v,safe)
-        v.speed*=-.08;v.lateral*=.2
+        v.speed*=-.38;v.lateral*=.2
         break
       }
       let obstacle, hit = blockedByWall(v, stats, safe, motorBounds)

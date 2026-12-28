@@ -35,7 +35,7 @@ test('UFO trades damage and reach for hovering and manual aim',()=>{
   assert.equal(hasSecondary('ufo'),false)
   assert.equal(gun.radius,0)
   assert.ok(gun.damage<stations.heli.gun.damage&&gun.structure<stations.heli.gun.structure)
-  for(const distance of [100,115]){
+  for(const distance of [100,145,165]){
     const w=new World(),p=w.add('a','solo'),v=w.act(p.id,'callCraft','ufo')
     Object.assign(v,{x:300,y:0,z:-940,yaw:Math.PI/2,extension:1})
     const u=w.loanVehicle('sedan',{x:300+distance,z:-940,y:0,yaw:0})
@@ -45,7 +45,7 @@ test('UFO trades damage and reach for hovering and manual aim',()=>{
     w.step(dt)
     const shot=w.events.find(e=>e.type==='mounted')
     assert.ok(shot.pulse)
-    assert.equal(shot.targetId===u.id,distance===100)
-    assert.ok(Math.hypot(shot.tx-shot.x,shot.ty-shot.y,shot.tz-shot.z)<=105.001)
+    assert.equal(shot.targetId===u.id,distance<155)
+    assert.ok(Math.hypot(shot.tx-shot.x,shot.ty-shot.y,shot.tz-shot.z)<=155.001)
   }
 })

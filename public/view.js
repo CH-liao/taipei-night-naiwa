@@ -23,7 +23,7 @@ import {outfit,colors,handle} from './controls.js'
 import {warmOxBody} from './ox-body.js'
 import {warmOxHead} from './ox-head.js'
 import {prepareNap} from './ox-coat.js'
-import {stations,gunOf,isGunner,aimFromSight} from './gunnery.js'
+import {stations,guided,gunOf,isGunner,aimFromSight} from './gunnery.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
@@ -184,7 +184,7 @@ export function createView(canvas,options){
     // variants. Warm real car paint, glass, rim instances, crew and hands
     // in *both* passes before entering a first-person driving scene.
     // Submit the exact instance buffers and material variants used by the first shot.
-    for(const m of [beams,brass,scar,...effectParents.keys()])yield m
+    for(const m of [beams,halos,brass,scar,...effectParents.keys()])yield m
     for(let k=20;k<=23;k++)yield projectileModel(k)
     yield* supplyModels.batches
     for(const m of [makeCar('sedan'),makeFrog('driver')]){
@@ -418,8 +418,8 @@ export function createView(canvas,options){
   const flash=new T.Color(0xffbe45),flare=new T.Color(0xfff3bf),shield=new T.Color(0x63dfff)
   const sphere=new T.SphereGeometry(1,10,8),gold=new T.MeshBasicMaterial({color:flash})
   const beam=new T.BoxGeometry(),light=new T.MeshBasicMaterial()
-  function batch(size){
-    const mesh=new T.InstancedMesh(beam,light,size)
+  function batch(size,geometry=beam,material=light){
+    const mesh=new T.InstancedMesh(geometry,material,size)
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.setColorAt(0,flash)
     mesh.instanceColor.setUsage(T.DynamicDrawUsage)
@@ -428,13 +428,21 @@ export function createView(canvas,options){
     return mesh
   }
   let beams=batch(256)
+  // One depth-tested additive batch for all pulse envelopes. Nested radii
+  // carry a blue fringe and a brighter cyan sheath around a white-hot core.
+  const glowTube=new T.CylinderGeometry(.5,.5,1,12,1,true).rotateX(PI/2)
+  const glowLight=new T.MeshBasicMaterial({transparent:true,blending:T.AdditiveBlending,
+    depthWrite:false,toneMapped:false,fog:false})
+  const hot=new T.Color(0xdfffff),aqua=new T.Color(0x00caff),azure=new T.Color(0x004bf9)
+  const tint=new T.Color()
+  const halos=batch(192,glowTube,glowLight)
   for(let i=0;i<128;i++)free.push({mesh:new T.Object3D(),v:vec()})
   const end=vec(),muzzle=vec(),bore=vec(),heard=new Map()
   const dust=new T.Color(0xd5c5ab),grit=new T.Color(0x878597)
   let recoilWeapon=0,recoilAge=1
   function streak(e,life,color){
     const s=free.pop()??{mesh:new T.Object3D(),v:vec()}
-    s.life=life;s.color=color;s.moving=false;s.fresh=true
+    s.glow=false;s.life=life;s.color=color;s.moving=false;s.fresh=true
     s.mesh.position.copy(e)
     sparks.push(s)
     return s
@@ -478,7 +486,7 @@ export function createView(canvas,options){
       if(isMelee(e.weapon)&&!e.targetId&&e.strike&&dist<8)
         spatial('miss',1-dist/8,me,me.yaw,e,soundTime)
     }
-    if(dist>65&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
+    if(dist>(e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='glass'){models.get(e.id)?.m.userData.shatter?.(e);return}
     if(e.type==='boom'&&e.weapon!==7){
       if(blasts.emit(e))waterFx.splash({...e,speed:19})
@@ -508,10 +516,22 @@ export function createView(canvas,options){
       }
       if(e.preview||e.projectile)return
       // Confirm the actual authoritative endpoint once, even on a local preview.
-      const line=streak(muzzle,.05,e.pulse?shield:flash).mesh
-      line.scale.set(.022,.022,muzzle.distanceTo(end))
+      const length=muzzle.distanceTo(end)
+      const line=streak(muzzle,e.pulse?.067:.05,e.pulse?hot:flash).mesh
+      const width=e.pulse?.105:.022
+      line.scale.set(width,width,length)
       line.lookAt(end)
       line.position.lerp(end,.5)
+      if(e.pulse){
+        for(const color of [aqua,azure]){
+          const halo=streak(muzzle,.096,color)
+          halo.glow=true
+          const size=color===aqua?.24:.52
+          halo.mesh.scale.set(size,size,length)
+          halo.mesh.position.copy(line.position)
+          halo.mesh.quaternion.copy(line.quaternion)
+        }
+      }
       if(material&&material!=='water')markSurface(e,material)
       if(material)effect({type:'crash',speed:5,x:e.tx,y:e.ty,z:e.tz},me)
       return
@@ -654,7 +674,7 @@ export function createView(canvas,options){
       const atWheel=rig.firstPerson&&!foreground.has(me.vehicle)&&me.hp&&!view.photo&&me.seat===0
       const cabin=mirror.update(localCar,atWheel)
       const grips=localCar?.kind==='bike'||vehicleStats[localCar?.kind]?.bike||
-        mount?.kind==='skycar'||mount?.kind==='catamaran'||mount?.kind==='hoverbike'||
+        mount?.kind==='skycar'||mount?.kind==='hovercar'||mount?.kind==='catamaran'||mount?.kind==='hoverbike'||
         mount?.kind==='maglev'||mount?.kind==='jetski'
       if(cabin||atWheel&&grips){
         if(cabin)rear=mirror.frustum
@@ -713,7 +733,7 @@ export function createView(canvas,options){
         const id=mount?.target
         const subject=id&&(cars.get(id)??craft.get(id)??state.npcs.get(id)??state.players.get(id))
         if(subject)mark.copy(lockPoint(subject)).project(camera)
-        const visible=!!(me.hp&&(mount?.kind==='hoverbike'||mount?.kind==='gunship')&&aim&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
+        const visible=!!(me.hp&&guided(mount?.kind)&&aim&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
         if(bracket.hidden===visible)bracket.hidden=!visible
         if(visible){
           bracket.style.left=(1+mark.x)*50+'%'
@@ -948,7 +968,7 @@ export function createView(canvas,options){
       world.remove(beams);beams.dispose()
       beams=batch(sparks.length*2)
     }
-    beams.count=0
+    beams.count=halos.count=0
     for(let i=sparks.length-1;i>=0;i--){
       const s=sparks[i]
       if(!me||!s.fresh&&(s.life-=dt)<0){
@@ -964,9 +984,19 @@ export function createView(canvas,options){
         s.mesh.scale.z=max(.005,s.life*.7)
       }
       s.mesh.updateMatrix()
+      if(s.glow){
+        if(halos.count<halos.instanceMatrix.count){
+          halos.setMatrixAt(halos.count,s.mesh.matrix)
+          const gain=(s.color===aqua?.68:.19)*s.life/.096
+          halos.setColorAt(halos.count++,tint.copy(s.color).multiplyScalar(gain))
+        }
+        continue
+      }
       beams.setMatrixAt(beams.count,s.mesh.matrix)
       beams.setColorAt(beams.count++,s.color)
     }
+    halos.visible=halos.count>0
+    if(halos.visible)halos.instanceMatrix.needsUpdate=halos.instanceColor.needsUpdate=true
     beams.visible=beams.count>0
     if(beams.visible){
       beams.instanceMatrix.needsUpdate=beams.instanceColor.needsUpdate=true

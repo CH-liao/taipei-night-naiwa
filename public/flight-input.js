@@ -1,4 +1,4 @@
-export const flies=kind=>['ufo','heli','jet','hoverbike','stealth','gunship','bizjet','tandem','vtol','skycar','jetpack'].includes(kind)
+export const flies=kind=>['hovercar','ufo','heli','jet','hoverbike','stealth','gunship','bizjet','tandem','vtol','skycar','jetpack'].includes(kind)
 export const nitrous=flies
 export function flightKeys(kind,held){
   const air=flies(kind)

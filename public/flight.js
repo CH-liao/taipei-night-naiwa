@@ -2,7 +2,7 @@ import {boostStep} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
 import { craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
-import { blockedByWall, carsTouch, velocity } from './driving.js'
+import { blockedByWall, carsTouch, velocity, rebound } from './driving.js'
 import { airBounds, bounds, ground, water } from './map.js'
 
 const { abs, sin, cos, min, max, hypot, atan2 } = Math
@@ -117,7 +117,7 @@ export function canRollJet(v){
 }
 const idle = {}
 function controls(v, input, dt) {
-  const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'||v.kind==='ufo'
+  const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'||v.kind==='ufo'||v.kind==='hovercar'
   const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
   const {speed:limit,drive,coast,brake:braking,yawRate,climb:rise}=craftTune(v)
   const target = throttle > 0 ? throttle * limit * (i.flight&&i.sprint ? 1.18 : i.sprint||i.flight ? 1 : .8) :
@@ -186,10 +186,8 @@ function contain(v,stat,limits){
   const s=abs(sin(v.yaw)),c=abs(cos(v.yaw))
   const rx=(stat.w*c+stat.d*s)/2+.001,rz=(stat.w*s+stat.d*c)/2+.001
   const x=clamp(v.x,limits.minX+rx,limits.maxX-rx),z=clamp(v.z,limits.minZ+rz,limits.maxZ-rz)
-  if (x !== v.x || z !== v.z) {
-    v.speed *= .78
-    v.lateral *= .55
-  }
+  if(x!==v.x)rebound(v,Math.sign(x-v.x),0)
+  if(z!==v.z)rebound(v,0,Math.sign(z-v.z))
   v.x = x
   v.z = z
 }
@@ -212,6 +210,10 @@ const contactPoints={
     ['skid',-1.025,0,-.757],['skid',1.025,0,-.757],['skid',-1.025,0,2.516],['skid',1.025,0,2.516],
     ['belly',0,.23,.3],['belly',0,.52,3.34],['belly',0,1.34,-3.38]
   ],
+  hovercar:[...[-1,1].flatMap(side=>[
+    ['gear',.9*side,0,1.56],['gear',.9*side,0,-1.49],
+    ['belly',.72*side,.28,2.37],['belly',.72*side,.31,-2.37]
+  ])],
   ufo:[
     ...Array.from({length:8},(_,i)=>['belly',2.28*sin(i*Math.PI/4),.68,2.28*cos(i*Math.PI/4)]),
     ...[-1,1].flatMap(x=>[-1,1].map(z=>['gear',.76*x,0,.76*z]))
@@ -269,9 +271,9 @@ export function touchdown(v,sink){
 // Avoid allocating a closure and a search callback on each 120 Hz sweep.
 // A local replay may use a copy of the pilot's craft alongside the last
 // received body list. Test against the other bodies only.
-const wallHit = {}
 function obstacleAt(v,stat,prev,bodies) {
-  if (blockedByWall(v,stat,prev,airBounds)) return wallHit
+  const wall=blockedByWall(v,stat,prev,airBounds)
+  if(wall)return wall
   for (const u of bodies) {
     if (u===v || v.id!=null && u.id===v.id || abs(v.x-u.x)>20 || abs(v.z-u.z)>20) continue
     if (carsTouch(v,u,prev)) return u
@@ -344,7 +346,12 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       const toward=cross>end?(v.x-channel.x)*vel.x:(v.z-channel.z)*vel.z
       const gap=-max(cross,end)
       v.aground=gap<.098&&toward>=0
-      if(v.aground)v.speed=v.lateral=0
+      if(v.aground){
+        const sx=cross>end?-Math.sign(v.x-channel.x):0
+        const sz=cross>end?0:-Math.sign(v.z-channel.z)
+        if(-(sx*vel.x+sz*vel.z)>2.4)rebound(v,sx,sz)
+        else v.speed=v.lateral=0
+      }
       else if(gap<1.34&&toward>0)v.speed*=Math.exp(-h*2.29*(1.34-gap))
     }
     contain(v,stat,boat?banks:magnet||road&&v.grounded&&v.deploy<1?bounds:airBounds)
@@ -355,7 +362,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       const runway=validLanding(v)
       const floor = runway ? ground(v.x, v.z, prev.y) : 1
       if((magnet||road&&v.grounded&&v.deploy<1)&&!runway){
-        Object.assign(v,prev,{speed:0,lateral:0,spin:0})
+        Object.assign(v,prev,{speed:-v.speed*.38,lateral:-v.lateral*.38,spin:0})
         onImpact(hypot(vel.x,vel.z),null)
         break
       }
@@ -378,14 +385,20 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
     const hit = obstacleAt(v,stat,prev,bodies)
     if (hit) {
       const speed = hypot(v.speed, v.lateral), climb = v.vy
-      const obstacle = hit===wallHit ? undefined : hit
+      const obstacle = hit.kind ? hit : undefined
       const horizontal = { x: v.x, z: v.z, yaw: v.yaw }, y = v.y
       Object.assign(v, prev, { y })
       if (!boat && obstacleAt(v,stat,prev,bodies)) {
         Object.assign(v, horizontal, { y: prev.y })
-        v.vy = 0
-        if (obstacleAt(v,stat,prev,bodies)) Object.assign(v, prev)
+        v.vy = !obstacle&&abs(climb)>1 ? -.32*climb : 0
+        if (obstacleAt(v,stat,prev,bodies)){
+          Object.assign(v, prev)
+          if(!obstacle)rebound(v,hit.nx,hit.nz)
+        }
         onImpact(abs(climb), obstacle)
+      } else if(!obstacle){
+        v.spin=0
+        onImpact(rebound(v,hit.nx,hit.nz),undefined)
       } else {
         v.speed = speed > 4 ? -.1 * v.speed : 0
         v.spin = v.lateral = 0

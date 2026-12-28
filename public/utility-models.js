@@ -1,7 +1,7 @@
 import {wreckShell} from './wreck.js'
 import * as T from 'three'
 import {ringHeight} from './mount-data.js'
-import {aimBarrel} from './mount-art.js'
+import {aimBarrel,chinPod} from './mount-art.js'
 import {beamFinish,roadEffects} from './utility-effects.js'
 import {dash,dashHousing} from './utility-display.js'
 import {riderTurn} from './utility-riders.js'
@@ -28,6 +28,7 @@ export function buildUtility(kind){
     return data
   }
   makers[kind]({m,s,panes,kind,moving})
+  if(kind==='hovercar')chinPod(kind,m,(name,data,position)=>nodes.push({name,data,position}))
   dashHousing(m,s,kind)
   const panels=s.cab&&cabPanels({m,s,kind,panes})
   for(const pane of panes)glass.panel(0xffffff,pane)
@@ -129,7 +130,7 @@ export function makeUtility(kind,variant,model){
     const {pitch,lean,slopePitch,slopeLean}=vehiclePose(v.kind?v:{...v,kind})
     group.rotation.x=pitch
     group.rotation.z=lean
-    const turn=steeringAngle(kind,v.steer||0,abs(v.speed||0),s.turn)
+    const turn=kind==='hovercar'?0:steeringAngle(kind,v.steer||0,abs(v.speed||0),s.turn)
     wheels?.update(v,dt,turn,pitch,lean,slopePitch,slopeLean,distance)
     tracks?.(v,dt,distance,pitch-slopePitch,lean-slopeLean)
     springs?.()
@@ -183,7 +184,8 @@ export function makeUtility(kind,variant,model){
     }
     if(nodes.magneticRail)nodes.magneticRail.visible=powered
     if(nodes.turret){
-      nodes.turret.rotation.y=v.turret||0
+      if(kind==='hovercar')aimBarrel(nodes.turret,v,kind,true)
+      else nodes.turret.rotation.y=v.turret||0
       if(kind==='tank')nodes.turret.position.y=ringHeight
     }
     if(nodes.barrel)aimBarrel(nodes.barrel,v,kind)

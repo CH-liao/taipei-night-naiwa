@@ -4,9 +4,9 @@ import {auditKind} from '../tools/armed-audit.js'
 import {fleetSpecs,craftSpecs} from '../public/rules.js'
 import {guided,stations} from '../public/gunnery.js'
 
-test('solo guest · 48 catalogue entries and fourteen armed platforms',()=>{
+test('solo guest · 48 catalogue entries and fifteen armed platforms',()=>{
   assert.equal(Object.keys(fleetSpecs).length,48)
-  assert.deepEqual(Object.keys(stations).sort(),['apc','bizjet','gunship','heli','hoverbike','jet','jetpack','military','skycar','stealth','tandem','tank','ufo','vtol'])
+  assert.deepEqual(Object.keys(stations).sort(),['apc','bizjet','gunship','heli','hoverbike','hovercar','jet','jetpack','military','skycar','stealth','tandem','tank','ufo','vtol'])
 })
 
 for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, start and turn · '+kind,t=>{

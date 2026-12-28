@@ -4,10 +4,10 @@ import { craftSpecs as craftStats, fleetSpecs, roadSpecs } from './public/rules.
 import { findCraftSite } from './public/summon-sites.js'
 import { gap } from './public/contracts.js'
 
-const replaceDelay = 15, destroyedDelay = 30
+const replaceDelay = 7.5, destroyedDelay = 15
 const occupied = v => v.seats.some(Boolean)
 const stopped = v => Math.hypot(v.speed,v.lateral,v.vy||0) < .2
-const remaining = (fleet,time) => Math.max(0,Math.ceil(fleet.ready-time-1e-8))
+const remaining = (fleet,time) => Math.max(0,Math.ceil((fleet.ready-time-1e-8)*2)/2)
 
 // The room keeps this small service record in the player's private fields.
 // Restoring a reserved session resumes the same record. An empty pilot
@@ -33,7 +33,7 @@ function wreck(world,v) {
   m.wreckAt = world.time
   m.fleet.ready = world.time + destroyedDelay
   delete m.fleet.stock[v.kind]
-  world.notice(v.owner, '召喚載具已損毀，30 秒後可重新召喚')
+  world.notice(v.owner, '召喚載具已損毀，'+destroyedDelay+' 秒後可重新召喚')
 }
 
 export function callCraft(world,p,kind,order=false) {

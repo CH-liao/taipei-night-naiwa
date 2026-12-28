@@ -116,7 +116,7 @@ test('tank cooldown lasts exactly 45 steps even when the key was tapped one step
   w.step(dt);fire()
   assert.equal(w.events.filter(e=>e.type==='burst').length,2)
 })
-for(const kind of ['hoverbike','gunship'])test(kind+' · reacquisition starts immediately after launch',()=>{
+for(const kind of ['hoverbike','gunship','hovercar'])test(kind+' · reacquisition starts immediately after launch',()=>{
   const {w,p}=range(0)
   const v=parkedCraft({kind,x:410,y:0,z:-874,yaw:Math.PI/2},26)
   w.craft.push(v)
@@ -135,4 +135,38 @@ for(const kind of ['hoverbike','gunship'])test(kind+' · reacquisition starts im
   step(1);assert.ok(v.lock>0&&v.lock<1)
   step(1);assert.equal(v.cooldown,0)
   assert.equal(w.events.filter(e=>e.type==='launch').length,1)
+})
+
+test('hover coupe can lock a pedestrian, follow a walk and miss a crossing sprint',()=>{
+  for(const pace of [0,1,6]){
+    const {w,p}=range(0)
+    const a=new World().npcs.find(u=>!u.vehicle&&u.hp)
+    const v=parkedCraft({kind:'hovercar',x:410,y:0,z:-874,yaw:Math.PI/2},25)
+    w.craft=[v];w.npcs=[a];w.actors=[p,a]
+    Object.assign(a,{x:450,y:0,z:-874,protect:0})
+    w.board(p,v,0,true)
+    const before=a.hp
+    p._.input={aim:true,yaw:v.yaw,pitch:0}
+    a.protect=1
+    w.flightLock(v,p,[v],dt)
+    assert.equal(v.target,null)
+    a.protect=0
+    for(let i=0;i<26;i++)w.flightLock(v,p,[v],dt)
+    assert.equal(v.target,a.id)
+    assert.equal(v.lock,1)
+    p._.launch=true
+    w.flightLock(v,p,[v],dt)
+    const g=w.projectiles[0]
+    assert.equal(g.target,a.id)
+    let track=0
+    for(let i=0;i<91;i++){
+      a.z+=pace*dt
+      if(!w.boltStep(g,dt))break
+      track=Math.max(track,Math.abs(g._.dir.z))
+    }
+    if(pace)assert.ok(track>.04)
+    assert.equal(w.events.find(e=>e.type==='burst').target,pace<6?a.id:null)
+    assert.equal(a.hp<before,pace<6)
+    if(pace===6)assert.equal(g.target,null)
+  }
 })

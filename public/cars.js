@@ -237,7 +237,7 @@ function scooter(){
 
 export function warmCar(kind){
   if(!cache.has(kind)){
-    const model=craftStats[kind]?buildCraft(kind):newRoad[kind]?buildUtility(kind):
+    const model=newRoad[kind]?buildUtility(kind):craftStats[kind]?buildCraft(kind):
       racers[kind]?buildPrototype(kind):kind==='bike'?scooter():bodywork(kind)
     if(model.rim)wheel(model.rim)
     cache.set(kind,model)

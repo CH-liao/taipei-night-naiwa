@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {flies,flightKeys,nitrous} from '../public/flight-input.js'
-import {craftSpecs} from '../public/rules.js'
+import {craftSpecs,marine} from '../public/rules.js'
+import {water} from '../public/map.js'
+import {blockedByWall} from '../public/driving.js'
 import {navigate,parkedCraft} from '../public/flight.js'
 import {loadFraction} from '../public/load-ring.js'
 import {gunOf} from '../public/gunnery.js'
@@ -82,4 +84,31 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('server follows hel
       assert.ok(sign*v.pitch>0 && sign*v.vy>0 && v.speed>0,JSON.stringify([v.pitch,v.vy,v.speed]))
     }
   }
+})
+
+test('hover coupe holds position after lift controls are released',()=>{
+  const v=parkedCraft({kind:'hovercar',x:330,y:0,z:-940,yaw:0},1)
+  const step=jump=>navigate(v,{flight:true,jump},dt,[],()=>assert.fail('unexpected impact'),()=>true)
+  for(let i=0;i<50;i++)step(true)
+  for(let i=0;i<40;i++)step(false)
+  const height=v.y
+  for(let i=0;i<90;i++)step(false)
+  assert.ok(height>10&&Math.abs(v.y-height)<.001)
+  assert.equal(v.vy,0)
+  assert.equal(v.x,330)
+  assert.equal(v.z,-940)
+})
+
+for(const [kind,s] of Object.entries(craftSpecs))test('wall or bank deflects the hull without overlap · '+kind,()=>{
+  const channel=water[0],boat=marine(kind)
+  const start=boat?{x:channel.x+channel.w/2-s.d/2-.18,y:channel.y,z:channel.z,yaw:Math.PI/2}:
+    {x:-74.5,z:121.5+s.d/2+.18,y:0,yaw:Math.PI}
+  const v=parkedCraft({...start,kind},1)
+  v.speed=16
+  let impact=0
+  navigate(v,{},dt,[],speed=>impact=speed,()=>true)
+  assert.ok(v.speed < -4 && v.speed > -9)
+  assert.ok(!blockedByWall(v,s))
+  if(boat)assert.ok(v.x+s.d/2<=channel.x+channel.w/2)
+  else assert.ok(impact>14)
 })
