@@ -18,7 +18,7 @@ const voices={
   firetruck:['diesel',32,114,1.48,810,.7],ambulance:['turbo',37,166,2.51,1100,.41],
   heli:['rotor',43,55,3.08,1220,.42],tandem:['rotor',34,48,1.055,1050,.78],
   gunship:['rotor',52,64,3.53,1350,.5],jet:['turbine',114,281,2.19,3700,.28],
-  stealth:['turbine',97,247,3.55,2200,.19],bizjet:['turbine',85,229,2.02,1890,.22],
+  b2:['turbine',78,211,3.89,2450,.23],stealth:['turbine',97,247,3.55,2200,.19],bizjet:['turbine',85,229,2.02,1890,.22],
   vtol:['turbine',109,326,1.52,2850,.39],skycar:['turbine',60,356,2.45,2420,.26],
   mech:['track',45,110,1.21,1220,.57],railtank:['track',26,83,1.69,990,.77],spider:['motor',81,218,1.89,2560,.53],
   skyfort:['turbine',43,127,1.15,2300,.71],ufo2:['motor',63,302,2.06,3300,.33],

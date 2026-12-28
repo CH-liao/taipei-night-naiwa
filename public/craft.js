@@ -567,7 +567,7 @@ export function buildCraft(kind){
     if(kind!=='boat'&&kind!=='sub'){
       // Keep the console under the narrowing windscreen, even with
       // asymmetric pilot positions in the side-by-side seats.
-      const span={stealth:.639,vtol:.594,skycar:1.311,catamaran:1.137,
+      const span={b2:.827,stealth:.639,vtol:.594,skycar:1.311,catamaran:1.137,
         heli:1.674,jet:.83,gunship:.821,bizjet:1.591,tandem:1.866}
       frame.add(carbon,0,dashY+.554,z+.866,span[kind]??1.673,.214,.346,.091)
     }
@@ -941,9 +941,11 @@ export function makeBolt(){
   const root=new T.Group(),body=new T.Mesh(bolt.body,finish(white)),plume=new T.Mesh(bolt.plume,fire)
   body.name='bolt'
   plume.name='plume'
+  body.scale.set(1.95,1.95,1)
+  plume.scale.set(3,3,2.6)
   plume.position.z=-.481
   root.add(body,plume)
-  root.userData.update=(_v,t)=>{plume.scale.z=1+.171*sin(t*48)}
+  root.userData.update=(_v,t)=>{plume.scale.z=2.6+.31*sin(t*48)}
   root.userData.dispose=()=>{}
   return root
 }

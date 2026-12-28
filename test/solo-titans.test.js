@@ -62,7 +62,9 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' high-speed f
   for(let i=0;i<8;i++){w.time+=dt;w.input(p.id,{nitro:true,flight:true,z:1,yaw:0});w.craftStep(v,[v],dt)}
   assert.ok(v.destroyed&&!v.hp&&!p.vehicle)
   assert.ok(p.parachute&&Math.hypot(p.x-v.x,p.z-v.z)<10)
-  assert.deepEqual(w.events.filter(e=>e.type==='boom'&&e.wreck===v.id).map(e=>e.radius),[10])
+  const blasts=w.events.filter(e=>e.type==='boom'&&e.wreck===v.id)
+  assert.deepEqual(blasts.map(e=>e.radius),[10])
+  assert.deepEqual(blasts[0].crew,[p.id])
 })
 test('the same facade deflects a glancing 55 m/s pass and a slow head-on tap',()=>{
   for(const [yaw,speed] of [[0,9],[0,17],[1.34,55],[1.46,55]]){

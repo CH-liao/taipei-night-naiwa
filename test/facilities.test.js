@@ -85,7 +85,14 @@ test('the southern boulevard connects on foot to each pad, with a clear runway a
     }else walkTo(p,v.x-(craftStats[v.kind].w/2+.66),v.z)
     assert.ok(Math.hypot(p.x-v.x,p.z-v.z)<4.2)
     const input={jump:true,z:v.kind==='jet'?1:0}
-    for(let step=0;step<75;step++)navigate(v,input,1/30,vehicles,()=>assert.fail(v.kind+' launch blocked'),()=>true)
+    const advance=()=>navigate(v,input,1/30,vehicles,()=>assert.fail(v.kind+' launch blocked'),()=>true)
+    if(v.kind==='jet'){
+      // Test the new roll separately and retain the original airborne climb window.
+      const start=v.x
+      for(let step=0;step<54;step++)advance()
+      assert.ok(!v.grounded&&v.x-start>27&&v.speed>=32)
+    }
+    for(let step=0;step<(v.kind==='jet'?52:75);step++)advance()
     assert.ok(!v.grounded&&v.y>17&&v.y<airBounds.maxY)
   }
 })

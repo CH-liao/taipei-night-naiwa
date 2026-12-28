@@ -82,7 +82,7 @@ const stalls=[
   ['side',-775,-331,-2.17,-.08],['side-east',-762,-337,.97,-.07],
   ['revisit',-520.14,-440,-Math.PI/2,-.16],['queue',-513,-432,-.92,-.05]
 ]
-const models=['tank','apc','military','gunship','jet','stealth','vtol','hoverbike','mech','railtank','spider','skyfort','ufo2','jet','sport','apex','vtol','heli']
+const models=['tank','apc','military','gunship','jet','stealth','vtol','hoverbike','mech','railtank','spider','skyfort','ufo2','jet','sport','apex','vtol','heli','mech','spider','b2','vtol']
 const views=['front','profile','rear','top','cockpit','detail','distance']
 const cases={
   ...Object.fromEntries(models.map((model,i)=>['arm'+i,{model,seconds:9,peers:1,phases:views}])),
@@ -309,6 +309,29 @@ function client(cases,isBaseline){
             key('Space',elapsed>3400)
             view.yaw=v.yaw
           }
+          return
+        }
+        if(kind==='arm18'){
+          view.yaw=phase<2?0:phase<4?1.55:Math.PI
+          view.pitch=phase===1?.25:-.12
+          view.aim=phase===3
+          return
+        }
+        if(kind==='arm19'){
+          view.yaw=0;view.pitch=-.35
+          if(u>500&&u<610)keys.add('fire')
+          else keys.delete('fire')
+          if([...state.npcs.values()].some(a=>a.webbed))events.wraps=(events.wraps||0)+1
+          return
+        }
+        if(kind==='arm20'||kind==='arm21'){
+          key('KeyC',elapsed<4800);key('KeyW',elapsed>1050)
+          key('KeyX',elapsed<500)
+          if(!events.rotation&&!v.grounded)events.rotation=[Math.round(elapsed),v.x,v.speed,v.y]
+          view.pitch=phase>=3?-.44:-.095;view.yaw=v.yaw
+          if(kind==='arm20'&&elapsed>3600&&!trace.drop){tap('KeyR');trace.drop=true}
+          if(phase>=2&&u>400&&u<905)keys.add('fire')
+          else keys.delete('fire')
           return
         }
         if(kind==='arm16'){
@@ -562,6 +585,19 @@ function client(cases,isBaseline){
     document.body.append(output)
     try{
       if(cases[kind].survey||pictures.length)events.images=(await Promise.all(pictures)).filter(Boolean).length
+      if(kind==='arm13'&&typeof OfflineAudioContext==='function'){
+        // Only render the game's own signal. Never capture device or tab audio.
+        events.audio=[]
+        for(const mute of [false,true]){
+          const audio=new OfflineAudioContext(2,96000,48000)
+          startAudio({mute,volume:100,combat:100,outdoor:0,motors:0,voices:0},audio)
+          sound('wreckBlast',.95,0)
+          const clip=await audio.startRendering()
+          let energy=0,peak=0
+          for(const x of clip.getChannelData(0)){energy+=x*x;peak=Math.max(peak,Math.abs(x))}
+          events.audio.push({mute,peak,rms:Math.sqrt(energy/clip.length)})
+        }
+      }
       const response=await fetch('/bench',{method:'POST',body:JSON.stringify(summary)})
       output.textContent=await response.text()
       // Optional local sequence. Each pass loads a fresh page and room.
@@ -596,6 +632,7 @@ function client(cases,isBaseline){
         if(sentAt.size>100)sentAt.delete(sentAt.keys().next().value)
       }
     },
+    occupantSound(){events.occupantSound=(events.occupantSound||0)+1},
     decoded(t){decoded+=performance.now()-t},
     packet(t){packet+=performance.now()-t},
     receive(msg){
@@ -606,6 +643,8 @@ function client(cases,isBaseline){
         if(e.type==='shot'&&e.id===room.id&&e.first!==false)events.shots++
         if(e.type==='craftDelivery')events.deliveries++
         if(e.type==='boom')events.blasts=(events.blasts||0)+1
+        if(e.type==='web')(events.webAt??=[]).push([e.x,e.y,e.z])
+        if(e.type==='web'||e.voice==='bombDrop')events[e.voice||e.type]=(events[e.voice||e.type]||0)+1
         if(e.wreck)events.wrecks=(events.wrecks||0)+1
         if(e.type==='nitro')events.boosts=(events.boosts||0)+1
         if(e.type==='launch'||e.type==='locked'||e.type==='burst'||e.burst)events[e.burst?'explosiveMG':e.type]=(events[e.burst?'explosiveMG':e.type]||0)+1
@@ -685,7 +724,7 @@ function client(cases,isBaseline){
       const body=state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle)??me
       if(dt>0)rows.push([phase,ms(t),ms(dt),ms(stop-frameAt),view.benchCalls,view.benchTriangles,view.benchGeoms,view.benchTextures,
         state.players.size,me.x,me.y,me.z,Math.abs(body.speed||0),room.tick,room.syncHz||15,me.hp,performance.memory?.usedJSHeapSize||0,ms(view.yaw),+!!me.vehicle,ms(view.benchCity),view.benchPending??-1,ms(view.benchSectors??0),state.supplyTimers?.size??-1])
-      if(cases[kind].model&&t-start-phase*duration/phases.length>(kind==='arm13'&&phase===0?1170:880)&&!photographed.has(phase)){
+      if(cases[kind].model&&url.searchParams.get('nosnap')!=='1'&&t-start-phase*duration/phases.length>(kind==='arm13'&&phase===0?1170:880)&&!photographed.has(phase)){
         photographed.add(phase)
         pictures.push(fetch('/scene/'+id+'/'+phase,{method:'POST',body:canvas.toDataURL('image/jpeg',.94)}).then(r=>r.ok))
       }
@@ -743,6 +782,7 @@ function instrument(dir,baseline,manual=false){
         if(code.includes('    view.pin=room.nav?.pin'))hook('    view.pin=room.nav?.pin','    view.pin=room.nav?.pin;benchmark.packet(qaMsg)')
         hook('let last=performance.now()','const benchmark=('+client.toString()+')('+JSON.stringify(cases)+','+baseline+')\nlet last=performance.now()')
         if(code.includes('function send(packet){'))hook('function send(packet){','function send(packet){benchmark.sent(packet)')
+        if(code.includes("sound('wreckBlast',.95)"))hook("sound('wreckBlast',.95)","(benchmark.occupantSound(),sound('wreckBlast',.95))")
         hook('function frame(ms){','function frame(ms){benchmark.before(ms)')
         hook('if(me)predict(dt,ms)','if(me){benchmark.predicting();predict(dt,ms);benchmark.predicted()}')
         if(code.includes('guardFrames(canvas,frame,{'))hook('guardFrames(canvas,frame,{','guardFrames(canvas,frame,{request:cb=>{benchmark.queued();requestAnimationFrame(cb)},')
@@ -837,6 +877,13 @@ function stage(kind,world,p,map){
       v.yaw=Math.PI/2
       world.vehicles.push(world.loanVehicle('sedan',{x:565,y:0,z:-833,yaw:0}))
     }
+    if(kind==='arm18')Object.assign(v,{x:31.5,y:0,z:40,yaw:0})
+    if(kind==='arm19'){
+      const n=world.npcs.find(n=>n.role==='ped'&&n.hp&&!n.vehicle)
+      Object.assign(n,{x:485,y:0,z:-809,yaw:Math.PI})
+      n._.stun=14
+    }
+    if(kind==='arm20'||kind==='arm21')Object.assign(v,{x:370,z:-940,y:0,grounded:true,yaw:Math.PI/2})
     if(kind==='arm14')Object.assign(v,{x:54.85,z:.16,y:0,yaw:0})
     if(kind==='arm15')Object.assign(v,{x:376,z:-939,y:0,yaw:Math.PI/2})
     if(kind==='arm16'||kind==='arm17')Object.assign(v,{x:485,z:-833,y:kind==='arm17'?24:92,grounded:false,rpm:1})
@@ -988,7 +1035,7 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(arm(?:[0-9]|1[0-7])|air|salvo|armor|jump|pace|city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row|lift|hop|pedal)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(arm(?:[0-9]|1[0-9]|2[01])|air|salvo|armor|jump|pace|city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row|lift|hop|pedal)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
       if(cases[kind].survey){r.world.time=kind==='rain'?46:kind==='ox'?7.5:kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}

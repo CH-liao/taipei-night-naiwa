@@ -84,7 +84,7 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
   if (!a.airborne) a.crouch = !!input.crouch
   a.aim = !!input.aim && !a.reload && !stun
   a.exhausted = needsRest(a)
-  if (jump && !a.airborne && !dodge && !stun) {
+  if (jump && !a.webbed && !a.airborne && !dodge && !stun) {
     a.airborne = true
     a.vy = 6.5
   }
@@ -95,7 +95,7 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
   let ran=false
   for(let i=0;i<(tail?.segments.length??1);i++){
     const seg=tail?.segments[i],travel=seg?.input??input,seconds=seg?.seconds??dt
-    if(stun||(!dodge&&!travel.x&&!travel.z))continue
+    if(stun||a.webbed||(!dodge&&!travel.x&&!travel.z))continue
     const sprint=travel.sprint&&!a.crouch&&!a.aim&&!a.exhausted&&!dodge
     const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(travel)
     const scale=a.weapon===19?(input.fire?.4:.7):1

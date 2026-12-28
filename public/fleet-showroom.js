@@ -9,7 +9,7 @@ const aisles={
   '賽車':'gt1 f1 dragster',
   '市區與越野':'sedan taxi patrol suv buggy military',
   '機車':'bike superbike naked dirtbike cruiser motogp',
-  '機庫':'heli jet stealth gunship bizjet tandem vtol',
+  '機庫':'heli jet stealth b2 gunship bizjet tandem vtol',
   '特殊載具':'mech railtank spider skyfort ufo2 ufo hoverbike skycar jetpack maglev hovercar amphibian',
   '碼頭':'boat jetski yacht catamaran sub',
   '重型車':'tank armored apc semi bus firetruck ambulance excavator'

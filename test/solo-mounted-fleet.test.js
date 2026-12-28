@@ -4,9 +4,9 @@ import {auditKind} from '../tools/armed-audit.js'
 import {fleetSpecs,craftSpecs} from '../public/rules.js'
 import {guided,stations} from '../public/gunnery.js'
 
-test('solo guest · 48 catalogue entries and fifteen armed platforms',()=>{
-  assert.equal(Object.keys(fleetSpecs).length,53)
-  assert.deepEqual(Object.keys(stations).sort(),['apc','bizjet','gunship','heli','hoverbike','hovercar','jet','jetpack','mech','military','railtank','skycar','skyfort','spider','stealth','tandem','tank','ufo','ufo2','vtol'])
+test('solo guest · 54 catalogue entries and 21 armed platforms',()=>{
+  assert.equal(Object.keys(fleetSpecs).length,54)
+  assert.deepEqual(Object.keys(stations).sort(),['apc','b2','bizjet','gunship','heli','hoverbike','hovercar','jet','jetpack','mech','military','railtank','skycar','skyfort','spider','stealth','tandem','tank','ufo','ufo2','vtol'])
 })
 
 for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, start and turn · '+kind,t=>{
@@ -25,17 +25,17 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   for(const [i,e] of route.shots.entries()){
     assert.equal(e.voice,gun.voice)
     assert.ok(e.error<1e-6)
-    assert.equal(e.rounds,gun.capacitor?0:gun.interval?7:guided(kind)?8:gun.clip)
+    assert.equal(e.rounds,gun.capacitor?0:gun.interval?7:guided(kind)||kind==='b2'?8:gun.clip)
     assert.equal(e.cooldown,gun.interval)
   }
   for(const k of ['retained','exited','reboarded','recall','driven'])assert.equal(service[k],true,k+' '+JSON.stringify(service))
   for(const loss of Object.values(service.losses))assert.ok(loss>0&&loss<=40)
   assert.equal(range.shots,1)
-  assert.equal(range.confirmations,1)
+  assert.equal(range.confirmations,gun.web?0:1)
   assert.equal(range.loss,Math.min(gun.delay?gun.blast:gun.damage,fleetSpecs.sedan.hp))
-  assert.equal(range.burst,!!gun.radius)
+  assert.equal(range.burst,!!gun.radius&&!gun.web)
   assert.ok(range.metres>20&&range.offAxis!==null&&range.offAxis<1e-6)
-  if(guided(kind)&&kind!=='jet'&&kind!=='stealth')assert.ok(verticalStart.height>5&&verticalStart.speed>2&&verticalStart.crashes===0)
+  if(guided(kind)&&kind!=='jet'&&!craftSpecs[kind].runway)assert.ok(verticalStart.height>5&&verticalStart.speed>2&&verticalStart.crashes===0)
   if(!craftSpecs[kind]){
     assert.ok(blocked.extension>=0&&blocked.extension<1)
     assert.equal(blocked.remaining,gun.clip)

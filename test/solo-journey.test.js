@@ -25,6 +25,10 @@ for(const [k,x,z,y] of journeys)test('walk from '+(x==null?'spawn':x+'/'+z)+' to
   if(k==='skyfort'){
     assert.ok(at.distance<65)
     if(at.distance>=18)assert.equal(at.reason,'近處空間不足')
+  }else if(k==='b2'){
+    // The flying wing needs the next clear runway, within one lane spacing.
+    assert.equal(at.reason,'需跑道起飛')
+    assert.ok(at.distance<25)
   }else if(!far)assert.ok(at.distance<19,'unexpected far delivery '+at.distance)
   else assert.ok(at.reason)
   assert.ok(path.length>1,'missing guidance')

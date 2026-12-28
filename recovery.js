@@ -217,7 +217,7 @@ export function emergencyExit(world,p,v){
   const side=p.seat?1:-1
   for(const sign of [side,-side]){
     for(const back of [0,-1,1,-2,2]){
-      const off=sign*(stat.w/2+1.22)
+      const off=sign*(stat.w/2+(v.kind==='b2'?1.08:1.22))
       const x=v.x+cos(v.yaw)*off+sin(v.yaw)*back,z=v.z-sin(v.yaw)*off+cos(v.yaw)*back
       const wet=river(x,z)&&!(onBridge(x,z)&&v.y>=5.8),height=wet?channel.y:supportHeight({x,z,y:v.y},v.y)
       if(boat&&!wet)continue

@@ -218,6 +218,17 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'whiz':note(2650,346,.106,'sine',.094);note(8300,0,.13,'noise',.24);break
     case 'miss':note(1230,0,.119,'noise',.19);note(370,118,.103,'triangle',.074);break
     case 'reload':note(4100,0,.12,'noise',.33);note(1700,0,.11,'noise',.45,.24/reloadSpeed);break
+    case 'wreckBlast':
+      vol*=.64 // Headroom for the overlapping crack, rumble and debris.
+      note(6200,0,.095,'noise',.73)
+      note(173,32,.54,'sine',.94)
+      note(1540,0,.83,'noise',.76,.028)
+      note(450,0,1.35,'noise',.54,.14)
+      for(let k=0;k<4;k++)note(3800-k*395,0,.077,'noise',.17,.13+k*.122)
+      break
+    case 'bombDrop':note(341,95,.21,'triangle',.39);note(1620,0,.23,'noise',.41);break
+    case 'webShot':note(740,147,.23,'triangle',.34);note(2900,0,.23,'noise',.25);break
+    case 'webCatch':note(240,78,.21,'sine',.48);note(2350,0,.12,'noise',.27);break
     case 'afterburn':
       note(510,0,1.64,'noise',.32,.15)
       for(let j=0;j<5;j++)note(2150+j*420,0,.068,'noise',.12,.19+j*.134)

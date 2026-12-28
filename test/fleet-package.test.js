@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {deflateRawSync} from 'node:zlib'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
 import {command} from '../missions.js'
@@ -11,13 +12,13 @@ import {traction,shift} from '../public/powertrain.js'
 import {quote,validKit,kitMask} from '../public/sport-package.js'
 
 const maxKit=131071-1-512
-test('large 48-title receipt saves and restores every kit, tune, job and wallet without dropping the backup',async t=>{
+test('large 54-title receipt saves and restores every kit, tune, job and wallet without dropping the backup',async t=>{
   const db=await accounts({file:':memory:'})
   t.after(db.close)
   const lease=await db.open('all')
   const w=new World(),p=w.add('a','甲')
   p.garage=Object.keys(fleetPrices).reverse()
-  assert.equal(p.garage.length,53)
+  assert.equal(p.garage.length,54)
   p.mods={};p.styles={};p.kits={}
   p.job={kind:19,index:3,until:Date.now()+65000,bonus:true}
   p.completed=123456;p.money=999888777
@@ -38,8 +39,11 @@ test('large 48-title receipt saves and restores every kit, tune, job and wallet 
   t.diagnostic('full garage signed backup length '+second.initialReceipt.length)
   second.restore(q)
   for(const k of ['money','job','garage','favorites','mods','styles','kits','completed','inventory'])assert.deepEqual(q[k],p[k],k)
-  assert.ok(second.initialReceipt.startsWith('z1_'))
-  const larger={...decodePayload(second.initialReceipt.split('.')[0]),
+  const restored=decodePayload(second.initialReceipt.split('.')[0])
+  // Check the actual 54-title payload against the existing 1,700 byte envelope.
+  const legacy='z1_'+deflateRawSync(JSON.stringify(restored)).toString('base64url')
+  assert.ok(second.initialReceipt.startsWith(legacy.length+44<=1700?'z1_':'z2_'))
+  const larger={...restored,
     inventory:Array.from({length:64},(_,i)=>({ammo:5+i%29,reserve:i*13%251})),
     slots:[0,9,4,11,17,2,3,12],sling:3,holster:4,arsenalVersion:1}
   const packed=encodePayload(larger)

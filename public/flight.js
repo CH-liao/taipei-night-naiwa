@@ -1,6 +1,6 @@
 import {boostStep} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
-import { specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
+import { rotationSpeed, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import {fighter} from './gunnery.js'
 import { blockedByWall, carsTouch, velocity, rebound } from './driving.js'
@@ -158,13 +158,13 @@ function controls(v, input, dt, ceiling) {
   if(jet){
     const attack=atan2(max(0,v.vy),max(1,v.speed))
     // Holding the nose high near stall cannot produce the same lift as
-    // cruising at speed. Preserve the 14 m/s rotation gate on the runway.
+    // cruising at speed. Apply the separate rotation gate only on the runway.
     const support=clamp((v.speed*v.speed-100)/(17.5*17.5-100),0,1)
     v.stall=!v.grounded&&(support*(rise+6)<=6||v.speed<16&&attack>.68)
     if(climb>=0)climb=(climb+6)*support-6
     if(roll||abs(v.bank)>.67)climb-=2.6*(1-cos(v.bank))
   }
-  if (!input || jet && (v.grounded?v.speed<14:v.stall)) climb = -6
+  if (!input || jet && (v.grounded?v.speed<rotationSpeed(v):v.stall)) climb = -6
   if (boat) climb = 0
   const lift = light ? 32 : v.kind==='heli'&&climb>0 ?
     mass*(21+1.2*clamp(1-(v.y-ground(v.x,v.z,v.y))/3,0,1)) : 21
@@ -343,7 +343,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
   boostStep(v,input,dt)
   const cruiseLimit=specialAirLimit(v)
   const guided=guideInput(v,input)
-  const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake
+  const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake&&!(v.grounded&&fixedWing(v.kind))
   const cruise=craftTune(v).speed
   const airLimit=cruiseLimit===Infinity?Infinity:cruiseLimit*(thrust?2:1+(v.boostFade||0)/.38)
   for (let step = 0; step < count && v.hp; step++) {

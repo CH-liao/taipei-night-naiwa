@@ -1,6 +1,6 @@
 import { parts, enamel, chrome, carbon, rubber, dark, red, ice, amber, cyan } from './coach.js'
 import {hardpoints} from './mount-data.js'
-import { newCraft, cabins, portLayout } from './fleet-craft-data.js'
+import { newCraft, bomberTail, cabins, portLayout } from './fleet-craft-data.js'
 
 // Lofted frames and machinery share coach's packed vertex and finish tables.
 // +Z is the nose. Only actuated parts get a separate draw, and the compiled
@@ -621,6 +621,7 @@ function vtol(b,part){
     b.rail(red,[s*.062,.952,-3.134],[s*.354,.886,-3.134],.036)
     axial(b,carbon,s*.151,.741,[[-3.159,.136],[-3.149,.073],[-3.162,0]],10)
   }
+  landing('vtol',b,part)
   b.face(dark,[[-.271,.492,3.132],[.271,.492,3.132],[.271,.708,3.132],[-.271,.708,3.132]])
 }
 function skycar(b,part){
@@ -1166,7 +1167,47 @@ function sub(b,part){
   }
   part('bubbles',gas,[0,1.882,-1.348])
 }
-const designs={stealth,gunship,bizjet,tandem,vtol,skycar,jetpack,maglev,jetski,yacht,catamaran,sub}
+// Low flying wing with cranked trailing edges, paired buried engines,
+ // elevons, a faceted nose and twin doors under the pressure cabin.
+function b2(b,part){
+  fairing(b,enamel,[[-3.66,.1,.67,.77],[-2.48,1.12,.33,1.15],[-.46,1.34,.3,1.08],
+    [.38,1.22,.28,1.05,.68],[1.62,1.06,.27,1.04,.8],[2.58,.944,.37,1.047,.661],
+    [3.41,.702,.56,1.07],[4.56,.01,.724,.74]])
+  for(const s of sides){
+    const foils=[.5,1.15,1.8,2.46,3.4,4.6,5.3,6.57,7.4,8.46,8.78].map(x=>
+      [x,.786-.01*x,bomberTail(x),4.55-x*.94,.345-.034*x])
+    wing(b,enamel,s,foils)
+    for(let i=1;i<foils.length;i++){
+      const [x,y,z,n,h]=foils[i-1],[u,v,l,m,k]=foils[i]
+      b.rail(steel,[s*x,y+.021,n],[s*u,v+.021,m],.027)
+      b.rail(dark,[s*x,y+.012,z],[s*u,v+.012,l],.044)
+      const a=[s*x,y+h+.01,z+.72*(n-z)],c=[s*u,v+k+.01,l+.72*(m-l)]
+      b.rail(0x272d3b,a,c,.015)
+      b.rail(0x434a5a,a,[x*s,y+h*.8+.008,z+.36*(n-z)],.018)
+      if(i>3)b.face(i%2?0x474e5c:0x323944,[a,c,[s*u,v+.021,m]])
+    }
+    for(const x of [1.19,1.79]){
+      b.skin(carbon,[[-2.42,.93,.27,.09],[-1.42,1.036,.328,.276],[.59,1.078,.334,.266],[.97,1.078,.313,.152]].map(
+        ([z,y,w,h])=>sweep(10,t=>[s*(x+w*cos(t*PI)),y+h*sin(t*PI),z])))
+      b.add(dark,s*x,1.153,.965,.55,.127,.062)
+      b.add(steel,s*x,1.23,.987,.533,.03,.042)
+      b.add(rubber,s*x,.827,-2.539,.583,.178,.206)
+      b.add(amber,s*x,.817,-2.65,.472,.039,.028)
+      const plume=parts()
+      plume.skin(ice,[[0,.225],[-.24,.193],[-.91,0]].map(([z,w])=>loop(10,(a,c)=>[a*w,c*w*.29,z])))
+      part('jetPlume',plume,[s*x,.817,-2.65])
+    }
+    const flap=parts()
+    wing(flap,carbon,s,[[0,0,-.33,0,.048],[1.62,-.016,.861,1.19,.044]])
+    part('elevon',flap,[s*3.45,.771,-3.43])
+    b.add(s>0?cyan:red,s*8.67,.72,-3.73,.14,.057,.17)
+    b.add(carbon,s*.362,.287,-.43,.698,.054,2.34)
+    b.add(steel,s*.7,.273,-.43,.019,.036,2.31)
+    for(let j=0;j<5;j++)b.add(amber,s*.558,.255,-1.32+j*.065,.12,.012,.024)
+  }
+  landing('b2',b,part)
+}
+const designs={b2,stealth,gunship,bizjet,tandem,vtol,skycar,jetpack,maglev,jetski,yacht,catamaran,sub}
 export function fleetCraft(kind,b,part,panes){
   designs[kind](b,part,panes)
   surround(b,panes,kind)

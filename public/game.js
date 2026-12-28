@@ -448,7 +448,7 @@ function connect(ready){
     if(me.threat!==view.threat&&me.threat)sound('threat')
     view.threat=me.threat
     for(const e of msg.events)if(combat.accept(e)&&gun.accept(e)){
-      if(interrupted&&['shot','mounted','boom','crash','burst','splash','swing','bounce'].includes(e.type))continue
+      if(interrupted&&['shot','mounted','web','boom','crash','burst','splash','swing','bounce'].includes(e.type))continue
       try{eventEffect(e)}catch{trace.incidentAt('event-effect')}
     }
     gun.reconcile(me)
@@ -505,6 +505,15 @@ function eventEffect(e){
     return sound('ui')
   }
   const play=(type,level,src=e)=>spatial(type,level,me,view.yaw,src,undefined,e.type==='horn'?e.kind:e.voice)
+  if(e.type==='boom'&&e.wreck){
+    // An emergency exit can move the listener before this frame arrives.
+    // Keep the occupant cue independent of occlusion and visual effects.
+    if(e.crew?.includes(me.id)||me.vehicle===e.wreck)sound('wreckBlast',.95)
+    else play('wreckBlast',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/115))
+    scene.effect(e,me)
+    return
+  }
+  if(e.type==='web'){scene.effect(e,me);return play('webCatch',max(0,1-hypot(me.x-e.x,me.z-e.z)/48))}
   if(e.type==='plate'&&e.id===me.id){
     const label=e.heat==null?(e.broken?'破甲':'命中車體'):
       e.broken?'車體熔毀':e.heat===100?'熔穿裝甲':'命中 · 熔甲 '+e.heat+'%'
@@ -727,7 +736,7 @@ function input(press=false,safe=false){
       if(isGunner(v,me)&&v.ignition!==false&&!missileMode(v.kind,coax,packet.aim)&&
         view.mountSight.ready&&view.mountSight.id===v.id){
         const gun=gunOf({...v,coax})
-        if(!gun.interval||!v.gunWait){
+        if(!gun.bomb&&(!gun.interval||!v.gunWait)){
           localShot=packet.seq
           mountedFlash(v,view.mountSight.pose,gun.voice)
         }

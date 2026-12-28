@@ -1,3 +1,4 @@
+import {ground} from './public/map.js'
 import {traceWall,traceCar,lockPoint,traceScene,traceGlass,vehicleHealth} from './public/rules.js'
 import {magazine,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse} from './public/gunnery.js'
 
@@ -11,7 +12,7 @@ export const armor={
   tank:layer(.025,.20,.51,.14,.075,.12),apc:layer(.105,.41,.69,.34,.23,.28),
   armored:layer(.19,.58,.81,.53,.51,.46),military:layer(.38,.72,.87,.69,.73,.69),
   gunship:layer(.32,.63,.86,.81,.8,.56),stealth:layer(.97,1,1,.9,.85,.73),
-  jet:layer(.94,1,1,.87,.87,.7),vtol:layer(.95,1,1,.86,.87,.68),
+  b2:layer(.93,1,1,.92,.91,.68),jet:layer(.94,1,1,.87,.87,.7),vtol:layer(.95,1,1,.86,.87,.68),
   hoverbike:layer(.87,.95,1,.99,1,1),tandem:layer(.55,.76,.94,.8,.74,.71),
   sub:layer(.3,.55,.76,.6,.65,.48),yacht:layer(.81,.8,.94,.73,.58,.83),
   boat:layer(.95,.94,.99,.89,.93,1),catamaran:layer(.91,.9,.99,.95,.91,1)
@@ -120,7 +121,7 @@ export function burstImpact(world,gun,p,v,target,point,dir,bodies){
 export function stationStep(world,v,bodies,dt){
   if(!stations[v.kind])return
   v.recoil=Math.max(0,(v.recoil||0)-dt*(v.kind==='tank'?4.6:12))
-  if(guided(v.kind)||stations[v.kind].gun.interval)refreshMagazine(world,v)
+  if(v.kind==='b2'||guided(v.kind)||stations[v.kind].gun.interval)refreshMagazine(world,v)
   else{
     v.rounds=stations[v.kind].gun.clip
     v.gunWait=v.gunSpan=0
@@ -141,7 +142,22 @@ export function stationStep(world,v,bodies,dt){
   const pose=traverse(v,i,v._.servo??={},dt,near,world.poles)
   if(missileMode(v.kind,v.coax,i.aim))return
   const fire=press||i.fire
-  if(!fire||v.extension<1||v.ignition===false)return
+  if(!fire||v.ignition===false)return
+  if(gun.bomb){
+    // Release from the belly with the aircraft's velocity, never from
+    // the mouse-controlled gun. Ground safety precedes ammunition use.
+    if(v.grounded||v.y-ground(v.x,v.z,v.y)<3||!spendHeavy(world,v))return
+    const sn=Math.sin(v.yaw),cs=Math.cos(v.yaw),side=v.lateral||0
+    const g={id:'g'+world.nextId++,kind:'rocket',weapon:20,bomb:true,by:p.id,source:v.id,
+      x:v.x,z:v.z,y:v.y-.18,vx:sn*v.speed+cs*side,vz:cs*v.speed-sn*side,vy:v.vy-2,
+      yaw:v.yaw,pitch:-.15,fuse:14,_:{owner:p,dir:{},gun}}
+    p.protect=0
+    world.projectiles.push(g)
+    world.events.push({type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,
+      trigger:press?.trigger??i.trigger,voice:gun.voice,projectile:g.id,x:g.x,y:g.y,z:g.z,tx:g.x,ty:g.y-1,tz:g.z})
+    return
+  }
+  if(v.extension<1)return
   if(gun.capacitor){
     if(v.gunWait)return
     v._.heavyReady=world.time+gun.interval
@@ -155,7 +171,7 @@ export function stationStep(world,v,bodies,dt){
   world.events.push(e)
   if(gun.radius){
     const g={vx:dir.x*gun.speed,vy:dir.y*gun.speed,vz:dir.z*gun.speed,id:'g'+world.nextId++,kind:'rocket',weapon:20,by:p.id,source:v.id,...muzzle,
-      yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
+      ...(gun.web&&{web:true}),yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
       fuse:(gun.range??245)/gun.speed,_:{owner:p,dir,gun}}
     world.projectiles.push(g)
     e.projectile=g.id

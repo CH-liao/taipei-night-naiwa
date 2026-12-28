@@ -69,7 +69,7 @@ const setting=(value,defaultValue,lo,hi)=>Number.isFinite(value)?max(lo,min(hi,v
 
 const mounts={
   yacht:[24,0,3.6,72],semi:[22,0,3.1,72],bus:[19,0,2.9,72],tandem:[19,0,3.4,72],
-  bizjet:[19,0,3.3,72],gunship:[14,0,2.4,72],stealth:[14,0,2.2,72],
+  b2:[25,0,3.6,72],bizjet:[19,0,3.3,72],gunship:[14,0,2.4,72],stealth:[14,0,2.2,72],
   military:[9.5,0,1.62,72],excavator:[12.3,0,2.02,72],tank:[12,0,1.72,72],
   apc:[13,0,2.1,72],firetruck:[14,0,2.2,72],ambulance:[10.7,0,1.65,72],
   armored:[11,0,1.83,72],jetpack:driving,maglev:driving,jetski:driving
@@ -77,7 +77,7 @@ const mounts={
 // Minimum chase length, silhouette height and half-length in metres.
 // Frame from the chassis centre, independent of the gun's traverse and target depth.
 const gunViews={
-  hovercar:[10.2,2.2,2.48],mech:[20,7.6,2.3],spider:[16.5,4.15,3.3],railtank:[15,3.9,3.7],skyfort:[38,7,10.4],ufo2:[12,3.8,3],ufo:[9.2,2.15,2.36],heli:[13,3.1,3.5],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
+  hovercar:[10.2,2.2,2.48],mech:[20,7.6,2.3],spider:[16.5,4.15,3.3],railtank:[15,3.9,3.7],skyfort:[38,7,10.4],b2:[26,3.1,8.9],ufo2:[12,3.8,3],ufo:[9.2,2.15,2.36],heli:[13,3.1,3.5],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
   skycar:[11.9,1.7,2.55],jetpack:[5.4,2.2,.7],
   tank:[14.6,3.56,3.6],apc:[14.5,4,4],military:[12,3.8,3],
   gunship:[19,3.7,5.3],jet:[17,2.6,4.2],stealth:[19,2.7,5],
@@ -87,7 +87,7 @@ export function followCamera(camera){
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
   const boarding=new Vector3(),up=new Vector3(0,1,0)
-  let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden,previousFootY
+  let concealed,mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden,previousFootY
   return (pos,me,view,cars,dt,craft,poles)=>{
     if(!me){mode=null;return}
     const {pitch,aim,settings}=view
@@ -266,6 +266,13 @@ export function followCamera(camera){
         range<(giant?.88:.72)||abs(pitch)>.78||abs(armed.bank||0)>.53)
         foreground.add(me.vehicle)
     }
+    // The small infantry sight aperture cannot clear a chassis the size of
+    // the viewport. Cut only our mount and crew, retaining walls and aim.
+    const large=seated&&['mech','skyfort','spider','railtank','ufo2','b2'].includes(armed?.kind)
+    const minimum=large?gunViews[armed.kind][0]:0
+    const held=concealed===me.vehicle&&!reset
+    concealed=large&&(firstPerson||range<(held?.94:.82)||distance<minimum*(held?.9:.74)
+      ||abs(pitch)>(held?.66:.79)||rear&&distance<minimum*.82)?me.vehicle:null
     function occludes(v){
       const radius=distance+4
       if(v.id===me.vehicle||Math.abs(v.x-origin.x)>radius||Math.abs(v.z-origin.z)>radius)return
@@ -273,7 +280,7 @@ export function followCamera(camera){
     }
     for(const v of cars.values())occludes(v)
     if(craft)for(const v of craft.values())occludes(v)
-    return {fov:mode[3],range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
+    return {concealed,fov:mode[3],range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
       side:side*scale,lift:(crest*range+raised)*(range?scale/range:1),back:back*scale,yaw,pitch}
   }
 }

@@ -39,6 +39,12 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
   t.diagnostic(JSON.stringify({kind,top,altitude,yaw}))
   if(!nitrous(kind))return
   if(kind==='skycar')v.deploy=1
+  if(kind==='jet'||craftSpecs[kind].runway){
+    run(1,['KeyX','KeyW','KeyC'])
+    assert.ok(v.grounded&&!v.boost&&v.charge===1)
+    run(90,['KeyW','KeyC'])
+    assert.ok(!v.grounded)
+  }
   run(1,['KeyX','KeyW'])
   assert.ok(v.boost>1&&v.charge===0)
   run(43,['KeyX','KeyW'])

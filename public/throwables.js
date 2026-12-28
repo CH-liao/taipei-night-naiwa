@@ -204,7 +204,7 @@ export function throwEffects(){
         }
         continue
       }
-      if(!isThrowable(p.weapon)&&!isLauncher(p.weapon))continue
+      if(p.web||p.bomb||!isThrowable(p.weapon)&&!isLauncher(p.weapon))continue
       if(p.weapon===20){
         axis.set(p.vx,p.vy,p.vz).normalize()
         for(let i=1;i<=12;i++){

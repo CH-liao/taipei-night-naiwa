@@ -34,6 +34,7 @@ export function prediction(pos){
   // collision checks, including the other players and moving vehicles.
   let actors,bodies,changes
   function advance(at,c,dt,p,jump=false){
+    at.webbed=p.webbed||0
     at.stamina??=p.stamina;at.exhausted??=p.exhausted;at.reload=p.reload;at.weapon=p.weapon
     while(dt>1e-8){
       const step=Math.min(dt,stepSeconds)

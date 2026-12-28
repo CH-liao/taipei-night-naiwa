@@ -1,4 +1,4 @@
-import {specialAirLimit} from './fleet-craft-physics.js'
+import {specialAirLimit,rotationSpeed} from './fleet-craft-physics.js'
 import {nitrous} from './flight-input.js'
 import {guided,isGunner,hasSecondary,fighter} from './gunnery.js'
 import {groups,isMelee,isGun} from './arsenal.js'
@@ -372,7 +372,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
     })
     add('p','','倒地或逾時即失敗。駕車及航行關卡限駕駛，空中巡檢高度至少 12 公尺，其他依站點指示。離房後時間照算，換房續跑為單人。')
   }else if(tab==='fleet'){
-    button('導航至夜線車行','53 款展示、試駕、購買與交車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
+    button('導航至夜線車行',Object.keys(specs).length+' 款展示、試駕、購買與交車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
     const favorites=me.favorites??[]
     for(const kind of [...favorites,...me.garage.filter(k=>!favorites.includes(k))]){
       const pinned=favorites.includes(kind)
@@ -570,7 +570,7 @@ export function hud(me,state,room,view){
   }
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
-      car.stall?'失速　W 加速恢復升力':'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway||car.kind==='vtol'&&car.deploy>.8)?'減速':'減速／倒退')+'　Ctrl 或 C 抬頭　Shift 壓頭　空白加速　X 噴射'+
+      car.stall?'失速　W 加速恢復升力':'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退')+'　Ctrl 或 C 抬頭　Shift 壓頭　空白加速　X 噴射'+
         (isGunner(car,me)?'　左鍵開火':'')+(!me.rideGun&&!fighter(car.kind)&&guided(car.kind)?'　右鍵或 L 鎖定':'')
 
   }
@@ -592,7 +592,9 @@ export function hud(me,state,room,view){
       if(price)guidance+='　'+(marine(car.kind)?'靠岸停穩':car.grounded?'停穩':'降落停穩')+'後按 B 維修 ＄'+price
     }
     if(isGunner(car,me)&&!special&&car.kind!=='tank')guidance+='　左鍵開火　右鍵精瞄'
-    if(special&&isGunner(car,me)&&hasSecondary(car.kind))guidance+='　R 切換'+(fighter(car.kind)?car.coax?'爆裂機槍':'熱追蹤導彈':car.coax?'原武裝':'爆裂機槍')
+    if(special&&car.grounded&&(car.kind==='jet'||specs[car.kind].runway))guidance='W 滑跑至 '+Math.ceil(rotationSpeed(car)*3.6)+' km/h　C 抬頭　S 煞車　離地後 X 噴射'
+    if(car.kind==='b2')guidance+='　R 切換'+(car.coax?'爆裂機槍':'機腹航彈')
+    else if(special&&isGunner(car,me)&&hasSecondary(car.kind))guidance+='　R 切換'+(fighter(car.kind)?car.coax?'爆裂機槍':'熱追蹤導彈':car.coax?'原武裝':'爆裂機槍')
     if(car.depleted)guidance+='　0% 仍可駕駛'
     if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance
   }
@@ -606,6 +608,7 @@ export function hud(me,state,room,view){
   if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
   if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
   if(me.parachute||me.swimming)hint=(me.parachute?'降落傘 · WASD 滑行':me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按住空白上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
+  if(me.webbed>0&&!car)hint='蛛網束縛　'+me.webbed.toFixed(1)+' 秒'
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
   const sight=$('targeting'),show=!!(me.hp&&!me.rideGun&&guided(car?.kind)&&(!fighter(car.kind)||car.coax))
   if(sight.hidden===show)sight.hidden=!show

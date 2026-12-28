@@ -129,9 +129,11 @@ test('tandem hoist slows and lengthens braking under cargo weight',()=>{
   assert.ok(loaded.speed>empty.speed)
 })
 
-test('VTOL fans rotate progressively and road wings are interlocked by obstacles',()=>{
+test('Ducted fighter rolls before rotation, fans rotate progressively and road wings are interlocked by obstacles',()=>{
   const v=fresh('vtol')
   pilot(v,{jump:true},40)
+  assert.ok(v.grounded&&v.y===0)
+  pilot(v,power,85)
   assert.ok(v.y>4)
   v.mode=1
   pilot(v,power,20)
@@ -410,8 +412,8 @@ test('fixed-wing heavy landing buckles visible struts but preserves takeoff befo
   }
 })
 
-test('low airspeed in VTOL cruise loses lift until a speed recovery or fan transition',()=>{
-  const v=fresh('vtol',{y:40})
+test('ducted fighter needs airspeed to recover from stall in either mode',()=>{
+  const v=fresh('vtol',{y:125})
   Object.assign(v,{grounded:false,deploy:1,mode:1,speed:9})
   pilot(v,{},20)
   assert.ok(v.stall&&v.vy<0)
@@ -420,7 +422,7 @@ test('low airspeed in VTOL cruise loses lift until a speed recovery or fan trans
   assert.ok(!recovery.stall&&recovery.vy>0)
   v.mode=0
   pilot(v,{jump:true},92)
-  assert.ok(!v.stall&&v.deploy===0&&v.vy>0)
+  assert.ok(v.stall&&v.deploy===0&&v.vy<0)
 })
 
 test('new pilot and passenger seats leave headroom under the actual canopy, roof or glass',()=>{
@@ -446,7 +448,7 @@ test('new pilot and passenger seats leave headroom under the actual canopy, roof
     }
     model.userData.dispose()
   }
-  assert.equal(seats,35)
+  assert.equal(seats,36)
   pilot.userData.dispose?.()
 })
 
@@ -891,7 +893,7 @@ for(const kind of Object.keys(craftSpecs)){
     assert.ok(Math.abs(replay.speed-boosted.speed)<.001&&Math.abs(replay.spin-boosted.spin)<.003)
   })
 }
-test('helmeted driver and milk frog crowns clear the roof across all 41 seats',()=>{
+test('helmeted driver and milk frog crowns clear the roof across all 47 seats',()=>{
   const open=new Set(['boat','hoverbike','jetpack','maglev','jetski'])
   const up=new T.Vector3(0,1,0),point=new T.Vector3()
   for(const frog of [false,true]){
@@ -927,7 +929,7 @@ test('helmeted driver and milk frog crowns clear the roof across all 41 seats',(
       model.userData.dispose()
     }
     actor.userData.dispose?.()
-    assert.equal(count,41)
+    assert.equal(count,47)
   }
 })
 

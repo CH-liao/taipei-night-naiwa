@@ -8,10 +8,10 @@ import {wheelSteps} from './wheel.js'
 // Keep the four original quick picks on the cardinal directions. Diagonals
 // expose the road fleet. The tap menu uses its own branching catalogue.
 export const callGroups=[
-  ['垂直起降','heli','tandem','vtol','skycar','jetpack','ufo','skyfort','ufo2'],
+  ['垂直起降','heli','tandem','skycar','jetpack','ufo','skyfort','ufo2'],
   ['二輪機車','hoverbike','bike','superbike','naked','dirtbike','cruiser','motogp','maglev'],
   ['水上載具','boat','jetski','catamaran','yacht','sub'],
-  ['固定翼','jet','stealth','bizjet'],
+  ['固定翼','jet','stealth','vtol','b2','bizjet'],
   ['跑車賽道','gt','sport','apex','rally','nova','viper','f1','gt1','hovercar','dragster'],
   ['一般四輪','sedan','taxi','suv','buggy','amphibian'],
   ['武裝防護','tank','mech','railtank','spider','apc','armored','military','gunship'],
@@ -46,6 +46,7 @@ const modelIcons={
   skyfort:'M3 17 43 11l18 6-8 6H9zM13 24l5 6h29l5-6M16 17l32-2M22 14V7h9l4 5M26 7V3M10 25l4 10h6m34-10-4 10h-6',
   ufo2:'M21 7 6 18l11 13 9-7-7-6zM43 7l15 11-11 13-9-7 7-6zM23 18a9 9 0 1 0 18 0 9 9 0 1 0-18 0M28 18a4 4 0 1 0 8 0 4 4 0 1 0-8 0M28 31l4 6 4-6',
   ufo:disc,skycar:paths[4],patrol:paths[5],military:paths[5],armored:paths[7],vtol:paths[3],
+  b2:'M32 3 62 30v4L51 29l-7 4-7-5-5 4-5-4-7 5-7-4-11 5v-4ZM29 14l3-4 3 4-3 2ZM23 17v7m18-7v7',
   jetpack:'M17 10h9v20H12V15l5-5Zm30 0h-9v20h14V15l-5-5ZM26 12V5h12v18H26m-10 9v4m6-4v4m20-4v4m6-4v4',
   sub:'M4 23Q4 14 26 14V8h10v6q18 0 24 9-6 9-28 9T4 23ZM31 8V4h6M13 23h3m6 0h3m6 0h3m6 0h3'
 }
@@ -60,7 +61,7 @@ export const fleetMenu=[
   ]),
   group('飛機',paths[3],[
     branch('直升機',paths[0],'heli tandem gunship'),
-    branch('戰機',paths[3],'jet stealth vtol'),
+    branch('戰機',paths[3],'jet stealth vtol b2'),
     branch('商務機',paths[3],'bizjet')
   ]),
   branch('船',paths[2],'boat jetski catamaran yacht sub'),

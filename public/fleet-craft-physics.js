@@ -24,11 +24,12 @@ export const initialTrim={
   hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[18,14,22,2.05,12],ufo:[17,15,20,2.02,11],heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
 }
 const trim={
+  b2:[12.5,1.8,14,.88,15,14,.53,.036],
   stealth:[15.6,2.15,15,1.08,18,18,.66,.045],
   bizjet:[8.7,1.55,8.8,.74,10,9,.51,.034],
   gunship:[11.1,6,14,1.34,8.5,15,.21,.113],
   tandem:[7.3,3.9,9,.83,6.5,11,.17,.132],
-  vtol:[19,8,17,1.78,13,23,.33,.078],
+  vtol:[19,2.6,17,1.78,13,23,.33,.078],
   skycar:[18.8,4.7,25,1.85,10,16,.28,.063],
   jetpack:[16.5,10,14,2.67,12,28,.30,.125],
   maglev:[21,4.5,12,2.3,0,27,.29,.19],
@@ -77,7 +78,10 @@ export function craftLoadRatio(v,s){
   if(v.seats)for(let j=1;j<v.seats.length;j++)if(v.seats[j])extra+=75
   return extra?s.mass/(s.mass+extra):1
 }
-const wingLoad={stealth:20,bizjet:25}
+// Rotation needs a sustained roll. Separate this from low-speed lift in flight.
+const wingLoad={stealth:20,bizjet:25,vtol:18,b2:23}
+const rotate={jet:32,stealth:30,bizjet:27,vtol:28,b2:31}
+export const rotationSpeed=v=>rotate[v.kind]/Math.sqrt(craftLoadRatio(v,craftSpecs[v.kind]))
 const control=(key)=>key?1:0
 export const seaFloor=v=>{
   // Shelving river banks leave less dive room close to the quay.
@@ -137,7 +141,7 @@ export function fleetControls(v,input,h,ceiling=Infinity){
     v.energy=clamp((v.energy??1)+h*(grounded&&!i.jump?.21:-use))
   }
   const empty=pack&&v.energy<=0
-  const cap=min(ceiling,limit*(plane?.51+.49*transition:car?foldedRatio+(1-foldedRatio)*wing:1))
+  const cap=min(ceiling,limit*(plane?.82+.18*transition:car?foldedRatio+(1-foldedRatio)*wing:1))
   const forwardOnly=!grounded&&(jet||plane&&transition>.8)
   const target=empty?0:throttle>0?min(ceiling,cap*throttle*(i.flight&&i.sprint?1.18:i.sprint||i.flight?1:.8)):
     throttle*(forwardOnly?0:jet?4:sub?5:s.marine?4:car?9:10)
@@ -186,13 +190,8 @@ export function fleetControls(v,input,h,ceiling=Infinity){
       v.stall=!grounded&&(airflow<.66||(angle>.64&&airflow<.94))
       // Use lift and angle of attack instead of a single climb threshold.
       const flying=clamp((airflow*airflow-.51)/.49)
-      if(grounded&&airflow<1)lift=0
+      if(grounded&&v.speed<rotationSpeed(v))lift=0
       else lift=(lift*mass+8)*flying-8-(v.stall?4:0)
-    }else if(plane){
-      const fan=cos(transition*PI*.5),airflow=clamp(v.speed/22)
-      const supported=clamp(fan+airflow*airflow*transition)
-      v.stall=!grounded&&transition>.8&&supported<.62
-      lift=lift*supported-8*(1-supported)
     }else if(rotor){
       lift*=clamp(v.rpm*1.76)*mass*(1+.15*clamp(1-height/2.8))
     }else if(car)lift=grounded&&wing<.99?0:lift*mass
@@ -213,7 +212,7 @@ export function fleetControls(v,input,h,ceiling=Infinity){
 
 const thrustTypes={
   hovercar:'磁浮推進器',skyfort:'四聯升力艙',ufo2:'重力稜鏡',ufo:'環形升力器',heli:'單主旋翼',jet:'雙渦輪',boat:'船外機',hoverbike:'單渦輪',
-  stealth:'埋入式噴射',gunship:'重型主旋翼',bizjet:'尾置雙發',tandem:'串列雙旋翼',
+  b2:'飛翼雙流道',stealth:'埋入式噴射',gunship:'重型主旋翼',bizjet:'尾置雙發',tandem:'串列雙旋翼',
   vtol:'傾轉雙風扇',skycar:'輪驅／四點升力',jetpack:'背負雙噴筒',maglev:'雙磁環',
   jetski:'水噴射',yacht:'雙軸螺槳',catamaran:'雙體噴流',sub:'雙側推進器'
 }

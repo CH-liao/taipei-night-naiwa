@@ -1,4 +1,5 @@
 import {visibleContact} from './impact-surface.js'
+import {nets,webWrap,payload} from './special-projectiles.js'
 import {detonation} from './detonation.js'
 import {reloadDial} from './load-ring.js'
 import {waterEffects} from './water-effects.js'
@@ -155,6 +156,7 @@ export function createView(canvas,options){
   const rubber=tracks(world,soft)
   const supplyModels=supplyView(world,soft)
   const fields=fieldEffects(world)
+  const webs=nets(world)
   const blasts=detonation(world,scene)
   const guide=previewGuide(),ordnance=throwEffects()
   world.add(guide.group,ordnance.group)
@@ -294,7 +296,7 @@ export function createView(canvas,options){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
     const slot=key==='players'?outfit(a):a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?(a.kind==='bolt'?makeBolt():a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
+      key==='projectiles'?(a.kind==='bolt'?makeBolt():a.web||a.bomb?payload(a.web):a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
         residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job):person(a))
     if(a.role)m.userData.resetPose?.()
     spare.delete(slot)
@@ -315,6 +317,7 @@ export function createView(canvas,options){
       if(state?.[key].has(id))continue
       allowSight(m,false)
       const pool=key==='npcs'&&residents.get(costume)
+      if(m.userData.wrap)m.userData.wrap.visible=false
       if(pool&&pool.length<12)pool.push(m)
       else m.userData.dispose?.()
       world.remove(m,shade);models.delete(id)
@@ -534,7 +537,9 @@ export function createView(canvas,options){
       }
       return
     }
+    if(e.type==='web'){webs.cast(e);return}
     if(e.type==='mounted'){
+      if(e.voice==='bombDrop')return
       muzzle.copy(e)
       end.set(e.tx,e.ty,e.tz)
       if(!previewed){
@@ -552,7 +557,7 @@ export function createView(canvas,options){
       // Confirm the actual authoritative endpoint once, even on a local preview.
       const length=muzzle.distanceTo(end)
       const line=streak(muzzle,e.pulse?.067:.05,e.pulse?hot:flash).mesh
-      const width=e.pulse?.105:.022
+      const width=e.pulse?.118:e.voice==='mountedMG'||e.voice==='chain'?.043:.035
       line.scale.set(width,width,length)
       line.lookAt(end)
       line.position.lerp(end,.5)
@@ -619,7 +624,8 @@ export function createView(canvas,options){
       // Don't let a long barrel draw a tracer backwards through nearby cover.
       if(end.distanceToSquared(e)<muzzle.distanceToSquared(e))muzzle.copy(e).lerp(end,.35)
       const {mesh}=streak(muzzle,.048,isSniper(e.weapon)?flare:flash)
-      mesh.scale.set(.009,.009,mesh.position.distanceTo(end))
+      const tracer=e.weapon===19?.023:.014
+      mesh.scale.set(tracer,tracer,mesh.position.distanceTo(end))
       mesh.lookAt(end)
       mesh.position.lerp(end,.5)
       if(!previewed&&e.first!==false&&!(e.id===me.id&&isSniper(me.weapon)&&me.aim)){
@@ -674,6 +680,7 @@ export function createView(canvas,options){
       guide.group.visible=false
       fields(t,null)
       ordnance.update(dt,null,options.steady)
+      webs.step(dt,false)
       blasts.update(dt,t)
       follow()
       view.rideYaw=undefined
@@ -694,6 +701,7 @@ export function createView(canvas,options){
       const mount=craft.get(me.vehicle)
       const pos=cameraAnchor(cars,me,view,craft)
       const projectiles=track.projectiles(state.projectiles,t,view)
+      webs.step(dt,true)
       fields(t,projectiles)
       ordnance.update(dt,projectiles,options.steady)
       blasts.update(dt,t,cars,craft,projectiles,options.steady)
@@ -813,7 +821,7 @@ export function createView(canvas,options){
         reticle.dataset.radius='8'
         reticle.style.setProperty('--focus','8px')
         const gun=gunOf(station)
-        const status=!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
+        const status=gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
         const hit=plate&&plate.heat==null?'　'+plate.text:''
         const missile=missileMode(station.kind,station.coax,aim)
         const heavy=missile||gun.interval
@@ -824,7 +832,7 @@ export function createView(canvas,options){
         const dot=clear?strikeDot:obstruction
         if(dot){
           mark.copy(clear?sight.impact:sight.pose.muzzle).project(camera)
-          dot.hidden=abs(mark.z)>=1||abs(mark.x)>1||abs(mark.y)>1
+          dot.hidden=!!gun.bomb||abs(mark.z)>=1||abs(mark.x)>1||abs(mark.y)>1
           dot.style.left=(1+mark.x)*50+'%'
           dot.style.top=(1-mark.y)*50+'%'
         }
@@ -907,7 +915,8 @@ export function createView(canvas,options){
           }
           const {m,shade}=entry??make(a,key)
           if(!m.parent){world.add(m,shade);m.position.copy(a)}
-          m.visible=!a.field&&!(self&&rig.hideSelf&&!view.photo)
+          const hiddenMount=!view.photo&&rig.concealed&&(a.id===rig.concealed||a.vehicle===rig.concealed)
+          m.visible=!hiddenMount&&!a.field&&!(self&&rig.hideSelf&&!view.photo)
           shade.visible=!a.vehicle&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
           const ride=a.vehicle&&(cars.get(a.vehicle)??craft.get(a.vehicle))
@@ -922,7 +931,7 @@ export function createView(canvas,options){
           const blend=self||track[key]||m.position.distanceToSquared(goal)>20?1:smooth
           m.position.lerp(goal,blend)
           m.rotation.y=lerpAngle(m.rotation.y,angle,blend)
-          if(key==='craft'||a.kind==='bolt')m.rotation.set(-(a.pitch||0),angle,a.bank||0,'YXZ')
+          if(key==='craft'||a.kind==='bolt'||a.web||a.bomb)m.rotation.set(-(a.pitch||0),angle,a.bank||0,'YXZ')
           if(key==='vehicles'){
             m.rotation.order='YXZ';m.rotation.z=a.roll||0
             if(a.roll)m.position.y=a.y+rollLift(a)
@@ -993,6 +1002,11 @@ export function createView(canvas,options){
               if(contact?.land)sound('land',min(1,contact.land/5),view.audioTime)
               else if(contact?.step)sound('step',pose.crouch?.5:1,view.audioTime)
             }
+            if(a.webbed&&a.hp&&!a.vehicle){
+              if(!m.userData.wrap){m.userData.wrap=webWrap();m.add(m.userData.wrap)}
+              m.userData.wrap.visible=true
+              m.userData.wrap.scale.y=a.crouch?.66:1
+            }else if(m.userData.wrap)m.userData.wrap.visible=false
             // A single reversible pass avoids stacking ghost and sight materials.
             const local=self&&!!a.hp&&!rig.hideSelf&&!a.parachute&&!a.swimming
             const obstructs=foreground.has(a.id)||foreground.has(a.vehicle)

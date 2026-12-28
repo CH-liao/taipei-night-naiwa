@@ -6,7 +6,7 @@ import {water,ground} from './map.js'
 const {abs,PI,round,max,min}=Math
 const plate=new T.PlaneGeometry(1,1)
 const accents={
-  skyfort:'#ffcb66',ufo2:'#d999ff',ufo:'#72ffe4',heli:'#ffc183',jet:'#69cdff',stealth:'#f6b751',gunship:'#b6e99a',bizjet:'#e4d5a4',tandem:'#acd177',
+  skyfort:'#ffcb66',ufo2:'#d999ff',ufo:'#72ffe4',heli:'#ffc183',jet:'#69cdff',b2:'#82dfed',stealth:'#f6b751',gunship:'#b6e99a',bizjet:'#e4d5a4',tandem:'#acd177',
   vtol:'#72f0ec',skycar:'#ff995a',hoverbike:'#b6a8ff',jetpack:'#7ae9ff',maglev:'#4fe2fb',
   boat:'#ff9f9c',yacht:'#f2dea1',jetski:'#defa4c',catamaran:'#8dcdff',sub:'#ffd074'
 }
@@ -19,11 +19,11 @@ function modeLabel(kind,v){
   if(v.stall)return 'STALL'
   if(kind==='jetpack')return (v.energy??1)<.16?'LOW':''
   if(kind==='skycar')return f<=0?'ROAD':f>=1?'FLY':round(f*100)+'%'
-  if(kind==='vtol')return f<=0?'HOVER':f>=1?'CRUISE':round(f*90)+'°'
+  if(kind==='vtol')return f<=0?'TAXI':f>=1?'CRUISE':round(f*90)+'°'
   if(kind==='tandem'&&f>.02)return 'RAMP'
   if(kind==='bizjet'&&f>.02)return 'DOOR'
   if(kind==='heli'||kind==='tandem'||kind==='gunship')return round((v.rpm||0)*100)+'%'
-  if(kind==='jet'||kind==='stealth'||kind==='bizjet')return v.gear>.02?'GEAR':''
+  if(kind==='jet'||kind==='b2'||kind==='stealth'||kind==='bizjet')return v.gear>.02?'GEAR':''
   return ''
 }
 export function makePanel(group,kind,spec){

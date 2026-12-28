@@ -24,7 +24,7 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
 export const stations={
   mech:station(capacitor('電漿短砲',.4,'autocannon',94,145,49,31,3,2.5),5.6,PI,-1.12,1.14),
   railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,136,28,1.8,3.7),3.32,PI,-.24,.94),
-  spider:station(capacitor('麻痺彈',1.3,'chain',76,112,34,20,3,1.7,{stun:.26}),6.4,PI,-.32,1.13),
+  spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,2.8,0,{web:true,stun:1.6}),6.4,PI,-.32,1.13),
   skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-1.55,.64),
   ufo2:station(capacitor('重力黑洞彈',5,'rocket',75,165,0,106,15,1,{delay:2,gravity:true,pullRadius:7.5}),5.2,PI,-1.55,1.18),
   hovercar:station(mg,5,PI,-1.35,1.18),
@@ -34,6 +34,7 @@ export const stations={
   jetpack:station(mg,6,PI,-1.42,1.25),
   tank:station(cannon,4.2,PI,-.24,1.18),apc:station(autocannon,4.9,PI,-.33,1.18),
   military:station(mg,6,PI,-.46,1.18),gunship:station(chain,5.6,PI,-1.38,1.25),
+  b2:station(mg,5,PI,-1.36,1.25),
   jet:station(mg,6,PI,-1.38,1.25),stealth:station(mg,6,PI,-1.38,1.25),
   vtol:station(mg,6,PI,-1.38,1.25),hoverbike:station(rocket,6,PI,-1.38,1.25)
 }
@@ -43,8 +44,9 @@ export const guided=k=>fighter(k)||k==='hovercar'||k==='hoverbike'||k==='gunship
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
 export const missileMode=(kind,coax,aim)=>fighter(kind)?!!coax:guided(kind)&&!!aim
-export const hasSecondary=kind=>fighter(kind)||kind==='tank'||!!tailZ[kind]&&!stations[kind]?.gun.capacitor&&stations[kind]?.gun.voice!=='mountedMG'
-export const gunOf=v=>v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
+export const hasSecondary=kind=>kind==='b2'||fighter(kind)||kind==='tank'||!!tailZ[kind]&&!stations[kind]?.gun.capacitor&&stations[kind]?.gun.voice!=='mountedMG'
+const bomb={...magazine,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:184,blast:119,radius:8,impulse:.78}
+export const gunOf=v=>v.coax&&v.kind==='b2'?bomb:v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 // Rotation columns of the rendered chassis (Y X Z). Transposition converts
 // the centred world ray to a local gun solution even while banked.
 function basis(v){

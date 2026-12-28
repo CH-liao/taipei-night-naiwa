@@ -175,7 +175,8 @@ function range(kind){
   const hit=w.events.find(e=>e.type==='boom'&&e.projectile===shots[0]?.projectile)
   const plates=w.events.filter(e=>e.type==='plate'&&e.target===target.id)
   const shot=shots[0]
-  const point=hit?{x:hit.x,y:hit.y,z:hit.z}:shot&&!shot.projectile?{x:shot.tx,y:shot.ty,z:shot.tz}:null
+  const web=w.events.find(e=>e.type==='web'&&e.projectile===shot?.projectile)
+  const point=web??(hit?{x:hit.x,y:hit.y,z:hit.z}:shot&&!shot.projectile?{x:shot.tx,y:shot.ty,z:shot.tz}:null)
   let offAxis=null,metres=null
   if(point){
     metres=distance(shot,point)

@@ -1439,7 +1439,7 @@ export class World {
       v.grounded=v.y<=v._.impactY+.01
     }
     if(v.pressure)v.pressure=v.pressure.map(()=>0)
-    this.events.push({type:'boom',wreck:v.id,id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
+    this.events.push({type:'boom',wreck:v.id,crew:v.seats.filter(Boolean),id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
       radius:highImpact?10:min(8,max(3.2,s.d*.94)),kind:v.kind})
     for(const id of [...v.seats]){
       if(!id)continue
@@ -1751,7 +1751,16 @@ export class World {
       if(w.gravity)this.pullWell(g,p,w.pullRadius,dt)
       if(g.fuse>1e-7)return true
     }else if(g.kind==='rocket'){
-      const d=g._.dir,step=dt*w.speed
+      const d=g._.dir
+      let step=dt*w.speed
+      if(g.bomb){
+        const dy=g.vy-4.905*dt
+        g.vy-=9.81*dt
+        const speed=max(.0001,hypot(g.vx,dy,g.vz))
+        step=dt*speed
+        Object.assign(d,{x:g.vx/speed,y:dy/speed,z:g.vz/speed})
+        g.pitch=atan2(dy,hypot(g.vx,g.vz))
+      }
       const peers=g.source?this.vehicles.concat(this.craft).filter(v=>v.id!==g.source):null
       const {target,end}=peers?traceScene(p,g,d,step,peers,this.actors.filter(a=>a.vehicle!==g.source),null,this.poles):this.trace(p,g,d,step)
       if(peers)paneHits(this,g,end,peers)
@@ -1760,6 +1769,22 @@ export class World {
       if(!impact&&g.fuse){Object.assign(g,end);return true}
       direct=target
       Object.assign(g,along(end,d,-.012))
+      if(w.web){
+        // A net can wrap multiple exposed walkers but cannot bind through
+        // a wall, reach a crew through armour or chain-root someone.
+        for(const a of this.actors){
+          if(!a.hp||a.vehicle||a.protect||a===p||a.bail||a.swimming||a.parachute||
+             a._.webReady>this.time||p?.team&&p.team===a.team)continue
+          const ray=bearing(g,lockPoint(a))
+          if(a!==direct&&(ray.dist>w.radius||traceWall(g,ray)<ray.dist||
+            peers?.some(v=>traceCar(g,ray,v)<ray.dist)))continue
+          a.webbed=w.stun
+          a._.webReady=this.time+w.stun+1.25
+          a._.dodge=0;a._.jump=false;a.speed=0
+        }
+        this.events.push({type:'web',id:p.id,projectile:g.id,...eyes(g,0)})
+        return false
+      }
       if(w.delay){
         Object.assign(g,{field:w.gravity?'gravity':'strike',fieldRadius:w.radius,rest:true,fuse:w.delay,vx:0,vy:0,vz:0})
         return true
@@ -2066,6 +2091,7 @@ export class World {
     p.exitConfirm = down(p.exitConfirm, dt)
     p.jam = down(p.jam, dt)
     p.jamCooldown = down(p.jamCooldown, dt)
+    if(p.webbed)p.webbed=p.hp&&!p.vehicle?down(p.webbed,dt):0
     const tail=strideSlice(p,dt)
     if (p.bail) return this.bailStep(p, dt)
     if (p.vehicle&&!p.rideGun) {
@@ -2678,6 +2704,7 @@ export class World {
       this.weather = cityTime(this.time)
     }
     if (m.alert?.at <= this.time) this.alarm(n, m.alert)
+    if(n.webbed)n.webbed=n.hp&&!n.vehicle?down(n.webbed,dt):0
     if (m.stun) m.stun = down(m.stun, dt)
     m.wait = down(m.wait, dt)
     const recovering = m.fear > 0 && m.fear <= dt + 1e-9
@@ -2696,7 +2723,7 @@ export class World {
       return
     }
     if (n.brace) n.brace = 0
-    if (m.stun) return
+    if (m.stun||n.webbed) return
     if (n.hit > .15 || (n.action === 'exit' && n.age < .3) || (n.action === 'stand' && n.age < .7)) return
     if (n.action === 'surprise' && n.age < .24) return
     if (cop(n) && this.police(n, dt)) return

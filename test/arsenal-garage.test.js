@@ -32,7 +32,7 @@ function player(lease){
 }
 function fleet(){
   const garage=Object.keys(fleetPrices).reverse(),mods={},styles={},kits={}
-  assert.equal(garage.length,53)
+  assert.equal(garage.length,54)
   for(const [i,k] of garage.entries()){
     if(roadSpecs[k])mods[k]=i%2+1
     if(carPrices[k]){
@@ -61,7 +61,7 @@ async function storage(t){
   }
 }
 
-test('compressed 48-title / 24-slot save survives fresh login, partial ammo, failed save retry and receipt-only restore',async t=>{
+test('compressed 54-title / 24-slot save survives fresh login, partial ammo, failed save retry and receipt-only restore',async t=>{
   const store=await storage(t),lease=await store.open(),p=player(lease)
   assert.equal(lease.arsenalGrant,false)
   assert.equal(p.inventory.length,24)

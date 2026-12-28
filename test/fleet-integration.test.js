@@ -17,7 +17,7 @@ function visit(w,id){
 const owned=(w,p,k)=>(craftSpecs[k]?w.craft:w.vehicles).find(v=>v.owner===p.id&&v.kind===k)
 const wire=x=>JSON.parse(JSON.stringify(x,wireNumber))
 test('all 53 guest purchases use server prices, prevent duplicate charges, reserve the driver and charge only for a completed repair',()=>{
-  assert.equal(kinds.length,53)
+  assert.equal(kinds.length,54)
   for(const k of kinds){
     const w=new World(),p=visit(w,'a'),b=visit(w,'b'),price=fleetPrices[k]
     assert.ok(price>0&&price<=1e6,k)
@@ -156,7 +156,7 @@ test('motor synthesis has independent signatures, bounded nodes and finite autom
     }
     engine(null,null,t,false,false,t)
   }
-  assert.equal(voices.size,53)
+  assert.equal(voices.size,54)
   assert.equal(counter.nodes,size)
   assert.ok(counter.events>3000)
 })

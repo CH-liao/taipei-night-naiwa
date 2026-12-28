@@ -7,6 +7,8 @@ function craft(name,w,d,height,seatOffsets,hp,speed,mass,price,tint,ability,extr
     hp,speed,mass,price,tint,ability,...extra}
 }
 export const newCraft={
+  b2:craft('B-2 轟炸機',17.6,9.44,2.15,[[0,.39,1.6]],195,62,6700,380000,0x353b4a,
+    '飛翼轟炸機 · R 切換投彈與爆裂機槍',{runway:true}),
   stealth:craft('隱形戰機',9.8,8.6,2.34,[[0,.329,1.59]],128,76,3980,332000,0x373b48,
     '飛翼巡航，縮短敵方鎖定距離',{runway:true}),
   gunship:craft('武裝直升機',4.6,9.2,3.34,[[0,1.3,.52],[0,.76,2.33]],490,34,3310,235000,0x555930,
@@ -15,8 +17,8 @@ export const newCraft={
     420,65,6930,262000,0xf4f5f7,'六座長程巡航，停妥可開艙門',{runway:true}),
   tandem:craft('運輸直升機',3.64,11.8,4.35,[...pair(.55,1.02,3.88),...pair(.88,.87,1.1),...pair(.88,.87,-.4),...pair(.88,.87,-1.9)],
     610,26,8910,193000,0x5a5e45,'雙旋翼，後艙門裝卸貨物'),
-  vtol:craft('垂直起降戰機',7.6,6.3,2.81,[[0,.377,.84]],135,61,2200,296000,0xf7f5ec,
-    '涵道風扇轉向，懸停與巡航切換'),
+  vtol:craft('雙涵道戰機',7.6,6.96,2.81,[[0,.377,.84]],135,61,2200,296000,0xf7f5ec,
+    '跑道起飛，切換巡航模式',{runway:true}),
   skycar:craft('飛行超跑',2.25,4.9,1.38,pair(.378,.19,-.06),245,54,1690,317000,0xe45308,
     '公路行駛，展翼後可垂直起飛',{span:6.5}),
   jetpack:craft('噴射背包',1.02,1.12,1.85,[[0,.018,.078]],105,20,136,49000,0xd8dde7,
@@ -37,6 +39,7 @@ export const newCraft={
 const {sin,cos,PI}=Math
 const sweep=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
 const domes={
+  b2:[.815,1.066,.82,-.46,3.41],
   stealth:[.568,1.044,.735,-.46,3.39],
   vtol:[.58,1.02,.815,-1.16,2.66],
   skycar:[.941,.749,.616,-1.684,1.534],
@@ -102,8 +105,19 @@ export function fleetPanes(kind,pane){
 
 // Convex approximations leave the pilot and each pane exposed. Thin flight
 // surfaces are tested separately so a missed wing is not a hit on the cabin.
+export function bomberTail(x){
+  return x<1.8?-3.66+x*.7:x<3.4?-2.4-(x-1.8)*.83:x<5.3?-3.728+(x-3.4)*.75:-2.303-(x-5.3)*.638
+}
 export function fleetHull(kind,box,oval,deploy=0){
   switch(kind){
+    case 'b2':
+      box(1.74,.275,1.084,-3.68,3.1)
+      oval(0,.759,3.04,.817,.285,1.54)
+      for(const side of [-1,1])for(let j=0;j<24;j++){
+        const x=(j+.5)*8.8/24
+        box(8.8/24,.63,.98,bomberTail(x),4.55-x*.94,side*x)
+      }
+      break
     case 'stealth':
       box(1.49,.256,1.043,-3.85,2.97)
       box(1.045,.14,.36,.38,2.459)

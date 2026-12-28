@@ -1,0 +1,107 @@
+import {World} from '../sim.js'
+import {stationStep} from '../mounted-guns.js'
+import {PerspectiveCamera,Vector3} from 'three'
+import {followCamera} from '../public/camera.js'
+import {movePlayer} from '../public/locomotion.js'
+import {seatPose} from '../public/rules.js'
+import {parkedCraft,navigate} from '../public/flight.js'
+import {rotationSpeed} from '../public/fleet-craft-physics.js'
+import {gunOf} from '../public/gunnery.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+const dt=1/30
+for(const kind of ['jet','stealth','vtol','bizjet','b2'])test(kind+' must roll on the runway, even with boost held',t=>{
+  for(const mode of kind==='vtol'?[0,1]:[0]){
+    const v=parkedCraft({kind,x:370,z:-940,y:0,yaw:Math.PI/2},1)
+    v.mode=mode
+    function step(z){
+      navigate(v,{flight:true,z,jump:true,nitro:true},dt,[],()=>assert.fail('collision'),()=>true)
+    }
+    for(let i=0;i<70;i++)step(0)
+    assert.ok(v.grounded&&v.y===0&&v.x===370&&v.charge===1)
+    for(let i=0;i<120&&v.grounded;i++)step(1)
+    assert.ok(!v.grounded&&v.speed>=rotationSpeed(v)-.01&&v.x>385)
+    t.diagnostic(JSON.stringify({mode,speed:v.speed,run:v.x-370}))
+  }
+})
+
+for(const kind of ['mech','spider','skyfort','b2','railtank','ufo2'])test(kind+' hides just the local rig under compression then releases',()=>{
+  const v={id:'local',kind,hp:100,x:31.5,y:0,z:40,yaw:0,seats:['pilot'],_:{}}
+  const p={id:'pilot',seat:0,hp:100,vehicle:v.id,kind,_:{input:{}}}
+  const camera=new PerspectiveCamera(60,1914/1198,.05,700)
+  const follow=followCamera(camera),cars=new Map([[v.id,v]])
+  const view={aim:false,pitch:-.08,yaw:0,settings:{distance:1}}
+  const frame=()=>follow(seatPose(v,0),p,view,cars,1/60,new Map())
+  const tight=frame()
+  assert.equal(tight.concealed,v.id)
+  assert.ok(camera.position.z>=37)
+  assert.ok(camera.getWorldDirection(new Vector3()).distanceTo(tight.dir)<1e-6)
+  Object.assign(v,{x:485,z:-833})
+  for(let i=0;i<90;i++)frame()
+  assert.equal(frame().concealed,null)
+})
+
+function fixture(kind){
+  const w=new World(),p=w.add('solo','test'),v=w.act(p.id,'callCraft',kind)
+  Object.assign(v,{x:485,y:0,z:-833,yaw:0})
+  w.board(p,v,0,true)
+  w.actors=[p];w.events=[]
+  w.craft=kind==='b2'?[v]:[]
+  w.vehicles=kind==='spider'?[v]:[]
+  function tick(fire){
+    w.time+=dt
+    w.input(p.id,{fire,coax:kind==='b2',yaw:0,pitch:-.11})
+    stationStep(w,v,[v],dt)
+  }
+  for(let i=0;i<18;i++)tick(false)
+  return {w,p,v,tick}
+}
+
+test('B-2 interlock, forward velocity, gravity, one impact and automatic reload',()=>{
+  const {w,v,tick}=fixture('b2')
+  assert.equal(gunOf({...v,coax:false}).voice,'mountedMG')
+  tick(true)
+  assert.ok(!w.projectiles.length&&v.rounds===8)
+  Object.assign(v,{grounded:false,y:20,speed:24,vy:0})
+  tick(true)
+  const bomb=w.projectiles[0]
+  assert.ok(bomb.bomb&&bomb.vy<0&&bomb.vz===24&&bomb.y<v.y)
+  for(let j=0;j<150&&w.projectileStep(bomb,dt);j++);
+  assert.ok(bomb.z>-791&&bomb.z< -788&&Math.abs(bomb.y)<.03)
+  assert.equal(w.events.filter(e=>e.type==='boom').length,1)
+  for(let i=0;i<210;i++)tick(true)
+  assert.equal(v.rounds,0)
+  for(let i=0;i<59;i++)tick(false)
+  assert.equal(v.rounds,0)
+  tick(false)
+  assert.equal(v.rounds,8)
+})
+
+test('web catches a frog, blocks travel and jumping, releases without damage and resists immediate chaining',()=>{
+  const {w,tick}=fixture('spider')
+  const n=w.npcs.find(a=>!a.vehicle&&a.hp)
+  Object.assign(n,{x:485,y:0,z:-809,hp:100,protect:0})
+  w.actors.push(n)
+  tick(true)
+  const net=w.projectiles[0]
+  assert.ok(net.web)
+  const original={...net}
+  for(let i=0;i<60&&w.projectileStep(net,dt);i++);
+  assert.equal(n.webbed,1.6)
+  assert.equal(w.events.filter(e=>e.type==='web').length,1)
+  assert.equal(w.events.filter(e=>e.type==='boom').length,0)
+  const actor={...n,airborne:false,stamina:100,weapon:0}
+  movePlayer(actor,{z:1,x:0,sprint:true,yaw:0},dt,[],[],{jump:true})
+  assert.ok(!actor.airborne&&actor.z===-809&&actor.speed===0)
+  for(let i=0;i<47;i++){
+    w.time+=dt
+    w.npcStep(n,dt)
+    assert.equal(n.speed,0)
+    assert.equal(n.z,-809)
+  }
+  for(let i=0;i<2;i++){w.time+=dt;w.npcStep(n,dt)}
+  assert.equal(n.webbed,0)
+  for(let i=0;i<60&&w.projectileStep(original,dt);i++);
+  assert.ok(!n.webbed&&n.hp===100)
+})

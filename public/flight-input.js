@@ -1,4 +1,4 @@
-export const flies=kind=>['hovercar','ufo','ufo2','skyfort','heli','jet','hoverbike','stealth','gunship','bizjet','tandem','vtol','skycar','jetpack'].includes(kind)
+export const flies=kind=>['hovercar','ufo','ufo2','skyfort','heli','jet','hoverbike','stealth','b2','gunship','bizjet','tandem','vtol','skycar','jetpack'].includes(kind)
 export const nitrous=flies
 export function flightKeys(kind,held){
   const air=flies(kind),back=air&&held('KeyS'),forward=air&&held('KeyW')
@@ -15,7 +15,8 @@ export function boostStep(v,input,dt){
   v.charge??=1
   const press=input?.nitro&&!v.boostHeld
   v.boostHeld=!!input?.nitro
-  if(press&&!(input.z<0)&&v.charge>=1&&!v.returning&&!v.expired&&!v.destroyed&&v.hp&&
+  // A boost must not leapfrog the takeoff roll from rest.
+  if(press&&!(v.grounded&&['jet','stealth','vtol','b2','bizjet'].includes(v.kind))&&!(input.z<0)&&v.charge>=1&&!v.returning&&!v.expired&&!v.destroyed&&v.hp&&
       !input.brake&&(v.kind!=='skycar'||v.deploy>=.99)){
     v.boost=1.45
     v.charge=0
