@@ -6,6 +6,7 @@ import { command,runJobs } from './missions.js'
 import { broadcastHz,delta,indexFrame,sendAt,stepSeconds,wireNumber } from './public/sync.js'
 import { LatencyProbe, ShotHistory } from './lag.js'
 import {protocol,format} from './release.js'
+import {admission,packetShape} from './transport.js'
 
 const id=()=>randomBytes(16).toString('hex')
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -97,7 +98,7 @@ export class SnapshotPressure {
   }
 }
 
-export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure(),release,recovery=false,revision='local'}={}){
+export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure(),release,recovery=false,revision='local',guestOnly=false}={}){
   const version={release,protocol,format,recovery,revision}
   const pending=new Set(),retryable=new Set()
   let draining=false,shutdown
@@ -109,7 +110,9 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
   }
   let rate=syncHz??broadcastHz,recoverAt=0
   if(![15,20,30].includes(rate))throw Error('Invalid snapshot rate')
-  const wss=new WebSocketServer({server,path:'/play',maxPayload:2048})
+  const accept=admission(guestOnly)
+  const wss=new WebSocketServer({server,path:'/play',maxPayload:2048,perMessageDeflate:false,
+    verifyClient:({req})=>!draining&&accept(req,wss.clients.size)})
   const rooms=new Map()
   // Count live worlds only. Do not lose the stream baseline, pending events
   // or the shooter's join time when changing the broadcast cadence.
@@ -218,11 +221,9 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
   }
   wss.on('connection',(ws,req)=>{
     if(draining)return ws.close(1012)
-    const origin=req.headers.origin
-    if(origin&&origin!=='https://'+req.headers.host&&origin!=='http://'+req.headers.host) return ws.close(1008)
-    const profileId=profiles?.cookie(req)
     ws.probe=new LatencyProbe()
     ws.on('error',()=>ws.terminate())
+    const profileId=guestOnly?null:profiles?.cookie(req)
     ws.on('pong',data=>ws.probe.pong(data))
     ws.ping(ws.probe.ping())
     let since=Date.now(),count=0,acts=0
@@ -232,13 +233,17 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
       if(retryable.has(ws))finish(ws,false)
       else leave(ws)
     })
-    ws.on('message',async(raw,binary)=>{
+    ws.on('message',(raw,binary)=>handle(raw,binary).catch(()=>{
+      console.warn('Game message rejected')
+      ws.terminate()
+    }))
+    async function handle(raw,binary){
       if(ws.readyState!==WebSocket.OPEN||draining)return
       if(Date.now()-since>=1000){count=acts=0;since=Date.now()}
       if(binary||++count>100)return ws.close(1008)
       let msg
       try{msg=JSON.parse(raw.toString())}catch{return ws.close(1007)}
-      if(!msg||typeof msg!=='object') return
+      if(!msg||typeof msg!=='object'||Array.isArray(msg)||!packetShape(msg))return ws.close(1008)
       if(ws.exiting){
         if(msg.type==='quit')finish(ws,true)
         return
@@ -247,6 +252,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         if(ws.loading)return
         const name=cleanName(msg.name)
         if(msg.type!=='join'||!name)return reject(ws,'請輸入暱稱')
+        if(guestOnly&&(msg.profile||msg.receipt))return reject(ws,'此站僅提供訪客遊玩')
         if(release&&(msg.sync!==protocol||msg.release!==release||msg.recovery!==recovery)){
           if(!msg.release)return reject(ws,'遊戲已更新，請重新整理這個分頁再加入，無須清除任何資料。')
           send(ws,{type:'update',...version})
@@ -351,7 +357,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         command(room,member.id,msg.action,msg.value)
       }
       if(msg.type==='quit')leave(ws,true)
-    })
+    }
   })
   const heartbeat=setInterval(()=>{
     const now=performance.now()

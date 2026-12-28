@@ -27,6 +27,8 @@ async function session(keys={},query=''){
     return nodes.get(id)
   }
   const wheel=$('loadout'),canvas=$('world'),panel=$('panel')
+  document.createElement=element
+  canvas.parentElement={append(){}}
   Object.assign(wheel,{ownerDocument:document,hidden:true,firstChild:{getBoundingClientRect:()=>({width:400})},
     querySelectorAll:selector=>Array.from({length:selector==='.wheel-guide span'?2:8},
       ()=>Object.assign(element(),{lastChild:element()}))})
@@ -44,7 +46,7 @@ async function session(keys={},query=''){
   let lobby
   const hear=name=>audio.push({name,now})
   const mocks={
-    './view.js':{createView:()=>({waitForAssets:noop,
+    './view.js':{createView:()=>({waitForAssets:noop,metrics:{},recover:noop,
       effect(e,me,material,previewed){effects.push({e,previewed,now})},
       render(t,dt,state,player,v){
         view=v
@@ -63,6 +65,7 @@ async function session(keys={},query=''){
       getItem(k){storage.push(k);return k==='tn-save'?'receipt':null},setItem(k){storage.push(k)}},
     setTimeout:noop,clearTimeout:noop,requestAnimationFrame:fn=>{renderFrame=fn},
     setInterval(fn,delay){if(delay===1000/30)sendInput=fn}})
+  renderFrame(now) // First scheduled lobby frame, before the guest clicks.
   $('name').value='輪盤'
   $('quick').onclick()
   await socket.onopen()
@@ -88,13 +91,35 @@ async function session(keys={},query=''){
     if(locked)document.pointerLockElement=canvas
     press(0);release(0)
   }
-  return {wheel,panel,window,document,packets,world,player,view,emit,down,up,tick,press,release,acquire,storage,
+  return {wheel,panel,window,document,canvas,packets,world,player,view,emit,down,up,tick,press,release,acquire,storage,
     audio,effects,flashes,ring,menu,confirm,dialog:()=>content,render:ms=>renderFrame(now+=ms),
     messages,room:()=>lobby,receive,
     move:(dx,dy,age=0)=>emit('mousemove',{movementX:dx,movementY:dy,clientX:640+dx,clientY:360+dy,buttons:1},now-age),
     actions:()=>packets.filter(p=>p.type==='act'),
     change:(patch,events=[])=>receive({type:'frame',tick:2,players:[{id:player.id,...patch}],events})}
 }
+
+test('context loss sends neutral controls once and restoration never replays the held attack',async()=>{
+  const {canvas,down,tick,press,release,acquire,packets,view,move}=await session()
+  acquire(true)
+  down('KeyW');press(0)
+  const moving=tick()
+  assert.ok(moving.fire&&Math.abs(moving.z)>.5)
+  const yaw=view.yaw
+  canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true}))
+  assert.ok(packets.at(-1).safe)
+  const at=packets.length
+  down('KeyD');press(0);move(14,0)
+  canvas.dispatchEvent(new Event('webglcontextrestored'))
+  tick();release(0);tick()
+  assert.equal(view.yaw,yaw)
+  assert.equal(packets.filter(m=>m.type==='join').length,1)
+  for(const m of packets.slice(at))assert.ok(!m.fire&&!m.heavy&&!m.x&&!m.z)
+  press(0)
+  assert.ok(!tick().fire)
+  release(0);press(0)
+  assert.ok(tick().fire)
+})
 
 test('both shifts immediately sprint while moving, and safe climb, descent and remaps survive release',async()=>{
   for(const keys of [{},{KeyW:'KeyF',KeyF:'KeyW',Space:'KeyJ',KeyJ:'Space',KeyC:'KeyB',KeyB:'KeyC'}]){

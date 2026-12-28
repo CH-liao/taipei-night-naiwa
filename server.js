@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { accounts } from './profiles.js'
 import { multiplayer } from './network.js'
+import { securityHeaders,visitorRequest } from './transport.js'
 import {protocol,format,revisionOfSources,digest} from './release.js'
 
 const manifest=JSON.parse(readFileSync(new URL('./dist/manifest.json',import.meta.url)))
@@ -23,8 +24,15 @@ for (const [file, type] of Object.entries({
 if(process.env.RENDER==='true'&&(!process.env.PLAYER_REDIS_URL||!process.env.PLAYER_SAVE_KEY)){
   throw Error('Persistent progress configuration is required for deployment')
 }
-const profiles=await accounts({url:process.env.PLAYER_REDIS_URL,secret:process.env.PLAYER_SAVE_KEY,file:process.env.PLAYER_DB})
-const server = createServer(async(req,res)=>{
+const guestOnly=process.env.NIGHTLINE_GUEST_ONLY==='1'
+if(guestOnly&&(process.env.GAME_HOST!=='127.0.0.1'||process.env.PLAYER_REDIS_URL||process.env.PLAYER_SAVE_KEY))
+  throw Error('Guest mode requires isolated loopback and no save credentials')
+const profiles=guestOnly?null:await accounts({url:process.env.PLAYER_REDIS_URL,secret:process.env.PLAYER_SAVE_KEY,file:process.env.PLAYER_DB})
+const server = createServer({headersTimeout:10000,requestTimeout:15000,maxHeaderSize:16384},async(req,res)=>{
+  securityHeaders(res,guestOnly)
+  if(guestOnly&&!visitorRequest(req)&&req.url!=='/healthz'&&req.url!=='/version')return res.writeHead(403).end()
+  if(!['GET','HEAD'].includes(req.method))return res.writeHead(405,{Allow:'GET, HEAD'}).end()
+  if(req.headers['transfer-encoding']||Number(req.headers['content-length']))return res.writeHead(400,{Connection:'close'}).end()
   const [path,query]=req.url.split('?',2), params=new URLSearchParams(query)
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
@@ -37,6 +45,7 @@ const server = createServer(async(req,res)=>{
   if (!file) { res.writeHead(404); return res.end() }
   if(file.type==='text/html'){
     res.setHeader('Cache-Control','private, no-store')
+    if(guestOnly&&req.url!=='/?guest=1')return res.writeHead(302,{Location:'/?guest=1'}).end()
     if(params.get('guest')!=='1'&&req.method==='GET'&&!draining){
       try{await profiles.prepare(req,res)}catch{console.warn('Unable to prepare profile')}
       if(res.destroyed)return
@@ -60,7 +69,7 @@ const staleModule=`try{
     location.replace(location.href)
   }else document.body.textContent='版本同步中，請稍後重新整理。你的進度已保留。'
 }catch{document.body.textContent='請重新整理以取得最新遊戲版本。'}`
-const game=multiplayer(server,profiles,version)
+const game=multiplayer(server,profiles,{...version,guestOnly})
 async function shutdown(){
   if(draining)return
   draining=true
@@ -68,13 +77,13 @@ async function shutdown(){
   const timeout=setTimeout(()=>{console.error('Shutdown timed out before save confirmation');process.exit(1)},25000)
   try{
     await game.drain()
-    await profiles.close()
+    await profiles?.close()
     console.log('Shutdown completed')
   }catch{
     console.error('Shutdown with unconfirmed progress')
     process.exitCode=1
     for(const ws of game.clients)ws.terminate()
-    await profiles.close()
+    await profiles?.close()
   }finally{clearTimeout(timeout)}
 }
 process.once('SIGTERM',shutdown)

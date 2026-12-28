@@ -20,6 +20,10 @@ import {weapons,heavyInput,useTarget,riding,fleetSpecs,craftSpecs as craftStats}
 import {gunPreview,firearm} from './gun-preview.js'
 import {clientVersion,maintenanceNote,profileBackups,updatePage} from './release.js'
 
+import {guardFrames} from './frame-guard.js'
+import {frameLog,monitor} from './frame-log.js'
+const trace=frameLog()
+let interrupted=false,resumeMenu
 const canvas=$('world'),panel=$('panel'),nick=$('name')
 const {sin,cos,min,max,PI,hypot}=Math
 let scene,ws,room,me,joining,backoff=0,lastFrame=0,keys=new Set()
@@ -109,6 +113,7 @@ function busy(on){
   for(const el of document.querySelectorAll('.entry button'))el.disabled=on
 }
 function showMenu(reason=''){
+  resumeMenu?.()
   picker.dismiss()
   clearTimeout(exitTimer);leaving=draining=finishing=false
   if(panel.open)panel.close()
@@ -292,6 +297,7 @@ async function prepare(ready){
   connect(ready)
 }
 function retry(socket){
+  trace.mark('retry',backoff)
   if(++backoff>5){ws=null;showMenu('連線中斷，請重新加入');return}
   const line='正在重新連線… '+backoff+'/5'
   error.textContent=$('banner').textContent=line
@@ -331,6 +337,7 @@ function connect(ready){
   }
   socket.onmessage=({data})=>{
     if(ws!==socket)return
+    const beginDecode=performance.now()
     const msg=JSON.parse(data)
     if(msg.type==='draining'){
       if(!draining){
@@ -353,7 +360,7 @@ function connect(ready){
       if(updating)verify(true)
       return
     }
-    if(msg.type==='pong'&&room){room.ping=Math.round(performance.now()-msg.stamp);return}
+    if(msg.type==='pong'&&room){room.ping=Math.round(performance.now()-msg.stamp);trace.mark('pong',room.ping);return}
     if(msg.type==='left')return left(socket,msg)
     if(msg.type==='save-error'){clearTimeout(exitTimer);saveState('retry');return}
     if(msg.type==='receipt'&&!guest&&room?.profile){
@@ -385,6 +392,8 @@ function connect(ready){
     }
     if(msg.type!=='frame'||!room||leaving)return
     unpack(msg,state)
+    trace.decode+=performance.now()-beginDecode
+    if(msg.full)trace.mark('full-snapshot')
     if(msg.syncHz)view.syncHz=room.syncHz=msg.syncHz
     Object.assign(room,{host:msg.host,online:msg.online,tick:msg.tick,locked:msg.locked,now:msg.now})
     const prev=me
@@ -437,7 +446,10 @@ function connect(ready){
     view.loading=me.reload
     if(me.threat!==view.threat&&me.threat)sound('threat')
     view.threat=me.threat
-    for(const e of msg.events)if(combat.accept(e)&&gun.accept(e))eventEffect(e)
+    for(const e of msg.events)if(combat.accept(e)&&gun.accept(e)){
+      if(interrupted&&['shot','mounted','boom','crash','burst','splash','swing','bounce'].includes(e.type))continue
+      try{eventEffect(e)}catch{trace.incidentAt('event-effect')}
+    }
     gun.reconcile(me)
     if(combat.heartbeat(me.hp,view.received)&&!document.hidden&&!options.mute)sound('heartbeat')
     trackDrops(room,me,state,txt=>notify(keyHint(options.keys,txt)),spawn)
@@ -454,6 +466,7 @@ function connect(ready){
     view.pin=room.nav?.pin
   }
   socket.onclose=()=>{
+    trace.mark('socket-closed')
     clearTimeout(timeout)
     if(ws!==socket||!joining)return
     if(leaving||updating){
@@ -466,10 +479,14 @@ function connect(ready){
     retry(socket)
   }
 }
+let checkedAt=performance.now()
 setInterval(()=>{
+  const now=performance.now(),delayed=now-checkedAt>3500
+  checkedAt=now
   if(!me||leaving)return
-  if(performance.now()-lastFrame>7500&&ws?.readyState===1)ws.close()
-  else send({type:'ping',stamp:performance.now()})
+  // Let queued messages drain after a suspended tab or a blocked main thread.
+  if(!delayed&&now-lastFrame>7500&&ws?.readyState===1)ws.close()
+  else send({type:'ping',stamp:now})
 },2000)
 function pulse(el,ms){
   for(const a of el.getAnimations())a.cancel()
@@ -755,7 +772,7 @@ document.addEventListener('keydown',e=>{
   // Includes Shift+Tab and remapped browser Find or scroll keys. Do this
   // before rejecting autorepeat, so a held Tab cannot move keyboard focus.
   e.preventDefault()
-  if(e.repeat||!me.hp||leaving||backoff)return
+  if(interrupted||e.repeat||!me.hp||leaving||backoff)return
   if(picker.held||wheel.active&&!wheelKeys.has(code))return
   if(e.code==='ShiftLeft'||e.code==='ShiftRight'){
     shifts.add(e.code)
@@ -872,6 +889,7 @@ document.addEventListener('keyup',e=>{
 })
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
+  if(interrupted)return
   if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring||chord||shortcut(e))return
   const locked=document.pointerLockElement===canvas
   if(!locked&&e.button===1)look.reset(e,performance.now())
@@ -919,6 +937,7 @@ document.addEventListener('pointerlockchange',()=>{
   }
 })
 document.addEventListener('mousemove',e=>{
+  if(interrupted)return
   if(picker.held){picker.move(e,document.pointerLockElement===canvas);return}
   if(wheel.active){wheel.move(e,me,document.pointerLockElement===canvas);return}
   if(!me?.hp||panel.open||!cameraControl||document.hidden||view.rear)return
@@ -944,23 +963,48 @@ function predict(dt,t){
 const routeArrow=$('arrow')
 let last=performance.now()
 function frame(ms){
+  const begin=performance.now()
   view.frameMs=Math.max(0,ms-last)
   const dt=min(.085,view.frameMs/1000);last=ms
   if(me)predict(dt,ms)
-  if(me)radarFrame?.(me,state,room,view)
+  const predicted=performance.now()
+  if(me&&radarFrame&&ms>=radarRetry){
+    try{radarFrame(me,state,room,view)}
+    catch{trace.mark('radar-error');radarRetry=ms+2000}
+  }
   const routeAngle=me?routeBearing(room.nav,view,me.vehicle):null
   if(routeArrow.hidden!==(routeAngle===null))routeArrow.hidden=routeAngle===null
   if(routeAngle!==null)routeArrow.style.transform='rotate('+routeAngle+'rad)'
   if(me&&ms<view.bearingUntil)$('direction').style.transform='rotate('+hitBearing(view.yaw,view.impact,me.vehicle&&view.rear)+'rad)'
+  const renderStart=performance.now()
   scene.render(ms/1000,dt,state,me,view)
+  trace.sample(ms,begin,predicted,renderStart,me?lastFrame:0,scene.metrics,document.hidden)
   view.turnSource=0
   if(me&&view.joinedAt){
     view.joinMs=Math.round(performance.now()-view.joinedAt)
     view.joinedAt=null
   }
-  requestAnimationFrame(frame)
 }
+let radarRetry=0
 try{
+  monitor(trace,canvas)
   scene=createView(canvas,options)
-  frame(performance.now())
+  const notice=document.createElement('div')
+  notice.setAttribute('role','status')
+  notice.style.cssText='position:fixed;top:15%;left:50%;transform:translateX(-50%);background:#142430;color:white;padding:1em;z-index:9999;pointer-events:none'
+  notice.hidden=true
+  canvas.parentElement.append(notice)
+  resumeMenu=guardFrames(canvas,frame,{
+    log:trace,
+    status(message){interrupted=!!message;notice.hidden=!message;notice.textContent=message},
+    pause(){
+      view.swing=view.motor=view.flash=view.gun=null
+      swings.length=0;swingTrigger=undefined
+      releaseControl()
+    },
+    resume(ms,restored){
+      last=ms;scene.recover(restored)
+      if(me)movement.receive(me,state,performance.now(),true,room.tick)
+    }
+  })
 }catch(e){report(e)}

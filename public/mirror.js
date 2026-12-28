@@ -29,13 +29,14 @@ export function rearMirror(){
   }
   function size(renderer){
     renderer.getDrawingBufferSize(px)
-    const w=Math.round(Math.min(px.x*.239,px.y*.45)),h=Math.round(w/4.6)
+    const w=Math.max(1,Math.round(Math.min(px.x*.239,px.y*.45))),h=Math.max(1,Math.round(w/4.6))
     if(!target){
       target=new T.WebGLRenderTarget(w,h,{samples:2})
       target.texture.repeat.x=-1;target.texture.offset.x=1
       material.map=target.texture
+      material.needsUpdate=true
     }
-    target.setSize(w,h)
+    if(target.width!==w||target.height!==h)target.setSize(w,h)
     image.scale.set(w/px.x,h/px.y,1)
     frame.scale.set((w+7)/px.x,(h+7)/px.y,1)
     frame.position.y=image.position.y=.945-h/px.y
@@ -64,8 +65,12 @@ export function rearMirror(){
     if(!visible)return
     const clear=renderer.autoClear
     renderer.autoClear=false
-    renderer.clearDepth();renderer.render(layer,ortho)
-    renderer.autoClear=clear
+    try{renderer.clearDepth();renderer.render(layer,ortho)}
+    finally{renderer.autoClear=clear}
   }
-  return {update,prepare,capture,draw,frustum,camera}
+  function reset(){
+    target?.dispose()
+    target=null;material.map=null
+  }
+  return {update,prepare,capture,draw,frustum,camera,reset}
 }

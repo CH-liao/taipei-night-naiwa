@@ -112,6 +112,27 @@ function lobby(){
 export function createView(canvas,options){
   const coatReady=prepareNap()
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  const gl=renderer.getContext()
+  const metrics={gpu:-1,heap:-1}
+  // The local benchmark owns its own timer query. In normal play sample
+  // at most twice per second, never wait for the GPU or stack queries.
+  const timer=()=>options.recordSize?null:gl.getExtension('EXT_disjoint_timer_query_webgl2')
+  let ext=timer(),probe=null,nextProbe=0
+  function beginProbe(t){
+    if(!ext||t<nextProbe)return false
+    nextProbe=t+.5
+    if(probe){
+      const disjoint=gl.getParameter(ext.GPU_DISJOINT_EXT)
+      if(!disjoint&&!gl.getQueryParameter(probe,gl.QUERY_RESULT_AVAILABLE))return false
+      metrics.gpu=disjoint?-1:gl.getQueryParameter(probe,gl.QUERY_RESULT)/1e6
+      gl.deleteQuery(probe)
+    }
+    probe=gl.createQuery()
+    if(!probe)return false
+    gl.beginQuery(ext.TIME_ELAPSED_EXT,probe)
+    return true
+  }
+  let lastHeap=0,dirty=true,previousDpr=0
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
   const waterFx=waterEffects(world)
@@ -211,7 +232,7 @@ export function createView(canvas,options){
       const {value,done}=queue.next()
       if(done){prepared=true;break}
       if(value?.isGroup||value?.isInstancedMesh)uploads.push(value)
-      if(value?.then)compiles.push(value)
+      if(value?.then)compiles.push(value.catch(error=>{console.error(error)}))
     }while(uploads.length<(eager?19:12)&&performance.now()<deadline)
   }
   let eager=false
@@ -234,17 +255,35 @@ export function createView(canvas,options){
   const target=document.querySelector('#target'),stats=document.querySelector('#stats')
   let frames=0,stamp,kick=0,start=performance.now()/1000,firstFrame
   const frameTimes=[]
-  function resize(){
+  function resize(){dirty=true}
+  function syncSize(){
+    if(!dirty&&previousDpr===devicePixelRatio)return
     const factor={low:.69,mid:1,high:1.5}[options.quality]
     const [w,h]=options.recordSize??[innerWidth,innerHeight]
+    if(!(w>0&&h>0))return
     const ratio=options.recordSize?1:min(devicePixelRatio,factor)
-    if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio)
-    if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))renderer.setSize(w,h,false)
+    if(renderer.getPixelRatio()!==ratio||canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))
+      renderer.setDrawingBufferSize(w,h,ratio)
     camera.aspect=w/h
     camera.updateProjectionMatrix()
+    dirty=false;previousDpr=devicePixelRatio
   }
-  resize()
+  syncSize()
   window.addEventListener('resize',resize)
+  document.addEventListener('fullscreenchange',resize)
+  function recover(restored){
+    renderer.resetState()
+    renderer.setRenderTarget(null)
+    renderer.autoClear=true
+    if(restored){
+      ext=timer();probe=null;metrics.gpu=-1
+      mirror.reset()
+      renderer.shadowMap.needsUpdate=true
+      renderer.info.autoReset=false
+    }
+    resize();syncSize()
+    renderer.setViewport(0,0,canvas.width/renderer.getPixelRatio(),canvas.height/renderer.getPixelRatio())
+  }
   function make(a,key){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
     const slot=key==='players'?outfit(a):a.id
@@ -539,6 +578,8 @@ export function createView(canvas,options){
     }
   }
   function render(t,dt,state,me,view){
+    if(gl.isContextLost())throw Error('WebGL unavailable')
+    syncSize()
     fleetTarget(me,t)
     updateDial(me,view,t,me?.vehicle&&(state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)))
     soundTime=view.audioTime
@@ -942,6 +983,8 @@ export function createView(canvas,options){
     }
     // Upload upcoming assets below the city during the existing lobby pass.
     // Compiling shaders alone leaves vertex buffers and textures cold on first use.
+    const measuring=beginProbe(t)
+    try{
     for(const upload of uploads){
       if(upload.isInstancedMesh){upload.visible=true;upload.count=1}
       upload.position.set(0,-120,0)
@@ -964,6 +1007,8 @@ export function createView(canvas,options){
     renderer.render(scene,camera)
     if(overlay)hands.render(renderer)
     mirror.draw(renderer)
+    }finally{
+    if(measuring&&!gl.isContextLost())gl.endQuery(ext.TIME_ELAPSED_EXT)
     for(const upload of uploads){
       if(upload.isInstancedMesh){
         upload.position.set(0,0,0);upload.visible=false;upload.count=0
@@ -976,7 +1021,13 @@ export function createView(canvas,options){
       upload.traverse(m=>{if(m.isMesh)m.frustumCulled=true})
     }
     uploads.length=0
-    if(prepared&&prime===2&&finish){Promise.allSettled(compiles).then(finish);finish=null}
+    }
+    metrics.pending=sectors.pending;metrics.build=sectors.buildMs
+    metrics.calls=renderer.info.render.calls;metrics.triangles=renderer.info.render.triangles
+    metrics.geometries=renderer.info.memory.geometries;metrics.textures=renderer.info.memory.textures
+    metrics.programs=renderer.info.programs.length
+    if(t-lastHeap>=1){metrics.heap=(performance.memory?.usedJSHeapSize??-1048576)/1048576;lastHeap=t}
+    if(prepared&&prime===2&&finish){Promise.allSettled(compiles.splice(0)).then(finish);finish=null}
     firstFrame??=Math.round(performance.now())
     if(stats.hidden===!!options.stats)stats.hidden=!options.stats
     if(stamp==null){stamp=t;return}
@@ -997,5 +1048,5 @@ export function createView(canvas,options){
       frames=0;stamp=t
     }
   }
-  return {render,resize,effect,waitForAssets}
+  return {render,resize,effect,waitForAssets,recover,metrics}
 }

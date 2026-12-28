@@ -161,6 +161,18 @@ function client(cases,isBaseline){
   const convoy=kind==='road'&&expected===4&&url.searchParams.get('convoy')==='1'
   const run=number('run',1,1,9999),id=crypto.randomUUID().slice(0,6)
   const rows=[],sockets=[],pings=[],held=new Set(),events={shots:0,jumps:0,deliveries:0,full:0,peers:1,maps:0,weaponFrames:0,callFrames:0,menuFrames:0}
+  // Local instrumented bundle only. Exercise the real WebGL event path,
+  // never a driver reset or any change to the installed game.
+  const inject=expected===1&&url.searchParams.get('fault')==='1'
+  let fault=0,identity,lossTime,wasLost=false,loser
+  if(inject){
+    events.recoveries=[]
+    canvas.addEventListener('webglcontextlost',()=>{
+      wasLost=true;lossTime=performance.now()
+      setTimeout(()=>loser?.restoreContext(),350)
+    })
+    canvas.addEventListener('webglcontextrestored',()=>events.restored=(events.restored||0)+1)
+  }
   let done=false,first,prev,start,joinAt,frameAt,firstFull,readyAt,sent=0,phase=0,previous=-1,air=false,background=document.hidden,requested=false
   let stage,viewSetup,firstRender
   const trace={rows:[],lifecycle:[],tasks:[],supported:[],vehicleKind:null,ackMs:[]}
@@ -468,7 +480,7 @@ function client(cases,isBaseline){
     done=true
     clearInterval(ticker)
     for(const observer of observers){collect(observer.takeRecords());observer.disconnect()}
-    const summary={kind,run,id,convoy,background,expected,events,width:canvas.width,height:canvas.height,quality:options.quality,dpr:devicePixelRatio,
+    const summary={kind,run,id,convoy,background,expected,events,requestedSize:options.recordSize,width:canvas.width,height:canvas.height,quality:options.quality,dpr:devicePixelRatio,
       joinMs:ms(firstRender-joinAt),firstFullMs:ms(firstFull-joinAt),firstFrameMs:ms(first),
       createViewMs:ms(viewSetup),assetsReadyMs:ms(readyAt),cityBuildMs:ms(view.benchBuild),
       scriptStartMs:ms(stage),pings,rows,trace}
@@ -482,7 +494,7 @@ function client(cases,isBaseline){
       output.textContent=await response.text()
       // Optional local sequence. Each pass loads a fresh page and room.
       const sequence=url.searchParams.get('solo')==='1'&&url.searchParams.get('sequence')?.split(',')
-      if(sequence&&sequence.every(s=>['turn','jump','pace','armor','road','city','trip','quay','ox','call'].includes(s)||cases[s]?.model)){
+      if(sequence&&sequence.every(s=>['turn','jump','pace','armor','road','city','trip','quay','ox','call','lane','rush','strip','jet','cycle'].includes(s)||cases[s]?.model)){
         url.searchParams.set('case',sequence.shift())
         url.searchParams.set('sequence',sequence.join(','))
         setTimeout(()=>location.replace(url.href),700)
@@ -499,7 +511,7 @@ function client(cases,isBaseline){
     }
   }
   return {
-    init(){lifecycle({type:'init'});stage=performance.now();view.benchReady=()=>{readyAt=performance.now()};Object.assign(options,{recordSize:[1280,800],quality:'mid'})},
+    init(){lifecycle({type:'init'});stage=performance.now();view.benchReady=()=>{readyAt=performance.now()};Object.assign(options,{recordSize:url.searchParams.get('hd')==='1'?[1920,1080]:[1280,800],quality:'mid'})},
     boot(){
       viewSetup=performance.now()-stage
       nick.value=kind+'-'+id;nick.oninput()
@@ -524,7 +536,20 @@ function client(cases,isBaseline){
         if(e.type==='mounted')events.mounted=(events.mounted||0)+1
       }
     },
-    before(t){frameAt=performance.now();controlsAt(t)},
+    before(t){
+      frameAt=performance.now();controlsAt(t)
+      if(!inject||!me||!start||done)return
+      identity??=room
+      if(t-start<[1100,2600,4400,6500,8500][fault]||fault>=5)return
+      const step=fault++
+      if(step===0||step===3){
+        const ext=canvas.getContext('webgl2').getExtension('WEBGL_lose_context')
+        if(ext){loser=ext;ext.loseContext()}
+        else events.unsupported=true
+      }else if(step===1)throw Error('Local single frame test')
+      else if(step===2)Promise.reject(Error('Local promise test'))
+      else for(let i=0;i<40;i++)window.dispatchEvent(new Event('resize'))
+    },
     queued(){queued=performance.now()},
     predicting(){predictAt=performance.now()},
     predicted(){predictMs=performance.now()-predictAt},
@@ -548,6 +573,14 @@ function client(cases,isBaseline){
       const dt=t-prev
       prev=t
       if(done||!me)return
+      if(inject){
+        if(wasLost&&!canvas.getContext('webgl2').isContextLost()){
+          wasLost=false
+          events.recoveries.push({ms:ms(stop-lossTime),sameRoom:room===identity,draws:view.benchCalls,triangles:view.benchTriangles})
+        }
+        events.faultSteps=fault
+        events.sameRoom=!identity||room===identity
+      }
       if(!start){start=t;firstRender=stop;beat=frameAt;pulses=maxGap=0}
       const at=sentAt.get(me.ack)
       if(at!=null){trace.ackMs.push(ms(stop-at));sentAt.delete(me.ack)}
@@ -634,7 +667,8 @@ function instrument(dir,baseline,manual=false){
         if(code.includes('function send(packet){'))hook('function send(packet){','function send(packet){benchmark.sent(packet)')
         hook('function frame(ms){','function frame(ms){benchmark.before(ms)')
         hook('if(me)predict(dt,ms)','if(me){benchmark.predicting();predict(dt,ms);benchmark.predicted()}')
-        hook('requestAnimationFrame(frame)','benchmark.queued();requestAnimationFrame(frame)')
+        if(code.includes('guardFrames(canvas,frame,{'))hook('guardFrames(canvas,frame,{','guardFrames(canvas,frame,{request:cb=>{benchmark.queued();requestAnimationFrame(cb)},')
+        else hook('requestAnimationFrame(frame)','benchmark.queued();requestAnimationFrame(frame)')
         hook('scene.render(ms/1000,dt,state,me,view)','benchmark.rendering();scene.render(ms/1000,dt,state,me,view);benchmark.after(ms,dt)')
         hook('scene=createView(canvas,options)','benchmark.init();scene=createView(canvas,options);benchmark.boot()')
       }
@@ -678,7 +712,8 @@ function instrument(dir,baseline,manual=false){
         const end=lastIndex+lastPass.length
         code=code.slice(0,end)+';view.benchCalls=renderer.info.render.calls;view.benchTriangles=renderer.info.render.triangles;'+
           'view.benchGeoms=renderer.info.memory.geometries;view.benchTextures=renderer.info.memory.textures;'+code.slice(end)
-        hook('Promise.allSettled(compiles).then(finish)','Promise.allSettled(compiles).then(finish).then(()=>view.benchReady?.())')
+        const wait=code.includes('compiles.splice(0)')?'Promise.allSettled(compiles.splice(0)).then(finish)':'Promise.allSettled(compiles).then(finish)'
+        hook(wait,wait+'.then(()=>view.benchReady?.())')
       }
       return {contents:code,loader:'js'}
     })
@@ -981,7 +1016,8 @@ function save(body,runs,label,hash){
   const all=summarize(rows)
   const convoyTravel=session.peers.slice(1).map(p=>p.car?{kind:p.car.kind,metres:digits(p.car.z-p.from)}:null)
   if(data.convoy)data.convoyTravel=convoyTravel
-  const ready=(!data.convoy||convoyTravel.every(p=>p?.metres>50))&&!data.background&&events.peers===expected&&server.staged&&data.width===1280&&data.height===800&&
+  const hd=data.requestedSize?.[0]===1920&&data.requestedSize?.[1]===1080
+  const ready=(!data.convoy||convoyTravel.every(p=>p?.metres>50))&&!data.background&&events.peers===expected&&server.staged&&data.width===(hd?1920:1280)&&data.height===(hd?1080:800)&&
     Object.values(phaseStats).every(Boolean)&&server.peers.length===expected
   const transitions=[]
   for(const row of rows){
