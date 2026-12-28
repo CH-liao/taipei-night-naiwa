@@ -4,9 +4,9 @@ import {auditKind} from '../tools/armed-audit.js'
 import {fleetSpecs,craftSpecs} from '../public/rules.js'
 import {guided,stations} from '../public/gunnery.js'
 
-test('solo guest · 47 catalogue entries and thirteen armed platforms',()=>{
-  assert.equal(Object.keys(fleetSpecs).length,47)
-  assert.deepEqual(Object.keys(stations).sort(),['apc','bizjet','gunship','heli','hoverbike','jet','jetpack','military','skycar','stealth','tandem','tank','vtol'])
+test('solo guest · 48 catalogue entries and fourteen armed platforms',()=>{
+  assert.equal(Object.keys(fleetSpecs).length,48)
+  assert.deepEqual(Object.keys(stations).sort(),['apc','bizjet','gunship','heli','hoverbike','jet','jetpack','military','skycar','stealth','tandem','tank','ufo','vtol'])
 })
 
 for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, start and turn · '+kind,t=>{
@@ -25,8 +25,8 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   for(const [i,e] of route.shots.entries()){
     assert.equal(e.voice,gun.voice)
     assert.ok(e.error<1e-6)
-    assert.equal(e.rounds,gun.clip-i-1)
-    assert.ok(e.cooldown>0)
+    assert.equal(e.rounds,gun.clip)
+    assert.equal(e.cooldown,0)
   }
   for(const k of ['retained','exited','reboarded','recall','driven'])assert.equal(service[k],true,k+' '+JSON.stringify(service))
   for(const loss of Object.values(service.losses))assert.ok(loss>0&&loss<=40)

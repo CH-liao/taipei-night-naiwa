@@ -371,7 +371,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
     })
     add('p','','倒地或逾時即失敗。駕車及航行關卡限駕駛，空中巡檢高度至少 12 公尺，其他依站點指示。離房後時間照算，換房續跑為單人。')
   }else if(tab==='fleet'){
-    button('導航至夜線車行','47 款展示、試駕、購買與交車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
+    button('導航至夜線車行','48 款展示、試駕、購買與交車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
     const favorites=me.favorites??[]
     for(const kind of [...favorites,...me.garage.filter(k=>!favorites.includes(k))]){
       const pinned=favorites.includes(kind)
@@ -602,7 +602,7 @@ export function hud(me,state,room,view){
   const sight=$('targeting'),show=!!(me.hp&&['hoverbike','gunship'].includes(car?.kind))
   if(sight.hidden===show)sight.hidden=!show
   if(show){
-    const line=car.cooldown>0?'冷卻 '+car.cooldown.toFixed(1)+' s':car.lock>=1?'已鎖定　發射':car.target?'鎖定 '+Math.floor(car.lock*100)+'%':'搜尋目標'
+    const line=car.lock>=1?'已鎖定　發射':car.target?'鎖定 '+Math.floor(car.lock*100)+'%':'搜尋目標'
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
   $('prompt').classList.toggle('riding',!!car)

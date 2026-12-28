@@ -55,8 +55,8 @@ export function confirmArmor(world,v,owner,before){
 export function stationStep(world,v,bodies,dt){
   if(!stations[v.kind])return
   v.recoil=Math.max(0,(v.recoil||0)-dt*(v.kind==='tank'?4.6:12))
-  const previousWait=v.gunWait||0
-  v.gunWait=previousWait>dt+1e-9?previousWait-dt:0
+  v.gunWait=v.gunSpan=0
+  v.reloadSlot=null
   const p=world.players.get(v.seats[gunSeat(v)])
   if(!p||!p.hp||p.vehicle!==v.id||!v.hp||v.expired||v.returning||v.sinking||v.roll){
     v._.servo=null
@@ -66,27 +66,17 @@ export function stationStep(world,v,bodies,dt){
   m.mountPress=null
   if(!Number.isFinite(i.yaw)||world.time-m.last>.6||m.offlineSince!==undefined)return
   v.coax=i.coax
-  if(v.gunWait&&v.reloadSlot&&v[v.reloadSlot]!==0)v.reloadSlot=null
-  const gun=gunOf(v),slot=v.coax?'belt':'rounds'
-  // Swapping weapons, leaving the seat or reconnecting cannot reset a belt.
-  if(v[slot]==null||v[slot]===0&&!v.gunWait)v[slot]=gun.clip
+  const gun=gunOf(v)
+  v[v.coax?'belt':'rounds']=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
   const pose=traverse(v,i,v._.servo??={},dt,near,world.poles)
   const fire=press||i.fire&&!(guided(v.kind)&&i.aim)
-  if(!fire||v.gunWait||v.extension<1||v.ignition===false||!v[slot])return
+  if(!fire||v.extension<1||v.ignition===false)return
   const {dir,muzzle}=pose
-  v[slot]--
-  v.reloadSlot=v[slot]?null:slot
-  v.gunSpan=v[slot]?gun.interval:gun.reload
-  // Preserve fractional cadence through 30 Hz steps only during a
-  // continuous burst. Reload, a fresh press and a blocked muzzle never
-  // accumulate extra fire time. The fastest station cycles in 50 ms.
-  const over=previousWait>0&&previousWait<=dt&&!press&&v[slot]?dt-previousWait:0
-  v.gunWait=v.gunSpan-over
   v.recoil=v.coax?.12:1
   p.protect=0
   const e={type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,trigger:press?.trigger??i.trigger,
-    voice:gun.voice,...muzzle,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z}
+    voice:gun.voice,...(v.kind==='ufo'&&{pulse:true}),...muzzle,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z}
   world.events.push(e)
   if(gun.radius){
     const g={vx:dir.x*gun.speed,vy:dir.y*gun.speed,vz:dir.z*gun.speed,id:'g'+world.nextId++,kind:'rocket',weapon:20,by:p.id,source:v.id,...muzzle,
@@ -96,7 +86,7 @@ export function stationStep(world,v,bodies,dt){
     e.projectile=g.id
   }else{
     const peers=bodies.filter(a=>a!==v)
-    const {target,end,part,post}=traceScene(p,muzzle,dir,245,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
+    const {target,end,part,post}=traceScene(p,muzzle,dir,gun.range??245,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
     Object.assign(e,{tx:end.x,ty:end.y,tz:end.z,post,targetId:target?.id})
     paneHits(world,muzzle,end,peers)
     if(target?.seats){

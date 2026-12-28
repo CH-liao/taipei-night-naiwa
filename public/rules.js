@@ -114,7 +114,9 @@ for(const [kind,spec] of Object.entries(vehicleStats)){
 }
 // Original display and public-stand rosters stay stable. Runtime lookups cover the full garage.
 export const roadSpecs={...vehicleStats,...racers,...newRoad}
-export const craftSpecs={...craftStats,...newCraft}
+export const craftSpecs={...craftStats,...newCraft,
+  ufo:{name:'UFO',w:4.6,d:4.6,height:2.14,seatX:0,seatY:.72,seatZ:0,seats:1,hp:255,speed:32,mass:1040,price:108000}
+}
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
 export const riding=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||['maglev','jetski','hoverbike'].includes(kind)
 export const fleetSpecs={...roadSpecs,...craftSpecs}
@@ -657,6 +659,13 @@ export function craftPanes(kind){
   if(newCraft[kind])glass.push(...fleetPanes(kind,pane))
   else if(newRoad[kind])glass.push(...utilityPanes(kind,pane))
   else if(racers[kind])glass.push(...prototypePanes(kind))
+  else if(kind==='ufo'){
+    // Eight independent glass panels between the radial canopy ribs.
+    for(let i=0;i<8;i++)glass.push(pane(sweep(5,t=>sweep(5,u=>{
+      const a=(i+u+.5)*Math.PI/4,r=1.15*Math.cos(t*1.44)
+      return [r*Math.sin(a),1.07+1.07*Math.sin(t*1.44),r*Math.cos(a)]
+    }))))
+  }
   else if(kind==='heli'){
     glass.push(pane(sweep(6,t=>sweep(12,k=>{
       const f=2*k-1
@@ -981,6 +990,11 @@ function traceCraft(o,d,kind,deploy,vehicle){
       hit=Math.min(hit,rayBox(start,ray,{x:(i&1?1:-1)*(cab.hingeX-.061),z:(front+back)/2,
         base:cab.base,w:.134,d:front-back,h:belt-cab.base}))
     }
+  }
+  else if(kind==='ufo'){
+    oval(0,.74,0,2.3,.45,2.3)
+    oval(0,.47,0,1.1,.46,1.1)
+    oval(0,1.1,0,1.13,1.03,1.13)
   }
   else if(kind==='heli'){
     box(2.16,.25,1.23,-1.35,2.65)

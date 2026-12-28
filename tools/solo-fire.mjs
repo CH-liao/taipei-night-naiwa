@@ -19,7 +19,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     w.npcs=[]
     const gun=gunOf(v)
     let counts=0,losses=0,first=null,booms=0,frames=0
-    for(let i=0;i<1200&&!u.destroyed;i++){
+    for(let i=0;i<1800&&!u.destroyed;i++){
       const {joint}=gunPose(v)
       const yaw=Math.atan2(u.x-joint.x,u.z-joint.z)
       const pitch=Math.atan2(u.y+Math.min(.71,roadSpecs[target].height*.48)-joint.y,Math.hypot(u.x-joint.x,u.z-joint.z))
@@ -32,11 +32,11 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
       }
       frames=i
     }
-    const row={source,target,interval:gun.interval,clip:gun.clip,reload:gun.reload,shots:counts,hits:losses,explosions:booms,seconds:u.destroyed?+((frames-first)*dt).toFixed(3):null}
+    const row={source,target,interval:gun.interval,clip:'unlimited',reload:gun.reload,shots:counts,hits:losses,explosions:booms,seconds:u.destroyed?+((frames-first)*dt).toFixed(3):null}
     result.push(row)
   }
 }
-mkdirSync('evidence/gameplay',{recursive:true})
-writeFileSync('evidence/gameplay/fire.csv',[Object.keys(result[0]).join(','),...result.map(a=>Object.values(a).join(','))].join('\n')+'\n')
+mkdirSync('evidence/fleet-menu',{recursive:true})
+writeFileSync('evidence/fleet-menu/fire.csv',[Object.keys(result[0]).join(','),...result.map(a=>Object.values(a).join(','))].join('\n')+'\n')
 console.table(result.filter(a=>a.explosions!==1))
 assert.ok(result.every(r=>r.explosions===1))

@@ -13,7 +13,7 @@ import {boothAt,marketOpen,onDuty} from './public/market-sites.js'
 import {airportOperations} from './airport-operations.js'
 import {regionSpawns} from './public/world-regions.js'
 import {groups,categoryOf,isMelee,isGun,isLauncher,defaultSlots,spool,smokeBetween,dispersion} from './public/arsenal.js'
-import {reloadSpeed,reloadDuration,pendingLoads,fireInterval,missileInterval} from './public/arsenal.js'
+import {reloadSpeed,reloadDuration,pendingLoads,fireInterval} from './public/arsenal.js'
 import { stepSupplies, markSpawnSupply } from './supply-system.js'
 import {callCraft,stepSummons} from './summon-system.js'
 import {submerged} from './public/world-regions.js'
@@ -1730,7 +1730,7 @@ export class World {
     }
     if(fire)g._.pulse=this.time+.49999
     const bodies=this.vehicles.concat(this.craft)
-    const impulse = w.stun ? .37 : 1
+    const impulse = w.stun ? .37 : (w.impulse??1)
     if(!fire)this.blastProps(g,w.radius,bodies,impulse)
     let hit=false
     for (const a of [...this.actors, ...bodies]) {
@@ -1809,7 +1809,7 @@ export class World {
     const fire = !!pilot?._.launch
     if (pilot) pilot._.launch = false
     const origin = eyes(v, .88)
-    const target = !v.cooldown && pilot && acquire(v, origin, input?.lockRay??input, this.actors, bodies, a => this.canLock(pilot, a))
+    const target = pilot && acquire(v, origin, input?.lockRay??input, this.actors, bodies, a => this.canLock(pilot, a))
     const id = target?.id ?? null
     const event = (type, projectile) => this.events.push({
       type, id: v.id, by: pilot?.id, target: v.target, projectile, ...origin
@@ -1833,7 +1833,7 @@ export class World {
       target: id, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3, owner: pilot } }
     this.projectiles.push(bolt)
     event('launch', bolt.id)
-    v.cooldown = missileInterval
+    v.cooldown = 0
     v.lock = 0
     v.target = null
   }

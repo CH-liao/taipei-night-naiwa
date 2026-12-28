@@ -53,7 +53,7 @@ export const fleetContracts=[
     ['Shift + 空白鍵騰空過旗',-293,152,{tool:'jump',radius:14}],
     ['著地收穩',-287,220,{tool:'straight',min:3}]
   ]),
-  route('松山飛行穿環',1980,260,'air',['jet','stealth','bizjet','vtol','heli','gunship','tandem','skycar','hoverbike'],[
+  route('松山飛行穿環',1980,260,'air',['jet','stealth','bizjet','vtol','heli','gunship','tandem','skycar','hoverbike','ufo'],[
     ['向東穿環・高 46 m',384,-852,ring(46)],
     ['爬升穿環・高 62 m',544,-852,ring(62)],
     ['高點穿環・高 78 m',704,-852,ring(78)],

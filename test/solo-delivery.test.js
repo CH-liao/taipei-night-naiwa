@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {stations} from '../public/gunnery.js'
 import {World} from '../sim.js'
 import {command} from '../missions.js'
-import {callModels,callGroups,callSector,craftPicker} from '../public/summon-ui.js'
+import {fleetMenu,callModels,callGroups,callSector,craftPicker} from '../public/summon-ui.js'
 import {marine,fleetSpecs,nearestCar,craftSpecs} from '../public/rules.js'
 import {deliveries} from '../public/map.js'
 import {releaseSummon} from '../summon-system.js'
@@ -10,7 +11,14 @@ import {previewCraft} from '../public/summon-sites.js'
 import {stepSeconds as dt,unpack} from '../public/sync.js'
 
 test('eight compass groups and short menu each contain the complete catalogue exactly once',()=>{
-  assert.equal(callModels.length,47)
+  assert.deepEqual(fleetMenu.map(c=>c.title),['車輛','飛機','船','特殊'])
+  assert.deepEqual(fleetMenu[0].children.map(c=>c.title),['二輪','一般四輪','工程車','跑車'])
+  assert.deepEqual(fleetMenu[1].children.map(c=>c.title),['直升機','戰機'])
+  assert.ok(fleetMenu[0].models.every(k=>!stations[k]))
+  assert.ok(!fleetMenu[2].children&&!fleetMenu[3].children)
+  assert.deepEqual(fleetMenu[2].models.slice().sort(),Object.keys(fleetSpecs).filter(marine).sort())
+  assert.deepEqual(fleetMenu.flatMap(c=>c.models).sort(),Object.keys(fleetSpecs).sort())
+  assert.equal(callModels.length,48)
   assert.deepEqual([...callModels].sort(),Object.keys(fleetSpecs).sort())
   assert.deepEqual(callGroups.flatMap(g=>g.slice(1)).sort(),Object.keys(fleetSpecs).sort())
   assert.equal(callSector(0,0,160),-1)
@@ -19,8 +27,8 @@ test('eight compass groups and short menu each contain the complete catalogue ex
 
 function select(p,w,k){
   const el=()=>({setAttribute(){},querySelector:el})
-  const rows=callModels.map(el),confirm=el(),panel={
-    addEventListener(){},querySelectorAll:()=>rows,querySelector:key=>key==='#callConfirm'?confirm:el(),
+  const rows=callModels.map(el),confirm=el(),choices=el(),panel={
+    addEventListener(){},querySelectorAll:()=>rows,querySelector:key=>key==='#callConfirm'?confirm:key==='#fleetChoices'?choices:el(),
     close(){this.open=false}
   }
   const asked=[]
@@ -28,6 +36,15 @@ function select(p,w,k){
   const state=unpack({...structuredClone(w.snapshot()),full:true},{})
   ui.start(1,{})
   ui.release(p,state,150)
+  assert.ok(rows.every(row=>row.hidden))
+  const choose=choice=>choices.onclick({target:{closest:()=>({dataset:{choice}})}})
+  const index=fleetMenu.findIndex(c=>c.models.includes(k))
+  choose(index)
+  if(fleetMenu[index].children){
+    assert.ok(rows.every(row=>row.hidden))
+    choose(fleetMenu[index].children.findIndex(c=>c.models.includes(k)))
+  }
+  assert.equal(rows[callModels.indexOf(k)].hidden,false)
   rows[callModels.indexOf(k)].onclick()
   assert.equal(confirm.disabled,false)
   confirm.onclick();confirm.onclick()

@@ -317,33 +317,46 @@ dialog:has(#garage){width:min(94vw,810px);max-height:95vh}
 .callCenter b{font-size:4.05cqw}
 .callCenter em{font-style:normal;color:var(--yellow)}
 .callFooter{position:absolute;top:calc(50% + min(40vmin,284px) + 1vh);text-align:center;padding:.45em .95em;border-radius:7px;background:#0b1426ed;color:#deebff;border:1px solid #8dabc759;font-size:clamp(10px,2vmin,14px)}
-dialog[open]:has(#callList){display:grid;grid-template-rows:auto minmax(0,1fr);width:min(95vw,826px);height:min(92dvh,760px);max-height:94dvh;overflow:hidden}
+dialog[open]:has(#callList){display:grid;grid-template-rows:auto minmax(0,1fr);width:min(95vw,826px);height:min(92dvh,704px);max-height:94dvh;overflow:hidden}
 dialog:has(#callList) .dialoghead{margin-bottom:9px}
-dialog #content:has(#callList){grid-template-rows:auto auto minmax(0,1fr) auto auto;min-height:0}
+dialog #content:has(#callList){grid-template-rows:auto auto minmax(0,1fr) auto auto;min-height:0;gap:10px}
 dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
-dialog #callList+p{margin:0}
-@media(max-height:600px),(max-width:520px){
-  #panel:has(#callList){padding:11px}
+#panel :is(#fleetChoices,#callList,#callConfirm)[hidden]{display:none}
+#fleetTabs{display:flex;align-items:center;gap:12px;min-height:0;grid-row:2}
+#fleetTabs button{padding:6px 13px;background:#20304a;border-radius:9px;min-height:32px}
+#fleetTabs small{margin-left:auto;color:#aac1d6}
+#fleetHelp{grid-row:4;margin:0;color:#b7c9e1;font-size:13px}
+#fleetChoices,#callList{grid-row:3}
+#fleetChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow:auto;min-height:0}
+.fleetDoor{--glow:115 242 214;isolation:isolate;position:relative;overflow:hidden;min-height:115px;display:grid;align-content:center;justify-items:center;gap:5px;border-radius:16px;background:radial-gradient(ellipse at 50% 95%,rgb(var(--glow)/.18),transparent 80%),#162339;border:1px solid rgb(var(--glow)/.27);transition:background-color .15s,border-color .15s}
+.fleetDoor:nth-child(2){--glow:141 185 255}
+.fleetDoor:nth-child(3){--glow:103 224 255}
+.fleetDoor:nth-child(4){--glow:255 198 112}
+.fleetDoor::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(115deg,transparent 0 32px,rgb(var(--glow)/.036) 32px 33px)}
+.fleetDoor svg{width:clamp(68px,14vmin,146px);height:clamp(44px,8.6vmin,90px);fill:none;stroke:rgb(var(--glow));stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 12px rgb(var(--glow)/.3))}
+.fleetDoor strong{font-size:clamp(18px,3vmin,25px);letter-spacing:.08em}
+.fleetDoor small{font-size:13px;color:rgb(var(--glow))}
+.fleetDoor:is(:hover,:focus-visible){background-color:#263c54;border-color:rgb(var(--glow))}
+#callList .callOption{position:relative}
+.fireTag{position:absolute;right:8px;top:8px;font:700 12px/1.55 system-ui;color:#ffdcad;background:#482921;border:1px solid #a46541;border-radius:6px;padding:1px 6px}
+#callList .callOption:has(.fireTag) strong{padding-right:42px}
+@media(max-width:620px),(max-height:550px){
+  #panel:has(#callList){padding:12px}
   #panel:has(#callList) h2{font-size:17px}
   #panel #content:has(#callList){gap:6px}
-  #panel #fleetTabs{flex-wrap:nowrap;overflow:auto;scrollbar-width:thin}
-  #panel #fleetTabs button{flex-shrink:0;padding:6px 9px}
-  #panel #callConfirm{min-height:39px;padding:7px}
+  #panel #callList .callOption{grid-template-columns:1fr;min-height:0;padding:8px}
+  #panel #callList .callOption strong{font-size:14px;padding-right:0}
+  #panel #callList .callOption svg{width:43px}
+  #fleetTabs{gap:8px;font-size:14px}
+  #fleetChoices{gap:8px}
 }
-@media(max-height:460px){
-  #panel #callList+p{display:none}
-  #panel #content:has(#callList){grid-template-rows:auto auto minmax(0,1fr) auto}
-  #panel #callList .callOption{min-height:0}
-}
-#fleetTabs{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
-#fleetTabs button{padding:7px 9px;font-size:13px;letter-spacing:0;border-radius:7px;color:#d4e6ee;background:#20304a}
-#fleetTabs button[aria-pressed=true]{color:#071923;background:var(--mint)}
+@media(max-height:550px){#fleetHelp{display:none}.fleetDoor{min-height:92px;gap:1px;padding:5px}.fleetDoor svg{height:34px}}
 #callList{grid-auto-rows:max-content;align-content:start;max-height:clamp(142px,45vh,480px);overflow:auto;overscroll-behavior:contain;padding:1px 5px 2px 1px;scrollbar-color:#477d8d #101c32}
 #callList :is(button,button:disabled)[hidden]{display:none}
 #callList .callOption{min-width:0;padding:10px 12px;gap:3px;min-height:104px;height:auto;grid-template-columns:54px 1fr;align-content:center;align-items:center;backdrop-filter:none}
 #callList .callOption :is(small,span,b){grid-column:1/-1}
 #callList .callOption strong{font-size:16px}
-@media(max-width:520px){#callList .callOption{grid-template-columns:1fr}#fleetTabs button{min-height:32px}}
+@media(max-width:520px){#callList .callOption{grid-template-columns:1fr}}
 #callList .callOption svg{width:54px;height:30px}
 #callList b:empty,#callList span:empty{display:none}
 #callList .callOption small{font-size:12px}

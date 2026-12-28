@@ -117,7 +117,7 @@ export function canRollJet(v){
 }
 const idle = {}
 function controls(v, input, dt) {
-  const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'
+  const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'||v.kind==='ufo'
   const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
   const {speed:limit,drive,coast,brake:braking,yawRate,climb:rise}=craftTune(v)
   const target = throttle > 0 ? throttle * limit * (i.flight&&i.sprint ? 1.18 : i.sprint||i.flight ? 1 : .8) :
@@ -211,6 +211,10 @@ const contactPoints={
   heli:[
     ['skid',-1.025,0,-.757],['skid',1.025,0,-.757],['skid',-1.025,0,2.516],['skid',1.025,0,2.516],
     ['belly',0,.23,.3],['belly',0,.52,3.34],['belly',0,1.34,-3.38]
+  ],
+  ufo:[
+    ...Array.from({length:8},(_,i)=>['belly',2.28*sin(i*Math.PI/4),.68,2.28*cos(i*Math.PI/4)]),
+    ...[-1,1].flatMap(x=>[-1,1].map(z=>['gear',.76*x,0,.76*z]))
   ],
   hoverbike:[
     ['fan',-.466,.08,-.728],['fan',.466,.08,-.728],['fan',-.466,.08,.747],['fan',.466,.08,.747],

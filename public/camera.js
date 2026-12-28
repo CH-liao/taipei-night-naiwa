@@ -75,7 +75,7 @@ const mounts={
 // Minimum chase length, silhouette height and half-length in metres.
 // Frame from the chassis centre, independent of the gun's traverse and target depth.
 const gunViews={
-  heli:[13,3.1,3.5],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
+  ufo:[9.2,2.15,2.36],heli:[13,3.1,3.5],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
   skycar:[11.9,1.7,2.55],jetpack:[5.4,2.2,.7],
   tank:[14.6,3.56,3.6],apc:[14.5,4,4],military:[12,3.8,3],
   gunship:[19,3.7,5.3],jet:[17,2.6,4.2],stealth:[19,2.7,5],

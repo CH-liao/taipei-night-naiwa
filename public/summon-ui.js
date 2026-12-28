@@ -2,12 +2,13 @@ import {fleetSpecs as craftStats,conditionPercent} from './rules.js'
 import {keyHint} from './controls.js'
 import {previewCraft} from './summon-sites.js'
 
+import {stations} from './gunnery.js'
 import {wheelSteps} from './wheel.js'
 
 // Keep the four original quick picks on the cardinal directions. Diagonals
-// expose the road fleet. A category has the same ordering in both controls.
+// expose the road fleet. The tap menu uses its own branching catalogue.
 export const callGroups=[
-  ['垂直起降','heli','tandem','vtol','skycar','jetpack'],
+  ['垂直起降','heli','tandem','vtol','skycar','jetpack','ufo'],
   ['二輪機車','hoverbike','bike','superbike','naked','dirtbike','cruiser','motogp','maglev'],
   ['水上載具','boat','jetski','catamaran','yacht','sub'],
   ['固定翼','jet','stealth','bizjet'],
@@ -35,6 +36,31 @@ const catalog=callModels.map((k,i)=>{
   const g=groups[i]
   return [k,callGroups[g][0],g===3?'跑道交付':g===2?'河岸交付':'就近交付',paths[k==='gunship'?0:g]]
 })
+// Long press keeps the familiar compass. A tap opens only these four doors.
+const disc='M4 23Q5 18 18 16Q20 6 32 6T46 16Q59 18 60 23Q58 31 32 31T4 23ZM5 23Q32 31 59 23M18 16Q32 20 46 16M13 21h5m10 1h8m10-1h5M21 33l-4 4m26-4 4 4'
+const bikeOutline='M4 27a8 8 0 1 0 16 0 8 8 0 1 0-16 0m40 0a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 27l13-10 6 10H12m19 0 12-13m9 13L40 8h-7M9 13l16 4 5-4h11'
+const modelIcons={
+  ufo:disc,skycar:paths[4],patrol:paths[5],military:paths[5],armored:paths[7],vtol:paths[3],
+  jetpack:'M17 10h9v20H12V15l5-5Zm30 0h-9v20h14V15l-5-5ZM26 12V5h12v18H26m-10 9v4m6-4v4m20-4v4m6-4v4',
+  sub:'M4 23Q4 14 26 14V8h10v6q18 0 24 9-6 9-28 9T4 23ZM31 8V4h6M13 23h3m6 0h3m6 0h3m6 0h3'
+}
+const branch=(title,path,models)=>({title,path,models:models.split(' ')})
+const group=(title,path,children)=>({title,path,children,models:children.flatMap(c=>c.models)})
+export const fleetMenu=[
+  group('車輛',paths[4],[
+    branch('二輪',bikeOutline,'bike superbike naked dirtbike cruiser motogp'),
+    branch('一般四輪',paths[5],'sedan taxi suv patrol buggy armored'),
+    branch('工程車',paths[7],'excavator semi firetruck ambulance bus'),
+    branch('跑車',paths[4],'sport apex gt rally nova viper f1 gt1 dragster')
+  ]),
+  group('飛機',paths[3],[
+    branch('直升機',paths[0],'heli tandem gunship'),
+    branch('戰機',paths[3],'jet stealth vtol bizjet')
+  ]),
+  branch('船',paths[2],'boat jetski catamaran yacht sub'),
+  branch('特殊',disc,'ufo tank apc military hoverbike skycar jetpack maglev hovercar amphibian')
+]
+for(const k of fleetMenu[0].children[0].models)modelIcons[k]=bikeOutline
 const holdMs=400
 export function callSector(x,y,r){
   if(!Number.isFinite(x+y)||Math.hypot(x,y)<.41*r)return -1
@@ -47,14 +73,23 @@ const mark=(el,text)=>{if(el.textContent!==text)el.textContent=text}
 const family=i=>craftStats[catalog[i][0]]
 function card([kind,type,trait,path]){
   const spec=craftStats[kind]
-  return '<button class="callOption" aria-pressed="false">'+icon(path)+'<strong>'+spec.name+'</strong>'+
-    '<small>'+type+' · '+spec.seats+' 人 · '+trait+'</small><span></span><b></b></button>'
+  const armed=stations[kind]?'<em class="fireTag">開火</em>':''
+  const summary=kind==='ufo'?'脈衝機槍 · 105 m':trait
+  return '<button class="callOption" data-model="'+kind+'" aria-pressed="false" hidden>'+armed+
+    icon(modelIcons[kind]??path)+'<strong>'+spec.name+'</strong>'+
+    '<small>'+spec.seats+' 人 · '+summary+'</small><span></span><b></b></button>'
+}
+function categoryCards(items){
+  return items.map(({title,path,models},i)=>
+    '<button class="fleetDoor" data-choice="'+i+'">'+icon(path)+'<strong>'+title+
+    '</strong><small>'+models.length+' 款</small></button>').join('')
 }
 const menuHTML='<div class="callNotice"><strong>全員免費</strong><span id="callCurrent"></span></div>'+
-  '<nav id="fleetTabs" aria-label="載具分類">'+['全部 '+catalog.length,...callGroups.map(g=>g[0])].map((g,i)=>'<button data-tab="'+(i-1)+'" aria-pressed="'+(!i)+'">'+g+'</button>').join('')+'</nav>'+
-  '<div id="callList">'+catalog.map(card).join('')+'</div>'+
-  '<p>免費借用一輛，不會替換私人車。選取後查看取車點，確認時再檢查空位。</p>'+
-  '<button class="primary" disabled id="callConfirm">請選擇載具</button>'
+  '<nav id="fleetTabs" aria-label="載具分類"></nav>'+
+  '<div id="fleetChoices">'+categoryCards(fleetMenu)+'</div>'+
+  '<div id="callList" hidden>'+catalog.map(card).join('')+'</div>'+
+  '<p id="fleetHelp">選擇分類查看載具。免費借用不會替換私人車。</p>'+
+  '<button class="primary" disabled hidden id="callConfirm">請選擇載具</button>'
 const ringHTML='<div class="callDial"><svg class="ring" viewBox="-250 -250 500 500" aria-hidden="true">'+
   callGroups.map((item,i)=>'<path transform="rotate('+45*slots.indexOf(i)+')" d="M-91 -227 A245 245 0 0 1 91 -227 L38 -102 A109 109 0 0 0 -38 -102 Z"/>').join('')+
   '</svg>'+catalog.slice(0,8).map(([kind,type,trait,path],i)=>{
@@ -93,7 +128,7 @@ export function craftPicker(root,panel,dialog,request,notify){
     if(i>=0)places[i]=previewCraft(subject,catalog[i][0],state)
   }
   root.ownerDocument?.addEventListener('wheel',e=>{
-    if(!ring||sector<0||e.ctrlKey||e.metaKey)return
+    if(!ring||sector<0||e.metaKey)return
     e.preventDefault()
     const step=scroll(e)
     if(!step)return
@@ -122,6 +157,7 @@ export function craftPicker(root,panel,dialog,request,notify){
     if(menu){
       mark(menu.current,current(own))
       menu.rows.forEach((el,i)=>{
+        if(el.hidden)return
         el.disabled=!!reason
         el.setAttribute('aria-pressed',String(i===pick))
         mark(el.querySelector('span'),i===pick?where(places[i]):'')
@@ -139,7 +175,7 @@ export function craftPicker(root,panel,dialog,request,notify){
         mark(el.querySelector('small'),callGroups[g][0])
         mark(el.querySelector('span'),callGroups[g].indexOf(callModels[i])+' / '+(callGroups[g].length-1))
       })
-      mark(ring.type,pick<0?'免費借用 · 47 款':catalog[pick][1]+' · '+family(pick).seats+' 人')
+      mark(ring.type,pick<0?'免費借用 · '+catalog.length+' 款':catalog[pick][1]+' · '+family(pick).seats+' 人')
       mark(ring.name,pick<0?'移動滑鼠':family(pick).name)
       mark(ring.place,pick<0?'中央取消':where(places[pick]))
       mark(ring.hint,pick<0?'Esc 取消':allowed(pick)?'放開 '+shortcut+' 召喚':status(pick))
@@ -158,17 +194,37 @@ export function craftPicker(root,panel,dialog,request,notify){
   function showMenu(me,world,now){
     dialog('車庫快選 · 特殊載具召喚',menuHTML)
     menu={rows:panel.querySelectorAll('.callOption'),confirm:panel.querySelector('#callConfirm'),current:panel.querySelector('#callCurrent')}
-    menu.rows.forEach((el,i)=>{el.onclick=()=>{pick=i;locate(i);paint();el.scrollIntoView?.({block:'nearest'})}})
-    const tabs=panel.querySelector('#fleetTabs')
-    tabs.onclick=e=>{
-      const tab=e.target.closest('button[data-tab]')
-      if(!tab)return
-      const g=Number(tab.dataset.tab)
-      if(g!==-1&&groups[pick]!==g)pick=-1
-      for(const b of tabs.children)b.setAttribute('aria-pressed',String(tab===b))
-      menu.rows.forEach((el,i)=>{el.hidden=g!==-1&&g!==groups[i]})
-      panel.querySelector('#callList').scrollTop=0
+    menu.rows.forEach((el,i)=>{el.onclick=()=>{if(!menu||el.hidden||el.disabled)return;pick=i;locate(i);paint();el.scrollIntoView?.({block:'nearest'})}})
+    const tabs=panel.querySelector('#fleetTabs'),choices=panel.querySelector('#fleetChoices')
+    const list=panel.querySelector('#callList'),help=panel.querySelector('#fleetHelp')
+    const trail=[]
+    function browse(){
+      const page=trail.at(-1),items=page?page.children:fleetMenu
+      pick=-1
+      tabs.innerHTML=page?'<button data-up>‹ 返回</button><strong>'+trail.map(p=>p.title).join('　/　')+
+        '</strong><small>'+page.models.length+' 款</small>':''
+      choices.hidden=!items
+      if(items)choices.innerHTML=categoryCards(items)
+      list.hidden=menu.confirm.hidden=!!items
+      menu.rows.forEach((el,i)=>{
+        const pos=items?-1:page.models.indexOf(callModels[i])
+        el.hidden=pos<0
+      })
+      // Keep reading and keyboard order identical to the visible grid.
+      if(!items)for(const kind of page.models)list.append?.(menu.rows[callModels.indexOf(kind)])
+      help.textContent=items?'選擇分類查看載具。免費借用不會替換私人車。':
+        page.title==='特殊'?'UFO 可懸停，手動瞄準，射程 105 m。武裝載具按住左鍵連射。':'選擇載具查看取車點，再確認召喚。'
+      list.scrollTop=choices.scrollTop=0
       paint()
+    }
+    choices.onclick=e=>{
+      const button=e.target.closest('button[data-choice]')
+      if(!button||choices.hidden)return
+      const next=(trail.at(-1)?.children??fleetMenu)[Number(button.dataset.choice)]
+      if(next){trail.push(next);browse()}
+    }
+    tabs.onclick=e=>{
+      if(e.target.closest('[data-up]')){trail.pop();browse()}
     }
     menu.confirm.onclick=()=>{
       if(!menu||!panel.open||menu.confirm.disabled||pick<0)return
@@ -177,6 +233,7 @@ export function craftPicker(root,panel,dialog,request,notify){
     }
     refreshAt=0
     update(me,world,now)
+    browse()
   }
   function showRing(me,world,now){
     root.innerHTML=ringHTML;root.hidden=false

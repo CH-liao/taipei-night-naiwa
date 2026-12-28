@@ -21,7 +21,7 @@ export function forwardThrust(i,speed,target,drive){
 // Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
 // altitude rate, vertical response, roll gain and lateral compliance.
 export const initialTrim={
-  heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
+  ufo:[17,15,20,2.02,11],heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
 }
 const trim={
   stealth:[15.6,2.15,15,1.08,18,18,.66,.045],
@@ -202,7 +202,7 @@ export function fleetControls(v,input,h){
 }
 
 const thrustTypes={
-  heli:'單主旋翼',jet:'雙渦輪',boat:'船外機',hoverbike:'單渦輪',
+  ufo:'環形升力器',heli:'單主旋翼',jet:'雙渦輪',boat:'船外機',hoverbike:'單渦輪',
   stealth:'埋入式噴射',gunship:'重型主旋翼',bizjet:'尾置雙發',tandem:'串列雙旋翼',
   vtol:'傾轉雙風扇',skycar:'輪驅／四點升力',jetpack:'背負雙噴筒',maglev:'雙磁環',
   jetski:'水噴射',yacht:'雙軸螺槳',catamaran:'雙體噴流',sub:'雙側推進器'

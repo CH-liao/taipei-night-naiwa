@@ -508,7 +508,7 @@ export function createView(canvas,options){
       }
       if(e.preview||e.projectile)return
       // Confirm the actual authoritative endpoint once, even on a local preview.
-      const line=streak(muzzle,.05,flash).mesh
+      const line=streak(muzzle,.05,e.pulse?shield:flash).mesh
       line.scale.set(.022,.022,muzzle.distanceTo(end))
       line.lookAt(end)
       line.position.lerp(end,.5)
@@ -744,12 +744,10 @@ export function createView(canvas,options){
         reticle.classList.toggle('aimed',aim)
         reticle.dataset.radius='8'
         reticle.style.setProperty('--focus','8px')
-        const gun=gunOf(station),wait=station.gunWait||0
-        const progress=wait?Math.floor(100*(1-wait/station.gunSpan)):100
-        const count=(station.coax?station.belt:station.rounds)??gun.clip
+        const gun=gunOf(station)
         const status=!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
         const hit=performance.now()<view.plate?.until?'　'+view.plate.text:''
-        const caption=gun.name+' '+count+'　'+status+'　'+(wait?(count?'冷卻 ':'裝填 ')+progress+'%':'就緒')+hit
+        const caption=gun.name+' ∞　'+status+hit
         if(target.textContent!==caption)target.textContent=caption
         const dot=clear?strikeDot:obstruction
         if(dot){

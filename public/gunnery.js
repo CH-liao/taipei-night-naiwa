@@ -1,5 +1,4 @@
 import {tailZ,podZ,ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
-import {cooldownScale} from './arsenal.js'
 import {vehiclePose,traceScene,traceWall} from './rules.js'
 
 const {PI,cos,sin,atan2,hypot,abs,min,max,sqrt}=Math
@@ -7,21 +6,19 @@ const clamp=(x,l,h)=>max(l,min(h,x))
 const wrap=x=>atan2(sin(x),cos(x))
 const offset=(p,d,s)=>({x:p.x+d.x*s,y:p.y+d.y*s,z:p.z+d.z*s})
 const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
-const cannon={name:'主砲',voice:'cannon',interval:1.85,clip:6,reload:4.8,speed:94,damage:580,blast:230,radius:8.6}
-const autocannon={name:'機砲',voice:'autocannon',interval:.23,clip:18,reload:2.8,speed:124,damage:98,blast:34,radius:2.1}
-const chain={name:'旋轉機砲',voice:'chain',interval:.1,clip:42,reload:2.5,speed:173,damage:53,blast:16,radius:1.25}
-const mg={name:'車載機槍',voice:'mountedMG',interval:.104,clip:60,reload:2.6,speed:190,damage:32,blast:0,radius:0}
-const rocket={name:'火箭',voice:'rocket',interval:.78,clip:8,reload:3.25,speed:59,damage:274,blast:142,radius:5.6}
-// The co-axial gun is shared by multiple stations. Scale each unique
-// definition once, not once per station or on each change of seat.
-for(const gun of [cannon,autocannon,chain,mg,rocket])gun.interval*=cooldownScale
-// Independent hull damage per confirmed hit, unaffected by actor balance.
-for(const [gun,structure] of [[mg,5.8],[chain,6.5],[autocannon,14]]){
-  gun.reload*=.25
-  gun.structure=structure
-}
+// One confirmed shot per simulation tick while held. Values are per
+// 30 Hz step, rounded from sustained damage including the former reloads.
+// The clip field is retained only for compatibility with old state readers.
+const continuous={interval:0,reload:0,clip:1}
+const cannon={...continuous,name:'主砲',voice:'cannon',speed:94,damage:12,blast:5,radius:8.6,impulse:.021}
+const autocannon={...continuous,name:'機砲',voice:'autocannon',speed:124,damage:22,blast:8,radius:2.1,structure:3.16,impulse:.226}
+const chain={...continuous,name:'旋轉機砲',voice:'chain',speed:173,damage:28,blast:8,radius:1.25,structure:3.4,impulse:.523}
+const mg={...continuous,name:'車載機槍',voice:'mountedMG',speed:190,damage:17,blast:0,radius:0,structure:3.1}
+const rocket={...continuous,name:'火箭',voice:'rocket',speed:59,damage:12,blast:6,radius:5.6,impulse:.044}
+const pulse={...mg,name:'脈衝機槍',damage:13,structure:2.25,range:105}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 export const stations={
+  ufo:station(pulse,4.5,PI,-1.32,1.1),
   heli:station(mg,6,PI,-1.42,1.25),tandem:station(mg,6,PI,-1.42,1.25),
   bizjet:station(mg,6,PI,-1.42,1.25),skycar:station(mg,6,PI,-1.42,1.25),
   jetpack:station(mg,6,PI,-1.42,1.25),
@@ -33,7 +30,7 @@ export const stations={
 export const guided=k=>k==='hoverbike'||k==='gunship'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
-export const hasSecondary=kind=>kind==='tank'||!!tailZ[kind]&&stations[kind]?.gun!==mg
+export const hasSecondary=kind=>kind==='tank'||!!tailZ[kind]&&stations[kind]?.gun.voice!=='mountedMG'
 export const gunOf=v=>v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 // Rotation columns of the rendered chassis (Y X Z). Transposition converts
 // the centred world ray to a local gun solution even while banked.
@@ -134,9 +131,10 @@ export function traverse(v,control,motor,dt,bodies,poles){
 export function aimFromSight(v,camera,optical,bodies,actors,poles){
   const pose=gunPose(v),o=pose.pivot
   const start=offset(camera,optical,max(0,(o.x-camera.x)*optical.x+(o.y-camera.y)*optical.y+(o.z-camera.z)*optical.z))
-  const {end}=traceScene(null,start,optical,245,bodies,actors,null,poles)
+  const range=gunOf(v).range??245
+  const {end}=traceScene(null,start,optical,range,bodies,actors,null,poles)
   const x=end.x-o.x,z=end.z-o.z
   const pitch=atan2(end.y-o.y,hypot(x,z)-(pose.coax?0:hardpoints[v.kind][3]))
-  const hit=traceScene(null,pose.muzzle,pose.dir,245,bodies,actors,null,poles)
+  const hit=traceScene(null,pose.muzzle,pose.dir,range,bodies,actors,null,poles)
   return {yaw:atan2(x,z),pitch,end,impact:hit.end,pose}
 }

@@ -412,7 +412,7 @@ function connect(ready){
     if(me.vehicle!==view.vehicle||me.seat!==view.seat){
       look.board(performance.now(),me,state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle))
       view.seat=me.seat
-      coax=false;localShot=0;view.gunReady=0;view.plate=null
+      coax=false;localShot=0;view.plate=null
       resetInput()
     }
     if(reset){view.zero=view.swing=null;view.readyAt=0;view.lastPunch=-Infinity;swings.length=0;swingTrigger=undefined}
@@ -630,6 +630,11 @@ function eventEffect(e){
   }
   if((e.type==='buy'||e.type==='delivery')&&e.id===me.id)sound('ui')
 }
+// Capture the browser zoom gesture before the map or either wheel handles it.
+// Do not stop propagation: game controls still receive the original delta.
+window.addEventListener('wheel',e=>{
+  if(e.ctrlKey&&me&&!leaving&&!document.hidden&&e.cancelable)e.preventDefault()
+},{capture:true,passive:false})
 const held=k=>keys.has(k)
 const piloting=()=>me?.hp&&me.vehicle&&me.seat===0&&flies(me.kind)
 const flightModifier=e=>piloting()&&!e.altKey&&!e.metaKey&&(e.ctrlKey||e.code==='ControlLeft'||e.code==='ControlRight')
@@ -714,11 +719,10 @@ function input(press=false,safe=false){
     if(safe===true)packet.safe=true
     if(press===true&&packet.fire&&me.vehicle&&view.mountSight){
       const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
-      if(isGunner(v,me)&&!v.gunWait&&v.ignition!==false&&!(guided(v.kind)&&packet.aim)&&
-        view.mountSight.ready&&view.mountSight.id===v.id&&now>=(view.gunReady||0)){
+      if(isGunner(v,me)&&v.ignition!==false&&!(guided(v.kind)&&packet.aim)&&
+        view.mountSight.ready&&view.mountSight.id===v.id){
         const gun=gunOf({...v,coax})
         localShot=packet.seq
-        view.gunReady=now+gun.interval*1000
         mountedFlash(v,view.mountSight.pose,gun.voice)
       }
     }
@@ -768,19 +772,19 @@ document.addEventListener('keydown',e=>{
     if(!e.repeat&&code==='KeyP'&&$('map')){e.preventDefault();panel.close()}
     return
   }
-  // Let the simulator use either Ctrl only at the flight controls. Keep
-  // the close guard during the entire key hold, even if W never reaches us.
-  if(flightModifier(e)&&!leaving&&!backoff&&!interrupted){
-    if(e.code==='ControlLeft'||e.code==='ControlRight'){
-      e.preventDefault()
-      if(!e.repeat){
-        clearChord()
-        keys.add(e.code)
-        window.addEventListener('beforeunload',guardClose)
-        input()
-      }
-      return
+  // Ctrl alone must not cancel a wheel or steal its scroll. Retain the
+  // close guard even if the browser consumes the following W key.
+  if((e.code==='ControlLeft'||e.code==='ControlRight')&&!e.altKey&&!e.metaKey&&!leaving&&!backoff&&!interrupted){
+    e.preventDefault()
+    if(!e.repeat){
+      clearChord()
+      keys.add(e.code)
+      window.addEventListener('beforeunload',guardClose)
+      if(piloting())input()
     }
+    return
+  }
+  if(flightModifier(e)&&!leaving&&!backoff&&!interrupted){
     if(!['KeyW','KeyS','KeyA','KeyD','Space','KeyX','ShiftLeft','KeyC'].includes(code))return interruptChord(e)
   }else if(shortcut(e))return interruptChord(e)
   if(chord)clearChord()

@@ -154,7 +154,7 @@ export function weaponWheel(root,hintKey=t=>t){
   }
   // Pointer lock routes wheel events to the canvas, not the overlay.
   root.ownerDocument.addEventListener('wheel',e=>{
-    if(root.hidden||!player||pick<0||!e.deltaY||e.ctrlKey)return
+    if(root.hidden||!player||pick<0||!e.deltaY)return
     e.preventDefault()
     const step=scroll(e)
     if(!step)return

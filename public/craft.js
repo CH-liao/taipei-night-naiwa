@@ -14,7 +14,7 @@ const {sin,cos,PI,abs,max,min}=Math
 const tau=2*PI,half=PI/2,sides=[-1,1]
 const white=0xe8eff9,brass=0xe5b675,steel=0x4f637d,ink=0x162336
 const liveries={
-  heli:0xff6816,jet:0xb2bed0,boat:0xba1127,hoverbike:0x7c21db
+  ufo:0x6088ad,heli:0xff6816,jet:0xb2bed0,boat:0xba1127,hoverbike:0x7c21db
 }
 const sweep=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
 const circle=(n,fn)=>sweep(n,t=>fn(cos(t*tau),sin(t*tau)))
@@ -394,6 +394,37 @@ function boltBody(b,x,y,z,scale=1){
     b.face(dark,[f(.062,.082),f(.121,.07),f(.059,.171)])
   }
 }
+function saucer(b,part){
+  // The stationary cabin is separated from the illuminated drive rim.
+  cockpit(b,'ufo')
+  ring(b,carbon,0,0,[[.12,.03],[.12,.64],[.29,1.21],[.51,2.03],[.68,2.28]],48)
+  ring(b,enamel,0,0,[[.76,2.3],[.87,2.17],[1.06,1.46],[1.1,1.13]],48)
+  ring(b,chrome,0,0,[[1.06,1.15],[1.11,1.14],[1.11,1.08]],40)
+  ring(b,ink,0,0,[[.68,2.28],[.76,2.3]],48)
+  ring(b,cyan,0,0,[[.1,.19],[.1,.54],[.14,.62]],24)
+  ring(b,carbon,0,0,[[2.115,.18],[2.14,.13],[2.14,0]],16)
+  for(const x of [-.76,.76])for(const z of [-.76,.76]){
+    b.rail(steel,[x*.82,.41,z*.82],[x,.07,z],.09)
+    b.add(rubber,x,.04,z,.27,.08,.27)
+  }
+  const rim=parts()
+  for(let i=0;i<24;i++){
+    const a=i*tau/24,u=sin(a),v=cos(a)
+    if(i%3===0){
+      // Span the windscreen between ribs, keeping the centre sight clear.
+      const q=a+PI/8
+      chain(b,steel,sweep(9,t=>[1.15*sin(q)*cos(t*1.44),1.07+1.07*sin(t*1.44),1.15*cos(q)*cos(t*1.44)]),.025)
+    }
+    b.rail(i%3?carbon:chrome,[1.24*u,1.105,1.24*v],[2.19*u,.86,2.19*v],.035,.026)
+    b.rail(i===0?amber:i===12?red:ice,[1.78*u,.982,1.78*v],[2.12*u,.895,2.12*v],.12,.027)
+    rim.skin(i%4?cyan:ice,sweep(4,t=>{
+      const q=a+t*.192
+      return [[2.299*sin(q),.695,2.299*cos(q)],[2.305*sin(q),.75,2.305*cos(q)]]
+    }))
+  }
+  part('driveRim',rim,[0,0,0])
+}
+
 function hoverbike(b,part){
   // Single axial turbine with two short pairs of winglets; the launch rails
   // sit beneath the rear wing, clear of the pilot's boots.
@@ -483,6 +514,7 @@ export function buildCraft(kind){
   if(kind==='heli')helicopter(frame,panes,part)
   if(kind==='jet')jet(frame,panes,part)
   if(kind==='boat')boat(frame,panes,part)
+  if(kind==='ufo')saucer(frame,part)
   if(kind==='hoverbike')hoverbike(frame,part)
   const s=craftStats[kind],x=-s.seatX,y=s.seatY,z=s.seatZ
   if(kind==='hoverbike'||kind==='jetski'||kind==='maglev'){
@@ -673,6 +705,7 @@ export function makeCraft(kind,variant,model){
         delete m.userData.brokenMount
       }
       switch(m.name){
+        case 'driveRim':m.rotation.y=rotor;break
         case 'wheelDoor':
           m.visible=deploy>.04
           m.scale.y=max(.01,deploy)

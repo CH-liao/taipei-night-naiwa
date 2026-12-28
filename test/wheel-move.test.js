@@ -32,9 +32,9 @@ async function session(keys={},query=''){
   Object.assign(wheel,{ownerDocument:document,hidden:true,firstChild:{getBoundingClientRect:()=>({width:400})},
     querySelectorAll:selector=>Array.from({length:selector==='.wheel-guide span'?2:8},
       ()=>Object.assign(element(),{lastChild:element()}))})
-  const ring=$('summonWheel'),menu=Array.from({length:4},element),confirm=element()
+  const ring=$('summonWheel'),menu=Array.from({length:4},element),confirm=element(),choices=element()
   Object.assign(ring,{hidden:true,firstChild:wheel.firstChild,querySelectorAll:()=>Array.from({length:4},element)})
-  Object.assign(panel,{querySelectorAll:()=>menu,querySelector:sel=>sel==='#callConfirm'?confirm:element(),
+  Object.assign(panel,{querySelectorAll:()=>menu,querySelector:sel=>sel==='#callConfirm'?confirm:sel==='#fleetChoices'?choices:element(),
     close(){this.open=this.map=false;this.dispatchEvent(new Event('close'))}})
   let socket,renderFrame,sendInput,now=1000,view,content
   class Socket{
@@ -92,7 +92,7 @@ async function session(keys={},query=''){
     press(0);release(0)
   }
   return {wheel,panel,window,document,canvas,packets,world,player,view,emit,down,up,tick,press,release,acquire,storage,
-    audio,effects,flashes,ring,menu,confirm,dialog:()=>content,render:ms=>renderFrame(now+=ms),
+    audio,effects,flashes,ring,menu,choices,confirm,dialog:()=>content,render:ms=>renderFrame(now+=ms),
     messages,room:()=>lobby,receive,
     move:(dx,dy,age=0)=>emit('mousemove',{movementX:dx,movementY:dy,clientX:640+dx,clientY:360+dy,buttons:1},now-age),
     actions:()=>packets.filter(p=>p.type==='act'),
@@ -156,6 +156,15 @@ test('browser modifier chords cancel movement, firing and both wheels without in
     down('KeyW');down('Tab');move(100,0)
     assert.equal(emit('keydown',{code,[prop]:true}),false)
     assert.equal(window.dispatchEvent(new Event('beforeunload',{cancelable:true})),false)
+    if(prop==='ctrlKey'){
+      assert.ok(!wheel.hidden)
+      const scroll=Object.assign(new Event('wheel',{cancelable:true}),{ctrlKey:true,deltaY:120})
+      assert.equal(window.dispatchEvent(scroll),false)
+      assert.equal(window.dispatchEvent(new Event('wheel',{cancelable:true})),true)
+      assert.equal(emit('wheel',{ctrlKey:true,deltaY:120}),false)
+      assert.ok(!wheel.hidden)
+      emit('keydown',{code:'KeyF',ctrlKey:true})
+    }
     assert.ok(wheel.hidden)
     for(const key of ['KeyW','KeyA','KeyS','KeyD','KeyR','KeyP','KeyF','Tab','Digit1','Digit8','Space','ArrowLeft']){
       assert.equal(emit('keydown',{code:key,[prop]:true}),false)
@@ -164,7 +173,12 @@ test('browser modifier chords cancel movement, firing and both wheels without in
     up(code);up('Tab')
     assert.ok(window.dispatchEvent(new Event('beforeunload',{cancelable:true})))
     down('KeyM');render(420);move(100,0)
-    emit('keydown',{code,[prop]:true});press(0);release(0)
+    emit('keydown',{code,[prop]:true})
+    if(prop==='ctrlKey'){
+      assert.ok(!ring.hidden)
+      emit('keydown',{code:'KeyF',ctrlKey:true})
+    }
+    press(0);release(0)
     up(code);up('KeyM')
     const c=tick()
     assert.ok(ring.hidden&&wheel.hidden&&!panel.open&&!c.fire&&!c.x&&!c.z&&!c.jump)
@@ -176,7 +190,7 @@ test('browser modifier chords cancel movement, firing and both wheels without in
 })
 
 test('P opens and closes the map, Y switches view, M tap requires a second confirmation',async()=>{
-  const {down,up,panel,view,render,actions,menu,confirm,dialog,press,move,release}=await session()
+  const {down,up,panel,view,render,actions,menu,choices,confirm,dialog,press,move,release}=await session()
   down('KeyP');down('KeyP',true)
   assert.ok(panel.open&&panel.map)
   assert.ok(!view.settings.firstPerson)
@@ -195,6 +209,9 @@ test('P opens and closes the map, Y switches view, M tap requires a second confi
   press(0);move(100,0);release(0)
   assert.deepEqual(actions(),[])
   assert.ok(view.settings.firstPerson&&panel.open&&!panel.map)
+  assert.ok(menu.every(row=>row.hidden))
+  choices.onclick({target:{closest:()=>({dataset:{choice:'3'}})}})
+  assert.equal(menu[1].hidden,false)
   assert.ok(!menu[1].disabled)
   menu[1].onclick()
   assert.deepEqual(actions(),[])
@@ -297,21 +314,27 @@ test('all directions request only a model, and delivery navigation follows the s
 })
 
 test('pointer release during a short menu cannot fire, reopen settings or submit a stale choice',async()=>{
-  const {down,up,panel,acquire,document,emit,menu,confirm,change,render,actions,window,tick}=await session()
+  const {down,up,panel,acquire,document,emit,menu,choices,confirm,change,render,actions,window,tick}=await session()
   acquire(true)
-  down('KeyM');up('KeyM')
-  menu[1].onclick()
+  function selectSpecial(){
+    down('KeyM');up('KeyM')
+    menu[1].onclick()
+    assert.ok(confirm.disabled)
+    choices.onclick({target:{closest:()=>({dataset:{choice:'3'}})}})
+    menu[1].onclick()
+  }
+  selectSpecial()
   document.pointerLockElement=null;emit('pointerlockchange')
   assert.ok(panel.open&&!confirm.disabled)
   change({callCooldown:12});render(500)
-  assert.ok(confirm.disabled&&menu.every(button=>button.disabled))
+  assert.ok(confirm.disabled&&menu.every(button=>button.hidden||button.disabled))
   assert.match(confirm.textContent,/12 秒/)
   change({callCooldown:0});render(500)
   assert.ok(!confirm.disabled)
   down('Escape');up('Escape')
   confirm.onclick()
   assert.ok(!panel.open)
-  down('KeyM');up('KeyM');menu[1].onclick()
+  selectSpecial()
   window.dispatchEvent(new Event('blur'))
   confirm.onclick()
   assert.ok(!panel.open&&!tick().wheel)

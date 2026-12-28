@@ -53,7 +53,7 @@ test('station ring only on the confirmed empty slot and stops on death, exit, sw
   const me={hp:100,id:'p',vehicle:'v',seat:0},v={id:'v',kind:'tank',coax:true,belt:0,reloadSlot:'belt',seats:['p'],gunSpan:.65,gunWait:.65}
   const progress=()=>loadFraction(me,{received:1000},1.325,v)
   assert.ok(Math.abs(progress()-.5)<1e-6)
-  assert.equal(gunOf(v).reload,.65)
+  assert.equal(gunOf(v).reload,0)
   for(const [obj,key,val] of [[v,'coax',false],[v,'destroyed',true],[me,'vehicle',null],[me,'hp',0],[v,'belt',1],[v,'gunWait',0]]){
     const before=obj[key];obj[key]=val;assert.equal(progress(),null);obj[key]=before
   }

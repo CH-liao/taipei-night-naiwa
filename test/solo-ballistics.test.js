@@ -23,7 +23,7 @@ function range(kind='tank'){
   }
   return {v,p,w,step}
 }
-test('armoured vehicle: one press, wheel cancellation, rate cap, belts, clamped input',()=>{
+test('armoured vehicle: one press, wheel cancellation, step cap, immediate weapon swap, clamped input',()=>{
   const {v,p,w,step}=range()
   const fire={fire:true,seq:7,pitch:.03,yaw:v.yaw,gunWait:0,rounds:600,aimOffset:[Infinity,-99],muzzle:{x:0,y:0,z:0}}
   w.input(p.id,fire)
@@ -39,16 +39,14 @@ test('armoured vehicle: one press, wheel cancellation, rate cap, belts, clamped 
   assert.ok(e.x>490&&e.y>2.45&&e.y<2.95)
   const fired=gunPose({...v,recoil:0}).muzzle
   assert.ok(Math.hypot(e.x-fired.x,e.y-fired.y,e.z-fired.z)<1e-6)
-  assert.equal(v.rounds,5)
   assert.equal(w.projectiles.length,1)
-  // The shared breech stays locked through 27 ticks (900 ms). The
-  // 925 ms main-gun interval frees it on tick 28, not on weapon swap.
-  for(let i=0;i<27;i++)step({...fire,coax:true})
+  const before=w.events.filter(e=>e.type==='mounted').length
+  for(let i=0;i<32;i++)step({...fire,coax:true})
+  assert.equal(w.events.filter(e=>e.type==='mounted').length,before+32)
   assert.equal(w.projectiles.length,1)
-  assert.equal(v.belt,60)
-  for(let i=0;i<5;i++)step({...fire,coax:true})
-  assert.equal(v.belt,57)
-  assert.equal(v.rounds,5)
+  step(fire)
+  assert.equal(w.projectiles.length,2)
+  assert.equal(v.gunWait,0)
   assert.ok(w.events.filter(e=>e.type==='mounted').every(a=>Number.isFinite(a.ty)))
 })
 test('turret follows the shorter arc in world space through 180 degrees, grades and bank',t=>{
@@ -91,7 +89,7 @@ test('direct mounted shell replaces splash, armored crew and damaged hull stay a
   const g={id:'g',kind:'rocket',source:'test',x:v.x+5,y:1,z:v.z,weapon:20,by:null,fuse:1,
     _:{dir:{x:-1,y:0,z:0},gun:stations.tank.gun}}
   assert.equal(w.projectileStep(g,.1),false)
-  assert.equal(specs.hp-vehicleHealth(v),Math.ceil(580*.51))
+  assert.equal(specs.hp-vehicleHealth(v),Math.ceil(stations.tank.gun.damage*.51))
   assert.ok(p.hp>60&&p.vehicle===v.id)
   assert.equal(w.events.filter(e=>e.type==='boom').length,1)
 })

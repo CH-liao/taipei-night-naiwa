@@ -264,10 +264,10 @@ test('authenticated but invalid fields, malformed compression, and unverified da
   assert.equal(s.read(),'bad')
 })
 
-test('columnar fleet records restore 47 ordered favorites and all three maps with 24 weapons',async t=>{
+test('columnar fleet records restore 48 ordered favorites and all three maps with 24 weapons',async t=>{
   const s=await store(t),a=modern()
   a.garage=Object.keys(fleetPrices)
-  assert.equal(a.garage.length,47)
+  assert.equal(a.garage.length,48)
   const columns={mods:[],styles:[],kits:[],favorites:[]}
   delete a.mods;delete a.styles;delete a.kits;delete a.favorites
   for(let i=0;i<a.garage.length;i++){

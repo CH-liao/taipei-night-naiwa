@@ -4,6 +4,7 @@ export const hardpoints={
   tank:[0,2.25,0,.517,5.275],
   apc:[0,3.65,-.673,.275,1.985],
   military:[0,3.44,-.365,.225,1.46],
+  ufo:[0,.42,2.39,0,.59],
   heli:[0,.36,3.49,0,.73],
   bizjet:[0,.56,6.86,0,.94],
   tandem:[0,.53,5.96,0,.91],
@@ -20,7 +21,7 @@ export const hardpoints={
 export const ringHeight=.45
 // Mirrored fire control on aircraft: a shared magazine, one active muzzle.
 // A shot looking aft must never originate behind the nose and cross the pilot.
-export const tailZ={heli:-3.45,bizjet:-6.86,tandem:-5.96,skycar:-2.51,jetpack:-.61,jet:-4.4,stealth:-4.52,gunship:-4.95,vtol:-3.48,hoverbike:-1.61}
+export const tailZ={ufo:-2.39,heli:-3.45,bizjet:-6.86,tandem:-5.96,skycar:-2.51,jetpack:-.61,jet:-4.4,stealth:-4.52,gunship:-4.95,vtol:-3.48,hoverbike:-1.61}
 export function podZ(kind,yaw,aft){
   return tailZ[kind]&&(aft??(Math.cos(yaw)<-1e-8))?tailZ[kind]:hardpoints[kind][2]
 }

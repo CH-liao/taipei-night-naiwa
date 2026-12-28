@@ -6,7 +6,7 @@ import {water,ground} from './map.js'
 const {abs,PI,round,max,min}=Math
 const plate=new T.PlaneGeometry(1,1)
 const accents={
-  heli:'#ffc183',jet:'#69cdff',stealth:'#f6b751',gunship:'#b6e99a',bizjet:'#e4d5a4',tandem:'#acd177',
+  ufo:'#72ffe4',heli:'#ffc183',jet:'#69cdff',stealth:'#f6b751',gunship:'#b6e99a',bizjet:'#e4d5a4',tandem:'#acd177',
   vtol:'#72f0ec',skycar:'#ff995a',hoverbike:'#b6a8ff',jetpack:'#7ae9ff',maglev:'#4fe2fb',
   boat:'#ff9f9c',yacht:'#f2dea1',jetski:'#defa4c',catamaran:'#8dcdff',sub:'#ffd074'
 }

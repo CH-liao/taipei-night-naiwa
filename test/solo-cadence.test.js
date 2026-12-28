@@ -116,7 +116,7 @@ test('tank cooldown lasts exactly 45 steps even when the key was tapped one step
   w.step(dt);fire()
   assert.equal(w.events.filter(e=>e.type==='burst').length,2)
 })
-for(const kind of ['hoverbike','gunship'])test(kind+' · reacquisition stays separate from the 39-step missile cooldown',()=>{
+for(const kind of ['hoverbike','gunship'])test(kind+' · reacquisition starts immediately after launch',()=>{
   const {w,p}=range(0)
   const v=parkedCraft({kind,x:410,y:0,z:-874,yaw:Math.PI/2},26)
   w.craft.push(v)
@@ -130,9 +130,9 @@ for(const kind of ['hoverbike','gunship'])test(kind+' · reacquisition stays sep
   }
   step(25);assert.ok(v.lock>0&&v.lock<1)
   step(1);assert.equal(v.lock,1)
-  step(1,true);assert.equal(v.cooldown,1.3)
+  step(1,true);assert.equal(v.cooldown,0)
   assert.equal(w.projectiles.length,1)
-  step(38);assert.ok(v.cooldown>0&&v.lock===0)
+  step(1);assert.ok(v.lock>0&&v.lock<1)
   step(1);assert.equal(v.cooldown,0)
   assert.equal(w.events.filter(e=>e.type==='launch').length,1)
 })
