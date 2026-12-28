@@ -1404,6 +1404,15 @@ export class World {
     Object.assign(v,{hp:0,structure:0,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
       lightsBroken:15,broken:65535,punctures:15,siren:false,blink:0,speed:0,spin:0,lateral:0,vy:0,
       rpm:0,gunWait:0,recoil:0,lock:0,target:null,boost:0,damage:{front:1,rear:1,left:1,right:1}})
+    if(flies(v.kind)){
+      // A destroyed airframe no longer runs the powered flight controller.
+      // Resolve the surface below once, including decks and rooftops.
+      const floor=supportHeight(v)
+      const river=water.find(r=>abs(v.x-r.x)<r.w/2&&abs(v.z-r.z)<r.d/2&&r.y>=floor)
+      v._.impactY=river?.y??floor
+      v._.wetImpact=!!river
+      v.grounded=v.y<=v._.impactY+.01
+    }
     if(v.pressure)v.pressure=v.pressure.map(()=>0)
     this.events.push({type:'boom',wreck:v.id,id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
       radius:min(8,max(3.2,s.d*.94)),kind:v.kind})
@@ -1878,6 +1887,16 @@ export class World {
     const m = v._
     m.crash = down(m.crash, dt)
     v.cooldown = down(v.cooldown, dt)
+    if(v.destroyed&&!v.grounded&&m.impactY!=null){
+      v.vy-=9.81*dt
+      v.y=max(m.impactY,v.y+v.vy*dt)
+      if(v.y===m.impactY){
+        if(v.vy < -2)this.events.push({type:m.wetImpact?'splash':'crash',id:v.id,x:v.x,y:v.y,z:v.z,
+          force:min(4,-v.vy*.15),speed:-v.vy,face:'bottom'})
+        v.grounded=true
+        v.vy=0
+      }
+    }
     if(v.summoned && !v.hp)return
     if (!v.summoned && (!v.hp || m.abandoned > 70 && !v.seats.some(Boolean))) {
       v.respawn = down(v.respawn, dt)

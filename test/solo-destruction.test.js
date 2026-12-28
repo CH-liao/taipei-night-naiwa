@@ -53,3 +53,18 @@ test('pooled particles are bounded, expire and clear when leaving the room',()=>
   fx.emit({x:0,y:0,z:0});fx.update(.01,0)
   assert.ok(fx.group.children.every(b=>!b.count))
 })
+
+test('airborne wrecks drop onto the runway, impact once and expire',()=>{
+  const w=new World(),p=w.add('p','試飛'),v=w.act(p.id,'callCraft','heli')
+  Object.assign(v,{x:330,y:45,z:-940,grounded:false})
+  w.dent(v,99999,null,null,'heavy')
+  for(let i=0;i<30;i++)w.step(1/30)
+  assert.ok(v.y>30&&v.y<43&&!v.grounded)
+  for(let i=0;i<100;i++)w.step(1/30)
+  assert.equal(v.y,0)
+  assert.ok(v.grounded)
+  assert.equal(w.events.filter(e=>e.id===v.id&&e.type==='crash').length,1)
+  assert.equal(w.events.filter(e=>e.wreck===v.id).length,1)
+  for(let i=0;i<430;i++)w.step(1/30)
+  assert.ok(!w.craft.includes(v))
+})

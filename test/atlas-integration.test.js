@@ -12,7 +12,7 @@ import { Group } from 'three'
 
 // Node has no raster canvas. Only the coordinate/state helpers are tested here.
 globalThis.Path2D=class {rect(){}}
-const {visiblePlayer,magnify,mapLocation}=await import('../public/atlas.js')
+const {visiblePlayer,magnify,mapLocation,atlasPoints}=await import('../public/atlas.js')
 delete globalThis.Path2D
 const snapshot=w=>unpack({...w.snapshot(),full:true},{})
 test('losing an expiring item under a delivery restores the original waypoint at the correct height',()=>{
@@ -97,4 +97,17 @@ test('an item in the rear lens appears once, then leaves the batch when the mirr
   assert.equal(size(),rear)
   room.update(3,p,16,no,null)
   assert.equal(size(),0)
+})
+
+test('atlas points use valid world locations, layer filters and no NPC positions',()=>{
+  const w=new World(),p=w.add('map','地圖')
+  const car=w.act(p.id,'callCraft','sedan')
+  const state=snapshot(w),me=state.players.get(p.id)
+  const points=atlasPoints(state,me,{tick:0},280)
+  assert.ok(points.every(q=>q.name&&q.use&&Number.isFinite(q.x+q.z)))
+  for(const icon of ['☆','■','⚙','H','✈','⚓','P','A8','▣','◇'])assert.ok(points.some(q=>q.icon===icon),icon)
+  assert.ok(points.some(q=>q.id===car.id&&q.use==='召喚載具'))
+  assert.ok(points.every(q=>!w.npcs.some(a=>a.id===q.id)))
+  const layers={places:false,jobs:false,shops:false,goods:false,cars:false,travel:false,craft:false}
+  assert.deepEqual(atlasPoints(state,me,{layers,tick:0},280),[])
 })

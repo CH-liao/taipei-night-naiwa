@@ -212,7 +212,7 @@ export function drive(v, input, dt) {
       const reserve=clamp((speed-4)/7,0,1)*corner
       longitudinal*=1-.84*reserve
     }
-    const drag=water*.053*speed*speed+(chute?.013*(v.deploy||0)*speed*speed:0)
+    const drag=water*.053*speed*speed
     if(drag&&speed)longitudinal-=sign(v.speed)*min(speed/h,drag)
     longitudinal-=slope
     // Account for the extra load carried by the driven wheels on launch.
@@ -235,6 +235,9 @@ export function drive(v, input, dt) {
       v.power=0
       longitudinal=-min((v.speed-limit)/h,3.55,c.coast*(1.4+.026*speed+.0006*speed*speed))-slope
     }
+    // Parachute drag acts on the chassis independently of tyre grip.
+    // Limit the opening load and taper drag as the car slows.
+    if(chute&&v.deploy&&speed)longitudinal-=sign(v.speed)*min(speed/h,v.deploy*min(24,.013*speed*speed))
     const ceiling=max(limit,v.speed-h*min(0,slope))
     if(s.tracks){
       // A skid-steer chassis turns by commanding opposite belt speeds.
