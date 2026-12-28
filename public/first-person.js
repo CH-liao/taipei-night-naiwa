@@ -204,9 +204,8 @@ export function firstPersonKit(){
   function render(renderer){
     const clear=renderer.autoClear
     renderer.autoClear=false
-    renderer.clearDepth()
-    renderer.render(scene,camera)
-    renderer.autoClear=clear
+    try{renderer.clearDepth();renderer.render(scene,camera)}
+    finally{renderer.autoClear=clear}
   }
   return {scene,camera,update,render}
 }

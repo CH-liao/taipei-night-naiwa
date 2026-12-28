@@ -809,10 +809,10 @@ export function createSectors(parent){
        transformed.z += leaf*.012*sin(streetTime*.83+position.z*.62);
        vColor.rgb *= 1.0-streetRain*(.05+.07*leaf);`)
   }
-  const queue=[]
+  const queue=[],retire=[]
   const stats={pending:0,buildMs:0,update,services:shared.services.update,boards:shared.services.mesh}
   let litAt=-Infinity,lastMotion=-Infinity
-  let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0
+  let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0,lastYaw=0
   function update(camera,v,tick=0){
     breeze.value=performance.now()*.001
     if(Math.abs(tick-litAt)>5){
@@ -829,8 +829,10 @@ export function createSectors(parent){
     const speed=abs(v?.speed??0)
     const distance=330+max(0,y-45)*1.76
     if(abs(camera.far-distance)>4){camera.far=distance;camera.updateProjectionMatrix()}
-    if(abs(x-lastX)+abs(z-lastZ)>14||abs(y-lastHeight)>7||abs(speed-lastSpeed)>8){
-      queue.length=0
+    if(abs(x-lastX)+abs(z-lastZ)>14||abs(y-lastHeight)>7||abs(speed-lastSpeed)>8||
+      (speed>10&&Math.cos(v.yaw-lastYaw)<.94)){
+      queue.length=retire.length=0
+      lastYaw=v?.yaw??0
       lastX=x;lastZ=z;lastHeight=y;lastSpeed=speed
       const lead=min(235,speed*4),yaw=v?.yaw??0,dx=lead*Math.sin(yaw),dz=lead*Math.cos(yaw)
       for(const s of specs){
@@ -844,15 +846,7 @@ export function createSectors(parent){
         if(s.mesh){
           s.mesh.visible=near<distance+156||s.span
           if(s.detail)s.detail.visible=s.detailed
-          if(near>distance+360&&!preload){
-            shared.services.remove(s.mesh)
-            parent.remove(s.mesh)
-            for(const m of s.mesh.children){
-              if(m.isInstancedMesh)m.dispose()
-              else if(!m.geometry.userData.permanentGate)m.geometry.dispose()
-            }
-            s.mesh=s.detail=null
-          }
+          if(near>distance+360&&!preload)retire.push(s)
         }else if(preload){
           s.priority=priority;queue.push(s)
         }
@@ -865,6 +859,19 @@ export function createSectors(parent){
       s.mesh=makeSector(s,shared)
       if(s.detail)s.detail.visible=s.detailed
       parent.add(s.mesh)
+      if(performance.now()-start>1.6)break
+    }
+    // Dispose only invisible, out-of-range tiles. Recompute this list on
+    // each route change so a returning player can immediately reuse them.
+    for(let n=0;retire.length&&n<3;n++){
+      const s=retire.pop()
+      shared.services.remove(s.mesh)
+      parent.remove(s.mesh)
+      for(const m of s.mesh.children){
+        if(m.isInstancedMesh)m.dispose()
+        else if(!m.geometry.userData.permanentGate)m.geometry.dispose()
+      }
+      s.mesh=s.detail=null
       if(performance.now()-start>1.6)break
     }
     shared.services.flush()
