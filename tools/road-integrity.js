@@ -87,11 +87,15 @@ export async function audit(root='.'){
   // cabs it deliberately exercises a pre-existing overlap on arrival.
   function sweep(kind,hz,panel){
     const s=roadSpecs[kind],v=rig(kind,s.speed),motor=driverPrediction()
-    Object.assign(v,{x:panel?6.85:-6.85,z:6.85-.065-s.d/2-.04})
+    // Tall mechs would start inside the cross-arm. Approach the same
+    // diameter post from its unobstructed side at the opposite corner.
+    const clearArm=kind==='mech'&&!panel
+    const shaftZ=clearArm?-6.85:6.85
+    Object.assign(v,{x:panel||clearArm?6.85:-6.85,z:shaftZ-.065-s.d/2-.04})
     const embedded=!!blockedByWall(v,s)
     motor.receive(driver,0,0,true,[v],new Map())
     const body=motor.frame(1/hz,{z:1},driver,1000/hz)
-    return {hz,panel,embedded,penetration:!!blockedByWall(body,s)||body.z+s.d/2>6.85-.065+1e-6}
+    return {hz,panel,embedded,penetration:!!blockedByWall(body,s)||body.z+s.d/2>shaftZ-.065+1e-6}
   }
   function count(){
     const v=rig('bike')

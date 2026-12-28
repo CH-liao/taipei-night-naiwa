@@ -11,7 +11,7 @@ for(const kind of ['walk','sprint','left','right','diagonal','jump','tap','rever
       const r=trial({kind,hz,rtt,jitter,phase})
       assert.ok(r.error<.0011&&r.pull<.002&&r.overshoot<.002,JSON.stringify(r))
       if(kind==='tap')assert.ok(Math.abs(r.end-.0945)<.0001)
-      if(kind==='sprint')assert.ok(Math.abs(r.end-8.1675)<.0001)
+      if(kind==='sprint')assert.ok(Math.abs(r.end-9.801)<.0001)
       if(kind==='wall')assert.ok(r.end<4.036&&r.end>3.8)
       pull=Math.max(pull,r.pull);late=Math.max(late,r.overshoot)
       px=Math.max(px,r.drift);settled=Math.max(settled,r.settled)
@@ -29,7 +29,7 @@ test('input timing cannot grant extra travel, resurrect movement or inject a cli
     const start=p.z
     for(let i=0;i<30;i++)input(1,at+i*3)
     w.playerStep(p,1/30)
-    assert.ok(p.z-start<=.250001)
+    assert.ok(p.z-start<=.300001)
   }
   input(0,90324)
   for(let i=0;i<6;i++)w.playerStep(p,1/30)

@@ -24,11 +24,11 @@ test('held Shift+W waits for stamina to recover and prediction matches every tra
     assert.ok(Math.abs(pos.z - p.z) < 1e-6, 'prediction drift at tick ' + tick)
     if (before.speed !== p.speed) {
       changes.push([tick, p.speed])
-      if (p.speed === 7.5) assert.ok(before.stamina >= 25)
+      if (p.speed === 9) assert.ok(before.stamina >= 25)
       else assert.ok(before.stamina <= 1)
     }
   }
-  assert.deepEqual(changes.map(c => c[1]), [7.5, 4.5, 7.5, 4.5, 7.5, 4.5])
+  assert.deepEqual(changes.map(c => c[1]), [9, 4.5, 9, 4.5, 9, 4.5])
   for (let i = 1; i < changes.length; i++) assert.ok(changes[i][0] - changes[i - 1][0] >= 48)
 })
 
@@ -66,7 +66,7 @@ test('Q charges all four melee weapons, all guns and thrown weapons require left
   }
 })
 
-test('a queued Q cannot fire or reload a newly equipped weapon', () => {
+test('a queued Q cannot fire or suppress the normal empty magazine reload', () => {
   for (const ammo of [0, 1]) {
     const w = new World(), p = w.add('p', '甲')
     w.give(p, 2, { ammo, reserve: 12 })
@@ -75,7 +75,7 @@ test('a queued Q cannot fire or reload a newly equipped weapon', () => {
     w.act(p.id, 'equip', 2)
     w.step(dt)
     assert.equal(p.inventory[2].ammo, ammo)
-    assert.equal(p.reload, 0)
+    assert.equal(p.reload, ammo?0:1.3/1.5)
     assert.ok(!w.events.some(e => e.type === 'shot'))
   }
 })

@@ -14,7 +14,7 @@ export const callGroups=[
   ['固定翼','jet','stealth','bizjet'],
   ['跑車賽道','gt','sport','apex','rally','nova','viper','f1','gt1','hovercar','dragster'],
   ['一般四輪','sedan','taxi','suv','buggy','amphibian'],
-  ['武裝防護','mech','railtank','spider','tank','apc','armored','military','gunship'],
+  ['武裝防護','tank','mech','railtank','spider','apc','armored','military','gunship'],
   ['工程勤務','patrol','bus','firetruck','ambulance','semi','excavator']
 ]
 const slots=[0,4,1,5,2,6,3,7]
@@ -40,6 +40,11 @@ const catalog=callModels.map((k,i)=>{
 const disc='M4 23Q5 18 18 16Q20 6 32 6T46 16Q59 18 60 23Q58 31 32 31T4 23ZM5 23Q32 31 59 23M18 16Q32 20 46 16M13 21h5m10 1h8m10-1h5M21 33l-4 4m26-4 4 4'
 const bikeOutline='M4 27a8 8 0 1 0 16 0 8 8 0 1 0-16 0m40 0a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 27l13-10 6 10H12m19 0 12-13m9 13L40 8h-7M9 13l16 4 5-4h11'
 const modelIcons={
+  mech:'M27 3h10v7H27zM23 10h18l-2 11-7 3-7-3zM23 9 11 8 7 14l9 3 4-3m21-5 12-1 4 6-9 3-4-3M11 16l-3 11h7l4-10m34-1 3 11h-7l-4-10M25 22l-6 7-3 8h11l5-13 5 13h11l-3-8-6-7M29 6h6',
+  railtank:'M6 26h43l-6 9H12zM5 25l6-7h31l8 7M18 18l4-8h14l5 8M36 11 60 7v4l-21 4M14 30h26M22 6h9',
+  spider:'M20 16 27 9h10l7 7-4 9H24zM24 20h16m-18-6L13 8 5 26m15-8-9-1-7 15m19-11-9 5-3 10m31-22 9-6 8 18M44 18l9-1 7 15m-19-11 9 5 3 10M29 24l-3 6m9-6 3 6',
+  skyfort:'M3 17 43 11l18 6-8 6H9zM13 24l5 6h29l5-6M16 17l32-2M22 14V7h9l4 5M26 7V3M10 25l4 10h6m34-10-4 10h-6',
+  ufo2:'M21 7 6 18l11 13 9-7-7-6zM43 7l15 11-11 13-9-7 7-6zM23 18a9 9 0 1 0 18 0 9 9 0 1 0-18 0M28 18a4 4 0 1 0 8 0 4 4 0 1 0-8 0M28 31l4 6 4-6',
   ufo:disc,skycar:paths[4],patrol:paths[5],military:paths[5],armored:paths[7],vtol:paths[3],
   jetpack:'M17 10h9v20H12V15l5-5Zm30 0h-9v20h14V15l-5-5ZM26 12V5h12v18H26m-10 9v4m6-4v4m20-4v4m6-4v4',
   sub:'M4 23Q4 14 26 14V8h10v6q18 0 24 9-6 9-28 9T4 23ZM31 8V4h6M13 23h3m6 0h3m6 0h3m6 0h3'
@@ -55,7 +60,8 @@ export const fleetMenu=[
   ]),
   group('飛機',paths[3],[
     branch('直升機',paths[0],'heli tandem gunship'),
-    branch('戰機',paths[3],'jet stealth vtol bizjet')
+    branch('戰機',paths[3],'jet stealth vtol'),
+    branch('商務機',paths[3],'bizjet')
   ]),
   branch('船',paths[2],'boat jetski catamaran yacht sub'),
   branch('特殊',disc,'mech skyfort railtank spider ufo2 ufo tank apc military hoverbike skycar jetpack hovercar amphibian')
@@ -74,7 +80,7 @@ const family=i=>craftStats[catalog[i][0]]
 function card([kind,type,trait,path]){
   const spec=craftStats[kind]
   const armed=stations[kind]?'<em class="fireTag">武裝</em>':''
-  const summary=spec.ability??(kind==='ufo'?'脈衝機槍 · '+stations.ufo.gun.range+' m':kind==='hovercar'?'懸停 · 熱追蹤飛彈':trait)
+  const summary=['jet','stealth','vtol'].includes(kind)?'熱追蹤導彈 · 爆裂機槍':spec.ability??(kind==='ufo'?'脈衝機槍 · '+stations.ufo.gun.range+' m':kind==='hovercar'?'懸停 · 熱追蹤飛彈':trait)
   return '<button class="callOption" data-model="'+kind+'" aria-pressed="false" hidden>'+armed+
     icon(modelIcons[kind]??path)+'<strong>'+spec.name+'</strong>'+
     '<small>'+spec.seats+' 人 · '+summary+'</small><span></span><b></b></button>'

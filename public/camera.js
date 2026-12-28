@@ -127,7 +127,11 @@ export function followCamera(camera){
     origin.copy(chassis||(wide?mount:pos))
     const upright=kind==='jetpack'||busStand(me)||mount&&deckPose(mount,me.seat)
     const seatedEye=seated&&firstPerson&&(kind==='jet'?fighterEye:lowSeat(me.kind||kind)||!me.seat&&riderEye[me.kind])
-    if(framing&&!firstPerson){
+    if(operate&&firstPerson&&['mech','ufo2','skyfort'].includes(armed.kind)){
+      // Roof-mounted sight clears the head, deck and the rotating ring.
+      origin.copy(armed)
+      origin.y+=armed.kind==='mech'?7.15:armed.kind==='ufo2'?3.84:6.72
+    }else if(framing&&!firstPerson){
       origin.copy(armed);origin.y+=framing[1]*.5
     }else if(operate&&firstPerson&&!mount){
       origin.copy(gunPose(armed.coax?{...armed,coax:false}:armed).pivot)

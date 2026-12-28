@@ -13,7 +13,8 @@ import {stepSeconds as dt,unpack} from '../public/sync.js'
 test('eight compass groups and short menu each contain the complete catalogue exactly once',()=>{
   assert.deepEqual(fleetMenu.map(c=>c.title),['車輛','飛機','船','特殊'])
   assert.deepEqual(fleetMenu[0].children.map(c=>c.title),['二輪','一般四輪','工程車','跑車'])
-  assert.deepEqual(fleetMenu[1].children.map(c=>c.title),['直升機','戰機'])
+  assert.deepEqual(fleetMenu[1].children.map(c=>c.title),['直升機','戰機','商務機'])
+  assert.deepEqual(fleetMenu[1].children[1].models,['jet','stealth','vtol'])
   assert.ok(fleetMenu[0].children[0].models.includes('maglev'))
   assert.ok(fleetMenu[3].models.includes('hovercar')&&stations.hovercar)
   assert.ok(fleetMenu[0].models.every(k=>!stations[k]))
@@ -68,7 +69,10 @@ for(const k of callModels)test('solo M menu to F driver and powered departure ·
   assert.equal(p.callCooldown,7.5)
   assert.ok(Math.hypot(evt.x-at.x,evt.z-at.z)<.03,'preview and actual differ')
   assert.equal(before,JSON.stringify([p.money,p.garage,p.mods,p.kits,p.styles]))
-  if(!marine(k)&&!craftSpecs[k]?.runway&&k!=='jet')assert.ok(evt.distance<18)
+  if(k==='skyfort'){
+    assert.ok(evt.distance<65)
+    if(evt.distance>=18)assert.equal(evt.reason,'近處空間不足')
+  }else if(!marine(k)&&!craftSpecs[k]?.runway&&k!=='jet')assert.ok(evt.distance<18)
   const {x,y,z}=evt
   Object.assign(p,{x,y,z,yaw:Math.atan2(v.x-x,v.z-z)})
   assert.ok(w.free(p,{...p}),'boarding point blocked')

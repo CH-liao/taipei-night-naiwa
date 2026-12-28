@@ -584,6 +584,12 @@ function vtol(b,part){
         return [[1.35*cos(a),-.13,1.35*sin(a)],[1.353*cos(a),-.089,1.353*sin(a)]]
       }))
     }
+    for(let j=0;j<6;j++){
+      duct.skin(j%3?0xf3b239:cyan,sweep(12,t=>{
+        const a=j*tau/6+t*.76
+        return [[1.144*cos(a),.268,1.144*sin(a)],[1.233*cos(a),.269,1.233*sin(a)]]
+      }))
+    }
     vertical(duct,chrome,0,0,[[.187,1.085],[.227,1.108],[.229,1.141]],32)
     for(let j=0;j<8;j++){
       const f=j*tau/8

@@ -1,6 +1,6 @@
 import {specialAirLimit} from './fleet-craft-physics.js'
 import {nitrous} from './flight-input.js'
-import {guided,isGunner,hasSecondary} from './gunnery.js'
+import {guided,isGunner,hasSecondary,fighter} from './gunnery.js'
 import {groups,isMelee,isGun} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
 import {showroom} from './fleet-showroom.js'
@@ -571,11 +571,11 @@ export function hud(me,state,room,view){
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
       car.stall?'失速　W 加速恢復升力':'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway||car.kind==='vtol'&&car.deploy>.8)?'減速':'減速／倒退')+'　Ctrl 或 C 抬頭　Shift 壓頭　空白加速　X 噴射'+
-        (isGunner(car,me)?'　左鍵開火':'')+(!me.rideGun&&guided(car.kind)?'　右鍵或 L 鎖定':'')
+        (isGunner(car,me)?'　左鍵開火':'')+(!me.rideGun&&!fighter(car.kind)&&guided(car.kind)?'　右鍵或 L 鎖定':'')
 
   }
   if(car&&!me.seat&&!me.exitConfirm){
-    const help={buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'滑鼠操砲　左鍵開火　右鍵精瞄　R 切換主砲／機槍　E 衝擊',excavator:'R 切換關節　− / = 操作　E 推移',
+    const help={buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'滑鼠操砲　左鍵開火　右鍵精瞄　R 切換主砲／爆裂機槍　E 衝擊',excavator:'R 切換關節　− / = 操作　E 推移',
       semi:'E 停妥裝卸貨櫃',taxi:'E 接送行人',bus:'E 站牌開關門',apc:'E 後艙',armored:'E 保全裝卸',
       ambulance:'E 救援',firetruck:'E 雲梯及水柱',patrol:'E 警示',dragster:'E 減速傘'}
     if(help[car.kind])guidance+='　'+help[car.kind]+(car.mode?' · 啟用':'')
@@ -592,7 +592,7 @@ export function hud(me,state,room,view){
       if(price)guidance+='　'+(marine(car.kind)?'靠岸停穩':car.grounded?'停穩':'降落停穩')+'後按 B 維修 ＄'+price
     }
     if(isGunner(car,me)&&!special&&car.kind!=='tank')guidance+='　左鍵開火　右鍵精瞄'
-    if(special&&isGunner(car,me)&&hasSecondary(car.kind))guidance+='　R 切換'+(car.coax?'原武裝':'機槍')
+    if(special&&isGunner(car,me)&&hasSecondary(car.kind))guidance+='　R 切換'+(fighter(car.kind)?car.coax?'爆裂機槍':'熱追蹤導彈':car.coax?'原武裝':'爆裂機槍')
     if(car.depleted)guidance+='　0% 仍可駕駛'
     if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance
   }
@@ -600,17 +600,17 @@ export function hud(me,state,room,view){
     if(me.rideGun)guidance='左鍵射擊　右鍵瞄準　R 裝填　1 '+(car.kind==='hoverbike'?'切回車載武器':'收槍')+'　2 手槍　3 衝鋒槍'
     else guidance+='　2 手槍　3 衝鋒槍'
   }
-  if(special&&me.seat>0&&isGunner(car,me))guidance='左鍵開火　右鍵鎖定飛彈　R 切換機槍　F 離座'
+  if(special&&me.seat>0&&isGunner(car,me))guidance='左鍵開火　右鍵鎖定飛彈　R 切換爆裂機槍　F 離座'
   if(special&&me.seat>0&&car.kind==='yacht')guidance='WASD 甲板移動　C 回座　F 靠岸離開'
   if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
   if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
   if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
   if(me.parachute||me.swimming)hint=(me.parachute?'降落傘 · WASD 滑行':me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按住空白上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
-  const sight=$('targeting'),show=!!(me.hp&&!me.rideGun&&guided(car?.kind))
+  const sight=$('targeting'),show=!!(me.hp&&!me.rideGun&&guided(car?.kind)&&(!fighter(car.kind)||car.coax))
   if(sight.hidden===show)sight.hidden=!show
   if(show){
-    const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'%':car.kind==='hovercar'?'熱追蹤 · 右鍵或 L 鎖定':'搜尋目標'
+    const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'%':fighter(car.kind)?'熱追蹤 · 對準前方目標':car.kind==='hovercar'?'熱追蹤 · 右鍵或 L 鎖定':'搜尋目標'
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
   $('prompt').classList.toggle('riding',!!car)

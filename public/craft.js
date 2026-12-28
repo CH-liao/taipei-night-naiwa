@@ -505,6 +505,40 @@ const dust=new T.MeshBasicMaterial({color:0xdfc997,transparent:true,opacity:.24,
 const haze=new T.MeshBasicMaterial({color:0xffedd3,transparent:true,opacity:.069,depthWrite:false})
 foam.forceSinglePass=fire.forceSinglePass=dust.forceSinglePass=true
 
+// Folded wing tips, turbine vanes and twin seeker rails share one airframe mesh.
+function interceptKit(b,kind){
+  const delta=kind==='stealth',lift=kind==='vtol'
+  const trim=delta?0xf95b36:lift?0xf3b239:0x16cbe9
+  for(const side of sides){
+    const pt=(x,y,z)=>[side*x,y,z]
+    const fin=(x,y,z,c,w)=>[pt(x-w,y,z),pt(x,y+.018,z+c),pt(x+w,y,z),pt(x-w,y,z)]
+    if(!lift){
+      const x=delta?4.61:3.06,z=delta?-3.27:-2.16,y=delta?.69:.65
+      b.skin(carbon,[fin(x,y,z,.68,.081),fin(x+.14,y+.29,z-.12,.43,.044),fin(x+.19,y+.49,z-.21,.24,.021)])
+      b.skin(trim,[fin(x+.19,y+.49,z-.21,.24,.021),fin(x+.2,y+.54,z-.22,.19,.012)])
+      const edge=delta?[pt(1.34,1.11,.91),pt(2.9,.897,-.79),pt(4.62,.72,-3.11)]:
+        [pt(1.12,.815,.56),pt(1.98,.757,-.29),pt(3.04,.695,-1.32)]
+      chain(b,ink,edge,.116,.042)
+      chain(b,trim,edge.map(([x,y,z])=>[x,y+.025,z]),.044,.019)
+      for(let i=0;i<5;i++){
+        const h=(delta?1.09:.841)-.012*i,a=(delta?1.39:1.06)+.116*i
+        b.rail(carbon,pt(a,h,-.59-.135*i),pt(a+.28,h-.03,-.93-.135*i),.098,.053)
+        b.rail(i===0?trim:steel,pt(a,h+.025,-.57-.135*i),pt(a+.28,h,-.91-.135*i),.022)
+      }
+    }else{
+      b.skin(ink,[fin(.64,1.04,-2.6,1.6,.1),fin(.97,1.69,-2.96,.88,.05),fin(1.1,2.06,-3.08,.55,.03)])
+      b.skin(trim,[fin(1.1,2.06,-3.08,.55,.03),fin(1.116,2.13,-3.1,.52,.018)])
+      b.rail(cyan,pt(.997,1.78,-2.76),pt(.852,1.46,-2.26),.055,.032)
+    }
+    const x=delta?2.14:lift?.777:1.56,y=delta?.467:lift?.282:.414,z=delta?-1.65:lift?.036:-1.2
+    b.add(ink,side*x,y+.134,z,.12,.31,.81)
+    tube(b,steel,side*x,y,[[z-.737,.05],[z-.69,.09],[z+.55,.09],[z+.75,.042]],12)
+    tube(b,trim,side*x,y,[[z+.38,.093],[z+.48,.093]],12)
+    tube(b,ice,side*x,y,[[z+.75,.042],[z+.8,0]],12)
+    b.skin(carbon,[fin(x,y+.03,z-.7,.35,.04),fin(x+.155,y+.057,z-.76,.13,.022)])
+  }
+}
+
 export function buildCraft(kind){
   const frame=parts(),glass=parts(),panes=craftPanes(kind),moving=[]
   function part(name,data,position){
@@ -513,6 +547,7 @@ export function buildCraft(kind){
   if(newCraft[kind])fleetCraft(kind,frame,part,panes)
   if(kind==='heli')helicopter(frame,panes,part)
   if(kind==='jet')jet(frame,panes,part)
+  if(kind==='jet'||kind==='stealth'||kind==='vtol')interceptKit(frame,kind)
   if(kind==='boat')boat(frame,panes,part)
   if(kind==='ufo')saucer(frame,part)
   if(kind==='hoverbike')hoverbike(frame,part)

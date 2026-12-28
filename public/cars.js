@@ -235,11 +235,40 @@ function scooter(){
   return {closedFrame:body.finishMesh(),axles,doors:[],rim:'bike',mirrors}
 }
 
+import {isTitan,buildTitan,makeTitan} from './titans.js'
+// Only cached stock parts share topology. Broken panes and deformed panels
+// use private clones, so their draw ranges and writable indices stay independent.
+const topology=new Map()
+function shareIndex(g){
+  const index=g?.index
+  if(!index)return
+  const a=index.array,key=a.BYTES_PER_ELEMENT+':'+a.length
+  let group=topology.get(key)
+  if(!group)topology.set(key,group=[])
+  for(const original of group){
+    if(original===index)return
+    const b=original.array
+    let i=0
+    while(i<a.length&&a[i]===b[i])i++
+    if(i===a.length){g.setIndex(original);return}
+  }
+  group.push(index)
+}
 export function warmCar(kind){
   if(!cache.has(kind)){
-    const model=newRoad[kind]?buildUtility(kind):craftStats[kind]?buildCraft(kind):
+    const model=isTitan(kind)?buildTitan(kind):newRoad[kind]?buildUtility(kind):craftStats[kind]?buildCraft(kind):
       racers[kind]?buildPrototype(kind):kind==='bike'?scooter():bodywork(kind)
-    if(model.rim)wheel(model.rim)
+    if(model.rim)shareIndex(wheel(model.rim))
+    if(model.closedGlass){
+      const original=model.closedGlass.index
+      shareIndex(model.closedGlass)
+      const shared=model.closedGlass.index
+      if(shared!==original){
+        if(model.windows?.index===original)model.windows.setIndex(shared)
+        for(const door of model.doors??[])if(door.pane?.index===original)door.pane.setIndex(shared)
+      }
+    }
+    for(const piece of model.moving??[])shareIndex(piece.geometry)
     cache.set(kind,model)
   }
   return cache.get(kind)
@@ -423,6 +452,7 @@ function coachDamage(group,model,doors,kind,shell){
 
 export function makeCar(kind, variant=0) {
   const model = warmCar(kind)
+  if(isTitan(kind))return makeTitan(kind,model)
   if(craftStats[kind]||newRoad[kind]){
     const group=newRoad[kind]?makeUtility(kind,variant,model):makeCraft(kind,variant,model)
     if(model.closedGlass){

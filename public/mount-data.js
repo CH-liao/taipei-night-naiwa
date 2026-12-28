@@ -1,7 +1,7 @@
 // [yaw pivot X, Y, Z, trunnion offset along rotated +Z, tube length] in metres.
 // Hull basis is vehiclePose (YXZ), then local Y turret and local -X elevation.
 export const hardpoints={
-  mech:[0,5.76,.8,.18,1.66],railtank:[0,2.68,0,.38,5.32],spider:[0,3,0,.15,1.85],
+  mech:[0,6.04,1.79,.18,2.56],railtank:[0,2.68,0,.38,5.32],spider:[0,3.35,0,.15,3.34],
   skyfort:[0,1.35,9.08,0,1.45],ufo2:[0,1.31,2.94,0,.87],
   tank:[0,2.25,0,.517,5.275],
   apc:[0,3.65,-.673,.275,1.985],
@@ -24,7 +24,7 @@ export const hardpoints={
 export const ringHeight=.45
 // Mirrored fire control on aircraft: a shared magazine, one active muzzle.
 // A shot looking aft must never originate behind the nose and cross the pilot.
-export const tailZ={ufo2:-2.94,skyfort:-9.08,hovercar:-2.49,ufo:-2.39,heli:-3.45,bizjet:-6.86,tandem:-5.96,skycar:-2.51,jetpack:-.61,jet:-4.4,stealth:-4.52,gunship:-4.95,vtol:-3.48,hoverbike:-1.61}
+export const tailZ={mech:-1.79,ufo2:-2.94,skyfort:-9.08,hovercar:-2.49,ufo:-2.39,heli:-3.45,bizjet:-6.86,tandem:-5.96,skycar:-2.51,jetpack:-.61,jet:-4.4,stealth:-4.52,gunship:-4.95,vtol:-3.48,hoverbike:-1.61}
 export function podZ(kind,yaw,aft){
   return tailZ[kind]&&(aft??(Math.cos(yaw)<-1e-8))?tailZ[kind]:hardpoints[kind][2]
 }

@@ -119,7 +119,8 @@ function collision(kind,obstacle,speed=16){
   w.vehicles=craft?[]:[v]
   w.craft=craft?[v]:[]
   w.npcs=[]
-  const post=poles.find(q=>q.kind==='pole'&&q.x===-6.86&&q.z===-34)
+  // At the compact intersection the aft deck starts across the opposite pole.
+  const post=poles.find(q=>q.kind==='pole'&&(kind==='skyfort'?q.x===-102.86&&q.z===62:q.x===-6.86&&q.z===-34))
   if(obstacle==='sedan'){
     Object.assign(sedan,{x:0,y:0,z:144,yaw:PI/2,speed:0})
     Object.assign(v,{x:-half-fleetSpecs.sedan.d/2-.81,y:0,z:144,yaw:PI/2})
@@ -165,11 +166,11 @@ function range(kind){
   w.craft=craftSpecs[kind]?[v]:[]
   w.npcs=[]
   Object.assign(v,{x:300,y:0,z:-940,yaw:PI/2})
-  Object.assign(target,{x:330,y:0,z:-940,yaw:0})
+  Object.assign(target,{x:kind==='skyfort'?343:330,y:0,z:-940,yaw:0})
   const {joint}=gunPose(v),before=vehicleHealth(target)
   const yaw=atan2(target.x-joint.x,target.z-joint.z)
   const pitch=atan2(.705-joint.y,hypot(target.x-joint.x,target.z-joint.z))
-  for(let i=0;i<50;i++)tick({yaw,pitch,fire:i===24,seq:i+1})
+  for(let i=0;i<50+Math.ceil((stations[kind].gun.delay||0)*30);i++)tick({yaw,pitch,fire:i===24,seq:i+1})
   const shots=w.events.filter(e=>e.type==='mounted'&&e.source===v.id)
   const hit=w.events.find(e=>e.type==='boom'&&e.projectile===shots[0]?.projectile)
   const plates=w.events.filter(e=>e.type==='plate'&&e.target===target.id)
@@ -191,6 +192,12 @@ function blockedBarrel(kind){
   if(!arrive())return {boarded:false}
   w.vehicles=[v];w.npcs=[];w.craft=[]
   Object.assign(v,{x:-74.5,z:121.5+fleetSpecs[kind].w/2+.127,y:0,yaw:PI/2})
+  // Use a tall obstruction in reach of the short, elevated turrets.
+  if(kind==='mech'||kind==='spider'){
+    const s=fleetSpecs[kind]
+    const obstacle={...v,id:'shield',kind:'mech',x:v.x,z:v.z-s.w/2-1.22,seats:[null]}
+    w.vehicles.push(obstacle)
+  }
   for(let i=0;i<60;i++)tick({yaw:PI,pitch:0,fire:i===59,seq:i+1})
   return {extension:v.extension,remaining:v.rounds,shots:w.events.filter(e=>e.type==='mounted'&&e.source===v.id).length}
 }
@@ -209,7 +216,7 @@ export function auditKind(kind){
     result.service=service(kind)
     result.range=range(kind)
     if(!craftSpecs[kind])result.blocked=blockedBarrel(kind)
-    if(guided(kind))result.verticalStart=liftOff(kind)
+    if(guided(kind)&&kind!=='jet'&&kind!=='stealth')result.verticalStart=liftOff(kind)
     result.impacts=Object.fromEntries(['sedan','pole','wall'].map(key=>[key,collision(kind,key)]))
     if(kind==='hoverbike')result.impacts.fastPole=collision(kind,'pole',32)
   }

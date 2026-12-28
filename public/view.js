@@ -23,7 +23,9 @@ import {outfit,handle} from './controls.js'
 import {warmOxBody} from './ox-body.js'
 import {warmOxHead} from './ox-head.js'
 import {prepareNap} from './ox-coat.js'
-import {stations,magazine,guided,gunOf,isGunner,aimFromSight} from './gunnery.js'
+import {isTitan} from './titans.js'
+import {fieldEffects} from './gravity-field.js'
+import {stations,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight} from './gunnery.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
@@ -152,6 +154,7 @@ export function createView(canvas,options){
   const allowSight=selfView(canvas)
   const rubber=tracks(world,soft)
   const supplyModels=supplyView(world,soft)
+  const fields=fieldEffects(world)
   const blasts=detonation(world,scene)
   const guide=previewGuide(),ordnance=throwEffects()
   world.add(guide.group,ordnance.group)
@@ -545,6 +548,7 @@ export function createView(canvas,options){
         }
       }
       if(e.preview||e.projectile)return
+      if(e.burst)blasts.emit({x:e.tx,y:e.ty,z:e.tz,radius:e.burst,material,metal:!!e.targetId,micro:true})
       // Confirm the actual authoritative endpoint once, even on a local preview.
       const length=muzzle.distanceTo(end)
       const line=streak(muzzle,e.pulse?.067:.05,e.pulse?hot:flash).mesh
@@ -668,6 +672,7 @@ export function createView(canvas,options){
       kick=punch=0;recoilAge=1
       primed=null
       guide.group.visible=false
+      fields(t,null)
       ordnance.update(dt,null,options.steady)
       blasts.update(dt,t)
       follow()
@@ -689,6 +694,7 @@ export function createView(canvas,options){
       const mount=craft.get(me.vehicle)
       const pos=cameraAnchor(cars,me,view,craft)
       const projectiles=track.projectiles(state.projectiles,t,view)
+      fields(t,projectiles)
       ordnance.update(dt,projectiles,options.steady)
       blasts.update(dt,t,cars,craft,projectiles,options.steady)
       let preview
@@ -764,7 +770,7 @@ export function createView(canvas,options){
         const id=mount?.target
         const subject=id&&(cars.get(id)??craft.get(id)??state.npcs.get(id)??state.players.get(id))
         if(subject)mark.copy(lockPoint(subject)).project(camera)
-        const visible=!!(me.hp&&guided(mount?.kind)&&aim&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
+        const visible=!!(me.hp&&missileMode(mount?.kind,mount?.coax,aim)&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
         if(bracket.hidden===visible)bracket.hidden=!visible
         if(visible){
           bracket.style.left=(1+mark.x)*50+'%'
@@ -809,11 +815,11 @@ export function createView(canvas,options){
         const gun=gunOf(station)
         const status=!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
         const hit=plate&&plate.heat==null?'　'+plate.text:''
-        const missile=guided(station.kind)&&aim
+        const missile=missileMode(station.kind,station.coax,aim)
         const heavy=missile||gun.interval
         const count=station.rounds??(gun.capacitor?1:magazine.clip)
         const wait=heavy&&station.gunWait>0?(gun.capacitor?'冷卻 ':count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
-        const caption=(missile?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?count+'/'+magazine.clip:'∞')+'　'+wait+hit
+        const caption=(missile&&!fighter(station.kind)?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?count+'/'+magazine.clip:'∞')+'　'+wait+hit
         if(target.textContent!==caption)target.textContent=caption
         const dot=clear?strikeDot:obstruction
         if(dot){
@@ -901,7 +907,7 @@ export function createView(canvas,options){
           }
           const {m,shade}=entry??make(a,key)
           if(!m.parent){world.add(m,shade);m.position.copy(a)}
-          m.visible=!(self&&rig.hideSelf&&!view.photo)
+          m.visible=!a.field&&!(self&&rig.hideSelf&&!view.photo)
           shade.visible=!a.vehicle&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
           const ride=a.vehicle&&(cars.get(a.vehicle)??craft.get(a.vehicle))
@@ -969,6 +975,7 @@ export function createView(canvas,options){
                 pose={...pose,action:isGun(a.weapon)?'shoot':swing.heavy?'heavy':'punch',age,combo:swing.combo}
               }else view.swing=null
             }
+            if((key==='vehicles'||key==='craft')&&isTitan(a.kind))pose={...pose,cabin:a.id===me.vehicle&&rig.firstPerson&&!view.photo}
             const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):
               key==='craft'&&a.id===me.vehicle&&rig.firstPerson?me.seat:-1
             if(key==='players'&&!a.vehicle&&a.hp&&isGun(a.weapon)&&(self||dist<22)){

@@ -1,6 +1,6 @@
 import {flies,nitrous} from './public/flight-input.js'
 import {spendHeavy,absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
-import {stations,guided,gunPose,barrelClearance} from './public/gunnery.js'
+import {stations,guided,fighter,gunPose,barrelClearance} from './public/gunnery.js'
 import {busStop,crewTask,crewTitles,installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
 import {roadHeight} from './public/powertrain.js'
@@ -1423,7 +1423,7 @@ export class World {
     this.events.push(report)
   }
 
-  destroyHull(v,by){
+  destroyHull(v,by,highImpact=false){
     if(v.destroyed||!v.hp)return
     const s=fleetSpecs[v.kind]
     Object.assign(v,{hp:0,structure:0,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
@@ -1440,16 +1440,16 @@ export class World {
     }
     if(v.pressure)v.pressure=v.pressure.map(()=>0)
     this.events.push({type:'boom',wreck:v.id,id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
-      radius:min(8,max(3.2,s.d*.94)),kind:v.kind})
+      radius:highImpact?10:min(8,max(3.2,s.d*.94)),kind:v.kind})
     for(const id of [...v.seats]){
       if(!id)continue
       const a=this.find(id)
       if(!a)continue
-      this.leave(a,null,true)
+      if(!highImpact||a.role||!emergencyExit(this,a,v))this.leave(a,null,true)
       this.hurt(a,72*absorption(v,'crew'),by,v.yaw,{cause:'wreck'})
     }
     v.seats.fill(null)
-    this.blastProps(v,4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
+    this.blastProps(v,highImpact?8:4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
   }
 
   dent(v, damage, by, point, channel, structural) {
@@ -1586,6 +1586,7 @@ export class World {
       this.events.push({ type: 'swing', id: p.id, trigger:i.trigger, ...origin, ...swing })
       return
     }
+    if(!mag.ammo&&mag.reserve>0)p.reloadSpan=p.reload=reloadDuration(k,mag)
     if(w.launcher){
       const aim=i.bearing?.weapon===k?i.bearing:p
       const dir=direction(aim.yaw,aim.pitch)
@@ -1596,7 +1597,6 @@ export class World {
       const g={id:'g'+this.nextId++,...motion,_:{owner:p,dir,round:p._.rounds.at(-1)}}
       this.projectiles.push(g)
       this.shot(p,k,origin,along(origin,dir,.7),null,true,false,g.id,undefined,undefined,undefined,i.trigger)
-      if(k===20)p.reloadSpan=p.reload=reloadDuration(k,mag)
       return
     }
     const hits = new Map()
@@ -1866,10 +1866,11 @@ export class World {
   flightLock(v, pilot, bodies, dt) {
     if(pilot?.rideGun||pilot?._.offlineSince!==undefined||pilot&&this.time-pilot._.last>.6)pilot=null
     const input = pilot?._.input
-    const fire = !!pilot?._.launch||input?.aim&&input.fire
+    const jet=fighter(v.kind)
+    const fire = !!pilot?._.launch||(jet?input?.coax:input?.aim)&&input.fire
     if (pilot) pilot._.launch = false
     const origin = eyes(v, .88)
-    const target = pilot && acquire(v, origin, input?.lockRay??input, this.actors, bodies, a => this.canLock(pilot, a))
+    const target = pilot && acquire(v, origin, jet?input?.lockRay:input?.lockRay??input, this.actors, bodies, a => this.canLock(pilot, a))
     const id = target?.id ?? null
     const event = (type, projectile) => this.events.push({
       type, id: v.id, by: pilot?.id, target: v.target, projectile, ...origin
@@ -1891,7 +1892,7 @@ export class World {
     Object.assign(origin,pose.muzzle)
     const dir = pose.dir
     const bolt = { id: 'b' + this.nextId++, kind: 'bolt', source: v.id, by: pilot.id,
-      target: id, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3, owner: pilot, thermal:v.kind==='hovercar' } }
+      target: id, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3, owner: pilot, fighter:jet,thermal:jet||v.kind==='hovercar' } }
     this.projectiles.push(bolt)
     event('launch', bolt.id)
     v.cooldown = 0
@@ -1921,7 +1922,7 @@ export class World {
       const length = hypot(x, y, z)
       if (length > .001) m.dir = { x: x/length, y: y/length, z: z/length }
     } else g.target = null
-    const d = m.dir, travel = dt * (m.thermal?42:52)
+    const d = m.dir, travel = dt * (m.fighter?184:m.thermal?42:52)
     g.yaw = atan2(d.x, d.z)
     g.pitch = Math.asin(clamp(d.y, -1, 1))
     const { target: struck, end } = traceScene(pilot, g, d, travel, bodies, this.actors.filter(a=>a.vehicle!==g.source), null, this.poles)
@@ -1984,7 +1985,12 @@ export class World {
         return
       }
     } else m.abandoned = 0
-    const crash = (speed, other, landing) => {
+    const crash = (speed, other, landing, building) => {
+      // Only the incoming component normal to a facade counts, never tangential speed.
+      if(building&&flies(v.kind)&&speed>=18){
+        this.destroyHull(v,driver,true)
+        return
+      }
       if (landing && v.hp) {
         const { part, damage, gear, x, y, z } = landing
         this.events.push({ type:'crash', id:v.id, landing:landing.landing, part, speed, damage, gear,
@@ -2064,7 +2070,10 @@ export class World {
       return
     }
     if (!p.vehicle&&specialMovement(this, p, dt)) return
-    if (p.reload) {
+    if(!p.reload&&isGun(p.weapon)){
+      const mag=p.inventory[p.weapon]
+      if(mag?.ammo===0&&mag.reserve>0)p.reloadSpan=p.reload=reloadDuration(p.weapon,mag)
+    } else if (p.reload) {
       const k=p.weapon,w=weapons[k],mag=p.inventory[k]
       const before=pendingLoads(k,p.reload)
       p.reload = down(p.reload, dt)

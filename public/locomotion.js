@@ -43,6 +43,8 @@ export function supportHeight(a, previous = a.y, changes, vehicles) {
   }
   if (previous <= floor) return floor
   for (const wall of nearbyWalls(a.x,a.z)) {
+    // The boarding ramp already provides the continuous walking surface.
+    if(wall.airliner&&wall.style==='step')continue
     const top = wall.base + wall.h
     if (top > floor && top <= previous + .01 && overlaps(a, wall)) floor = top
   }

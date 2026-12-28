@@ -16,7 +16,7 @@ function visit(w,id){
 }
 const owned=(w,p,k)=>(craftSpecs[k]?w.craft:w.vehicles).find(v=>v.owner===p.id&&v.kind===k)
 const wire=x=>JSON.parse(JSON.stringify(x,wireNumber))
-test('all 48 guest purchases use server prices, prevent duplicate charges, reserve the driver and charge only for a completed repair',()=>{
+test('all 53 guest purchases use server prices, prevent duplicate charges, reserve the driver and charge only for a completed repair',()=>{
   assert.equal(kinds.length,53)
   for(const k of kinds){
     const w=new World(),p=visit(w,'a'),b=visit(w,'b'),price=fleetPrices[k]
@@ -87,7 +87,7 @@ test('fleet orders and unsupported tuning fail closed without buying a different
   command(room,p.id,'summon','sub')
   assert.equal(p.money,1e6)
 })
-test('all 48 owners can mark a favorite, paint, tune and equip, with authoritative totals on the wire',()=>{
+test('all 53 owners can mark a favorite, paint, tune and equip, with authoritative totals on the wire',()=>{
   for(const kind of kinds){
     const world=new World(),p=visit(world,'a'),room={world}
     const send=(type,value)=>command(room,p.id,type,{kind,...value})
@@ -156,7 +156,7 @@ test('motor synthesis has independent signatures, bounded nodes and finite autom
     }
     engine(null,null,t,false,false,t)
   }
-  assert.equal(voices.size,48)
+  assert.equal(voices.size,53)
   assert.equal(counter.nodes,size)
   assert.ok(counter.events>3000)
 })

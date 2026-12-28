@@ -167,6 +167,13 @@ function boardingPoint(p,q,ctx) {
   const approaches = q.pier ? [q.pier] : [-offset,offset].map(d => ({
     x:q.x+cos(q.yaw)*d, z:q.z-sin(q.yaw)*d
   })).sort((a,b)=>gap(p,a)-gap(p,b))
+  if(q.kind==='skyfort'){
+    // A street route may run along the centre line of a parked flight deck.
+    // Offer a near-end boarding ramp as well as the port/starboard doors.
+    for(const d of [-spec.d/2-.8,spec.d/2+.8])
+      approaches.push({x:q.x+sin(q.yaw)*d,z:q.z+cos(q.yaw)*d})
+    approaches.sort((a,b)=>gap(p,a)-gap(p,b))
+  }
   for (const a of approaches) {
     const at = {x:a.x,y:ground(a.x,a.z,q.y),z:a.z}
     if (abs(q.y-at.y)>.9 || submerged(at.x,at.z,at.y) || at.y<1&&nearWater(at,.42) || !moveBody(at,0,0,.4,1.85,ctx.state.poles)) continue
@@ -270,8 +277,8 @@ function* candidates(p,kind) {
         yield {x,z,yaw:0,y:ground(x,z,0),kind,local:true,rampExit:true,exitX:lot.x,exitZ:lot.z+36,aroundCorner:true,name:'停車場坡道出口'}
       }
     }
-    for(const radius of [start,start+1.4,start+3.2,10,13,17,22,27,34,42,52,64])for(let i=0;i<(kind==='tandem'&&radius<20?72:24);i++){
-      const angle=(p.yaw||0)+PI/(kind==='tandem'&&radius<20?36:12)*(i%2?(i+1)/2:-i/2)
+    for(const radius of [start,start+1.4,start+3.2,10,13,17,22,27,34,42,52,64])for(let i=0;i<((kind==='tandem'||kind==='skyfort')&&radius<20?72:24);i++){
+      const angle=(p.yaw||0)+PI/((kind==='tandem'||kind==='skyfort')&&radius<20?36:12)*(i%2?(i+1)/2:-i/2)
       const x=p.x+sin(angle)*radius,z=p.z+cos(angle)*radius
       yield {x,z,yaw:angle,y:ground(x,z,p.y),kind,local:true,aroundCorner:radius>13,name:district(x,z)+'空地'}
     }
@@ -317,6 +324,21 @@ export function findCraftSite(p,kind,state,order=false) {
     if(q.local){
       const slope=p.y>=0&&abs(terrain(q.x,q.z)-q.y)<.01&&abs(terrain(p.x,p.z)-p.y)<.1
       if((!q.rampExit&&abs(p.y-q.y)>(slope ? .9+gap(p,q)*.24 : .9))||runwayZone(q,r))continue
+    }
+    if(q.local&&kind==='skyfort'){
+      // Unlike a rotor the oblong flight deck never sweeps its bounding
+      // circle on lift-off. Check its complete column in overlapping slices.
+      const s=craftStats[kind]
+      const headings=[0,PI/2,PI,-PI/2,q.yaw,q.yaw+PI/2]
+      for(const yaw of headings){
+        const site={...q,yaw}
+        if(!roadClear(site,s,ctx)||!launchClear(site,s,ctx))continue
+        if(!Array.from({length:9},(_,i)=>i*2-8).every(d=>clearSurface(
+          {...site,x:site.x+sin(yaw)*d,z:site.z+cos(yaw)*d},5.17,state)))continue
+        const point=boardingPoint(p,site,ctx)
+        if(point)return {place:site,point}
+      }
+      continue
     }
     const twin=q.local&&kind==='tandem'
     if ((!twin&&!clearSurface(q,r,state)) || !clearTraffic(q,r,ctx)) continue

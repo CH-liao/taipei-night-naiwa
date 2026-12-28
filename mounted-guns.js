@@ -1,5 +1,5 @@
-import {traceScene,traceGlass,vehicleHealth} from './public/rules.js'
-import {magazine,direction,gunOf,gunSeat,guided,hasSecondary,stations,traverse} from './public/gunnery.js'
+import {traceWall,traceCar,lockPoint,traceScene,traceGlass,vehicleHealth} from './public/rules.js'
+import {magazine,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse} from './public/gunnery.js'
 
 // Multipliers are per source. Impact impulse and cosmetic condition never
 // modify the torque, brake, grip or steering maps.
@@ -10,8 +10,8 @@ export const armor={
   ufo2:layer(.78,.91,1,.89,.88,.74),
   tank:layer(.025,.20,.51,.14,.075,.12),apc:layer(.105,.41,.69,.34,.23,.28),
   armored:layer(.19,.58,.81,.53,.51,.46),military:layer(.38,.72,.87,.69,.73,.69),
-  gunship:layer(.32,.63,.86,.81,.8,.56),stealth:layer(.55,.76,.95,.9,.85,.73),
-  jet:layer(.48,.74,.9,.87,.87,.7),vtol:layer(.51,.73,.92,.86,.87,.68),
+  gunship:layer(.32,.63,.86,.81,.8,.56),stealth:layer(.97,1,1,.9,.85,.73),
+  jet:layer(.94,1,1,.87,.87,.7),vtol:layer(.95,1,1,.86,.87,.68),
   hoverbike:layer(.87,.95,1,.99,1,1),tandem:layer(.55,.76,.94,.8,.74,.71),
   sub:layer(.3,.55,.76,.6,.65,.48),yacht:layer(.81,.8,.94,.73,.58,.83),
   boat:layer(.95,.94,.99,.89,.93,1),catamaran:layer(.91,.9,.99,.95,.91,1)
@@ -31,16 +31,16 @@ export function mountedInput(p,i,raw){
   i.pitch=p.pitch||0
   i.optical=direction(i.yaw,i.pitch)
   i.coax=hasSecondary(p.kind)&&raw.coax===true
+  if(missileMode(p.kind,i.coax,i.aim))i.lockRay={yaw:i.yaw,pitch:i.pitch,aim:true}
   if(Array.isArray(raw.aimOffset)&&raw.aimOffset.length===2){
     const [a,b]=raw.aimOffset
-    if(guided(p.kind)&&i.aim)i.lockRay={yaw:i.yaw,pitch:i.pitch,aim:true}
     if(Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<.65&&Math.abs(b)<.7){
       i.yaw+=a
       i.pitch=Math.min(1.5,Math.max(-1.5,i.pitch+b))
     }
   }
   if(i.fire&&!m.input.fire){
-    if(guided(p.kind)&&i.aim)m.launch=true
+    if(i.lockRay)m.launch=true
     else m.mountPress=i
   }
 }
@@ -94,6 +94,26 @@ export function spendHeavy(world,v){
   v._.heavyReady=world.time+v.gunWait
   return true
 }
+// The centre hit already includes the burst. Only nearby, exposed bystanders
+// can receive additional damage. No second impact or fire event per shot.
+export function burstImpact(world,gun,p,v,target,point,dir,bodies){
+  const r=gun.burstRadius
+  const origin={x:point.x-dir.x*.024,y:point.y-dir.y*.024,z:point.z-dir.z*.024}
+  for(const a of [...world.actors,...bodies]){
+    if(!a.hp||a===target||a.vehicle||a===v||a.protect||a.destroyed||
+       Math.abs(origin.x-a.x)>r||Math.abs(origin.z-a.z)>r)continue
+    const b=lockPoint(a),x=b.x-origin.x,y=b.y-origin.y,z=b.z-origin.z
+    const dist=Math.hypot(x,y,z)
+    if(dist>=r)continue
+    const d=dist?{x:x/dist,y:y/dist,z:z/dist}:dir
+    if(traceWall(origin,d)<dist||bodies.some(q=>q!==a&&q!==v&&Math.abs(q.x-point.x)<14&&Math.abs(q.z-point.z)<14&&traceCar(origin,d,q)<dist))continue
+    const damage=Math.round(gun.splash*(1-dist/r))
+    if(!damage)continue
+    if(a.seats)world.dent(a,damage,p,origin,'blast')
+    else world.hurt(a,damage,p,Math.atan2(x,z),{cause:'mounted',point:origin})
+  }
+}
+
 export function stationStep(world,v,bodies,dt){
   if(!stations[v.kind])return
   v.recoil=Math.max(0,(v.recoil||0)-dt*(v.kind==='tank'?4.6:12))
@@ -116,7 +136,8 @@ export function stationStep(world,v,bodies,dt){
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
   const pose=traverse(v,i,v._.servo??={},dt,near,world.poles)
-  const fire=press||i.fire&&!(guided(v.kind)&&i.aim)
+  if(missileMode(v.kind,v.coax,i.aim))return
+  const fire=press||i.fire
   if(!fire||v.extension<1||v.ignition===false)return
   if(gun.capacitor){
     if(v.gunWait)return
@@ -140,6 +161,10 @@ export function stationStep(world,v,bodies,dt){
     const {target,end,part,post}=traceScene(p,muzzle,dir,gun.range??245,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
     Object.assign(e,{tx:end.x,ty:end.y,tz:end.z,post,targetId:target?.id})
     paneHits(world,muzzle,end,peers)
+    if(gun.burstRadius&&(target||post||Math.hypot(end.x-muzzle.x,end.y-muzzle.y,end.z-muzzle.z)<(gun.range??245)-1e-5)){
+      e.burst=gun.burstRadius
+      burstImpact(world,gun,p,v,target,end,dir,bodies)
+    }
     if(target?.seats){
       const before=vehicleHealth(target)
       let structural=gun.structure

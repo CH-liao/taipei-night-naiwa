@@ -2,6 +2,7 @@ import {boostStep} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
 import { specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
+import {fighter} from './gunnery.js'
 import { blockedByWall, carsTouch, velocity, rebound } from './driving.js'
 import { airBounds, bounds, ground, water } from './map.js'
 
@@ -338,15 +339,23 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
   if(v.gearBent&&v.hp===stat.hp)v.gearBent=0
   // A buckled strut changes the visible gear, not thrust or takeoff controls.
   boostStep(v,input,dt)
-  const airLimit=specialAirLimit(v)
+  const cruiseLimit=specialAirLimit(v)
   const guided=guideInput(v,input)
   const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake
+  const cruise=craftTune(v).speed
+  const airLimit=cruiseLimit===Infinity?Infinity:cruiseLimit*(thrust?2:1+(v.boostFade||0)/.38)
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
     const ceiling=v.grounded?Infinity:airLimit
     if(extra)fleetControls(v,guided,h,ceiling)
     else controls(v,guided,h,ceiling)
-    if(thrust)v.speed=min(stat.speed*1.58,v.speed+h*(stat.speed*1.28+14))
+    if(thrust){
+      const cap=2*(v.grounded&&!v.vy?cruise:min(cruise,cruiseLimit))
+      v.speed=min(cap,v.speed+h*(cap*4.5+24))
+      v.lateral*=Math.exp(-h*14)
+    }else if(v.boostFade&&v.speed>cruise){
+      v.speed=Math.max(cruise,v.speed-h*cruise/.38)
+    }
     if(airLimit!==Infinity&&(!v.grounded||v.vy>0))limitTravel(v,airLimit)
     if(road)stat=footprint(v)
     const vel = velocity(v)
@@ -411,10 +420,10 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
           Object.assign(v, prev)
           if(!obstacle)rebound(v,hit.nx,hit.nz)
         }
-        onImpact(abs(climb), obstacle)
+        onImpact(abs(climb), obstacle, null, hit.building)
       } else if(!obstacle){
         v.spin=0
-        onImpact(rebound(v,hit.nx,hit.nz),undefined)
+        onImpact(rebound(v,hit.nx,hit.nz),undefined,null,hit.building)
       } else {
         v.speed = speed > 4 ? -.1 * v.speed : 0
         v.spin = v.lateral = 0
@@ -429,6 +438,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       v.speed*=1-min(.57,touch.damage/stat.hp*.8)
       onImpact(sink,null,touch)
     }
+    if(!v.hp)break
     v.grounded = boat ? v.kind!=='sub'||v.y>=channel.y-.01 : validLanding(v) && v.y <= ground(v.x, v.z, v.y) + .005 && abs(v.vy) < .1
     if(airLimit!==Infinity&&!v.grounded)limitTravel(v,airLimit)
     if (v.hp && !onMove(prev)) break
@@ -453,7 +463,7 @@ export function acquire(v, origin, aim, actors, bodies, eligible) {
     if (eligible && !eligible(a)) return
     if (a === v || !a.hp || a.vehicle || a.protect) return
     const d = bearing(origin, lockPoint(a))
-    if (d.dist < 2 || d.dist > (a.kind==='stealth'?54:90)) return
+    if (d.dist < 2 || d.dist > (fighter(v.kind)?(a.kind==='stealth'?108:180):(a.kind==='stealth'?54:90))) return
     const current = v.target === a.id
     const error = 1 - (dx*d.x + dy*d.y + dz*d.z)
     if (error > (current ? .035 : .014)) return

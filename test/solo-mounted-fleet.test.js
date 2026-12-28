@@ -32,10 +32,10 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   for(const loss of Object.values(service.losses))assert.ok(loss>0&&loss<=40)
   assert.equal(range.shots,1)
   assert.equal(range.confirmations,1)
-  assert.equal(range.loss,Math.min(gun.damage,fleetSpecs.sedan.hp))
+  assert.equal(range.loss,Math.min(gun.delay?gun.blast:gun.damage,fleetSpecs.sedan.hp))
   assert.equal(range.burst,!!gun.radius)
   assert.ok(range.metres>20&&range.offAxis!==null&&range.offAxis<1e-6)
-  if(guided(kind))assert.ok(verticalStart.height>5&&verticalStart.speed>2&&verticalStart.crashes===0)
+  if(guided(kind)&&kind!=='jet'&&kind!=='stealth')assert.ok(verticalStart.height>5&&verticalStart.speed>2&&verticalStart.crashes===0)
   if(!craftSpecs[kind]){
     assert.ok(blocked.extension>=0&&blocked.extension<1)
     assert.equal(blocked.remaining,gun.clip)

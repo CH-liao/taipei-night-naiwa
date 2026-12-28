@@ -130,7 +130,7 @@ test('both shifts immediately sprint while moving, and safe climb, descent and r
     down('ShiftRight')
     assert.ok(packets.at(-1).sprint)
     tick()
-    assert.ok(Math.abs(view.pos.z-before-.25)<1e-7)
+    assert.ok(Math.abs(view.pos.z-before-.30)<1e-7)
     down('ShiftLeft');up('ShiftRight')
     assert.ok(tick().sprint)
     up('ShiftLeft')

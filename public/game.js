@@ -1,5 +1,5 @@
 import {flightKeys,flies} from './flight-input.js'
-import {gunOf,isGunner,guided,hasSecondary} from './gunnery.js'
+import {gunOf,isGunner,guided,hasSecondary,missileMode,fighter} from './gunnery.js'
 import {isMelee,isGun,fireInterval} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
@@ -499,6 +499,7 @@ function eventEffect(e){
   if(e.type==='delivery'&&e.id===me.id&&!craftStats[e.kind]&&hypot(e.x-me.x,e.z-me.z)>18)
     guideDelivery(room,{...e,name:'交車位'})
   if(e.type==='craftDelivery'&&e.id===me.id&&Object.hasOwn(fleetSpecs,e.kind)){
+    if(me.vehicle===e.vehicle)return
     guideDelivery(room,e)
     notify(fleetSpecs[e.kind].name+' · '+(e.reason?e.reason+' · ':'')+e.name+'　'+Math.round(hypot(me.x-e.x,me.z-e.z))+' m　'+keyHint(options.keys,'靠近按 F 搭乘'))
     return sound('ui')
@@ -723,7 +724,7 @@ function input(press=false,safe=false){
     if(safe===true)packet.safe=true
     if(press===true&&packet.fire&&me.vehicle&&view.mountSight){
       const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
-      if(isGunner(v,me)&&v.ignition!==false&&!(guided(v.kind)&&packet.aim)&&
+      if(isGunner(v,me)&&v.ignition!==false&&!missileMode(v.kind,coax,packet.aim)&&
         view.mountSight.ready&&view.mountSight.id===v.id){
         const gun=gunOf({...v,coax})
         if(!gun.interval||!v.gunWait){
@@ -864,7 +865,11 @@ document.addEventListener('keydown',e=>{
   }
   if(code==='KeyR'&&me.vehicle&&hasSecondary(me.kind)){
     const body=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
-    if(isGunner(body,me)){coax=!coax;input()}
+    if(isGunner(body,me)){
+      coax=!coax
+      if(fighter(body.kind))notify(coax?'熱追蹤導彈 · 對準鎖定後按左鍵':'爆裂機槍 · 按住左鍵連射')
+      input()
+    }
   }
   if(code==='KeyK')act('takeOver')
   if(code==='KeyU')act('rescue')

@@ -26,7 +26,7 @@ const close = (actual, expected, tolerance = 1e-6) =>
 test('W+D at yaw π/8 preserves direction and speed in prediction and the simulation', () => {
   const { w, p, step } = stage()
   const yaw = Math.PI / 8, x = Math.sin(yaw) - Math.cos(yaw), z = Math.cos(yaw) + Math.sin(yaw)
-  for (const [c, speed] of [[{}, 4.5], [{ sprint: true }, 7.5], [{ crouch: true }, 2.2]]) {
+  for (const [c, speed] of [[{}, 4.5], [{ sprint: true }, 9], [{ crouch: true }, 2.2]]) {
     const pos = {}, motion = prediction(pos), frame = w.snapshot()
     const input = { yaw, x, z, ...c }
     motion.receive(p, frame, 0, true)

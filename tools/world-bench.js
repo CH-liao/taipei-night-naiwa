@@ -82,7 +82,7 @@ const stalls=[
   ['side',-775,-331,-2.17,-.08],['side-east',-762,-337,.97,-.07],
   ['revisit',-520.14,-440,-Math.PI/2,-.16],['queue',-513,-432,-.92,-.05]
 ]
-const models=['tank','apc','military','gunship','jet','stealth','vtol','hoverbike']
+const models=['tank','apc','military','gunship','jet','stealth','vtol','hoverbike','mech','railtank','spider','skyfort','ufo2','jet']
 const views=['front','profile','rear','top','cockpit','detail','distance']
 const cases={
   ...Object.fromEntries(models.map((model,i)=>['arm'+i,{model,seconds:9,peers:1,phases:views}])),
@@ -284,9 +284,24 @@ function client(cases,isBaseline){
       const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
       if(!v)return
       if(url.searchParams.get('sweep')==='1'){
+        if(kind==='arm13'){
+          if(phase===0){keys.add('KeyX');keys.add('KeyW')}
+          else{keys.delete('KeyX');keys.delete('KeyW')}
+        }else if(Number(kind.slice(3))>=8){
+          if(phase===0)keys.add('KeyW')
+          else keys.delete('KeyW')
+        }
+        if(/^arm[456]$/.test(kind)&&phase>=1&&phase<=2){
+          if(trace.jetSlot!==phase){tap('KeyR');trace.jetSlot=phase}
+          if(u>960)keys.add('fire')
+          else keys.delete('fire')
+          view.aim=false
+          view.pitch=phase===1?.003:-.04;view.yaw=v.yaw
+          return
+        }
         if(options.firstPerson!==(phase===4))tap('KeyY')
         view.aim=phase===1||phase===5
-        const [bearing,vertical]=[[0,0],[.12,-.1],[-.89,.25],[.99,-.22],[0,.02],[1.58,.05],[Math.PI,.14]][phase]
+        const [bearing,vertical]=[[0,0],[.12,kind==='arm12'||kind==='arm11'?-.41:-.1],[-.89,.25],[.99,-.22],[0,.02],[1.58,.05],[Math.PI,.14]][phase]
         const turn=bearing+v.yaw-view.yaw
         const factor=options.sensitivity*(view.aim?.00031*options.ads:.00059*options.hip)
         const x=-Math.atan2(Math.sin(turn),Math.cos(turn))/factor/options.horizontal,y=(view.pitch-vertical)/factor/options.vertical
@@ -295,7 +310,7 @@ function client(cases,isBaseline){
         if(!cameraControl){cameraControl=true;acquiring=false}
         look.reset({clientX:0,clientY:0},performance.now())
         document.dispatchEvent(new MouseEvent('mousemove',{clientX:Math.round(x*m),clientY:Math.round(y*m),buttons:4,bubbles:true}))
-        if(phase===2&&u>950&&u<1040||phase===6&&u>970&&u<1040)keys.add('fire')
+        if((kind==='arm12'||kind==='arm11')&&phase===1&&u>470&&u<650||phase===2&&u>950&&u<1040||phase===6&&u>970&&u<1040)keys.add('fire')
         else keys.delete('fire')
         ;(trace.sweep??=[]).push([phase,elapsed,view.yaw,view.pitch,v.turret,v.elevation,v.trackError,v.extension,v.rounds,v.aft,view.turnSource])
         return
@@ -554,6 +569,7 @@ function client(cases,isBaseline){
         if(e.type==='boom')events.blasts=(events.blasts||0)+1
         if(e.wreck)events.wrecks=(events.wrecks||0)+1
         if(e.type==='nitro')events.boosts=(events.boosts||0)+1
+        if(e.type==='launch'||e.type==='locked'||e.type==='burst'||e.burst)events[e.burst?'explosiveMG':e.type]=(events[e.burst?'explosiveMG':e.type]||0)+1
         if(e.type==='mounted')events.mounted=(events.mounted||0)+1
       }
     },
@@ -628,7 +644,7 @@ function client(cases,isBaseline){
       const body=state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle)??me
       if(dt>0)rows.push([phase,ms(t),ms(dt),ms(stop-frameAt),view.benchCalls,view.benchTriangles,view.benchGeoms,view.benchTextures,
         state.players.size,me.x,me.y,me.z,Math.abs(body.speed||0),room.tick,room.syncHz||15,me.hp,performance.memory?.usedJSHeapSize||0,ms(view.yaw),+!!me.vehicle,ms(view.benchCity),view.benchPending??-1,ms(view.benchSectors??0),state.supplyTimers?.size??-1])
-      if(cases[kind].model&&t-start-phase*duration/phases.length>880&&!photographed.has(phase)){
+      if(cases[kind].model&&t-start-phase*duration/phases.length>(kind==='arm13'&&phase===0?1170:880)&&!photographed.has(phase)){
         photographed.add(phase)
         pictures.push(fetch('/scene/'+id+'/'+phase,{method:'POST',body:canvas.toDataURL('image/jpeg',.94)}).then(r=>r.ok))
       }
@@ -776,6 +792,11 @@ function stage(kind,world,p,map){
     const v=world.act(p.id,'callCraft',cases[kind].model)
     if(!v)return false
     Object.assign(v,{x:485,y:map.ground(485,-833,0),z:-833,yaw:0,speed:0,lateral:0})
+    if(/^arm[456]$/.test(kind)){
+      v.yaw=Math.PI/2
+      world.vehicles.push(world.loanVehicle('sedan',{x:565,y:0,z:-833,yaw:0}))
+    }
+    if(kind==='arm13')Object.assign(v,{x:122,y:35,z:-196,yaw:0,speed:31,rpm:1,grounded:false})
     world.board(p,v,0,true)
     return p.vehicle===v.id
   }
@@ -922,7 +943,7 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(arm[0-7]|air|salvo|armor|jump|pace|city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row|lift|hop|pedal)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(arm(?:[0-9]|1[0-3])|air|salvo|armor|jump|pace|city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row|lift|hop|pedal)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
       if(cases[kind].survey){r.world.time=kind==='rain'?46:kind==='ox'?7.5:kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}

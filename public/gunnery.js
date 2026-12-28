@@ -13,9 +13,9 @@ const continuous={interval:0,reload:0,clip:1}
 const cannon={...magazine,name:'主砲',voice:'cannon',speed:94,damage:360,blast:150,radius:8.6,impulse:.7}
 const autocannon={...continuous,name:'機砲',voice:'autocannon',speed:124,damage:22,blast:8,radius:2.1,structure:3.16,impulse:.226}
 const chain={...continuous,name:'旋轉機砲',voice:'chain',speed:173,damage:28,blast:8,radius:1.25,structure:3.4,impulse:.523}
-const mg={...continuous,name:'車載機槍',voice:'mountedMG',speed:190,damage:17,blast:0,radius:0,structure:3.1}
+const mg={...continuous,name:'爆裂機槍',burstRadius:1.35,splash:4,voice:'mountedMG',speed:190,damage:17,blast:0,radius:0,structure:3.1}
 const rocket={...magazine,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
-const pulse={...mg,name:'脈衝機槍',damage:13,structure:2.25,range:155,heatTime:1.5,melt:21}
+const pulse={...mg,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:155,heatTime:1.5,melt:21}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 // Capacitor weapons have no shared magazine or automatic fallback.
 const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,extra)=>({
@@ -23,9 +23,9 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
 })
 export const stations={
   mech:station(capacitor('電漿短砲',.5,'autocannon',61,105,42,26,2.55,2.3),3.7,PI,-1.12,1.14),
-  railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,136,28,1.8,3.7),1.58,PI,-.24,.94),
-  spider:station(capacitor('麻痺彈',1.3,'chain',53,86,34,20,3,1.7,{stun:.26}),5.2,PI,-.75,1.13),
-  skyfort:station(capacitor('定時轟炸',3.5,'rocket',42,180,0,104,6.2,1,{delay:1.2}),2.13,PI,-1.55,.64),
+  railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,136,28,1.8,3.7),3.32,PI,-.24,.94),
+  spider:station(capacitor('麻痺彈',1.3,'chain',53,86,34,20,3,1.7,{stun:.26}),5.2,PI,-.32,1.13),
+  skyfort:station(capacitor('定時轟炸',3.5,'rocket',42,180,0,104,6.2,1,{delay:1.2}),3.24,PI,-1.55,.64),
   ufo2:station(capacitor('重力黑洞彈',5,'rocket',48,125,0,92,7.5,1,{delay:2,gravity:true}),3.5,PI,-1.55,1.18),
   hovercar:station(mg,5,PI,-1.35,1.18),
   ufo:station(pulse,4.5,PI,-1.32,1.1),
@@ -34,14 +34,17 @@ export const stations={
   jetpack:station(mg,6,PI,-1.42,1.25),
   tank:station(cannon,4.2,PI,-.24,1.18),apc:station(autocannon,4.9,PI,-.33,1.18),
   military:station(mg,6,PI,-.46,1.18),gunship:station(chain,5.6,PI,-1.38,1.25),
-  jet:station(autocannon,6,PI,-1.38,1.25),stealth:station(rocket,6,PI,-1.38,1.25),
-  vtol:station(chain,6,PI,-1.38,1.25),hoverbike:station(rocket,6,PI,-1.38,1.25)
+  jet:station(mg,6,PI,-1.38,1.25),stealth:station(mg,6,PI,-1.38,1.25),
+  vtol:station(mg,6,PI,-1.38,1.25),hoverbike:station(rocket,6,PI,-1.38,1.25)
 }
-export const guided=k=>k==='hovercar'||k==='hoverbike'||k==='gunship'
+export const fighter=k=>k==='jet'||k==='stealth'||k==='vtol'
+const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:180}
+export const guided=k=>fighter(k)||k==='hovercar'||k==='hoverbike'||k==='gunship'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
-export const hasSecondary=kind=>kind==='tank'||!!tailZ[kind]&&!stations[kind]?.gun.capacitor&&stations[kind]?.gun.voice!=='mountedMG'
-export const gunOf=v=>v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
+export const missileMode=(kind,coax,aim)=>fighter(kind)?!!coax:guided(kind)&&!!aim
+export const hasSecondary=kind=>fighter(kind)||kind==='tank'||!!tailZ[kind]&&!stations[kind]?.gun.capacitor&&stations[kind]?.gun.voice!=='mountedMG'
+export const gunOf=v=>v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 // Rotation columns of the rendered chassis (Y X Z). Transposition converts
 // the centred world ray to a local gun solution even while banked.
 function basis(v){

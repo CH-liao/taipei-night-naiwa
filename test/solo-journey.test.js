@@ -22,7 +22,10 @@ for(const [k,x,z,y] of journeys)test('walk from '+(x==null?'spawn':x+'/'+z)+' to
   const car=[...w.craft,...w.vehicles].find(a=>a.id===at.vehicle)
   const path=route(from,at)
   const far=marine(k)&&from.x>0||p.y<0&&k==='heli'||marine(k)&&y===6
-  if(!far)assert.ok(at.distance<19,'unexpected far delivery '+at.distance)
+  if(k==='skyfort'){
+    assert.ok(at.distance<65)
+    if(at.distance>=18)assert.equal(at.reason,'近處空間不足')
+  }else if(!far)assert.ok(at.distance<19,'unexpected far delivery '+at.distance)
   else assert.ok(at.reason)
   assert.ok(path.length>1,'missing guidance')
   assert.ok(distance(path.at(-1),at)<.5)

@@ -439,7 +439,10 @@ export function blockedByWall(v, stats, previous, limits = bounds) {
     if(b.viaduct&&v.y>0&&abs(v.x-flyoverX)<5.7&&v.y>=bridgeHeight(v.z)-.18)continue
     const hit = overlap(v, b, b, 0, previous)
     if(!hit)continue
-    if(b.style!=='signalPost'&&b.style!=='signalHead')return hit
+    if(b.style!=='signalPost'&&b.style!=='signalHead'){
+      if(limits!==bounds&&!b.viaduct&&b.h>=2.8&&Math.max(b.w,b.d)>=4)hit.building=true
+      return hit
+    }
     if(!signal||hit.depth>signal.depth)signal=hit
   }
   return signal??null

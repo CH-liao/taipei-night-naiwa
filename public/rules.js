@@ -63,7 +63,7 @@ export const carPrices={sport:1100,rally:1550,gt:1800,nova:2350,viper:2750,apex:
 // Craft origins are at the landing gear or waterline, nose along local +Z.
 export const craftStats={
   heli:{name:'凌雲直升機',w:2.4,d:6.8,height:2.7,seatX:.49,seatY:.68,seatZ:1.18,seats:2,hp:370,speed:31,mass:1560},
-  jet:{name:'飛隼戰機',w:6.6,d:8.2,height:2.3,seatX:0,seatY:.53,seatZ:1.23,seats:1,hp:330,speed:55,mass:3200},
+  jet:{name:'飛隼戰機',w:6.6,d:8.2,height:2.3,seatX:0,seatY:.53,seatZ:1.23,seats:1,hp:140,speed:55,mass:3200},
   boat:{name:'海風快艇',w:2.8,d:6.4,height:2,seatX:.49,seatY:.54,seatZ:.14,seats:2,hp:295,speed:24,mass:910},
   hoverbike:{name:'流螢飛行機車',w:1.3,d:2.8,height:1.3,seatX:0,seatY:.62,seatZ:-.08,seats:1,hp:190,speed:39,mass:310}
 }
@@ -120,7 +120,7 @@ export const roadSpecs={...groundModels,...titanRoad}
 export const craftSpecs={...craftStats,...newCraft,
   hovercar:{...hovercar,height:hovercar.roof},
   ufo:{name:'UFO',w:4.6,d:4.6,height:2.14,seatX:0,seatY:.72,seatZ:0,seats:1,hp:255,speed:32,mass:1040,price:108000},
-  skyfort:{name:'空中航空母艦',ability:'浮空甲板 · 延遲轟炸',w:10,d:18,height:5.6,seatX:-2.6,seatY:3.38,seatZ:-2.35,seats:1,hp:1380,speed:20,mass:27800,price:420000},
+  skyfort:{name:'空中航空母艦',ability:'浮空甲板 · 延遲轟炸',w:10,d:18,height:5.6,seatX:2.6,seatY:3.38,seatZ:-2.35,seats:1,hp:1380,speed:20,mass:27800,price:420000},
   ufo2:{name:'UFO（2）',ability:'重力黑洞彈 · 冷卻 5 秒',w:6.4,d:5.8,height:3.38,seatX:0,seatY:1.02,seatZ:.34,seats:1,hp:325,speed:30,mass:1700,price:190000}
 }
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
@@ -266,8 +266,8 @@ export function nearestCar(p,vehicles,craft,players,mode){
   let best,range=Infinity
   for(const v of mobileBodies(vehicles,craft)){
     const special=craftSpecs[v.kind]
-    const radius=special?.price?Math.max(marine(v.kind)?5.5:3.4,special.w/2+2.5,special.d/2+.4):
-      special?(v.kind==='boat'||v.kind==='jet'?5.5:v.kind==='heli'?4.5:3.4):Math.max(3.4,(newRoad[v.kind]?.d||0)/2+.95)
+    const radius=special?.price?Math.max(marine(v.kind)?5.5:3.4,special.w/2+2.5,special.d/2+(v.kind==='skyfort'?1.35:.4)):
+      special?(v.kind==='boat'||v.kind==='jet'?5.5:v.kind==='heli'?4.5:3.4):Math.max(3.4,(titanRoad[v.kind]?.w||0)/2+1.15,(newRoad[v.kind]?.d||0)/2+.95)
     if(Math.abs(v.x-p.x)>radius||Math.abs(v.z-p.z)>radius||!v.hp||v.roll||Math.abs(p.y-v.y)>=1.5)continue
     if(special?!v.grounded||Math.abs(v.speed)>3:Math.hypot(v.speed,v.lateral||0)>11)continue
     const d=Math.hypot(p.x-v.x,p.z-v.z)
@@ -1231,7 +1231,8 @@ export function traceScene(source, origin, dir, range, vehicles, actors, craft, 
   if(post)d=post.time
   for (const v of mobileBodies(vehicles,craft)) {
     if(source?.rideGun&&source.vehicle===v.id)continue
-    if (Math.abs(v.x-origin.x)>d+6 || Math.abs(v.z-origin.z)>d+6) continue
+    const extent=v.kind==='skyfort'?11:6
+    if (Math.abs(v.x-origin.x)>d+extent || Math.abs(v.z-origin.z)>d+extent) continue
     // Both arrays and single-pass Map iterators are used by the HUD and server.
     if(v.accel||v.dive||v.sway||v.spin||v.roll||v.pitch||v.bank||Math.abs(v.x-flyoverX)<5.7||Math.abs(v.y)>.1)(mounted??=new Map()).set(v.id,v)
     const t = traceCar(origin, dir, v)

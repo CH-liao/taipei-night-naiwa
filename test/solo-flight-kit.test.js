@@ -114,7 +114,7 @@ for(const [kind,s] of Object.entries(craftSpecs))test('wall or bank deflects the
 })
 
 for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
-  test(kind+' · half of tuned road speed through takeoff, strafe and nitro, full speed after landing',()=>{
+  test(kind+' · half of tuned road speed through takeoff, strafe and double-speed nitro, full speed after landing',()=>{
     for(const upgraded of [false,true]){
       const v=parkedCraft({kind,x:340,y:0,z:-940,yaw:Math.PI/2},1)
       if(upgraded)Object.assign(v,{kit:2048,mod:2})
@@ -133,7 +133,8 @@ for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
       assert.ok(v.y>3&&Math.abs(speed()-groundSpeed*.5)<1e-6)
       for(let i=0;i<55;i++){
         step({...cruise,sprint:true,nitro:true,x:.8,jump:i>25,crouch:i>25})
-        assert.ok(speed()<=groundSpeed*.5+1e-6)
+        assert.ok(speed()<=groundSpeed*(v.boost ? 1 : .5+.5*(v.boostFade||0)/.38)+1e-6)
+        if(i===20)assert.ok(Math.abs(speed()-groundSpeed)<.01)
       }
       assert.ok(v.charge<1)
       for(let i=0;i<90;i++)step({flight:true,brake:true,crouch:true})
