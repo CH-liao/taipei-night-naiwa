@@ -1,0 +1,21 @@
+#!/bin/bash
+# Explicit, one-shot Cloud Shell trigger. No daemon and no automatic push hooks.
+set -euo pipefail
+umask 077
+[[ $# == 2 && $1 =~ ^(check|apply)$ && $2 =~ ^[A-Za-z0-9_=-]{100,1550}$ ]]
+project=REPLACE_WITH_VERIFIED_TRIAL_PROJECT
+vm=nightline-tw-stage
+zone=asia-east1-c
+[ "$(gcloud config get-value project 2>/dev/null)" = "$project" ]
+gcloud compute instances describe "$vm" --project="$project" --zone="$zone" --format=json |
+python3 -c '
+import json,sys,time,datetime
+v=json.load(sys.stdin)
+stop=datetime.datetime.fromisoformat(v["scheduling"]["terminationTime"].replace("Z","+00:00")).timestamp()
+if not (v["status"]=="RUNNING" and time.time()+3600<stop<=1799078400 and v["networkInterfaces"][0]["accessConfigs"][0]["natIP"]=="REPLACE_WITH_RESERVED_IPV4"):
+    raise SystemExit("Stop: verify approved VM, deadline and address")
+'
+k=$(mktemp -d)
+trap 'rm -f -- "$k/login" "$k/login.pub"; rmdir -- "$k"' EXIT
+ssh-keygen -q -t ed25519 -N "" -f "$k/login"
+gcloud compute ssh "$vm" --zone="$zone" --project="$project" --tunnel-through-iap --ssh-key-file="$k/login" --ssh-key-expire-after=5m --command="sudo systemd-run --quiet --pipe --wait --collect --unit=nightline-publish /usr/bin/python3 -I /usr/local/lib/nightline-publish.py $1 $2"
