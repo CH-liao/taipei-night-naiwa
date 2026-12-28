@@ -172,12 +172,12 @@ test('one shotgun cue per trigger, target-specific impacts and distinct gun and 
 
 test('impact timing holds the fist only on contact, guard and armor show real loss',()=>{
   const swing={start:1,weapon:0,combo:2,heavy:false}
-  assert.equal(swingAge(swing,1.17),.13*.2)
-  assert.ok(swingAge(swing,1.34)>.13*.2+.14)
+  assert.equal(swingAge(swing,1.17),.13*.5)
+  assert.ok(swingAge(swing,1.34)>.13*.5+.14)
   Object.assign(swing,{contact:1.125,hold:.085})
-  assert.equal(swingAge(swing,1.13),.13*.2)
-  assert.equal(swingAge(swing,1.2),.13*.2)
-  assert.ok(swingAge(swing,1.28)>.13*.2+.06)
+  assert.equal(swingAge(swing,1.13),.13*.5)
+  assert.equal(swingAge(swing,1.2),.13*.5)
+  assert.ok(swingAge(swing,1.28)>.13*.5+.06)
   const hit={...swing,damage:29,hp:33}
   assert.equal(impactCue(hit),'slam')
   assert.equal(damageText(hit),'三連擊  −29')

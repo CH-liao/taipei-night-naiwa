@@ -550,6 +550,22 @@ test('press to local gun feedback precedes the server reply, with no invented hi
   }
 })
 
+test('short held click previews one fist, separate clicks can rearm at 90 ms',async()=>{
+  const {acquire,press,render,audio,release}=await session()
+  const punches=()=>audio.filter(a=>a.name==='punch').length
+  acquire(true)
+  press(0)
+  for(const gap of [36,54,70])render(gap)
+  release(0)
+  assert.equal(punches(),1)
+  press(0)
+  release(0)
+  assert.equal(punches(),2)
+  render(90)
+  press(0)
+  release(0)
+  assert.equal(punches(),3)
+})
 test('late melee confirmation cannot overwrite the next combo or replay its sound',async()=>{
   const {world,player,acquire,press,packets,render,audio,change,release}=await session()
   acquire(true)
@@ -562,10 +578,12 @@ test('late melee confirmation cannot overwrite the next combo or replay its soun
     }
     return world.snapshot().events.filter(e=>e.type==='swing'&&e.id===player.id)
   }
-  const first=steps(1),second=steps(2)
+  const first=steps(1),second=steps(6)
   assert.equal(first[0].trigger,attack.seq)
   assert.equal(second[0].trigger,attack.seq)
-  render(37)
+  render(199)
+  assert.equal(audio.filter(a=>a.name==='punch').length,1)
+  render(1)
   release(0)
   assert.equal(audio.filter(a=>a.name==='punch').length,2)
   render(90)

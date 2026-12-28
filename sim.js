@@ -13,7 +13,7 @@ import {boothAt,marketOpen,onDuty} from './public/market-sites.js'
 import {airportOperations} from './airport-operations.js'
 import {regionSpawns} from './public/world-regions.js'
 import {groups,riderWeapon,categoryOf,isMelee,isGun,isLauncher,defaultSlots,spool,smokeBetween,dispersion} from './public/arsenal.js'
-import {reloadSpeed,reloadDuration,pendingLoads,fireInterval} from './public/arsenal.js'
+import {reloadSpeed,reloadDuration,pendingLoads,fireInterval,fistHoldDelay} from './public/arsenal.js'
 import { stepSupplies, markSpawnSupply } from './supply-system.js'
 import {callCraft,stepSummons} from './summon-system.js'
 import {submerged} from './public/world-regions.js'
@@ -89,6 +89,7 @@ function selectArms(p,k) {
   if (k===p.holster || !p.inventory[p.holster]) p.holster=null
   p.slots[categoryOf(k)]=k
   p.weapon=k
+  p._.fistRepeatAt=undefined
   p.loaded=!!p.inventory[k].ammo
   p.spin=0
   p.reload=0
@@ -431,6 +432,7 @@ export class World {
       cancelThrow(p,true)
       p._.press=p._.swing=null
     }
+    if(!i.fire&&!i.heavy)p._.fistRepeatAt=undefined
     // Correlate local sound/flash only. Input ids never authorize a shot.
     if((i.fire||i.heavy)&&Number.isSafeInteger(raw.seq)&&raw.seq>0)
       i.trigger=(p._.input.fire||p._.input.heavy)&&p._.input.trigger||raw.seq
@@ -1595,6 +1597,11 @@ export class World {
     }
     p._.empty = null
     if(k===19&&(p.spin<1||p.overheat))return
+    if(k===0){
+      // Ignore repeated held packets during a tap, even on a slow client.
+      if(this.time+1e-8<p._.fistRepeatAt)return
+      if(p._.input.fire||p._.input.heavy)p._.fistRepeatAt??=this.time+fistHoldDelay
+    }
     const heavy = melee && i.heavy
     p.protect = 0
     p._.lastShotAt=this.time

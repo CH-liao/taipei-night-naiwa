@@ -19,7 +19,7 @@ function windowPhase(id=''){
   return n*.091
 }
 export function strikePeak(weapon,heavy,combo){
-  return meleeScale*(heavy?.155:weapon===9?.146:weapon===10?.092:weapon===1||combo===2?.13:.105)
+  return meleeScale(weapon)*(heavy?.155:weapon===9?.146:weapon===10?.092:weapon===1||combo===2?.13:.105)
 }
 
 export function upperStance(s,gait,throwing,changing=0,id=s.id){
@@ -40,15 +40,16 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const gesture=free*smoothstep(lookTime,5.3,6)*(1-smoothstep(lookTime,7.23,7.85))
   const heavy=s.action==='heavy',baton=isMelee(s.weapon)&&s.weapon!==0
   // Use the same timeline for both hands, equipped tools and hit volumes.
-  const recovery=isMelee(s.weapon)?min(.26*meleeScale,fireInterval(s.weapon,heavy)):.26
+  const scale=meleeScale(s.weapon)
+  const recovery=isMelee(s.weapon)?min(.26*scale,fireInterval(s.weapon,heavy)):.26
   const attack=!vehicle&&!dead&&isMelee(s.weapon)&&(s.action==='punch'||heavy)&&age<recovery
   const side=baton||s.combo!==1?-1:1,finish=s.combo===2
   const peak=strikePeak(s.weapon,heavy,s.combo)
-  const load=meleeScale*(heavy?.08:baton||finish?.052:.032)
-  const ready=attack?smoothstep(age,0,load)*(1-smoothstep(age,max(peak,recovery-.08*meleeScale),recovery)):0
+  const load=scale*(heavy?.08:baton||finish?.052:.032)
+  const ready=attack?smoothstep(age,0,load)*(1-smoothstep(age,max(peak,recovery-.08*scale),recovery)):0
   const wind=attack?smoothstep(age,0,load)*(1-smoothstep(age,load,peak)):0
-  const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01*meleeScale,recovery)):0
-  const followPeak=peak+min(.04*meleeScale,(recovery-peak)*.38)
+  const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01*scale,recovery)):0
+  const followPeak=peak+min(.04*scale,(recovery-peak)*.38)
   const follow=attack?smoothstep(age,peak,followPeak)*(1-smoothstep(age,followPeak,recovery)):0
   const twist=heavy?.76:finish?.66:s.weapon===9?.73:s.weapon===10?.38:baton?.59:.46
   const turn=-side*(strike*twist-wind*(heavy?.52:baton?.37:.22)+follow*(baton?.32:finish?.24:.095))

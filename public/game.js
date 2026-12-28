@@ -1,6 +1,6 @@
 import {flightKeys,flies} from './flight-input.js'
 import {gunOf,isGunner,guided,hasSecondary,missileMode,fighter} from './gunnery.js'
-import {isMelee,isGun,isSniper,fireInterval,categoryOf,groups} from './arsenal.js'
+import {isMelee,isGun,isSniper,fireInterval,fistHoldDelay,categoryOf,groups} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
 import {resolveKey,keyHint,shortcut} from './controls.js'
@@ -420,7 +420,7 @@ function connect(ready){
     }
     if(spawn||msg.full)view.gestures.clear()
     view.gestures.prune(state.players)
-    if(reset){view.zero=view.swing=null;view.readyAt=0;view.lastPunch=-Infinity;swings.length=0;swingTrigger=undefined}
+    if(reset){view.zero=view.swing=null;view.readyAt=0;view.fistRepeatAt=undefined;view.lastPunch=-Infinity;swings.length=0;swingTrigger=undefined}
     if(!me.hp||spawn||me.vehicle&&!me.rideGun){
       view.reloadCue=view.motor=view.draw=null
     }
@@ -705,7 +705,11 @@ function windup(heavy=false){
   // Firearms run from the sequenced trigger in input(), not the melee timer.
   if(isGun(weapon)||!me.hp||me.bail||me.vehicle||me.reload||now<view.readyAt||heavy&&!isMelee(weapon))return
   if(!isMelee(weapon)&&!me.inventory[weapon]?.ammo)return
-  const due=view.readyAt
+  const due=weapon===0&&view.fistRepeatAt==null?now:view.readyAt
+  if(weapon===0){
+    if(now<view.fistRepeatAt)return
+    view.fistRepeatAt??=now+1000*fistHoldDelay
+  }
   view.readyAt=(due&&now-due<40?due:now)+1000*fireInterval(weapon,heavy)
   const previous=swings.at(-1)
   const combo=previous&&now-previous.start*1000<850?(previous.combo+1)%3:
@@ -785,7 +789,7 @@ function input(press=false,safe=false){
     if(packet.fire||packet.heavy){
       swingTrigger??=packet.seq
       if(swings.length)swings.at(-1).trigger??=swingTrigger
-    }else swingTrigger=undefined
+    }else {swingTrigger=undefined;view.fistRepeatAt=undefined}
     gun.command(packet)
     if(packet.fire)previewGun(now)
   }

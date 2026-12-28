@@ -6,7 +6,9 @@ export const reloadSpeed=1.5
 // Scale the interval once at the shared source. Reload, thermal budget,
 // spool, tracking and the NPC decision clock are independent of this.
 export const cooldownScale=.5
-export const meleeScale=.2
+export const meleeScale=k=>k===0?.5:.2
+// Delay only auto-repeat. Releasing and clicking again uses the regular cooldown.
+export const fistHoldDelay=.2
 export const tankInterval=3*cooldownScale
 const base=[0,1,2,3,4,5,6,7,8,1,1,2,2,3,4,5,5,6,6,5,5,4,7,8]
 export const weapons = [
@@ -45,7 +47,7 @@ for(const [i,g] of groups.entries())for(const k of g){
   Object.assign(weapons[k],{category:i,base:base[k]})
   weapons[k].reload/=reloadSpeed
   weapons[k].rate*=cooldownScale
-  if(i===0)weapons[k].rate*=meleeScale
+  if(i===0)weapons[k].rate*=meleeScale(k)
 }
 // The old rocket cooldown was the duration of the breech cycle. The shot
 // lock now expires earlier but a repeat still needs a loaded rocket.

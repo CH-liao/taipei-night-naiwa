@@ -24,7 +24,7 @@ function range(k){
 }
 for(const [k,was] of old.entries())test('single trigger timing · '+weapons[k].name,t=>{
   assert.equal(old.length,weapons.length)
-  const normal=isMelee(k)?was/2*.2:was/2
+  const normal=k===0?.09:isMelee(k)?was/2*.2:was/2
   assert.equal(fireInterval(k),normal)
   for(const heavy of isMelee(k)?[false,true]:[false]){
     const {p,step}=range(k),mag=p.inventory[k],actual=[],contacts=[],ids=new Set()
@@ -32,7 +32,7 @@ for(const [k,was] of old.entries())test('single trigger timing · '+weapons[k].n
     const repeat=isThrowable(k)?tick(period):0
     const target=k===19?90:k===20?2:isMelee(k)?(heavy?40:101):isThrowable(k)?3:Math.min(mag.ammo,20)
     const expected=Array.from({length:target},(_,i)=>repeat?i*repeat:
-      k===19?tick(.45+i*period)-1:tick(i*period))
+      k===19?tick(.45+i*period)-1:k===0&&i?tick(.2+(i-1)*period):tick(i*period))
     const last=expected.at(-1)+(isMelee(k)?6:0)
     let rays=0,overheat=0
     const stock=mag.ammo+mag.reserve
@@ -58,6 +58,25 @@ for(const [k,was] of old.entries())test('single trigger timing · '+weapons[k].n
     if(k===19)assert.ok(Math.abs(p.heat-.25)<1e-8)
     if(!isMelee(k))assert.equal(stock-mag.ammo-mag.reserve,target)
     t.diagnostic(JSON.stringify({k,heavy,cooldownMs:fireInterval(k,heavy)*1000,firstTicks:actual.slice(0,6),rounds:target,rays}))
+  }
+})
+test('fist taps do not auto-repeat and independent clicks need only the punch cooldown',()=>{
+  for(const heavy of [false,true]){
+    const {w,p,step}=range(0)
+    const events=[]
+    for(let n=1;n<=6;n++){
+      for(let j=0;j<n;j++)events.push(...step(!heavy,heavy))
+      for(let j=0;j<6;j++)events.push(...step(false))
+    }
+    assert.equal(events.filter(e=>e.type==='swing').length,6)
+    assert.equal(events.filter(e=>e.type==='shot').length,6)
+    const gap=heavy?5:3
+    for(let n=0;n<3;n++){
+      // An entire click can arrive between successive server ticks.
+      w.input(p.id,{fire:!heavy,heavy})
+      assert.equal(step(false).filter(e=>e.type==='swing').length,1)
+      for(let j=1;j<gap;j++)assert.equal(step(false).filter(e=>e.type==='swing').length,0)
+    }
   }
 })
 test('rotary double deadline still validates heat, ammo, release and a new trigger',()=>{
