@@ -1,3 +1,4 @@
+import {flies,nitrous} from './public/flight-input.js'
 import {absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
 import {stations,gunPose,barrelClearance} from './public/gunnery.js'
 import {busStop,crewTask,crewTitles,installCrew} from './public/fleet-crew.js'
@@ -167,7 +168,7 @@ function makeVehicle(id, kind, pos, path) {
 function storeCondition(p,v) {
   p._.storedCars ??= {}
   const {hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}=v
-  p._.storedCars[v.kind]={hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}
+  p._.storedCars[v.kind]={structure:v.structure,hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}
 }
 
 function atPath(path, fraction) {
@@ -390,6 +391,14 @@ export class World {
     if (!p.vehicle && !p.bail && Number.isFinite(raw.yaw)) p.yaw = wrap(raw.yaw)
     if (Number.isFinite(raw.pitch)) p.pitch = clamp(raw.pitch, -1.45, 1.45)
     for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake', 'footBrake']) i[key] = raw[key] === true
+    if(p.vehicle&&flies(p.kind)){
+      // Legacy inputs used Space for climb and brake simultaneously.
+      if(raw.flight!==true&&i.jump)i.brake=false
+      i.flight=true
+      i.sprint=false
+      i.nitro=!p.seat&&nitrous(p.kind)&&raw.nitro===true&&!raw.safe&&!raw.wheel
+      if(i.z<0){i.z=0;i.brake=true}
+    }
     if(p.vehicle&&p.seat===0&&i.z>=0&&!i.footBrake&&(p._.input.z<0||p._.input.footBrake)){
       // S up and a new S down can both arrive inside one server step.
       const v=this.vehicles.find(v=>v.id===p.vehicle)
@@ -716,6 +725,7 @@ export class World {
     if (!price) return this.notice(p.id, '車況良好')
     if (p.money < price) return this.notice(p.id, '餘額不足')
     p.money -= price
+    v.structure=fleetSpecs[v.kind].hp
     setVehicleHealth(v,fleetSpecs[v.kind].hp)
     Object.assign(v, { broken: 0, damage: emptyDamage,
       punctures: 0, lightsBroken: 0, pressure: Array(Math.max(4,vehicleStats[v.kind]?.axles.length??0)).fill(1), frontWing:0, service: 1.25 })
@@ -808,6 +818,7 @@ export class World {
   }
 
   drop(p) {
+    if(!p.hp)return
     if(this.recovery&&p.weapon>=9)return
     if (!p.weapon || !p.inventory[p.weapon]) return
     const count = throwCount(p)
@@ -822,11 +833,6 @@ export class World {
     if (stocked) {
       const item = { id: 'i' + this.nextId++, ...spot, weapon: p.weapon,
         _: { expires: this.time + 60 } }
-      if(!p.hp){
-        item.lostBy=p.id
-        if(p.death)p.death.dropTick=Math.round(this.time*30)
-        item.expiresTick=Math.round(item._.expires*30)
-      }
       const issued=p._.issued?.[p.weapon] || 0
       if (isThrowable(p.weapon)) {
         // Keep independently acquired units transferable even in a mixed stack.
@@ -1375,7 +1381,8 @@ export class World {
     a.speed = 0
     if (!a.role) {
       land(a)
-      this.drop(a)
+      cancelThrow(a)
+      a._.pendingKit=true
       a.dispatch = a.wanted = a.reload = 0
       a._.rounds.length = 0
       a._.walkPhase=a.walkTime=null
@@ -1391,9 +1398,41 @@ export class World {
     this.events.push(report)
   }
 
-  dent(v, damage, by, point, channel) {
+  destroyHull(v,by){
+    if(v.destroyed||!v.hp)return
+    const s=fleetSpecs[v.kind]
+    Object.assign(v,{hp:0,structure:0,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
+      lightsBroken:15,broken:65535,punctures:15,siren:false,blink:0,speed:0,spin:0,lateral:0,vy:0,
+      rpm:0,gunWait:0,recoil:0,lock:0,target:null,boost:0,damage:{front:1,rear:1,left:1,right:1}})
+    if(v.pressure)v.pressure=v.pressure.map(()=>0)
+    this.events.push({type:'boom',wreck:v.id,id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
+      radius:min(8,max(3.2,s.d*.94)),kind:v.kind})
+    for(const id of [...v.seats]){
+      if(!id)continue
+      const a=this.find(id)
+      if(!a)continue
+      this.leave(a,null,true)
+      this.hurt(a,72*absorption(v,'crew'),by,v.yaw,{cause:'wreck'})
+    }
+    v.seats.fill(null)
+    this.blastProps(v,4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
+  }
+
+  dent(v, damage, by, point, channel, structural) {
+    v._.lastStructuralLoss=0
+    const combat=channel==='bullet'||channel==='heavy'||channel==='blast'
+    const raw=damage
     if(channel)damage*=absorption(v,channel)
     if (!v.hp || !(damage>0)) return
+    const capacity=fleetSpecs[v.kind].hp
+    if(combat){
+      const protection=({tank:.63,apc:.74,armored:.81,military:.91,gunship:.86})[v.kind]??1
+      const amount=structural!=null?structural*protection:
+        channel==='bullet'?raw*.14*absorption(v,'bullet'):damage*.76
+      const previous=v.structure??capacity
+      v.structure=max(0,previous-amount)
+      v._.lastStructuralLoss=previous-v.structure
+    }
     const before=vehicleHealth(v)
     // Condition can bottom out without erasing velocity or unseating anyone.
     // Future hits still dent panels and damage individual lamps and tyres.
@@ -1422,6 +1461,7 @@ export class World {
         v.lightsBroken |= side << (z >= 0 ? 0 : 2)
       }
     }
+    if(combat&&v.structure<=0)this.destroyHull(v,by)
   }
 
   trace(source, origin, dir, range) {
@@ -1554,7 +1594,7 @@ export class World {
     let injured = false
     for (const [target, hit] of hits) {
       const {damage,point,impact,part,distance}=hit
-      if (target.seats) this.dent(target, damage, p, point,'bullet')
+      if (target.seats) this.dent(target, damage, p, point,'bullet',k===19?3.1:undefined)
       else if (target.hp && !target.protect) {
         this.hurt(target, damage, p, impact, { weapon: k, point, part, distance },hit)
         injured = true
@@ -1668,7 +1708,7 @@ export class World {
     if(g.kind!=='flame'){
       const type=g.weapon===22?'smoke':fire?material==='water'?'douse':'flame':'boom'
       this.events.push({type,id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),radius:w.radius,
-        ...(g.source&&{source:g.source,metal:!!direct?.seats})})
+        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(g.source&&{source:g.source})})
       if(g.source&&water.some(r=>abs(g.x-r.x)<r.w/2&&abs(g.z-r.z)<r.d/2&&abs(g.y-r.y)<.3))
         this.events.push({type:'splash',id:g.by,...eyes(g,0),speed:16})
       if(type==='douse')return false
@@ -1695,7 +1735,7 @@ export class World {
       const dmg=a===direct?w.damage:(w.blast??w.damage)*min(1,(w.launcher?1.25:2)*(1-d.dist/w.radius))
       if(a.seats){
         const hp=vehicleHealth(a)
-        this.dent(a,dmg,p,g,a===direct?'heavy':'blast')
+        this.dent(a,dmg,p,g,a===direct?'heavy':'blast',a===direct?g._?.gun?.structure:undefined)
         if(g.source)confirmArmor(this,a,p,hp)
       }
       else{
@@ -1812,7 +1852,7 @@ export class World {
     const blocked = hypot(distance(g, end), g.y - end.y) < travel - 1e-6
     Object.assign(g, end)
     if (!struck && !blocked && m.life > 0) return true
-    this.events.push({ type: 'burst', projectile: g.id, id: g.source, by: g.by, target: struck?.id ?? null, ...end })
+    this.events.push({ type: 'burst', projectile: g.id, id: g.source, by: g.by, target: struck?.id ?? null, metal:!!struck?.seats,vx:d.x,vz:d.z,radius:4, ...end })
     if (!struck && !blocked) return false
     this.witnesses(g, 'blast')
     this.blastProps(g, 4, bodies, 1)
@@ -1846,7 +1886,7 @@ export class World {
       if (blockedByWall(home, craftStats[v.kind], null, airBounds) ||
           bodies.some(u => u !== v && carsTouch(home, u)) ||
           this.actors.some(a => a.hp && !a.vehicle && abs(a.y - home.y) < 2 && contact(home, a, radius(a) + .6))) return
-      Object.assign(v, home)
+      Object.assign(v, home,{punctures:0,lightsBroken:0,park:false,destroyed:false,structure:home.hp,ignition:true,boost:0})
       return
     }
     const driver = this.find(v.seats[0])
@@ -1872,6 +1912,10 @@ export class World {
       this.dent(v, speed * 2.2, driver,undefined,'collision')
     }
     const command = v.expired?{crouch:true,z:0,brake:true}:recoveryInput(this, v, driver)
+    if(driver&&nitrous(v.kind)&&command?.nitro&&!v.boostHeld&&(v.charge??1)>=1&&!command.brake&&
+       (v.kind!=='skycar'||v.deploy>=.99)){
+      this.events.push({type:'nitro',id:driver.id,...eyes(v,0)})
+    }
     navigate(v, command, dt, bodies, crash, prev => {
       if (!marine(v.kind) && v.y < 7) {
         const pole = this.poleContact(v)
@@ -3045,7 +3089,7 @@ export class World {
       const home = { kind: v.kind, x: m.home.x, y: ground(m.home.x, m.home.z), z: m.home.z, yaw: m.home.yaw }
       if (blockedByWall(home, stats) || this.poleContact(home, true) || this.craft.some(u => carsTouch(home,u)) ||
           this.vehicles.some(u => u !== v && carsTouch(home, u))) return
-      Object.assign(v, home, { hp: stats.hp, depleted:false, frontWing:0, speed:0, roll:0, broken:0, damage:emptyDamage, ...healthParts,
+      Object.assign(v, home, { destroyed:false,structure:stats.hp,hp: stats.hp, depleted:false, frontWing:0, speed:0, roll:0, broken:0, damage:emptyDamage, ...healthParts,
         blink:0, beam:1, ignition:true, park:false, service:0, door0:0, door1:0, stuck0:0, stuck1:0 })
       m.kick=m.bounce=m.cross=m.dive=0
       resetDrive(v)
@@ -3313,6 +3357,16 @@ export class World {
       Object.assign(a, { protect: 3, stamina: 100, aim: false, crouch: false, airborne: false, vy: 0,
         swimming: false, parachute: false, rescue: 0, waitingSpawn: false })
       if (!m.waitingHP) a.armor = a.helmet = 0
+      if(m.pendingKit&&!m.waitingHP){
+        delete m.pendingKit
+        a.inventory=starterInventory()
+        if(m.issued){
+          delete m.issued
+          this.markGuestKit(a)
+        }
+        Object.assign(a,{heat:0,spin:0,overheat:false,reload:0,reloadSpan:0,loaded:!!a.inventory[a.weapon]?.ammo})
+        this.notice(a.id,'已重生 · 全部武器與彈藥已補滿')
+      }
       a.death=null
       Object.assign(m, { stun: 0, dodge: 0, jump: false })
     }

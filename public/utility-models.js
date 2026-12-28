@@ -1,3 +1,4 @@
+import {wreckShell} from './wreck.js'
 import * as T from 'three'
 import {ringHeight} from './mount-data.js'
 import {aimBarrel} from './mount-art.js'
@@ -99,6 +100,7 @@ function coachDamage(body,s){
 export function makeUtility(kind,variant,model){
   const group=new T.Group(),s=newRoad[kind],nodes={}
   const body=new T.Mesh(model.closedFrame,finish(s.color))
+  const hull=wreckShell(body,kind)
   body.name='coachwork'
   group.add(body)
   const damage=coachDamage(body,s),display=dash(group,s,kind)
@@ -154,6 +156,7 @@ export function makeUtility(kind,variant,model){
     const level=lit?v.beam??1:0
     body.material=beamFinish(lit&&v.braking>.1?brakingPaint(paint):paint,level)
     doors?.update(v,damage.frame(),glass)
+    hull.pose(v)
     effects(v,serverTime,dt,distance,lit)
     const open=max(0,min(1,v.deploy??(v.mode?1:0)))
     const powered=alive&&v.ignition!==false
@@ -251,6 +254,7 @@ export function makeUtility(kind,variant,model){
     }
   }
   group.userData.dispose=()=>{
+    hull.restore()
     doors?.release()
     damage.release()
     group.traverse(o=>{if(o.isInstancedMesh)o.dispose()})

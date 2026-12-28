@@ -1,3 +1,4 @@
+import {detonation} from './detonation.js'
 import {reloadDial} from './load-ring.js'
 import {waterEffects} from './water-effects.js'
 import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,insertedRound,reloadDuration} from './arsenal.js'
@@ -64,23 +65,6 @@ const roles={vendor:'奶蛙攤販',ped:'奶蛙路人',clerk:'便利店員',deale
 export const label=a=>a?.name?handle(a):crewTitles[a?.job]||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
 const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
 
-// A passing car and its occupants share the same cutaway, never the normal material.
-const faded=new Map(),original=new Map()
-function cutaway(m,hide){
-  if(!hide&&!m.userData.faded)return
-  m.userData.faded=hide
-  m.traverse(child=>{
-    if(!child.material)return
-    const base=original.get(child.material)??child.material
-    if(hide&&!faded.has(base)){
-      const ghost=base.clone()
-      ghost.transparent=true;ghost.depthWrite=false;ghost.opacity*=.1
-      faded.set(base,ghost);original.set(ghost,base)
-    }
-    child.material=hide?faded.get(base):base
-  })
-}
-
 function lobby(){
   const cast=[]
   function add(role,x,z,yaw,action,variant=cast.length){
@@ -146,9 +130,10 @@ export function createView(canvas,options){
   const allowSight=selfView(canvas)
   const rubber=tracks(world,soft)
   const supplyModels=supplyView(world,soft)
+  const blasts=detonation(world)
   const guide=previewGuide(),ordnance=throwEffects()
   world.add(guide.group,ordnance.group)
-  const effectParents=new Map([guide.group,ordnance.group].flatMap(group=>group.children.map(m=>[m,group])))
+  const effectParents=new Map([guide.group,ordnance.group,blasts.group].flatMap(group=>group.children.map(m=>[m,group])))
   let primed=null
   const models=new Map(),sparks=[],free=[]
   const projection=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere()
@@ -181,8 +166,9 @@ export function createView(canvas,options){
     for(let k=20;k<=23;k++)yield projectileModel(k)
     yield* supplyModels.batches
     for(const m of [makeCar('sedan'),makeFrog('driver')]){
-      cutaway(m,true)
+      allowSight(m,true)
       yield renderer.compileAsync(m,camera,scene)
+      allowSight(m,false)
       m.userData.dispose()
     }
     yield* prepareAirliner()
@@ -288,6 +274,7 @@ export function createView(canvas,options){
   function prune(state){
     for(const [id,{m,shade,key,tag,costume}] of models){
       if(state?.[key].has(id))continue
+      allowSight(m,false)
       const pool=key==='npcs'&&residents.get(costume)
       if(pool&&pool.length<12)pool.push(m)
       else m.userData.dispose?.()
@@ -453,6 +440,9 @@ export function createView(canvas,options){
     }
     if(dist>65&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='glass'){models.get(e.id)?.m.userData.shatter?.(e);return}
+    if(e.type==='boom'&&e.weapon!==7){
+      if(blasts.emit(e))waterFx.splash({...e,speed:19})
+    }
     if((isThrowable(e.weapon)||isLauncher(e.weapon))&&(e.type==='bounce'||e.type==='boom')){
       ordnance.emit(e)
       if(e.source&&e.metal)effect({...e,type:'crash',speed:11},me)
@@ -479,9 +469,10 @@ export function createView(canvas,options){
       if(e.preview||e.projectile)return
       // Confirm the actual authoritative endpoint once, even on a local preview.
       const line=streak(muzzle,.05,flash).mesh
-      line.scale.set(.012,.012,muzzle.distanceTo(end))
+      line.scale.set(.022,.022,muzzle.distanceTo(end))
       line.lookAt(end)
       line.position.lerp(end,.5)
+      if(material&&material!=='water')markSurface(e,material)
       if(material)effect({type:'crash',speed:5,x:e.tx,y:e.ty,z:e.tz},me)
       return
     }
@@ -549,7 +540,7 @@ export function createView(canvas,options){
   }
   function render(t,dt,state,me,view){
     fleetTarget(me,t)
-    updateDial(me,view,t)
+    updateDial(me,view,t,me?.vehicle&&(state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)))
     soundTime=view.audioTime
     renderer.info.reset()
     overlay=false
@@ -580,6 +571,7 @@ export function createView(canvas,options){
       primed=null
       guide.group.visible=false
       ordnance.update(dt,null,options.steady)
+      blasts.update(dt,t)
       follow()
       view.rideYaw=undefined
       for(const reset of Object.values(track))reset()
@@ -600,6 +592,7 @@ export function createView(canvas,options){
       const pos=cameraAnchor(cars,me,view,craft)
       const projectiles=track.projectiles(state.projectiles,t,view)
       ordnance.update(dt,projectiles,options.steady)
+      blasts.update(dt,t,cars,craft,projectiles,options.steady)
       let preview
       const ready=me.primed&&me.hp&&!seated&&isThrowable(me.weapon)?me.weapon:null
       if(ready!==primed){
@@ -782,6 +775,7 @@ export function createView(canvas,options){
             hiddenActor=bounds.center.distanceTo(camera.position)>limit||!frustum.intersectsSphere(bounds)&&!(cabin&&mirror.frustum.intersectsSphere(bounds))
           }
           if(!self&&hiddenActor){
+            if(entry?.m.userData.localSight)allowSight(entry.m,false)
             if(entry?.m.parent)world.remove(entry.m,entry.shade)
             if(entry?.tag)entry.tag.hidden=true
             continue
@@ -886,8 +880,10 @@ export function createView(canvas,options){
               if(contact?.land)sound('land',min(1,contact.land/5),view.audioTime)
               else if(contact?.step)sound('step',pose.crouch?.5:1,view.audioTime)
             }
-            if(self)allowSight(m,!seated&&!!a.hp&&!view.photo&&!rig.hideSelf&&!a.parachute&&!a.swimming)
-            cutaway(m,!view.photo&&(foreground.has(a.id)||foreground.has(a.vehicle)))
+            // A single reversible pass avoids stacking ghost and sight materials.
+            const local=self&&!!a.hp&&!rig.hideSelf&&!a.parachute&&!a.swimming
+            const obstructs=foreground.has(a.id)||foreground.has(a.vehicle)
+            allowSight(m,!view.photo&&m.visible&&(local&&!seated||obstructs))
           }
         }
       }

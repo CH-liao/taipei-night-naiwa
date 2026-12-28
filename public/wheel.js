@@ -123,7 +123,7 @@ export function weaponWheel(root,hintKey=t=>t){
     if(stamp===signature)return
     signature=stamp
     const dropped=id=>drops.some(d=>d.weapon===id)
-    const missing=id=>dropped(id)?hintKey('P 定位拾回'):'軍需店購買'
+    const missing=id=>dropped(id)?hintKey('P 定位拾回'):'軍需店購買或重生補滿'
     for(let i=0;i<slots.length;i++){
       const id=preview[i],owned=held(me,id)
       const state=(i===pick?'hot ':'')+(owned?'owned':'locked')+(id===me.weapon?' equipped':'')

@@ -7,19 +7,44 @@ export function selfView(canvas){
   function fade(base){
     if(variants.has(base))return variants.get(base)
     const local=base.clone()
-    local.transparent=true
-    local.customProgramCacheKey=()=> 'local-sight-v1'
-    local.onBeforeCompile=shader=>{
+    // Preserve depth, blend mode and render queue. Coverage dithering only
+    // removes fragments inside the feather, even on opaque fur and paint.
+    const prior=base.onBeforeCompile
+    local.customProgramCacheKey=()=> 'local-sight-v2:'+base.customProgramCacheKey()
+    local.onBeforeCompile=(shader,renderer)=>{
+      prior.call(local,shader,renderer)
       shader.uniforms.sightSize=screen
       shader.fragmentShader='uniform vec2 sightSize;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
         float radius=length(gl_FragCoord.xy - sightSize*.5)/sightSize.y;
         if(radius<=${clearRadius}) discard;
-        diffuseColor.a*=smoothstep(${clearRadius},${featherRadius},radius);
+        if(radius<${featherRadius}){
+          float coverage=smoothstep(${clearRadius},${featherRadius},radius);
+          if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>coverage) discard;
+        }
         #include <opaque_fragment>`)
     }
+    base.addEventListener('dispose',function release(){
+      base.removeEventListener('dispose',release)
+      variants.delete(base)
+      local.dispose()
+    })
     source.set(local,base)
     variants.set(base,local)
     return local
+  }
+  function choose(material,active){
+    if(!material)return material
+    if(Array.isArray(material)){
+      if(!active)return source.get(material)??material
+      if(source.has(material))return material
+      if(!variants.has(material)){
+        const local=material.map(m=>choose(m,true))
+        source.set(local,material);variants.set(material,local)
+      }
+      return variants.get(material)
+    }
+    const base=source.get(material)??material
+    return active?fade(base):base
   }
   function apply(model,active){
     if(!active&&!model.userData.localSight)return
@@ -28,8 +53,7 @@ export function selfView(canvas){
     model.userData.localSight=active
     model.traverse(child=>{
       if(!child.isMesh)return
-      const base=source.get(child.material)??child.material
-      child.material=active?fade(base):base
+      child.material=choose(child.material,active)
     })
   }
   return apply

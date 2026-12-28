@@ -45,40 +45,35 @@ for(const [name,x,y,z,expected] of [
   verifyPickup(w,p,item)
 })
 
-test('a gun dropped on death on a shop counter is reachable by a second player on the floor',()=>{
-  const {w,p}=armed(), b=w.add('p2','乙')
-  b.inventory[2]=null
+test('death on a counter creates no transferable weapon, even with a duplicate hit',()=>{
+  const {w,p}=armed()
   Object.assign(p,{x:16,y:.8,z:-13.65,protect:0})
-  Object.assign(b,{x:16,y:0,z:-12.6})
-  w.hurt(p,150,b,0)
-  w.hurt(p,150,b,0)
-  assert.equal(w.items.length,1)
-  assert.equal(w.items[0].y,.8)
-  assert.equal(p.inventory[2],null)
-  verifyPickup(w,b,w.items[0])
+  w.hurt(p,150,null,0)
+  w.hurt(p,150,null,0)
+  assert.equal(w.items.length,0)
+  assert.ok(p.inventory[2])
 })
 
-for(const death of [false,true])test('vehicle '+(death?'death':'manual drop')+' places the item outside the chassis, on an accessible surface',()=>{
+for(const death of [false,true])test('vehicle '+(death?'death keeps the gun':'manual drop remains accessible'),()=>{
   const {w,p}=armed(), v=w.vehicles[0]
   Object.assign(v,{x:0,y:0,z:144,yaw:0})
   w.board(p,v,0,true)
-  if(death)w.hurt(p,200,null,0)
-  else w.act(p.id,'drop')
+  if(death){
+    w.hurt(p,200,null,0)
+    assert.equal(w.items.length,0)
+    assert.equal(p.vehicle,null)
+    assert.ok(p.inventory[2])
+    return
+  }
+  w.act(p.id,'drop')
   assert.equal(w.items.length,1)
   const [item]=w.items
   assert.equal(item.y,0)
   assert.equal(vehicleContact(v,item,.34),null)
   assert.equal(p.inventory[2],null)
-  let picker=p
-  if(!death){
-    assert.equal(p.vehicle,v.id)
-    w.leave(p)
-  }else{
-    picker=w.add('p2','乙')
-    picker.inventory[2]=null
-    Object.assign(picker,{x:item.x,y:item.y,z:item.z})
-  }
-  verifyPickup(w,picker,item)
+  assert.equal(p.vehicle,v.id)
+  w.leave(p)
+  verifyPickup(w,p,item)
 })
 
 test('airborne launch above dry land drops to the runway, inaccessible water keeps the item equipped',()=>{

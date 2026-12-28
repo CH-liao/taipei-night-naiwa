@@ -1,3 +1,4 @@
+import {nitrous} from './flight-input.js'
 import {isGunner} from './gunnery.js'
 import {groups,isMelee,isGun} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
@@ -167,7 +168,11 @@ export function dialog(title,html){
 }
 function guide(back=()=>panel.close()){
   dialog('操作說明',$('guide').innerHTML)
-  for(const row of content.querySelectorAll('dt,dd,p'))row.textContent=keyHint(options.keys,row.textContent)
+  for(const row of content.querySelectorAll('dt,dd,p')){
+    const text=row.textContent
+    row.textContent=text==='1–8'&&Object.keys(options.keys).some(k=>k.startsWith('Digit'))?
+      Array.from({length:8},(_,i)=>keyHint(options.keys,String(i+1))).join(' '):keyHint(options.keys,text)
+  }
   $('guideBack').onclick=back
 }
 export function settings(playing,leave,resize,back){
@@ -500,7 +505,11 @@ export function hud(me,state,room,view){
   const count=Math.max(0,(mag?.ammo||0)-(room.reserved||0))
 
   const motor=me.weapon===19?'<br><small>'+(me.overheat?'過熱冷卻':me.spin>=1?'全速':'轉速 '+Math.round((me.spin||0)*100)+'%')+' · 熱量 '+Math.round((me.heat||0)*100)+'%</small>':''
-  const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車體 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+extra+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
+  const boost=car&&nitrous(car.kind)&&!me.seat
+  const charge=boost?Math.floor((car.charge??1)*100):0
+  const meter=boost?'<div class="nitro"><i style="width:'+charge+'%"></i></div><small>'+
+    (car.boost>0?'推進中':charge===100?keyHint(options.keys,car.kind==='skycar'&&car.deploy<.99?'E 展翼後按 X':'X 氮氣就緒'):'氮氣 '+charge+'%')+'</small>':''
+  const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>車體 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(car.structure!=null?' · 結構 '+Math.ceil(car.structure/specs[car.kind].hp*100)+'%':'')+extra+meter+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
     w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+motor
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
@@ -518,7 +527,7 @@ export function hud(me,state,room,view){
   if(down.hidden!==!!me.hp)down.hidden=!!me.hp
   if(!me.hp){
     if(me.death)showReport(me.death)
-    if($('recoverNote'))update('recoverNote',keyHint(options.keys,lossNote(room,me)))
+    if($('recoverNote'))update('recoverNote',me.death?'重生後補滿全部武器、彈藥與投擲物':keyHint(options.keys,lossNote(room,me)))
     update('downCause',me.waitingSpawn?'周圍有危險':'生命歸零')
     update('downTitle',me.waitingSpawn?'等待安全位置':'你已倒地')
     update('revive',Math.ceil(me.respawn)+'')
@@ -556,9 +565,9 @@ export function hud(me,state,room,view){
   }
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
-      car.kind==='hoverbike'?'W + 空白 爬升　C 下降　右鍵或 L 鎖定　左鍵或 X 發射':
-      car.kind==='jet'?(canRollJet(car)?'W + 空白 爬升　C 下降　鬆油門按 Shift + A / D 滾轉':
-        car.stall?'失速　W 加速恢復升力':'W 助跑　W + 空白 爬升　C 下降　S 煞車'):'W / S 前後　W + 空白 爬升　C 下降　Shift 加速'
+      car.stall?'失速　W 加速恢復升力':'W 推進　S 制動　C 爬升　Shift 下降'+
+        (isGunner(car,me)?'　空白／左鍵發射':'')+(['gunship','hoverbike'].includes(car.kind)?'　右鍵或 L 鎖定':'')
+
   }
   if(car&&!me.seat&&!me.exitConfirm){
     const help={buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'滑鼠操砲　左鍵開火　右鍵精瞄　R 切換主砲／機槍　E 衝擊',excavator:'R 切換關節　− / = 操作　E 推移',
@@ -572,7 +581,7 @@ export function hud(me,state,room,view){
       if(car.kind==='sub'&&(car.broken&1))guidance='球罩破裂　操控正常'
       if(['skycar','vtol','bizjet','tandem'].includes(car.kind))guidance+='　E '+({skycar:'展收翼',vtol:'切換巡航',bizjet:'艙門',tandem:'貨艙'})[car.kind]+(car.mode?' · 啟用':'')
     }
-    if(special&&!guidance.includes('Shift')&&!car.stall&&!car.returning&&!(depth&&car.broken&1))guidance+='　Shift 加速'
+    if(special&&(marine(car.kind)||car.kind==='maglev')&&!guidance.includes('Shift')&&!car.stall&&!car.returning&&!(depth&&car.broken&1))guidance+='　Shift 加速'
     if(special){
       const price=repairCost(car)
       if(price)guidance+='　'+(marine(car.kind)?'靠岸停穩':car.grounded?'停穩':'降落停穩')+'後按 B 維修 ＄'+price

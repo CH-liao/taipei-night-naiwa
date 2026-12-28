@@ -70,7 +70,7 @@ export function throwableModel(k){
 
 // Buffers stay resident. Instances are written only while an effect is active.
 const bead=new T.SphereGeometry(1,7,5),band=new T.RingGeometry(.91,1,40)
-function batch(group,name,geo,count,opacity,glow=false){
+export function batch(group,name,geo,count,opacity,glow=false){
   const mat=new T.MeshBasicMaterial({depthWrite:false,transparent:true,opacity,
     blending:glow?T.AdditiveBlending:T.NormalBlending,side:geo===band?T.DoubleSide:T.FrontSide})
   mat.forceSinglePass=true

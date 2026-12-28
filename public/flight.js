@@ -1,3 +1,4 @@
+import {boostStep} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
 import { craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
@@ -119,9 +120,9 @@ function controls(v, input, dt) {
   const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'
   const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
   const {speed:limit,drive,coast,brake:braking,yawRate,climb:rise}=craftTune(v)
-  const target = throttle > 0 ? throttle * limit * (i.sprint ? 1 : .8) :
+  const target = throttle > 0 ? throttle * limit * (i.sprint||i.flight ? 1 : .8) :
     jet && !v.grounded ? 0 : throttle * (boat ? 7 : jet ? 5 : 12)
-  const brake = (boat || jet&&v.grounded&&!i.jump) && i.brake
+  const brake = i.flight&&i.brake||(boat || jet&&v.grounded&&!i.jump) && i.brake
   const resistance = jet && v.grounded ? braking*.5 : coast
   const mass=craftLoadRatio(v,craftStats[v.kind])
   const old = v.speed, rate = mass*(brake ? braking : throttle ? forwardThrust(i,old,target,drive) : resistance)
@@ -131,7 +132,7 @@ function controls(v, input, dt) {
   // should not kick the nose or change the turn radius at the same speed.
   const speed = v.speed/limit, pace = min(1,abs(speed))
   const strafe=(light||v.kind==='heli')&&i.jump&&i.crouch
-  const roll=jet&&abs(turn)>.15&&(i.jump&&i.crouch||
+  const roll=jet&&!i.flight&&abs(turn)>.15&&(i.jump&&i.crouch||
     i.sprint&&!throttle&&!i.jump&&!i.crouch)&&canRollJet(v)
   const steering = strafe||roll ? 0 : yawRate
   // Keep the low-speed propeller wash for docking. A parked jet needs
@@ -312,16 +313,19 @@ export function craftBlocked(v,bodies) {
 export function navigate(v, input, dt, bodies, onImpact, onMove) {
   let stat = footprint(v)
   const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar',magnet=v.kind==='maglev'
-  const count = Math.ceil(dt * (stat.speed>60?240:120)), h = dt / count
+  const count = Math.ceil(dt * max(stat.speed>60?240:120,(abs(v.speed)+abs(v.lateral)+6)*2.2)), h = dt / count
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
   if(v.gearBent&&v.hp===stat.hp)v.gearBent=0
   // A buckled strut changes the visible gear, not thrust or takeoff controls.
+  boostStep(v,input,dt)
   const guided=guideInput(v,input)
+  const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
     if(extra)fleetControls(v,guided,h)
     else controls(v,guided,h)
+    if(thrust)v.speed=min(stat.speed*1.58,v.speed+h*(stat.speed*1.28+14))
     if(road)stat=footprint(v)
     const vel = velocity(v)
     v.x += vel.x * h

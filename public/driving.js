@@ -39,6 +39,9 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   c.rack = bike ? 7.35 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
   c.lock = bike ? 1.16 : kind==='bus' ? 3.02 : kind==='dragster' ? 2.16 :
     heavy ? 1.88 : race ? 1.36 : clamp(.55+.37*c.base,1.43,1.85)
+  // Reserve tyre force for sustained bends. A short lane correction stays
+  // close to the centre of the rack and never reaches this regime.
+  c.bend = bike?.24:heavy?.44:race?.21:kind==='suv'?.28:.32
   c.corner = bike ? 1.39 : heavy ? 1.33 : race ? 1.26 : 1.39
   // Integrating mean torque over each step needs a shorter sports ramp
   // than sampling at the end to preserve the original launch pace.
@@ -90,7 +93,7 @@ export function steeringAngle(kind, steer, speed, turn) {
   // a tap changes lane progressively instead of snapping to full lock.
   const fraction=clamp((abs(speed)-5)/16,0,1)
   const lowSpeedLock = 1+(chassis[kind].lock-1)*(1-fraction*fraction*(3-2*fraction))
-  const rack=min(bike?.65:.935,turn*.285*lowSpeedLock/(1+abs(speed)*.038))
+  const rack=min(bike?.65:.935,turn*.285*lowSpeedLock*(1+chassis[kind].bend*clamp((abs(speed)-3)/6,0,1)*(1-fast))/(1+abs(speed)*.038))
   return steer*ratio*rack*(1-.14*fast)
 }
 
@@ -154,7 +157,7 @@ export function drive(v, input, dt) {
     const unwind = !steer || v.steer * steer < 0 || abs(steer) < lock
     // A brief tap gives a lane correction. Full lock remains available
     // in a tight junction, and opposite lock unwinds the wheel first.
-    const rack = unwind ? 8.45 + 2.6 * lock + fast : c.rack * (.84 + .42 * lock) * (1 - .36 * fast)
+    const rack = unwind ? 10.2 + 3.4 * lock + fast : c.rack * (.95 + .62 * lock) * (1 - .42 * fast)
     v.steer = approach(v.steer, steer, h * rack)
     const angle = steeringAngle(v.kind, v.steer, speed, s.turn)
     // Torque reserve follows actual rack travel and grip. Touching A/D
@@ -204,6 +207,11 @@ export function drive(v, input, dt) {
     }
     // Weight transfers to the front wheels under braking. Locking the rear
     // wheels removes most of their lateral grip until the handbrake releases.
+    const corner=hand||opposing||s.tracks?0:abs(v.steer)**2*clamp((speed-2)/5,0,1)*(1-.68*fast)*clamp((24-speed)/8,.08,1)
+    if(throttle>0&&!opposing&&!hand){
+      const reserve=clamp((speed-4)/7,0,1)*corner
+      longitudinal*=1-.84*reserve
+    }
     const drag=water*.053*speed*speed+(chute?.013*(v.deploy||0)*speed*speed:0)
     if(drag&&speed)longitudinal-=sign(v.speed)*min(speed/h,drag)
     longitudinal-=slope
@@ -256,12 +264,12 @@ export function drive(v, input, dt) {
     const push=hand||opposing?0:min(1,demand*abs(v.steer)+excess)
     const rearBias=v.kind==='viper'?.66:v.kind==='gt'?.46:v.kind==='sport'?.073:.21
     const combined=opposing?Math.sqrt(1-.49*force*force*budget*budget):1
-    const grip=c.grip*(hand?1+.16*min(1,speed/16):c.corner)*combined
-    const frontForce = -c.mass * load * grip * bite * s.frontGrip * tanh(frontSlip * 8.4)*
-      (1-.21*c.ratio*push)
+    const grip=c.grip*(1+c.bend*corner)*(hand?1+.16*min(1,speed/16):c.corner)*combined
+    const frontForce = -c.mass * load * grip * bite * s.frontGrip * tanh(frontSlip * (8.4+corner*2.4))*
+      (1-.21*c.ratio*push*(1-.7*corner))
     const rearGrip = s.rearGrip*bite*(1-.54*rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
       (hand ? 1 - (bike?.78:v.kind==='rally'?.95:.91) * min(1, speed / 7) : 1)
-    const rearForce = -c.mass * (1 - load) * grip * tanh(rearSlip * 11.8) * rearGrip
+    const rearForce = -c.mass * (1 - load) * grip * tanh(rearSlip * (11.8+2.2*corner)) * rearGrip
     const fx = frontForce * cs
     const forward = v.speed + h * (longitudinal - frontForce * sn / c.mass)
     const lateral = v.lateral + h * (fx + rearForce) / c.mass
@@ -271,13 +279,13 @@ export function drive(v, input, dt) {
     // A hard stop unloads the rear tyre, especially on the bike. Bleed
     // excess yaw as the body slides, preserving intentional handbrake drift.
     const instability = opposing ? (foot?1:abs(throttle)) * (2+min(1,abs(v.lateral)/3)*(bike?7:3.5)) : 0
-    const damping = 1.05 + instability + (1 - steering) * (3.45 + fast * 3.4) + fast*.86
+    const damping = 1.05 - .54*corner + instability + (1 - steering) * (3.45 + fast * 3.4) + fast*.86
     v.spin *= Math.exp(-h * (hand && speed > 5 ? .23 : damping))
     const yaw = h * v.spin
     v.yaw += yaw
     // Bias ordinary cornering towards a rolling contact patch. Do not
     // damp a deliberate handbrake drift, including the initial release.
-    const stabilise=hand?0:(1.1+fast*3.2)*min(1,mu)*clamp(1-v.slip,0,1)
+    const stabilise=hand?0:(1.1+fast*3.2+corner*1.2)*min(1,mu)*clamp(1-v.slip,0,1)
     v.lateral = (lateral * cos(yaw) - forward * sin(yaw))*Math.exp(-h*stabilise)
     v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), ceiling)
     const slip = max(excess,abs(rearSlip) * 2.2, abs(frontSlip) * .65, hand ? .55 : 0)

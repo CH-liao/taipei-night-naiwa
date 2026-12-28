@@ -1,0 +1,105 @@
+import * as T from 'three'
+import {batch} from './throwables.js'
+import {ground,water} from './map.js'
+import {fleetSpecs} from './rules.js'
+const {sin,cos,min,max,abs,sqrt}=Math
+const sphere=new T.IcosahedronGeometry(1,1),plate=new T.BoxGeometry(1,1,1)
+const smokeColors=[0x302a2d,0x514441,0x242127,0x62534b]
+const hot=[0xff5212,0xffa023,0xffd762,0xf74309]
+const hash=i=>.5+.5*sin(71.17*i+13.3)
+export function detonation(world){
+  const group=new T.Group(),axis=new T.Vector3()
+  const fire=batch(group,'combustion',sphere,480,.76,true)
+  const smoke=batch(group,'rollingSmoke',sphere,640,.69)
+  const debris=batch(group,'shrapnel',plate,640,.94)
+  const trail=batch(group,'incandescent',sphere,768,.87,true)
+  const ash=batch(group,'char',sphere,24,.81)
+  const dust=batch(group,'dust',sphere,240,.31)
+  const all=[fire,smoke,debris,trail,ash,dust]
+  // Keep the light count constant to avoid shader recompilation mid-shot.
+  const light=new T.PointLight(0xff9841,0,15,2)
+  world.add(group,light)
+  const pool=Array.from({length:24},()=>({age:Infinity})),life=7
+  let cursor=0
+  function emit(e){
+    const q=pool[cursor++%pool.length],{x,y,z}=e
+    const wet=e.material==='water'||water.some(w=>abs(x-w.x)<w.w/2&&abs(z-w.z)<w.d/2&&y<w.y+.4)
+    const speed=Math.hypot(e.vx||0,e.vz||0)||1
+    Object.assign(q,{x,y,z,age:0,wet,floor:wet?water[0].y:ground(x,z,y),scale:min(1.55,max(.28,(e.radius||4)/5)),
+      dx:(e.vx||0)/speed,dz:(e.vz||0)/speed,metal:e.metal||e.wreck,glass:e.material==='glass',wreck:e.wreck})
+    return wet
+  }
+  function update(dt,t,cars,craft,projectiles,steady){
+    light.intensity=0
+    for(const a of all)a.reset()
+    for(const q of pool){
+      if(!cars)q.age=Infinity
+      if(q.age>=life)continue
+      const {x,y,z,scale:s,age:a,floor,wet}=q
+      q.age+=dt
+      if(!wet&&y-floor<s*2.4)ash.add(0x160f10,x,floor+.014,z,1.9*s*min(1,life-a),.012,1.5*s*min(1,life-a))
+      if(a>3.6)continue
+      const flash=(steady?20:76)*s*max(0,1-a*4)
+      if(!wet&&flash>light.intensity){light.intensity=flash;light.position.set(x,y+.85,z)}
+      const phase=min(1,a/.82),spread=sqrt(phase)*s
+      if(a<.24&&!wet)fire.add(0xffec94,x,y+.3,z,s*(1.35-5*a))
+      for(let j=0;j<14;j++){
+        const u=j*2.4+a*(hash(j)-.5),r=spread*(.45+hash(j)*1.51)
+        const px=x+sin(u)*r+q.dx*spread*.48,pz=z+cos(u)*r+q.dz*spread*.48
+        const rise=.2+a*(.74+hash(j+1)*1.62)*s
+        const size=s*(.36+hash(j+3)*.75)*min(1,.28+phase*4)*max(0,1-phase**2)
+        if(wet){
+          if(a<1.2)dust.add(0xc9eeff,px,floor+max(0,5*a-5*a*a),pz,size*.43,size*(1+hash(j)*4),size*.43)
+          continue
+        }
+        if(size>.01)fire.add(hot[j%4],px,y+rise,pz,size,size*(1+.38*sin(a*12+j)),size,null,.94-.51*phase)
+        if(a>.09){
+          const radius=s*(.44+hash(j+4))*(.6+min(a,1.8)*.54)*min(1,(3.6-a)*.81)
+          smoke.add(smokeColors[j%4],px+.32*a,y+rise+.28*sin(u+a*3),pz,radius,radius*1.2,radius)
+        }
+        if(a<1.15&&y-floor<2*s)dust.add(0xa78a68,x+sin(u)*r*2,floor+.19,z+cos(u)*r*2,s*(1.15-a),.28,s*(1.15-a))
+      }
+      if(a>=2.3)continue
+      for(let j=0;j<28;j++){
+        const u=j*2.4,v=2.9+hash(j)*6.3,flight=(v+sqrt(v*v+19.6*max(0,y-floor)))/9.8
+        const b=max(0,a-flight),py=b?floor+max(.025,b*(v*.31-4.9*b)):y+a*(v-4.9*a)
+        const d=(min(a,flight)+min(b,.45)*.35)*s*(2+hash(j+2)*5)
+        const px=x+d*(sin(u)+.3*q.dx),pz=z+d*(cos(u)+.3*q.dz)
+        axis.set(sin(u+11*a),cos(u+a*7),sin(a*17))
+        if(wet){if(!b)trail.add(0xafeaff,px,py,pz,.034,.14,.034,axis);continue}
+        const size=s*min(1,2.3-a)
+        if(j%3===0){
+          const panel=q.wreck&&j<6
+          debris.add(q.glass?0xaeefff:q.metal?0x443c3a:0x897871,px,py,pz,size*(panel?.82:.134),size*(panel?1.07:.19),size*.07,axis)
+        }else trail.add(j%2?0xffdb68:0xff6812,px,py,pz,.028*size,.16*size,.028*size,axis)
+      }
+    }
+    if(cars)for(const list of [cars,craft])for(const v of list.values()){
+      const spec=fleetSpecs[v.kind]
+      if(v.boost>0){
+        axis.set(sin(v.yaw),0,cos(v.yaw))
+        for(let i=0;i<10;i++){
+          const d=spec.d*.44+i*.28,r=(.29-i*.024)*(1+.18*sin(t*67+i))
+          trail.add(i<4?0x97ffff:0x457dff,v.x-axis.x*d,v.y+.47,v.z-axis.z*d,r,.52,r,axis)
+        }
+      }
+      if(v.structure==null||v.structure>spec.hp*.64)continue
+      const k=v.destroyed?min(1,v.respawn/5):1-v.structure/spec.hp
+      const x=v.x+sin(v.yaw)*spec.d*.28,z=v.z+cos(v.yaw)*spec.d*.28
+      for(let j=0;j<(v.destroyed?12:6);j++){
+        const a=(j*.381+t*.72)%1,r=k*(.26+a*.75)*(1-a*a)
+        smoke.add(smokeColors[j%4],x+sin(j*5+t)*a,v.y+spec.height*.56+3*a,z+cos(j)*a,r,r*1.42,r)
+        if(k>.72||v.destroyed)fire.add(hot[j%4],x+sin(j)*.4,v.y+spec.height*.45+a*k,z+cos(j)*.52,r*.73,r*(1.7+.73*sin(t*21+j)),r*.73)
+      }
+    }
+    for(const p of projectiles?.values()??[])if(p.kind==='bolt'){
+      axis.set(p.vx??sin(p.yaw),p.vy??sin(p.pitch),p.vz??cos(p.yaw)).normalize()
+      for(let i=1;i<=14;i++){
+        const d=i*.28
+        ;(i<4?trail:smoke).add(i<4?0xffbd42:0x9e9690,p.x-d*axis.x,p.y-d*axis.y,p.z-d*axis.z,.068+i*.007)
+      }
+    }
+    for(const a of all)a.finish()
+  }
+  return {group,emit,update}
+}

@@ -1,3 +1,4 @@
+import {flightKeys} from './flight-input.js'
 import {gunOf,isGunner,guided} from './gunnery.js'
 import {isMelee,isGun,fireInterval} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
@@ -497,6 +498,7 @@ function eventEffect(e){
     if(!predicted)play(e.voice,max(0,1-hypot(me.x-e.x,me.z-e.z)/85))
     return
   }
+  if(e.type==='nitro')return play('nitro',max(0,1-hypot(me.x-e.x,me.z-e.z)/58))
   if(e.type==='splash')scene.effect(e,me)
   if(e.type==='tyre'||e.type==='prop'||e.type==='splash')return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/28))
   if(['smoke','flame','douse','overheat'].includes(e.type))return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/38))
@@ -592,7 +594,10 @@ function eventEffect(e){
     if(previewed)return
     const level=max(0,1-hypot(me.x-e.x,me.z-e.z)/42)
     if(e.type==='crash')play(e.face==='scrape'?'scrape':'crash',level*min(1,.25+e.speed/20))
-    else if(e.type!=='shot')play(ordnanceCue(e),level)
+    else if(e.type!=='shot'){
+      play(ordnanceCue(e),level*min(1,(e.radius??5)/5))
+      if(e.weapon!==7&&e.radius>=3)play('afterburn',level)
+    }
     else{
       const cue=shotCue(e)
       if(isMelee(e.weapon)){
@@ -628,7 +633,7 @@ function interruptChord(e){
   resetInput()
   chord=true
   window.addEventListener('beforeunload',guardClose)
-  notify(keyHint(options.keys,me.vehicle?'放開組合鍵。用 W + 空白 前進爬升，C 下降，Shift 加速':'放開組合鍵。C 蹲下，V 閃避，Shift 衝刺'))
+  notify(keyHint(options.keys,me.vehicle?'放開組合鍵。飛行用 W + C 爬升，Shift 下降':'放開組合鍵。C 蹲下，V 閃避，Shift 衝刺'))
 }
 const wheelKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','KeyC','Space'])
 function windup(heavy=false){
@@ -676,12 +681,12 @@ function mountedFlash(v,pose,voice){
 function controls(){
   const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
   const driver=me?.vehicle
-  const hover=driver&&['hoverbike','gunship'].includes(state.craft.get(driver)?.kind)
-  return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
-    yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,fire:held('fire')||!!hover&&held('KeyX'),heavy:heavyInput(me,held('KeyQ')),
+  const flight=flightKeys(driver&&me.kind,held)
+  return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?flight.flight?max(0,z):z:cos(y)*z+sin(y)*x,
+    yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,heavy:heavyInput(me,held('KeyQ')),
     ...(driver&&{coax,aimOffset:view.mountSight?.offset}),
     footBrake:driver&&state.vehicles.has(driver)&&held('KeyW')&&held('KeyS')||undefined,
-    crouch:held('KeyC'),sprint:held('ShiftLeft'),jump:held('Space'),brake:held('Space')}
+    ...flight}
 }
 function input(press=false,safe=false){
   if(me&&!leaving&&ws?.readyState===WebSocket.OPEN){

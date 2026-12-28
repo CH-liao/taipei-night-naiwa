@@ -48,7 +48,7 @@ test('throwables occupy sector eight; switching skips missing equipment and rele
   p.inventory[8].reserve=4
   wheel.update(p)
   assert.equal(slots[7].lastChild.textContent,'共 5 顆')
-  assert.deepEqual(totals.map(el=>el.textContent),['手榴彈 × 5','震爆球 × 3','煙霧彈 · 軍需店購買','燃燒瓶 · 軍需店購買'])
+  assert.deepEqual(totals.map(el=>el.textContent),['手榴彈 × 5','震爆球 × 3','煙霧彈 · 軍需店購買或重生補滿','燃燒瓶 · 軍需店購買或重生補滿'])
   assert.equal(wheel.close(p),8)
   assert.equal(scroll(-100),false)
   p.weapon=8

@@ -1,3 +1,4 @@
+import {wreckShell} from './wreck.js'
 import * as T from 'three'
 import {chinPod,aimBarrel} from './mount-art.js'
 import {hardpoints,tailZ} from './mount-data.js'
@@ -593,6 +594,7 @@ export function makeCraft(kind,variant,model){
   const group=new T.Group(),stock=craftFinish(kind)
   let paint=stock,glass,originalGlass,style=0,kit=0
   const body=new T.Mesh(model.closedFrame,paint)
+  const wreck=wreckShell(body,kind)
   body.name='coachwork'
   group.add(body)
   const animated=model.moving.map(({name,geometry,position})=>{
@@ -646,6 +648,7 @@ export function makeCraft(kind,variant,model){
     }
     if(livery)livery.visible=alive&&!!v.airline
     wear.update(v.damage)
+    wreck.pose(v)
     if(alive&&seat===0&&typeof document!=='undefined'){
       panel??=makePanel(group,kind,craftStats[kind])
       panel.refresh(v,time)
@@ -655,6 +658,15 @@ export function makeCraft(kind,variant,model){
     rolling=(rolling+(v.speed||0)*dt/(kind==='maglev'?.431:.354))%tau
     const deploy=v.deploy||0,tilt=deploy*half,flicker=.91+.09*sin(time*37)
     for(const m of animated){
+      if(v.destroyed){
+        if(!m.userData.brokenMount)m.userData.brokenMount={visible:m.visible}
+        m.visible=false
+        continue
+      }
+      if(m.userData.brokenMount){
+        m.visible=m.userData.brokenMount.visible
+        delete m.userData.brokenMount
+      }
       switch(m.name){
         case 'wheelDoor':
           m.visible=deploy>.04
@@ -787,7 +799,7 @@ export function makeCraft(kind,variant,model){
       }
     }
   }
-  group.userData.dispose=()=>{wear.dispose();panel?.dispose();for(const m of animated)if(m.isInstancedMesh)m.dispose()}
+  group.userData.dispose=()=>{wreck.restore();wear.dispose();panel?.dispose();for(const m of animated)if(m.isInstancedMesh)m.dispose()}
   group.userData.update({kind,hp:craftStats[kind].hp},0,0)
   return group
 }

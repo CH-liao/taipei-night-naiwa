@@ -48,9 +48,9 @@ export function paneHits(world,start,end,bodies){
   }
 }
 export function confirmArmor(world,v,owner,before){
-  if(!owner||!before)return
-  const loss=before-vehicleHealth(v)
-  if(loss>0)world.events.push({type:'plate',id:owner.id,target:v.id,damage:loss,broken:v.depleted})
+  if(!owner)return
+  const loss=v._.lastStructuralLoss||before-vehicleHealth(v)
+  if(loss>0)world.events.push({type:'plate',id:owner.id,target:v.id,damage:loss,broken:!!v.destroyed})
 }
 export function stationStep(world,v,bodies,dt){
   if(!stations[v.kind])return
@@ -66,6 +66,7 @@ export function stationStep(world,v,bodies,dt){
   m.mountPress=null
   if(!Number.isFinite(i.yaw)||world.time-m.last>.6||m.offlineSince!==undefined)return
   v.coax=i.coax
+  if(v.gunWait&&v.reloadSlot&&v[v.reloadSlot]!==0)v.reloadSlot=null
   const gun=gunOf(v),slot=v.coax?'belt':'rounds'
   // Swapping weapons, leaving the seat or reconnecting cannot reset a belt.
   if(v[slot]==null||v[slot]===0&&!v.gunWait)v[slot]=gun.clip
@@ -75,6 +76,7 @@ export function stationStep(world,v,bodies,dt){
   if(!fire||v.gunWait||v.extension<1||v.ignition===false||!v[slot])return
   const {dir,muzzle}=pose
   v[slot]--
+  v.reloadSlot=v[slot]?null:slot
   v.gunSpan=v[slot]?gun.interval:gun.reload
   // Preserve fractional cadence through 30 Hz steps only during a
   // continuous burst. Reload, a fresh press and a blocked muzzle never
@@ -99,7 +101,7 @@ export function stationStep(world,v,bodies,dt){
     paneHits(world,muzzle,end,peers)
     if(target?.seats){
       const before=vehicleHealth(target)
-      world.dent(target,gun.damage,p,end,'bullet')
+      world.dent(target,gun.damage,p,end,'bullet',gun.structure)
       confirmArmor(world,target,p,before)
     }else if(target)world.hurt(target,gun.damage,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end})
   }

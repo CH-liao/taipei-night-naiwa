@@ -1,8 +1,15 @@
+import {isGunner} from './gunnery.js'
 import {weapons,reloadDuration,isGun} from './arsenal.js'
 
 // A partial tube reload makes one lap for the entire requested batch.
 // Animations still use their per-shell phases. Do not refill the HUD early.
-export function loadFraction(me,view,now){
+export function loadFraction(me,view,now,station){
+  if(me?.vehicle&&isGunner(station,me)){
+    const slot=station.coax?'belt':'rounds'
+    if(station.reloadSlot!==slot||station[slot]!==0||!station.gunSpan||!station.gunWait)return null
+    const left=station.gunWait-Math.max(0,now-(view.received??now*1000)/1000)
+    return left>0?Math.max(0,1-left/station.gunSpan):null
+  }
   const k=me?.weapon
   if(!me?.hp||me.vehicle||me.swimming||!isGun(k))return null
   if(me.reload>0){
@@ -18,17 +25,18 @@ export function loadFraction(me,view,now){
 }
 export function reloadDial(el){
   let k=-1,prior=-1,value=0
-  return (me,view,t)=>{
-    const next=loadFraction(me,view,t)
+  return (me,view,t,station)=>{
+    const next=loadFraction(me,view,t,station)
     if(next==null){
       if(k!==-1)el.hidden=true
       k=prior=-1
       return
     }
-    const restart=k!==me.weapon||me.reload>prior+.005&&prior>0
+    const key=station?station.id+station.reloadSlot:me.weapon,remaining=station?.gunWait??me.reload
+    const restart=k!==key||remaining>prior+.005&&prior>0
     value=restart?next:Math.max(value,next)
-    prior=me.reload||0
-    k=me.weapon
+    prior=remaining||0
+    k=key
     el.hidden=false
     el.style.setProperty('--loaded',(value*360).toFixed(2)+'deg')
     const percent=Math.floor(value*100)

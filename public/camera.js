@@ -224,7 +224,7 @@ export function followCamera(camera){
     const closeSide=min(1,abs(side*range)/.476)
     const compressed=.64*(1-closeSide*closeSide*(3-2*closeSide))+.115*Math.sin(Math.PI*closeSide)
     const missing=(crest+pivot.y-origin.y)*(1-range)+max(0,compressed-crest)
-    const clearance=max(0,missing)*onFoot*min(1,distance/.84)
+    const clearance=max(0,missing)*onFoot*min(1,distance/.48)
     let raised=0,scale=range
     if(clearance>.00001){
       raised=wallRange(p,up,clearance).hard
@@ -241,8 +241,8 @@ export function followCamera(camera){
     if(firstPerson&&kind==='jet'&&mount.bank)camera.rotateZ(-mount.bank)
     // Hysteresis prevents the local body from blinking in and out while
     // skimming a column, a door frame or the edge of a market stall.
-    hidden=firstPerson||!seated&&(scope||distance<(hidden&&!reset?1.38:1.15))
-    // Foreground traffic fades locally instead of pushing the camera through the player.
+    hidden=firstPerson||!seated&&(scope||distance<(hidden&&!reset?.41:.29))
+    // Foreground traffic clears only the sight aperture instead of pushing the camera through the player.
     foreground.clear()
     // When a wall/ceiling collapses the arm, only the local mount and its
     // crew may fade. Keep physical obstructions and other vehicles intact.

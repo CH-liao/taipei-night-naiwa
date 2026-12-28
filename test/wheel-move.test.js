@@ -99,7 +99,7 @@ async function session(keys={},query=''){
 test('both shifts immediately sprint while moving, and safe climb, descent and remaps survive release',async()=>{
   for(const keys of [{},{KeyW:'KeyF',KeyF:'KeyW',Space:'KeyJ',KeyJ:'Space',KeyC:'KeyB',KeyB:'KeyC'}]){
     const {down,up,change,tick,packets,actions,view,window}=await session(keys)
-    const w=keys.KeyW||'KeyW',upward=keys.Space||'Space',lower=keys.KeyC||'KeyC'
+    const w=keys.KeyW||'KeyW',upward=keys.KeyC||'KeyC',lower='ShiftRight'
     down(w);tick()
     const before=view.pos.z
     down('ShiftRight')
@@ -111,9 +111,9 @@ test('both shifts immediately sprint while moving, and safe climb, descent and r
     up('ShiftLeft')
     assert.equal(tick().sprint,false)
     change({vehicle:'c3',seat:0,kind:'heli'})
-    down(w);down(upward);down('ShiftRight')
+    down(w);down(upward)
     const rising=tick()
-    assert.ok(rising.z===1&&rising.jump&&rising.sprint&&!rising.crouch)
+    assert.ok(rising.z===1&&rising.jump&&!rising.sprint&&!rising.crouch)
     up(upward);down(lower)
     const descending=tick()
     assert.ok(descending.z===1&&!descending.jump&&descending.crouch)

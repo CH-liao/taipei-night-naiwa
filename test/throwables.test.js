@@ -192,7 +192,7 @@ for (const k of [7,8]) {
   })
 }
 
-test('death drops remaining stock, disconnect cancels preparation but committed throws still explode once',()=>{
+test('death keeps remaining stock until revival, disconnect cancels preparation but committed throws still explode once',()=>{
   const {w,p}=range(8)
   tick(w,24,{aim:true})
   const saved=w.disconnect(p.id)
@@ -213,11 +213,10 @@ test('death drops remaining stock, disconnect cancels preparation but committed 
   w.hurt(p,200,null,0)
   assert.equal(p.hp,0)
   const drops=w.items.filter(i=>i.weapon===8&&i._.expires)
-  assert.equal(drops.length,1)
-  assert.equal(drops[0].count,1)
+  assert.equal(drops.length,0)
   tick(w,125)
   assert.equal(p.hp,100)
-  assert.equal(throwCount(p,8),0)
+  assert.equal(throwCount(p,8),weapons[8].max)
   assert.equal(w.events.filter(e=>e.type==='boom').length,2)
 })
 

@@ -1,15 +1,16 @@
 import {headingFrame,headingUp,nextTurn,turnBanner} from './copilot.js'
-import {bounds,venues,marinas,airport,water,walls,district} from './map.js'
-import {gap,streets} from './contracts.js'
+import {bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
+import {gap,streets,allContracts} from './contracts.js'
 import {dropTitle,remaining} from './recovery.js'
 import {navigate,finishDelivery,guideLoss,finishLoss,setDestination,nearbyPlayer} from './navigation.js'
 import {visitPoints} from './supply-points.js'
 import {districts,parking} from './world-regions.js'
-import {heliPads} from './summon-sites.js'
-import {craftSpecs as craftStats,roadSpecs as vehicleStats} from './rules.js'
+import {ramp} from './airliner.js'
+import {jetStarts,heliPads} from './summon-sites.js'
+import {weapons,craftSpecs as craftStats,roadSpecs as vehicleStats} from './rules.js'
 import {businessOpen} from './urban.js'
 
-const layerNames={places:'地標',travel:'交通',cars:'汽車',craft:'海空',people:'玩家',goods:'物品',shops:'店家',hp:'醫療',armor:'護甲',helmet:'頭盔',ammo:'彈藥'}
+const layerNames={places:'◇ 地標',jobs:'★ 任務',travel:'✈ 交通',cars:'◆ 汽車',craft:'◉ 海空',people:'◎ 玩家',goods:'● 物品',shops:'■ 商店',hp:'醫療',armor:'護甲',helmet:'頭盔',ammo:'彈藥'}
 const byId=id=>document.getElementById(id)
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const facility={arms:'軍需店',food:'便利店',garage:'夜線車行'}
@@ -24,14 +25,54 @@ export function magnify(view,u,v,ratio){
   view.x=clamp(p.x-(u-.5)*view.size,-2000,2000)
   view.z=clamp(p.z-(v-.5)*view.size,-2000,2000)
 }
+const transport=[
+  ...marinas.map(q=>({...q,icon:'⚓',use:'碼頭與船隻停泊'})),
+  ...heliPads.map(q=>({...q,icon:'H',use:'直升機起降'})),
+  ...jetStarts.map(q=>({...q,icon:'✈',use:'固定翼起降'})),
+  ...parking.map(q=>({...q,z:q.z-9,y:-4.2,icon:'P',use:'地下停車場'})),
+  ...busStops.map(q=>({...q,icon:'▣',name:'公車站',use:'候車亭'})),
+  ...docks.map(q=>({...q,icon:q.kind==='heli'?'H':q.kind==='jet'?'✈':'⚓',name:craftStats[q.kind].name+' 停放點',use:'公共載具'})),
+  {...airport.runway,name:'夜線機場跑道',icon:'✈',use:'固定翼起降'},
+  {x:ramp.x,z:ramp.foot,name:'松山 A8 展示客機',icon:'A8',use:'步行登機參觀'}
+]
+const sites=[...districts,...venues.map(q=>({...q,use:'室內空間'})),
+  {...warehouse,name:'倉庫'},...marketRows.map(q=>({...q,name:'夜市攤區'}))]
+const service={garage:'購車與改裝 · J 私人車庫',food:'購買補給',arms:'購買武器與護具'}
+export function atlasPoints(state,me,room,size){
+  const layers=room.layers??{},out=[]
+  const add=(q,icon,name,use,color='#d5e7ff')=>out.push({...q,icon,name,use,color})
+  if(layers.jobs!==false){
+    const step=me.job&&allContracts[me.job.kind]?.steps[me.job.index]
+    if(step)add(step,'★',step.name,'目前任務','#ffbd52')
+    if(size<950)for(const job of allContracts)if(job.steps[0])add(job.steps[0],'☆',job.name,'委託起點 · J 查看','#ffbd52')
+  }
+  if(layers.shops!==false){
+    for(const q of state.shops.values())add(q,'■',facility[q.type],businessOpen(q.id,room.tick/30)?service[q.type]:'休息中',q.type==='garage'?'#c999ff':q.type==='arms'?'#ff9958':'#58ffcb')
+    if(size<800)for(const q of deliveries)add(q,'⚙','車行交車位','B 維修','#c999ff')
+  }
+  for(const [list,layer,spec] of [[state.vehicles,'cars',vehicleStats],[state.craft,'craft',craftStats]]){
+    if(layers[layer]===false)continue
+    for(const q of list.values()){
+      if(layer==='cars'?!carMarker(q,me,size):!usableCraft(q,me))continue
+      const own=q.owner===me.id
+      add(q,layer==='cars'?'◆':'◉',spec[q.kind].name,own?q.summoned?'召喚載具':'私人載具':'公共載具',own?'#ffda54':layer==='cars'?'#ff80ba':'#76e9ff')
+    }
+  }
+  if(layers.goods!==false&&size<640)for(const q of state.items.values()){
+    if(!q.site&&(!q.bound||q.bound===me.id))add(q,'●',weapons[q.weapon]?.name??'補給品','E 拾取','#ffda54')
+  }
+  if(layers.travel!==false)for(const q of transport)if(size<850||q.icon!=='▣')add(q,q.icon,q.name,q.use,'#96dcff')
+  if(layers.places!==false)for(const q of sites)if(q.tag||size<1200)add(q,q.tag?q.name:'◇',q.name,q.use??'地標')
+  return out
+}
 export function openAtlas(room,me,state,act,dialog,hint=s=>s){
   const view=room.atlas??={x:0,z:0,size:2120}
   const layers=room.layers??={hp:false,armor:false,ammo:false,helmet:false}
-  dialog('台北夜線地圖','<div class="atlas"><canvas width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas><aside><div class="atlasTools"><button id="out" aria-label="縮小">−</button><button id="in" aria-label="放大">＋</button><button id="zoom">全市</button><button id="skyMap">空域</button><button id="centerMap">回到我</button><button id="alt"></button><button id="unpin">清除</button></div>'+
+  dialog('台北夜線地圖','<div class="atlas"><div class="mapStage"><output id="mapTip" hidden></output><canvas width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas></div><aside><div class="atlasTools"><button id="out" aria-label="縮小">−</button><button id="in" aria-label="放大">＋</button><button id="zoom">全市</button><button id="skyMap">空域</button><button id="centerMap">回到我</button><button id="alt"></button><button id="unpin">取消導航</button><button id="replan">重算</button></div>'+
     '<div id="atlasLayers">'+Object.entries(layerNames).map(([id,name])=>'<button data-layer="'+id+'">'+name+'</button>').join('')+'</div>'+
     '<div id="recoverList"></div>'+
     '<div id="pinLabel"></div><button id="sharePin">分享給車隊</button>'+
-    '<p class="atlasKey">▲ 自己　<span>◎ 隊友</span>　● 附近可見玩家<br>粉菱形 性能車　白菱形 私車　金環 掉落物<br>H 停機坪　⚓ 碼頭　藍圈 飛行器與船</p><small>拖曳平移，滾輪縮放，點選目的地導航。綠色為便利店，橘色為軍需店，紫色為車行。</small></aside></div>')
+    '<p class="atlasKey">拖曳移動　滾輪縮放<br>左鍵導航　右鍵取消<br>'+hint('P / Esc 關閉')+'</p></aside></div>')
   const canvas=byId('map'),buttons=byId('atlasLayers').querySelectorAll('button')
   function refresh(){
     me=state.players.get(room.id)??me
@@ -45,9 +86,10 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     const {pin,nav,drops=[]}=room
     const unpin=byId('unpin'),share=byId('sharePin'),title=byId('pinLabel')
     const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
-    set(unpin,pin?.delivery?'結束交付導航':pin?.loss?'結束拾回導航':'清除設點')
+    set(unpin,pin?.delivery?'結束交付導航':pin?.loss?'結束拾回導航':'取消導航')
+    share.hidden=!me.team
     share.disabled=!me.team||!pin||!!pin.loss||!!pin.delivery||Math.abs(pin.x)>1000||Math.abs(pin.z)>1000
-    set(title,nav?nav.pin.name+'　'+(nav.unreachable?'未找到可通行路線':nav.distance+' m'):hint('點選目的地　·　J 查看委託'))
+    set(title,nav?nav.pin.name+'　'+(nav.unreachable?'未找到可通行路線':nav.distance+' m')+(pin?.use?' · '+hint(pin.use):''):hint('點選目的地　·　J 查看委託'))
     const list=byId('recoverList'),signature=drops.map(i=>i.id).join(',')
     if(list.dataset.items!==signature){
       list.dataset.items=signature
@@ -72,6 +114,11 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     const b=canvas.getBoundingClientRect()
     return [(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]
   }
+  const tip=byId('mapTip')
+  const nearest=point=>canvas.points?.filter(p=>gap(p,point)<view.size*.017).sort((a,b)=>gap(a,point)-gap(b,point))[0]
+  canvas.onpointerleave=()=>{tip.hidden=true}
+  canvas.oncontextmenu=e=>{e.preventDefault();drag=null;byId('unpin').click()}
+  byId('replan').onclick=()=>{room.nav=null;refresh()}
   let drag
   canvas.onpointerdown=e=>{
     if(e.button!==0)return
@@ -79,7 +126,17 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     drag={uv:uv(e),x:view.x,z:view.z}
   }
   canvas.onpointermove=e=>{
-    if(!drag)return
+    if(!drag){
+      const [u,v]=uv(e),q=nearest(mapLocation(view,u,v))
+      tip.hidden=!q
+      if(q){
+        tip.textContent=q.name+' · '+Math.round(gap(me,q))+' m'+(q.use?' · '+hint(q.use):'')
+        tip.style.left=clamp(100*u,24,76)+'%'
+        tip.style.top=clamp(100*v,12,94)+'%'
+      }
+      return
+    }
+    tip.hidden=true
     const [u,v]=uv(e),dx=drag.uv[0]-u,dz=drag.uv[1]-v
     if(Math.hypot(dx,dz)<.006&&!drag.moved)return
     drag.moved=true
@@ -96,20 +153,14 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     const candidates=[...state.players.values()].filter(p=>p!==me&&p.team&&p.team===me.team&&p.pin)
       .map(p=>({...p.pin,name:p.name+' 的標記'}))
     if(layers.goods!==false)candidates.unshift(...(room.drops??[]))
-    if(layers.places!==false)candidates.push(...venues,...districts)
-    if(layers.travel!==false)candidates.push(...marinas,...heliPads,...parking.map(p=>({...p,z:p.z-9,y:-4.2})))
-    if(layers.shops!==false)candidates.push(...state.shops.values())
-    if(layers.craft!==false)candidates.push(...[...state.craft.values()].filter(a=>usableCraft(a,me)))
-    if(layers.cars!==false)candidates.push(...[...state.vehicles.values()].filter(v=>carMarker(v,me,view.size)))
-    if(layers.hp||layers.armor||layers.helmet||layers.ammo)visitPoints(point.x,point.z,view.size*.017,q=>{
-      if(layers[q.field]&&!state.supplyTimers?.has(q.id))candidates.push(q)
-    })
+    const marker=nearest(point)
+    if(marker)candidates.push(marker)
     const tolerance=view.size*.017
     const best=candidates.filter(p=>gap(p,point)<tolerance).sort((a,b)=>gap(a,point)-gap(b,point))[0]
     const p=best??point
     if(Math.abs(p.x)>1000||Math.abs(p.z)>1000){byId('pinLabel').textContent='請選擇地面或水上目的地';return}
     if(p.lostBy===me.id)guideLoss(room,p,'拾回 '+dropTitle(p))
-    else setDestination(room,{x:p.x,y:p.y,z:p.z,name:p.name??facility[p.type]??craftStats[p.kind]?.name??vehicleStats[p.kind]?.name??district(p.x,p.z)})
+    else setDestination(room,{x:p.x,y:p.y,z:p.z,use:p.use,name:p.name??facility[p.type]??craftStats[p.kind]?.name??vehicleStats[p.kind]?.name??district(p.x,p.z)})
     refresh()
   }
   canvas.onwheel=e=>{e.preventDefault();magnify(view,...uv(e),e.deltaY<0?.77:1/.77);refresh()}
@@ -223,35 +274,44 @@ export function drawMap(canvas,state,me,large,room,view){
     c.save();c.translate(p.x,p.z);if(angle)c.rotate(-angle)
     c.strokeText(str,0,offset*pixel);c.fillStyle=color;c.fillText(str,0,offset*pixel);c.restore()
   }
-  if(layers.shops!==false)for(const shop of state.shops.values()){
-    c.fillStyle=!businessOpen(shop.id,room.tick/30)?'#747a90':shop.robber?'#ff466a':shop.type==='garage'?'#bb93ff':shop.type==='arms'?'#ff985f':'#4dfedb'
-    const r=Math.max(2.4,4*pixel)
-    c.fillRect(shop.x-r,shop.z-r,r*2,r*2)
-    if(large&&size<530&&visible(shop))label(shop,facility[shop.type],'#feecce',16,-12)
+  const boxes=large?[]:null
+  function reserve(p,rx){
+    if(boxes.some(q=>Math.abs(q.x-p.x)<(rx+q.rx)*pixel&&Math.abs(q.z-p.z)<24*pixel))return false
+    boxes.push({x:p.x,z:p.z,rx})
+    canvas.points.push(p)
+    return true
   }
-  if(large&&layers.travel!==false){
-    for(const m of marinas)if(visible(m))label(m,size<700?'⚓ '+m.name:'⚓','#7fdcff',17)
-    for(const p of heliPads)if(visible(p))label(p,'H','#ffdd93',17)
-    label({x:61,z:120},'H','#ffdd93')
-    for(const p of parking)if(visible(p))label({...p,z:p.z-9},size<570?p.name:'P','#bcdbff',17)
-  }
-  if(layers.craft!==false){
-    for(const v of state.craft.values())if(usableCraft(v,me)&&visible(v)){
-      dot(v,v.owner===me.id?'#ffdf68':'#56d4ec',6);dot(v,'#0a172b',2.5)
-      if(large&&(size<670||v.owner===me.id))label(v,craftStats[v.kind].name,'#a6f2ff',15,-10)
+  if(large){
+    canvas.points=[]
+    for(const p of atlasPoints(state,me,room,size)){
+      if(!visible(p))continue
+      const px=p.tag?19:21,rx=p.tag?p.name.length*10:12
+      if(!reserve(p,rx))continue
+      label(p,p.icon,p.color,px,7)
     }
-  }
-  if(layers.cars!==false){
-    const occupied=new Set()
-    for(const v of state.vehicles.values()){
-      if(!visible(v)||!carMarker(v,me,size))continue
-      const cell=Math.floor(v.x*scale/19)+':'+Math.floor(v.z*scale/19)
-      if(!v.owner&&occupied.has(cell))continue
-      occupied.add(cell)
-      label(v,'◆',v.owner===me.id?'#fff':'#ff71a9',v.owner?19:12,5)
+  }else{
+    if(layers.shops!==false)for(const shop of state.shops.values()){
+      c.fillStyle=!businessOpen(shop.id,room.tick/30)?'#747a90':shop.robber?'#ff466a':shop.type==='garage'?'#bb93ff':shop.type==='arms'?'#ff985f':'#4dfedb'
+      const r=Math.max(2.4,4*pixel)
+      c.fillRect(shop.x-r,shop.z-r,r*2,r*2)
     }
+    if(layers.craft!==false){
+      for(const v of state.craft.values())if(usableCraft(v,me)&&visible(v)){
+        dot(v,v.owner===me.id?'#ffdf68':'#56d4ec',6);dot(v,'#0a172b',2.5)
+      }
+    }
+    if(layers.cars!==false){
+      const occupied=new Set()
+      for(const v of state.vehicles.values()){
+        if(!visible(v)||!carMarker(v,me,size))continue
+        const cell=Math.floor(v.x*scale/19)+':'+Math.floor(v.z*scale/19)
+        if(!v.owner&&occupied.has(cell))continue
+        occupied.add(cell)
+        label(v,'◆',v.owner===me.id?'#fff':'#ff71a9',v.owner?19:12,5)
+      }
+    }
+    if(layers.goods!==false)for(const item of state.items.values())if(!item.site&&visible(item)&&size<640&&(!item.bound||item.bound===me.id))dot(item,'#ffda54',2.7)
   }
-  if(layers.goods!==false)for(const item of state.items.values())if(!item.site&&visible(item)&&size<640&&(!item.bound||item.bound===me.id))dot(item,'#ffda54',2.7)
   const cells=new Set()
   if(!large||['hp','armor','helmet','ammo'].some(k=>layers[k])){
     visitPoints(x,z,size*range,q=>{
@@ -259,6 +319,7 @@ export function drawMap(canvas,state,me,large,room,view){
       const id=Math.floor((q.x-x)*scale/20)*1024+Math.floor((q.z-z)*scale/20)
       if(cells.has(id))return
       cells.add(id)
+      if(large&&!reserve({...q,use:"經過即可補給"},10))return
       if(large&&size<680)label(q,q.icon,q.color,18,6)
       else dot(q,q.color,large?3.2:3)
     })
@@ -276,11 +337,6 @@ export function drawMap(canvas,state,me,large,room,view){
     if(turn&&turn.distance>9&&turn.distance+3<room.nav.distance){
       dot(turn.point,'#081420',14);label(turn.point,turn.arrow,'#ffde80',23,7)
     }
-  }
-  if(large&&layers.places!==false){
-    for(const p of districts)if(visible(p))label(p,p.name,'#eff5ed',size>2700?17:22,-12)
-    if(size<1200)for(const v of venues)if(visible(v))label(v,v.name,'#e0e3ee',16)
-    if(size<600)for(const [x,z] of [[-79,68],[-31,-40],[66,-55],[17,17]])label({x,z},district(x,z),'#ced5e7',16)
   }
   if(layers.goods!==false)for(const item of room.drops??[])if(visible(item)){
     dot(item,'#ffbc47',10);dot(item,'#392814',6)

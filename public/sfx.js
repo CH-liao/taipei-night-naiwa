@@ -170,8 +170,8 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'rotary':note(4900,0,.105,'noise',.42);note(156,41,.12,'triangle',.39);note(377,182,.068,'square',.044,.022);break
     case 'cannon':note(133,25,.51,'sine',.96);note(1900,0,.33,'noise',.86);note(350,0,.7,'noise',.46,.075);break
     case 'autocannon':note(141,40,.22,'triangle',.75);note(3200,0,.16,'noise',.64);break
-    case 'chain':note(195,43,.105,'sawtooth',.23);note(3700,0,.11,'noise',.61);break
-    case 'mountedMG':note(235,63,.12,'triangle',.45);note(7100,0,.085,'noise',.53);break
+    case 'chain':note(380,264,.142,'triangle',.14);note(195,43,.105,'sawtooth',.23);note(3700,0,.11,'noise',.61);break
+    case 'mountedMG':note(860,290,.045,'square',.052,.03);note(235,63,.12,'triangle',.45);note(7100,0,.085,'noise',.53);break
     case 'rocket':note(109,28,.391,'sine',.82);note(4500,0,.62,'noise',.74);note(740,0,.77,'noise',.36,.11);break
     case 'launcher':note(205,45,.241,'triangle',.65);note(2900,0,.165,'noise',.55);note(5020,0,.09,'noise',.27,.121);break
     case 'smoke':case 'douse':note(720,0,.14,'noise',.32);note(4100,0,.99,'noise',.35,.09);break
@@ -218,6 +218,11 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'whiz':note(2650,346,.106,'sine',.094);note(8300,0,.13,'noise',.24);break
     case 'miss':note(1230,0,.119,'noise',.19);note(370,118,.103,'triangle',.074);break
     case 'reload':note(4100,0,.12,'noise',.33);note(1700,0,.11,'noise',.45,.24/reloadSpeed);break
+    case 'afterburn':
+      note(510,0,1.64,'noise',.32,.15)
+      for(let j=0;j<5;j++)note(2150+j*420,0,.068,'noise',.12,.19+j*.134)
+      break
+    case 'nitro':note(142,490,.57,'triangle',.23);note(1540,0,1.35,'noise',.44);break
     case 'boom':note(850,0,.89,'noise',1);note(85,21,.8,'sine',.95);break
     case 'glass':
       note(9000,0,.16,'noise',.46)

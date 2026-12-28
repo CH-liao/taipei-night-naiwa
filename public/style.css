@@ -432,3 +432,19 @@ dialog #callList+p{margin:0}
   #loadout .wheel-guide{top:calc(50% + min(38vh,48.5vw) + .5vh);gap:.25em .7em}
   #loadout .wheel-guide strong{flex-basis:100%;text-align:center}
 }
+
+.mapStage{position:relative;min-width:0;align-self:center}
+#mapTip{position:absolute;pointer-events:none;transform:translate(-50%,-115%);font-size:14px;max-width:48%;padding:7px 12px;border:1px solid #80e8d677;background:#061122ee;color:white;border-radius:6px}
+.atlas #pinLabel{font-size:16px;font-weight:700;line-height:1.55;padding:10px;border-left:3px solid var(--mint);background:#152937}
+.atlas button[hidden]{display:none}
+.quickGuide details,.advanced{margin:7px 0;border:1px solid #6e9fb747;border-radius:9px;background:#111e30}
+.quickGuide summary,.advanced summary{padding:12px 16px;cursor:pointer;font-weight:700}
+.quickGuide details[open] summary,.advanced[open] summary{color:var(--mint)}
+.quickGuide dl{display:grid;grid-template-columns:minmax(4em,34%) minmax(0,1fr);align-items:center;gap:9px 12px;margin:0;padding:0 16px 16px}
+.quickGuide dt{width:fit-content;max-width:100%;padding:4px 9px;background:#243950;color:#fff;border:1px solid #6992ac77;border-bottom-width:3px;border-radius:6px;overflow-wrap:anywhere}
+.quickGuide dd{margin:0;overflow-wrap:anywhere}
+.advanced[open]{padding:0 14px}
+@media(min-width:900px) and (min-height:650px){dialog:has(#map){--mapSize:min(64vw,79vh,900px);width:min(97vw,calc(var(--mapSize) + 292px))}}
+
+.nitro{height:6px;background:#263552;border-radius:4px;overflow:hidden;margin:6px 0 2px}
+.nitro i{display:block;height:100%;background:linear-gradient(90deg,#4889ff,#60ffeb);transition:width 80ms linear}

@@ -1,3 +1,4 @@
+import {wreckShell} from './wreck.js'
 import * as T from 'three'
 import { steeringAngle } from './driving.js'
 import {validKit} from './sport-package.js'
@@ -73,7 +74,7 @@ function updateGlass(model,panes,glass,doors){
     local??=model.closedGlass.clone()
     const source=model.closedGlass.index.array
     let start=0,count=0
-    for(let i=0;i<(open?6:panes.length);i++){
+    for(let i=0;i<(open?Math.min(6,panes.length):panes.length);i++){
       const size=panes[i].indices.length
       if(!(broken&(1<<i))){
         local.index.array.set(source.subarray(start,start+size),count)
@@ -461,6 +462,7 @@ export function makeCar(kind, variant=0) {
   const bar = new T.Mesh(box,flash)
   bar.scale.set(.476,.081,.337)
   const place = new T.Object3D()
+  const wreck=wreckShell(body,kind)
   body.name='coachwork';wheels.name='wheels'
   group.add(body,wheels,mist,wash,bar)
   const glass = model.closedGlass && new T.Mesh(model.closedGlass,canopyMaterial(kind))
@@ -596,7 +598,7 @@ export function makeCar(kind, variant=0) {
       trimPanel.visible=ratio>0&&distance<72
     }
     if (glass) {
-      let open = false,rear=false
+      let open = !!v.destroyed&&doors.length>0,rear=false
       for (const [i,door] of doors.entries()) {
         const remaining=v['door'+i]
         if(remaining!==undefined){
@@ -614,7 +616,7 @@ export function makeCar(kind, variant=0) {
         door.hinge.rotation.y=v.roll||ratio<=0?0:doorAngle(.49-(time-door.opened),i,v)
         if(door.hinge.rotation.y){open=true;if(i>1)rear=true}
       }
-      for(let i=0;i<doors.length;i++)doors[i].hinge.visible=i<2?open:rear
+      for(let i=0;i<doors.length;i++)doors[i].hinge.visible=!v.destroyed&&(i<2?open:rear)
       body.geometry = rear ? shape.rearFrame : open ? shape.frame : shape.closedFrame
       windows.update(v.broken||0,open,rear)
       fragments.update(time)
@@ -624,11 +626,12 @@ export function makeCar(kind, variant=0) {
     thermal.update(v,serverTime,dt,distance)
     cockpit?.update(v,serverTime,dt,distance,body.material)
     signals.update(v,serverTime,distance)
+    wreck.pose(v)
     wash.visible = ratio > 0 && !v.roll && !!light && mask!==3 && !!v.seats?.[0] && distance < 42
     bar.visible = ratio > 0 && kind === 'patrol' && !!v.siren
     if (bar.visible) bar.position.set(Math.sin(time*21)>0 ? .36 : -.36,vehicleStats[kind].roof+.122,-.108)
     const engine=v.damage?.front||0
-    mist.visible = !v.sinking && (ratio < .36 || engine>.43) && distance < 52
+    mist.visible = !v.destroyed && !v.sinking && (ratio < .36 || engine>.43) && distance < 52
     if (mist.visible) {
       const t=time*3+variant*.127,size=(bike?.57:1)*(.93+.48*engine)
       mist.position.set(.058*sin(t),bike?.46:kind==='f1'?.416:.698,bike?-.82:1.73)
@@ -636,7 +639,7 @@ export function makeCar(kind, variant=0) {
       mist.rotation.set(-Math.min(.83,abs(speed)*.043),t*.37,.093*cos(t),'XYZ')
     }
   }
-  group.userData.dispose = () => {cockpit?.dispose();signals.dispose();thermal.dispose();wing?.geometry.dispose();trimPanel?.geometry.dispose();deformation.dispose();wheels.dispose();windows?.dispose();fragments?.dispose()}
+  group.userData.dispose = () => {wreck.restore();cockpit?.dispose();signals.dispose();thermal.dispose();wing?.geometry.dispose();trimPanel?.geometry.dispose();deformation.dispose();wheels.dispose();windows?.dispose();fragments?.dispose()}
   group.userData.update({speed:0,hp:vehicleStats[kind].hp},0,0,0)
   return group
 }

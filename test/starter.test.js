@@ -34,7 +34,7 @@ function stage(){
   return {w,p,q,tick,equip,fire}
 }
 
-test('new characters get separate, fully loaded kits once; resume and revival never refill them',()=>{
+test('new characters get separate, fully loaded kits on spawn and death but not on reconnect',()=>{
   const {w,p,q,tick,equip,fire}=stage()
   checkStarter(p)
   checkStarter(q)
@@ -53,12 +53,11 @@ test('new characters get separate, fully loaded kits once; resume and revival ne
   assert.equal(p.money,17)
   w.hurt(p,200,null,0)
   assert.equal(p.hp,0)
-  assert.equal(p.inventory[3],null)
-  const dropped=w.items.find(i=>i.weapon===3)
-  assert.deepEqual(dropped._.ammo,{ammo:29,reserve:1800})
+  assert.equal(p.inventory[3].ammo,29)
+  assert.equal(w.items.length,0)
   tick(125)
   assert.equal(p.hp,100)
-  assert.deepEqual([p.money,p.inventory[3]],[17,null])
+  assert.deepEqual([p.money,p.inventory[3]],[17,{ammo:30,reserve:1800}])
   checkStarter(q)
 })
 
@@ -161,7 +160,7 @@ test('a parallel guest cannot transfer issued units via death or a partial stack
   assert.equal(p.hp,0)
   w.act(q.id,'use')
   assert.equal(q.inventory[2],null)
-  assert.equal(w.items[0].bound,p.id)
+  assert.equal(w.items.length,0)
   assert.equal(Object.hasOwn(w.snapshot().players[0],'issued'),false)
   // An ordinary dropped weapon can be picked up and handed back.
   q.x=9
@@ -169,6 +168,8 @@ test('a parallel guest cannot transfer issued units via death or a partial stack
   w.act(q.id,'equip',2)
   w.act(q.id,'drop')
   tick(125)
+  w.act(p.id,'equip',2)
+  w.act(p.id,'drop')
   Object.assign(p,{x:q.x+1.5,z:q.z})
   w.act(p.id,'use')
   assert.deepEqual(p.inventory[2],{ammo:4,reserve:9})
@@ -268,7 +269,7 @@ for(const k of [7,8])test(weapons[k].name+' · mixed guest stacks keep street dr
   w.act(q.id,'use')
   w.act(q.id,'use')
   assert.equal(throwCount(q,k),2)
-  assert.deepEqual(near().map(i=>[i.bound,i.count]),[[p.id,4]])
+  assert.deepEqual(near(),[])
 })
 
 async function waitFor(label,ok){

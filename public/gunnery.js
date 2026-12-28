@@ -15,6 +15,11 @@ const rocket={name:'火箭',voice:'rocket',interval:.78,clip:8,reload:3.25,speed
 // The co-axial gun is shared by multiple stations. Scale each unique
 // definition once, not once per station or on each change of seat.
 for(const gun of [cannon,autocannon,chain,mg,rocket])gun.interval*=cooldownScale
+// Independent hull damage per confirmed hit, unaffected by actor balance.
+for(const [gun,structure] of [[mg,5.8],[chain,6.5],[autocannon,14]]){
+  gun.reload*=.25
+  gun.structure=structure
+}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 export const stations={
   tank:station(cannon,4.2,PI,-.24,1.18),apc:station(autocannon,4.9,PI,-.33,1.18),
@@ -24,7 +29,7 @@ export const stations={
 }
 export const guided=k=>k==='hoverbike'||k==='gunship'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
-export const isGunner=(v,p)=>!!(v&&stations[v.kind]&&p.hp&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
+export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
 export const gunOf=v=>v.kind==='tank'&&v.coax?mg:stations[v.kind]?.gun
 // Rotation columns of the rendered chassis (Y X Z). Transposition converts
 // the centred world ray to a local gun solution even while banked.
