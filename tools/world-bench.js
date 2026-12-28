@@ -82,7 +82,7 @@ const stalls=[
   ['side',-775,-331,-2.17,-.08],['side-east',-762,-337,.97,-.07],
   ['revisit',-520.14,-440,-Math.PI/2,-.16],['queue',-513,-432,-.92,-.05]
 ]
-const models=['tank','apc','military','gunship','jet','stealth','vtol','hoverbike','mech','railtank','spider','skyfort','ufo2','jet']
+const models=['tank','apc','military','gunship','jet','stealth','vtol','hoverbike','mech','railtank','spider','skyfort','ufo2','jet','sport','apex','vtol','heli']
 const views=['front','profile','rear','top','cockpit','detail','distance']
 const cases={
   ...Object.fromEntries(models.map((model,i)=>['arm'+i,{model,seconds:9,peers:1,phases:views}])),
@@ -281,9 +281,48 @@ function client(cases,isBaseline){
       }
     }
     if(cases[kind].model){
+      if(kind==='arm17'){
+        if(phase===0&&u>180&&!trace.bail){tap('KeyU');trace.bail=true}
+        if(me.parachute){
+          view.pitch=-.065
+          key('KeyA',phase===2)
+          key('KeyD',phase===3)
+          key('KeyW',phase===4)
+          events.gliding=(events.gliding||0)+1
+        }else if(events.gliding)events.landed=true
+        return
+      }
       const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
       if(!v)return
       if(url.searchParams.get('sweep')==='1'){
+        if(kind==='arm14'||kind==='arm15'){
+          if(kind==='arm14'){
+            const run=elapsed<1400
+            key('KeyW',run)
+            key('Space',!run)
+            view.yaw=elapsed>2900?Math.PI:0
+            view.pitch=-.34
+          }else{
+            key('KeyW',elapsed<3200)
+            key('ShiftLeft',elapsed<3200)
+            key('KeyD',elapsed>1300&&elapsed<2400)
+            key('Space',elapsed>3400)
+            view.yaw=v.yaw
+          }
+          return
+        }
+        if(kind==='arm16'){
+          key('KeyW',phase<3)
+          key('ControlLeft',phase<3)
+          if(phase!==trace.jetSlot&&phase<2){
+            for(const event of ['keydown','keyup'])document.dispatchEvent(new KeyboardEvent(event,{code:'KeyR',ctrlKey:true,bubbles:true,cancelable:true}))
+            trace.jetSlot=phase
+          }
+          if(u>510&&u<800&&phase<2)keys.add('fire')
+          else keys.delete('fire')
+          view.pitch=.18;view.yaw=v.yaw
+          return
+        }
         if(kind==='arm13'){
           if(phase===0){keys.add('KeyX');keys.add('KeyW')}
           else{keys.delete('KeyX');keys.delete('KeyW')}
@@ -570,6 +609,8 @@ function client(cases,isBaseline){
         if(e.wreck)events.wrecks=(events.wrecks||0)+1
         if(e.type==='nitro')events.boosts=(events.boosts||0)+1
         if(e.type==='launch'||e.type==='locked'||e.type==='burst'||e.burst)events[e.burst?'explosiveMG':e.type]=(events[e.burst?'explosiveMG':e.type]||0)+1
+        if(e.type==='pole')events.knockdowns=(events.knockdowns||0)+1
+        if(e.type==='launch'&&!e.target)events.straight=(events.straight||0)+1
         if(e.type==='mounted')events.mounted=(events.mounted||0)+1
       }
     },
@@ -733,8 +774,8 @@ function instrument(dir,baseline,manual=false){
         }
         hook('const animateCity=buildCity(scene,renderer),','const qaBegin=performance.now(),animateCity=buildCity(scene,renderer),qaBuild=performance.now()-qaBegin,')
         hook('animateCity(t,camera,me?', 'const qaPaint=performance.now();animateCity(t,camera,me?')
-        hook('const rig=follow(pos,me,view,cars,dt,craft)',
-          'const rig=follow(pos,me,view,cars,dt,craft);view.benchPose=craft.get(me.vehicle)??cars.get(me.vehicle);view.benchEye=camera.position')
+        const rigCall=code.includes('dt,craft,state.poles)')?'const rig=follow(pos,me,view,cars,dt,craft,state.poles)':'const rig=follow(pos,me,view,cars,dt,craft)'
+        hook(rigCall,rigCall+';view.benchPose=craft.get(me.vehicle)??cars.get(me.vehicle);view.benchEye=camera.position')
         if(code.includes('sectors.update(camera,mount??cars.get(me.vehicle),view.tick)')){
           hook('sectors.update(camera,mount??cars.get(me.vehicle),view.tick)',
             'const qaSectorStart=performance.now();sectors.added=sectors.removed=0;sectors.update(camera,mount??cars.get(me.vehicle),view.tick);view.benchSectorTotal=performance.now()-qaSectorStart;view.benchAdded=sectors.added;view.benchRemoved=sectors.removed')
@@ -796,6 +837,10 @@ function stage(kind,world,p,map){
       v.yaw=Math.PI/2
       world.vehicles.push(world.loanVehicle('sedan',{x:565,y:0,z:-833,yaw:0}))
     }
+    if(kind==='arm14')Object.assign(v,{x:54.85,z:.16,y:0,yaw:0})
+    if(kind==='arm15')Object.assign(v,{x:376,z:-939,y:0,yaw:Math.PI/2})
+    if(kind==='arm16'||kind==='arm17')Object.assign(v,{x:485,z:-833,y:kind==='arm17'?24:92,grounded:false,rpm:1})
+    if(kind==='arm11'||kind==='arm12')Object.assign(v,{y:28,grounded:false,rpm:1})
     if(kind==='arm13')Object.assign(v,{x:122,y:35,z:-196,yaw:0,speed:31,rpm:1,grounded:false})
     world.board(p,v,0,true)
     return p.vehicle===v.id
@@ -943,7 +988,7 @@ function observe(wss,host,runs,map,baseline,supplyPoints,cityTime){
         r.bench.peers.push(record);return
       }
       if(!baseline&&r.private&&!ws.member.profile&&manualStarts.has(p?.name))return stageGuest(r.world,p,map)
-      const match=/^(arm(?:[0-9]|1[0-3])|air|salvo|armor|jump|pace|city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row|lift|hop|pedal)-([a-f0-9]{6})$/.exec(p?.name)
+      const match=/^(arm(?:[0-9]|1[0-7])|air|salvo|armor|jump|pace|city|call|jet|road|river|hill|cycle|tour|dusk|gate|turn|quay|strip|side|trip|lane|rush|cabin|ox|bays|rain|stand|noon|row|lift|hop|pedal)-([a-f0-9]{6})$/.exec(p?.name)
       if(!match||!r.private||ws.member.profile||baseline&&match[1]!=='city')return
       const [,kind,id]=match
       if(cases[kind].survey){r.world.time=kind==='rain'?46:kind==='ox'?7.5:kind==='dusk'?0:kind==='gate'?515:347;r.frame=r.world.time*30}

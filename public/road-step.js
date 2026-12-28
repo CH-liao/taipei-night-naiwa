@@ -1,4 +1,4 @@
-import {nearbyPoles,ground} from './map.js'
+import {nearbyPoles,ground,signalPosts} from './map.js'
 import {roadSpecs,craftSpecs,vehicleContact,bodyRadius,carTop,moveBody} from './rules.js'
 import {nearbyProps,streetProps} from './roadside.js'
 import {chassis,velocity,blockedByWall,carsTouch} from './driving.js'
@@ -55,25 +55,30 @@ export function trailerObstruction(v,bodies){
 
 // No world writes here. A probe cannot break a post. Live simulation and
 // prediction issue the same impulse but register the fall independently.
-export function postImpact(v,changes,onFall){
+export function postImpact(v,changes,onFall,hit){
   const aircraft=craftSpecs[v.kind],body=aircraft??roadSpecs[v.kind]
   const r=body.radius+.2
-  for(const pole of nearbyPoles(v.x,v.z,r>7?r:0)){
+  for(const pole of hit?[signalPosts[Number(hit.signal.slice(1))]]:nearbyPoles(v.x,v.z,r>7?r:0)){
     if(changes?.has(pole.id)||v._?.fallen?.has(pole.id))continue
-    const lamp=pole.kind==='lamp'
-    if(v.y>=pole.y+(lamp?5.6:7)||v.y+body.height<=pole.y)continue
-    const push=vehicleContact(v,pole,lamp?.16:.2)
-    if(!push)continue
-    const depth=hypot(push.x,push.z),nx=-push.x/depth,nz=-push.z/depth
+    const lamp=pole.kind==='lamp',signal=pole.kind==='signal'
+    if(v.y>=pole.y+(signal?5.04:lamp?5.6:7)||v.y+body.height<=pole.y)continue
+    if(!hit){
+      const push=vehicleContact(v,pole,lamp?.16:.2)
+      if(!push)continue
+      const depth=hypot(push.x,push.z)
+      hit={nx:-push.x/depth,nz:-push.z/depth,depth}
+    }
+    const {nx,nz,depth}=hit
     if(!onFall)return {nx,nz,depth}
     const vel=velocity(v),speed=-(vel.x*nx+vel.z*nz)
     const energy=.5*(aircraft??chassis[v.kind]).mass*max(0,speed)**2
-    const resistance=lamp?16000:42000
+    const resistance=signal?12000:lamp?16000:42000
     if(energy<resistance)return {nx,nz,depth}
     const retained=sqrt(max(.25,1-resistance/energy))
     v.speed*=retained
     v.lateral*=retained
     onFall(v,pole,vel,speed)
+    hit=null
     if(!v.hp)return
   }
 }

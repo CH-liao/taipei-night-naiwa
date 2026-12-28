@@ -120,8 +120,8 @@ export const roadSpecs={...groundModels,...titanRoad}
 export const craftSpecs={...craftStats,...newCraft,
   hovercar:{...hovercar,height:hovercar.roof},
   ufo:{name:'UFO',w:4.6,d:4.6,height:2.14,seatX:0,seatY:.72,seatZ:0,seats:1,hp:255,speed:32,mass:1040,price:108000},
-  skyfort:{name:'空中航空母艦',ability:'浮空甲板 · 延遲轟炸',w:10,d:18,height:5.6,seatX:2.6,seatY:3.38,seatZ:-2.35,seats:1,hp:1380,speed:20,mass:27800,price:420000},
-  ufo2:{name:'UFO（2）',ability:'重力黑洞彈 · 冷卻 5 秒',w:6.4,d:5.8,height:3.38,seatX:0,seatY:1.02,seatZ:.34,seats:1,hp:325,speed:30,mass:1700,price:190000}
+  skyfort:{name:'空中航空母艦',ability:'浮空甲板 · 延遲轟炸',w:10,d:18,height:5.6,seatX:2.6,seatY:3.38,seatZ:-2.35,seats:1,hp:1850,speed:29,mass:27800,price:420000},
+  ufo2:{name:'UFO（2）',ability:'重力黑洞彈 · 冷卻 5 秒',w:6.4,d:5.8,height:3.38,seatX:0,seatY:1.02,seatZ:.34,seats:1,hp:400,speed:32,mass:1700,price:190000}
 }
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
 export const twoWheeler=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||kind==='maglev'||kind==='hoverbike'
@@ -418,6 +418,7 @@ export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false,approach=fals
     if(allowWater&&quayPost(x,y,z,r,h))return false
     if(postContact(x,z,y,h,r,changes))return false
     for(const b of nearbyWalls(x,z,r)){
+      if(b.signal&&fallenSignal(changes,b.signal))continue
       if(y>=b.base+b.h-.01||y+h<=b.base||b.style==='deck'&&y>b.base||b.style==='step'&&y>=b.base+b.h-.28) continue
       const u=Math.max(0,Math.abs(b.x-x)-b.w/2),v=Math.max(0,Math.abs(b.z-z)-b.d/2)
       if(u*u+v*v<r*r&&(!b.cuts||cornerDistance(b,x,z)<r)) return false
@@ -546,13 +547,15 @@ export function rayBox(o,d,b,pad=0){
   return t0
 }
 const tree=buildWallTree(walls.slice())
-export function traceWall(o,d,pad=0,contact){
+const fallenSignal=(changes,id)=>Array.isArray(changes)?changes.some(p=>p.id===id):changes?.has(id)
+export function traceWall(o,d,pad=0,contact,changes){
   let t=traceDeck(o,d,pad)
   if(contact)contact.post=undefined
   function visit(node){
     if(rayBox(o,d,node,pad+1e-7)>=t)return
     if(!node.leaf){visit(node.a);visit(node.b);return}
     for(const b of node.leaf){
+      if(b.signal&&fallenSignal(changes,b.signal))continue
       const hit=rayBox(o,d,b,pad)
       if(hit<t){
         t=hit
@@ -1225,7 +1228,7 @@ export function parkClearance(car,state){
 }
 
 export function traceScene(source, origin, dir, range, vehicles, actors, craft, changes) {
-  const contact={},wall=traceWall(origin,dir,0,contact)
+  const contact={},wall=traceWall(origin,dir,0,contact,changes)
   let d = Math.min(range, terrainHit(origin,dir,Math.min(wall,range,5000)), wall), target, part, mounted
   const post=traceShaft(origin,dir,d,changes)
   if(post)d=post.time
@@ -1291,6 +1294,7 @@ function throwSweep(g,d,travel,state){
   const post=traceShaft(g,d,travel,state.poles,shellRadius)
   if(post)consider(post.time,post.normal,'metal')
   for(const b of nearbyWalls(g.x,g.z,travel+shellRadius)){
+    if(b.signal&&fallenSignal(state.poles,b.signal))continue
     const t=rayBox(g,d,b,shellRadius)
     if(t<=travel)consider(t,surfaceNormal(g,d,t,b,shellRadius),b.post?'metal':'stone')
   }

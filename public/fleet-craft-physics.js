@@ -21,7 +21,7 @@ export function forwardThrust(i,speed,target,drive){
 // Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
 // altitude rate, vertical response, roll gain and lateral compliance.
 export const initialTrim={
-  hovercar:[19,12,28,1.84,9],skyfort:[7,6,10,.81,6],ufo2:[15,13,19,1.93,11],ufo:[17,15,20,2.02,11],heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
+  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[18,14,22,2.05,12],ufo:[17,15,20,2.02,11],heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
 }
 const trim={
   stealth:[15.6,2.15,15,1.08,18,18,.66,.045],

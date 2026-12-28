@@ -35,6 +35,28 @@ function mech(b){
     b.rail(amber,[s*1.07,5.15,1.08],[s*.23,4.68,1.21],.066)
     b.add(paint,s*.87,2.82,0,1.03,.62,1.41)
   }
+  // Split breastplate, swept pauldrons, heat ducts and paired thrusters.
+  for(const s of sides){
+    b.rail(paint,[.09*s,4.23,1.06],[1.08*s,4.68,1.02],.49,.32)
+    b.rail(carbon,[.17*s,4.03,1.18],[1.15*s,4.48,1.11],.126,.16)
+    b.rail(ice,[.24*s,4.08,1.26],[.93*s,4.38,1.2],.041)
+    b.rail(paint,[1.1*s,5.26,-.18],[1.89*s,5.74,-.88],.44,.53)
+    b.rail(chrome,[.28*s,6.25,.73],[.92*s,6.66,.4],.086,.13)
+    b.add(amber,1.65*s,5.57,-.32,.65,.05,.58,0,0,-.18*s)
+    b.add(paint,1.38*s,4.98,-1.02,.33,1.15,.56,-.19)
+    for(const j of [-1,1]){
+      const x=s*(.86+.177*j)
+      b.stamp(drum,dark,x,5.15,-1.32,.39,.52,.39,half)
+      b.stamp(drum,chrome,x,5.15,-1.59,.34,.08,.34,half)
+      b.stamp(drum,cyan,x,5.15,-1.64,.24,.04,.24,half)
+    }
+    b.rail(chrome,[.41*s,3.02,-.75],[.77*s,3.79,-1.09],.16)
+    b.rail(paint,[.24*s,4.27,-1.04],[.22*s,5.32,-1.19],.32,.39)
+    b.add(ice,s*.23,4.85,-1.42,.08,.71,.06)
+    for(let i=0;i<3;i++)b.add(amber,s*1.62,3.45+i*.14,-.48,.48,.053,.05)
+  }
+  b.stamp(drum,carbon,0,4.24,1.23,.54,.19,.54,half)
+  b.stamp(drum,cyan,0,4.24,1.34,.38,.05,.38,half)
   b.add(glass,0,4.94,.935,1.21,.66,.11,.14)
   vents(b,0,3.43,.96,6,.135,1.13)
 }
@@ -44,6 +66,12 @@ function boot(b){
   b.add(paint,0,1.11,0,1.03,1.28,1.2,.15)
   b.add(dark,0,.19,.16,1.22,.38,2.12)
   b.add(paint,0,.45,.29,1.15,.39,1.87,-.11)
+  for(const s of sides){
+    b.rail(chrome,[s*.39,.61,-.42],[s*.39,2.11,-.58],.12)
+    b.add(paint,s*.49,1.12,.01,.22,.75,.78,.11)
+  }
+  b.add(dark,0,1.39,-.59,.81,.66,.29)
+  vents(b,0,1.18,-.76,5,.1,.74)
   b.add(ice,0,.41,1.22,.85,.065,.032)
   vents(b,0,.91,.65,4,.14,.61)
 }
@@ -94,6 +122,33 @@ function carrier(b){
   b.add(chrome,-2.6,4.97,-3.28,2.27,.19,3.98)
   b.add(dark,-2.6,5.28,-4.21,.14,.62,.14)
   b.add(red,-2.6,5.58,-4.21,.21,.09,.21)
+  // Recessed aft hangar, engine bells, perimeter trusses and landing gates.
+  b.add(carbon,0,1.56,-8.01,6,1.52,1.16)
+  b.add(dark,0,1.54,-8.63,3.7,1.28,.1)
+  b.add(chrome,0,.86,-8.74,3.98,.12,.48)
+  for(let i=0;i<7;i++)b.add(i%2?blue:ice,0,1.03+i*.15,-8.697,3.43,.05,.026)
+  for(const s of sides){
+    const x=s*2.54
+    for(const [r,z,c] of [[1.31,-8.53,carbon],[1.13,-8.76,chrome],[.99,-8.82,dark],[.83,-8.88,cyan],[.54,-8.92,ice]]){
+      b.stamp(drum,c,x,1.58,z,r,.104,r,half)
+    }
+    b.rail(paint,[s*3.21,1.24,-7.87],[s*4.78,2.59,-8.46],.55,.58)
+    b.rail(ice,[s*3.21,1.24,-8.24],[s*4.76,2.59,-8.84],.09)
+    for(let j=0;j<8;j++){
+      const z=j*2-8
+      b.rail(chrome,[s*4.72,2.7,z],[s*4.64,1.94,z+1],.13)
+      b.rail(carbon,[s*4.64,1.94,z+1],[s*4.72,2.7,z+2],.18)
+      b.add(blue,s*4.86,2.51,z+1,.13,.12,1.71)
+      b.add(ice,s*4.32,3.063,z+.5,.18,.026,.6)
+    }
+    for(let j=0;j<5;j++)b.add(ice,.68+s*(.39+.22*j),3.057,-7.73,.11,.023,1.02)
+    for(let j=0;j<5;j++)b.rail(amber,[.68,3.07,j*2-4],[.68+s*.51,3.07,j*2-4.47],.084,.025)
+    b.add(carbon,s*4.77,3.31,-7.25,.29,.72,2.32,-.41,0,-s*.16)
+    b.add(red,s*4.8,3.71,-7.4,.17,.078,1.64,-.41)
+  }
+  for(let j=0;j<7;j++)b.add(carbon,-2.6,4.63,-4.91+.54*j,2.22,.62,.068,.12)
+  b.add(ice,-2.6,4.62,-5.22,1.94,.15,.09)
+  b.stamp(pod,chrome,-2.45,5.29,-2.69,.87,.58,.87)
   for(let j=-7;j<=8;j++)b.add(ice,.68,3.056,j,.095,.027,.55)
   for(const s of sides){
     b.add(amber,.68+1.72*s,3.06,0,.064,.04,17.6)
@@ -157,7 +212,12 @@ export function buildTitan(kind){
     }
     b.stamp(drum,color,0,0,len-.03,.231,.06,.231,half)
   })
-  return {closedFrame:frame,head,tube,leg:kind==='mech'?build(boot):kind==='spider'?build(limb):null,
+  const radar=kind==='skyfort'?build(b=>{
+    b.add(carbon,0,0,0,1.61,.35,.124)
+    b.add(cyan,0,0,.078,1.54,.23,.04)
+    for(const s of sides)b.add(red,s*.81,0,0,.09,.36,.14)
+  }):null
+  return {closedFrame:frame,head,tube,radar,leg:kind==='mech'?build(boot):kind==='spider'?build(limb):null,
     ring:kind==='ufo2'?build(dial):null,panes:[],axles:fleetSpecs[kind].axles??[]}
 }
 
@@ -176,6 +236,8 @@ export function makeTitan(kind,model){
   gun.position.z=pin
   const rotor=model.ring&&mesh(model.ring,'flux')
   if(rotor)rotor.position.set(0,1.71,-.22)
+  const radar=model.radar&&mesh(model.radar,'radar')
+  if(radar)radar.position.set(-2.6,5.32,-4.21)
   const legs=[]
   if(model.leg)for(const s of sides)for(const z of kind==='mech'?[0]:[-2.4,-.8,.8,2.4]){
     const leg=mesh(model.leg,'limb')
@@ -192,6 +254,7 @@ export function makeTitan(kind,model){
     turret.rotation.y=yaw;gun.rotation.x=-(v.elevation||0)
     gun.scale.z=boreLength({...v,kind},false)/len
     gun.visible=gun.scale.z>0
+    if(radar)radar.rotation.y=time*1.8
     if(rotor)rotor.rotation.z+=dt*(v.gunWait?1.3:2.2)
     if(legs.length){
       const velocity=v.speed||0,pace=Math.min(1,Math.abs(velocity)/3+Math.abs(v.spin||0))

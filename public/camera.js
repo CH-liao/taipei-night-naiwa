@@ -14,6 +14,7 @@ import {seaFloor} from './fleet-craft-physics.js'
 import {deckPose,smoothDeck} from './fleet-craft-deck.js'
 
 const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad','deploy','gear','turret','elevation','recoil','boom','elbow','bucket','hitch','flightPitch','lift','dive','sway']
+const gliding=[6.6,0,.96,65]
 const interval=stepSeconds*ticksPerPacket
 const fighterEye={eyeY:1.06,eyeZ:0}
 // The solo rider lens sits over the saddle and travels with its bank. A
@@ -34,10 +35,11 @@ export function cameraAnchor(cars,me,view,craft){
 // crosses it. Also test a widening envelope around the path: a camera arm
 // of length L needs (L-t)/slope clear space at distance t from the player.
 // The tightest point anticipates occlusion before the centre line hits.
-function wallRange(o,d,length){
+function wallRange(o,d,length,poles){
   const slope=1.42,margin=.145,near=.079
   let hard=min(length,traceDeck(o,d,near)-.052),soft=length
   for(const b of nearbyWalls(o.x,o.z,length+.3)){
+    if(b.signal&&poles?.has(b.signal))continue
     const x=o.x-b.x,z=o.z-b.z,w=b.w/2,l=b.d/2
     if(Math.abs(x)>w+length+.3||Math.abs(z)>l+length+.3)continue
     const y=o.y-b.base-b.h/2,h=b.h/2
@@ -75,7 +77,7 @@ const mounts={
 // Minimum chase length, silhouette height and half-length in metres.
 // Frame from the chassis centre, independent of the gun's traverse and target depth.
 const gunViews={
-  hovercar:[10.2,2.2,2.48],mech:[15,7.6,2],spider:[13,4.15,3],railtank:[15,3.9,3.7],skyfort:[29,7,9.1],ufo2:[12,3.8,3],ufo:[9.2,2.15,2.36],heli:[13,3.1,3.5],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
+  hovercar:[10.2,2.2,2.48],mech:[20,7.6,2.3],spider:[16.5,4.15,3.3],railtank:[15,3.9,3.7],skyfort:[38,7,10.4],ufo2:[12,3.8,3],ufo:[9.2,2.15,2.36],heli:[13,3.1,3.5],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
   skycar:[11.9,1.7,2.55],jetpack:[5.4,2.2,.7],
   tank:[14.6,3.56,3.6],apc:[14.5,4,4],military:[12,3.8,3],
   gunship:[19,3.7,5.3],jet:[17,2.6,4.2],stealth:[19,2.7,5],
@@ -86,7 +88,7 @@ export function followCamera(camera){
   const foreground=new Set()
   const boarding=new Vector3(),up=new Vector3(0,1,0)
   let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden,previousFootY
-  return (pos,me,view,cars,dt,craft)=>{
+  return (pos,me,view,cars,dt,craft,poles)=>{
     if(!me){mode=null;return}
     const {pitch,aim,settings}=view
     const seated=!!me.vehicle,rear=seated&&!!view.rear
@@ -102,11 +104,12 @@ export function followCamera(camera){
     const wide=mount&&kind!=='hoverbike'&&!firstPerson
     const chase=mounts[me.kind]??(kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving)
     const chassis=seated&&!firstPerson&&!mount&&mounts[me.kind]&&cars.get(me.vehicle)
-    const goal=me.rideGun&&aim?bikeAim:seated?chase:scope?scoped:aim?aiming:standing
+    const goal=me.rideGun&&aim?bikeAim:seated?chase:me.parachute?gliding:scope?scoped:aim?aiming:standing
     const aspect=min(1,camera.aspect/1.2)
     const offset=firstPerson?0:zoom
     const armed=seated&&(mount||cars.get(me.vehicle))
     const operate=isGunner(armed,me)
+    const giant=operate&&['skyfort','mech','spider'].includes(armed.kind)
     const framing=operate&&!rear&&gunViews[armed.kind]
     const fov=scope?23:operate&&aim?lens*.58:firstPerson&&seated?lens:
       goal===aiming||goal===bikeAim?goal[3]*lens/60:min(85,goal[3]+lens-60)
@@ -121,16 +124,21 @@ export function followCamera(camera){
     const next=[goal[0]*offset,lateral*shoulder,elevation,fov,+(!seated&&!firstPerson&&!scope)]
     if(framing&&!firstPerson){
       const [length,height]=framing
-      next[0]=length*max(.92,zoom)*(aim?1.18:1)
-      next[2]=height*.5+next[0]*Math.tan(fov*Math.PI/360)*.34
+      next[0]=length*max(.92,zoom)*(aim?1.18:1)*(giant?max(1,1.05/camera.aspect):1)
+      // Keep the walkers' ground contact in frame during normal travel.
+      // Aim and deck views keep more clearance for the gun and its target.
+      const walker=armed.kind==='mech'||armed.kind==='spider'
+      const clearance=giant&&(!walker||aim)?.49:.34
+      if(walker&&!aim)next[0]=max(next[0],(height+.5)/(.61*Math.tan(fov*Math.PI/360)))
+      next[2]=height*.5+next[0]*Math.tan(fov*Math.PI/360)*clearance
     }
     origin.copy(chassis||(wide?mount:pos))
     const upright=kind==='jetpack'||busStand(me)||mount&&deckPose(mount,me.seat)
     const seatedEye=seated&&firstPerson&&(kind==='jet'?fighterEye:lowSeat(me.kind||kind)||!me.seat&&riderEye[me.kind])
-    if(operate&&firstPerson&&['mech','ufo2','skyfort'].includes(armed.kind)){
+    if(operate&&firstPerson&&(giant||armed.kind==='ufo2')){
       // Roof-mounted sight clears the head, deck and the rotating ring.
       origin.copy(armed)
-      origin.y+=armed.kind==='mech'?7.15:armed.kind==='ufo2'?3.84:6.72
+      origin.y+=armed.kind==='mech'?7.5:armed.kind==='spider'?4.1:armed.kind==='ufo2'?3.84:6.72
     }else if(framing&&!firstPerson){
       origin.copy(armed);origin.y+=framing[1]*.5
     }else if(operate&&firstPerson&&!mount){
@@ -197,7 +205,7 @@ export function followCamera(camera){
     if(framing&&!firstPerson){
       // Offset in screen-up space so steep views still clear the aft deck.
       // This is independent of target depth, occupants and nearby traffic.
-      const rise=crest+(mount&&!aim?.46:.76)*framing[2]*abs(sin(pitch))
+      const rise=crest+(giant?.91:mount&&!aim?.46:.76)*framing[2]*abs(sin(pitch))
       arm.x-=rise*sin(yaw)*sin(pitch)
       arm.z-=rise*cos(yaw)*sin(pitch)
       arm.y+=rise*cos(pitch)-crest
@@ -217,7 +225,7 @@ export function followCamera(camera){
     arm.normalize()
     if(length<1e-6)range=1
     else{
-      const {hard,soft}=wallRange(origin,arm,length)
+      const {hard,soft}=wallRange(origin,arm,length,poles)
       const desired=soft/length
       const response=desired<range?35:6.8
       range=reset?desired:min(hard/length,range+(desired-range)*(1-Math.exp(-dt*response)))
@@ -233,12 +241,12 @@ export function followCamera(camera){
     const clearance=max(0,missing)*onFoot*min(1,distance/.48)
     let raised=0,scale=range
     if(clearance>.00001){
-      raised=wallRange(p,up,clearance).hard
+      raised=wallRange(p,up,clearance,poles).hard
       p.y+=raised
       arm.copy(p).sub(origin)
       distance=arm.length()
       arm.normalize()
-      const clipped=wallRange(origin,arm,distance).hard
+      const clipped=wallRange(origin,arm,distance,poles).hard
       scale*=clipped/distance
       distance=clipped
       p.copy(origin).addScaledVector(arm,distance)
@@ -255,7 +263,7 @@ export function followCamera(camera){
     if(framing){
       const across=abs(atan2(sin(yaw-armed.yaw),cos(yaw-armed.yaw)))
       if(firstPerson?(mount?(aim||across>1.02||pitch<(kind==='gunship'||kind==='tandem'?-.08:-.28)||pitch>.41):pitch<-.12||pitch>.1):
-        range<.72||abs(pitch)>.78||abs(armed.bank||0)>.53)
+        range<(giant?.88:.72)||abs(pitch)>.78||abs(armed.bank||0)>.53)
         foreground.add(me.vehicle)
     }
     function occludes(v){

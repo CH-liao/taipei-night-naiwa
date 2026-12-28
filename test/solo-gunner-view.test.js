@@ -1,4 +1,4 @@
-import {PerspectiveCamera,Raycaster} from 'three'
+import {PerspectiveCamera,Raycaster,Vector3} from 'three'
 import {makeCar} from '../public/cars.js'
 import {followCamera} from '../public/camera.js'
 import {stations,traverse,aimFromSight,direction} from '../public/gunnery.js'
@@ -20,6 +20,10 @@ for(const kind of Object.keys(stations))test(kind+' • solo gunner centre clear
     const view={aim,pitch,yaw,settings:{firstPerson,distance}},origin=seatPose(v,0)
     const rig=followCamera(camera)(origin,me,view,cars,1/60,craft)
     camera.fov=rig.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+    if(!firstPerson&&!aim&&yaw===0&&pitch===0&&['mech','spider'].includes(kind)){
+      const floor=new Vector3().copy(v).project(camera)
+      assert.ok(floor.y>-.96 && floor.y<-.4,kind+' feet in frame at '+distance)
+    }
     const ray=new Raycaster()
     ray.setFromCamera({x:0,y:0},camera)
     assert.ok(ray.ray.direction.distanceTo(direction(yaw,pitch))<1e-7)

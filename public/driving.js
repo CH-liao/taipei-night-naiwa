@@ -63,6 +63,9 @@ export function resetDrive(v) {
   v.gearIndex=1;v.shiftTime=0;v.motorRpm=0
 }
 
+// Sustained steering gets extra rack travel and lateral tyre reserve.
+const raceAssist={sport:.62,apex:.66,gt:.64,rally:.61,nova:.74,viper:.4,f1:.43,gt1:.5,dragster:1.3}
+const speedBlend=s=>clamp((s-14)/13,0,1)
 const steeringSpeed = (bike, speed) => clamp((speed - (bike ? 8 : 13)) / (bike ? 16 : 32), 0, 1)
 
 // Integrate sprung mass separately from wheel contact and the world root.
@@ -93,7 +96,8 @@ export function steeringAngle(kind, steer, speed, turn) {
   const fraction=clamp((abs(speed)-5)/16,0,1)
   const lowSpeedLock = 1+(chassis[kind].lock-1)*(1-fraction*fraction*(3-2*fraction))
   const rack=min(bike?.65:.935,turn*.285*lowSpeedLock*(1+chassis[kind].bend*clamp((abs(speed)-3)/6,0,1)*(1-fast))/(1+abs(speed)*.038))
-  return steer*ratio*rack*(1-.14*fast)
+  const assist=(raceAssist[kind]||0)*speedBlend(abs(speed))*abs(steer)**2
+  return steer*ratio*rack*(1-.14*fast)*(1+assist*(kind==='dragster'?1.68:.48))
 }
 
 // +Z forward, +X right in the vehicle's local frame. Front wheel velocity
@@ -127,6 +131,8 @@ export function drive(v, input, dt) {
   // Coupled trailers also have brakes on their own axles.
   const brakeReserve=c.mass/(c.mass+max(0,payload-76)*(v.kind==='semi'?.36:1))
   const immersed=v.kind==='amphibian'
+  const walker=v.kind==='mech'||v.kind==='spider'
+  const cornering=raceAssist[v.kind]||0
   const racing=v.kind==='f1'
   const chute=v.kind==='dragster'
   // Both values must survive a snapshot. A replay should continue the
@@ -155,7 +161,8 @@ export function drive(v, input, dt) {
     // A brief tap gives a lane correction. Full lock remains available
     // in a tight junction, and opposite lock unwinds the wheel first.
     const rack = unwind ? 10.2 + 3.4 * lock + fast : c.rack * (.95 + .62 * lock) * (1 - .42 * fast)
-    v.steer = approach(v.steer, steer, h * rack)
+    const recovery=walker&&unwind?1.5:1
+    v.steer = approach(v.steer, steer, h * rack * recovery * (walker?1.45:1+.25*cornering*speedBlend(speed)))
     const angle = steeringAngle(v.kind, v.steer, speed, s.turn)
     // Torque reserve follows actual rack travel and grip. Touching A/D
     // must not instantly cut boost while the rack is still centred.
@@ -239,7 +246,7 @@ export function drive(v, input, dt) {
     if(s.tracks){
       // A skid-steer chassis turns by commanding opposite belt speeds.
       // No tyre aligning torque or steering rack resists a pivot in place.
-      const rate=v.kind==='tank'?2.38:1.73
+      const rate=walker?(v.kind==='mech'?5.6:6.8):v.kind==='tank'?2.38:1.73
       const target=hand||foot?0:v.steer*s.turn*1.22*(1-.58*fast)*Math.min(1,mu)
       // Braking the faster track to match the slower one is quicker than
       // building differential speed. Avoid carrying the turn through a lane change.
@@ -266,9 +273,10 @@ export function drive(v, input, dt) {
     const combined=opposing?Math.sqrt(1-.49*force*force*budget*budget):1
     // Short chassis need less cornering assistance at residential speeds.
     const assist=c.base>4||c.mass>5000?1:clamp((speed-7)/4,0,1)
-    const grip=c.grip*(1+c.bend*corner*assist)*(hand?1+.16*min(1,speed/16):c.corner)*combined
+    const loaded=hand||opposing||v.speed<0?0:cornering*speedBlend(speed)*abs(v.steer)**2
+    const grip=(1+loaded)*c.grip*(1+c.bend*corner*assist)*(hand?1+.16*min(1,speed/16):c.corner)*combined
     const frontForce = -c.mass * load * grip * bite * s.frontGrip * tanh(frontSlip * (8.4+corner*2.4))*
-      (1-.21*c.ratio*push*(1-.7*corner))
+      (1-.21*c.ratio*push*(1-.7*corner)/(1+loaded))
     const rearGrip = s.rearGrip*bite*(1-.54*rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
       (hand ? 1 - (bike?.78:v.kind==='rally'?.95:.91) * min(1, speed / 7) : 1)
     const rearForce = -c.mass * (1 - load) * grip * tanh(rearSlip * (11.8+2.2*corner)) * rearGrip
@@ -412,7 +420,7 @@ export function carsTouch(a, b, previous) {
   return overlap(a, b, footprint(b), b.yaw, previous)
 }
 
-export function blockedByWall(v, stats, previous, limits = bounds) {
+export function blockedByWall(v, stats, previous, limits = bounds, changes) {
   const c = abs(cos(v.yaw)), s = abs(sin(v.yaw))
   const rx = (stats.w*c + stats.d*s)/2, rz = (stats.w*s + stats.d*c)/2
   if (v.x - rx < limits.minX) return { nx: 1, nz: 0, depth: limits.minX - v.x + rx }
@@ -423,6 +431,7 @@ export function blockedByWall(v, stats, previous, limits = bounds) {
   // together. Resolve their outermost face in a single substep.
   let signal
   for (const b of nearbyWalls(v.x, v.z, max(rx, rz))) {
+    if(b.signal&&(changes?.has(b.signal)||v._?.fallen?.has(b.signal)))continue
     if (v.y >= b.base + b.h - .01 || v.y + stats.height <= b.base || b.style==='deck'&&v.y>b.base) continue
     if (abs(v.x - b.x) >= rx + b.w/2 || abs(v.z - b.z) >= rz + b.d/2) continue
     // The front axle reaches the slab before the chassis centre crests
@@ -443,7 +452,7 @@ export function blockedByWall(v, stats, previous, limits = bounds) {
       if(limits!==bounds&&!b.viaduct&&b.h>=2.8&&Math.max(b.w,b.d)>=4)hit.building=true
       return hit
     }
-    if(!signal||hit.depth>signal.depth)signal=hit
+    if(!signal||hit.depth>signal.depth)signal={...hit,signal:b.signal}
   }
   return signal??null
 }

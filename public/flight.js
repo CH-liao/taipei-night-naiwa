@@ -127,7 +127,9 @@ function controls(v, input, dt, ceiling) {
   const brake = throttle<0&&(v.speed>0||jet&&!v.grounded)||i.brake&&(i.flight||boat||jet&&v.grounded&&!i.jump)
   const resistance = jet && v.grounded ? braking*.5 : coast
   const mass=craftLoadRatio(v,craftStats[v.kind])
-  const old = v.speed, rate = mass*(brake ? braking : throttle ? forwardThrust(i,old,target,drive) : resistance)
+  // Keep the flight deck clear of street fixtures during the initial lift.
+  const launch=v.kind==='skyfort'&&i.jump?.62+.38*clamp((v.y-ground(v.x,v.z,v.y))/9,0,1):1
+  const old = v.speed, rate = mass*(brake ? braking : throttle ? forwardThrust(i,old,target,drive*launch) : resistance)
   v.speed = settle(old,brake ? 0 : target,rate,rate*(brake ? .018 : .045),dt)
 
   // Normalise by the vehicle's fixed top speed. Toggling boost alone

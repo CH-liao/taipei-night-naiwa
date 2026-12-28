@@ -1,3 +1,4 @@
+import {stations} from './gunnery.js'
 import * as T from 'three'
 
 // One pooled assembly per active field. Reuse meshes across room and projectile changes.
@@ -15,24 +16,27 @@ export function fieldEffects(world){
     const tails=Array.from({length:4},(_,i)=>new T.Mesh(arc,i%2?white:violet))
     const motes=new T.InstancedMesh(sphere,violet,22)
     motes.frustumCulled=false
-    group.add(zone,clock,core,motes,...tails)
+    const pull=new T.Mesh(ring,violet)
+    pull.rotation.x=zone.rotation.x
+    pull.scale.setScalar(stations.ufo2.gun.pullRadius)
+    group.add(zone,clock,core,motes,...tails,pull)
     world.add(group)
-    return {group,zone,clock,core,tails,motes}
+    return {group,zone,clock,core,tails,motes,pull}
   }
   const matrix=new T.Matrix4()
   return (time,projectiles)=>{
     let index=0
     for(const g of projectiles?.values()??[]){
       if(!g.field)continue
-      const {group,zone,clock,core,tails,motes}=pool[index]??=create()
+      const {group,zone,clock,core,tails,motes,pull}=pool[index]??=create()
       index++
       const gravity=g.field==='gravity',r=g.fieldRadius,life=Math.max(0,g.fuse)/(gravity?2:1.2)
       group.visible=true
       group.position.set(g.x,g.y+.07,g.z)
-      core.visible=motes.visible=gravity
+      pull.visible=core.visible=motes.visible=gravity
       core.position.y=.53
       core.scale.setScalar(.56+.47*(1-life))
-      zone.material=gravity?violet:orange
+      zone.material=orange
       zone.scale.setScalar(r)
       clock.scale.setScalar(r*life)
       for(let i=0;i<tails.length;i++){
@@ -43,7 +47,7 @@ export function fieldEffects(world){
         tail.scale.setScalar((gravity?1.02:.25)+i*.17+life*.45)
       }
       if(gravity)for(let i=0;i<22;i++){
-        const d=r*(1-(time*.93+i*.618)%1),a=i*2.39+time*4
+        const d=pull.scale.x*(1-(time*.93+i*.618)%1),a=i*2.39+time*4
         matrix.makeScale(.071,.043,.095)
         matrix.setPosition(Math.sin(a)*d,.48+d*(.15+.12*Math.sin(i*5)),Math.cos(a)*d)
         motes.setMatrixAt(i,matrix)

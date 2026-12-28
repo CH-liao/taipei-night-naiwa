@@ -39,6 +39,9 @@ export function mountedInput(p,i,raw){
       i.pitch=Math.min(1.5,Math.max(-1.5,i.pitch+b))
     }
   }
+  // A weapon-mode edge must not replay a queued trigger on the other gun.
+  if(!i.lockRay)m.launch=false
+  else m.mountPress=null
   if(i.fire&&!m.input.fire){
     if(i.lockRay)m.launch=true
     else m.mountPress=i
@@ -69,7 +72,7 @@ export function confirmArmor(world,v,owner,before,heat){
 function refreshMagazine(world,v){
   const weapon=stations[v.kind]?.gun
   if(weapon?.capacitor){
-    v.gunWait=Math.max(0,(v._.heavyReady??0)-world.time)
+    v.gunWait=Math.min(weapon.interval,Math.max(0,(v._.heavyReady??0)-world.time))
     if(v.gunWait<1e-7)v.gunWait=0
     v.rounds=v.gunWait?0:1
     v.gunSpan=v.gunWait?weapon.interval:0

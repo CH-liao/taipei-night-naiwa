@@ -5,7 +5,7 @@ import {vendors} from './urban.js'
 
 // Keep all geometry. Upload a new compact set of instances only when a
 // whole cell enters/leaves the view, never on each frame within a cell.
-export function visibility(mesh){
+export function visibility(mesh,movable){
   const cells=new Map(),matrix=new T.Matrix4(),bounds=new T.Box3()
   mesh.geometry.computeBoundingBox()
   mesh.computeBoundingSphere()
@@ -25,6 +25,8 @@ export function visibility(mesh){
     part.matrices=new Float32Array(n*16)
     part.colors=new Float32Array(n*3)
     for(const [i,k] of part.indices.entries()){
+      const pivot=movable?.get(k)
+      if(pivot){pivot.cell=part;pivot.slot=i}
       part.matrices.set(matrices.subarray(k*16,k*16+16),i*16)
       part.colors.set(colors.subarray(k*3,k*3+3),i*3)
     }
@@ -37,6 +39,7 @@ export function visibility(mesh){
     let dirty=false
     for(const part of groups){
       const visible=frustum.intersectsBox(part.extent)||part.extent.distanceToPoint(eye)<32||!!rear?.intersectsBox(part.extent)
+      if(visible&&part.changed){dirty=true;part.changed=false}
       if(visible===part.visible)continue
       part.visible=visible
       dirty=true

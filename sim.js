@@ -1748,7 +1748,7 @@ export class World {
     let direct,material
     if(g.field){
       g.fuse=down(g.fuse,dt)
-      if(w.gravity)this.pullWell(g,p,w.radius,dt)
+      if(w.gravity)this.pullWell(g,p,w.pullRadius,dt)
       if(g.fuse>1e-7)return true
     }else if(g.kind==='rocket'){
       const d=g._.dir,step=dt*w.speed
@@ -1880,20 +1880,23 @@ export class World {
       v.target = id
       v.lock = 0
     }
-    if (!target) return
-    if (v.lock < 1) {
+    if (target && v.lock < 1) {
       v.lock = min(1, v.lock + dt / .85)
       if (v.lock === 1) event('locked')
     }
-    if (!fire || v.lock < 1) return
+    // No acquired target means a ballistic launch. Never let the missile
+    // inherit a partial lock or acquire a target after leaving the rail.
+    if (!fire || v.ignition===false || v.destroyed || !v.hp || v.returning || v.sinking || v.roll) return
+    const tracking=v.lock>=1?id:null
     const pose=gunPose(v)
     if(barrelClearance(v,pose,bodies.filter(a=>a!==v),this.poles)<1)return
     if(!spendHeavy(this,v))return
     Object.assign(origin,pose.muzzle)
     const dir = pose.dir
     const bolt = { id: 'b' + this.nextId++, kind: 'bolt', source: v.id, by: pilot.id,
-      target: id, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3, owner: pilot, fighter:jet,thermal:jet||v.kind==='hovercar' } }
+      target: tracking, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3, owner: pilot, fighter:jet,thermal:jet||v.kind==='hovercar' } }
     this.projectiles.push(bolt)
+    v.target=tracking
     event('launch', bolt.id)
     v.cooldown = 0
     v.lock = 0
@@ -2961,14 +2964,14 @@ export class World {
     if (m.reason === 'yield' && speed === 0) v.speed = 0
   }
 
-  poleContact(v, probe = false) {
+  poleContact(v, probe = false, signal) {
     if (probe) return !!postImpact(v,this.poles)
     return postImpact(v,this.poles,(vehicle,pole,vel,speed)=>{
       this.poles.set(pole.id, { id: pole.id, fallYaw: atan2(vel.x, vel.z), tilt: .015,
         respawn: 30, _: { pole, spin: min(2.4, .55 + speed * .07) } })
       this.events.push({ type: 'pole', id: vehicle.id, pole: pole.id, x: pole.x, y: pole.y, z: pole.z })
-      this.dent(vehicle, pole.kind==='lamp'?7:14, this.find(vehicle.seats[0]), pole,'collision')
-    })
+      this.dent(vehicle, pole.kind==='signal'?5:pole.kind==='lamp'?7:14, this.find(vehicle.seats[0]), pole,'collision')
+    },signal)
   }
 
   poleStep(dt) {
@@ -3260,7 +3263,8 @@ export class World {
         v.speed*=-.38;v.lateral*=.2
         break
       }
-      let obstacle, hit = blockedByWall(v, stats, safe, motorBounds)
+      let obstacle, hit = blockedByWall(v, stats, safe, motorBounds,this.poles)
+      if(hit?.signal)hit=this.poleContact(v,false,hit)
       if (!hit) for (const u of this.vehicles) {
         if (u !== v && (hit = carsTouch(v, u, safe))) {
           obstacle = hit.trailer?null:u
@@ -3280,7 +3284,7 @@ export class World {
         // second vehicle, over the map edge or through another surface.
         v.x += hit.nx * (hit.depth + .003)
         v.z += hit.nz * (hit.depth + .003)
-        const wedged=hit.depth > .7 || blockedByWall(v, stats, null, motorBounds) || this.poleContact(v, true) ||
+        const wedged=hit.depth > .7 || blockedByWall(v, stats, null, motorBounds,this.poles) || this.poleContact(v, true) ||
             this.craft.some(u => carsTouch(v,u)) || this.vehicles.some(u => u !== v && carsTouch(v, u))
         if (wedged) Object.assign(v,safe)
         m.blocked = (m.blocked || 0) + dt

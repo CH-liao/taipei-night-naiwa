@@ -33,12 +33,12 @@ for(const kind of ['jet','stealth','vtol'])test(kind+' R selects thermal seeker 
   assert.equal(v.target,null)
   tick(true,false)
   assert.equal(gunOf(v).name,'熱追蹤導彈')
-  for(let i=0;i<22;i++)tick(true,true)
+  for(let i=0;i<22;i++)tick(true,false)
   assert.equal(w.projectiles.length,0)
   assert.ok(v.lock>0)
   tick(false,false)
   assert.equal(v.lock,0)
-  for(let i=0;i<236;i++)tick(true,true)
+  for(let i=0;i<236;i++)tick(true,i>=25)
   assert.equal(w.projectiles.length,8)
   assert.ok(w.projectiles.every(g=>g._.thermal&&g.target===t.id))
   assert.equal(v.rounds,0)
@@ -164,30 +164,35 @@ test('black hole forms only on impact, attracts nearby exposed bodies, bursts ex
   Object.assign(owner,{x:390,z:-940,y:0,protect:0})
   const npc=w.npcs.find(n=>n.role==='ped'&&!n.vehicle)
   Object.assign(npc,{x:382,y:0,z:-940,protect:0})
+  const edge={...npc,id:'edge',x:399},outside={...npc,id:'outside',x:400.1}
   const far={...npc,x:393},safe={...npc,x:387,protect:1}
   const car=w.vehicles.find(v=>v.kind==='sedan')
   Object.assign(car,{x:385,z:-935,y:0,yaw:0,speed:0,lateral:0})
   const flying=parkedCraft({kind:'ufo',x:385,y:3,z:-944,yaw:0},2)
   flying.grounded=false
-  w.actors=[owner,npc,far,safe];w.vehicles=[car];w.craft=[flying];w.npcs=[npc];w.mobile=[car,flying]
+  w.actors=[owner,npc,far,safe,edge,outside];w.vehicles=[car];w.craft=[flying];w.npcs=[npc];w.mobile=[car,flying]
   const g={kind:'rocket',id:'r',by:owner.id,source:'ship',weapon:20,x:385,y:1,z:-940,
     vx:0,vy:-48,vz:0,fuse:1,_:{owner,dir:{x:0,y:-1,z:0},gun}}
   assert.equal(w.projectileStep(g,dt),true)
   assert.equal(g.field,'gravity');assert.equal(g.fuse,2)
-  assert.equal(g.fieldRadius,7.5)
+  assert.equal(g.fieldRadius,15)
+  assert.equal(gun.pullRadius,7.5)
   for(let i=0;i<59;i++)assert.equal(w.projectileStep(g,dt),true)
   assert.equal(w.events.filter(e=>e.type==='boom').length,0)
   assert.ok(npc.x>382)
   assert.equal(owner.x,390);assert.equal(far.x,393);assert.equal(safe.x,387)
+  assert.equal(edge.x,399);assert.equal(edge.hp,100);assert.equal(outside.hp,100)
   assert.ok(car.speed<0&&flying.speed>0&&flying.vy<0)
   assert.equal(w.projectileStep(g,dt),false)
   assert.equal(w.events.filter(e=>e.type==='boom').length,1)
   assert.ok(npc.hp<100)
+  assert.ok(edge.hp<100 && edge.hp>0,'14 m receives falloff damage beyond attraction')
+  assert.equal(outside.hp,100,'15.1 m stays outside the blast')
 })
 
 test('field visuals reuse the same geometry, then retire when a projectile leaves',()=>{
   const root=new Group(),update=fieldEffects(root)
-  const field={x:1,y:2,z:3,fuse:1.4,field:'gravity',fieldRadius:7.5}
+  const field={x:1,y:2,z:3,fuse:1.4,field:'gravity',fieldRadius:15}
   for(let i=0;i<100;i++){
     update(i,[field]);assert.equal(root.children.length,1);assert.ok(root.children[0].visible)
     update(i,[]);assert.equal(root.children[0].visible,false)

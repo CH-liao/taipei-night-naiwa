@@ -1,9 +1,9 @@
-import {poles,nearbyPoles} from './map.js'
+import {poles,nearbyPoles,signalPosts} from './map.js'
 const {abs,min,max,sin,cos,sqrt}=Math
 
 // Same pivot, height and rotation as the two instanced streetlight shafts.
 function shaft(p,snap){
-  const lamp=p.kind==='lamp',r=lamp?.16:.2,h=lamp?5.6:7
+  const lamp=p.kind==='lamp',signal=p.kind==='signal',r=signal?.074:lamp?.16:.2,h=signal?5.04:lamp?5.6:7
   const slope=snap?sin(snap.tilt):0,yaw=snap?.fallYaw??0
   return {r,h,x:sin(yaw)*slope,y:snap?cos(snap.tilt):1,z:cos(yaw)*slope,base:p.y+r*slope}
 }
@@ -24,7 +24,7 @@ export function crossing(x,z,r,changes,y=0,h=1.8){
   let floor=0
   if(!changes?.size&&!changes?.length)return floor
   for(const snap of changes.values()){
-    const p=poles[Number(snap.id.slice(1))]
+    const p=(snap.id[0]==='s'?signalPosts:poles)[Number(snap.id.slice(1))]
     if(!p||p.id!==snap.id||abs(p.x-x)>8||abs(p.z-z)>8)continue
     const s=shaft(p,snap)
     const u=x-p.x,v=z-p.z,reach=s.x*s.x+s.z*s.z
@@ -41,11 +41,19 @@ export function crossing(x,z,r,changes,y=0,h=1.8){
   return floor
 }
 
+function* tracedShafts(posts,changes){
+  yield* posts
+  if(changes?.size)for(const id of changes.keys()){
+    const p=id[0]==='s'&&signalPosts[Number(id.slice(1))]
+    if(p)yield p
+  }
+}
+
 // Finite cylinder with two caps, shortened radius above the widened base.
 export function traceShaft(o,d,limit,changes,pad=0){
   if(Array.isArray(changes))changes=byId(changes)
   let hit
-  for(const p of poles){
+  for(const p of tracedShafts(poles,changes)){
     const snap=changes?.get(p.id)
     const x=o.x-p.x,z=o.z-p.z,size=snap?7.5:.22+pad
     if(abs(x)>abs(d.x)*limit+size||abs(z)>abs(d.z)*limit+size||

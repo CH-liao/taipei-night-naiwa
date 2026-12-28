@@ -22,11 +22,11 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
   name,interval,reload:interval,clip:1,capacitor:true,voice,speed,range,damage,blast,radius,structure,impulse:.48,...extra
 })
 export const stations={
-  mech:station(capacitor('電漿短砲',.5,'autocannon',61,105,42,26,2.55,2.3),3.7,PI,-1.12,1.14),
+  mech:station(capacitor('電漿短砲',.4,'autocannon',94,145,49,31,3,2.5),5.6,PI,-1.12,1.14),
   railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,136,28,1.8,3.7),3.32,PI,-.24,.94),
-  spider:station(capacitor('麻痺彈',1.3,'chain',53,86,34,20,3,1.7,{stun:.26}),5.2,PI,-.32,1.13),
-  skyfort:station(capacitor('定時轟炸',3.5,'rocket',42,180,0,104,6.2,1,{delay:1.2}),3.24,PI,-1.55,.64),
-  ufo2:station(capacitor('重力黑洞彈',5,'rocket',48,125,0,92,7.5,1,{delay:2,gravity:true}),3.5,PI,-1.55,1.18),
+  spider:station(capacitor('麻痺彈',1.3,'chain',76,112,34,20,3,1.7,{stun:.26}),6.4,PI,-.32,1.13),
+  skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-1.55,.64),
+  ufo2:station(capacitor('重力黑洞彈',5,'rocket',75,165,0,106,15,1,{delay:2,gravity:true,pullRadius:7.5}),5.2,PI,-1.55,1.18),
   hovercar:station(mg,5,PI,-1.35,1.18),
   ufo:station(pulse,4.5,PI,-1.32,1.1),
   heli:station(mg,6,PI,-1.42,1.25),tandem:station(mg,6,PI,-1.42,1.25),

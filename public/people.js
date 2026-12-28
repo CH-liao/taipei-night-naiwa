@@ -1,3 +1,4 @@
+import {parafoil} from './parafoil.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {buildOxHead} from './ox-head.js'
@@ -217,45 +218,6 @@ function locomotion(root,body,limbs){
   }
 }
 
-// Sew neighbouring air cells to the same curved profile. The suspension
-// lines run from each rib to the harness and share a single line buffer.
-let canopy,lines
-function parachuteModel(){
-  if(!canopy){
-    const xyz=[],colors=[],cords=[],color=new T.Color()
-    for(let cell=0;cell<9;cell++){
-      color.setHex(cell===4?0xffa52d:cell%2?0xffede0:0xd85539)
-      const point=(u,v)=>{
-        const a=(cell+u-4.5)/4.5
-        return [a*2.77,4.86-.98*a*a+.146*sin(u*PI)-.19*v*v,v*(1.07-.19*a*a)]
-      }
-      for(let j=0;j<4;j++)for(let k=0;k<4;k++){
-        for(const [x,z] of [[0,0],[0,1],[1,1],[0,0],[1,1],[1,0]]){
-          xyz.push(...point((j+x)/4,(k+z)/2-1))
-          colors.push(color.r,color.g,color.b)
-        }
-      }
-      for(const side of [-1,1]){
-        const start=point(0,side)
-        cords.push(...start,cell<5?-.29:.29,1.48,side*.113)
-        if(cell===8)cords.push(...point(1,side),.29,1.48,side*.113)
-      }
-    }
-    const geo=new T.BufferGeometry()
-    geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
-    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-    geo.computeVertexNormals()
-    canopy=new T.Mesh(geo,new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.8}))
-    const ropes=new T.BufferGeometry()
-    ropes.setAttribute('position',new T.Float32BufferAttribute(cords,3))
-    lines=new T.LineSegments(ropes,new T.LineBasicMaterial({color:0xe2dbc9}))
-  }
-  const group=new T.Group()
-  group.name='parachute'
-  group.add(canopy.clone(),lines.clone())
-  return group
-}
-
 function recoveryPose(s,time,body,upper,head,limbs){
   const pose=recoveryStance(s,time)
   body.position.set(0,pose.y,0)
@@ -326,7 +288,7 @@ export function person(p){
     limbs.push({d,leg,knee,ankle,foot,arm,elbow,hand})
   }
   const {breathe,dispose}=oxBody(upper,limbs)
-  root.userData.dispose=dispose
+  root.userData.dispose=()=>{chute?.dispose();dispose()}
   let helmet,vest
   function equip(s,lifted=0,clear=0){
     helmet=fit(head,helmet,'helmet',clamp(Math.ceil((s.helmet||0)/12.5),0,4))
@@ -429,17 +391,16 @@ export function person(p){
         if(d>0)hand.rotateZ(.51*(1-clipPose.reach))
       }
     }
-    if(chute)chute.visible=false
+    if(chute&&(vehicle||dead||!s.parachute))chute.group.visible=false
     if(!vehicle&&!dead&&(s.parachute||s.swimming)){
-      if(s.parachute){
-        if(!chute){chute=parachuteModel();root.add(chute)}
-        chute.visible=true
-        chute.rotation.z=.037*sin(t*2.2)
-        chute.scale.setScalar(.64+.36*smoothstep(age,0,.42))
-      }
       held.visible=false
       if(age!==recoveryAge){recoveryAge=age;recoveryTime=t}
-      recoveryPose(s,(age||0)+t-(recoveryTime??t),body,upper,head,limbs)
+      const elapsed=(age||0)+t-(recoveryTime??t)
+      recoveryPose(s,elapsed,body,upper,head,limbs)
+      if(s.parachute){
+        chute??=parafoil(root,limbs)
+        chute.fly(s,elapsed,dt)
+      }
       return {step:0,land:0}
     }
     return {step:gait.step,land:gait.land}

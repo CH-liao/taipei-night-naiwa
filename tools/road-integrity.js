@@ -95,7 +95,11 @@ export async function audit(root='.'){
     const embedded=!!blockedByWall(v,s)
     motor.receive(driver,0,0,true,[v],new Map())
     const body=motor.frame(1/hz,{z:1},driver,1000/hz)
-    return {hz,panel,embedded,penetration:!!blockedByWall(body,s)||body.z+s.d/2>shaftZ-.065+1e-6}
+    // An intact pole still stops a vehicle. Only passage after a predicted
+    // breakaway of this exact shaft is permitted by the sweep.
+    const pole=walls.find(b=>b.style==='signalPost'&&b.x===v.x&&b.z===shaftZ)
+    const fell=body._.fallen?.has(pole.signal)??false
+    return {hz,panel,embedded,fell,penetration:!!blockedByWall(body,s)||!fell&&body.z+s.d/2>shaftZ-.065+1e-6}
   }
   function count(){
     const v=rig('bike')

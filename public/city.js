@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { taipei101, roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
+import { signalPosts, taipei101, roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
 import {signalLocation} from './road-fixtures.js'
 import { cityTime, signalAt, businessOpen } from './urban.js'
 import { buildRoads, shopLights, statusLamps } from './districts.js'
@@ -526,6 +526,7 @@ export function buildCity(scene, renderer) {
   const dummy = new T.Object3D()
   const unitBox = new T.BoxGeometry()
   const quad = new T.PlaneGeometry()
+  let fixture
   function batch(geometry, material) {
     const entries = []
     batches.push({ geometry, material, entries })
@@ -534,7 +535,7 @@ export function buildCity(scene, renderer) {
       dummy.scale.set(w, h, d)
       dummy.rotation.set(pitch, yaw, roll, 'YXZ')
       dummy.updateMatrix()
-      entries.push([dummy.matrix.clone(), color])
+      entries.push([dummy.matrix.clone(), color, fixture])
     }
   }
   const diffuse = new T.MeshLambertMaterial()
@@ -1112,11 +1113,15 @@ export function buildCity(scene, renderer) {
     bloom(color,x,3.45,z+4.48,13.4,3.11,1)
   }
 
+  // Each signal keeps its original slot in the static visibility cell.
   const signals = [], displays=[]
+  const fixtures=new Map(signalPosts.map(p=>[p.x+','+p.z,{...p,parts:[]}]))
   for (const x of roads) for (const z of roads) {
     junction(0xffffff,x,-.009,z,13,13,1,0,-quarter)
     for (const side of [1,-1]) {
       const {px,pz,qz}=signalLocation(x,z,side)
+      const a=fixture=fixtures.get(px+','+pz)
+      a.start=positions.length
       // Leave the waterfront ramp entries open.
       disk(0x646760, px, 2.52, pz, .13, 5.04, .13)
       box(0x636765, px-1.65*side, 4.94, pz, 3.3, .1, .1)
@@ -1127,14 +1132,18 @@ export function buildCity(scene, renderer) {
       for(const dir of [-1,1])panel(offset,4.57,pz+dir*.046,1.75,.581,dir>0?0:PI,1408+address*160,1664,160,58)
       box(0x191c2a, px-3.2*side, 4.85, pz, 1.12, .43, .37)
       box(0x3a4140,px-3.2*side,4.935,pz-side*.191,.84,.063,.032)
+      const b=fixture=fixtures.get(px+','+qz)
       disk(0x646760,px,2.52,qz,.13,5.04,.13)
       box(0x636765,px,4.94,qz+1.65*side,.1,.1,3.3)
       box(0x191c2a,px,4.85,qz+3.2*side,.37,.43,1.12)
+      fixture=a
       box(0x191c2a,px,2.6,pz,.4,.58,.4)
       signalDisplay(displays,panel,box,uvs,x,z,px,pz,side)
       // One red/amber/green head per incoming lane, plus a pedestrian
       // indicator at eye level for the all-red interval.
-      signals.push({x,z,side,px,pz,qz})
+      a.end=positions.length
+      fixture=null
+      signals.push({x,z,side,px,pz,qz,a,b})
     }
     if (z < 96) asphalt(0xffffff, x, -.009, z+24, 13, 35, 1, 0, -quarter)
     if (x < 96) asphalt(0xffffff, x+24, -.009, z, 13, 35, 1, quarter, -quarter)
@@ -1393,13 +1402,19 @@ export function buildCity(scene, renderer) {
   const select=[]
   for (const {geometry, material, entries} of batches) {
     const instances = new T.InstancedMesh(geometry, material, entries.length)
-    entries.forEach(([mat, tint], i) => {
+    const movable=new Map()
+    entries.forEach(([mat, tint, post], i) => {
+      if(post){
+        const slot={instances,i,mat}
+        post.parts.push(slot)
+        movable.set(i,slot)
+      }
       instances.setMatrixAt(i, mat)
       instances.setColorAt(i, color.setHex(tint))
     })
     scene.add(instances)
     if(entries.length>170&&(geometry!==quad||material.transparent))
-      select.push(visibility(instances))
+      select.push(visibility(instances,movable))
   }
   const updateWeather=climate(scene,{sky,water,weather,key,rim,ambient,random})
   const clip=new T.Matrix4(),frustum=new T.Frustum()
@@ -1414,9 +1429,49 @@ export function buildCity(scene, renderer) {
   }
   const tints={green:0x46ffa8,yellow:0xffbd36,red:0xff4332}
   const shifts={green:.33,yellow:0,red:-.33}
-  let last=-1,until=0
+  const hinge=new T.Matrix4(),originShift=new T.Matrix4(),transformed=new T.Matrix4()
+  const axis=new T.Vector3(),vertex=new T.Vector3()
+  let last=-1,until=0,fallen=false
+  function tipSignals(changes){
+    if(!fallen&&!changes?.size)return
+    fallen=false
+    const attr=signsGeo.attributes.position
+    for(const p of fixtures.values()){
+      const snap=changes?.get(p.id)
+      const tilt=snap?.tilt??0,yaw=snap?.fallYaw??0
+      if(snap)fallen=true
+      if(tilt===(p.tilt??0)&&yaw===(p.yaw??0))continue
+      if(!tilt||!p.tilt)until=0
+      p.tilt=tilt;p.yaw=yaw
+      // Roll the crossarm parallel to the pavement during the fall.
+      const roll=Math.atan2(Math.sin(2*(yaw+(p.start==null?Math.PI/2:0))),Math.cos(2*(yaw+(p.start==null?Math.PI/2:0))))/2
+      hinge.makeRotationAxis(axis.set(Math.cos(yaw),0,-Math.sin(yaw)),tilt)
+        .multiply(originShift.makeRotationY(roll*sin(tilt)))
+        .setPosition(p.x,.28*sin(tilt),p.z)
+        .multiply(originShift.makeTranslation(-p.x,0,-p.z))
+      for(const {instances,i,mat,cell,slot} of p.parts){
+        transformed.multiplyMatrices(hinge,mat)
+        if(cell){
+          transformed.toArray(cell.matrices,slot*16)
+          if(tilt)cell.extent.expandByPoint(vertex.setFromMatrixPosition(transformed)).expandByPoint(axis.set(p.x,0,p.z))
+          cell.changed=true
+        }else{
+          instances.setMatrixAt(i,transformed)
+          instances.instanceMatrix.needsUpdate=true
+        }
+      }
+      if(p.start==null)continue
+      for(let j=p.start;j<p.end;j+=3){
+        vertex.fromArray(positions,j).applyMatrix4(hinge)
+        attr.setXYZ(j/3,vertex.x,vertex.y,vertex.z)
+      }
+      attr.addUpdateRange(p.start,p.end-p.start)
+      attr.needsUpdate=true
+    }
+  }
   return (time, camera, state, seconds=time, rear) => {
     animatePoles(time,state)
+    tipSignals(state?.poles)
     showCars(camera,state)
     shopLighting(camera,seconds)
     sky.position.copy(camera.position)
@@ -1432,15 +1487,16 @@ export function buildCity(scene, renderer) {
     last=seconds
     until=updateDisplays(displays,signsGeo.attributes.uv,seconds,(Math.floor(seconds/30)+1)*30)
     index=0
-    for(const {x,z,px,pz,qz,side} of signals){
+    for(const {x,z,px,pz,qz,side,a,b} of signals){
       const phase=signalAt(seconds,x,z)
       const green=phase.x==='green'||phase.z==='green'
       until=Math.min(until,seconds+phase.remaining-(green?1.6:0))
-      light(px-3.2*side+side*shifts[phase.z],4.85,pz+side*.22,.31,.31,.2,tints[phase.z])
-      light(px+side*.22,4.85,qz+3.2*side-side*shifts[phase.x],.2,.31,.31,tints[phase.x])
-      light(px,phase.walk?2.49:2.71,pz,.51,.195,.51,phase.walk?tints.green:tints.red)
+      if(!a.tilt)light(px-3.2*side+side*shifts[phase.z],4.85,pz+side*.22,.31,.31,.2,tints[phase.z])
+      if(!b.tilt)light(px+side*.22,4.85,qz+3.2*side-side*shifts[phase.x],.2,.31,.31,tints[phase.x])
+      if(!a.tilt)light(px,phase.walk?2.49:2.71,pz,.51,.195,.51,phase.walk?tints.green:tints.red)
     }
     shopLights(seconds,light)
+    lamps.count=index
     lamps.instanceMatrix.needsUpdate = lamps.instanceColor.needsUpdate = true
   }
 }

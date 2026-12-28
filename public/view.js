@@ -704,7 +704,7 @@ export function createView(canvas,options){
         else if(me.action==='cancel')sound('cancelThrow',.76,view.audioTime)
         primed=ready
       }
-      const rig=follow(pos,me,view,cars,dt,craft)
+      const rig=follow(pos,me,view,cars,dt,craft,state.poles)
       waterFx.update(t,camera.position,state,me,pos)
       const {foreground}=rig
       const localCar=cars.get(me.vehicle)

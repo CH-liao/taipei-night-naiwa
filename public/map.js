@@ -333,7 +333,7 @@ for(let section=-84;section<92;section+=14){
   const row=[-104.4,-84.9,z===39?-67.05:-66.5].map(x=>wall(x,z,.38,.38,2.8))
   riversideTrees.set(section,row)
 }
-roadFixtures(wall,roads,roadDecor,riversideTrees)
+export const signalPosts=roadFixtures(wall,roads,roadDecor,riversideTrees)
 for(const b of solids)indexLot(b,walls)
 // Keep the compact grid for movement and pole queries. Chase cameras extend
 // beyond 7 m, especially on aircraft. Index their longer reach separately so

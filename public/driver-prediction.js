@@ -33,7 +33,8 @@ function rememberFall(v,pole){
 function contact(v,bodies,poles,prev,moving=false){
   if(trailerObstruction(v,bodies))return {trailerStop:true}
   if(v.kind!=='amphibian'&&submerged(v.x,v.z,v.y))return {stop:true}
-  const wall=blockedByWall(v,vehicleStats[v.kind],prev,motorBounds)
+  let wall=blockedByWall(v,vehicleStats[v.kind],prev,motorBounds,poles)
+  if(moving&&wall?.signal)wall=postImpact(v,poles,rememberFall,wall)
   if(wall)return wall
   for(const other of bodies){
     if(other.id===v.id)continue
@@ -187,7 +188,7 @@ export function driverPrediction(){
       // A reconnect may start partially embedded in a static corner.
       // Resolve it once before establishing the first displayed pose.
       if(vehicleStats[v.kind]){
-        const wall=blockedByWall(car,vehicleStats[v.kind])
+        const wall=blockedByWall(car,vehicleStats[v.kind],null,undefined,poles)
         if(wall&&wall.depth<.7){
           const x=car.x,z=car.z
           if(!separate(car,wall,bodies,poles)){car.x=x;car.z=z}

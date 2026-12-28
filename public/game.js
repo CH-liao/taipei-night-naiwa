@@ -792,7 +792,8 @@ document.addEventListener('keydown',e=>{
     return
   }
   if(flightModifier(e)&&!leaving&&!backoff&&!interrupted){
-    if(!['KeyW','KeyS','KeyA','KeyD','Space','KeyX','ShiftLeft','KeyC'].includes(code))return interruptChord(e)
+    if(!['KeyW','KeyS','KeyA','KeyD','Space','KeyX','ShiftLeft','KeyC'].includes(code)&&
+       !(code==='KeyR'&&hasSecondary(me.kind)))return interruptChord(e)
   }else if(shortcut(e))return interruptChord(e)
   if(chord)clearChord()
   if(!code){if(e.code==='Tab')e.preventDefault();return}
@@ -867,8 +868,8 @@ document.addEventListener('keydown',e=>{
     const body=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
     if(isGunner(body,me)){
       coax=!coax
-      if(fighter(body.kind))notify(coax?'熱追蹤導彈 · 對準鎖定後按左鍵':'爆裂機槍 · 按住左鍵連射')
-      input()
+      if(guided(body.kind)&&!fighter(body.kind))view.aim=false
+      notify(fighter(body.kind)&&coax?'熱追蹤導彈 · 未鎖定可直射':gunOf({...body,coax}).name+' · 左鍵開火')
     }
   }
   if(code==='KeyK')act('takeOver')

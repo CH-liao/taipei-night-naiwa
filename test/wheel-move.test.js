@@ -99,6 +99,23 @@ async function session(keys={},query=''){
     change:(patch,events=[])=>receive({type:'frame',tick:2,players:[{id:player.id,...patch}],events})}
 }
 
+test('R while climbing, rolling, boosting and firing sends a single switch without cancelling the chord',async()=>{
+  const {receive,player,down,up,tick,press,release,emit,acquire}=await session()
+  const v={kind:'jet',id:'c3',hp:115,seats:[player.id],x:0,y:60,z:127,yaw:0,grounded:false}
+  receive({type:'frame',tick:2,craft:[v],events:[],players:[{id:player.id,vehicle:v.id,kind:v.kind,seat:0}]})
+  acquire(true)
+  down('KeyW');down('KeyA');down('Space');down('KeyX');down('ControlLeft')
+  press(0)
+  assert.equal(emit('keydown',{code:'KeyR',ctrlKey:true}),false)
+  emit('keydown',{code:'KeyR',ctrlKey:true,repeat:true})
+  const a=tick()
+  assert.deepEqual([a.x,a.z,a.sprint,a.nitro,a.jump,a.fire,a.coax],[-1,1,true,true,true,true,true])
+  up('KeyR');up('ControlLeft');down('ShiftLeft');down('KeyR')
+  const b=tick()
+  assert.deepEqual([b.x,b.z,b.crouch,b.fire,b.coax],[-1,1,true,true,false])
+  release(0)
+})
+
 test('context loss sends neutral controls once and restoration never replays the held attack',async()=>{
   const {canvas,down,tick,press,release,acquire,packets,view,move}=await session()
   acquire(true)

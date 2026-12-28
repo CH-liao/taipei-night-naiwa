@@ -204,7 +204,7 @@ test('homing launches use the same eight-shot clock even when lock reacquires ea
     w.board(p,v,0,true)
     const launches=[]
     for(let i=0;i<300;i++){
-      w.input(p.id,{fire:true,aim:true,yaw:Math.PI/2,pitch:0})
+      w.input(p.id,{fire:i>=25,aim:true,yaw:Math.PI/2,pitch:0})
       w.step(dt)
       if(w.events.some(e=>e.type==='launch'))launches.push(i)
       w.projectiles=[] // Keep the target alive for the whole magazine.
