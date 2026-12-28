@@ -1716,11 +1716,41 @@ export class World {
     }
   }
 
+  pullWell(g,owner,radius,dt){
+    // Apply impulses through the normal collision solver. Seated actors
+    // travel with the hull, never as a second independent body.
+    for(const a of [...this.actors,...this.vehicles,...this.craft]){
+      if(a.vehicle||a.protect||a.destroyed||a.expired||a.returning||a.sinking||
+        (!a.seats&&(!a.hp||a===owner||a.id===g.by||owner?.team&&owner.team===a.team))||
+        abs(a.x-g.x)>radius||abs(a.z-g.z)>radius)continue
+      const pt=lockPoint(a),d=bearing(g,pt)
+      if(d.dist>=radius||d.dist<.12||traceWall(g,d)<d.dist-.01)continue
+      const dx=g.x-pt.x,dz=g.z-pt.z,len=hypot(dx,dz)
+      const weight=Math.min(1,(radius-d.dist)/2.4)
+      if(a.seats){
+        const sn=sin(a.yaw),cs=cos(a.yaw)
+        const gain=Math.min(1,dt*5*weight)
+        const scale=Math.min(3,8/Math.max(.1,d.dist))
+        a.speed+=((sn*dx+cs*dz)*scale-a.speed)*gain
+        a.lateral??=0
+        a.lateral+=((cs*dx-sn*dz)*scale-a.lateral)*gain
+        if(craftStats[a.kind]&&!marine(a.kind)&&!a.grounded)a.vy+=((g.y-pt.y)*scale-a.vy)*gain
+      }else if(len>.22){
+        const step=Math.min(len-.22,dt*5.6*weight)
+        this.walk(a,dx*step/len,dz*step/len)
+      }
+    }
+  }
+
   projectileStep(g, dt) {
     if (g.kind === 'bolt') return this.boltStep(g, dt)
     const p=g._?.owner??this.players.get(g.by),w=g._?.gun??weapons[g.weapon]
     let direct,material
-    if(g.kind==='rocket'){
+    if(g.field){
+      g.fuse=down(g.fuse,dt)
+      if(w.gravity)this.pullWell(g,p,w.radius,dt)
+      if(g.fuse>1e-7)return true
+    }else if(g.kind==='rocket'){
       const d=g._.dir,step=dt*w.speed
       const peers=g.source?this.vehicles.concat(this.craft).filter(v=>v.id!==g.source):null
       const {target,end}=peers?traceScene(p,g,d,step,peers,this.actors.filter(a=>a.vehicle!==g.source),null,this.poles):this.trace(p,g,d,step)
@@ -1730,6 +1760,10 @@ export class World {
       if(!impact&&g.fuse){Object.assign(g,end);return true}
       direct=target
       Object.assign(g,along(end,d,-.012))
+      if(w.delay){
+        Object.assign(g,{field:w.gravity?'gravity':'strike',fieldRadius:w.radius,rest:true,fuse:w.delay,vx:0,vy:0,vz:0})
+        return true
+      }
     }else if(g.kind==='smoke'||g.kind==='flame'){
       g.fuse=down(g.fuse,dt)
       if(!g.fuse)return false

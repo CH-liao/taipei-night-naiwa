@@ -5,6 +5,9 @@ import {magazine,direction,gunOf,gunSeat,guided,hasSecondary,stations,traverse} 
 // modify the torque, brake, grip or steering maps.
 const layer=(bullet,blast,heavy,collision,impulse,crew)=>({bullet,blast,heavy,collision,impulse,crew})
 export const armor={
+  mech:layer(.35,.73,.88,.52,.48,.46),railtank:layer(.16,.45,.67,.28,.24,.34),
+  spider:layer(.42,.84,.98,.58,.64,.56),skyfort:layer(.31,.68,.94,.63,.32,.41),
+  ufo2:layer(.78,.91,1,.89,.88,.74),
   tank:layer(.025,.20,.51,.14,.075,.12),apc:layer(.105,.41,.69,.34,.23,.28),
   armored:layer(.19,.58,.81,.53,.51,.46),military:layer(.38,.72,.87,.69,.73,.69),
   gunship:layer(.32,.63,.86,.81,.8,.56),stealth:layer(.55,.76,.95,.9,.85,.73),
@@ -64,6 +67,15 @@ export function confirmArmor(world,v,owner,before,heat){
 }
 // Use one absolute deadline even if flightLock and stationStep run in the same tick.
 function refreshMagazine(world,v){
+  const weapon=stations[v.kind]?.gun
+  if(weapon?.capacitor){
+    v.gunWait=Math.max(0,(v._.heavyReady??0)-world.time)
+    if(v.gunWait<1e-7)v.gunWait=0
+    v.rounds=v.gunWait?0:1
+    v.gunSpan=v.gunWait?weapon.interval:0
+    v.reloadSlot=null
+    return
+  }
   v.rounds??=magazine.clip
   v._.heavyReady??=world.time+(v.gunWait||0)
   v.gunWait=Math.max(0,v._.heavyReady-world.time)
@@ -99,14 +111,18 @@ export function stationStep(world,v,bodies,dt){
   const m=p._,i=m.input,press=m.mountPress
   m.mountPress=null
   if(!Number.isFinite(i.yaw)||world.time-m.last>.6||m.offlineSince!==undefined)return
-  v.coax=i.coax
+  v.coax=!!i.coax&&hasSecondary(v.kind)
   const gun=gunOf(v)
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
   const pose=traverse(v,i,v._.servo??={},dt,near,world.poles)
   const fire=press||i.fire&&!(guided(v.kind)&&i.aim)
   if(!fire||v.extension<1||v.ignition===false)return
-  if(gun.interval&&!spendHeavy(world,v))return
+  if(gun.capacitor){
+    if(v.gunWait)return
+    v._.heavyReady=world.time+gun.interval
+    refreshMagazine(world,v)
+  }else if(gun.interval&&!spendHeavy(world,v))return
   const {dir,muzzle}=pose
   v.recoil=v.coax?.12:1
   p.protect=0
@@ -116,7 +132,7 @@ export function stationStep(world,v,bodies,dt){
   if(gun.radius){
     const g={vx:dir.x*gun.speed,vy:dir.y*gun.speed,vz:dir.z*gun.speed,id:'g'+world.nextId++,kind:'rocket',weapon:20,by:p.id,source:v.id,...muzzle,
       yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
-      fuse:245/gun.speed,_:{owner:p,dir,gun}}
+      fuse:(gun.range??245)/gun.speed,_:{owner:p,dir,gun}}
     world.projectiles.push(g)
     e.projectile=g.id
   }else{

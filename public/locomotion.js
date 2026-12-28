@@ -75,6 +75,7 @@ function fly(a, dt) {
 }
 
 // Ground contact and flight are independent of the upper-body action.
+export const sprintSpeed=9
 export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, stun } = {}, changes,tail) {
   const from = a.y
   if (!a.airborne) a.crouch = !!input.crouch
@@ -95,7 +96,7 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
     const sprint=travel.sprint&&!a.crouch&&!a.aim&&!a.exhausted&&!dodge
     const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(travel)
     const scale=a.weapon===19?(input.fire?.4:.7):1
-    const speed = dodge ? 10 : scale*(a.crouch ? 2.2 : a.aim ? (categoryOf(a.weapon)===2?3.25:2.7) : sprint ? 7.5 : 4.5)
+    const speed = dodge ? 10 : scale*(a.crouch ? 2.2 : a.aim ? (categoryOf(a.weapon)===2?3.25:2.7) : sprint ? sprintSpeed : 4.5)
     const ox = a.x, oz = a.z
     walkBody(a, x * speed * seconds, z * speed * seconds, actors, vehicles, null, changes, true,approaching,from)
     const moved = hypot(a.x - ox, a.z - oz)

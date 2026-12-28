@@ -17,7 +17,16 @@ const mg={...continuous,name:'車載機槍',voice:'mountedMG',speed:190,damage:1
 const rocket={...magazine,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
 const pulse={...mg,name:'脈衝機槍',damage:13,structure:2.25,range:155,heatTime:1.5,melt:21}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
+// Capacitor weapons have no shared magazine or automatic fallback.
+const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,extra)=>({
+  name,interval,reload:interval,clip:1,capacitor:true,voice,speed,range,damage,blast,radius,structure,impulse:.48,...extra
+})
 export const stations={
+  mech:station(capacitor('電漿短砲',.5,'autocannon',61,105,42,26,2.55,2.3),3.7,PI,-1.12,1.14),
+  railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,136,28,1.8,3.7),1.58,PI,-.24,.94),
+  spider:station(capacitor('麻痺彈',1.3,'chain',53,86,34,20,3,1.7,{stun:.26}),5.2,PI,-.75,1.13),
+  skyfort:station(capacitor('定時轟炸',3.5,'rocket',42,180,0,104,6.2,1,{delay:1.2}),2.13,PI,-1.55,.64),
+  ufo2:station(capacitor('重力黑洞彈',5,'rocket',48,125,0,92,7.5,1,{delay:2,gravity:true}),3.5,PI,-1.55,1.18),
   hovercar:station(mg,5,PI,-1.35,1.18),
   ufo:station(pulse,4.5,PI,-1.32,1.1),
   heli:station(mg,6,PI,-1.42,1.25),tandem:station(mg,6,PI,-1.42,1.25),
@@ -31,7 +40,7 @@ export const stations={
 export const guided=k=>k==='hovercar'||k==='hoverbike'||k==='gunship'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
-export const hasSecondary=kind=>kind==='tank'||!!tailZ[kind]&&stations[kind]?.gun.voice!=='mountedMG'
+export const hasSecondary=kind=>kind==='tank'||!!tailZ[kind]&&!stations[kind]?.gun.capacitor&&stations[kind]?.gun.voice!=='mountedMG'
 export const gunOf=v=>v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 // Rotation columns of the rendered chassis (Y X Z). Transposition converts
 // the centred world ray to a local gun solution even while banked.
