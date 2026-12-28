@@ -152,7 +152,7 @@ export function createView(canvas,options){
   const allowSight=selfView(canvas)
   const rubber=tracks(world,soft)
   const supplyModels=supplyView(world,soft)
-  const blasts=detonation(world)
+  const blasts=detonation(world,scene)
   const guide=previewGuide(),ordnance=throwEffects()
   world.add(guide.group,ordnance.group)
   const effectParents=new Map([guide.group,ordnance.group,blasts.group].flatMap(group=>group.children.map(m=>[m,group])))

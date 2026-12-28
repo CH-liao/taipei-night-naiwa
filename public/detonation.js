@@ -7,7 +7,7 @@ const sphere=new T.IcosahedronGeometry(1,1),plate=new T.BoxGeometry(1,1,1)
 const smokeColors=[0x302a2d,0x514441,0x242127,0x62534b]
 const hot=[0xff5212,0xffa023,0xffd762,0xf74309]
 const hash=i=>.5+.5*sin(71.17*i+13.3)
-export function detonation(world){
+export function detonation(world,scene=world){
   const group=new T.Group(),axis=new T.Vector3()
   const fire=batch(group,'combustion',sphere,480,.76,true)
   const smoke=batch(group,'rollingSmoke',sphere,640,.69)
@@ -18,7 +18,10 @@ export function detonation(world){
   const all=[fire,smoke,debris,trail,ash,dust]
   // Keep the light count constant to avoid shader recompilation mid-shot.
   const light=new T.PointLight(0xff9841,0,15,2)
-  world.add(group,light)
+  // The lobby hides world while prewarming shaders. Keep the same light
+  // count there and in play, even when the flash has zero intensity.
+  world.add(group)
+  scene.add(light)
   const pool=Array.from({length:24},()=>({age:Infinity})),life=7
   let cursor=0
   function emit(e){

@@ -41,7 +41,15 @@ test('a private wreck is collected once, the garage keeps the title',()=>{
   assert.equal(p.money,cash)
 })
 test('pooled particles are bounded, expire and clear when leaving the room',()=>{
-  const world=new Group(),fx=detonation(world),blank=new Map()
+  const scene=new Group(),world=new Group(),blank=new Map()
+  scene.add(world)
+  world.visible=false
+  const fx=detonation(world,scene)
+  const lights=[]
+  scene.traverseVisible(m=>{if(m.isPointLight)lights.push(m)})
+  assert.equal(lights.length,1)
+  assert.equal(lights[0].intensity,0)
+  world.visible=true
   for(let i=0;i<100;i++)fx.emit({x:0,y:.5,z:0,radius:6,metal:true})
   fx.update(.1,0,blank,blank,blank,false)
   assert.ok(fx.group.children.some(b=>b.count))
