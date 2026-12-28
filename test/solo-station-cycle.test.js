@@ -17,7 +17,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     const gun=gunOf(v)
     if(kind==='b2'&&coax)Object.assign(v,{grounded:false,y:60})
     const heavy=kind==='b2'&&coax||!coax&&['tank','hoverbike'].includes(kind)
-    const capacitor=coax?undefined:({mech:.4,railtank:3,spider:2.4,ufo2:5,skyfort:2.5})[kind]
+    const capacitor=coax?undefined:({mech:.4,railtank:3,spider:2.4,ufo2:4.5,skyfort:2.5})[kind]
     assert.equal(gun.interval,capacitor??(heavy?1:0))
     assert.equal(gun.reload,capacitor??(heavy?2:0))
     for(let tick=0;tick<(capacitor?Math.round(3*capacitor/dt)+1:heavy?271:120);tick++){

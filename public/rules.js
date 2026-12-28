@@ -121,7 +121,7 @@ export const craftSpecs={...craftStats,...newCraft,
   hovercar:{...hovercar,height:hovercar.roof},
   ufo:{name:'UFO',w:4.6,d:4.6,height:2.14,seatX:0,seatY:.72,seatZ:0,seats:1,hp:255,speed:32,mass:1040,price:108000},
   skyfort:{name:'空中航空母艦',ability:'浮空甲板 · 延遲轟炸',w:10,d:18,height:5.6,seatX:2.6,seatY:3.38,seatZ:-2.35,seats:1,hp:1850,speed:29,mass:27800,price:420000},
-  ufo2:{name:'UFO（2）',ability:'重力黑洞彈 · 冷卻 5 秒',w:6.4,d:5.8,height:3.38,seatX:0,seatY:1.02,seatZ:.34,seats:1,hp:400,speed:32,mass:1700,price:190000}
+  ufo2:{name:'UFO（2）',ability:'重力黑洞彈 · 冷卻 4.5 秒',w:6.4,d:5.8,height:3.38,seatX:0,seatY:1.02,seatZ:.34,seats:1,hp:400,speed:32,mass:1700,price:190000}
 }
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
 export const twoWheeler=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||kind==='maglev'||kind==='hoverbike'

@@ -261,7 +261,7 @@ dialog:has(#map) .dialoghead{margin-bottom:10px}
 #focusHint:empty,#hud:has(#down:not([hidden])) #focusHint,#hud:has(#loadout:not([hidden])) #focusHint{display:none}
 #obstruction,#strikeDot{position:absolute;transform:translate(-50%,-50%);pointer-events:none;border-radius:50%;box-shadow:0 0 3px #000}
 #obstruction{width:13px;height:13px;border:1px solid #ffb6ae;background:linear-gradient(45deg,transparent 40%,#ff433b 41% 59%,transparent 60%),linear-gradient(-45deg,transparent 40%,#ff433b 41% 59%,transparent 60%),#38060692}
-#strikeDot{width:6px;height:6px;background:#ffe492;border:1px solid #3f301d}
+#strikeDot{width:6px;height:6px;transform:translate(-50%,-50%) scale(1.6);background:#ffe492;border:1px solid #3f301d}
 #hud:has(#loadout:not([hidden])) :is(#obstruction,#strikeDot){display:none}
 #radar #focusHint[data-state=ready]{font-size:11px;background:#101823cc}
 #target{pointer-events:none;text-shadow:0 1px 4px #000,0 1px 2px #000}

@@ -220,7 +220,7 @@ export function craftPicker(root,panel,dialog,request,notify){
       // Keep reading and keyboard order identical to the visible grid.
       if(!items)for(const kind of page.models)list.append?.(menu.rows[callModels.indexOf(kind)])
       help.textContent=items?'':
-        page.title==='特殊'?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。UFO 連擊熔甲。UFO（2）發射起冷卻 5 秒，黑洞形成後 2 秒引爆。':''
+        page.title==='特殊'?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。UFO 連擊熔甲。UFO（2）發射起冷卻 4.5 秒，黑洞形成後 2 秒引爆。':''
       list.scrollTop=choices.scrollTop=0
       paint()
     }
