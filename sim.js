@@ -359,6 +359,7 @@ export class World {
       exitConfirm: 0, threat: 0, lockedBy: null, lockProgress: 0 })
     p._.swing = null
     Object.assign(p._, { offlineSince: this.time, input: {}, press: null, jump: false, dodge: 0, counter: 0 })
+    p._.buffer=null;p.walkX=p.walkZ=p.grace=p.rollLeft=0
     p._.walkPhase=p.walkTime=null
     delete p._.lastPunch
     return p
@@ -424,6 +425,7 @@ export class World {
     i.heavy = heavyInput(p, raw.heavy)
     // Tab can land between an input edge and its simulation step. Keep
     // locomotion and cooldowns, discard only uncommitted attacks.
+    if(raw.safe||raw.wheel){p._.buffer=null;p._.press=null;p._.jump=false}
     if(raw.wheel===true&&!p.vehicle){
       i.aim=i.fire=i.heavy=false
       cancelThrow(p,true)
@@ -432,13 +434,14 @@ export class World {
     // Correlate local sound/flash only. Input ids never authorize a shot.
     if((i.fire||i.heavy)&&Number.isSafeInteger(raw.seq)&&raw.seq>0)
       i.trigger=(p._.input.fire||p._.input.heavy)&&p._.input.trigger||raw.seq
-    if (i.jump && !p._.jumpHeld && (!p.airborne || p.vy < 0) &&
-        !p.vehicle && !p.bail && !p.swimming && !p.parachute && !p._.dodge && !p._.stun) {
+    if (i.jump && !p._.jumpHeld && (!p.airborne || p.vy < 0 || p.grace>0) &&
+        !p.vehicle && !p.bail && !p.swimming && !p.parachute && !(p._.dodge>.145) && !(p._.stun>.145)) {
       p._.jump = true
       p._.jumpUntil = this.time + jumpBufferMs / 1000
     }
     p._.jumpHeld = i.jump
     if ((i.fire || i.heavy) && !p._.input.fire && !heavyInput(p, p._.input.heavy)) {
+      p._.pressUntil=this.time+.145
       p._.empty = null
       p._.press = isThrowable(p.weapon) ? { ...i, yaw: p.yaw, pitch: p.pitch } : i
     }
@@ -451,7 +454,7 @@ export class World {
     const events = this.events
     this.events = []
     return {
-      players: Array.from(this.players.values(), ({_,...p})=>{p.jumpQueued=!!_.jump;return p}), npcs: this.npcs.filter(a=>!a._.asleep).map(plain),
+      players: Array.from(this.players.values(), ({_,...p})=>{p.jumpQueued=!!_.jump;p.stunned=_.stun||0;p.rollLeft=_.dodge||0;p.rollYaw=_.roll??0;p.attackWait=_.cooldown||0;return p}), npcs: this.npcs.filter(a=>!a._.asleep).map(plain),
       vehicles: this.vehicles.filter(v=>!v._.asleep).map(plain), craft: this.craft.map(plain), shops: this.shops.map(plain), items: this.items.map(plain),
       supplyTimers: Array.from(this.supplyTimers.values()),
       projectiles: this.projectiles.map(plain), poles: Array.from(this.poles.values(), plain),
@@ -472,6 +475,14 @@ export class World {
     }
     if(op==='equipment')return operate(this,p,value)
     if (op === 'jam') return this.jam(p)
+    if(!p.vehicle&&!p.bail&&!p.swimming&&!p.parachute&&['equip','reload','dodge'].includes(op)){
+      const wait=max(p._.stun||0,p._.dodge||0,op==='dodge'?p._.cooldown||0:0)
+      if(wait||op==='dodge'&&p.airborne){
+        if(wait<=.145)p._.buffer={op,value,until:this.time+.145}
+        return
+      }
+      p._.buffer=null
+    }
     if (p._.stun > 0 || p.bail) return
     if (op === 'takeOver' && craftStats[p.kind]) return switchSeat(this, p)
     if (op === 'rescue') return requestRescue(this, p)
@@ -594,11 +605,17 @@ export class World {
     }
     switch (op) {
       case 'dodge':
-        if (!p.airborne && !p._.jump && p.stamina >= 24 && !p._.dodge && !p._.cooldown) {
+        if (!p.airborne && !p._.jump && !p.webbed && p.stamina >= 24 && !p._.dodge && !p._.cooldown) {
           cancelThrow(p)
           const { x, z } = p._.input
           p._.roll = x || z ? atan2(x, z) : p.yaw + PI / 2
           p._.dodge = .34
+          p.rollLeft=.34;p.rollYaw=p._.roll
+          p.reload=p.reloadSpan=0
+          p._.press=null
+          p._.swing=null
+          action(p,'dodge',true)
+          this.events.push({type:'dodge',id,seq:++this.eventSeq,at:this.time,heading:p.rollYaw})
           p.stamina -= 24
         }
         break
@@ -612,7 +629,10 @@ export class World {
         break
       case 'reload': {
         if (isThrowable(p.weapon)) return
-        if (!p.reload) p.reloadSpan = p.reload = reloadDuration(p.weapon,p.inventory[p.weapon])
+        if (!p.reload){
+          p.reloadSpan=p.reload=reloadDuration(p.weapon,p.inventory[p.weapon])
+          if(p.reload)this.events.push({type:'reload',id,seq:++this.eventSeq,at:this.time,weapon:p.weapon,span:p.reloadSpan})
+        }
         break
       }
       case 'use': {
@@ -1411,6 +1431,7 @@ export class World {
       a._.pendingKit=true
       a.dispatch = a.wanted = a.reload = 0
       a._.rounds.length = 0
+      a._.buffer=null;a.walkX=a.walkZ=a.grace=a.rollLeft=0
       a._.walkPhase=a.walkTime=null
       a._.input = {}
       a._.press = null
@@ -1583,6 +1604,7 @@ export class World {
     if (p.stamina < cost) return
     p.stamina -= cost
     p.protect = 0
+    p._.lastShotAt=this.time
     p._.cooldown = fireInterval(k,heavy)
     p._.lastWeapon = k
     if(k===19){
@@ -1612,7 +1634,7 @@ export class World {
       const swing = { strike, weapon: k, heavy, combo: p.combo, peak }
       p._.swing = { ...swing, yaw: p.yaw, aim: !!(i.aim || p.aim), bearing:i.bearing, at: this.time + peak, counter: !!p._.counter }
       p._.counter = 0
-      this.events.push({ type: 'swing', id: p.id, trigger:i.trigger, ...origin, ...swing })
+      this.events.push({ type: 'swing', id: p.id, seq:++this.eventSeq,at:this.time,trigger:i.trigger, ...origin, ...swing })
       return
     }
     if(!mag.ammo&&mag.reserve>0)p.reloadSpan=p.reload=reloadDuration(k,mag)
@@ -2119,14 +2141,23 @@ export class World {
     p.jam = down(p.jam, dt)
     p.jamCooldown = down(p.jamCooldown, dt)
     if(p.webbed)p.webbed=p.hp&&!p.vehicle?down(p.webbed,dt):0
+    p.rollLeft=m.dodge;p.rollYaw=m.roll??0
+    if(m.buffer){
+      const {op,value,until}=m.buffer
+      if(this.time>until||p.vehicle||p.bail||p.webbed||p.parachute||p.swimming)m.buffer=null
+      else if(!m.stun&&!m.dodge&&(op!=='dodge'||!p.airborne&&!m.cooldown))this.act(p.id,op,value)
+    }
+    if(!p.vehicle&&p.reload&&m.input.sprint&&!m.sprinting&&(m.input.x||m.input.z)&&p.inventory[p.weapon]?.ammo)p.reload=p.reloadSpan=0
+    m.sprinting=!!(m.input.sprint&&(m.input.x||m.input.z))
     const tail=strideSlice(p,dt)
     if (p.bail) return this.bailStep(p, dt)
     if (p.vehicle&&!p.rideGun) {
+      p.walkX=p.walkZ=p.grace=0
       m.press = m.jump = null
       return
     }
     if (!p.vehicle&&specialMovement(this, p, dt)) return
-    if(!p.reload&&isGun(p.weapon)){
+    if(!p.reload&&!m.dodge&&isGun(p.weapon)){
       const mag=p.inventory[p.weapon]
       if(mag?.ammo===0&&mag.reserve>0)p.reloadSpan=p.reload=reloadDuration(p.weapon,mag)
     } else if (p.reload) {
@@ -2157,7 +2188,7 @@ export class World {
     const run = movePlayer(p, i, dt, this.actors, this.mobile ?? this.vehicles.concat(this.craft), m, this.poles,tail)
     // Retain a fresh downward-phase press through contact, never through
     // takeoff. Neither a held key nor a late packet can extend its deadline.
-    m.jump = !!m.jump && descent > 0 && this.time <= m.jumpUntil + 1e-8 && !m.stun && !m.dodge
+    m.jump=!!m.jump&&this.time<=m.jumpUntil+1e-8&&(!!m.dodge||!!m.stun||descent>0&&p.vy<=0)
     if(!p.airborne&&p.y<=water[0].y&&submerged(p.x,p.z,p.y)){
       cancelThrow(p)
       return enterWater(this,p,.78+descent*.1+p.speed*.04)
@@ -2198,7 +2229,9 @@ export class World {
     }
     // Alert witnesses only after all pellets have been tested against the visible poses.
     if (m.recent === 4 && !isMelee(p.weapon)) this.witnesses(p)
-    m.press = null
+    const waiting=max(m.dodge,m.cooldown,m.stun,p.reload||0)
+    if(i.fire||i.heavy||!waiting||waiting>.145||this.time>=m.pressUntil||isThrowable(p.weapon)||m.lastShotAt===this.time)m.press=null
+    if(m.dodge)return action(p,'dodge')
     if (p.primed) return action(p, 'prime')
     if (p.action === 'throw' && p.age < .46 || p.action === 'cancel' && p.age < .28) return
     if (['punch', 'heavy', 'shoot', 'exit'].includes(p.action) && p.age < .26) return
@@ -2709,6 +2742,62 @@ export class World {
     if (!n._.car && n._.homePath) n._.path = n._.homePath
   }
 
+  // Personal space is a steering preference, never a larger hitbox.
+  spacePedestrian(n,dt){
+    const m=n._
+    if(n.jostle)n.jostle=down(n.jostle,dt)
+    if(!n.hp||n.vehicle||n.webbed||m.stun||m.fear||m.worksite||m.trip||m.visit||m.partner||
+       m.crossing?.started||n.action==='chair'||n.action==='stand'||n.action==='exit')return
+    const index=(i,j)=>i*65536+j
+    const grid=this.pedGrid??=new Map()
+    if(this.spacingAt!==this.time){
+      grid.clear()
+      this.spacingAt=this.time
+      for(const a of this.actors){
+        if(a._?.asleep||a.vehicle||!a.hp||a.role&&a.role!=='ped')continue
+        const key=index(Math.floor(a.x/2),Math.floor(a.z/2))
+        if(!grid.has(key))grid.set(key,[])
+        grid.get(key).push(a)
+      }
+    }
+    const col=Math.floor(n.x/2),row=Math.floor(n.z/2)
+    let x=0,z=0
+    for(let i=col-1;i<=col+1;i++)for(let j=row-1;j<=row+1;j++){
+      const neighbours=grid.get(index(i,j))
+      if(!neighbours)continue
+      for(const a of neighbours){
+        if(n===a||abs(a.y-n.y)>.65)continue
+        const dx=n.x-a.x,dz=n.z-a.z,d=Math.hypot(dx,dz)
+        const gap=(n.umbrella?.95:.55)+(a.umbrella?.95:.55)
+        if(d>=gap||!clear(n,a))continue
+        const push=(gap-d)*2.6
+        x+=d?push*dx/d:(n.id>a.id?push:-push)
+        z+=d?push*dz/d:0
+        if(!a.role&&d<1.05&&a.speed>5&&(a.walkX*dx+a.walkZ*dz)>0&&!(m.excuseAt>this.time)){
+          n.jostle=.75
+          m.excuseAt=this.time+2
+          m.leanSide=(a.walkZ*dx-a.walkX*dz>=0?1:-1)
+        }
+      }
+    }
+    if(n.jostle>.45){
+      x+=m.leanSide*cos(n.yaw)*1.2
+      z-=m.leanSide*sin(n.yaw)*1.2
+    }
+    const c=m.crossing
+    if(c){
+      // Only move parallel to the kerb while waiting at a red light.
+      const sx=cos(c.yaw),sz=-sin(c.yaw)
+      c.line??=n.x*sx+n.z*sz+((n.variant%5)-2)*.31
+      const side=x*sx+z*sz+clamp(c.line-n.x*sx-n.z*sz,-.45,.45)
+      x=side*sx;z=side*sz
+    }
+    const mag=Math.hypot(x,z)
+    if(mag<.025)return
+    const k=dt*min(1,(n.jostle>.45?1.65:.85)/mag)
+    if(abs(ground(n.x+x*k,n.z+z*k,n.y)-n.y)<.18)this.walk(n,x*k,z*k)
+  }
+
   npcStep(n, dt) {
     const m = n._
     const prior=n.look
@@ -2721,6 +2810,7 @@ export class World {
     if (n.role==='ped') {
       if (n.carry && this.time>m.carryUntil) n.carry=null
       n.umbrella=!m.fear&&!n.vehicle&&this.weather.rain>.27+.067*(n.variant%5)&&!m.trip?.sheltered&&!covered(n)
+      this.spacePedestrian(n,dt)
     }
   }
 
@@ -3595,7 +3685,12 @@ export class World {
         a.respawn = down(a.respawn, dt)
         if (!a.respawn) this.revive(a)
       } else if (a.role) this.npcStep(a, dt)
-      else {this.playerStep(a,dt);advanceStride(a,dt)}
+      else {
+        const before=a.reload
+        this.playerStep(a,dt)
+        if(a.reload>before)this.events.push({type:'reload',id:a.id,seq:++this.eventSeq,at:this.time,weapon:a.weapon,span:a.reloadSpan})
+        advanceStride(a,dt)
+      }
     }
     this.mobile = null
     for (let i = 0; i < this.vehicles.length; i++) {

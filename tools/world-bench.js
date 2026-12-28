@@ -913,7 +913,7 @@ function stage(kind,world,p,map){
     if(kind==='arm30')Object.assign(v,{x:-859.3384,y:16,z:-273.5,yaw:0,grounded:false,rpm:1,speed:70,vy:0})
     if(kind==='arm31')Object.assign(v,{x:420,z:-940,y:0,yaw:Math.PI/2,speed:12})
     if(kind==='arm32')Object.assign(v,{x:80,y:0,z:.16,yaw:.48,grounded:true})
-    if(kind==='arm18'||Number(kind.slice(3))>=27&&Number(kind.slice(3))<=29)Object.assign(v,{x:31.5,y:0,z:40,yaw:0})
+    if(kind==='arm18'||Number(kind.slice(3))>=27&&Number(kind.slice(3))<=29)Object.assign(v,{x:31.5,y:0,z:kind==='arm28'?46.5:40,yaw:0})
     if(kind==='arm19'){
       const n=world.npcs.find(n=>n.role==='ped'&&n.hp&&!n.vehicle)
       Object.assign(n,{x:485,y:0,z:-809,yaw:Math.PI})

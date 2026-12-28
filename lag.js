@@ -35,7 +35,7 @@ export function rewindSeconds(rtt, interval=packet) {
 }
 
 const wrap = x => Math.atan2(Math.sin(x), Math.cos(x))
-const bodyFields = ['pitch','vy','speed','steer','braking','age','hit','look']
+const bodyFields = ['rollLeft','pitch','vy','speed','steer','braking','age','hit','look']
 const carFields = ['pitch','bank','speed','accel','spin','pitchRoad','rollRoad','door0','door1']
 function between(a, b, k, span) {
   const near = k < .5 ? a : b
@@ -45,6 +45,7 @@ function between(a, b, k, span) {
       Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z) > 1+(a.seats||a.vehicle?80:30)*span) return near
   const pose = { ...near, x:a.x+(b.x-a.x)*k, y:a.y+(b.y-a.y)*k, z:a.z+(b.z-a.z)*k,
     yaw:a.yaw+wrap(b.yaw-a.yaw)*k }
+  if(Number.isFinite(a.bodyYaw)&&Number.isFinite(b.bodyYaw))pose.bodyYaw=a.bodyYaw+wrap(b.bodyYaw-a.bodyYaw)*k
   for (const name of a.seats ? carFields : bodyFields) {
     if (name==='age' && (a.action !== b.action || a.age>b.age)) continue
     if (Number.isFinite(a[name]) && Number.isFinite(b[name])) pose[name]=a[name]+(b[name]-a[name])*k

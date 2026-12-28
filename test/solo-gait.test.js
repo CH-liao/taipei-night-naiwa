@@ -165,7 +165,7 @@ test('local movement at 30 Hz maintains visible contacts through ADS, crouch, ju
     }
     if(contact.land)landings++
     if(contact.step)steps++
-    if(i>=96)assert.equal(contact.step,0)
+    if(i>=99)assert.equal(contact.step,0)
     m.updateMatrixWorld(true)
     const parts=humanVolumes(s,false)
     for(const side of ['left','right'])for(const [key,part] of [['Fist','arm'],['Knee','shin'],['Foot','foot']]){

@@ -29,6 +29,7 @@
   <footer><button class="plain help"><span data-icon="keyboard"></span>操作說明</button><div class="location"><span data-icon="pin"></span>西門町<small> XIMENDING</small></div></footer>
 </main>
 <section id="hud" hidden>
+  <div id="excuse" hidden></div>
   <div id="vignette"></div><div id="direction"></div>
   <div id="top"><button class="plain" id="invite" title="複製邀請連結"></button><span id="ping"></span><span id="profile"></span><button class="plain" id="windowed" title="退出全螢幕" aria-label="退出全螢幕"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6"/></svg></button><button class="plain settings" title="遊戲選單 · Esc" aria-label="遊戲選單"></button></div>
   <div id="account"><strong id="money"></strong><div id="wanted"></div><small id="dispatch"></small>
@@ -36,7 +37,7 @@
     <div id="messages" aria-live="polite"></div>
   </div>
   <div id="beacon" hidden></div><div id="clock"></div><div id="routeBar"><i id="arrow" hidden>↑</i><span id="journey"></span></div><div id="alert" role="alert"></div>
-  <div id="radar"><div id="district"></div><div id="nextTurn"></div><canvas id="mini" width="320" height="222"></canvas>
+  <div id="radar"><div id="focusHint"></div><div id="district"></div><div id="nextTurn"></div><canvas id="mini" width="320" height="222"></canvas>
     <meter id="hp" max="100" aria-label="生命"></meter>
     <div class="defence"><label>盔 <span id="helmetValue"></span><meter id="helmet" max="50" aria-label="頭盔"></meter></label>
       <label>甲 <span id="armorValue"></span><meter id="armor" max="100" aria-label="背心"></meter></label></div>
@@ -50,7 +51,7 @@
   <div id="breakNotice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 3 5v6q0 6 6 9l3-7-5-1ZM15 3l6 2v6q0 6-9 11l5-11-5-1Z"/></svg><span id="breakText"></span></div>
   <div id="wound"><div><span id="opponent"></span><b id="remaining"></b></div><div class="life"><i id="lost"></i><i id="left"></i></div></div>
   <div id="damage"></div><div id="injury"></div>
-  <div id="focusHint"></div><div id="prompt"></div><div id="banner" role="status"></div>
+  <div id="prompt"></div><div id="banner" role="status"></div>
   <div id="loadout" hidden></div>
   <div id="summonWheel" hidden></div>
   <section id="down" role="status" hidden><div><small id="downCause">生命歸零</small><strong id="downTitle">你已倒地</strong><em id="deathNote"></em>
@@ -79,6 +80,10 @@
   <label>音量<input type="range" min="0" max="100" data-setting="volume"></label>
   <label>靜音<input type="checkbox" data-setting="mute"></label>
   <label>畫質<select data-setting="quality"><option value="low">流暢</option><option value="mid">標準</option><option value="high">細緻</option></select></label>
+  <label>滾輪快速換武器<input type="checkbox" data-setting="quickWheel"></label>
+  <label>反轉換槍方向<input type="checkbox" data-setting="reverseWheel"></label>
+  <label>未鎖定時右鍵拖曳取代瞄準<input type="checkbox" data-setting="dragRight"></label>
+  <label>方向鍵轉向倍率<input type="range" min="0.5" max="3" step="0.1" data-setting="keyTurn"></label>
   <label>滑鼠靈敏度<input type="range" min="1" max="10" data-setting="sensitivity"></label>
   <label>減少鏡頭晃動<input type="checkbox" data-setting="steady"></label>
   <details><summary>視角與靈敏度</summary>

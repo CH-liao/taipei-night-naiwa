@@ -101,6 +101,21 @@ export function frogPose(s) {
     trade: trade ? ease((age-.43)/.21) * (1 - ease((age-1.34)/.16)) : 0, arms: +arms,
     jump: lift, yawn, drink:+drink, sip, bag:+parcel, umbrella:+umbrella, sides: []
   }
+  // Drive the mesh and its hit volumes from the very same pose clock.
+  if(a==='idle'&&!seated){
+    pose.y+=.007*sin(t*2.6)
+    pose.turn+=.095*sin(.91*t)*max(0,cos(.64*t))
+  }
+  if(surprise){
+    const flinch=sin(PI*min(1,age/.2))
+    pose.y+=.046*flinch
+    pose.nod-=.11*flinch
+  }
+  if(s.jostle>.45&&!seated&&!s.hit&&!scared&&s.hp){
+    const stumble=.14*sin((.75-s.jostle)*PI/.3)
+    pose.lean+=stumble
+    pose.tilt+=stumble
+  }
   pose.lean += brake*(passenger?.113:.074)+.071*abs(wobble)+stock*.24+breathe*.19
   pose.nod += brake*.086-.26*yawn+.24*stock+.14*breathe+(concern?.33:0)+(chat?.105*sin(age*8):0)
   pose.tilt += wobble*.33 + .116*stock

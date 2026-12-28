@@ -31,7 +31,7 @@ const icons={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'
 for(const el of document.querySelectorAll('[data-icon],.settings'))el.innerHTML=icon(el.dataset.icon||'settings')
-export const options={volume:40,sensitivity:4,horizontal:1,vertical:1,hip:1,ads:1,scope:1,follow:'hold',delay:1.5,turnSpeed:3,firstPerson:false,distance:1,fov:60,shoulder:1,mute:false,quality:'mid',steady:false,stats:false,
+export const options={quickWheel:true,reverseWheel:false,dragRight:false,keyTurn:1,volume:40,sensitivity:4,horizontal:1,vertical:1,hip:1,ads:1,scope:1,follow:'hold',delay:1.5,turnSpeed:3,firstPerson:false,distance:1,fov:60,shoulder:1,mute:false,quality:'mid',steady:false,stats:false,
   keys:{},color:-1,outfit:0,cross:'ring',reticle:'#ffffff',numbers:true,contrast:false,ui:1,
   combat:100,motors:100,outdoor:100,voices:100}
 try{Object.assign(options,JSON.parse(localStorage.getItem('tn-options')))}catch{}

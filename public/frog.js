@@ -404,9 +404,9 @@ export function makeFrog(role, variant = 0, job) {
   }
   mesh.bind(new T.Skeleton(bones))
   root.userData.dispose = () => mesh.skeleton.dispose()
-  let last, stamp = -Infinity, near = false, riding = false, previous
+  let canopy, last, stamp = -Infinity, near = false, riding = false, previous
   root.userData.resetPose = () => {
-    last = previous = undefined
+    canopy = last = previous = undefined
     stamp = -Infinity
     riding = near = mesh.castShadow = false
     mesh.geometry = model(costume,false)
@@ -513,7 +513,11 @@ export function makeFrog(role, variant = 0, job) {
     for (const name of ['bag','drink','umbrella']) {
       const object = b[name]
       object.position.copy(name==='umbrella'?b['hand-1'].position:b.hand1.position)
-      object.scale.setScalar(max(.0001,p[name]))
+      if(name==='umbrella'){
+        if(canopy==null||elapsed<0||elapsed>.5)canopy=p[name]
+        else canopy+=Math.sign(p[name]-canopy)*min(abs(p[name]-canopy),elapsed/.18)
+      }
+      object.scale.setScalar(max(.0001,name==='umbrella'?canopy:p[name]))
       object.quaternion.copy(b.torso.quaternion).invert()
       if (name==='bag') object.rotateX(.116*sin(t*7.4))
       if (name==='drink') object.rotateX(-.7*p.sip)

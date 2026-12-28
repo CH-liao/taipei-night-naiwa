@@ -22,9 +22,9 @@ test('held Shift+W waits for stamina to recover and prediction matches every tra
     w.input(p.id, input)
     w.step(dt)
     assert.ok(Math.abs(pos.z - p.z) < 1e-6, 'prediction drift at tick ' + tick)
-    if (before.speed !== p.speed) {
-      changes.push([tick, p.speed])
-      if (p.speed === 9) assert.ok(before.stamina >= 25)
+    if (!tick || before.exhausted !== p.exhausted) {
+      changes.push([tick, p.exhausted ? 4.5 : 9])
+      if (!p.exhausted) assert.ok(before.stamina >= 25)
       else assert.ok(before.stamina <= 1)
     }
   }

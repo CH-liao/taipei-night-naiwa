@@ -25,7 +25,13 @@ export function markStride(p,i,stamp){
 export function strideSlice(p,dt){
   const m=p._,a=m.walkPhase
   p.walkTime=null
-  if(!a)return
+  if(!a){
+    if(m.brakeAt!=null&&(p.walkX||p.walkZ)&&!m.dodge&&!m.stun&&!p.vehicle){
+      m.brakeAt+=dt*1000
+      p.walkTime=m.brakeAt
+    }else m.brakeAt=null
+    return
+  }
   if(m.stun||m.dodge||p.vehicle||p.bail||p.swimming||p.parachute){
     m.walkPhase=null
     return
@@ -44,7 +50,10 @@ export function strideSlice(p,dt){
     a.at=until
   }
   const stopped=a.stop!=null&&end>=a.stop-1e-6
-  if(stopped)m.walkPhase=null
+  if(stopped){
+    m.walkPhase=null
+    m.brakeAt=p.walkTime=end
+  }
   else p.walkTime=a.at
   return {segments,stopped,run:0}
 }

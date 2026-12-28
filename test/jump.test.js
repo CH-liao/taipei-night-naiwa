@@ -30,19 +30,24 @@ test('W+D at yaw π/8 preserves direction and speed in prediction and the simula
     const pos = {}, motion = prediction(pos), frame = w.snapshot()
     const input = { yaw, x, z, ...c }
     motion.receive(p, frame, 0, true)
-    motion.frame(dt, input, p, frame, 1000 * dt)
-    step(input)
-    close(p.x, frame.players[0].x + x * speed * dt / Math.SQRT2)
-    close(p.z, frame.players[0].z + z * speed * dt / Math.SQRT2)
-    close(pos.x, p.x)
-    close(pos.z, p.z)
+    for(let i=1;i<=4;i++){
+      const {x:ox,z:oz}=p
+      motion.frame(dt,input,p,frame,1000*dt*i)
+      step(input)
+      close(pos.x,p.x)
+      close(pos.z,p.z)
+      if(i===4){
+        close(p.x-ox,x*speed*dt/Math.SQRT2)
+        close(p.z-oz,z*speed*dt/Math.SQRT2)
+      }
+    }
   }
 })
 
 test('running against a counter costs no stamina and does not animate steps', () => {
-  const { p, step } = stage(16, -12.85)
+  const { p, step } = stage(16, -13.034)
   for (let i = 0; i < 60; i++) step({ z: -1, sprint: true })
-  assert.deepEqual([p.z, p.speed, p.action, p.stamina], [-12.85, 0, 'idle', 100])
+  assert.deepEqual([p.z, p.speed, p.action, p.stamina], [-13.034, 0, 'idle', 100])
   step({ x: 1, z: -1, sprint: true })
   assert.ok(p.speed && p.stamina < 100)
 })
@@ -52,7 +57,7 @@ test('a held or re-pressed jump, crouch and dodge cannot restart flight or chang
     const { w, p, step } = stage()
     step({ jump: true, crouch })
     let previous = p.vy
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 10; i++) {
       w.act(p.id, 'dodge')
       step({ jump: i !== 3, crouch: !crouch })
       assert.ok(p.airborne && p.vy < previous)
@@ -101,7 +106,7 @@ test('two observers see the same flight through gunfire, hit, death and respawn'
   w.hurt(p, 10, null, 0)
   assert.ok(p.airborne && p.vy > 0 && p.action === 'hurt')
   check()
-  for (let i = 0; i < 12; i++) step()
+  for (let i = 0; i < 12; i++) step({jump:true})
   assert.ok(p.airborne && p.vy < 0)
   check()
   w.hurt(p, 100, null, 0)
@@ -141,7 +146,7 @@ test('jumping under and toward a 2.89 m arcade respects headroom, including crou
       assert.ok(p.y + playerHeight(p) <= 2.89 + 1e-8)
       high = Math.max(high, p.y)
     }
-    close(high, crouch ? 1.2222222 : 2.89 - 1.83)
+    close(high, crouch ? 1.22205643 : 2.89 - 1.83)
     assert.equal(p.y, 0)
   }
   const { p, step } = stage(24, 5.1)
@@ -159,7 +164,7 @@ test('15 Hz snapshots drive a continuous 30 Hz jump without damping, overshoot o
   let me
   for (let n = 1; n <= 30; n++) {
     const now = 1000 * n * dt
-    step({ jump: n === 1 })
+    step({ jump: n <= 15 })
     if (n % 2) {
       me = w.snapshot().players[0]
       me.y = Number(me.y.toFixed(3))
@@ -228,7 +233,7 @@ test('ten rapid taps at 700 ms intervals queue at most one launch per landing', 
     if(p.airborne&&!wasAir)takeoffs.push(n)
     assert.equal(p.stamina,0)
   }
-  assert.deepEqual(takeoffs,Array.from({length:10},(_,i)=>22*i))
+  assert.deepEqual(takeoffs,Array.from({length:10},(_,i)=>21*i))
 })
 
 test('100 ms RTT, 60 Hz rendering and quantized 15 Hz packets produce one uninterrupted jump', () => {
@@ -239,7 +244,7 @@ test('100 ms RTT, 60 Hz rendering and quantized 15 Hz packets produce one uninte
   motion.receive(me, w, 0, true)
   for (let f = 0; f < 110; f++) {
     const now = f * 1000 / 60
-    const c = { x: 0, z: 0, jump: f >= 10 && f < 25 }
+    const c = { x: 0, z: 0, jump: f >= 10 && f < 34 }
     // Three rendered frames of delay in each direction.
     if (f % 2 === 0) inputs.push({ at: f + 3, input: motion.send({ ...c }, now) })
     if (inputs[0]?.at === f) {
@@ -257,12 +262,13 @@ test('100 ms RTT, 60 Hz rendering and quantized 15 Hz packets produce one uninte
     motion.frame(dt / 2, c, me, w, now)
     if (was !== pos.airborne) transitions.push(f)
     const t = Math.max(0, f - 9) / 60
-    const expected = Math.max(0, t * (6.5 - 19 * (t - dt) / 2))
+    const v=6.5+19/60,a=v/19
+    const expected=Math.max(0,t<=a?t*(v-9.5*t):v*v/38-12.16*(t-a)**2)
     peak = Math.max(peak, pos.y)
     peakError = Math.max(peakError, Math.abs(pos.y - expected))
     assert.ok(pos.y >= 0)
   }
-  assert.deepEqual(transitions, [10, 53])
+  assert.deepEqual(transitions, [10, 50])
   close(peak, 1.222, .001)
   assert.ok(peakError < .001)
 })

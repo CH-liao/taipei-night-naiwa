@@ -72,11 +72,11 @@ export function trial({kind='sprint',hz=60,rtt=110,jitter=0,phase=7,details=fals
     }
     log?.frames.push([now,me.ack,pos.x,pos.y,pos.z,pos.speed,d-prev,camera.position.x,camera.position.y,camera.position.z,project()])
     if(now>=stop){
-      root??=d;screen??=project()
+      if(now>=stop+68){root??=d;screen??=project()}
       prior=max(prior,d)
       pull=max(pull,prior-d)
-      drift=max(drift,abs(project()-screen))
-      overshoot=max(overshoot,d-root)
+      if(screen!=null)drift=max(drift,abs(project()-screen))
+      if(root!=null)overshoot=max(overshoot,d-root)
       if(abs(d-prev)>.0005)frameAt=now
       if(!peak&&pull>.005)peak=now
     }

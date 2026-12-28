@@ -7,6 +7,7 @@ import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,inserte
 import {projectileModel} from './weapon-model.js'
 import {crewTitles} from './fleet-crew.js'
 import {buildFleetTarget} from './fleet-targets.js'
+import {faceTravel} from './stance.js'
 import {selfView} from './self-view.js'
 import {createSectors} from './world-sectors.js'
 import {foodSteam} from './city-services.js'
@@ -37,7 +38,7 @@ import {vehicleStats as traffic,craftStats as publicStands,seatPose,vehiclePose,
 import {deckPose} from './fleet-craft-deck.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
-import {cameraAnchor,poseTrack,followCamera,aimSight,chaseDisplay} from './camera.js'
+import {cameraAnchor,poseTrack,followCamera,aimSight} from './camera.js'
 import {displayDrive} from './driver-prediction.js'
 import {combatDistance,riderEye,eyeHeight} from './rules.js'
 
@@ -152,7 +153,7 @@ export function createView(canvas,options){
   const sectors=createSectors(scene)
   scene.add(sectors.boards)
   const steam=foodSteam(scene)
-  const allowSight=selfView(canvas),chase=chaseDisplay(),assembly=[]
+  const allowSight=selfView(canvas),excuse=document.querySelector('#excuse')
   const rubber=tracks(world,soft)
   const supplyModels=supplyView(world,soft)
   const fields=fieldEffects(world)
@@ -652,7 +653,6 @@ export function createView(canvas,options){
     soundTime=view.audioTime
     renderer.info.reset()
     let exterior
-    assembly.length=0
     overlay=false
     drivingHands.root.visible=false
     mirror.update(null,false)
@@ -718,6 +718,8 @@ export function createView(canvas,options){
       waterFx.update(t,camera.position,state,me,pos)
       const {foreground}=rig
       exterior=!view.photo&&rig.exterior
+      allowSight.coverage(seated?exterior?min(1,.12+1.23*exterior.ratio):1:
+        min(1,max(.16,(rig.range-.24)/.74)))
       const localCar=cars.get(me.vehicle)
       const atWheel=rig.firstPerson&&!foreground.has(me.vehicle)&&me.hp&&!view.photo&&me.seat===0
       const cabin=mirror.update(localCar,atWheel)
@@ -791,6 +793,18 @@ export function createView(canvas,options){
         }
       }
       const players=track.players(state.players,t,view),npcs=track.npcs(state.npcs,t,view)
+      if(excuse){
+        excuse.hidden=true
+        if(!view.photo)for(const a of npcs.values()){
+          if(!a.jostle||!a.hp||a.vehicle||Math.hypot(a.x-me.x,a.z-me.z)>4)continue
+          mark.set(a.x,a.y+1.95,a.z).project(camera)
+          if(mark.z>1||mark.z< -1||abs(mark.x)>.91||abs(mark.y)>.91)continue
+          excuse.style.left=(50+mark.x*50)+'%';excuse.style.top=(50-mark.y*50)+'%'
+          excuse.textContent=a.variant%2?'欸！':'借過啦'
+          excuse.hidden=false
+          break
+        }
+      }
       updateNames(camera,view.photo?null:me,players,cars,craft,projectiles,view.online,canvas.clientWidth,canvas.clientHeight)
       view.zero=null
       if(obstruction)obstruction.hidden=true
@@ -872,7 +886,7 @@ export function createView(canvas,options){
         reticle.classList.toggle('scoped',zoom)
         reticle.classList.toggle('aimed',aim)
         const region=bodyPart(part)?' · '+bodyPart(part):''
-        const caption=(blocked?'槍線受阻　':'')+(aimed&&me.weapon!==21&&!smokeBetween(projectiles.values(),camera.position,line.end??aimed)?label(aimed)+'  '+aimed.hp+' HP'+(region?'　預估'+region:''):'')
+        const caption=(blocked?(aim&&!rig.firstPerson?'槍線受阻 · Z 換肩　':'槍線受阻　'):'')+(aimed&&me.weapon!==21&&!smokeBetween(projectiles.values(),camera.position,line.end??aimed)?label(aimed)+'  '+aimed.hp+' HP'+(region?'　預估'+region:''):'')
         if(target.textContent!==caption)target.textContent=caption
       }
       else guide.group.visible=false
@@ -923,6 +937,10 @@ export function createView(canvas,options){
           m.visible=!hiddenMount&&!a.field&&!(self&&rig.hideSelf&&!view.photo)
           shade.visible=!a.vehicle&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
+          if(key==='players'&&!seated&&!a.vehicle&&self){
+            pos.bodyYaw=faceTravel({...a,yaw,bodyYaw:pos.bodyYaw,walkX:pos.walkX,walkZ:pos.walkZ,aim:aim||!!view.gun||!!view.swing,rollLeft:pos.rollLeft},dt)
+            angle=pos.bodyYaw
+          }else if(key==='players'&&!a.vehicle)angle=a.bodyYaw??angle
           const ride=a.vehicle&&(cars.get(a.vehicle)??craft.get(a.vehicle))
           if(ride){
             goal=self?pos:seatPose(ride,a.seat)
@@ -1001,6 +1019,12 @@ export function createView(canvas,options){
               overlay=!(isSniper(a.weapon)&&aim&&!a.reload)
               if(overlay)hands.update({...pose,inventory:me.inventory,reload:pose.reload||0},t,dt,camera.aspect,localFlash??confirmedFlash)
             }
+            if(key==='players'&&!a.vehicle){
+              pose={...pose,yaw:angle}
+              if(self)pose.rollLeft=pos.rollLeft||0
+              if(self&&pose.rollLeft)Object.assign(pose,{action:'dodge',rollYaw:pos.rollYaw,reload:0})
+              if(!self&&view.gestures)pose=view.gestures.pose(pose,t)
+            }
             const contact=m.userData.update?.(pose,t,dt,dist,entering,key==='vehicles'&&Number.isFinite(view.tick)?view.tick/30:t)
             if(self&&!seated&&a.hp&&!pose.airborne){
               if(contact?.land)sound('land',min(1,contact.land/5),view.audioTime)
@@ -1013,9 +1037,8 @@ export function createView(canvas,options){
             }else if(m.userData.wrap)m.userData.wrap.visible=false
             // A single reversible pass avoids stacking ghost and sight materials.
             const local=self&&!!a.hp&&!rig.hideSelf&&!a.parachute&&!a.swimming
-            if(aboard&&m.visible)assembly.push(m)
             const obstructs=foreground.has(a.id)||foreground.has(a.vehicle)
-            allowSight(m,!view.photo&&m.visible&&(local&&!seated||obstructs))
+            allowSight(m,!view.photo&&m.visible&&(local&&!seated||obstructs),self||!!me.vehicle&&(a.id===me.vehicle||a.vehicle===me.vehicle))
           }
         }
       }
@@ -1117,10 +1140,7 @@ export function createView(canvas,options){
       prime++
     }
     mirror.capture(renderer,scene)
-    try{
-      for(const model of assembly)chase.fit(model,exterior)
-      renderer.render(scene,camera)
-    }finally{chase.restore()}
+    renderer.render(scene,camera)
     if(overlay)hands.render(renderer)
     mirror.draw(renderer)
     }finally{

@@ -1,3 +1,4 @@
+import { fireInterval } from '../public/arsenal.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -158,7 +159,7 @@ test('authoritative fire gate excludes empty, interrupted, repeated and postmort
   assert.equal(a.protect,0)
   assert.equal(shots().length,1)
   assert.equal(mag.ammo,11)
-  for(let i=0;i<7;i++){w.step(dt);trigger()}
+  for(let i=1;i<Math.ceil(fireInterval(2)/dt);i++){w.step(dt);trigger()}
   assert.equal(shots().length,1)
   w.step(dt);trigger()
   assert.equal(shots().length,2)

@@ -462,7 +462,7 @@ function boxPush(v,a,r,{w,d}){
   return { x: u * c + k * s, z: k * c - u * s }
 }
 
-export const playerHeight=a=>a.crouch?1.52:1.83
+export const playerHeight=a=>a.rollLeft>0?1.39:a.crouch?1.44:1.83
 
 const downRay={x:0,y:-1,z:0}
 // Sample the solid hood or roof on a stopped vehicle. A standing player
@@ -1142,6 +1142,7 @@ function humanParts(a){
 export function traceActor(origin,dir,actor,vehicle,pad=0){
   const hit={dist:Infinity,part:null}
   if(actor.hp<=0) return hit
+  if(!actor.role&&!actor.vehicle&&Number.isFinite(actor.bodyYaw))actor={...actor,yaw:actor.bodyYaw}
   const [o,d]=local(origin,dir,actor)
   if(vehicle)untilt(o,d,vehicle)
   if(Math.abs(o.x*d.z-o.z*d.x)>1+pad || Math.abs(o.y)>2+pad && o.y*d.y>=0) return hit

@@ -6,7 +6,7 @@ import {oxBody} from './ox-body.js'
 import {oxFur} from './ox-coat.js'
 import {lowSeat} from './seat-posture.js'
 import {outfit,colors} from './controls.js'
-import {upperStance,armStance,stepStride,lowerStance,barrelLengths,drawClock,clipPosition,heldClip,gunStance,
+import {tumble,upperStance,armStance,stepStride,lowerStance,barrelLengths,drawClock,clipPosition,heldClip,gunStance,
   thigh,shin,recoveryStance,recoveryLimb} from './stance.js'
 import {isThrowable,throwCount,weapons} from './rules.js'
 import {isGun,categoryOf} from './arsenal.js'
@@ -159,6 +159,7 @@ function carrier(parent,belt){
       model?.removeFromParent()
       if(!stored.has(k))stored.set(k,objectModel(k))
       model=stored.get(k)
+      if(k===19)model.scale.setScalar(.72)
       rack.add(model)
       started=k===previous?t:-Infinity
       last=k
@@ -185,6 +186,12 @@ function locomotion(root,body,limbs){
     const gait=lowerStance(s,pos,angle,limbs,g)
     body.position.copy(gait.hip)
     body.rotation.set(0,0,0,'YXZ')
+    const roll=tumble(s)
+    if(roll){
+      body.quaternion.setFromAxisAngle(axis.set(roll.x,0,roll.z),roll.angle)
+      body.position.y+=(.64-body.position.y)*roll.k
+      body.translateY(-.2*roll.k)
+    }
     neck.position.z=.018
     if(off){
       const amount=s.vehicle?0:smoothstep(s.age,0,.52)

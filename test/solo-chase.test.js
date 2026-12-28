@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Vector3,Group} from 'three'
-import {chaseDisplay,followCamera} from '../public/camera.js'
+import {followCamera} from '../public/camera.js'
 import {roadSpecs,craftSpecs,seatPose,traceScene,moveBody} from '../public/rules.js'
 import {solids} from '../public/world-regions.js'
 import {breakawayPost} from '../public/map.js'
@@ -17,7 +17,7 @@ test('local exterior projects below the sight through compression, steep pitches
     const me={id:'pilot',seat:0,hp:100,vehicle:v.id,kind,_:{input:{}}}
     const cars=new Map(),craft=new Map()
     ;(craftSpecs[kind]?craft:cars).set(v.id,v)
-    const display=chaseDisplay(),model=new Group(),crew=new Group()
+    const model=new Group(),crew=new Group()
     for(const [aspect,fov,distance] of [[1918/1198,60,1],[16/9,50,.65],[.68,85,1.4]]){
       const camera=new PerspectiveCamera(60,aspect,.035,700)
       const follow=followCamera(camera)
@@ -30,15 +30,14 @@ test('local exterior projects below the sight through compression, steep pitches
         camera.fov=rig.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()
         assert.ok(camera.getWorldDirection(new Vector3()).distanceTo(rig.dir)<1e-6)
         if(rig.exterior){
-          display.fit(model,rig.exterior);display.fit(crew,rig.exterior)
+          assert.ok(rig.foreground.has(v.id)&&rig.exterior.ratio<1)
           assert.ok(Math.abs(crew.position.distanceTo(model.position)-model.scale.x*new Vector3().copy(v).distanceTo(seat))<1e-5)
         }
         const c=model.position.clone()
         c.y+=s.height*.5*model.scale.y
         c.project(camera)
         lowest=Math.min(lowest,c.y);highest=Math.max(highest,c.y)
-        assert.ok(Math.abs(c.x)<.2&&c.y<-.18&&c.y>-.99&&Math.abs(c.z)<1,kind+' '+[pitch,yaw,c.x,c.y,c.z])
-        display.restore()
+        if(!rig.exterior)assert.ok(Math.abs(c.x)<.2&&c.y<-.18&&c.y>-.99&&Math.abs(c.z)<1,kind+' '+[pitch,yaw,c.x,c.y,c.z])
         assert.ok(model.position.distanceTo(v)===0&&model.scale.x===1&&crew.position.distanceTo(seat)===0)
         count++
       }

@@ -7,6 +7,7 @@ import {lowSeat} from './seat-posture.js'
 import {busStand} from './utility-bus.js'
 import {vehiclePose} from './rules.js'
 import {cameraCar,contactRange,eyeHeight,rayBox,seatPose,traceDeck,traceScene,craftSpecs,roadSpecs as vehicleStats} from './rules.js'
+import {craftBlocked} from './flight.js'
 import {blockedByWall} from './driving.js'
 import {motorBounds} from './roadside.js'
 import {nearbyWalls,ground,water} from './map.js'
@@ -122,35 +123,10 @@ function chaseEnvelope(){
   }
 }
 
-// A wall can leave less space behind the driver than the length of the
-// vehicle. Project only the local assembly from the unobstructed boom,
-// preserving its perspective at the available depth. World geometry,
-// aim and collision always use the wall-tested camera.
-export function chaseDisplay(){
-  const saved=[],offset=new Vector3()
-  let n=0
-  return {
-    fit(model,frame){
-      const slot=saved[n]??={position:new Vector3(),scale:new Vector3()}
-      slot.model=model;slot.position.copy(model.position);slot.scale.copy(model.scale)
-      n++
-      offset.copy(model.position).sub(frame.eye)
-      model.position.copy(frame.lens).addScaledVector(offset,frame.scale)
-      model.scale.multiplyScalar(frame.scale)
-    },
-    restore(){
-      while(n){
-        const slot=saved[--n]
-        slot.model.position.copy(slot.position);slot.model.scale.copy(slot.scale)
-        slot.model.updateMatrixWorld(true)
-        slot.model=null
-      }
-    }
-  }
-}
 
 export function followCamera(camera){
   const envelope=chaseEnvelope(),boom=new Vector3()
+  let stableBack=0,stableLift=0
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
   const boarding=new Vector3(),up=new Vector3(0,1,0)
@@ -222,7 +198,7 @@ export function followCamera(camera){
       origin.y+=eyeY*cos(lean)*cos(pitch)-eyeZ*sin(pitch)
     }else origin.y+=chassis?vehicleStats[me.kind].height*.51:wide?1.18:seated?firstPerson?upright?1.426:1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
     const alive=me.hp!==0
-    const reset=!mode||pivot.distanceToSquared(origin)>25||alive&&!wasAlive||seated&&ride===me.vehicle&&wasRear!==rear
+    const reset=!mode||!!mount&&ride!==me.vehicle||pivot.distanceToSquared(origin)>25||alive&&!wasAlive||seated&&ride===me.vehicle&&wasRear!==rear
     wasAlive=alive
     wasRear=rear
     if(reset){
@@ -284,8 +260,18 @@ export function followCamera(camera){
     // the physical camera and the exterior projection coincide.
     if(eye&&back>0){
       boom.copy(eye).sub(origin)
-      arm.lerp(boom,min(1-onFoot,back/(goal[0]*.62)))
-    }
+      // Filter only the changing envelope dimensions. Do not lag the
+      // vehicle, the sight axis or the hard collision limit.
+      if(mount&&!firstPerson){
+        const extent=-boom.dot(dir),lift=boom.y+extent*dir.y
+        const mix=reset||!stableBack?1:1-Math.exp(-dt*12)
+        stableBack+=(extent-stableBack)*mix
+        stableLift+=(lift-stableLift)*mix
+        boom.addScaledVector(dir,extent-stableBack)
+        boom.y+=stableLift-lift
+      }else stableBack=0
+      arm.lerp(boom,mount?1:min(1-onFoot,back/(goal[0]*.62)))
+    }else stableBack=0
     // Lift the requested camera point first so that the hard and soft
     // checks both use the final ray, including at steep upward pitches.
     if(kind==='sub'){
@@ -302,7 +288,7 @@ export function followCamera(camera){
     else{
       const {hard,soft}=wallRange(origin,arm,length,poles,!!eye)
       const desired=soft/length
-      const response=desired<range?35:6.8
+      const response=desired<range?26:5.2
       range=reset?desired:min(hard/length,range+(desired-range)*(1-Math.exp(-dt*response)))
     }
     let distance=range*length
@@ -313,7 +299,10 @@ export function followCamera(camera){
     const closeSide=min(1,abs(side*range)/.476)
     const compressed=.64*(1-closeSide*closeSide*(3-2*closeSide))+.115*Math.sin(Math.PI*closeSide)
     const missing=(crest+pivot.y-origin.y)*(1-range)+max(0,compressed-crest)
-    const clearance=max(0,missing)*onFoot*min(1,distance/.48)
+    // A compressed boom still needs to look over the roof. Preserve
+    // vertical headroom without scaling or displacing the vehicle.
+    const roof=eye&&framing?(1-range)*(framing[1]*.52+.17)*max(0,cos(pitch)):0
+    const clearance=max(roof,max(0,missing)*onFoot*min(1,distance/.48))
     let raised=0,scale=range
     if(clearance>.00001){
       raised=wallRange(p,up,clearance,poles).hard
@@ -342,11 +331,10 @@ export function followCamera(camera){
         foreground.add(me.vehicle)
     }
     const concealed=firstPerson&&['mech','skyfort','spider','railtank','ufo2','b2'].includes(armed?.kind)?me.vehicle:null
-    let exterior=null
-    if(eye&&eye.distanceToSquared(p)>.000001){
-      const ratio=distance/max(.001,eye.distanceTo(origin))
-      exterior={eye,lens:p,scale:max(.065,min(1,ratio))}
-    }
+    // Keep the hull and occupants on their real world transforms.
+    // A trapped camera clears its sight by fading only the local assembly.
+    const exterior=eye&&range<.995?{ratio:range}:null
+    if(exterior)foreground.add(me.vehicle)
     function occludes(v){
       const radius=distance+4
       if(v.id===me.vehicle||Math.abs(v.x-origin.x)>radius||Math.abs(v.z-origin.z)>radius)return
@@ -398,7 +386,7 @@ export function aimSight(camera,rig,me,state){
 // The car, its occupants and the chase camera must all see the same transform.
 // Play one negotiated interval behind the server clock. Never use a
 // packet's arrival time as the duration of the movement it contains.
-const movementFields=['speed','pitch','steer','braking','look']
+const movementFields=['speed','steer','braking','look']
 export function poseTrack(){
   const history=[],displayed=new Map()
   let offset=0,playhead,prior
@@ -438,7 +426,7 @@ export function poseTrack(){
         if(!pose||pose.kind!==v.kind){pose={};poses.set(id,pose)}
         pose.x=v.x;pose.y=v.y;pose.z=v.z;pose.yaw=v.yaw??0
         pose.kind=v.kind;pose.vehicle=v.vehicle;pose.roll=v.roll;pose.speed=v.speed
-        pose.airborne=v.airborne;pose.vy=v.vy;pose.pitch=v.pitch
+        pose.bodyYaw=v.bodyYaw;pose.airborne=v.airborne;pose.vy=v.vy;pose.pitch=v.pitch
         if(v.kind==='yacht')pose.deck=v.deck
         if(v.seats)for(const field of dynamics)pose[field]=v[field]??0
         else if(v.action){
@@ -481,13 +469,20 @@ export function poseTrack(){
       p.y=a.y+(b.y-a.y)*k
       p.z=a.z+(b.z-a.z)*k
       p.yaw=a.yaw+atan2(sin(turn),cos(turn))*k
+      if(Number.isFinite(a.bodyYaw)&&Number.isFinite(b.bodyYaw)){
+        const delta=b.bodyYaw-a.bodyYaw
+        p.bodyYaw=a.bodyYaw+atan2(sin(delta),cos(delta))*min(k,1)
+      }
       // A short extrapolation can still take the nose through a wall
       // just before the server reports the stop. Hold the last clear pose.
-      if(k>1&&v.seats&&vehicleStats[v.kind]&&blockedByWall(p,vehicleStats[v.kind],null,motorBounds)){
+      if(v.seats&&k!==1&&(k>1||turn!==0)&&(craftSpecs[v.kind]?craftBlocked(p,[]):
+         vehicleStats[v.kind]&&blockedByWall(p,vehicleStats[v.kind],null,motorBounds))){
         p.x=b.x;p.y=b.y;p.z=b.z;p.yaw=b.yaw
       }
       if(v.kind==='yacht')p.deck=smoothDeck(a.deck,b.deck,k)
       if(v.kind==='bolt')p.pitch=a.pitch+(b.pitch-a.pitch)*k
+      else if(!v.seats&&v.hp&&Number.isFinite(a.pitch)&&Number.isFinite(b.pitch))
+        p.pitch=a.pitch+(b.pitch-a.pitch)*min(k,1)
       if(v.seats)for(const field of dynamics){
         if((field==='dive'||field==='sway')&&v[field]==null)continue
         const start=a[field]??0

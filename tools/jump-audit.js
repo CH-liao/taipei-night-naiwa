@@ -51,7 +51,8 @@ export async function audit(dir,save){
       if(!pos.airborne&&was)lands++
       const dy=pos.y-y
       if(velocity<-.4&&dy>0)reverse++
-      const expected=Math.max(0,y+dt*(velocity+9.5*(1/30-dt)))
+      const initial=velocity+9.5/30,riseT=Math.max(0,Math.min(dt,initial/19)),fall=dt-riseT
+      const expected=Math.max(0,y+riseT*(initial-9.5*riseT)+fall*(Math.min(0,initial)-12.16*fall))
       const change=was?Math.abs(pos.y-expected):0
       correction=Math.max(correction,change)
       peak=Math.max(peak,Math.abs(dy))

@@ -95,7 +95,7 @@ const menuHTML='<div class="callNotice"><strong>全員免費</strong><span id="c
   '<nav id="fleetTabs" aria-label="載具分類"></nav>'+
   '<div id="fleetChoices">'+categoryCards(fleetMenu)+'</div>'+
   '<div id="callList" hidden>'+catalog.map(card).join('')+'</div>'+
-  '<p id="fleetHelp">選擇分類查看載具。免費借用不會替換私人車。</p>'+
+  '<p id="fleetHelp"></p>'+
   '<button class="primary" disabled hidden id="callConfirm">請選擇載具</button>'
 const ringHTML='<div class="callDial"><svg class="ring" viewBox="-250 -250 500 500" aria-hidden="true">'+
   callGroups.map((item,i)=>'<path transform="rotate('+45*slots.indexOf(i)+')" d="M-91 -227 A245 245 0 0 1 91 -227 L38 -102 A109 109 0 0 0 -38 -102 Z"/>').join('')+
@@ -219,8 +219,8 @@ export function craftPicker(root,panel,dialog,request,notify){
       })
       // Keep reading and keyboard order identical to the visible grid.
       if(!items)for(const kind of page.models)list.append?.(menu.rows[callModels.indexOf(kind)])
-      help.textContent=items?'選擇分類查看載具。免費借用不會替換私人車。':
-        page.title==='特殊'?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。UFO 連擊熔甲。UFO（2）發射起冷卻 5 秒，黑洞形成後 2 秒引爆。':'選擇載具查看取車點，再確認召喚。'
+      help.textContent=items?'':
+        page.title==='特殊'?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。UFO 連擊熔甲。UFO（2）發射起冷卻 5 秒，黑洞形成後 2 秒引爆。':''
       list.scrollTop=choices.scrollTop=0
       paint()
     }

@@ -70,10 +70,12 @@ export function limitCeiling(a, from) {
 
 function fly(a, dt) {
   const from = a.y
-  // Continuous interpolation of y += vy*step, vy -= gravity*step at 30 Hz.
-  const rise = dt * (a.vy + gravity * (stepSeconds - dt) / 2)
-  a.y += a.vy > 0 ? rise : min(0, rise)
-  a.vy -= gravity * dt
+  // Split at the apex so a 120 Hz renderer and a 30 Hz server
+  // integrate the same arc even across the change of gravity.
+  const v=a.vy+gravity*stepSeconds/2
+  const up=min(dt,max(0,v/gravity)),fall=dt-up
+  a.y+=up*(v-gravity*up/2)+fall*(min(v,0)-gravity*.64*fall)
+  a.vy-=gravity*(up+1.28*fall)
   limitCeiling(a, from)
 }
 
@@ -81,13 +83,20 @@ function fly(a, dt) {
 export const sprintSpeed=9
 export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, stun } = {}, changes,tail) {
   const from = a.y
-  if (!a.airborne) a.crouch = !!input.crouch
+  if(!a.airborne){a.crouch=!!input.crouch;a.grace=0}
+  if(a.airborne&&a.shortJump&&input.jump===false&&a.vy>0){
+    a.vy*=.55
+    a.shortJump=false
+  }
   a.aim = !!input.aim && !a.reload && !stun
   a.exhausted = needsRest(a)
-  if (jump && !a.webbed && !a.airborne && !dodge && !stun) {
+  if (jump && !a.webbed && (!a.airborne||a.grace>0) && !dodge && !stun) {
     a.airborne = true
     a.vy = 6.5
+    a.grace=0
+    a.shortJump=true
   }
+  if(a.grace)a.grace=max(0,a.grace-dt)
   if (a.airborne) fly(a, dt)
 
   const approaching=a.speed>.01
@@ -95,26 +104,52 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
   let ran=false
   for(let i=0;i<(tail?.segments.length??1);i++){
     const seg=tail?.segments[i],travel=seg?.input??input,seconds=seg?.seconds??dt
-    if(stun||a.webbed||(!dodge&&!travel.x&&!travel.z))continue
+    if(stun||a.webbed){a.walkX=a.walkZ=0;continue}
     const sprint=travel.sprint&&!a.crouch&&!a.aim&&!a.exhausted&&!dodge
     const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(travel)
     const scale=a.weapon===19?(input.fire?.4:.7):1
     const speed = dodge ? 10 : scale*(a.crouch ? 2.2 : a.aim ? (categoryOf(a.weapon)===2?3.25:2.7) : sprint ? sprintSpeed : 4.5)
-    const ox = a.x, oz = a.z
-    walkBody(a, x * speed * seconds, z * speed * seconds, actors, vehicles, null, changes, true,approaching,from)
+    const ox=a.x,oz=a.z
+    // Integrate the ramp, including the constant-velocity remainder. A
+    // render substep and a full server step cover the same distance.
+    let oldX=a.walkX||0,oldZ=a.walkZ||0
+    if(!a.airborne&&oldX*x+oldZ*z<0)oldX=oldZ=0
+    const tx=x*speed,tz=z*speed,dx=tx-oldX,dz=tz-oldZ
+    const delta=hypot(dx,dz),previous=hypot(oldX,oldZ)
+    if(tx||tz||!previous)a.stopRate=0
+    else a.stopRate||=max(4.5,previous)/.068
+    const ramp=a.airborne?max(4.5,speed)*.4/.08:
+      !tx&&!tz?a.stopRate:(previous>speed?sprintSpeed:speed)/.078
+    const duration=dodge||!delta||!a.airborne&&previous>0&&sprint&&previous<=4.5&&a.wasWalking?0:delta/ramp
+    a.wasWalking=!sprint&&(x!==0||z!==0)
+    const u=duration?min(1,seconds/duration):1
+    const blend=1-(1-u*.5)*min(duration,seconds)/seconds
+    a.walkX=oldX+dx*u;a.walkZ=oldZ+dz*u
+    const mx=(oldX+dx*blend)*seconds,mz=(oldZ+dz*blend)*seconds
+    if(!mx&&!mz)continue
+    walkBody(a,mx,mz,actors,vehicles,null,changes,true,approaching,from)
+    if(abs(a.x-ox-mx)>.0001)a.walkX=0
+    if(abs(a.z-oz-mz)>.0001)a.walkZ=0
+    if(dodge)a.walkX=a.walkZ=0
     const moved = hypot(a.x - ox, a.z - oz)
-    if(sprint&&moved>seconds*.01){
+    if(sprint&&(x||z)&&moved>seconds*.01){
       ran=true
       if(tail)tail.run+=seconds
     }
-    if (!tail?.stopped&&moved>seconds*.01) a.speed = moved >= speed * seconds - 1e-9 ? speed : moved / seconds
+    if(moved>seconds*.01)a.speed=dodge?10:hypot(a.walkX,a.walkZ)
   }
   const floor = submerged(a.x,a.z,max(from,a.y))&&a.x>=westLip(a.z) ?
     water[0].y : supportHeight(a, max(from, a.y), changes,vehicles)
   if (!a.airborne && a.y > floor + .2) {
     a.airborne = true
     a.vy = -.1
+    a.grace=.11
   }
-  if (!a.airborne || a.y <= floor) land(a, floor)
+  if (!a.airborne || a.y <= floor){
+    if(a.airborne)a.crouch=!!input.crouch
+    land(a, floor)
+    a.shortJump=false
+    a.grace=0
+  }
   return ran
 }

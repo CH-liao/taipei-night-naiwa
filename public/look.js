@@ -66,7 +66,7 @@ export function lookControl(view,settings){
   }
   function frame(me,v,flight,held,t,dt){
     const x=+held('ArrowLeft')-held('ArrowRight'),y=+held('ArrowUp')-held('ArrowDown')
-    if(x||y){turn(x*dt*1.7,y*dt*.94,t,2);return}
+    if(x||y){const k=Math.max(.5,Math.min(3,Number(settings.keyTurn)||1));turn(x*dt*1.7*k,y*dt*.94*k,t,2);return}
     if(align){
       if(!v||me.seat!==0||v.id!==align.id||view.rear||view.aim||held('KeyS')||held('Space'))align=null
       else{

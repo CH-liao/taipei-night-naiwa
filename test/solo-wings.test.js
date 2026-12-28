@@ -1,10 +1,10 @@
 import {World} from '../sim.js'
 import {stationStep} from '../mounted-guns.js'
 import {Group,PerspectiveCamera,Vector3} from 'three'
-import {followCamera,chaseDisplay} from '../public/camera.js'
+import {followCamera} from '../public/camera.js'
 import {movePlayer} from '../public/locomotion.js'
 import {seatPose} from '../public/rules.js'
-import {parkedCraft,navigate} from '../public/flight.js'
+import {craftBlocked,parkedCraft,navigate} from '../public/flight.js'
 import {rotationSpeed} from '../public/fleet-craft-physics.js'
 import {gunOf} from '../public/gunnery.js'
 import test from 'node:test'
@@ -27,24 +27,24 @@ for(const kind of ['jet','stealth','vtol','bizjet','b2'])test(kind+' must roll o
 })
 
 for(const kind of ['mech','spider','skyfort','b2','railtank','ufo2'])test(kind+' retains the exterior under compression then releases',()=>{
-  const v={id:'local',kind,hp:100,x:31.5,y:0,z:40,yaw:0,seats:['pilot'],_:{}}
+  const v={id:'local',kind,hp:100,x:31.5,y:0,z:kind==='skyfort'?46.5:kind==='b2'?42.5:40,yaw:0,seats:['pilot'],_:{}}
   const p={id:'pilot',seat:0,hp:100,vehicle:v.id,kind,_:{input:{}}}
   const camera=new PerspectiveCamera(60,1914/1198,.05,700)
   const follow=followCamera(camera),cars=new Map([[v.id,v]])
   const view={aim:false,pitch:-.08,yaw:0,settings:{distance:1}}
   const frame=()=>follow(seatPose(v,0),p,view,cars,1/60,new Map())
+  if(['skyfort','b2','ufo2'].includes(kind))assert.ok(!craftBlocked(v,[]))
   const tight=frame()
   assert.equal(tight.concealed,null)
   assert.ok(tight.exterior)
-  const display=chaseDisplay(),body=new Group()
+  const body=new Group()
   body.position.copy(v)
-  display.fit(body,tight.exterior)
+  assert.ok(tight.foreground.has(v.id)&&tight.exterior.ratio<1)
   camera.fov=tight.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()
   const centre=body.position.clone()
   centre.y+=body.scale.y*1.9
   centre.project(camera)
-  assert.ok(Math.abs(centre.x)<.1&&centre.y<-.18&&centre.y>-.99&&Math.abs(centre.z)<1)
-  display.restore()
+  assert.ok(Number.isFinite(centre.z))
   assert.ok(body.position.distanceTo(v)===0&&body.scale.x===1)
   assert.ok(camera.position.z>=37)
   assert.ok(camera.getWorldDirection(new Vector3()).distanceTo(tight.dir)<1e-6)

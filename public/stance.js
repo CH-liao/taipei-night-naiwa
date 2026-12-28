@@ -262,10 +262,34 @@ const walkWeight=(pace,crouch)=>smoothstep(pace,0,lerp(3.25,2.13,crouch))
 const bodyLoad=(s,off,crouch,dive)=>max(smoothstep(crouch,0,1),dive,s.weapon===19&&!off?.135+.084*(s.spin||0):0)
 // Only the gait clock and quantized blend inputs cross the wire. The
 // integrator keeps unrounded values in a private per-player state.
+// Visual travel heading is independent from the camera and shot bearing.
+export function faceTravel(s,dt){
+  const yaw=s.yaw||0,dx=s.walkX||0,dz=s.walkZ||0
+  const fight=s.aim||s.action==='shoot'||s.action==='punch'||s.action==='heavy'||s.primed||s.rollLeft>0
+  s.combatPose=fight?.6:max(0,(s.combatPose||0)-dt)
+  if(s.combatPose||s.vehicle||!s.hp||s.swimming||s.bail||s.parachute)return yaw
+  const prev=s.bodyYaw??yaw
+  if(s.walkX==null&&s.walkZ==null)return yaw
+  const goal=hypot(dx,dz)>.1?atan2(dx,dz):prev
+  const d=atan2(sin(goal-prev),cos(goal-prev))
+  const next=prev+clamp(d,-dt*12,dt*12)
+  return atan2(sin(next),cos(next))
+}
+export function tumble(s){
+  if(!s.rollLeft||!s.hp||s.vehicle||s.bail)return null
+  const u=clamp(1-s.rollLeft/.34,0,1),k=smoothstep(u,0,.23)*(1-smoothstep(u,.75,1))
+  const direction=(s.rollYaw??s.yaw)-s.yaw
+  return {x:cos(direction),z:-sin(direction),angle:2*PI*smoothstep(u,.05,.95),k}
+}
+function foldKnees(b,k){
+  b.swing=lerp(b.swing,-1.88,k);b.bend=lerp(b.bend,2.36,k)
+  b.yaw*=1-k;b.roll*=1-k;b.pitch*=1-k
+}
 export function advanceStride(s,dt){
   let state=strides.get(s)
   if(!state){state={};strides.set(s,state)}
-  stepStride(state,s,s,s.yaw,dt)
+  s.bodyYaw=faceTravel(s,dt)
+  stepStride(state,s,s,s.bodyYaw,dt)
   const g=state
   g.draw=g.weapon!==undefined&&g.weapon!==s.weapon?drawTime[s.weapon]||0:max(0,(g.draw||0)-dt)
   g.weapon=s.weapon
@@ -406,13 +430,13 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
   const reachDown=air?smoothstep(-vy,1,5.7):impact*(1-smoothstep(landTime,0,.13))
   // Ease knees into compression while crouch and the first post-landing
   // shot can also be moving the wrists downwards.
-  const cushion=air?0:impact*smoothstep(landTime,0,.083)*(1-smoothstep(landTime,.083,.255))
+  const cushion=air?0:impact*smoothstep(landTime,0,.066)*(1-smoothstep(landTime,.066,.14))
   const weight=(air?push:smoothstep(landTime,.025,.17))*(walk+abs(pivot))
   const shift=cos(2*PI*(phase-support*.5))*weight
   const swing=cos(2*PI*phase)*weight
   const strikeDrop=(.021+.008*run)*(1+cos(4*PI*phase))*abs(forward)*weight*(1-load)
   const hip={x:.039*shift+.057*lateral*dive,
-    y:.824-.35*load-(.137-.07*load)*cushion-.042*reachDown-.025*tuck-.017*weight-.031*weight*abs(forward)*(1-load)-strikeDrop-
+    y:.824-.35*load-.065*crouch-(.115-.067*load)*cushion-.042*reachDown-.025*tuck-.017*weight-.031*weight*abs(forward)*(1-load)-strikeDrop-
       .028*brake-.06*push+.037*sin(PI*push),
     z:-.09*load-.037*cushion+.042*forward*brake}
   for(const b of limbs){
@@ -504,7 +528,7 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     const rock=(toe*(1-cos(b.pitch))+.089*sin(b.pitch))*(1-tuck)
     b.x+=rock*sin(b.yaw);b.z+=rock*cos(b.yaw)
     b.rock=rock
-    b.clearance=lift*(.114+.12*run-.041*load)+(front?.315:.183)*tuck*(1-.46*load)
+    b.clearance=lift*(.114+.12*run-.041*load)+(front?.392:.27)*tuck*(1-.46*load)
   }
   if(!off){
     // Limit the double-flight interval of a fast stride. Lower the pelvis
@@ -544,10 +568,12 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
       hip.y=min(hip.y,b.y+sqrt(max(0,reach*reach-span*span)))
     }
     for(const b of limbs)plant(b,hip)
+    const roll=tumble(s)
+    if(roll)for(const b of limbs)foldKnees(b,roll.k)
   }
   g.front=limbs[0].z>limbs[1].z?-1:1
   return {hip,balance,step,land,duck:load,run,weight,aimBlend:smoothstep(g.aimBlend??+!!s.aim,0,1),
-    lean:.26*load+forward*(weight*(.082+.091*run)-.135*brake)+.16*tuck+.19*cushion,
+    lean:.26*load+.075*crouch+forward*(weight*(.082+.091*run)-.135*brake)+.16*tuck+.14*cushion,
     tilt:-.049*shift-lateral*(weight*.125+dive*.23-.12*brake)-pivot*.085,
     twist:(.107*forward+.042*lateral)*swing+.19*pivot,
     shoulderBeat:sin(2*PI*phase)*weight,
@@ -602,7 +628,7 @@ export function clipPosition(index,remaining,duration=weapons[index]?.reload){
   const grip=grips[index],supportX=belt?.078:rocket?.057:.042
   const supportY=belt?.183:rocket?.021:pistol?-.014:.024
   const x=(belt?.034:0)+pull*(rocket?.139:drum?.163:belt?.103:.088)
-  const y=(pistol?-.077:rocket?.096:belt?-.048:drum?-.03:pump?.034:-.016)-pull*(belt?.208:rocket?.27:.226)
+  const y=(pistol?-.077:rocket?.096:belt?-.048:drum?-.03:pump?.034:-.016)-pull*(belt?.245:rocket?.27:.279)
   const z=(pistol?-.02:belt?.092:drum?.156:rocket?.18:pump?.14:min(.228,barrelLengths[index]*.31))+pull*(rocket?.08:-.046)
   const tilt=(pistol?.22:rocket||pump||drum||belt?0:-.12)+pull*(rocket?.76:pump?.94:belt?.19:.34)
   return {grip,supportX,supportY,reach,pull,x,y,z,tilt,time}
@@ -613,6 +639,11 @@ export function armStance(s,gait,stance,d,throwing){
   const {brace,passenger,alarm,decel,lookTime,glance,gesture,heavy,baton,attack,side,
     finish,ready,wind,strike,follow,twist,jolt,guarded,released,charge,cast,through,armed,recoil}=stance
   const fit=vehicle&&lowSeat(s.kind)
+  const rollPose=tumble(s)
+  if(rollPose?.k){
+    const k=rollPose.k
+    return {raise:-.39-.7*k,shoulder:-.39-.7*k,flex:-1.9*k,sweep:-d*.55*k,flare:d*.12}
+  }
   const selector=vehicle&&!passenger&&!saddle(s)&&shiftStyle(s.kind)
   if(vehicle&&!dead&&(fit||saddle(s)||gait.balance||selector)){
     // Inverse torso transform, then solve the shoulder and elbow in the
@@ -789,13 +820,13 @@ export function gunStance(s,gait,stance,clip,draw,wall){
   const lifted=max(gait.aimBlend??+!!s.aim,rotary?s.spin||0:0)
   const loose=1-lifted,travel=gait.run*loose,beat=(gait.shoulderBeat+.8*gait.arm)*(1-.72*lifted)
   const pitch=clamp(s.pitch||0,-1,1.04)
-  const shock=gait.tuck*.066+gait.cushion*.122+.112*jolt
-  const fold=max(wall,draw)
+  const shock=gait.tuck*.066+gait.cushion*.085+.112*jolt
+  const fold=max(wall,draw,tumble(s)?.k||0)
   const carry=rotary?.08+.017*(s.spin||0)*sin(age*59):.153
   const aim=rotary?.162:rocket?.068:sidearm?.125:.163
-  let x=sidearm?-.051:rocket?-.248:rotary?-.115:-.133
+  let x=sidearm?-.084:rocket?-.248:rotary?-.115:-.133
   let y=rotary?-.035+.037*lifted:rocket?.249-.026*loose:sidearm?.085+.118*lifted:.16+.067*lifted
-  let z=sidearm?.344:rocket?.233:rotary?.345:index===17?.321:.298
+  let z=sidearm?.399:rocket?.233:rotary?.345:index===17?.321:.298
   x+=.021*beat-.03*travel-.032*abs(sin(pitch))*(sidearm?0:1)
   y+=sin(pitch)*aim+.016*beat-.055*travel+.017*recoil-.27*shock
   z+=aim*(cos(pitch)-1)-.037*recoil-.064*travel-.042*shock+.017*beat
@@ -804,7 +835,7 @@ export function gunStance(s,gait,stance,clip,draw,wall){
   // Rotate the working side out for the off hand. Keep the magazine in
   // front of the chest when the barrel is lowered for a reload.
   rx=lerp(rx,rocket?-.19:.037,change)
-  ry=lerp(ry,rocket?.095:.42,change)
+  ry=lerp(ry,rocket?.095:.56,change)
   x=lerp(x,rocket?-.198:-.148,change)
   y=lerp(y,rotary?.025:cat===5?.115:.155,change)
   z=lerp(z,sidearm?.377:cat===5?.288:.249,change)
@@ -862,6 +893,14 @@ export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity
   const a=upperStance(s,gait,throwing,changing)
   const rig=gun&&!a.brace?gunStance(s,gait,a,clip,draw,wall):null
   let hip=gait.hip,body=p=>p
+  const roll=tumble(s)
+  if(roll){
+    const {x,z,k,angle}=roll,c=cos(angle),q=sin(angle)
+    body=p=>{
+      const u=p.x-hip.x,v=p.y-hip.y-.2*k,w=p.z-hip.z,d=(1-c)*(x*u+z*w)
+      return {x:hip.x+c*u-q*z*v+x*d,y:lerp(hip.y,.64,k)+c*v+q*(z*u-x*w),z:hip.z+c*w+q*x*v+z*d}
+    }
+  }
   const recovery=!s.vehicle&&(s.swimming||s.parachute)&&recoveryStance(s)
   if(recovery){
     hip={x:0,y:recovery.y,z:0}

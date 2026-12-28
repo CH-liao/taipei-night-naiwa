@@ -9,7 +9,15 @@ export function prediction(pos){
   const sent=[],motor=driverPrediction()
   let sequence=0,dx=0,dz=0,last=0,vertical,blocked,clock
   let held=false,sentHeld=false,press=0,pending=0,special=false,replayed
-  let queued=0,queueUntil=0
+  let queued=0,queueUntil=0,rollStart=-Infinity
+  function roll(input,p,now){
+    if(special||!p.hp||p.vehicle||p.bail||pos.airborne||p.webbed||p.stunned||p.attackWait||p.stamina<24||pos.rollLeft>0)return
+    rollStart=now
+    pos.rollLeft=.34
+    pos.rollYaw=input.x||input.z?Math.atan2(input.x,input.z):input.yaw+Math.PI/2
+    pos.walkX=pos.walkZ=0
+    dx=dz=0
+  }
   let renderInput,timed=false,riding=false
   const edges=[]
   let contactAt=-Infinity,snapshotTick,rejected=false
@@ -38,7 +46,9 @@ export function prediction(pos){
     at.stamina??=p.stamina;at.exhausted??=p.exhausted;at.reload=p.reload;at.weapon=p.weapon
     while(dt>1e-8){
       const step=Math.min(dt,stepSeconds)
-      const running=movePlayer(at,c,step,actors,bodies,{jump},changes)
+      const running=movePlayer(at,c,step,actors,bodies,{jump,dodge:at.rollLeft,roll:at.rollYaw,stun:at.stunned},changes)
+      at.rollLeft=Math.max(0,(at.rollLeft||0)-step)
+      at.stunned=Math.max(0,(at.stunned||0)-step)
       if(running)at.stamina=Math.max(0,at.stamina-13*step)
       else if(!at.aim&&!c.fire)at.stamina=Math.min(100,at.stamina+15*step)
       jump=false
@@ -46,6 +56,7 @@ export function prediction(pos){
     }
   }
   function resetTo(target){
+    rollStart=-Infinity
     Object.assign(pos,target)
     edges.length=0;renderInput=null;timed=false
     dx=dz=press=pending=queued=0;sent.length=0
@@ -108,7 +119,7 @@ export function prediction(pos){
     // Without a craft collection, mobileBodies may return a single-use iterator.
     if(!Array.isArray(bodies))bodies=[...bodies]
     motor.receive(p,now,tick,reset,bodies,changes,actors,state.debris)
-    const target={x:p.x,y:p.y,z:p.z,id:p.id,stamina:p.stamina,exhausted:p.exhausted,airborne:!!p.airborne,vy:p.vy??0,crouch:!!p.crouch}
+    const target={stopRate:p.stopRate||0,bodyYaw:p.bodyYaw??p.yaw,wasWalking:p.wasWalking,walkX:p.walkX??(p.speed||0)*Math.sin(p.bodyYaw??p.yaw??0),walkZ:p.walkZ??(p.speed||0)*Math.cos(p.bodyYaw??p.yaw??0),rollLeft:p.rollLeft??(p.action==='dodge'?.2:0),rollYaw:p.rollYaw||0,stunned:p.stunned??(p.action==='hurt'?.05:0),grace:p.grace||0,shortJump:p.shortJump,x:p.x,y:p.y,z:p.z,id:p.id,stamina:p.stamina,exhausted:p.exhausted,airborne:!!p.airborne,vy:p.vy??0,crouch:!!p.crouch}
     blocked=vertical=null
     const prior=special
     special=!!(p.swimming||p.parachute)
@@ -120,11 +131,11 @@ export function prediction(pos){
     // acknowledged but queued press isn't a rejected takeoff.
     rejected=!!pending&&p.ack>=pending&&!p.airborne&&!p.jumpQueued
     if(!p.jumpQueued&&(p.ack>=pending||p.airborne&&p.vy>0))pending=0
-    if(sent.length&&(aligned||sent[0].input.seq>=p.ack)&&p.action!=='dodge'&&p.action!=='hurt'){
+    if(sent.length&&(aligned||sent[0].input.seq>=p.ack)){
       const haveAck=aligned||sent[0].input.seq===p.ack
       // Before the first acknowledged press the snapshot can still show a
       // stationary character. Replay from the press, not from the stale stop.
-      if(haveAck&&!aligned&&!p.speed&&!p.airborne)blocked=sent[0].input
+      if(haveAck&&!aligned&&!p.speed&&!p.airborne&&!p.rollLeft)blocked=sent[0].input
       // Up to 500 ms of acknowledged history accommodates a 300 ms RTT
       // plus jitter. The separate 300 ms no-packet stop below still applies.
       const begin=Math.max(haveAck?acknowledgedAt(p,tick):sent[0].now,now-500)
@@ -139,9 +150,22 @@ export function prediction(pos){
         const from=i?Math.max(sent[i].now,begin):begin
         const to=Math.min(now,sent[i+1]?.now??now)
         if(to>from)replayed=sent[i].input
+        if(!p.rollLeft&&from<=rollStart&&to>rollStart){
+          advance(target,command(sent[i].input),(rollStart-from)/1000,p)
+          target.rollLeft=.34;target.rollYaw=pos.rollYaw
+          advance(target,command(sent[i].input),(to-rollStart)/1000,p)
+          continue
+        }
         advance(target,command(sent[i].input),(to-from)/1000,p,sent[i].input.seq===pending)
       }
     }else clock=null
+    if(p.rollLeft||now-rollStart>260){
+      rollStart=-Infinity
+      if(target.rollLeft>0&&pos.rollLeft>0)pos.rollLeft=Math.min(pos.rollLeft,target.rollLeft)
+      else pos.rollLeft=target.rollLeft
+      pos.rollYaw=target.rollYaw
+    }
+    pos.stunned=target.stunned
     // The target is at packet arrival. The rendered position is still at
     // the previous frame. Resolve that overlap once in frame(), below.
     if(Math.hypot(pos.x-target.x,pos.z-target.z)>3.6)return resetTo(target)
@@ -180,19 +204,20 @@ export function prediction(pos){
       pos.vy=p.vy
       return
     }
-    const active=now-last<300&&p.action!=='dodge'&&p.action!=='hurt'
+    const active=now-last<300
     const edge=press||(c.jump&&!held?sequence+1:0)
     if(!active||pos.airborne&&pos.vy>=0||!edge&&now>queueUntil)queued=0
     else if(edge&&pos.airborne){
       queued=edge
       queueUntil=now+jumpBufferMs
     }
-    const jump=active&&!pos.airborne&&(!p.airborne||p.vy<0)&&!!(edge||queued)
+    if(edge&&pos.rollLeft>0&&pos.rollLeft<=.145){queued=edge;queueUntil=now+145}
+    const jump=active&&!pos.rollLeft&&!pos.stunned&&(!pos.airborne||pos.grace>0)&&(!p.airborne||p.vy<0)&&!!(edge||queued)
     if(jump){
       pending=edge||queued
       contactAt=-Infinity
     }
-    if(!pos.airborne)queued=0
+    if(!pos.airborne&&!pos.rollLeft)queued=0
     held=!!c.jump;press=0
     if(replayed&&active&&(timed||replayed.x||replayed.z)){
       // Packets usually arrive partway through a frame. Do not count the
@@ -242,12 +267,13 @@ export function prediction(pos){
           // Arrival jitter perturbs flight phase. Compare the two ballistic
           // arcs at their apex: a small clock difference on the same arc
           // needs no change to vertical velocity or height.
-          const apex=a=>a.y+(a.vy+19*stepSeconds/2)**2/38
+          const apex=a=>a.y+(a.vy+19*stepSeconds/2)**2/(a.vy<-.317?48.64:38)
           const parallel=pos.airborne&&Math.abs(apex(pos)-apex(goal))<.012&&Math.abs(pos.vy-goal.vy)<3.8
           const from=pos.y,blend=!pos.airborne?1:parallel?0:Math.min(.32,dt*8)
           pos.y=Math.max(floor,pos.y+(goal.y-pos.y)*blend)
           pos.vy+=(goal.vy-pos.vy)*blend
           pos.airborne=true;pos.crouch=goal.crouch
+          if(!parallel&&(!goal.shortJump||blend===1))pos.shortJump=!!goal.shortJump
           limitCeiling(pos,from)
         }
       }else if(pos.airborne&&!p.airborne&&Math.abs(goal.y-supportHeight(pos,pos.y,changes,bodies))<.02){
@@ -259,5 +285,5 @@ export function prediction(pos){
     }
     vertical=null
   }
-  return {send,receive,frame}
+  return {send,receive,frame,roll}
 }

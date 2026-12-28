@@ -100,11 +100,11 @@ test('an acknowledged replay advances only once across packet and frame boundari
     m.receive(p,state,1000+dt*500)
     const stop=m.send({x:0,z:0},1000+dt*750)
     m.frame(dt,stop,p,state,1000+dt*1000)
-    assert.ok(Math.abs(pos.z-start-9)<1e-8)
+    assert.ok(Math.abs(pos.z-start-9-9*dt*(1-dt/(2*.068)))<1e-8)
   }
 })
 
-test('a frame after an idle acknowledgment accepts a fresh diagonal at full speed',()=>{
+test('a frame after an idle acknowledgment accepts a fresh diagonal with the 78ms acceleration ramp',()=>{
   const pos={},m=prediction(pos)
   const p={id:'p',x:192,y:0,z:-220,hp:100,weapon:0,stamina:100,speed:0,action:'idle'}
   const state={players:[p],npcs:[],vehicles:[]}
@@ -113,5 +113,5 @@ test('a frame after an idle acknowledgment accepts a fresh diagonal at full spee
   m.receive(p,state,29)
   const first=m.send({x:1,z:-1,sprint:true},31)
   m.frame(1/30,first,p,state,1000/30)
-  assert.ok(Math.abs(Math.hypot(pos.x-p.x,pos.z-p.z)-.30)<1e-8)
+  assert.ok(Math.abs(Math.hypot(pos.x-p.x,pos.z-p.z)-.30/(30*2*.078))<1e-8)
 })

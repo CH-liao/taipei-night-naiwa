@@ -1,6 +1,6 @@
 import {flightKeys,flies} from './flight-input.js'
 import {gunOf,isGunner,guided,hasSecondary,missileMode,fighter} from './gunnery.js'
-import {isMelee,isGun,fireInterval} from './arsenal.js'
+import {isMelee,isGun,isSniper,fireInterval,categoryOf,groups} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
 import {resolveKey,keyHint,shortcut} from './controls.js'
@@ -13,6 +13,7 @@ import {trackDrops,missingHint} from './recovery.js'
 import {weaponWheel,slotWeapon} from './wheel.js'
 import {guideDelivery,finishDelivery,routeBearing} from './navigation.js'
 import {craftPicker} from './summon-ui.js'
+import {gestures} from './gestures.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
@@ -27,7 +28,7 @@ let interrupted=false,resumeMenu
 const canvas=$('world'),panel=$('panel'),nick=$('name')
 const {sin,cos,min,max,PI,hypot}=Math
 let scene,ws,room,me,joining,backoff=0,lastFrame=0,keys=new Set()
-const state={},view={pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false,settings:options}
+const state={},view={gestures:gestures(),pos:{x:0,y:0,z:0},yaw:PI,pitch:-.09,aim:false,settings:options}
 const look=lookControl(view,options)
 const wheel=weaponWheel($('loadout'),t=>keyHint(options.keys,t))
 const picker=craftPicker($('summonWheel'),panel,dialog,kind=>{
@@ -416,6 +417,8 @@ function connect(ready){
       coax=false;localShot=0;view.plate=null
       resetInput()
     }
+    if(spawn||msg.full)view.gestures.clear()
+    view.gestures.prune(state.players)
     if(reset){view.zero=view.swing=null;view.readyAt=0;view.lastPunch=-Infinity;swings.length=0;swingTrigger=undefined}
     if(!me.hp||spawn||me.vehicle&&!me.rideGun){
       view.reloadCue=view.motor=view.draw=null
@@ -449,6 +452,7 @@ function connect(ready){
     view.threat=me.threat
     for(const e of msg.events)if(combat.accept(e)&&gun.accept(e)){
       if(interrupted&&['shot','mounted','web','boom','crash','burst','splash','swing','bounce'].includes(e.type))continue
+      if(e.id!==me.id&&!interrupted)view.gestures.accept(e,view.received/1000)
       try{eventEffect(e)}catch{trace.incidentAt('event-effect')}
     }
     gun.reconcile(me)
@@ -650,6 +654,26 @@ function eventEffect(e){
 window.addEventListener('wheel',e=>{
   if(e.ctrlKey&&me&&!leaving&&!document.hidden&&e.cancelable)e.preventDefault()
 },{capture:true,passive:false})
+let scrollAt=-Infinity,scrollSlot=0
+window.addEventListener('wheel',e=>{
+  if(!options.quickWheel||!me?.hp||me.vehicle||!cameraControl||panel.open||wheel.active||
+     picker.choosing||picker.held||backoff||leaving||document.hidden||e.ctrlKey||e.metaKey||
+     e.altKey||!e.deltaY||view.aim&&isSniper(me.weapon))return
+  e.preventDefault()
+  const now=performance.now()
+  if(now-scrollAt<100)return
+  const dir=Math.sign(e.deltaY)*(options.reverseWheel?-1:1)
+  const base=me.weapon
+  const start=now-scrollAt<300?scrollSlot:categoryOf(base)
+  const usable=k=>{const mag=me.inventory[k];return mag&&(isMelee(k)||mag.ammo||mag.reserve)}
+  for(let j=1;j<8;j++){
+    const slot=(start+dir*j+8)%8,preferred=slotWeapon(me,slot)
+    const k=usable(preferred)?preferred:groups[slot].find(usable)
+    if(k==null)continue
+    scrollAt=now;scrollSlot=slot
+    act('equip',k);input();break
+  }
+},{passive:false})
 const held=k=>keys.has(k)
 const piloting=()=>me?.hp&&me.vehicle&&me.seat===0&&flies(me.kind)
 const flightModifier=e=>piloting()&&!e.altKey&&!e.metaKey&&(e.ctrlKey||e.code==='ControlLeft'||e.code==='ControlRight')
@@ -718,7 +742,12 @@ function mountedFlash(v,pose,voice){
   spatial(voice,1,me,view.yaw,v)
 }
 function controls(){
-  const x=+held('KeyD')-held('KeyA'),z=+held('KeyW')-held('KeyS'),y=view.yaw
+  const axis=(plus,minus)=>{
+    if(me?.vehicle||!held(plus)||!held(minus))return +held(plus)-held(minus)
+    // Set preserves keydown order. OS repeat never reorders held keys.
+    for(const code of keys)if(code===plus||code===minus)return code===plus?-1:1
+  }
+  const x=axis('KeyD','KeyA'),z=axis('KeyW','KeyS'),y=view.yaw
   const driver=me?.vehicle
   const flight=flightKeys(driver&&me.kind,held)
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
@@ -889,7 +918,10 @@ document.addEventListener('keydown',e=>{
   if(code==='Semicolon')act('reset')
   if(code==='KeyR'&&(!me.vehicle||me.rideGun))act('reload')
   if(code==='KeyG'&&!me.vehicle)act('drop')
-  if(code==='KeyV'&&!me.vehicle)act('dodge')
+  if(code==='KeyV'&&!me.vehicle){
+    movement.roll?.(controls(),me,performance.now())
+    act('dodge')
+  }
   if(me.vehicle?twoWheeler(me.kind)&&/^Digit[1-3]$/.test(code):/^Digit[1-8]$/.test(code)){
     const k=me.vehicle&&code==='Digit1'?0:slotWeapon(me,Number(code.at(-1))-1,room.drops)
     if(!me.inventory[k])notify(keyHint(options.keys,missingHint(k,room.drops)))
@@ -944,12 +976,12 @@ canvas.onmousedown=e=>{
   if(interrupted)return
   if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring||chord||shortcut(e)&&!flightModifier(e))return
   const locked=document.pointerLockElement===canvas
-  if(!locked&&e.button===1)look.reset(e,performance.now())
+  if(!locked&&(e.button===1||options.dragRight&&e.button===2))look.reset(e,performance.now())
   if(!cameraControl){
     // Consume the whole gesture, including any other button until release.
     cameraControl=acquiring=true
     $('focusHint').setAttribute?.('data-state','ready')
-    const fallback=()=>{if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent='可操作 · 中鍵拖曳轉向　左鍵攻擊　右鍵瞄準'}
+    const fallback=()=>{if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent=(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')}
     $('focusHint').textContent='放開後即可操作'
     if(!locked){
       try{
@@ -960,22 +992,22 @@ canvas.onmousedown=e=>{
     return
   }
   if(e.button===0){keys.add('fire');windup()}
-  if(e.button===2){keys.add('right');view.aim=true}
+  if(e.button===2&&(!options.dragRight||locked)){keys.add('right');view.aim=true}
   input(e.button===0)
 }
 document.addEventListener('mouseup',e=>{
   if(!me)return
   if(e.button===0)keys.delete('fire')
-  if(e.button===2){keys.delete('right');view.aim=held('KeyL')&&guided(state.craft.get(me.vehicle)?.kind)}
+  if(e.button===2){if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=held('KeyL')&&guided(state.craft.get(me.vehicle)?.kind)}
   if(e.button===1&&!document.pointerLockElement)look.reset(null,performance.now())
   if(!e.buttons){
-    if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'已鎖定 · 移動滑鼠轉向　左鍵攻擊':'可操作 · 中鍵拖曳轉向　左鍵攻擊　右鍵瞄準'
+    if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'已鎖定 · 移動滑鼠轉向　左鍵攻擊':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
     acquiring=false;if(!document.pointerLockElement)look.reset(null,performance.now())
   }
   input()
 })
 document.addEventListener('pointerlockerror',()=>{
-  if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent='可操作 · 中鍵拖曳轉向　左鍵攻擊　右鍵瞄準'
+  if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent=(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
 })
 document.addEventListener('pointerlockchange',()=>{
   look.reset(null,performance.now())
