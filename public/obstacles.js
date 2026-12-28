@@ -1,4 +1,4 @@
-import {poles,nearbyPoles,signalPosts} from './map.js'
+import {poles,nearbyPoles,breakawayPost} from './map.js'
 const {abs,min,max,sin,cos,sqrt}=Math
 
 // Same pivot, height and rotation as the two instanced streetlight shafts.
@@ -24,7 +24,7 @@ export function crossing(x,z,r,changes,y=0,h=1.8){
   let floor=0
   if(!changes?.size&&!changes?.length)return floor
   for(const snap of changes.values()){
-    const p=(snap.id[0]==='s'?signalPosts:poles)[Number(snap.id.slice(1))]
+    const p=breakawayPost(snap.id)??poles[Number(snap.id.slice(1))]
     if(!p||p.id!==snap.id||abs(p.x-x)>8||abs(p.z-z)>8)continue
     const s=shaft(p,snap)
     const u=x-p.x,v=z-p.z,reach=s.x*s.x+s.z*s.z
@@ -44,7 +44,7 @@ export function crossing(x,z,r,changes,y=0,h=1.8){
 function* tracedShafts(posts,changes){
   yield* posts
   if(changes?.size)for(const id of changes.keys()){
-    const p=id[0]==='s'&&signalPosts[Number(id.slice(1))]
+    const p=breakawayPost(id)
     if(p)yield p
   }
 }

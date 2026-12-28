@@ -1,7 +1,7 @@
 import {World} from '../sim.js'
 import {stationStep} from '../mounted-guns.js'
-import {PerspectiveCamera,Vector3} from 'three'
-import {followCamera} from '../public/camera.js'
+import {Group,PerspectiveCamera,Vector3} from 'three'
+import {followCamera,chaseDisplay} from '../public/camera.js'
 import {movePlayer} from '../public/locomotion.js'
 import {seatPose} from '../public/rules.js'
 import {parkedCraft,navigate} from '../public/flight.js'
@@ -26,7 +26,7 @@ for(const kind of ['jet','stealth','vtol','bizjet','b2'])test(kind+' must roll o
   }
 })
 
-for(const kind of ['mech','spider','skyfort','b2','railtank','ufo2'])test(kind+' hides just the local rig under compression then releases',()=>{
+for(const kind of ['mech','spider','skyfort','b2','railtank','ufo2'])test(kind+' retains the exterior under compression then releases',()=>{
   const v={id:'local',kind,hp:100,x:31.5,y:0,z:40,yaw:0,seats:['pilot'],_:{}}
   const p={id:'pilot',seat:0,hp:100,vehicle:v.id,kind,_:{input:{}}}
   const camera=new PerspectiveCamera(60,1914/1198,.05,700)
@@ -34,7 +34,18 @@ for(const kind of ['mech','spider','skyfort','b2','railtank','ufo2'])test(kind+'
   const view={aim:false,pitch:-.08,yaw:0,settings:{distance:1}}
   const frame=()=>follow(seatPose(v,0),p,view,cars,1/60,new Map())
   const tight=frame()
-  assert.equal(tight.concealed,v.id)
+  assert.equal(tight.concealed,null)
+  assert.ok(tight.exterior)
+  const display=chaseDisplay(),body=new Group()
+  body.position.copy(v)
+  display.fit(body,tight.exterior)
+  camera.fov=tight.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+  const centre=body.position.clone()
+  centre.y+=body.scale.y*1.9
+  centre.project(camera)
+  assert.ok(Math.abs(centre.x)<.1&&centre.y<-.18&&centre.y>-.99&&Math.abs(centre.z)<1)
+  display.restore()
+  assert.ok(body.position.distanceTo(v)===0&&body.scale.x===1)
   assert.ok(camera.position.z>=37)
   assert.ok(camera.getWorldDirection(new Vector3()).distanceTo(tight.dir)<1e-6)
   Object.assign(v,{x:485,z:-833})

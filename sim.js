@@ -168,7 +168,7 @@ function makeVehicle(id, kind, pos, path) {
 function storeCondition(p,v) {
   p._.storedCars ??= {}
   const {hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}=v
-  p._.storedCars[v.kind]={structure:v.structure,hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}
+  p._.storedCars[v.kind]={warningSmoke:v.warningSmoke,structure:v.structure,hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}
 }
 
 function atPath(path, fraction) {
@@ -386,7 +386,7 @@ export class World {
 
   input(id, raw) {
     const p = this.players.get(id)
-    if (!p?.hp || !raw) return
+    if (!p?.hp || !raw || p._.wreckUntil) return
     const i = p.vehicle ? { x: axis(raw.x), z: axis(raw.z) } : walkAxes(raw)
     if (!p.vehicle && !p.bail && Number.isFinite(raw.yaw)) p.yaw = wrap(raw.yaw)
     if (Number.isFinite(raw.pitch)) p.pitch = clamp(raw.pitch, -1.45, 1.45)
@@ -465,7 +465,7 @@ export class World {
 
   act(id, op, value) {
     const p = this.players.get(id)
-    if (!p?.hp) return
+    if (!p?.hp || p._.wreckUntil) return
     if(this.recovery&&((op==='equip'||op==='buy')&&Number.isInteger(value)&&value>=9||
       p.weapon>=9&&(op==='reload'||op==='drop'||op==='buy'&&value==='ammo'))){
       return this.notice(id,'維護模式 · 新增裝備暫停使用，庫存已保留')
@@ -742,6 +742,7 @@ export class World {
     if (!price) return this.notice(p.id, '車況良好')
     if (p.money < price) return this.notice(p.id, '餘額不足')
     p.money -= price
+    v.warningSmoke=false
     v.structure=fleetSpecs[v.kind].hp
     setVehicleHealth(v,fleetSpecs[v.kind].hp)
     Object.assign(v, { broken: 0, damage: emptyDamage,
@@ -1325,7 +1326,7 @@ export class World {
   }
 
   hurt(a, damage, by, impact, contact, zones) {
-    if (a._.offlineSince !== undefined) return
+    if (a._.wreckUntil || (a._.offlineSince !== undefined && contact?.cause!=='buildingImpact')) return
     const melee = isMelee(contact?.weapon)
     if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
     if(a.vehicle&&(contact?.blast!=null||contact?.cause==='crash'||contact?.cause==='bolt'||contact?.cause==='mounted'||isGun(contact?.weapon))){
@@ -1423,10 +1424,30 @@ export class World {
     this.events.push(report)
   }
 
+  facadeStrike(v,driver,speed){
+    const m=v._
+    // Contact substeps, rebound and continuing to push into the same
+    // surface count as one strike. Require a clean break before rearming.
+    const repeated=this.time-(m.lastWall??-Infinity)<.55
+    m.lastWall=this.time
+    if(speed<18||!driver||driver.role||!v.hp)return false
+    if(repeated)return true
+    if(v.warningSmoke){
+      this.destroyHull(v,driver,true)
+      return true
+    }
+    v.warningSmoke=true
+    m.crash=.5
+    this.events.push({type:'crash',id:v.id,face:'front',speed,warning:true,...eyes(v,.65)})
+    this.dent(v,speed*2.2,null,undefined,'collision')
+    this.notice(driver.id,'撞樓冒煙！再次高速撞樓會爆炸，停穩按 B 維修')
+    return true
+  }
+
   destroyHull(v,by,highImpact=false){
     if(v.destroyed||!v.hp)return
     const s=fleetSpecs[v.kind]
-    Object.assign(v,{hp:0,structure:0,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
+    Object.assign(v,{hp:0,structure:0,warningSmoke:false,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
       lightsBroken:15,broken:65535,punctures:15,siren:false,blink:0,speed:0,spin:0,lateral:0,vy:0,
       rpm:0,gunWait:0,recoil:0,lock:0,target:null,boost:0,damage:{front:1,rear:1,left:1,right:1}})
     if(flies(v.kind)){
@@ -1445,10 +1466,18 @@ export class World {
       if(!id)continue
       const a=this.find(id)
       if(!a)continue
-      if(!highImpact||a.role||!emergencyExit(this,a,v))this.leave(a,null,true)
+      if(highImpact&&!a.role){
+        // The fireball lasts .82s and fragments last 2.3s. Hold the
+        // crash camera through both, then use the normal death pipeline.
+        v._.blastUntil=a._.wreckUntil=this.time+2.5
+        Object.assign(a._,{input:{},press:null,jump:false})
+        a.speed=0
+        continue
+      }
+      this.leave(a,null,true)
       this.hurt(a,72*absorption(v,'crew'),by,v.yaw,{cause:'wreck'})
     }
-    v.seats.fill(null)
+    if(!highImpact)v.seats.fill(null)
     this.blastProps(v,highImpact?8:4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
   }
 
@@ -1984,6 +2013,7 @@ export class World {
     const m = v._
     m.crash = down(m.crash, dt)
     v.cooldown = down(v.cooldown, dt)
+    if(m.blastUntil>this.time)return
     if(v.destroyed&&!v.grounded&&m.impactY!=null){
       v.vy-=9.81*dt
       v.y=max(m.impactY,v.y+v.vy*dt)
@@ -2002,7 +2032,7 @@ export class World {
       if (blockedByWall(home, craftStats[v.kind], null, airBounds) ||
           bodies.some(u => u !== v && carsTouch(home, u)) ||
           this.actors.some(a => a.hp && !a.vehicle && abs(a.y - home.y) < 2 && contact(home, a, radius(a) + .6))) return
-      Object.assign(v, home,{punctures:0,lightsBroken:0,park:false,destroyed:false,structure:home.hp,ignition:true,boost:0})
+      Object.assign(v, home,{punctures:0,lightsBroken:0,park:false,destroyed:false,warningSmoke:false,structure:home.hp,ignition:true,boost:0})
       return
     }
     const driver = this.find(v.seats[0])
@@ -2015,10 +2045,7 @@ export class World {
     } else m.abandoned = 0
     const crash = (speed, other, landing, building) => {
       // Only the incoming component normal to a facade counts, never tangential speed.
-      if(building&&flies(v.kind)&&speed>=18){
-        this.destroyHull(v,driver,true)
-        return
-      }
+      if(building&&this.facadeStrike(v,driver,speed))return
       if (landing && v.hp) {
         const { part, damage, gear, x, y, z } = landing
         this.events.push({ type:'crash', id:v.id, landing:landing.landing, part, speed, damage, gear,
@@ -3029,6 +3056,7 @@ export class World {
     }
     const { closing, first, second, face } = result
     const scrape = face === 'scrape'
+    if(hit.building&&!other&&this.facadeStrike(v,driver,scrape?0:closing))return
     if (closing < (scrape ? .7 : 3) || v._.crash || dynamic?._.crash) return
     const bearing = atan2(-hit.nx, -hit.nz)
     this.events.push({ type: 'crash', id: v.id, other: other?.id, face, speed: closing,
@@ -3225,7 +3253,7 @@ export class World {
       const home = { kind: v.kind, x: m.home.x, y: ground(m.home.x, m.home.z), z: m.home.z, yaw: m.home.yaw }
       if (blockedByWall(home, stats) || this.poleContact(home, true) || this.craft.some(u => carsTouch(home,u)) ||
           this.vehicles.some(u => u !== v && carsTouch(home, u))) return
-      Object.assign(v, home, { destroyed:false,structure:stats.hp,hp: stats.hp, depleted:false, frontWing:0, speed:0, roll:0, broken:0, damage:emptyDamage, ...healthParts,
+      Object.assign(v, home, { destroyed:false,warningSmoke:false,structure:stats.hp,hp: stats.hp, depleted:false, frontWing:0, speed:0, roll:0, broken:0, damage:emptyDamage, ...healthParts,
         blink:0, beam:1, ignition:true, park:false, service:0, door0:0, door1:0, stuck0:0, stuck1:0 })
       m.kick=m.bounce=m.cross=m.dive=0
       resetDrive(v)
@@ -3538,6 +3566,14 @@ export class World {
     this.mobile = this.vehicles.concat(this.craft)
     for (const a of this.actors) {
       if(a._.asleep)continue
+      if(a._.wreckUntil){
+        if(this.time+1e-8>=a._.wreckUntil){
+          delete a._.wreckUntil
+          a.protect=0
+          this.hurt(a,a.hp,null,a.yaw,{cause:'buildingImpact'})
+        }
+        continue
+      }
       a.age += dt
       a.hit = down(a.hit, dt)
       if(!a.role){

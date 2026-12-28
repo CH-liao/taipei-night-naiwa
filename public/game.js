@@ -565,6 +565,7 @@ function eventEffect(e){
     return
   }
   if(e.type==='pole'||e.type==='glass'){
+    if(e.type==='pole')scene.effect({...e,type:'crash',y:e.y+.64,speed:12},me)
     if(e.type==='glass'){
       scene.effect(e,me)
       const now=performance.now()

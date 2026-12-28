@@ -1,4 +1,4 @@
-import {nearbyPoles,ground,signalPosts} from './map.js'
+import {nearbyPoles,ground,breakawayPost} from './map.js'
 import {roadSpecs,craftSpecs,vehicleContact,bodyRadius,carTop,moveBody} from './rules.js'
 import {nearbyProps,streetProps} from './roadside.js'
 import {chassis,velocity,blockedByWall,carsTouch} from './driving.js'
@@ -58,7 +58,7 @@ export function trailerObstruction(v,bodies){
 export function postImpact(v,changes,onFall,hit){
   const aircraft=craftSpecs[v.kind],body=aircraft??roadSpecs[v.kind]
   const r=body.radius+.2
-  for(const pole of hit?[signalPosts[Number(hit.signal.slice(1))]]:nearbyPoles(v.x,v.z,r>7?r:0)){
+  for(const pole of hit?[breakawayPost(hit.signal)]:nearbyPoles(v.x,v.z,r>7?r:0)){
     if(changes?.has(pole.id)||v._?.fallen?.has(pole.id))continue
     const lamp=pole.kind==='lamp',signal=pole.kind==='signal'
     if(v.y>=pole.y+(signal?5.04:lamp?5.6:7)||v.y+body.height<=pole.y)continue
@@ -73,8 +73,11 @@ export function postImpact(v,changes,onFall,hit){
     const vel=velocity(v),speed=-(vel.x*nx+vel.z*nz)
     const energy=.5*(aircraft??chassis[v.kind]).mass*max(0,speed)**2
     const resistance=signal?12000:lamp?16000:42000
-    if(energy<resistance)return {nx,nz,depth}
-    const retained=sqrt(max(.25,1-resistance/energy))
+    // A tracked chassis can push through a thin post from a standstill.
+    // Resting contact or parallel travel alone cannot knock it down.
+    const crush=(v.kind==='tank'||v.kind==='railtank')&&(lamp||signal)&&speed>.04
+    if(!crush&&energy<resistance)return {nx,nz,depth}
+    const retained=crush?.97:sqrt(max(.25,1-resistance/energy))
     v.speed*=retained
     v.lateral*=retained
     onFall(v,pole,vel,speed)

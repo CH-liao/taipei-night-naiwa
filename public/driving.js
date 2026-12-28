@@ -171,7 +171,8 @@ export function drive(v, input, dt) {
     const opposing = foot || throttle * v.speed < 0
     // The front axle contributes to a straight emergency stop. Applying
     // steering with Space progressively releases the rear for a slide.
-    const release=(bike?.13:v.kind==='viper'?.39:.30)*(.58*abs(wheel)+.42*lock)
+    const driftInput=cornering&&v.speed>0?abs(wheel)*clamp((speed-4)/6,0,1):0
+    const release=.16*driftInput+(bike?.13:v.kind==='viper'?.39:.30)*(.58*abs(wheel)+.42*lock)
     const force=hand?(s.tracks?.86:bike?.65:.76)-release*min(1,speed/8):foot?1:abs(throttle)
     const lateralUse=clamp(abs(v.spin*v.speed)/(c.grip*mu*thermal*downforce),0,.88)
     // Allow the outside tyres to turn while ABS meters brake force.
@@ -291,11 +292,24 @@ export function drive(v, input, dt) {
     const instability = opposing ? (foot?1:abs(throttle)) * (2+min(1,abs(v.lateral)/3)*(bike?7:3.5)) : 0
     const damping = 1.05 - .54*corner + instability + (1 - steering) * (3.45 + fast * 3.4) + fast*.86
     v.spin *= Math.exp(-h * (hand && speed > 5 ? .23 : damping))
+    // A deliberate Space + turn gets a quick initial rotation. Feed
+    // back measured tyre slip so holding the key sustains a slide
+    // instead of winding the body through a half-turn.
+    const slide=cornering&&v.speed>0?clamp((hypot(speed,v.lateral)-2)/6,0,1):0
+    if(hand&&slide){
+      const angle=atan2(-v.lateral,speed)
+      const target=(chute?.34:.47-.055*fast)*steer*clamp((speed-1)/8,0,1)
+      const bend=steer*min(.86,c.grip*mu*.74/speed)
+      const desired=clamp((target-angle)*5+bend,-2.45,2.45)
+      const response=steer&&steer*angle<0?6:10
+      v.spin+=(desired-v.spin)*slide*(1-Math.exp(-h*response))
+    }
     const yaw = h * v.spin
     v.yaw += yaw
-    // Bias ordinary cornering towards a rolling contact patch. Do not
-    // damp a deliberate handbrake drift, including the initial release.
-    const stabilise=hand?0:(1.1+fast*3.2+corner*1.2)*min(1,mu)*clamp(1-v.slip,0,1)
+    // Recover grip progressively on release, including at full slip.
+    const stabilise=hand?slide*(steer?.52+clamp((9-speed)/4,0,2):2.1):
+      (1.1+fast*3.2+corner*1.2)*min(1,mu)*clamp(1-v.slip,0,1)+
+      slide*clamp((abs(rearSlip)-.1)*3,0,1)*2.5
     v.lateral = (lateral * cos(yaw) - forward * sin(yaw))*Math.exp(-h*stabilise)
     v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), ceiling)
     const slip = max(excess,abs(rearSlip) * 2.2, abs(frontSlip) * .65, hand ? .55 : 0)
@@ -448,8 +462,8 @@ export function blockedByWall(v, stats, previous, limits = bounds, changes) {
     if(b.viaduct&&v.y>0&&abs(v.x-flyoverX)<5.7&&v.y>=bridgeHeight(v.z)-.18)continue
     const hit = overlap(v, b, b, 0, previous)
     if(!hit)continue
-    if(b.style!=='signalPost'&&b.style!=='signalHead'){
-      if(limits!==bounds&&!b.viaduct&&b.h>=2.8&&Math.max(b.w,b.d)>=4)hit.building=true
+    if(!b.signal){
+      if(!b.viaduct&&b.h>=2.8&&Math.max(b.w,b.d)>=4)hit.building=true
       return hit
     }
     if(!signal||hit.depth>signal.depth)signal={...hit,signal:b.signal}

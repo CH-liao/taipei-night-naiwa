@@ -334,7 +334,7 @@ for(const r of regionRoads){
     if(abs(x+448)<=16||crossesRoad(x,z,.32)||insideAirfield(x,z)||riverAt(x,z))continue
     if(solids.some(b=>abs(b.x-x)<b.w/2+.32&&abs(b.z-z)<b.d/2+.32))continue
     const post=solid(x,z,.13,.13,5.6,terrain(x,z),'streetPole')
-    post.post='district-lamp-'+lampId++
+    post.signal=post.post='district-lamp-'+lampId++
   }
 }
 installStructures(solid,blocks,solids,{terrain,crossesRoad,supplySites,regionAt})

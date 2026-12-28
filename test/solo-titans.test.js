@@ -53,15 +53,35 @@ for(const kind of ['jet','stealth','vtol'])test(kind+' R selects thermal seeker 
   for(let i=0;i<30;i++)if(w.boltStep(ms,dt)===false)break
   assert.ok(ms._.dir.x>0&&t.hp<before)
 })
-for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' high-speed facade strike, one explosion and ejection',()=>{
+for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' two separate high-speed facade strikes, smoke then delayed death',()=>{
   const w=new World(),p=w.add('a','pilot'),v=w.act(p.id,'callCraft',kind)
-  Object.assign(v,{x:-859.3384,y:16,z:-268.7-craftSpecs[kind].d/2-.28,boost:1,charge:0,speed:craftSpecs[kind].speed*2,yaw:0,grounded:false,vy:0,rpm:1,mode:1,deploy:1})
+  const approach={x:-859.3384,y:16,z:-268.7-craftSpecs[kind].d/2-.28,boost:1,charge:0,speed:craftSpecs[kind].speed*2,yaw:0,grounded:false,vy:0,rpm:1,mode:1,deploy:1}
+  Object.assign(v,approach)
   w.board(p,v,0,true)
   assert.ok(p.vehicle)
   w.actors=[p];w.events=[]
-  for(let i=0;i<8;i++){w.time+=dt;w.input(p.id,{nitro:true,flight:true,z:1,yaw:0});w.craftStep(v,[v],dt)}
-  assert.ok(v.destroyed&&!v.hp&&!p.vehicle)
-  assert.ok(p.parachute&&Math.hypot(p.x-v.x,p.z-v.z)<10)
+  const hit=()=>{
+    Object.assign(v,approach)
+    for(let i=0;i<8;i++){
+      w.time+=dt;w.input(p.id,{nitro:true,flight:true,z:1,yaw:0});w.craftStep(v,[v],dt)
+      if(v.destroyed)break
+    }
+  }
+  hit()
+  assert.ok(v.warningSmoke&&v.hp&&p.hp&&p.vehicle===v.id&&!p.parachute)
+  assert.equal(w.events.filter(e=>e.warning).length,1)
+  hit()
+  assert.ok(!v.destroyed&&!w.events.some(e=>e.wreck))
+  w.time+=1
+  hit()
+  assert.ok(v.destroyed&&!v.hp&&p.hp&&p.vehicle===v.id)
+  w.act(p.id,'exit')
+  w.hurt(p,200,null,0,{cause:'crash'})
+  for(let i=0;i<74;i++)w.step(dt)
+  assert.ok(p.hp&&p.vehicle===v.id)
+  w.step(dt)
+  assert.ok(!p.hp&&!p.vehicle&&!v.seats.includes(p.id)&&!p.parachute)
+  assert.equal(w.events.filter(e=>e.type==='kill'&&e.id===p.id&&e.cause==='buildingImpact').length,1)
   const blasts=w.events.filter(e=>e.type==='boom'&&e.wreck===v.id)
   assert.deepEqual(blasts.map(e=>e.radius),[10])
   assert.deepEqual(blasts[0].crew,[p.id])

@@ -2,7 +2,7 @@ import {isGunner,gunPose} from './gunnery.js'
 import {cornerDistance} from './sky-collision.js'
 import {isMelee,isGun,isSniper} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
-import {Vector3} from 'three'
+import {Vector3,Euler} from 'three'
 import {lowSeat} from './seat-posture.js'
 import {busStand} from './utility-bus.js'
 import {vehiclePose} from './rules.js'
@@ -35,7 +35,7 @@ export function cameraAnchor(cars,me,view,craft){
 // crosses it. Also test a widening envelope around the path: a camera arm
 // of length L needs (L-t)/slope clear space at distance t from the player.
 // The tightest point anticipates occlusion before the centre line hits.
-function wallRange(o,d,length,poles){
+function wallRange(o,d,length,poles,exterior=false){
   const slope=1.42,margin=.145,near=.079
   let hard=min(length,traceDeck(o,d,near)-.052),soft=length
   for(const b of nearbyWalls(o.x,o.z,length+.3)){
@@ -47,7 +47,11 @@ function wallRange(o,d,length,poles){
     hard=min(hard,rayBox(o,d,b,near)-.052)
     // Start retracting before the lens sweeps across a polished display roof.
     // The physical wall and firing rays retain the actual exhibit height.
-    const shoulder=b.exhibit ? .445 : margin
+    // Shop signs and balconies project beyond the collision slab. Allow
+    // space on approaches without pulling a passing car into the wall.
+    const facade=exterior&&b.h>4&&b.w>=4&&b.d>=4&&o.y-b.base<10
+    const shoulder=facade?min(1.92,max(margin,.82*max(abs(x)-w,abs(z)-l))):b.exhibit?.445:margin
+    if(facade)hard=min(hard,rayBox(o,d,b,shoulder)-.052)
     const radius=soft/slope+shoulder
     if(rayBox(o,d,b,radius)>soft)continue
     for(let t=0;t<soft;t+=.082){
@@ -83,11 +87,74 @@ const gunViews={
   gunship:[19,3.7,5.3],jet:[17,2.6,4.2],stealth:[19,2.7,5],
   vtol:[15,2.5,3.5],hoverbike:[7,2.18,1.6]
 }
+// Fit the oriented hull in the lower part of the lens. At depth D+z,
+// projected height is (y-rise)/(tan(fov/2)*(D+z)). Bound the top and
+// bottom separately so that both near corners and steep dives are safe.
+function chaseEnvelope(){
+  const centre=new Vector3(),right=new Vector3(),vertical=new Vector3(),delta=new Vector3()
+  const ideal=new Vector3(),point=new Vector3(),pose=new Euler(0,0,0,'YXZ')
+  return (v,spec,origin,dir,arm,yaw,pitch,fov,aspect)=>{
+    const h=gunViews[v.kind]?.[1]??(spec.bike?2:spec.height)
+    const half=Math.max(spec.d*.5,gunViews[v.kind]?.[2]??0)
+    // Leave room for the control strip and for the tail in narrow windows.
+    const t=Math.tan(fov*Math.PI/360),top=.155,bottom=.84+min(.145,max(0,aspect-.96)*.36)
+    vertical.set(-sin(pitch)*sin(yaw),cos(pitch),-sin(pitch)*cos(yaw))
+    right.set(-cos(yaw),0,sin(yaw))
+    centre.copy(v);centre.y+=h*.5
+    const {pitch:tilt,lean}=vehiclePose(v)
+    pose.set(tilt,v.yaw||0,lean)
+    let high=-Infinity,low=Infinity,wide=0,front=0
+    for(let i=0;i<8;i++){
+      const x=i&1?spec.w*.5:-spec.w*.5,y=i&2?h:0,z=i&4?half:-half
+      point.set(x,y,z).applyEuler(pose);point.y-=h*.5
+      const up=point.dot(vertical),depth=point.dot(dir)
+      high=max(high,up+top*t*depth)
+      low=min(low,up+bottom*t*depth)
+      wide=max(wide,abs(point.dot(right))/(.86*t*aspect)-depth)
+      front=max(front,-depth)
+    }
+    delta.copy(origin).add(arm).sub(centre)
+    const back=max(-delta.dot(dir),wide,front+.65,(high-low)/((bottom-top)*t))
+    const rise=max(high+top*t*back,min(low+bottom*t*back,
+      max(.43*t*back,min(.65*t*back,delta.dot(vertical)))))
+    const side=Math.sign(delta.dot(right))*min(abs(delta.dot(right)),.1*t*aspect*back,max(0,back-wide)*t*aspect)
+    return ideal.copy(centre).addScaledVector(dir,-back).addScaledVector(vertical,rise).addScaledVector(right,side)
+  }
+}
+
+// A wall can leave less space behind the driver than the length of the
+// vehicle. Project only the local assembly from the unobstructed boom,
+// preserving its perspective at the available depth. World geometry,
+// aim and collision always use the wall-tested camera.
+export function chaseDisplay(){
+  const saved=[],offset=new Vector3()
+  let n=0
+  return {
+    fit(model,frame){
+      const slot=saved[n]??={position:new Vector3(),scale:new Vector3()}
+      slot.model=model;slot.position.copy(model.position);slot.scale.copy(model.scale)
+      n++
+      offset.copy(model.position).sub(frame.eye)
+      model.position.copy(frame.lens).addScaledVector(offset,frame.scale)
+      model.scale.multiplyScalar(frame.scale)
+    },
+    restore(){
+      while(n){
+        const slot=saved[--n]
+        slot.model.position.copy(slot.position);slot.model.scale.copy(slot.scale)
+        slot.model.updateMatrixWorld(true)
+        slot.model=null
+      }
+    }
+  }
+}
+
 export function followCamera(camera){
+  const envelope=chaseEnvelope(),boom=new Vector3()
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
   const boarding=new Vector3(),up=new Vector3(0,1,0)
-  let concealed,mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden,previousFootY
+  let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden,previousFootY
   return (pos,me,view,cars,dt,craft,poles)=>{
     if(!me){mode=null;return}
     const {pitch,aim,settings}=view
@@ -211,6 +278,14 @@ export function followCamera(camera){
       arm.y+=rise*cos(pitch)-crest
     }
     arm.add(pivot).sub(origin)
+    const spec=armed&&!firstPerson&&(craftSpecs[armed.kind]??vehicleStats[armed.kind])
+    const eye=spec&&envelope(armed,spec,origin,dir,arm,yaw,pitch,mode[3],camera.aspect)
+    // Keep boarding and leaving the cockpit continuous. At full extension
+    // the physical camera and the exterior projection coincide.
+    if(eye&&back>0){
+      boom.copy(eye).sub(origin)
+      arm.lerp(boom,min(1-onFoot,back/(goal[0]*.62)))
+    }
     // Lift the requested camera point first so that the hard and soft
     // checks both use the final ray, including at steep upward pitches.
     if(kind==='sub'){
@@ -225,7 +300,7 @@ export function followCamera(camera){
     arm.normalize()
     if(length<1e-6)range=1
     else{
-      const {hard,soft}=wallRange(origin,arm,length,poles)
+      const {hard,soft}=wallRange(origin,arm,length,poles,!!eye)
       const desired=soft/length
       const response=desired<range?35:6.8
       range=reset?desired:min(hard/length,range+(desired-range)*(1-Math.exp(-dt*response)))
@@ -266,13 +341,12 @@ export function followCamera(camera){
         range<(giant?.88:.72)||abs(pitch)>.78||abs(armed.bank||0)>.53)
         foreground.add(me.vehicle)
     }
-    // The small infantry sight aperture cannot clear a chassis the size of
-    // the viewport. Cut only our mount and crew, retaining walls and aim.
-    const large=seated&&['mech','skyfort','spider','railtank','ufo2','b2'].includes(armed?.kind)
-    const minimum=large?gunViews[armed.kind][0]:0
-    const held=concealed===me.vehicle&&!reset
-    concealed=large&&(firstPerson||range<(held?.94:.82)||distance<minimum*(held?.9:.74)
-      ||abs(pitch)>(held?.66:.79)||rear&&distance<minimum*.82)?me.vehicle:null
+    const concealed=firstPerson&&['mech','skyfort','spider','railtank','ufo2','b2'].includes(armed?.kind)?me.vehicle:null
+    let exterior=null
+    if(eye&&eye.distanceToSquared(p)>.000001){
+      const ratio=distance/max(.001,eye.distanceTo(origin))
+      exterior={eye,lens:p,scale:max(.065,min(1,ratio))}
+    }
     function occludes(v){
       const radius=distance+4
       if(v.id===me.vehicle||Math.abs(v.x-origin.x)>radius||Math.abs(v.z-origin.z)>radius)return
@@ -280,7 +354,7 @@ export function followCamera(camera){
     }
     for(const v of cars.values())occludes(v)
     if(craft)for(const v of craft.values())occludes(v)
-    return {concealed,fov:mode[3],range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
+    return {concealed,exterior,fov:mode[3],range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
       side:side*scale,lift:(crest*range+raised)*(range?scale/range:1),back:back*scale,yaw,pitch}
   }
 }

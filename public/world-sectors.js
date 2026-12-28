@@ -48,6 +48,7 @@ function makeSector(spec,shared){
   const group=new T.Group(),batch=[],lit=[],drums=[],paper=[],nature=urbanNature(spec.features.some(a=>a.kind==='tree')),xyz=[],rgb=[],index=[],panels=[],uv=[],groundUV=[]
   group.userData.sector={x:spec.x,z:spec.z}
   const tint=new T.Color(),transform=new T.Object3D(),close=[]
+  const posts=[],parts=new Map()
   function box(x,y,z,w,h,d,color,store=batch){store.push([x,y,z,w,h,d,color])}
   function light(x,y,z,w,h,d,color){box(x,y,z,w,h,d,color,lit)}
   function detail(x,y,z,w,h,d,color){box(x,y,z,w,h,d,color,close)}
@@ -358,6 +359,9 @@ function makeSector(spec,shared){
       for(const h of [7,12,16])box(x,h,z,w+.16,.36,d+.16,0xd2d8d9)
     }
     if(style==='streetPole'){
+      const post={id:b.post,x,y:base,z,parts:[],tilt:0,yaw:0}
+      posts.push(post)
+      const starts=[batch.length,close.length,lit.length]
       box(x,base+h/2,z,w,h,d,0x575b58)
       detail(x,base+.31,z,.19,.62,.19,0x293c43)
       detail(x,base+1.24,z,.142,.21,.142,0xd9bb76)
@@ -367,6 +371,8 @@ function makeSector(spec,shared){
       detail(x,y-.198,z,.158,.29,.158,0x323942)
       detail(x,base+1.673,z,.142,.338,.148,0x273e44)
       light(x,base+1.726,z,.151,.036,.156,0x99d7cf)
+      for(const [j,rows] of [batch,close,lit].entries())
+        for(let i=starts[j];i<rows.length;i++)parts.set(rows[i],post)
       continue
     }
     if(style==='rail'&&x>=645&&z>=576){
@@ -696,6 +702,7 @@ function makeSector(spec,shared){
       if(angle||incline||transform.rotation.z||transform.rotation.x)transform.rotation.set(incline,0,angle)
       transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.updateMatrix()
       mesh.setMatrixAt(i,transform.matrix);mesh.setColorAt(i,tint.setHex(color))
+      parts.get(rows[i])?.parts.push({mesh,i,lit:rows===lit,color,rest:transform.matrix.clone()})
     }
     if(rows===lit&&movingRows.length){
       const a=mesh.instanceMatrix
@@ -709,6 +716,39 @@ function makeSector(spec,shared){
       }
     }
     mesh.computeBoundingSphere();group.add(mesh)
+  }
+  if(posts.length){
+    // Animate only changed instances. Keep the original batches for
+    // distant lamps, base details and emissive lenses at every distance.
+    const axis=new T.Vector3(),rotation=new T.Matrix4(),partMatrix=new T.Matrix4()
+    let tipped=false
+    group.userData.tipLamps=changes=>{
+      if(!tipped&&!changes?.size)return
+      tipped=false
+      for(const post of posts){
+        const snap=changes?.get(post.id)
+        const tilt=snap?.tilt??0,yaw=snap?.fallYaw??0
+        if(tilt)tipped=true
+        if(post.tilt===tilt&&post.yaw===yaw)continue
+        const powerChanged=!!post.tilt!==!!tilt
+        post.tilt=tilt;post.yaw=yaw
+        rotation.makeRotationAxis(axis.set(Math.cos(yaw),0,-Math.sin(yaw)),tilt)
+        for(const {mesh,i,lit,color,rest} of post.parts){
+          partMatrix.copy(rest)
+          const p=partMatrix.elements
+          p[12]-=post.x;p[13]-=post.y;p[14]-=post.z
+          partMatrix.premultiply(rotation)
+          p[12]+=post.x;p[13]+=post.y+.16*Math.sin(tilt);p[14]+=post.z
+          mesh.setMatrixAt(i,partMatrix)
+          mesh.instanceMatrix.clearUpdateRanges()
+          mesh.instanceMatrix.needsUpdate=true
+          if(lit&&powerChanged){
+            mesh.setColorAt(i,tint.setHex(tilt?0x282d32:color))
+            mesh.instanceColor.needsUpdate=true
+          }
+        }
+      }
+    }
   }
   bays.finish()
   services.finish()
@@ -813,7 +853,7 @@ export function createSectors(parent){
   const stats={pending:0,buildMs:0,update,services:shared.services.update,boards:shared.services.mesh}
   let litAt=-Infinity,lastMotion=-Infinity
   let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0,lastYaw=0
-  function update(camera,v,tick=0){
+  function update(camera,v,tick=0,poles){
     breeze.value=performance.now()*.001
     if(Math.abs(tick-litAt)>5){
       const {night,rain}=cityTime(tick/30)
@@ -877,7 +917,10 @@ export function createSectors(parent){
     shared.services.flush()
     if(lastMotion!==tick){
       lastMotion=tick
-      for(const s of specs)if(s.mesh?.visible)s.mesh.userData.advance?.(tick/30)
+      for(const s of specs)if(s.mesh?.visible){
+        s.mesh.userData.advance?.(tick/30)
+        s.mesh.userData.tipLamps?.(poles)
+      }
     }
     stats.pending=queue.length;stats.buildMs=performance.now()-start
   }

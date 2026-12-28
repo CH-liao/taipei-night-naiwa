@@ -86,8 +86,8 @@ export function detonation(world,scene=world){
           trail.add(i<4?0x97ffff:0x457dff,v.x-axis.x*d,v.y+.47,v.z-axis.z*d,r,.52,r,axis)
         }
       }
-      if(v.structure==null||v.structure>spec.hp*.64)continue
-      const k=v.destroyed?min(1,v.respawn/5):1-v.structure/spec.hp
+      if(!v.warningSmoke&&(v.structure==null||v.structure>spec.hp*.64))continue
+      const k=v.destroyed?min(1,v.respawn/5):max(v.warningSmoke?.69:0,1-(v.structure??spec.hp)/spec.hp)
       const x=v.x+sin(v.yaw)*spec.d*.28,z=v.z+cos(v.yaw)*spec.d*.28
       for(let j=0;j<(v.destroyed?12:6);j++){
         const a=(j*.381+t*.72)%1,r=k*(.26+a*.75)*(1-a*a)

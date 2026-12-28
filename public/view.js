@@ -37,7 +37,7 @@ import {vehicleStats as traffic,craftStats as publicStands,seatPose,vehiclePose,
 import {deckPose} from './fleet-craft-deck.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
-import {cameraAnchor,poseTrack,followCamera,aimSight} from './camera.js'
+import {cameraAnchor,poseTrack,followCamera,aimSight,chaseDisplay} from './camera.js'
 import {displayDrive} from './driver-prediction.js'
 import {combatDistance,riderEye,eyeHeight} from './rules.js'
 
@@ -152,7 +152,7 @@ export function createView(canvas,options){
   const sectors=createSectors(scene)
   scene.add(sectors.boards)
   const steam=foodSteam(scene)
-  const allowSight=selfView(canvas)
+  const allowSight=selfView(canvas),chase=chaseDisplay(),assembly=[]
   const rubber=tracks(world,soft)
   const supplyModels=supplyView(world,soft)
   const fields=fieldEffects(world)
@@ -651,6 +651,8 @@ export function createView(canvas,options){
     updateDial(me,view,t,me?.vehicle&&(state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)))
     soundTime=view.audioTime
     renderer.info.reset()
+    let exterior
+    assembly.length=0
     overlay=false
     drivingHands.root.visible=false
     mirror.update(null,false)
@@ -715,6 +717,7 @@ export function createView(canvas,options){
       const rig=follow(pos,me,view,cars,dt,craft,state.poles)
       waterFx.update(t,camera.position,state,me,pos)
       const {foreground}=rig
+      exterior=!view.photo&&rig.exterior
       const localCar=cars.get(me.vehicle)
       const atWheel=rig.firstPerson&&!foreground.has(me.vehicle)&&me.hp&&!view.photo&&me.seat===0
       const cabin=mirror.update(localCar,atWheel)
@@ -760,7 +763,7 @@ export function createView(canvas,options){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)
       }
-      sectors.update(camera,mount??cars.get(me.vehicle),view.tick)
+      sectors.update(camera,mount??cars.get(me.vehicle),view.tick,state.poles)
       sectors.services(view.tick,cars,craft)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -908,7 +911,8 @@ export function createView(canvas,options){
             bounds.center.copy(a.detached)
             hiddenActor=bounds.center.distanceTo(camera.position)>limit||!frustum.intersectsSphere(bounds)&&!(cabin&&mirror.frustum.intersectsSphere(bounds))
           }
-          if(!self&&hiddenActor){
+          const aboard=exterior&&(a.id===me.vehicle||a.vehicle===me.vehicle)
+          if(!self&&!aboard&&hiddenActor){
             if(entry?.m.userData.localSight)allowSight(entry.m,false)
             if(entry?.m.parent)world.remove(entry.m,entry.shade)
             continue
@@ -1009,6 +1013,7 @@ export function createView(canvas,options){
             }else if(m.userData.wrap)m.userData.wrap.visible=false
             // A single reversible pass avoids stacking ghost and sight materials.
             const local=self&&!!a.hp&&!rig.hideSelf&&!a.parachute&&!a.swimming
+            if(aboard&&m.visible)assembly.push(m)
             const obstructs=foreground.has(a.id)||foreground.has(a.vehicle)
             allowSight(m,!view.photo&&m.visible&&(local&&!seated||obstructs))
           }
@@ -1112,7 +1117,10 @@ export function createView(canvas,options){
       prime++
     }
     mirror.capture(renderer,scene)
-    renderer.render(scene,camera)
+    try{
+      for(const model of assembly)chase.fit(model,exterior)
+      renderer.render(scene,camera)
+    }finally{chase.restore()}
     if(overlay)hands.render(renderer)
     mirror.draw(renderer)
     }finally{

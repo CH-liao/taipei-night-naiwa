@@ -334,7 +334,14 @@ for(let section=-84;section<92;section+=14){
   riversideTrees.set(section,row)
 }
 export const signalPosts=roadFixtures(wall,roads,roadDecor,riversideTrees)
-for(const b of solids)indexLot(b,walls)
+// Road contacts already have the spatially indexed wall, so district
+// lamps only need an id lookup for toppling and fallen shaft queries.
+const breakaway=new Map(signalPosts.map(p=>[p.id,p]))
+for(const b of solids){
+  indexLot(b,walls)
+  if(b.style==='streetPole')breakaway.set(b.post,{id:b.post,kind:'lamp',x:b.x,y:b.base,z:b.z})
+}
+export const breakawayPost=id=>breakaway.get(id)
 // Keep the compact grid for movement and pole queries. Chase cameras extend
 // beyond 7 m, especially on aircraft. Index their longer reach separately so
 // neither query has to merge cells, allocate or reorder the static walls.
