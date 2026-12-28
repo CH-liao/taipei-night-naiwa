@@ -32,7 +32,8 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   for(const loss of Object.values(service.losses))assert.ok(loss>0&&loss<=40)
   assert.equal(range.shots,1)
   assert.equal(range.confirmations,gun.web?0:1)
-  assert.equal(range.loss,Math.min(gun.delay?gun.blast:gun.damage,fleetSpecs.sedan.hp))
+  const expected=gun.delay?gun.blast:gun.structure??gun.damage
+  assert.ok(Math.abs(range.loss-Math.min(expected,fleetSpecs.sedan.hp))<1e-5,JSON.stringify(range))
   assert.equal(range.burst,!!gun.radius&&!gun.web)
   assert.ok(range.metres>20&&range.offAxis!==null&&range.offAxis<1e-6)
   if(guided(kind)&&kind!=='jet'&&!craftSpecs[kind].runway)assert.ok(verticalStart.height>5&&verticalStart.speed>2&&verticalStart.crashes===0)
@@ -54,7 +55,7 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   }else if(kind==='jetpack')assert.ok(!impacts.pole.fallen&&impacts.pole.gap>0&&impacts.pole.speed===0)
   else assert.ok(impacts.pole.fallen)
   if(kind==='tank'){
-    assert.ok(service.losses.bullet<=2&&service.losses.blast<=10)
+    assert.ok(Math.abs(service.losses.bullet-8.4)<1e-6&&service.losses.blast<=10)
     assert.ok(impacts.sedan.speed>13&&impacts.sedan.otherSpeed>10)
     assert.ok(impacts.sedan.loss<impacts.sedan.otherLoss/4)
   }

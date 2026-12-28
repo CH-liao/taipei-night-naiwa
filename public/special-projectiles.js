@@ -25,7 +25,10 @@ const paint=new T.MeshStandardMaterial({color:0x454d48,metalness:.45,roughness:.
 const fin=new T.BoxGeometry(.61,.029,.31)
 const safety=new T.MeshStandardMaterial({color:0xffbf43})
 const band=new T.CylinderGeometry(.194,.194,.068,18)
-export function payload(web){
+const drop=new T.SphereGeometry(.16,12,8)
+const poison=new T.MeshBasicMaterial({color:0x83ff36})
+export function payload(web,venom){
+  if(venom)return new T.Mesh(drop,poison)
   const root=new T.Group()
   if(web){
     const net=new T.LineSegments(mesh,silk)
@@ -56,13 +59,14 @@ export function nets(world){
       next=(next+1)%16
       net.position.set(e.x,e.y+.056,e.z)
       net.rotation.x=-Math.PI/2;net.visible=true
+      net.userData.radius=e.radius
       net.userData.time=0
     },
     step(dt,active){
       for(const net of pool)if(net.visible){
         const age=net.userData.time+=dt
         net.visible=active&&age<.51
-        net.scale.setScalar(.32+2.48*Math.min(1,age/.145))
+        net.scale.setScalar(.32+(net.userData.radius-.32)*Math.min(1,age/.145))
       }
     }
   }

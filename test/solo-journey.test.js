@@ -56,6 +56,7 @@ for(const [k,x,z,y] of journeys)test('walk from '+(x==null?'spawn':x+'/'+z)+' to
   assert.ok(canBoard(),'cannot enter at '+[p.x,p.y,p.z,at.x,at.z])
   w.act(p.id,'enter')
   assert.equal(p.vehicle,car.id)
+  if(['heli','gunship','tandem'].includes(k))for(let j=0;j<90;j++){w.input(p.id,{z:1});w.step(dt)}
   const initial={x:car.x,y:car.y,z:car.z,hp:car.hp}
   const lift=!!craftSpecs[k]&&!marine(k)&&!['maglev','skycar'].includes(k)
   for(let i=0;i<30;i++){

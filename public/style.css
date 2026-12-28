@@ -255,18 +255,17 @@ dialog:has(#map) .dialoghead{margin-bottom:10px}
 #map{cursor:crosshair;border-radius:9px}
 @media(max-width:760px){#clock{top:calc(4% + 42px);font-size:10px}#routeBar{top:calc(4% + 83px);font-size:11px}#alert{top:30%;font-size:12px}
 #prompt.riding{top:auto;bottom:1%;max-width:92vw;font-size:11px}#kit,#radar{bottom:8%}}
-#focusHint{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);font-size:13px;font-weight:600;white-space:nowrap;color:#fff;background:#112039e8;border-radius:6px;padding:7px 10px}
+#radar #focusHint{position:relative;display:block;width:max-content;max-width:min(calc(88vw / var(--ui,1)),330px);box-sizing:border-box;margin:0 0 9px;font-size:clamp(11px,1.24vw,13px);line-height:1.35;font-weight:600;white-space:normal;overflow-wrap:anywhere;color:#fff;background:#112039e8;border-radius:6px;padding:6px 9px}
+@media(max-height:660px){#hud #radar{scale:min(var(--ui,1),1);width:clamp(124px,21vw,178px)}#mini{max-height:17vh;object-fit:contain}}
+@media(max-height:470px){#hud #radar{scale:min(var(--ui,1),.85)}#mini{display:none}}
 #focusHint:empty,#hud:has(#down:not([hidden])) #focusHint,#hud:has(#loadout:not([hidden])) #focusHint{display:none}
 #obstruction,#strikeDot{position:absolute;transform:translate(-50%,-50%);pointer-events:none;border-radius:50%;box-shadow:0 0 3px #000}
 #obstruction{width:13px;height:13px;border:1px solid #ffb6ae;background:linear-gradient(45deg,transparent 40%,#ff433b 41% 59%,transparent 60%),linear-gradient(-45deg,transparent 40%,#ff433b 41% 59%,transparent 60%),#38060692}
 #strikeDot{width:6px;height:6px;background:#ffe492;border:1px solid #3f301d}
 #hud:has(#loadout:not([hidden])) :is(#obstruction,#strikeDot){display:none}
-#focusHint{bottom:7%;max-width:92vw;white-space:normal;text-align:center}
-#radar #focusHint{left:0;bottom:calc(100% + 9px);transform:none;width:max-content;max-width:min(80vw,330px);white-space:normal;text-align:left}
 #radar #focusHint[data-state=ready]{font-size:11px;background:#101823cc}
 #target{pointer-events:none;text-shadow:0 1px 4px #000,0 1px 2px #000}
 
-@media(max-width:760px){#focusHint{bottom:12%;font-size:12px}}
 #targeting,#lockOn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
 #targeting i{display:block;width:44px;height:44px;border:1px dashed #e5faffbd;border-radius:50%;background:radial-gradient(circle,#fff 0 2px,transparent 3px)}
 #targeting span{white-space:nowrap;position:absolute;left:50%;top:58px;transform:translateX(-50%);font-size:14px;padding:5px 11px;border-radius:6px;background:#0b112590;color:var(--mint)}

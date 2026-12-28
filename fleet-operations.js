@@ -1,5 +1,4 @@
 import {emergencyExit} from './recovery.js'
-import {tankInterval} from './public/arsenal.js'
 import {deliveries,busStops,ground} from './public/map.js'
 import {roadSpecs,craftSpecs,seatPose,traceWall,setVehicleHealth,vehicleHealth} from './public/rules.js'
 import {streetProps} from './public/roadside.js'
@@ -11,7 +10,7 @@ export const handover=kind=>roadSpecs[kind].d>5.95||kind==='semi'?heavyBays:deli
 const clamp=(value,a,b)=>min(b,max(a,value))
 const close=(a,b,r)=>hypot(a.x-b.x,a.z-b.z)<r&&abs(a.y-(b.y||0))<2
 const joints={turret:[-3.14,3.14],boom:[-.43,.64],elbow:[-.52,.93],bucket:[-.69,1.05]}
-const equipment=new Set(['f1','vtol','skycar','tandem','bizjet','dragster','semi','bus','apc','firetruck','ambulance','taxi','patrol','tank','excavator','armored'])
+const equipment=new Set(['f1','vtol','skycar','tandem','bizjet','dragster','semi','bus','apc','firetruck','ambulance','taxi','patrol','excavator','armored'])
 export function trailerBlocked(world,v,ignore){
   if(v.kind!=='semi'||v.mode)return false
   const q={...trailerPose(v),kind:'semi',trailer:true}
@@ -25,12 +24,10 @@ export function operate(world,p,op){
   if(!v?.hp||v.seats[0]!==p.id||v.roll||v.sinking||v._.actionAt>world.time||typeof op!=='string')return
   const k=v.kind,tell=s=>world.notice(p.id,s)
   if(!equipment.has(k))return
-  // A failed button press must not extend lockout beyond the due shot.
-  if(k==='tank'&&op==='mode'&&v.cooldown>0)return
   v._.actionAt=world.time+.08
   if(op!=='mode'){
     const name=op.slice(1)
-    if(!Object.hasOwn(joints,name)||!(k==='excavator'||k==='tank'&&name==='turret'))return
+    if(!Object.hasOwn(joints,name)||k!=='excavator')return
     const old=v[name]||0
     v[name]=clamp(old+(op[0]==='+'?.14:-.14),...joints[name])
     if(k==='excavator'){
@@ -44,27 +41,11 @@ export function operate(world,p,op){
   if(['semi','bus','taxi','apc','ambulance','bizjet','tandem','armored'].includes(k)&&
      (hypot(v.speed,v.lateral)>.55||v.grounded===false))return tell('請先停穩再操作')
   if(k==='skycar'&&!v.grounded)return tell('請先降落再收翼')
-  if(k==='f1'&&(abs(v.steer)>.38||v.speed<22))return tell('需在直線上加速')
+  if(k==='f1'&&(abs(v.steer)>.48||v.speed<16))return tell('需在直線上加速')
   const angle=k==='semi'&&v.mode?coupleAngle(v):0
   if(k==='semi'&&v.mode){
     if(angle==null)return tell('請倒車對準原貨櫃的牽引銷再接掛')
     if(trailerBlocked(world,{...v,mode:0,hitch:angle},v))return tell('後方沒有接掛空間')
-  }
-  if(k==='tank'){
-    const yaw=v.yaw+(v.turret||0),dir={x:sin(yaw),y:0,z:cos(yaw)}
-    const origin={x:v.x,y:v.y+1.62,z:v.z}
-    // A concussive vehicle-only pulse. The room picks the closest visible hull.
-    let best,dist=min(32,traceWall(origin,dir))
-    for(const u of world.vehicles){
-      if(u===v||!u.hp||abs(u.y-v.y)>1.2)continue
-      const x=u.x-v.x,z=u.z-v.z,d=x*dir.x+z*dir.z
-      if(d>0&&d<dist&&abs(x*dir.z-z*dir.x)<roadSpecs[u.kind].w*.6){best=u;dist=d}
-    }
-    if(best){world.dent(best,36,p,origin);best.lateral+=3*sin(yaw-best.yaw);best.speed+=3*cos(yaw-best.yaw)}
-    v.cooldown=tankInterval
-    v.recoil=1
-    world.events.push({type:'burst',id:v.id,by:p.id,x:v.x+dir.x*dist,y:origin.y,z:v.z+dir.z*dist})
-    return
   }
   v.mode=v.mode?0:1
   if(k==='patrol')v.siren=!!v.mode
@@ -114,7 +95,6 @@ function moveProp(w,v,tip){
 }
 export function serviceTick(w,v,dt){
   const k=v.kind
-  if(k==='tank'&&v.cooldown)v.cooldown=v.cooldown>dt+1e-9?v.cooldown-dt:0
   if(k==='excavator'&&v.mode&&v.seats[0])moveProp(w,v,scoopPoint(v))
   if(k==='patrol'||k==='firetruck'||k==='ambulance')v.siren=!!v.mode&&!!v.seats[0]
   if(k==='firetruck'&&v.mode&&v.seats[0]){
@@ -125,8 +105,16 @@ export function serviceTick(w,v,dt){
       const tip={x:v.x+sin(v.yaw)*9,z:v.z+cos(v.yaw)*9,y:v.y}
       moveProp(w,v,tip)
       w.events.push({type:'splash',id:v.id,...tip})
-      for(const u of w.vehicles)if(u!==v&&u.hp>0&&u.hp<roadSpecs[u.kind].hp*.34&&close(u,tip,3))
-        setVehicleHealth(u,min(roadSpecs[u.kind].hp*.34,vehicleHealth(u)+2))
+      const wet=a=>close(a,tip,3)&&traceWall({...v,y:v.y+1.6},{x:a.x-v.x,y:a.y-v.y-1.4,z:a.z-v.z})>=1
+      for(const a of w.projectiles??[])if(a.kind==='flame'&&wet(a)){
+        a.fuse=0
+        w.events.push({type:'douse',id:a.id,x:a.x,y:a.y,z:a.z})
+      }
+      for(const u of [...w.vehicles,...w.craft])if(u!==v&&u.hp&&!u.destroyed&&wet(u)){
+        const capacity=(roadSpecs[u.kind]??craftSpecs[u.kind]).hp
+        u.warningSmoke=false
+        if(u.hp<capacity*.6)setVehicleHealth(u,min(capacity*.6,vehicleHealth(u)+capacity*.018))
+      }
     }
   }
   if(k==='firetruck'&&!v.mode&&abs(v.speed)<.3)v.water=min(1,(v.water??1)+dt/20)

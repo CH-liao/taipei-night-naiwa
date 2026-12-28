@@ -125,17 +125,16 @@ test('15–144 fps preplays, delayed confirmations and overheat keep one reserva
     assert.deepEqual([seq,spins,p.inventory[19].ammo],[90,1,210])
   }
 })
-test('tank cooldown lasts exactly 45 steps even when the key was tapped one step early',()=>{
+test('tank equipment and brackets never trigger a legacy pulse or turn the turret',()=>{
   const {w,p}=range(0),v=w.placeCar(p,'tank',[{x:410,z:-874,yaw:Math.PI/2}])
   w.board(p,v,0)
   const fire=()=>w.act(p.id,'equipment','mode')
+  const yaw=v.turret
   fire()
-  assert.equal(v.cooldown,1.5)
-  for(let i=0;i<44;i++)w.step(dt)
-  fire()
-  assert.equal(w.events.filter(e=>e.type==='burst').length,1)
-  w.step(dt);fire()
-  assert.equal(w.events.filter(e=>e.type==='burst').length,2)
+  w.act(p.id,'equipment','+turret')
+  assert.equal(v.turret,yaw)
+  assert.ok(!v.cooldown)
+  assert.equal(w.events.filter(e=>e.type==='burst').length,0)
 })
 for(const kind of ['hoverbike','gunship','hovercar'])test(kind+' · reacquisition starts immediately after launch',()=>{
   const {w,p}=range(0)
@@ -202,7 +201,7 @@ test('a cold 300-round belt heats to 5/6, without changing the cooldown or fire 
   assert.ok(Math.abs(p.heat-(5/6-.24*dt))<1e-7)
 })
 
-test('rotary has a 15% structural damage bonus only against vehicles',()=>{
+test('rotary has a 15% increase over the 1.15 multiplier only against vehicles',()=>{
   const {p,w}=range(19)
   const tank=w.loanVehicle('tank',{x:300,z:-940,yaw:0,y:0})
   w.vehicles=[tank]
@@ -212,7 +211,7 @@ test('rotary has a 15% structural damage bonus only against vehicles',()=>{
   assert.equal(w.directDamage({role:'local'},'arm',19,10),12*.8)
   w.input(p.id,{fire:true,yaw:Math.PI/2,pitch:-.04,aim:true})
   w.step(dt)
-  assert.ok(Math.abs(tank._.lastStructuralLoss-3.1*1.15*.63)<1e-7)
+  assert.ok(Math.abs(tank._.lastStructuralLoss-12*1.3225*.75*.60)<1e-7)
 })
 
 test('homing launches use the same eight-shot clock even when lock reacquires early',()=>{

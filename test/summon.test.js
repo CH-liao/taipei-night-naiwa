@@ -83,6 +83,7 @@ for (const kind of Object.keys(craftStats)) {
         else assert.equal(v.y,water[0].y)
       }
     } else {
+      if(kind==='heli')for(let j=0;j<90;j++){for(const p of guests)w.input(p.id,{z:1});w.step(dt)}
       for(let i=0;i<36;i++) {
         for(const p of guests) w.input(p.id,{jump:true})
         w.step(dt)
@@ -190,13 +191,11 @@ test('damage, disconnect and restoration never reset a live delivery or bypass t
   assert.equal(v.hp,craftStats.heli.hp-25)
   w.time=16
   w.dent(v,v.hp)
-  assert.ok(v.depleted&&v.hp>0)
-  // Physical loss (e.g. submerged wreck) has its own recovery delay.
-  Object.assign(v,{hp:0,respawn:15})
+  assert.ok(v.destroyed&&v.hp===0)
   assert.equal(call(w,p,'jet'),v)
   assert.equal(p.callCooldown,15)
   const restored=w.disconnect(p.id)
-  for(let i=0;i<481;i++) stepSummons(w,dt)
+  for(let i=0;i<541;i++) stepSummons(w,dt)
   assert.equal(ownerCraft(w,p),undefined)
   assert.ok(w.restore(restored))
   w.time=30.999

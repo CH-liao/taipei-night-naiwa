@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {parts,finish,enamel as paint,chrome,carbon,dark,cyan,ice,amber,red,blue} from './coach.js'
 import {fleetSpecs,vehiclePose} from './rules.js'
-import {hardpoints,podZ,boreLength} from './mount-data.js'
+import {hardpoints,boreLength} from './mount-data.js'
 import {wreckShell} from './wreck.js'
 
 const sides=[-1,1],tau=2*Math.PI,half=Math.PI/2
@@ -20,7 +20,6 @@ function mech(b){
   b.add(carbon,0,5.88,0,1.2,1.09,1.25)
   b.add(paint,0,6.39,0,1.37,.36,1.45)
   b.add(cyan,0,6.11,.643,1.08,.136,.052)
-  for(const s of sides)b.rail(carbon,[0,5.88,s*.51],[0,5.94,s*1.79],.32,.32)
   for(const s of sides){
     b.add(chrome,s*.56,6.41,.13,.095,.88,.2,0,0,-s*.21)
     b.add(paint,s*1.61,5.12,0,.99,.88,1.88,0,0,s*-.16)
@@ -194,7 +193,15 @@ function dial(b){
 }
 export function buildTitan(kind){
   const [, , , ,len]=hardpoints[kind]
-  const frame=build(({mech,spider,railtank:tank,skyfort:carrier,ufo2:voidShip})[kind])
+  const frame=build(b=>{
+    const design={mech,spider,railtank:tank,skyfort:carrier,ufo2:voidShip}
+    design[kind](b)
+    if(['skyfort','mech','ufo2'].includes(kind)){
+      const y=hardpoints[kind][1]
+      b.stamp(drum,carbon,0,y-.43,0,.9,.7,.9)
+      b.stamp(drum,chrome,0,y-.19,0,.93,.1,.93)
+    }
+  })
   const head=build(b=>{
     if(kind==='railtank'){
       b.add(paint,0,-.36,0,2.46,1.04,2.65)
@@ -232,7 +239,7 @@ export function makeTitan(kind,model){
   }
   const body=mesh(model.closedFrame,'coachwork'),hull=wreckShell(body,kind)
   const turret=mesh(model.head,'turret'),gun=mesh(model.tube,'barrel',turret)
-  const [x,y,,pin,len]=hardpoints[kind]
+  const [x,y,z,pin,len]=hardpoints[kind]
   gun.position.z=pin
   const rotor=model.ring&&mesh(model.ring,'flux')
   if(rotor)rotor.position.set(0,1.71,-.22)
@@ -250,7 +257,7 @@ export function makeTitan(kind,model){
     const {pitch,lean}=vehiclePose(v.kind?v:{...v,kind})
     group.rotation.x=pitch;group.rotation.z=lean
     const yaw=v.turret||0
-    turret.position.set(x,y,podZ(kind,yaw,v.aft))
+    turret.position.set(x,y,z)
     turret.rotation.y=yaw;gun.rotation.x=-(v.elevation||0)
     gun.scale.z=boreLength({...v,kind},false)/len
     gun.visible=gun.scale.z>0

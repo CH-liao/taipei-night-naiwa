@@ -1,4 +1,4 @@
-import {boostStep} from './flight-input.js'
+import {boostStep,helicopter} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
 import { rotationSpeed, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
@@ -89,6 +89,7 @@ export function parkedCraft(pos, i) {
     id: 'c' + i, kind, x, y: pos.y ?? ground(x, z), z, yaw,
     seats: Array(stat.seats).fill(null), hp: stat.hp, depleted:false, respawn: 0, broken: 0, damage:null, grounded: true,
     speed: 0, spin: 0, lateral: 0, vy: 0, steer: 0, pitch: 0, bank: 0, roll: 0, rpm: 0,
+    ...(helicopter(kind)&&{spoolActive:false}),
     target: null, lock: 0, cooldown: 0, assist:null, returning:false, gear:1,
     ...(newCraft[kind]&&{mode:0,deploy:0,energy:1,load:0,stall:false}),
     ...(fixedWing(kind)&&{gearBent:0}),
@@ -150,7 +151,7 @@ function controls(v, input, dt, ceiling) {
   v.yaw = wrap(v.yaw + v.spin*dt)
   const slip = strafe?turn*(light?11:7):-v.spin*v.speed*(boat ? .18 : jet ? .035 : .08)
   v.lateral = settle(v.lateral,slip,16,boat ? 1.5 : .85,dt)
-  v.rpm = approach(v.rpm, input ? .45 + .55*pace : 0, dt * 1.5)
+  if(!helicopter(v.kind))v.rpm = approach(v.rpm, input ? .45 + .55*pace : 0, dt * 1.5)
 
   // Taper the last metre per second into level flight when keys are released.
   const vertical = (i.jump ? 1 : 0) - (i.crouch ? 1 : 0)
@@ -339,6 +340,24 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
   if(v.gearBent&&v.hp===stat.hp)v.gearBent=0
+  if(helicopter(v.kind)){
+    if(!v.grounded){
+      v.spoolActive=true
+      v.rpm=1
+    }else{
+      const pilot=input&&v.ignition!==false
+      if(!pilot)v.spoolActive=false
+      else if(input.rotorStart??(input.z>0&&!input.sprint))v.spoolActive=true
+      const warming=v.rpm<1||!v.spoolActive
+      v.rpm=approach(v.rpm,v.spoolActive?1:0,dt/(v.spoolActive?3:2))
+      if(v.rpm>1-1e-8)v.rpm=1
+      if(warming){
+        if(v.kind==='tandem')v.deploy=approach(v.deploy||0,v.mode?1:0,dt*.81)
+        v.speed=v.lateral=v.spin=v.vy=v.steer=0
+        return
+      }
+    }
+  }
   // A buckled strut changes the visible gear, not thrust or takeoff controls.
   boostStep(v,input,dt)
   const cruiseLimit=specialAirLimit(v)

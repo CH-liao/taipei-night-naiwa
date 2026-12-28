@@ -90,7 +90,7 @@ test('direct mounted shell replaces splash, armored crew and damaged hull stay a
   const g={id:'g',kind:'rocket',source:'test',x:v.x+5,y:1,z:v.z,weapon:20,by:null,fuse:1,
     _:{dir:{x:-1,y:0,z:0},gun:stations.tank.gun}}
   assert.equal(w.projectileStep(g,.1),false)
-  assert.equal(specs.hp-vehicleHealth(v),Math.ceil(stations.tank.gun.damage*.51))
+  assert.ok(Math.abs(specs.hp-vehicleHealth(v)-stations.tank.gun.damage*.51)<1e-6)
   assert.ok(p.hp>60&&p.vehicle===v.id)
   assert.equal(w.events.filter(e=>e.type==='boom').length,1)
 })

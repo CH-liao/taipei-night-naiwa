@@ -132,6 +132,7 @@ for(const kind of new Set(fleet))test('松山 · '+kind+' 登機、起飛、緩�
   const samples=[]
   const record=phase=>samples.push({phase,t:round(w.time),x:round(v.x),z:round(v.z),y:round(v.y),speed:round(v.speed)})
   let phase=runway?'taxi':'rotate',peak=0,touch=0
+  if(['heli','gunship','tandem'].includes(kind))for(let j=0;j<90;j++){w.input(p.id,{z:1});w.step(dt)}
   record('board')
   for(let i=0;i<620;i++){
     let ctrl={}

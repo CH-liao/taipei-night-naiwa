@@ -27,7 +27,8 @@ import {warmOxHead} from './ox-head.js'
 import {prepareNap} from './ox-coat.js'
 import {isTitan} from './titans.js'
 import {fieldEffects} from './gravity-field.js'
-import {stations,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight} from './gunnery.js'
+import {coupleAngle} from './utility-kinematics.js'
+import {stations,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight} from './gunnery.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
@@ -159,6 +160,33 @@ export function createView(canvas,options){
   const supplyModels=supplyView(world,soft)
   const fields=fieldEffects(world)
   const webs=nets(world)
+  const zone=new T.Mesh(new T.RingGeometry(bomb.radius-.22,bomb.radius,96),
+    new T.MeshBasicMaterial({color:0xffcb45,side:T.DoubleSide,depthWrite:false}))
+  zone.rotation.x=-PI/2
+  const hitch=new T.Group(),paint=new T.MeshBasicMaterial({color:0xffae39,side:T.DoubleSide,depthWrite:false})
+  const strip=(x,z,w,h)=>{
+    const line=new T.Mesh(new T.PlaneGeometry(w,h),paint)
+    line.rotation.x=-PI/2
+    line.position.set(x,0,z)
+    hitch.add(line)
+  }
+  for(const sign of [-1,1]){
+    strip(sign*.81,0,.08,1.7)
+    strip(0,sign*.81,1.7,.08)
+    strip(sign*.81,5,.07,8.35)
+  }
+  strip(0,4,.045,8)
+  zone.visible=hitch.visible=false
+  world.add(zone,hitch)
+  function hitchGuide(car){
+    const q=car?.kind==='semi'&&car.mode&&car.detached
+    hitch.visible=!!q&&Math.hypot(q.x-car.x,q.z-car.z)<25
+    if(!hitch.visible)return
+    const z=vehicleStats.semi.trailer.z
+    hitch.position.set(q.x-z*sin(q.yaw),q.y+.075,q.z-z*cos(q.yaw))
+    hitch.rotation.y=q.yaw
+    paint.color.setHex(coupleAngle(car)==null?0xffae39:0x50ff92)
+  }
   const blasts=detonation(world,scene)
   const guide=previewGuide(),ordnance=throwEffects()
   world.add(guide.group,ordnance.group)
@@ -302,7 +330,7 @@ export function createView(canvas,options){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
     const slot=key==='players'?outfit(a):a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?(a.kind==='bolt'?makeBolt():a.web||a.bomb?payload(a.web):a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
+      key==='projectiles'?(a.kind==='bolt'?makeBolt():a.web||a.bomb||a.venom?payload(a.web,a.venom):a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
         residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job):person(a))
     if(a.role)m.userData.resetPose?.()
     spare.delete(slot)
@@ -719,7 +747,11 @@ export function createView(canvas,options){
         else if(me.action==='cancel')sound('cancelThrow',.76,view.audioTime)
         primed=ready
       }
-      const rig=follow(pos,me,view,cars,dt,craft,state.poles)
+      const lens=mount?.kind==='jetpack'?{...view,yaw:yaw+(view.kickX||0),pitch:view.pitch+(view.kickY||0)}:view
+      const rig=follow(pos,me,lens,cars,dt,craft,state.poles)
+      zone.visible=!!rig.impact
+      if(zone.visible)zone.position.set(rig.impact.x,rig.impact.y+.09,rig.impact.z)
+      hitchGuide(!me.seat&&cars.get(me.vehicle))
       waterFx.update(t,camera.position,state,me,pos)
       const {foreground}=rig
       exterior=!view.photo&&rig.exterior
@@ -843,18 +875,18 @@ export function createView(canvas,options){
         reticle.dataset.radius='8'
         reticle.style.setProperty('--focus','8px')
         const gun=gunOf(station)
-        const status=gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
+        const status=rig.impact&&!gun.bomb?'R 切換機腹航彈':gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
         const hit=plate&&plate.heat==null?'　'+plate.text:''
         const missile=missileMode(station.kind,station.coax,aim)
         const heavy=missile||gun.interval
         const count=station.rounds??(gun.capacitor?1:magazine.clip)
         const wait=heavy&&station.gunWait>0?(gun.capacitor?'冷卻 ':count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
-        const caption=(missile&&!fighter(station.kind)?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?count+'/'+magazine.clip:'∞')+'　'+wait+hit
+        const caption=(missile&&!fighter(station.kind)?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+magazine.clip:'∞')+'　'+wait+hit
         if(target.textContent!==caption)target.textContent=caption
         const dot=clear?strikeDot:obstruction
         if(dot){
           mark.copy(clear?sight.impact:sight.pose.muzzle).project(camera)
-          dot.hidden=!!gun.bomb||abs(mark.z)>=1||abs(mark.x)>1||abs(mark.y)>1
+          dot.hidden=!!rig.impact||!!gun.bomb||abs(mark.z)>=1||abs(mark.x)>1||abs(mark.y)>1
           dot.style.left=(1+mark.x)*50+'%'
           dot.style.top=(1-mark.y)*50+'%'
         }

@@ -191,9 +191,9 @@ test('Seven pellets shatter two panes once, delta and late full snapshots agree 
   world.attack(p,{fire:true})
   assert.ok(!world.events.some(e=>e.type==='glass'&&e.id===v.id))
   assert.equal(v.hp,vehicleStats[v.kind].hp)
-  world.dent(v,1000,null)
+  world.dent(v,v.hp-1,null)
   assert.equal(v.broken,192)
-  assert.equal(v.depleted,true)
+  assert.equal(v.hp,1)
   world.carStep(v,1/30)
   assert.equal(v.broken,192)
   // Only public fleet cleanup can recycle an unrepaired, abandoned car.

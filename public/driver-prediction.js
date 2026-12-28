@@ -205,7 +205,8 @@ export function driverPrediction(){
     const floor=elapsed>0&&elapsed<300?min(now,arrival.at+elapsed*1.001):now
     arrival={tick,at:floor}
     // Controls and health always belong to the latest snapshot.
-    for(const key of ['hp','depleted','structure','warningSmoke','destroyed','boost','boostFade','charge','boostHeld','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent'])car[key]=v[key]
+    for(const key of ['hp','depleted','spoolActive','warningSmoke','destroyed','boost','boostFade','charge','boostHeld','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent'])car[key]=v[key]
+    if(v.spoolActive!=null&&v.grounded&&(!v.spoolActive||v.rpm===1))car.rpm=v.rpm
     while(inputs.length>1&&inputs[1].input.seq<=p.ack)inputs.shift()
     goal=copy(v)
     goal._.rain=car._.rain=rain

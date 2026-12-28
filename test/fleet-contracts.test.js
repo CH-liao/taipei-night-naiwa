@@ -239,7 +239,7 @@ for(const [kind,x,y,z,yaw] of [
     const error=Math.atan2(Math.sin(target-v.yaw),Math.cos(target-v.yaw))
     const turn=Math.min(1,Math.max(-1,-error*1.28+v.spin*.23))
     let input
-    if(kind==='heli')input={z:v.y>43?1:0,jump:v.y<g.y-2.2,crouch:v.y>g.y+2.2}
+    if(kind==='heli')input={z:v.rpm<1||v.y>43?1:0,jump:v.y<g.y-2.2,crouch:v.y>g.y+2.2}
     if(kind==='sub')input={z:.8,jump:v.y<g.y-1.2,crouch:v.y>g.y+1.2}
     if(kind==='boat')input={x:turn,z:.67}
     if(kind==='tandem'){

@@ -1,5 +1,5 @@
-import {flies,nitrous} from './public/flight-input.js'
-import {spendHeavy,absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
+import {flies,nitrous,helicopter} from './public/flight-input.js'
+import {armor,spendHeavy,absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
 import {stations,guided,fighter,gunPose,barrelClearance} from './public/gunnery.js'
 import {busStop,crewTask,crewTitles,installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
@@ -169,7 +169,7 @@ function makeVehicle(id, kind, pos, path) {
 function storeCondition(p,v) {
   p._.storedCars ??= {}
   const {hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}=v
-  p._.storedCars[v.kind]={warningSmoke:v.warningSmoke,structure:v.structure,hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}
+  p._.storedCars[v.kind]={warningSmoke:v.warningSmoke,hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}
 }
 
 function atPath(path, fraction) {
@@ -397,6 +397,7 @@ export class World {
       // Legacy inputs used Space for climb and brake simultaneously.
       if(raw.flight!==true&&i.jump)i.brake=false
       i.flight=true
+      if(helicopter(p.kind))i.rotorStart=!raw.safe&&!raw.wheel&&i.z>0&&(raw.rotorStart??!i.sprint)===true
       i.sprint=i.z>=0&&raw.flight===true&&i.sprint&&!i.brake&&!raw.safe&&!raw.wheel&&!p.seat
       if(i.sprint)i.z=1
       i.nitro=i.z>=0&&!p.seat&&nitrous(p.kind)&&raw.nitro===true&&!raw.safe&&!raw.wheel
@@ -494,7 +495,10 @@ export class World {
     if (op === 'drop') return this.drop(p)
     if (op === 'repair') return this.repair(p)
     if (op === 'vehicle') {
-      const v = this.vehicles.find(v => v.id === p.vehicle)
+      const air=helicopter(p.kind)
+      if(air&&value!=='engine')return
+      const v = (air?this.craft:this.vehicles).find(v => v.id === p.vehicle)
+      if(air&&!v?.grounded)return this.notice(id,'請降落停穩再熄火')
       if (!v?.hp || v.seats[0] !== id || v.sinking || v.roll) return
       if (value === 'horn' && !(v._.hornAt > this.time)) {
         v._.hornAt = this.time + .6
@@ -764,7 +768,6 @@ export class World {
     if (p.money < price) return this.notice(p.id, '餘額不足')
     p.money -= price
     v.warningSmoke=false
-    v.structure=fleetSpecs[v.kind].hp
     setVehicleHealth(v,fleetSpecs[v.kind].hp)
     Object.assign(v, { broken: 0, damage: emptyDamage,
       punctures: 0, lightsBroken: 0, pressure: Array(Math.max(4,vehicleStats[v.kind]?.axles.length??0)).fill(1), frontWing:0, service: 1.25 })
@@ -978,6 +981,7 @@ export class World {
     if(v.expired)return
     if(!seat&&v.trialPickup){v.trialUntil=this.time+90;v.trialPickup=0}
     v.seats[seat] = a.id
+    if(!seat&&helicopter(v.kind)&&v.grounded)v.ignition=true
     if (!seat && !craftStats[v.kind]) {
       v.ignition = true
       v.park = false
@@ -1458,7 +1462,7 @@ export class World {
     v.warningSmoke=true
     m.crash=.5
     this.events.push({type:'crash',id:v.id,face:'front',speed,warning:true,...eyes(v,.65)})
-    this.dent(v,speed*2.2,null,undefined,'collision')
+    this.dent(v,min(speed*2.2,fleetSpecs[v.kind].hp*.7),null,undefined,'collision')
     this.notice(driver.id,'撞樓冒煙！再次高速撞樓會爆炸，停穩按 B 維修')
     return true
   }
@@ -1466,7 +1470,7 @@ export class World {
   destroyHull(v,by,highImpact=false){
     if(v.destroyed||!v.hp)return
     const s=fleetSpecs[v.kind]
-    Object.assign(v,{hp:0,structure:0,warningSmoke:false,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
+    Object.assign(v,{hp:0,depleted:true,spoolActive:false,warningSmoke:false,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
       lightsBroken:15,broken:65535,punctures:15,siren:false,blink:0,speed:0,spin:0,lateral:0,vy:0,
       rpm:0,gunWait:0,recoil:0,lock:0,target:null,boost:0,damage:{front:1,rear:1,left:1,right:1}})
     if(flies(v.kind)){
@@ -1502,25 +1506,18 @@ export class World {
 
   dent(v, damage, by, point, channel, structural) {
     v._.lastStructuralLoss=0
-    const combat=channel==='bullet'||channel==='heavy'||channel==='blast'
-    const raw=damage
-    if(channel)damage*=absorption(v,channel)
-    if (!v.hp || !(damage>0)) return
-    const capacity=fleetSpecs[v.kind].hp
-    if(combat){
-      const protection=({tank:.63,apc:.74,armored:.81,military:.91,gunship:.86})[v.kind]??1
-      const amount=structural!=null?structural*protection:
-        channel==='bullet'?raw*.14*absorption(v,'bullet'):damage*.76
-      const previous=v.structure??capacity
-      v.structure=max(0,previous-amount)
-      v._.lastStructuralLoss=previous-v.structure
-    }
-    const before=vehicleHealth(v)
-    // Condition can bottom out without erasing velocity or unseating anyone.
-    // Future hits still dent panels and damage individual lamps and tyres.
-    const lost = min(fleetSpecs[v.kind].hp, Math.ceil(damage*(v.kind==='f1'?1.45:1)))
-    setVehicleHealth(v,before-lost)
-    if(before>0&&v.depleted&&by)this.crime(by,1)
+    if(!v.hp||!(damage>0))return
+    const before=v.hp
+    // Per-round mounted damage is already calibrated for the firing cadence.
+    const protection=({tank:.63,apc:.74,armored:.81,military:.91,gunship:.86})[v.kind]??1
+    const light=channel==='bullet'&&(armor[v.kind]||stations[v.kind])
+    const amount=structural!=null?structural*protection:
+      damage*(channel==='gatling'?.75*absorption(v,'bullet'):absorption(v,channel))*(light?.35:1)
+    const lost=min(before,amount)
+    v._.lastStructuralLoss=lost
+    const remaining=before-lost<.0005?0:Math.round((before-lost)*1e6)/1e6
+    if(remaining>0)setVehicleHealth(v,remaining)
+    else if(by)this.crime(by,1)
     const spec = vehicleStats[v.kind]
     if (!spec && craftStats[v.kind] && lost>0) dentCraft(v,point,lost)
     if (spec && lost > 0) {
@@ -1529,7 +1526,7 @@ export class World {
       const z = (dx * sin(v.yaw) + dz * cos(v.yaw)) / spec.d
       const zone = abs(z) >= abs(x) ? z >= 0 ? 'front' : 'rear' : x < 0 ? 'left' : 'right'
       v.damage = { ...v.damage, [zone]: min(1, v.damage[zone] + 2 * lost / spec.hp) }
-      if(v.kind==='f1'&&zone==='front')v.frontWing=min(1,(v.frontWing||0)+lost/55)
+      if(v.kind==='f1'&&zone==='front'&&lost>35&&(!channel||channel==='collision'))v.frontWing=min(1,(v.frontWing||0)+lost/160)
       const wheel = wheelContact(v, point)
       if (wheel >= 0 && !(v.punctures & (1 << wheel))) {
         v.punctures |= 1 << wheel
@@ -1543,7 +1540,7 @@ export class World {
         v.lightsBroken |= side << (z >= 0 ? 0 : 2)
       }
     }
-    if(combat&&v.structure<=0)this.destroyHull(v,by)
+    if(remaining<=0)this.destroyHull(v,by)
   }
 
   trace(source, origin, dir, range) {
@@ -1688,7 +1685,7 @@ export class World {
     let injured = false
     for (const [target, hit] of hits) {
       const {damage,point,impact,part,distance}=hit
-      if (target.seats) this.dent(target, damage*(w.vehicleMultiplier??1), p, point,'bullet',k===19?3.1*w.vehicleMultiplier:undefined)
+      if (target.seats) this.dent(target, damage*(w.vehicleMultiplier??1), p, point,k===19?'gatling':'bullet')
       else if (target.hp && !target.protect) {
         this.hurt(target, damage, p, impact, { weapon: k, point, part, distance },hit)
         injured = true
@@ -1806,7 +1803,30 @@ export class World {
     }
   }
 
-  projectileStep(g, dt) {
+  corrosion(a,owner,damage,point){
+    if(a.seats){
+      const before=a.hp
+      this.dent(a,damage,owner,point,'corrosion')
+      confirmArmor(this,a,owner,before)
+    }else this.hurt(a,damage,owner,angle(owner,a),{cause:'venom',point:point&&eyes(point,0)})
+  }
+
+  tickPoison(a){
+    const stacks=a._.poisons
+    if(!stacks)return
+    for(const dose of stacks){
+      while(a.hp&&dose.left&&dose.next<=this.time+1e-8){
+        this.corrosion(a,dose.owner,dose.damage)
+        dose.left--
+        dose.next++
+      }
+    }
+    a._.poisons=stacks.filter(d=>a.hp&&d.left)
+    a.poisoned=a._.poisons.length
+    if(!a.poisoned)delete a._.poisons
+  }
+
+  projectileStep(g, dt, rewind) {
     if (g.kind === 'bolt') return this.boltStep(g, dt)
     const p=g._?.owner??this.players.get(g.by),w=g._?.gun??weapons[g.weapon]
     let direct,material
@@ -1826,13 +1846,24 @@ export class World {
         g.pitch=atan2(dy,hypot(g.vx,g.vz))
       }
       const peers=g.source?this.vehicles.concat(this.craft).filter(v=>v.id!==g.source):null
-      const {target,end}=peers?traceScene(p,g,d,step,peers,this.actors.filter(a=>a.vehicle!==g.source),null,this.poles):this.trace(p,g,d,step)
+      const {target,end}=rewind?rewind.trace(p,g,d,step):peers?traceScene(p,g,d,step,peers,this.actors.filter(a=>a.vehicle!==g.source),null,this.poles):this.trace(p,g,d,step)
       if(peers)paneHits(this,g,end,peers)
       const impact=target||separation(end,g)<step-1e-6
       g.fuse=down(g.fuse,dt)
       if(!impact&&g.fuse){Object.assign(g,end);return true}
       direct=target
       Object.assign(g,along(end,d,-.012))
+      if(w.venom){
+        if(direct?.hp&&!direct.protect&&direct!==p&&!(p?.team&&p.team===direct.team)){
+          this.corrosion(direct,p,w.damage,g)
+          if(direct.hp){
+            const stacks=direct._.poisons??=[]
+            stacks.push({owner:p,next:this.time+1,left:w.ticks,damage:w.tickDamage})
+            direct.poisoned=stacks.length
+          }
+        }
+        return false
+      }
       if(w.web){
         // A net can wrap multiple exposed walkers but cannot bind through
         // a wall, reach a crew through armour or chain-root someone.
@@ -1846,7 +1877,7 @@ export class World {
           a._.webReady=this.time+w.stun+1.25
           a._.dodge=0;a._.jump=false;a.speed=0
         }
-        this.events.push({type:'web',id:p.id,projectile:g.id,...eyes(g,0)})
+        this.events.push({type:'web',radius:w.radius,id:p.id,projectile:g.id,...eyes(g,0)})
         return false
       }
       if(w.delay){
@@ -1893,7 +1924,8 @@ export class World {
       const dmg=a===direct?w.damage:(w.blast??w.damage)*min(1,(w.launcher?1.25:2)*(1-d.dist/w.radius))
       if(a.seats){
         const hp=vehicleHealth(a)
-        this.dent(a,dmg,p,g,a===direct?'heavy':'blast',a===direct?g._?.gun?.structure:undefined)
+        const channel=a!==direct?'blast':w.piercing?'piercing':'heavy'
+        this.dent(a,dmg*(w.vehicleMultiplier??1),p,g,channel,a===direct&&!w.piercing?g._?.gun?.structure:undefined)
         if(g.source)confirmArmor(this,a,p,hp)
       }
       else{
@@ -2067,7 +2099,7 @@ export class World {
       if (blockedByWall(home, craftStats[v.kind], null, airBounds) ||
           bodies.some(u => u !== v && carsTouch(home, u)) ||
           this.actors.some(a => a.hp && !a.vehicle && abs(a.y - home.y) < 2 && contact(home, a, radius(a) + .6))) return
-      Object.assign(v, home,{punctures:0,lightsBroken:0,park:false,destroyed:false,warningSmoke:false,structure:home.hp,ignition:true,boost:0})
+      Object.assign(v, home,{punctures:0,lightsBroken:0,park:false,destroyed:false,warningSmoke:false,depleted:false,ignition:true,boost:0})
       return
     }
     const driver = this.find(v.seats[0])
@@ -2095,7 +2127,7 @@ export class World {
       this.dent(v, speed * 2.2, driver,undefined,'collision')
     }
     const command = v.expired?{crouch:true,z:0,brake:true}:recoveryInput(this, v, driver)
-    if(driver&&nitrous(v.kind)&&command?.nitro&&!v.boostHeld&&(v.charge??1)>=1&&!command.brake&&
+    if(driver&&(!helicopter(v.kind)||v.rpm>=1)&&nitrous(v.kind)&&command?.nitro&&!v.boostHeld&&(v.charge??1)>=1&&!command.brake&&
        (v.kind!=='skycar'||v.deploy>=.99)){
       this.events.push({type:'nitro',id:driver.id,...eyes(v,0)})
     }
@@ -3353,7 +3385,7 @@ export class World {
       const home = { kind: v.kind, x: m.home.x, y: ground(m.home.x, m.home.z), z: m.home.z, yaw: m.home.yaw }
       if (blockedByWall(home, stats) || this.poleContact(home, true) || this.craft.some(u => carsTouch(home,u)) ||
           this.vehicles.some(u => u !== v && carsTouch(home, u))) return
-      Object.assign(v, home, { destroyed:false,warningSmoke:false,structure:stats.hp,hp: stats.hp, depleted:false, frontWing:0, speed:0, roll:0, broken:0, damage:emptyDamage, ...healthParts,
+      Object.assign(v, home, { destroyed:false,warningSmoke:false,hp: stats.hp, depleted:false, frontWing:0, speed:0, roll:0, broken:0, damage:emptyDamage, ...healthParts,
         blink:0, beam:1, ignition:true, park:false, service:0, door0:0, door1:0, stuck0:0, stuck1:0 })
       m.kick=m.bounce=m.cross=m.dive=0
       resetDrive(v)
@@ -3664,7 +3696,9 @@ export class World {
     }
     this.actors = [...this.players.values(), ...this.npcs]
     this.mobile = this.vehicles.concat(this.craft)
+    for(const a of this.mobile)if(a.poisoned)this.tickPoison(a)
     for (const a of this.actors) {
+      if(a.poisoned)this.tickPoison(a)
       if(a._.asleep)continue
       if(a._.wreckUntil){
         if(this.time+1e-8>=a._.wreckUntil){

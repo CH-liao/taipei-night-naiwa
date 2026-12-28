@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {flies,flightKeys,nitrous} from '../public/flight-input.js'
+import {helicopter,flies,flightKeys,nitrous} from '../public/flight-input.js'
 import {craftSpecs,marine,fleetSpecs} from '../public/rules.js'
 import {water} from '../public/map.js'
 import {blockedByWall} from '../public/driving.js'
@@ -23,9 +23,10 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
       yaw=Math.max(yaw,Math.abs(v.yaw-Math.PI/2))
     }
   }
-  assert.equal(flightKeys(kind,k=>k==='KeyC').jump,true)
+  assert.equal(flightKeys(kind,k=>k==='KeyC').jump,false)
   assert.equal(flightKeys(kind,k=>k==='Space').fire,false)
   assert.equal(flightKeys(kind,k=>k==='ControlRight').jump,true)
+  if(helicopter(kind))run(90,['KeyW'])
   run(99,['KeyW','ControlLeft'])
   assert.ok(v.y>1&&v.speed>1,JSON.stringify([v.y,v.speed]))
   run(8,['KeyW'],.4)
@@ -40,9 +41,9 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
   if(!nitrous(kind))return
   if(kind==='skycar')v.deploy=1
   if(kind==='jet'||craftSpecs[kind].runway){
-    run(1,['KeyX','KeyW','KeyC'])
+    run(1,['KeyX','KeyW','ControlLeft'])
     assert.ok(v.grounded&&!v.boost&&v.charge===1)
-    run(90,['KeyW','KeyC'])
+    run(90,['KeyW','ControlLeft'])
     assert.ok(!v.grounded)
   }
   run(1,['KeyX','KeyW'])
@@ -110,6 +111,7 @@ for(const [kind,s] of Object.entries(craftSpecs))test('wall or bank deflects the
   const start=boat?{x:channel.x+channel.w/2-s.d/2-.18,y:channel.y,z:channel.z,yaw:Math.PI/2}:
     {x:-74.5,z:121.5+s.d/2+.18,y:0,yaw:Math.PI}
   const v=parkedCraft({...start,kind},1)
+  if(helicopter(kind))Object.assign(v,{spoolActive:true,rpm:1})
   v.speed=16
   let impact=0
   navigate(v,{},dt,[],speed=>impact=speed,()=>true)
@@ -120,7 +122,7 @@ for(const [kind,s] of Object.entries(craftSpecs))test('wall or bank deflects the
 })
 
 for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
-  test(kind+' · half of tuned road speed through takeoff, strafe and double-speed nitro, full speed after landing',()=>{
+  test(kind+' · 60% of tuned road speed through takeoff, strafe and double-speed nitro, full speed after landing',()=>{
     for(const upgraded of [false,true]){
       const v=parkedCraft({kind,x:340,y:0,z:-940,yaw:Math.PI/2},1)
       if(upgraded)Object.assign(v,{kit:2048,mod:2})
@@ -134,13 +136,13 @@ for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
       const speed=()=>Math.hypot(v.speed,v.lateral)
       for(let i=0;i<24;i++){
         step({...cruise,jump:true})
-        assert.ok(!v.grounded&&speed()<=groundSpeed*.5+1e-6)
+        assert.ok(!v.grounded&&speed()<=groundSpeed*.6+1e-6)
       }
-      assert.ok(v.y>3&&Math.abs(speed()-groundSpeed*.5)<1e-6)
+      assert.ok(v.y>3&&Math.abs(speed()-groundSpeed*.6)<1e-6)
       for(let i=0;i<55;i++){
         step({...cruise,sprint:true,nitro:true,x:.8,jump:i>25,crouch:i>25})
-        assert.ok(speed()<=groundSpeed*(v.boost ? 1 : .5+.5*(v.boostFade||0)/.38)+1e-6)
-        if(i===20)assert.ok(Math.abs(speed()-groundSpeed)<.01)
+        assert.ok(speed()<=groundSpeed*(v.boost ? 1.2 : .6+.6*(v.boostFade||0)/.38)+1e-6)
+        if(i===20)assert.ok(Math.abs(speed()-groundSpeed*1.2)<.01)
       }
       assert.ok(v.charge<1)
       for(let i=0;i<90;i++)step({flight:true,brake:true,crouch:true})
@@ -172,6 +174,7 @@ test('holding S brakes into reverse across the entire catalogue on land or water
     w.craft=w.craft.filter(u=>u===v)
     w.npcs=[]
     w.board(p,v,0,true)
+    if(helicopter(kind))Object.assign(v,{rpm:1,spoolActive:true})
     const reverse={z:-1,...flightKeys(kind,k=>k==='KeyS')}
     for(let i=0;i<90;i++){
       w.input(p.id,reverse)

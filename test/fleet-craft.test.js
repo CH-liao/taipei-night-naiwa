@@ -26,7 +26,9 @@ const river=water[0]
 function fresh(kind,options={}){
   const marine=craftSpecs[kind].marine
   const site=marine?{x:river.x,y:river.y,z:-700,yaw:0}:{x:300,z:-940,y:0,yaw:Math.PI/2}
-  return parkedCraft({kind,...site,...options},5)
+  const v=parkedCraft({kind,...site,...options},5)
+  if(['gunship','tandem','heli'].includes(kind))pilot(v,{z:1},90)
+  return v
 }
 function pilot(v,input,ticks,others=[],dt=1/30,onImpact=()=>assert.fail('unexpected impact '+v.kind)){
   for(let i=0;i<ticks;i++)navigate(v,input,dt,others,onImpact,()=>true)

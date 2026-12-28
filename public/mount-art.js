@@ -1,4 +1,4 @@
-import {podZ,ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
+import {ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
 import {sides,parts,carbon,dark,enamel,amber,steel,cyan,gold,white,disc,Y,loft,hull,tube} from './utility-kit.js'
 
 const olive=0x434b3c,sand=0x948363,black=0x272b28,clay=0x79604b
@@ -139,20 +139,24 @@ export function roofMount({kind,m,moving}){
 export function chinPod(kind,m,part){
   const [x,y,z,,length]=hardpoints[kind],bike=kind==='hoverbike'||kind==='jetpack'
   const tone=kind==='jet'?0x225e92:kind==='vtol'?0x529d9c:bike?0x713de8:0x565860
-  const w=bike?.074:kind==='stealth'?.213:.164
-  const h=bike?.089:kind==='vtol'?.166:.253
-  const collar=z-(bike?.082:.16)
-  hull(m,carbon,[[collar-.5*length,w*.6,y+.014,y+h],[collar-.22*length,w,y-w*.579,y+h],[collar,w*.91,y-w*.673,y+h]],x,w*.32)
-  m.rail(steel,[x,y,collar-.1],[x,y,z],w*.52,w*.52)
-  const root={jet:2.784,vtol:2.21,stealth:2.972,hoverbike:.93}[kind]??z*.68
-  m.rail(carbon,[x,y+h*.85,root-.14],[x,y,z-.13],w*1.26,w)
-  m.rail(steel,[x,y+h,root-.11],[x,y+w,z-.12],w*.65,w*.46)
-  if(kind==='hoverbike')m.rail(steel,[.139,.339,.83],[x,.351,.931],.087,.068)
-  for(const s of sides){
-    m.rail(tone,[x+s*w,y+h*.456,z-.254*length],[x+s*w*.918,y+.043,collar],w*.314)
-    m.add(bike?cyan:gold,x+s*w,y+.033,collar-.02,w*.12,.019,.061)
+  const w=bike?.074:kind==='skycar'?.091:kind==='stealth'?.213:.164
+  // A vertical bearing connects the fixed belly to the yaw joint.
+  const rise=({heli:.61,tandem:.82,bizjet:.83,ufo:.56,jet:.65,stealth:.58,vtol:.64,b2:.49})[kind]??(bike?.22:.39)
+  if(kind==='skycar'){
+    m.rail(carbon,[0,.54,2.23],[0,y+.1,2.45],.15,.075)
+  }else{
+    m.rail(carbon,[x,y+.035,z],[x,y+rise,z],w*.49,w*1.12)
+    disc(m,steel,x,y+.095,z,w*1.17,.075,w*1.17)
   }
+  if(kind==='hovercar')m.rail(carbon,[0,.59,1.93],[0,y+.14,z-.03],.14,.075)
+  if(kind==='hoverbike')m.rail(steel,[.139,.44,.83],[x,y+rise*.9,z],.087,.068)
+  if(kind==='jetpack')m.rail(steel,[x,.98,-.16],[x,y+rise*.8,z],.068,.063)
   const t=parts(),r=w*.313
+  if(kind==='skycar'){
+    const base=parts()
+    base.rail(steel,[0,0,0],[0,.09,-.21],.074,.08)
+    part('bearing',base,[x,y,z])
+  }
   loft(t,steel,[[-.06,0,w*.661,w*.683],[length*.186,0,w*.627,w*.598],[length*.238,0,r,r],[length-.012,0,r*.84,r*.84]],0,10)
   for(let i=0;i<3;i++)disc(t,carbon,0,0,length*(.321+.113*i),r*2.632,length*.045,r*2.632,Y)
   loft(t,black,[[length*.732,0,r,r],[length*.781,0,r*1.53,r*1.53],[length,0,r*1.41,r*1.41],[length,0,.008,.008]],0,10)
@@ -182,7 +186,7 @@ export function aimBarrel(mesh,v,kind,air=false){
   const extension=max(0,min(1,v.extension??1)),back=length*extension-tip
   mesh.rotation.set(-pitch,yaw,mesh.rotation.z,'YXZ')
   const retreat=back*cos(pitch)
-  mesh.position.set(x-sin(yaw)*retreat,(air||kind==='tank'?y:0)-back*sin(pitch),(air?podZ(kind,yaw,v.aft):pin)-cos(yaw)*retreat)
+  mesh.position.set(x-sin(yaw)*retreat,(air||kind==='tank'?y:0)-back*sin(pitch),(air?z:pin)-cos(yaw)*retreat)
   mesh.scale.z=extension
   mesh.visible=tip>0
 }

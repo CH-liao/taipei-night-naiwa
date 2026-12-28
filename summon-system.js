@@ -4,7 +4,8 @@ import { craftSpecs as craftStats, fleetSpecs, roadSpecs } from './public/rules.
 import { findCraftSite } from './public/summon-sites.js'
 import { gap } from './public/contracts.js'
 
-const replaceDelay = 7.5, destroyedDelay = 15
+const replaceDelay = 7.5
+const heavyWreck=new Set(['tank','railtank','apc','mech','spider','gunship','skyfort','ufo2','jet','stealth','vtol','b2'])
 const occupied = v => v.seats.some(Boolean)
 const stopped = v => Math.hypot(v.speed,v.lateral,v.vy||0) < .2
 const remaining = (fleet,time) => Math.max(0,Math.ceil((fleet.ready-time-1e-8)*2)/2)
@@ -20,7 +21,7 @@ function remember(world,v) {
   // Hoverbike missiles use a launch timer, not a finite ammunition pack.
   // Neither reordering the same model nor alternating models repairs it.
   v._.fleet.stock[v.kind] = {
-    charge:v.charge,warningSmoke:v.warningSmoke,structure:v.structure,hp:v.hp, depleted:v.depleted, broken:v.broken, damage:v.damage, gearBent:v.gearBent, reloadAt:world.time+(v.cooldown||0),
+    venom:v._.venom,heavyReady:v._.heavyReady,charge:v.charge,warningSmoke:v.warningSmoke,hp:v.hp, depleted:v.depleted, broken:v.broken, damage:v.damage, gearBent:v.gearBent, reloadAt:world.time+(v.cooldown||0),
     ...(v.rounds!=null||v.belt!=null?{mount:{reloadSlot:v.reloadSlot,rounds:v.rounds,belt:v.belt,gunSpan:v.gunSpan,
       ready:world.time+(v.gunWait||0)}}:{}),
     pressure:v.pressure,punctures:v.punctures,lightsBroken:v.lightsBroken,frontWing:v.frontWing
@@ -30,6 +31,7 @@ function remember(world,v) {
 function wreck(world,v) {
   const m = v._
   if (m.wreckAt !== undefined) return
+  const destroyedDelay=heavyWreck.has(v.kind)?30:15
   m.wreckAt = world.time
   m.fleet.ready = world.time + destroyedDelay
   delete m.fleet.stock[v.kind]
@@ -65,9 +67,10 @@ export function callCraft(world,p,kind,order=false) {
   const saved = fleet.stock[kind]
   if (saved) {
     craft.hp = saved.hp
+    craft._.venom=saved.venom
+    craft._.heavyReady=saved.heavyReady
     if(saved.charge!=null)craft.charge=saved.charge
     if(saved.warningSmoke)craft.warningSmoke=true
-    if(saved.structure!=null)craft.structure=saved.structure
     if(saved.depleted)craft.depleted=true
     craft.broken = saved.broken
     if(saved.damage)craft.damage=saved.damage

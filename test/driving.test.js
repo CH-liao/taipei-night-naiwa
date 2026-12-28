@@ -142,7 +142,7 @@ test('full throttle against a thin pillar never penetrates, reversing gets clear
   assert.ok(v.z < 1 && v.speed < -8)
 })
 
-test('a zero-condition car keeps its driver until submerged, then waits for a clear home', () => {
+test('a depleted car ejects its driver, then waits for a clear home', () => {
   const { v, p, w } = course('apex')
   const blocker = new World().vehicles[0]
   Object.assign(blocker, v._.home, { kind: 'sedan' })
@@ -150,11 +150,9 @@ test('a zero-condition car keeps its driver until submerged, then waits for a cl
   Object.assign(v, { speed: 25, spin: 1, lateral: 3, slip: .5, braking: 1, steer: -.5, accel: -4 })
   w.dent(v, 500, p)
   assert.equal(v.depleted,true)
-  assert.deepEqual([p.hp,p.vehicle,v.speed,v.spin,v.lateral],[100,v.id,25,1,3])
-  assert.ok(!w.events.some(e=>e.type==='boom'))
-  w.leave(p,null,true)
-  Object.assign(v,{hp:0,respawn:16,sinking:5})
-  for (let i = 0; i < 490; i++) w.step(dt)
+  assert.deepEqual([p.vehicle,v.speed,v.spin,v.lateral],[null,0,0,0])
+  assert.equal(w.events.filter(e=>e.wreck===v.id).length,1)
+  for (let i = 0; i < 550; i++) w.step(dt)
   assert.equal(v.hp, 0)
   w.vehicles.pop()
   w.step(dt)

@@ -84,6 +84,7 @@ for(const k of callModels)test('solo M menu to F driver and powered departure ·
   assert.equal(v.seats[0],p.id)
   const from={x:v.x,y:v.y,z:v.z}
   const lift=!!craftSpecs[k]&&!marine(k)&&!['maglev','skycar'].includes(k)
+  if(['heli','gunship','tandem'].includes(k))for(let j=0;j<90;j++){w.input(p.id,{z:1});w.step(dt)}
   let first=-1
   for(let tick=0;tick<30;tick++){
     const rise=lift&&k!=='jet'&&!craftSpecs[k].runway

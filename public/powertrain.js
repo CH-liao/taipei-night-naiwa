@@ -80,7 +80,7 @@ export function articulation(v,h){
     const a=v.hitch||0
     v.hitch=clamp(a+h*((-v.speed*sin(a)+(v.lateral-1.45*v.spin)*cos(a))/5.86-v.spin),-1.43,1.43)
   }
-  if(v.kind==='f1'&&(v.braking||abs(v.steer)>.42||v.speed<18))v.mode=0
+  if(v.kind==='f1'&&(v.braking||abs(v.steer)>.48||v.speed<16))v.mode=0
   if(v.kind==='dragster'&&v.speed<2)v.mode=0
   if(v.mode!=null||v.deploy){
     const step=h*(v.kind==='f1'?4:1.6)

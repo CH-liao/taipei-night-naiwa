@@ -403,6 +403,7 @@ function connect(ready){
     me=state.players.get(room.id)
     if(!me)return
     const spawn=!prev||prev.id!==me.id||view.wasDead&&me.hp>0
+    if(!me.hp||me.kind!=='b2'||me.seat||!state.craft.get(me.vehicle)?.hp)view.bombSight=false
     const reset=spawn||msg.full||me.vehicle!==view.vehicle
     movement.receive(me,state,performance.now(),reset,msg.tick)
     if(!me.hp&&!view.wasDead||spawn&&view.wasDead){
@@ -415,6 +416,7 @@ function connect(ready){
     if(me.vehicle!==view.vehicle||me.seat!==view.seat){
       look.board(performance.now(),me,state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle))
       view.seat=me.seat
+      view.bombSight=false;view.kickX=view.kickY=0
       coax=false;localShot=0;view.plate=null
       resetInput()
     }
@@ -527,6 +529,10 @@ function eventEffect(e){
     return
   }
   if(e.type==='mounted'){
+    if(e.id===me.id&&me.kind==='jetpack'&&me.vehicle===e.source){
+      view.kickX=(view.kickX||0)+(Math.random()-.5)*.006
+      view.kickY=Math.min(.038,(view.kickY||0)+.007)
+    }
     const predicted=e.id===me.id&&localShot&&e.trigger===localShot
     if(predicted)localShot=0
     const material=e.projectile?null:surface({...e,type:'shot',weapon:3},state.vehicles,245,state.craft)
@@ -657,13 +663,26 @@ window.addEventListener('wheel',e=>{
 },{capture:true,passive:false})
 let scrollAt=-Infinity,scrollSlot=0
 window.addEventListener('wheel',e=>{
-  if(!options.quickWheel||!me?.hp||me.vehicle||!cameraControl||panel.open||wheel.active||
+  if(me?.hp&&me.vehicle&&!me.seat&&me.kind==='excavator'&&cameraControl&&!panel.open&&!picker.held&&!e.ctrlKey&&!e.metaKey&&e.deltaY){
+    e.preventDefault()
+    act('equipment',e.deltaY<0?'+bucket':'-bucket')
+    return
+  }
+  if(!options.quickWheel||!me?.hp||me.vehicle&&!twoWheeler(me.kind)||!cameraControl||panel.open||wheel.active||
      picker.choosing||picker.held||backoff||leaving||document.hidden||e.ctrlKey||e.metaKey||
      e.altKey||!e.deltaY||view.aim&&isSniper(me.weapon))return
   e.preventDefault()
   const now=performance.now()
   if(now-scrollAt<100)return
   const dir=Math.sign(e.deltaY)*(options.reverseWheel?-1:1)
+  if(me.vehicle){
+    const slots=[0,2,3].filter(k=>me.inventory[k])
+    const slot=Math.max(0,slots.indexOf(me.rideGun?me.weapon:0))
+    scrollAt=now
+    act('equip',slots[(slot+dir+slots.length)%slots.length])
+    input()
+    return
+  }
   const base=me.weapon
   const start=now-scrollAt<300?scrollSlot:categoryOf(base)
   const usable=k=>{const mag=me.inventory[k];return mag&&(isMelee(k)||mag.ammo||mag.reserve)}
@@ -697,7 +716,7 @@ function interruptChord(e){
   resetInput()
   chord=true
   window.addEventListener('beforeunload',guardClose)
-  notify(keyHint(options.keys,me.vehicle?'放開組合鍵。飛行用 W + C 爬升，Shift 下降':'放開組合鍵。C 蹲下，V 閃避，Shift 衝刺'))
+  notify(keyHint(options.keys,me.vehicle?'放開組合鍵。飛行用 Ctrl 爬升，Shift 下降':'放開組合鍵。C 蹲下，V 閃避，Shift 衝刺'))
 }
 const wheelKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','KeyC','Space'])
 function windup(heavy=false){
@@ -741,7 +760,7 @@ function previewRound(local,index){
   room.reserved=gun.reserved(me.weapon)
   previewRounds(me,room.reserved)
 }
-let joint=0,coax=false,localShot=0
+let jointAt=0,jointTravel=0,joint=0,coax=false,localShot=0
 function mountedFlash(v,pose,voice){
   const {muzzle,dir}=pose
   scene.effect({type:'mounted',...muzzle,voice,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z,preview:true},me)
@@ -877,15 +896,20 @@ document.addEventListener('keydown',e=>{
     e.preventDefault()
     look.center(me,state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle),performance.now())
   }
+  if(code==='KeyV'&&me.vehicle&&!me.seat&&me.kind==='b2'){
+    view.bombSight=!view.bombSight
+    view.rear=false
+  }
+  if(code==='KeyY'||code==='KeyH'||code==='KeyF')view.bombSight=false
   if(code==='KeyY'){
     options.firstPerson=!options.firstPerson
     if(options.firstPerson&&me.vehicle&&riding(me.kind)&&Math.abs(view.pitch)<.18)view.pitch=ridingPitch(me.kind)??-.32
     save()
   }
-  if(code==='KeyZ'){options.shoulder*=-1;save()}
+  if(code==='KeyZ'&&me.kind!=='excavator'){options.shoulder*=-1;save()}
   if(code==='KeyH'&&me.vehicle&&!view.aim)view.rear=true
   if(code==='KeyL'&&guided(state.craft.get(me.vehicle)?.kind))view.aim=true
-  if(code==='KeyQ'&&isMelee(me.weapon))windup(true)
+  if(code==='KeyQ'&&!me.vehicle&&isMelee(me.weapon))windup(true)
   if(code==='KeyI')copyInvite()
   if(code==='KeyE'&&!me.vehicle){
     const {item,shop,open,booth,serving}=useTarget(me,state)
@@ -904,10 +928,14 @@ document.addEventListener('keydown',e=>{
     if(value)act('vehicle',value)
   }
   if(me.vehicle&&!me.seat){
+    if(me.kind==='excavator'){
+      const op={KeyQ:held('ShiftLeft')?'-boom':'+boom',KeyZ:'+elbow',KeyX:'-elbow'}[code]
+      if(op)act('equipment',op)
+    }
     if(code==='KeyE')act('equipment','mode')
     const names=['turret','boom','elbow','bucket']
     if(code==='Backslash'||me.kind==='excavator'&&code==='KeyR'){joint=(joint+1)%names.length;notify(['旋轉台','大臂','小臂','挖斗'][joint])}
-    if(code==='BracketLeft'||code==='BracketRight'||code==='Minus'||code==='Equal')act('equipment',(code==='BracketLeft'||code==='Minus'?'-':'+')+(me.kind==='tank'?'turret':names[joint]))
+    if(me.kind==='excavator'&&['BracketLeft','BracketRight','Minus','Equal'].includes(code))act('equipment',(code==='BracketLeft'||code==='Minus'?'-':'+')+names[joint])
   }
   if(code==='KeyR'&&me.vehicle&&hasSecondary(me.kind)){
     const body=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
@@ -1031,6 +1059,14 @@ document.addEventListener('mousemove',e=>{
   if(picker.held){picker.move(e,document.pointerLockElement===canvas);return}
   if(wheel.active){wheel.move(e,me,document.pointerLockElement===canvas);return}
   if(!me?.hp||panel.open||!cameraControl||document.hidden||view.rear)return
+  if(me.vehicle&&!me.seat&&me.kind==='excavator'&&(document.pointerLockElement===canvas||e.buttons)){
+    jointTravel+=e.movementX||0
+    if(Math.abs(jointTravel)>=18&&performance.now()-jointAt>=90){
+      act('equipment',jointTravel>0?'-turret':'+turret')
+      jointAt=performance.now()
+      jointTravel=0
+    }
+  }
   look.mouse(e,document.pointerLockElement===canvas,me.weapon,performance.now())
 })
 function predict(dt,t){
@@ -1042,6 +1078,11 @@ function predict(dt,t){
     if(!wheel.active&&isMelee(me.weapon)&&(held('fire')||held('KeyQ')))windup(held('KeyQ'))
     if(view.aim)view.rear=false
     if(!wheel.active)look.frame(me,v,flight,held,t,dt)
+    if(me.kind==='jetpack'){
+      const damp=Math.exp(-dt*9)
+      view.kickX=(view.kickX||0)*damp
+      view.kickY=(view.kickY||0)*damp
+    }
     if(!held('fire')||me.weapon!==19||me.overheat||!me.inventory[19]?.ammo||me.reload)view.motor=null
   }
   view.predictedCar=movement.frame(dt,controls(),me,state,t)

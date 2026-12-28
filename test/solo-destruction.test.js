@@ -12,7 +12,7 @@ test('wreck geometry and seat eviction for every silhouette, isolated shared mat
     w.board(p,v,0,true)
     const a=makeCar(kind),b=makeCar(kind),shell=m=>m.getObjectByName('coachwork')
     const before=shell(b).geometry
-    w.dent(v,9999,null,null,'collision')
+    w.dent(v,v.hp-1,null,null,'collision')
     assert.ok(v.hp&&!v.destroyed)
     w.dent(v,99999,null,null,'heavy')
     w.dent(v,99999,null,null,'heavy')

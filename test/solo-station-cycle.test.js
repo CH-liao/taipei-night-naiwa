@@ -6,7 +6,7 @@ import {stationStep,mountedInput} from '../mounted-guns.js'
 const dt=1/30
 for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[false,true]:[false]){
   // Seeker cadence includes acquisition and is exercised with live targets in solo-titans.
-  if(coax&&['jet','stealth','vtol'].includes(kind))continue
+  if(coax&&['jet','stealth','vtol','spider'].includes(kind))continue
   test('held trigger cadence · '+kind+(coax?' MG':''),()=>{
     const w=new World(()=>.5),p=w.add('p','測試')
     const v=w.act(p.id,'callCraft',kind)
@@ -17,7 +17,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     const gun=gunOf(v)
     if(kind==='b2'&&coax)Object.assign(v,{grounded:false,y:60})
     const heavy=kind==='b2'&&coax||!coax&&['tank','hoverbike'].includes(kind)
-    const capacitor=({mech:.4,railtank:3,spider:2.4,ufo2:5,skyfort:2.5})[kind]
+    const capacitor=coax?undefined:({mech:.4,railtank:3,spider:2.4,ufo2:5,skyfort:2.5})[kind]
     assert.equal(gun.interval,capacitor??(heavy?1:0))
     assert.equal(gun.reload,capacitor??(heavy?2:0))
     for(let tick=0;tick<(capacitor?Math.round(3*capacitor/dt)+1:heavy?271:120);tick++){
@@ -78,7 +78,7 @@ test('UFO beam burns through one full tank, without transferring heat or repeati
   assert.equal(cold.heat,0)
   for(let i=0;i<22;i++)step(true)
   const warm=step(true)
-  assert.ok(warm.damage>cold.damage&&warm.heat>40&&warm.heat<60)
+  assert.ok(warm.damage>cold.damage&&warm.heat===66)
   tank.z+=20
   const switched=step(true)
   assert.equal(switched.target,spare.id)

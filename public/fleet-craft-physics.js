@@ -68,7 +68,7 @@ const foldedRatio=.78
 export function specialAirLimit(v){
   const k=v.kind
   if(k!=='hoverbike'&&k!=='hovercar'&&k!=='skycar'&&k!=='jetpack')return Infinity
-  return craftTune(v).speed*(k==='skycar'?foldedRatio:1)*.5
+  return craftTune(v).speed*(k==='skycar'?foldedRatio:1)*.6
 }
 
 // Published mass includes the driver. Only occupied passenger slots and
@@ -160,7 +160,7 @@ export function fleetControls(v,input,h,ceiling=Infinity){
   const load=clamp((v.speed-prior)/(drive*h),-1,1)
   const rate=rotor?1.12:jet?.91:2.35
   const demand=kind==='catamaran'?abs(throttle):max(pace,abs(throttle)*.78)
-  v.rpm=slew(v.rpm,input&&!empty?(rotor?.91:.44)+(rotor?.09:.56)*demand:0,h*rate)
+  if(!rotor)v.rpm=slew(v.rpm,input&&!empty?.44+.56*demand:0,h*rate)
   const strafe=(rotor||pack)&&i.jump&&i.crouch
   const road=car&&wing<.96&&grounded
   const wheelSteer=(jet&&grounded||road)
@@ -207,7 +207,7 @@ export function fleetControls(v,input,h,ceiling=Infinity){
     v.pitch=damp(v.pitch,grounded&&!road?0:tilt,jet?4.1:7,h)
   }
   const tilt=strafe?-.22*v.steer:-v.spin*roll*(.26+.74*pace)
-  v.bank=damp(v.bank,wheelSteer?0:tilt,yacht?2.6:7,h)
+  v.bank=damp(v.bank,wheelSteer?0:hover?clamp(tilt*1.37,-.81,.81):tilt,yacht?2.6:hover?9:7,h)
 }
 
 const thrustTypes={

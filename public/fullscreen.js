@@ -1,3 +1,20 @@
+function releaseKeys(page){
+  try{page.defaultView?.navigator?.keyboard?.unlock?.()}catch{}
+}
+function reserveKeys(page){
+  try{
+    if(!page.fullscreenElement)return
+    const lock=page.defaultView?.navigator?.keyboard?.lock?.(['KeyW','KeyR'])
+    if(!lock)return
+    const exit=()=>{
+      if(page.fullscreenElement)return
+      releaseKeys(page)
+      page.removeEventListener('fullscreenchange',exit)
+    }
+    page.addEventListener('fullscreenchange',exit)
+    lock.then(exit,()=>{})
+  }catch{/* Keyboard Lock is optional. */}
+}
 // Attempt synchronously in the join gesture, never on reconnect or after Esc.
 export function autoFullscreen(page){
   let attempted=false
@@ -32,6 +49,7 @@ export function autoFullscreen(page){
         win.addEventListener('resize',resize)
         page.addEventListener('fullscreenchange',change)
         request.then(()=>{
+          reserveKeys(page)
           if(!page.fullscreenElement)finish()
           else if(width!==win.innerWidth||height!==win.innerHeight)resize()
         },finish)
@@ -41,6 +59,7 @@ export function autoFullscreen(page){
 }
 
 export async function exitScreen(page){
+  releaseKeys(page)
   if(!page.fullscreenElement)return
   try{
     if(page.pointerLockElement)page.exitPointerLock()

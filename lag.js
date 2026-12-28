@@ -82,10 +82,12 @@ export class ShotHistory {
     // by elapsed simulation time, with one earlier pose for interpolation.
     while (this.frames.length>2 && this.frames[1].time<time-maxRewind) this.frames.shift()
   }
-  prepare(world, shooter) {
+  prepare(world, shooter, {ignoreVehicle}={}) {
     const connection = this.connections.get(shooter)
     const delay = rewindSeconds(connection?.probe.rtt,connection?.interval)
-    if (!delay || !shooter.hp || shooter.vehicle) return
+    if (!delay || !shooter.hp || shooter.vehicle&&!ignoreVehicle) return
+    const own=ignoreVehicle?.id
+    const peers=rows=>own?rows.filter(a=>a.id!==own):rows
     const time = world.time-delay
     if (time<connection.time) return
     const i = this.frames.findIndex(frame=>frame.time+1e-8>=time)
@@ -98,9 +100,9 @@ export class ShotHistory {
     for (const group of [world.actors,world.vehicles,world.craft]) {
       const rows = group===world.actors ? actors : group===world.vehicles ? vehicles : craft
       for (const current of group) {
-        if (current===shooter || this.connections.get(current)?.time>time) continue
+        if (current===shooter || own&&(current.id===own||current.vehicle===own) || this.connections.get(current)?.time>time) continue
         const pose=between(a.bodies.get(current.id),b.bodies.get(current.id),k,b.time-a.time)
-        if (!pose) continue
+        if (!pose || own&&pose.vehicle===own) continue
         rows.push(pose)
         live.set(current.id,current)
       }
@@ -111,14 +113,14 @@ export class ShotHistory {
         // The local shooter uses predicted movement. Start only at the
         // server's actual muzzle, then test historical poses AND occlusion.
         const hit=traceScene(source,origin,dir,range,vehicles,actors,craft,near.poles)
-        if (!hit.target) return hit
-        const target=live.get(hit.target.id)
-        if (!target?.hp) return {...hit,target:undefined,part:undefined}
+        const target=live.get(hit.target?.id)
+        if(!own&&!hit.target)return hit
         // A car or falling post that now covers the muzzle must still block
         // the round. A victim moving into cover cannot erase a prior exposure.
         const distance=Math.hypot(hit.end.x-origin.x,hit.end.y-origin.y,hit.end.z-origin.z)
-        const cover=traceScene(source,origin,dir,distance,world.vehicles,[],world.craft,world.poles)
+        const cover=traceScene(source,origin,dir,distance,peers(world.vehicles),[],peers(world.craft),world.poles)
         if (cover.post || cover.target && cover.target!==target) return cover
+        if(!target?.hp)return {...hit,target:undefined,part:undefined}
         return {...hit,target}
       }
     }

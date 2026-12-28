@@ -74,12 +74,12 @@ export const vehicleStats={
   patrol:{name:'巡邏警車',w:2.14,d:4.6,seatY:.309,belt:1.046,seatZ:-.08,hp:350,speed:32,accel:13.12,brake:24,turn:1.82},
   taxi:{name:'台北小黃',w:2.14,d:4.58,seatY:.309,belt:1.046,seatZ:-.08,hp:290,speed:28,accel:11.5,brake:22,turn:1.88},
   suv:{name:'山岳休旅',w:2.18,d:4.85,seatY:.59,seatZ:-.08,hp:390,speed:30,accel:9.6,brake:20,turn:1.51},
-  sport:{name:'疾風跑車',performance:true,w:2.16,d:4.42,seatX:.414,seatY:.148,seatZ:.07,belt:.805,roof:1.29,hp:245,speed:49,accel:21.2,brake:31,turn:2.24},
-  apex:{name:'極峰超跑',performance:true,w:2.18,d:4.56,seatX:.414,seatY:.092,seatZ:.21,belt:.737,roof:1.18,hp:225,speed:60,accel:27.84,brake:36,turn:2.12},
+  sport:{name:'疾風跑車',performance:true,w:2.16,d:4.42,seatX:.414,seatY:.148,seatZ:.07,belt:.805,roof:1.29,hp:310,speed:49,accel:21.2,brake:31,turn:2.24},
+  apex:{name:'極峰超跑',performance:true,w:2.18,d:4.56,seatX:.414,seatY:.092,seatZ:.21,belt:.737,roof:1.18,hp:310,speed:60,accel:27.84,brake:36,turn:2.12},
   gt:{name:'星馳 GT',performance:true,w:2.16,d:4.88,seatX:.414,seatY:.148,seatZ:-.13,belt:.811,roof:1.29,hp:295,speed:53,accel:20.4,brake:29,turn:1.92},
   rally:{name:'碎石拉力',performance:true,w:2.17,d:4.3,seatY:.289,belt:1.031,seatZ:-.02,hp:310,speed:47,accel:22.8,brake:34,turn:2.59},
   nova:{name:'星芒電跑',performance:true,w:2.18,d:4.73,seatX:.414,seatY:.115,seatZ:.17,belt:.759,roof:1.22,hp:260,speed:57,accel:28.5,brake:38,turn:2.05},
-  viper:{name:'赤蛇賽車',performance:true,w:2.18,d:4.68,seatX:.414,seatY:.115,seatZ:.08,belt:.767,roof:1.22,hp:235,speed:56,accel:24.2,brake:41,turn:2.39}
+  viper:{name:'赤蛇賽車',performance:true,w:2.18,d:4.68,seatX:.414,seatY:.115,seatZ:.08,belt:.767,roof:1.22,hp:310,speed:56,accel:24.2,brake:41,turn:2.39}
 }
 // Front top/base and rear top/base, relative to the seat along the local Z axis.
 const pillars={
@@ -169,17 +169,13 @@ export function tach(v){
   const rpm=Math.min(7900,800+Math.round((speed<1?0:(load/gear)*56+Math.max(0,v.accel||0)*.44))*100)
   return (v.speed<-.2?'R':speed<.2?'N':gear+' 檔')+' · '+rpm+' rpm'
 }
-// hp === 0 is reserved for a vehicle removed from play (e.g. submerged).
-// Keep an active vehicle truthy for collision, boarding and older clients.
-// This marker survives the three-decimal wire format and is never billable HP.
-const operatingFloor=.01
-export const vehicleHealth=v=>v.depleted||v.hp===operatingFloor?0:v.hp
+export const vehicleHealth=v=>v.hp
 export function setVehicleHealth(v,health){
-  v.depleted=health<=0
-  v.hp=v.depleted?operatingFloor:health
+  v.hp=Math.max(0,health)
+  v.depleted=!v.hp
 }
 export function conditionPercent(hp,capacity){
-  if(hp<=0||hp===operatingFloor)return 0
+  if(hp<=0)return 0
   if(hp>=capacity)return 100
   return Math.max(1,Math.min(99,Math.round(hp*100/capacity)))
 }
@@ -354,8 +350,8 @@ export function vehiclePose(v){
   const slopePitch=pitch,slopeLean=lean
   const braking=v.braking>.1&&v.accel<0
   const dive=v.dive??max(-.043,min(braking?.077:.062,-(v.accel||0)*(firm?.00135:.002)*(braking?1.25:1)))
-  const limit=v.kind==='cruiser'?.31:stats?.bike?.81:.38
-  const bank=v.sway??(bike?max(-limit,min(limit,-corner*(stats?.bike?.034:.018))):max(-.069,min(.069,corner*(firm?.0018:.003))))
+  const limit=v.kind==='cruiser'?.44:stats?.bike?.91:.38
+  const bank=v.sway??(bike?max(-limit,min(limit,-corner*(stats?.bike?.044:.029))):max(-.069,min(.069,corner*(firm?.0018:.003))))
   // Combined braking and cornering consume the same suspension travel.
   // Allow room for the splitter below the sill and the rally car's mudflaps.
   let travel=1

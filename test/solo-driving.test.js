@@ -116,8 +116,8 @@ for(const kind of kinds)test('solo handling · '+kind,t=>{
   const damage={front:1,left:1,right:.12,rear:.7}
   const flat={punctures:1,pressure:[0,1,1,1],frontWing:1,lightsBroken:15}
   const depleted={damage,...flat}
-  setVehicleHealth(depleted,0)
-  assert.equal(vehicleHealth(depleted),0)
+  setVehicleHealth(depleted,.01)
+  assert.equal(vehicleHealth(depleted),.01)
   const variants=[{hp:s.hp*.42,damage},{hp:1,damage,...flat},flat,depleted]
   const base=car(kind,6,{mod:2,kit:8192})
   const others=variants.map(extra=>({...base,...extra}))

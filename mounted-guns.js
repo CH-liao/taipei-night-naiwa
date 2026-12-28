@@ -1,17 +1,17 @@
 import {ground} from './public/map.js'
 import {traceWall,traceCar,lockPoint,traceScene,traceGlass,vehicleHealth} from './public/rules.js'
-import {magazine,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse} from './public/gunnery.js'
+import {magazine,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse} from './public/gunnery.js'
 
 // Multipliers are per source. Impact impulse and cosmetic condition never
 // modify the torque, brake, grip or steering maps.
 const layer=(bullet,blast,heavy,collision,impulse,crew)=>({bullet,blast,heavy,collision,impulse,crew})
 export const armor={
-  mech:layer(.35,.73,.88,.52,.48,.46),railtank:layer(.16,.45,.67,.28,.24,.34),
-  spider:layer(.42,.84,.98,.58,.64,.56),skyfort:layer(.31,.68,.94,.63,.32,.41),
+  mech:layer(.60,.73,.88,.52,.48,.46),railtank:layer(.60,.45,.67,.28,.24,.34),
+  spider:layer(.60,.84,.98,.58,.64,.56),skyfort:layer(.31,.68,.94,.63,.32,.41),
   ufo2:layer(.78,.91,1,.89,.88,.74),
-  tank:layer(.025,.20,.51,.14,.075,.12),apc:layer(.105,.41,.69,.34,.23,.28),
-  armored:layer(.19,.58,.81,.53,.51,.46),military:layer(.38,.72,.87,.69,.73,.69),
-  gunship:layer(.32,.63,.86,.81,.8,.56),stealth:layer(.97,1,1,.9,.85,.73),
+  tank:layer(.60,.20,.51,.14,.075,.12),apc:layer(.60,.41,.69,.34,.23,.28),
+  armored:layer(.60,.58,.81,.53,.51,.46),military:layer(.60,.72,.87,.69,.73,.69),
+  gunship:layer(.60,.63,.86,.81,.8,.56),stealth:layer(.97,1,1,.9,.85,.73),
   b2:layer(.93,1,1,.92,.91,.68),jet:layer(.94,1,1,.87,.87,.7),vtol:layer(.95,1,1,.86,.87,.68),
   hoverbike:layer(.87,.95,1,.99,1,1),tandem:layer(.55,.76,.94,.8,.74,.71),
   sub:layer(.3,.55,.76,.6,.65,.48),yacht:layer(.81,.8,.94,.73,.58,.83),
@@ -71,7 +71,24 @@ export function confirmArmor(world,v,owner,before,heat){
 }
 // Use one absolute deadline even if flightLock and stationStep run in the same tick.
 function refreshMagazine(world,v){
-  const weapon=stations[v.kind]?.gun
+  const weapon=gunOf(v)
+  if(weapon?.venom){
+    const mag=v._.venom??={rounds:weapon.clip,ready:0}
+    v.gunWait=Math.max(0,mag.ready-world.time)
+    if(v.gunWait<1e-7){
+      v.gunWait=0
+      if(!mag.rounds)mag.rounds=weapon.clip
+    }
+    v.rounds=mag.rounds
+    v.gunSpan=mag.rounds?weapon.interval:weapon.reload
+    v.reloadSlot=mag.rounds?null:'rounds'
+    return
+  }
+  if(v.kind==='railtank'&&v.coax){
+    v.gunWait=v.gunSpan=0
+    v.reloadSlot=null
+    return
+  }
   if(weapon?.capacitor){
     v.gunWait=Math.min(weapon.interval,Math.max(0,(v._.heavyReady??0)-world.time))
     if(v.gunWait<1e-7)v.gunWait=0
@@ -137,6 +154,7 @@ export function stationStep(world,v,bodies,dt){
   if(!Number.isFinite(i.yaw)||world.time-m.last>.6||m.offlineSince!==undefined)return
   v.coax=!!i.coax&&hasSecondary(v.kind)
   const gun=gunOf(v)
+  if(v.kind==='spider'||v.kind==='railtank')refreshMagazine(world,v)
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
   const pose=traverse(v,i,v._.servo??={},dt,near,world.poles)
@@ -147,9 +165,8 @@ export function stationStep(world,v,bodies,dt){
     // Release from the belly with the aircraft's velocity, never from
     // the mouse-controlled gun. Ground safety precedes ammunition use.
     if(v.grounded||v.y-ground(v.x,v.z,v.y)<3||!spendHeavy(world,v))return
-    const sn=Math.sin(v.yaw),cs=Math.cos(v.yaw),side=v.lateral||0
     const g={id:'g'+world.nextId++,kind:'rocket',weapon:20,bomb:true,by:p.id,source:v.id,
-      x:v.x,z:v.z,y:v.y-.18,vx:sn*v.speed+cs*side,vz:cs*v.speed-sn*side,vy:v.vy-2,
+      ...bombRelease(v),
       yaw:v.yaw,pitch:-.15,fuse:14,_:{owner:p,dir:{},gun}}
     p.protect=0
     world.projectiles.push(g)
@@ -158,12 +175,31 @@ export function stationStep(world,v,bodies,dt){
     return
   }
   if(v.extension<1)return
-  if(gun.capacitor){
+  if(gun.venom){
+    if(v.gunWait)return
+    const mag=v._.venom
+    mag.ready=world.time+(--mag.rounds?gun.interval:gun.reload)
+    refreshMagazine(world,v)
+  }else if(gun.capacitor){
     if(v.gunWait)return
     v._.heavyReady=world.time+gun.interval
     refreshMagazine(world,v)
   }else if(gun.interval&&!spendHeavy(world,v))return
-  const {dir,muzzle}=pose
+  const {muzzle}=pose
+  let {dir}=pose
+  if(gun.spread){
+    const random=world.gunRandom??Math.random
+    const angle=random()*2*Math.PI,r=Math.sqrt(random())*gun.spread
+    const yaw=Math.atan2(dir.x,dir.z),pitch=Math.asin(Math.max(-1,Math.min(1,dir.y)))
+    dir=direction(yaw+r*Math.cos(angle),pitch+r*Math.sin(angle))
+  }
+  if(v.kind==='jetpack'&&!v.grounded){
+    const s=Math.sin(v.yaw),c=Math.cos(v.yaw)
+    v.speed-=1.8*dt*(s*dir.x+c*dir.z)
+    v.lateral-=1.8*dt*(c*dir.x-s*dir.z)
+    v.vy-=1.8*dt*dir.y
+  }
+  const rewind=(!gun.radius||gun.speed>=94)&&world.lag?.prepare(world,p,{ignoreVehicle:v})
   v.recoil=v.coax?.12:1
   p.protect=0
   const e={type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,trigger:press?.trigger??i.trigger,
@@ -171,13 +207,14 @@ export function stationStep(world,v,bodies,dt){
   world.events.push(e)
   if(gun.radius){
     const g={vx:dir.x*gun.speed,vy:dir.y*gun.speed,vz:dir.z*gun.speed,id:'g'+world.nextId++,kind:'rocket',weapon:20,by:p.id,source:v.id,...muzzle,
-      ...(gun.web&&{web:true}),yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
+      ...(gun.web&&{web:true}),...(gun.venom&&{venom:true}),yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
       fuse:(gun.range??245)/gun.speed,_:{owner:p,dir,gun}}
-    world.projectiles.push(g)
     e.projectile=g.id
+    // Sweep the initial segment exactly once. Subsequent ticks use live poses.
+    if(!rewind||world.projectileStep(g,Math.min(.14,world.time-rewind.time),rewind))world.projectiles.push(g)
   }else{
     const peers=bodies.filter(a=>a!==v)
-    const {target,end,part,post}=traceScene(p,muzzle,dir,gun.range??245,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
+    const {target,end,part,post}=rewind?rewind.trace(p,muzzle,dir,gun.range??245):traceScene(p,muzzle,dir,gun.range??245,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
     Object.assign(e,{tx:end.x,ty:end.y,tz:end.z,post,targetId:target?.id})
     paneHits(world,muzzle,end,peers)
     if(gun.burstRadius&&(target||post||Math.hypot(end.x-muzzle.x,end.y-muzzle.y,end.z-muzzle.z)<(gun.range??245)-1e-5)){

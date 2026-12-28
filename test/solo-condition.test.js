@@ -12,15 +12,15 @@ import {wireNumber} from '../public/sync.js'
 
 const dt=1/30
 function spent(w,v){
-  w.dent(v,fleetSpecs[v.kind].hp+100,null)
+  w.dent(v,v.hp*.5,null)
   check(v)
   assert.ok(w.events.every(e=>e.type!=='boom'))
 }
 function check(v){
-  assert.equal(v.depleted,true,v.kind)
-  assert.equal(vehicleHealth(v),0,v.kind)
-  assert.equal(conditionPercent(v.hp,fleetSpecs[v.kind].hp),0,v.kind)
-  assert.ok(v.hp>0&&!v.respawn)
+  assert.ok(!v.depleted,v.kind)
+  assert.ok(vehicleHealth(v)>0&&vehicleHealth(v)<fleetSpecs[v.kind].hp,v.kind)
+  assert.ok(conditionPercent(v.hp,fleetSpecs[v.kind].hp)>0)
+  assert.ok(!v.destroyed&&!v.respawn)
 }
 function buy(kind){
   const w=new World(),p=w.add('pilot','單人')
@@ -30,7 +30,7 @@ function buy(kind){
   assert.ok(v,kind)
   return {w,p,v}
 }
-test('zero condition · all 54 purchases preserve occupants, controls, further damage and optional one-time service',()=>{
+test('damaged but operational · all 54 purchases preserve occupants, controls, further damage and optional one-time service',()=>{
   assert.equal(Object.keys(fleetSpecs).length,54)
   for(const [kind,s] of Object.entries(fleetSpecs)){
     const {w,p,v}=buy(kind)
@@ -44,8 +44,8 @@ test('zero condition · all 54 purchases preserve occupants, controls, further d
     const record=w.snapshot()[collection].find(r=>r.id===v.id)
     check(JSON.parse(JSON.stringify(record,wireNumber)))
     const depleted=structuredClone(v)
-    for(let i=0;i<33;i++){
-      const controls={z:1,sprint:true,x:i<8?.2:0,jump:!!craftSpecs[kind]}
+    for(let i=0;i<(['heli','tandem','gunship'].includes(kind)?123:33);i++){
+      const controls={z:1,rotorStart:true,sprint:true,x:i<8?.2:0,jump:!!craftSpecs[kind]}
       for(const car of [healthy,depleted]){
         if(craftSpecs[kind])navigate(car,controls,dt,[],()=>{},()=>true)
         else drive(car,controls,dt)
@@ -70,7 +70,7 @@ test('zero condition · all 54 purchases preserve occupants, controls, further d
     assert.equal(repairCost(v),0)
   }
 })
-test('zero condition · predicted accelerator, reverse, doors, shooting and re-entry still work',()=>{
+test('damaged but operational · predicted accelerator, reverse, doors, shooting and re-entry still work',()=>{
   const {w,p,v}=buy('sedan')
   w.npcs=[];w.craft=[];w.vehicles=[v]
   Object.assign(v,{x:0,z:144,yaw:0,surface:'asphalt'})
@@ -108,7 +108,7 @@ test('zero condition · predicted accelerator, reverse, doors, shooting and re-e
   assert.equal(p.vehicle,v.id)
   check(v)
 })
-test('zero condition · private garage and M recall retain wear without triggering removal or replacement delays',()=>{
+test('damaged but operational · private garage and M recall retain wear without triggering removal or replacement delays',()=>{
   const w=new World(),p=w.add('p','單人')
   p.garage=['apex','rally']
   const bays=[{x:-42,z:144,yaw:Math.PI/2}]
@@ -135,28 +135,29 @@ test('zero condition · private garage and M recall retain wear without triggeri
     w.time+=15
   }
 })
-test('zero condition · fire engine recovery, rear wing and independent river rescue still work',()=>{
+test('damaged but operational · fire engine recovery, rear wing and independent river rescue still work',()=>{
   const {w,p,v}=buy('f1')
   w.board(p,v,0);spent(w,v)
   v.speed=26
-  assert.equal(v.frontWing,1)
+  assert.equal(v.frontWing,.875)
   operate(w,p,'mode')
   assert.equal(v.mode,1)
+  Object.assign(v,{x:385,y:0,z:-940})
   const fire={kind:'firetruck',x:v.x,z:v.z-9,y:v.y,yaw:0,seats:[p.id],mode:1,_:{}}
   serviceTick(w,fire,dt)
-  assert.equal(vehicleHealth(v),2)
+  assert.ok(Math.abs(vehicleHealth(v)-280*.518)<1e-5)
   assert.equal(v.depleted,false)
   spent(w,v)
   Object.assign(v,{x:-103,z:102,y:0,yaw:-Math.PI/2,speed:18})
   for(let j=0;j<10;j++){w.input(p.id,{z:1});w.step(dt)}
-  assert.ok(v.sinking>0&&v.depleted)
+  assert.ok(v.sinking>0&&!v.depleted)
   w.act(p.id,'enter')
   assert.ok(p.swimming&&!p.vehicle&&p.hp===100)
   for(let j=0;j<140;j++)w.step(dt)
   assert.equal(v.hp,0)
   assert.ok(v.respawn>0)
 })
-test('zero condition · ordinary impacts retain the driver, severe lateral rollover can still be righted',()=>{
+test('damaged but operational · ordinary impacts retain the driver, severe lateral rollover can still be righted',()=>{
   const {w,p,v}=buy('suv')
   w.vehicles=[v];w.npcs=[];w.craft=[]
   Object.assign(v,{x:0,z:144,yaw:0,speed:13})

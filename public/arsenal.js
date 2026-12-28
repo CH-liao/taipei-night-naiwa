@@ -9,7 +9,6 @@ export const cooldownScale=.5
 export const meleeScale=k=>k===0?.5:.2
 // Delay only auto-repeat. Releasing and clicking again uses the regular cooldown.
 export const fistHoldDelay=.2
-export const tankInterval=3*cooldownScale
 const base=[0,1,2,3,4,5,6,7,8,1,1,2,2,3,4,5,5,6,6,5,5,4,7,8]
 export const weapons = [
   {name:'徒手',damage:19,range:1.7,rate:.36,clip:0,reload:0,spread:0,price:0},
@@ -33,8 +32,8 @@ export const weapons = [
   {name:'重型步槍',damage:43,range:109,rate:.32,clip:20,reload:2.45,spread:.023,price:1240},
   {name:'重型狙擊槍',damage:132,range:208,rate:1.95,clip:4,reload:3.55,spread:.0015,price:1650},
   {name:'半自動狙擊槍',damage:64,range:145,rate:.59,clip:10,reload:2.36,spread:.004,price:1320},
-  {name:'加特林',damage:12,range:84,rate:1/18,clip:300,reserve:6000,reload:4.9,spread:.045,price:4200,spinUp:.45,heatPerShot:1/360,vehicleMultiplier:1.15},
-  {name:'火箭筒',damage:250,blast:150,range:170,rate:3.2,clip:1,reserve:12,reload:3.2,spread:.003,price:3650,
+  {name:'加特林',damage:12,range:84,rate:1/18,clip:300,reserve:6000,reload:4.9,spread:.045,price:4200,spinUp:.45,heatPerShot:1/360,vehicleMultiplier:1.3225},
+  {name:'火箭筒',damage:250,blast:150,vehicleMultiplier:1.4,range:170,rate:3.2,clip:1,reserve:12,reload:3.2,spread:.003,price:3650,
     launcher:true,radius:7,speed:42,fuse:4,bounce:0},
   {name:'榴彈發射器',damage:112,blast:112,range:56,rate:.68,clip:6,reserve:36,reload:3,individual:true,spread:.012,price:3100,
     launcher:true,radius:5.5,speed:23,fuse:1.85,bounce:.44},

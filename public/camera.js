@@ -1,4 +1,4 @@
-import {isGunner,gunPose} from './gunnery.js'
+import {isGunner,gunPose,bombImpact} from './gunnery.js'
 import {cornerDistance} from './sky-collision.js'
 import {isMelee,isGun,isSniper} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
@@ -130,6 +130,7 @@ export function followCamera(camera){
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
   const boarding=new Vector3(),up=new Vector3(0,1,0)
+  let sightBlend=0,lastImpact
   let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden,previousFootY
   return (pos,me,view,cars,dt,craft,poles)=>{
     if(!me){mode=null;return}
@@ -316,6 +317,8 @@ export function followCamera(camera){
       p.copy(origin).addScaledVector(arm,distance)
     }
     camera.lookAt(look.copy(dir).add(p))
+    if(firstPerson&&armed&&(armed.kind==='bike'||vehicleStats[armed.kind]?.bike||armed.kind==='maglev'))
+      camera.rotateZ(-vehiclePose(armed).lean*.42)
     if(firstPerson&&kind==='jet'&&mount.bank)camera.rotateZ(-mount.bank)
     // Hysteresis prevents the local body from blinking in and out while
     // skimming a column, a door frame or the edge of a market stall.
@@ -342,7 +345,21 @@ export function followCamera(camera){
     }
     for(const v of cars.values())occludes(v)
     if(craft)for(const v of craft.values())occludes(v)
-    return {concealed,exterior,fov:mode[3],range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
+    const bombing=!!(view.bombSight&&operate&&kind==='b2'&&!rear&&!view.photo)
+    if(bombing)lastImpact=bombImpact(armed,poles)
+    if(!me.hp||kind!=='b2')sightBlend=0
+    else sightBlend=max(0,min(1,sightBlend+(bombing?1:-1)*dt*4))
+    const mix=sightBlend*sightBlend*(3-2*sightBlend)
+    if(mix&&lastImpact){
+      const normal=camera.quaternion.clone()
+      camera.position.lerp(new Vector3(armed.x,armed.y-.24,armed.z),mix)
+      camera.up.set(sin(armed.yaw),0,cos(armed.yaw))
+      camera.lookAt(lastImpact.x,lastImpact.y,lastImpact.z)
+      camera.up.set(0,1,0)
+      camera.quaternion.slerp(normal,1-mix)
+      camera.getWorldDirection(dir)
+    }
+    return {impact:bombing?lastImpact:null,concealed:mix?me.vehicle:concealed,exterior,fov:mode[3]+(25-mode[3])*mix,range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
       side:side*scale,lift:(crest*range+raised)*(range?scale/range:1),back:back*scale,yaw,pitch}
   }
 }

@@ -37,7 +37,7 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   const bike = kind === 'bike'||vehicleStats[kind].bike, electric = c.ev
   const race=vehicleStats[kind].performance,heavy=c.mass>5000
   c.rack = bike ? 7.35 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
-  c.lock = bike ? 1.16 : kind==='bus' ? 3.02 : kind==='dragster' ? 5.4 :
+  c.lock = bike ? 1.16 : kind==='bus' ? 2.1 : kind==='dragster' ? 2.2 :
     heavy ? 1.88 : race ? 1.36 : clamp(.55+.37*c.base,1.43,1.85)
   // Reserve tyre force for sustained bends. A short lane correction stays
   // close to the centre of the rack and never reaches this regime.
@@ -76,11 +76,11 @@ function suspensionLoad(v,c,h,bike,oldSpeed,oldSide){
   const ax=(v.speed-oldSpeed)/h-v.lateral*v.spin
   const ay=(v.lateral-oldSide)/h+v.speed*v.spin
   const pitch=clamp(-ax*c.pitchGain,-.054,.075)
-  const bank=bike?clamp(-v.spin*v.speed*(v.kind==='bike'?.018:.034),v.kind==='cruiser'?-.31:-.81,v.kind==='cruiser'?.31:.81):
+  const bank=bike?clamp(-v.spin*v.speed*(v.kind==='bike'?.029:.044),v.kind==='cruiser'?-.44:v.kind==='bike'?-.38:-.91,v.kind==='cruiser'?.44:v.kind==='bike'?.38:.91):
     clamp(ay*c.rollGain,-.075,.075)
   const x=v.dive||0,y=v.sway||0
   v.diveRate=(v.diveRate||0)+h*(w*w*(pitch-x)-d*(v.diveRate||0))
-  v.swayRate=(v.swayRate||0)+h*(w*w*(bank-y)-d*(v.swayRate||0))
+  v.swayRate=(v.swayRate||0)+h*(w*w*(bank-y)-(bike?1.8*w:d)*(v.swayRate||0))
   v.dive=x+h*v.diveRate
   v.sway=y+h*v.swayRate
   if(!pitch&&abs(v.dive)<1e-5&&abs(v.diveRate)<1e-4)v.dive=v.diveRate=0
@@ -215,7 +215,7 @@ export function drive(v, input, dt) {
     const corner=hand||opposing||s.tracks?0:abs(v.steer)**2*clamp((speed-2)/5,0,1)*(1-.68*fast)*clamp((24-speed)/8,.08,1)
     if(throttle>0&&!opposing&&!hand){
       const reserve=clamp((speed-4)/(chute||v.kind==='hovercar'?5:7),0,1)*corner
-      longitudinal*=1-(chute?.99:v.kind==='hovercar'?.97:.84)*reserve
+      longitudinal*=1-(chute?.65:v.kind==='hovercar'?.97:.84)*reserve
     }
     const drag=water*.053*speed*speed
     if(drag&&speed)longitudinal-=sign(v.speed)*min(speed/h,drag)
@@ -275,7 +275,7 @@ export function drive(v, input, dt) {
     // Short chassis need less cornering assistance at residential speeds.
     const assist=c.base>4||c.mass>5000?1:clamp((speed-7)/4,0,1)
     const loaded=hand||opposing||v.speed<0?0:cornering*speedBlend(speed)*abs(v.steer)**2
-    const grip=(1+loaded)*c.grip*(1+c.bend*corner*assist)*(hand?1+.16*min(1,speed/16):c.corner)*combined
+    const grip=(bike&&!hand?1+.14*fast:1)*(1+loaded)*c.grip*(1+c.bend*corner*assist)*(hand?1+.16*min(1,speed/16):c.corner)*combined
     const frontForce = -c.mass * load * grip * bite * s.frontGrip * tanh(frontSlip * (8.4+corner*2.4))*
       (1-.21*c.ratio*push*(1-.7*corner)/(1+loaded))
     const rearGrip = s.rearGrip*bite*(1-.54*rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
@@ -308,7 +308,7 @@ export function drive(v, input, dt) {
     v.yaw += yaw
     // Recover grip progressively on release, including at full slip.
     const stabilise=hand?slide*(steer?.52+clamp((9-speed)/4,0,2):2.1):
-      (1.1+fast*3.2+corner*1.2)*min(1,mu)*clamp(1-v.slip,0,1)+
+      (1.1+fast*(bike?4.6:3.2)+corner*1.2)*min(1,mu)*clamp(1-v.slip,0,1)+
       slide*clamp((abs(rearSlip)-.1)*3,0,1)*2.5
     v.lateral = (lateral * cos(yaw) - forward * sin(yaw))*Math.exp(-h*stabilise)
     v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), ceiling)

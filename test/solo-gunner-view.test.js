@@ -28,14 +28,20 @@ for(const kind of Object.keys(stations))test(kind+' • solo gunner centre clear
     ray.setFromCamera({x:0,y:0},camera)
     assert.ok(ray.ray.direction.distanceTo(direction(yaw,pitch))<1e-7)
     const motor={}
+    let command
     for(let j=0;j<36;j++){
       const target=aimFromSight(v,camera.position,rig.dir,[],[],null),i={}
       me.pitch=pitch
       const delta=target.yaw-yaw
       mountedInput(me,i,{yaw,pitch,aimOffset:[Math.atan2(Math.sin(delta),Math.cos(delta)),target.pitch-pitch]})
+      command=i
       traverse(v,i,motor,1/30,[],null)
     }
-    if(v.limited)assert.ok(pitch<0,kind+' unexpected limit')
+    if(v.limited){
+      const {arc,low,high}=stations[kind]
+      assert.ok(Math.abs(v.turret)<=arc&&v.elevation>=low&&v.elevation<=high)
+      assert.ok(Math.abs(command.yaw)>arc||command.pitch<low||command.pitch>high,kind+' unexpected limit')
+    }
     if(!v.limited)worst=Math.max(worst,v.trackError)
     g.position.copy(v)
     g.userData.update(v,1,1/60,rig.range,firstPerson?0:-1)

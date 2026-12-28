@@ -33,11 +33,15 @@ function delivery(kind){
   return {w,p,v,arrive,tick}
 }
 
+function warm(kind,tick){
+  if(['heli','gunship','tandem'].includes(kind))for(let j=0;j<90;j++)tick({z:1})
+}
 function route(kind){
   const {w,p,v,arrive,tick}=delivery(kind)
   if(!v)return {delivery:false,notice:w.events.at(-1)}
   const from=at(v),boarded=arrive()
   if(!boarded)return {delivery:true,from,boarded,notice:w.events.at(-1)}
+  warm(kind,tick)
   const airborne=!!craftSpecs[kind]&&!marine(kind)
   const armed=!!stations[kind]
   let speed=0,steering=0,yaw=0,travel=0,onset=null,traverse=0,precise=false
@@ -83,8 +87,8 @@ function service(kind){
     w.dent(v,Math.min(40,Math.floor(fleetSpecs[kind].hp/5)),null,v,channel)
     losses[channel]=before-vehicleHealth(v)
   }
-  w.dent(v,2*fleetSpecs[kind].hp,null,v)
-  const retained=driveSeat(p,v)&&vehicleHealth(v)===0
+  const remaining=vehicleHealth(v)
+  const retained=driveSeat(p,v)&&remaining>0&&remaining<fleetSpecs[kind].hp
   for(let i=0;i<15;i++)tick({yaw:v.yaw})
   w.act(p.id,'enter')
   const exited=!p.vehicle
@@ -97,15 +101,16 @@ function service(kind){
   w.time+=16
   const next=w.act(p.id,'callCraft',kind)
   const recall=!!next&&next.id!==v.id&&next.kind===kind&&
-    !(craftSpecs[kind]?w.craft:w.vehicles).includes(v)&&vehicleHealth(next)===0
+    !(craftSpecs[kind]?w.craft:w.vehicles).includes(v)&&vehicleHealth(next)===remaining
   if(!recall)return {losses,retained,exited,reboarded,recall,notice:w.events.at(-1)}
   const e=w.events.findLast(e=>e.type==='craftDelivery')
   Object.assign(p,{x:e.x,y:e.y,z:e.z,yaw:atan2(next.x-e.x,next.z-e.z)})
   for(let i=0;i<18;i++)tick({})
   w.act(p.id,'enter')
+  warm(kind,tick)
   const origin=at(next)
   for(let i=0;i<22;i++)tick({z:1,x:i>12?.35:0,jump:!!craftSpecs[kind],yaw:next.yaw})
-  const driven=driveSeat(p,next)&&vehicleHealth(next)===0&&distance(next,origin)>.08&&next.speed>0
+  const driven=driveSeat(p,next)&&vehicleHealth(next)>0&&vehicleHealth(next)<=remaining&&distance(next,origin)>.08&&next.speed>0
   return {losses,retained,exited,reboarded,recall,driven,metres:distance(next,origin),speed:next.speed}
 }
 
@@ -128,6 +133,7 @@ function collision(kind,obstacle,speed=16){
   }else if(obstacle==='pole'){
     Object.assign(v,{x:post.x+half+.98,y:0,z:post.z,yaw:-PI/2})
   }else Object.assign(v,{x:-74.5,z:121.5+half+1.52,y:0,yaw:PI})
+  warm(kind,tick)
   Object.assign(v,{speed,lateral:0,spin:0})
   const from=at(v),hp=vehicleHealth(v)
   const embedded=!!blockedByWall(v,s)||!!w.poleContact(v,true)
@@ -161,6 +167,8 @@ function collision(kind,obstacle,speed=16){
 function range(kind){
   const {w,p,v,arrive,tick}=delivery(kind)
   if(!arrive())return {boarded:false}
+  // Fixed, small off-axis sample for repeatable single-round impact checks.
+  w.gunRandom=()=>.01
   const target=w.vehicles.find(a=>a.kind==='sedan'&&!a.seats.some(Boolean))
   w.vehicles=craftSpecs[kind]?[target]:[v,target]
   w.craft=craftSpecs[kind]?[v]:[]
@@ -206,6 +214,7 @@ function blockedBarrel(kind){
 function liftOff(kind){
   const {w,v,arrive,tick}=delivery(kind)
   if(!arrive())return {boarded:false}
+  warm(kind,tick)
   const from=at(v)
   for(let i=0;i<60;i++)tick({yaw:from.yaw,pitch:0,jump:true,z:i<36?0:1,x:i>52?.35:0})
   return {height:v.y-from.y,speed:v.speed,crashes:w.events.filter(e=>e.id===v.id&&e.type==='crash').length}

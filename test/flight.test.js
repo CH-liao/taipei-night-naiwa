@@ -36,6 +36,7 @@ for (const kind of Object.keys(craftStats)) test(kind + ' · production dock, bo
   assert.equal(v.seats[0], p.id)
   assert.equal(v.seats.length, craftStats[kind].seats)
   const controls = { z:1, jump:kind!=='boat', x:0, speed:999, altitude:999, vy:999 }
+  if(kind==='heli')go(w,90,{z:1})
   go(w, 20, controls)
   if (kind === 'jet') assert.ok(v.grounded && v.speed < 14)
   go(w, 20, controls)
@@ -67,6 +68,7 @@ test('passengers cannot steer, inject commands or displace a pilot in flight', (
   Object.assign(pilot, { x:59, z:120 })
   w.act(pilot.id,'enter')
   assert.deepEqual(v.seats,[pilot.id,p.id])
+  for(let i=0;i<90;i++){w.input(pilot.id,{z:1});go(w,1)}
   for (let i=0;i<30;i++) {
     w.input(pilot.id, { jump:true, x:-1 })
     go(w,1,{ crouch:true, x:1 })
@@ -91,6 +93,7 @@ test('jet cannot take off vertically, assisted hover stays level and all airborn
   assert.equal(jet.v.y,0)
   for (const kind of ['heli','hoverbike']) {
     const { w,v } = start(kind)
+    if(kind==='heli')go(w,90,{z:1})
     go(w,36,{jump:true})
     go(w,30)
     const height = v.y
@@ -162,21 +165,18 @@ test('each seated pilot is exposed above the hull and shooting through a canopy 
   }
 })
 
-test('depletion keeps thrust and pilot, separately retired craft wait for a clear dock before respawn', () => {
+test('depletion stops thrust, ejects pilot and wrecks wait for a clear dock before respawn', () => {
   const {w,v,p}=start('hoverbike')
   go(w,30,{jump:true})
-  const vy=v.vy
   w.dent(v,500,p)
-  assert.deepEqual([v.depleted,p.vehicle,p.hp,v.vy],[true,v.id,100,vy])
-  assert.ok(!w.events.some(e=>e.type==='boom'))
-  w.leave(p,null,true)
-  Object.assign(v,{hp:0,respawn:16,vy:0})
+  assert.ok(v.destroyed&&v.depleted&&p.hp<100)
+  assert.equal(w.events.filter(e=>e.wreck===v.id).length,1)
   assert.equal(p.vehicle,null)
   assert.equal(v.hp,0)
   assert.equal(v.vy,0)
   const blocker=w.add('b','乙')
   Object.assign(blocker,{x:0,z:116})
-  go(w,490)
+  go(w,550)
   assert.equal(v.hp,0)
   blocker.z=125
   go(w,1)
@@ -328,6 +328,6 @@ test('low flight knocks down a lamp while high flight passes safely overhead', (
     Object.assign(v,{x:6.86,z:-26,y,grounded:false,speed:20})
     go(w,5,{z:1})
     assert.equal(w.events.some(e=>e.type==='pole'&&e.id===v.id),y<5.6)
-    assert.equal(v.hp,craftStats.hoverbike.hp-(y<5.6?7:0))
+    assert.equal(v.hp,craftStats.hoverbike.hp-(y<5.6?7*.99:0))
   }
 })

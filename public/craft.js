@@ -1,7 +1,7 @@
 import {wreckShell} from './wreck.js'
 import * as T from 'three'
 import {chinPod,aimBarrel} from './mount-art.js'
-import {hardpoints,tailZ} from './mount-data.js'
+import {hardpoints} from './mount-data.js'
 import {makePanel} from './fleet-craft-instruments.js'
 import {sportFinish,sportGlass} from './sport-custom.js'
 import {ground,water} from './map.js'
@@ -397,11 +397,11 @@ function boltBody(b,x,y,z,scale=1){
 function saucer(b,part){
   // The stationary cabin is separated from the illuminated drive rim.
   cockpit(b,'ufo')
-  ring(b,carbon,0,0,[[.12,.03],[.12,.64],[.29,1.21],[.51,2.03],[.68,2.28]],48)
+  ring(b,carbon,0,0,[[.46,.03],[.46,.64],[.48,1.21],[.51,2.03],[.68,2.28]],48)
   ring(b,enamel,0,0,[[.76,2.3],[.87,2.17],[1.06,1.46],[1.1,1.13]],48)
   ring(b,chrome,0,0,[[1.06,1.15],[1.11,1.14],[1.11,1.08]],40)
   ring(b,ink,0,0,[[.68,2.28],[.76,2.3]],48)
-  ring(b,cyan,0,0,[[.1,.19],[.1,.54],[.14,.62]],24)
+  ring(b,cyan,0,0,[[.42,.19],[.42,.54],[.46,.62]],24)
   ring(b,carbon,0,0,[[2.115,.18],[2.14,.13],[2.14,0]],16)
   for(const x of [-.76,.76])for(const z of [-.76,.76]){
     b.rail(steel,[x*.82,.41,z*.82],[x,.07,z],.09)
@@ -592,13 +592,6 @@ export function buildCraft(kind){
   // index boundary so tools can measure the hull and the pods separately.
   const hullIndices=frame.count()
   if(hardpoints[kind]&&kind!=='gunship')chinPod(kind,frame,part)
-  if(tailZ[kind]){
-    const [x,y]=hardpoints[kind],tail=tailZ[kind]
-    const root={jet:-3.3,stealth:-3.5,vtol:-2.49,hoverbike:-1.14,gunship:-3.04}[kind]??tail*.68
-    const size=kind==='hoverbike'||kind==='jetpack'?.07:.16
-    frame.rail(carbon,[x,y+(kind==='gunship'?1.12:.36),root],[x,y,tail+size],size,size)
-    frame.rail(chrome,[x,y,tail+size*1.5],[x,y,tail],size*.64,size*.64)
-  }
   const closedFrame=frame.finishMesh()
   closedFrame.userData.hullIndices=hullIndices
   return {closedFrame,closedGlass:panes.length?glass.finishMesh():null,panes,moving}
@@ -741,18 +734,13 @@ export function makeCraft(kind,variant,model){
     }
   }
   const wear=hullWear(body,model.closedFrame,craftStats[kind])
-  const standby=tailZ[kind]&&animated.find(m=>m.name==='turret').clone()
-  if(standby){
-    standby.name='standbyPod'
-    group.add(standby);panels.push(standby)
-  }
   let rotor=0,gear=0,rolling=0,panel,harness=0,livery
   group.rotation.order='YXZ'
   group.userData.update=(v,time,dt,distance,seat)=>{
     const {pitch,lean}=vehiclePose(v.kind?v:{...v,kind})
     group.rotation.x=pitch
     group.rotation.z=lean
-    const alive=v.hp!==0,rpm=alive?min(1,max(0,v.rpm??(v.seats?.[0]?1:0))):0
+    const alive=v.hp!==0,rpm=alive?min(1,max(0,v.rpm??0)):0
     const speed=abs(v.speed||0)
     if(field){
       field.visible=alive&&!v.destroyed&&v.grounded===false
@@ -838,13 +826,6 @@ export function makeCraft(kind,variant,model){
         case 'turret':
           if((kind==='gunship'||kind==='vtol')&&v.recoil>0)m.rotation.z=(m.rotation.z+dt*56*v.recoil)%tau
           aimBarrel(m,v,kind,true)
-          if(standby){
-            const yaw=v.turret||0,[x,y,z]=hardpoints[kind],aft=v.aft??(cos(yaw)<-1e-8)
-            standby.position.set(x,y,aft?z:tailZ[kind])
-            // Both gimbals meet at broadside. The idle one folds away
-            // toward its own hemisphere as the active tube turns away.
-            standby.rotation.set(-(v.elevation||0),Math.PI-yaw,0,'YXZ')
-          }
           break
         case 'tailRamp':m.rotation.x=-deploy*2.01;break
         case 'payload':m.visible=!!v.load;break
