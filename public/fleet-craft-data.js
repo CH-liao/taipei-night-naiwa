@@ -8,7 +8,7 @@ function craft(name,w,d,height,seatOffsets,hp,speed,mass,price,tint,ability,extr
 }
 export const newCraft={
   b2:craft('B-2 轟炸機',17.6,9.44,2.15,[[0,.39,1.6]],195,62,6700,380000,0x353b4a,
-    '飛翼轟炸機 · R 切換投彈與爆裂機槍',{runway:true}),
+    '飛翼轟炸機 · 滾輪切換投彈與爆裂機槍',{runway:true}),
   stealth:craft('隱形戰機',9.8,8.6,2.34,[[0,.329,1.59]],128,76,3980,332000,0x373b48,
     '飛翼巡航，縮短敵方鎖定距離',{runway:true}),
   gunship:craft('武裝直升機',4.6,9.2,3.34,[[0,1.3,.52],[0,.76,2.33]],417,34,3310,235000,0x555930,

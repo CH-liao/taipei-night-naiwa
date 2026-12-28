@@ -367,7 +367,10 @@ export function followCamera(camera){
       camera.quaternion.slerp(normal,1-mix)
       camera.getWorldDirection(dir)
     }
-    return {impact:bombing?lastImpact:null,concealed:mix?me.vehicle:concealed,exterior,fov:mode[3]+(25-mode[3])*mix,range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
+    // Change only the lens, after framing and collision checks. Keep the sight ray and muzzle solution fixed.
+    const baseFov=mode[3]+(25-mode[3])*mix
+    const opticalFov=view.magnification>1?Math.atan(Math.tan(baseFov*Math.PI/360)/view.magnification)*360/Math.PI:baseFov
+    return {impact:bombing?lastImpact:null,concealed:mix?me.vehicle:concealed,exterior,fov:opticalFov,range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
       side:side*scale,lift:(crest*range+raised)*(range?scale/range:1),back:back*scale,yaw,pitch}
   }
 }

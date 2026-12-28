@@ -13,7 +13,7 @@ import {Group} from 'three'
 
 import {weapons,isGun} from '../public/arsenal.js'
 const dt=1/30
-for(const kind of ['jet','stealth','vtol'])test(kind+' R selects thermal seeker only, lock and rearm across switches',()=>{
+for(const kind of ['jet','stealth','vtol'])test(kind+' secondary mode selects thermal seeker only, lock and rearm across switches',()=>{
   const w=new World(),p=w.add('p','pilot'),v=w.act(p.id,'callCraft',kind)
   Object.assign(v,{x:500,y:130,z:-830,yaw:0,grounded:false,extension:1,rpm:1})
   w.board(p,v,0,true)

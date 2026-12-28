@@ -1,3 +1,4 @@
+import {flies} from './flight-input.js'
 import {ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
 import {vehiclePose,traceScene,traceWall} from './rules.js'
 
@@ -43,6 +44,7 @@ const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:180}
 export const guided=k=>fighter(k)||k==='hovercar'||k==='hoverbike'||k==='gunship'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
+export const canMagnify=(v,p)=>!!(v&&p.hp&&v.id===p.vehicle&&!v.destroyed&&!v.sinking&&!p.rideGun&&(flies(v.kind)||isGunner(v,p)))
 export const missileMode=(kind,coax,aim)=>fighter(kind)?!!coax:guided(kind)&&!!aim
 export const hasSecondary=kind=>fighter(kind)||['b2','tank','gunship','hoverbike','railtank','spider'].includes(kind)
 const lightMG={...mg,name:'同軸輕機槍'}

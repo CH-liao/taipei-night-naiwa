@@ -875,13 +875,13 @@ export function createView(canvas,options){
         reticle.dataset.radius='8'
         reticle.style.setProperty('--focus','8px')
         const gun=gunOf(station)
-        const status=rig.impact&&!gun.bomb?'R 切換機腹航彈':gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
+        const status=rig.impact&&!gun.bomb?'滾輪切換機腹航彈':gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
         const hit=plate&&plate.heat==null?'　'+plate.text:''
         const missile=missileMode(station.kind,station.coax,aim)
         const heavy=missile||gun.interval
         const count=station.rounds??(gun.capacitor?1:magazine.clip)
         const wait=heavy&&station.gunWait>0?(gun.capacitor?'冷卻 ':count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
-        const caption=(missile&&!fighter(station.kind)?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+magazine.clip:'∞')+'　'+wait+hit
+        const caption=(view.magnification>1?+view.magnification.toFixed(1)+'×　':'')+(missile&&!fighter(station.kind)?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+magazine.clip:'∞')+'　'+wait+hit
         if(target.textContent!==caption)target.textContent=caption
         const dot=clear?strikeDot:obstruction
         if(dot){
@@ -931,6 +931,7 @@ export function createView(canvas,options){
       const smooth=1-Math.exp(-19*dt)
       const elapsed=view.received?max(0,min(.11,t-view.received/1000)):0
       const combatLimit=combatDistance(me,pos,camera.position,options.quality,aim,mount)
+      const opticalLimit=view.magnification>1?min(camera.far,135*view.magnification):0
       steam.update(camera.position,t,state.npcs,view.tick,combatLimit)
       supplyModels.update(t,camera.position,combatLimit,frustum,state.supplyTimers,rear,view.photo?null:me,options.keys)
       for(const key of ['vehicles','craft','npcs','players','items','projectiles']){
@@ -956,7 +957,8 @@ export function createView(canvas,options){
           bounds.radius=key==='craft'?max(7,craftStats[a.kind].radius):
             key==='vehicles'?(a.kind==='semi'&&!a.mode?10:max(5,vehicleStats[a.kind].radius)):a.vehicle?4:2.5
           const occupied=a.seats?.some(id=>id&&players.has(id))
-          const limit=key==='players'||occupied?max(270,combatLimit):key==='craft'||a.kind==='bolt'?max(178,combatLimit):combatLimit
+          const baseLimit=key==='players'||occupied?max(270,combatLimit):key==='craft'||a.kind==='bolt'?max(178,combatLimit):combatLimit
+          const limit=item||key==='projectiles'?baseLimit:max(baseLimit,opticalLimit)
           let hiddenActor=dist>limit||!frustum.intersectsSphere(bounds)&&!(cabin&&mirror.frustum.intersectsSphere(bounds))
           if(hiddenActor&&a.detached){
             bounds.center.copy(a.detached)
@@ -1177,7 +1179,9 @@ export function createView(canvas,options){
       prime++
     }
     mirror.capture(renderer,scene)
-    renderer.render(scene,camera)
+    const density=scene.fog.density
+    if(me&&view.magnification>1)scene.fog.density=density/Math.sqrt(view.magnification)
+    try{renderer.render(scene,camera)}finally{scene.fog.density=density}
     if(overlay)hands.render(renderer)
     mirror.draw(renderer)
     }finally{

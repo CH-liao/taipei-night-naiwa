@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {Script} from 'node:vm'
 import {fileURLToPath} from 'node:url'
 import {buildSync} from 'esbuild'
+import {hasSecondary,stations} from '../public/gunnery.js'
+import {flies} from '../public/flight-input.js'
 import {World} from '../sim.js'
 import {remap} from '../public/controls.js'
 
@@ -80,6 +82,11 @@ async function session(keys={},query=''){
     Object.defineProperty(event,'timeStamp',{value:stamp})
     return document.dispatchEvent(event)
   }
+  const scroll=(deltaY,extra={})=>{
+    const e=Object.assign(new Event('wheel',{cancelable:true}),{deltaY,...extra})
+    Object.defineProperty(e,'timeStamp',{value:now})
+    return window.dispatchEvent(e)
+  }
   const down=(code,repeat=false)=>emit('keydown',{code,repeat}),up=code=>emit('keyup',{code})
   const tick=()=>{
     renderFrame(now+=1000/30)
@@ -92,7 +99,7 @@ async function session(keys={},query=''){
     if(locked)document.pointerLockElement=canvas
     press(0);release(0)
   }
-  return {wheel,panel,window,document,canvas,packets,world,player,view,emit,down,up,tick,press,release,acquire,storage,
+  return {scroll,wheel,panel,window,document,canvas,packets,world,player,view,emit,down,up,tick,press,release,acquire,storage,
     audio,effects,flashes,ring,menu,choices,confirm,dialog:()=>content,render:ms=>renderFrame(now+=ms),
     messages,room:()=>lobby,receive,
     move:(dx,dy,age=0)=>emit('mousemove',{movementX:dx,movementY:dy,clientX:640+dx,clientY:360+dy,buttons:1},now-age),
@@ -106,8 +113,81 @@ test('three-digit invitations preserve leading zeros without requesting personal
   assert.deepEqual([join.mode,join.code,join.profile],['join','007',false])
 })
 
-test('R while climbing, rolling, boosting and firing sends a single switch without cancelling the chord',async()=>{
-  const {receive,player,down,up,tick,press,release,emit,acquire}=await session()
+async function mounted(kind,seat=0,keys={}){
+  const s=await session(keys)
+  const air=flies(kind)
+  const v={kind,id:'mount',hp:115,seats:seat?['pilot',s.player.id]:[s.player.id],x:0,y:air?60:0,z:127,yaw:0,grounded:!air}
+  s.receive({type:'frame',tick:2,[air?'craft':'vehicles']:[v],events:[],
+    players:[{id:s.player.id,vehicle:v.id,kind,seat}]})
+  s.acquire(true)
+  return s
+}
+
+for(const kind of Object.keys(stations))test(kind+' • R magnifies without switching or locking and the wheel cycles mounted pairs',async()=>{
+  const {scroll,tick,down,up,view,actions,render,move,panel}=await mounted(kind)
+  const paired=hasSecondary(kind)
+  const start=tick()
+  down('KeyR')
+  tick()
+  assert.ok(view.magnification>1&&view.magnification<4)
+  render(80);render(80)
+  assert.equal(view.magnification,4)
+  const end=tick()
+  assert.deepEqual([end.yaw,end.pitch,end.aim,end.coax],[start.yaw,start.pitch,start.aim,false])
+  assert.equal(scroll(120),!paired)
+  assert.equal(tick().coax,paired)
+  assert.equal(scroll(-120),!paired)
+  assert.equal(tick().coax,false)
+  const before=view.yaw
+  move(10,0)
+  const fine=view.yaw-before
+  up('KeyR')
+  render(80);render(80)
+  assert.equal(view.magnification,1)
+  move(10,0)
+  assert.ok(fine&&Math.abs(view.yaw-before-5*fine)<1e-9)
+  panel.open=true
+  assert.ok(scroll(120))
+  assert.equal(tick().coax,false)
+  assert.equal(actions().filter(p=>p.action==='reload'||p.action==='equip').length,0)
+})
+
+test('handheld reload and excavator controls keep priority outside mounted gunnery',async()=>{
+  const bike=await mounted('hoverbike')
+  bike.change({rideGun:true,weapon:2})
+  bike.down('KeyR')
+  assert.equal(bike.tick().coax,false)
+  assert.equal(bike.view.magnification,1)
+  assert.equal(bike.actions().at(-1).action,'reload')
+  bike.up('KeyR')
+  bike.change({vehicle:null,kind:null,rideGun:false})
+  bike.down('KeyR');bike.tick()
+  assert.equal(bike.view.magnification,1)
+  assert.equal(bike.actions().filter(p=>p.action==='reload').length,2)
+  const dig=await mounted('excavator')
+  dig.down('KeyR');dig.tick()
+  assert.equal(dig.view.magnification,1)
+  assert.equal(dig.messages.at(-1),'大臂')
+  dig.scroll(-120)
+  assert.equal(dig.actions().at(-1).value,'+bucket')
+})
+
+test('flight passenger can inspect the ground, gunner can switch and loss of focus resets remapped zoom',async()=>{
+  for(const kind of ['heli','gunship']){
+    const {down,view,render,window,scroll,tick}=await mounted(kind,1,{KeyR:'KeyI'})
+    down('KeyI');render(80);render(80);tick()
+    assert.equal(view.magnification,4)
+    scroll(12);scroll(12)
+    assert.equal(tick().coax,false)
+    scroll(12)
+    assert.equal(tick().coax,kind==='gunship')
+    window.dispatchEvent(new Event('blur'))
+    assert.equal(view.magnification,1)
+  }
+})
+
+test('R while climbing and firing zooms, Ctrl + wheel switches without cancelling the chord',async()=>{
+  const {receive,player,down,up,tick,press,release,emit,acquire,scroll,view}=await session()
   const v={kind:'jet',id:'c3',hp:115,seats:[player.id],x:0,y:60,z:127,yaw:0,grounded:false}
   receive({type:'frame',tick:2,craft:[v],events:[],players:[{id:player.id,vehicle:v.id,kind:v.kind,seat:0}]})
   acquire(true)
@@ -115,11 +195,14 @@ test('R while climbing, rolling, boosting and firing sends a single switch witho
   press(0)
   assert.equal(emit('keydown',{code:'KeyR',ctrlKey:true}),false)
   emit('keydown',{code:'KeyR',ctrlKey:true,repeat:true})
+  assert.equal(tick().coax,false)
+  assert.ok(view.magnification>1)
+  assert.equal(scroll(-120,{ctrlKey:true}),false)
   const a=tick()
   assert.deepEqual([a.x,a.z,a.sprint,a.nitro,a.jump,a.fire,a.coax],[-1,1,true,true,true,true,true])
   up('KeyR');up('ControlLeft');down('ShiftLeft');down('KeyR')
   const b=tick()
-  assert.deepEqual([b.x,b.z,b.crouch,b.fire,b.coax],[-1,1,true,true,false])
+  assert.deepEqual([b.x,b.z,b.crouch,b.fire,b.coax],[-1,1,true,true,true])
   release(0)
 })
 
@@ -148,7 +231,7 @@ test('context loss sends neutral controls once and restoration never replays the
 test('both shifts immediately sprint while moving, and safe climb, descent and remaps survive release',async()=>{
   for(const keys of [{},{KeyW:'KeyF',KeyF:'KeyW',Space:'KeyJ',KeyJ:'Space',KeyC:'KeyB',KeyB:'KeyC'}]){
     const {down,up,change,tick,packets,actions,view,window}=await session(keys)
-    const w=keys.KeyW||'KeyW',upward=keys.KeyC||'KeyC',lower='ShiftRight'
+    const w=keys.KeyW||'KeyW',upward=keys.KeyW?'ControlRight':'ControlLeft',lower='ShiftRight'
     down(w);tick()
     const before=view.pos.z
     down('ShiftRight')
@@ -160,7 +243,9 @@ test('both shifts immediately sprint while moving, and safe climb, descent and r
     up('ShiftLeft')
     assert.equal(tick().sprint,false)
     change({vehicle:'c3',seat:0,kind:'heli'})
-    down(w);down(upward)
+    down(w);down(keys.KeyC||'KeyC')
+    assert.equal(tick().jump,false)
+    up(keys.KeyC||'KeyC');down(upward)
     const rising=tick()
     assert.ok(rising.z===1&&rising.jump&&!rising.sprint&&!rising.crouch)
     up(upward);down(lower)

@@ -70,6 +70,11 @@ for(const kind of Object.keys(stations))test(kind+' · clear forward sight match
       const camera=new PerspectiveCamera(60,1.6,.05,700)
       const yaw=0,view={yaw,pitch,aim,settings:{firstPerson,distance:1}}
       const rig=followCamera(camera)(seatPose(v,0),me,view,air?empty:map,1/30,air?map:empty)
+      const close=new PerspectiveCamera(60,1.6,.05,700)
+      const zoom=followCamera(close)(seatPose(v,0),me,{...view,magnification:4},air?empty:map,1/30,air?map:empty)
+      assert.ok(camera.position.distanceTo(close.position)<1e-9&&rig.dir.distanceTo(zoom.dir)<1e-9)
+      const size=fov=>Math.tan(fov*Math.PI/360)
+      assert.ok(Math.abs(size(rig.fov)/size(zoom.fov)-4)<1e-9)
       camera.fov=rig.fov
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
