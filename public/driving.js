@@ -37,11 +37,11 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   const bike = kind === 'bike'||vehicleStats[kind].bike, electric = c.ev
   const race=vehicleStats[kind].performance,heavy=c.mass>5000
   c.rack = bike ? 7.35 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
-  c.lock = bike ? 1.16 : kind==='bus' ? 3.02 : kind==='dragster' ? 2.16 :
+  c.lock = bike ? 1.16 : kind==='bus' ? 3.02 : kind==='dragster' ? 5.4 :
     heavy ? 1.88 : race ? 1.36 : clamp(.55+.37*c.base,1.43,1.85)
   // Reserve tyre force for sustained bends. A short lane correction stays
   // close to the centre of the rack and never reaches this regime.
-  c.bend = bike?.24:heavy?.44:race?.21:kind==='suv'?.28:.32
+  c.bend = kind==='dragster'?.62:kind==='hovercar'?.52:bike?.24:heavy?.44:race?.21:kind==='suv'?.28:.32
   c.corner = bike ? 1.39 : heavy ? 1.33 : race ? 1.26 : 1.39
   // Integrating mean torque over each step needs a shorter sports ramp
   // than sampling at the end to preserve the original launch pace.
@@ -209,8 +209,8 @@ export function drive(v, input, dt) {
     // wheels removes most of their lateral grip until the handbrake releases.
     const corner=hand||opposing||s.tracks?0:abs(v.steer)**2*clamp((speed-2)/5,0,1)*(1-.68*fast)*clamp((24-speed)/8,.08,1)
     if(throttle>0&&!opposing&&!hand){
-      const reserve=clamp((speed-4)/7,0,1)*corner
-      longitudinal*=1-.84*reserve
+      const reserve=clamp((speed-4)/(chute||v.kind==='hovercar'?5:7),0,1)*corner
+      longitudinal*=1-(chute?.99:v.kind==='hovercar'?.97:.84)*reserve
     }
     const drag=water*.053*speed*speed
     if(drag&&speed)longitudinal-=sign(v.speed)*min(speed/h,drag)
@@ -267,7 +267,9 @@ export function drive(v, input, dt) {
     const push=hand||opposing?0:min(1,demand*abs(v.steer)+excess)
     const rearBias=v.kind==='viper'?.66:v.kind==='gt'?.46:v.kind==='sport'?.073:.21
     const combined=opposing?Math.sqrt(1-.49*force*force*budget*budget):1
-    const grip=c.grip*(1+c.bend*corner)*(hand?1+.16*min(1,speed/16):c.corner)*combined
+    // Short chassis need less cornering assistance at residential speeds.
+    const assist=c.base>4||c.mass>5000?1:clamp((speed-7)/4,0,1)
+    const grip=c.grip*(1+c.bend*corner*assist)*(hand?1+.16*min(1,speed/16):c.corner)*combined
     const frontForce = -c.mass * load * grip * bite * s.frontGrip * tanh(frontSlip * (8.4+corner*2.4))*
       (1-.21*c.ratio*push*(1-.7*corner))
     const rearGrip = s.rearGrip*bite*(1-.54*rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
