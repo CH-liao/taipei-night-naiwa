@@ -26,10 +26,11 @@ function sameLobby(a,b){
     a.online.every((id,i)=>id===b.online[i])
 }
 
-function broadcast(room,now){
+function broadcast(room,now,stats){
   const tick=room.frame
   if(!room.streams.some(s=>s.clients.size&&sendAt(tick,s.hz)))return
   const state=room.world.snapshot()
+  stats?.kills(room,state.events)
   // Preserve mutable slots even if different streams hold different baselines.
   for(const p of state.players){
     p.inventory=p.inventory.map(slot=>slot&&{...slot})
@@ -97,7 +98,7 @@ export class SnapshotPressure {
   }
 }
 
-export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure(),release,recovery=false,revision='local',guestOnly=false}={}){
+export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure(),release,recovery=false,revision='local',guestOnly=false,stats}={}){
   const version={release,protocol,format,recovery,revision}
   const pending=new Set(),retryable=new Set()
   let draining=false,shutdown
@@ -166,6 +167,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
   function leave(ws,quit=false){
     const {room,member}=ws
     if(!member||member.ws!==ws||ws.exiting)return
+    stats?.leave(ws)
     member.ws=null
     ws.stream.clients.delete(ws)
     if(!ws.stream.clients.size){
@@ -316,6 +318,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         member.ws=ws
         ws.member=member
         ws.room=room
+        stats?.join(ws,msg.siteTicket,resume)
         ws.sync=msg.sync===3?3:msg.sync===2?2:1
         ws.stream=room.streams[ws.sync>1?1:0]
         ws.stream.clients.add(ws)
@@ -392,7 +395,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
         })
       }
       r.frame++
-      broadcast(r,now)
+      broadcast(r,now,stats)
     }
   }
   let next=performance.now()

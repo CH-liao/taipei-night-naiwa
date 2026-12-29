@@ -102,6 +102,22 @@ async function health(){
   }catch{status.textContent='等候伺服器';status.style.setProperty('--light','#ffb26b');setTimeout(health,5000)}
 }
 health()
+async function siteRequest(path){
+  try{
+    const response=await fetch('/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:'{}',signal:AbortSignal.timeout(2500)})
+    if(response.ok)return await response.json()
+  }catch{/* Anonymous play remains available offline from the identity service. */}
+}
+const lobbyIdentity=guest&&document.querySelector?.('#loginLink')?siteRequest('visit'):null
+lobbyIdentity?.then(info=>{
+  if(!info?.enabled)return
+  const login=$('loginLink')
+  login.hidden=false
+  login.textContent=info.signedIn?'帳號與登出':'Google 登入'
+  if(invite)login.href='/auth/login?room='+invite
+  $('adminLink').hidden=!info.admin
+})
 if(guest){
   $('subtitle').textContent='訪客遊玩　不讀取或儲存個人進度'
   nick.autocomplete='off'
@@ -321,12 +337,14 @@ async function left(socket,msg){
   }
 }
 function connect(ready){
+  const identity=lobbyIdentity&&lobbyIdentity.then(()=>siteRequest('ticket'))
   const socket=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play')
   const timeout=setTimeout(()=>{if(socket.readyState===0)socket.close()},12000)
   socket.onopen=async()=>{
     clearTimeout(timeout)
     // Connect in parallel, but don't spawn a vulnerable player during the browser transition.
     await ready
+    const info=await Promise.race([identity,new Promise(resolve=>setTimeout(resolve,150))])
     if(version.enabled&&joining?.profile)await backups.settled()
     if(ws!==socket||!joining||socket.readyState!==1||updating||leaving)return
     if(joining.profile){
@@ -335,7 +353,7 @@ function connect(ready){
       if(prior.warning)error.textContent=$('banner').textContent=socket.warning=prior.warning
     }
     socket.joinSent=true
-    send(joining)
+    send(info?.ticket?{...joining,siteTicket:info.ticket}:joining)
   }
   socket.onmessage=({data})=>{
     if(ws!==socket)return

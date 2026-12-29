@@ -1,0 +1,26 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:16px/1.6 "Microsoft JhengHei",sans-serif;color:#eff6ff;background:#080f1b}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% 0%,#123046,transparent 55%)}
+main{max-width:1200px;margin:auto;padding:4vh 4vw 60px}
+header,nav,.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{justify-content:space-between}nav{justify-content:end}
+h1,h2,p{margin:.45em 0}h1{letter-spacing:.04em}h2{font-size:18px}p,small,th{color:#a6b9ce;font-size:14px}b,a{color:#78f4da}span,.brand{color:#ffda54}
+.brand{font:bold 13px monospace;letter-spacing:.16em}
+a,button{font:inherit;cursor:pointer;padding:7px 12px;background:#182c42;border:1px solid #334963;border-radius:8px;text-decoration:none}
+button:hover,a:hover{border-color:#78f4da}button:disabled{opacity:.4;cursor:default}
+.login{display:grid;place-items:center;padding:16px}
+.login main{width:min(490px,100%);padding:clamp(18px,5vw,38px)}
+.login p{line-height:1.85}
+hr{border:0;border-top:1px solid #293a50;margin:26px 0}
+#google,.actions{margin:22px 0}
+.login main,.panel,article{background:#101d2ef5;border:1px solid #27384d;border-radius:16px;min-width:0}
+.panel,article{padding:16px 20px}.panel,#cards{margin-top:16px}
+#cards,.grid{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+strong{display:block;font-size:clamp(18px,2vw,28px);font-variant-numeric:tabular-nums}
+article:first-child strong{color:#78f4da}
+.panel div{overflow:auto}svg{min-width:610px;width:100%;fill:#b4c8dc;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+th,td{text-align:left;border-bottom:1px solid #27384d;padding:10px 12px 10px 0;white-space:nowrap;unicode-bidi:isolate}
+tr:last-child td{border:0}
+@media(max-width:760px){#cards{grid-template-columns:1fr 1fr}.grid{display:block}.panel,article{padding:12px}h1{font-size:24px}}

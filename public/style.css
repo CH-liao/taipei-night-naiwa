@@ -479,3 +479,9 @@ dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
 
 .nitro{height:6px;background:#263552;border-radius:4px;overflow:hidden;margin:6px 0 2px}
 .nitro i{display:block;height:100%;background:linear-gradient(90deg,#4889ff,#60ffeb);transition:width 80ms linear}
+
+#menu .tools a{color:#effaff;background:#101b31d9;border:1px solid #72f0d677;border-radius:20px;padding:8px 14px;font-weight:bold;text-decoration:none;font-size:14px;white-space:nowrap}
+#menu .tools a:hover,#menu .tools a:focus-visible{color:#78f4da;border-color:currentColor}
+#menu .tools #adminLink{color:#ffda54}
+@media(max-width:810px){#menu .tools:has(a:not([hidden])) #server{display:none}#menu .tools{gap:6px}#menu .tools a{padding:7px 9px;font-size:12px}}
+@media(max-width:390px){#menu .tools .icon{width:32px;min-height:32px}#menu .brand svg{width:26px}#menu .tools a{padding:6px}}
