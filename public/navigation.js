@@ -1,3 +1,5 @@
+import {waters,wetAt,left,right,west,mouth,island} from './world-coast.js'
+import {spurY,viaductY,cutY} from './frontier.js'
 import {marine,traceWall,cameraCar,moveBody} from './rules.js'
 import {streets,project,gap,allContracts as contracts} from './contracts.js'
 import {bounds,venues,shops,garage,marinas,ground,nearbyWalls} from './map.js'
@@ -6,7 +8,7 @@ import {bridgeY,expressY,terrain,riverAt,basement} from './world-regions.js'
 import {campusTarget} from './campus-targets.js'
 import {promenades} from './tech-campus.js'
 
-const height=(r,x,z)=>r.type==='parking'?(basement(x,z)??0):r.type==='bridge'?bridgeY(x):r.type==='express'?expressY(z):
+const height=(r,x,z)=>r.type==='slip'?spurY(z):r.type==='underpass'?cutY(z):r.type==='flyover'?viaductY(x):r.type==='parking'?(basement(x,z)??0):r.type==='bridge'?bridgeY(x):r.type==='express'?expressY(z):
   r.z1===r.z2&&r.z1===-480&&Math.abs(x-96)<11?0:terrain(x,z)
 const lanes=streets.map(r=>({...r,nodes:[]}))
 const graph=new Map()
@@ -37,7 +39,7 @@ for(const r of lanes){
   for(let i=1;i<r.nodes.length;i++){
     const a=r.nodes[i-1],b=r.nodes[i]
     const dist=Math.hypot(a.x-b.x,a.z-b.z,a.y-b.y)
-    const cost=dist*(r.type==='express'?.8:r.type==='runway'?2:1)
+    const cost=dist*(['express','flyover'].includes(r.type)?.8:['airstrip','runway'].includes(r.type)?2:1)
     a.edges.push({to:b,cost})
     if(r.type!=='oneway')b.edges.push({to:a,cost})
   }
@@ -292,10 +294,46 @@ export function nearbyPlayer(me,p,state){
   }
   return true
 }
-function waterRoute(origin,pin){
-  const z=Math.max(-992,Math.min(992,pin.z))
-  const x=Math.max(-199,Math.min(-111,pin.x))
-  return compact([origin,{x:-156,z:origin.z},{x:-156,z},{x,z}])
+// Visibility graph around the inland peninsula and lighthouse island.
+// Chart lanes leave clearance for the wide boats. Only the final approach
+// may come close to a quay.
+export function waterRoute(origin,pin){
+  const clip=(v,a,b)=>Math.max(a,Math.min(b,v))
+  const nearest=waters.map(({x,z,w,d})=>({
+    x:clip(pin.x,x-w/2+5,x+w/2-5),z:clip(pin.z,z-d/2+5,z+d/2-5)
+  })).sort((a,b)=>Math.hypot(a.x-pin.x,a.z-pin.z)-Math.hypot(b.x-pin.x,b.z-pin.z))[0]
+  const end=wetAt(pin.x,pin.z)?pin:nearest
+  if(origin.x>=left&&origin.x<=right&&end.x>=left&&end.x<=right&&
+      origin.z<mouth&&end.z<mouth&&Math.abs(end.z-origin.z)>36)
+    return compact([origin,{x:-156,z:origin.z},{x:-156,z:end.z},end])
+  const nodes=[origin,end,{x:-121,z:-33},{x:-121,z:-12},{x:west-28,z:mouth+28},{x:(left+right)/2,z:mouth+28}]
+  for(const a of [-1,1])for(const b of [-1,1])
+    nodes.push({x:island.x+a*(island.w/2+16),z:island.z+b*(island.d/2+16)})
+  function blocked(a,b,x0,z0,x1,z1){
+    let lo=0,hi=1
+    for(const [p,v,l,r] of [[a.x,b.x-a.x,x0,x1],[a.z,b.z-a.z,z0,z1]]){
+      if(!v){if(p<=l||p>=r)return false;continue}
+      const t=(l-p)/v,u=(r-p)/v
+      lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u))
+    }
+    return lo<hi
+  }
+  const links=nodes.map(()=>[]),cost=nodes.map(()=>Infinity),seen=new Set()
+  cost[0]=0;links[0]=[origin]
+  while(seen.size<nodes.length){
+    let i=-1
+    for(let k=0;k<nodes.length;k++)if(!seen.has(k)&&cost[k]<(cost[i]??Infinity))i=k
+    if(i<0)return []
+    if(i===1)return compact(links[1])
+    seen.add(i)
+    const a=nodes[i]
+    for(const [j,b] of nodes.entries()){
+      if(seen.has(j)||blocked(a,b,-115,-29,right,-15)||blocked(a,b,west,-1600,left,mouth)||
+        blocked(a,b,island.x-island.w/2,island.z-island.d/2,island.x+island.w/2,island.z+island.d/2))continue
+      const d=cost[i]+Math.hypot(b.x-a.x,b.z-a.z)
+      if(d<cost[j]){cost[j]=d;links[j]=[...links[i],b]}
+    }
+  }
 }
 // Ordinary pins, lost property and delivery approaches can interrupt each
 // other. The job comes from the server and never lives in the pin stack.

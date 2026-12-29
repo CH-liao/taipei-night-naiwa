@@ -115,7 +115,7 @@ test('P reopens on a frame that includes even distant aircraft but ignores offli
   const room={atlas:{x:100,z:0,size:140},online:['p','q']}
   const q={id:'q',x:-700,z:900}
   const state={players:new Map([['p',{id:'p',x:100,z:0}],['q',q],['away',{id:'away',x:-1990,z:0}]])}
-  assert.deepEqual(framePlayers(room,state),{x:0,z:0,size:2120})
+  assert.deepEqual(framePlayers(room,state),{x:0,z:0,size:3180})
   q.x=2000
   assert.deepEqual(framePlayers(room,state),{x:0,z:0,size:4200})
 })

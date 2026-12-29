@@ -35,6 +35,12 @@ function atlas(t){
   const map=elements.map={width:1000,height:1000,getContext:()=>ctx,
     getBoundingClientRect:()=>({left:120,top:88,width:612,height:612})}
   globalThis.document={getElementById:id=>elements[id]??={dataset:{},style:{},querySelectorAll:()=>[],replaceChildren(){}}}
+  const oldOption=globalThis.Option
+  globalThis.Option=class {constructor(text){this.text=text}}
+  t.after(()=>{if(oldOption)globalThis.Option=oldOption;else delete globalThis.Option})
+  map.focus=()=>{}
+  elements.chartSearch={value:''}
+  elements.chartResults={choices:[],selectedIndex:0,add(o){this.choices.push(o)},replaceChildren(){this.choices=[]}}
   openAtlas(room,me,state,()=>{},()=>{})
   function show(x,z,size){
     Object.assign(room.atlas,{x,z,size})
@@ -53,7 +59,7 @@ function atlas(t){
     rects.length=text.length=0
     drawMap({width:320,height:222,getContext:()=>ctx},state,me,false,room,{pos,yaw})
   }
-  return {room,me,state,map,text,rects,show,click,radar}
+  return {room,me,state,map,text,rects,show,click,radar,elements}
 }
 
 test('P selects each campus building, wing and venue at close, medium and city zoom',t=>{
@@ -151,4 +157,30 @@ test('campus labels survive a busy overview and radar rotation, paths and fields
     radar({x:162,z:593},yaw)
     assert.ok(rect(148,594,28,8))
   }
+})
+
+test('P search, scale, locate and set route across the new edges',t=>{
+  const {room,elements,text,click}=atlas(t)
+  const {chartSearch:q,chartGo:go,chartPin:pin,chartResults:results}=elements
+  assert.equal(room.atlas.size,3180)
+  assert.ok(text.includes('500 m'))
+  for(const term of ['台科大','臺大','軍港','空軍基地','松山東航廈','南港重工','象山雲海']){
+    q.value=term;q.oninput()
+    assert.ok(!pin.disabled&&results.choices.length>0)
+    go.onclick()
+    assert.equal(room.atlas.size,420)
+    pin.onclick()
+    assert.equal(room.pin.x,room.atlas.x)
+    assert.equal(room.pin.z,room.atlas.z)
+    assert.ok(!room.nav.unreachable)
+  }
+  q.value='不存在地點';q.oninput()
+  assert.ok(pin.disabled&&go.disabled)
+  elements.zoom.onclick()
+  click({x:-1450,z:-1440})
+  assert.ok(room.pin.x< -1400&&room.pin.z< -1400)
+  const pinBefore=room.pin
+  elements.skyMap.onclick()
+  click({x:1750,z:1630})
+  assert.equal(room.pin,pinBefore)
 })

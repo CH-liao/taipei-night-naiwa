@@ -530,3 +530,8 @@ dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
   #menu footer:has(#bootStatus:not([hidden])) .help{position:absolute;left:0}
   #menu #bootStatus{max-width:48vw}
 }
+
+.atlasSearch{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:8px}
+.atlasSearch input,.atlasSearch select{grid-column:span 2;width:100%;min-width:0;background:#102332;color:#eafaff;border:1px solid #395466;border-radius:6px;font:inherit;padding:7px}
+.atlasSearch input::placeholder{color:#b5c9d8}
+.atlasSearch #chartPin{background:#145951;color:#cbfff2}

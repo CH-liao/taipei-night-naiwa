@@ -1,3 +1,6 @@
+import {renderPerimeter} from './songshan-perimeter.js'
+import {coastCuts,wetAt} from './world-coast.js'
+import {frontierArt,landTint} from './frontier-art.js'
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import {surfaceGeometry} from './sector-geometry.js'
@@ -157,7 +160,7 @@ function* buildSector(spec,shared,job){
   }
   for(const r of spec.roads){
     if(++work%32===0)yield
-    const {x,z,w,type,across,length,phase,interior}=r,runway=type==='runway',express=type==='express'
+    const {x,z,w,type,across,length,phase,interior}=r,runway=type==='runway',express=type==='express'||type==='flyover'||type==='slip'
     const base=roadBase(r)
     function band(offset,width,h,color,len=length,advance=0){
       const a=x+(across?advance:offset),b=z+(across?offset:advance)
@@ -184,7 +187,7 @@ function* buildSector(spec,shared,job){
       }
     }
     band(0,w,top,runway?0x484b52:type==='trail'?0x806952:0x33383f)
-    if(type==='hill'){
+    if(type==='hill'||type==='ridge'){
       // Moss verge, storm ditch, reflective edge studs and painted rumble
       // strips. Follow the same gradient as the road, including hairpins.
       for(const dir of [-1,1]){
@@ -232,6 +235,12 @@ function* buildSector(spec,shared,job){
           band(9.4+dir,.083,.025,0xf2ecda,1.35)
           for(let k=0;k<5;k++)band(9.4+dir,.1+.12*k,.026,0xf2ecda,.095,dir*(.8-k*.09))
         }
+      }
+    }
+    if(type==='airstrip'){
+      for(const s of [-1,1]){
+        light(x,y+.14,z+s*14.4,.35,.18,.35,0x89dfff)
+        if(x<345||x>1383)for(let j=1;j<=5;j++)band(s*2.4*j,1.35,.041,0xf1edd4,length*.95)
       }
     }
     if(runway){
@@ -305,7 +314,7 @@ function* buildSector(spec,shared,job){
     if(type==='bridge'||express){
       // Slab edges on the ramps, including their underside silhouette.
       const h=express?.91:.76
-      const rise=across?bridgeY(x+length/2)-bridgeY(x-length/2):expressY(z+length/2)-expressY(z-length/2)
+      const rise=type==='slip'?base(x,z+length/2)-base(x,z-length/2):type==='flyover'?base(x+length/2,z)-base(x-length/2,z):across?bridgeY(x+length/2)-bridgeY(x-length/2):expressY(z+length/2)-expressY(z-length/2)
       const angle=Math.atan2(rise,length)
       // The tilted pavement is single-sided. Fill the span between its
       // fascias with a soffit at the same height as traceDeck.
@@ -588,6 +597,10 @@ function* buildSector(spec,shared,job){
     const {kind,x,y,z}=a
     if(kind!=='tree'||++work%3===0)yield
     if(!earlyTrees)plant(a)
+    if(kind==='frontier'){
+      if(a.part==='fence'||a.part==='checkpoint')renderPerimeter(a,kit)
+      else frontierArt(a,kit)
+    }
     if(kind==='neo')drawNeo(a,kit)
     if(kind==='campaign'||kind==='beipingPlaza')drawCampaign(a,kit)
     if(kind==='campus')drawCampus(a,kit)
@@ -951,16 +964,17 @@ export function sectorLayout(){
   }
   // Split at both banks, at the cut-and-cover trench, and on grade changes.
   const step=(a,b,n=32)=>Array.from({length:ceil((b-a)/n)},(_,i)=>a+n*i)
-  const xs=[...new Set([...step(-1000,1000),-204,-107.5,lake.x0,lake.x1,394,470,86,88,104,106,576,-576,1000,...parking.flatMap(({x})=>[x-24,x-4.5,x+4.5,x+24])])].sort((a,b)=>a-b)
-  const zs=[...new Set([...step(-1000,1000),-567,-519,-480,-441,-393,210,270,lake.z0,lake.z1,528,1000,...parking.flatMap(({z})=>[z-24,z+6,z+36])])].sort((a,b)=>a-b)
+  const xs=[...new Set([...step(-1500,-1000),...step(-1000,1000),...step(1000,1500),...coastCuts.xs,-1080,1190,1210,960,1056,1344,1440,lake.x0,lake.x1,394,470,86,88,104,106,576,-576,1000,...parking.flatMap(({x})=>[x-24,x-4.5,x+4.5,x+24])])].sort((a,b)=>a-b)
+  const zs=[...new Set([...step(-1500,-1000),...step(-1000,1000),...step(1000,1500),...coastCuts.zs,96,176,352,432,-567,-519,-480,-441,-393,210,270,lake.z0,lake.z1,528,1000,...parking.flatMap(({z})=>[z-24,z+6,z+36])])].sort((a,b)=>a-b)
   for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
     const x=(xs[i-1]+xs[i])/2,z=(zs[j-1]+zs[j])/2
-    if(x> -204&&x< -107.5)continue
+    if(wetAt(x,z))continue
     if(x>lake.x0&&x<lake.x1&&z>lake.z0&&z<lake.z1||x>394&&x<470&&z>210&&z<270)continue
     const hills=x>=576&&z>=528||x<=-576&&z<=-480
-    const tint=hills?0x456446:x<-204&&x>-336?0x57725a:x>240&&z< -672?0x676c70:x>288&&z>=144&&z<528?0x756f67:0x6d6d68
+    const outer=abs(x)>1000||abs(z)>1000
+    const tint=outer?landTint(x,z):hills?0x456446:x<-204&&x>-336?0x57725a:x>240&&z< -672?0x676c70:x>288&&z>=144&&z<528?0x756f67:0x6d6d68
     const w=xs[i]-xs[i-1],d=zs[j]-zs[j-1]
-    const n=hills?4:tint===0x57725a?3:1
+    const n=hills?4:outer?1:tint===0x57725a?3:1
     for(let a=0;a<n;a++)for(let b=0;b<n;b++){
       const u=x-w*.5+(a+.5)*w/n,v=z-d*.5+(b+.5)*d/n
       cell(u,v).land.push([u,v,w/n,d/n,tint])
@@ -968,9 +982,9 @@ export function sectorLayout(){
   }
   for(const {x1,z1,x2,z2,w,type} of regionRoads){
     const across=z1===z2,len=across?x2-x1:z2-z1
-    const cuts=type==='bridge'?[0,72,264,336]:type==='express'?[0,87,1449,1536]:type==='parking'?[0,15,45,57]:[0,len]
+    const cuts=type==='slip'?[0,z1<0?85:11,len]:type==='underpass'?[0,80,256,336]:type==='flyover'?[0,96,384,480]:type==='bridge'?[0,72,264,336]:type==='express'?[0,87,1449,1536]:type==='parking'?[0,15,45,57]:[0,len]
     for(let j=1;j<cuts.length;j++){
-      const n=ceil((cuts[j]-cuts[j-1])/(type==='hill'||type==='tunnel'?3:9))
+      const n=ceil((cuts[j]-cuts[j-1])/(type==='hill'||type==='ridge'||type==='tunnel'?3:9))
       const length=(cuts[j]-cuts[j-1])/n
       for(let i=0;i<n;i++){
         const advance=cuts[j-1]+length*(i+.5),x=x1+(across?advance:0),z=z1+(across?0:advance)
@@ -982,7 +996,7 @@ export function sectorLayout(){
   for(const a of decor)cell(a.x,a.z).features.push(a)
   for(const row of riversideTrees.values())for(const {x,z} of row)cell(x,z).features.push({x,z,kind:'treeBase'})
   for(const {x,z} of marinas.slice(0,4))cell(x,z).features.push({x,z,kind:'quayRope'})
-  for(const a of marinas.slice(4))cell(a.x,a.z).features.push({...a,y:0,kind:'pier',label:a.name})
+  for(const a of marinas.slice(4).filter(q=>!q.coast))cell(a.x,a.z).features.push({...a,y:0,kind:'pier',label:a.name})
   for(const s of cells.values())s.span=s.boxes.some(b=>b.w>128||b.d>128)
   registerPlantingSurface(cells.values())
   return [...cells.values()]

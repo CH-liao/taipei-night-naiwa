@@ -1,3 +1,4 @@
+import {spurY,viaductY,cutY,inCut} from './frontier.js'
 import * as T from 'three'
 import {inStationCut,stationBed,basement,terrain,bridgeY,expressY} from './world-regions.js'
 import {sourceLot} from './sky-collision.js'
@@ -9,12 +10,13 @@ import {structure} from './metropolitan.js'
 // ramp breaks. Use the lower height only on the inside of the trench.
 export function landFace(quad,x,z,w,d,tint){
   const ramp=basement(x,z)
-  if(inStationCut(x,z))quad(x,z,w,d,(_,v)=>stationBed(v)-.054,tint)
+  if(inCut(x,z))quad(x,z,w,d,(_,v)=>cutY(v)-.054,tint)
+  else if(inStationCut(x,z))quad(x,z,w,d,(_,v)=>stationBed(v)-.054,tint)
   else if(ramp==null)quad(x,z,w,d,(x,z)=>terrain(x,z)-.054,tint)
   else quad(x,z,w,d,(x,z)=>(basement(x,z)??ramp)-.054,0x595f64)
 }
 export function roadBase({type,z,across}){
-  return (a,b)=>type==='parking'?(basement(a,b)??0):type==='bridge'?bridgeY(a):type==='express'?expressY(b):
+  return (a,b)=>type==='slip'?spurY(b):type==='underpass'?cutY(b):type==='flyover'?viaductY(a):type==='parking'?(basement(a,b)??0):type==='bridge'?bridgeY(a):type==='express'?expressY(b):
     across&&z===-480&&Math.abs(a-96)<11?0:terrain(a,b)
 }
 

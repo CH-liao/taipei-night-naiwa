@@ -8,11 +8,12 @@ import {districtShops} from './arena.js'
 export const roads = [-96, -48, 0, 48, 96]
 export const bounds = worldBounds
 export const airBounds = {minX:-2000,maxX:2000,minZ:-2000,maxZ:2000,maxY:500}
-export const water = [{x:-155.75,z:0,w:96.5,d:2000,y:-.52,depth:14}]
+import {waters,seaPiers,isRiver} from './world-coast.js'
+export const water=waters
 export const marinas=['北門渡口','大稻埕碼頭','南岸水門','燈港渡口'].map((name,i)=>({
   x:-105.1,z:[-246,-7,188,265][i],name
 }))
-marinas.push(...outerMarinas)
+marinas.push(...outerMarinas,...seaPiers)
 export const expressRoads=[]
 function road(x1,z1,x2,z2,w=13){expressRoads.push({x1,z1,x2,z2,w})}
 for(const z of [-288,-192,192,288])road(-96,z,288,z,15)
@@ -53,7 +54,7 @@ export const shops = [
 export const garage = { ...shops.at(-1), door:{x:24,z:-62.5}, displays:[] }
 export const deliveries = [16,32].map(x=>({x,z:-59.5,yaw:0}))
 export function district(x, z) {
-  if(riverAt(x,z))return '淡水河航道'
+  if(riverAt(x,z))return isRiver(x,z)?'淡水河航道':'夜線外海'
   if(x< -106||x>302||z< -302||z>310)return regionAt(x,z).name
   if (z < -106) return '北門驛區'
   if (z > 162) return '燈港物流區'

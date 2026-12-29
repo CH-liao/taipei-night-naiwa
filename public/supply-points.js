@@ -182,7 +182,8 @@ core(-75,-48,'case','bridge',0)
 core(-50,127,'vest','airport')
 core(18,122,'case','airport')
 core(77,127,'ammo','airport')
-for(const q of marinas)core(q.x+(q.west?-1.3:1.3),q.z,'patch','park')
+// The three coastal berths must not shift saved pickup IDs.
+for(const q of marinas)if(!q.coast)core(q.x+(q.west?-1.3:1.3),q.z,'patch','park')
 for(const x of [-88,-56,-40,-8,8,40,56,88]){
   for(const z of [-88,-40,8,56,88]){
     if(abs(x)<42&&z===8&&abs(x)>30)continue

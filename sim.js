@@ -1,3 +1,4 @@
+import {wetAt,west,depthMargin} from './public/world-coast.js'
 import {transferPlan,transferPose,driverPose,planDriverPull,planDetour,pullAt,doorRemaining} from './public/boarding.js'
 import {parkStep,parkAction,exitAttraction} from './park-operations.js'
 import {flies,nitrous,helicopter} from './public/flight-input.js'
@@ -1234,8 +1235,8 @@ export class World {
   exitSpot(a, v, incoming) {
     if (marine(v.kind)) {
       for (const dz of [0, 1, -1, 2, -2]) {
-        const spot = { x: v.x < water[0].x ? water[0].x-water[0].w/2-1.4 : shore+2.4, y: 0, z: v.z + dz }
-        if (distance(v, spot) <= Math.max(5.5,craftStats[v.kind].w/2+4) && clear(v, spot) && this.free(a, spot)) return spot
+        const spot = { x: v.x <= west ? west+1.4 : v.x < water[0].x ? water[0].x-water[0].w/2-1.4 : shore+2.4, y: 0, z: v.z + dz }
+        if (!wetAt(spot.x,spot.z) && distance(v, spot) <= Math.max(5.5,craftStats[v.kind].w/2+4) && clear(v, spot) && this.free(a, spot)) return spot
       }
       return
     }
@@ -3570,9 +3571,10 @@ export class World {
     const m=v._
     if (!v.sinking) {
       const vel=velocity(v), speed=hypot(vel.x,vel.z),scale=min(1,10/max(1,speed))
-      const side=v.x<water[0].x?1:-1
-      m.driftX=side*max(.8,side*vel.x*scale)
-      m.driftZ=vel.z*scale
+      const sx=Math.sign(depthMargin(v.x+1,v.z)-depthMargin(v.x-1,v.z))
+      const sz=Math.sign(depthMargin(v.x,v.z+1)-depthMargin(v.x,v.z-1))
+      m.driftX=sx?sx*max(.8,sx*vel.x*scale):vel.x*scale
+      m.driftZ=sz?sz*max(.8,sz*vel.z*scale):vel.z*scale
       m.waterStart=v.y
       m.waterPitch=clamp(v.speed/8,-1,1)
       m.waterRoll=clamp(v.lateral/6,-1,1)

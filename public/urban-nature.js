@@ -335,7 +335,10 @@ export function urbanNature(hasTrees=true){
     const k=seed(x,z)
     // Many hillside grid cells are only 3–5 m across at terrain seams.
     // Use their true area rather than doubling coverage at each boundary.
-    if(w<3||d<3||k>(park?.61:town?.34:.19)*min(1,w*d/60))return
+    // Sparse high grass outside the old city. Leave the steep western
+    // coastal shelf bare and concentrate vegetation in the forest canopy.
+    const outer=abs(x)>1000||abs(z)>1000
+    if(x< -1076||w<3||d<3||k>(park?.61:town?.34:.19)*min(1,w*d/60)*(outer?.28:1))return
     const a=seed(z,x)*turn
     const u=x+.33*w*sin(a),v=z+.34*d*cos(a)
     if(park&&(u> -212||u> -252&&u< -241||u< -332)||crossesRoad(u,v,3.1))return

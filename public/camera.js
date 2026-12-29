@@ -1,3 +1,4 @@
+import {channelBounds} from './world-coast.js'
 import {isGunner,gunPose,bombImpact} from './gunnery.js'
 import {hardpoints} from './mount-data.js'
 import {cornerDistance} from './sky-collision.js'
@@ -718,7 +719,8 @@ export function followCamera(camera){
       walkArm.copy(arm)
       const channel=water[0],margin=.18
       const reach=(pos,extent,d)=>abs(d)<1e-6?1:(Math.sign(d)*(extent-margin)-pos)/d
-      arm.multiplyScalar(max(0,min(1,reach(origin.x-channel.x,channel.w/2,arm.x),reach(origin.z-channel.z,channel.d/2,arm.z))))
+      const b=channelBounds(origin.x,origin.z,margin,margin)
+      arm.multiplyScalar(max(0,min(1,reach(origin.x-(b.minX+b.maxX)/2,(b.maxX-b.minX)/2,arm.x),reach(origin.z-(b.minZ+b.maxZ)/2,(b.maxZ-b.minZ)/2,arm.z))))
       // Stay beneath the reflective surface once the pilot's eye submerges.
       if(origin.y<channel.y-.05)arm.y=min(arm.y,channel.y-.049-origin.y)
       arm.y=max(arm.y,seaFloor({x:origin.x+arm.x,z:origin.z+arm.z})+.16-origin.y)

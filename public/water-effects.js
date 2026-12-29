@@ -1,3 +1,4 @@
+import {wetAt} from './world-coast.js'
 import {uploadInstances} from './render-buffers.js'
 import * as T from 'three'
 import {water,marinas} from './map.js'
@@ -6,7 +7,7 @@ import {westLip} from './water-climb.js'
 
 const river=water[0],{abs,sin,cos,min,max,PI}=Math
 const edge=river.w/2,limit=river.d/2
-const wet=(x,z)=>abs(x-river.x)<edge&&abs(z-river.z)<limit
+const wet=wetAt
 
 // Flush quay facing, fenders, reflector bands and submerged ladder rungs.
 // One shared mesh, with the river-side edge matching the climbable lip.
@@ -23,6 +24,7 @@ function piers(world){
     fittings.setColorAt(fittings.count++,color.setHex(c))
   }
   for(const m of marinas){
+    if(m.coast)continue
     const dir=m.west?-1:1,x=m.west?westLip(m.z):river.x+edge
     piece(x+dir*.22,-.39,m.z,.44,.76,9.6,0x50555c)
     piece(x+dir*.18,-.067,m.z,.37,.106,9.6,0x988364)
@@ -159,7 +161,7 @@ export function waterEffects(world){
       b.age+=dt
       if(abs(b.x-camera.x)<65&&abs(b.z-camera.z)<65)spray(b,economy)
     }
-    if(abs(camera.x-river.x)<edge+82){
+    if(camera.x<river.x+edge+82){
       if(me?.swimming&&!me.climb){
         const a=pos??me
         for(let i=0;i<3;i++){

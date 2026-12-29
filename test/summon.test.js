@@ -8,7 +8,7 @@ import { craftStats, entrySeat, vehicleContact, nearestCar } from '../public/rul
 import { blockedByWall, carsTouch } from '../public/driving.js'
 import { navigate, parkedCraft } from '../public/flight.js'
 import { unpack, stepSeconds as dt } from '../public/sync.js'
-import { previewCraft, jetStarts, findCraftSite } from '../public/summon-sites.js'
+import { previewCraft, jetStarts, trainingStrip, findCraftSite } from '../public/summon-sites.js'
 import { releaseSummon, stepSummons } from '../summon-system.js'
 
 const ownerCraft = (w,p) => w.craft.find(v=>v.summoned && v.owner===p.id)
@@ -177,7 +177,7 @@ test('a blocked runway, a crossing car and a player on a reserved pad cause reas
   // Recompute against all occupied lanes. Failure must leave the old
   // craft usable and must not begin a new cooldown.
   w.time+=16
-  for (const stand of jetStarts) w.craft.push(parkedCraft({...stand,kind:'jet'},100+w.craft.length))
+  for (const stand of [...jetStarts,trainingStrip]) w.craft.push(parkedCraft({...stand,kind:'jet'},100+w.craft.length))
   assert.equal(call(w,p,'jet'),v)
   assert.equal(p.callCooldown,0)
   assert.equal(w.events.filter(e=>e.type==='craftDelivery').length,1)

@@ -1,3 +1,4 @@
+import {viaductY,spurs,spurY} from './frontier.js'
 import {bridgeY,expressY,riverZ} from './world-regions.js'
 import {projection} from './sky-collision.js'
 import {trailerBody} from './utility-kinematics.js'
@@ -462,6 +463,19 @@ export function carsTouch(a, b, previous) {
 function approachHit(v,stats,previous,rx,rz){
   const {x,y,z}=v
   if(y>7.8)return
+  if(x>1130-rx&&x<1270+rx)for(const s of spurs){
+    if(abs(x-s.x)>7+rx||s.side*z<11-rz||s.side*z>96+rz||y>=spurY(z)-.24)continue
+    const span=min(85,(y+stats.height+.91)*85/8)
+    if(span<=0)return
+    const b={x:s.x,z:s.side*(96-span/2),w:14,d:span}
+    return overlap(v,b,b,0,previous)
+  }
+  if(abs(z)<11+rz&&x>=960-rx&&x<=1440+rx&&y<viaductY(x)-.24){
+    const span=min(96,(y+stats.height+.91)*12)
+    if(span<=0||x>1056+rx&&x<1344-rx)return
+    const b={x:x<1200?960+span/2:1440-span/2,z:0,w:span,d:22}
+    return overlap(v,b,b,0,previous)
+  }
   if(x>=-336-rx&&x<=rx&&y<bridgeY(x)-.24){
     for(const k of riverZ)if(abs(z-k)<9+rz){
       const span=min(72,(y+stats.height+.76)*12)

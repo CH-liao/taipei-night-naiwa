@@ -125,6 +125,14 @@ export function upperVolumes(b,plan,ground,metal,draw){
       return outline
     }
     function crown(cx,cz,a,b){
+      // Trace the final terrace, even on asymmetrical stepped towers.
+      if(!draw.solid){
+        const tone=[0x69e0ea,0xffcf85,0x9cbbfd][plan.number%3]
+        for(const s of [-1,1]){
+          light(cx+s*a*.32,top+.045,cz,.09,.1,b*.6,tone)
+          light(cx,top+.045,cz+s*b*.3,a*.64,.1,.09,tone)
+        }
+      }
       if(h>=71){
         // Use the final terrace, including the offset high return of a twin.
         // Only the mast is physical. Its segmented rings project into air.
@@ -266,6 +274,7 @@ export function upperVolumes(b,plan,ground,metal,draw){
     box(cx,y+height+.182,cz,a*scale,.372,breadth*scale,0x535961)
     if((plan.roof+i)%2===0)draw.solar(cx,y+height+.367,cz,a*.62,breadth*.57)
     else box(cx,y+height+.798,cz,a*.541,.877,breadth*.336,metal)
+    if(!draw.solid&&!cinema)light(cx,y+height+.39,cz,a*.67,.08,.13,0x8fd7eb)
     if(curve)meta.scallops++
     if(n===0){
       // Deep theatrical proscenium at the front. Stair and louvred
@@ -285,6 +294,9 @@ export function upperVolumes(b,plan,ground,metal,draw){
       strip(box,0,lintel,front-.01,span,.779,.415,trim)
       if(cinema){
         panel(46,cx+nx*(front+.208),lintel,cz+nz*(front+.208),nz,-nx,span*.939,.323,0xffffff)
+        // A warm bulb marquee hugs each old shop's own recessed lintel.
+        for(let i=-3;i<=3;i++)
+          strip(light,i*span*.136,lintel+.331,front+.227,.178,.118,.1,i%2?0xffb768:0xff6f73)
         const ad=61+plan.number%3,ink=[0xffae5a,0x62ebf4,0xff7955][ad-61]
         const ledWidth=min(span*.672,height*.18)
         const bottom=y+height*.063,run=front+.043

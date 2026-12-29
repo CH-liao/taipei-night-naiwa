@@ -8,7 +8,34 @@ import {relative} from 'node:path'
 import {execFileSync} from 'node:child_process'
 const compare=process.env.SCENE_COMPARE==='1'
 const stills=process.env.SCENE_STILLS==='1'
-const shots=[
+const worldTour=process.env.SCENE_WORLD==='1'
+const shots=worldTour?[
+  ['松山西門',[256,3,-661],[261,3,-688]],
+  ['松山東門',[967,5,-654],[949,3,-692]],
+  ['松山圍界',[1040,67,-620],[1070,0,-780]],
+  ['機場外環',[241,3.8,-829],[259,2,-875]],
+  ['軍港',[ -1159,26,558],[-1081,6,604]],
+  ['空軍基地',[870,32,-1320],[850,4,-1220]],
+  ['東環高架',[1158,39,77],[1210,4,-10]],
+  ['隧道北口',[1200,-1,135],[1200,-6,192]],
+  ['東環隧道',[1200,-5,184],[1200,-5,272]],
+  ['南港重工',[1350,37,315],[1260,7,220]],
+  ['北投山城',[-832,55,-1092],[-891,41,-1040]],
+  ['象山雲海',[1375,106,1290],[1230,74,1190]],
+  ['白塔島',[-1304,23,764],[-1392,14,850]],
+  ['南岸沙灘',[-790,6,1154],[-835,3,1137]],
+  ['西門町',[-687,3,-91],[-650,9,-90],0],
+  ['信義商圈',[575,9,-76],[575,17,-117],0],
+  ['臺大總圖',[165,18,516],[222,12,511]],
+  ['臺科大',[96,150,573],[96,0,724]],
+  ['松山場內',[864,20,-785],[967,9,-721]],
+  ['河口',[-430,140,1270],[-144,0,1110]],
+  ['東航廈',[1071,16,-773],[1147,8,-855]],
+  ['台北101',[32,49,-52],[5,67,-116],0],
+  ['軍港夜景',[-1128,13,710],[-1106,13,596],0],
+  ['信義天際線',[605,102,-24],[663,58,-245],0],
+  ['南郊運動公園',[210,31,1266],[277,2,1310]]
+]:[
   ['臺大正門',[-94,2.1,516],[-54,4.1,516]],
   ['臺大總圖',[165,2.4,516],[222,12,511]],
   ['臺科大正門',[24,2,613],[24,6,638]],
@@ -208,7 +235,7 @@ try{
     // Fix aspect and pixel dimensions across the two builds, including
     // when a docked tab changes width while checking the pair.
     const w=${stills}?1024:document.documentElement.clientWidth,h=${stills}?576:Math.max(240,innerHeight-canvas.offsetTop-6)
-    renderer.setPixelRatio(1.5)
+    renderer.setPixelRatio(${worldTour}?1:1.5)
     renderer.setSize(w,h,false)
     canvas.style.width=Math.min(document.documentElement.clientWidth,Math.max(240,innerHeight-canvas.offsetTop-6)*w/h)+'px'
     camera.fov=64;camera.aspect=w/h;camera.updateProjectionMatrix()
@@ -233,7 +260,11 @@ try{
         if(${stills}&&!playing&&index<40){
           const slot='/still/'+(location.pathname==='/before'?'old':'new')+'-'+index+'-'+(night?'night':'day')
           const frame=canvas.toDataURL('image/jpeg',.93).split(',')[1]
-          fetch(slot,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:frame}).catch(()=>{})
+          fetch(slot,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:frame}).then(()=>{
+            if(${worldTour}&&stamp===token&&location.search==='?tour'&&index+1<shots.length){
+              index++;night=shots[index][3]===0;render()
+            }
+          }).catch(()=>{})
         }
         if(!startTime)startTime=performance.now()
         if(track&&part===1&&playing){
@@ -281,6 +312,7 @@ if(before){
   pages.set('/before',html.replace('/scene.js','/before.js').replace('查看舊版','查看新版').replace('href="/before"','href="/"').replace('新版場景','舊版 '+previous.slice(0,7)))
   pages.set('/before.js',before.outputFiles[0].contents)
 }
+if(worldTour)pages.set('/?tour',html)
 // Bound, loopback-only proof sheets for visual review. No disk writes,
 // arbitrary paths, player data, uploads to the game server or save hooks.
 const frames=new Map()

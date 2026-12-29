@@ -135,7 +135,7 @@ test('each marked quay allows a low-speed approach, disembarkation, boarding and
     Object.assign(p,{x:-105.1,z:-7})
     transfer(w,p)
     assert.equal(v.seats[0],p.id)
-    Object.assign(v,{x:m.west?-201.33:-110.17,z:m.z,yaw:0,speed:2.6})
+    Object.assign(v,{x:m.coast?-1106.67:m.west?-201.33:-110.17,z:m.z,yaw:0,speed:2.6})
     for(let i=0;i<16;i++){
       w.input('p',{brake:true})
       w.step(dt)
@@ -145,8 +145,8 @@ test('each marked quay allows a low-speed approach, disembarkation, boarding and
     assert.equal(p.vehicle,null)
     assert.ok(Math.hypot(p.x-m.x,p.z-m.z)<1)
     const walk={...p}
-    for(let i=0;i<(m.west?116:90);i++)assert.ok(moveBody(walk,m.west?-.1:.1,0,.34))
-    assert.ok(Math.abs(walk.x+(m.west?217:96))<.2)
+    for(let i=0;i<(m.coast?326:m.west?116:90);i++)assert.ok(moveBody(walk,m.west?-.1:.1,0,.34))
+    assert.ok(Math.abs(walk.x+(m.coast?1070:m.west?217:96))<.2)
     for(let j=0;j<16;j++)w.step(dt)
     transfer(w,p)
     assert.equal(v.seats[0],p.id)

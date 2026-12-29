@@ -1,3 +1,4 @@
+import {west,limit,wetAt,channelBounds} from './world-coast.js'
 import { bounds, district, docks, ground, marinas, nearbyWalls, water, airport, flyoverX } from './map.js'
 import { marine, fleetSpecs, craftSpecs as craftStats, roadSpecs as vehicleStats, mobileBodies, traceWall, moveBody, vehicleContact, nearestCar } from './rules.js'
 import {navigate,parkedCraft} from './flight.js'
@@ -20,7 +21,8 @@ export const jetStarts = Array.from({length:8}, (_, i) => line(i, -940 + i*22))
 export const heliPads = Array.from({length:8}, (_, i) => ({
   x: 340 + i*42, z: -714, yaw: 0, name: '松山機場 H' + (i+1) + ' 停機坪'
 }))
-const runways = [...jetStarts, {
+export const trainingStrip={x:316,z:-1360,yaw:PI/2,name:'空軍基地西端',from:288,to:1440}
+const runways = [...jetStarts,trainingStrip, {
   ...docks.find(s => s.kind === 'jet'), name: '夜線機場跑道',
   from: runway.x - runway.w/2, to: runway.x + runway.w/2
 }]
@@ -30,7 +32,7 @@ const apron = [-62,-39,-28,-17,9,27,38,49].map((x,i)=>({
 const pads = [...heliPads,...apron]
 const scenery = decor.filter(a=>['tree','sign','crane','taxi','bus','stand','carpark'].includes(a.kind))
 const piers = marinas.map(m => ({
-  x: river.x + (m.west?-1:1)*(river.w/2 - 2.25), y: river.y, z:m.z, yaw:0, name:m.name, pier:m
+  x: m.coast?west-2.25:river.x + (m.west?-1:1)*(river.w/2 - 2.25), y: river.y, z:m.z, yaw:0, name:m.name, pier:m
 }))
 
 // A rotor blade reaches 3.38 m from the mast. Include the full swept disk,
@@ -51,8 +53,8 @@ function clearSurface(q,r,state) {
   const boat = marine(q.kind)
   if (boat) {
     const spec = craftStats[q.kind]
-    if (!(river.depth >= 1) || abs(q.x-river.x) + spec.w/2 + .35 > river.w/2 ||
-        abs(q.z-river.z) + spec.d/2 + .35 > river.d/2) return false
+    const rx=spec.w/2+.35,rz=spec.d/2+.35,b=channelBounds(q.x,q.z,rx,rz)
+    if(!wetAt(q.x,q.z)||q.x-rx<b.minX||q.x+rx>b.maxX||q.z-rz<b.minZ||q.z+rz>b.maxZ)return false
   } else {
     const bridge=onBridge(q.x,q.z)&&q.y>=5
     if (nearWater(q,r)&&!bridge || above(q,r)&&q.y<5) return false
@@ -286,18 +288,18 @@ function* candidates(p,kind) {
   // Along the river prefer a safe landing by the player's bank over a
   // marked pier further downstream. Test both banks and avoid bridge piers.
   if(marine(kind)){
-    const right=p.x>=river.x
+    const coast=p.x< -630,right=p.x>=river.x
     for(const d of [0,5,-5,11,-11,17,-17,24,-24,32,-32,42,-42,58,-58]){
       const z=p.z+d,sign=right?1:-1
-      const x=river.x+sign*(river.w/2-max(2.25,craftStats[kind].w/2+.65))
-      const pier={x:river.x+sign*(river.w/2+1.04),z}
-      if(abs(z)>988||ground(pier.x,z,0)>.3||onBridge(pier.x,z)&&p.y>=5)continue
-      for(const yaw of (z>0?[PI,0]:[0,PI]))yield {kind,x,y:river.y,z,yaw,name:'淡水河 · '+(right?'東':'西')+'岸',pier}
+      const x=coast?west-max(2.25,craftStats[kind].w/2+.65):river.x+sign*(river.w/2-max(2.25,craftStats[kind].w/2+.65))
+      const pier=coast?{x:west+1.04,z,coast}:{x:river.x+sign*(river.w/2+1.04),z}
+      if(abs(z)>limit-12||wetAt(pier.x,z)||ground(pier.x,z,0)>.3||onBridge(pier.x,z)&&p.y>=5)continue
+      for(const yaw of (z>0?[PI,0]:[0,PI]))yield {kind,x,y:river.y,z,yaw,name:coast?'西岸泊位':'淡水河 · '+(right?'東':'西')+'岸',pier}
     }
   }
   const stands = kind==='jet'||craftStats[kind].runway ? runways : marine(kind) ? piers : pads
   for (const s of [...stands].sort((a,b)=>gap(a,p)-gap(b,p))) {
-    const x=s.pier?river.x+Math.sign(s.x-river.x)*(river.w/2-max(2.25,craftStats[kind].w/2+.55)):s.x
+    const x=s.pier?.coast?west-max(2.25,craftStats[kind].w/2+.55):s.pier?river.x+Math.sign(s.x-river.x)*(river.w/2-max(2.25,craftStats[kind].w/2+.55)):s.x
     yield {...s,kind,x,y:s.y ?? ground(s.x,s.z,0)}
   }
 }

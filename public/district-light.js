@@ -1,22 +1,27 @@
 import * as T from 'three'
 
-// One texel per metre, shared by every sector. Pack contact darkening, the
+// Preserve metre resolution downtown and taper the outer area to two metres
+// per texel, keeping one shared 16 MiB map across the expanded world. Pack contact darkening, the
 // silhouette cast by the city's key light and two colours of night spill.
 // No per-lamp draws, extra scene passes, or work on streamed sector changes.
 const size=2048,origin=size/2
 const {abs,min,max,ceil,floor}=Math
 export function districtLightMap(solids,decor){
   const data=new Uint8Array(size*size*4)
+  const pack=v=>v-.5*Math.sign(v)*max(0,abs(v)-536)
+  const coords=Float32Array.from({length:size},(_,i)=>{
+    const v=i-origin+.5
+    return v+Math.sign(v)*max(0,abs(v)-536)
+  })
   function wash(x,z,w,d,soft,channel,strength){
-    x+=origin-.5;z+=origin-.5
-    const a=max(0,ceil(x-w-soft)),b=min(size-1,floor(x+w+soft))
-    const c=max(0,ceil(z-d-soft)),e=min(size-1,floor(z+d+soft))
+    const a=max(0,ceil(pack(x-w-soft)+origin-.5)),b=min(size-1,floor(pack(x+w+soft)+origin-.5))
+    const c=max(0,ceil(pack(z-d-soft)+origin-.5)),e=min(size-1,floor(pack(z+d+soft)+origin-.5))
     const inv=1/(soft*soft)
     for(let j=c;j<=e;j++){
-      const v=max(0,abs(j-z)-d),offset=j*size*4+channel
+      const v=max(0,abs(coords[j]-z)-d),offset=j*size*4+channel
       if(v>=soft)continue
       for(let i=a;i<=b;i++){
-        const u=max(0,abs(i-x)-w),t=1-(u*u+v*v)*inv,k=offset+i*4
+        const u=max(0,abs(coords[i]-x)-w),t=1-(u*u+v*v)*inv,k=offset+i*4
         if(t>0)data[k]=max(data[k],strength*t*t)
       }
     }
@@ -52,6 +57,13 @@ export function districtLightMap(solids,decor){
         const angle=x+z+i*1.257
         wash(x+s*(Math.cos(angle)*1.16-2.68),z+s*(Math.sin(angle)*1.22-2.28),0,0,2.12*s,1,203)
       }
+    }else if(kind==='frontier'){
+      if(part==='lamp')wash(x,z-4,1,0,10,2,238)
+      if(part==='bore')wash(x,z,8,40,5,2,195)
+      if(part==='hangar')wash(x,z-16,20,9,9,3,170)
+      if(part==='quay'||part==='beacon')wash(x,z,2,4,12,2,218)
+      if(part==='lodge'||part==='mill'||part==='terminal'||part==='depot')
+        wash(x,z+a.d/2,6,1,9,part==='lodge'||part==='mill'?2:3,213)
     }else if(kind==='street'){
       if(part==='lamp')wash(x,z,0,0,6,2,235)
       if(['shelter','vending','station','rack'].includes(part))wash(x,z,1,0,3.75,3,168)
@@ -80,7 +92,8 @@ uniform sampler2D districtLight;
 uniform vec2 districtSky;
 uniform float districtClock;
 vec4 districtAt(vec2 p){
-  return texture2D(districtLight,p/2048.+.5);
+  vec2 uv=p-.5*sign(p)*max(abs(p)-536.,vec2(0.));
+  return texture2D(districtLight,uv/2048.+.5);
 }
 vec3 spill(vec4 shade){
   return vec3(1.,.54,.19)*shade.b*shade.b+vec3(.10,.59,1.)*shade.a*shade.a;
@@ -119,6 +132,11 @@ const paving=`
   float road=hard*(1.-smoothstep(.085,.18,vColor.r))*nearEye;
   pavement*=1.-road*repair*.22;
   pavement+=grass*nearEye*vec3(.078,.034,-.007)*smoothstep(.004,.078,stain+aggregate*.46);
+  if(p.x< -204.&&p.x> -1104.&&p.y>1112.&&vDistrict.y<0.){
+    float beach=smoothstep(1145.,1160.,p.y+sin(p.x*.34)*.7+stain*9.);
+    pavement=outgoingLight*(1.+aggregate*.48+stain*1.55+.045*sin(p.y*6.+sin(p.x)+stain*22.));
+    pavement*=mix(vec3(1.),vec3(.57,.69,.79),beach);
+  }
   pavement*=1.-shade.r*.56;
   float sun=shade.g*(1.-night*.84)*(1.-rain*.58);
   pavement*=mix(vec3(1.),vec3(.39,.49,.61),sun);

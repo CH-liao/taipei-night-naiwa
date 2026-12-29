@@ -579,6 +579,14 @@ export function traceDeck(o,d,pad=0){
   let t=Infinity
   // Shear the new approaches as well as the original viaduct.
   for(const side of [-1,1]){
+    const spur=1200-side*60,centre=side*53.5,grade=side*8/85
+    if(Math.abs(o.x-spur)<=7+pad||d.x*(spur-o.x)>0)
+      t=Math.min(t,rayBox({x:o.x,y:o.y+grade*(o.z-centre),z:o.z},{x:d.x,y:d.y+grade*d.z,z:d.z},
+        {x:spur,z:centre,w:14,d:85,base:3.09,h:.91},pad))
+    const mid=1200+side*192,slope=side/12
+    if(Math.abs(o.x-mid)<=48+pad||d.x*(mid-o.x)>0)
+      t=Math.min(t,rayBox({x:o.x,y:o.y+slope*(o.x-mid),z:o.z},{x:d.x,y:d.y+slope*d.x,z:d.z},
+        {x:mid,z:0,w:96,d:22,base:3.09,h:.91},pad))
     const x=-168+side*132,z=724.5*side
     const u=side*6/72,v=side*8/87
     if(Math.abs(o.z-z)<44+pad||d.z*(z-o.z)>0){

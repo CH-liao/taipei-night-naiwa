@@ -1,3 +1,4 @@
+import {isRiver} from './world-coast.js'
 import {cornerDistance} from './sky-collision.js'
 import {trackTop} from './rides.js'
 import {categoryOf} from './arsenal.js'
@@ -154,7 +155,7 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
     if(sprint&&(x||z)&&moved>seconds*.01)ran=true
     if(moved>seconds*.01)a.speed=dodge?10:hypot(a.walkX,a.walkZ)
   }
-  const floor = submerged(a.x,a.z,max(from,a.y))&&a.x>=westLip(a.z) ?
+  const floor = submerged(a.x,a.z,max(from,a.y))&&(!isRiver(a.x,a.z)||a.x>=westLip(a.z)) ?
     water[0].y : supportHeight(a, max(from, a.y), changes,vehicles)
   if (!a.airborne && a.y > floor + .2) {
     a.airborne = true

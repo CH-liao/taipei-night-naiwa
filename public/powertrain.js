@@ -1,3 +1,4 @@
+import {signedShore} from './world-coast.js'
 import {curbHeight} from './roadside.js'
 import {onBridge,submerged,regionAt,xs,zs} from './world-regions.js'
 import {ground,water} from './map.js'
@@ -58,7 +59,7 @@ export function roadHeight(v,previous){
   const y=ground(v.x,v.z,previous)
   if(v.kind!=='amphibian'||y>=5)return y
   const w=water[0]
-  const immersion=clamp((w.w/2-abs(v.x-w.x)+1.4)/3,0,1)
+  const immersion=clamp((signedShore(v.x,v.z)+1.4)/3,0,1)
   return y+(w.y-y)*immersion*immersion*(3-2*immersion)
 }
 export function shift(v,c,speed,h,braking=false){

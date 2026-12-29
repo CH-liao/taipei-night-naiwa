@@ -601,6 +601,10 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace,shel
           }
         }
         part(0,top+.051,span+.94,.183,.42,trim,.344,box)
+        if(main){
+          const glow=lodge?0xffa245:0x9ddbeb
+          for(const k of [-1,1])part(k*span*.31,top-.19,span*.2,.082,.19,glow,.21,light)
+        }
         if(lodge){
           part(0,upperStart-.033,span,.206,.786,0x322a23,.266,box)
           for(const s of [-1,1])part(s*(span/2-.22),base+h/2,.34,h,.25,0x462c20,.018,box)

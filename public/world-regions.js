@@ -1,7 +1,9 @@
 // Metres. Shared footprints and analytic surfaces, independent of the render cache.
-export const worldBounds={minX:-1000,maxX:1000,minZ:-1000,maxZ:1000}
+import {wetAt,worldBounds} from './world-coast.js'
+import {buildFrontier,frontierRegion,cutY,inCut,spurY,spurs,viaductY,extensionHeight} from './frontier.js'
+export {worldBounds}
 export const riverZ=[-864,-480,432,840]
-export const riverAt=(x,z)=>x>=-204&&x<=-107.5&&Math.abs(z)<=1000
+export const riverAt=wetAt
 export const onBridge=(x,z)=>x>=-336&&x<=0&&riverZ.some(k=>Math.abs(k-z)<=9)
 export const submerged=(x,z,y=0)=>riverAt(x,z)&&!(onBridge(x,z)&&y>=5)
 import {installStreetDetail} from './street-detail.js'
@@ -31,6 +33,7 @@ export const districts=[
   ['parkland','夜線未來樂園',42,-779]
 ].map(([tag,name,x,z])=>({tag,name,x,z}))
 export function regionAt(x,z){
+  if(Math.abs(x)>1000||Math.abs(z)>1000)return frontierRegion(x,z)
   if(x>=-96&&x<=192&&z>=-960&&z<=-672)return districts[16]
   if(x>=-96&&x<=288){
     if(z>=352&&z<=608)return districts[12]
@@ -64,6 +67,7 @@ const ramp=(t,n)=>min(1,max(0,t/n))
 export const inStationCut=(x,z)=>abs(x-96)<8&&abs(z+480)<87
 export const stationBed=z=>-6*ramp(87-abs(z+480),48)
 export function terrain(x,z){
+  if(Math.abs(x)>1000||Math.abs(z)>1000)return extensionHeight(x,z)
   if(x>=394&&x<=470&&z>=210&&z<=270)return arenaFloor(x,z)??0
   if(x>576&&z>528)return min((x-576)*.22,(z-528)*.21,77)
   if(x< -576&&z< -480)return min((-x-576)*.135,(-z-480)*.11,36)*(1+.08*sin(x/54)*cos(z/60))
@@ -76,6 +80,14 @@ export const expressY=z=>8*min(ramp(768-abs(z),87),1)
 // walls. Use the lowest point over the player's radius, including at the
 // underside of the transition into the level span.
 export function rampCeiling(x,z,y,r){
+  if(x>1130-r&&x<1270+r)for(const s of spurs){
+    if(abs(x-s.x)<=7+r&&z*s.side>=11-r&&z*s.side<=96+r&&y<spurY(z)-.24)
+      return spurY(z)-.91-r*8/85
+  }
+  if(x>=960-r&&x<=1440+r&&abs(z)<=11+r&&(x<1056+r||x>1344-r)){
+    const h=viaductY(x)
+    if(y<h-.24)return h-.91-r/12
+  }
   if(x>=-336-r&&x<=r&&(x< -264+r||x> -72-r)){
     for(const k of riverZ)if(abs(k-z)<=9+r){
       const h=bridgeY(x)
@@ -103,6 +115,16 @@ export function basement(x,z){
   }
 }
 export function surface(x,z,previous){
+  if(x>1130&&x<1270&&abs(z)>11&&abs(z)<96&&previous>=spurY(z)-.85&&
+    spurs.some(s=>abs(x-s.x)<=7&&z*s.side>0))return spurY(z)
+  if(inCut(x,z)){
+    if((abs(z-216)<=44||abs(z-312)<=44)&&previous> -1)return 0
+    return cutY(z)
+  }
+  if(x>=960&&x<=1440&&abs(z)<=11){
+    const h=viaductY(x)
+    if(previous==null||previous>=h-.85)return h
+  }
   if(z>=-143&&z<=-110&&x>=462&&x<=786){
     const walk=plazaSurface(x,z,previous)
     if(walk!=null)return walk
@@ -510,3 +532,4 @@ nearSolid=null
 const reserves=installParkIndustry(streetscape)
 if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 installStreetDetail(streetscape,reserves)
+buildFrontier(streetscape)

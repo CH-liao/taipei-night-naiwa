@@ -1,3 +1,4 @@
+import {wetAt} from './world-coast.js'
 import {wreckShell} from './wreck.js'
 import {harnessAmount} from './boarding-grips.js'
 import * as T from 'three'
@@ -884,7 +885,7 @@ export function makeCraft(kind,variant,model){
         case 'rotorWash':{
           m.visible=false
           if(!alive||rpm<.21||!Number.isFinite(v.x+v.y+v.z))break
-          const river=water[0],wet=abs(v.x-river.x)<river.w/2&&abs(v.z-river.z)<river.d/2
+          const river=water[0],wet=wetAt(v.x,v.z)
           const floor=wet?river.y:ground(v.x,v.z,v.y)
           const h=v.y-floor
           if(h>7)break

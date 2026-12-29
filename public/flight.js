@@ -1,3 +1,4 @@
+import {channelBounds,west} from './world-coast.js'
 import {boostStep,helicopter} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
 import { rotationSpeed, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
@@ -14,9 +15,10 @@ const wet = (x, z) => water.find(r => abs(x - r.x) <= r.w / 2 && abs(z - r.z) <=
 const isMarine=kind=>kind==='boat'||!!newCraft[kind]?.marine
 const fixedWing=kind=>kind==='jet'||!!newCraft[kind]?.runway
 const channel=water[0]
-const banks={
-  minX:channel.x-channel.w/2,maxX:channel.x+channel.w/2,
-  minZ:channel.z-channel.d/2,maxZ:channel.z+channel.d/2
+const lane=v=>v.x<west?-1210:channel.x
+function hullBounds(v,stat){
+  const c=abs(cos(v.yaw)),s=abs(sin(v.yaw))
+  return channelBounds(v.x,v.z,(stat.w*c+stat.d*s)/2,(stat.w*s+stat.d*c)/2)
 }
 
 // Measure the distance on the flight path, rather than to the nearest edge.
@@ -24,7 +26,7 @@ const banks={
 export function boundaryGuide(v){
   const kind=v?.kind,stat=craftStats[kind]
   if(!stat)return null
-  const boat=isMarine(kind),b=boat?banks:airBounds
+  const boat=isMarine(kind),b=boat?hullBounds(v,stat):airBounds
   const dx=sin(v.yaw),dz=cos(v.yaw)
   const dist=(p,d,lo,hi)=>abs(d)<1e-6?Infinity:((d<0?lo:hi)-p)/d
   const x=dist(v.x,dx,b.minX,b.maxX),z=dist(v.z,dz,b.minZ,b.maxZ)
@@ -32,7 +34,7 @@ export function boundaryGuide(v){
   const turning=Number.isFinite(v.assist)
   if(!turning&&(v.speed<3&&distance>4||distance>max(boat?26:38,v.speed*(boat?3:4))))return null
   const heading=turning?v.assist:boat?
-    (z<x?(dz>0?Math.PI:0):atan2(channel.x-v.x,dz>=0?104:-104)):
+    (z<x?(dz>0?Math.PI:0):atan2(lane(v)-v.x,dz>=0?104:-104)):
     atan2(airportAim.x-v.x,airportAim.z-v.z)
   return {distance,turning,heading,bank:boat&&x<z}
 }
@@ -62,7 +64,7 @@ function guideInput(v,input){
   // even when going the other way would be a few degrees shorter.
   if(boat&&abs(error)>1.57){
     if(!guide.turning || !v._.turnSide) v._.turnSide = guide.turning && abs(v.steer)>.04 ?
-      Math.sign(v.steer) : Math.sign((channel.x-v.x)*cos(v.yaw))||1
+      Math.sign(v.steer) : Math.sign((lane(v)-v.x)*cos(v.yaw))||1
     error=abs(error)*(v._.turnSide||1)
   }
   v.assist=guide.heading
@@ -319,7 +321,7 @@ export function craftBlocked(v,bodies) {
   const stat=footprint(v), boat=isMarine(v.kind)
   const floor=v.kind==='sub'?seaFloor(v):boat?channel.y-(stat.marine?.28:0):validLanding(v)?ground(v.x,v.z,v.y):1
   return v.y<floor-.001 || v.y+stat.height>airBounds.maxY+.001 ||
-    boat&&blockedByWall(v,stat,null,banks) || obstacleAt(v,stat,null,bodies)
+    boat&&blockedByWall(v,stat,null,hullBounds(v,stat)) || obstacleAt(v,stat,null,bodies)
 }
 
 // Bound the actual horizontal vector, including drift and sideways thrust.
@@ -383,21 +385,23 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
     if(airLimit!==Infinity&&(!v.grounded||v.vy>0))limitTravel(v,airLimit)
     if(road)stat=footprint(v)
     const vel = velocity(v)
+    const banks=boat?hullBounds(v,stat):null
     v.x += vel.x * h
     v.z += vel.z * h
     if(boat){
-      const side=abs(v.x-channel.x)-channel.w*.5
-      const edge=abs(v.z-channel.z)-channel.d*.5
+      const cx=(banks.minX+banks.maxX)/2,cz=(banks.minZ+banks.maxZ)/2
+      const side=abs(v.x-cx)-(banks.maxX-cx)
+      const edge=abs(v.z-cz)-(banks.maxZ-cz)
       const nx=abs(cos(v.yaw)),nz=abs(sin(v.yaw))
       // Let a grounded boat reverse off the shelf without a teleport.
       const cross=side+(stat.w*nx+stat.d*nz)*.5
       const end=edge+(stat.w*nz+stat.d*nx)*.5
-      const toward=cross>end?(v.x-channel.x)*vel.x:(v.z-channel.z)*vel.z
+      const toward=cross>end?(v.x-cx)*vel.x:(v.z-cz)*vel.z
       const gap=-max(cross,end)
       v.aground=gap<.098&&toward>=0
       if(v.aground){
-        const sx=cross>end?-Math.sign(v.x-channel.x):0
-        const sz=cross>end?0:-Math.sign(v.z-channel.z)
+        const sx=cross>end?-Math.sign(v.x-cx):0
+        const sz=cross>end?0:-Math.sign(v.z-cz)
         if(-(sx*vel.x+sz*vel.z)>2.4)rebound(v,sx,sz)
         else v.speed=v.lateral=0
       }

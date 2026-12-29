@@ -1,3 +1,4 @@
+import {depthMargin} from './world-coast.js'
 // 120 Hz controls used on both sides of the wire. Do not store state in
 // closures: every actuator must be recoverable from an acknowledged snapshot.
 import { ground, water } from './map.js'
@@ -85,7 +86,7 @@ export const rotationSpeed=v=>rotate[v.kind]/Math.sqrt(craftLoadRatio(v,craftSpe
 const control=(key)=>key?1:0
 export const seaFloor=v=>{
   // Shelving river banks leave less dive room close to the quay.
-  const margin=min(river.w*.5-abs(v.x-river.x),river.d*.5-abs(v.z-river.z))
+  const margin=depthMargin(v.x,v.z)
   return river.y-max(.08,river.depth-.72)*clamp((margin-1.5)/18,.16,1)
 }
 
@@ -152,8 +153,8 @@ export function fleetControls(v,input,h,ceiling=Infinity){
   // At the dock, slow before making contact. Reverse remains available.
   let thrustLimit=1
   if(s.marine&&prior>0&&throttle>0){
-    const edge=river.w*.5-abs(v.x-river.x)-s.w*.5
-    if((v.x-river.x)*sin(v.yaw)>.1)thrustLimit=clamp((edge-.2)/6,.12,1)
+    const edge=depthMargin(v.x,v.z)-s.w*.5
+    if(depthMargin(v.x+sin(v.yaw),v.z+cos(v.yaw))<edge+s.w*.5)thrustLimit=clamp((edge-.2)/6,.12,1)
   }
   const airBrake=kind==='stealth'&&!grounded&&throttle<0
   v.speed=slew(prior,airBrake?38:stop?0:target*thrustLimit,acceleration*h)

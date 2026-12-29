@@ -1,3 +1,4 @@
+import {spurY,viaductY,cutY} from './frontier.js'
 // Marking gaps are distances along a centreline. Compute them from the full
 // roads, not the short pieces sent to individual streamed sectors: a campus
 // crossroads can lie in the middle of a piece, even on a sector boundary.
@@ -8,6 +9,9 @@ const {abs,min,max}=Math
 const across=new Map(),along=new Map()
 const street=r=>!['runway','taxiway','apron','trail'].includes(r.type)
 function height(r,x,z){
+  if(r.type==='slip')return spurY(z)
+  if(r.type==='underpass')return cutY(z)
+  if(r.type==='flyover')return viaductY(x)
   if(r.type==='bridge')return bridgeY(x)
   if(r.type==='express')return expressY(z)
   if(r.type==='parking')return basement(x,z)??0

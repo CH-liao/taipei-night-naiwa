@@ -189,6 +189,8 @@ test('nature · verges, meadow deposits and canopy tiers share one batch per pla
   assert.equal(batches,planted.size)
   const added=decor.filter(a=>a.planted)
   const original=new Set(decor.filter(a=>a.kind==='tree'&&!a.planted).map(o=>Math.floor(o.x/128)+128*Math.floor(o.z/128)))
-  assert.ok(original.size<=143&&batches<=220)
+  const core=new Set(decor.filter(o=>o.kind==='tree'&&!o.outer).map(o=>Math.floor(o.x/128)+128*Math.floor(o.z/128)))
+  // Keep the original 2 km budget, plus at most 140 planted tiles in the new ring.
+  assert.ok(original.size<=143&&core.size<=220&&batches-core.size<=140)
   assert.ok(triangles+street<320000+added.length*300)
 })

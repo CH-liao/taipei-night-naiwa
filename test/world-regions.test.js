@@ -1,3 +1,4 @@
+import {waypoints,spurY} from '../public/frontier.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
@@ -12,11 +13,11 @@ import {sectorLayout} from '../public/world-sectors.js'
 
 const dt=1/30
 test('expanded ground, flight, navigable water, immutable draw sectors and separate cells',()=>{
-  assert.deepEqual(bounds,{minX:-1000,maxX:1000,minZ:-1000,maxZ:1000})
+  assert.deepEqual(bounds,{minX:-1500,maxX:1500,minZ:-1500,maxZ:1500})
   assert.deepEqual(airBounds,{minX:-2000,maxX:2000,minZ:-2000,maxZ:2000,maxY:500})
-  assert.equal(water[0].d,2000)
+  assert.equal(water[0].d,3000)
   const cells=sectorLayout()
-  assert.equal(cells.length,256)
+  assert.equal(cells.length,486)
   for(const c of cells){
     assert.ok(c.land.length||c.roads.length||c.boxes.length)
     for(const b of c.boxes)assert.ok(nearbyWalls(b.x,b.z).includes(b))
@@ -39,7 +40,7 @@ test('all road centrelines clear both ways at 0.5 m spacing for walkers, motorbi
   for(const {x1,z1,x2,z2,type} of regionRoads){
     const a={x:x1,z:z1},b={x:x2,z:z2}
     metres+=Math.hypot(x2-x1,z2-z1)
-    const h=type==='tunnel'?terrain:type==='parking'?(x,z)=>ground(x,z,-4.2):ground
+    const h=type==='slip'?(_,z)=>spurY(z):type==='tunnel'?terrain:type==='parking'?(x,z)=>ground(x,z,-4.2):ground
     for(const kind of ['sedan','apex','bike']){
       scan(a,b,h(a.x,a.z),kind)
       scan(b,a,h(b.x,b.z),kind)
@@ -53,10 +54,10 @@ test('core connects to every regional landmark without crossing buildings or the
     'industry','express','home','port','ntu','ntust','beiping','arena','parkland'
   ])
   const spawn={x:16,z:-8,y:0}
-  for(const destination of districts)for(const reverse of [false,true]){
+  for(const destination of [...districts,...waypoints])for(const reverse of [false,true]){
     const a=reverse?destination:spawn,b=reverse?spawn:destination
     const points=route(a,b)
-    assert.ok(points.length>=3,destination.tag)
+    assert.ok(points.length>=3,destination.name)
     assert.equal(points.at(-1).x,b.x)
     assert.equal(points.at(-1).z,b.z)
     for(let i=1;i<points.length;i++){

@@ -43,6 +43,14 @@ export function nightSky(random) {
     }
     c.lineTo(2048,512);c.closePath();c.fill()
   }
+  // City light spilling into the foothills, baked once with the sky.
+  for(let i=0;i<2048;i+=2){
+    const t=i*Math.PI/1024,h=410+7*Math.sin(11*t)+4*Math.sin(31*t)
+    const level=(Math.sin(i*27.14)+1)/2
+    c.fillStyle=level>.72?'#ffba748c':'#a9c9ff45'
+    c.fillRect(i,h+level*8,1,1.1)
+    if(i%32===0)c.fillRect(i,h+7,1.6,1.6)
+  }
   const map=new T.CanvasTexture(c.canvas)
   map.colorSpace=T.SRGBColorSpace
   map.wrapS=T.RepeatWrapping
@@ -398,6 +406,15 @@ export function riverside(bank,noise,random) {
           float shape=min(abs(bridge.y-arch),abs(bridge.y-4.2));
           color+=vec3(.83,.091,.047)*(1.-smoothstep(.2,1.4,shape));
         }
+        if(uv.x< -204.||uv.y>1160.){
+          float crest=smoothstep(.42,.75,d.x+d.y+.12*sin(uv.y*.61+uv.x*.18+clock));
+          color=vec3(.018,.126,.185)+vec3(.21,.31,.33)*crest*(.3+skyLight);
+          float shore=uv.y-1160.+d.x*1.8+sin(uv.x*.14+clock)*.6;
+          if(uv.x> -1104.&&uv.x< -204.&&shore<18.){
+            color+=vec3(.04,.42,.39)*(1.-smoothstep(1.,18.,shore));
+            color+=vec3(.7,.92,1.)*(1.-smoothstep(.2,.88,abs(shore-1.6-sin(clock*1.6))));
+          }
+        }
         float grazing=pow(max(.0,1.+look.y),2.);
         gl_FragColor=vec4(mix(vec3(.005,.022,.05),color,.16+.51*grazing)+skyLight*vec3(.055,.112,.146),1.);
         if(!gl_FrontFacing){
@@ -410,9 +427,14 @@ export function riverside(bank,noise,random) {
       }`
   })
   const channel=waterways[0]
-  const water=new T.Mesh(new T.PlaneGeometry(channel.w+4,channel.d+3),material)
+  const water=new T.Mesh(new T.PlaneGeometry(channel.w,channel.d),material)
   water.name='riverside-water'
   water.rotation.x=-Math.PI/2
   water.position.set(channel.x,channel.y,channel.z)
+  for(const q of waterways.slice(1)){
+    const sea=new T.Mesh(new T.PlaneGeometry(q.w,q.d),material)
+    sea.position.set(q.x-channel.x,channel.z-q.z,0)
+    water.add(sea)
+  }
   return water
 }

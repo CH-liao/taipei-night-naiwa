@@ -1,3 +1,4 @@
+import {wetAt,channelBounds,west} from './public/world-coast.js'
 import {onBridge} from './public/world-regions.js'
 import {bounds,water,marinas,ground,nearbyWalls,walls} from './public/map.js'
 import {marine,craftSpecs as craftStats,roadSpecs as vehicleStats,seatPose,vehicleContact,bodyRadius,traceWall} from './public/rules.js'
@@ -10,13 +11,12 @@ const {abs,min,max,sin,cos,atan2,hypot,sqrt,PI}=Math
 const clamp=(n,a,b)=>max(a,min(n,b))
 const wrap=a=>atan2(sin(a),cos(a))
 const channel=water[0],left=channel.x-channel.w/2,right=channel.x+channel.w/2
-const top=channel.z-channel.d/2,bottom=channel.z+channel.d/2
 const waterline=channel.y-1.18
 // The eastern river bridge pier is the only submerged wall on this bank.
 const pier=walls.find(b=>b.base<channel.y&&b.x>channel.x)
 const nearPier=v=>pier&&hypot(max(0,abs(v.x-pier.x)-pier.w/2),max(0,abs(v.z-pier.z)-pier.d/2))<
   hypot(craftStats.boat.w,craftStats.boat.d)/2+.35
-const river=(x,z)=>x>=left&&x<=right&&z>=top&&z<=bottom
+const river=wetAt
 const inland=(x,z)=>x>=bounds.minX+.4&&x<=bounds.maxX-.4&&z>=bounds.minZ+.4&&z<=bounds.maxZ-.4
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 const seat=(world,p)=>world.craft.find(v=>v.id===p.vehicle&&v.seats[p.seat]===p.id)
@@ -71,6 +71,7 @@ function recoveryRoute(world,v){
     // On the upstream leg pass the eastern bridge pier out in the river.
     // Leave room beyond its southern face to straighten before docking.
     const bridge=end.z===-7&&v.z< -15
+    if(end.coast)return {x:west-2.12,gateX:west-3.96,z:end.z,gate:end.z-ahead*8,phase:'approach'}
     return {x:end.west?left+2.12:right-2.12,gateX:end.west?left+3.96:right-3.96,z:end.z,gate:end.z-ahead*(bridge?6:8),bridge,clearPier:nearPier(v),
       phase:bridge?'bridge':'approach'}
   }
@@ -175,12 +176,17 @@ export function enterWater(world,p,force=1){
 // A low bank is reachable with either hand. Never use the nearest marina
 // as the exit: the player must pull over the particular lip they touched.
 function bankPlan(world,p){
-  const dir=p.x<channel.x?-1:1,lip=dir<0?westLip(p.z):right
-  if(abs(p.x-lip)>.58||(p._.input.x||0)*dir<-.1)return
-  const x=dir<0?left-.46:right+.46,z=p.z
+  const b=channelBounds(p.x,p.z),westRiver=b.minX===left
+  const lo=westRiver?westLip(p.z):b.minX
+  const edges=[[lo-p.x,0,-1],[b.maxX-p.x,0,1],[b.minZ-p.z,-1,0],[b.maxZ-p.z,1,0]]
+  const edge=edges.find(([d])=>abs(d)<=.58)
+  if(!edge)return
+  const [,dz,dir]=edge
+  if((p._.input.x||0)*dir+(p._.input.z||0)*dz<-.1)return
+  const x=dir<0?b.minX-.46:dir>0?b.maxX+.46:p.x,z=dz<0?b.minZ-.46:dz>0?b.maxZ+.46:p.z
   const y=ground(x,z,0)
   if(!inland(x,z)||y-channel.y>1.08||y-channel.y<-.05)return
-  const plan={x:p.x,y:p.y,z,dir,end:{x,y,z}}
+  const plan={x:p.x,y:p.y,z:p.z,dir,end:{x,y,z}}
   // Sweep both the head room during the pull and the landing footprint.
   for(let j=0;j<=16;j++)if(!open(world,p,climbPoint(plan,j/16)))return
   if(!world.free(p,{x,y,z}))return
@@ -422,9 +428,11 @@ export function specialMovement(world,p,dt){
   const before={x:p.x,y:p.y,z:p.z}
   if(swim){
     if(pullUp(world,p,dt))return true
-    dx=clamp(p.x+dx,westLip(p.z)+.36,right-.36)-p.x
-    dz=clamp(p.z+dz,top+.45,bottom-.45)-p.z
-    if(p.x+dx<westLip(p.z+dz)+.36)dz=0
+    const b=channelBounds(p.x,p.z,.36,.45)
+    const lo=b.minX===left?westLip(p.z):b.minX
+    dx=clamp(p.x+dx,lo+.36,b.maxX-.36)-p.x
+    dz=clamp(p.z+dz,b.minZ+.45,b.maxZ-.45)-p.z
+    if(b.minX===left&&p.x+dx<westLip(p.z+dz)+.36)dz=0
     p.y=waterline+.033*sin(p.age*4.7)+(m.entryDepth||0)*Math.exp(-p.age*7)*cos(9*p.age)
     if(p.age>.75)m.entryDepth=0
   }

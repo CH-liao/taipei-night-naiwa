@@ -1,3 +1,6 @@
+import {fenceLines,airportGates} from './songshan-perimeter.js'
+import {waypoints} from './frontier.js'
+import {inBounds,limit,west,mouth,left,island} from './world-coast.js'
 import {headingFrame,headingUp,nextTurn,turnBanner} from './copilot.js'
 import {taipei101,bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
 import {gap,streets,allContracts} from './contracts.js'
@@ -13,7 +16,7 @@ import {lakeMap} from './ntu-lake.js'
 import {lake,track,techCourts,techPlazas,techHalls,schools} from './campus.js'
 import {districts,parking,regionAt} from './world-regions.js'
 import {ramp} from './airliner.js'
-import {jetStarts,heliPads} from './summon-sites.js'
+import {jetStarts,heliPads,trainingStrip} from './summon-sites.js'
 import {weapons,craftSpecs as craftStats,roadSpecs as vehicleStats} from './rules.js'
 import {businessOpen} from './urban.js'
 
@@ -24,13 +27,13 @@ const facility={arms:'軍需店',food:'便利店',garage:'夜線車行'}
 export const usableCraft=(a,me)=>a.hp&&(a.owner===me.id||!a.owner&&!a.summoned&&!a.seats?.some(Boolean))
 const online=(room,p)=>!room.online||room.online.includes(p.id)
 export function framePlayers(room,state){
-  const view=room.atlas??={x:0,z:0,size:2120}
+  const view=room.atlas??={x:0,z:0,size:limit*2.12}
   let extent=0,clipped=false
   for(const p of state.players.values())if(online(room,p)){
     extent=Math.max(extent,Math.abs(p.x),Math.abs(p.z))
     if(Math.max(Math.abs(p.x-view.x),Math.abs(p.z-view.z))>view.size*.48)clipped=true
   }
-  if(clipped)Object.assign(view,{x:0,z:0,size:extent>1017?4200:2120})
+  if(clipped)Object.assign(view,{x:0,z:0,size:extent>limit*1.017?4200:limit*2.12})
   return view
 }
 // Clip in screen space. The driver sits below centre, so aft and forward differ.
@@ -52,7 +55,7 @@ export function magnify(view,u,v,ratio){
 const transport=[
   ...marinas.map(q=>({...q,icon:'⚓',use:'碼頭與船隻停泊'})),
   ...heliPads.map(q=>({...q,icon:'H',use:'直升機起降'})),
-  ...jetStarts.map(q=>({...q,icon:'✈',use:'固定翼起降'})),
+  ...[...jetStarts,trainingStrip].map(q=>({...q,icon:'✈',use:'固定翼起降'})),
   ...parking.map(q=>({...q,z:q.z-9,y:-4.2,icon:'P',use:'地下停車場'})),
   ...busStops.map(q=>({...q,icon:'▣',name:'公車站',use:'候車亭'})),
   ...docks.map(q=>({...q,icon:q.kind==='heli'?'H':q.kind==='jet'?'✈':'⚓',name:craftStats[q.kind].name+' 停放點',use:'公共載具'})),
@@ -60,9 +63,10 @@ const transport=[
   {x:ramp.x,z:ramp.foot,name:'松山 A8 展示客機',icon:'A8',use:'步行登機參觀'}
 ]
 const shortNames={ntu:'臺大',ntust:'臺科大'}
+const radarSites=[...destinations,...waypoints]
 const priorityIcons=new Set(['★','☆','■','⚙'])
 const gates=destinations.filter(p=>p.name===schools.ntu||p.name===schools.ntust)
-const sites=[{...taipei101,tag:true,use:'信義地標'},...districts.slice(0,12),
+const sites=[{...taipei101,tag:true,use:'信義地標'},...districts.slice(0,12),...waypoints,
   ...campusSights.map(p=>({...p,sight:true,use:p.z<624?'臺大校園':'臺科大校園'})),
   ...destinations.filter(p=>!gates.includes(p)),...venues.map(q=>({...q,use:'室內空間'})),
   {...warehouse,name:'倉庫'},...marketRows.map(q=>({...q,name:'夜市攤區'}))]
@@ -99,15 +103,52 @@ export function atlasPoints(state,me,room,size){
   return out
 }
 export function openAtlas(room,me,state,act,dialog,hint=s=>s){
+  const storage='nightline.chart.v3'
+  if(!room.atlas)try{
+    const options=JSON.parse(localStorage.getItem(storage))
+    if(options){
+      if(Number.isFinite(options.size))room.atlas={x:options.size>=limit*2?0:me.x,z:options.size>=limit*2?0:me.z,size:clamp(options.size,70,4200)}
+      if(options.layers)room.layers=Object.fromEntries(Object.keys(layerNames).filter(k=>typeof options.layers[k]==='boolean').map(k=>[k,options.layers[k]]))
+    }
+  }catch{}
   const view=framePlayers(room,state)
   const layers=room.layers??={hp:false,armor:false,ammo:false,helmet:false}
-  dialog('台北夜線地圖','<div class="atlas"><div class="mapStage"><output id="mapTip" hidden></output><canvas width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas></div><aside><div class="atlasTools"><button id="out" aria-label="縮小">−</button><button id="in" aria-label="放大">＋</button><button id="zoom">全市</button><button id="skyMap">空域</button><button id="centerMap">回到我</button><button id="alt"></button><button id="unpin">取消導航</button><button id="replan">重算</button></div>'+
+  dialog('台北夜線地圖','<div class="atlas"><div class="mapStage"><output id="mapTip" hidden></output><canvas tabindex="-1" width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas></div><aside><div class="atlasSearch"><input id="chartSearch" type="search" placeholder="搜尋地標、地區或碼頭" aria-label="搜尋地圖"><select id="chartResults" aria-label="地點清單"></select><button id="chartGo">定位</button><button id="chartPin">導航</button></div><div class="atlasTools"><button id="out" aria-label="縮小">−</button><button id="in" aria-label="放大">＋</button><button id="zoom">全市</button><button id="skyMap">空域</button><button id="centerMap">回到我</button><button id="alt"></button><button id="unpin">取消導航</button><button id="replan">重算</button></div>'+
     '<div id="atlasLayers">'+Object.entries(layerNames).map(([id,name])=>'<button data-layer="'+id+'">'+name+'</button>').join('')+'</div>'+
     '<div id="recoverList"></div>'+
     '<div id="pinLabel"></div><button id="sharePin">分享給車隊</button>'+
     '<p class="atlasKey">拖曳移動　滾輪縮放<br>左鍵導航　右鍵取消<br>'+hint('P / Esc 關閉')+'</p></aside></div>')
   const canvas=byId('map'),buttons=byId('atlasLayers').querySelectorAll('button')
+  const query=byId('chartSearch'),results=byId('chartResults')
+  if(query&&results?.add){
+    const directory=[...gates,...sites,...transport].filter(q=>q.name&&inBounds(q))
+    const norm=s=>s.toLowerCase().replaceAll('台','臺').replace(/\s/g,'').replaceAll('國立','').replaceAll('臺灣科技大學','臺科大').replaceAll('臺灣大學','臺大')
+    let matches
+    query.oninput=()=>{
+      const term=norm(query.value)
+      matches=directory.filter(q=>norm(q.name+(q.use||'')).includes(term))
+      results.replaceChildren()
+      for(const p of matches)results.add(new Option(p.name+(p.use?' · '+p.use:'')))
+      byId('chartGo').disabled=byId('chartPin').disabled=!matches.length
+      if(!matches.length)results.add(new Option('找不到符合的地點'))
+    }
+    const choose=pin=>{
+      const q=matches[results.selectedIndex]
+      if(!q)return
+      if(pin)setDestination(room,{x:q.x,z:q.z,y:q.y,name:q.name,use:q.use})
+      Object.assign(view,{x:q.x,z:q.z,size:420})
+      canvas.focus()
+      refresh()
+    }
+    query.onkeydown=e=>{if(!e.isComposing&&e.key==='Enter'){e.preventDefault();choose(false)}}
+    byId('chartGo').onclick=()=>choose(false)
+    byId('chartPin').onclick=()=>choose(true)
+    query.oninput()
+  }
+  let lastOptions
   function refresh(){
+    const options=JSON.stringify({size:view.size,layers})
+    if(lastOptions!==options)try{localStorage.setItem(storage,options);lastOptions=options}catch{}
     me=state.players.get(room.id)??me
     for(const b of buttons)b.setAttribute('aria-pressed',layers[b.dataset.layer]!==false)
     byId('alt').textContent=room.alt?'最短路':'替代路'
@@ -121,7 +162,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
     set(unpin,pin?.delivery?'結束交付導航':pin?.loss?'結束拾回導航':'取消導航')
     share.hidden=!me.team
-    share.disabled=!me.team||!pin||!!pin.loss||!!pin.delivery||Math.abs(pin.x)>1000||Math.abs(pin.z)>1000
+    share.disabled=!me.team||!pin||!!pin.loss||!!pin.delivery||!inBounds(pin)
     set(title,nav?nav.pin.name+'　'+(nav.unreachable?'未找到可通行路線':nav.distance+' m')+(pin?.use?' · '+hint(pin.use):''):hint('點選目的地　·　J 查看委託'))
     const list=byId('recoverList'),signature=drops.map(i=>i.id).join(',')
     if(list.dataset.items!==signature){
@@ -207,7 +248,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
       .map(p=>({...p.pin,name:p.name+' 的標記'}))
     if(layers.goods!==false)candidates.unshift(...(room.drops??[]))
     const p=nearest(point,candidates)??point
-    if(Math.abs(p.x)>1000||Math.abs(p.z)>1000){byId('pinLabel').textContent='請選擇地面或水上目的地';return}
+    if(!inBounds(p)){byId('pinLabel').textContent='請選擇地面或水上目的地';return}
     if(p.lostBy===me.id)guideLoss(room,p,'拾回 '+dropTitle(p))
     else setDestination(room,{x:p.x,y:p.y,z:p.z,use:p.use,name:p.name??facility[p.type]??craftStats[p.kind]?.name??vehicleStats[p.kind]?.name??district(p.x,p.z)})
     refresh()
@@ -215,7 +256,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
   canvas.onwheel=e=>{e.preventDefault();magnify(view,...uv(e),e.deltaY<0?.77:1/.77);refresh()}
   for(const b of buttons)b.onclick=()=>{const k=b.dataset.layer;layers[k]=layers[k]===false;refresh()}
   const focus=(x,z,size)=>()=>{Object.assign(view,{x,z,size});refresh()}
-  byId('zoom').onclick=focus(0,0,2120)
+  byId('zoom').onclick=focus(0,0,limit*2.12)
   byId('skyMap').onclick=focus(0,0,4200)
   byId('centerMap').onclick=()=>focus(me.x,me.z,254)()
   byId('alt').onclick=()=>{room.alt=!room.alt;refresh()}
@@ -230,7 +271,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
 }
 
 // Both caches store north-up geometry. Markers and routes always use live positions.
-const colors=['#4a5c71','#738593','#344358','#988064']
+const colors=['#4a5c71','#738593','#344358','#bd9565','#7793ad']
 const all=colors.map(()=>new Path2D()),tiles=new Map()
 function footprint(layer,x,z,w,d){
   all[layer].rect(x,z,w,d)
@@ -244,7 +285,7 @@ function footprint(layer,x,z,w,d){
 }
 for(const b of walls)if(b.h>=1.6&&b.style!=='acoustic')footprint(2,b.x-b.w/2,b.z-b.d/2,b.w,b.d)
 for(const r of streets){
-  const layer=r.type==='bridge'||r.type==='express'?3:r.type==='runway'?1:0
+  const layer=['bridge','express','flyover','slip'].includes(r.type)?3:['runway','airstrip'].includes(r.type)?1:r.type==='underpass'?4:0
   footprint(layer,r.x1-r.w/2,r.z1-r.w/2,r.x2-r.x1+r.w,r.z2-r.z1+r.w)
 }
 const strip=airport.runway
@@ -337,11 +378,18 @@ function campusLinks(c){
 function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
   c.fillStyle='#0a1626';c.fillRect(0,0,w,h)
   place(c,x,z,w,h,scale,angle,cy)
-  c.fillStyle='#19293a';c.fillRect(bounds.minX,bounds.minZ,2000,2000)
-  c.fillStyle='#26443f';c.fillRect(-1000,-1000,424,520);c.fillRect(576,528,424,472)
+  c.fillStyle='#19293a';c.fillRect(bounds.minX,bounds.minZ,limit*2,limit*2)
+  c.fillStyle='#26443f';c.fillRect(west,-limit,-576-west,limit-480);c.fillRect(576,528,limit-576,limit-528)
+  c.fillRect(island.x-island.w/2,island.z-island.d/2,island.w,island.d)
+  c.fillStyle='#364258';c.fillRect(275,-limit,limit-275,436)
+  c.fillStyle='#343448';c.fillRect(990,110,510,412)
+  c.fillStyle='#314559';c.fillRect(west,350,110,620)
+  c.fillStyle='#987d5a';c.fillRect(west,mouth-48,left-west,48)
   c.fillStyle='#21433f'
   c.fillRect(-96,352,384,256);c.fillRect(-96,624,384,216);c.fillRect(-96,-960,288,288)
   c.fillStyle='#30304c';c.fillRect(394,210,76,60)
+  c.fillStyle='#478661';c.fillRect(232,1280.5,92,59)
+  c.fillStyle='#9dd5b0';c.fillRect(277.4,1286,1.2,49)
   c.fillStyle='#205686'
   for(const b of water)c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
   const reach=Math.hypot(w/2,cy)/scale,rx=angle?reach:w/scale/2,rz=angle?reach:cy/scale
@@ -360,6 +408,13 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
     c.fillStyle=colors[i]
     for(const part of paths)c.fill(part[i])
   }
+  c.fillStyle='#d4ad70'
+  const rail=Math.max(.32,1.45/scale)
+  for(const [u,v,a,b] of fenceLines)c.fillRect(u-rail/2,v-rail/2,a-u+rail,b-v+rail)
+  c.fillStyle='#64ffbb'
+  for(const p of airportGates)c.fillRect(p.x-7,p.z-rail,14,rail*2)
+  c.fillStyle='#293748'
+  for(let v=174;v<354;v+=12)c.fillRect(1193,v,14,7)
   if(nearTech)campusMap(c)
   if(x+rx>=-96&&x-rx<=288&&z+rz>=352&&z-rz<=615)ntuMap(c)
   if(x+rx>=lake.x0&&x-rx<=lake.x1&&z+rz>=lake.z0&&z-rz<=lake.z1)lakeMap(c)
@@ -440,7 +495,10 @@ export function drawMap(canvas,state,me,large,room,view){
     canvas.drawAt=now;canvas.seat=me.vehicle
   }
   const angle=large?0:canvas.bearing-Math.PI,cy=large?h/2:h*.64
-  const {x,z,size}=large?room.atlas:{x:center.x,z:center.z,size:w/(me.vehicle?1.85/(1+Math.min(1,Math.abs(riding?.speed||0)/65)*.35):4.7)}
+  const boat=riding?.kind==='boat'||craftStats[riding?.kind]?.marine
+  const altitude=craftStats[riding?.kind]&&!boat?clamp((riding.y-12)/160,0,2):0
+  const reach=1+Math.min(1,Math.abs(riding?.speed||0)/65)*.48+(boat?.46:altitude)
+  const {x,z,size}=large?room.atlas:{x:center.x,z:center.z,size:w/(me.vehicle?1.85/reach:4.7)}
   const turn=large?null:nextTurn(room.nav,center,canvas.bearing)
   if(!large){
     const badge=globalThis.document?.getElementById('nextTurn')
@@ -502,7 +560,7 @@ export function drawMap(canvas,state,me,large,room,view){
       if(campus)p.caption={x:p.x,z:p.z,width:Math.min(rx,(c.measureText?.(p.icon)?.width||rx*2*pixel)/(2*pixel))}
     }
   }else{
-    if(layers.places!==false)for(const p of destinations)if(visible(p)){
+    if(layers.places!==false)for(const p of radarSites)if(visible(p)){
       dot(p,'#11273e',4);dot(p,'#ffd385',2.5)
     }
     const shopRadius=Math.max(2.4,4*pixel)
@@ -594,7 +652,15 @@ export function drawMap(canvas,state,me,large,room,view){
       c.fillStyle='#fff'
     }
   }
-  if(large)c.fillText('N',w-25,27)
+  if(large){
+    c.fillText('N',w-25,27)
+    const metres=[500,250,100,50,25,10,5].find(m=>m*scale<=176)??5
+    const bar=metres*scale
+    c.fillStyle='#071424e6';c.fillRect(10,h-56,bar+26,46)
+    c.fillStyle='#baffdc';c.fillText(metres+' m',23+bar/2,h-33)
+    c.fillRect(23,h-23,bar,3)
+    for(const u of [23,21+bar])c.fillRect(u,h-28,2,8)
+  }
   else {
     const dx=Math.sin(angle),dy=-Math.cos(angle),r=Math.min((w/2-20)/(Math.abs(dx)||1e-6),((dy>0?h-cy:cy)-20)/(Math.abs(dy)||1e-6))
     const nx=w/2+r*dx,ny=cy+r*dy
