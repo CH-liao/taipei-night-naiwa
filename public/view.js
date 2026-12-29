@@ -785,7 +785,8 @@ export function createView(canvas,options){
       const craft=track.craft(state.craft,t,view)
       if(craft!==state.craft&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(craft,view.predictedCar)
       const mount=craft.get(me.vehicle)
-      const stabilized=isGunner(mount,me)&&stabilizeSight(mount,state.craft.get(me.vehicle))
+      const station=mount??cars.get(me.vehicle)
+      const stabilized=isGunner(station,me)&&stabilizeSight(station,(mount?state.craft:state.vehicles).get(me.vehicle))
       const pos=cameraAnchor(cars,me,view,craft)
       const projectiles=track.projectiles(state.projectiles,t,view)
       webs.step(dt,true)
@@ -900,7 +901,6 @@ export function createView(canvas,options){
       updateNames(camera,view.photo?null:me,players,cars,craft,projectiles,view.online,cssWidth,cssHeight)
       view.zero=null
       let showBlock=false,showHit=false
-      const station=mount??localCar
       const plate=performance.now()<view.plate?.until?view.plate:null
       const confirmed=plate?.heat!=null&&station?.kind==='ufo'&&isGunner(station,me)&&!view.rear
       if(pulseHit){

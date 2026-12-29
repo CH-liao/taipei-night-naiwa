@@ -1,6 +1,6 @@
 import {ground} from './public/map.js'
 import {traceWall,traceCar,lockPoint,traceScene,traceGlass,vehicleHealth} from './public/rules.js'
-import {magazine,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse} from './public/gunnery.js'
+import {magazine,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset} from './public/gunnery.js'
 
 // Multipliers are per source. Impact impulse and cosmetic condition never
 // modify the torque, brake, grip or steering maps.
@@ -35,10 +35,7 @@ export function mountedInput(p,i,raw){
   if(missileMode(p.kind,i.coax,i.aim))i.lockRay={yaw:i.yaw,pitch:i.pitch,aim:true}
   if(Array.isArray(raw.aimOffset)&&raw.aimOffset.length===2){
     const [a,b]=raw.aimOffset
-    // A high chase camera on a narrow screen can require a shallower shot
-    // by more than .7 rad. Allow this only toward the horizon, never past it.
-    const shallow=i.pitch<-.7&&b>0&&b<=-i.pitch
-    if(Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<.65&&(Math.abs(b)<.7||shallow)){
+    if(validSightOffset(i.pitch,a,b)){
       i.yaw+=a
       i.pitch=Math.min(1.5,Math.max(-1.5,i.pitch+b))
     }

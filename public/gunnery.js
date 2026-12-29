@@ -103,12 +103,12 @@ function traverseArc(kind,pitch){
   return kind==='jet'?arc+.86*clamp((-pitch-.78)/.35,0,1):arc
 }
 
-// The aircraft is predicted ahead of the interpolated traffic. Re-express
+// The local vehicle is predicted ahead of the interpolated traffic. Re-express
 // the latest confirmed bore in that attitude instead of turning it twice.
 export function stabilizeSight(body,source){
   if(!source||body===source||body.id!==source.id||body.kind!==source.kind||
     source.destroyed||source.roll||gunSeat(body)!==gunSeat(source)||body.seats?.[gunSeat(body)]!==source.seats?.[gunSeat(source)]||
-    !flies(body.kind)||!stations[body.kind]||!Number.isFinite(source.turret)||!Number.isFinite(source.elevation))return
+    !!body.coax!==!!source.coax||!stations[body.kind]||!Number.isFinite(source.turret)||!Number.isFinite(source.elevation))return
   // poseTrack reuses its display object until the next packet.
   body.limited=source.limited
   body.trackError=source.trackError
@@ -155,7 +155,8 @@ export function traverse(v,control,motor,dt,bodies,poles){
   const prior=motor.axis?angles(m,motor.axis):{yaw:v.turret||0,pitch:v.elevation||0}
   const arc=traverseArc(v.kind,goal.pitch)
   const yaw=clamp(goal.yaw,-arc,arc)
-  const boom=flies(v.kind)&&hardpoints[v.kind][3]?clamp((-goal.pitch-.65)/.55,0,1):0
+  const airborne=flies(v.kind)
+  const boom=airborne&&hardpoints[v.kind][3]?clamp((-goal.pitch-.65)/.55,0,1):0
   const dy=arc===PI?wrap(yaw-prior.yaw):yaw-prior.yaw
   // At 30 Hz halve the previous residual (1/6 to 1/12 for level shots).
   // Straight strafing retains the extra lag for downward shots.
@@ -163,8 +164,12 @@ export function traverse(v,control,motor,dt,bodies,poles){
   const tracking=1-motion*clamp(-control.pitch/.28,0,1)
   // On long rotating arms a small yaw error also moves the muzzle sideways.
   // Tighten fine tracking for downward shots.
-  const turn=flies(v.kind)&&!v.grounded?motion*clamp(abs(v.spin||0),0,1):0
-  const response=tracking+(2-tracking)*max(boom*.85,turn*.5)
+  const turn=airborne&&v.grounded?0:motion*clamp(abs(v.spin||0),0,1)
+  // Road mounts also swing the muzzle around a long trunnion. Keep
+  // extra depression compensation local to fine corrections in a bend.
+  // At steering reversal yaw speed crosses zero before suspension settles.
+  const bend=airborne?turn*.5:clamp(max(turn*3,motion*abs(v.steer||0)*1.7),0,1)*(.65+.24*clamp(-goal.pitch,0,1))
+  const response=tracking+(2-tracking)*max(boom*.85,bend)
   // Near vertical, the same world correction requires faster local pan.
   const panRate=rate*(1+boom*clamp((-goal.pitch-1.2)/.25,0,1)*clamp((.8-abs(dy))/.4,0,1))
   motor.pan=servo(dy,motor.pan||0,panRate,dt,response)
@@ -187,6 +192,13 @@ export function traverse(v,control,motor,dt,bodies,poles){
   return pose
 }
 
+// Keep client prediction within the server's camera correction limits.
+// A steep chase view may need a large correction toward the horizon.
+export function validSightOffset(pitch,a,b){
+  const shallow=pitch<-.7&&b>0&&b<=-pitch
+  return Number.isFinite(a)&&Number.isFinite(b)&&abs(a)<.65&&(abs(b)<.7||shallow)
+}
+
 export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   let pose=gunPose(v)
   const o=pose.pivot
@@ -203,19 +215,25 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   let yaw=atan2(x,z),pitch=atan2(end.y-o.y,hypot(x,z)-pin)
   if(pin){
     // The offset of the rotating arm is horizontal in hull space, even in a bank.
-    const m=basis(v),local=angles(m,{x,y:end.y-o.y,z})
-    const reach=distance(o,end)
-    const tilt=atan2(sin(local.pitch)*reach,max(0,cos(local.pitch)*reach-pin))
-    const d=direction(local.yaw,tilt),world=transform(m,d.x,d.y,d.z)
+    const m=basis(v),side=pose.coax?auxiliary[0]:0
+    // The coax pivot rotates with the tank turret. Solve the lateral
+    // offset at the requested yaw instead of using last frame's pivot.
+    const centre=side?offset(o,transform(m,cos(v.turret||0),0,-sin(v.turret||0)),-side):o
+    const local=angles(m,{x:end.x-centre.x,y:end.y-centre.y,z:end.z-centre.z})
+    const reach=distance(centre,end),horizontal=cos(local.pitch)*reach
+    const forward=side?sqrt(max(0,horizontal*horizontal-side*side)):horizontal
+    const tilt=atan2(sin(local.pitch)*reach,max(0,forward-pin))
+    const d=direction(local.yaw-atan2(side,forward),tilt),world=transform(m,d.x,d.y,d.z)
     yaw=atan2(world.x,world.z)
     pitch=atan2(world.y,hypot(world.x,world.z))
   }
   // Bridge at most one simulation tick between snapshots on the local
   // display copy. Keep large slews, blocked guns and limits authoritative.
-  if(elapsed>0&&elapsed<.12&&!v.grounded&&flies(v.kind)&&!v.limited&&v.extension===1){
+  if(elapsed>0&&elapsed<.12&&(!flies(v.kind)||!v.grounded)&&!v.limited&&v.extension===1){
     const d=direction(yaw,pitch),a=pose.dir
+    const cameraPitch=Math.asin(clamp(optical.y,-1,1))
     if(a.x*d.x+a.y*d.y+a.z*d.z>.995&&abs(pitch)<=1.5&&
-      abs(wrap(yaw-atan2(optical.x,optical.z)))<.65&&abs(pitch-Math.asin(clamp(optical.y,-1,1)))<.7){
+      validSightOffset(cameraPitch,wrap(yaw-atan2(optical.x,optical.z)),pitch-cameraPitch)){
       const near=bodies.filter(b=>abs(b.x-v.x)<22&&abs(b.z-v.z)<22)
       pose=traverse(v,{yaw,pitch},{axis:a},min(1/30,elapsed),near,poles)
     }

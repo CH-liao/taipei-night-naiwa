@@ -316,7 +316,9 @@ export function person(p){
       (s.weapon===17?.024:.015)*side
     for(const m of head.children){
       m.rotation.set(-.095*high-.352*palm,pistol?.135*palm:.265*side,0)
-      m.scale.set(size,size*.922,size*.962)
+      // Narrow the cheeks without shifting the muzzle. Keep the horn tips
+      // under the same roof line and the helmet fitted to the face.
+      m.scale.set(size*.96,size*.922,size*.962)
       m.position.set(offset,-.029,-.009-.031*palm)
       if(m===helmet){
         m.position.y+=.03*size
