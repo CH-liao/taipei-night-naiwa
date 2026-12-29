@@ -13,7 +13,7 @@ export const magazine={interval:1,reload:2,clip:8}
 const continuous={interval:0,reload:0,clip:1}
 const cannon={...magazine,name:'主砲',voice:'cannon',speed:94,damage:360,blast:150,radius:8.6,impulse:.7}
 const autocannon={...continuous,spread:.022,name:'機砲',voice:'autocannon',speed:124,damage:22,blast:8,radius:2.1,structure:3.16,impulse:.226}
-const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:173,damage:28,blast:8,radius:1.25,structure:3.4,impulse:.523}
+const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:173,roundsPerSecond:36,damage:30.8,blast:8.8,radius:2.125,structure:7.48,vehicleMultiplier:2,impulse:.523}
 const mg={...continuous,spread:.024,name:'爆裂機槍',burstRadius:1.35,splash:4,voice:'mountedMG',speed:190,damage:17,blast:0,radius:0,structure:3.1}
 const rocket={...magazine,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
 const pulse={...mg,spread:0,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:155,heatTime:1.5/1.3,melt:21}
@@ -27,9 +27,9 @@ export const stations={
   railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,220,28,1.8,220,{piercing:true}),3.32,PI,-1.46,.94),
   spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,8.4,0,{web:true,stun:3.2}),6.4,PI,-1.46,1.13),
   skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-PI/2,0.64),
-  ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',75,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,1.18),
+  ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',75,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,PI/2),
   hovercar:station(mg,5,1.75,-PI/2,.32),
-  ufo:station(pulse,4.5,PI,-PI/2,.27),
+  ufo:station(pulse,4.5,PI,-PI/2,PI/2),
   heli:station(mg,6,2,-PI/2,.22),tandem:station(mg,6,2,-PI/2,.21),
   bizjet:station(mg,6,.74,-PI/2,.22),skycar:station(mg,6,1.75,-PI/2,.32),
   jetpack:station(mg,6,2,-PI/2,0.54),
@@ -41,12 +41,13 @@ export const stations={
 }
 export const fighter=k=>k==='jet'||k==='stealth'||k==='vtol'
 const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:180}
-export const guided=k=>fighter(k)||k==='hovercar'||k==='hoverbike'||k==='gunship'
+export const guided=k=>fighter(k)||k==='hovercar'||k==='hoverbike'
+export const saucer=k=>k==='ufo'||k==='ufo2'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
 export const canMagnify=(v,p)=>!!(v&&p.hp&&v.id===p.vehicle&&!v.destroyed&&!v.sinking&&!p.rideGun&&(flies(v.kind)||isGunner(v,p)))
 export const missileMode=(kind,coax,aim)=>fighter(kind)?!!coax:guided(kind)&&!!aim
-export const hasSecondary=kind=>fighter(kind)||['b2','tank','gunship','hoverbike','railtank','spider'].includes(kind)
+export const hasSecondary=kind=>fighter(kind)||['b2','tank','hoverbike','railtank','spider'].includes(kind)
 const lightMG={...mg,name:'同軸輕機槍'}
 const venom={name:'腐蝕毒液',clip:3,interval:.6,reload:4,voice:'webShot',speed:83,range:112,damage:11,radius:.15,venom:true,ticks:5,tickDamage:5}
 export const bomb={...magazine,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:184,blast:119,radius:8,impulse:.78}
@@ -151,6 +152,19 @@ export function traverse(v,control,motor,dt,bodies,poles){
   const {rate,low,high}=stations[v.kind],m=basis(v)
   const target=direction(control.yaw,control.pitch)
   const goal=angles(m,target)
+  // The saucers steer the emitter electrically, without servo lag. For a
+  // near vertical shot the rotating arm can aim back beneath its own hinge.
+  if(saucer(v.kind)){
+    const inward=control.inward
+    v.turret=inward?wrap(goal.yaw+PI):goal.yaw
+    v.elevation=inward?(goal.pitch<0?-PI:PI)-goal.pitch:goal.pitch
+    v.trackError=0;v.limited=false
+    const pose=stationPose(v,m)
+    motor.axis=pose.dir
+    v.extension=barrelClearance(v,pose,bodies,poles)
+    pose.muzzle=offset(pose.joint,pose.dir,boreLength(v))
+    return pose
+  }
   // Compensate hull yaw and suspension before applying servo limits.
   const prior=motor.axis?angles(m,motor.axis):{yaw:v.turret||0,pitch:v.elevation||0}
   const arc=traverseArc(v.kind,goal.pitch)
@@ -209,10 +223,11 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   const dx=pose.muzzle.x-start.x,dy=pose.muzzle.y-start.y,dz=pose.muzzle.z-start.z
   const travel=dx*optical.x+dy*optical.y+dz*optical.z
   const reach=travel+sqrt(max(0,range*range-(dx*dx+dy*dy+dz*dz-travel*travel)))
-  const {end}=traceScene(null,start,optical,reach,bodies,actors,null,poles)
+  const centre=traceScene(null,start,optical,reach,bodies,actors,null,poles)
+  const {end}=centre
   const x=end.x-o.x,z=end.z-o.z
   const pin=(pose.coax?auxiliary:hardpoints[v.kind])[3]
-  let yaw=atan2(x,z),pitch=atan2(end.y-o.y,hypot(x,z)-pin)
+  let yaw=atan2(x,z),pitch=atan2(end.y-o.y,hypot(x,z)-pin),inward=false
   if(pin){
     // The offset of the rotating arm is horizontal in hull space, even in a bank.
     const m=basis(v),side=pose.coax?auxiliary[0]:0
@@ -222,14 +237,18 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
     const local=angles(m,{x:end.x-centre.x,y:end.y-centre.y,z:end.z-centre.z})
     const reach=distance(centre,end),horizontal=cos(local.pitch)*reach
     const forward=side?sqrt(max(0,horizontal*horizontal-side*side)):horizontal
-    const tilt=atan2(sin(local.pitch)*reach,max(0,forward-pin))
+    inward=saucer(v.kind)&&forward<pin
+    const tilt=atan2(sin(local.pitch)*reach,inward?forward-pin:max(0,forward-pin))
     const d=direction(local.yaw-atan2(side,forward),tilt),world=transform(m,d.x,d.y,d.z)
     yaw=atan2(world.x,world.z)
     pitch=atan2(world.y,hypot(world.x,world.z))
   }
   // Bridge at most one simulation tick between snapshots on the local
   // display copy. Keep large slews, blocked guns and limits authoritative.
-  if(elapsed>0&&elapsed<.12&&(!flies(v.kind)||!v.grounded)&&!v.limited&&v.extension===1){
+  if(saucer(v.kind)){
+    const near=bodies.filter(b=>abs(b.x-v.x)<22&&abs(b.z-v.z)<22)
+    pose=traverse(v,{yaw,pitch,inward},{},1/30,near,poles)
+  }else if(elapsed>0&&elapsed<.12&&(!flies(v.kind)||!v.grounded)&&!v.limited&&v.extension===1){
     const d=direction(yaw,pitch),a=pose.dir
     const cameraPitch=Math.asin(clamp(optical.y,-1,1))
     if(a.x*d.x+a.y*d.y+a.z*d.z>.995&&abs(pitch)<=1.5&&
@@ -239,5 +258,10 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
     }
   }
   const hit=traceScene(null,pose.muzzle,pose.dir,range,bodies,actors,null,poles)
-  return {yaw,pitch,end,impact:hit.end,pose}
+  // The same hull can intercept the converging ray on an adjacent armour
+  // plate. Keep the designation on the acquired target, but expose the real
+  // first contact separately and never conceal intervening cover.
+  const acquired=saucer(v.kind)&&centre.target&&centre.target===hit.target
+  const empty=saucer(v.kind)&&!hit.target&&!centre.target&&distance(start,end)>=reach-1e-5&&distance(pose.muzzle,hit.end)>=range-1e-5
+  return {yaw,pitch,inward,end,impact:hit.end,designation:acquired||empty?end:hit.end,pose}
 }

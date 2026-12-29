@@ -30,7 +30,7 @@ import {lake} from './campus.js'
 import {drawCampus} from './campus-art.js'
 import {drawCampaign} from './beiping.js'
 import {prepareSigns} from './sign-sheet.js'
-import {drawAirliner} from './airliner-art.js'
+import {drawAirliner,prepareAirliner} from './airliner-art.js'
 
 const {abs,max,min,ceil,floor,hypot}=Math
 const palette={
@@ -396,10 +396,11 @@ function* buildSector(spec,shared,job){
     job.canopy=group.children.at(-1)
     if(spec.cover)spec.cover.add(new T.Mesh(job.canopy.geometry,shared.nature))
   }
+  let slice=performance.now()
   for(const boxSpec of spec.boxes){
     const b=sourceLot(boxSpec)
     if(b.airliner||b.hidden||b.style==='treeTrunk')continue
-    if(++work%4===0)yield
+    if(performance.now()-slice>=.45){yield;slice=performance.now()}
     if(b.paint!=null){
       ;(b.glow?light:box)(b.x,b.base+b.h/2,b.z,b.w,b.h,b.d,b.paint)
       continue
@@ -597,7 +598,10 @@ function* buildSector(spec,shared,job){
     if(kind==='stunts')drawStunts(a,kit)
     if(kind==='arcade')drawArcade(a,kit)
     if(kind==='arena')drawArena(a,kit)
-    if(kind==='airliner')drawAirliner(group,light,quad,sign,{xyz,rgb,index,groundUV})
+    if(kind==='airliner'){
+      for(const _ of prepareAirliner())yield
+      drawAirliner(group,light,quad,sign,{xyz,rgb,index,groundUV})
+    }
     if(kind==='tree'){
       // Small fallen leaves and new growth inside the planter. These use
       // the sector's existing opaque ground pass, without extra draws.
@@ -1035,7 +1039,7 @@ export function* prepareSectors(parent){
       else if(!m.geometry.userData.permanentGate)m.geometry.dispose()
     }
   }
-  const stats={pending:0,buildMs:0,coverReady:false,viewReady:false,setQuality,update,services:shared.services.update,boards:shared.services.mesh}
+  const stats={pending:0,buildMs:0,coverReady:false,viewReady:false,setQuality,prepare:profile.prepare,update,services:shared.services.update,boards:shared.services.mesh}
   let litAt=-Infinity,lastMotion=-Infinity
   let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0,lastYaw=0
   const sight=new T.Vector3(),effectView=new T.Frustum(),effectProjection=new T.Matrix4()

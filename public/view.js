@@ -8,6 +8,8 @@ import {projectileTrails} from './projectile-trails.js'
 import {reloadDial} from './load-ring.js'
 import {waterEffects} from './water-effects.js'
 import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,insertedRound,reloadDuration,scopedRifle,scopePower} from './arsenal.js'
+import {prepareRadar} from './atlas.js'
+import {prepareAirliner} from './airliner-art.js'
 import {thermalLens} from './thermal.js'
 import {projectileModel} from './weapon-model.js'
 import {crewTitles} from './fleet-crew.js'
@@ -271,13 +273,17 @@ function* assembleView(canvas,options){
   const sightScratch={bore:vec(),point:vec(),cross:vec()}
   const models=new Map(),sparks=[],free=[],bodies=[],actors=[],seatRotation={}
   const heatSources=[]
-  let renderHeat
+  const renderHeat=thermalLens()
   const projection=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere()
   // Build and upload small batches in the lobby, including a join on the first paint.
   const spare=new Map()
   const residents=new Map()
   function* prepare(){
     yield coatReady
+    yield sectors.prepare?.(renderer,camera,scene)
+    yield* animateCity.exhibits()
+    prepareRadar(document.getElementById('mini'))
+    yield
     yield* warmOxHead()
     yield* warmOxBody()
     for(let i=0;i<4;i++){
@@ -307,6 +313,8 @@ function* assembleView(canvas,options){
     allowSight(effects,false)
     for(const mesh of effects.children)if(mesh.isInstancedMesh)mesh.dispose()
     yield mirror.prepare(renderer,scene)
+    const commuter=makeFrog('ped')
+    yield renderHeat.prepare(renderer,scene,camera,[spare.get(0),commuter,beams])
     hands.update({id:'preview',weapon:2,action:'idle',hp:100},0,1/60,camera.aspect)
     yield renderer.compileAsync(hands.scene,hands.camera)
     yield renderer.compileAsync(drivingHands.root,camera,scene)
@@ -318,26 +326,43 @@ function* assembleView(canvas,options){
     for(let k=20;k<=23;k++)yield projectileModel(k)
     yield* supplyModels.batches
     globalThis.tnIntro?.stage('正在載入常用車輛和武器…')
-    for(const kind of ['sedan','apex','driver']){
+    for(const kind of ['sedan','apex','driver','taxi','patrol','tank','boat','jet']){
+      yield
       const m=kind==='driver'?makeFrog('driver'):makeCar(kind)
+      if(kind==='jet'){
+        m.userData.update({kind,hp:140,yaw:0,x:0,y:80,z:0,speed:35,rpm:1,bank:0,pitch:0,gear:0,vy:0},0,0,0,0)
+        spare.set('air-jet',m)
+      }
       yield renderer.compileAsync(m,camera,scene)
       allowSight(m,true)
       yield renderer.compileAsync(m,camera,scene)
       allowSight(m,false)
-      m.userData.dispose()
+      if(kind==='driver')m.userData.dispose()
+      else{
+        if(kind!=='jet')m.userData.previewOnly=true
+        yield m
+      }
     }
-    // Airport, rare uniforms and other vehicle bodies are built by their owners on demand.
+    yield* prepareAirliner()
     // Warm actual joints, skin weights and bone textures. Each rig is lent
     // to one NPC at a time. Visual phase always comes from the current NPC.
-    for(const [role,variant,count,job] of [['vendor',0,1],['ped',36,2],['ped',12,1],['ped',0,3]]){
+    for(const [role,variant,count,job] of [['vendor',0,1],['ped',36,2],['ped',12,1],['ped',0,4],['driver',0,2],['dealer',0,1],['cop',0,1]]){
       const pool=[]
       residents.set(frogCostume(role,variant,job),pool)
       for(let i=0;i<count;i++){
-        const m=makeFrog(role,variant,job)
+        const m=role==='ped'&&variant===0&&!i?commuter:makeFrog(role,variant,job)
         m.userData.update({role,variant,action:'idle',hp:100},0,0,i%2?24:1)
         pool.push(m)
         yield m
       }
+    }
+    // Warm both the optic and the actual distant rifle model, including
+    // scope materials not shared by the starter pistol.
+    for(const weapon of [6,17,18]){
+      const m=person({id:'optic'})
+      m.userData.update({weapon,aim:true,age:0,action:'idle',hp:100,yaw:0,pitch:0,speed:0,hit:0},0,0,20)
+      m.userData.previewOnly=true
+      yield m
     }
     yield* warmProtection()
     for(const id of [1,2,5,6,'ammo','med'])yield objectModel(id)
@@ -435,7 +460,7 @@ function* assembleView(canvas,options){
   }
   function make(a,key){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
-    const slot=key==='players'?outfit(a):a.id
+    const slot=key==='players'?outfit(a):key==='craft'&&a.kind==='jet'?'air-jet':a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
       key==='projectiles'?(a.kind==='bolt'?makeBolt():a.web||a.bomb||a.venom?payload(a.web,a.venom):a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
         residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job):person(a))
@@ -1051,8 +1076,9 @@ function* assembleView(canvas,options){
         for(const group of [players,npcs])for(const a of group.values())if(a.vehicle!==station.id)actors.push(a)
         const sight=aimFromSight(station,camera.position,rig.dir,bodies,actors,state.poles,stabilized?t-view.received/1000:0)
         const delta=sight.yaw-yaw,offset=[Math.atan2(sin(delta),cos(delta)),sight.pitch-view.pitch]
+        if(sight.inward)offset.push(true)
         const clear=station.extension===1
-        view.mountSight={offset,id:station.id,pose:sight.pose,ready:clear}
+        view.mountSight={offset,id:station.id,pose:sight.pose,ready:clear,yaw,pitch:view.pitch}
         positionMarker(reticle,50,50)
         if(reticle.style.visibility)reticle.style.visibility=''
         markClass(reticle,'scoped',false)
@@ -1072,7 +1098,7 @@ function* assembleView(canvas,options){
         if(target.textContent!==caption)target.textContent=caption
         const dot=clear?strikeDot:obstruction
         if(dot){
-          mark.copy(clear?sight.impact:sight.pose.muzzle).project(camera)
+          mark.copy(clear?sight.designation:sight.pose.muzzle).project(camera)
           if(!rig.impact&&!gun.bomb&&abs(mark.z)<1&&abs(mark.x)<=1&&abs(mark.y)<=1){
             if(clear)showHit=true
             else showBlock=true
@@ -1154,7 +1180,10 @@ function* assembleView(canvas,options){
           }
           const aboard=exterior&&(a.id===me.vehicle||a.vehicle===me.vehicle)
           if(!self&&!aboard&&hiddenActor){
-            if(entry&&key==='npcs'&&!a.vehicle&&!a.webbed&&d2>max(145,limit+45)**2&&!frustum.intersectsSphere(bounds)){
+            // Return hidden skeletons after a grace period. A passing resident
+            // must not keep an uploaded bone texture for the lifetime of the room.
+            if(entry&&key==='npcs'&&!a.webbed&&!a.transfer&&
+              (d2>max(145,limit+45)**2||t-entry.lastSeen>2.5)){
               releaseModel(a.id,entry)
               continue
             }
@@ -1163,6 +1192,7 @@ function* assembleView(canvas,options){
             continue
           }
           const dist=Math.sqrt(d2),record=entry??make(a,key),{m,shade}=record
+          record.lastSeen=t
           if(!m.parent){world.add(m,shade);m.position.copy(a)}
           const hiddenMount=!view.photo&&rig.concealed&&(a.id===rig.concealed||a.vehicle===rig.concealed)
           m.visible=!hiddenMount&&!a.field&&!(self&&rig.hideSelf&&!view.photo)
@@ -1404,7 +1434,7 @@ function* assembleView(canvas,options){
     animateCity(t,camera,me?state:undefined,me&&Number.isFinite(view.tick)?view.tick/30:0,rear,me?frustum:undefined,economy?1+pressure:0)
     roadFurniture(me?state.debris:null)
     if(!me&&prepared&&prime<2){
-      if(prime===1)hands.render(renderer)
+      if(prime===1){hands.render(renderer);renderHeat.prime?.()}
       prime++
     }
     mirror.capture(renderer,scene)
@@ -1416,7 +1446,7 @@ function* assembleView(canvas,options){
     }
     else if(me&&view.magnification>1)scene.fog.density=density/Math.sqrt(view.magnification)
     try{renderer.render(scene,camera)}finally{scene.fog.density=density}
-    if(thermal)(renderHeat??=thermalLens())(renderer,scene,camera,heatSources)
+    if(thermal)renderHeat(renderer,scene,camera,heatSources)
     if(overlay)hands.render(renderer)
     mirror.draw(renderer)
     }finally{

@@ -1,6 +1,6 @@
 import {ground} from './public/map.js'
 import {traceWall,traceCar,lockPoint,traceScene,traceGlass,vehicleHealth} from './public/rules.js'
-import {magazine,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset} from './public/gunnery.js'
+import {magazine,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
 
 // Multipliers are per source. Impact impulse and cosmetic condition never
 // modify the torque, brake, grip or steering maps.
@@ -33,7 +33,15 @@ export function mountedInput(p,i,raw){
   i.optical=direction(i.yaw,i.pitch)
   i.coax=hasSecondary(p.kind)&&raw.coax===true
   if(missileMode(p.kind,i.coax,i.aim))i.lockRay={yaw:i.yaw,pitch:i.pitch,aim:true}
-  if(Array.isArray(raw.aimOffset)&&raw.aimOffset.length===2){
+  if(saucer(p.kind)&&Array.isArray(raw.aimOffset)){
+    const [a,b,inward]=raw.aimOffset
+    // Accept only a bearing. Position, cover, reach and hits stay authoritative.
+    if(Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<=Math.PI&&Math.abs(i.pitch+b)<=Math.PI/2+1e-6){
+      i.yaw+=a
+      i.pitch+=b
+      i.inward=inward===true
+    }
+  }else if(Array.isArray(raw.aimOffset)&&raw.aimOffset.length===2){
     const [a,b]=raw.aimOffset
     if(validSightOffset(i.pitch,a,b)){
       i.yaw+=a
@@ -166,7 +174,7 @@ export function stationStep(world,v,bodies,dt){
   if(v.kind==='spider'||v.kind==='railtank')refreshMagazine(world,v)
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
-  const pose=traverse(v,i,v._.servo??={},dt,near,world.poles)
+  const pose=traverse(v,saucer(v.kind)&&press?press:i,v._.servo??={},dt,near,world.poles)
   if(missileMode(v.kind,v.coax,i.aim))return
   const fire=press||i.fire
   if(!fire||v.ignition===false)return
@@ -194,6 +202,20 @@ export function stationStep(world,v,bodies,dt){
     v._.heavyReady=world.time+gun.interval
     refreshMagazine(world,v)
   }else if(gun.interval&&!spendHeavy(world,v))return
+  let count=1
+  if(gun.roundsPerSecond){
+    // 36 independently swept rounds/s at 30 Hz. No stored burst on release,
+    // handover, a blocked barrel or a stale input.
+    const prev=v._.rotary
+    const carry=prev?.pilot===p.id&&world.time-prev.at<=dt+1e-6?prev.fraction:0
+    const credit=carry+dt*gun.roundsPerSecond
+    count=Math.floor(credit+1e-8)
+    v._.rotary={pilot:p.id,at:world.time,fraction:credit-count}
+  }
+  for(let n=0;n<count;n++)fireRound(world,v,bodies,dt,p,i,press,gun,pose)
+}
+
+function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
   const {muzzle}=pose
   let {dir}=pose
   if(gun.spread){

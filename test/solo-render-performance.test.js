@@ -84,7 +84,8 @@ test('no partial district is mounted when the route changes mid-build',t=>{
   assert.ok(cache.pending>0)
   assert.equal(root.children.length,initial)
   camera.position.set(740,2,740)
-  for(let i=0;i<120&&root.children.length===initial;i++)cache.update(camera)
+  // With a 2ms step every individual facade can use an entire tick.
+  for(let i=0;i<360&&root.children.length===initial;i++)cache.update(camera)
   assert.equal(root.children.length,initial+1)
   assert.ok(root.children.at(-1).children.length)
 })

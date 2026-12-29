@@ -162,23 +162,27 @@ export function showroom(scene,{box,bulb,glass,panel,surface,indoor,pool}){
   const group=new T.Group()
   group.name='showroom-cars'
   scene.add(group)
-  return ({position:p,far},state)=>{
+  function* prepare(){
+    while(group.children.length<garage.displays.length){
+      const {kind,x,y,z,yaw}=garage.displays[group.children.length]
+      const model=makeCar(kind)
+      model.name='display-'+kind
+      model.position.set(x,y,z)
+      model.rotation.y=yaw
+      model.updateMatrixWorld(true)
+      model.traverse(o=>{o.matrixAutoUpdate=false})
+      group.add(model)
+      yield
+    }
+  }
+  function show({position:p,far},state){
     if(Math.hypot(p.x-24,p.z+73.5)>far+35){group.visible=false;return}
     const inside=p.x>11&&p.x<37&&p.z>-84.5&&p.z<-62.5&&p.y<5.4
     const front=p.z>=-62.5&&p.y<5.4+1.34*(p.z+62.5)
     group.visible=inside||front
-    if(!group.visible||(!state&&p.z> -38))return
-    if(!group.children.length){
-      for(const {kind,x,y,z,yaw} of garage.displays){
-        const model=makeCar(kind)
-        model.name='display-'+kind
-        model.position.set(x,y,z)
-        model.rotation.y=yaw
-        model.updateMatrixWorld(true)
-        model.traverse(o=>{o.matrixAutoUpdate=false})
-        group.add(model)
-      }
-    }
+    if(!group.visible)return
+    if(!state&&p.z> -38){group.visible=false;return}
+    for(const _ of prepare()){ /* standalone views */ }
     let drawn=false
     for(let i=0;i<garage.displays.length;i++){
       const visible=!hidden(p,garage.displays[i])
@@ -187,4 +191,6 @@ export function showroom(scene,{box,bulb,glass,panel,surface,indoor,pool}){
     }
     group.visible=drawn
   }
+  show.prepare=prepare
+  return show
 }

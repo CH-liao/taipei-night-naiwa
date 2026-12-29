@@ -1547,6 +1547,7 @@ export function* assembleCity(scene, renderer) {
     lamps.instanceMatrix.needsUpdate = lamps.instanceColor.needsUpdate = true
   }
   animateCity.prepare=belowSurface.prepare
+  animateCity.exhibits=showCars.prepare
   animateCity.crateWalls=crateWalls
   return animateCity
 }

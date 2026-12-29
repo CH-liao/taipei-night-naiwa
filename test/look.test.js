@@ -82,7 +82,10 @@ test('remembered 16x zoom never slows hip fire, other sights or vehicle optics',
   }
   p.weapon=6
   view.aim=true
-  step(1,4*.00031*.5/16)
+  step(1,4*.00059*.3)
+  view.thermal=false
+  step(1.5,4*.00031*.5/16)
+  view.thermal=true
   view.aim=false
   step(2,4*.00059)
   view.aim=true

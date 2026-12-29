@@ -10,7 +10,7 @@
   // No query switches or telemetry. The local test harness opts in before navigation.
   const probe=window.__TN_INTRO_METRICS__
   const mark=(key,value=now())=>{if(probe)probe[key]=value}
-  const deadline=5000
+  const loadWarning=5000
   let finish,applyQuality,chosen=false,complete=false
   mark('initMs')
   quality.innerHTML=get('options').content.querySelector('[data-setting="quality"]').innerHTML
@@ -20,20 +20,7 @@
     chosen=true
     applyQuality?.(quality.value)
   }
-  const recoveryKey='tn-intro-return',degradedKey='tn-intro-degraded'
-  function degraded(){
-    // Short-lived, device-local backoff also survives tab close. Keep a
-    // per-tab fallback when persistent storage is blocked.
-    for(const name of ['localStorage','sessionStorage']){
-      try{
-        const storage=name==='localStorage'?localStorage:sessionStorage
-        const last=Number(storage.getItem(degradedKey))
-        if(last>0&&Date.now()>=last&&Date.now()-last<900000)return true
-        if(last)storage.removeItem(degradedKey)
-      }catch{}
-    }
-    return false
-  }
+  const recoveryKey='tn-intro-return'
   function rememberReturn(){
     try{sessionStorage.setItem(recoveryKey,String(Date.now()))}catch{}
   }
@@ -51,8 +38,7 @@
     const url=new URL(location.href)
     return recent||url.searchParams.has('tn-update')||
       document.querySelector('meta[name="tn-recovery"]')?.content==='1'||
-      document.referrer.startsWith(url.origin+'/auth/')||
-      performance.getEntriesByType?.('navigation')[0]?.type==='back_forward'
+      document.referrer.startsWith(url.origin+'/auth/')
   }
 
   const intro=window.tnIntro={
@@ -72,7 +58,6 @@
     stop(reason='skip'){finish?.(reason)},
     pending(text){
       if(complete)return
-      intro.stop('pending')
       intro.stage(text)
       retry.hidden=false
     },
@@ -86,7 +71,6 @@
       if(complete)return
       complete=true
       mark('readyMs')
-      intro.stop('ready')
       clearTimeout(slowLoad)
       window.removeEventListener('error',moduleError,true)
       status.remove()
@@ -100,22 +84,13 @@
   // this watchdog independent of the optional five-second clip.
   window.addEventListener('error',moduleError,true)
   const slowLoad=setTimeout(()=>{
-    intro.stop('deadline')
-    intro.pending()
-  },Math.max(0,deadline-now()))
+    if(!intro.active)intro.pending()
+  },Math.max(0,loadWarning-now()))
 
   function skipMedia(video){
     if(returning())return 'return'
     if(probe?.disable)return 'disabled'
-    // A failed decoder should not cost another download on the next reload.
-    if(degraded())return 'cover'
     if(document.hidden)return 'hidden'
-    if(now()>=deadline)return 'deadline'
-    const network=navigator.connection
-    if(network?.saveData)return 'save-data'
-    if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return 'reduced-motion'
-    if(['slow-2g','2g','3g'].includes(network?.effectiveType)||
-      network?.downlink>0&&network.downlink<2||network?.rtt>550)return 'slow-network'
     if(!video.canPlayType?.('video/mp4; codecs="avc1.64001F, mp4a.40.2"'))return 'unsupported'
   }
   function playIntro(){
@@ -142,7 +117,7 @@
     const controller=new AbortController()
     const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:controller.signal})
     let stopped=false,frameId,monitor,firstFrame=false,started=false
-    let lastProgress=now(),lastTime=0,lastPresented=0,overloaded=0
+    let lastProgress=now(),lastTime=0,lastPresented=0
     function sample(){
       let q
       try{q=video.getVideoPlaybackQuality?.()}catch{}
@@ -157,10 +132,6 @@
       if(stopped)return
       stopped=true
       finish=null
-      if(['dropped-frames','busy-main-thread','startup-timeout','frozen','stalled','decode-error'].includes(reason)){
-        try{localStorage.setItem(degradedKey,String(Date.now()))}
-        catch{try{sessionStorage.setItem(degradedKey,String(Date.now()))}catch{}}
-      }
       mark('reason',reason)
       mark('stoppedMs')
       clearInterval(monitor)
@@ -172,42 +143,36 @@
       video.removeAttribute('src')
       video.load()
       if(dialog.open)dialog.close()
-      home.insertBefore(status,home.querySelector('.location'))
+      if(!complete){
+        home.insertBefore(status,home.querySelector('.location'))
+        if(now()>=loadWarning)intro.pending()
+      }
       dialog.remove()
     }
     function stop(reason){return ()=>intro.stop(reason)}
-    function expired(){
-      if(!stopped&&now()>=deadline)intro.stop('deadline')
-      return stopped
-    }
     function presented(){
-      if(expired()||firstFrame)return
+      if(stopped||firstFrame)return
       firstFrame=true
       lastProgress=now()
       mark('firstFrameMs')
     }
-    // Browsers may deliver a quality counter late, or not at all. Treat
-    // repeated missed scheduling windows as contention during preload.
-    let previousCheck=now(),late=0
+    // The MP4's media clock (ended at 5 s), never navigation or game
+    // readiness, ends normal playback. A late timer isn't a stalled decoder.
     function check(){
-      if(expired())return
-      const time=now(),delay=time-previousCheck
-      previousCheck=time
-      late=delay>340?late+1:0
-      if(delay>650||late>=2)return intro.stop('busy-main-thread')
+      if(stopped)return
       const q=sample(),frames=q?q.totalVideoFrames-q.droppedVideoFrames:0
-      if(frames>lastPresented||(!q&&video.currentTime>lastTime))lastProgress=now()
+      if(frames>lastPresented||video.currentTime>lastTime){
+        presented()
+        lastProgress=now()
+      }
       lastTime=video.currentTime
       lastPresented=frames
-      if(!firstFrame&&now()-requested>1375)return intro.stop('startup-timeout')
-      if(firstFrame&&now()-lastProgress>750)return intro.stop('frozen')
-      overloaded=q&&q.droppedVideoFrames>2&&q.droppedVideoFrames>q.totalVideoFrames*.02?overloaded+1:0
-      if(overloaded>=2)intro.stop('dropped-frames')
+      if(now()-lastProgress>6000)intro.stop(firstFrame?'frozen':'startup-timeout')
     }
     async function start(){
       try{await video.play()}
       catch(e){
-        if(expired())return
+        if(stopped)return
         if(video.muted||e?.name!=='NotAllowedError')return intro.stop('play-failed')
         mark('muteFallback',true)
         setMuted(true)
@@ -215,30 +180,31 @@
       }
     }
     on(audio,'click',()=>{
-      if(expired())return
+      if(stopped)return
       setMuted(!video.muted)
       if(video.paused)start()
     })
     on(get('introSkip'),'click',stop('skip'))
     on(dialog,'cancel',e=>{e.preventDefault();intro.stop('skip')})
-    on(window,'blur',stop('blur'))
+    on(window,'blur',()=>setMuted(true))
     on(window,'pagehide',stop('pagehide'))
     on(document,'visibilitychange',()=>{if(document.hidden)intro.stop('hidden')})
     on(document,'freeze',stop('hidden'))
     on(video,'ended',stop('ended'))
-    on(video,'stalled',stop('stalled'))
+    // 'stalled' can be transient even with a buffered, playing video.
     on(video,'error',stop('decode-error'))
     on(video,'playing',()=>{
-      if(expired())return
+      if(stopped)return
       video.classList.add('playing')
       if(!started){started=true;mark('startedMs')}
       if(!video.requestVideoFrameCallback)presented()
     })
     dialog.append(status)
     const requested=now()
-    if(expired())return
+    if(stopped)return
     mark('requestedMs',requested)
-    monitor=setInterval(check,200)
+    lastProgress=requested
+    monitor=setInterval(check,250)
     video.src=video.dataset.src
     frameId=video.requestVideoFrameCallback?.(presented)
     start()

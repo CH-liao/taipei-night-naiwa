@@ -21,7 +21,7 @@ export function forwardThrust(i,speed,target,drive){
 // Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
 // altitude rate, vertical response, roll gain and lateral compliance.
 export const initialTrim={
-  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[18,14,22,2.05,12],ufo:[17,15,20,2.02,11],heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
+  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,16.2],ufo:[22.95,20.25,27,2.02,14.85],heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
 }
 const trim={
   b2:[12.5,1.8,14,.88,15,14,.53,.036],
@@ -138,7 +138,7 @@ export function fleetControls(v,input,h,ceiling=Infinity){
   const transition=plane?v.deploy:0,wing=car?v.deploy:0
   if(pack){
     const use=.023+.018*abs(throttle)+.025*max(vertical,0)+(i.sprint?.014:0)
-    v.energy=clamp((v.energy??1)+h*(grounded&&!i.jump?.21:-use))
+    v.energy=clamp((v.energy??1)+h*(grounded&&!i.jump?.21:-use/5))
   }
   const empty=pack&&v.energy<=0
   const cap=min(ceiling,limit*(plane?.82+.18*transition:car?foldedRatio+(1-foldedRatio)*wing:1))

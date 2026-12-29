@@ -146,7 +146,7 @@ test('return to a parked turret without pulling the sight back to the hull',()=>
   }
 })
 
-for(const kind of ['gunship','hoverbike'])test(kind+' · one guided launch follows the physical muzzle, lock and cover',()=>{
+for(const kind of ['gunship','hoverbike'])test(kind+' · only missile-equipped stations can launch a seeker',()=>{
   const w=new World(),p=w.add('solo','訪客'),v=w.act(p.id,'callCraft',kind)
   const target=w.vehicles.find(a=>a.kind==='sedan'&&!a.seats.some(Boolean))
   Object.assign(v,{x:485,y:1.2,z:-833,yaw:Math.PI/2,pitch:0,bank:0})
@@ -161,6 +161,11 @@ for(const kind of ['gunship','hoverbike'])test(kind+' · one guided launch follo
     w.flightLock(v,p,bodies,dt)
   }
   const shot=w.projectiles[0],pose=gunPose(v)
+  if(kind==='gunship'){
+    assert.equal(shot?.kind,'rocket')
+    assert.equal(shot._.gun.voice,'chain')
+    assert.ok(!shot.target&&!v.lock)
+  }else{
   assert.equal(shot?.kind,'bolt')
   assert.equal(w.projectiles.length,1)
   assert.equal(shot.target,target.id)
@@ -171,6 +176,7 @@ for(const kind of ['gunship','hoverbike'])test(kind+' · one guided launch follo
   }
   for(let t=0;t<100&&w.boltStep(shot,dt);t++){}
   assert.equal(w.events.find(e=>e.type==='burst')?.target,target.id)
+  }
   if(kind==='gunship'){
     v.grounded=true;v.speed=0;p._.lock=0
     w.input(p.id,{fire:false})

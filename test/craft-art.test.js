@@ -173,8 +173,8 @@ test('Propulsion, wheel retraction, wake and bolt exhaust animate and stop with 
   }
   const bolt=makeBolt(),plume=bolt.getObjectByName('plume')
   const box=new T.Box3().setFromObject(bolt.getObjectByName('bolt'),true)
-  near(box.max.z,.5)
-  near(box.min.z,-.5)
+  near(box.max.z,.9)
+  near(box.min.z,-.9)
   assert.ok(plume.position.z<0)
   bolt.userData.update({},.5,1/60,10)
   assert.notEqual(plume.scale.z,1)

@@ -117,7 +117,7 @@ meter::-webkit-meter-optimum-value{background:#65f4ad}
 #hud:has(#reloadDial:not([hidden])) #target{top:calc(24px + var(--focus,8px))}
 body:has(#panel[open]) #reloadDial{display:none}
 #reticle.aimed{width:4px;height:4px;background:var(--mint)}
-#reticle.scoped:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:83vmin;height:83vmin;border-radius:50%;box-shadow:0 0 0 130vmax #030714e6,inset 0 0 0 2px #192c42,inset 0 0 40px #000b;background:linear-gradient(#111c,#111c) center / 100% 1px no-repeat,linear-gradient(#111c,#111c) center / 1px 100% no-repeat;z-index:-1}
+#reticle.scoped:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:100vw;height:100vh;background:radial-gradient(circle at center,transparent max(0px,41.5vmin - 40px),#000b calc(41.5vmin - 2px),#192c42 calc(41.5vmin - 2px) 41.5vmin,#030714e6 41.5vmin),linear-gradient(#111c,#111c) center / 83vmin 1px no-repeat,linear-gradient(#111c,#111c) center / 1px 83vmin no-repeat;z-index:-1}
 #mountedMark{top:50%;left:50%;margin:-21px;width:42px;height:42px}
 #marker{inset:-18px}
 #pulseHit{position:absolute;left:34px;top:16px;border-radius:5px;min-width:128px;box-sizing:border-box;white-space:nowrap;padding:4px 10px 8px;text-align:center;background:#031424e8;color:var(--ion);font-size:13px;letter-spacing:.4px;font-variant-numeric:tabular-nums;box-shadow:0 1px 8px #0007}

@@ -34,7 +34,7 @@ export function thermalLens(){
       selected.push(obj)
     }
   }
-  return (renderer,scene,camera,actors)=>{
+  function draw(renderer,scene,camera,actors){
     renderer.getDrawingBufferSize(size)
     const frame=cold.uniforms.frame
     if(frame.value?.image.width!==size.x||frame.value.image.height!==size.y){
@@ -61,4 +61,28 @@ export function thermalLens(){
       renderer.autoClear=clear
     }
   }
+  // compileAsync walks mesh materials directly, not scene.overrideMaterial.
+  // Borrow real skeletons and buffers without moving a live actor or changing its layers.
+  draw.prepare=(renderer,scene,camera,actors)=>{
+    const sample=new T.Scene(),seen=new Set()
+    sample.fog=scene.fog
+    for(const actor of actors)actor.traverse(node=>{
+      if(!node.isMesh)return
+      const key=[!!node.isSkinnedMesh,!!node.isInstancedMesh,!!node.instanceColor,!!node.geometry.attributes.tangent,!!node.morphTargetInfluences,!!node.geometry.attributes.uv].join()
+      if(seen.has(key))return
+      seen.add(key)
+      const mesh=node.clone(false)
+      mesh.material=heat
+      mesh.frustumCulled=false
+      mesh.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new T.Vector3()),6)
+      sample.add(mesh)
+    })
+    draw.prime=()=>{
+      draw(renderer,sample,camera,sample.children)
+      for(const m of sample.children)if(m.isInstancedMesh)m.dispose()
+      draw.prime=null
+    }
+    return Promise.all([renderer.compileAsync(quad,lens),renderer.compileAsync(sample,camera,scene)])
+  }
+  return draw
 }

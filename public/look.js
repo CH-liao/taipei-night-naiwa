@@ -57,7 +57,8 @@ export function lookControl(view,settings){
     // The zoom ratio cancels optical magnification. The cube root then
     // halves screen travel across the three stops from 2x to 16x.
     const ratio=scoped?scopePower(view)/2:1
-    const speed=settings.sensitivity*factor/(scoped?ratio*Math.cbrt(ratio):view.magnification||1)
+    const gain=factor/(scoped?ratio*Math.cbrt(ratio):view.magnification||1)
+    const speed=settings.sensitivity*(scoped&&view.thermal?Math.max(gain,.3*.00059*(settings.hip??1)):gain)
     turn(-x*speed*settings.horizontal,-y*speed*settings.vertical,now,1)
   }
   function center(me,v,t){
@@ -70,7 +71,13 @@ export function lookControl(view,settings){
   }
   function frame(me,v,flight,held,t,dt){
     const x=+held('ArrowLeft')-held('ArrowRight'),y=+held('ArrowUp')-held('ArrowDown')
-    if(x||y){const k=Math.max(.5,Math.min(3,Number(settings.keyTurn)||1))/(view.aim&&!v&&isSniper(me.weapon)?scopePower(view)/2:view.magnification||1);turn(x*dt*1.7*k,y*dt*.94*k,t,2);return}
+    if(x||y){
+      const scoped=view.aim&&!v&&isSniper(me.weapon)
+      const divisor=scoped?scopePower(view)/2:view.magnification||1
+      const k=Math.max(.5,Math.min(3,Number(settings.keyTurn)||1))/(scoped&&view.thermal?Math.min(1/.3,divisor):divisor)
+      turn(x*dt*1.7*k,y*dt*.94*k,t,2)
+      return
+    }
     if(align){
       if(!v||me.seat!==0||v.id!==align.id||view.rear||view.aim||held('KeyS')||held('Space'))align=null
       else{

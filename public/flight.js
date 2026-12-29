@@ -122,9 +122,10 @@ function controls(v, input, dt, ceiling) {
   const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'||v.kind==='ufo'||v.kind==='ufo2'||v.kind==='skyfort'||v.kind==='hovercar'
   const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
   const {speed:limit,drive,coast,brake:braking,yawRate,climb:rise}=craftTune(v)
+  const saucer=v.kind==='ufo'||v.kind==='ufo2'
   const cruise=min(ceiling,limit)
   const target = throttle > 0 ? min(ceiling,throttle * cruise * (i.flight&&i.sprint ? 1.18 : i.sprint||i.flight ? 1 : .8)) :
-    jet && !v.grounded ? 0 : throttle * (boat ? 7 : jet ? 5 : 12)
+    jet && !v.grounded ? 0 : throttle * (boat ? 7 : jet ? 5 : saucer?16.2:12)
   const brake = throttle<0&&(v.speed>0||jet&&!v.grounded)||i.brake&&(i.flight||boat||jet&&v.grounded&&!i.jump)
   const resistance = jet && v.grounded ? braking*.5 : coast
   const mass=craftLoadRatio(v,craftStats[v.kind])
@@ -149,7 +150,7 @@ function controls(v, input, dt, ceiling) {
   v.steer = settle(v.steer,turn,light ? 8 : 5,.22,dt)
   v.spin = settle(v.spin,steering*v.steer*authority,mass*(jet || boat ? 4 : 7),.23,dt)
   v.yaw = wrap(v.yaw + v.spin*dt)
-  const slip = strafe?turn*(light?11:7):-v.spin*v.speed*(boat ? .18 : jet ? .035 : .08)
+  const slip = strafe?turn*(saucer?14.85:light?11:7):-v.spin*v.speed*(boat ? .18 : jet ? .035 : .08)
   v.lateral = settle(v.lateral,slip,16,boat ? 1.5 : .85,dt)
   if(!helicopter(v.kind))v.rpm = approach(v.rpm, input ? .45 + .55*pace : 0, dt * 1.5)
 
@@ -167,7 +168,7 @@ function controls(v, input, dt, ceiling) {
   }
   if (!input || jet && (v.grounded?v.speed<rotationSpeed(v):v.stall)) climb = -6
   if (boat) climb = 0
-  const lift = light ? 32 : v.kind==='heli'&&climb>0 ?
+  const lift = saucer?43.2:light ? 32 : v.kind==='heli'&&climb>0 ?
     mass*(21+1.2*clamp(1-(v.y-ground(v.x,v.z,v.y))/3,0,1)) : 21
   v.vy = climb ? approach(v.vy,climb,dt*lift) : settle(v.vy,0,lift,1,dt)
 

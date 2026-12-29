@@ -481,7 +481,6 @@ function connect(ready){
     const transferring=!!me.transfer
     const transferChanged=transferring!==!!view.transferring
     view.transferring=transferring
-    if(transferChanged)resetInput()
     const reset=syncPark()||transferChanged||spawn||msg.full||me.vehicle!==view.vehicle
     movement.receive(me,state,performance.now(),reset,msg.tick)
     if(!me.hp&&!view.wasDead||spawn&&view.wasDead){
@@ -496,8 +495,9 @@ function connect(ready){
       view.seat=me.seat
       view.bombSight=false;view.kickX=view.kickY=0
       coax=false;localShot=0;view.plate=null
-      resetInput()
+      if(!transferChanged&&!transferring)resetInput()
     }
+    if(transferChanged)resetInput(true)
     if(spawn||msg.full)view.gestures.clear()
     view.gestures.prune(state.players)
     if(reset){view.zero=view.swing=null;view.readyAt=0;view.fistRepeatAt=undefined;view.lastPunch=-Infinity;swings.length=0;swingTrigger=undefined}
@@ -890,6 +890,10 @@ function input(press=false,safe=false){
       const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
       if(isGunner(v,me)&&v.ignition!==false&&!missileMode(v.kind,coax,packet.aim)&&
         view.mountSight.ready&&view.mountSight.id===v.id){
+        if(v.kind==='ufo'||v.kind==='ufo2'){
+          packet.yaw=view.mountSight.yaw
+          packet.pitch=view.mountSight.pitch
+        }
         const gun=gunOf({...v,coax})
         if(!gun.bomb&&(!gun.interval||!v.gunWait)){
           localShot=packet.seq
@@ -914,7 +918,20 @@ function input(press=false,safe=false){
   }
 }
 setInterval(input,1000/30)
-function resetInput(){syncScope(view,null);view.thermal=false;view.magnification=1;mountedStep=wheelSteps();view.mountSight=null;shifts.clear();clearChord();view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input(false,true)}
+const travelKeys=new Set([...wheelKeys,'ControlLeft','ControlRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])
+function resetInput(transfer=false){
+  syncScope(view,null)
+  view.thermal=false;view.magnification=1;mountedStep=wheelSteps();view.mountSight=null
+  if(transfer){
+    for(const code of keys)if(!travelKeys.has(code))keys.delete(code)
+  }else{
+    shifts.clear();clearChord();keys.clear()
+  }
+  view.zero=null;picker.cancel();wheel.close()
+  view.aim=view.rear=acquiring=false
+  look.reset(null,performance.now())
+  input(false,!transfer||!!me?.transfer)
+}
 function releaseControl(){
   cameraControl=acquiring=false
   $('focusHint').setAttribute?.('data-state','waiting')
@@ -963,12 +980,14 @@ document.addEventListener('keydown',e=>{
   // Includes Shift+Tab and remapped browser Find or scroll keys. Do this
   // before rejecting autorepeat, so a held Tab cannot move keyboard focus.
   e.preventDefault()
-  if(interrupted||e.repeat||!me.hp||leaving||backoff||me.transfer)return
+  if(interrupted||e.repeat||!me.hp||leaving||backoff)return
+  if(me.transfer&&!travelKeys.has(code))return
   if(picker.held||wheel.active&&!wheelKeys.has(code))return
   if(e.code==='ShiftLeft'||e.code==='ShiftRight'){
     shifts.add(e.code)
     if(shifts.size>1)return
   }
+  if(me.transfer){keys.add(code);return}
   if(me.attraction&&code!=='KeyY'&&code!=='KeyF'&&code!=='KeyP')return
   if(code==='KeyM'){
     e.preventDefault()

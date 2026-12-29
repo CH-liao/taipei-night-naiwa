@@ -838,6 +838,7 @@ export function makeCraft(kind,variant,model){
             m.scale.y=rpm*flicker
           }
           break
+        case 'rimBearing':m.rotation.y=v.turret||0;break
         case 'turret':
           if((kind==='gunship'||kind==='vtol')&&v.recoil>0)m.rotation.z=(m.rotation.z+dt*56*v.recoil)%tau
           aimBarrel(m,v,kind,true)
@@ -937,9 +938,9 @@ export function makeBolt(){
   const root=new T.Group(),body=new T.Mesh(bolt.body,finish(white)),plume=new T.Mesh(bolt.plume,fire)
   body.name='bolt'
   plume.name='plume'
-  body.scale.set(1.95,1.95,1)
+  body.scale.set(1.95,1.95,1).multiplyScalar(1.8)
   plume.scale.set(3,3,2.6)
-  plume.position.z=-.481
+  plume.position.z=-.481*1.8
   root.add(body,plume)
   root.userData.update=(_v,t)=>{plume.scale.z=2.6+.31*sin(t*48)}
   root.userData.dispose=()=>{}

@@ -36,7 +36,7 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
   assert.ok(v.grounded&&v.y<.1,JSON.stringify([v.x,v.z,v.y]))
   const shot=flightKeys(kind,k=>['Space','fire','ShiftLeft'].includes(k))
   assert.equal(shot.fire,true)
-  assert.ok(!shot.jump&&shot.sprint&&shot.crouch)
+  assert.ok(!shot.jump&&!shot.sprint&&!shot.z&&shot.crouch)
   t.diagnostic(JSON.stringify({kind,top,altitude,yaw}))
   if(!nitrous(kind))return
   if(kind==='skycar')v.deploy=1
@@ -83,7 +83,7 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('server follows hel
   Object.assign(v,{x:5,y:72,z:22,yaw:0,grounded:false,mode:1,deploy:1,rpm:1,speed:35})
   w.board(p,v,0,true)
   for(let i=0;i<40;i++){
-    const keys=['Space',i<14?'ControlLeft':resolveKey({},'ShiftRight')]
+    const keys=['KeyW',i<14?'ControlLeft':resolveKey({},'ShiftRight')]
     w.input('a',flightKeys(kind,k=>keys.includes(k)))
     w.step(dt)
     if(i===13||i===39){

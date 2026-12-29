@@ -577,7 +577,7 @@ export function hud(me,state,room,view){
   }
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
-      car.stall?'失速　W 加速恢復升力':'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退')+'　Ctrl 爬升　Shift 下降　空白加速　X 噴射'+
+      car.stall?'失速　W 加速恢復升力':'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退')+'　Ctrl 爬升　Shift 下降　X 噴射'+
         (isGunner(car,me)?'　左鍵開火':'')+(!me.rideGun&&!fighter(car.kind)&&guided(car.kind)?'　右鍵或 L 鎖定':'')
 
   }

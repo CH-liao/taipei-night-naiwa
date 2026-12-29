@@ -1,5 +1,5 @@
 export const bindings={
-  KeyW:'前進',KeyS:'後退',KeyA:'向左',KeyD:'向右',ShiftLeft:'衝刺 / 加速 / 飛行下降',Space:'跳躍 / 手煞車 / 飛行加速',KeyC:'蹲下',
+  KeyW:'前進',KeyS:'後退',KeyA:'向左',KeyD:'向右',ShiftLeft:'衝刺 / 加速 / 飛行下降',Space:'跳躍 / 手煞車 / 上浮',KeyC:'蹲下',
   KeyV:'閃避 / B-2 轟炸鏡',KeyE:'互動',KeyQ:'重擊',KeyF:'上下車',KeyG:'丟棄',KeyR:'換彈 / 按住放大載具視角',KeyZ:'換肩',KeyY:'切換人稱',Home:'回正',
   KeyH:'後視',KeyI:'邀請',KeyJ:'委託車庫',KeyP:'地圖',KeyM:'特殊載具召喚',Semicolon:'扶正',KeyB:'修車',Backquote:'干擾',KeyL:'車燈 / 鎖定',KeyX:'氮氣推進',
   KeyK:'換座',KeyU:'脫困',KeyO:'引擎',KeyT:'駐車',KeyN:'喇叭',Comma:'左轉燈',Period:'右轉燈',Slash:'雙閃',

@@ -172,7 +172,7 @@ test('handheld reload and excavator controls keep priority outside mounted gunne
   assert.equal(dig.actions().at(-1).value,'+bucket')
 })
 
-test('flight passenger can inspect the ground, gunner can switch and loss of focus resets remapped zoom',async()=>{
+test('flight passenger can inspect the ground, gunner retains the rotary cannon and loss of focus resets remapped zoom',async()=>{
   for(const kind of ['heli','gunship']){
     const {down,view,render,window,scroll,tick}=await mounted(kind,1,{KeyR:'KeyI'})
     down('KeyI');render(80);render(80);tick()
@@ -180,7 +180,7 @@ test('flight passenger can inspect the ground, gunner can switch and loss of foc
     scroll(12);scroll(12)
     assert.equal(tick().coax,false)
     scroll(12)
-    assert.equal(tick().coax,kind==='gunship')
+    assert.equal(tick().coax,false)
     window.dispatchEvent(new Event('blur'))
     assert.equal(view.magnification,1)
   }
@@ -199,7 +199,7 @@ test('R while climbing and firing zooms, Ctrl + wheel switches without cancellin
   assert.ok(view.magnification>1)
   assert.equal(scroll(-120,{ctrlKey:true}),false)
   const a=tick()
-  assert.deepEqual([a.x,a.z,a.sprint,a.nitro,a.jump,a.fire,a.coax],[-1,1,true,true,true,true,true])
+  assert.deepEqual([a.x,a.z,a.sprint,a.nitro,a.jump,a.fire,a.coax],[-1,1,false,true,true,true,true])
   up('KeyR');up('ControlLeft');down('ShiftLeft');down('KeyR')
   const b=tick()
   assert.deepEqual([b.x,b.z,b.crouch,b.fire,b.coax],[-1,1,true,true,true])
@@ -738,4 +738,33 @@ for(const reason of ['Escape','blur','hidden','death','vehicle','unlock'])test('
   down('KeyW');assert.equal(tick().z,1)
   down('Tab');move(90,0);up('Tab')
   assert.deepEqual(actions(),[{type:'act',action:'equip',value:3}])
+})
+
+test('boarding and exit resume only held movement, with releases, remaps and blur respected',async()=>{
+  for(const keys of [{},{KeyW:'KeyI',KeyI:'KeyW'}]){
+    const s=await session(keys),w=keys.KeyW??'KeyW'
+    s.acquire(true)
+    const v={kind:'sedan',id:'v91',hp:100,seats:[s.player.id],x:16,y:0,z:-11,yaw:0}
+    const transfer={id:v.id,seat:0,start:0,duration:1}
+    s.down('KeyD')
+    s.change({transfer})
+    s.down(w)
+    s.down('KeyF')
+    assert.ok(!s.actions().some(m=>m.action==='enter'))
+    assert.equal(s.tick().z,0)
+    s.up('KeyD')
+    s.receive({type:'frame',tick:4,vehicles:[v],events:[],players:[{id:s.player.id,vehicle:v.id,kind:v.kind,seat:0,transfer:null}]})
+    assert.equal(s.packets.at(-1).z,1)
+    assert.equal(s.packets.at(-1).x,0)
+    s.change({transfer:{...transfer,out:true}})
+    s.up(w);s.down('KeyA')
+    s.change({transfer:null,vehicle:null,kind:null})
+    assert.ok(Math.abs(s.packets.at(-1).x)>.9)
+    s.change({transfer})
+    s.down(w)
+    s.window.dispatchEvent(new Event('blur'))
+    s.change({transfer:null})
+    assert.equal(s.tick().z,0)
+    assert.equal(s.tick().x,0)
+  }
 })

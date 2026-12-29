@@ -173,12 +173,18 @@ test('UltraLow · a route change or quality change retires unfinished shells, re
   camera.position.set(-687,3,-91)
   camera.lookAt(-640,3,-90)
   let now=0
-  const timer=t.mock.method(performance,'now',()=>now+=.02)
+  const timer=t.mock.method(performance,'now',()=>now+=.004)
   cache.update(camera)
   assert.equal(cache.coverReady,false)
   assert.equal(cache.viewReady,false)
   assert.ok(cache.pending>0)
-  const preview=root.children.find(m=>m.name==='district-cover'&&m.children.length)
+  // The geometry budget is measured per face, so a dense shell can span frames.
+  let preview
+  for(let frame=0;frame<8;frame++){
+    preview=root.children.find(m=>m.name==='district-cover'&&m.children.length)
+    if(preview)break
+    cache.update(camera)
+  }
   assert.ok(preview)
   const canopy=preview.children[0]
   assert.ok(canopy.material.alphaTest>0&&canopy.material.depthWrite)

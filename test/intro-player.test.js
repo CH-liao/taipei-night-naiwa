@@ -86,7 +86,7 @@ function start({init=300,prefs={},network={},hidden=false,reduced=false,blocked=
     assert.equal(callback,null)
     assert.deepEqual(events.slice(-3),['pause','detach','release'])
     assert.equal(elements.intro.removed,true)
-    assert.equal(elements.bootStatus.parentElement,home)
+    if(!elements.bootStatus.removed)assert.equal(elements.bootStatus.parentElement,home)
     assert.equal(probe.reason,reason)
     assert.ok([...timers.values()].every(t=>!t.repeat&&t.at===5000))
   }
@@ -110,7 +110,7 @@ test('one native source, preload priority, and four quality choices starting at 
   assert.match(html,/適合低階電腦。降低場景解析度、裝飾與背景特效，保留玩家和戰鬥提示。/)
 })
 
-test('audio policy retries muted on the same element, resumes at the playhead, and exits on readiness',async()=>{
+test('audio policy retries muted on the same element, resumes at the playhead, and continues after readiness',async()=>{
   const p=start({prefs:{volume:29},blocked:1})
   await flush()
   assert.deepEqual(p.plays.map(a=>a.muted),[false,true])
@@ -126,7 +126,10 @@ test('audio policy retries muted on the same element, resumes at the playhead, a
   assert.equal(p.video.currentTime,.82)
   assert.equal(p.plays.length,2)
   p.intro.ready()
-  p.released('ready')
+  assert.equal(p.intro.active,true)
+  p.video.currentTime=5
+  p.video.dispatchEvent(new Event('ended'))
+  p.released('ended')
   assert.equal(p.timers.size,0)
   assert.equal(p.probe.totalVideoFrames,20)
   assert.equal(p.probe.droppedVideoFrames,1)
@@ -147,9 +150,8 @@ test('mute and zero volume are respected, even when storage contains last sessio
   }
 })
 
-test('save-data, slow links, reduced motion, unsupported codecs and recovery skip before a request',()=>{
-  for(const config of [{network:{saveData:true}},{network:{effectiveType:'3g'}},{network:{downlink:1}},
-    {hidden:true},{reduced:true},{supported:false},{navigation:'back_forward'},{init:5200},
+test('hidden, unsupported codecs and recovery skip before a request',()=>{
+  for(const config of [{hidden:true},{supported:false},
     {referrer:'https://local.test/auth/login?room=371'},{recovery:'1'},
     {href:'https://local.test/?tn-update=b&room=371'},{probe:{disable:true}}]){
     const p=start(config)
@@ -193,29 +195,32 @@ test('early quality choice survives skip, stale failures cannot overrule readine
   assert.equal(start({storage}).intro.active,true)
 })
 
-test('deadline is relative to navigation, not media startup, including a main thread stall',()=>{
-  const p=start({init:3900})
-  p.firstFrame()
-  for(let i=1;i<=5;i++){
-    p.video.total+=5
-    p.advance(3900+i*200)
+test('revisits, slow starts and a loaded game never shorten media playback',()=>{
+  for(const options of [{navigation:'back_forward'},{navigation:'reload'},{network:{effectiveType:'3g'}},{init:5200},{href:'https://local.test/?guest=1'}]){
+    const p=start(options)
+    p.stall(2300)
+    p.firstFrame()
+    p.intro.ready()
+    p.video.dispatchEvent(new Event('stalled'))
+    p.window.dispatchEvent(new Event('blur'))
+    assert.ok(p.video.muted)
+    for(let i=1;i<=5;i++){
+      p.video.currentTime=i
+      p.video.total+=24;p.video.drops+=7
+      p.advance(p.probe.firstFrameMs+1000*i)
+      assert.equal(p.intro.active,true)
+    }
+    p.video.dispatchEvent(new Event('ended'))
+    p.released('ended')
+    assert.equal(p.probe.mediaTime,5)
+    assert.ok(p.elements.bootStatus.removed)
   }
-  assert.equal(p.intro.active,true)
-  p.advance(5000)
-  p.released('deadline')
-  assert.equal(p.probe.stoppedMs,5000)
-  assert.equal(p.elements.bootRetry.hidden,false)
-  const q=start()
-  q.stall(5100)
-  q.firstFrame()
-  q.released('deadline')
-  assert.equal(q.probe.firstFrameMs,undefined)
 })
 
 test('skips, lost focus, interrupted media and background tabs release the decoder exactly once',()=>{
-  for(const [target,event,reason] of [['intro','cancel','skip'],['window','blur','blur'],
+  for(const [target,event,reason] of [['intro','cancel','skip'],
     ['window','pagehide','pagehide'],['document','visibilitychange','hidden'],
-    ['document','freeze','hidden'],['video','error','decode-error'],['video','stalled','stalled']]){
+    ['document','freeze','hidden'],['video','error','decode-error']]){
     const p=start()
     p.firstFrame()
     if(event==='visibilitychange')p.document.hidden=true
@@ -231,36 +236,13 @@ test('skips, lost focus, interrupted media and background tabs release the decod
   }
 })
 
-test('request timeout, frozen presentation and sustained drops stop only the intro',()=>{
-  for(const reason of ['startup-timeout','frozen','dropped-frames']){
+test('a genuinely stuck decoder releases the overlay, even after readiness',()=>{
+  for(const started of [true,false]){
     const p=start()
-    if(reason!=='startup-timeout')p.firstFrame()
-    if(reason==='dropped-frames'){
-      p.video.total=26;p.video.drops=3
-    }
-    p.advance(1800)
-    p.released(reason)
-    assert.ok(!p.elements.bootStatus.removed)
+    if(started)p.firstFrame()
     p.intro.ready()
-    assert.ok(p.elements.bootStatus.removed)
-  }
-})
-
-test('a busy main thread can release decoding before late frame statistics arrive',()=>{
-  for(const intervals of [[660],[371,369]]){
-    const persistent=new Map(),p=start({persistent})
-    p.firstFrame()
-    const monitor=[...p.timers.values()].find(t=>t.repeat)
-    p.stall(367)
-    monitor.fn()
-    assert.equal(p.intro.active,true)
-    p.stall(200)
-    monitor.fn()
-    for(const ms of intervals){p.stall(ms);monitor.fn()}
-    p.released('busy-main-thread')
-    assert.equal(start({persistent}).probe.reason,'cover')
-    p.intro.ready()
-    assert.equal(p.elements.bootStatus.removed,true)
+    p.advance(7100)
+    p.released(started?'frozen':'startup-timeout')
   }
 })
 
@@ -282,16 +264,11 @@ test('muted autoplay rejection falls through to the lobby and late rejection can
   assert.equal(q.elements.bootStage.textContent,'載入失敗')
 })
 
-test('a recent failed decoder uses the cover across tabs without modifying player settings',()=>{
-  const persistent=new Map()
-  const one=start({persistent})
-  one.video.dispatchEvent(new Event('error'))
-  assert.deepEqual([...persistent.keys()],['tn-intro-degraded'])
-  const two=start({persistent})
-  assert.equal(two.probe.reason,'cover')
-  assert.equal(two.video.src,undefined)
-  assert.equal(two.elements.bootQuality.value,'mid')
-  persistent.set('tn-intro-degraded',String(Date.now()-900001))
+test('decode failure cannot suppress the next visit or change settings',()=>{
+  const persistent=new Map([['tn-intro-degraded',String(Date.now())]])
+  const p=start({persistent})
+  p.video.dispatchEvent(new Event('error'))
+  p.released('decode-error')
   assert.equal(start({persistent}).intro.active,true)
-  assert.equal(persistent.size,0)
+  assert.equal(persistent.size,1)
 })

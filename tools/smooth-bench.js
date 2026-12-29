@@ -273,9 +273,9 @@ for(let i=0;i<Number(times);i++){
  if(result.hiddenDuring||result.playing||!result.released||result.sourceAttribute)throw Error('Visibility or media release')
  if(early&&(!result.accepted||!result.moved||result.control<result.assets))throw Error('Early join / keyboard input not verified')
  if(check||mode==='cover'){
-   const reason={blur:'blur',skip:'skip',missing:'decode-error',corrupt:'decode-error',blocked:'autoplay-blocked',slow:'slow-network',cover:'cover'}[variant]
+   const reason={blur:'ended',skip:'skip',missing:'decode-error',corrupt:'decode-error',blocked:'autoplay-blocked',slow:'ended',cover:'ended'}[variant]
    if(reason&&result.video.reason!==reason||result.playing||!result.released||!result.control||result.quality!=='mid'||
-     (variant==='cover'||variant==='slow')&&requests)throw Error('Failed media recovery '+variant)
+     reason==='ended'&&result.video.mediaTime<4.99)throw Error('Failed media recovery '+variant)
  }
  }finally{clearTimeout(timer);child.kill();await new Promise(r=>setTimeout(r,1200))}
 }

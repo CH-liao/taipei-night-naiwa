@@ -136,7 +136,7 @@ test('tank equipment and brackets never trigger a legacy pulse or turn the turre
   assert.ok(!v.cooldown)
   assert.equal(w.events.filter(e=>e.type==='burst').length,0)
 })
-for(const kind of ['hoverbike','gunship','hovercar'])test(kind+' · reacquisition starts immediately after launch',()=>{
+for(const kind of ['hoverbike','hovercar'])test(kind+' · reacquisition starts immediately after launch',()=>{
   const {w,p}=range(0)
   const v=parkedCraft({kind,x:410,y:0,z:-874,yaw:Math.PI/2},26)
   w.craft.push(v)
@@ -215,7 +215,7 @@ test('rotary has a 15% increase over the 1.15 multiplier only against vehicles',
 })
 
 test('homing launches use the same eight-shot clock even when lock reacquires early',()=>{
-  for(const kind of ['hoverbike','hovercar','gunship']){
+  for(const kind of ['hoverbike','hovercar']){
     const {w,p}=range(0)
     const v=parkedCraft({kind,x:410,y:0,z:-874,yaw:Math.PI/2},26)
     w.craft=[v]

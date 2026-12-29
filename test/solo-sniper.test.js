@@ -34,9 +34,9 @@ for(const weapon of groups[5]){
     syncScope(view,{...me,weapon:groups[5].find(k=>k!==weapon)})
     assert.equal(view.scopeZoom,2)
   })
-  test(weapon+' · increasing optical power reduces screen travel for locked and dragged aim',()=>{
+  test(weapon+' · locked and dragged scope travel preserves thermal angular sensitivity',()=>{
     const me={id:'p',hp:100,weapon,x:500,y:0,z:-840,yaw:0}
-    const settings={sensitivity:4,scope:.75,horizontal:1.2,vertical:.8,fov:70,firstPerson:true}
+    const settings={sensitivity:4,hip:1,scope:.75,horizontal:1.2,vertical:.8,fov:70,firstPerson:true}
     const empty=new Map()
     for(const locked of [true,false])for(const thermal of [false,true]){
       const view={yaw:0,pitch:0,aim:true,settings,thermal}
@@ -53,7 +53,8 @@ for(const weapon of groups[5]){
         const focalRatio=Math.tan(70*Math.PI/360)/Math.tan(rig.fov*Math.PI/360)
         for(const [angle,axis] of [[yaw-view.yaw,1.2],[view.pitch-pitch,.8]]){
           const baseline=2*Math.tan(4*.00031*.75*axis)
-          assert.ok(Math.abs(focalRatio*Math.tan(angle)/baseline-travel)<.001,power+'x')
+          const floor=thermal?focalRatio*Math.tan(4*.00059*.3*axis)/baseline:0
+          assert.ok(Math.abs(focalRatio*Math.tan(angle)/baseline-Math.max(travel,floor))<.001,power+'x')
         }
       }
     }

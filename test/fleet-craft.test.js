@@ -493,13 +493,13 @@ test('the forward gunship seat controls targeting while the pilot alone steers',
   step(aim,{z:1,x:1},30)
   assert.ok(!v.speed&&!v.spin&&!v.lock)
   step({},{...aim,z:1,x:-1},29)
-  assert.equal(v.lock,1)
-  assert.equal(v.target,bike.id)
+  assert.ok(!v.lock&&!v.target)
   step({...aim,fire:true},aim,1)
   assert.equal(w.projectiles.length,0)
   step({},{...aim,fire:true},1)
   assert.equal(w.projectiles[0]?.by,gunner.id)
-  assert.deepEqual([v.gunWait,v.rounds],[1,7])
+  assert.equal(w.projectiles[0]._?.gun?.voice,'chain')
+  assert.deepEqual([v.gunWait,v.rounds],[0,1])
 })
 
 test('bizjet passenger stair and tandem cargo ramp are pilot-operated and close under power',()=>{

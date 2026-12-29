@@ -391,6 +391,11 @@ function baseMap(c,x,z,w,h,scale,large){
 }
 
 const radars=new WeakMap()
+export function prepareRadar(canvas){
+  if(!canvas?.getContext)return
+  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height
+  if(ctx?.drawImage)radarBase(ctx,canvas,12,-8,w,h,4.7,0,h*.64,performance.now())
+}
 function radarBase(c,canvas,x,z,w,h,scale,angle,cy,now){
   if(!c.drawImage||!globalThis.document?.createElement)return backdrop(c,x,z,w,h,scale,angle,cy)
   // The driver is below centre. Cover the farthest rotated corner plus a

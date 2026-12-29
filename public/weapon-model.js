@@ -77,6 +77,7 @@ function payload(k,m,offset=0){
 export function projectileModel(k){
   const group=new T.Group()
   const body=mesh(['rocket','grenadeRound','smokeTin','fireBottle'][k-20],packed('payload'+k,m=>payload(k,m)))
+  if(k===20)body.scale.multiplyScalar(1.8)
   group.add(body)
   group.userData.update=g=>{
     if(!Number.isFinite(g.fuse))return

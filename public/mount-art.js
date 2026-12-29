@@ -143,7 +143,13 @@ export function chinPod(kind,m,part){
   const w=bike?.074:kind==='skycar'?.091:kind==='stealth'?.213:.164
   // A vertical bearing connects the fixed belly to the yaw joint.
   const rise=({heli:.61,tandem:.82,bizjet:.83,ufo:.56,jet:.65,stealth:.58,vtol:.64,b2:.49})[kind]??(bike?.22:.39)
-  if(kind==='skycar'){
+  if(kind==='ufo'){
+    // The emitter tracks the outer rim, clear of the cabin in either hemisphere.
+    const cradle=parts(),pin=hardpoints[kind][3]
+    cradle.rail(carbon,[0,0,2.18],[0,0,pin],.12,.097)
+    for(const side of sides)cradle.add(cyan,side*.09,0,2.365,.025,.052,.2)
+    part('rimBearing',cradle,[x,y,z])
+  }else if(kind==='skycar'){
     m.rail(carbon,[0,.54,2.23],[0,y+.1,2.45],.15,.075)
   }else{
     m.rail(carbon,[x,y+.035,z],[x,y+rise,z],w*.49,w*1.12)
@@ -186,7 +192,7 @@ export function aimBarrel(mesh,v,kind,air=false){
   const tip=boreLength(v.kind?v:{...v,kind},coax)
   const extension=max(0,min(1,v.extension??1)),back=length*extension-tip
   mesh.rotation.set(-pitch,yaw,mesh.rotation.z,'YXZ')
-  const retreat=back*cos(pitch)
+  const retreat=back*cos(pitch)-(air?pin:0)
   mesh.position.set(x-sin(yaw)*retreat,(air||kind==='tank'?y:0)-back*sin(pitch),(air?z:pin)-cos(yaw)*retreat)
   mesh.scale.z=extension
   mesh.visible=tip>0

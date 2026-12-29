@@ -409,8 +409,8 @@ export class World {
          !i.jump&&!i.crouch&&!i.brake&&!raw.safe&&!raw.wheel&&!p.seat)i.jump=i.crouch=true
       i.flight=true
       if(helicopter(p.kind))i.rotorStart=!raw.safe&&!raw.wheel&&i.z>0&&(raw.rotorStart??!i.sprint)===true
-      i.sprint=i.z>=0&&raw.flight===true&&i.sprint&&!i.brake&&!raw.safe&&!raw.wheel&&!p.seat
-      if(i.sprint)i.z=1
+      // Flight throttle comes from W/S. X uses its own charge and cooldown.
+      i.sprint=false
       i.nitro=i.z>=0&&!p.seat&&nitrous(p.kind)&&raw.nitro===true&&!raw.safe&&!raw.wheel
     }
     // Accept only the direction of a shot. No client-supplied origin, hit
@@ -2190,6 +2190,7 @@ export class World {
   }
 
   flightLock(v, pilot, bodies, dt) {
+    if(!guided(v.kind))return
     if(pilot?.rideGun||pilot?._.offlineSince!==undefined||pilot&&this.time-pilot._.last>.6)pilot=null
     const input = pilot?._.input
     const jet=fighter(v.kind)
@@ -2370,7 +2371,7 @@ export class World {
       if (a.action === 'enter' && a.age < .38 || a.action === 'hurt' && a.hit > .14) continue
       action(a,deckPose(v,seat)?'walk':riding(v.kind)?'ride':'drive')
     }
-    if (guided(v.kind)) this.flightLock(v, v.kind==='gunship'?this.find(v.seats[1])??driver:driver, bodies, dt)
+    if (guided(v.kind)) this.flightLock(v, driver, bodies, dt)
   }
 
   walk(a, dx, dz) {

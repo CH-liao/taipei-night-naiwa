@@ -104,5 +104,18 @@ export function sectorQuality(shared){
     }
     for(const s of sectors)apply(s.mesh)
   }
-  return {select,apply}
+  function prepare(renderer,camera,scene){
+    if(!reduced)return
+    const group=new T.Group()
+    for(const mat of [low.body,low.lit]){
+      const mesh=new T.InstancedMesh(low.cube,mat,1)
+      mesh.setColorAt(0,new T.Color())
+      group.add(mesh)
+    }
+    for(const mat of [low.body,low.text,low.facades])group.add(new T.Mesh(shared.cube,mat))
+    return renderer.compileAsync(group,camera,scene).finally(()=>{
+      for(const mesh of group.children)if(mesh.isInstancedMesh)mesh.dispose()
+    })
+  }
+  return {select,apply,prepare}
 }

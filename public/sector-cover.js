@@ -25,7 +25,8 @@ const omitted=new Set(['treeTrunk','streetPole','stationRail','stallCounter','st
 // gates, portals and arches. Never fill a cutout or a hidden proxy.
 export function* sectorCover(spec,material){
   const xyz=[],colors=[],indices=[],tone=new T.Color()
-  let work=0
+  let deadline=performance.now()+.45
+  const due=()=>performance.now()>=deadline
   function vertex(x,y,z){
     xyz.push(x,y,z)
     colors.push(Math.round(255*tone.r),Math.round(255*tone.g),Math.round(255*tone.b))
@@ -39,11 +40,11 @@ export function* sectorCover(spec,material){
     indices.push(i,i+1,i+2,i,i+2,i+3)
   }
   for(const [x,z,w,d,c] of spec.land){
-    if(++work%64===0)yield
+    if(due()){yield;deadline=performance.now()+.45}
     landFace(quad,x,z,w,d,c)
   }
   for(const r of spec.roads){
-    if(++work%48===0)yield
+    if(due()){yield;deadline=performance.now()+.45}
     const {x,z,w,across,length,type}=r,base=roadBase(r)
     quad(x,z,across?length:w,across?w:length,(a,b)=>base(a,b)+(across?.016:.006),
       type==='runway'?0x484b52:type==='trail'?0x806952:0x33383f)
@@ -79,7 +80,7 @@ export function* sectorCover(spec,material){
   for(const row of spec.boxes){
     const b=sourceLot(row),{x,z,w,h,d,base,style}=b
     if(b.hidden||b.airliner||omitted.has(style))continue
-    if(++work%4===0)yield
+    if(due()){yield;deadline=performance.now()+.45}
     if(b.paint==null){
       if(style==='rail'&&x<0)continue
       if(b.series!=null&&structure(b,kit))continue
