@@ -4,7 +4,7 @@ import {SphereGeometry} from 'three'
 import {surfaceGeometry} from '../public/sector-geometry.js'
 
 test('streaming normals and bounds agree with Three for shared vertices and degenerate faces',()=>{
-  const ref=new SphereGeometry(2.6,80,52).translate(-38,829,10)
+  const ref=new SphereGeometry(2.6,180,126).translate(-38,829,10)
   ref.index.setX(1,ref.index.getX(0))
   ref.computeVertexNormals()
   ref.computeBoundingSphere()

@@ -75,13 +75,24 @@ function wallRange(o,d,length,poles,exterior=false){
     const facade=exterior&&b.h>4&&b.w>=4&&b.d>=4&&o.y-b.base<10
     const shoulder=facade?min(1.92,max(margin,.82*max(abs(x)-w,abs(z)-l))):b.exhibit?.445:margin
     if(facade)hard=min(hard,rayBox(o,d,b,shoulder)-.052)
+    // A wall in front of the player must not collapse a chase arm
+    // extending away from it. Fade only the anticipatory margin, keeping
+    // the hard clip above for any ray that actually enters the geometry.
+    let away=0
+    if(abs(x)>w)away=max(away,Math.sign(x)*d.x)
+    if(abs(z)>l)away=max(away,Math.sign(z)*d.z)
+    if(b.cuts)for(const p of b.cuts){
+      if(p.nx*o.x+p.nz*o.z>p.k)away=max(away,p.nx*d.x+p.nz*d.z)
+    }
+    const release=length*easePhase(away,.08,.78)
+    if(release>=soft)continue
     const radius=soft/slope+shoulder
     if(rayBox(o,d,b,radius)>soft)continue
     for(let t=0;t<soft;t+=.082){
       const gap=max(0,Math.abs(x+d.x*t)-w-shoulder,Math.abs(z+d.z*t)-l-shoulder,
         3.8*(Math.abs(y+d.y*t)-h-shoulder),
         b.cuts?cornerDistance(b,o.x+d.x*t,o.z+d.z*t)-shoulder:0)
-      soft=min(soft,t+slope*gap)
+      soft=min(soft,t+slope*gap+release)
     }
   }
   return {hard:max(0,hard),soft:max(0,min(soft,hard))}

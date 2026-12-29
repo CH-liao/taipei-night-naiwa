@@ -70,7 +70,8 @@ function inspectApproach(weapon,body,side,model,crouch=false){
   const cars=new Map()
   for(let i=0;i<=36;i++){
     model.userData.update({...s},i/60,1/60)
-    follow(s,s,{yaw:yaw+i*Math.PI/18,pitch:-.12,aim:false},cars,1/60)
+    const rig=follow(s,s,{yaw:yaw+i*Math.PI/18,pitch:-.12,aim:false},cars,1/60)
+    if(i===0)assert.ok(rig.range>1.75,'clear chase arm at '+s.x+','+s.z)
     lens=Math.min(lens,(view.position.z-edge)*side)
   }
   model.updateMatrixWorld(true)
@@ -104,4 +105,15 @@ test('standing and crouching rigs, muzzle tips and third-person orbit stay outsi
   }
   assert.equal(n,174)
   t.diagnostic(JSON.stringify({n,minGap,minLens}))
+})
+
+test('walking up to the carousel rail keeps the player in view and a clear chase arm extended',()=>{
+  const a={id:'p1',x:83,z:-866,y:0,hp:100,yaw:0,vy:0,weapon:0,stamina:100}
+  const camera=new PerspectiveCamera(60,1,.035,330),follow=followCamera(camera),cars=new Map()
+  for(let i=0;i<75;i++){
+    movePlayer(a,{z:1},1/30,[],[])
+    const rig=follow(a,a,{yaw:0,pitch:-.09},cars,1/30)
+    assert.ok(!rig.hideSelf&&rig.range>3.8&&camera.position.z<a.z-3.6)
+  }
+  assert.ok(Math.abs(a.z+861.28)<.001)
 })

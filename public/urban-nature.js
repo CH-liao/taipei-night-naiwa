@@ -438,7 +438,7 @@ export function urbanNature(hasTrees=true){
     const palette=new Uint8Array(rgb.length)
     for(let i=0;i<rgb.length;i++){
       palette[i]=min(255,Math.round(255*rgb[i]))
-      if(i%4096===0)yield
+      if(i%16384===0)yield
     }
     g.setAttribute('color',new T.BufferAttribute(palette,3,true))
     g.setIndex(faces)

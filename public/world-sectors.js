@@ -378,9 +378,9 @@ function* buildSector(spec,shared,job){
     }
   }
   for(const boxSpec of spec.boxes){
-    if(++work%4===0)yield
     const b=sourceLot(boxSpec)
-    if(b.airliner||b.hidden)continue
+    if(b.airliner||b.hidden||b.style==='treeTrunk')continue
+    if(++work%4===0)yield
     if(b.paint!=null){
       ;(b.glow?light:box)(b.x,b.base+b.h/2,b.z,b.w,b.h,b.d,b.paint)
       continue
@@ -388,7 +388,7 @@ function* buildSector(spec,shared,job){
     const {x,z,w,h,d,base,style}=b,y=base+h
     if(b.series!=null&&structure(b,kit))continue
     // The counter mesh shares the roof's cell, including across a sector boundary.
-    if(style==='treeTrunk'||style==='stallCounter'||style==='stallRack')continue
+    if(style==='stallCounter'||style==='stallRack')continue
     if(style==='concrete'&&base===0&&((x===-448&&h===7.1)||((x===-84||x===-236)&&h===6))){
       box(x,.882,z,w+.047,1.764,d+.047,0x273846)
       for(let k=0;k<3;k++)light(x,.445+k*.396,z,w+.061,.106,d+.061,0xf3b95e)
@@ -547,8 +547,8 @@ function* buildSector(spec,shared,job){
     }
   }
   for(const a of spec.features){
-    yield
     const {kind,x,y,z}=a
+    if(kind!=='tree'||++work%3===0)yield
     if(kind==='neo')drawNeo(a,kit)
     if(kind==='campaign'||kind==='beipingPlaza')drawCampaign(a,kit)
     if(kind==='campus')drawCampus(a,kit)
