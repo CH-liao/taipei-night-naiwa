@@ -42,7 +42,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     }
     const heavy=kind==='b2'&&coax||!coax&&['tank','hoverbike'].includes(kind)
     const capacitor=coax?undefined:({mech:.4,railtank:2.6,spider:2.4,ufo2:4.5,skyfort:2.5})[kind]
-    const clip=kind==='hoverbike'?4:8,cycle=kind==='tank'?66:kind==='b2'?10.5:30
+    const clip=kind==='hoverbike'?4:kind==='b2'?16:8,cycle=kind==='tank'?66:kind==='b2'?10.5:30
     assert.equal(gun.interval,capacitor??(heavy?kind==='tank'?2.2:kind==='b2'?.35:1:gun.unlimited?1/15:0))
     assert.equal(gun.reload,capacitor??(heavy?2:0))
     let remaining=clip,next=0
