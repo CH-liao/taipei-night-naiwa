@@ -144,7 +144,10 @@ function scene(kind,seat,side){
       for(let j=0;j<=samples;j++){
         const i=out?samples-j:j,u=i/12
         const phase=.215+.295*i/samples
-        const clock=kind==='yacht'?3.1*phase+2.46*i/samples:plan.duration*phase
+        // Harness time is entirely above the ladder. Keep sampling
+        // the exact same tread and grip even on the longer exits.
+        const seconds=out&&['b2','stealth','gunship'].includes(kind)?3.2:plan.duration
+        const clock=kind==='yacht'?3.1*phase+2.46*i/samples:seconds*phase
         const time=out?plan.duration-clock:clock
         const frame=transferPose(plan,v,time)
         const note=kind+'#'+seat+' '+side+(out?' exit':' entry')+' u='+u.toFixed(3)

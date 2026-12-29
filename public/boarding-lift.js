@@ -200,7 +200,10 @@ export function liftMotion(s,gait,limbs,body,seated,ride){
     // Ankle to sole is 89 mm. The raised ribs add 7 mm to the deck.
     const pivot=.004*ease(t,.373,.425)+.014*ease(t,.45,.5)
     const edge=.018*(1-ease(t,.059,.138))
-    const y=floor+.101+edge+pivot+.104*step+.144*lift
+    // Lead with the near foot. The trailing heel bears the load
+    // until the first foot has cleared the raised pad.
+    const ground=(a.stop||0)*(1-ease(t,lead?.055:.102,lead?.117:.157))
+    const y=floor-ground+.101+edge+pivot+.104*step+.144*lift
     const toe=.089*lift-.061*step
     if(fireCab&&t>=.66){
       // The wheel arch is flush with the seat cushion. Reach forward

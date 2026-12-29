@@ -185,7 +185,7 @@ export function equipAccess(root,kind){
       return
     }
     const {seat,side,phase}=boarding
-    const info=accessAt(kind,seat,side,phase)
+    const info=accessAt(kind,seat,side,phase,v)
     const key=seat+':'+side+':'+(v.broken||0)+':'+(v.kit||0)
     if(last!==key){
       reset()

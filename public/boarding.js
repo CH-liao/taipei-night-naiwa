@@ -4,11 +4,18 @@ import {rampPose} from './boarding-ramp.js'
 import {doorAngle,roadSpecs,craftSpecs,carShell,seatPose,seatSide,riding,marine} from './rules.js'
 
 const duration={door:3,bike:2.7,climb:3.2,craft:3.2,boat:3.1,pack:2.6,ramp:3.3}
-// Use the extra seconds on the companionway only. The dock walk
-// and seat pivot keep the same cadence as the other boats.
-const climbTime=kind=>kind==='yacht'?2.46:0
+// On large aircraft or machines allow time to undo the harness and
+// open the cockpit before standing. This only extends the seated turn.
+// The yacht uses its extra time on the eight stairs instead.
+const releaseTime={b2:1.28,stealth:.48,gunship:.61,skyfort:1.32,ufo2:.43,mech:.52}
+const climbTime=(kind,out)=>kind==='yacht'?2.46:out&&releaseTime[kind]||0
 function climbingPhase(plan,time){
-  const base=duration[plan.style],extra=climbTime(plan.kind)
+  const base=duration[plan.style],extra=climbTime(plan.kind,plan.out)
+  if(plan.out&&releaseTime[plan.kind]){
+    const hinge=base*.675
+    const travel=Math.max(0,Math.min(1,(time-hinge)/(base-hinge+extra)))
+    return Math.max(0,Math.min(1,(time-extra*travel)/base))
+  }
   const u=Math.max(0,Math.min(1,(time-base*.215)/(base*.295+extra)))
   return Math.max(0,Math.min(1,(time-extra*u)/base))
 }
@@ -41,7 +48,7 @@ export function transferPlan(v,seat,spot,out,start){
   const aft=rear?shell?.quarter:shell?.doorStart
   const swing=Number.isFinite(aft)&&(!spec?.cab||seat<spec.cab.count)?aft:null
   const yaw=out?Math.atan2(x-v.x,z-v.z):spot.yaw
-  const plan={id:v.id,kind:v.kind,seat,out,start,duration:(v.kind==='jetski'?3.12:duration[style])+climbTime(v.kind),style,foot:{x,y,z,yaw},side,swing}
+  const plan={id:v.id,kind:v.kind,seat,out,start,duration:(v.kind==='jetski'?3.12:duration[style])+climbTime(v.kind,out),style,foot:{x,y,z,yaw},side,swing}
   if(swing!=null&&side!==seatSide(v.kind,seat))planDetour(plan,v)
   if(style==='door'&&spec.performance&&swing!=null){
     plan.handle=.29
@@ -53,7 +60,7 @@ export function transferPlan(v,seat,spot,out,start){
     const {outer,landing}=accessAt(v.kind,seat,side,0)
     const forward=(x-v.x)*Math.sin(v.yaw)+(z-v.z)*Math.cos(v.yaw)
     if(Math.hypot(offset-side*outer,forward-landing)>2.58){
-      const points=[[offset,forward]],staging=side*(outer+(v.kind==='bus'?.42:.79))
+      const points=[[offset,forward]],staging=side*(outer+(v.kind==='bus'?.42:v.kind==='b2'?1.76:.79))
       if(v.kind==='vtol')points.push([offset,landing])
       else if(Math.abs(offset)<outer-.1&&Math.abs(forward)>fleetDepth(v.kind)/2)points.push([staging,forward])
       points.push([staging,landing])
@@ -237,7 +244,7 @@ export function transferPose(plan,v,time){
   }
   const facing=v.yaw-(style==='ramp'||style==='pack'?0:side*(style==='bike'?.57:Math.PI/2))
   const walk=route&&clock<=route.seconds?walkRoute(plan,v,clock,facing):null
-  let phase=climbTime(v.kind)?climbingPhase(plan,clock):plan.out?1-progress:progress,pull
+  let phase=climbTime(v.kind,plan.out)?climbingPhase(plan,clock):plan.out?1-progress:progress,pull
   if(plan.victim){
     // Hold the door open at phase .36 until the driver is clear.
     if(walk)phase=.205*walk.fraction

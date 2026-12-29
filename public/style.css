@@ -256,6 +256,8 @@ dialog:has(#map) .dialoghead{margin-bottom:10px}
 @media(max-width:760px){#clock{top:calc(4% + 42px);font-size:10px}#routeBar{top:calc(4% + 83px);font-size:11px}#alert{top:30%;font-size:12px}
 #prompt.riding{top:auto;bottom:1%;max-width:92vw;font-size:11px}#kit,#radar{bottom:8%}}
 #radar #focusHint{position:relative;display:block;width:max-content;max-width:min(calc(88vw / var(--ui,1)),330px);box-sizing:border-box;margin:0 0 9px;font-size:clamp(11px,1.24vw,13px);line-height:1.35;font-weight:600;white-space:normal;overflow-wrap:anywhere;color:#fff;background:#112039e8;border-radius:6px;padding:6px 9px}
+/* Leave the middle third free for boarding even before pointer capture. */
+@media(max-width:760px){#hud:has(#prompt.riding) #radar #focusHint{max-width:calc(31vw / var(--ui,1))}}
 @media(max-height:660px){#hud #radar{scale:min(var(--ui,1),1);width:clamp(124px,21vw,178px)}#mini{max-height:17vh;object-fit:contain}}
 @media(max-height:470px){#hud #radar{scale:min(var(--ui,1),.85)}#mini{display:none}}
 #focusHint:empty,#hud:has(#down:not([hidden])) #focusHint,#hud:has(#loadout:not([hidden])) #focusHint{display:none}

@@ -1,4 +1,5 @@
 import {fleetSpecs,seatPose} from './rules.js'
+import {curbs} from './roadside.js'
 
 // Boarding equipment in vehicle space, measured from the centre line.
 // [boarding position, sill height, hatch half-span, mechanism]. Aircraft
@@ -73,7 +74,25 @@ function footpath(kind,seat,side,t,outer,landing,top){
   const u=n*Math.min(1,Math.max(0,(t-.215)/.295))
   return {...base,u}
 }
-export function accessAt(kind,seat,side,t){
+// The hydraulic pad has to clear the raised kerb even when only
+// a corner of the pad straddles it. Test the deployed footprint, not
+// the wheel contact at the centre of the vehicle. Thickness includes
+// the bottom gussets, so the rails and tread can slide out together.
+const depth={ufo2:.091,ufo:.123,mech:.165,skyfort:.161,spider:.098}
+function liftStop(kind,v,side,outer,landing){
+  if(!v||v.y>.26||!depth[kind])return 0
+  const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
+  const x=v.x+c*side*outer+s*landing,z=v.z-s*side*outer+c*landing
+  const half=kind==='ufo'?.61:.57,width=kind==='ufo'?.57:.51
+  const dx=Math.abs(c)*half+Math.abs(s)*width,dz=Math.abs(s)*half+Math.abs(c)*width
+  for(const b of curbs){
+    if(Math.abs(x-b.x)<=b.w/2+dx&&Math.abs(z-b.z)<=b.d/2+dz){
+      return Math.max(0,.082+depth[kind]+.006-v.y)
+    }
+  }
+  return 0
+}
+export function accessAt(kind,seat,side,t,v){
   const profile=profiles[kind]
   if(!profile)return
   const [outer,deck,span,mode='slide']=profile
@@ -102,9 +121,11 @@ export function accessAt(kind,seat,side,t){
   // the original sill: the tread can lift higher than the cabin floor.
   const clearance=stretcher?.948:kind==='tank'?.79:kind==='apc'?1.13:fireCab?1.278:0
   const climb=footpath(kind,seat,side,t,outer,landing,clearance||rise)
-  const reach=ease(t,.018,climb?.184:.197)*(1-ease(t,.696,fireCab?.809:.872))
+  const stop=climb?0:liftStop(kind,v,side,outer,landing)
+  // Allow a shorter lead-in when the pad must extend above the road.
+  const reach=ease(t,stop?.095:.018,climb?.184:stop?.213:.197)*(1-ease(t,.696,fireCab?.809:.872))
   const lift=ease(t,.243,.565)
-  let height=rise*lift,station=outer
+  let height=mix(stop,rise,lift),station=outer
   if(climb){
     const {steps,u}=climb,i=Math.min(Math.floor(u),steps.length-2)
     const k=ease(u-i,.13,.91)
@@ -119,17 +140,19 @@ export function accessAt(kind,seat,side,t){
   // outboard while the rider turns through the hatch.
   const edge=outer-.53
   return {kind,seat,side,mode,hinged,outer,edge,deck:rise,span,x,y,z,landing,open,lift,reach,height,
-    climb,station,clearance,bridge,behindBoom,racing,fireCab,stretcher}
+    climb,station,stop,clearance,bridge,behindBoom,racing,fireCab,stretcher}
 }
 
 export function accessPose(plan,v,progress,phase,end){
   const {kind,side,seat,style,foot,out}=plan
-  const access=accessAt(kind,seat,side,phase)
+  const access=accessAt(kind,seat,side,phase,v)
   const {outer,landing:row,height,climb,station,low}=access
   const c=Math.cos(v.yaw),s=Math.sin(v.yaw),dx=foot.x-v.x,dz=foot.z-v.z
   const lateral=dx*c-dz*s,forward=dx*s+dz*c
   const behind=Math.abs(forward)>fleetSpecs[kind].d/2&&Math.abs(lateral)<outer
-  const arrive=ease(phase,plan.route?.09:0,climb?.215:.243)
+  // Start outside the flying wing's swept leading edge. Give the
+  // sliding panel time to clear the hands before approaching its ladder.
+  const arrive=ease(phase,plan.route?.09:kind==='b2'?.046:0,climb?.215:.243)
   const x0=mix(lateral,side*station,behind?ease(phase,0,.124):arrive)
   let z0=mix(forward,row,kind==='vtol'?ease(phase,0,.104):behind?ease(phase,.072,climb?.215:.263):arrive)
   if(access.hinged&&phase<.22){
@@ -147,7 +170,10 @@ export function accessPose(plan,v,progress,phase,end){
   const z=mix(v.z-s*x0+c*z0,end.z,cross)+c*offset
   const sit=ease(phase,.59,.896)
   const step=.045*Math.sin(Math.PI*ease(phase,.491,.794))**2
-  const y=low?mix(foot.y,end.y,sit):mix(climb?mix(foot.y,v.y+height,arrive):mix(foot.y,v.y,arrive)+height,end.y,sit)+step
+  // Transfer the pelvis onto the raised step after the leading foot
+  // reaches it. Keep the walking pose at the two ground endpoints.
+  const rise=height-(access.stop||0)*(1-ease(phase,.094,.226))
+  const y=low?mix(foot.y,end.y,sit):mix(climb?mix(foot.y,v.y+height,arrive):mix(foot.y,v.y,arrive)+rise,end.y,sit)+step
   const facing=v.yaw-side*Math.PI/2
   const yaw=foot.yaw+Math.atan2(Math.sin(facing-foot.yaw),Math.cos(facing-foot.yaw))*arrive+
     Math.atan2(Math.sin(end.yaw-facing),Math.cos(end.yaw-facing))*ease(phase,low?.502:.55,.868)

@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Raycaster,Vector3} from 'three'
+import {Box3,Raycaster,Vector3} from 'three'
 import {makeCar} from '../public/cars.js'
 import {person} from '../public/people.js'
 import {fleetSpecs,seatPose} from '../public/rules.js'
-import {hasAccess} from '../public/boarding-access.js'
+import {hasAccess,accessAt} from '../public/boarding-access.js'
 import {transferPlan,transferPose} from '../public/boarding.js'
 
-test('five powered lifts carry both feet and both hands on entry and exit from either side',()=>{
+for(const kerb of [false,true])test('five powered lifts carry both feet and both hands on entry and exit from either side '+(kerb?'at kerbs':'on flat ground'),()=>{
   const driver={id:'solo',weapon:21,helmet:75,hp:100,age:0,pitch:0}
   const actor=person(driver)
   const pairs=['left','right'].map(side=>({
@@ -24,10 +24,17 @@ test('five powered lifts carry both feet and both hands on entry and exit from e
       seats:[],mode:false,deploy:0,spin:0,steer:0,lateral:0,vy:0,rpm:0,pitch:0,bank:0,turret:0,elevation:0}
     const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
     const end=seatPose(v,0),z=(end.x-v.x)*s+(end.z-v.z)*c-.45
-    car.position.copy(v)
     car.rotation.y=v.yaw
     for(const side of [-1,1])for(const out of [false,true]){
-      const x=side*Math.min(2.84,spec.w*.5+.87)
+      const {outer,landing}=accessAt(kind,0,side,0)
+      if(kerb){
+        // Place the rear edge of the pad diagonally over Ximen's
+        // 82 mm raised strip, including the UFO 2 delivery case.
+        v.x=24
+        v.z=6.52+s*outer*side-c*landing
+      }
+      car.position.copy(v)
+      const x=side*(kerb?outer+.3:Math.min(2.84,spec.w*.5+.87))
       const foot={x:v.x+c*x+s*z,z:v.z-s*x+c*z,y:0,yaw:v.yaw+Math.atan2(x,z)}
       const plan=transferPlan(v,0,foot,out,0)
       assert.equal(plan.side,side)
@@ -53,6 +60,11 @@ test('five powered lifts carry both feet and both hands on entry and exit from e
         assert.ok(frame.access&&!frame.access.climb,note)
         const h=deck.getWorldPosition(p).y
         assert.ok(Math.abs(h-frame.access.height)<1e-5,note+' lift height')
+        if(kerb){
+          const pad=deck.getObjectByName('tractionDeck')
+          const base=new Box3().setFromObject(pad,true).min.y
+          assert.ok(base>.082,note+' deck buried in kerb '+base)
+        }
         if(last!==undefined)assert.ok((out?-1:1)*(h-last)>=-1e-6,note+' reversed lift')
         last=h
         const drive=car.getObjectByName('boardingDrive')

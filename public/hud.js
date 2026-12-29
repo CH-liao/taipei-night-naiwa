@@ -622,7 +622,7 @@ export function hud(me,state,room,view){
     guidance+=view?.magnification>1?'　放大 '+(+view.magnification.toFixed(1))+'×':'　按住 R 放大'
   }
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
-  const sight=$('targeting'),show=!!(me.hp&&!me.rideGun&&guided(car?.kind)&&(!fighter(car.kind)||car.coax))
+  const sight=$('targeting'),show=!!(me.hp&&!me.transfer&&!me.rideGun&&guided(car?.kind)&&(!fighter(car.kind)||car.coax))
   if(sight.hidden===show)sight.hidden=!show
   if(show){
     const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'% · 可直射':fighter(car.kind)?'未鎖定 · 左鍵直射':view?.aim?'未鎖定 · 左鍵直射':'按住右鍵或 L 使用飛彈'
