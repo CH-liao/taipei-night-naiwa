@@ -1,11 +1,12 @@
 // [yaw pivot X, Y, Z, trunnion offset along rotated +Z, tube length] in metres.
 // Hull basis is vehiclePose (YXZ), then local Y turret and local -X elevation.
 export const hardpoints={
-  mech:[0,7.02,0,.18,2.56],railtank:[0,2.68,0,.38,5.32],spider:[0,3.35,0,.15,3.34],
+  // A forward hinge lets the outer tube depress clear of the hull.
+  mech:[0,7.02,0,2.25,1.26],railtank:[0,2.68,0,3.94,1.76],spider:[0,3.35,0,2.52,1.32],
   skyfort:[0,6.04,0,10.62,1.45],ufo2:[0,3.53,0,3.72,.87],
-  tank:[0,2.25,0,.517,5.275],
-  apc:[0,3.65,-.673,.275,1.985],
-  military:[0,3.44,-.365,.225,1.46],
+  tank:[0,2.25,0,3.72,2.072],
+  apc:[0,3.65,-.673,3.94,1.985],
+  military:[0,3.44,-.365,2.56,1.46],
   hovercar:[0,.28,2.46,0,.54],
   ufo:[0,.22,0,0,.69],
   heli:[0,.32,3.05,0,.73],
@@ -23,7 +24,7 @@ export const hardpoints={
 
 // Common lift of the ring, primary and coaxial weapon.
 export const ringHeight=.45
-export const auxiliary=[.419,2.806,0,0,1.412]
+export const auxiliary=[.419,2.806,0,hardpoints.tank[3],1.412]
 export function boreLength(v,coax=v.kind==='tank'&&v.coax){
   const length=(coax?auxiliary:hardpoints[v.kind])[4]
   const kick=Math.min(1,Math.max(0,v.recoil??(v.kind==='tank'?((v.cooldown||0)-2.72)/.28:0)))

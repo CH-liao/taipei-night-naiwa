@@ -47,6 +47,7 @@ export function tankKit(m,t,b){
     t.add(white,j*.563,2.428,.829,.103,.016,.004)
     t.add(olive,j*.541,2.539,.577,.349,.059,.608)
     t.add(black,j*.406,y,pin+.26,.113,.488,.629)
+    disc(t,steel,j*.231,y,pin,.27,.462,.27,0,0,Y)
     disc(t,steel,j*.465,y,pin+.161,.266,.032,.266,0,0,Y)
     disc(t,black,j*.495,y,pin+.161,.164,.048,.164,0,0,Y)
     // Armoured locker, air louvers and tied canvas across the bustle.
@@ -75,8 +76,8 @@ export function tankKit(m,t,b){
   hull(t,olive,[[-2.649,.967,2.144,2.349],[-1.12,1.025,2.229,2.423],[.318,.84,2.255,2.389]],0,.083)
   // The mantlet follows elevation. The sleeve and brake retract with the bore.
   loft(b,black,[[-.218,0,.282,.249],[.02,0,.38,.319],[.815,0,.29,.278],[.912,0,.212,.212]],0,12)
-  for(const z of [1.127,1.26,1.393,1.526,1.659])disc(b,olive,0,0,z,.357,.069,.357,Y)
-  for(const z of [4.19,4.293])disc(b,sand,0,0,z,.278,.071,.278,Y)
+  for(const z of [1.127,1.26,1.393,1.526,1.659])disc(t,olive,0,y,z,.357,.069,.357,Y)
+  for(const z of [1.19,1.293])disc(b,sand,0,0,z,.278,.071,.278,Y)
   loft(b,black,[[length-.448,0,.129,.129],[length-.337,0,.189,.159],[length-.044,0,.189,.159],
     [length,0,.166,.141],[length,0,.105,.105],[length-.12,0,.105,.105]],0,12)
   for(const j of sides)for(let i=0;i<3;i++)b.add(dark,j*.183,0,length-.286+i*.093,.015,.123,.053,.2)

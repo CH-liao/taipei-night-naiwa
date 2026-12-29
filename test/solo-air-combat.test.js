@@ -67,8 +67,8 @@ for(const kind of Object.keys(stations).filter(guided))test(kind+' · seeker ign
 for(const kind of Object.keys(stations))test(kind+' · 30 Hz fine corrections halve horizontal and vertical miss',()=>{
   const v={kind,x:500,y:120,z:-830,yaw:0,speed:35}
   traverse(v,{yaw:.012,pitch:.012},{},dt,[])
-  assert.ok(Math.abs(.012-v.turret-.002)<1e-7)
-  assert.ok(Math.abs(.012-v.elevation-.002)<1e-7)
+  assert.ok(Math.abs(.012-v.turret-.001)<1e-7)
+  assert.ok(Math.abs(.012-v.elevation-.001)<1e-7)
 })
 test('a steady aircraft follows downward aim more precisely than one strafing at speed',()=>{
   const miss=lateral=>{

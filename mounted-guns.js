@@ -35,7 +35,10 @@ export function mountedInput(p,i,raw){
   if(missileMode(p.kind,i.coax,i.aim))i.lockRay={yaw:i.yaw,pitch:i.pitch,aim:true}
   if(Array.isArray(raw.aimOffset)&&raw.aimOffset.length===2){
     const [a,b]=raw.aimOffset
-    if(Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<.65&&Math.abs(b)<.7){
+    // A high chase camera on a narrow screen can require a shallower shot
+    // by more than .7 rad. Allow this only toward the horizon, never past it.
+    const shallow=i.pitch<-.7&&b>0&&b<=-i.pitch
+    if(Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<.65&&(Math.abs(b)<.7||shallow)){
       i.yaw+=a
       i.pitch=Math.min(1.5,Math.max(-1.5,i.pitch+b))
     }

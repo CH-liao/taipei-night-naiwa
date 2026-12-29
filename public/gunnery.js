@@ -23,9 +23,9 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
   name,interval,reload:interval,clip:1,capacitor:true,voice,speed,range,damage,blast,radius,structure,impulse:.48,...extra
 })
 export const stations={
-  mech:station(capacitor('電漿短砲',.4,'autocannon',94,145,49,31,3,2.5),5.6,PI,-0.38,1.14),
-  railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,220,28,1.8,220,{piercing:true}),3.32,PI,-.24,.94),
-  spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,8.4,0,{web:true,stun:3.2}),6.4,PI,-.32,1.13),
+  mech:station(capacitor('電漿短砲',.4,'autocannon',94,145,49,31,3,2.5),5.6,PI,-1.46,1.14),
+  railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,220,28,1.8,220,{piercing:true}),3.32,PI,-1.46,.94),
+  spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,8.4,0,{web:true,stun:3.2}),6.4,PI,-1.46,1.13),
   skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-PI/2,0.64),
   ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',75,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,1.18),
   hovercar:station(mg,5,1.75,-1.35,0.14),
@@ -33,8 +33,8 @@ export const stations={
   heli:station(mg,6,2,-1.42,0.16),tandem:station(mg,6,2,-1.42,0.16),
   bizjet:station(mg,6,.74,-1.42,.22),skycar:station(mg,6,1.75,-1.42,.09),
   jetpack:station(mg,6,2,-1.42,0.54),
-  tank:station(cannon,4.2,PI,-.24,1.18),apc:station(autocannon,4.9,PI,-.33,1.18),
-  military:station(mg,6,PI,-.46,1.18),gunship:station(chain,5.6,2,-1.38,0.05),
+  tank:station(cannon,4.2,PI,-1.46,1.18),apc:station(autocannon,4.9,PI,-1.46,1.18),
+  military:station(mg,6,PI,-1.46,1.18),gunship:station(chain,5.6,2,-1.38,0.05),
   b2:station(mg,5,.74,-1.36,0.48),
   jet:station(mg,6,.74,-1.38,0.48),stealth:station(mg,6,.74,-1.38,0.48),
   vtol:station(mg,6,.74,-1.38,0.48),hoverbike:station(rocket,6,1.75,-1.38,0.16)
@@ -117,8 +117,8 @@ export function barrelClearance(v,pose,bodies,poles){
   return space>=length-1e-6?1:clamp(space/length,0,1)
 }
 function servo(delta,rate,cap,dt,response){
-  const accel=cap*10*(1+response)
-  const desired=Math.sign(delta)*min(cap,sqrt(2*accel*abs(delta)),abs(delta)*(20+5*response))
+  const accel=cap*20*(1+response)
+  const desired=Math.sign(delta)*min(cap,sqrt(2*accel*abs(delta)),abs(delta)*(25+2.5*response))
   const next=clamp(desired,rate-accel*dt,rate+accel*dt)
   return abs(next*dt)>=abs(delta)&&delta*next>0?delta/dt:next
 }
@@ -130,8 +130,8 @@ export function traverse(v,control,motor,dt,bodies,poles){
   const prior=motor.axis?angles(m,motor.axis):{yaw:v.turret||0,pitch:v.elevation||0}
   const yaw=clamp(goal.yaw,-arc,arc)
   const dy=arc===PI?wrap(yaw-prior.yaw):yaw-prior.yaw
-  // At 30 Hz the residual for fine corrections falls from 1/3 to 1/6.
-  // Keep the original tracking lag when strafing at speed and aiming down.
+  // At 30 Hz halve the previous residual (1/6 to 1/12 for level shots).
+  // Moving downward shots still lag twice as much as stationary shots.
   const motion=clamp(hypot(v.speed||0,v.lateral||0,v.vy||0)/22,0,1)
   const response=1-motion*clamp(-control.pitch/.28,0,1)
   motor.pan=servo(dy,motor.pan||0,rate,dt,response)
@@ -160,10 +160,12 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles){
   const range=gunOf(v).range??245
   // Even against empty sky the dot represents the projectile at its maximum
   // range from the muzzle. Keep the near portion of the sight ray for cover.
-  const travel=(pose.muzzle.x-start.x)*optical.x+(pose.muzzle.y-start.y)*optical.y+(pose.muzzle.z-start.z)*optical.z
-  const {end}=traceScene(null,start,optical,range+travel,bodies,actors,null,poles)
+  const dx=pose.muzzle.x-start.x,dy=pose.muzzle.y-start.y,dz=pose.muzzle.z-start.z
+  const travel=dx*optical.x+dy*optical.y+dz*optical.z
+  const reach=travel+sqrt(max(0,range*range-(dx*dx+dy*dy+dz*dz-travel*travel)))
+  const {end}=traceScene(null,start,optical,reach,bodies,actors,null,poles)
   const x=end.x-o.x,z=end.z-o.z
-  const pin=pose.coax?0:hardpoints[v.kind][3]
+  const pin=(pose.coax?auxiliary:hardpoints[v.kind])[3]
   let yaw=atan2(x,z),pitch=atan2(end.y-o.y,hypot(x,z)-pin)
   if(pin){
     // The offset of the rotating arm is horizontal in hull space, even in a bank.

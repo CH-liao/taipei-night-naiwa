@@ -87,12 +87,15 @@ function tank(ctx){
   t.add(0x171f33,.238,2.538,-.185,.301,.193,.03)
   t.add(steel,.231,2.759,-.472,.51,.082,.471)
   disc(coax,dark,0,0,.561,.079,1.657,.079,Y)
-  const barrel=moving('barrel',[0,hardpoints.tank[1],hardpoints.tank[3]],'turret')
-  loft(barrel,0x454930,[[0,0,.324,.324],[.744,0,.272,.272],[.81,0,.163,.163],[2.15,0,.155,.155],
-    [2.39,0,.192,.192],[2.943,0,.192,.192],[3.143,0,.131,.131],[5.268,0,.122,.122]])
-  for(const z of [.81,2.42,2.937,3.897,5.213])disc(barrel,0x30342e,0,0,z,z<3?.415:.272,.083,z<3?.415:.272,Y)
-  ring(barrel,steel,0,0,5.265,.123)
-  disc(barrel,dark,0,0,5.264,.228,.02,.228,Y)
+  const [,height,,pin,length]=hardpoints.tank
+  // Fixed sleeve rotates with the turret. Recoil and elevation act on the outer tube.
+  disc(t,0x454930,0,height,pin/2,.37,pin,.37,Y)
+  disc(t,0x424238,auxiliary[0],auxiliary[1],pin/2,.112,pin,.112,Y)
+  for(const z of [.81,2.42,2.937,pin])disc(t,0x30342e,0,height,z,.415,.083,.415,Y)
+  const barrel=moving('barrel',[0,height,pin],'turret')
+  loft(barrel,0x454930,[[0,0,.24,.24],[.34,0,.161,.161],[length-.007,0,.122,.122]])
+  ring(barrel,steel,0,0,length-.01,.123)
+  disc(barrel,dark,0,0,length-.011,.228,.02,.228,Y)
   tankKit(m,t,barrel)
 }
 function apc(ctx){

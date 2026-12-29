@@ -223,7 +223,7 @@ export function buildTitan(kind){
       b.add(paint,0,-.36,0,2.46,1.04,2.65)
       for(const s of sides)b.add(carbon,s*1.17,-.21,-.35,.36,.66,2.34)
     }
-    if(kind==='ufo2'||kind==='skyfort'){
+    {
       // Keep the emitter outside the hull, even when shooting straight down.
       const pin=hardpoints[kind][3]
       b.add(carbon,0,0,pin/2,.29,.19,pin)
@@ -249,7 +249,7 @@ export function buildTitan(kind){
     for(const s of sides){
       b.add(paint,.164*s,0,len*.5,.142,.22,len*.99)
       b.add(color,.24*s,0,len*.5,.016,.06,len*.92)
-      if(rail)for(let j=0;j<8;j++)b.add(chrome,s*.175,0,.52+j*.5,.17,.32,.07)
+      if(rail)for(let j=0;j<8;j++)b.add(chrome,s*.175,0,len*(.12+j*.105),.17,.32,.07)
     }
     b.stamp(drum,color,0,0,len-.03,.231,.06,.231,half)
   })

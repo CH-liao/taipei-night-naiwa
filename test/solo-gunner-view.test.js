@@ -91,3 +91,34 @@ for(const kind of Object.keys(stations))test(kind+' · clear forward sight match
     }
   }
 })
+
+// Use the actual chase/visor camera and packet validation. A HUD-only change
+// cannot pass this check: project the ray traced from the physical muzzle.
+for(const kind of ['mech','spider','tank','railtank','apc','military']){
+  test(kind+' · steep shots reach the reticle on wide and narrow displays',t=>{
+    let worst=0,count=0
+    for(const aspect of [.5,1.6])for(const firstPerson of [false,true])for(const aim of [false,true])
+    for(const pitch of [-.6,-.8,-1,-1.18])for(const yaw of [0,Math.PI/2,-Math.PI/2,Math.PI])
+    for(const coax of kind==='tank'?[false,true]:[false]){
+      const v={id:'v',kind,hp:100,x:500,y:0,z:-840,yaw:0,coax,seats:['pilot']}
+      const me={id:'pilot',seat:0,hp:100,vehicle:v.id,kind,pitch,_:{input:{}}}
+      const camera=new PerspectiveCamera(60,aspect,.05,700)
+      const view={yaw,pitch,aim,magnification:4,settings:{firstPerson,distance:1}}
+      const rig=followCamera(camera)(seatPose(v,0),me,view,new Map([[v.id,v]]),1/30,new Map())
+      camera.fov=rig.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+      const sight=()=>aimFromSight(v,camera.position,rig.dir,[],[],null)
+      const motor={}
+      for(let j=0;j<45;j++){
+        const target=sight(),i={},d=target.yaw-yaw
+        mountedInput(me,i,{yaw,pitch,aim,coax,aimOffset:[Math.atan2(Math.sin(d),Math.cos(d)),target.pitch-pitch]})
+        traverse(v,i,motor,1/30,[],null)
+      }
+      const {impact,end}=sight(),point=new Vector3().copy(impact).project(camera)
+      const pixels=Math.hypot(point.x*aspect*540,point.y*540)
+      assert.ok(!v.limited&&v.extension===1&&pixels<1&&new Vector3().copy(impact).distanceTo(end)<.02,
+        JSON.stringify({kind,aspect,firstPerson,aim,pitch,yaw,coax,pixels}))
+      worst=Math.max(worst,pixels);count++
+    }
+    t.diagnostic(JSON.stringify({kind,count,worst}))
+  })
+}
