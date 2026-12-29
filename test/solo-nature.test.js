@@ -18,15 +18,17 @@ function build(f){
 test('nature · all districts keep physical trunks, six crown silhouettes and bounded opaque batches',t=>{
   const trees=decor.filter(o=>o.kind==='tree'),trunks=solids.filter(b=>b.style==='treeTrunk')
   const palms=decor.filter(o=>o.kind==='campus'&&o.part==='palm')
-  assert.equal(trees.length,570+24)
+  const baseline=trees.filter(o=>!o.planted)
+  assert.equal(baseline.length,570+24)
+  assert.ok(trees.length>=1200)
   assert.equal(decor.filter(o=>o.kind==='rides'&&o.id==='lantern').length,24)
-  assert.equal(palms.length,32)
+  assert.equal(palms.length,58)
   for(const p of palms)assert.ok(solids.some(b=>b.x===p.x&&b.z===p.z&&b.h===p.h&&b.w===.48&&b.d===.48))
   assert.equal(trunks.length,trees.length)
   assert.equal(poles.length,57)
   assert.equal([...riversideTrees.values()].flat().length,39)
   const variants=new Map()
-  let triangles=0,vertices=0,bytes=0
+  let triangles=0,vertices=0,bytes=0,baselineBytes=0,baselineTriangles=0
   for(const [i,o] of trees.entries()){
     const {x,y,z,scale:s}=o
     const solid=trunks[i]
@@ -54,10 +56,14 @@ test('nature · all districts keep physical trunks, six crown silhouettes and bo
     assert.ok(height>3.9*s&&height<7.4*s)
     triangles+=g.index.count/3
     vertices+=p.count
-    bytes+=g.index.array.byteLength+Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,0)
+    const packed=g.index.array.byteLength+Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,0)
+    bytes+=packed
+    if(!o.planted){baselineBytes+=packed;baselineTriangles+=g.index.count/3}
   }
   assert.equal(variants.size,6)
-  assert.ok(bytes<4800000)
+  // Keep the original 4.8 MB allowance and bound the extra packed trees individually.
+  assert.ok(baselineBytes<4800000&&baselineTriangles<baseline.length*332)
+  assert.ok(bytes-baselineBytes<(trees.length-baseline.length)*8700)
   const before=trees.length*(80*4+12*6)
   assert.ok(triangles<trees.length*332)
   t.diagnostic(JSON.stringify({trees:trees.length,variants:Object.fromEntries(variants),before,triangles,vertices,bytes}))
@@ -181,6 +187,8 @@ test('nature · verges, meadow deposits and canopy tiers share one batch per pla
   assert.ok(patches>4000&&clumps>400)
   const planted=new Set(decor.filter(o=>o.kind==='tree').map(o=>Math.floor(o.x/128)+128*Math.floor(o.z/128)))
   assert.equal(batches,planted.size)
-  assert.ok(batches<=143)
-  assert.ok(triangles+street<320000)
+  const added=decor.filter(a=>a.planted)
+  const original=new Set(decor.filter(a=>a.kind==='tree'&&!a.planted).map(o=>Math.floor(o.x/128)+128*Math.floor(o.z/128)))
+  assert.ok(original.size<=143&&batches<=220)
+  assert.ok(triangles+street<320000+added.length*300)
 })

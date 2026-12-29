@@ -14,20 +14,20 @@ import {crewTitles} from './fleet-crew.js'
 import {buildFleetTarget} from './fleet-targets.js'
 import {faceTravel} from './stance.js'
 import {selfView} from './self-view.js'
-import {createSectors} from './world-sectors.js'
+import {prepareSectors} from './world-sectors.js'
 import {foodSteam} from './city-services.js'
-import {prepareAirliner} from './airliner-art.js'
 import { supplyView } from './supply-view.js'
 import * as T from 'three'
 import {firstPersonKit,steeringHands} from './first-person.js'
 import {playerTags} from './player-tags.js'
 import {rearMirror} from './mirror.js'
-import {buildCity} from './city.js'
+import {actorRange,loadControl,ultraRatio,qualityName} from './quality.js'
+import {assembleCity} from './city.js'
 import {buildRoadside} from './props.js'
 import {warmSportEffects} from './sport-wear.js'
 import {warmUtilityEffects} from './utility-effects.js'
-import {makeCar,warmCar,makeBolt,glassEffect,signalEffect} from './cars.js'
-import {makeFrog,warmFrogs,frogCostume} from './frog.js'
+import {makeCar,makeBolt,glassEffect,signalEffect} from './cars.js'
+import {makeFrog,frogCostume} from './frog.js'
 import {outfit,handle} from './controls.js'
 import {warmOxBody} from './ox-body.js'
 import {warmOxHead} from './ox-head.js'
@@ -35,14 +35,14 @@ import {prepareNap} from './ox-coat.js'
 import {isTitan} from './titans.js'
 import {fieldEffects} from './gravity-field.js'
 import {coupleAngle} from './utility-kinematics.js'
-import {stations,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,stabilizeSight} from './gunnery.js'
+import {bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,stabilizeSight} from './gunnery.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
 import {shotCue,reaction,swingAge,recoilMotion} from './feedback.js'
 import {ejectsShell,nearMiss,scarNormal,shellStep} from './feedback.js'
 import {tracks} from './tracks.js'
-import {vehicleStats as traffic,craftStats as publicStands,seatPose,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
+import {seatPose,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
 import {deckPose} from './fleet-craft-deck.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
@@ -80,7 +80,7 @@ const localTitles={campaigner:'競選志工',student:'學生',researcher:'研究
 export const label=a=>a?.name?handle(a):localTitles[a?.job]||crewTitles[a?.job]||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
 const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
 
-function lobby(){
+function* lobby(){
   const cast=[]
   function add(role,x,z,yaw,action,variant=cast.length){
     const model=makeFrog(role,variant)
@@ -91,13 +91,17 @@ function lobby(){
   }
   add('ped',10.59,-7.92,-.26,'chin')
   add('ped',12.33,-9.07,-.61,'belly')
+  yield
   add('clerk',16,-14.5,0,'trade')
   add('cop',8,-12,PI,'walk')
   add('ped',-8,-12,1,'walk')
   const sequences=[['chin','tilt','wave','belly','laugh','idle'],['belly','laugh','point','cheeks','tilt','wave']]
   const group=new T.Group()
   for(const {model} of cast)group.add(model)
-  const car=makeCar('sedan',2),driver=makeFrog('driver',3)
+  yield
+  const car=makeCar('sedan',2)
+  yield
+  const driver=makeFrog('driver',3)
   group.add(car,driver)
   group.userData.update=(t,dt)=>{
     for(let i=0;i<cast.length;i++){
@@ -125,6 +129,32 @@ function lobby(){
 }
 
 export function createView(canvas,options){
+  const steps=assembleView(canvas,options)
+  if(!globalThis.tnIntro){
+    let step
+    do{step=steps.next()}while(!step.done)
+    return step.value
+  }
+  return (async()=>{
+    await new Promise(resolve=>setTimeout(resolve,0))
+    // Yield to input, media and paint between CPU construction batches.
+    while(true){
+      const deadline=performance.now()+5
+      do{
+        const step=steps.next()
+        if(step.done)return step.value
+      }while(performance.now()<deadline)
+      // scheduler.yield continuations may repeatedly outrank media events.
+      // Put a real task boundary here for the browser's decoder and input.
+      await new Promise(resolve=>setTimeout(resolve,0))
+    }
+  })()
+}
+
+function* assembleView(canvas,options){
+  yield
+  const control=loadControl()
+  let pressure=0,economy=false
   const coatReady=prepareNap()
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const gl=renderer.getContext()
@@ -150,24 +180,40 @@ export function createView(canvas,options){
   let lastHeap=0,dirty=true,previousDpr=0
   let cssWidth,cssHeight
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
-  const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
+  yield
+  const animateCity=yield* assembleCity(scene,renderer)
+  yield
+  globalThis.tnIntro?.stage('正在準備角色和載具…')
+  const menu=yield* lobby()
+  const world=new T.Group()
+  yield
+  // Give the driver a head start on the actual lobby shaders while the
+  // rest of the view is assembled. The first render still uploads buffers.
+  const lobbyPrograms=renderer.compileAsync(menu,camera,scene).then(()=>null,error=>({error}))
+  yield
   const waterFx=waterEffects(world)
   const boardings=new Map()
-  const hands=firstPersonKit(),drivingHands=steeringHands(),mirror=rearMirror()
+  const hands=firstPersonKit(),drivingHands=steeringHands(),mirror=rearMirror(options)
   world.add(drivingHands.root)
   renderer.info.autoReset=false
   let overlay=false,confirmedFlash
+  yield
   const roadFurniture=buildRoadside(scene),fleetTarget=buildFleetTarget(scene)
   scene.add(world,menu)
   // Terrain is static scenery, not a room actor. Putting it under the
   // hidden gameplay group defers every GPU upload to the first playable
   // frame even when the sector builder has already finished in the lobby.
-  const sectors=createSectors(scene)
+  yield
+  const sectors=yield* prepareSectors(scene)
+  sectors.setQuality?.(options.quality,0)
+  yield
   scene.add(sectors.boards)
   const steam=foodSteam(scene)
   const allowSight=selfView(canvas),excuse=document.querySelector('#excuse')
   const rubber=tracks(world,soft)
+  yield
   const supplyModels=supplyView(world,soft)
+  yield
   const fields=fieldEffects(world)
   const webs=nets(world)
   const zone=new T.Mesh(new T.RingGeometry(bomb.radius-.22,bomb.radius,96),
@@ -199,7 +245,7 @@ export function createView(canvas,options){
   }
   const blasts=detonation(world,scene)
   const guide=previewGuide(),ordnance=throwEffects()
-  const trails=projectileTrails()
+  const trails=projectileTrails(options)
   ordnance.group.add(trails.mesh)
   world.add(guide.group,ordnance.group)
   const effectParents=new Map([guide.group,ordnance.group,blasts.group].flatMap(group=>group.children.map(m=>[m,group])))
@@ -226,6 +272,7 @@ export function createView(canvas,options){
     allowSight(preview,true)
     preview.userData.previewOnly=true
     yield preview
+    globalThis.tnIntro?.stage('正在編譯光影與戰鬥特效…')
     steam.prime()
     yield renderer.compileAsync(animateCity.crateWalls,camera,scene)
     const river=yield* animateCity.prepare()
@@ -253,7 +300,8 @@ export function createView(canvas,options){
     for(const m of [beams,halos,waves,brass,scar,...effectParents.keys()])yield m
     for(let k=20;k<=23;k++)yield projectileModel(k)
     yield* supplyModels.batches
-    for(const kind of ['sedan','apex','tank','ufo2','jet','driver']){
+    globalThis.tnIntro?.stage('正在載入常用車輛和武器…')
+    for(const kind of ['sedan','apex','driver']){
       const m=kind==='driver'?makeFrog('driver'):makeCar(kind)
       yield renderer.compileAsync(m,camera,scene)
       allowSight(m,true)
@@ -261,11 +309,10 @@ export function createView(canvas,options){
       allowSight(m,false)
       m.userData.dispose()
     }
-    yield* prepareAirliner()
-    yield* warmFrogs()
+    // Airport, rare uniforms and other vehicle bodies are built by their owners on demand.
     // Warm actual joints, skin weights and bone textures. Each rig is lent
     // to one NPC at a time. Visual phase always comes from the current NPC.
-    for(const [role,variant,count,job] of [['vendor',0,4],['ped',36,12],['ped',12,4],['ped',0,12,'campaigner'],['ped',0,8,'student'],['ped',0,6,'researcher'],['ped',0,6,'attendant']]){
+    for(const [role,variant,count,job] of [['vendor',0,1],['ped',36,2],['ped',12,1],['ped',0,3]]){
       const pool=[]
       residents.set(frogCostume(role,variant,job),pool)
       for(let i=0;i<count;i++){
@@ -275,12 +322,11 @@ export function createView(canvas,options){
         yield m
       }
     }
-    for(const kind of Object.keys(traffic))yield warmCar(kind)
-    for(const kind of Object.keys(publicStands))yield warmCar(kind)
-    for(const kind of Object.keys(stations))if(!traffic[kind]&&!publicStands[kind])yield warmCar(kind)
     yield* warmProtection()
-    for(const id of [...weapons.keys(),'ammo','med'])if(id!==0)yield objectModel(id)
+    for(const id of [1,2,5,6,'ammo','med'])yield objectModel(id)
+    // Parked models must never be primed a second time after a room starts.
     for(const [i,v] of parked.entries()){
+      if(v.kind!=='apex'&&hypot(v.x-10,v.z+8)>36)continue
       const m=makeCar(v.kind,i)
       spare.set('v'+i,m)
       yield m
@@ -288,30 +334,33 @@ export function createView(canvas,options){
   }
   const queue=prepare()
   const uploads=[],compiles=[]
-  let prepared=false,prime=0,finish
-  const ready=new Promise(resolve=>{finish=resolve})
+  let prepared=false,prime=0,finish,lastPaint=0
+  let rejectAssets,failed,settling=false
+  const ready=new Promise((resolve,reject)=>{finish=resolve;rejectAssets=reject})
+  function fail(error){
+    failed=error
+    rejectAssets(error)
+    finish=null
+  }
+  compiles.push(lobbyPrograms.then(result=>{if(result)fail(result.error)}))
   function warm(){
     // A pickup badge and an entire car used to each consume a quarter
     // of a lobby frame. Batch the small meshes, but yield on the CPU
     // budget as well as the upload limit. All passes still run.
     // While connecting, complete a little more preparation between draws.
     // Keep actual uploads in the normal render pass, including the mirror.
-    const deadline=performance.now()+(eager?6:4)
+    const deadline=performance.now()+(globalThis.tnIntro?.active?2:eager?6:4)
     do{
       const {value,done}=queue.next()
-      if(done){prepared=true;break}
+      if(done){prepared=true;globalThis.tnIntro?.stage('正在試繪街景與檢查遮擋…');break}
       if(value?.isGroup||value?.isInstancedMesh)uploads.push(value)
-      if(value?.then)compiles.push(value.catch(error=>{console.error(error)}))
+      if(value?.then)compiles.push(value.catch(fail))
     }while(uploads.length<(eager?19:12)&&performance.now()<deadline)
   }
   let eager=false
   function waitForAssets(){
     eager=true
-    // A background tab may stop generating frames. It must not strand an open socket.
-    return new Promise(resolve=>{
-      const timer=setTimeout(resolve,document.hidden?1200:2800)
-      ready.then(()=>{clearTimeout(timer);resolve()})
-    })
+    return ready
   }
   const track={craft:poseTrack(),projectiles:poseTrack(),vehicles:poseTrack(),players:poseTrack(),npcs:poseTrack()}
   const waypoint=document.querySelector('#beacon')
@@ -336,8 +385,8 @@ export function createView(canvas,options){
   function resize(){dirty=true}
   function syncSize(){
     if(!dirty&&previousDpr===devicePixelRatio)return
-    const factor={low:.69,mid:1,high:1.5}[options.quality]
     const [w,h]=options.recordSize??[innerWidth,innerHeight]
+    const factor={ultraLow:ultraRatio(w,h,pressure),low:.69,mid:1,high:1.5}[qualityName(options.quality)]
     if(!(w>0&&h>0))return
     const ratio=options.recordSize?1:min(devicePixelRatio,factor)
     if(renderer.getPixelRatio()!==ratio||canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))
@@ -394,7 +443,7 @@ export function createView(canvas,options){
     if(key==='npcs'&&costume){
       let pool=residents.get(costume)
       if(!pool)residents.set(costume,pool=[])
-      if(pool.length<12){pool.push(m);return}
+      if(pool.length<(economy?3:12)){pool.push(m);return}
     }
     m.userData.dispose?.()
   }
@@ -404,6 +453,7 @@ export function createView(canvas,options){
   function updateShadow(entry,a){
     const {m,shade,key}=entry
     if(!shade.visible)return
+    if(economy&&key==='items'&&m.position.distanceToSquared(camera.position)>24*24){shade.visible=false;return}
     const {x,y,z}=m.position
     const cached=abs(x-entry.sx)<.02&&abs(y-entry.sy)<.02&&abs(z-entry.sz)<.02&&!(key==='players'&&y>entry.floor+.02)
     const floor=cached?entry.floor:key==='players'?supportHeight(m.position):
@@ -572,6 +622,15 @@ export function createView(canvas,options){
   const end=vec(),muzzle=vec(),bore=vec(),heard=new Map()
   const dust=new T.Color(0xd5c5ab),grit=new T.Color(0x878597)
   let recoilWeapon=0,recoilAge=1
+  // Only secondary debris and exhaust use the decoration allowance.
+  // Essential tracers, impacts and warnings never consume this budget.
+  let debrisLeft=20
+  function cosmetics(count){
+    if(!economy)return count
+    const n=min(debrisLeft,Math.ceil(count/(pressure?4:2)))
+    debrisLeft-=n
+    return n
+  }
   function streak(e,life,color){
     const s=free.pop()??{mesh:new T.Object3D(),v:vec()}
     s.glow=s.wave=false;s.life=life;s.color=color;s.moving=false;s.fresh=true
@@ -623,7 +682,7 @@ export function createView(canvas,options){
     if(e.type==='glass'){
       // The visible model already passed frustum and magnified range checks.
       const shell=models.get(e.id)?.m
-      if(shell?.parent&&shell.visible)shell.userData.shatter?.(e)
+      if(shell?.parent&&shell.visible)shell.userData.shatter?.(e,economy)
       return
     }
     if(dist>(e.shotDown?300:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
@@ -648,7 +707,7 @@ export function createView(canvas,options){
       if(!previewed){
         const heavy=e.voice==='cannon'
         muzzleBurst(heavy?20:5)
-        for(let i=0;i<(heavy?9:2);i++){
+        for(let i=0;i<cosmetics(heavy?9:2);i++){
           const puff=streak(muzzle,.09+i*.024,dust)
           puff.moving=true
           puff.v.set(cos(i*2.4),.4+abs(sin(i)),sin(i*2.4)).multiplyScalar(1+i*.18)
@@ -680,7 +739,7 @@ export function createView(canvas,options){
       return
     }
     if(e.type==='crash'){
-      const count=min(18,Math.ceil(e.speed)+3)
+      const count=cosmetics(min(18,Math.ceil(e.speed)+3))
       for(let i=0;i<count;i++){
         const s=streak(e,.12+.012*i,i%2?flash:flare)
         s.moving=true
@@ -751,7 +810,15 @@ export function createView(canvas,options){
     if(gl.isContextLost())throw Error('WebGL unavailable')
     const scope=scopedRifle(me,view),thermal=scope&&view.thermal
     heatSources.length=0
+    const lastLevel=pressure
+    economy=options.quality==='ultraLow'
+    pressure=control.sample(t*1000,options.quality,view.aim||scope||view.magnification>1,
+      document.hidden?null:!!me,innerHeight>=768&&innerWidth>=1344)
+    if((lastLevel===2)!==(pressure===2))resize()
+    debrisLeft=pressure?8:20
     syncSize()
+    sectors.setQuality?.(options.quality,pressure)
+    metrics.pressure=pressure
     fleetTarget(me,t)
     updateDial(me,view,t,me?.vehicle&&(state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)))
     soundTime=view.audioTime
@@ -779,7 +846,13 @@ export function createView(canvas,options){
     if(!me){
       waterFx.reset()
       if(firstFrame)sectors.update(camera,null)
-      if(!prepared&&firstFrame)warm()
+      if(!prepared&&!failed&&firstFrame){
+        try{warm()}catch(error){fail(error)}
+      }
+      // Compiling and sector work continue under the video. Skip only
+      // a redundant lobby paint, never a real upload or either trial pass.
+      if(globalThis.tnIntro?.active&&firstFrame&&prime===0&&!prepared&&
+         !uploads.length&&t-lastPaint<.1)return
       if(camera.fov!==55||camera.near!==.035){camera.near=.035;camera.fov=55;camera.updateProjectionMatrix()}
       kick=punch=0;recoilAge=1
       primed=null
@@ -802,7 +875,7 @@ export function createView(canvas,options){
       const seated=!!me.vehicle
       const cars=track.vehicles(state.vehicles,t,view)
       if(cars!==state.vehicles&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(cars,view.predictedCar)
-      rubber(cars,t)
+      rubber(cars,t,economy)
       const craft=track.craft(state.craft,t,view)
       if(craft!==state.craft&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(craft,view.predictedCar)
       const mount=craft.get(me.vehicle)
@@ -821,7 +894,7 @@ export function createView(canvas,options){
       ordnance.update(dt,projectiles,options.steady)
       // A hidden tab may have missed the entire life of a trail.
       trails.update(view.frameMs==null?dt:view.frameMs/1000,projectiles,options.steady)
-      blasts.update(dt,t,cars,craft,projectiles,options.steady)
+      blasts.update(dt,t,cars,craft,projectiles,options.steady,economy)
       let preview
       const ready=me.primed&&me.hp&&!seated&&isThrowable(me.weapon)?me.weapon:null
       if(ready!==primed){
@@ -834,7 +907,7 @@ export function createView(canvas,options){
       zone.visible=!!rig.impact
       if(zone.visible)zone.position.set(rig.impact.x,rig.impact.y+.09,rig.impact.z)
       hitchGuide(!me.seat&&cars.get(me.vehicle))
-      waterFx.update(t,camera.position,state,me,pos)
+      waterFx.update(t,camera.position,state,me,pos,economy)
       const {foreground}=rig
       exterior=!view.photo&&rig.exterior
       allowSight.coverage(seated?exterior?min(1,.12+1.23*exterior.ratio):1:
@@ -1054,7 +1127,7 @@ export function createView(canvas,options){
           bounds.radius=key==='craft'?max(7,craftStats[a.kind].radius):
             key==='vehicles'?(a.kind==='semi'&&!a.mode?10:max(5,vehicleStats[a.kind].radius)):a.vehicle?4:2.5
           const occupied=a.seats?.some(id=>id&&players.has(id))
-          const baseLimit=key==='players'||occupied?max(270,combatLimit):key==='craft'||a.kind==='bolt'?max(178,combatLimit):combatLimit
+          const baseLimit=actorRange(key,a,occupied,combatLimit,camera.far)
           const limit=item||key==='projectiles'?baseLimit:max(baseLimit,opticalLimit)
           let hiddenActor=d2>limit*limit||!frustum.intersectsSphere(bounds)&&!(cabin&&mirror.frustum.intersectsSphere(bounds))
           if(hiddenActor&&a.detached){
@@ -1170,7 +1243,7 @@ export function createView(canvas,options){
             if(cabin)pose.cabin=a.id===mountId&&rig.firstPerson&&!view.photo&&(!transfer||transfer.phase>.4)
             const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):
               key==='craft'&&a.id===mountId&&rig.firstPerson?me.transfer?.seat??me.seat:-1
-            if(key==='players'&&!frame&&!a.vehicle&&a.hp&&isGun(a.weapon)&&(self||dist<22)){
+            if(key==='players'&&!frame&&!a.vehicle&&a.hp&&(isGun(a.weapon)||pose.crouch)&&(self||dist<22)){
               const y=pose.yaw,p=pose.pitch||0
               end.copy(m.position);end.y+=eyeHeight(pose)
               bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
@@ -1186,7 +1259,14 @@ export function createView(canvas,options){
               if(self&&pose.rollLeft)Object.assign(pose,{action:'dodge',rollYaw:pos.rollYaw,reload:0})
               if(!self&&view.gestures)pose=view.gestures.pose(pose,t)
             }
-            const contact=m.userData.update?.(pose,t,dt,dist,entering,key==='vehicles'&&Number.isFinite(view.tick)?view.tick/30:t)
+            // Position, yaw and seat transforms have already been applied.
+            // Only idle unarmed extras can reuse a distant skeletal pose.
+            const idle=economy&&key==='npcs'&&!a.vehicle&&!frame&&!drag&&!a.weapon&&a.hp>0&&
+              !a.hit&&!a.aim&&a.action==='idle'&&dist>42&&!aim&&!thermal&&!cabin&&!rear
+            const animate=!idle||!record.wasIdle||t>=record.nextPose
+            record.wasIdle=idle
+            if(animate)record.nextPose=t+(pressure?.14:.09)
+            const contact=animate&&m.userData.update?.(pose,t,dt,dist,entering,key==='vehicles'&&Number.isFinite(view.tick)?view.tick/30:t)
             if(self&&frame&&rig.firstPerson&&!view.photo){
               if(frame.phase<.126&&isGun(a.weapon)){
                 overlay=true
@@ -1303,7 +1383,7 @@ export function createView(canvas,options){
       mirror.draw(renderer)
       mirror.update(null,false)
     }
-    animateCity(t,camera,me?state:undefined,me&&Number.isFinite(view.tick)?view.tick/30:0,rear,me?frustum:undefined)
+    animateCity(t,camera,me?state:undefined,me&&Number.isFinite(view.tick)?view.tick/30:0,rear,me?frustum:undefined,economy?1+pressure:0)
     roadFurniture(me?state.debris:null)
     if(!me&&prepared&&prime<2){
       if(prime===1)hands.render(renderer)
@@ -1341,7 +1421,11 @@ export function createView(canvas,options){
     metrics.geometries=renderer.info.memory.geometries;metrics.textures=renderer.info.memory.textures
     metrics.programs=renderer.info.programs.length
     if(t-lastHeap>=1){metrics.heap=(performance.memory?.usedJSHeapSize??-1048576)/1048576;lastHeap=t}
-    if(prepared&&prime===2&&finish){Promise.allSettled(compiles.splice(0)).then(finish);finish=null}
+    if(prepared&&prime===2&&!settling&&!failed&&sectors.coverReady!==false){
+      settling=true
+      Promise.all(compiles.splice(0)).then(finish,fail)
+    }
+    lastPaint=t
     firstFrame??=Math.round(performance.now())
     if(stats.hidden===!!options.stats)stats.hidden=!options.stats
     if(stamp==null){stamp=t;return}
@@ -1362,5 +1446,5 @@ export function createView(canvas,options){
       frames=0;stamp=t
     }
   }
-  return {render,resize,effect,waitForAssets,recover,metrics}
+  return {render,resize,effect,waitForAssets,recover,metrics,ready}
 }

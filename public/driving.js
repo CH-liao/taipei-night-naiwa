@@ -1,3 +1,4 @@
+import {bridgeY,expressY,riverZ} from './world-regions.js'
 import {projection} from './sky-collision.js'
 import {trailerBody} from './utility-kinematics.js'
 import {jumpCommand} from './roadside.js'
@@ -455,6 +456,28 @@ export function carsTouch(a, b, previous) {
   return overlap(a, b, footprint(b), b.yaw, previous)
 }
 
+// Clip a sloped approach at cab height. Only the part with insufficient
+// headroom can obstruct a lower road. A car driving up the ramp already
+// follows its deck height. Test against the actual rotated footprint.
+function approachHit(v,stats,previous,rx,rz){
+  const {x,y,z}=v
+  if(y>7.8)return
+  if(x>=-336-rx&&x<=rx&&y<bridgeY(x)-.24){
+    for(const k of riverZ)if(abs(z-k)<9+rz){
+      const span=min(72,(y+stats.height+.76)*12)
+      if(span<=0||x>-264+rx&&x< -72-rx)return
+      const b={x:x< -168?-336+span/2:-span/2,z:k,w:span,d:18}
+      return overlap(v,b,b,0,previous)
+    }
+  }
+  if(abs(x+448)<10+rx&&abs(z)>681-rz&&y<expressY(z)-.24){
+    const span=min(87,(y+stats.height+.91)*87/8)
+    if(span<=0)return
+    const b={x:-448,z:sign(z)*(768-span/2),w:20,d:span}
+    return overlap(v,b,b,0,previous)
+  }
+}
+
 export function blockedByWall(v, stats, previous, limits = bounds, changes) {
   const c = abs(cos(v.yaw)), s = abs(sin(v.yaw))
   const rx = (stats.w*c + stats.d*s)/2, rz = (stats.w*s + stats.d*c)/2
@@ -462,6 +485,8 @@ export function blockedByWall(v, stats, previous, limits = bounds, changes) {
   if (v.x + rx > limits.maxX) return { nx: -1, nz: 0, depth: v.x + rx - limits.maxX }
   if (v.z - rz < limits.minZ) return { nx: 0, nz: 1, depth: limits.minZ - v.z + rz }
   if (v.z + rz > limits.maxZ) return { nx: 0, nz: -1, depth: v.z + rz - limits.maxZ }
+  const slab=approachHit(v,stats,previous,rx,rz)
+  if(slab)return slab
   // A high cab may touch the pole, control box and countdown panel
   // together. Resolve their outermost face in a single substep.
   let signal

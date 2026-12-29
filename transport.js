@@ -6,7 +6,7 @@ export function securityHeaders(res,guest){
     "default-src 'none'","base-uri 'none'","object-src 'none'","frame-ancestors 'none'",
     "form-action 'none'","script-src 'self'","script-src-attr 'none'",
     "style-src 'self'","style-src-attr 'unsafe-inline'","worker-src 'self' blob:",
-    "img-src 'self' data: blob:","font-src 'self'","connect-src 'self'"+socket
+    "img-src 'self' data: blob:","media-src 'self'","font-src 'self'","connect-src 'self'"+socket
   ].join('; '))
   res.setHeader('Cross-Origin-Resource-Policy','same-origin')
   res.setHeader('Cross-Origin-Opener-Policy','same-origin')

@@ -466,7 +466,16 @@ function streetTiles(random) {
   return [texture(road),pavement,texture(junction),texture(deck)]
 }
 
-export function buildCity(scene, renderer) {
+export function buildCity(scene,renderer){
+  const steps=assembleCity(scene,renderer)
+  let step
+  do{step=steps.next()}while(!step.done)
+  return step.value
+}
+
+// The same deterministic builder is also used by offline tools and tests.
+// Yield only between complete construction units, without changing RNG order.
+export function* assembleCity(scene, renderer) {
   let seed = 101
   function random() {
     seed = (1664525 * seed + 1013904223) >>> 0
@@ -517,8 +526,10 @@ export function buildCity(scene, renderer) {
     inside.intensity=fade*(dealer?22:13)
     outside.intensity=fade*(dealer?22:9.5)
   }
+  yield
   const sky=nightSky(random)
   scene.add(sky,freezeTransform(streetShade()))
+  yield
   const architecture=frontages(random)
   const surface=architecture.panel
 
@@ -555,8 +566,10 @@ export function buildCity(scene, renderer) {
     foliage.fill()
   }
   const leaf=batch(quad,new T.MeshBasicMaterial({map:texture(foliage),alphaTest:.41,side:T.DoubleSide}))
+  yield
   const [roadMap,floorMap,junctionMap,deckMap] = streetTiles(random)
   const anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
+  yield
   const waterNoise=wetNoise(random)
   const weather=streetLighting(waterNoise)
   weather(diffuse,'walls')
@@ -579,6 +592,7 @@ export function buildCity(scene, renderer) {
   halo.fillStyle = gradient
   halo.fillRect(0, 0, 128, 128)
   const haloMap=texture(halo)
+  yield
   const animatePoles=streetlights(scene,haloMap)
   animatePoles(0)
   const bloom = batch(quad, new T.MeshBasicMaterial({
@@ -674,6 +688,7 @@ export function buildCity(scene, renderer) {
       }
     }
   }
+  yield
   for(const {x,z,w,d,h} of outskirts)skyline(x,z,w,d,h,z< -130?0x453f3b:x>150?0x394146:h>20?0x233549:0x313b42)
   // Eight flared, illuminated sections with a stepped crown.
   const {base:podium,module:bay,roof,tip}=taipei101
@@ -948,6 +963,7 @@ export function buildCity(scene, renderer) {
 
   const glass = batch(unitBox, new T.MeshPhongMaterial({ color:0x7795ab,transparent:true,opacity:.18,depthWrite:false,
     specular:0xdef6ff,shininess:78 }))
+  yield
   const tiles=canvas(512,512)
   tiles.fillStyle='#6d6c64';tiles.fillRect(0,0,512,512)
   for(let i=0;i<16;i++)for(let j=0;j<16;j++){
@@ -964,6 +980,7 @@ export function buildCity(scene, renderer) {
   const indoor=batch(quad,weather(new T.MeshPhongMaterial({map:tileMap,specular:0x554c41,shininess:36}),'walls'))
   const showCars=showroom(scene,{box,bulb,glass,panel,surface,indoor,pool})
   for (const { x, z, type, id, name } of shops) {
+    yield
     if(type==='garage')continue
     const food = type === 'food', i = food ? 0 : 1
     const color = shopSigns[i][2]
@@ -1116,6 +1133,7 @@ export function buildCity(scene, renderer) {
   }
 
   // Each signal keeps its original slot in the static visibility cell.
+  yield
   const signals = [], displays=[]
   const fixtures=new Map(signalPosts.map(p=>[p.x+','+p.z,{...p,parts:[]}]))
   for (const x of roads) for (const z of roads) {
@@ -1161,6 +1179,7 @@ export function buildCity(scene, renderer) {
     for (let j=0; j<4; j++) box(0xb16b47,x,y-.039,z-.24+j*.16,2,.078,.14)
     for (let j=0; j<2; j++) box(0xc88659,x,y+.174+j*.17,z-.28,2,.142,.065)
   }
+  yield
   const crate=canvas(256,256)
   for(let j=0;j<8;j++){
     crate.fillStyle=['#946042','#9e6e4a','#8c5734'][j%3]
@@ -1220,6 +1239,7 @@ export function buildCity(scene, renderer) {
   streetFurniture({box,bulb,pool,sign,panel,disk})
   for (let x = 60; x <= 68; x+=4) box(0xb0b0cc,x,-.015,-33,.08,.04,5.5)
   box(0xa8afc9, 64, -.015, -35.75, 8, .04, .08)
+  yield
   for (const {canopy, pillars} of arcades) {
     const {x, z, w, d, h, base} = canopy
     box(0x343331,x,base+h/2,z,w,h,d)
@@ -1340,9 +1360,12 @@ export function buildCity(scene, renderer) {
       }
     }
   }
+  yield
   cityEdges(box,bulb)
   beacons({box,bulb,bloom})
+  yield
   buildRoads({asphalt,junction,pavement,box,bulb,pool})
+  yield
   buildAirfield(scene,{box,bulb,disk,pool,bloom,surface,anisotropy,noise:waterNoise,random,weather})
   // A tied arch on the opposite bank, beyond the walkable boundary.
   const archCurve=new T.CatmullRomCurve3(Array.from({length:17},(_,i)=>
@@ -1379,6 +1402,7 @@ export function buildCity(scene, renderer) {
       bloom(0xff843b,x,4.72,z+s*.13,1.97,1.93,1,s>0?0:PI)
     }
   }
+  yield
   const water=riverside(bank,waterNoise,random)
   scene.add(water)
   const belowSurface=diveLighting(scene,sky,water,waterNoise)
@@ -1386,6 +1410,7 @@ export function buildCity(scene, renderer) {
   const signsGeo = new T.BufferGeometry()
   signsGeo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   signsGeo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
+  yield
   const labels = signAtlas()
   labels.anisotropy = anisotropy
   const lettering=new T.Mesh(signsGeo,new T.MeshBasicMaterial({map:labels}))
@@ -1393,7 +1418,9 @@ export function buildCity(scene, renderer) {
   lettering.userData.displays=displays
   signsGeo.attributes.uv.setUsage(T.DynamicDrawUsage)
   scene.add(freezeTransform(lettering))
+  yield
   architecture.finish(scene,anisotropy,weather)
+  yield
   const reflections=rainReflections(reflectionPos,reflectionUV,labels,waterNoise)
   reflections.material.uniforms.rainfall=weather.rain
   reflections.material.uniforms.skyLight=weather.ambient
@@ -1405,6 +1432,7 @@ export function buildCity(scene, renderer) {
   const select=[]
   let crateWalls
   for (const {geometry, material, entries} of batches) {
+    yield
     const instances = new T.InstancedMesh(geometry, material, entries.length)
     const movable=new Map()
     entries.forEach(([mat, tint, post], i) => {
@@ -1421,6 +1449,7 @@ export function buildCity(scene, renderer) {
     if(entries.length>170&&(geometry!==quad||material.transparent))
       select.push(visibility(instances,movable))
   }
+  yield
   const updateWeather=climate(scene,{sky,water,weather,key,rim,ambient,random})
   const clip=new T.Matrix4(),frustum=new T.Frustum()
   let index=0
@@ -1474,16 +1503,17 @@ export function buildCity(scene, renderer) {
       attr.needsUpdate=true
     }
   }
-  function animateCity(time,camera,state,seconds=time,rear,sharedFrustum){
+  function animateCity(time,camera,state,seconds=time,rear,sharedFrustum,detail=0){
     animatePoles(time,state)
     tipSignals(state?.poles)
     showCars(camera,state)
     shopLighting(camera,seconds)
     sky.position.copy(camera.position)
     water.material.uniforms.clock.value=time
-    updateWeather(time,camera,cityTime(seconds))
+    updateWeather(time,camera,cityTime(seconds),detail)
+    reflections.visible=!detail
     belowSurface(camera,state)
-    splash(time,camera.position,state,weather.rain.value,sheltered)
+    splash(time,camera.position,state,detail?0:weather.rain.value,sheltered)
     lettering.material.color.setScalar(1.05-.32*weather.ambient.value+.04*weather.rain.value)
     if(!sharedFrustum){
       camera.updateMatrixWorld()

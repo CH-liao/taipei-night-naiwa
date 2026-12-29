@@ -3,25 +3,63 @@ import {backgroundStats} from './site-worker.js'
 import {visitorOrigin} from './transport.js'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
+import {join} from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { accounts } from './profiles.js'
 import { multiplayer } from './network.js'
 import { securityHeaders,visitorRequest } from './transport.js'
-import {protocol,format,revisionOfSources,digest} from './release.js'
+import {protocol,format,sourceVersion,digest,distribution} from './release.js'
 
-const manifest=JSON.parse(readFileSync(new URL('./dist/manifest.json',import.meta.url)))
-const release=revisionOfSources(),recovery=process.env.NIGHTLINE_RECOVERY==='1'
+const manifest=JSON.parse(readFileSync(join(distribution,'manifest.json')))
+const {release,intro}=sourceVersion(),recovery=process.env.NIGHTLINE_RECOVERY==='1'
 if(manifest.release!==release||manifest.protocol!==protocol||manifest.format!==format)throw Error('Run npm run build before starting this revision')
 const version={release,protocol,format,recovery,revision:process.env.RENDER_GIT_COMMIT?.slice(0,8)||'local'}
 let draining=false
 const files = new Map()
 for (const [file, type] of Object.entries({
-  'index.html':'text/html', 'credits.txt':'text/plain','game.js':'text/javascript','style.css':'text/css'
+  'index.html':'text/html', 'credits.txt':'text/plain','game.js':'text/javascript','style.css':'text/css',
+  'intro.js':'text/javascript',[intro]:'video/mp4'
 })) {
-  let data = readFileSync(new URL('./dist/'+file,import.meta.url))
-  if(digest(data)!==manifest.files[file])throw Error('Stale build asset '+file)
+  let data = readFileSync(join(distribution,file))
+  const hash=digest(data)
+  if(hash!==manifest.files[file]||(file===intro&&file!=='intro.'+hash+'.mp4'))throw Error('Stale build asset '+file)
   if(file==='index.html'&&recovery)data=Buffer.from(data.toString().replace('name="tn-recovery" content="0"','name="tn-recovery" content="1"'))
-  files.set('/'+file, {type,data,gzip:gzipSync(data)})
+  files.set('/'+file, {type,data,etag:'"'+hash+'"',gzip:file===intro?null:gzipSync(data)})
+}
+
+function unchanged(req,res,etag){
+  res.setHeader('ETag',etag)
+  return req.headers['if-none-match']?.split(',').some(value=>{
+    const tag=value.trim()
+    return tag==='*'||tag.replace(/^W\//,'')===etag.replace(/^W\//,'')
+  })
+}
+
+// A single identity representation supports byte offsets and a strong
+// validator. Browser seeks read directly from the verified startup buffer.
+function sendIntro(req,res,{type,data,etag}){
+  const size=data.length
+  res.setHeader('Content-Type',type)
+  res.setHeader('Accept-Ranges','bytes')
+  res.setHeader('Cache-Control','public, max-age=31536000, immutable, no-transform')
+  if(unchanged(req,res,etag))return res.writeHead(304).end()
+  const range=req.headers.range,validator=req.headers['if-range']
+  // Only GET can be ranged. Unsupported units, multipart requests and
+  // stale If-Range validators fall back to the complete representation.
+  if(req.method==='GET'&&/^bytes=/i.test(range)&&!range.includes(',')&&(!validator||validator===etag)){
+    const match=/^bytes=(\d*)-(\d*)$/i.exec(range)
+    if(match&&(match[1]||match[2])){
+      const start=match[1]?Number(match[1]):Math.max(0,size-Number(match[2]))
+      const end=match[1]&&match[2]?Math.min(size-1,Number(match[2])):size-1
+      if(start<=end){
+        res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+size,'Content-Length':end-start+1})
+        return res.end(data.subarray(start,end+1))
+      }
+    }
+    return res.writeHead(416,{'Content-Range':'bytes */'+size,'Content-Length':0,'Cache-Control':'no-store'}).end()
+  }
+  res.setHeader('Content-Length',size)
+  res.end(req.method==='HEAD'?undefined:data)
 }
 
 if(process.env.RENDER==='true'&&(!process.env.PLAYER_REDIS_URL||!process.env.PLAYER_SAVE_KEY)){
@@ -57,6 +95,7 @@ const server = createServer({headersTimeout:10000,requestTimeout:15000,maxHeader
   }
   const file = files.get(path==='/'?'/index.html':path)
   if (!file) { res.writeHead(404); return res.end() }
+  if(file.type==='video/mp4')return sendIntro(req,res,file)
   if(file.type==='text/html'){
     res.setHeader('Cache-Control','private, no-store')
     if(guestOnly){
@@ -77,8 +116,13 @@ const server = createServer({headersTimeout:10000,requestTimeout:15000,maxHeader
   const zip = /\bgzip\b/.test(req.headers['accept-encoding'])
   res.setHeader('Content-Type',file.type+'; charset=utf-8')
   res.setHeader('Vary','Accept-Encoding')
+  // Always validate the current release before reusing script or CSS bytes.
+  // HTML can carry profile cookies and a dynamic recovery flag.
+  if(file.type!=='text/html'&&unchanged(req,res,'W/'+file.etag))return res.writeHead(304).end()
   if(zip) res.setHeader('Content-Encoding','gzip')
-  res.end(zip?file.gzip:file.data)
+  const body=zip?file.gzip:file.data
+  res.setHeader('Content-Length',body.length)
+  res.end(req.method==='HEAD'?undefined:body)
 })
 const staleModule=`try{
   const key='tn-asset-refresh',last=+sessionStorage.getItem(key)

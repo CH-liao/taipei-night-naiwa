@@ -84,6 +84,14 @@ test('the southern boulevard connects on foot to each pad, with a clear runway a
       }
     }else walkTo(p,v.x-(craftStats[v.kind].w/2+.66),v.z)
     assert.ok(Math.hypot(p.x-v.x,p.z-v.z)<4.2)
+    if(v.kind==='heli'){
+      // W spins up the rotor on the pad. Measure the climb only after
+      // all three seconds of stationary startup have elapsed.
+      const {x,y,z}=v
+      for(let step=0;step<90;step++)navigate(v,{z:1,rotorStart:true},1/30,vehicles,
+        ()=>assert.fail('rotor startup blocked'),()=>true)
+      assert.deepEqual([v.x,v.y,v.z,v.grounded,v.rpm],[x,y,z,true,1])
+    }
     const input={jump:true,z:v.kind==='jet'?1:0}
     const advance=()=>navigate(v,input,1/30,vehicles,()=>assert.fail(v.kind+' launch blocked'),()=>true)
     if(v.kind==='jet'){

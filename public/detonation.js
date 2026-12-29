@@ -32,7 +32,7 @@ export function detonation(world,scene=world){
       dx:(e.vx||0)/speed,dz:(e.vz||0)/speed,metal:e.metal||e.wreck,glass:e.material==='glass',wreck:e.wreck})
     return wet
   }
-  function update(dt,t,cars,craft,projectiles,steady){
+  function update(dt,t,cars,craft,projectiles,steady,economy=false){
     light.intensity=0
     for(const a of all)a.reset()
     for(const q of pool){
@@ -63,7 +63,8 @@ export function detonation(world,scene=world){
         if(a<1.15&&y-floor<2*s)dust.add(0xa78a68,x+sin(u)*r*2,floor+.19,z+cos(u)*r*2,s*(1.15-a),.28,s*(1.15-a))
       }
       if(a>=2.3)continue
-      for(let j=0;j<28;j++){
+      // Cosmetic fragments have an independent budget. Preserve smoke, fire and projectile cues.
+      for(let j=0;j<(economy?9:28);j++){
         const u=j*2.4,v=2.9+hash(j)*6.3,flight=(v+sqrt(v*v+19.6*max(0,y-floor)))/9.8
         const b=max(0,a-flight),py=b?floor+max(.025,b*(v*.31-4.9*b)):y+a*(v-4.9*a)
         const d=(min(a,flight)+min(b,.45)*.35)*s*(2+hash(j+2)*5)
@@ -81,7 +82,7 @@ export function detonation(world,scene=world){
       const spec=fleetSpecs[v.kind]
       if(v.boost>0){
         axis.set(sin(v.yaw),0,cos(v.yaw))
-        for(let i=0;i<10;i++){
+        for(let i=0;i<10;i+=economy?2:1){
           const d=spec.d*.44+i*.28,r=(.29-i*.024)*(1+.18*sin(t*67+i))
           trail.add(i<4?0x97ffff:0x457dff,v.x-axis.x*d,v.y+.47,v.z-axis.z*d,r,.52,r,axis)
         }

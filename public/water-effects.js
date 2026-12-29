@@ -123,14 +123,14 @@ export function waterEffects(world){
     rings.setColorAt(rings.count,tint.setRGB(light*.26,light*.62,light*.7))
     rings.setMatrixAt(rings.count++,stamp.matrix)
   }
-  function spray(b){
+  function spray(b,economy){
     const t=b.age,s=b.size
     for(let j=0;j<3;j++){
       const d=t-j*.135
       if(d>=0)ring(b.x,b.z,(.28+d*1.63)*s,.85,j*.4,max(0,1-d*.85))
     }
     if(t>1)return
-    for(let i=0;i<34+s*17&&drops.count<320;i++){
+    for(let i=0;i<34+s*17&&drops.count<320;i+=economy?3:1){
       const a=i*2.4,k=sin(i*9.2)*.38+.62,h=1.7+k*1.36+s*.5
       const y=h*t-4.905*t*t
       if(y<0)continue
@@ -150,14 +150,14 @@ export function waterEffects(world){
     for(const b of bursts)b.age=2
     for(const mesh of batches){mesh.count=0;mesh.visible=false}
   }
-  function update(t,camera,state,me,pos){
+  function update(t,camera,state,me,pos,economy=false){
     sheen(t,camera)
     const dt=last==null?0:max(0,t-last)
     last=t
     for(const mesh of batches)mesh.count=0
     for(const b of bursts)if(b.age<1.55){
       b.age+=dt
-      if(abs(b.x-camera.x)<65&&abs(b.z-camera.z)<65)spray(b)
+      if(abs(b.x-camera.x)<65&&abs(b.z-camera.z)<65)spray(b,economy)
     }
     if(abs(camera.x-river.x)<edge+82){
       if(me?.swimming&&!me.climb){

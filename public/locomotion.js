@@ -3,7 +3,7 @@ import {trackTop} from './rides.js'
 import {categoryOf} from './arsenal.js'
 import { crossing } from './obstacles.js'
 import { ground, nearbyWalls, water } from './map.js'
-import { submerged } from './world-regions.js'
+import { submerged,rampCeiling } from './world-regions.js'
 import { westLip } from './water-climb.js'
 import { carTop, bodyRadius, playerHeight, walkBody } from './rules.js'
 import { stepSeconds } from './sync.js'
@@ -59,9 +59,24 @@ export function land(a, floor = supportHeight(a)) {
   a.vy = 0
 }
 
+// A low opening must not trap a player who releases crouch inside it.
+function needsCrouch(a){
+  if(!a.crouch&&!a.rollLeft)return false
+  if(a.y+1.83>rampCeiling(a.x,a.z,a.y,bodyRadius(a)))return true
+  for(const b of nearbyWalls(a.x,a.z)){
+    if(b.base>=a.y+1.39&&b.base<a.y+1.83&&overlaps(a,b))return true
+  }
+  return false
+}
+
 export function limitCeiling(a, from) {
   if (a.y <= from) return
   const height = playerHeight(a)
+  const ceiling=rampCeiling(a.x,a.z,from,bodyRadius(a))
+  if(from+height<=ceiling+1e-8&&a.y+height>ceiling){
+    a.y=ceiling-height
+    a.vy=0
+  }
   for (const wall of nearbyWalls(a.x,a.z)) {
     const base=wall.track?trackTop(wall,a.x,a.z)-wall.track.h:wall.base
     if (base < from + height || base >= a.y + height || !overlaps(a, wall)) continue
@@ -85,7 +100,10 @@ function fly(a, dt) {
 export const sprintSpeed=9
 export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, stun } = {}, changes,tail) {
   const from = a.y
-  if(!a.airborne){a.crouch=!!input.crouch;a.grace=0}
+  if(!a.airborne){
+    a.crouch=!!input.crouch||needsCrouch(a)
+    a.grace=0
+  }
   if(a.airborne&&a.shortJump&&input.jump===false&&a.vy>0){
     a.vy*=.55
     a.shortJump=false
@@ -144,7 +162,7 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
     a.grace=.11
   }
   if (!a.airborne || a.y <= floor){
-    if(a.airborne)a.crouch=!!input.crouch
+    if(a.airborne)a.crouch=!!input.crouch||needsCrouch(a)
     land(a, floor)
     a.shortJump=false
     a.grace=0

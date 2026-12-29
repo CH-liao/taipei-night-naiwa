@@ -83,6 +83,17 @@ function wallRange(o,d,length,poles,exterior=false,saddle=0){
     const sign=b.shopSign?easePhase(o.y+max(0,d.y)*length,b.base-.67,b.base-.18):0
     const shoulder=sign?margin+.42*sign:facade?margin+exterior*(min(1.92,max(margin,.82*max(abs(x)-w,abs(z)-l)))-margin):b.exhibit?.445:b.signal&&exterior?margin+.78*exterior:margin
     if(facade)hard=min(hard,rayBox(o,d,b,shoulder)-.052)
+    // A wall in front of the player must not collapse a chase arm
+    // extending away from it. Fade only the anticipatory margin, keeping
+    // the hard clip above for any ray that actually enters the geometry.
+    let away=0
+    if(abs(x)>w)away=max(away,Math.sign(x)*d.x)
+    if(abs(z)>l)away=max(away,Math.sign(z)*d.z)
+    if(b.cuts)for(const p of b.cuts){
+      if(p.nx*o.x+p.nz*o.z>p.k)away=max(away,p.nx*d.x+p.nz*d.z)
+    }
+    const release=length*easePhase(away,.08,.78)
+    if(release>=soft)continue
     const radius=soft/slope+shoulder
     if(rayBox(o,d,b,radius)>soft)continue
     // A rider can be right under a shop sign while the arm extends
@@ -99,7 +110,7 @@ function wallRange(o,d,length,poles,exterior=false,saddle=0){
       const gap=max(0,Math.abs(x+d.x*t)-w-shoulder,Math.abs(z+d.z*t)-l-shoulder,
         (sign?3.8-2.8*sign:b.signal&&exterior?1.38:3.8)*(Math.abs(y+d.y*t)-h-shoulder),
         b.cuts?cornerDistance(b,o.x+d.x*t,o.z+d.z*t)-shoulder:0)
-      soft=min(soft,max(floor,t+slope*gap))
+      soft=min(soft,max(floor,t+slope*gap+release))
     }
   }
   return {hard:max(0,hard),soft:max(0,min(soft,hard))}

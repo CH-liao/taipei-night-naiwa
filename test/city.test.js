@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene, PerspectiveCamera, Raycaster, Vector3, Matrix4, ShaderLib } from 'three'
 import { buildCity } from '../public/city.js'
-import { roads, shops, ground, flyoverX, poles, garage } from '../public/map.js'
+import { roads, shops, ground, flyoverX, poles, garage, marinas, quaySignX } from '../public/map.js'
 import { unpack } from '../public/sync.js'
 
 // Exercise the real scene builder and Three.js geometry in Node. Canvas
@@ -253,8 +253,9 @@ test('showroom names and the boarding sign face the visitor without pillars or f
     assert.equal(hit?.object.name,name)
   }
   for(const slot of garage.displays)check('city-labels',24,2.55,slot.z,Math.sign(slot.x-24))
-  check('airfield-signs',-104,3.36,-7,-1)
-  check('airfield-signs',-111,3.36,-7,1)
+  for(const {z} of marinas.slice(0,4))for(const side of [-1,1]){
+    check('airfield-signs',quaySignX+side*3,3.36,z,-side)
+  }
 })
 
 test('pedestrian clocks change both crossing faces together, on server time and without rebuilding geometry',()=>{

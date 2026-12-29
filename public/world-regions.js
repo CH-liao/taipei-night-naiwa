@@ -4,6 +4,10 @@ export const riverZ=[-864,-480,432,840]
 export const riverAt=(x,z)=>x>=-204&&x<=-107.5&&Math.abs(z)<=1000
 export const onBridge=(x,z)=>x>=-336&&x<=0&&riverZ.some(k=>Math.abs(k-z)<=9)
 export const submerged=(x,z,y=0)=>riverAt(x,z)&&!(onBridge(x,z)&&y>=5)
+import {installStreetDetail} from './street-detail.js'
+import {installPlazas,plazaSurface} from './plaza-sites.js'
+import {placementIndex} from './placement-index.js'
+import {installParkIndustry} from './park-industry.js'
 import {installArcade} from './arcade.js'
 import {installRides,rideSurface} from './rides.js'
 import {installStunts,stuntSurface} from './stunts.js'
@@ -29,8 +33,11 @@ export const districts=[
 export function regionAt(x,z){
   if(x>=-96&&x<=192&&z>=-960&&z<=-672)return districts[16]
   if(x>=-96&&x<=288){
-    if(z>=384&&z<=608)return districts[12]
-    if(z>=624&&z<=840)return districts[13]
+    if(z>=352&&z<=608)return districts[12]
+    // The approach to the Taiwan Tech gate starts at the NTU boundary.
+    // Include the bridge and the pavement above Keelung Road in the same
+    // transition. Otherwise the grid labels these 16 m as the villa area.
+    if(z>608&&z<=840)return districts[13]
     if(x>=96&&z>=-576&&z<=-384)return districts[14]
   }
   if(x>=394&&x<=470&&z>=203&&z<=277)return districts[15]
@@ -52,16 +59,35 @@ function gridRegion(x,z){
 }
 const {abs,min,max,sin,cos}=Math
 const ramp=(t,n)=>min(1,max(0,t/n))
+// The busway is bounded by vertical retaining walls, not banks. Outside
+// their inner faces both pavements stay at street level all the way along.
+export const inStationCut=(x,z)=>abs(x-96)<8&&abs(z+480)<87
+export const stationBed=z=>-6*ramp(87-abs(z+480),48)
 export function terrain(x,z){
   if(x>=394&&x<=470&&z>=210&&z<=270)return arenaFloor(x,z)??0
   if(x>576&&z>528)return min((x-576)*.22,(z-528)*.21,77)
   if(x< -576&&z< -480)return min((-x-576)*.135,(-z-480)*.11,36)*(1+.08*sin(x/54)*cos(z/60))
-  // A recessed station busway under the east-west boulevard.
-  if(abs(x-96)<10&&abs(z+480)<87)return -6*min(ramp(87-abs(z+480),48),ramp(10-abs(x-96),2))
+  if(inStationCut(x,z))return stationBed(z)
   return 0
 }
 export const bridgeY=x=>6*min(ramp(x+336,72),ramp(-x,72))
 export const expressY=z=>8*min(ramp(768-abs(z),87),1)
+// Analytic approach slabs are drawn on a grade and are not axis-aligned
+// walls. Use the lowest point over the player's radius, including at the
+// underside of the transition into the level span.
+export function rampCeiling(x,z,y,r){
+  if(x>=-336-r&&x<=r&&(x< -264+r||x> -72-r)){
+    for(const k of riverZ)if(abs(k-z)<=9+r){
+      const h=bridgeY(x)
+      if(y<h-.24)return h-.76-r/12
+    }
+  }
+  if(abs(x+448)<=10+r&&abs(z)>681-r&&abs(z)<=768+r){
+    const h=expressY(z)
+    if(y<h-.24)return h-.91-r*8/87
+  }
+  return Infinity
+}
 // Both basements are open to traffic from the south. A continuous 1:7
 // driveway meets the parking aisle below a separate, walkable roof slab.
 export const parking=[
@@ -77,11 +103,15 @@ export function basement(x,z){
   }
 }
 export function surface(x,z,previous){
+  if(z>=-143&&z<=-110&&x>=462&&x<=786){
+    const walk=plazaSurface(x,z,previous)
+    if(walk!=null)return walk
+  }
   if(z< -672&&x>=-96&&x<=192){
     const park=z< -776?rideSurface(x,z,previous):stuntSurface(x,z,previous)
     if(park!=null)return park
   }
-  if(x>=-96&&x<=288&&z>=384&&z<=840){
+  if(x>=-96&&x<=288&&z>=352&&z<=840){
     const campus=campusSurface(x,z,previous)
     if(campus!=null)return campus
   }
@@ -91,7 +121,9 @@ export function surface(x,z,previous){
   if(floor!=null)return floor===-4.2&&previous>=-.85?0:floor
   if(onBridge(x,z)){
     const h=bridgeY(x)
-    if(previous>=h-.85||x< -264||x> -72)return h
+    // Entering a ramp from the side must preserve the lower road. A body
+    // following the grade from either end stays close to the deck height.
+    if(previous>=h-.85)return h
   }
   if(abs(x+448)<=10&&abs(z)<768){
     const h=expressY(z)
@@ -179,7 +211,16 @@ for(let z=-750;z<756;z+=12)for(const s of [-1,1]){
 for(let z=-624;z<666;z+=48)if(zs.every(t=>abs(t-z)>14)){
   solid(-448,z,3.2,2.5,7.1)
 }
-for(const s of [-1,1])solid(96+s*8.2,-480,.4,174,6,-6,'tile')
+// Close only the open edges of the cutting. The south rail is in two
+// lengths so its end posts abut the existing sign supports at z=-464.
+for(const s of [-1,1]){
+  const x=96+s*8.2
+  solid(x,-480,.4,174,6,-6,'tile')
+  for(const [a,b] of [[-567,-491],[-469,-464.16],[-463.84,-393]]){
+    solid(x,(a+b)/2,.4,b-a,1.28,0,'stationRail')
+  }
+  solid(96,-480+s*10.8,16.8,.4,1.28,0,'stationRail')
+}
 solid(96,-480,20,22,.68,-.68,'deck')
 sign(96,-464,2.6,'地下道　↓　車站')
 for(let i=0;i<8;i++){
@@ -348,7 +389,12 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
   const anchor=(x,z)=>({x,z,y:terrain(x,z)})
   for(const [a,b,c,d] of [[l+12,z,l,z],[r-12,z,r,z],[x,n+12,x,n],[x,s-12,x,s]]){
     if(abs(a-96)<12&&abs(b+480)<96||abs(a+448)<13||onBridge(a,b))continue
-    point(a,b,tag,anchor(c,d))
+    // The expanded library covers the old grid cell. Keep its supply IDs
+    // in order, with approaches from the forecourt and the eastern street.
+    if(a===240&&b===516)point(184,518,tag,anchor(172,516))
+    else if(a===240&&b===540)point(278,541,tag,anchor(288,541))
+    else if(a===240&&b===480)point(277,480,tag,anchor(288,480))
+    else point(a,b,tag,anchor(c,d))
   }
   if(park||campus||depth<70||[l,r].includes(-448)||[l,r].includes(-256)||[n,s].some(k=>riverZ.includes(k))||
     tag==='hills'||tag==='mountain'||l===96||r===96||l===288||l===192&&s<=-672)continue
@@ -427,7 +473,7 @@ for(const t of decor)if(t.kind==='tree'){
   const width=.32*t.scale
   solid(t.x,t.z,width,width,2.5*t.scale,t.y,'treeTrunk')
 }
-let lampId=0
+let lampId=0,nearSolid=placementIndex(solids)
 for(const r of regionRoads){
   if(r.type!=='road')continue
   const across=r.z1===r.z2,length=across?r.x2-r.x1:r.z2-r.z1
@@ -442,7 +488,7 @@ for(const r of regionRoads){
     if(x>=-90&&x<186&&z> -954&&z< -678)continue
     if(x>=-90&&x<=282&&z>=438&&z<=836)continue
     if(abs(x+448)<=16||crossesRoad(x,z,.32)||insideAirfield(x,z)||riverAt(x,z))continue
-    if(solids.some(b=>abs(b.x-x)<b.w/2+.32&&abs(b.z-z)<b.d/2+.32))continue
+    if(nearSolid(x,z,.32,.32,b=>abs(b.x-x)<b.w/2+.32&&abs(b.z-z)<b.d/2+.32))continue
     const post=solid(x,z,.13,.13,5.6,terrain(x,z),'streetPole')
     post.signal=post.post='district-lamp-'+lampId++
   }
@@ -453,3 +499,8 @@ for(const b of solids)if(b.style==='leafRoof'&&b.rib){
   solid(b.x-Math.sign(b.rib)*b.w/2,b.z,.17,b.d,.58,b.base-.4,'roofBracket').hidden=true
 }
 installNeo(expansion)
+const streetscape={...expansion,supplySites,regionRoads,regionSpawns,circuits,districts}
+installPlazas(streetscape,nearSolid)
+nearSolid=null
+const reserves=installParkIndustry(streetscape)
+installStreetDetail(streetscape,reserves)

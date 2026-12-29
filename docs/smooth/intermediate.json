@@ -1,0 +1,7714 @@
+[
+  {
+    "id": "2407f926b547b859-cover-720-1798540545275-0-cold",
+    "variant": "cover",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1908.5999999940395,
+    "first": 2918.5,
+    "lobby": 2918.5,
+    "assets": 5813.20000000298,
+    "join": 215.1,
+    "video": {
+      "disable": false,
+      "initMs": 139.79999999701977,
+      "reason": "cover",
+      "stoppedMs": 142.40000000596046,
+      "readyMs": 5813.20000000298
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.69,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 66.8,
+    "over100": 0,
+    "cpu": 5.3,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 98,
+    "heap": 188,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "cover",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 474,
+    "total": 6039,
+    "peakTask": 1010,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6453
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 113,
+    "memoryEnd": 181
+  },
+  {
+    "id": "2407f926b547b859-cover-720-1798540582751-1-warm",
+    "variant": "cover",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1539.3999999910593,
+    "first": 2020.199999988079,
+    "lobby": 2020.199999988079,
+    "assets": 3193.5999999940395,
+    "join": 190.2,
+    "video": {
+      "disable": false,
+      "initMs": 106.79999999701977,
+      "reason": "cover",
+      "stoppedMs": 114.59999999403954,
+      "readyMs": 3193.5999999940395
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.64,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 5.3,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 96,
+    "heap": 198,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "cover",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 446,
+    "total": 3394,
+    "peakTask": 481,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6453
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 109,
+    "memoryEnd": 183
+  },
+  {
+    "id": "2407f926b547b859-cover-720-1798541062966-0-cold",
+    "variant": "cover",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 2694,
+    "first": 3904.9000000059605,
+    "lobby": 3905,
+    "assets": 9355.20000000298,
+    "join": 309.7,
+    "video": {
+      "disable": false,
+      "initMs": 154.90000000596046,
+      "reason": "cover",
+      "stoppedMs": 157.5,
+      "readyMs": 9355.29999999702
+    },
+    "n": 1792,
+    "fps": 59.7,
+    "low": 39.68,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 150,
+    "over100": 1,
+    "cpu": 6.2,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 98,
+    "heap": 196,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "cover",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 944,
+    "total": 9675,
+    "peakTask": 1211,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6453
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 109,
+    "memoryEnd": 180
+  },
+  {
+    "id": "2407f926b547b859-cover-720-1798541104064-1-warm",
+    "variant": "cover",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 2308,
+    "first": 2976.7999999970198,
+    "lobby": 2976.7999999970198,
+    "assets": 4626.79999999702,
+    "join": 274.6,
+    "video": {
+      "disable": false,
+      "initMs": 123.3999999910593,
+      "reason": "cover",
+      "stoppedMs": 132.3999999910593,
+      "readyMs": 4626.899999991059
+    },
+    "n": 1794,
+    "fps": 59.77,
+    "low": 42.72,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 133.3,
+    "over100": 1,
+    "cpu": 6,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 98,
+    "heap": 207,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "cover",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 679,
+    "total": 4911,
+    "peakTask": 669,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6453
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 113,
+    "memoryEnd": 194
+  },
+  {
+    "id": "2407f926b547b859-cover-720-1798541140516-2-cold",
+    "variant": "cover",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 2081.2000000029802,
+    "first": 3089.7000000029802,
+    "lobby": 3089.7000000029802,
+    "assets": 6036.9000000059605,
+    "join": 215,
+    "video": {
+      "disable": false,
+      "initMs": 147.70000000298023,
+      "reason": "cover",
+      "stoppedMs": 151.40000000596046,
+      "readyMs": 6037
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.49,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 83.2,
+    "over100": 0,
+    "cpu": 5.2,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 98,
+    "heap": 200,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "cover",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 594,
+    "total": 6262,
+    "peakTask": 1008,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6453
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 142,
+    "memoryEnd": 196
+  },
+  {
+    "id": "2407f926b547b859-cover-720-1798541178284-3-warm",
+    "variant": "cover",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1563,
+    "first": 2054.199999988079,
+    "lobby": 2054.2999999970198,
+    "assets": 3273.2999999970198,
+    "join": 205,
+    "video": {
+      "disable": false,
+      "initMs": 105.79999999701977,
+      "reason": "cover",
+      "stoppedMs": 119.3999999910593,
+      "readyMs": 3273.2999999970198
+    },
+    "n": 1796,
+    "fps": 59.84,
+    "low": 46.24,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 100,
+    "over100": 0,
+    "cpu": 5,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 96,
+    "heap": 199,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "cover",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 449,
+    "total": 3490,
+    "peakTask": 491,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6453
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 111,
+    "memoryEnd": 194
+  },
+  {
+    "id": "2407f926b547b859-endurance-stride-720-1798541214033-0-cold",
+    "variant": "endurance-stride",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 2309.0999999940395,
+    "first": 3320.0999999940395,
+    "lobby": 3320.0999999940395,
+    "assets": 5977.699999988079,
+    "join": 215.7,
+    "video": {
+      "disable": true,
+      "initMs": 137.09999999403954,
+      "reason": "disabled",
+      "stoppedMs": 139.5,
+      "readyMs": 5977.699999988079
+    },
+    "n": 35997,
+    "fps": 59.99,
+    "low": 58.01,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 4.6,
+    "calls": 129,
+    "triangles": 387236,
+    "geo": 224,
+    "textures": 104,
+    "heap": 218,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "endurance",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "travel": 2640.303070456635,
+    "distanceByMinute": [
+      253,
+      491,
+      755,
+      1020,
+      1293,
+      1564,
+      1835,
+      2106,
+      2368,
+      2640
+    ],
+    "init": 756,
+    "total": 6202,
+    "peakTask": 1011,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6481
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 600006,
+    "memoryStart": 145,
+    "memoryEnd": 171,
+    "interval": [
+      {
+        "minute": 1,
+        "n": 3596,
+        "fps": 59.94,
+        "p95": 16.8,
+        "long": 0,
+        "peak": 211,
+        "end": 189,
+        "geometry": 222,
+        "textures": 96
+      },
+      {
+        "minute": 2,
+        "n": 3599,
+        "fps": 59.99,
+        "p95": 16.8,
+        "long": 0,
+        "peak": 218,
+        "end": 165,
+        "geometry": 222,
+        "textures": 99
+      },
+      {
+        "minute": 3,
+        "n": 3600,
+        "fps": 60,
+        "p95": 16.8,
+        "long": 0,
+        "peak": 178,
+        "end": 178,
+        "geometry": 223,
+        "textures": 100
+      },
+      {
+        "minute": 4,
+        "n": 3600,
+        "fps": 60,
+        "p95": 16.8,
+        "long": 0,
+        "peak": 180,
+        "end": 171,
+        "geometry": 223,
+        "textures": 100
+      },
+      {
+        "minute": 5,
+        "n": 3600,
+        "fps": 60,
+        "p95": 16.8,
+        "long": 0,
+        "peak": 193,
+        "end": 182,
+        "geometry": 223,
+        "textures": 101
+      },
+      {
+        "minute": 6,
+        "n": 3600,
+        "fps": 60,
+        "p95": 16.8,
+        "long": 0,
+        "peak": 192,
+        "end": 175,
+        "geometry": 223,
+        "textures": 101
+      },
+      {
+        "minute": 7,
+        "n": 3601,
+        "fps": 60,
+        "p95": 16.8,
+        "long": 0,
+        "peak": 193,
+        "end": 191,
+        "geometry": 223,
+        "textures": 102
+      },
+      {
+        "minute": 8,
+        "n": 3600,
+        "fps": 60,
+        "p95": 16.8,
+        "long": 0,
+        "peak": 195,
+        "end": 184,
+        "geometry": 223,
+        "textures": 103
+      },
+      {
+        "minute": 9,
+        "n": 3600,
+        "fps": 60,
+        "p95": 16.8,
+        "long": 0,
+        "peak": 193,
+        "end": 168,
+        "geometry": 223,
+        "textures": 104
+      },
+      {
+        "minute": 10,
+        "n": 3601,
+        "fps": 60,
+        "p95": 16.8,
+        "long": 0,
+        "peak": 194,
+        "end": 171,
+        "geometry": 224,
+        "textures": 104
+      }
+    ]
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540108398-0-cold",
+    "variant": "off",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1858.9000000059605,
+    "first": 2825,
+    "lobby": 2825,
+    "assets": 5694.4000000059605,
+    "join": 186.6,
+    "video": {
+      "disable": true,
+      "initMs": 122.5,
+      "reason": "disabled",
+      "stoppedMs": 124.1000000089407,
+      "readyMs": 5694.5
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.71,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.4,
+    "over100": 0,
+    "cpu": 5.4,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 98,
+    "heap": 191,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 518,
+    "total": 5888,
+    "peakTask": 966,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6451
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 125,
+    "memoryEnd": 191
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540145719-1-warm",
+    "variant": "off",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1531.2999999970198,
+    "first": 2015.0999999940395,
+    "lobby": 2015.0999999940395,
+    "assets": 3234.0999999940395,
+    "join": 198.9,
+    "video": {
+      "disable": true,
+      "initMs": 100.79999999701977,
+      "reason": "disabled",
+      "stoppedMs": 109.79999999701977,
+      "readyMs": 3234.0999999940395
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.64,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.2,
+    "over100": 0,
+    "cpu": 5.4,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 96,
+    "heap": 189,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 440,
+    "total": 3441,
+    "peakTask": 484,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6451
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 108,
+    "memoryEnd": 180
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540180579-2-cold",
+    "variant": "video",
+    "cold": true,
+    "bytes": 634414,
+    "requests": 1,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 2142.2999999970198,
+    "first": 3162.5,
+    "lobby": 3405.4000000059605,
+    "assets": 6204,
+    "join": 142.8,
+    "video": {
+      "disable": false,
+      "initMs": 132.79999999701977,
+      "muted": true,
+      "requestedMs": 268.09999999403954,
+      "totalVideoFrames": 61,
+      "droppedVideoFrames": 5,
+      "mediaTime": 2.409086,
+      "firstFrameMs": 1197.0999999940395,
+      "startedMs": 1198.2000000029802,
+      "reason": "dropped-frames",
+      "stoppedMs": 3268.7999999970198,
+      "readyMs": 6204
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.64,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 5,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 234,
+    "textures": 98,
+    "heap": 199,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 622,
+    "total": 6356,
+    "peakTask": 1020,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6453
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "intro.617a832b2779eadf739d4d33438218e1913d88a2db1958498615e4a8e8ef10ee.mp4",
+        634714
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 138,
+    "memoryEnd": 185
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540218375-3-warm",
+    "variant": "video",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1805.2999999970198,
+    "first": 2306.199999988079,
+    "lobby": 2461.0999999940395,
+    "assets": 3657.199999988079,
+    "join": 157.9,
+    "video": {
+      "disable": false,
+      "initMs": 102,
+      "muted": true,
+      "requestedMs": 241,
+      "totalVideoFrames": 46,
+      "droppedVideoFrames": 3,
+      "mediaTime": 1.740295,
+      "firstFrameMs": 699.3999999910593,
+      "startedMs": 713,
+      "reason": "dropped-frames",
+      "stoppedMs": 2448.7999999970198,
+      "readyMs": 3657.199999988079
+    },
+    "n": 1796,
+    "fps": 59.84,
+    "low": 46.48,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 100.1,
+    "over100": 1,
+    "cpu": 5.2,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 96,
+    "heap": 198,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 616,
+    "total": 3820,
+    "peakTask": 501,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6453
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "intro.617a832b2779eadf739d4d33438218e1913d88a2db1958498615e4a8e8ef10ee.mp4",
+        0
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30016,
+    "memoryStart": 127,
+    "memoryEnd": 189
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540253605-4-cold",
+    "variant": "off",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1850,
+    "first": 2938.0999999940395,
+    "lobby": 2938.0999999940395,
+    "assets": 5717.0999999940395,
+    "join": 159.1,
+    "video": {
+      "disable": true,
+      "initMs": 128.69999998807907,
+      "reason": "disabled",
+      "stoppedMs": 130.79999999701977,
+      "readyMs": 5717.0999999940395
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.6,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 66.7,
+    "over100": 0,
+    "cpu": 5.2,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 98,
+    "heap": 194,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 464,
+    "total": 5887,
+    "peakTask": 1088,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6451
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 133,
+    "memoryEnd": 181
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540290934-5-warm",
+    "variant": "off",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1498.8999999910593,
+    "first": 1990.5999999940395,
+    "lobby": 1990.699999988079,
+    "assets": 3102.199999988079,
+    "join": 199.5,
+    "video": {
+      "disable": true,
+      "initMs": 105.59999999403954,
+      "reason": "disabled",
+      "stoppedMs": 118.09999999403954,
+      "readyMs": 3102.199999988079
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.53,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 5.4,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 96,
+    "heap": 191,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 438,
+    "total": 3311,
+    "peakTask": 492,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6451
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 136,
+    "memoryEnd": 184
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540325664-6-cold",
+    "variant": "video",
+    "cold": true,
+    "bytes": 634414,
+    "requests": 1,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 2031.199999988079,
+    "first": 3068.0999999940395,
+    "lobby": 3068.0999999940395,
+    "assets": 5990.5,
+    "join": 150.7,
+    "video": {
+      "disable": false,
+      "initMs": 118.8999999910593,
+      "muted": true,
+      "requestedMs": 218.19999998807907,
+      "totalVideoFrames": 14,
+      "droppedVideoFrames": 4,
+      "mediaTime": 0.432627,
+      "startedMs": 1097.8999999910593,
+      "firstFrameMs": 1099.0999999940395,
+      "reason": "dropped-frames",
+      "stoppedMs": 1331,
+      "readyMs": 5990.5999999940395
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.75,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.4,
+    "over100": 0,
+    "cpu": 5.4,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 98,
+    "heap": 199,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 567,
+    "total": 6146,
+    "peakTask": 1037,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6453
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "intro.617a832b2779eadf739d4d33438218e1913d88a2db1958498615e4a8e8ef10ee.mp4",
+        634714
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 120,
+    "memoryEnd": 192
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540363277-7-warm",
+    "variant": "video",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1955.6000000089407,
+    "first": 2471.2999999970198,
+    "lobby": 2727.1000000089407,
+    "assets": 3884.2000000029802,
+    "join": 138.9,
+    "video": {
+      "disable": false,
+      "initMs": 104,
+      "muted": true,
+      "requestedMs": 251.79999999701977,
+      "totalVideoFrames": 50,
+      "droppedVideoFrames": 3,
+      "mediaTime": 1.91048,
+      "startedMs": 745.2000000029802,
+      "firstFrameMs": 745.6000000089407,
+      "reason": "dropped-frames",
+      "stoppedMs": 2652.7999999970198,
+      "readyMs": 3884.2000000029802
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.57,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 5.2,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 96,
+    "heap": 200,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 636,
+    "total": 4031,
+    "peakTask": 515,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6453
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "intro.617a832b2779eadf739d4d33438218e1913d88a2db1958498615e4a8e8ef10ee.mp4",
+        0
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 116,
+    "memoryEnd": 192
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540398730-8-cold",
+    "variant": "off",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1970.2999999970198,
+    "first": 2978.8999999910593,
+    "lobby": 2978.8999999910593,
+    "assets": 5857.5,
+    "join": 206,
+    "video": {
+      "disable": true,
+      "initMs": 130.59999999403954,
+      "reason": "disabled",
+      "stoppedMs": 133,
+      "readyMs": 5857.5
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.64,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 5.5,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 98,
+    "heap": 196,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 500,
+    "total": 6071,
+    "peakTask": 1009,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6451
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 127,
+    "memoryEnd": 196
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540436270-9-warm",
+    "variant": "off",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1516.2999999970198,
+    "first": 2019,
+    "lobby": 2019.0999999940395,
+    "assets": 3217.7999999970198,
+    "join": 215.6,
+    "video": {
+      "disable": true,
+      "initMs": 98.59999999403954,
+      "reason": "disabled",
+      "stoppedMs": 109.8999999910593,
+      "readyMs": 3217.7999999970198
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.58,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.4,
+    "over100": 0,
+    "cpu": 5.3,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 231,
+    "textures": 96,
+    "heap": 199,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 430,
+    "total": 3441,
+    "peakTask": 503,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6451
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 109,
+    "memoryEnd": 183
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540471149-10-cold",
+    "variant": "video",
+    "cold": true,
+    "bytes": 634414,
+    "requests": 1,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 2373.4000000059605,
+    "first": 3388.1000000089407,
+    "lobby": 3388.1000000089407,
+    "assets": 6329.5,
+    "join": 151.2,
+    "video": {
+      "disable": false,
+      "initMs": 140.5,
+      "muted": true,
+      "requestedMs": 280.70000000298023,
+      "totalVideoFrames": 20,
+      "droppedVideoFrames": 7,
+      "mediaTime": 0.673576,
+      "startedMs": 962.1000000089407,
+      "firstFrameMs": 962.4000000059605,
+      "reason": "dropped-frames",
+      "stoppedMs": 1541.4000000059605,
+      "readyMs": 6329.600000008941
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.48,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 83.6,
+    "over100": 0,
+    "cpu": 5.2,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 234,
+    "textures": 98,
+    "heap": 202,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 734,
+    "total": 6493,
+    "peakTask": 1015,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6454
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "intro.617a832b2779eadf739d4d33438218e1913d88a2db1958498615e4a8e8ef10ee.mp4",
+        634714
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 119,
+    "memoryEnd": 202
+  },
+  {
+    "id": "2407f926b547b859-intro-720-1798540509110-11-warm",
+    "variant": "video",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1814,
+    "first": 2329.5,
+    "lobby": 3675.2999999970198,
+    "assets": 3809,
+    "join": 165.5,
+    "video": {
+      "disable": false,
+      "initMs": 110.3999999910593,
+      "muted": true,
+      "requestedMs": 256.8999999910593,
+      "totalVideoFrames": 67,
+      "droppedVideoFrames": 3,
+      "mediaTime": 2.664863,
+      "firstFrameMs": 931.2999999970198,
+      "startedMs": 956.5999999940395,
+      "reason": "dropped-frames",
+      "stoppedMs": 3660.8999999910593,
+      "readyMs": 3809
+    },
+    "n": 1796,
+    "fps": 59.84,
+    "low": 46.45,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 100,
+    "over100": 0,
+    "cpu": 5.3,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 234,
+    "textures": 96,
+    "heap": 189,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "intro",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 592,
+    "total": 3984,
+    "peakTask": 515,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6454
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "intro.617a832b2779eadf739d4d33438218e1913d88a2db1958498615e4a8e8ef10ee.mp4",
+        0
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 145,
+    "memoryEnd": 176
+  },
+  {
+    "id": "2407f926b547b859-replay-ultra-720-1798539773393-0-cold",
+    "variant": "replay-ultra",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 3873.7000000029802,
+    "first": 5415.9000000059605,
+    "lobby": 5416.100000008941,
+    "assets": 9112.29999999702,
+    "join": 277.8,
+    "video": {
+      "disable": true,
+      "initMs": 168.29999999701977,
+      "reason": "disabled",
+      "stoppedMs": 171,
+      "readyMs": 9112.40000000596
+    },
+    "n": 1774,
+    "fps": 59.1,
+    "low": 23.95,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 116.7,
+    "over100": 1,
+    "cpu": 5.6,
+    "calls": 138,
+    "triangles": 463514,
+    "geo": 421,
+    "textures": 102,
+    "heap": 294,
+    "build": 3,
+    "errors": [],
+    "scenes": {
+      "barrage": {
+        "n": 140,
+        "fps": 56,
+        "low": 10.91,
+        "p95": 16.8,
+        "p99": 66.6,
+        "max": 116.7,
+        "over100": 1,
+        "cpu": 6.8,
+        "calls": 156,
+        "triangles": 502045,
+        "geo": 321,
+        "textures": 88,
+        "heap": 287,
+        "build": 3
+      },
+      "doorway": {
+        "n": 149,
+        "fps": 59.21,
+        "low": 29.94,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 49.9,
+        "over100": 0,
+        "cpu": 5.3,
+        "calls": 122,
+        "triangles": 347744,
+        "geo": 240,
+        "textures": 81,
+        "heap": 209,
+        "build": 3
+      },
+      "distantFire": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.9,
+        "calls": 137,
+        "triangles": 455596,
+        "geo": 241,
+        "textures": 86,
+        "heap": 209,
+        "build": 0
+      },
+      "backlight": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.5,
+        "calls": 121,
+        "triangles": 392886,
+        "geo": 249,
+        "textures": 82,
+        "heap": 201,
+        "build": 0
+      },
+      "smoke": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.4,
+        "calls": 128,
+        "triangles": 417200,
+        "geo": 249,
+        "textures": 86,
+        "heap": 196,
+        "build": 0
+      },
+      "crossing": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.5,
+        "calls": 134,
+        "triangles": 463514,
+        "geo": 249,
+        "textures": 87,
+        "heap": 199,
+        "build": 0
+      },
+      "scope": {
+        "n": 146,
+        "fps": 58.4,
+        "low": 19.98,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 83.2,
+        "over100": 0,
+        "cpu": 6.8,
+        "calls": 190,
+        "triangles": 528762,
+        "geo": 342,
+        "textures": 87,
+        "heap": 216,
+        "build": 3
+      },
+      "mirror": {
+        "n": 145,
+        "fps": 58,
+        "low": 17.09,
+        "p95": 16.8,
+        "p99": 17,
+        "max": 100,
+        "over100": 0,
+        "cpu": 6.8,
+        "calls": 245,
+        "triangles": 745904,
+        "geo": 355,
+        "textures": 89,
+        "heap": 226,
+        "build": 2
+      },
+      "turret": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 5,
+        "calls": 96,
+        "triangles": 312832,
+        "geo": 316,
+        "textures": 89,
+        "heap": 226,
+        "build": 2
+      },
+      "thermal": {
+        "n": 144,
+        "fps": 57.6,
+        "low": 17.14,
+        "p95": 16.8,
+        "p99": 33.4,
+        "max": 83.3,
+        "over100": 0,
+        "cpu": 8.1,
+        "calls": 299,
+        "triangles": 843768,
+        "geo": 421,
+        "textures": 90,
+        "heap": 262,
+        "build": 3
+      },
+      "range": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 5.6,
+        "calls": 155,
+        "triangles": 530425,
+        "geo": 418,
+        "textures": 102,
+        "heap": 277,
+        "build": 2
+      },
+      "midfield": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 5.9,
+        "calls": 212,
+        "triangles": 636014,
+        "geo": 321,
+        "textures": 102,
+        "heap": 294,
+        "build": 0
+      }
+    },
+    "version": "after",
+    "type": "replay",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "init": 1245,
+    "total": 9399,
+    "peakTask": 1543,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        5986
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "game.js",
+        763385
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 140,
+    "memoryEnd": 287
+  },
+  {
+    "id": "2407f926b547b859-replay-ultra-720-1798540755240-0-cold",
+    "variant": "replay-ultra",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 3015.2999999970198,
+    "first": 4028.4000000059605,
+    "lobby": 4028.6000000089407,
+    "assets": 6682.29999999702,
+    "join": 205.1,
+    "video": {
+      "disable": true,
+      "initMs": 148.1000000089407,
+      "reason": "disabled",
+      "stoppedMs": 150.70000000298023,
+      "readyMs": 6682.4000000059605
+    },
+    "n": 1784,
+    "fps": 59.44,
+    "low": 30.72,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 100,
+    "over100": 0,
+    "cpu": 5.5,
+    "calls": 138,
+    "triangles": 463514,
+    "geo": 422,
+    "textures": 102,
+    "heap": 289,
+    "build": 3,
+    "errors": [],
+    "scenes": {
+      "barrage": {
+        "n": 146,
+        "fps": 58.01,
+        "low": 17.17,
+        "p95": 16.8,
+        "p99": 33.2,
+        "max": 83.3,
+        "over100": 0,
+        "cpu": 5.4,
+        "calls": 156,
+        "triangles": 502429,
+        "geo": 322,
+        "textures": 88,
+        "heap": 275,
+        "build": 2
+      },
+      "doorway": {
+        "n": 149,
+        "fps": 59.6,
+        "low": 39.92,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 33.3,
+        "over100": 0,
+        "cpu": 4.3,
+        "calls": 122,
+        "triangles": 347744,
+        "geo": 241,
+        "textures": 81,
+        "heap": 211,
+        "build": 3
+      },
+      "distantFire": {
+        "n": 150,
+        "fps": 60,
+        "low": 59,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17,
+        "over100": 0,
+        "cpu": 3.9,
+        "calls": 137,
+        "triangles": 455596,
+        "geo": 242,
+        "textures": 86,
+        "heap": 218,
+        "build": 0
+      },
+      "backlight": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 3.9,
+        "calls": 121,
+        "triangles": 392886,
+        "geo": 250,
+        "textures": 82,
+        "heap": 218,
+        "build": 0
+      },
+      "smoke": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.5,
+        "calls": 128,
+        "triangles": 417200,
+        "geo": 250,
+        "textures": 86,
+        "heap": 197,
+        "build": 0
+      },
+      "crossing": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.3,
+        "calls": 134,
+        "triangles": 463514,
+        "geo": 250,
+        "textures": 87,
+        "heap": 197,
+        "build": 0
+      },
+      "scope": {
+        "n": 147,
+        "fps": 58.8,
+        "low": 23.95,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 66.7,
+        "over100": 0,
+        "cpu": 7,
+        "calls": 191,
+        "triangles": 539086,
+        "geo": 347,
+        "textures": 87,
+        "heap": 209,
+        "build": 3
+      },
+      "mirror": {
+        "n": 149,
+        "fps": 59.6,
+        "low": 39.92,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 33.3,
+        "over100": 0,
+        "cpu": 8.2,
+        "calls": 245,
+        "triangles": 745824,
+        "geo": 359,
+        "textures": 89,
+        "heap": 218,
+        "build": 2
+      },
+      "turret": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 5.3,
+        "calls": 96,
+        "triangles": 312832,
+        "geo": 317,
+        "textures": 89,
+        "heap": 216,
+        "build": 2
+      },
+      "thermal": {
+        "n": 143,
+        "fps": 57.2,
+        "low": 13.33,
+        "p95": 16.8,
+        "p99": 50,
+        "max": 100,
+        "over100": 0,
+        "cpu": 9.8,
+        "calls": 309,
+        "triangles": 860639,
+        "geo": 422,
+        "textures": 90,
+        "heap": 284,
+        "build": 3
+      },
+      "range": {
+        "n": 150,
+        "fps": 60,
+        "low": 58.82,
+        "p95": 16.8,
+        "p99": 17,
+        "max": 17,
+        "over100": 0,
+        "cpu": 6,
+        "calls": 155,
+        "triangles": 530425,
+        "geo": 419,
+        "textures": 102,
+        "heap": 284,
+        "build": 3
+      },
+      "midfield": {
+        "n": 150,
+        "fps": 60.01,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 6.8,
+        "calls": 212,
+        "triangles": 636014,
+        "geo": 322,
+        "textures": 102,
+        "heap": 289,
+        "build": 1
+      }
+    },
+    "version": "after",
+    "type": "replay",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "init": 1006,
+    "total": 6895,
+    "peakTask": 1014,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6472
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "game.js",
+        763385
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 141,
+    "memoryEnd": 275
+  },
+  {
+    "id": "2407f926b547b859-replay-ultra-720-1798540793634-1-warm",
+    "variant": "replay-ultra",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 2184.8999999910593,
+    "first": 2810.7000000029802,
+    "lobby": 2810.8999999910593,
+    "assets": 3967.7000000029802,
+    "join": 260.1,
+    "video": {
+      "disable": true,
+      "initMs": 126.70000000298023,
+      "reason": "disabled",
+      "stoppedMs": 144,
+      "readyMs": 3967.7999999970198
+    },
+    "n": 1793,
+    "fps": 59.74,
+    "low": 41.16,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 99.9,
+    "over100": 0,
+    "cpu": 5.8,
+    "calls": 138,
+    "triangles": 463514,
+    "geo": 422,
+    "textures": 100,
+    "heap": 290,
+    "build": 3,
+    "errors": [],
+    "scenes": {
+      "barrage": {
+        "n": 145,
+        "fps": 57.62,
+        "low": 15.02,
+        "p95": 16.9,
+        "p99": 33.3,
+        "max": 99.9,
+        "over100": 0,
+        "cpu": 7.2,
+        "calls": 156,
+        "triangles": 501467,
+        "geo": 322,
+        "textures": 86,
+        "heap": 278,
+        "build": 3
+      },
+      "doorway": {
+        "n": 148,
+        "fps": 59.2,
+        "low": 29.94,
+        "p95": 16.9,
+        "p99": 17,
+        "max": 49.8,
+        "over100": 0,
+        "cpu": 5.5,
+        "calls": 122,
+        "triangles": 347744,
+        "geo": 239,
+        "textures": 79,
+        "heap": 206,
+        "build": 3
+      },
+      "distantFire": {
+        "n": 150,
+        "fps": 60,
+        "low": 58.48,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17.3,
+        "over100": 0,
+        "cpu": 5,
+        "calls": 137,
+        "triangles": 455596,
+        "geo": 240,
+        "textures": 84,
+        "heap": 206,
+        "build": 0
+      },
+      "backlight": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 5,
+        "calls": 121,
+        "triangles": 392886,
+        "geo": 248,
+        "textures": 80,
+        "heap": 211,
+        "build": 0
+      },
+      "smoke": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 5.1,
+        "calls": 128,
+        "triangles": 417200,
+        "geo": 248,
+        "textures": 84,
+        "heap": 193,
+        "build": 0
+      },
+      "crossing": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.8,
+        "calls": 134,
+        "triangles": 463514,
+        "geo": 249,
+        "textures": 85,
+        "heap": 192,
+        "build": 0
+      },
+      "scope": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 8,
+        "calls": 191,
+        "triangles": 539086,
+        "geo": 343,
+        "textures": 85,
+        "heap": 223,
+        "build": 3
+      },
+      "mirror": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 7.9,
+        "calls": 245,
+        "triangles": 745820,
+        "geo": 356,
+        "textures": 87,
+        "heap": 224,
+        "build": 2
+      },
+      "turret": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 5.1,
+        "calls": 96,
+        "triangles": 312832,
+        "geo": 317,
+        "textures": 87,
+        "heap": 225,
+        "build": 2
+      },
+      "thermal": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 9.4,
+        "calls": 314,
+        "triangles": 865535,
+        "geo": 422,
+        "textures": 88,
+        "heap": 273,
+        "build": 3
+      },
+      "range": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 6,
+        "calls": 155,
+        "triangles": 530425,
+        "geo": 419,
+        "textures": 100,
+        "heap": 290,
+        "build": 2
+      },
+      "midfield": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 7.2,
+        "calls": 212,
+        "triangles": 636014,
+        "geo": 322,
+        "textures": 100,
+        "heap": 290,
+        "build": 0
+      }
+    },
+    "version": "after",
+    "type": "replay",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "init": 640,
+    "total": 4237,
+    "peakTask": 626,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6472
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 111,
+    "memoryEnd": 278
+  },
+  {
+    "id": "2407f926b547b859-tour-ultra-720-1798539690435-0-cold",
+    "variant": "tour-ultra",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 1890.7000000029802,
+    "first": 2939.4000000059605,
+    "lobby": 2939.5,
+    "assets": 5758.20000000298,
+    "join": 214.2,
+    "video": {
+      "disable": true,
+      "initMs": 143.20000000298023,
+      "reason": "disabled",
+      "stoppedMs": 145.70000000298023,
+      "readyMs": 5758.29999999702
+    },
+    "n": 1791,
+    "fps": 59.67,
+    "low": 38.32,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.5,
+    "over100": 0,
+    "cpu": 5.4,
+    "calls": 131,
+    "triangles": 307371,
+    "geo": 405,
+    "textures": 148,
+    "heap": 329,
+    "build": 20,
+    "errors": [],
+    "scenes": {
+      "spawn": {
+        "n": 147,
+        "fps": 58.41,
+        "low": 19.94,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 83.5,
+        "over100": 0,
+        "cpu": 6.6,
+        "calls": 146,
+        "triangles": 439668,
+        "geo": 372,
+        "textures": 118,
+        "heap": 204,
+        "build": 3
+      },
+      "downtown": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.2,
+        "calls": 95,
+        "triangles": 318705,
+        "geo": 293,
+        "textures": 87,
+        "heap": 193,
+        "build": 4
+      },
+      "flight": {
+        "n": 149,
+        "fps": 59.6,
+        "low": 39.76,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 33.4,
+        "over100": 0,
+        "cpu": 8.3,
+        "calls": 317,
+        "triangles": 821547,
+        "geo": 359,
+        "textures": 140,
+        "heap": 267,
+        "build": 3
+      },
+      "flyover": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 7.4,
+        "calls": 291,
+        "triangles": 744716,
+        "geo": 405,
+        "textures": 148,
+        "heap": 283,
+        "build": 2
+      },
+      "park": {
+        "n": 150,
+        "fps": 60,
+        "low": 58.82,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17.1,
+        "over100": 0,
+        "cpu": 3.3,
+        "calls": 74,
+        "triangles": 196333,
+        "geo": 401,
+        "textures": 120,
+        "heap": 283,
+        "build": 20
+      },
+      "arcadeWest": {
+        "n": 150,
+        "fps": 60,
+        "low": 59,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17,
+        "over100": 0,
+        "cpu": 4.2,
+        "calls": 119,
+        "triangles": 293985,
+        "geo": 313,
+        "textures": 120,
+        "heap": 320,
+        "build": 3
+      },
+      "arcadeEast": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.8,
+        "calls": 96,
+        "triangles": 189516,
+        "geo": 323,
+        "textures": 120,
+        "heap": 329,
+        "build": 4
+      },
+      "boarding": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 5.8,
+        "calls": 127,
+        "triangles": 284582,
+        "geo": 313,
+        "textures": 116,
+        "heap": 198,
+        "build": 2
+      },
+      "leaving": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 5,
+        "calls": 131,
+        "triangles": 285002,
+        "geo": 314,
+        "textures": 116,
+        "heap": 211,
+        "build": 1
+      },
+      "hijackNear": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 5,
+        "calls": 132,
+        "triangles": 296900,
+        "geo": 314,
+        "textures": 116,
+        "heap": 208,
+        "build": 0
+      },
+      "hijackFar": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 5,
+        "calls": 132,
+        "triangles": 296900,
+        "geo": 314,
+        "textures": 116,
+        "heap": 168,
+        "build": 0
+      },
+      "scopeSwitch": {
+        "n": 145,
+        "fps": 58,
+        "low": 17.15,
+        "p95": 16.8,
+        "p99": 50,
+        "max": 66.6,
+        "over100": 0,
+        "cpu": 7.1,
+        "calls": 147,
+        "triangles": 449476,
+        "geo": 397,
+        "textures": 120,
+        "heap": 204,
+        "build": 3
+      }
+    },
+    "version": "after",
+    "type": "tour",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "init": 506,
+    "total": 5980,
+    "peakTask": 1049,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        5982
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "game.js",
+        762554
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 122,
+    "memoryEnd": 204
+  },
+  {
+    "id": "2407f926b547b859-tour-ultra-720-1798540911363-0-cold",
+    "variant": "tour-ultra",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 1977.2000000029802,
+    "first": 3178,
+    "lobby": 3178,
+    "assets": 5930.5999999940395,
+    "join": 185,
+    "video": {
+      "disable": true,
+      "initMs": 139.20000000298023,
+      "reason": "disabled",
+      "stoppedMs": 141.59999999403954,
+      "readyMs": 5930.70000000298
+    },
+    "n": 1792,
+    "fps": 59.7,
+    "low": 39.67,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 4.5,
+    "calls": 131,
+    "triangles": 307371,
+    "geo": 422,
+    "textures": 148,
+    "heap": 300,
+    "build": 25,
+    "errors": [],
+    "scenes": {
+      "spawn": {
+        "n": 147,
+        "fps": 58.41,
+        "low": 19.92,
+        "p95": 16.8,
+        "p99": 17.1,
+        "max": 83.3,
+        "over100": 0,
+        "cpu": 5.6,
+        "calls": 147,
+        "triangles": 439816,
+        "geo": 376,
+        "textures": 118,
+        "heap": 238,
+        "build": 3
+      },
+      "downtown": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.1,
+        "calls": 95,
+        "triangles": 318739,
+        "geo": 295,
+        "textures": 87,
+        "heap": 197,
+        "build": 3
+      },
+      "flight": {
+        "n": 149,
+        "fps": 59.6,
+        "low": 39.92,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 33.2,
+        "over100": 0,
+        "cpu": 7.9,
+        "calls": 317,
+        "triangles": 821547,
+        "geo": 361,
+        "textures": 140,
+        "heap": 267,
+        "build": 4
+      },
+      "flyover": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 6.3,
+        "calls": 291,
+        "triangles": 744716,
+        "geo": 407,
+        "textures": 148,
+        "heap": 278,
+        "build": 2
+      },
+      "park": {
+        "n": 150,
+        "fps": 60,
+        "low": 58.82,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 17.2,
+        "over100": 0,
+        "cpu": 3.3,
+        "calls": 74,
+        "triangles": 196333,
+        "geo": 403,
+        "textures": 120,
+        "heap": 300,
+        "build": 25
+      },
+      "arcadeWest": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.3,
+        "calls": 119,
+        "triangles": 295901,
+        "geo": 313,
+        "textures": 120,
+        "heap": 219,
+        "build": 2
+      },
+      "arcadeEast": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 17,
+        "over100": 0,
+        "cpu": 4.4,
+        "calls": 97,
+        "triangles": 204478,
+        "geo": 329,
+        "textures": 120,
+        "heap": 272,
+        "build": 4
+      },
+      "boarding": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 3.5,
+        "calls": 127,
+        "triangles": 284582,
+        "geo": 313,
+        "textures": 116,
+        "heap": 296,
+        "build": 2
+      },
+      "leaving": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 3.7,
+        "calls": 131,
+        "triangles": 285002,
+        "geo": 314,
+        "textures": 116,
+        "heap": 296,
+        "build": 0
+      },
+      "hijackNear": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.1,
+        "calls": 132,
+        "triangles": 296900,
+        "geo": 314,
+        "textures": 116,
+        "heap": 186,
+        "build": 1
+      },
+      "hijackFar": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 3.9,
+        "calls": 132,
+        "triangles": 296900,
+        "geo": 314,
+        "textures": 116,
+        "heap": 191,
+        "build": 0
+      },
+      "scopeSwitch": {
+        "n": 146,
+        "fps": 58.4,
+        "low": 20,
+        "p95": 16.8,
+        "p99": 33.3,
+        "max": 66.7,
+        "over100": 0,
+        "cpu": 5.8,
+        "calls": 170,
+        "triangles": 531132,
+        "geo": 422,
+        "textures": 120,
+        "heap": 238,
+        "build": 3
+      }
+    },
+    "version": "after",
+    "type": "tour",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "init": 521,
+    "total": 6126,
+    "peakTask": 1201,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6468
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "game.js",
+        762554
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 138,
+    "memoryEnd": 238
+  },
+  {
+    "id": "2407f926b547b859-tour-ultra-720-1798540948978-1-warm",
+    "variant": "tour-ultra",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 2333.0999999940395,
+    "first": 2891,
+    "lobby": 2891.2000000029802,
+    "assets": 3856.7000000029802,
+    "join": 200.7,
+    "video": {
+      "disable": true,
+      "initMs": 151.09999999403954,
+      "reason": "disabled",
+      "stoppedMs": 161.09999999403954,
+      "readyMs": 3856.7000000029802
+    },
+    "n": 1795,
+    "fps": 59.8,
+    "low": 44.58,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 66.6,
+    "over100": 0,
+    "cpu": 4.7,
+    "calls": 131,
+    "triangles": 307371,
+    "geo": 421,
+    "textures": 146,
+    "heap": 326,
+    "build": 32,
+    "errors": [],
+    "scenes": {
+      "spawn": {
+        "n": 147,
+        "fps": 58.41,
+        "low": 20,
+        "p95": 16.8,
+        "p99": 33.4,
+        "max": 66.6,
+        "over100": 0,
+        "cpu": 5.7,
+        "calls": 146,
+        "triangles": 439772,
+        "geo": 376,
+        "textures": 116,
+        "heap": 219,
+        "build": 4
+      },
+      "downtown": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.5,
+        "calls": 95,
+        "triangles": 318739,
+        "geo": 293,
+        "textures": 85,
+        "heap": 200,
+        "build": 3
+      },
+      "flight": {
+        "n": 149,
+        "fps": 59.6,
+        "low": 39.68,
+        "p95": 16.8,
+        "p99": 17,
+        "max": 33.4,
+        "over100": 0,
+        "cpu": 7.8,
+        "calls": 317,
+        "triangles": 821475,
+        "geo": 359,
+        "textures": 138,
+        "heap": 265,
+        "build": 2
+      },
+      "flyover": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 7.5,
+        "calls": 291,
+        "triangles": 744716,
+        "geo": 405,
+        "textures": 146,
+        "heap": 275,
+        "build": 2
+      },
+      "park": {
+        "n": 149,
+        "fps": 59.6,
+        "low": 39.92,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 33.3,
+        "over100": 0,
+        "cpu": 3.3,
+        "calls": 74,
+        "triangles": 196333,
+        "geo": 401,
+        "textures": 118,
+        "heap": 307,
+        "build": 32
+      },
+      "arcadeWest": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.5,
+        "calls": 119,
+        "triangles": 285220,
+        "geo": 312,
+        "textures": 118,
+        "heap": 326,
+        "build": 2
+      },
+      "arcadeEast": {
+        "n": 150,
+        "fps": 60,
+        "low": 59,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17,
+        "over100": 0,
+        "cpu": 4.2,
+        "calls": 97,
+        "triangles": 204478,
+        "geo": 325,
+        "textures": 118,
+        "heap": 236,
+        "build": 3
+      },
+      "boarding": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.3,
+        "calls": 127,
+        "triangles": 284582,
+        "geo": 312,
+        "textures": 114,
+        "heap": 260,
+        "build": 3
+      },
+      "leaving": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4,
+        "calls": 131,
+        "triangles": 285002,
+        "geo": 313,
+        "textures": 114,
+        "heap": 259,
+        "build": 0
+      },
+      "hijackNear": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 3.9,
+        "calls": 132,
+        "triangles": 296900,
+        "geo": 314,
+        "textures": 114,
+        "heap": 259,
+        "build": 0
+      },
+      "hijackFar": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 3.7,
+        "calls": 132,
+        "triangles": 296900,
+        "geo": 314,
+        "textures": 114,
+        "heap": 191,
+        "build": 0
+      },
+      "scopeSwitch": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 6.2,
+        "calls": 161,
+        "triangles": 520948,
+        "geo": 421,
+        "textures": 118,
+        "heap": 219,
+        "build": 4
+      }
+    },
+    "version": "after",
+    "type": "tour",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "init": 988,
+    "total": 4064,
+    "peakTask": 824,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6468
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 102,
+    "memoryEnd": 219
+  },
+  {
+    "id": "2407f926b547b859-ultraLow-1080-1798539963363-0-cold",
+    "variant": "ultraLow",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1920,
+    "height": 1080,
+    "draw": [
+      1056,
+      594
+    ],
+    "created": 2008.1000000089407,
+    "first": 3117.1000000089407,
+    "lobby": 3117.300000011921,
+    "assets": 5860.9000000059605,
+    "join": 193.1,
+    "video": {
+      "disable": true,
+      "initMs": 130.90000000596046,
+      "reason": "disabled",
+      "stoppedMs": 132.90000000596046,
+      "readyMs": 5861
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.57,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 5,
+    "calls": 127,
+    "triangles": 378222,
+    "geo": 210,
+    "textures": 87,
+    "heap": 188,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "ultraLow",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "1056 × 594",
+    "init": 501,
+    "total": 6061,
+    "peakTask": 1109,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6465
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1920,
+      1080
+    ],
+    "ms": 30015,
+    "memoryStart": 134,
+    "memoryEnd": 169
+  },
+  {
+    "id": "2407f926b547b859-ultraLow-1080-1798540000891-1-warm",
+    "variant": "ultraLow",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1920,
+    "height": 1080,
+    "draw": [
+      1056,
+      594
+    ],
+    "created": 1604.7000000029802,
+    "first": 2116.9000000059605,
+    "lobby": 2117.0999999940395,
+    "assets": 3061,
+    "join": 169.9,
+    "video": {
+      "disable": true,
+      "initMs": 116.90000000596046,
+      "reason": "disabled",
+      "stoppedMs": 124,
+      "readyMs": 3061
+    },
+    "n": 1798,
+    "fps": 59.9,
+    "low": 50.78,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 66.7,
+    "over100": 0,
+    "cpu": 4.7,
+    "calls": 127,
+    "triangles": 378222,
+    "geo": 210,
+    "textures": 85,
+    "heap": 187,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "ultraLow",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "1056 × 594",
+    "init": 481,
+    "total": 3239,
+    "peakTask": 512,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6465
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1920,
+      1080
+    ],
+    "ms": 30015,
+    "memoryStart": 126,
+    "memoryEnd": 164
+  },
+  {
+    "id": "2407f926b547b859-ultraLow-1080-1798540035561-2-cold",
+    "variant": "ultraLow",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1920,
+    "height": 1080,
+    "draw": [
+      1056,
+      594
+    ],
+    "created": 1899.7000000029802,
+    "first": 3097.2999999970198,
+    "lobby": 3097.5,
+    "assets": 5795.4000000059605,
+    "join": 203.8,
+    "video": {
+      "disable": true,
+      "initMs": 124.40000000596046,
+      "reason": "disabled",
+      "stoppedMs": 126.70000000298023,
+      "readyMs": 5795.5
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.57,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.2,
+    "over100": 0,
+    "cpu": 4.8,
+    "calls": 127,
+    "triangles": 378222,
+    "geo": 210,
+    "textures": 87,
+    "heap": 192,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "ultraLow",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "1056 × 594",
+    "init": 493,
+    "total": 6011,
+    "peakTask": 1198,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6465
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1920,
+      1080
+    ],
+    "ms": 30015,
+    "memoryStart": 129,
+    "memoryEnd": 169
+  },
+  {
+    "id": "2407f926b547b859-ultraLow-1080-1798540073006-3-warm",
+    "variant": "ultraLow",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1920,
+    "height": 1080,
+    "draw": [
+      1056,
+      594
+    ],
+    "created": 1553.2999999970198,
+    "first": 2036.5,
+    "lobby": 2036.699999988079,
+    "assets": 3013.5999999940395,
+    "join": 183.4,
+    "video": {
+      "disable": true,
+      "initMs": 121.29999999701977,
+      "reason": "disabled",
+      "stoppedMs": 127.69999998807907,
+      "readyMs": 3013.5999999940395
+    },
+    "n": 1798,
+    "fps": 59.9,
+    "low": 50.85,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 66.7,
+    "over100": 0,
+    "cpu": 4.7,
+    "calls": 127,
+    "triangles": 378222,
+    "geo": 210,
+    "textures": 85,
+    "heap": 192,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "ultraLow",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "1056 × 594",
+    "init": 471,
+    "total": 3203,
+    "peakTask": 483,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6465
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1920,
+      1080
+    ],
+    "ms": 30015,
+    "memoryStart": 111,
+    "memoryEnd": 186
+  },
+  {
+    "id": "2407f926b547b859-ultraLow-720-1798539815376-0-cold",
+    "variant": "ultraLow",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 3508,
+    "first": 4803.4000000059605,
+    "lobby": 4803.5,
+    "assets": 8104.70000000298,
+    "join": 252.4,
+    "video": {
+      "disable": true,
+      "initMs": 270.70000000298023,
+      "reason": "disabled",
+      "stoppedMs": 273.59999999403954,
+      "readyMs": 8104.70000000298
+    },
+    "n": 1796,
+    "fps": 59.84,
+    "low": 46.55,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 4.8,
+    "calls": 127,
+    "triangles": 378222,
+    "geo": 209,
+    "textures": 87,
+    "heap": 220,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "ultraLow",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "init": 1143,
+    "total": 8366,
+    "peakTask": 1296,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        5978
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 157,
+    "memoryEnd": 200
+  },
+  {
+    "id": "2407f926b547b859-ultraLow-720-1798539855259-1-warm",
+    "variant": "ultraLow",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 1574.2999999970198,
+    "first": 2048.2999999970198,
+    "lobby": 2048.5,
+    "assets": 3018,
+    "join": 168.2,
+    "video": {
+      "disable": true,
+      "initMs": 119.5,
+      "reason": "disabled",
+      "stoppedMs": 126.29999999701977,
+      "readyMs": 3018
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.54,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 66.6,
+    "over100": 0,
+    "cpu": 4.6,
+    "calls": 127,
+    "triangles": 378222,
+    "geo": 209,
+    "textures": 85,
+    "heap": 192,
+    "build": 4,
+    "errors": [],
+    "version": "after",
+    "type": "ultraLow",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "init": 501,
+    "total": 3194,
+    "peakTask": 474,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        5978
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 125,
+    "memoryEnd": 182
+  },
+  {
+    "id": "2407f926b547b859-ultraLow-720-1798539889899-2-cold",
+    "variant": "ultraLow",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 1955.5,
+    "first": 3056.9000000059605,
+    "lobby": 3057.300000011921,
+    "assets": 5871.100000008941,
+    "join": 191.5,
+    "video": {
+      "disable": true,
+      "initMs": 140.30000001192093,
+      "reason": "disabled",
+      "stoppedMs": 142.40000000596046,
+      "readyMs": 5871.20000000298
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.6,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.4,
+    "over100": 0,
+    "cpu": 4.7,
+    "calls": 127,
+    "triangles": 378222,
+    "geo": 210,
+    "textures": 87,
+    "heap": 189,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "ultraLow",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "init": 529,
+    "total": 6069,
+    "peakTask": 1102,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        5978
+      ],
+      [
+        "style.css",
+        12475
+      ],
+      [
+        "intro.js",
+        3608
+      ],
+      [
+        "game.js",
+        760926
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 118,
+    "memoryEnd": 171
+  },
+  {
+    "id": "2407f926b547b859-ultraLow-720-1798539927441-3-warm",
+    "variant": "ultraLow",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      704,
+      396
+    ],
+    "created": 2025.6000000089407,
+    "first": 2523.300000011921,
+    "lobby": 2523.4000000059605,
+    "assets": 3549.2000000029802,
+    "join": 215,
+    "video": {
+      "disable": true,
+      "initMs": 110.20000000298023,
+      "reason": "disabled",
+      "stoppedMs": 121.30000001192093,
+      "readyMs": 3549.300000011921
+    },
+    "n": 1796,
+    "fps": 59.84,
+    "low": 46.56,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 99.9,
+    "over100": 0,
+    "cpu": 4.5,
+    "calls": 127,
+    "triangles": 378222,
+    "geo": 210,
+    "textures": 85,
+    "heap": 194,
+    "build": 3,
+    "errors": [],
+    "version": "after",
+    "type": "ultraLow",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultraLow",
+    "size": "704 × 396",
+    "init": 468,
+    "total": 3777,
+    "peakTask": 498,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        5978
+      ],
+      [
+        "style.css",
+        300
+      ],
+      [
+        "game.js",
+        300
+      ],
+      [
+        "intro.js",
+        300
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "mid",
+      1280,
+      720
+    ],
+    "ms": 30015,
+    "memoryStart": 104,
+    "memoryEnd": 178
+  },
+  {
+    "id": "88f6d2f7fee8d49e-base-1080-1798537057568-0-cold",
+    "variant": "base",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1920,
+    "height": 1080,
+    "draw": [
+      1324,
+      745
+    ],
+    "created": 3501.7000000029802,
+    "first": 6325.300000011921,
+    "lobby": 6325.300000011921,
+    "assets": 13975.90000000596,
+    "join": 371.6,
+    "video": {
+      "disable": true
+    },
+    "n": 1785,
+    "fps": 59.47,
+    "low": 31.68,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 133.4,
+    "over100": 1,
+    "cpu": 6.5,
+    "calls": 128,
+    "triangles": 396324,
+    "geo": 287,
+    "textures": 143,
+    "heap": 231,
+    "build": 4,
+    "errors": [],
+    "version": "before",
+    "type": "base",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "1324 × 745",
+    "init": 1855,
+    "total": 14359,
+    "peakTask": 3130,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        2967
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750129
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      1324,
+      745
+    ],
+    "ms": 30015,
+    "memoryStart": 164,
+    "memoryEnd": 231
+  },
+  {
+    "id": "88f6d2f7fee8d49e-base-1080-1798537103695-1-warm",
+    "variant": "base",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1920,
+    "height": 1080,
+    "draw": [
+      1324,
+      745
+    ],
+    "created": 2965,
+    "first": 4570.4000000059605,
+    "lobby": 4570.4000000059605,
+    "assets": 7511.800000011921,
+    "join": 281.8,
+    "video": {
+      "disable": true
+    },
+    "n": 1785,
+    "fps": 59.47,
+    "low": 31.64,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 100.1,
+    "over100": 1,
+    "cpu": 6.3,
+    "calls": 128,
+    "triangles": 396324,
+    "geo": 287,
+    "textures": 143,
+    "heap": 227,
+    "build": 4,
+    "errors": [],
+    "version": "before",
+    "type": "base",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "1324 × 745",
+    "init": 1721,
+    "total": 7804,
+    "peakTask": 2706,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        2967
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750129
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      1324,
+      745
+    ],
+    "ms": 30015,
+    "memoryStart": 180,
+    "memoryEnd": 201
+  },
+  {
+    "id": "88f6d2f7fee8d49e-base-1080-1798537143264-2-cold",
+    "variant": "base",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1920,
+    "height": 1080,
+    "draw": [
+      1324,
+      745
+    ],
+    "created": 3408.5999999940395,
+    "first": 5724,
+    "lobby": 5724,
+    "assets": 11374.199999988079,
+    "join": 306,
+    "video": {
+      "disable": true
+    },
+    "n": 1793,
+    "fps": 59.74,
+    "low": 41.27,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 116.8,
+    "over100": 1,
+    "cpu": 6.2,
+    "calls": 128,
+    "triangles": 396324,
+    "geo": 287,
+    "textures": 143,
+    "heap": 218,
+    "build": 4,
+    "errors": [],
+    "version": "before",
+    "type": "base",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "1324 × 745",
+    "init": 1693,
+    "total": 11686,
+    "peakTask": 3108,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        2967
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750129
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      1324,
+      745
+    ],
+    "ms": 30015,
+    "memoryStart": 164,
+    "memoryEnd": 198
+  },
+  {
+    "id": "88f6d2f7fee8d49e-base-1080-1798537186522-3-warm",
+    "variant": "base",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1920,
+    "height": 1080,
+    "draw": [
+      1324,
+      745
+    ],
+    "created": 2855.7000000029802,
+    "first": 4063,
+    "lobby": 4063.1000000089407,
+    "assets": 7489.9000000059605,
+    "join": 280.4,
+    "video": {
+      "disable": true
+    },
+    "n": 1795,
+    "fps": 59.8,
+    "low": 44.73,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.2,
+    "over100": 0,
+    "cpu": 5,
+    "calls": 128,
+    "triangles": 396324,
+    "geo": 287,
+    "textures": 143,
+    "heap": 207,
+    "build": 4,
+    "errors": [],
+    "version": "before",
+    "type": "base",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "1324 × 745",
+    "init": 1634,
+    "total": 7777,
+    "peakTask": 2584,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        2967
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750129
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      1324,
+      745
+    ],
+    "ms": 30015,
+    "memoryStart": 172,
+    "memoryEnd": 193
+  },
+  {
+    "id": "88f6d2f7fee8d49e-base-720-1798537475386-0-cold",
+    "variant": "base",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      883,
+      496
+    ],
+    "created": 2420.2000000029802,
+    "first": 3997.5999999940395,
+    "lobby": 3997.5999999940395,
+    "assets": 8311.59999999404,
+    "join": 194.7,
+    "video": {
+      "disable": true
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.64,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 4.8,
+    "calls": 128,
+    "triangles": 396324,
+    "geo": 287,
+    "textures": 143,
+    "heap": 240,
+    "build": 3,
+    "errors": [],
+    "version": "before",
+    "type": "base",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "883 × 496",
+    "init": 1179,
+    "total": 8518,
+    "peakTask": 2194,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        3869
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750132
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 182,
+    "memoryEnd": 225
+  },
+  {
+    "id": "88f6d2f7fee8d49e-base-720-1798537515397-1-warm",
+    "variant": "base",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      883,
+      496
+    ],
+    "created": 1717.0999999940395,
+    "first": 2644.2999999970198,
+    "lobby": 2644.2999999970198,
+    "assets": 4963,
+    "join": 194.1,
+    "video": {
+      "disable": true
+    },
+    "n": 1782,
+    "fps": 59.37,
+    "low": 28.98,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 183.4,
+    "over100": 2,
+    "cpu": 5,
+    "calls": 128,
+    "triangles": 396324,
+    "geo": 287,
+    "textures": 143,
+    "heap": 225,
+    "build": 3,
+    "errors": [],
+    "version": "before",
+    "type": "base",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "883 × 496",
+    "init": 812,
+    "total": 5165,
+    "peakTask": 1521,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        3869
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750132
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 182,
+    "memoryEnd": 199
+  },
+  {
+    "id": "88f6d2f7fee8d49e-base-720-1798537552026-2-cold",
+    "variant": "base",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      883,
+      496
+    ],
+    "created": 2275.5,
+    "first": 3914,
+    "lobby": 3914,
+    "assets": 8828.89999999106,
+    "join": 166.1,
+    "video": {
+      "disable": true
+    },
+    "n": 1793,
+    "fps": 59.74,
+    "low": 41.24,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 50,
+    "over100": 0,
+    "cpu": 5.4,
+    "calls": 128,
+    "triangles": 396324,
+    "geo": 287,
+    "textures": 143,
+    "heap": 245,
+    "build": 2,
+    "errors": [],
+    "version": "before",
+    "type": "base",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "883 × 496",
+    "init": 1142,
+    "total": 8999,
+    "peakTask": 2033,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        3869
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750132
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30016,
+    "memoryStart": 212,
+    "memoryEnd": 189
+  },
+  {
+    "id": "88f6d2f7fee8d49e-base-720-1798537592575-3-warm",
+    "variant": "base",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      883,
+      496
+    ],
+    "created": 2723.7999999970198,
+    "first": 3692.7000000029802,
+    "lobby": 3692.7000000029802,
+    "assets": 6298.5999999940395,
+    "join": 215.9,
+    "video": {
+      "disable": true
+    },
+    "n": 1799,
+    "fps": 59.94,
+    "low": 53.33,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 50,
+    "over100": 0,
+    "cpu": 4.7,
+    "calls": 128,
+    "triangles": 396324,
+    "geo": 287,
+    "textures": 143,
+    "heap": 213,
+    "build": 2,
+    "errors": [],
+    "version": "before",
+    "type": "base",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "883 × 496",
+    "init": 973,
+    "total": 6522,
+    "peakTask": 2522,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        3869
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750132
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 199,
+    "memoryEnd": 208
+  },
+  {
+    "id": "88f6d2f7fee8d49e-baseline-720-1798537227203-0-cold",
+    "variant": "baseline",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 2193.5999999940395,
+    "first": 3732.7000000029802,
+    "lobby": 3732.7000000029802,
+    "assets": 8173.29999999702,
+    "join": 199.6,
+    "video": {
+      "disable": true
+    },
+    "n": 1798,
+    "fps": 59.9,
+    "low": 50.98,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 66.6,
+    "over100": 0,
+    "cpu": 4.9,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 289,
+    "textures": 147,
+    "heap": 237,
+    "build": 3,
+    "errors": [],
+    "version": "before",
+    "type": "baseline",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 1217,
+    "total": 8386,
+    "peakTask": 1968,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        2974
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750129
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 196,
+    "memoryEnd": 215
+  },
+  {
+    "id": "88f6d2f7fee8d49e-baseline-720-1798537267086-1-warm",
+    "variant": "baseline",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 2370.1000000089407,
+    "first": 3188,
+    "lobby": 3188.2000000029802,
+    "assets": 5499.600000008941,
+    "join": 168.8,
+    "video": {
+      "disable": true
+    },
+    "n": 1789,
+    "fps": 59.6,
+    "low": 35.79,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 100,
+    "over100": 0,
+    "cpu": 6,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 289,
+    "textures": 147,
+    "heap": 239,
+    "build": 2,
+    "errors": [],
+    "version": "before",
+    "type": "baseline",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 1126,
+    "total": 5678,
+    "peakTask": 2184,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        2974
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750129
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 179,
+    "memoryEnd": 226
+  },
+  {
+    "id": "88f6d2f7fee8d49e-baseline-720-1798537304281-2-cold",
+    "variant": "baseline",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 3230.7999999970198,
+    "first": 5739.399999991059,
+    "lobby": 5739.399999991059,
+    "assets": 12612.79999999702,
+    "join": 250.3,
+    "video": {
+      "disable": true
+    },
+    "n": 1796,
+    "fps": 59.84,
+    "low": 46.64,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 5.2,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 289,
+    "textures": 147,
+    "heap": 218,
+    "build": 3,
+    "errors": [],
+    "version": "before",
+    "type": "baseline",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 1757,
+    "total": 12874,
+    "peakTask": 2908,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        2974
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750129
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 156,
+    "memoryEnd": 213
+  },
+  {
+    "id": "88f6d2f7fee8d49e-baseline-720-1798537348853-3-warm",
+    "variant": "baseline",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1989.6000000089407,
+    "first": 2754,
+    "lobby": 2754,
+    "assets": 5101.70000000298,
+    "join": 180.4,
+    "video": {
+      "disable": true
+    },
+    "n": 1786,
+    "fps": 59.5,
+    "low": 32.57,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 116.6,
+    "over100": 1,
+    "cpu": 5.3,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 289,
+    "textures": 147,
+    "heap": 238,
+    "build": 2,
+    "errors": [],
+    "version": "before",
+    "type": "baseline",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 1030,
+    "total": 5287,
+    "peakTask": 1829,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        2974
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750129
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 188,
+    "memoryEnd": 226
+  },
+  {
+    "id": "88f6d2f7fee8d49e-baseline-720-1798537385609-4-cold",
+    "variant": "baseline",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 3027.199999988079,
+    "first": 5458.699999988079,
+    "lobby": 5458.699999988079,
+    "assets": 11329.59999999404,
+    "join": 201.2,
+    "video": {
+      "disable": true
+    },
+    "n": 1798,
+    "fps": 59.9,
+    "low": 50.98,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 50.1,
+    "over100": 0,
+    "cpu": 5.1,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 289,
+    "textures": 147,
+    "heap": 234,
+    "build": 3,
+    "errors": [],
+    "version": "before",
+    "type": "baseline",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 1477,
+    "total": 11535,
+    "peakTask": 2758,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        2974
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750129
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 191,
+    "memoryEnd": 216
+  },
+  {
+    "id": "88f6d2f7fee8d49e-baseline-720-1798537428847-5-warm",
+    "variant": "baseline",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      1280,
+      720
+    ],
+    "created": 1863.6000000089407,
+    "first": 2934.6000000089407,
+    "lobby": 2934.7000000029802,
+    "assets": 6109,
+    "join": 268.6,
+    "video": {
+      "disable": true
+    },
+    "n": 1796,
+    "fps": 59.84,
+    "low": 46.58,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 5.9,
+    "calls": 152,
+    "triangles": 446486,
+    "geo": 289,
+    "textures": 147,
+    "heap": 238,
+    "build": 4,
+    "errors": [],
+    "version": "before",
+    "type": "baseline",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "mid",
+    "size": "1280 × 720",
+    "init": 876,
+    "total": 6385,
+    "peakTask": 1613,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        2974
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        750129
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 207,
+    "memoryEnd": 206
+  },
+  {
+    "id": "88f6d2f7fee8d49e-replay-low-720-1798539729502-0-cold",
+    "variant": "replay-low",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      883,
+      496
+    ],
+    "created": 3095.300000011921,
+    "first": 5203.4000000059605,
+    "lobby": 5203.4000000059605,
+    "assets": 10758.20000000298,
+    "join": 280.3,
+    "video": {
+      "disable": true
+    },
+    "n": 1785,
+    "fps": 59.47,
+    "low": 31.6,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 100,
+    "over100": 0,
+    "cpu": 5.6,
+    "calls": 139,
+    "triangles": 478958,
+    "geo": 466,
+    "textures": 154,
+    "heap": 331,
+    "build": 4,
+    "errors": [],
+    "scenes": {
+      "barrage": {
+        "n": 142,
+        "fps": 56.43,
+        "low": 10.91,
+        "p95": 16.8,
+        "p99": 83.3,
+        "max": 100,
+        "over100": 0,
+        "cpu": 6.5,
+        "calls": 156,
+        "triangles": 524976,
+        "geo": 366,
+        "textures": 142,
+        "heap": 324,
+        "build": 3
+      },
+      "doorway": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 5.7,
+        "calls": 123,
+        "triangles": 372110,
+        "geo": 300,
+        "textures": 133,
+        "heap": 222,
+        "build": 4
+      },
+      "distantFire": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.7,
+        "calls": 138,
+        "triangles": 471040,
+        "geo": 301,
+        "textures": 138,
+        "heap": 219,
+        "build": 0
+      },
+      "backlight": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.4,
+        "calls": 122,
+        "triangles": 403476,
+        "geo": 303,
+        "textures": 134,
+        "heap": 218,
+        "build": 0
+      },
+      "smoke": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.5,
+        "calls": 129,
+        "triangles": 426620,
+        "geo": 303,
+        "textures": 138,
+        "heap": 218,
+        "build": 0
+      },
+      "crossing": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.4,
+        "calls": 135,
+        "triangles": 478958,
+        "geo": 303,
+        "textures": 139,
+        "heap": 225,
+        "build": 0
+      },
+      "scope": {
+        "n": 148,
+        "fps": 59.2,
+        "low": 29.94,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 50,
+        "over100": 0,
+        "cpu": 6.8,
+        "calls": 193,
+        "triangles": 604058,
+        "geo": 387,
+        "textures": 139,
+        "heap": 268,
+        "build": 3
+      },
+      "mirror": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 6.7,
+        "calls": 247,
+        "triangles": 813814,
+        "geo": 404,
+        "textures": 141,
+        "heap": 274,
+        "build": 2
+      },
+      "turret": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.8,
+        "calls": 97,
+        "triangles": 317422,
+        "geo": 361,
+        "textures": 141,
+        "heap": 275,
+        "build": 2
+      },
+      "thermal": {
+        "n": 145,
+        "fps": 58,
+        "low": 17.12,
+        "p95": 16.8,
+        "p99": 33.4,
+        "max": 83.4,
+        "over100": 0,
+        "cpu": 8.1,
+        "calls": 307,
+        "triangles": 997787,
+        "geo": 466,
+        "textures": 142,
+        "heap": 313,
+        "build": 3
+      },
+      "range": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 5.3,
+        "calls": 156,
+        "triangles": 545869,
+        "geo": 463,
+        "textures": 154,
+        "heap": 315,
+        "build": 2
+      },
+      "midfield": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 6.7,
+        "calls": 211,
+        "triangles": 648571,
+        "geo": 366,
+        "textures": 154,
+        "heap": 331,
+        "build": 0
+      }
+    },
+    "version": "before",
+    "type": "replay",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "883 × 496",
+    "init": 1580,
+    "total": 11045,
+    "peakTask": 2818,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        5977
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        752553
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 209,
+    "memoryEnd": 324
+  },
+  {
+    "id": "88f6d2f7fee8d49e-replay-low-720-1798540831004-0-cold",
+    "variant": "replay-low",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      883,
+      496
+    ],
+    "created": 2285.7000000029802,
+    "first": 4422.899999991059,
+    "lobby": 4422.899999991059,
+    "assets": 10335,
+    "join": 264.7,
+    "video": {
+      "disable": true
+    },
+    "n": 1782,
+    "fps": 59.37,
+    "low": 28.96,
+    "p95": 16.8,
+    "p99": 17,
+    "max": 100.1,
+    "over100": 1,
+    "cpu": 5.9,
+    "calls": 139,
+    "triangles": 478958,
+    "geo": 465,
+    "textures": 154,
+    "heap": 285,
+    "build": 3,
+    "errors": [],
+    "scenes": {
+      "barrage": {
+        "n": 143,
+        "fps": 56.82,
+        "low": 11.98,
+        "p95": 16.9,
+        "p99": 67,
+        "max": 99.9,
+        "over100": 0,
+        "cpu": 6.7,
+        "calls": 156,
+        "triangles": 525122,
+        "geo": 365,
+        "textures": 142,
+        "heap": 272,
+        "build": 3
+      },
+      "doorway": {
+        "n": 150,
+        "fps": 60,
+        "low": 58.82,
+        "p95": 16.9,
+        "p99": 17,
+        "max": 17,
+        "over100": 0,
+        "cpu": 5.4,
+        "calls": 123,
+        "triangles": 372110,
+        "geo": 300,
+        "textures": 133,
+        "heap": 237,
+        "build": 2
+      },
+      "distantFire": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 5.1,
+        "calls": 138,
+        "triangles": 471040,
+        "geo": 301,
+        "textures": 138,
+        "heap": 233,
+        "build": 0
+      },
+      "backlight": {
+        "n": 150,
+        "fps": 60.01,
+        "low": 58.14,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17.5,
+        "over100": 0,
+        "cpu": 4.3,
+        "calls": 122,
+        "triangles": 403476,
+        "geo": 303,
+        "textures": 134,
+        "heap": 222,
+        "build": 0
+      },
+      "smoke": {
+        "n": 150,
+        "fps": 60,
+        "low": 58.65,
+        "p95": 16.9,
+        "p99": 17,
+        "max": 17.1,
+        "over100": 0,
+        "cpu": 5.2,
+        "calls": 129,
+        "triangles": 426620,
+        "geo": 303,
+        "textures": 138,
+        "heap": 203,
+        "build": 0
+      },
+      "crossing": {
+        "n": 150,
+        "fps": 60,
+        "low": 58.82,
+        "p95": 16.9,
+        "p99": 17,
+        "max": 17,
+        "over100": 0,
+        "cpu": 5.1,
+        "calls": 135,
+        "triangles": 478958,
+        "geo": 303,
+        "textures": 139,
+        "heap": 209,
+        "build": 0
+      },
+      "scope": {
+        "n": 147,
+        "fps": 58.8,
+        "low": 23.89,
+        "p95": 16.8,
+        "p99": 17,
+        "max": 66.7,
+        "over100": 0,
+        "cpu": 7.8,
+        "calls": 193,
+        "triangles": 603880,
+        "geo": 386,
+        "textures": 139,
+        "heap": 242,
+        "build": 3
+      },
+      "mirror": {
+        "n": 149,
+        "fps": 59.6,
+        "low": 39.84,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 33.3,
+        "over100": 0,
+        "cpu": 8.3,
+        "calls": 247,
+        "triangles": 813818,
+        "geo": 403,
+        "textures": 141,
+        "heap": 221,
+        "build": 2
+      },
+      "turret": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 5.4,
+        "calls": 97,
+        "triangles": 317422,
+        "geo": 360,
+        "textures": 141,
+        "heap": 219,
+        "build": 3
+      },
+      "thermal": {
+        "n": 143,
+        "fps": 57.2,
+        "low": 13.33,
+        "p95": 16.8,
+        "p99": 49.9,
+        "max": 100.1,
+        "over100": 1,
+        "cpu": 10.1,
+        "calls": 301,
+        "triangles": 983941,
+        "geo": 465,
+        "textures": 142,
+        "heap": 282,
+        "build": 3
+      },
+      "range": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 6.4,
+        "calls": 156,
+        "triangles": 545869,
+        "geo": 462,
+        "textures": 154,
+        "heap": 285,
+        "build": 3
+      },
+      "midfield": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 7.3,
+        "calls": 211,
+        "triangles": 648571,
+        "geo": 365,
+        "textures": 154,
+        "heap": 285,
+        "build": 0
+      }
+    },
+    "version": "before",
+    "type": "replay",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "883 × 496",
+    "init": 1033,
+    "total": 10608,
+    "peakTask": 2060,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6463
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        752553
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 186,
+    "memoryEnd": 272
+  },
+  {
+    "id": "88f6d2f7fee8d49e-replay-low-720-1798540873180-1-warm",
+    "variant": "replay-low",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      883,
+      496
+    ],
+    "created": 1549.2999999970198,
+    "first": 2654,
+    "lobby": 2654,
+    "assets": 5498.79999999702,
+    "join": 202.5,
+    "video": {
+      "disable": true
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.45,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 83.3,
+    "over100": 0,
+    "cpu": 6,
+    "calls": 139,
+    "triangles": 478958,
+    "geo": 466,
+    "textures": 154,
+    "heap": 349,
+    "build": 4,
+    "errors": [],
+    "scenes": {
+      "barrage": {
+        "n": 147,
+        "fps": 58.41,
+        "low": 19.94,
+        "p95": 16.8,
+        "p99": 17,
+        "max": 83.3,
+        "over100": 0,
+        "cpu": 6.8,
+        "calls": 156,
+        "triangles": 524300,
+        "geo": 366,
+        "textures": 142,
+        "heap": 221,
+        "build": 4
+      },
+      "doorway": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 6,
+        "calls": 123,
+        "triangles": 372110,
+        "geo": 300,
+        "textures": 133,
+        "heap": 236,
+        "build": 4
+      },
+      "distantFire": {
+        "n": 150,
+        "fps": 60,
+        "low": 58.31,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17.4,
+        "over100": 0,
+        "cpu": 5.2,
+        "calls": 138,
+        "triangles": 471040,
+        "geo": 301,
+        "textures": 138,
+        "heap": 236,
+        "build": 0
+      },
+      "backlight": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.7,
+        "calls": 122,
+        "triangles": 403476,
+        "geo": 303,
+        "textures": 134,
+        "heap": 245,
+        "build": 0
+      },
+      "smoke": {
+        "n": 150,
+        "fps": 60,
+        "low": 59,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17,
+        "over100": 0,
+        "cpu": 5,
+        "calls": 129,
+        "triangles": 426620,
+        "geo": 303,
+        "textures": 138,
+        "heap": 250,
+        "build": 0
+      },
+      "crossing": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 5.1,
+        "calls": 135,
+        "triangles": 478958,
+        "geo": 303,
+        "textures": 139,
+        "heap": 252,
+        "build": 0
+      },
+      "scope": {
+        "n": 150,
+        "fps": 60,
+        "low": 59,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17,
+        "over100": 0,
+        "cpu": 7.9,
+        "calls": 193,
+        "triangles": 603880,
+        "geo": 387,
+        "textures": 139,
+        "heap": 287,
+        "build": 3
+      },
+      "mirror": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 7.6,
+        "calls": 247,
+        "triangles": 813814,
+        "geo": 404,
+        "textures": 141,
+        "heap": 300,
+        "build": 2
+      },
+      "turret": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 5,
+        "calls": 97,
+        "triangles": 317422,
+        "geo": 361,
+        "textures": 141,
+        "heap": 295,
+        "build": 2
+      },
+      "thermal": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 9.6,
+        "calls": 322,
+        "triangles": 1023769,
+        "geo": 466,
+        "textures": 142,
+        "heap": 349,
+        "build": 3
+      },
+      "range": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 6.1,
+        "calls": 156,
+        "triangles": 545869,
+        "geo": 463,
+        "textures": 154,
+        "heap": 349,
+        "build": 2
+      },
+      "midfield": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 7.4,
+        "calls": 211,
+        "triangles": 648571,
+        "geo": 366,
+        "textures": 154,
+        "heap": 218,
+        "build": 0
+      }
+    },
+    "version": "before",
+    "type": "replay",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "883 × 496",
+    "init": 668,
+    "total": 5707,
+    "peakTask": 1371,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6463
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        752553
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 155,
+    "memoryEnd": 205
+  },
+  {
+    "id": "88f6d2f7fee8d49e-tour-low-720-1798539649265-0-cold",
+    "variant": "tour-low",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      883,
+      496
+    ],
+    "created": 2321,
+    "first": 4014.4000000059605,
+    "lobby": 4014.4000000059605,
+    "assets": 8659.70000000298,
+    "join": 221.6,
+    "video": {
+      "disable": true
+    },
+    "n": 1781,
+    "fps": 59.34,
+    "low": 28.27,
+    "p95": 16.8,
+    "p99": 16.9,
+    "max": 266.8,
+    "over100": 1,
+    "cpu": 4.6,
+    "calls": 132,
+    "triangles": 347084,
+    "geo": 428,
+    "textures": 189,
+    "heap": 413,
+    "build": 3,
+    "errors": [],
+    "scenes": {
+      "spawn": {
+        "n": 148,
+        "fps": 58.81,
+        "low": 23.92,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 66.7,
+        "over100": 0,
+        "cpu": 5.3,
+        "calls": 150,
+        "triangles": 485446,
+        "geo": 398,
+        "textures": 185,
+        "heap": 244,
+        "build": 3
+      },
+      "downtown": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.2,
+        "calls": 96,
+        "triangles": 336806,
+        "geo": 336,
+        "textures": 141,
+        "heap": 255,
+        "build": 3
+      },
+      "flight": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 8.5,
+        "calls": 320,
+        "triangles": 862259,
+        "geo": 382,
+        "textures": 182,
+        "heap": 284,
+        "build": 3
+      },
+      "flyover": {
+        "n": 135,
+        "fps": 54,
+        "low": 7.05,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 266.8,
+        "over100": 1,
+        "cpu": 7.2,
+        "calls": 291,
+        "triangles": 812732,
+        "geo": 428,
+        "textures": 189,
+        "heap": 279,
+        "build": 2
+      },
+      "park": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 3.5,
+        "calls": 74,
+        "triangles": 247927,
+        "geo": 422,
+        "textures": 184,
+        "heap": 290,
+        "build": 3
+      },
+      "arcadeWest": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.1,
+        "calls": 115,
+        "triangles": 408976,
+        "geo": 335,
+        "textures": 184,
+        "heap": 332,
+        "build": 2
+      },
+      "arcadeEast": {
+        "n": 150,
+        "fps": 60,
+        "low": 59,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17,
+        "over100": 0,
+        "cpu": 4.6,
+        "calls": 94,
+        "triangles": 273002,
+        "geo": 339,
+        "textures": 184,
+        "heap": 384,
+        "build": 3
+      },
+      "boarding": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.1,
+        "calls": 128,
+        "triangles": 331172,
+        "geo": 335,
+        "textures": 185,
+        "heap": 400,
+        "build": 2
+      },
+      "leaving": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.1,
+        "calls": 132,
+        "triangles": 331592,
+        "geo": 336,
+        "textures": 185,
+        "heap": 411,
+        "build": 0
+      },
+      "hijackNear": {
+        "n": 150,
+        "fps": 60.01,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4,
+        "calls": 133,
+        "triangles": 343490,
+        "geo": 336,
+        "textures": 185,
+        "heap": 413,
+        "build": 1
+      },
+      "hijackFar": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.1,
+        "calls": 133,
+        "triangles": 343490,
+        "geo": 336,
+        "textures": 185,
+        "heap": 194,
+        "build": 1
+      },
+      "scopeSwitch": {
+        "n": 148,
+        "fps": 59.2,
+        "low": 30.03,
+        "p95": 16.8,
+        "p99": 33.3,
+        "max": 33.3,
+        "over100": 0,
+        "cpu": 6,
+        "calls": 157,
+        "triangles": 560543,
+        "geo": 426,
+        "textures": 189,
+        "heap": 241,
+        "build": 3
+      }
+    },
+    "version": "before",
+    "type": "tour",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "883 × 496",
+    "init": 1219,
+    "total": 8888,
+    "peakTask": 2099,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        5973
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        751751
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 190,
+    "memoryEnd": 241
+  },
+  {
+    "id": "88f6d2f7fee8d49e-tour-low-720-1798540985684-0-cold",
+    "variant": "tour-low",
+    "cold": true,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      883,
+      496
+    ],
+    "created": 2142.5999999940395,
+    "first": 3588.9000000059605,
+    "lobby": 3588.9000000059605,
+    "assets": 7976.5,
+    "join": 166.4,
+    "video": {
+      "disable": true
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.69,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 50,
+    "over100": 0,
+    "cpu": 4.6,
+    "calls": 132,
+    "triangles": 347175,
+    "geo": 429,
+    "textures": 189,
+    "heap": 400,
+    "build": 3,
+    "errors": [],
+    "scenes": {
+      "spawn": {
+        "n": 149,
+        "fps": 59.2,
+        "low": 29.85,
+        "p95": 16.8,
+        "p99": 17,
+        "max": 50,
+        "over100": 0,
+        "cpu": 4.9,
+        "calls": 151,
+        "triangles": 486538,
+        "geo": 398,
+        "textures": 185,
+        "heap": 252,
+        "build": 2
+      },
+      "downtown": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.4,
+        "calls": 96,
+        "triangles": 337093,
+        "geo": 336,
+        "textures": 141,
+        "heap": 240,
+        "build": 2
+      },
+      "flight": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 7.9,
+        "calls": 320,
+        "triangles": 862719,
+        "geo": 382,
+        "textures": 182,
+        "heap": 284,
+        "build": 3
+      },
+      "flyover": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 6.6,
+        "calls": 298,
+        "triangles": 820186,
+        "geo": 428,
+        "textures": 189,
+        "heap": 270,
+        "build": 2
+      },
+      "park": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 3.5,
+        "calls": 74,
+        "triangles": 247927,
+        "geo": 422,
+        "textures": 184,
+        "heap": 280,
+        "build": 3
+      },
+      "arcadeWest": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 4.2,
+        "calls": 102,
+        "triangles": 355259,
+        "geo": 334,
+        "textures": 184,
+        "heap": 339,
+        "build": 3
+      },
+      "arcadeEast": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.1,
+        "calls": 98,
+        "triangles": 277510,
+        "geo": 338,
+        "textures": 184,
+        "heap": 372,
+        "build": 2
+      },
+      "boarding": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.2,
+        "calls": 128,
+        "triangles": 331172,
+        "geo": 335,
+        "textures": 185,
+        "heap": 386,
+        "build": 3
+      },
+      "leaving": {
+        "n": 149,
+        "fps": 59.61,
+        "low": 39.76,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 33.4,
+        "over100": 0,
+        "cpu": 4.1,
+        "calls": 132,
+        "triangles": 331592,
+        "geo": 336,
+        "textures": 185,
+        "heap": 400,
+        "build": 0
+      },
+      "hijackNear": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.3,
+        "calls": 133,
+        "triangles": 343490,
+        "geo": 336,
+        "textures": 185,
+        "heap": 382,
+        "build": 1
+      },
+      "hijackFar": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.1,
+        "calls": 133,
+        "triangles": 343490,
+        "geo": 336,
+        "textures": 185,
+        "heap": 179,
+        "build": 1
+      },
+      "scopeSwitch": {
+        "n": 149,
+        "fps": 59.6,
+        "low": 39.84,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 33.3,
+        "over100": 0,
+        "cpu": 5.8,
+        "calls": 152,
+        "triangles": 549668,
+        "geo": 429,
+        "textures": 189,
+        "heap": 252,
+        "build": 3
+      }
+    },
+    "version": "before",
+    "type": "tour",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "883 × 496",
+    "init": 1239,
+    "total": 8150,
+    "peakTask": 1901,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6459
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        751751
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 190,
+    "memoryEnd": 252
+  },
+  {
+    "id": "88f6d2f7fee8d49e-tour-low-720-1798541025386-1-warm",
+    "variant": "tour-low",
+    "cold": false,
+    "bytes": 0,
+    "requests": 0,
+    "why": "ok",
+    "width": 1280,
+    "height": 720,
+    "draw": [
+      883,
+      496
+    ],
+    "created": 1928.0999999940395,
+    "first": 2741.199999988079,
+    "lobby": 2741.199999988079,
+    "assets": 4996.899999991059,
+    "join": 200.1,
+    "video": {
+      "disable": true
+    },
+    "n": 1797,
+    "fps": 59.87,
+    "low": 48.57,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 83.4,
+    "over100": 0,
+    "cpu": 4.4,
+    "calls": 132,
+    "triangles": 348338,
+    "geo": 428,
+    "textures": 189,
+    "heap": 396,
+    "build": 4,
+    "errors": [],
+    "scenes": {
+      "spawn": {
+        "n": 147,
+        "fps": 58.41,
+        "low": 19.96,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 83.4,
+        "over100": 0,
+        "cpu": 6.1,
+        "calls": 150,
+        "triangles": 483732,
+        "geo": 397,
+        "textures": 185,
+        "heap": 253,
+        "build": 4
+      },
+      "downtown": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4,
+        "calls": 96,
+        "triangles": 337079,
+        "geo": 336,
+        "textures": 141,
+        "heap": 216,
+        "build": 3
+      },
+      "flight": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 7.9,
+        "calls": 320,
+        "triangles": 862407,
+        "geo": 382,
+        "textures": 182,
+        "heap": 277,
+        "build": 3
+      },
+      "flyover": {
+        "n": 150,
+        "fps": 60,
+        "low": 58.82,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 17.1,
+        "over100": 0,
+        "cpu": 6.5,
+        "calls": 298,
+        "triangles": 820186,
+        "geo": 428,
+        "textures": 189,
+        "heap": 292,
+        "build": 2
+      },
+      "park": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.17,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 3.5,
+        "calls": 74,
+        "triangles": 247927,
+        "geo": 422,
+        "textures": 184,
+        "heap": 317,
+        "build": 4
+      },
+      "arcadeWest": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 4.3,
+        "calls": 117,
+        "triangles": 411973,
+        "geo": 335,
+        "textures": 184,
+        "heap": 362,
+        "build": 3
+      },
+      "arcadeEast": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 3.9,
+        "calls": 98,
+        "triangles": 277510,
+        "geo": 339,
+        "textures": 184,
+        "heap": 396,
+        "build": 3
+      },
+      "boarding": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 3.8,
+        "calls": 128,
+        "triangles": 331172,
+        "geo": 335,
+        "textures": 185,
+        "heap": 396,
+        "build": 3
+      },
+      "leaving": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 3.8,
+        "calls": 132,
+        "triangles": 331592,
+        "geo": 336,
+        "textures": 185,
+        "heap": 213,
+        "build": 0
+      },
+      "hijackNear": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.52,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over100": 0,
+        "cpu": 3.7,
+        "calls": 133,
+        "triangles": 343490,
+        "geo": 336,
+        "textures": 185,
+        "heap": 213,
+        "build": 0
+      },
+      "hijackFar": {
+        "n": 150,
+        "fps": 60,
+        "low": 59.35,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.9,
+        "over100": 0,
+        "cpu": 3.6,
+        "calls": 133,
+        "triangles": 343490,
+        "geo": 336,
+        "textures": 185,
+        "heap": 205,
+        "build": 0
+      },
+      "scopeSwitch": {
+        "n": 150,
+        "fps": 60,
+        "low": 58.82,
+        "p95": 16.8,
+        "p99": 17,
+        "max": 17,
+        "over100": 0,
+        "cpu": 6.7,
+        "calls": 146,
+        "triangles": 528285,
+        "geo": 414,
+        "textures": 189,
+        "heap": 224,
+        "build": 4
+      }
+    },
+    "version": "before",
+    "type": "tour",
+    "action": null,
+    "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "low",
+    "size": "883 × 496",
+    "init": 850,
+    "total": 5204,
+    "peakTask": 1742,
+    "afterRelease": {
+      "playing": false,
+      "source": false
+    },
+    "bytesByResource": [
+      [
+        "observe.js",
+        6459
+      ],
+      [
+        "style.css",
+        11777
+      ],
+      [
+        "game.js",
+        751751
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "visit",
+        300
+      ],
+      [
+        "version",
+        381
+      ],
+      [
+        "ticket",
+        300
+      ]
+    ],
+    "initial": [
+      "low",
+      883,
+      496
+    ],
+    "ms": 30015,
+    "memoryStart": 197,
+    "memoryEnd": 253
+  }
+]

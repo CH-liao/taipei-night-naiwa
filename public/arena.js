@@ -2,7 +2,7 @@
 // in the pavement, the ramp meshes and the two landings of the gallery.
 export const arena={x:432,z:240,rim:38,end:30,pit:21,gate:10,y:-2.8,deck:5.5}
 export const districtShops=[
-  {id:'gongguan',name:'公館校園生活館',type:'food',x:42,z:766},
+  {id:'gongguan',name:'公館校園生活館',type:'food',x:43,z:649},
   {id:'xinyi',name:'信義科技軍需站',type:'arms',x:432,z:178}
 ]
 export const arenaLabels=['夜線賽博競技場 · CYBER ARENA','東門　EAST','西門　WEST',

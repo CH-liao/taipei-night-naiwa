@@ -12,9 +12,10 @@ const plume={life:.42,opacity:.145,width:.052}
 function ribbon(){
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    fog:true,uniforms:T.UniformsUtils.clone(T.UniformsLib.fog),
+    fog:true,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),minWidth:{value:.0015}},
     vertexShader:`
       #include <fog_pars_vertex>
+      uniform float minWidth;
       varying float opacity;
       varying float across;
       varying vec3 world;
@@ -29,7 +30,7 @@ function ribbon(){
         float depth=max(.01,-mvPosition.z);
         float scale=depth/projectionMatrix[1][1];
         across=uv.y*2.-1.;
-        mvPosition.xy+=normal*across*clamp(tangent.w,.0015*scale,.0038*scale);
+        mvPosition.xy+=normal*across*clamp(tangent.w,minWidth*scale,.0038*scale);
         float oblique=length(heading)/max(.00001,depth*length(direction));
         opacity=p.w*smoothstep(.8,3.8,depth)*mix(.25,1.,smoothstep(.01,.2,oblique));
         gl_Position=projectionMatrix*mvPosition;
@@ -60,7 +61,7 @@ function ribbon(){
   return mesh
 }
 
-export function projectileTrails(){
+export function projectileTrails(options={}){
   const mesh=ribbon(),paths=new Map(),free=[]
   const data=mesh.instanceMatrix.array
   let time=0
@@ -110,6 +111,8 @@ export function projectileTrails(){
       time=0
       return
     }
+    // Keep the subpixel ribbon readable at 0.5–0.55 scale, including in the rear lens.
+    mesh.material.uniforms.minWidth.value=options.quality==='ultraLow'?.00255:.0015
     time+=dt
     for(const [id,p] of projectiles){
       if(p.web||p.venom||p.kind!=='bolt'&&p.kind!=='rocket'&&!isLauncher(p.weapon))continue

@@ -62,6 +62,9 @@ test('all public performance cars can be entered and driven out of their bays wi
     Object.assign(p,{x:v.x+2*Math.cos(v.yaw),z:v.z-2*Math.sin(v.yaw),yaw:v.yaw})
     assert.ok(w.free(p,p),v.id)
     w.act(p.id,'enter')
+    assert.equal(p.transfer?.id,v.id)
+    for(let frame=0;p.transfer&&frame<104;frame++)w.step(stepSeconds)
+    assert.ok(!p.transfer)
     assert.equal(v.seats[0],p.id)
     for(let i=0;i<30&&distance(bay,v)<4;i++){
       w.input(p.id,{z:1})

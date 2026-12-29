@@ -47,7 +47,7 @@ for(const [weapon,range] of [[2,58],[3,53],[4,29],[5,87],[6,169]])
     model.updateMatrixWorld()
     const frustum=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     const box=new Sphere(new Vector3(target.x,1,target.z),2.5)
-    for (const quality of ['low','mid','high']) {
+    for (const quality of ['ultraLow','low','mid','high']) {
       assert.ok(dist<combatDistance(me,me,camera.position,quality,true))
       assert.ok(frustum.intersectsSphere(box))
     }

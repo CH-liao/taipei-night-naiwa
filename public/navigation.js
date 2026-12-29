@@ -1,7 +1,10 @@
 import {marine,traceWall,cameraCar,moveBody} from './rules.js'
 import {streets,project,gap,allContracts as contracts} from './contracts.js'
-import {bounds,venues,shops,garage,marinas,ground} from './map.js'
+import {bounds,venues,shops,garage,marinas,ground,nearbyWalls} from './map.js'
 import {bridgeY,expressY,terrain,riverAt,basement} from './world-regions.js'
+
+import {campusTarget} from './campus-targets.js'
+import {promenades} from './tech-campus.js'
 
 const height=(r,x,z)=>r.type==='parking'?(basement(x,z)??0):r.type==='bridge'?bridgeY(x):r.type==='express'?expressY(z):
   r.z1===r.z2&&r.z1===-480&&Math.abs(x-96)<11?0:terrain(x,z)
@@ -22,6 +25,12 @@ for(const r of lanes){
     if(s.z1!==s.z2||r.x1<s.x1||r.x1>s.x2||s.z1<r.z1||s.z1>r.z2)continue
     node(r,r.x1,s.z1);node(s,r.x1,s.z1)
   }
+}
+const keelung=lanes.find(r=>r.z1===624&&r.z2===624&&r.x1<=-36&&r.x2>=-36)
+const gongguan=lanes.find(r=>r.z1===564&&r.z2===564&&r.x1===-96)
+if(keelung&&gongguan){
+  const a=node(gongguan,-96,564),b=node(keelung,-36,624),cost=Math.hypot(60,60)
+  a.edges.push({to:b,cost});b.edges.push({to:a,cost})
 }
 for(const r of lanes){
   r.nodes.sort((a,b)=>a.x-b.x+a.z-b.z)
@@ -66,6 +75,14 @@ function access(p,start){
       (r.type==='oneway'?[points[start?k:k-1]]:[points[k-1],points[k]]).filter(Boolean)
     if(nodes.length)return {nodes,q,r}
   }
+  // The west teaching court opens onto two narrow alleys beside E2.
+  if(p.x>=-85&&p.x<=-10&&p.z>=729&&p.z<=747){
+    const r=lanes.find(s=>s.z1===705&&s.z2===705&&s.x1===-96)
+    if(r)for(const x of p.x<-46?[-87,-5]:[-5,-87]){
+      const a={x:p.x,z:730.2},b={x,z:a.z},q={x,z:705,y:0}
+      if(clear(p,a)&&clear(a,b)&&clear(b,q))return {nodes:r.nodes.slice(0,2),q,corner:a,exit:b,r}
+    }
+  }
   // Try two corners to get out of a frontage or a recessed passage.
   for(const {q,r} of options.slice(0,15))for(const end of r.nodes){
     for(const corner of [{x:p.x,z:end.z},{x:end.x,z:p.z}]){
@@ -101,8 +118,127 @@ const oneWay=lanes.filter(r=>r.type==='oneway')
 function againstTraffic(a,b){
   return a.z>b.z&&oneWay.some(r=>a.z>r.z1&&b.z<r.z2&&Math.abs(a.x-r.x1)<r.w/2&&Math.abs(b.x-r.x1)<r.w/2)
 }
+const onCampus=p=>p.x>=-96&&p.x<=288&&p.z>=352&&p.z<=840
+// Named markers, mission steps, live positions and recovery targets keep their
+// own coordinates. Map footprints resolve before they become a named pin.
+function arrival(p){
+  if(!p||p.name||p.use||p.loss||p.delivery||p.y!=null&&p.y!==0||!onCampus(p))return p
+  return campusTarget(p.x,p.z)??p
+}
+const walks=[...promenades,[72,624,7.6,104],[72,677.8,12,2],[72,556.16,12,2]]
+const axes=[...new Set(walks.filter(([, ,w,d])=>d>w).map(([x])=>x))]
+const rows=[...new Set(walks.filter(([, ,w,d])=>w>d).map(([,z])=>z))]
+// Derive two-turn passages from the gaps between actual obstacles. A
+// walkway centreline may miss an alley or meet a net along its extension.
+// Here wall projections only propose turns. follow() still checks the
+// ground, clearance, poles and current deck along all three legs.
+function corridors(a,b,options){
+  const reach=22,r=.34
+  const minX=Math.min(a.x,b.x)-reach,maxX=Math.max(a.x,b.x)+reach
+  const minZ=Math.min(a.z,b.z)-reach,maxZ=Math.max(a.z,b.z)+reach
+  const walls=new Set(),y=a.y??ground(a.x,a.z)
+  // A radius of 24 uses the spatial index instead of the full wall list.
+  for(let x=minX+23;x<maxX+23;x+=46)for(let z=minZ+23;z<maxZ+23;z+=46){
+    for(const w of nearbyWalls(x,z,24)){
+      if(w.base>=y+1.83||w.base+w.h<=y+.01)continue
+      walls.add(w)
+    }
+  }
+  function sweep(axis,cross,width,depth){
+    const lo=Math.min(a[axis],b[axis]),hi=Math.max(a[axis],b[axis])
+    const near=Math.min(a[cross],b[cross]),far=Math.max(a[cross],b[cross])
+    let left=lo-reach,right=hi+reach
+    const spans=[]
+    for(const w of walls){
+      const start=w[cross]-w[depth]/2-r,end=w[cross]+w[depth]/2+r
+      if(end<near||start>far)continue
+      const u=w[axis]-w[width]/2-r,v=w[axis]+w[width]/2+r
+      if(v<left||u>right)continue
+      // The first and last legs must reach the same interval.
+      for(const p of [a,b]){
+        if(p[cross]<start||p[cross]>end)continue
+        if(p[axis]<=u)right=Math.min(right,u)
+        if(p[axis]>=v)left=Math.max(left,v)
+      }
+      if(left>=right)return
+      spans.push([u,v])
+    }
+    spans.sort((m,n)=>m[0]-n[0])
+    function opening(end){
+      if(end-left<.1)return
+      // Favour a generous margin at both corners, without detouring
+      // through the middle of a wide plaza.
+      const inset=Math.min(1,(end-left)/2)
+      const t=Math.max(left+inset,Math.min(end-inset,(lo+hi)/2))
+      options.push([{[axis]:t,[cross]:a[cross]},{[axis]:t,[cross]:b[cross]},b])
+    }
+    for(const [u,v] of spans){
+      opening(Math.min(u,right))
+      left=Math.max(left,v)
+      if(left>=right)return
+    }
+    opening(right)
+  }
+  sweep('x','z','w','d')
+  sweep('z','x','d','w')
+}
+// Only run on a new plan. Trace a standing person's full width at normal
+// 30 Hz walking intervals. Carry the current floor across every corner.
+function footway(a,b){
+  function follow(corners){
+    const path=[a]
+    let y=a.y??ground(a.x,a.z)
+    for(const end of corners){
+      const start=path.at(-1),n=Math.ceil(gap(start,end)/.15)
+      for(let i=1;i<=n;i++){
+        const x=start.x+(end.x-start.x)*i/n,z=start.z+(end.z-start.z)*i/n
+        const next=ground(x,z,y)
+        if(Math.abs(next-y)>.28||!moveBody({x,y:next,z},0,0,.34,1.83))return
+        y=next
+      }
+      if(end.y!=null&&Math.abs(y-end.y)>.28)return
+      if(n||end===b)path.push({...end,y})
+    }
+    return path
+  }
+  const straight=follow([b])
+  if(straight){
+    // Split the long rising and falling legs for grade-aware progress.
+    if(Math.abs(a.x-72)<3.4&&Math.abs(b.x-72)<3.4&&Math.abs(a.z-b.z)>12){
+      const levels=[572,612,636,676].filter(z=>(z-a.z)*(z-b.z)<0)
+      if(a.z>b.z)levels.reverse()
+      return follow([...levels.map(z=>({x:a.x+(b.x-a.x)*(z-a.z)/(b.z-a.z),z})),b])??straight
+    }
+    return straight
+  }
+  const options=[[{x:a.x,z:b.z},b],[{x:b.x,z:a.z},b]]
+  const short=gap(a,b)<=160
+  if(short)corridors(a,b,options)
+  const passages=new Set(options)
+  for(const x of axes)if(Math.abs(a.x-x)+Math.abs(b.x-x)<Math.abs(a.x-b.x)+40)
+    options.push([{x,z:a.z},{x,z:b.z},b])
+  for(const z of rows)if(Math.abs(a.z-z)+Math.abs(b.z-z)<Math.abs(a.z-b.z)+40)
+    options.push([{x:a.x,z},{x:b.x,z},b])
+  // Limit the amount of work on very long cross-campus requests. For more
+  // complex journeys the road graph remains connected to all 47 approaches.
+  const distance=points=>points.reduce((len,p,i)=>len+gap(points[i-1]??a,p),0)
+  let budget=short?8:1
+  for(const points of options.sort((p,q)=>distance(p)-distance(q))){
+    if(!passages.has(points)&&budget--<=0)continue
+    const path=follow(points)
+    if(path)return path
+  }
+}
 export function route(from,to,alternate=false){
-  if(gap(from,to)<32&&!againstTraffic(from,to)&&clear(from,to))return [from,to]
+  return plan(from,arrival(to),alternate,!from.vehicle)
+}
+function plan(from,to,alternate,walking){
+  const local=onCampus(from)&&onCampus(to)
+  if(local&&walking&&!alternate){
+    const path=footway(from,to)
+    if(path)return path
+  }
+  if(!local&&gap(from,to)<32&&!againstTraffic(from,to)&&clear(from,to))return [from,to]
   const first=approach(from),last=approach(to)
   const a=access(first,true),b=access(last,false)
   if(!a||!b)return [from]
@@ -111,7 +247,13 @@ export function route(from,to,alternate=false){
   if(alternate)path=solve(a,b,new Set(path))
   if(a.r===b.r&&clear(a.q,b.q)&&
     (a.r.type!=='oneway'||a.q.z<=b.q.z))path=[]
-  const result=compact([from,first,a.corner,a.q,...path.map(coords),b.q,b.corner,last])
+  // Stop at the road approach. Dismounting immediately plans the last leg.
+  if(!walking&&onCampus(to)){
+    const drive=compact([from,first,a.corner,a.exit,a.q,...path.map(coords),b.q])
+    if(drive.length===1)drive.push(b.q)
+    return drive
+  }
+  const result=compact([from,first,a.corner,a.exit,a.q,...path.map(coords),b.q,b.exit,b.corner,last])
   if(last!==to&&!riverAt(to.x,to.z)&&clear(last,to))result.push(to)
   return result
 }
@@ -158,7 +300,7 @@ function waterRoute(origin,pin){
 // Ordinary pins, lost property and delivery approaches can interrupt each
 // other. The job comes from the server and never lives in the pin stack.
 export function setDestination(room,point){
-  room.pin=point
+  room.pin=arrival(point)
   room.beforeDelivery=room.beforeLoss=room.nav=null
 }
 export function guideLoss(room,item,name){
@@ -213,26 +355,30 @@ function advancePath(path,me){
   return passed>=0
 }
 export function navigate(room,me,state){
+  if(room.pin&&!room.pin.name)room.pin=arrival(room.pin)
   const spec=me.job&&contracts[me.job.kind],goal=spec?.steps[me.job.index]
   const craft=state.craft.get(me.vehicle),pin=room.pin??goal,nav=room.nav
   if(!pin){room.nav=null;return}
   const mode=marine(craft?.kind)?'boat':craft||(!room.pin&&goal?.mode==='air')?'air':'land'
-  const same=nav&&nav.pin===pin&&nav.mode===mode&&nav.alt===room.alt
+  const driving=mode==='land'&&!!me.vehicle
+  const same=nav&&nav.pin===pin&&nav.mode===mode&&nav.alt===room.alt&&!!nav.driving===driving
   const onPath=same&&nav.path.length>=2&&(nav.direct||advancePath(nav.path,me))
   if(!same||(!onPath&&room.tick-nav.tick>12)){
     const origin={x:me.x,y:me.y,z:me.z}
-    const path=mode==='air'?[origin,pin]:mode==='boat'?waterRoute(origin,pin):route(origin,pin,room.alt)
-    room.nav={origin,pin,direct:mode==='air',mode,alt:room.alt,tick:room.tick,path}
+    const path=mode==='air'?[origin,pin]:mode==='boat'?waterRoute(origin,pin):plan(origin,pin,room.alt,!driving)
+    room.nav={origin,pin,driving,direct:mode==='air',mode,alt:room.alt,tick:room.tick,path}
   }
   const path=room.nav.path
+  const campusWalk=mode==='land'&&!driving&&onCampus(me)&&onCampus(pin)
   let next,distance=0,prev=me
   for(let i=1;i<path.length;i++){
     const p=path[i]
-    if(!next&&gap(me,p)>6)next=p
+    if(!next&&gap(me,p)>(campusWalk?.55:6))next=p
     distance+=separation(prev,p)
     prev=p
   }
-  room.nav.next=next??pin
+  const curb=driving&&onCampus(pin)&&path.length>1
+  room.nav.next=next??(curb?path.at(-1):pin)
   room.nav.distance=Math.round(distance)
   room.nav.unreachable=path.length<2&&separation(me,pin)>3
 }

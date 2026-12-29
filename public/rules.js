@@ -9,7 +9,7 @@ import {titanPanes,bridgeWalls,mechChest} from './titan-shell.js'
 import {prototypePanes,tracePrototype} from './sport-shell.js'
 import {racers} from './racing-data.js'
 import {buildWallTree} from './wall-tree.js'
-import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ} from './world-regions.js'
+import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ, rampCeiling} from './world-regions.js'
 import {arena} from './arena.js'
 import {stuntSurface} from './stunts.js'
 import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
@@ -414,6 +414,7 @@ export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false,approach=fals
   function open(x,z){
     if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r) return false
     if(!allowWater&&!a.swimming&&!a.parachute&&submerged(x,z,y))return false
+    if(y+h>rampCeiling(x,z,y,r)+1e-8)return false
     if(allowWater&&quayPost(x,y,z,r,h))return false
     if(postContact(x,z,y,h,r,changes))return false
     for(const b of nearbyWalls(x,z,r)){
@@ -554,7 +555,7 @@ export function rayBox(o,d,b,pad=0){
   }
   return t0
 }
-const tree=buildWallTree(walls.slice())
+const tree=buildWallTree(walls)
 const fallenSignal=(changes,id)=>Array.isArray(changes)?changes.some(p=>p.id===id):changes?.has(id)
 export function traceWall(o,d,pad=0,contact,changes){
   let t=traceDeck(o,d,pad)
@@ -1157,7 +1158,7 @@ export function cameraLimit(origin,dir,vehicles,own){
 
 function humanParts(a){
   let gap=a.muzzleGap
-  if(!a.vehicle&&isGun(a.weapon)&&gap==null){
+  if(!a.vehicle&&(isGun(a.weapon)||a.crouch)&&gap==null){
     const pitch=a.pitch||0,yaw=a.yaw||0,c=Math.cos(pitch)
     gap=traceWall({x:a.x,y:a.y+eyeHeight(a),z:a.z},
       {x:Math.sin(yaw)*c,y:Math.sin(pitch),z:Math.cos(yaw)*c},.045)
@@ -1195,7 +1196,7 @@ export function traceActor(origin,dir,actor,vehicle,pad=0){
 // Keep the complete target and any intervening vehicle hull inside the same
 // budget. Include both the predicted anchor and latest server position.
 export function combatDistance(me,pos,camera,quality,aim,mount){
-  const base=mount||aim&&isSniper(me.weapon)?216:quality==='low'?45:84
+  const base=mount||aim&&isSniper(me.weapon)?216:quality==='low'||quality==='ultraLow'?45:84
   const gun=!me.vehicle&&isGun(me.weapon)
   if(!gun)return base
   const offset=Math.max(Math.hypot(pos.x-camera.x,pos.z-camera.z),Math.hypot(me.x-camera.x,me.z-camera.z))

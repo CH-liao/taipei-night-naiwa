@@ -4,7 +4,7 @@ import {roadSpecs as vehicleStats} from './rules.js'
 
 // Dedicated rear lens, reflected horizontally on the final screen.
 // Its frustum is included during actor selection, even at a full stop.
-export function rearMirror(){
+export function rearMirror(options={}){
   const camera=new T.PerspectiveCamera(26,4.6,.035,330)
   const frustum=new T.Frustum(),matrix=new T.Matrix4()
   const layer=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,2)
@@ -14,7 +14,7 @@ export function rearMirror(){
   const px=new T.Vector2()
   image.position.z=-.5;frame.position.z=-.6
   layer.add(frame,image)
-  let target,visible=false,lastWidth,lastHeight
+  let target,visible=false,lastWidth,lastHeight,lastEconomy
   function update(v,driver){
     visible=!!(driver&&v&&v.kind!=='bike'&&!vehicleStats[v.kind]?.bike&&v.hp&&!v.roll)
     if(!visible)return false
@@ -29,11 +29,14 @@ export function rearMirror(){
   }
   function size(renderer){
     renderer.getDrawingBufferSize(px)
-    if(target&&px.x===lastWidth&&px.y===lastHeight)return
+    const economy=options.quality==='ultraLow'
+    if(target&&px.x===lastWidth&&px.y===lastHeight&&lastEconomy===economy)return
+    if(lastEconomy!==economy)reset()
+    lastEconomy=economy
     lastWidth=px.x;lastHeight=px.y
     const w=Math.max(1,Math.round(Math.min(px.x*.239,px.y*.45))),h=Math.max(1,Math.round(w/4.6))
     if(!target){
-      target=new T.WebGLRenderTarget(w,h,{samples:2})
+      target=new T.WebGLRenderTarget(w,h,{samples:economy?0:2})
       target.texture.repeat.x=-1;target.texture.offset.x=1
       material.map=target.texture
       material.needsUpdate=true

@@ -3,6 +3,8 @@ import {reloadSpeed} from './arsenal.js'
 import {fleetSpecs,traceWall} from './rules.js'
 import {nearbyWalls,district} from './map.js'
 import {cityTime} from './urban.js'
+import {fountainBeat} from './park-industry.js'
+let lastBell=-1
 let ctx,master,noise,motors,hum,airFilter,rainGain,lastOutdoor,lastSceneCue
 const bus={},levels=['combat','motors','outdoor','voices']
 const soundsOfCars=new Set(['door','ram','upshift','downshift','brake','tread','bypass','passBy','horn','starter','stopMotor','service','rotor','skid','siren','touch','tyre','glass','pole','prop','crash','scrape','splash'])
@@ -18,7 +20,7 @@ export function startAudio(options,offline){
   if(!offline&&!window.AudioContext)return
   if(ctx&&!offline){ctx.resume().catch(()=>{});return}
   ctx=offline??new AudioContext()
-  siren=passAt=0;lastRide=null
+  siren=passAt=0;lastRide=null;lastBell=-1
   master=ctx.createGain();master.connect(ctx.destination)
   master.gain.value=options.mute?0:options.volume/100
   for(const key of levels){
@@ -60,8 +62,23 @@ const streetSounds=[
   ['platform',43,-510,48,6],['conveyor',719,281,66,5],['conveyor',-235,739,63,7],
   ['groundCrew',304,-706,56,6],['platform',440,-698,52,9]
 ]
+// A short original bell figure, made in the same Web Audio voice bank
+// as the street cues. Never replay missed strikes on reconnect or tab resume.
+function parkBells(p,t,yaw){
+  if(Math.abs(p.x-50)>36||Math.abs(p.z+811)>36||!bus.outdoor.gain.value)return
+  const beat=Math.floor((t+.066)/fountainBeat)
+  if(beat===lastBell)return
+  lastBell=beat
+  const delay=beat*fountainBeat-t
+  if(delay<-.09)return
+  const src={x:50,z:-811,y:3.4}
+  const gain=1-Math.hypot(p.x-src.x,p.y-src.y,p.z-src.z)/36
+  if(gain>0)spatial('fountainBell',gain*.68,p,yaw,src,ctx.currentTime,beat,Math.max(0,delay))
+}
 export function environment(p,t,yaw=0){
-  if(!ctx||t>=lastOutdoor&&t-lastOutdoor<.45)return
+  if(!ctx)return
+  parkBells(p,t,yaw)
+  if(t>=lastOutdoor&&t-lastOutdoor<.45)return
   lastOutdoor=t
   const now=ctx.currentTime,zone=district(p.x,p.z),clock=cityTime(t),inside=covered(p)
   const river=zone.includes('河')||zone.includes('港')
@@ -85,7 +102,7 @@ export function environment(p,t,yaw=0){
     break
   }
 }
-const outdoorCues=new Set(['platform','groundCrew','conveyor','sizzle'])
+const outdoorCues=new Set(['fountainBell','platform','groundCrew','conveyor','sizzle'])
 export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
   if(!ctx||vol<.008)return
   const channel=outdoorCues.has(type)?bus.outdoor:soundsOfCars.has(type)?bus.motors:soundsOfPeople.has(type)?bus.voices:bus.combat
@@ -118,6 +135,16 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     gain.connect(out);node.start(start);node.stop(start+d)
   }
   switch(type){
+    case 'fountainBell':{
+      const roots=[0,-2,-7,-5],figures=[[0,7,14,10],[3,12,7,14],[7,15,10,3],[12,5,9,14]]
+      const bar=(voice>>2)&3,step=voice&3
+      const root=329.628*2**(roots[bar]/12),chime=root*2**(figures[bar][step]/12)
+      if(!step)note(root*.5,root*.5,1.75,'sine',.118)
+      note(chime,chime,.89,'sine',.16)
+      note(chime*2.006,chime*2,.41,'sine',.042,.005)
+      if(step===1||step===3)note(chime*1.5,chime*1.5,.59,'sine',.058,fountainBeat*.5)
+      break
+    }
     case 'platform':note(930,920,.13,'sine',.12);note(930,920,.12,'sine',.1,.21);note(390,0,.57,'noise',.15,.43);break
     case 'conveyor':note(174,122,.79,'triangle',.17);note(790,0,.17,'noise',.24,.55);note(180,113,.114,'triangle',.25,.623);break
     case 'groundCrew':for(let i=0;i<3;i++)note(812,798,.128,'sine',.12,i*.47);break

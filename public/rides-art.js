@@ -187,21 +187,30 @@ export function drawRides(a,kit){
     return
   }
   if(id==='wheel'||id==='drop'){
-    const tint=id==='wheel'?blue:gold
-    // Concentric illuminated paving around each boarding court, sharing
-    // the rail and trim batches. Flat work stays below tyre clearance.
-    quad(x,z+21,34,34,.005,0x334957)
+    // The wheel has only 14.4 m from its gate to the fountain's outer
+    // kerb. Start at the end of the 4.13 m entry apron and keep both
+    // halos, the joint strips and guide lights entirely on the new pad.
+    const pad=id==='wheel'
+      ? {tint:blue,centre:z+9.13,w:21.2,d:10,radii:[3.08,4.27],joints:4,jointLength:9.2,
+        lane:5.04,guideZ:z+9.13,guideLength:9.66,lamps:6,spacing:1.65,lampLength:1.02}
+      : {tint:gold,centre:z+21,w:34,d:34,radii:[10,13.6],joints:8,jointLength:31,
+        lane:4,guideZ:z+22,guideLength:35,lamps:12,spacing:2.68,lampLength:1.72}
+    const {centre,tint,radii}=pad
+    quad(x,centre,pad.w,pad.d,.005,0x334957)
     for(let j=0;j<48;j++){
       const u=j*turn/48,s=Math.sin(u),c=Math.cos(u)
-      for(const r of [10,13.6]){
-        trackBox(x+r*s,.021,z+21+r*c,2*r*Math.sin(Math.PI/48)-.07,.014,j%6?.117:.47,
+      for(const r of radii){
+        trackBox(x+r*s,.021,centre+r*c,2*r*Math.sin(Math.PI/48)-.07,.014,j%6?.117:.47,
           j%6?tint:white,0,u,true)
       }
     }
     for(const k of sides){
-      quad(x+k*4,z+22,.45,35,.023,0x233447)
-      for(let j=0;j<12;j++)light(x+k*4,.038,z+5+j*2.68,.123,.024,1.72,j%4?tint:white)
-      for(let i=0;i<8;i++)quad(x+k*(6+i*1.24),z+21,.056,31,.013,0x688087)
+      const u=x+k*pad.lane
+      quad(u,pad.guideZ,.45,pad.guideLength,.023,0x233447)
+      for(let j=0;j<pad.lamps;j++){
+        light(u,.038,z+5+j*pad.spacing,.123,.024,pad.lampLength,j%4?tint:white)
+      }
+      for(let i=0;i<pad.joints;i++)quad(x+k*(6+i*1.24),centre,.056,pad.jointLength,.013,0x688087)
     }
   }
   const index=rides.findIndex(b=>b.id===id)

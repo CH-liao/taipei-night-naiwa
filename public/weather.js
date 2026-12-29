@@ -285,7 +285,7 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
   // Submit the transparent rain pass once in the lobby, even on a dry
   // day. Otherwise the first wet street pays for shader and buffer setup.
   let rainReady=false
-  return (time,camera,conditions)=>{
+  return (time,camera,conditions,detail=0)=>{
     const {night,rain:strength,mist}=conditions
     const daylight=1-night,up=T.MathUtils.smoothstep(camera.position.y,12,89)
     skyDay.value=weather.ambient.value=uniforms.skyLight.value=daylight
@@ -294,8 +294,14 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
     rim.intensity=1.38-.44*daylight-strength*.23
     ambient.intensity=1.34+.89*daylight+mist*.14
     scene.fog.density=(.0072+.0022*strength+.0035*mist-.0007*daylight)*(1-.37*up)*(1-.67*T.MathUtils.smoothstep(camera.position.y,95,490))
+    // Keep the library visible along the open palm avenue. Ease the
+    // transition away from the axis and retain the storm and mist terms.
+    const {x:cx,z:cz}=camera.position
+    const avenue=(1-T.MathUtils.smoothstep(Math.abs(cz-516),21,101))*(1-T.MathUtils.smoothstep(Math.abs(cx-57),148,207))
+    scene.fog.density*=1-.34*avenue*(1-.5*strength)*(1-.55*mist)
     scene.fog.color.copy(dusk).lerp(day,daylight).lerp(fog,mist*.53+strength*.24)
     scene.background.copy(scene.fog.color)
+    rain.geometry.setDrawRange(0,detail===0?1980:detail===1?600:240)
     rain.visible=!rainReady||strength>.02
     rainReady=true
     rain.material.uniforms.clock.value=time

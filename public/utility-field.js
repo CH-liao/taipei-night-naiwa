@@ -109,7 +109,9 @@ function hovercar(ctx){
     m.skin(dark,skin.map(r=>r.slice(7)))
     for(const row of [skin[0],skin.at(-1)])m.face(dark,[...row,p(0,row.at(-1)[1],row[0][2])])
     // Recess the luminous diffuser under the footwell between the pods.
-    const emitter=spine.map(([z,w,b])=>{
+    // Terminate both strips at the front pod, clear of the chin
+    // turret's swept arc even when aimed up and fully sideways.
+    const emitter=spine.filter(([z])=>z<=2.22).map(([z,w,b])=>{
       const sill=Math.max(0,1-Math.pow((z-.06)/.704,4))**2
       return p(w*.977-.19*sill,b-.011-.258*sill,z).slice(0,3)
     })

@@ -7,6 +7,7 @@
 <title>台北夜線 ｜ 奶蛙世界</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
+<link rel="modulepreload" href="/game.js" fetchpriority="high">
 </head>
 <body>
 <canvas id="world" tabindex="0" aria-label="台北城市 3D 遊戲"></canvas>
@@ -26,7 +27,14 @@
     </div>
     <div id="error" role="alert"></div>
   </section>
-  <footer><button class="plain help"><span data-icon="keyboard"></span>操作說明</button><div class="location"><span data-icon="pin"></span>西門町<small> XIMENDING</small></div></footer>
+  <footer><button class="plain help"><span data-icon="keyboard"></span>操作說明</button>
+    <div id="bootStatus">
+      <span id="bootStage" role="status">載入遊戲中…</span>
+      <label hidden>畫質<select id="bootQuality" aria-label="載入期間畫質" autocomplete="off"></select></label>
+      <button id="bootRetry" type="button" hidden>重新載入</button>
+    </div>
+    <div class="location"><span data-icon="pin"></span>西門町<small> XIMENDING</small></div>
+  </footer>
 </main>
 <section id="hud" hidden>
   <div id="excuse" hidden></div>
@@ -77,9 +85,12 @@
   <p id="saveStatus" role="status" aria-live="polite"></p>
 </template>
 <template id="options">
+  <label class="qualityChoice">畫質<select data-setting="quality" aria-describedby="qualityHelp" autocomplete="off">
+    <option value="ultraLow">極致流暢</option><option value="low">流暢</option><option value="mid" selected>標準</option><option value="high">細緻</option>
+  </select></label>
+  <p id="qualityHelp"><strong>極致流暢</strong> 適合低階電腦。降低場景解析度、裝飾與背景特效，保留玩家和戰鬥提示。</p>
   <label>音量<input type="range" min="0" max="100" data-setting="volume"></label>
   <label>靜音<input type="checkbox" data-setting="mute"></label>
-  <label>畫質<select data-setting="quality"><option value="low">流暢</option><option value="mid">標準</option><option value="high">細緻</option></select></label>
   <label>滾輪快速切換手持武器<input type="checkbox" data-setting="quickWheel"></label>
   <label>反轉換槍方向<input type="checkbox" data-setting="reverseWheel"></label>
   <label>未鎖定時右鍵拖曳取代瞄準<input type="checkbox" data-setting="dragRight"></label>
@@ -160,5 +171,14 @@
   <button id="guideBack">返回</button>
 </template>
 <pre id="stats" hidden></pre>
+<dialog id="intro" aria-label="台北夜線開場">
+  <div class="introTitle" aria-hidden="true"><strong>台北夜線</strong>TAIPEI NIGHT</div>
+  <video id="introVideo" data-src="__INTRO_URL__" preload="none" playsinline muted disablepictureinpicture aria-label="台北夜線開場影片"></video>
+  <div class="introControls">
+    <button id="introSound" type="button">開啟音效</button>
+    <button id="introSkip" type="button" autofocus>跳過 <kbd>Esc</kbd></button>
+  </div>
+</dialog>
+<script src="/intro.js"></script>
 <script type="module" src="/game.js"></script>
 </body></html>

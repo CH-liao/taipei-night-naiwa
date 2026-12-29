@@ -18,6 +18,12 @@ const unexpected=s=>assert.fail('Unexpected impact, speed '+s)
 test('all departures have a clear corridor, a warning, then a rate-limited automatic return on cruise and boost',()=>{
   for(const dock of docks)for(const sprint of [false,true]){
     const v=parkedCraft(dock,0),stat=craftStats[v.kind]
+    if(v.kind==='heli'){
+      // Boost alone cannot start a parked helicopter. Spin up using W
+      // before measuring both cruise and boosted departures.
+      for(let i=0;i<90;i++)navigate(v,{z:1,rotorStart:true},dt,[v],unexpected,noop)
+      assert.deepEqual([v.grounded,v.speed,v.rpm],[true,0,1])
+    }
     const input=v.kind==='boat'?{z:1,sprint}:{...clear,sprint}
     let warning=0,turned=0,released=false,first=-1
     const metres=v.kind==='boat'?water[0].d/2:airBounds.maxX
@@ -50,12 +56,13 @@ test('short edge corrections are harmless, bridge piers and terminal walls still
     const v=parkedCraft(docks.find(d=>d.kind===kind),0)
     const boat=kind==='boat'
     const limit=boat?water[0].z+water[0].d/2:airBounds.maxZ
-    Object.assign(v,{yaw:0,z:limit-craftStats[kind].d/2-.001,speed:15,y:boat?v.y:56})
+    Object.assign(v,{yaw:0,z:limit-craftStats[kind].d/2-.001,speed:15,y:boat?v.y:56,grounded:boat})
     for(let j=0;j<20;j++)navigate(v,{z:0},dt,[v],unexpected,noop)
     assert.ok(v.z<limit)
   }
   for(const [kind,x,z,y] of [['boat',-109.3,-36,-.52],['heli',-29,96,1]]){
     const v=parkedCraft({kind,x,z,y,yaw:0},0)
+    if(kind==='heli')v.grounded=false // Already flying at 1 m.
     v.speed=16
     let impact=0
     for(let i=0;i<30;i++)navigate(v,{z:1},dt,[v],s=>{impact=Math.max(impact,s)},noop)
@@ -63,10 +70,20 @@ test('short edge corrections are harmless, bridge piers and terminal walls still
   }
 })
 
+// Complete boarding before moving a craft to its test position, and
+// complete the exit before evaluating the actual quay landing point.
+function transfer(w,p){
+  w.act(p.id,'enter')
+  assert.ok(p.transfer?.duration>0&&p.transfer.duration<8)
+  const limit=Math.ceil(p.transfer.duration/dt)+1
+  for(let frame=0;p.transfer&&frame<limit;frame++)w.step(dt)
+  assert.ok(!p.transfer)
+}
+
 test('two independent decoders agree on the turn and pilot disconnect at the edge, with narrow chase framing',()=>{
   const w=new World(),p=w.add('pilot','飛行員'),v=w.craft.find(v=>v.kind==='jet')
   Object.assign(p,{x:-78,z:139})
-  w.act(p.id,'enter')
+  transfer(w,p)
   assert.equal(v.seats[0],p.id)
   // Start near the approach warning to isolate replication from cruise time.
   Object.assign(v,{x:airBounds.maxX-112,y:80,z:144,speed:44,grounded:false})
@@ -116,21 +133,22 @@ test('each marked quay allows a low-speed approach, disembarkation, boarding and
   for(const m of marinas){
     const w=new World(),p=w.add('p','船長'),v=w.craft.find(v=>v.kind==='boat')
     Object.assign(p,{x:-105.1,z:-7})
-    w.act(p.id,'enter')
+    transfer(w,p)
+    assert.equal(v.seats[0],p.id)
     Object.assign(v,{x:m.west?-201.33:-110.17,z:m.z,yaw:0,speed:2.6})
     for(let i=0;i<16;i++){
       w.input('p',{brake:true})
       w.step(dt)
     }
     assert.equal(v.speed,0)
-    w.act('p','enter')
+    transfer(w,p)
     assert.equal(p.vehicle,null)
     assert.ok(Math.hypot(p.x-m.x,p.z-m.z)<1)
     const walk={...p}
     for(let i=0;i<(m.west?116:90);i++)assert.ok(moveBody(walk,m.west?-.1:.1,0,.34))
     assert.ok(Math.abs(walk.x+(m.west?217:96))<.2)
     for(let j=0;j<16;j++)w.step(dt)
-    w.act('p','enter')
+    transfer(w,p)
     assert.equal(v.seats[0],p.id)
   }
 })

@@ -5,12 +5,76 @@ const {x:X,z:Z,pit,rim,gate,y:floor,deck}=arena
 const cyan=0x6ceaf4,amber=0xffb75e,pearl=0xe8fffa,slate=0x1b3241,ink=0x193041
 const sides=[-1,1]
 
+// The shop coordinate is a metre south of the centre of its existing
+// 10 x 9 m shell. Keep the serving counter and south doorway unchanged.
+function campusStore({x,z,name},{box,detail,light,bays,panel}){
+  const cream=0xe5d7b2,teal=0x23665e,bronze=0x543f32
+  for(const side of [0,1,-1]){
+    const nx=side,nz=side?0:-1,w=side?9:10
+    const X=x+nx*5,Z=z-1+nz*4.5
+    const part=(draw,u,y,out,width,h,d,c)=>draw(X+nz*u+nx*out,y,Z-nx*u+nz*out,
+      side?d:width,h,side?width:d,c)
+    // A green enamel fascia wraps the brick returns above the display
+    // windows. The north sign is readable from the gate across the lawn.
+    part(box,0,3.43,.065,w,.98,.066,teal)
+    part(light,0,2.951,.098,w-.11,.052,.031,0xffce87)
+    panel(X+nx*.117,3.43,Z+nz*.117,side?5.35:6.24,.863,name,side?side*PI/2:PI,'green')
+    for(const k of sides){
+      part(box,k*(w/2-.112),1.47,.051,.206,2.94,.04,bronze)
+      part(light,k*(w/2-.112),2.48,.08,.058,.54,.027,cream)
+    }
+    if(side<0){
+      // Keep the western service pipes and outdoor AC units in place.
+      for(const y of [5.67,9,12.33]){
+        bays.panel(45,X-.066,y,Z,0,1,3.72,1.94,0xffedce)
+        part(light,0,y+.841,.088,3.43,.073,.022,0xffdc95)
+        part(box,0,y-1.02,.11,3.83,.135,.126,cream)
+      }
+      continue
+    }
+    // Lit shelves at ground level are mounted on the solid rear wall;
+    // they never introduce glass, a second entrance or a change of depth.
+    if(!side){
+      part(box,0,1.42,.049,9.65,2.76,.026,0x31534d)
+      for(let i=-1;i<=1;i++){
+        const u=i*3.12
+        bays.panel(45,X-u,1.64,Z-.071,-1,0,2.96,2.11,0xffe1aa)
+        part(light,u,2.642,.079,2.88,.056,.016,0xffedbf)
+        part(box,u,.558,.077,3.04,.113,.046,cream)
+        for(let j=0;j<6;j++){
+          const h=.22+.078*((j+i+2)%3)
+          part(detail,u+(j-2.5)*.421,.63+h/2,.082,.34,h,.016,[teal,amber,0xdb7753][j%3])
+        }
+      }
+    }
+    for(let i=0;i<2;i++)bays.panel(56,X+nx*.063,6.5+i*5,Z+nz*.063,nz,-nx,w,4.993,0xfff9ed)
+    for(let i=0;i<4;i++){
+      const y=5.25+2.5*i,step=w/5
+      part(box,0,y-1.16,.093,w,.154,.119,cream)
+      for(let k=-2;k<=2;k++){
+        if((i+k+side+3)%3===0)continue
+        const u=k*step
+        part(light,u,y+.676,.077,step*.54,.088,.019,(i+k)%2?0xffd28e:0xe6ebe2)
+        if((i+k+side+3)%3===1){
+          part(light,u,y+.16,.078,step*.542,.824,.018,0xdca868)
+          part(detail,u,y+.16,.097,.061,.835,.023,bronze)
+          part(detail,u,y+.16,.096,step*.56,.059,.024,bronze)
+        }
+      }
+    }
+    for(let j=0;j<=5;j++)part(box,(w-.14)*(j/5-.5),8.91,.087,.138,9.97,.093,0xc49472)
+    part(box,0,13.83,.114,w,.32,.18,teal)
+    part(light,0,13.68,.199,w-.2,.054,.018,0xf1cd89)
+  }
+}
+
 // Geometry is emitted into the existing unit-cube, paving, glass, glow
 // and lettering batches. Each feature is an independent streaming unit.
 export function drawArena(a,{box,quad,detail,light,round,moving,bays,panel}){
   const {x,z,s,part}=a
   const tint=s>0?amber:cyan
   if(part==='shop'){
+    if(a.shop.id==='gongguan')campusStore(a.shop,{box,detail,light,bays,panel})
     panel(x,3.52,z+4.33,10,1.24,a.shop.name,0,a.shop.type==='arms'?'gold':'green')
     for(const k of sides)light(x+4.88*k,3.52,z+4.34,.07,1.12,.055,pearl)
     return
