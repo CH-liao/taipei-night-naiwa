@@ -57,6 +57,10 @@
 
   const intro=window.tnIntro={
     get active(){return !!finish},
+    // The bundled map is evaluated before the first game frame. Let the
+    // browser service video and input even before the WebGL view exists.
+    // No dependency on a particular video frame or a foreground rAF.
+    yieldTask(){return new Promise(resolve=>setTimeout(resolve,0))},
     bindQuality(fn){
       applyQuality=fn
       if(chosen)fn(quality.value)

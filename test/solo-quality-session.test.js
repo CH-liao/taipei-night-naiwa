@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {buildSync} from 'esbuild'
 import * as rules from '../public/rules.js'
 import * as map from '../public/map.js'
+import * as supply from '../public/supply-points.js'
 import * as regions from '../public/world-regions.js'
 import {qualityName,ultraRatio} from '../public/quality.js'
 import {World} from '../sim.js'
@@ -19,7 +20,7 @@ const pause=html.match(/<template id="pauseMenu">([\s\S]*?)<\/template>/)[1]
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 const noop=()=>{}
 const modules={
-  './rules.js':rules,'./map.js':map,'./world-regions.js':regions,
+  './supply-points.js':supply,'./rules.js':rules,'./map.js':map,'./world-regions.js':regions,
   './atlas.js':{drawMap:noop},'./sfx.js':{startAudio:noop,sound:noop,ambience:noop,environment:noop,volume:noop}
 }
 const game=new Script(buildSync({

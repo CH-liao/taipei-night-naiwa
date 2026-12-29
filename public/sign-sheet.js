@@ -13,6 +13,14 @@ import {prints} from './beiping.js'
 // One sheet and one set of panel vertices per sector. Leave gutters so that
 // linear filtering never samples the first stroke of a neighbouring sign.
 export function createSigns(legacy){
+  const sheets=prepareSigns(legacy)
+  for(;;){
+    const step=sheets.next()
+    if(step.done)return step.value
+  }
+}
+
+export function* prepareSigns(legacy){
   const canvas=document.createElement('canvas'),c=canvas.getContext('2d')
   // Reserve the original full-width cells. Additional short labels from
   // the district lists share the compact strip with the new shopfronts.
@@ -36,12 +44,14 @@ export function createSigns(legacy){
     c.fillText(label,x,y,limit)
   }
   for(const [i,label] of legacy.entries()){
+    if(!(i%12))yield
     const x=i%16*256,y=Math.floor(i/16)*64
     slot(label,x,y,256,64,['#106863','#ab333c','#254764','#794571'][i%4])
     ink(label,x+128,y+32,37,238,i%2?'#fff0bb':'#dafffd')
     c.fillRect(x+6,y+58,244,1)
   }
   for(const [i,label] of labels.entries()){
+    if(!(i%12))yield
     const x=i%8*512,y=top+Math.floor(i/8)*112
     const warm=/臺大|臺灣大學|椰林|傅鐘|圖書|校史|文學|西門|餐廳/.test(label)
     const green=/郵局|校園|舟山|醉月/.test(label)
@@ -110,6 +120,7 @@ export function createSigns(legacy){
   const paper=['#122343','#5c172d','#442516','#10382d','#34294c','#8e3020','#185074','#5b2956']
   const inks=['#83f9ff','#ff96d4','#ffc46a','#85ffd5','#eed7ff','#ffdfb5','#d2edff','#ffdcf2']
   for(const [i,label] of verticalLabels.entries()){
+    if(!(i%12))yield
     const text=Array.from(verticalText(label)),flag=label.startsWith('縱｜'),large=i<8||flag
     const x=large?2048+(flag?8+i-(verticalLabels.length-3):i)*160:(i-8)*96
     const top=large?row:row+640,a=large?160:96,b=large?640:320
@@ -157,6 +168,7 @@ export function createSigns(legacy){
     c.fillRect(3846+n*8,fanY+294+(n*13)%20,2,6)
   }
   for(const [i,label] of extra.entries()){
+    if(!(i%12))yield
     const x=i%21*194,v=shopY+Math.floor(i/21)*52,n=(i*5+3)%8
     slot(label,x,v,194,52,paper[n])
     c.fillStyle=inks[n]

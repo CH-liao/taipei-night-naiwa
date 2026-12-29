@@ -34,7 +34,7 @@ function canvas(w, h) {
   const el = document.createElement('canvas')
   el.width = w
   el.height = h
-  return el.getContext('2d')
+  return el.getContext('2d',{willReadFrequently:true})
 }
 function texture(ctx) {
   const map = new T.CanvasTexture(ctx.canvas)
@@ -43,7 +43,7 @@ function texture(ctx) {
 }
 
 // Storefronts, hanging signs, shop decals and rolling shutters share a single atlas.
-function signAtlas() {
+function* signAtlas() {
   const c = canvas(2048, 2048)
   const font = ' "Microsoft JhengHei", "Noto Sans TC", sans-serif'
   const brush = ' "DFKai-SB", "KaiTi", "Noto Serif TC", serif'
@@ -65,6 +65,7 @@ function signAtlas() {
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   for (let i = 0; i < shopSigns.length; i++) {
+    if(i%4===0)yield
     const [label, english, color] = shopSigns[i]
     const accent = '#' + color.toString(16).padStart(6, '0')
     const [top,mid,ink]=palettes[i]
@@ -120,6 +121,7 @@ function signAtlas() {
     chars.forEach((v, j) => c.fillText(v, 64, 30 + (j + .5) * 452 / chars.length, 94))
     c.restore()
   }
+  yield
   const ads = [
     ['冷泡茶', 'COLD BREW', '#25483d', '#9fbd79'],
     ['鮪魚飯糰', 'FRESH DAILY', '#813632', '#f5bd66'],
@@ -266,19 +268,20 @@ function paper() {
   return texture(c)
 }
 
-function streetTiles(random) {
+function* streetTiles(random) {
   const road = canvas(384, 1024)
   const slab = canvas(256, 256)
-  function grain(ctx, color) {
+  function* grain(ctx, color) {
     const {width, height} = ctx.canvas
     ctx.fillStyle = color
     ctx.fillRect(0, 0, width, height)
     for (let j = 0; j < width * height / 9; j++) {
+      if(j&&!(j%3072))yield
       ctx.fillStyle = j % 2 ? '#d4c7f414' : '#0307144d'
       ctx.fillRect(random() * width, random() * height, 1 + random() * 4, 1 + random())
     }
   }
-  grain(slab, '#15192e')
+  yield* grain(slab, '#15192e')
   const pavers = ['#565a5f', '#5d6061', '#585859', '#5c605d', '#595c5d']
   for (let row=0; row<8; row++) {
     for (let x=(row%2)*32-64; x<256; x+=64) {
@@ -290,7 +293,7 @@ function streetTiles(random) {
       slab.fillRect(x,y,1,30)
     }
   }
-  grain(road, '#292d30')
+  yield* grain(road, '#292d30')
   // Saw cuts and a narrow utility trench. Keep a separate deterministic
   // stream so repainting a street doesn't change building variations.
   let repairSeed=71
@@ -379,13 +382,15 @@ function streetTiles(random) {
     road.fillRect(x,y,.64+wear()*2.1,.69+wear()*3)
   }
   for(let i=0;i<16000;i++){
+    if(i%3072===0)yield
     road.fillStyle=i%5?'#1016273b':'#badcff11'
     road.fillRect(random()*384,random()*1024,.75+random()*1.45,.75+random()*2.2)
   }
   const junction=canvas(512,512),deck=canvas(384,896)
-  grain(junction,'#292d30')
-  grain(deck,'#32373b')
+  yield* grain(junction,'#292d30')
+  yield* grain(deck,'#32373b')
   for(let side=0;side<4;side++){
+    yield
     junction.save()
     junction.translate(256,256);junction.rotate(side*quarter);junction.translate(-256,-256)
     // Wheel paths continue through the intersection and curve around each corner.
@@ -423,6 +428,7 @@ function streetTiles(random) {
     }
     junction.restore()
   }
+  yield
   for(const [x,y] of [[169,289],[428,148]]){
     junction.save()
     junction.translate(x,y)
@@ -460,6 +466,7 @@ function streetTiles(random) {
     deck.beginPath();deck.moveTo(96,143);deck.lineTo(78,193);deck.lineTo(96,183);deck.lineTo(114,193);deck.fill()
     deck.restore()
   }
+  yield
   const pavement = texture(slab)
   pavement.wrapS = pavement.wrapT = T.RepeatWrapping
   pavement.repeat.set(54, 54)
@@ -476,6 +483,10 @@ export function buildCity(scene,renderer){
 // The same deterministic builder is also used by offline tools and tests.
 // Yield only between complete construction units, without changing RNG order.
 export function* assembleCity(scene, renderer) {
+  // Query before recording the large canvas atlases, so a synchronous
+  // capability lookup cannot wait on those drawing commands.
+  const anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
+  yield
   let seed = 101
   function random() {
     seed = (1664525 * seed + 1013904223) >>> 0
@@ -530,7 +541,7 @@ export function* assembleCity(scene, renderer) {
   const sky=nightSky(random)
   scene.add(sky,freezeTransform(streetShade()))
   yield
-  const architecture=frontages(random)
+  const architecture=yield* frontages(random)
   const surface=architecture.panel
 
   // Instance static parts by material. A street of windows costs one draw.
@@ -567,8 +578,7 @@ export function* assembleCity(scene, renderer) {
   }
   const leaf=batch(quad,new T.MeshBasicMaterial({map:texture(foliage),alphaTest:.41,side:T.DoubleSide}))
   yield
-  const [roadMap,floorMap,junctionMap,deckMap] = streetTiles(random)
-  const anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
+  const [roadMap,floorMap,junctionMap,deckMap] = yield* streetTiles(random)
   yield
   const waterNoise=wetNoise(random)
   const weather=streetLighting(waterNoise)
@@ -1411,7 +1421,7 @@ export function* assembleCity(scene, renderer) {
   signsGeo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   signsGeo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
   yield
-  const labels = signAtlas()
+  const labels = yield* signAtlas()
   labels.anisotropy = anisotropy
   const lettering=new T.Mesh(signsGeo,new T.MeshBasicMaterial({map:labels}))
   lettering.name='city-labels'

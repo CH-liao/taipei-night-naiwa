@@ -350,6 +350,7 @@ for(let section=-84;section<92;section+=14){
 export const signalPosts=roadFixtures(wall,roads,roadDecor,riversideTrees)
 // Road contacts already have the spatially indexed wall, so district
 // lamps only need an id lookup for toppling and fallen shaft queries.
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 const breakaway=new Map(signalPosts.map(p=>[p.id,p]))
 for(const b of solids){
   const start=walls.length
@@ -389,8 +390,10 @@ function indexWalls(size, padding) {
   }
   return cells
 }
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 const wallCells = indexWalls(cellSize, margin), empty = []
 // Include tangencies on a cell seam despite rounding in the camera arm test.
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 const wideWallCells = indexWalls(wideSize, wideMargin + 1e-7)
 export function nearbyWalls(x, z, r = 0) {
   if (r > margin) return r > wideMargin ? walls : wideWallCells.get(cell(x, z, wideSize)) ?? empty
@@ -424,4 +427,5 @@ for (const x of roads) for (const z of roads) {
   }
   if (z < 96) addPole('pole', x - 6.86, z + 14, Math.PI / 2)
 }
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 export const nearbyPoles = (x, z, r = 0) => r > 3 ? poles : poleCells.get(cell(x, z)) ?? empty

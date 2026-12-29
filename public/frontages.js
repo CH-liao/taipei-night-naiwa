@@ -2,10 +2,10 @@ import * as T from 'three'
 
 // One row of rooms per quad. Frames, lintels, blinds, shop stock and the
 // shadows just under each ledge stay in the same mip chain at street scale.
-export function frontages(random) {
+export function* frontages(random) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 2048
-  const c = canvas.getContext('2d')
+  const c = canvas.getContext('2d',{willReadFrequently:true})
   const W = 1024, H = 256
   function rect(color,x,y,w,h) {
     c.fillStyle = color
@@ -335,6 +335,7 @@ export function frontages(random) {
     else if(i<14)display(i)
     else menu(i===15)
     c.restore()
+    yield
   }
   const positions=[],uvs=[],colors=[]
   const corners=[[0,1],[1,1],[1,0],[0,1],[1,0],[0,0]]

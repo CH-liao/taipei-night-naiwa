@@ -197,6 +197,7 @@ for(const {x1,x2,z1,z2,w} of expressRoads){
     core(x1+(x2-x1)*d+(z2-z1)*k,z1+(z2-z1)*d-(x2-x1)*k)
   }
 }
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 const streetAnchors=[]
 for(const p of supplySites)if(!p.expansion&&!reserved(p)){
   const row=place(p)
@@ -217,6 +218,7 @@ for(const z of riverZ){
 // Append to the existing 1,317 sites. Keep every existing health/armour
 // approach, ammunition location and id stable. Pair selected street sites
 // with a box along the same clear pedestrian route, off the vehicle lanes.
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 const streets=['smg','rifle','shells','grenade','smg','rifle','flash','sniper','shells','smoke','fire']
 const depot=['belt','rocket','launcher','rifle','smg','sniper','belt','launcher','rocket','shells','military']
 let ordinary=0,heavy=0
@@ -254,4 +256,5 @@ for(const s of districtShops){
   place({x:s.x+(food?-3:3),z:s.z+6.1,y:0,type:food?'patch':'vest',tag:'shop'})
 }
 for(const p of supplySites)if(p.expansion)place(p)
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 Object.freeze(supplyPoints)

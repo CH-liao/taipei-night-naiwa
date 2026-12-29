@@ -28,7 +28,7 @@ export function cellRect(tile){
 }
 const faces=['#9c836c','#ad8c7e','#c9ccbf','#bc9671','#884c45','#b88855','#556677','#71949a']
 const stripe=['#224e4d','#733f33','#247977','#504135','#892d37','#c76927','#29465a','#345461']
-export function districtAtlas(){
+export function* districtAtlas(){
   const canvas=document.createElement('canvas')
   canvas.width=2048;canvas.height=atlasHeight
   const c=canvas.getContext('2d')
@@ -51,6 +51,7 @@ export function districtAtlas(){
     c.fillRect(x+4,y+25,24,1)
   }
   for(let i=0;i<47;i++){
+    yield
     const X=i%4*512,Y=i>=40?256+Math.floor((i-40)/4)*256:facadeStart+(Math.floor(i/4)+2)%10*256,k=i%8
     function rect(color,x,y,w,h){
       c.fillStyle=color;c.fillRect(X+x,Y+y,w,h)
@@ -411,6 +412,7 @@ export function districtAtlas(){
     for(let j=0;j<62;j++)rect('#2d271e1c',random()*508,0,1+random()*3,random()**3*156)
   }
   for(let tile=54;tile<=63;tile++){
+    yield
     const [x,y,w,h]=cellRect(tile),navy='#102337',white='#fff5d2'
     const paint=(ink,a,b,u,v)=>{c.fillStyle=ink;c.fillRect(x+a,y+b,u,v)}
     const print=(ink,text,a,b,size,width)=>{

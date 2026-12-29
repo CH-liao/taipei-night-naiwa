@@ -295,6 +295,7 @@ function lot(x,z,w,d,h,style){
   blocks.push(b)
   return b
 }
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
   const x=(l+r)/2,z=(n+s)/2,region=gridRegion(x,z),{tag}=region
   if(x>=-96&&x<=288&&z>=-288&&z<=288||x> -256&&x< -96||
@@ -448,6 +449,7 @@ const expansion={solid,lot,road,point(x,z,tag,access,y){
 },decor,blocks,solids,terrain,crossesRoad,regionAt,expressY,bridgeY}
 road(-96,-779,192,-779,8,'parkway')
 road(-12,-779,-12,-672,9,'parkway')
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 installRides(expansion)
 installStunts(expansion)
 installArcade(expansion)
@@ -473,6 +475,7 @@ for(const t of decor)if(t.kind==='tree'){
   const width=.32*t.scale
   solid(t.x,t.z,width,width,2.5*t.scale,t.y,'treeTrunk')
 }
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 let lampId=0,nearSolid=placementIndex(solids)
 for(const r of regionRoads){
   if(r.type!=='road')continue
@@ -493,14 +496,17 @@ for(const r of regionRoads){
     post.signal=post.post='district-lamp-'+lampId++
   }
 }
-installStructures(solid,blocks,solids,{terrain,crossesRoad,supplySites,regionAt})
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
+installStructures(solid,blocks,solids,{terrain,crossesRoad,supplySites,regionAt,nearSolid})
 // Steel joints between rising solar fins are drawn by structure().
 for(const b of solids)if(b.style==='leafRoof'&&b.rib){
   solid(b.x-Math.sign(b.rib)*b.w/2,b.z,.17,b.d,.58,b.base-.4,'roofBracket').hidden=true
 }
 installNeo(expansion)
 const streetscape={...expansion,supplySites,regionRoads,regionSpawns,circuits,districts}
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 installPlazas(streetscape,nearSolid)
 nearSolid=null
 const reserves=installParkIndustry(streetscape)
+if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 installStreetDetail(streetscape,reserves)

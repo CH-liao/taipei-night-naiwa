@@ -160,8 +160,20 @@ export function installStreetDetail(env,reserves){
   }
   function near(zone,part,x,z){
     const distance=p=>(x-p.x)**2+(z-p.z)**2
-    const sorted=rows[zone].slice().sort((a,b)=>distance(a)-distance(b))
-    return sorted.find(p=>install(part,p,zone))
+    // Stable order within each disjoint ring is the full distance sort's
+    // order. Most anchors succeed without sorting the rest of the district.
+    let floor=0
+    for(const limit of [24**2,72**2,Infinity]){
+      const ring=[]
+      for(const p of rows[zone]){
+        const d=distance(p)
+        if(d>=floor&&d<limit)ring.push(p)
+      }
+      ring.sort((a,b)=>distance(a)-distance(b))
+      const found=ring.find(p=>install(part,p,zone))
+      if(found)return found
+      floor=limit
+    }
   }
   for(const [x,z] of [[181,496],[192,536],[181,536],[192,496]]){
     // Mirror the library steps, preserving the path between both wings.

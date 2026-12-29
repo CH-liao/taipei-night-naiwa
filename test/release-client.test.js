@@ -80,7 +80,7 @@ test('invalid or unreadable backup never silently becomes an absent receipt',asy
 const game=new Script(buildSync({
   absWorkingDir:fileURLToPath(new URL('../public/',import.meta.url)),
   entryPoints:['game.js'],external:['./view.js','./hud.js','./sfx.js'],
-  define:{__TN_RELEASE__:JSON.stringify(release)},bundle:true,write:false,format:'cjs'
+  define:{'globalThis.tnIntro':'undefined',__TN_RELEASE__:JSON.stringify(release)},bundle:true,write:false,format:'cjs'
 }).outputFiles[0].text)
 function session({query='',version=current,db=storage(),page=release,locks}={}){
   const packets=[],timers=[],sockets=[],intervals=[],messages=[],requests=[],redirects=[]

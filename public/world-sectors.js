@@ -29,7 +29,7 @@ import {drawParkIndustry} from './park-industry-art.js'
 import {lake} from './campus.js'
 import {drawCampus} from './campus-art.js'
 import {drawCampaign} from './beiping.js'
-import {createSigns} from './sign-sheet.js'
+import {prepareSigns} from './sign-sheet.js'
 import {drawAirliner} from './airliner-art.js'
 
 const {abs,max,min,ceil,floor,hypot}=Math
@@ -44,9 +44,6 @@ const palette={
 const textRows=['北投溫泉','信義百貨','新光咖啡','西門映街','夜線影城','奶蛙茶鋪','南港機廠','鹽酥雞','麵線','甜不辣','急診　＋','台北商港','松庭會館','快車道　↑','Ｈ','０９　→','環西快速　↑　商港','公車　市府轉運站','機車停放區','北投雜貨舖','西門便利店','自動售票','高鐵　台鐵　捷運','往北門　↑','往淡水　↑','轉乘公車　↑','服務臺','０１ 月台','０２ 月台']
 const airLabels=['松山機場　國內線','安檢入口　↑','報到櫃台　→','←　抵達大廳','H 01','H 02','H 03','H 04']
 const labels=[...new Set([...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name),...airLabels,...menus,...orders])]
-function atlas(){
-  return createSigns(labels)
-}
 
 // Share materials and source geometries. A sector keeps one instanced batch
 // per material and one continuous triangle surface for roads and markings.
@@ -999,9 +996,9 @@ export function createSectors(parent){
 export function* prepareSectors(parent){
   const specs=sectorLayout()
   yield
-  const {texture,signs}=atlas()
+  const {texture,signs}=yield* prepareSigns(labels)
   yield
-  const facadeMap=districtAtlas()
+  const facadeMap=yield* districtAtlas()
   yield
   const shared={signs,
     cylinder:new T.CylinderGeometry(.5,.5,1,12),lantern:new T.SphereGeometry(.5,10,6),

@@ -13,7 +13,7 @@ import {remap} from '../public/controls.js'
 const game=new Script(buildSync({
   absWorkingDir:fileURLToPath(new URL('../public/',import.meta.url)),
   entryPoints:['game.js'],external:['./view.js','./hud.js','./sfx.js'],
-  bundle:true,write:false,format:'cjs'
+  define:{'globalThis.tnIntro':'undefined'},bundle:true,write:false,format:'cjs'
 }).outputFiles[0].text,{filename:'game.bundle.js'})
 
 async function session(keys={},query=''){

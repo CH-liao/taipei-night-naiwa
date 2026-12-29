@@ -68,7 +68,7 @@ export function installStructures(solid,blocks,solids,site){
   }
   // Recessed parcel terminals, community libraries and riverside charging
   // docks. Stay on dry, usable ground and reserve the whole supply approach.
-  const {terrain,crossesRoad,supplySites,regionAt}=site
+  const {terrain,crossesRoad,supplySites,regionAt,nearSolid}=site
   // Sheltered drinking fountains and solar shades on the west-bank
   // promenade. Wet conditions change the fascia on both approaches.
   for(let z=-912;z<=384;z+=96){
@@ -78,7 +78,7 @@ export function installStructures(solid,blocks,solids,site){
     // seven roof panels together, preserving the full pedestrian apron.
     const x=z===48?-301:-296+3*sin(code*14.3)
     if(regionAt(x,z).tag!=='park'||crossesRoad(x,z,11))continue
-    if(solids.some(b=>abs(b.x-x)<b.w*.5+8&&abs(b.z-z)<b.d*.5+5))continue
+    if(nearSolid(x,z,8,5,b=>abs(b.x-x)<b.w*.5+8&&abs(b.z-z)<b.d*.5+5))continue
     if(supplySites.some(p=>abs(p.x-x)<8&&abs(p.z-z)<7))continue
     const seed=abs(round(z/48))
     append('cistern',x,z,1.72,1.64,3.52,0,seed)
@@ -95,7 +95,7 @@ export function installStructures(solid,blocks,solids,site){
     if(allocated.has(key)||crossesRoad(x,z,6.55)||kind==='industry'&&seed%3===0)return
     if(abs(x+448)<26||abs(x-96)<22&&z< -347||abs(x)>972||abs(z)>973)return
     if(supplySites.some(p=>abs(p.x-x)<8&&abs(p.z-z)<6))return
-    if(solids.some(b=>b.base<y+4.3&&abs(b.x-x)<b.w*.5+4.81&&abs(b.z-z)<b.d*.5+2.11))return
+    if(nearSolid(x,z,4.81,2.11,b=>b.base<y+4.3&&abs(b.x-x)<b.w*.5+4.81&&abs(b.z-z)<b.d*.5+2.11))return
     const ground=[terrain(x-3.9,z-1.44),terrain(x+3.9,z+1.44),terrain(x-3.9,z+1.44),terrain(x+3.9,z-1.44)]
     if(max(...ground)-min(...ground)>1.29)return
     const bottom=min(...ground)-.064

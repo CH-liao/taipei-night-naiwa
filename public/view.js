@@ -187,8 +187,25 @@ function* assembleView(canvas,options){
   const menu=yield* lobby()
   const world=new T.Group()
   yield
-  // Give the driver a head start on the actual lobby shaders while the
-  // rest of the view is assembled. The first render still uploads buffers.
+  // Submit the two CPU-backed atlases before the GPU-backed canvases.
+  // Reversing this order can block a video frame behind the GPU queue.
+  for(const name of ['city-labels','street-frontages']){
+    const map=scene.getObjectByName(name)?.material.map
+    if(map)renderer.initTexture(map)
+    yield
+  }
+  const surfaces=new Set()
+  scene.traverseVisible(o=>{
+    const map=o.material?.map
+    if(map?.isCanvasTexture&&(map.name.startsWith('airfield-')||o.name==='night-sky'))surfaces.add(map)
+  })
+  for(const map of surfaces){
+    renderer.initTexture(map)
+    yield
+  }
+  // Queue shader compilation while sector labels and facades are built.
+  const cityPrograms=renderer.compileAsync(scene,camera).then(()=>null,error=>({error}))
+  yield
   const lobbyPrograms=renderer.compileAsync(menu,camera,scene).then(()=>null,error=>({error}))
   yield
   const waterFx=waterEffects(world)
@@ -342,6 +359,7 @@ function* assembleView(canvas,options){
     rejectAssets(error)
     finish=null
   }
+  compiles.push(cityPrograms.then(result=>{if(result)fail(result.error)}))
   compiles.push(lobbyPrograms.then(result=>{if(result)fail(result.error)}))
   function warm(){
     // A pickup badge and an entire car used to each consume a quarter
