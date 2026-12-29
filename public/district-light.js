@@ -212,6 +212,7 @@ const waterMotion=`
 `
 export function lightDistrict(shared,solids,decor,clock={value:0}){
   const sky=new T.Vector2(),light=districtLightMap(solids,decor)
+  shared.districtLight=light
   for(const [material,fragment,instanced] of [[shared.street,paving,false],[shared.wall,solidsPass,true],[shared.facades,windows,false]]){
     material.onBeforeCompile=shader=>{
       shader.uniforms.districtLight={value:light}

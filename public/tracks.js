@@ -19,7 +19,8 @@ export function tracks(parent,texture){
   parent.add(marks,spray)
   const strip=new T.Object3D()
   let cursor=0,next=0,last=0
-  return (cars,t)=>{
+  return (cars,t,economy=false)=>{
+    const cloudDelay=economy?.164:.052
     if(!cars){
       if(previous.size||marks.count){
         marks.count=cursor=0;marks.visible=spray.visible=false
@@ -54,14 +55,14 @@ export function tracks(parent,texture){
           marks.setMatrixAt(cursor,strip.matrix)
           cursor=(cursor+1)%marks.instanceMatrix.count
           marks.count=min(marks.instanceMatrix.count,marks.count+1);dirty=true
-          if(t-p.cloud>.052){
+          if(t-p.cloud>cloudDelay){
             pos.setXYZ(next,bx,by+.11,bz)
             ages[next]=t+.29+v.slip*.27
             next=(next+1)%ages.length
           }
           if(!half)break
         }
-        if(t-p.cloud>.052)p.cloud=t
+        if(t-p.cloud>cloudDelay)p.cloud=t
       }
       const sample=p??{cloud:t-.08}
       sample.x=x;sample.y=v.y;sample.z=z;sample.c=c;sample.s=s;sample.t=t

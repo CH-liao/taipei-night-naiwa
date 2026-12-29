@@ -841,7 +841,9 @@ function instrument(dir,baseline,manual=false){
           mark('let lens','qa3=performance.now()')
           hook('renderer.render(scene,camera)','const qa4=performance.now();renderer.render(scene,camera);const qa5=performance.now();if(me)view.benchParts={total:qa5-qa0,prepare:qa1-qa0,sight:qa2-qa1,entities:qa3-qa2,created:qaCreated,count:qaActors,city:qa4-qa3,draw:qa5-qa4,rigs:qaRigs,steam:qaSteam,boards:qaBoard,boardVersion:qaVersion,programs:renderer.info.programs.length}')
         }
-        hook('const animateCity=buildCity(scene,renderer),','const qaBegin=performance.now(),animateCity=buildCity(scene,renderer),qaBuild=performance.now()-qaBegin,')
+        if(code.includes('yield* assembleCity(scene,renderer)')){
+          hook('const animateCity=yield* assembleCity(scene,renderer)','const qaBegin=performance.now(),animateCity=yield* assembleCity(scene,renderer),qaBuild=performance.now()-qaBegin')
+        }else hook('const animateCity=buildCity(scene,renderer),','const qaBegin=performance.now(),animateCity=buildCity(scene,renderer),qaBuild=performance.now()-qaBegin,')
         hook('animateCity(t,camera,me?', 'const qaPaint=performance.now();animateCity(t,camera,me?')
         const rigCall=code.includes('dt,craft,state.poles)')?'const rig=follow(pos,me,view,cars,dt,craft,state.poles)':'const rig=follow(pos,me,view,cars,dt,craft)'
         hook(rigCall,rigCall+';view.benchPose=craft.get(me.vehicle)??cars.get(me.vehicle);view.benchEye=camera.position')
@@ -849,7 +851,7 @@ function instrument(dir,baseline,manual=false){
           hook('sectors.update(camera,mount??cars.get(me.vehicle),view.tick)',
             'const qaSectorStart=performance.now();sectors.added=sectors.removed=0;sectors.update(camera,mount??cars.get(me.vehicle),view.tick);view.benchSectorTotal=performance.now()-qaSectorStart;view.benchAdded=sectors.added;view.benchRemoved=sectors.removed')
         }
-        const sectors=code.includes('createSectors(')?'view.benchPending=sectors.pending;view.benchSectors=sectors.buildMs;':''
+        const sectors=(code.includes('createSectors(')||code.includes('prepareSectors('))?'view.benchPending=sectors.pending;view.benchSectors=sectors.buildMs;':''
         hook('renderer.render(scene,camera)','view.benchCity=performance.now()-qaPaint;view.benchBuild=qaBuild;'+sectors+'renderer.render(scene,camera)')
         // Capture after the last pass, including the mirror and first-person
         // overlay on builds that have them. Fail if the measurement anchor drifts.
@@ -859,7 +861,7 @@ function instrument(dir,baseline,manual=false){
         const end=lastIndex+lastPass.length
         code=code.slice(0,end)+';view.benchCalls=renderer.info.render.calls;view.benchTriangles=renderer.info.render.triangles;'+
           'view.benchGeoms=renderer.info.memory.geometries;view.benchTextures=renderer.info.memory.textures;'+code.slice(end)
-        const wait=code.includes('compiles.splice(0)')?'Promise.allSettled(compiles.splice(0)).then(finish)':'Promise.allSettled(compiles).then(finish)'
+        const wait=code.includes('then(finish,fail)')?'Promise.all(compiles.splice(0)).then(finish,fail)':code.includes('compiles.splice(0)')?'Promise.allSettled(compiles.splice(0)).then(finish)':'Promise.allSettled(compiles).then(finish)'
         hook(wait,wait+'.then(()=>view.benchReady?.())')
       }
       return {contents:code,loader:'js'}

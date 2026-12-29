@@ -1,3 +1,4 @@
+import {qualityName} from './quality.js'
 import {flightKeys,flies} from './flight-input.js'
 import {gunOf,isGunner,canMagnify,guided,hasSecondary,missileMode,fighter} from './gunnery.js'
 import {isMelee,isGun,isSniper,scopedRifle,fireInterval,fistHoldDelay,categoryOf,groups} from './arsenal.js'
@@ -120,6 +121,7 @@ let invite=params.get('room')
 if(!roomCode.test(invite))invite=null
 const status=$('server'),error=$('error')
 function report(e){
+  globalThis.tnIntro?.fail('場景載入失敗，請確認 WebGL 2 可用後重試。')
   error.textContent='無法顯示 3D 場景，請確認 WebGL 2 已啟用或重新載入。'
   $('banner').textContent=error.textContent
   console.error(e)
@@ -166,6 +168,11 @@ function busy(on){
   for(const el of document.querySelectorAll('.entry button'))el.disabled=on
 }
 function showMenu(reason=''){
+  if(leaving||room){
+    options.quality='mid'
+    globalThis.tnIntro?.quality('mid')
+    scene?.resize?.()
+  }
   resumeMenu?.()
   picker.dismiss()
   clearTimeout(exitTimer);leaving=draining=finishing=false
@@ -197,7 +204,7 @@ function savingForUpdate(){
   document.exitPointerLock?.()
   const note=room?.profile?'版本更新中，正在儲存個人進度。請勿關閉分頁。':'版本更新中，正在安全離房。'
   if(room){
-    pause(me,leave,room.profile,()=>scene?.resize())
+    pause(me,leave,room.profile,()=>scene?.resize?.())
     saveState('saving',note)
   }
   error.textContent=$('banner').textContent=note
@@ -327,7 +334,9 @@ function start(mode,code){
   if(joining||room||!scene||updating||finishing)return
   const name=nick.value.trim().slice(0,12)
   if(!name){error.textContent='先輸入你的暱稱';nick.focus();return}
-  const ready=Promise.all([enterFullscreen(),scene.waitForAssets()])
+  globalThis.tnIntro?.stop('join')
+  const ready=scene.then?Promise.all([enterFullscreen(),scene.then(s=>s.waitForAssets())]):
+    Promise.all([enterFullscreen(),scene.waitForAssets()])
   view.joinedAt=performance.now()
   if(!guest)try{localStorage.setItem('tn-name',name)}catch{}
   try{startAudio(options);sound('ui')}catch{/* Play without audio if no device is available. */}
@@ -336,7 +345,17 @@ function start(mode,code){
   unconfirmed=false
   joining={type:'join',sync:3,mode,name,code,look:options.color<0?undefined:+options.color+8*options.outfit,
     outfit:options.outfit,profile:!guest,release:version.release,recovery:version.recovery}
-  backoff=0;prepare(ready)
+  backoff=0
+  // No socket, profile lease or character can be created while the first
+  // view is still being built. The user gesture for fullscreen stays above.
+  if(scene.then||scene.ready){
+    const attempt=joining
+    ready.then(()=>{
+      if(joining===attempt&&!updating&&!leaving)prepare()
+    },()=>{
+      if(joining===attempt)showMenu('載入失敗，請重新載入後再試。')
+    })
+  }else prepare(ready)
 }
 async function prepare(ready){
   const attempt=joining
@@ -911,8 +930,8 @@ function openSettings(){
   if(leaving||updating)return
   releasingPointer=!!document.pointerLockElement
   resetInput()
-  if(me)pause(me,leave,room.profile,()=>scene?.resize())
-  else settings(false,leave,()=>scene?.resize())
+  if(me)pause(me,leave,room.profile,()=>scene?.resize?.())
+  else settings(false,leave,()=>scene?.resize?.())
 }
 for(const b of document.querySelectorAll('.settings'))b.onclick=openSettings
 document.addEventListener('keydown',e=>{
@@ -1205,9 +1224,17 @@ function frame(ms){
   }
 }
 let radarRetry=0
+async function boot(){
 try{
+  globalThis.tnIntro?.bindQuality(value=>{
+    options.quality=qualityName(value)
+    scene?.resize?.()
+  })
+  globalThis.tnIntro?.stage('正在建立城市與街道…')
   monitor(trace,canvas)
   scene=createView(canvas,options)
+  if(scene.then)scene=await scene
+  if(scene.ready)scene.ready.then(()=>globalThis.tnIntro?.ready(),report)
   const notice=document.createElement('div')
   notice.setAttribute('role','status')
   notice.style.cssText='position:fixed;top:15%;left:50%;transform:translateX(-50%);background:#142430;color:white;padding:1em;z-index:9999;pointer-events:none'
@@ -1227,3 +1254,5 @@ try{
     }
   })
 }catch(e){report(e)}
+}
+boot()

@@ -1,3 +1,4 @@
+import {freshOptions,qualityName} from './quality.js'
 import {attractionHint} from './leisure.js'
 import {specialAirLimit,rotationSpeed} from './fleet-craft-physics.js'
 import {coupleAngle} from './utility-kinematics.js'
@@ -36,7 +37,7 @@ for(const el of document.querySelectorAll('[data-icon],.settings'))el.innerHTML=
 export const options={quickWheel:true,reverseWheel:false,dragRight:false,keyTurn:1,volume:40,sensitivity:4,horizontal:1,vertical:1,hip:1,ads:1,scope:1,follow:'hold',delay:1.5,turnSpeed:3,firstPerson:false,distance:1,fov:60,shoulder:1,mute:false,quality:'mid',steady:false,stats:false,
   keys:{},color:-1,outfit:0,cross:'ring',reticle:'#ffffff',numbers:true,contrast:false,ui:1,
   combat:100,motors:100,outdoor:100,voices:100}
-try{Object.assign(options,JSON.parse(localStorage.getItem('tn-options')))}catch{}
+try{Object.assign(options,freshOptions(JSON.parse(localStorage.getItem('tn-options'))))}catch{}
 options.keys=migrateKeys(options.keys,options.keyVersion)
 options.keyVersion=keyVersion
 export function save(){
@@ -50,7 +51,7 @@ export function save(){
     display.classList.toggle('silentText',!options.numbers)
   }
   volume(options)
-  try{localStorage.setItem('tn-options',JSON.stringify(options))}catch{}
+  try{localStorage.setItem('tn-options',JSON.stringify(freshOptions(options)))}catch{}
 }
 save()
 $('sound').onclick=()=>{options.mute=!options.mute;startAudio(options);save();sound('ui')}
@@ -187,7 +188,12 @@ export function settings(playing,leave,resize,back){
     else input.value=options[k]
     input.oninput=()=>{
       options[k]=input.type==='checkbox'?input.checked:input.type==='range'||['shoulder','outfit','color'].includes(k)?+input.value:input.value
-      save();if(k==='quality')resize()
+      if(k==='quality'){
+        options.quality=qualityName(options.quality)
+        globalThis.tnIntro?.quality(options.quality)
+        resize()
+      }
+      save()
     }
   }
   const keys=$('rebind')

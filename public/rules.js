@@ -1196,7 +1196,7 @@ export function traceActor(origin,dir,actor,vehicle,pad=0){
 // Keep the complete target and any intervening vehicle hull inside the same
 // budget. Include both the predicted anchor and latest server position.
 export function combatDistance(me,pos,camera,quality,aim,mount){
-  const base=mount||aim&&isSniper(me.weapon)?216:quality==='low'?45:84
+  const base=mount||aim&&isSniper(me.weapon)?216:quality==='low'||quality==='ultraLow'?45:84
   const gun=!me.vehicle&&isGun(me.weapon)
   if(!gun)return base
   const offset=Math.max(Math.hypot(pos.x-camera.x,pos.z-camera.z),Math.hypot(me.x-camera.x,me.z-camera.z))

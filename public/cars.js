@@ -95,7 +95,7 @@ function updateGlass(model,panes,glass,doors){
 function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0,cabPanels}){
   const pieces=[],place=new T.Object3D(),point=new T.Vector3()
   let mesh,previous,vehicle
-  function shatter(e){
+  function shatter(e,economy=false){
     const pane=panes[e.pane]
     if(!pane)return
     if(!mesh){
@@ -112,7 +112,7 @@ function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0,cabPanels}){
     const axisZ=cab?.z??(e.pane===2||e.pane===4?doorStart:doorEnd)
     const cYaw=Math.cos(e.angle||0),sYaw=Math.sin(e.angle||0)
     const span=Math.hypot(box.w,box.d,box.h)
-    const count=Math.min(32,10+Math.round(7*span))
+    const count=economy?8:Math.min(32,10+Math.round(7*span))
     const at=Number.isFinite(e.x+e.y+e.z)
     const floor=Math.min(group.position.y,ground(group.position.x,group.position.z,group.position.y))
     const yaw=vehicle?.yaw||0,speed=vehicle?.speed||0,side=vehicle?.lateral||0

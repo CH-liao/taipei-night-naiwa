@@ -15,7 +15,7 @@ const regions=Array.from({length:328},(_,tile)=>{
 
 // A complete building side is a batch of indexed textured bays. Keep the
 // panes recessed and the outer frames on the original collision envelope.
-export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
+export function districtBays({box,light,quad,group,shared,detail,sign,brace,shell}){
   const p=[],uv=[],colors=[],indices=[],panes=[],color=new T.Color()
   // Only occupied sectors allocate an instance buffer. Shared cube and
   // material survive streaming, per-instance buffers retire with the cell.
@@ -201,6 +201,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     const {x,z,w,d,base,h}=b,port=regionAt(x,z).tag==='port'
     const factory=!port&&w>=10
     box(x,base+h/2,z,w-.26,h,d-.26,iron)
+    if(shell)return
     for(let j=0;j<4;j++){
       const {w:span,tile,part}=face(b,j)
       const bays=span>=12?2:1
@@ -258,6 +259,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     const yellow=0xd9912e
     if(base===10){
       box(x,base+h/2,z,w,h,d,accent)
+      if(shell)return
       for(const s of [-1,1]){
         sign(x,11.4,z+s*.52,8.4,2.33,number,s)
         for(let n=0;n<4;n++)light(x+s*(5.5+n*2.1),10.27,z-.51,.71,.14,.11,0xffcc65)
@@ -267,6 +269,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     if(base>12){
       meta.hangars++
       box(x,base+h/2,z,w,h,d,0x6b7881)
+      if(shell)return
       // Recessed, diffusing roof lights. The lower chord and hoist both
       // clear the full 10 m opening; diagonals share the close mesh.
       for(let r=-3;r<=3;r++){
@@ -305,6 +308,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     }
     const side=d>w,back=z===-689
     box(x,h/2,z,w-(side?.66:.19),h,d-(side?.19:.66),0x51616a)
+    if(shell)return
     for(const j of side?[1,3]:[0,2]){
       const {w:span,tile,part}=face(b,j)
       const inside=side?x<717+id*57?j===1:j===3:back?j===2:j===0
@@ -351,6 +355,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     const top=base+h
     if(h<1.4||base>0){
       box(x,base+h*.5,z,w,h,d,0x7e7a6e)
+      if(shell)return
       if(d>10){
         if(!station){
           const teeth=3+seed%3,pitch=d*.75/teeth
@@ -388,6 +393,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
       return
     }
     box(x,base+h/2,z,w-.25,h,d-.25,iron)
+    if(shell)return
     for(const j of w>d?[0,2]:[1,3]){
       const {w:span,tile,part}=face(b,j)
       const count=max(1,round(span/10))
@@ -434,6 +440,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     // fit inside its existing 14 m depth, clear of pads and supply points.
     box(x,4,z+1.7,w-.24,8,d-3.68,iron)
     box(x,7.76,z,w,.48,d,0xbfc8c8)
+    if(shell)return
     for(let i=0;i<14;i++){
       const dx=w/14,a=x-w/2+dx*(i+.5)
       for(const side of [-1,1]){
@@ -510,6 +517,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
   function controlTower(b){
     const {x,z,w,h,d,base}=b,cab=base>0
     box(x,base+h/2,z,w-.21,h,d-.21,cab?0x1f3844:0x849494)
+    if(shell)return
     for(let j=0;j<4;j++){
       const {tile,part}=face(b,j)
       if(cab){
@@ -546,8 +554,10 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     const pitch=(h-groundFloor)/levels
     const plinth=sculpt?groundFloor:h-step*pitch
     if(sculpt){
-      const crown=upperVolumes(b,plan,groundFloor,metal,{box,light,panel,cap,solar,meta,detail,strut})
-      if(crown)roof(crown,plan,metal)
+      // The streaming shell takes the same bevels, openings and setbacks
+      // as the wall index. Never extrude the whole parcel up to the roof.
+      const crown=upperVolumes(b,plan,groundFloor,metal,shell??{box,light,panel,cap,solar,meta,detail,strut})
+      if(crown&&!shell)roof(crown,plan,metal)
     }
     else if(home){
       box(x,base+groundFloor/2,z,w-.228,groundFloor,d-.228,metal)
@@ -562,6 +572,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     }
     // The first residential roof slab begins 70 mm above the wall line.
     if(!sculpt)box(x,top-(home?.103:.145),z,w-depth*2,home?.374:.29,d-depth*2,metal)
+    if(shell)return
     if(!home&&!sculpt)roof(b,plan,metal)
     else if(home){
       if(lodge||family!==0)hipRoof(b,plan,lodge)

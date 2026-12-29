@@ -16,8 +16,16 @@ function movingBatch(kit,name,count,material,x,z,r,color,update){
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const tint=new T.Color()
   for(let i=0;i<count;i++)mesh.setColorAt(i,tint.setHex(color(i)))
-  function tick(t,view,rear){
-    if(view&&!view.intersectsSphere(bounds)&&!rear?.intersectsSphere(bounds))return
+  // Only the decorative carousel and the fountain use this path.
+  // Passenger rides keep their exact simulation transforms every frame.
+  let last=-Infinity
+  function tick(t,view,rear,eye,pressure){
+    if(view&&!view.intersectsSphere(bounds)&&!rear?.intersectsSphere(bounds)){
+      last=-Infinity
+      return
+    }
+    if(eye&&eye.distanceToSquared(bounds.center)>90*90&&Math.abs(t-last)<(pressure?.125:.08))return
+    last=t
     update(mesh,t)
     mesh.instanceMatrix.needsUpdate=true
   }

@@ -485,3 +485,46 @@ dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
 #menu .tools #adminLink{color:#ffda54}
 @media(max-width:810px){#menu .tools:has(a:not([hidden])) #server{display:none}#menu .tools{gap:6px}#menu .tools a{padding:7px 9px;font-size:12px}}
 @media(max-width:390px){#menu .tools .icon{width:32px;min-height:32px}#menu .brand svg{width:26px}#menu .tools a{padding:6px}}
+
+#content .qualityChoice{font-size:16px;font-weight:700;padding-top:0}
+.qualityChoice select,#bootQuality{color:var(--yellow);font-weight:700;border-color:#ffda5475;background:#151e33}
+#content #qualityHelp{font-size:14px;line-height:1.65;padding:0 0 14px;border-bottom:1px solid var(--edge)}
+#qualityHelp strong{color:var(--mint)}
+#intro{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#253252,#090e1d 76%)}
+#intro::backdrop{background:#090e1d;backdrop-filter:none}
+#introVideo,.introTitle{position:absolute;inset:0;width:100%;height:100%}
+.introTitle{display:grid;place-content:center;gap:.75rem;text-align:center;letter-spacing:.32em;color:var(--yellow);font-weight:800}
+.introTitle strong{font-size:clamp(38px,7vw,76px);color:#fff;letter-spacing:.08em;line-height:1.2}
+#introVideo{object-fit:contain;background:#060914;opacity:0}
+#introVideo.playing{opacity:1}
+.introControls,#bootStatus,#bootStatus label{display:flex;align-items:center;gap:10px}
+.introControls{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right))}
+#intro button,#bootStatus button{font-size:14px;background:#091224eb;color:#fff;border-color:#ffffff5e;backdrop-filter:none;min-height:42px;padding:0 14px}
+#intro button:hover,#bootStatus button:hover{background:#243b58}
+#intro #introSkip{color:var(--yellow);border-color:#ffda5499}
+#introSkip kbd{border:1px solid #ffffff55;padding:0 4px;color:#ecf1ff;border-radius:4px;font:12px/1.55 Consolas,monospace}
+#bootStatus{max-width:min(66vw,540px);border-radius:10px;padding:6px 9px 6px 14px;border:1px solid #ffffff2b;background:#0b1123ed;color:#e1e9f9;font-size:14px}
+#bootStatus:not([hidden])+.location{display:none}
+#intro #bootStatus{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:max(16px,env(safe-area-inset-left));max-width:calc(100% - 32px)}
+#bootStatus label{flex-shrink:0;gap:6px}
+#bootQuality{font-size:14px;padding:.49em}
+#bootRetry{white-space:nowrap}
+#bootStage{overflow-wrap:anywhere;line-height:1.48}
+#bootStatus select:focus-visible,.qualityChoice select:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}
+@media(max-width:660px),(max-height:470px){
+  #bootStatus{font-size:12px;gap:6px;flex-wrap:wrap;justify-content:flex-end;padding:5px 7px}
+  #bootStatus label,#bootQuality{font-size:13px}
+  #bootStatus button,#intro button{padding:0 10px;min-height:36px;font-size:13px}
+  #bootStage{flex:1 1 88px}
+  #introSkip kbd{display:none}
+}
+@media(max-width:470px){
+  #menu footer:has(#bootStatus:not([hidden])){align-items:flex-end;gap:6px}
+  #menu footer .help{white-space:nowrap}
+  #menu footer #bootStatus{max-width:72vw}
+}
+@media(max-height:470px){
+  #menu footer:has(#bootStatus:not([hidden])){justify-content:flex-end}
+  #menu footer:has(#bootStatus:not([hidden])) .help{position:absolute;left:0}
+  #menu #bootStatus{max-width:48vw}
+}
