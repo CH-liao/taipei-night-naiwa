@@ -13,6 +13,11 @@ export const techNames={
   canteen:'第一學生餐廳 · 一餐',third:'第三學生餐廳 · 三餐',post:'臺灣科大郵局',
   waffle:'小木屋鬆餅',coffee:'路易莎咖啡',store:'台科超商 · 萊爾富',tea:'手搖飲'
 }
+export const underpassSign='橋下限高 2.0 m'
+export const techNotices=[
+  '消防栓','緊急出口 EXIT','校園公告','收寄 · 掛號','包裹 · 領件','郵務窗口',
+  '一餐 · 現炒飯麵','三餐 · 定食','拿鐵 · 美式','茶飲 · 鮮奶','蜂蜜 · 巧克力','冷藏飲品'
+]
 const S=techNames
 export const track={x:189,z:667,r:17,straight:34}
 export const techHalls=[
@@ -109,7 +114,9 @@ export function installTech({build,feature:emit,blocks}){
     let base=0
     for(const [i,rise] of (heights[design]??[h]).entries()){
       const step=i*(design==='tower'?5:3)
-      const b=build(x,z+step*.18,w-step,d-step,rise,base,paint)
+      // The solid encloses the entire finished wall, including fixtures.
+      // drawTech supplies the inset core and the layers in front of it.
+      const b=model(x,z+step*.18,w-step,d-step,rise,base,paint)
       if(!i)blocks.push(b)
       volumes.push(b)
       base+=b.h
@@ -119,8 +126,9 @@ export function installTech({build,feature:emit,blocks}){
     const depth=id==='e2'?1.1:id==='t4'?1.45:id==='rb'?2.3:3.2
     const awning=id==='au'?null:build(x,entryZ+side*depth/2,Math.min(w-.6,id==='s'?42:17),depth,.38,
       design==='diner'?3.6:id==='s'||design==='dorm'?4.1:5.5,slate)
+    const posts=[]
     if(awning)for(const s of both){
-      build(x+s*(awning.w/2-.5),entryZ+side*(depth-.44),.48,.48,awning.base,0,cream)
+      posts.push((id==='ad'?model:build)(x+s*(awning.w/2-.5),entryZ+side*(depth-.44),.48,.48,awning.base,0,cream))
     }
     if(id==='ib'||id==='ad'){
       for(let i=0;i<4;i++)build(x,entryZ-2.8+.8*i,11,.8,.16*(i+1),0,stone,'step')
@@ -136,20 +144,31 @@ export function installTech({build,feature:emit,blocks}){
         feature('roofRib',u,z,{b:rib,a,c,end:i===n-1})
       }
     }else if(id!=='third'){
-      const plant=build(x,roof.z+1,Math.min(roof.w*.4,9),4,1.8,h,metal)
+      const plant=model(x,roof.z+1,Math.min(roof.w*.4,9),4,1.8,h,metal)
       feature('plant',x,plant.z,{b:plant,solar:id==='btc'})
+      if(['glass','engine','dorm','tower','civic'].includes(design)){
+        const exit=model(x-3.55,roof.z-4.8,3.8,3,3.15,h,paint)
+        feature('roofExit',exit.x,exit.z,{b:exit})
+        const tank=model(x+3.4,roof.z-4.8,2.6,2.6,2.96,h,metal)
+        tank.rim=Array.from({length:12},(_,i)=>
+          [tank.x+1.3*Math.cos(i*Math.PI/6),tank.z+1.3*Math.sin(i*Math.PI/6)])
+        tank.cuts=Array.from({length:12},(_,i)=>{
+          const a=(i+.5)*Math.PI/6,nx=Math.cos(a),nz=Math.sin(a)
+          return {nx,nz,k:tank.x*nx+tank.z*nz+1.3*Math.cos(Math.PI/12)}
+        })
+        feature('roofTank',tank.x,tank.z,{b:tank})
+      }
     }
     if(id==='tr')build(x,roof.z+1,.55,.55,8,h+1.8,slate)
     if(id==='e2'){
-      const stair=build(x+w/2+1.7,z,3.4,11,h-1,0,metal)
+      const stair=model(x+w/2+1.7,z,3.4,11,h-1,0,metal)
       feature('flight',stair.x,z,{b:stair})
     }
     if(id==='ib'){
       for(const t of both)build(-78+t*3.4,z,.28,24,1.1,0,metal)
-      build(-78,z+12.25,7,.5,3.5,0,slate)
-      feature('parking',-78,z)
+      feature('parking',-78,z,{b:model(-78,z+12.25,7,.5,3.5,0,slate)})
     }
-    feature('techHall',x,z,{...hall,b,volumes,awning})
+    feature('techHall',x,z,{...hall,b,volumes,awning,posts})
   }
   for(const [x,z,w,d] of [[129,647,2,4],[111,716.5,4,35]]){
     const b=model(x,z,w,d,3.6,6.6)
@@ -157,7 +176,7 @@ export function installTech({build,feature:emit,blocks}){
   }
   for(const s of both){
     build(24+s*12,636,2.5,4,9.4,0,slate)
-    const booth=build(24+s*8.8,636,3.3,4,3.1,0,stone)
+    const booth=model(24+s*8.8,636,3.3,4,3.1,0,stone)
     build(booth.x,636,3.65,4.5,.32,3.1,slate)
     build(24+s*6.6,635,.34,.42,1.12,0,metal)
     build(24+s*5.2,635,2.46,.14,.16,.96,cream)
@@ -165,16 +184,35 @@ export function installTech({build,feature:emit,blocks}){
   }
   feature('gates',24,636,{b:build(24,636,29,4,2.6,9.4,slate)})
   feature('rearGate',-38,829,{b:build(-38,829,12,2,1.3,4.6,slate)})
-  const basin=model(20,648,14,14,.62,0,stone)
+  // Only the seat is solid at rim height. In the basin the water covers
+  // the ankles and shins. The pedestal and the rim have separate contacts.
+  const basin=model(20,648,14,14,.19,0,stone)
   basin.cuts=[];basin.rim=[]
   for(let i=0;i<24;i++){
     const a=i*Math.PI/12,nx=Math.cos(a+Math.PI/24),nz=Math.sin(a+Math.PI/24)
     basin.rim.push([20+7*Math.cos(a),648+7*Math.sin(a)])
     basin.cuts.push({nx,nz,k:20*nx+648*nz+7*Math.cos(Math.PI/24)})
   }
-  model(20,648,2,2,1.6,.62)
+  for(let i=0;i<24;i++){
+    const a=basin.rim[i],b=basin.rim[(i+1)%24]
+    const inner=([x,z])=>[20+(x-20)*.89,648+(z-648)*.89]
+    const rim=[a,b,inner(b),inner(a)]
+    // The radial midpoint keeps the bounding box centred on the actual
+    // seat. Exact cut planes below still define both sides of each lip.
+    const cx=20+((a[0]+b[0])/2-20)*.945,cz=648+((a[1]+b[1])/2-648)*.945
+    const w=2*Math.max(...rim.map(([x])=>Math.abs(x-cx)))
+    const d=2*Math.max(...rim.map(([,z])=>Math.abs(z-cz)))
+    const ledge=model(cx,cz,w,d,.47,.19,stone)
+    ledge.rim=rim
+    ledge.cuts=rim.map(([x,z],j)=>{
+      const [u,v]=rim[(j+1)%4],length=Math.hypot(u-x,v-z)
+      const nx=(v-z)/length,nz=(x-u)/length
+      return {nx,nz,k:nx*x+nz*z}
+    })
+  }
+  model(20,648,2,2,2.05,.19)
   feature('fountain',20,648,{b:basin})
-  feature('kiosk',150,725,{b:build(150,725,6,4,3,0,0x9d5f38),label:S.waffle})
+  feature('kiosk',150,725,{b:model(150,725,6,4,3,0,0x9d5f38),label:S.waffle})
   build(150,725,6.5,4.5,.8,3,slate)
   for(const [x,z] of [[-48,739],[-42,739],[144,721],[157,724],[163,724],[54,795],[68,795]]){
     const table=build(x,z,1.8,.9,.8,0,0x945838)
@@ -195,8 +233,9 @@ export function installTech({build,feature:emit,blocks}){
   const roof=build(166,661,7,17,.37,5.7,slate)
   build(163.5,651,.22,.22,11,0,slate)
   feature('rostrum',166,661,{b:roof})
-  function fence(x,z,w,d,h,tint=metal){
-    const b=model(x,z,w,d,h)
+  function fence(x,z,w,d,h,tint=metal,base=0){
+    const b=model(x,z,w,d,h-base,base)
+    if(base)for(const s of both)model(x,z+s*(d/2-.055),w,.11,base)
     feature('net',x,z,{b,tint})
     return b
   }
@@ -217,11 +256,17 @@ export function installTech({build,feature:emit,blocks}){
         fence(x+s*(w/2-.06),z,.12,d,3)
         for(const t of both)fence(x+t*(w/4+.54),z+s*(d/2-.06),w/2-1.32,.12,3)
       }
-    }else b=fence(x,z,.1,d+.5,2.42)
+    }else b=fence(x,z,.1,d+.5,2.42,metal,1.46)
     feature('court',x,z,{...court,b})
   }
   const pool=techPlazas.find(p=>p.id==='pool')
-  const water=model(pool.x,pool.z,pool.w,pool.d,.54)
+  // A shallow training pool. A landing reaches the tiled floor, never an
+  // invisible solid water plane. Both ladder openings remain usable.
+  const water=model(pool.x,pool.z,pool.w,pool.d,.008)
+  for(const s of both){
+    model(224+s*12.4,788,.2,15,.54,.008)
+    model(224,788+s*7.4,24.6,.2,.54,.008)
+  }
   for(const s of both){
     fence(224,788+s*9,28,.1,1.12)
     for(const t of both)fence(224+s*14,788+t*5,.1,7.9,1.12)

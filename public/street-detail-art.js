@@ -10,7 +10,8 @@ const sides=[-1,1]
 export function drawStreet(a,kit){
   const {part,x,z,face,key,bikes}=a,swap=Math.abs(face)===2,s=Math.sign(face)
   const yaw=swap?s*PI/2:s<0?PI:0
-  const X=(u,v)=>x+s*(swap?v:u),Z=(u,v)=>z+s*(swap?-u:v)
+  let facing=1,offset=0
+  const X=(u,v)=>x+s*(swap?facing*v+offset:u),Z=(u,v)=>z+s*(swap?-u:facing*v+offset)
   const emit=fn=>(u,y,v,w,h,d,c)=>fn(X(u,v),y,Z(u,v),swap?d:w,h,swap?w:d,c)
   const box=emit(kit.box),trim=emit(kit.detail),glow=emit(kit.light)
   const pane=emit(kit.bays.glass)
@@ -18,7 +19,7 @@ export function drawStreet(a,kit){
   const pad=(u,v,w,d,c,y=.022)=>kit.quad(X(u,v),Z(u,v),swap?d:w,swap?w:d,y,c)
   function strut(u,v,y,end,top,width,c){
     kit.trackBox(X(u,(v+end)/2),(y+top)/2,Z(u,(v+end)/2),width,width,
-      Math.hypot(end-v,top-y),c,-Math.atan2(top-y,end-v),yaw)
+      Math.hypot(end-v,top-y),c,-Math.atan2(top-y,end-v),yaw+(facing<0?PI:0))
   }
   function slats(u,v,w){
     box(u,.45,v,w,.14,.55,wood)
@@ -54,16 +55,20 @@ export function drawStreet(a,kit){
       box(0,2.58,0,8.8,.18,2.6,0x436175)
       for(let i=-5;i<=5;i++)trim(i*.82,2.68,0,.031,.04,2.6,silver)
       glow(0,2.48,1,8.3,.056,.064,0xffeab7)
-      sign(0,2.58,1.31,2,.2,a.zone==='ntu'?3:5)
+      sign(0,2.39,1.31,2,.2,a.zone==='ntu'?3:5)
     }
     for(let i=0;i<bikes;i++){
-      const u=(i-(bikes-1)/2)*.81,c=rented?amber:enamel[(key+i)%enamel.length]
+      const u=(i-(bikes-1)/2)*.81,k=(key+i*17)%37
+      const c=rented?amber:enamel[k%enamel.length],saddle=rented?.9:.82+(k%6)*.039
+      if(!rented)sign(u,2.57,1.313,.51,.135,9+i)
       pad(u+.398,0,.041,2.01,snow,.028)
       if(rented){
         box(u,.46,-.78,.18,.92,.28,snow)
         box(u,.8,-.78,.2,.21,.31,amber)
         glow(u,.95,-.78,.074,.05,.11,0x88ff91)
       }
+      facing=rented||k%3!==0?1:-1
+      offset=rented?0:sin(k*7)*.064
       // Open rims on both wheels leave daylight through the parked rows.
       for(const t of sides){
         const v=t*.54
@@ -78,10 +83,10 @@ export function drawStreet(a,kit){
       strut(u,-.54,.31,-.36,.99,.045,steel)
       strut(u,.54,.31,.17,.84,.052,c)
       strut(u,.54,.31,.07,.32,.05,steel)
-      strut(u,.08,.32,.17,.87,.056,steel)
+      strut(u,.08,.32,.17,saddle-.03,.056,k%4===0?0x95603d:steel)
       strut(u,.08,.32,-.4,.72,.075,c)
       strut(u,.17,.75,-.41,.68,.06,c)
-      box(u,.9,.2,.195,.088,.255,black)
+      box(u,saddle,.2,.195,.088,.255,!rented&&k%4===1?0x955735:black)
       box(u,1,-.36,.57,.056,.064,black)
       trim(u,.28,.064,.31,.04,.087,silver)
       for(const side of sides){
@@ -90,7 +95,17 @@ export function drawStreet(a,kit){
       }
       trim(u,.71,.61,.091,.068,.067,0xd83b29)
       trim(u,.73,.49,.162,.046,.35,steel)
-      if(rented||i%3===0){
+      if(!rented&&k%4===2){
+        trim(u+.13,.564,.52,.164,.34,.312,k%8===2?wood:teal)
+        trim(u+.13,.72,.52,.176,.056,.325,black)
+        trim(u+.21,.56,.52,.022,.25,.053,silver)
+      }
+      if(!rented&&k%3===1){
+        for(const side of sides)trim(u+side*.086,.42,.38,.025,.32,.025,silver)
+        trim(u,.267,.38,.205,.054,.055,amber)
+        trim(u,.584,.38,.19,.028,.029,steel)
+      }
+      if(rented||k%3===0){
         trim(u,.68,-.59,.37,.038,.29,black)
         for(const side of sides){
           trim(u+side*.183,.79,-.59,.032,.205,.29,steel)
@@ -98,6 +113,7 @@ export function drawStreet(a,kit){
         }
         trim(u,.883,-.724,.38,.039,.031,silver)
       }
+      facing=1;offset=0
     }
   }
   if(part==='scooters'){

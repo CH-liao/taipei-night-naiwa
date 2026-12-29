@@ -407,7 +407,7 @@ function lockSole(b,pos,angle,contact){
   }
 }
 
-export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
+export function lowerStance(s,pos,angle,limbs,g=readStride(s),wallGap=s.muzzleGap){
   const balance=busStand(s)?busBalance(s):null
   const {phase,vx,vz,turn,brake,crouch,dodge,landTime,impact,lead,step,land}=g
   const off=!!s.vehicle||!s.hp
@@ -572,6 +572,12 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s)){
     if(roll)for(const b of limbs)foldKnees(b,roll.k)
   }
   g.front=limbs[0].z>limbs[1].z?-1:1
+  // Make room for a folded receiver and the leading knee as the player
+  // approaches a wall. Translate the solved stance together so hands stay
+  // on the weapon and both the rendered body and hit volumes agree.
+  if(!off&&wallGap<.91&&!s.swimming&&!s.parachute&&!s.rollLeft){
+    hip.z-=(.135+.235*load)*(1-smoothstep(wallGap,.31,.91))
+  }
   return {hip,balance,step,land,duck:load,run,weight,aimBlend:smoothstep(g.aimBlend??+!!s.aim,0,1),
     lean:.26*load+.075*crouch+forward*(weight*(.082+.091*run)-.135*brake)+.16*tuck+.14*cushion,
     tilt:-.049*shift-lateral*(weight*.125+dive*.23-.12*brake)-pivot*.085,
@@ -885,7 +891,7 @@ export function gunStance(s,gait,stance,clip,draw,wall){
   return {x,y,z,rx,ry,rz,left:reachArm(x,y,z,-1,flare),right:reachArm(x+v.x,y+v.y,z+v.z,1,flare)}
 }
 export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity){
-  const limbs=[{d:-1},{d:1}],gait=lowerStance(s,s,s.yaw||0,limbs)
+  const limbs=[{d:-1},{d:1}],gait=lowerStance(s,s,s.yaw||0,limbs,undefined,muzzleGap)
   const gun=(!s.vehicle||s.rideGun)&&s.hp!==0&&barrelLengths[s.weapon],clip=gun&&heldClip(s,reload||undefined)
   const changing=clip?.carry||0
   const draw=gun?drawAmount(s,(s.stride?.[9]||0)*.001):0

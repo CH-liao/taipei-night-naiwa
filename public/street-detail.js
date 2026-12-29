@@ -5,7 +5,7 @@ import {halls} from './arcade.js'
 import {rides} from './rides.js'
 import {stallPlan} from './market.js'
 
-export const streetLabels=['YouBike 2.0','市區公車 • BUS','公館 • 基隆路','臺大 • 椰林大道','圖書館 →','校園導覽','校園公告','行人優先','冷飲 • DRINKS']
+export const streetLabels=['YouBike 2.0','市區公車 • BUS','公館 • 基隆路','臺大 • 椰林大道','圖書館 →','校園導覽','校園公告','行人優先','冷飲 • DRINKS',...Array.from({length:10},(_,i)=>'P '+String(i+1).padStart(2,'0'))]
 const {abs,floor,min}=Math
 // A disposable broad phase during map assembly. Keep clearances for both
 // simulation routes and the canopy, without searching every building per tree.

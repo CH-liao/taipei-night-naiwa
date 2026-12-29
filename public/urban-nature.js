@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {surfaceGeometry} from './sector-geometry.js'
 import {terrain,regionAt,crossesRoad,supplySites} from './world-regions.js'
 
 const {sin,cos,min,max,abs,PI}=Math
@@ -166,9 +167,9 @@ export function urbanNature(hasTrees=true){
       const o=xyz.length/3
       for(let j=0;j<5;j++){
         const mid=j===4,u=mid?0:j===1||j===2?1:-1,v=mid?0:j>1?1:-1
-        const span=u*(cap?.97:1.17+.1*v+.12*q)
+        const span=u*(cap?.97:1.14+.12*v+.14*q)*(1+.073*sin(7*b+u*3+v*4))
         const depth=cap?-v*sign*.96:mid?.85:.17-v*(conifer?.34:.19)+.11*q*u
-        const height=cap?sign*(mid?.93:.21)+u*.29+v*.17:v*k+u*.14*q
+        const height=cap?sign*(mid?.93:.21)+u*.29+v*.17+.074*q:v*k+u*.14*q-.044*cos(a+b+u)
         const tone=mid?c:palette[height>.52?2:height<-.5?0:1]
         pt(x+w*(span*V+depth*U),y+h*height,z+d*(depth*V-span*U),
           tone,.97+.23*height+.12*q,panel+64+61*u,192+61*v)
@@ -270,7 +271,8 @@ export function urbanNature(hasTrees=true){
     bed(x,z,s,a,wild)
     const root=soil(x,z)
     stem(x,root-(wild?.19:.085),z,.16*s,x,y+.65*s,z,.149*s,0,8)
-    stem(x,y+.65*s,z,.149*s,x,y+2.5*s,z,.121*s,0,8)
+    const lean=.119*s*sin(a*.53),forkX=x+lean*sin(direction),forkZ=z+lean*cos(direction)
+    stem(x,y+.65*s,z,.149*s,forkX,y+2.5*s,forkZ,.121*s,0,8)
     for(let i=0;i<3;i++){
       const b=a+i*turn/3,r=wild?.59+.19*sin(a+b):.33,X=x+r*s*sin(b),Z=z+r*s*cos(b)
       // A triangular root flare disappears into the soil and trunk.
@@ -288,7 +290,7 @@ export function urbanNature(hasTrees=true){
     const height=(cedar?5.37:pine?4.94:tier?4.63:wide?4.17:4.46)+(conifer?1.68:1.25)*(age-.5)
     const bend=(.4+.66*seed(z+44,x))*spread
     const fx=bend*sin(direction),fz=bend*cos(direction)
-    if(conifer||tier)stem(x,y+2.3*s,z,.13*s,x+fx*s,y+(height-.17)*s,z+fz*s,.043*s,a)
+    if(conifer||tier)stem(forkX,y+2.3*s,forkZ,.13*s,x+fx*s,y+(height-.17)*s,z+fz*s,.043*s,a)
     for(let i=0;i<levels;i++){
       const b=direction+i*(2.19+.46*age),skew=sin(a*2+b),layer=i/(levels-1)
       const r=conifer?(cedar?1.17:1.4)*(1-.43*layer)+.12*skew:
@@ -299,7 +301,7 @@ export function urbanNature(hasTrees=true){
       const centre=max(1.25*h+2.01/s,min(7.36-1.22*h,2.85+(height-2.85)*layer+.19*skew))
       const X=x+dx,Z=z+dz,Y=y+centre*s
       if(i<3){
-        const top=stem(x,y+(2.05+i*.106)*s,z,.104*s,X,Y,Z,.045*s,b,4)
+        const top=stem(forkX,y+(2.05+i*.106)*s,forkZ,.104*s,X,Y,Z,.045*s,b,4)
         branches.push(top)
       }else if(!conifer&&!tier){
         // Fork the upper half of each broadleaf limb to its next spray.
@@ -418,7 +420,7 @@ export function urbanNature(hasTrees=true){
     }
     rect((x+u)/2,z,.148,.021,.046,0xb78b52)
   }
-  function finish(group,material,ground){
+  function* stream(group,material,ground){
     if(!faces.length)return
     if(!crowns&&!groves){
       const offset=ground.xyz.length/3
@@ -433,13 +435,14 @@ export function urbanNature(hasTrees=true){
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
     g.setAttribute('uv',new T.Uint8BufferAttribute(uv,2,true))
-    g.setAttribute('color',new T.Uint8BufferAttribute(rgb.map(v=>min(255,Math.round(255*v))),3,true))
+    const palette=new Uint8Array(rgb.length)
+    for(let i=0;i<rgb.length;i++){
+      palette[i]=min(255,Math.round(255*rgb[i]))
+      if(i%4096===0)yield
+    }
+    g.setAttribute('color',new T.BufferAttribute(palette,3,true))
     g.setIndex(faces)
-    g.computeVertexNormals()
-    const normals=g.attributes.normal.array,packed=new Int8Array(normals.length)
-    for(let i=0;i<packed.length;i++)packed[i]=Math.round(normals[i]*127)
-    g.setAttribute('normal',new T.BufferAttribute(packed,3,true))
-    g.computeBoundingSphere()
+    yield* surfaceGeometry(g,true)
     const mesh=new T.Mesh(g,material)
     mesh.name='district-nature'
     mesh.userData={crowns,groves}
@@ -449,5 +452,9 @@ export function urbanNature(hasTrees=true){
     if(x===-104.4&&z===-9)return
     bed(x,z,.78,x+z,false,true)
   }
-  return {tree,verge,bank,mooring,core,meadow,finish}
+  function finish(...args){
+    const it=stream(...args)
+    while(!it.next().done){ /* synchronous model inspection */ }
+  }
+  return {tree,verge,bank,mooring,core,meadow,finish,stream}
 }

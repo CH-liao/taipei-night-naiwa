@@ -4,7 +4,16 @@ const {PI,sin,cos,sqrt}=Math
 const ticket='星光售票亭',server='南港 AI 運算中心',guard='南港保全',charger='太陽能充電站'
 const menus=['焦糖爆米花','星雲棉花糖','星球氣球車','星光紀念品','海鹽爆米花','彩虹棉花糖']
 const carousel='賽博旋轉木馬'
-export const parkIndustryLabels=[ticket,server,guard,charger,carousel,...menus]
+// Four bell strikes per cycle. Audio and moving jets use room seconds.
+export const fountainBeat=Math.PI/6
+export const fountainPhase=t=>t/fountainBeat*Math.PI/2
+export const parkPrints={
+  queue:'購票排隊  ↓',map:'園區導覽',you:'您在這裡',rest:'休息區  •  REST',
+  wheel:'摩天輪',train:'雲霄飛車',tower:'自由落體',carousel,
+  family:'幼童需陪同',min120:'身高 ≥ 120 cm',min140:'身高 ≥ 140 cm',
+  gas:'高壓氣體',fuel:'嚴禁煙火',power:'高壓電',cargo:'NLG • CY',loading:'裝卸作業區'
+}
+export const parkIndustryLabels=[ticket,server,guard,...menus,...Object.values(parkPrints),charger]
 
 export function installParkIndustry({solid,decor}){
   const reserve=[]
@@ -31,8 +40,32 @@ export function installParkIndustry({solid,decor}){
     return b
   }
 
+  // Each guard is a closed ring of mitred trapezoids on the same 12
+  // facets as the drum. The outer edge covers its lip all the way round:
+  // a jump cannot clip onto a narrow ledge and launch again from it.
+  function guards(deck,style,height){
+    const {x,z}=deck,base=deck.base+deck.h,parts=[]
+    const r=deck.w/2,depth=.19,c=cos(PI/12),s=sin(PI/12)
+    for(let i=0;i<12;i++){
+      const angle=PI*(i+.5)/6,nx=sin(angle),nz=cos(angle)
+      const u=x+nx*r*c,v=z+nz*r*c,span=2*r*s
+      const rim=[]
+      for(const [radius,k] of [[r+depth,1],[r-depth,1],[r-depth,-1],[r+depth,-1]]){
+        rim.push([x+radius*(nx*c+k*nz*s),z+radius*(nz*c-k*nx*s)])
+      }
+      const w=2*Math.max(...rim.map(([a])=>Math.abs(a-u)))
+      const d=2*Math.max(...rim.map(([,a])=>Math.abs(a-v)))
+      const cuts=[[nx,nz,(r+depth)*c],[-nx,-nz,-(r-depth)*c],
+        [nz*c-nx*s,-nx*c-nz*s,0],[-nz*c-nx*s,nx*c-nz*s,0]]
+        .map(([nx,nz,offset])=>({nx,nz,k:nx*x+nz*z+offset}))
+      parts.push(Object.assign(body(style,u,v,w,d,height,base),{angle,span,rim,cuts}))
+    }
+    return parts
+  }
+
   // Curbside loading bays face each other in pairs. The centreline of
   // each lot stays open all the way to the factory or through the stacks.
+  let serial=0
   function stack(x,z,seed){
     const feet=[-1,1].map(s=>body('hoistLeg',x+s*4.27,z,.42,.56,7.8))
     const rig=[-1,1].map(s=>body('hoistCable',x+s*.83,z,.062,.062,1.3,6.5))
@@ -40,7 +73,7 @@ export function installParkIndustry({solid,decor}){
     feature('gantry',x,z,body('hoist',x,z,9.31,3.2,1.2,7.8),{feet,rig})
     for(let lane=0;lane<2;lane++)for(let tier=0;tier<2;tier++){
       const v=z+(lane-.5)*4.48,b=body('freight',x,v,8,3.48,2.68,tier*2.68)
-      feature('container',x,v,b,{color:(seed+lane+2*tier)%4})
+      feature('container',x,v,b,{color:(seed+lane+2*tier)%4,serial:++serial,side:lane?1:-1})
     }
   }
   function tank(x,z,gas){
@@ -86,6 +119,14 @@ export function installParkIndustry({solid,decor}){
       keep(u,z,9.6,49)
     }
   }
+  // Parked forklifts face their loads and leave the main haul aisle open.
+  for(const [x,z,side] of [[499.76,235,-1],[652.24,245,1],[883.76,235,-1],
+    [556.24,389,1],[783.55,379,-1],[595.76,475,-1],[748.24,485,1],[844.24,485,1]]){
+    const rig=[body('forkMast',x,z+side*1.23,1.22,.26,2.79),
+      body('forkCab',x,z,1.38,1.74,1.34,1.06)]
+    for(const s of [-1,1])rig.push(body('forkTine',x+s*.42,z+side*1.98,.16,1.24,.17))
+    feature('forklift',x,z,body('liftTruck',x,z,1.61,2.2,1.06),{side,rig})
+  }
   // Road-spanning service galleries. Keep the paired maintenance feet
   // outside the pavements and the lower chord above the high-load route.
   for(const z of [240,384,480])for(const x of [576,672,768,864]){
@@ -114,32 +155,28 @@ export function installParkIndustry({solid,decor}){
     }
   }
   keep(-12,-730,22,90)
+  // Grounded stanchions divide each ticket window into two clear queues.
+  for(const x of [-24,0]){
+    const z=-688.92
+    const rails=[-1,1].map(k=>body('ticketRail',x+k*1.84,z,.12,3.68,1.04))
+    feature('queue',x,z,body('ticketRail',x,z,.12,3.68,1.04),{rails,text:parkPrints.queue})
+  }
+  for(const [x,z] of [[-26.8,-702.5],[15,-875]]){
+    feature('guideMap',x,z,body('parkMap',x,z,3.54,.38,2.88),{text:parkPrints.map})
+  }
+  for(const [x,z,text] of [[60.5,-785.5,parkPrints.min120],[117,-836.8,parkPrints.min140],[51,-836.8,parkPrints.family]]){
+    feature('heightSign',x,z,body('rideScale',x,z,1.38,.22,2.26),{text})
+  }
   // The water jets occupy the basin only. The circular rail around the
   // carousel closes off the sweep of the moving saddles.
-  feature('fountain',50,-811,drum('parkPool',50,-811,7.6,.69))
+  const pool=drum('parkPool',50,-811,7.765,.69)
+  feature('fountain',pool.x,pool.z,pool,{rails:guards(pool,'fountainRail',1.36)})
   keep(50,-811,22,22)
   const x=83,z=-853
   const crown=[drum('carouselPost',x,z,1.38,3.74,1.15)]
   for(let i=0;i<5;i++)crown.push(drum('carouselCrown',x,z,7.85-1.52*i,i?.54:.86,i?5.21+i*.54:4.89))
-  const rails=[]
-  // A segmented handrail around the deck prevents jumps into the moving
-  // horses while leaving the line of sight above the handrail clear.
-  for(let i=0;i<12;i++){
-    const angle=PI*(i+.5)/6,s=sin(angle),c=cos(angle)
-    const depth=.08,r=7.63*cos(PI/12),half=(r-depth)*Math.tan(PI/12)
-    const u=x+s*r,v=z+c*r
-    const rail=body('carouselRail',u,v,2*(Math.abs(c)*half+Math.abs(s)*depth),
-      2*(Math.abs(s)*half+Math.abs(c)*depth),.91,1.15)
-    rail.rim=[];rail.cuts=[]
-    for(const [a,b] of [[1,1],[1,-1],[-1,-1],[-1,1]]){
-      rail.rim.push([u+c*half*a+s*depth*b,v-s*half*a+c*depth*b])
-    }
-    for(const [nx,nz,d] of [[s,c,depth],[-s,-c,depth],[c,-s,half],[-c,s,half]]){
-      rail.cuts.push({nx,nz,k:nx*u+nz*v+d})
-    }
-    rails.push(Object.assign(rail,{angle,span:2*half}))
-  }
-  feature('carousel',x,z,drum('carouselDeck',x,z,7.75,1.15),{crown,rails,text:carousel})
+  const deck=drum('carouselDeck',x,z,7.75,1.15)
+  feature('carousel',x,z,deck,{crown,rails:guards(deck,'carouselRail',1.43),text:carousel})
   keep(x,z,24,24)
   for(const [i,[x,z]] of [[-48,-744],[-35,-762],[5,-815],[123,-824],[121,-884],[26,-882]].entries()){
     feature('stall',x,z,body('parkCart',x,z,4.2,2.86,3.6),{i,text:menus[i]})
@@ -157,6 +194,10 @@ export function installParkIndustry({solid,decor}){
   for(const [x,z] of [[-64,-760],[-36,-738],[29,-868],[59,-868],[110,-861],[133,-861],
     [15,-902],[43,-902],[71,-902],[99,-902],[8,-803],[103,-792]]){
     feature('fence',x,z,body('parkFence',x,z,9,.18,1.2))
+    if(x===43||x===59||x===99){
+      const feet=[-1,1].map(s=>body('shadePost',x+s*4.38,z,.18,.18,1.97,1.2))
+      feature('shelter',x,z+1,body('parkShade',x,z+1,9.22,3.7,.24,3.17),{feet,text:parkPrints.rest})
+    }
     feature('bench',x,z+1,body('parkBench',x,z+1,3.6,.76,1))
     for(const s of [-1,1]){
       const u=x+s*3.33

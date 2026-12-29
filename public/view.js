@@ -1168,7 +1168,7 @@ export function createView(canvas,options){
             if(cabin)pose.cabin=a.id===me.vehicle&&rig.firstPerson&&!view.photo
             const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):
               key==='craft'&&a.id===me.vehicle&&rig.firstPerson?me.seat:-1
-            if(key==='players'&&!frame&&!a.vehicle&&a.hp&&isGun(a.weapon)&&(self||dist<22)){
+            if(key==='players'&&!frame&&!a.vehicle&&a.hp&&(isGun(a.weapon)||pose.crouch)&&(self||dist<22)){
               const y=pose.yaw,p=pose.pitch||0
               end.copy(m.position);end.y+=eyeHeight(pose)
               bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))

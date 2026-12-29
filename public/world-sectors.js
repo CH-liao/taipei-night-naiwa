@@ -1,5 +1,6 @@
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
+import {surfaceGeometry} from './sector-geometry.js'
 import {terrain,basement,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
 import {foundation,sourceLot} from './sky-collision.js'
 import {marinas,riversideTrees} from './map.js'
@@ -307,6 +308,22 @@ function* buildSector(spec,shared,job){
       const h=express?.91:.76
       const rise=across?bridgeY(x+length/2)-bridgeY(x-length/2):expressY(z+length/2)-expressY(z-length/2)
       const angle=Math.atan2(rise,length)
+      // The tilted pavement is single-sided. Fill the span between its
+      // fascias with a soffit at the same height as traceDeck.
+      if(rise){
+        const length3=hypot(length,rise)+.013
+        batch.push([x,y-h*.5-.006,z,across?length3:w-.76,h-.024,across?w-.76:length3,0x666c6e,across?angle:0,across?0:-angle])
+        if(y>2.5)for(const s of [-1,1]){
+          const u=x+(across?0:s*4),v=z+(across?s*4:0)
+          lit.push([u,y-h+.001,v,across?2.6:.14,.026,across?.14:2.6,0xffebc3,across?angle:0,across?0:-angle])
+          const a=x+(across?0:s*(w/2+.014)),b=z+(across?s*(w/2+.014):0)
+          batch.push([a,y-h*.48,b,across?length3:.05,.18,across?.05:length3,0x273236,across?angle:0,across?0:-angle])
+          for(let i=-3;i<=3;i++){
+            const k=i*length/7
+            lit.push([a+(across?k:.03*s),y-h*.48+k*rise/length,b+(across?.03*s:k),across?.62:.025,.13,across?.025:.62,0xe2ad57,across?angle:0,across?0:-angle])
+          }
+        }
+      }
       // Light the pedestrian crossing beneath each high abutment.
       // Both walking clearances and the water under the bridge stay open.
       const dry=express||x> -107||x< -204
@@ -352,7 +369,7 @@ function* buildSector(spec,shared,job){
       for(const sign of [-1,1]){
         const a=x+(across?0:sign*(w/2-.21)),b=z+(across?sign*(w/2-.21):0)
         const span=hypot(length,rise)+.024
-        batch.push([a,y-h*.6,b,across?span:.42,h,across?.42:span,0x535861,across?angle:0,across?0:-angle])
+        batch.push([a,y-h*.5,b,across?span:.42,h,across?.42:span,0x535861,across?angle:0,across?0:-angle])
         if(rise){
           batch.push([a,y-h*.42,b,across?span:.18,.412,across?.18:span,0x455259,across?angle:0,across?0:-angle])
         }
@@ -543,7 +560,22 @@ function* buildSector(spec,shared,job){
     if(kind==='arcade')drawArcade(a,kit)
     if(kind==='arena')drawArena(a,kit)
     if(kind==='airliner')drawAirliner(group,light,quad,sign,{xyz,rgb,index,groundUV})
-    if(kind==='tree')nature.tree(a)
+    if(kind==='tree'){
+      nature.tree(a)
+      // Small fallen leaves and new growth inside the planter. These use
+      // the sector's existing opaque ground pass, without extra draws.
+      const {x,y,z,scale}=a
+      if(y===0){
+        const r=.49*Math.min(scale,1.3),seed=x*2.53+z*.59
+        for(let j=0;j<9;j++){
+          const b=seed+j*2.4,u=Math.cos(b),v=Math.sin(b)
+          const t=r*(.71+.27*Math.cos(17*b)),X=x+u*t,Z=z+v*t
+          const tip=.053+(j%3?.01+.022*v:.147+.105*u)
+          const leaf=j%3?(j%2?0x9e6c33:0xb59440):0x70923e
+          tri([X-v*.04,.038,Z+u*.04],[X+.12*u,tip,Z+.12*v],[X+v*.04,.038,Z-u*.04],leaf)
+        }
+      }
+    }
     if(kind==='treeBase')nature.core(a)
     if(kind==='quayRope')for(const s of [-1,1])nature.mooring(-107.11,z+s*4.29,-1,true)
     if(kind==='sign'){
@@ -830,6 +862,7 @@ function* buildSector(spec,shared,job){
       }
     }
   }
+  yield
   bays.finish()
   yield
   yield* instances(drums,shared.cylinder,shared.wall)
@@ -837,7 +870,7 @@ function* buildSector(spec,shared,job){
   yield* instances(batch,shared.cube,shared.wall)
   yield* instances(lit,shared.cube,shared.glow)
   yield
-  nature.finish(group,shared.nature,{xyz,rgb,index,groundUV})
+  yield* nature.stream(group,shared.nature,{xyz,rgb,index,groundUV})
   yield
   if(close.length){
     yield* instances(close,shared.cube,shared.wall)
@@ -851,7 +884,8 @@ function* buildSector(spec,shared,job){
     g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
     g.setAttribute('uv',new T.Float32BufferAttribute(groundUV,2))
     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-    g.setIndex(index);g.computeVertexNormals();g.computeBoundingSphere()
+    g.setIndex(index)
+    yield* surfaceGeometry(g)
     group.add(new T.Mesh(g,shared.street))
   }
   if(panels.length){
@@ -923,8 +957,8 @@ export function createSectors(parent){
     text:new T.MeshBasicMaterial({map:texture,side:T.FrontSide}),services:cityDisplays(),
     street:new T.MeshPhongMaterial({vertexColors:true,map:pavingGrain(),specular:0x393b3d,shininess:25})
   }
-  const sky=lightDistrict(shared,solids,decor)
   const breeze={value:0},shower={value:0}
+  const sky=lightDistrict(shared,solids,decor,breeze)
   // Only the green portions of the canopy move. Keep the trunk, footings
   // and contact geometry steady. The same pass is used in the rear mirror.
   shared.nature.onBeforeCompile=shader=>{

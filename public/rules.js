@@ -9,7 +9,7 @@ import {titanPanes,bridgeWalls,mechChest} from './titan-shell.js'
 import {prototypePanes,tracePrototype} from './sport-shell.js'
 import {racers} from './racing-data.js'
 import {buildWallTree} from './wall-tree.js'
-import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ} from './world-regions.js'
+import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ, rampCeiling} from './world-regions.js'
 import {arena} from './arena.js'
 import {stuntSurface} from './stunts.js'
 import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
@@ -414,6 +414,7 @@ export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false,approach=fals
   function open(x,z){
     if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r) return false
     if(!allowWater&&!a.swimming&&!a.parachute&&submerged(x,z,y))return false
+    if(y+h>rampCeiling(x,z,y,r)+1e-8)return false
     if(allowWater&&quayPost(x,y,z,r,h))return false
     if(postContact(x,z,y,h,r,changes))return false
     for(const b of nearbyWalls(x,z,r)){
@@ -1157,7 +1158,7 @@ export function cameraLimit(origin,dir,vehicles,own){
 
 function humanParts(a){
   let gap=a.muzzleGap
-  if(!a.vehicle&&isGun(a.weapon)&&gap==null){
+  if(!a.vehicle&&(isGun(a.weapon)||a.crouch)&&gap==null){
     const pitch=a.pitch||0,yaw=a.yaw||0,c=Math.cos(pitch)
     gap=traceWall({x:a.x,y:a.y+eyeHeight(a),z:a.z},
       {x:Math.sin(yaw)*c,y:Math.sin(pitch),z:Math.cos(yaw)*c},.045)

@@ -40,6 +40,10 @@ export function districtLightMap(solids,decor){
       wash(x-.6*y,z-.5*y,w,d,1.12+y*.044,1,220)
     }
   }
+  for(const z of [-864,-480,432,840]){
+    wash(-168,z,146,8.5,3.7,1,225)
+    wash(-168,z,146,8.5,1.6,0,89)
+  }
   for(const a of decor){
     const {kind,part,x,z,scale:s}=a
     if(kind==='tree'){
@@ -74,6 +78,7 @@ const prelude=`
 varying vec3 vDistrict;
 uniform sampler2D districtLight;
 uniform vec2 districtSky;
+uniform float districtClock;
 vec4 districtAt(vec2 p){
   return texture2D(districtLight,p/2048.+.5);
 }
@@ -103,6 +108,17 @@ const paving=`
   float apron=hard*nearEye*step(.12,vColor.r)*step(vColor.b,vColor.r*1.22)
              *(1.-smoothstep(.015,.023,vDistrict.y));
   pavement*=1.-apron*.31*max(joint.x,joint.y)/(1.+8.*aa.x);
+  // Individual setts, repaired asphalt and warm patches in the turf.
+  vec2 slab=floor(uv);
+  float lot=fract(52.982*fract(dot(slab,vec2(.06711,.005837))));
+  pavement*=1.+apron*(lot-.5)*.18;
+  vec2 slabUV=p*vec2(.18,.29)+.11;
+  vec2 edge=abs(fract(slabUV)-.5);
+  float repair=step(.885,fract(dot(floor(slabUV),vec2(.641,.351))))*
+     (1.-smoothstep(.33,.35,max(edge.x,edge.y)+stain*.43));
+  float road=hard*(1.-smoothstep(.085,.18,vColor.r))*nearEye;
+  pavement*=1.-road*repair*.22;
+  pavement+=grass*nearEye*vec3(.078,.034,-.007)*smoothstep(.004,.078,stain+aggregate*.46);
   pavement*=1.-shade.r*.56;
   float sun=shade.g*(1.-night*.84)*(1.-rain*.58);
   pavement*=mix(vec3(1.),vec3(.39,.49,.61),sun);
@@ -114,10 +130,36 @@ const paving=`
     glow+=spill(districtAt(mirror))*wet*(1.1+aggregate*4.);
     vec4 distantLight=districtAt(p-eye*(10.+aggregate*11.));
     glow+=spill(distantLight)*wet*(.65+aggregate*2.5);
+    float streak=texture2D(map,vec2(dot(p,vec2(eye.y,-eye.x))*1.24,dot(eye,p)*.08)).r;
+    glow*=clamp(1.+2.95*wet*(streak-.81),.55,1.55);
   }
   pavement+=glow*(.023+night*.23)*(.74+stain+aggregate)*(.33+hard*.67)*(1.-shade.r*.68);
   pavement+=vec3(.11,.15,.21)*wet*(1.-shade.r)*pow(1.-abs(normalize(vViewPosition).y),3.);
   outgoingLight=mix(outgoingLight,pavement,grade);
+  // Only the surface triangles in each basin receive the moving caustics.
+  // The surrounding paving, lane buoys and stone lips stay dry.
+  if(vDistrict.y>.44&&vDistrict.y<.73){
+    vec2 q=p-vec2(20.,648.);
+    bool pool=abs(vDistrict.y-.449)<.001&&all(lessThan(abs(p-vec2(224.,788.)),vec2(12.51,7.51)));
+    bool upper=abs(vDistrict.y-.717)<.001&&distance(p,vec2(50.,-811.))<7.05;
+    if(pool||upper||(abs(vDistrict.y-.48)<.002&&length(q)<6.5)){
+      float t=districtClock;
+      if(upper)q=p-vec2(50.,-811.);
+      if(pool)q=p-vec2(224.,788.);
+      float crest=pool?dot(q,vec2(.74,.67)):length(q);
+      float curl=sin(crest*8.-t*3.+sin(q.x*3.+t))+.64*cos(dot(q,vec2(4.,-7.))+t*2.);
+      float ripple=texture2D(map,q*.26+vec2(.025*t,.06*curl)).r;
+      float foam=smoothstep(1.29,1.71,curl+(ripple-.83)*2.4);
+      float sheen=pow(1.-clamp(abs(normalize(cameraPosition-vDistrict).y),0.,1.),3.);
+      outgoingLight*=.86+curl*.126;
+      outgoingLight+=vec3(.48,.78,.9)*(.36*foam+.32*sheen+.13*ripple)*(.95-.55*night);
+      outgoingLight+=glow*(.06+.28*night)*(.44+.3*curl);
+    }
+  }
+  if(vDistrict.y>.52&&vDistrict.y<3.&&distance(p,vec2(20.,648.))<5.8){
+    float phase=distance(p,vec2(20.,648.))*22.+districtClock*13.;
+    outgoingLight+=vec3(.4,.72,.89)*(.37+.22*sin(phase));
+  }
 `
 const solidsPass=`
   float foot=1.-smoothstep(-.2,3.5,vDistrict.y);
@@ -141,21 +183,43 @@ const windows=`
   vec3 reflected=reflect(-eye,wall);
   float sky=smoothstep(-.14,.52,reflected.y);
   vec3 env=mix(vec3(.013,.028,.053),vec3(.26,.42,.59),sky)*(.21+.79*daylight);
+  // Reflected silhouettes shift with the observer. Keep the transmitted
+  // office lights visible behind the skyline at oblique angles.
+  float az=dot(reflected.xz,vec2(33.,-27.))+dot(vDistrict.xz,vec2(.084,.092));
+  float block=floor(az);
+  float roof=fract(block*.718)*.29-.16;
+  float horizon=1.-smoothstep(roof-.012,roof+.008,reflected.y+vDistrict.y*.004);
+  env*=1.-.64*horizon;
+  vec2 grid=fract(vec2(az*4.,reflected.y*67.));
+  env+=vec3(.45,.29,.115)*horizon*districtSky.x*step(.64,fract(block*.32))*
+      step(.39,grid.x)*step(.56,grid.y);
   glass*=.82+.23*face-.15*low;
-  glass+=pane*(.13+.62*fresnel)*env;
+  glass+=pane*(.24+.66*fresnel)*env;
   glass+=vec3(.19,.085,.017)*districtSky.x*bright*step(glass.b,glass.r);
   outgoingLight=glass;
 `
-export function lightDistrict(shared,solids,decor){
+const waterMotion=`
+  if(position.y>.49&&position.y<3.){
+    vec2 r=position.xz-vec2(20.,648.);
+    float d=length(r);
+    if(d>3.1&&d<5.8){
+      float jetPhase=d*7.+districtClock*5.;
+      transformed.y+=(position.y-.49)*(.078*sin(jetPhase*.45)+.024*cos(jetPhase));
+      transformed.xz+=.044*vec2(sin(jetPhase),cos(jetPhase))*(position.y-.49);
+    }
+  }
+`
+export function lightDistrict(shared,solids,decor,clock={value:0}){
   const sky=new T.Vector2(),light=districtLightMap(solids,decor)
   for(const [material,fragment,instanced] of [[shared.street,paving,false],[shared.wall,solidsPass,true],[shared.facades,windows,false]]){
     material.onBeforeCompile=shader=>{
       shader.uniforms.districtLight={value:light}
       shader.uniforms.districtSky={value:sky}
+      shader.uniforms.districtClock=clock
       shader.uniforms.districtGrain={value:shared.street.map}
       const pos=instanced?'(instanceMatrix*vec4(position,1.)).xyz':'position'
-      shader.vertexShader='varying vec3 vDistrict;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n vDistrict='+pos+';')
+      shader.vertexShader='uniform float districtClock; varying vec3 vDistrict;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vDistrict='+pos+';'+(material===shared.street?waterMotion:''))
       shader.fragmentShader=prelude+'uniform sampler2D districtGrain;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
         fragment+'\n#include <opaque_fragment>')
     }

@@ -5,7 +5,7 @@ import {stuntLabels} from './stunts.js'
 import {campusLabels} from './campus.js'
 import {arenaLabels} from './arena.js'
 import {neoLabels} from './neo.js'
-import {plazaLabels,verticalLabels,verticalText} from './plaza-sites.js'
+import {plazaLabels,verticalLabels,verticalText,movies,shopLabels,brickPanels,fixturePanels} from './plaza-sites.js'
 import {parkIndustryLabels} from './park-industry.js'
 import {streetLabels} from './street-detail.js'
 import {prints} from './beiping.js'
@@ -14,9 +14,17 @@ import {prints} from './beiping.js'
 // linear filtering never samples the first stroke of a neighbouring sign.
 export function createSigns(legacy){
   const canvas=document.createElement('canvas'),c=canvas.getContext('2d')
-  const labels=[...new Set([...campusLabels,...neoLabels,...arenaLabels,...arcadeLabels,...rideLabels,...stuntLabels,...streetLabels,...plazaLabels,...parkIndustryLabels])]
+  // Reserve the original full-width cells. Additional short labels from
+  // the district lists share the compact strip with the new shopfronts.
+  const extra=[...new Set([...shopLabels,...campusLabels.slice(53),...parkIndustryLabels.slice(11),...streetLabels.slice(9)])]
+  const custom=new Set([...extra,...verticalLabels,...movies,...brickPanels,...fixturePanels])
+  const labels=[...new Set([...campusLabels,...neoLabels,...arenaLabels,...arcadeLabels,...rideLabels,...stuntLabels,...streetLabels,...plazaLabels,...parkIndustryLabels])].filter(key=>!custom.has(key))
+  legacy=[...new Set(legacy)].filter(key=>!custom.has(key)&&!labels.includes(key)&&!prints.includes(key))
   const w=4096,top=64*Math.ceil(legacy.length/16),row=top+112*Math.ceil(labels.length/8)
-  const h=row+640,signs=new Map()
+  // Full-height panels retain their original cells. Smaller storefronts
+  // have short copy and occupy a separate strip on the same texture.
+  const shopY=row+640+320+240
+  const h=shopY+52*Math.ceil(extra.length/21),signs=new Map()
   canvas.width=w;canvas.height=h
   c.textAlign='center';c.textBaseline='middle'
   function slot(label,x,y,a,b,color){
@@ -79,17 +87,126 @@ export function createSigns(legacy){
     slot(prints[i],x,y+346,512,125,i===6?green:orange)
     ink(prints[i],x+256,y+409,75,473)
   }
-  // Portrait panels occupy the unused right half of the campaign row.
-  // Keep the artwork upright on both faces of each perpendicular blade.
+  // Three courses of running bond in the unused space below the banners.
+  // Weather the low brickwork and put a soft soot line below the eaves.
+  for(const [k,key] of brickPanels.entries()){
+    const x=k*512,v=y+472
+    slot(key,x,v,512,168,'#ac8f78')
+    for(let r=0;r<21;r++)for(let j=0;j<33;j++){
+      const u=16*j-(r%2)*8,seed=(r*63+j*103+k*47)%97
+      if(u>=512)continue
+      const a=Math.max(0,u),w=Math.min(512,u+15)-a
+      c.fillStyle=['#873d2c','#a04f39','#713126','#b26247','#9b4432','#9f543b'][seed%6]
+      c.fillRect(x+a,v+8*r,w,7.35)
+      c.fillStyle='#44151960';c.fillRect(x+a,v+8*r,w,1.2)
+      c.fillStyle='#fac3924a';c.fillRect(x+a,v+8*r+6,w,1)
+      if(seed%3===0)c.fillRect(x+a+(seed%4),v+8*r+3,2,1)
+    }
+    for(let j=0;j<32;j++){
+      const h=(k===1?4:19)+(j*13+7)%12
+      c.fillStyle='#24171840';c.fillRect(x+16*j,k===0?v+168-h:v,16,h)
+    }
+  }
+  const paper=['#122343','#5c172d','#442516','#10382d','#34294c','#8e3020','#185074','#5b2956']
+  const inks=['#83f9ff','#ff96d4','#ffc46a','#85ffd5','#eed7ff','#ffdfb5','#d2edff','#ffdcf2']
   for(const [i,label] of verticalLabels.entries()){
-    const x=2048+i*160,text=Array.from(verticalText(label)),flag=label.startsWith('縱｜')
-    const colour=flag?cream:['#83f9ff','#ff96d4','#ffc46a','#85ffd5'][i%4]
-    slot(label,x,y,160,640,flag?(i%2?green:orange):['#122343','#451333','#401919','#0b312e'][i%4])
+    const text=Array.from(verticalText(label)),flag=label.startsWith('縱｜'),large=i<8||flag
+    const x=large?2048+(flag?8+i-(verticalLabels.length-3):i)*160:(i-8)*96
+    const top=large?row:row+640,a=large?160:96,b=large?640:320
+    const colour=flag?cream:inks[i%8]
+    slot(label,x,top,a,b,flag?(i%2?green:orange):paper[i%8])
     c.fillStyle=colour
-    for(const dx of [7,149])c.fillRect(x+dx,y+8,4,624)
-    for(const dy of [12,619])c.fillRect(x+18,y+dy,124,8)
-    const height=564/text.length
-    for(const [j,glyph] of text.entries())ink(glyph,x+80,y+38+height*(j+.5),Math.min(126,height*.94),126,colour)
+    for(const dx of [6,a-9])c.fillRect(x+dx,top+8,3,b-16)
+    for(const dy of [12,b-18])c.fillRect(x+14,top+dy,a-28,5)
+    const height=(b-46)/text.length
+    for(const [j,glyph] of text.entries())ink(glyph,x+a/2,top+23+height*(j+.5),Math.min(a-19,height*.94),a-19,colour)
+    // The cloth carries an orange/green selvage and light creases along
+    // the tensioning rods. Keep the printed copy visible from either side.
+    if(flag)for(let j=0;j<15;j++){
+      c.fillStyle=j%3?'#ffffff10':'#00000010'
+      c.fillRect(x+12+9*j,top+18,6,b-36)
+    }
+  }
+  // Fill the remainder of the portrait blade strip with a compressor
+  // fan, wire guard and a ribbed metal roller door.
+  const fanY=row+640
+  slot(fixturePanels[0],3840,fanY,256,160,'#bcbab1')
+  for(let n=-64;n<=64;n++){
+    const half=Math.sqrt(64**2-n*n)
+    c.fillStyle='#283239';c.fillRect(3920-half,fanY+80+n,half*2,1)
+  }
+  for(let n=1;n<=56;n++)for(let arm=0;arm<4;arm++){
+    const phase=arm*Math.PI/2+n*.008
+    c.fillStyle='#54646a';c.fillRect(3914+n*Math.cos(phase),fanY+74+n*Math.sin(phase),12,12)
+  }
+  for(let n=-58;n<=58;n+=6){
+    const half=Math.sqrt(62**2-n*n)
+    c.fillStyle='#96a2a2';c.fillRect(3920-half,fanY+80+n,half*2,1.5)
+  }
+  c.fillStyle='#667277';c.fillRect(3911,fanY+71,18,18)
+  c.fillStyle='#414948';c.fillRect(4012,fanY+26,62,19)
+  ink('A I R',4043,fanY+36,13,51)
+  for(let n=0;n<9;n++)c.fillRect(4012,fanY+76+n*6,62,2)
+  slot(fixturePanels[1],3840,fanY+160,256,160,'#798488')
+  for(let n=0;n<20;n++){
+    c.fillStyle='#3f494e';c.fillRect(3840,fanY+160+n*8,256,2)
+    c.fillStyle='#b9c2be';c.fillRect(3840,fanY+162+n*8,256,1)
+  }
+  for(let n=0;n<30;n++){
+    c.fillStyle=n%3?'#6c452f3f':'#1c292f45'
+    c.fillRect(3846+n*8,fanY+294+(n*13)%20,2,6)
+  }
+  for(const [i,label] of extra.entries()){
+    const x=i%21*194,v=shopY+Math.floor(i/21)*52,n=(i*5+3)%8
+    slot(label,x,v,194,52,paper[n])
+    c.fillStyle=inks[n]
+    for(const k of [7,182])c.fillRect(x+k,v+7,4,38)
+    ink(label.replace(/^橫｜/,''),x+97,v+26,33,165,inks[n])
+  }
+  // Original poster prints: a skyline at dusk, train, moonlit sea,
+  // mountains, and orbital flight. Draw once, then reuse on cinema walls.
+  for(const [i,title] of movies.entries()){
+    const x=i*204,v=row+960
+    const theme=/車|換乘/.test(title)?1:/海|浪|島/.test(title)?2:/山|北風|地平|公路/.test(title)?3:/銀河|月球|飛行|流星/.test(title)?4:0
+    const bg=['#181d36','#321c34','#112b3e','#15342e','#11172d'][theme],sun=inks[(i*3+1)%8]
+    slot(title,x,v,204,240,bg)
+    const rect=(u,y,w,h,dye)=>{c.fillStyle=dye;c.fillRect(x+u,v+y,w,h)}
+    const disc=(u,y,r,dye)=>{
+      for(let j=-r;j<=r;j+=2){
+        const half=Math.sqrt(r*r-j*j)
+        rect(u-half,y+j,half*2,2,dye)
+      }
+    }
+    for(let n=0;n<24;n++)rect(12+(n*47+i*9)%176,26+(n*17+i*2)%99,1.6,1.6,cream)
+    disc(61+i*17%83,81,31+i%12,sun)
+    if(theme<2){
+      for(let j=0;j<13;j++){
+        const y=74+(j*31+i*11)%61,u=9+j*14
+        rect(u,y,14,167-y,'#101525')
+        for(let k=0;k<4;k++)rect(u+3,y+6*k+4,2+((j+k)%2)*4,2,sun)
+      }
+      if(theme===1){
+        rect(21,125,157,23,cream);rect(16,146,169,5,orange)
+        for(let j=0;j<11;j++)rect(25+j*14,129,10,11,bg)
+      }
+    }else if(theme===2){
+      rect(8,112,188,54,'#17637d')
+      for(let j=0;j<23;j++)rect(27+(j*67)%116,114+j*2.1,5+(j%9)*3,1,sun)
+      rect(53,122,39,6,bg);rect(66,98,3,25,bg)
+      for(let j=0;j<15;j++)rect(69,100+j,1+j,1,cream)
+    }else if(theme===3){
+      for(let j=0;j<3;j++)for(let u=0;u<94;u++){
+        const high=80+21*j+28*Math.sin(.05*u+1.7*j+i*.3)
+        rect(8+2*u,high,2,167-high,['#667455','#325351','#071e2b'][j])
+      }
+    }else{
+      for(let j=0;j<92;j++)rect(8+2*j,143-j*.84,2,3,cream)
+      disc(146,85,11,'#eee9d5');disc(150,83,5,bg)
+      rect(137,95,17,25,cream);rect(141,101,8,6,orange)
+    }
+    ink('NIGHTLINE   /   FILM  '+(i+1),x+102,v+16,11,166,cream)
+    ink(title,x+102,v+192,30,178,sun)
+    ink('本週放映   •   NOW SHOWING',x+102,v+220,11,178,cream)
   }
   const texture=new CanvasTexture(canvas)
   texture.colorSpace=SRGBColorSpace;texture.anisotropy=4

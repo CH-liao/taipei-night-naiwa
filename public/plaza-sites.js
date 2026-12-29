@@ -1,12 +1,33 @@
 // Street-level landmarks. Coordinates in metres, shared by the walk solver,
 // projectile index and streamed sector artwork.
 const {abs,ceil,PI,cos,sin}=Math
-const blades=['西門映畫','流星唱片','街角書房','深夜食堂','夜光球鞋','奶蛙茶舖','光影劇場','黑膠市場']
-const titles=['星際快車','天台唱片','西門放映室','萬華書店','日落咖啡','午夜特映','夜市冰室','虹光百貨']
+// Independent shop names and products. The hanging blade, fascia, window
+// dressing and poster art of one storefront all point to the same trade.
+const blades=[
+  '西門映畫 夜光戲院 寶石劇場 彩虹影廳 月台劇院 星港電影 新世界劇場 百樂映畫',
+  '流星唱片 樂宅音響 金弦樂器 藍調樂園 巷尾音樂 東風吉他 電波錄音 黑膠市場 海浪琴行 山海現場',
+  '街角書房 一格相館 寶島畫室 星河書店 青年文具 轉角古書 光圈相機 日日寫真 紙上旅行 小島漫畫',
+  '深夜食堂 奶蛙茶舖 阿春麵線 長樂冰店 漁火小館 金龍餅家 好運燒臘 暮色咖啡 城南滷味 圓月甜品',
+  '夜光球鞋 西街古著 森林皮件 環島帽舖 巷弄選物 紅石銀飾 日常洋服 曙光眼鏡 小路背包 黑貓裁縫'
+].map(line=>line.split(' '))
+export const movies='星際快車 雨巷追光 霓虹末班車 海岸回聲 天台上的夏天 月球來信 日落公路 深海電波 北風過境 落日飛行 地平線之外 八月浪花 花火列車 青春換乘 夜行者的夢 午夜流星 城市的另一端 遠山約定 離島假期 漫遊銀河'.split(' ')
+const trades=[
+  movies,
+  '二手黑膠 真空管擴大機 弦樂維修 爵士專區 樂團排練室 木吉他出租 現場錄音 獨立唱片 電子琴專賣 小型演唱會 進口唱盤 耳機試聽 古典樂譜 即興之夜 數位混音 手工琴弦 卡帶轉錄 老歌精選 鋼琴調音 樂手招募',
+  '新書特展 底片沖印 插畫聯展 詩集選書 鋼筆試寫 絕版書收購 鏡頭維修 即拍即印 城市地圖 原創畫集 二樓閱覽室 證件快照 油畫體驗 旅行書展 紙品工房 舊書交換 暗房器材 復古棚拍 手繪明信片 獨立刊物',
+  '炙燒定食 烏龍鮮奶 蚵仔大腸 芒果刨冰 現流海味 綠豆椪 雙拼便當 手沖單品 麻辣鴨血 花生湯圓 串燒小酌 仙草凍飲 手工肉羹 黑糖剉冰 海鮮丼 鳳梨酥 脆皮燒肉 自家烘焙 冷滷拼盤 紅豆紫米',
+  '限定鞋款 丹寧專門 手作皮革 棒球帽訂製 生活雜貨 純銀工房 襯衫訂做 驗光配鏡 輕旅專區 修改衣服 跑鞋試穿 復古外套 手縫短夾 刺繡服務 設計小物 戒指刻字 亞麻夏裝 手工鏡框 登山裝備 西裝量身'
+].map(line=>typeof line==='string'?line.split(' '):line)
+const upstairs='天台唱片 萬華書店 日落咖啡 虹光百貨 影像工作室 小樹書屋 桌遊小聚 攝影棚出租 夜間畫坊 音樂教室 造型沙龍 打字印刷 模型工場 舞蹈教室 美甲工坊 台北風景展 復古玩具 皮鞋保養 刺青工房 手機維修 茶香雅座 包廂歡唱 日語教室 黑白暗房 咖啡講座 藝術空間 劇團排練場'.split(' ')
+const snacks='現榨金桔 冰糖蓮藕 阿婆雞蛋糕 胡椒餅 鮮果茶 香酥地瓜'.split(' ')
+export const shopLabels=[...trades.slice(1).flat(),...upstairs,...snacks,...blades.flat().map(name=>'橫｜'+name),
+  '精品選物','香氛專櫃','城市旅行','四季百貨','都會時裝','星光名店']
 const flags=['縱｜台北順起來','縱｜台北大洋流','縱｜你的市長 沈伯洋']
 export const verticalText=key=>key.replace(/^縱｜/,'').replaceAll(' ','')
-export const verticalLabels=[...blades,...flags]
-export const plazaLabels=[...titles,'西門紅樓','街頭現場','香堤步道','信義廣場','信義藝廊','大洋流服務站']
+export const verticalLabels=[...blades.flat(),...flags]
+export const brickPanels=['紅磚｜基座','紅磚｜窗間','紅磚｜簷下']
+export const fixturePanels=['外機風扇','鐵捲門']
+export const plazaLabels=[...shopLabels,...movies,...brickPanels,...fixturePanels,'西門紅樓','街頭現場','香堤步道','信義廣場','信義藝廊','大洋流服務站']
 
 // Each road crossing has its own pair of stairways. The three linking
 // balconies run along the shopfronts, clear of the lower patrol circuit.
@@ -81,22 +102,35 @@ export function installPlazas({solid,blocks,solids,decor,crossesRoad,supplySites
 
   // Façade panels grow out of the solid ground-floor cornice. The narrow
   // edge of a blade meets the wall, so both directions can read its faces.
-  let signIndex=0
+  let signIndex=0,upperIndex=0
   for(const lot of blocks){
     const {x,z,d,w,style}=lot
     if(style!=='cinema'||x< -832||x> -448||z< -192||z>288)continue
     const s=z>Math.floor(z/96)*96+48?1:-1,front=z+s*d/2
     if(decor.some(p=>p.kind==='campaign'&&abs(p.x-x)<w/2&&abs(p.z-front)<1))continue
-    const i=signIndex++,offset=i%2?1:-1
-    const blade=shape(x+offset*(w/2-1.42),front+s*1.19,.28,2.38,6.2+i%4*.78,3.68)
-    add('cinema','blade',blade,{s,i,text:blades[i%blades.length]})
-    const poster=i%5===0
-    const sign=shape(x-offset*.93,front+s*.19,poster?12.2:14.8,.38,poster?6.4:2.18,3.68)
-    add('cinema',poster?'poster':'marquee',sign,{s,i,text:titles[(i*5+1)%titles.length]})
+    const i=signIndex++,offset=i%2?1:-1,trade=i%5,k=Math.floor(i/5)
+    const brand=blades[trade][k%blades[trade].length],text=trades[trade][k%20]
+    const depth=1.72+i%6*.194,height=Math.min(lot.h-3.81,5.57+i%7*.84)
+    const blade=shape(x+offset*(w/2-1.42),front+s*depth/2,.22+.048*(k%4),depth,height,3.68)
+    add('cinema','blade',blade,{s,i,text:brand})
+    const poster=trade===0,wide=poster?11.9+k%3*.66:10.4+i%7*.733
+    const sign=shape(x-offset*.93,front+s*.19,wide,.38,poster?6.22+k%4*.33:1.64+i%6*.176,3.68)
+    add('cinema',poster?'poster':'marquee',sign,{s,i,text,brand})
     if(!poster&&i%3===1){
-      const top=shape(sign.x,front+s*.14,12.2,.28,1.68,sign.base+sign.h)
-      add('cinema','marquee',top,{s,i:i+2,text:titles[(i*5+3)%titles.length]})
+      const top=shape(sign.x,front+s*.14,wide*.884,.28,1.53,sign.base+sign.h)
+      add('cinema','marquee',top,{s,i:i+2,text:upstairs[upperIndex++%upstairs.length]})
     }
+    const column=x+offset*8.86,acX=x-offset*9.69
+    const canopy=shape(x,front+s*1.12,20.9,2.24,.27,3.41)
+    const ac=shape(acX,front+s*.295,1.54,.59,1.01,3.68)
+    const shutter=shape(x+offset*6.93,front+s*.094,5.29,.188,3.41)
+    const legs=[]
+    for(const u of [column,x-offset*8.86]){
+      const v=front+s*1.96
+      if(!solids.some(p=>p.base<3.41&&p.base+p.h>0&&abs(p.x-u)<p.w/2+.44&&abs(p.z-v)<p.d/2+.44))
+        legs.push(shape(u,v,.26,.33,3.41))
+    }
+    add('cinema','arcadeBay',canopy,{i,s,trade,brand,text,shutter,ac,legs})
   }
 
   // Eight true collision planes leave the triangular corner pockets open.
@@ -117,11 +151,11 @@ export function installPlazas({solid,blocks,solids,decor,crossesRoad,supplySites
     octagon(5.35,1.3,10.24),octagon(2.8,1.86,11.54),octagon(3.1,.42,13.4)]})
   add('cinema','busker',shape(-663,21,10,5,.42),{
     backdrop:shape(-663,18.59,10,.18,3.42,.42)})
-  for(const [i,x] of [-685,-668,-609,-596].entries()){
-    const z=i%2?62:57
+  for(const [i,[x,z]] of [[-685,57],[-668,62],[-609,57],[-596,62],
+    [-684,62],[-684,67],[-668,57],[-609,62],[-603,62],[-596,57]].entries()){
     const cart=shape(x,z,2.64,1.42,1.12)
     for(const s of [-1,1])shape(x+s*1.21,z,.08,.08,1.19,1.12)
-    add('cinema','cart',cart,{i,canopy:shape(x,z,3,1.88,.29,2.31)})
+    add('cinema','cart',cart,{i,text:i<4?i%2?'奶蛙茶鋪':'鹽酥雞':snacks[i-4],canopy:shape(x,z,3,1.88,.29,2.31)})
   }
 
   // Use the setback between a shop's front and its public pavement. Keep
@@ -142,6 +176,9 @@ export function installPlazas({solid,blocks,solids,decor,crossesRoad,supplySites
       const side=i%2?1:-1
       const turn=shape(x+side*(w/2+.27),front-s*4.73,.54,10.54,5.8,4.92)
       add('office','ledCorner',led,{turn,side,s,i})
+      const roof=shape(x,front+s*1.05,15.86,2.1,.29,4.63)
+      const windows=[-1,1].map(dir=>shape(x+dir*5.35,front+s*.65,4.68,1.3,4.63))
+      add('office','boutique',roof,{s,i,windows})
     }
     if(abs(v+112)<4||!clear(x,v,17,4.4))continue
     if(i%4===0){

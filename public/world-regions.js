@@ -65,6 +65,22 @@ export function terrain(x,z){
 }
 export const bridgeY=x=>6*min(ramp(x+336,72),ramp(-x,72))
 export const expressY=z=>8*min(ramp(768-abs(z),87),1)
+// Analytic approach slabs are drawn on a grade and are not axis-aligned
+// walls. Use the lowest point over the player's radius, including at the
+// underside of the transition into the level span.
+export function rampCeiling(x,z,y,r){
+  if(x>=-336-r&&x<=r&&(x< -264+r||x> -72-r)){
+    for(const k of riverZ)if(abs(k-z)<=9+r){
+      const h=bridgeY(x)
+      if(y<h-.24)return h-.76-r/12
+    }
+  }
+  if(abs(x+448)<=10+r&&abs(z)>681-r&&abs(z)<=768+r){
+    const h=expressY(z)
+    if(y<h-.24)return h-.91-r*8/87
+  }
+  return Infinity
+}
 // Both basements are open to traffic from the south. A continuous 1:7
 // driveway meets the parking aisle below a separate, walkable roof slab.
 export const parking=[
@@ -98,7 +114,9 @@ export function surface(x,z,previous){
   if(floor!=null)return floor===-4.2&&previous>=-.85?0:floor
   if(onBridge(x,z)){
     const h=bridgeY(x)
-    if(previous>=h-.85||x< -264||x> -72)return h
+    // Entering a ramp from the side must preserve the lower road. A body
+    // following the grade from either end stays close to the deck height.
+    if(previous>=h-.85)return h
   }
   if(abs(x+448)<=10&&abs(z)<768){
     const h=expressY(z)

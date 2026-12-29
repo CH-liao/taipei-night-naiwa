@@ -1,8 +1,9 @@
 // Local-only visual checks. Render the actual game sector and city modules,
-// without any server hooks, save data, avatars, QA routes or runtime flags
+// without any server hooks, save data, QA routes or runtime flags
 // in the public release. Run from the project root with Node.
 import {createServer} from 'node:http'
 import {build} from 'esbuild'
+import {districts} from './scene-routes.js'
 const shots=[
   ['校門',[25,2,613],[24,6,638]],
   ['噴水池',[30,2.1,639],[17,4.8,658]],
@@ -35,18 +36,30 @@ const shots=[
   ['西門攤車',[-601,2,49],[-608,2,57],0],
   ['北平街角',[166,2,-492],[158,2,-501]],
   ['資料中心',[657,2.1,241],[655,2.3,232],0],
-  ['入園',[-11,2,-670],[-12,4,-688],0]
+  ['入園',[-11,2,-670],[-12,4,-688],0],
+  ['樂園噴泉',[66,2,-802],[50,2,-811],0],
+  ['警衛亭',[16,1.7,629.4],[15.2,1.9,634]],
+  ['水道',[237.4,1.75,788],[225,1,788]],
+  ...districts.flatMap(([area,...routes],district)=>routes.map((route,mode)=>
+    [area+['步行','駕駛','飛行'][mode],null,null,[2,3,6].includes(district)?0:1,{mode,route}]))
 ]
 const html=`<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>台北夜線 · 街景檢查</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{margin:0;background:#0e1721;color:#ebf0f1;font:15px system-ui}
-nav{display:flex;flex-wrap:wrap;gap:4px;padding:7px;max-height:23vh;overflow:auto}button{font:13px system-ui;background:#223448;color:white;padding:5px 8px;border:none;border-radius:4px;cursor:pointer}button:hover{background:#34606c}
+nav{display:flex;flex-wrap:wrap;gap:3px;padding:6px;max-height:27vh;overflow:auto}button{font:13px system-ui;background:#223448;color:white;padding:4px 7px;border:none;border-radius:4px;cursor:pointer}button:hover{background:#34606c}
 button[aria-pressed=true]{background:#aa4725}canvas{display:block;width:100%}div{float:right;margin:0 7px}output{display:block;font-size:12px;line-height:29px;padding:0 8px 6px;white-space:nowrap}</style>
-<nav>${shots.map(([label])=>'<button>'+label+'</button>').join('')}</nav><div><button>日夜切換</button> <button>播放動態</button></div>
+<nav>${shots.map(([label])=>'<button>'+label+'</button>').join('')}</nav><div><input type="range" aria-label="沿路移動" min="0" max="100" value="0" hidden style="width:74px;vertical-align:middle"> <button>日夜切換</button> <button>播放動態</button></div>
 <output>載入本機場景…</output><canvas></canvas><script type="module" src="/scene.js"></script></html>`
 const source=`
 import * as T from 'three'
 import {buildCity} from './public/city.js'
+import {followCamera,cameraAnchor} from './public/camera.js'
+import {movePlayer} from './public/locomotion.js'
+import {makeCar} from './public/cars.js'
+import {person} from './public/people.js'
+import {roadSweep,roadSample} from './public/road-step.js'
+import {roadSpecs,craftSpecs} from './public/rules.js'
+import {blockedByWall} from './public/driving.js'
 import {createSectors} from './public/world-sectors.js'
 const buttons=[...document.querySelectorAll('button')],status=document.querySelector('output')
 const shots=${JSON.stringify(shots)}
@@ -56,40 +69,98 @@ try{
   const city=buildCity(scene,renderer),sectors=createSectors(scene)
   scene.add(sectors.boards)
   let index=0,night=false,token=0,playing=false
-  const empty=new Map()
+  const empty=new Map(),actors=new Map(),progress=document.querySelector('input')
+  function sample({mode,route}){
+    const kind=['walker','sport','heli'][mode],flying=mode===2
+    const [x,y,z,yaw]=flying?route:[route[0],0,route[1],route[2]]
+    const step={id:'c1',x,y,z,yaw,hp:(roadSpecs[kind]??craftSpecs[kind])?.hp??100,kind,speed:[0,8,16][mode],lateral:0,pitch:0,bank:0,
+      seats:['p1'],gear:0,rpm:1,spin:0,steer:0,deploy:0,vy:0,stamina:100,weapon:0}
+    const me={...step,hp:100,id:'p1',vehicle:mode?step.id:null,seat:0,action:'idle',age:1}
+    const view={yaw,pitch:flying?-.55:mode?-.13:-.09,pos:me}
+    const vx=Math.sin(yaw),vz=Math.cos(yaw),frames=[{...step}]
+    const cars=new Map(),craft=new Map(),follow=followCamera(camera)
+    const total=[35,120,150][mode]
+    for(let i=0;i<total;i++){
+      if(!mode)movePlayer(step,{x:vx,z:vz},1/30,[],[])
+      else if(flying){step.x+=vx*step.speed/30;step.z+=vz*step.speed/30}
+      else{
+        const old=frames.at(-1),sweep=roadSweep(step,old,1/30)
+        for(let j=0;j<sweep.steps;j++){
+          const safe=roadSample(step,old,sweep,j,1/30,{x:vx*step.speed,z:vz*step.speed})
+          if(blockedByWall(step,roadSpecs[kind],safe)){Object.assign(step,safe);break}
+        }
+      }
+      frames.push({...step})
+    }
+    if(!actors.has(kind)){
+      const mesh=mode?makeCar(kind,2):person(me)
+      actors.set(kind,mesh);scene.add(mesh)
+    }
+    const mesh=actors.get(kind)
+    mesh.visible=true
+    return (fraction,t)=>{
+      const pose=frames[Math.round(total*fraction)]
+      if(mode)(flying?craft:cars).set(step.id,pose)
+      else Object.assign(me,pose,{id:'p1',action:'walk'})
+      mesh.position.copy(pose);mesh.rotation.y=yaw
+      mesh.userData.update?.(mode?pose:me,t,1/30,0,-1,t)
+      const rig=follow(cameraAnchor(cars,me,view,craft,t),me,view,cars,1/30,craft)
+      mesh.visible=!rig.hideSelf||!!mode
+      camera.fov=rig.fov;camera.updateProjectionMatrix()
+      return mode?pose:null
+    }
+  }
   function render(){
     const stamp=++token,origin=performance.now()
-    const [name,eye,aim]=shots[index]
+    const [name,eye,aim,,route]=shots[index]
+    for(const m of actors.values())m.visible=false
+    const track=route&&sample(route)
+    progress.hidden=!track
+    const from=Number(progress.value)/100
+    let startTime=0,peak=0
     buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===shots.length?night:i===shots.length+1?playing:index===i))
     buttons.at(-1).textContent=playing?'暫停動態':'播放動態'
     status.textContent=name+' · 載入中'
     const w=innerWidth,h=Math.max(260,innerHeight-canvas.offsetTop-6)
     renderer.setPixelRatio(1.5)
     renderer.setSize(w,h)
-    camera.aspect=w/h;camera.updateProjectionMatrix()
-    camera.position.set(...eye);camera.lookAt(...aim)
+    camera.fov=64;camera.aspect=w/h;camera.updateProjectionMatrix()
+    if(!track){camera.position.set(...eye);camera.lookAt(...aim)}
     function load(){
       if(stamp!==token)return
       try{
         const start=performance.now(),clock=(night?60:380)+(playing?(start-origin)/1000:0)
-        do{sectors.update(camera,null,clock*30,null,0,clock)}
+        const part=playing&&startTime?Math.min(1,from+(start-startTime)/6000):from
+        if(track)progress.value=Math.round(part*100)
+        const mount=track?.(part,clock)
+        do{
+          sectors.update(camera,mount,clock*30,null,0,clock)
+          peak=Math.max(peak,sectors.buildMs)
+        }
         while(sectors.pending&&performance.now()-start<10)
         if(sectors.pending)return requestAnimationFrame(load)
         sectors.services(clock*30,empty,empty)
         city(clock,camera,undefined,clock)
         renderer.render(scene,camera)
+        if(!startTime)startTime=performance.now()
+        if(track&&part===1&&playing){
+          playing=false
+          buttons.at(-1).textContent='播放動態'
+          buttons.at(-1).setAttribute('aria-pressed',false)
+        }
         if(playing)requestAnimationFrame(load)
-        status.textContent=name+' · '+(night?'夜間':'白天')+' · '+renderer.info.render.calls+' 批 · '+renderer.info.render.triangles+' 三角形'
+        status.textContent=name+' · '+(night?'夜間':'白天')+' · '+renderer.info.render.calls+' 批 · '+renderer.info.render.triangles+' 三角形 · '+peak.toFixed(1)+' ms'
       }catch(e){status.textContent=String(e)}
     }
     requestAnimationFrame(load)
   }
   buttons.forEach((b,i)=>b.onclick=()=>{
     if(i===shots.length)night=!night
-    else if(i===shots.length+1)playing=!playing
-    else {index=i;night=shots[index][3]===0}
+    else if(i===shots.length+1){playing=!playing;if(playing&&progress.value==='100')progress.value=0}
+    else {index=i;night=shots[index][3]===0;progress.value=0}
     render()
   })
+  progress.oninput=()=>{playing=false;render()}
   addEventListener('resize',render)
   render()
 }catch(e){status.textContent=String(e)}

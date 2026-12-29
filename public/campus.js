@@ -1,5 +1,5 @@
 // +Z goes from Zhoushan Road across Keelung Road into Taiwan Tech.
-import {techNames,techPOIs,installTech,track} from './tech-campus.js'
+import {techNames,techPOIs,installTech,track,techNotices,underpassSign} from './tech-campus.js'
 export {techHalls,techPlazas,techCourts,campusReserves,track} from './tech-campus.js'
 const {PI,abs,sin,cos,min,max,ceil}=Math
 export const lake={x:50,z:466,w:64,d:42}
@@ -11,7 +11,8 @@ export const schools={
   bridge:'公館科技天橋',...techNames,
   admin:'行政大樓',history:'校史館',arts:'文學院',science:'理學院',engine:'工學院'
 }
-export const campusLabels=Object.values(schools)
+export const gateNotices=['訪客登記','車輛通行證','校安值勤','校園導覽']
+export const campusLabels=[...Object.values(schools),...techNotices,...gateNotices,underpassSign]
 export const campusPOIs=[
   ['國立臺灣大學',-73,516],['椰林大道',-12,516],['傅鐘',30,530],['台大總圖',188,516],
   ['醉月湖',50,491],['舟山路',40,564],['公館科技天橋',72,571]

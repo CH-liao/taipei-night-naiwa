@@ -1,5 +1,5 @@
 import {drawTech} from './tech-campus-art.js'
-import {schools as S,track} from './campus.js'
+import {schools as S,track,gateNotices} from './campus.js'
 
 const {PI,sin,cos,atan2,hypot,ceil}=Math
 const gold=0xffca72,cyan=0x75edff,red=0xa14a31,stone=0xdcc6a3,iron=0x243946
@@ -58,16 +58,23 @@ function crown({x,z,h},{round,tri,quad}){
   for(let i=0;i<13;i++){
     const a=i*2.4+x*.4,c=cos(a),s=sin(a),low=i<7
     const end=(low?3.85:3.19)+.37*cos(z+i),tip=(low?-2.13:.35)+.59*sin(i*7+x)
-    const vertex=(t,u,dip=0)=>[x+c*t*end-s*u,h+tip*t+1.56*sin(PI*t)-dip,z+s*t*end+c*u]
+    const vertex=(t,u,dip=0)=>{
+      const curl=.44*sin(a*5+z)*t*t+u
+      return [x+c*t*end-s*curl,h+tip*t+1.56*sin(PI*t)-dip+.18*u*sin(t*5+a),z+s*t*end+c*curl]
+    }
     const top=low?0x446c36:0x6c9044
     const face=(a,b,c,tint)=>{tri(a,b,c,tint);tri(a,c,b,low?0x244b31:0x3c6b38)}
-    for(let j=0;j<7;j++){
-      const t=j/7,r=(j+1)/7,w=.102+.42*sin((t+.04)*PI)
+    for(let j=0;j<11;j++){
+      const t=j/11,r=(j+1)/11,w=.055+.48*sin((t+.04)*PI)
       const mid=vertex(t,0),next=vertex(r,0)
       for(const side of sides){
-        const wing=vertex(r,side*w*.52,.15)
+        const tip=r+.044+.027*sin(a+j*4+side)
+        const drop=w*(.73+.32*cos(i*j+side))
+        const wing=vertex(r,side*w*.31,.067)
         face(mid,next,wing,top)
-        face(mid,wing,vertex(r+.07,side*w,.47+.085*cos(i*j)),j%3===0?0x527f39:top)
+        const outside=vertex(tip,side*w,drop)
+        face(mid,wing,outside,j%3===0?0x527f39:top)
+        face(mid,outside,vertex(tip-.059,side*w*.95,drop+.048),low?0x52752c:0x819543)
       }
     }
   }
@@ -96,6 +103,10 @@ function stadium({x,z},{quad,tri,light}){
     light(x+s*r,.054,z,.11,.032,straight,cyan)
     quad(x+s*(r-4),z+s*7,8,.22,.06,0xf8e7d8)
     for(let j=0;j<6;j++)quad(x+s*(r-.7-j*8/6),z+s*(9+j),1.1,.2,.06,0xffce9d)
+    for(let i=0;i<17;i++){
+      const u=x+s*(r-.53-i%6*8/6+.21*sin(i*4)),v=z+s*(11.7+4.25*sin(i*2.3))
+      quad(u,v,.082,.19+.07*sin(u),.048+i*.0001,i%3?0x9c4735:0xc26c50)
+    }
     quad(x+s*7,z,.1,31,.055,0xc6e4b1)
     quad(x,z+s*15.5,14,.1,.055,0xc6e4b1)
     quad(x,z+s*11,8,.1,.055,0xc6e4b1)
@@ -135,22 +146,41 @@ export function drawCampus(o,kit){
           light(x+k*11.75,4.6,z+2.05*s,.19,9.2,.12,cyan)
           const u=x+k*8.8
           // Guard window, stone plinth, louvres and barrier reader.
-          const front=z+s*2.03
-          box(u,.23,front,3.3,.46,.11,0x555b5b)
-          box(u,2.1,front,3.08,1.58,.15,iron)
+          if(s<0){
+            // Keep all of the desk, duty log, monitor and radio inside the
+            // collision footprint. Two open sliding windows reveal them.
+            box(u,.65,z,3.3,1.3,4,stone)
+            box(u,3,z,3.3,.2,4,iron)
+            for(const t of sides){
+              box(u+t*1.57,2.09,z,.16,1.63,4,0x475f69)
+              box(u+t*.48,1.38,z+t*1.6,1.95,.09,.7,0x957150)
+              box(u+t*.63,1.55,z+t*1.65,.064,.28,.12,iron)
+              box(u+t*.63,1.82,z+t*1.65,.69,.42,.08,iron)
+              light(u+t*.63,1.82,z+t*1.696,.59,.33,.016,t===k?0x739fab:0x86af97)
+              for(let j=0;j<3;j++)kit.detail(u+t*.69,1.92-.077*j,z+t*1.708,.29-.06*j,.022,.009,0xd8f7ec)
+              kit.detail(u,1.45,z+t*1.72,.42,.059,.29,0xe9dfca)
+              kit.detail(u+t*1.12,1.54,z+t*1.58,.12,.25,.11,iron)
+              kit.detail(u+t*1.12,1.76,z+t*1.58,.027,.19,.027,iron)
+              light(u,2.86,z+t*1.32,1.8,.046,.14,0xffedbd)
+            }
+          }
+          const front=z+s*1.87
+          panel(u+.14,.94,z+s*2.005,1.4,.37,gateNotices[(k>0?2:0)+(s>0?1:0)],s<0?PI:0,'ink')
+          box(u,.23,z+s*1.961,3.3,.46,.11,0x555b5b)
+          box(u,2.1,front,.077,1.58,.15,iron)
           for(const t of sides){
-            box(u+t*.75,2.12,front+s*.083,1.4,1.35,.036,0x405e6b)
+            if(t!==s)box(u+t*.75,2.12,front+s*.083,1.4,1.35,.036,0x405e6b)
             kit.detail(u+t*.75,2.61,front+s*.107,1.38,.28,.038,0x73919b)
             kit.detail(u+t*1.24,2.08,front+s*.116,.036,1.28,.055,0xb0c0c2)
-            kit.detail(u+t*.75,1.64,front+s*.111,1.38,.29,.042,0x314047)
+            kit.detail(u+t*.75,1.43,front+s*.111,1.38,.087,.042,0x314047)
             box(u+t*1.53,1.61,front,.15,2.93,.17,0x585954)
             for(let i=0;i<3;i++)kit.detail(u+t*1.53,.33+i*.24,front+s*.11,.15,.105,.028,gold)
           }
           box(u,1.34,front+s*.09,3.18,.09,.26,stone)
           box(u,2.92,front,3.32,.13,.16,iron)
-          for(let j=0;j<6;j++)kit.detail(u+.96,.58+.1*j,front+s*.05,.71,.044,.072,iron)
-          box(u-.87,.92,front+s*.071,.56,.49,.04,0x395768)
-          for(const j of [-1,0,1])kit.detail(u-.87,.93+.095*j,front+s*.096,.38,.029,.03,0xe0ddd1)
+          for(let j=0;j<6;j++)kit.detail(u+1.22,.58+.1*j,z+s*1.986,.67,.044,.072,iron)
+          box(u-.96,.92,z+s*2,.56,.49,.04,0x395768)
+          for(const j of [-1,0,1])kit.detail(u-.96,.93+.095*j,z+s*2.023,.38,.029,.03,0xe0ddd1)
           box(x+k*6.6,1.18,z-1+s*.19,.37,.35,.105,iron)
           light(x+k*6.6,1.2,z-1+s*.252,.19,.073,.021,0x78fcba)
           for(let i=0;i<6;i++)kit.detail(x+k*12,.72+1.43*i,z+s*2.018,2.45,.031,.035,0x1e2b33)
@@ -176,7 +206,17 @@ export function drawCampus(o,kit){
       const length=x1-x0,c=(x0+x1)/2
       quad(c,516+s*10,length,6,.001,0xa89c88)
       light(c,.032,516+s*7.69,length,.024,.13,s===1?gold:cyan)
-      for(let j=x0+4;j<x1;j+=8)quad(j,516+s*10,.075,5.8,.012,0x6b6259)
+      for(let j=x0+4;j<x1;j+=8){
+        quad(j,516+s*10,.075,5.8,.012,0x6b6259)
+        const edge=516+s*7.32
+        quad(j+.6,edge,1.11,.38,.018,iron)
+        for(let t=-4;t<=4;t++)quad(j+.6+t*.117,edge,.043,.34,.021,0x747068)
+      }
+      for(let j=x0+11;j<x1;j+=37){
+        round(j,.012,516+s*8.86,.73,.025,.73,iron)
+        round(j,.027,516+s*8.86,.632,.009,.632,0x5a5953)
+        for(let n=-2;n<=2;n++)quad(j,516+s*8.86+n*.086,.48-.035*n*n,.026,.034,iron)
+      }
     }
     panel(-71.25,5.5,506,3.07,.88,S.palms,PI/2,'gold')
     quad(30,534,16,11,.014,0xb79770)

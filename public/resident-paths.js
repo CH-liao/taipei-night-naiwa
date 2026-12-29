@@ -60,6 +60,9 @@ export function districtPaths(circuits,decor){
   shift('industry','engineer',692,209,698,211,'check')
   shift('port','sailor',-244,574,-242,604,'check')
   shift('cinema','attendant',-654,30,-626,32,'wave')
+  // Customer aisles alongside the paired rows of food carts.
+  shift('cinema','visitor',-681,56,-679,66,'chat')
+  shift('cinema','visitor',-606,55,-599,59,'photo')
   shift('parkland','attendant',20,-825,60,-823,'wave')
   shift('parkland','visitor',91,-817,142,-815,'cheer')
   shift('parkland','student',5,-787,36,-785,'photo')

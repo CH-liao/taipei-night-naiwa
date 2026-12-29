@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {parkPrints as print,fountainPhase} from './park-industry.js'
 
 const {PI,sin,cos}=Math,turn=PI*2,sides=[-1,1]
 const steel=0x455667,ink=0x1f2b42,metal=0xa0b2bc,frame=0x353055
@@ -46,6 +47,25 @@ function court(x,z,warm,{round,arc,trackBox}){
   }
 }
 
+function guardArt(rails,{arc,trackBox},warm){
+  for(const p of rails){
+    const {x,z,span,base,h,angle}=p,top=base+h
+    const bronze=warm?0xb18649:0x778789,baluster=warm?0x443650:0x324b53
+    // Crown rail, lower rub strip and a centre ribbon on paired posts.
+    arc(x,top-.066,z,span+.024,.132,.226,bronze,angle)
+    arc(x,base+.109,z,span,.16,.174,baluster,angle)
+    arc(x,base+h*.56,z,span,.07,.106,baluster,angle)
+    trackBox(x,top-.159,z,span,.042,.155,warm?0xffdf99:0x8ce9ee,0,angle,true)
+    for(let i=0;i<10;i++){
+      const d=span*(i/10-.5),u=x+d*cos(angle),v=z-d*sin(angle)
+      if(i%5===0){
+        arc(u,base+h/2,v,.146,h,.28,bronze,angle)
+        arc(u,base+.17,v,.213,.34,.331,baluster,angle)
+      }else arc(u,base+h/2,v,.039,h-.18,.059,baluster,angle)
+    }
+  }
+}
+
 function carousel({x,z,b,crown,rails,text},kit){
   const {round,arc,trackBox,light,quad,box}=kit
   court(x,z,true,kit)
@@ -82,11 +102,7 @@ function carousel({x,z,b,crown,rails,text},kit){
     box(x,5.31,z+s*7.73,6.2,.93,.6,frame)
     kit.panel(x,5.31,z+s*8.04,6.14,.85,text,s<0?PI:0)
   }
-  for(const p of rails){
-    arc(p.x,2,p.z,p.span,.12,.16,0xc8934e,p.angle)
-    trackBox(p.x,1.46,p.z,p.span,.085,.11,cyan,0,p.angle,true)
-    for(const d of [-1.86,0,1.86])arc(p.x+d*cos(p.angle),1.55,p.z-d*sin(p.angle),.093,.84,.12,frame,p.angle)
-  }
+  guardArt(rails,kit,true)
   // Horses face the tangent. Keep the brass rods plumb while the saddles
   // oscillate in opposite phases, independent of frame rate.
   const horses=10,parts=[],body=new T.Matrix4(),tmp=new T.Matrix4(),size=new T.Vector3()
@@ -94,24 +110,41 @@ function carousel({x,z,b,crown,rails,text},kit){
     const m=new T.Matrix4().makeRotationZ(angle).scale(size.set(w,h,d)).setPosition(x,y,z)
     parts.push({m,tint})
   }
-  part(0,0,0,1.33,.56,.48)
+  // Shape the chest and flank with overlapping inclined facets.
+  function segment(ax,ay,bx,by,z,w,d,c){
+    part((ax+bx)/2,(ay+by)/2,z,Math.hypot(bx-ax,by-ay)+.048,w,d,c,Math.atan2(by-ay,bx-ax))
+  }
+  part(0,0,0,1.26,.524,.476)
+  part(-.09,-.155,0,.97,.272,.416,undefined,.09)
   part(-.51,.01,0,.58,.64,.52,undefined,-.17)
   part(.53,.035,0,.49,.65,.5,undefined,.28)
   part(-.05,.145,0,.68,.37,.539,0xc99244)
   part(.65,.48,0,.42,1,.43,undefined,-.41)
-  part(1.02,.87,0,.77,.35,.4,undefined,-.26)
-  part(.79,1.13,0,.19,.32,.31,ink,-.16)
+  part(.903,.944,0,.411,.379,.366,undefined,-.421)
+  part(1.134,.845,0,.45,.289,.318,undefined,-.379)
+  part(1.314,.768,0,.153,.247,.271,0xb68268,-.38)
+  part(.75,1.09,0,.195,.175,.351,0x503541,-.39)
   part(.49,.65,0,.18,.86,.46,0x685097,-.4)
   part(1.22,.78,0,.08,.39,.42,0xc63e61,-.26)
-  part(-.94,-.24,0,.29,1.01,.23,0x685097,-.48)
+  segment(-.67,.182,-1.03,-.11,0,.218,.193,0x503541)
+  segment(-1.03,-.11,-1.21,-.48,0,.245,.178,0x58304a)
+  segment(-1.21,-.48,-1.43,-.57,0,.151,.138,0x58304a)
   part(-.08,.26,0,.73,.21,.62,0xb72755)
   part(-.08,.39,0,.61,.11,.5,0x614234)
   for(const s of sides){
-    part(.93,.93,s*.206,.093,.094,.025,ink)
+    part(.79,1.193,s*.133,.091,.251,.086,undefined,-.118)
+    part(.964,1.012,s*.181,.072,.074,.026,ink)
+    segment(1.202,.765,.375,.475,s*.245,.037,.031,0x674031)
+    segment(-.04,.21,-.04,-.21,s*.286,.041,.046,0x91642f)
+    part(-.04,-.21,s*.284,.16,.049,.047,gold)
+    // Offset the knees and hocks on alternate sides of the gallop.
     for(const k of sides){
-      const angle=k*s*.57
-      part(k*.58,-.5,s*.18,.19,.82,.17,undefined,angle)
-      part(k*.58+.39*sin(angle),-.85,s*.18,.25,.18,.19,ink,angle)
+      const forward=k>0&&s>0,dx=k<0?s*.105:s*.195
+      const knee=k*.565+dx,hoof=knee+(k<0?-.242:forward?-.25:.129)
+      const y=forward?-.302:-.49,tip=forward?-.589:-.866
+      segment(k*.524,-.133,knee,y,s*.17,.175,.153)
+      segment(knee,y,hoof,tip,s*.17,.104,.118)
+      part(hoof,tip-.025,s*.17,.205,.129,.153,ink,forward?-.24:.08)
     }
   }
   const stride=parts.length+1
@@ -130,17 +163,25 @@ function carousel({x,z,b,crown,rails,text},kit){
   })
 }
 
-function fountain({x,z,b},kit){
+function fountain({x,z,b,rails},kit){
   const {round,trackBox,arc,quad}=kit
   court(x,z,false,kit)
+  guardArt(rails,kit,false)
   round(x,.345,z,b.w,b.h,b.d,0x657279)
   round(x,.11,z,15.39,.185,15.39,0x303f46)
   round(x,.59,z,15.53,.215,15.53,0xb8b8a7)
   round(x,.658,z,14.36,.088,14.36,0x123e53)
-  round(x,.686,z,13.99,.04,13.99,0x26768c)
-  round(x,.699,z,12.67,.024,12.67,0x2a8897)
-  round(x,.713,z,10.12,.012,10.12,0x227287)
-  round(x,.719,z,7.35,.015,7.35,0x2f8ea1)
+  // Coplanar radial bands share vertices at their edges. Keep the sheet
+  // at the world-water shader's exact elevation, above the tiled basin.
+  const rim=(r,i)=>[x+r*sin(i*turn/12),.717,z+r*cos(i*turn/12)]
+  let inner=0
+  for(const [outer,tint] of [[2.1,0x2e8992],[4.61,0x207686],[6.31,0x277e92],[7.04,0x165774]]){
+    for(let j=0;j<12;j++){
+      kit.tri?.(rim(inner,j),rim(outer,j),rim(outer,j+1),tint)
+      if(inner)kit.tri?.(rim(inner,j),rim(outer,j+1),rim(inner,j+1),tint)
+    }
+    inner=outer
+  }
   round(x,.747,z,1.22,.12,1.22,0x5caab4)
   for(let i=0;i<24;i++){
     const a=turn*i/24,u=sin(a),v=cos(a)
@@ -152,15 +193,19 @@ function fountain({x,z,b},kit){
     arc(x+7.46*u,.706,z+7.46*v,.042,.018,.58,0x68747c,a)
     trackBox(x+7.51*u,.427,z+7.51*v,1.88,.069,.25,i%2?0x77dce7:ivory,0,a,true)
   }
-  const m=new T.Matrix4()
-  movingBatch(kit,'pulse-fountain',111,kit.shared.glow,x,z,7.1,
-    i=>i>=37?0xc1edeb:i===36?ivory:i<24?0x77deeb:i%2?0xff9eb9:gold,(mesh,t)=>{
+  const m=new T.Matrix4(),size=new T.Vector3()
+  movingBatch(kit,'pulse-fountain',148,kit.shared.glow,x,z,7.1,
+    i=>i>=111?0x63bbca:i>=37?0xc1edeb:i===36?ivory:i<24?0x77deeb:i%2?0xff9eb9:gold,(mesh,t)=>{
+      const phase=fountainPhase(t)
       for(let i=0;i<37;i++){
         const a=i*turn/(i<24?24:12),r=i===36?0:i<24?5.8:3.2
-        const h=i===36?4.58+1.3*cos(t*3):.75+(i<24?1.56:2.83)*(.5+.5*sin(t*3-3*a))**2
-        const d=i===36?.42:.116
+        const h=i===36?4.58+1.3*cos(phase):.75+(i<24?1.56:2.83)*(.5+.5*sin(phase-3*a))**2
+        const d=(i===36?.38:.071)*(1+.1*sin(t*14+i))
+        const wave=.5+.5*sin(t*5+i),offset=.15+wave*.39
         const u=x+r*sin(a),v=z+r*cos(a)
         mesh.setMatrixAt(i,m.makeScale(d,h,d).setPosition(u,.71+h/2,v))
+        mesh.setMatrixAt(111+i,m.makeRotationY(a).scale(size.set(.25+.29*wave,.017,.047))
+          .setPosition(u+sin(a)*offset,.754+.009*wave,v+cos(a)*offset))
         for(let j=0;j<2;j++){
           const p=(t*1.6+i*.618+j*.5)%1,q=a+i*2.4+j*PI,radius=.04+p*.44
           mesh.setMatrixAt(37*(j+1)+i,m.makeScale(.052,.074+.13*p,.052)
@@ -213,13 +258,68 @@ function contact(x,z,w,d,quad){
   quad(x,z,w+.138,d+.17,-.002,0x202531)
 }
 
+// Recessed white stencils over the corrugated skin. A seven-segment
+// stamp keeps every container ID distinct without 88 extra atlas slots.
+const digits=[0x3f,6,0x5b,0x4f,0x66,0x6d,0x7d,7,0x7f,0x6f]
+function freightMark(a,{detail,panel,box}){
+  const {b,x,z,serial,side}=a,y=b.base+1.91,v=z+side*(b.d/2+.063)
+  box(x-side*2.127,y,v,2.55,.574,.056,ink)
+  panel(x-side*2.578,y,v+side*.032,1.45,.473,print.cargo,side>0?0:PI)
+  for(let i=0;i<2;i++){
+    const code=digits[i?serial%10:Math.floor(serial/10)],u=x+side*(i*.38-1.578)
+    for(let k=0;k<7;k++)if(code&(1<<k)){
+      const sx=[0,1,1,0,-1,-1,0][k],sy=[2,1,-1,-2,-1,1,0][k]
+      detail(u+side*sx*.115,y+sy*.104,v+side*.041,sx?.042:.242,sx?.19:.044,.018,ivory)
+    }
+  }
+  for(let i=1;i<4;i++){
+    const u=x+((serial*11+i*23)%61-30)*.11
+    detail(u,b.base+.192+.067*i,v-side*.049,.04+i*.021,.17+i*.087,.056,0x713f2c)
+  }
+}
+function forklift({x,z,side:s,rig},kit){
+  const {box,detail,light,round,quad}=kit
+  const safety=0xde922f,tire=0x24262b
+  box(x,.612,z,1.39,.677,2.16,safety)
+  box(x,.964,z-.626*s,1.39,.565,.897,0xd17927)
+  box(x,1.27,z-.824*s,1.22,.095,.369,ink)
+  for(const k of sides){
+    const u=x+k*.686
+    for(const j of sides){
+      const v=z+j*.78
+      round(u,.361,v,.247,.722,.722,tire,true)
+      round(u+k*.109,.361,v,.083,.394,.394,steel,true)
+      detail(u+k*.16,.361,v,.058,.153,.153,metal)
+      box(x+k*.614,1.675,z+j*.764,.092,1.36,.116,ink)
+    }
+    box(x+k*.516,1.393,z+s*1.23,.174,2.786,.26,steel)
+    light(x+k*.57,2.206,z+s*.884,.174,.127,.056,ivory)
+    detail(u,.94,z,.083,.127,1.89,ink)
+  }
+  box(x,2.327,z,1.38,.146,1.74,ink)
+  box(x,1.091,z-.065*s,.662,.19,.648,tire)
+  box(x,1.36,z-.391*s,.662,.681,.139,tire)
+  box(x,1.226,z+.483*s,.088,.68,.113,steel)
+  round(x,1.542,z+.483*s,.412,.078,.412,ink)
+  box(x,2.697,z+s*1.23,1.19,.19,.26,ink)
+  box(x,.512,z+s*1.23,1.17,.67,.231,steel)
+  for(const p of rig.slice(2)){
+    box(p.x,.099,p.z,p.w,.142,p.d,steel)
+    box(p.x,.383,z+s*1.365,p.w,.702,.1,ink)
+    quad(p.x,p.z,.198,p.d+.085,-.004,0x343438)
+  }
+  beacon(x,2.55,z-.586*s,kit)
+}
+
 function plant(a,kit){
   const {part,b,x,z,text,feet}=a,{box,round,beam,detail,panel,light,quad}=kit
   const {w,h,d,base}=b,y=base+h/2,top=base+h
   if(part==='mast')yard(x,z,kit)
   if(!base&&part!=='mast'&&part!=='container'&&!a.shell)contact(x,z,w,d,quad)
+  if(part==='forklift')return forklift(a,kit)
   if(part==='container'){
     if(!base)contact(x,z,w,d,quad)
+    freightMark(a,kit)
     box(x,y,z,w,h,d,paints[a.color])
     for(const s of sides){
       const v=z+s*d/2,u=x+s*w/2
@@ -262,6 +362,8 @@ function plant(a,kit){
         light(x,y,z+s*1.638,w-.41,.098,.06,gold)
         detail(x+.83*s,base-.65,z,.062,1.3,.062,steel)
       }
+      box(x,y,z+1.691,3.56,.79,.103,steel)
+      panel(x,y,z+1.75,3.47,.702,print.loading)
       box(x,base-1.425,z,2.53,.25,.75,0xcd6133)
       beacon(x+3.72,top+.16,z,kit)
     }
@@ -291,11 +393,21 @@ function plant(a,kit){
       for(const u of [2.83,6.34])round(x,u,z,6.055,.063,6.055,0x425967)
       box(x,4.92,z-3,.26,5.18,.11,ink)
       for(let i=0;i<12;i++)detail(x,2.62+i*.411,z-3.073,i%3?.14:.25,.046,.041,ivory)
+      // Rain streaks start at welds, flush against each flat tank face.
+      for(let i=0;i<12;i++){
+        const angle=(i+.5)*PI/6,r=3*cos(PI/12)+.009
+        const y=i%2?6.34:2.83,len=.25+.62*Math.abs(sin(x+z+i*3.7))
+        const u=x+r*sin(angle),v=z+r*cos(angle)
+        kit.arc(u,y-len/2,v,.105,len,.025,0x795448,angle)
+        kit.arc(u+.112*cos(angle),y-len*.321,v-.112*sin(angle),.056,len*.642,.024,0x936e50,angle)
+      }
     }
     for(const [i,p] of a.shell.entries()){
       round(x,p.base+p.h/2,z,p.w,p.h,p.d,gas?(i===5||i===6?0x327e96:0xaac3c5):0x738c98)
     }
     if(!gas)for(const u of [1.03,4.63,7.92])round(x,u,z,6.13,.21,6.13,u>7?gold:steel)
+    box(x,.654,z+3.804,1.72,.531,.088,ink)
+    panel(x,.654,z+3.857,1.65,.474,gas?print.gas:print.fuel)
     for(const f of a.rails){
       for(const u of [.35,.97])box(x,u,f.z,f.w,.09,f.d,0xe6a93c)
       for(let i=-2;i<=2;i++)detail(x+i*1.84,.54,f.z,.09,1.08,.11,0xb0782e)
@@ -304,8 +416,13 @@ function plant(a,kit){
       round(x+s*3.42,2.525,z,.24,3.35,.24,steel)
       light(x+s*3.42,2.525,z+.117,.077,3.27,.04,0x78d8dd)
       for(const y of [1.21,1.49,3.79])round(x+s*3.42,y,z,.365,.09,.365,0xc68c3d)
-      detail(x+s*3.42,1.96,z+.17,.31,.31,.12,0xbc4336)
-      detail(x+s*3.42,1.96,z+.24,.16,.16,.08,0x9eabb6)
+      const u=x+s*3.42
+      detail(u,1.96,z+.219,.159,.159,.32,0x9eabb6)
+      for(let i=0;i<8;i++){
+        const angle=i*PI/4
+        kit.brace(u+.236*cos(angle),1.96+.236*sin(angle),z+.34,.212,.047,.068,0xc7482e,angle+PI/2)
+        if(i%2===0)kit.brace(u+.111*cos(angle),1.96+.111*sin(angle),z+.34,.188,.035,.04,0x842b22,angle)
+      }
       round(x+s*3.12,4.2,z,.82,.25,.25,metal,true)
     }
     round(x,a.rig[2].base+.205,z,1.41,.41,1.41,steel)
@@ -335,6 +452,20 @@ function plant(a,kit){
   }
   const server=part==='server'
   box(x,y,z,w,h,d,server?ink:0x858786)
+  if(server){
+    // Twin axial cooler grilles and a front service trunk below the racks.
+    for(const k of sides){
+      const u=x+k*1.82
+      round(u,top+.043,z,2.53,.086,2.53,steel)
+      round(u,top+.086,z,2.28,.044,2.28,0x151d29)
+      for(let i=0;i<5;i++)kit.arc(u,top+.115,z,2.18,.04,.127,metal,PI*i/5)
+      round(u,top+.141,z,.526,.068,.526,steel)
+      for(let i=0;i<3;i++)light(x+k*(2.23+i*.296),.856,z+d/2+.093,.123,.088,.054,i===0?gold:green)
+    }
+    box(x,.858,z+d/2,6.24,.496,.104,0x39455a)
+    box(x,.436,z+d/2,7.33,.174,.152,metal)
+    panel(x,.875,z+d/2+.076,1.74,.486,print.power)
+  }
   for(const s of sides){
     const v=z+s*d/2
     box(x,2.08,v,w-.24,1.72,.09,server?steel:0x284961)
@@ -364,7 +495,13 @@ function stall({x,z,text,part,i=0},kit){
   const {box,round,light,detail,panel}=kit
   const ticket=part==='ticket',tone=ticket?gold:pearls[(i+1)%4]
   const w=ticket?4.7:4.2,d=ticket?3.2:2.86,h=ticket?3.9:3.6
-  contact(x,z,w,d,kit.quad)
+  // The ends of the star walk are 20 cm from each kiosk. Clip the
+  // apron at its expansion joint to avoid a coplanar strip on the tiles.
+  if(ticket){
+    kit.quad(x,z,w+.3,d+.52,-.013,0x454546)
+    kit.quad(x,z,w+.18,d+.32,-.008,0x2f3134)
+    kit.quad(x,z,w+.08,d+.11,-.002,0x202531)
+  }else contact(x,z,w,d,kit.quad)
   box(x,.55,z,w,1.1,d,frame)
   // Warm light reflected on the front paving and slatted counter face.
   kit.quad(x,z+d/2+.56,w-.42,.83,-.012,0x988069)
@@ -430,9 +567,87 @@ function stall({x,z,text,part,i=0},kit){
   }
 }
 
+// All service points are part of the same indexed sector as their
+// supports. Leave each central travel lane and queue entrance open.
+function servicePoint({x,z,b,part,text,rails,feet},{box,detail,panel,light,quad,round,incline}){
+  if(part==='queue'){
+    for(const rail of [b,...rails]){
+      const u=rail.x
+      for(const k of [-1,0,1]){
+        const v=z+k*1.78
+        round(u,.523,v,.112,1.046,.112,steel)
+        round(u,.065,v,.287,.13,.287,ink)
+        light(u,.991,v,.124,.092,.124,gold)
+      }
+      box(u,.812,z,.055,.12,3.56,0xb63253)
+      box(u,.305,z,.048,.082,3.56,metal)
+    }
+    for(const k of sides){
+      const u=x+k*.92
+      quad(u,z,1.49,3.54,-.027,0x575268)
+      for(const i of [-1,0,1]){
+        quad(u,z+i*1.18,1.35,.071,-.021,0xdba958)
+        for(const s of sides)quad(u+s*.104,z+i*1.18+.222,.109,.227,-.016,0xe1d1a2)
+      }
+      // Facing the incoming visitor from the front of the ticket kiosk.
+      box(u,2.82,z-2.517,1.79,.439,.151,ink)
+      panel(u,2.82,z-2.43,1.61,.346,text)
+    }
+  }else if(part==='guideMap'){
+    contact(x,z,b.w,b.d,quad)
+    box(x,1.44,z,b.w,b.h,b.d,ink)
+    box(x,1.45,z+.21,3.297,2.535,.048,0x325e60)
+    panel(x,2.451,z+.24,2.1,.403,text)
+    panel(x,2.352,z-.2,2.582,.521,text,PI)
+    // North is at the top, looking in from the south gate. The two
+    // directories have different "you are here" markers.
+    const u=v=>x+(v-50)*.011,v=t=>1.22-(t+819)*.0064
+    for(const [dx,dz,w,d] of [[53,-811,185,9],[85,-847,7,72],[51,-799,7,31],[-12,-740,9,104],[40,-779,112,8]]){
+      box(u(dx),v(dz),z+.239,w*.011,d*.0064,.014,0x99aaa1)
+    }
+    for(const [a,c,label,offset] of [[42,-841,print.wheel,-.63],[126,-841,print.tower,.31],
+      [83,-853,print.carousel,.15],[54,-789,print.train,.62]]){
+      const h=v(c)+(label===print.carousel?.422:label===print.train?-.193:.14)
+      light(u(a),v(c),z+.25,.084,.084,.018,ivory)
+      panel(u(a)+offset,h,z+.266,.87,.202,label)
+    }
+    light(u(x),v(z),z+.25,.103,.103,.025,0xff7956)
+    panel(u(x),v(z)+(z<-800?.286:-.135),z+.268,.673,.159,print.you)
+  }else if(part==='heightSign'){
+    contact(x,z,b.w,b.d,quad)
+    box(x,1.13,z,b.w,b.h,b.d,frame)
+    panel(x,1.96,z+.128,1.315,.349,text)
+    panel(x,1.96,z-.128,1.315,.349,text,PI)
+    const limit=text===print.min140?1.4:text===print.min120?1.2:0
+    box(x-.305,.91,z+.119,.11,1.7,.034,ivory)
+    for(let i=1;i<=17;i++){
+      detail(x-.181,i*.1,z+.14,i%5?.129:.239,.021,.029,ivory)
+    }
+    if(limit)light(x,limit,z+.162,1.272,.055,.035,gold)
+    else{
+      for(const k of sides){
+        const u=x+.241+k*.168,y=k>0?.83:1.22
+        box(u,y*.53,z+.135,.184,y*.77,.054,ivory)
+        box(u,y+.093,z+.135,.166,.167,.054,ivory)
+      }
+    }
+  }else if(part==='shelter'){
+    for(const p of feet){
+      box(p.x,p.base+p.h/2,p.z,p.w,p.h,p.d,steel)
+      incline(p.x,2.74,z,.143,.148,2.24,metal,-.388)
+    }
+    box(x,b.base+b.h/2,z,b.w,b.h,b.d,frame)
+    for(let i=-8;i<=8;i++)box(x+i*.53,3.425,z,.479,.093,b.d,i%2?0x63858a:0x527375)
+    light(x,3.157,z+.49,8.77,.047,.16,ivory)
+    box(x,3.104,z+1.81,3.24,.51,.107,ink)
+    panel(x,3.104,z+1.872,3.16,.48,text)
+  }
+}
+
 export function drawParkIndustry(a,kit){
   if(a.zone==='industry')return plant(a,kit)
   const {x,z,part,b,i}=a,{box,quad,detail,light,tri,round}=kit
+  if(['queue','guideMap','heightSign','shelter'].includes(part))return servicePoint(a,kit)
   if(part==='carousel')return carousel(a,kit)
   if(part==='fountain')return fountain(a,kit)
   if(part==='stall'||part==='ticket')return stall(a,kit)
