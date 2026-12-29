@@ -4,7 +4,8 @@ const white=0xf6f5ea,gold=0xf3bd38,navy=0x203355,ink=0x101c30,teal=0x06aa9c
 const sides=[-1,1]
 export const uniformDye={
   cabDriver:0x2d5369,busDriver:0x65c4c6,firefighter:0x314051,medic:0xf0f2df,
-  engineer:0xf69237,pilot:0x233151,sailor:0x27528a,garageClerk:0x38254a
+  engineer:0xf69237,pilot:0x233151,sailor:0x27528a,garageClerk:0x38254a,
+  campaigner:0xe86f2c,student:0x2b5574,researcher:0xeaf7fa,attendant:0x307780
 }
 export function dressCrew(job,{orb,box,disc},near){
   const shirt=uniformDye[job]
@@ -12,7 +13,37 @@ export function dressCrew(job,{orb,box,disc},near){
   const fire=job==='firefighter',plant=job==='engineer',clinical=job==='medic'
   const cab=job==='cabDriver',bus=job==='busDriver',pilot=job==='pilot'
   const bib=(d,c,x,y,z,w,h,tilt)=>box('torso',c,x*d,y,z,w,h,.019,tilt*d,d*.52)
-  if(fire||plant){
+  if(job==='campaigner'){
+    const cream=0xfff5e1,green=0x1f5b4f
+    disc('head',shirt,1.49,.042,.17,.202,.07)
+    orb('head',green,0,1.461,.188,.197,.019,.134)
+    for(const d of sides)bib(d,green,.151,.969,.306,.044,.196,-.43)
+    box('torso',cream,0,.829,.352,.143,.114,.023)
+    box('torso',green,0,.846,.368,.117,.026,.012)
+    box('torso',cream,0,.86,-.307,.33,.084,.051)
+    // A two-piece pennant skinned into both existing distance meshes.
+    box('hand1',cream,0,.19,0,.019,.69,.019)
+    box('pennant',shirt,.148,0,0,.308,.17,.013)
+    box('pennant',cream,.154,-.047,.002,.313,.032,.017,.09)
+    box('pennant',green,.255,.055,.002,.094,.052,.019)
+    if(near)box('pennant',cream,.075,.041,.002,.066,.053,.021,.55)
+  }else if(job==='student'){
+    for(const d of sides)bib(d,ink,.2,.93,.28,.052,.268,-.12)
+    box('torso',navy,0,.826,-.342,.445,.45,.215)
+    box('torso',0x578698,0,.754,-.47,.364,.204,.092)
+    box('torso',gold,0,.829,-.518,.331,.019,.01)
+    box('torso',white,0,.952,-.454,.104,.074,.012)
+  }else if(job==='researcher'){
+    for(const d of sides)bib(d,teal,.15,.968,.309,.035,.172,-.61)
+    bib(-1,navy,.196,.891,.31,.104,.094,0)
+    bib(-1,teal,.196,.902,.324,.081,.021,0)
+    for(const d of sides)box('torso',white,.15*d,.642,.244,.194,.209,.085,0,.38*d)
+  }else if(job==='attendant'){
+    disc('head',navy,1.506,.04,.178,.2,.068)
+    orb('head',shirt,0,1.473,.181,.179,.016,.135)
+    for(const d of sides)bib(d,gold,.167,.978,.301,.041,.203,-.55)
+    box('torso',white,0,.843,.35,.104,.115,.016)
+  }else if(fire||plant){
     // The shallow brim sits above the eyelids and leaves the face exposed.
     const lamp=fire?0xd63a26:0xffb523
     orb('head',lamp,0,1.461,.031,.205,.1,.203)

@@ -8,6 +8,8 @@ import {lookControl,ridingPitch} from './look.js'
 import {options,save,$,notify,settings,pause,saveState,dialog,store,showMap,showBoard,hud,radarFrame,showDamage} from './hud.js'
 import {previewRounds,confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
+import {playArcade} from './arcade-games.js'
+import {attractionAt} from './leisure.js'
 import {unpack} from './sync.js'
 import {trackDrops,missingHint} from './recovery.js'
 import {weaponWheel,wheelSteps,changeScope,advanceScope,slotWeapon} from './wheel.js'
@@ -41,6 +43,34 @@ const swings=[]
 let swingTrigger
 const enterFullscreen=autoFullscreen(document)
 let cameraControl=false,acquiring=false
+let closeCabinet=null,exitingCabinet=false,lastRide=null
+function syncPark(){
+  if(!me?.arcade){
+    closeCabinet?.()
+    closeCabinet=null
+    exitingCabinet=false
+  }else if(!closeCabinet&&!exitingCabinet){
+    resetInput()
+    releasingPointer=!!document.pointerLockElement
+    closeCabinet=playArcade(me.arcade-1,esc=>{
+      escapeDown=esc
+      closeCabinet=null
+      exitingCabinet=true
+      act('leaveArcade')
+      canvas.focus({preventScroll:true})
+    })
+  }
+  const changed=(me?.attraction??null)!==lastRide
+  if(changed){
+    lastRide=me?.attraction??null
+    if(me){
+      resetInput()
+      view.yaw=lastRide?0:me.yaw
+      view.pitch=-.085
+    }
+  }
+  return changed
+}
 let releasingPointer=false,manualWindow=false,escapeDown=false,leaving=false,exitTimer
 let draining=false,updating=false,refreshing=false,finishing=false,unconfirmed=false
 $('windowed').onclick=async()=>{manualWindow=true;await exitScreen(document)}
@@ -58,6 +88,7 @@ function cancelPicker(){
   return performance.now()-cancelledPicker<250
 }
 function escapeScreen(e){
+  if(closeCabinet||exitingCabinet)return
   if(e.key!=='Escape'&&e.code!=='Escape')return
   if(e.type==='keyup'){
     if(escapeDown){escapeDown=false;return}
@@ -122,6 +153,7 @@ function showMenu(reason=''){
   document.exitPointerLock?.()
   exitScreen(document)
   joining=room=me=null
+  syncPark()
   if(invite){
     invite=null
     const url=new URL(location.href)
@@ -242,6 +274,7 @@ function act(action,value){
   send({type:'act',action,value})
 }
 function leave(){
+  closeCabinet?.();closeCabinet=null;exitingCabinet=true
   if(ws?.readyState!==WebSocket.OPEN)return saveState('failed','等候網路重新連線後再試。')
   resetInput()
   leaving=true
@@ -404,7 +437,7 @@ function connect(ready){
     if(!me)return
     const spawn=!prev||prev.id!==me.id||view.wasDead&&me.hp>0
     if(!me.hp||me.kind!=='b2'||me.seat||!state.craft.get(me.vehicle)?.hp)view.bombSight=false
-    const reset=spawn||msg.full||me.vehicle!==view.vehicle
+    const reset=syncPark()||spawn||msg.full||me.vehicle!==view.vehicle
     movement.receive(me,state,performance.now(),reset,msg.tick)
     if(!me.hp&&!view.wasDead||spawn&&view.wasDead){
       resetInput()
@@ -785,6 +818,7 @@ function mountedFlash(v,pose,voice){
   spatial(voice,1,me,view.yaw,v)
 }
 function controls(){
+  if(me?.attraction||me?.arcade)return {x:0,z:0,yaw:view.yaw,pitch:view.pitch,safe:true}
   const axis=(plus,minus)=>{
     if(me?.vehicle||!held(plus)||!held(minus))return +held(plus)-held(minus)
     // Set preserves keydown order. OS repeat never reorders held keys.
@@ -853,7 +887,7 @@ function openSettings(){
 }
 for(const b of document.querySelectorAll('.settings'))b.onclick=openSettings
 document.addEventListener('keydown',e=>{
-  if(e.defaultPrevented||e.isComposing||document.hidden||!me)return
+  if(e.defaultPrevented||e.isComposing||document.hidden||!me||me.arcade)return
   if(e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName))return
   const code=resolveKey(options.keys,e.code)
   if(panel.open){
@@ -887,6 +921,7 @@ document.addEventListener('keydown',e=>{
     shifts.add(e.code)
     if(shifts.size>1)return
   }
+  if(me.attraction&&code!=='KeyY'&&code!=='KeyF'&&code!=='KeyP')return
   if(code==='KeyM'){
     e.preventDefault()
     if(me.vehicle||me.parachute||me.swimming||me.bail)return notify('請先回到地面，再召喚載具')
@@ -934,7 +969,7 @@ document.addEventListener('keydown',e=>{
   if(code==='KeyI')copyInvite()
   if(code==='KeyE'&&!me.vehicle){
     const {item,shop,open,booth,serving}=useTarget(me,state)
-    if(item)act('use')
+    if(attractionAt(me)||item)act('use')
     else if(serving)act(me.hp>=100?'taste':'buy',booth.id)
     else if(open){resetInput();store(shop,act,me)}
   }
@@ -1038,6 +1073,7 @@ canvas.onmousedown=e=>{
     }
     return
   }
+  if(me.attraction||me.arcade)return
   if(e.button===0){keys.add('fire');windup()}
   if(e.button===2&&(!options.dragRight||locked||!me.vehicle&&isSniper(me.weapon))){keys.add('right');view.aim=true}
   input(e.button===0)
@@ -1063,7 +1099,7 @@ document.addEventListener('pointerlockchange',()=>{
   else if(cameraControl)$('focusHint').textContent='已鎖定 · 移動滑鼠轉向　左鍵攻擊'
   if(cancelled)return
   if(releasingPointer||document.pointerLockElement){releasingPointer=false;return}
-  if(!document.pointerLockElement&&me?.hp&&!panel.open){
+  if(!document.pointerLockElement&&me?.hp&&!panel.open&&!me.arcade){
     openSettings()
   }
 })

@@ -237,6 +237,7 @@ test('Physical upper and lower sites at identical x/z have independent visibilit
   const w=new World(),p=put(w.add('a','甲'),bottom),k=top.targets[0]
   p.inventory[k].reserve--
   p.hp=1
+  p.armor=p.helmet=0
   assert.ok(!canReachSupply(p,top,w))
   stepSupplies(w)
   assert.equal(events(w)[0].point,bottom.id)

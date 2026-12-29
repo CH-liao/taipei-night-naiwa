@@ -1,4 +1,5 @@
 import { roads, water, bounds, ground } from './map.js'
+import {takeoff,inStuntPark,jumpGravity as gravity} from './stunts.js'
 
 const { abs, min, max, sin, cos } = Math
 export const shore = water[0].x + water[0].w / 2
@@ -80,23 +81,45 @@ export function roadJump(v,old,input,dt){
   const ramp=v.takeoffGrade||0
   v.takeoffGrade=lift?0:grade
   let up=v.liftSpeed||0
+  let seconds=dt,departure=lift?old.y:v.y
   if(!lift){
+    const park=inStuntPark(v.x,v.z)
+    const lip=park&&Math.abs(v.x-old.x)>14*dt&&takeoff(old,v)
+    if(v._?.stunt)v._.stunt=null
     // An actual uphill crest is necessary for a passive launch. A curb or
     // ordinary braking bounce must not start a ballistic arc.
-    const crest=ramp>.072&&grade<ramp-.055&&pace>14&&travel>.01
-    if((!hop&&!crest)||v.surface==='water'||v.float>.02)return 0
+    const crest=!park&&ramp>.072&&grade<ramp-.055&&pace>14&&travel>.01
+    if((!hop&&!crest&&!lip)||v.surface==='water'||v.float>.02)return 0
     // Only the sprung mass rebounds over a smooth crest. Sharp drops
     // continue to accelerate under gravity after leaving the road.
-    up=hop?impulse:min(5.4,ramp*pace*.88)
+    if(lip){
+      // The launch tangent acts on longitudinal motion, not on a sideways
+      // drift. Integrate only the fraction of this frame past the lip.
+      up=min(6.8,lip.slope*abs(v.x-old.x)/dt)
+      departure=lip.height+(v.spring||0)
+      seconds=dt*(1-lip.t)
+      if(v._)v._.stunt=lip
+    }else up=hop?impulse:min(5.4,ramp*pace*.88)
     v.takeoffGrade=0
   }
-  const gravity=15.8
-  const height=(lift?old.y:v.y)+(up-gravity*dt*.5)*dt
-  up-=gravity*dt
+  const height=departure+(up-gravity*seconds*.5)*seconds
+  up-=gravity*seconds
   if(height<=v.y){
     v.lift=v.liftSpeed=v.flightPitch=0
     const force=max(0,-up)
     if(v._)v._.bounce=-min(1.74,force*.284)
+    const start=v._?.stunt
+    if(start){
+      // Interpolate the ground contact inside this frame rather than
+      // counting the full last tick as flight.
+      const f=lift/(lift+v.y-height||1)
+      const x=old.x+(v.x-old.x)*f,z=old.z+(v.z-old.z)*f
+      v._.stuntDistance=Math.hypot(x-start.x,z-start.z)
+      v._.stunt=null
+      // The yielding landing surface absorbs part of the impact after
+      // the suspension has already received the full vertical impulse.
+      if(inStuntPark(x,z))return force*.52
+    }
     return force
   }
   v.lift=height-v.y

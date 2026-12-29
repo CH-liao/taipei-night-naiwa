@@ -16,7 +16,12 @@ const regions=Array.from({length:328},(_,tile)=>{
 // A complete building side is a batch of indexed textured bays. Keep the
 // panes recessed and the outer frames on the original collision envelope.
 export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
-  const p=[],uv=[],colors=[],indices=[],color=new T.Color()
+  const p=[],uv=[],colors=[],indices=[],panes=[],color=new T.Color()
+  // Only occupied sectors allocate an instance buffer. Shared cube and
+  // material survive streaming, per-instance buffers retire with the cell.
+  function glass(x,y,z,w,h,d,tint){
+    panes.push([x,y,z,w,h,d,tint])
+  }
   const meta={entrances:0,upperRows:0,loading:0,hangars:0,bridges:0,thresholds:0,
     clerestories:0,gantries:0,trusses:0,workbenches:0,security:0,
     addresses:0,steps:0,solar:0,service:0,transit:0,podiums:0,curves:0,chamfers:0,
@@ -600,7 +605,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
         if(lodge)groundTile=door?40:45
         else if(home)groundTile=door?38:39
         else if(airport)groundTile=door?42:53
-        else if(office)groundTile=door?42:[14,47,15,6,48,14][block]
+        else if(office)groundTile=door?42:[14,47,15,54,55,14][block]
         else if(cinema&&door)groundTile=43
         if(back){
           groundTile=home?(lodge?45:39):i===entry?34:block%2?53:51
@@ -680,7 +685,14 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
           const height=floorY+groundH*(office?.613:.76)
           part(a,height,width*.86,.206,1.27,marquee,.52,box)
           part(a,height-.114,width*.843,.06,1.23,glow,.523,light)
-          if(cinema)bay(46,a,height,width*.845,.188,0xffffff,-1.17)
+          if(cinema){
+            bay(46,a,height,width*.845,.188,0xffffff,-1.17)
+            const strip=[0xffb664,0x80e7ff,0xff704a][plan.number%3]
+            part(a,height+.103,width*.862,.054,.086,strip,1.178,light)
+            const nx=dx[j],nz=dz[j],u=x+nx*(w/2+2.16)+nz*a,v=z+nz*(d/2+2.16)-nx*a
+            quad(u,v,nx?2.54:width*.78,nx?width*.78:2.54,.011,0x52464b)
+            for(const s of [-1,1])quad(u+s*nx*.65,v+s*nz*.65,nx?.084:width*.68,nx?width*.68:.084,.017,strip)
+          }
           for(const s of [-1,1]){
             part(a+s*width*.453,floorY+groundH*.5,.284,groundH,.277,marquee,.047,box)
           }
@@ -736,7 +748,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     if(style==='acoustic'){
       const j=x< -448?1:3
       face(b,j).tile(32,0,b.base+.86,d-.16,1.087,0x7496a9,-.03)
-      detail(x,b.base+.75,z-5.896,w+.047,1.53,.136,silver)
+      detail(x,b.base+.75,z-d/2+.104,w+.047,1.53,.136,silver)
       meta.transit++
     }else if(style==='pylon'){
       for(const j of [1,3])face(b,j).tile(51,0,8.88,d*.63,3.19,0xa58f79,-.04)
@@ -779,6 +791,18 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
   }
   function finish(){
     group.userData.bays=meta
+    if(panes.length){
+      shared.glass??=new T.MeshBasicMaterial({transparent:true,opacity:.42,depthWrite:false})
+      const mesh=new T.InstancedMesh(shared.cube,shared.glass,panes.length)
+      const matrix=new T.Matrix4()
+      for(const [i,[x,y,z,w,h,d,tint]] of panes.entries()){
+        mesh.setMatrixAt(i,matrix.makeScale(w,h,d).setPosition(x,y,z))
+        mesh.setColorAt(i,color.setHex(tint))
+      }
+      mesh.name='district-glass'
+      mesh.computeBoundingSphere()
+      group.add(mesh)
+    }
     if(!indices.length)return
     const g=new T.BufferGeometry()
     for(const [attr,data,n] of [['position',p,3],['uv',uv,2],['color',colors,3]])
@@ -788,5 +812,5 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace}){
     const mesh=new T.Mesh(g,shared.facades)
     mesh.name='district-facades';group.add(mesh)
   }
-  return {draw,finish,runway}
+  return {draw,finish,runway,glass,panel}
 }

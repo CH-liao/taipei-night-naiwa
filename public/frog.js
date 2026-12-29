@@ -13,7 +13,7 @@ const navy = 0x203569, mint = 0x0fa491, armor = 0x30334a, steel = 0x182235
 const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: .76, side: T.FrontSide })
 const cache = new Map()
 const both = [-1, 1]
-const names = ['torso', 'belly', 'head', 'lip', 'jaw', 'teeth', 'tongue', 'tool', 'parcel', 'drink', 'bag', 'umbrella']
+const names = ['torso', 'belly', 'head', 'lip', 'jaw', 'teeth', 'tongue', 'tool', 'parcel', 'drink', 'bag', 'umbrella', 'pennant']
 const digits = ['thumb', 'index', 'middle', 'ring']
 const pair = ['eye', 'pupil', 'lid', 'arm', 'elbow', 'wrist', 'hand', ...digits, 'hip', 'knee', 'ankle', 'foot']
 for (const d of both) for (const part of pair) names.push(part + d)
@@ -403,6 +403,7 @@ export function makeFrog(role, variant = 0, job) {
     b['elbow'+d].position.y = b['knee'+d].position.y = -.22
     b['wrist'+d].position.y = b['ankle'+d].position.y = -.44
   }
+  b.hand1.add(b.pennant)
   mesh.bind(new T.Skeleton(bones))
   root.userData.dispose = () => mesh.skeleton.dispose()
   let canopy, last, stamp = -Infinity, near = false, riding = false, previous
@@ -500,6 +501,10 @@ export function makeFrog(role, variant = 0, job) {
     b.teeth.scale.setScalar(max(.001, laugh))
     b.tongue.position.set(0, y - gape + .019, .279)
     b.tongue.scale.setScalar(max(.001, laugh, p.yawn*.59))
+    if(costume==='campaigner'){
+      b.pennant.position.set(0,.434,0)
+      b.pennant.rotation.set(.14*sin(t*5),.59*sin(t*7),.17*cos(t*7))
+    }
     b.tool.position.copy(b['hand-1'].position)
     b.tool.position.x += .025
     b.tool.scale.setScalar(max(.001, p.arms))

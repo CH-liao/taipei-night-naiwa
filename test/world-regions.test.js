@@ -48,7 +48,10 @@ test('all road centrelines clear both ways at 0.5 m spacing for walkers, motorbi
   t.diagnostic(JSON.stringify({metres,segments:regionRoads.length}))
 })
 test('core connects to every regional landmark without crossing buildings or the water at grade',()=>{
-  assert.equal(districts.length,12)
+  assert.deepEqual(districts.map(d=>d.tag),[
+    'station','office','cinema','market','mountain','airport','park','hills',
+    'industry','express','home','port','ntu','ntust','beiping','arena','parkland'
+  ])
   const spawn={x:16,z:-8,y:0}
   for(const destination of districts)for(const reverse of [false,true]){
     const a=reverse?destination:spawn,b=reverse?spawn:destination

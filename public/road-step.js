@@ -4,6 +4,7 @@ import {nearbyProps,streetProps} from './roadside.js'
 import {chassis,velocity,blockedByWall,carsTouch} from './driving.js'
 import {trailerBody} from './utility-kinematics.js'
 import {roadSurface,roadHeight} from './powertrain.js'
+import {inStuntPark,jumpGravity} from './stunts.js'
 
 const {abs,atan2,cos,sin,hypot,max,min,ceil,sqrt}=Math
 const wrap=a=>atan2(sin(a),cos(a))
@@ -44,6 +45,12 @@ export function roadSample(v,old,sweep,index,dt,vel){
   v.x+=(roll?vel.x+sin(v.yaw)*roll:vel.x)*dt/sweep.steps
   v.z+=(roll?vel.z+cos(v.yaw)*roll:vel.z)*dt/sweep.steps
   v.y=roadHeight(v,safe.y)
+  // Test the flying chassis at its swept height. The final suspension
+  // and roadJump pass still use the contact surface for touchdown.
+  if(v.lift>0&&inStuntPark(old.x,old.z)){
+    const time=f*dt
+    v.y=max(v.y,old.y+time*(v.liftSpeed-jumpGravity*time*.5))
+  }
   return safe
 }
 

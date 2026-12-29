@@ -203,6 +203,8 @@ test('Memory profile persists only actual armour/helmet and clears them on death
     return profile
   }
   const owner=await load()
+  // A fresh profile starts fully equipped. Give both pickups room to apply.
+  p.armor=p.helmet=0
   stepSupplies(w)
   const h=supplyPoints.find(q=>q.type==='helmet')
   Object.assign(p,{x:h.x,y:h.y,z:h.z})

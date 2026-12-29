@@ -28,8 +28,8 @@ circuit('station','commute',4,41.35,-492,44.65,-537,'wait','check')
 circuit('station','friends',2,46,-496,48,-503,'meet','wait')
 circuit('office','commute',3,681,-201,689,-210,'check','wait')
 circuit('office','friends',2,685,-203,686.7,-207,'meet','check')
-circuit('cinema','friends',2,-636,46,-634.3,50,'meet','wait')
-circuit('cinema','browse',3,-632,45.6,-618,50.5,'browse','wait')
+circuit('cinema','friends',2,-636,19,-634.3,23,'meet','wait')
+circuit('cinema','browse',3,-632,19.6,-618,24.5,'browse','wait')
 circuit('hills','friends',2,-820,-713,-818.2,-702,'meet','wait')
 circuit('hills','browse',2,-816,-718,-812,-706,'browse','check')
 circuit('home','friends',2,348,739,349.8,742,'meet','wait')
@@ -65,8 +65,8 @@ for(const a of decor)if(a.label?.startsWith('士林')){
 // the far edges of the city. Alternate private errands and pairs of neighbours.
 for(const [tag,streets] of Object.entries({
   cinema:[[-659,47,-656.9,58],[-970,118,-968,128],[-815,208,-805,210],[-591,242,-589,252]],
-  home:[[344,733,346,742],[-747,346,-745,356],[411,899,421,901],[61,948,71,950],[52,779,62,781],
-    [247,587,249,597],[458,636,468,638],[566,737,568,747]],
+  home:[[344,733,346,742],[-747,346,-745,356],[411,899,421,901],[61,948,71,950],[45,772,55,774],
+    [244,584,246,594],[458,636,468,638],[566,737,568,747]],
   hills:[[-795,-725,-793,-719],[-735,-884,-733,-874],[-934,-664,-932,-654],[-948,-946,-946,-936]],
   // Pass inside the two visible lookout sign posts at (938/946,912).
   mountain:[[939,905,941,917],[698,749,700,759],[850,693,852,703],[889,899,891,909]],

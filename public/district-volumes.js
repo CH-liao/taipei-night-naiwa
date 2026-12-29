@@ -37,7 +37,8 @@ export function upperVolumes(b,plan,ground,metal,draw){
         for(let row=0;row<rows;row++){
           const pick=index+row*7
           const service=length>4&&pick%17===0
-          const tile=length<3?47:service?51:office&&index%7===2?7:id
+          const tile=length<3?47:service?51:office&&index%7===2?7:
+            office&&index%5===1?54+plan.roof%2:style==='cinema'&&index%8===4?56:id
           panel(pick%2?tile:-tile,px,bottom+(row+.5)*pitch,pz,ux,uz,span,pitch,colors[pick%5])
           meta.upperRows++
         }
@@ -46,6 +47,18 @@ export function upperVolumes(b,plan,ground,metal,draw){
       // the less visible rear of the block. No extra instanced material.
       panel(51,(a+u)*.5-uz*.025,bottom+height-.136,(c+v)*.5+ux*.025,
         ux,uz,length,.271,trim)
+      // Trace the real tier corners, even on stepped and split crowns.
+      // Printed LEDs stay flush to the glass and never span a sky opening.
+      if(office&&length>4.8){
+        const ink=plan.number%3===0?0xffbe59:0x64f0ff
+        light(a,bottom+height*.5,c,.124,height-.16,.124,ink)
+        if(height>13&&length>5.8&&(i+plan.number)%4===0){
+          const h=min(height*.814,length*2.73,25),width=h*.25
+          const x=(a+u)*.5-uz*.021,z=(c+v)*.5+ux*.021,level=bottom+height*.5
+          panel(60,x,level,z,ux,uz,width,h,0xffffff)
+          for(const s of [-1,1])light(x+s*ux*width/2,level,z+s*uz*width/2,.092,h,.092,ink)
+        }
+      }
     }
     cap(outline,bottom+height,trim)
   }
@@ -111,7 +124,25 @@ export function upperVolumes(b,plan,ground,metal,draw){
       meta.steps++
       return outline
     }
-    const crown=(cx,cz,a,b)=>({x:cx,z:cz,w:a*.846,d:b*.846,base,h,style})
+    function crown(cx,cz,a,b){
+      if(h>=71){
+        // Use the final terrace, including the offset high return of a twin.
+        // Only the mast is physical. Its segmented rings project into air.
+        const radius=min(a,b)*.32,height=5.8+plan.roof*.95
+        if(draw.solid)draw.solid(rim(cx,cz,.46,.46,0,false),top,height)
+        else{
+          const ink=plan.number%3===0?0xffbe59:0x64f0ff
+          box(cx,top+height/2,cz,.46,height,.46,0x31525a)
+          light(cx,top+height*.68,cz,.49,height*.64,.49,ink)
+          for(let i=0;i<20;i++){
+            const t=i*Math.PI/10,rx=Math.cos(t),rz=Math.sin(t)
+            light(cx+radius*rx,top+height*.73,cz+radius*rz,
+              .1+Math.abs(rz)*radius*.225,i%5?.097:.39,.1+Math.abs(rx)*radius*.225,ink)
+          }
+        }
+      }
+      return {x:cx,z:cz,w:a*.846,d:b*.846,base,h,style}
+    }
     if(family===1||family===4){
       // The narrow axis of the opening faces the entrance. The two
       // independent returns enclose the slot even at long draw distances.
@@ -254,7 +285,15 @@ export function upperVolumes(b,plan,ground,metal,draw){
       strip(box,0,lintel,front-.01,span,.779,.415,trim)
       if(cinema){
         panel(46,cx+nx*(front+.208),lintel,cz+nz*(front+.208),nz,-nx,span*.939,.323,0xffffff)
-        for(let k=0;k<2;k++)strip(box,0,y+height*(.197+.364*k),front-.015,span,.176,.31,trim)
+        const ad=61+plan.number%3,ink=[0xffae5a,0x62ebf4,0xff7955][ad-61]
+        const ledWidth=min(span*.672,height*.18)
+        const bottom=y+height*.063,run=front+.043
+        const rows=height>20?2:1,displayH=min(height*.8/rows,ledWidth*4.5)
+        for(let k=0;k<rows;k++){
+          const level=bottom+displayH*(.5+k)
+          panel(61+(ad-61+k)%3,cx+nx*run,level,cz+nz*run,nz,-nx,ledWidth,displayH-.13,0xffffff)
+          strip(light,0,level+displayH/2-.062,run,ledWidth,.074,.066,ink)
+        }
       }
       const rear=length*.5+.088
       strip(box,0,level,-rear,span*.48,height*.912,.421,0x545964)

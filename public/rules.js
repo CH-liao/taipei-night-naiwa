@@ -1,4 +1,5 @@
 import {cornerDistance} from './sky-collision.js'
+import {trackTop} from './rides.js'
 import {boothAt,onDuty} from './market-sites.js'
 import {trailerBody} from './utility-kinematics.js'
 import {deckPose} from './fleet-craft-deck.js'
@@ -8,6 +9,8 @@ import {prototypePanes,tracePrototype} from './sport-shell.js'
 import {racers} from './racing-data.js'
 import {buildWallTree} from './wall-tree.js'
 import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ} from './world-regions.js'
+import {arena} from './arena.js'
+import {stuntSurface} from './stunts.js'
 import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
 import {quayPost} from './water-climb.js'
 import {postContact,traceShaft} from './obstacles.js'
@@ -415,6 +418,10 @@ export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false,approach=fals
     for(const b of nearbyWalls(x,z,r)){
       if(b.signal&&fallenSignal(changes,b.signal))continue
       if(y>=b.base+b.h-.01||y+h<=b.base||b.style==='deck'&&y>b.base||b.style==='step'&&y>=b.base+b.h-.28) continue
+      if(b.track){
+        const top=trackTop(b,x,z)
+        if(y>=top-.3||y+h<=top-b.track.h)continue
+      }
       const u=Math.max(0,Math.abs(b.x-x)-b.w/2),v=Math.max(0,Math.abs(b.z-z)-b.d/2)
       if(u*u+v*v<r*r&&(!b.cuts||cornerDistance(b,x,z)<r)) return false
     }
@@ -532,6 +539,11 @@ export function rayBox(o,d,b,pad=0){
     return t1>=t0
   }
   if(!slab(b.x-o.x,d.x,b.w/2)||!slab(b.z-o.z,d.z,b.d/2)||!slab((b.base??0)+b.h/2-o.y,d.y,b.h/2))return Infinity
+  const m=b.track??b.rampPlane
+  if(m){
+    const top=m.y+(o.x-b.x)*m.x+(o.z-b.z)*m.z
+    if(!slab(top-m.h/2-o.y,d.y-m.x*d.x-m.z*d.z,m.h/2))return Infinity
+  }
   if(b.cuts)for(const {nx,nz,k} of b.cuts){
     const reach=k+pad-o.x*nx-o.z*nz,rate=d.x*nx+d.z*nz
     if(Math.abs(rate)<1e-9){if(reach< -1e-9)return Infinity;continue}
@@ -1178,12 +1190,15 @@ export function terrainHit(o,d,limit){
   // Sample only rays whose finite combat segment can reach uneven terrain.
   const x2=o.x+d.x*limit,z2=o.z+d.z*limit
   if(Math.max(o.x,x2)>576&&Math.max(o.z,z2)>528 ||
+     Math.max(o.x,x2)>0&&Math.min(o.x,x2)<174&&Math.min(o.z,z2)<-697&&Math.max(o.z,z2)>-765 ||
      Math.min(o.x,x2)<-576&&Math.min(o.z,z2)<-480 ||
+     Math.max(o.x,x2)>arena.x-arena.rim&&Math.min(o.x,x2)<arena.x+arena.rim&&
+       Math.max(o.z,z2)>arena.z-arena.end&&Math.min(o.z,z2)<arena.z+arena.end ||
      Math.max(o.x,x2)>86&&Math.min(o.x,x2)<106&&Math.min(o.z,z2)<-390&&Math.max(o.z,z2)>-568 ||
      Math.max(o.x,x2)>408&&parking.some(p=>Math.max(o.x,x2)>=p.x-24&&Math.min(o.x,x2)<=p.x+24&&Math.max(o.z,z2)>=p.z-24&&Math.min(o.z,z2)<=p.z+36)){
     const below=t=>{
       const x=o.x+t*d.x,z=o.z+t*d.z
-      return o.y+t*d.y<=(basement(x,z)??terrain(x,z))
+      return o.y+t*d.y<=(stuntSurface(x,z)??basement(x,z)??terrain(x,z))
     }
     for(let s=0;s<limit;s+=1){
       let a=s,b=Math.min(s+1,limit)

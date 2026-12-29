@@ -6,7 +6,7 @@ import {districts} from '../public/world-regions.js'
 import {maxHealth,bodyRadius} from '../public/rules.js'
 
 const sites=[[-512,-447],[340,736],[720,288],[-245,216],[-832,-720],[672,-192],[443,-718],
-  [-640,48],[659,578],[43,-485],[-217,746],[-448,2]]
+  [-640,48],[659,578],[43,-485],[-217,746],[-448,2],[96,496],[96,732],[146,-498],[400,245.4],[42,-779]]
 test('solo survey · all regional sites wake local frog actors on the correct level',t=>{
   const w=new World(()=>0),p=w.add('s','踏查')
   const names=[]

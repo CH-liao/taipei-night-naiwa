@@ -1,3 +1,4 @@
+import {ridePose} from './rides.js'
 import {uploadInstances} from './render-buffers.js'
 import {visibleContact} from './impact-surface.js'
 import {nets,webWrap,payload} from './special-projectiles.js'
@@ -72,7 +73,8 @@ function shadow(width,depth,item){
   return obj
 }
 const roles={vendor:'奶蛙攤販',ped:'奶蛙路人',clerk:'便利店員',dealer:'軍需店員',cop:'巡警',swat:'特勤',driver:'駕駛',rider:'騎士',passenger:'乘客'}
-export const label=a=>a?.name?handle(a):crewTitles[a?.job]||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
+const localTitles={campaigner:'競選志工',student:'學生',researcher:'研究員',attendant:'場館工作人員'}
+export const label=a=>a?.name?handle(a):localTitles[a?.job]||crewTitles[a?.job]||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
 const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
 
 function lobby(){
@@ -257,11 +259,11 @@ export function createView(canvas,options){
     yield* warmFrogs()
     // Warm actual joints, skin weights and bone textures. Each rig is lent
     // to one NPC at a time. Visual phase always comes from the current NPC.
-    for(const [role,variant,count] of [['vendor',0,4],['ped',36,12],['ped',12,4]]){
+    for(const [role,variant,count,job] of [['vendor',0,4],['ped',36,12],['ped',12,4],['ped',0,12,'campaigner'],['ped',0,8,'student'],['ped',0,6,'researcher'],['ped',0,6,'attendant']]){
       const pool=[]
-      residents.set(frogCostume(role,variant),pool)
+      residents.set(frogCostume(role,variant,job),pool)
       for(let i=0;i<count;i++){
-        const m=makeFrog(role,variant)
+        const m=makeFrog(role,variant,job)
         m.userData.update({role,variant,action:'idle',hp:100},0,0,i%2?24:1)
         pool.push(m)
         yield m
@@ -792,7 +794,11 @@ export function createView(canvas,options){
       const mount=craft.get(me.vehicle)
       const station=mount??cars.get(me.vehicle)
       const stabilized=isGunner(station,me)&&stabilizeSight(station,(mount?state.craft:state.vehicles).get(me.vehicle))
-      const pos=cameraAnchor(cars,me,view,craft)
+      // Extrapolate only the deterministic park clock. Passenger, camera and
+      // moving cabin all use this sample, even between network snapshots.
+      const parkTime=(view.tick??0)/30+(view.received?max(0,min(.11,t-view.received/1000)):0)
+      const cabinPose=me.attraction&&ridePose(me.attraction,parkTime,me.cabin)
+      const pos=cabinPose??cameraAnchor(cars,me,view,craft)
       const projectiles=track.projectiles(state.projectiles,t,view)
       webs.step(dt,true)
       fields(t,projectiles)
@@ -860,7 +866,7 @@ export function createView(canvas,options){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)
       }
-      sectors.update(camera,mount??cars.get(me.vehicle),view.tick,state.poles,scope?weapons[me.weapon].range:0)
+      sectors.update(camera,mount??cars.get(me.vehicle),view.tick,state.poles,scope?weapons[me.weapon].range:0,parkTime,rear,me.attraction==='wheel'&&pos.y>3)
       sectors.services(view.tick,cars,craft)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -1042,9 +1048,9 @@ export function createView(canvas,options){
           m.visible=!hiddenMount&&!a.field&&!(self&&rig.hideSelf&&!view.photo)
           if(thermal&&!self&&a.hp&&m.visible&&(key==='players'||key==='npcs')&&
             !smokeBetween(projectiles.values(),camera.position,a))heatSources.push(m)
-          shade.visible=!a.vehicle&&key!=='projectiles'
+          shade.visible=!a.vehicle&&!a.attraction&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
-          if(key==='players'&&!seated&&!a.vehicle&&self){
+          if(key==='players'&&!seated&&!a.vehicle&&!a.attraction&&self){
             pos.bodyYaw=faceTravel({...a,yaw,bodyYaw:pos.bodyYaw,walkX:pos.walkX,walkZ:pos.walkZ,aim:aim||!!view.gun||!!view.swing,rollLeft:pos.rollLeft},dt)
             angle=pos.bodyYaw
           }else if(key==='players'&&!a.vehicle)angle=a.bodyYaw??angle
@@ -1057,7 +1063,12 @@ export function createView(canvas,options){
           }else if(key==='npcs'||key==='players'){
             m.rotation.x=m.rotation.z=0
           }
-          const blend=self||track[key]||m.position.distanceToSquared(goal)>20?1:smooth
+          if(a.attraction){
+            goal=self?cabinPose:ridePose(a.attraction,parkTime,a.cabin)
+            angle=goal.yaw
+            m.rotation.set(-goal.pitch,angle,goal.roll,'YXZ')
+          }
+          const blend=a.attraction||self||track[key]||m.position.distanceToSquared(goal)>20?1:smooth
           m.position.lerp(goal,blend)
           m.rotation.y=lerpAngle(m.rotation.y,angle,blend)
           if(key==='craft'||a.kind==='bolt'||a.web||a.bomb)m.rotation.set(-(a.pitch||0),angle,a.bank||0,'YXZ')
@@ -1122,7 +1133,7 @@ export function createView(canvas,options){
               bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
               Object.assign(pose,{muzzleGap:traceWall(end,bore,.045)})
             }
-            if(self&&rig.firstPerson&&a.hp&&(!seated||a.rideGun)&&!view.photo&&!a.parachute&&!a.swimming){
+            if(self&&rig.firstPerson&&a.hp&&!a.attraction&&(!seated||a.rideGun)&&!view.photo&&!a.parachute&&!a.swimming){
               overlay=!(isSniper(a.weapon)&&aim&&!a.reload)
               if(overlay)hands.update({...pose,inventory:me.inventory,reload:pose.reload||0},t,dt,camera.aspect,localFlash??confirmedFlash)
             }
@@ -1249,6 +1260,10 @@ export function createView(canvas,options){
     mirror.capture(renderer,scene)
     const density=scene.fog.density
     if(scope)scene.fog.density=density/(3*Math.sqrt(scopePower(view)))
+    else if(me?.attraction==='wheel'){
+      const height=min(1,max(0,(me.y-3)/28))
+      scene.fog.density=density/(1+height*5)
+    }
     else if(me&&view.magnification>1)scene.fog.density=density/Math.sqrt(view.magnification)
     try{renderer.render(scene,camera)}finally{scene.fog.density=density}
     if(thermal)(renderHeat??=thermalLens())(renderer,scene,camera,heatSources)

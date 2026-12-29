@@ -3,7 +3,7 @@ import {hardpoints} from './mount-data.js'
 import {cornerDistance} from './sky-collision.js'
 import {isMelee,isGun,isSniper,scopePower} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
-import {Vector3,Euler} from 'three'
+import {Vector3,Euler,Quaternion} from 'three'
 import {lowSeat} from './seat-posture.js'
 import {busStand} from './utility-bus.js'
 import {vehiclePose} from './rules.js'
@@ -126,6 +126,7 @@ function chaseEnvelope(){
 
 
 export function followCamera(camera){
+  const cabinFrame=new Quaternion(),cabinAngles=new Euler()
   const envelope=chaseEnvelope(),boom=new Vector3()
   let stableBack=0,stableLift=0
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
@@ -138,6 +139,35 @@ export function followCamera(camera){
     const {pitch,aim,settings}=view
     const seated=!!me.vehicle,rear=seated&&!!view.rear
     const yaw=view.yaw+(rear?Math.PI:0)
+    if(me.attraction){
+      // A car's frame turns and banks around the track tangent. Compose
+      // head motion in that local frame, including its moving eye point.
+      // The normal on-foot vertical spring can lag an accelerating tower.
+      mode=null
+      foreground.clear()
+      cabinFrame.setFromEuler(cabinAngles.set(-pos.pitch,pos.yaw,pos.roll,'YXZ'))
+      const firstPerson=!!settings?.firstPerson,train=me.attraction==='coaster'
+      origin.set(0,1.32,.14).applyQuaternion(cabinFrame).add(pos)
+      const tilt=firstPerson?pitch:train?pitch-.23:pitch-.27
+      camera.quaternion.setFromEuler(cabinAngles.set(tilt,yaw+Math.PI,0,'YXZ')).premultiply(cabinFrame)
+      camera.getWorldDirection(dir)
+      let distance=0
+      camera.position.copy(origin)
+      if(!firstPerson){
+        // The closed gondola and drop car keep the lens inside the rear
+        // window. The open train has room for a raised chase camera.
+        const depth=train?4.65:.78,side=train?.57:.49
+        arm.set(-sin(yaw)*depth-cos(yaw)*side,train?1.95:.46,-cos(yaw)*depth+sin(yaw)*side)
+        if(!train)arm.z=max(-.79,min(.84,arm.z))
+        arm.applyQuaternion(cabinFrame)
+        const length=arm.length()
+        arm.normalize()
+        distance=wallRange(origin,arm,length,poles).hard
+        camera.position.addScaledVector(arm,distance)
+      }
+      return {impact:null,concealed:null,exterior:null,range:distance,origin,dir,foreground,
+        firstPerson,hideSelf:firstPerson||distance<.43,aim:false,fov:setting(settings?.fov,60,50,85)}
+    }
     // Reverse from the external chase mount so that seat backs, rear
     // pillars and the passenger cannot block the driver's quick check.
     const firstPerson=!!settings?.firstPerson&&!rear

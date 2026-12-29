@@ -38,7 +38,10 @@ for(const sprint of [false,true])test('Ximen spawn and rifle route collect on th
   const next=new World(),other=next.add('b','乙')
   other.inventory[5].reserve-=4
   other.weapon=0
-  assert.equal(arrive(next,other,sprint),sprint?2:4)
+  // From rest the 78 ms acceleration ramp costs half that duration at
+  // cruise speed. The first eligible sample must already grant the ammo.
+  const travel=(2-pickupRadius)/(sprint?9:4.5)+.078/2
+  assert.equal(arrive(next,other,sprint),Math.ceil(travel/dt))
   assert.deepEqual(claims(next).map(e=>[e.point,e.gains]),[[street.id,[[5,4]]]])
   assert.equal(other.weapon,0)
   assert.equal(next.supplyTimers.get(street.id).nextAt,next.time+15)
@@ -47,9 +50,16 @@ for(const sprint of [false,true])test('Ximen spawn and rifle route collect on th
 test('moving away from a spawn does not grant ammo, stepping back over the edge does',()=>{
   const w=new World(),p=w.add('a','甲')
   p.inventory[2].reserve--
+  const start=p.x
   run(w,p,{x:1,sprint:true})
+  assert.ok(p.x>start)
   assert.equal(claims(w).length,0)
   run(w,p,{x:-1,sprint:true})
+  // Reversing from the first acceleration tick returns exactly to spawn.
+  assert.equal(p.x,start)
+  assert.equal(claims(w).length,0)
+  run(w,p,{x:-1,sprint:true})
+  assert.ok(p.x<start)
   assert.equal(claims(w).length,1)
   const fresh=w.add('b','乙')
   put(fresh,street)

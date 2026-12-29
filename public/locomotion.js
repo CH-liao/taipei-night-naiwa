@@ -1,4 +1,5 @@
 import {cornerDistance} from './sky-collision.js'
+import {trackTop} from './rides.js'
 import {categoryOf} from './arsenal.js'
 import { crossing } from './obstacles.js'
 import { ground, nearbyWalls, water } from './map.js'
@@ -45,7 +46,7 @@ export function supportHeight(a, previous = a.y, changes, vehicles) {
   for (const wall of nearbyWalls(a.x,a.z)) {
     // The boarding ramp already provides the continuous walking surface.
     if(wall.signal&&changes?.has?.(wall.signal))continue
-    if(wall.airliner&&wall.style==='step')continue
+    if(wall.campusSlope||wall.rampPlane||wall.track||wall.airliner&&wall.style==='step')continue
     const top = wall.base + wall.h
     if (top > floor && top <= previous + .01 && overlaps(a, wall)) floor = top
   }
@@ -62,8 +63,9 @@ export function limitCeiling(a, from) {
   if (a.y <= from) return
   const height = playerHeight(a)
   for (const wall of nearbyWalls(a.x,a.z)) {
-    if (wall.base < from + height || wall.base >= a.y + height || !overlaps(a, wall)) continue
-    a.y = wall.base - height
+    const base=wall.track?trackTop(wall,a.x,a.z)-wall.track.h:wall.base
+    if (base < from + height || base >= a.y + height || !overlaps(a, wall)) continue
+    a.y = base - height
     a.vy = 0
   }
 }

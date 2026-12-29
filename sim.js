@@ -1,3 +1,4 @@
+import {parkStep,parkAction,exitAttraction} from './park-operations.js'
 import {flies,nitrous,helicopter} from './public/flight-input.js'
 import {armor,spendHeavy,absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
 import {stations,guided,fighter,gunPose,barrelClearance} from './public/gunnery.js'
@@ -212,9 +213,9 @@ export class World {
     const staff = s => {
       const clerk = npc(s.type === 'food' ? 'clerk' : 'dealer', s)
       if (s.type === 'garage') clerk.garageShop = true
-      this.shops.push({ id: s.id, type: s.type, x: s.x, z: s.z, clerk: clerk.id, robber: null, progress: 0, cooldown: 0 })
+      this.shops.push({ id: s.id, type: s.type, name:s.name, x: s.x, z: s.z, clerk: clerk.id, robber: null, progress: 0, cooldown: 0 })
     }
-    for (const s of shops) if (s.type !== 'garage') staff(s)
+    for (const s of shops) if (s.type !== 'garage' && !s.name) staff(s)
     for (const p of parked) car(p.kind, p)
     walks.forEach((path, i) => {
       const count = i === 0 ? 8 : i < 4 ? 3 : 1
@@ -284,6 +285,8 @@ export class World {
     }
     this.regionalLife=airportOperations(this,npc,cityLife(this,npc,car,atPath),airportRandom)
     this.fleetCrew=installCrew(this,npc,car,atPath)
+    // Append district clerks after the original roster to preserve the ids of existing staff.
+    for (const s of shops) if (s.name) staff(s)
     this.seed = [
       { x: spawn.x, z: spawn.z + .5, weapon: 2 }, { x: 20, z: -9, weapon: 1 },
       { x: 26, z: -9, weapon: 8 },
@@ -339,6 +342,8 @@ export class World {
   disconnect(id) {
     const p = this.players.get(id)
     if (!p) return
+    if(p.attraction||p.arcade)exitAttraction(this,p,true)
+    p._.queueRide=null
     if (p.vehicle) {
       const v = this.vehicles.find(v => v.id === p.vehicle)
       this.leave(p, null, true)
@@ -388,7 +393,7 @@ export class World {
 
   input(id, raw) {
     const p = this.players.get(id)
-    if (!p?.hp || !raw || p._.wreckUntil) return
+    if (!p?.hp || !raw || p._.wreckUntil || p.attraction || p.arcade) return
     const i = p.vehicle ? { x: axis(raw.x), z: axis(raw.z) } : walkAxes(raw)
     if (!p.vehicle && !p.bail && Number.isFinite(raw.yaw)) p.yaw = wrap(raw.yaw)
     if (Number.isFinite(raw.pitch)) p.pitch = clamp(raw.pitch, -1.45, 1.45)
@@ -476,6 +481,7 @@ export class World {
   act(id, op, value) {
     const p = this.players.get(id)
     if (!p?.hp || p._.wreckUntil) return
+    if(parkAction(this,p,op))return
     if(this.recovery&&((op==='equip'||op==='buy')&&Number.isInteger(value)&&value>=9||
       p.weapon>=9&&(op==='reload'||op==='drop'||op==='buy'&&value==='ammo'))){
       return this.notice(id,'維護模式 · 新增裝備暫停使用，庫存已保留')
@@ -700,7 +706,7 @@ export class World {
           if (s.cooldown) return this.notice(id, '商店警戒中，剩餘 ' + Math.ceil(s.cooldown) + ' 秒')
           s.robber = id
           action(n, 'scared')
-          this.notice(null, p.name + ' 正在搶劫' + (s.type === 'food' ? '便利商店' : s.type === 'garage' ? '車行' : '武器店'))
+          this.notice(null, p.name + ' 正在搶劫' + (s.name??(s.type === 'food' ? '便利商店' : s.type === 'garage' ? '車行' : '武器店')))
           return
         }
         if (s.type === 'garage') {
@@ -1353,7 +1359,7 @@ export class World {
   }
 
   hurt(a, damage, by, impact, contact, zones) {
-    if (a._.wreckUntil || (a._.offlineSince !== undefined && contact?.cause!=='buildingImpact')) return
+    if (a.arcade || a.attraction || a._.wreckUntil || (a._.offlineSince !== undefined && contact?.cause!=='buildingImpact')) return
     const melee = isMelee(contact?.weapon)
     if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
     if(a.vehicle&&(contact?.blast!=null||contact?.cause==='crash'||contact?.cause==='bolt'||contact?.cause==='mounted'||isGun(contact?.weapon))){
@@ -2194,6 +2200,7 @@ export class World {
       m.heat = 7
     }
     p.protect = down(p.protect, dt)
+    if(parkStep(this,p))return
     p.exitConfirm = down(p.exitConfirm, dt)
     p.jam = down(p.jam, dt)
     p.jamCooldown = down(p.jamCooldown, dt)
@@ -3518,6 +3525,10 @@ export class World {
     v.y=roadHeight(v,v.y)
     suspension(v,stats,old,steps,dt)
     const landing=roadJump(v,old,driver&&!driver.role&&!v.expired?driver._.input:null,dt)
+    if(v._.stuntDistance!=null){
+      if(driver&&!driver.role)this.notice(driver.id,'特技飛躍 '+v._.stuntDistance.toFixed(1)+' m！')
+      delete v._.stuntDistance
+    }
     // The graded expressway has a brief 5.5 m/s crest at the stock top
     // speed. Suspension absorbs a normal crest. Hard drops still damage it.
     if(landing>6.15)this.dent(v,Math.ceil((landing-6.15)*8),null,{...v})
