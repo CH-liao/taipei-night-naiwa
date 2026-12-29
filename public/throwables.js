@@ -205,14 +205,13 @@ export function throwEffects(){
         }
         continue
       }
-      if(p.web||p.bomb||!isThrowable(p.weapon)&&!isLauncher(p.weapon))continue
-      if(p.weapon===20){
+      if(p.web||p.venom||p.bomb||!isThrowable(p.weapon)&&!isLauncher(p.weapon))continue
+      if(p.weapon===20&&!p.rest){
         axis.set(p.vx,p.vy,p.vz).normalize()
-        for(let i=1;i<=12;i++){
+        for(let i=1;i<=3;i++){
           const d=.25+i*.22
           const x=p.x-axis.x*d,y=p.y-axis.y*d,z=p.z-axis.z*d
-          if(i<=3)light.add(i===1?0xffed80:0xff6c15,x,y,z,.065,.21,.065,axis)
-          smoke.add(0x9d9991,x,y,z,.08+.009*i)
+          light.add(i===1?0xffed80:0xff6c15,x,y,z,.065,.21,.065,axis)
         }
       }
       const style=palette(p.weapon)

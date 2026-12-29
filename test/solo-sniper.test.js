@@ -6,11 +6,34 @@ import {falloff} from '../public/balance.js'
 import {traceScene,combatDistance} from '../public/rules.js'
 import {followCamera} from '../public/camera.js'
 import {lookControl} from '../public/look.js'
-import {advanceScope,changeScope} from '../public/wheel.js'
+import {advanceScope,changeScope,syncScope} from '../public/wheel.js'
 import {thermalLens} from '../public/thermal.js'
 
 const original={6:172,17:208,18:145}
 for(const weapon of groups[5]){
+  test(weapon+' · reopening a sight clears both zoom and unfinished wheel motion',()=>{
+    const me={weapon,hp:100},view={aim:true,thermal:true}
+    syncScope(view,me)
+    for(const dt of [2,.01]){
+      for(let i=0;i<12;i++)changeScope(view,{deltaY:-100})
+      advanceScope(view,dt)
+      assert.ok(dt===2?view.scopeZoom===16:view.scopeTarget===16)
+      const power=view.scopeZoom
+      syncScope(view,me)
+      assert.equal(view.scopeZoom,power)
+      view.aim=false
+      syncScope(view,me)
+      view.aim=true
+      syncScope(view,me)
+      assert.equal(view.scopeZoom,2)
+      assert.equal(view.scopeTarget,null)
+      assert.equal(view.thermal,true)
+    }
+    changeScope(view,{deltaY:-100})
+    advanceScope(view,.3)
+    syncScope(view,{...me,weapon:groups[5].find(k=>k!==weapon)})
+    assert.equal(view.scopeZoom,2)
+  })
   test(weapon+' · increasing optical power reduces screen travel for locked and dragged aim',()=>{
     const me={id:'p',hp:100,weapon,x:500,y:0,z:-840,yaw:0}
     const settings={sensitivity:4,scope:.75,horizontal:1.2,vertical:.8,fov:70,firstPerson:true}

@@ -11,9 +11,9 @@ const {abs,min,max,round}=Math
 export function projectPlayer(camera,me,p,cars,craft,projectiles){
   if(!me.hp||!p.hp||p.role||p.id===me.id)return
   const ride=p.vehicle&&(cars.get(p.vehicle)??craft.get(p.vehicle))
-  const pos=ride?seatPose(ride,p.seat):p
+  const pos=p.transferPose??(ride?seatPose(ride,p.seat):p)
   point.copy(pos)
-  point.y+=ride?1.04:p.crouch?1.13:p.swimming?.5:1.65
+  point.y+=p.transferPose?1.65-.61*pos.seatMix:ride?1.04:p.crouch?1.13:p.swimming?.5:1.65
   const distance=point.distanceTo(camera.position)
   if(distance>nameRange||distance<.1)return
   screen.copy(point).applyMatrix4(camera.matrixWorldInverse)

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { traceScene } from './public/rules.js'
+import {driverPose} from './public/boarding.js'
+import { traceScene, traceGlass } from './public/rules.js'
 import { stepSeconds, ticksPerPacket } from './public/sync.js'
 
 const packet = stepSeconds * ticksPerPacket
@@ -36,7 +37,7 @@ export function rewindSeconds(rtt, interval=packet) {
 
 const wrap = x => Math.atan2(Math.sin(x), Math.cos(x))
 const bodyFields = ['rollLeft','pitch','vy','speed','steer','braking','age','hit','look']
-const carFields = ['pitch','bank','speed','accel','spin','pitchRoad','rollRoad','door0','door1']
+const carFields = ['pitch','bank','speed','accel','spin','pitchRoad','rollRoad','door0','door1','door2','door3']
 function between(a, b, k, span) {
   const near = k < .5 ? a : b
   // Never invent a body crossing a teleport, a seat change, or a new life.
@@ -77,6 +78,10 @@ export class ShotHistory {
   record(time, {players,npcs,vehicles,craft,poles}) {
     const bodies = new Map()
     for (const group of [players,npcs,vehicles,craft]) for (const a of group) bodies.set(a.id,a)
+    for(const n of npcs){
+      const car=n.dragged&&bodies.get(n.dragged.id)
+      if(car)bodies.set(n.id,{...n,dragPose:driverPose(n.dragged,car,time)})
+    }
     this.frames.push({time,bodies,poles:new Map(poles.map(p=>[p.id,p]))})
     // Mixed clients can produce either one- or two-tick gaps. Bound history
     // by elapsed simulation time, with one earlier pose for interpolation.
@@ -109,6 +114,9 @@ export class ShotHistory {
     }
     return {
       time,
+      panes(start,end,salvo) {
+        return traceGlass(start,end,vehicles,craft,live,salvo)
+      },
       trace(source,origin,dir,range) {
         // The local shooter uses predicted movement. Start only at the
         // server's actual muzzle, then test historical poses AND occlusion.

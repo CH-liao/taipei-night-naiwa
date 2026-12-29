@@ -5,6 +5,7 @@ import {buildOxHead} from './ox-head.js'
 import {oxBody} from './ox-body.js'
 import {oxFur} from './ox-coat.js'
 import {lowSeat} from './seat-posture.js'
+import {boardingMotion,boardingBend} from './boarding-motion.js'
 import {outfit,colors} from './controls.js'
 import {tumble,upperStance,armStance,stepStride,lowerStance,barrelLengths,drawClock,clipPosition,heldClip,gunStance,
   thigh,shin,recoveryStance,recoveryLimb} from './stance.js'
@@ -183,7 +184,7 @@ function locomotion(root,body,limbs){
   return (s,dt)=>{
     const pos=root.position,angle=root.rotation.y,off=!!s.vehicle||!s.hp
     stepStride(g,s,pos,angle,dt,true)
-    const gait=lowerStance(s,pos,angle,limbs,g)
+    const gait=s.transferPose?boardingMotion(s,pos,angle,limbs):lowerStance(s,pos,angle,limbs,g)
     body.position.copy(gait.hip)
     body.rotation.set(0,0,0,'YXZ')
     const roll=tumble(s)
@@ -193,7 +194,7 @@ function locomotion(root,body,limbs){
       body.translateY(-.2*roll.k)
     }
     neck.position.z=.018
-    if(off){
+    if(off&&!s.transferPose){
       const amount=s.vehicle?0:smoothstep(s.age,0,.52)
       const fall=amount*PI/2,dir=(s.impact??(angle+PI))-angle
       const front=cos(dir)>0
@@ -295,6 +296,7 @@ export function person(p){
     limbs.push({d,leg,knee,ankle,foot,arm,elbow,hand})
   }
   const {breathe,dispose}=oxBody(upper,limbs)
+  for(const b of limbs)b.thumb=b.hand.getObjectByName('ox-thumb')
   root.userData.dispose=()=>{chute?.dispose();dispose()}
   let helmet,vest
   function equip(s,lifted=0,clear=0){
@@ -305,7 +307,7 @@ export function person(p){
     // Only the cosmetic assembly tucks in under a low roof. Never scale
     // the head joint: its anchor also defines visor and hit coordinates.
     const fitSeat=s.vehicle&&lowSeat(s.kind)
-    const size=fitSeat?.91:s.vehicle?.925:.957
+    const size=lerp(.957,fitSeat?.91:.925,s.transferPose?boardingBend(s.transferPose,s.kind):+!!s.vehicle)
     // Let the cheek move off the stock, and lift the muzzle of the face
     // as the barrel rises. Do not change joint, gun, ray or camera pose.
     const pistol=categoryOf(s.weapon)===1
@@ -333,21 +335,32 @@ export function person(p){
   const drawState=drawClock()
   let held,index,chute,recoveryAge,recoveryTime
   root.userData.update=(s,t,dt)=>{
+    const stowing=!!s.transferPose&&s.transferPose.phase<.212&&isGun(s.weapon)
+    if(s.transferPose){
+      // Authority keeps the seat until the end of an exit, and reserves
+      // it during entry. The rig needs both endpoints for the entire trip.
+      const {id,kind,seat}=s.transfer
+      s={...s,vehicle:id,kind,seat,rideGun:false,action:'drive',aim:false,
+        reload:0,airborne:false,rollLeft:0,crouch:false,swimming:false,parachute:false}
+      if(stowing)s.stowing=smoothstep(s.transferPose.phase,.01,.126)
+    }
     const vehicle=!!s.vehicle,dead=!s.hp,age=s.age
     animateFace(s,t,dt)
     const gait=move(s,dt)
-    breathe(s,t,gait)
+    // Keep the full coat over the thighs until the player has finished
+    // reaching into the cabin and starts moving through the opening.
+    breathe(s.transferPose?.phase<.414?{...s,vehicle:null}:s,t,gait)
     // The fur and inner ear share the twitch channel. Let them trail a
     // footfall, then settle together without perturbing the head or lens.
     if(!vehicle&&!dead&&!s.swimming&&!s.parachute)
       expression[2]=clamp(expression[2]+.086*gait.shoulderBeat-.22*gait.cushion,-1,1)
-    const gun=(!vehicle||!!s.rideGun)&&!dead&&barrelLengths[s.weapon]
+    const gun=(!vehicle||!!s.rideGun||stowing)&&!dead&&barrelLengths[s.weapon]
     const draw=drawState(s,t)
     const wall=gun?1-smoothstep(s.muzzleGap??Infinity,.25,gun+.71):0
     const clipPose=gun&&heldClip(s)
     const changing=clipPose?.carry||0
     const throwing=!vehicle&&!dead&&isThrowable(s.weapon)
-    const stance=upperStance(s,gait,throwing,changing,p.id)
+    const stance=gait.transferBody??upperStance(s,gait,throwing,changing,p.id)
     const {brace,baton,ready,wind,strike,follow,released,armed}=stance
     upper.position.set(stance.x,stance.y,stance.z)
     upper.rotation.set(stance.rx,stance.ry,stance.rz)
@@ -357,14 +370,21 @@ export function person(p){
     const carry=!dead&&!vehicle&&!brace&&!s.parachute&&!s.swimming
     sling(s,t,index,carry)
     holster(s,t,index,carry)
-    for(const {d,arm,elbow,hand} of limbs){
-      const pose=rig?(d<0?rig.left:rig.right):armStance(s,gait,stance,d,throwing)
+    for(const {d,arm,elbow,hand,thumb,transferArm} of limbs){
+      const pose=rig?(d<0?rig.left:rig.right):gait.transferBody?transferArm:armStance(s,gait,stance,d,throwing)
+      if(stowing&&rig){
+        const free=smoothstep(s.transferPose.phase,.122,.212)
+        for(const name of ['raise','flex','sweep','flare'])pose[name]=lerp(pose[name],transferArm[name],free)
+      }
       const {raise,flex,sweep,flare,shoulder}=pose
       arm.rotation.set(raise,sweep,flare,'YXZ')
       elbow.rotation.x=flex
 
       hand.scale.set(.123+.047*ready,.165,.142+.034*ready)
-      hand.rotation.set(pose.wrist||0,0,0)
+      const grasp=pose.grasp||0
+      hand.rotation.set(pose.wrist||0,-d*.27*grasp,d*.41*grasp)
+      thumb.rotation.x=-.31-.42*grasp
+      thumb.position.x=-d*(.33-.128*grasp)
       if(d===-1){
         if(index!==s.weapon){
           held?.removeFromParent()
@@ -376,7 +396,7 @@ export function person(p){
           root.userData.barrel=barrelLengths[index]?point=>held.localToWorld(held.userData.tip(point)):null
           root.userData.eject=barrelLengths[index]?point=>held.localToWorld(point.set(-.057,.12,.075)):null
         }
-        held.visible=(!vehicle||!!s.rideGun)&&!dead&&!brace&&(!throwing||(!s.inventory||throwCount(s)>0)&&(!released||age>.364))
+        held.visible=(!vehicle||!!s.rideGun||stowing&&s.transferPose.phase<.126)&&!dead&&!brace&&(!throwing||(!s.inventory||throwCount(s)>0)&&(!released||age>.364))
         if(throwing){
           held.position.set(-.015,index===23?-.293:index===22?-.313:-.354,.033)
           held.rotation.set(-raise-flex,0,0)

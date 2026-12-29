@@ -249,14 +249,15 @@ export function atRestHeight(v){
   return gap>=0&&gap<.43
 }
 
-export function craftExit(world,p,urgent=false){
+export function craftExit(world,p,urgent=false,animate=false){
   const v=seat(world,p)
   if(!v)return
+  const leave=spot=>animate?world.beginTransfer(p,v,p.seat,spot):world.leave(p,spot)
   const spot=atRestHeight(v)&&abs(v.speed)<=3&&world.exitSpot(p,v)
   if(spot&&v.kind==='maglev'){
     spot.y=ground(spot.x,spot.z,v.y)
-    if(abs(spot.y-v.y)<.55&&world.free(p,spot))return world.leave(p,spot)
-  }else if(spot)return world.leave(p,spot)
+    if(abs(spot.y-v.y)<.55&&world.free(p,spot))return leave(spot)
+  }else if(spot)return leave(spot)
   if(!urgent&&p.seat&&!v.seats[0])return switchSeat(world,p)
   if(!urgent){
     if(!p.exitConfirm){

@@ -422,16 +422,17 @@ export function makeFrog(role, variant = 0, job) {
     }
     const elapsed = time - stamp
     const onPole=busStand(s)
-    if (!near && !onPole && elapsed >= 0 && elapsed < (distance > 43 ? .14 : .063) && s.action === previous && !s.hit) return
+    const pulling=s.hp!==0&&!!(s.dragPose??s._?.dragPose)
+    if (!pulling && !near && !onPole && elapsed >= 0 && elapsed < (distance > 43 ? .14 : .063) && s.action === previous && !s.hit) return
     stamp = time
-    previous = s.action
+    previous = pulling?null:s.action
     // Preview models can carry their role in the rig alone.
-    const p = frogPose(!s.role&&s.vehicle&&lowSeat(s.kind)?{...s,role,job:s.job??job}:s), gaze = s.gaze ?? p.turn
+    const p = frogPose(!s.role&&s.vehicle&&lowSeat(s.kind)?{...s,role,job:s.job??job}:s), gaze = pulling?p.turn:s.gaze??p.turn
     const build = frogBuild(s)
     if(build) mesh.scale.set(build[0],build[1],build[0])
     else mesh.scale.setScalar(1)
     const seat = s.vehicle != null || s.action === 'chair'
-    if (seat===riding && !onPole && !(seat&&lowSeat(s.kind)) && elapsed<.25) blendPose(p,last,near?dt:elapsed)
+    if (!pulling && seat===riding && !onPole && !(seat&&lowSeat(s.kind)) && elapsed<.25) blendPose(p,last,near?dt:elapsed)
     riding = seat
     last = p
     mesh.quaternion.identity()

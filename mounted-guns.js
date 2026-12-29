@@ -48,11 +48,20 @@ export function mountedInput(p,i,raw){
     else m.mountPress=i
   }
 }
-export function paneHits(world,start,end,bodies){
-  for(const {car,pane,angle,x,y,z,dx,dy,dz} of traceGlass(start,end,bodies)){
-    car.broken|=1<<pane
+// Apply the glass modifier once to a direct hit on this shell's occupant.
+// Pellets in one shell see the same intact panes and emit a single break.
+export function paneHits(world,start,end,bodies,{craft,target,salvo,rewind}={}){
+  const hits=rewind?.panes?.(start,end,salvo)??traceGlass(start,end,bodies,craft,null,salvo)
+  let factor=1
+  for(const {car,pane,angle,x,y,z,dx,dy,dz} of hits){
+    if(target?.vehicle!=null&&target.vehicle===car.id)factor=.5
+    const bit=1<<pane
+    if(car.broken&bit)continue
+    car.broken|=bit
+    if(salvo)salvo.set(car,(salvo.get(car)||0)|bit)
     world.events.push({type:'glass',id:car.id,pane,angle:angle||undefined,x,y,z,dx,dy,dz})
   }
+  return factor
 }
 // Heat belongs to a single confirmed beam and target. A new hull or
 // pilot starts cold. Missed ticks do not contribute any heating time.
@@ -216,7 +225,7 @@ export function stationStep(world,v,bodies,dt){
     const peers=bodies.filter(a=>a!==v)
     const {target,end,part,post}=rewind?rewind.trace(p,muzzle,dir,gun.range??245):traceScene(p,muzzle,dir,gun.range??245,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
     Object.assign(e,{tx:end.x,ty:end.y,tz:end.z,post,targetId:target?.id})
-    paneHits(world,muzzle,end,peers)
+    const glass=paneHits(world,muzzle,end,peers,{target,rewind})
     if(gun.burstRadius&&(target||post||Math.hypot(end.x-muzzle.x,end.y-muzzle.y,end.z-muzzle.z)<(gun.range??245)-1e-5)){
       e.burst=gun.burstRadius
       burstImpact(world,gun,p,v,target,end,dir,bodies)
@@ -231,6 +240,6 @@ export function stationStep(world,v,bodies,dt){
       }
       world.dent(target,gun.damage,p,end,'bullet',structural)
       confirmArmor(world,target,p,before,e.heat)
-    }else if(target)world.hurt(target,gun.damage,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end})
+    }else if(target)world.hurt(target,gun.damage*glass,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end})
   }
 }

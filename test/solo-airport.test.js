@@ -98,6 +98,7 @@ test('松山 · 巡查奶蛙腳步、登機引導、受傷與重新生成',()=>{
   for(let i=0;i<32;i++)w.step(dt)
   assert.ok(Math.hypot(n.x-start.x,n.z-start.z)>.5)
   w.act(p.id,'enter')
+  for(let frame=0;p.transfer&&frame<104;frame++)w.step(dt)
   w.step(dt)
   assert.equal(v.seats[0],p.id)
   assert.equal(n.intent,'marshal')
@@ -128,6 +129,7 @@ for(const kind of new Set(fleet))test('松山 · '+kind+' 登機、起飛、緩�
   assert.ok(approach-p.x>2)
   assert.equal(nearestCar(p,w.vehicles,w.craft,w.players),v)
   w.act(p.id,'enter')
+  for(let frame=0;p.transfer&&frame<104;frame++)w.step(dt)
   assert.equal(v.seats[0],p.id)
   const samples=[]
   const record=phase=>samples.push({phase,t:round(w.time),x:round(v.x),z:round(v.z),y:round(v.y),speed:round(v.speed)})
@@ -175,6 +177,7 @@ for(const kind of new Set(fleet))test('松山 · '+kind+' 登機、起飛、緩�
   assert.deepEqual(land.map(e=>e.landing),['buffer'])
   assert.ok(w.npcs.filter(staff).every(n=>n.hp===100))
   w.act(p.id,'enter')
+  for(let frame=0;p.transfer&&frame<104;frame++)w.step(dt)
   assert.ok(!p.vehicle&&!v.seats[0])
   t.diagnostic(JSON.stringify({kind,stand:v.stand,id:v.id,peak:round(peak),hp:v.hp,damage:land[0].damage,landing:land[0].landing,samples}))
 })

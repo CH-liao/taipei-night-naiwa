@@ -5,6 +5,7 @@ import {trailerBody} from './utility-kinematics.js'
 import {deckPose} from './fleet-craft-deck.js'
 import {newCraft,fleetPanes,fleetHull} from './fleet-craft-data.js'
 import {newRoad,titanRoad,utilityPanes,utilityHull} from './utility-data.js'
+import {titanPanes,bridgeWalls,mechChest} from './titan-shell.js'
 import {prototypePanes,tracePrototype} from './sport-shell.js'
 import {racers} from './racing-data.js'
 import {buildWallTree} from './wall-tree.js'
@@ -677,6 +678,7 @@ export function craftPanes(kind){
   if(newCraft[kind])glass.push(...fleetPanes(kind,pane))
   else if(newRoad[kind])glass.push(...utilityPanes(kind,pane))
   else if(racers[kind])glass.push(...prototypePanes(kind))
+  else if(kind==='mech'||kind==='skyfort'||kind==='ufo2')glass.push(...titanPanes(kind,pane))
   else if(kind==='ufo'){
     // Eight independent glass panels between the radial canopy ribs.
     for(let i=0;i<8;i++)glass.push(pane(sweep(5,t=>sweep(5,u=>{
@@ -944,13 +946,17 @@ function panelHit(start,ray,{box,points,indices},limit){
 
 // Only inspect the segment that actually travelled, ending at the first
 // solid surface or actor returned by traceScene. A pane never stops a round.
-export function traceGlass(origin,end,vehicles,craft){
+export function traceGlass(origin,end,vehicles,craft,live,salvo){
   const x=end.x-origin.x,y=end.y-origin.y,z=end.z-origin.z
   const length=Math.hypot(x,y,z),hits=[]
   if(length<.0001)return hits
   const dir={x:x/length,y:y/length,z:z/length}
   for(const car of mobileBodies(vehicles,craft)){
-    if(car.kind==='bike'||car.broken===255&&vehicleStats[car.kind])continue
+    // Rewinding motion must never restore a pane, or damage a recycled hull.
+    const current=live?live.get(car.id):car
+    if(!current||car.destroyed||current.destroyed||current.kind!==car.kind||car.kind==='bike')continue
+    const broken=current.broken&~(salvo?.get(current)||0)
+    if(broken===255&&vehicleStats[car.kind])continue
     const dx=car.x-origin.x,dz=car.z-origin.z
     const radius=Math.max(2.8,fleetSpecs[car.kind].radius)+(newRoad[car.kind]?.cab&&doorsMoving(car)?1.5:0)
     if(Math.abs(dx)>length+radius||Math.abs(dz)>length+radius||Math.abs(dx*dir.z-dz*dir.x)>radius)continue
@@ -958,13 +964,13 @@ export function traceGlass(origin,end,vehicles,craft){
     if(!vehicleStats[car.kind]){
       const cab=newRoad[car.kind]?.cab
       for(const [pane,glass] of craftPanes(car.kind).entries()){
-        if(car.broken&(1<<pane))continue
+        if(broken&(1<<pane))continue
         const index=pane-1
         const angle=cab&&index>=0&&index<cab.count&&doorsMoving(car)?doorAngle(car['door'+index],index,car):0
         let start=o,ray=d
         if(angle)[start,ray]=doorRay(o,d,cab,index,angle)
         const t=panelHit(start,ray,glass,length)
-        if(t<length-1e-5)hits.push({car,pane,angle,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
+        if(t<length-1e-5)hits.push({car:current,pane,angle,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
           dx:dir.x,dy:dir.y,dz:dir.z})
       }
       continue
@@ -974,13 +980,13 @@ export function traceGlass(origin,end,vehicles,craft){
     if(rayBox(o,d,{x:0,z:0,w:open?w+3:w,d:depth,base:seatY+.3,h:roof-seatY-.3})>=length)continue
     const shell=carShell(car.kind),{panes}=shell
     for(let pane=0;pane<panes.length;pane++){
-      if(car.broken&(1<<pane))continue
+      if(broken&(1<<pane))continue
       const door=pane>=6?pane-6:pane===2?2:pane===4?3:-1
       const angle=open&&door>=0?doorAngle(car['door'+door],door,car):0
       let start=o,ray=d
       if(angle)[start,ray]=doorRay(o,d,shell,door,angle)
       const t=panelHit(start,ray,panes[pane],length)
-      if(t<length-1e-5)hits.push({car,pane,angle,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
+      if(t<length-1e-5)hits.push({car:current,pane,angle,t,x:origin.x+t*dir.x,y:origin.y+t*dir.y,z:origin.z+t*dir.z,
         dx:dir.x,dy:dir.y,dz:dir.z})
     }
   }
@@ -988,6 +994,11 @@ export function traceGlass(origin,end,vehicles,craft){
 }
 // Transparent canopies are separate from the solid fuselage. Primitive hulls
 // are measured in the same local frame as the renderer and the seat anchors.
+const saucerRibs=Array.from({length:8},(_,i)=>{
+  const q=(i+.5)*Math.PI/4
+  const at=t=>[1.15*Math.sin(q)*Math.cos(t),1.07+1.07*Math.sin(t),1.15*Math.cos(q)*Math.cos(t)]
+  return Array.from({length:9},(_,j)=>post(at(j*.16),at((j+1)*.16),.025,.025))
+}).flat()
 function traceCraft(o,d,kind,deploy,vehicle){
   let hit=Infinity
   const box=(w,base,top,back,front,x=0)=>{hit=Math.min(hit,rayBox(o,d,{x,w,base,h:top-base,z:(front+back)/2,d:front-back}))}
@@ -998,7 +1009,8 @@ function traceCraft(o,d,kind,deploy,vehicle){
     else if(B<0&&B*B>=A*C)hit=Math.min(hit,(-B-Math.sqrt(B*B-A*C))/A)
   }
   if(kind==='mech'){
-    box(2.53,2.42,5.39,-1.15,1.09)
+    box(2.53,2.42,3.54,-1.15,1.09)
+    for(const [x,y,z,w,h,l] of mechChest)box(w,y-h/2,y+h/2,z-l/2,z+l/2,x)
     box(1.3,5.31,6.54,-.64,.77)
     for(const side of [-1,1]){
       box(1.02,3.28,5.51,-.79,1.03,side*1.58)
@@ -1017,10 +1029,12 @@ function traceCraft(o,d,kind,deploy,vehicle){
   }else if(kind==='skyfort'){
     box(7.3,.55,2.78,-8.45,8.61)
     box(9.98,2.55,3.06,-8.98,8.98)
-    box(2.12,3,5.18,-5.54,-1.57,-2.6)
+    for(const [x,y,z,w,h,l] of bridgeWalls)box(w,y-h/2,y+h/2,z-l/2,z+l/2,x)
+    for(const s of [-1,1])for(const z of [2.4,5.81])box(.45,3.06,3.4,z-1.225,z+1.225,3.65*s)
     for(const s of [-1,1])for(const z of [-5,5])oval(4*s,1.61,z,1,1.37,2.2)
   }else if(kind==='ufo2'){
-    oval(0,1.5,.1,1.46,1.49,1.66)
+    oval(0,.84,.2,1.37,.71,1.64)
+    box(2.06,1.42,1.55,-.89,1.29)
     for(const side of [-1,1])oval(side*2.34,1.45,0,.84,.55,2.82)
   }else if(newCraft[kind])fleetHull(kind,box,oval,deploy)
   else if(newRoad[kind]){
@@ -1037,7 +1051,11 @@ function traceCraft(o,d,kind,deploy,vehicle){
   else if(kind==='ufo'){
     oval(0,.74,0,2.3,.45,2.3)
     oval(0,.47,0,1.1,.46,1.1)
-    oval(0,1.1,0,1.13,1.03,1.13)
+    oval(0,1.07,0,1.15,.04,1.15)
+    oval(0,2.128,0,.18,.015,.18)
+    if(rayBox(o,d,{x:0,z:0,w:2.34,d:2.34,base:1.05,h:1.1})<hit){
+      for(const rib of saucerRibs)hit=Math.min(hit,tracePost(o,d,rib))
+    }
   }
   else if(kind==='heli'){
     box(2.16,.25,1.23,-1.35,2.65)
@@ -1245,7 +1263,7 @@ export function traceScene(source, origin, dir, range, vehicles, actors, craft, 
   if(post)d=post.time
   for (const v of mobileBodies(vehicles,craft)) {
     if(source?.rideGun&&source.vehicle===v.id)continue
-    const extent=v.kind==='skyfort'?11:6
+    const extent=Math.max(6,fleetSpecs[v.kind].radius+.5)
     if (Math.abs(v.x-origin.x)>d+extent || Math.abs(v.z-origin.z)>d+extent) continue
     // Both arrays and single-pass Map iterators are used by the HUD and server.
     if(v.accel||v.dive||v.sway||v.spin||v.roll||v.pitch||v.bank||Math.abs(v.x-flyoverX)<5.7||Math.abs(v.y)>.1)(mounted??=new Map()).set(v.id,v)

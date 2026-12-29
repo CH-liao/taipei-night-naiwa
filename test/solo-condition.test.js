@@ -96,15 +96,20 @@ test('damaged but operational · predicted accelerator, reverse, doors, shooting
   for(let j=0;j<24;j++){w.input(p.id,{brake:true});w.step(dt)}
   assert.equal(v.speed,0)
   w.act(p.id,'enter')
+  for(let frame=0;frame<45;frame++)w.step(dt)
+  assert.ok(v.door0||v.door1)
+  assert.equal(p.vehicle,v.id)
+  for(let frame=45;p.transfer&&frame<104;frame++)w.step(dt)
   assert.equal(p.vehicle,null)
   assert.equal(nearestCar(p,w.vehicles,[],w.players),v)
-  assert.ok(v.door0||v.door1)
+  assert.ok(!v.door0&&!v.door1)
   const from={x:v.x-4,y:v.y+.45,z:v.z}
   const hit=w.trace(p,from,{x:1,y:0,z:0},7)
   assert.equal(hit.target,v)
-  // Give the exit animation time to release the normal F action lock.
+  // Wait briefly before interacting with the same vehicle again.
   for(let j=0;j<18;j++){w.input(p.id,{});w.step(dt)}
   w.act(p.id,'enter')
+  for(let frame=0;p.transfer&&frame<104;frame++)w.step(dt)
   assert.equal(p.vehicle,v.id)
   check(v)
 })
@@ -178,5 +183,6 @@ test('damaged but operational · ordinary impacts retain the driver, severe late
   check(v)
   for(let i=0;i<18;i++)w.step(dt)
   w.act(p.id,'enter')
+  for(let frame=0;p.transfer&&frame<104;frame++)w.step(dt)
   assert.equal(p.vehicle,v.id)
 })

@@ -14,6 +14,10 @@ const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 const angle=d=>atan2(sin(d),cos(d))
 const at=v=>({x:v.x,y:v.y,z:v.z,yaw:v.yaw})
 const driveSeat=(p,v)=>p.vehicle===v.id&&p.seat===0&&v.seats[0]===p.id
+function useDoor(w,p){
+  w.act(p.id,'enter')
+  for(let i=0;p.transfer&&i<104;i++)w.step(dt)
+}
 function delivery(kind){
   const w=new World(),p=w.add('local','單人測試')
   const v=w.act(p.id,'callCraft',kind)
@@ -23,7 +27,7 @@ function delivery(kind){
     // Start at the destination indicated by the summon UI. Don't warp the
     // vehicle or force an occupied seat if the boarding action fails.
     Object.assign(p,{x:event.x,y:event.y,z:event.z,yaw:atan2(v.x-event.x,v.z-event.z)})
-    w.act(p.id,'enter')
+    useDoor(w,p)
     return driveSeat(p,v)
   }
   function tick(input){
@@ -90,13 +94,13 @@ function service(kind){
   const remaining=vehicleHealth(v)
   const retained=driveSeat(p,v)&&remaining>0&&remaining<fleetSpecs[kind].hp
   for(let i=0;i<15;i++)tick({yaw:v.yaw})
-  w.act(p.id,'enter')
+  useDoor(w,p)
   const exited=!p.vehicle
   for(let i=0;i<18;i++)tick({})
-  w.act(p.id,'enter')
+  useDoor(w,p)
   const reboarded=exited&&driveSeat(p,v)
   for(let i=0;i<15;i++)tick({yaw:v.yaw})
-  w.act(p.id,'enter')
+  useDoor(w,p)
   // Advance only the M cooldown, without using a production save.
   w.time+=16
   const next=w.act(p.id,'callCraft',kind)
@@ -106,7 +110,7 @@ function service(kind){
   const e=w.events.findLast(e=>e.type==='craftDelivery')
   Object.assign(p,{x:e.x,y:e.y,z:e.z,yaw:atan2(next.x-e.x,next.z-e.z)})
   for(let i=0;i<18;i++)tick({})
-  w.act(p.id,'enter')
+  useDoor(w,p)
   warm(kind,tick)
   const origin=at(next)
   for(let i=0;i<22;i++)tick({z:1,x:i>12?.35:0,jump:!!craftSpecs[kind],yaw:next.yaw})

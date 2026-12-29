@@ -101,7 +101,7 @@ export function stepSupplies(world) {
     }else world.supplyTimers.delete(id)
   }
   for(const p of world.players.values()){
-    const held=collect(world,p)
+    const held=!p.transfer?collect(world,p):null
     if(held||p.supplyHold)p.supplyHold=held??null
   }
 }

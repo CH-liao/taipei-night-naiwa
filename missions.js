@@ -42,7 +42,7 @@ export function command(room,id,op,value,now=Date.now()){
     return
   }
   if(!p.hp||p.bail)return
-  if(p.arcade||p.attraction)return w.act(id,op,value)
+  if(p.transfer||p.arcade||p.attraction)return w.act(id,op,value)
   if(op==='job'){
     if(p.job||!Number.isInteger(value)||!contracts[value])return
     const other=p.team&&[...w.players.values()].find(q=>q.team===p.team&&q.job)?.job

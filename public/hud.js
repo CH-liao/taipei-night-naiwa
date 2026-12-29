@@ -628,9 +628,12 @@ export function hud(me,state,room,view){
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
   if(scopedRifle(me,view))hint=scopePower(view).toFixed(1)+'×　'+(view.thermal?'熱成像':'光學')+'　滾輪變倍　E 切換'
-  $('prompt').classList.toggle('riding',!!car)
+  $('prompt').classList.toggle('riding',!!car||!!me.transfer)
   if(!car&&!view?.aim)hint=attractionHint(me,room.tick/30)??hint
-  update('prompt',!me.hp?'':keyHint(options.keys,car?guidance:hint))
+  const t=me.transfer
+  const label=t?.out?'離開載具':t?.victim&&room.tick/30-t.start<2.75?'拉出駕駛':'登上載具'
+  const transition=t?`${label}　${Math.max(0,t.duration+t.start-room.tick/30).toFixed(1)} 秒`:null
+  update('prompt',!me.hp?'':transition||keyHint(options.keys,car?guidance:hint))
   if(!view)map($('mini'),state,me,false,room,view)
   if(panel.open&&$('map'))map($('map'),state,me,true,room)
   if(panel.open){

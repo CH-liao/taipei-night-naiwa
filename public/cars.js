@@ -3,7 +3,7 @@ import * as T from 'three'
 import { steeringAngle } from './driving.js'
 import {validKit} from './sport-package.js'
 import { roadSpecs as vehicleStats, craftSpecs as craftStats, seatPose, carShell, vehiclePose, vehiclePerformance, doorAngle } from './rules.js'
-import { parked, bridgeHeight, flyoverX } from './map.js'
+import { parked, bridgeHeight, flyoverX, ground } from './map.js'
 import { curbHeight, tyreRadius } from './roadside.js'
 import { parts, section, finish, brakingPaint, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
 import { bodywork } from './bodywork.js'
@@ -49,10 +49,10 @@ const mudguard=new T.TorusGeometry(.248,.037,6,12,Math.PI)
 const sides=[-1,1]
 const {PI,abs,cos,sin}=Math
 const Y=PI/2
-const shard=new T.OctahedronGeometry(1)
+const shard=new T.TetrahedronGeometry(1)
 const shardTint=new T.MeshPhongMaterial({
-  color:0x9de4fb,emissive:0x3f769b,specular:0xffffff,shininess:77,
-  transparent:true,opacity:.76,depthWrite:false
+  color:0xbcefff,emissive:0x5188a9,specular:0xffffff,shininess:92,
+  transparent:true,opacity:.81,depthWrite:false
 })
 
 // Retain the single closed-glass draw after damage. Only a broken car gets
@@ -93,8 +93,8 @@ function updateGlass(model,panes,glass,doors){
 // Each real-time break uses points sampled directly on its own pane. Loading
 // an existing broken mask never replays the transient fragments.
 function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0,cabPanels}){
-  const pieces=[],place=new T.Object3D(),direction=new T.Vector3(),inverse=new T.Quaternion()
-  let mesh,previous
+  const pieces=[],place=new T.Object3D(),point=new T.Vector3()
+  let mesh,previous,vehicle
   function shatter(e){
     const pane=panes[e.pane]
     if(!pane)return
@@ -102,44 +102,59 @@ function shards(group,{panes,hingeX=0,doorStart=0,doorEnd=0,cabPanels}){
       mesh=new T.InstancedMesh(shard,shardTint,96)
       mesh.name='glassDebris'
       mesh.frustumCulled=false
+      mesh.matrixAutoUpdate=false
       mesh.count=0
       group.add(mesh)
     }
-    direction.set(e.dx,e.dy,e.dz).applyQuaternion(inverse.copy(group.quaternion).invert())
-    const {points,indices}=pane
+    const {points,indices,box}=pane
     const cab=cabPanels?.[e.pane-1]
     const axisX=cab?.x??(e.pane===6||e.pane===2?-hingeX:hingeX)
     const axisZ=cab?.z??(e.pane===2||e.pane===4?doorStart:doorEnd)
     const cYaw=Math.cos(e.angle||0),sYaw=Math.sin(e.angle||0)
-    const count=e.pane<2?21:e.pane<6?6:14
+    const span=Math.hypot(box.w,box.d,box.h)
+    const count=Math.min(32,10+Math.round(7*span))
+    const at=Number.isFinite(e.x+e.y+e.z)
+    const floor=Math.min(group.position.y,ground(group.position.x,group.position.z,group.position.y))
+    const yaw=vehicle?.yaw||0,speed=vehicle?.speed||0,side=vehicle?.lateral||0
+    const vx=speed*sin(yaw)+side*cos(yaw),vz=speed*cos(yaw)-side*sin(yaw),vy=vehicle?.vy||0
     for(let i=0;i<count&&pieces.length<mesh.instanceMatrix.count;i++){
       const j=Math.floor((i+.5)*indices.length/(3*count))*3
       const a=points[indices[j]],b=points[indices[j+1]],c=points[indices[j+2]]
       const phase=i*2.39996+e.pane*.79
-      const location=k=>a[k]*.24+b[k]*.53+c[k]*.23
-      const impulse=1.8+1.1*Math.sin(phase*3)
+      const u=.32+.25*sin(phase),v=.21+.17*cos(phase*2)
+      const location=k=>a[k]*u+b[k]*v+c[k]*(1-u-v)
+      const impulse=1.7+1.4*sin(phase*3)
       const x=location(0)-axisX,z=location(2)-axisZ
-      pieces.push({x:axisX+x*cYaw+z*sYaw,y:location(1),z:axisZ+z*cYaw-x*sYaw,phase,born:previous,
-        vx:direction.x*impulse+Math.sin(phase)*1.62,
-        vy:direction.y*impulse+.32+Math.cos(phase*2)*1.73,
-        vz:direction.z*impulse+Math.cos(phase)*1.62,
-        size:(.027+.032*(i%4)/3)*(e.pane>=2&&e.pane<6?.51:1)})
+      point.set(axisX+x*cYaw+z*sYaw,location(1),axisZ+z*cYaw-x*sYaw)
+        .applyQuaternion(group.quaternion).add(group.position)
+      // A tight burst at the impact and larger pieces from across the pane.
+      if(at&&i%3===0&&point.distanceToSquared(e)<span*span)point.lerp(e,.93)
+      pieces.push({x:point.x,y:point.y,z:point.z,phase,born:previous,floor,
+        dx:e.dx*impulse+sin(phase)*1.76,dy:e.dy*impulse+.49+cos(phase*2)*1.84,
+        dz:e.dz*impulse+cos(phase)*1.76,vx,vy,vz,
+        size:(.028+.038*(i%4)/3)*Math.min(1,.36+.51*span)})
     }
   }
-  function update(time){
+  function update(time,car){
     previous=time
+    vehicle=car
     if(!mesh||!pieces.length)return
+    // Keep a single draw per damaged car, but let fragments fall independently
+    // after a turn or roll. Air drag rapidly bleeds off the inherited velocity.
+    mesh.matrix.compose(group.position,group.quaternion,group.scale).invert()
+    mesh.matrixWorldNeedsUpdate=true
     let n=0
     for(let i=0;i<pieces.length;i++){
       const p=pieces[i]
       p.born??=time
       const age=Math.max(0,time-p.born)
-      const y=p.y+p.vy*age-6.1*age*age
-      if(age>.72||y<.017)continue
+      const drift=.19*(1-Math.exp(-age/.19))
+      const y=p.y+p.vy*drift+p.dy*age-4.905*age*age
+      if(age>.72||y<p.floor+.017)continue
       const size=p.size*(1-T.MathUtils.smoothstep(age,.41,.72))
-      place.position.set(p.x+p.vx*age,y,p.z+p.vz*age)
+      place.position.set(p.x+p.vx*drift+p.dx*age,y,p.z+p.vz*drift+p.dz*age)
       place.rotation.set(p.phase+age*17,age*11-p.phase*.7,age*8)
-      place.scale.set(size*.67,size*1.45,size*.094)
+      place.scale.set(size*(.73+.22*cos(p.phase)),size*1.5,size*.065)
       place.updateMatrix()
       mesh.setMatrixAt(n,place.matrix)
       pieces[n++]=p
@@ -460,9 +475,8 @@ function coachDamage(group,model,doors,kind,shell){
 
 export function makeCar(kind, variant=0) {
   const model = warmCar(kind)
-  if(isTitan(kind))return makeTitan(kind,model)
-  if(craftStats[kind]||newRoad[kind]){
-    const group=newRoad[kind]?makeUtility(kind,variant,model):makeCraft(kind,variant,model)
+  if(isTitan(kind)||craftStats[kind]||newRoad[kind]){
+    const group=isTitan(kind)?makeTitan(kind,model):newRoad[kind]?makeUtility(kind,variant,model):makeCraft(kind,variant,model)
     if(model.closedGlass){
       const glass=new T.Mesh(model.closedGlass,canopyMaterial(kind))
       glass.name='glass'
@@ -474,7 +488,7 @@ export function makeCar(kind, variant=0) {
       group.userData.update=(v,time,dt,distance,seat,serverTime)=>{
         update(v,time,dt,distance,seat,serverTime)
         windows.update((v.broken||0)|(group.userData.openPanes||0),false)
-        fragments.update(time)
+        fragments.update(time,v)
       }
       group.userData.dispose=()=>{windows.dispose();fragments.dispose();dispose()}
     }
@@ -643,25 +657,22 @@ export function makeCar(kind, variant=0) {
       let open = !!v.destroyed&&doors.length>0,rear=false
       for (const [i,door] of doors.entries()) {
         const remaining=v['door'+i]
-        if(remaining!==undefined){
-          if(door.last!==remaining){
-            door.last=remaining
-            door.opened=time+remaining-.49
-          }
-        }else{
+        // The simulation can hold the same open angle for several seconds.
+        // Extrapolating a legacy 490 ms clip would close it through the player.
+        if(remaining===undefined){
           // Scripted demonstrations can still provide just an entering seat.
           const occupant=v.seats?.[i^1]??null
           if(door.occupant!==undefined&&door.occupant!==occupant)door.opened=time
           if(v.seats)door.occupant=occupant
           if(enterSeat===(i^1))door.opened=time-.32
         }
-        door.hinge.rotation.y=v.roll||ratio<=0?0:doorAngle(.49-(time-door.opened),i,v)
+        door.hinge.rotation.y=v.roll||ratio<=0?0:doorAngle(remaining??(.49-(time-door.opened)),i,v)
         if(door.hinge.rotation.y){open=true;if(i>1)rear=true}
       }
       for(let i=0;i<doors.length;i++)doors[i].hinge.visible=!v.destroyed&&(i<2?open:rear)
       body.geometry = rear ? shape.rearFrame : open ? shape.frame : shape.closedFrame
       windows.update(v.broken||0,open,rear)
-      fragments.update(time)
+      fragments.update(time,v)
     }
     if (!glass) body.geometry = shape.closedFrame
     if(shape!==model)deformation.pose(distance)

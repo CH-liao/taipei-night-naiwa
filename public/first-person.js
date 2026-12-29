@@ -263,5 +263,32 @@ export function steeringHands(){
     }
     return {left,right}
   }
-  return {root,update}
+  // While the local head is hidden, render the two existing cockpit
+  // forearms at the actual animated elbow and wrist positions. As the
+  // rider settles the measured wheel/handlebar anchors take over.
+  const start=new T.Vector3()
+  function board(model,frame){
+    const controls=root.visible
+    const settled=controls?T.MathUtils.smoothstep(frame.phase,.87,.945):0
+    if(settled===1||!controls&&frame.phase>.944)return
+    if(!controls){
+      root.position.copy(model.position)
+      root.quaternion.copy(model.quaternion)
+      stripe.visible=false
+    }
+    root.visible=true
+    const wrists=model.userData.wrists??=[model.getObjectByName('leftFist'),model.getObjectByName('rightFist')]
+    for(const [i,wrist] of wrists.entries()){
+      const side=i?left:right
+      root.worldToLocal(wrist.parent.getWorldPosition(a))
+      root.worldToLocal(wrist.getWorldPosition(b))
+      if(settled){
+        start.copy(side.forearm.position).multiplyScalar(2).sub(side.hand.position)
+        a.lerp(start,settled)
+        b.lerp(side.hand.position,settled)
+      }
+      side.reach(a,b,lerp(i?.14:-.14,side.hand.rotation.z,settled))
+    }
+  }
+  return {root,update,board}
 }

@@ -1,0 +1,132 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {World} from '../sim.js'
+import {transferPlan,transferPose} from '../public/boarding.js'
+import {makeCar} from '../public/cars.js'
+import {carShell,doorAngle,seatPose,fleetSpecs} from '../public/rules.js'
+import {stepSeconds as dt} from '../public/sync.js'
+
+function scene(){
+  const w=new World(),p=w.add('p','試駕')
+  const v=w.vehicles.find(v=>v.kind==='sedan'&&!v.seats.some(Boolean))
+  Object.assign(v,{x:0,z:144,yaw:0,y:0,speed:0,lateral:0})
+  w.npcs=[];w.craft=[];w.vehicles=[v]
+  Object.assign(p,{x:2.5,z:144,y:0,yaw:-Math.PI/2,protect:0})
+  const step=n=>{for(let i=0;i<n;i++)w.step(dt)}
+  return {p,w,v,step}
+}
+
+test('F reserves a seat, walks to its door, waits for the full animation and reverses on exit',()=>{
+  const {w,p,v,step}=scene()
+  w.act(p.id,'enter')
+  const plan=p.transfer
+  assert.ok(plan&&!plan.out)
+  assert.equal(plan.duration,3)
+  assert.equal(p.vehicle,null)
+  assert.equal(v.seats[0],null)
+  assert.equal(v._.boarding[0],p.id)
+  assert.deepEqual(w.snapshot().players[0].transfer,plan)
+  step(28)
+  assert.ok(p.x<2.4&&p.x>1.15)
+  w.act(p.id,'enter')
+  w.input(p.id,{z:1,fire:true,jump:true,aim:true,yaw:0})
+  w.act(p.id,'dodge')
+  assert.equal(p.transfer,plan)
+  step(17)
+  assert.ok(v.door1>0)
+  assert.equal(v.speed,0)
+  assert.ok(!p.aim&&!p._.input.fire)
+  assert.ok(!w.events.some(e=>e.type==='shot'))
+  step(44)
+  assert.equal(p.vehicle,null)
+  step(1)
+  assert.equal(v.seats[0],p.id)
+  assert.equal(p.transfer,null)
+  assert.equal(p.vehicle,v.id)
+  assert.equal(v._.boarding[0],null)
+  w.act(p.id,'enter')
+  const exit=p.transfer.foot
+  step(89)
+  assert.equal(p.vehicle,v.id)
+  assert.equal(v.seats[0],p.id)
+  step(1)
+  assert.deepEqual([p.vehicle,p.transfer,v.seats[0]],[null,null,null])
+  assert.ok(Math.hypot(p.x-exit.x,p.z-exit.z)<.01)
+  assert.ok(w.free(p,{...p}))
+})
+
+test('reservation clears on disconnect, invalidated transfer or death',()=>{
+  for(const what of ['offline','away','dead']){
+    const {w,p,v,step}=scene()
+    w.act(p.id,'enter')
+    step(51)
+    assert.ok(p.transfer)
+    if(what==='offline')w.disconnect(p.id)
+    if(what==='away'){v.z+=4;step(1)}
+    if(what==='dead')w.hurt(p,1000,null,0,{cause:'crash'})
+    assert.equal(p.transfer,null,what)
+    assert.equal(v._.boarding[0],null,what)
+    assert.equal(v.seats[0],null,what)
+  }
+})
+
+test('a suddenly obstructed exit retains the occupied seat',()=>{
+  const {w,p,v,step}=scene()
+  w.board(p,v,0)
+  step(18)
+  w.act(p.id,'enter')
+  assert.ok(p.transfer?.out)
+  step(82)
+  w.free=()=>false
+  step(10)
+  assert.equal(p.vehicle,v.id)
+  assert.equal(p.transfer,null)
+  assert.equal(v.seats[0],p.id)
+})
+
+test('all models share finite boarding poses with reversible endpoints at rotated headings',()=>{
+  const styles=new Set()
+  for(const [kind,spec] of Object.entries(fleetSpecs)){
+    const v={id:'v',x:22,y:1,z:188,kind,yaw:1.4,mode:true,deploy:1}
+    const foot={x:v.x+1.2,z:v.z-spec.w/2-1,y:1,yaw:1.3}
+    for(const seat of kind==='apc'?[0,2]:[0]){
+      const end=seatPose(v,seat)
+      for(const out of [true,false]){
+        const plan=transferPlan(v,seat,foot,out,99)
+        styles.add(plan.style)
+        assert.ok(plan.duration>=2.6&&plan.duration<=3.3)
+        for(let i=0;i<=100;i++){
+          const at=transferPose(plan,v,99+i*plan.duration/100)
+          assert.ok([at.x,at.y,at.z,at.yaw,at.seatMix].every(Number.isFinite),kind)
+          if(i===0||i===100){
+            const point=(i===0)===out?end:foot
+            assert.ok(Math.hypot(at.x-point.x,at.y-point.y,at.z-point.z)<1e-5,kind)
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual([...styles].sort(),['bike','boat','climb','craft','door','pack','ramp'])
+})
+
+test('door remains open for the entire crossing, with clearance on both legs of the trip',()=>{
+  const {p,w,v,step}=scene()
+  const car=makeCar(v.kind),hinge=car.getObjectByName('door1')
+  const {doorStart,doorEnd,hingeX}=carShell(v.kind)
+  for(const out of [false,true]){
+    w.act(p.id,'enter')
+    assert.equal(p.transfer.out,out)
+    for(let i=0;i<90;i++){
+      step(1)
+      car.userData.update(v,w.time,dt,2)
+      const a=doorAngle(v.door1,1,v)
+      assert.ok(hinge.rotation.y===a)
+      if(i>=31&&i<=57)assert.ok(hinge.visible&&Math.abs(a)>1.2)
+      const x=p.x-v.x-hingeX,z=p.z-v.z-doorEnd
+      const r=Math.max(0,Math.min(doorEnd-doorStart,-Math.sin(a)*x-Math.cos(a)*z))
+      assert.ok(Math.hypot(x+r*Math.sin(a),z+r*Math.cos(a))>.4,'panel overlaps body at '+i)
+    }
+    assert.ok(hinge.rotation.y===0)
+  }
+  car.userData.dispose()
+})

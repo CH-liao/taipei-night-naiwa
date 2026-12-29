@@ -25,6 +25,79 @@ const builds = [null,[1.045,.978],[.971,1.027],[1.028,1.014],[.965,.989],[1.041,
 
 // Same joint targets drive the mesh and the server's collision volumes.
 export function frogPose(s) {
+  const drag=s.dragPose??s._?.dragPose
+  return drag&&s.hp!==0?pulledDriver(s,drag):baseFrogPose(s)
+}
+
+// The root follows the door path. Keep joint motion on that same clock so
+// transferring ownership of the seat cannot snap the knees or hands.
+function pulledDriver(s,drag){
+  const t=clamp(drag.pull),side=drag.side<0?-1:1
+  const ramp=(a,b)=>ease((t-a)/(b-a))
+  const arc=(a,b)=>sin(PI*clamp((t-a)/(b-a)))**2
+  const kind=drag.kind??s.kind
+  const p=baseFrogPose({...s,vehicle:s.vehicle??true,kind,seat:drag.seat??0,action:'drive'})
+  if(!t)return p
+  const fear=baseFrogPose({...s,vehicle:null,seat:null,kind:null,action:'surprise',age:0})
+  if(t===1)return fear
+  const rise=1-clamp(drag.seatMix??1-ramp(.22,.76))
+  const alarm=ramp(.02,.21),clear=ramp(.55,.76),settle=ramp(.85,1)
+  const pull=ramp(.17,.42)*(1-ramp(.55,.76))
+  const land=arc(.68,.89),recover=arc(.845,1)
+  for(const key in p)if(key!=='sides')p[key]=mix(p[key],fear[key],rise)
+  // Tuck below the door header, turn toward the threat, then catch the
+  // weight on the leading foot. A low bucket stays reclined until it clears.
+  const low=lowSeat(kind),tuck=pull*(low?rise:1)
+  const duck=low?ramp(.2,.37)*(1-ramp(.49,.67)):0
+  p.x+=side*(.061*pull-.042*land+.018*recover)
+  p.y-=.086*tuck+.083*land+.033*recover+.071*duck
+  p.z+=.039*pull-.025*land
+  p.lean+=.397*tuck+.28*land-.052*recover
+  p.tilt+=side*(-.248*pull+.176*land-.083*recover-(kind==='gt1'?1.055:.92)*duck)
+  p.nod+=.128*tuck+.119*land
+  p.roll+=side*(.103*pull-.069*land+.21*duck)
+  p.turn=mix(p.turn,side*(.57-.24*clear),alarm*(1-settle))
+  p.surprise=max(p.surprise,alarm*(1-ramp(.29,.66)))
+  p.scared=max(p.scared,alarm)
+  for(let i=0;i<2;i++){
+    const limb=p.sides[i],end=fear.sides[i],d=limb.side,lead=d===side
+    const release=lead?ramp(.055,.28):ramp(.11,.35)
+    const reach=clear*(1-settle),brace=lead?land:recover
+    // The nearer hand lets go first. Keep both elbows tucked in the cab
+    // before the arms sweep wide to recover balance outside.
+    const hand=[d*(.345+.216*reach),1.259+.044*pull-.118*brace,.27+.055*pull]
+    const bend=[d*(.43+.069*reach),1.01-.046*brace,.174]
+    if(!lead&&duck){
+      hand[0]-=d*.145*duck
+      hand[1]-=.17*duck
+      hand[2]+=.073*duck
+      bend[0]-=d*.061*duck
+      bend[1]-=.079*duck
+    }
+    const swing=lead?arc(.23,.7):arc(.36,.81)
+    const step=lead?arc(.82,.98):arc(.716,.91)
+    limb.hip=torsoPoint(p,[d*.166,.455,0])
+    for(let k=0;k<3;k++){
+      limb.palm[k]=mix(limb.palm[k],mix(hand[k],end.palm[k],settle),release)
+      limb.elbow[k]=mix(limb.elbow[k],mix(bend[k],end.elbow[k],settle),release)
+      limb.foot[k]=mix(limb.foot[k],end.foot[k],rise)
+      limb.knee[k]=mix(limb.knee[k],end.knee[k],rise)
+    }
+    limb.grip*=1-release
+    limb.pitch=mix(limb.pitch,mix(-1.15+.38*brace,end.pitch,settle),release)
+    limb.yaw=mix(limb.yaw,mix(-.23*d,end.yaw,settle),release)
+    limb.ankle=mix(limb.ankle,end.ankle,rise)+.23*swing+.24*step
+    limb.foot[0]+=side*((lead?.161:-.069)*swing+.108*step)+d*.056*land
+    limb.foot[1]+=.127*swing+.101*step
+    limb.foot[2]+=(lead?-.114:.057)*swing-.181*step+(lead?.081:-.081)*land
+    limb.knee[0]+=side*(lead?.106:-.036)*swing+d*.05*land
+    limb.knee[1]+=.069*swing+.058*step-.052*land
+    limb.knee[2]+=.041*swing-.059*step+.073*land
+  }
+  return p
+}
+
+function baseFrogPose(s) {
   const a = s.hp === 0 ? 'dead' : s.action
   const age = max(0, s.age ?? 1), t = age + (Number(s.variant) || 0) * 1.73
   const chair = a === 'chair'

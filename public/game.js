@@ -12,7 +12,7 @@ import {playArcade} from './arcade-games.js'
 import {attractionAt} from './leisure.js'
 import {unpack} from './sync.js'
 import {trackDrops,missingHint} from './recovery.js'
-import {weaponWheel,wheelSteps,changeScope,advanceScope,slotWeapon} from './wheel.js'
+import {weaponWheel,wheelSteps,syncScope,changeScope,advanceScope,slotWeapon} from './wheel.js'
 import {guideDelivery,finishDelivery,routeBearing} from './navigation.js'
 import {craftPicker} from './summon-ui.js'
 import {gestures} from './gestures.js'
@@ -459,7 +459,11 @@ function connect(ready){
     if(!me)return
     const spawn=!prev||prev.id!==me.id||view.wasDead&&me.hp>0
     if(!me.hp||me.kind!=='b2'||me.seat||!state.craft.get(me.vehicle)?.hp)view.bombSight=false
-    const reset=syncPark()||spawn||msg.full||me.vehicle!==view.vehicle
+    const transferring=!!me.transfer
+    const transferChanged=transferring!==!!view.transferring
+    view.transferring=transferring
+    if(transferChanged)resetInput()
+    const reset=syncPark()||transferChanged||spawn||msg.full||me.vehicle!==view.vehicle
     movement.receive(me,state,performance.now(),reset,msg.tick)
     if(!me.hp&&!view.wasDead||spawn&&view.wasDead){
       resetInput()
@@ -644,6 +648,7 @@ function eventEffect(e){
   const actor=id=>state.players.get(id)??state.npcs.get(id)
   if(e.type==='burst'||e.type==='launch'){
     if(e.type==='burst')scene.effect({...e,type:'boom'},me)
+    else scene.effect(e,me)
     play(e.type==='burst'?'boom':'launch',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/70))
   }
   if(e.by===me.id&&(e.type==='locked'||e.type==='lost')){
@@ -718,6 +723,7 @@ window.addEventListener('wheel',e=>{
 },{capture:true,passive:false})
 let scrollAt=-Infinity,scrollSlot=0,mountedStep=wheelSteps()
 window.addEventListener('wheel',e=>{
+  if(me?.transfer)return
   if(me?.hp&&me.vehicle&&!me.seat&&me.kind==='excavator'&&cameraControl&&!panel.open&&!picker.held&&!e.ctrlKey&&!e.metaKey&&e.deltaY){
     e.preventDefault()
     act('equipment',e.deltaY<0?'+bucket':'-bucket')
@@ -728,6 +734,7 @@ window.addEventListener('wheel',e=>{
   if(scopedRifle(me,view)){
     if(e.ctrlKey)return
     e.preventDefault()
+    syncScope(view,me)
     changeScope(view,e,options.reverseWheel)
     return
   }
@@ -840,7 +847,7 @@ function mountedFlash(v,pose,voice){
   spatial(voice,1,me,view.yaw,v)
 }
 function controls(){
-  if(me?.attraction||me?.arcade)return {x:0,z:0,yaw:view.yaw,pitch:view.pitch,safe:true}
+  if(me?.transfer||me?.attraction||me?.arcade)return {x:0,z:0,yaw:view.yaw,pitch:view.pitch,safe:true}
   const axis=(plus,minus)=>{
     if(me?.vehicle||!held(plus)||!held(minus))return +held(plus)-held(minus)
     // Set preserves keydown order. OS repeat never reorders held keys.
@@ -888,7 +895,7 @@ function input(press=false,safe=false){
   }
 }
 setInterval(input,1000/30)
-function resetInput(){view.scopeTarget=null;view.thermal=false;view.scopeZoom=2;view.magnification=1;mountedStep=wheelSteps();view.mountSight=null;shifts.clear();clearChord();view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input(false,true)}
+function resetInput(){syncScope(view,null);view.thermal=false;view.magnification=1;mountedStep=wheelSteps();view.mountSight=null;shifts.clear();clearChord();view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input(false,true)}
 function releaseControl(){
   cameraControl=acquiring=false
   $('focusHint').setAttribute?.('data-state','waiting')
@@ -937,7 +944,7 @@ document.addEventListener('keydown',e=>{
   // Includes Shift+Tab and remapped browser Find or scroll keys. Do this
   // before rejecting autorepeat, so a held Tab cannot move keyboard focus.
   e.preventDefault()
-  if(interrupted||e.repeat||!me.hp||leaving||backoff)return
+  if(interrupted||e.repeat||!me.hp||leaving||backoff||me.transfer)return
   if(picker.held||wheel.active&&!wheelKeys.has(code))return
   if(e.code==='ShiftLeft'||e.code==='ShiftRight'){
     shifts.add(e.code)
@@ -1095,15 +1102,15 @@ canvas.onmousedown=e=>{
     }
     return
   }
-  if(me.attraction||me.arcade)return
+  if(me.transfer||me.attraction||me.arcade)return
   if(e.button===0){keys.add('fire');windup()}
-  if(e.button===2&&(!options.dragRight||locked||!me.vehicle&&isSniper(me.weapon))){keys.add('right');view.aim=true}
+  if(e.button===2&&(!options.dragRight||locked||!me.vehicle&&isSniper(me.weapon))){keys.add('right');view.aim=true;syncScope(view,me)}
   input(e.button===0)
 }
 document.addEventListener('mouseup',e=>{
   if(!me)return
   if(e.button===0)keys.delete('fire')
-  if(e.button===2){view.scopeTarget=null;if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=held('KeyL')&&guided(state.craft.get(me.vehicle)?.kind)}
+  if(e.button===2){syncScope(view,null);if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=held('KeyL')&&guided(state.craft.get(me.vehicle)?.kind)}
   if(e.button===1&&!document.pointerLockElement)look.reset(null,performance.now())
   if(!e.buttons){
     if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'已鎖定 · 移動滑鼠轉向　左鍵攻擊':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
@@ -1141,10 +1148,8 @@ document.addEventListener('mousemove',e=>{
   look.mouse(e,document.pointerLockElement===canvas,me,performance.now())
 })
 function predict(dt,t){
-  if(view.scopeTarget!=null){
-    if(scopedRifle(me,view))advanceScope(view,dt)
-    else view.scopeTarget=null
-  }
+  syncScope(view,me)
+  if(view.scopeTarget!=null)advanceScope(view,dt)
   const flight=state.craft.get(me.vehicle)
   const v=flight??state.vehicles.get(me.vehicle)
   const optics=canMagnify(v,me)&&!view.rear&&!view.photo&&!panel.open&&!document.hidden
@@ -1163,7 +1168,7 @@ function predict(dt,t){
     }
     if(!held('fire')||me.weapon!==19||me.overheat||!me.inventory[19]?.ammo||me.reload)view.motor=null
   }
-  view.predictedCar=movement.frame(dt,controls(),me,state,t)
+  view.predictedCar=me.transfer?null:movement.frame(dt,controls(),me,state,t)
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)
   environment(me,room.tick/30,view.yaw)

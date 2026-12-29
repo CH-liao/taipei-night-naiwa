@@ -112,7 +112,13 @@ for(const kind of ['gunship','hoverbike'])test('single driver · boosted powered
   assert.ok(v&&point.distance<19)
   Object.assign(p,{x:point.x,y:point.y,z:point.z,yaw:Math.atan2(v.x-point.x,v.z-point.z)})
   w.act(p.id,'enter')
+  for(let i=0;p.transfer&&i<104;i++)w.step(1/30)
   assert.equal(p.vehicle,v.id)
+  if(kind==='gunship'){
+    // Warm the rotor and lift vertically clear of the junction before pitching forward.
+    for(let i=0;i<90;i++){w.input(p.id,{z:1});w.step(1/30)}
+    for(let i=0;i<16;i++){w.input(p.id,{jump:true});w.step(1/30)}
+  }
   for(let i=0;i<36;i++){
     w.input(p.id,{sprint:true,z:1,jump:true,brake:true})
     w.step(1/30)

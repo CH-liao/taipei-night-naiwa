@@ -3,6 +3,8 @@ import {uploadInstances} from './render-buffers.js'
 import {visibleContact} from './impact-surface.js'
 import {nets,webWrap,payload} from './special-projectiles.js'
 import {detonation} from './detonation.js'
+import {driverPose} from './boarding.js'
+import {projectileTrails} from './projectile-trails.js'
 import {reloadDial} from './load-ring.js'
 import {waterEffects} from './water-effects.js'
 import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,insertedRound,reloadDuration,scopedRifle,scopePower} from './arsenal.js'
@@ -44,7 +46,8 @@ import {vehicleStats as traffic,craftStats as publicStands,seatPose,vehiclePose,
 import {deckPose} from './fleet-craft-deck.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
-import {cameraAnchor,poseTrack,followCamera,aimSight} from './camera.js'
+import {cameraAnchor,poseTrack,followCamera,aimSight,boardingPlayers} from './camera.js'
+import {easePhase} from './boarding-motion.js'
 import {displayDrive} from './driver-prediction.js'
 import {combatDistance,riderEye,eyeHeight} from './rules.js'
 
@@ -195,6 +198,8 @@ export function createView(canvas,options){
   }
   const blasts=detonation(world,scene)
   const guide=previewGuide(),ordnance=throwEffects()
+  const trails=projectileTrails()
+  ordnance.group.add(trails.mesh)
   world.add(guide.group,ordnance.group)
   const effectParents=new Map([guide.group,ordnance.group,blasts.group].flatMap(group=>group.children.map(m=>[m,group])))
   let primed=null
@@ -597,6 +602,8 @@ export function createView(canvas,options){
     muzzleBurst(local.weapon)
   }
   function effect(e,me,material,previewed=false){
+    if(e.projectile)trails.event(e)
+    if(e.type==='launch')return
     if(e.type==='splash')return waterFx.splash(e)
     const dist=hypot(me.x-e.x,me.z-e.z)
     if(e.type==='shot'){
@@ -612,8 +619,13 @@ export function createView(canvas,options){
       if(isMelee(e.weapon)&&!e.targetId&&e.strike&&dist<8)
         spatial('miss',1-dist/8,me,me.yaw,e,soundTime)
     }
+    if(e.type==='glass'){
+      // The visible model already passed frustum and magnified range checks.
+      const shell=models.get(e.id)?.m
+      if(shell?.parent&&shell.visible)shell.userData.shatter?.(e)
+      return
+    }
     if(dist>(e.shotDown?300:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
-    if(e.type==='glass'){models.get(e.id)?.m.userData.shatter?.(e);return}
     if(e.type==='boom'&&e.weapon!==7){
       if(blasts.emit(e))waterFx.splash({...e,speed:19})
     }
@@ -773,6 +785,7 @@ export function createView(canvas,options){
       guide.group.visible=false
       fields(t,null)
       ordnance.update(dt,null,options.steady)
+      trails.update(dt,null)
       webs.step(dt,false)
       blasts.update(dt,t)
       follow()
@@ -798,11 +811,15 @@ export function createView(canvas,options){
       // moving cabin all use this sample, even between network snapshots.
       const parkTime=(view.tick??0)/30+(view.received?max(0,min(.11,t-view.received/1000)):0)
       const cabinPose=me.attraction&&ridePose(me.attraction,parkTime,me.cabin)
-      const pos=cabinPose??cameraAnchor(cars,me,view,craft)
+      const pos=cabinPose??cameraAnchor(cars,me,view,craft,parkTime)
+      const transfer=me.transfer&&pos.phase!=null?pos:null
+      const mountId=transfer?me.transfer.id:me.vehicle
       const projectiles=track.projectiles(state.projectiles,t,view)
       webs.step(dt,true)
       fields(t,projectiles)
       ordnance.update(dt,projectiles,options.steady)
+      // A hidden tab may have missed the entire life of a trail.
+      trails.update(view.frameMs==null?dt:view.frameMs/1000,projectiles,options.steady)
       blasts.update(dt,t,cars,craft,projectiles,options.steady)
       let preview
       const ready=me.primed&&me.hp&&!seated&&isThrowable(me.weapon)?me.weapon:null
@@ -821,16 +838,26 @@ export function createView(canvas,options){
       exterior=!view.photo&&rig.exterior
       allowSight.coverage(seated?exterior?min(1,.12+1.23*exterior.ratio):1:
         min(1,max(.16,(rig.range-.24)/.74)))
-      const localCar=cars.get(me.vehicle)
-      const atWheel=rig.firstPerson&&!foreground.has(me.vehicle)&&me.hp&&!view.photo&&me.seat===0
+      if(transfer&&rig.firstPerson&&me.transfer.swing==null){
+        // An enclosed hull may have no animated canopy. Feather just the
+        // local hull while the lens travels through the sill.
+        const cross=easePhase(transfer.phase,.353,.543)*(1-easePhase(transfer.phase,.714,.87))
+        if(cross&&transfer.style!=='bike'&&transfer.style!=='pack'){
+          foreground.add(mountId)
+          allowSight.coverage(1-.87*cross)
+        }
+      }
+      const localCar=cars.get(mountId),localCraft=craft.get(mountId)
+      const atWheel=rig.firstPerson&&!foreground.has(mountId)&&me.hp&&!view.photo&&
+        (transfer?me.transfer.seat===0&&transfer.phase>.78:me.seat===0)
       const cabin=mirror.update(localCar,atWheel)
       const grips=localCar?.kind==='bike'||vehicleStats[localCar?.kind]?.bike||
-        mount?.kind==='skycar'||mount?.kind==='hovercar'||mount?.kind==='catamaran'||mount?.kind==='hoverbike'||
-        mount?.kind==='maglev'||mount?.kind==='jetski'
+        localCraft?.kind==='skycar'||localCraft?.kind==='hovercar'||localCraft?.kind==='catamaran'||localCraft?.kind==='hoverbike'||
+        localCraft?.kind==='maglev'||localCraft?.kind==='jetski'
       if(!me.rideGun&&(cabin||atWheel&&grips)){
         if(cabin)rear=mirror.frustum
         drivingHands.root.visible=true
-        drivingHands.update(localCar||mount,t)
+        drivingHands.update(localCar||localCraft,t)
       }
       let fov=rig.fov
       const localFlash=view.flash&&me.hp&&(!seated||me.rideGun)&&me.weapon===view.flash.weapon&&!view.flash.cancelled?view.flash:null
@@ -894,7 +921,8 @@ export function createView(canvas,options){
           markClass(bracket,'fixed',mount.lock>=1)
         }
       }
-      const players=track.players(state.players,t,view),npcs=track.npcs(state.npcs,t,view)
+      const players=boardingPlayers(track.players(state.players,t,view),cars,craft,parkTime,me,pos)
+      const npcs=track.npcs(state.npcs,t,view)
       if(excuse){
         let speaking=false
         if(!view.photo)for(const a of npcs.values()){
@@ -923,7 +951,11 @@ export function createView(canvas,options){
         }
       }
       view.mountSight=null
-      if(reticle&&isGunner(station,me)&&!view.rear){
+      if(reticle&&transfer){
+        reticle.style.visibility='hidden'
+        guide.group.visible=false
+        if(target.textContent)target.textContent=''
+      }else if(reticle&&isGunner(station,me)&&!view.rear){
         guide.group.visible=false
         bodies.length=0
         for(const group of [cars,craft])for(const v of group.values())if(v.id!==station.id)bodies.push(v)
@@ -1048,18 +1080,26 @@ export function createView(canvas,options){
           m.visible=!hiddenMount&&!a.field&&!(self&&rig.hideSelf&&!view.photo)
           if(thermal&&!self&&a.hp&&m.visible&&(key==='players'||key==='npcs')&&
             !smokeBetween(projectiles.values(),camera.position,a))heatSources.push(m)
-          shade.visible=!a.vehicle&&!a.attraction&&key!=='projectiles'
+          const frame=a.transferPose
+          const pulled=a.dragged&&cars.get(a.dragged.id)
+          const drag=pulled&&driverPose(a.dragged,pulled,parkTime)
+          shade.visible=drag?drag.pull>.58:frame?frame.phase<.46:!a.vehicle&&!a.attraction&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
-          if(key==='players'&&!seated&&!a.vehicle&&!a.attraction&&self){
+          if(frame){
+            angle=frame.yaw
+            if(self&&view.pos)view.pos.bodyYaw=angle
+          }else if(key==='players'&&!seated&&!a.vehicle&&!a.attraction&&self){
             pos.bodyYaw=faceTravel({...a,yaw,bodyYaw:pos.bodyYaw,walkX:pos.walkX,walkZ:pos.walkZ,aim:aim||!!view.gun||!!view.swing,rollLeft:pos.rollLeft},dt)
             angle=pos.bodyYaw
           }else if(key==='players'&&!a.vehicle)angle=a.bodyYaw??angle
-          const ride=a.vehicle&&(cars.get(a.vehicle)??craft.get(a.vehicle))
+          const rideId=frame?a.transfer.id:drag?a.dragged.id:a.vehicle
+          const ride=rideId&&(cars.get(rideId)??craft.get(rideId))
           if(ride){
-            goal=self?pos:seatPose(ride,a.seat)
+            goal=frame??drag??(self?pos:seatPose(ride,a.seat))
             angle=goal.yaw
             const {pitch,lean}=vehiclePose(ride,seatRotation)
-            m.rotation.set(pitch,angle,lean,'YXZ')
+            const tilt=frame?.seatMix??drag?.seatMix??1
+            m.rotation.set(pitch*tilt,angle,lean*tilt,'YXZ')
           }else if(key==='npcs'||key==='players'){
             m.rotation.x=m.rotation.z=0
           }
@@ -1087,6 +1127,7 @@ export function createView(canvas,options){
             let pose=record.pose
             for(const k in pose)if(!Object.hasOwn(a,k))delete pose[k]
             for(const k in a)pose[k]=a[k]
+            if(drag)Object.assign(pose,{dragPose:drag,x:drag.x,y:drag.y,z:drag.z,yaw:drag.yaw})
             if(a.action&&(elapsed||a.sampleAge!=null)){
               pose.age=self?a.age+elapsed:a.sampleAge??a.age+elapsed
               pose.hit=max(0,a.hit-elapsed)
@@ -1127,23 +1168,29 @@ export function createView(canvas,options){
             if(cabin)pose.cabin=a.id===me.vehicle&&rig.firstPerson&&!view.photo
             const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):
               key==='craft'&&a.id===me.vehicle&&rig.firstPerson?me.seat:-1
-            if(key==='players'&&!a.vehicle&&a.hp&&isGun(a.weapon)&&(self||dist<22)){
+            if(key==='players'&&!frame&&!a.vehicle&&a.hp&&isGun(a.weapon)&&(self||dist<22)){
               const y=pose.yaw,p=pose.pitch||0
               end.copy(m.position);end.y+=eyeHeight(pose)
               bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
               Object.assign(pose,{muzzleGap:traceWall(end,bore,.045)})
             }
-            if(self&&rig.firstPerson&&a.hp&&!a.attraction&&(!seated||a.rideGun)&&!view.photo&&!a.parachute&&!a.swimming){
+            if(self&&rig.firstPerson&&!frame&&a.hp&&!a.attraction&&(!seated||a.rideGun)&&!view.photo&&!a.parachute&&!a.swimming){
               overlay=!(isSniper(a.weapon)&&aim&&!a.reload)
               if(overlay)hands.update({...pose,inventory:me.inventory,reload:pose.reload||0},t,dt,camera.aspect,localFlash??confirmedFlash)
             }
-            if(key==='players'&&!a.vehicle){
+            if(key==='players'&&!a.vehicle&&!frame){
               pose.yaw=angle
               if(self)pose.rollLeft=pos.rollLeft||0
               if(self&&pose.rollLeft)Object.assign(pose,{action:'dodge',rollYaw:pos.rollYaw,reload:0})
               if(!self&&view.gestures)pose=view.gestures.pose(pose,t)
             }
             const contact=m.userData.update?.(pose,t,dt,dist,entering,key==='vehicles'&&Number.isFinite(view.tick)?view.tick/30:t)
+            if(self&&frame&&rig.firstPerson&&!view.photo){
+              if(frame.phase<.126&&isGun(a.weapon)){
+                overlay=true
+                hands.update({...pose,vehicle:null,aim:false,stowing:easePhase(frame.phase,.01,.126)},t,dt,camera.aspect)
+              }else drivingHands.board(m,frame)
+            }
             if(self&&!seated&&a.hp&&!pose.airborne){
               if(contact?.land)sound('land',min(1,contact.land/5),view.audioTime)
               else if(contact?.step)sound('step',pose.crouch?.5:1,view.audioTime)
@@ -1156,7 +1203,7 @@ export function createView(canvas,options){
             // A single reversible pass avoids stacking ghost and sight materials.
             const local=self&&!!a.hp&&!rig.hideSelf&&!a.parachute&&!a.swimming
             const obstructs=foreground.has(a.id)||foreground.has(a.vehicle)
-            allowSight(m,!view.photo&&m.visible&&(local&&!seated||obstructs),self||!!me.vehicle&&(a.id===me.vehicle||a.vehicle===me.vehicle))
+            allowSight(m,!view.photo&&m.visible&&(local&&!seated||obstructs),self||!!mountId&&(a.id===mountId||a.vehicle===mountId))
           }
         }
       }

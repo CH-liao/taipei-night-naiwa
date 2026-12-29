@@ -1,0 +1,147 @@
+import * as T from 'three'
+import {uploadInstances} from './render-buffers.js'
+import {isLauncher} from './arsenal.js'
+
+const capacity=96, samples=20, interval=1/40
+const shell={life:.24,opacity:.085,width:.031}
+const plume={life:.42,opacity:.145,width:.052}
+
+// Two end positions and two tangents share one instance buffer. Expand
+// perpendicular to the projected path in each camera, including mirrors.
+// Clamp the width on screen so a close pass never fills the sight.
+function ribbon(){
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+    fog:true,uniforms:T.UniformsUtils.clone(T.UniformsLib.fog),
+    vertexShader:`
+      #include <fog_pars_vertex>
+      varying float opacity;
+      varying float across;
+      varying vec3 world;
+      void main(){
+        vec4 p=mix(instanceMatrix[0],instanceMatrix[1],uv.x);
+        vec4 tangent=mix(instanceMatrix[2],instanceMatrix[3],uv.x);
+        world=p.xyz;
+        vec4 mvPosition=modelViewMatrix*vec4(world,1.);
+        vec3 direction=mat3(modelViewMatrix)*tangent.xyz;
+        vec2 heading=mvPosition.xy*direction.z-mvPosition.z*direction.xy;
+        vec2 normal=vec2(-heading.y,heading.x)/max(.00001,length(heading));
+        float depth=max(.01,-mvPosition.z);
+        float scale=depth/projectionMatrix[1][1];
+        across=uv.y*2.-1.;
+        mvPosition.xy+=normal*across*clamp(tangent.w,.0015*scale,.0038*scale);
+        float oblique=length(heading)/max(.00001,depth*length(direction));
+        opacity=p.w*smoothstep(.8,3.8,depth)*mix(.25,1.,smoothstep(.01,.2,oblique));
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader:`
+      #include <fog_pars_fragment>
+      varying float opacity;
+      varying float across;
+      varying vec3 world;
+      void main(){
+        float edge=max(0.,1.-across*across);
+        float wisp=.83+.11*sin(dot(world,vec3(1.32,.91,-1.14)))+.06*cos(dot(world,vec3(-2.3,1.71,.83)));
+        gl_FragColor=vec4(.65,.70,.72,opacity*wisp*edge*edge);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`
+  })
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),material,capacity*(samples-1))
+  mesh.name='projectile-smoke'
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  // The packed attributes are not object transforms. Never use them to
+  // infer a bounding sphere for sorting or frustum tests.
+  mesh.frustumCulled=false
+  mesh.boundingSphere=new T.Sphere(new T.Vector3(),0)
+  mesh.visible=false
+  mesh.count=0
+  return mesh
+}
+
+export function projectileTrails(){
+  const mesh=ribbon(),paths=new Map(),free=[]
+  const data=mesh.instanceMatrix.array
+  let time=0
+  function sample(id,p,style,pin=false){
+    if(!id||!Number.isFinite(p.x+p.y+p.z))return
+    let path=paths.get(id)
+    if(!path){
+      if(!style||paths.size>=capacity)return
+      path=free.pop()??{points:Array.from({length:samples},()=>({}))}
+      path.style=style
+      path.first=path.count=0
+      paths.set(id,path)
+    }
+    const {points,first,count}=path
+    if(count){
+      const last=points[(first+count-1)%samples]
+      const d2=(p.x-last.x)**2+(p.y-last.y)**2+(p.z-last.z)**2
+      if(d2<.0001)return // resting shells and repeated packets do not renew the smoke
+      // Do not bridge a teleport or a stalled stream. Leave room for
+      // the initial swept distance of a lag-compensated rail shot.
+      if(time-last.t>.22||d2>(39+210*(time-last.t))**2)path.count=0
+      else if(count>1&&!last.pin&&last.t-points[(first+count-2)%samples].t<interval){
+        // Keep the live head attached between fixed-rate samples.
+        path.count--
+      }
+    }
+    const q=points[(first+path.count)%samples]
+    q.x=p.x;q.y=p.y;q.z=p.z;q.t=time;q.pin=pin
+    if(path.count===samples)path.first=(first+1)%samples
+    else path.count++
+  }
+  // Preserve the two ends even on a close impact between snapshots.
+  // Ignore hitscan flashes, local previews, web/venom and hand throws.
+  function event(e){
+    if(!e.projectile||e.preview)return
+    if(e.type==='launch'||e.type==='shot'&&isLauncher(e.weapon))sample(e.projectile,e,plume,true)
+    else if(e.type==='mounted'&&e.voice!=='webShot'){
+      sample(e.projectile,e,e.voice==='chain'||e.voice==='autocannon'?shell:plume,true)
+    }else if(e.type==='boom'||e.type==='burst'||e.type==='bounce')sample(e.projectile,e,null,true)
+  }
+  function update(dt,projectiles,steady=false){
+    mesh.count=0
+    mesh.visible=false
+    if(!projectiles||!Number.isFinite(dt)||dt<0||dt>plume.life){
+      for(const path of paths.values())free.push(path)
+      paths.clear()
+      time=0
+      return
+    }
+    time+=dt
+    for(const [id,p] of projectiles){
+      if(p.web||p.venom||p.kind!=='bolt'&&p.kind!=='rocket'&&!isLauncher(p.weapon))continue
+      const fast=p.kind==='rocket'&&p.vx*p.vx+p.vy*p.vy+p.vz*p.vz>110**2
+      sample(id,p,p.rest||p.field?null:fast?shell:plume)
+    }
+    for(const [id,path] of paths){
+      const {points,style}=path
+      while(path.count&&time-points[path.first].t>=style.life){
+        path.first=(path.first+1)%samples
+        path.count--
+      }
+      if(!path.count){
+        paths.delete(id)
+        free.push(path)
+        continue
+      }
+      const alpha=style.opacity*(steady?.68:1)
+      for(let i=1;i<path.count;i++){
+        const k=path.first+i
+        const a=points[(k-1)%samples],b=points[k%samples]
+        const prev=i>1?points[(k-2)%samples]:a,next=i+1<path.count?points[(k+1)%samples]:b
+        const u=(time-a.t)/style.life,v=(time-b.t)/style.life
+        let j=16*mesh.count++
+        data[j++]=a.x;data[j++]=a.y;data[j++]=a.z;data[j++]=alpha*(1-u)**1.6
+        data[j++]=b.x;data[j++]=b.y;data[j++]=b.z;data[j++]=alpha*(1-v)**1.6
+        data[j++]=b.x-prev.x;data[j++]=b.y-prev.y;data[j++]=b.z-prev.z;data[j++]=style.width*(1+u)
+        data[j++]=next.x-a.x;data[j++]=next.y-a.y;data[j++]=next.z-a.z;data[j++]=style.width*(1+v)
+      }
+    }
+    mesh.visible=!!mesh.count
+    uploadInstances(mesh)
+  }
+  return {mesh,event,update}
+}

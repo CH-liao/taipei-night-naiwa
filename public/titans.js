@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {parts,finish,enamel as paint,chrome,carbon,dark,cyan,ice,amber,red,blue} from './coach.js'
-import {fleetSpecs,craftSpecs,vehiclePose} from './rules.js'
+import {fleetSpecs,craftSpecs,vehiclePose,craftPanes} from './rules.js'
+import {bridgeWalls,mechChest} from './titan-shell.js'
 import {hardpoints,boreLength} from './mount-data.js'
 import {hullWear} from './craft.js'
 import {sportFinish} from './sport-custom.js'
@@ -10,7 +11,6 @@ import {wreckShell} from './wreck.js'
 const sides=[-1,1],tau=2*Math.PI,half=Math.PI/2
 const drum=new T.CylinderGeometry(.5,.5,1,20)
 const pod=new T.SphereGeometry(.5,20,12)
-const glass=0x143b55
 const build=fn=>{const b=parts();fn(b);return b.finishMesh()}
 const tint={mech:0xf15327,spider:0x902a58,railtank:0x316090,skyfort:0x556689,ufo2:0x7139b8}
 export const isTitan=k=>Object.hasOwn(tint,k)
@@ -19,7 +19,8 @@ function vents(b,x,y,z,n,step,width){
 }
 function mech(b){
   b.add(dark,0,3.11,0,1.86,1.58,1.4)
-  b.add(paint,0,4.45,0,2.41,1.83,1.8)
+  for(const slab of mechChest)b.add(paint,...slab)
+  for(const x of [-.618,.618])b.rail(chrome,[x,4.6,1],[x,5.28,.905],.049)
   b.add(carbon,0,5.88,0,1.2,1.09,1.25)
   b.add(paint,0,6.39,0,1.37,.36,1.45)
   b.add(cyan,0,6.11,.643,1.08,.136,.052)
@@ -33,8 +34,8 @@ function mech(b){
     for(let i=0;i<4;i++)b.add(dark,s*(1.34+.18*i),3.71,1.34,.15,.47,.43)
     b.add(carbon,s*.91,4.52,-1.02,.68,1.84,.63)
     vents(b,s*.91,4.12,-1.35,8,.125,.56)
-    b.rail(chrome,[s*1.18,5.19,.92],[s*.16,4.61,1.11],.23,.34)
-    b.rail(amber,[s*1.07,5.15,1.08],[s*.23,4.68,1.21],.066)
+    b.rail(chrome,[s*1.18,5.19,.92],[s*.69,4.61,.98],.23,.34)
+    b.rail(amber,[s*1.07,5.15,1.08],[s*.72,4.68,1.15],.066)
     b.add(paint,s*.87,2.82,0,1.03,.62,1.41)
   }
   // Split breastplate, swept pauldrons, heat ducts and paired thrusters.
@@ -59,7 +60,6 @@ function mech(b){
   }
   b.stamp(drum,carbon,0,4.24,1.23,.54,.19,.54,half)
   b.stamp(drum,cyan,0,4.24,1.34,.38,.05,.38,half)
-  b.add(glass,0,4.94,.935,1.21,.66,.11,.14)
   vents(b,0,3.43,.96,6,.135,1.13)
 }
 function boot(b){
@@ -120,16 +120,7 @@ function carrier(b){
   b.add(paint,0,2.54,0,8.1,.61,17.4)
   b.add(0x2e3f58,0,2.88,0,9.98,.32,17.96)
   // Leave the bridge interior clear for the seated pilot and cockpit camera.
-  b.add(paint,-2.6,3.16,-3.47,1.88,.25,3.81)
-  b.add(paint,-2.6,3.8,-5.31,1.88,1.1,.12)
-  b.add(paint,-2.6,3.76,-1.61,1.88,1.01,.09)
-  b.add(glass,-2.6,4.59,-5.16,2.18,.58,.08)
-  for(const s of sides){
-    b.add(paint,-2.6+s*.9,3.76,-3.47,.08,1.12,3.81)
-    b.add(glass,-2.6+s*1.05,4.59,-3.28,.08,.58,3.84)
-    b.add(chrome,-2.6+s*.94,4.58,-1.52,.095,.64,.095)
-  }
-  b.add(chrome,-2.6,4.97,-3.28,2.27,.19,3.98)
+  for(const slab of bridgeWalls)b.add(slab[1]===4.59?carbon:slab[1]>4.8?chrome:paint,...slab)
   b.add(dark,-2.6,5.28,-4.21,.14,.62,.14)
   b.add(red,-2.6,5.58,-4.21,.21,.09,.21)
   // Recessed aft hangar, engine bells, perimeter trusses and landing gates.
@@ -156,8 +147,7 @@ function carrier(b){
     b.add(carbon,s*4.77,3.31,-7.25,.29,.72,2.32,-.41,0,-s*.16)
     b.add(red,s*4.8,3.71,-7.4,.17,.078,1.64,-.41)
   }
-  for(const side of sides)for(let j=0;j<7;j++)b.add(carbon,-2.6+side*1.05,4.63,-4.91+.54*j,.12,.62,.068,.12)
-  b.add(ice,-2.6,4.62,-5.22,1.94,.15,.09)
+  b.add(ice,-2.6,4.18,-5.22,1.94,.15,.09)
   b.stamp(pod,chrome,-2.45,5.29,-2.69,.87,.58,.87)
   for(let j=-7;j<=8;j++)b.add(ice,.68,3.056,j,.095,.027,.55)
   for(const s of sides){
@@ -173,7 +163,6 @@ function carrier(b){
     for(const z of [2.4,5.81]){
       const x=3.65*s
       b.add(chrome,x,3.23,z,.45,.34,2.45)
-      b.stamp(pod,glass,x,3.4,z+.33,.39,.29,.83)
       for(const a of sides){
         b.rail(0xb6cdde,[x,3.25,z+.14],[x+a*1.03,3.25,z-.65],.46,.1)
         b.add(blue,x+a*.21,3.48,z-.93,.06,.51,.46,0,0,-a*.22)
@@ -182,8 +171,8 @@ function carrier(b){
   }
 }
 function voidShip(b){
-  b.stamp(pod,carbon,0,1.45,.11,2.8,2.64,3.31)
-  b.stamp(pod,glass,0,1.91,.67,2.27,1.82,2.35)
+  b.stamp(pod,carbon,0,.84,.2,2.74,1.42,3.28)
+  b.stamp(drum,chrome,0,1.49,.2,2.74,.12,3.28)
   for(const s of sides){
     for(let i=0;i<13;i++){
       const a=(i-6)*.186
@@ -258,8 +247,10 @@ export function buildTitan(kind){
     b.add(cyan,0,0,.078,1.54,.23,.04)
     for(const s of sides)b.add(red,s*.81,0,0,.09,.36,.14)
   }):null
+  const panes=craftPanes(kind)
+  const closedGlass=panes.length?build(b=>{for(const pane of panes)b.panel(0xffffff,pane)}):null
   return {closedFrame:frame,head,tube,radar,leg:kind==='mech'?build(boot):kind==='spider'?build(limb):null,
-    ring:kind==='ufo2'?build(dial):null,panes:[],axles:fleetSpecs[kind].axles??[]}
+    ring:kind==='ufo2'?build(dial):null,panes,closedGlass,axles:fleetSpecs[kind].axles??[]}
 }
 
 export function makeTitan(kind,model){

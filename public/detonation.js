@@ -97,9 +97,9 @@ export function detonation(world,scene=world){
     }
     for(const p of projectiles?.values()??[])if(p.kind==='bolt'){
       axis.set(p.vx??sin(p.yaw)*cos(p.pitch),p.vy??sin(p.pitch),p.vz??cos(p.yaw)*cos(p.pitch)).normalize()
-      for(let i=1;i<=14;i++){
+      for(let i=1;i<=3;i++){
         const d=i*.49
-        ;(i<4?trail:smoke).add(i<4?0xffad27:0xe4e1d9,p.x-d*axis.x,p.y-d*axis.y,p.z-d*axis.z,.245+i*.021)
+        trail.add(0xffad27,p.x-d*axis.x,p.y-d*axis.y,p.z-d*axis.z,.245+i*.021)
       }
     }
     for(const a of all)a.finish()

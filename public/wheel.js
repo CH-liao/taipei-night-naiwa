@@ -1,4 +1,4 @@
-import {scopePower,categoryOf,defaultSlots,groups,groupNames,weapons,isMelee,isThrowable,repeatInterval} from './arsenal.js'
+import {scopedRifle,scopePower,categoryOf,defaultSlots,groups,groupNames,weapons,isMelee,isThrowable,repeatInterval} from './arsenal.js'
 import {throwCount} from './rules.js'
 
 // Clockwise from twelve o'clock. A small margin on either edge prevents
@@ -51,6 +51,16 @@ export function wheelSteps(){
     sum=0;taken=t
     return Math.sign(dy)
   }
+}
+
+// Each distinct ADS session starts at 2×. Synchronize at input edges as
+// well as on frames so releasing and re-aiming within one frame works.
+export function syncScope(view,me){
+  const rifle=scopedRifle(me,view)?me.weapon:null
+  if(rifle===view.scopeWeapon)return
+  view.scopeWeapon=rifle
+  view.scopeZoom=2
+  view.scopeTarget=null
 }
 
 // Four notches double the focal length. Keep sub-notch trackpad input.
