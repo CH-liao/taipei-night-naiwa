@@ -4,6 +4,13 @@ export const riverZ=[-864,-480,432,840]
 export const riverAt=(x,z)=>x>=-204&&x<=-107.5&&Math.abs(z)<=1000
 export const onBridge=(x,z)=>x>=-336&&x<=0&&riverZ.some(k=>Math.abs(k-z)<=9)
 export const submerged=(x,z,y=0)=>riverAt(x,z)&&!(onBridge(x,z)&&y>=5)
+import {installArcade} from './arcade.js'
+import {installRides,rideSurface} from './rides.js'
+import {installStunts,stuntSurface} from './stunts.js'
+import {installCampus,campusSurface} from './campus.js'
+import {installArena,arenaFloor,arenaSurface} from './arena.js'
+import {installNeo} from './neo.js'
+import {installCampaign} from './beiping.js'
 import {industrialLot} from './industrial.js'
 import {installStructures} from './metropolitan.js'
 import {boardingFloor,gate,installAirliner} from './airliner.js'
@@ -14,9 +21,22 @@ export const districts=[
   ['mountain','象山步道',864,852],['airport','松山空港',605,-835],
   ['park','淡水河濱',-281,220],['hills','北投山城',-832,-720],
   ['industry','南港工業區',720,288],['express','環西高架',-448,192],
-  ['home','松庭別墅',340,736],['port','台北商港',-357,724]
+  ['home','松庭別墅',340,736],['port','台北商港',-357,724],
+  ['ntu','國立臺灣大學',96,496],['ntust','國立臺灣科技大學',96,732],
+  ['beiping','北平東路競選總部',146,-498],['arena','夜線賽博競技場',394,245.4],
+  ['parkland','夜線未來樂園',42,-779]
 ].map(([tag,name,x,z])=>({tag,name,x,z}))
 export function regionAt(x,z){
+  if(x>=-96&&x<=192&&z>=-960&&z<=-672)return districts[16]
+  if(x>=-96&&x<=288){
+    if(z>=384&&z<=608)return districts[12]
+    if(z>=624&&z<=840)return districts[13]
+    if(x>=96&&z>=-576&&z<=-384)return districts[14]
+  }
+  if(x>=394&&x<=470&&z>=203&&z<=277)return districts[15]
+  return gridRegion(x,z)
+}
+function gridRegion(x,z){
   if(x<=-576&&z<=-480)return districts[7]
   if(x>=576&&z>=528)return districts[4]
   if(x>=240&&z<=-662)return districts[5] // Include the terminal access road and its south pavement.
@@ -33,6 +53,7 @@ export function regionAt(x,z){
 const {abs,min,max,sin,cos}=Math
 const ramp=(t,n)=>min(1,max(0,t/n))
 export function terrain(x,z){
+  if(x>=394&&x<=470&&z>=210&&z<=270)return arenaFloor(x,z)??0
   if(x>576&&z>528)return min((x-576)*.22,(z-528)*.21,77)
   if(x< -576&&z< -480)return min((-x-576)*.135,(-z-480)*.11,36)*(1+.08*sin(x/54)*cos(z/60))
   // A recessed station busway under the east-west boulevard.
@@ -56,6 +77,15 @@ export function basement(x,z){
   }
 }
 export function surface(x,z,previous){
+  if(z< -672&&x>=-96&&x<=192){
+    const park=z< -776?rideSurface(x,z,previous):stuntSurface(x,z,previous)
+    if(park!=null)return park
+  }
+  if(x>=-96&&x<=288&&z>=384&&z<=840){
+    const campus=campusSurface(x,z,previous)
+    if(campus!=null)return campus
+  }
+  if(x>=384&&x<=480&&z>=192&&z<=288)return arenaSurface(x,z,previous)??terrain(x,z)
   if(x>=289&&x<=334&&z>=-696&&z<=-678.8)return boardingFloor(x,z,previous)
   const floor=basement(x,z)
   if(floor!=null)return floor===-4.2&&previous>=-.85?0:floor
@@ -95,6 +125,8 @@ const mountain=(x,z)=>x>=576&&z>=528
 function link(x1,z1,x2,z2){
   const x=(x1+x2)/2,z=(z1+z2)/2,across=z1===z2
   if(x>=-96&&x<=288&&z>=-288&&z<=288)return
+  if(x> -96&&x<192&&z> -960&&z< -672&&!(x===0&&!across&&z< -864))return
+  if(x> -96&&x<288&&z>432&&z<840&&z!==624)return
   if(x> -256&&x< -96||insideAirfield(x,z)||mountain(x,z)&&x>576&&z>528)return
   if(across&&x<0&&x> -336&&riverZ.includes(z))return
   if(!across&&x===-448&&z1===720)return road(x,768,x,840)
@@ -113,7 +145,13 @@ for(const z of riverZ){
   road(-336,z,0,z,18,'bridge')
   solid(-168,z,192,18,.76,5.24,'deck')
   for(const s of [-1,1]){
-    for(let x=-318;x< -12;x+=12)solid(x,z+s*8.92,12,.32,1.12,bridgeY(x)-.35,'rail')
+    for(let x=-318;x< -12;x+=12){
+      const n=bridgeY(x-6)===bridgeY(x+6)?1:4
+      for(let i=0;i<n;i++){
+        const u=x-6+(i+.5)*12/n
+        solid(u,z+s*8.92,12/n,.32,1.12,bridgeY(u)-.35,'rail')
+      }
+    }
     for(const x of [-236,-84])solid(x,z+s*6,2,2,6)
     for(const x of [-217,-121])solid(x,z+s*8.9,2,1.4,17,0,'pylon')
   }
@@ -130,11 +168,16 @@ for(let i=0;i<8;i++){
 road(260,-714,260,-672,14,'apron')
 solid(-448,0,20,1362,.91,7.09,'deck')
 for(let z=-750;z<756;z+=12)for(const s of [-1,1]){
-  solid(-448+s*9.9,z,.28,12,abs(z)<670?2.3:1.5,expressY(z)-.51,'acoustic')
+  // Short stepped panels follow the descending edge. The lower road at
+  // z=720 retains at least 3.5 m under the last panel above its shoulder.
+  const n=abs(z)>=678?4:1
+  for(let i=0;i<n;i++){
+    const v=z-6+(i+.5)*12/n
+    solid(-448+s*9.9,v,.28,12/n,abs(z)<670?2.3:1.5,expressY(v)-(n>1?.2:.51),'acoustic')
+  }
 }
 for(let z=-624;z<666;z+=48)if(zs.every(t=>abs(t-z)>14)){
   solid(-448,z,3.2,2.5,7.1)
-  sign(-448,z,13,'環西快速　↑　北投')
 }
 for(const s of [-1,1])solid(96+s*8.2,-480,.4,174,6,-6,'tile')
 solid(96,-480,20,22,.68,-.68,'deck')
@@ -172,7 +215,13 @@ for(let i=0;i<6;i++){
   road(i?634:576,z,950,z,10,'hill')
   if(i<5)road(i%2?634:950,z,i%2?634:950,z+70,10,'hill')
   for(let x=651;x<=940;x+=12){
-    solid(x,z+5.2,12,.3,1.1,terrain(x,z+5.2)-.45,'rail')
+    // A single 12 m panel could leave an 87 cm gap at the foot of
+    // a switchback. Subdivide only where the retaining wall climbs.
+    const edge=z+5.2,n=terrain(x+6,edge)-terrain(x-6,edge)>.24?6:1
+    for(let j=0;j<n;j++){
+      const u=x-6+(j+.5)*12/n
+      solid(u,edge,12/n,.3,.98,terrain(u,edge)-.3,'rail')
+    }
     tree(x+2,z+19,1+(x%5)/4)
     tree(x-3,z+44,1+(x%7)/5)
   }
@@ -180,7 +229,7 @@ for(let i=0;i<6;i++){
 }
 road(634,928,634,960,7,'trail')
 solid(940,914,14,13,.4,76.6,'lookout')
-sign(942,912,80,'象山　觀景臺')
+sign(940,912,80,'象山　觀景臺')
 point(944,910,'mountain',{x:944,z:928,y:77},77)
 solid(514,-35,12,18,4,0,'tile')
 for(let i=0;i<24;i++)solid(514,-67.5+i,12,1,(i+1)/6,0,'step')
@@ -206,10 +255,16 @@ function lot(x,z,w,d,h,style){
   return b
 }
 for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
-  const x=(l+r)/2,z=(n+s)/2,region=regionAt(x,z),{tag}=region
+  const x=(l+r)/2,z=(n+s)/2,region=gridRegion(x,z),{tag}=region
   if(x>=-96&&x<=288&&z>=-288&&z<=288||x> -256&&x< -96||
     mountain(x,z)||insideAirfield(x,z))continue
   if(n===288&&x>=-96&&x<=288)continue
+  // Keep consuming the original deterministic lot sequence and retaining
+  // supply slots. Replacing a block must not regenerate every lot east of it.
+  const campus=l>=-96&&r<=288&&n>=336&&s<=840
+  const park=l>=-96&&r<=192&&n>=-960&&s<=-672
+  const custom=campus||park||l===-704&&n===0||l===96&&n===-576||l===384&&(n===96||n===192)||l===672&&n===192
+  const start=solids.length,firstBlock=blocks.length,firstDecor=decor.length
   const horizontal=l===288&&abs(z)===48
   const width=r-l,depth=s-n
   if(l===480&&n===-96){
@@ -237,7 +292,9 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
       sign(x,z+22,6,tag==='port'?'貨櫃集散站':'南港機械廠')
     }else for(let k=-1;k<=1;k++)for(const side of [-1,1]){
       if(depth<60&&k)continue
-      solid(x+side*17,z+k*13,18,6,3+3*(roll()>.5),0,'crate')
+      // Reserve a clear gap for the crane mast in the narrow port lots.
+      const shift=tag==='port'&&r===-256&&side===1&&!k?3:0
+      solid(x+side*17-shift,z+k*13,18,6,3+3*(roll()>.5),0,'crate')
     }
     if(tag==='industry')industrialLot(solid,x,z,depth)
     if(tag==='port'&&r===-256){
@@ -252,7 +309,13 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
       solid(u,v,5,5.5,.3,2.6,'stall')
       solid(c.x,c.z,c.w,c.d,c.h,0,'stallCounter')
       solid(rack.x,rack.z,rack.w,rack.d,rack.h,0,'stallRack')
-      solid(x+side*19,v,2,2,.74,0,'table')
+      const table=x+side*19,setting=abs(Math.round(table+v/8))%4
+      solid(table,v,2,2,.74,0,'table')
+      for(const seat of [-1,1]){
+        // Keep the inward stool off the service walk beside the aisle.
+        const axis=seat===side?setting%2:0
+        solid(table+seat*1.37*axis,v+seat*1.37*(1-axis),.55,.55,.52,0,'stool').paint=setting<2?0xab4040:0x435e66
+      }
     }
     sign(x,z+30,4,'士林夜市　夜食街')
     point(x,z,'market',{x,z:s,y:0})
@@ -267,12 +330,19 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
       const h=town?6+8*roll():dense?12+23*roll():tag==='office'?26+roll()**2*105:12+33*roll()
       if(tag==='airport'&&u>240)continue
       if(u===432&&v===688.5)continue // entrance courtyard above the ramp
-      lot(u,v,w,d,h,tag==='office'?'glass':tag)
+      // Set the two tower plinths back from the garage ramp parapets.
+      const setback=v===-223.5&&abs(u-720)===16.5?.6:0
+      lot(u,v,w-setback,d,h,tag==='office'?'glass':tag)
     }
     // Keep the trunk clear of the mid-block supply point and its two
     // alternative approaches. The short connector uses the centre line.
     if(town||tag==='office')tree(l+13,z+(horizontal?13:3.4),1.45)
     if(dense&&roll()<.42)sign(x,s-15,5,'西門戲院　午夜場')
+  }
+  if(custom){
+    solids.length=start
+    blocks.length=firstBlock
+    decor.length=firstDecor
   }
   if(horizontal)continue
   const anchor=(x,z)=>({x,z,y:terrain(x,z)})
@@ -280,14 +350,34 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
     if(abs(a-96)<12&&abs(b+480)<96||abs(a+448)<13||onBridge(a,b))continue
     point(a,b,tag,anchor(c,d))
   }
-  if(depth<70||[l,r].includes(-448)||[l,r].includes(-256)||[n,s].some(k=>riverZ.includes(k))||
+  if(park||campus||depth<70||[l,r].includes(-448)||[l,r].includes(-256)||[n,s].some(k=>riverZ.includes(k))||
     tag==='hills'||tag==='mountain'||l===96||r===96||l===288||l===192&&s<=-672)continue
   const loop=inset=>[{x:l+inset,z:n+inset},{x:r-inset,z:n+inset},{x:r-inset,z:s-inset},{x:l+inset,z:s-inset}]
-  circuits.push({x,z,tag,walk:loop(10.3),drive:loop(3),bay:{x,z:n+5.15,yaw:Math.PI/2}})
+  circuits.push({x,z,tag,walk:l===384&&n===192?
+      [{x:411,z:203},{x:453,z:203},{x:453,z:206},{x:411,z:206}]:
+      l===384&&n===96?loop(9.3):loop(10.3),drive:loop(3),bay:{x,z:n+5.15,yaw:Math.PI/2}})
 }
-for(const {x,y,z,label} of decor){
-  if(!label?.startsWith('士林')&&!label?.startsWith('西門'))continue
-  for(const s of [-1,1])solid(x+s*6.15,z,.36,.41,5.36,0,label.startsWith('士林')?'gate':'blueGate')
+// Textured signs use their own artwork but the backings, supports and
+// overhead clearance live permanently in the same index as the walls.
+function post(x,z,w,d,h,base,paint){
+  const b=solid(x,z,w,d,h,base,'signPost')
+  b.paint=paint
+}
+for(const a of decor){
+  const {x,y,z,label,kind}=a
+  if(kind==='stand'){
+    for(const s of [-1,1])post(x+s*4.06,z-2,.11,.11,2.55,0,0x383d42)
+    a.backing=solid(x,z-2,8,.06,1.34,1.87,'signPlate')
+  }
+  if(kind==='sign'&&(label.startsWith('士林')||label.startsWith('西門'))){
+    for(const s of [-1,1])solid(x+s*6.15,z,.36,.41,y+1.22,0,label.startsWith('士林')?'gate':'blueGate')
+    post(x,z,13.65,.72,.2,y+1.22,0x383134)
+    a.backing=solid(x,z,11.94,.08,2.42,y-1.21,'signPlate')
+  }
+  if(label==='地下道　↓　車站'){
+    a.backing=solid(x,z,12,.08,2.42,y-1.21,'signPlate')
+  }
+  if(a.backing)a.backing.hidden=true
 }
 for(const {x,z,name} of parking){
   // Reserve 3.88 m below grade for the tractor roof and trailer on
@@ -298,15 +388,33 @@ for(const {x,z,name} of parking){
     solid(x+s*23.75,z-9,.5,30,4.2,-4.2,'tile')
     solid(x+s*14.25,z+5.75,19.5,.5,4.2,-4.2,'tile')
     solid(x+s*4.65,z+21,.38,30,5,-4.2,'tile')
+    post(x+s*4.65,z+35,.18,.18,4.1,.8,0x282c32)
     for(const m of [-18,0])solid(x+s*9,z+m,.66,.66,3.88,-4.2,'parking')
   }
   road(x,z-9,x,z+48,8,'parking')
   decor.push({kind:'carpark',x,z,y:-4.2,label:name})
   point(x+16,z-9,'parking',{x,z:z-9,y:-4.2},-4.2)
 }
+const expansion={solid,lot,road,point(x,z,tag,access,y){
+  point(x,z,tag,access,y)
+  supplySites.at(-1).expansion=true
+  return supplySites.at(-1)
+},decor,blocks,solids,terrain,crossesRoad,regionAt,expressY,bridgeY}
+road(-96,-779,192,-779,8,'parkway')
+road(-12,-779,-12,-672,9,'parkway')
+installRides(expansion)
+installStunts(expansion)
+installArcade(expansion)
+installCampus(expansion)
+installArena(expansion)
+installCampaign(expansion)
 for(const district of districts){
   const {x,z,tag}=district
   const near=[...supplySites].filter(p=>p.tag===tag&&p.access&&!riverAt(p.x,p.z)).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0]
+  if(tag==='parkland'||tag==='ntu'||tag==='ntust'||tag==='arena'||tag==='beiping'){
+    regionSpawns.push({x,z,y:surface(x,z,0),tag,yaw:0})
+    continue
+  }
   if(near)regionSpawns.push({...near.access,tag,yaw:0})
 }
 
@@ -331,6 +439,8 @@ for(const r of regionRoads){
     const travel=abs(nominal-length/2)<9?length/2+14:nominal
     const x=r.x1+(across?travel:side),z=r.z1+(across?side:travel)
     if(x>=-106&&x<=296&&abs(z)<=296)continue
+    if(x>=-90&&x<186&&z> -954&&z< -678)continue
+    if(x>=-90&&x<=282&&z>=438&&z<=836)continue
     if(abs(x+448)<=16||crossesRoad(x,z,.32)||insideAirfield(x,z)||riverAt(x,z))continue
     if(solids.some(b=>abs(b.x-x)<b.w/2+.32&&abs(b.z-z)<b.d/2+.32))continue
     const post=solid(x,z,.13,.13,5.6,terrain(x,z),'streetPole')
@@ -338,3 +448,8 @@ for(const r of regionRoads){
   }
 }
 installStructures(solid,blocks,solids,{terrain,crossesRoad,supplySites,regionAt})
+// Steel joints between rising solar fins are drawn by structure().
+for(const b of solids)if(b.style==='leafRoof'&&b.rib){
+  solid(b.x-Math.sign(b.rib)*b.w/2,b.z,.17,b.d,.58,b.base-.4,'roofBracket').hidden=true
+}
+installNeo(expansion)

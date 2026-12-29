@@ -1,3 +1,4 @@
+import {attractionHint} from './leisure.js'
 import {specialAirLimit,rotationSpeed} from './fleet-craft-physics.js'
 import {coupleAngle} from './utility-kinematics.js'
 import {helicopter,nitrous} from './flight-input.js'
@@ -290,7 +291,7 @@ export function store(shop,act,me){
     const {disabled,html}=listing(i)
     return '<button class="listing'+(isThrowable(i)?' throwable':'')+'" '+(disabled?'disabled':'')+'>'+html+'</button>'
   }).join('')
-  dialog(food?'蛙好便利店':'夜線軍需','<div class="balance">可用遊戲幣 <b id="cash">＄'+me.money.toLocaleString('en-US')+
+  dialog(shop.name??(food?'蛙好便利店':'夜線軍需'),'<div class="balance">可用遊戲幣 <b id="cash">＄'+me.money.toLocaleString('en-US')+
     '</b></div>'+(food?'':'<p>對玩家近距離傷害依序為頭部、胸部、手臂或大腿。霰彈按每顆計算。頭盔保護頭部，背心保護胸腹。</p>')+
     '<div class="shelf">'+rows+'</div><div id="purchaseInfo" role="status">選購後可繼續購物</div><button class="danger" id="rob" '+(shop.cooldown?'disabled':'')+'>'+(shop.cooldown?'警戒中 · '+Math.ceil(shop.cooldown)+' 秒':'發動搶劫 · 留在櫃檯 4 秒')+'</button>')
   const rowsUI=content.querySelectorAll('.listing'),rob=$('rob')
@@ -543,7 +544,7 @@ export function hud(me,state,room,view){
   else if(!car)for(const v of state.vehicles.values()){
     if(v.hp&&v.roll&&Math.hypot(v.x-me.x,v.z-me.z)<4)hint='分號　扶正車身'
   }
-  if(shop)hint=open?shelf?'E　選購架上商品':shop.type==='garage'?'E　夜線車行 · 購買與取車':'E　進入商店':state.npcs.get(shop.clerk)?.hp?'店員暫時無法服務':'店員倒地，暫停服務'
+  if(shop)hint=open?shelf?'E　選購架上商品':shop.type==='garage'?'E　夜線車行 · 購買與取車':'E　'+(shop.name??'進入商店'):state.npcs.get(shop.clerk)?.hp?'店員暫時無法服務':'店員倒地，暫停服務'
   if(shop&&!businessOpen(shop.id,room.tick/30))hint='休息中 · '+time.label
   if(shop?.cooldown&&!shop.robber)hint+='　警戒 '+Math.ceil(shop.cooldown)+' 秒'
   if(shop?.robber)hint='搶劫中　'+Math.floor(shop.progress*100)+'% · 距櫃檯 '+Math.hypot(me.x-shop.x,me.z-shop.z).toFixed(1)+' / 3.3 m'
@@ -628,6 +629,7 @@ export function hud(me,state,room,view){
   }
   if(scopedRifle(me,view))hint=scopePower(view).toFixed(1)+'×　'+(view.thermal?'熱成像':'光學')+'　滾輪變倍　E 切換'
   $('prompt').classList.toggle('riding',!!car)
+  if(!car&&!view?.aim)hint=attractionHint(me,room.tick/30)??hint
   update('prompt',!me.hp?'':keyHint(options.keys,car?guidance:hint))
   if(!view)map($('mini'),state,me,false,room,view)
   if(panel.open&&$('map'))map($('map'),state,me,true,room)

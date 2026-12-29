@@ -4,7 +4,7 @@ import {Group} from 'three'
 import {districtBays} from '../public/district-bays.js'
 import {atlasHeight,cellRect} from '../public/district-atlas.js'
 import {identity,names} from '../public/architecture.js'
-import {blocks,districts,regionAt,solids} from '../public/world-regions.js'
+import {blocks,districts,regionAt,solids,decor} from '../public/world-regions.js'
 
 function build(rows){
   const group=new Group(),boxes=[],noop=()=>{}
@@ -16,7 +16,10 @@ function build(rows){
 }
 
 test('every lot has an independent entrance name and number within 54 metres, including sector boundaries',()=>{
-  assert.ok(blocks.length>850)
+  const counts={}
+  for(const b of blocks)counts[b.style]=(counts[b.style]||0)+1
+  assert.deepEqual(counts,{hills:83,cinema:230,home:216,market:37,station:65,
+    airport:5,glass:171,hospital:1,campus:17})
   let pairs=0,across=0
   for(const [i,b] of blocks.entries()){
     const plan=identity(b)
@@ -58,10 +61,17 @@ test('one atlas mesh carries all names, service yards, stepped upper tiers, roof
   }
 })
 
-test('twelve regions retain their original solids, entrance clearance and deterministic atlas coordinates',()=>{
+test('districts retain their solids, entrance clearance, custom landmarks and deterministic atlas coordinates',()=>{
   const before=JSON.stringify(solids)
+  const landmarks={ntu:'campus',ntust:'campus',beiping:'campaign',arena:'arena',parkland:'rides'}
   for(const {tag} of districts){
     const rows=solids.filter(b=>regionAt(b.x,b.z).tag===tag)
+    if(landmarks[tag]){
+      // Each new district has purpose-built structures and a render pass.
+      assert.ok(rows.filter(b=>b.paint!=null).length>=30,tag)
+      assert.ok(decor.some(a=>a.kind===landmarks[tag]&&regionAt(a.x,a.z).tag===tag),tag)
+      continue
+    }
     const {meta}=build(rows)
     assert.ok(meta.addresses||meta.transit||meta.hangars||meta.solar,tag)
   }

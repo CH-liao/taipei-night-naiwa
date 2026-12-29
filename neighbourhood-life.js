@@ -4,7 +4,7 @@ import {regionAt} from './public/world-regions.js'
 // first lets two neighbours face one another without standing in the walkway.
 const pavements={
   bus:[
-    [70,-489.15,82,-488.05],[141,-777,153,-775],[-42,-944,-31,-942],
+    [70,-489.15,82,-488.05],[138,-774,150,-772],[-42,-944,-31,-942],
     [465,-699,482,-697],
   ],
   view:[
@@ -39,7 +39,7 @@ const pavements={
   ],
   dispatch:[
     [692,-205,701,-203],[935,-397,949,-395],[806,-566,818,-564],
-    [690,78,704,80],[-643,48,-641.4,60],[-903,-178,-891,-176],
+    [690,78,704,80],[-645,25,-643.4,36],[-903,-178,-891,-176],
     [-882,-84,-870,-82],
   ],
   kitchen:[
@@ -68,6 +68,13 @@ function plan(w,n,m){
   const {work}=site.route,out=stop<2,wet=rain>.42,late=lull>.6
   const waiting=wet&&m.sheltered
   switch(work){
+    case 'wave':return [[1.72,'wave','greet'],[1.14,'cheer','cheer'],[1.65,'chat','chat']]
+    case 'check':return [[1.68,'check','inspect'],[1.24,'stock','repair']]
+    case 'counter':return [[2.2,'register','count'],[1.5,'wave','greet']]
+    case 'cheer':return [[1.36,'cheer','cheer'],[1.79,'survey','view']]
+    case 'photo':return [[1.53,'survey','photo'],[1.4,'point','view']]
+    case 'chat':return [[1.2,'wave','greet'],[1.84,'chat','chat']]
+    case 'jog':return []
     case 'bus':
       if(out)return [[.95,'tilt','timetable','bag'],
         [waiting?4.6:2.7-rush,'cross',waiting?'shelter':'wait'],
@@ -129,12 +136,12 @@ export function roundStep(w,n,m,dt,action,approach,turn,facing){
     const part=m.plan[m.step]
     if(part){
       const [,gesture,intent]=part,pal=site.people[1-j]
-      const talking=gesture==='chat'||gesture==='laugh'||intent==='greet'
+      const talking=gesture==='chat'||gesture==='laugh'||intent==='greet'&&gesture!=='wave'
       const together=talking&&pal?.hp&&!pal._.fear&&!pal._.asleep&&(pal.x-n.x)**2+(pal.z-n.z)**2<11
       const stall=work==='kitchen'?n.x-Math.round(n.x/128)*128:0
       const yaw=together?facing(n,pal):work==='picnic'?(n.x< -180?1:-1)*Math.PI/2:
         work==='view'?Math.PI:work==='kitchen'?Math.sign(stall)*(Math.abs(stall)>13&&m.stop<2?-1:1)*Math.PI/2:
-        facing(path[m.stop],path[(m.stop+1)%4])
+        work==='counter'?Math.PI:work==='wave'?0:facing(path[m.stop],path[(m.stop+1)%path.length])
       turn(n,yaw,dt)
       n.look=.26*Math.sin(w.time*1.9+n.variant)
       n.intent=talking&&!together?'wait':intent
@@ -146,11 +153,11 @@ export function roundStep(w,n,m,dt,action,approach,turn,facing){
   }
   m.plan=null
   const {rain,hour,rush}=w.weather
-  const run=work==='arcade'&&rain<.42||work==='picnic'&&hour>=5&&hour<10&&rain<.42
+  const run=work==='jog'||work==='arcade'&&rain<.42||work==='picnic'&&hour>=5&&hour<10&&rain<.42
   const pace=run?2.46:n.carry==='bag'?1.17+.28*rain:1.34+.36*rain+.64*rush
   const target=a.next
   if(!approach(w,n,path[target],pace,run?'jog':n.carry==='bag'?'transport':'depart',dt,action))return
-  a.next=(target+1)%4
+  a.next=(target+1)%path.length
   if(!a.next)m.lap++
   if(target===(j?1:0)||target===(j?3:2)){
     m.stop=target

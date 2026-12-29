@@ -4,6 +4,8 @@ import {gap,streets,allContracts} from './contracts.js'
 import {dropTitle,remaining} from './recovery.js'
 import {navigate,finishDelivery,guideLoss,finishLoss,setDestination} from './navigation.js'
 import {visitPoints} from './supply-points.js'
+import {destinations} from './destinations.js'
+import {lake,track} from './campus.js'
 import {districts,parking} from './world-regions.js'
 import {ramp} from './airliner.js'
 import {jetStarts,heliPads} from './summon-sites.js'
@@ -52,7 +54,8 @@ const transport=[
   {...airport.runway,name:'夜線機場跑道',icon:'✈',use:'固定翼起降'},
   {x:ramp.x,z:ramp.foot,name:'松山 A8 展示客機',icon:'A8',use:'步行登機參觀'}
 ]
-const sites=[{...taipei101,tag:true,use:'信義地標'},...districts,...venues.map(q=>({...q,use:'室內空間'})),
+const sites=[{...taipei101,tag:true,use:'信義地標'},...districts.slice(0,12),...destinations.map(p=>({...p,
+  tag:p.tag||p.name.startsWith('國立')})),...venues.map(q=>({...q,use:'室內空間'})),
   {...warehouse,name:'倉庫'},...marketRows.map(q=>({...q,name:'夜市攤區'}))]
 const service={garage:'購車與改裝 · J 私人車庫',food:'購買補給',arms:'購買武器與護具'}
 export function atlasPoints(state,me,room,size){
@@ -64,7 +67,7 @@ export function atlasPoints(state,me,room,size){
     if(size<950)for(const job of allContracts)if(job.steps[0])add(job.steps[0],'☆',job.name,'委託起點 · J 查看','#ffbd52')
   }
   if(layers.shops!==false){
-    for(const q of state.shops.values())add(q,'■',facility[q.type],businessOpen(q.id,room.tick/30)?service[q.type]:'休息中',q.type==='garage'?'#c999ff':q.type==='arms'?'#ff9958':'#58ffcb')
+    for(const q of state.shops.values())add(q,'■',q.name??facility[q.type],businessOpen(q.id,room.tick/30)?service[q.type]:'休息中',q.type==='garage'?'#c999ff':q.type==='arms'?'#ff9958':'#58ffcb')
     if(size<800)for(const q of deliveries)add(q,'⚙','車行交車位','B 維修','#c999ff')
   }
   for(const [list,layer,spec] of [[state.vehicles,'cars',vehicleStats],[state.craft,'craft',craftStats]]){
@@ -79,7 +82,7 @@ export function atlasPoints(state,me,room,size){
     if(!q.site&&(!q.bound||q.bound===me.id))add(q,'●',weapons[q.weapon]?.name??'補給品','E 拾取','#ffda54')
   }
   if(layers.travel!==false)for(const q of transport)if(size<850||q.icon!=='▣')add(q,q.icon,q.name,q.use,'#96dcff')
-  if(layers.places!==false)for(const q of sites)if(q.tag||size<1200)add(q,q.tag?q.name:'◇',q.name,q.use??'地標')
+  if(layers.places!==false)for(const q of sites)if(q.tag||size<1200)add(q,q.tag||size<380&&q.use?q.name:'◇',q.name,q.use??'地標')
   return out
 }
 export function openAtlas(room,me,state,act,dialog,hint=s=>s){
@@ -225,7 +228,15 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
   place(c,x,z,w,h,scale,angle,cy)
   c.fillStyle='#19293a';c.fillRect(bounds.minX,bounds.minZ,2000,2000)
   c.fillStyle='#26443f';c.fillRect(-1000,-1000,424,520);c.fillRect(576,528,424,472)
+  c.fillStyle='#21433f'
+  c.fillRect(-96,384,384,224);c.fillRect(-96,624,384,216);c.fillRect(-96,-960,288,288)
+  c.fillStyle='#935640'
+  c.fillRect(track.x-track.r,track.z-track.r-track.straight/2,track.r*2,track.straight+2*track.r)
+  c.fillStyle='#37735b'
+  c.fillRect(track.x-19,track.z-38,38,76)
+  c.fillStyle='#30304c';c.fillRect(394,210,76,60)
   c.fillStyle='#205686'
+  c.fillRect(lake.x-lake.w/2,lake.z-lake.d/2,lake.w,lake.d)
   for(const b of water)c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
   const reach=Math.hypot(w/2,cy)/scale,rx=angle?reach:w/scale/2,rz=angle?reach:cy/scale
   const paths=[]
@@ -239,6 +250,15 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
   for(let i=0;i<colors.length;i++){
     c.fillStyle=colors[i]
     for(const part of paths)c.fill(part[i])
+  }
+  c.fillStyle='#a98a62';c.fillRect(68.2,572,7.6,104);c.fillRect(48.6,466,2.8,21)
+  c.fillStyle='#48b8ba'
+  for(const z of [210,268])c.fillRect(394,z,76,2)
+  for(const x of [394,468])for(const z of [212,250])c.fillRect(x,z,2,18)
+  for(const z of [-754,-731,-708])c.fillRect(6,z,162,2)
+  if(c.ellipse){
+    c.beginPath();c.ellipse(54,-864,119,75,0,0,Math.PI*2)
+    c.strokeStyle='#67d3cc';c.lineWidth=2;c.stroke()
   }
   c.restore()
 }
@@ -340,6 +360,9 @@ export function drawMap(canvas,state,me,large,room,view){
       label(p,p.icon,p.color,px,7)
     }
   }else{
+    if(layers.places!==false)for(const p of destinations)if(visible(p)){
+      dot(p,'#11273e',4);dot(p,'#ffd385',2.5)
+    }
     const shopRadius=Math.max(2.4,4*pixel)
     const shopReach=Math.hypot(w/2,cy)*pixel+shopRadius
     if(layers.shops!==false)for(const shop of state.shops.values()){

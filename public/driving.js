@@ -1,6 +1,7 @@
 import {projection} from './sky-collision.js'
 import {trailerBody} from './utility-kinematics.js'
 import {jumpCommand} from './roadside.js'
+import {inStuntPark} from './stunts.js'
 import {buildPowertrain,traction,shift,articulation} from './powertrain.js'
 import { roadSpecs as vehicleStats, craftSpecs as craftStats, vehiclePerformance } from './rules.js'
 import { bounds, nearbyWalls, flyoverX, bridgeHeight, ground } from './map.js'
@@ -105,6 +106,17 @@ export function steeringAngle(kind, steer, speed, turn) {
 export function drive(v, input, dt) {
   if (!(dt > 0)) return
   if(v.hp===0)return resetDrive(v)
+  if(v.lift>0&&inStuntPark(v.x,v.z)){
+    // Neither the tyres nor the brakes have traction over the jumps.
+    // Preserve the horizontal velocity as the chassis continues to yaw.
+    const yaw=(v.spin||0)*dt,c=cos(yaw),s=sin(yaw)
+    const forward=v.speed,side=v.lateral
+    v.yaw=atan2(sin(v.yaw+yaw),cos(v.yaw+yaw))
+    v.speed=forward*c+side*s
+    v.lateral=side*c-forward*s
+    v.accel=v.braking=0
+    return
+  }
   const s = vehiclePerformance(v), c = chassis[v.kind]
   const wheel = clamp(-(input.x || 0), -1, 1)
   const hand = !!input.brake && !jumpCommand(v,input)

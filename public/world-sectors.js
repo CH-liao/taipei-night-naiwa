@@ -12,6 +12,14 @@ import {districtAtlas,pavingGrain} from './district-atlas.js'
 import {districtBays} from './district-bays.js'
 import {foodCart,stationCanopy,smartStop,parkingLights} from './street-furniture.js'
 import {industrialEquipment} from './industrial.js'
+import {drawNeo} from './neo-art.js'
+import {drawArena} from './arena-art.js'
+import {drawRides} from './rides-art.js'
+import {drawStunts} from './stunts-art.js'
+import {drawArcade} from './arcade-art.js'
+import {drawCampus} from './campus-art.js'
+import {drawCampaign} from './beiping.js'
+import {createSigns} from './sign-sheet.js'
 import {drawAirliner} from './airliner-art.js'
 
 const {abs,max,min,ceil,floor,hypot}=Math
@@ -27,20 +35,7 @@ const textRows=['北投溫泉','信義百貨','新光咖啡','西門映街','夜
 const airLabels=['松山機場　國內線','安檢入口　↑','報到櫃台　→','←　抵達大廳','H 01','H 02','H 03','H 04']
 const labels=[...new Set([...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name),...airLabels,...menus,...orders])]
 function atlas(){
-  const canvas=document.createElement('canvas')
-  canvas.width=1024;canvas.height=64*ceil(labels.length/4)
-  const c=canvas.getContext('2d')
-  c.textAlign='center';c.textBaseline='middle'
-  for(const [i,label] of labels.entries()){
-    const x=i%4*256,y=floor(i/4)*64
-    c.fillStyle=['#106863','#ab333c','#254764','#794571'][i%4];c.fillRect(x,y,256,64)
-    c.fillStyle=i%2?'#fff0bb':'#dafffd';c.font='bold 37px "Microsoft JhengHei",sans-serif'
-    c.fillText(label,x+128,y+32,238)
-    c.fillRect(x+6,y+58,244,1)
-  }
-  const t=new T.CanvasTexture(canvas)
-  t.colorSpace=T.SRGBColorSpace
-  return t
+  return createSigns(labels)
 }
 
 // Share materials and source geometries. A sector keeps one instanced batch
@@ -73,18 +68,37 @@ function* buildSector(spec,shared,job){
     }
     index.push(first,first+1,first+2,first,first+2,first+3)
   }
-  const kit={box,detail,light,quad,beam,round,board,moving,ribbon}
+  function tri(a,b,c,color){
+    tint.setHex(color)
+    const first=xyz.length/3
+    for(const [x,y,z] of [a,b,c]){
+      xyz.push(x,y,z);groundUV.push(x/10,z/10);rgb.push(tint.r,tint.g,tint.b)
+    }
+    index.push(first,first+1,first+2)
+  }
+  const incline=(x,y,z,w,h,d,c,pitch)=>batch.push([x,y,z,w,h,d,c,0,pitch])
+  const arc=(x,y,z,w,h,d,c,yaw)=>batch.push([x,y,z,w,h,d,c,0,0,yaw])
+  const animate=fn=>(group.userData.effects??=[]).push(fn)
+  function panel(x,y,z,w,h,label,yaw=0,theme='blue'){
+    const rect=shared.signs.get(label)
+    if(!rect)throw Error('Unregistered district sign '+label)
+    const [u,v,du,dv]=rect,dx=Math.cos(yaw)*w,dz=-Math.sin(yaw)*w
+    for(const [a,b] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
+      panels.push(x+(a-.5)*dx,y+(b-.5)*h,z+(a-.5)*dz)
+      uv.push(u+a*du,v+b*dv)
+    }
+    const trim={red:0xff6849,green:0x89e1bc,gold:0xffc66a,blue:0x73eafd,ink:0x415362}[theme]
+    if(trim&&h>1)light(x,y-h*.5,z,Math.abs(dx)+.04,.042,Math.abs(dz)+.04,trim)
+  }
+  const trackBox=(x,y,z,w,h,d,c,pitch,yaw,glow=false)=>(glow?lit:batch).push([x,y,z,w,h,d,c,0,pitch,yaw])
+  const kit={trackBox,box,detail,light,quad,beam,round,board,moving,ribbon,brace,sign,bays,panel,tri,incline,arc,animate,group,shared}
   function sign(x,y,z,w,h,label,side=0){
     if(!side){
       sign(x,y,z,w,h,label,1)
       sign(x,y,z,w,h,label==='環西快速　↑　北投'?'環西快速　↑　商港':label,-1)
       return
     }
-    const i=labels.indexOf(label),u=i%4/4,unit=1/ceil(labels.length/4),v=1-floor(i/4)*unit
-    for(const [a,b] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
-      panels.push(x+(a-.5)*w*side,y+(b-.5)*h,z)
-      uv.push(u+.003+a*.244,v-(.96-b*.912)*unit)
-    }
+    panel(x,y,z,w,h,label,side>0?0:Math.PI,null)
   }
   function quad(x,z,w,d,f,color){
     const i=xyz.length/3
@@ -327,9 +341,13 @@ function* buildSector(spec,shared,job){
     }
   }
   for(const boxSpec of spec.boxes){
-    if(++work%8===0)yield
+    if(++work%4===0)yield
     const b=sourceLot(boxSpec)
-    if(b.airliner)continue
+    if(b.airliner||b.hidden)continue
+    if(b.paint!=null){
+      ;(b.glow?light:box)(b.x,b.base+b.h/2,b.z,b.w,b.h,b.d,b.paint)
+      continue
+    }
     const {x,z,w,h,d,base,style}=b,y=base+h
     if(b.series!=null&&structure(b,kit))continue
     // The counter mesh shares the roof's cell, including across a sector boundary.
@@ -347,10 +365,10 @@ function* buildSector(spec,shared,job){
       }
       for(const side of [-1,1])light(x+side*(w/2+.032),3.145,z,.081,2.217,.104,0x80dfd2)
     }
-    if(style==='rail'&&w===12&&x<0){
-      const delta=bridgeY(x+6)-bridgeY(x-6),incline=Math.atan2(delta,12)
-      batch.push([x,base+h/2,z,hypot(12,delta)+.023,h,d,0x707c84,incline])
-      batch.push([x,base+h,z,hypot(12,delta)+.023,.081,d+.057,0xb8c8c8,incline])
+    if(style==='rail'&&x<0){
+      const delta=bridgeY(x+w/2)-bridgeY(x-w/2),incline=Math.atan2(delta,w)
+      batch.push([x,base+h/2,z,hypot(w,delta)+.023,h,d,0x707c84,incline])
+      batch.push([x,base+h,z,hypot(w,delta)+.023,.081,d+.057,0xb8c8c8,incline])
       continue
     }
     if(style==='pylon'){
@@ -383,7 +401,7 @@ function* buildSector(spec,shared,job){
     }
     if(style==='rail'&&x>=645&&z>=576){
       // Breaks in the retaining wall line up with the mountain hairpins.
-      for(const k of [-4,0,4]){
+      for(const k of w===12?[-4,0,4]:x%4?[0]:[]){
         detail(x+k,y-.31,z,.145,.66,.34,0x555c57)
         light(x+k,y-.103,z-.163,.21,.127,.041,0xffbd40)
       }
@@ -484,10 +502,7 @@ function* buildSector(spec,shared,job){
       }
     }
     if(style==='table'){
-      const setting=abs(Math.round(x+z/8))%4
       for(const s of [-1,1]){
-        const k=setting%2?1:0
-        box(x+s*1.37*k,.26,z+s*1.37*(1-k),.55,.52,.55,setting<2?0xab4040:0x435e66)
         detail(x+s*.43,.82,z,.34,.14,.34,0xf7e9cc)
         detail(x+s*.43,.893,z,.28,.024,.28,0xc07e4f)
       }
@@ -495,8 +510,15 @@ function* buildSector(spec,shared,job){
     }
   }
   for(const a of spec.features){
-    if(++work%2===0)yield
+    yield
     const {kind,x,y,z}=a
+    if(kind==='neo')drawNeo(a,kit)
+    if(kind==='campaign'||kind==='beipingPlaza')drawCampaign(a,kit)
+    if(kind==='campus')drawCampus(a,kit)
+    if(kind==='rides')drawRides(a,kit)
+    if(kind==='stunts')drawStunts(a,kit)
+    if(kind==='arcade')drawArcade(a,kit)
+    if(kind==='arena')drawArena(a,kit)
     if(kind==='airliner')drawAirliner(group,light,quad,sign,{xyz,rgb,index,groundUV})
     if(kind==='tree')nature.tree(a)
     if(kind==='treeBase')nature.core(a)
@@ -539,7 +561,6 @@ function* buildSector(spec,shared,job){
         for(const s of [-1,1]){
           light(x+s*6.15,3.19,z+.24,.13,3.45,.06,red?0xffa03a:0x4ee7ef)
         }
-        box(x,y+1.32,z,13.65,.2,.72,0x383134)
         for(let j=-6;j<=6;j++)light(x+j,y+1.41,z,.23,.21,.86,j%2?0xffeb96:0xf83f60)
       }
       if(a.label==='象山　觀景臺'){
@@ -556,7 +577,7 @@ function* buildSector(spec,shared,job){
         box(x,6.227,z+2.101,11.18,1.511,.148,0x303c42)
         sign(x,6.227,z+2.193,11.086,1.426,a.label,1)
       }
-      else sign(x,y,z,12,2.42,a.label)
+      else sign(x,y,z,a.backing?.w??12,a.backing?.h??2.42,a.label)
       if(a.label==='環西快速　↑　北投'){
         board(x,15.16,z,8.25,7)
         board(x,15.16,z-.18,8.25,7,-1)
@@ -583,8 +604,7 @@ function* buildSector(spec,shared,job){
     }
     if(kind==='stand'){
       for(let i=-5;i<=5;i++)box(x+i*3,y+.032,z,.12,.052,4,0xc6dbe1)
-      for(const s of [-1,1])box(x+s*4,y+1.26,z-2,.11,2.55,.11,0x383d42)
-      sign(x,y+2.54,z-2,8,1.34,'機車停放區')
+      sign(x,y+2.54,z-2,a.backing.w,a.backing.h,'機車停放區')
     }
     if(kind==='taxi'){
       box(x,y+.04,z,5,.08,10,0x8f7841)
@@ -595,7 +615,6 @@ function* buildSector(spec,shared,job){
       board(x,5.82,z+35,7.83,x>600?4:5)
       sign(x,4.52,z+35,8,1.35,a.label)
       for(const s of [-1,1]){
-        box(x+s*4.5,2.45,z+35,.18,4.9,.18,0x282c32)
         light(x+s*3.91,1.75,z+35,.62,.13,.24,0x6affbd)
         for(let i=0;i<7;i++){
           box(x-18+i*6,y+.014,z-9+s*9,.14,.03,8,0xefeacf)
@@ -611,6 +630,7 @@ function* buildSector(spec,shared,job){
       for(let i=0;i<48;i++)light(x+6*Math.sin(i*Math.PI/24),.16,z+6*Math.cos(i*Math.PI/24),.32,.16,.32,0x61ffb3)
     }
     if(kind==='pier'){
+      drawNeo({...a,part:'pier'},kit)
       board(x,3.38,z-4.42,4.08,6)
       const bank=a.west?1:-1,waterEdge=x+bank*1.899
       box(x,-.22,z,4,.4,11,0x725746)
@@ -706,13 +726,38 @@ function* buildSector(spec,shared,job){
   function* instances(rows,geometry,material){
     if(!rows.length)return
     const mesh=new T.InstancedMesh(geometry,material,rows.length)
+    const colors=shared.instanceColors??=new Map()
+    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity,move=0
     for(let i=0;i<rows.length;i++){
-      if(i&&i%128===0)yield
-      const [x,y,z,w,h,d,color,angle=0,incline=0]=rows[i]
-      if(angle||incline||transform.rotation.z||transform.rotation.x)transform.rotation.set(incline,0,angle)
-      transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.updateMatrix()
-      mesh.setMatrixAt(i,transform.matrix);mesh.setColorAt(i,tint.setHex(color))
-      parts.get(rows[i])?.parts.push({mesh,i,lit:rows===lit,color,rest:transform.matrix.clone()})
+      if(i&&i%64===0)yield
+      const [x,y,z,w,h,d,color,angle=0,incline=0,yaw=0]=rows[i]
+      const matrix=transform.matrix
+      let rx=abs(w)*.5,ry=abs(h)*.5,rz=abs(d)*.5
+      if(angle||incline||yaw){
+        transform.rotation.set(incline,yaw,angle,'YXZ')
+        transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.updateMatrix()
+        const e=matrix.elements
+        rx=.5*(abs(e[0])+abs(e[4])+abs(e[8]))
+        ry=.5*(abs(e[1])+abs(e[5])+abs(e[9]))
+        rz=.5*(abs(e[2])+abs(e[6])+abs(e[10]))
+      }else matrix.makeScale(w,h,d).setPosition(x,y,z)
+      let shade=colors.get(color)
+      if(!shade){shade=new T.Color().setHex(color);colors.set(color,shade)}
+      mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,shade)
+      // All three source geometries fit a centred unit cube. Accumulate
+      // bounds in the same budgeted loop, including the full excursion of
+      // clock-driven lights and each breakaway lamp around its base.
+      if(rows===lit&&movingRows[move]?.[0]===i)rx+=abs(movingRows[move++][1])
+      const post=parts.get(rows[i])
+      let cx=x,cy=y,cz=z
+      if(post){
+        post.parts.push({mesh,i,lit:rows===lit,color,rest:matrix.clone()})
+        cx=post.x;cy=post.y;cz=post.z
+        rx=ry=rz=hypot(abs(x-cx)+rx,abs(y-cy)+ry,abs(z-cz)+rz)+.16
+      }
+      x0=min(x0,cx-rx);x1=max(x1,cx+rx)
+      y0=min(y0,cy-ry);y1=max(y1,cy+ry)
+      z0=min(z0,cz-rz);z1=max(z1,cz+rz)
     }
     if(rows===lit&&movingRows.length){
       const a=mesh.instanceMatrix
@@ -725,7 +770,9 @@ function* buildSector(spec,shared,job){
         a.needsUpdate=true
       }
     }
-    mesh.computeBoundingSphere();group.add(mesh)
+    const center=new T.Vector3((x0+x1)*.5,(y0+y1)*.5,(z0+z1)*.5)
+    mesh.boundingSphere=new T.Sphere(center,.5*hypot(x1-x0,y1-y0,z1-z0)+.001)
+    group.add(mesh)
   }
   if(posts.length){
     // Animate only changed instances. Keep the original batches for
@@ -788,7 +835,9 @@ function* buildSector(spec,shared,job){
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(panels,3))
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-    group.add(new T.Mesh(g,shared.text))
+    const mesh=new T.Mesh(g,shared.text)
+    mesh.name='district-signs'
+    group.add(mesh)
   }
   group.traverse(freezeTransform)
   services.finish()
@@ -806,11 +855,12 @@ export function sectorLayout(){
   }
   // Split at both banks, at the cut-and-cover trench, and on grade changes.
   const step=(a,b,n=32)=>Array.from({length:ceil((b-a)/n)},(_,i)=>a+n*i)
-  const xs=[...new Set([...step(-1000,1000),-204,-107.5,86,88,104,106,576,-576,1000,...parking.flatMap(({x})=>[x-24,x-4.5,x+4.5,x+24])])].sort((a,b)=>a-b)
-  const zs=[...new Set([...step(-1000,1000),-567,-519,-480,-441,-393,528,1000,...parking.flatMap(({z})=>[z-24,z+6,z+36])])].sort((a,b)=>a-b)
+  const xs=[...new Set([...step(-1000,1000),-204,-107.5,18,82,394,470,86,88,104,106,576,-576,1000,...parking.flatMap(({x})=>[x-24,x-4.5,x+4.5,x+24])])].sort((a,b)=>a-b)
+  const zs=[...new Set([...step(-1000,1000),-567,-519,-480,-441,-393,210,270,445,487,528,1000,...parking.flatMap(({z})=>[z-24,z+6,z+36])])].sort((a,b)=>a-b)
   for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
     const x=(xs[i-1]+xs[i])/2,z=(zs[j-1]+zs[j])/2
     if(x> -204&&x< -107.5)continue
+    if(x>18&&x<82&&z>445&&z<487||x>394&&x<470&&z>210&&z<270)continue
     const hills=x>=576&&z>=528||x<=-576&&z<=-480
     const tint=hills?0x456446:x<-204&&x>-336?0x57725a:x>240&&z< -672?0x676c70:x>288&&z>=144&&z<528?0x756f67:0x6d6d68
     const w=xs[i]-xs[i-1],d=zs[j]-zs[j-1]
@@ -842,12 +892,12 @@ export function sectorLayout(){
   return [...cells.values()]
 }
 export function createSectors(parent){
-  const specs=sectorLayout(),shared={
+  const specs=sectorLayout(),{texture,signs}=atlas(),shared={signs,
     cylinder:new T.CylinderGeometry(.5,.5,1,12),lantern:new T.SphereGeometry(.5,10,6),
     cube:new T.BoxGeometry(),nature:groveMaterial(),
     wall:new T.MeshLambertMaterial(),glow:new T.MeshBasicMaterial(),
     facades:new T.MeshBasicMaterial({map:districtAtlas(),vertexColors:true}),
-    text:new T.MeshBasicMaterial({map:atlas(),side:T.FrontSide}),services:cityDisplays(),
+    text:new T.MeshBasicMaterial({map:texture,side:T.FrontSide}),services:cityDisplays(),
     street:new T.MeshPhongMaterial({vertexColors:true,map:pavingGrain(),specular:0x393b3d,shininess:25})
   }
   const breeze={value:0},shower={value:0}
@@ -875,9 +925,9 @@ export function createSectors(parent){
   const stats={pending:0,buildMs:0,update,services:shared.services.update,boards:shared.services.mesh}
   let litAt=-Infinity,lastMotion=-Infinity
   let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0,lastYaw=0
-  const sight=new T.Vector3()
+  const sight=new T.Vector3(),effectView=new T.Frustum(),effectProjection=new T.Matrix4()
   let lastScope=0,lastAngle=0,lastWidth=0
-  function update(camera,v,tick=0,poles,scopeRange=0){
+  function update(camera,v,tick=0,poles,scopeRange=0,parkTime=tick/30,rear,panorama=false){
     breeze.value=performance.now()*.001
     if(Math.abs(tick-litAt)>5){
       const {night,rain}=cityTime(tick/30)
@@ -892,7 +942,9 @@ export function createSectors(parent){
     const {x,y,z}=camera.position
     const speed=abs(v?.speed??0)
     const distance=330+max(0,y-45)*1.76
-    const far=scopeRange?max(distance,scopeRange+24):distance
+    // Taipei 101 is part of the permanent city mesh. Extend only the
+    // clipping plane above the boarding deck, keeping the tile budget.
+    const far=panorama?max(distance,840):scopeRange?max(distance,scopeRange+24):distance
     if(abs(camera.far-far)>4){camera.far=far;camera.updateProjectionMatrix()}
     // Stream a corridor around the optical axis instead of growing the
     // whole city disk to a kilometre. Keep a margin for turns and tile size.
@@ -935,7 +987,22 @@ export function createSectors(parent){
       queue.sort((a,b)=>b.priority-a.priority)
     }
     const start=performance.now()
-    while(building||queue.length){
+    // Dispose only invisible, out-of-range tiles. Recompute this list on
+    // each route change so a returning player can immediately reuse them.
+    const clearing=retire.length>0
+    for(let n=0;retire.length&&n<3;n++){
+      const s=retire.pop()
+      shared.services.remove(s.mesh)
+      parent.remove(s.mesh)
+      loadedSectors.delete(s)
+      discard(s.mesh)
+      s.mesh=s.detail=null
+      if(performance.now()-start>1.5)break
+    }
+    // Always advance at least one job on a coarse timer. A stalled clock
+    // between the budget check and the first yield must not starve a tile.
+    const buildNow=!clearing||performance.now()-start<1.5
+    while(buildNow&&(building||queue.length)){
       if(!building){
         building={spec:queue.pop()}
         building.gen=buildSector(building.spec,shared,building)
@@ -952,18 +1019,16 @@ export function createSectors(parent){
       }
       if(performance.now()-start>=1.5)break
     }
-    // Dispose only invisible, out-of-range tiles. Recompute this list on
-    // each route change so a returning player can immediately reuse them.
-    for(let n=0;retire.length&&n<3;n++){
-      const s=retire.pop()
-      shared.services.remove(s.mesh)
-      parent.remove(s.mesh)
-      loadedSectors.delete(s)
-      discard(s.mesh)
-      s.mesh=s.detail=null
-      if(performance.now()-start>1.5)break
-    }
     shared.services.flush()
+    let haveView=false
+    for(const s of loadedSectors)if(s.mesh.visible&&s.mesh.userData.effects){
+      if(!haveView){
+        camera.updateMatrixWorld()
+        effectView.setFromProjectionMatrix(effectProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+        haveView=true
+      }
+      for(const effect of s.mesh.userData.effects)effect(parkTime,effectView,rear)
+    }
     if(lastMotion!==tick){
       lastMotion=tick
       for(const s of loadedSectors)if(s.mesh.visible){
@@ -971,7 +1036,7 @@ export function createSectors(parent){
         s.mesh.userData.tipLamps?.(poles)
       }
     }
-    stats.pending=queue.length+Number(!!building);stats.buildMs=performance.now()-start
+    stats.pending=queue.length+retire.length+Number(!!building);stats.buildMs=performance.now()-start
   }
   return stats
 }

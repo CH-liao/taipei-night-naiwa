@@ -28,7 +28,7 @@ export function installStructures(solid,blocks,solids,site){
   // A vaulted lantern above the central station, above the original
   // ridged eaves. Segment heights also bound the flight collision tests.
   for(let i=-6;i<=6;i++){
-    append('railLight',43+i*2.26,-528,2.26,18,1.17+4.93*Math.sqrt(1-(i/6.56)**2),11.995,i+6)
+    append('railLight',43+i*2.26,-528,2.26,21.6,.82+11.28*Math.sqrt(1-(i/6.21)**2),12,i+6)
   }
   // Scalloped light wells on the terminal spine, away from A8, the
   // boarding deck and every active rotor stand.
@@ -43,7 +43,7 @@ export function installStructures(solid,blocks,solids,site){
       // Power and transfer lines above the loading lane, supported on a
       // pair of existing machinery bases, clear of the ring footpaths.
       const target=solids.find(q=>q.z===z&&abs(q.x-x)===41&&(q.style==='works'||q.style==='gantry'))
-      if(target&&seed%5!==0){
+      if(target){
         const dir=Math.sign(target.x-x),high=6.4+(seed%5)*.46
         append('riser',x+dir*4.7,z,1.82,2,high-h,h,seed)
         if(target.h<high)append('riser',target.x,z,1.82,2,high-target.h,target.h,seed)
@@ -120,7 +120,7 @@ export function installStructures(solid,blocks,solids,site){
 }
 
 const cobalt=0x203643,ice=0x9de7eb,milk=0xc9d8d4,bronze=0xcd9559,indigo=0x34597c,charcoal=0x1e2e38
-export function structure(b,{box,detail,light,quad,beam,round:drum,board,moving,ribbon}){
+export function structure(b,{box,detail,light,quad,beam,round:drum,board,moving,ribbon,bays}){
   const {style,x,z,base,w,d,h,series:n}=b,roof=base+h,y=base+h*.5
   const sides=[-1,1]
   if(style==='cistern'){
@@ -181,7 +181,9 @@ export function structure(b,{box,detail,light,quad,beam,round:drum,board,moving,
         beam(u,y-k,u+w/12,y+k,edge+s*.054,.128,0xb3ae92)
         if(i%3===1)box(u,y,z,.163,h+.061,d+.08,milk)
       }
-      moving(x,y,edge+s*.22,1.65,.192,.069,ink,16.66,4.6,n*.811+s*PI)
+      light(x,y,edge+s*.114,w,.076,.089,s>0?0x3d9aaf:0xd59135)
+      moving(x,y,edge+s*.158,1.65,.192,.069,ink,16.66,4.6,n*.811+s*PI/2)
+      moving(x,y,edge+s*.158,.81,.116,.077,0xfff8da,16.66,4.6,n*.811+s*PI/2-.145)
     }
     return true
   }
@@ -230,13 +232,18 @@ export function structure(b,{box,detail,light,quad,beam,round:drum,board,moving,
   }
   if(style==='skyhall'){
     const office=b.place==='glass',film=b.place==='cinema',ink=film?0xff9261:office?ice:0xffdd91
-    const span=w/(office?16:14),bays=round(w/span)
-    box(x,y,z,w,h-.24,d-.31,cobalt)
+    const span=w/(office?16:14),count=round(w/span)
+    if(office){
+      bays.glass(x,y,z,w,h-.38,d-.22,0x69cbe5)
+      box(x,base+.274,z,w,.548,d,cobalt)
+      box(x,roof-.105,z,w,.21,d,cobalt)
+      for(const s of sides)light(x,roof-.253,z+s*.95,w,.092,.14,0xffecba)
+    }else box(x,y,z,w,h-.24,d-.31,cobalt)
     for(const k of sides){
       const v=z+k*(d/2-.111)
-      for(let i=0;i<bays;i++){
+      for(let i=0;i<count;i++){
         const u=x-w/2+(i+.5)*span
-        box(u,y+.141,v,span-.15,h-.82,.075,[0x487c91,0x2a5767,0x355365,0x638799][(i+n)%4])
+        if(!office)box(u,y+.141,v,span-.15,h-.82,.075,[0x487c91,0x2a5767,0x355365,0x638799][(i+n)%4])
         box(u-span*.5,y,v,.096,h,.16,milk)
         if((i+n)%4!==1)light(u,y+.84,v+k*.04,span-.33,.056,.052,ink)
         if(n%3===1){
@@ -250,19 +257,42 @@ export function structure(b,{box,detail,light,quad,beam,round:drum,board,moving,
       box(x,roof-.18,v,w,.36,.32,milk)
       box(x,base+.33,v,w,.65,.32,charcoal)
       light(x,base+.379,v+k*.176,w,.087,.062,ink)
+      if(office){
+        light(x,roof-.126,v+k*.176,w,.073,.058,0xffbe59)
+        moving(x,roof-.126,v+k*.212,2.74,.125,.037,0xfffbef,w*.414,6.7,n+k*PI/2)
+      }
       box(x,base+.087,z+k*.82,w,.184,.34,indigo)
       for(let j=-3;j<=3;j++)light(x+j*span,base-.008,z+k*.82,span*.67,.036,.158,0xf4e6c1)
     }
     // Counter-rotating guides run along the fascia without changing
     // clearance, shelter or the glass shell.
-    for(const k of sides)moving(x,base+.123,z+k*(d/2+.087),1.98,.088,.087,0xffffff,w*.355,5+k*.41,n+k*PI)
-    for(const k of sides)board(x,y-.09,z+k*(d/2+.25),11.68,film?13:office?12:0,k,.38)
+    for(const k of sides)moving(x,base+.123,z+k*(d/2+.087),1.98,.088,.087,0xffffff,w*.355,5+k*.41,n+k*PI/2)
+    for(const k of sides){
+      board(x,y-.09,z+k*(d/2+.25),11.68,film?13:office?12:0,k,.38)
+      if(film){
+        for(const s of sides)bays.panel(59,x+s*10.2,y,z+k*(d/2+.056),k,0,6.2,2.42,0xffffff)
+      }
+    }
     return true
   }
-  if(style==='railLight'||style==='gateVault'){
-    const station=style==='railLight',span=station?6:4,i=n-span
-    const color=station?0xefac6d:0xb8dae0
-    box(x,y,z,w,h,d-.41,station?0x365a6c:0x29485b)
+  if(style==='railLight'){
+    const i=n-6
+    bays.glass(x,y,z,w,h,d,0x5cc8df)
+    for(const s of sides){
+      const a=x+s*(w*.5-.063),v=z+s*(d/2-.072)
+      box(a,roof-.1,z,.126,.2,d,milk)
+      box(a,y,v,.127,h,.144,milk)
+      light(x,roof-.092,v,w,.177,.164,i%3?0x81edff:0xffc473)
+      for(const t of [-1,1])light(a,roof-.14,z+t*d*.31,.155,.164,d*.23,ice)
+      if(i%2===0)beam(x-w*.47,base+.052,x+w*.47,roof-.17,v,.096,bronze)
+      for(let k=1;k<=3;k++)detail(x,base+h*k*.25,v,w,.059,.158,cobalt)
+    }
+    box(x,base+.131,z,w,.262,d,indigo)
+    return true
+  }
+  if(style==='gateVault'){
+    const i=n-4,color=0xb8dae0
+    box(x,y,z,w,h,d-.41,0x29485b)
     box(x,roof-.089,z,w-.06,.179,d,indigo)
     for(const k of sides){
       const a=x+k*w*.475,v=z+k*(d/2-.133)

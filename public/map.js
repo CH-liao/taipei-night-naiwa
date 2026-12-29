@@ -1,7 +1,9 @@
 import {roadFixtures} from './road-fixtures.js'
+import {outerMarinas} from './neo.js'
 import {indexLot} from './sky-collision.js'
 import {worldBounds,solids,regionAt,riverAt,surface,decor as roadDecor} from './world-regions.js'
 import {vendors} from './urban.js'
+import {districtShops} from './arena.js'
 // Metres. Road centres are spaced 48 m apart. Both simulation and scenery use these footprints.
 export const roads = [-96, -48, 0, 48, 96]
 export const bounds = worldBounds
@@ -10,10 +12,7 @@ export const water = [{x:-155.75,z:0,w:96.5,d:2000,y:-.52,depth:14}]
 export const marinas=['北門渡口','大稻埕碼頭','南岸水門','燈港渡口'].map((name,i)=>({
   x:-105.1,z:[-246,-7,188,265][i],name
 }))
-for(const [i,z] of [-940,-740,-600,-384,376,566,744,948].entries()){
-  marinas.push({x:-105.1,z,name:['關渡','北投','站前','北堤','水岸','南港','貨運','南堤'][i]+'碼頭'})
-}
-marinas.push({x:-205.4,z:568,west:true,name:'商港北碼頭'},{x:-205.4,z:746,west:true,name:'商港南碼頭'})
+marinas.push(...outerMarinas)
 export const expressRoads=[]
 function road(x1,z1,x2,z2,w=13){expressRoads.push({x1,z1,x2,z2,w})}
 for(const z of [-288,-192,192,288])road(-96,z,288,z,15)
@@ -47,6 +46,7 @@ export const shops = [
   { id: 'forge', type: 'arms', x: 31, z: -14.5 },
   { id: 'wharf', type: 'food', x: -32, z: 33.5 },
   { id: 'east', type: 'arms', x: 79, z: 33.5 },
+  ...districtShops,
   { id: 'garage', type: 'garage', x: 24, z: -77, yaw: 0 }
 ]
 // Keep static showroom geometry out of the shop records sent over the wire.
@@ -113,6 +113,11 @@ for (const shop of shops) {
     wall(x + 4.3, z - 1.5, .8, 6, 1.8)
   ]
   wall(x, z - 1, 10, 9, shop.type === 'food' ? 10 : 14, 4)
+  // The canopy projects beyond the front glass. Keep the doorway clear.
+  if(shop.name){
+    wall(x,z+3.81,10.1,1,1.29,2.875)
+    wall(x+(shop.type==='food'?-4.6:4.6),z+4.57,1.08,.36,4.44,2.6)
+  }
 }
 function loop(x, z, dx, dz = dx) {
   return [{x:x-dx,z:z+dz},{x:x+dx,z:z+dz},{x:x+dx,z:z-dz},{x:x-dx,z:z-dz}]
@@ -131,6 +136,7 @@ warehouse.shell.push(wall(warehouse.x,warehouse.z,11,11,.29,4.2))
 for(const v of vendors){
   v.counter=wall(v.x,v.z+.8*v.side,1.98,.5,.88)
   v.awning=wall(v.counter.x,v.counter.z,2.24,1.08,.19,2.20)
+  for(const s of [-1,1])wall(v.x+.94*s,v.counter.z,.063,.077,1.4,.83)
 }
 // Double-ended halls: the same slabs define physical cover, optical
 // occlusion and the escape route from either side of each neighbourhood.
@@ -338,7 +344,20 @@ export const signalPosts=roadFixtures(wall,roads,roadDecor,riversideTrees)
 // lamps only need an id lookup for toppling and fallen shaft queries.
 const breakaway=new Map(signalPosts.map(p=>[p.id,p]))
 for(const b of solids){
+  const start=walls.length
   indexLot(b,walls)
+  if(b.signMounts)for(const post of b.signMounts){
+    const head=post.base+post.h
+    let foot=b.base
+    for(let i=start;i<walls.length;i++){
+      const slab=walls[i]
+      if(Math.abs(post.x-slab.x)>slab.w/2||Math.abs(post.z-slab.z)>slab.d/2)continue
+      if(slab.cuts?.some(({nx,nz,k})=>nx*post.x+nz*post.z>k))continue
+      foot=Math.max(foot,slab.base+slab.h)
+    }
+    post.base=foot
+    post.h=head-foot
+  }
   if(b.style==='streetPole')breakaway.set(b.post,{id:b.post,kind:'lamp',x:b.x,y:b.base,z:b.z})
 }
 export const breakawayPost=id=>breakaway.get(id)

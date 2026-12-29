@@ -17,7 +17,11 @@ function build(f){
 }
 test('nature · all districts keep physical trunks, six crown silhouettes and bounded opaque batches',t=>{
   const trees=decor.filter(o=>o.kind==='tree'),trunks=solids.filter(b=>b.style==='treeTrunk')
-  assert.equal(trees.length,595)
+  const palms=decor.filter(o=>o.kind==='campus'&&o.part==='palm')
+  assert.equal(trees.length,570+24)
+  assert.equal(decor.filter(o=>o.kind==='rides'&&o.id==='lantern').length,24)
+  assert.equal(palms.length,32)
+  for(const p of palms)assert.ok(solids.some(b=>b.x===p.x&&b.z===p.z&&b.h===p.h&&b.w===.48&&b.d===.48))
   assert.equal(trunks.length,trees.length)
   assert.equal(poles.length,57)
   assert.equal([...riversideTrees.values()].flat().length,39)
@@ -126,7 +130,7 @@ test('nature · packed bark, broad leaves and fronds are reproducible with cutou
   a.map.dispose();b.map.dispose();a.dispose();b.dispose()
 })
 
-test('nature · verges, meadow deposits and canopy tiers reuse the 143 original batches',t=>{
+test('nature · verges, meadow deposits and canopy tiers share one batch per planted sector',t=>{
   let clumps=0,patches=0,batches=0,triangles=0,street=0,bytes=0,compressed=0
   for(const cell of sectorLayout()){
     const hasTrees=cell.features.some(a=>a.kind==='tree')
@@ -175,6 +179,8 @@ test('nature · verges, meadow deposits and canopy tiers reuse the 143 original 
   }
   t.diagnostic(JSON.stringify({patches,clumps,batches,triangles,street,bytes,compressed}))
   assert.ok(patches>4000&&clumps>400)
-  assert.equal(batches,143)
+  const planted=new Set(decor.filter(o=>o.kind==='tree').map(o=>Math.floor(o.x/128)+128*Math.floor(o.z/128)))
+  assert.equal(batches,planted.size)
+  assert.ok(batches<=143)
   assert.ok(triangles+street<320000)
 })

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {PerspectiveCamera} from 'three'
 import {createSectors} from '../public/world-sectors.js'
 import { walls, nearbyWalls, airBounds } from '../public/map.js'
 import { rayBox, traceDeck, traceWall } from '../public/rules.js'
@@ -80,7 +81,8 @@ test('a forward jet preload stays resident through the old 18 m eviction band',(
   try{
     const loaded=new Set()
     const sectors=createSectors({add:m=>loaded.add(m),remove:m=>loaded.delete(m)})
-    const camera={position:{y:145,z:-832},far:506,updateProjectionMatrix(){}}
+    const camera=new PerspectiveCamera(60,16/9,.1,506)
+    camera.position.set(0,145,-832)
     const jet={kind:'jet',speed:55,yaw:-Math.PI/2}
     function move(x){
       camera.position.x=x

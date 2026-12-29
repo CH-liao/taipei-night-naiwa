@@ -3,7 +3,10 @@ import {names} from './architecture.js'
 
 // Four 512 × 256 bays per row. Mipmaps preserve the shape of complete rooms,
 // blinds and mullions as the camera moves from pavement to aircraft height.
-export const atlasHeight=3328
+// Two additional rows between the address grid and the legacy windows.
+// The last column spans both rows, giving vertical LED marquees a 1:4 cell.
+const facadeStart=1280
+export const atlasHeight=facadeStart+2560
 // UVs are shared by the static mesh builder and all sectors. The subdivision
 // avoids a separate material or an extra draw for individual address signs.
 export function cellRect(tile){
@@ -15,10 +18,12 @@ export function cellRect(tile){
     const n=tile-100
     return [n%8*256,Math.floor(n/8)*32,256,32]
   }
+  if(tile>=60)return [1536+(tile-60)*128,768,128,512]
+  if(tile>=54)return [(tile-54)%3*512,768+Math.floor((tile-54)/3)*256,512,256]
   if(tile>=47)return [(tile-47)%4*512,256+Math.floor((tile-47)/4)*256,512,256]
   const sub=tile>=32&&tile<38,small=sub&&tile>=34,bulbs=tile===46
   const id=bulbs?5:tile>=38?tile-38:8+(small?31:sub?30:tile)
-  return [id%4*512+(small?tile%2*256:0),768+Math.floor(id/4)*256+(sub&&(small?tile>=36:tile===33)?128:0),
+  return [id%4*512+(small?tile%2*256:0),facadeStart+Math.floor(id/4)*256+(sub&&(small?tile>=36:tile===33)?128:0),
     small?256:512,bulbs?16:sub?128:256]
 }
 const faces=['#9c836c','#ad8c7e','#c9ccbf','#bc9671','#884c45','#b88855','#556677','#71949a']
@@ -46,7 +51,7 @@ export function districtAtlas(){
     c.fillRect(x+4,y+25,24,1)
   }
   for(let i=0;i<47;i++){
-    const X=i%4*512,Y=i>=40?256+Math.floor((i-40)/4)*256:768+(Math.floor(i/4)+2)%10*256,k=i%8
+    const X=i%4*512,Y=i>=40?256+Math.floor((i-40)/4)*256:facadeStart+(Math.floor(i/4)+2)%10*256,k=i%8
     function rect(color,x,y,w,h){
       c.fillStyle=color;c.fillRect(X+x,Y+y,w,h)
     }
@@ -404,6 +409,82 @@ export function districtAtlas(){
     }
     rect(grad(0,256,'#040e1980','#1d364304','#0a132542'),0,0,512,256)
     for(let j=0;j<62;j++)rect('#2d271e1c',random()*508,0,1+random()*3,random()**3*156)
+  }
+  for(let tile=54;tile<=63;tile++){
+    const [x,y,w,h]=cellRect(tile),navy='#102337',white='#fff5d2'
+    const paint=(ink,a,b,u,v)=>{c.fillStyle=ink;c.fillRect(x+a,y+b,u,v)}
+    const print=(ink,text,a,b,size,width)=>{
+      c.fillStyle=ink;c.font='900 '+size+'px "Microsoft JhengHei",sans-serif'
+      c.fillText(text,x+a,y+b,width)
+    }
+    const shine=c.createLinearGradient?.(x,y,x+w*.52,y+h)
+    const k=tile-60
+    const neon=['#63efff','#ffc060','#81f5ed','#ffc176'][k]||'#74e3ea'
+    shine?.addColorStop(0,'#111c31')
+    shine?.addColorStop(.56,tile===61?'#922e39':tile===63?'#84432f':'#206073')
+    shine?.addColorStop(1,'#132232')
+    paint(shine||navy,0,0,w,h)
+    if(tile<56){
+      const highlight=tile===54?'#68f4ff':'#ffc364'
+      for(let i=0;i<8;i++){
+        const a=64*i
+        paint(navy,a,0,6,256)
+        paint('#cedfde',a+4,0,2,256)
+        for(let j=0;j<2;j++){
+          const b=j*128
+          const lit=random()<.31
+          paint(lit?'#ffda9575':'#a5e6fa23',a+7,b+6,56,107)
+          paint('#0b1b2b',a,b+113,64,15)
+          paint(lit?white:highlight,a+14,b+22,37,3)
+          for(let r=0;r<4;r++)paint('#08112096',a+7+r*14,b+86+random()*12,14,24)
+          paint('#b8edfb6e',a+13,b+4,5,107)
+          paint(highlight,a,b+122,64,j===0?1:3)
+        }
+        if(i%3===1)paint(highlight,a+6,0,3,256)
+      }
+    }else if(tile===56){
+      paint('#71372b',0,0,w,h)
+      for(let row=0;row<32;row++)for(let r=0;r<22;r++){
+        const a=r*24+row%2*12
+        if(a<w)paint(['#984936','#a14f39','#b35b42'][Math.floor(random()*3)],a,row*8,Math.min(23,w-a),7)
+      }
+      for(let i=0;i<5;i++)for(let j=0;j<2;j++){
+        const a=22+i*100,b=20+j*128
+        paint('#d6ba92',a-4,b-6,76,98)
+        paint(navy,a,b,68,85)
+        for(let r=0;r<3;r++)for(let s=0;s<2;s++)paint(i===1+j?'#f5cd88':'#52737c',a+4+r*21,b+4+s*40,18,36)
+        paint('#f5ddab',a-7,b+87,82,5)
+      }
+    }else if(tile===57){
+      for(let i=0;i<4;i++)for(let j=0;j<3;j++){
+        const a=i*128,b=j*85
+        paint(j===1?'#5c7280':'#778e9a',a+2,b+2,124,81)
+        paint('#c3d5d9',a+2,b+2,124,3)
+        for(let r=0;r<7;r++)paint('#263646',a+12,b+20+r*5,81,3)
+        paint(neon,a+113,b+15,4,52)
+        for(const offset of [8,73])paint('#1e3642',a+7,b+offset,4,4)
+      }
+    }else if(tile===58){
+      for(let i=0;i<35;i++){
+        const size=12+95*random()
+        paint(i<27?'#62f2dd':'#fdb554',32+i*13,185-size,9,size)
+      }
+      for(let i=0;i<6;i++)paint('#c0ddee66',28,64+i*24,452,1)
+      print(white,'南港動力  /  FLOW  02',255,37,30,412)
+      for(let i=0;i<24;i++)paint(i%3?'#85f6fe':'#1d98b6',30+i*19,216,16,13)
+    }else if(tile===59){
+      for(let i=0;i<28;i++)for(const b of [12,234])paint(white,10+i*18,b,9,9)
+      print(white,'西 門 映 街',256,109,76,427)
+      print('#76f1ee','N I G H T    S C R E E N',256,181,25,420)
+    }else{
+      for(const a of [6,119])paint(neon,a,8,3,496)
+      for(let i=0;i<10;i++)paint(i%3?neon:white,16+i*10,28,7,4)
+      const word=['雲端信義','未來電影','科技唱片','夜線電競'][k]
+      for(let i=0;i<4;i++)print(i===0?neon:white,word[i],64,105+86*i,70,92)
+      print(neon,['SKY','CINE','VINYL','PLAY'][k],64,455,23,94)
+      for(let i=0;i<7;i++)paint(neon,29+i*10,482,6,2+Math.abs(3-i)*2)
+      for(let b=10;b<505;b+=5)paint('#040d1c33',10,b,108,1)
+    }
   }
   const t=new T.CanvasTexture(canvas)
   t.colorSpace=T.SRGBColorSpace;t.anisotropy=4

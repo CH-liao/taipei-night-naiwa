@@ -963,7 +963,7 @@ export function buildCity(scene, renderer) {
   tileMap.anisotropy=anisotropy
   const indoor=batch(quad,weather(new T.MeshPhongMaterial({map:tileMap,specular:0x554c41,shininess:36}),'walls'))
   const showCars=showroom(scene,{box,bulb,glass,panel,surface,indoor,pool})
-  for (const { x, z, type, id } of shops) {
+  for (const { x, z, type, id, name } of shops) {
     if(type==='garage')continue
     const food = type === 'food', i = food ? 0 : 1
     const color = shopSigns[i][2]
@@ -1103,7 +1103,8 @@ export function buildCity(scene, renderer) {
     }
     box(0x293633, x, 3.52, z+3.81, 10.1, 1.29, 1)
     bulb(pearl, x, 2.85, z+3.95, 9.7, .055, .36)
-    sign(i, x, 3.52, z+4.33, 10, 1.24, 0)
+    // The two district fascias use the streamed district lettering atlas.
+    if(!name)sign(i, x, 3.52, z+4.33, 10, 1.24, 0)
     const bladeX = x + (food ? -4.6 : 4.6)
     box(0x162436, bladeX, 4.82, z+4.57, 1.08, 4.44, .36)
     sign(i, bladeX, 4.82, z+4.76, 1.07, 4.4, 0, true)

@@ -1,0 +1,11 @@
+import {campusPOIs} from './campus.js'
+import {halls} from './arcade.js'
+import {rides} from './rides.js'
+import {districts} from './world-regions.js'
+
+export const destinations=[
+  ...campusPOIs.map(p=>({...p,use:'公館校園'})),...rides.map(p=>({...p,use:'月台按 E 候車或登乘 · F 離座'})),
+  ...halls.map(p=>({...p,use:'走到機台前按 E 遊玩'})),
+  {name:'極限光軌特技場',x:8,z:-754,use:'向東加速飛躍'},
+  {name:'南港機甲整備庫',x:720,z:209,use:'重裝載具停放'},
+  ...districts.slice(14)]

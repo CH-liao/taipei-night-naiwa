@@ -1,6 +1,7 @@
 import { bounds, district, ground, nearbyPoles, nearbyWalls, parked, docks, spawns, walks,
   shops, venues, warehouse, marinas, expressRoads, water, deliveries } from './map.js'
-import { supplySites, riverZ, expressY, decor, parking } from './world-regions.js'
+import { supplySites, riverZ, expressY, decor, parking, crossesRoad } from './world-regions.js'
+import { arenaCaches, districtShops } from './arena.js'
 import { groups } from './arsenal.js'
 import { streetProps } from './roadside.js'
 
@@ -132,6 +133,31 @@ function add({x,z,y=ground(x,z),tag='street',access,type,region}) {
     if(!vicinity.has(v))vicinity.set(v,[])
     vicinity.get(v).push(row)
   }
+  return row
+}
+// IDs double as timer keys. Preserve each original slot even where a
+// replacement building occupied the old point or its approach. Evaluate
+// the closest open apron first, never projecting a box onto a roof.
+function place(p){
+  const exact=add(p)
+  if(exact)return exact
+  for(let r=0;r<=32;r+=2)for(let i=0;i<(r?12:1);i++){
+    const x=p.x+Math.round(r*Math.cos(i*Math.PI/6)),z=p.z+Math.round(r*Math.sin(i*Math.PI/6))
+    if(crossesRoad(x,z,.57))continue
+    const y=ground(x,z,p.y)
+    if(abs(y-p.y)>.5)continue
+    const row=add({...p,x,z,y,access:undefined})
+    if(row)return row
+  }
+  throw new Error('No clear supply approach near '+p.x+','+p.z)
+}
+// These intersections, cranes and hangar aprons were never released as
+// pickups. Replacing the scenery must not insert new IDs mid-sequence.
+function reserved({x,z}){
+  return (x===-296||x===-48)&&riverZ.some(v=>abs(z-v)===12)||
+    x===-268&&[480,576,672,780,900].includes(z)||x===-296&&z===780||
+    abs(x-96)===12&&abs(z+480)===48||
+    z===-737&&[727,771,815].includes(x)
 }
 const core=(x,z,type,tag,y)=>add({x,z,type,tag,y:y??ground(x,z)})
 // Retain the original ammunition and health/armour caches at their old
@@ -145,6 +171,7 @@ for(const [i,path] of walks.slice(1,20).entries()){
 
 core(9.8,-8.4,'patch','shop')
 for(const s of shops){
+  if(districtShops.includes(s))continue
   if(s.type==='garage')core(24,-68,'helmet','parking')
   else core(s.x+(s.type==='food'?-3:3),s.z+6.1,s.type==='food'?'patch':'vest','shop')
 }
@@ -170,7 +197,11 @@ for(const {x1,x2,z1,z2,w} of expressRoads){
     core(x1+(x2-x1)*d+(z2-z1)*k,z1+(z2-z1)*d-(x2-x1)*k)
   }
 }
-for(const p of supplySites)add(p)
+const streetAnchors=[]
+for(const p of supplySites)if(!p.expansion&&!reserved(p)){
+  const row=place(p)
+  streetAnchors.push({...p,id:row.id})
+}
 // Separate access paths above and below the expressway. Keep caches on
 // the shoulders so they cannot be collected from the crossing road below.
 for(let i=-5;i<=5;i++){
@@ -189,20 +220,16 @@ for(const z of riverZ){
 const streets=['smg','rifle','shells','grenade','smg','rifle','flash','sniper','shells','smoke','fire']
 const depot=['belt','rocket','launcher','rifle','smg','sniper','belt','launcher','rocket','shells','military']
 let ordinary=0,heavy=0
-for(const q of supplyPoints.slice()){
+for(const q of streetAnchors){
   const depotSite=['airport','industry','port'].includes(q.tag)
   if(!depotSite&&!['park','market','home','station','office','cinema'].includes(q.tag))continue
   if(!q.access||(!depotSite&&Number(q.id.slice(1))%2))continue
   const dx=q.access.x-q.x,dz=q.access.z-q.z,d=Math.hypot(dx,dz)
-  if(d<6)continue
+  // Deep factory halls and the runway threshold have no paired depot.
+  if(d<6||q.tag==='industry'&&d>20||q.tag==='airport'&&q.z===-737&&q.x===859)continue
   const type=depotSite?depot[heavy%depot.length]:streets[ordinary%streets.length]
-  // Both possible offsets use the source's verified street entrance.
-  const count=supplyPoints.length
-  for(const side of [-1,1]){
-    add({...q,x:q.x+side*7*dz/d,z:q.z-side*7*dx/d,type})
-    if(supplyPoints.length>count)break
-  }
-  if(supplyPoints.length>count)depotSite?heavy++:ordinary++
+  place({...q,x:q.x-7*dz/d,z:q.z+7*dx/d,type})
+  depotSite?heavy++:ordinary++
 }
 // Offset from the mid-block weapon pickups so both remain accessible.
 for(const x of [-96,-48,0,48,96])for(const z of [-77,-29,19,67]){
@@ -221,4 +248,10 @@ for(const z of [-576,-384,-192,0,192,336,528]){
   const y=expressY(z+7.8)
   add({x:-455,y,z:z+7.8,type:streets[ordinary++%streets.length],tag:'express',access:{x:-448,y,z:z+7.8}})
 }
+for(const q of arenaCaches)place({...q,tag:'arena'})
+for(const s of districtShops){
+  const food=s.type==='food'
+  place({x:s.x+(food?-3:3),z:s.z+6.1,y:0,type:food?'patch':'vest',tag:'shop'})
+}
+for(const p of supplySites)if(p.expansion)place(p)
 Object.freeze(supplyPoints)

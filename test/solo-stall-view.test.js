@@ -33,7 +33,7 @@ function marketGeometry(t){
     for(const b of local)covered.add(b.id)
     for(const batch of group.children){
       if(!batch.isInstancedMesh){
-        if(batch.material.map?.image?.width===1024)fixtures.push({mesh:batch})
+        if(batch.name==='district-signs'&&batch.material.map)fixtures.push({mesh:batch})
         continue
       }
       batch.geometry.computeBoundingBox()

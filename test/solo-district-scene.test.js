@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Group,PerspectiveCamera} from 'three'
+import {Frustum,Group,Matrix4,PerspectiveCamera,Vector3} from 'three'
+import {rides,ridePose} from '../public/rides.js'
 import {createSectors} from '../public/world-sectors.js'
 import {decor,solids,crossesRoad} from '../public/world-regions.js'
 import {walls,poles,nearbyWalls,roads,riversideTrees,expressRoads,outskirts,district} from '../public/map.js'
@@ -25,12 +26,78 @@ function stage(t){
       assert.ok(++n<300,'bounded preload')
     }while(cache.pending)
   }
-  return {root,signs,move}
+  return {root,signs,move,cache,camera}
 }
 
-test('street bays have room textures, recessed frames and a separate near layer with hysteresis',t=>{
-  const {root,signs,move}=stage(t)
+test('park rides skip instance uploads outside both cameras and reappear on the current server pose',t=>{
+  const {root,move,cache,camera}=stage(t)
+  move(54,-626,26)
+  camera.lookAt(54,16,-852)
+  cache.update(camera,null,240,undefined,0,8)
+  const batches=root.children.flatMap(g=>g.children.filter(m=>m.name.startsWith('park-')))
+  assert.deepEqual(new Set(batches.map(m=>m.name)),new Set(rides.map(r=>'park-'+r.id)))
+  const versions=()=>batches.map(m=>m.instanceMatrix.version)
+  const before=versions()
+  const rear=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+  camera.lookAt(54,16,-408)
+  for(const seconds of [8.5,9,10,11,12])cache.update(camera,null,seconds*30,null,0,seconds)
+  assert.ok(batches.every(m=>m.parent.visible),'the park remains loaded nearby')
+  assert.deepEqual(versions(),before)
+  const matrix=new Matrix4(),point=new Vector3()
+  function verifyVisible(seconds,mirror,updates){
+    // Interpolated server seconds may advance without an integer tick.
+    cache.update(camera,null,360,null,0,seconds,mirror)
+    assert.deepEqual(versions(),before.map(n=>n+updates))
+    for(const {id} of rides){
+      const seat=ridePose(id,seconds)
+      let nearest=Infinity
+      for(const batch of batches)if(batch.name==='park-'+id){
+        for(let i=0;i<batch.count;i++){
+          batch.getMatrixAt(i,matrix)
+          point.set(0,.5,0).applyMatrix4(matrix)
+          nearest=Math.min(nearest,point.distanceTo(seat))
+        }
+      }
+      assert.ok(nearest<.00015,id)
+    }
+  }
+  verifyVisible(12.01,rear,1)
+  camera.lookAt(54,16,-852)
+  verifyVisible(12.02,undefined,2)
+})
+
+function verifyDynamicBounds(root,camera,cache){
+  const lamps=solids.filter(b=>b.post)
+  const changes=new Map(lamps.map((b,i)=>[b.post,{tilt:Math.PI/2,fallYaw:i*.79}]))
+  let moved=false,tipped=false,checked=0
+  const candidates=root.children.filter(g=>g.visible).flatMap(g=>g.children.filter(
+    m=>m.isInstancedMesh&&m.geometry.type==='BoxGeometry'&&!m.name))
+  const original=candidates.map(m=>m.instanceMatrix.array.slice())
+  for(const [time,poles] of [[0,null],[43,changes],[96,null]]){
+    cache.update(camera,null,time,poles)
+    for(const [j,mesh] of candidates.entries()){
+      const {center:c,radius:r}=mesh.boundingSphere
+      const p=mesh.instanceMatrix.array,before=original[j]
+      for(let i=0;i<p.length;i+=16){
+        if(p[i+12]!==before[i+12]&&p[i+13]===before[i+13])moved=true
+        if(poles&&p[i+13]!==before[i+13])tipped=true
+        // The farthest corner of each world-aligned bounding box must fit
+        // the frozen sphere at all sampled light phases and pole angles.
+        const x=Math.abs(p[i+12]-c.x)+.5*(Math.abs(p[i])+Math.abs(p[i+4])+Math.abs(p[i+8]))
+        const y=Math.abs(p[i+13]-c.y)+.5*(Math.abs(p[i+1])+Math.abs(p[i+5])+Math.abs(p[i+9]))
+        const z=Math.abs(p[i+14]-c.z)+.5*(Math.abs(p[i+2])+Math.abs(p[i+6])+Math.abs(p[i+10]))
+        assert.ok(x*x+y*y+z*z<=r*r)
+        checked++
+      }
+    }
+  }
+  assert.ok(moved&&tipped&&checked>1000)
+}
+
+test('street bays have room textures, safe dynamic bounds and a separate near layer with hysteresis',t=>{
+  const {root,signs,move,cache,camera}=stage(t)
   move(720,288)
+  verifyDynamicBounds(root,camera,cache)
   for(const label of ['城南旅店','西門影城','松柏金融','動 力 機 房','松山空港  SONGSHAN'])assert.ok(signs.has(label))
   const cell=root.children.find(g=>g.userData.sector.x===704&&g.userData.sector.z===320)
   assert.ok(cell.userData.bays.loading>0)
@@ -70,7 +137,9 @@ test('Songshan has two runway ends per strip, five gate bridges and four open ha
   for(const label of ['松山機場　國內線','安檢入口　↑','H 01','H 02','H 03','H 04'])assert.ok(signs.has(label))
   let highPanels=0
   for(const g of root.children){
-    assert.ok(g.children.length<=7,'batch each material once')
+    const panes=g.children.filter(m=>m.name==='district-glass')
+    assert.ok(panes.length<=1&&panes.every(m=>m.isInstancedMesh&&m.material.transparent))
+    assert.ok(g.children.length-panes.length<=7,'keep original batches and at most one glazing draw')
     for(const m of g.children){
       const {position,uv}=m.geometry.attributes
       assert.ok(position.array.every(Number.isFinite))
