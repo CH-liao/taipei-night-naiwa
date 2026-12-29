@@ -108,7 +108,7 @@ function scan(site,out,aspect,offset){
       // Animate at 60 Hz. Sample at 15 Hz and double the rate for the
       // rotor. Stop after the last tread and the turn into the opening,
       // before the camera withdraws behind the cockpit and tail.
-      if(i%(v.kind==='gunship'?2:4)||phase>(v.kind==='gunship'?.797:.7))continue
+      if(i%(['gunship','stealth'].includes(v.kind)?2:4)||phase>(v.kind==='gunship'?.797:.7))continue
       const stage=q.approaching?'lead':phase<.17?'walk':phase<=.63?'main':'release'
       const summary=counts[stage]
       body.updateMatrixWorld(true)

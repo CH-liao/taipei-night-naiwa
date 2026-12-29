@@ -310,11 +310,17 @@ function* candidates(p,kind) {
 // Both the menu and the room use this search. The wire carries only a
 // craft kind. On each accepted command the server recomputes the search
 // synchronously, including all deliveries already made on this tick.
+// Match the two M menu branches, independent of a vehicle's physics type.
+const airSea=new Set('heli tandem gunship jet stealth vtol b2 mirage bizjet boat jetski catamaran yacht sub frigate'.split(' '))
+export const airSeaSlot=kind=>airSea.has(kind)
+export const sameSlot=(v,id,kind,order)=>v.summoned&&v.owner===id&&!!v.loan!==order&&
+  (order||airSeaSlot(v.kind)===airSeaSlot(kind))
+
 export function findCraftSite(p,kind,state,order=false) {
   if (!p || !state || typeof kind!=='string' || !Object.hasOwn(fleetSpecs,kind)) return null
   const r = size[kind], ctx = {
     state,
-    bodies:mobileBodies(state.vehicles,state.craft).filter(v=>!(v.summoned && v.owner===p.id && !!v.loan!==order)),
+    bodies:mobileBodies(state.vehicles,state.craft).filter(v=>!sameSlot(v,p.id,kind,order)),
     walkers:[...state.players.values(), ...state.npcs.values()].filter(a=>!a.vehicle)
   }
   const roads = streets.filter(s => p.x>s.x1-50 && p.x<s.x2+50 && p.z>s.z1-50 && p.z<s.z2+50)

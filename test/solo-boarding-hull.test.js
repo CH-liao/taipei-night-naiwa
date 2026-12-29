@@ -7,6 +7,7 @@ import {hasAccess,lowCockpit} from '../public/boarding-access.js'
 import {makeCar} from '../public/cars.js'
 import {person} from '../public/people.js'
 
+const frameCab=k=>['salvo','mammoth','apc','tank','military'].includes(k)
 const headgear=['helmet','visor','leftHorn','rightHorn']
 const poweredLifts=new Set(['mech','spider','skyfort','ufo','ufo2','hive','frigate'])
 const seats=allKinds.flatMap(kind=>Array.from({length:fleetSpecs[kind].seats},(_,seat)=>({kind,seat})))
@@ -49,7 +50,7 @@ function inspect(t,jobs){
       if(r.approach&&r.approach!==d.side)assert.ok(d.bumper,label+' wrong-side entry missing detour')
       if(options.parts===true)assert.ok(Number.isFinite(d.lowest),label)
       const lift=poweredLifts.has(kind)
-      const steps=hasAccess(kind)&&!lift&&!lowCockpit(kind)&&!options.ramp
+      const steps=hasAccess(kind)&&!frameCab(kind)&&!lift&&!lowCockpit(kind)&&!options.ramp
       assert.equal(d.observed.lift>0,lift,label+' powered lift')
       assert.equal(d.observed.steps>0,steps,label+' fixed steps')
       if(options.ramp){

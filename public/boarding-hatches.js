@@ -24,6 +24,10 @@ function split(source,planes){
   const start=source.drawRange.start,end=Math.min(index?.count??pos.count,start+source.drawRange.count)
   for(let i=start;i<end;i+=3){
     const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2
+    if(planes.lip&&[a,b,c].every(i=>Math.abs(pos.getX(i))>=planes.lip[0]&&pos.getY(i)<=planes.lip[1])){
+      body.push(a,b,c)
+      continue
+    }
     let rejected=false
     for(const [axis,dir,limit] of planes){
       if(dir*pos.getComponent(a,axis)<limit&&dir*pos.getComponent(b,axis)<limit&&dir*pos.getComponent(c,axis)<limit){
@@ -77,6 +81,7 @@ function aperture(info,m){
   const {kind,side,x,y,z,span,edge,deck,mode}=info
   const cover=mode==='canopy'&&m.name==='glass'
   const inner=side*x>0?Math.min(side*x+.07,edge-.32):side*x-.14
+  // Leave the track lip and the wheel skirt on the hull as hand/foot holds.
   const bottom=cover?0:Math.max(.07,deck-.052)
   const height=y+1.87
   const p=m.position
@@ -84,6 +89,7 @@ function aperture(info,m){
   const rear=lip?lip.back[2]+.035:-span,front=lip?lip.front[2]-.035:span
   const planes=[[1,1,bottom-p.y],[1,-1,p.y-height],[2,1,z+rear-p.z],[2,-1,p.z-z-front]]
   if(!cover)planes.push([0,side,inner-side*p.x])
+  if(kind==='tank'||kind==='apc')planes.lip=kind==='tank'?[1.31,1.47]:[1.31,1.21]
   return planes
 }
 
@@ -190,7 +196,7 @@ export function equipAccess(root,kind){
     if(last!==key){
       reset()
       last=key
-      if(!info.low){
+      if(!info.low&&info.climb?.type!=='sill'){
         root.add(group)
         moveEquipment=boardingSteps(group,info)
       }
@@ -198,7 +204,7 @@ export function equipAccess(root,kind){
         m.name==='coachwork'||m.name==='glass'||kind==='railtank'&&m.name==='turret'
       ))parts.push(m)
     }
-    group.visible=info.reach>.001
+    group.visible=!!moveEquipment&&info.reach>.001
     if(group.visible)moveEquipment(info)
     if(kind==='skycar')for(const m of root.children){
       if(m.name==='foldWing'&&side*m.position.x>0)m.position.z-=.61*info.open

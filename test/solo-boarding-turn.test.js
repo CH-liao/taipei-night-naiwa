@@ -72,7 +72,8 @@ test('delivery walks and bumper detours keep a continuous turn when sampled out 
     const rounded=copy(plan),car=copy({kind:v.kind,x:v.x,y:v.y,z:v.z,yaw:v.yaw})
     // Sample from the marker towards the door for both legs. Exit
     // samples therefore seek backwards through the server clock.
-    const at=(a,b,d)=>transferPose(a,b,a.start+(a.out?a.duration-d:d))
+    const scale=plan.kind==='stealth'?.7:plan.kind==='hive'&&!plan.out?1/1.3:1
+    const at=(a,b,d)=>transferPose(a,b,a.start+(a.out?a.duration-d*scale:d*scale))
     let prev=at(plan,v,0)
     const count=Math.ceil(120*walk.seconds)
     for(let i=1;i<=count+1;i++){

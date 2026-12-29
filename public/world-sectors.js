@@ -893,7 +893,8 @@ function* buildSector(spec,shared,job){
         const snap=changes?.get(post.id)
         const tilt=snap?.tilt??0,yaw=snap?.fallYaw??0
         if(tilt)tipped=true
-        if(post.tilt===tilt&&post.yaw===yaw)continue
+        if(post.tilt===tilt&&post.yaw===yaw&&post.ash===snap?.ashed)continue
+        post.ash=snap?.ashed
         const powerChanged=!!post.tilt!==!!tilt
         post.tilt=tilt;post.yaw=yaw
         rotation.makeRotationAxis(axis.set(Math.cos(yaw),0,-Math.sin(yaw)),tilt)
@@ -903,6 +904,7 @@ function* buildSector(spec,shared,job){
           p[12]-=post.x;p[13]-=post.y;p[14]-=post.z
           partMatrix.premultiply(rotation)
           p[12]+=post.x;p[13]+=post.y+.16*Math.sin(tilt);p[14]+=post.z
+          if(snap?.ashed)partMatrix.makeScale(0,0,0)
           mesh.setMatrixAt(i,partMatrix)
           mesh.instanceMatrix.clearUpdateRanges()
           mesh.instanceMatrix.needsUpdate=true

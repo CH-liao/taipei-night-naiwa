@@ -41,6 +41,7 @@ import {gunPose,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,st
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
+import {impactImpulse,impactOffset} from './impact-feedback.js'
 import {shotCue,reaction,swingAge,recoilMotion} from './feedback.js'
 import {ejectsShell,nearMiss,scarNormal,shellStep} from './feedback.js'
 import {tracks} from './tracks.js'
@@ -138,6 +139,9 @@ export function createView(canvas,options){
     return step.value
   }
   return (async()=>{
+    // Keep downloads, world data and menu bindings concurrent with playback.
+    // Defer WebGL uploads and shader compilation until the decoder is free.
+    if(globalThis.tnIntro.active)await globalThis.tnIntro.graphicsReady
     await new Promise(resolve=>setTimeout(resolve,0))
     // Yield to input, media and paint between CPU construction batches.
     while(true){
@@ -682,7 +686,27 @@ function* assembleView(canvas,options){
     sparks.push(s)
     return s
   }
-  let punch=0
+  let punch=0,impactKick=null
+  const violetCore=new T.Color(0xbfa6ff),violetEdge=new T.Color(0x881cff)
+  function forceLight(e){
+    const length=muzzle.distanceTo(end)
+    for(const [width,color,life] of [[.46,hot,.23],[1,violetCore,.21],[1.18,violetEdge,.29]]){
+      const beam=streak(muzzle,life,color)
+      beam.glow=width>.5
+      beam.mesh.lookAt(end)
+      beam.mesh.scale.set(e.width*width,e.width*width,length)
+      beam.mesh.position.lerp(end,.5)
+    }
+    if(!e.ash)return
+    for(let i=0;i<cosmetics(42);i++){
+      const flake=streak(end,.42+.37*(i%7)/6,i%6?grit:violetCore)
+      flake.moving=true
+      flake.mesh.position.x+=1.4*sin(2.4*i)
+      flake.mesh.position.z+=1.4*cos(2.4*i)
+      flake.mesh.scale.setScalar(.048+.028*(i%4))
+      flake.v.set(sin(2.4*i)*2,1+i%8*.49,cos(2.4*i)*2)
+    }
+  }
   function muzzleBurst(weapon){
     const size=weapon===12?.042:weapon===20?.27:baseOf(weapon)===4?.19:baseOf(weapon)===3?.09:.13
     for(let i=0;i<4;i++){
@@ -749,6 +773,7 @@ function* assembleView(canvas,options){
       const source=!e.escort&&models.get(e.source)?.pose
       muzzle.copy(source&&['ufo','ufo2','hive'].includes(source.kind)?gunPose(source).muzzle:e)
       end.set(e.tx,e.ty,e.tz)
+      if(e.forceBeam){muzzle.copy(e);forceLight(e);return}
       if(!previewed){
         const heavy=e.voice==='cannon'
         muzzleBurst(heavy?20:5)
@@ -786,6 +811,9 @@ function* assembleView(canvas,options){
       return
     }
     if(e.type==='crash'){
+      const vehicle=me.vehicle
+      if(vehicle&&!options.steady&&(vehicle===e.id||vehicle===e.other))
+        impactKick=impactImpulse(impactKick,e,vehicle,models.get(vehicle)?.pose,performance.now())
       const count=cosmetics(min(18,Math.ceil(e.speed)+3))
       for(let i=0;i<count;i++){
         const s=streak(e,.12+.012*i,i%2?flash:flare)
@@ -902,7 +930,7 @@ function* assembleView(canvas,options){
       if(globalThis.tnIntro?.active&&firstFrame&&prime===0&&!prepared&&
          !uploads.length&&t-lastPaint<.1)return
       if(camera.fov!==55||camera.near!==.035){camera.near=.035;camera.fov=55;camera.updateProjectionMatrix()}
-      kick=punch=0;recoilAge=1
+      kick=punch=0;impactKick=null;recoilAge=1
       primed=null
       guide.group.visible=false
       fields(t,null)
@@ -937,6 +965,8 @@ function* assembleView(canvas,options){
       const transfer=me.transfer&&pos.phase!=null?pos:null
       const mountId=transfer?me.transfer.id:me.vehicle
       const projectiles=track.projectiles(state.projectiles,t,view)
+      const linked=me.hp&&!transfer&&mount?.linkPilot===me.id
+      const remote=linked&&mount.linkRocket&&projectiles.get(mount.linkRocket)
       webs.step(dt,true)
       fields(t,projectiles)
       ordnance.update(dt,projectiles,options.steady)
@@ -961,7 +991,7 @@ function* assembleView(canvas,options){
       allowSight.coverage(seated?exterior?min(1,.12+1.23*exterior.ratio):1:
         min(1,max(.16,(rig.range-.24)/.74)))
       const localCar=cars.get(mountId),localCraft=craft.get(mountId)
-      const atWheel=rig.firstPerson&&!foreground.has(mountId)&&me.hp&&!view.photo&&
+      const atWheel=!linked&&rig.firstPerson&&!foreground.has(mountId)&&me.hp&&!view.photo&&
         (transfer?me.transfer.seat===0&&transfer.phase>.41:me.seat===0)
       const cabin=mirror.update(localCar,atWheel)
       const grips=localCar?.kind==='bike'||vehicleStats[localCar?.kind]?.bike||
@@ -990,6 +1020,11 @@ function* assembleView(canvas,options){
       kick=me.hp&&(!seated||me.rideGun)&&me.weapon===recoilWeapon?recoilMotion(me.weapon,recoilAge,aim):0
       if(!options.steady){
         camera.rotateX(kick)
+        if(impactKick&&!view.photo){
+          const shift=impactOffset(impactKick,me.vehicle,performance.now(),rig.firstPerson,aim)
+          if(!shift)impactKick=null
+          else camera.position.add(shift)
+        }
         if(punch>.001){
           fov-=punch*1.55
         }
@@ -1001,6 +1036,11 @@ function* assembleView(canvas,options){
         (mount.y-6)*.023,(rig.range-2)*.16)):.035
       if(camera.fov!==fov||camera.near!==near){
         camera.near=near;camera.fov=fov;camera.updateProjectionMatrix()
+      }
+      if(remote){
+        const v=remote,n=1/Math.max(1,hypot(v.vx,v.vy,v.vz))
+        camera.position.set(v.x+v.vx*n*.65,v.y+v.vy*n*.65,v.z+v.vz*n*.65)
+        camera.lookAt(v.x+v.vx,v.y+v.vy,v.z+v.vz)
       }
       if(view.photo){
         camera.position.set(...view.photo.from)
@@ -1069,7 +1109,16 @@ function* assembleView(canvas,options){
         }
       }
       view.mountSight=null
-      if(reticle&&transfer){
+      if(reticle&&linked){
+        guide.group.visible=false
+        reticle.style.visibility=''
+        positionMarker(reticle,50,50)
+        markClass(reticle,'scoped',false)
+        markClass(reticle,'aimed',true)
+        const readout=remote?'遙控導彈　高度 '+Math.round(remote.y)+' m　連線 '+Math.ceil(remote.fuse)+' 秒':
+          '艦載電腦　'+(mount.deckWait>0?'冷卻 '+Math.ceil(mount.deckWait)+' 秒':'發射就緒')
+        if(target.textContent!==readout)target.textContent=readout
+      }else if(reticle&&transfer){
         reticle.style.visibility='hidden'
         guide.group.visible=false
         if(target.textContent)target.textContent=''
@@ -1173,9 +1222,14 @@ function* assembleView(canvas,options){
           const self=a.id===me.id,item=key==='items'
           const dx=a.x-camera.position.x,dz=a.z-camera.position.z,d2=dx*dx+dz*dz
           const entry=models.get(a.id)
+          if(a.ashed&&!a.hp){
+            if(entry?.m.parent)world.remove(entry.m,entry.shade)
+            continue
+          }
           bounds.center.copy(a);bounds.center.y+=1
           bounds.radius=key==='craft'?max(7,craftStats[a.kind].radius):
             key==='vehicles'?(a.kind==='semi'&&!a.mode?10:max(5,vehicleStats[a.kind].radius)):a.vehicle?4:2.5
+          if(a.escorts?.length)bounds.radius+=150
           const occupied=a.seats?.some(id=>id&&players.has(id))
           const baseLimit=actorRange(key,a,occupied,combatLimit,camera.far)
           const limit=item||key==='projectiles'?baseLimit:max(baseLimit,opticalLimit)

@@ -11,8 +11,9 @@ for(const k of Object.keys(duration))duration[k]=seconds(duration[k])
 // On large aircraft or machines allow time to undo the harness and
 // open the cockpit before standing. This only extends the seated turn.
 // The yacht uses its extra time on the eight stairs instead.
+const transferScale=(kind,out)=>kind==='stealth'?.7:kind==='hive'&&!out?1/1.3:1
 const releaseTime={mirage:.48,hive:1.32,b2:1.28,stealth:.48,gunship:.61,skyfort:1.32,ufo2:.43,mech:.52}
-const climbTime=(kind,out)=>seconds(kind==='frigate'?2.7:kind==='yacht'?2.46:out&&releaseTime[kind]||0)
+const climbTime=(kind,out)=>seconds(kind==='apc'||kind==='tank'?.84:kind==='salvo'||kind==='mammoth'?.56:kind==='frigate'?2.7:kind==='yacht'?2.46:out&&releaseTime[kind]||0)
 function climbingPhase(plan,time){
   const base=duration[plan.style],extra=climbTime(plan.kind,plan.out)
   if(plan.out&&releaseTime[plan.kind]){
@@ -52,7 +53,7 @@ export function transferPlan(v,seat,spot,out,start){
   const aft=rear?shell?.quarter:shell?.doorStart
   const swing=Number.isFinite(aft)&&(!spec?.cab||seat<spec.cab.count)?aft:null
   const yaw=out?Math.atan2(x-v.x,z-v.z):spot.yaw
-  const plan={id:v.id,kind:v.kind,seat,out,start,duration:(v.kind==='jetski'?seconds(3.12):duration[style])+climbTime(v.kind,out),style,foot:{x,y,z,yaw},side,swing}
+  const plan={id:v.id,kind:v.kind,seat,out,start,duration:(v.kind==='jetski'?seconds(3.12):duration[style])+(style==='ramp'?0:climbTime(v.kind,out)),style,foot:{x,y,z,yaw},side,swing}
   if(swing!=null&&side!==seatSide(v.kind,seat))planDetour(plan,v)
   if(style==='door'&&spec.performance&&swing!=null){
     plan.handle=seconds(.29)
@@ -73,6 +74,7 @@ export function transferPlan(v,seat,spot,out,start){
       plan.duration+=plan.lead.seconds
     }
   }
+  plan.duration*=transferScale(v.kind,out)
   return plan
 }
 
@@ -230,9 +232,10 @@ export function driverPose(t,v,time){
 export function transferPose(plan,v,time){
   const {foot,seat,style,side}=plan
   const progress=Math.min(1,Math.max(0,(time-plan.start)/plan.duration))
-  const elapsed=time-plan.start
+  // The lead-in, lift and seat all use the original local phase clock.
+  const scale=transferScale(plan.kind,plan.out),elapsed=(time-plan.start)/scale
   const {route}=plan
-  const clock=plan.out?plan.duration-elapsed:elapsed
+  const clock=plan.out?plan.duration/scale-elapsed:elapsed
   if(plan.lead){
     const c=Math.cos(v.yaw),s=Math.sin(v.yaw),{seconds,points}=plan.lead
     const finalYaw=v.yaw-side*Math.PI/2
@@ -248,7 +251,7 @@ export function transferPose(plan,v,time){
   }
   const facing=v.yaw-(style==='ramp'||style==='pack'?0:side*(style==='bike'?.57:Math.PI/2))
   const walk=route&&clock<=route.seconds?walkRoute(plan,v,clock,facing):null
-  let phase=climbTime(v.kind,plan.out)?climbingPhase(plan,clock):plan.out?1-progress:progress,pull
+  let phase=style!=='ramp'&&climbTime(v.kind,plan.out)?climbingPhase(plan,clock):plan.out?1-progress:progress,pull
   if(plan.victim){
     // Hold the door open at phase .36 until the driver is clear.
     if(walk)phase=.205*walk.fraction

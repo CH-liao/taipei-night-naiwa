@@ -11,7 +11,8 @@
   const probe=window.__TN_INTRO_METRICS__
   const mark=(key,value=now())=>{if(probe)probe[key]=value}
   const loadWarning=5000
-  let finish,applyQuality,chosen=false,complete=false
+  let finish,applyQuality,chosen=false,complete=false,resumeGraphics
+  const graphicsReady=new Promise(resolve=>{resumeGraphics=resolve})
   mark('initMs')
   quality.innerHTML=get('options').content.querySelector('[data-setting="quality"]').innerHTML
   quality.value='mid'
@@ -43,6 +44,7 @@
 
   const intro=window.tnIntro={
     get active(){return !!finish},
+    graphicsReady,
     // The bundled map is evaluated before the first game frame. Let the
     // browser service video and input even before the WebGL view exists.
     // No dependency on a particular video frame or a foreground rAF.
@@ -132,6 +134,7 @@
       if(stopped)return
       stopped=true
       finish=null
+      resumeGraphics()
       mark('reason',reason)
       mark('stoppedMs')
       clearInterval(monitor)
@@ -214,4 +217,5 @@
     intro.stop('unavailable')
     get('intro')?.remove()
   }
+  if(!intro.active)resumeGraphics()
 })()

@@ -10,23 +10,23 @@ import {accessAt,hasAccess,lowCockpit} from '../public/boarding-access.js'
 
 const lowCars=['f1','gt1','dragster','hovercar','skycar','buggy','fang']
 const types={
-  cab:['salvo','mammoth','amphibian','military','armored','semi','ambulance','firetruck'],
+  cab:['amphibian','armored','semi','ambulance','firetruck'],
   coach:['bus','bizjet'],
-  track:['tank','apc','railtank','excavator'],
+  track:['railtank','excavator'],
   jet:['mirage','jet','stealth','b2','vtol'],
   skid:['heli','tandem','gunship'],
   marine:['boat','catamaran','sub'],
   deck:['yacht']
 }
 
-test('fixed boarding steps cover 26 models, all rows and both sides of each body',()=>{
+test('fixed boarding steps cover 21 models, all rows and both sides of each body',()=>{
   const fixed=Object.values(types).flat()
   const powered=['mech','spider','skyfort','ufo','ufo2','hive','frigate']
-  assert.equal(fixed.length,26)
-  assert.equal(new Set([...fixed,...powered,...lowCars]).size,40)
+  assert.equal(fixed.length,21)
+  assert.equal(new Set([...fixed,...powered,...lowCars,'salvo','mammoth','apc','tank','military']).size,40)
   for(const [kind,spec] of Object.entries(fleetSpecs)){
     assert.equal(!!lowCockpit(kind),lowCars.includes(kind),kind)
-    assert.equal(hasAccess(kind),fixed.includes(kind)||powered.includes(kind)||lowCars.includes(kind),kind)
+    assert.equal(hasAccess(kind),fixed.includes(kind)||['apc','tank','military'].includes(kind)||kind==='salvo'||kind==='mammoth'||powered.includes(kind)||lowCars.includes(kind),kind)
     if(!fixed.includes(kind))continue
     for(let seat=0;seat<spec.seats;seat++)for(const side of [-1,1]){
       const note=kind+'#'+seat+' on '+side
@@ -147,7 +147,7 @@ function scene(kind,seat,side){
         const phase=.215+.295*i/samples
         // Harness time is entirely above the ladder. Keep sampling
         // the exact same tread and grip even on the longer exits.
-        const seconds=out&&['b2','stealth','mirage','gunship'].includes(kind)?3.2/rate:plan.duration
+        const seconds=out&&['b2','stealth','mirage','gunship'].includes(kind)?3.2/rate*(kind==='stealth'?.7:1):plan.duration
         const clock=kind==='yacht'?(3.1*phase+2.46*i/samples)/rate:seconds*phase
         const time=out?plan.duration-clock:clock
         const frame=transferPose(plan,v,time)

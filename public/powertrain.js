@@ -7,8 +7,8 @@ const clamp=(x,a,b)=>min(b,max(a,x))
 const offRoad=new Set(['mammoth','salvo','buggy','suv','rally','military','apc','dirtbike','amphibian'])
 const front=new Set(['sedan','taxi','ambulance','bus'])
 const all=new Set(['mammoth','salvo','fang','rally','suv','military','apc','nova','apex','patrol','amphibian','firetruck'])
-const aero={apex:.26,viper:.44,sport:.08,gt:.1,gt1:.89,f1:1.12,motogp:.22,dragster:.07}
-const peak={f1:15000,gt1:9800,viper:8750,gt:6950,sport:8110,apex:9400,rally:7700,
+const aero={fang:.35,apex:.26,viper:.44,sport:.08,gt:.1,gt1:.89,f1:1.12,motogp:.22,dragster:.07}
+const peak={fang:9350,f1:15000,gt1:9800,viper:8750,gt:6950,sport:8110,apex:9400,rally:7700,
   superbike:14300,naked:10700,dirtbike:9100,motogp:16700,cruiser:5600,dragster:9700}
 export function buildPowertrain(k,s){
   const ev=k==='nova'||k==='hovercar',diesel=s.mass>3500,ratio=front.has(k)?1:all.has(k)?k==='apex'?.36:.5:0

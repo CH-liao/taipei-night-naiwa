@@ -1,7 +1,10 @@
 import {ground} from './public/map.js'
 import {traceWall,traceCar,lockPoint,traceScene,traceGlass,vehicleHealth} from './public/rules.js'
+import {limitTravel} from './public/flight.js'
+import {specialAirLimit} from './public/fleet-craft-physics.js'
 import {flies} from './public/flight-input.js'
-import {formation,formationPoint} from './public/formation.js'
+import {forceShot,sortie} from './mother-ship.js'
+import {formation} from './public/formation.js'
 import {fangRack,magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
 
 // Multipliers are per source. Impact impulse and cosmetic condition never
@@ -120,7 +123,8 @@ function refreshMagazine(world,v){
     return
   }
   if(weapon?.capacitor){
-    v.gunWait=Math.min(weapon.interval,Math.max(0,(v._.heavyReady??0)-world.time))
+    const ready=weapon.forceBeam?v._.forceReady:v._.heavyReady
+    v.gunWait=Math.min(weapon.interval,Math.max(0,(ready??0)-world.time))
     if(v.gunWait<1e-7)v.gunWait=0
     v.rounds=v.gunWait?0:1
     v.gunSpan=v.gunWait?weapon.interval:0
@@ -152,6 +156,11 @@ export function spendHeavy(world,v,weapon=heavyWeapon(v)){
   refreshMagazine(world,v)
   if(v.gunWait)return false
   v.rounds--
+  // The rocket rack and seeker both reach this point only on discharge.
+  if(v.kind==='hoverbike'){
+    v.bikeFiring=true
+    limitTravel(v,specialAirLimit(v))
+  }
   v.gunWait=v.gunSpan=v.rounds?(weapon?.interval??magazine.interval):(weapon?.reload??magazine.reload)
   v.reloadSlot=v.rounds?null:'rounds'
   // 350 ms spans 10.5 simulation steps. Carry the sub-step remainder
@@ -181,42 +190,25 @@ export function burstImpact(world,gun,p,v,target,point,dir,bodies){
   }
 }
 
-// One shared firing clock for all four drones. The pilot must hold fire
-// and keep the target in their sights. Both paths to the shot are swept.
-export function escortStep(world,v,bodies){
+export function escortStep(world,v,bodies,dt=1/30){
   const {cooldown,duration}=formation[v.kind],p=world.players.get(v.seats[0])
   v.wingWait=Math.max(0,v._.readyWing-world.time)
   if(!v.wingWait)delete v._.readyWing
   if(!v.wingLeft)return
   v.wingLeft=Math.max(0,v.wingWait-cooldown+duration)
-  if(!p?.hp||v._.wingPilot!==p.id||p.vehicle!==v.id||p.rideGun||v.grounded||!v.hp||v.returning||v.expired||v.ignition===false||p._.offlineSince!=null){
-    v.wingLeft=0
+  if(!p?.hp||v._.wingPilot!==p.id||p.vehicle!==v.id||p.rideGun||v.grounded||!v.hp||v.returning||v.expired||v.ignition===false||p._.offlineSince!=null)v.wingLeft=0
+  if(v.kind!=='hive')return
+  if(!v.wingLeft){
+    v.escorts=null
+    v._.wingTarget=null
     return
   }
-  if(v.kind!=='hive'||!v.wingLeft||world.time<v._.wingShot||world.time-p._.last>.6||!p._.input.fire)return
-  v._.wingShot=world.time+.34
-  const peers=bodies.filter(a=>a!==v),actors=world.actors.filter(a=>a.vehicle!==v.id)
-  const origin={x:v.x,y:v.y+.67,z:v.z},i=p._.input
-  const aim=traceScene(p,origin,direction(i.yaw,i.pitch),105,peers,actors,null,world.poles)
-  if(!aim.target)return
-  const drone=formationPoint(v,Math.floor((duration-v.wingLeft)/.34)%4)
-  function ray(from,to){
-    const x=to.x-from.x,y=to.y-from.y,z=to.z-from.z,r=Math.hypot(x,y,z)||.001
-    return {dir:{x:x/r,y:y/r,z:z/r},r}
-  }
-  const link=ray(origin,drone)
-  if(traceWall(origin,link.dir)<link.r)return
-  const {dir,r}=ray(drone,aim.end)
-  const {target,end,part}=traceScene(p,drone,dir,r+.4,peers,actors,null,world.poles)
-  if(target!==aim.target)return
-  p.protect=0
-  world.events.push({type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,voice:'mountedMG',pulse:true,escort:true,...drone,tx:end.x,ty:end.y,tz:end.z,targetId:target.id})
-  if(target.seats)world.dent(target,5,p,end,'bullet',6)
-  else world.hurt(target,5,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end})
+  sortie(world,v,p,bodies,dt)
 }
 
 export function stationStep(world,v,bodies,dt){
   if(!stations[v.kind])return
+  if(v.linkPilot){const pilot=world.players.get(v.linkPilot);if(pilot)pilot._.mountPress=null;return}
   v.recoil=Math.max(0,(v.recoil||0)-dt*(v.kind==='tank'?4.6:12))
   if(v.kind==='fang'||v.kind==='b2'||guided(v.kind)||stations[v.kind].gun.interval)refreshMagazine(world,v)
   else{
@@ -235,7 +227,7 @@ export function stationStep(world,v,bodies,dt){
   v.coax=!!i.coax&&hasSecondary(v.kind)
   const gun=gunOf(v)
   if(v.kind==='hoverbike')v._.inputSeeker=!!i.aim
-  if(v.kind==='spider'||v.kind==='railtank'||v.kind==='hoverbike')refreshMagazine(world,v)
+  if(v.kind==='hive'||v.kind==='spider'||v.kind==='railtank'||v.kind==='hoverbike')refreshMagazine(world,v)
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
   if(v._.nextPort!=null)v.port=v._.nextPort
@@ -264,6 +256,11 @@ export function stationStep(world,v,bodies,dt){
     refreshMagazine(world,v)
   }else if(gun.capacitor){
     if(v.gunWait)return
+    if(gun.forceBeam){
+      v._.forceReady=world.time+gun.interval
+      refreshMagazine(world,v)
+      return forceShot(world,v,p,bodies,pose,gun)
+    }
     v._.heavyReady=world.time+gun.interval
     refreshMagazine(world,v)
   }else if(gun.unlimited){

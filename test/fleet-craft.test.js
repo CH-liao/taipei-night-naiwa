@@ -585,7 +585,7 @@ test('all hull finishes respond to local impact zones without affecting another 
 test('replacement deliveries retain real hull impacts and strut state until a paid repair',()=>{
   for(const kind of ['sub','bizjet']){
     const w=new World(),p=w.add('tester','測試')
-    p.garage=[kind,'skycar']
+    p.garage=[kind,'heli']
     const order=k=>{
       command({world:w},p.id,'callCraft',k)
       const v=w.craft.find(v=>v.owner===p.id&&v.summoned)
@@ -597,7 +597,7 @@ test('replacement deliveries retain real hull impacts and strut state until a pa
     w.dent(v,45,null,{x:v.x+Math.sin(v.yaw),z:v.z+Math.cos(v.yaw)})
     if(kind==='bizjet')v.gearBent=1
     assert.ok(v.damage.front>0)
-    const other=order('skycar')
+    const other=order('heli')
     assert.equal(other.damage,null)
     const returned=order(kind)
     assert.equal(returned.hp,v.hp)
@@ -891,7 +891,7 @@ for(const kind of Object.keys(craftSpecs)){
     for(const body of [stock,boosted]){
       pilot(body,power,225)
       const ratio=kind==='skycar'?.78*.6:['hoverbike','jetpack','hovercar'].includes(kind)?.6:1
-      const top=kind==='ufo'||kind==='ufo2'?255/3.6:kind==='hoverbike'?125/3.6:craftTune(body).speed*ratio
+      const top=kind==='ufo'||kind==='ufo2'?255/3.6:kind==='hive'?150/3.6:kind==='hoverbike'?175/3.6:craftTune(body).speed*ratio
       assert.ok(Math.abs(body.speed-top)<.001,kind+' '+body.speed+' vs '+top)
       body.speed=6
       pilot(body,{},4)

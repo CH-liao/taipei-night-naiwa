@@ -3,7 +3,7 @@ import {climbMotion} from './boarding-climb.js'
 import {thigh,shin} from './stance.js'
 
 const {min,max,sin,cos,PI}=Math
-const lowHatches=new Set(['mammoth','military','mech','apc','tank','bus','firetruck'])
+const lowHatches=new Set(['mammoth','salvo','military','mech','apc','tank','bus','firetruck'])
 const mix=(a,b,k)=>a+(b-a)*k
 function ease(t,a,b){
   const u=max(0,min(1,(t-a)/(b-a)))
@@ -203,7 +203,8 @@ export function liftMotion(s,gait,limbs,body,seated,ride){
     // Lead with the near foot. The trailing heel bears the load
     // until the first foot has cleared the raised pad.
     const ground=(a.stop||0)*(1-ease(t,lead?.055:.102,lead?.117:.157))
-    const y=floor-ground+.101+edge+pivot+.104*step+.144*lift
+    const y=floor-ground+.101+edge+pivot+.104*step+.144*lift+
+      (a.kind==='tank'?.135*pulse(t,.48,.515,.563,.625):0)
     const toe=.089*lift-.061*step
     if(fireCab&&t>=.66){
       // The wheel arch is flush with the seat cushion. Reach forward

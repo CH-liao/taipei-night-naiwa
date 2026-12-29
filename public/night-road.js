@@ -1,6 +1,16 @@
 import {enamel,carbon,dark,steel,chrome,ice,red,amber,white,hull,well,cockpit,cabin,outline,
   tube,disc,oval,steps,sides,Y,PI,sin,cos,grille} from './utility-kit.js'
 
+import {cabSupports} from './cab-supports.js'
+
+// Permanent load-bearing bodywork between the axles, batched with the hull.
+function cabSills(m,kind){
+  for(const j of sides)for(const [x,y,w,z,d] of cabSupports[kind]){
+    m.add(carbon,j*x,y-.052,z,w,.104,d)
+    m.add(steel,j*x,y-.009,z,w-.018,.018,d-.036)
+    m.rail(dark,[j*(x-.055),y-.077,z],[j*.83,y+.19,z],.108)
+  }
+}
 const olive=0x454b38,orange=0xff6019
 // Stencils are part of the static vertex buffer, including the eyes and counters.
 export function stencil(m,x,y,z,size,digit,c=white){
@@ -23,6 +33,7 @@ export function stencil(m,x,y,z,size,digit,c=white){
 
 function salvo(ctx){
   const {m,s,moving}=ctx
+  cabSills(m,'salvo')
   hull(m,enamel,[[-4,1.25,.68,1.47],[1.54,1.25,.65,1.47],[1.85,1.18,.7,1.92],
     [3.92,1.18,.68,1.92],[4.06,1.06,.89,1.78]],0,.1,well(s,1.92,3.51))
   cockpit(ctx);cabin(ctx)
@@ -41,7 +52,7 @@ function salvo(ctx){
     m.add(red,j*1.04,.85,-4.13,.27,.139,.029)
     tube(m,orange,[[j*.74,.77,4.14],[j*.74,.525,4.17],[j*.52,.525,4.17],[j*.52,.77,4.14]],.044)
     m.add(dark,j*1.219,.831,-.183,.18,.61,1.04)
-    for(let i=0;i<2;i++)m.add(steel,j*1.176,.615+i*.26,3.65,.23,.061,.528)
+
     stencil(m,j*1.32,1.6,-2.28,.195,2)
   }
   disc(m,dark,0,1.72,-1.76,2.39,.23,2.39)
@@ -69,6 +80,7 @@ function salvo(ctx){
 
 function mammoth(ctx){
   const {m,s,moving}=ctx
+  cabSills(m,'mammoth')
   hull(m,enamel,[[-2.8,1.05,1.88,2.34],[-.55,1.083,1.44,2.405],[.85,1.083,1.44,2.405],
     [1.24,1.09,1.9,2.405],[2.71,1.026,1.89,2.347]],0,.07,well(s,-.446,1.005))
   cockpit(ctx);cabin(ctx)

@@ -1,0 +1,74 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {World} from '../sim.js'
+import {parkedCraft,navigate} from '../public/flight.js'
+import {gunOf} from '../public/gunnery.js'
+import {deckTick} from '../deck-link.js'
+import {callCraft} from '../summon-system.js'
+const dt=1/30
+function sortie(){
+  const world=new World(),p=world.add('solo','solo')
+  const ship=callCraft(world,p,'frigate')
+  Object.assign(ship,{x:400,z:-940,y:120,yaw:0,extension:1})
+  world.craft=[ship];world.vehicles=[];world.npcs=[];world.actors=[p]
+  world.board(p,ship,0,true)
+  const order=op=>world.act(p.id,'equipment',op)
+  order('launch')
+  assert.equal(world.projectiles.length,0)
+  order('mode')
+  order('launch')
+  const g=world.projectiles.at(-1)
+  assert.ok(g&&g.id===ship.linkRocket)
+  const tick=(x=0,z=0)=>{
+    world.input(p.id,{x,z,yaw:0,pitch:0})
+    world.time+=dt
+    deckTick(world,ship)
+    world.projectiles=world.projectiles.filter(a=>world.projectileStep(a,dt))
+  }
+  return {world,p,ship,g,order,tick}
+}
+test('frigate launches from the forward cell, sweeps into a target and hands back both guns',()=>{
+  const {world,p,ship,g,tick}=sortie()
+  assert.equal(g.z,ship.z+7.91)
+  assert.equal(g.x,ship.x+1.094)
+  assert.equal(g.y,ship.y+2.37)
+  for(let i=0;i<30;i++)tick()
+  const target=Object.assign(parkedCraft({kind:'heli',x:g.x,z:g.z+60,yaw:0},930),{grounded:false,y:g.y-.5})
+  world.craft.push(target)
+  for(let i=0;i<35&&world.projectiles.length;i++)tick()
+  assert.equal(target.hp,0)
+  assert.equal(ship.linkPilot,null)
+  assert.ok(world.events.some(e=>e.type==='boom'&&e.projectile===g.id&&e.radius===23))
+  assert.notEqual(gunOf({...ship,coax:true}),gunOf({...ship,coax:false}))
+  assert.ok(p.hp)
+})
+test('steering the missile does not drive the frigate and reconnect cannot bypass the 30 second timer',()=>{
+  const {world,p,ship,g,order,tick}=sortie()
+  for(let i=0;i<32;i++)tick()
+  for(let i=0;i<5;i++)tick(1,-1)
+  assert.ok(g.vx<0&&g.vy<0)
+  for(let i=0;i<10;i++)tick(-1,1)
+  assert.ok(g.vx>0&&g.vy>0)
+  order('mode');tick()
+  assert.ok(!world.projectiles.length&&!ship.linkPilot)
+  order('mode');world.time=29.99;order('launch')
+  assert.ok(!ship.linkRocket)
+  world.time=30;order('launch')
+  assert.ok(ship.linkRocket)
+  const w=new World(),u=w.add('driver','solo'),v=callCraft(w,u,'frigate')
+  v.linkPilot=u.id
+  const yaw=v.yaw
+  for(let i=0;i<60;i++)navigate(v,{x:1,z:1},dt,[],()=>{},()=>true)
+  assert.equal(v.speed,0);assert.equal(v.yaw,yaw)
+})
+for(const reason of ['death','wreck','leave','timeout','disconnect'])test('deck link releases on '+reason,()=>{
+  const {world,p,ship,g,tick}=sortie()
+  if(reason==='death')p.hp=0
+  if(reason==='wreck')ship.hp=0
+  if(reason==='leave')ship.seats[0]=null
+  if(reason==='timeout')g.fuse=.01
+  if(reason==='disconnect')p._.offlineSince=1
+  tick()
+  assert.ok(!ship.linkPilot&&!ship.linkRocket&&!world.projectiles.length)
+  assert.ok(ship.deckWait>29)
+})

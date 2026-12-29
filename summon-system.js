@@ -1,7 +1,7 @@
 import { parkedCraft } from './public/flight.js'
 import { docks } from './public/map.js'
 import { emptyDamage,craftSpecs as craftStats, fleetSpecs, roadSpecs } from './public/rules.js'
-import { findCraftSite } from './public/summon-sites.js'
+import { findCraftSite, airSeaSlot, sameSlot } from './public/summon-sites.js'
 import { gap } from './public/contracts.js'
 
 const replaceDelay = 7.5
@@ -13,8 +13,14 @@ const remaining = (fleet,time) => Math.max(0,Math.ceil((fleet.ready-time-1e-8)*2
 // The room keeps this small service record in the player's private fields.
 // Restoring a reserved session resumes the same record. An empty pilot
 // seat or passenger takeover never changes the identity of the summoner.
-function findRecall(world,id,ordered=false) {
-  return [world.craft,world.vehicles].find(list=>list.some(v=>v.summoned&&v.owner===id&&!!v.loan!==ordered))
+function syncCooldowns(p,time){
+  const {fleet,airSeaFleet}=p._
+  p.roadCooldown=fleet?remaining(fleet,time):0
+  p.airSeaCooldown=airSeaFleet?remaining(airSeaFleet,time):0
+  p.callCooldown=Math.max(p.roadCooldown,p.airSeaCooldown)
+}
+function findRecall(world,id,kind,ordered=false) {
+  return [world.craft,world.vehicles].find(list=>list.some(v=>sameSlot(v,id,kind,ordered)))
 }
 function resetHull(v,kind){
   v.hp=fleetSpecs[kind].hp
@@ -26,7 +32,7 @@ function resetHull(v,kind){
 
 export function resetFleetCondition(world,p){
   delete p._.storedCars
-  for(const fleet of [p._.fleet,p._.specialOrder]){
+  for(const fleet of [p._.fleet,p._.airSeaFleet,p._.specialOrder]){
     if(fleet)for(const [kind,stock] of Object.entries(fleet.stock))resetHull(stock,kind)
   }
   for(const list of [world.vehicles,world.craft])for(const v of list){
@@ -44,7 +50,7 @@ function remember(world,v) {
   // Hoverbike missiles use a launch timer, not a finite ammunition pack.
   // Neither reordering the same model nor alternating models repairs it.
   v._.fleet.stock[v.kind] = {
-    readyWing:v._.readyWing,venom:v._.venom,heavyReady:v._.heavyReady,charge:v.charge,warningSmoke:v.warningSmoke,hp:v.hp, depleted:v.depleted, broken:v.broken, damage:v.damage, gearBent:v.gearBent, reloadAt:world.time+(v.cooldown||0),
+    deckReady:v._.deckReady,forceReady:v._.forceReady,readyWing:v._.readyWing,venom:v._.venom,heavyReady:v._.heavyReady,charge:v.charge,warningSmoke:v.warningSmoke,hp:v.hp, depleted:v.depleted, broken:v.broken, damage:v.damage, gearBent:v.gearBent, reloadAt:world.time+(v.cooldown||0),
     ...(v.rounds!=null||v.belt!=null?{mount:{reloadSlot:v.reloadSlot,rounds:v.rounds,belt:v.belt,gunSpan:v.gunSpan,
       ready:world.time+(v.gunWait||0)}}:{}),
     pressure:v.pressure,punctures:v.punctures,lightsBroken:v.lightsBroken,frontWing:v.frontWing
@@ -69,13 +75,13 @@ export function callCraft(world,p,kind,order=false) {
   const tell = text => world.notice(p.id,text)
   if (p.vehicle || p.parachute || p.swimming || p.bail || p.airborne || p._.stun ||
       p.primed || p.rescue || p.waitingSpawn) return tell('請先在地面站穩再召喚')
-  const key=order?'specialOrder':'fleet'
+  const key=order?'specialOrder':airSeaSlot(kind)?'airSeaFleet':'fleet'
   const fleet = p._[key] ??= {ready:0, stock:{}}
-  const list=findRecall(world,p.id,order)
-  const previous=list?.find(v=>v.summoned&&v.owner===p.id&&!!v.loan!==order)
+  const list=findRecall(world,p.id,kind,order)
+  const previous=list?.find(v=>sameSlot(v,p.id,kind,order))
   if (previous && !previous.hp) wreck(world,previous)
   const cooldown=remaining(fleet,world.time)
-  if(!order)p.callCooldown=cooldown
+  if(!order)syncCooldowns(p,world.time)
   if (cooldown) return tell('召喚冷卻中，還有 ' + cooldown + ' 秒')
   if (previous && (occupied(previous) || !stopped(previous)))
     return tell('原載具仍有人搭乘或尚未停穩')
@@ -92,6 +98,8 @@ export function callCraft(world,p,kind,order=false) {
   if (saved) {
     craft.hp = saved.hp
     craft._.venom=saved.venom
+    if(saved.deckReady)craft._.deckReady=saved.deckReady
+    if(saved.forceReady)craft._.forceReady=saved.forceReady
     if(saved.readyWing)craft._.readyWing=saved.readyWing
     craft._.heavyReady=saved.heavyReady
     if(saved.charge!=null)craft.charge=saved.charge
@@ -118,7 +126,7 @@ export function callCraft(world,p,kind,order=false) {
   target.push(craft)
   if(order)world.applyMods(p,kind)
   fleet.ready = world.time + replaceDelay
-  if(!order)p.callCooldown = replaceDelay
+  if(!order)syncCooldowns(p,world.time)
   world.events.push({type:'craftDelivery',id:p.id,vehicle:craft.id,kind,...site.point})
   return craft
 }
@@ -170,6 +178,6 @@ export function stepSummons(world,dt) {
     list.splice(i,1)
   }
   for (const p of world.players.values()) {
-    if (p._.fleet) p.callCooldown = remaining(p._.fleet,world.time)
+    if (p._.fleet||p._.airSeaFleet) syncCooldowns(p,world.time)
   }
 }

@@ -12,7 +12,7 @@ export function secureAirfield(add,art){
     const length=u-x+v-z,n=Math.ceil(length/58)
     for(let i=0;i<n;i++){
       const a=x+(u-x)*(i+.5)/n,b=z+(v-z)*(i+.5)/n
-      add(a,b,(u-x)/n||.24,(v-z)/n||.24,2.68,0,0x56646a,'perimeter').hidden=true
+      add(a,b,(u-x)/n||.24,(v-z)/n||.24,5.36,0,0x56646a,'perimeter').hidden=true
       art('fence',a,b,0,{length:length/n,across:x!==u})
     }
   }
@@ -52,7 +52,7 @@ export function renderPerimeter(a,{box,light,detail,panel,quad}){
     return
   }
   function run(offset,y,w,h,d,c,fn=box){
-    fn(x+(across?offset:0),y,z+(across?0:offset),across?w:d,h,across?d:w,c)
+    fn(x+(across?offset:0),y*2,z+(across?0:offset),across?w:d,h*2,across?d:w,c)
   }
   run(0,.27,length,.54,.32,0x8b908b)
   run(0,1.31,length,1.58,.13,0x4f6269)

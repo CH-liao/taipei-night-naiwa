@@ -338,6 +338,8 @@ export function followCamera(camera){
     if(!me){mode=null;return}
     const {settings}=view
     const frame=me.transfer&&pos.phase!=null?pos:null
+    // Match the damping and maximum camera travel to the shortened transfer.
+    if(frame&&me.transfer.kind==='stealth')dt/=.7
     // Hold a clear side view below the rotor disc while the passenger
     // steps through the opening. A flight deck needs the full travel time.
     const sideHold=frame&&!settings?.firstPerson&&['heli','vtol','gunship'].includes(me.transfer.kind)
@@ -353,7 +355,7 @@ export function followCamera(camera){
       me.transfer?.victim||settings?.firstPerson||fanExit||me.transfer?.route?me.transfer:null,!!settings?.firstPerson,dt)
     const sideView=frame&&(!pulling||fanExit||me.transfer.route&&!me.transfer.victim)&&!settings?.firstPerson&&!settings?.steady&&settings?.follow!=='off'&&!view.rear
     const shot=sideView&&(cars.has(me.vehicle)||craft?.has(me.vehicle))&&accessShots[me.kind]
-    const walkTime=shot?(me.transfer.out?1-frame.progress:frame.progress)*me.transfer.duration:0
+    const walkTime=shot?(me.transfer.out?1-frame.progress:frame.progress)*me.transfer.duration/(me.transfer.kind==='stealth'?.7:1):0
     const arrival=shot?easePhase(walkTime,0,.56/boardingRate):0
     const handoff=shot?easePhase(frame.phase,shot[3],.986):0
     const crouched=sideView&&riderEye[me.kind]?easePhase(frame.phase,.09,.33)*(1-easePhase(frame.phase,.74,.95)):0
@@ -771,7 +773,7 @@ export function followCamera(camera){
       // A large roof or a column just outside the centre ray can shorten
       // a long chase arm by metres. Limit the dolly and recheck the new
       // segment so smoothing can never move the lens through a wall.
-      const move=p.distanceTo(lastLens),limit=dt*23
+      const move=p.distanceTo(lastLens),limit=dt*(frame&&me.transfer.kind==='stealth'?17.85:23)
       if(move>limit&&(move<9||shot||settling)){
         if(shot&&!me.transfer.out)settling=me.vehicle
         p.lerp(lastLens,1-limit/move)

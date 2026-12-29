@@ -98,14 +98,16 @@ test('all models share finite boarding poses with reversible endpoints at rotate
           z:v.z-Math.cos(v.yaw)*(spec.d/2+2.16),y:v.y,yaw:v.yaw}:foot
         const plan=transferPlan(v,seat,target,out,99)
         styles.add(plan.style)
-        const direct=rate*(plan.duration-(plan.route?.seconds||plan.lead?.seconds||0))
+        const direct=rate*(plan.duration*(kind==='stealth'?1/.7:kind==='hive'&&!out?1.3:1)-(plan.route?.seconds||plan.lead?.seconds||0))
         if(kind==='frigate')assert.ok(Math.abs(direct-5.8)<1e-6)
+        else if(kind==='apc'&&plan.style!=='ramp'||kind==='tank')assert.ok(Math.abs(direct-4.04)<1e-6)
+        else if(kind==='salvo'||kind==='mammoth')assert.ok(Math.abs(direct-3.76)<1e-6)
         else if(kind==='yacht')assert.ok(direct>=5.4&&direct<=5.6,'allow each of eight stairs a loaded step')
         else if(out&&['hive','mirage','b2','stealth','gunship','skyfort','ufo2','mech'].includes(kind)){
           const seconds={mirage:3.68,hive:4.52,b2:4.48,stealth:3.68,gunship:3.81,skyfort:4.52,ufo2:3.63,mech:3.72}
           assert.ok(Math.abs(direct-seconds[kind])<1e-6,kind+' release timing')
           // The added time is spent opening the cockpit, never slowing the steps.
-          const footTime=plan.start+(direct-3.2*.5)/rate
+          const footTime=plan.start+(direct-3.2*.5)/rate*(kind==='stealth'?.7:1)
           assert.ok(Math.abs(transferPose(plan,v,footTime).phase-.5)<1e-6,kind+' step timing')
         }else assert.ok(direct>=2.6-1e-8&&direct<=3.3+1e-8)
         for(let i=0;i<=100;i++){
@@ -153,8 +155,9 @@ test('the trip from distant delivery markers respects the walk speed before moun
     const plan=p.transfer
     assert.ok(plan.lead&&plan.duration<=8,kind)
     let prev=plan.foot
-    for(let i=0;i*dt<=plan.duration;i++){
-      const pose=transferPose(plan,v,plan.start+i*dt)
+    const sample=kind==='stealth'?dt*.7:dt
+    for(let i=0;i*sample<=plan.duration;i++){
+      const pose=transferPose(plan,v,plan.start+i*sample)
       const step=Math.hypot(pose.x-prev.x,pose.z-prev.z)
       assert.ok(step<rate*(pose.approaching?.12:.16),kind+' moved '+step+' at tick '+i)
       prev=pose

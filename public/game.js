@@ -318,7 +318,6 @@ async function copyInvite(){
 }
 $('invite').onclick=copyInvite
 $('quick').onclick=()=>invite?start('join',invite):start('quick')
-$('create').onclick=()=>start('create')
 $('join').onclick=()=>{
   dialog('輸入房號','<input id="code" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="3 位數房號" aria-label="房號"><button class="primary" id="go">加入房間</button>')
   $('code').focus()
@@ -497,6 +496,9 @@ function connect(ready){
       coax=false;localShot=0;view.plate=null
       if(!transferChanged&&!transferring)resetInput()
     }
+    const link=me.kind==='frigate'&&state.craft.get(me.vehicle)?.linkPilot===me.id
+    if(view.linkActive&&!link)resetInput(true)
+    view.linkActive=link
     if(transferChanged)resetInput(true)
     if(spawn||msg.full)view.gestures.clear()
     view.gestures.prune(state.players)
@@ -658,7 +660,10 @@ function eventEffect(e){
     return
   }
   if(e.type==='pole'||e.type==='glass'){
-    if(e.type==='pole')scene.effect({...e,type:'crash',y:e.y+.64,speed:12},me)
+    if(e.type==='pole'){
+      const body=state.vehicles.get(e.id)??state.craft.get(e.id)
+      scene.effect({...e,type:'crash',y:e.y+.64,speed:body?max(3,hypot(body.speed,body.lateral||0)):12},me)
+    }
     if(e.type==='glass'){
       scene.effect(e,me)
       const now=performance.now()
@@ -985,6 +990,11 @@ document.addEventListener('keydown',e=>{
   // before rejecting autorepeat, so a held Tab cannot move keyboard focus.
   e.preventDefault()
   if(interrupted||e.repeat||!me.hp||leaving||backoff)return
+  if(code==='KeyP'&&!picker.held&&!wheel.active){
+    releasingPointer=!!document.pointerLockElement
+    resetInput();showMap(room,me,state,act)
+    return
+  }
   if(me.transfer&&!travelKeys.has(code))return
   if(picker.held||wheel.active&&!wheelKeys.has(code))return
   if(e.code==='ShiftLeft'||e.code==='ShiftRight'){
@@ -993,6 +1003,11 @@ document.addEventListener('keydown',e=>{
   }
   if(me.transfer){keys.add(code);return}
   if(me.attraction&&code!=='KeyY'&&code!=='KeyF'&&code!=='KeyP')return
+  if(code==='Space'&&me.kind==='frigate'&&state.craft.get(me.vehicle)?.linkPilot===me.id){
+    e.preventDefault()
+    if(!e.repeat)act('equipment','launch')
+    return
+  }
   if(code==='KeyM'){
     e.preventDefault()
     if(me.vehicle||me.parachute||me.swimming||me.bail)return notify('請先回到地面，再召喚載具')
@@ -1045,10 +1060,6 @@ document.addEventListener('keydown',e=>{
     else if(open){resetInput();store(shop,act,me)}
   }
   if(code==='KeyF')act('enter',held('ShiftLeft')?'steal':undefined)
-  if(code==='KeyP'){
-    releasingPointer=!!document.pointerLockElement
-    resetInput();showMap(room,me,state,act)
-  }
   if(code==='KeyJ'){resetInput();showBoard(room,me,state,act)}
   if(me.vehicle&&me.seat===0){
     const value={KeyN:'horn',KeyL:'beam',KeyO:'engine',KeyT:'park',Comma:1,Period:2,Slash:3}[code]
@@ -1155,7 +1166,7 @@ document.addEventListener('mouseup',e=>{
   if(e.button===2){syncScope(view,null);if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=held('KeyL')&&!fighter(me.kind)&&guided(state.craft.get(me.vehicle)?.kind)}
   if(e.button===1&&!document.pointerLockElement)look.reset(null,performance.now())
   if(!e.buttons){
-    if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'已鎖定 · 移動滑鼠轉向　左鍵攻擊':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
+    if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
     acquiring=false;if(!document.pointerLockElement)look.reset(null,performance.now())
   }
   input()
@@ -1167,7 +1178,7 @@ document.addEventListener('pointerlockchange',()=>{
   look.reset(null,performance.now())
   const cancelled=!document.pointerLockElement&&!releasingPointer&&!panel.open&&cancelPicker()
   if(!document.pointerLockElement)releaseControl()
-  else if(cameraControl)$('focusHint').textContent='已鎖定 · 移動滑鼠轉向　左鍵攻擊'
+  else if(cameraControl)$('focusHint').textContent=''
   if(cancelled)return
   if(releasingPointer||document.pointerLockElement){releasingPointer=false;return}
   if(!document.pointerLockElement&&me?.hp&&!panel.open&&!me.arcade){

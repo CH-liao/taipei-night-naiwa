@@ -131,8 +131,8 @@ for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
       for(let i=0;i<115;i++)step(cruise)
       assert.ok(v.grounded)
       const groundSpeed=v.speed,bike=kind==='hoverbike'
-      if(bike)assert.equal(Math.round(groundSpeed*3.6),125)
-      const cap=bike?125/3.6:groundSpeed*.6
+      if(bike)assert.equal(Math.round(groundSpeed*3.6),175)
+      const cap=bike?175/3.6:groundSpeed*.6
       assert.ok(groundSpeed>18)
       if(kind==='skycar')v.mode=v.deploy=1
       const speed=()=>Math.hypot(v.speed,v.lateral)

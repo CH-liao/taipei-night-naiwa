@@ -28,7 +28,7 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
 })
 export const stations={
   frigate:station({...cannon,damage:244,blast:106,radius:6.8,interval:2.45,reload:5,clip:5},2.1,PI,-.4,1.15),
-  salvo:station({...rocket,speed:74,damage:101,blast:51,radius:4.2,clip:6,interval:.4,reload:8,range:192},1.58,PI,-.09,.77),
+  salvo:station({...rocket,speed:148,damage:101,blast:51,radius:4.2,clip:12,interval:.2,reload:4,range:192},1.58,PI,-.09,.77),
   fang:station({...mg,damage:8,splash:2,structure:2.6,range:130},5.4,.36,-.16,.31),
   mammoth:station({...mg,damage:10,splash:2,range:155,spread:.032},4.1,PI,-.69,1.03),
   hive:station(capacitor('電漿砲',.68,'autocannon',108,155,44,20,3.4,20),5,PI,-PI/2,PI/2),
@@ -37,7 +37,7 @@ export const stations={
   railtank:station(capacitor('電磁軌道砲',2.6,'cannon',202,240,380,28,2,380,{piercing:true}),3.32,PI,-1.46,.94),
   spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,8.4,0,{web:true,stun:3.2}),6.4,PI,-1.46,1.13),
   skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-PI/2,0.64),
-  ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',75,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,PI/2),
+  ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',112.5,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,PI/2),
   hovercar:station(mg,5,1.75,-PI/2,.32),
   ufo:station(pulse,4.5,PI,-PI/2,PI/2),
   heli:station(mg,6,2,-PI/2,.22),tandem:station(mg,6,2,-PI/2,.21),
@@ -57,13 +57,14 @@ export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
 export const canMagnify=(v,p)=>!!(v&&p.hp&&v.id===p.vehicle&&!v.destroyed&&!v.sinking&&!p.rideGun&&(flies(v.kind)||isGunner(v,p)))
 export const missileMode=(kind,coax,aim)=>fighter(kind)?!!coax:guided(kind)&&!!aim
-export const hasSecondary=kind=>fighter(kind)||['fang','frigate','b2','tank','hoverbike','railtank','spider'].includes(kind)
+export const hasSecondary=kind=>fighter(kind)||['hive','fang','frigate','b2','tank','hoverbike','railtank','spider'].includes(kind)
 const lightMG={...mg,name:'同軸輕機槍'}
 const venom={name:'腐蝕毒液',clip:3,interval:.6,reload:4,voice:'webShot',speed:83,range:112,damage:11,radius:.15,venom:true,ticks:5,tickDamage:5}
 export const bomb={...magazine,interval:.35,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:184,blast:155,radius:11,impulse:.78}
 export const fangRack={...rocket,clip:2,interval:1.3,reload:6,damage:128,blast:62,radius:3.9,range:132}
 const flak={...cannonBase,name:'防空機砲',interval:.115,damage:14,splash:6,structure:4,burstRadius:2.2,range:196}
-export const gunOf=v=>v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
+const forceCannon=capacitor('原力炮',8,'cannon',0,185,0,0,0,0,{forceBeam:true})
+export const gunOf=v=>v.coax&&v.kind==='hive'?forceCannon:v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 export function bombRelease(v){
   const s=sin(v.yaw),c=cos(v.yaw),side=v.lateral||0
   return {x:v.x,z:v.z,y:v.y-.18,vx:s*v.speed+c*side,vz:c*v.speed-s*side,vy:v.vy-2}

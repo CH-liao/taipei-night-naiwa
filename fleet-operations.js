@@ -19,11 +19,13 @@ export function trailerBlocked(world,v,ignore){
     [...world.players.values(),...world.npcs].some(a=>!a.vehicle&&a.hp&&close(a,q,2.5)))
 }
 
+import {deckCommand} from './deck-link.js'
 import {formation} from './public/formation.js'
 export function operate(world,p,op){
   const v=(craftSpecs[p.kind]?world.craft:world.vehicles).find(u=>u.id===p.vehicle)
   if(!v?.hp||v.seats[0]!==p.id||v.roll||v.sinking||v._.actionAt>world.time||typeof op!=='string')return
   const k=v.kind,tell=s=>world.notice(p.id,s)
+  if(k==='frigate')return deckCommand(world,v,p,op)
   if(formation[k]&&op==='mode'){
     if(!p.hp||p.rideGun||v.destroyed||v.expired||v.returning||v.ignition===false||v._.readyWing>world.time)return
     if(v.grounded)return tell('升空後按 E 啟動')

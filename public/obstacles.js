@@ -24,6 +24,7 @@ export function crossing(x,z,r,changes,y=0,h=1.8){
   let floor=0
   if(!changes?.size&&!changes?.length)return floor
   for(const snap of changes.values()){
+    if(snap.ashed)continue
     const p=breakawayPost(snap.id)??poles[Number(snap.id.slice(1))]
     if(!p||p.id!==snap.id||abs(p.x-x)>8||abs(p.z-z)>8)continue
     const s=shaft(p,snap)
@@ -55,6 +56,7 @@ export function traceShaft(o,d,limit,changes,pad=0){
   let hit
   for(const p of tracedShafts(poles,changes)){
     const snap=changes?.get(p.id)
+    if(snap?.ashed)continue
     const x=o.x-p.x,z=o.z-p.z,size=snap?7.5:.22+pad
     if(abs(x)>abs(d.x)*limit+size||abs(z)>abs(d.z)*limit+size||
       abs(x*d.z-z*d.x)>size*(abs(d.x)+abs(d.z)))continue

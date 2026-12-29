@@ -481,7 +481,7 @@ export function hud(me,state,room,view){
   const special=state.craft.get(me.vehicle),car=special??state.vehicles.get(me.vehicle)
   const {item,shop,open,shelf,booth,serving}=useTarget(me,state)
   const time=cityTime(room.tick/30)
-  update('clock',time.label+'　'+time.weather+keyHint(options.keys,'　J 委託　P 地圖　M 召喚'))
+  update('clock',keyHint(options.keys,'P 地圖 M 招喚載具 Y 切換視角 Tab 選槍'))
   navigate(room,me,state)
   const spec=me.job&&contracts[me.job.kind],step=spec?.steps[me.job.index]
   const nav=room.nav
@@ -617,7 +617,7 @@ export function hud(me,state,room,view){
   if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
   if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
   if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
-  if(me.parachute||me.swimming)hint=(me.skydive?'Space 開啟降落傘 · WASD 俯衝與轉向':me.parachute?(me.flare>0?'自動拉平 · S 緩降':'降落傘 · A/D 轉向　W 俯衝　S 煞車'):me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按住空白上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
+  if(me.parachute||me.swimming)hint=(me.skydive?'Space 開啟降落傘 · W 俯衝　A/D 左右轉向':me.parachute?(me.flare>0?'自動拉平 · S 緩降':'降落傘 · A/D 左右轉向　W 前進　S 煞車　鬆鍵垂降'):me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按住空白上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
   if(me.webbed>0&&!car)hint='蛛網束縛　'+me.webbed.toFixed(1)+' 秒'
   if(me.poisoned||car?.poisoned){
     const poison='腐蝕中　'+((me.poisoned||0)+(car?.poisoned||0))+' 層 · 每層每秒 −5'
@@ -629,8 +629,13 @@ export function hud(me,state,room,view){
     guidance+=view?.magnification>1?'　放大 '+(+view.magnification.toFixed(1))+'×':'　按住 R 放大'
   }
   if(car&&(car.kind==='hive'||car.kind==='mirage')&&!me.seat){
-    const label=car.kind==='hive'?'子機協射':'幻影誘餌'
+    const label=car.kind==='hive'?'子機出擊':'幻影誘餌'
+    if(car.kind==='hive')guidance+='　滾輪切換電漿砲／原力炮'
     guidance+='　'+(car.wingLeft>0?label+' '+Math.ceil(car.wingLeft)+' 秒':car.wingWait>0?label+'冷卻 '+Math.ceil(car.wingWait)+' 秒':'E '+label)
+  }
+  if(car?.kind==='frigate'&&!me.seat){
+    const wait=car.deckWait>0?'　導彈冷卻 '+Math.ceil(car.deckWait)+' 秒':''
+    guidance=car.linkPilot===me.id?(car.linkRocket?'A / D 轉向　W 抬升　S 俯衝　E 中止':'艦載電腦　'+(wait||'空白鍵 發射')+'　E 退出'):guidance+'　E 艦載電腦'+wait
   }
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
   const sight=$('targeting'),show=!!(me.hp&&!me.transfer&&!me.rideGun&&guided(car?.kind)&&(!fighter(car.kind)||car.coax))

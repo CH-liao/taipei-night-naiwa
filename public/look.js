@@ -80,7 +80,7 @@ export function lookControl(view,settings){
     }
     if(me?.parachute&&!settings.steady&&settings.follow!=='off'&&!view.rear&&!view.aim&&t-last>350){
       const pull=1-Math.exp(-4.8*dt)
-      view.yaw+=angle(me.yaw-view.yaw)*pull
+      // Horizontal steering is relative to the view. Only pitch follows.
       view.pitch+=((me.skydive?-.39:-.23)-view.pitch)*pull
       return
     }

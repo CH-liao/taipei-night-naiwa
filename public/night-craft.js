@@ -40,6 +40,10 @@ function frigate(m,part,panes){
   block(0x35465c,8.249,9.28,1.579,-3.15,.131,.77)
   block(slate,9.28,11.27,1.024,-2.57,-.627,.373)
   m.add(steel,0,8.153,-1.672,4.98,.179,.659)
+  // Bridge terminal and illuminated VLS hatch above the forward cells.
+  m.add(carbon,-.82,4.88,4.35,.78,.46,.11)
+  m.add(ice,-.82,4.88,4.286,.69,.35,.025)
+  m.add(navy,1.094,2.371,7.91,.88,.02,.88)
   const radar=parts()
   radar.add(steel,0,0,0,3.554,.536,.241)
   radar.add(navy,0,0,.131,3.271,.361,.046)
@@ -185,7 +189,7 @@ export function wingRig(group,kind,model){
     for(const [i,obj] of nodes.entries()){
       obj.visible=active
       if(!active)continue
-      const p=formationPoint(v,i)
+      const p=swarm&&v.escorts?.[i]||formationPoint(v,i)
       obj.position.set(p.x-v.x,p.y-v.y,p.z-v.z).applyQuaternion(inverse)
     }
   }

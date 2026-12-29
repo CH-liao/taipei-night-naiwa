@@ -26,7 +26,7 @@ export const initialTrim={
 }
 const trim={
   frigate:[3.35,.72,4.4,.43,0,0,.049,.21],
-  hive:[11,8,16,1.55,11,19,.09,.36],
+  hive:[11,8,16,1.55,22,38,.09,.36],
   mirage:[15.8,1.93,16.7,1.21,18,18,.71,.097],
   b2:[12.5,1.8,14,.88,15,14,.53,.036],
   stealth:[15.6,2.15,15,1.08,18,18,.66,.045],
@@ -71,7 +71,8 @@ export function craftTune(v){
 const foldedRatio=.78
 export function specialAirLimit(v){
   const k=v.kind
-  if(k==='hoverbike')return 125/3.6
+  if(k==='hive')return craftSpecs.hive.speed
+  if(k==='hoverbike')return v.bikeFiring?150/3.6:craftSpecs[k].speed
   if(k!=='hovercar'&&k!=='skycar'&&k!=='jetpack')return Infinity
   return craftTune(v).speed*(k==='skycar'?foldedRatio:1)*.6
 }
@@ -192,6 +193,8 @@ export function fleetControls(v,input,h,ceiling=Infinity){
     const floor=ground(v.x,v.z,v.y)
     const height=max(0,v.y-floor)
     let lift=vertical*climb
+    // Start flaring early enough to brake from full vertical travel.
+    if(kind==='hive'&&vertical<0)lift=-min(climb,Math.sqrt(2*thrust*max(0,height-.18)+9))
     if(jet){
       // At the same speed a heavier plane has less lift per unit mass.
       const airflow=v.speed*Math.sqrt(mass)/wingLoad[kind]

@@ -702,7 +702,23 @@ export function* assembleCity(scene, renderer) {
   for(const {x,z,w,d,h} of outskirts)skyline(x,z,w,d,h,z< -130?0x453f3b:x>150?0x394146:h>20?0x233549:0x313b42)
   // Eight flared, illuminated sections with a stepped crown.
   const {base:podium,module:bay,roof,tip}=taipei101
-  const tower=batch(new T.CylinderGeometry(8.8,7.15,bay,4),diffuse)
+  // Keep only the landmark visible beyond the sector budget. Clamp depth at
+  // the back of the frustum without changing the world-space silhouette.
+  function landmarkMaterial(){
+    const m=new T.MeshBasicMaterial({fog:false})
+    m.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\n gl_Position.z=min(gl_Position.z,gl_Position.w*.9999998);')
+    }
+    return m
+  }
+  const glass101=landmarkMaterial(),light101=landmarkMaterial()
+  const tower=batch(new T.CylinderGeometry(8.8,7.15,bay,4),glass101)
+  const band=batch(unitBox,light101)
+  const beacon=new T.Sprite(new T.SpriteMaterial({map:haloMap,color:0xff5579,transparent:true,
+    blending:T.AdditiveBlending,depthWrite:false,fog:false}))
+  beacon.name='101-beacon'
+  scene.add(beacon)
   skyline(5,-116,15,15,podium,0x124461)
   for(let j=0;j<8;j++){
     const y=podium+(j+.5)*bay
@@ -720,20 +736,22 @@ export function* assembleCity(scene, renderer) {
     }
     for(let level=1;level<8;level++){
       const width=10.18+2.32*level/8
-      bulb(0x548e92,5,y-bay/2+level*bay/8,-116,width,.061,width)
+      band(0x548e92,5,y-bay/2+level*bay/8,-116,width+.09,.13,width+.09)
     }
-    bulb(trim,5,y+bay/2-.24,-116,12.5,.17,12.5)
+    band(trim,5,y+bay/2-.37,-116,12.66,.48,12.66)
+    for(const x of [-1,1])for(const z of [-1,1])
+      band(0x74fcea,5+5.64*x,y,-116+5.64*z,.26,bay,.26)
     box(0x133856,5,y+bay/2-.07,-116,12.52,.14,12.52)
   }
   for(let j=0;j<3;j++){
     box(0x437492,5,roof+1.5+j*3,-116,8-2*j,3,8-2*j)
-    bulb(pearl,5,roof+2.9+j*3,-116,8.1-2*j,.22,8.1-2*j)
+    band(pearl,5,roof+2.9+j*3,-116,8.14-2*j,.33,8.14-2*j)
   }
-  disk(0x3b5f79,5,103,-116,1.18,4,1.18)
-  bulb(aqua,5,109.5,-116,.32,9,.32)
-  for(const y of [101.42,102.32,103.22,104.12])bulb(pearl,5,y,-116,1.52,.12,1.52)
-  bulb(coral,5,tip,-116,.38,.66,.38)
-  bloom(aqua,5,58,-107,28,94,1)
+  band(0x68a6c9,5,roof+11,-116,1.6,4,1.6)
+  band(aqua,5,tip-4.5,-116,.4,9,.4)
+  for(const y of [9.42,10.32,11.22,12.12])band(pearl,5,roof+y,-116,1.66,.18,1.66)
+  band(coral,5,tip-.33,-116,.82,.66,.82)
+  bloom(aqua,5,(roof+podium)/2,-107,28,roof-podium,1)
   bloom(0xff5c7c,5,tip,-115.5,4.3,4.3,1)
   function paperLantern(x,y,z,s=1){
     lantern(0xffffff,x,y,z,.45*s,.6*s,.45*s)
@@ -1454,6 +1472,7 @@ export function* assembleCity(scene, renderer) {
       instances.setMatrixAt(i, mat)
       instances.setColorAt(i, color.setHex(tint))
     })
+    if(material===glass101||material===light101)instances.frustumCulled=false
     if(material.map===crateMap)crateWalls=instances
     scene.add(freezeTransform(instances))
     if(entries.length>170&&(geometry!==quad||material.transparent))
@@ -1521,6 +1540,15 @@ export function* assembleCity(scene, renderer) {
     sky.position.copy(camera.position)
     water.material.uniforms.clock.value=time
     updateWeather(time,camera,cityTime(seconds),detail)
+    const night=1-weather.ambient.value
+    glass101.color.setScalar(.94-.49*night)
+    light101.color.setScalar(.46+1.32*night)
+    // A camera-facing halo, pinned to the same bearing even at the map edge.
+    const span=beacon.position.set(5,tip,-116).sub(camera.position).length()
+    const scale=Math.min(1,(camera.far-5)/Math.max(span,1))
+    beacon.position.multiplyScalar(scale).add(camera.position)
+    beacon.scale.setScalar(scale*Math.max(9,span*.024))
+    beacon.material.opacity=night*(.84+.16*Math.cos(time*3))
     reflections.visible=!detail
     belowSurface(camera,state)
     splash(time,camera.position,state,detail?0:weather.rain.value,sheltered)

@@ -25,7 +25,7 @@ const setup = {
 for(const [kind,s] of Object.entries(vehicleStats)){
   if(setup[kind])continue
   const base=s.axles[0][2]-s.axles[1][2]
-  const grip={gt1:18,f1:20,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:8,hovercar:7.3,buggy:13}
+  const grip={fang:18.4,gt1:18,f1:20,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:8,hovercar:7.3,buggy:13}
   setup[kind]=[s.mass,base,s.bike?.51:kind==='semi'?.62:kind==='dragster'?.31:s.performance?.43:.55,
     s.bike?.66:s.performance?.32:s.roof*.34,grip[kind]??(s.tracks?12:s.mass>5000?8.4:10)]
 }
@@ -67,7 +67,7 @@ export function resetDrive(v) {
 }
 
 // Sustained steering gets extra rack travel and lateral tyre reserve.
-const raceAssist={sport:.62,apex:.66,gt:.64,rally:.61,nova:.74,viper:.4,f1:.43,gt1:.5,dragster:1.3}
+const raceAssist={fang:.71,sport:.62,apex:.66,gt:.64,rally:.61,nova:.74,viper:.4,f1:.43,gt1:.5,dragster:1.3}
 const speedBlend=s=>clamp((s-14)/13,0,1)
 // Read-only counterpart of the straight-line governor used by the dash.
 export function roadCeiling(v,sprint){
@@ -195,11 +195,16 @@ export function drive(v, input, dt) {
     // steering with Space progressively releases the rear for a slide.
     const driftInput=cornering&&v.speed>0?abs(wheel)*clamp((speed-4)/6,0,1):0
     const release=.16*driftInput+(bike?.13:v.kind==='viper'?.39:.30)*(.58*abs(wheel)+.42*lock)
-    const force=hand?(s.tracks?.86:bike?.65:.76)-release*min(1,speed/8):foot?1:abs(throttle)
+    const wheels=!s.tracks&&!bike&&water<.5
+    const service=wheels&&(foot||opposing&&throttle<0)&&!hand
+    // Maintain front braking while the handbrake releases the rear.
+    const force=hand?(wheels?.93-.36*release*min(1,speed/8):
+      (s.tracks?.86:bike?.65:.76)-release*min(1,speed/8)):foot?1:abs(throttle)
     const lateralUse=clamp(abs(v.spin*v.speed)/(c.grip*mu*thermal*downforce),0,.88)
     // Allow the outside tyres to turn while ABS meters brake force.
     const budget=Math.sqrt(1-.68*lateralUse*lateralUse)
-    const brake = s.brake*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))
+    const absGain=wheels&&(hand||service)?1.22+.32*clamp(speed/34,0,1):1
+    const brake = s.brake*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))*min(absGain,max(v.kind==='fang'?.86:1,(21.5+(v.kind==='fang'?.82:.6)*max(0,speed-8))/s.brake))
     const slope=speed>.1?(v.grade||0)*9.81:0
     const retardation=max(0,brake+sign(v.speed)*slope)
     // Complete a stop before engaging reverse, independent of how many
@@ -234,7 +239,7 @@ export function drive(v, input, dt) {
     }
     // Weight transfers to the front wheels under braking. Locking the rear
     // wheels removes most of their lateral grip until the handbrake releases.
-    const corner=hand||opposing||s.tracks?0:abs(v.steer)**2*clamp((speed-2)/5,0,1)*(1-.68*fast)*clamp((24-speed)/8,.08,1)
+    const corner=hand||opposing&&!service||s.tracks?0:abs(v.steer)**2*clamp((speed-2)/5,0,1)*(1-.68*fast)*clamp((24-speed)/8,.08,1)
     if(throttle>0&&!opposing&&!hand){
       const reserve=clamp((speed-4)/(chute||v.kind==='hovercar'?5:7),0,1)*corner
       longitudinal*=1-(chute?.65:v.kind==='hovercar'?.97:.84)*reserve
@@ -289,7 +294,7 @@ export function drive(v, input, dt) {
       continue
     }
     const transfer=-longitudinal*(c.height-(v.kit&16?.025:0))/(c.base*9.81*downforce)
-    const load=clamp(c.front+transfer*(opposing||hand?.72:.35),.32,.79)
+    const load=clamp(c.front+transfer*(service?.39:opposing||hand?.72:.35),.32,service?.68:.79)
     // Solve cornering in the direction of travel. In reverse the rear
     // leads, so the body follows the requested side from the first turn
     // instead of swinging the nose across it before the tail catches up.
@@ -302,10 +307,10 @@ export function drive(v, input, dt) {
     const rearSlip = atan2(vr, max(4, speed))
     const push=hand||opposing?0:min(1,demand*abs(v.steer)+excess)
     const rearBias=v.kind==='viper'?.66:v.kind==='gt'?.46:v.kind==='sport'?.073:.21
-    const combined=opposing?Math.sqrt(1-.49*force*force*budget*budget):1
+    const combined=opposing?Math.sqrt(1-(service?.21:.49)*force*force*budget*budget):1
     // Short chassis need less cornering assistance at residential speeds.
     const assist=c.base>4||c.mass>5000?1:clamp((speed-7)/4,0,1)
-    const loaded=hand||opposing||v.speed<0?0:cornering*speedBlend(speed)*abs(v.steer)**2
+    const loaded=hand||opposing&&!service||v.speed<0?0:(service?.68:1)*cornering*speedBlend(speed)*abs(v.steer)**2
     const grip=(bike&&!hand?1+.14*fast:1)*(1+loaded)*c.grip*(1+c.bend*corner*assist)*(hand?1+.16*min(1,speed/16):c.corner)*combined
     const frontForce = -c.mass * load * grip * bite * s.frontGrip * tanh(frontSlip * (8.4+corner*2.4))*
       (1-.21*c.ratio*push*(1-.7*corner)/(1+loaded))
@@ -320,7 +325,7 @@ export function drive(v, input, dt) {
     const steering = min(1, abs(steer) * 3) * clamp((speed - 2) / 3, 0, 1)
     // A hard stop unloads the rear tyre, especially on the bike. Bleed
     // excess yaw as the body slides, preserving intentional handbrake drift.
-    const instability = opposing ? (foot?1:abs(throttle)) * (2+min(1,abs(v.lateral)/3)*(bike?7:3.5)) : 0
+    const instability = service ? .52+min(1,abs(v.lateral)/4)*1.6 : opposing ? (foot?1:abs(throttle)) * (2+min(1,abs(v.lateral)/3)*(bike?7:3.5)) : 0
     const damping = 1.05 - .54*corner + instability + (1 - steering) * (3.45 + fast * 3.4) + fast*.86
     v.spin *= Math.exp(-h * (hand && speed > 5 ? .23 : damping))
     // A deliberate Space + turn gets a quick initial rotation. Feed
@@ -335,19 +340,27 @@ export function drive(v, input, dt) {
       const response=steer&&steer*angle<0?6:10
       v.spin+=(desired-v.spin)*slide*(1-Math.exp(-h*response))
     }
+    // Dampen residual rotation relative to travelling speed. Let the rack
+    // stay turned through the neutral pause so reverse takes up smoothly.
+    if(wheels&&(hand||service||shifting||throttle<0&&speed<5)){
+      const low=clamp(1-speed/6,0,1)
+      const desired=clamp(v.speed*Math.tan(angle)/c.base,-1.7,1.7)
+      v.spin+=(desired-v.spin)*(1-Math.exp(-h*low*14))
+    }
     const yaw = h * v.spin
     v.yaw += yaw
     // Recover grip progressively on release, including at full slip.
     const stabilise=hand?slide*(steer?.52+clamp((9-speed)/4,0,2):2.1):
       (1.1+fast*(bike?4.6:3.2)+corner*1.2)*min(1,mu)*clamp(1-v.slip,0,1)+
       slide*clamp((abs(rearSlip)-.1)*3,0,1)*2.5
-    v.lateral = (lateral * cos(yaw) - forward * sin(yaw))*Math.exp(-h*stabilise)
+    const settle=wheels&&(service||hand||shifting)?(service?1.8:0)+clamp(1-speed/7,0,1)*12:0
+    v.lateral = (lateral * cos(yaw) - forward * sin(yaw))*Math.exp(-h*(stabilise+settle))
     v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), ceiling)
     const slip = max(excess,abs(rearSlip) * 2.2, abs(frontSlip) * .65, hand ? .55 : 0)
     v.slip = approach(v.slip, min(1, slip) * min(1, hypot(speed, v.lateral) / 6), h * 6)
     // On a slide yaw can rotate lateral momentum across zero before
     // the nominal braking distance. Count that as the same single stop.
-    if (stop || shifting || (hand && abs(v.speed) < .05) || (foot && approachSpeed*v.speed<=0)) v.speed = 0
+    if (stop || shifting || (hand && (abs(v.speed) < .05 || wheels&&approachSpeed*v.speed<=0)) || (foot && approachSpeed*v.speed<=0)) v.speed = 0
     else if (opposing && !foot && !hand && throttle * v.speed >= 0) {
       v.shiftDelay = c.shift - h * abs(v.speed) / (speed + abs(v.speed))
       v.speed = 0

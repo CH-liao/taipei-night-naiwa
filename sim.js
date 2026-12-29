@@ -2,6 +2,7 @@ import {wetAt,west,depthMargin} from './public/world-coast.js'
 import {transferPlan,transferPose,driverPose,planDriverPull,planDetour,pullAt,doorRemaining} from './public/boarding.js'
 import {parkStep,parkAction,exitAttraction} from './park-operations.js'
 import {flies,nitrous,helicopter} from './public/flight-input.js'
+import {deckTick,steerLink,endLink} from './deck-link.js'
 import {formationPoint} from './public/formation.js'
 import {bumpWalker,slideWalker,walkerReach} from './pedestrian-impact.js'
 import {escortStep,armor,spendHeavy,absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
@@ -197,6 +198,7 @@ export class World {
   shops = []
   projectiles = []
   poles = new Map()
+  vaporized = []
   debris = new Map()
   events = []
   eventSeq = 0
@@ -1664,7 +1666,7 @@ export class World {
     this.events.push(report)
   }
 
-  facadeStrike(v,driver,speed){
+  facadeStrike(v,driver,speed,normal){
     if(!driver||driver.role||!v.hp||speed<3)return false
     // Normal closing velocity excludes travel parallel to the wall. Only
     // suppress solver chatter during a single continuous compression.
@@ -1680,13 +1682,13 @@ export class World {
     const warn=warning&&!v.warningSmoke
     v.warningSmoke=warning
     m.crash=.26
-    this.events.push({type:'crash',id:v.id,face:'front',speed,warning,...eyes(v,.65)})
+    this.events.push({type:'crash',id:v.id,face:'front',speed,warning,...eyes(v,.65),nx:normal?.nx,nz:normal?.nz})
     this.dent(v,damage,null,undefined,'collision',undefined,true)
     if(warn&&v.hp)this.notice(driver.id,'車體嚴重受損，停穩按 B 維修')
     return true
   }
 
-  destroyHull(v,by,highImpact=false){
+  destroyHull(v,by,highImpact=false,ash=false){
     if(v.destroyed||!v.hp)return
     const s=fleetSpecs[v.kind]
     Object.assign(v,{hp:0,depleted:true,spoolActive:false,warningSmoke:false,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
@@ -1703,7 +1705,7 @@ export class World {
     }
     const shotDown=flies(v.kind)&&!highImpact&&!!by&&!by.role&&!v.seats.includes(by.id)
     if(v.pressure)v.pressure=v.pressure.map(()=>0)
-    this.events.push({type:'boom',wreck:v.id,crew:v.seats.filter(Boolean),id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
+    if(!ash)this.events.push({type:'boom',wreck:v.id,crew:v.seats.filter(Boolean),id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
       shotDown,radius:shotDown?12:highImpact?10:min(8,max(3.2,s.d*.94)),kind:v.kind})
     for(const id of [...v.seats]){
       if(!id)continue
@@ -1726,7 +1728,7 @@ export class World {
       this.hurt(a,72*absorption(v,'crew'),by,v.yaw,{cause:'wreck'})
     }
     if(!highImpact)v.seats.fill(null)
-    this.blastProps(v,highImpact?8:4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
+    if(!ash)this.blastProps(v,highImpact?8:4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
   }
 
   dent(v, damage, by, point, channel, structural, building=false) {
@@ -1988,6 +1990,7 @@ export class World {
     if (abs(g.y) > radius) return
     for (const prop of streetProps) {
       const debris = this.debris.get(prop.id), pos = debris || prop
+      if(debris?.ashed)continue
       if (distance(g, pos) > radius) continue
       const d = bearing(g, eyes(pos, .26))
       if (d.dist >= radius || traceWall(g, d) < d.dist ||
@@ -2084,6 +2087,7 @@ export class World {
   }
 
   projectileStep(g, dt, rewind) {
+    if(g.remote&&!steerLink(this,g,dt))return false
     if(g._?.carpet)return this.burnRunway(g,dt)
     if (g.kind === 'bolt') return this.boltStep(g, dt)
     const p=g._?.owner??this.players.get(g.by),w=g._?.gun??weapons[g.weapon]
@@ -2094,7 +2098,7 @@ export class World {
       if(g.fuse>1e-7)return true
     }else if(g.kind==='rocket'){
       const d=g._.dir
-      let step=dt*w.speed
+      let step=(w.gravity?min(dt,g.fuse):dt)*w.speed
       if(g.bomb){
         const dy=g.vy-4.905*dt
         g.vy-=9.81*dt
@@ -2109,6 +2113,7 @@ export class World {
       const impact=target||separation(end,g)<step-1e-6
       g.fuse=down(g.fuse,dt)
       if(!impact&&g.fuse){Object.assign(g,end);return true}
+      if(g.remote)endLink(g._.hull)
       direct=target
       ignite=!!(g.bomb&&impact&&!direct&&d.y<0)
       Object.assign(g,along(end,d,-.012))
@@ -2381,9 +2386,9 @@ export class World {
         return
       }
     } else m.abandoned = 0
-    const crash = (speed, other, landing, building) => {
+    const crash = (speed, other, landing, building,normal) => {
       // Only the incoming component normal to a facade counts, never tangential speed.
-      if(building&&this.facadeStrike(v,driver,speed))return
+      if(building&&this.facadeStrike(v,driver,speed,normal))return
       if (landing && v.hp) {
         const { part, damage, gear, x, y, z } = landing
         this.events.push({ type:'crash', id:v.id, landing:landing.landing, part, speed, damage, gear,
@@ -3474,7 +3479,7 @@ export class World {
     }
     const { closing, first, second, face } = result
     const scrape = face === 'scrape'
-    if(hit.building&&!other&&this.facadeStrike(v,driver,scrape?0:closing))return
+    if(hit.building&&!other&&this.facadeStrike(v,driver,scrape?0:closing,hit))return
     if (closing < (scrape ? .7 : 3) || v._.crash || dynamic?._.crash) return
     const bearing = atan2(-hit.nx, -hit.nz)
     this.events.push({ type: 'crash', id: v.id, other: other?.id, face, speed: closing,
@@ -3580,6 +3585,7 @@ export class World {
         continue
       }
       if (m.age>3) continue
+      if(obj.ashed)continue
       const bin=prop.kind==='bin'
       obj.tilt=min(PI/2,obj.tilt+dt*(bin?4.3:6.5))
       m.vy-=dt*12
@@ -3970,6 +3976,7 @@ export class World {
       Object.assign(m, { stun: 0, dodge: 0, jump: false })
     }
     delete a._.tumble;delete a.tumble
+    delete a.ashed
     Object.assign(a, { x: pos.x, y: pos.y, z: pos.z, yaw: pos.yaw || 0, hp: m.waitingHP || health(a), hit: 0, speed: 0, respawn: 0 })
     delete m.waitingHP
     delete m.taken
@@ -4049,7 +4056,8 @@ export class World {
     const bodies = this.vehicles.concat(this.craft)
     for (const v of this.craft) this.craftStep(v, bodies, dt)
     for (const v of bodies) if(stations[v.kind]&&!v._.asleep){
-      if(v._.readyWing)escortStep(this,v,bodies)
+      if(v.kind==='frigate')deckTick(this,v)
+      if(v._.readyWing)escortStep(this,v,bodies,dt)
       stationStep(this,v,bodies,dt)
     }
     for (const p of this.players.values()) if (p.transfer) this.transferStep(p)
@@ -4071,6 +4079,19 @@ export class World {
     }
     this.threats()
     stepSummons(this,dt)
+    // No invisible wreck collision. Keep normal traffic's home and timer
+    // outside the active collections, then reuse its usual clear-bay check.
+    for(let i=this.vaporized.length-1;i>=0;i--){
+      const {body,list,when}=this.vaporized[i]
+      if(this.time<when)continue
+      if(list===this.craft)this.craftStep(body,this.vehicles.concat(this.craft),dt)
+      else this.carStep(body,dt)
+      if(body.hp||body._.stored){
+        delete body.ashed
+        if(body.hp)list.push(body)
+        this.vaporized.splice(i,1)
+      }
+    }
     for (const item of this.seed) if (item.ready && item.ready <= this.time+1e-8) {
       delete item.ready
       this.spawnItem(item)

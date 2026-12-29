@@ -1,11 +1,12 @@
 import {fleetSpecs,seatPose} from './rules.js'
+import {cabSupports} from './cab-supports.js'
 import {curbs} from './roadside.js'
 
 // Boarding equipment in vehicle space, measured from the centre line.
 // [boarding position, sill height, hatch half-span, mechanism]. Aircraft
 // use the fuselage and canopy here, never the span of the wings.
 const profiles={
-  salvo:[1.88,1.125,.71,'cab'],mammoth:[2.43,1.38,.74,'cab'],fang:[1.55,.21,.8,'canopy'],
+  salvo:[1.82,1.19,.71,'cab'],mammoth:[1.91,1.379,.74,'cab'],fang:[1.55,.21,.8,'canopy'],
   frigate:[5.04,3.98,.86],hive:[10.9,3.42,.9],mirage:[1.64,.39,.84,'canopy'],
   f1:[1.42,.14,.78,'canopy'],buggy:[1.63,.44,.74],gt1:[1.39,.14,.86,'canopy'],
   amphibian:[1.46,.489,.56],military:[1.57,.47,.59,'cab'],armored:[1.74,.74,.61,'cab'],semi:[1.8,1.09,.64,'cab'],
@@ -43,10 +44,10 @@ const mix=(a,b,u)=>a+(b-a)*u
 // Distances are metres in chassis space. A shore step begins at quay level,
 // half a metre above the waterline. Only powered machinery rides a lift.
 const profilesByKind={
-  salvo:['cab',5,.251],mammoth:['cab',6,.248],mirage:['jet',2,.214],
-  amphibian:['cab',1,.31],military:['cab',1,.34],armored:['cab',2,.245],semi:['cab',3,.229],
+  mirage:['jet',2,.214],
+  amphibian:['cab',1,.31],armored:['cab',2,.245],semi:['cab',3,.229],
   ambulance:['cab',1,.31],firetruck:['cab',3,.231],bus:['coach',2,.258],
-  tank:['track',2,.264],apc:['track',3,.225],railtank:['track',1,.33],
+  railtank:['track',1,.33],
   excavator:['track',3,.229],
   jet:['jet',2,.201],stealth:['jet',2,.214],b2:['jet',2,.211],vtol:['jet',2,.193],
   heli:['skid',1,.331],tandem:['skid',2,.24],gunship:['skid',3,.213],bizjet:['coach',2,.255],
@@ -55,6 +56,18 @@ const profilesByKind={
 }
 const stairsCache=new Map()
 function footpath(kind,seat,side,t,outer,landing,top){
+  // Fixed running tube, armoured skirt and track edge. The APC's
+  // passenger ramp has its own path and never comes through here.
+  if(kind==='military'||kind==='apc'||kind==='tank'){
+    const supports=kind==='military'?[[1.11,.491]]:kind==='tank'?[[1.576,.754]]:[[1.456,1.203]]
+    const steps=[{x:side*outer,y:0,z:landing},...supports.map(([x,y])=>({x:x*side,y,z:landing}))]
+    return {type:'sill',steps,u:supports.length*Math.min(1,Math.max(0,(t-.215)/.295))}
+  }
+  const cab=cabSupports[kind]
+  if(cab){
+    const steps=[{x:side*outer,y:0,z:landing},...cab.map(([x,y,,z])=>({x:x*side,y,z}))]
+    return {type:'sill',steps,u:2*Math.min(1,Math.max(0,(t-.215)/.295))}
+  }
   const spec=profilesByKind[kind]
   if(!spec)return
   const key=kind+':'+seat+':'+side
@@ -108,15 +121,15 @@ export function accessAt(kind,seat,side,t,v){
   const behindBoom=kind==='excavator'&&side<0
   const racing=kind==='f1'||kind==='gt1'
   const fireCab=kind==='firetruck'&&seat<2
-  const landing=behindBoom?z-.51:kind==='vtol'?z+.74:racing?z-.26:
-    hinged?z+(kind==='mammoth'?-.32:fireCab?.193:-.22):z
+  const landing=kind==='military'&&seat>=2?-.7:cabSupports[kind]?.[0][3]??(behindBoom?z-.51:kind==='vtol'?z+.74:racing?z-.26:
+    hinged?z+(fireCab?.193:-.22):z)
   const rise=seat?Math.min(deck,Math.max(.12,y-.32)):deck
   const wing=kind==='b2'||kind==='mirage'||kind==='stealth'
   // Open the wide aft panel before the elbows reach it, and keep the
   // longer sills clear until the last shoe swings into the footwell.
   const wide=kind==='bizjet'&&seat>=4
   const stretcher=kind==='ambulance'&&seat===2&&side<0
-  const late=wide||stretcher||kind==='catamaran'&&seat===1||kind==='bus'&&seat===5
+  const late=wide||stretcher||kind==='tank'||kind==='apc'||kind==='catamaran'&&seat===1||kind==='bus'&&seat===5
   const open=ease(t,wide||wing||lowCockpit(kind)?0:.085,wide?.085:wing||lowCockpit(kind)?.18:.315)*(1-ease(t,late?.905:.824,late?.999:.987))
   const low=cockpits[kind]
   if(low)return {kind,seat,side,mode,outer,edge:outer-.53,deck:rise,span,x,y,z,landing,open,low,racing,
@@ -132,9 +145,15 @@ export function accessAt(kind,seat,side,t,v){
   let height=mix(stop,rise,lift),station=outer
   if(climb){
     const {steps,u}=climb,i=Math.min(Math.floor(u),steps.length-2)
-    const k=ease(u-i,.13,.91)
+    const k=climb.type==='sill'?ease(u-i,.26,.83):ease(u-i,.13,.91)
     height=mix(steps[i].y,steps[i+1].y,k)
     station=side*mix(steps[i].x,steps[i+1].x,k)
+    if(climb.type==='sill'&&!cabSupports[kind]){
+      // Keep the centre of mass outboard until both boots have cleared
+      // the tyre. The ankle targets stay on the vehicle, not on this arc.
+      station=mix(outer,station,.42*(1-ease(t,.47,.59)))
+      height=mix(height,clearance||rise,ease(t,.51,.59))
+    }
   }
   // Withdraw the inboard section as the shoes fold down towards the
   // pedals. A higher tread over the near wheel carries the heel longer.
@@ -158,7 +177,8 @@ export function accessPose(plan,v,progress,phase,end){
   // sliding panel time to clear the hands before approaching its ladder.
   const arrive=ease(phase,plan.route?.09:kind==='b2'?.046:0,climb?.215:.243)
   const x0=mix(lateral,side*station,behind?ease(phase,0,.124):arrive)
-  let z0=mix(forward,row,kind==='vtol'?ease(phase,0,.104):behind?ease(phase,.072,climb?.215:.263):arrive)
+  const targetRow=climb?.type==='sill'?mix(row,climb.steps.at(-1).z,ease(climb.u,1.26,1.83)):row
+  let z0=mix(forward,targetRow,kind==='vtol'?ease(phase,0,.104):behind?ease(phase,.072,climb?.215:.263):arrive)
   if(access.hinged&&phase<.22){
     // Step outside the trailing edge as the cab opens, then turn onto
     // the first foothold. On exit wait until the rear heel is clear.

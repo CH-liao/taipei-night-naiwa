@@ -65,9 +65,10 @@ const transport=[
 const shortNames={ntu:'臺大',ntust:'臺科大'}
 const radarSites=[...destinations,...waypoints]
 const mainSites=new Set(['海軍港區','夜線空軍基地','象山雲海台','西岸觀潮台','南港重工東廠','北嶺溫泉街','南堤沙灘'])
-const compass=[...waypoints.filter(q=>mainSites.has(q.name)),...districts.slice(0,12)]
+const campaign={...districts.find(q=>q.tag==='beiping'),name:'市長競選區',use:'北平東路競選總部',campaign:true}
+const compass=[...waypoints.filter(q=>mainSites.has(q.name)),...districts.slice(0,12),campaign]
 const gates=destinations.filter(p=>p.name===schools.ntu||p.name===schools.ntust)
-const sites=[{...taipei101,tag:true,use:'信義地標'},...districts.slice(0,12),...waypoints,
+const sites=[{...taipei101,tag:true,use:'信義地標'},...districts.slice(0,12),campaign,...waypoints,
   ...campusSights.map(p=>({...p,sight:true,use:p.z<624?'臺大校園':'臺科大校園'})),
   ...destinations.filter(p=>!gates.includes(p)),...venues.map(q=>({...q,use:'室內空間'})),
   {...warehouse,name:'倉庫'},...marketRows.map(q=>({...q,name:'夜市攤區'}))]
@@ -97,7 +98,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
   }catch{}
   const view=framePlayers(room,state)
   const layers=room.layers??={hp:false,armor:false,ammo:false,helmet:false}
-  dialog('台北夜線地圖','<div class="atlas"><div class="mapStage"><output id="mapTip" hidden></output><canvas tabindex="-1" width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas></div><aside><div class="atlasSearch"><input id="chartSearch" type="search" placeholder="搜尋地標、地區或碼頭" aria-label="搜尋地圖"><select id="chartResults" aria-label="地點清單"></select><button id="chartGo">定位</button><button id="chartPin">導航</button></div><div class="atlasTools"><button id="out" aria-label="縮小">−</button><button id="in" aria-label="放大">＋</button><button id="zoom">全市</button><button id="skyMap">空域</button><button id="centerMap">回到我</button><button id="alt"></button><button id="unpin">取消導航</button><button id="replan">重算</button></div>'+
+  dialog('台北夜線地圖','<div class="atlas"><div class="mapStage"><output id="mapTip" hidden></output><canvas tabindex="-1" width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas></div><aside><div class="atlasSearch"><input id="chartSearch" type="search" placeholder="搜尋地標、地區或碼頭" aria-label="搜尋地圖"><select id="chartResults" aria-label="地點清單"></select><button id="chartGo">定位</button><button id="chartPin">導航</button></div>'+
     '<div id="atlasLayers">'+Object.entries(layerNames).map(([id,name])=>'<button data-layer="'+id+'">'+name+'</button>').join('')+'</div>'+
     '<div id="recoverList"></div>'+
     '<div id="pinLabel"></div><button id="sharePin">分享給車隊</button>'+
@@ -135,16 +136,14 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     if(lastOptions!==options)try{localStorage.setItem(storage,options);lastOptions=options}catch{}
     me=state.players.get(room.id)??me
     for(const b of buttons)b.setAttribute('aria-pressed',layers[b.dataset.layer]!==false)
-    byId('alt').textContent=room.alt?'最短路':'替代路'
     navigate(room,me,state)
     drawMap(canvas,state,me,true,room)
   }
   canvas.updateGuide=()=>{
     me=state.players.get(room.id)??me
     const {pin,nav,drops=[]}=room
-    const unpin=byId('unpin'),share=byId('sharePin'),title=byId('pinLabel')
+    const share=byId('sharePin'),title=byId('pinLabel')
     const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
-    set(unpin,pin?.delivery?'結束交付導航':pin?.loss?'結束拾回導航':'取消導航')
     share.hidden=!me.team
     share.disabled=!me.team||!pin||!!pin.loss||!!pin.delivery||!inBounds(pin)
     set(title,nav?nav.pin.name+'　'+(nav.unreachable?'未找到可通行路線':nav.distance+' m')+(pin?.use?' · '+hint(pin.use):''):hint('點選目的地　·　J 查看委託'))
@@ -166,7 +165,6 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     }
     drops.forEach((i,j)=>set(list.children[j],'拾回 '+dropTitle(i)+' · '+remaining(i,room.tick)+' 秒'))
   }
-  for(const [id,factor] of [['out',1.35],['in',1/1.35]])byId(id).onclick=()=>{magnify(view,.5,.5,factor);refresh()}
   const uv=e=>{
     const b=canvas.getBoundingClientRect()
     return [(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]
@@ -194,8 +192,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     return best??area
   }
   canvas.onpointerleave=()=>{tip.hidden=true}
-  canvas.oncontextmenu=e=>{e.preventDefault();drag=null;byId('unpin').click()}
-  byId('replan').onclick=()=>{room.nav=null;refresh()}
+  canvas.oncontextmenu=e=>{e.preventDefault();drag=null;clearRoute()}
   let drag
   canvas.onpointerdown=e=>{
     if(e.button!==0)return
@@ -237,12 +234,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
   }
   canvas.onwheel=e=>{e.preventDefault();magnify(view,...uv(e),e.deltaY<0?.77:1/.77);refresh()}
   for(const b of buttons)b.onclick=()=>{const k=b.dataset.layer;layers[k]=layers[k]===false;refresh()}
-  const focus=(x,z,size)=>()=>{Object.assign(view,{x,z,size});refresh()}
-  byId('zoom').onclick=focus(0,0,limit*2.12)
-  byId('skyMap').onclick=focus(0,0,4200)
-  byId('centerMap').onclick=()=>focus(me.x,me.z,254)()
-  byId('alt').onclick=()=>{room.alt=!room.alt;refresh()}
-  byId('unpin').onclick=()=>{
+  function clearRoute(){
     if(room.pin?.delivery)finishDelivery(room)
     else if(room.pin?.loss)finishLoss(room)
     else {setDestination(room,null);act('pin',null)}
@@ -517,7 +509,7 @@ export function drawMap(canvas,state,me,large,room,view){
       if(!visible(p))continue
       const campus=(p.use==='臺科大校園'||p.use==='臺大校園')&&p.icon===p.name
       const px=p.tag?19:campus?15:21,rx=p.tag?p.icon.length*10:campus?p.name.length*7.5:12
-      if(p.school){
+      if(p.school||p.campaign){
         // Park the caption beside a busy gate, retaining the real pin.
         const edge=Math.max(0,w/2-rx-5)*pixel
         const side=p.id==='ntust'?1:-1
@@ -531,7 +523,7 @@ export function drawMap(canvas,state,me,large,room,view){
             c.strokeStyle=p.color;c.lineWidth=1.5*pixel;c.stroke()
             dot(p,p.color,3)
           }
-          p.caption=caption
+          p.caption=p.campaign?{...caption,width:rx}:caption
           schoolLabels.push(p)
           break
         }

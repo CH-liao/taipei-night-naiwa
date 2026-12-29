@@ -363,7 +363,7 @@ function canopyStep(world,p,dt){
   }
   m.deploy=false
   if(p.canopy==='open'&&p.chuteTime>=.75)p.canopy='glide'
-  const bearing=m.controlYaw??rig.yaw
+  const bearing=m.controlYaw??(rig.bearing??=rig.yaw)
   const side=i.glideX==null?(i.x||0)*cos(bearing)-(i.z||0)*sin(bearing):-i.glideX
   const forward=i.glideZ??((i.z||0)*cos(bearing)+(i.x||0)*sin(bearing))
   const dive=p.skydive,open=dive?0:clamp((p.chuteTime-.11)/.44,0,1)
@@ -373,14 +373,20 @@ function canopyStep(world,p,dt){
   p.trimInput=approachAir(p.trimInput,forward,7,dt)
   rig.turn+=dt*(25*(p.bankInput-p.pendulum)-6*rig.turn)
   p.pendulum=clamp(p.pendulum+dt*rig.turn,-1.15,1.15)
-  rig.yaw=wrap(rig.yaw+p.bankInput*(dive?1.26:1.57)*dt*(1-.55*flare))
-  p.yaw=p.bodyYaw=rig.yaw
+  // Resolve thrust in camera space, like walking. Never feed the body's
+  // bank back into the camera or use a previous heading as idle thrust.
   const trim=p.trimInput,brake=max(0,-trim),push=max(0,trim)
-  const target=dive?4+14*push-4*brake:(4.6+9*push-4.25*brake)*(1-.54*flare)
-  const slip=dive?p.bankInput*5:0,drag=dive?1.95:1.1+open*4
+  const along=max(0,forward),across=side*(forward<0?.10:1)
+  const norm=max(1,hypot(along,across)),scale=(1-.54*flare)/norm
+  const f=along*(dive?18:13.6)*scale,r=across*(dive?8:7.6)*scale
+  const vx=sin(bearing)*f+cos(bearing)*r,vz=cos(bearing)*f-sin(bearing)*r
+  const heading=wrap(bearing+Math.atan2(across,along))
+  rig.yaw=wrap(rig.yaw+wrap(heading-rig.yaw)*(1-Math.exp(-5*dt)))
+  p.yaw=p.bodyYaw=rig.yaw
+  const drag=(dive?2.8:2.8+open*2.3)+(forward<0?6:0)
   const prevX=rig.x,prevZ=rig.z
-  rig.x=approachAir(rig.x,sin(rig.yaw)*target+cos(rig.yaw)*slip,drag,dt)
-  rig.z=approachAir(rig.z,cos(rig.yaw)*target-sin(rig.yaw)*slip,drag,dt)
+  rig.x=approachAir(rig.x,vx,drag,dt)
+  rig.z=approachAir(rig.z,vz,drag,dt)
   // Keep the tangent and damp only motion toward the boundary. An
   // aircraft may have exited beyond the playable surface. In that case,
   // steer the integrator itself back in, without a position override.
@@ -389,7 +395,7 @@ function canopyStep(world,p,dt){
     if(margin>=22)return velocity
     const inward=velocity*sign
     if(margin<0){
-      const returnSpeed=min(16,2-margin*.8)
+      const returnSpeed=min(10,1-margin*.6)
       // Use last tick's actual velocity. Outward input cannot reset the
       // correction every frame, even during the last metre of descent.
       return sign*approachAir(previous*sign,max(returnSpeed,inward),3.6,dt)
@@ -406,9 +412,11 @@ function canopyStep(world,p,dt){
 function touchDown(world,p,floor,rate){
   const run=p.speed>6.5&&p.trimInput>.18
   const speed=min(p.speed,run?6:3)
+  const landingYaw=p.yaw
   arrive(p,{...p,y:floor})
   Object.assign(p,{canopy:run?'roll':'step',chuteTime:0,action:run?'chuteRoll':'chuteStep',flare:1,skydive:false})
   p._.landingSpeed=speed
+  p._.landingYaw=landingYaw
   chuteSound(world,p,'canopyLand')
   world.fallImpact(p,rate)
   if(p.bail)p.canopy=null
@@ -422,7 +430,8 @@ function finishLanding(world,p,dt){
     return false
   }
   const distance=p._.landingSpeed*dt*(1-p.chuteTime/duration)
-  const x=p.x+sin(p.yaw)*distance,z=p.z+cos(p.yaw)*distance
+  const yaw=p._.landingYaw??p.yaw
+  const x=p.x+sin(yaw)*distance,z=p.z+cos(yaw)*distance
   const y=supportHeight({...p,x,z})
   if(abs(y-p.y)<.22&&open(world,p,{x,y,z}))Object.assign(p,{x,y,z})
   p.speed=distance/dt

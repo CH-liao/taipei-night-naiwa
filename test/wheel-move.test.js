@@ -320,6 +320,7 @@ test('P opens and closes the map, Y switches view, M tap requires a second confi
   assert.ok(view.settings.firstPerson&&panel.open&&!panel.map)
   assert.ok(menu.every(row=>row.hidden))
   choices.onclick({target:{closest:()=>({dataset:{choice:'3'}})}})
+    choices.onclick({target:{closest:()=>({dataset:{choice:'3'}})}})
   assert.equal(menu[1].hidden,false)
   assert.ok(!menu[1].disabled)
   menu[1].onclick()
@@ -429,6 +430,7 @@ test('pointer release during a short menu cannot fire, reopen settings or submit
     down('KeyM');up('KeyM')
     menu[1].onclick()
     assert.ok(confirm.disabled)
+    choices.onclick({target:{closest:()=>({dataset:{choice:'3'}})}})
     choices.onclick({target:{closest:()=>({dataset:{choice:'3'}})}})
     menu[1].onclick()
   }
@@ -635,7 +637,7 @@ test('press to local gun feedback precedes the server reply, with no invented hi
   }
 })
 
-test('short held click previews one fist, separate clicks can rearm at 90 ms',async()=>{
+test('short held click previews one fist, separate clicks respect the full cooldown',async()=>{
   const {acquire,press,render,audio,release}=await session()
   const punches=()=>audio.filter(a=>a.name==='punch').length
   acquire(true)
@@ -645,8 +647,12 @@ test('short held click previews one fist, separate clicks can rearm at 90 ms',as
   assert.equal(punches(),1)
   press(0)
   release(0)
+  assert.equal(punches(),1)
+  render(201)
+  press(0)
+  release(0)
   assert.equal(punches(),2)
-  render(90)
+  render(361)
   press(0)
   release(0)
   assert.equal(punches(),3)
@@ -663,10 +669,10 @@ test('late melee confirmation cannot overwrite the next combo or replay its soun
     }
     return world.snapshot().events.filter(e=>e.type==='swing'&&e.id===player.id)
   }
-  const first=steps(1),second=steps(6)
+  const first=steps(1),second=steps(11)
   assert.equal(first[0].trigger,attack.seq)
   assert.equal(second[0].trigger,attack.seq)
-  render(199)
+  render(359)
   assert.equal(audio.filter(a=>a.name==='punch').length,1)
   render(1)
   release(0)

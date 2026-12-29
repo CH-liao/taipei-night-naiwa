@@ -206,8 +206,54 @@ function climbEffort(frame,feet,hip,body){
   return strength*elbow
 }
 
+// Step up onto the chassis, gather the trailing foot, then step across
+// the sill. In reverse the outside foot finds the lower support first.
+function cabMotion(frame,hip,body,limbs){
+  const {phase:t,side,out,access:{climb:{steps,u},kind}}=frame
+  const weight=ease(t,.16,.215)*(1-ease(t,.51,.608))
+  if(!weight)return
+  const k=min(steps.length-2,Math.floor(u)),beat=u-k
+  const feet=limbs.map(({d})=>{
+    const lead=d===side
+    const p=min(1,max(0,(beat-(lead?0:.5))*2))
+    const foot=local(frame,steps,{old:k,next:k+1,p},d,false)
+    foot.y-=.025*foot.swing
+    if(kind==='tank')foot.y+=.136*ease(t,.51,.538)
+    return foot
+  })
+  const shift=feet[0].swing-feet[1].swing
+  const squat=sin(PI*beat)**2
+  // Keep the hip reachable from the planted foot. Compress the knees
+  // under load and on the downward catch instead of translating the legs.
+  const rear=-.098-.065*squat
+  let h=.765-.09*squat-.052*(out?1:0)*sin(PI*ease(beat,0,.46))**2
+  for(const f of feet)h=min(h,f.y+sqrt(max(0,(thigh+shin-.01)**2-(f.z-rear)**2-f.x**2*.15)))
+  hip.y=mix(hip.y,h,weight)
+  hip.z=mix(hip.z,rear,weight)
+  hip.x=mix(hip.x,.025*shift,weight)
+  const lean=.135+.13*squat+(out?.04:0)
+  body.rx=mix(body.rx,lean,weight)
+  body.hx=mix(body.hx,(out?.22:-.14)-.44*lean,weight)
+  body.rz=mix(body.rz,-.085*shift,weight)
+  body.z=mix(body.z,.22*sin(lean),weight)
+  body.y=mix(body.y,.22*cos(lean),weight)
+  for(const [i,b] of limbs.entries()){
+    plant(b,hip,feet[i],0,weight,0,true)
+    const leading=b.d===side
+    // Brace against the door jamb instead of reaching up a ladder.
+    const bracePoint=kind==='military'?[1.03,1.37,.42]:kind==='tank'?[1.55,1.465,.29]:kind==='apc'?[1.42,1.66,.32]:null
+    const jamb=bracePoint?{x:side*bracePoint[0],y:bracePoint[1],z:steps[0].z,d:bracePoint[2]}:{x:side*(kind==='salvo'?1.193:1.09),
+      y:(kind==='salvo'?1.45:1.57)+.76*ease(u,.6,1.8),
+      z:kind==='salvo'?2.03:-.32,d:0}
+    const hand=local(frame,[jamb],{old:0,next:0,p:0},b.d,true)
+    const mantle=bracePoint&&kind!=='military'
+    const brace=mantle?weight*(1-ease(u,.88,1.62)):leading?0:weight
+    reach(b,body,hip,leading&&!mantle?{x:b.d*.26,y:hip.y+.29,z:.35}:hand,weight,brace,b.d*.12)
+  }
+}
 export function climbMotion(frame,hip,body,limbs){
   const {phase:t,side,access:{climb},out}=frame
+  if(climb.type==='sill')return cabMotion(frame,hip,body,limbs)
   const {steps,rails,u,type}=climb,n=steps.length-1
   const weight=ease(t,.152,.215)*(1-ease(t,.51,.581))
   if(n<1)return
@@ -262,7 +308,6 @@ export function climbMotion(frame,hip,body,limbs){
   body.y=mix(body.y,.23*cos(lean),weight)
   const elbow=climbEffort(frame,feet,hip,body)
   for(const [i,b] of limbs.entries()){
-    if(frame.access.kind==='mammoth'||frame.access.kind==='salvo')feet[i].y+=.112*feet[i].swing
     plant(b,hip,feet[i],0,weight)
     if(!rails?.length)continue
     // Reach with the hand opposite the rising knee. Transfer the grip

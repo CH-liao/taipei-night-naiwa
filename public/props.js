@@ -64,7 +64,8 @@ export function buildRoadside(scene){
       for(let i=0;i<items.length;i++){
         const p=items[i],v=debris?.get(p.id)??p
         o.position.set(v.x,v.y,v.z)
-        o.scale.set(1,1,v.crushed?.32:1)
+        if(v.ashed)o.scale.setScalar(0)
+        else o.scale.set(1,1,v.crushed?.32:1)
         o.rotation.set(v.tilt||0,v.yaw||0,0,'YXZ')
         o.updateMatrix()
         mesh.setMatrixAt(i,o.matrix)

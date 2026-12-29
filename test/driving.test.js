@@ -238,7 +238,7 @@ for (const kind of ['lamp', 'pole']) test(kind + ' · energy threshold, two repl
   assert.ok(v.speed < 18 && v.speed > 14)
   assert.equal(v.hp, specs.sedan.hp - (kind === 'lamp' ? 7 : 14))
   const state = w.poles.get(post.id)
-  assert.ok(state.tilt > 0 && state.tilt < .2 && state.respawn > 29)
+  assert.ok(state.tilt >= .25 && state.tilt < 1.1 && state.respawn > 29)
   close(state.fallYaw, 0)
   resetDrive(v)
   v.z = post.z

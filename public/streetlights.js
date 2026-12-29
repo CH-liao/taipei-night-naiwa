@@ -163,7 +163,8 @@ export function streetlights(scene,halo) {
       const isLamp=p.kind==='lamp',index=isLamp?l++:u++
       const angle=snap?.fallYaw??0,target=Math.min(half,Math.max(0,snap?.tilt??0))
       const tilt=snap?Math.max(record.tilt||0,target):0
-      if(record.tilt===tilt&&record.angle===angle&&record.broken===!!snap)continue
+      if(record.tilt===tilt&&record.angle===angle&&record.broken===!!snap&&record.ash===snap?.ashed)continue
+      record.ash=snap?.ashed
       if(record.broken!==!!snap){
         if(isLamp)lightChange=true
         else wireChange=true
@@ -176,7 +177,7 @@ export function streetlights(scene,halo) {
       const radius=isLamp?.16:.2,height=isLamp?5.6:7
       const reach=Math.sin(tilt)
       dummy.position.set(p.x,p.y+radius*reach,p.z)
-      dummy.scale.setScalar(1)
+      dummy.scale.setScalar(snap?.ashed?0:1)
       axis.set(Math.cos(angle),0,-Math.sin(angle))
       spin.setFromAxisAngle(up,p.yaw+roll*reach)
       dummy.quaternion.setFromAxisAngle(axis,tilt).multiply(spin)

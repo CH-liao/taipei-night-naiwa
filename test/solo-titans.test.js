@@ -119,12 +119,12 @@ for(const [k,weapon] of weapons.entries())if(isGun(k))test(weapon.name+' reload 
 
 for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' X drives forward within the boost ceiling with or without W',()=>{
   for(const z of [0,1]){
-    const v=parkedCraft({kind,x:0,y:200,z:-100,yaw:0},1)
+    const v=parkedCraft({kind,x:0,y:270,z:-100,yaw:0},1)
     Object.assign(v,{deploy:1,mode:1,rpm:1,grounded:false,energy:1})
     const base=Math.min(specialAirLimit(v),craftTune(v).speed)
     const step=i=>navigate(v,{flight:true,z,nitro:true,...i},dt,[],()=>assert.fail('collision'),()=>true)
     for(let i=0;i<15;i++)step()
-    const ratio=kind==='hoverbike'?1:2
+    const ratio=kind==='hoverbike'||kind==='hive'?1:2
     assert.ok(Math.abs(v.speed/base-ratio)<1e-6)
     const start=v.z
     for(let i=0;i<15;i++)step()

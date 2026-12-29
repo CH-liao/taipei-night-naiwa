@@ -132,7 +132,7 @@ test('a two-press exit opens the chute, transitions to swimming and gets a swimm
   sync()
   const x=p.x
   for(let n=0;n<240;n++){
-    world.input(p.id,{x:-1,glideX:p.yaw>-1.52?1:0,glideZ:0})
+    world.input(p.id,{x:-1,glideX:1,glideZ:0,yaw:0})
     world.step(dt)
   }
   assert.ok(p.swimming&&!p.parachute&&!p.airborne&&p.x<x-16)

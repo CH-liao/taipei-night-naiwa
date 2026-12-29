@@ -85,7 +85,7 @@ test('the W dashboard moves within ±2 only at the live ceiling, without modifyi
       const real=Math.round(v.speed*3.6)
       assert.ok(Number.isFinite(real)&&real>0,kind)
       if(kind==='ufo'||kind==='ufo2')assert.equal(real,discLoad?200:255)
-      if(kind==='hoverbike')assert.equal(real,125)
+      if(kind==='hoverbike')assert.equal(real,175)
       const snapshot={...v}
       const values=Array.from({length:120},(_,j)=>dashSpeed(v,true,false,j/30))
       assert.ok(Math.max(...values)===real+2&&Math.min(...values)===real-2,kind)

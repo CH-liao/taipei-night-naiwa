@@ -1,6 +1,6 @@
 import {fleetSpecs as craftStats,conditionPercent} from './rules.js'
 import {keyHint} from './controls.js'
-import {previewCraft} from './summon-sites.js'
+import {previewCraft,airSeaSlot} from './summon-sites.js'
 
 import {stations} from './gunnery.js'
 import {wheelSteps} from './wheel.js'
@@ -66,7 +66,13 @@ export const fleetMenu=[
     branch('商務機',paths[3],'bizjet')
   ]),
   branch('船',paths[2],'boat jetski catamaran yacht sub frigate'),
-  branch('特殊',disc,'mech skyfort railtank spider ufo2 ufo tank apc military hoverbike skycar jetpack hovercar hive salvo mammoth fang')
+  group('特殊',disc,[
+    branch('機甲與戰車',modelIcons.mech,'mech spider tank railtank'),
+    branch('軍用車輛',modelIcons.salvo,'apc military salvo'),
+    branch('武裝跑車與越野',paths[4],'fang hovercar mammoth'),
+    branch('個人飛行載具',modelIcons.jetpack,'hoverbike skycar jetpack'),
+    branch('飛碟與空中堡壘',disc,'ufo ufo2 hive skyfort')
+  ])
 ]
 for(const k of fleetMenu[0].children[0].models)modelIcons[k]=bikeOutline
 const holdMs=400
@@ -107,12 +113,14 @@ const ringHTML='<div class="callDial"><svg class="ring" viewBox="-250 -250 500 5
   }).join('')+
   '<div class="callCenter" role="status"><small></small><b></b><span></span><em></em></div></div><div class="callFooter"></div>'
 
-function activeCraft(me,state){
-  for(const group of [state.craft,state.vehicles])for(const v of group.values())if(v.owner===me.id&&v.loan)return v
+function activeCraft(me,state,air){
+  for(const group of [state.craft,state.vehicles])for(const v of group.values())if(v.owner===me.id&&v.loan&&airSeaSlot(v.kind)===air)return v
 }
-function blocked(me,craft){
+const waitFor=(me,air)=>(air?me.airSeaCooldown:me.roadCooldown)??me.callCooldown
+function blocked(me,craft,air){
   if(!me.hp||me.vehicle||me.swimming||me.parachute||me.bail||me.airborne||me.primed||me.rescue||me.waitingSpawn)return '請先回到地面'
-  if(me.callCooldown>0)return '冷卻 '+me.callCooldown+' 秒'
+  const wait=waitFor(me,air)
+  if(wait>0)return '冷卻 '+wait+' 秒'
   if(craft?.seats.some(Boolean))return '尚有乘員'
   if(craft&&Math.hypot(craft.speed||0,craft.lateral||0,craft.vy||0)>=.2)return '原載具未停穩'
   return ''
@@ -153,30 +161,35 @@ export function craftPicker(root,panel,dialog,request,notify){
   function commit(){
     const i=pick
     if(i<0)return
-    const denial=blocked(subject,activeCraft(subject,state))
+    const air=airSeaSlot(callModels[i])
+    const denial=blocked(subject,activeCraft(subject,state,air),air)
     if(denial||!places[i])return notify(denial||'暫無安全空位')
     chosen[groups[i]]=i
     request(catalog[i][0])
   }
   function paint(){
-    const own=activeCraft(subject,state),reason=blocked(subject,own)
-    const status=i=>reason||(places[i]?'可召喚':'暫無空位')
-    const allowed=i=>i>=0&&!reason&&!!places[i]
+    const own=[false,true].map(air=>activeCraft(subject,state,air))
+    const reasons=own.map((v,i)=>blocked(subject,v,!!i))
+    const slot=i=>Number(airSeaSlot(callModels[i]))
+    const reason=i=>reasons[slot(i)]
+    const summary=i=>current(own[i])+(waitFor(subject,i)>0?' · 冷卻 '+waitFor(subject,i)+' 秒':'')
+    const status=i=>reason(i)||(places[i]?'可召喚':'暫無空位')
+    const allowed=i=>i>=0&&!reason(i)&&!!places[i]
     if(menu){
-      mark(menu.current,current(own))
+      mark(menu.current,'車輛／特殊　'+summary(0)+'　｜　飛機／船　'+summary(1))
       menu.rows.forEach((el,i)=>{
         if(el.hidden)return
-        el.disabled=!!reason
+        el.disabled=!!reason(i)
         el.setAttribute('aria-pressed',String(i===pick))
         mark(el.querySelector('span'),i===pick?where(places[i]):'')
-        mark(el.querySelector('b'),reason||(i===pick?status(i):'查看取車點'))
+        mark(el.querySelector('b'),reason(i)||(i===pick?status(i):'查看取車點'))
       })
       menu.confirm.disabled=!allowed(pick)
       mark(menu.confirm,pick<0?'請選擇載具':allowed(pick)?'確認召喚 '+family(pick).name:status(pick))
     }else if(ring){
       ring.tiles.forEach((el,g)=>{
         const i=sector===g?pick:chosen[g]
-        const style=(sector===g?'hot ':'')+(!reason&&(sector!==g||places[i])?'owned':'locked')
+        const style=(sector===g?'hot ':'')+(!reason(i)&&(sector!==g||places[i])?'owned':'locked')
         el.className='callTile '+style
         ring.arcs[g].setAttribute('class',style)
         mark(el.querySelector('strong'),family(i).name)
@@ -187,7 +200,7 @@ export function craftPicker(root,panel,dialog,request,notify){
       mark(ring.name,pick<0?'移動滑鼠':family(pick).name)
       mark(ring.place,pick<0?'中央取消':where(places[pick]))
       mark(ring.hint,pick<0?'Esc 取消':allowed(pick)?'放開 '+shortcut+' 召喚':status(pick))
-      mark(ring.footer,current(own)+'　·　滾輪換款　·　中央或 Esc 取消')
+      mark(ring.footer,summary(slot(pick))+'　·　滾輪換款　·　中央或 Esc 取消')
     }
   }
   function update(me,world,now){
@@ -221,7 +234,8 @@ export function craftPicker(root,panel,dialog,request,notify){
       // Keep reading and keyboard order identical to the visible grid.
       if(!items)for(const kind of page.models)list.append?.(menu.rows[callModels.indexOf(kind)])
       help.textContent=items?'':
-        page.title==='特殊'?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。UFO 連擊熔甲。UFO（2）發射起冷卻 4.5 秒，黑洞形成後 2 秒引爆。':''
+        page.models.includes('hovercar')?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。':
+        page.models.includes('ufo')?'UFO 連擊熔甲。UFO（2）發射起冷卻 4.5 秒，黑洞形成後 2 秒引爆。':''
       list.scrollTop=choices.scrollTop=0
       paint()
     }

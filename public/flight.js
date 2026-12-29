@@ -333,7 +333,7 @@ export function craftBlocked(v,bodies) {
 
 // Bound the actual horizontal vector, including drift and sideways thrust.
 // Never attenuate vertical lift, or rotate the velocity toward the nose.
-function limitTravel(v,limit){
+export function limitTravel(v,limit){
   const speed=hypot(v.speed,v.lateral)
   if(speed>limit){
     v.speed*=limit/speed
@@ -344,6 +344,7 @@ function limitTravel(v,limit){
 // Sweep in increments below half a metre. A blocked horizontal step can
 // still climb free, and a blocked climb can fly back out under a bridge.
 export function navigate(v, input, dt, bodies, onImpact, onMove) {
+  if(v.linkPilot)input={x:0,z:0,brake:true}
   let stat = footprint(v)
   const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar',magnet=v.kind==='maglev'
   // Fast craft need the same subdivisions at the 30 Hz server and 120 Hz display.
@@ -379,6 +380,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
     if(!input?.fire||v.ignition===false)v.firingDisc=false
     v.discLoad=clamp((v.discLoad||0)+(v.firingDisc?dt:-dt),0,1)
   }
+  if(v.kind==='hoverbike'&&(!input?.fire||v.ignition===false))v.bikeFiring=false
   const cruiseLimit=specialAirLimit(v)
   const guided=guideInput(v,input)
   const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake&&!(v.grounded&&fixedWing(v.kind))
@@ -397,7 +399,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       v.speed=Math.max(cruise,v.speed-h*cruise/.38)
     }
     if(airLimit!==Infinity&&(!v.grounded||v.vy>0))limitTravel(v,airLimit)
-    if(v.kind==='hoverbike')limitTravel(v,cruiseLimit)
+    if(v.kind==='hoverbike'||v.kind==='hive')limitTravel(v,cruiseLimit)
     if(disc){
       const t=v.discLoad,normal=255*(1+(thrust?1:(v.boostFade||0)/.38))
       limitTravel(v,(normal-(normal-200)*t*t*(3-2*t))/3.6)
@@ -468,10 +470,10 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
           Object.assign(v, prev)
           if(!obstacle)rebound(v,hit.nx,hit.nz)
         }
-        onImpact(abs(climb), obstacle, null, hit.building)
+        onImpact(abs(climb), obstacle, null, hit.building,hit)
       } else if(!obstacle){
         v.spin=0
-        onImpact(rebound(v,hit.nx,hit.nz),undefined,null,hit.building)
+        onImpact(rebound(v,hit.nx,hit.nz),undefined,null,hit.building,hit)
       } else {
         v.speed = speed > 4 ? -.1 * v.speed : 0
         v.spin = v.lateral = 0
