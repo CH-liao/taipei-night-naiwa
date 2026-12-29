@@ -875,7 +875,9 @@ export function createSectors(parent){
   const stats={pending:0,buildMs:0,update,services:shared.services.update,boards:shared.services.mesh}
   let litAt=-Infinity,lastMotion=-Infinity
   let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0,lastYaw=0
-  function update(camera,v,tick=0,poles){
+  const sight=new T.Vector3()
+  let lastScope=0,lastAngle=0,lastWidth=0
+  function update(camera,v,tick=0,poles,scopeRange=0){
     breeze.value=performance.now()*.001
     if(Math.abs(tick-litAt)>5){
       const {night,rain}=cityTime(tick/30)
@@ -890,10 +892,19 @@ export function createSectors(parent){
     const {x,y,z}=camera.position
     const speed=abs(v?.speed??0)
     const distance=330+max(0,y-45)*1.76
-    if(abs(camera.far-distance)>4){camera.far=distance;camera.updateProjectionMatrix()}
-    if(abs(x-lastX)+abs(z-lastZ)>14||abs(y-lastHeight)>7||abs(speed-lastSpeed)>8||
+    const far=scopeRange?max(distance,scopeRange+24):distance
+    if(abs(camera.far-far)>4){camera.far=far;camera.updateProjectionMatrix()}
+    // Stream a corridor around the optical axis instead of growing the
+    // whole city disk to a kilometre. Keep a margin for turns and tile size.
+    if(scopeRange)camera.getWorldDirection(sight)
+    const angle=scopeRange?Math.atan2(sight.x,sight.z):0
+    const width=scopeRange?min(2,Math.tan(camera.fov*Math.PI/360)*camera.aspect):0
+    if(lastScope!==scopeRange||scopeRange&&(Math.cos(angle-lastAngle)<.998||abs(width-lastWidth)>.06)||
+      abs(x-lastX)+abs(z-lastZ)>14||abs(y-lastHeight)>7||abs(speed-lastSpeed)>8||
       (speed>10&&Math.cos(v.yaw-lastYaw)<.94)){
       queue.length=retire.length=0
+      lastScope=scopeRange;lastAngle=angle;lastWidth=width
+      const fx=Math.sin(angle),fz=Math.cos(angle)
       lastYaw=v?.yaw??0
       lastX=x;lastZ=z;lastHeight=y;lastSpeed=speed
       const lead=min(235,speed*4),yaw=v?.yaw??0,dx=lead*Math.sin(yaw),dz=lead*Math.cos(yaw)
@@ -904,9 +915,11 @@ export function createSectors(parent){
         const priority=min(near,hypot(x+dx-s.x,z+dz-s.z)+45)
         // At 55 m/s the lead disk extends 378 m beyond the far plane.
         // A tile in the outer 18 m used to be built and discarded repeatedly.
-        const preload=priority<distance+203||s.span
+        const ahead=(s.x-x)*fx+(s.z-z)*fz
+        const scoped=scopeRange&&ahead>0&&near<far+130&&abs((s.x-x)*fz-(s.z-z)*fx)<ahead*(width+.09)+130
+        const preload=priority<distance+203||s.span||scoped
         if(s.mesh){
-          s.mesh.visible=near<distance+156||s.span
+          s.mesh.visible=near<distance+156||s.span||!!scoped
           if(s.detail)s.detail.visible=s.detailed
           if(near>distance+360&&!preload)retire.push(s)
         }else if(s===building?.spec){

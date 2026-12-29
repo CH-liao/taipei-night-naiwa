@@ -17,7 +17,7 @@ export const weapons = [
   {name:'衝鋒槍',damage:18,range:54,rate:.09,clip:30,reload:1.7,spread:.037,price:520},
   {name:'霰彈槍',damage:14,range:30,rate:.8,clip:6,reload:2.3,individual:true,spread:.085,price:650},
   {name:'步槍',damage:30,range:90,rate:7/30,clip:25,reload:2,spread:.017,price:800},
-  {name:'精準步槍',damage:104,range:172,rate:1.3,clip:5,reload:2.6,spread:.002,price:1100},
+  {name:'精準步槍',damage:104,range:860,rate:1.3,clip:5,reload:2.6,spread:.002,price:1100},
   {name:'震爆球',damage:115,range:22,rate:1.1,clip:1,reload:0,spread:0,price:300,
     throwable:true,max:30,pack:3,fuse:1.5,radius:6,speed:17,boost:4,bounce:.29,stun:.4},
   {name:'手榴彈',damage:135,range:26,rate:1.3,clip:1,reload:0,spread:0,price:360,
@@ -30,8 +30,8 @@ export const weapons = [
   {name:'半自動霰彈槍',damage:11,range:26,rate:.46,clip:8,reload:2.7,spread:.104,price:890,pellets:7},
   {name:'卡賓步槍',damage:27,range:82,rate:.18,clip:30,reload:1.83,spread:.02,price:950},
   {name:'重型步槍',damage:43,range:109,rate:.32,clip:20,reload:2.45,spread:.023,price:1240},
-  {name:'重型狙擊槍',damage:132,range:208,rate:1.95,clip:4,reload:3.55,spread:.0015,price:1650},
-  {name:'半自動狙擊槍',damage:64,range:145,rate:.59,clip:10,reload:2.36,spread:.004,price:1320},
+  {name:'重型狙擊槍',damage:132,range:1040,rate:1.95,clip:4,reload:3.55,spread:.0015,price:1650},
+  {name:'半自動狙擊槍',damage:64,range:725,rate:.59,clip:10,reload:2.36,spread:.004,price:1320},
   {name:'加特林',damage:12,range:84,rate:1/18,clip:300,reserve:6000,reload:4.9,spread:.045,price:4200,spinUp:.45,heatPerShot:1/360,vehicleMultiplier:1.3225},
   {name:'火箭筒',damage:250,blast:150,vehicleMultiplier:1.4,range:170,rate:3.2,clip:1,reserve:12,reload:3.2,spread:.003,price:3650,
     launcher:true,radius:7,speed:42,fuse:4,bounce:0},
@@ -83,6 +83,8 @@ export const isMelee=k=>categoryOf(k)===0
 export const isGun=k=>categoryOf(k)>0&&categoryOf(k)<7
 export const isThrowable=k=>categoryOf(k)===7
 export const isSniper=k=>categoryOf(k)===5
+export const scopedRifle=(me,view)=>!!(me?.hp&&!me.vehicle&&view?.aim&&!view.photo&&isSniper(me.weapon))
+export const scopePower=view=>view.scopeZoom||2
 export const isLauncher=k=>weapons[k]?.launcher===true
 export const baseOf=k=>base[k]??0
 export const reserveLimit=k=>weapons[k]?.reserve??weapons[k]?.max??(weapons[k]?.clip??0)*60

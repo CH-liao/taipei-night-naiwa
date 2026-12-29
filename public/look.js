@@ -1,5 +1,5 @@
 import {stations,isGunner,gunPose} from './gunnery.js'
-import {isSniper} from './arsenal.js'
+import {isSniper,scopePower} from './arsenal.js'
 const clamp=p=>Math.max(-1.18,Math.min(.97,p))
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x))
 // Default glance after boarding, centring or enabling the helmet camera.
@@ -53,7 +53,7 @@ export function lookControl(view,settings){
     if(size>limit){previousX=previousY=0;return}
     previousX=x;previousY=y
     const factor=view.aim?.00031*(isSniper(weapon)?settings.scope:settings.ads):.00059*settings.hip
-    const speed=settings.sensitivity*factor/(view.magnification||1)
+    const speed=settings.sensitivity*factor/(view.aim&&isSniper(weapon)?scopePower(view)/2:view.magnification||1)
     turn(-x*speed*settings.horizontal,-y*speed*settings.vertical,now,1)
   }
   function center(me,v,t){
@@ -66,7 +66,7 @@ export function lookControl(view,settings){
   }
   function frame(me,v,flight,held,t,dt){
     const x=+held('ArrowLeft')-held('ArrowRight'),y=+held('ArrowUp')-held('ArrowDown')
-    if(x||y){const k=Math.max(.5,Math.min(3,Number(settings.keyTurn)||1))/(view.magnification||1);turn(x*dt*1.7*k,y*dt*.94*k,t,2);return}
+    if(x||y){const k=Math.max(.5,Math.min(3,Number(settings.keyTurn)||1))/(view.aim&&!v&&isSniper(me.weapon)?scopePower(view)/2:view.magnification||1);turn(x*dt*1.7*k,y*dt*.94*k,t,2);return}
     if(align){
       if(!v||me.seat!==0||v.id!==align.id||view.rear||view.aim||held('KeyS')||held('Space'))align=null
       else{

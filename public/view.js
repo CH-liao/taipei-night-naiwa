@@ -4,7 +4,8 @@ import {nets,webWrap,payload} from './special-projectiles.js'
 import {detonation} from './detonation.js'
 import {reloadDial} from './load-ring.js'
 import {waterEffects} from './water-effects.js'
-import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,insertedRound,reloadDuration} from './arsenal.js'
+import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,insertedRound,reloadDuration,scopedRifle,scopePower} from './arsenal.js'
+import {thermalLens} from './thermal.js'
 import {projectileModel} from './weapon-model.js'
 import {crewTitles} from './fleet-crew.js'
 import {buildFleetTarget} from './fleet-targets.js'
@@ -198,6 +199,8 @@ export function createView(canvas,options){
   const updateNames=playerTags(document.querySelector('#hud'))
   const sightScratch={bore:vec(),point:vec(),cross:vec()}
   const models=new Map(),sparks=[],free=[],bodies=[],actors=[],seatRotation={}
+  const heatSources=[]
+  let renderHeat
   const projection=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere()
   // Build and upload small batches in the lobby, including a join on the first paint.
   const spare=new Map()
@@ -731,6 +734,8 @@ export function createView(canvas,options){
   }
   function render(t,dt,state,me,view){
     if(gl.isContextLost())throw Error('WebGL unavailable')
+    const scope=scopedRifle(me,view),thermal=scope&&view.thermal
+    heatSources.length=0
     syncSize()
     fleetTarget(me,t)
     updateDial(me,view,t,me?.vehicle&&(state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)))
@@ -855,7 +860,7 @@ export function createView(canvas,options){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)
       }
-      sectors.update(camera,mount??cars.get(me.vehicle),view.tick,state.poles)
+      sectors.update(camera,mount??cars.get(me.vehicle),view.tick,state.poles,scope?weapons[me.weapon].range:0)
       sectors.services(view.tick,cars,craft)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -968,7 +973,7 @@ export function createView(canvas,options){
             if(showHit)positionMarker(strikeDot,(1+actual.x)*50,(1-actual.y)*50)
           }
         }
-        const zoom=aim&&isSniper(me.weapon)
+        const zoom=scope
         const spread=dispersion(me,me.weapon,aim,baseOf(me.weapon)===4)
         const footprint=spread*cssHeight/(4*Math.tan(camera.fov*PI/360))
         const radius=Math.round(max(footprint,aim?5+kick*100:9+kick*210))
@@ -1036,6 +1041,8 @@ export function createView(canvas,options){
           if(!m.parent){world.add(m,shade);m.position.copy(a)}
           const hiddenMount=!view.photo&&rig.concealed&&(a.id===rig.concealed||a.vehicle===rig.concealed)
           m.visible=!hiddenMount&&!a.field&&!(self&&rig.hideSelf&&!view.photo)
+          if(thermal&&!self&&a.hp&&m.visible&&(key==='players'||key==='npcs')&&
+            !smokeBetween(projectiles.values(),camera.position,a))heatSources.push(m)
           shade.visible=!a.vehicle&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
           if(key==='players'&&!seated&&!a.vehicle&&self){
@@ -1242,8 +1249,10 @@ export function createView(canvas,options){
     }
     mirror.capture(renderer,scene)
     const density=scene.fog.density
-    if(me&&view.magnification>1)scene.fog.density=density/Math.sqrt(view.magnification)
+    if(scope)scene.fog.density=density/(3*Math.sqrt(scopePower(view)))
+    else if(me&&view.magnification>1)scene.fog.density=density/Math.sqrt(view.magnification)
     try{renderer.render(scene,camera)}finally{scene.fog.density=density}
+    if(thermal)(renderHeat??=thermalLens())(renderer,scene,camera,heatSources)
     if(overlay)hands.render(renderer)
     mirror.draw(renderer)
     }finally{

@@ -2,7 +2,7 @@ import {specialAirLimit,rotationSpeed} from './fleet-craft-physics.js'
 import {coupleAngle} from './utility-kinematics.js'
 import {helicopter,nitrous} from './flight-input.js'
 import {guided,isGunner,canMagnify,hasSecondary,fighter,gunOf} from './gunnery.js'
-import {groups,isMelee,isGun} from './arsenal.js'
+import {groups,isMelee,isGun,scopedRifle,scopePower} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
 import {showroom} from './fleet-showroom.js'
 import {bounds,venues,marinas,district,roads,walls,garage,airport,water} from './map.js'
@@ -626,6 +626,7 @@ export function hud(me,state,room,view){
     const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'% · 可直射':fighter(car.kind)?'未鎖定 · 左鍵直射':view?.aim?'未鎖定 · 左鍵直射':'按住右鍵或 L 使用飛彈'
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
+  if(scopedRifle(me,view))hint=scopePower(view)+'×　'+(view.thermal?'熱成像':'光學')+'　滾輪變倍　E 切換'
   $('prompt').classList.toggle('riding',!!car)
   update('prompt',!me.hp?'':keyHint(options.keys,car?guidance:hint))
   if(!view)map($('mini'),state,me,false,room,view)

@@ -1,7 +1,7 @@
 import {isGunner,gunPose,bombImpact} from './gunnery.js'
 import {hardpoints} from './mount-data.js'
 import {cornerDistance} from './sky-collision.js'
-import {isMelee,isGun,isSniper} from './arsenal.js'
+import {isMelee,isGun,isSniper,scopePower} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3,Euler} from 'three'
 import {lowSeat} from './seat-posture.js'
@@ -68,7 +68,7 @@ function wallRange(o,d,length,poles,exterior=false){
 
 // Back, shoulder, lift and vertical lens angle. Offsets change the composition
 // by parallax alone. The viewing direction and the shot always share yaw/pitch.
-const driving=[6.7,0,1.3,70],scoped=[.42,0,0,23]
+const driving=[6.7,0,1.3,70],scoped=[.42,0,0]
 const aiming=[1.55,.43,.115,44],standing=[3.92,0,.64,60]
 const largeRide=[10.6,0,1.85,72],runway=[13.8,0,2.15,72],bikeAim=[4.85,.4,.58,58]
 const setting=(value,defaultValue,lo,hi)=>Number.isFinite(value)?max(lo,min(hi,value)):defaultValue
@@ -156,7 +156,7 @@ export function followCamera(camera){
     const operate=isGunner(armed,me)
     const giant=operate&&['skyfort','mech','spider'].includes(armed.kind)
     const framing=operate&&!rear&&gunViews[armed.kind]
-    const fov=scope?23:operate&&aim?lens*.58:firstPerson&&seated?lens:
+    const fov=scope?Math.atan(Math.tan(lens*Math.PI/360)/scopePower(view))*360/Math.PI:operate&&aim?lens*.58:firstPerson&&seated?lens:
       goal===aiming||goal===bikeAim?goal[3]*lens/60:min(85,goal[3]+lens-60)
     // Compose the shoulder in viewport units. Unaimed mode never uses it.
     const shift=goal===aiming?min(.5,.265*goal[0]*camera.aspect*Math.tan(fov*Math.PI/360)):goal[1]*aspect

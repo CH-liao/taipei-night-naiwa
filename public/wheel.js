@@ -1,4 +1,4 @@
-import {categoryOf,defaultSlots,groups,groupNames,weapons,isMelee,isThrowable,repeatInterval} from './arsenal.js'
+import {scopePower,categoryOf,defaultSlots,groups,groupNames,weapons,isMelee,isThrowable,repeatInterval} from './arsenal.js'
 import {throwCount} from './rules.js'
 
 // Clockwise from twelve o'clock. A small margin on either edge prevents
@@ -50,6 +50,14 @@ export function wheelSteps(){
     }
     sum=0;taken=t
     return Math.sign(dy)
+  }
+}
+
+// A wheel notch changes one stop, even when quick weapon switching is off.
+export function changeScope(view,step,reverse=false){
+  if(step){
+    const inward=reverse?step>0:step<0
+    view.scopeZoom=Math.min(16,Math.max(2,scopePower(view)*(inward?2:.5)))
   }
 }
 

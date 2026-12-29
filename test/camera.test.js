@@ -101,7 +101,7 @@ test('frame-rate independent lens and crouch transitions, stable heading through
     if(baseline)close(camera.position.distanceTo(baseline),0)
     baseline=camera.position.clone()
     for(let i=0;i<hz;i++)step(1/hz)
-    close(camera.fov,23)
+    close(Math.tan(camera.fov*Math.PI/360)*2,Math.tan(Math.PI/6))
     close(camera.getWorldDirection(new Vector3()).z,1)
   }
   const {step,view,camera,me}=scene(2)
@@ -317,7 +317,7 @@ test('both shoulders project hits on the same world ray, with lens limits, first
     close(eye.point.y,0)
     view.aim=true
     me.weapon=6
-    close(settle().fov,23)
+    close(Math.tan(settle().fov*Math.PI/360)*2,Math.tan(Math.PI/6))
     me.weapon=2
     view.aim=false
     Object.assign(settings,{firstPerson:false,distance:3,fov:150})

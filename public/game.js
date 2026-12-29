@@ -1,6 +1,6 @@
 import {flightKeys,flies} from './flight-input.js'
 import {gunOf,isGunner,canMagnify,guided,hasSecondary,missileMode,fighter} from './gunnery.js'
-import {isMelee,isGun,isSniper,fireInterval,fistHoldDelay,categoryOf,groups} from './arsenal.js'
+import {isMelee,isGun,isSniper,scopedRifle,fireInterval,fistHoldDelay,categoryOf,groups} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
 import {resolveKey,keyHint,shortcut} from './controls.js'
@@ -10,7 +10,7 @@ import {previewRounds,confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {unpack} from './sync.js'
 import {trackDrops,missingHint} from './recovery.js'
-import {weaponWheel,wheelSteps,slotWeapon} from './wheel.js'
+import {weaponWheel,wheelSteps,changeScope,slotWeapon} from './wheel.js'
 import {guideDelivery,finishDelivery,routeBearing} from './navigation.js'
 import {craftPicker} from './summon-ui.js'
 import {gestures} from './gestures.js'
@@ -661,7 +661,7 @@ function eventEffect(e){
 window.addEventListener('wheel',e=>{
   if(e.ctrlKey&&me&&!leaving&&!document.hidden&&e.cancelable)e.preventDefault()
 },{capture:true,passive:false})
-let scrollAt=-Infinity,scrollSlot=0,mountedStep=wheelSteps()
+let scrollAt=-Infinity,scrollSlot=0,mountedStep=wheelSteps(),scopeStep=wheelSteps()
 window.addEventListener('wheel',e=>{
   if(me?.hp&&me.vehicle&&!me.seat&&me.kind==='excavator'&&cameraControl&&!panel.open&&!picker.held&&!e.ctrlKey&&!e.metaKey&&e.deltaY){
     e.preventDefault()
@@ -670,6 +670,12 @@ window.addEventListener('wheel',e=>{
   }
   if(!me?.hp||!cameraControl||panel.open||wheel.active||picker.choosing||picker.held||
      backoff||leaving||interrupted||document.hidden||e.metaKey||e.altKey||!e.deltaY)return
+  if(scopedRifle(me,view)){
+    if(e.ctrlKey)return
+    e.preventDefault()
+    changeScope(view,scopeStep(e),options.reverseWheel)
+    return
+  }
   // Mounted pairs have a dedicated binding, independent of quick swapping handheld weapons.
   if(me.vehicle&&!me.rideGun&&hasSecondary(me.kind)){
     const body=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
@@ -682,7 +688,7 @@ window.addEventListener('wheel',e=>{
     input()
     return
   }
-  if(!options.quickWheel||me.vehicle&&!twoWheeler(me.kind)||e.ctrlKey||view.aim&&isSniper(me.weapon))return
+  if(!options.quickWheel||me.vehicle&&!twoWheeler(me.kind)||e.ctrlKey)return
   e.preventDefault()
   const now=performance.now()
   if(now-scrollAt<100)return
@@ -826,7 +832,7 @@ function input(press=false,safe=false){
   }
 }
 setInterval(input,1000/30)
-function resetInput(){view.magnification=1;mountedStep=wheelSteps();view.mountSight=null;shifts.clear();clearChord();view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input(false,true)}
+function resetInput(){scopeStep=wheelSteps();view.thermal=false;view.scopeZoom=2;view.magnification=1;mountedStep=wheelSteps();view.mountSight=null;shifts.clear();clearChord();view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input(false,true)}
 function releaseControl(){
   cameraControl=acquiring=false
   $('focusHint').setAttribute?.('data-state','waiting')
@@ -900,6 +906,10 @@ document.addEventListener('keydown',e=>{
       wheel.open(me,room.drops)
       input()
     }
+    return
+  }
+  if(code==='KeyE'&&scopedRifle(me,view)){
+    view.thermal=!view.thermal
     return
   }
   keys.add(code)
@@ -1029,7 +1039,7 @@ canvas.onmousedown=e=>{
     return
   }
   if(e.button===0){keys.add('fire');windup()}
-  if(e.button===2&&(!options.dragRight||locked)){keys.add('right');view.aim=true}
+  if(e.button===2&&(!options.dragRight||locked||!me.vehicle&&isSniper(me.weapon))){scopeStep=wheelSteps();keys.add('right');view.aim=true}
   input(e.button===0)
 }
 document.addEventListener('mouseup',e=>{
