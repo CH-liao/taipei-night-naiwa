@@ -4,7 +4,7 @@ body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% 0%,#123
 main{max-width:1200px;margin:auto;padding:4vh 4vw 60px}
 header,nav,.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 header{justify-content:space-between}nav{justify-content:end}
-h1,h2,p{margin:.45em 0}h1{letter-spacing:.04em}h2{font-size:18px}p,small,th{color:#a6b9ce;font-size:14px}b,a{color:#78f4da}span,.brand{color:#ffda54}
+h1,h2,p{margin:.45em 0}h1{letter-spacing:.04em}h2{font-size:18px}p,small,th{color:#a6b9ce;font-size:14px}b,a{color:#78f4da}.panel span,.brand{color:#ffda54}
 .brand{font:bold 13px monospace;letter-spacing:.16em}
 a,button{font:inherit;cursor:pointer;padding:7px 12px;background:#182c42;border:1px solid #334963;border-radius:8px;text-decoration:none}
 button:hover,a:hover{border-color:#78f4da}button:disabled{opacity:.4;cursor:default}
@@ -13,13 +13,19 @@ button:hover,a:hover{border-color:#78f4da}button:disabled{opacity:.4;cursor:defa
 .login p{line-height:1.85}
 hr{border:0;border-top:1px solid #293a50;margin:26px 0}
 #google,.actions{margin:22px 0}
+#google{min-height:44px;color-scheme:light}
+#google svg{max-width:20px;max-height:20px}
+#google [role=button]{cursor:pointer;background:#fff;color:#1f1f1f;border-radius:4px;max-width:100%}
+#google [role=button]>div:has(svg){display:flex;align-items:center;justify-content:center;gap:10px;min-height:40px;padding:0 12px;font:500 14px Arial,sans-serif}
+#google [role=button] svg{display:block;width:18px;height:18px}
+#google [role=button] span+span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .login main,.panel,article{background:#101d2ef5;border:1px solid #27384d;border-radius:16px;min-width:0}
 .panel,article{padding:16px 20px}.panel,#cards{margin-top:16px}
 #cards,.grid{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
 .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 strong{display:block;font-size:clamp(18px,2vw,28px);font-variant-numeric:tabular-nums}
 article:first-child strong{color:#78f4da}
-.panel div{overflow:auto}svg{min-width:610px;width:100%;fill:#b4c8dc;font-size:13px}
+.panel div{overflow:auto}#chart svg{min-width:610px;width:100%;fill:#b4c8dc;font-size:13px}
 table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
 th,td{text-align:left;border-bottom:1px solid #27384d;padding:10px 12px 10px 0;white-space:nowrap;unicode-bidi:isolate}
 tr:last-child td{border:0}

@@ -56,6 +56,11 @@ test('admin page, assets, reports, replay prevention, logout, expiry and guest i
     return cookieOf(result,'session')
   }
   assert.equal((await get('/admin')).status,302)
+  // The edge uses no-referrer by default. GIS needs the login document's
+  // origin for its button and style, never the path or query.
+  const loginPage=await get('/auth/login')
+  assert.match(await loginPage.text(),/<meta name="referrer" content="strict-origin-when-cross-origin">/)
+  assert.match(await (await get('/auth/portal.css')).text(),/#chart svg\{min-width:/)
   assert.equal((await post('challenge','',{},'https://other.example')).status,403)
   const other=await login({email:'other@example.test',sub:'other'})
   for(const path of ['/admin','/auth/report','/auth/admin.js'])assert.equal((await get(path,other)).status,403)

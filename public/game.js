@@ -136,11 +136,15 @@ health()
 async function siteRequest(path){
   try{
     const response=await fetch('/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:'{}',signal:AbortSignal.timeout(2500)})
+      body:'{}',signal:AbortSignal.timeout(path==='visit'?15000:2500)})
     if(response.ok)return await response.json()
   }catch{/* Anonymous play remains available offline from the identity service. */}
 }
-const lobbyIdentity=guest&&document.querySelector?.('#loginLink')?siteRequest('visit'):null
+const lobbyIdentity=guest&&document.querySelector?.('#loginLink')?siteRequest('visit').then(info=>info||siteRequest('visit')):null
+if(lobbyIdentity&&location.origin==='https://taipeinight.duckdns.org'){
+  $('loginLink').hidden=false
+  if(invite)$('loginLink').href='/auth/login?room='+invite
+}
 lobbyIdentity?.then(info=>{
   if(!info?.enabled)return
   const login=$('loginLink')
