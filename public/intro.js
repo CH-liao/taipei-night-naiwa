@@ -20,7 +20,20 @@
     chosen=true
     applyQuality?.(quality.value)
   }
-  const recoveryKey='tn-intro-return'
+  const recoveryKey='tn-intro-return',degradedKey='tn-intro-degraded'
+  function degraded(){
+    // Short-lived, device-local backoff also survives tab close. Keep a
+    // per-tab fallback when persistent storage is blocked.
+    for(const name of ['localStorage','sessionStorage']){
+      try{
+        const storage=name==='localStorage'?localStorage:sessionStorage
+        const last=Number(storage.getItem(degradedKey))
+        if(last>0&&Date.now()>=last&&Date.now()-last<900000)return true
+        if(last)storage.removeItem(degradedKey)
+      }catch{}
+    }
+    return false
+  }
   function rememberReturn(){
     try{sessionStorage.setItem(recoveryKey,String(Date.now()))}catch{}
   }
@@ -91,10 +104,7 @@
     if(returning())return 'return'
     if(probe?.disable)return 'disabled'
     // A failed decoder should not cost another download on the next reload.
-    try{
-      const last=Number(sessionStorage.getItem('tn-intro-degraded'))
-      if(last>0&&Date.now()-last<900000)return 'cover'
-    }catch{}
+    if(degraded())return 'cover'
     if(document.hidden)return 'hidden'
     if(now()>=deadline)return 'deadline'
     const network=navigator.connection
@@ -144,7 +154,8 @@
       stopped=true
       finish=null
       if(['dropped-frames','startup-timeout','frozen','stalled','decode-error'].includes(reason)){
-        try{sessionStorage.setItem('tn-intro-degraded',String(Date.now()))}catch{}
+        try{localStorage.setItem(degradedKey,String(Date.now()))}
+        catch{try{sessionStorage.setItem(degradedKey,String(Date.now()))}catch{}}
       }
       mark('reason',reason)
       mark('stoppedMs')

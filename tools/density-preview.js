@@ -236,7 +236,8 @@ try{
 }catch(e){status.textContent=String(e)}
 `
 // Both sides use the same camera sampler. Only serve compiled modules.
-const previous='7cf251fc87970b443de10f4bcddd7e9cb9792012'
+const previous=process.env.SCENE_BASELINE||'7cf251fc87970b443de10f4bcddd7e9cb9792012'
+if(!/^[0-9a-f]{40}$/.test(previous))throw Error('SCENE_BASELINE requires a full commit id')
 const options={stdin:{contents:source,resolveDir:process.cwd()},bundle:true,format:'esm',write:false}
 const scene=await build(options)
 const before=compare&&await build({...options,plugins:[{
@@ -253,7 +254,7 @@ const before=compare&&await build({...options,plugins:[{
 const port=Number(process.env.SCENE_PORT||3420)
 const pages=new Map([['/',html],['/scene.js',scene.outputFiles[0].contents]])
 if(before){
-  pages.set('/before',html.replace('/scene.js','/before.js').replace('查看舊版','查看新版').replace('href="/before"','href="/"').replace('新版場景','舊版 7cf251f'))
+  pages.set('/before',html.replace('/scene.js','/before.js').replace('查看舊版','查看新版').replace('href="/before"','href="/"').replace('新版場景','舊版 '+previous.slice(0,7)))
   pages.set('/before.js',before.outputFiles[0].contents)
 }
 // Bound, loopback-only proof sheets for visual review. No disk writes,

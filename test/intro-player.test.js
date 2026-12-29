@@ -12,7 +12,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve))
 // navigationStart, including time spent downloading scripts before launch.
 function start({init=300,prefs={},network={},hidden=false,reduced=false,blocked=0,
   supported=true,href='https://local.test/?room=371',referrer='',recovery='0',
-  navigation='navigate',storage=new Map(),probe={},play}={}){
+  navigation='navigate',storage=new Map(),persistent=new Map(),probe={},play}={}){
   const elements={},timers=new Map(),plays=[],events=[]
   let time=init,callback,id=0
   function element(){
@@ -52,7 +52,8 @@ function start({init=300,prefs={},network={},hidden=false,reduced=false,blocked=
   })
   function schedule(fn,ms,repeat=0){timers.set(++id,{at:time+ms,fn,repeat});return id}
   const context={URL,AbortController,window,document,location,navigator:{connection:network},
-    localStorage:{getItem:key=>key==='tn-options'?JSON.stringify(prefs):null},
+    localStorage:{getItem:key=>key==='tn-options'?JSON.stringify(prefs):persistent.get(key),
+      setItem:(key,value)=>persistent.set(key,value),removeItem:key=>persistent.delete(key)},
     sessionStorage:{getItem:key=>storage.get(key),removeItem:key=>storage.delete(key),
       setItem:(key,value)=>storage.set(key,value)},
     performance:{now:()=>time,getEntriesByType:()=>[{type:navigation}]},
@@ -261,4 +262,18 @@ test('muted autoplay rejection falls through to the lobby and late rejection can
   assert.equal(q.elements.bootRetry.hidden,false)
   q.intro.fail('載入失敗')
   assert.equal(q.elements.bootStage.textContent,'載入失敗')
+})
+
+test('a recent failed decoder uses the cover across tabs without modifying player settings',()=>{
+  const persistent=new Map()
+  const one=start({persistent})
+  one.video.dispatchEvent(new Event('error'))
+  assert.deepEqual([...persistent.keys()],['tn-intro-degraded'])
+  const two=start({persistent})
+  assert.equal(two.probe.reason,'cover')
+  assert.equal(two.video.src,undefined)
+  assert.equal(two.elements.bootQuality.value,'mid')
+  persistent.set('tn-intro-degraded',String(Date.now()-900001))
+  assert.equal(start({persistent}).intro.active,true)
+  assert.equal(persistent.size,0)
 })

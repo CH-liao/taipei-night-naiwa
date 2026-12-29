@@ -2,6 +2,7 @@
 // roads, not the short pieces sent to individual streamed sectors: a campus
 // crossroads can lie in the middle of a piece, even on a sector boundary.
 import {regionRoads,bridgeY,expressY,basement,terrain} from './world-regions.js'
+import {campusCrossings} from './campus-crossings.js'
 
 const {abs,min,max}=Math
 const across=new Map(),along=new Map()
@@ -36,6 +37,11 @@ for(const h of regionRoads){
 reserve(across,564,-90,20)
 reserve(along,-96,570,20)
 reserve(across,624,-41,22)
+// Stop bars sit 0.92 m beyond each zebra edge. Clip every longitudinal
+// stripe (including kerb paint) across the entire pedestrian approach.
+for(const {x,z,across:horizontal,walk} of Object.values(campusCrossings)){
+  reserve(horizontal?across:along,horizontal?z:x,horizontal?x:z,walk+2.2)
+}
 for(const index of [across,along])for(const [key,cuts] of index){
   index.set(key,[...cuts].map(([at,r])=>[at-r,at+r]).sort((a,b)=>a[0]-b[0]))
 }

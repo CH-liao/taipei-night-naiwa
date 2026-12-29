@@ -555,7 +555,7 @@ export function rayBox(o,d,b,pad=0){
   }
   return t0
 }
-const tree=buildWallTree(walls.slice())
+const tree=buildWallTree(walls)
 const fallenSignal=(changes,id)=>Array.isArray(changes)?changes.some(p=>p.id===id):changes?.has(id)
 export function traceWall(o,d,pad=0,contact,changes){
   let t=traceDeck(o,d,pad)

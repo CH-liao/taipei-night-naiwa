@@ -508,7 +508,7 @@ function library(o,k){
 
 export function drawCampus(o,kit){
   if(drawLake(o,kit))return
-  if(['campusGreen','gongguan','crop','glasshouse','athletics'].includes(o.part))return drawCorridor(o,kit)
+  if(['campusGreen','gongguan','crop','glasshouse','athletics','bridgeLanding'].includes(o.part))return drawCorridor(o,kit)
   const {part,x,z}=o
   const {quad,round,box,panel,light,arc,incline,bays,moving}=kit
   if(o.tech&&part!=='gates'&&part!=='track'&&part!=='flood')return drawTech(o,kit)

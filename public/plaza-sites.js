@@ -1,5 +1,6 @@
 // Street-level landmarks. Coordinates in metres, shared by the walk solver,
 // projectile index and streamed sector artwork.
+import {placementIndex} from './placement-index.js'
 const {abs,ceil,PI,cos,sin}=Math
 // Independent shop names and products. The hanging blade, fascia, window
 // dressing and poster art of one storefront all point to the same trade.
@@ -44,7 +45,7 @@ export function plazaSurface(x,z,previous=0){
   }
 }
 
-export function installPlazas({solid,blocks,solids,decor,crossesRoad,supplySites}){
+export function installPlazas({solid,blocks,solids,decor,crossesRoad,supplySites},nearSolid=placementIndex(solids)){
   function shape(x,z,w,d,h,base=0,style='plaza'){
     const b=solid(x,z,w,d,h,base,style)
     b.hidden=true
@@ -127,7 +128,7 @@ export function installPlazas({solid,blocks,solids,decor,crossesRoad,supplySites
     const legs=[]
     for(const u of [column,x-offset*8.86]){
       const v=front+s*1.96
-      if(!solids.some(p=>p.base<3.41&&p.base+p.h>0&&abs(p.x-u)<p.w/2+.44&&abs(p.z-v)<p.d/2+.44))
+      if(!nearSolid(u,v,.44,.44,p=>p.base<3.41&&p.base+p.h>0&&abs(p.x-u)<p.w/2+.44&&abs(p.z-v)<p.d/2+.44))
         legs.push(shape(u,v,.26,.33,3.41))
     }
     add('cinema','arcadeBay',canopy,{i,s,trade,brand,text,shutter,ac,legs})
@@ -164,7 +165,7 @@ export function installPlazas({solid,blocks,solids,decor,crossesRoad,supplySites
   const clear=(x,z,w,d)=>!crossesRoad(x,z,.8)&&
     !reserved.some(([u,v,a,b])=>abs(u-x)<(a+w)/2+1&&abs(v-z)<(b+d)/2+1)&&
     !supplySites.some(p=>abs(p.x-x)<w/2+3&&abs(p.z-z)<d/2+3)&&
-    !solids.some(b=>b.base<6&&b.base+b.h>0&&abs(b.x-x)<(w+b.w)/2+.36&&abs(b.z-z)<(d+b.d)/2+.36)
+    !nearSolid(x,z,w/2+.36,d/2+.36,b=>b.base<6&&b.base+b.h>0&&abs(b.x-x)<(w+b.w)/2+.36&&abs(b.z-z)<(d+b.d)/2+.36)
   let n=0
   for(const lot of blocks){
     const {x,z,d,w,style}=lot

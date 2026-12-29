@@ -1,4 +1,5 @@
 import {techNames as S,techNotices as signs,underpassSign,techCourts,techPlazas} from './tech-campus.js'
+import {campusCrossings,crosswalk} from './campus-crossings.js'
 
 const {PI,sin,cos,ceil,abs,min,max,hypot}=Math
 const both=[-1,1],iron=0x203644,stone=0xe0cdb0,white=0xe1ece5,gunmetal=0x506373
@@ -983,10 +984,16 @@ function plaza({part,x,z,w,d},kit){
     box(x,1.38,z+12.06,6.25,2.76,.12,0x151820)
   }
   if(part==='rearGate'){
-    // Continue the pedestrian path under the graded road, with a dry
-    // threshold drain and a marked crossing of the maintenance lane.
-    quad(x,838,8.88,27,.009,0x646461)
-    quad(x,838,5.89,27,.014,0x585858)
+    // The west path continues under the bridge. At the east gate the
+    // pavement, expansion joints and guides stop at the road's kerbs.
+    const east=campusCrossings.east,level=x===east.x
+    const spans=level?[[824.5,east.z-east.road/2],[east.z+east.road/2,851.5]]:[[824.5,851.5]]
+    for(const [lo,hi] of spans){
+      const mid=(lo+hi)/2,len=hi-lo
+      quad(x,mid,8.88,len,.009,0x646461)
+      quad(x,mid,5.89,len,.014,0x585858)
+      for(const s of both)quad(x+s*3.03,mid,.106,len,.018,0xffda84)
+    }
     for(const s of both){
       panel(x,5.22,z+s*1.06,9,1.06,x>0?S.eastGate:S.back,s<0?PI:0,'blue')
       light(x,4.63,z+s*1.08,12,.11,.1,blue)
@@ -994,8 +1001,10 @@ function plaza({part,x,z,w,d},kit){
       box(u,.41,z,1.035,.82,1.54,0x484b48)
       for(let j=0;j<4;j++)detail(u,.73+j*.29,z-.764,.97,.106,.045,j%2?iron:gold)
       light(u,2.74,z-.765,.081,1.97,.04,0xe5f5ed)
-      quad(x+s*3.03,838,.106,27,.018,0xffda84)
-      for(let j=0;j<21;j++)quad(x+s*3.69,825+j*1.28,1.34,.042,.018,0x454746)
+      for(let j=0;j<21;j++){
+        const at=825+j*1.28
+        if(!level||abs(at-east.z)>east.road/2+.021)quad(x+s*3.69,at,1.34,.042,.018,0x454746)
+      }
     }
     if(x<0){
       box(x,4.13,z-.56,3.88,.94,.115,iron)
@@ -1003,7 +1012,8 @@ function plaza({part,x,z,w,d},kit){
     }
     quad(x,826.07,8.84,.34,.021,iron)
     for(let i=-30;i<=30;i++)quad(x+i*.143,826.07,.041,.3,.027,0x858986)
-    for(let j=-3;j<=3;j++)quad(x+j*.74,840,.41,3.52,.025,0xd6cdb8)
+    if(level)crosswalk(quad,east)
+    else for(let j=-3;j<=3;j++)quad(x+j*.74,840,.41,3.52,.025,0xd6cdb8)
   }
   if(part==='kiosk'){
     box(x,1.5,z,5.5,3,2.84,0x9d5f38)

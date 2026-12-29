@@ -20,7 +20,7 @@ await copyFile('public/intro.mp4',out(intro))
 await build({entryPoints:['public/game.js'],bundle:true,format:'esm',outfile:out('game.js'),minify:true,legalComments:'inline',
   // Let the initial DOM and media request reach the browser before
   // evaluating the world tables. Never wait on video data or autoplay.
-  banner:{js:'if(globalThis.tnIntro?.active)await new Promise(r=>setTimeout(r,80));'},
+  banner:{js:'if(globalThis.tnIntro?.active)await new Promise(r=>setTimeout(r,0));'},
   define:{__TN_RELEASE__:JSON.stringify(release)}})
 const license = await readFile('node_modules/three/LICENSE','utf8')
 await writeFile(out('credits.txt'), license)

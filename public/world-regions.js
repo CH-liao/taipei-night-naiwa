@@ -6,6 +6,7 @@ export const onBridge=(x,z)=>x>=-336&&x<=0&&riverZ.some(k=>Math.abs(k-z)<=9)
 export const submerged=(x,z,y=0)=>riverAt(x,z)&&!(onBridge(x,z)&&y>=5)
 import {installStreetDetail} from './street-detail.js'
 import {installPlazas,plazaSurface} from './plaza-sites.js'
+import {placementIndex} from './placement-index.js'
 import {installParkIndustry} from './park-industry.js'
 import {installArcade} from './arcade.js'
 import {installRides,rideSurface} from './rides.js'
@@ -472,7 +473,7 @@ for(const t of decor)if(t.kind==='tree'){
   const width=.32*t.scale
   solid(t.x,t.z,width,width,2.5*t.scale,t.y,'treeTrunk')
 }
-let lampId=0
+let lampId=0,nearSolid=placementIndex(solids)
 for(const r of regionRoads){
   if(r.type!=='road')continue
   const across=r.z1===r.z2,length=across?r.x2-r.x1:r.z2-r.z1
@@ -487,7 +488,7 @@ for(const r of regionRoads){
     if(x>=-90&&x<186&&z> -954&&z< -678)continue
     if(x>=-90&&x<=282&&z>=438&&z<=836)continue
     if(abs(x+448)<=16||crossesRoad(x,z,.32)||insideAirfield(x,z)||riverAt(x,z))continue
-    if(solids.some(b=>abs(b.x-x)<b.w/2+.32&&abs(b.z-z)<b.d/2+.32))continue
+    if(nearSolid(x,z,.32,.32,b=>abs(b.x-x)<b.w/2+.32&&abs(b.z-z)<b.d/2+.32))continue
     const post=solid(x,z,.13,.13,5.6,terrain(x,z),'streetPole')
     post.signal=post.post='district-lamp-'+lampId++
   }
@@ -499,6 +500,7 @@ for(const b of solids)if(b.style==='leafRoof'&&b.rib){
 }
 installNeo(expansion)
 const streetscape={...expansion,supplySites,regionRoads,regionSpawns,circuits,districts}
-installPlazas(streetscape)
+installPlazas(streetscape,nearSolid)
+nearSolid=null
 const reserves=installParkIndustry(streetscape)
 installStreetDetail(streetscape,reserves)

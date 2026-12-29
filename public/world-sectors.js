@@ -24,6 +24,7 @@ import {drawArcade} from './arcade-art.js'
 import {drawStreet} from './street-detail-art.js'
 import {drawPlaza} from './plaza-art.js'
 import {roadPaint} from './road-markings.js'
+import {cutWall,cutDeck} from './station-cut-art.js'
 import {drawParkIndustry} from './park-industry-art.js'
 import {lake} from './campus.js'
 import {drawCampus} from './campus-art.js'
@@ -407,6 +408,8 @@ function* buildSector(spec,shared,job){
       continue
     }
     const {x,z,w,h,d,base,style}=b,y=base+h
+    if(style==='tile'&&z===-480&&d===174){cutWall(b,kit);continue}
+    if(style==='deck'&&x===96&&z===-480){cutDeck(b,kit);continue}
     if(b.series!=null&&structure(b,kit))continue
     // The counter mesh shares the roof's cell, including across a sector boundary.
     if(style==='stallCounter'||style==='stallRack')continue

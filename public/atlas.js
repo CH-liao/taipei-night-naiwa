@@ -5,11 +5,13 @@ import {dropTitle,remaining} from './recovery.js'
 import {navigate,finishDelivery,guideLoss,finishLoss,setDestination} from './navigation.js'
 import {visitPoints} from './supply-points.js'
 import {destinations} from './destinations.js'
-import {techWings} from './tech-campus.js'
+import {techWings,promenades} from './tech-campus.js'
+import {campusTarget,campusSights,athletics,farmPlots,greenhouses,gardenPond} from './campus-targets.js'
+import {bridgePaving,campusCrossings} from './campus-crossings.js'
 import {palmPositions} from './ntu-axis.js'
 import {lakeMap} from './ntu-lake.js'
-import {lake,track,techCourts,techPlazas,techHalls} from './campus.js'
-import {districts,parking} from './world-regions.js'
+import {lake,track,techCourts,techPlazas,techHalls,schools} from './campus.js'
+import {districts,parking,regionAt} from './world-regions.js'
 import {ramp} from './airliner.js'
 import {jetStarts,heliPads} from './summon-sites.js'
 import {weapons,craftSpecs as craftStats,roadSpecs as vehicleStats} from './rules.js'
@@ -57,8 +59,12 @@ const transport=[
   {...airport.runway,name:'夜線機場跑道',icon:'✈',use:'固定翼起降'},
   {x:ramp.x,z:ramp.foot,name:'松山 A8 展示客機',icon:'A8',use:'步行登機參觀'}
 ]
-const sites=[{...taipei101,tag:true,use:'信義地標'},...districts.slice(0,12),...destinations.map(p=>({...p,
-  tag:p.tag||p.name.startsWith('國立')})),...venues.map(q=>({...q,use:'室內空間'})),
+const shortNames={ntu:'臺大',ntust:'臺科大'}
+const priorityIcons=new Set(['★','☆','■','⚙'])
+const gates=destinations.filter(p=>p.name===schools.ntu||p.name===schools.ntust)
+const sites=[{...taipei101,tag:true,use:'信義地標'},...districts.slice(0,12),
+  ...campusSights.map(p=>({...p,sight:true,use:p.z<624?'臺大校園':'臺科大校園'})),
+  ...destinations.filter(p=>!gates.includes(p)),...venues.map(q=>({...q,use:'室內空間'})),
   {...warehouse,name:'倉庫'},...marketRows.map(q=>({...q,name:'夜市攤區'}))]
 const service={garage:'購車與改裝 · J 私人車庫',food:'購買補給',arms:'購買武器與護具'}
 export function atlasPoints(state,me,room,size){
@@ -73,6 +79,9 @@ export function atlasPoints(state,me,room,size){
     for(const q of state.shops.values())add(q,'■',q.name??facility[q.type],businessOpen(q.id,room.tick/30)?service[q.type]:'休息中',q.type==='garage'?'#c999ff':q.type==='arms'?'#ff9958':'#58ffcb')
     if(size<800)for(const q of deliveries)add(q,'⚙','車行交車位','B 維修','#c999ff')
   }
+  // Keep the gates ahead of traffic, transit stops and ordinary districts.
+  if(layers.places!==false)for(const p of gates)
+    add({...p,tag:true,school:true},size<950?p.name:shortNames[p.id??'ntu'],p.name,p.use,'#baffdc')
   for(const [list,layer,spec] of [[state.vehicles,'cars',vehicleStats],[state.craft,'craft',craftStats]]){
     if(layers[layer]===false)continue
     for(const q of list.values()){
@@ -85,7 +94,8 @@ export function atlasPoints(state,me,room,size){
     if(!q.site&&(!q.bound||q.bound===me.id))add(q,'●',weapons[q.weapon]?.name??'補給品','E 拾取','#ffda54')
   }
   if(layers.travel!==false)for(const q of transport)if(size<850||q.icon!=='▣')add(q,q.icon,q.name,q.use,'#96dcff')
-  if(layers.places!==false)for(const q of sites)if(q.tag||size<1200)add(q,q.tag||size<380&&q.use?q.name:'◇',q.name,q.use??'地標')
+  if(layers.places!==false)for(const q of sites)if(q.tag||size<1200)
+    add(q,q.tag||q.sight&&size<950||size<380&&q.use?q.name:'◇',q.name,q.use??'地標')
   return out
 }
 export function openAtlas(room,me,state,act,dialog,hint=s=>s){
@@ -138,7 +148,27 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     return [(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]
   }
   const tip=byId('mapTip')
-  const nearest=point=>canvas.points?.filter(p=>gap(p,point)<view.size*.017).sort((a,b)=>gap(a,point)-gap(b,point))[0]
+  function nearest(point,extra=[]){
+    const area=campusTarget(point.x,point.z)
+    let best,radius=view.size*.017
+    // A nearby label's generous hover halo must not steal a roof click.
+    // Explicit job, shop, team and recovery marks retain their own hit area.
+    function consider(p,priority){
+      const hit=priority?9:.5
+      let d=gap(p,point)
+      if(p.caption){
+        // Both the gate dot and the displayed name remain clickable.
+        const dx=Math.abs(p.caption.x-point.x),dz=p.caption.z-point.z
+        const halfWidth=(p.caption.width??(area?0:p.icon.length*9))*view.size/canvas.width
+        d=Math.min(d,Math.hypot(Math.max(0,dx-halfWidth),dz))
+      }
+      if(d>=radius||area&&d>view.size*(p.caption?.width?7.5:hit)/canvas.width)return
+      radius=d;best=p
+    }
+    for(const p of extra)consider(p,true)
+    for(const p of canvas.points)consider(p,priorityIcons.has(p.icon))
+    return best??area
+  }
   canvas.onpointerleave=()=>{tip.hidden=true}
   canvas.oncontextmenu=e=>{e.preventDefault();drag=null;byId('unpin').click()}
   byId('replan').onclick=()=>{room.nav=null;refresh()}
@@ -176,11 +206,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     const candidates=[...state.players.values()].filter(p=>p!==me&&p.team&&p.team===me.team&&p.pin)
       .map(p=>({...p.pin,name:p.name+' 的標記'}))
     if(layers.goods!==false)candidates.unshift(...(room.drops??[]))
-    const marker=nearest(point)
-    if(marker)candidates.push(marker)
-    const tolerance=view.size*.017
-    const best=candidates.filter(p=>gap(p,point)<tolerance).sort((a,b)=>gap(a,point)-gap(b,point))[0]
-    const p=best??point
+    const p=nearest(point,candidates)??point
     if(Math.abs(p.x)>1000||Math.abs(p.z)>1000){byId('pinLabel').textContent='請選擇地面或水上目的地';return}
     if(p.lostBy===me.id)guideLoss(room,p,'拾回 '+dropTitle(p))
     else setDestination(room,{x:p.x,y:p.y,z:p.z,use:p.use,name:p.name??facility[p.type]??craftStats[p.kind]?.name??vehicleStats[p.kind]?.name??district(p.x,p.z)})
@@ -228,6 +254,13 @@ function place(c,x,z,w,h,scale,angle=0,cy=h/2){
 }
 // Both the north-up map and moving radar use the same venue footprints.
 // The navigation point stays on the pavement outside each door.
+function campusPaving(c){
+  c.fillStyle='#897e70'
+  for(const [u,v,w,d] of promenades)c.fillRect(u-w/2,v-d/2,w,d)
+  // The front court and canteen square connect to the wider paved paths.
+  c.fillRect(8,635,32,44)
+  c.fillRect(140,721,52,12)
+}
 function campusMap(c){
   const {x,z,r,straight}=track
   function disc(x,z,r){
@@ -252,11 +285,54 @@ function campusMap(c){
       for(let j=1;j<8;j++)c.fillRect(x-w/2,z+d*(j/8-.5),w,.29)
     }
   }
-  c.fillStyle='#589a9c';c.fillRect(86,744,16,14)
+  const pond=gardenPond
+  c.fillStyle='#589a9c';c.fillRect(pond.x-pond.w/2,pond.z-pond.d/2,pond.w,pond.d)
   for(const {x,z,w,d,design} of [...techHalls,...techWings]){
     c.fillStyle=design==='dorm'?'#705456':design==='gallery'?'#586586':'#405673'
     c.fillRect(x-w/2,z-d/2,w,d)
   }
+}
+function ntuMap(c){
+  const {x,z,w,d}=athletics
+  c.fillStyle='#417150';c.fillRect(x-w/2,z-d/2,w,d)
+  c.fillStyle='#c6ddcb'
+  c.fillRect(x-.22,z-19,.44,38)
+  for(const s of [-1,1]){
+    c.fillRect(x-32,z+19*s-.22,64,.44)
+    c.fillRect(x+32*s-.22,z-19,.44,38)
+  }
+  c.beginPath();c.arc(x,z,6,0,Math.PI*2);c.strokeStyle='#c6ddcb';c.lineWidth=.44;c.stroke()
+  c.fillStyle='#ae6048'
+  for(const s of [-1,1])c.fillRect(x-32,z+25*s-2.5,64,5)
+  for(const {x,z,w,d} of farmPlots){
+    c.fillStyle='#496646';c.fillRect(x-w/2,z-d/2,w,d)
+    c.fillStyle='#84a254'
+    for(let i=-2;i<=2;i++)c.fillRect(x-w/2,z+d*(i-.25)/5,w,d/10)
+  }
+  for(const {x,z,w,d} of greenhouses){
+    c.fillStyle='#729784';c.fillRect(x-w/2,z-d/2,w,d)
+    c.fillStyle='#badaa9';c.fillRect(x-w/2,z-.38,w,.76)
+  }
+  c.fillStyle='#897e70'
+  c.fillRect(104,591,176,2.4)
+  c.fillRect(180,502,26,28)
+}
+function campusLinks(c){
+  c.fillStyle='#897e70'
+  for(const side of [bridgePaving.north,bridgePaving.south])
+    for(const [l,t,r,b] of side)c.fillRect(l,t,r-l,b-t)
+  for(const x of [-38,166])c.fillRect(x-3,824.5,6,27)
+  c.fillStyle='#e0d5ac'
+  for(const {x,z,across,road,walk} of Object.values(campusCrossings)){
+    for(let i=0;i<6;i++){
+      const start=(i/6-.5)*road,span=road/11
+      if(across)c.fillRect(x-walk/2,z+start,walk,span)
+      else c.fillRect(x+start,z-walk/2,span,walk)
+    }
+  }
+  c.fillStyle='#a98a62';c.fillRect(68.2,572,7.6,104)
+  c.fillStyle='#e0c692'
+  for(const x of [68.2,75.25])c.fillRect(x,572,.55,104)
 }
 function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
   c.fillStyle='#0a1626';c.fillRect(0,0,w,h)
@@ -277,15 +353,18 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
       if(part)paths.push(part)
     }
   }
+  const nearTech=x+rx>=-96&&x-rx<=288&&z+rz>=624&&z-rz<=840
   for(let i=0;i<colors.length;i++){
+    // Paint plaza paving below the walls of kiosks and gatehouses.
+    if(i===2&&nearTech)campusPaving(c)
     c.fillStyle=colors[i]
     for(const part of paths)c.fill(part[i])
   }
-  if(x+rx>=-96&&x-rx<=288&&z+rz>=624&&z-rz<=840)campusMap(c)
+  if(nearTech)campusMap(c)
+  if(x+rx>=-96&&x-rx<=288&&z+rz>=352&&z-rz<=615)ntuMap(c)
   if(x+rx>=lake.x0&&x-rx<=lake.x1&&z+rz>=lake.z0&&z-rz<=lake.z1)lakeMap(c)
-  c.fillStyle='#a98a62';c.fillRect(68.2,572,7.6,104)
+  if(x+rx>=-41&&x-rx<=169&&z+rz>=535&&z-rz<=852)campusLinks(c)
   c.fillStyle='#43556a';c.beginPath();c.moveTo(-100,568);c.lineTo(-92,560);c.lineTo(-32,620);c.lineTo(-40,628);c.fill()
-  c.fillStyle='#417150';c.fillRect(-82,356,68,62)
   c.fillStyle='#699050'
   for(const k of palmPositions)for(const s of [-1,1])c.fillRect(k-1.4,514.6+s*9,2.8,2.8)
   c.fillStyle='#48b8ba'
@@ -380,10 +459,10 @@ export function drawMap(canvas,state,me,large,room,view){
     c.save();c.translate(p.x,p.z);if(angle)c.rotate(-angle)
     c.strokeText(str,0,offset*pixel);c.fillStyle=color;c.fillText(str,0,offset*pixel);c.restore()
   }
-  const boxes=large?[]:null
-  function reserve(p,rx){
-    if(boxes.some(q=>Math.abs(q.x-p.x)<(rx+q.rx)*pixel&&Math.abs(q.z-p.z)<24*pixel))return false
-    boxes.push({x:p.x,z:p.z,rx})
+  const boxes=large?[]:null,schoolLabels=large?[]:null
+  function reserve(p,rx,{x,z}=p){
+    if(boxes.some(q=>Math.abs(q.x-x)<(rx+q.rx)*pixel&&Math.abs(q.z-z)<24*pixel))return false
+    boxes.push({x,z,rx})
     canvas.points.push(p)
     return true
   }
@@ -391,10 +470,31 @@ export function drawMap(canvas,state,me,large,room,view){
     canvas.points=[]
     for(const p of atlasPoints(state,me,room,size)){
       if(!visible(p))continue
-      const campus=p.use==='臺科大校園'&&p.icon===p.name
-      const px=p.tag?19:campus?15:21,rx=p.tag?p.name.length*10:campus?p.name.length*7.5:12
+      const campus=(p.use==='臺科大校園'||p.use==='臺大校園')&&p.icon===p.name
+      const px=p.tag?19:campus?15:21,rx=p.tag?p.icon.length*10:campus?p.name.length*7.5:12
+      if(p.school){
+        // Park the caption beside a busy gate, retaining the real pin.
+        const edge=Math.max(0,w/2-rx-5)*pixel
+        const side=p.id==='ntust'?1:-1
+        for(const dy of [0,27,-27,54,-54,81,-81]){
+          const caption={x:clamp(p.x,x-edge,x+edge),z:p.z+dy*side*pixel}
+          if(Math.abs(caption.z-z)>(h/2-15)*pixel)continue
+          if(Math.abs(caption.x-me.x)<(rx+14)*pixel&&Math.abs(caption.z-me.z)<28*pixel)continue
+          if(!reserve(p,rx,caption))continue
+          if(gap(p,caption)>2*pixel){
+            c.beginPath();c.moveTo(p.x,p.z);c.lineTo(caption.x,caption.z)
+            c.strokeStyle=p.color;c.lineWidth=1.5*pixel;c.stroke()
+            dot(p,p.color,3)
+          }
+          p.caption=caption
+          schoolLabels.push(p)
+          break
+        }
+        continue
+      }
       if(!reserve(p,rx))continue
       label(p,p.icon,p.color,px,7)
+      if(campus)p.caption={x:p.x,z:p.z,width:Math.min(rx,(c.measureText?.(p.icon)?.width||rx*2*pixel)/(2*pixel))}
     }
   }else{
     if(layers.places!==false)for(const p of destinations)if(visible(p)){
@@ -473,10 +573,22 @@ export function drawMap(canvas,state,me,large,room,view){
     }
   }
   if(large&&me.number)label(me,'#'+me.number,'#ffda54',16,-12)
+  if(large)for(const p of schoolLabels)label(p.caption,p.icon,p.color,19,7)
   c.translate(large?me.x:x,large?me.z:z);c.rotate(large?-me.yaw:-canvas.bearing);c.scale(pixel,pixel)
   c.fillStyle='#ffda54';c.strokeStyle='#231e16';c.lineWidth=2
   c.beginPath();c.moveTo(0,14);c.lineTo(9,-9);c.lineTo(0,-6);c.lineTo(-9,-9);c.closePath();c.fill();c.stroke();c.restore()
   c.save();c.textAlign='center';c.fillStyle='#fff';c.font='bold 19px sans-serif'
+  // A local radar usually cannot see the gates. Keep the campus name
+  // upright and legible even when the player rotates or crosses the bridge.
+  if(layers.places!==false&&(!large||size<950)){
+    const {tag}=regionAt(x,z),short=shortNames[tag]
+    if(short&&(!large||!schoolLabels.some(p=>(p.id??'ntu')===tag))){
+      const str=large?schools[tag]:short,bw=str.length*19+16
+      c.fillStyle='#071424e6';c.fillRect(8,8,bw,32)
+      c.fillStyle='#baffdc';c.fillText(str,8+bw/2,31)
+      c.fillStyle='#fff'
+    }
+  }
   if(large)c.fillText('N',w-25,27)
   else {
     const dx=Math.sin(angle),dy=-Math.cos(angle),r=Math.min((w/2-20)/(Math.abs(dx)||1e-6),((dy>0?h-cy:cy)-20)/(Math.abs(dy)||1e-6))

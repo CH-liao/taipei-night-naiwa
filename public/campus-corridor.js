@@ -1,6 +1,10 @@
+import {bridgeLanding,campusCrossings} from './campus-crossings.js'
+
 // Keep the diagonal branch out of the orthogonal traffic graph. Its two
 // junctions are already connected through Zhoushan and Keelung roads.
 export function installCorridor({build,feature,schools}){
+  for(const crossing of [campusCrossings.north,campusCrossings.south])
+    feature('bridgeLanding',crossing.x,crossing.z,{north:crossing===campusCrossings.north})
   for(const [l,r] of [[-87,0],[0,88],[104,182],[182,280]])for(const [a,b] of [[441,501.5],[530.5,557],[571,615]]){
     feature('campusGreen',(l+r)/2,(a+b)/2,{w:r-l,d:b-a})
   }
@@ -17,13 +21,50 @@ export function installCorridor({build,feature,schools}){
   feature('athletics',-48,387)
   for(const x of [-80,-16])for(const s of [-1,1]){
     const z=387+s*4.47
-    build(x,z,.12,.12,2.46)
-    if(s>0)build(x,z-s*4.47,.12,9.06,.12,2.46,0xe0dac6)
+    build(x,z,.12,.12,2.46,0,0xf7f4de)
+    if(s>0)build(x,z-s*4.47,.12,9.06,.12,2.46,0xf7f4de)
   }
 }
 
 const sides=[-1,1]
-export function drawCorridor({part,x,z,w,d,b,label},{box,tri,quad,light,panel,detail,bays,round}){
+// Three sprint lanes fit each side of the existing pitch. Orient both
+// numbers and direction paint toward the finish on the opposite straight.
+function sprintLanes(x,z,s,quad,tri){
+  const chalk=0xfff3db
+  const paint=(u,v,a,b,c=chalk,y=.026)=>quad(x+s*u,z+s*(25+v),a,b,y,c)
+  // Recessed drains, end aprons and a contrasting short run-out.
+  for(const edge of sides){
+    paint(0,edge*2.81,67.4,.43,0xb8a68e,-.003)
+    paint(0,edge*2.62,67.4,.114,0x383e3f,.01)
+    paint(edge*32.785,0,1.57,5.1,0x804537,.002)
+    paint(edge*33.625,0,.11,5.46,0x393e3b,.01)
+    for(let j=-4;j<=4;j++)paint(edge*33.625,j*.58,.084,.284,0x8d8e81,.016)
+  }
+  for(let i=0;i<4;i++)paint(0,(i-1.5)*1.7,64,.082,chalk,.017)
+  paint(-30,0,.148,5.1)
+  paint(30,0,.182,5.1)
+  for(let lane=1;lane<=3;lane++){
+    const v=(lane-2)*1.7
+    paint(0,v,64,1.7,lane===2?0xb0533d:0xa24736,.002)
+    // Painted digits are geometry on the paving pass. No glyph texture
+    // or separate draw is needed at either quality or viewing distance.
+    if(lane===1){
+      paint(-31,v,1.31,.135)
+      paint(-30.48,v-.152,.13,.266)
+      paint(-31.62,v,.13,.672)
+    }else{
+      for(const p of [-.607,0,.607])paint(-31+p,v,.124,.862)
+      paint(-30.697,v+.377,.49,.119)
+      paint(-31.303,v+(lane===2?-.377:.377),.49,.119)
+    }
+    for(let j=0;j<6;j++)paint(30.28+j%2*.28,v+(j-2.5)*.28,.28,.28)
+    for(const k of [-20,-10,0,10,20])paint(k,v+.584,.106,.4,0xffc972)
+    const at=(u,d)=>[x+s*u,.027,z+s*(25+v+d)]
+    tri(at(-28.43,-.349),at(-28.43,.349),at(-27.68,0),chalk)
+  }
+}
+export function drawCorridor({part,x,z,w,d,b,label,north},{box,tri,quad,light,panel,detail,bays,round}){
+  if(part==='bridgeLanding')return bridgeLanding(quad,north)
   if(part==='campusGreen'){
     const count=Math.ceil(d/6)
     for(let j=0;j<count;j++)quad(x,z+d*((j+.5)/count-.5),w,d/count,-.034,j%3?0x5a7947:0x607f4b)
@@ -84,17 +125,25 @@ export function drawCorridor({part,x,z,w,d,b,label},{box,tri,quad,light,panel,de
   }
   if(part==='athletics'){
     quad(x,z,68,62,-.018,0x547841)
-    for(let i=-4;i<=4;i++)quad(x+6*i,z,6,38,.001,i%2?0x638749:0x597d45)
+    for(let i=-5;i<=5;i++)quad(x+64*i/11,z,64/11,38,.001,i%2?0x638749:0x597d45)
     quad(x,z,.135,38,.014,0xe7dbbc)
+    quad(x,z,.28,.28,.022,0xfff4da)
     for(const s of sides){
       quad(x+31.95*s,z,.095,38,.015,0xfaf0d2)
       quad(x,z+19*s,64,.095,.015,0xfaf0d2)
       quad(x+s*26,z,.105,24,.015,0xfaf0d2)
       for(const t of sides)quad(x+s*29,z+t*12,6,.112,.015,0xfaf0d2)
-      for(let i=-1;i<=1;i++){
-        const v=z+s*(25+i*1.7)
-        quad(x,v,64,1.7,.002,0x9a4e39)
-        quad(x,v+.79,64,.056,.014,0xede8cb)
+      sprintLanes(x,z,s,quad,tri)
+      // Mark the goal mouth and keeper's box without filling the aperture
+      // with an opaque net. The original posts and crossbar remain solid.
+      quad(x+s*29.56,z,.122,12.7,.022,0xfff4da)
+      quad(x+s*24,z,.28,.28,.021,0xfff4da)
+      for(const k of sides){
+        quad(x+s*30.78,z+6.35*k,2.44,.124,.022,0xfff4da)
+        const u=x+s*32,v=z+k*4.47,paint=s===1?0x178c88:0xcf503a
+        for(const y of [.194,.46,2.23])box(u,y,v,.135,.137,.135,paint)
+        box(u,2.52,v-k*.277,.135,.135,.438,paint)
+        quad(u,v,.39,.39,.024,0xd9d7bd)
       }
     }
     for(let i=0;i<40;i++){

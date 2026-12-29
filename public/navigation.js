@@ -3,6 +3,9 @@ import {streets,project,gap,allContracts as contracts} from './contracts.js'
 import {bounds,venues,shops,garage,marinas,ground} from './map.js'
 import {bridgeY,expressY,terrain,riverAt,basement} from './world-regions.js'
 
+import {campusTarget} from './campus-targets.js'
+import {promenades} from './tech-campus.js'
+
 const height=(r,x,z)=>r.type==='parking'?(basement(x,z)??0):r.type==='bridge'?bridgeY(x):r.type==='express'?expressY(z):
   r.z1===r.z2&&r.z1===-480&&Math.abs(x-96)<11?0:terrain(x,z)
 const lanes=streets.map(r=>({...r,nodes:[]}))
@@ -115,8 +118,68 @@ const oneWay=lanes.filter(r=>r.type==='oneway')
 function againstTraffic(a,b){
   return a.z>b.z&&oneWay.some(r=>a.z>r.z1&&b.z<r.z2&&Math.abs(a.x-r.x1)<r.w/2&&Math.abs(b.x-r.x1)<r.w/2)
 }
+const onCampus=p=>p.x>=-96&&p.x<=288&&p.z>=352&&p.z<=840
+// Named markers, mission steps, live positions and recovery targets keep their
+// own coordinates. Map footprints resolve before they become a named pin.
+function arrival(p){
+  if(!p||p.name||p.use||p.loss||p.delivery||p.y!=null&&p.y!==0||!onCampus(p))return p
+  return campusTarget(p.x,p.z)??p
+}
+const walks=[...promenades,[72,624,7.6,104],[72,677.8,12,2],[72,556.16,12,2]]
+const axes=[...new Set(walks.filter(([, ,w,d])=>d>w).map(([x])=>x))]
+const rows=[...new Set(walks.filter(([, ,w,d])=>w>d).map(([,z])=>z))]
+// Only run on a new plan. Trace a standing person's full width at normal
+// 30 Hz walking intervals. Carry the current floor across every corner.
+function footway(a,b){
+  function follow(corners){
+    const path=[a]
+    let y=a.y??ground(a.x,a.z)
+    for(const end of corners){
+      const start=path.at(-1),n=Math.ceil(gap(start,end)/.15)
+      for(let i=1;i<=n;i++){
+        const x=start.x+(end.x-start.x)*i/n,z=start.z+(end.z-start.z)*i/n
+        const next=ground(x,z,y)
+        if(Math.abs(next-y)>.28||!moveBody({x,y:next,z},0,0,.34,1.83))return
+        y=next
+      }
+      if(end.y!=null&&Math.abs(y-end.y)>.28)return
+      if(n||end===b)path.push({...end,y})
+    }
+    return path
+  }
+  const straight=follow([b])
+  if(straight){
+    // Split the long rising and falling legs for grade-aware progress.
+    if(Math.abs(a.x-72)<3.4&&Math.abs(b.x-72)<3.4&&Math.abs(a.z-b.z)>12){
+      const levels=[572,612,636,676].filter(z=>(z-a.z)*(z-b.z)<0)
+      if(a.z>b.z)levels.reverse()
+      return follow([...levels.map(z=>({x:a.x+(b.x-a.x)*(z-a.z)/(b.z-a.z),z})),b])??straight
+    }
+    return straight
+  }
+  const options=[[{x:a.x,z:b.z},b],[{x:b.x,z:a.z},b]]
+  for(const x of axes)if(Math.abs(a.x-x)+Math.abs(b.x-x)<Math.abs(a.x-b.x)+40)
+    options.push([{x,z:a.z},{x,z:b.z},b])
+  for(const z of rows)if(Math.abs(a.z-z)+Math.abs(b.z-z)<Math.abs(a.z-b.z)+40)
+    options.push([{x:a.x,z},{x:b.x,z},b])
+  // Limit the amount of work on very long cross-campus requests. For more
+  // complex journeys the road graph remains connected to all 47 approaches.
+  const distance=points=>points.reduce((len,p,i)=>len+gap(points[i-1]??a,p),0)
+  for(const points of options.sort((p,q)=>distance(p)-distance(q)).slice(0,gap(a,b)>160?3:10)){
+    const path=follow(points)
+    if(path)return path
+  }
+}
 export function route(from,to,alternate=false){
-  if(gap(from,to)<32&&!againstTraffic(from,to)&&clear(from,to))return [from,to]
+  return plan(from,arrival(to),alternate,!from.vehicle)
+}
+function plan(from,to,alternate,walking){
+  const local=onCampus(from)&&onCampus(to)
+  if(local&&walking&&!alternate){
+    const path=footway(from,to)
+    if(path)return path
+  }
+  if(!local&&gap(from,to)<32&&!againstTraffic(from,to)&&clear(from,to))return [from,to]
   const first=approach(from),last=approach(to)
   const a=access(first,true),b=access(last,false)
   if(!a||!b)return [from]
@@ -125,6 +188,12 @@ export function route(from,to,alternate=false){
   if(alternate)path=solve(a,b,new Set(path))
   if(a.r===b.r&&clear(a.q,b.q)&&
     (a.r.type!=='oneway'||a.q.z<=b.q.z))path=[]
+  // Stop at the road approach. Dismounting immediately plans the last leg.
+  if(!walking&&onCampus(to)){
+    const drive=compact([from,first,a.corner,a.exit,a.q,...path.map(coords),b.q])
+    if(drive.length===1)drive.push(b.q)
+    return drive
+  }
   const result=compact([from,first,a.corner,a.exit,a.q,...path.map(coords),b.q,b.exit,b.corner,last])
   if(last!==to&&!riverAt(to.x,to.z)&&clear(last,to))result.push(to)
   return result
@@ -172,7 +241,7 @@ function waterRoute(origin,pin){
 // Ordinary pins, lost property and delivery approaches can interrupt each
 // other. The job comes from the server and never lives in the pin stack.
 export function setDestination(room,point){
-  room.pin=point
+  room.pin=arrival(point)
   room.beforeDelivery=room.beforeLoss=room.nav=null
 }
 export function guideLoss(room,item,name){
@@ -227,26 +296,30 @@ function advancePath(path,me){
   return passed>=0
 }
 export function navigate(room,me,state){
+  if(room.pin&&!room.pin.name)room.pin=arrival(room.pin)
   const spec=me.job&&contracts[me.job.kind],goal=spec?.steps[me.job.index]
   const craft=state.craft.get(me.vehicle),pin=room.pin??goal,nav=room.nav
   if(!pin){room.nav=null;return}
   const mode=marine(craft?.kind)?'boat':craft||(!room.pin&&goal?.mode==='air')?'air':'land'
-  const same=nav&&nav.pin===pin&&nav.mode===mode&&nav.alt===room.alt
+  const driving=mode==='land'&&!!me.vehicle
+  const same=nav&&nav.pin===pin&&nav.mode===mode&&nav.alt===room.alt&&!!nav.driving===driving
   const onPath=same&&nav.path.length>=2&&(nav.direct||advancePath(nav.path,me))
   if(!same||(!onPath&&room.tick-nav.tick>12)){
     const origin={x:me.x,y:me.y,z:me.z}
-    const path=mode==='air'?[origin,pin]:mode==='boat'?waterRoute(origin,pin):route(origin,pin,room.alt)
-    room.nav={origin,pin,direct:mode==='air',mode,alt:room.alt,tick:room.tick,path}
+    const path=mode==='air'?[origin,pin]:mode==='boat'?waterRoute(origin,pin):plan(origin,pin,room.alt,!driving)
+    room.nav={origin,pin,driving,direct:mode==='air',mode,alt:room.alt,tick:room.tick,path}
   }
   const path=room.nav.path
+  const campusWalk=mode==='land'&&!driving&&onCampus(me)&&onCampus(pin)
   let next,distance=0,prev=me
   for(let i=1;i<path.length;i++){
     const p=path[i]
-    if(!next&&gap(me,p)>6)next=p
+    if(!next&&gap(me,p)>(campusWalk?.55:6))next=p
     distance+=separation(prev,p)
     prev=p
   }
-  room.nav.next=next??pin
+  const curb=driving&&onCampus(pin)&&path.length>1
+  room.nav.next=next??(curb?path.at(-1):pin)
   room.nav.distance=Math.round(distance)
   room.nav.unreachable=path.length<2&&separation(me,pin)>3
 }

@@ -69,6 +69,8 @@ const server=createServer(async(req,res)=>{
  if(!assets.has(path))return res.writeHead(404).end()
  const data=assets.get(path)
  if(path.endsWith('mp4')){
+  if(current.variant==='missing')return res.writeHead(404).end()
+  if(current.variant==='corrupt')return res.writeHead(200,{'Content-Type':'video/mp4'}).end('invalid video')
   const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range??'')
   const from=range?+range[1]:0,to=range?.[2]?+range[2]:data.length-1
   const bytes=data.subarray(from,to+1)
@@ -88,19 +90,30 @@ const server=createServer(async(req,res)=>{
 const game=multiplayer(server,null,{release:manifest.release})
 await new Promise(r=>server.listen(port,host,r))
 function client(config){
- const lab=window.lab={video:window.__TN_INTRO_METRICS__={disable:!['video','trial'].includes(config.variant)},long:[],errors:[],samples:[]}
+ const media=['video','trial','automatic','missing','corrupt','blocked','slow','blur','skip','cover'].includes(config.variant)
+ const lab=window.lab={video:window.__TN_INTRO_METRICS__={disable:!media},long:[],errors:[],samples:[]}
  // A profile with reduced motion remains the default for normal play. The
  // controlled video comparison emulates a separate, motion-enabled viewer.
  const match=window.matchMedia.bind(window)
  lab.reducedMotion=match('(prefers-reduced-motion: reduce)').matches
- if(['video','off','trial'].includes(config.variant))window.matchMedia=q=>q==='(prefers-reduced-motion: reduce)'?{matches:false}:match(q)
+ if(media||config.variant==='off')window.matchMedia=q=>q==='(prefers-reduced-motion: reduce)'?{matches:false}:match(q)
  lab.network=navigator.connection?.effectiveType
- if(['video','off','trial'].includes(config.variant))Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:25,rtt:20,saveData:false}})
+ if(media||config.variant==='off')Object.defineProperty(navigator,'connection',{value:{effectiveType:config.variant==='slow'?'2g':'4g',downlink:25,rtt:20,saveData:false}})
  const native=console.error
  console.error=(...args)=>{if(lab.errors.length<8)lab.errors.push(String(args[0]).slice(0,500));native(...args)}
  const start=()=>performance.now()
  let stopped=false,prev,playAt,stage
- localStorage.setItem('tn-options',JSON.stringify({mute:true,volume:28,quality:'low'}))
+ localStorage.setItem('tn-options',JSON.stringify({mute:!['blocked','automatic'].includes(config.variant),volume:28,quality:'low'}))
+ // A/B requests start without a recent failure. Cover trials deliberately
+ // exercise the opposite path. All storage belongs to this temporary profile.
+ if(config.variant==='cover')localStorage.setItem('tn-intro-degraded',String(Date.now()))
+ else localStorage.removeItem('tn-intro-degraded')
+ if(config.variant==='blocked')HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('blocked','NotAllowedError'))
+ if(['skip','blur'].includes(config.variant))document.addEventListener('readystatechange',()=>{
+   if(document.readyState!=='interactive')return
+   if(config.variant==='blur')window.dispatchEvent(new Event('blur'))
+   else document.getElementById('intro')?.requestClose()
+ })
  window.addEventListener('error',e=>lab.errors.push(e.message))
  window.addEventListener('unhandledrejection',e=>lab.errors.push(''+e.reason))
  new PerformanceObserver(list=>{for(const e of list.getEntries())lab.long.push([Math.round(e.startTime),Math.round(e.duration)])}).observe({type:'longtask',buffered:true})
@@ -164,8 +177,9 @@ function stats(rows){
 }
 const stamp=randomUUID()
 for(let i=0;i<Number(times);i++){
- const pair=mode==='intro',variant=pair?['off','video'][Math.floor(i/2)%2]:mode
- const quality=mode==='ultraLow'||mode==='endurance'||mode==='trial'||mode.includes('-ultra')?'ultraLow':pair||mode==='baseline'?'mid':'low'
+ const pair=mode==='intro',check=mode==='safety'
+ const variant=check?['automatic','blur','skip','missing','corrupt','blocked','slow','cover'][i%8]:pair?['off','video'][Math.floor(i/2)%2]:mode
+ const quality=mode==='ultraLow'||mode==='endurance'||mode==='trial'||mode.includes('-ultra')?'ultraLow':pair||check||mode==='cover'||mode==='baseline'?'mid':'low'
  const cold=!(i%2),profile=join(process.env.TEMP,'chrome-'+stamp+'-'+Math.floor(i/2))
  const id=[manifest.release,mode,h,Date.now(),i,cold?'cold':'warm'].join('-')
  const token=randomUUID(),ms=Number(duration)*1000
@@ -181,6 +195,11 @@ for(let i=0;i<Number(times);i++){
  writeFileSync(join(out,id+'.json'),JSON.stringify({summary,result}))
  console.log(JSON.stringify({...summary,scenes:Object.keys(summary.scenes??{}).length}))
  if(result.errors.length||result.why!=='ok'||result.width!==w||result.height!==h)throw Error('Invalid dimensions or browser failure')
+ if(check||mode==='cover'){
+   const reason={blur:'blur',skip:'skip',missing:'decode-error',corrupt:'decode-error',blocked:'autoplay-blocked',slow:'slow-network',cover:'cover'}[variant]
+   if(reason&&result.video.reason!==reason||result.playing||result.src||!result.control||result.quality!=='mid'||
+     (variant==='cover'||variant==='slow')&&requests)throw Error('Failed media recovery '+variant)
+ }
  }finally{clearTimeout(timer);child.kill();await new Promise(r=>setTimeout(r,1200))}
 }
 server.close()
