@@ -146,7 +146,60 @@ function chaseEnvelope(){
 }
 
 
+// Keep a walk around the far bumper on the outside of the car. A helmet
+// view follows the walk, while an exterior view orbits the chassis. Work
+// on the same heading that look.board will inherit; manual input takes
+// over the corresponding axis for the rest of this transfer.
+function pullLook(){
+  let source,start,lastYaw,lastPitch,manualYaw,manualPitch
+  const arc=x=>atan2(sin(x),cos(x))
+  return (view,frame,v,plan,first,dt)=>{
+    if(!plan?.victim||!frame||!v||view.rear||view.settings?.steady||view.settings?.follow==='off'){
+      source=null
+      return false
+    }
+    if(source!==plan.id||start!==plan.start){
+      source=plan.id
+      start=plan.start
+      manualYaw=manualPitch=false
+    }else{
+      if(abs(arc(view.yaw-lastYaw))>1e-6)manualYaw=true
+      if(abs(view.pitch-lastPitch)>1e-6)manualPitch=true
+    }
+    const t=frame.phase,grab=frame.pullTarget
+    const radial=atan2(v.x-frame.x,v.z-frame.z)
+    const seat=easePhase(t,.398,.881)
+    const opening=v.yaw-plan.side*(Math.PI/2)
+    let heading=radial+arc(opening-radial)*easePhase(t,.193,.344)
+    if(first){
+      heading=frame.routeYaw??frame.yaw
+      if(grab){
+        const target=atan2(grab.x-frame.x,grab.z-frame.z)
+        heading+=arc(target-heading)*easePhase(frame.pull,0,.177)*(1-easePhase(frame.pull,.566,.85))
+      }
+    }else if(t>=.344)heading=opening
+    heading+=arc(v.yaw-heading)*seat
+    const reach=easePhase(t,.184,.363)*(1-easePhase(t,.404,.724))
+    const endPitch=first?ridingPitch(v.kind)??-.055:-.14
+    const pitch=first?-.091-.192*reach:-.259-.047*reach
+    const tilt=pitch+(endPitch-pitch)*seat
+    const speed=first?3.29:2.27,step=min(.065,dt)
+    if(!manualYaw){
+      const move=arc(heading-view.yaw)*(1-Math.exp(-step*9.8))
+      view.yaw+=min(speed*step,max(-speed*step,move))
+    }
+    if(!manualPitch){
+      const move=(tilt-view.pitch)*(1-Math.exp(-step*6.7))
+      view.pitch+=min(step,max(-step,move))
+    }
+    lastYaw=view.yaw
+    lastPitch=view.pitch
+    return true
+  }
+}
+
 export function followCamera(camera){
+  const driverLook=pullLook()
   const cabinFrame=new Quaternion(),cabinAngles=new Euler()
   const envelope=chaseEnvelope(),boom=new Vector3()
   let stableBack=0,stableLift=0
@@ -165,6 +218,7 @@ export function followCamera(camera){
       const {id,kind,seat}=me.transfer
       me={...me,vehicle:id,kind,seat,rideGun:false}
     }
+    const pulling=driverLook(view,frame,frame&&cars.get(me.vehicle),me.transfer,!!settings?.firstPerson,dt)
     const aim=!frame&&view.aim
     let pitch=view.pitch
     const seated=!!me.vehicle,rear=seated&&!!view.rear
@@ -223,7 +277,7 @@ export function followCamera(camera){
         yaw+=atan2(sin(turn),cos(turn))*k
         pitch+=(Math.asin(max(-1,min(1,target.y)))-pitch)*k
       }
-      if(!settings?.steady){
+      if(!settings?.steady&&!pulling){
         const step=easePhase(frame.phase,.077,.377)*(1-easePhase(frame.phase,.49,.878))
         pitch-=step*(firstPerson?.148:.04)
       }

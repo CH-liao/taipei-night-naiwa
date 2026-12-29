@@ -1,3 +1,4 @@
+import {pullAt} from './boarding.js'
 import {attractionHint} from './leisure.js'
 import {specialAirLimit,rotationSpeed} from './fleet-craft-physics.js'
 import {coupleAngle} from './utility-kinematics.js'
@@ -631,7 +632,9 @@ export function hud(me,state,room,view){
   $('prompt').classList.toggle('riding',!!car||!!me.transfer)
   if(!car&&!view?.aim)hint=attractionHint(me,room.tick/30)??hint
   const t=me.transfer
-  const label=t?.out?'離開載具':t?.victim&&room.tick/30-t.start<2.75?'拉出駕駛':'登上載具'
+  const elapsed=t?room.tick/30-t.start:0
+  const label=t?.out?'離開載具':t?.route&&elapsed<t.route.seconds?'繞至駕駛側':
+    t?.victim&&elapsed<pullAt(t,1)?'拉出駕駛':'登上載具'
   const transition=t?`${label}　${Math.max(0,t.duration+t.start-room.tick/30).toFixed(1)} 秒`:null
   update('prompt',!me.hp?'':transition||keyHint(options.keys,car?guidance:hint))
   if(!view)map($('mini'),state,me,false,room,view)

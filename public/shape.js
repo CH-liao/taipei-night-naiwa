@@ -57,6 +57,18 @@ function pulledDriver(s,drag){
   p.nod+=.128*tuck+.119*land
   p.roll+=side*(.103*pull-.069*land+.21*duck)
   p.turn=mix(p.turn,side*(.57-.24*clear),alarm*(1-settle))
+  // A rider rolls back from the handlebars under the tug. In a car the
+  // driver pivots on the edge of the cushion and leads with the shoulder
+  // instead of pitching the face straight into the person pulling.
+  if(saddle({kind})){
+    p.lean-=.759*pull
+    p.tilt+=side*.561*pull
+    p.x-=side*.102*pull
+    p.nod+=.274*pull
+  }else{
+    p.x-=side*(low?.164*pull:.259*ramp(.079,.226)*(1-ramp(.55,.76)))
+    p.z-=.166*tuck+.079*ramp(.53,.638)*(1-ramp(.69,.818))
+  }
   p.surprise=max(p.surprise,alarm*(1-ramp(.29,.66)))
   p.scared=max(p.scared,alarm)
   for(let i=0;i<2;i++){

@@ -1189,7 +1189,10 @@ export function createView(canvas,options){
               if(frame.phase<.126&&isGun(a.weapon)){
                 overlay=true
                 hands.update({...pose,vehicle:null,aim:false,stowing:easePhase(frame.phase,.01,.126)},t,dt,camera.aspect)
-              }else drivingHands.board(m,frame)
+              }else{
+                const driver=frame.pullTarget&&ride?driverPose(a.transfer,ride,parkTime):null
+                drivingHands.board(m,frame,camera,driver)
+              }
             }
             if(self&&!seated&&a.hp&&!pose.airborne){
               if(contact?.land)sound('land',min(1,contact.land/5),view.audioTime)

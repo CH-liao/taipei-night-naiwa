@@ -35,13 +35,27 @@ export function roofTuck(frame,kind){
 }
 
 function approach(s,pos,yaw,legs){
-  const {foot}=s.transfer,{phase:t,style}=s.transferPose
+  const {foot,route}=s.transfer,{phase:t,style,routeTravel,routeSpeed,routeYaw}=s.transferPose
   const dx=pos.x-foot.x,dz=pos.z-foot.z,travel=hypot(dx,dz)
   const ramp=style==='ramp'
   const u=pulse(t,0,.128,ramp?.61:.245,ramp?.812:.37)
-  const speed=min(3.7,travel/max(.04,t)*2.1)*u
-  const heading=travel>.01?atan2(dx,dz):yaw
-  const stride={phase:(.16+travel/1.78)%1,vx:speed*sin(heading),vz:speed*cos(heading),
+  let distance=travel,speed=min(3.7,travel/max(.04,t)*2.1)*u
+  let heading=travel>.01?atan2(dx,dz):yaw
+  if(route){
+    // The chord shortens behind a bumper even as the walker is advancing.
+    // Drive the feet by distance along the path instead, then stop over
+    // the planted ankle before the short step towards the door handle.
+    if(routeTravel!=null){
+      distance=routeTravel
+      speed=min(5,routeSpeed)*pulse(t,0,.011,.189,.205)
+      heading=routeYaw
+    }else{
+      distance=max(0,t-.205)*4.53
+      speed=2.43*pulse(t,.205,.244,.302,.361)
+      heading=yaw
+    }
+  }
+  const stride={phase:(.16+distance/1.78)%1,vx:speed*sin(heading),vz:speed*cos(heading),
     turn:0,brake:0,crouch:0,dodge:0,landTime:1,impact:0,lead:1,step:0,land:0}
   const gait=lowerStance(s,pos,yaw,legs,stride)
   return {gait,body:upperStance(s,gait,false)}
@@ -181,19 +195,23 @@ function pullDriver(frame,body,hip,limbs,low){
   const x=dx*cos(yaw)-dz*sin(yaw),z=target?dx*sin(yaw)+dz*cos(yaw):.723-.28*pull
   const y=target?target.y-frame.y:1.09
   const high=easePhase(y,1.21,1.58)
+  const bike=frame.style==='bike'
+  const aside=bike?0:low?-1.138*pulse(u,.116,.33,.464,.625):
+    pulse(u,.066,.219,.59,.757)*(1-.615*easePhase(y,1.132,1.385))
   const stoop=low?.957:.593-.119*high
   const focus=atan2(x,max(.16,z))
+  const brace=bike?easePhase(hypot(x,z),.42,.82)*pulse(u,0,.21,.49,.732):0
   const tug=easePhase(u,.68,.803)
   const bow=mix(stoop,.561,pull)-.862*tug+.26*release
   // The trailing foot takes the load first. The hips then lead the
   // shoulders backwards and rotate aside as the passenger clears the sill.
-  hip.x=mix(hip.x,side*(.038*cos(feet)-.063*pull)+.064*sin(focus),weight)
-  hip.y=mix(hip.y,(low?.549:.625)+.04*pull-.037*strain+.112*high,weight)
-  hip.z=mix(hip.z,.042+.055*strain-.119*tug-(low?.159:0)*(1-pull),weight)
+  hip.x=mix(hip.x,side*(.038*cos(feet)-.063*pull-.038*aside)+(.064+.041*brace)*sin(focus),weight)
+  hip.y=mix(hip.y,min(.781,(low?.549:.625)+.04*pull-.037*strain+(.112+.051*brace)*high),weight)
+  hip.z=mix(hip.z,.042+.055*strain-.119*tug-(low?.159:0)*(1-pull)+.028*brace*cos(focus),weight)
   body.rx=mix(body.rx,bow,weight)
-  body.ry=mix(body.ry,(frame.style==='bike'?.856:.48)*focus+side*(.105*strain-.195*pull),weight)
-  body.rz=mix(body.rz,side*(.051*strain-.115*pull),weight)
-  body.x=mix(body.x,.133*sin(body.ry),weight)
+  body.ry=mix(body.ry,(bike?.946:.48)*focus+side*(.105*strain-.195*pull),weight)
+  body.rz=mix(body.rz,side*(.051*strain-.115*pull+.365*aside)-.07*brace*sin(focus),weight)
+  body.x=mix(body.x,(.133+.063*brace)*sin(body.ry)-side*.024*aside,weight)
   body.y=mix(body.y,.24*cos(bow)-.079*tuck,weight)
   body.z=mix(body.z,.24*sin(bow)+.043*strain+.061*high,weight)
   body.hx=mix(body.hx,(low?.671:.116)-.054*bow+.152*pull+.185*tuck,weight)
@@ -219,7 +237,12 @@ function pullDriver(frame,body,hip,limbs,low){
   hip.y+=max(0,clearance-hip.y)*pulse(u,0,.03,.98,1)
   for(const b of limbs){
     const {d}=b,beat=d*side
-    const held=pullGrip(body,hip,d,x+d*.149*cos(focus),y+beat*.041,z-d*.149*sin(focus))
+    // The rider sits on the centre line, nearly crosswise to the player.
+    // Grasp the near side of the jacket instead of reaching through it.
+    const spread=bike?.172:.162,near=bike?.071:-beat*.105*aside
+    const drop=low&&beat<0?.025*pulse(u,.226,.317,.414,.517):0
+    const held=pullGrip(body,hip,d,x+d*spread*cos(focus)-near*sin(focus),y+beat*.041-drop,
+      z-d*spread*sin(focus)-near*cos(focus))
     const arm=b.transferArm
     for(const key of ['raise','flex','sweep','flare','wrist'])arm[key]=mix(arm[key],held[key],grip)
     arm.grasp=pulse(u,.178,.24,.694,.782)

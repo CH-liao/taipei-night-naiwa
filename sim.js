@@ -1,4 +1,4 @@
-import {transferPlan,transferPose,driverPose} from './public/boarding.js'
+import {transferPlan,transferPose,driverPose,planDriverPull,pullAt} from './public/boarding.js'
 import {parkStep,parkAction,exitAttraction} from './park-operations.js'
 import {flies,nitrous,helicopter} from './public/flight-input.js'
 import {armor,spendHeavy,absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
@@ -996,15 +996,29 @@ export class World {
     const out=!!spot
     const plan=transferPlan(v,seat,spot??p,out,this.time)
     if(driver){
-      if(!riding(v.kind))plan.side=seatSide(v.kind,seat)
-      plan.duration=4.7
-      plan.victim=driver.id
+      planDriverPull(plan,v,driver.id)
+      if(plan.route){
+        const open=()=>{
+          for(let dt=.05;dt<plan.route.seconds;dt+=.05){
+            const q=transferPose(plan,v,plan.start+dt)
+            if(!this.free(p,q)||abs(ground(q.x,q.z,v.y)-v.y)>.5)return false
+          }
+          return true
+        }
+        if(!open()){
+          planDriverPull(plan,v,driver.id,-plan.route.bumper)
+          if(!open()){
+            this.notice(p.id,'車輛兩側通道受阻')
+            return false
+          }
+        }
+      }
       // Reserve both the opening and a nearby walkable place to stagger
       // back to. Don't begin a pull through a wall or an adjacent car.
       const room=[1.85,1.78,2.08].some(offset=>{
         plan.retreat=offset
-        const landing=driverPose(plan,v,plan.start+2.75)
-        const step=driverPose(plan,v,plan.start+2.36)
+        const landing=driverPose(plan,v,plan.start+pullAt(plan,1))
+        const step=driverPose(plan,v,plan.start+pullAt(plan,.78))
         return abs(ground(landing.x,landing.z,v.y)-v.y)<.5&&this.free(driver,landing,p)&&
           this.free(driver,step,p)&&clear(v,step,.32,.32)&&clear(step,landing,.32,.32)
       })
@@ -1045,8 +1059,10 @@ export class World {
       Object.assign(p,seatPose(v,t.seat),{speed:v.speed})
       action(p,riding(v.kind)?'ride':'drive')
     }else{
-      const dest=this.free(p,t.foot)?t.foot:this.exitSpot(p,v)??t.foot
-      Object.assign(p,dest)
+      if(!t.route||!this.free(p,p)){
+        const dest=this.free(p,t.foot)?t.foot:this.exitSpot(p,v)??t.foot
+        Object.assign(p,dest)
+      }
       action(p,p.swimming?'swim':'idle')
     }
   }
@@ -1065,7 +1081,9 @@ export class World {
     }
     v._.abandoned=0
     const pose=transferPose(t,v,this.time)
-    if(!marine(v.kind)&&!moveBody(pose,0,0,.21,1.22,this.poles)){
+    const blocked=pose.routeTravel!=null ? !this.free(p,pose) :
+      !marine(v.kind)&&!moveBody(pose,0,0,.21,1.22,this.poles)
+    if(blocked){
       this.endTransfer(p,true)
       return this.notice(p.id,'上下車路徑受阻')
     }
@@ -1082,7 +1100,7 @@ export class World {
     if(n){
       const drag=driverPose(t,v,this.time)
       if(!anchor.released&&drag.pull>=.76){
-        if(!this.free(n,drag,p)||!this.free(n,driverPose(t,v,t.start+2.75),p)){
+        if(!this.free(n,drag,p)||!this.free(n,driverPose(t,v,t.start+pullAt(t,1)),p)){
           this.endTransfer(p,true)
           return this.notice(p.id,'駕駛側被擋住了')
         }

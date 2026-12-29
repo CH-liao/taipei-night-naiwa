@@ -6,6 +6,7 @@ import {fleetSpecs,vehiclePose,isThrowable,throwCount} from './rules.js'
 import {categoryOf} from './arsenal.js'
 import {upperStance,barrelLengths,drawClock,heldClip,supportPoint} from './stance.js'
 import {oxFur} from './ox-coat.js'
+import {frogParts} from './shape.js'
 
 const {smoothstep,lerp,clamp}=T.MathUtils
 const {PI,sin,cos,max,min}=Math
@@ -263,11 +264,12 @@ export function steeringHands(){
     }
     return {left,right}
   }
-  // While the local head is hidden, render the two existing cockpit
-  // forearms at the actual animated elbow and wrist positions. As the
-  // rider settles the measured wheel/handlebar anchors take over.
-  const start=new T.Vector3()
-  function board(model,frame){
+  // The local body is hidden in helmet view. Keep each sleeve rooted
+  // below the lens, including when the real elbow rises above the sill.
+  // The wrists blend into the two steering grips as the rider settles.
+  const start=new T.Vector3(),chest=new T.Vector3(),grip=new T.Vector3(),normal=new T.Vector3()
+  const offset=new T.Vector3(),slide=new T.Vector3()
+  function board(model,frame,camera,driver){
     const controls=root.visible
     const settled=controls?T.MathUtils.smoothstep(frame.phase,.87,.945):0
     if(settled===1||!controls&&frame.phase>.944)return
@@ -278,10 +280,46 @@ export function steeringHands(){
     }
     root.visible=true
     const wrists=model.userData.wrists??=[model.getObjectByName('leftFist'),model.getObjectByName('rightFist')]
+    let parts
+    const grab=camera&&driver?smoothstep(frame.pull,.035,.209)*(1-smoothstep(frame.pull,.691,.834)):0
+    if(grab){
+      // Follow the visible side of the driver's jacket as it rotates.
+      // Using the centre of the torso can bury the hand behind the mesh.
+      parts=frogParts({vehicle:true,kind:driver.kind,hp:100,seat:0,action:'drive',age:0,dragPose:driver})
+        .filter(p=>p.part==='arm'||p.part==='body')
+      chest.copy(parts[0]).applyAxisAngle(up,driver.yaw).add(driver)
+      normal.subVectors(camera.position,chest).setY(0).normalize()
+    }
     for(const [i,wrist] of wrists.entries()){
       const side=i?left:right
-      root.worldToLocal(wrist.parent.getWorldPosition(a))
+      const direction=i?-1:1
+      if(camera)root.worldToLocal(camera.localToWorld(a.set(direction*.252,-.33,.045)))
+      else root.worldToLocal(wrist.parent.getWorldPosition(a))
       root.worldToLocal(wrist.getWorldPosition(b))
+      if(grab){
+        grip.set(direction*.133*normal.z,.058-direction*.014,-direction*.133*normal.x)
+          .addScaledVector(normal,.329).add(chest)
+        // Catch a raised arm before reaching the jacket. Fade the edge
+        // of each contact so a glancing touch cannot snap the wrist.
+        let clearance=0
+        slide.set(0,0,0)
+        for(const p of parts){
+          offset.copy(p).applyAxisAngle(up,driver.yaw).add(driver).sub(grip)
+          const depth=offset.dot(normal),r=max(p.rx,p.rz)+.056
+          const cross=Math.sqrt(max(0,offset.lengthSq()-depth*depth))
+          if(cross>=r*1.48)continue
+          const front=depth+Math.sqrt(max(.05*r*r,r*r-cross*cross))
+          const edge=smoothstep(cross,r*.83,r*1.48),reach=front*(1-edge)
+          if(reach>clearance){
+            clearance=reach
+            // Follow a glancing elbow a few centimetres sideways.
+            const shift=p.part==='arm' ? .18*edge*(1-edge)*smoothstep(reach,0,.038) : 0
+            slide.copy(offset).addScaledVector(normal,-depth).normalize().multiplyScalar(shift)
+          }
+        }
+        grip.addScaledVector(normal,clearance).add(slide)
+        b.lerp(root.worldToLocal(grip),grab)
+      }
       if(settled){
         start.copy(side.forearm.position).multiplyScalar(2).sub(side.hand.position)
         a.lerp(start,settled)
