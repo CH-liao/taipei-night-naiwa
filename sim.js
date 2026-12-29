@@ -2,7 +2,7 @@ import {transferPlan,transferPose,driverPose,planDriverPull,planDetour,pullAt,do
 import {parkStep,parkAction,exitAttraction} from './park-operations.js'
 import {flies,nitrous,helicopter} from './public/flight-input.js'
 import {armor,spendHeavy,absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
-import {stations,guided,fighter,gunPose,barrelClearance} from './public/gunnery.js'
+import {stations,guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
 import {busStop,crewTask,crewTitles,installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
 import {roadHeight} from './public/powertrain.js'
@@ -397,7 +397,13 @@ export class World {
     const p = this.players.get(id)
     if (!p?.hp || !raw || p._.wreckUntil || p.transfer || p.attraction || p.arcade) return
     const i = p.vehicle ? { x: axis(raw.x), z: axis(raw.z) } : walkAxes(raw)
-    if (!p.vehicle && !p.bail && Number.isFinite(raw.yaw)) p.yaw = wrap(raw.yaw)
+    if (!p.vehicle && !p.bail && Number.isFinite(raw.yaw)) {
+      p._.controlYaw=wrap(raw.yaw)
+      if(!p.parachute)p.yaw=p._.controlYaw
+    }
+    if(p.parachute&&Number.isFinite(raw.glideX)&&Number.isFinite(raw.glideZ)){
+      i.glideX=axis(raw.glideX);i.glideZ=axis(raw.glideZ)
+    }
     if (Number.isFinite(raw.pitch)) p.pitch = clamp(raw.pitch, -1.45, 1.45)
     for (const key of ['sprint', 'crouch', 'jump', 'aim', 'fire', 'brake', 'footBrake']) i[key] = raw[key] === true
     if(p.vehicle&&flies(p.kind)){
@@ -453,6 +459,7 @@ export class World {
       p._.jump = true
       p._.jumpUntil = this.time + jumpBufferMs / 1000
     }
+    if(p.skydive&&i.jump&&!p._.jumpHeld&&!raw.safe&&!raw.wheel)p._.deploy=true
     p._.jumpHeld = i.jump
     if ((i.fire || i.heavy) && !p._.input.fire && !heavyInput(p, p._.input.heavy)) {
       p._.pressUntil=this.time+.145
@@ -1189,7 +1196,7 @@ export class World {
     if (initial) Object.assign(a._, { car: v.id, seat })
     if (!a.role) {
       cancelThrow(a)
-      a.parachute = a.swimming = false
+      a._.descent=null;a.chuteTime=a.canopy=null;a.skydive=a.parachute = a.swimming = false
       if(a.climb){a.climb=0;a._.ascent=null}
       a.rescue = 0
       if (seat === 0) v._.owner = a.id
@@ -1639,7 +1646,7 @@ export class World {
       a._.press = null
       a._.swing = a._.bailVel = null
       a.bail = a.exitConfirm = a.jam = 0
-      a.parachute = a.swimming = false
+      a._.descent=null;a.chuteTime=a.canopy=null;a.skydive=a.parachute = a.swimming = false
       if(a.climb){a.climb=0;a._.ascent=null}
       a.rescue = 0
     }
@@ -1995,14 +2002,14 @@ export class World {
       const weight=Math.min(1,(radius-d.dist)/2.4)
       if(a.seats){
         const sn=sin(a.yaw),cs=cos(a.yaw)
-        const gain=Math.min(1,dt*5*weight)
+        const gain=Math.min(1,dt*3.6*weight)
         const scale=Math.min(3,8/Math.max(.1,d.dist))
         a.speed+=((sn*dx+cs*dz)*scale-a.speed)*gain
         a.lateral??=0
         a.lateral+=((cs*dx-sn*dz)*scale-a.lateral)*gain
         if(craftStats[a.kind]&&!marine(a.kind)&&!a.grounded)a.vy+=((g.y-pt.y)*scale-a.vy)*gain
       }else if(len>.22){
-        const step=Math.min(len-.22,dt*5.6*weight)
+        const step=Math.min(len-.22,dt*3.9*weight)
         this.walk(a,dx*step/len,dz*step/len)
       }
     }
@@ -2031,10 +2038,45 @@ export class World {
     if(!a.poisoned)delete a._.poisons
   }
 
+  igniteRunway(g,owner){
+    // Reuse the impact's replicated id. Only a horizontal support can burn.
+    // A vertical wall, sky detonation or a water impact leaves no fire behind.
+    if(water.some(r=>abs(g.x-r.x)<r.w/2&&abs(g.z-r.z)<r.d/2&&g.y<r.y+.3))return false
+    const floor=supportHeight(g,g.y+.04,this.poles)
+    if(abs(g.y-floor)>.055)return false
+    const queue=this.projectiles.filter(a=>a.kind==='flame'&&a.source===g.source&&a._.carpet&&!a._.expired)
+    if(queue.length>=8){
+      const oldest=queue.reduce((a,b)=>a._.born<=b._.born?a:b)
+      oldest._.expired=true
+      this.retireFlames=true
+    }
+    Object.assign(g,{kind:'flame',weapon:23,bomb:false,rest:true,y:floor+.045,vx:0,vy:0,vz:0,
+      fuse:18,fieldRadius:3.8,_:{owner,carpet:true,born:this.time,pulse:.5}})
+    this.events.push({type:'flame',id:g.by,source:g.source,projectile:g.id,weapon:23,...eyes(g,0),radius:g.fieldRadius})
+    return true
+  }
+
+  burnRunway(g,dt){
+    if(g._.expired)return false
+    g.fuse=down(g.fuse,dt)
+    g._.pulse-=dt
+    while(g._.pulse<=1e-7){
+      g._.pulse+=.5
+      for(const a of this.actors){
+        if(!a.hp||a.vehicle||a.swimming||a.protect||distance(a,g)>g.fieldRadius||abs(a.y-g.y)>1.15)continue
+        const ray=bearing(g,eyes(a,.48))
+        if(traceWall(g,ray)<ray.dist-.01)continue
+        this.hurt(a,7,g._.owner,angle(g,a),{blast:23})
+      }
+    }
+    return g.fuse>1e-7
+  }
+
   projectileStep(g, dt, rewind) {
+    if(g._?.carpet)return this.burnRunway(g,dt)
     if (g.kind === 'bolt') return this.boltStep(g, dt)
     const p=g._?.owner??this.players.get(g.by),w=g._?.gun??weapons[g.weapon]
-    let direct,material
+    let direct,material,ignite=false
     if(g.field){
       g.fuse=down(g.fuse,dt)
       if(w.gravity)this.pullWell(g,p,w.pullRadius,dt)
@@ -2057,6 +2099,7 @@ export class World {
       g.fuse=down(g.fuse,dt)
       if(!impact&&g.fuse){Object.assign(g,end);return true}
       direct=target
+      ignite=!!(g.bomb&&impact&&!direct&&d.y<0)
       Object.assign(g,along(end,d,-.012))
       if(w.venom){
         if(direct?.hp&&!direct.protect&&direct!==p&&!(p?.team&&p.team===direct.team)){
@@ -2129,7 +2172,7 @@ export class World {
       const dmg=a===direct?w.damage:(w.blast??w.damage)*min(1,(w.launcher?1.25:2)*(1-d.dist/w.radius))
       if(a.seats){
         const hp=vehicleHealth(a)
-        const channel=a!==direct?'blast':w.piercing?'piercing':'heavy'
+        const channel=w.gravity&&d.dist<=6?'heavy':a!==direct?'blast':w.piercing?'piercing':'heavy'
         this.dent(a,dmg*(w.vehicleMultiplier??1),p,g,channel,a===direct&&!w.piercing?g._?.gun?.structure:undefined)
         if(g.source)confirmArmor(this,a,p,hp)
       }
@@ -2142,7 +2185,7 @@ export class World {
       if(!fire)this.blastPush(g,a,impulse*(1-d.dist/w.radius))
     }
     if(g._?.round)g._.round.hit=hit
-    return fire
+    return ignite?this.igniteRunway(g,p):fire
   }
 
   canLock(pilot, a) {
@@ -2208,7 +2251,7 @@ export class World {
       v.lock = 0
     }
     if (target && v.lock < 1) {
-      v.lock = min(1, v.lock + dt / .85)
+      v.lock = min(1, v.lock + dt / (jet?.55:.85))
       if (v.lock === 1) event('locked')
     }
     // No acquired target means a ballistic launch. Never let the missile
@@ -2217,7 +2260,7 @@ export class World {
     const tracking=v.lock>=1?id:null
     const pose=gunPose(v)
     if(barrelClearance(v,pose,bodies.filter(a=>a!==v),this.poles)<1)return
-    if(!spendHeavy(this,v))return
+    if(!spendHeavy(this,v,seeker))return
     Object.assign(origin,pose.muzzle)
     const dir = pose.dir
     const bolt = { id: 'b' + this.nextId++, kind: 'bolt', source: v.id, by: pilot.id,
@@ -2243,8 +2286,8 @@ export class World {
       // The coupe's seeker has limited steering authority. A late sidestep
       // can leave its tracking cone. It coasts straight after losing lock.
       const aligned=m.dir.x*next.x+m.dir.y*next.y+m.dir.z*next.z
-      if(m.thermal&&(aligned<.78||traceWall(g,next)<next.dist))g.target=null
-      const u = m.thermal ? (g.target ? 1-Math.exp(-dt*4) : 0) :
+      if(m.thermal&&(aligned<(m.fighter?.65:.78)||traceWall(g,next)<next.dist))g.target=null
+      const u = m.thermal ? (g.target ? 1-Math.exp(-dt*(m.fighter?7.5:4)) : 0) :
         max(1 - Math.exp(-dt * 11), clamp((9 - next.dist) / 7, 0, 1))
       const x = m.dir.x + u * (next.x - m.dir.x)
       const y = m.dir.y + u * (next.y - m.dir.y)
@@ -2259,7 +2302,7 @@ export class World {
     const blocked = hypot(distance(g, end), g.y - end.y) < travel - 1e-6
     Object.assign(g, end)
     if (!struck && !blocked && m.life > 0) return true
-    const radius=m.thermal?2.4:4
+    const radius=m.fighter?4.2:m.thermal?2.4:4
     this.events.push({ type: 'burst', projectile: g.id, id: g.source, by: g.by, target: struck?.id ?? null, metal:!!struck?.seats,vx:d.x,vz:d.z,radius, ...end })
     if (!struck && !blocked) return false
     this.witnesses(g, 'blast')
@@ -2270,7 +2313,7 @@ export class World {
       const point = lockPoint(a)
       const range = a === struck ? 0 : hypot(distance(g, point), g.y - point.y)
       if (range >= radius || (range && traceWall(along(g, d, -.06), bearing(g, point)) < range)) continue
-      const damage = (a.seats ? 180 : a.vehicle ? 38 : 110) * (1 - range / radius)
+      const damage = (a.seats ? m.fighter?220:180 : a.vehicle ? 38 : 110) * (1 - range / radius)
       if (a.seats) {
         const before=vehicleHealth(a)
         this.dent(a,damage,pilot,g,a===struck?'heavy':'blast')
@@ -3872,7 +3915,7 @@ export class World {
     if (!a.role) {
       if(a.climb){a.climb=0;m.ascent=null}
       Object.assign(a, { protect: 3, aim: false, crouch: false, airborne: false, vy: 0,
-        swimming: false, parachute: false, rescue: 0, waitingSpawn: false })
+        swimming: false, parachute: false, skydive:false,canopy:null,chuteTime:null,rescue: 0, waitingSpawn: false })
       if(!m.waitingHP){a.armor=100;a.helmet=50}
       if(m.pendingKit&&!m.waitingHP){
         delete m.pendingKit
@@ -3971,6 +4014,10 @@ export class World {
     this.roadsideStep(dt)
     for (const s of this.shops) this.shopStep(s, dt)
     this.projectiles = this.projectiles.filter(g => this.projectileStep(g, dt))
+    if(this.retireFlames){
+      this.projectiles=this.projectiles.filter(g=>!g._?.expired)
+      this.retireFlames=false
+    }
     // Events are drained every broadcast. Retain a short, bounded record
     // of live firing lanes and blasts even after their owner disconnects.
     for (let i = firstEvent; i < this.events.length; i++) {

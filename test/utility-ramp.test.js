@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -28,15 +29,18 @@ test('An open APC favours rear boarding, leaves the front seat free and lands pa
   assert.equal(entrySeat({...b,x:15,z:2},v,w.players),1)
   assert.equal(entrySeat({...b,z:.3},v,w.players),7)
   w.act('b','enter')
+  settleDoor(w,w.players.get('b'))
   assert.equal(v.seats[6],'b')
   assert.equal(v.seats[1],null)
   assert.equal(v.seats[0],p.id)
   const third=w.add('c','c')
   Object.assign(third,{x:12,y:0,z:-.15})
   w.act('c','enter')
+  settleDoor(w,w.players.get('c'))
   assert.equal(v.seats[7],'c')
   b._.lock=0
   w.act('b','enter')
+  settleDoor(w,w.players.get('b'))
   assert.equal(b.vehicle,null)
   assert.ok(v.x-b.x>newRoad.apc.d/2+1.75)
   assert.ok(b.z<0&&b.z>-.8)
@@ -45,6 +49,7 @@ test('An open APC favours rear boarding, leaves the front seat free and lands pa
 test('APC can use side exits if a person blocks the ramp, or the hatch has been closed',()=>{
   const {w,b,v}=setup()
   w.act('b','enter')
+  settleDoor(w,w.players.get('b'))
   const blocker=w.add('c','c')
   Object.assign(blocker,{x:11.2,y:0,z:0})
   const side=w.exitSpot(b,v)

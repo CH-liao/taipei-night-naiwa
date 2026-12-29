@@ -232,7 +232,7 @@ function recoveryPose(s,time,body,upper,head,limbs){
   body.rotation.x=pose.angle
   upper.position.set(0,.24,0)
   upper.rotation.set(0,0,pose.roll)
-  head.rotation.set(pose.swim?-.58*pose.angle:.1,0,0)
+  head.rotation.set(pose.swim?-.58*pose.angle:pose.neck??.1,0,0)
   for(const {d,arm,elbow,leg,knee,ankle,foot} of limbs){
     const p=recoveryLimb(pose,d)
     arm.rotation.set(p.raise,p.sweep,p.flare,'YXZ')
@@ -367,7 +367,8 @@ export function person(p){
     head.rotation.set(stance.hx,stance.hy,stance.hz)
     const rig=gun&&!brace?gunStance(s,gait,stance,clipPose,draw,wall):null
     equip(s,gait.aimBlend,rig?(1-draw)*(1-.52*changing):0)
-    const carry=!dead&&!vehicle&&!brace&&!s.parachute&&!s.swimming
+    const touchdown=s.action==='chuteRoll'||s.action==='chuteStep'
+    const carry=!dead&&!vehicle&&!brace&&!s.parachute&&!s.swimming&&!touchdown
     sling(s,t,index,carry)
     holster(s,t,index,carry)
     for(const {d,arm,elbow,hand,thumb,transferArm} of limbs){
@@ -420,17 +421,22 @@ export function person(p){
         if(d>0)hand.rotateZ(.51*(1-clipPose.reach))
       }
     }
-    if(chute&&(vehicle||dead||!s.parachute))chute.group.visible=false
-    if(!vehicle&&!dead&&(s.parachute||s.swimming)){
-      held.visible=false
+    const recovery=!vehicle&&!dead&&(s.parachute||s.swimming||touchdown)
+    const canopy=!vehicle&&!dead&&(s.parachute||s.canopy==='step'||s.canopy==='roll')
+    if(!canopy)chute?.hide()
+    if(recovery||canopy){
       if(age!==recoveryAge){recoveryAge=age;recoveryTime=t}
-      const elapsed=(age||0)+t-(recoveryTime??t)
-      recoveryPose(s,elapsed,body,upper,head,limbs)
-      if(s.parachute){
+      const lag=Math.min(.1,t-(recoveryTime??t))
+      const elapsed=((canopy?s.chuteTime:null)??age??0)+lag
+      if(recovery){
+        held.visible=false
+        recoveryPose(s.chuteTime!=null?{...s,chuteTime:elapsed}:s,elapsed,body,upper,head,limbs)
+      }
+      if(canopy){
         chute??=parafoil(root,limbs)
         chute.fly(s,elapsed,dt)
       }
-      return {step:0,land:0}
+      if(recovery)return {step:0,land:0}
     }
     return {step:gait.step,land:gait.land}
   }

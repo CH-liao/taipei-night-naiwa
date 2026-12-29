@@ -312,7 +312,7 @@ test('two live rooms halve snapshots only, with a quiet period and uninterrupted
   const actor=w.find(a.id),target=w.find(b.id),connection=w.lag.connections.get(actor)
   const joined=connection.time
   Object.assign(actor,{x:0,y:0,z:136,yaw:0,protect:0})
-  Object.assign(target,{x:0,y:0,z:146,yaw:Math.PI,protect:0})
+  Object.assign(target,{x:0,y:0,z:146,yaw:Math.PI,protect:0,armor:0})
   const step=w.step.bind(w)
   let n=0
   w.step=dt=>{step(dt);w.events.push({type:'marker',value:++n})}

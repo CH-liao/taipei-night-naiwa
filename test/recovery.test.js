@@ -8,6 +8,12 @@ import {person} from '../public/people.js'
 import {prediction} from '../public/motion.js'
 import {Box3} from 'three'
 
+// Door/ladder transitions are authoritative. Let them complete before
+// issuing a second boarding request or inspecting the new seat.
+function finishTransfer(world,p){
+  for(let n=0;p.transfer&&n<240;n++)world.step(dt)
+  assert.ok(!p.transfer)
+}
 function cabin(kind){
   const world=new World(),pilot=world.add('p1','駕駛'),passenger=world.add('p2','乘客')
   const v=world.craft.find(v=>v.kind===kind)
@@ -15,6 +21,7 @@ function cabin(kind){
   for(const p of [pilot,passenger]){
     Object.assign(p,start)
     world.act(p.id,'enter')
+    finishTransfer(world,p)
   }
   assert.deepEqual(v.seats,[pilot.id,passenger.id])
   for(let i=0;i<15;i++)world.step(dt)
@@ -71,6 +78,7 @@ for(const kind of ['boat','heli']){
     assert.equal(offline.vehicle,null)
     assert.deepEqual(v.seats,[null,passenger.id])
     world.act(passenger.id,'enter')
+    finishTransfer(world,passenger)
     assert.equal(passenger.vehicle,null)
     assert.equal(passenger.y,0)
     assert.ok(world.free(passenger,{...passenger}))
@@ -123,8 +131,8 @@ test('a two-press exit opens the chute, transitions to swimming and gets a swimm
   assert.ok(p.parachute&&p.airborne&&v.seats[1]===null)
   sync()
   const x=p.x
-  for(let n=0;n<180;n++){
-    world.input(p.id,{x:-1})
+  for(let n=0;n<240;n++){
+    world.input(p.id,{x:-1,glideX:p.yaw>-1.52?1:0,glideZ:0})
     world.step(dt)
   }
   assert.ok(p.swimming&&!p.parachute&&!p.airborne&&p.x<x-16)
@@ -148,6 +156,7 @@ test('emergency exit to the river, reboarding and climbing to a pier all release
   assert.deepEqual(v.seats,[pilot.id,null])
   for(let i=0;i<16;i++)world.step(dt)
   world.act(p.id,'enter')
+  finishTransfer(world,p)
   assert.equal(p.vehicle,v.id)
   assert.ok(!p.swimming&&!p.parachute)
   assert.deepEqual(v.seats,[pilot.id,p.id])
@@ -171,9 +180,10 @@ test('a chute lands on dry ground, interrupted requests never teleport or refill
   Object.assign(v,{x:4,z:122,y:13})
   world.act(p.id,'rescue')
   assert.ok(p.parachute)
-  for(let i=0;i<120;i++)world.step(dt)
+  for(let i=0;i<210&&p.parachute;i++)world.step(dt)
   assert.ok(!p.airborne&&!p.parachute&&!p.swimming)
   assert.equal(p.y,0)
+  for(let i=0;i<26;i++)world.step(dt)
   world.act(p.id,'rescue')
   assert.ok(p.rescue>0)
   world.input(p.id,{x:1})
@@ -200,10 +210,10 @@ test('swimming and canopy models animate and local prediction never places a swi
   model.userData.update(p,.1,dt)
   const chute=model.getObjectByName('parachute')
   assert.ok(chute.visible)
-  p.age=.55
+  p.chuteTime=p.age=.55
   model.userData.update(p,.55,dt)
   assert.ok(new Box3().setFromObject(chute).max.y>4.2)
-  for(let i=0;i<170;i++)world.step(dt)
+  for(let i=0;i<240&&!p.swimming;i++)world.step(dt)
   assert.ok(p.swimming)
   const fist=model.getObjectByName('leftFist')
   model.userData.update(p,6,dt)
@@ -239,6 +249,7 @@ test('autopilot clears the quay pier before turning and lands under the bridge o
     assert.equal(v.hp,craftStats[kind].hp,label)
     assert.equal(passenger.hp,100)
     world.act(passenger.id,'enter')
+    finishTransfer(world,passenger)
     assert.equal(passenger.vehicle,null,label)
     assert.ok(world.free(passenger,{...passenger}),label)
   }
@@ -248,7 +259,7 @@ test('a shot from the bank reaches a swimmer at the waterline, including the for
   for(const [speed,aimZ,part] of [[0,0,'chest'],[0,.29,'head'],[2.6,.63,'head']]){
     const w=new World(),p=w.add('p','射手'),q=w.add('q','泳者')
     Object.assign(p,{x:-103,y:0,z:0,protect:0})
-    Object.assign(q,{x:-123,y:water[0].y-1.18,z:0,yaw:0,speed,protect:0,swimming:true})
+    Object.assign(q,{x:-123,y:water[0].y-1.18,z:0,yaw:0,speed,armor:0,helmet:0,protect:0,swimming:true})
     w.give(p,2)
     const input={fire:true,aim:true,yaw:Math.atan2(-20,aimZ),pitch:Math.atan2(-.15-eyeHeight(p),Math.hypot(20,aimZ))}
     w.input(p.id,input)

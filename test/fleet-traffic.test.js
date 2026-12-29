@@ -220,26 +220,26 @@ test('Authority resolves an aircraft against a truck, a tank shot and a charged 
   w.act('D','equipment','mode')
   for(let i=0;i<57;i++){
     if(i===36||i===42)w.act('A','equipment','mode')
-    w.input('A',{speed:900,mode:0,water:999,load:1})
+    w.input('A',{fire:i===36,yaw:east,pitch:0,speed:900,mode:0,water:999,load:1})
     w.input('B',{mode:0,fire:true,cooldown:0})
     w.input('C',{brake:true})
     w.input('D',{z:1})
     w.step(dt)
     if(i===36){
       const emitted=(type,v)=>w.events.some(e=>e.type===type&&e.id===v.id)
-      assert.ok(emitted('crash',heli)&&emitted('burst',tank)&&emitted('splash',fire))
+      assert.ok(emitted('splash',fire)&&w.events.some(e=>e.type==='mounted'&&e.source===tank.id))
     }
     publish(i===47)
   }
   assert.equal(states.length,4)
   assert.ok(events.some(e=>e.type==='crash'&&e.id===heli.id&&e.other===truck.id))
   assert.ok(heli.hp<fleetSpecs.heli.hp&&truck.hp<fleetSpecs.bus.hp)
-  assert.equal(events.filter(e=>e.type==='burst'&&e.id===tank.id).length,1)
-  assert.equal(fire.hp,fleetSpecs.firetruck.hp-36)
+  assert.equal(events.filter(e=>e.type==='boom'&&e.source===tank.id).length,1)
+  assert.equal(fire.hp,fleetSpecs.firetruck.hp-300)
   assert.ok(events.some(e=>e.type==='splash'&&e.id===fire.id))
   assert.ok(fire.water>0&&fire.water<1&&fire.siren)
   assert.ok(!fire.turret&&!heli.mode&&!tank.speed&&!tank.load)
-  assert.ok(Math.abs(tank.cooldown-(1.5-21*dt))<1e-8)
+  assert.ok(Math.abs(tank.gunWait-(2.2-20*dt))<1e-8)
 })
 
 test('Three simultaneous public-car entries choose one driver. A fourth guest joins during acceleration',async t=>{
@@ -249,9 +249,9 @@ test('Three simultaneous public-car entries choose one driver. A fourth guest jo
   assert.ok(v)
   Object.assign(v,{x:382,y:0,z:-852,yaw:east})
   for(const [i,c] of peers.entries()){
-    Object.assign(w.players.get(c.id),{x:v.x+i-1,z:v.z-2,y:0})
-    c.act('enter')
+    Object.assign(w.players.get(c.id),{x:v.x+(i===2?1:0),z:v.z+(i===1?2:-2),y:0})
     c.input(1)
+    c.act('enter',i===1?'passenger':undefined)
   }
   const seats=c=>c.state.vehicles.get(v.id).seats
   await until('all three requests',()=>peers.every(c=>c.state.players.get(c.id).ack===1&&seats(c).every(Boolean)))

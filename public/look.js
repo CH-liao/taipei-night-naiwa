@@ -78,6 +78,12 @@ export function lookControl(view,settings){
       turn(x*dt*1.7*k,y*dt*.94*k,t,2)
       return
     }
+    if(me?.parachute&&!settings.steady&&settings.follow!=='off'&&!view.rear&&!view.aim&&t-last>350){
+      const pull=1-Math.exp(-4.8*dt)
+      view.yaw+=angle(me.yaw-view.yaw)*pull
+      view.pitch+=((me.skydive?-.39:-.23)-view.pitch)*pull
+      return
+    }
     if(align){
       if(!v||me.seat!==0||v.id!==align.id||view.rear||view.aim||held('KeyS')||held('Space'))align=null
       else{

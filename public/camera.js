@@ -14,12 +14,12 @@ import {motorBounds} from './roadside.js'
 import {nearbyWalls,ground,water} from './map.js'
 import {seaFloor} from './fleet-craft-physics.js'
 import {deckPose,smoothDeck} from './fleet-craft-deck.js'
-import {transferPose} from './boarding.js'
+import {boardingRate,transferPose} from './boarding.js'
 import {boardingBend,easePhase,roofTuck} from './boarding-motion.js'
 import {ridingPitch} from './look.js'
 
 const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad','deploy','gear','turret','elevation','recoil','boom','elbow','bucket','hitch','flightPitch','lift','dive','sway']
-const gliding=[6.6,0,.96,65]
+const gliding=[7.3,0,1.68,65],diving=[7.6,0,1.45,78]
 const interval=stepSeconds*ticksPerPacket
 // Side clearance, start of the lift and handover to the roof sight.
 const periscopes={
@@ -262,7 +262,7 @@ function pullLook(){
       }
     }
     const speed=exit?exit.speed:first?3.29:plan.victim?2.27:1.98
-    const step=min(.065,dt)*(exit?exit.ramp:1)
+    const step=min(.065,dt*boardingRate)*(exit?exit.ramp:1)
     if(!manualYaw){
       const move=arc(heading-view.yaw)*(1-Math.exp(-step*9.8))
       view.yaw+=min(speed*step,max(-speed*step,move))
@@ -350,11 +350,16 @@ export function followCamera(camera){
     const sideView=frame&&(!pulling||fanExit||me.transfer.route&&!me.transfer.victim)&&!settings?.firstPerson&&!settings?.steady&&settings?.follow!=='off'&&!view.rear
     const shot=sideView&&(cars.has(me.vehicle)||craft?.has(me.vehicle))&&accessShots[me.kind]
     const walkTime=shot?(me.transfer.out?1-frame.progress:frame.progress)*me.transfer.duration:0
-    const arrival=shot?easePhase(walkTime,0,.56):0
+    const arrival=shot?easePhase(walkTime,0,.56/boardingRate):0
     const handoff=shot?easePhase(frame.phase,shot[3],.986):0
     const crouched=sideView&&riderEye[me.kind]?easePhase(frame.phase,.09,.33)*(1-easePhase(frame.phase,.74,.95)):0
     const aim=!frame&&view.aim
     let pitch=view.pitch
+    if(me.parachute&&!settings?.steady){
+      const t=me.chuteTime||0
+      pitch+=me.skydive?.0045*Math.sin(43*t)*min(1,Math.abs(me.vy)/30):
+        .112*Math.sin(10*max(0,t-.21))*Math.exp(-4*max(0,t-.21))
+    }
     const seated=!!me.vehicle,rear=seated&&!!view.rear
     let yaw=view.yaw+(rear?Math.PI:0)
     if(me.attraction){
@@ -397,7 +402,7 @@ export function followCamera(camera){
     const wide=mount&&kind!=='hoverbike'&&!firstPerson
     const chase=mounts[me.kind]??(kind==='jet'?runway:wide?largeRide:kind==='hoverbike'&&aim?bikeAim:driving)
     const chassis=seated&&!firstPerson&&!mount&&mounts[me.kind]&&cars.get(me.vehicle)
-    const goal=me.rideGun&&aim?bikeAim:seated?chase:me.parachute?gliding:scope?scoped:aim?aiming:standing
+    const goal=me.rideGun&&aim?bikeAim:seated?chase:me.skydive?diving:me.parachute?gliding:scope?scoped:aim?aiming:standing
     const aspect=min(1,camera.aspect/1.2)
     const offset=firstPerson?0:zoom
     const armed=seated&&(mount||cars.get(me.vehicle))
@@ -775,7 +780,7 @@ export function followCamera(camera){
     if(shot){
       look.copy(walkOrigin)
       look.y-=.55
-      const track=easePhase(walkTime,0,.19)*(1-handoff)
+      const track=easePhase(walkTime,0,.19/boardingRate)*(1-handoff)
       dir.lerp(look.sub(p).normalize(),track).normalize()
     }else if(sideView){
       const k=easePhase(frame.phase,me.transfer.route?.09:0,.214)*(1-easePhase(frame.phase,longCab?.695:.635,.991))
@@ -898,8 +903,8 @@ export function aimSight(camera,rig,me,state,scratch){
 const movementFields=['speed','steer','braking','look']
 export function poseTrack(){
   const history=[],displayed=new Map()
-  let offset=0,playhead,prior
-  return (objects,t,{received,tick,syncHz}={})=>{
+  let offset=0,playhead,prior,noise=0
+  return (objects,t,{received,tick,syncHz,ping}={})=>{
     if(!Number.isFinite(received)){
       history.length=0
       displayed.clear()
@@ -913,6 +918,7 @@ export function poseTrack(){
       const error=arrival-time-offset
       if(!last||time<=last.time||time-last.time>.5||Math.abs(error)>.5){
         history.length=0
+        noise=0
         offset=arrival-time
         playhead=undefined
         // Seed the first few frames when joining traffic already in motion.
@@ -923,7 +929,10 @@ export function poseTrack(){
           start.set(id,{...v,yaw,x:v.x-sin(yaw)*travel,z:v.z-cos(yaw)*travel})
         }
         history.push({time:time-delay,poses:start})
-      }else offset+=max(-.002,min(.002,error*.06))
+      }else{
+        noise+=(abs(error)-noise)*.25
+        offset+=max(-.002,min(.002,error*.06))
+      }
       // unpack() mutates existing objects in place.
       // Reuse the tenth (oldest) buffer only once it has left the
       // interpolation window. No packet or live actor is mutated here.
@@ -951,7 +960,13 @@ export function poseTrack(){
     // Slow the playback clock during a late packet, then recover gradually.
     // A fixed cap on extrapolation still freezes traffic on a lost link.
     const newest=history.at(-1).time
-    const target=min(t-offset-delay,newest+stepSeconds)
+    // Match the server's 250 ms history cap on high-RTT links. Leave
+    // up to one tick for delivery variation, tapering that allowance on
+    // short links. Never extrapolate past the original one-tick limit.
+    const rtt=ping>0?ping*.001:0
+    const margin=rtt?min(stepSeconds,noise*4*min(1,rtt/(3*stepSeconds))):0
+    const lag=max(0,min(delay,.25-rtt-stepSeconds/2)-margin)
+    const target=min(t-offset-lag,newest+stepSeconds)
     if(playhead===undefined||t<arrival-.3)playhead=target
     else playhead+=max(0,min(target-playhead,dt*1.4))
     const sample=max(playhead,history[0].time)

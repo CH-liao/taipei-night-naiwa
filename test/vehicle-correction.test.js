@@ -129,7 +129,7 @@ test('a low pilot respects the full height of a lamp until its fall is confirmed
 // Flight distance per frame should follow the local clock within a few mm.
 function cruise(hz,syncHz){
   const v=parkedCraft({kind:'jet',x:500,y:139,z:-852,yaw:-Math.PI/2},1)
-  Object.assign(v,{grounded:false,speed:55,gear:0,seats:['pilot']})
+  Object.assign(v,{grounded:false,speed:craftStats.jet.speed,gear:0,seats:['pilot']})
   const me={id:'pilot',hp:100,vehicle:v.id,seat:0,ack:0}
   const predict=driverPrediction(),input={z:1,sprint:true}
   predict.receive(me,0,0,true,[v])
@@ -147,7 +147,7 @@ function cruise(hz,syncHz){
       tick++
       if(!sendAt(tick,syncHz))continue
       me.ack=Math.floor((tick*1000/30-12)/33)+1
-      const b=JSON.parse(JSON.stringify({...v,x:v.x-55*tick/30},wireNumber))
+      const b=JSON.parse(JSON.stringify({...v,x:v.x-v.speed*tick/30},wireNumber))
       predict.receive(me,arrival(tick),tick,false,[b])
       arrivals++
     }
@@ -155,7 +155,7 @@ function cruise(hz,syncHz){
     const step=prior-current.x
     if(f>hz){
       errors.push(Math.abs(dx-step))
-      maxGap=Math.max(maxGap,Math.abs(current.x-(500-55*time/1000)))
+      maxGap=Math.max(maxGap,Math.abs(current.x-(500-v.speed*time/1000)))
     }
     dx=step
     prior=current.x

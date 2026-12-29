@@ -488,6 +488,7 @@ export function makeCar(kind, variant=0) {
       group.userData.shatter=fragments.shatter
       group.userData.update=(v,time,dt,distance,seat,serverTime)=>{
         update(v,time,dt,distance,seat,serverTime)
+        if(isTitan(kind))glass.material=sportGlass(canopyMaterial(kind),v.kit)
         windows.update((v.broken||0)|(group.userData.openPanes||0),false)
         fragments.update(time,v)
       }

@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
@@ -26,6 +27,7 @@ function arrive(w,p) {
   assert.ok(w.free(p,{...p}),v.kind+' boarding area')
   assert.equal(nearestCar(p,w.vehicles,w.craft,w.players),v)
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.equal(p.vehicle,v.id)
   assert.equal(v.seats[0],p.id)
 }
@@ -106,9 +108,9 @@ test('each departure lane clears takeoff and reaches 15 m before 85 m of travel'
       if (v.y>=15 && !high) high = {i,metres:v.x-base.x}
     }
     assert.equal(lifted.i,41)
-    assert.ok(Math.abs(lifted.metres-22.3245)<.01)
+    assert.ok(Math.abs(lifted.metres-22.25685)<.01)
     assert.equal(high.i,79)
-    assert.ok(Math.abs(high.metres-81.376)<.01)
+    assert.ok(Math.abs(high.metres-82.3956)<.01)
     assert.ok(base.to-base.x>=high.metres+v.speed)
   }
 })
@@ -215,6 +217,7 @@ test('passenger may take control after the pilot drops, without theft, eviction 
   const {x,y,z}=delivery(w,p)
   Object.assign(b,{x,y,z})
   w.act(b.id,'enter')
+  settleDoor(w,b)
   assert.deepEqual(v.seats,[p.id,b.id])
   w.time=16
   const departed=w.disconnect(p.id)

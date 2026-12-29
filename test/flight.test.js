@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parkedCraft} from '../public/flight.js'
@@ -15,6 +16,7 @@ function start(kind, passenger = false) {
   Object.assign(p, { x,z })
   assert.equal(nearestCar(p, w.vehicles, w.craft),v)
   w.act(p.id, 'enter', passenger ? 'passenger' : undefined)
+  settleDoor(w,p)
   assert.equal(p.vehicle, v.id)
   return { w,p,v }
 }
@@ -47,6 +49,7 @@ for (const kind of Object.keys(craftStats)) test(kind + ' · production dock, bo
   if (kind === 'boat') assert.equal(v.y,water[0].y)
   else assert.ok(!v.grounded && v.y > 3 && v.vy > 0)
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.equal(p.vehicle,v.id)
   go(w, 90, { z:kind==='jet'?-1:0, crouch:true, brake:true })
   go(w, 50)
@@ -54,6 +57,7 @@ for (const kind of Object.keys(craftStats)) test(kind + ' · production dock, bo
   assert.equal(v.speed,0)
   assert.equal(v.vy,0)
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.equal(p.vehicle,null)
   assert.equal(v.seats[0],null)
   assert.equal(p.y,0)
@@ -68,6 +72,7 @@ test('passengers cannot steer, inject commands or displace a pilot in flight', (
   const pilot = w.add('pilot','甲')
   Object.assign(pilot, { x:59, z:120 })
   w.act(pilot.id,'enter')
+  settleDoor(w,pilot)
   assert.deepEqual(v.seats,[pilot.id,p.id])
   for(let i=0;i<90;i++){w.input(pilot.id,{z:1});go(w,1)}
   for (let i=0;i<30;i++) {
@@ -85,6 +90,7 @@ test('passengers cannot steer, inject commands or displace a pilot in flight', (
   go(w,100)
   assert.ok(v.grounded && !v.seats[0])
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.equal(p.vehicle,null)
 })
 
@@ -127,6 +133,7 @@ test('boat steers under power and cannot leave the river or disembark offshore',
   assert.equal(v.speed,0)
   assert.ok(v.x < -120)
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.equal(p.vehicle,v.id)
 })
 
@@ -162,8 +169,10 @@ test('each seated pilot is exposed above the hull and shooting through a canopy 
     w.give(shooter,6)
     w.input(shooter.id,{yaw,pitch:Math.atan2(y-1.48,5),aim:true,fire:true})
     w.step(dt)
-    assert.equal(p.hp,0,kind)
-    assert.equal(v.seats[0],null)
+    // A shot through intact glass is attenuated. Keep the full loss
+    // check for the open deck and the open bike.
+    assert.equal(p.hp,({heli:25,jet:47})[kind]??0,kind)
+    assert.equal(v.seats[0],p.hp?p.id:null)
     if(kind==='heli'||kind==='jet')assert.ok(v.broken && w.events.some(e=>e.type==='glass'&&e.id===v.id))
   }
 })

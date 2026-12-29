@@ -1,3 +1,4 @@
+import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
@@ -10,11 +11,11 @@ function pullScene(kind,yaw=0,side=1){
   const v={id:'v1',kind,x:0,y:0,z:0,yaw,speed:0,seats:['n1']}
   const edge=side*(roadSpecs[kind].w/2+.8)
   const foot={x:edge*Math.cos(yaw),y:0,z:-edge*Math.sin(yaw),yaw:yaw-side*Math.PI/2}
-  const plan={...transferPlan(v,0,foot,false,0),duration:4.7,victim:'n1',retreat:1.55}
+  const plan={...transferPlan(v,0,foot,false,0),duration:4.7/rate,victim:'n1',retreat:1.55}
   const model=person(actor)
   const part=name=>model.getObjectByName(name)
   function sample(u){
-    const time=.95+1.8*u
+    const time=(.95+1.8*u)/rate
     const frame=transferPose(plan,v,time)
     model.position.copy(frame)
     model.rotation.y=frame.yaw

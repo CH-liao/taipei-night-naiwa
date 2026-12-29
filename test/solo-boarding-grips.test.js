@@ -1,3 +1,4 @@
+import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,Matrix4,Vector3} from 'three'
@@ -212,7 +213,7 @@ test('a braced pull reaches high work cabs and low buckets without scaling the f
       const plan=planDriverPull(transferPlan(v,0,foot,false,0),v,'n1')
       plan.retreat=1.55
       for(let i=24;i<=67;i++){
-        const t=plan.approachTime+1.8*i/100
+        const t=plan.approachTime+(1.8/rate)*i/100
         const frame=transferPose(plan,v,t)
         actor.position.copy(frame)
         actor.rotation.y=frame.yaw

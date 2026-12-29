@@ -1,3 +1,4 @@
+import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
@@ -21,7 +22,8 @@ test('F reserves a seat, walks to its door, waits for the full animation and rev
   w.act(p.id,'enter')
   const plan=p.transfer
   assert.ok(plan&&!plan.out)
-  assert.equal(plan.duration,3)
+  assert.equal(plan.duration,3/rate)
+  const ticks=Math.ceil(plan.duration/dt)
   assert.equal(p.vehicle,null)
   assert.equal(v.seats[0],null)
   assert.equal(v._.boarding[0],p.id)
@@ -37,7 +39,7 @@ test('F reserves a seat, walks to its door, waits for the full animation and rev
   assert.equal(v.speed,0)
   assert.ok(!p.aim&&!p._.input.fire)
   assert.ok(!w.events.some(e=>e.type==='shot'))
-  step(44)
+  step(ticks-46)
   assert.equal(p.vehicle,null)
   step(1)
   assert.equal(v.seats[0],p.id)
@@ -46,7 +48,7 @@ test('F reserves a seat, walks to its door, waits for the full animation and rev
   assert.equal(v._.boarding[0],null)
   w.act(p.id,'enter')
   const exit=p.transfer.foot
-  step(89)
+  step(ticks-1)
   assert.equal(p.vehicle,v.id)
   assert.equal(v.seats[0],p.id)
   step(1)
@@ -76,7 +78,7 @@ test('a suddenly obstructed exit retains the occupied seat',()=>{
   step(18)
   w.act(p.id,'enter')
   assert.ok(p.transfer?.out)
-  step(82)
+  step(Math.floor(82/rate))
   w.free=()=>false
   step(10)
   assert.equal(p.vehicle,v.id)
@@ -96,15 +98,15 @@ test('all models share finite boarding poses with reversible endpoints at rotate
           z:v.z-Math.cos(v.yaw)*(spec.d/2+2.16),y:v.y,yaw:v.yaw}:foot
         const plan=transferPlan(v,seat,target,out,99)
         styles.add(plan.style)
-        const direct=plan.duration-(plan.route?.seconds||plan.lead?.seconds||0)
+        const direct=rate*(plan.duration-(plan.route?.seconds||plan.lead?.seconds||0))
         if(kind==='yacht')assert.ok(direct>=5.4&&direct<=5.6,'allow each of eight stairs a loaded step')
         else if(out&&['b2','stealth','gunship','skyfort','ufo2','mech'].includes(kind)){
           const seconds={b2:4.48,stealth:3.68,gunship:3.81,skyfort:4.52,ufo2:3.63,mech:3.72}
           assert.ok(Math.abs(direct-seconds[kind])<1e-6,kind+' release timing')
           // The added time is spent opening the cockpit, never slowing the steps.
-          const footTime=plan.start+direct-3.2*.5
+          const footTime=plan.start+(direct-3.2*.5)/rate
           assert.ok(Math.abs(transferPose(plan,v,footTime).phase-.5)<1e-6,kind+' step timing')
-        }else assert.ok(direct>=2.6&&direct<=3.3)
+        }else assert.ok(direct>=2.6-1e-8&&direct<=3.3+1e-8)
         for(let i=0;i<=100;i++){
           const at=transferPose(plan,v,99+i*plan.duration/100)
           assert.ok([at.x,at.y,at.z,at.yaw,at.seatMix].every(Number.isFinite),kind)
@@ -131,7 +133,7 @@ test('door remains open for the entire crossing, with clearance on both legs of 
       car.userData.update(v,w.time,dt,2)
       const a=doorAngle(v.door1,1,v)
       assert.ok(hinge.rotation.y===a)
-      if(i>=31&&i<=57)assert.ok(hinge.visible&&Math.abs(a)>1.2)
+      if(i*rate>=31&&i*rate<=57)assert.ok(hinge.visible&&Math.abs(a)>1.2)
       const x=p.x-v.x-hingeX,z=p.z-v.z-doorEnd
       const r=Math.max(0,Math.min(doorEnd-doorStart,-Math.sin(a)*x-Math.cos(a)*z))
       assert.ok(Math.hypot(x+r*Math.sin(a),z+r*Math.cos(a))>.4,'panel overlaps body at '+i)
@@ -153,7 +155,7 @@ test('the trip from distant delivery markers respects the walk speed before moun
     for(let i=0;i*dt<=plan.duration;i++){
       const pose=transferPose(plan,v,plan.start+i*dt)
       const step=Math.hypot(pose.x-prev.x,pose.z-prev.z)
-      assert.ok(step<(pose.approaching?.12:.16),kind+' moved '+step+' at tick '+i)
+      assert.ok(step<rate*(pose.approaching?.12:.16),kind+' moved '+step+' at tick '+i)
       prev=pose
     }
   }

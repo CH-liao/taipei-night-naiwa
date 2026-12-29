@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket from 'ws'
 import { multiplayer } from '../network.js'
-import { docks, marinas } from '../public/map.js'
+import { marinas } from '../public/map.js'
 import { unpack } from '../public/sync.js'
 
 async function until(reason, check) {
@@ -46,6 +46,8 @@ test('two loopback guests see the same reserved boat, passenger takeover and fin
   const world=[...wss.clients][0].room.world
   // At the boarding marker itself, the shore-side player is clear of the
   // boat's stern, bow and gunwale. Do not redirect them to a distant pier.
+  const parkedCount=world.craft.length
+  assert.ok(parkedCount>0)
   const pier=marinas.find(m=>m.z===-740)
   Object.assign(world.players.get(a.id),{x:pier.x,y:0,z:pier.z})
   for (const value of [{kind:'boat',x:0,z:0,hp:999},'boat','boat','jet'])
@@ -55,10 +57,11 @@ test('two loopback guests see the same reserved boat, passenger takeover and fin
   assert.equal(a.deliveries.length,1)
   const [{vehicle,kind,name}]=a.deliveries
   assert.equal(kind,'boat')
-  assert.equal(name,pier.name)
+  assert.equal(name,'淡水河 · 東岸')
+  assert.ok(Math.abs(a.deliveries[0].z-pier.z)<12)
   const seats=peer=>peer.state.craft.get(vehicle)?.seats
   for (const peer of [a,b]) {
-    assert.equal(peer.state.craft.size,docks.length+1)
+    assert.equal(peer.state.craft.size,parkedCount+1)
     assert.equal(peer.state.craft.get(vehicle).owner,a.id)
     assert.equal(peer.state.craft.get(vehicle)._,undefined)
   }
@@ -78,11 +81,11 @@ test('two loopback guests see the same reserved boat, passenger takeover and fin
   resumed.send({type:'act',action:'callCraft',value:'heli'})
   resumed.send({type:'quit'})
   await until('owner exits',()=>!b.state.players.has(a.id))
-  assert.equal(b.state.craft.size,docks.length+1)
+  assert.equal(b.state.craft.size,parkedCount+1)
   assert.deepEqual(seats(b),[b.id,null])
   await until('takeover lock expiry',()=>!world.players.get(b.id)._.lock)
   b.send({type:'act',action:'enter'})
-  await until('orphan cleanup',()=>b.state.craft.size===docks.length)
+  await until('orphan cleanup',()=>b.state.craft.size===parkedCount)
   assert.ok(!b.state.craft.has(vehicle))
   assert.equal(b.state.players.get(b.id).vehicle,null)
 })

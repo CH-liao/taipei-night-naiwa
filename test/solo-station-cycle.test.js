@@ -17,33 +17,40 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     const gun=gunOf(v)
     if(kind==='b2'&&coax)Object.assign(v,{grounded:false,y:60})
     const heavy=kind==='b2'&&coax||!coax&&['tank','hoverbike'].includes(kind)
-    const capacitor=coax?undefined:({mech:.4,railtank:3,spider:2.4,ufo2:4.5,skyfort:2.5})[kind]
-    assert.equal(gun.interval,capacitor??(heavy?1:0))
+    const capacitor=coax?undefined:({mech:.4,railtank:2.6,spider:2.4,ufo2:4.5,skyfort:2.5})[kind]
+    const clip=kind==='hoverbike'?4:8,cycle=kind==='tank'?66:kind==='b2'?10.5:30
+    assert.equal(gun.interval,capacitor??(heavy?kind==='tank'?2.2:kind==='b2'?.35:1:gun.unlimited?1/15:0))
     assert.equal(gun.reload,capacitor??(heavy?2:0))
-    for(let tick=0;tick<(capacitor?Math.round(3*capacitor/dt)+1:heavy?271:120);tick++){
+    let remaining=clip,next=0
+    for(let tick=0;tick<(capacitor?Math.round(3*capacitor/dt)+1:heavy?cycle*(clip-1)+61:120);tick++){
       w.time+=dt
       const state={fire:true,trigger:tick}
       mountedInput(p,state,{yaw:v.yaw,coax})
       p._.input=state;p._.last=w.time
       w.events=[]
       stationStep(w,v,[v],dt)
-      const shot=capacitor?tick%Math.round(capacitor/dt)===0:!heavy||tick%30===0&&tick!==240
+      const shot=capacitor?tick%Math.round(capacitor/dt)===0:heavy?tick===next:!gun.unlimited||tick%2===0
+      if(heavy&&shot){
+        remaining=(remaining||clip)-1
+        next=tick+(remaining?Math.round(cycle*(clip-remaining))-Math.round(cycle*(clip-remaining-1)):60)
+      }
       const count=kind==='gunship'&&tick%5===4?2:+shot
       assert.equal(w.events.filter(e=>e.type==='mounted').length,count)
-      if(heavy)assert.equal(v.rounds,tick===270?7:Math.max(0,7-Math.floor(tick/30)))
+      if(heavy)assert.equal(v.rounds,remaining)
       else if(capacitor)assert.ok(Math.abs(v.gunWait-(capacitor-tick%Math.round(capacitor/dt)*dt))<1e-6)
       else assert.equal(v.gunWait,0)
-      assert.equal(v.reloadSlot,heavy&&tick>=210&&tick<270?'rounds':null)
+      assert.equal(v.reloadSlot,heavy&&!remaining?'rounds':null)
     }
   })
 }
 
-test('UFO trades damage and reach for hovering and manual aim',()=>{
+test('UFO trades structural damage and reach for hovering and manual aim',()=>{
   const gun=stations.ufo.gun
   assert.equal(guided('ufo'),false)
   assert.equal(hasSecondary('ufo'),false)
   assert.equal(gun.radius,0)
-  assert.ok(gun.damage<stations.heli.gun.damage&&gun.structure<stations.heli.gun.structure)
+  assert.equal(gun.damage,13)
+  assert.ok(gun.structure<stations.heli.gun.structure)
   for(const distance of [100,145,165]){
     const w=new World(),p=w.add('a','solo'),v=w.act(p.id,'callCraft','ufo')
     Object.assign(v,{x:300,y:0,z:-940,yaw:Math.PI/2,extension:1})
@@ -132,7 +139,7 @@ for(const kind of ['bike','superbike','naked','dirtbike','cruiser','motogp','mag
     if(kind==='hoverbike'){
       w.input(p.id,{yaw:v.yaw,pitch:0,fire:true})
       w.step(dt)
-      assert.equal(v.rounds,7)
+      assert.equal(v.rounds,3)
     }
     w.act(p.id,'equip',2)
     w.leave(p,null,true)

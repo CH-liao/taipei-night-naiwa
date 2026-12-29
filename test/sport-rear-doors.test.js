@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3,Triangle} from 'three'
@@ -70,6 +71,17 @@ for(const kind of ['sedan','taxi','patrol','suv'])test(kind+' private rear doors
   for(const [i,p] of players.entries()){
     Object.assign(p,{x:492,y:0,z:-805})
     w.act(p.id,'enter')
+    let opened=false
+    settleDoor(w,p,()=>{
+      const door='door'+(i^1)
+      if(!opened&&v[door]>0){
+        const midway={}
+        unpack(copy({...w.snapshot(),full:true}),midway)
+        assert.ok(midway.vehicles.get(v.id)[door]>0)
+        opened=true
+      }
+    })
+    assert.ok(opened)
     assert.equal(p.vehicle,v.id)
     assert.equal(p.seat,i)
     assert.equal(v.seats[i],p.id)
@@ -80,7 +92,7 @@ for(const kind of ['sedan','taxi','patrol','suv'])test(kind+' private rear doors
   unpack(copy(delta(w.snapshot(),indexFrame(frame),8,true)),client)
   const peer=client.vehicles.get(v.id)
   assert.deepEqual(peer.seats,v.seats)
-  for(let i=0;i<4;i++)assert.ok(peer['door'+i]>0)
+  for(let i=0;i<4;i++)assert.equal(peer['door'+i]??0,v['door'+i]??0)
   advance(w,22)
   for(const seat of [2,3]){
     const p=players[seat],side=seatSide(kind,seat),door=seat^1,pane=side<0?2:4
@@ -90,7 +102,7 @@ for(const kind of ['sedan','taxi','patrol','suv'])test(kind+' private rear doors
     assert.ok(Math.abs(dx*Math.sin(v.yaw)+dz*Math.cos(v.yaw))<1e-6)
     assert.ok((dx*Math.cos(v.yaw)-dz*Math.sin(v.yaw))*side>1)
     w.act(p.id,'enter')
-    assert.equal(p.vehicle,null)
+    for(let n=0;n<120&&p.transfer&&!v['door'+door];n++)advance(w,1)
     advance(w,4)
     assert.ok(v['door'+door]>0)
     assert.ok(!v.door0&&!v.door1)
@@ -117,6 +129,8 @@ for(const kind of ['sedan','taxi','patrol','suv'])test(kind+' private rear doors
     draw(broken)
     assert.equal(glass.visible,false)
     assert.equal(traceGlass(origin,end,[broken]).length,0)
+    settleDoor(w,p)
+    assert.equal(p.vehicle,null)
     advance(w,18)
     draw()
     assert.equal(hinge.visible,false)

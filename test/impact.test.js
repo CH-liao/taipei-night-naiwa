@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
@@ -9,6 +10,7 @@ function fight() {
   const p = world.add('p', '甲'), q = world.add('q', '乙')
   q.x = p.x + 1.2
   q.protect = 0
+  q.armor=q.helmet=p.armor=p.helmet=0
   return { world, p, q }
 }
 
@@ -102,13 +104,13 @@ test('delayed release of a held punch can start a fourth swing, three explicit t
     return hits
   }
   const taps=[[0,84],[1,68],[2,52]]
-  assert.deepEqual(replay(true),[...taps,[0,36]])
+  assert.deepEqual(replay(true),[...taps,[0,36],[1,20],[2,4]])
   assert.deepEqual(replay(false),taps)
 })
 
 test('melee contact and public animation combo share the same zero-based index', () => {
   const { world, p } = fight()
-  for (const [ticks, combo, damage] of [[4, 0, 12], [11, 1, 12], [12, 2, 12]]) {
+  for (const [ticks, combo, damage] of [[3, 0, 12], [6, 1, 12], [3, 2, 16]]) {
     world.input(p.id, { fire: true, yaw: Math.PI / 2 })
     const { events, players } = advance(world, ticks)
     const hit = events.find(e => e.type === 'hit')
@@ -166,7 +168,7 @@ test('moving, guarding or dodging during wind-up changes the authoritative resul
     const w=new World(),players=[w.add('a','甲'),w.add('b','乙')]
     const [p,q]=first?players:players.reverse()
     Object.assign(p,{x:0,z:144})
-    Object.assign(q,{x:0,z:145.55,protect:0})
+    Object.assign(q,{x:0,z:145.71,armor:0,protect:0})
     w.input(p.id,{yaw:0,heavy:true})
     advance(w)
     w.input(p.id,{})
@@ -179,7 +181,7 @@ test('moving, guarding or dodging during wind-up changes the authoritative resul
     const miss=reaction==='run'||reaction==='dodge'
     assert.equal(ray.targetId,miss?undefined:q.id)
     assert.equal(events.filter(e=>e.type==='hit').length,miss?0:1)
-    assert.equal(q.hp,miss?100:toward?95:71)
+    assert.equal(q.hp,miss?100:toward?94:67)
   }
 })
 
@@ -232,6 +234,7 @@ for (const cause of ['blast', 'car']) test(cause + ' damage cannot inherit a hel
     Object.assign(car, { x: ped.x + 2.8, z: ped.z, yaw: -Math.PI / 2 })
     Object.assign(p, { x: car.x, z: car.z + 1.7 })
     world.act(p.id, 'enter')
+    settleDoor(world,p)
     car.speed = 12
   }
   const { events } = advance(world, cause === 'blast' ? 47 : 1)

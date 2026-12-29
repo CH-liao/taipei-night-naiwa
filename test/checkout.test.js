@@ -26,7 +26,7 @@ for(let weapon=2;weapon<=6;weapon++){
     }
   })
 }
-test('a queued purchase and a fatal drop survive immediate exit without restoring the dropped gun',async t=>{
+test('a queued purchase and explicit drop before death survive immediate exit and stale receipts',async t=>{
   const db=await accounts({file:':memory:'})
   t.after(db.close)
   const lease=await db.open('buyer'),w=new World(),p=w.add('a','同名')
@@ -34,6 +34,7 @@ test('a queued purchase and a fatal drop survive immediate exit without restorin
   p.inventory[2]=null
   w.act(p.id,'buy',2)
   const previous=lease.save(p)
+  w.act(p.id,'drop')
   w.hurt(p,200,null,0)
   assert.equal(p.inventory[2],null)
   const last=lease.save(w.disconnect(p.id),true)

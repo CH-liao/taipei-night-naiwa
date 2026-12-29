@@ -76,11 +76,17 @@ test('parking clearance excludes self, reports nearer front than rear and revers
   assert.ok(Math.abs(reversed[0]-back)<.2&&Math.abs(reversed[1]-front)<.2)
 })
 
-for(const [who,expired] of [['self',false],['other',false],['none',true]])test('death retrieval · '+who+' · two views, reconnect and invalidation',()=>{
+for(const [who,expired] of [['self',false],['other',false],['none',true]])test('legacy death retrieval · '+who+' · two views, reconnect and invalidation',()=>{
   const w=new World(),p=w.add('p1','同名'),b=w.add('p2','同名')
   w.items=[]
   p.weapon=5;p.protect=0;p.inventory[5].ammo=19;b.inventory[5]=null
+  // Legacy recovery snapshots include a dropped weapon. Today's starter
+  // kit is reissued on respawn. Exercise the backward-compatible map data.
+  w.drop(p)
+  const item5=w.items.find(i=>i.weapon===5)
+  Object.assign(item5,{lostBy:p.id,expiresTick:1800})
   w.hurt(p,200,null,0)
+  p.death.dropTick=0
   const first=structuredClone(w.snapshot()),peers=[{},{}],room={tick:0},messages=[]
   for(const peer of peers)unpack({...structuredClone(first),full:true},peer)
   const refresh=spawn=>trackDrops(room,peers[0].players.get(p.id),peers[0],s=>messages.push(s),spawn)

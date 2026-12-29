@@ -735,23 +735,44 @@ export function armStance(s,gait,stance,d,throwing){
 
 export function recoveryStance(s,time=s.age||0){
   if(s.swimming&&s.climb>0)return climbPose(s.climb)
-  if(s.parachute&&!s.swimming){
-    const load=clamp((time-.08)/.32,0,1)
-    const glide=clamp((s.speed||0)/6.9,0,1)
-    const swing=sin(time*9)*Math.exp(-time*3)
-    return {time,air:true,load,glide,swing,y:.84-.056*load+.048*swing,
-      angle:-.08-.13*glide-.15*swing,roll:.045*sin(time*2.17)}
+  if((s.parachute||s.canopy==='step'||s.canopy==='roll')&&!s.swimming){
+    const landing=!s.parachute
+    const t=s.chuteTime??time,steer=s.bankInput||0,trim=s.trimInput||0
+    const roll=s.canopy==='roll',u=clamp(t/(roll?.55:.35),0,1)
+    const fold=landing?sin(PI*u):0,run=landing?sin(4*PI*u)*(1-u):0
+    const load=s.skydive?0:smoothstep(t,.1,.6)
+    const dive=landing?0:1-load,glide=clamp((s.speed||0)/8.6,0,1)
+    const swing=sin(max(0,t-.23)*10)*Math.exp(-max(0,t-.23)*3.5)*load
+    const pull=s.skydive?0:1-smoothstep(t,.12,.34)
+    const flare=s.flare||0,brake=max(0,-trim,flare)
+    const angle=landing?(roll?2*PI*smoothstep(u,0,1):.32*fold):lerp(
+      -.11+.19*trim-.46*swing-.17*flare,1.37+.11*trim,dive)
+    return {time:t,air:true,load,glide,swing,dive,steer,trim,pull,brake,flare,landing,fold,rollOver:roll,run,u,
+      y:landing?.84-(roll?.39:.17)*fold+.035*abs(run):.88-.073*load+.14*swing,
+      angle,roll:landing?-.12*fold:dive*steer*.489+load*(.28*(s.pendulum||0)-.055*steer+.025*sin(t*2.17)),
+      neck:landing?(roll?.48*fold:-.14*fold):lerp(.1,-.86,dive)}
   }
   const swim=s.swimming,stroke=swim?min(1,(s.speed||0)*.42):0,beat=time*5.2
   return {swim,stroke,beat,time,y:swim?1.02+.04*sin(beat):.84,
     angle:swim?.38+stroke*.61:-.13,roll:swim?.13*sin(beat):.034*sin(time*3)}
 }
-export function recoveryLimb({swim,stroke,beat,time,climb,air,load,glide,swing},d){
-  if(air)return {
-    raise:-1.31-1.18*load+.07*d*sin(time*2.17),sweep:.07*d,
-    flare:d*(.72-.16*load),flex:-.74-.22*load+.1*swing,
-    swing:-.31-.31*glide+.17*swing+.094*d*sin(time*2.4),
-    roll:d*(.16+.045*sin(time*1.8)),bend:.59+.28*glide-.15*swing,pitch:.14+.08*glide
+export function recoveryLimb({swim,stroke,beat,time,climb,air,load,glide,swing,dive,steer,trim,pull,brake,flare,landing,fold,rollOver,run},d){
+  if(air){
+    if(landing){
+      const tuck=rollOver?fold:0
+      return {raise:-.28-.91*tuck+d*run*.65,sweep:.04*d,flare:d*(.15+.17*fold),flex:-.44-1.06*tuck,
+        swing:-.1-(rollOver?1.35:.71)*fold-.45*d*run,roll:d*.1,bend:.16+(rollOver?2.02:1.13)*fold+.28*d*run,pitch:0}
+    }
+    const down=clamp(brake+.87*d*steer,-.24,1)
+    const shake=dive*.035*sin(time*39+2*d),reach=d>0?pull:0
+    return {
+      raise:lerp(-2.57+1.02*down+.07*d*sin(time*2.17),.17+.45*trim+shake,dive)+.34*reach,
+      sweep:d*(.06+.41*dive),flare:d*lerp(.54,1.52-.63*trim-1.22*reach+shake,dive),
+      flex:lerp(-.88-.34*down+.1*swing,-.54-1.1*reach-shake,dive),
+      swing:lerp(-.37-.33*glide+.17*swing+.104*d*sin(time*2.4),.07+shake,dive)-.18*flare,
+      roll:d*(.16+.24*dive+.045*sin(time*1.8)),bend:.58+.27*glide-.15*swing-.56*flare+shake,
+      pitch:.13+.09*glide-.17*flare
+    }
   }
   if(climb)return climbLimb(climb,d)
   const phase=beat+(d<0?PI:0)
@@ -907,7 +928,7 @@ export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity
       return {x:hip.x+c*u-q*z*v+x*d,y:lerp(hip.y,.64,k)+c*v+q*(z*u-x*w),z:hip.z+c*w+q*x*v+z*d}
     }
   }
-  const recovery=!s.vehicle&&(s.swimming||s.parachute)&&recoveryStance(s)
+  const recovery=!s.vehicle&&(s.swimming||s.parachute||s.action==='chuteRoll'||s.action==='chuteStep')&&recoveryStance(s)
   if(recovery){
     hip={x:0,y:recovery.y,z:0}
     const rotate=xyz(recovery.angle,0,0,hip)

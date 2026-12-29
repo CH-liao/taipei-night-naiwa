@@ -1,3 +1,4 @@
+import {sprintSpeed} from '../public/locomotion.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {prediction} from '../public/motion.js'
@@ -6,6 +7,9 @@ import {PerspectiveCamera} from 'three'
 import {seatPose} from '../public/rules.js'
 import {displayDrive} from '../public/driver-prediction.js'
 import {drivingStage,driveTrial,walkTrial,remoteTrial} from '../tools/motion-replay.js'
+
+// The server integrates a 78 ms acceleration ramp from rest.
+const distanceFromRest=t=>sprintSpeed*(t<.078?t*t/(2*.078):t-.039)
 
 test('a stale stationary ack does not drag back a new sprint before its first confirmed press',()=>{
   const p={id:'p',x:192,y:0,z:-220,hp:100,speed:0,weapon:0,action:'idle',ack:0,stamina:100}
@@ -17,7 +21,7 @@ test('a stale stationary ack does not drag back a new sprint before its first co
     if(i%2)m.send({...sprint},time-1000/60)
     if(i%4===0)m.receive(p,state,time,false,i/2)
     m.frame(1/60,sprint,p,state,time)
-    assert.ok(Math.abs(pos.z-p.z-i*.125)<1e-8)
+    assert.ok(Math.abs(pos.z-p.z-distanceFromRest(i/60))<1e-8)
   }
   const old=pos.z
   const back=m.send({...sprint,z:-1},250)
@@ -30,7 +34,7 @@ for(const syncHz of [15,20,30]){
     for(const hz of [30,60,120])for(const turn of [0,1.7]){
       const input={hz,syncHz,rtt:305,jitter:80,turn,loss:true}
       const r=walkTrial(input)
-      assert.ok(r.first>.99*7.5/hz)
+      assert.ok(Math.abs(r.first-distanceFromRest(1/hz))<1e-8)
       assert.ok(r.final<.003&&r.pull<1)
       const jump=walkTrial({...input,jump:true})
       assert.equal(jump.firstJump,0)

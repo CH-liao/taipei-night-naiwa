@@ -73,14 +73,14 @@ test('combat and respawn clocks only run while connected, without replenishing h
   assert.equal(p._.rounds.length, 1)
   w.hurt(p, 100, null, 0)
   assert.equal(p.hp, 0)
-  const remaining = p.respawn
+  const remaining = p.respawn, rounds = {...p.inventory[2]}
   w.disconnect(p.id)
   for (let i = 0; i < 150; i++) w.step(stepSeconds)
   w.restore(p)
   assert.equal(p.hp, 0)
   assert.equal(p.action, 'dead')
   assert.equal(p.respawn, remaining)
-  assert.equal(p.inventory[2], null)
+  assert.deepEqual(p.inventory[2], rounds)
 })
 
 async function until(label, predicate) {

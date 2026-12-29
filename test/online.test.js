@@ -20,12 +20,13 @@ async function waitFor(label, check, ms = 6000) {
 }
 
 async function setup(t,personal=false) {
+    let host
     let url = process.env.GAME_URL
     if (!url) {
       const db=personal?await accounts({file:':memory:'}):null
       const server = createServer((req,res)=>{db?.cookie(req,res);res.end()})
       if(db)t.after(db.close)
-      multiplayer(server,db)
+      host=multiplayer(server,db)
       server.listen(0, '127.0.0.1')
       await once(server, 'listening')
       url = 'http://127.0.0.1:' + server.address().port
@@ -82,6 +83,17 @@ async function setup(t,personal=false) {
       await waitFor('first frame or rejection', () => c.online || c.error, 70000)
       if(c.online&&legacy)assert.equal(c.syncHz,15)
       return c
+    }
+    // Bare-target balance and shopping tests run on the local fixture.
+    // Other tests retain the normal fully equipped starter kit.
+    connect.bare=(...peers)=>{
+      assert.ok(host,'bare target fixture requires loopback')
+      for(const peer of peers){
+        const room=[...host.clients].find(c=>c.room?.code===peer.code)?.room
+        const actor=room?.world.players.get(peer.id)
+        assert.ok(actor)
+        actor.armor=actor.helmet=0
+      }
     }
     return connect
 }
@@ -224,6 +236,7 @@ test('WS · full starter magazines, chest and head kills, protected PvP and head
     const a=await connect('命中甲'),b=await connect('命中乙',a.code)
     const peers=[a,b],player=c=>c.state.players.get(a.id),peer=c=>c.state.players.get(b.id)
     const clerk=a.state.shops.get('ximen').clerk
+    connect.bare(a,b)
     await waitFor('two witnesses',()=>peers.every(c=>peer(c)&&player(c)))
     for(const c of peers){
       const p=player(c)
@@ -297,11 +310,12 @@ test('WS · full starter magazines, chest and head kills, protected PvP and head
   }
 })
 
-test('WS · buy both guards, survive a rifle headshot, match lethal report and clear on revival',async t=>{
+test('WS · buy both guards, survive a rifle headshot, match lethal report and refill on revival',async t=>{
   const connect=await setup(t,true)
   const a=await connect('夜線'),b=await connect('夜線',a.code,null,await connect.cookie())
   const peers=[a,b],player=c=>c.state.players.get(a.id),buyer=c=>c.state.players.get(b.id)
   await waitFor('two characters',()=>peers.every(c=>player(c)&&buyer(c)))
+  connect.bare(b)
   await hold(b,'reach armour shop',()=>({x:(31-buyer(b).x)/2,z:buyer(b).x>29?-1:0}),()=>buyer(b).z<-11.7)
   b.send({type:'input',yaw:0})
   for(const value of ['armor','helmet','helmet'])b.send({type:'act',action:'buy',value})
@@ -337,11 +351,11 @@ test('WS · buy both guards, survive a rifle headshot, match lethal report and c
   }
   await waitFor('paired respawn',()=>peers.every(c=>buyer(c).hp===100&&!buyer(c).death&&buyer(c).protect>0))
   for(const c of peers){
-    assert.equal(buyer(c).armor+buyer(c).helmet,0)
+    assert.equal(buyer(c).armor+buyer(c).helmet,150)
     c.send({type:'quit'})
   }
   await waitFor('both left',()=>peers.every(c=>c.left))
-  t.diagnostic('Both peers: rifle head 100→14, helmet 50→28. Chest 14→0, vest loss 9. Same-name IDs distinct, 100 HP taken. Both cleared on revival.')
+  t.diagnostic('Both peers: rifle head 100→14, helmet 50→28. Chest 14→0, vest loss 9. Same-name IDs distinct, 100 HP taken. Both refilled on revival.')
 })
 
 test('WS · opening fire drops spawn protection, exposed belly and arm have distinct damage',async t=>{
@@ -350,6 +364,7 @@ test('WS · opening fire drops spawn protection, exposed belly and arm have dist
     const a=await connect('射手'),b=await connect('迎擊',a.code)
     const peers=[a,b],victim=c=>c.state.players.get(b.id)
     await waitFor('both players',()=>peers.every(victim))
+    connect.bare(b)
     const src=a.state.players.get(a.id),dst=victim(a)
     const dx=dst.x-src.x,dz=dst.z-src.z
     const yaw=Math.atan2(-dx,-dz)
@@ -444,6 +459,8 @@ test('WS · sustained gunfire triggers a shared patrol response, excludes observ
       assert.ok(c.hits.filter(e => e.id === shop.clerk && e.by === shooter.id).length >= 6)
       assert.equal(c.called, undefined)
     }
+    // A full SMG supply now empties before the 8 s dispatch threshold.
+    await delay(4300)
     await shootUntil(shooter, 0, 1.3, () => peers.every(c => c.called), 'patrol sirens after sustained fire', 22000)
     await waitFor('police stand down', () => peers.every(c => c.withdrawn), 16000)
     for (const c of peers) {
@@ -572,6 +589,7 @@ test('WS · walk into the showroom, pay once, deliver to both clients and preser
 test('WS · two peers see the same jab, cross, third blow and heavy finish with real HP loss', async t => {
   const connect=await setup(t),a=await connect('連擊甲'),b=await connect('連擊乙',a.code)
   const peers=[a,b],target=c=>c.state.players.get(b.id)
+  connect.bare(b)
   b.send({type:'input',yaw:-Math.PI/2})
   a.send({type:'input',x:.32,yaw:Math.PI/2})
   await waitFor('melee range and protection expired',()=>peers.every(c=>
@@ -592,13 +610,17 @@ test('WS · two peers see the same jab, cross, third blow and heavy finish with 
   await waitFor('survives first heavy',()=>peers.every(c=>c.hits.length>=4))
   await delay(900)
   tap(true)
+  // At point blank range the forearm is between the fists and chest.
+  await waitFor('second heavy',()=>peers.every(c=>c.hits.length>=5))
+  await delay(900)
+  tap(true)
   await waitFor('heavy finish',()=>peers.every(c=>c.kills.length>0))
   assert.deepEqual(a.hits,b.hits)
   for(const c of peers){
     assert.deepEqual(c.hits.map(e=>[e.id,e.damage,e.hpSeen,e.heavy,e.combo]),[
-      [b.id,16,84,false,0],[b.id,16,68,false,1],[b.id,16,52,false,2],
-      [b.id,29,23,true,0],[b.id,23,0,true,0]])
-    assert.ok(c.hits.every(e=>e.weapon===0&&e.part==='chest'&&e.point&&e.hp===e.hpSeen))
+      [b.id,12,88,false,0],[b.id,12,76,false,1],[b.id,12,64,false,2],
+      [b.id,22,42,true,0],[b.id,22,20,true,0],[b.id,20,0,true,0]])
+    assert.ok(c.hits.every(e=>e.weapon===0&&e.part==='arm'&&e.point&&e.hp===e.hpSeen))
     assert.equal(c.kills.length,1)
     assert.equal(c.state.players.get(a.id).dispatch,0)
     assert.equal(target(c).action,'dead')
@@ -698,7 +720,7 @@ test('WS · two clients see the same performance fleet, driver, acceleration and
   try{await waitFor('shared acceleration',()=>both(v=>v.x>start+.15&&v.speed>2),900)}
   finally{a.send({type:'input',brake:true})}
   await waitFor('braked',()=>both(v=>v.speed===0))
-  assert.ok(both(v=>v.x>start+.15&&v.hp===225&&v.seats[0]===a.id))
+  assert.ok(both(v=>v.x>start+.15&&v.hp===310&&v.seats[0]===a.id))
   assert.ok(peers.every(c=>!hasSiren(c)))
   for(const c of peers)c.send({type:'quit'})
 })
@@ -724,7 +746,7 @@ test('WS · broken glass is identical for the shooter, witness and a late joiner
   a.send({type:'input'})
   await waitFor('roof shot',()=>[a,b].every(c=>c.shots.some(e=>e.id===a.id)))
   await delay(340)
-  for(const c of [a,b])assert.equal(c.state.vehicles.get(car.id).hp,190)
+  for(const c of [a,b])assert.equal(c.state.vehicles.get(car.id).hp,275)
   for(const list of panes)assert.equal(list.length,0)
   const fire=aim(.214,.89,-.851)
   const trigger=()=>{a.send(fire);a.send({type:'input'})}
@@ -831,13 +853,15 @@ test('WS · electric pole impact, lateral skid and final tilt agree across two c
     }
   }
   // Run along the pavement to the unoccupied patrol car, then reverse with
-  // full right lock into the pole. No test-only spawning or server controls.
+  // a shallow right turn into the pole. Full lock now circles past it. No test-only spawning or server controls.
   await hold(a, 'crossing', () => ({ x: -1, z: -.04, sprint: true }), () => driver().x < -6.4)
   await hold(a, 'patrol car', () => ({ x: (-7.1 - driver().x) / 5, z: -1, sprint: true }), () => driver().z < -26)
   a.send({ type: 'input' })
   a.send({ type: 'act', action: 'enter' })
   await waitFor('shared driver', () => peers.every(c => vehicle(c).seats[0] === a.id))
-  await hold(a, 'pole strike', () => ({ x: 1, z: -1 }), () => a.impacts.length)
+  await hold(a, 'pole strike', () => ({ x: .55, z: -1 }), () => a.impacts.length)
+  // Continue through the impact, then brake with lateral momentum.
+  await delay(240)
   await hold(a, 'handbrake', () => ({ x: 1, brake: true }), () => peers.every(c => vehicle(c).speed === 0))
   a.send({ type: 'input' })
   const horizontal = Math.round(Math.PI / 2 * 1000) / 1000
@@ -885,13 +909,13 @@ test('WS · walk to the airfield, fly, lose and reacquire lock, then verify the 
   await hold(a, 'begin lock', () => aim, () => bike(a).target === target(a).id && bike(a).lock > .16)
   await hold(a, 'lost lock', () => ({}), () => peers.every(c => c.flight.some(e => e.type === 'lost')))
   await hold(a, 'reacquired', () => aim, () => peers.every(c => bike(c).lock === 1))
-  await hold(a, 'launch', () => ({...aim, fire:true}), () => bike(a).cooldown > 0)
+  await hold(a, 'launch', () => ({...aim, fire:true}), () => bike(a).gunWait > 0)
   a.send({type:'input'})
   await waitFor('shared impact', () => peers.every(c => target(c).hp < hp))
   assert.deepEqual(a.flight, b.flight)
-  assert.deepEqual(a.flight.map(e => e.type), ['lost','locked','launch','burst'])
+  assert.deepEqual(a.flight.map(e => e.type), ['lost','locked','launch','lost','burst'])
   assert.ok(a.flight.every(e => e.target === target(a).id))
-  assert.equal(a.flight[2].projectile, a.flight[3].projectile)
+  assert.equal(a.flight[2].projectile, a.flight[4].projectile)
   assert.ok(a.path.size > 5 && [...a.path.values()].every(p => p[0] === a.flight[2].projectile))
   assert.deepEqual(a.path,b.path)
   assert.ok(peers.every(c => target(c).hp === hp - 180))

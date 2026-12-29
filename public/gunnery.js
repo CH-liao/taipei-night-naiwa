@@ -11,11 +11,12 @@ const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 // heavy magazine between its unguided and guided launch modes.
 export const magazine={interval:1,reload:2,clip:8}
 const continuous={interval:0,reload:0,clip:1}
-const cannon={...magazine,name:'主砲',voice:'cannon',speed:94,damage:360,blast:150,radius:8.6,impulse:.7}
-const autocannon={...continuous,spread:.022,name:'機砲',voice:'autocannon',speed:124,damage:22,blast:8,radius:2.1,structure:3.16,impulse:.226}
+const cannon={...magazine,interval:2.2,name:'主砲',voice:'cannon',speed:94,damage:300,blast:150,radius:8.6,impulse:.7}
+const autocannon={...continuous,spread:.022,name:'機砲',voice:'autocannon',speed:124,damage:16,blast:8,radius:2.1,structure:2.4,impulse:.226}
 const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:173,roundsPerSecond:36,damage:30.8,blast:8.8,radius:2.125,structure:7.48,vehicleMultiplier:2,impulse:.523}
-const mg={...continuous,spread:.024,name:'爆裂機槍',burstRadius:1.35,splash:4,voice:'mountedMG',speed:190,damage:17,blast:0,radius:0,structure:3.1}
-const rocket={...magazine,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
+const mg={...continuous,spread:.024,name:'爆裂機槍',burstRadius:1.35,splash:4,voice:'mountedMG',speed:190,damage:11,blast:0,radius:0,structure:3.1}
+const jetCannon={...continuous,interval:1/15,unlimited:true,name:'空用高爆機砲',voice:'autocannon',speed:220,damage:22,spread:.014,burstRadius:3.4,splash:22,structure:5.5,radius:0,blast:0}
+const rocket={...magazine,clip:4,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
 const pulse={...mg,spread:0,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:155,heatTime:1.5/1.3,melt:21}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 // Capacitor weapons have no shared magazine or automatic fallback.
@@ -23,8 +24,8 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
   name,interval,reload:interval,clip:1,capacitor:true,voice,speed,range,damage,blast,radius,structure,impulse:.48,...extra
 })
 export const stations={
-  mech:station(capacitor('電漿短砲',.4,'autocannon',94,145,49,31,3,2.5),5.6,PI,-1.46,1.14),
-  railtank:station(capacitor('電磁軌道砲',3,'cannon',202,240,220,28,1.8,220,{piercing:true}),3.32,PI,-1.46,.94),
+  mech:station(capacitor('電漿短砲',.4,'autocannon',125,145,49,34,3.2,42),5.6,PI,-1.46,1.14),
+  railtank:station(capacitor('電磁軌道砲',2.6,'cannon',202,240,380,28,2,380,{piercing:true}),3.32,PI,-1.46,.94),
   spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,8.4,0,{web:true,stun:3.2}),6.4,PI,-1.46,1.13),
   skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-PI/2,0.64),
   ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',75,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,PI/2),
@@ -36,11 +37,11 @@ export const stations={
   tank:station(cannon,4.2,PI,-1.46,1.18),apc:station(autocannon,4.9,PI,-1.46,1.18),
   military:station(mg,6,PI,-1.46,1.18),gunship:station(chain,5.6,2,-PI/2,.28),
   b2:station(mg,5,.74,-PI/2,0.48),
-  jet:station(mg,6,.74,-PI/2,0.48),stealth:station(mg,6,.74,-PI/2,0.48),
-  vtol:station(mg,6,.74,-PI/2,0.48),hoverbike:station(rocket,6,1.75,-PI/2,.32)
+  jet:station(jetCannon,6,.74,-PI/2,0.48),stealth:station(jetCannon,6,.74,-PI/2,0.48),
+  vtol:station(jetCannon,6,.74,-PI/2,0.48),hoverbike:station(rocket,6,1.75,-PI/2,.32)
 }
 export const fighter=k=>k==='jet'||k==='stealth'||k==='vtol'
-const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:180}
+export const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:180}
 export const guided=k=>fighter(k)||k==='hovercar'||k==='hoverbike'
 export const saucer=k=>k==='ufo'||k==='ufo2'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
@@ -50,7 +51,7 @@ export const missileMode=(kind,coax,aim)=>fighter(kind)?!!coax:guided(kind)&&!!a
 export const hasSecondary=kind=>fighter(kind)||['b2','tank','hoverbike','railtank','spider'].includes(kind)
 const lightMG={...mg,name:'同軸輕機槍'}
 const venom={name:'腐蝕毒液',clip:3,interval:.6,reload:4,voice:'webShot',speed:83,range:112,damage:11,radius:.15,venom:true,ticks:5,tickDamage:5}
-export const bomb={...magazine,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:184,blast:119,radius:8,impulse:.78}
+export const bomb={...magazine,interval:.35,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:184,blast:155,radius:11,impulse:.78}
 export const gunOf=v=>v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 export function bombRelease(v){
   const s=sin(v.yaw),c=cos(v.yaw),side=v.lateral||0

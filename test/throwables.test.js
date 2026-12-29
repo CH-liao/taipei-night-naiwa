@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
@@ -306,6 +307,7 @@ test('switching slots, getting hurt or boarding cancels without a debit or stale
       Object.assign(v,{x:2,z:120,yaw:0})
       w.vehicles.push(v)
       w.act(p.id,'enter')
+      settleDoor(w,p)
       assert.equal(p.vehicle,v.id)
     }
     tick(w,3)

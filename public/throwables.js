@@ -196,7 +196,7 @@ export function throwEffects(){
       }
       if(p.kind==='flame'){
         for(let j=0;j<34;j++){
-          const a=j*2.4,d=3.84*sqrt(j/34)
+          const a=j*2.4,d=(p.fieldRadius??3.84)*sqrt(j/34)
           const h=(.6+.29*sin(j*3+p.fuse*17)+.19*cos(p.fuse*9+j)) * min(1,p.fuse)
           const x=p.x+sin(a)*d,z=p.z+cos(a)*d
           light.add(j%2?0xff8525:0xff5115,x,p.y+h*.41,z,.27,h,.28,null,.93)

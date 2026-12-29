@@ -72,7 +72,7 @@ for(const [kind,before] of Object.entries(baseline))test(kind+' sustained high s
   }
 })
 
-test('canopy opens progressively, banks into a glide and reefs on approach. Both risers stay in the hands',()=>{
+test('canopy opens progressively, banks into a glide and reefs on approach. Risers anchor at the shoulders and separate brake lines reach the hands',()=>{
   const p={id:'p',age:0,x:385,z:-940,y:20,weapon:0,hp:100,action:'parachute',parachute:true,speed:6.9,yaw:0}
   const m=person(p)
   function frame(age,y){
@@ -82,9 +82,13 @@ test('canopy opens progressively, banks into a glide and reefs on approach. Both
     const wing=m.getObjectByName('ram-air')
     wing.geometry.computeBoundingBox()
     const cords=m.getObjectByName('risers').geometry.attributes.position
-    for(const [side,i] of [['left',0],['right',2]]){
+    if(wing.visible)for(const [side,i] of [['left',0],['right',2]]){
       const hand=m.getObjectByName(side+'Fist').getWorldPosition(new Vector3())
-      const end=m.localToWorld(new Vector3().fromBufferAttribute(cords,i))
+      const controls=m.getObjectByName('brake-lines').geometry.attributes.position
+      const end=m.localToWorld(new Vector3().fromBufferAttribute(controls,i))
+      const shoulder=m.localToWorld(new Vector3().fromBufferAttribute(cords,i))
+      const arm=m.getObjectByName(side+'Fist').parent.parent.getWorldPosition(new Vector3())
+      assert.ok(shoulder.distanceTo(arm)<.1)
       assert.ok(end.distanceTo(hand)<1e-5)
     }
     return wing.geometry.boundingBox.getSize(new Vector3()).x
@@ -93,6 +97,6 @@ test('canopy opens progressively, banks into a glide and reefs on approach. Both
   assert.ok(packed<partial&&partial<open&&open>5)
   for(let i=0;i<15;i++){p.x+=.21;frame(.7+i*dt,15)}
   assert.ok(m.getObjectByName('ram-air').rotation.z<-.14)
-  assert.ok(frame(4,.28)<partial)
+  assert.ok(frame(4,.28)<open*.3)
   m.userData.dispose()
 })

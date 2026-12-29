@@ -491,7 +491,7 @@ export function acquire(v, origin, aim, _actors, bodies, eligible) {
     if (d.dist < 2 || d.dist > (fighter(v.kind)?(a.kind==='stealth'?108:180):(a.kind==='stealth'?54:90))) return
     const current = v.target === a.id
     const error = 1 - (dx*d.x + dy*d.y + dz*d.z)
-    if (error > (current ? .035 : .014)) return
+    if (error > (fighter(v.kind) ? (current ? .055 : .030) : (current ? .035 : .014))) return
     const cost = error + d.dist * .00004 - (current ? .012 : 0)
     if (cost >= score || traceWall(origin, d) < d.dist) return
     for (const u of bodies) if (u !== v && u !== a && traceCar(origin, d, u) < d.dist) return

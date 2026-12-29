@@ -1,3 +1,4 @@
+import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,Raycaster,Vector3} from 'three'
@@ -41,7 +42,7 @@ for(const kerb of [false,true])test('five powered lifts carry both feet and both
       let grips=0,highest=-Infinity,lowest=Infinity,last,mount
       const knees=pairs.map(()=>({lo:Infinity,hi:-Infinity}))
       // Keep the same sampling density when the route begins at a wingtip.
-      const steps=Math.max(120,Math.ceil(40*plan.duration))
+      const steps=Math.max(120,Math.ceil(40*plan.duration*rate-1e-7))
       for(let i=0;i<=steps;i++){
         const time=plan.duration*i/steps,frame=transferPose(plan,v,time)
         const {phase}=frame

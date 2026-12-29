@@ -3,12 +3,16 @@ import {doorStep} from './boarding-grips.js'
 import {rampPose} from './boarding-ramp.js'
 import {doorAngle,roadSpecs,craftSpecs,carShell,seatPose,seatSide,riding,marine} from './rules.js'
 
+// The shared timeline is in wall seconds, including entry walks, detours and pulls.
+export const boardingRate=1.15
+const seconds=value=>value/boardingRate
 const duration={door:3,bike:2.7,climb:3.2,craft:3.2,boat:3.1,pack:2.6,ramp:3.3}
+for(const k of Object.keys(duration))duration[k]=seconds(duration[k])
 // On large aircraft or machines allow time to undo the harness and
 // open the cockpit before standing. This only extends the seated turn.
 // The yacht uses its extra time on the eight stairs instead.
 const releaseTime={b2:1.28,stealth:.48,gunship:.61,skyfort:1.32,ufo2:.43,mech:.52}
-const climbTime=(kind,out)=>kind==='yacht'?2.46:out&&releaseTime[kind]||0
+const climbTime=(kind,out)=>seconds(kind==='yacht'?2.46:out&&releaseTime[kind]||0)
 function climbingPhase(plan,time){
   const base=duration[plan.style],extra=climbTime(plan.kind,plan.out)
   if(plan.out&&releaseTime[plan.kind]){
@@ -48,10 +52,10 @@ export function transferPlan(v,seat,spot,out,start){
   const aft=rear?shell?.quarter:shell?.doorStart
   const swing=Number.isFinite(aft)&&(!spec?.cab||seat<spec.cab.count)?aft:null
   const yaw=out?Math.atan2(x-v.x,z-v.z):spot.yaw
-  const plan={id:v.id,kind:v.kind,seat,out,start,duration:(v.kind==='jetski'?3.12:duration[style])+climbTime(v.kind,out),style,foot:{x,y,z,yaw},side,swing}
+  const plan={id:v.id,kind:v.kind,seat,out,start,duration:(v.kind==='jetski'?seconds(3.12):duration[style])+climbTime(v.kind,out),style,foot:{x,y,z,yaw},side,swing}
   if(swing!=null&&side!==seatSide(v.kind,seat))planDetour(plan,v)
   if(style==='door'&&spec.performance&&swing!=null){
-    plan.handle=.29
+    plan.handle=seconds(.29)
     plan.duration+=plan.handle
   }
   if(!plan.route&&style!=='ramp'&&hasAccess(v.kind)){
@@ -85,9 +89,9 @@ const turn=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t
 
 // Only the local start and the chosen bumper travel over the wire. Both
 // peers reconstruct the same rounded path and index it by metres walked.
-const paths=new WeakMap(),pace=3.55,rampTime=.28
-const handleTime=.41,pullSeconds=1.8,sitSeconds=1.95
-export const pullAt=(plan,fraction)=>(plan.approachTime??.95)+pullSeconds*fraction
+const paths=new WeakMap(),pace=3.55*boardingRate,rampTime=seconds(.28)
+const handleTime=seconds(.41),pullSeconds=seconds(1.8),sitSeconds=seconds(1.95)
+export const pullAt=(plan,fraction)=>(plan.approachTime??seconds(.95))+pullSeconds*fraction
 function pathFor(plan){
   const {side,swing,kind}=plan,route=plan.route??plan.lead
   if(paths.has(route))return paths.get(route)
@@ -170,7 +174,7 @@ export function planDriverPull(plan,v,victim,bumper=0){
   delete plan.handle
   plan.victim=victim
   if(!riding(v.kind))planDetour(plan,v,bumper)
-  plan.approachTime=plan.route?plan.route.seconds+handleTime:.95
+  plan.approachTime=plan.route?plan.route.seconds+handleTime:seconds(.95)
   plan.duration=pullAt(plan,1)+sitSeconds
   return plan
 }
@@ -189,7 +193,7 @@ function walkRoute(plan,v,time,facing){
   const d=t<rampTime?ramp(t):left<rampTime?length-ramp(left):pace*(t-.5*rampTime)
   // Hold the initial tangent until the feet have turned. Short routes
   // divide the available time between the two pivots.
-  const start=Math.min(plan.lead ? .43 : .42,seconds/2),finish=Math.max(start,seconds-.48)
+  const start=Math.min((plan.lead ? .43 : .42)/boardingRate,seconds/2),finish=Math.max(start,seconds-.48/boardingRate)
   // Pick the winding at the start of the final pivot. On exit the tangent
   // can become exactly opposite the doorway while the turn is in progress.
   // Keep both pivots in one continuous angle range, even on a random seek.

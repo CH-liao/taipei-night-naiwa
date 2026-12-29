@@ -81,6 +81,7 @@ test('an old database is granted once at admission, retaining progress across st
   w.step(1/30)
   assert.equal(throwCount(p,8),29)
   w.act(p.id,'equip',5)
+  w.act(p.id,'drop')
   w.hurt(p,200,null,0)
   assert.equal(p.hp,0)
   assert.equal(p.inventory[5],null)

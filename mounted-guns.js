@@ -1,6 +1,6 @@
 import {ground} from './public/map.js'
 import {traceWall,traceCar,lockPoint,traceScene,traceGlass,vehicleHealth} from './public/rules.js'
-import {magazine,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
+import {magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
 
 // Multipliers are per source. Impact impulse and cosmetic condition never
 // modify the torque, brake, grip or steering maps.
@@ -9,10 +9,10 @@ export const armor={
   mech:layer(.60,.73,.88,.52,.48,.46),railtank:layer(.60,.45,.67,.28,.24,.34),
   spider:layer(.60,.84,.98,.58,.64,.56),skyfort:layer(.31,.68,.94,.63,.32,.41),
   ufo2:layer(.78,.91,1,.89,.88,.74),
-  tank:layer(.60,.20,.51,.14,.075,.12),apc:layer(.60,.41,.69,.34,.23,.28),
+  tank:layer(.60,.35,.51,.14,.075,.12),apc:layer(.60,.41,.69,.34,.23,.28),
   armored:layer(.60,.58,.81,.53,.51,.46),military:layer(.60,.72,.87,.69,.73,.69),
-  gunship:layer(.60,.63,.86,.81,.8,.56),stealth:layer(.97,1,1,.9,.85,.73),
-  b2:layer(.93,1,1,.92,.91,.68),jet:layer(.94,1,1,.87,.87,.7),vtol:layer(.95,1,1,.86,.87,.68),
+  gunship:layer(.60,.63,.86,.81,.8,.56),stealth:layer(.75,1,1,.9,.85,.73),
+  b2:layer(.70,1,1,.92,.91,.68),jet:layer(.75,1,1,.87,.87,.7),vtol:layer(.75,1,1,.86,.87,.68),
   hoverbike:layer(.87,.95,1,.99,1,1),tandem:layer(.55,.76,.94,.8,.74,.71),
   sub:layer(.3,.55,.76,.6,.65,.48),yacht:layer(.81,.8,.94,.73,.58,.83),
   boat:layer(.95,.94,.99,.89,.93,1),catamaran:layer(.91,.9,.99,.95,.91,1)
@@ -87,6 +87,13 @@ export function confirmArmor(world,v,owner,before,heat){
   if(loss>0)world.events.push({type:'plate',id:owner.id,target:v.id,damage:loss,broken:!!v.destroyed,...(heat!=null&&{heat})})
 }
 // Use one absolute deadline even if flightLock and stationStep run in the same tick.
+// The bike rocket rack is independent from its lock-on missiles. Other
+// vehicles keep their heavy slot even while firing an unlimited sidearm.
+function heavyWeapon(v){
+  if(v.kind==='b2')return bomb
+  if(fighter(v.kind)||v.kind==='hovercar'||v.kind==='hoverbike'&&v._.inputSeeker)return seeker
+  return stations[v.kind]?.gun
+}
 function refreshMagazine(world,v){
   const weapon=gunOf(v)
   if(weapon?.venom){
@@ -114,21 +121,37 @@ function refreshMagazine(world,v){
     v.reloadSlot=null
     return
   }
-  v.rounds??=magazine.clip
+  const rack=heavyWeapon(v),clip=rack?.clip??magazine.clip
+  if(v.kind==='hoverbike'&&v._.rack!==rack){
+    const slots=v._.racks??=new Map()
+    if(v._.rack)slots.set(v._.rack,{rounds:v.rounds,ready:v._.heavyReady,span:v.gunSpan,slot:v.reloadSlot})
+    const next=slots.get(rack)
+    v.rounds=next?.rounds??clip
+    v._.heavyReady=next?.ready??0
+    v.gunSpan=next?.span??0
+    v.reloadSlot=next?.slot??null
+    v._.rack=rack
+  }
+  v.rounds??=clip
   v._.heavyReady??=world.time+(v.gunWait||0)
   v.gunWait=Math.max(0,v._.heavyReady-world.time)
   if(v.gunWait<1e-7){
     v.gunWait=v.gunSpan=0
     v.reloadSlot=null
-    if(!v.rounds)v.rounds=magazine.clip
+    if(!v.rounds)v.rounds=clip
   }
 }
-export function spendHeavy(world,v){
+export function spendHeavy(world,v,weapon=heavyWeapon(v)){
+  if(v.kind==='hoverbike')v._.inputSeeker=weapon===seeker
   refreshMagazine(world,v)
   if(v.gunWait)return false
   v.rounds--
-  v.gunWait=v.gunSpan=v.rounds?magazine.interval:magazine.reload
+  v.gunWait=v.gunSpan=v.rounds?(weapon?.interval??magazine.interval):(weapon?.reload??magazine.reload)
   v.reloadSlot=v.rounds?null:'rounds'
+  // 350 ms spans 10.5 simulation steps. Carry the sub-step remainder
+  // only while chaining live bombs, never through a pause or reload.
+  const late=world.time-v._.heavyReady
+  if(weapon.bomb&&v.rounds&&v.rounds<weapon.clip-1&&late>0&&late<1/30)v.gunWait-=late
   v._.heavyReady=world.time+v.gunWait
   return true
 }
@@ -171,7 +194,8 @@ export function stationStep(world,v,bodies,dt){
   if(!Number.isFinite(i.yaw)||world.time-m.last>.6||m.offlineSince!==undefined)return
   v.coax=!!i.coax&&hasSecondary(v.kind)
   const gun=gunOf(v)
-  if(v.kind==='spider'||v.kind==='railtank')refreshMagazine(world,v)
+  if(v.kind==='hoverbike')v._.inputSeeker=!!i.aim
+  if(v.kind==='spider'||v.kind==='railtank'||v.kind==='hoverbike')refreshMagazine(world,v)
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
   const pose=traverse(v,saucer(v.kind)&&press?press:i,v._.servo??={},dt,near,world.poles)
@@ -201,7 +225,10 @@ export function stationStep(world,v,bodies,dt){
     if(v.gunWait)return
     v._.heavyReady=world.time+gun.interval
     refreshMagazine(world,v)
-  }else if(gun.interval&&!spendHeavy(world,v))return
+  }else if(gun.unlimited){
+    if(world.time+1e-7<(v._.cannonReady??0))return
+    v._.cannonReady=world.time+gun.interval
+  }else if(gun.interval&&!spendHeavy(world,v,gun))return
   let count=1
   if(gun.roundsPerSecond){
     // 36 independently swept rounds/s at 30 Hz. No stored burst on release,

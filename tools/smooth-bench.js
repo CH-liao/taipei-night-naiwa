@@ -20,7 +20,9 @@ function rawBanner(){
  return src.startsWith('if(globalThis.tnIntro?.active)await')?src.split('\n')[0]:''
 }
 const variant=mode.split('-')[0]
-const fixture=['replay','tour','shelter'].includes(variant)?(await import('./smooth-replay.js'))[variant]:null
+const canopy=variant==='descent'?await import('./descent-replay.js'):null
+const recorded=canopy?JSON.stringify(canopy.descentFrames()):''
+const fixture=canopy?canopy.descent:['replay','tour','shelter'].includes(variant)?(await import('./smooth-replay.js'))[variant]:null
 const capture=mode.endsWith('-pictures')
 const output=await build({absWorkingDir:root,entryPoints:['public/game.js'],bundle:true,write:false,minify:true,format:'esm',banner:{js:rawBanner()},define:{__TN_RELEASE__:JSON.stringify(manifest.release)},plugins:[{name:'observe',setup(b){
  b.onLoad({filter:/[\\/]public[\\/](view|game)\.js$/},({path})=>{
@@ -34,7 +36,7 @@ const output=await build({absWorkingDir:root,entryPoints:['public/game.js'],bund
  if(fixture&&path.endsWith('game.js')){
    const anchor='scene.render(ms/1000,dt,state,me,view)'
    if(!src.includes(anchor))throw Error('missing draw call')
-   src='const route=('+fixture.toString()+')();let drawAt;\n'+src.replace(anchor,`if(!me){${anchor}}else{
+   src='const route=('+fixture.toString()+')('+recorded+');let drawAt;\n'+src.replace(anchor,`if(!me){${anchor}}else{
     drawAt??=ms
     const at=window.clipTime(ms-drawAt),take=route(at,state,me,view,options,scene)
     scene.render(ms/1000,dt,take.state,take.me,take.view)

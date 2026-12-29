@@ -155,7 +155,8 @@ export function fleetControls(v,input,h,ceiling=Infinity){
     const edge=river.w*.5-abs(v.x-river.x)-s.w*.5
     if((v.x-river.x)*sin(v.yaw)>.1)thrustLimit=clamp((edge-.2)/6,.12,1)
   }
-  v.speed=slew(prior,stop?0:target*thrustLimit,acceleration*h)
+  const airBrake=kind==='stealth'&&!grounded&&throttle<0
+  v.speed=slew(prior,airBrake?38:stop?0:target*thrustLimit,acceleration*h)
   const pace=clamp(abs(v.speed)/min(limit,ceiling))
   const load=clamp((v.speed-prior)/(drive*h),-1,1)
   const rate=rotor?1.12:jet?.91:2.35
@@ -190,7 +191,7 @@ export function fleetControls(v,input,h,ceiling=Infinity){
       // At the same speed a heavier plane has less lift per unit mass.
       const airflow=v.speed*Math.sqrt(mass)/wingLoad[kind]
       const angle=atan2(max(0,v.vy),max(.1,v.speed))
-      v.stall=!grounded&&(airflow<.66||(angle>.64&&airflow<.94))
+      v.stall=!grounded&&!(kind==='stealth'&&v.speed>=36)&&(airflow<.66||(angle>.64&&airflow<.94))
       // Use lift and angle of attack instead of a single climb threshold.
       const flying=clamp((airflow*airflow-.51)/.49)
       if(grounded&&v.speed<rotationSpeed(v))lift=0

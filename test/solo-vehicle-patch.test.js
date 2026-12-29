@@ -68,7 +68,7 @@ test('single HP, exact vehicle-only multipliers and destruction once',()=>{
   assert.equal(weapons[19].vehicleMultiplier,1.3225)
   assert.equal(weapons[19].damage,12)
   assert.deepEqual([weapons[20].damage,weapons[20].blast],[250,150])
-  for(const [kind,count,rail] of [['tank',7,false],['gunship',2,false],['tank',6,true]]){
+  for(const [kind,count,rail] of [['tank',7,false],['gunship',2,false],['tank',4,true]]){
     const {w,p,v}=setup(kind)
     for(let i=0;i<count;i++){
       assert.ok(conditionPercent(v.hp,fleetSpecs[kind].hp)>0)
@@ -76,7 +76,7 @@ test('single HP, exact vehicle-only multipliers and destruction once',()=>{
       const g={id:'shot',kind:'rocket',weapon:20,by:p.id,x:v.x-7,y:1,z:v.z,fuse:1,
         _:{owner:p,dir:{x:1,y:0,z:0},gun:rail?stations.railtank.gun:undefined}}
       w.projectileStep(g,.2)
-      if(i===0)near(before-v.hp,rail?220:kind==='tank'?178.5:301)
+      if(i===0)near(before-v.hp,rail?380:kind==='tank'?178.5:301)
     }
     assert.ok(v.destroyed&&!v.hp)
     assert.equal(w.events.filter(e=>e.wreck===v.id).length,1)
@@ -134,7 +134,7 @@ test('B-2 lens tracks simulated release, blast and safe height',()=>{
   const g=w.projectiles.pop()
   for(let t=0;t<420&&w.projectileStep(g,dt);t++){}
   near(g.x,impact.x,.1)
-  assert.equal(w.events.find(e=>e.type==='boom').radius,8)
+  assert.equal(w.events.find(e=>e.type==='boom').radius,11)
 })
 test('100 ms rewind excludes own hull and crew and respects current cover',()=>{
   const {w,p,v}=setup('tank')

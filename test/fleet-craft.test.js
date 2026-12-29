@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -366,6 +367,7 @@ for(const kind of Object.keys(newCraft)){
       assert.ok(w.free(p,{...p}),name+' unsafe approach')
       assert.equal(nearestCar(p,w.vehicles,w.craft,w.players),v,name)
       w.act(p.id,'enter')
+      settleDoor(w,p)
       assert.equal(p.vehicle,v.id,name)
       assert.equal(v.seats[0],p.id,name)
     }
@@ -681,6 +683,7 @@ test('stationary magnetic cushion permits service and normal F exit, never at al
     w.act(p.id,'repair')
     assert.equal(p.money,paid)
     w.act(p.id,'enter')
+    settleDoor(w,p)
     assert.ok(p.exitConfirm&&p.vehicle===v.id)
     p.exitConfirm=0
   }
@@ -689,10 +692,12 @@ test('stationary magnetic cushion permits service and normal F exit, never at al
   assert.equal(p.money,0)
   assert.equal(v.hp,craftSpecs.maglev.hp)
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.ok(!p.vehicle&&!p.parachute&&!p.swimming)
   assert.equal(p.y,0)
   for(let j=0;j<24;j++)w.step(1/30)
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.equal(p.vehicle,v.id)
 })
 
@@ -1029,6 +1034,9 @@ test('jetski rider can swim back and reboard the same coasting scooter after lea
       w.step(1/30)
       if(j>=16&&length<3)w.act(p.id,'enter')
     }
+    // The 15-second pursuit ends at the footboard. Finish the reserved
+    // boarding sequence if it has already begun at that deadline.
+    for(let j=0;j<94&&p.transfer;j++)w.step(1/30)
     assert.ok(!p.swimming&&p.hp===100&&p.vehicle===v.id)
     assert.deepEqual(v.seats,[p.id])
   }

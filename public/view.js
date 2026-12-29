@@ -1091,10 +1091,11 @@ function* assembleView(canvas,options){
         const status=rig.impact&&!gun.bomb?'滾輪切換機腹航彈':gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
         const hit=plate&&plate.heat==null?'　'+plate.text:''
         const missile=missileMode(station.kind,station.coax,aim)
-        const heavy=missile||gun.interval
-        const count=station.rounds??(gun.capacitor?1:magazine.clip)
+        const heavy=missile||gun.interval&&!gun.unlimited
+        const capacity=missile?magazine.clip:gun.clip??magazine.clip
+        const count=station.rounds??capacity
         const wait=heavy&&station.gunWait>0?(gun.capacitor?'冷卻 ':count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
-        const caption=(view.magnification>1?+view.magnification.toFixed(1)+'×　':'')+(missile&&!fighter(station.kind)?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+magazine.clip:'∞')+'　'+wait+hit
+        const caption=(view.magnification>1?+view.magnification.toFixed(1)+'×　':'')+(missile&&!fighter(station.kind)?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+capacity:'∞')+'　'+wait+hit
         if(target.textContent!==caption)target.textContent=caption
         const dot=clear?strikeDot:obstruction
         if(dot){

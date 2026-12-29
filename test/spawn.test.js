@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
@@ -118,27 +119,38 @@ test('four cars block all exits; ordinary F and leave retain the occupied seat u
     assert.equal(w.exitSpot(p,v),undefined)
     assert.equal(w.leave(p),false)
     w.act('p','enter')
+    settleDoor(w,w.players.get('p'))
     assert.deepEqual([v.seats[0],p.vehicle,p.seat,p.x],[p.id,v.id,0,seatPose(v,0).x])
     assert.ok(w.events.some(e=>e.text?.includes('車門被擋住')))
     cars.splice(i,1)
+    if(i===1){
+      // A vacant far-side spot alone is insufficient. The driver-side
+      // exit and both approaches around the bumpers are still blocked.
+      w.act(p.id,'enter')
+      settleDoor(w,p)
+      assert.equal(v.seats[0],p.id)
+      assert.ok(w.events.some(e=>e.text?.includes('兩側通道受阻')))
+      cars.splice(1,1)
+    }
     w.act('p','enter')
+    settleDoor(w,w.players.get('p'))
     assert.deepEqual([p.vehicle,v.seats[0]],[null,null])
     assert.ok(w.free(p,p))
-    assert.ok([null,p.x<v.x,p.x>v.x,p.z<v.z,p.z>v.z][i])
+    assert.ok([null,p.x>v.x,p.x>v.x,p.z<v.z,p.z>v.z][i])
   }
 })
 
-test('zero condition retains a blocked seat until a safe forced exit or disconnect',()=>{
+test('destruction ejects a boxed-in driver safely, forced leave and disconnect remain idempotent',()=>{
   for(const force of [true,false]){
     const {w,p,v}=surround()
     w.dent(v,1000,null)
     assert.equal(v.depleted,true)
-    assert.deepEqual([p.vehicle,v.seats[0],p.hp],[v.id,p.id,100])
+    assert.deepEqual([p.vehicle,v.seats[0],p.hp],[null,null,28])
     if(force)w.leave(p,null,true)
     else w.disconnect(p.id)
     assert.equal(p.vehicle,null)
     assert.equal(v.seats[0],null)
     assert.ok(w.free(p,p))
-    assert.equal(p.hp,100)
+    assert.equal(p.hp,28)
   }
 })

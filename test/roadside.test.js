@@ -200,7 +200,7 @@ test('blocked opening is a short tug only, the hinge stops at the true clearance
   u.x+=1.03
   w.act(p.id,'enter')
   assert.ok(p.transfer?.out)
-  step(w,90)
+  step(w,Math.ceil(p.transfer.duration/dt))
   assert.equal(p.vehicle,null)
   assert.ok(v.limit1>.5&&v.limit1<1.31)
   assert.equal(send().vehicles.get(v.id).limit1,v.limit1)

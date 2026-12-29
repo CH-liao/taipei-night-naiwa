@@ -194,7 +194,8 @@ test('reverse cancels jet boost, with airborne braking for wings and backward th
     assert.ok(!reverse.nitro&&!reverse.sprint)
     for(let i=0;i<50;i++)navigate(v,reverse,dt,[v],()=>{},()=>true)
     assert.ok(!v.boost&&!v.grounded,kind)
-    if(kind==='jet'||craftSpecs[kind].runway||kind==='vtol')assert.equal(v.speed,0,kind)
+    if(kind==='stealth')assert.ok(v.speed>4&&v.speed<=38)
+    else if(kind==='jet'||craftSpecs[kind].runway||kind==='vtol')assert.equal(v.speed,0,kind)
     else assert.ok(v.speed<0,kind)
   }
 })

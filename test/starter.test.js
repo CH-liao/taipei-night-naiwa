@@ -214,11 +214,13 @@ for(let k=1;k<weapons.length;k++)test(weapons[k].name+' · only persistent playe
     if(!guest)continue
     act('use')
     assert.deepEqual(p.inventory[k],had)
+    // The current respawn kit replaces inventory. Death no longer
+    // creates a second copy of a guest-only weapon on the ground.
     w.hurt(p,200,null,0)
     assert.equal(p.hp,0)
-    assert.equal(p.inventory[k],null)
+    assert.deepEqual(p.inventory[k],had)
     assert.equal(nearestPickup(q,w.items),undefined)
-    assert.ok(w.items.some(i=>i.z<0&&i.weapon===k&&i.bound===p.id))
+    assert.ok(!w.items.some(i=>i.z<0&&i.weapon===k&&i.bound===p.id))
   }
 })
 

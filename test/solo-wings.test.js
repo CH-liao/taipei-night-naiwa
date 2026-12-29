@@ -79,9 +79,9 @@ test('B-2 interlock, forward velocity, gravity, one impact and automatic reload'
   const bomb=w.projectiles[0]
   assert.ok(bomb.bomb&&bomb.vy<0&&bomb.vz===24&&bomb.y<v.y)
   for(let j=0;j<150&&w.projectileStep(bomb,dt);j++);
-  assert.ok(bomb.z>-791&&bomb.z< -788&&Math.abs(bomb.y)<.03)
+  assert.ok(bomb.z>-791&&bomb.z< -788&&bomb.kind==='flame'&&Math.abs(bomb.y-.045)<.01)
   assert.equal(w.events.filter(e=>e.type==='boom').length,1)
-  for(let i=0;i<210;i++)tick(true)
+  for(let i=0;i<74;i++)tick(true)
   assert.equal(v.rounds,0)
   for(let i=0;i<59;i++)tick(false)
   assert.equal(v.rounds,0)

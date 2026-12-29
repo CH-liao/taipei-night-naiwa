@@ -1,3 +1,4 @@
+import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Vector3} from 'three'
@@ -131,7 +132,7 @@ test('first-person sleeves stay behind the near plane while the wrists grip the 
   for(const kind of ['sedan','bike'])for(const side of [-1,1]){
     const {frame,v,plan,viewer,lens}=setup(kind,side,-1,true)
     const model=person(viewer),kit=steeringHands(),last=[]
-    for(let i=0;i*dt<plan.approachTime+1.8;i++){
+    for(let i=0;i*dt<plan.approachTime+1.8/rate;i++){
       const time=i*dt,{me,pos}=frame(time)
       model.position.copy(pos)
       model.rotation.y=pos.yaw
@@ -145,7 +146,7 @@ test('first-person sleeves stay behind the near plane while the wrists grip the 
         const end=sleeve.localToWorld(new Vector3(0,.5,0))
         assert.ok(lens.worldToLocal(start).z>0)
         assert.ok(end.distanceTo(palm.getWorldPosition(new Vector3()))<1e-6)
-        if(last[j])assert.ok(end.distanceTo(last[j])<.16,kind+' wrist jump at '+i)
+        if(last[j])assert.ok(end.distanceTo(last[j])<.16*rate,kind+' wrist jump at '+i)
         last[j]=end
         if(pos.pull>=.24&&pos.pull<=.67){
           const parts=frogParts({role:kind==='bike'?'rider':'driver',kind,vehicle:v.id,

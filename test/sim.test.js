@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
@@ -48,6 +49,9 @@ for (const role of ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'c
     p.inventory[6]=null
     const a = w.npcs.find(n => n.role === role)
     const { vehicle, seat, hp } = a
+    // Start wounded inside a closed vehicle. Even the least penetrating
+    // head hit must kill and the replacement must regain its full health.
+    if(vehicle)a.hp=40
     const store = w.shops.find(s => s.type === 'arms')
     Object.assign(p, { x: store.x, z: store.z + 2 })
     w.act('p', 'buy', 6)
@@ -119,6 +123,7 @@ test('driving collision damages a frog, occupant slots are exclusive and disconn
   for (const a of [p, b, c]) {
     Object.assign(a, { x: 5, z: -2 })
     w.act(a.id, 'enter')
+    settleDoor(w,a)
   }
   assert.deepEqual(v.seats, ['p', 'b'])
   assert.equal(c.vehicle, null)
@@ -245,10 +250,12 @@ test('an NPC driver and then a human driver can each be displaced exactly once',
   Object.assign(p, { x: v.x, z: v.z + 2 })
   Object.assign(b, { x: v.x, z: v.z - 2 })
   w.act('p', 'enter')
+  settleDoor(w,w.players.get('p'))
   assert.equal(driver.vehicle, null)
-  assert.equal(driver.action, 'exit')
+  assert.equal(driver.action, 'surprise')
   assert.equal(v.seats[0], 'p')
   w.act('b', 'enter', 'steal')
+  settleDoor(w,w.players.get('b'))
   assert.equal(v.seats[0], 'b')
   assert.equal(p.vehicle, null)
   assert.ok(p.wanted && b.wanted)
@@ -288,10 +295,12 @@ test('a new driver cancels pending return. An occupied seat or speeding car cann
   const w = new World(), p = w.add('p', '甲'), b = w.add('b', '乙'), v = w.vehicles[0]
   Object.assign(v, { x: 14, z: -6, speed: 17 })
   w.act('p', 'enter')
+  settleDoor(w,w.players.get('p'))
   assert.equal(p.vehicle, null)
   v.speed = 0
   v._.abandoned = 71
   w.act('p', 'enter')
+  settleDoor(w,w.players.get('p'))
   w.board(b, v, 0)
   advance(w)
   assert.equal(v.seats[0], p.id)
@@ -349,7 +358,7 @@ for (const count of [1, 2]) test('dispatch requires sustained local gunfire with
   let t = 0
   while (!shooters[0].dispatch && t < 400) {
     assert.ok(!w.vehicles.some(v => v.siren))
-    for (const p of shooters) w.input(p.id, { fire: true, aim: true, yaw: Math.PI, pitch: t < 16 ? -.09 : 1.3 })
+    for (const p of shooters) w.input(p.id, { fire: t<20||t>=150, aim: true, yaw: Math.PI, pitch: t < 16 ? -.09 : 1.3 })
     advance(w)
     t++
   }
@@ -445,6 +454,7 @@ test('wet street boundary rebounds head-on, only a severe lateral trip ejects cr
   for (const a of [p, b]) {
     Object.assign(a, { x: v.x, z: -94 })
     w.act(a.id, 'enter')
+    settleDoor(w,a)
   }
   let rebound = false
   for (let i = 0; i < 100; i++) {
@@ -467,9 +477,20 @@ test('wet street boundary rebounds head-on, only a severe lateral trip ejects cr
   assert.ok(!b.vehicle && !p.vehicle)
   w.act('b', 'reset')
   w.act('p', 'enter')
+  settleDoor(w,w.players.get('p'))
   assert.ok(v.roll && !p.vehicle)
   w.act('p', 'reset')
   assert.equal(v.roll, 0)
+  // Righting never teleports through the boundary. The driver-side
+  // opening still faces the wall and the other side is occupied.
+  w.act('p','enter')
+  settleDoor(w,p)
+  assert.ok(!p.vehicle&&w.events.some(e=>e.text?.includes('兩側通道受阻')))
+  // Tow clear and approach from the now accessible driver's door.
+  v.x-=4
+  b.x-=9
+  Object.assign(p,{x:v.x+1.8,z:v.z})
   w.act('p', 'enter')
+  settleDoor(w,w.players.get('p'))
   assert.equal(v.seats[0], p.id)
 })

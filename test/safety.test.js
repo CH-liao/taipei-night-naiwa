@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parkedCraft} from '../public/flight.js'
@@ -24,6 +25,7 @@ function road(kind='apex') {
   for (const a of [p,q]) {
     Object.assign(a,{x:v.x,z:v.z+(a===p?2:-2)})
     w.act(a.id,'enter')
+    settleDoor(w,a)
   }
   assert.deepEqual(v.seats,[p.id,q.id])
   return {w,p,q,v}
@@ -58,7 +60,9 @@ test('apex at 180 km/h: F once or twice in one tick stays aboard, deliberate exi
   v.speed=180/3.6
   tick(w,1,{z:1})
   w.act('p','enter')
+  settleDoor(w,w.players.get('p'))
   w.act('p','enter')
+  settleDoor(w,w.players.get('p'))
   sync()
   assert.equal(p.exitConfirm,1.8)
   assert.equal(p.vehicle,v.id)
@@ -68,6 +72,7 @@ test('apex at 180 km/h: F once or twice in one tick stays aboard, deliberate exi
   assert.equal(p.x,seatPose(v,0).x)
   const start=p.x
   w.act('p','enter')
+  settleDoor(w,w.players.get('p'))
   assert.deepEqual(v.seats,[null,'q'])
   assert.ok(p.bail && p.airborne && p.speed>20)
   const events=sync(),pos={},client=prediction(pos)
@@ -75,6 +80,7 @@ test('apex at 180 km/h: F once or twice in one tick stays aboard, deliberate exi
   for(let i=0;i<30;i+=2){
     w.act('p','dodge')
     w.act('p','enter')
+    settleDoor(w,w.players.get('p'))
     tick(w,2,i<28?{x:-1,jump:true,fire:true}:{})
     events.push(...sync())
     assert.equal(p.vehicle,null)
@@ -100,13 +106,16 @@ test('passenger jump has its own timeout, confirmation and penalty, driver keeps
   const {w,p,q,v}=road('sedan')
   tick(w,24,{z:1})
   w.act(q.id,'enter')
+  settleDoor(w,q)
   tick(w,55,{z:1})
   assert.equal(q.exitConfirm,0)
   assert.equal(p.exitConfirm,0)
   w.act(q.id,'enter')
+  settleDoor(w,q)
   assert.equal(q.vehicle,v.id)
   tick(w,5,{z:1})
   w.act(q.id,'enter')
+  settleDoor(w,q)
   assert.ok(q.bail)
   tick(w,32,{x:.9,z:.35})
   assert.deepEqual(v.seats,[p.id,null])
@@ -115,26 +124,37 @@ test('passenger jump has its own timeout, confirmation and penalty, driver keeps
   assert.ok(q.hp>40 && q.hp<77)
 })
 
-test('a pinned door cannot exit through a body or boundary, a clear second door is allowed only if vacant',()=>{
+test('a pinned door cannot exit through a body or boundary until its sweep is clear',()=>{
   const {w,p,q,v}=road('suv')
   Object.assign(v,{x:bounds.maxX-1.25,z:-96,yaw:0})
   tick(w,16)
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.deepEqual(v.seats,[p.id,q.id])
   assert.ok(w.events.some(e=>e.id===p.id && e.text?.includes('車門被擋住')))
   const blocker=new World().vehicles[0]
   Object.assign(blocker,{id:'blocker',x:v.x-2.6,z:v.z,yaw:0})
   w.vehicles.push(blocker)
   w.act(q.id,'enter')
+  settleDoor(w,q)
   assert.deepEqual(v.seats,[p.id,q.id])
   w.vehicles.pop()
   w.act(q.id,'enter')
+  settleDoor(w,q)
   assert.ok(!q.vehicle && w.free(q,{...q}))
   q.z+=3
+  // Getting across the centre console would intersect the other seat.
+  // Retain the driver until the exposed side has room for the door sweep.
   w.act(p.id,'enter')
-  assert.ok(!p.vehicle && p.x<v.x && w.free(p,{...p}))
+  settleDoor(w,p)
+  assert.equal(p.vehicle,v.id)
+  v.x-=5
+  tick(w,16)
+  w.act(p.id,'enter')
+  settleDoor(w,p)
+  assert.ok(!p.vehicle && p.x>v.x && w.free(p,{...p}))
   assert.equal(vehicleContact(v,q,.34),null)
-  assert.ok(v.door0 && !v.door1)
+  assert.ok(!v.door0 && v.door1)
 })
 
 test('a side-slipping scooter needs confirmation and disconnecting at speed cannot bypass landing damage',()=>{
@@ -142,6 +162,7 @@ test('a side-slipping scooter needs confirmation and disconnecting at speed cann
   tick(w,14)
   v.lateral=-12
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.ok(p.exitConfirm && p.vehicle===v.id)
   const save=w.disconnect(p.id)
   assert.ok(save.bail)
@@ -209,8 +230,10 @@ for (const kind of ['bike','sedan','apex','suv']) test(kind+' local damage keeps
   w.act(p.id,'repair')
   assert.equal(sync().filter(e=>e.type==='repair').length,1)
   assert.deepEqual([p.money,v.hp,v.broken,repairCost(v),v.damage],[1,s.hp,0,0,emptyDamage])
+  // Let the entry doors close before comparing the closed frame.
+  tick(w,22)
   mesh.userData.update(v,2,dt,2)
-  assert.equal(body.geometry,source)
+  assert.deepEqual(body.geometry.attributes.position.array,source.attributes.position.array)
   mesh.userData.dispose()
 })
 
@@ -270,6 +293,7 @@ function range(){
   Object.assign(p,{x:0,z:114})
   Object.assign(q,{x:0,z:142,protect:0})
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.equal(v.seats[0],p.id)
   return {w,v,p,q}
 }

@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
@@ -75,6 +76,7 @@ for (const role of roles) for (const mode of modes) {
     if (riding) {
       offset(p, car, Math.PI, 1.7)
       w.act(p.id, 'enter')
+      settleDoor(w,p)
       assert.equal(p.vehicle, car.id)
     } else {
       if (mode !== 'fists') {

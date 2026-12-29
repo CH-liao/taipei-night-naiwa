@@ -523,6 +523,7 @@ function connect(ready){
         room.arsenalGrant=false
       }
     }
+    view.ping=room.ping
     view.tick=msg.tick
     view.received=lastFrame=performance.now()
     // A held launcher can load, fire and restart its countdown in one tick.
@@ -621,6 +622,7 @@ function eventEffect(e){
   if(e.type==='nitro')return play('nitro',max(0,1-hypot(me.x-e.x,me.z-e.z)/58))
   if(e.type==='splash')scene.effect(e,me)
   if(e.type==='tyre'||e.type==='prop'||e.type==='splash')return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/28))
+  if(e.type==='canopyOpen'||e.type==='canopyLand')return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/48))
   if(['smoke','flame','douse','overheat'].includes(e.type))return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/38))
   if(e.type==='empty')return play('empty',e.id===me.id?.75:max(0,.48-hypot(me.x-e.x,me.z-e.z)/12))
   if(e.type==='motor')return play(e.start?'starter':'stopMotor',max(0,1-hypot(me.x-e.x,me.z-e.z)/26))
@@ -879,7 +881,7 @@ function controls(){
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,heavy:heavyInput(me,held('KeyQ')),
     ...(driver&&{coax,aimOffset:view.mountSight?.offset}),
     footBrake:driver&&state.vehicles.has(driver)&&held('KeyW')&&held('KeyS')||undefined,
-    ...flight}
+    ...flight,...(me?.parachute&&{glideX:x,glideZ:z})}
 }
 function input(press=false,safe=false){
   if(me&&!leaving&&ws?.readyState===WebSocket.OPEN){
@@ -895,7 +897,7 @@ function input(press=false,safe=false){
           packet.pitch=view.mountSight.pitch
         }
         const gun=gunOf({...v,coax})
-        if(!gun.bomb&&(!gun.interval||!v.gunWait)){
+        if(!gun.bomb&&(!gun.interval||gun.unlimited||!v.gunWait)){
           localShot=packet.seq
           mountedFlash(v,view.mountSight.pose,gun.voice)
         }

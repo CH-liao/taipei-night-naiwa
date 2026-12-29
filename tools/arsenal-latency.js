@@ -26,6 +26,8 @@ function lane(ms,peer,hz,jitter=0,door=false){
   // Remove unrelated moving objects. Retain real Ximen shop geometry.
   w.vehicles=[];w.craft=[];w.npcs=[];w.shops=[]
   w.actors=[a,b]
+  // Compare bare hit zones independently of the current starter armour.
+  for(const p of [a,b])p.armor=p.helmet=0
   Object.assign(a,{x:door?17.6:0,y:0,z:door?-8.5:136,yaw:door?Math.PI:0,protect:0})
   Object.assign(b,{x:door?17.6:0,y:0,z:door?-11.8:146,yaw:door?0:Math.PI,protect:0})
   const history=w.lag=new ShotHistory()
@@ -76,7 +78,7 @@ export function aimingTrial({mode,ms,peer=ms,hz=30,fps=60,jitter=0,late=0}){
     history.record(w.time,frame)
     const received=Math.max(lastArrival+.01,tick*tickMs+downlink(ms,jitter,tick))
     lastArrival=received
-    packets.push({frame,info:{tick,received,syncHz:hz}})
+    packets.push({frame,info:{tick,received,syncHz:hz,ping:ms}})
   }
   record()
   for(let i=0;i<=pressMs*fps/1000;i++){

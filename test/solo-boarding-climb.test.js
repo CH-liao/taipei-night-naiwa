@@ -1,3 +1,4 @@
+import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Raycaster,Triangle,Vector3} from 'three'
@@ -138,7 +139,7 @@ function scene(kind,seat,side){
       const plan=transferPlan(v,seat,foot,out,0)
       assert.equal(plan.side,side,kind)
       assert.ok(!plan.route&&!plan.lead,kind)
-      if(kind==='yacht')assert.ok(Math.abs(plan.duration-5.56)<1e-5)
+      if(kind==='yacht')assert.ok(Math.abs(plan.duration*rate-5.56)<1e-5)
       const samples=n*12
       let fixed
       for(let j=0;j<=samples;j++){
@@ -146,8 +147,8 @@ function scene(kind,seat,side){
         const phase=.215+.295*i/samples
         // Harness time is entirely above the ladder. Keep sampling
         // the exact same tread and grip even on the longer exits.
-        const seconds=out&&['b2','stealth','gunship'].includes(kind)?3.2:plan.duration
-        const clock=kind==='yacht'?3.1*phase+2.46*i/samples:seconds*phase
+        const seconds=out&&['b2','stealth','gunship'].includes(kind)?3.2/rate:plan.duration
+        const clock=kind==='yacht'?(3.1*phase+2.46*i/samples)/rate:seconds*phase
         const time=out?plan.duration-clock:clock
         const frame=transferPose(plan,v,time)
         const note=kind+'#'+seat+' '+side+(out?' exit':' entry')+' u='+u.toFixed(3)

@@ -1,3 +1,4 @@
+import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
@@ -26,7 +27,7 @@ test('Songshan VTOL exit · heading, hands and soles stay continuous through the
   const plan=p.transfer
   assert.ok(plan.out&&plan.side===1&&plan.lead)
   assert.ok(Math.hypot(plan.foot.x-300,plan.foot.z+790.48)<.001)
-  assert.ok(Math.abs(plan.duration-4.42506)<.0001)
+  assert.ok(Math.abs(plan.duration*rate-4.42506)<.0001)
   const driver={id:p.id,hp:100,helmet:50,weapon:6,action:'exit',pitch:0,age:0,vehicle:v.id,kind:v.kind,seat:0}
   for(const hz of [30,60,120])for(const even of [true,false]){
     const frames=Math.ceil(plan.duration*hz),dt=even?plan.duration/frames:1/hz
@@ -56,7 +57,7 @@ test('Songshan VTOL exit · heading, hands and soles stay continuous through the
       }
     }finally{actor.userData.dispose()}
     t.diagnostic(JSON.stringify({hz,even,yaw,hand,sole}))
-    assert.ok(yaw<600/hz&&hand<9/hz&&sole<11/hz)
+    assert.ok(yaw<600*rate/hz&&hand<9*rate/hz&&sole<11*rate/hz)
     assert.ok(angle(prev.yaw,plan.foot.yaw)<1e-6)
     assert.ok(Math.hypot(prev.x-plan.foot.x,prev.z-plan.foot.z)<1e-6)
   }

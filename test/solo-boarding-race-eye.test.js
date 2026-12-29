@@ -1,3 +1,4 @@
+import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Raycaster,Vector3} from 'three'
@@ -35,7 +36,7 @@ function run(kind,mirror,hz){
   try{
     if(racing)assert.ok(rim)
     for(let i=-1;i<=count;i++){
-      const time=plan.start+i*dt,left=plan.duration-i*dt
+      const time=plan.start+i*dt,left=(plan.duration-i*dt)*rate
       const actor=i<0?outside:player
       const q=cameraAnchor(fleet,actor,view,craft,time)
       const rig=follow(q,actor,view,fleet,dt,craft,world.poles)
@@ -44,7 +45,7 @@ function run(kind,mirror,hz){
       if(i>=0){
         const turn=prior.angleTo(forward)
         peak=Math.max(peak,turn)
-        assert.ok(turn<(racing?2.4:3.5)*dt,note+' abrupt camera turn '+turn)
+        assert.ok(turn<(racing?2.4:3.5)*dt*rate,note+' abrupt camera turn '+turn)
       }
       prior.copy(forward)
       if(left>1.7+1e-6||left<end-1e-6)continue
@@ -70,7 +71,7 @@ function run(kind,mirror,hz){
       if(hit)nearest=Math.min(nearest,hit.distance)
       samples++
     }
-    assert.equal(samples,Math.round((1.7-end)*hz)+1)
+    assert.equal(samples,Math.floor((plan.duration-end/rate)*hz+1e-6)-Math.ceil((plan.duration-1.7/rate)*hz-1e-6)+1)
     if(racing)assert.ok(nearest>1,kind+' lens too close to rim')
     return {side:plan.side,hz,samples,peak,nearest}
   }finally{car.userData.dispose()}

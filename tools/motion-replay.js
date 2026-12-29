@@ -67,7 +67,7 @@ export function driveTrial({scene='run',hz=60,syncHz=15,rtt=100,jitter=20,loss=f
     const t=i*1000/30
     packets.push({body:idle,at:t+downstream(t,rtt,jitter),tick:i})
   }
-  for(let f=0;f<=hz*7;f++){
+  for(let f=0;f<=hz*8;f++){
     const now=f*1000/hz
     while(sent*1000/30<=now+1e-7){
       const time=sent++*1000/30
@@ -97,7 +97,7 @@ export function driveTrial({scene='run',hz=60,syncHz=15,rtt=100,jitter=20,loss=f
     const expected=seatPose(body,0),passenger=cameraAnchor(cars,r,{pos:{}},null)
     seatError=max(seatError,distance(expected,anchor),distance(expected,rig.origin),
       distance(seatPose(body,1),passenger),Math.abs(body.yaw-view.rideYaw))
-    const hit=blockedByWall(body,vehicleStats[body.kind])||scene==='car'&&carsTouch(body,other)
+    const hit=blockedByWall(body,vehicleStats[body.kind])||scene==='car'&&carsTouch(body,cars.get(other.id))
     if(hit){collisions++;depth=max(depth,hit.depth)}
     const step=prior?distance(prior,body):0
     if(now>400&&now<2050&&step<1e-6)misses++

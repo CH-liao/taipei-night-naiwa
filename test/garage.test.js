@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
@@ -115,13 +116,16 @@ test('private ownership, passenger access, reconnect, repair and storage preserv
   assert.equal(owned(w,p),v)
   Object.assign(b,{x:v.x + 1.9,z:v.z})
   w.act(b.id,'enter','steal')
+  settleDoor(w,b)
   assert.equal(b.vehicle,null)
   w.act(b.id,'enter','passenger')
+  settleDoor(w,b)
   assert.equal(b.vehicle,v.id)
   w.act(p.id,'deliver','sport')
   assert.equal(owned(w,p),v)
   Object.assign(p,{x:v.x - 1.9,z:v.z})
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.deepEqual(v.seats,[p.id,b.id])
   assert.equal(p.wanted,0)
   w.leave(b)

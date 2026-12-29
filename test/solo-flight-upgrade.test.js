@@ -134,8 +134,8 @@ test('thermal magnification floor on mouse and keyboard, ordinary scope stays in
 })
 
 test('thermal bolt direct, armour, distant splash and seated crew absorption',t=>{
-  for(const [side,seated,expected] of [[0,false,110],[1.2,false,55],[2.5,false,0],[0,true,5]]){
-    const {w,v,p}=setup('jet')
+  for(const fighter of [true,false])for(const [side,seated,expected] of [[0,false,110],[1.2,false,fighter?79:55],[2.5,false,fighter?45:0],[0,true,5]]){
+    const {w,v,p}=setup(fighter?'jet':'hovercar')
     const victim={...p,id:'dummy',vehicle:null,kind:null,seat:0,x:490,y:80,z:-833+side,yaw:0,hp:200,armor:100,helmet:50,_:{}}
     w.actors=[p,victim]
     if(seated){
@@ -145,7 +145,7 @@ test('thermal bolt direct, armour, distant splash and seated crew absorption',t=
       w.vehicles=[tank]
       w.hurt(victim,38,p,0,{cause:'bolt'})
     }else{
-      const g={x:488,y:80.93,z:-833,id:'b0',by:p.id,source:v.id,kind:'bolt',_:{dir:{x:1,y:0,z:0},life:3,thermal:true,fighter:true,owner:p}}
+      const g={x:488,y:80.93,z:-833,id:'b0',by:p.id,source:v.id,kind:'bolt',_:{dir:{x:1,y:0,z:0},life:3,thermal:true,fighter,owner:p}}
       if(side){
         // A wall-sized target standing at the test height, hit exactly on its front face.
         const hull=w.loanVehicle('sedan',{x:490,z:-833,yaw:Math.PI/2})
@@ -155,9 +155,11 @@ test('thermal bolt direct, armour, distant splash and seated crew absorption',t=
         g.x=victim.x-3
         w.vehicles=[hull]
       }
-      assert.equal(w.boltStep(g,dt),false)
+      let active=true
+      for(let n=0;n<4&&active;n++)active=w.boltStep(g,dt)
+      assert.equal(active,false)
     }
-    t.diagnostic(JSON.stringify({side,seated,loss:200-victim.hp}))
+    t.diagnostic(JSON.stringify({fighter,side,seated,loss:200-victim.hp}))
     assert.equal(victim.armor,100)
     assert.equal(200-victim.hp,expected)
   }

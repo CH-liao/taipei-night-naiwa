@@ -202,6 +202,8 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'rocket':note(109,28,.391,'sine',.82);note(4500,0,.62,'noise',.74);note(740,0,.77,'noise',.36,.11);break
     case 'launcher':note(205,45,.241,'triangle',.65);note(2900,0,.165,'noise',.55);note(5020,0,.09,'noise',.27,.121);break
     case 'smoke':case 'douse':note(720,0,.14,'noise',.32);note(4100,0,.99,'noise',.35,.09);break
+    case 'canopyOpen':note(4800,0,.14,'noise',.19);note(1150,0,.56,'noise',.48,.18);note(155,48,.22,'sine',.22,.36);break
+    case 'canopyLand':note(440,0,.14,'noise',.3);note(640,0,.11,'noise',.19,.17);note(1920,0,.46,'noise',.12,.22);break
     case 'flame':note(7620,0,.147,'noise',.55);note(854,0,.85,'noise',.61,.032);note(188,34,.36,'sine',.32,.09);break
     case 'wood':note(530,79,.14,'triangle',.37);note(2270,0,.13,'noise',.26);break
     case 'water':note(1300,0,.29,'noise',.34);note(6200,0,.125,'noise',.14,.09);break

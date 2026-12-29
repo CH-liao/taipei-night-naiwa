@@ -1,3 +1,4 @@
+import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
@@ -80,6 +81,7 @@ test('nearby locked private car does not steal the prompt or board request from 
   assert.equal(nearestCar(p,w.vehicles,w.craft,w.players),right)
   assert.equal(entrySeat(p,left,w.players),-1)
   w.act(p.id,'enter')
+  settleDoor(w,p)
   assert.equal(p.vehicle,right.id)
   assert.equal(right.seats[0],p.id)
 })
