@@ -5,14 +5,17 @@ import {stuntLabels} from './stunts.js'
 import {campusLabels} from './campus.js'
 import {arenaLabels} from './arena.js'
 import {neoLabels} from './neo.js'
+import {plazaLabels,verticalLabels,verticalText} from './plaza-sites.js'
+import {parkIndustryLabels} from './park-industry.js'
+import {streetLabels} from './street-detail.js'
 import {prints} from './beiping.js'
 
 // One sheet and one set of panel vertices per sector. Leave gutters so that
 // linear filtering never samples the first stroke of a neighbouring sign.
 export function createSigns(legacy){
   const canvas=document.createElement('canvas'),c=canvas.getContext('2d')
-  const labels=[...new Set([...campusLabels,...neoLabels,...arenaLabels,...arcadeLabels,...rideLabels,...stuntLabels])]
-  const w=2048,top=64*Math.ceil(legacy.length/8),row=top+112*Math.ceil(labels.length/4)
+  const labels=[...new Set([...campusLabels,...neoLabels,...arenaLabels,...arcadeLabels,...rideLabels,...stuntLabels,...streetLabels,...plazaLabels,...parkIndustryLabels])]
+  const w=4096,top=64*Math.ceil(legacy.length/16),row=top+112*Math.ceil(labels.length/8)
   const h=row+640,signs=new Map()
   canvas.width=w;canvas.height=h
   c.textAlign='center';c.textBaseline='middle'
@@ -25,13 +28,13 @@ export function createSigns(legacy){
     c.fillText(label,x,y,limit)
   }
   for(const [i,label] of legacy.entries()){
-    const x=i%8*256,y=Math.floor(i/8)*64
+    const x=i%16*256,y=Math.floor(i/16)*64
     slot(label,x,y,256,64,['#106863','#ab333c','#254764','#794571'][i%4])
     ink(label,x+128,y+32,37,238,i%2?'#fff0bb':'#dafffd')
     c.fillRect(x+6,y+58,244,1)
   }
   for(const [i,label] of labels.entries()){
-    const x=i%4*512,y=top+Math.floor(i/4)*112
+    const x=i%8*512,y=top+Math.floor(i/8)*112
     const warm=/臺大|臺灣大學|椰林|傅鐘|圖書|校史|文學|西門|餐廳/.test(label)
     const green=/郵局|校園|舟山|醉月/.test(label)
     slot(label,x,y,512,112,warm?'#612e2b':green?'#11594b':'#0c2e40')
@@ -75,6 +78,18 @@ export function createSigns(legacy){
     const x=(i-4)*512
     slot(prints[i],x,y+346,512,125,i===6?green:orange)
     ink(prints[i],x+256,y+409,75,473)
+  }
+  // Portrait panels occupy the unused right half of the campaign row.
+  // Keep the artwork upright on both faces of each perpendicular blade.
+  for(const [i,label] of verticalLabels.entries()){
+    const x=2048+i*160,text=Array.from(verticalText(label)),flag=label.startsWith('縱｜')
+    const colour=flag?cream:['#83f9ff','#ff96d4','#ffc46a','#85ffd5'][i%4]
+    slot(label,x,y,160,640,flag?(i%2?green:orange):['#122343','#451333','#401919','#0b312e'][i%4])
+    c.fillStyle=colour
+    for(const dx of [7,149])c.fillRect(x+dx,y+8,4,624)
+    for(const dy of [12,619])c.fillRect(x+18,y+dy,124,8)
+    const height=564/text.length
+    for(const [j,glyph] of text.entries())ink(glyph,x+80,y+38+height*(j+.5),Math.min(126,height*.94),126,colour)
   }
   const texture=new CanvasTexture(canvas)
   texture.colorSpace=SRGBColorSpace;texture.anisotropy=4

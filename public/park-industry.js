@@ -1,0 +1,168 @@
+// Authored yards fit the 96 m blocks between the existing portal factories.
+// Use the same volumes for contacts, line of sight and streamed artwork.
+const {PI,sin,cos,sqrt}=Math
+const ticket='星光售票亭',server='南港 AI 運算中心',guard='南港保全',charger='太陽能充電站'
+const menus=['焦糖爆米花','星雲棉花糖','星球氣球車','星光紀念品','海鹽爆米花','彩虹棉花糖']
+const carousel='賽博旋轉木馬'
+export const parkIndustryLabels=[ticket,server,guard,charger,carousel,...menus]
+
+export function installParkIndustry({solid,decor}){
+  const reserve=[]
+  function keep(x,z,w,d){reserve.push({x,z,w,d})}
+  function feature(part,x,z,b,extra={}){
+    const a={kind:'parkIndustry',zone:z>0?'industry':'parkland',part,x,z,y:b?.base??0,b,...extra}
+    decor.push(a)
+    return a
+  }
+  function body(style,x,z,w,d,h,base=0){
+    const b=solid(x,z,w,d,h,base,style)
+    b.hidden=true
+    return b
+  }
+  // Match the twelve facets of the shared cylinder, including the corner cuts.
+  function drum(style,x,z,r,h,base=0){
+    const b=body(style,x,z,2*r,2*r,h,base)
+    b.rim=[];b.cuts=[]
+    for(let i=0;i<12;i++){
+      const a=i*PI/6,nx=cos(a+PI/12),nz=sin(a+PI/12)
+      b.rim.push([x+r*cos(a),z+r*sin(a)])
+      b.cuts.push({nx,nz,k:nx*x+nz*z+r*cos(PI/12)})
+    }
+    return b
+  }
+
+  // Curbside loading bays face each other in pairs. The centreline of
+  // each lot stays open all the way to the factory or through the stacks.
+  function stack(x,z,seed){
+    const feet=[-1,1].map(s=>body('hoistLeg',x+s*4.27,z,.42,.56,7.8))
+    const rig=[-1,1].map(s=>body('hoistCable',x+s*.83,z,.062,.062,1.3,6.5))
+    rig.push(body('spreader',x,z,2.53,.75,.25,6.25))
+    feature('gantry',x,z,body('hoist',x,z,9.31,3.2,1.2,7.8),{feet,rig})
+    for(let lane=0;lane<2;lane++)for(let tier=0;tier<2;tier++){
+      const v=z+(lane-.5)*4.48,b=body('freight',x,v,8,3.48,2.68,tier*2.68)
+      feature('container',x,v,b,{color:(seed+lane+2*tier)%4})
+    }
+  }
+  function tank(x,z,gas){
+    const shell=[]
+    if(gas){
+      // Each band reproduces the section at its midpoint. A low service
+      // collar joins the pressure vessel to its concrete plinth.
+      shell.push(drum('vesselNeck',x,z,1.56,.62,.85))
+      for(let i=0;i<10;i++){
+        const r=3.28*sqrt(1-((i-4.5)/5)**2)
+        shell.push(drum('gasShell',x,z,r,.656,1.47+i*.656))
+      }
+    }else shell.push(drum('oilShell',x,z,3,7.2,.85))
+    const rig=[-1,1].map(s=>body('vesselFeed',x+s*3.42,z,.24,.24,3.35,.85))
+    rig.push(drum('vesselCap',x,z,.705,.41,gas?8.03:8.05))
+    const rails=[-1,1].map(s=>body('tankFence',x,z+s*3.72,7.6,.1,1.1))
+    feature(gas?'gasTank':'oilTank',x,z,drum('tankBase',x,z,3.55,.85),{shell,rails,rig})
+  }
+  function plant(x,z,i){
+    switch(i%7){
+      case 0:case 1:case 2:tank(x,z,i%7===0);break
+      case 3:case 4:feature('server',x,z,body('serverPod',x,z,7.8,4.3,4.2),{text:server});break
+      case 5:feature('guard',x,z,body('guardBox',x,z,4.2,3.7,3.68),{text:guard});break
+      case 6:{
+        const feet=[-1,1].map(s=>body('evCharger',x+s*3.36,z,.56,.71,3.9))
+        feature('charger',x,z,body('solarCover',x,z,7.9,5.2,.39,3.9),{feet,text:charger})
+      }
+    }
+  }
+  let seed=0
+  for(const z of [240,384,480])for(const x of [528,624,720,816,912]){
+    if(x===720&&z===240)continue // Both heavy-equipment access lanes.
+    for(const s of [-1,1]){
+      const u=x+s*30.8
+      // Dedicated storage sites alternate with cargo hoists and utility bays.
+      if(seed%5===2){
+        tank(u,z+s*9.2,true)
+        tank(u,z+s*18.2,false)
+      }else stack(u,z+s*14.3,seed)
+      plant(u,z-s*8,seed++)
+      const v=z-s*24
+      feature('mast',u,v,body('yardLamp',u,v,.3,.3,8.05),{rig:[body('yardLens',u,v,2.52,.76,.29,8.05)]})
+      keep(u,z,9.6,49)
+    }
+  }
+  // Road-spanning service galleries. Keep the paired maintenance feet
+  // outside the pavements and the lower chord above the high-load route.
+  for(const z of [240,384,480])for(const x of [576,672,768,864]){
+    if(z===240&&(x===672||x===768))continue
+    const v=z+(x%192===0?24:-24)
+    const feet=[-1,1].map(s=>body('pipeColumn',x+s*15,v,1.1,1.5,8.4))
+    feature('pipe',x,v,body('pipeTruss',x,v,31.6,2.6,2.2,8.4),{feet})
+  }
+
+  // Use the original gate's lintel, rather than placing a second set of
+  // piers in the access lane. The corona has a stepped collision profile.
+  const arch=decor.find(a=>a.kind==='rides'&&a.id==='arch')
+  const segments=[],h=t=>10.04+5.8*cos(t*PI/16)
+  for(let i=-8;i<8;i++){
+    const a=h(i),b=h(i+1),x=arch.x+(i+.5)*1.19
+    segments.push(body('parkHalo',x,arch.z,1.19,1.16,Math.abs(a-b)+.69,Math.min(a,b)))
+  }
+  feature('arch',arch.x,arch.z,segments[0],{segments})
+  for(const s of [-1,1]){
+    const x=-12+s*12
+    feature('ticket',x,-693,body('ticketBooth',x,-693,4.7,3.2,3.9),{text:ticket})
+    for(let i=0;i<10;i++){
+      const u=-12+s*7,z=-690-8.6*i
+      feature('paving',u,z,null,{i})
+      if(i%2===0)feature('guide',u+s*1.92,z,body('parkGuide',u+s*1.92,z,.46,.46,1.88),{i})
+    }
+  }
+  keep(-12,-730,22,90)
+  // The water jets occupy the basin only. The circular rail around the
+  // carousel closes off the sweep of the moving saddles.
+  feature('fountain',50,-811,drum('parkPool',50,-811,7.6,.69))
+  keep(50,-811,22,22)
+  const x=83,z=-853
+  const crown=[drum('carouselPost',x,z,1.38,3.74,1.15)]
+  for(let i=0;i<5;i++)crown.push(drum('carouselCrown',x,z,7.85-1.52*i,i?.54:.86,i?5.21+i*.54:4.89))
+  const rails=[]
+  // A segmented handrail around the deck prevents jumps into the moving
+  // horses while leaving the line of sight above the handrail clear.
+  for(let i=0;i<12;i++){
+    const angle=PI*(i+.5)/6,s=sin(angle),c=cos(angle)
+    const depth=.08,r=7.63*cos(PI/12),half=(r-depth)*Math.tan(PI/12)
+    const u=x+s*r,v=z+c*r
+    const rail=body('carouselRail',u,v,2*(Math.abs(c)*half+Math.abs(s)*depth),
+      2*(Math.abs(s)*half+Math.abs(c)*depth),.91,1.15)
+    rail.rim=[];rail.cuts=[]
+    for(const [a,b] of [[1,1],[1,-1],[-1,-1],[-1,1]]){
+      rail.rim.push([u+c*half*a+s*depth*b,v-s*half*a+c*depth*b])
+    }
+    for(const [nx,nz,d] of [[s,c,depth],[-s,-c,depth],[c,-s,half],[-c,s,half]]){
+      rail.cuts.push({nx,nz,k:nx*u+nz*v+d})
+    }
+    rails.push(Object.assign(rail,{angle,span:2*half}))
+  }
+  feature('carousel',x,z,drum('carouselDeck',x,z,7.75,1.15),{crown,rails,text:carousel})
+  keep(x,z,24,24)
+  for(const [i,[x,z]] of [[-48,-744],[-35,-762],[5,-815],[123,-824],[121,-884],[26,-882]].entries()){
+    feature('stall',x,z,body('parkCart',x,z,4.2,2.86,3.6),{i,text:menus[i]})
+    keep(x,z+1,6,7)
+  }
+  // Link the rides, booths, and north gardens with continuous terrazzo.
+  // Keep the band below the boarding aprons and the parkway markings.
+  for(const [x,z,w,d] of [[-44,-748,44,12],[-44,-762,14,16],[-30,-758,38,10],
+    [54,-811,194,11],[24,-816,9,56],[51,-800,11,35],[106,-814,9,56],
+    [85,-832,10,40],[85,-886,10,48],[74,-880,129,11],
+    [33,-865,11,39],[126,-860,11,49],[121,-894,10,24],[61,-900,110,9]]){
+    feature('walkway',x,z,null,{w,d})
+  }
+  // Interrupted rail sections keep each of the footpaths permeable.
+  for(const [x,z] of [[-64,-760],[-36,-738],[29,-868],[59,-868],[110,-861],[133,-861],
+    [15,-902],[43,-902],[71,-902],[99,-902],[8,-803],[103,-792]]){
+    feature('fence',x,z,body('parkFence',x,z,9,.18,1.2))
+    feature('bench',x,z+1,body('parkBench',x,z+1,3.6,.76,1))
+    for(const s of [-1,1]){
+      const u=x+s*3.33
+      feature('garden',u,z+1,body('flowerBox',u,z+1,2.48,1.14,.63))
+    }
+    keep(x,z+1,10,4)
+  }
+  return reserve
+}

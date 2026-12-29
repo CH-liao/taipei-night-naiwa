@@ -17,6 +17,9 @@ import {drawArena} from './arena-art.js'
 import {drawRides} from './rides-art.js'
 import {drawStunts} from './stunts-art.js'
 import {drawArcade} from './arcade-art.js'
+import {drawStreet} from './street-detail-art.js'
+import {drawPlaza} from './plaza-art.js'
+import {drawParkIndustry} from './park-industry-art.js'
 import {drawCampus} from './campus-art.js'
 import {drawCampaign} from './beiping.js'
 import {createSigns} from './sign-sheet.js'
@@ -515,6 +518,9 @@ function* buildSector(spec,shared,job){
     if(kind==='neo')drawNeo(a,kit)
     if(kind==='campaign'||kind==='beipingPlaza')drawCampaign(a,kit)
     if(kind==='campus')drawCampus(a,kit)
+    if(kind==='street')drawStreet(a,kit)
+    if(kind==='plaza')drawPlaza(a,kit)
+    if(kind==='parkIndustry')drawParkIndustry(a,kit)
     if(kind==='rides')drawRides(a,kit)
     if(kind==='stunts')drawStunts(a,kit)
     if(kind==='arcade')drawArcade(a,kit)

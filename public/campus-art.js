@@ -1,3 +1,4 @@
+import {drawTech} from './tech-campus-art.js'
 import {schools as S,track} from './campus.js'
 
 const {PI,sin,cos,atan2,hypot,ceil}=Math
@@ -63,7 +64,7 @@ function crown({x,z,h},{round,tri}){
   }
 }
 
-function stadium({x,z},{quad,tri,light,panel}){
+function stadium({x,z},{quad,tri,light}){
   const {r,straight}=track,end=straight/2
   const grass=0x468457,clay=0xaf4d37
   quad(x,z,2*r,straight,.02,clay)
@@ -84,11 +85,14 @@ function stadium({x,z},{quad,tri,light,panel}){
     }
     for(let i=0;i<=6;i++)quad(x+s*(r-i*8/6),z,.09,straight,.045,0xffdfb9)
     light(x+s*r,.054,z,.11,.032,straight,cyan)
-    quad(x+s*(r-4),z+s*11,8,.22,.06,0xf8e7d8)
-    for(let j=0;j<6;j++)quad(x+s*(r-.7-j*8/6),z+s*(13+j),1.1,.2,.06,0xffce9d)
+    quad(x+s*(r-4),z+s*7,8,.22,.06,0xf8e7d8)
+    for(let j=0;j<6;j++)quad(x+s*(r-.7-j*8/6),z+s*(9+j),1.1,.2,.06,0xffce9d)
+    quad(x+s*7,z,.1,31,.055,0xc6e4b1)
+    quad(x,z+s*15.5,14,.1,.055,0xc6e4b1)
+    quad(x,z+s*11,8,.1,.055,0xc6e4b1)
+    for(const k of sides)quad(x+k*4,z+s*13.25,.1,4.5,.055,0xc6e4b1)
   }
-  for(let j=0;j<6;j++)light(x,.2*(j+1)-.03,743+j,51,.06,.08,j%2?cyan:gold)
-  panel(x,1.0,749.06,10,.92,S.field,0,'red')
+  quad(x,z,14,.12,.055,0xc6e4b1)
 }
 
 // Ribbed, stepped skylights use the exact polygon rings from the collision
@@ -107,6 +111,7 @@ function glassDrum({b},{bays,tri,arc}){
 export function drawCampus(o,kit){
   const {part,x,z}=o
   const {quad,round,box,panel,light,arc,incline,bays,moving}=kit
+  if(o.tech&&part!=='gates'&&part!=='track'&&part!=='flood')return drawTech(o,kit)
   if(part==='hall')return facade(o,kit)
   if(part==='palm')return crown(o,kit)
   if(part==='drum')return glassDrum(o,kit)
@@ -117,7 +122,13 @@ export function drawCampus(o,kit){
         panel(x,10.65,z+2.05*s,24,2.1,S.ntust,s<0?PI:0,'blue')
         light(x,9.48,z+2.04*s,29,.11,.08,cyan)
         moving(x,11.89,z+2.07*s,5,.115,.09,gold,11,4,s)
-        for(const k of sides)light(x+k*11.75,4.6,z+2.05*s,.19,9.2,.12,cyan)
+        for(const k of sides){
+          light(x+k*11.75,4.6,z+2.05*s,.19,9.2,.12,cyan)
+          const u=x+k*8.8
+          bays.panel(54,u,2.1,z+s*2.03,s,0,3,1.31,0xccedff)
+          light(u,3.09,z+s*2.24,3.46,.09,.1,gold)
+          for(let j=0;j<4;j++)box(x+k*(4.2+.62*j),1.04,z-1+s*.084,.27,.17,.04,red)
+        }
       }else{
         panel(x+s*1.74,7.95,z,17,1.86,S.ntu,s*PI/2,'red')
         light(x+s*1.75,6.87,z,.09,.14,23,gold)
@@ -141,7 +152,6 @@ export function drawCampus(o,kit){
     }
     panel(-71.25,5.5,506,3.07,.88,S.palms,PI/2,'gold')
     quad(30,534,16,11,.014,0xb79770)
-    quad(188,516,4,33,.012,0x9f8975)
   }
   if(part==='bell'){
     panel(x,4.77,z-2.43,3,.48,S.bell,PI,'gold')
@@ -154,6 +164,19 @@ export function drawCampus(o,kit){
     }
   }
   if(part==='library'){
+    // Brick threshold at the end of Palm Avenue and paired lawns flanking
+    // the library steps. Slim joints and stone borders use the street batch.
+    quad(183,516,14,32,-.019,0xcfb996)
+    quad(188,516,4,32,.012,0x9f8975)
+    for(let j=-5;j<=5;j++)quad(188,516+j*3,4,.09,.017,0x775745)
+    for(const s of sides){
+      const v=516+s*22
+      quad(189.5,v,31,14,-.038,0x9e8065)
+      for(let i=0;i<5;i++)quad(177.9+i*5.8,v,5.8,12,-.035,i%2?0x457956:0x477551)
+      quad(169,516+s*15.6,22,5,-.036,0x4d7652)
+      quad(189.5,v+s*4.8,29,.16,-.029,0x839b66)
+      for(let i=0;i<9;i++)quad(189.5,516+s*(14.5+i*.4),31,.072,-.023,0xada283)
+    }
     panel(x-20.16,13.6,z,25,3,S.library,-PI/2,'red')
     for(let i=-2;i<=2;i++){
       const u=z+i*5
@@ -218,32 +241,6 @@ export function drawCampus(o,kit){
     box(x,2.06,z-3.55,9,2,.12,iron)
     light(x,3.61,z-6.49,13,.095,.06,gold)
     for(let i=-3;i<=3;i++)round(x+1.07*i,1.18,z-4,.21,.42,.21,0xeabb70)
-  }
-  if(part==='tower'){
-    panel(239.89,10.2,z,24,2.65,S.ai,-PI/2,'ink')
-    for(let i=0;i<6;i++)light(x,45.3+i*1.38,z+3,5-.71*i,.1,5-.71*i,cyan)
-    light(x,55.1,z+3,.61,.27,.61,0xff7349)
-    for(const s of sides){
-      for(let i=0;i<3;i++)light(x+s*16.08,8.45,z-16+16*i,.085,16.85,.22,i===1?gold:cyan)
-      light(x+s*13.57,24.44,z-16,.09,14.9,.31,gold)
-      light(x+s*11.1,38.41,z-11,.1,12.74,.19,cyan)
-    }
-  }
-  if(part==='link'){
-    const {w}=o
-    bays.glass(x,11,z,w,4,4,0x6ab1cd)
-    for(const s of sides){
-      box(x,11+1.82*s,z,w,.36,4,iron)
-      for(const t of sides)light(x,11+1.82*s,z+t*2,w,.095,.07,cyan)
-    }
-    for(let i=1;i<w;i+=3)box(x-w/2+i,11,z,.13,4,4,0x7397ad)
-    if(x<0)panel(x,11,z+2.1,14,1.64,S.cs,0,'ink')
-  }
-  if(part==='canteen'){
-    panel(x,5.2,z-7.04,13,1.12,S.canteen,PI,'green')
-    for(const u of [180,188,196,204,212,220])for(const v of [805,811])light(u,4.95,v,3.7,.08,.27,0xffdfac)
-    light(154,6.33,801.9,25,.22,.11,0x99f2cb)
-    for(const s of sides)box(154+s*11,3.1,801.9,2,6.2,.09,0x148452)
   }
   if(part==='flood'){
     for(let i=-2;i<=2;i++)for(let j=0;j<2;j++)light(x+.94*i,15.64+j*.91,z+.39*o.side,.74,.69,.1,0xfff2d8)

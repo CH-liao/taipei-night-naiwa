@@ -109,6 +109,8 @@ export function installStructures(solid,blocks,solids,site){
     const seed=abs(round(x*.74-z*3.353)),side=seed%2?1:-1
     if(seed%9===2)annex(x,z+(d/2+3.5)*side,style,seed)
   }
+  // The kiosk displaced by the dormitories now faces the residential side of the road.
+  annex(40,855,'home',17)
   for(let z=-841;z<950;z+=96){
     const use=regionAt(-286,z).tag
     if(use==='park'&&abs(z)%5<3)annex(-280,z+5,use,abs(z))
