@@ -132,7 +132,7 @@ export function followCamera(camera){
   const foreground=new Set()
   const boarding=new Vector3(),up=new Vector3(0,1,0)
   let sightBlend=0,lastImpact
-  let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,hidden,previousFootY
+  let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,wasScoped,hidden,previousFootY
   return (pos,me,view,cars,dt,craft,poles)=>{
     if(!me){mode=null;return}
     const {pitch,aim,settings}=view
@@ -208,6 +208,12 @@ export function followCamera(camera){
       pivot.copy(origin)
       boarding.set(0,0,0)
     }else{
+      // The wheel already eases the focal length. Updating the lens must
+      // not restart the shoulder-to-scope transition on every frame.
+      if(scope&&wasScoped){
+        to[3]=fov
+        if(elapsed===1)mode[3]=fov
+      }
       if(next.some((v,i)=>v!==to[i])){from=mode.slice();to=next;elapsed=0}
       if(elapsed<1){
         elapsed=min(1,elapsed+dt/(goal===aiming?.155:.22))
@@ -236,6 +242,7 @@ export function followCamera(camera){
         pivot.y=lifted+(origin.y-lifted)*(1-Math.exp(-dt*15))
       }
     }
+    wasScoped=scope
     previousFootY=pos.y
     ride=me.vehicle
     seat=me.seat

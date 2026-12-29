@@ -10,7 +10,7 @@ import {previewRounds,confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {unpack} from './sync.js'
 import {trackDrops,missingHint} from './recovery.js'
-import {weaponWheel,wheelSteps,changeScope,slotWeapon} from './wheel.js'
+import {weaponWheel,wheelSteps,changeScope,advanceScope,slotWeapon} from './wheel.js'
 import {guideDelivery,finishDelivery,routeBearing} from './navigation.js'
 import {craftPicker} from './summon-ui.js'
 import {gestures} from './gestures.js'
@@ -661,7 +661,7 @@ function eventEffect(e){
 window.addEventListener('wheel',e=>{
   if(e.ctrlKey&&me&&!leaving&&!document.hidden&&e.cancelable)e.preventDefault()
 },{capture:true,passive:false})
-let scrollAt=-Infinity,scrollSlot=0,mountedStep=wheelSteps(),scopeStep=wheelSteps()
+let scrollAt=-Infinity,scrollSlot=0,mountedStep=wheelSteps()
 window.addEventListener('wheel',e=>{
   if(me?.hp&&me.vehicle&&!me.seat&&me.kind==='excavator'&&cameraControl&&!panel.open&&!picker.held&&!e.ctrlKey&&!e.metaKey&&e.deltaY){
     e.preventDefault()
@@ -673,7 +673,7 @@ window.addEventListener('wheel',e=>{
   if(scopedRifle(me,view)){
     if(e.ctrlKey)return
     e.preventDefault()
-    changeScope(view,scopeStep(e),options.reverseWheel)
+    changeScope(view,e,options.reverseWheel)
     return
   }
   // Mounted pairs have a dedicated binding, independent of quick swapping handheld weapons.
@@ -832,7 +832,7 @@ function input(press=false,safe=false){
   }
 }
 setInterval(input,1000/30)
-function resetInput(){scopeStep=wheelSteps();view.thermal=false;view.scopeZoom=2;view.magnification=1;mountedStep=wheelSteps();view.mountSight=null;shifts.clear();clearChord();view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input(false,true)}
+function resetInput(){view.scopeTarget=null;view.thermal=false;view.scopeZoom=2;view.magnification=1;mountedStep=wheelSteps();view.mountSight=null;shifts.clear();clearChord();view.zero=null;picker.cancel();wheel.close();keys.clear();view.aim=view.rear=acquiring=false;look.reset(null,performance.now());input(false,true)}
 function releaseControl(){
   cameraControl=acquiring=false
   $('focusHint').setAttribute?.('data-state','waiting')
@@ -1039,13 +1039,13 @@ canvas.onmousedown=e=>{
     return
   }
   if(e.button===0){keys.add('fire');windup()}
-  if(e.button===2&&(!options.dragRight||locked||!me.vehicle&&isSniper(me.weapon))){scopeStep=wheelSteps();keys.add('right');view.aim=true}
+  if(e.button===2&&(!options.dragRight||locked||!me.vehicle&&isSniper(me.weapon))){keys.add('right');view.aim=true}
   input(e.button===0)
 }
 document.addEventListener('mouseup',e=>{
   if(!me)return
   if(e.button===0)keys.delete('fire')
-  if(e.button===2){if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=held('KeyL')&&guided(state.craft.get(me.vehicle)?.kind)}
+  if(e.button===2){view.scopeTarget=null;if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=held('KeyL')&&guided(state.craft.get(me.vehicle)?.kind)}
   if(e.button===1&&!document.pointerLockElement)look.reset(null,performance.now())
   if(!e.buttons){
     if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'已鎖定 · 移動滑鼠轉向　左鍵攻擊':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
@@ -1080,9 +1080,13 @@ document.addEventListener('mousemove',e=>{
       jointTravel=0
     }
   }
-  look.mouse(e,document.pointerLockElement===canvas,me.weapon,performance.now())
+  look.mouse(e,document.pointerLockElement===canvas,me,performance.now())
 })
 function predict(dt,t){
+  if(view.scopeTarget!=null){
+    if(scopedRifle(me,view))advanceScope(view,dt)
+    else view.scopeTarget=null
+  }
   const flight=state.craft.get(me.vehicle)
   const v=flight??state.vehicles.get(me.vehicle)
   const optics=canMagnify(v,me)&&!view.rear&&!view.photo&&!panel.open&&!document.hidden

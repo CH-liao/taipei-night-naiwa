@@ -36,7 +36,7 @@ import {stations,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,s
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
-import {shotCue,reaction,swingAge,recoilMotion,bodyPart} from './feedback.js'
+import {shotCue,reaction,swingAge,recoilMotion} from './feedback.js'
 import {ejectsShell,nearMiss,scarNormal,shellStep} from './feedback.js'
 import {tracks} from './tracks.js'
 import {vehicleStats as traffic,craftStats as publicStands,seatPose,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
@@ -956,7 +956,7 @@ export function createView(canvas,options){
       }else if(reticle&&(!seated||me.rideGun&&!view.rear)&&me.hp){
         const sightRig=me.rideGun?{...rig,origin:new T.Vector3(pos.x,pos.y+riderEye,pos.z)}:rig
         const line=aimSight(camera,sightRig,players.get(me.id)??me,{players,npcs,vehicles:cars,craft,poles:state.poles},sightScratch)
-        const {target:aimed,point,part,cross,blocked}=line
+        const {target:aimed,point,cross,blocked}=line
         if(isGun(me.weapon)||isMelee(me.weapon)&&aim)view.zero={weapon:me.weapon,yaw,pitch:view.pitch,dx:line.dx,dy:line.dy}
         preview=guide.update(me,state,view,pos,t)
         const visible=(!preview||me.weapon===21)&&abs(cross.z)<1&&abs(cross.x)<1&&abs(cross.y)<1
@@ -983,8 +983,7 @@ export function createView(canvas,options){
         }
         markClass(reticle,'scoped',zoom)
         markClass(reticle,'aimed',aim)
-        const region=bodyPart(part)?' · '+bodyPart(part):''
-        const caption=(blocked?(aim&&!rig.firstPerson?'槍線受阻 · Z 換肩　':'槍線受阻　'):'')+(aimed&&me.weapon!==21&&!smokeBetween(projectiles.values(),camera.position,line.end??aimed)?label(aimed)+'  '+aimed.hp+' HP'+(region?'　預估'+region:''):'')
+        const caption=(blocked?(aim&&!rig.firstPerson?'槍線受阻 · Z 換肩　':'槍線受阻　'):'')+(aimed&&me.weapon!==21&&!smokeBetween(projectiles.values(),camera.position,line.end??aimed)?label(aimed)+'  '+aimed.hp+' HP':'')
         if(target.textContent!==caption)target.textContent=caption
       }
       else guide.group.visible=false

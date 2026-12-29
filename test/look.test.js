@@ -5,7 +5,7 @@ import {World} from '../sim.js'
 
 function rig(){
   const settings={follow:'hold',turnSpeed:3,delay:1.5,horizontal:1,vertical:1,hip:1,ads:1,scope:.5,sensitivity:4}
-  const view={yaw:0,pitch:0},v={yaw:1.5,speed:10},p={seat:0}
+  const view={yaw:0,pitch:0},v={yaw:1.5,speed:10},p={seat:0,hp:100,weapon:2}
   const look=lookControl(view,settings)
   const tick=(time,key,hz=60)=>look.frame(p,v,v.air,k=>k===key,time,1/hz)
   return {view,v,p,look,settings,tick}
@@ -42,40 +42,64 @@ test('no passive yaw on a parked car, passenger, aim, drift, reverse, handbrake,
   }
 })
 test('lock transition ignores cursor warp and exact duplicate, retains immediate fine and fast manual input',()=>{
-  const {look,view,tick}=rig()
+  const {look,view,tick,p}=rig()
   look.reset(null,100)
   let ev={timeStamp:101,movementX:640,movementY:-360}
-  look.mouse(ev,true,2,101)
+  look.mouse(ev,true,p,101)
   assert.equal(view.yaw,0)
   ev={timeStamp:104,movementX:3,movementY:1}
-  look.mouse(ev,true,2,104)
-  look.mouse(ev,true,2,104)
+  look.mouse(ev,true,p,104)
+  look.mouse(ev,true,p,104)
   assert.equal(view.yaw,-3*4*.00059)
-  look.mouse({...ev,timeStamp:501,movementX:430},true,2,501)
+  look.mouse({...ev,timeStamp:501,movementX:430},true,p,501)
   assert.equal(view.yaw,-3*4*.00059)
   for(const [i,x] of [85,165,180].entries()){
     const at=510+i*8
-    look.mouse({timeStamp:at,movementX:x,movementY:0},true,2,at)
+    look.mouse({timeStamp:at,movementX:x,movementY:0},true,p,at)
   }
   assert.ok(Math.abs(view.yaw+433*4*.00059)<1e-9)
   const before=view.yaw
   tick(9500)
   assert.equal(view.yaw,before)
   view.aim=true
+  p.weapon=6
   look.reset({clientX:23,clientY:10},9600)
-  look.mouse({...ev,timeStamp:9620,clientX:21,clientY:10,buttons:4,movementX:975},false,6,9620)
+  look.mouse({...ev,timeStamp:9620,clientX:21,clientY:10,buttons:4,movementX:975},false,p,9620)
   assert.equal(view.yaw,before+2*4*.00031*.5)
   look.reset(null,9700)
-  look.mouse({...ev,clientX:86,clientY:10,buttons:4},false,6,9710)
+  look.mouse({...ev,clientX:86,clientY:10,buttons:4},false,p,9710)
   assert.equal(view.yaw,before+2*4*.00031*.5)
+})
+
+test('remembered 16x zoom never slows hip fire, other sights or vehicle optics',()=>{
+  const {look,view,p}=rig()
+  view.scopeZoom=16
+  view.thermal=true
+  function step(t,expected){
+    const yaw=view.yaw
+    look.mouse({timeStamp:t,movementX:1,movementY:0},true,p,t)
+    assert.ok(Math.abs(yaw-view.yaw-expected)<1e-10)
+  }
+  p.weapon=6
+  view.aim=true
+  step(1,4*.00031*.5/16)
+  view.aim=false
+  step(2,4*.00059)
+  view.aim=true
+  p.weapon=2
+  step(3,4*.00031)
+  p.weapon=6
+  p.vehicle='jet'
+  view.magnification=4
+  step(4,4*.00031/4)
 })
 
 test('active and idle lock/drag discard warps, old samples and post-transition backlog without a tail',()=>{
   for(const locked of [true,false])for(const hz of [24,60,144]){
-    const {look,view,tick}=rig()
+    const {look,view,tick,p}=rig()
     let clientX=16,clientY=16
     const move=(x,y,t,now=t)=>look.mouse({clientX:clientX+=x,clientY:clientY+=y,buttons:4,
-      movementX:x,movementY:y,timeStamp:t},locked,2,now)
+      movementX:x,movementY:y,timeStamp:t},locked,p,now)
     const reset=t=>look.reset(locked?null:{clientX,clientY},t)
     reset(100)
     move(430,0,220)

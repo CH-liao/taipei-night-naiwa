@@ -53,12 +53,32 @@ export function wheelSteps(){
   }
 }
 
-// A wheel notch changes one stop, even when quick weapon switching is off.
-export function changeScope(view,step,reverse=false){
-  if(step){
-    const inward=reverse?step>0:step<0
-    view.scopeZoom=Math.min(16,Math.max(2,scopePower(view)*(inward?2:.5)))
-  }
+// Four notches double the focal length. Keep sub-notch trackpad input.
+export function changeScope(view,event,reverse=false){
+  const dy=event.deltaY
+  if(!Number.isFinite(dy)||!dy)return
+  const step=event.deltaMode||Math.abs(dy)>=80?Math.sign(dy):dy/100
+  const delta=(reverse?step:-step)/4
+  const current=Math.log2(scopePower(view))
+  let next=Math.log2(view.scopeTarget??scopePower(view))+delta
+  // A quick reverse should not keep zooming in the old direction.
+  if((next-current)*delta<0)next=current+delta
+  view.scopeTarget=2**Math.max(1,Math.min(4,next))
+}
+
+export function advanceScope(view,dt){
+  if(view.scopeTarget==null)return
+  const zoom=scopePower(view),target=view.scopeTarget
+  const distance=Math.log(target/zoom)
+  // Limit rapid swipes to a constant optical speed, easing out over the
+  // final notch. Split the frame at the join to keep 24 and 144 Hz in sync.
+  const speed=4.8,decay=24
+  const linear=Math.min(dt,Math.max(0,Math.abs(distance)/speed-1/decay))
+  const remaining=(Math.abs(distance)-speed*linear)*Math.exp(-decay*(dt-linear))
+  if(remaining<.0005){
+    view.scopeZoom=target
+    view.scopeTarget=null
+  }else view.scopeZoom=target*Math.exp(-Math.sign(distance)*remaining)
 }
 
 const symbols=[

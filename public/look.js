@@ -1,5 +1,5 @@
 import {stations,isGunner,gunPose} from './gunnery.js'
-import {isSniper,scopePower} from './arsenal.js'
+import {isSniper,scopedRifle,scopePower} from './arsenal.js'
 const clamp=p=>Math.max(-1.18,Math.min(.97,p))
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x))
 // Default glance after boarding, centring or enabling the helmet camera.
@@ -26,7 +26,7 @@ export function lookControl(view,settings){
     last=t
     manual=true
   }
-  function mouse(e,locked,weapon,now){
+  function mouse(e,locked,me,now){
     const at=e.timeStamp>0&&e.timeStamp<=now+1?e.timeStamp:now
     // Reject pre-transition and queued motion instead of playing it back on
     // focus, lock or wheel release. A drag must restart at a fresh anchor.
@@ -52,8 +52,12 @@ export function lookControl(view,settings){
     stamp=at
     if(size>limit){previousX=previousY=0;return}
     previousX=x;previousY=y
-    const factor=view.aim?.00031*(isSniper(weapon)?settings.scope:settings.ads):.00059*settings.hip
-    const speed=settings.sensitivity*factor/(view.aim&&isSniper(weapon)?scopePower(view)/2:view.magnification||1)
+    const scoped=scopedRifle(me,view)
+    const factor=view.aim?.00031*(scoped?settings.scope:settings.ads):.00059*settings.hip
+    // The zoom ratio cancels optical magnification. The cube root then
+    // halves screen travel across the three stops from 2x to 16x.
+    const ratio=scoped?scopePower(view)/2:1
+    const speed=settings.sensitivity*factor/(scoped?ratio*Math.cbrt(ratio):view.magnification||1)
     turn(-x*speed*settings.horizontal,-y*speed*settings.vertical,now,1)
   }
   function center(me,v,t){
