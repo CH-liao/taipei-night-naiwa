@@ -15,7 +15,7 @@ for(const dir of [results,scenes])for(const entry of readdirSync(dir)){
   const frames=r.samples,preload=r.long.filter(([at])=>at<r.assets)
   const action=r.lobby!=null?Math.round(r.lobby):null
   samples.push({...s,version,type,action,agent:r.agent,gpu:r.gpu,quality:r.quality,size:r.draw.join(' × '),
-    travel:r.travel,init:Math.round(r.module),total:Math.round(r.control),peakTask:Math.max(0,...preload.map(v=>v[1])),
+    travel:r.travel,distanceByMinute:r.distanceByMinute,init:Math.round(r.module),total:Math.round(r.control),peakTask:Math.max(0,...preload.map(v=>v[1])),
     afterRelease:{playing:r.playing,source:r.src},bytesByResource:r.assetsBytes.map(([p,n])=>[p.split('?')[0],n]),
     initial:r.initial,ms:frames.at(-1)[0],memoryStart:frames[0][7],memoryEnd:frames.at(-1)[7],
     interval:type==='endurance'?Array.from({length:10},(_,i)=>{
@@ -67,16 +67,16 @@ for(const h of [720,1080])for(const [type,label] of [['base','原流暢'],['ultr
 table(['視窗','畫質','啟動','輪數','畫布','FPS','1% low','p95 ms','p99 ms','最長 ms','>100 ms','進房 ms','CPU ms','呼叫','三角形','幾何','貼圖','堆積 MiB'],rows)
 line('## 標準畫質片頭對照')
 line()
-line('使用同一 1280 × 720 視窗。新版本以兩輪一組切換停播與播放，每組各有冷、暖一次。測試頁模擬允許動態效果及一般連線的偏好，影片仍由 Chrome 依原生解碼與自動播放機制處理。首幀、可操作及資源就緒由導覽起算，可操作採第一個完成 3D 畫面且沒有片頭遮蓋的時間。進房欄從點擊起算。無影片資料使用相同預載流程。')
+line('使用同一 1280 × 720 視窗。新版本以兩輪一組切換停播與播放，每組各有冷、暖一次。測試頁模擬允許動態效果及一般連線的偏好，影片仍由 Chrome 依原生解碼與自動播放機制處理。首幀、可操作及資源就緒由導覽起算，可操作採第一個完成 3D 畫面且沒有片頭遮蓋的時間。進房欄從點擊起算。停播組使用相同預載流程。封面組預置近期失敗時間戳，走實際回退流程。預熱最長任務為各輪關鍵資源成功前最長主執行緒任務的中位數。首格僅計已收到呈現回報的輪次，掉幀分母為停止時已送入解碼器的影格，包含提前停片。')
 line()
 const loads=[]
-for(const cold of [true,false])for(const variant of ['baseline','off','video']){
+for(const cold of [true,false])for(const variant of ['baseline','off','video','cover']){
   const hits=samples.filter(x=>x.cold===cold&&x.variant===variant)
   if(!hits.length)continue
   const film=hits.map(r=>r.video)
-  loads.push([cold?'冷':'暖',({baseline:'舊版',off:'新版停播',video:'新版請求播放'})[variant],hits.length,m(film,'firstFrameMs',0),m(hits,'action',0),m(hits,'assets',0),m(hits,'join',0),m(hits,'p95'),sum(hits,'over100'),m(hits,'heap',0),m(hits,'bytes',0),film.map(v=>v.reason||'—').join('、'),film.map(v=>[v.droppedVideoFrames??'—',v.totalVideoFrames??'—'].join('/')).join('、')])
+  loads.push([cold?'冷':'暖',({baseline:'舊版',off:'新版停播',video:'新版請求播放',cover:'新版回退封面'})[variant],hits.length,m(film,'firstFrameMs',0),m(hits,'action',0),m(hits,'peakTask',0),m(hits,'assets',0),m(hits,'join',0),m(hits,'p95'),sum(hits,'over100'),m(hits,'heap',0),m(hits,'bytes',0),film.map(v=>v.reason||'—').join('、'),film.map(v=>[v.droppedVideoFrames??'—',v.totalVideoFrames??'—'].join('/')).join('、')])
 }
-table(['啟動','條件','輪數','影片首格 ms','大廳 ms','就緒 ms','進房 ms','p95 ms','>100 ms','堆積 MiB','MP4 bytes','停止原因','掉幀/總格'],loads)
+table(['啟動','條件','輪數','影片首格 ms','大廳 ms','預熱最長任務 ms','就緒 ms','進房 ms','p95 ms','>100 ms','堆積 MiB','MP4 bytes','停止原因','掉幀/總格'],loads)
 for(const cold of [true,false]){
   const get=(variant,k)=>median(samples.filter(r=>r.cold===cold&&r.variant===variant).map(r=>r[k]))
   const time=get('video','action')-get('off','action'),delta=(get('video','p95')/get('off','p95')-1)*100
@@ -92,13 +92,13 @@ for(const type of ['tour','replay']){
  if(!subset.length)continue
  line(type==='tour'?'## 城市與載具':'## 戰鬥與遮擋')
  line()
- line('30 秒固定姿勢重播。每段 2.5 秒，含機位切換及跨區時的載入成本。截圖輪另錄，不列入效能資料。')
+ line('30 秒固定姿勢重播。每段 2.5 秒，含機位切換及跨區時的載入成本。依各場景分組取中位數，最長幀列所有輪次的最大值，超過 100 ms 列總次數。每段很短，1% low 容易受到首次切換影響。截圖輪另錄，不列入效能資料。')
  line()
  const data=[]
  for(const name of Object.keys(subset[0].scenes))for(const quality of ['low','ultraLow']){
    const hits=subset.filter(s=>s.quality===quality).map(s=>s.scenes[name]).filter(Boolean)
    if(!hits.length)continue
-   data.push([name,quality,hits.length,m(hits,'fps'),m(hits,'low'),m(hits,'p95'),m(hits,'p99'),m(hits,'max'),sum(hits,'over100'),m(hits,'cpu'),m(hits,'calls',0),m(hits,'triangles',0),m(hits,'heap',0)])
+   data.push([name,quality,hits.length,m(hits,'fps'),m(hits,'low'),m(hits,'p95'),m(hits,'p99'),fmt(Math.max(...hits.map(h=>h.max))),sum(hits,'over100'),m(hits,'cpu'),m(hits,'calls',0),m(hits,'triangles',0),m(hits,'heap',0)])
  }
  table(['場景','檔位','輪數','FPS','1% low','p95 ms','p99 ms','最長 ms','>100 ms','CPU ms','呼叫','三角形','堆積 MiB'],data)
 }
@@ -107,7 +107,7 @@ for(const r of samples.filter(s=>s.type==='endurance')){
  line()
  line('極致流暢 '+r.height+'p，'+fmt(r.ms/1000,1)+' 秒，'+r.n+' 幀，移動路程約 '+fmt(r.travel,1)+' 公尺。平均 '+r.fps+' FPS，1% low '+r.low+'，p95 / p99 為 '+r.p95+' / '+r.p99+' ms。最長 '+r.max+' ms，超過 100 ms 共 '+r.over100+' 幀。')
  line()
- table(['分鐘','FPS','p95 ms','>100 ms','堆積峰值 MiB','分鐘末 MiB','幾何','貼圖'],r.interval.filter(Boolean).map(v=>[v.minute,v.fps,v.p95,v.long,v.peak,v.end,v.geometry,v.textures]))
+ table(['分鐘','FPS','p95 ms','>100 ms','堆積峰值 MiB','分鐘末 MiB','幾何','貼圖','累計步行 m'],r.interval.filter(Boolean).map(v=>[v.minute,v.fps,v.p95,v.long,v.peak,v.end,v.geometry,v.textures,r.distanceByMinute?.[v.minute-1]??'—']))
 }
 writeFileSync(join(results,'measurements.md'),report.join('\n')+'\n')
 writeFileSync(join(results,'runs.json'),JSON.stringify(samples,null,2)+'\n')

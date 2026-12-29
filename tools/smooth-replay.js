@@ -261,3 +261,28 @@ export function tour(){
     return {state:frame,me:self,view:lens,name}
   }
 }
+
+// The Ximen window is transparent. Also cross an opaque tea warehouse
+// entrance at normal walking speed, behind the western wall and inside
+// the free aisle between the crates and the jamb.
+export function shelter(){
+  const names=['wallFirst','wallThird','wallScope','wallThermal']
+  return (at,state,me,view,options)=>{
+    const cut=Math.floor(at/2500)%names.length,s=(at%2500)/1000
+    const t=Math.max(0,Math.min(1,(s-.89)/.85))
+    const x=-36.05,z=-60.7-3.8*t,scope=cut>=2,yaw=Math.PI/2,pitch=-.045
+    const self={...me,x:-48,y:0,z:-64.5,yaw,bodyYaw:yaw,pitch,weapon:scope?17:2,aim:scope,
+      speed:0,kind:null,vehicle:null,seat:0,action:'idle',age:s,hp:100,hit:0,
+      inventory:{...me.inventory,17:{ammo:4,reserve:32},2:{ammo:12,reserve:36}}}
+    const moving=t>0&&t<1
+    const target={...self,id:'p9951',name:'倉庫靶手',x,z,look:11,number:0,
+      yaw:-yaw,bodyYaw:-yaw,pitch:0,weapon:5,aim:true,speed:moving?4.47:0,
+      action:moving?'walk':'idle',walkX:0,walkZ:moving?-1:0,gaitPhase:s*7,inventory:undefined}
+    const players=new Map([[self.id,self],[target.id,target]])
+    const frame={...state,players,npcs:new Map(),vehicles:new Map(),craft:new Map(),projectiles:new Map()}
+    const lens={...view,settings:{...options,firstPerson:cut===0},received:undefined,tick:60+at*.03,
+      pos:{...self},yaw,pitch,online:[...players.keys()],scopeZoom:2,magnification:1,aim:scope,thermal:cut===3,
+      photo:null,rear:false,predictedCar:null,pin:null,draw:null,gun:null,swing:null,gestures:null}
+    return {state:frame,me:self,view:lens,name:names[cut]}
+  }
+}

@@ -20,7 +20,7 @@ function rawBanner(){
  return src.startsWith('if(globalThis.tnIntro?.active)await')?src.split('\n')[0]:''
 }
 const variant=mode.split('-')[0]
-const fixture=['replay','tour'].includes(variant)?(await import('./smooth-replay.js'))[variant]:null
+const fixture=['replay','tour','shelter'].includes(variant)?(await import('./smooth-replay.js'))[variant]:null
 const capture=mode.endsWith('-pictures')
 const output=await build({absWorkingDir:root,entryPoints:['public/game.js'],bundle:true,write:false,minify:true,format:'esm',banner:{js:rawBanner()},define:{__TN_RELEASE__:JSON.stringify(manifest.release)},plugins:[{name:'observe',setup(b){
  b.onLoad({filter:/[\\/]public[\\/](view|game)\.js$/},({path})=>{
@@ -36,7 +36,7 @@ const output=await build({absWorkingDir:root,entryPoints:['public/game.js'],bund
    if(!src.includes(anchor))throw Error('missing draw call')
    src='const route=('+fixture.toString()+')();let drawAt;\n'+src.replace(anchor,`if(!me){${anchor}}else{
     drawAt??=ms
-    const at=ms-drawAt,take=route(at,state,me,view,options,scene)
+    const at=window.clipTime(ms-drawAt),take=route(at,state,me,view,options,scene)
     scene.render(ms/1000,dt,take.state,take.me,take.view)
     window.lab.cut=take.name
     window.snap(at,canvas,take.name)
@@ -102,7 +102,7 @@ function client(config){
  const native=console.error
  console.error=(...args)=>{if(lab.errors.length<8)lab.errors.push(String(args[0]).slice(0,500));native(...args)}
  const start=()=>performance.now()
- let stopped=false,prev,playAt,stage
+ let stopped=false,prev,playAt,stage,lastTurn=0
  localStorage.setItem('tn-options',JSON.stringify({mute:!['blocked','automatic'].includes(config.variant),volume:28,quality:'low'}))
  // A/B requests start without a recent failure. Cover trials deliberately
  // exercise the opposite path. All storage belongs to this temporary profile.
@@ -118,6 +118,19 @@ function client(config){
  window.addEventListener('unhandledrejection',e=>lab.errors.push(''+e.reason))
  new PerformanceObserver(list=>{for(const e of list.getEntries())lab.long.push([Math.round(e.startTime),Math.round(e.duration)])}).observe({type:'longtask',buffered:true})
  const pictures=[],seen=new Set()
+ let previous=-1
+ // Identical poses for each A/B screenshot, even if one side misses a
+ // display refresh. Never quantise the measured, non-capture runs.
+ window.clipTime=at=>{
+   if(!config.capture)return at
+   const start=Math.floor(at/2500)*2500
+   for(const offset of [350,1220,2070]){
+     const mark=start+offset
+     if(previous<mark&&mark<=at){previous=mark;return mark}
+   }
+   previous=at
+   return at
+ }
  window.snap=(at,canvas,name)=>{
    if(!config.capture)return
    const index=Math.floor(at/2500),phase=at%2500
@@ -155,16 +168,25 @@ function client(config){
   prev=ms
   // Fixed spawn for startup A/B. Endurance runs send movement through
   // the actual document handlers. Fixture routes supply their own poses.
-  if(config.variant==='endurance'){
-  const phase=Math.floor(at/2500)%4
-  const p=view.pos??me
-  if(lab.pos)lab.travel+=Math.hypot(p.x-lab.pos.x,p.z-lab.pos.z)
-  else lab.travel=0
-  lab.pos={x:p.x,z:p.z}
-  if(phase!==stage){
-    if(stage!=null)document.dispatchEvent(new KeyboardEvent('keyup',{code:['KeyW','KeyD','KeyS','KeyA'][stage]}))
-    stage=phase;document.dispatchEvent(new KeyboardEvent('keydown',{code:['KeyW','KeyD','KeyS','KeyA'][stage]}))
-  }
+  if(config.variant==='endurance'||config.variant==='endurance-stride'){
+    const p=view.pos??me
+    let phase=Math.floor(at/2500)%4
+    if(config.variant==='endurance-stride'){
+      // Follow the open sidewalk outside the shop instead of continuing
+      // to walk against its counter or an occupied parking space.
+      phase=stage??1
+      if(at-lastTurn>3000||phase===1&&p.x>=20||phase===3&&p.x<=12)phase=4-phase
+    }
+    if(lab.pos)lab.travel+=Math.hypot(p.x-lab.pos.x,p.z-lab.pos.z)
+    else lab.travel=0
+    lab.pos={x:p.x,z:p.z}
+    lab.distanceByMinute??=[]
+    lab.distanceByMinute[Math.min(9,Math.floor(at/60000))]=Math.round(lab.travel)
+    if(phase!==stage){
+      if(stage!=null)document.dispatchEvent(new KeyboardEvent('keyup',{code:['KeyW','KeyD','KeyS','KeyA'][stage]}))
+      stage=phase;lastTurn=at
+      document.dispatchEvent(new KeyboardEvent('keydown',{code:['KeyW','KeyD','KeyS','KeyA'][stage]}))
+    }
   }
   if(at>=config.ms)end('ok')
  }
@@ -179,8 +201,9 @@ const stamp=randomUUID()
 for(let i=0;i<Number(times);i++){
  const pair=mode==='intro',check=mode==='safety'
  const variant=check?['automatic','blur','skip','missing','corrupt','blocked','slow','cover'][i%8]:pair?['off','video'][Math.floor(i/2)%2]:mode
- const quality=mode==='ultraLow'||mode==='endurance'||mode==='trial'||mode.includes('-ultra')?'ultraLow':pair||check||mode==='cover'||mode==='baseline'?'mid':'low'
- const cold=!(i%2),profile=join(process.env.TEMP,'chrome-'+stamp+'-'+Math.floor(i/2))
+ const quality=mode==='ultraLow'||mode.startsWith('endurance')||mode==='trial'||mode.includes('-ultra')?'ultraLow':pair||check||mode==='cover'||mode==='baseline'?'mid':'low'
+ // Never let the previous scenario's immutable 200 hide a real 404 or a corrupt response.
+ const cold=check||!(i%2),profile=join(process.env.TEMP,'chrome-'+stamp+'-'+(check?i:Math.floor(i/2)))
  const id=[manifest.release,mode,h,Date.now(),i,cold?'cold':'warm'].join('-')
  const token=randomUUID(),ms=Number(duration)*1000
  const promise=new Promise(done=>current={id,capture,quality,variant,ms,token,done,requests:0,bytes:0})
