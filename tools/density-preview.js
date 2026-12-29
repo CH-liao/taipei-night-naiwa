@@ -47,6 +47,9 @@ const shots=[
   ['信義斑馬線',null,null,1,{mode:1,route:[576,-65,Math.PI]}],
   ['球場低飛',null,null,1,{mode:2,route:[190,58,566,0]}],
   ['球場高飛',null,null,1,{mode:2,route:[190,110,499,0]}],
+  ['天橋往台科',null,null,1,{mode:0,route:[72,572,0],ticks:695}],
+  ['天橋往臺大',null,null,1,{mode:0,route:[72,676,Math.PI],ticks:695}],
+  ['天橋下方',null,null,1,{mode:0,route:[48,624,Math.PI/2],ticks:322}],
   ...districts.flatMap(([area,...routes],district)=>routes.map((route,mode)=>
     [area+['步行','駕駛','飛行'][mode],null,null,[2,3,6].includes(district)?0:1,{mode,route}]))
 ]
@@ -62,6 +65,7 @@ import * as T from 'three'
 import {buildCity} from './public/city.js'
 import {followCamera,cameraAnchor} from './public/camera.js'
 import {movePlayer} from './public/locomotion.js'
+import {district} from './public/map.js'
 import {makeCar} from './public/cars.js'
 import {person} from './public/people.js'
 import {roadSweep,roadSample} from './public/road-step.js'
@@ -117,7 +121,10 @@ try{
       const rig=follow(cameraAnchor(cars,me,view,craft,t),me,view,cars,1/30,craft)
       mesh.visible=!rig.hideSelf||!!mode
       camera.fov=rig.fov;camera.updateProjectionMatrix()
-      if(walk)progress.setAttribute('aria-valuetext',[pose.x,pose.y,pose.z].map(v=>v.toFixed(3)).join(', '))
+      if(!mode){
+        const xyz=[pose.x,pose.y,pose.z].map(v=>v.toFixed(3)).join(', ')
+        progress.setAttribute('aria-valuetext',district(pose.x,pose.z)+' ('+xyz+')')
+      }
       return mode?pose:null
     }
   }
@@ -161,7 +168,7 @@ try{
           buttons.at(-1).setAttribute('aria-pressed',false)
         }
         if(playing)requestAnimationFrame(load)
-        const position=route?.walk?' · ('+progress.getAttribute('aria-valuetext')+')':''
+        const position=route?.mode===0?' · '+progress.getAttribute('aria-valuetext'):''
         status.textContent=name+position+' · '+(night?'夜間':'白天')+' · '+renderer.info.render.calls+' 批 · '+renderer.info.render.triangles+' 三角形 · '+peak.toFixed(1)+' ms'
       }catch(e){status.textContent=String(e)}
     }

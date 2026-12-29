@@ -159,10 +159,11 @@ node --test test/scene-traversal.test.js test/scene-views.test.js test/tech-fron
 
 ## 地下道、場地及路口再驗
 
-以 `97ad124` 為比較點。另有 11 個本機專用視角，合計 35 個定點與 32 條路線。可切換日夜、播放或直接拖到終點。步行畫面附角色 X、Y、Z 坐標，車輛路線和飛行高度用於檢查實景。
+以 `97ad124` 為比較點。另有 14 個本機專用視角，合計 35 個定點與 35 條路線。可切換日夜、播放或直接拖到終點。步行畫面附遊戲地名和角色 X、Y、Z 坐標，車輛路線和飛行高度用於檢查實景。
 
 | 按鈕 | 複驗方式 |
 |---|---|
+| 天橋往台科、天橋往臺大、天橋下方 | 沿 X = 72 往返 Z = 572 至 676，並在 Z = 624 橫越橋下。Z = 608 仍屬臺大，往台科大的 16 公尺校門前路段顯示台科大。兩校原導航點、館舍、校內數量統計範圍與松庭別墅位置維持不變。 |
 | 地下道東側、東側北坡、地下道西側、西側北坡、東側南坡 | 從 (111, −538)、(111, −541)、(81, −415)、(81, −538)、(111, −415) 橫向走 68 幀後放開 37 幀。每幀 1/30 秒，停下時腳底 Y 應為 0。兩側人行道保持水平，擋土牆內側才是下坡。 |
 | 地下道南行、地下道北行、地下道上層 | 兩條下層路線沿 X = 96 從兩端各行駛 180 公尺。上層路線沿 Z = −480 向東通過，另以測試檢查上層反向通行與下層雙向步行。 |
 | 運動場、全景、球場低飛、球場高飛 | 從 58 與 110 公尺高度查看籃排球場及跑道。場地顏色共邊，紅色只保留在邊框、禁區與跑道，場地底下的步道與草地已裁切。 |
@@ -170,5 +171,5 @@ node --test test/scene-traversal.test.js test/scene-views.test.js test/tech-fron
 | 台大駕駛、信義斑馬線、信義駕駛 | 到達椰林大道前檢查路口中央。信義從穿越線前駛向空橋，行車標線應避開穿越線與停止線，分層道路仍保留標線。 |
 
 ```sh
-node --test test/station-cut.test.js test/court-surfaces.test.js test/fountain-paving.test.js test/junction-markings.test.js
+node --test test/campus-boundary.test.js test/station-cut.test.js test/court-surfaces.test.js test/fountain-paving.test.js test/junction-markings.test.js
 ```

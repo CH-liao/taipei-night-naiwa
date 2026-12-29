@@ -33,7 +33,10 @@ export function regionAt(x,z){
   if(x>=-96&&x<=192&&z>=-960&&z<=-672)return districts[16]
   if(x>=-96&&x<=288){
     if(z>=384&&z<=608)return districts[12]
-    if(z>=624&&z<=840)return districts[13]
+    // The approach to the Taiwan Tech gate starts at the NTU boundary.
+    // Include the bridge and the pavement above Keelung Road in the same
+    // transition. Otherwise the grid labels these 16 m as the villa area.
+    if(z>608&&z<=840)return districts[13]
     if(x>=96&&z>=-576&&z<=-384)return districts[14]
   }
   if(x>=394&&x<=470&&z>=203&&z<=277)return districts[15]
