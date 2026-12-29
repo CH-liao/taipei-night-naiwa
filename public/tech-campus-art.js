@@ -15,7 +15,91 @@ const cladding={
   theatre:[57,0xd8d0c5,0x926241,gold],vault:[54,0x8ec5d3,0x498295,blue],
   fins:[54,0xd2dadd,0xb5aea0,0xffe5a8]
 }
-function elevations(o,{bays,box,detail,light,beam}){
+// Walls below the steel vault are solid acoustic panels with just one
+// clerestory band. All four elevations meet at the same heavy corner piers.
+function gymEnvelope({x,z,w,d,h},{box,beam,detail,light,bays,panel}){
+  const chalk=0xe4d9bc,oxide=0xb0593c,spruce=0x235b59
+  for(const s of both){
+    const face=z+s*d/2,edge=x+s*w/2
+    box(x,5.2,face,w,10.4,.19,chalk)
+    box(edge,5.2,z,.19,10.4,d,chalk)
+    box(x,1.9,face,w,3.8,.27,oxide)
+    box(edge,1.9,z,.27,3.8,d,oxide)
+    // Recessed high windows and uninterrupted ventilation rails.
+    for(let i=-2;i<=2;i++){
+      bays.panel(40,x+i*w/5,12.18,face+s*.068,s,0,w/5,3.56,0xd1f6e9)
+      bays.panel(40,edge+s*.068,12.18,z+i*d/5,0,-s,d/5,3.56,0xc6ecd9)
+    }
+    for(const [y,t,c] of [[4,.38,spruce],[10.34,.51,oxide],[14.9,2.03,spruce]]){
+      box(x,y,face,w,t,.38,c)
+      box(edge,y,z,.38,t,d,c)
+    }
+    for(let i=0;i<5;i++){
+      const u=x+w*(i-2)/5,v=z+d*(i-2)/5
+      // The low louvres flank the main lobby on the north side.
+      if(s>0||abs(i-2)>1){
+        box(u,6.7,face+s*.126,5.85,2.34,.11,iron)
+        for(let k=-2;k<=2;k++)detail(u,6.7+.41*k,face+s*.21,5.84,.12,.12,gunmetal)
+      }
+      box(edge+s*.14,6.7,v,.11,2.34,3.96,iron)
+      for(let k=-2;k<=2;k++)detail(edge+s*.21,6.7+.41*k,v,.12,.12,3.94,gunmetal)
+    }
+    for(let i=0;i<=5;i++){
+      const u=x+w*(i/5-.5),v=z+d*(i/5-.5)
+      box(edge+s*.04,h/2,v,.34,h,.57,white)
+      if(s>0||abs(u-x)>9)box(u,h/2,face+s*.04,.57,h,.34,white)
+      box(u,12.92,face+s*.22,.41,6.16,.39,white)
+      light(edge+s*.233,4.48,v,.06,.2,.4,gold)
+    }
+    // Follow the same 20 arch samples as the roof. Paired half-bays
+    // carry the pitched gable chord directly to the eaves.
+    for(let i=0;i<10;i++){
+      const l=x+w*(i/10-.5),r=l+w*.1,m=(l+r)/2
+      const cap=h+4.2*sin(PI*(i+.5)/10)
+      beam(l,h-.27,m,cap,face+s*.21,.19,chalk)
+      beam(m,cap,r,h-.27,face+s*.21,.19,chalk)
+    }
+    light(x,h-.52,face+s*.27,w,.12,.07,gold)
+    light(edge+s*.27,h-.52,z,.07,.12,d,gold)
+  }
+  panel(x,8.86,z+d/2+.29,12,1.94,S.gym,0,'gold')
+}
+
+// The International Building has a cool aluminium screen on three sides.
+// TR instead wraps each smaller floorplate in warm horizontal spandrels.
+function towerReturn(id,b,floors,{box,light,panel}){
+  const {x,z,w,d,h,base}=b,back=z+d/2,mid=base+h/2
+  if(id==='ib'){
+    for(let k=-6;k<=6;k++){
+      const u=x+k*3.1
+      box(u,mid,back+.08,k%3===0?.54:.16,h,.28,k%3===0?0x577886:0xaac0c5)
+    }
+    for(const s of both){
+      const edge=x+s*w/2
+      box(edge,mid,z-d*.31,.29,h,5.6,0x3d5462)
+      for(let k=-4;k<=4;k++)box(edge+s*.09,mid,z+k*3.35,.26,h,.18,0x94afb5)
+      light(edge+s*.24,mid,z-d*.37,.081,h,.17,blue)
+    }
+    panel(x,37,back+.32,13,2.37,S.ib,0,'blue')
+  }else{
+    for(const s of both){
+      const edge=x+s*w/2
+      box(edge,mid,z+d*.32,.31,h,3.7,0xb77749)
+      box(x+s*w*.34,mid,back,1.77,h,.32,0xd2a679)
+      light(x+s*w*.34,mid,back+.17,.13,h,.07,gold)
+    }
+    if(!base)panel(x,10,back+.29,15,2.42,S.tr,0,'gold')
+  }
+  for(let i=1;i<=floors;i++){
+    const y=base+h*i/floors-.5,deep=id==='ib'
+    const width=deep?.18:.66,shade=deep?0x647c89:0xdac9ad
+    box(x,y,back,w,width,.37,shade)
+    for(const s of both)box(x+s*w/2,y,z,.37,width,d,shade)
+  }
+}
+function elevations(o,kit){
+  const {bays,box,detail,light,beam}=kit
+  if(o.id==='gym')return gymEnvelope(o,kit)
   const {design,id,side}=o
   const [tile,tint,trim,lamp]=cladding[design]
   for(const b of o.volumes){
@@ -38,6 +122,7 @@ function elevations(o,{bays,box,detail,light,beam}){
       box(x+s*w/2,base+h/2,z,.2,h,1.1,trim)
       for(const t of both)box(x+s*(w/2-.1),base+h/2,z+t*(d/2-.1),.42,h,.42,trim)
     }
+    if(id==='ib'||id==='tr')towerReturn(id,b,floors,kit)
     if(id==='rb'){
       // Red zig-zag braces climb the cream setback shoulders.
       const n=ceil(w/6)
@@ -77,7 +162,7 @@ function elevations(o,{bays,box,detail,light,beam}){
       }
       const n=ceil(w/(design==='dorm'?2.85:5))
       for(let j=0;j<=n;j++)box(x+(j/n-.5)*(w-.3),base+h*.63,front+side*.7,.19,h*.74,.21,trim)
-    }else if(design==='engine'||design==='vault'){
+    }else if(design==='engine'){
       // Projecting alternating structural bays and horizontal brise-soleil.
       for(const s of both){
         box(x+s*w*.34,base+h/2,front+side*.18,1.52,h,.46,s>0?white:trim)
@@ -125,7 +210,7 @@ function entrance(o,kit){
   for(let j=-1;j<=1;j++)light(x+width*j*.34,level-.06,awning.z,width*.22,.08,.35,0xffeac2)
   if(id==='ib'||id==='ad')for(let i=0;i<4;i++)light(x,.16*(i+1)-.04,face-3.22+.8*i,10.9,.049,.04,gold)
   if(id==='tr'){
-    panel(x-w/2-.12,11,z,22,2.62,S.tr,-PI/2,'blue')
+    panel(x-w/2-.3,11,z,22,2.62,S.tr,-PI/2,'blue')
     for(let i=0;i<4;i++)light(x,h+2+i*1.68,z+2.8,3-i*.65,.13,3-i*.65,blue)
     light(x,h+9.83,z+2.8,.62,.36,.62,0xff5341)
   }
@@ -319,10 +404,39 @@ function sports(o,kit){
   }
 }
 
+// The triangular jet cross-section follows the local tangent of each
+// ballistic arc. Submit it once with the sector, including the splash rings.
+function spray({tri,light,arc},x,z,a,height){
+  const u=cos(a),v=sin(a),r0=5.62,travel=-2.34
+  let previous
+  for(let i=0;i<=8;i++){
+    const t=i/8,r=r0+travel*t,y=.494+4*height*t*(1-t)
+    const dy=4*height*(1-2*t),width=.063+.012*t
+    const slope=width/hypot(dy,travel)
+    const next=[]
+    for(let j=0;j<3;j++){
+      const angle=2*PI*j/3,offset=width*cos(angle),k=slope*sin(angle)
+      next.push([x+u*(r-k*dy)-v*offset,y+k*travel,z+v*(r-k*dy)+u*offset])
+    }
+    if(previous)for(let j=0;j<3;j++){
+      const k=(j+1)%3,c=j===0?0x7bcae2:0xc1f5ff
+      tri(previous[j],next[j],previous[k],c)
+      tri(previous[k],next[j],next[k],c)
+    }
+    if(i===4||i===7)light(x+u*r,y,z+v*r,.082,.096,.082,0xc9fcff)
+    previous=next
+  }
+  const cx=x+u*(r0+travel),cz=z+v*(r0+travel)
+  for(let i=0;i<10;i++){
+    const t=a+PI*i/5
+    arc(cx+.37*cos(t),.498,cz+.37*sin(t),.23,.018,.047,0x9cdadb,PI/2-t)
+  }
+  light(cx,.53,cz,.21,.13,.21,blue)
+}
+
 function fountain({x,z,b},kit){
-  const {round,arc,light,tri,panel,bays}=kit
-  round(x,.21,z,13.78,.42,13.78,0x3a91a8)
-  bays.glass(x,.45,z,8.6,.07,8.6,0x96eef3)
+  const {round,arc,light,tri,panel}=kit
+  round(x,.22,z,13.22,.44,13.22,0x307a93)
   round(x,1.32,z,1.72,1.8,1.72,stone)
   round(x,2.12,z,4.7,.25,4.7,0x71bccc)
   round(x,2.84,z,.66,1.43,.66,0x83e5ff)
@@ -333,10 +447,24 @@ function fountain({x,z,b},kit){
     const [x0,z0]=b.rim[i],[x1,z1]=b.rim[(i+1)%24]
     arc(x+u*6.58,.31,z+v*6.58,hypot(x1-x0,z1-z0)+.02,.62,.72,stone,PI/2-a)
     arc(x+u*6.58,.63,z+v*6.58,1.66,.06,.8,0xefdec6,PI/2-a)
-    light(x+u*5.64,.78,z+v*5.64,.11,.85+.32*cos(3*a),.11,blue)
+    // Radial blue-green pools fit the stone polygon exactly. The specular
+    // paving material catches highlights without an extra transparent mesh.
+    const inner=[x+.58*(x0-x),.481,z+.58*(z0-z)]
+    const next=[x+.58*(x1-x),.481,z+.58*(z1-z)]
+    tri([x,.48,z],next,inner,0x3489aa)
+    tri(inner,next,[x0,.481,z0],0x50adba)
+    tri(next,[x1,.481,z1],[x0,.481,z0],0x50adba)
+    if(i%3===0){
+      round(x+u*5.62,.5,z+v*5.62,.25,.13,.25,iron)
+      spray(kit,x,z,a,i%2?1.69:2.34)
+    }
     for(let j=0;j<2;j++){
       const r=j?1.19:2.24
       light(x+u*r,j?2.89:1.35,z+v*r,.06,j?1.19:1.61,.06,i%3?0x6eb8d5:blue)
+    }
+    if(i%4!==0){
+      const r=4.52+.36*cos(3*a)
+      arc(x+u*r,.49,z+v*r,.64+.22*sin(i),.017,.049,0x9bdee1,PI/2-a)
     }
     tri([x,.021,z],[x+12*cos(a+PI/24),.021,z+12*sin(a+PI/24)],
       [x+12*cos(a-PI/24),.021,z+12*sin(a-PI/24)],i%2?0xc9b594:0x9f7660)

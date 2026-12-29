@@ -173,7 +173,7 @@ export function installStreetDetail(env,reserves){
   // Long bicycle shelters are placed first, beside the two ends of the
   // avenue and at the library, teaching halls, food court and dormitories.
   for(const [zone,spots] of [
-    ['ntust',[[-62,674],[89,673],[5,667],[143,721],[79,792],[-51,827],[245,739]]],
+    ['ntust',[[-62,674],[87,674],[5,667],[143,721],[79,792],[-51,827],[245,739]]],
     ['ntu',[[-45,500],[-15,531],[55,503],[130,532],[163,500]]]
   ])for(const [x,z] of spots)near(zone,'rack',x,z)
   for(const [zone,x,z] of [
@@ -184,8 +184,45 @@ export function installStreetDetail(env,reserves){
     near(zone,'station',x,z)
     near(zone,'shelter',x+9,z)
   }
+  // Establish tree rows on either side of the walks before the generic
+  // curb pass. Never force an anchor through a shop, patrol or road.
+  function row(zone,part,face,points){
+    for(const [x,z] of points)install(part,{x,z,face,key:rank(x,z)},zone)
+  }
+  const along=(start,count,step,at)=>Array.from({length:count},(_,i)=>at(start+i*step))
+  for(const side of [-1,1]){
+    row('ntust','tree',1,[
+      ...along(-78,8,10,x=>[x,685+side*7.2]),
+      ...along(714,6,10,z=>[73+side*6.6,z]),
+      ...along(638,4,9,z=>[20+side*18.5,z]),
+      ...along(211,7,10,x=>[x,776+side*6.2])
+    ])
+    row('ntust','flowers',side,along(6,5,10,x=>[x,739+side*4.7]))
+    row('ntust','lamp',1,along(639,3,13,z=>[20+side*16,z]))
+    row('ntust','rest',side*2,along(642,3,11,z=>[20+side*19,z]))
+    row('ntust','flowers',side*2,along(644,3,9,z=>[20+side*17,z]))
+    row('ntust','tree',1,along(713,5,13,z=>[18+side*6,z]))
+    row('ntust','tree',1,along(642,3,10,z=>[222+side*6,z]))
+    row('ntust','tree',1,along(740,4,10,z=>[254+side*6.7,z]))
+    // Alternate the two curbs on the cinema strip, leaving breaks at
+    // intersections and in front of the cinema and pedestrian plaza.
+    const x0=side===1?-682:-670,z=-96-side*12.7
+    row('cinema','tree',side,along(x0,4,24,x=>[x,z]))
+    row('cinema','flowers',side,along(x0+5,4,24,x=>[x,z]))
+    row('cinema','rest',side,along(x0+10,4,24,x=>[x,z]))
+    row('cinema','scooters',side,[[x0+17,z],[x0+65,z]])
+    row('cinema','lamp',side,[[x0+14,z],[x0+62,z]])
+  }
+  row('ntust','tree',1,along(4,11,11,x=>[x,788]))
+  row('ntust','tree',1,along(207,6,12,x=>[x,804]))
+  row('ntust','flowers',1,along(208,6,12,x=>[x,800]))
+  row('ntust','lamp',1,along(6,6,22,x=>[x,789]))
+  row('ntust','rest',1,along(11,6,22,x=>[x,789]))
+  // Distribute the remaining campus furniture on both interior and curb sites.
+  rows.ntust.sort((a,b)=>a.key-b.key)
+  const plannedTrees=decor.filter(o=>o.planted&&inZone(o,zones.ntust)).length
   for(const [zone,counts] of Object.entries({
-    ntust:{lamp:32,rest:23,vending:14,guide:10,board:7,flowers:24,tree:100},
+    ntust:{lamp:32,rest:23,vending:14,guide:10,board:7,flowers:24,tree:Math.max(1,115-plannedTrees)},
     ntu:{rest:12,board:5,flowers:12,lamp:12,tree:56},
     park:{rest:7,vending:4,tree:63},beiping:{lamp:10,rest:7,tree:38},
     cinema:{tree:69},office:{tree:85},industry:{tree:70},arena:{tree:9},

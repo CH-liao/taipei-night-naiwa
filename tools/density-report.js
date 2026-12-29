@@ -47,9 +47,11 @@ export const metrics=[
   ['西門喬木',10,trees(cinema),50],
   ['西門招牌與看板',5,oldCinema+signs.length,80],
   ['西門立體燈牌',0,new Set(signs.map(a=>a.backing)).size,80],
+  ...[['西門紅樓','redHouse',1],['西門街頭舞台','busker',1],['西門推車','cart',1]].map(([n,k,m])=>[n,0,count(cinema,'plaza',k),m]),
   ['信義喬木',29,trees(office),90],['信義裝飾總筆數',32,office.length,120],
   ['信義廣場及空橋設施',0,count(office,'plaza'),120],
   ['信義跨街空橋',0,count(office,'plaza','skywalk'),4],
+  ['信義空橋階梯',0,count(office,'plaza','stairs'),8],
   ['北平喬木',0,trees(beiping),30],
   ['北平區內競選物件',19,originalBillboards(beiping)+flags.length,45],
   ['北平區內旗幟',0,count(beiping,'plaza','flag'),24],
@@ -57,6 +59,7 @@ export const metrics=[
   ['北平宣傳車',0,count(beiping,'plaza','van'),1],
   ['南港喬木',0,trees(industry),50],['南港裝飾總筆數',15,industry.length,150],
   ['南港新增工業設施（不計燈）',0,new Set(yards.map(a=>a.b)).size,150],
+  ...[['管線','pipe'],['貨櫃','container'],['吊架','gantry'],['球形儲槽','gasTank'],['油槽','oilTank'],['機房','server'],['哨亭','guard'],['充電車棚','charger']].map(([n,k])=>['南港'+n,0,count(industry,'parkIndustry',k),1]),
   ['樂園喬木',24,trees(park),70],
   ...[['光環拱門','arch',1],['售票亭','ticket',1],['節奏噴泉','fountain',1],['旋轉木馬','carousel',1],['攤亭','stall',6]].map(([n,k,m])=>['樂園'+n,0,yard(k),m])
 ]

@@ -9,6 +9,42 @@ const orange=0xf17f33,green=0x185d50
 const sides=[-1,1]
 const facing=s=>s>0?0:PI
 
+// Each projecting sign owns one of four frontage bays in a 128 m Ximen
+// block. Keep the original kerb, shop aprons and marked crossings on top.
+const pavers=[0xa35d49,0xaf6b53,0x964e43,0x95584b,0x965546,0xa46551]
+const spectrum=[0xe54458,0xf1823b,0xf6c54c,0x47b68b,0x358bc3,0x8158ab]
+function promenade({x,z,s},{quad,light}){
+  const block=128*Math.round(x/128),curb=96*Math.round(z/96)
+  const slot=Math.floor((x-block+49)/24.5)
+  const start=block+(slot===0?-52:(slot-2)*24.5)
+  const end=block+(slot===3?52:(slot-1)*24.5)
+  const mid=(start+end)/2,width=end-start,v=offset=>curb-s*offset
+  // Terra-cotta courses, a charcoal border and ivory joint strips. The
+  // two central bays share a rainbow entrance carpet at the arcade axis.
+  const accent=slot===1||slot===2
+  const near=slot===1?end-3.3:start
+  const lo=slot===2?start+3.3:start,hi=slot===1?end-3.3:end
+  const step=(hi-lo)/9
+  quad(mid,v(13.33),width,11.3,-.021,0x3d4549)
+  for(let j=0;j<9;j++){
+    const u=lo+(j+.5)*step
+    for(let row=0;row<3;row++){
+      const shade=pavers[(slot+j+row*2)%pavers.length]
+      quad(u,v(10.22+row*3.02),step-.054,2.97,-.014,shade)
+    }
+    quad(u,v(18.35),step-.054,.87,-.014,j%2?0x637477:0x51636a)
+    quad(u,v(8.14),step*.63,.21,-.014,0xe8d9ad)
+  }
+  if(accent)for(let j=0;j<3;j++){
+    const u=near+(j+.5)*1.1,c=spectrum[j+(slot-1)*3]
+    quad(u,v(13.33),1.045,10.96,-.014,c)
+    light(u,.019,v(8.07),.95,.023,.079,c)
+  }
+  quad((lo+hi)/2,v(8.58),hi-lo,.115,-.014,0xf6d4a8)
+  quad((lo+hi)/2,v(17.83),hi-lo,.097,-.014,0xf6d4a8)
+  light((lo+hi)/2,.019,v(8.42),hi-lo-.23,.024,.057,s<0?0xffbc78:0x6ce0d9)
+}
+
 export function drawPlaza(a,k){
   const {part,backing:b,s,i=0,x,z,y}=a
   const {w,d,h,base}=b
@@ -16,6 +52,7 @@ export function drawPlaza(a,k){
   const color=inks[i%4]
   const solid=(p,c)=>box(p.x,p.base+p.h/2,p.z,p.w,p.h,p.d,c)
   if(part==='blade'){
+    if(quad)promenade(a,k)
     solid(b,night)
     for(const side of sides){
       panel(x+side*.151,y,z,d-.22,h-.22,a.text,side*PI/2,null)

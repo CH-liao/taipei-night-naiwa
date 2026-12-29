@@ -4,7 +4,7 @@ import {readdirSync,readFileSync} from 'node:fs'
 import {metrics} from '../tools/density-report.js'
 import {decor,solids,blocks} from '../public/world-regions.js'
 import {nearbyWalls} from '../public/map.js'
-import {techHalls,techPOIs,techNames} from '../public/tech-campus.js'
+import {techHalls,techPOIs,techNames,promenades} from '../public/tech-campus.js'
 import {drawCampus} from '../public/campus-art.js'
 import {drawStreet} from '../public/street-detail-art.js'
 import {campusWalks,campusLabels} from '../public/campus.js'
@@ -89,6 +89,14 @@ test('Street props and tree trunks · actual wall index, sector membership and r
   }
   assert.ok(frames.size>=50+40+18*6)
   assert.equal(solids.filter(b=>b.style==='treeTrunk').length,decor.filter(a=>a.kind==='tree').length)
+})
+
+test('Trees, racks and sidewalk furniture keep the whole paved campus promenade open',()=>{
+  const low=solids.filter(a=>(a.style==='streetDetail'||a.style==='treeTrunk')&&a.base<2.2)
+  for(const [x,z,w,d] of promenades){
+    const obstruction=low.find(a=>Math.abs(a.x-x)*2<a.w+w&&Math.abs(a.z-z)*2<a.d+d)
+    assert.ok(!obstruction,'promenade '+x+', '+z+' blocked by '+obstruction?.style)
+  }
 })
 
 test('One sign atlas · no portrait overlaps, no unregistered campus panels',t=>{

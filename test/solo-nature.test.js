@@ -28,7 +28,7 @@ test('nature · all districts keep physical trunks, six crown silhouettes and bo
   assert.equal(poles.length,57)
   assert.equal([...riversideTrees.values()].flat().length,39)
   const variants=new Map()
-  let triangles=0,vertices=0,bytes=0
+  let triangles=0,vertices=0,bytes=0,baselineBytes=0,baselineTriangles=0
   for(const [i,o] of trees.entries()){
     const {x,y,z,scale:s}=o
     const solid=trunks[i]
@@ -56,11 +56,14 @@ test('nature · all districts keep physical trunks, six crown silhouettes and bo
     assert.ok(height>3.9*s&&height<7.4*s)
     triangles+=g.index.count/3
     vertices+=p.count
-    bytes+=g.index.array.byteLength+Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,0)
+    const packed=g.index.array.byteLength+Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,0)
+    bytes+=packed
+    if(!o.planted){baselineBytes+=packed;baselineTriangles+=g.index.count/3}
   }
   assert.equal(variants.size,6)
   // Keep the original 4.8 MB allowance and bound the extra packed trees individually.
-  assert.ok(bytes<4800000+(trees.length-baseline.length)*8700)
+  assert.ok(baselineBytes<4800000&&baselineTriangles<baseline.length*332)
+  assert.ok(bytes-baselineBytes<(trees.length-baseline.length)*8700)
   const before=trees.length*(80*4+12*6)
   assert.ok(triangles<trees.length*332)
   t.diagnostic(JSON.stringify({trees:trees.length,variants:Object.fromEntries(variants),before,triangles,vertices,bytes}))
