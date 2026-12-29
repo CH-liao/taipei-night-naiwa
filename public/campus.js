@@ -1,27 +1,21 @@
-// The NTU visitor map and Taiwan Tech's CampusStereoscopicMap are rotated
-// into the game's street grid. Keelung Road runs east-west here. +Z goes
-// from Zhoushan Road through the main gate into Taiwan Tech.
+// +Z goes from Zhoushan Road across Keelung Road into Taiwan Tech.
+import {techNames,techPOIs,installTech,track} from './tech-campus.js'
+export {techHalls,techPlazas,techCourts,campusReserves,track} from './tech-campus.js'
 const {PI,abs,sin,cos,min,max,ceil}=Math
 export const lake={x:50,z:466,w:64,d:42}
-export const track={x:194,z:690,r:26,straight:40}
 const bridge={x:72,z:624,w:7.6,flat:12,run:40,rise:6}
 const stairs={start:190,end:206,z:516,d:28,count:12,rise:.16}
 export const schools={
   ntu:'國立臺灣大學 NTU',library:'臺大總圖書館',bell:'傅鐘',palms:'椰林大道',
   lake:'醉月湖',cafe:'舟山路  •  咖啡',direction:'公館科技天橋  ↑  臺科大',
-  ntust:'國立臺灣科技大學 NTUST',bridge:'公館科技天橋',ib:'國際大樓 IB',
-  tr:'研揚大樓 TR',ai:'資訊工程系 CSIE · AI 運算實驗室',field:'台科操場',
-  post:'台科郵局',canteen:'台科學生餐廳',ee:'電資館 EE',e1:'工程一館 E1',
-  cs:'CSIE · 演算法實驗室',factory:'NTUST 未來實驗工廠',t4:'第四教學大樓 T4',
+  bridge:'公館科技天橋',...techNames,
   admin:'行政大樓',history:'校史館',arts:'文學院',science:'理學院',engine:'工學院'
 }
 export const campusLabels=Object.values(schools)
 export const campusPOIs=[
   ['國立臺灣大學',-73,516],['椰林大道',-12,516],['傅鐘',30,530],['台大總圖',188,516],
-  ['醉月湖',50,491],['舟山路',40,564],['公館科技天橋',72,571],
-  ['國立臺灣科技大學',96,646],['台科 TR 研揚大樓',256,644],['國際大樓 IB',-26,650],
-  ['台科操場',194,690],['台科郵局',154,798],['台科學生餐廳',198,798]
-].map(([name,x,z])=>({name,x,z}))
+  ['醉月湖',50,491],['舟山路',40,564],['公館科技天橋',72,571]
+].map(([name,x,z])=>({name,x,z})).concat(techPOIs)
 
 function patrol(tag,job,action,points){
   const walk=points.map(([x,z])=>({x,z}))
@@ -44,11 +38,13 @@ export const campusWalks=[
   patrol('ntu','student','photo',[[50,495],[50,466]]),
   patrol('ntu','researcher','chat',[[113,554],[178,554],[178,556],[113,556]]),
   patrol('ntu','student','wave',[[71,570],[71,681],[73,681],[73,570]]),
-  patrol('ntust','student','chat',[[56,687],[74,687],[82,693],[56,693]]),
-  patrol('ntust','researcher','chat',[[-43,650],[-26,650],[-9,650],[-9,648],[-43,648]]),
-  patrol('ntust','researcher','photo',[[244,644],[264,644],[264,642],[244,642]]),
-  patrol('ntust','student','chat',[[154,798],[194,798],[203,798],[203,801],[154,801]]),
-  patrol('ntust','researcher','chat',[[-66,745],[9,745],[9,748],[-66,748]]),
+  patrol('ntust','student','chat',[[10,646],[10,653],[12,653],[12,646]]),
+  patrol('ntust','student','photo',[[29,646],[31,646],[31,655],[29,655]]),
+  patrol('ntust','researcher','chat',[[-64,788],[-40,788],[-40,786],[-64,786]]),
+  patrol('ntust','researcher','photo',[[246,633],[264,633],[264,632],[246,632]]),
+  patrol('ntust','student','chat',[[153,729],[159,729],[159,730],[153,730]]),
+  patrol('ntust','student','chat',[[150,727.7],[150,730],[149,730],[149,727.7]]),
+  patrol('ntust','student','cheer',[[212,701],[232,701],[232,703],[212,703]]),
   lap(2),lap(5)
 ]
 
@@ -63,6 +59,9 @@ function moonHeight(z){
   return .24*u+.92*sin(PI*u)
 }
 export function campusSurface(x,z,previous=0){
+  if(z>=653&&z<=669&&x>=163&&x<169)return Math.ceil(169-x)*.2
+  if(abs(x-16)<=5.5&&z>=671.8&&z<675)return Math.ceil((z-671.8)/.8)*.16
+  if(abs(x+52)<=5.5&&z>=632.8&&z<636)return Math.ceil((z-632.8)/.8)*.16
   if(z<445||z>820||x<18||x>244)return
   if(abs(x-bridge.x)<=bridge.w/2&&abs(z-bridge.z)<=bridge.flat+bridge.run){
     const h=techHeight(z)
@@ -75,7 +74,6 @@ export function campusSurface(x,z,previous=0){
   }
   if(x>=stairs.start&&x<=stairs.end&&abs(z-stairs.z)<=stairs.d/2)
     return min(stairs.count,1+Math.floor(x-stairs.start))*stairs.rise
-  if(x>=168&&x<=220&&z>=743&&z<=749)return min(6,1+Math.floor(z-743))*.2
 }
 
 export function installCampus({solid,lot,road,point,decor,blocks}){
@@ -109,20 +107,23 @@ export function installCampus({solid,lot,road,point,decor,blocks}){
       feature('crossing',x,z,{a:profile(z-d/2),b:profile(z+d/2),w,d,thickness,wood})
     }
   }
-  road(96,432,96,840,12,'campus')
+  road(96,432,96,624,12,'campus')
   road(-96,516,180,516,13,'campus')
   road(-96,564,288,564,10,'campus')
-  road(-96,780,288,780,10,'campus')
+  road(56,624,56,780,9,'campus')
+  road(-96,705,130,705,8,'campus')
+  road(130,705,130,840,8,'campus')
+  road(-96,780,130,780,9,'campus')
+  road(194,732,288,732,7,'campus')
   point(106,514,'ntu',{x:96,z:514,y:0})
-  point(106,702,'ntust',{x:96,z:702,y:0})
+  point(106,700,'ntust',{x:106,z:705,y:0})
   point(-47,553,'ntu',{x:-47,z:564,y:0})
   point(31,790,'ntust',{x:31,z:780,y:0})
   // Low-rise halls of residence between the arterial and the north gate.
   for(const x of [-62,-30,30,66,126,162,221,259])for(const z of [365,402]){
     lot(x,z,19,18,9+abs(x-z)%6,'home')
   }
-  for(const [x,z] of [[-65,454],[-39,454],[-13,454],[211,455],[239,455],[265,455],
-    [-68,811],[-38,811],[-8,811],[22,811],[52,811],[255,813]]){
+  for(const [x,z] of [[-65,454],[-39,454],[-13,454],[211,455],[239,455],[265,455]]){
     lot(x,z,18,17,10+abs(x)%6,'home')
   }
   // College gates flank the road envelope. Even the overhead fascia
@@ -130,13 +131,9 @@ export function installCampus({solid,lot,road,point,decor,blocks}){
   for(const s of [-1,1]){
     build(-73,516+s*10,3.2,3.2,6.8,0,brick)
     build(-73,516+s*16,1.6,8,2.4,0,brick)
-    build(96+s*12,646,2.5,4,9.4,0,blue)
-    build(96+s*16,646,5.5,3.2,2.1,0,slate)
   }
   build(-73,516,3.4,23.2,2.2,6.8,cream)
-  build(96,646,29,4,2.6,9.4,blue)
   feature('gates',-73,516)
-  feature('gates',96,646,{tech:true})
   for(const x of [-58,-44,-30,-16,-2,12,24,36,48,62,76,112,126,140,154,168]){
     for(const s of [-1,1]){
       const z=516+12*s,h=10.5+.55*sin(x*3+s)
@@ -216,40 +213,5 @@ export function installCampus({solid,lot,road,point,decor,blocks}){
   build(61,578,4.5,.3,2.9,0,blue)
   feature('cafe',38,582)
 
-  // Taiwan Tech's road frontage, from the Gongguan end towards Taipei 101.
-  const ib=hall(-26,672,40,34,39,54,S.ib,-1)
-  for(const s of [-1,1])hall(-26+s*23,672,6,25,34,55,null)
-  build(-26,652.5,29,5,.55,6,slate)
-  dome(ib,13)
-  for(const [i,h] of [17,15,13].entries()){
-    hall(256,672+i*1.5,32-i*5,42-i*6,h,i===1?55:54,i?null:S.tr,-1,i===0?0:i===1?17:32)
-  }
-  build(256,675,1.1,1.1,10,45,blue)
-  feature('tower',256,672)
-  for(const [x,z,w,d,h,label] of [[-57,722,34,30,23,S.ee],[-8,722,32,30,24,S.e1],
-    [37,722,34,30,18,S.t4],[128,673,28,37,21,S.factory]]){
-    hall(x,z,w,d,h,57,label,1)
-  }
-  for(const [x,w] of [[-32,16],[14,12]]){
-    build(x,722,w,4,4,9,blue).hidden=true
-    feature('link',x,722,{w})
-  }
-  hall(154,811,26,18,7,57,S.post,-1)
-  hall(200,821,44,12,11,55,null)
-  build(200,808,44,14,.46,5,0xd1cfbe)
-  for(const x of [180,188,196,204,212,220]){
-    build(x,802,.45,.45,5,0,cream)
-    for(const z of [805,811]){
-      build(x,z,3.4,1.2,.85,0,0x775644)
-      for(const s of [-1,1])build(x,z+s*1.15,3.4,.42,.44,0,0x9e7857)
-    }
-  }
-  feature('canteen',200,808)
-  for(let i=0;i<6;i++)build(194,743.5+i,52,1,(i+1)*.2,0,cream,'step')
-  feature('track',track.x,track.z)
-  for(const x of [158,230])for(const z of [645,735]){
-    build(x,z,.55,.55,15,0,blue)
-    build(x,z,5,.74,2.2,15,slate)
-    feature('flood',x,z,{side:z<690?1:-1})
-  }
+  installTech({build,feature,blocks})
 }

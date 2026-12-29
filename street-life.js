@@ -1,9 +1,10 @@
-import {decor} from './public/world-regions.js'
+import {streetPaths} from './public/resident-paths.js'
+import {decor,regionAt} from './public/world-regions.js'
 import {booths,marketOpen,onDuty} from './public/market-sites.js'
 import {ground} from './public/map.js'
 import {traceWall} from './public/rules.js'
 import {isSniper,weapons} from './public/arsenal.js'
-import {addRounds,roundStep} from './neighbourhood-life.js'
+import {roundStep} from './neighbourhood-life.js'
 
 const {hypot,atan2,sin,cos,abs,min,max,PI}=Math
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
@@ -14,86 +15,7 @@ const turn=(n,yaw,dt)=>{
   n.yaw=atan2(sin(n.yaw),cos(n.yaw))
 }
 
-// Every stop is a physical pavement point. A shared schedule contains
-// coordinates only. Staff, queue order, inventory and pauses belong to a room.
-export const itineraries=[]
-function trip(tag,work,count,points){
-  const path=points.map(([x,z,stop='',yaw=0])=>({x,z,stop,yaw}))
-  itineraries.push({tag,work,count,path,x:path[0].x,z:path[0].z})
-}
-function circuit(tag,work,count,x,z,u,v,first,last){
-  trip(tag,work,count,[[x,z,first,PI],[u,z],[u,v,last,0],[x,v]])
-}
-circuit('station','commute',4,41.35,-492,44.65,-537,'wait','check')
-circuit('station','friends',2,46,-496,48,-503,'meet','wait')
-circuit('office','commute',3,681,-201,689,-210,'check','wait')
-circuit('office','friends',2,685,-203,686.7,-207,'meet','check')
-circuit('cinema','friends',2,-636,19,-634.3,23,'meet','wait')
-circuit('cinema','browse',3,-632,19.6,-618,24.5,'browse','wait')
-circuit('hills','friends',2,-820,-713,-818.2,-702,'meet','wait')
-circuit('hills','browse',2,-816,-718,-812,-706,'browse','check')
-circuit('home','friends',2,348,739,349.8,742,'meet','wait')
-circuit('home','browse',2,345,735,357,737,'check','browse')
-circuit('park','run',3,-246,204,-243.5,258,'stretch','rest')
-circuit('park','run',2,-269,208,-266.5,239,'rest','stretch')
-circuit('park','run',2,-106,-752,-104.5,-731,'stretch','rest')
-circuit('mountain','run',2,663,584.7,685,586.4,'stretch','rest')
-circuit('mountain','friends',2,672,588,673.8,591,'meet','rest')
-circuit('express','run',2,-435,-751,-433,-723,'stretch','rest')
-// Enter through the open eight-metre factory portal. Keep the transfer
-// loop away from the arterial road, including during the change of shift.
-circuit('industry','cargo',3,718.5,278,721.5,252,'load','unload')
-circuit('industry','cargo',3,727,296.5,745,298.3,'load','unload')
-circuit('industry','cargo',2,753,265,756,274,'load','unload')
-circuit('port','cargo',3,-230,742,-226,754,'load','unload')
-circuit('port','cargo',2,-209,739,-207.4,753,'unload','load')
-circuit('airport','commute',3,402,-698.3,437,-696.4,'wait','check')
-circuit('airport','friends',2,440,-698.1,441.8,-695.6,'meet','check')
-for(const a of decor)if(a.label?.startsWith('士林')){
-  const main=a.x===-512&&a.z===-402
-  for(const [side,offset] of main?[[-1,22],[1,30],[-1,14]]:[[1,30]]){
-    const z=a.z-offset,x=a.x
-    const booth=booths.find(b=>b.x===x+side*11&&b.z===z)
-    const {x:line}=booth.customer
-    trip('market','stall',4,[[line,z],[line,z],[line-side*1.48,z],[line-side*2.96,z],
-      [line,z+2.22],[x+side*2.55,z+2.22],[x+side*2.55,z-2.72]])
-    itineraries.at(-1).booth=booth
-  }
-}
-
-// Secondary streets use short, individually surveyed pavements, including
-// the far edges of the city. Alternate private errands and pairs of neighbours.
-for(const [tag,streets] of Object.entries({
-  cinema:[[-659,47,-656.9,58],[-970,118,-968,128],[-815,208,-805,210],[-591,242,-589,252]],
-  home:[[344,733,346,742],[-747,346,-745,356],[411,899,421,901],[61,948,71,950],[45,772,55,774],
-    [244,584,246,594],[458,636,468,638],[566,737,568,747]],
-  hills:[[-795,-725,-793,-719],[-735,-884,-733,-874],[-934,-664,-932,-654],[-948,-946,-946,-936]],
-  // Pass inside the two visible lookout sign posts at (938/946,912).
-  mountain:[[939,905,941,917],[698,749,700,759],[850,693,852,703],[889,899,891,909]],
-  office:[[914,-37,916,-27],[430,-72,432,-62],[428,-523,430,-513],[780,-457,782,-447],[854,-612,856,-602]],
-  station:[[176,-720,178,-710],[28,-926,30,-916]],
-  park:[[-328,-146,-326,-136],[-300,-270,-298,-260],[-230,-534,-228,-524],[-272,316,-270,326],[-246,224,-244,236]],
-  industry:[[913,457,915,467],[914,202,916,212],[787,376,789,386],[517,209,527,211]],
-  port:[[-228,660,-226,670],[-226,590,-224,600],[-391,777,-389,787],[-540,655,-538,665]]
-})){
-  streets.forEach(([x,z,u,v],i)=>{
-    if(tag==='industry'||tag==='port')circuit(tag,'cargo',2,x,z,u,v,'load','unload')
-    else if(tag==='park')circuit(tag,'riverside',2,x,z,u,v,'watch','stretch')
-    else if(i%2)circuit(tag,'errand',1,x,z,u,v,'collect','return')
-    else circuit(tag,'neighbours',2,x,z,u,v,'meet',tag==='mountain'?'watch':'wait')
-  })
-}
-for(const z of [-632,-159,228,595])circuit('express','shelter',2,-444,z,-442,z+21,'rest','wait')
-circuit('airport','traveller',3,414,-702,433,-700,'hail','depart')
-// Beneath A8's enclosed skybridge, between supports rather than on the ramp.
-circuit('airport','traveller',2,328.7,-689,330.6,-696,'hail','depart')
-// A porter brings a package to the transfer point. A second worker must
-// actually meet the first before carrying that same load to its destination.
-for(const [tag,x,z] of [['industry',710,249],['port',-246,752]]){
-  trip(tag,'relay',2,[[x,z,'load'],[x+6.6,z,'send'],[x+7.9,z,'receive'],[x+14,z,'unload']])
-}
-// Append rather than interleave: existing nLife-<route>-<actor> identities survive.
-addRounds(itineraries)
+export const itineraries=streetPaths(decor,regionAt,(x,z)=>booths.find(b=>b.x===x&&b.z===z))
 // Busy stalls keep their original three regulars. Every other counter
 // has its own employee without inventing a second queue across the aisle.
 const queued=new Set(itineraries.map(a=>a.booth))

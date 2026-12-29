@@ -4,6 +4,9 @@ export const riverZ=[-864,-480,432,840]
 export const riverAt=(x,z)=>x>=-204&&x<=-107.5&&Math.abs(z)<=1000
 export const onBridge=(x,z)=>x>=-336&&x<=0&&riverZ.some(k=>Math.abs(k-z)<=9)
 export const submerged=(x,z,y=0)=>riverAt(x,z)&&!(onBridge(x,z)&&y>=5)
+import {installStreetDetail} from './street-detail.js'
+import {installPlazas,plazaSurface} from './plaza-sites.js'
+import {installParkIndustry} from './park-industry.js'
 import {installArcade} from './arcade.js'
 import {installRides,rideSurface} from './rides.js'
 import {installStunts,stuntSurface} from './stunts.js'
@@ -77,6 +80,10 @@ export function basement(x,z){
   }
 }
 export function surface(x,z,previous){
+  if(z>=-143&&z<=-110&&x>=462&&x<=786){
+    const walk=plazaSurface(x,z,previous)
+    if(walk!=null)return walk
+  }
   if(z< -672&&x>=-96&&x<=192){
     const park=z< -776?rideSurface(x,z,previous):stuntSurface(x,z,previous)
     if(park!=null)return park
@@ -453,3 +460,7 @@ for(const b of solids)if(b.style==='leafRoof'&&b.rib){
   solid(b.x-Math.sign(b.rib)*b.w/2,b.z,.17,b.d,.58,b.base-.4,'roofBracket').hidden=true
 }
 installNeo(expansion)
+const streetscape={...expansion,supplySites,regionRoads,regionSpawns,circuits,districts}
+installPlazas(streetscape)
+const reserves=installParkIndustry(streetscape)
+installStreetDetail(streetscape,reserves)

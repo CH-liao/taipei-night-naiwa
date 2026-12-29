@@ -5,7 +5,7 @@ import {dropTitle,remaining} from './recovery.js'
 import {navigate,finishDelivery,guideLoss,finishLoss,setDestination} from './navigation.js'
 import {visitPoints} from './supply-points.js'
 import {destinations} from './destinations.js'
-import {lake,track} from './campus.js'
+import {lake,track,techCourts,techPlazas,techHalls} from './campus.js'
 import {districts,parking} from './world-regions.js'
 import {ramp} from './airliner.js'
 import {jetStarts,heliPads} from './summon-sites.js'
@@ -223,6 +223,37 @@ footprint(1,strip.x-strip.w/2,strip.z-strip.d/2,strip.w,strip.d)
 function place(c,x,z,w,h,scale,angle=0,cy=h/2){
   c.save();c.translate(w/2,cy);if(angle)c.rotate(angle);c.scale(scale,scale);c.translate(-x,-z)
 }
+// Both the north-up map and moving radar use the same venue footprints.
+// The navigation point stays on the pavement outside each door.
+function campusMap(c){
+  const {x,z,r,straight}=track
+  function disc(x,z,r){
+    c.beginPath();c.arc(x,z,r,0,Math.PI*2);c.fill()
+  }
+  for(const [radius,color] of [[r,'#b35847'],[r-8,'#37735b']]){
+    c.fillStyle=color;c.fillRect(x-radius,z-straight/2,2*radius,straight)
+    for(const s of [-1,1])disc(x,z+s*straight/2,radius)
+  }
+  for(const {x,z,w,d,id} of techCourts){
+    c.fillStyle=id==='basketball'?'#bd6856':id==='tennis'?'#378d89':'#4a7ba8'
+    c.fillRect(x-w/2,z-d/2,w,d)
+    c.fillStyle='#ceddd9'
+    if(id==='volleyball')c.fillRect(x-.25,z-d/2,.5,d)
+    else c.fillRect(x-w/2,z-.25,w,.5)
+  }
+  for(const {x,z,w,d,id} of techPlazas){
+    if(id==='fountain'){c.fillStyle='#68cadd';disc(x,z,w/2)}
+    if(id==='pool'){
+      c.fillStyle='#2577b4';c.fillRect(x-w/2,z-d/2,w,d)
+      c.fillStyle='#98d6e1'
+      for(let j=1;j<5;j++)c.fillRect(x-w/2,z+d*(j/5-.5),w,.29)
+    }
+  }
+  for(const {x,z,w,d,design} of techHalls){
+    c.fillStyle=design==='dorm'?'#705456':design==='gallery'?'#586586':'#405673'
+    c.fillRect(x-w/2,z-d/2,w,d)
+  }
+}
 function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
   c.fillStyle='#0a1626';c.fillRect(0,0,w,h)
   place(c,x,z,w,h,scale,angle,cy)
@@ -230,10 +261,6 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
   c.fillStyle='#26443f';c.fillRect(-1000,-1000,424,520);c.fillRect(576,528,424,472)
   c.fillStyle='#21433f'
   c.fillRect(-96,384,384,224);c.fillRect(-96,624,384,216);c.fillRect(-96,-960,288,288)
-  c.fillStyle='#935640'
-  c.fillRect(track.x-track.r,track.z-track.r-track.straight/2,track.r*2,track.straight+2*track.r)
-  c.fillStyle='#37735b'
-  c.fillRect(track.x-19,track.z-38,38,76)
   c.fillStyle='#30304c';c.fillRect(394,210,76,60)
   c.fillStyle='#205686'
   c.fillRect(lake.x-lake.w/2,lake.z-lake.d/2,lake.w,lake.d)
@@ -251,6 +278,7 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
     c.fillStyle=colors[i]
     for(const part of paths)c.fill(part[i])
   }
+  if(x+rx>=-96&&x-rx<=288&&z+rz>=624&&z-rz<=840)campusMap(c)
   c.fillStyle='#a98a62';c.fillRect(68.2,572,7.6,104);c.fillRect(48.6,466,2.8,21)
   c.fillStyle='#48b8ba'
   for(const z of [210,268])c.fillRect(394,z,76,2)
@@ -355,7 +383,8 @@ export function drawMap(canvas,state,me,large,room,view){
     canvas.points=[]
     for(const p of atlasPoints(state,me,room,size)){
       if(!visible(p))continue
-      const px=p.tag?19:21,rx=p.tag?p.name.length*10:12
+      const campus=p.use==='臺科大校園'&&p.icon===p.name
+      const px=p.tag?19:campus?15:21,rx=p.tag?p.name.length*10:campus?p.name.length*7.5:12
       if(!reserve(p,rx))continue
       label(p,p.icon,p.color,px,7)
     }
