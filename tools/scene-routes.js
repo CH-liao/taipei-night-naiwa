@@ -9,3 +9,10 @@ export const districts=[
   ['南港',[657,241,3.14],[579,192,1.57],[564,84,212,1.57]],
   ['樂園',[83,-866,0],[20,-672,1.57],[23,91,-678,3.14]]
 ]
+
+// Roadside approaches from level ground. Walk for 68 ticks, then release
+// for 37. The preview and the regression use the same starts and timing.
+export const stationWalks=[
+  ['地下道東側',111,-538,-1],['東側北坡',111,-541,-1],
+  ['地下道西側',81,-415,1],['西側北坡',81,-538,1],['東側南坡',111,-415,-1]
+].map(([name,x,z,dx])=>({name,x,z,dx,steps:68,rest:37}))

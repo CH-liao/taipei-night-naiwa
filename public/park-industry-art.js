@@ -163,8 +163,27 @@ function carousel({x,z,b,crown,rails,text},kit){
   })
 }
 
+function walkway(quad,x,z,w,d){
+  const across=w>d,run=across?w:d,width=across?d:w
+  const band=(s,t,length,depth,y,c)=>quad(x+(across?t:s),z+(across?s:t),across?length:depth,across?depth:length,y,c)
+  const y=(across?-.043:-.036)+(x===-30||x===121?.004:0)
+  band(0,0,run,width,y,across?0x968978:0x888883)
+  for(let j=1;j<run/2;j++)band(0,2*j-run/2,.046,width-1.35,y+.001,0x5d5b57)
+  for(const s of sides)for(const k of [1,2]){
+    band(s*(width-1.36)*k/5,0,run,.046,y+.002,0x62635f)
+  }
+  for(const s of sides){
+    band(s*(width/2-.36),0,run,.68,y+.001,0x40495d)
+    band(s*(width/2-.66),0,run,.09,y+.002,across?0x97d5db:0xd698a7)
+    for(let p=3;p<run;p+=6)band(s*(width/2-.27),p-run/2,1.72,.14,y+.003,0xe4c384)
+  }
+}
+
 function fountain({x,z,b,rails},kit){
   const {round,trackBox,arc,quad}=kit
+  // Continue the west entrance to the wheel apron beside the fountain.
+  // Its inner edge stays 12.7 m from the centre, outside the 12.6 m kerb.
+  walkway(quad,x-15.5,z-9.8,5.6,10)
   court(x,z,false,kit)
   guardArt(rails,kit,false)
   round(x,.345,z,b.w,b.h,b.d,0x657279)
@@ -662,22 +681,7 @@ export function drawParkIndustry(a,kit){
     }
     return
   }
-  if(part==='walkway'){
-    const {w,d}=a,across=w>d,run=across?w:d,width=across?d:w
-    const band=(s,t,length,depth,y,c)=>quad(x+(across?t:s),z+(across?s:t),across?length:depth,across?depth:length,y,c)
-    const y=(across?-.043:-.036)+(x===-30||x===121?.004:0)
-    band(0,0,run,width,y,across?0x968978:0x888883)
-    for(let j=1;j<run/2;j++)band(0,2*j-run/2,.046,width-1.35,y+.001,0x5d5b57)
-    for(const s of sides)for(const k of [1,2]){
-      band(s*(width-1.36)*k/5,0,run,.046,y+.002,0x62635f)
-    }
-    for(const s of sides){
-      band(s*(width/2-.36),0,run,.68,y+.001,0x40495d)
-      band(s*(width/2-.66),0,run,.09,y+.002,across?0x97d5db:0xd698a7)
-      for(let p=3;p<run;p+=6)band(s*(width/2-.27),p-run/2,1.72,.14,y+.003,0xe4c384)
-    }
-    return
-  }
+  if(part==='walkway')return walkway(quad,x,z,a.w,a.d)
   if(part==='paving'){
     quad(x,z,4.9,8.6,-.016,i%2?0x5a486d:0x3d5268)
     // Eight-point terrazzo stars. The central asphalt and lane markings

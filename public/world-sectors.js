@@ -1,7 +1,7 @@
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import {surfaceGeometry} from './sector-geometry.js'
-import {terrain,basement,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
+import {terrain,inStationCut,stationBed,basement,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
 import {foundation,sourceLot} from './sky-collision.js'
 import {marinas,riversideTrees} from './map.js'
 import {urbanNature,groveMaterial,registerPlantingSurface} from './urban-nature.js'
@@ -21,6 +21,7 @@ import {drawStunts} from './stunts-art.js'
 import {drawArcade} from './arcade-art.js'
 import {drawStreet} from './street-detail-art.js'
 import {drawPlaza} from './plaza-art.js'
+import {roadPaint} from './road-markings.js'
 import {drawParkIndustry} from './park-industry-art.js'
 import {drawCampus} from './campus-art.js'
 import {drawCampaign} from './beiping.js'
@@ -150,7 +151,10 @@ function* buildSector(spec,shared,job){
   for(const [x,z,w,d,tint] of spec.land){
     if(++work%32===0)yield
     const ramp=basement(x,z)
-    if(ramp==null)quad(x,z,w,d,(x,z)=>terrain(x,z)-.054,tint)
+    // The land grid splits on both wall faces and ramp breaks. At the
+    // shared x coordinates use the lower height only on the inside cell.
+    if(inStationCut(x,z))quad(x,z,w,d,(_,v)=>stationBed(v)-.054,tint)
+    else if(ramp==null)quad(x,z,w,d,(x,z)=>terrain(x,z)-.054,tint)
     else quad(x,z,w,d,(x,z)=>(basement(x,z)??ramp)-.054,0x595f64)
     if(tint===0x456446||tint===0x57725a)nature.meadow(x,z,w,d,tint,xyz,rgb)
   }
@@ -246,19 +250,20 @@ function* buildSector(spec,shared,job){
         band(s*(w/2-.93),.1,top+.026,0xf6bf45)
       }
     }
+    const {stripe,crossing,clear}=roadPaint(r,band,y)
     if(x>288&&z>=192&&z<=528&&(type==='road'||type==='boulevard')){
       if(phase>0){
         for(const side of [-1,1]){
-          band(side*(w/2+.85),1.72,.025,0x85857b)
-          band(side*(w/2+.14),.15,.04,phase%6<4?0xbb412a:0xe2c68a)
-          band(side*(w/2+1.82),.21,.036,0x494e50)
-          if(phase%5===2){
+          stripe(side*(w/2+.85),1.72,.025,0x85857b)
+          stripe(side*(w/2+.14),.15,.04,phase%6<4?0xbb412a:0xe2c68a)
+          stripe(side*(w/2+1.82),.21,.036,0x494e50)
+          if(clear&&phase%5===2){
             band(side*(w/2+2.8),1.9,.024,0x42474e,length-.4)
             for(let k=-3;k<=3;k++)band(side*(w/2+2.8),1.9,.035,0xe5d5ac,.09,k*1.12)
           }
         }
       }
-      if(phase===2){
+      if(clear&&phase===2){
         for(const side of [-1,1]){
           band(side*w*.255,.27,.048,0xf0ece0,3.6)
           for(let i=0;i<6;i++)band(side*w*.255,.2+i*.28,.049,0xf0ece0,.27,side*(2.4-i*.25))
@@ -268,40 +273,38 @@ function* buildSector(spec,shared,job){
     if(type==='road'&&interior&&length>=7&&abs(y)<.05){
       for(const side of [-1,1]){
         const offset=side*(w/2+.18)
-        band(offset,.28,.043,phase%4===1?0xe4ddd0:0x948d82)
-        if(phase%3===1)band(side*(w/2+1),1.56,.032,0x716f6b,.07)
+        stripe(offset,.28,.043,phase%4===1?0xe4ddd0:0x948d82)
+        if(clear&&phase%3===1)band(side*(w/2+1),1.56,.032,0x716f6b,.07)
       }
     }
     if(type==='road'&&abs(y)<.05&&length>7){
-      // Keep markings on the existing road envelope. At phase one the
-      // crossing is beyond the perpendicular carriageway on both axes.
-      if(phase===1){
+      if(crossing){
         for(let i=-5;i<=5;i++)band(i,.52,.056,0xdcd9c8,2.25)
         band(-w/4,w*.41,.054,0xf7f3df,.21,2.2)
       }
-      if(phase%4===1){
+      if(clear&&phase%4===1){
         band(w*.44,.26,.037,0x1d2529,1.42)
         for(let j=-3;j<=3;j++)band(w*.44,.235,.048,0x636970,.048,j*.17)
       }
     }
     if(type!=='trail'){
       if(runway?x>315&&x<905:type!=='taxiway'&&type!=='apron'&&type!=='parking'&&(interior||express||type==='bridge'||type==='hill')){
-        band(0,runway?.52:.16,top+.025,runway?0xf0ecdc:0xdda349,length*.57)
-        if(express||type==='boulevard')for(const s of [-1,1])band(s*w/4,.15,top+.022,0xfff1de,length*.49)
+        if(!crossing)stripe(0,runway?.52:.16,top+.025,runway?0xf0ecdc:0xdda349,length*.57)
+        if(express||type==='boulevard')for(const s of [-1,1])stripe(s*w/4,.15,top+.022,0xfff1de,length*.49)
       }
       for(const s of [-1,1]){
-        band(s*(w/2-.52),.11,top+.019,0xbabbb6)
+        stripe(s*(w/2-.52),.11,top+.019,0xbabbb6)
         if(runway)light(x,y+.1,z+s*(w/2-.3),.22,.15,.22,0xffeca9)
       }
     }
     if((type==='road'||type==='boulevard')&&phase>0&&length>6){
       // Alternate signed parking strips and gutter runs between crossings.
       const side=across?1:-1
-      if(phase>=3&&phase<8&&phase%2===1&&x>300&&z<144){
+      if(clear&&phase>=3&&phase<8&&phase%2===1&&x>300&&z<144){
         band(side*(w/2+2.86),2.48,.015,0x52565b,length-.65)
         for(let j=-2;j<=2;j++)band(side*(w/2+2.86),2.46,.032,0xdadcd6,.082,(length-.83)*j/4)
       }
-      if(phase%4===2)band(-side*(w/2-.24),.131,.034,0xd04f35)
+      if(phase%4===2)stripe(-side*(w/2-.24),.131,.034,0xd04f35)
     }
     if(type==='bridge'||express){
       // Slab edges on the ramps, including their underside silhouette.
@@ -401,6 +404,22 @@ function* buildSector(spec,shared,job){
         for(let j=0;j<3;j++)detail(x+side*(w/2+.018),2.31,z+(j-1)*.35,.062,1.27,.134,0x515863)
       }
       for(const side of [-1,1])light(x+side*(w/2+.032),3.145,z,.081,2.217,.104,0x80dfd2)
+    }
+    if(style==='stationRail'){
+      const along=d>w,span=max(w,d),n=ceil(span/2.4)
+      const beam=(u,y,len,height,width,c,put=box)=>put(x+(along?0:u),y,z+(along?u:0),
+        along?width:len,height,along?len:width,c)
+      beam(0,.145,span,.29,.4,0x9d9b90)
+      beam(0,.313,span,.046,.39,0xd7cfb7)
+      for(const level of [.51,.81,1.11])beam(0,level,span,.055,.065,0x325c63)
+      beam(0,h-.043,span,.086,.16,0x729196)
+      for(let i=0;i<=n;i++){
+        const u=(span-.13)*(i/n-.5)
+        beam(u,.767,.114,.862,.13,0x234751)
+        if(i%3===0||i===n)beam(u,1.035,.123,.105,.143,0xffbb4f,light)
+        if(i<n)for(let j=1;j<6;j++)beam(u+(span-.13)*j/(6*n),.767,.029,.862,.034,0x476a73,detail)
+      }
+      continue
     }
     if(style==='rail'&&x<0){
       const delta=bridgeY(x+w/2)-bridgeY(x-w/2),incline=Math.atan2(delta,w)

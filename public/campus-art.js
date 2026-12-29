@@ -82,16 +82,23 @@ function crown({x,z,h},{round,tri,quad}){
 
 function stadium({x,z},{quad,tri,light}){
   const {r,straight}=track,end=straight/2
-  const grass=0x468457,clay=0xaf4d37
-  quad(x,z,2*r,straight,.02,clay)
-  quad(x,z,2*(r-8),straight,.03,grass)
+  const grass=0x468457,clay=0xaf4d37,verge=0x45664c
+  // Each fill owns its part of a single surface. The two end fans share
+  // vertices with the inner rim of the track, including at the straights.
+  const y=.03,inside=r-8
+  quad(x,z,2*inside,straight,y,grass)
   for(const s of sides){
-    const centre=[x,.02,z+s*end]
+    quad(x+s*(r-4),z,8,straight,y,clay)
+    const centre=[x,y,z+s*end]
     for(let j=0;j<32;j++){
       const a=PI*j/32,b=PI*(j+1)/32
       const p=(angle,d,y)=>[x+s*d*cos(angle),y,z+s*(end+d*sin(angle))]
-      tri(centre,p(b,r,.02),p(a,r,.02),clay)
-      tri([x,.03,z+s*end],p(b,r-8,.03),p(a,r-8,.03),grass)
+      const A=p(a,r,y),B=p(b,r,y),C=p(a,inside,y),D=p(b,inside,y)
+      tri(centre,D,C,grass)
+      tri(A,C,D,clay);tri(A,D,B,clay)
+      // The surrounding lawn has a rectangular cut-out. Close each
+      // corner up to the exact same polygon used for the outermost lane.
+      tri([x+s*(j<16?r:-r),y,z+s*(end+r)],A,B,verge)
       for(let i=0;i<=6;i++){
         const radius=r-i*8/6
         const u=p(a,radius,.045),v=p(b,radius,.045),w=p(a,radius-.095,.045),t=p(b,radius-.095,.045)

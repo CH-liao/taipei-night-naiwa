@@ -1,4 +1,4 @@
-import {techNames as S,techNotices as signs,underpassSign} from './tech-campus.js'
+import {techNames as S,techNotices as signs,underpassSign,techCourts,techPlazas} from './tech-campus.js'
 
 const {PI,sin,cos,ceil,abs,min,max,hypot}=Math
 const both=[-1,1],iron=0x203644,stone=0xe0cdb0,white=0xe1ece5,gunmetal=0x506373
@@ -697,12 +697,29 @@ function ring({tri},x,z,r,width,color,start=0,end=PI*2,y=.061){
     tri(p(a,r-width),p(b,r-width),p(b,r),color)
   }
 }
+function border(quad,x,z,w,d,dx,dz,y,color){
+  for(const s of both){
+    quad(x+s*(w-dx)/2,z,dx,d,y,color)
+    quad(x,z+s*(d-dz)/2,w-2*dx,dz,y,color)
+  }
+}
 function court(o,kit){
   const {x,z,w,d,id}=o,{quad,panel}=kit
   const tennis=id==='tennis',basket=id==='basketball'
   const line=(a,v,u,h)=>quad(x+a,z+v,u,h,.064,white)
-  quad(x,z,w,d,.024,tennis?0x2d877f:0xb95747)
-  quad(x,z,w-.86,d-.86,.033,tennis?0x3269a2:0x307390)
+  const y=.033,edge=.43,inside=w-2*edge,length=d-2*edge,blue=tennis?0x3269a2:0x307390
+  border(quad,x,z,w,d,edge,edge,y,tennis?0x2d877f:0xb95747)
+  if(basket){
+    // Inlay the two keys too. The blue strip behind each baseline closes
+    // the last seven centimetres between the paint and the outside frame.
+    const key=4.75,flank=(inside-key)/2,strip=.5-edge
+    quad(x,z,key,d-12.6,y,blue)
+    for(const s of both){
+      quad(x+s*(key+flank)/2,z,flank,length,y,blue)
+      quad(x,z+s*(d/2-3.4),key,5.8,y,0xaa594b)
+      quad(x,z+s*(length-strip)/2,key,strip,y,blue)
+    }
+  }else quad(x,z,inside,length,y,blue)
   for(const s of both){
     line(s*(w/2-.45),0,.09,d-.9)
     line(0,s*(d/2-.45),w-.9,.09)
@@ -712,7 +729,6 @@ function court(o,kit){
     }
     if(basket){
       const v=s*(d/2-3.4)
-      quad(x,z+v,4.75,5.8,.043,0xaa594b)
       for(const t of both)line(t*2.38,v,.09,5.8)
       line(0,s*(d/2-6.3),4.8,.11)
       ring(kit,x,z+s*(d/2-6.3),1.84,.11,white)
@@ -776,7 +792,7 @@ function sports(o,kit){
   }
   if(part==='pool'){
     const {w,d}=o
-    quad(x,z,w+4,d+3,.018,0xccb897)
+    border(quad,x,z,w+4,d+3,2,1.5,.018,0xccb897)
     quad(x,z,w,d,.449,0x237da3)
     for(let i=-11;i<=11;i++)quad(x+i,z,.016,d-.36,.451,0x2b90b0)
     for(let i=-7;i<=7;i++)quad(x,z+i,w-.36,.016,.452,0x2b90b0)
@@ -894,8 +910,31 @@ function fountain({x,z,b},kit){
   }
   for(const s of both)panel(x,.31,z+s*7.04,3.35,.52,S.fountain,s<0?PI:0,'blue')
 }
+// The east path crosses a basketball court and the canteen square reaches
+// the volleyball apron. Clip these, their joints, and the turf at source.
+// No extra material, depth offset, or per-frame masking is needed.
+const sportsAreas=[...techCourts,...techPlazas.filter(p=>p.id==='field'||p.id==='pool')]
+  .map(({id,x,z,w,d})=>{
+    const dx=w/2+(id==='pool'?2:0),dz=d/2+(id==='pool'?1.5:0)
+    return {left:x-dx,right:x+dx,top:z-dz,bottom:z+dz}
+  })
+function outsideSports(quad,l,t,r,b,y,color,start=0){
+  if(r-l<1e-6||b-t<1e-6)return
+  for(let i=start;i<sportsAreas.length;i++){
+    const {left,right,top,bottom}=sportsAreas[i]
+    if(l>=right||r<=left||t>=bottom||b<=top)continue
+    outsideSports(quad,l,t,left,b,y,color,i+1)
+    outsideSports(quad,right,t,r,b,y,color,i+1)
+    outsideSports(quad,max(l,left),t,min(r,right),top,y,color,i+1)
+    outsideSports(quad,max(l,left),bottom,min(r,right),b,y,color,i+1)
+    return
+  }
+  quad((l+r)/2,(t+b)/2,r-l,b-t,y,color)
+}
 function plaza({part,x,z,w,d},kit){
-  const {quad,box,panel,detail,round,light,incline}=kit
+  const {box,panel,detail,round,light,incline}=kit
+  const quad=(u,v,width,depth,y,color)=>
+    outsideSports(kit.quad,u-width/2,v-depth/2,u+width/2,v+depth/2,y,color)
   if(part==='lawn'){
     const n=ceil(d/7)
     for(let i=0;i<n;i++){

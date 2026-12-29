@@ -55,12 +55,15 @@ function gridRegion(x,z){
 }
 const {abs,min,max,sin,cos}=Math
 const ramp=(t,n)=>min(1,max(0,t/n))
+// The busway is bounded by vertical retaining walls, not banks. Outside
+// their inner faces both pavements stay at street level all the way along.
+export const inStationCut=(x,z)=>abs(x-96)<8&&abs(z+480)<87
+export const stationBed=z=>-6*ramp(87-abs(z+480),48)
 export function terrain(x,z){
   if(x>=394&&x<=470&&z>=210&&z<=270)return arenaFloor(x,z)??0
   if(x>576&&z>528)return min((x-576)*.22,(z-528)*.21,77)
   if(x< -576&&z< -480)return min((-x-576)*.135,(-z-480)*.11,36)*(1+.08*sin(x/54)*cos(z/60))
-  // A recessed station busway under the east-west boulevard.
-  if(abs(x-96)<10&&abs(z+480)<87)return -6*min(ramp(87-abs(z+480),48),ramp(10-abs(x-96),2))
+  if(inStationCut(x,z))return stationBed(z)
   return 0
 }
 export const bridgeY=x=>6*min(ramp(x+336,72),ramp(-x,72))
@@ -204,7 +207,16 @@ for(let z=-750;z<756;z+=12)for(const s of [-1,1]){
 for(let z=-624;z<666;z+=48)if(zs.every(t=>abs(t-z)>14)){
   solid(-448,z,3.2,2.5,7.1)
 }
-for(const s of [-1,1])solid(96+s*8.2,-480,.4,174,6,-6,'tile')
+// Close only the open edges of the cutting. The south rail is in two
+// lengths so its end posts abut the existing sign supports at z=-464.
+for(const s of [-1,1]){
+  const x=96+s*8.2
+  solid(x,-480,.4,174,6,-6,'tile')
+  for(const [a,b] of [[-567,-491],[-469,-464.16],[-463.84,-393]]){
+    solid(x,(a+b)/2,.4,b-a,1.28,0,'stationRail')
+  }
+  solid(96,-480+s*10.8,16.8,.4,1.28,0,'stationRail')
+}
 solid(96,-480,20,22,.68,-.68,'deck')
 sign(96,-464,2.6,'地下道　↓　車站')
 for(let i=0;i<8;i++){

@@ -3,7 +3,7 @@
 // in the public release. Run from the project root with Node.
 import {createServer} from 'node:http'
 import {build} from 'esbuild'
-import {districts} from './scene-routes.js'
+import {districts,stationWalks} from './scene-routes.js'
 const shots=[
   ['校門',[25,2,613],[24,6,638]],
   ['噴水池',[30,2.1,639],[17,4.8,658]],
@@ -40,6 +40,13 @@ const shots=[
   ['樂園噴泉',[66,2,-802],[50,2,-811],0],
   ['警衛亭',[16,1.7,629.4],[15.2,1.9,634]],
   ['水道',[237.4,1.75,788],[225,1,788]],
+  ...stationWalks.map(w=>[w.name,null,null,1,{mode:0,route:[w.x,w.z,w.dx*Math.PI/2],walk:w}]),
+  ['地下道南行',null,null,1,{mode:1,route:[96,-570,0],speed:24,ticks:225}],
+  ['地下道北行',null,null,1,{mode:1,route:[96,-390,Math.PI],speed:24,ticks:225}],
+  ['地下道上層',null,null,1,{mode:1,route:[80,-480,Math.PI/2]}],
+  ['信義斑馬線',null,null,1,{mode:1,route:[576,-65,Math.PI]}],
+  ['球場低飛',null,null,1,{mode:2,route:[190,58,566,0]}],
+  ['球場高飛',null,null,1,{mode:2,route:[190,110,499,0]}],
   ...districts.flatMap(([area,...routes],district)=>routes.map((route,mode)=>
     [area+['步行','駕駛','飛行'][mode],null,null,[2,3,6].includes(district)?0:1,{mode,route}]))
 ]
@@ -47,7 +54,7 @@ const html=`<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>台
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{margin:0;background:#0e1721;color:#ebf0f1;font:15px system-ui}
 nav{display:flex;flex-wrap:wrap;gap:3px;padding:6px;max-height:27vh;overflow:auto}button{font:13px system-ui;background:#223448;color:white;padding:4px 7px;border:none;border-radius:4px;cursor:pointer}button:hover{background:#34606c}
-button[aria-pressed=true]{background:#aa4725}canvas{display:block;width:100%}div{float:right;margin:0 7px}output{display:block;font-size:12px;line-height:29px;padding:0 8px 6px;white-space:nowrap}</style>
+button[aria-pressed=true]{background:#aa4725}canvas{display:block;width:100%}div{float:right;margin:0 7px}output{display:block;font-size:12px;line-height:29px;padding:0 8px 6px;overflow-wrap:anywhere}</style>
 <nav>${shots.map(([label])=>'<button>'+label+'</button>').join('')}</nav><div><input type="range" aria-label="沿路移動" min="0" max="100" value="0" hidden style="width:74px;vertical-align:middle"> <button>日夜切換</button> <button>播放動態</button></div>
 <output>載入本機場景…</output><canvas></canvas><script type="module" src="/scene.js"></script></html>`
 const source=`
@@ -70,18 +77,21 @@ try{
   scene.add(sectors.boards)
   let index=0,night=false,token=0,playing=false
   const empty=new Map(),actors=new Map(),progress=document.querySelector('input')
-  function sample({mode,route}){
+  function sample({mode,route,walk,speed,ticks}){
     const kind=['walker','sport','heli'][mode],flying=mode===2
     const [x,y,z,yaw]=flying?route:[route[0],0,route[1],route[2]]
-    const step={id:'c1',x,y,z,yaw,hp:(roadSpecs[kind]??craftSpecs[kind])?.hp??100,kind,speed:[0,8,16][mode],lateral:0,pitch:0,bank:0,
+    const step={id:'c1',x,y,z,yaw,hp:(roadSpecs[kind]??craftSpecs[kind])?.hp??100,kind,speed:speed??[0,8,16][mode],lateral:0,pitch:0,bank:0,
       seats:['p1'],gear:0,rpm:1,spin:0,steer:0,deploy:0,vy:0,stamina:100,weapon:0}
     const me={...step,hp:100,id:'p1',vehicle:mode?step.id:null,seat:0,action:'idle',age:1}
     const view={yaw,pitch:flying?-.55:mode?-.13:-.09,pos:me}
     const vx=Math.sin(yaw),vz=Math.cos(yaw),frames=[{...step}]
     const cars=new Map(),craft=new Map(),follow=followCamera(camera)
-    const total=[35,120,150][mode]
+    const total=walk?walk.steps+walk.rest:ticks??[35,120,150][mode]
     for(let i=0;i<total;i++){
-      if(!mode)movePlayer(step,{x:vx,z:vz},1/30,[],[])
+      if(!mode){
+        const input=walk?(i<walk.steps?{x:walk.dx}:{}):{x:vx,z:vz}
+        movePlayer(step,input,1/30,[],[])
+      }
       else if(flying){step.x+=vx*step.speed/30;step.z+=vz*step.speed/30}
       else{
         const old=frames.at(-1),sweep=roadSweep(step,old,1/30)
@@ -101,12 +111,13 @@ try{
     return (fraction,t)=>{
       const pose=frames[Math.round(total*fraction)]
       if(mode)(flying?craft:cars).set(step.id,pose)
-      else Object.assign(me,pose,{id:'p1',action:'walk'})
+      else Object.assign(me,pose,{id:'p1',action:pose.speed?'walk':'idle'})
       mesh.position.copy(pose);mesh.rotation.y=yaw
       mesh.userData.update?.(mode?pose:me,t,1/30,0,-1,t)
       const rig=follow(cameraAnchor(cars,me,view,craft,t),me,view,cars,1/30,craft)
       mesh.visible=!rig.hideSelf||!!mode
       camera.fov=rig.fov;camera.updateProjectionMatrix()
+      if(walk)progress.setAttribute('aria-valuetext',[pose.x,pose.y,pose.z].map(v=>v.toFixed(3)).join(', '))
       return mode?pose:null
     }
   }
@@ -116,6 +127,7 @@ try{
     for(const m of actors.values())m.visible=false
     const track=route&&sample(route)
     progress.hidden=!track
+    progress.removeAttribute('aria-valuetext')
     const from=Number(progress.value)/100
     let startTime=0,peak=0
     buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===shots.length?night:i===shots.length+1?playing:index===i))
@@ -149,7 +161,8 @@ try{
           buttons.at(-1).setAttribute('aria-pressed',false)
         }
         if(playing)requestAnimationFrame(load)
-        status.textContent=name+' · '+(night?'夜間':'白天')+' · '+renderer.info.render.calls+' 批 · '+renderer.info.render.triangles+' 三角形 · '+peak.toFixed(1)+' ms'
+        const position=route?.walk?' · ('+progress.getAttribute('aria-valuetext')+')':''
+        status.textContent=name+position+' · '+(night?'夜間':'白天')+' · '+renderer.info.render.calls+' 批 · '+renderer.info.render.triangles+' 三角形 · '+peak.toFixed(1)+' ms'
       }catch(e){status.textContent=String(e)}
     }
     requestAnimationFrame(load)
