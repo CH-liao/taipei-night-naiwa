@@ -333,10 +333,15 @@ function beginDescent(world,p,v,height){
   const dive=height>(v?28:24)
   p._.descent={yaw,x:v?sin(yaw)*speed+cos(yaw)*side:p.walkX||0,
     z:v?cos(yaw)*speed-sin(yaw)*side:p.walkZ||0,turn:0}
+  // Carry a bounded part of the airframe momentum, preserving direction.
+  // Retire its steering packet before accepting the first canopy controls.
+  const rig=p._.descent,ratio=min(1,(dive?26:18)/(hypot(rig.x,rig.z)||1))
+  rig.x*=ratio;rig.z*=ratio
+  if(v){p._.input={};p._.controlYaw=yaw;p._.jump=false}
   Object.assign(p,{airborne:true,parachute:true,skydive:dive,canopy:dive?'dive':'open',chuteTime:0,
     bankInput:0,pendulum:0,trimInput:0,flare:0,yaw,bodyYaw:yaw,
     action:dive?'skydive':'parachute',age:0,aim:false,crouch:false,
-    vy:dive?(v?.vy??p.vy??0):-1.4})
+    vy:dive?clamp(v?.vy??p.vy??0,-32,5):-1.4})
   p._.deploy=false
   if(!dive)chuteSound(world,p,'canopyOpen')
 }
@@ -371,22 +376,42 @@ function canopyStep(world,p,dt){
   rig.yaw=wrap(rig.yaw+p.bankInput*(dive?1.26:1.57)*dt*(1-.55*flare))
   p.yaw=p.bodyYaw=rig.yaw
   const trim=p.trimInput,brake=max(0,-trim),push=max(0,trim)
-  const target=dive?9+9*trim:(8.6+5*push-6.8*brake)*(1-.54*flare)
+  const target=dive?4+14*push-4*brake:(4.6+9*push-4.25*brake)*(1-.54*flare)
   const slip=dive?p.bankInput*5:0,drag=dive?1.95:1.1+open*4
+  const prevX=rig.x,prevZ=rig.z
   rig.x=approachAir(rig.x,sin(rig.yaw)*target+cos(rig.yaw)*slip,drag,dt)
   rig.z=approachAir(rig.z,cos(rig.yaw)*target-sin(rig.yaw)*slip,drag,dt)
+  // Keep the tangent and damp only motion toward the boundary. An
+  // aircraft may have exited beyond the playable surface. In that case,
+  // steer the integrator itself back in, without a position override.
+  function contain(pos,velocity,lo,hi,previous){
+    const margin=min(pos-lo,hi-pos),sign=pos-lo<hi-pos?1:-1
+    if(margin>=22)return velocity
+    const inward=velocity*sign
+    if(margin<0){
+      const returnSpeed=min(16,2-margin*.8)
+      // Use last tick's actual velocity. Outward input cannot reset the
+      // correction every frame, even during the last metre of descent.
+      return sign*approachAir(previous*sign,max(returnSpeed,inward),3.6,dt)
+    }
+    return sign*max(inward,-min(margin/dt,margin*1.44))
+  }
+  rig.x=contain(p.x,rig.x,bounds.minX+.5,bounds.maxX-.5,prevX)
+  rig.z=contain(p.z,rig.z,bounds.minZ+.5,bounds.maxZ-.5,prevZ)
   const sink=(4.1+1.9*push-2.25*brake)*(1-.65*flare)
   if(dive)p.vy=approachAir(p.vy,-29-5*trim,1.13,dt)
   else p.vy=approachAir(p.vy,-sink,1+open*11,dt)
   return [rig.x*dt,rig.z*dt]
 }
-function touchDown(world,p,floor){
+function touchDown(world,p,floor,rate){
   const run=p.speed>6.5&&p.trimInput>.18
   const speed=min(p.speed,run?6:3)
   arrive(p,{...p,y:floor})
   Object.assign(p,{canopy:run?'roll':'step',chuteTime:0,action:run?'chuteRoll':'chuteStep',flare:1,skydive:false})
   p._.landingSpeed=speed
   chuteSound(world,p,'canopyLand')
+  world.fallImpact(p,rate)
+  if(p.bail)p.canopy=null
 }
 function finishLanding(world,p,dt){
   p.chuteTime+=dt
@@ -416,15 +441,8 @@ export function specialMovement(world,p,dt){
   m.jump=false
   const speed=i.sprint?3.8:2.6
   if(!swim&&!m.descent)beginDescent(world,p,null,p.y-level(p))
+  const initialVy=p.vy
   let [dx,dz]=swim?[(i.x||0)*speed*dt,(i.z||0)*speed*dt]:canopyStep(world,p,dt)
-  if(!swim&&!river(p.x,p.z)&&!inland(p.x,p.z)){
-    // Aircraft can range beyond the city. Glide towards the nearest safe
-    // surface before descending below the last few metres.
-    const sx=clamp(p.x,bounds.minX+4,bounds.maxX-4)-p.x
-    const sz=clamp(p.z,bounds.minZ+4,bounds.maxZ-4)-p.z
-    const k=min(1,dt*24/(hypot(sx,sz)||1))
-    dx=sx*k;dz=sz*k
-  }
   const before={x:p.x,y:p.y,z:p.z}
   if(swim){
     if(pullUp(world,p,dt))return true
@@ -441,7 +459,7 @@ export function specialMovement(world,p,dt){
     const steps=Math.ceil(abs(offset)/.2),step=offset/steps
     for(let n=0;n<steps;n++){
       p[axis]+=step
-      if(!open(world,p,p)){p[axis]-=step;break}
+      if(!open(world,p,p)){p[axis]-=step;if(!swim)m.descent[axis]=0;break}
     }
   }
   p.speed=distance(before,p)/dt
@@ -454,9 +472,10 @@ export function specialMovement(world,p,dt){
       if(wet){
         enterWater(world,p,1.22)
       }else if(inland(p.x,p.z)){
-        touchDown(world,p,floor)
+        const fraction=clamp((before.y-floor)/max(.0001,before.y-p.y),0,1)
+        touchDown(world,p,floor,max(0,-initialVy-(p.vy-initialVy)*fraction))
         return true
-      }else p.y=1
+      }else {p.y=0;p.vy=0}
     }
   }
   const action=p.swimming?'swim':p.skydive?'skydive':'parachute'

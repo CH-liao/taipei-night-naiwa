@@ -101,23 +101,24 @@ test('the visible ends of long campus names lead to their door, outside the icon
   }
 })
 
-test('marker hits remain selectable and an unmarked courtyard is a free pin',t=>{
+test('hidden shops and jobs do not intercept clicks, landmarks remain selectable and an unmarked courtyard is a free pin',t=>{
   const {click,show,room,me,map,state}=atlas(t)
   const shop=shops.find(p=>p.id==='gongguan')
   show(96,690,760)
   click(shop)
-  assert.deepEqual(dest(room.pin),dest(shop))
+  assert.equal(room.pin.name,'國立臺灣科技大學')
+  assert.ok(!map.points.some(p=>p.name===shop.name))
   const job=allContracts[0].steps[0]
   me.job={kind:0,index:0}
   show(job.x,job.z,192)
-  assert.ok(map.points.some(p=>p.icon==='★'))
+  assert.ok(!map.points.some(p=>p.icon==='★'||p.name===job.name))
   click(job)
-  assert.deepEqual(dest(room.pin),dest(job))
+  assert.notEqual(room.pin.name,job.name)
   const stand={...shop,x:103,z:680}
   state.shops.set(stand.id,stand)
   show(103,689,254)
   click({x:103,z:681.2})
-  assert.deepEqual(dest(room.pin),dest(stand))
+  assert.notEqual(room.pin.name,stand.name)
   click({x:103,z:689})
   assert.deepEqual(dest(room.pin),door('t4'))
   for(const [x,z] of [[24,688],[72,624],[14.2,655.2],[138,634],[187,673]])assert.equal(campusTarget(x,z),null)

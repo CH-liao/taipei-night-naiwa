@@ -34,7 +34,7 @@ function nightSky(){
   return cube
 }
 const reflections=nightSky()
-const lights=[ice,cyan,amber,red,blue]
+const lights=[ice,cyan,amber,red,blue,0xa065ff,0x79ffdf]
 const slots=5+lights.length
 function table(pixel,srgb=false,rows=1){
   const bytes=new Uint8Array(slots*rows*4)

@@ -29,7 +29,7 @@ for(const kind of Object.keys(stations))test(kind+' • solo gunner centre clear
     assert.ok(ray.ray.direction.distanceTo(direction(yaw,pitch))<1e-7)
     const motor={}
     let command
-    for(let j=0;j<36;j++){
+    for(let j=0;j<Math.max(36,Math.ceil(30*Math.PI/stations[kind].rate)+15);j++){
       const target=aimFromSight(v,camera.position,rig.dir,[],[],null),i={}
       me.pitch=pitch
       const delta=target.yaw-yaw
@@ -62,11 +62,11 @@ for(const kind of Object.keys(stations))test(kind+' • solo gunner centre clear
 // (e.g. a fixed-wing nose gun cannot shoot back through the fuselage).
 for(const kind of Object.keys(stations))test(kind+' · clear forward sight matches the simulated impact dot',()=>{
   const air=!!craftSpecs[kind],map=new Map(),empty=new Map()
-  const v={kind,id:'v',x:500,z:-840,y:air?36:0,yaw:0,hp:100,seats:['p'],grounded:!air,_:{}}
+  const v={kind,id:'v',x:kind==='frigate'?-1250:500,z:kind==='salvo'?-932:-840,y:air?36:0,yaw:0,hp:100,seats:['p'],grounded:!air,_:{}}
   const me={kind,id:'p',hp:100,vehicle:v.id,seat:0,_:{input:{}}}
   map.set(v.id,v)
   for(const firstPerson of [false,true])for(const aim of [false,true]){
-    for(const pitch of air?[-.4,-.75,-1.15]:[-.14,-.22]){
+    for(const pitch of kind==='frigate'?[-.05,-.12,-.22]:kind==='salvo'?[0,-.04]:air?[-.4,-.75,-1.15]:[-.14,-.22]){
       const camera=new PerspectiveCamera(60,1.6,.05,700)
       const yaw=0,view={yaw,pitch,aim,settings:{firstPerson,distance:1}}
       const rig=followCamera(camera)(seatPose(v,0),me,view,air?empty:map,1/30,air?map:empty)
@@ -80,7 +80,7 @@ for(const kind of Object.keys(stations))test(kind+' · clear forward sight match
       camera.updateMatrixWorld()
       const motor={},sight=()=>aimFromSight(v,camera.position,rig.dir,[],[],null)
       me.pitch=pitch
-      for(let j=0;j<36;j++){
+      for(let j=0;j<Math.max(36,Math.ceil(30*Math.PI/stations[kind].rate)+15);j++){
         const goal=sight(),input={}
         mountedInput(me,input,{yaw,pitch,aim,aimOffset:[goal.yaw,goal.pitch-pitch]})
         traverse(v,input,motor,1/30,[],null)

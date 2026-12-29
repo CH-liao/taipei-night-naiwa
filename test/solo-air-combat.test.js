@@ -67,9 +67,48 @@ for(const kind of Object.keys(stations).filter(guided))test(kind+' · seeker ign
 for(const kind of Object.keys(stations))test(kind+' · 30 Hz fine corrections use servo damping or instantaneous saucer aim',()=>{
   const v={kind,x:500,y:120,z:-830,yaw:0,speed:35}
   traverse(v,{yaw:.012,pitch:.012},{},dt,[])
-  const error=kind==='ufo'||kind==='ufo2'?0:.001
+  const error=kind==='ufo'||kind==='ufo2'||kind==='hive'?0:.001
   assert.ok(Math.abs(.012-v.turret-error)<1e-7)
   assert.ok(Math.abs(.012-v.elevation-error)<1e-7)
+})
+for(const occupied of [true,false])test('seeker bracket, launch and bolt agree with '+(occupied?'a distant passenger':'NPC traffic only'),()=>{
+  const {w,a,b,v}=fixture('jet')
+  const npc=parkedCraft({kind:'heli',x:500,y:120,z:-791,yaw:0},901)
+  npc.seats[0]='npc'
+  const other=parkedCraft({kind:'heli',x:515,y:120,z:-728,yaw:0},902)
+  if(occupied)w.board(b,other,1,true)
+  const expected=occupied?other.id:npc.id
+  w.craft.push(npc,other)
+  a._.input={aim:true,lockRay:{aim:true,yaw:0,pitch:0},coax:true}
+  v.target=npc.id;v.lock=.9
+  for(let i=0;i<30;i++)w.flightLock(v,a,w.craft,dt)
+  assert.deepEqual([v.target,v.lock],[expected,1])
+  a._.launch=true
+  w.flightLock(v,a,w.craft,dt)
+  assert.equal(w.events.findLast(e=>e.type==='launch').target,expected)
+  assert.equal(w.projectiles.at(-1).target,expected)
+})
+for(const kind of ['jet','stealth','vtol','mirage'])test(kind+' · only a held right button acquires, release before launch clears guidance',()=>{
+  const {w,a,b,v}=fixture(kind)
+  const other=parkedCraft({kind:'heli',x:500,y:120,z:-770,yaw:0},902)
+  w.craft.push(other)
+  w.board(b,other,0,true)
+  w.actors=[a,b]
+  function step(aim,fire=false){
+    w.input(a.id,{flight:true,coax:true,aim,fire,yaw:0,pitch:0})
+    w.flightLock(v,a,w.craft,dt)
+  }
+  for(let i=0;i<32;i++)step(false)
+  assert.deepEqual([v.target,v.lock],[null,0])
+  for(let i=0;i<32;i++)step(true)
+  assert.deepEqual([v.target,v.lock],[other.id,1])
+  step(false)
+  assert.deepEqual([v.target,v.lock],[null,0])
+  step(false,true)
+  const g=w.projectiles.at(-1)
+  assert.equal(g.target,null)
+  for(let i=0;i<3;i++)w.boltStep(g,dt)
+  assert.equal(g.target,null)
 })
 test('a steady aircraft follows downward aim more precisely than one strafing at speed',()=>{
   const miss=lateral=>{

@@ -5,6 +5,8 @@ import {curbs} from './roadside.js'
 // [boarding position, sill height, hatch half-span, mechanism]. Aircraft
 // use the fuselage and canopy here, never the span of the wings.
 const profiles={
+  salvo:[1.88,1.125,.71,'cab'],mammoth:[2.43,1.38,.74,'cab'],fang:[1.55,.21,.8,'canopy'],
+  frigate:[5.04,3.98,.86],hive:[10.9,3.42,.9],mirage:[1.64,.39,.84,'canopy'],
   f1:[1.42,.14,.78,'canopy'],buggy:[1.63,.44,.74],gt1:[1.39,.14,.86,'canopy'],
   amphibian:[1.46,.489,.56],military:[1.57,.47,.59,'cab'],armored:[1.74,.74,.61,'cab'],semi:[1.8,1.09,.64,'cab'],
   ambulance:[1.65,.45,.67,'cab'],firetruck:[1.78,.87,.62,'cab'],
@@ -21,6 +23,7 @@ const profiles={
 // points are on the two lips left by the open cockpit. The offsets and
 // the available room over the sill vary even for the two race chassis.
 const cockpits={
+  fang:{stand:1.357,back:[1.01,.77,-.44],front:[1.017,.77,.42],crouch:.617,over:.273,shift:.438},
   f1:{stand:1.152,back:[.802,.575,-.825],front:[.824,.575,.30],crouch:.492,over:.253,shift:.442},
   gt1:{stand:1.284,back:[.94,.575,-.824],front:[.973,.51,.30],crouch:.427,over:.226,shift:.465},
   dragster:{stand:.844,back:[.45,.64,-.42],front:[.405,.64,.39],crouch:.537,over:.302,shift:.413},
@@ -40,6 +43,7 @@ const mix=(a,b,u)=>a+(b-a)*u
 // Distances are metres in chassis space. A shore step begins at quay level,
 // half a metre above the waterline. Only powered machinery rides a lift.
 const profilesByKind={
+  salvo:['cab',5,.251],mammoth:['cab',6,.248],mirage:['jet',2,.214],
   amphibian:['cab',1,.31],military:['cab',1,.34],armored:['cab',2,.245],semi:['cab',3,.229],
   ambulance:['cab',1,.31],firetruck:['cab',3,.231],bus:['coach',2,.258],
   tank:['track',2,.264],apc:['track',3,.225],railtank:['track',1,.33],
@@ -78,7 +82,7 @@ function footpath(kind,seat,side,t,outer,landing,top){
 // a corner of the pad straddles it. Test the deployed footprint, not
 // the wheel contact at the centre of the vehicle. Thickness includes
 // the bottom gussets, so the rails and tread can slide out together.
-const depth={ufo2:.091,ufo:.123,mech:.165,skyfort:.161,spider:.098}
+const depth={hive:.16,ufo2:.091,ufo:.123,mech:.165,skyfort:.161,spider:.098}
 function liftStop(kind,v,side,outer,landing){
   if(!v||v.y>.26||!depth[kind])return 0
   const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
@@ -105,9 +109,9 @@ export function accessAt(kind,seat,side,t,v){
   const racing=kind==='f1'||kind==='gt1'
   const fireCab=kind==='firetruck'&&seat<2
   const landing=behindBoom?z-.51:kind==='vtol'?z+.74:racing?z-.26:
-    hinged?z+(fireCab?.193:-.22):z
+    hinged?z+(kind==='mammoth'?-.32:fireCab?.193:-.22):z
   const rise=seat?Math.min(deck,Math.max(.12,y-.32)):deck
-  const wing=kind==='b2'||kind==='stealth'
+  const wing=kind==='b2'||kind==='mirage'||kind==='stealth'
   // Open the wide aft panel before the elbows reach it, and keep the
   // longer sills clear until the last shoe swings into the footwell.
   const wide=kind==='bizjet'&&seat>=4

@@ -149,7 +149,9 @@ body:has(#panel[open]) #reloadDial{display:none}
 #banner{top:14%;color:var(--yellow)}#prompt{bottom:16%;background:#090e20d9;padding:9px 17px;border-radius:6px;font-size:14px}
 #prompt:empty{display:none}
 #hud:has(#down:not([hidden])) :is(#kit,#radar,#wound,#injury,#marker,#mountedMark,#direction,#damage,#finish,#breakNotice,.tag){display:none}
-#down{inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#20091242,#260610b5 75%,#15040be8);backdrop-filter:grayscale(.92);z-index:5;text-align:center}
+#down{inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#20091242,#260610b5 75%,#15040be8);animation:impactFade .36s ease-out both;z-index:5;text-align:center}
+@keyframes impactFade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#down{animation:none}}
 #down>div{width:100%;padding:4vh 0;background:linear-gradient(90deg,transparent,#0b0c19cf 38% 62%,transparent)}
 #down small{letter-spacing:.46em;color:#ff8a8d;margin-left:.46em}
 #down strong{display:block;font-size:clamp(38px,8vmin,86px);font-weight:900;letter-spacing:.12em;margin:.15em 0 .15em .12em;text-shadow:0 3px 18px #b12a3d77}

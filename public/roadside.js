@@ -62,7 +62,7 @@ export function tyreRadius(v,i,r){
 // Called after suspension, with the pre-sweep position in old. Store vertical
 // speed in world coordinates and clearance separately. Re-projecting on each
 // tick allows the road to rise under a wheel without launching a second jump.
-const preload={buggy:3.08,military:2.45,dirtbike:4.35}
+const preload={mammoth:3.78,buggy:3.08,military:2.45,dirtbike:4.35}
 export function jumpCommand(v,input){
   return !!(input?.jump&&input.sprint&&preload[v.kind])
 }

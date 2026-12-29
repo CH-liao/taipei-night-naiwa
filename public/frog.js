@@ -446,6 +446,10 @@ export function makeFrog(role, variant = 0, job) {
         mesh.quaternion.premultiply(slopeQuat.setFromAxisAngle(upper.set(cos(yaw),0,sin(yaw)),slope*p.fall))
       }
     }
+    if(s.tumble&&!seat){
+      mesh.rotation.x-=s.tumble*.72
+      mesh.rotation.z+=s.tumble*.23*Math.sin(7*(s.age||0))
+    }
     const offset=s.variant??variant
     const t = time + offset * 1.73 + (Number(s.id?.slice(1)) || 0) * .093
     pivot(b.torso, .66, p.lean, p.tilt)

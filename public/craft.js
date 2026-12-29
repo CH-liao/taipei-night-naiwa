@@ -7,6 +7,7 @@ import {hardpoints} from './mount-data.js'
 import {pilotPanel} from './fleet-craft-instruments.js'
 import {sportFinish,sportGlass} from './sport-custom.js'
 import {ground,water} from './map.js'
+import {nightCraft,wingRig,articulate} from './night-craft.js'
 import {fleetCraft,passengerLivery} from './fleet-craft-art.js'
 import {newCraft} from './fleet-craft-data.js'
 import {parts,finish,chrome,carbon,rubber,dark,ice,cyan,red,amber,enamel} from './coach.js'
@@ -546,7 +547,8 @@ export function buildCraft(kind){
   function part(name,data,position){
     moving.push({name,geometry:data.finishMesh(),position})
   }
-  if(newCraft[kind])fleetCraft(kind,frame,part,panes)
+  if(nightCraft[kind])nightCraft[kind](frame,part,panes)
+  else if(newCraft[kind])fleetCraft(kind,frame,part,panes)
   if(kind==='heli')helicopter(frame,panes,part)
   if(kind==='jet')jet(frame,panes,part)
   if(kind==='jet'||kind==='stealth'||kind==='vtol')interceptKit(frame,kind)
@@ -569,7 +571,7 @@ export function buildCraft(kind){
     if(kind!=='boat'&&kind!=='sub'){
       // Keep the console under the narrowing windscreen, even with
       // asymmetric pilot positions in the side-by-side seats.
-      const span={b2:.827,stealth:.639,vtol:.594,skycar:1.311,catamaran:1.137,
+      const span={mirage:.62,b2:.827,stealth:.639,vtol:.594,skycar:1.311,catamaran:1.137,
         heli:1.674,jet:.83,gunship:.821,bizjet:1.591,tandem:1.866}
       frame.add(carbon,0,dashY+.554,z+.866,span[kind]??1.673,.214,.346,.091)
     }
@@ -593,7 +595,7 @@ export function buildCraft(kind){
   // The hull and exterior weapon supports share a draw call. Keep the
   // index boundary so tools can measure the hull and the pods separately.
   const hullIndices=frame.count()
-  if(hardpoints[kind]&&kind!=='gunship')chinPod(kind,frame,part)
+  if(hardpoints[kind]&&!nightCraft[kind]&&kind!=='gunship')chinPod(kind,frame,part)
   const closedFrame=frame.finishMesh()
   closedFrame.userData.hullIndices=hullIndices
   return {closedFrame,closedGlass:panes.length?glass.finishMesh():null,panes,moving}
@@ -702,6 +704,7 @@ export function makeCraft(kind,variant,model){
   const group=new T.Group(),stock=craftFinish(kind)
   let paint=stock,glass,originalGlass,style=0,kit=0
   const body=new T.Mesh(model.closedFrame,paint)
+  const wing=wingRig(group,kind,model)
   const field=kind==='ufo'&&driveField()
   if(field)group.add(field)
   const wreck=wreckShell(body,kind)
@@ -768,6 +771,7 @@ export function makeCraft(kind,variant,model){
       wreck.restore()
       wear.update(v.damage)
     }else wreck.pose(v)
+    wing?.(v)
     panel.update(v,time,seat)
     if(kind==='jetpack')harness=v.boarding?harnessAmount(v.boarding.phase):clampHarness(harness,!!v.seats?.[0],dt)
     rotor=(rotor+rpm*dt*27)%tau
@@ -784,6 +788,8 @@ export function makeCraft(kind,variant,model){
         delete m.userData.brokenMount
       }
       switch(m.name){
+        case 'battery':case 'bore':articulate(m,v);break
+        case 'iris':m.rotation.y=time*1.23;break
         case 'driveRim':
           m.rotation.y=rotor
           m.material=field.visible?litRim:paint

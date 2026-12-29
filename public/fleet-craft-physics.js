@@ -22,9 +22,12 @@ export function forwardThrust(i,speed,target,drive){
 // Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
 // altitude rate, vertical response, roll gain and lateral compliance.
 export const initialTrim={
-  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,16.2],ufo:[22.95,20.25,27,2.02,14.85],heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
+  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,32.4],ufo:[22.95,20.25,27,2.02,29.7],heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
 }
 const trim={
+  frigate:[3.35,.72,4.4,.43,0,0,.049,.21],
+  hive:[11,8,16,1.55,11,19,.09,.36],
+  mirage:[15.8,1.93,16.7,1.21,18,18,.71,.097],
   b2:[12.5,1.8,14,.88,15,14,.53,.036],
   stealth:[15.6,2.15,15,1.08,18,18,.66,.045],
   bizjet:[8.7,1.55,8.8,.74,10,9,.51,.034],
@@ -68,7 +71,8 @@ export function craftTune(v){
 const foldedRatio=.78
 export function specialAirLimit(v){
   const k=v.kind
-  if(k!=='hoverbike'&&k!=='hovercar'&&k!=='skycar'&&k!=='jetpack')return Infinity
+  if(k==='hoverbike')return 125/3.6
+  if(k!=='hovercar'&&k!=='skycar'&&k!=='jetpack')return Infinity
   return craftTune(v).speed*(k==='skycar'?foldedRatio:1)*.6
 }
 
@@ -80,8 +84,8 @@ export function craftLoadRatio(v,s){
   return extra?s.mass/(s.mass+extra):1
 }
 // Rotation needs a sustained roll. Separate this from low-speed lift in flight.
-const wingLoad={stealth:20,bizjet:25,vtol:18,b2:23}
-const rotate={jet:32,stealth:30,bizjet:27,vtol:28,b2:31}
+const wingLoad={mirage:17,stealth:20,bizjet:25,vtol:18,b2:23}
+const rotate={mirage:15,jet:32,stealth:30,bizjet:27,vtol:28,b2:31}
 export const rotationSpeed=v=>rotate[v.kind]/Math.sqrt(craftLoadRatio(v,craftSpecs[v.kind]))
 const control=(key)=>key?1:0
 export const seaFloor=v=>{
@@ -98,7 +102,7 @@ function sail(v,s,h,vertical,power,pace,load,ascent,thrust){
     v.pitch=damp(v.pitch,.23*v.vy/ascent,4,h)
     return
   }
-  const light=v.kind==='jetski',yacht=v.kind==='yacht'
+  const light=v.kind==='jetski',yacht=v.kind==='yacht'||v.kind==='frigate'
   // Carry the local swell phase over the wire so an anchored hull can
   // continue to heave, even with no change in its horizontal coordinates.
   if(yacht)v.swell=((v.swell||0)+h*1.248)%(2*PI)
@@ -126,7 +130,7 @@ export function fleetControls(v,input,h,ceiling=Infinity){
   const {speed:limit,drive,coast,brake,yawRate,climb,thrust,roll,slip}=craftTune(v)
   const jet=s.runway,grounded=v.grounded,car=kind==='skycar',pack=kind==='jetpack'
   const hover=kind==='maglev',rotor=kind==='tandem'||kind==='gunship'
-  const plane=kind==='vtol',sub=kind==='sub',yacht=kind==='yacht'
+  const plane=kind==='vtol',sub=kind==='sub',yacht=kind==='yacht'||kind==='frigate'
   const mode=v.mode?1:0,prior=v.speed
   const vertical=control(i.jump)-control(i.crouch)
   const throttle=clamp(i.z||0,-1,1),turn=clamp(-(i.x||0),-1,1)
@@ -219,7 +223,7 @@ const thrustTypes={
   hovercar:'磁浮推進器',skyfort:'四聯升力艙',ufo2:'重力稜鏡',ufo:'環形升力器',heli:'單主旋翼',jet:'雙渦輪',boat:'船外機',hoverbike:'單渦輪',
   b2:'飛翼雙流道',stealth:'埋入式噴射',gunship:'重型主旋翼',bizjet:'尾置雙發',tandem:'串列雙旋翼',
   vtol:'傾轉雙風扇',skycar:'輪驅／四點升力',jetpack:'背負雙噴筒',maglev:'雙磁環',
-  jetski:'水噴射',yacht:'雙軸螺槳',catamaran:'雙體噴流',sub:'雙側推進器'
+  frigate:'雙軸推進',hive:'環形反重力',mirage:'雙渦輪',jetski:'水噴射',yacht:'雙軸螺槳',catamaran:'雙體噴流',sub:'雙側推進器'
 }
 // Unloaded command limits. At speed the effective turn rate is reduced,
 // and additional passengers, payload and contact friction affect acceleration.

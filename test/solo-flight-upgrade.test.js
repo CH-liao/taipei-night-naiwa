@@ -25,7 +25,7 @@ function setup(kind){
   return {w,v,p,fire}
 }
 test('space is never throttle, preserves land braking, on foot jump and X boost',()=>{
-  assert.equal(Object.keys(fleetSpecs).length,54)
+  assert.equal(Object.keys(fleetSpecs).length,60)
   for(const kind of Object.keys(fleetSpecs)){
     const current=flightKeys(kind,k=>k==='Space')
     assert.ok(!current.sprint&&!current.z)
@@ -54,8 +54,20 @@ for(const kind of ['ufo','ufo2']){
     for(const [cmd,field,prior] of [[{z:1},'speed',32],[{z:-1},'speed',-12],[{x:-1,jump:true,crouch:true},'lateral',11],[{jump:true},'vy',kind==='ufo'?11:12]]){
       const v=craft(kind)
       for(let n=0;n<102;n++)navigate(v,{flight:true,...cmd},dt,[],()=>{},()=>true)
-      close(v[field],prior*1.35,.002)
+      close(v[field],field==='speed'&&cmd.z>0?255/3.6:prior*(field==='vy'?2.7:1.35),.002)
     }
+  })
+  test(kind+' active descent, release into hover and altitude cap',()=>{
+    const v=craft(kind),rate=kind==='ufo'?29.7:32.4
+    Object.assign(v,{y:220,grounded:false})
+    const fly=i=>navigate(v,{flight:true,...i},dt,[],()=>{},()=>true)
+    for(let i=0;i<45;i++)fly({crouch:true})
+    close(v.vy,-rate,.001)
+    for(let i=0;i<40;i++)fly({})
+    close(v.vy,0,.001)
+    v.y=495
+    for(let i=0;i<45;i++)fly({jump:true})
+    assert.ok(v.y<=500&&v.vy===0)
   })
   test(kind+' centred optical line, instant reversal and banked live weapons hit near and distant targets',()=>{
     const {w,v,fire,p}=setup(kind)

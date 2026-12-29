@@ -62,7 +62,7 @@ test('racing handbrake initiates and holds controlled slides on both sides',()=>
     }
 })
 
-test('road impacts count once, reset on paid repair and take the normal respawn path',()=>{
+test('road impacts scale with closing speed, reset on paid repair and take the normal respawn path',()=>{
   const kind='sport',w=new World(),p=w.add('a','solo'),v=w.act(p.id,'callCraft',kind)
   const approach={x:31.5,y:0,z:37+roadSpecs[kind].d*.5+.17,yaw:Math.PI,speed:31,spin:0,lateral:0}
   Object.assign(v,approach); w.board(p,v,0,true);w.actors=[p];w.events=[]

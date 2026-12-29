@@ -216,7 +216,7 @@ export function auditBoarding(kind,options={}){
   }
   const end=seatPose(v,seat),side=options.side??Math.sign(end.x||1)
   if(side!==1&&side!==-1)throw Error('Unknown side '+side)
-  let foot=options.foot??site?.foot??{x:side*Math.min(3.8,spec.w/2+1.25),y:0,z:end.z,yaw:-side*Math.PI/2}
+  let foot=options.foot??site?.foot??{x:side*((kind==='frigate'||kind==='hive')?spec.w/2+1.25:Math.min(3.8,spec.w/2+1.25)),y:0,z:end.z,yaw:-side*Math.PI/2}
   if(options.ramp){
     foot={x:side*.46,y:0,z:v.z-spec.d/2-.88,yaw:0}
     const players=new Map()

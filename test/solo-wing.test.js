@@ -26,7 +26,7 @@ test('independent racks, global and specialised calibres, hulls and protection',
   for(const key of ['stealth','vtol','jet']){
     assert.equal(armor[key].bullet,.75)
     const {interval,damage,structure,burstRadius,splash,speed,spread}=stations[key].gun
-    assert.deepEqual([interval,damage,structure,burstRadius,splash,speed,spread],[1/15,22,5.5,3.4,22,220,.014])
+    assert.deepEqual([interval,damage,structure,burstRadius,splash,speed,spread],[1/15,22,5.5,3.4,22,220,({jet:.008,stealth:.007,vtol:.009})[key]])
   }
   assert.equal(armor.b2.bullet,.70)
   assert.equal(data.jet.speed,60.5)

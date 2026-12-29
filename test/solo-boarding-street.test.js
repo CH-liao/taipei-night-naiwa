@@ -22,7 +22,7 @@ test('shop canopies and projecting blades block the lens while the entrance stay
 
 // Start at the marker the user actually gets, facing the delivery. This
 // catches roadside signs, the riverbank and roofs away from the origin.
-test('chase lens clears street fixtures, the canal and cockpit at each of 54 delivery points',t=>{
+test('chase lens clears street fixtures, the canal and cockpit at each of 60 delivery points',t=>{
   const peaks={},quay={}
   // With traffic at the first berth the delivery moves downstream. Test
   // the free berth as well, next to the hanging sign and the trees.
@@ -94,7 +94,7 @@ test('chase lens clears street fixtures, the canal and cockpit at each of 54 del
       record[kind].push(+peak.toFixed(4))
     }
   }
-  assert.equal(Object.keys(peaks).length,54)
+  assert.equal(Object.keys(peaks).length,60)
   assert.equal(Object.keys(quay).length,4)
   assert.ok(quaySignX>-104)
   for(const row of riversideTrees.values())for(const b of row)

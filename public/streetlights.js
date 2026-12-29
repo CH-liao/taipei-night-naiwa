@@ -152,20 +152,17 @@ export function streetlights(scene,halo) {
   const axis=new T.Vector3(),spin=new T.Quaternion(),dummy=new T.Object3D()
   const color=new T.Color()
   const cached=poles.map(()=>({}))
-  let count=-1,previous=0
+  let count=-1
   return (time,state)=>{
     const changes=state?.poles
     if(count===0&&!changes?.size)return
-    const dt=Math.max(0,time-previous)
-    previous=time
     count=changes?.size??0
     let l=0,u=0,changed=false,wireChange=false,lightChange=false
     for(let i=0;i<poles.length;i++){
       const p=poles[i],snap=changes?.get(p.id),record=cached[i]
       const isLamp=p.kind==='lamp',index=isLamp?l++:u++
       const angle=snap?.fallYaw??0,target=Math.min(half,Math.max(0,snap?.tilt??0))
-      const tilt=record.tilt==null||!snap||target>=half-.003?target:
-        Math.min(target,record.tilt+dt*2.8)
+      const tilt=snap?Math.max(record.tilt||0,target):0
       if(record.tilt===tilt&&record.angle===angle&&record.broken===!!snap)continue
       if(record.broken!==!!snap){
         if(isLamp)lightChange=true

@@ -19,10 +19,22 @@ export function trailerBlocked(world,v,ignore){
     [...world.players.values(),...world.npcs].some(a=>!a.vehicle&&a.hp&&close(a,q,2.5)))
 }
 
+import {formation} from './public/formation.js'
 export function operate(world,p,op){
   const v=(craftSpecs[p.kind]?world.craft:world.vehicles).find(u=>u.id===p.vehicle)
   if(!v?.hp||v.seats[0]!==p.id||v.roll||v.sinking||v._.actionAt>world.time||typeof op!=='string')return
   const k=v.kind,tell=s=>world.notice(p.id,s)
+  if(formation[k]&&op==='mode'){
+    if(!p.hp||p.rideGun||v.destroyed||v.expired||v.returning||v.ignition===false||v._.readyWing>world.time)return
+    if(v.grounded)return tell('升空後按 E 啟動')
+    const {duration,cooldown}=formation[k]
+    v._.readyWing=world.time+cooldown
+    v._.wingPilot=p.id
+    v._.wingShot=world.time
+    v.wingLeft=duration
+    v.wingWait=cooldown
+    return
+  }
   if(!equipment.has(k))return
   v._.actionAt=world.time+.08
   if(op!=='mode'){

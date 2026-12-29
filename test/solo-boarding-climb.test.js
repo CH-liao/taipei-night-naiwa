@@ -8,22 +8,22 @@ import {fleetSpecs,seatPose,seatSide} from '../public/rules.js'
 import {doorRemaining,transferPlan,transferPose} from '../public/boarding.js'
 import {accessAt,hasAccess,lowCockpit} from '../public/boarding-access.js'
 
-const lowCars=['f1','gt1','dragster','hovercar','skycar','buggy']
+const lowCars=['f1','gt1','dragster','hovercar','skycar','buggy','fang']
 const types={
-  cab:['amphibian','military','armored','semi','ambulance','firetruck'],
+  cab:['salvo','mammoth','amphibian','military','armored','semi','ambulance','firetruck'],
   coach:['bus','bizjet'],
   track:['tank','apc','railtank','excavator'],
-  jet:['jet','stealth','b2','vtol'],
+  jet:['mirage','jet','stealth','b2','vtol'],
   skid:['heli','tandem','gunship'],
   marine:['boat','catamaran','sub'],
   deck:['yacht']
 }
 
-test('fixed boarding steps cover 23 models, all rows and both sides of each body',()=>{
+test('fixed boarding steps cover 26 models, all rows and both sides of each body',()=>{
   const fixed=Object.values(types).flat()
-  const powered=['mech','spider','skyfort','ufo','ufo2']
-  assert.equal(fixed.length,23)
-  assert.equal(new Set([...fixed,...powered,...lowCars]).size,34)
+  const powered=['mech','spider','skyfort','ufo','ufo2','hive','frigate']
+  assert.equal(fixed.length,26)
+  assert.equal(new Set([...fixed,...powered,...lowCars]).size,40)
   for(const [kind,spec] of Object.entries(fleetSpecs)){
     assert.equal(!!lowCockpit(kind),lowCars.includes(kind),kind)
     assert.equal(hasAccess(kind),fixed.includes(kind)||powered.includes(kind)||lowCars.includes(kind),kind)
@@ -49,7 +49,7 @@ test('fixed boarding steps cover 23 models, all rows and both sides of each body
   }
 })
 
-test('six low cockpits open on both sides without any external staircase, support rail or lift',()=>{
+test('seven low cockpits open on both sides without any external staircase, support rail or lift',()=>{
   const hardware=new Set(['boardingEquipment','boardingSteps','boardingLift','boardingDrive',
     'treads','handrail','sill','hinges','tractionDeck','gangway','chassisMount','slidingBoom',
     'hydraulicSleeves','telescopingRam'])
@@ -147,7 +147,7 @@ function scene(kind,seat,side){
         const phase=.215+.295*i/samples
         // Harness time is entirely above the ladder. Keep sampling
         // the exact same tread and grip even on the longer exits.
-        const seconds=out&&['b2','stealth','gunship'].includes(kind)?3.2/rate:plan.duration
+        const seconds=out&&['b2','stealth','mirage','gunship'].includes(kind)?3.2/rate:plan.duration
         const clock=kind==='yacht'?(3.1*phase+2.46*i/samples)/rate:seconds*phase
         const time=out?plan.duration-clock:clock
         const frame=transferPose(plan,v,time)

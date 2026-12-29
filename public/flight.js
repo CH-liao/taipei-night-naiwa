@@ -170,7 +170,14 @@ function controls(v, input, dt, ceiling) {
   }
   if (!input || jet && (v.grounded?v.speed<rotationSpeed(v):v.stall)) climb = -6
   if (boat) climb = 0
-  const lift = saucer?43.2:light ? 32 : v.kind==='heli'&&climb>0 ?
+  // Double the two saucers' vertical response without turning every
+  // sustained descent into a lethal landing. Brake to the prior full
+  // descent rate over the last few metres, respecting existing impacts.
+  if(saucer&&climb<0&&input){
+    const clearance=max(0,v.y-ground(v.x,v.z,v.y)-1.25)
+    climb=max(climb,-Math.sqrt((rise/2)**2+2*75*clearance))
+  }
+  const lift = saucer?86.4:light ? 32 : v.kind==='heli'&&climb>0 ?
     mass*(21+1.2*clamp(1-(v.y-ground(v.x,v.z,v.y))/3,0,1)) : 21
   v.vy = climb ? approach(v.vy,climb,dt*lift) : settle(v.vy,0,lift,1,dt)
 
@@ -285,7 +292,7 @@ function obstacleAt(v,stat,prev,bodies) {
   const wall=blockedByWall(v,stat,prev,airBounds)
   if(wall)return wall
   for (const u of bodies) {
-    if (u===v || v.id!=null && u.id===v.id || abs(v.x-u.x)>20 || abs(v.z-u.z)>20) continue
+    if (u===v || v.id!=null && u.id===v.id || abs(v.x-u.x)>38 || abs(v.z-u.z)>38) continue
     if (carsTouch(v,u,prev)) return u
   }
 }
@@ -365,6 +372,13 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
   }
   // A buckled strut changes the visible gear, not thrust or takeoff controls.
   boostStep(v,input,dt)
+  const disc=v.kind==='ufo'||v.kind==='ufo2'
+  if(disc){
+    // Only a confirmed discharge starts the ramp. A held trigger keeps
+    // the limiter engaged during the gravity weapon's longer recharge.
+    if(!input?.fire||v.ignition===false)v.firingDisc=false
+    v.discLoad=clamp((v.discLoad||0)+(v.firingDisc?dt:-dt),0,1)
+  }
   const cruiseLimit=specialAirLimit(v)
   const guided=guideInput(v,input)
   const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake&&!(v.grounded&&fixedWing(v.kind))
@@ -383,6 +397,11 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       v.speed=Math.max(cruise,v.speed-h*cruise/.38)
     }
     if(airLimit!==Infinity&&(!v.grounded||v.vy>0))limitTravel(v,airLimit)
+    if(v.kind==='hoverbike')limitTravel(v,cruiseLimit)
+    if(disc){
+      const t=v.discLoad,normal=255*(1+(thrust?1:(v.boostFade||0)/.38))
+      limitTravel(v,(normal-(normal-200)*t*t*(3-2*t))/3.6)
+    }
     if(road)stat=footprint(v)
     const vel = velocity(v)
     const banks=boat?hullBounds(v,stat):null
@@ -482,12 +501,12 @@ export function bearing(a, b) {
 
 // Select the visible object under the view direction. A slightly wider
 // retention cone avoids losing a moving target on a single input packet.
-export function acquire(v, origin, aim, _actors, bodies, eligible) {
+export function acquire(v, origin, aim, _actors, bodies, eligible, priority) {
   if (!aim?.aim) return
   const yaw = aim.yaw ?? v.yaw, pitch = aim.pitch || 0
   if (abs(wrap(yaw - v.yaw)) > 1.45) return
   const dx = sin(yaw)*cos(pitch), dy = sin(pitch), dz = cos(yaw)*cos(pitch)
-  let best, score = Infinity
+  let best, score = Infinity, rank = -1
   function consider(a) {
     if (a === v || !a.seats || a.destroyed || !a.hp || a.protect) return
     if (eligible && !eligible(a)) return
@@ -497,9 +516,11 @@ export function acquire(v, origin, aim, _actors, bodies, eligible) {
     const error = 1 - (dx*d.x + dy*d.y + dz*d.z)
     if (error > (fighter(v.kind) ? (current ? .055 : .030) : (current ? .035 : .014))) return
     const cost = error + d.dist * .00004 - (current ? .012 : 0)
-    if (cost >= score || traceWall(origin, d) < d.dist) return
+    const tier=priority?.(a)??0
+    if (tier<rank || tier===rank&&cost>=score || traceWall(origin, d) < d.dist) return
     for (const u of bodies) if (u !== v && u !== a && traceCar(origin, d, u) < d.dist) return
     best = a
+    rank = tier
     score = cost
   }
   for (const body of bodies) consider(body)

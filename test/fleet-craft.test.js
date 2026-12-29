@@ -453,7 +453,7 @@ test('new pilot and passenger seats leave headroom under the actual canopy, roof
     }
     model.userData.dispose()
   }
-  assert.equal(seats,36)
+  assert.equal(seats,42)
   pilot.userData.dispose?.()
 })
 
@@ -891,7 +891,8 @@ for(const kind of Object.keys(craftSpecs)){
     for(const body of [stock,boosted]){
       pilot(body,power,225)
       const ratio=kind==='skycar'?.78*.6:['hoverbike','jetpack','hovercar'].includes(kind)?.6:1
-      assert.ok(Math.abs(body.speed-craftTune(body).speed*ratio)<.001,kind)
+      const top=kind==='ufo'||kind==='ufo2'?255/3.6:kind==='hoverbike'?125/3.6:craftTune(body).speed*ratio
+      assert.ok(Math.abs(body.speed-top)<.001,kind+' '+body.speed+' vs '+top)
       body.speed=6
       pilot(body,{},4)
     }
@@ -904,7 +905,7 @@ for(const kind of Object.keys(craftSpecs)){
     assert.ok(Math.abs(replay.speed-boosted.speed)<.001&&Math.abs(replay.spin-boosted.spin)<.003)
   })
 }
-test('helmeted driver and milk frog crowns clear the roof across all 47 seats',()=>{
+test('helmeted driver and milk frog crowns clear the roof across all 53 seats',()=>{
   const open=new Set(['boat','hoverbike','jetpack','maglev','jetski'])
   const up=new T.Vector3(0,1,0),point=new T.Vector3()
   for(const frog of [false,true]){
@@ -940,11 +941,11 @@ test('helmeted driver and milk frog crowns clear the roof across all 47 seats',(
       model.userData.dispose()
     }
     actor.userData.dispose?.()
-    assert.equal(count,47)
+    assert.equal(count,53)
   }
 })
 
-test('all ten shared craft accelerate with the occupied payload and the six aircraft also lose climb rate',()=>{
+test('all eleven shared craft accelerate with the occupied payload and the six aircraft also lose climb rate',()=>{
   let craft=0,aircraft=0
   for(const [kind,spec] of Object.entries(craftSpecs)){
     if(spec.seats<2)continue
@@ -970,7 +971,7 @@ test('all ten shared craft accelerate with the occupied payload and the six airc
     for(const v of [full,peer])pilot(v,input,1)
     assert.ok(Math.abs(peer.speed-full.speed)<.002&&Math.abs(peer.vy-full.vy)<.004,kind+' replicated mass')
   }
-  assert.equal(craft,10)
+  assert.equal(craft,11)
   assert.equal(aircraft,6)
 })
 

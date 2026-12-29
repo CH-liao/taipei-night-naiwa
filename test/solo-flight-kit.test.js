@@ -122,7 +122,7 @@ for(const [kind,s] of Object.entries(craftSpecs))test('wall or bank deflects the
 })
 
 for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
-  test(kind+' · 60% of tuned road speed through takeoff, strafe and double-speed nitro, full speed after landing',()=>{
+  test(kind+' · speed ceiling through takeoff, strafe, nitro and landing',()=>{
     for(const upgraded of [false,true]){
       const v=parkedCraft({kind,x:340,y:0,z:-940,yaw:Math.PI/2},1)
       if(upgraded)Object.assign(v,{kit:2048,mod:2})
@@ -130,19 +130,21 @@ for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
       const step=input=>navigate(v,input,dt,[],(speed,body,landing)=>assert.ok(landing,'unexpected wall'),()=>true)
       for(let i=0;i<115;i++)step(cruise)
       assert.ok(v.grounded)
-      const groundSpeed=v.speed
+      const groundSpeed=v.speed,bike=kind==='hoverbike'
+      if(bike)assert.equal(Math.round(groundSpeed*3.6),125)
+      const cap=bike?125/3.6:groundSpeed*.6
       assert.ok(groundSpeed>18)
       if(kind==='skycar')v.mode=v.deploy=1
       const speed=()=>Math.hypot(v.speed,v.lateral)
       for(let i=0;i<24;i++){
         step({...cruise,jump:true})
-        assert.ok(!v.grounded&&speed()<=groundSpeed*.6+1e-6)
+        assert.ok(!v.grounded&&speed()<=cap+1e-6)
       }
-      assert.ok(v.y>3&&Math.abs(speed()-groundSpeed*.6)<1e-6)
+      assert.ok(v.y>3&&Math.abs(speed()-cap)<1e-6)
       for(let i=0;i<55;i++){
         step({...cruise,sprint:true,nitro:true,x:.8,jump:i>25,crouch:i>25})
-        assert.ok(speed()<=groundSpeed*(v.boost ? 1.2 : .6+.6*(v.boostFade||0)/.38)+1e-6)
-        if(i===20)assert.ok(Math.abs(speed()-groundSpeed*1.2)<.01)
+        assert.ok(speed()<=(bike?cap:groundSpeed*(v.boost ? 1.2 : .6+.6*(v.boostFade||0)/.38))+1e-6)
+        if(i===20)assert.ok(Math.abs(speed()-(bike?cap:groundSpeed*1.2))<.01)
       }
       assert.ok(v.charge<1)
       for(let i=0;i<90;i++)step({flight:true,brake:true,crouch:true})
@@ -168,7 +170,7 @@ test('holding S brakes into reverse across the entire catalogue on land or water
   for(const kind of Object.keys(fleetSpecs)){
     const w=new World(),p=w.add('a','solo'),v=w.act(p.id,'callCraft',kind)
     const river=water[0]
-    const pos=marine(kind)?{x:river.x,y:river.y,z:river.z,yaw:0}:{x:620,y:0,z:-940,yaw:Math.PI/2}
+    const pos=marine(kind)?{x:kind==='frigate'?-1220:river.x,y:river.y,z:river.z,yaw:0}:{x:620,y:0,z:-940,yaw:Math.PI/2}
     Object.assign(v,pos,{speed:3,grounded:true})
     w.vehicles=w.vehicles.filter(u=>u===v)
     w.craft=w.craft.filter(u=>u===v)

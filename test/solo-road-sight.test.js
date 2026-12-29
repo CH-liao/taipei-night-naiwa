@@ -10,7 +10,7 @@ import {displayDrive} from '../public/driver-prediction.js'
 
 const kinds=Object.keys(stations).filter(kind=>roadSpecs[kind]),dt=1/30
 function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.22,coax=false,aim=false,aspect=1.6,interval=2,follow=false,sprint=true}={}){
-  const v={kind,id:'v',hp:100,x:500,y:0,z:-840,yaw:0,seats:['pilot'],extension:1,coax,_:{}}
+  const v={kind,id:'v',hp:100,x:500,y:0,z:-940,yaw:0,seats:['pilot'],extension:1,coax,_:{}}
   resetDrive(v)
   v.speed=roadSpecs[kind].speed
   const me={id:'pilot',seat:0,hp:100,vehicle:v.id,kind,pitch,_:{input:{}}}
@@ -58,7 +58,9 @@ function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.22,coax=false,aim=f
 for(const kind of kinds)test(kind+' · road gun stays on target at speed through steering reversals and 4x zoom',t=>{
   let worst=0
   for(const coax of hasSecondary(kind)?[false,true]:[false]){
-    for(const view of [
+    // Forward ports and the rocket pod have mechanical depression stops.
+    const limited=kind==='fang'||kind==='salvo'||kind==='mammoth'
+    for(const view of limited?[{pitch:.08,follow:true},{pitch:.035,follow:true,aim:true},{pitch:.08,turn:false}]:[
       {turn:false},{mag:1},{},{pitch:-.08},{pitch:-.8},{pitch:-.45,aim:true},
       {pitch:-1.18,aim:true,firstPerson:true},{pitch:-1.18,firstPerson:true,follow:true},
       {follow:true,aim:true,pitch:-.35},{aspect:.62,aim:true,pitch:-.65},{interval:1,sprint:false}

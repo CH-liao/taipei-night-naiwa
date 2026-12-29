@@ -548,6 +548,8 @@ function connect(ready){
     const delivery=room.pin?.delivery
     if(delivery&&(me.vehicle===delivery||!(state.craft.get(delivery)??state.vehicles.get(delivery))?.hp))finishDelivery(room)
     room.reserved=gun.reserved(me.weapon)
+    view.accelerating=!!me.vehicle&&!me.seat&&held('KeyW')&&!held('KeyS')&&!panel.open
+    view.sprinting=held('ShiftLeft')
     hud(me,state,room,view)
     room.reconnected=false
     view.pin=room.nav?.pin
@@ -672,7 +674,7 @@ function eventEffect(e){
     else scene.effect(e,me)
     play(e.type==='burst'?'boom':'launch',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/70))
   }
-  if(e.by===me.id&&(e.type==='locked'||e.type==='lost')){
+  if(e.by===me.id&&(!fighter(me.kind)||view.aim)&&(e.type==='locked'||e.type==='lost')){
     notify(e.type==='locked'?'目標鎖定　左鍵發射':'失去鎖定')
     sound(e.type)
   }
@@ -767,7 +769,7 @@ window.addEventListener('wheel',e=>{
     if(!mountedStep(e))return
     coax=!coax
     if(guided(body.kind)&&!fighter(body.kind))view.aim=false
-    notify(fighter(body.kind)&&coax?'熱追蹤導彈 · 未鎖定可直射':gunOf({...body,coax}).name+' · 左鍵開火')
+    notify(fighter(body.kind)&&coax?'熱追蹤導彈 · 按住右鍵鎖定，左鍵直射':gunOf({...body,coax}).name+' · 左鍵開火')
     input()
     return
   }
@@ -825,7 +827,7 @@ function windup(heavy=false){
   // Firearms run from the sequenced trigger in input(), not the melee timer.
   if(isGun(weapon)||!me.hp||me.bail||me.vehicle||me.reload||now<view.readyAt||heavy&&!isMelee(weapon))return
   if(!isMelee(weapon)&&!me.inventory[weapon]?.ammo)return
-  const due=weapon===0&&view.fistRepeatAt==null?now:view.readyAt
+  const due=isMelee(weapon)?now:view.readyAt
   if(weapon===0){
     if(now<view.fistRepeatAt)return
     view.fistRepeatAt??=now+1000*fistHoldDelay
@@ -892,7 +894,7 @@ function input(press=false,safe=false){
       const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
       if(isGunner(v,me)&&v.ignition!==false&&!missileMode(v.kind,coax,packet.aim)&&
         view.mountSight.ready&&view.mountSight.id===v.id){
-        if(v.kind==='ufo'||v.kind==='ufo2'){
+        if(v.kind==='ufo'||v.kind==='ufo2'||v.kind==='hive'){
           packet.yaw=view.mountSight.yaw
           packet.pitch=view.mountSight.pitch
         }
@@ -1033,7 +1035,7 @@ document.addEventListener('keydown',e=>{
   }
   if(code==='KeyZ'&&me.kind!=='excavator'){options.shoulder*=-1;save()}
   if(code==='KeyH'&&me.vehicle&&!view.aim)view.rear=true
-  if(code==='KeyL'&&guided(state.craft.get(me.vehicle)?.kind))view.aim=true
+  if(code==='KeyL'&&!fighter(me.kind)&&guided(state.craft.get(me.vehicle)?.kind))view.aim=true
   if(code==='KeyQ'&&!me.vehicle&&isMelee(me.weapon))windup(true)
   if(code==='KeyI')copyInvite()
   if(code==='KeyE'&&!me.vehicle){
@@ -1144,13 +1146,13 @@ canvas.onmousedown=e=>{
   }
   if(me.transfer||me.attraction||me.arcade)return
   if(e.button===0){keys.add('fire');windup()}
-  if(e.button===2&&(!options.dragRight||locked||!me.vehicle&&isSniper(me.weapon))){keys.add('right');view.aim=true;syncScope(view,me)}
+  if(e.button===2&&(!options.dragRight||locked||fighter(me.kind)||!me.vehicle&&isSniper(me.weapon))){keys.add('right');view.aim=true;syncScope(view,me)}
   input(e.button===0)
 }
 document.addEventListener('mouseup',e=>{
   if(!me)return
   if(e.button===0)keys.delete('fire')
-  if(e.button===2){syncScope(view,null);if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=held('KeyL')&&guided(state.craft.get(me.vehicle)?.kind)}
+  if(e.button===2){syncScope(view,null);if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=held('KeyL')&&!fighter(me.kind)&&guided(state.craft.get(me.vehicle)?.kind)}
   if(e.button===1&&!document.pointerLockElement)look.reset(null,performance.now())
   if(!e.buttons){
     if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'已鎖定 · 移動滑鼠轉向　左鍵攻擊':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')

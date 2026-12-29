@@ -256,6 +256,15 @@ function plan(from,to,alternate,walking){
     return drive
   }
   const result=compact([from,first,a.corner,a.exit,a.q,...path.map(coords),b.q,b.exit,b.corner,last])
+  // The centreline of the small apron passes straight through the
+  // parked exhibition bike. Use the taxiway beside it when walking in.
+  if(walking&&to.kind==='hive'&&to.z===126&&Math.abs(to.x)>4){
+    const i=result.findIndex(q=>q.x===0&&q.z===96)
+    if(i>=0){
+      const turn={x:to.x,z:96}
+      if(clear(result[i],turn)&&clear(turn,to))return [...result.slice(0,i+1),turn,to]
+    }
+  }
   if(last!==to&&!riverAt(to.x,to.z)&&clear(last,to))result.push(to)
   return result
 }

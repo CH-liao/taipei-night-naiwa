@@ -70,7 +70,7 @@ function split(source,planes){
 }
 
 // Recess into the fairing first on wide wings and low side pods.
-const pocketDepth={gt1:-.38,b2:-.61,stealth:-.38}
+const pocketDepth={gt1:-.38,b2:-.61,mirage:-.38,stealth:-.38}
 const stepShape=new T.BoxGeometry(),alloy=new T.MeshStandardMaterial({color:0x475463,metalness:.45,roughness:.38})
 
 function aperture(info,m){
@@ -168,7 +168,7 @@ export function equipAccess(root,kind){
       data.stays??=stays(mesh)
       for(const brace of data.stays)brace(slide)
     }else{
-      const open=info.mode==='canopy'&&!['stealth','b2'].includes(info.kind)?slide*slide:slide
+      const open=info.mode==='canopy'&&!['mirage','stealth','b2'].includes(info.kind)?slide*slide:slide
       mesh.position.x+=info.side*(pocketDepth[info.kind]??(info.mode==='canopy'?.048:.113))*Math.min(1,open*3)
       mesh.position.z+=(info.kind==='tank'||info.z<-.55?1:-1)*open*(2*info.span+.15)
     }

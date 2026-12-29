@@ -20,7 +20,8 @@ import {racing} from './utility-racing.js'
 import {field} from './utility-field.js'
 
 const {abs,min,max,sin,PI}=Math
-const makers={...field,...heavy,...racing}
+import {nightRoad} from './night-road.js'
+const makers={...nightRoad,...field,...heavy,...racing}
 export function buildUtility(kind){
   const s=newRoad[kind],m=parts(),panes=craftPanes(kind),glass=parts(),nodes=[]
   function moving(name,position,parent){
@@ -194,6 +195,10 @@ export function makeUtility(kind,variant,model){
       if(kind==='hovercar')aimBarrel(nodes.turret,v,kind,true)
       else nodes.turret.rotation.y=v.turret||0
       if(kind==='tank')nodes.turret.position.y=ringHeight
+    }
+    if(nodes.cradle){
+      nodes.cradle.rotation.x=-(v.elevation||0)
+      nodes.cradle.scale.z=Math.max(.1,(v.extension??1)-(v.recoil||0)*.045)
     }
     if(nodes.barrel)aimBarrel(nodes.barrel,v,kind)
     if(nodes.coax)aimBarrel(nodes.coax,v,kind)

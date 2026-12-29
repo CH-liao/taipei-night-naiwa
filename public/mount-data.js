@@ -1,6 +1,8 @@
 // [yaw pivot X, Y, Z, trunnion offset along rotated +Z, tube length] in metres.
 // Hull basis is vehiclePose (YXZ), then local Y turret and local -X elevation.
 export const hardpoints={
+  frigate:[0,3.65,11,1.27,3.57],hive:[0,.67,0,0,.55],mirage:[0,.39,3.8,0,.65],
+  mammoth:[0,3.68,-.35,.32,1.52],fang:[0,.508,2.365,0,.082],salvo:[0,3.34,-1.76,0,2.19],
   // A forward hinge lets the outer tube depress clear of the hull.
   mech:[0,7.02,0,2.25,1.26],railtank:[0,2.68,0,3.94,1.76],spider:[0,3.35,0,2.52,1.32],
   skyfort:[0,6.04,0,10.62,1.45],ufo2:[0,3.53,0,3.72,.87],

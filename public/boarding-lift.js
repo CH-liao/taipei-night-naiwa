@@ -3,7 +3,7 @@ import {climbMotion} from './boarding-climb.js'
 import {thigh,shin} from './stance.js'
 
 const {min,max,sin,cos,PI}=Math
-const lowHatches=new Set(['military','mech','apc','tank','bus','firetruck'])
+const lowHatches=new Set(['mammoth','military','mech','apc','tank','bus','firetruck'])
 const mix=(a,b,k)=>a+(b-a)*k
 function ease(t,a,b){
   const u=max(0,min(1,(t-a)/(b-a)))
@@ -62,7 +62,7 @@ function balanceCarrier({phase:t,side,out,access:{kind}},hip,body){
     turn=.166*scan
     roll=.104*scan
     pitch=.127*start+.098*stop
-  }else if(kind==='skyfort'){
+  }else if((kind==='skyfort'||kind==='frigate')){
     bend=.086*start-.011*coast+.073*stop
     pitch=.143*start+.196*stop
     turn=side*.185*pulse(t,.358,.478,.512,.606)
@@ -100,7 +100,7 @@ function carrierGrip(frame,b,body,hip,floor,grip){
     slide=near?ease(t,.265,.331):ease(t,.36,.438)
     height=near?mix(.887,.82,slide):mix(.829,.899,slide)
     bias=.155
-  }else if(kind==='skyfort'){
+  }else if((kind==='skyfort'||kind==='frigate')){
     slide=near?ease(t,.365,.446):ease(t,.281,.36)
     height=near?mix(.826,.89,slide):mix(.891,.829,slide)
     bias=-.091
@@ -153,7 +153,7 @@ export function liftMotion(s,gait,limbs,body,seated,ride){
   if(lowHatches.has(a.kind)){
     const tank=a.kind==='tank'
     const duck=ease(t,.42,.59)*(1-(tank?ease(t,.748,.897):ease(t,.703,.912)))
-    body.y-=(tank?.124:.09)*duck
+    body.y-=(a.kind==='mammoth'?.236:tank?.124:.09)*duck
     if(a.kind==='military'||a.kind==='firetruck'||a.kind==='bus'){
       const lean=side*(a.fireCab?.146:a.kind==='firetruck'?.307:.174)*duck
       body.x+=.34*lean

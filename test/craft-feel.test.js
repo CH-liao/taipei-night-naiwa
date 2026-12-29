@@ -22,7 +22,7 @@ const turning = { ...boost, x:-1 }
 const pose = ['x','y','z','yaw','speed','spin','steer','lateral','pitch','bank','vy','rpm','gear']
 
 for (const kind of ['boat','jet','heli','hoverbike']) {
-  const top=craftStats[kind].speed*(kind==='hoverbike'?.6:1)
+  const top=craftStats[kind].speed
   test(kind + ' retains top speed, eases out of turns and returns to trim', () => {
     const v = craft(kind)
     run(v, boost, 120)

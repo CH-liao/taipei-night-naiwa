@@ -1,11 +1,15 @@
 import {ground} from './public/map.js'
 import {traceWall,traceCar,lockPoint,traceScene,traceGlass,vehicleHealth} from './public/rules.js'
-import {magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
+import {flies} from './public/flight-input.js'
+import {formation,formationPoint} from './public/formation.js'
+import {fangRack,magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
 
 // Multipliers are per source. Impact impulse and cosmetic condition never
 // modify the torque, brake, grip or steering maps.
 const layer=(bullet,blast,heavy,collision,impulse,crew)=>({bullet,blast,heavy,collision,impulse,crew})
 export const armor={
+  frigate:layer(.56,.68,.8,.71,.76,.72),salvo:layer(.67,.8,.9,.85,.87,.84),
+  fang:layer(.72,.86,.91,.83,.87,.87),mammoth:layer(.71,.83,.91,.85,.9,.89),
   mech:layer(.60,.73,.88,.52,.48,.46),railtank:layer(.60,.45,.67,.28,.24,.34),
   spider:layer(.60,.84,.98,.58,.64,.56),skyfort:layer(.31,.68,.94,.63,.32,.41),
   ufo2:layer(.78,.91,1,.89,.88,.74),
@@ -32,7 +36,8 @@ export function mountedInput(p,i,raw){
   i.pitch=p.pitch||0
   i.optical=direction(i.yaw,i.pitch)
   i.coax=hasSecondary(p.kind)&&raw.coax===true
-  if(missileMode(p.kind,i.coax,i.aim))i.lockRay={yaw:i.yaw,pitch:i.pitch,aim:true}
+  const missile=missileMode(p.kind,i.coax,i.aim)
+  if(missile&&i.aim)i.lockRay={yaw:i.yaw,pitch:i.pitch,aim:true}
   if(saucer(p.kind)&&Array.isArray(raw.aimOffset)){
     const [a,b,inward]=raw.aimOffset
     // Accept only a bearing. Position, cover, reach and hits stay authoritative.
@@ -49,10 +54,10 @@ export function mountedInput(p,i,raw){
     }
   }
   // A weapon-mode edge must not replay a queued trigger on the other gun.
-  if(!i.lockRay)m.launch=false
+  if(!missile)m.launch=false
   else m.mountPress=null
   if(i.fire&&!m.input.fire){
-    if(i.lockRay)m.launch=true
+    if(missile)m.launch=true
     else m.mountPress=i
   }
 }
@@ -90,6 +95,7 @@ export function confirmArmor(world,v,owner,before,heat){
 // The bike rocket rack is independent from its lock-on missiles. Other
 // vehicles keep their heavy slot even while firing an unlimited sidearm.
 function heavyWeapon(v){
+  if(v.kind==='fang')return fangRack
   if(v.kind==='b2')return bomb
   if(fighter(v.kind)||v.kind==='hovercar'||v.kind==='hoverbike'&&v._.inputSeeker)return seeker
   return stations[v.kind]?.gun
@@ -175,10 +181,44 @@ export function burstImpact(world,gun,p,v,target,point,dir,bodies){
   }
 }
 
+// One shared firing clock for all four drones. The pilot must hold fire
+// and keep the target in their sights. Both paths to the shot are swept.
+export function escortStep(world,v,bodies){
+  const {cooldown,duration}=formation[v.kind],p=world.players.get(v.seats[0])
+  v.wingWait=Math.max(0,v._.readyWing-world.time)
+  if(!v.wingWait)delete v._.readyWing
+  if(!v.wingLeft)return
+  v.wingLeft=Math.max(0,v.wingWait-cooldown+duration)
+  if(!p?.hp||v._.wingPilot!==p.id||p.vehicle!==v.id||p.rideGun||v.grounded||!v.hp||v.returning||v.expired||v.ignition===false||p._.offlineSince!=null){
+    v.wingLeft=0
+    return
+  }
+  if(v.kind!=='hive'||!v.wingLeft||world.time<v._.wingShot||world.time-p._.last>.6||!p._.input.fire)return
+  v._.wingShot=world.time+.34
+  const peers=bodies.filter(a=>a!==v),actors=world.actors.filter(a=>a.vehicle!==v.id)
+  const origin={x:v.x,y:v.y+.67,z:v.z},i=p._.input
+  const aim=traceScene(p,origin,direction(i.yaw,i.pitch),105,peers,actors,null,world.poles)
+  if(!aim.target)return
+  const drone=formationPoint(v,Math.floor((duration-v.wingLeft)/.34)%4)
+  function ray(from,to){
+    const x=to.x-from.x,y=to.y-from.y,z=to.z-from.z,r=Math.hypot(x,y,z)||.001
+    return {dir:{x:x/r,y:y/r,z:z/r},r}
+  }
+  const link=ray(origin,drone)
+  if(traceWall(origin,link.dir)<link.r)return
+  const {dir,r}=ray(drone,aim.end)
+  const {target,end,part}=traceScene(p,drone,dir,r+.4,peers,actors,null,world.poles)
+  if(target!==aim.target)return
+  p.protect=0
+  world.events.push({type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,voice:'mountedMG',pulse:true,escort:true,...drone,tx:end.x,ty:end.y,tz:end.z,targetId:target.id})
+  if(target.seats)world.dent(target,5,p,end,'bullet',6)
+  else world.hurt(target,5,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end})
+}
+
 export function stationStep(world,v,bodies,dt){
   if(!stations[v.kind])return
   v.recoil=Math.max(0,(v.recoil||0)-dt*(v.kind==='tank'?4.6:12))
-  if(v.kind==='b2'||guided(v.kind)||stations[v.kind].gun.interval)refreshMagazine(world,v)
+  if(v.kind==='fang'||v.kind==='b2'||guided(v.kind)||stations[v.kind].gun.interval)refreshMagazine(world,v)
   else{
     v.rounds=stations[v.kind].gun.clip
     v.gunWait=v.gunSpan=0
@@ -198,6 +238,7 @@ export function stationStep(world,v,bodies,dt){
   if(v.kind==='spider'||v.kind==='railtank'||v.kind==='hoverbike')refreshMagazine(world,v)
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
+  if(v._.nextPort!=null)v.port=v._.nextPort
   const pose=traverse(v,saucer(v.kind)&&press?press:i,v._.servo??={},dt,near,world.poles)
   if(missileMode(v.kind,v.coax,i.aim))return
   const fire=press||i.fire
@@ -243,6 +284,8 @@ export function stationStep(world,v,bodies,dt){
 }
 
 function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
+  if(v.kind==='salvo'||v.kind==='fang')v._.nextPort=((v.port||0)+1)%(v.kind==='salvo'?12:2)
+  if(v.kind==='ufo'||v.kind==='ufo2')v.firingDisc=true
   const {muzzle}=pose
   let {dir}=pose
   if(gun.spread){
@@ -267,6 +310,8 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
     const g={vx:dir.x*gun.speed,vy:dir.y*gun.speed,vz:dir.z*gun.speed,id:'g'+world.nextId++,kind:'rocket',weapon:20,by:p.id,source:v.id,...muzzle,
       ...(gun.web&&{web:true}),...(gun.venom&&{venom:true}),yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
       fuse:(gun.range??245)/gun.speed,_:{owner:p,dir,gun}}
+    if(gun.gravity)e.gravityOrb=g.gravityOrb=true
+    if(gun.name==='火箭')e.vehicleRocket=g.vehicleRocket=true
     e.projectile=g.id
     // Sweep the initial segment exactly once. Subsequent ticks use live poses.
     if(!rewind||world.projectileStep(g,Math.min(.14,world.time-rewind.time),rewind))world.projectiles.push(g)
@@ -281,7 +326,7 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
     }
     if(target?.seats){
       const before=vehicleHealth(target)
-      let structural=gun.structure
+      let structural=gun.airStructure&&!target.grounded&&flies(target.kind)?gun.airStructure:gun.structure
       if(gun.melt&&!target.destroyed){
         const heat=pulseHeat(world,v,p,target,gun,dt)
         e.heat=Math.round(heat*100)

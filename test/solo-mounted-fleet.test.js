@@ -4,9 +4,9 @@ import {auditKind} from '../tools/armed-audit.js'
 import {fleetSpecs,craftSpecs} from '../public/rules.js'
 import {guided,stations} from '../public/gunnery.js'
 
-test('solo guest · 54 catalogue entries and 21 armed platforms',()=>{
-  assert.equal(Object.keys(fleetSpecs).length,54)
-  assert.deepEqual(Object.keys(stations).sort(),['apc','b2','bizjet','gunship','heli','hoverbike','hovercar','jet','jetpack','mech','military','railtank','skycar','skyfort','spider','stealth','tandem','tank','ufo','ufo2','vtol'])
+test('solo guest · 60 catalogue entries and 27 armed platforms',()=>{
+  assert.equal(Object.keys(fleetSpecs).length,60)
+  assert.deepEqual(Object.keys(stations).sort(),['apc','b2','bizjet','fang','frigate','gunship','heli','hive','hoverbike','hovercar','jet','jetpack','mammoth','mech','military','mirage','railtank','salvo','skycar','skyfort','spider','stealth','tandem','tank','ufo','ufo2','vtol'])
 })
 
 for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, start and turn · '+kind,t=>{
@@ -25,7 +25,7 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   for(const [i,e] of route.shots.entries()){
     assert.equal(e.voice,gun.voice)
     assert.ok(e.error<1e-6)
-    assert.equal(e.rounds,gun.capacitor?0:gun.interval&&!gun.unlimited?gun.clip-1:guided(kind)||kind==='b2'?8:gun.clip)
+    assert.equal(e.rounds,gun.capacitor?0:gun.interval&&!gun.unlimited?gun.clip-1:kind==='fang'?2:guided(kind)||kind==='b2'?8:gun.clip)
     assert.ok(Math.abs(e.cooldown-(gun.unlimited?0:gun.interval))<1e-10)
   }
   for(const k of ['retained','exited','reboarded','recall','driven'])assert.equal(service[k],true,k+' '+JSON.stringify(service))
@@ -39,8 +39,13 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   if(guided(kind)&&kind!=='jet'&&!craftSpecs[kind].runway)assert.ok(verticalStart.height>5&&verticalStart.speed>2&&verticalStart.crashes===0)
   if(!craftSpecs[kind]){
     assert.ok(blocked.extension>=0&&blocked.extension<1)
-    assert.equal(blocked.remaining,gun.clip)
+    assert.equal(blocked.remaining,kind==='fang'?2:gun.clip)
     assert.equal(blocked.shots,0)
+  }
+  if(kind==='frigate'){
+    const {nearest,speed,driver}=impacts.quay
+    assert.ok(nearest>=-1e-5&&nearest<.2&&speed<1&&driver,JSON.stringify(impacts))
+    return
   }
   for(const [object,result] of Object.entries(impacts)){
     assert.ok(!result.embedded&&result.touched&&!result.turnedOver&&result.driver,object+' '+JSON.stringify(result))

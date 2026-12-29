@@ -135,7 +135,7 @@ function climbEffort(frame,feet,hip,body){
       dip=.044*approach
       lean=.139*land
       break
-    case 'stealth': // Elbows close to the narrow inlet.
+    case 'mirage':case 'stealth': // Elbows close to the narrow inlet.
       elbow=-.218*first
       turn=-.192*shift
       dip=.046*push
@@ -262,6 +262,7 @@ export function climbMotion(frame,hip,body,limbs){
   body.y=mix(body.y,.23*cos(lean),weight)
   const elbow=climbEffort(frame,feet,hip,body)
   for(const [i,b] of limbs.entries()){
+    if(frame.access.kind==='mammoth'||frame.access.kind==='salvo')feet[i].y+=.112*feet[i].swing
     plant(b,hip,feet[i],0,weight)
     if(!rails?.length)continue
     // Reach with the hand opposite the rising knee. Transfer the grip

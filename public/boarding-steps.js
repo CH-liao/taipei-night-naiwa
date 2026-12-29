@@ -231,15 +231,15 @@ function fixedSteps(root,info){
 // Each carrier is hung from the chassis at its own pair of sockets.
 const drives={
   mech:[0x454755,0xc97734,amber,.91],spider:[carbon,0xbd3048,red,.31],
-  skyfort:[0x344765,pearl,ice,3.8],ufo:[0x37637a,chrome,cyan,1.12],
+  frigate:[0x344765,pearl,ice,4.4],hive:[0x363455,pearl,ice,3.7],skyfort:[0x344765,pearl,ice,3.8],ufo:[0x37637a,chrome,cyan,1.12],
   ufo2:[0x40335b,0xbb78ef,blue,.85]
 }
 function liftParts({kind,outer,span}){
   const [armor,trim,light,mount]=drives[kind]
-  const ring=kind==='ufo'||kind==='ufo2'
+  const ring=kind==='hive'||kind==='ufo'||kind==='ufo2'
   const pad=parts(),hand=parts(),board=parts(),base=parts(),arm=parts(),rod=parts(),ram=parts()
   const stow=outer-1.06
-  if(kind==='ufo'){
+  if(kind==='hive'||kind==='ufo'){
     // The circular iris rests on a central boss with two short outriggers.
     disc(pad,armor,0,-.048,0,1.207,.08,1.138)
     disc(pad,rubber,0,-.007,0,1.134,.012,1.046)
@@ -286,7 +286,7 @@ function liftParts({kind,outer,span}){
       // Gussets on the underside, clear of the two moving heels.
       pad.add(steel,.413*s,-.115,0,.148,.073,.798)
       for(let i=-1;i<=1;i++)disc(pad,trim,.413*s,-.149,i*.264,.072,.031,.072)
-    }else if(kind==='skyfort'){
+    }else if((kind==='skyfort'||kind==='frigate')){
       // Catwalk truss and illuminated runway bars down both outside edges.
       const z=.462*s
       pad.rail(steel,[-.49,-.143,z],[.49,-.143,z],.036)
@@ -303,7 +303,7 @@ function liftParts({kind,outer,span}){
     board.add(light,0,-.004,s*.397,1,.012,.019)
     // Space the long carrier's rams outside the hand grips. Extend
     // the heel of each socket to meet the edge of the deck.
-    const z=s*(kind==='skyfort'?.56:.467)
+    const z=s*((kind==='skyfort'||kind==='frigate')?.56:.467)
     base.rail(armor,[mount,-.122,z],[stow,-.122,z],.119,.142)
     base.rail(trim,[mount,-.122,z],[mount,-.115,s*(span+.085)],.104)
     base.rail(armor,[mount,-.115,s*(span+.085)],[mount+.28,.114,s*(span+.085)],.161)
@@ -318,7 +318,7 @@ function liftParts({kind,outer,span}){
     disc(rod,light,0,-.392,z,.121,.018,.121)
     disc(ram,armor,0,-.5,z,.085,1,.085)
     disc(ram,trim,0,-.077,z,.096,.154,.096)
-    pad.add(armor,-.475,-.027,z,.157,.087,kind==='skyfort'?.186:.108)
+    pad.add(armor,-.475,-.027,z,.157,.087,(kind==='skyfort'||kind==='frigate')?.186:.108)
     disc(pad,trim,-.475,-.023,z+s*.055,.069,.025,.069,Math.PI/2)
   }
   if(ring){

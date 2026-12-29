@@ -99,9 +99,10 @@ test('all models share finite boarding poses with reversible endpoints at rotate
         const plan=transferPlan(v,seat,target,out,99)
         styles.add(plan.style)
         const direct=rate*(plan.duration-(plan.route?.seconds||plan.lead?.seconds||0))
-        if(kind==='yacht')assert.ok(direct>=5.4&&direct<=5.6,'allow each of eight stairs a loaded step')
-        else if(out&&['b2','stealth','gunship','skyfort','ufo2','mech'].includes(kind)){
-          const seconds={b2:4.48,stealth:3.68,gunship:3.81,skyfort:4.52,ufo2:3.63,mech:3.72}
+        if(kind==='frigate')assert.ok(Math.abs(direct-5.8)<1e-6)
+        else if(kind==='yacht')assert.ok(direct>=5.4&&direct<=5.6,'allow each of eight stairs a loaded step')
+        else if(out&&['hive','mirage','b2','stealth','gunship','skyfort','ufo2','mech'].includes(kind)){
+          const seconds={mirage:3.68,hive:4.52,b2:4.48,stealth:3.68,gunship:3.81,skyfort:4.52,ufo2:3.63,mech:3.72}
           assert.ok(Math.abs(direct-seconds[kind])<1e-6,kind+' release timing')
           // The added time is spent opening the cockpit, never slowing the steps.
           const footTime=plan.start+(direct-3.2*.5)/rate

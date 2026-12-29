@@ -30,8 +30,8 @@ function buy(kind){
   assert.ok(v,kind)
   return {w,p,v}
 }
-test('damaged but operational · all 54 purchases preserve occupants, controls, further damage and optional one-time service',()=>{
-  assert.equal(Object.keys(fleetSpecs).length,54)
+test('damaged but operational · all 60 purchases preserve occupants, controls, further damage and optional one-time service',()=>{
+  assert.equal(Object.keys(fleetSpecs).length,60)
   for(const [kind,s] of Object.entries(fleetSpecs)){
     const {w,p,v}=buy(kind)
     w.board(p,v,0)

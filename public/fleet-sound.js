@@ -1,6 +1,8 @@
 // Fundamental at idle, pitch span, harmonic ratio, induction resonance and
 // exhaust partial. Original synthesis, no samples or per-vehicle audio graphs.
 const voices={
+  salvo:['diesel',22,84,2.91,482,.7],fang:['turbo',62,264,2.48,1900,.57],mammoth:['road',29,129,1.52,604,.77],
+  frigate:['marine',24,68,2.07,355,.69],mirage:['turbine',121,261,3.72,3220,.26],hive:['motor',42,161,2.22,1670,.42],
   sedan:['road',33,140,2.02,820,.32],patrol:['road',42,198,1.51,1040,.4],
   taxi:['road',35,128,2.01,680,.29],suv:['road',39,153,1.49,720,.37],
   apex:['turbo',58,285,2.51,2390,.52],viper:['race',62,299,3.01,2060,.46],

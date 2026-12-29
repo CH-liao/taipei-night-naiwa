@@ -2,7 +2,7 @@ import {roadHeight} from './powertrain.js'
 import {roadSpecs as vehicleStats,craftSpecs as craftStats,marine} from './rules.js'
 import {drive,velocity,carsTouch,blockedByWall,resetDrive,impact} from './driving.js'
 import {cityTime} from './urban.js'
-import {roadConditions,roadSweep,roadSample,postImpact,trailerObstruction,streetSample,updateStreet,streetResponse} from './road-step.js'
+import {roadConditions,roadSweep,roadSample,postImpact,postFall,trailerObstruction,streetSample,updateStreet,streetResponse} from './road-step.js'
 import {submerged} from './world-regions.js'
 import {motorBounds,suspension,roadJump} from './roadside.js'
 import {navigate,craftBlocked} from './flight.js'
@@ -25,9 +25,20 @@ function copy(v){
 
 // Tentative falls belong to a private prediction branch. Never commit
 // them to the received pole map or emit damage from a replay.
-function rememberFall(v,pole){
-  v._.fallen??=new Set()
-  v._.fallen.add(pole.id)
+function rememberFall(v,pole,vel,speed){
+  v._.fallen??=new Map()
+  v._.fallen.set(pole.id,{id:pole.id,...postFall(vel,speed)})
+}
+// Render only. Authoritative obstruction tests still see the server map.
+export function visiblePosts(poles,v,now){
+  const falls=v?._?.fallen
+  if(!falls?.size)return poles
+  const visual=new Map(poles)
+  for(const [id,post] of falls){
+    const age=max(0,(now-(post.start??now))/1000)
+    if(age<.5&&!visual.has(id))visual.set(id,{...post,tilt:min(Math.PI/2,post.tilt+age*post.spin)})
+  }
+  return visual
 }
 
 function contact(v,bodies,poles,prev,moving=false){
@@ -211,7 +222,7 @@ export function driverPrediction(){
     const floor=elapsed>0&&elapsed<300?min(now,arrival.at+elapsed*1.001):now
     arrival={tick,at:floor}
     // Controls and health always belong to the latest snapshot.
-    for(const key of ['hp','depleted','spoolActive','warningSmoke','destroyed','boost','boostFade','charge','boostHeld','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent'])car[key]=v[key]
+    for(const key of ['hp','firingDisc','discLoad','wingLeft','wingWait','depleted','spoolActive','warningSmoke','destroyed','boost','boostFade','charge','boostHeld','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent'])car[key]=v[key]
     if(v.spoolActive!=null&&v.grounded&&(!v.spoolActive||v.rpm===1))car.rpm=v.rpm
     while(inputs.length>1&&inputs[1].input.seq<=p.ack)inputs.shift()
     goal=copy(v)
@@ -220,10 +231,9 @@ export function driverPrediction(){
     // Keep an unconfirmed post clear during the prediction horizon. A
     // later rejection or an actual pole respawn must restore collision.
     if(car._.fallen){
-      for(const id of car._.fallen){
-        if(changes?.has(id)||now-car._.fallAt>500)car._.fallen.delete(id)
+      for(const [id,post] of car._.fallen){
+        if(changes?.has(id)||now-post.start>500)car._.fallen.delete(id)
       }
-      if(!car._.fallen.size)car._.fallAt=null
     }
     const ack=inputs[0]
     let start=now
@@ -252,7 +262,7 @@ export function driverPrediction(){
     if(!car||car.id!==p.vehicle||p.seat!==0||!p.hp)return null
     if(now-received>=300||dt<=0)return car
     advance(car,input,dt,bodies,poles)
-    if(car._.fallen?.size)car._.fallAt??=now
+    if(car._.fallen?.size)for(const post of car._.fallen.values())post.start??=now
     // A RAF timestamp can precede a packet delivered just before its
     // callback. Do not rewind the goal and then count that time twice.
     // At a phase-locked 30 FPS this can happen on every single frame.

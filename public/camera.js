@@ -1,5 +1,5 @@
 import {channelBounds} from './world-coast.js'
-import {isGunner,gunPose,bombImpact} from './gunnery.js'
+import {isGunner,gunPose,sightPivot,bombImpact} from './gunnery.js'
 import {hardpoints} from './mount-data.js'
 import {cornerDistance} from './sky-collision.js'
 import {isMelee,isGun,isSniper,scopePower} from './arsenal.js'
@@ -125,6 +125,7 @@ const largeRide=[10.6,0,1.85,72],runway=[13.8,0,2.15,72],bikeAim=[4.85,.4,.58,58
 const setting=(value,defaultValue,lo,hi)=>Number.isFinite(value)?max(lo,min(hi,value)):defaultValue
 
 const mounts={
+  frigate:[49,0,7,74],mirage:[16,0,2.2,72],hive:[32,0,5.4,72],salvo:[17,0,3.3,72],mammoth:[14,0,3.5,70],fang:[10,0,1.9,71],
   yacht:[24,0,3.6,72],semi:[22,0,3.1,72],bus:[19,0,2.9,72],tandem:[19,0,3.4,72],
   b2:[25,0,3.6,72],bizjet:[19,0,3.3,72],gunship:[14,0,2.4,72],stealth:[14,0,2.2,72],
   military:[9.5,0,1.62,72],excavator:[12.3,0,2.02,72],tank:[12,0,1.72,72],
@@ -134,6 +135,7 @@ const mounts={
 // Minimum chase length, silhouette height and half-length in metres.
 // Frame from the chassis centre, independent of the gun's traverse and target depth.
 const gunViews={
+  frigate:[57,11,19],mirage:[19,2.7,5],hive:[35,8,11],salvo:[17,4.8,4.8],mammoth:[14,4.5,3.5],fang:[10.6,2.3,2.52],
   hovercar:[10.2,2.2,2.48],mech:[20,7.6,2.3],spider:[16.5,4.15,3.3],railtank:[15,3.9,3.7],skyfort:[38,7,10.4],b2:[26,3.1,8.9],ufo2:[12,3.8,3],ufo:[9.2,2.15,2.36],heli:[13,3.1,3.5],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
   skycar:[11.9,1.7,2.55],jetpack:[5.4,2.2,.7],
   tank:[14.6,3.56,3.6],apc:[14.5,4,4],military:[12,3.8,3],
@@ -177,7 +179,7 @@ function chaseEnvelope(){
 
 
 // Follow the open exit before the hatch closes behind the pilot.
-const outwardExit=new Set(['mech','skyfort','skycar','bizjet','tandem','heli','vtol','railtank','hovercar'])
+const outwardExit=new Set(['hive','frigate','mirage','mech','skyfort','skycar','bizjet','tandem','heli','vtol','railtank','hovercar'])
 
 // A person steps backwards off the lift facing the vehicle. Look over
 // the departing shoulder instead of tracking the chest into the wall.
@@ -283,6 +285,7 @@ function pullLook(){
 // The flying wing needs a higher approach, the helicopter stays below
 // its blades, and the disc has a narrow gap between the two nacelles.
 const accessShots={
+  frigate:[5.1,3.01,-1.75,.685],hive:[4.8,3,-1.6,.71],mirage:[4.2,2.79,.38,.681],
   b2:[4.6,2.95,.43,.653],stealth:[4.2,2.79,.38,.681],
   gunship:[5.64,1.58,.81,.797],buggy:[3.4,2.85,-1.11,.726],
   skyfort:[4.29,2.85,-2.48,.739],ufo2:[4.1,2.25,0,.785],
@@ -468,7 +471,7 @@ export function followCamera(camera){
     }else if(framing&&!firstPerson){
       origin.copy(armed);origin.y+=framing[1]*.5
     }else if(operate&&firstPerson&&!mount){
-      origin.copy(gunPose(armed.coax?{...armed,coax:false}:armed).pivot)
+      origin.copy(sightPivot(armed))
       origin.y+=armed.kind==='tank'?1.12:.68
     }else if(seatedEye){
       const vehicle=mount||cars.get(me.vehicle)
@@ -818,7 +821,8 @@ export function followCamera(camera){
         range<(giant?.88:.72)||abs(pitch)>.78||abs(armed.bank||0)>.53)
         foreground.add(me.vehicle)
     }
-    const concealed=firstPerson&&!frame&&['mech','skyfort','spider','railtank','ufo2','b2'].includes(armed?.kind)?me.vehicle:null
+    if(firstPerson&&!frame&&(armed?.kind==='fang'&&cos(yaw-armed.yaw)<.56||armed?.kind==='frigate'&&pitch>.14))foreground.add(me.vehicle)
+    const concealed=firstPerson&&!frame&&['mech','skyfort','spider','railtank','ufo2','b2','hive','frigate'].includes(armed?.kind)?me.vehicle:null
     // Keep the hull and occupants on their real world transforms.
     // A trapped camera clears its sight by fading only the local assembly.
     const exterior=eye&&!frame&&range<.995?{ratio:range}:null

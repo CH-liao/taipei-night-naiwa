@@ -69,6 +69,14 @@ export function resetDrive(v) {
 // Sustained steering gets extra rack travel and lateral tyre reserve.
 const raceAssist={sport:.62,apex:.66,gt:.64,rally:.61,nova:.74,viper:.4,f1:.43,gt1:.5,dragster:1.3}
 const speedBlend=s=>clamp((s-14)/13,0,1)
+// Read-only counterpart of the straight-line governor used by the dash.
+export function roadCeiling(v,sprint){
+  const s=vehiclePerformance(v)
+  const fast=steeringSpeed(v.kind==='bike'||s.bike,abs(v.speed))
+  const reserve=sprint?.3*clamp(traction(v,chassis[v.kind]),.25,1):0
+  const boost=reserve*(1-(.38+.24*fast)*abs(v.steer||0))
+  return s.speed*(1+.084*(v.kind==='f1'?v.deploy||0:0))*(1+.23*boost)
+}
 const steeringSpeed = (bike, speed) => clamp((speed - (bike ? 8 : 13)) / (bike ? 16 : 32), 0, 1)
 
 // Integrate sprung mass separately from wheel contact and the world root.
@@ -451,7 +459,7 @@ export function carsTouch(a, b, previous) {
       if(hit)return {...hit,trailer:true}
     }
   }
-  if (abs(a.x - b.x) > 20 || abs(a.z - b.z) > 20) return null
+  if (abs(a.x - b.x) > 38 || abs(a.z - b.z) > 38) return null
   const sa=craftStats[a.kind]??vehicleStats[a.kind],sb=craftStats[b.kind]??vehicleStats[b.kind]
   if(a.y+sa.height<=b.y||b.y+sb.height<=a.y)return null
   return overlap(a, b, footprint(b), b.yaw, previous)

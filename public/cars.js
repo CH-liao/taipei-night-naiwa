@@ -23,9 +23,17 @@ const paint=[0x0db79c,0xff5334,0xffae13,0x646eed,0xeee6da,0xb11b4b,0x4083eb,0xb6
 const signature={sedan:0x728dbe,suv:0x183826,sport:0xd85406,apex:0x6418b9,gt:0x003d33,
   rally:0x0f36ae,nova:0xf5f7ff,viper:0xa40b1b,bike:0x66b9b1,gt1:0x171823,f1:0xe5122d}
 const cache=new Map()
-let stealthTint,sportTint
+let stealthTint,sportTint,hiveTint
 function canopyMaterial(kind){
-  if(vehicleStats[kind]?.performance&&kind!=='rally'&&!newRoad[kind]){
+  if(kind==='hive'){
+    if(!hiveTint){
+      hiveTint=glassMaterial.clone()
+      hiveTint.color.setHex(0x452576)
+      hiveTint.opacity=.58
+    }
+    return hiveTint
+  }
+  if(kind==='fang'||vehicleStats[kind]?.performance&&kind!=='rally'&&!newRoad[kind]){
     if(!sportTint){
       sportTint=glassMaterial.clone()
       sportTint.color.setHex(0x172339)
@@ -35,7 +43,7 @@ function canopyMaterial(kind){
     }
     return sportTint
   }
-  if(kind!=='stealth')return glassMaterial
+  if(kind!=='stealth'&&kind!=='mirage')return glassMaterial
   if(!stealthTint){
     stealthTint=glassMaterial.clone()
     stealthTint.color.setHex(0x9d5126)

@@ -6,7 +6,7 @@ import {stationStep,mountedInput} from '../mounted-guns.js'
 const dt=1/30
 for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[false,true]:[false]){
   // Seeker cadence includes acquisition and is exercised with live targets in solo-titans.
-  if(coax&&['jet','stealth','vtol','spider'].includes(kind))continue
+  if(coax&&['jet','stealth','vtol','mirage','spider'].includes(kind))continue
   test('held trigger cadence · '+kind+(coax?' MG':''),()=>{
     const w=new World(()=>.5),p=w.add('p','測試')
     const v=w.act(p.id,'callCraft',kind)
@@ -16,6 +16,29 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     assert.equal(v.seats[0],p.id)
     const gun=gunOf(v)
     if(kind==='b2'&&coax)Object.assign(v,{grounded:false,y:60})
+    const custom={frigate:coax?[.115,0,0]:[2.45,5,5],salvo:[.4,6,8],fang:coax?[1.3,2,6]:null,hive:[.68,1,.68],mirage:[1/13,0,0]}[kind]
+    if(custom){
+      const [interval,capacity,reload]=custom
+      assert.equal(gun.interval,interval)
+      assert.equal(gun.reload,reload)
+      if(capacity)assert.equal(gun.clip,capacity)
+      let next=0,shots=0
+      for(let tick=0;shots<Math.max(5,capacity*2)&&tick<1200;tick++){
+        w.time+=dt
+        const i={fire:true,trigger:tick}
+        mountedInput(p,i,{yaw:v.yaw,coax})
+        p._.input=i;p._.last=w.time
+        w.events=[]
+        stationStep(w,v,[v],dt)
+        assert.equal(w.events.filter(e=>e.type==='mounted').length,+(tick===next),kind+' tick '+tick)
+        if(tick===next){
+          shots++
+          next+=Math.ceil((capacity&&shots%capacity===0?reload:interval)/dt-1e-6)
+        }
+      }
+      assert.ok(shots>=Math.max(5,capacity*2))
+      return
+    }
     const heavy=kind==='b2'&&coax||!coax&&['tank','hoverbike'].includes(kind)
     const capacitor=coax?undefined:({mech:.4,railtank:2.6,spider:2.4,ufo2:4.5,skyfort:2.5})[kind]
     const clip=kind==='hoverbike'?4:8,cycle=kind==='tank'?66:kind==='b2'?10.5:30

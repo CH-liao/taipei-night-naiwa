@@ -3,7 +3,7 @@ import {waypoints} from './frontier.js'
 import {inBounds,limit,west,mouth,left,island} from './world-coast.js'
 import {headingFrame,headingUp,nextTurn,turnBanner} from './copilot.js'
 import {taipei101,bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
-import {gap,streets,allContracts} from './contracts.js'
+import {gap,streets} from './contracts.js'
 import {dropTitle,remaining} from './recovery.js'
 import {navigate,finishDelivery,guideLoss,finishLoss,setDestination} from './navigation.js'
 import {visitPoints} from './supply-points.js'
@@ -17,10 +17,10 @@ import {lake,track,techCourts,techPlazas,techHalls,schools} from './campus.js'
 import {districts,parking,regionAt} from './world-regions.js'
 import {ramp} from './airliner.js'
 import {jetStarts,heliPads,trainingStrip} from './summon-sites.js'
-import {weapons,craftSpecs as craftStats,roadSpecs as vehicleStats} from './rules.js'
+import {craftSpecs as craftStats,roadSpecs as vehicleStats} from './rules.js'
 import {businessOpen} from './urban.js'
 
-const layerNames={places:'◇ 地標',jobs:'★ 任務',travel:'✈ 交通',cars:'◆ 汽車',craft:'◉ 海空',people:'◎ 玩家',goods:'● 物品',shops:'■ 商店',hp:'醫療',armor:'護甲',helmet:'頭盔',ammo:'彈藥'}
+const layerNames={places:'◇ 地標',people:'◎ 玩家',hp:'醫療',armor:'護甲',helmet:'頭盔',ammo:'彈藥'}
 const byId=id=>document.getElementById(id)
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const facility={arms:'軍需店',food:'便利店',garage:'夜線車行'}
@@ -64,42 +64,26 @@ const transport=[
 ]
 const shortNames={ntu:'臺大',ntust:'臺科大'}
 const radarSites=[...destinations,...waypoints]
-const priorityIcons=new Set(['★','☆','■','⚙'])
+const mainSites=new Set(['海軍港區','夜線空軍基地','象山雲海台','西岸觀潮台','南港重工東廠','北嶺溫泉街','南堤沙灘'])
+const compass=[...waypoints.filter(q=>mainSites.has(q.name)),...districts.slice(0,12)]
 const gates=destinations.filter(p=>p.name===schools.ntu||p.name===schools.ntust)
 const sites=[{...taipei101,tag:true,use:'信義地標'},...districts.slice(0,12),...waypoints,
   ...campusSights.map(p=>({...p,sight:true,use:p.z<624?'臺大校園':'臺科大校園'})),
   ...destinations.filter(p=>!gates.includes(p)),...venues.map(q=>({...q,use:'室內空間'})),
   {...warehouse,name:'倉庫'},...marketRows.map(q=>({...q,name:'夜市攤區'}))]
-const service={garage:'購車與改裝 · J 私人車庫',food:'購買補給',arms:'購買武器與護具'}
 export function atlasPoints(state,me,room,size){
-  const layers=room.layers??{},out=[]
-  const add=(q,icon,name,use,color='#d5e7ff')=>out.push({...q,icon,name,use,color})
-  if(layers.jobs!==false){
-    const step=me.job&&allContracts[me.job.kind]?.steps[me.job.index]
-    if(step)add(step,'★',step.name,'目前任務','#ffbd52')
-    if(size<950)for(const job of allContracts)if(job.steps[0])add(job.steps[0],'☆',job.name,'委託起點 · J 查看','#ffbd52')
+  if(room.layers?.places===false)return []
+  const out=[],seen=new Set()
+  function mark(q,icon,use,color='#d5e7ff',tag=false){
+    if(seen.has(q.name))return
+    seen.add(q.name)
+    out.push({...q,icon,use,color,tag})
   }
-  if(layers.shops!==false){
-    for(const q of state.shops.values())add(q,'■',q.name??facility[q.type],businessOpen(q.id,room.tick/30)?service[q.type]:'休息中',q.type==='garage'?'#c999ff':q.type==='arms'?'#ff9958':'#58ffcb')
-    if(size<800)for(const q of deliveries)add(q,'⚙','車行交車位','B 維修','#c999ff')
-  }
-  // Keep the gates ahead of traffic, transit stops and ordinary districts.
-  if(layers.places!==false)for(const p of gates)
-    add({...p,tag:true,school:true},size<950?p.name:shortNames[p.id??'ntu'],p.name,p.use,'#baffdc')
-  for(const [list,layer,spec] of [[state.vehicles,'cars',vehicleStats],[state.craft,'craft',craftStats]]){
-    if(layers[layer]===false)continue
-    for(const q of list.values()){
-      if(layer==='cars'?!carMarker(q,me,size):!usableCraft(q,me))continue
-      const own=q.owner===me.id
-      add(q,layer==='cars'?'◆':'◉',spec[q.kind].name,own?q.summoned?'召喚載具':'私人載具':'公共載具',own?'#ffda54':layer==='cars'?'#ff80ba':'#76e9ff')
-    }
-  }
-  if(layers.goods!==false&&size<640)for(const q of state.items.values()){
-    if(!q.site&&(!q.bound||q.bound===me.id))add(q,'●',weapons[q.weapon]?.name??'補給品','E 拾取','#ffda54')
-  }
-  if(layers.travel!==false)for(const q of transport)if(size<850||q.icon!=='▣')add(q,q.icon,q.name,q.use,'#96dcff')
-  if(layers.places!==false)for(const q of sites)if(q.tag||size<1200)
-    add(q,q.tag||q.sight&&size<950||size<380&&q.use?q.name:'◇',q.name,q.use??'地標')
+  for(const p of gates)mark({...p,school:true},size<950?p.name:shortNames[p.id??'ntu'],p.use,'#baffdc',true)
+  mark(sites[0],sites[0].name,'信義地標','#ffd787',true)
+  for(const q of compass)mark(q,q.name,q.use??'地標','#a5defa',true)
+  if(size<1200)for(const q of sites)
+    mark(q,q.sight&&size<950||size<380&&q.use?q.name:'◇',q.use??'地標')
   return out
 }
 export function openAtlas(room,me,state,act,dialog,hint=s=>s){
@@ -174,7 +158,6 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
           const item=room.drops.find(i=>i.id===id)
           if(!item||!remaining(item,room.tick))return
           guideLoss(room,item,'拾回 '+dropTitle(item))
-          layers.goods=true
           Object.assign(view,{x:item.x,z:item.z,size:140})
           refresh()
         }
@@ -207,7 +190,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
       radius=d;best=p
     }
     for(const p of extra)consider(p,true)
-    for(const p of canvas.points)consider(p,priorityIcons.has(p.icon))
+    for(const p of canvas.points)consider(p,p.tag)
     return best??area
   }
   canvas.onpointerleave=()=>{tip.hidden=true}
@@ -246,7 +229,6 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     const point=mapLocation(view,...uv(e))
     const candidates=[...state.players.values()].filter(p=>p!==me&&p.team&&p.team===me.team&&p.pin)
       .map(p=>({...p.pin,name:p.name+' 的標記'}))
-    if(layers.goods!==false)candidates.unshift(...(room.drops??[]))
     const p=nearest(point,candidates)??point
     if(!inBounds(p)){byId('pinLabel').textContent='請選擇地面或水上目的地';return}
     if(p.lostBy===me.id)guideLoss(room,p,'拾回 '+dropTitle(p))
@@ -614,18 +596,35 @@ export function drawMap(canvas,state,me,large,room,view){
       dot(turn.point,'#081420',14);label(turn.point,turn.arrow,'#ffde80',23,7)
     }
   }
-  if(layers.goods!==false)for(const item of room.drops??[])if(visible(item)){
+  if(!large)for(const item of room.drops??[])if(visible(item)){
     dot(item,'#ffbc47',10);dot(item,'#392814',6)
     if(large&&size<480)label(item,dropTitle(item)+' '+remaining(item,room.tick)+' 秒','#ffd886',17,22)
   }
-  const arrows=[]
+  if(large)for(const p of schoolLabels)label(p.caption,p.icon,p.color,19,7)
+  const arrows=[],occupied=large?[me]:null
   if(layers.people!==false)for(const p of state.players.values())if(p.id!==me.id&&online(room,p)){
     const mate=me.team&&p.team===me.team
     if(mate&&p.pin){dot(p.pin,'#45ffcc',9);dot(p.pin,'#14242e',5)}
     const color=mate?'#41ffcf':'#ffffff'
     if(large){
-      dot(p,color,mate?10:7);dot(p,'#182641',mate?7:3);if(mate)dot(p,color,3)
-      if(p.number)label(p,'#'+p.number,'#fff',15,-10)
+      if(!visible(p))continue
+      const ink=mate?'#3affcd':'#ff5576'
+      // Fan out nearby badges at full zoom, retaining the precise location
+      // at the end of the leader, even when several riders share a seat row.
+      let badge=p
+      for(let n=0;n<80&&occupied.some(q=>Math.abs(q.x-badge.x)<32*pixel&&Math.abs(q.z-badge.z)<34*pixel);n++){
+        const a=n*2.4,r=35*Math.sqrt(1+n*.36)
+        badge={x:clamp(p.x+Math.cos(a)*r*pixel,x-(w/2-17)*pixel,x+(w/2-17)*pixel),
+          z:clamp(p.z+Math.sin(a)*r*pixel,z-(h/2-17)*pixel,z+(h/2-17)*pixel)}
+      }
+      occupied.push(badge)
+      if(badge!==p){
+        c.beginPath();c.moveTo(p.x,p.z);c.lineTo(badge.x,badge.z)
+        c.strokeStyle=ink;c.lineWidth=2*pixel;c.stroke();dot(p,ink,4)
+      }
+      dot(badge,'#081521',16);dot(badge,ink,14);dot(badge,'#142132',10.5)
+      if(p.number)label(badge,String(p.number),'#fff',14,5)
+      else dot(badge,ink,6)
     }else if(p.hp>0){
       // The radar follows the camera or predicted vehicle, with more room ahead than behind.
       const pos=riding&&p.vehicle===me.vehicle?riding:p
@@ -635,8 +634,10 @@ export function drawMap(canvas,state,me,large,room,view){
       dot(pos,'#081420',14);dot(pos,color,11.5);dot(pos,'#182641',6)
     }
   }
-  if(large&&me.number)label(me,'#'+me.number,'#ffda54',16,-12)
-  if(large)for(const p of schoolLabels)label(p.caption,p.icon,p.color,19,7)
+  if(large){
+    dot(me,'#0c1829',17)
+    if(me.number)label(me,'#'+me.number,'#ffda54',16,-18)
+  }
   c.translate(large?me.x:x,large?me.z:z);c.rotate(large?-me.yaw:-canvas.bearing);c.scale(pixel,pixel)
   c.fillStyle='#ffda54';c.strokeStyle='#231e16';c.lineWidth=2
   c.beginPath();c.moveTo(0,14);c.lineTo(9,-9);c.lineTo(0,-6);c.lineTo(-9,-9);c.closePath();c.fill();c.stroke();c.restore()

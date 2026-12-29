@@ -86,7 +86,14 @@ export function limitCeiling(a, from) {
   }
 }
 
-function fly(a, dt) {
+// Recover contact velocity at the crossed support plane, before land()
+// clears vy. The integrator stores vertical speed half a tick behind.
+export const descentGravity=gravity*1.28
+export function touchdownSpeed(a,floor){
+  const velocity=Math.min(0,a.vy+gravity*stepSeconds/2)
+  return Math.sqrt(Math.max(0,velocity*velocity-2*descentGravity*Math.max(0,floor-a.y)))
+}
+export function fly(a, dt) {
   const from = a.y
   // Split at the apex so a 120 Hz renderer and a 30 Hz server
   // integrate the same arc even across the change of gravity.
@@ -99,7 +106,8 @@ function fly(a, dt) {
 
 // Ground contact and flight are independent of the upper-body action.
 export const sprintSpeed=9
-export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, stun } = {}, changes,tail) {
+export function movePlayer(a, input, dt, actors, vehicles, state = {}, changes,tail) {
+  const {jump,dodge,roll,stun}=state
   const from = a.y
   if(!a.airborne){
     a.crouch=!!input.crouch||needsCrouch(a)
@@ -163,7 +171,10 @@ export function movePlayer(a, input, dt, actors, vehicles, { jump, dodge, roll, 
     a.grace=.11
   }
   if (!a.airborne || a.y <= floor){
-    if(a.airborne)a.crouch=!!input.crouch||needsCrouch(a)
+    if(a.airborne){
+      if(a._===state)state.touchdown=touchdownSpeed(a,floor)
+      a.crouch=!!input.crouch||needsCrouch(a)
+    }
     land(a, floor)
     a.shortJump=false
     a.grace=0

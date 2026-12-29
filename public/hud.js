@@ -1,3 +1,4 @@
+import {dashSpeed} from './dash-speed.js'
 import {pullAt} from './boarding.js'
 import {freshOptions,qualityName} from './quality.js'
 import {attractionHint} from './leisure.js'
@@ -521,7 +522,7 @@ export function hud(me,state,room,view){
   const meter=boost?'<div class="nitro"><i style="width:'+charge+'%"></i></div><small>'+
     (car.boost>0?'推進中':charge===100?keyHint(options.keys,car.kind==='skycar'&&car.deploy<.99?'E 展翼後按 X':'X 氮氣就緒'):'氮氣 '+charge+'%')+'</small>':''
   const riderAmmo=me.rideGun?'<br>'+w.name+'　<b data-rider-ammo>'+count+'</b> / '+mag.reserve+(me.reload?' · 裝填中':''):''
-  const kit=car?specs[car.kind].name+'　<b>'+Math.round(Math.hypot(car.speed,car.lateral||0)*3.6)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
+  const kit=car?specs[car.kind].name+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
     w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+motor
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
@@ -627,11 +628,15 @@ export function hud(me,state,room,view){
     if(isGunner(car,me)&&hasSecondary(car.kind))guidance+='　滾輪切換'+gunOf({...car,coax:!car.coax}).name
     guidance+=view?.magnification>1?'　放大 '+(+view.magnification.toFixed(1))+'×':'　按住 R 放大'
   }
+  if(car&&(car.kind==='hive'||car.kind==='mirage')&&!me.seat){
+    const label=car.kind==='hive'?'子機協射':'幻影誘餌'
+    guidance+='　'+(car.wingLeft>0?label+' '+Math.ceil(car.wingLeft)+' 秒':car.wingWait>0?label+'冷卻 '+Math.ceil(car.wingWait)+' 秒':'E '+label)
+  }
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
   const sight=$('targeting'),show=!!(me.hp&&!me.transfer&&!me.rideGun&&guided(car?.kind)&&(!fighter(car.kind)||car.coax))
   if(sight.hidden===show)sight.hidden=!show
   if(show){
-    const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'% · 可直射':fighter(car.kind)?'未鎖定 · 左鍵直射':view?.aim?'未鎖定 · 左鍵直射':'按住右鍵或 L 使用飛彈'
+    const line=fighter(car.kind)&&!view?.aim?'左鍵直射 · 按住右鍵鎖定':car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'% · 可直射':fighter(car.kind)?'未鎖定 · 左鍵直射':view?.aim?'未鎖定 · 左鍵直射':'按住右鍵或 L 使用飛彈'
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
   if(scopedRifle(me,view))hint=scopePower(view).toFixed(1)+'×　'+(view.thermal?'熱成像':'光學')+'　滾輪變倍　E 切換'

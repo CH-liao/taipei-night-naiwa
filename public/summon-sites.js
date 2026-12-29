@@ -288,8 +288,10 @@ function* candidates(p,kind) {
   // Along the river prefer a safe landing by the player's bank over a
   // marked pier further downstream. Test both banks and avoid bridge piers.
   if(marine(kind)){
-    const coast=p.x< -630,right=p.x>=river.x
-    for(const d of [0,5,-5,11,-11,17,-17,24,-24,32,-32,42,-42,58,-58]){
+    const coast=kind==='frigate'||p.x< -630,right=p.x>=river.x
+    const offsets=kind==='frigate'?[0,48,-48,96,-96,144,-144,192,-192,240,-240,288,-288,336,-336,384,-384]:
+      [0,5,-5,11,-11,17,-17,24,-24,32,-32,42,-42,58,-58]
+    for(const d of offsets){
       const z=p.z+d,sign=right?1:-1
       const x=coast?west-max(2.25,craftStats[kind].w/2+.65):river.x+sign*(river.w/2-max(2.25,craftStats[kind].w/2+.65))
       const pier=coast?{x:west+1.04,z,coast}:{x:river.x+sign*(river.w/2+1.04),z}
@@ -299,6 +301,7 @@ function* candidates(p,kind) {
   }
   const stands = kind==='jet'||craftStats[kind].runway ? runways : marine(kind) ? piers : pads
   for (const s of [...stands].sort((a,b)=>gap(a,p)-gap(b,p))) {
+    if(kind==='frigate'&&!s.pier?.coast)continue
     const x=s.pier?.coast?west-max(2.25,craftStats[kind].w/2+.55):s.pier?river.x+Math.sign(s.x-river.x)*(river.w/2-max(2.25,craftStats[kind].w/2+.55)):s.x
     yield {...s,kind,x,y:s.y ?? ground(s.x,s.z,0)}
   }

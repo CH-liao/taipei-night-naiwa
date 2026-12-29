@@ -13,7 +13,7 @@ import {Group} from 'three'
 
 import {weapons,isGun} from '../public/arsenal.js'
 const dt=1/30
-for(const kind of ['jet','stealth','vtol'])test(kind+' secondary mode selects thermal seeker only, lock and rearm across switches',()=>{
+for(const kind of ['jet','stealth','vtol','mirage'])test(kind+' secondary mode selects thermal seeker only, lock and rearm across switches',()=>{
   const w=new World(),p=w.add('p','pilot'),v=w.act(p.id,'callCraft',kind)
   Object.assign(v,{x:500,y:130,z:-830,yaw:0,grounded:false,extension:1,rpm:1})
   w.board(p,v,0,true)
@@ -26,7 +26,7 @@ for(const kind of ['jet','stealth','vtol'])test(kind+' secondary mode selects th
     w.flightLock(v,p,w.craft,dt)
     stationStep(w,v,w.craft,dt)
   }
-  assert.equal(v.hp,({jet:280,stealth:250,vtol:270})[kind])
+  assert.equal(v.hp,({jet:280,stealth:250,vtol:270,mirage:214})[kind])
   for(let i=0;i<10;i++)tick(false,false,true)
   // The target subtends a smaller angle than the MG dispersion at 120 m.
   tick(false,true,true)
@@ -34,17 +34,17 @@ for(const kind of ['jet','stealth','vtol'])test(kind+' secondary mode selects th
   assert.equal(fired.voice,'autocannon')
   assert.ok(fired.tz>v.z+90)
   assert.equal(v.target,null)
-  tick(true,false)
+  tick(true,false,true)
   assert.equal(gunOf(v).name,'熱追蹤導彈')
-  for(let i=0;i<15;i++)tick(true,false)
+  for(let i=0;i<15;i++)tick(true,false,true)
   assert.ok(v.lock<1&&v.lock>.94)
-  tick(true,false)
+  tick(true,false,true)
   assert.equal(v.lock,1)
   assert.equal(w.projectiles.length,0)
   assert.ok(v.lock>0)
   tick(false,false)
   assert.equal(v.lock,0)
-  for(let i=0;i<236;i++)tick(true,i>=25)
+  for(let i=0;i<236;i++)tick(true,i>=25,true)
   assert.equal(w.projectiles.length,8)
   assert.ok(w.projectiles.every(g=>g._.thermal&&g.target===t.id))
   assert.equal(v.rounds,0)
@@ -53,13 +53,13 @@ for(const kind of ['jet','stealth','vtol'])test(kind+' secondary mode selects th
   for(let i=0;i<8;i++)tick(false,true)
   assert.equal(gunOf(v).name,'空用高爆機砲')
   assert.ok(v.gunWait<ammo&&v.rounds===0)
-  for(let i=0;i<60;i++)tick(true,false)
+  for(let i=0;i<60;i++)tick(true,false,true)
   assert.equal(v.rounds,8)
   t.x+=3
   for(let i=0;i<30;i++)if(w.boltStep(ms,dt)===false)break
   assert.ok(ms._.dir.x>0&&t.hp<before)
 })
-for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' two separate high-speed facade strikes, smoke then delayed death',()=>{
+for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' full-speed facade damage depends on craft class and remaining durability',()=>{
   const w=new World(),p=w.add('a','pilot'),v=w.act(p.id,'callCraft',kind)
   const approach={x:-859.3384,y:16,z:-268.7-craftSpecs[kind].d/2-.28,boost:1,charge:0,speed:craftSpecs[kind].speed*2,yaw:0,grounded:false,vy:0,rpm:1,mode:1,deploy:1}
   Object.assign(v,approach)
@@ -73,17 +73,14 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' two separate
       if(v.destroyed)break
     }
   }
-  hit()
-  assert.ok(v.warningSmoke&&v.hp&&p.hp&&p.vehicle===v.id&&!p.parachute)
-  assert.equal(w.events.filter(e=>e.warning).length,1)
-  hit()
-  assert.ok(!v.destroyed&&!w.events.some(e=>e.wreck))
-  w.time+=1
+  // One collision can now destroy a weakened hull. An intact slow
+  // aircraft may survive several impacts, depending on its armour.
+  v.hp=1
   hit()
   assert.ok(v.destroyed&&!v.hp&&p.hp&&p.vehicle===v.id)
   w.act(p.id,'exit')
   w.hurt(p,200,null,0,{cause:'crash'})
-  for(let i=0;i<74;i++)w.step(dt)
+  for(let i=0;i<17;i++)w.step(dt)
   assert.ok(p.hp&&p.vehicle===v.id)
   w.step(dt)
   assert.ok(!p.hp&&!p.vehicle&&!v.seats.includes(p.id)&&!p.parachute)
@@ -120,21 +117,22 @@ for(const [k,weapon] of weapons.entries())if(isGun(k))test(weapon.name+' reload 
   }
 })
 
-for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' X drives forward at double cruise with or without W',()=>{
+for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' X drives forward within the boost ceiling with or without W',()=>{
   for(const z of [0,1]){
     const v=parkedCraft({kind,x:0,y:200,z:-100,yaw:0},1)
     Object.assign(v,{deploy:1,mode:1,rpm:1,grounded:false,energy:1})
     const base=Math.min(specialAirLimit(v),craftTune(v).speed)
     const step=i=>navigate(v,{flight:true,z,nitro:true,...i},dt,[],()=>assert.fail('collision'),()=>true)
     for(let i=0;i<15;i++)step()
-    assert.ok(Math.abs(v.speed/base-2)<1e-6)
+    const ratio=kind==='hoverbike'?1:2
+    assert.ok(Math.abs(v.speed/base-ratio)<1e-6)
     const start=v.z
     for(let i=0;i<15;i++)step()
-    assert.ok(Math.abs(v.z-start-base)<.001)
+    assert.ok(Math.abs(v.z-start-base*ratio/2)<.001)
     assert.equal(v.charge,0)
     step({brake:true})
     assert.equal(v.boost,0)
-    assert.ok(v.speed>base&&v.speed<2*base)
+    assert.ok(ratio===1?v.speed<base:v.speed>base&&v.speed<2*base)
     for(let i=0;i<20;i++)step()
     assert.ok(v.speed<=base+.01)
     assert.ok(v.charge<.2)

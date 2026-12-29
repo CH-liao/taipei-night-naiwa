@@ -22,6 +22,15 @@ export const titanRoad={
     [7700,650,25,16,15,2.28],0x6c2447,trackDrive)
 }
 export const newRoad={
+  salvo:road('多管火箭發射車','十二管輪射 · 六發裝填',198000,
+    [2.68,8.28,4.18,1.92,.4],pair(.605,1.29,2.57),patches(1.09,.587,.45,2.72,1.05,-1.36,-3.0),
+    [12800,715,23,6.2,12,1.1],0x72794c),
+  fang:road('武裝裝甲超跑','前置雙槍 · 切換火箭',164000,
+    [2.26,4.86,1.65,1.01,.148],pair(.425,.265,.015),patches(.939,.377,.342,1.54,-1.534),
+    [1950,442,54.6,19.7,21.5,2.08],0x85102d,{performance:true}),
+  mammoth:road('武裝怪獸卡車','巨輪越野跳躍 · 車頂重機槍',135000,
+    [3.56,5.84,3.96,2.405,.847],pair(.548,1.747,.343),patches(1.384,.924,.781,1.826,-1.827),
+    [4410,614,36.5,14,17.6,1.68],0xffb014),
   amphibian:road('水陸兩用車','水密底盤與船尾推進器',72000,
     [2.23,4.68,1.99,1.12,.31],pair(.49,.6,-.16),patches(.944,.449,.342,1.45,-1.51),
     [1890,375,34,12.5,20,1.95],0xff650f),
@@ -85,6 +94,8 @@ export const newRoad={
 // Cab side edges [lateral centre, half width, header, back, cowl, upper
 // screen station, top/bottom width ratio]. They also delimit the roof hitbox.
 export const cabs={
+  salvo:[0,1.14,2.963,1.83,3.96,3.67,.93],
+  mammoth:[0,1.053,3.195,-.534,1.257,.869,.89],
   military:[0,.952,2.185,-1.28,1.31,1.044,.955],
   armored:[0,1.101,2.688,.068,1.828,1.314,.923],
   apc:[0,1.228,2.395,1.42,2.912,2.488,.876],
@@ -100,6 +111,8 @@ function cabDoors(kind,hingeX,base,doorStart,doorEnd,quarter){
   const count=quarter==null?2:4
   newRoad[kind].cab={hingeX,base,doorStart,doorEnd,quarter,count}
 }
+cabDoors('salvo',1.193,1.16,2.004,3.52)
+cabDoors('mammoth',1.09,1.52,-.342,.808)
 cabDoors('military',1.023,.713,-.093,.934,-1.039)
 cabDoors('armored',1.155,1.083,.226,1.324)
 cabDoors('semi',1.194,1.337,1.189,2.584)
@@ -147,7 +160,7 @@ export function utilityPanes(kind,pane){
   }
   else if(kind==='tank'){
     for(const side of [-1,1])sweep(side*.54,.31,1.45,1.755,2.26,2.155,.94,.01)
-  }else if(kind==='dragster'||kind==='hovercar'){
+  }else if(kind==='dragster'||kind==='hovercar'||kind==='fang'){
     const drag=kind==='dragster',r=drag?.406:.928
     const y=s.belt-.07,z=s.seatZ
     const canopy=(t,u)=>{
@@ -177,6 +190,8 @@ export function utilityHull(kind,box,oval,open=false){
     box(.837,.093,.67,-h,-.808)
     box(.524,.082,.371,-.808,h)
     box(.996,.648,1.427,-3.594,-2.247)
+  }else if(kind==='fang'){
+    box(2.104,.15,.88,-2.35,2.37)
   }else if(kind==='hovercar'){
     oval(0,.515,0,1.11,.347,2.404)
     box(1.84,.352,.883,-1.88,1.37)
@@ -201,7 +216,9 @@ export function utilityHull(kind,box,oval,open=false){
     }else box(s.w*.97,s.clearance,s.belt,-h,h)
     box(r*taper*2,top,top+.1,back,end,x)
     if(kind!=='bus'&&kind!=='semi'&&kind!=='excavator'&&kind!=='armored'){
-      if(kind==='apc')box(2.35,2.387,2.52,-h,back)
+      if(kind==='salvo')box(2.31,2.05,3.96,-3.84,.94)
+      else if(kind==='mammoth')box(1.05,3.26,3.91,-.56,.53)
+      else if(kind==='apc')box(2.35,2.387,2.52,-h,back)
       else if(kind==='ambulance')box(2.175,2.51,2.755,-h,back)
       else box(s.w*.951,s.belt,s.roof-.247,-h,back)
     }

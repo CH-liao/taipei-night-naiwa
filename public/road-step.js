@@ -62,6 +62,12 @@ export function trailerObstruction(v,bodies){
 
 // No world writes here. A probe cannot break a post. Live simulation and
 // prediction issue the same impulse but register the fall independently.
+// Start moving on the impact frame, including the part of the step
+// between first contact and detection. This is shared with local prediction.
+export function postFall(vel,speed){
+  const spin=min(16,2.9+speed*.43)
+  return {fallYaw:atan2(vel.x,vel.z),tilt:min(.48,spin/40),spin}
+}
 export function postImpact(v,changes,onFall,hit){
   const aircraft=craftSpecs[v.kind],body=aircraft??roadSpecs[v.kind]
   const r=body.radius+.2
@@ -77,12 +83,15 @@ export function postImpact(v,changes,onFall,hit){
     }
     const {nx,nz,depth}=hit
     if(!onFall)return {nx,nz,depth}
-    const vel=velocity(v),speed=-(vel.x*nx+vel.z*nz)
+    const vel=velocity(v)
+    vel.x+=(v.spin||0)*(pole.z-v.z)
+    vel.z-=(v.spin||0)*(pole.x-v.x)
+    const speed=-(vel.x*nx+vel.z*nz)
     const energy=.5*(aircraft??chassis[v.kind]).mass*max(0,speed)**2
     const resistance=signal?12000:lamp?16000:42000
     // A tracked chassis can push through a thin post from a standstill.
     // Resting contact or parallel travel alone cannot knock it down.
-    const crush=(v.kind==='tank'||v.kind==='railtank')&&(lamp||signal)&&speed>.04
+    const crush=(v.kind==='tank'||v.kind==='railtank'||v.kind==='mech')&&(lamp||signal)&&speed>.04
     if(!crush&&energy<resistance)return {nx,nz,depth}
     const retained=crush?.97:sqrt(max(.25,1-resistance/energy))
     v.speed*=retained

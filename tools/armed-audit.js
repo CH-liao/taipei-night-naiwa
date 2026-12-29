@@ -133,13 +133,26 @@ function collision(kind,obstacle,speed=16){
   w.craft=craft?[v]:[]
   w.npcs=[]
   // At the compact intersection the aft deck starts across the opposite pole.
-  const post=poles.find(q=>q.kind==='pole'&&(kind==='skyfort'?q.x===-102.86&&q.z===62:q.x===-6.86&&q.z===-34))
+  const post=poles.find(q=>q.kind==='pole'&&(kind==='hive'?q.x===41.14&&q.z===-34:kind==='skyfort'?q.x===-102.86&&q.z===62:q.x===-6.86&&q.z===-34))
+  if(kind==='frigate'){
+    // The ocean starts at x=-1104. Keep the ship on its own side of the quay.
+    Object.assign(v,{x:-1104-half-.8,y:0,z:536,yaw:PI/2})
+    warm(kind,tick)
+    v.speed=speed
+    let nearest=Infinity
+    for(let i=0;i<16;i++){tick({yaw:PI/2});nearest=Math.min(nearest,-1104-v.x-half)}
+    return {nearest,speed:v.speed,driver:driveSeat(p,v)}
+  }
   if(obstacle==='sedan'){
     Object.assign(sedan,{x:0,y:0,z:144,yaw:PI/2,speed:0})
     Object.assign(v,{x:-half-fleetSpecs.sedan.d/2-.81,y:0,z:144,yaw:PI/2})
     w.vehicles.push(sedan)
   }else if(obstacle==='pole'){
-    Object.assign(v,{x:post.x+half+.98,y:0,z:post.z,yaw:-PI/2})
+    Object.assign(v,{x:post.x+half+.98,y:0,z:post.z+(kind==='hive'?4:0),yaw:-PI/2})
+    // The carrier spans both sides of the street. Start with the poles
+    // inside its parking area already knocked down, leaving the tested pole up.
+    if(kind==='hive')for(const pole of poles)if(pole!==post&&abs(v.x-pole.x)<10.6&&abs(v.z-pole.z)<10.6)
+      w.poles.set(pole.id,{id:pole.id,fallYaw:0,tilt:PI/2,respawn:30,_:{pole,spin:0}})
   }else Object.assign(v,{x:-74.5,z:121.5+half+1.52,y:0,yaw:PI})
   warm(kind,tick)
   Object.assign(v,{speed,lateral:0,spin:0})
@@ -183,6 +196,11 @@ function range(kind){
   w.npcs=[]
   Object.assign(v,{x:300,y:0,z:-940,yaw:PI/2})
   Object.assign(target,{x:kind==='skyfort'?343:330,y:0,z:-940,yaw:0})
+  if(kind==='frigate'){
+    Object.assign(v,{x:-1148,z:536})
+    Object.assign(target,{x:-1098,z:536})
+    for(let i=0;i<30;i++)tick({yaw:PI/2})
+  }
   const {joint}=gunPose(v),before=vehicleHealth(target)
   const yaw=atan2(target.x-joint.x,target.z-joint.z)
   const pitch=atan2(.705-joint.y,hypot(target.x-joint.x,target.z-joint.z))
@@ -210,9 +228,13 @@ function blockedBarrel(kind){
   w.vehicles=[v];w.npcs=[];w.craft=[]
   Object.assign(v,{x:-74.5,z:121.5+fleetSpecs[kind].w/2+.127,y:0,yaw:PI/2})
   // Use a tall obstruction in reach of the short, elevated turrets.
-  if(kind==='mech'||kind==='spider'){
+  if(kind==='fang'){
+    // Fixed forward ports cannot turn through 90 degrees.
+    Object.assign(v,{yaw:PI,z:121.5+fleetSpecs[kind].d/2+.022})
+  }
+  if(kind==='mech'||kind==='spider'||kind==='mammoth'){
     const s=fleetSpecs[kind]
-    const obstacle={...v,id:'shield',kind:'mech',x:v.x,z:v.z-s.w/2-1.22,seats:[null]}
+    const obstacle={...v,id:'shield',kind:'mech',x:v.x,z:v.z-s.w/2-(kind==='mammoth'?.96:1.22),seats:[null]}
     w.vehicles.push(obstacle)
   }
   for(let i=0;i<60;i++)tick({yaw:PI,pitch:0,fire:i===59,seq:i+1})
@@ -235,7 +257,7 @@ export function auditKind(kind){
     result.range=range(kind)
     if(!craftSpecs[kind])result.blocked=blockedBarrel(kind)
     if(guided(kind)&&kind!=='jet'&&kind!=='stealth')result.verticalStart=liftOff(kind)
-    result.impacts=Object.fromEntries(['sedan','pole','wall'].map(key=>[key,collision(kind,key)]))
+    result.impacts=kind==='frigate'?{quay:collision(kind,'quay')}:Object.fromEntries(['sedan','pole','wall'].map(key=>[key,collision(kind,key)]))
     if(kind==='hoverbike')result.impacts.fastPole=collision(kind,'pole',32)
   }
   return result

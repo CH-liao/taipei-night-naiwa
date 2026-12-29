@@ -7,6 +7,10 @@ function craft(name,w,d,height,seatOffsets,hp,speed,mass,price,tint,ability,extr
     hp,speed,mass,price,tint,ability,...extra}
 }
 export const newCraft={
+  frigate:craft('雷霆級重型護衛艦',9,36,11.9,[...pair(.82,4.32,3.42),...pair(.82,4.32,2.2)],
+    1960,19,145000,465000,0x394967,'外海雙砲塔 · 主砲／防空機砲',{marine:true}),
+  hive:craft('母艦級 UFO',20,20,5.8,[[0,3.25,1.4]],1390,26,22400,435000,0x33315c,'電漿砲 · E 釋放四架子機'),
+  mirage:craft('幻影戰機',9.8,8.6,2.34,[[0,.329,2.33]],214,75,4000,338000,0xe3eaf6,'雙引擎攔截 · E 幻影分身',{runway:true}),
   b2:craft('B-2 轟炸機',17.6,9.44,2.15,[[0,.39,1.6]],380,62,6700,380000,0x353b4a,
     '飛翼轟炸機 · 滾輪切換投彈與爆裂機槍',{runway:true}),
   stealth:craft('隱形戰機',9.8,8.6,2.34,[[0,.329,1.59]],250,76,3980,332000,0x373b48,
@@ -39,6 +43,8 @@ export const newCraft={
 const {sin,cos,PI}=Math
 const sweep=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
 const domes={
+  mirage:[.59,.97,1.04,-.49,3.56],
+  hive:[3.7,3.41,2.27,-3.86,3.86],
   b2:[.815,1.066,.82,-.46,3.41],
   stealth:[.568,1.044,.735,-.46,3.39],
   vtol:[.58,1.02,.815,-1.16,2.66],
@@ -47,6 +53,7 @@ const domes={
 }
 // [half width, sill, height, rear edge, front edge, rake, bow]
 export const cabins={
+  frigate:[[3.03,4.93,1.23,1.01,5.28,.31,.09]],
   gunship:[[.557,1.26,.937,1.16,3.573,.806,.203],[.558,1.83,.912,-.58,1.56,.558,.156]],
   bizjet:[[1.018,1.829,.729,2.623,4.917,.951,.303]],
   tandem:[[1.38,1.32,1.317,2.697,5.417,.68,.346]],
@@ -118,6 +125,19 @@ export function fleetHull(kind,box,oval,deploy=0){
         box(8.8/24,.63,.98,bomberTail(x),4.55-x*.94,side*x)
       }
       break
+    case 'frigate':
+      box(8.9,-.55,2.18,-17.94,9)
+      for(let i=0;i<9;i++)box(8.8-i*.96,-.45,2.25,9+i,10+i)
+      box(6.9,2.18,4.93,-6,5.5)
+      box(5.7,4.93,6.42,-5.7,1)
+      box(4.58,6.42,9.2,-3,0)
+      box(1.4,9,11.86,-2.5,-1)
+      for(const z of [11,-9])oval(0,3,z,2.25,1.18,2.25)
+      break
+    case 'hive':
+      oval(0,2,0,10,1.63,10)
+      break
+    case 'mirage':
     case 'stealth':
       box(1.49,.256,1.043,-3.85,2.97)
       box(1.045,.14,.36,.38,2.459)

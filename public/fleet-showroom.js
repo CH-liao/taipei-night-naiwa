@@ -7,12 +7,12 @@ import {chassis} from './driving.js'
 const aisles={
   '性能跑車':'apex viper nova gt sport rally',
   '賽車':'gt1 f1 dragster',
-  '市區與越野':'sedan taxi patrol suv buggy military',
+  '市區與越野':'sedan taxi patrol suv buggy military mammoth fang',
   '機車':'bike superbike naked dirtbike cruiser motogp',
-  '機庫':'heli jet stealth b2 gunship bizjet tandem vtol',
-  '特殊載具':'mech railtank spider skyfort ufo2 ufo hoverbike skycar jetpack maglev hovercar amphibian',
-  '碼頭':'boat jetski yacht catamaran sub',
-  '重型車':'tank armored apc semi bus firetruck ambulance excavator'
+  '機庫':'heli jet stealth b2 gunship bizjet tandem vtol mirage',
+  '特殊載具':'mech railtank spider skyfort ufo2 ufo hoverbike skycar jetpack maglev hovercar amphibian hive',
+  '碼頭':'boat jetski yacht catamaran sub frigate',
+  '重型車':'tank armored apc semi bus firetruck ambulance excavator salvo'
 }
 const summary={
   apex:'中置雙座，四輪驅動與中高速增壓',viper:'賽道煞車與固定大尾翼',nova:'電動四驅，單速直接傳動',

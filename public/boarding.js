@@ -11,8 +11,8 @@ for(const k of Object.keys(duration))duration[k]=seconds(duration[k])
 // On large aircraft or machines allow time to undo the harness and
 // open the cockpit before standing. This only extends the seated turn.
 // The yacht uses its extra time on the eight stairs instead.
-const releaseTime={b2:1.28,stealth:.48,gunship:.61,skyfort:1.32,ufo2:.43,mech:.52}
-const climbTime=(kind,out)=>seconds(kind==='yacht'?2.46:out&&releaseTime[kind]||0)
+const releaseTime={mirage:.48,hive:1.32,b2:1.28,stealth:.48,gunship:.61,skyfort:1.32,ufo2:.43,mech:.52}
+const climbTime=(kind,out)=>seconds(kind==='frigate'?2.7:kind==='yacht'?2.46:out&&releaseTime[kind]||0)
 function climbingPhase(plan,time){
   const base=duration[plan.style],extra=climbTime(plan.kind,plan.out)
   if(plan.out&&releaseTime[plan.kind]){

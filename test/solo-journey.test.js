@@ -8,7 +8,7 @@ import {route} from '../public/navigation.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
-const journeys=callModels.map(k=>[k,...(marine(k)?[-103,100]:k==='jet'||craftSpecs[k]?.runway?[299,-775]:[])])
+const journeys=callModels.map(k=>[k,...(k==='frigate'?[-1100,536]:marine(k)?[-103,100]:k==='jet'||craftSpecs[k]?.runway?[299,-775]:[])])
 journeys.push(['boat'],['jetski',-208,746],['apex',720,-245,-4.2],['heli',720,-245,-4.2],['heli',594,578],
   ['apex',594,578],['apex',-155,-480,6],['heli',-155,-480,6],['boat',-155,-480,6],['bike',8,13])
 for(const [k,x,z,y] of journeys)test('walk from '+(x==null?'spawn':x+'/'+z)+' to '+k+' and depart',t=>{
@@ -22,7 +22,9 @@ for(const [k,x,z,y] of journeys)test('walk from '+(x==null?'spawn':x+'/'+z)+' to
   const car=[...w.craft,...w.vehicles].find(a=>a.id===at.vehicle)
   const path=route(from,at)
   const far=marine(k)&&from.x>0||p.y<0&&k==='heli'||marine(k)&&y===6
-  if(k==='skyfort'){
+  if(k==='hive'){
+    assert.ok(at.distance<150&&at.reason)
+  }else if(k==='skyfort'){
     assert.ok(at.distance<65)
     if(at.distance>=18)assert.equal(at.reason,'近處空間不足')
   }else if(k==='b2'){

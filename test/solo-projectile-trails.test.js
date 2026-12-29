@@ -14,13 +14,14 @@ function endpoint(mesh,index,end,p){
   const data=mesh.instanceMatrix.array,j=16*index+(end?4:0)
   assert.ok(Math.hypot(data[j]-p.x,data[j+1]-p.y,data[j+2]-p.z)<.0001)
   assert.ok(data[j+3]>0&&data[j+3]<.15)
-  assert.ok(data[j+11]>0&&data[j+11]<.11)
+  const factor=p.gravityOrb?-5:p.vehicleRocket?3:1
+  assert.ok(data[j+11]/factor>0&&data[j+11]/factor<.11)
 }
 
 test('one guest fires each physical vehicle round and every guided launch mode from its real muzzle',()=>{
   const armed=Object.keys(stations)
   const primary=armed.filter(k=>stations[k].gun.radius)
-  const secondary=[...armed.filter(guided),'b2','spider']
+  const secondary=[...armed.filter(guided),'b2','spider','fang']
   for(const alternate of [false,true])for(const kind of alternate?secondary:primary){
     const w=new World(),p=w.add('solo','試飛員'),v=w.act(p.id,'callCraft',kind)
     const air=!!craftSpecs[kind],missile=alternate&&guided(kind)

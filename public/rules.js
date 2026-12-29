@@ -69,7 +69,7 @@ export const craftStats={
   heli:{name:'凌雲直升機',w:2.4,d:6.8,height:2.7,seatX:.49,seatY:.68,seatZ:1.18,seats:2,hp:370,speed:31,mass:1560},
   jet:{name:'飛隼戰機',w:6.6,d:8.2,height:2.3,seatX:0,seatY:.495,seatZ:1.23,seats:1,hp:280,speed:60.5,mass:3200},
   boat:{name:'海風快艇',w:2.8,d:6.4,height:2,seatX:.49,seatY:.54,seatZ:.14,seats:2,hp:295,speed:24,mass:910},
-  hoverbike:{name:'流螢飛行機車',w:1.3,d:2.8,height:1.3,seatX:0,seatY:.62,seatZ:-.08,seats:1,hp:190,speed:39,mass:310}
+  hoverbike:{name:'流螢飛行機車',w:1.3,d:2.8,height:1.3,seatX:0,seatY:.62,seatZ:-.08,seats:1,hp:190,speed:125/3.6,mass:310}
 }
 // Lengths in metres. Acceleration and braking are m/s², turn is radians/s.
 export const vehicleStats={
@@ -123,9 +123,9 @@ const {hovercar,...groundModels}=roadModels
 export const roadSpecs={...groundModels,...titanRoad}
 export const craftSpecs={...craftStats,...newCraft,
   hovercar:{...hovercar,height:hovercar.roof},
-  ufo:{name:'UFO',w:4.6,d:4.6,height:2.14,seatX:0,seatY:.72,seatZ:0,seats:1,hp:255,speed:43.2,mass:1040,price:108000},
+  ufo:{name:'UFO',w:4.6,d:4.6,height:2.14,seatX:0,seatY:.72,seatZ:0,seats:1,hp:255,speed:255/3.6,mass:1040,price:108000},
   skyfort:{name:'空中航空母艦',ability:'浮空甲板 · 延遲轟炸',w:10,d:18,height:5.6,seatX:2.6,seatY:3.38,seatZ:-2.35,seats:1,hp:1850,speed:29,mass:27800,price:420000},
-  ufo2:{name:'UFO（2）',ability:'重力黑洞彈 · 冷卻 4.5 秒',w:6.4,d:5.8,height:3.38,seatX:0,seatY:1.02,seatZ:.34,seats:1,hp:400,speed:43.2,mass:1700,price:190000}
+  ufo2:{name:'UFO（2）',ability:'重力黑洞彈 · 冷卻 4.5 秒',w:6.4,d:5.8,height:3.38,seatX:0,seatY:1.02,seatZ:.34,seats:1,hp:400,speed:255/3.6,mass:1700,price:190000}
 }
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
 export const twoWheeler=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||kind==='maglev'||kind==='hoverbike'

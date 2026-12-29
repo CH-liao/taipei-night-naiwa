@@ -8,13 +8,13 @@ import {wheelSteps} from './wheel.js'
 // Keep the four original quick picks on the cardinal directions. Diagonals
 // expose the road fleet. The tap menu uses its own branching catalogue.
 export const callGroups=[
-  ['垂直起降','heli','tandem','skycar','jetpack','ufo','skyfort','ufo2'],
+  ['垂直起降','heli','tandem','skycar','jetpack','ufo','skyfort','ufo2','hive'],
   ['二輪機車','hoverbike','bike','superbike','naked','dirtbike','cruiser','motogp','maglev'],
-  ['水上載具','boat','jetski','catamaran','yacht','sub'],
-  ['固定翼','jet','stealth','vtol','b2','bizjet'],
+  ['水上載具','boat','jetski','catamaran','yacht','sub','frigate'],
+  ['固定翼','jet','stealth','vtol','b2','bizjet','mirage'],
   ['跑車賽道','gt','sport','apex','rally','nova','viper','f1','gt1','hovercar','dragster'],
   ['一般四輪','sedan','taxi','suv','buggy'],
-  ['武裝防護','tank','mech','railtank','spider','apc','armored','military','gunship'],
+  ['武裝防護','tank','mech','railtank','spider','apc','armored','military','gunship','salvo','fang','mammoth'],
   ['工程勤務','patrol','bus','firetruck','ambulance','semi','excavator','amphibian']
 ]
 const slots=[0,4,1,5,2,6,3,7]
@@ -45,6 +45,7 @@ const modelIcons={
   spider:'M20 16 27 9h10l7 7-4 9H24zM24 20h16m-18-6L13 8 5 26m15-8-9-1-7 15m19-11-9 5-3 10m31-22 9-6 8 18M44 18l9-1 7 15m-19-11 9 5 3 10M29 24l-3 6m9-6 3 6',
   skyfort:'M3 17 43 11l18 6-8 6H9zM13 24l5 6h29l5-6M16 17l32-2M22 14V7h9l4 5M26 7V3M10 25l4 10h6m34-10-4 10h-6',
   ufo2:'M21 7 6 18l11 13 9-7-7-6zM43 7l15 11-11 13-9-7 7-6zM23 18a9 9 0 1 0 18 0 9 9 0 1 0-18 0M28 18a4 4 0 1 0 8 0 4 4 0 1 0-8 0M28 31l4 6 4-6',
+  mirage:paths[3],hive:disc,frigate:paths[2],fang:paths[4],salvo:paths[7],mammoth:paths[5],
   amphibian:paths[5],ufo:disc,skycar:paths[4],patrol:paths[5],military:paths[5],armored:paths[7],vtol:paths[3],
   b2:'M32 3 62 30v4L51 29l-7 4-7-5-5 4-5-4-7 5-7-4-11 5v-4ZM29 14l3-4 3 4-3 2ZM23 17v7m18-7v7',
   jetpack:'M17 10h9v20H12V15l5-5Zm30 0h-9v20h14V15l-5-5ZM26 12V5h12v18H26m-10 9v4m6-4v4m20-4v4m6-4v4',
@@ -61,11 +62,11 @@ export const fleetMenu=[
   ]),
   group('飛機',paths[3],[
     branch('直升機',paths[0],'heli tandem gunship'),
-    branch('戰機',paths[3],'jet stealth vtol b2'),
+    branch('戰機',paths[3],'jet stealth vtol b2 mirage'),
     branch('商務機',paths[3],'bizjet')
   ]),
-  branch('船',paths[2],'boat jetski catamaran yacht sub'),
-  branch('特殊',disc,'mech skyfort railtank spider ufo2 ufo tank apc military hoverbike skycar jetpack hovercar')
+  branch('船',paths[2],'boat jetski catamaran yacht sub frigate'),
+  branch('特殊',disc,'mech skyfort railtank spider ufo2 ufo tank apc military hoverbike skycar jetpack hovercar hive salvo mammoth fang')
 ]
 for(const k of fleetMenu[0].children[0].models)modelIcons[k]=bikeOutline
 const holdMs=400

@@ -5,6 +5,8 @@ import {isLauncher} from './arsenal.js'
 const capacity=96, samples=20, interval=1/40
 const shell={life:.24,opacity:.085,width:.031}
 const plume={life:.42,opacity:.145,width:.052}
+const vehicleRocket={...plume,width:plume.width*3}
+const gravityOrb={...plume,width:plume.width*5}
 
 // Two end positions and two tangents share one instance buffer. Expand
 // perpendicular to the projected path in each camera, including mirrors.
@@ -30,7 +32,10 @@ function ribbon(){
         float depth=max(.01,-mvPosition.z);
         float scale=depth/projectionMatrix[1][1];
         across=uv.y*2.-1.;
-        mvPosition.xy+=normal*across*clamp(tangent.w,minWidth*scale,.0038*scale);
+        // The two ordinary widths peak at .104. Scale both pixel clamps
+        // with the vehicle rocket so it remains three times wider at range.
+        float ratio=tangent.w<0.?5.:(tangent.w>.13?3.:1.);
+        mvPosition.xy+=normal*across*clamp(abs(tangent.w),minWidth*scale*ratio,.0038*scale*ratio);
         float oblique=length(heading)/max(.00001,depth*length(direction));
         opacity=p.w*smoothstep(.8,3.8,depth)*mix(.25,1.,smoothstep(.01,.2,oblique));
         gl_Position=projectionMatrix*mvPosition;
@@ -99,7 +104,7 @@ export function projectileTrails(options={}){
     if(!e.projectile||e.preview)return
     if(e.type==='launch'||e.type==='shot'&&isLauncher(e.weapon))sample(e.projectile,e,plume,true)
     else if(e.type==='mounted'&&e.voice!=='webShot'){
-      sample(e.projectile,e,e.voice==='chain'||e.voice==='autocannon'?shell:plume,true)
+      sample(e.projectile,e,e.gravityOrb?gravityOrb:e.vehicleRocket?vehicleRocket:e.voice==='chain'||e.voice==='autocannon'?shell:plume,true)
     }else if(e.type==='boom'||e.type==='burst'||e.type==='bounce')sample(e.projectile,e,null,true)
   }
   function update(dt,projectiles,steady=false){
@@ -117,7 +122,7 @@ export function projectileTrails(options={}){
     for(const [id,p] of projectiles){
       if(p.web||p.venom||p.kind!=='bolt'&&p.kind!=='rocket'&&!isLauncher(p.weapon))continue
       const fast=p.kind==='rocket'&&p.vx*p.vx+p.vy*p.vy+p.vz*p.vz>110**2
-      sample(id,p,p.rest||p.field?null:fast?shell:plume)
+      sample(id,p,p.rest||p.field?null:p.gravityOrb?gravityOrb:p.vehicleRocket?vehicleRocket:fast?shell:plume)
     }
     for(const [id,path] of paths){
       const {points,style}=path
@@ -130,6 +135,9 @@ export function projectileTrails(options={}){
         free.push(path)
         continue
       }
+      // Use the sign for the gravity trail so its pixel clamp is
+      // unambiguous even where a fading rocket is just as wide.
+      const width=style===gravityOrb?-style.width:style.width
       const alpha=style.opacity*(steady?.68:1)
       for(let i=1;i<path.count;i++){
         const k=path.first+i
@@ -139,8 +147,8 @@ export function projectileTrails(options={}){
         let j=16*mesh.count++
         data[j++]=a.x;data[j++]=a.y;data[j++]=a.z;data[j++]=alpha*(1-u)**1.6
         data[j++]=b.x;data[j++]=b.y;data[j++]=b.z;data[j++]=alpha*(1-v)**1.6
-        data[j++]=b.x-prev.x;data[j++]=b.y-prev.y;data[j++]=b.z-prev.z;data[j++]=style.width*(1+u)
-        data[j++]=next.x-a.x;data[j++]=next.y-a.y;data[j++]=next.z-a.z;data[j++]=style.width*(1+v)
+        data[j++]=b.x-prev.x;data[j++]=b.y-prev.y;data[j++]=b.z-prev.z;data[j++]=width*(1+u)
+        data[j++]=next.x-a.x;data[j++]=next.y-a.y;data[j++]=next.z-a.z;data[j++]=width*(1+v)
       }
     }
     mesh.visible=!!mesh.count

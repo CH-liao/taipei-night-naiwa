@@ -37,7 +37,7 @@ import {prepareNap} from './ox-coat.js'
 import {isTitan} from './titans.js'
 import {fieldEffects} from './gravity-field.js'
 import {coupleAngle} from './utility-kinematics.js'
-import {bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,stabilizeSight} from './gunnery.js'
+import {gunPose,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,stabilizeSight} from './gunnery.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
@@ -50,7 +50,7 @@ import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,aimSight,boardingPlayers} from './camera.js'
 import {easePhase} from './boarding-motion.js'
-import {displayDrive} from './driver-prediction.js'
+import {displayDrive,visiblePosts} from './driver-prediction.js'
 import {combatDistance,riderEye,eyeHeight} from './rules.js'
 
 const {sin,cos,PI,abs,min,max,hypot}=Math
@@ -465,6 +465,7 @@ function* assembleView(canvas,options){
       key==='projectiles'?(a.kind==='bolt'?makeBolt():a.web||a.bomb||a.venom?payload(a.web,a.venom):a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
         residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job):person(a))
     if(a.role)m.userData.resetPose?.()
+    if(key==='projectiles'&&(a.vehicleRocket||a.gravityOrb))m.scale.setScalar(a.gravityOrb?5:3)
     spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
@@ -676,7 +677,7 @@ function* assembleView(canvas,options){
   }
   function streak(e,life,color){
     const s=free.pop()??{mesh:new T.Object3D(),v:vec()}
-    s.glow=s.wave=false;s.life=life;s.color=color;s.moving=false;s.fresh=true
+    s.anchor=null;s.glow=s.wave=false;s.life=life;s.color=color;s.moving=false;s.fresh=true
     s.mesh.position.copy(e)
     sparks.push(s)
     return s
@@ -745,7 +746,8 @@ function* assembleView(canvas,options){
     if(e.type==='web'){webs.cast(e);return}
     if(e.type==='mounted'){
       if(e.voice==='bombDrop')return
-      muzzle.copy(e)
+      const source=!e.escort&&models.get(e.source)?.pose
+      muzzle.copy(source&&['ufo','ufo2','hive'].includes(source.kind)?gunPose(source).muzzle:e)
       end.set(e.tx,e.ty,e.tz)
       if(!previewed){
         const heavy=e.voice==='cannon'
@@ -761,7 +763,8 @@ function* assembleView(canvas,options){
       if(e.burst)blasts.emit({x:e.tx,y:e.ty,z:e.tz,radius:e.burst,material,metal:!!e.targetId,micro:true})
       // Confirm the actual authoritative endpoint once, even on a local preview.
       const length=muzzle.distanceTo(end)
-      const line=streak(muzzle,e.pulse?.067:.05,e.pulse?hot:flash).mesh
+      const ray=streak(muzzle,e.pulse?.067:.05,e.pulse?hot:flash),line=ray.mesh
+      if(e.pulse&&!e.escort)ray.anchor={source:e.source,x:e.tx,y:e.ty,z:e.tz}
       const width=e.pulse?.118:e.voice==='mountedMG'||e.voice==='chain'?.043:.035
       line.scale.set(width,width,length)
       line.lookAt(end)
@@ -770,6 +773,7 @@ function* assembleView(canvas,options){
         if(e.heat!=null)pulseContact(e,line)
         for(const color of [aqua,azure]){
           const halo=streak(muzzle,.096,color)
+          halo.anchor=ray.anchor
           halo.glow=true
           const size=color===aqua?.24:.52
           halo.mesh.scale.set(size,size,length)
@@ -851,6 +855,7 @@ function* assembleView(canvas,options){
   }
   function render(t,dt,state,me,view){
     if(gl.isContextLost())throw Error('WebGL unavailable')
+    const visualPosts=visiblePosts(state?.poles,view.predictedCar,t*1000)
     const scope=scopedRifle(me,view),thermal=scope&&view.thermal
     heatSources.length=0
     const lastLevel=pressure
@@ -1001,7 +1006,7 @@ function* assembleView(canvas,options){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)
       }
-      sectors.update(camera,mount??cars.get(me.vehicle),view.tick,state.poles,scope?weapons[me.weapon].range:0,parkTime,rear,me.attraction==='wheel'&&pos.y>3)
+      sectors.update(camera,mount??cars.get(me.vehicle),view.tick,visualPosts,scope?weapons[me.weapon].range:0,parkTime,rear,me.attraction==='wheel'&&pos.y>3)
       sectors.services(view.tick,cars,craft)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -1015,7 +1020,7 @@ function* assembleView(canvas,options){
         }
       }
       if(bracket){
-        const id=mount?.target
+        const id=(!fighter(mount?.kind)||aim)&&mount?.target
         const subject=id&&(cars.get(id)??craft.get(id))
         if(subject)mark.copy(lockPoint(subject)).project(camera)
         const visible=!!(me.hp&&missileMode(mount?.kind,mount?.coax,aim)&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
@@ -1360,6 +1365,19 @@ function* assembleView(canvas,options){
         continue
       }
       s.fresh=false
+      if(s.anchor){
+        // Keep the confirmed impact fixed while the local predicted hull
+        // continues to move through the short persistence of the pulse.
+        const a=s.anchor,source=models.get(a.source)?.pose
+        if(source?.kind==='ufo'){
+          muzzle.copy(gunPose(source).muzzle)
+          end.set(a.x,a.y,a.z)
+          s.mesh.position.copy(muzzle)
+          s.mesh.lookAt(end)
+          s.mesh.scale.z=muzzle.distanceTo(end)
+          s.mesh.position.lerp(end,.5)
+        }
+      }
       if(s.blast){s.mesh.scale.setScalar(2*sin(s.life/.3*PI));continue}
       if(s.wave){
         if(waves.count<waves.instanceMatrix.count){
@@ -1432,7 +1450,7 @@ function* assembleView(canvas,options){
       mirror.draw(renderer)
       mirror.update(null,false)
     }
-    animateCity(t,camera,me?state:undefined,me&&Number.isFinite(view.tick)?view.tick/30:0,rear,me?frustum:undefined,economy?1+pressure:0)
+    animateCity(t,camera,me?(visualPosts===state.poles?state:{...state,poles:visualPosts}):undefined,me&&Number.isFinite(view.tick)?view.tick/30:0,rear,me?frustum:undefined,economy?1+pressure:0)
     roadFurniture(me?state.debris:null)
     if(!me&&prepared&&prime<2){
       if(prime===1){hands.render(renderer);renderHeat.prime?.()}

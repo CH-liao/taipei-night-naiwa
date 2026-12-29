@@ -302,7 +302,7 @@ test('after pilot departure an intervening car still intercepts the missile',()=
   Object.assign(car,{x:0,z:128,yaw:0})
   go(w,25)
   assert.ok(Math.abs(v.gunWait-(1-25*dt))<1e-8)
-  assert.equal(car.hp,hp-180)
+  assert.equal(car.hp,hp-100)
   assert.equal(q.hp,100)
   assert.equal(w.events.filter(e=>e.type==='burst'&&e.by===p.id&&e.target===car.id).length,1)
 })
@@ -314,7 +314,7 @@ test('a vehicle crossing after launch intercepts the projectile before the selec
   Object.assign(car,{x:0,z:128,yaw:0})
   const hp=car.hp
   go(w,20)
-  assert.equal(car.hp,hp-180)
+  assert.equal(car.hp,hp-100)
   assert.equal(q.hp,100)
   assert.ok(w.events.some(e=>e.type==='burst'&&e.target===car.id))
   assert.equal(w.projectiles.length,0)

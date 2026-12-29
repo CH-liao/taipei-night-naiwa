@@ -1,11 +1,11 @@
 import { parkedCraft } from './public/flight.js'
 import { docks } from './public/map.js'
-import { craftSpecs as craftStats, fleetSpecs, roadSpecs } from './public/rules.js'
+import { emptyDamage,craftSpecs as craftStats, fleetSpecs, roadSpecs } from './public/rules.js'
 import { findCraftSite } from './public/summon-sites.js'
 import { gap } from './public/contracts.js'
 
 const replaceDelay = 7.5
-const heavyWreck=new Set(['tank','railtank','apc','mech','spider','gunship','skyfort','ufo2','jet','stealth','vtol','b2'])
+const heavyWreck=new Set(['frigate','mirage','hive','salvo','mammoth','fang','tank','railtank','apc','mech','spider','gunship','skyfort','ufo2','jet','stealth','vtol','b2'])
 const occupied = v => v.seats.some(Boolean)
 const stopped = v => Math.hypot(v.speed,v.lateral,v.vy||0) < .2
 const remaining = (fleet,time) => Math.max(0,Math.ceil((fleet.ready-time-1e-8)*2)/2)
@@ -16,16 +16,38 @@ const remaining = (fleet,time) => Math.max(0,Math.ceil((fleet.ready-time-1e-8)*2
 function findRecall(world,id,ordered=false) {
   return [world.craft,world.vehicles].find(list=>list.some(v=>v.summoned&&v.owner===id&&!!v.loan!==ordered))
 }
+function resetHull(v,kind){
+  v.hp=fleetSpecs[kind].hp
+  Object.assign(v,{warningSmoke:false,depleted:false,broken:0,damage:roadSpecs[kind]?emptyDamage:null})
+  if(v.gearBent)v.gearBent=0
+  if(roadSpecs[kind])Object.assign(v,{pressure:Array(Math.max(4,roadSpecs[kind].axles.length)).fill(1),
+    punctures:0,lightsBroken:0,frontWing:0})
+}
+
+export function resetFleetCondition(world,p){
+  delete p._.storedCars
+  for(const fleet of [p._.fleet,p._.specialOrder]){
+    if(fleet)for(const [kind,stock] of Object.entries(fleet.stock))resetHull(stock,kind)
+  }
+  for(const list of [world.vehicles,world.craft])for(const v of list){
+    if(v.owner!==p.id||!v.hp||v.destroyed)continue
+    // Do not heal another occupant mid-fight. Carry the repair through
+    // the last write-back, while keeping spent ammunition and timers.
+    if(v.seats.some(id=>id&&id!==p.id)||v.sinking)v._.freshOnRecall=true
+    else resetHull(v,v.kind)
+  }
+}
 function remember(world,v) {
   if (!v.hp) return
   // Hoverbike missiles use a launch timer, not a finite ammunition pack.
   // Neither reordering the same model nor alternating models repairs it.
   v._.fleet.stock[v.kind] = {
-    venom:v._.venom,heavyReady:v._.heavyReady,charge:v.charge,warningSmoke:v.warningSmoke,hp:v.hp, depleted:v.depleted, broken:v.broken, damage:v.damage, gearBent:v.gearBent, reloadAt:world.time+(v.cooldown||0),
+    readyWing:v._.readyWing,venom:v._.venom,heavyReady:v._.heavyReady,charge:v.charge,warningSmoke:v.warningSmoke,hp:v.hp, depleted:v.depleted, broken:v.broken, damage:v.damage, gearBent:v.gearBent, reloadAt:world.time+(v.cooldown||0),
     ...(v.rounds!=null||v.belt!=null?{mount:{reloadSlot:v.reloadSlot,rounds:v.rounds,belt:v.belt,gunSpan:v.gunSpan,
       ready:world.time+(v.gunWait||0)}}:{}),
     pressure:v.pressure,punctures:v.punctures,lightsBroken:v.lightsBroken,frontWing:v.frontWing
   }
+  if(v._.freshOnRecall)resetHull(v._.fleet.stock[v.kind],v.kind)
 }
 
 function wreck(world,v) {
@@ -68,6 +90,7 @@ export function callCraft(world,p,kind,order=false) {
   if (saved) {
     craft.hp = saved.hp
     craft._.venom=saved.venom
+    if(saved.readyWing)craft._.readyWing=saved.readyWing
     craft._.heavyReady=saved.heavyReady
     if(saved.charge!=null)craft.charge=saved.charge
     if(saved.warningSmoke)craft.warningSmoke=true

@@ -4,9 +4,9 @@ import {onBridge,submerged,regionAt,xs,zs} from './world-regions.js'
 import {ground,water} from './map.js'
 const {abs,sin,cos,max,min}=Math
 const clamp=(x,a,b)=>min(b,max(a,x))
-const offRoad=new Set(['buggy','suv','rally','military','apc','dirtbike','amphibian'])
+const offRoad=new Set(['mammoth','salvo','buggy','suv','rally','military','apc','dirtbike','amphibian'])
 const front=new Set(['sedan','taxi','ambulance','bus'])
-const all=new Set(['rally','suv','military','apc','nova','apex','patrol','amphibian','firetruck'])
+const all=new Set(['mammoth','salvo','fang','rally','suv','military','apc','nova','apex','patrol','amphibian','firetruck'])
 const aero={apex:.26,viper:.44,sport:.08,gt:.1,gt1:.89,f1:1.12,motogp:.22,dragster:.07}
 const peak={f1:15000,gt1:9800,viper:8750,gt:6950,sport:8110,apex:9400,rally:7700,
   superbike:14300,naked:10700,dirtbike:9100,motogp:16700,cruiser:5600,dragster:9700}

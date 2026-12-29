@@ -24,8 +24,8 @@ function distantWheel(full,cast,rim,edge){
 // One unit-radius, unit-width wheel per rim family. The tire may stretch
 // axially without increasing its contact radius. Discs stay inside the rim.
 export function runningGeometry(kind,s){
-  const rough=['buggy','apc','military','amphibian','dirtbike'].includes(kind)
-  const offroad=kind==='amphibian'||kind==='buggy'
+  const rough=['mammoth','salvo','buggy','apc','military','amphibian','dirtbike'].includes(kind)
+  const offroad=kind==='mammoth'||kind==='amphibian'||kind==='buggy'
   const key=s.bike||rough||kind==='dragster'||kind==='armored'?kind:'fleet'
   if(tyres.has(key))return tyres.get(key)
   const m=parts(),wire=kind==='dirtbike',slick=kind==='dragster'||kind==='motogp'
@@ -65,11 +65,11 @@ export function runningGeometry(kind,s){
     if(key==='fleet'||kind==='armored'){
       skin(0x171921,[[.39,.125],[.461,.19],[.466,.257],[.381,.301]])
       skin(steel,[[.482,.164],[.521,.166],[.533,.129],[.534,.017]])
-      skin(chrome,[[.466,rim-.055],[.52,rim-.051],[.51,rim-.023]])
+      skin(kind==='mammoth'?0xffb314:chrome,[[.466,rim-.055],[.52,rim-.051],[.51,rim-.023]])
     }
     if(rough&&!wire){
       skin(0x191b21,[[.512,rim+.009],[.515,.659],[.502,.753],[.484,.847]])
-      skin(steel,[[.507,rim-.063],[.519,rim-.058],[.507,rim-.046]])
+      skin(kind==='mammoth'?0xffb314:steel,[[.507,rim-.063],[.519,rim-.058],[.507,rim-.046]])
     }
     const rotor=wire?.338:kind==='dragster'?.278:rim*.729
     if(s.bike){

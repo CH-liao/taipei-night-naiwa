@@ -14,7 +14,7 @@ test('eight compass groups and short menu each contain the complete catalogue ex
   assert.deepEqual(fleetMenu.map(c=>c.title),['車輛','飛機','船','特殊'])
   assert.deepEqual(fleetMenu[0].children.map(c=>c.title),['二輪','一般四輪','工程車','跑車'])
   assert.deepEqual(fleetMenu[1].children.map(c=>c.title),['直升機','戰機','商務機'])
-  assert.deepEqual(fleetMenu[1].children[1].models,['jet','stealth','vtol','b2'])
+  assert.deepEqual(fleetMenu[1].children[1].models,['jet','stealth','vtol','b2','mirage'])
   assert.ok(fleetMenu[0].children[0].models.includes('maglev'))
   assert.ok(fleetMenu[0].children[2].models.includes('amphibian'))
   assert.ok(callGroups[7].includes('amphibian'))
@@ -23,7 +23,7 @@ test('eight compass groups and short menu each contain the complete catalogue ex
   assert.ok(!fleetMenu[2].children&&!fleetMenu[3].children)
   assert.deepEqual(fleetMenu[2].models.slice().sort(),Object.keys(fleetSpecs).filter(marine).sort())
   assert.deepEqual(fleetMenu.flatMap(c=>c.models).sort(),Object.keys(fleetSpecs).sort())
-  assert.equal(callModels.length,54)
+  assert.equal(callModels.length,60)
   assert.deepEqual([...callModels].sort(),Object.keys(fleetSpecs).sort())
   assert.deepEqual(callGroups.flatMap(g=>g.slice(1)).sort(),Object.keys(fleetSpecs).sort())
   assert.equal(callSector(0,0,160),-1)
@@ -71,7 +71,10 @@ for(const k of callModels)test('solo M menu to F driver and powered departure ·
   assert.equal(p.callCooldown,7.5)
   assert.ok(Math.hypot(evt.x-at.x,evt.z-at.z)<.03,'preview and actual differ')
   assert.equal(before,JSON.stringify([p.money,p.garage,p.mods,p.kits,p.styles]))
-  if(k==='skyfort'){
+  if(k==='hive'){
+    assert.ok(evt.distance<150)
+    if(evt.distance>=18)assert.equal(evt.reason,'近處空間不足')
+  }else if(k==='skyfort'){
     assert.ok(evt.distance<65)
     if(evt.distance>=18)assert.equal(evt.reason,'近處空間不足')
   }else if(!marine(k)&&!craftSpecs[k]?.runway&&k!=='jet')assert.ok(evt.distance<18)

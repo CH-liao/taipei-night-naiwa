@@ -104,8 +104,10 @@ test('atlas points use valid world locations, layer filters and no NPC positions
   const state=snapshot(w),me=state.players.get(p.id)
   const points=atlasPoints(state,me,{tick:0},280)
   assert.ok(points.every(q=>q.name&&q.use&&Number.isFinite(q.x+q.z)))
-  for(const icon of ['☆','■','⚙','H','✈','⚓','P','A8','▣','◇'])assert.ok(points.some(q=>q.icon===icon),icon)
-  assert.ok(points.some(q=>q.id===car.id&&q.use==='召喚載具'))
+  for(const icon of ['☆','■','⚙','H','✈','⚓','P','A8','▣'])assert.ok(!points.some(q=>q.icon===icon),icon)
+  assert.ok(!points.some(q=>q.id===car.id))
+  const far=atlasPoints(state,me,{tick:0},3200)
+  for(const name of ['海軍港區','夜線空軍基地','信義商圈'])assert.ok(far.some(q=>q.icon===name))
   assert.ok(points.every(q=>!w.npcs.some(a=>a.id===q.id)))
   const layers={places:false,jobs:false,shops:false,goods:false,cars:false,travel:false,craft:false}
   assert.deepEqual(atlasPoints(state,me,{layers,tick:0},280),[])
