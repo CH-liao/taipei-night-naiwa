@@ -26,14 +26,14 @@ for(const dir of [results,scenes])for(const entry of readdirSync(dir)){
   }
   if(![720,1080].includes(r.height)||s.height!==r.height||r.quality!==policies[type]||
      (r.height!==720&&!['base','ultraLow'].includes(type)))continue
-  if(r.playing||r.src||r.sourceAttribute)throw Error('Media not released '+entry)
+  if(r.playing||(r.released==null?r.src:!r.released)||r.sourceAttribute)throw Error('Media not released '+entry)
   if(type==='reference')s.variant='baseline'
   const {id}=s
   const frames=r.samples,preload=r.long.filter(([at])=>at<r.assets)
   const action=r.interactive!=null?Math.round(r.interactive):null
   samples.push({...s,version,type,action,accepted:r.accepted,agent:r.agent,gpu:r.gpu,quality:r.quality,size:[...new Set(frames.map(f=>f[8]+' × '+f[9]))].join('、'),
     travel:r.travel,distanceByMinute:r.distanceByMinute,init:Math.round(r.module),total:Math.round(r.control),peakTask:Math.max(0,...preload.map(v=>v[1])),
-    afterRelease:{playing:r.playing,source:r.src},bytesByResource:r.assetsBytes.map(([p,n])=>[p.split('?')[0],n]),
+    afterRelease:{playing:r.playing,source:r.sourceAttribute??r.src,verified:r.released,atJoin:r.mediaJoin,atEnd:r.mediaEnd},bytesByResource:r.assetsBytes.map(([p,n])=>[p.split('?')[0],n]),
     initial:r.initial,ms:frames.at(-1)[0],memoryStart:frames[0][7],memoryEnd:frames.at(-1)[7],
     interval:type==='endurance'?Array.from({length:10},(_,i)=>{
       const window=frames.filter(row=>row[0]>60000*i&&(i===9||row[0]<=60000*(i+1)))
@@ -74,7 +74,7 @@ if(samples[0]){
 }
 line('## 出生點固定視角')
 line()
-line('每輪先在大廳選定檔位，資源就緒再按進房，首個可控制畫面後觀察 30 秒。僅收錄尺寸和檔位正確、收尾時頁面在前景、未報錯的資料。新量測也排除中途隱藏。每兩輪共用一個隔離設定檔。冷指新設定檔，暖指重用同一設定檔並重建網頁與 WebGL。是否重傳影片另以回環伺服器的回應位元組核對。各版本在首個畫面之後設定量測檔位。')
+line('每輪先在大廳選定檔位，資源就緒再按進房，首個角色畫面回呼後觀察 30 秒。僅收錄尺寸和檔位正確、收尾時頁面在前景、未報錯的資料。新量測也排除中途隱藏。每兩輪共用一個隔離設定檔。冷指新設定檔，暖指重用同一設定檔並重建網頁與 WebGL。是否重傳影片另以回環伺服器的回應位元組核對。若需切換檔位，於第一個大廳畫面回呼時設定。')
 line()
 line('每格為各輪中位數。超過 100 毫秒欄是該組總次數，最長欄與堆積上限是全組峰值。1% low 為最慢 1% 幀時間平均值的倒數。CPU 是瀏覽器主執行緒幀回呼執行時間，未涵蓋 GPU 排隊和所有背景工作。呼叫及三角形取各輪中位，幾何體及貼圖取各輪峰值，再列全組中位。記憶體採瀏覽器公開的 JS heap 估算。')
 line()
@@ -85,6 +85,7 @@ for(const h of [720,1080])for(const [type,label] of [['base','原流暢'],['ultr
  rows.push([h+'p',label,cold?'冷':'暖',hits.length,[...new Set(hits.map(s=>s.size))].join('、'),m(hits,'fps',2),m(hits,'low',2),m(hits,'p95'),m(hits,'p99'),fmt(Math.max(...hits.map(s=>s.max))),sum(hits,'over100'),m(hits,'join',0),m(hits,'cpu'),m(hits,'calls',0),m(hits,'triangles',0),m(hits,'geo',0),m(hits,'textures',0),Math.max(...hits.map(s=>s.heap))])
 }
 table(['視窗','畫質','啟動','輪數','畫布','FPS','1% low','p95 ms','p99 ms','最長 ms','>100 ms','進房 ms','CPU ms','呼叫','三角形','幾何','貼圖','堆積 MiB'],rows)
+if(samples.some(s=>['intro','reference','baseline','cover'].includes(s.type))){
 line('## 標準畫質片頭對照')
 line()
 line('使用同一 1280 × 720 視窗。新版本以兩輪一組切換停播與播放，每組各有冷、暖一次。測試頁模擬允許動態效果及一般連線的偏好，影片仍由 Chrome 依原生解碼與自動播放機制處理。影片首幀、按鈕可用、大廳首繪、資源就緒及角色首幀由導覽起算。按鈕可用需處理函式已掛載、未停用且按鈕中心可被點到。無資料以橫線標示。大廳首繪取不再被片頭遮住的首次渲染回呼。就緒限出生區關鍵預熱，角色首幀是收到本人狀態並完成繪製回呼。進房欄為就緒後點擊到角色首幀，實際輸入另測。停播組使用相同預載流程。封面組預置近期失敗時間戳，走實際回退流程。預熱最長任務為各輪關鍵資源成功前最長主執行緒任務的中位數。首格僅計已收到呈現回報的輪次，掉幀分母為停止時已送入解碼器的影格，包含提前停片。')
@@ -107,6 +108,7 @@ for(const cold of [true,false]){
 const movies=samples.filter(s=>s.variant==='video')
 line('影片請求播放 '+movies.length+' 輪。收到 ended 共 '+movies.filter(s=>s.video.reason==='ended').length+' 輪。其餘原因逐輪列於上表，停片不計為完整播放。收尾時仍有媒體來源或播放狀態共 '+movies.filter(s=>s.afterRelease.playing||s.afterRelease.source).length+' 輪。')
 line()
+}
 for(const type of ['tour','replay']){
  const subset=samples.filter(s=>s.type===type&&s.scenes)
  if(!subset.length)continue

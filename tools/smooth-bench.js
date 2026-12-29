@@ -68,13 +68,18 @@ const server=createServer(async(req,res)=>{
  if(path==='/observe.js')return res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'}).end('('+client.toString()+')('+JSON.stringify(current)+')')
  if(!assets.has(path))return res.writeHead(404).end()
  const data=assets.get(path)
+ // Error isolation only. Hold this test response back so a busy render
+ // task cannot pre-empt the 404 / invalid-bitstream event under test.
+ if(path==='/game.js'&&['missing','corrupt'].includes(current.variant))
+   await new Promise(resolve=>setTimeout(resolve,850))
  if(path.endsWith('mp4')){
+  current.requests++
   if(current.variant==='missing')return res.writeHead(404).end()
   if(current.variant==='corrupt')return res.writeHead(200,{'Content-Type':'video/mp4'}).end('invalid video')
   const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range??'')
   const from=range?+range[1]:0,to=range?.[2]?+range[2]:data.length-1
   const bytes=data.subarray(from,to+1)
-  current.requests++;current.bytes+=bytes.length
+  current.bytes+=bytes.length
   if(range)res.setHeader('Content-Range','bytes '+from+'-'+to+'/'+data.length)
   res.writeHead(range?206:200,{'Content-Type':'video/mp4','Content-Length':bytes.length,'Cache-Control':'public,max-age=31536000,immutable','Accept-Ranges':'bytes','ETag':'"'+path.slice(7,-4)+'"'})
   return res.end(bytes)
@@ -103,6 +108,12 @@ function client(config){
  console.error=(...args)=>{if(lab.errors.length<8)lab.errors.push(String(args[0]).slice(0,500));native(...args)}
  const start=()=>performance.now()
  let video
+ function mediaState(){
+   const v=video??document.querySelector('video')
+   if(!v)return null
+   return {attached:v.isConnected,sourceAttribute:v.hasAttribute('src'),historicalURL:!!v.currentSrc,
+     paused:v.paused,network:v.networkState,ready:v.readyState,time:v.currentTime,frames:v.getVideoPlaybackQuality?.().totalVideoFrames}
+ }
  // Record the first enabled, hit-testable join button, separately from
  // a rendered frame, critical readiness and successful character input.
  lab.hiddenDuring=document.hidden
@@ -170,7 +181,12 @@ function client(config){
   stopped=true
   const {scene,options,...data}=lab
   const v=video??document.querySelector('video')
+  data.mediaEnd=mediaState()
   data.sourceAttribute=!!v?.hasAttribute('src')
+  // Chrome can retain the last URL in currentSrc on a detached, empty
+  // element. Check the resource selection, clock and decoder, not just text.
+  data.released=[data.mediaJoin,data.mediaEnd].every(s=>!s||(!s.attached&&!s.sourceAttribute&&s.paused&&
+    s.network===HTMLMediaElement.NETWORK_EMPTY&&s.ready===HTMLMediaElement.HAVE_NOTHING&&s.time===0&&!s.frames))
   Object.assign(data,{why,width:innerWidth,height:innerHeight,dpr:devicePixelRatio,quality:options?.quality,frames:v?.getVideoPlaybackQuality()?.totalVideoFrames,playing:!!v&&!v.paused,src:!!v?.currentSrc,hidden:document.hidden,agent:navigator.userAgent,error:document.getElementById('error')?.textContent,assetsBytes:performance.getEntriesByType('resource').map(r=>[r.name.split('/').at(-1),r.transferSize])})
   await Promise.all(pictures)
   fetch('/result/'+config.token,{method:'POST',body:JSON.stringify(data)})
@@ -188,7 +204,7 @@ function client(config){
     return
   }
   if(!playAt){
-    playAt=ms;lab.control=start();lab.draw=[canvas.width,canvas.height];prev=ms;lab.firstMetrics={...m}
+    playAt=ms;lab.control=start();lab.mediaJoin=mediaState();lab.draw=[canvas.width,canvas.height];prev=ms;lab.firstMetrics={...m}
     if(config.early){
       lab.spawn={x:me.x,z:me.z}
       document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyD',cancelable:true}))
@@ -254,11 +270,11 @@ for(let i=0;i<Number(times);i++){
  writeFileSync(join(out,id+'.json'),JSON.stringify({summary,result}))
  console.log(JSON.stringify({...summary,scenes:Object.keys(summary.scenes??{}).length}))
  if(result.errors.length||result.why!=='ok'||result.width!==w||result.height!==h)throw Error('Invalid dimensions or browser failure')
- if(result.hiddenDuring||result.playing||result.src||result.sourceAttribute)throw Error('Visibility or media release')
+ if(result.hiddenDuring||result.playing||!result.released||result.sourceAttribute)throw Error('Visibility or media release')
  if(early&&(!result.accepted||!result.moved||result.control<result.assets))throw Error('Early join / keyboard input not verified')
  if(check||mode==='cover'){
    const reason={blur:'blur',skip:'skip',missing:'decode-error',corrupt:'decode-error',blocked:'autoplay-blocked',slow:'slow-network',cover:'cover'}[variant]
-   if(reason&&result.video.reason!==reason||result.playing||result.src||!result.control||result.quality!=='mid'||
+   if(reason&&result.video.reason!==reason||result.playing||!result.released||!result.control||result.quality!=='mid'||
      (variant==='cover'||variant==='slow')&&requests)throw Error('Failed media recovery '+variant)
  }
  }finally{clearTimeout(timer);child.kill();await new Promise(r=>setTimeout(r,1200))}
