@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
 import { unpack } from '../public/sync.js'
-import { guideDelivery, finishDelivery, guideLoss, finishLoss, setDestination, nearbyPlayer } from '../public/navigation.js'
+import { guideDelivery, finishDelivery, guideLoss, finishLoss, setDestination } from '../public/navigation.js'
 import { trackDrops, lossNote, missingHint } from '../public/recovery.js'
 import { keyHint, migrateKeys } from '../public/controls.js'
 import { useTarget } from '../public/rules.js'
@@ -12,7 +12,7 @@ import { Group } from 'three'
 
 // Node has no raster canvas. Only the coordinate/state helpers are tested here.
 globalThis.Path2D=class {rect(){}}
-const {visiblePlayer,magnify,mapLocation,atlasPoints}=await import('../public/atlas.js')
+const {framePlayers,radarEdge,magnify,mapLocation,atlasPoints}=await import('../public/atlas.js')
 delete globalThis.Path2D
 const snapshot=w=>unpack({...w.snapshot(),full:true},{})
 test('losing an expiring item under a delivery restores the original waypoint at the correct height',()=>{
@@ -43,8 +43,7 @@ test('losing an expiring item under a delivery restores the original waypoint at
   setDestination(room,null)
   assert.equal(room.pin,null)
 })
-test('atlas hover point remains fixed through zoom and map/name occlusion has one authority',()=>{
-  assert.equal(visiblePlayer,nearbyPlayer)
+test('atlas hover point remains fixed through zoom',()=>{
   const v={x:130,z:15,size:2120}
   const start=mapLocation(v,.3,.55)
   for(const f of [.77,.8,1.35,.65]){
@@ -110,4 +109,26 @@ test('atlas points use valid world locations, layer filters and no NPC positions
   assert.ok(points.every(q=>!w.npcs.some(a=>a.id===q.id)))
   const layers={places:false,jobs:false,shops:false,goods:false,cars:false,travel:false,craft:false}
   assert.deepEqual(atlasPoints(state,me,{layers,tick:0},280),[])
+})
+
+test('P reopens on a frame that includes even distant aircraft but ignores offline positions',()=>{
+  const room={atlas:{x:100,z:0,size:140},online:['p','q']}
+  const q={id:'q',x:-700,z:900}
+  const state={players:new Map([['p',{id:'p',x:100,z:0}],['q',q],['away',{id:'away',x:-1990,z:0}]])}
+  assert.deepEqual(framePlayers(room,state),{x:0,z:0,size:2120})
+  q.x=2000
+  assert.deepEqual(framePlayers(room,state),{x:0,z:0,size:4200})
+})
+test('radar arrows preserve player bearing on all edges of the offset viewport',()=>{
+  const cy=142
+  assert.equal(radarEdge(0,0,320,222,cy),null)
+  assert.equal(radarEdge(30,-75,320,222,cy),null)
+  for(const dx of [-1000,0,1000])for(const dy of [-1000,0,1000]){
+    if(!dx&&!dy)continue
+    const {x,y,angle}=radarEdge(dx,dy,320,222,cy)
+    assert.ok(x>=16&&x<=304&&y>=16&&y<=206)
+    assert.equal(Math.min(x,320-x,y,222-y),16)
+    assert.ok(Math.abs((x-160)*dy-(y-cy)*dx)<1e-6)
+    assert.equal(angle,Math.atan2(dy,dx))
+  }
 })

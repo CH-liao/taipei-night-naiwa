@@ -70,11 +70,12 @@ test('rotary uses the fractional 30 Hz remainder, reaches 36/s, gains 25% heat p
 
 test('rotary mobility and dispersion respond to real locomotion',()=>{
   const {p,step,equip}=stage()
-  step(1,{x:1,aim:false})
+  // Measure settled walking speed after the acceleration ramp.
+  step(4,{x:1,aim:false})
   assert.ok(Math.abs(p.speed-3.15)<1e-6)
-  step(1,{x:1,fire:true,aim:false})
+  step(4,{x:1,fire:true,aim:false})
   assert.ok(Math.abs(p.speed-1.8)<1e-6)
-  equip(0);step(1,{x:1,aim:false})
+  equip(0);step(4,{x:1,aim:false})
   assert.equal(p.speed,4.5)
   for(let k=2;k<20;k++)if(isGun(k)){
     const idle=dispersion({},k,false)
@@ -178,12 +179,14 @@ test('smoke screens sights and lock but is not bulletproof, wears off after nine
   assert.equal(g.kind,'smoke')
   Object.assign(q,{x:g.x+5,z:g.z})
   step(22)
-  assert.equal(w.canLock(p,q),false)
+  const car={...q,seats:[q.id]}
+  assert.equal(w.canLock(p,car),false)
   assert.ok(smokeBetween(w.projectiles,p,q))
   assert.equal(w.trace(p,{x:p.x,y:1.4,z:p.z},{x:1,y:0,z:0},50).target,q)
   assert.equal(throwCount(p,22),29)
   step(252)
-  assert.ok(w.canLock(p,q)&&!w.projectiles.length)
+  assert.ok(w.canLock(p,car)&&!w.projectiles.length)
+  assert.equal(w.canLock(p,q),false)
   assert.equal(q.hp,100)
   assert.equal(w.events.filter(e=>e.type==='smoke').length,1)
 })

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {parkedCraft} from '../public/flight.js'
 import { World } from '../sim.js'
 import { bounds, spawns } from '../public/map.js'
 import { seatPose, emptyDamage, repairCost, vehiclePerformance, vehicleStats, vehicleContact, moveBody } from '../public/rules.js'
@@ -50,10 +51,12 @@ function receivers(w){
   }
 }
 
-test('apex after 65 steps: F once or twice in one tick stays aboard, deliberate exit carries momentum and lands once',()=>{
+test('apex at 180 km/h: F once or twice in one tick stays aboard, deliberate exit carries momentum and lands once',()=>{
   const {w,p,q,v}=road(),sync=receivers(w)
-  tick(w,65,{z:1})
-  assert.ok(Math.abs(3.6*v.speed-180)<.1)
+  // Start at the exit speed independently of the current acceleration curve.
+  tick(w,20)
+  v.speed=180/3.6
+  tick(w,1,{z:1})
   w.act('p','enter')
   w.act('p','enter')
   sync()
@@ -105,7 +108,7 @@ test('passenger jump has its own timeout, confirmation and penalty, driver keeps
   tick(w,5,{z:1})
   w.act(q.id,'enter')
   assert.ok(q.bail)
-  tick(w,32,{x:.9})
+  tick(w,32,{x:.9,z:.35})
   assert.deepEqual(v.seats,[p.id,null])
   assert.ok(v.steer<-.7 && v.speed>18)
   assert.equal(p.hp,100)
@@ -273,6 +276,10 @@ function range(){
 const aim={aim:true,yaw:0,pitch:0}
 test('incoming lock, partial warning, countermeasure, cooldown, reacquisition and team exclusion',()=>{
   const {w,p,v,q}=range(),sync=receivers(w)
+  const bike=parkedCraft({kind:'hoverbike',x:0,z:142,yaw:0},901)
+  bike.hp=50
+  w.craft.push(bike)
+  w.board(q,bike,0,true)
   p.team=q.team='friend'
   tick(w,27,aim)
   assert.deepEqual([v.target,q.threat],[null,0])
@@ -290,7 +297,7 @@ test('incoming lock, partial warning, countermeasure, cooldown, reacquisition an
   tick(w,29,aim)
   assert.equal(q.lockProgress,1)
   w.act(q.id,'jam')
-  assert.equal(v.target,q.id)
+  assert.equal(v.target,bike.id)
   tick(w,1,{...aim,fire:true})
   assert.equal(q.threat,2)
   tick(w,20)

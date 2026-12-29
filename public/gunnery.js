@@ -116,9 +116,9 @@ export function barrelClearance(v,pose,bodies,poles){
   const space=reach(joint,dir,length)
   return space>=length-1e-6?1:clamp(space/length,0,1)
 }
-function servo(delta,rate,cap,dt){
-  const accel=cap*10
-  const desired=Math.sign(delta)*min(cap,sqrt(2*accel*abs(delta)),abs(delta)*20)
+function servo(delta,rate,cap,dt,response){
+  const accel=cap*10*(1+response)
+  const desired=Math.sign(delta)*min(cap,sqrt(2*accel*abs(delta)),abs(delta)*(20+5*response))
   const next=clamp(desired,rate-accel*dt,rate+accel*dt)
   return abs(next*dt)>=abs(delta)&&delta*next>0?delta/dt:next
 }
@@ -130,11 +130,15 @@ export function traverse(v,control,motor,dt,bodies,poles){
   const prior=motor.axis?angles(m,motor.axis):{yaw:v.turret||0,pitch:v.elevation||0}
   const yaw=clamp(goal.yaw,-arc,arc)
   const dy=arc===PI?wrap(yaw-prior.yaw):yaw-prior.yaw
-  motor.pan=servo(dy,motor.pan||0,rate,dt)
+  // At 30 Hz the residual for fine corrections falls from 1/3 to 1/6.
+  // Keep the original tracking lag when strafing at speed and aiming down.
+  const motion=clamp(hypot(v.speed||0,v.lateral||0,v.vy||0)/22,0,1)
+  const response=1-motion*clamp(-control.pitch/.28,0,1)
+  motor.pan=servo(dy,motor.pan||0,rate,dt,response)
   const next=prior.yaw+motor.pan*dt
   v.turret=arc===PI?wrap(next):clamp(next,-arc,arc)
   const pitch=clamp(goal.pitch,low,high)
-  motor.tilt=servo(pitch-prior.pitch,motor.tilt||0,rate*.66,dt)
+  motor.tilt=servo(pitch-prior.pitch,motor.tilt||0,rate*.66,dt,response)
   v.elevation=clamp(prior.pitch+motor.tilt*dt,low,high)
   v.limited=abs(yaw-goal.yaw)>.001||abs(pitch-goal.pitch)>.001
   const pose=stationPose(v,m)
@@ -154,15 +158,14 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles){
   const pose=gunPose(v),o=pose.pivot
   const start=offset(camera,optical,max(0,(o.x-camera.x)*optical.x+(o.y-camera.y)*optical.y+(o.z-camera.z)*optical.z))
   const range=gunOf(v).range??245
-  const outboard=v.kind==='ufo2'||v.kind==='skyfort'
   // Even against empty sky the dot represents the projectile at its maximum
   // range from the muzzle. Keep the near portion of the sight ray for cover.
-  const travel=outboard?(pose.muzzle.x-start.x)*optical.x+(pose.muzzle.y-start.y)*optical.y+(pose.muzzle.z-start.z)*optical.z:0
+  const travel=(pose.muzzle.x-start.x)*optical.x+(pose.muzzle.y-start.y)*optical.y+(pose.muzzle.z-start.z)*optical.z
   const {end}=traceScene(null,start,optical,range+travel,bodies,actors,null,poles)
   const x=end.x-o.x,z=end.z-o.z
   const pin=pose.coax?0:hardpoints[v.kind][3]
   let yaw=atan2(x,z),pitch=atan2(end.y-o.y,hypot(x,z)-pin)
-  if(outboard){
+  if(pin){
     // The offset of the rotating arm is horizontal in hull space, even in a bank.
     const m=basis(v),local=angles(m,{x,y:end.y-o.y,z})
     const reach=distance(o,end)

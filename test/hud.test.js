@@ -223,29 +223,33 @@ test('radar marks live players in the rotated viewport, keeps team pins and hide
   const mate=point('mate',-9,8,{team:'a',pin:{x:4,z:5}})
   const behind=point('behind',11,-18)
   const down=point('down',6,8,{hp:0})
-  const players=[me,rider,protectedPlayer,mate,behind,down]
+  const offline=point('away',27,0),far=point('far',210,150)
+  const players=[me,rider,protectedPlayer,mate,behind,down,offline,far]
   const npcs=[point('police',-3,6,{role:'cop'}),point('swat',2,4,{role:'swat'})]
   const byId=list=>new Map(list.map(p=>[p.id,p]))
   const state={players:byId(players),npcs:byId(npcs),vehicles:new Map(),craft:new Map(),items:new Map(),shops:new Map()}
   const room={tick:0,atlas:{x:0,z:0,size:500},layers:{places:false,travel:false}}
-  const marks=[]
+  room.online=players.filter(p=>p!==offline).map(p=>p.id)
+  const marks=[],arrows=[]
   let arc,scale
   const ctx=new Proxy({
     drawImage:false,
+    moveTo(x,y){if(x===12&&y===0)arrows.push([x,y])},
     scale(s){scale=s},
     arc(x,z,r){arc={x,z,r:r*scale}},
     beginPath(){arc=null},
     fill(){if(arc)marks.push({...arc,color:this.fillStyle})}
   },{get:(obj,key)=>obj[key]??(()=>{})})
   function draw(large,view){
-    marks.length=0
+    marks.length=arrows.length=0
     drawMap({width:320,height:222,getContext:()=>ctx},state,me,large,room,view)
   }
   const at=p=>marks.filter(m=>m.x===p.x&&m.z===p.z)
   const ring=(p,color)=>at(p).some(m=>m.color===color&&m.r>10)
   draw(false)
   assert.ok(ring(rider,'#ffffff')&&ring(protectedPlayer,'#ffffff')&&ring(mate,'#41ffcf'))
-  for(const p of [behind,down,...npcs])assert.deepEqual(at(p),[])
+  assert.equal(arrows.length,2) // behind and far
+  for(const p of [behind,down,offline,far,...npcs])assert.deepEqual(at(p),[])
   assert.ok(!ring(me,'#41ffcf')&&!ring(me,'#ffffff'))
   draw(false,{yaw:Math.PI})
   assert.ok(ring(behind,'#ffffff'))
@@ -255,7 +259,8 @@ test('radar marks live players in the rotated viewport, keeps team pins and hide
   assert.deepEqual(at(mate),[])
   assert.ok(at(mate.pin).length)
   draw(true)
-  for(const p of [rider,protectedPlayer,...npcs])assert.deepEqual(at(p),[])
+  for(const p of [offline,...npcs])assert.deepEqual(at(p),[])
+  for(const p of [rider,protectedPlayer,far])assert.ok(at(p).length)
   assert.ok(at(mate).length)
   me.vehicle='car'
   const predictedCar={id:'car',x:125,z:50,yaw:Math.PI/2,speed:60}

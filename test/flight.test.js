@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {parkedCraft} from '../public/flight.js'
 import { World } from '../sim.js'
 import { airBounds, docks, water } from '../public/map.js'
 import { craftStats, seatPose, nearestCar, traceScene, vehicleContact } from '../public/rules.js'
@@ -191,16 +192,20 @@ function range() {
   const {w,p,v}=start('hoverbike')
   const q=w.add('q','乙')
   Object.assign(q,{x:0,z:142,protect:0})
-  return {w,p,v,q}
+  const target=parkedCraft({kind:'hoverbike',x:0,z:142,yaw:0},901)
+  target.hp=50
+  w.craft.push(target)
+  w.board(q,target,0,true)
+  return {w,p,v,q,target}
 }
 const aim={aim:true,yaw:0,pitch:0}
 test('server rejects spoofed guidance, fires straight before lock, loses lock on occlusion, angular exit or release', () => {
-  const {w,v,q}=range()
+  const {w,v,target:q}=range()
   go(w,12,{...aim,target:q.id,lock:1,fire:true})
   assert.ok(v.lock>0&&v.lock<.5)
   assert.equal(w.projectiles.length,1)
   assert.equal(w.projectiles[0].target,null)
-  // Move the actor clear of the untracked round before reacquiring.
+  // Move the bike clear of the untracked round before reacquiring.
   q.x=6
   go(w,1,{...aim,yaw:Math.PI})
   assert.equal(v.target,null)
@@ -220,7 +225,7 @@ test('server rejects spoofed guidance, fires straight before lock, loses lock on
 })
 
 test('two independent decoders see the lock, launch, turning bolt, damage and cooldown', () => {
-  const {w,p,v,q}=range(), peers=[{},{}], events=[]
+  const {w,p,v,q,target}=range(), peers=[{},{}], events=[]
   let prior,turn=0
   function sync(){
     const frame=structuredClone(w.snapshot())
@@ -236,7 +241,7 @@ test('two independent decoders see the lock, launch, turning bolt, damage and co
   }
   sync()
   for(let i=0;i<26;i+=2){go(w,2,aim);sync()}
-  assert.equal(v.target,q.id)
+  assert.equal(v.target,target.id)
   assert.equal(v.lock,1)
   go(w,2,{...aim,fire:true})
   sync()
@@ -244,20 +249,21 @@ test('two independent decoders see the lock, launch, turning bolt, damage and co
   assert.equal(w.projectiles[0].kind,'bolt')
   assert.ok(Math.abs(v.gunWait-(1-dt))<1e-8)
   for(let i=0;i<24;i+=2){
-    w.input(q.id,{x:1,sprint:true})
+    target.x+=.42
     go(w,1,aim)
     go(w,1,{...aim,fire:true})
     sync()
     turn=Math.max(turn,w.projectiles[0]?.x??0)
   }
   assert.ok(turn>1&&q.hp===0&&p.wanted>0)
-  for(const type of ['locked','launch','burst','hit','kill'])assert.equal(events.filter(e=>e.type===type).length,1)
+  assert.equal(q.death.by,p.id)
+  for(const type of ['locked','launch','burst','kill'])assert.equal(events.filter(e=>e.type===type).length,1)
   assert.equal(w.projectiles.length,0)
   assert.ok(Math.abs(v.gunWait-(1-25*dt))<1e-8)
 })
 
 for(const restore of [false,true])test('a launched bolt remains owned and live '+(restore?'after reconnect':'while the pilot is gone'),()=>{
-  const {w,p,q,v}=range()
+  const {w,p,q,v,target}=range()
   go(w,27,aim)
   go(w,1,{...aim,fire:true})
   const launched=w.snapshot().projectiles[0]
@@ -272,8 +278,9 @@ for(const restore of [false,true])test('a launched bolt remains owned and live '
   go(w,25)
   assert.equal(w.projectiles.length,0)
   assert.equal(q.hp,0)
-  assert.equal(w.events.filter(e=>e.type==='burst'&&e.projectile===launched.id&&e.by===p.id&&e.target===q.id).length,1)
-  for(const type of ['hit','kill'])assert.equal(w.events.filter(e=>e.type===type&&e.id===q.id&&e.by===p.id).length,1)
+  assert.equal(w.events.filter(e=>e.type==='burst'&&e.projectile===launched.id&&e.by===p.id&&e.target===target.id).length,1)
+  assert.ok(w.events.some(e=>e.type==='hit'&&e.id===q.id&&e.by===p.id))
+  assert.equal(w.events.filter(e=>e.type==='kill'&&e.id===q.id&&e.by===p.id).length,1)
   assert.ok(Math.abs(v.gunWait-(1-28*dt))<1e-8)
   assert.ok(saved.wanted>0)
 })
@@ -305,20 +312,20 @@ test('a vehicle crossing after launch intercepts the projectile before the selec
 })
 
 test('airport tower blocks acquisition and also stops a launched bolt at its actual face', () => {
-  const {w,q,v}=range()
+  const {w,q,v,target}=range()
   w.vehicles=[]
   w.npcs=[]
   w.shops=[]
   Object.assign(v,{x:-11.5,z:98})
-  Object.assign(q,{x:-11.5,z:119})
+  Object.assign(target,{x:-11.5,z:119})
   go(w,27,aim)
   assert.equal(v.target,null)
   assert.equal(v.lock,0)
-  q.z=108
+  target.z=108
   go(w,27,aim)
   assert.equal(v.lock,1)
   go(w,1,{...aim,fire:true})
-  q.z=119
+  target.z=119
   go(w,18)
   const burst=w.events.find(e=>e.type==='burst')
   assert.equal(burst.target,null)

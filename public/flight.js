@@ -477,15 +477,15 @@ export function bearing(a, b) {
 
 // Select the visible object under the view direction. A slightly wider
 // retention cone avoids losing a moving target on a single input packet.
-export function acquire(v, origin, aim, actors, bodies, eligible) {
+export function acquire(v, origin, aim, _actors, bodies, eligible) {
   if (!aim?.aim) return
   const yaw = aim.yaw ?? v.yaw, pitch = aim.pitch || 0
   if (abs(wrap(yaw - v.yaw)) > 1.45) return
   const dx = sin(yaw)*cos(pitch), dy = sin(pitch), dz = cos(yaw)*cos(pitch)
   let best, score = Infinity
   function consider(a) {
+    if (a === v || !a.seats || a.destroyed || !a.hp || a.protect) return
     if (eligible && !eligible(a)) return
-    if (a === v || !a.hp || a.vehicle || a.protect) return
     const d = bearing(origin, lockPoint(a))
     if (d.dist < 2 || d.dist > (fighter(v.kind)?(a.kind==='stealth'?108:180):(a.kind==='stealth'?54:90))) return
     const current = v.target === a.id
@@ -497,7 +497,6 @@ export function acquire(v, origin, aim, actors, bodies, eligible) {
     best = a
     score = cost
   }
-  for (const a of actors) consider(a)
   for (const body of bodies) consider(body)
   return best
 }

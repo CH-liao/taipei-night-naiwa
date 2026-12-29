@@ -479,7 +479,9 @@ test('the forward gunship seat controls targeting while the pilot alone steers',
   const pilot=w.add('pilot','駕駛'),gunner=w.add('gunner','協同'),target=w.add('target','目標')
   w.board(pilot,v,0)
   w.board(gunner,v,1)
-  Object.assign(target,{x:v.x,y:0,z:v.z+27,protect:0})
+  const bike=parkedCraft({kind:'hoverbike',x:v.x,z:v.z+27,yaw:0},902)
+  w.craft.push(bike)
+  w.board(target,bike,0,true)
   const aim={aim:true,yaw:0,pitch:0}
   const step=(a,b,n)=>{
     for(let i=0;i<n;i++){
@@ -492,7 +494,7 @@ test('the forward gunship seat controls targeting while the pilot alone steers',
   assert.ok(!v.speed&&!v.spin&&!v.lock)
   step({},{...aim,z:1,x:-1},29)
   assert.equal(v.lock,1)
-  assert.equal(v.target,target.id)
+  assert.equal(v.target,bike.id)
   step({...aim,fire:true},aim,1)
   assert.equal(w.projectiles.length,0)
   step({},{...aim,fire:true},1)

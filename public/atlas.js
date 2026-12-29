@@ -2,7 +2,7 @@ import {headingFrame,headingUp,nextTurn,turnBanner} from './copilot.js'
 import {taipei101,bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
 import {gap,streets,allContracts} from './contracts.js'
 import {dropTitle,remaining} from './recovery.js'
-import {navigate,finishDelivery,guideLoss,finishLoss,setDestination,nearbyPlayer} from './navigation.js'
+import {navigate,finishDelivery,guideLoss,finishLoss,setDestination} from './navigation.js'
 import {visitPoints} from './supply-points.js'
 import {districts,parking} from './world-regions.js'
 import {ramp} from './airliner.js'
@@ -15,7 +15,24 @@ const byId=id=>document.getElementById(id)
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const facility={arms:'軍需店',food:'便利店',garage:'夜線車行'}
 export const usableCraft=(a,me)=>a.hp&&(a.owner===me.id||!a.owner&&!a.summoned&&!a.seats?.some(Boolean))
-export const visiblePlayer=nearbyPlayer
+const online=(room,p)=>!room.online||room.online.includes(p.id)
+export function framePlayers(room,state){
+  const view=room.atlas??={x:0,z:0,size:2120}
+  let extent=0,clipped=false
+  for(const p of state.players.values())if(online(room,p)){
+    extent=Math.max(extent,Math.abs(p.x),Math.abs(p.z))
+    if(Math.max(Math.abs(p.x-view.x),Math.abs(p.z-view.z))>view.size*.48)clipped=true
+  }
+  if(clipped)Object.assign(view,{x:0,z:0,size:extent>1017?4200:2120})
+  return view
+}
+// Clip in screen space. The driver sits below centre, so aft and forward differ.
+export function radarEdge(dx,dy,w,h,cy,inset=16){
+  if(Math.abs(dx)<=w/2&&dy>=-cy&&dy<=h-cy)return null
+  const scale=Math.min((w/2-inset)/Math.abs(dx),((dy<0?cy:h-cy)-inset)/Math.abs(dy))
+  if(scale>=1)return null
+  return {x:w/2+dx*scale,y:cy+dy*scale,angle:Math.atan2(dy,dx)}
+}
 export function mapLocation(view,u,v){
   return {x:view.x+(u-.5)*view.size,z:view.z+(v-.5)*view.size}
 }
@@ -66,7 +83,7 @@ export function atlasPoints(state,me,room,size){
   return out
 }
 export function openAtlas(room,me,state,act,dialog,hint=s=>s){
-  const view=room.atlas??={x:0,z:0,size:2120}
+  const view=framePlayers(room,state)
   const layers=room.layers??={hp:false,armor:false,ammo:false,helmet:false}
   dialog('台北夜線地圖','<div class="atlas"><div class="mapStage"><output id="mapTip" hidden></output><canvas width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas></div><aside><div class="atlasTools"><button id="out" aria-label="縮小">−</button><button id="in" aria-label="放大">＋</button><button id="zoom">全市</button><button id="skyMap">空域</button><button id="centerMap">回到我</button><button id="alt"></button><button id="unpin">取消導航</button><button id="replan">重算</button></div>'+
     '<div id="atlasLayers">'+Object.entries(layerNames).map(([id,name])=>'<button data-layer="'+id+'">'+name+'</button>').join('')+'</div>'+
@@ -378,19 +395,20 @@ export function drawMap(canvas,state,me,large,room,view){
     dot(item,'#ffbc47',10);dot(item,'#392814',6)
     if(large&&size<480)label(item,dropTitle(item)+' '+remaining(item,room.tick)+' 秒','#ffd886',17,22)
   }
-  if(layers.people!==false)for(const p of state.players.values())if(p.id!==me.id){
+  const arrows=[]
+  if(layers.people!==false)for(const p of state.players.values())if(p.id!==me.id&&online(room,p)){
     const mate=me.team&&p.team===me.team
     if(mate&&p.pin){dot(p.pin,'#45ffcc',9);dot(p.pin,'#14242e',5)}
     const color=mate?'#41ffcf':'#ffffff'
     if(large){
-      if(!mate&&!visiblePlayer(me,p,state))continue
       dot(p,color,mate?10:7);dot(p,'#182641',mate?7:3);if(mate)dot(p,color,3)
       if(p.number)label(p,'#'+p.number,'#fff',15,-10)
     }else if(p.hp>0){
       // The radar follows the camera or predicted vehicle, with more room ahead than behind.
       const pos=riding&&p.vehicle===me.vehicle?riding:p
       const offset=headingUp(pos,center,canvas.bearing)
-      if(Math.abs(offset.x)>w/2*pixel||offset.y < -cy*pixel||offset.y>(h-cy)*pixel)continue
+      const edge=radarEdge(offset.x*scale,offset.y*scale,w,h,cy)
+      if(edge){arrows.push({...edge,color});continue}
       dot(pos,'#081420',14);dot(pos,color,11.5);dot(pos,'#182641',6)
     }
   }
@@ -402,7 +420,17 @@ export function drawMap(canvas,state,me,large,room,view){
   if(large)c.fillText('N',w-25,27)
   else {
     const dx=Math.sin(angle),dy=-Math.cos(angle),r=Math.min((w/2-20)/(Math.abs(dx)||1e-6),((dy>0?h-cy:cy)-20)/(Math.abs(dy)||1e-6))
-    c.translate(w/2+r*dx,cy+r*dy);c.beginPath();c.arc(0,0,15,0,Math.PI*2)
+    const nx=w/2+r*dx,ny=cy+r*dy
+    for(const arrow of arrows){
+      c.save()
+      c.translate(arrow.x,arrow.y)
+      c.rotate(arrow.angle)
+      if(Math.hypot(nx-arrow.x,ny-arrow.y)<32)c.translate(-34,0)
+      c.beginPath();c.moveTo(12,0);c.lineTo(-10,11);c.lineTo(-5,0);c.lineTo(-10,-11);c.closePath()
+      c.strokeStyle='#081420';c.lineWidth=5;c.lineJoin='round';c.stroke()
+      c.fillStyle=arrow.color;c.fill();c.restore()
+    }
+    c.translate(nx,ny);c.beginPath();c.arc(0,0,15,0,Math.PI*2)
     c.fillStyle='#071424ee';c.fill();c.fillStyle='#fff';c.fillText('N',0,7)
   }
   c.restore()

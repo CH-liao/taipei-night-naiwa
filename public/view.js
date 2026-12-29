@@ -607,7 +607,7 @@ export function createView(canvas,options){
       if(isMelee(e.weapon)&&!e.targetId&&e.strike&&dist<8)
         spatial('miss',1-dist/8,me,me.yaw,e,soundTime)
     }
-    if(dist>(e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
+    if(dist>(e.shotDown?300:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='glass'){models.get(e.id)?.m.userData.shatter?.(e);return}
     if(e.type==='boom'&&e.weapon!==7){
       if(blasts.emit(e))waterFx.splash({...e,speed:19})
@@ -868,7 +868,7 @@ export function createView(canvas,options){
       }
       if(bracket){
         const id=mount?.target
-        const subject=id&&(cars.get(id)??craft.get(id)??state.npcs.get(id)??state.players.get(id))
+        const subject=id&&(cars.get(id)??craft.get(id))
         if(subject)mark.copy(lockPoint(subject)).project(camera)
         const visible=!!(me.hp&&missileMode(mount?.kind,mount?.coax,aim)&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
         if(bracket.hidden===visible)bracket.hidden=!visible

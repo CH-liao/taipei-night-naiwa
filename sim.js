@@ -1427,12 +1427,13 @@ export class World {
         }
       }
     }
-    if (a.vehicle) this.leave(a)
+    const wreck=contact?.cause==='wreck'&&flies(a.kind)&&this.craft.find(v=>v.id===a.vehicle)
+    if (a.vehicle) this.leave(a,wreck)
     if (a.action === 'chair') this.unseat(a)
     a.respawn = a.role ? 10 : 4
     a.speed = 0
     if (!a.role) {
-      land(a)
+      land(a,wreck ? wreck.y : undefined)
       cancelThrow(a)
       a._.pendingKit=true
       a.dispatch = a.wanted = a.reload = 0
@@ -1486,9 +1487,10 @@ export class World {
       v._.wetImpact=!!river
       v.grounded=v.y<=v._.impactY+.01
     }
+    const shotDown=flies(v.kind)&&!highImpact&&!!by&&!by.role&&!v.seats.includes(by.id)
     if(v.pressure)v.pressure=v.pressure.map(()=>0)
     this.events.push({type:'boom',wreck:v.id,crew:v.seats.filter(Boolean),id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
-      radius:highImpact?10:min(8,max(3.2,s.d*.94)),kind:v.kind})
+      shotDown,radius:shotDown?12:highImpact?10:min(8,max(3.2,s.d*.94)),kind:v.kind})
     for(const id of [...v.seats]){
       if(!id)continue
       const a=this.find(id)
@@ -1499,6 +1501,12 @@ export class World {
         v._.blastUntil=a._.wreckUntil=this.time+2.5
         Object.assign(a._,{input:{},press:null,jump:false})
         a.speed=0
+        continue
+      }
+      if(shotDown&&!a.role&&a._.offlineSince===undefined){
+        // Resolve the kill at the wreck before forced ejection can pick a street spawn.
+        a.protect=0
+        this.hurt(a,a.hp,by,v.yaw,{cause:'wreck'})
         continue
       }
       this.leave(a,null,true)
@@ -1945,9 +1953,9 @@ export class World {
   }
 
   canLock(pilot, a) {
-    if(smokeBetween(this.projectiles,pilot,lockPoint(a)))return false
+    if(!pilot||!a?.seats||!a.hp||a.destroyed||smokeBetween(this.projectiles,pilot,lockPoint(a)))return false
     const protectedPeer = p => p && (p.jam || (pilot.team && pilot.team === p.team))
-    return a.seats ? !a.seats.some(id => protectedPeer(this.players.get(id))) : !protectedPeer(a)
+    return !a.seats.some(id => protectedPeer(this.players.get(id)))
   }
 
   threats() {
@@ -1955,7 +1963,7 @@ export class World {
       p.threat = p.lockProgress = 0
       p.lockedBy = null
       if (!p.hp) continue
-      const targeted = id => id && (id === p.id || id === p.vehicle)
+      const targeted = id => id && id === p.vehicle
       for (const v of this.craft) if (targeted(v.target) && v.lock > p.lockProgress) {
         p.threat = 1
         p.lockedBy = v.id
@@ -1977,7 +1985,7 @@ export class World {
     if (!p.threat) return
     p.jam = 1.6
     p.jamCooldown = 10
-    const aimedAtUs = id => id && (id === p.id || id === p.vehicle)
+    const aimedAtUs = id => id && id === p.vehicle
     for (const v of this.craft) if (aimedAtUs(v.target)) {
       this.events.push({ type: 'lost', id: v.id, by: v.seats[0], target: v.target, ...eyes(v,.88) })
       v.lock = 0
@@ -1995,7 +2003,7 @@ export class World {
     const fire = !!pilot?._.launch||(jet?input?.coax:input?.aim)&&input.fire
     if (pilot) pilot._.launch = false
     const origin = eyes(v, .88)
-    const target = pilot && acquire(v, origin, jet?input?.lockRay:input?.lockRay??input, this.actors, bodies, a => this.canLock(pilot, a))
+    const target = pilot && acquire(v, origin, jet?input?.lockRay:input?.lockRay??input, null, bodies, a => this.canLock(pilot, a))
     const id = target?.id ?? null
     const event = (type, projectile) => this.events.push({
       type, id: v.id, by: pilot?.id, target: v.target, projectile, ...origin
@@ -2031,7 +2039,7 @@ export class World {
   boltStep(g, dt) {
     const pilot = g._.owner ?? this.players.get(g.by)
     const bodies = this.vehicles.concat(this.craft).filter(v => v.id !== g.source)
-    const target = this.find(g.target) ?? bodies.find(v => v.id === g.target)
+    const target = bodies.find(v => v.id === g.target)
     const m = g._
     m.life -= dt
     if (target?.hp && !target.vehicle && !target.protect && this.canLock(pilot, target)) {

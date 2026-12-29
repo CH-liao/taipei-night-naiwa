@@ -28,7 +28,7 @@ export function detonation(world,scene=world){
     const q=pool[cursor++%pool.length],{x,y,z}=e
     const wet=e.material==='water'||water.some(w=>abs(x-w.x)<w.w/2&&abs(z-w.z)<w.d/2&&y<w.y+.4)
     const speed=Math.hypot(e.vx||0,e.vz||0)||1
-    Object.assign(q,{x,y,z,age:0,wet,floor:wet?water[0].y:ground(x,z,y),scale:e.micro?.148:min(1.55,max(.28,(e.radius||4)/5)),
+    Object.assign(q,{x,y,z,age:0,wet,floor:wet?water[0].y:ground(x,z,y),scale:e.micro?.148:min(e.shotDown?2.4:1.55,max(.28,(e.radius||4)/5)),
       dx:(e.vx||0)/speed,dz:(e.vz||0)/speed,metal:e.metal||e.wreck,glass:e.material==='glass',wreck:e.wreck})
     return wet
   }
