@@ -92,14 +92,18 @@ test('all models share finite boarding poses with reversible endpoints at rotate
     for(const seat of kind==='apc'?[0,2]:[0]){
       const end=seatPose(v,seat)
       for(const out of [true,false]){
-        const plan=transferPlan(v,seat,foot,out,99)
+        const target=kind==='apc'&&seat===2?{x:v.x-Math.sin(v.yaw)*(spec.d/2+2.16),
+          z:v.z-Math.cos(v.yaw)*(spec.d/2+2.16),y:v.y,yaw:v.yaw}:foot
+        const plan=transferPlan(v,seat,target,out,99)
         styles.add(plan.style)
-        assert.ok(plan.duration>=2.6&&plan.duration<=3.3)
+        const direct=plan.duration-(plan.route?.seconds||plan.lead?.seconds||0)
+        if(kind==='yacht')assert.ok(direct>=5.4&&direct<=5.6,'allow each of eight stairs a loaded step')
+        else assert.ok(direct>=2.6&&direct<=3.3)
         for(let i=0;i<=100;i++){
           const at=transferPose(plan,v,99+i*plan.duration/100)
           assert.ok([at.x,at.y,at.z,at.yaw,at.seatMix].every(Number.isFinite),kind)
           if(i===0||i===100){
-            const point=(i===0)===out?end:foot
+            const point=(i===0)===out?end:target
             assert.ok(Math.hypot(at.x-point.x,at.y-point.y,at.z-point.z)<1e-5,kind)
           }
         }
@@ -129,4 +133,22 @@ test('door remains open for the entire crossing, with clearance on both legs of 
     assert.ok(hinge.rotation.y===0)
   }
   car.userData.dispose()
+})
+
+test('the trip from distant delivery markers respects the walk speed before mounting',()=>{
+  for(const kind of ['skyfort','jet','b2','bizjet','stealth','tandem','vtol','bus']){
+    const w=new World(),p=w.add('solo','試駕'),v=w.act(p.id,'callCraft',kind)
+    const e=w.events.findLast(e=>e.type==='craftDelivery')
+    Object.assign(p,{x:e.x,y:e.y,z:e.z,yaw:Math.atan2(v.x-e.x,v.z-e.z)})
+    w.act(p.id,'enter')
+    const plan=p.transfer
+    assert.ok(plan.lead&&plan.duration<=8,kind)
+    let prev=plan.foot
+    for(let i=0;i*dt<=plan.duration;i++){
+      const pose=transferPose(plan,v,plan.start+i*dt)
+      const step=Math.hypot(pose.x-prev.x,pose.z-prev.z)
+      assert.ok(step<(pose.approaching?.12:.16),kind+' moved '+step+' at tick '+i)
+      prev=pose
+    }
+  }
 })

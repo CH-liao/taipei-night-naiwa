@@ -1,4 +1,4 @@
-import {transferPlan,transferPose,driverPose,planDriverPull,pullAt} from './public/boarding.js'
+import {transferPlan,transferPose,driverPose,planDriverPull,planDetour,pullAt,doorRemaining} from './public/boarding.js'
 import {parkStep,parkAction,exitAttraction} from './park-operations.js'
 import {flies,nitrous,helicopter} from './public/flight-input.js'
 import {armor,spendHeavy,absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
@@ -995,24 +995,25 @@ export class World {
   beginTransfer(p,v,seat,spot,driver) {
     const out=!!spot
     const plan=transferPlan(v,seat,spot??p,out,this.time)
-    if(driver){
-      planDriverPull(plan,v,driver.id)
-      if(plan.route){
-        const open=()=>{
-          for(let dt=.05;dt<plan.route.seconds;dt+=.05){
-            const q=transferPose(plan,v,plan.start+dt)
-            if(!this.free(p,q)||abs(ground(q.x,q.z,v.y)-v.y)>.5)return false
-          }
-          return true
+    if(driver)planDriverPull(plan,v,driver.id)
+    if(plan.route){
+      const open=()=>{
+        for(let dt=.05;dt<plan.route.seconds;dt+=.05){
+          const q=transferPose(plan,v,plan.start+(out?plan.duration-dt:dt))
+          if(!this.free(p,q)||abs(ground(q.x,q.z,v.y)-v.y)>.5)return false
         }
+        return true
+      }
+      if(!open()){
+        if(driver)planDriverPull(plan,v,driver.id,-plan.route.bumper)
+        else planDetour(plan,v,-plan.route.bumper)
         if(!open()){
-          planDriverPull(plan,v,driver.id,-plan.route.bumper)
-          if(!open()){
-            this.notice(p.id,'車輛兩側通道受阻')
-            return false
-          }
+          this.notice(p.id,'車輛兩側通道受阻')
+          return false
         }
       }
+    }
+    if(driver){
       // Reserve both the opening and a nearby walkable place to stagger
       // back to. Don't begin a pull through a wall or an adjacent car.
       const room=[1.85,1.78,2.08].some(offset=>{
@@ -1043,10 +1044,29 @@ export class World {
     return true
   }
 
+  // Vehicle updates put an exiting passenger back at the seat before each
+  // transfer tick. Recover the actual last footfall, checking it again in
+  // case a moving blocker now overlaps it. Try a short step back first.
+  transferStop(p,step) {
+    const {x,y,z,yaw}=step
+    const landing=(dx,dz)=>{
+      const at={x:x+dx,z:z+dz,y:ground(x+dx,z+dz,y),yaw}
+      if(abs(at.y-y)<.5&&this.free(p,at)&&clear(step,at,.28,.28))return at
+    }
+    let dest=landing(0,0)
+    for(let i=1;!dest&&i<=12;i++){
+      for(let j=0;j<12&&!dest;j++){
+        const a=step.direction+j*PI/6
+        dest=landing(-.1*i*sin(a),-.1*i*cos(a))
+      }
+    }
+    return dest
+  }
+
   endTransfer(p,restore=false) {
     const t=p.transfer
     if(!t)return
-    const {v,driver}=p._.boarding
+    const {v,driver,step}=p._.boarding
     if(driver){
       driver.dragged=driver._.dragPose=null
       if(driver.vehicle===v.id)Object.assign(driver,seatPose(v,0))
@@ -1056,12 +1076,17 @@ export class World {
     p._.input={}
     if(!restore)return
     if(t.out){
+      const dest=step&&this.transferStop(p,step)
+      if(dest&&this.leave(p,dest,false,true)){
+        p.yaw=dest.yaw
+        return
+      }
       Object.assign(p,seatPose(v,t.seat),{speed:v.speed})
       action(p,riding(v.kind)?'ride':'drive')
     }else{
-      if(!t.route||!this.free(p,p)){
-        const dest=this.free(p,t.foot)?t.foot:this.exitSpot(p,v)??t.foot
-        Object.assign(p,dest)
+      if(!(t.route||t.lead)||!this.free(p,p)||abs(ground(p.x,p.z,p.y)-p.y)>.5){
+        const dest=step&&this.transferStop(p,step)
+        Object.assign(p,dest??(this.free(p,t.foot)?t.foot:this.exitSpot(p,v)??t.foot))
       }
       action(p,p.swimming?'swim':'idle')
     }
@@ -1081,7 +1106,8 @@ export class World {
     }
     v._.abandoned=0
     const pose=transferPose(t,v,this.time)
-    const blocked=pose.routeTravel!=null ? !this.free(p,pose) :
+    const blocked=pose.approaching ? !marine(v.kind)&&!this.free(p,pose,v) :
+      pose.routeTravel!=null ? !this.free(p,pose) :
       !marine(v.kind)&&!moveBody(pose,0,0,.21,1.22,this.poles)
     if(blocked){
       this.endTransfer(p,true)
@@ -1089,12 +1115,11 @@ export class World {
     }
     // Synchronize the actual door ray, pane and hinge with the hand motion.
     const door=(t.side>0?1:0)+(t.seat>=2?2:0)
-    if(t.swing!=null&&pose.phase>.18&&pose.phase<.97){
+    if(t.swing!=null&&doorRemaining(pose.phase,t.kind)>0){
       const key='door'+door
       if(!v[key])this.openDoor(v,door%2,false,t.seat)
       if(v[key]){
-        const open=min(1,(pose.phase-.18)/.16,(.97-pose.phase)/.13)
-        v[key]=.17*open
+        v[key]=doorRemaining(pose.phase,t.kind)
       }
     }
     if(n){
@@ -1120,13 +1145,16 @@ export class World {
     }
     if(pose.progress<1-1e-8){
       const {x,y,z,yaw}=pose
+      if((t.route||t.lead)&&(pose.routeTravel!=null||pose.phase<=.1)){
+        anchor.step={x,y,z,yaw,direction:pose.routeYaw??yaw}
+      }
       Object.assign(p,{x,y,z,yaw})
       action(p,t.out?'exit':'enter')
       return
     }
     if(t.out){
       // Recheck late arrivals, obstacles and drift before releasing the seat.
-      const dest=this.free(p,t.foot)&&clear(v,t.foot)?t.foot:this.exitSpot(p,v)
+      const dest=this.free(p,t.foot)&&clear(v,t.foot)?t.foot:anchor.step?null:this.exitSpot(p,v)
       if(!dest||distance(dest,t.foot)>1.85){
         this.endTransfer(p,true)
         return this.notice(p.id,'出口受阻，請移動載具再試')

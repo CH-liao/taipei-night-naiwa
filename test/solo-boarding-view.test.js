@@ -30,7 +30,7 @@ function pose(model,s,t){
   return parts.map(name=>model.getObjectByName(name).getWorldPosition(new Vector3()))
 }
 
-test('boarding and dismount animate the same joints in reverse, including the stowed rifle and driver grips',()=>{
+test('boarding and dismount connect the same joints, including the stowed rifle and driver grips',()=>{
   const actor=person(player),hands=steeringHands(),styles=new Set()
   for(const [kind,seat] of [['sedan'],['sport'],['superbike'],['bus',1],['apc',2],['heli'],['boat'],['jetpack']]){
     const {v,plan,out,outside,inside}=scene(kind,seat)
@@ -55,10 +55,16 @@ test('boarding and dismount animate the same joints in reverse, including the st
     }
     const final=pose(actor,inside,14)
     for(const [i,p] of final.entries())assert.ok(p.distanceTo(last[i])<.002,kind+' seat '+parts[i])
-    for(const i of [0,25,64,80,109,134,150]){
+    last=final
+    for(let i=150;i>=0;i--){
       const t=out.start+out.duration*(1-i/150),frame=transferPose(out,v,t)
       const now=pose(actor,{...inside,...frame,transfer:out,transferPose:frame},t)
-      for(const [j,p] of now.entries())assert.ok(p.distanceTo(samples[i][j])<.002,kind+' reverse '+parts[j])
+      assert.ok(now[5].y>.044&&now[6].y>.044,kind+' dismount shoe below road')
+      for(const [j,p] of now.entries()){
+        assert.ok(p.distanceTo(last[j])<.325,kind+' dismount '+parts[j]+' at '+i)
+        if(i===0||i===150)assert.ok(p.distanceTo(samples[i][j])<.002,kind+' endpoint '+parts[j])
+      }
+      last=now
     }
   }
   assert.deepEqual([...styles].sort(),['bike','boat','climb','craft','door','pack','ramp'])
@@ -121,10 +127,11 @@ test('first-person and chase lenses cross the sill continuously, even on tall an
         last=camera.position.clone()
       }
       step(outside,9)
-      for(let i=0;i<=180;i++)step({...outside,transfer:plan},plan.start+plan.duration*i/180)
+      const count=Math.max(180,Math.ceil(plan.duration/dt))
+      for(let i=0;i<=count;i++)step({...outside,transfer:plan},plan.start+plan.duration*i/count)
       look.board(14000,inside,v)
       step(inside,14)
-      for(let i=0;i<=180;i++)step({...inside,transfer:out},out.start+out.duration*i/180)
+      for(let i=0;i<=count;i++)step({...inside,transfer:out},out.start+out.duration*i/count)
       step(outside,18)
     }
   }

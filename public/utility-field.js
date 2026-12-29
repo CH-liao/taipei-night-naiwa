@@ -108,7 +108,13 @@ function hovercar(ctx){
     m.skin(enamel,skin.map(r=>r.slice(5,8)))
     m.skin(dark,skin.map(r=>r.slice(7)))
     for(const row of [skin[0],skin.at(-1)])m.face(dark,[...row,p(0,row.at(-1)[1],row[0][2])])
-    tube(glow,cyan,spine.map(([z,w,b])=>p(w*.977,b-.011,z).slice(0,3)),.016)
+    // Recess the luminous diffuser under the footwell between the pods.
+    const emitter=spine.map(([z,w,b])=>{
+      const sill=Math.max(0,1-Math.pow((z-.06)/.704,4))**2
+      return p(w*.977-.19*sill,b-.011-.258*sill,z).slice(0,3)
+    })
+    tube(m,steel,emitter.map(([x,y,z])=>[x-j*.013,y+.024,z]),.019)
+    tube(glow,cyan,emitter,.016)
     // Each magnetic pod is convex with a dark reveal, a bright upper crease,
     // sapphire midtone and a second recessed emitter at its lower edge.
     for(const [z0,z1,top] of [[-2.296,-.754,1.061],[.619,2.162,1.021]]){

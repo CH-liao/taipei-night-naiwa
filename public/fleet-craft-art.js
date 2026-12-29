@@ -30,20 +30,23 @@ function fairing(b,c,profiles){
     for(const end of [skin[0],skin.at(-1)])b.face(c,[...end,[0,end.at(-1)[1],end[0][2]]])
   }
 }
-function seat(b,x,y,z,paint,drive=false,low=false){
+function seat(b,x,y,z,paint,drive=false,low=false,vtol=false){
+  // The lift jet has a short seat pan and a dash-mounted yoke. Leave
+  // clearance beneath the column for the pilot's boots.
+  const pan=vtol?.27:1
   b.skin(carbon,sweep(8,k=>{
     const f=k*2-1,u=x+f*.33,q=f*f
-    return [[u,y-.14,z+.311],[u,y-.034,z+.35],[u,y+.069*q,z+.232],[u,y+.078*q,z-.254],
-      [u,y+.62-.093*q,z-.403+.072*q],[u,y+.74-.134*q,z-.508+.07*q],[u,y-.144,z-.482],[u,y-.14,z+.311]]
+    return [[u,y-.14,z+.311*pan],[u,y-.034,z+.35*pan],[u,y+.069*q,z+.232*pan],[u,y+.078*q,z-.254],
+      [u,y+.62-.093*q,z-.403+.072*q],[u,y+.74-.134*q,z-.508+.07*q],[u,y-.144,z-.482],[u,y-.14,z+.311*pan]]
   }))
   b.skin(paint,sweep(8,t=>{
     const f=t*2-1,u=x+.292*f,q=f*f
-    return [[u,y+.074*q,z+.31],[u,y+.01+.091*q,z-.196],[u,y+.128,z-.261+.092*q],
+    return [[u,y+.074*q,z+.31*pan],[u,y+.01+.091*q,z-.196],[u,y+.128,z-.261+.092*q],
       [u,y+.575,z-.35+.093*q],[u,y+.61,z-.413]]
   }))
   b.skin(paint,sweep(8,t=>{
     const f=2*t-1,u=x+f*.298
-    return [[u,y+.027,z+.277],[u,y+.184,z+.225],[u,y+.218+.023*f*f,z-.207],[u,y+.523,z-.304]]
+    return [[u,y+.027,z+.277*pan],[u,y+.184,z+.225*pan],[u,y+.218+.023*f*f,z-.207],[u,y+.523,z-.304]]
   }))
   b.add(paint,x,y+.745,z-.432,.345,.226,.122,-.093)
   for(const s of sides)b.rail(brass,[x+s*.228,y+.544,z-.31],[x+s*.21,y+.554,z-.411],.024)
@@ -56,7 +59,11 @@ function seat(b,x,y,z,paint,drive=false,low=false){
   }
   // The reclined two-seat cockpits use a higher yoke, in reach and in view.
   const gx=low?.195:.198,gy=y+(low?.593:.481),gz=z+(low?.43:.334)
-  b.rail(chrome,[x,y-.046,z+.394],[x,gy-.064,gz-.005],.043)
+  b.rail(chrome,vtol?[x,y+.402,z+.6]:[x,y-.046,z+.394],[x,gy-.064,gz-.005],.043)
+  if(vtol)for(const side of sides){
+    b.add(steel,x+side*.117,y-.169,z+.483,.211,.032,.36,-.09)
+    b.add(carbon,x+side*.117,y-.201,z+.438,.091,.058,.072)
+  }
   b.add(rubber,x,gy-.046,gz+.002,.412,.053,.066)
   for(const s of sides)b.add(dark,x+s*gx,gy,gz,.063,.157,.072,-.22)
   b.add(red,x+gx-.005,gy+.077,gz-.015,.05,.019,.051)
@@ -806,7 +813,8 @@ function jetpack(b,part){
   b.rail(steel,[-.174,.453,-.451],[.174,.453,-.451],.073)
   b.add(red,0,1.207,-.558,.076,.031,.018)
   const stand=parts()
-  vertical(stand,steel,0,-.243,[[0,.289],[.042,.279],[.056,.061],[.284,.054]])
+  // The stand bears against the tank, behind both heels during the turn.
+  vertical(stand,steel,0,-.338,[[0,.246],[.042,.236],[.056,.061],[.284,.054]])
   part('stand',stand,[0,0,0])
 }
 function maglev(b,part){
@@ -1210,5 +1218,6 @@ export function fleetCraft(kind,b,part,panes){
   surround(b,panes,kind)
   if(kind==='maglev'||kind==='jetski'||kind==='jetpack')return
   const colors={skycar:0xb87742,yacht:0xd7b787,sub:0xcaa567,bizjet:0xf1dab5,catamaran:0xf16c1a}
-  for(const [index,p] of newCraft[kind].seatOffsets.entries())seat(b,...p,colors[kind]??0x454b42,index===0||kind==='gunship',kind==='skycar'||kind==='catamaran')
+  for(const [index,p] of newCraft[kind].seatOffsets.entries())
+    seat(b,...p,colors[kind]??0x454b42,index===0||kind==='gunship',kind==='skycar'||kind==='catamaran',kind==='vtol')
 }

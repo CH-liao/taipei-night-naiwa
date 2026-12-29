@@ -225,7 +225,9 @@ export function makeUtility(kind,variant,model){
       trailerWheels.update(trailerState,dt,0,pitch,lean,slopePitch,slopeLean,q?0:distance)
     }
     if(nodes.doorFront){
-      nodes.doorFront.position.z=4.501-open*1.038
+      const entry=v.boarding?.side<0&&v.boarding?.seat===0?v.boarding.phase:0
+      const slide=max(0,min(1,(entry-.085)/.22,(.983-entry)/.159))
+      nodes.doorFront.position.z=4.501-max(open*1.038,slide*slide*(3-2*slide)*1.33)
       nodes.doorRear.position.z=-.548-open*1.052
     }
     if(nodes.beaconA){

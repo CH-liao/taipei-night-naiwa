@@ -164,3 +164,33 @@ test('first-person sleeves stay behind the near plane while the wrists grip the 
     model.userData.dispose()
   }
 })
+
+test('the pull keeps both helmets framed and separates their projected centres on both sides',()=>{
+  for(const kind of ['sedan','bike','sport'])for(const side of [-1,1])for(const first of [true,false]){
+    const {frame,v,plan,viewer,lens}=setup(kind,side,-1,first)
+    const model=person(viewer),up=new Vector3(0,1,0)
+    let low=Infinity,worst=0
+    for(let i=0;i*dt<plan.approachTime+1.35;i++){
+      const t=i*dt
+      const {me,pos}=frame(t)
+      if(pos.pull==null||pos.pull<.21||pos.pull>.67)continue
+      const d=driverPose(plan,v,t)
+      model.position.copy(pos);model.rotation.y=pos.yaw
+      model.userData.update({...me,...pos,transferPose:pos},t,dt)
+      const q=frogParts({role:kind==='bike'?'rider':'driver',kind,vehicle:v.id,hp:100,seat:0,age:0,dragPose:d})[0]
+      const head=new Vector3(q.x,q.y,q.z).applyAxisAngle(up,d.yaw).add(d)
+      lens.updateMatrixWorld()
+      if(first)low=Math.min(low,head.distanceTo(lens.position))
+      else{
+        const h=model.getObjectByName('head').getWorldPosition(new Vector3())
+        h.project(lens);head.project(lens)
+        low=Math.min(low,Math.hypot((h.x-head.x)*lens.aspect,h.y-head.y))
+        worst=Math.max(worst,Math.abs(h.x),Math.abs(h.y),Math.abs(head.x),Math.abs(head.y))
+      }
+    }
+    const name=kind+' '+side+' '+(first?'eye':'chase')
+    assert.ok(Number.isFinite(low)&&low>(first?.88:.13),name+' projected gap '+low)
+    assert.ok(worst<.65,name+' screen edge '+worst)
+    model.userData.dispose()
+  }
+})

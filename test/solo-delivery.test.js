@@ -80,7 +80,9 @@ for(const k of callModels)test('solo M menu to F driver and powered departure ·
   assert.ok(w.free(p,{...p}),'boarding point blocked')
   assert.equal(nearestCar(p,w.vehicles,w.craft,w.players),v)
   w.act(p.id,'enter')
-  for(let frame=0;p.transfer&&frame<104;frame++)w.step(dt)
+  assert.ok(p.transfer&&p.transfer.duration<=10)
+  const ticks=Math.ceil(p.transfer.duration/dt)+1
+  for(let frame=0;p.transfer&&frame<ticks;frame++)w.step(dt)
   assert.equal(p.vehicle,v.id)
   assert.equal(v.seats[0],p.id)
   const from={x:v.x,y:v.y,z:v.z}

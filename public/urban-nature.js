@@ -446,7 +446,6 @@ export function urbanNature(hasTrees=true){
     group.add(mesh)
   }
   function core({x,z}){
-    if(x===-104.4&&z===-9)return
     bed(x,z,.78,x+z,false,true)
   }
   return {tree,verge,bank,mooring,core,meadow,finish}

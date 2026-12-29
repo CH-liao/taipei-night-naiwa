@@ -89,7 +89,16 @@ export function hull(m,c,sections,x=0,chamfer=.115,well){
         }else m.skin(c,[before.slice(3,6),after.slice(3,6)])
       }
     }
-  m.skin(c,rows.map(row=>[row.at(-1),row[0]]))
+  // Keep the wheel arches outboard of the APC gangway and the
+  // tank's footwell. Only recess the central part of the belly.
+  const keel=well?.keel??(well?.openRear ? .57 : null)
+  m.skin(c,rows.map(row=>{
+    const a=row.at(-1),b=row[0],z=a[2]
+    if(keel==null)return [a,b]
+    const inner=min(.91,a[0]-x-.01)
+    const floor=well.openRear||z>=well.rear&&z<=well.front?min(keel,a[1]):a[1]
+    return [a,[x+inner,a[1],z],[x+inner,floor,z],[x-inner,floor,z],[x-inner,b[1],z],b]
+  }))
   if(!well?.openRear)m.face(c,rows[0].slice().reverse())
   m.face(c,rows.at(-1))
 }
@@ -100,14 +109,14 @@ export function well(s,rear,front){
   const axles=s.noTyres?[]:s.axles.filter(([x,,,t])=>x>0&&x-t/2<s.w*.36+.15)
   return {rear,front,axles,cab:s.cab,y:Math.max(s.clearance+.028,Math.min(...s.seatOffsets.map(o=>o[1]))-.38)}
 }
-export function seat(m,x,y,z,color=0x283348,bucket=false){
-  hull(m,color,[[z-.273,.278,y-.114,y-.018],[z+.137,.309,y-.127,y],[z+.295,.28,y-.096,y+.036]],x,.048)
+export function seat(m,x,y,z,color=0x283348,bucket=false,nose=.295){
+  hull(m,color,[[z-.273,.278,y-.114,y-.018],[z+min(.137,nose*.45+.01),.309,y-.127,y],[z+nose,.28,y-.096,y+.036]],x,.048)
   m.add(color,x,y+.342,z-.269,.564,.744,.123,.135)
   m.add(color,x,y+.822,z-.335,.368,.235,.135,.115)
   m.add(steel,x,y+.715,z-.32,.16,.109,.045)
   for(const j of sides){
     const xx=x+j*.25
-    tube(m,bucket?0x7e7273:steel,[[xx,y+.03,z+.18],[xx,y+.117,z-.127],[xx,y+.515,z-.201],
+    tube(m,bucket?0x7e7273:steel,[[xx,y+.03,z+min(.18,nose*.75)],[xx,y+.117,z-.127],[xx,y+.515,z-.201],
       [x+j*.169,y+.691,z-.216]],bucket?.04:.016)
     if(bucket)m.add(dark,x+j*.122,y+.577,z-.221,.114,.076,.024,.136)
   }
@@ -115,7 +124,10 @@ export function seat(m,x,y,z,color=0x283348,bucket=false){
 export function cockpit(ctx,trim=0x313849,extraSeats=[]){
   const {m,s,kind,moving}=ctx
   const x=s.seatX,y=s.seatY,z=s.seatZ
-  for(const [a,b,c] of [...s.seatOffsets,...extraSeats])seat(m,a,b,c,trim,s.performance||kind==='buggy')
+  for(const [a,b,c] of [...s.seatOffsets,...extraSeats]){
+    const nose=kind==='tank'?.19:kind==='apc'&&c===z?.041:undefined
+    seat(m,a,b,c,trim,s.performance||kind==='buggy',nose)
+  }
   const width=kind==='excavator'||kind==='dragster'?.713:s.w*.776
   const ox=kind==='excavator'?x:0
   m.add(dark,ox,y+.478,z+.725,width,.147,.304,-.147)

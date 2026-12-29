@@ -4,6 +4,10 @@
 // a second rig, an animation timer or a stored previous frame.
 import {armStance,lowerStance,upperStance,thigh,shin} from './stance.js'
 import {lowSeat} from './seat-posture.js'
+import {rampMotion} from './boarding-ramp.js'
+import {boardingGrips} from './boarding-grips.js'
+import {cockpitMotion} from './boarding-cockpit.js'
+import {liftMotion} from './boarding-lift.js'
 
 const {atan2,cos,sin,min,max,hypot,PI}=Math
 const mix=(a,b,k)=>a+(b-a)*k
@@ -41,17 +45,22 @@ function approach(s,pos,yaw,legs){
   const u=pulse(t,0,.128,ramp?.61:.245,ramp?.812:.37)
   let distance=travel,speed=min(3.7,travel/max(.04,t)*2.1)*u
   let heading=travel>.01?atan2(dx,dz):yaw
-  if(route){
+  if(s.transferPose.approaching){
+    distance=routeTravel
+    speed=routeSpeed
+    heading=routeYaw
+  }else if(route){
     // The chord shortens behind a bumper even as the walker is advancing.
     // Drive the feet by distance along the path instead, then stop over
     // the planted ankle before the short step towards the door handle.
+    const arrival=s.transfer.victim?.205:.09
     if(routeTravel!=null){
       distance=routeTravel
-      speed=min(5,routeSpeed)*pulse(t,0,.011,.189,.205)
+      speed=min(5,routeSpeed)*pulse(t,0,.011,arrival-.016,arrival)
       heading=routeYaw
     }else{
-      distance=max(0,t-.205)*4.53
-      speed=2.43*pulse(t,.205,.244,.302,.361)
+      distance=max(0,t-arrival)*4.53
+      speed=2.43*pulse(t,arrival,arrival+.039,.302,.361)
       heading=yaw
     }
   }
@@ -177,6 +186,16 @@ export function boardingMotion(s,pos,yaw,limbs){
   }
   const pull=s.transferPose.pull
   if(pull>0&&pull<1)pullDriver(s.transferPose,body,gait.hip,limbs,low)
+  if(ramp)rampMotion(s.transferPose,gait,limbs,body,seated,ride)
+  if(s.transferPose.access?.low){
+    cockpitMotion(s.transferPose,gait.hip,body,limbs,seated)
+    // During the change from walking to the first plant the two poses
+    // blend in joint space. Compensate the resulting arc of the boot.
+    const floor=s.transfer.foot.y-pos.y
+    const drop=Math.max(...limbs.map(legDrop))
+    gait.hip.y+=max(0,floor+drop+.006-gait.hip.y)*pulse(t,0,.083,s.kind==='dragster'?.862:.218,s.kind==='dragster'?.937:.265)
+  }else if(s.transferPose.access)liftMotion(s,gait,limbs,body,seated,ride)
+  else boardingGrips(s,gait,body,limbs,ride)
   gait.transferBody=body
   return gait
 }
@@ -201,19 +220,25 @@ function pullDriver(frame,body,hip,limbs,low){
   const stoop=low?.957:.593-.119*high
   const focus=atan2(x,max(.16,z))
   const brace=bike?easePhase(hypot(x,z),.42,.82)*pulse(u,0,.21,.49,.732):0
+  // Reach from the hip with a braced front foot when the driver sits
+  // high above the step. Let go of that load before rocking backwards.
+  const stretch=pulse(u,.053,.209,.446,.603)*easePhase(hypot(x,z),.774,.873)*
+    (low?.41:easePhase(y,1.167,1.454))
+  const highBar=bike?stretch*easePhase(y,1.397,1.805):0
   const tug=easePhase(u,.68,.803)
   const bow=mix(stoop,.561,pull)-.862*tug+.26*release
   // The trailing foot takes the load first. The hips then lead the
   // shoulders backwards and rotate aside as the passenger clears the sill.
   hip.x=mix(hip.x,side*(.038*cos(feet)-.063*pull-.038*aside)+(.064+.041*brace)*sin(focus),weight)
-  hip.y=mix(hip.y,min(.781,(low?.549:.625)+.04*pull-.037*strain+(.112+.051*brace)*high),weight)
-  hip.z=mix(hip.z,.042+.055*strain-.119*tug-(low?.159:0)*(1-pull)+.028*brace*cos(focus),weight)
+  hip.y=mix(hip.y,min(.781,(low?.549:.625)+.04*pull-.037*strain+(.112+.051*brace)*high+.026*stretch),weight)
+  hip.z=mix(hip.z,.042+.055*strain-.119*tug-(low?.159:0)*(1-pull)+.028*brace*cos(focus)+.036*stretch,weight)
   body.rx=mix(body.rx,bow,weight)
   body.ry=mix(body.ry,(bike?.946:.48)*focus+side*(.105*strain-.195*pull),weight)
   body.rz=mix(body.rz,side*(.051*strain-.115*pull+.365*aside)-.07*brace*sin(focus),weight)
-  body.x=mix(body.x,(.133+.063*brace)*sin(body.ry)-side*.024*aside,weight)
-  body.y=mix(body.y,.24*cos(bow)-.079*tuck,weight)
-  body.z=mix(body.z,.24*sin(bow)+.043*strain+.061*high,weight)
+  hip.x+=.103*highBar*sin(body.ry)*weight
+  body.x=mix(body.x,(.133+.063*brace+.04*highBar)*sin(body.ry)-side*.024*aside,weight)
+  body.y=mix(body.y,.24*cos(bow)-.079*tuck+.061*highBar+(low?.036*strain:0),weight)
+  body.z=mix(body.z,.24*sin(bow)+.043*strain+.061*high+.012*stretch,weight)
   body.hx=mix(body.hx,(low?.671:.116)-.054*bow+.152*pull+.185*tuck,weight)
   body.hy=mix(body.hy,.34*focus-body.ry*.47,weight)
   body.hz=mix(body.hz,-body.rz*.43,weight)

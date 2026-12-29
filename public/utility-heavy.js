@@ -24,8 +24,10 @@ function tank(ctx){
   const {m,s,moving}=ctx
   cockpit(ctx)
   outline(ctx,.041)
-  hull(m,enamel,[[-3.328,1.446,.61,1.414],[-2.579,1.593,.429,1.436],[1.531,1.59,.411,1.43],
-    [2.571,1.552,.541,1.271],[3.358,1.387,.837,1.001]],0,.218,well(s,1.131,2.246))
+  // The front seats are low. Drop the footwell below the heels at .355 m,
+  // retaining the original side armour and the sloped glacis.
+  hull(m,enamel,[[-3.328,1.446,.61,1.414],[-2.579,1.593,.429,1.436],[.95,1.59,.414,1.431],[1.531,1.59,.411,1.43],
+    [2.571,1.552,.541,1.271],[3.358,1.387,.837,1.001]],0,.218,{...well(s,1.131,2.246),y:.344,keel:.312})
   plates(m,1.635,.657,.748,-3.252,2.735,9)
   for(const j of sides){
     m.add(0x474e3b,j*.54,1.372,2.23,.829,.123,.072)
@@ -33,7 +35,7 @@ function tank(ctx){
     m.add(0x3e4336,j*.091,1.599,1.754,.185,.442,.842)
     m.add(0x3e4336,j*.091,1.594,2.192,.185,.397,.069,-.288)
     hull(m,0x555638,[[1.686,.304,1.201,1.531],[2.658,.322,.971,1.273],[3.112,.351,.922,1.082]],1.283*j,.075)
-    m.add(enamel,j*.54,1.857,1.706,.789,.079,.985,.078)
+    m.add(enamel,j*.54,1.885,1.706,.789,.079,.985,.078)
     for(const k of sides)m.add(0x474e3b,j*.54+k*.357,1.619,1.713,.074,.466,.895)
     m.add(0x555b45,j*1.314,1.435,.026,.614,.058,5.765)
     hull(m,0x51553c,[[2.71,.329,1.337,1.455],[3.171,.396,.918,1.064]],j*1.263,.034)
@@ -132,7 +134,13 @@ function apc(ctx){
     m.rail(0x333a2e,[j*.939,1.821,2.577],[j*.807,2.278,2.263],.061)
   }
   m.add(0x515744,0,2.566,-.673,.679,.313,.848)
-  hull(m,0x444a38,[[2.245,.91,.461,1.082],[3.042,.995,.58,1.142],[3.555,1.039,.937,1.162]],0,.118)
+  // Keep the leading armour beneath the front footrests until it clears
+  // the toes of both crew members, then rise into the nose.
+  hull(m,0x444a38,[[2.245,.91,.461,.565],[2.723,.961,.532,.61],[2.795,.969,.543,1.123],
+    [3.042,.995,.58,1.142],[3.555,1.039,.937,1.162]],0,.118)
+  // Both raised footrests follow the seated boot pitch. Keep the
+  // central walkway and the six rear stations at their original height.
+  for(const j of sides)hull(m,steel,[[2.31,.26,.64,.854,.854],[2.706,.26,.64,.889,.889]],j*s.seatX,.018)
   grille(m,3.607,1.25,.885,.224,4,0x525440)
   for(let i=0;i<7;i++)m.add(0x414432,0,1.539+i*.038,3.483-.071*i,1.076,.036,.058,.479)
   projectors(m,3.668,1.324,.855,.342,.181,0,0,true)

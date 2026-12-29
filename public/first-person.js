@@ -271,8 +271,10 @@ export function steeringHands(){
   const offset=new T.Vector3(),slide=new T.Vector3()
   function board(model,frame,camera,driver){
     const controls=root.visible
-    const settled=controls?T.MathUtils.smoothstep(frame.phase,.87,.945):0
-    if(settled===1||!controls&&frame.phase>.944)return
+    // Keep the hands on the inner pull until the door has latched.
+    const closing=frame.style==='door'&&!frame.access&&frame.doorAngle!=null
+    const settled=controls?T.MathUtils.smoothstep(frame.phase,closing?.966:.87,closing?1:.945):0
+    if(settled===1||!controls&&frame.phase>(closing?.999:.944))return
     if(!controls){
       root.position.copy(model.position)
       root.quaternion.copy(model.quaternion)

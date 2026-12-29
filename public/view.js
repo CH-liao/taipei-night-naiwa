@@ -3,7 +3,7 @@ import {uploadInstances} from './render-buffers.js'
 import {visibleContact} from './impact-surface.js'
 import {nets,webWrap,payload} from './special-projectiles.js'
 import {detonation} from './detonation.js'
-import {driverPose} from './boarding.js'
+import {driverPose,doorRemaining} from './boarding.js'
 import {projectileTrails} from './projectile-trails.js'
 import {reloadDial} from './load-ring.js'
 import {waterEffects} from './water-effects.js'
@@ -152,6 +152,7 @@ export function createView(canvas,options){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.035,330)
   const animateCity=buildCity(scene,renderer),menu=lobby(),world=new T.Group()
   const waterFx=waterEffects(world)
+  const boardings=new Map()
   const hands=firstPersonKit(),drivingHands=steeringHands(),mirror=rearMirror()
   world.add(drivingHands.root)
   renderer.info.autoReset=false
@@ -838,18 +839,9 @@ export function createView(canvas,options){
       exterior=!view.photo&&rig.exterior
       allowSight.coverage(seated?exterior?min(1,.12+1.23*exterior.ratio):1:
         min(1,max(.16,(rig.range-.24)/.74)))
-      if(transfer&&rig.firstPerson&&me.transfer.swing==null){
-        // An enclosed hull may have no animated canopy. Feather just the
-        // local hull while the lens travels through the sill.
-        const cross=easePhase(transfer.phase,.353,.543)*(1-easePhase(transfer.phase,.714,.87))
-        if(cross&&transfer.style!=='bike'&&transfer.style!=='pack'){
-          foreground.add(mountId)
-          allowSight.coverage(1-.87*cross)
-        }
-      }
       const localCar=cars.get(mountId),localCraft=craft.get(mountId)
       const atWheel=rig.firstPerson&&!foreground.has(mountId)&&me.hp&&!view.photo&&
-        (transfer?me.transfer.seat===0&&transfer.phase>.78:me.seat===0)
+        (transfer?me.transfer.seat===0&&transfer.phase>.41:me.seat===0)
       const cabin=mirror.update(localCar,atWheel)
       const grips=localCar?.kind==='bike'||vehicleStats[localCar?.kind]?.bike||
         localCraft?.kind==='skycar'||localCraft?.kind==='hovercar'||localCraft?.kind==='catamaran'||localCraft?.kind==='hoverbike'||
@@ -922,6 +914,11 @@ export function createView(canvas,options){
         }
       }
       const players=boardingPlayers(track.players(state.players,t,view),cars,craft,parkTime,me,pos)
+      boardings.clear()
+      for(const p of players.values())if(p.transferPose){
+        const {id,seat,side,style}=p.transfer
+        if(!seat||!boardings.has(id))boardings.set(id,{seat,side,style,phase:p.transferPose.phase})
+      }
       const npcs=track.npcs(state.npcs,t,view)
       if(excuse){
         let speaking=false
@@ -1127,6 +1124,11 @@ export function createView(canvas,options){
             let pose=record.pose
             for(const k in pose)if(!Object.hasOwn(a,k))delete pose[k]
             for(const k in a)pose[k]=a[k]
+            if((key==='vehicles'||key==='craft')&&boardings.has(a.id)){
+              const move=pose.boarding=boardings.get(a.id)
+              const hinge=(move.side>0?1:0)+(move.seat>=2?2:0)
+              if(move.style==='door'||vehicleStats[a.kind]?.cab)pose['door'+hinge]=doorRemaining(move.phase,a.kind)
+            }
             if(drag)Object.assign(pose,{dragPose:drag,x:drag.x,y:drag.y,z:drag.z,yaw:drag.yaw})
             if(a.action&&(elapsed||a.sampleAge!=null)){
               pose.age=self?a.age+elapsed:a.sampleAge??a.age+elapsed
@@ -1165,9 +1167,9 @@ export function createView(canvas,options){
                 Object.assign(pose,{action:isGun(a.weapon)?'shoot':swing.heavy?'heavy':'punch',age,combo:swing.combo})
               }else view.swing=null
             }
-            if(cabin)pose.cabin=a.id===me.vehicle&&rig.firstPerson&&!view.photo
+            if(cabin)pose.cabin=a.id===mountId&&rig.firstPerson&&!view.photo&&(!transfer||transfer.phase>.4)
             const entering=key==='vehicles'?a.seats.findIndex(id=>(state.npcs.get(id)??state.players.get(id))?.action==='enter'):
-              key==='craft'&&a.id===me.vehicle&&rig.firstPerson?me.seat:-1
+              key==='craft'&&a.id===mountId&&rig.firstPerson?me.transfer?.seat??me.seat:-1
             if(key==='players'&&!frame&&!a.vehicle&&a.hp&&isGun(a.weapon)&&(self||dist<22)){
               const y=pose.yaw,p=pose.pitch||0
               end.copy(m.position);end.y+=eyeHeight(pose)
@@ -1206,7 +1208,7 @@ export function createView(canvas,options){
             // A single reversible pass avoids stacking ghost and sight materials.
             const local=self&&!!a.hp&&!rig.hideSelf&&!a.parachute&&!a.swimming
             const obstructs=foreground.has(a.id)||foreground.has(a.vehicle)
-            allowSight(m,!view.photo&&m.visible&&(local&&!seated||obstructs),self||!!mountId&&(a.id===mountId||a.vehicle===mountId))
+            allowSight(m,!view.photo&&m.visible&&(local&&!seated&&!transfer||obstructs),self||!!mountId&&(a.id===mountId||a.vehicle===mountId))
           }
         }
       }

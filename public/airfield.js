@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {airport,bounds,docks,marinas,venues,water} from './map.js'
+import {airport,bounds,docks,marinas,quaySignX,venues,water} from './map.js'
 import {vendors} from './urban.js'
 import {buildHalls} from './districts.js'
 
@@ -305,13 +305,13 @@ export function buildAirfield(scene,{box,bulb,disk,pool,bloom,surface,anisotropy
       box(iron,-107.11,.28,pier+4.29*d,.42,1.67,.42)
       bulb(led,-107.11,1.125,pier+4.29*d,.31,.144,.31)
       pool(0xe0b57c,-105.73,pier+4.29*d,4.87,4.81)
-      box(0x3d4a4b,-106.32,1.71,pier+d*3.72,.12,3.42,.12)
+      box(0x3d4a4b,quaySignX,1.71,pier+d*3.72,.12,3.42,.12)
     }
-    box(iron,-106.32,3.36,pier,.18,.24,7.85)
-    box(dark,-106.32,3.21,pier,.27,1.22,4.87)
-    sign(24+i,-106.165,3.21,pier,4.71,1.118,half)
-    sign(24+i,-106.475,3.21,pier,4.71,1.118,-half)
-    bulb(led,-106.32,2.559,pier,.15,.066,4.65)
+    box(iron,quaySignX,3.36,pier,.18,.24,7.85)
+    box(dark,quaySignX,3.21,pier,.27,1.22,4.87)
+    sign(24+i,quaySignX+.155,3.21,pier,4.71,1.118,half)
+    sign(24+i,quaySignX-.155,3.21,pier,4.71,1.118,-half)
+    bulb(led,quaySignX,2.559,pier,.15,.066,4.65)
   }
   const channel=water[0]
   for(const s of [-1,1])for(let i=-7;i<=7;i++){

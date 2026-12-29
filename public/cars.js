@@ -1,3 +1,4 @@
+import {equipAccess} from './boarding-hatches.js'
 import {wreckShell} from './wreck.js'
 import * as T from 'three'
 import { steeringAngle } from './driving.js'
@@ -492,7 +493,7 @@ export function makeCar(kind, variant=0) {
       }
       group.userData.dispose=()=>{windows.dispose();fragments.dispose();dispose()}
     }
-    return group
+    return equipAccess(group,kind)
   }
   const group = new T.Group()
   const bike = kind === 'bike'
@@ -694,5 +695,5 @@ export function makeCar(kind, variant=0) {
   }
   group.userData.dispose = () => {wreck.restore();cockpit?.dispose();signals.dispose();thermal.dispose();wing?.geometry.dispose();trimPanel?.geometry.dispose();deformation.dispose();wheels.dispose();windows?.dispose();fragments?.dispose()}
   group.userData.update({speed:0,hp:vehicleStats[kind].hp},0,0,0)
-  return group
+  return equipAccess(group,kind)
 }

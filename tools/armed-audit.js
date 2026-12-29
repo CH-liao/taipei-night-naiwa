@@ -16,7 +16,8 @@ const at=v=>({x:v.x,y:v.y,z:v.z,yaw:v.yaw})
 const driveSeat=(p,v)=>p.vehicle===v.id&&p.seat===0&&v.seats[0]===p.id
 function useDoor(w,p){
   w.act(p.id,'enter')
-  for(let i=0;p.transfer&&i<104;i++)w.step(dt)
+  const ticks=Math.ceil(Math.min(10,p.transfer?.duration||0)/dt)+1
+  for(let i=0;p.transfer&&i<ticks;i++)w.step(dt)
 }
 function delivery(kind){
   const w=new World(),p=w.add('local','單人測試')
@@ -112,6 +113,9 @@ function service(kind){
   for(let i=0;i<18;i++)tick({})
   useDoor(w,p)
   warm(kind,tick)
+  // Lift the long tandem airframe clear of street traffic before pitching
+  // forward. Still require positive speed and a powered turn after recall.
+  if(kind==='tandem')for(let i=0;i<16;i++)tick({jump:true,brake:true,yaw:next.yaw})
   const origin=at(next)
   for(let i=0;i<22;i++)tick({z:1,x:i>12?.35:0,jump:!!craftSpecs[kind],yaw:next.yaw})
   const driven=driveSeat(p,next)&&vehicleHealth(next)>0&&vehicleHealth(next)<=remaining&&distance(next,origin)>.08&&next.speed>0

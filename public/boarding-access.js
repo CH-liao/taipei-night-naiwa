@@ -1,0 +1,155 @@
+import {fleetSpecs,seatPose} from './rules.js'
+
+// Boarding equipment in vehicle space, measured from the centre line.
+// [boarding position, sill height, hatch half-span, mechanism]. Aircraft
+// use the fuselage and canopy here, never the span of the wings.
+const profiles={
+  f1:[1.42,.14,.78,'canopy'],buggy:[1.63,.44,.74],gt1:[1.39,.14,.86,'canopy'],
+  amphibian:[1.46,.489,.56],military:[1.57,.47,.59,'cab'],armored:[1.74,.74,.61,'cab'],semi:[1.8,1.09,.64,'cab'],
+  ambulance:[1.65,.45,.67,'cab'],firetruck:[1.78,.87,.62,'cab'],
+  apc:[2.01,.72,.66],tank:[2.17,.32,.72],bus:[1.77,.53,.62],excavator:[1.92,1.08,.66],
+  dragster:[1.48,.25,.74,'canopy'],mech:[2.63,3.59,.88],railtank:[2.39,.46,.82],spider:[3.34,1.15,.79],
+  heli:[1.67,.38,.72],jet:[1.51,.42,.86,'canopy'],b2:[2.08,.38,.86,'canopy'],
+  stealth:[1.64,.39,.84,'canopy'],gunship:[1.61,.93,.82],bizjet:[1.97,.7,.72],
+  tandem:[2.26,.69,.71],vtol:[1.64,.42,.86,'canopy'],skycar:[1.52,.18,.75,'canopy'],
+  yacht:[3.19,3.49,.81],catamaran:[2.28,.31,.79,'canopy'],sub:[2.29,.33,.86],
+  hovercar:[1.53,.21,.77,'canopy'],ufo:[2.77,.46,.94,'canopy'],
+  skyfort:[5.52,3.02,.93],ufo2:[3.88,.72,.88,'canopy'],boat:[1.86,.37,.68,'open']
+}
+// Side of the seat tub, in body coordinates. Rear and front contact
+// points are on the two lips left by the open cockpit. The offsets and
+// the available room over the sill vary even for the two race chassis.
+const cockpits={
+  f1:{stand:1.152,back:[.802,.575,-.825],front:[.824,.575,.30],crouch:.492,over:.253,shift:.442},
+  gt1:{stand:1.284,back:[.94,.575,-.824],front:[.973,.51,.30],crouch:.427,over:.226,shift:.465},
+  dragster:{stand:.844,back:[.45,.64,-.42],front:[.405,.64,.39],crouch:.537,over:.302,shift:.413},
+  hovercar:{stand:1.357,back:[1.01,.77,-.44],front:[1.017,.77,.42],crouch:.617,over:.316,shift:.438},
+  skycar:{stand:1.384,back:[1.05,.705,-.47],front:[.988,.705,.39],crouch:.561,over:.273,shift:.452},
+  buggy:{stand:1.223,back:[.79,.51,-.45],front:[.78,.705,.36],crouch:.493,over:.533,shift:.384}
+}
+export const lowCockpit=kind=>!!cockpits[kind]
+export const hasAccess=kind=>!!profiles[kind]
+function ease(t,a,b){
+  const u=Math.min(1,Math.max(0,(t-a)/(b-a)))
+  return u*u*(3-2*u)
+}
+const mix=(a,b,u)=>a+(b-a)*u
+
+// Each row describes an actual foothold, ordered from outside to inside.
+// Distances are metres in chassis space. A shore step begins at quay level,
+// half a metre above the waterline. Only powered machinery rides a lift.
+const profilesByKind={
+  amphibian:['cab',1,.31],military:['cab',1,.34],armored:['cab',2,.245],semi:['cab',3,.229],
+  ambulance:['cab',1,.31],firetruck:['cab',3,.231],bus:['coach',2,.258],
+  tank:['track',2,.264],apc:['track',3,.225],railtank:['track',1,.33],
+  excavator:['track',3,.229],
+  jet:['jet',2,.201],stealth:['jet',2,.214],b2:['jet',2,.211],vtol:['jet',2,.193],
+  heli:['skid',1,.331],tandem:['skid',2,.24],gunship:['skid',3,.213],bizjet:['coach',2,.255],
+  boat:['marine',1,.358],catamaran:['marine',1,.355],sub:['marine',1,.36],
+  yacht:['deck',8,.222]
+}
+const stairsCache=new Map()
+function footpath(kind,seat,side,t,outer,landing,top){
+  const spec=profilesByKind[kind]
+  if(!spec)return
+  const key=kind+':'+seat+':'+side
+  let base=stairsCache.get(key)
+  if(!base){
+    const [type,count,run]=spec
+    const water=type==='marine'||type==='deck'
+    const initial=water?.52:0
+    const n=kind==='ambulance'&&seat===2&&side===-1?2:Math.max(1,Math.ceil(count*Math.min(1,Math.abs(top-initial)/(count*.21))))
+    const steps=[],rails=[]
+    for(let i=0;i<=n;i++){
+      const x=side*(outer+(n-i)*run),y=mix(initial,top,i/n)
+      steps.push({x,y,z:landing})
+      const hand=type==='marine'?.83:.99
+      rails.push({x:x-side*.32,y:y+hand,z:landing,d:.36})
+    }
+    base={type,steps,rails}
+    stairsCache.set(key,base)
+  }
+  const n=base.steps.length-1
+  const u=n*Math.min(1,Math.max(0,(t-.215)/.295))
+  return {...base,u}
+}
+export function accessAt(kind,seat,side,t){
+  const profile=profiles[kind]
+  if(!profile)return
+  const [outer,deck,span,mode='slide']=profile
+  const {x,y,z}=seatPose({kind,x:0,y:0,z:0,yaw:0},seat)
+  const cab=fleetSpecs[kind].cab
+  const hinged=cab&&seat<cab.count
+  // Stand forward of the ducts, behind the excavator's boom or behind
+  // the wheel rim in the narrow racing cockpit.
+  const behindBoom=kind==='excavator'&&side<0
+  const racing=kind==='f1'||kind==='gt1'
+  const fireCab=kind==='firetruck'&&seat<2
+  const landing=behindBoom?z-.51:kind==='vtol'?z+.74:racing?z-.26:
+    hinged?z+(fireCab?.193:-.22):z
+  const rise=seat?Math.min(deck,Math.max(.12,y-.32)):deck
+  const wing=kind==='b2'||kind==='stealth'
+  // Open the wide aft panel before the elbows reach it, and keep the
+  // longer sills clear until the last shoe swings into the footwell.
+  const wide=kind==='bizjet'&&seat>=4
+  const stretcher=kind==='ambulance'&&seat===2&&side<0
+  const late=wide||stretcher||kind==='catamaran'&&seat===1||kind==='bus'&&seat===5
+  const open=ease(t,wide||wing||lowCockpit(kind)?0:.085,wide?.085:wing||lowCockpit(kind)?.18:.315)*(1-ease(t,late?.905:.824,late?.999:.987))
+  const low=cockpits[kind]
+  if(low)return {kind,seat,side,mode,outer,edge:outer-.53,deck:rise,span,x,y,z,landing,open,low,racing,
+    station:low.stand,height:0,reach:0,lift:0,bridge:0}
+  // Pass above the track or wheel before crossing. Keep the opening at
+  // the original sill: the tread can lift higher than the cabin floor.
+  const clearance=stretcher?.948:kind==='tank'?.79:kind==='apc'?1.13:fireCab?1.278:0
+  const climb=footpath(kind,seat,side,t,outer,landing,clearance||rise)
+  const reach=ease(t,.018,climb?.184:.197)*(1-ease(t,.696,fireCab?.809:.872))
+  const lift=ease(t,.243,.565)
+  let height=rise*lift,station=outer
+  if(climb){
+    const {steps,u}=climb,i=Math.min(Math.floor(u),steps.length-2)
+    const k=ease(u-i,.13,.91)
+    height=mix(steps[i].y,steps[i+1].y,k)
+    station=side*mix(steps[i].x,steps[i+1].x,k)
+  }
+  // Withdraw the inboard section as the shoes fold down towards the
+  // pedals. A higher tread over the near wheel carries the heel longer.
+  const fold=clearance&&side*x>0?.729:.645
+  const bridge=1-ease(t,fold,fold+.059)
+  // Tread projects from beneath the sill. Twin telescoping rails stay
+  // outboard while the rider turns through the hatch.
+  const edge=outer-.53
+  return {kind,seat,side,mode,hinged,outer,edge,deck:rise,span,x,y,z,landing,open,lift,reach,height,
+    climb,station,clearance,bridge,behindBoom,racing,fireCab,stretcher}
+}
+
+export function accessPose(plan,v,progress,phase,end){
+  const {kind,side,seat,style,foot,out}=plan
+  const access=accessAt(kind,seat,side,phase)
+  const {outer,landing:row,height,climb,station,low}=access
+  const c=Math.cos(v.yaw),s=Math.sin(v.yaw),dx=foot.x-v.x,dz=foot.z-v.z
+  const lateral=dx*c-dz*s,forward=dx*s+dz*c
+  const behind=Math.abs(forward)>fleetSpecs[kind].d/2&&Math.abs(lateral)<outer
+  const arrive=ease(phase,plan.route?.09:0,climb?.215:.243)
+  const x0=mix(lateral,side*station,behind?ease(phase,0,.124):arrive)
+  let z0=mix(forward,row,kind==='vtol'?ease(phase,0,.104):behind?ease(phase,.072,climb?.215:.263):arrive)
+  if(access.hinged&&phase<.22){
+    // Step outside the trailing edge as the cab opens, then turn onto
+    // the first foothold. On exit wait until the rear heel is clear.
+    const brace=plan.swing-.36
+    z0=mix(z0,brace,ease(phase,plan.route?.09:0,.112)*(1-ease(phase,.146,.217)))
+  }
+  const cross=ease(phase,low?low.shift+(out?.016:0):climb?.51:.454,.87)
+  // Finish the lateral step before sliding forward past the machinery.
+  const slide=access.fireCab?ease(phase,.713,.874):
+    access.behindBoom?ease(phase,.718,.876):access.racing?ease(phase,.59,.81):cross
+  const offset=(access.z-z0)*(slide-cross)
+  const x=mix(v.x+c*x0+s*z0,end.x,cross)+s*offset
+  const z=mix(v.z-s*x0+c*z0,end.z,cross)+c*offset
+  const sit=ease(phase,.59,.896)
+  const step=.045*Math.sin(Math.PI*ease(phase,.491,.794))**2
+  const y=low?mix(foot.y,end.y,sit):mix(climb?mix(foot.y,v.y+height,arrive):mix(foot.y,v.y,arrive)+height,end.y,sit)+step
+  const facing=v.yaw-side*Math.PI/2
+  const yaw=foot.yaw+Math.atan2(Math.sin(facing-foot.yaw),Math.cos(facing-foot.yaw))*arrive+
+    Math.atan2(Math.sin(end.yaw-facing),Math.cos(end.yaw-facing))*ease(phase,low?.502:.55,.868)
+  return {x,y,z,yaw,phase,progress,style,seat,side,out,access,mount:v,seatMix:sit}
+}

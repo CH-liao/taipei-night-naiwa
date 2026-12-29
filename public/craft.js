@@ -1,4 +1,5 @@
 import {wreckShell} from './wreck.js'
+import {harnessAmount} from './boarding-grips.js'
 import * as T from 'three'
 import {chinPod,aimBarrel} from './mount-art.js'
 import {hardpoints} from './mount-data.js'
@@ -767,7 +768,7 @@ export function makeCraft(kind,variant,model){
       wear.update(v.damage)
     }else wreck.pose(v)
     panel.update(v,time,seat)
-    if(kind==='jetpack')harness=clampHarness(harness,!!v.seats?.[0],dt)
+    if(kind==='jetpack')harness=v.boarding?harnessAmount(v.boarding.phase):clampHarness(harness,!!v.seats?.[0],dt)
     rotor=(rotor+rpm*dt*27)%tau
     rolling=(rolling+(v.speed||0)*dt/(kind==='maglev'?.431:.354))%tau
     const deploy=v.deploy||0,tilt=deploy*half,flicker=.91+.09*sin(time*37)
@@ -798,10 +799,20 @@ export function makeCraft(kind,variant,model){
           m.rotation.y=m.position.z>0?(v.steer||0)*.37*(1-deploy):0
           break
         case 'magRing':m.rotation.x=rolling;break
-        case 'stand':m.visible=!rpm&&!v.seats?.[0];break
+        case 'stand':{
+          // Draw the support up into the tank as the wearer takes the load.
+          const load=harness*harness*(3-2*harness)
+          m.position.y=.234*load
+          m.scale.y=1-.82*load
+          m.scale.x=m.scale.z=1-.53*load
+          m.visible=!rpm&&load<1
+          break
+        }
         case 'aftRotor':m.rotation.y=-rotor;break
         case 'radar':m.rotation.y=alive?time*2.4:0;break
         case 'foldWing':
+          // Slide the folded wing aft along its root before crossing the sill.
+          m.position.z=-.093
           m.rotation.y=Math.sign(m.position.x)*1.57*(1-deploy)
           m.scale.y=m.scale.z=.118+.882*deploy
           break

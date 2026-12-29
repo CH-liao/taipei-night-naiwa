@@ -55,7 +55,9 @@ for(const [k,x,z,y] of journeys)test('walk from '+(x==null?'spawn':x+'/'+z)+' to
   w.step(dt)
   assert.ok(canBoard(),'cannot enter at '+[p.x,p.y,p.z,at.x,at.z])
   w.act(p.id,'enter')
-  for(let frame=0;p.transfer&&frame<104;frame++)w.step(dt)
+  assert.ok(p.transfer&&p.transfer.duration<=10)
+  const ticks=Math.ceil(p.transfer.duration/dt)+1
+  for(let frame=0;p.transfer&&frame<ticks;frame++)w.step(dt)
   assert.equal(p.vehicle,car.id)
   if(['heli','gunship','tandem'].includes(k))for(let j=0;j<90;j++){w.input(p.id,{z:1});w.step(dt)}
   const initial={x:car.x,y:car.y,z:car.z,hp:car.hp}
@@ -70,7 +72,7 @@ for(const [k,x,z,y] of journeys)test('walk from '+(x==null?'spawn':x+'/'+z)+' to
   if(k==='boat'&&x===-103){
     for(let n=0;n<150&&Math.abs(car.speed)>.2;n++){w.input(p.id,{brake:true});w.step(dt)}
     w.act(p.id,'enter')
-    for(let frame=0;p.transfer&&frame<104;frame++)w.step(dt)
+    for(let frame=0,limit=Math.ceil(Math.min(10,p.transfer?.duration||0)/dt)+1;p.transfer&&frame<limit;frame++)w.step(dt)
     assert.ok(!p.vehicle&&!p.swimming)
   }
 })

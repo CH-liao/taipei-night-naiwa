@@ -74,6 +74,14 @@ function wall(x, z, w, d, h, base = 0) {
 function block(x, z, w, d, h) {
   buildings.push(wall(x, z, w, d, h))
 }
+// Keep the river edge free for lifts and the sight line to the helm.
+// The support, fascia, lettering and camera use the same shore setback.
+export const quaySignX=-103.8
+for(const {z} of marinas.slice(0,4)){
+  for(const s of [-1,1])wall(quaySignX,z+s*3.72,.12,.12,3.42)
+  wall(quaySignX,z,.18,7.85,.24,3.24).shopSign=true
+  wall(quaySignX,z,.27,4.87,1.22,2.6).shopSign=true
+}
 export const benches = [[24,-10.15],[61,-17],[-24,38],[-61,38],[-61,-41]].map(([x,z]) => {
   wall(x, z, 2, .64, .42)
   wall(x, z - .287, 2, .066, .425, .42)
@@ -114,10 +122,10 @@ for (const shop of shops) {
   ]
   wall(x, z - 1, 10, 9, shop.type === 'food' ? 10 : 14, 4)
   // The canopy projects beyond the front glass. Keep the doorway clear.
-  if(shop.name){
-    wall(x,z+3.81,10.1,1,1.29,2.875)
-    wall(x+(shop.type==='food'?-4.6:4.6),z+4.57,1.08,.36,4.44,2.6)
-  }
+  // city.js builds this fascia and blade for both legacy and district
+  // shops. The lettering atlas is the only part that depends on name.
+  wall(x,z+3.81,10.1,1,1.29,2.875).shopSign=true
+  wall(x+(shop.type==='food'?-4.6:4.6),z+4.57,1.08,.36,4.44,2.6).shopSign=true
 }
 function loop(x, z, dx, dz = dx) {
   return [{x:x-dx,z:z+dz},{x:x+dx,z:z+dz},{x:x+dx,z:z-dz},{x:x-dx,z:z-dz}]
@@ -336,7 +344,7 @@ export const riversideTrees=new Map()
 for(let section=-84;section<92;section+=14){
   const z=section===0?-9:Math.abs(section)===42?Math.sign(section)*39:section
   // Keep the food stall service path clear without trimming the trunk.
-  const row=[-104.4,-84.9,z===39?-67.05:-66.5].map(x=>wall(x,z,.38,.38,2.8))
+  const row=[-104.4,-84.9,z===39?-67.05:-66.5].map(x=>wall(x,x===-104.4&&section===0?21:z,.38,.38,2.8))
   riversideTrees.set(section,row)
 }
 export const signalPosts=roadFixtures(wall,roads,roadDecor,riversideTrees)

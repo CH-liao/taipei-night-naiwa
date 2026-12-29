@@ -1,6 +1,23 @@
-import {roadSpecs,craftSpecs,carShell,seatPose,seatSide,riding,marine} from './rules.js'
+import {hasAccess,accessPose,accessAt} from './boarding-access.js'
+import {doorStep} from './boarding-grips.js'
+import {rampPose} from './boarding-ramp.js'
+import {doorAngle,roadSpecs,craftSpecs,carShell,seatPose,seatSide,riding,marine} from './rules.js'
 
 const duration={door:3,bike:2.7,climb:3.2,craft:3.2,boat:3.1,pack:2.6,ramp:3.3}
+// Use the extra seconds on the companionway only. The dock walk
+// and seat pivot keep the same cadence as the other boats.
+const climbTime=kind=>kind==='yacht'?2.46:0
+function climbingPhase(plan,time){
+  const base=duration[plan.style],extra=climbTime(plan.kind)
+  const u=Math.max(0,Math.min(1,(time-base*.215)/(base*.295+extra)))
+  return Math.max(0,Math.min(1,(time-extra*u)/base))
+}
+export function doorRemaining(phase,kind){
+  // Work cabs swing out before either boot is loaded on the ladder.
+  // Keep the unoccupied staircase clear on the way down as well.
+  if(roadSpecs[kind]?.cab)return .17*Math.max(0,Math.min(1,(phase-.089)/.102,(.964-phase)/.114))
+  return .17*Math.max(0,Math.min(1,(phase-.225)/.13,(.97-phase)/.13))
+}
 function approach(v,seat){
   const k=v.kind
   if(k==='jetpack')return 'pack'
@@ -13,7 +30,9 @@ function approach(v,seat){
 }
 
 export function transferPlan(v,seat,spot,out,start){
-  const {x,y,z}=spot,style=approach(v,seat)
+  const {x,y,z}=spot
+  let style=approach(v,seat)
+  if(style==='ramp'&&(x-v.x)*Math.sin(v.yaw)+(z-v.z)*Math.cos(v.yaw)>-roadSpecs.apc.d/2+.72)style='climb'
   const offset=(x-v.x)*Math.cos(v.yaw)-(z-v.z)*Math.sin(v.yaw)
   const side=Math.abs(offset)>.12?Math.sign(offset):seatSide(v.kind,seat)
   const spec=roadSpecs[v.kind]
@@ -22,7 +41,32 @@ export function transferPlan(v,seat,spot,out,start){
   const aft=rear?shell?.quarter:shell?.doorStart
   const swing=Number.isFinite(aft)&&(!spec?.cab||seat<spec.cab.count)?aft:null
   const yaw=out?Math.atan2(x-v.x,z-v.z):spot.yaw
-  return {id:v.id,kind:v.kind,seat,out,start,duration:duration[style],style,foot:{x,y,z,yaw},side,swing}
+  const plan={id:v.id,kind:v.kind,seat,out,start,duration:(v.kind==='jetski'?3.12:duration[style])+climbTime(v.kind),style,foot:{x,y,z,yaw},side,swing}
+  if(swing!=null&&side!==seatSide(v.kind,seat))planDetour(plan,v)
+  if(style==='door'&&spec.performance&&swing!=null){
+    plan.handle=.29
+    plan.duration+=plan.handle
+  }
+  if(!plan.route&&style!=='ramp'&&hasAccess(v.kind)){
+    // A rental marker can be out at a wingtip or at the aft flight deck.
+    // Walk to the entrance first instead of covering the entire span in a step.
+    const {outer,landing}=accessAt(v.kind,seat,side,0)
+    const forward=(x-v.x)*Math.sin(v.yaw)+(z-v.z)*Math.cos(v.yaw)
+    if(Math.hypot(offset-side*outer,forward-landing)>2.58){
+      const points=[[offset,forward]],staging=side*(outer+(v.kind==='bus'?.42:.79))
+      if(v.kind==='vtol')points.push([offset,landing])
+      else if(Math.abs(offset)<outer-.1&&Math.abs(forward)>fleetDepth(v.kind)/2)points.push([staging,forward])
+      points.push([staging,landing])
+      plan.lead={points}
+      plan.lead.seconds=pathFor(plan).length/pace+rampTime
+      plan.duration+=plan.lead.seconds
+    }
+  }
+  return plan
+}
+
+function fleetDepth(kind){
+  return (roadSpecs[kind]??craftSpecs[kind]).d
 }
 
 const mix=(a,b,t)=>a+(b-a)*t
@@ -38,8 +82,13 @@ const paths=new WeakMap(),pace=3.55,rampTime=.28
 const handleTime=.41,pullSeconds=1.8,sitSeconds=1.95
 export const pullAt=(plan,fraction)=>(plan.approachTime??.95)+pullSeconds*fraction
 function pathFor(plan){
-  const {route,side,swing,kind}=plan
+  const {side,swing,kind}=plan,route=plan.route??plan.lead
   if(paths.has(route))return paths.get(route)
+  const nodes=route.points??bumperPath(route,kind,side,swing)
+  const end=nodes.at(-1)
+  return roundedPath(nodes,end,route)
+}
+function bumperPath(route,kind,side,swing){
   const spec=roadSpecs[kind],edge=side*(spec.w/2+.77)
   const z=route.bumper*(spec.d/2+.78)
   const end=[swing==null?side*(spec.w/2+.28):edge,swing==null?route.row:swing-.29]
@@ -50,6 +99,9 @@ function pathFor(plan){
     nodes.push([-side*(spec.w/2+clearance),z])
   }
   nodes.push([edge,z],end)
+  return nodes
+}
+function roundedPath(nodes,end,route){
   const points=[]
   let length=0
   const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -78,43 +130,69 @@ function pathFor(plan){
     }
     return end
   }
-  const path={at,length}
+  // A lead bends once toward its landing. A bumper route crosses from
+  // one side to the other. Use that direction to unwrap its tangents,
+  // including corners whose headings pass through ±π.
+  const axis=route.points?Math.atan2(end[0]-nodes[0][0],end[1]-nodes[0][1]):Math.sign(end[0])*Math.PI/2
+  function heading(distance){
+    const a=at(distance-.62),b=at(distance+.62)
+    return turn(axis,Math.atan2(b[0]-a[0],b[1]-a[1]),1)
+  }
+  const path={at,length,heading}
   paths.set(route,path)
   return path
 }
 
+export function planDetour(plan,v,bumper=0){
+  plan.side=seatSide(v.kind,plan.seat)
+  const {foot}=plan,s=Math.sin(v.yaw),c=Math.cos(v.yaw)
+  const x=(foot.x-v.x)*c-(foot.z-v.z)*s
+  if(x*plan.side>=-.1)return
+  const z=(foot.x-v.x)*s+(foot.z-v.z)*c
+  const seat=seatPose(v,plan.seat),row=(seat.x-v.x)*s+(seat.z-v.z)*c
+  // Decide the topology before the wire format rounds metres to mm.
+  const end=bumper||Math.sign(z)||-1
+  const corner=z*end<roadSpecs[v.kind].d/2+.4
+  plan.route={x,z,row,bumper:end,corner}
+  plan.route.seconds=pathFor(plan).length/pace+rampTime
+  plan.duration=duration[plan.style]+plan.route.seconds+(plan.handle||0)
+}
+
 export function planDriverPull(plan,v,victim,bumper=0){
+  delete plan.lead
+  delete plan.handle
   plan.victim=victim
-  plan.approachTime=.95
-  if(!riding(v.kind)){
-    plan.side=seatSide(v.kind,0)
-    const {foot}=plan,s=Math.sin(v.yaw),c=Math.cos(v.yaw)
-    const x=(foot.x-v.x)*c-(foot.z-v.z)*s
-    if(x*plan.side<-.1){
-      const z=(foot.x-v.x)*s+(foot.z-v.z)*c
-      const seat=seatPose(v,0),row=(seat.x-v.x)*s+(seat.z-v.z)*c
-      // Decide the topology before the wire format rounds metres to mm.
-      const end=bumper||Math.sign(z)||-1
-      const corner=z*end<roadSpecs[v.kind].d/2+.4
-      plan.route={x,z,row,bumper:end,corner}
-      plan.route.seconds=pathFor(plan).length/pace+rampTime
-      plan.approachTime=plan.route.seconds+handleTime
-    }
-  }
+  if(!riding(v.kind))planDetour(plan,v,bumper)
+  plan.approachTime=plan.route?plan.route.seconds+handleTime:.95
   plan.duration=pullAt(plan,1)+sitSeconds
   return plan
 }
 
-function walkRoute(plan,v,time){
-  const {at,length}=pathFor(plan),t=Math.max(0,time),left=plan.route.seconds-t
+// At a half-turn the millimetre-rounded path and milliradian-rounded
+// heading can disagree on the sign. Resolve that narrow tie by door side.
+function pivotTarget(from,to,side){
+  const target=turn(from,to,1),delta=target-from
+  return Math.PI-Math.abs(delta)<.004&&delta*side<0?target+side*2*Math.PI:target
+}
+
+function walkRoute(plan,v,time,facing){
+  const {at,length,heading}=pathFor(plan),{seconds}=plan.route??plan.lead
+  const t=Math.max(0,time),left=seconds-t
   const ramp=t=>pace*t*t/(2*rampTime)
   const d=t<rampTime?ramp(t):left<rampTime?length-ramp(left):pace*(t-.5*rampTime)
-  // Fix the initial look-ahead until the feet have turned. Otherwise a
-  // moving tangent can cross the ±π seam midway through the first pivot.
-  const look=Math.max(d,pace*(.42-.5*rampTime))
-  const a=at(look-.62),b=at(look+.62)
-  const routeYaw=v.yaw+Math.atan2(b[0]-a[0],b[1]-a[1])
-  return {point:at(d),fraction:d/length,routeTravel:d,routeYaw,routeSpeed:pace*Math.min(1,t/rampTime,left/rampTime)}
+  // Hold the initial tangent until the feet have turned. Short routes
+  // divide the available time between the two pivots.
+  const start=Math.min(plan.lead ? .43 : .42,seconds/2),finish=Math.max(start,seconds-.48)
+  // Pick the winding at the start of the final pivot. On exit the tangent
+  // can become exactly opposite the doorway while the turn is in progress.
+  // Keep both pivots in one continuous angle range, even on a random seek.
+  const base=v.yaw+(plan.out?Math.PI:0)
+  const ref=base+heading(pace*(finish-.5*rampTime))
+  const correction=facing-pivotTarget(ref,facing,plan.side)
+  const routeYaw=base+heading(Math.max(d,pace*(start-.5*rampTime)))+correction
+  const yaw=t<start?mix(pivotTarget(routeYaw,plan.foot.yaw,plan.side),routeYaw,ease(t,0,start)):
+    mix(routeYaw,facing,ease(t,finish,seconds))
+  return {point:at(d),fraction:d/length,routeTravel:d,routeYaw,yaw,routeSpeed:pace*Math.min(1,t/rampTime,left/rampTime)}
 }
 
 // Move the driver along the same local axes as the approaching player.
@@ -143,8 +221,23 @@ export function transferPose(plan,v,time){
   const progress=Math.min(1,Math.max(0,(time-plan.start)/plan.duration))
   const elapsed=time-plan.start
   const {route}=plan
-  const walk=route&&elapsed<=route.seconds?walkRoute(plan,v,elapsed):null
-  let phase=plan.out?1-progress:progress,pull
+  const clock=plan.out?plan.duration-elapsed:elapsed
+  if(plan.lead){
+    const c=Math.cos(v.yaw),s=Math.sin(v.yaw),{seconds,points}=plan.lead
+    const finalYaw=v.yaw-side*Math.PI/2
+    if(clock<=seconds){
+      const {point:[a,b],routeTravel,routeSpeed,routeYaw,yaw}=walkRoute(plan,v,clock,finalYaw)
+      return {x:v.x+c*a+s*b,y:foot.y,z:v.z-s*a+c*b,yaw,seatMix:0,phase:0,progress,
+        style,side,seat,routeTravel,routeSpeed,routeYaw,approaching:true}
+    }
+    const [a,b]=points.at(-1)
+    const target={x:v.x+c*a+s*b,y:foot.y,z:v.z-s*a+c*b,yaw:finalYaw}
+    const phase=climbingPhase(plan,clock-seconds)
+    return accessPose({...plan,foot:target},v,progress,phase,seatPose(v,seat))
+  }
+  const facing=v.yaw-(style==='ramp'||style==='pack'?0:side*(style==='bike'?.57:Math.PI/2))
+  const walk=route&&clock<=route.seconds?walkRoute(plan,v,clock,facing):null
+  let phase=climbTime(v.kind)?climbingPhase(plan,clock):plan.out?1-progress:progress,pull
   if(plan.victim){
     // Hold the door open at phase .36 until the driver is clear.
     if(walk)phase=.205*walk.fraction
@@ -155,7 +248,31 @@ export function transferPose(plan,v,time){
       pull=pullTime(plan,time)
     }else phase=Math.min(1,.36+.64*(elapsed-pullAt(plan,1))/sitSeconds)
   }
+  if(!plan.victim&&(route||plan.handle)){
+    const begin=route?.09:0
+    const elapsed=clock-(route?.seconds||0),rate=(1-begin)/duration[style]
+    const latch=(.218-begin)/rate,swing=.143/rate+(plan.handle||0)
+    const handTime=(plan.handle||0)*Math.min(1,Math.max(0,(elapsed-latch)/swing))
+    let clockPhase=begin+(elapsed-handTime)*rate
+    if(plan.handle){
+      // Spend the slow part of the turn outside the low door. Recover
+      // the time as the body settles into the bucket seat.
+      const delay=.077*ease(clockPhase,.386,.561)*(1-ease(clockPhase,.561,.855))
+      clockPhase-=delay
+    }
+    phase=walk?.09*walk.fraction:Math.max(0,Math.min(1,clockPhase))
+  }
   const end=seatPose(v,seat),spec=roadSpecs[v.kind]??craftSpecs[v.kind]
+  if(style==='ramp')return rampPose(plan,v,progress,phase,end)
+  if(!plan.victim&&!walk&&hasAccess(v.kind)){
+    if(route){
+      const [x,z]=pathFor(plan).at(Infinity)
+      const from={x:v.x+x*Math.cos(v.yaw)+z*Math.sin(v.yaw),y:foot.y,
+        z:v.z+z*Math.cos(v.yaw)-x*Math.sin(v.yaw),yaw:v.yaw-side*Math.PI/2}
+      return accessPose({...plan,foot:from},v,progress,phase,end)
+    }
+    return accessPose(plan,v,progress,phase,end)
+  }
   const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
   const along=(end.x-v.x)*s+(end.z-v.z)*c
   const bike=style==='bike',ramp=style==='ramp',pack=style==='pack',craft=style==='craft'
@@ -197,20 +314,25 @@ export function transferPose(plan,v,time){
     const driver=driverPose(plan,v,time)
     pullTarget={x:driver.x+c*side*.11,y:driver.y+.89,z:driver.z-s*side*.11}
   }
-  const x=mix(v.x+c*lateral+s*longitudinal,end.x,cross)
-  const z=mix(v.z-s*lateral+c*longitudinal,end.z,cross)
+  let x=mix(v.x+c*lateral+s*longitudinal,end.x,cross)
+  let z=mix(v.z-s*lateral+c*longitudinal,end.z,cross)
   const lift=bike?.17:pack?.035:climb||craft?.28:boat?.22:.075
   const step=ease(phase,climb||boat?.26:.36,ramp?.83:.69)
   let y=mix(foot.y,end.y,step)+lift*ease(phase,.31,.58)*(1-ease(phase,.6,.89))
   if(pullTarget&&climb)y+=Math.max(0,pullTarget.y-y-1.46)*ease(pull,0,.2)*(1-ease(pull,.72,1))
-  const facing=v.yaw-(ramp||pack?0:side*(bike?.57:Math.PI/2))
   const startYaw=route?facing:turn(foot.yaw,facing,ease(phase,0,.32))
-  const yaw=turn(startYaw,end.yaw,ease(phase,.39,.86))
+  let yaw=turn(startYaw,end.yaw,ease(phase,.39,.86))
   if(walk){
-    const {routeTravel,routeYaw,routeSpeed}=walk
-    const heading=turn(foot.yaw,routeYaw,ease(elapsed,0,.42))
-    return {x,y,z,yaw:turn(heading,facing,ease(elapsed,route.seconds-.48,route.seconds)),
-      progress,phase,seatMix,style,side,routeTravel,routeYaw,routeSpeed}
+    const {routeTravel,routeSpeed,routeYaw,yaw}=walk
+    return {x,y,z,yaw,progress,phase,seatMix,style,side,routeTravel,routeYaw,routeSpeed}
   }
-  return {x,y,z,yaw,progress,phase,seatMix,style,side,pull,pullTarget}
+  const door=(side>0?1:0)+(seat>=2?2:0)
+  const angle=hinged?doorAngle(doorRemaining(phase),door,v):0
+  const grip=doorStep(plan,phase,angle)
+  if(grip){
+    x=mix(x,v.x+c*grip.x+s*grip.z,grip.weight)
+    z=mix(z,v.z-s*grip.x+c*grip.z,grip.weight)
+    yaw=turn(yaw,v.yaw+grip.yaw,grip.weight)
+  }
+  return {x,y,z,yaw,progress,phase,seatMix,style,side,pull,pullTarget,mount:v,doorAngle:angle,out:plan.out,seat}
 }

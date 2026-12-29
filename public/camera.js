@@ -21,6 +21,11 @@ import {ridingPitch} from './look.js'
 const dynamics=['pitch','bank','rpm','steer','spin','slip','braking','accel','lateral','speed','spring','pitchRoad','bankRoad','deploy','gear','turret','elevation','recoil','boom','elbow','bucket','hitch','flightPitch','lift','dive','sway']
 const gliding=[6.6,0,.96,65]
 const interval=stepSeconds*ticksPerPacket
+// Side clearance, start of the lift and handover to the roof sight.
+const periscopes={
+  military:[1.57,.46,.685],tank:[2.66,.373,.686],apc:[1.98,.45,.69],
+  mech:[2.63,.43,.69],railtank:[2.39,.48,.69],ufo2:[3.83,.43,.69],spider:[3.34,.46,.68],skyfort:[5.52,.43,.68]
+}
 const fighterEye={eyeY:1.06,eyeZ:0}
 // The solo rider lens sits over the saddle and travels with its bank. A
 // tucked sport rider sees over a much lower screen than a cruiser rider.
@@ -58,7 +63,7 @@ export function boardingPlayers(players,cars,craft,time,me,pos){
 // crosses it. Also test a widening envelope around the path: a camera arm
 // of length L needs (L-t)/slope clear space at distance t from the player.
 // The tightest point anticipates occlusion before the centre line hits.
-function wallRange(o,d,length,poles,exterior=false){
+function wallRange(o,d,length,poles,exterior=false,saddle=0){
   const slope=1.42,margin=.145,near=.079
   let hard=min(length,traceDeck(o,d,near)-.052),soft=length
   for(const b of nearbyWalls(o.x,o.z,length+.3)){
@@ -73,15 +78,28 @@ function wallRange(o,d,length,poles,exterior=false){
     // Shop signs and balconies project beyond the collision slab. Allow
     // space on approaches without pulling a passing car into the wall.
     const facade=exterior&&b.h>4&&b.w>=4&&b.d>=4&&o.y-b.base<10
-    const shoulder=facade?min(1.92,max(margin,.82*max(abs(x)-w,abs(z)-l))):b.exhibit?.445:margin
+    // A low, level walking lens fits below the awning. Ease in extra
+    // clearance as a rising boarding camera nears its lower edge.
+    const sign=b.shopSign?easePhase(o.y+max(0,d.y)*length,b.base-.67,b.base-.18):0
+    const shoulder=sign?margin+.42*sign:facade?margin+exterior*(min(1.92,max(margin,.82*max(abs(x)-w,abs(z)-l)))-margin):b.exhibit?.445:b.signal&&exterior?margin+.78*exterior:margin
     if(facade)hard=min(hard,rayBox(o,d,b,shoulder)-.052)
     const radius=soft/slope+shoulder
     if(rayBox(o,d,b,radius)>soft)continue
-    for(let t=0;t<soft;t+=.082){
+    // A rider can be right under a shop sign while the arm extends
+    // clear of it. Limit the predictive contraction only when the whole
+    // inner span is separated from this wall along a common axis.
+    let floor=0
+    if(saddle){
+      const span=min(3.45,length)
+      const gap=max(abs(x)-w+min(0,Math.sign(x)*d.x*span),
+        abs(z)-l+min(0,Math.sign(z)*d.z*span),abs(y)-h+min(0,Math.sign(y)*d.y*span))
+      floor=span*saddle*easePhase(gap,.12,.55)
+    }
+    for(let t=0;t<soft&&floor<soft;t+=.082){
       const gap=max(0,Math.abs(x+d.x*t)-w-shoulder,Math.abs(z+d.z*t)-l-shoulder,
-        3.8*(Math.abs(y+d.y*t)-h-shoulder),
+        (sign?3.8-2.8*sign:b.signal&&exterior?1.38:3.8)*(Math.abs(y+d.y*t)-h-shoulder),
         b.cuts?cornerDistance(b,o.x+d.x*t,o.z+d.z*t)-shoulder:0)
-      soft=min(soft,t+slope*gap)
+      soft=min(soft,max(floor,t+slope*gap))
     }
   }
   return {hard:max(0,hard),soft:max(0,min(soft,hard))}
@@ -154,7 +172,7 @@ function pullLook(){
   let source,start,lastYaw,lastPitch,manualYaw,manualPitch
   const arc=x=>atan2(sin(x),cos(x))
   return (view,frame,v,plan,first,dt)=>{
-    if(!plan?.victim||!frame||!v||view.rear||view.settings?.steady||view.settings?.follow==='off'){
+    if(!plan||!frame||!v||view.rear||view.settings?.steady||view.settings?.follow==='off'){
       source=null
       return false
     }
@@ -168,22 +186,32 @@ function pullLook(){
     }
     const t=frame.phase,grab=frame.pullTarget
     const radial=atan2(v.x-frame.x,v.z-frame.z)
-    const seat=easePhase(t,.398,.881)
+    const seat=plan.victim?easePhase(t,.398,.881):easePhase(t,.465,.934)
     const opening=v.yaw-plan.side*(Math.PI/2)
-    let heading=radial+arc(opening-radial)*easePhase(t,.193,.344)
+    let heading=radial+arc(opening-radial)*easePhase(t,plan.victim?.193:.06,plan.victim?.344:.24)
     if(first){
-      heading=frame.routeYaw??frame.yaw
+      heading=frame.yaw
       if(grab){
         const target=atan2(grab.x-frame.x,grab.z-frame.z)
         heading+=arc(target-heading)*easePhase(frame.pull,0,.177)*(1-easePhase(frame.pull,.566,.85))
       }
+    }else if(plan.kind==='vtol'&&plan.out){
+      // A pilot walking out below the inlet must remain in front of
+      // the duct. Hand this bearing back to walking at the last step.
+      heading=v.yaw-plan.side*2.58
     }else if(t>=.344)heading=opening
+    if(plan.victim&&!first){
+      // A straight side view puts both helmets on the same screen ray.
+      // Look over the rear shoulder until the released driver steps away.
+      const orbit=plan.style==='bike'?1.14:v.kind==='sport'?1.01:-.65
+      heading+=plan.side*orbit*easePhase(t,.219,.353)*(1-easePhase(t,.4,.68))
+    }
     heading+=arc(v.yaw-heading)*seat
     const reach=easePhase(t,.184,.363)*(1-easePhase(t,.404,.724))
     const endPitch=first?ridingPitch(v.kind)??-.055:-.14
-    const pitch=first?-.091-.192*reach:-.259-.047*reach
+    const pitch=first?-.091-.192*reach:plan.victim?-.259-.208*reach:frame.access?-.095:-.22
     const tilt=pitch+(endPitch-pitch)*seat
-    const speed=first?3.29:2.27,step=min(.065,dt)
+    const speed=first?3.29:plan.victim?2.27:1.98,step=min(.065,dt)
     if(!manualYaw){
       const move=arc(heading-view.yaw)*(1-Math.exp(-step*9.8))
       view.yaw+=min(speed*step,max(-speed*step,move))
@@ -202,23 +230,32 @@ export function followCamera(camera){
   const driverLook=pullLook()
   const cabinFrame=new Quaternion(),cabinAngles=new Euler()
   const envelope=chaseEnvelope(),boom=new Vector3()
-  let stableBack=0,stableLift=0
+  let stableBack=0,stableLift=0,rideStart,rideSide,rideId
   const pivot=new Vector3(),origin=new Vector3(),arm=new Vector3(),dir=new Vector3(),look=new Vector3()
   const foreground=new Set()
   const boarding=new Vector3(),up=new Vector3(0,1,0)
-  const walkArm=new Vector3(),walkOrigin=new Vector3()
+  const walkArm=new Vector3(),walkOrigin=new Vector3(),lastLens=new Vector3()
   let sightBlend=0,lastImpact
   let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,wasScoped,hidden,previousFootY
   return (pos,me,view,cars,dt,craft,poles)=>{
     if(!me){mode=null;return}
     const {settings}=view
     const frame=me.transfer&&pos.phase!=null?pos:null
-    const transit=frame?easePhase(frame.phase,.225,.958):1
+    // Hold a clear side view below the rotor disc while the passenger
+    // steps through the opening. A flight deck needs the full travel time.
+    const sideHold=frame&&!settings?.firstPerson&&['heli','vtol','gunship'].includes(me.transfer.kind)
+    const longCab=frame&&['tandem','gunship','heli','excavator','bus','b2'].includes(me.transfer.kind)
+    const flightDeck=frame&&me.transfer.kind==='skyfort'&&!settings?.firstPerson
+    const transit=frame?easePhase(frame.phase,flightDeck?.151:sideHold?.39:.225,flightDeck||sideHold?.989:.958):1
     if(frame){
       const {id,kind,seat}=me.transfer
       me={...me,vehicle:id,kind,seat,rideGun:false}
     }
-    const pulling=driverLook(view,frame,frame&&cars.get(me.vehicle),me.transfer,!!settings?.firstPerson,dt)
+    const fanExit=frame&&me.transfer.kind==='vtol'&&me.transfer.out
+    const pulling=driverLook(view,frame,frame&&(cars.get(me.vehicle)??craft?.get(me.vehicle)),
+      me.transfer?.victim||settings?.firstPerson||fanExit||me.transfer?.route?me.transfer:null,!!settings?.firstPerson,dt)
+    const sideView=frame&&(!pulling||fanExit||me.transfer.route&&!me.transfer.victim)&&!settings?.firstPerson&&!settings?.steady&&settings?.follow!=='off'&&!view.rear
+    const crouched=sideView&&riderEye[me.kind]?easePhase(frame.phase,.09,.33)*(1-easePhase(frame.phase,.74,.95)):0
     const aim=!frame&&view.aim
     let pitch=view.pitch
     const seated=!!me.vehicle,rear=seated&&!!view.rear
@@ -311,7 +348,7 @@ export function followCamera(camera){
     if(operate&&firstPerson&&(giant||armed.kind==='ufo2')){
       // Roof-mounted sight clears the head, deck and the rotating ring.
       origin.copy(armed)
-      origin.y+=armed.kind==='mech'?7.5:armed.kind==='spider'?4.1:armed.kind==='ufo2'?3.84:6.72
+      origin.y+=armed.kind==='mech'?7.5:armed.kind==='spider'?4.1:armed.kind==='ufo2'?3.97:6.72
     }else if(framing&&!firstPerson){
       origin.copy(armed);origin.y+=framing[1]*.5
     }else if(operate&&firstPerson&&!mount){
@@ -385,7 +422,7 @@ export function followCamera(camera){
     if(firstPerson&&operate&&!rear&&pitch<0&&hardpoints[armed.kind]?.[3]){
       // Ease the downward sight toward the outboard emitter. The normal wall
       // sweep below still limits the camera when the arm faces cover.
-      const reach=hardpoints[armed.kind][3]*min(1,sin(pitch)**2*1.45)
+      const reach=hardpoints[armed.kind][3]*min(1,sin(pitch)**2*1.45)*(frame?easePhase(frame.phase,.72,.971):1)
       arm.x+=sin(yaw)*reach
       arm.z+=cos(yaw)*reach
     }
@@ -423,10 +460,98 @@ export function followCamera(camera){
       walkOrigin.copy(pos)
       walkOrigin.y+=eyeHeight(me.transfer.foot)
       if(firstPerson)walkOrigin.y-=.113*easePhase(frame.phase,.24,.395)*(1-easePhase(frame.phase,.46,.64))
-      origin.lerp(walkOrigin,firstPerson?1-boardingBend(frame,me.kind):outside)
-      if(firstPerson)origin.y-=roofTuck(frame,me.kind)
+      const doorway=longCab&&sideView&&me.kind!=='b2'?1-easePhase(frame.phase,.603,.938):0
+      const scopeRail=firstPerson&&operate&&periscopes[me.kind]
+      if(scopeRail&&frame.access){
+        // The weapon optic is above the turret. Travel up the open side
+        // before easing across, instead of cutting through its roof.
+        const [outer,start,across]=scopeRail
+        const t=frame.phase,rise=easePhase(t,start,across+.04)
+        const travel=easePhase(t,across-.048,.982)
+        const balance=easePhase(t,start-.05,me.kind==='tank'?.49:across-.06)
+        const x=frame.side*outer
+        let z=frame.access.landing
+        // If the gun is parked across this opening, pass the nearest
+        // edge of the tube before reaching the trunnion height.
+        const turn=armed.turret||0,cross=sin(turn)*frame.side
+        if(abs(cross)>.5){
+          const dz=z-hardpoints[me.kind][2]-cos(turn)*outer/cross
+          const margin=(me.kind==='military'?.63:.53)/abs(cross)
+          z+=(dz<0?-1:1)*max(0,margin-abs(dz))*easePhase(abs(cross),.5,.73)
+        }
+        const sideX=armed.x+x*cos(armed.yaw)+z*sin(armed.yaw)
+        const sideZ=armed.z-x*sin(armed.yaw)+z*cos(armed.yaw)
+        walkOrigin.x+=(sideX-walkOrigin.x)*balance
+        walkOrigin.z+=(sideZ-walkOrigin.z)*balance
+        origin.x=walkOrigin.x+(origin.x-walkOrigin.x)*travel
+        origin.z=walkOrigin.z+(origin.z-walkOrigin.z)*travel
+        origin.y=walkOrigin.y+(origin.y-walkOrigin.y)*rise
+      }else origin.lerp(walkOrigin,firstPerson?1-boardingBend(frame,me.kind):max(outside,doorway))
+      if(firstPerson){
+        origin.y-=roofTuck(frame,me.kind)
+        if(frame.pullTarget){
+          // Lean back from the jacket while pulling. Collision limits
+          // still apply to this short shoulder movement near a wall.
+          const brace=easePhase(frame.pull,0,.18)*(1-easePhase(frame.pull,.68,.91))
+          walkArm.set(-sin(yaw)*.2,.046,-cos(yaw)*.2).multiplyScalar(brace)
+          const gap=walkArm.length()
+          if(gap>0)origin.addScaledVector(walkArm.normalize(),wallRange(origin,walkArm,gap,poles).hard)
+          mode[3]+=6*brace
+        }
+      }
+      origin.y-=.55*crouched
       pivot.copy(origin)
-      arm.lerp(walkArm.set(0,walkLift,0).addScaledVector(dir,-walkBack),outside)
+      walkArm.set(0,walkLift,0).addScaledVector(dir,-walkBack)
+      if(sideView&&armed){
+        // Blend the two physical camera positions, so the entire aircraft
+        // boom does not orbit at walking speed when the pilot turns.
+        // A saddle can be dismounted on either side. Lerp across
+        // opposite arms would pass directly over the rider's head.
+        // Choose the nearer profile once, even if the player looks around.
+        let side=frame.side
+        if(riderEye[me.kind]){
+          if(rideStart!==me.transfer.start||rideId!==me.vehicle||reset){
+            rideId=me.vehicle
+            rideStart=me.transfer.start
+            const facing=sin(armed.yaw-yaw)
+            rideSide=abs(facing)>.24?Math.sign(facing):frame.side
+          }
+          side=rideSide
+        }
+        const heading=armed.yaw-side*(frame.style==='ramp'?0:armed.kind==='vtol'?2.58:Math.PI/2)
+        const weight=easePhase(frame.phase,me.transfer.route?.09:0,.243)
+        const lift=frame.access?.84:1.49
+        const sideDistance=walkBack+.31
+        const turn=atan2(sin(heading-yaw),cos(heading-yaw))*weight
+        const reach=walkBack*cos(pitch)*(1-weight)+sideDistance*weight
+        walkArm.set(-sin(yaw+turn)*reach,walkArm.y+(lift-walkArm.y)*weight,-cos(yaw+turn)*reach)
+      }
+      arm.lerp(walkArm,outside)
+      if(crouched)arm.y-=crouched*max(0,arm.y-.96)
+      if(sideView&&frame.access&&!flightDeck){
+        // Keep the shoulder lens below gantries and signal arms at the
+        // door, then rise to the chase view when the rider has sat down.
+        // A long nose-to-tail boom can pass behind the whole fuselage
+        // while the pilot is still outside. Keep its lateral component
+        // on the doorway side, then let the normal chase arm take over.
+        if(longCab){
+          const t=frame.phase
+          const carry=easePhase(t,.123,.382)*(1-easePhase(t,.654,.958))
+          const c=cos(armed.yaw),s=sin(armed.yaw)
+          const dx=origin.x+arm.x-pos.x,dz=origin.z+arm.z-pos.z
+          const across=frame.side*(c*dx-s*dz)
+          const along=s*dx+c*dz
+          const target=min(10.5,max(4.1,abs(along)*.72))
+          const correction=frame.side*max(0,target-across)*carry
+          // Start the turn late enough to see the second foot clear
+          // the jamb. The flying wing needs its longer pullback.
+          const trim=armed.kind==='b2'?0:carry*(min(1.1,max(-1.28,along))-along)
+          arm.x+=c*correction+s*trim
+          arm.z+=c*trim-s*correction
+        }
+        const near=easePhase(frame.phase,.19,.43)*(1-easePhase(frame.phase,longCab?.661:.592,.834))
+        arm.y-=max(0,arm.y-.82)*near
+      }
       if(!firstPerson)onFoot=outside
       back+=(walkBack-back)*outside
       crest+=(walkLift-crest)*outside
@@ -441,24 +566,28 @@ export function followCamera(camera){
     }
     // Lift the requested camera point first so that the hard and soft
     // checks both use the final ray, including at steep upward pitches.
-    if(kind==='sub'&&(!frame||transit===1)){
+    if(kind==='sub'&&(!frame||transit>.24)){
+      walkArm.copy(arm)
       const channel=water[0],margin=.18
       const reach=(pos,extent,d)=>abs(d)<1e-6?1:(Math.sign(d)*(extent-margin)-pos)/d
       arm.multiplyScalar(max(0,min(1,reach(origin.x-channel.x,channel.w/2,arm.x),reach(origin.z-channel.z,channel.d/2,arm.z))))
       // Stay beneath the reflective surface once the pilot's eye submerges.
       if(origin.y<channel.y-.05)arm.y=min(arm.y,channel.y-.049-origin.y)
       arm.y=max(arm.y,seaFloor({x:origin.x+arm.x,z:origin.z+arm.z})+.16-origin.y)
+      if(frame)arm.lerp(walkArm,1-easePhase(transit,.24,.965))
     }else arm.y=max(arm.y,(me.swimming?-.52:ground(origin.x+arm.x,origin.z+arm.z,pos.y))+.12-origin.y)
     const length=arm.length()
     arm.normalize()
     if(length<1e-6)range=1
     else{
-      const {hard,soft}=wallRange(origin,arm,length,poles,!!eye&&transit>.5)
+      const {hard,soft}=wallRange(origin,arm,length,poles,eye?easePhase(transit,.18,.9):0,
+        riderEye[me.kind]&&seated&&!firstPerson?(frame?easePhase(frame.phase,0,.245):1):0)
       const desired=soft/length
       const response=desired<range?26:5.2
       range=reset?desired:min(hard/length,range+(desired-range)*(1-Math.exp(-dt*response)))
     }
     let distance=range*length
+    lastLens.copy(camera.position)
     const p=camera.position.copy(origin).addScaledVector(arm,distance)
     // Compress the boom, not the headroom. A door frame behind the
     // avatar can halve the horizontal arm even in a spacious interior.
@@ -482,6 +611,37 @@ export function followCamera(camera){
       distance=clipped
       p.copy(origin).addScaledVector(arm,distance)
     }
+    if(sideView&&!reset){
+      // A large roof or a column just outside the centre ray can shorten
+      // a long chase arm by metres. Limit the dolly and recheck the new
+      // segment so smoothing can never move the lens through a wall.
+      const move=p.distanceTo(lastLens),limit=dt*23
+      if(move>limit&&move<9){
+        p.lerp(lastLens,1-limit/move)
+        arm.copy(p).sub(origin)
+        distance=arm.length()
+        arm.normalize()
+        distance=wallRange(origin,arm,distance,poles).hard
+        p.copy(origin).addScaledVector(arm,distance)
+      }
+    }
+    if(sideView){
+      const k=easePhase(frame.phase,me.transfer.route?.09:0,.214)*(1-easePhase(frame.phase,longCab?.695:.635,.991))
+      look.copy(origin)
+      look.y+=.55*crouched-.41*(1-transit)
+      if(riderEye[me.kind]){
+        const settle=easePhase(frame.phase,.27,.55)*(1-easePhase(frame.phase,.78,.975))
+        look.y-=.49*settle
+        look.x+=.21*sin(armed.yaw)*settle
+        look.z+=.21*cos(armed.yaw)*settle
+      }
+      if(frame.access){
+        const centre=easePhase(frame.phase,.16,.36)*(1-easePhase(frame.phase,longCab?.657:.59,.808))
+        look.lerp(walkOrigin,centre)
+        look.y-=.42*centre
+      }
+      dir.lerp(look.sub(p).normalize(),k).normalize()
+    }
     camera.lookAt(look.copy(dir).add(p))
     if(firstPerson&&armed&&(armed.kind==='bike'||vehicleStats[armed.kind]?.bike||armed.kind==='maglev'))
       camera.rotateZ(-vehiclePose(armed).lean*.42*transit)
@@ -493,20 +653,20 @@ export function followCamera(camera){
     foreground.clear()
     // When a wall/ceiling collapses the arm, only the local mount and its
     // crew may fade. Keep physical obstructions and other vehicles intact.
-    if(framing){
+    if(framing&&!frame){
       const across=abs(atan2(sin(yaw-armed.yaw),cos(yaw-armed.yaw)))
       if(firstPerson?(mount?(aim||across>1.02||pitch<(kind==='gunship'||kind==='tandem'?-.08:-.28)||pitch>.41):pitch<-.12||pitch>.1):
         range<(giant?.88:.72)||abs(pitch)>.78||abs(armed.bank||0)>.53)
         foreground.add(me.vehicle)
     }
-    const concealed=firstPerson&&transit>.77&&['mech','skyfort','spider','railtank','ufo2','b2'].includes(armed?.kind)?me.vehicle:null
+    const concealed=firstPerson&&!frame&&['mech','skyfort','spider','railtank','ufo2','b2'].includes(armed?.kind)?me.vehicle:null
     // Keep the hull and occupants on their real world transforms.
     // A trapped camera clears its sight by fading only the local assembly.
-    const exterior=eye&&range<.995?{ratio:range}:null
+    const exterior=eye&&!frame&&range<.995?{ratio:range}:null
     if(exterior)foreground.add(me.vehicle)
     function occludes(v){
       const radius=distance+4
-      if(v.id===me.vehicle&&(!frame||transit>.73||firstPerson&&me.transfer.swing!=null)||Math.abs(v.x-origin.x)>radius||Math.abs(v.z-origin.z)>radius)return
+      if(v.id===me.vehicle||Math.abs(v.x-origin.x)>radius||Math.abs(v.z-origin.z)>radius)return
       if(cameraCar(origin,arm,v)<distance)foreground.add(v.id)
     }
     for(const v of cars.values())occludes(v)

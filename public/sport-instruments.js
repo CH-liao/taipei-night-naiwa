@@ -232,6 +232,8 @@ export function instruments(group,kind,model,shell){
   }
   function update(v,t,dt,dist,material){
     const live=v.hp>0&&!v.roll&&!v.sinking,driver=live&&v.seats?.[0]!=null
+    const approaching=live&&v.boarding?.seat===0
+    const occupied=driver||approaching
     const npc=v.seats?.[0]?.startsWith?.('n')
     const angle=steeringRoll(v,npc)
     // Isolate the engine pulse in the column and gauge mount. The tyre
@@ -242,12 +244,12 @@ export function instruments(group,kind,model,shell){
     running=firing
     const shake=idle&&dist<6?sin(t*(bike?52:78))*(.0018+.008*max(0,1-abs(t-crank)*3)):0
     if(steer){
-      steer.visible=driver||single
+      steer.visible=occupied||single
       steer.rotation.x=.361+shake
       if(lastSteer!==angle){steer.rotation.z=angle;lastSteer=angle}
-      transmission(v,t,driver&&dist<6&&v.ignition!==false)
+      transmission(v,t,occupied&&dist<6&&(approaching||v.ignition!==false))
     }
-    if(driver&&dist<=5&&v.ignition!==false){
+    if(occupied&&dist<=5&&(approaching||v.ignition!==false)){
       gauges(v)
       lights.rotation.x=(bike?.858:.361)+shake
     }
