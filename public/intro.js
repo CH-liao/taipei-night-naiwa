@@ -92,7 +92,6 @@
   function skipMedia(video){
     if(returning())return 'return'
     if(probe?.disable)return 'disabled'
-    if(document.hidden)return 'hidden'
     if(!video.canPlayType?.('video/mp4; codecs="avc1.64001F, mp4a.40.2"'))return 'unsupported'
   }
   function playIntro(){
@@ -119,6 +118,8 @@
     const controller=new AbortController()
     const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:controller.signal})
     let stopped=false,frameId,monitor,firstFrame=false,started=false
+    let frozen=false,running=false,requested=false,attempt=0
+    const visible=()=>!document.hidden&&!document.prerendering&&!frozen
     let lastProgress=now(),lastTime=0,lastPresented=0
     function sample(){
       let q
@@ -162,7 +163,7 @@
     // The MP4's media clock (ended at 5 s), never navigation or game
     // readiness, ends normal playback. A late timer isn't a stalled decoder.
     function check(){
-      if(stopped)return
+      if(stopped||!running||!visible())return
       const q=sample(),frames=q?q.totalVideoFrames-q.droppedVideoFrames:0
       if(frames>lastPresented||video.currentTime>lastTime){
         presented()
@@ -173,14 +174,43 @@
       if(now()-lastProgress>6000)intro.stop(firstFrame?'frozen':'startup-timeout')
     }
     async function start(){
+      if(stopped||!running||!visible())return
+      // pause() rejects a pending play(). Ignore results from earlier attempts.
+      const id=++attempt,muted=video.muted
+      const current=()=>!stopped&&id===attempt&&running&&visible()
       try{await video.play()}
       catch(e){
-        if(stopped)return
-        if(video.muted||e?.name!=='NotAllowedError')return intro.stop('play-failed')
+        if(!current())return
+        if(muted||e?.name!=='NotAllowedError')return intro.stop('play-failed')
         mark('muteFallback',true)
         setMuted(true)
-        try{await video.play()}catch{intro.stop('autoplay-blocked')}
+        try{await video.play()}catch{if(current())intro.stop('autoplay-blocked')}
       }
+    }
+    // The page can load in a background tab or a speculative navigation.
+    // Wait for both activation and visibility. Keep the same decoder on resume.
+    function syncPlayback(){
+      if(stopped||running===visible())return
+      running=visible()
+      if(!running){
+        ++attempt
+        clearInterval(monitor)
+        setMuted(true)
+        video.pause()
+        return
+      }
+      try{
+        lastProgress=now()
+        monitor=setInterval(check,250)
+        if(!requested){
+          requested=true
+          dialog.showModal()
+          mark('requestedMs',lastProgress)
+          video.src=video.dataset.src
+          frameId=video.requestVideoFrameCallback?.(presented)
+        }
+        start()
+      }catch{intro.stop('unavailable')}
     }
     on(audio,'click',()=>{
       if(stopped)return
@@ -191,27 +221,21 @@
     on(dialog,'cancel',e=>{e.preventDefault();intro.stop('skip')})
     on(window,'blur',()=>setMuted(true))
     on(window,'pagehide',stop('pagehide'))
-    on(document,'visibilitychange',()=>{if(document.hidden)intro.stop('hidden')})
-    on(document,'freeze',stop('hidden'))
+    on(document,'visibilitychange',syncPlayback)
+    on(document,'prerenderingchange',syncPlayback)
+    on(document,'freeze',()=>{frozen=true;syncPlayback()})
+    on(document,'resume',()=>{frozen=false;syncPlayback()})
     on(video,'ended',stop('ended'))
     // 'stalled' can be transient even with a buffered, playing video.
     on(video,'error',stop('decode-error'))
     on(video,'playing',()=>{
-      if(stopped)return
+      if(stopped||!running)return
       video.classList.add('playing')
       if(!started){started=true;mark('startedMs')}
       if(!video.requestVideoFrameCallback)presented()
     })
     dialog.append(status)
-    const requested=now()
-    if(stopped)return
-    mark('requestedMs',requested)
-    lastProgress=requested
-    monitor=setInterval(check,250)
-    video.src=video.dataset.src
-    frameId=video.requestVideoFrameCallback?.(presented)
-    start()
-    if(!stopped)dialog.showModal()
+    syncPlayback()
   }
   try{playIntro()}catch{
     intro.stop('unavailable')

@@ -34,7 +34,7 @@ for(const weapon of groups[5]){
     syncScope(view,{...me,weapon:groups[5].find(k=>k!==weapon)})
     assert.equal(view.scopeZoom,2)
   })
-  test(weapon+' · locked and dragged scope travel preserves thermal angular sensitivity',()=>{
+  test(weapon+' · locked and dragged scope travel matches normal and thermal optics',()=>{
     const me={id:'p',hp:100,weapon,x:500,y:0,z:-840,yaw:0}
     const settings={sensitivity:4,hip:1,scope:.75,horizontal:1.2,vertical:.8,fov:70,firstPerson:true}
     const empty=new Map()
@@ -44,6 +44,7 @@ for(const weapon of groups[5]){
       look.reset(locked?null:{clientX:0,clientY:0},0)
       let t=0
       for(const [power,travel] of [[2,1],[4,.794],[8,.630],[16,.5],[8,.630],[4,.794],[2,1]]){
+        settings.hip=power/4
         view.scopeZoom=power
         let rig
         for(let i=0;i<18;i++)rig=follow(me,me,view,empty,1/60,empty)
@@ -53,8 +54,7 @@ for(const weapon of groups[5]){
         const focalRatio=Math.tan(70*Math.PI/360)/Math.tan(rig.fov*Math.PI/360)
         for(const [angle,axis] of [[yaw-view.yaw,1.2],[view.pitch-pitch,.8]]){
           const baseline=2*Math.tan(4*.00031*.75*axis)
-          const floor=thermal?focalRatio*Math.tan(4*.00059*.3*axis)/baseline:0
-          assert.ok(Math.abs(focalRatio*Math.tan(angle)/baseline-Math.max(travel,floor))<.001,power+'x')
+          assert.ok(Math.abs(focalRatio*Math.tan(angle)/baseline-travel)<.001,power+'x')
         }
       }
     }

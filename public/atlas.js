@@ -25,6 +25,19 @@ const byId=id=>document.getElementById(id)
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const facility={arms:'軍需店',food:'便利店',garage:'夜線車行'}
 export const usableCraft=(a,me)=>a.hp&&(a.owner===me.id||!a.owner&&!a.summoned&&!a.seats?.some(Boolean))
+export function summonedPins(state,me){
+  const pins=[]
+  for(const group of [state.craft,state.vehicles])for(const v of group.values()){
+    if(!v.summoned||v.owner!==me.id||!v.hp||v.destroyed)continue
+    const k=v.kind,s=craftStats[k]
+    const icon=k==='boat'||s?.marine?'⚓':['heli','gunship','tandem'].includes(k)?'直':
+      ['ufo','ufo2','hive'].includes(k)?'碟':s?.runway||k==='jet'?'✈':
+      k==='jetpack'||k==='hoverbike'?'飛':'車'
+    pins.push({x:v.x,y:v.y,z:v.z,id:v.id,icon,owned:true,tag:true,
+      name:(s??vehicleStats[k]).name,use:'我的召喚載具'})
+  }
+  return pins
+}
 const online=(room,p)=>!room.online||room.online.includes(p.id)
 export function framePlayers(room,state){
   const view=room.atlas??={x:0,z:0,size:limit*2.12}
@@ -171,6 +184,8 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
   }
   const tip=byId('mapTip')
   function nearest(point,extra=[]){
+    const pin=canvas.points?.find(p=>p.owned&&gap(point,p.caption??p)<=16*view.size/canvas.width)
+    if(pin)return pin
     const area=campusTarget(point.x,point.z)
     let best,radius=view.size*.017
     // A nearby label's generous hover halo must not steal a roof click.
@@ -546,14 +561,14 @@ export function drawMap(canvas,state,me,large,room,view){
       c.fillRect(shop.x-r,shop.z-r,r*2,r*2)
     }
     if(layers.craft!==false){
-      for(const v of state.craft.values())if(usableCraft(v,me)&&visible(v)){
+      for(const v of state.craft.values())if(!v.summoned&&usableCraft(v,me)&&visible(v)){
         dot(v,v.owner===me.id?'#ffdf68':'#56d4ec',6);dot(v,'#0a172b',2.5)
       }
     }
     if(layers.cars!==false){
       const occupied=new Set()
       for(const v of state.vehicles.values()){
-        if(!visible(v)||!carMarker(v,me,size))continue
+        if(v.summoned||!visible(v)||!carMarker(v,me,size))continue
         const cell=Math.floor(v.x*scale/19)+':'+Math.floor(v.z*scale/19)
         if(!v.owner&&occupied.has(cell))continue
         occupied.add(cell)
@@ -593,7 +608,32 @@ export function drawMap(canvas,state,me,large,room,view){
     if(large&&size<480)label(item,dropTitle(item)+' '+remaining(item,room.tick)+' 秒','#ffd886',17,22)
   }
   if(large)for(const p of schoolLabels)label(p.caption,p.icon,p.color,19,7)
-  const arrows=[],occupied=large?[me]:null
+  // Keep the actual destination at the hull even if we move the badge
+  // away from a driver, passenger or another vehicle at the same pad.
+  const badges=[center],vehicleBadges=[]
+  for(const p of state.players.values())if(p.id!==me.id&&online(room,p)&&visible(p))badges.push(p)
+  for(const pin of summonedPins(state,me)){
+    if(!visible(pin))continue
+    let badge=pin
+    for(let n=0;n<36&&badges.some(q=>gap(q,badge)<36*pixel);n++){
+      const a=2.4*n,r=(39+Math.floor(n/6)*14)*pixel
+      badge={x:pin.x+Math.cos(a)*r,z:pin.z+Math.sin(a)*r}
+      if(large){
+        badge.x=clamp(badge.x,x-(w/2-17)*pixel,x+(w/2-17)*pixel)
+        badge.z=clamp(badge.z,z-(h/2-17)*pixel,z+(h/2-17)*pixel)
+      }
+    }
+    badges.push(badge);vehicleBadges.push(badge)
+    if(badge!==pin){
+      pin.caption={...badge,width:14}
+      c.beginPath();c.moveTo(pin.x,pin.z);c.lineTo(badge.x,badge.z)
+      c.strokeStyle='#ffcd54';c.lineWidth=2*pixel;c.stroke();dot(pin,'#ffcd54',4)
+    }
+    if(large)canvas.points.push(pin)
+    dot(badge,'#071724',16);dot(badge,'#ffcd54',14);dot(badge,'#30220e',11)
+    label(badge,pin.icon,'#ffe59b',pin.icon==='✈'?20:15,5)
+  }
+  const arrows=[],occupied=large?[me,...vehicleBadges]:null
   if(layers.people!==false)for(const p of state.players.values())if(p.id!==me.id&&online(room,p)){
     const mate=me.team&&p.team===me.team
     if(mate&&p.pin){dot(p.pin,'#45ffcc',9);dot(p.pin,'#14242e',5)}

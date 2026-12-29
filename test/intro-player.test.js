@@ -10,11 +10,11 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve))
 
 // Exercise the actual classic script. The fake clock advances relative to
 // navigationStart, including time spent downloading scripts before launch.
-function start({init=300,prefs={},network={},hidden=false,reduced=false,blocked=0,
+function start({init=300,prefs={},network={},hidden=false,prerendering=false,reduced=false,blocked=0,
   supported=true,href='https://local.test/?room=371',referrer='',recovery='0',
   navigation='navigate',storage=new Map(),persistent=new Map(),probe={},play}={}){
   const elements={},timers=new Map(),plays=[],events=[]
-  let time=init,callback,id=0
+  let time=init,callback=null,id=0
   function element(){
     return Object.assign(new EventTarget(),{
       hidden:false,parentElement:{},append(el){el.parentElement=this},
@@ -30,7 +30,7 @@ function start({init=300,prefs={},network={},hidden=false,reduced=false,blocked=
   elements.bootRetry.hidden=true
   const home=elements.bootStatus.parentElement=element()
   const window=Object.assign(element(),{matchMedia:()=>({matches:reduced}),__TN_INTRO_METRICS__:probe})
-  const document=Object.assign(element(),{referrer,hidden,getElementById:id=>elements[id],
+  const document=Object.assign(element(),{referrer,hidden,prerendering,getElementById:id=>elements[id],
     querySelector:()=>({content:recovery})})
   const location={href,reload(){events.push('reload')}}
   const video=Object.assign(elements.introVideo,{
@@ -150,8 +150,96 @@ test('mute and zero volume are respected, even when storage contains last sessio
   }
 })
 
-test('hidden, unsupported codecs and recovery skip before a request',()=>{
-  for(const config of [{hidden:true},{supported:false},
+test('hidden redirects and prerender activation wait for both foreground signals and play once',async()=>{
+  for(const order of [['visible'],['visible','activate'],['activate','visible'],['activate']]){
+    const p=start({hidden:order.includes('visible'),prerendering:order.includes('activate'),
+      href:'https://local.test/?guest=1'})
+    let graphics=false
+    p.intro.graphicsReady.then(()=>{graphics=true})
+    let clock=300
+    for(const signal of order){
+      p.advance(clock+=15000)
+      await flush()
+      assert.equal(graphics,false)
+      assert.equal(p.intro.active,true)
+      assert.equal(p.video.src,undefined)
+      assert.equal(p.plays.length,0)
+      if(signal==='visible')p.document.hidden=false
+      else p.document.prerendering=false
+      p.document.dispatchEvent(new Event(signal==='visible'?'visibilitychange':'prerenderingchange'))
+    }
+    for(const name of ['visibilitychange','prerenderingchange','resume'])p.document.dispatchEvent(new Event(name))
+    assert.equal(p.plays.length,1)
+    assert.equal(p.plays[0].time,0)
+    assert.equal(p.probe.requestedMs,clock)
+    assert.equal(p.elements.intro.open,true)
+    p.firstFrame()
+    for(let i=1;i<=5;i++){
+      p.video.currentTime=i
+      p.advance(clock+i*1000)
+      assert.equal(p.intro.active,true)
+    }
+    p.video.dispatchEvent(new Event('ended'))
+    p.released('ended')
+    await flush()
+    assert.ok(graphics)
+    assert.equal(p.probe.stoppedMs-p.probe.requestedMs,5000)
+    p.document.dispatchEvent(new Event('visibilitychange'))
+    assert.equal(p.plays.length,1)
+  }
+})
+
+test('freeze and background suspend media and watchdog, then continue at the playhead',()=>{
+  const p=start()
+  p.firstFrame()
+  p.video.currentTime=1.75
+  p.advance(2050)
+  p.document.hidden=true
+  p.document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(p.video.paused,true)
+  p.document.dispatchEvent(new Event('freeze'))
+  p.advance(92050)
+  assert.ok(p.intro.active)
+  p.document.hidden=false
+  p.document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(p.plays.length,1)
+  p.document.dispatchEvent(new Event('resume'))
+  assert.deepEqual(p.plays.map(x=>x.time),[0,1.75])
+  assert.ok(p.video.muted)
+  p.video.currentTime=5
+  p.advance(95300)
+  p.video.dispatchEvent(new Event('ended'))
+  p.released('ended')
+})
+
+test('pending play interrupted by a tab change cannot dismiss the resumed video',async()=>{
+  let reject
+  const p=start({play:()=>new Promise((_,fail)=>{reject=fail})})
+  const stale=reject
+  p.document.hidden=true
+  p.document.dispatchEvent(new Event('visibilitychange'))
+  p.document.hidden=false
+  p.document.dispatchEvent(new Event('visibilitychange'))
+  stale(new DOMException('paused','AbortError'))
+  await flush()
+  assert.equal(p.plays.length,2)
+  assert.ok(p.intro.active)
+  p.elements.introSkip.dispatchEvent(new Event('click'))
+  p.released('skip')
+})
+
+test('exiting before activation releases the graphics gate and never starts later',async()=>{
+  const p=start({hidden:true})
+  p.window.dispatchEvent(new Event('pagehide'))
+  p.released('pagehide')
+  await p.intro.graphicsReady
+  p.document.hidden=false
+  p.document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(p.plays.length,0)
+})
+
+test('unsupported codecs and recovery skip before a request',()=>{
+  for(const config of [{supported:false},
     {referrer:'https://local.test/auth/login?room=371'},{recovery:'1'},
     {href:'https://local.test/?tn-update=b&room=371'},{probe:{disable:true}}]){
     const p=start(config)
@@ -217,13 +305,11 @@ test('revisits, slow starts and a loaded game never shorten media playback',()=>
   }
 })
 
-test('skips, lost focus, interrupted media and background tabs release the decoder exactly once',()=>{
+test('skips, page exits and interrupted media release the decoder exactly once',()=>{
   for(const [target,event,reason] of [['intro','cancel','skip'],
-    ['window','pagehide','pagehide'],['document','visibilitychange','hidden'],
-    ['document','freeze','hidden'],['video','error','decode-error']]){
+    ['window','pagehide','pagehide'],['video','error','decode-error']]){
     const p=start()
     p.firstFrame()
-    if(event==='visibilitychange')p.document.hidden=true
     const node=p.elements[target]??p[target]
     node.dispatchEvent(new Event(event,{cancelable:true}))
     p.released(reason)

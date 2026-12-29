@@ -16,7 +16,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     assert.equal(v.seats[0],p.id)
     const gun=gunOf(v)
     if(kind==='b2'&&coax)Object.assign(v,{grounded:false,y:60})
-    const custom={frigate:coax?[.115,0,0]:[2.45,5,5],salvo:[.2,12,4],fang:coax?[1.3,2,6]:null,hive:coax?[8,1,8]:[.68,1,.68],mirage:[1/13,0,0]}[kind]
+    const custom={frigate:coax?[.115,0,0]:[2.45,5,5],salvo:[.2,12,4],fang:coax?[1.3,2,6]:null,hive:coax?[5,1,5]:[.5,1,.5],mirage:[1/13,0,0]}[kind]
     if(custom){
       const [interval,capacity,reload]=custom
       assert.equal(gun.interval,interval)

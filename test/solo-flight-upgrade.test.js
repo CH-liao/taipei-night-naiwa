@@ -133,15 +133,15 @@ test('guided missile and unguided rocket bodies have the new size without changi
   assert.equal(projectileModel(21).children[0].scale.x,1)
   assert.equal(stations.hovercar.gun.burstRadius,1.35)
 })
-test('thermal magnification floor on mouse and keyboard, ordinary scope stays independent',()=>{
-  for(const scopeZoom of [2,4,8,16]){
-    const view={aim:true,scopeZoom,thermal:true,yaw:0,pitch:0},me={hp:100,weapon:17}
+test('thermal and ordinary scope scale identically on mouse and keyboard',()=>{
+  for(const weapon of [6,17,18])for(const thermal of [false,true])for(const scopeZoom of [2,4,8,12.5,16,9,2]){
+    const view={aim:true,scopeZoom,thermal,yaw:0,pitch:0},me={hp:100,weapon}
     const look=lookControl(view,{sensitivity:1,scope:1,hip:1,vertical:1,horizontal:1})
     look.mouse({movementX:10,movementY:10},true,me,10)
-    const speed=Math.max(.00059*.3,.00031/((scopeZoom/2)**(4/3)))
+    const speed=.00031/((scopeZoom/2)**(4/3))
     close(view.yaw,-10*speed);close(view.pitch,-10*speed)
     look.frame(me,null,false,k=>k==='ArrowLeft',20,dt)
-    close(view.yaw+10*speed,1.7*dt*Math.max(.3,2/scopeZoom))
+    close(view.yaw+10*speed,1.7*dt*2/scopeZoom)
   }
 })
 

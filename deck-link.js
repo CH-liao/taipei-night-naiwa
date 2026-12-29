@@ -48,9 +48,15 @@ export function steerLink(world,g,dt){
     return false
   }
   const i=world.time-p._.last<.6?p._.input:null
-  g.yaw-=(i?.x||0)*dt*1.98
-  g.pitch=g.fuse>11.18?Math.max(0,g.pitch-dt*1.85):
-    Math.max(-1.48,Math.min(1.28,g.pitch+(i?.z||0)*dt*1.58))
+  // Absolute, projectile-scoped commands never accumulate on repeated inputs.
+  // Clear the launcher vertically before pitching into the requested heading.
+  const guided=i?.deckId===g.id
+  if(guided){
+    const delta=i.deckYaw-g.yaw
+    g.yaw+=Math.max(-dt*2.8,Math.min(dt*2.8,Math.atan2(Math.sin(delta),Math.cos(delta))))
+  }
+  if(g.fuse>11.18)g.pitch=Math.max(0,g.pitch-dt*1.85)
+  else if(guided)g.pitch+=Math.max(-dt*2.4,Math.min(dt*2.4,i.deckPitch-g.pitch))
   velocity(g)
   return true
 }

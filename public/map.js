@@ -201,10 +201,18 @@ for(const [i,h] of quayHeights.entries()){
   skylineBlock(-218,(i-12)*25,tower?14:10+i*7%6,tower?13+i%5:12+i*5%7,h)
 }
 // Keep the original parcel, with eight flared sections and a stepped crown.
-export const taipei101={x:5,z:-116,name:'台北 101',base:22,module:24,roof:214,tip:236}
+export const taipei101={x:5,z:-116,name:'台北 101',base:22,module:24,roof:214,tip:236,width:23.6}
 wall(5,-116,15,15,taipei101.base)
-wall(5,-116,12.52,12.52,8*taipei101.module,taipei101.base)
-for(let i=0;i<3;i++)wall(5,-116,8-2*i,8-2*i,3,taipei101.roof+3*i)
+// The street parcel stays clear. Match each flared bay in four bands.
+for(let j=0;j<8;j++)for(let i=0;i<4;i++){
+  const w=taipei101.width*(.82+.18*(i+1)/4)
+  const slab=wall(5,-116,w,w,6,taipei101.base+j*taipei101.module+i*6)
+  if(j!==7||i!==3)slab.noLanding=true
+}
+for(let i=0;i<3;i++){
+  const w=(8-2*i)*taipei101.width/12.52
+  wall(5,-116,w,w,3,taipei101.roof+3*i)
+}
 wall(5,-116,1.6,1.6,4,taipei101.roof+9)
 wall(5,-116,.4,.4,9,taipei101.roof+13)
 // Keep the busiest street first even in low-population rooms.
@@ -234,6 +242,29 @@ for (const x of [24, -24, 72, -72]) {
     }
   }
 }
+// These upper volumes match the city block models, including the stepped
+// Xinyi mechanical floors. Thin masts and vents obstruct but never support.
+buildings.forEach(({x,z,w,d,h},i)=>{
+  wall(x,z,w+.35,d+.35,.27,h)
+  const area=district(x,z)
+  if(area==='信義街區'){
+    wall(x,z,w*.8,d*.78,1.935,h)
+    if(i%3===0){
+      wall(x,z,w*.65,d*.59,2.51,h+1.935)
+      wall(x,z,w*.69,d*.63,.31,h+4.435)
+    }else if(i%3===1){
+      wall(x,z,w*.79,d*.88,.495,h+1.935).noLanding=true
+      for(let j=-1;j<=1;j++)wall(x+j*2.75,z,.12,d*.76,.84+j*.38,h+1.66-j*.19).noLanding=true
+    }else for(let j=-1;j<=1;j++)wall(x+j*2.75,z,2,d*.43,1.15,h+1.765).noLanding=true
+    if(h>32)wall(x+1.5,z,.24,.24,7.755,h+.5).noLanding=true
+  }else if(area==='大稻埕'){
+    wall(x,z,w+.8,d,.74,h+.27).noLanding=true
+    wall(x,z,w+1,.45,.65,h+1).noLanding=true
+  }else{
+    wall(x+1,z,1.57,1.57,2.3,h+.14).noLanding=true
+    wall(x-2,z-2,.13,.13,1,h+.45).noLanding=true
+  }
+})
 // Keep the through lane outside local block traffic. The waterfront scooter takes both ramps.
 routes.push(loop(0, 0, 98.5), loop(-85.25, 0, 7.75, 93).reverse())
 for (const z of [-24, 24, -72, 72]) walks.push(loop(-61, z, 3, 15.7))

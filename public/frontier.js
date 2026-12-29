@@ -259,7 +259,7 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
   }
   art('court',278,1310,0)
   for(const x of [235,321])for(const z of [1285,1335])add(x,z,.23,.23,12,0,0x455464).hidden=true
-  art('spire',5,-116,92)
+  art('spire',5,-116,214,{w:23.6,h:24})
   for(const z of [-1104,-736,192,528,1088,1408])for(let x=z>1000?24:1000;x<(z>1000?565:1440);x+=48){
     const v=z+11
     if(!crossesRoad(x,v,1)&&!solids.some(b=>abs(x-b.x)<b.w/2+1&&abs(v-b.z)<b.d/2+1)){

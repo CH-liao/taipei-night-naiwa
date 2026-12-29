@@ -6,5 +6,5 @@ export const racers={
  gt1:{name:'深淵 GT1',price:249000,ability:'中央座艙、低底盤地面效應',performance:true,
    w:2.06,d:4.95,seatX:0,seatY:.082,seatZ:.22,seats:1,roof:1.13,height:1.27,belt:.71,clearance:.079,
    axles:[[-.865,.35,1.52,.29],[-.855,.367,-1.47,.32],[.865,.35,1.52,.29],[.855,.367,-1.47,.32]],
-   mass:1026,hp:320,speed:79,accel:24.4,brake:42,turn:2.28}
+   mass:1026,hp:320,speed:79,accel:29.2,brake:42,turn:2.53}
 }

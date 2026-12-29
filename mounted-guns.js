@@ -29,6 +29,12 @@ export const absorption=(v,channel)=>armor[v?.kind]?.[channel]??1
 export function mountedInput(p,i,raw){
   const m=p._
   if(p.rideGun||!p.vehicle||!stations[p.kind])return
+  if(p.kind==='frigate'&&typeof raw.deckId==='string'&&raw.deckId.length<=32&&
+    Number.isFinite(raw.deckYaw)&&Number.isFinite(raw.deckPitch)){
+    i.deckId=raw.deckId
+    i.deckYaw=Math.atan2(Math.sin(raw.deckYaw),Math.cos(raw.deckYaw))
+    i.deckPitch=Math.max(-1.48,Math.min(1.28,raw.deckPitch))
+  }
   if(raw.wheel===true||raw.safe===true){
     i.fire=i.aim=false
     m.launch=false
@@ -236,12 +242,11 @@ export function stationStep(world,v,bodies,dt){
   const fire=press||i.fire
   if(!fire||v.ignition===false)return
   if(gun.bomb){
-    // Release from the belly with the aircraft's velocity, never from
-    // the mouse-controlled gun. Ground safety precedes ammunition use.
+    // Pin the drop to the belly's world coordinates on release.
     if(v.grounded||v.y-ground(v.x,v.z,v.y)<3||!spendHeavy(world,v))return
     const g={id:'g'+world.nextId++,kind:'rocket',weapon:20,bomb:true,by:p.id,source:v.id,
       ...bombRelease(v),
-      yaw:v.yaw,pitch:-.15,fuse:14,_:{owner:p,dir:{},gun}}
+      yaw:v.yaw,pitch:-Math.PI/2,fuse:14,_:{owner:p,dir:{},gun}}
     p.protect=0
     world.projectiles.push(g)
     world.events.push({type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,
@@ -307,6 +312,8 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
     const g={vx:dir.x*gun.speed,vy:dir.y*gun.speed,vz:dir.z*gun.speed,id:'g'+world.nextId++,kind:'rocket',weapon:20,by:p.id,source:v.id,...muzzle,
       ...(gun.web&&{web:true}),...(gun.venom&&{venom:true}),yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
       fuse:(gun.range??245)/gun.speed,_:{owner:p,dir,gun}}
+    if(gun.tankShell)e.tankShell=g.tankShell=true
+    if(gun.plasma)e.plasma=g.plasma=true
     if(gun.gravity)e.gravityOrb=g.gravityOrb=true
     if(gun.name==='火箭')e.vehicleRocket=g.vehicleRocket=true
     e.projectile=g.id

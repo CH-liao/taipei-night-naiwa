@@ -87,10 +87,10 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
       return
     case 'spire':
       for(let i=0;i<8;i++){
-        const v=y-i*8.75-.25
+        const v=y-i*h-.25
         for(const s of sides){
-          light(x+s*6.31,v,z,.08,.125,12.62,0x64e9dc)
-          light(x,v,z+s*6.31,12.63,.125,.08,0x64e9dc)
+          light(x+s*(w/2+.12),v,z,.08,.125,w+.24,0x64e9dc)
+          light(x,v,z+s*(w/2+.12),w+.24,.125,.08,0x64e9dc)
         }
       }
       light(x,y+22,z,.35,.35,.35,0xff5145)

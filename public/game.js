@@ -194,6 +194,7 @@ function showMenu(reason=''){
   gun.clear()
   view.draw=view.reloadCue=view.motor=null
   view.flash=view.gun=null
+  view.linkActive=false;view.deck=null
   clearCombat(true)
   error.textContent=reason;busy(updating);resetInput();ambience(null,0,false,0)
 }
@@ -497,8 +498,15 @@ function connect(ready){
       if(!transferChanged&&!transferring)resetInput()
     }
     const link=me.kind==='frigate'&&state.craft.get(me.vehicle)?.linkPilot===me.id
-    if(view.linkActive&&!link)resetInput(true)
+    const changed=!!view.linkActive!==link
     view.linkActive=link
+    const ship=link&&state.craft.get(me.vehicle)
+    if(!ship?.linkRocket)view.deck=null
+    else if(view.deck?.deckId!==ship.linkRocket){
+      view.deck={deckId:ship.linkRocket,deckYaw:ship.yaw,deckPitch:0}
+      deckAnchor=null
+    }
+    if(changed)resetInput()
     if(transferChanged)resetInput(true)
     if(spawn||msg.full)view.gestures.clear()
     view.gestures.prune(state.players)
@@ -599,6 +607,7 @@ function eventEffect(e){
     // An emergency exit can move the listener before this frame arrives.
     // Keep the occupant cue independent of occlusion and visual effects.
     if(e.crew?.includes(me.id)||me.vehicle===e.wreck)sound('wreckBlast',.95)
+    else if(e.forceWreck&&e.id===me.id)play('wreckBlast',.68)
     else play('wreckBlast',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/115))
     scene.effect(e,me)
     return
@@ -771,7 +780,7 @@ window.addEventListener('wheel',e=>{
     const body=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
     if(!isGunner(body,me)||e.ctrlKey&&!flightModifier(e))return
     e.preventDefault()
-    if(!mountedStep(e))return
+    if(view.bombSight||!mountedStep(e))return
     coax=!coax
     if(guided(body.kind)&&!fighter(body.kind))view.aim=false
     notify(fighter(body.kind)&&coax?'熱追蹤導彈 · 按住右鍵鎖定，左鍵直射':gunOf({...body,coax}).name+' · 左鍵開火')
@@ -868,13 +877,14 @@ function previewRound(local,index){
   room.reserved=gun.reserved(me.weapon)
   previewRounds(me,room.reserved)
 }
-let jointAt=0,jointTravel=0,joint=0,coax=false,localShot=0
-function mountedFlash(v,pose,voice){
+let jointAt=0,jointTravel=0,joint=0,coax=false,localShot=0,deckAnchor=null
+function mountedFlash(v,pose,{voice,plasma}){
   const {muzzle,dir}=pose
-  scene.effect({type:'mounted',...muzzle,voice,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z,preview:true},me)
+  scene.effect({type:'mounted',...muzzle,voice,plasma,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z,preview:true},me)
   spatial(voice,1,me,view.yaw,v)
 }
 function controls(){
+  if(view.linkActive)return {type:'input',x:0,z:0,yaw:view.yaw,pitch:view.pitch,safe:true,...view.deck}
   if(me?.transfer||me?.attraction||me?.arcade)return {x:0,z:0,yaw:view.yaw,pitch:view.pitch,safe:true}
   const axis=(plus,minus)=>{
     if(me?.vehicle||!held(plus)||!held(minus))return +held(plus)-held(minus)
@@ -906,7 +916,7 @@ function input(press=false,safe=false){
         const gun=gunOf({...v,coax})
         if(!gun.bomb&&(!gun.interval||gun.unlimited||!v.gunWait)){
           localShot=packet.seq
-          mountedFlash(v,view.mountSight.pose,gun.voice)
+          mountedFlash(v,view.mountSight.pose,gun)
         }
       }
     }
@@ -929,6 +939,7 @@ function input(press=false,safe=false){
 setInterval(input,1000/30)
 const travelKeys=new Set([...wheelKeys,'ControlLeft','ControlRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])
 function resetInput(transfer=false){
+  deckAnchor=null
   syncScope(view,null)
   view.thermal=false;view.magnification=1;mountedStep=wheelSteps();view.mountSight=null
   if(transfer){
@@ -1008,6 +1019,7 @@ document.addEventListener('keydown',e=>{
     if(!e.repeat)act('equipment','launch')
     return
   }
+  if(view.linkActive&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','KeyR','KeyH'].includes(code))return
   if(code==='KeyM'){
     e.preventDefault()
     if(me.vehicle||me.parachute||me.swimming||me.bail)return notify('請先回到地面，再召喚載具')
@@ -1039,7 +1051,10 @@ document.addEventListener('keydown',e=>{
     look.center(me,state.craft.get(me.vehicle)??state.vehicles.get(me.vehicle),performance.now())
   }
   if(code==='KeyV'&&me.vehicle&&!me.seat&&me.kind==='b2'){
+    keys.delete('fire')
     view.bombSight=!view.bombSight
+    if(view.bombSight)coax=true
+    input()
     view.rear=false
   }
   if(code==='KeyY'||code==='KeyH'||code==='KeyF')view.bombSight=false
@@ -1155,7 +1170,7 @@ canvas.onmousedown=e=>{
     }
     return
   }
-  if(me.transfer||me.attraction||me.arcade)return
+  if(me.transfer||me.attraction||me.arcade||view.linkActive)return
   if(e.button===0){keys.add('fire');windup()}
   if(e.button===2&&(!options.dragRight||locked||fighter(me.kind)||!me.vehicle&&isSniper(me.weapon))){keys.add('right');view.aim=true;syncScope(view,me)}
   input(e.button===0)
@@ -1175,6 +1190,7 @@ document.addEventListener('pointerlockerror',()=>{
   if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent=(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
 })
 document.addEventListener('pointerlockchange',()=>{
+  deckAnchor=null
   look.reset(null,performance.now())
   const cancelled=!document.pointerLockElement&&!releasingPointer&&!panel.open&&cancelPicker()
   if(!document.pointerLockElement)releaseControl()
@@ -1190,6 +1206,21 @@ document.addEventListener('mousemove',e=>{
   if(picker.held){picker.move(e,document.pointerLockElement===canvas);return}
   if(wheel.active){wheel.move(e,me,document.pointerLockElement===canvas);return}
   if(!me?.hp||panel.open||!cameraControl||document.hidden||view.rear)return
+  if(view.linkActive){
+    const d=view.deck
+    if(!d)return
+    // Keep the helm camera untouched. Without pointer lock anchor on the
+    // first sample after activation or re-entry to avoid a sudden turn.
+    const locked=document.pointerLockElement===canvas
+    const dx=locked?e.movementX:deckAnchor?e.clientX-deckAnchor.x:0
+    const dy=locked?e.movementY:deckAnchor?e.clientY-deckAnchor.y:0
+    deckAnchor={x:e.clientX,y:e.clientY}
+    if(!Number.isFinite(dx+dy)||Math.hypot(dx,dy)>360)return
+    const gain=.00115*options.sensitivity
+    d.deckYaw-=dx*gain*options.horizontal
+    d.deckPitch=Math.min(1.28,Math.max(-1.48,d.deckPitch-dy*gain*options.vertical))
+    return
+  }
   if(me.vehicle&&!me.seat&&me.kind==='excavator'&&(document.pointerLockElement===canvas||e.buttons)){
     jointTravel+=e.movementX||0
     if(Math.abs(jointTravel)>=18&&performance.now()-jointAt>=90){
@@ -1213,7 +1244,7 @@ function predict(dt,t){
     if(held('fire'))previewGun(t)
     if(!wheel.active&&isMelee(me.weapon)&&(held('fire')||held('KeyQ')))windup(held('KeyQ'))
     if(view.aim)view.rear=false
-    if(!wheel.active)look.frame(me,v,flight,held,t,dt)
+    if(!wheel.active&&!view.linkActive)look.frame(me,v,flight,held,t,dt)
     if(me.kind==='jetpack'){
       const damp=Math.exp(-dt*9)
       view.kickX=(view.kickX||0)*damp

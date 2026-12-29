@@ -67,10 +67,9 @@ export const fleetMenu=[
   ]),
   branch('船',paths[2],'boat jetski catamaran yacht sub frigate'),
   group('特殊',disc,[
-    branch('機甲與戰車',modelIcons.mech,'mech spider tank railtank'),
-    branch('軍用車輛',modelIcons.salvo,'apc military salvo'),
-    branch('武裝跑車與越野',paths[4],'fang hovercar mammoth'),
-    branch('個人飛行載具',modelIcons.jetpack,'hoverbike skycar jetpack'),
+    branch('機甲與戰車',modelIcons.mech,'mech spider railtank'),
+    branch('軍用車輛',modelIcons.salvo,'tank apc military salvo'),
+    branch('陸空載具',paths[4],'fang hovercar mammoth hoverbike skycar jetpack'),
     branch('飛碟與空中堡壘',disc,'ufo ufo2 hive skyfort')
   ])
 ]
@@ -116,7 +115,7 @@ const ringHTML='<div class="callDial"><svg class="ring" viewBox="-250 -250 500 5
 function activeCraft(me,state,air){
   for(const group of [state.craft,state.vehicles])for(const v of group.values())if(v.owner===me.id&&v.loan&&airSeaSlot(v.kind)===air)return v
 }
-const waitFor=(me,air)=>(air?me.airSeaCooldown:me.roadCooldown)??me.callCooldown
+const waitFor=(me,air)=>Math.max(0,Math.ceil((air?me.airSeaCooldown:me.roadCooldown)??me.callCooldown??0))
 function blocked(me,craft,air){
   if(!me.hp||me.vehicle||me.swimming||me.parachute||me.bail||me.airborne||me.primed||me.rescue||me.waitingSpawn)return '請先回到地面'
   const wait=waitFor(me,air)
@@ -235,7 +234,7 @@ export function craftPicker(root,panel,dialog,request,notify){
       if(!items)for(const kind of page.models)list.append?.(menu.rows[callModels.indexOf(kind)])
       help.textContent=items?'':
         page.models.includes('hovercar')?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。':
-        page.models.includes('ufo')?'UFO 連擊熔甲。UFO（2）發射起冷卻 4.5 秒，黑洞形成後 2 秒引爆。':''
+        page.models.includes('ufo')?'UFO 連擊熔甲。UFO（2）發射後冷卻約 5 秒，黑洞形成後 2 秒引爆。':''
       list.scrollTop=choices.scrollTop=0
       paint()
     }

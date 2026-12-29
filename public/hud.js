@@ -601,7 +601,7 @@ export function hud(me,state,room,view){
     }
     if(isGunner(car,me)&&!special&&car.kind!=='tank')guidance+='　左鍵開火　右鍵精瞄'
     if(special&&car.grounded&&(car.kind==='jet'||specs[car.kind].runway))guidance='W 滑跑至 '+Math.ceil(rotationSpeed(car)*3.6)+' km/h　Ctrl 抬頭　S 煞車　離地後 X 噴射'
-    if(car.kind==='b2')guidance=view?.bombSight?'V 退出轟炸鏡'+(car.coax?'　左鍵投彈':''):guidance+'　V 轟炸鏡'
+    if(car.kind==='b2')guidance=view?.bombSight?'V 退出轟炸鏡　左鍵投彈':guidance+'　V 轟炸鏡'
     if(helicopter(car.kind)&&car.grounded&&car.rpm<1)
       guidance=car.ignition===false?'O 開啟電源':car.spoolActive?'旋翼啟動中 '+Math.floor(car.rpm*100)+'%　就緒後按 Ctrl 起飛':'W 啟動旋翼 · 3 秒後可起飛'
     if(car.kind==='semi'&&car.mode&&car.detached)
@@ -625,7 +625,7 @@ export function hud(me,state,room,view){
     else hint=poison
   }
   if(canMagnify(car,me)&&!me.exitConfirm&&!car.returning){
-    if(isGunner(car,me)&&hasSecondary(car.kind))guidance+='　滾輪切換'+gunOf({...car,coax:!car.coax}).name
+    if(!view?.bombSight&&isGunner(car,me)&&hasSecondary(car.kind))guidance+='　滾輪切換'+gunOf({...car,coax:!car.coax}).name
     guidance+=view?.magnification>1?'　放大 '+(+view.magnification.toFixed(1))+'×':'　按住 R 放大'
   }
   if(car&&(car.kind==='hive'||car.kind==='mirage')&&!me.seat){
@@ -635,7 +635,7 @@ export function hud(me,state,room,view){
   }
   if(car?.kind==='frigate'&&!me.seat){
     const wait=car.deckWait>0?'　導彈冷卻 '+Math.ceil(car.deckWait)+' 秒':''
-    guidance=car.linkPilot===me.id?(car.linkRocket?'A / D 轉向　W 抬升　S 俯衝　E 中止':'艦載電腦　'+(wait||'空白鍵 發射')+'　E 退出'):guidance+'　E 艦載電腦'+wait
+    guidance=car.linkPilot===me.id?(car.linkRocket?'移動滑鼠轉向／俯仰　E 中止':'艦載電腦　'+(wait||'空白鍵 發射')+'　E 退出'):guidance+'　E 艦載電腦'+wait
   }
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
   const sight=$('targeting'),show=!!(me.hp&&!me.transfer&&!me.rideGun&&guided(car?.kind)&&(!fighter(car.kind)||car.coax))

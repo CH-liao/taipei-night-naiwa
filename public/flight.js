@@ -5,7 +5,8 @@ import { rotationSpeed, specialAirLimit, craftTune, craftLoadRatio, fleetControl
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import {fighter} from './gunnery.js'
 import { blockedByWall, carsTouch, velocity, rebound } from './driving.js'
-import { airBounds, bounds, ground, water } from './map.js'
+import {cornerDistance} from './sky-collision.js'
+import { airBounds, bounds, ground, water, nearbyWalls } from './map.js'
 
 const { abs, sin, cos, min, max, hypot, atan2 } = Math
 const clamp = (x, lo, hi) => max(lo, min(hi, x))
@@ -120,7 +121,7 @@ export function canRollJet(v){
     v.speed>24&&v.y-ground(v.x,v.z,v.y)>12
 }
 const idle = {}
-function controls(v, input, dt, ceiling) {
+function controls(v, input, dt, ceiling, surface) {
   const boat = v.kind === 'boat', jet = v.kind === 'jet', light = v.kind === 'hoverbike'||v.kind==='ufo'||v.kind==='ufo2'||v.kind==='skyfort'||v.kind==='hovercar'
   const i = input ?? idle, throttle = i.z || 0, turn = -(i.x || 0)
   const {speed:limit,drive,coast,brake:braking,yawRate,climb:rise}=craftTune(v)
@@ -132,7 +133,7 @@ function controls(v, input, dt, ceiling) {
   const resistance = jet && v.grounded ? braking*.5 : coast
   const mass=craftLoadRatio(v,craftStats[v.kind])
   // Keep the flight deck clear of street fixtures during the initial lift.
-  const launch=v.kind==='skyfort'&&i.jump?.62+.38*clamp((v.y-ground(v.x,v.z,v.y))/9,0,1):1
+  const launch=v.kind==='skyfort'&&i.jump?.62+.38*clamp((v.y-surface)/9,0,1):1
   const old = v.speed, rate = mass*(brake ? braking : throttle ? forwardThrust(i,old,target,drive*launch) : resistance)
   v.speed = settle(old,brake ? 0 : target,rate,rate*(brake ? .018 : .045),dt)
 
@@ -174,11 +175,11 @@ function controls(v, input, dt, ceiling) {
   // sustained descent into a lethal landing. Brake to the prior full
   // descent rate over the last few metres, respecting existing impacts.
   if(saucer&&climb<0&&input){
-    const clearance=max(0,v.y-ground(v.x,v.z,v.y)-1.25)
+    const clearance=max(0,v.y-surface-1.25)
     climb=max(climb,-Math.sqrt((rise/2)**2+2*75*clearance))
   }
   const lift = saucer?86.4:light ? 32 : v.kind==='heli'&&climb>0 ?
-    mass*(21+1.2*clamp(1-(v.y-ground(v.x,v.z,v.y))/3,0,1)) : 21
+    mass*(21+1.2*clamp(1-(v.y-surface)/3,0,1)) : 21
   v.vy = climb ? approach(v.vy,climb,dt*lift) : settle(v.vy,0,lift,1,dt)
 
   // Acceleration lifts a planing hull and dips the nose of a rotorcraft.
@@ -189,7 +190,7 @@ function controls(v, input, dt, ceiling) {
   const pitch = boat ? .076*speed + .035*load + swell : jet ? atan2(v.vy,max(20,v.speed)) :
     (i.flight&&vertical?.26*vertical-.025*speed:-.13*speed) + .006*v.vy - (light ? .038 : .055)*load
   const bank = strafe?-.22*v.steer:-v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
-  const tilt = boat ? 1 : v.grounded ? 0 : clamp((v.y-ground(v.x,v.z,v.y))/2,0,1)
+  const tilt = boat ? 1 : v.grounded ? 0 : clamp((v.y-surface)/2,0,1)
   v.pitch = settle(v.pitch,pitch*tilt,1.1,boat ? .13 : .09,dt)
   if(roll)v.bank=wrap(v.bank-clamp(turn,-1,1)*3.5*dt)
   else v.bank=settle(v.bank,bank*tilt,jet&&abs(v.bank)>.67?3.5:1.8,light?.13:.19,dt)
@@ -222,8 +223,8 @@ const contactPoints={
     ['belly',0,.31,2.38],['belly',0,.409,-3.84],['belly',0,.78,3.86]
   ],
   heli:[
-    ['skid',-1.025,0,-.757],['skid',1.025,0,-.757],['skid',-1.025,0,2.516],['skid',1.025,0,2.516],
-    ['belly',0,.23,.3],['belly',0,.52,3.34],['belly',0,1.34,-3.38]
+    ['skid',-1.025,0,-.757],['skid',1.025,0,-.757],['skid',-1.025,0,1.97],['skid',1.025,0,1.97],
+    ['belly',0,.23,.3],['belly',0,.52,2.66],['belly',0,1.34,-2.68]
   ],
   hovercar:[...[-1,1].flatMap(side=>[
     ['gear',.9*side,0,1.56],['gear',.9*side,0,-1.49],
@@ -260,6 +261,63 @@ for(const [kind,s] of Object.entries(newCraft)){
   ]
 }
 
+// A roof is a landing surface only from above and with support under the
+// centre and the skid, fan or gear patches. Narrow attachments remain solid.
+const feet={}
+for(const [kind,points] of Object.entries(contactPoints)){
+  feet[kind]=points.filter(([part])=>part==='gear'||part==='skid'||part==='fan')
+}
+function containsPatch(b,x,z){
+  return abs(x-b.x)<=b.w/2-.04&&abs(z-b.z)<=b.d/2-.04&&
+    (!b.cuts||cornerDistance(b,x,z)<=-.04)
+}
+export function flightFloor(v,previous=v.y){
+  const base=ground(v.x,v.z,previous)
+  const pads=feet[v.kind]
+  if(!pads||v.kind==='maglev'||previous<2||previous<=base)return base
+  let floor=base
+  roofs:for(const b of nearbyWalls(v.x,v.z)){
+    const top=b.base+b.h
+    if(top<=floor||top>previous+.001||top<2||b.w<1.4||b.d<1.4||
+      b.noLanding||b.viaduct||b.campusSlope||b.rampPlane||b.track||b.signal||b.airliner||
+      !containsPatch(b,v.x,v.z))continue
+    const c=cos(v.yaw),s=sin(v.yaw)
+    for(const [,x,,z] of pads){
+      if(!containsPatch(b,v.x+x*c+z*s,v.z+z*c-x*s))continue roofs
+    }
+    floor=top
+  }
+  return floor
+}
+
+// The swept discs extend beyond the fuselage, particularly on the gunship.
+// A parapet below the blades must not act like a full-height wall.
+const rotors={heli:[[0,2.58,2.69]],gunship:[[-.37,3.189,4.114]],
+  tandem:[[3.053,3.545,3.697],[-4.398,4.201,3.697]]}
+function rotorHit(v,prev){
+  const hubs=rotors[v.kind]
+  if(!hubs)return
+  const c=cos(v.yaw),s=sin(v.yaw)
+  for(const [offset,height,r] of hubs){
+    const x=v.x+s*offset,z=v.z+c*offset,y=v.y+height+offset*sin(v.pitch||0)
+    const sweep=.07+r*hypot(sin(v.bank||0),sin(v.pitch||0))
+    for(const b of nearbyWalls(x,z,r)){
+      if(y-sweep>=b.base+b.h||y+sweep<=b.base||b.signal)continue
+      const dx=x-clamp(x,b.x-b.w/2,b.x+b.w/2),dz=z-clamp(z,b.z-b.d/2,b.z+b.d/2)
+      const d2=dx*dx+dz*dz
+      if(d2>=r*r||b.cuts&&cornerDistance(b,x,z)>=r)continue
+      if(prev){
+        // A rotor already overlapping scenery at spawn may back out.
+        const px=prev.x+sin(prev.yaw)*offset,pz=prev.z+cos(prev.yaw)*offset
+        const oldX=px-clamp(px,b.x-b.w/2,b.x+b.w/2),oldZ=pz-clamp(pz,b.z-b.d/2,b.z+b.d/2)
+        if(oldX*oldX+oldZ*oldZ<r*r&&d2>=oldX*oldX+oldZ*oldZ&&prev.y===v.y)continue
+      }
+      const d=Math.sqrt(d2)
+      return {nx:d?dx/d:0,nz:d?dz/d:0,depth:r-d,building:b.h>=2.8||b.noLanding}
+    }
+  }
+}
+
 export function touchdown(v,sink){
   const cp=cos(v.pitch),sp=sin(v.pitch),cb=cos(v.bank),sb=sin(v.bank)
   const gear=fixedWing(v.kind)?v.gear??1:1
@@ -288,13 +346,16 @@ export function touchdown(v,sink){
 // Avoid allocating a closure and a search callback on each 120 Hz sweep.
 // A local replay may use a copy of the pilot's craft alongside the last
 // received body list. Test against the other bodies only.
-function obstacleAt(v,stat,prev,bodies) {
-  const wall=blockedByWall(v,stat,prev,airBounds)
-  if(wall)return wall
+function obstacleAt(v,stat,prev,bodies,poles,onPost) {
+  const wall=blockedByWall(v,stat,prev,airBounds,poles)
+  if(wall&&!wall.signal)return wall
+  const rotor=rotorHit(v,prev)
+  if(rotor)return rotor
   for (const u of bodies) {
     if (u===v || v.id!=null && u.id===v.id || abs(v.x-u.x)>38 || abs(v.z-u.z)>38) continue
     if (carsTouch(v,u,prev)) return u
   }
+  if(wall)return onPost?onPost(wall):wall
 }
 
 // A visual correction has to pass the same bounds and hull checks as a
@@ -324,11 +385,11 @@ function wingClear(v,bodies){
   return true
 }
 
-export function craftBlocked(v,bodies) {
+export function craftBlocked(v,bodies,poles) {
   const stat=footprint(v), boat=isMarine(v.kind)
-  const floor=v.kind==='sub'?seaFloor(v):boat?channel.y-(stat.marine?.28:0):validLanding(v)?ground(v.x,v.z,v.y):1
+  const floor=v.kind==='sub'?seaFloor(v):boat?channel.y-(stat.marine?.28:0):validLanding(v)?flightFloor(v):1
   return v.y<floor-.001 || v.y+stat.height>airBounds.maxY+.001 ||
-    boat&&blockedByWall(v,stat,null,hullBounds(v,stat)) || obstacleAt(v,stat,null,bodies)
+    boat&&blockedByWall(v,stat,null,hullBounds(v,stat)) || obstacleAt(v,stat,null,bodies,poles)
 }
 
 // Bound the actual horizontal vector, including drift and sideways thrust.
@@ -343,12 +404,12 @@ export function limitTravel(v,limit){
 
 // Sweep in increments below half a metre. A blocked horizontal step can
 // still climb free, and a blocked climb can fly back out under a bridge.
-export function navigate(v, input, dt, bodies, onImpact, onMove) {
+export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) {
   if(v.linkPilot)input={x:0,z:0,brake:true}
   let stat = footprint(v)
   const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar',magnet=v.kind==='maglev'
   // Fast craft need the same subdivisions at the 30 Hz server and 120 Hz display.
-  const hz=stat.speed>60||magnet?240:120
+  const hz=stat.speed>47||magnet?240:120
   const count = Math.ceil(dt * max(hz,(abs(v.speed)+abs(v.lateral)+6)*2.2)), h = dt / count
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
@@ -389,8 +450,20 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
     const ceiling=v.grounded?Infinity:airLimit
-    if(extra)fleetControls(v,guided,h,ceiling)
-    else controls(v,guided,h,ceiling)
+    const surface=boat?channel.y:flightFloor(v)
+    const priorVy=v.vy
+    if(extra)fleetControls(v,guided,h,ceiling,surface)
+    else controls(v,guided,h,ceiling,surface)
+    // A controlled vertical approach can flare, but cannot cancel a late
+    // high-speed impact. Fixed wings retain their stall and gear rules.
+    if(guided?.crouch&&v.vy<0&&!fixedWing(v.kind)&&!boat&&!magnet&&
+      surface>ground(v.x,v.z,v.y)+.1&&hypot(v.speed,v.lateral)<6){
+      const gap=max(0,v.y-surface)
+      const lift=disc?75:(craftTune(v).thrust||21)*.9
+      const descent=Math.sqrt(2.3**2+2*lift*max(0,gap-1.2))
+      v.vy=max(v.vy,min(-descent,priorVy+lift*h))
+      if(gap<3)v.pitch*=Math.exp(-h*24*(1-gap/3))
+    }
     if(thrust){
       const cap=2*(v.grounded&&!v.vy?cruise:min(cruise,cruiseLimit))
       v.speed=min(cap,v.speed+h*(cap*4.5+24))
@@ -399,7 +472,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       v.speed=Math.max(cruise,v.speed-h*cruise/.38)
     }
     if(airLimit!==Infinity&&(!v.grounded||v.vy>0))limitTravel(v,airLimit)
-    if(v.kind==='hoverbike'||v.kind==='hive')limitTravel(v,cruiseLimit)
+    if(v.kind==='hoverbike'||v.kind==='hive'||v.kind==='gunship'||v.kind==='heli'||v.kind==='jetpack')limitTravel(v,cruiseLimit)
     if(disc){
       const t=v.discLoad,normal=255*(1+(thrust?1:(v.boostFade||0)/.38))
       limitTravel(v,(normal-(normal-200)*t*t*(3-2*t))/3.6)
@@ -430,12 +503,13 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       else if(gap<1.34&&toward>1e-8)v.speed*=Math.exp(-h*2.29*(1.34-gap))
     }
     contain(v,stat,boat?banks:magnet||road&&v.grounded&&v.deploy<1?bounds:airBounds)
-    let touch,sink
+    let touch,sink,landingFloor
     if(extra?.marine)marineHeight(v,h,onImpact)
     else if(boat)v.y=channel.y
     else {
       const runway=validLanding(v)
-      const floor = runway ? ground(v.x, v.z, prev.y) : 1
+      const floor = runway ? flightFloor(v,prev.y) : 1
+      landingFloor=floor
       if((magnet||road&&v.grounded&&v.deploy<1)&&!runway){
         Object.assign(v,prev,{speed:-v.speed*.38,lateral:-v.lateral*.38,spin:0})
         onImpact(hypot(vel.x,vel.z),null)
@@ -450,23 +524,25 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       }
       if(v.vy>0||v.grounded)v._.contact=false
       if(v.kind!=='maglev'&&runway&&!v.grounded&&!v._.contact&&v.vy<0&&v.y-floor<2.9){
-        sink=max(0,-v.vy+(floor-ground(prev.x,prev.z,prev.y))/h)
+        // Crossing a roof edge changes the support, not the sink rate.
+        sink=max(0,-v.vy+(abs(floor-surface)<.5?(floor-surface)/h:0))
         const probe=touchdown(v,sink)
         if(v.y+v.vy*h<=floor+probe.clearance)touch={...probe,y:floor}
       }
       v.y = clamp(v.y + v.vy * h, floor, airBounds.maxY - stat.height)
       if (v.y <= floor || v.y + stat.height >= airBounds.maxY) v.vy = 0
     }
-    const hit = obstacleAt(v,stat,prev,bodies)
+    const hit = obstacleAt(v,stat,prev,bodies,poles,onPost)
+    if(!v.hp)break
     if (hit) {
       const speed = hypot(v.speed, v.lateral), climb = v.vy
       const obstacle = hit.kind ? hit : undefined
       const horizontal = { x: v.x, z: v.z, yaw: v.yaw }, y = v.y
       Object.assign(v, prev, { y })
-      if (!boat && obstacleAt(v,stat,prev,bodies)) {
+      if (!boat && obstacleAt(v,stat,prev,bodies,poles)) {
         Object.assign(v, horizontal, { y: prev.y })
-        v.vy = !obstacle&&abs(climb)>1 ? -.32*climb : 0
-        if (obstacleAt(v,stat,prev,bodies)){
+        v.vy = !obstacle&&climb>1 ? -.32*climb : 0
+        if (obstacleAt(v,stat,prev,bodies,poles)){
           Object.assign(v, prev)
           if(!obstacle)rebound(v,hit.nx,hit.nz)
         }
@@ -489,7 +565,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove) {
       onImpact(sink,null,touch)
     }
     if(!v.hp)break
-    v.grounded = boat ? v.kind!=='sub'||v.y>=channel.y-.01 : validLanding(v) && v.y <= ground(v.x, v.z, v.y) + .005 && abs(v.vy) < .1
+    v.grounded = boat ? v.kind!=='sub'||v.y>=channel.y-.01 : validLanding(v) && v.y <= (hit?flightFloor(v):landingFloor) + .005 && abs(v.vy) < .1
     if(airLimit!==Infinity&&!v.grounded)limitTravel(v,airLimit)
     if (v.hp && !onMove(prev)) break
   }

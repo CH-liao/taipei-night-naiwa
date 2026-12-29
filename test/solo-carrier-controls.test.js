@@ -57,6 +57,21 @@ for(const aim of [false,true])test('bike confirmed '+(aim?'seeker':'rocket')+' s
   w.time+=10;v.speed=2;shoot()
   assert.equal(v.speed,2)
 })
+test('armed helicopter caps actual and displayed speed at 205 even under boost or upgrades',()=>{
+  for(const mod of [0,2]){
+    const {v,move}=flight('gunship')
+    Object.assign(v,{mod,kit:mod?2048:0,ignition:true,spoolActive:true})
+    move({z:1},210)
+    assert.equal(Math.round(v.speed*3.6),205)
+    move({z:1,nitro:true},15)
+    assert.equal(Math.round(Math.hypot(v.speed,v.lateral)*3.6),205)
+    assert.equal(Math.round(dashLimit(v)*3.6),205)
+    const samples=Array.from({length:50},(_,i)=>dashSpeed(v,true,false,i/10))
+    assert.equal(Math.min(...samples),203)
+    assert.equal(Math.max(...samples),207)
+    assert.equal(dashSpeed(v,false,false,1),205)
+  }
+})
 test('carrier hover and 150 km/h even under boost, 22 m/s climb and descent',()=>{
   const {v,move}=flight('hive')
   move({z:1,nitro:true},150)
@@ -86,9 +101,10 @@ test('mother ship beam strikes at the barrel, disintegrates the first hull, plas
   stationStep(w,v,w.craft,dt)
   const e=w.events.find(e=>e.forceBeam)
   assert.equal(gunOf(v).name,'原力炮')
-  assert.ok(e?.ash&&e.width>3&&target.hp===0&&!w.craft.includes(target))
+  assert.ok(e?.ash&&e.width===9.6&&target.hp===0&&!w.craft.includes(target))
+  assert.equal(w.events.filter(b=>b.type==='boom'&&b.wreck===target.id&&b.forceWreck).length,1)
   assert.ok(Math.abs(gunPose(v).muzzle.z-e.z)<.01)
-  assert.ok(v.gunWait===8&&e.tz>-880&&e.tz<-860)
+  assert.ok(v.gunWait===5&&v.gunSpan===5&&e.tz>-880&&e.tz<-860)
   w.input(p.id,{fire:true,yaw:0,pitch:0,coax:false})
   stationStep(w,v,w.craft,dt)
   assert.equal(w.projectiles.length,1)
@@ -96,6 +112,69 @@ test('mother ship beam strikes at the barrel, disintegrates the first hull, plas
   stationStep(w,v,w.craft,dt)
   assert.equal(w.events.filter(e=>e.forceBeam).length,1)
 })
+test('force beam edge, first hull only, one blast and one attributed hit per occupied seat',()=>{
+  for(const air of [false,true]){
+    const {w,p,v}=flight('hive')
+    const target=air?parkedCraft({kind:'tandem',x:400,z:-870,yaw:0},18):
+      new World().vehicles.find(a=>a.kind==='sedan')
+    v.y=air?120:0
+    Object.assign(target,{x:404.3,z:-870,y:v.y,yaw:0,grounded:!air})
+    if(air)w.craft.push(target)
+    else w.vehicles=[target]
+    const rear=Object.assign(parkedCraft({kind:'heli',x:400,z:-825,yaw:0},68),{grounded:!air,y:v.y})
+    w.craft.push(rear)
+    const crew=target.seats.map((_,i)=>{
+      const a=w.add('c'+i,'passenger'+i)
+      w.board(a,target,i,true)
+      assert.equal(a.vehicle,target.id)
+      return a
+    })
+    w.actors=[p,...crew]
+    w.events=[]
+    w.input(p.id,{fire:true,yaw:0,pitch:0,coax:true})
+    stationStep(w,v,[...w.craft,...w.vehicles],dt)
+    const blast=w.events.filter(e=>e.type==='boom')
+    assert.equal(blast.length,1)
+    assert.equal(blast[0].wreck,target.id)
+    assert.equal(blast[0].id,p.id)
+    assert.deepEqual(blast[0].crew,crew.map(a=>a.id))
+    assert.ok(target.ashed&&rear.hp>0)
+    for(const a of crew){
+      const hits=w.events.filter(e=>e.type==='hit'&&e.id===a.id)
+      assert.equal(hits.length,1)
+      assert.equal(hits[0].by,p.id)
+      assert.equal(hits[0].cause,'wreck')
+      assert.equal(a.hp,air?0:28)
+      assert.equal(w.events.filter(e=>e.type==='kill'&&e.id===a.id&&e.by===p.id).length,air?1:0)
+    }
+    w.time+=4.9
+    w.input(p.id,{fire:true,yaw:0,pitch:0,coax:true})
+    stationStep(w,v,w.craft,dt)
+    assert.equal(w.events.filter(e=>e.forceBeam).length,1)
+    w.time+=.1
+    stationStep(w,v,w.craft,dt)
+    assert.equal(w.events.filter(e=>e.forceBeam).length,2)
+  }
+})
+test('carrier plasma intercepts a crossing helicopter and emits one energy impact',()=>{
+  const {w,p,v}=flight('hive')
+  const target=Object.assign(parkedCraft({kind:'heli',x:391,z:-850,yaw:0},18),{grounded:false,y:120})
+  w.craft.push(target)
+  const before=target.hp
+  w.input(p.id,{fire:true,yaw:0,pitch:0,coax:false})
+  stationStep(w,v,w.craft,dt)
+  const [g]=w.projectiles
+  assert.ok(g.plasma&&w.events.some(e=>e.plasma&&e.projectile===g.id))
+  assert.equal(g.vz,180)
+  assert.equal(v.gunWait,.5)
+  for(let j=1;j<=30;j++){
+    target.x=391+18*dt*j
+    if(!w.projectileStep(g,dt)){assert.equal(j,15);break}
+  }
+  assert.equal(before-target.hp,52)
+  assert.equal(w.events.filter(e=>e.type==='boom'&&e.plasma&&e.projectile===g.id).length,1)
+})
+
 test('four drones close to attack, fire from their actual flight positions, recall on loss and retire',()=>{
   const {w,p,v}=flight('hive')
   const a=Object.assign(parkedCraft({kind:'heli',x:400,z:-856,yaw:0},45),{grounded:false,y:120,seats:['guard']})

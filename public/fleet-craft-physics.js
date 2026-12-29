@@ -22,7 +22,7 @@ export function forwardThrust(i,speed,target,drive){
 // Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
 // altitude rate, vertical response, roll gain and lateral compliance.
 export const initialTrim={
-  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,32.4],ufo:[22.95,20.25,27,2.02,29.7],heli:[13,9,13,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
+  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,32.4],ufo:[22.95,20.25,27,2.02,29.7],heli:[16,10,18,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
 }
 const trim={
   frigate:[3.35,.72,4.4,.43,0,0,.049,.21],
@@ -71,9 +71,9 @@ export function craftTune(v){
 const foldedRatio=.78
 export function specialAirLimit(v){
   const k=v.kind
-  if(k==='hive')return craftSpecs.hive.speed
+  if(k==='hive'||k==='gunship'||k==='heli'||k==='jetpack')return craftSpecs[k].speed
   if(k==='hoverbike')return v.bikeFiring?150/3.6:craftSpecs[k].speed
-  if(k!=='hovercar'&&k!=='skycar'&&k!=='jetpack')return Infinity
+  if(k!=='hovercar'&&k!=='skycar')return Infinity
   return craftTune(v).speed*(k==='skycar'?foldedRatio:1)*.6
 }
 
@@ -126,7 +126,7 @@ export function marineHeight(v,h,onImpact){
   if(next!==v.y)v.vy=0
 }
 
-export function fleetControls(v,input,h,ceiling=Infinity){
+export function fleetControls(v,input,h,ceiling=Infinity,surface){
   const kind=v.kind,s=newCraft[kind],i=input??idle
   const {speed:limit,drive,coast,brake,yawRate,climb,thrust,roll,slip}=craftTune(v)
   const jet=s.runway,grounded=v.grounded,car=kind==='skycar',pack=kind==='jetpack'
@@ -190,7 +190,7 @@ export function fleetControls(v,input,h,ceiling=Infinity){
   if(s.marine){
     sail(v,s,h,vertical,input&&!v.returning&&!v.expired,pace,load,climb,thrust)
   }else{
-    const floor=ground(v.x,v.z,v.y)
+    const floor=surface??ground(v.x,v.z,v.y)
     const height=max(0,v.y-floor)
     let lift=vertical*climb
     // Start flaring early enough to brake from full vertical travel.

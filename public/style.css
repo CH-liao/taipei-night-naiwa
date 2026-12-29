@@ -434,8 +434,9 @@ dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
 .start{margin-top:30px}h1{font-size:47px}.title span{font-size:11px}.subtitle{margin:6px 0 13px}.entry{gap:8px}.primary,.row button,.nick{height:40px;min-height:40px}header{top:2.5%}footer{bottom:2%}
 }
 
-#atlasLayers{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0}
-#atlasLayers button{padding:5px 7px;min-height:29px;flex:1 0 auto;font-size:13px}
+#atlasLayers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:5px 0}
+#atlasLayers button{min-width:0;padding:5px 1px;min-height:29px;font-size:13px;white-space:nowrap}
+#atlasLayers button:nth-child(-n+2){grid-column:span 2}
 #atlasLayers button[aria-pressed=true]{background:#1c464e;color:#94fbe2;border-color:#5ca897}
 #atlasLayers [data-layer=hp]{color:#ff8177}#atlasLayers [data-layer=armor]{color:#79aeff}
 #atlasLayers [data-layer=helmet]{color:#42edd0}#atlasLayers [data-layer=ammo]{color:#ffbf48}

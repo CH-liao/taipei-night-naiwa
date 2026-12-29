@@ -6,7 +6,9 @@ import {movePlayer} from '../public/locomotion.js'
 import {seatPose} from '../public/rules.js'
 import {craftBlocked,parkedCraft,navigate} from '../public/flight.js'
 import {rotationSpeed} from '../public/fleet-craft-physics.js'
-import {gunOf} from '../public/gunnery.js'
+import {bomberTail} from '../public/fleet-craft-data.js'
+import {transferPose} from '../public/boarding.js'
+import {gunOf,bombImpact} from '../public/gunnery.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -69,24 +71,71 @@ function fixture(kind){
   return {w,p,v,tick}
 }
 
-test('B-2 interlock, forward velocity, gravity, one impact and automatic reload',()=>{
+test('tail and oblique approaches round the swept wings in vehicle space',()=>{
+  for(const yaw of [0,.78,2.41])for(const x of [0,4,-4]){
+    const w=new World(),p=w.add('solo','test'),v=w.act(p.id,'callCraft','b2')
+    const c=Math.cos(yaw),s=Math.sin(yaw)
+    Object.assign(v,{x:345,z:-885,y:0,yaw})
+    w.craft=[v];w.vehicles=[];w.npcs=[]
+    Object.assign(p,{x:v.x+x*c-5.3*s,z:v.z-5.3*c-x*s,y:0,yaw})
+    w.act(p.id,'enter')
+    const plan=p.transfer
+    assert.ok(plan?.lead)
+    for(let i=0;i<200;i++){
+      const a=transferPose(plan,v,plan.start+plan.lead.seconds*i/200)
+      const u=Math.abs((a.x-v.x)*c-(a.z-v.z)*s),z=(a.x-v.x)*s+(a.z-v.z)*c
+      assert.ok(u>8.8||z<bomberTail(u)||z>4.55-.94*u)
+    }
+  }
+})
+test('bomb sight is instant and vertical through turns, climb and a roof strike',()=>{
+  const {w,v,tick}=fixture('b2'),p=w.actors[0]
+  const camera=new PerspectiveCamera(),follow=followCamera(camera)
+  const view={yaw:0,pitch:0,bombSight:false,settings:{}}
+  const frame=()=>follow(seatPose(v,0),p,view,new Map(),1/120,new Map([[v.id,v]]))
+  Object.assign(v,{grounded:false,x:360,z:-1445,speed:61,lateral:9,vy:15,y:99,yaw:2.35})
+  frame();view.bombSight=true
+  for(const y of [99,65,26]){
+    Object.assign(v,{y,yaw:v.yaw+.5,x:v.x+1})
+    Object.assign(p,seatPose(v,0))
+    const f=frame(),aim=bombImpact(v)
+    assert.ok(f.dir.y<-.99999&&Math.abs(camera.position.x-v.x)<1e-6)
+    assert.deepEqual([aim.x,aim.z],[v.x,v.z])
+    assert.ok(Math.abs(aim.y-12)<.01)
+    assert.equal(w.projectiles.length,0)
+    tick(true)
+    const b=w.projectiles.pop()
+    assert.deepEqual([b.vx,b.vy,b.vz],[0,-2,0])
+    for(let j=0;j<200&&w.projectileStep(b,dt);j++);
+    assert.ok(Math.hypot(b.x-aim.x,b.z-aim.z)<.01&&Math.abs(b.y-12)<.1)
+    for(let i=0;i<12;i++)tick(false)
+  }
+  view.bombSight=false
+  assert.equal(frame().impact,null)
+})
+test('B-2 interlock, vertical release, gravity, one impact and automatic reload',()=>{
   const {w,v,tick}=fixture('b2')
   assert.equal(gunOf({...v,coax:false}).voice,'mountedMG')
   tick(true)
-  assert.ok(!w.projectiles.length&&v.rounds===8)
+  assert.ok(!w.projectiles.length&&v.rounds===16)
   Object.assign(v,{grounded:false,y:20,speed:24,vy:0})
+  Object.assign(w.actors[0],seatPose(v,0))
   tick(true)
   const bomb=w.projectiles[0]
-  assert.ok(bomb.bomb&&bomb.vy<0&&bomb.vz===24&&bomb.y<v.y)
+  assert.ok(bomb.bomb&&bomb.vy<0&&bomb.vz===0&&bomb.vx===0&&bomb.y<v.y)
   for(let j=0;j<150&&w.projectileStep(bomb,dt);j++);
-  assert.ok(bomb.z>-791&&bomb.z< -788&&bomb.kind==='flame'&&Math.abs(bomb.y-.045)<.01)
+  assert.ok(bomb.z===-833&&bomb.x===485&&bomb.kind==='flame'&&Math.abs(bomb.y-.045)<.01)
   assert.equal(w.events.filter(e=>e.type==='boom').length,1)
-  for(let i=0;i<74;i++)tick(true)
+  for(let i=0;i<157;i++)tick(true)
+  assert.equal(v.rounds,1)
+  tick(true)
+  assert.equal(w.projectiles.length,16)
+  assert.equal(v.gunWait,2)
   assert.equal(v.rounds,0)
   for(let i=0;i<59;i++)tick(false)
   assert.equal(v.rounds,0)
   tick(false)
-  assert.equal(v.rounds,8)
+  assert.equal(v.rounds,16)
 })
 
 test('web catches a frog, blocks travel and jumping, releases without damage and resists immediate chaining',()=>{

@@ -891,7 +891,7 @@ for(const kind of Object.keys(craftSpecs)){
     for(const body of [stock,boosted]){
       pilot(body,power,225)
       const ratio=kind==='skycar'?.78*.6:['hoverbike','jetpack','hovercar'].includes(kind)?.6:1
-      const top=kind==='ufo'||kind==='ufo2'?255/3.6:kind==='hive'?150/3.6:kind==='hoverbike'?175/3.6:craftTune(body).speed*ratio
+      const top=kind==='ufo'||kind==='ufo2'?255/3.6:kind==='hive'?150/3.6:kind==='hoverbike'?175/3.6:kind==='jetpack'?120/3.6:kind==='heli'?50:kind==='gunship'?205/3.6:craftTune(body).speed*ratio
       assert.ok(Math.abs(body.speed-top)<.001,kind+' '+body.speed+' vs '+top)
       body.speed=6
       pilot(body,{},4)

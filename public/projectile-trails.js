@@ -4,7 +4,10 @@ import {isLauncher} from './arsenal.js'
 
 const capacity=96, samples=20, interval=1/40
 const shell={life:.24,opacity:.085,width:.031}
+// A negative packed alpha selects the emissive ribbon in the same draw call.
+const plasma={life:.16,opacity:-.95,width:.118}
 const plume={life:.42,opacity:.145,width:.052}
+const tankShell={...plume,width:plume.width*2}
 const vehicleRocket={...plume,width:plume.width*3}
 const gravityOrb={...plume,width:plume.width*5}
 
@@ -18,6 +21,7 @@ function ribbon(){
     vertexShader:`
       #include <fog_pars_vertex>
       uniform float minWidth;
+      varying float energy;
       varying float opacity;
       varying float across;
       varying vec3 world;
@@ -32,24 +36,27 @@ function ribbon(){
         float depth=max(.01,-mvPosition.z);
         float scale=depth/projectionMatrix[1][1];
         across=uv.y*2.-1.;
-        // The two ordinary widths peak at .104. Scale both pixel clamps
-        // with the vehicle rocket so it remains three times wider at range.
-        float ratio=tangent.w<0.?5.:(tangent.w>.13?3.:1.);
+        // Signed width bands: tank -.104 to -.208, gravity -.26 to -.52.
+        // Scale both pixel clamps as well as physical width at every depth.
+        energy=step(p.w,0.);
+        float ratio=energy>.5?2.5:tangent.w<-.23?5.:tangent.w<0.?2.:tangent.w>.13?3.:1.;
         mvPosition.xy+=normal*across*clamp(abs(tangent.w),minWidth*scale*ratio,.0038*scale*ratio);
         float oblique=length(heading)/max(.00001,depth*length(direction));
-        opacity=p.w*smoothstep(.8,3.8,depth)*mix(.25,1.,smoothstep(.01,.2,oblique));
+        opacity=abs(p.w)*smoothstep(.8,3.8,depth)*mix(.25,1.,smoothstep(.01,.2,oblique));
         gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader:`
       #include <fog_pars_fragment>
+      varying float energy;
       varying float opacity;
       varying float across;
       varying vec3 world;
       void main(){
         float edge=max(0.,1.-across*across);
         float wisp=.83+.11*sin(dot(world,vec3(1.32,.91,-1.14)))+.06*cos(dot(world,vec3(-2.3,1.71,.83)));
-        gl_FragColor=vec4(.65,.70,.72,opacity*wisp*edge*edge);
+        vec3 glow=mix(vec3(.02,.22,1.),vec3(.52,1.,1.),edge*edge*edge);
+        gl_FragColor=vec4(mix(vec3(.65,.70,.72),glow,energy),opacity*mix(wisp*edge*edge,edge,energy));
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`
@@ -100,11 +107,18 @@ export function projectileTrails(options={}){
   }
   // Preserve the two ends even on a close impact between snapshots.
   // Ignore hitscan flashes, local previews, web/venom and hand throws.
+  function trail(p,fast){
+    if(p.plasma)return plasma
+    if(p.tankShell)return tankShell
+    if(p.gravityOrb)return gravityOrb
+    if(p.vehicleRocket)return vehicleRocket
+    return fast?shell:plume
+  }
   function event(e){
     if(!e.projectile||e.preview)return
     if(e.type==='launch'||e.type==='shot'&&isLauncher(e.weapon))sample(e.projectile,e,plume,true)
     else if(e.type==='mounted'&&e.voice!=='webShot'){
-      sample(e.projectile,e,e.gravityOrb?gravityOrb:e.vehicleRocket?vehicleRocket:e.voice==='chain'||e.voice==='autocannon'?shell:plume,true)
+      sample(e.projectile,e,trail(e,e.voice==='chain'||e.voice==='autocannon'),true)
     }else if(e.type==='boom'||e.type==='burst'||e.type==='bounce')sample(e.projectile,e,null,true)
   }
   function update(dt,projectiles,steady=false){
@@ -122,7 +136,7 @@ export function projectileTrails(options={}){
     for(const [id,p] of projectiles){
       if(p.web||p.venom||p.kind!=='bolt'&&p.kind!=='rocket'&&!isLauncher(p.weapon))continue
       const fast=p.kind==='rocket'&&p.vx*p.vx+p.vy*p.vy+p.vz*p.vz>110**2
-      sample(id,p,p.rest||p.field?null:p.gravityOrb?gravityOrb:p.vehicleRocket?vehicleRocket:fast?shell:plume)
+      sample(id,p,p.rest||p.field?null:trail(p,fast))
     }
     for(const [id,path] of paths){
       const {points,style}=path
@@ -135,9 +149,7 @@ export function projectileTrails(options={}){
         free.push(path)
         continue
       }
-      // Use the sign for the gravity trail so its pixel clamp is
-      // unambiguous even where a fading rocket is just as wide.
-      const width=style===gravityOrb?-style.width:style.width
+      const width=style===gravityOrb||style===tankShell?-style.width:style.width
       const alpha=style.opacity*(steady?.68:1)
       for(let i=1;i<path.count;i++){
         const k=path.first+i

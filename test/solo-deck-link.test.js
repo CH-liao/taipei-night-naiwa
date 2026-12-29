@@ -19,8 +19,8 @@ function sortie(){
   order('launch')
   const g=world.projectiles.at(-1)
   assert.ok(g&&g.id===ship.linkRocket)
-  const tick=(x=0,z=0)=>{
-    world.input(p.id,{x,z,yaw:0,pitch:0})
+  const tick=(x=0,z=0,aim={})=>{
+    world.input(p.id,{x,z,yaw:0,pitch:0,...aim})
     world.time+=dt
     deckTick(world,ship)
     world.projectiles=world.projectiles.filter(a=>world.projectileStep(a,dt))
@@ -46,8 +46,16 @@ test('steering the missile does not drive the frigate and reconnect cannot bypas
   const {world,p,ship,g,order,tick}=sortie()
   for(let i=0;i<32;i++)tick()
   for(let i=0;i<5;i++)tick(1,-1)
+  assert.equal(g.vx,0);assert.equal(g.vy,0)
+  tick(0,0,{deckId:'old',deckYaw:1,deckPitch:1})
+  assert.equal(g.vx,0);assert.equal(g.vy,0)
+  const aim={deckId:g.id,deckYaw:-.3,deckPitch:-.2,safe:true}
+  for(let i=0;i<5;i++)tick(0,0,aim)
   assert.ok(g.vx<0&&g.vy<0)
-  for(let i=0;i<10;i++)tick(-1,1)
+  const held=[g.yaw,g.pitch]
+  for(let i=0;i<10;i++)tick(-1,1,aim)
+  assert.deepEqual([g.yaw,g.pitch],held)
+  for(let i=0;i<10;i++)tick(0,0,{...aim,deckYaw:.25,deckPitch:.1})
   assert.ok(g.vx>0&&g.vy>0)
   order('mode');tick()
   assert.ok(!world.projectiles.length&&!ship.linkPilot)

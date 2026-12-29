@@ -1011,11 +1011,20 @@ export class World {
     const out=!!spot
     const plan=transferPlan(v,seat,spot??p,out,this.time)
     if(driver)planDriverPull(plan,v,driver.id)
+    if(v.kind==='b2'&&plan.lead){
+      for(let t=.04;t<=plan.lead.seconds;t+=.04){
+        const q=transferPose(plan,v,plan.start+(out?plan.duration-t:t))
+        if(!this.free(p,q,v)||abs(supportHeight(q,v.y,this.poles)-v.y)>.5){
+          this.notice(p.id,'機翼旁通道受阻，請改從另一側靠近')
+          return false
+        }
+      }
+    }
     if(plan.route){
       const open=()=>{
         for(let dt=.05;dt<plan.route.seconds;dt+=.05){
           const q=transferPose(plan,v,plan.start+(out?plan.duration-dt:dt))
-          if(!this.free(p,q)||abs(ground(q.x,q.z,v.y)-v.y)>.5)return false
+          if(!this.free(p,q)||abs((craftStats[v.kind]?supportHeight(q,v.y,this.poles):ground(q.x,q.z,v.y))-v.y)>.5)return false
         }
         return true
       }
@@ -1065,7 +1074,7 @@ export class World {
   transferStop(p,step) {
     const {x,y,z,yaw}=step
     const landing=(dx,dz)=>{
-      const at={x:x+dx,z:z+dz,y:ground(x+dx,z+dz,y),yaw}
+      const at={x:x+dx,z:z+dz,y:supportHeight({x:x+dx,z:z+dz,y},y,this.poles),yaw}
       if(abs(at.y-y)<.5&&this.free(p,at)&&clear(step,at,.28,.28))return at
     }
     let dest=landing(0,0)
@@ -1099,7 +1108,7 @@ export class World {
       Object.assign(p,seatPose(v,t.seat),{speed:v.speed})
       action(p,riding(v.kind)?'ride':'drive')
     }else{
-      if(!(t.route||t.lead)||!this.free(p,p)||abs(ground(p.x,p.z,p.y)-p.y)>.5){
+      if(!(t.route||t.lead)||!this.free(p,p)||abs(supportHeight(p,p.y,this.poles)-p.y)>.5){
         const dest=step&&this.transferStop(p,step)
         Object.assign(p,dest??(this.free(p,t.foot)?t.foot:this.exitSpot(p,v)??t.foot))
       }
@@ -1317,6 +1326,11 @@ export class World {
     const offset = side * (w / 2 + .68)
     for (const [x, z] of [[offset, 0], [offset, -.98], [offset, .98], [-offset, 0], [0, -d / 2 - .68], [0, d / 2 + .68]]) {
       const dest = { x: v.x + cos(v.yaw) * x + sin(v.yaw) * z, z: v.z - sin(v.yaw) * x + cos(v.yaw) * z, y: v.y }
+      if(v.grounded&&v.y>2&&v.kind!=='maglev'){
+        const floor=supportHeight(dest,v.y,this.poles)
+        if(abs(floor-v.y)>.55)continue
+        dest.y=floor
+      }
       if (clear(v, dest) && this.free(a, dest)) return dest
     }
   }
@@ -1705,10 +1719,12 @@ export class World {
     }
     const shotDown=flies(v.kind)&&!highImpact&&!!by&&!by.role&&!v.seats.includes(by.id)
     if(v.pressure)v.pressure=v.pressure.map(()=>0)
-    if(!ash)this.events.push({type:'boom',wreck:v.id,crew:v.seats.filter(Boolean),id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
+    // Capture all occupants before ejection. The wreck event is audiovisual,
+    // only the existing crew loop applies damage and credits the attacker.
+    const crew=[...new Set(v.seats.filter(Boolean))]
+    this.events.push({type:'boom',wreck:v.id,crew,...(ash&&{forceWreck:true}),id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
       shotDown,radius:shotDown?12:highImpact?10:min(8,max(3.2,s.d*.94)),kind:v.kind})
-    for(const id of [...v.seats]){
-      if(!id)continue
+    for(const id of crew){
       const a=this.find(id)
       if(!a)continue
       if(highImpact&&!a.role){
@@ -1728,7 +1744,7 @@ export class World {
       this.hurt(a,72*absorption(v,'crew'),by,v.yaw,{cause:'wreck'})
     }
     if(!highImpact)v.seats.fill(null)
-    if(!ash)this.blastProps(v,highImpact?8:4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
+    this.blastProps(v,highImpact?8:4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
   }
 
   dent(v, damage, by, point, channel, structural, building=false) {
@@ -2098,7 +2114,7 @@ export class World {
       if(g.fuse>1e-7)return true
     }else if(g.kind==='rocket'){
       const d=g._.dir
-      let step=(w.gravity?min(dt,g.fuse):dt)*w.speed
+      let step=(w.gravity||w.plasma||w.tankShell?min(dt,g.fuse):dt)*w.speed
       if(g.bomb){
         const dy=g.vy-4.905*dt
         g.vy-=9.81*dt
@@ -2161,7 +2177,7 @@ export class World {
     if(g.kind!=='flame'){
       const type=g.weapon===22?'smoke':fire?material==='water'?'douse':'flame':'boom'
       this.events.push({type,id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),radius:w.radius,
-        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(g.source&&{source:g.source})})
+        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(w.plasma&&{plasma:true}),...(g.source&&{source:g.source})})
       if(g.source&&water.some(r=>abs(g.x-r.x)<r.w/2&&abs(g.z-r.z)<r.d/2&&abs(g.y-r.y)<.3))
         this.events.push({type:'splash',id:g.by,...eyes(g,0),speed:16})
       if(type==='douse')return false
@@ -2438,7 +2454,7 @@ export class World {
         }
       }
       return true
-    })
+    },this.poles,hit=>this.poleContact(v,false,hit))
     if (!v.hp) return
     if(v.kind==='yacht')v.deck=stepDeck(v,id=>this.find(id)?._.input,dt)
     for (const [seat, id] of v.seats.entries()) {

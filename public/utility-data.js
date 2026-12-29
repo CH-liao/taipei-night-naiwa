@@ -88,7 +88,7 @@ export const newRoad={
   dragster:road('直線加速賽車','直線衝刺與減速傘',184000,
     [2.186,8.71,2.08,.764,.083],[[0,.151,-1.53]],
     [[-.821,.268,3.451,.112],[-.786,.65,-3.223,.602],[.821,.268,3.451,.112],[.786,.65,-3.223,.602]],
-    [970,280,91,39.9,24.1,1.35],0xffcc07,{performance:true})
+    [970,280,91,47,26.5,1.86],0xffcc07,{performance:true})
 }
 
 // Cab side edges [lateral centre, half width, header, back, cowl, upper

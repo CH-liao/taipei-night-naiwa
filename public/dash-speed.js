@@ -5,7 +5,7 @@ import {specialAirLimit,craftTune} from './fleet-craft-physics.js'
 export function dashLimit(v,sprint){
   const k=v.kind
   if(roadSpecs[k])return roadCeiling(v,sprint)
-  if(k==='hoverbike'||k==='hive')return specialAirLimit(v)
+  if(k==='hoverbike'||k==='hive'||k==='gunship'||k==='heli'||k==='jetpack')return specialAirLimit(v)
   const factor=v.boost>0?2:1+(v.boostFade||0)/.38
   if(k==='ufo'||k==='ufo2'){
     const t=v.discLoad||0,normal=255*factor

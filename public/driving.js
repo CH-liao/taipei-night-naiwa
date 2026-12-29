@@ -25,7 +25,7 @@ const setup = {
 for(const [kind,s] of Object.entries(vehicleStats)){
   if(setup[kind])continue
   const base=s.axles[0][2]-s.axles[1][2]
-  const grip={fang:18.4,gt1:18,f1:20,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:8,hovercar:7.3,buggy:13}
+  const grip={fang:18.4,gt1:21.8,f1:20,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:14.3,hovercar:7.3,buggy:13}
   setup[kind]=[s.mass,base,s.bike?.51:kind==='semi'?.62:kind==='dragster'?.31:s.performance?.43:.55,
     s.bike?.66:s.performance?.32:s.roof*.34,grip[kind]??(s.tracks?12:s.mass>5000?8.4:10)]
 }
@@ -39,8 +39,8 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   // Rack response, torque rise time, coast drag and gear engagement time.
   const bike = kind === 'bike'||vehicleStats[kind].bike, electric = c.ev
   const race=vehicleStats[kind].performance,heavy=c.mass>5000
-  c.rack = bike ? 7.35 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
-  c.lock = bike ? 1.16 : kind==='bus' ? 2.1 : kind==='dragster' ? 2.2 :
+  c.rack = kind==='gt1'?7.84:bike ? 7.35 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
+  c.lock = bike ? 1.16 : kind==='bus' ? 2.1 : kind==='dragster' ? 2.55 : kind==='gt1'?1.41:
     heavy ? 1.88 : race ? 1.36 : clamp(.55+.37*c.base,1.43,1.85)
   // Reserve tyre force for sustained bends. A short lane correction stays
   // close to the centre of the rack and never reaches this regime.
@@ -67,7 +67,7 @@ export function resetDrive(v) {
 }
 
 // Sustained steering gets extra rack travel and lateral tyre reserve.
-const raceAssist={fang:.71,sport:.62,apex:.66,gt:.64,rally:.61,nova:.74,viper:.4,f1:.43,gt1:.5,dragster:1.3}
+const raceAssist={fang:.71,sport:.62,apex:.66,gt:.64,rally:.61,nova:.74,viper:.4,f1:.43,gt1:.66,dragster:.76}
 const speedBlend=s=>clamp((s-14)/13,0,1)
 // Read-only counterpart of the straight-line governor used by the dash.
 export function roadCeiling(v,sprint){
@@ -108,7 +108,7 @@ export function steeringAngle(kind, steer, speed, turn) {
   const lowSpeedLock = 1+(chassis[kind].lock-1)*(1-fraction*fraction*(3-2*fraction))
   const rack=min(bike?.65:.935,turn*.285*lowSpeedLock*(1+chassis[kind].bend*clamp((abs(speed)-3)/6,0,1)*(1-fast))/(1+abs(speed)*.038))
   const assist=(raceAssist[kind]||0)*speedBlend(abs(speed))*abs(steer)**2
-  return steer*ratio*rack*(1-.14*fast)*(1+assist*(kind==='dragster'?1.68:.48))
+  return steer*ratio*rack*(1-.14*fast)*(1+assist*(kind==='dragster'?.84:.48))
 }
 
 // +Z forward, -X screen right when looking along the vehicle's heading. Front wheel velocity
@@ -225,7 +225,7 @@ export function drive(v, input, dt) {
       // as wheel torque drops and the driveline becomes power limited.
       const driveForce=speed<2.4?1:curve*(1-(1-inertia)*min(1,(speed-2.4)*.2))
       // Preserve the flagship’s broad boost plateau after the launch gears.
-      const falloff=v.kind==='apex'?.09:.28
+      const falloff=v.kind==='apex'||chute?.09:.28
       const power = throttle*s.accel*driveForce*(1-falloff*(speed/s.speed)**2)*(1-.55*water)*(1+boost)
       const prev = v.power * throttle > 0 ? clamp(v.power, -s.accel, s.accel*1.3) : 0
       v.power = approach(prev, power, s.accel * available * (1+1.8*boost) / c.rise)
@@ -256,7 +256,10 @@ export function drive(v, input, dt) {
       // moves aft, a front-drive car runs out of traction before AWD.
       const balance=clamp(c.front+(v.dive||0)*c.height/(c.pitchGain*9.81*c.base),.24,.79)
       const powered=c.ratio===1?balance:c.ratio===0?1-balance:1
-      const tractionLimit=c.grip*mu*thermal*downforce*(.66+.34*powered)*(.97+.54*boost)*budget
+      // The dragster's wide rear slicks supply launch thrust, not extra
+      // lateral grip. Unload them progressively during steering and reverse.
+      const driveGrip=chute&&throttle>0?c.grip+(58-c.grip)*(1-.84*lock):c.grip
+      const tractionLimit=driveGrip*mu*thermal*downforce*(.66+.34*powered)*(.97+.54*boost)*budget
       const target=longitudinal+slope
       longitudinal=clamp(target,-tractionLimit,tractionLimit)-slope
     }

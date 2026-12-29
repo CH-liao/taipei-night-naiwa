@@ -466,7 +466,7 @@ function* assembleView(canvas,options){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
     const slot=key==='players'?outfit(a):key==='craft'&&a.kind==='jet'?'air-jet':a.id
     const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?(a.kind==='bolt'?makeBolt():a.web||a.bomb||a.venom?payload(a.web,a.venom):a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
+      key==='projectiles'?(a.plasma?plasmaModel():a.kind==='bolt'?makeBolt():a.web||a.bomb||a.venom?payload(a.web,a.venom):a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
         residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job):person(a))
     if(a.role)m.userData.resetPose?.()
     if(key==='projectiles'&&(a.vehicleRocket||a.gravityOrb))m.scale.setScalar(a.gravityOrb?5:3)
@@ -688,10 +688,46 @@ function* assembleView(canvas,options){
   }
   let punch=0,impactKick=null
   const violetCore=new T.Color(0xbfa6ff),violetEdge=new T.Color(0x881cff)
+  const plasmaCore=new T.MeshBasicMaterial({color:0xe7ffff,toneMapped:false})
+  const plasmaShell=new T.MeshBasicMaterial({color:aqua,transparent:true,opacity:.48,
+    blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
+  function plasmaModel(){
+    const group=new T.Group(),core=new T.Mesh(sphere,plasmaCore),halo=new T.Mesh(sphere,plasmaShell)
+    core.scale.set(.26,.26,.57)
+    group.add(core,halo)
+    group.userData.update=(g,t)=>{
+      const r=.47+.06*sin(t*35)
+      halo.scale.set(r,r,r*1.75)
+    }
+    return group
+  }
+  function plasmaFlash(){
+    const flash=streak(muzzle,.12,aqua)
+    flash.glow=true
+    flash.mesh.lookAt(end)
+    flash.mesh.scale.set(1.64,1.64,1.9)
+    flash.mesh.position.lerp(end,.65)
+    const core=streak(muzzle,.07,hot)
+    core.mesh.lookAt(end)
+    core.mesh.scale.set(.45,.45,1.8)
+    core.mesh.position.lerp(end,.9)
+  }
+  function plasmaImpact(e){
+    // Reuse the existing expanding pulse rings. One faces the observer,
+    // the second spreads over the surface even in a shallow fly-by.
+    for(const color of [aqua,azure]){
+      const ring=streak(e,.31,color)
+      ring.wave=true
+      ring.radius=e.radius
+      if(color===aqua)ring.mesh.lookAt(camera.position)
+      else ring.mesh.rotation.set(-PI/2,0,0)
+    }
+  }
   function forceLight(e){
     const length=muzzle.distanceTo(end)
-    for(const [width,color,life] of [[.46,hot,.23],[1,violetCore,.21],[1.18,violetEdge,.29]]){
+    for(const [width,color,life] of [[.46,hot,.145],[1,violetCore,.19],[1.18,violetEdge,.24]]){
       const beam=streak(muzzle,life,color)
+      beam.anchor={source:e.source,x:e.tx,y:e.ty,z:e.tz}
       beam.glow=width>.5
       beam.mesh.lookAt(end)
       beam.mesh.scale.set(e.width*width,e.width*width,length)
@@ -753,8 +789,9 @@ function* assembleView(canvas,options){
       if(shell?.parent&&shell.visible)shell.userData.shatter?.(e,economy)
       return
     }
-    if(dist>(e.shotDown?300:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
+    if(dist>(e.shotDown||e.forceWreck?300:e.forceBeam||e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='boom'&&e.weapon!==7){
+      if(e.plasma)plasmaImpact(e)
       if(blasts.emit(e))waterFx.splash({...e,speed:19})
     }
     if((isThrowable(e.weapon)||isLauncher(e.weapon))&&(e.type==='bounce'||e.type==='boom')){
@@ -773,7 +810,8 @@ function* assembleView(canvas,options){
       const source=!e.escort&&models.get(e.source)?.pose
       muzzle.copy(source&&['ufo','ufo2','hive'].includes(source.kind)?gunPose(source).muzzle:e)
       end.set(e.tx,e.ty,e.tz)
-      if(e.forceBeam){muzzle.copy(e);forceLight(e);return}
+      if(e.forceBeam){forceLight(e);return}
+      if(e.plasma){if(!previewed)plasmaFlash();return}
       if(!previewed){
         const heavy=e.voice==='cannon'
         muzzleBurst(heavy?20:5)
@@ -1142,7 +1180,7 @@ function* assembleView(canvas,options){
           reticle.style.setProperty('--focus','8px')
         }
         const gun=gunOf(station)
-        const status=rig.impact&&!gun.bomb?'滾輪切換機腹航彈':gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
+        const status=rig.impact&&!gun.bomb?'切換機腹航彈中':gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
         const hit=plate&&plate.heat==null?'　'+plate.text:''
         const missile=missileMode(station.kind,station.coax,aim)
         const heavy=missile||gun.interval&&!gun.unlimited
@@ -1289,7 +1327,7 @@ function* assembleView(canvas,options){
           const blend=a.attraction||self||track[key]||m.position.distanceToSquared(goal)>20?1:smooth
           m.position.lerp(goal,blend)
           m.rotation.y=lerpAngle(m.rotation.y,angle,blend)
-          if(key==='craft'||a.kind==='bolt'||a.web||a.bomb)m.rotation.set(-(a.pitch||0),angle,a.bank||0,'YXZ')
+          if(key==='craft'||a.kind==='bolt'||a.web||a.bomb||a.plasma)m.rotation.set(-(a.pitch||0),angle,a.bank||0,'YXZ')
           if(key==='vehicles'){
             m.rotation.order='YXZ';m.rotation.z=a.roll||0
             if(a.roll)m.position.y=a.y+rollLift(a)
@@ -1423,7 +1461,7 @@ function* assembleView(canvas,options){
         // Keep the confirmed impact fixed while the local predicted hull
         // continues to move through the short persistence of the pulse.
         const a=s.anchor,source=models.get(a.source)?.pose
-        if(source?.kind==='ufo'){
+        if(source?.kind==='ufo'||source?.kind==='hive'){
           muzzle.copy(gunPose(source).muzzle)
           end.set(a.x,a.y,a.z)
           s.mesh.position.copy(muzzle)

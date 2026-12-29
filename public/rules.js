@@ -66,7 +66,7 @@ export const supplies={
 export const carPrices={sport:1100,rally:1550,gt:1800,nova:2350,viper:2750,apex:3150}
 // Craft origins are at the landing gear or waterline, nose along local +Z.
 export const craftStats={
-  heli:{name:'凌雲直升機',w:2.4,d:6.8,height:2.7,seatX:.49,seatY:.68,seatZ:1.18,seats:2,hp:370,speed:31,mass:1560},
+  heli:{name:'凌雲直升機',w:2.4,d:5.4,height:2.7,seatX:.49,seatY:.68,seatZ:.88,seats:2,hp:370,speed:50,mass:1560},
   jet:{name:'飛隼戰機',w:6.6,d:8.2,height:2.3,seatX:0,seatY:.495,seatZ:1.23,seats:1,hp:280,speed:60.5,mass:3200},
   boat:{name:'海風快艇',w:2.8,d:6.4,height:2,seatX:.49,seatY:.54,seatZ:.14,seats:2,hp:295,speed:24,mass:910},
   hoverbike:{name:'流螢飛行機車',w:1.3,d:2.8,height:1.3,seatX:0,seatY:.62,seatZ:-.08,seats:1,hp:190,speed:175/3.6,mass:310}
@@ -139,7 +139,7 @@ const serviceLimit={
   rally:11.3,nova:12.35,viper:13.15,f1:15.8,gt1:14.6,amphibian:8.4,
   buggy:9.2,military:8.6,tank:7.35,armored:8.25,apc:7.85,semi:9.6,bus:7.6,
   firetruck:8.4,ambulance:9.1,excavator:6.7,superbike:11.55,naked:10.45,dirtbike:9.25,
-  cruiser:9.4,motogp:12.5,dragster:10.4
+  cruiser:9.4,motogp:12.5
 }
 for(const [kind,s] of Object.entries(roadSpecs)){
   s.height??=s.roof
@@ -700,11 +700,11 @@ export function craftPanes(kind){
       const f=2*k-1
       const crown=Math.sin(Math.PI*t)
       return [(1.04-.19*t+.049*crown)*f,1.23+.885*t+.085*(1-f*f)*t,
-        2.731-.966*t+.373*(1-f*f)+.197*crown]
+        2.137-.756*t+.373*(1-f*f)+.197*crown]
     }))))
     for(const s of [-1,1])glass.push(pane(sweep(6,t=>[
       [s*(1.04-.19*t+.049*Math.sin(Math.PI*t)),1.23+.885*t,.3],
-      [s*(1.04-.19*t+.049*Math.sin(Math.PI*t)),1.23+.885*t,2.731-.966*t+.197*Math.sin(Math.PI*t)]
+      [s*(1.04-.19*t+.049*Math.sin(Math.PI*t)),1.23+.885*t,2.137-.756*t+.197*Math.sin(Math.PI*t)]
     ])))
   }else if(kind==='jet'){
     glass.push(pane(sweep(18,t=>sweep(14,k=>{
@@ -1067,11 +1067,12 @@ function traceCraft(o,d,kind,deploy,vehicle){
     }
   }
   else if(kind==='heli'){
-    box(2.16,.25,1.23,-1.35,2.65)
-    oval(0,.74,2.65,1.08,.49,.59)
-    oval(0,1.295,-.79,1.08,.935,1.11)
-    for(let i=0;i<=8;i++)oval(0,1.07+.0525*i,-1.2-.25*i,.23,.23,.29)
-    box(1.78,2.12,2.29,.28,2.15)
+    box(2.16,.25,1.23,-1.08,2.105)
+    oval(0,.74,2.105,1.08,.49,.528)
+    oval(0,1.295,-.64,1.08,.935,.86)
+    for(let i=0;i<=8;i++)oval(0,1.07+.0525*i,-1.05-.17*i,.23,.23,.24)
+    oval(0,1.484,-2.147,.135,.548,.548)
+    box(1.78,2.12,2.29,.28,1.78)
   }else if(kind==='jet'){
     box(1.54,.25,1.13,-3.91,2.8)
     oval(0,.69,2.8,.77,.44,1.3)

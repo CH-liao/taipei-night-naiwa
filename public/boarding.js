@@ -64,8 +64,22 @@ export function transferPlan(v,seat,spot,out,start){
     // Walk to the entrance first instead of covering the entire span in a step.
     const {outer,landing}=accessAt(v.kind,seat,side,0)
     const forward=(x-v.x)*Math.sin(v.yaw)+(z-v.z)*Math.cos(v.yaw)
-    if(Math.hypot(offset-side*outer,forward-landing)>2.58){
-      const points=[[offset,forward]],staging=side*(outer+(v.kind==='bus'?.42:v.kind==='b2'?1.76:.79))
+    if(v.kind==='b2'&&Math.hypot(offset-side*outer,forward-landing)>.6){
+      // Clear the sawtooth tail and round the actual 8.8 m half-span.
+      // Forward approaches stay outside the swept leading edge.
+      const points=[[offset,forward]],u=Math.abs(offset)
+      if(forward<4.55-.94*u){
+        const aft=Math.min(forward,-5.52)
+        if(u<9.4)points.push([offset,aft],[side*9.65,aft])
+        points.push([side*9.65,-3.18])
+      }else if(u<outer)points.push([offset,Math.max(5.38,forward)])
+      if(u>4||points.length>=3)points.push([side*3.7,2.2])
+      points.push([side*outer,landing])
+      plan.lead={points}
+      plan.lead.seconds=pathFor(plan).length/pace+rampTime
+      plan.duration+=plan.lead.seconds
+    }else if(Math.hypot(offset-side*outer,forward-landing)>2.58){
+      const points=[[offset,forward]],staging=side*(outer+(v.kind==='bus'?.42:.79))
       if(v.kind==='vtol')points.push([offset,landing])
       else if(Math.abs(offset)<outer-.1&&Math.abs(forward)>fleetDepth(v.kind)/2)points.push([staging,forward])
       points.push([staging,landing])

@@ -58,7 +58,7 @@ export function lookControl(view,settings){
     // halves screen travel across the three stops from 2x to 16x.
     const ratio=scoped?scopePower(view)/2:1
     const gain=factor/(scoped?ratio*Math.cbrt(ratio):view.magnification||1)
-    const speed=settings.sensitivity*(scoped&&view.thermal?Math.max(gain,.3*.00059*(settings.hip??1)):gain)
+    const speed=settings.sensitivity*gain
     turn(-x*speed*settings.horizontal,-y*speed*settings.vertical,now,1)
   }
   function center(me,v,t){
@@ -74,7 +74,7 @@ export function lookControl(view,settings){
     if(x||y){
       const scoped=view.aim&&!v&&isSniper(me.weapon)
       const divisor=scoped?scopePower(view)/2:view.magnification||1
-      const k=Math.max(.5,Math.min(3,Number(settings.keyTurn)||1))/(scoped&&view.thermal?Math.min(1/.3,divisor):divisor)
+      const k=Math.max(.5,Math.min(3,Number(settings.keyTurn)||1))/divisor
       turn(x*dt*1.7*k,y*dt*.94*k,t,2)
       return
     }

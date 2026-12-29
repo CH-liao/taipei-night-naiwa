@@ -10,23 +10,22 @@ import {accessAt,hasAccess,lowCockpit} from '../public/boarding-access.js'
 
 const lowCars=['f1','gt1','dragster','hovercar','skycar','buggy','fang']
 const types={
-  cab:['amphibian','armored','semi','ambulance','firetruck'],
-  coach:['bus','bizjet'],
-  track:['railtank','excavator'],
-  jet:['mirage','jet','stealth','b2','vtol'],
+  cab:['armored'],coach:['bizjet'],track:['railtank'],
+  jet:['mirage','jet','stealth','vtol'],
   skid:['heli','tandem','gunship'],
   marine:['boat','catamaran','sub'],
   deck:['yacht']
 }
 
-test('fixed boarding steps cover 21 models, all rows and both sides of each body',()=>{
+test('fixed boarding steps cover 14 models, all rows and both sides of each body',()=>{
+  const direct=['b2','amphibian','semi','ambulance','firetruck','bus','excavator']
   const fixed=Object.values(types).flat()
   const powered=['mech','spider','skyfort','ufo','ufo2','hive','frigate']
-  assert.equal(fixed.length,21)
-  assert.equal(new Set([...fixed,...powered,...lowCars,'salvo','mammoth','apc','tank','military']).size,40)
+  assert.equal(fixed.length,14)
+  assert.equal(new Set([...direct,...fixed,...powered,...lowCars,'salvo','mammoth','apc','tank','military']).size,40)
   for(const [kind,spec] of Object.entries(fleetSpecs)){
     assert.equal(!!lowCockpit(kind),lowCars.includes(kind),kind)
-    assert.equal(hasAccess(kind),fixed.includes(kind)||['apc','tank','military'].includes(kind)||kind==='salvo'||kind==='mammoth'||powered.includes(kind)||lowCars.includes(kind),kind)
+    assert.equal(hasAccess(kind),direct.includes(kind)||fixed.includes(kind)||['apc','tank','military'].includes(kind)||kind==='salvo'||kind==='mammoth'||powered.includes(kind)||lowCars.includes(kind),kind)
     if(!fixed.includes(kind))continue
     for(let seat=0;seat<spec.seats;seat++)for(const side of [-1,1]){
       const note=kind+'#'+seat+' on '+side

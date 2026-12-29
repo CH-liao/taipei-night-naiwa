@@ -136,7 +136,7 @@ const mounts={
 // Frame from the chassis centre, independent of the gun's traverse and target depth.
 const gunViews={
   frigate:[57,11,19],mirage:[19,2.7,5],hive:[35,8,11],salvo:[17,4.8,4.8],mammoth:[14,4.5,3.5],fang:[10.6,2.3,2.52],
-  hovercar:[10.2,2.2,2.48],mech:[20,7.6,2.3],spider:[16.5,4.15,3.3],railtank:[15,3.9,3.7],skyfort:[38,7,10.4],b2:[26,3.1,8.9],ufo2:[12,3.8,3],ufo:[9.2,2.15,2.36],heli:[13,3.1,3.5],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
+  hovercar:[10.2,2.2,2.48],mech:[20,7.6,2.3],spider:[16.5,4.15,3.3],railtank:[15,3.9,3.7],skyfort:[38,7,10.4],b2:[26,3.1,8.9],ufo2:[12,3.8,3],ufo:[9.2,2.15,2.36],heli:[11.2,2.85,3.1],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
   skycar:[11.9,1.7,2.55],jetpack:[5.4,2.2,.7],
   tank:[14.6,3.56,3.6],apc:[14.5,4,4],military:[12,3.8,3],
   gunship:[19,3.7,5.3],jet:[17,2.6,4.2],stealth:[19,2.7,5],
@@ -332,7 +332,6 @@ export function followCamera(camera){
   const walkArm=new Vector3(),walkOrigin=new Vector3(),lastLens=new Vector3()
   const chaseOrigin=new Vector3(),chaseEnd=new Vector3()
   let settling,exitHeading
-  let sightBlend=0,lastImpact
   let mode,from,to,elapsed,range,ride,seat,wasAlive,wasRear,wasScoped,hidden,previousFootY
   return (pos,me,view,cars,dt,craft,poles)=>{
     if(!me){mode=null;return}
@@ -837,23 +836,18 @@ export function followCamera(camera){
     for(const v of cars.values())occludes(v)
     if(craft)for(const v of craft.values())occludes(v)
     const bombing=!!(!frame&&view.bombSight&&operate&&kind==='b2'&&!rear&&!view.photo)
-    if(bombing)lastImpact=bombImpact(armed,poles)
-    if(!me.hp||kind!=='b2')sightBlend=0
-    else sightBlend=max(0,min(1,sightBlend+(bombing?1:-1)*dt*4))
-    const mix=sightBlend*sightBlend*(3-2*sightBlend)
-    if(mix&&lastImpact){
-      const normal=camera.quaternion.clone()
-      camera.position.lerp(new Vector3(armed.x,armed.y-.24,armed.z),mix)
+    const lastImpact=bombing?bombImpact(armed,poles):null
+    if(bombing){
+      camera.position.set(armed.x,armed.y-.18,armed.z)
       camera.up.set(sin(armed.yaw),0,cos(armed.yaw))
-      camera.lookAt(lastImpact.x,lastImpact.y,lastImpact.z)
+      camera.lookAt(armed.x,armed.y-1,armed.z)
       camera.up.set(0,1,0)
-      camera.quaternion.slerp(normal,1-mix)
       camera.getWorldDirection(dir)
     }
     // Change only the lens, after framing and collision checks. Keep the sight ray and muzzle solution fixed.
-    const baseFov=mode[3]+(25-mode[3])*mix
+    const baseFov=bombing?25:mode[3]
     const opticalFov=view.magnification>1?Math.atan(Math.tan(baseFov*Math.PI/360)/view.magnification)*360/Math.PI:baseFov
-    return {impact:bombing?lastImpact:null,concealed:mix?me.vehicle:concealed,exterior,fov:opticalFov,range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
+    return {impact:lastImpact,concealed:bombing?me.vehicle:concealed,exterior,fov:opticalFov,range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
       side:side*scale,lift:(crest*range+raised)*(range?scale/range:1),back:back*scale,yaw,pitch}
   }
 }

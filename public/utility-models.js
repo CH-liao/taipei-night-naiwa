@@ -13,7 +13,7 @@ import {linkage,trailerPose} from './utility-kinematics.js'
 import {craftPanes,vehiclePose} from './rules.js'
 import {steeringAngle} from './driving.js'
 import {sportFinish,sportGlass} from './sport-custom.js'
-import {parts,finish,brakingPaint} from './coach.js'
+import {parts,finish,brakingPaint,paintColumn} from './coach.js'
 import {runningGeometry,roadWheels,trackGeometry,tracked,buggyShocks} from './utility-running.js'
 import {heavy} from './utility-heavy.js'
 import {racing} from './utility-racing.js'
@@ -69,6 +69,7 @@ const wreck=new T.MeshLambertMaterial({color:0x282532,side:T.DoubleSide})
 const spray=new T.MeshBasicMaterial({color:0xa3ecff,transparent:true,opacity:.52,side:T.DoubleSide,depthWrite:false})
 spray.forceSinglePass=true
 function coachDamage(body,s){
+  const paint=paintColumn(1),bare=paintColumn(0),trim=paintColumn(2)
   const source=body.geometry
   let copy,stamp=0
   function release(){body.geometry=source;copy?.dispose();copy=null}
@@ -89,9 +90,9 @@ function coachDamage(body,s){
       const mirror=abs(x)>s.w*.5&&y>s.belt+.052&&y<s.belt+.686&&!s.bike
       const fold=mirror?w*w:0
       position.setXYZ(i,x*(1-.09*w*a-.139*fold),y+a*.055*j-.102*fold,z-h*a*Math.sign(z)*.172-.125*fold)
-      const off=src.uv.getX(i)>.5&&abs(z)>s.d*.304&&(v.lightsBroken&((x<0?1:2)<<(z<0?2:0)))
-      const scrape=a>.12&&src.uv.array[i*2]===38&&sin(7*x+59*y+3*z+j)>.982-.37*a
-      uv.array[i*2]=off?64:scrape?13:src.uv.array[i*2]
+      const off=src.uv.array[i*2]>=paintColumn(5)&&abs(z)>s.d*.304&&(v.lightsBroken&((x<0?1:2)<<(z<0?2:0)))
+      const scrape=a>.12&&src.uv.array[i*2]===paint&&sin(7*x+59*y+3*z+j)>.982-.37*a
+      uv.array[i*2]=off?trim:scrape?bare:src.uv.array[i*2]
       uv.array[i*2+1]=scrape?77:src.uv.array[i*2+1]
       for(let k=i*3;k<i*3+3;k++)color.array[k]=off?9:scrape?71+34*j:src.color.array[k]*(1-a*(.62+.3*j))
     }

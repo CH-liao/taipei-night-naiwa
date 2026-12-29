@@ -7,7 +7,7 @@ import {hasAccess,lowCockpit} from '../public/boarding-access.js'
 import {makeCar} from '../public/cars.js'
 import {person} from '../public/people.js'
 
-const frameCab=k=>['salvo','mammoth','apc','tank','military'].includes(k)
+const frameCab=k=>['b2','salvo','mammoth','apc','tank','military','excavator','bus','semi','ambulance','amphibian','firetruck'].includes(k)
 const headgear=['helmet','visor','leftHorn','rightHorn']
 const poweredLifts=new Set(['mech','spider','skyfort','ufo','ufo2','hive','frigate'])
 const seats=allKinds.flatMap(kind=>Array.from({length:fleetSpecs[kind].seats},(_,seat)=>({kind,seat})))
@@ -29,7 +29,7 @@ function checkToeArc(kind,options){
   for(const leg of ['enter','exit']){
     const d=result[leg]
     assert.equal(d.samples,501)
-    assert.ok(d.observed.steps>0)
+    assert.equal(d.observed.steps>0,!frameCab(kind))
     assert.deepEqual(d.hits.filter(onSteps),[],kind+'#'+result.seat+' '+leg)
   }
 }
@@ -99,7 +99,7 @@ test('deployed APC · all 19 probes clear all six rear-seat paths using the rend
   inspect(t,seats.filter(j=>j.kind==='apc'&&j.seat>=2).map(j=>({...j,ramp:true,parts:true})))
 })
 
-test('front boot tips clear the risers on long approaches to the three-step cab',()=>{
+test('front boot tips clear the cab doors on long approaches without added steps',()=>{
   for(const [kind,options] of [['semi',{side:-1}],['semi',{seat:1,side:1}],['firetruck',{reachable:true}]]){
     checkToeArc(kind,options)
   }

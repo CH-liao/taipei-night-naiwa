@@ -167,7 +167,7 @@ function collision(kind,obstacle,speed=16){
       if(e.id===v.id&&(obstacle==='pole'?e.type==='pole'&&e.pole===post.id:
         e.type==='crash'&&(obstacle==='sedan'?e.other===sedan.id:!e.other)))touched=true
     }
-    if(blockedByWall(v,s)||obstacle==='sedan'&&carsTouch(v,sedan))overlap++
+    if(blockedByWall(v,s,null,undefined,w.poles)||obstacle==='sedan'&&carsTouch(v,sedan))overlap++
     turnedOver||=!!v.roll
     peakSpeed=max(peakSpeed,abs(sedan.speed))
     // A light craft may stop at the post instead of bringing it down.

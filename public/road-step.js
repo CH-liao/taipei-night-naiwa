@@ -87,11 +87,16 @@ export function postImpact(v,changes,onFall,hit){
     vel.x+=(v.spin||0)*(pole.z-v.z)
     vel.z-=(v.spin||0)*(pole.x-v.x)
     const speed=-(vel.x*nx+vel.z*nz)
-    const energy=.5*(aircraft??chassis[v.kind]).mass*max(0,speed)**2
+    const mass=(aircraft??chassis[v.kind]).mass
+    const energy=.5*mass*max(0,speed)**2
     const resistance=signal?12000:lamp?16000:42000
     // A tracked chassis can push through a thin post from a standstill.
     // Resting contact or parallel travel alone cannot knock it down.
-    const crush=(v.kind==='tank'||v.kind==='railtank'||v.kind==='mech')&&(lamp||signal)&&speed>.04
+    const tracked=v.kind==='tank'||v.kind==='railtank'||v.kind==='mech'
+    const disc=v.kind==='ufo'||v.kind==='ufo2'||v.kind==='hive'
+    const pushSpeed=tracked&&(lamp||signal)?.04:
+      (lamp||signal?1:1.85)*sqrt(1500/mass)*(disc?.95:mass>=5000?1.25:3.2)
+    const crush=mass>=750&&speed>pushSpeed&&energy<resistance
     if(!crush&&energy<resistance)return {nx,nz,depth}
     const retained=crush?.97:sqrt(max(.25,1-resistance/energy))
     v.speed*=retained

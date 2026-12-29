@@ -132,7 +132,8 @@ for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
       assert.ok(v.grounded)
       const groundSpeed=v.speed,bike=kind==='hoverbike'
       if(bike)assert.equal(Math.round(groundSpeed*3.6),175)
-      const cap=bike?175/3.6:groundSpeed*.6
+      const fixed=bike||kind==='jetpack'
+      const cap=bike?175/3.6:fixed?120/3.6:groundSpeed*.6
       assert.ok(groundSpeed>18)
       if(kind==='skycar')v.mode=v.deploy=1
       const speed=()=>Math.hypot(v.speed,v.lateral)
@@ -143,8 +144,8 @@ for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
       assert.ok(v.y>3&&Math.abs(speed()-cap)<1e-6)
       for(let i=0;i<55;i++){
         step({...cruise,sprint:true,nitro:true,x:.8,jump:i>25,crouch:i>25})
-        assert.ok(speed()<=(bike?cap:groundSpeed*(v.boost ? 1.2 : .6+.6*(v.boostFade||0)/.38))+1e-6)
-        if(i===20)assert.ok(Math.abs(speed()-(bike?cap:groundSpeed*1.2))<.01)
+        assert.ok(speed()<=(fixed?cap:groundSpeed*(v.boost ? 1.2 : .6+.6*(v.boostFade||0)/.38))+1e-6)
+        if(i===20)assert.ok(Math.abs(speed()-(fixed?cap:groundSpeed*1.2))<.01)
       }
       assert.ok(v.charge<1)
       for(let i=0;i<90;i++)step({flight:true,brake:true,crouch:true})

@@ -33,7 +33,8 @@ function local(frame,marks,move,d,hand){
   const forward=ease(p,hand||down?.04:.353,down?.625:.94)
   const lateral=m=>m.z+d*side*(hand?m.d:.122)
   const x=mix(a.x,b.x,forward),z=mix(lateral(a),lateral(b),forward)
-  const y=mix(a.y,b.y,ease(p,down?.518:0,hand||down?1:.534))
+  const support=m=>m.y+(m.slope||0)*d*side
+  const y=mix(support(a),support(b),ease(p,down?.518:0,hand||down?1:.534))
   const dx=v.x-frame.x,dz=v.z-frame.z,turn=v.yaw-yaw
   return {
     x:dx*cos(yaw)-dz*sin(yaw)+x*cos(turn)+z*sin(turn),
@@ -209,7 +210,7 @@ function climbEffort(frame,feet,hip,body){
 // Step up onto the chassis, gather the trailing foot, then step across
 // the sill. In reverse the outside foot finds the lower support first.
 function cabMotion(frame,hip,body,limbs){
-  const {phase:t,side,out,access:{climb:{steps,u},kind}}=frame
+  const {phase:t,side,out,access:{climb:{steps,u,brace:grip},kind}}=frame
   const weight=ease(t,.16,.215)*(1-ease(t,.51,.608))
   if(!weight)return
   const k=min(steps.length-2,Math.floor(u)),beat=u-k
@@ -241,8 +242,8 @@ function cabMotion(frame,hip,body,limbs){
     plant(b,hip,feet[i],0,weight,0,true)
     const leading=b.d===side
     // Brace against the door jamb instead of reaching up a ladder.
-    const bracePoint=kind==='military'?[1.03,1.37,.42]:kind==='tank'?[1.55,1.465,.29]:kind==='apc'?[1.42,1.66,.32]:null
-    const jamb=bracePoint?{x:side*bracePoint[0],y:bracePoint[1],z:steps[0].z,d:bracePoint[2]}:{x:side*(kind==='salvo'?1.193:1.09),
+    const bracePoint=kind==='military'?[1.03,1.37,.42]:kind==='tank'?[1.55,1.465,.29]:kind==='apc'?[1.42,1.66,.32]:grip
+    const jamb=bracePoint?{x:side*bracePoint[0],y:bracePoint[1],z:kind==='b2'?2.57:steps[0].z,d:bracePoint[2]}:{x:side*(kind==='salvo'?1.193:1.09),
       y:(kind==='salvo'?1.45:1.57)+.76*ease(u,.6,1.8),
       z:kind==='salvo'?2.03:-.32,d:0}
     const hand=local(frame,[jamb],{old:0,next:0,p:0},b.d,true)

@@ -3,7 +3,7 @@ import {climbMotion} from './boarding-climb.js'
 import {thigh,shin} from './stance.js'
 
 const {min,max,sin,cos,PI}=Math
-const lowHatches=new Set(['mammoth','salvo','military','mech','apc','tank','bus','firetruck'])
+const lowHatches=new Set(['semi','mammoth','salvo','military','mech','apc','tank','bus','firetruck'])
 const mix=(a,b,k)=>a+(b-a)*k
 function ease(t,a,b){
   const u=max(0,min(1,(t-a)/(b-a)))
@@ -153,7 +153,7 @@ export function liftMotion(s,gait,limbs,body,seated,ride){
   if(lowHatches.has(a.kind)){
     const tank=a.kind==='tank'
     const duck=ease(t,.42,.59)*(1-(tank?ease(t,.748,.897):ease(t,.703,.912)))
-    body.y-=(a.kind==='mammoth'?.236:tank?.124:.09)*duck
+    body.y-=(a.kind==='semi'?.23:a.kind==='mammoth'?.236:tank?.124:.09)*duck
     if(a.kind==='military'||a.kind==='firetruck'||a.kind==='bus'){
       const lean=side*(a.fireCab?.146:a.kind==='firetruck'?.307:.174)*duck
       body.x+=.34*lean
@@ -175,7 +175,7 @@ export function liftMotion(s,gait,limbs,body,seated,ride){
   const x=(frame.x-v.x)*cos(v.yaw)-(frame.z-v.z)*sin(v.yaw)
   const travel=t<.4?0:max(0,a.outer-side*x)
   const beat=travel/.772
-  const move=ease(travel,0,.052)*(1-ease(t,.666,.799))*(1-.77*ease(travel,.78,1.84))
+  const move=a.kind==='b2'?0:ease(travel,0,.052)*(1-ease(t,.666,.799))*(1-.77*ease(travel,.78,1.84))
   const transfer=side*(.022*sin(2*PI*beat)*move-.019*ease(t,.37,.453)*(1-ease(t,.453,.516)))
   const hip=gait.hip,weight=arrive*(1-sit)
   hip.x=mix(hip.x,transfer,weight)

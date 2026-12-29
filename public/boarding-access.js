@@ -9,11 +9,11 @@ const profiles={
   salvo:[1.82,1.19,.71,'cab'],mammoth:[1.91,1.379,.74,'cab'],fang:[1.55,.21,.8,'canopy'],
   frigate:[5.04,3.98,.86],hive:[10.9,3.42,.9],mirage:[1.64,.39,.84,'canopy'],
   f1:[1.42,.14,.78,'canopy'],buggy:[1.63,.44,.74],gt1:[1.39,.14,.86,'canopy'],
-  amphibian:[1.46,.489,.56],military:[1.57,.47,.59,'cab'],armored:[1.74,.74,.61,'cab'],semi:[1.8,1.09,.64,'cab'],
+  amphibian:[1.46,.489,.56],military:[1.57,.47,.59,'cab'],armored:[1.74,.74,.61,'cab'],semi:[1.57,1.09,.64,'cab'],
   ambulance:[1.65,.45,.67,'cab'],firetruck:[1.78,.87,.62,'cab'],
   apc:[2.01,.72,.66],tank:[2.17,.32,.72],bus:[1.77,.53,.62],excavator:[1.92,1.08,.66],
   dragster:[1.48,.25,.74,'canopy'],mech:[2.63,3.59,.88],railtank:[2.39,.46,.82],spider:[3.34,1.15,.79],
-  heli:[1.67,.38,.72],jet:[1.51,.42,.86,'canopy'],b2:[2.08,.38,.86,'canopy'],
+  heli:[1.67,.38,.72],jet:[1.51,.42,.86,'canopy'],b2:[2.22,.85,.86,'canopy'],
   stealth:[1.64,.39,.84,'canopy'],gunship:[1.61,.93,.82],bizjet:[1.97,.7,.72],
   tandem:[2.26,.69,.71],vtol:[1.64,.42,.86,'canopy'],skycar:[1.52,.18,.75,'canopy'],
   yacht:[3.19,3.49,.81],catamaran:[2.28,.31,.79,'canopy'],sub:[2.29,.33,.86],
@@ -45,14 +45,15 @@ const mix=(a,b,u)=>a+(b-a)*u
 // half a metre above the waterline. Only powered machinery rides a lift.
 const profilesByKind={
   mirage:['jet',2,.214],
-  amphibian:['cab',1,.31],armored:['cab',2,.245],semi:['cab',3,.229],
-  ambulance:['cab',1,.31],firetruck:['cab',3,.231],bus:['coach',2,.258],
-  railtank:['track',1,.33],
-  excavator:['track',3,.229],
-  jet:['jet',2,.201],stealth:['jet',2,.214],b2:['jet',2,.211],vtol:['jet',2,.193],
+  armored:['cab',2,.245],railtank:['track',1,.33],
+  jet:['jet',2,.201],stealth:['jet',2,.214],vtol:['jet',2,.193],
   heli:['skid',1,.331],tandem:['skid',2,.24],gunship:['skid',3,.213],bizjet:['coach',2,.255],
   boat:['marine',1,.358],catamaran:['marine',1,.355],sub:['marine',1,.36],
   yacht:['deck',8,.222]
+}
+const utilitySills={
+  excavator:[1.4,1,.34],semi:[1.145,1.34,.44],firetruck:[1.15,1.17,.43],
+  ambulance:[1.15,.59,.36],bus:[1.04,.52,.46],amphibian:[.85,.37,.37]
 }
 const stairsCache=new Map()
 function footpath(kind,seat,side,t,outer,landing,top){
@@ -62,6 +63,17 @@ function footpath(kind,seat,side,t,outer,landing,top){
     const supports=kind==='military'?[[1.11,.491]]:kind==='tank'?[[1.576,.754]]:[[1.456,1.203]]
     const steps=[{x:side*outer,y:0,z:landing},...supports.map(([x,y])=>({x:x*side,y,z:landing}))]
     return {type:'sill',steps,u:supports.length*Math.min(1,Math.max(0,(t-.215)/.295))}
+  }
+  if(kind==='b2'){
+    // Step across the leading edge onto the wing root, then crouch
+    // through the canopy. Both directions share these fixed contacts.
+    const steps=[{x:outer*side,y:0,z:landing},{x:1.4*side,y:.817,z:landing,slope:-.019}]
+    return {type:'sill',steps,brace:[1.21,1.04,.16],u:Math.min(1,Math.max(0,(t-.215)/.295))}
+  }
+  if(utilitySills[kind]){
+    const [x,y,d]=kind==='ambulance'&&seat===2?[.93,.39,.4]:utilitySills[kind]
+    const steps=[{x:outer*side,y:0,z:landing},{x:x*side,y,z:landing}]
+    return {type:'sill',steps,brace:[x,Math.min(1.65,y+.94),d],u:Math.min(1,Math.max(0,(t-.215)/.295))}
   }
   const cab=cabSupports[kind]
   if(cab){
@@ -121,7 +133,7 @@ export function accessAt(kind,seat,side,t,v){
   const behindBoom=kind==='excavator'&&side<0
   const racing=kind==='f1'||kind==='gt1'
   const fireCab=kind==='firetruck'&&seat<2
-  const landing=kind==='military'&&seat>=2?-.7:cabSupports[kind]?.[0][3]??(behindBoom?z-.51:kind==='vtol'?z+.74:racing?z-.26:
+  const landing=kind==='semi'?z+.09:kind==='b2'?3.03:kind==='military'&&seat>=2?-.7:cabSupports[kind]?.[0][3]??(behindBoom?z-.51:kind==='vtol'?z+.74:racing?z-.26:
     hinged?z+(fireCab?.193:-.22):z)
   const rise=seat?Math.min(deck,Math.max(.12,y-.32)):deck
   const wing=kind==='b2'||kind==='mirage'||kind==='stealth'

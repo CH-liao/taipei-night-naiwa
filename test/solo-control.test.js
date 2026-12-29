@@ -10,7 +10,7 @@ import {poseTrack} from '../public/camera.js'
 import {tumble,faceTravel} from '../public/stance.js'
 const dt=1/30
 test('UFO and helicopter hold the last safe flight pose at a facade during a late snapshot',()=>{
-  for(const [kind,z] of [['ufo2',40.1],['heli',40.6]]){
+  for(const [kind,z] of [['ufo2',40.1],['heli',39.9]]){
     const v={id:'local',kind,x:31.5,y:6,z:z+.6,yaw:Math.PI,speed:18,hp:100,seats:['pilot']}
     const track=poseTrack(),bodies=new Map([[v.id,v]])
     track(bodies,0,{tick:0,received:0,syncHz:30})

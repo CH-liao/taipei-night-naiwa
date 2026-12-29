@@ -75,7 +75,7 @@ function advance(v,input,seconds,bodies,poles){
         Object.assign(v,prev)
         v.speed=v.lateral=v.vy=0
         return false
-      })
+      },poles,hit=>postImpact(v,poles,rememberFall,hit))
       continue
     }
     const old={x:v.x,y:v.y,z:v.z,yaw:v.yaw}
@@ -142,7 +142,7 @@ function reconcile(v,goal,dt,bodies,poles){
     const next={...v,x:a+x*f,z:b+z*f,yaw:wrap(yaw+angle*f)}
     if(craft){
       next.y=c+y*f
-      if(craftBlocked(next,bodies)||!marine(v.kind)&&next.y<7&&postImpact(next,poles))break
+      if(craftBlocked(next,bodies,poles)||!marine(v.kind)&&next.y<7&&postImpact(next,poles))break
     }else{
       next.y=roadHeight(next,v.y)+(v.lift||0)
       const hit=contact(next,bodies,poles,v)

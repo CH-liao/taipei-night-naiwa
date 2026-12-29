@@ -36,6 +36,7 @@ function nightSky(){
 const reflections=nightSky()
 const lights=[ice,cyan,amber,red,blue,0xa065ff,0x79ffdf]
 const slots=5+lights.length
+export const paintColumn=slot=>Math.round((slot+.5)*255/slots)
 function table(pixel,srgb=false,rows=1){
   const bytes=new Uint8Array(slots*rows*4)
   for(let i=0;i<slots*rows;i++){
@@ -92,7 +93,7 @@ function swatch(c){
     const lamp=lights.indexOf(c)
     const slot=lamp!==-1?lamp+5:c===enamel?1:c===carbon||c===dark?2:c===rubber?3:c===chrome?4:0
     const rgb=new T.Color(c===enamel?0xffffff:c).multiplyScalar(lamp===-1?255:46)
-    shades.set(c,[rgb.r,rgb.g,rgb.b,Math.round((slot+.5)*255/slots),Math.round(((surface.get(c)??2)+.5)*51)])
+    shades.set(c,[rgb.r,rgb.g,rgb.b,paintColumn(slot),Math.round(((surface.get(c)??2)+.5)*51)])
   }
   return shades.get(c)
 }

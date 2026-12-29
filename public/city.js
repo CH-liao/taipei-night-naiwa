@@ -701,7 +701,8 @@ export function* assembleCity(scene, renderer) {
   yield
   for(const {x,z,w,d,h} of outskirts)skyline(x,z,w,d,h,z< -130?0x453f3b:x>150?0x394146:h>20?0x233549:0x313b42)
   // Eight flared, illuminated sections with a stepped crown.
-  const {base:podium,module:bay,roof,tip}=taipei101
+  const {base:podium,module:bay,roof,tip,width:span101}=taipei101
+  const wide101=span101/12.52
   // Keep only the landmark visible beyond the sector budget. Clamp depth at
   // the back of the frustum without changing the world-space silhouette.
   function landmarkMaterial(){
@@ -722,36 +723,36 @@ export function* assembleCity(scene, renderer) {
   skyline(5,-116,15,15,podium,0x124461)
   for(let j=0;j<8;j++){
     const y=podium+(j+.5)*bay
-    tower(0x156386,5,y,-116,1,1,1,PI/4)
+    tower(0x156386,5,y,-116,wide101,1,wide101,PI/4)
     const trim=[0x7de0cd,0x9cd9cf,0xb1ced6,0xe0c798][Math.floor(j/2)]
     for(let side=0;side<4;side++){
       const yaw=quarter*side
-      surface(6+j%2,5+sin(yaw)*5.665,y,-116+cos(yaw)*5.665,10.98,bay-.16,yaw,1.04,1.7)
+      surface(6+j%2,5+sin(yaw)*5.665*wide101,y,-116+cos(yaw)*5.665*wide101,10.98*wide101,bay-.16,yaw,1.04,1.7)
       for(const edge of [-1,1]){
-        const x=5+sin(yaw)*5.69+edge*4.86*cos(yaw)
-        const z=-116+cos(yaw)*5.69-edge*4.86*sin(yaw)
+        const x=5+sin(yaw)*5.69*wide101+edge*4.86*wide101*cos(yaw)
+        const z=-116+cos(yaw)*5.69*wide101-edge*4.86*wide101*sin(yaw)
         box(0x7eaaa8,x,y,z,.19,bay,.19)
         bulb(trim,x,y+bay*.42,z,.28,.3,.28)
       }
     }
     for(let level=1;level<8;level++){
-      const width=10.18+2.32*level/8
+      const width=(10.18+2.32*level/8)*wide101
       band(0x548e92,5,y-bay/2+level*bay/8,-116,width+.09,.13,width+.09)
     }
-    band(trim,5,y+bay/2-.37,-116,12.66,.48,12.66)
+    band(trim,5,y+bay/2-.37,-116,span101+.14,.48,span101+.14)
     for(const x of [-1,1])for(const z of [-1,1])
-      band(0x74fcea,5+5.64*x,y,-116+5.64*z,.26,bay,.26)
-    box(0x133856,5,y+bay/2-.07,-116,12.52,.14,12.52)
+      band(0x74fcea,5+5.64*wide101*x,y,-116+5.64*wide101*z,.37,bay,.37)
+    box(0x133856,5,y+bay/2-.07,-116,span101,.14,span101)
   }
   for(let j=0;j<3;j++){
-    box(0x437492,5,roof+1.5+j*3,-116,8-2*j,3,8-2*j)
-    band(pearl,5,roof+2.9+j*3,-116,8.14-2*j,.33,8.14-2*j)
+    box(0x437492,5,roof+1.5+j*3,-116,(8-2*j)*wide101,3,(8-2*j)*wide101)
+    band(pearl,5,roof+2.9+j*3,-116,(8-2*j)*wide101+.14,.33,(8-2*j)*wide101+.14)
   }
   band(0x68a6c9,5,roof+11,-116,1.6,4,1.6)
   band(aqua,5,tip-4.5,-116,.4,9,.4)
   for(const y of [9.42,10.32,11.22,12.12])band(pearl,5,roof+y,-116,1.66,.18,1.66)
   band(coral,5,tip-.33,-116,.82,.66,.82)
-  bloom(aqua,5,(roof+podium)/2,-107,28,roof-podium,1)
+  bloom(aqua,5,(roof+podium)/2,-116+span101/2+.5,28*wide101,roof-podium,1)
   bloom(0xff5c7c,5,tip,-115.5,4.3,4.3,1)
   function paperLantern(x,y,z,s=1){
     lantern(0xffffff,x,y,z,.45*s,.6*s,.45*s)

@@ -146,7 +146,7 @@ for(const kind of ['mirage','hive'])test(kind+' E equipment, duration, cooldown 
   assert.ok(children.every(q=>!q.visible))
   model.userData.dispose()
 })
-test('projectile marker scales only the two designated trails',()=>{
+test('projectile markers preserve the three designated trail ratios',()=>{
   const paths=projectileTrails({})
   const width=attrs=>{
     paths.update(0,null)
@@ -156,6 +156,7 @@ test('projectile marker scales only the two designated trails',()=>{
   }
   const ref=width({})
   assert.ok(ref>0)
+  assert.ok(Math.abs(width({tankShell:true})/ref-2)<1e-5)
   assert.ok(Math.abs(width({vehicleRocket:true})/ref-3)<1e-5)
   assert.ok(Math.abs(width({gravityOrb:true})/ref-5)<1e-5)
 })

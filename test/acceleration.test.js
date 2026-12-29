@@ -35,7 +35,7 @@ for(const [fleet,step,fresh] of [[roadSpecs,drive,land],[craftSpecs,fly,sky]]){
     assert.ok(Math.abs(a.speed-boosted)<1,'release has bounded speed change')
     // The same Space input is climb on aircraft and surface braking on
     // cars, boats and the maglev. A submarine uses it to surface.
-    const hop=['buggy','military','dirtbike'].includes(kind)
+    const hop=['buggy','military','dirtbike','mammoth'].includes(kind)
     const brakes=step===drive&&!hop||kind==='maglev'||kind==='boat'||(fleet[kind].marine&&kind!=='sub')
     for(const i of [{z:0},{z:-1},{z:1,brake:true,jump:true}]){
       const normal=structuredClone(b),held=structuredClone(b)

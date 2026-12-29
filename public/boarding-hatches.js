@@ -82,7 +82,8 @@ function aperture(info,m){
   const cover=mode==='canopy'&&m.name==='glass'
   const inner=side*x>0?Math.min(side*x+.07,edge-.32):side*x-.14
   // Leave the track lip and the wheel skirt on the hull as hand/foot holds.
-  const bottom=cover?0:Math.max(.07,deck-.052)
+  const sill=info.climb?.brace&&info.climb.steps.at(-1)
+  const bottom=cover?0:sill?sill.y+.012:Math.max(.07,deck-.052)
   const height=y+1.87
   const p=m.position
   const lip=cover?null:info.low

@@ -31,7 +31,7 @@ export const stations={
   salvo:station({...rocket,speed:148,damage:101,blast:51,radius:4.2,clip:12,interval:.2,reload:4,range:192},1.58,PI,-.09,.77),
   fang:station({...mg,damage:8,splash:2,structure:2.6,range:130},5.4,.36,-.16,.31),
   mammoth:station({...mg,damage:10,splash:2,range:155,spread:.032},4.1,PI,-.69,1.03),
-  hive:station(capacitor('電漿砲',.68,'autocannon',108,155,44,20,3.4,20),5,PI,-PI/2,PI/2),
+  hive:station(capacitor('電漿砲',.5,'autocannon',180,155,62,32,4.2,52,{plasma:true}),5,PI,-PI/2,PI/2),
   mirage:station({...jetCannon,spread:.006,airStructure:20,damage:17,splash:14,structure:4.3,interval:1/13},6,.74,-PI/2,.48),
   mech:station(capacitor('電漿短砲',.4,'autocannon',125,145,49,34,3.2,42),5.6,PI,-1.46,1.14),
   railtank:station(capacitor('電磁軌道砲',2.6,'cannon',202,240,380,28,2,380,{piercing:true}),3.32,PI,-1.46,.94),
@@ -43,7 +43,7 @@ export const stations={
   heli:station(mg,6,2,-PI/2,.22),tandem:station(mg,6,2,-PI/2,.21),
   bizjet:station(mg,6,.74,-PI/2,.22),skycar:station(mg,6,1.75,-PI/2,.32),
   jetpack:station(mg,6,2,-PI/2,0.54),
-  tank:station(cannon,4.2,PI,-1.46,1.18),apc:station(autocannon,4.9,PI,-1.46,1.18),
+  tank:station({...cannon,speed:188,tankShell:true},4.2,PI,-1.46,1.18),apc:station(autocannon,4.9,PI,-1.46,1.18),
   military:station(mg,6,PI,-1.46,1.18),gunship:station(chain,5.6,2,-PI/2,.28),
   b2:station(mg,5,.74,-PI/2,0.48),
   jet:station(jetCannon,6,.74,-PI/2,0.48),stealth:station({...jetCannon,spread:.007,airStructure:18},6,.74,-PI/2,0.48),
@@ -60,28 +60,18 @@ export const missileMode=(kind,coax,aim)=>fighter(kind)?!!coax:guided(kind)&&!!a
 export const hasSecondary=kind=>fighter(kind)||['hive','fang','frigate','b2','tank','hoverbike','railtank','spider'].includes(kind)
 const lightMG={...mg,name:'同軸輕機槍'}
 const venom={name:'腐蝕毒液',clip:3,interval:.6,reload:4,voice:'webShot',speed:83,range:112,damage:11,radius:.15,venom:true,ticks:5,tickDamage:5}
-export const bomb={...magazine,interval:.35,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:184,blast:155,radius:11,impulse:.78}
+export const bomb={...magazine,clip:16,interval:.35,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:184,blast:155,radius:11,impulse:.78}
 export const fangRack={...rocket,clip:2,interval:1.3,reload:6,damage:128,blast:62,radius:3.9,range:132}
 const flak={...cannonBase,name:'防空機砲',interval:.115,damage:14,splash:6,structure:4,burstRadius:2.2,range:196}
-const forceCannon=capacitor('原力炮',8,'cannon',0,185,0,0,0,0,{forceBeam:true})
+const forceCannon=capacitor('原力炮',5,'cannon',0,185,0,0,0,0,{forceBeam:true,beamWidth:9.6})
 export const gunOf=v=>v.coax&&v.kind==='hive'?forceCannon:v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 export function bombRelease(v){
-  const s=sin(v.yaw),c=cos(v.yaw),side=v.lateral||0
-  return {x:v.x,z:v.z,y:v.y-.18,vx:s*v.speed+c*side,vz:c*v.speed-s*side,vy:v.vy-2}
+  return {x:v.x,z:v.z,y:v.y-.18,vx:0,vz:0,vy:-2}
 }
-// Sweep short chords along the same parabolic arc used on the server.
+// With no horizontal drift one vertical trace covers the full descent.
 // Use static terrain and structures. Moving vehicles can intercept the bomb.
 export function bombImpact(v,poles){
-  const g=bombRelease(v),dt=.1
-  for(let i=0;i<140;i++){
-    const dy=g.vy-4.905*dt,speed=max(.0001,hypot(g.vx,dy,g.vz))
-    const dir={x:g.vx/speed,y:dy/speed,z:g.vz/speed}
-    const {end}=traceScene(null,g,dir,speed*dt,[],[],null,poles)
-    if(distance(g,end)<speed*dt-1e-6)return end
-    Object.assign(g,end)
-    g.vy-=9.81*dt
-  }
-  return g
+  return traceScene(null,bombRelease(v),{x:0,y:-1,z:0},1024,[],[],null,poles).end
 }
 // Rotation columns of the rendered chassis (Y X Z). Transposition converts
 // the centred world ray to a local gun solution even while banked.

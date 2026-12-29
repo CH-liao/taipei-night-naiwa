@@ -73,21 +73,39 @@ export function sortie(world,v,p,bodies,dt){
   }
 }
 
-// A solid beam terminates at the first blocking surface. Sample its centre,
-// two concentric rings and the axes of narrow street furniture on discharge.
+// Trace only on discharge. Keep the ring spacing near the original beam
+// radius and include narrow targets between spokes, stopping at first cover.
 export function forceShot(world,v,p,bodies,pose,gun){
   const {muzzle:o,dir:d}=pose,peers=bodies.filter(a=>a!==v)
   const actors=world.actors.filter(a=>!a.vehicle&&a!==p)
-  const radius=1.6,n=Math.hypot(d.x,d.z)
+  const radius=gun.beamWidth/2,n=Math.hypot(d.x,d.z)
   const right=n?{x:d.z/n,y:0,z:-d.x/n}:{x:1,y:0,z:0}
   const up={x:d.y*right.z,y:n,z:-d.y*right.x}
   let length=gun.range,contact=null
-  for(let i=0;i<25;i++){
-    const a=i*Math.PI/(i<=8?4:8),r=i===0?0:i<=8?.77:1.47
-    const start=ahead(ahead(o,right,r*Math.cos(a)),up,r*Math.sin(a))
+  function sample(x,y){
+    const start=ahead(ahead(o,right,x),up,y)
     const hit=traceScene(p,start,d,length,peers,actors,null,world.poles)
     const dist=ray(start,hit.end).r
     if(dist<length-1e-5){length=dist;contact=hit}
+  }
+  sample(0,0)
+  for(let ring=1;ring<=3;ring++){
+    const r=radius*ring/3-.06
+    for(let i=0;i<8*ring;i++){
+      const angle=i*Math.PI/(4*ring)
+      sample(r*Math.cos(angle),r*Math.sin(angle))
+    }
+  }
+  for(const a of [...actors,...peers]){
+    if(!a.hp)continue
+    const pos=lockPoint(a),x=pos.x-o.x,y=pos.y-o.y,z=pos.z-o.z
+    const t=x*d.x+y*d.y+z*d.z
+    if(t<0||t>length+10)continue
+    const h=x*right.x+z*right.z,k=x*up.x+y*up.y+z*up.z
+    const dist=Math.hypot(h,k)
+    if(dist>radius+(a.seats?2:.6))continue
+    const scale=dist>radius?radius/dist:1
+    sample(h*scale,k*scale)
   }
   for(const prop of streetProps){
     const item=world.debris.get(prop.id)??prop
