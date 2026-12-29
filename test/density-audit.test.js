@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readdirSync,readFileSync} from 'node:fs'
+import {districtLightMap} from '../public/district-light.js'
 import {metrics} from '../tools/density-report.js'
 import {decor,solids,blocks} from '../public/world-regions.js'
 import {nearbyWalls} from '../public/map.js'
@@ -112,6 +113,29 @@ test('One sign atlas · no portrait overlaps, no unregistered campus panels',t=>
     used.push({x,y,w,h})
   }
   texture.dispose()
+})
+
+test('Distant and close street surfaces share one bounded contact, shadow and spill mask',()=>{
+  const map=districtLightMap([{x:0,z:0,w:4,d:4,h:15,base:0,style:'campus'}],[
+    {kind:'tree',x:23,z:47,scale:1},{kind:'street',part:'lamp',x:15,z:16},
+    {kind:'street',part:'vending',x:42,z:0}])
+  const {width,height,data}=map.image
+  assert.equal(width,height)
+  assert.ok(data.byteLength<=16*1024*1024)
+  const read=(x,z,c)=>data[((z+height/2)*width+x+width/2)*4+c]
+  assert.ok(read(0,0,0)>read(-4,-4,0))
+  assert.ok(read(-7,-6,1)>read(7,6,1))
+  assert.ok(read(23,47,0)>0&&read(20,45,1)>0)
+  assert.ok(read(15,16,2)>0&&read(42,0,3)>0)
+  map.dispose()
+})
+
+test('Library furniture, park landscaping and street planting reach the interior sites',()=>{
+  const bench=(x,z,part)=>decor.some(o=>o.kind==='street'&&o.part===part&&o.x===x&&o.z===z)
+  assert.ok(bench(188,494,'rest')&&bench(188,538,'rest')&&bench(200,498,'board'))
+  const trees=decor.filter(o=>o.kind==='tree'&&o.planted)
+  assert.ok(trees.filter(o=>o.x>=0&&o.x<=168&&o.z>=-933&&o.z<=-796).length>=16)
+  assert.ok(trees.filter(o=>o.x>=96&&o.x<=288&&Math.abs(o.z+480)<20).length>=12)
 })
 
 test('High quality, view distance, three point lights and the 1.5 ms sector budget remain intact',t=>{

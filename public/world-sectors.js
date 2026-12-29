@@ -8,6 +8,7 @@ import {structure} from './metropolitan.js'
 import {cityTime} from './urban.js'
 import {cityDisplays,sectorDisplays,marketRoof} from './city-services.js'
 import {stallPlan,menus,orders} from './market.js'
+import {lightDistrict} from './district-light.js'
 import {districtAtlas,pavingGrain} from './district-atlas.js'
 import {districtBays} from './district-bays.js'
 import {foodCart,stationCanopy,smartStop,parkingLights} from './street-furniture.js'
@@ -164,6 +165,22 @@ function* buildSector(spec,shared,job){
     const y=base(x,z),top=across?.016:.006
     if(!runway&&type!=='bridge'&&!express&&type!=='hill'&&type!=='tunnel'&&type!=='parking'){
       band(0,w+4,-.023,0x878278)
+      // The pavement reaches the shopfronts, including the station and
+      // scooter bays six metres from the kerb. Keep the campus turf intact.
+      const campus=x>=-96&&x<=288&&z>=384&&z<=840
+      if(!campus&&interior&&abs(y)<.03&&(type==='road'||type==='boulevard'||type==='oneway')){
+        const sidewalk=x< -448&&z>=-192&&z<=288?0x927060:0x9d9586
+        band(0,w+17.4,across?-.037:-.04,sidewalk)
+        for(const s of [-1,1]){
+          band(s*(w/2+2.1),.33,-.021,0xbca058)
+          band(s*(w/2+1.87),.045,-.019,0x584e44)
+          band(s*(w/2+.58),.44,-.018,0x67696b)
+          if(phase%4===2){
+            band(s*(w/2+.58),.38,.007,0x272d31,1.2)
+            for(let i=-3;i<=3;i++)band(s*(w/2+.58),.37,.014,0x727370,.043,i*.16)
+          }
+        }
+      }
     }
     band(0,w,top,runway?0x484b52:type==='trail'?0x806952:0x33383f)
     if(type==='hill'){
@@ -906,6 +923,7 @@ export function createSectors(parent){
     text:new T.MeshBasicMaterial({map:texture,side:T.FrontSide}),services:cityDisplays(),
     street:new T.MeshPhongMaterial({vertexColors:true,map:pavingGrain(),specular:0x393b3d,shininess:25})
   }
+  const sky=lightDistrict(shared,solids,decor)
   const breeze={value:0},shower={value:0}
   // Only the green portions of the canopy move. Keep the trunk, footings
   // and contact geometry steady. The same pass is used in the rear mirror.
@@ -937,6 +955,7 @@ export function createSectors(parent){
     breeze.value=performance.now()*.001
     if(Math.abs(tick-litAt)>5){
       const {night,rain}=cityTime(tick/30)
+      sky.set(night,rain)
       shower.value=rain
       shared.glow.color.setScalar(.63+.55*night+.095*rain)
       shared.text.color.setScalar(.84+.27*night)

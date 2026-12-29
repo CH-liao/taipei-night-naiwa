@@ -218,6 +218,23 @@ export function installStreetDetail(env,reserves){
   row('ntust','flowers',1,along(208,6,12,x=>[x,800]))
   row('ntust','lamp',1,along(6,6,22,x=>[x,789]))
   row('ntust','rest',1,along(11,6,22,x=>[x,789]))
+  // Face the paired reading gardens towards the library steps.
+  row('ntu','rest',1,[[188,494]])
+  row('ntu','rest',-1,[[188,538]])
+  row('ntu','board',1,[[200,498]])
+  // Interior shade and food stops along the park's north promenade.
+  // Keep the axis of each paved walk clear for approach and boarding.
+  row('park','tree',1,[20,30,40,50,60,70,120].map(x=>[x,-912]))
+  row('park','tree',1,[20,40,50,60,100,110,130].map(x=>[x,-892]))
+  row('park','tree',1,[[60,-853],[100,-853],[110,-853],[70,-820]])
+  row('park','rest',1,[[25,-907],[55,-907],[110,-889],[66,-851]])
+  row('park','vending',1,[[116,-888],[21,-886]])
+  row('park','flowers',1,[[40,-907],[70,-907],[100,-907],[110,-907],[60,-848],[100,-848]])
+  for(const side of [-1,1]){
+    row('beiping','tree',side,along(104,12,16,x=>[x,-480-side*15]))
+    row('beiping','rest',side,along(111,6,32,x=>[x,-480-side*13]))
+    row('beiping','flowers',side,along(116,6,32,x=>[x,-480-side*13]))
+  }
   // Distribute the remaining campus furniture on both interior and curb sites.
   rows.ntust.sort((a,b)=>a.key-b.key)
   const plannedTrees=decor.filter(o=>o.planted&&inZone(o,zones.ntust)).length

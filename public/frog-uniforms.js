@@ -21,11 +21,17 @@ export function dressCrew(job,{orb,box,disc},near){
     box('torso',cream,0,.829,.352,.143,.114,.023)
     box('torso',green,0,.846,.368,.117,.026,.012)
     box('torso',cream,0,.86,-.307,.33,.084,.051)
-    // A two-piece pennant skinned into both existing distance meshes.
+    // Two split tails share the moving flag bone at both detail levels.
     box('hand1',cream,0,.19,0,.019,.69,.019)
     box('pennant',shirt,.148,0,0,.308,.17,.013)
     box('pennant',cream,.154,-.047,.002,.313,.032,.017,.09)
     box('pennant',green,.255,.055,.002,.094,.052,.019)
+    for(const s of sides){
+      const dye=s>0?green:shirt
+      box('pennant',dye,.362,s*.048-.014,0,.141,.042,.009,-.19)
+      box('pennant',dye,.48,s*.048-.018,0,.117,.035,.008,.16)
+      box('pennant',dye,.574,s*.048-.022,0,.09,.025,.007,-.32)
+    }
     if(near)box('pennant',cream,.075,.041,.002,.066,.053,.021,.55)
   }else if(job==='student'){
     for(const d of sides)bib(d,ink,.2,.93,.28,.052,.268,-.12)

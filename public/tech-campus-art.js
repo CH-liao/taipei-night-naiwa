@@ -8,11 +8,11 @@ const gold=0xffc475,blue=0x7de2f7,amber=0xff914a,slate=0x39617b
 // The opaque inner shells and stepped rooflines are the simulation solids.
 const cladding={
   glass:[54,0xb0dcef,0x9aa6ab,blue],terrace:[55,0xfff5e7,0x923d32,gold],
-  gallery:[57,0xc5e2f5,0xd9cfb9,0xffde98],tower:[54,0xdbfcff,0x3c6879,blue],
-  engine:[55,0xa9c6de,0x435f7b,blue],civic:[57,0xffe8ba,stone,gold],
-  diner:[54,0xffc798,0x994524,amber],forum:[55,0xffebda,0xb4603d,gold],
-  green:[54,0xa5d7be,0x487559,0xd8ffbb],dorm:[57,0xffd6ae,0xac6c50,gold],
-  theatre:[57,0xd8d0c5,0x926241,gold],vault:[54,0x8ec5d3,0x498295,blue],
+  gallery:[47,0xc5e2f5,0xd9cfb9,0xffde98],tower:[54,0xdbfcff,0x3c6879,blue],
+  engine:[55,0xa9c6de,0x435f7b,blue],civic:[48,0xffe8ba,stone,gold],
+  diner:[45,0xffc798,0x994524,amber],forum:[49,0xffebda,0xb4603d,gold],
+  green:[54,0xa5d7be,0x487559,0xd8ffbb],dorm:[50,0xffd6ae,0xac6c50,gold],
+  theatre:[49,0xd8d0c5,0x926241,gold],vault:[54,0x8ec5d3,0x498295,blue],
   fins:[54,0xd2dadd,0xb5aea0,0xffe5a8]
 }
 // Walls below the steel vault are solid acoustic panels with just one
@@ -27,8 +27,8 @@ function gymEnvelope({x,z,w,d,h},{box,beam,detail,light,bays,panel}){
     box(edge,1.9,z,.27,3.8,d,oxide)
     // Recessed high windows and uninterrupted ventilation rails.
     for(let i=-2;i<=2;i++){
-      bays.panel(40,x+i*w/5,12.18,face+s*.068,s,0,w/5,3.56,0xd1f6e9)
-      bays.panel(40,edge+s*.068,12.18,z+i*d/5,0,-s,d/5,3.56,0xc6ecd9)
+      bays.panel(47,x+i*w/5,12.18,face+s*.068,s,0,w/5,3.56,0xd1f6e9)
+      bays.panel(47,edge+s*.068,12.18,z+i*d/5,0,-s,d/5,3.56,0xc6ecd9)
     }
     for(const [y,t,c] of [[4,.38,spruce],[10.34,.51,oxide],[14.9,2.03,spruce]]){
       box(x,y,face,w,t,.38,c)
@@ -97,6 +97,91 @@ function towerReturn(id,b,floors,{box,light,panel}){
     for(const s of both)box(x+s*w/2,y,z,.37,width,d,shade)
   }
 }
+// 47..50 are the atlas's two-storey ribbon, slit, fin and loggia
+// windows. Alternate handedness and pane temperature across adjoining bays.
+const teachingWindows={t1:48,t2:47,t3:49,t4:2}
+const teachingTrim={t1:0xbdb3a1,t2:0x74979e,t3:0xac7352,t4:0xebe2c7}
+const windowHues=[0xfff6e9,0xd6e1e8,0xf5efe2,0xb5c9d8,0xffe9c8]
+function academicBays(o,b,floors,{box,detail,light,bays}){
+  const {x,z,w,d,h,base}=b,{id,design,side}=o
+  const dorm=design==='dorm',ad=id==='ad',front=z+side*d/2
+  const tile=teachingWindows[id]??cladding[design][0],trim=teachingTrim[id]??cladding[design][2],rise=h/floors
+  const count=ceil(w/(dorm?10.7:12))
+  for(const [a,c,length,offset] of [[1,0,w,d/2],[0,-1,d,w/2],[-1,0,w,d/2],[0,1,d,w/2]]){
+    if(id==='ad'&&c<0&&!base)continue
+    const n=c?ceil(d/10):count,span=length/n
+    for(let i=0;i<n;i++){
+      const u=(i+.5)*span-length/2
+      const X=x+a*u-c*(offset+.031),Z=z+c*u+a*(offset+.031)
+      for(let j=0;j<floors;){
+        const single=!j&&floors%2,levels=single?1:2
+        const k=Math.floor(abs(i*7+j*3+x+z+a*3+c))
+        const pane=single?(dorm?39:45):dorm&&c?3:tile
+        bays.panel(k%2?-pane:pane,X,base+(j+levels/2)*rise,Z,a,c,span,levels*rise,
+          windowHues[k%windowHues.length])
+        j+=levels
+      }
+    }
+  }
+  for(const s of both){
+    const face=z+s*d/2,edge=x+s*w/2
+    box(x,base+.32,face,w,.64,.22,gunmetal)
+    box(edge,base+.32,z,.22,.64,d,gunmetal)
+    for(let i=1;i<floors;i++){
+      const y=base+i*rise
+      box(edge,y,z,.32,.23,d,trim)
+      if(ad||s!==side)box(x,y,face,w,.22,.4,trim)
+    }
+    // Painted downpipes run outside the balconies and terminate in shoes.
+    const pipe=x+s*(w/2-.64)
+    detail(pipe,base+h/2,front+side*.2,.11,h,.1,gunmetal)
+    detail(pipe,base+.38,front+side*.21,.15,.68,.15,iron)
+    for(let i=1;i<floors;i++)detail(pipe,base+i*rise+.2,front+side*.2,.17,.11,.15,stone)
+  }
+  if(!ad){
+    // Masonry stair core on the back, with stair landings visible at
+    // half-storey intervals and glazed end walls at the balcony returns.
+    const core=x+(x<0?-1:1)*w*.26,back=z-side*d/2
+    box(core,h/2,back-side*.08,4.36,h,.32,trim)
+    for(let j=0;j<floors;j++){
+      const y=rise*(j+.58)
+      bays.panel(45,core,y,back-side*.25,-side,0,3.27,1.74,j%3?0x9db6bd:0xffd49c)
+      detail(core,y-.92,back-side*.23,3.51,.12,.19,stone)
+    }
+    for(const s of both){
+      box(x+s*w/2,h/2,z+d*.26,.32,h,.59,trim)
+      if(dorm)for(let i=1;i<floors;i+=2){
+        const y=i*rise+.86
+        box(x+s*(w/2+.09),y,z-d*.2,.33,.77,1.24,white)
+        detail(x+s*(w/2+.261),y,z-d*.2,.049,.58,.87,gunmetal)
+      }
+    }
+  }
+  if(ad){
+    for(let i=-3;i<=3;i++){
+      const v=x+i*(w-1)/6
+      box(v,base+h/2,front-.04,.54,h,.46,stone)
+      box(v,base+h-.39,front-.18,.82,.53,.43,white)
+      if(!base&&i){
+        box(v,.46,front-.12,.78,.92,.39,gunmetal)
+        detail(v,2.23,front-.25,.19,.58,.11,iron)
+        light(v,2.31,front-.33,.15,.28,.089,gold)
+      }
+    }
+    if(!base){
+      const z0=front-o.awning.d+.44
+      for(const s of both){
+        const u=x+s*(o.awning.w/2-.5)
+        box(u,.35,z0,.63,.7,.63,gunmetal)
+        box(u,5.23,z0,.82,.5,.82,stone)
+        for(let i=-1;i<=1;i++)detail(u+i*.14,2.87,z0-.25,.032,4.27,.047,0x806b54)
+      }
+      box(x,5.92,front-1.6,17.26,.16,3.51,stone)
+      for(let i=-3;i<=3;i++)detail(x+i*2.55,5.34,front-1.58,.16,.31,3.15,stone)
+    }
+  }
+}
+
 function elevations(o,kit){
   const {bays,box,detail,light,beam}=kit
   if(o.id==='gym')return gymEnvelope(o,kit)
@@ -106,13 +191,18 @@ function elevations(o,kit){
     const {x,z,w,d,h,base}=b
     const floors=max(1,Math.round(h/(id==='tr'?4:3.55)))
     const top=base+h,front=z+side*d/2
-    for(const [a,c,length,offset] of [[1,0,w,d/2],[0,-1,d,w/2],[-1,0,w,d/2],[0,1,d,w/2]]){
-      if((id==='ad'&&c<0)||(id==='lib'&&c>0))continue
+    if(design==='dorm'||design==='gallery'||design==='civic')academicBays(o,b,floors,kit)
+    else for(const [a,c,length,offset] of [[1,0,w,d/2],[0,-1,d,w/2],[-1,0,w,d/2],[0,1,d,w/2]]){
+      if(id==='lib'&&c>0)continue
       const cols=ceil(length/13),span=length/cols,rows=ceil(floors/2)
       for(let i=0;i<cols;i++){
         const u=(i+.5)*span-length/2
-        for(let j=0;j<rows;j++)bays.panel(tile,x+a*u-c*(offset+.02),base+(j+.5)*h/rows,
-          z+c*u+a*(offset+.02),a,c,span,h/rows,tint)
+        for(let j=0;j<rows;j++){
+          const variant=abs(Math.round(x+z)+i+3*j+c*2-a)
+          const shade=variant%5===0?0xffe3bf:variant%7===0?0x8eacb8:tint
+          bays.panel(variant%2?-tile:tile,x+a*u-c*(offset+.02),base+(j+.5)*h/rows,
+            z+c*u+a*(offset+.02),a,c,span,h/rows,shade)
+        }
       }
     }
     for(const s of both){
@@ -137,7 +227,8 @@ function elevations(o,kit){
       for(let i=1;i<n;i++){
         const dx=(i/n-.5)*w,v=front+side*.17
         const depth=design==='fins'?.52+.34*cos(2*PI*dx/w):.41
-        box(x+dx,base+h/2,v,design==='green'?.48:.18,h,depth,trim)
+        const lintel=!base&&abs(dx)<8?5.8:0
+        box(x+dx,base+(h+lintel)/2,v,design==='green'?.48:.18,h-lintel,depth,trim)
         if(design==='green')for(let j=1;j<floors;j++){
           box(x+dx,base+h*j/floors,v+side*.26,1.1,.51,.4,0x406d46)
           detail(x+dx,base+h*j/floors+.34,v+side*.27,.84,.31,.26,0x83a957)
@@ -152,12 +243,18 @@ function elevations(o,kit){
       for(let i=2;i<floors;i++){
         const y=base+h*i/floors
         box(x,y,front+side*.38,w,.19,.84,stone)
-        box(x,y+.61,front+side*.79,w,.93,.11,trim)
+        box(x,y+.34,front+side*.79,w,.48,.11,trim)
+        detail(x,y+.84,front+side*.79,w,.062,.095,gunmetal)
+        for(let k=0;k<13;k++)detail(x+(k-6)*(w-.36)/12,y+.82,front+side*.79,.055,.59,.08,iron)
         detail(x,y+1.13,front+side*.8,w,.09,.13,iron)
         if(design==='dorm')for(let j=-2;j<=2;j++){
+          if((x+i+2*j)%4===0)continue
           const u=x+5.64*j
           detail(u,y+1.26,front+side*.33,1.02,.62,.46,white)
           detail(u+.13,y+1.26,front+side*.57,.49,.42,.07,gunmetal)
+          detail(u-.42,y+1.78,front+side*.15,.071,.87,.077,0xb09472)
+          detail(u-.26,y+2.18,front+side*.15,.34,.073,.078,stone)
+          for(let k=-1;k<=1;k++)detail(u+.13,y+1.26+.115*k,front+side*.61,.49,.032,.039,white)
         }
       }
       const n=ceil(w/(design==='dorm'?2.85:5))
@@ -173,15 +270,134 @@ function elevations(o,kit){
     }
   }
 }
+// A shallow display case with an opaque shop interior, visible stock,
+// then the actual glazing and the front frame. Fine wares share the
+// near-detail batch. The whole storefront remains legible from the road.
+function counter(kit,x,z,s,w,name,color,theme){
+  const {box,round,panel,light,bays,detail}=kit
+  const mail=name===S.post,shop=name===S.store,coffee=name===S.coffee
+  const waffle=name===S.waffle,tea=name===S.tea
+  const wood=waffle?0x7e4123:coffee?0x764126:mail?0x1c684e:shop?0x19756b:0xa1633b
+  const frame=shop||mail?white:wood,top=waffle?2.55:2.8
+  const signHeight=waffle?.73:name===S.third?.72:1.04,signY=top+signHeight/2+.04
+  const depth=waffle?.11:.39
+  const at=r=>z+s*(depth+r)
+  const yaw=s<0?PI:0,items=[0xd05034,0xffc757,0xebdfbe,0x498673,0x946343]
+  box(x,top/2,at(-.12),w,top,.24,wood)
+  const tile=shop?8:mail?10:coffee?45:tea?15:13
+  const rooms=w>12?2:1
+  for(let i=0;i<rooms;i++){
+    const u=x+w*((i+.5)/rooms-.5)
+    bays.panel(tile,u,top*.51,at(.018),s,0,w/rooms-.07,top-.11,0xffe9c6)
+  }
+  const windows=shop||mail?4:3,pitch=w/windows
+  for(let i=0;i<windows;i++){
+    const u=x-w*.5+pitch*(i+.5)
+    if(!waffle&&(mail||shop||!i)){
+      bays.glass(u,top*.55,at(.24),pitch-.1,top*.81,.028,0x8cbcc4)
+    }
+    light(u,top-.16,at(.155),pitch-.26,.055,.14,shop||mail?0xdafff2:0xffdb91)
+  }
+  for(let i=0;i<=windows;i++)box(x-w*.5+i*pitch,top/2,at(.21),.1,top,.14,frame)
+  box(x,.23,at(.135),w,.46,.29,wood)
+  box(x,signY,at(.1),w+.12,signHeight+.1,.41,iron)
+  panel(x,signY,at(.32),w-.13,signHeight,name,yaw,theme)
+  light(x,top+.016,at(.302),w,.086,.067,color)
+  for(const t of both)light(x+t*(w/2-.05),signY,at(.315),.074,signHeight,.045,color)
+  if(shop){
+    // Aisles behind the refrigerator doors, each with price strips.
+    for(const t of both)for(let j=0;j<4;j++){
+      const px=x+t*w*.33,py=.51+j*.42
+      detail(px,py,at(.12),w*.29,.057,.17,white)
+      for(let i=-3;i<=3;i++){
+        const h=.17+.038*((i+j+3)%4)
+        detail(px+i*.377,py+h/2+.04,at(.11),.27,h,.126,items[(i+3+j*3)%5])
+        detail(px+i*.377,py-.012,at(.216),.125,.071,.018,0xffd067)
+      }
+    }
+    for(const t of both){
+      box(x+t*.88,1.45,at(.271),.058,2.67,.053,iron)
+      detail(x+t*.127,1.18,at(.31),.045,.58,.06,white)
+    }
+    light(x,2.16,at(.275),w,.093,.023,color)
+    return
+  }
+  box(x,.56,at(.15),w-.21,.89,.32,wood)
+  box(x,1.027,at(.195),w-.08,.103,.39,stone)
+  if(mail){
+    // Counter windows, a scale and numbered parcel cubbies.
+    for(let i=-1;i<=1;i++){
+      const X=x+i*pitch
+      detail(X,1.27,at(.154),.72,.32,.12,gunmetal)
+      detail(X,1.28,at(.221),.59,.227,.024,0x9bdacb)
+      detail(X+.81,1.14,at(.26),.58,.105,.24,white)
+      detail(X,2.36,at(.28),.78,.21,.045,0x1a584b)
+    }
+    for(const t of both){
+      const u=x+t*w*.421
+      for(let i=0;i<3;i++)for(let j=0;j<2;j++){
+        const py=1.24+i*.37,px=u+(j-.5)*.69
+        detail(px,py,at(.1),.64,.33,.13,0xd0bc94)
+        detail(px+.11,py,at(.18),.233,.065,.055,iron)
+      }
+    }
+    return
+  }
+  // Chalkboard, pick-up hatch, pendants, coffee machine or food trays.
+  const board=x+s*w*.29,bw=min(w*.29,2.54)
+  box(board,1.89,at(.064),bw,1.22,.092,0x203632)
+  for(let j=0;j<5;j++){
+    const y=2.32-j*.207
+    detail(board-s*bw*.129,y,at(.117),bw*(j%2?.42:.53),.043,.016,j?white:gold)
+    detail(board+s*bw*.317,y,at(.117),bw*.13,.053,.016,0xfac980)
+  }
+  for(const t of both){
+    const u=x+t*w*.195
+    detail(u,top-.23,at(.29),.024,.44,.024,iron)
+    round(u,top-.448,at(.29),.34,.17,.34,wood)
+    light(u,top-.538,at(.29),.205,.069,.19,0xffdc89)
+  }
+  if(coffee||tea){
+    const px=x-s*w*.31
+    detail(px,1.43,at(.176),1.29,.67,.253,coffee?gunmetal:0x42a398)
+    for(const t of both){
+      detail(px+t*.31,1.42,at(.32),.43,.34,.067,iron)
+      round(px+t*.31,1.84,at(.192),.34,.25,.34,coffee?0x4b281c:0xd79451)
+    }
+    for(let i=-2;i<=2;i++){
+      const u=x+i*.32
+      round(u,1.229,at(.23),.201,.313,.201,i%2?white:0xe2b06c)
+      detail(u,1.406,at(.238),.213,.034,.21,white)
+      if(tea)detail(u,1.484,at(.238),.022,.21,.022,iron)
+    }
+  }else for(let i=-2;i<=2;i++){
+    const u=x+i*w*.09
+    detail(u,1.112,at(.184),w*.08,.062,.31,white)
+    if(waffle){
+      round(u,1.196,at(.18),.293,.108,.293,0xc17b29)
+      for(let j=-1;j<=1;j++)detail(u+j*.067,1.256,at(.18),.017,.013,.224,0x89501b)
+    }else{
+      detail(u,1.193,at(.15),w*.069,.103,.22,items[i+2])
+      detail(u,1.166,at(.32),.229,.146,.027,white)
+    }
+  }
+}
+
 function entrance(o,kit){
   const {x,z,w,d,h,id,design,label,side,awning}=o
   const {box,light,detail,panel,bays,quad}=kit
   const [,,trim,lamp]=cladding[design],face=z+side*d/2,yaw=side<0?PI:0
-  const labelY=id==='third'?4.97:id==='ib'?37:id==='t4'?13.4:min(o.b.h-1.56,9.7)
+  const labelY=id==='ib'?37:id==='t4'?13.4:min(o.b.h-1.56,9.7)
   const labelW=min(w-.8,max(8,label.length*1.62))
   const depth=design==='gallery'||design==='dorm'?1.02:.64
-  box(x,labelY,face+side*(depth/2),labelW+.2,2.06,depth,iron)
-  panel(x,labelY,face+side*(depth+.03),labelW,1.9,label,yaw,id==='third'?'gold':'blue')
+  if(id!=='third'){
+    box(x,labelY,face+side*(depth/2),labelW+.2,2.06,depth,iron)
+    panel(x,labelY,face+side*(depth+.03),labelW,1.9,label,yaw,'blue')
+    for(const s of both){
+      detail(x+s*(labelW/2+.06),labelY,face+side*depth,.117,2.05,.092,trim)
+      detail(x,labelY+s*.99,face+side*depth,labelW,.09,.116,trim)
+    }
+  }
   if(id==='au'){
     panel(x-w/2-.06,6,z,9,1.5,label,-PI/2,'gold')
     for(let i=0;i<5;i++)box(x-w/2-.16,1.78+i*1.8,z,.37,.27,10-i,trim)
@@ -192,19 +408,36 @@ function entrance(o,kit){
   quad(x,apronZ,awning.w+.4,6,-.026,0xb1a696)
   for(let i=-1;i<=1;i++)quad(x+i*awning.w*.33,apronZ,.065,6,-.024,0x806d58)
   const level=awning.base,threshold=id==='ib'||id==='ad'?.64:0
-  const width=awning.w-1.9,n=ceil(width/2.2)
+  const width=awning.w-1.9,n=ceil(width/5.25)
   const wall=id==='ib'||id==='lib'||id==='ia'?7.25:level
-  box(x,wall/2,face+side*.16,width,wall,.15,iron)
-  for(let i=0;i<n;i++){
-    const u=x+width*((i+.5)/n-.5)
-    bays.panel(54,u,wall/2,face+side*.25,side,0,width/n-.11,wall-.15,
-      id==='third'||id==='s'?0xffb886:0xc6e5fe)
-    detail(u,level-.37,face+side*.27,width/n-.28,.15,.09,white)
-  }
-  for(const s of both){
-    box(x+s*.83,(level+threshold)/2,face+side*.32,1.58,level-threshold,.08,slate)
-    detail(x+s*.17,threshold+1.13,face+side*.4,.07,.69,.06,stone)
-    box(x+s*1.68,(threshold+level)/2,face+side*.39,.12,level-threshold,.16,trim)
+  const door=2.73,head=threshold+door
+  if(id!=='third'){
+    box(x,wall/2,face+side*.12,width,wall,.187,iron)
+    for(let i=0;i<n;i++){
+      const u=x+width*((i+.5)/n-.5)
+      bays.panel(i%2?-45:45,u,wall/2,face+side*.227,side,0,width/n-.12,wall-.15,
+        id==='s'||id==='ad'?0xffdbb5:0xbad3df)
+      box(u-width/n*.5,wall*.5,face+side*.233,.092,wall,.11,trim)
+      detail(u,level-.37,face+side*.287,width/n-.28,.15,.09,white)
+    }
+    // Vestibule includes a lit transom, paired handles, push rails,
+    // brushed kick plates and a recessed entry reader.
+    const entrance=face+side*.37
+    box(x,threshold+door/2,entrance,3.36,door,.089,iron)
+    bays.panel(45,x,threshold+door/2,entrance+side*.054,side,0,3.22,door-.12,0x92b9c2)
+    bays.glass(x,threshold+door/2,entrance+side*.085,3.22,door-.135,.028,0x46768a)
+    box(x,head+.042,entrance,3.68,.17,.29,trim)
+    light(x,head-.084,entrance+side*.16,3.19,.068,.032,lamp)
+    for(const s of both){
+      box(x+s*1.68,(level+threshold)/2,entrance,.13,level-threshold,.2,trim)
+      detail(x+s*.829,threshold+.185,entrance+side*.121,1.53,.277,.026,gunmetal)
+      detail(x+s*.826,threshold+1.13,entrance+side*.114,1.58,.086,.038,white)
+      detail(x+s*.138,threshold+1.17,entrance+side*.186,.057,.69,.055,stone)
+      for(const t of both)detail(x+s*.138,threshold+1.17+t*.3,entrance+side*.14,.062,.06,.12,iron)
+    }
+    box(x,threshold+door/2,entrance+side*.125,.073,door,.065,iron)
+    detail(x+1.836,threshold+1.43,entrance,.25,.384,.118,iron)
+    light(x+1.836,threshold+1.484,entrance+side*.071,.143,.105,.025,0x86e6c2)
   }
   light(x,level-.04,face+side*awning.d,awning.w,.14,.11,lamp)
   for(let j=-1;j<=1;j++)light(x+width*j*.34,level-.06,awning.z,width*.22,.08,.35,0xffeac2)
@@ -215,18 +448,8 @@ function entrance(o,kit){
     light(x,h+9.83,z+2.8,.62,.36,.62,0xff5341)
   }
   if(id==='t4'||id==='ee')panel(x,id==='t4'?11.36:7,face+side*(depth+.04),id==='t4'?12:18,1.46,id==='t4'?S.cs:S.ai,yaw,'ink')
-  function storefront(u,width,name,color,theme){
-    box(u,1.6,face+side*.29,width,3.2,.24,iron)
-    const panes=ceil(width/2)
-    for(let i=0;i<panes;i++){
-      const a=u+width*((i+.5)/panes-.5)
-      bays.panel(54,a,1.68,face+side*.42,side,0,width/panes-.16,2.75,0xffdfb7)
-      light(a,2.78,face+side*.47,width/panes-.2,.097,.22,color)
-    }
-    box(u,3.42,face+side*.3,width,1.08,.63,color)
-    panel(u,3.42,face+side*.63,width-.16,.98,name,yaw,theme)
-    light(u,.36,face+side*.47,width,.18,.18,color)
-  }
+  const storefront=(u,width,name,color,theme)=>counter(kit,u,face,side,width,name,color,theme)
+  if(id==='third')storefront(x,w-.9,S.third,amber,'gold')
   if(id==='tr')storefront(x-11.85,8.4,S.coffee,0xf1842e,'gold')
   if(id==='s'){
     storefront(x-11.5,15,S.canteen,amber,'gold')
@@ -471,7 +694,8 @@ function fountain({x,z,b},kit){
   }
   for(const s of both)panel(x,.31,z+s*7.04,3.35,.52,S.fountain,s<0?PI:0,'blue')
 }
-function plaza({part,x,z,w,d},{quad,box,panel,detail,round,light,incline}){
+function plaza({part,x,z,w,d},kit){
+  const {quad,box,panel,detail,round,light,incline}=kit
   if(part==='lawn'){
     const n=ceil(d/7)
     for(let i=0;i<n;i++){
@@ -515,11 +739,7 @@ function plaza({part,x,z,w,d},{quad,box,panel,detail,round,light,incline}){
     for(const s of both){
       incline(x,3.77,z+s*1.23,6.96,.24,2.74,0x733f2c,.42*s)
       for(let i=0;i<8;i++)detail(x,.22+i*.32,z+2.02*s,5.96,.08,.091,0xca8851)
-      box(x,1.79,z+s*2.1,4.92,1.55,.13,iron)
-      light(x,2.47,z+s*2.2,4.7,.12,.14,gold)
-      panel(x,3.06,z+s*2.31,5.54,.82,S.waffle,s<0?PI:0,'gold')
-      for(let i=-2;i<=2;i++)round(x+i*.78,1.14,z+2.3*s,.4,.22,.4,0xd77e3e)
-      box(x,1,z+s*2.27,5,.11,.56,stone)
+      counter(kit,x,z+s*2,s,5.16,S.waffle,gold,'gold')
     }
   }
   if(part==='parasol'){

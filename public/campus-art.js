@@ -45,20 +45,29 @@ function facade({b,tile,label,side},{bays,box,light,panel}){
   }
 }
 
-function crown({x,z,h},{round,tri}){
-  round(x,h-.38,z,.57,1.1,.57,0x617c42)
-  for(let k=0;k<4;k++)round(x,h-1.08-.27*k,z,.51,.08,.51,0x756451)
-  // Tapered, folded fronds. Two-sided leaflets share the street material.
-  for(let i=0;i<10;i++){
-    const a=i*PI/5+x*.4,c=cos(a),s=sin(a)
-    const end=i%2?3.65:2.9,tip=i%2?-1.5:.08
-    const vertex=(t,u)=>[x+c*t*end-s*u,h+tip*t+1.55*sin(PI*t)-.67*Math.abs(u),z+s*t*end+c*u]
-    for(let j=0;j<5;j++){
-      const mid=vertex(j/5,0),next=vertex((j+1)/5,0)
-      for(const edge of sides){
-        const wing=vertex((j+1)/5,edge*(.22+.29*sin(j*.81)))
-        tri(mid,next,wing,i%2?0x35764b:0x529454)
-        tri(mid,wing,next,i%2?0x2a6b46:0x4c8556)
+function crown({x,z,h},{round,tri,quad}){
+  round(x,.24,z,.73,.48,.73,0x695849)
+  round(x,h-.61,z,.69,1.8,.69,0x62773e)
+  for(let k=0;k<18;k++)round(x,h-1.42-.484*k,z,.69-.011*k,.05,.69-.011*k,0x695749)
+  for(const s of sides){
+    quad(x+s*.69,z,.17,1.54,.026,0x85755f)
+    quad(x,z+s*.69,1.22,.17,.026,0x85755f)
+  }
+  quad(x,z,1.22,1.22,.025,0x51402c)
+  // Stagger two crowns of arching, split leaves around the trunk.
+  for(let i=0;i<13;i++){
+    const a=i*2.4+x*.4,c=cos(a),s=sin(a),low=i<7
+    const end=(low?3.85:3.19)+.37*cos(z+i),tip=(low?-2.13:.35)+.59*sin(i*7+x)
+    const vertex=(t,u,dip=0)=>[x+c*t*end-s*u,h+tip*t+1.56*sin(PI*t)-dip,z+s*t*end+c*u]
+    const top=low?0x446c36:0x6c9044
+    const face=(a,b,c,tint)=>{tri(a,b,c,tint);tri(a,c,b,low?0x244b31:0x3c6b38)}
+    for(let j=0;j<7;j++){
+      const t=j/7,r=(j+1)/7,w=.102+.42*sin((t+.04)*PI)
+      const mid=vertex(t,0),next=vertex(r,0)
+      for(const side of sides){
+        const wing=vertex(r,side*w*.52,.15)
+        face(mid,next,wing,top)
+        face(mid,wing,vertex(r+.07,side*w,.47+.085*cos(i*j)),j%3===0?0x527f39:top)
       }
     }
   }
@@ -125,7 +134,26 @@ export function drawCampus(o,kit){
         for(const k of sides){
           light(x+k*11.75,4.6,z+2.05*s,.19,9.2,.12,cyan)
           const u=x+k*8.8
-          bays.panel(54,u,2.1,z+s*2.03,s,0,3,1.31,0xccedff)
+          // Guard window, stone plinth, louvres and barrier reader.
+          const front=z+s*2.03
+          box(u,.23,front,3.3,.46,.11,0x555b5b)
+          box(u,2.1,front,3.08,1.58,.15,iron)
+          for(const t of sides){
+            box(u+t*.75,2.12,front+s*.083,1.4,1.35,.036,0x405e6b)
+            kit.detail(u+t*.75,2.61,front+s*.107,1.38,.28,.038,0x73919b)
+            kit.detail(u+t*1.24,2.08,front+s*.116,.036,1.28,.055,0xb0c0c2)
+            kit.detail(u+t*.75,1.64,front+s*.111,1.38,.29,.042,0x314047)
+            box(u+t*1.53,1.61,front,.15,2.93,.17,0x585954)
+            for(let i=0;i<3;i++)kit.detail(u+t*1.53,.33+i*.24,front+s*.11,.15,.105,.028,gold)
+          }
+          box(u,1.34,front+s*.09,3.18,.09,.26,stone)
+          box(u,2.92,front,3.32,.13,.16,iron)
+          for(let j=0;j<6;j++)kit.detail(u+.96,.58+.1*j,front+s*.05,.71,.044,.072,iron)
+          box(u-.87,.92,front+s*.071,.56,.49,.04,0x395768)
+          for(const j of [-1,0,1])kit.detail(u-.87,.93+.095*j,front+s*.096,.38,.029,.03,0xe0ddd1)
+          box(x+k*6.6,1.18,z-1+s*.19,.37,.35,.105,iron)
+          light(x+k*6.6,1.2,z-1+s*.252,.19,.073,.021,0x78fcba)
+          for(let i=0;i<6;i++)kit.detail(x+k*12,.72+1.43*i,z+s*2.018,2.45,.031,.035,0x1e2b33)
           light(u,3.09,z+s*2.24,3.46,.09,.1,gold)
           for(let j=0;j<4;j++)box(x+k*(4.2+.62*j),1.04,z-1+s*.084,.27,.17,.04,red)
         }

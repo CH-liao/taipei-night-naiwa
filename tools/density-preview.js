@@ -23,13 +23,26 @@ const shots=[
   ['全景',[100,154,564],[96,0,734]],
   ['單車',[-58,1.8,681],[-62,1,674]],
   ['電資館',[-28,4,778],[-56,7,803]],
-  ['研揚',[223,5,619],[253,19,658]]
+  ['研揚',[223,5,619],[253,19,658]],
+  ['總圖',[165,3,508],[208,7,516]],
+  ['鬆餅',[143,1.9,730],[151,2,724]],
+  ['三餐',[-54,2,737],[-52,2.6,747],0],
+  ['郵局',[175,1.8,725],[181,2.3,734]],
+  ['後門',[-38,2,838],[-38,3,829]],
+  ['單車站',[-7,2,636.5],[-1,1,635]],
+  ['球網',[204,1.65,708],[201,2,721]],
+  ['信義廣場',[425,2,-193],[413,6,-209],0],
+  ['西門攤車',[-601,2,49],[-608,2,57],0],
+  ['北平街角',[168,2,-490],[158,2,-501]],
+  ['資料中心',[647,2.2,240],[655,2.3,232],0],
+  ['入園',[-11,2,-675],[-12,4,-688],0]
 ]
 const html=`<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>台北夜線 · 街景檢查</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{margin:0;background:#0e1721;color:#ebf0f1;font:15px system-ui}
-nav{display:flex;flex-wrap:wrap;gap:3px;padding:6px}button{background:#223448;color:white;padding:6px;border:none}
-button[aria-pressed=true]{background:#aa4725}canvas{display:block;width:100%}output{display:block;padding:4px 10px}</style>
-<nav>${shots.map(([label])=>'<button>'+label+'</button>').join('')}<button>日夜切換</button></nav>
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:7px;max-height:23vh;overflow:auto}button{font:13px system-ui;background:#223448;color:white;padding:5px 8px;border:none;border-radius:4px;cursor:pointer}button:hover{background:#34606c}
+button[aria-pressed=true]{background:#aa4725}canvas{display:block;width:100%}div{float:right;margin:0 7px}output{display:block;font-size:12px;line-height:29px;padding:0 8px 6px;white-space:nowrap}</style>
+<nav>${shots.map(([label])=>'<button>'+label+'</button>').join('')}</nav><div><button>日夜切換</button> <button>播放動態</button></div>
 <output>載入本機場景…</output><canvas></canvas><script type="module" src="/scene.js"></script></html>`
 const source=`
 import * as T from 'three'
@@ -42,11 +55,13 @@ try{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.035,330)
   const city=buildCity(scene,renderer),sectors=createSectors(scene)
   scene.add(sectors.boards)
-  let index=0,night=false,token=0
+  let index=0,night=false,token=0,playing=false
+  const empty=new Map()
   function render(){
-    const stamp=++token,clock=night?0:449
+    const stamp=++token,origin=performance.now()
     const [name,eye,aim]=shots[index]
-    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',index===i))
+    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===shots.length?night:i===shots.length+1?playing:index===i))
+    buttons.at(-1).textContent=playing?'暫停動態':'播放動態'
     status.textContent=name+' · 載入中'
     const w=innerWidth,h=Math.max(260,innerHeight-canvas.offsetTop-6)
     renderer.setPixelRatio(1.5)
@@ -56,13 +71,14 @@ try{
     function load(){
       if(stamp!==token)return
       try{
-        const start=performance.now()
+        const start=performance.now(),clock=(night?60:380)+(playing?(start-origin)/1000:0)
         do{sectors.update(camera,null,clock*30,null,0,clock)}
         while(sectors.pending&&performance.now()-start<10)
         if(sectors.pending)return requestAnimationFrame(load)
-        sectors.services(clock*30,new Map(),new Map())
+        sectors.services(clock*30,empty,empty)
         city(clock,camera,undefined,clock)
         renderer.render(scene,camera)
+        if(playing)requestAnimationFrame(load)
         status.textContent=name+' · '+(night?'夜間':'白天')+' · '+renderer.info.render.calls+' 批 · '+renderer.info.render.triangles+' 三角形'
       }catch(e){status.textContent=String(e)}
     }
@@ -70,6 +86,7 @@ try{
   }
   buttons.forEach((b,i)=>b.onclick=()=>{
     if(i===shots.length)night=!night
+    else if(i===shots.length+1)playing=!playing
     else {index=i;night=shots[index][3]===0}
     render()
   })

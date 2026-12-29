@@ -66,6 +66,23 @@ export function drawPlaza(a,k){
   if(part==='marquee'||part==='poster'){
     const front=z+s*(d/2+.016)
     solid(b,night)
+    if(base<4&&quad){
+      // Short canopy hung from the existing cornice. Separate downlights
+      // and turned ends keep the lettering legible from a passing bike.
+      const shade=[0x933a30,0x315766,0x544a4a,0x41665b][i%4]
+      const plane=z-s*d/2
+      detail(x,3.588,plane+s*.67,w+.16,.174,1.36,steel)
+      detail(x,3.533,plane+s*1.32,w+.18,.242,.132,shade)
+      light(x,3.45,plane+s*1.391,w-.22,.051,.047,color)
+      for(const side of sides){
+        const u=x+side*(w*.5-.27)
+        detail(u,1.743,plane+s*.064,.174,3.485,.15,shade)
+        detail(u,.24,plane+s*.087,.259,.48,.204,steel)
+        k.incline(u,3.267,plane+s*.42,.084,.096,.947,stone,-s*.58)
+        light(x+side*w*.29,3.484,plane+s*.77,2.17,.059,.124,white)
+      }
+      quad(x,plane+s*.687,w,1.31,-.003,0x534642)
+    }
     if(part==='poster'){
       for(let j=-1;j<=1;j++){
         const u=x+j*3.91
@@ -97,16 +114,39 @@ export function drawPlaza(a,k){
     return
   }
   if(part==='cart'){
+    quad(x,z,3.06,1.88,.028,0x655249)
+    quad(x,z,2.77,1.54,.035,0x453e39)
     box(x,.7,z,w,.8,d,wood)
     for(const j of sides){
-      for(const side of sides)round(x+j*1.11,.19,z+side*.47,.37,.12,.37,night,true)
+      for(const side of sides){
+        round(x+j*1.11,.19,z+side*.47,.12,.37,.37,night,true)
+        round(x+j*1.18,.19,z+side*.47,.038,.181,.181,stone,true)
+        detail(x+j*1.249,.694,z+side*.69,.103,.77,.104,steel)
+        k.incline(x+j*1.21,2.113,z+side*.244,.059,.067,.683,pearl,-side*.68)
+        detail(x+j*1.209,1.275,z+side*.345,.073,.24,.641,wood)
+      }
       box(x+j*1.21,1.69,z,.08,1.3,.08,pearl)
+      detail(x,.337,z+j*.711,2.65,.058,.053,steel)
       panel(x,.68,z+j*.72,2.37,.54,i%2?'奶蛙茶鋪':'鹽酥雞',facing(j),null)
     }
     box(x,1.07,z,w,.12,d,steel)
+    box(x,1.135,z,2.61,.057,1.38,0xa4a29a)
+    bays.glass(x,1.46,z+.567,2.24,.593,.045,0x9cc3cd)
+    detail(x,1.758,z+.567,2.28,.049,.071,pearl)
+    for(const side of sides)detail(x+side*1.106,1.458,z+.566,.055,.608,.076,steel)
     for(let j=-3;j<=3;j++){
       box(x+j*.425,2.46,z,.423,.29,1.88,j%2?color:pearl)
-      detail(x+j*.294,1.23,z+.32,.24,.19,.28,j%2?0xdf8b47:pearl)
+      for(const side of sides)detail(x+j*.425,2.257,z+side*.893,.416,.137,.065,j%2?color:pearl)
+      const u=x+j*.294
+      if(i%2){
+        round(u,1.32,z+.32,.191,.322,.191,j%2?0xbd7544:0xd7b680)
+        round(u,1.485,z+.32,.203,.024,.203,pearl)
+        detail(u,1.56,z+.32,.021,.157,.021,green)
+      }else{
+        detail(u,1.19,z+.32,.264,.061,.416,stone)
+        for(const side of sides)detail(u+.054*side,1.275,z+.315,.096,.107,.37,j%2?0xde9452:0xa45028)
+      }
+      light(x+j*.387,2.241,z+.636,.081,.113,.081,0xffd081)
     }
     light(x,2.29,z,2.72,.074,.162,white)
     return
@@ -127,6 +167,8 @@ export function drawPlaza(a,k){
     }
     for(const side of sides){
       const v=z+side*1.932
+      box(x,base+.31,v,w,.166,.218,0xa0adb4)
+      detail(x,base+.23,v+side*.11,w,.035,.041,night)
       light(x,base+.12,v,w,.115,.21,bridge?gold:ice)
       light(x,base+.021,z+side*1.52,w-.21,.058,.13,white)
       detail(x,high+.018,z+side*1.47,w,.036,.12,0xc4a965)
@@ -135,25 +177,74 @@ export function drawPlaza(a,k){
         panel(x,high+.61,v+side*.09,5.37,.92,'香堤步道',facing(side),null)
       }
     }
-    for(let j=1;j<w/2;j+=2.4)for(const side of sides)detail(x+j*side,high+.013,z,.025,.015,3.51,steel)
+    for(let j=1;j<w/2;j+=2.4)for(const side of sides){
+      const u=x+j*side
+      detail(u,high+.013,z,.025,.015,3.51,steel)
+      detail(u,base-.037,z,.113,.074,3.82,0x5c6970)
+      if(j%4.8<2.4)light(u,base-.06,z,.264,.052,.39,white)
+    }
     return
   }
   if(part==='stairs'){
     const first=a.steps[0],last=a.steps.at(-1),length=a.steps.length*first.d
-    const v=(first.z+last.z)/2
+    const v=(first.z+last.z)/2,rise=last.h/length,angle=-Math.atan(rise)
+    // Granite apron, drained shoulders and shadow under the concrete plinth.
+    quad(x,v,7.2,length+6,-.019,0x8b8d87)
+    for(let r=-9;r<=9;r++)quad(x,v+r*1.78,7.18,.032,-.009,0x5c615f)
+    for(let r=-2;r<=2;r++)quad(x+1.39*r,v,.032,length+5.98,-.005,0x606666)
+    quad(x,v,first.w+.87,length+.47,.002,0x555d5e)
+    quad(x,v,first.w+.29,length+.17,.008,0x343e44)
+    quad(x,z,1.83,2.17,.009,0x333c42)
+    const gable=last.z+last.d/2
+    bays.panel(44,x,3.25,gable+.012,1,0,first.w-.12,5.89,0xffffff)
+    box(x,.234,gable+.056,first.w,.48,.127,steel)
+    for(const sign of sides){
+      const u=x+sign*1.45
+      box(u,3.28,gable+.048,.184,6.44,.113,stone)
+      light(u,3.63,gable+.122,.047,4.86,.045,white)
+    }
+    panel(x,3.1,gable+.121,2.51,.75,'香堤步道',0,null)
     solid(b,stone)
     box(x,.22,z,w,.44,d,steel)
     for(const j of sides){
       light(x+j*.476,y,z,.036,h-.57,.16,gold)
       beam(x,4.86,x+j*2.92,h-.1,z,.18,pearl)
+      detail(x+j*.454,y,z+.695,.102,h,.178,0x46545a)
+      for(const level of [.53,4.78,5.86])detail(x,level,z+j*.718,w,.084,.05,steel)
       const u=x+j*(first.w/2-.065)
-      k.incline(u,last.h/2+1,v,.146,.122,hypot(length,last.h),stone,-Math.atan(last.h/length))
-      k.incline(u,last.h/2+.38,v,.106,.068,hypot(length,last.h),pearl,-Math.atan(last.h/length))
+      const run=hypot(length,last.h),edge=x+j*first.w/2
+      k.incline(u,last.h/2+1,v,.146,.122,run,stone,angle)
+      k.incline(u,last.h/2+.21,v,.106,.13,run,steel,angle)
+      k.incline(edge,last.h/2-.104,v,.137,.386,run,0xb7c4c0,angle)
+      k.trackBox(edge+j*.075,last.h/2-.174,v,.025,.056,run,0xffcb86,angle,0,true)
+      quad(x+j*3.43,v,.17,length+5.97,.002,steel)
+      for(let n=0;n<10;n++){
+        const t=first.z+(n*4+1.5)*first.d,level=last.h*(n+.5)/10
+        // Glazed guards above the diagonal stringer. Underneath, recessed
+        // louvres alternate with backlit posters between stainless uprights.
+        for(const m of sides)bays.glass(u,level+.59+m*.17,t+m*.7,.052,.77,1.397,0x67cbea)
+        if(n===0)continue
+        const wall=level-.59
+        bays.panel(n<4?44:n%3?54:60,edge+j*.016,wall*.5+.087,t,0,-j,2.73,wall,0xa1baba)
+        box(edge+j*.025,wall*.5+.04,t-1.34,.123,wall+.26,.137,0x465d67)
+        detail(edge+j*.036,.19,t,.088,.32,2.74,0x414b50)
+        if(n>4){
+          light(edge+j*.057,wall-.032,t,.078,.047,2.42,0xd2f2ed)
+          detail(edge+j*.034,wall*.53,t,.065,.064,2.74,night)
+        }
+      }
     }
     for(const [index,p] of a.steps.entries()){
-      solid(p,index%2?0x8a9498:0x94999b)
+      solid(p,0x41505b)
+      detail(x,p.h-.033,p.z,p.w-.09,.067,p.d+.013,index%2?0xb4afa1:0xa5a79f)
+      detail(x,p.h+.007,p.z-p.d*.34,p.w-.29,.018,.067,0x505961)
       if(index%4===0||p===last){
-        for(const j of sides)box(x+j*(first.w/2-.065),p.h+.48,p.z,.105,1.05,.11,steel)
+        for(const j of sides){
+          const post=x+j*(first.w/2-.065)
+          box(post,p.h+.48,p.z,.105,1.05,.11,steel)
+          detail(post,p.h+.129,p.z,.171,.254,.21,stone)
+          detail(post,p.h+.764,p.z,.157,.093,.162,pearl)
+        }
         light(x,p.h-.017,p.z-p.d/2,p.w-.19,.046,.039,white)
       }
     }
@@ -241,18 +332,41 @@ export function drawPlaza(a,k){
     const c=a.cloth
     solid(c,i%2?green:orange)
     for(const j of sides)panel(c.x,c.base+c.h/2,z+j*.044,c.w,c.h,a.text,facing(j),null)
+    quad(x,z,.68,.62,.008,0x4b5151)
+    detail(x,.085,z,.287,.17,.287,steel)
+    for(const t of [1.71,2.92,4.31]){
+      detail(x,t,z,.147,.094,.143,0xbcc3bc)
+      detail(x+.09,t,z,.164,.037,.103,pearl)
+    }
+    detail(c.x+.453,3.01,z,.036,2.74,.094,pearl)
     box(c.x,4.441,z,1.12,.063,.079,steel)
     light(c.x,1.639,z,.94,.051,.094,i%2?gold:mint)
     return
   }
   if(part==='tent'){
-    for(const p of a.posts)solid(p,pearl)
+    quad(x,z,6.19,4.54,.022,0x6d6961)
+    quad(x,z,5.69,4.04,.025,0x484849)
+    for(const p of a.posts){
+      solid(p,pearl)
+      box(p.x,.125,p.z,.184,.25,.184,steel)
+      detail(p.x,1.23,p.z,.109,.125,.109,stone)
+    }
     solid(a.desk,green);solid(a.board,orange)
-    panel(x,1.38,a.board.z+.057,4.86,1.21,prints[0],0,null)
+    for(const j of sides){
+      panel(x,1.38,a.board.z+j*.057,4.86,1.21,prints[0],facing(j),null)
+      light(x+j*2.39,1.14,a.board.z,.061,2.17,.136,white)
+      beam(x+2.72*j,1.93,x+2.07*j,2.58,z+1.85,.064,pearl)
+      box(x+j*2.87,2.47,z,.1,.295,d,green)
+      k.incline(x,2.88,z+j*1.018,5.84,.112,2.156,green,j*.297)
+    }
+    box(x,.889,a.desk.z,4.55,.055,.84,wood)
+    panel(x,.51,a.desk.z+.422,3.48,.57,prints[1],0,null)
     for(let j=-3;j<=3;j++){
       const u=x+j*.833
-      box(u,3.064-.13*abs(j),z,.836,.29,d,j%2?orange:green)
-      for(let f=0;f<4;f++)detail(x+j*.59,.913+f*.051,a.desk.z,.45,.047,.4,f%2?pearl:0xf6e4cd)
+      for(const dir of sides)k.incline(u,2.913,z+dir*1.018,.826,.091,2.151,j%2?orange:green,dir*.297)
+      for(let f=0;f<3+(j&1);f++)detail(x+j*.553,.948+f*.052,a.desk.z,.45,.048,.4,f%2?pearl:0xfff4df)
+      detail(x+j*.553,1.016+(j&1)*.026,a.desk.z+.207,.141,.16,.025,j%2?orange:green)
+      detail(u,2.404,z+2.024,.808,.174,.084,j%2?orange:green)
     }
     box(x,2.58,z+2,5.84,.45,.16,green)
     panel(x,2.578,z+2.09,4.22,.43,'大洋流服務站',0,null)
@@ -264,13 +378,31 @@ export function drawPlaza(a,k){
     return
   }
   if(part==='van'){
-    box(x,1.27,z,6.27,1.52,d,orange)
+    quad(x,z,7.25,3.21,.017,0x646661)
+    quad(x,z,6.82,2.79,.022,0x41454a)
+    box(x,.58,z,5.95,.56,2.04,night)
+    box(x-.86,1.27,z,4.57,1.52,d,orange)
+    box(x+2.267,.98,z,1.75,.948,d,orange)
     box(x-.86,2.16,z,4.57,.38,d,green)
     box(x+2.21,1.88,z,1.81,.85,2.21,0x234455)
     box(x+2.21,2.33,z,1.85,.08,d,pearl)
     box(x+3.1,.7,z,.176,.37,d,steel)
+    for(let i=0;i<4;i++)detail(x+3.154,.875+i*.107,z,.068,.071,1.239,i%2?stone:night)
+    detail(x+3.19,.619,z,.061,.202,.548,pearl)
+    detail(x+3.125,1.877,z,.079,.853,.054,steel)
+    box(x-3.161,.601,z,.16,.261,2.25,steel)
+    panel(x-3.16,1.51,z,2.05,.626,prints[4],-PI/2,null)
     solid(a.ad,orange)
     for(const j of sides){
+      const edge=z+j*1.158
+      detail(x+2.17,1.416,edge,1.69,.073,.038,pearl)
+      detail(x+1.73,1.198,edge,.331,.057,.086,steel)
+      for(const u of [1.51,2.997])box(x+u,1.874,edge,.102,.87,.091,orange)
+      detail(x+2.763,1.651,edge+j*.05,.14,.214,.125,steel)
+      detail(x+2.755,1.697,edge+j*.101,.091,.163,.069,stone)
+      detail(x-.85,.679,edge,4.43,.124,.067,green)
+      light(x-3.17,.933,z+j*.923,.054,.287,.218,0xff5044)
+      for(const u of [-2.902,1.157])detail(x+u,2.975,edge,.057,1.195,.043,pearl)
       for(const k of sides){
         const u=x+k*2.01
         for(let n=-2;n<=2;n++){
@@ -278,7 +410,7 @@ export function drawPlaza(a,k){
           if(abs(n)<2)box(u,.45+n*.156,z+j*1.14,.49-.116*n*n,.16,.067,stone)
         }
       }
-      panel(x-.86,1.71,z+j*1.175,4.36,1.16,prints[1],facing(j),null)
+      panel(x-.86,1.641,z+j*1.175,4.028,1.007,prints[1],facing(j),null)
       panel(a.ad.x,2.97,z+j*1.163,4.55,1.2,prints[0],facing(j),null)
       light(x+3.148,.96,z+j*.86,.047,.31,.43,white)
       for(let n=0;n<5;n++){
@@ -291,7 +423,7 @@ export function drawPlaza(a,k){
   }
 }
 
-function redHouse({x,z,backing,roof,jambs,canopy},{box,trackBox,tri,bays,panel,quad,light}){
+function redHouse({x,z,backing,roof,jambs,canopy},{box,trackBox,tri,bays,panel,quad,light,detail}){
   // A continuous brick drum with dressed stone piers and an octagonal roof.
   // The polygon winding also gives each roof cap an upward normal.
   const tan=Math.tan(PI/8),brick=0x954335,tile=0x424e57
@@ -303,9 +435,14 @@ function redHouse({x,z,backing,roof,jambs,canopy},{box,trackBox,tri,bays,panel,q
     const radius=backing.w/2,width=2*radius*tan
     piece(0,4.2,radius-.156,width,8.4,.31,brick)
     bays.panel(56,x+dx*radius,4.2,z+dz*radius,dz,-dx,width,8.4,0xd8846b)
+    piece(0,.165,radius+.028,width,.33,.279,0x5c5550)
+    piece(0,8.116,radius+.052,width,.127,.412,0x683525)
+    for(let n=-3;n<=3;n++)piece(n*.981,7.939,radius+.104,.268,.253,.304,0xbc7654)
     for(const side of sides){
       piece(side*(width/2-.25),4.2,radius,.4,8.4,.28,brick)
       piece(side*(width/2-.25),.46,radius,.56,.93,.46,pearl)
+      for(const level of [1.06,3.66,4.21,7.27])piece(side*(width/2-.25),level,radius+.086,.548,.118,.284,pearl)
+      piece(side*3.018,3.97,radius+.147,.094,7.21,.096,0x523b36)
       piece(side*2.79,3.8,radius+.147,.094,6.72,.071,0xffb667,true)
     }
     for(const fy of [3.86,7.44,8.29])piece(0,fy,radius,width+.113,.159,.224,pearl)
@@ -313,9 +450,13 @@ function redHouse({x,z,backing,roof,jambs,canopy},{box,trackBox,tri,bays,panel,q
       piece(0,base+1.28,radius+.084,3.94,2.57,.112,night)
       for(let c=-3;c<=3;c++){
         const t=2.15+.92*cos(c*.51)
-        piece(c*.531,base+t/2,radius+.145,.47,t,.049,c%2?0x5b4c3c:0x795a40)
+        piece(c*.531,base+t/2,radius+.145,.47,t,.049,c%2?0x363e43:0x49514e)
+        piece(c*.531,base+t-.34,radius+.178,.422,.51,.033,c%2?0x926443:0xb58048,true)
         piece(c*.531,base+t,radius+.184,.51,.136,.126,pearl)
       }
+      for(const t of [.81,1.54])piece(0,base+t,radius+.166,3.78,.068,.065,0x633925)
+      piece(0,base+.061,radius+.173,4.16,.169,.317,pearl)
+      piece(0,base+3.037,radius+.218,.302,.27,.146,0xd5ac7c)
     }
     if(j%2===0)panel(x+dx*9.48,3.85,z+dz*9.48,5.24,1.06,'西門紅樓',yaw,'gold')
     for(const [i,p] of roof.entries()){
@@ -327,6 +468,18 @@ function redHouse({x,z,backing,roof,jambs,canopy},{box,trackBox,tri,bays,panel,q
     }
   }
   const edge=z+backing.d/2
+  // The forecourt follows the octagon rather than crossing the street.
+  for(let j=0;j<8;j++){
+    const [u,v]=backing.rim[j],[q,t]=backing.rim[(j+1)%8]
+    const edge=(u,v,s,h)=>[x+(u-x)*s,h,z+(v-z)*s]
+    for(const [s,r,h,c] of [[1,1.32,.032,0x8b7865],[1,1.098,.039,0x58433b],[1.22,1.24,.044,0xd7b87a]]){
+      const a=edge(u,v,s,h),b=edge(q,t,s,h),d=edge(u,v,r,h),e=edge(q,t,r,h)
+      tri(a,b,e,c);tri(a,e,d,c)
+    }
+  }
+  for(let k=-4;k<=4;k++)detail(x+k*.665,3.078,canopy.z,.086,.157,canopy.d,0x8d5a42)
+  quad(x,39.87,4.75,1.84,.051,0x635851)
+  for(let k=-4;k<=4;k++)quad(x+k*.486,39.87,.021,1.819,.058,0x3b3b37)
   for(const b of jambs){
     box(b.x,b.h/2,b.z,b.w,b.h,b.d,brick)
     for(const level of [.18,2.92])box(b.x,level,b.z,b.w+.11,.36,b.d+.06,pearl)

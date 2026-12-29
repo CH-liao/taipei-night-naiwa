@@ -84,7 +84,20 @@ export function drawStreet(a,kit){
       box(u,.9,.2,.195,.088,.255,black)
       box(u,1,-.36,.57,.056,.064,black)
       trim(u,.28,.064,.31,.04,.087,silver)
-      if(rented)box(u,.78,-.59,.37,.19,.29,0x888e86)
+      for(const side of sides){
+        trim(u+side*.232,1.01,-.355,.117,.065,.072,steel)
+        trim(u+side*.16,.29,.064,.079,.048,.109,black)
+      }
+      trim(u,.71,.61,.091,.068,.067,0xd83b29)
+      trim(u,.73,.49,.162,.046,.35,steel)
+      if(rented||i%3===0){
+        trim(u,.68,-.59,.37,.038,.29,black)
+        for(const side of sides){
+          trim(u+side*.183,.79,-.59,.032,.205,.29,steel)
+          trim(u,.785,-.59+side*.139,.37,.196,.024,0x697272)
+        }
+        trim(u,.883,-.724,.38,.039,.031,silver)
+      }
     }
   }
   if(part==='scooters'){
@@ -157,7 +170,12 @@ export function drawStreet(a,kit){
     for(let i=-4;i<=4;i++){
       const y=.61+.08*sin(key+i)
       box(i*.37,y,0,.41,.31,.83,i%2?0x558049:0x365f3c)
-      for(const t of sides)trim(i*.37,y+.18,t*.29,.123,.16,.114,[0xffb170,0xeb6384,0xffeed4][(i+key+4)%3])
+      for(const t of sides){
+        const top=y+.18+.084*sin(i*7+t)
+        trim(i*.37,top,t*.29,.123,.105,.114,[0xffb170,0xeb6384,0xffeed4][(i+key+4)%3])
+        trim(i*.37+.087,top-.081,t*.343,.225,.126,.182,i%3===1?0x6a994f:0x477439)
+        trim(i*.37-.091,top-.114,t*.108,.165,.184,.24,i%3===1?0x487240:0x78a346)
+      }
     }
   }
   if(part==='guide'||part==='board'){
