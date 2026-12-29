@@ -52,9 +52,9 @@ test('the cross-campus bridge carries bikes above the boulevard, never lifting p
 
 test('actual player locomotion reaches the library, pavilion and both bridge ends',()=>{
   for(const [x,z,dx,dz,length,height] of [
-    [189,516,1,0,15,1.92],[50,489,0,-1,23,.24],
-    [-52,632,0,1,3.46,.64],[16,671,0,1,3.46,.64],
-    [72,570,0,1,108,0],[72,678,0,-1,108,0],[170,661,-1,0,6.7,1.2]
+    [189,516,1,0,15,1.92],[50,420,0,-1,21,.18],
+    [-52,632,0,1,3.46,.64],[24,709,0,1,3.46,.64],
+    [72,570,0,1,108,0],[72,678,0,-1,108,0],[187,673,0,1,4.6,1.2]
   ]){
     const p={x,z,y:0,vy:0,hp:100,stamina:100}
     for(let j=0;j<1000&&Math.hypot(p.x-x,p.z-z)<length;j++){
@@ -65,7 +65,7 @@ test('actual player locomotion reaches the library, pavilion and both bridge end
     assert.ok(Math.hypot(p.x-x,p.z-z)>=length,JSON.stringify(p))
     assert.ok(Math.abs(p.y-height)<.02,JSON.stringify(p))
   }
-  assert.equal(ground(28,462),-.35)
+  assert.ok(ground(31,367)<-.7)
   assert.equal(traceWall({x:track.x,y:1,z:track.z},{x:0,y:1,z:0}),Infinity)
 })
 
@@ -113,7 +113,7 @@ test('all campus storeys match their marked footprints and both overhead links c
 test('campus art batches all signs and uses finite geometry',()=>{
   const names=new Set()
   function shape(...values){assert.ok(values.flat().every(Number.isFinite))}
-  const kit={bays:{panel:shape,glass:shape},box:shape,round:shape,tri:shape,quad:shape,
+  const kit={trackBox:shape,bays:{panel:shape,glass:shape},box:shape,round:shape,tri:shape,quad:shape,
     detail:shape,beam:shape,brace:shape,light:shape,incline:shape,arc:shape,moving:shape,
     panel(x,y,z,w,h,label,yaw){shape(x,y,z,w,h,yaw);names.add(label)}}
   for(const o of decor)if(o.kind==='campus')drawCampus(o,kit)

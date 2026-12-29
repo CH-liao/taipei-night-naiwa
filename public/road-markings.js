@@ -32,6 +32,10 @@ for(const h of regionRoads){
     reserve(along,x,z,h.w)
   }
 }
+// Project the oblique Gongguan approach onto the three adjoining kerbs.
+reserve(across,564,-90,20)
+reserve(along,-96,570,20)
+reserve(across,624,-41,22)
 for(const index of [across,along])for(const [key,cuts] of index){
   index.set(key,[...cuts].map(([at,r])=>[at-r,at+r]).sort((a,b)=>a[0]-b[0]))
 }

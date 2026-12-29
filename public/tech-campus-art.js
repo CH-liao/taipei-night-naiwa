@@ -263,7 +263,7 @@ function architecture(o,kit){
   const hall={...o,z:b.z,w:b.w,d:b.d,b,volumes,edge}
   if(awning)kit.box(x,awning.base+.19,edge-side*front/2,awning.w,.38,front,0x344754)
   if(id==='ib'||id==='ad')kit.box(x,.32,edge-side*front/2,11,.64,front,0xd2bf9f)
-  if(id==='ad')kit.box(x+w/2-.19,7.5,z+3,.38,15,17,stone)
+  if(id==='ad')kit.box(x+w/2-.19,7.5,z+3,.38,15,12,stone)
   if(id==='lib')kit.box(x-w/2+.19,7.5,z-1,.38,15,17,stone)
   elevations(hall,kit)
   entrance(hall,kit)
@@ -587,7 +587,7 @@ function entrance(o,kit){
   if(id==='t4'||id==='ee')panel(x,id==='t4'?11.36:7,face+side*(depth+.04),id==='t4'?12:18,1.46,id==='t4'?S.cs:S.ai,yaw,'ink')
   const storefront=(u,width,name,color,theme)=>counter(kit,u,face,side,width,name,color,theme)
   if(id==='third')storefront(x,w-.9,S.third,amber,'gold')
-  if(id==='tr')storefront(x-11.85,8.4,S.coffee,0xf1842e,'gold')
+  if(id==='tr')storefront(x-7.35,6.95,S.coffee,0xf1842e,'gold')
   if(id==='s'){
     storefront(x-11.5,15,S.canteen,amber,'gold')
     storefront(x+12,14,S.post,0x5dce9e,'green')
@@ -791,42 +791,54 @@ function sports(o,kit){
     if(side>0)panel(x,3.39,z+.1,1.81,.58,S.basketball,0,'red')
   }
   if(part==='pool'){
-    const {w,d}=o
+    const {w,d,surface,lanes}=o
     border(quad,x,z,w+4,d+3,2,1.5,.018,0xccb897)
-    quad(x,z,w,d,.449,0x237da3)
-    for(let i=-11;i<=11;i++)quad(x+i,z,.016,d-.36,.451,0x2b90b0)
-    for(let i=-7;i<=7;i++)quad(x,z+i,w-.36,.016,.452,0x2b90b0)
+    quad(x,z,w,d,surface,0x237da3)
+    for(let i=1;i<w;i++)quad(x-w/2+i,z,.016,d-.36,surface+.002,0x2b90b0)
+    for(let i=1;i<d;i++)quad(x,z-d/2+i,w-.36,.016,surface+.003,0x2b90b0)
     for(const s of both){
-      box(x+(w*.5-.1)*s,.274,z,.2,.548,d,white)
-      box(x,.274,z+s*(d*.5-.1),w-.4,.548,.2,0xc4d6d5)
-      for(let j=-5;j<=5;j++){
-        const u=x+j*2.23
-        detail(u,.034,z+s*7.96,2.19,.029,.24,0x85908c)
-        for(let k=-4;k<=4;k++)detail(u+k*.22,.053,z+s*7.96,.047,.018,.22,0x49575c)
+      const edge=x+s*(w/2+.1),drain=z+s*(d/2+.51)
+      box(edge,.274,z,.2,.548,d+.4,white)
+      box(x,.274,z+s*(d/2+.1),w,.548,.2,0xc4d6d5)
+      for(const t of both){
+        const rail=z+t*o.rail
+        for(const offset of [.145,.415])box(edge+s*offset,.6,rail,.08,1.2,.08,gunmetal)
+        box(edge+s*.28,1.2,rail,.35,.08,.08,white)
+        for(let j=0;j<2;j++)detail(edge+s*.28,.7+j*.21,rail,.28,.075,.075,white)
       }
-      light(x,.49,z+d*s*.5,w,.08,.15,blue)
+      for(let j=1;j<=20;j++){
+        const u=x+w*((j-.5)/20-.5)
+        detail(u,.034,drain,w/20-.03,.029,.24,0x85908c)
+        for(let k=-4;k<=4;k++)detail(u+k*.25,.053,drain,.047,.018,.22,0x49575c)
+      }
+      light(x,.49,z+(d*.5-.04)*s,w,.08,.07,blue)
     }
-    for(let i=-2;i<=2;i++){
-      quad(x,z+i*3,23,.14,.46,0x93e6f7)
-      for(const s of both)quad(x+s*11.45,z+i*3,.14,1.34,.46,white)
-      if(i===2)continue
-      for(let j=-4;j<=4;j++)box(x+j*2.76,.55,z+1.5+i*3,2.74,.074,.12,abs(j)>2?amber:white)
+    for(let i=0;i<lanes;i++){
+      const v=z+d*((i+.5)/lanes-.5)
+      quad(x,v,w-3,.14,surface+.011,0x93e6f7)
+      for(const s of both)quad(x+s*(w/2-1.5),v,.14,1.34,surface+.011,white)
+      if(i===lanes-1)continue
+      // Loose floats sit at the waterline and can be crossed while wading.
+      for(let j=0;j<20;j++)box(x+w*((j+.5)/20-.5),surface+.029,v+d/(2*lanes),
+        w/20-.04,.074,.12,j<2||j>=18?amber:(j%2?white:blue))
     }
-    panel(x,.69,z+9.12,7,.84,S.pool,0,'blue')
+    panel(x,.69,z+d/2+1.56,7,.84,S.pool,0,'blue')
   }
   if(part==='rostrum'){
-    for(let i=0;i<6;i++)light(169.02-i,.2*(i+1)-.04,z,.065,.067,16,i%2?blue:gold)
+    for(let i=0;i<6;i++)light(x,.2*(i+1)-.04,z-2.012+i*.5,16,.067,.025,i%2?blue:gold)
     for(const s of both){
-      panel(x+s*3.54,5.85,z,10,.92,S.field,s*PI/2,'red')
-      panel(x,5.9,z+s*8.56,4.35,.77,S.rostrum,s<0?PI:0,'gold')
+      panel(x,5.85,z+s*2.54,10,.92,S.field,s<0?PI:0,'red')
+      panel(x+s*8.56,5.9,z,4.35,.77,S.rostrum,s*PI/2,'gold')
+      light(x+s*5.25,5.65,z,2.8,.087,.4,0xffeec6)
     }
-    for(let j=1;j<5;j++)box(x-3.5+j*1.4,5.58,z,.13,.24,17,gunmetal)
-    box(164.84,9.89,651,2.71,1.79,.05,0xa83134)
-    box(164.16,10.34,651,1.36,.9,.07,0x163865)
+    for(let j=1;j<5;j++)box(x,5.58,z-2.5+j,17,.24,.13,gunmetal)
+    const pole=x-10,v=z+1.5
+    box(pole+1.34,9.89,v,2.71,1.79,.05,0xa83134)
+    box(pole+.66,10.34,v,1.36,.9,.07,0x163865)
     for(const s of both)for(let j=0;j<6;j++){
       const a=j*PI/6
-      if(!j)box(164.16,10.34,651+s*.046,.35,.35,.019,white)
-      detail(164.16+.18*cos(2*a),10.34+.18*sin(2*a),651+s*.055,.102,.102,.04,white)
+      if(!j)box(pole+.66,10.34,v+s*.046,.35,.35,.019,white)
+      detail(pole+.66+.18*cos(2*a),10.34+.18*sin(2*a),v+s*.055,.102,.102,.04,white)
     }
   }
 }
@@ -866,40 +878,39 @@ function spray({tri,light,arc},x,z,a,height){
 
 function fountain({x,z,b},kit){
   const {round,arc,light,tri,panel}=kit
-  round(x,.095,z,13.22,.19,13.22,0x307a93)
-  round(x,1.32,z,1.72,1.8,1.72,stone)
-  round(x,2.12,z,4.7,.25,4.7,0x71bccc)
-  round(x,2.84,z,.66,1.43,.66,0x83e5ff)
-  round(x,3.44,z,2.61,.19,2.61,0x71bccc)
-  for(let j=0;j<9;j++){
-    const a=j*2*PI/9,r=.18+.09*sin(4*a),height=1.06+.48*cos(3*a)
-    light(x+cos(a)*r,3.48+height*.5,z+sin(a)*r,.051,height,.048,j%2?0xb8f2ff:0x66bbd8)
-    kit.moving(x+cos(a)*r*1.7,3.5+height,z+sin(a)*r*1.7,.05,.071,.055,white,.115,1.2,a)
+  // Bronze uprights twist around a slot of daylight above a stone plinth.
+  round(x,.34,z,1.95,.3,1.95,gunmetal)
+  kit.box(x,1.13,z,1.73,1.3,1.63,stone)
+  for(const s of both){
+    panel(x,1.19,z+s*.831,1.41,.72,'精誠',s<0?PI:0,'ink')
+    for(let j=0;j<28;j++){
+      const t=(j+.5)/28,a=s*1.23*t,y=1.74+4.28*t
+      const r=.43+.23*sin(t*PI),u=x+s*r*cos(a),v=z+s*r*sin(a)
+      arc(u,y,v,.52-.29*t,.16,.46,0x897046,a)
+      arc(u,y+.034,v-.19,.48-.29*t,.021,.076,0xcba25f,a)
+    }
   }
   for(let i=0;i<24;i++){
     const a=(i+.5)*PI/12,u=cos(a),v=sin(a)
     const [x0,z0]=b.rim[i],[x1,z1]=b.rim[(i+1)%24]
-    arc(x+u*6.58,.31,z+v*6.58,hypot(x1-x0,z1-z0)+.02,.62,.72,stone,PI/2-a)
-    arc(x+u*6.58,.63,z+v*6.58,1.66,.06,.8,0xefdec6,PI/2-a)
+    const radial=(u,v,r,y)=>[x+r*(u-x),y,z+r*(v-z)]
+    const a0=radial(x0,z0,.89,.66),a1=radial(x1,z1,.89,.66)
+    const b0=[x0,.66,z0],b1=[x1,.66,z1]
+    tri(a0,a1,b0,i%3?stone:0xcebda0);tri(a1,b1,b0,i%3?stone:0xcebda0)
+    for(const [p,q] of [[b1,b0],[a0,a1]]){
+      const f=[p[0],0,p[2]],g=[q[0],0,q[2]]
+      tri(f,g,p,0xb49e82);tri(p,g,q,0xb49e82)
+    }
     // Radial blue-green pools fit the stone polygon exactly. The specular
     // paving material catches highlights without an extra transparent mesh.
     const inner=[x+.58*(x0-x),.481,z+.58*(z0-z)]
     const next=[x+.58*(x1-x),.481,z+.58*(z1-z)]
     tri([x,.48,z],next,inner,0x3489aa)
-    tri(inner,next,[x0,.481,z0],0x50adba)
-    tri(next,[x1,.481,z1],[x0,.481,z0],0x50adba)
+    tri(inner,next,radial(x0,z0,.89,.481),0x50adba)
+    tri(next,radial(x1,z1,.89,.481),radial(x0,z0,.89,.481),0x50adba)
     if(i%3===0){
       round(x+u*5.62,.5,z+v*5.62,.25,.13,.25,iron)
       spray(kit,x,z,a,i%2?1.69:2.34)
-    }
-    for(let j=0;j<2;j++){
-      const r=j?1.19:2.24
-      const top=j?3.41:2.17,fall=j?1.18:1.66
-      for(let k=0;k<6;k++){
-        const size=.026+.013*sin(k+a),flow=r+.05*k
-        const run=fall/6
-        light(x+u*flow,top-run*(k+.5),z+v*flow,size,run*.85,size,k%3?0xb2dbe5:blue)
-      }
     }
     if(i%4!==0){
       const r=4.52+.36*cos(3*a)
@@ -908,10 +919,10 @@ function fountain({x,z,b},kit){
     tri([x,.021,z],[x+12*cos(a+PI/24),.021,z+12*sin(a+PI/24)],
       [x+12*cos(a-PI/24),.021,z+12*sin(a-PI/24)],i%2?0xc9b594:0x9f7660)
   }
-  for(const s of both)panel(x,.31,z+s*7.04,3.35,.52,S.fountain,s<0?PI:0,'blue')
+  for(const s of both)panel(x,.31,z+s*7.05,3.35,.52,S.fountain,s<0?PI:0,'blue')
 }
-// The east path crosses a basketball court and the canteen square reaches
-// the volleyball apron. Clip these, their joints, and the turf at source.
+// Keep any crossing paths, the canteen square, joints and turf outside
+// the reserved sports surfaces.
 // No extra material, depth offset, or per-frame masking is needed.
 const sportsAreas=[...techCourts,...techPlazas.filter(p=>p.id==='field'||p.id==='pool')]
   .map(({id,x,z,w,d})=>{
@@ -943,12 +954,12 @@ function plaza({part,x,z,w,d},kit){
     }
   }
   if(part==='plaza'){
-    quad(20,653,31,44,.009,0xceba9d)
-    for(let i=-3;i<=3;i++)quad(20+4*i,653,.11,44,.014,0x806854)
-    for(let j=0;j<=10;j++)quad(20,633+j*4,31,.11,.015,0x977359)
+    quad(24,657,32,44,.009,0xceba9d)
+    for(let i=-3;i<=3;i++)quad(24+4*i,657,.11,44,.014,0x806854)
+    for(let j=0;j<=10;j++)quad(24,637+j*4,32,.11,.015,0x977359)
     for(const s of both){
-      quad(20+s*10,665,5,13,.019,0x486e46)
-      light(20+s*7.4,.025,665,.12,.032,13,0xffdea5)
+      quad(24+s*13,662,3,13,.019,0x486e46)
+      light(24+s*11.4,.025,662,.12,.032,13,0xffdea5)
     }
     quad(166,727,52,12,.019,0xbfa27e)
     for(let i=-6;i<=6;i++)quad(166+i*4,727,.07,12,.022,0x9b7963)
@@ -977,7 +988,7 @@ function plaza({part,x,z,w,d},kit){
     quad(x,838,8.88,27,.009,0x646461)
     quad(x,838,5.89,27,.014,0x585858)
     for(const s of both){
-      panel(x,5.22,z+s*1.06,9,1.06,S.back,s<0?PI:0,'blue')
+      panel(x,5.22,z+s*1.06,9,1.06,x>0?S.eastGate:S.back,s<0?PI:0,'blue')
       light(x,4.63,z+s*1.08,12,.11,.1,blue)
       const u=x+s*5
       box(u,.41,z,1.035,.82,1.54,0x484b48)
@@ -986,8 +997,10 @@ function plaza({part,x,z,w,d},kit){
       quad(x+s*3.03,838,.106,27,.018,0xffda84)
       for(let j=0;j<21;j++)quad(x+s*3.69,825+j*1.28,1.34,.042,.018,0x454746)
     }
-    box(x,4.13,z-.56,3.88,.94,.115,iron)
-    panel(x,4.13,z-.633,3.73,.8,underpassSign,PI,'gold')
+    if(x<0){
+      box(x,4.13,z-.56,3.88,.94,.115,iron)
+      panel(x,4.13,z-.633,3.73,.8,underpassSign,PI,'gold')
+    }
     quad(x,826.07,8.84,.34,.021,iron)
     for(let i=-30;i<=30;i++)quad(x+i*.143,826.07,.041,.3,.027,0x858986)
     for(let j=-3;j<=3;j++)quad(x+j*.74,840,.41,3.52,.025,0xd6cdb8)
@@ -1024,8 +1037,66 @@ function plaza({part,x,z,w,d},kit){
   }
 }
 
+// E1's court remains open to the dormitories. Narrow glazing ribbons
+// and recessed sunshades turn the corner with the actual wall volumes.
+function wing({id,b},{box,bays,light,detail}){
+  const {x,z,w,d,h}=b,office=id==='ib'
+  const shell=office?0x304a5b:0x7c7065,rise=h/(office?7:5)
+  box(x,h/2,z,w-.42,h,d-.42,shell)
+  for(const s of both){
+    for(let j=0;j<h/rise;j++){
+      const y=rise*(j+.5),tint=(j+x)%3?0xa1c5cc:0xe8dfc1
+      for(let i=0;i<4;i++){
+        const v=z+d*((i+.5)/4-.5)
+        bays.panel(office?54:55,x+s*(w/2-.18),y,v,0,-s,d/4-.22,rise-.45,tint)
+        detail(x+s*(w/2-.091),y,v,.18,rise,.13,office?white:iron)
+      }
+      bays.panel(office?54:55,x,y,z+s*(d/2-.18),s,0,w-.34,rise-.41,tint)
+      box(x+s*(w/2-.115),y+1.82,z,.23,.31,d,office?gunmetal:stone)
+      box(x,y+1.82,z+s*(d/2-.115),w,.31,.23,office?gunmetal:stone)
+    }
+    light(x+s*(w/2-.043),h-.39,z,.064,.085,d,office?blue:gold)
+    box(x+s*(w/2-.15),h/2,z+d*.37,.28,h,.35,iron)
+  }
+  box(x,h-.16,z,w,.32,d,gunmetal)
+  box(x,.22,z,w,.44,d,iron)
+}
+function sail({sails},{box,light,detail,bays}){
+  for(const [i,{skin,cap,top,depth}] of sails.entries()){
+    const {x,z,w,h,base}=skin
+    box(x,cap.base+cap.h/2,cap.z,w,cap.h,cap.d,0x355966)
+    // Twist the glazing into the wind under a raked stainless coping.
+    const edge=z+depth/2
+    for(let j=0;j<7;j++){
+      const t=(j+.5)/7,y=base+h*t
+      const bulge=depth*(.52+.48*Math.sin(t*PI+(i/17-.5)*1.36))
+      const face=edge-bulge
+      box(x,y,edge-bulge/2,w,h/7,bulge,0x284c58)
+      bays.panel(i%2?54:-54,x,y,face-.012,-1,0,w-.085,h/7-.14,j%3?0x83bccc:0xc9e3e4)
+      box(x-w*.46,y,face-.023,.1,h/7,.096,i%3?0xacc6c5:white)
+      detail(x,y+h/14-.075,face,w,.088,.11,iron)
+    }
+    box(x,top-.13,z,w,.26,depth,white)
+    light(x,top-.25,z-depth/2,w,.078,.05,0x98e4d8)
+  }
+}
+function garden({x,z},{box,round,quad,detail,light}){
+  quad(x,z,15.35,14,.116,0x438883)
+  for(const s of both){
+    light(x+7.66*s,.17,z,.04,.08,13.99,0x9bede1)
+    for(let k=0;k<7;k++)detail(x+8*s,.48,z+2*k-6,.65,.025,.046,0x655948)
+  }
+  for(let i=0;i<30;i++){
+    const u=x+Math.sin(i*7)*6.8,v=z+Math.cos(3*i)*5.89
+    round(u,.125,v,.58,.018,.42,i%3?0x619153:0x8caf58)
+    if(i%4===1)round(u,.163,v,.193,.088,.17,0xffdbc3)
+  }
+}
 export function drawTech(o,kit){
   switch(o.part){
+    case 'sail':return sail(o,kit)
+    case 'returnWing':return wing(o,kit)
+    case 'garden':return garden(o,kit)
     case 'techHall':return architecture(o,kit)
     case 'roofExit':case 'roofTank':
     case 'flight':case 'skyLink':case 'plant':case 'roofRib':return equipment(o,kit)

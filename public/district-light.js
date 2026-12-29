@@ -138,14 +138,15 @@ const paving=`
   outgoingLight=mix(outgoingLight,pavement,grade);
   // Only the surface triangles in each basin receive the moving caustics.
   // The surrounding paving, lane buoys and stone lips stay dry.
-  if(vDistrict.y>.44&&vDistrict.y<.73){
-    vec2 q=p-vec2(20.,648.);
-    bool pool=abs(vDistrict.y-.449)<.001&&all(lessThan(abs(p-vec2(224.,788.)),vec2(12.51,7.51)));
+  bool lake=abs(vDistrict.y+.13)<.001&&all(lessThan(abs(p-vec2(48.,387.)),vec2(36.,35.)));
+  if(lake||(vDistrict.y>.44&&vDistrict.y<.73)){
+    vec2 q=p-vec2(24.,662.);
+    bool pool=abs(vDistrict.y-.449)<.001&&all(lessThan(abs(p-vec2(234.,793.)),vec2(25.01,10.01)));
     bool upper=abs(vDistrict.y-.717)<.001&&distance(p,vec2(50.,-811.))<7.05;
-    if(pool||upper||(abs(vDistrict.y-.48)<.002&&length(q)<6.5)){
+    if(lake||pool||upper||(abs(vDistrict.y-.48)<.002&&length(q/vec2(10.,7.))<.93)){
       float t=districtClock;
       if(upper)q=p-vec2(50.,-811.);
-      if(pool)q=p-vec2(224.,788.);
+      if(pool)q=p-vec2(234.,793.);
       float crest=pool?dot(q,vec2(.74,.67)):length(q);
       float curl=sin(crest*8.-t*3.+sin(q.x*3.+t))+.64*cos(dot(q,vec2(4.,-7.))+t*2.);
       float ripple=texture2D(map,q*.26+vec2(.025*t,.06*curl)).r;
@@ -156,8 +157,8 @@ const paving=`
       outgoingLight+=glow*(.06+.28*night)*(.44+.3*curl);
     }
   }
-  if(vDistrict.y>.52&&vDistrict.y<3.&&distance(p,vec2(20.,648.))<5.8){
-    float phase=distance(p,vec2(20.,648.))*22.+districtClock*13.;
+  if(vDistrict.y>.52&&vDistrict.y<3.&&distance(p,vec2(24.,662.))<5.8){
+    float phase=distance(p,vec2(24.,662.))*22.+districtClock*13.;
     outgoingLight+=vec3(.4,.72,.89)*(.37+.22*sin(phase));
   }
 `
@@ -200,7 +201,7 @@ const windows=`
 `
 const waterMotion=`
   if(position.y>.49&&position.y<3.){
-    vec2 r=position.xz-vec2(20.,648.);
+    vec2 r=position.xz-vec2(24.,662.);
     float d=length(r);
     if(d>3.1&&d<5.8){
       float jetPhase=d*7.+districtClock*5.;

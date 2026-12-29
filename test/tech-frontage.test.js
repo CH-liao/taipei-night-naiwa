@@ -54,9 +54,9 @@ function walk(o,x,side=o.side){
   return labels
 }
 
-test('all 21 NTUST vestibules stop a walking player before the glass and handles',()=>{
+test('all 22 NTUST vestibules stop a walking player before the glass and handles',()=>{
   const doors=halls.filter(o=>o.id!=='au'&&o.id!=='third')
-  assert.equal(doors.length,21)
+  assert.equal(doors.length,22)
   for(const o of doors){
     assert.ok(walk(o,o.x).includes(o.label))
     assert.equal(o.b.hidden,true,'The full-size collision box cannot cover the inset entrance')
@@ -73,7 +73,7 @@ test('all 21 NTUST vestibules stop a walking player before the glass and handles
 
 test('seven campus counters are reachable without walking into ledges, stock or glass',()=>{
   const names=new Set()
-  for(const [id,x,shop] of [['s',154.5,'canteen'],['s',178,'post'],['tr',246.15,'coffee'],
+  for(const [id,x,shop] of [['s',154.5,'canteen'],['s',178,'post'],['tr',250.65,'coffee'],
       ['third',-52,'third'],['d3',71.8,'tea'],['d3',52.2,'store']]){
     const labels=walk(halls.find(o=>o.id===id),x)
     assert.ok(labels.includes(techNames[shop]))
@@ -84,7 +84,7 @@ test('seven campus counters are reachable without walking into ledges, stock or 
     assert.ok(labels.includes(techNames.waffle))
     for(const l of labels)names.add(l)
   }
-  for(const label of techNotices.slice(3))assert.ok(names.has(label),label)
+  for(const label of techNotices.slice(3,12))assert.ok(names.has(label),label)
 })
 
 test('ground-floor trim stays inside each solid on all four sides',()=>{

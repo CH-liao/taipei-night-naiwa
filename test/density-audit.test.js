@@ -33,7 +33,7 @@ test('Taiwan Tech · signed buildings, courts, student activities and physical s
   const campus=decor.filter(o=>inTech(o)&&o.kind==='campus')
   assert.ok(!campus.some(o=>o.part==='drum'))
   assert.deepEqual(new Set(techHalls.map(p=>p.id)),new Set(
-    'ib rb tr ia ad lib au t1 t2 t3 t4 e1 e2 ee ma btc s third gym guest d1 d2 d3'.split(' ')))
+    'ib rb tr ia ad lib au t1 t2 t3 t4 e1 e2 ee ma btc s third gym guest guest1 d1 d2 d3'.split(' ')))
   const labels=new Map(),noop=()=>{}
   for(const o of campus){
     drawCampus(o,{box:noop,round:noop,detail:noop,light:noop,quad:noop,tri:noop,arc:noop,beam:noop,

@@ -26,7 +26,7 @@ const yard=part=>count(park,'parkIndustry',part)
 // belong to another system (e.g. city bus stops) are excluded from both.
 export const metrics=[
   ['台科大一般住宅',6,blocks.filter(b=>b.style==='home'&&b.x>=-96&&b.x<=288&&b.z>=624&&b.z<=840).length,0],
-  ['台科大獨立館舍量體',10,count(tech,'campus','techHall'),23],
+  ['台科大獨立館舍量體',10,count(tech,'campus','techHall'),24],
   ['台科大球場 · 網球',0,courts('tennis'),2],
   ['台科大球場 · 籃球',0,courts('basketball'),2],
   ['台科大籃架',0,count(tech,'campus','hoop'),4],
@@ -38,7 +38,7 @@ export const metrics=[
   ['台科大車棚',0,street(tech,'rack'),6],
   ['台科大棚內自行車',0,bikes(tech),50],
   ...[['路燈','lamp',28],['長椅與垃圾桶組','rest',20],['販賣機','vending',12],['導覽牌','guide',8],['公佈欄','board',6],['花台','flowers',1]].map(([n,k,m])=>['台科大'+n,0,street(tech,k),m]),
-  ['台大新增喬木',0,trees(ntu),40],['台大椰樹',32,palms,32],
+  ['台大新增喬木',0,trees(ntu),40],['台大椰樹',32,palms,58],
   ['台大棚內自行車',0,bikes(ntu),40],
   ['全圖一般樹木',594,trees(decor),1200],
   ['全圖含椰樹',626,trees(decor)+palms,1200],

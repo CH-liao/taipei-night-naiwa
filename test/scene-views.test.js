@@ -91,7 +91,7 @@ function inspectApproach(weapon,body,side,model,crouch=false){
 
 test('standing and crouching rigs, muzzle tips and third-person orbit stay outside campus door and shop planes',t=>{
   const halls=decor.filter(o=>o.part==='techHall'&&!['au','third'].includes(o.id))
-  const stalls=[['s',154.5],['s',178],['tr',246.15],['third',-52],['d3',71.8],['d3',52.2]].map(([id,x])=>({...decor.find(o=>o.part==='techHall'&&o.id===id),x}))
+  const stalls=[['s',154.5],['s',178],['tr',250.65],['third',-52],['d3',71.8],['d3',52.2]].map(([id,x])=>({...decor.find(o=>o.part==='techHall'&&o.id===id),x}))
   for(const side of [-1,1])stalls.push({...decor.find(o=>o.part==='kiosk'),side})
   let n=0,minGap=Infinity,minLens=Infinity
   for(const weapon of [2,6,19]){
@@ -103,7 +103,7 @@ test('standing and crouching rigs, muzzle tips and third-person orbit stay outsi
       n++
     }
   }
-  assert.equal(n,174)
+  assert.equal(n,180)
   t.diagnostic(JSON.stringify({n,minGap,minLens}))
 })
 

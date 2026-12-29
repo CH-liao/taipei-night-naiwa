@@ -18,8 +18,8 @@ function build(rows){
 test('every lot has an independent entrance name and number within 54 metres, including sector boundaries',()=>{
   const counts={}
   for(const b of blocks)counts[b.style]=(counts[b.style]||0)+1
-  assert.deepEqual(counts,{hills:83,cinema:230,home:210,market:37,station:65,
-    airport:5,glass:171,hospital:1,campus:30})
+  assert.deepEqual(counts,{hills:83,cinema:230,home:202,market:37,station:65,
+    airport:5,glass:171,hospital:1,campus:39})
   let pairs=0,across=0
   for(const [i,b] of blocks.entries()){
     const plan=identity(b)

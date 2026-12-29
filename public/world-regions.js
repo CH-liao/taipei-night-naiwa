@@ -32,7 +32,7 @@ export const districts=[
 export function regionAt(x,z){
   if(x>=-96&&x<=192&&z>=-960&&z<=-672)return districts[16]
   if(x>=-96&&x<=288){
-    if(z>=384&&z<=608)return districts[12]
+    if(z>=352&&z<=608)return districts[12]
     // The approach to the Taiwan Tech gate starts at the NTU boundary.
     // Include the bridge and the pavement above Keelung Road in the same
     // transition. Otherwise the grid labels these 16 m as the villa area.
@@ -110,7 +110,7 @@ export function surface(x,z,previous){
     const park=z< -776?rideSurface(x,z,previous):stuntSurface(x,z,previous)
     if(park!=null)return park
   }
-  if(x>=-96&&x<=288&&z>=384&&z<=840){
+  if(x>=-96&&x<=288&&z>=352&&z<=840){
     const campus=campusSurface(x,z,previous)
     if(campus!=null)return campus
   }
@@ -388,7 +388,12 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
   const anchor=(x,z)=>({x,z,y:terrain(x,z)})
   for(const [a,b,c,d] of [[l+12,z,l,z],[r-12,z,r,z],[x,n+12,x,n],[x,s-12,x,s]]){
     if(abs(a-96)<12&&abs(b+480)<96||abs(a+448)<13||onBridge(a,b))continue
-    point(a,b,tag,anchor(c,d))
+    // The expanded library covers the old grid cell. Keep its supply IDs
+    // in order, with approaches from the forecourt and the eastern street.
+    if(a===240&&b===516)point(184,518,tag,anchor(172,516))
+    else if(a===240&&b===540)point(278,541,tag,anchor(288,541))
+    else if(a===240&&b===480)point(277,480,tag,anchor(288,480))
+    else point(a,b,tag,anchor(c,d))
   }
   if(park||campus||depth<70||[l,r].includes(-448)||[l,r].includes(-256)||[n,s].some(k=>riverZ.includes(k))||
     tag==='hills'||tag==='mountain'||l===96||r===96||l===288||l===192&&s<=-672)continue

@@ -68,31 +68,53 @@ test('low sections stop a standing player and allow backing out, even at the ram
   assert.ok(a.z>850&&!a.crouch)
 })
 
-test('NTUST fountain and pool use submerged floors and have a working exit',()=>{
-  for(const [x,z,dx,dz,tick,n,floor] of [[20,640,0,1,2,29,.19],[239,788,-1,0,5,30,.008]]){
+test('NTUST fountain and both 50 m pool gates use submerged floors and have working exits',()=>{
+  for(const [x,z,dx,dz,tick,n,floor] of [[24,654,0,1,2,29,.19],
+      [262,793,-1,0,5,30,.008],[206,793,1,0,5,30,.008]]){
     const a=player(x,z)
-    walk(a,dx,dz,n,{sprint:true,jump:tick})
+    const entry=walk(a,dx,dz,n,{sprint:true,jump:tick})
+    assert.ok(entry.high>.55)
     assert.ok((a.x-x)*dx+(a.z-z)*dz>5)
     assert.equal(a.y,floor)
-    walk(a,-dx,-dz,38,{sprint:true,jump:tick})
+    const exit=walk(a,-dx,-dz,38,{sprint:true,jump:tick})
+    assert.ok(exit.high>.55)
     assert.equal(a.y,0)
     assert.ok((a.x-x)*dx+(a.z-z)*dz<0)
   }
 })
 
+test('wading across the pool reaches each coping, and the fence protects the deck outside the gates',()=>{
+  for(const s of [-1,1]){
+    const a={...player(234,793),y:1,airborne:true}
+    walk(a,s,0,190)
+    assert.ok((a.x-234)*s>24.6&&(a.x-234)*s<24.7)
+    assert.equal(a.y,.008)
+    const b={...player(234,793),y:1,airborne:true}
+    walk(b,0,s,88)
+    assert.ok((b.z-793)*s>9.6&&(b.z-793)*s<9.7)
+    assert.equal(b.y,.008)
+    const c=player(234+28*s,790)
+    walk(c,-s,0,28)
+    assert.ok((c.x-234)*s>26.8&&(c.x-234)*s<26.95)
+    const rail=player(234+28*s,793.55)
+    walk(rail,-s,0,28)
+    assert.ok((rail.x-234)*s>25.85&&(rail.x-234)*s<25.95)
+  }
+})
+
 test('volleyball net blocks upright bodies and posts, but permits moving under the cords',()=>{
-  for(const x of [180,201,222]){
-    const a=player(x-2,719)
-    walk(a,1,0,26)
-    assert.ok(a.x<x-.38)
-    walk(a,1,0,6,{crouch:true})
+  for(const x of [180,201,222])for(const s of [-1,1]){
+    const a=player(x-2*s,719)
+    walk(a,s,0,26)
+    assert.ok((a.x-x)*s<-.38)
+    walk(a,s,0,6,{crouch:true})
     assert.ok(Math.abs(a.x-x)<.25)
-    walk(a,1,0,2)
+    walk(a,s,0,2)
     assert.ok(a.crouch)
-    walk(a,1,0,26)
-    assert.ok(a.x>x+2&&!a.crouch)
-    const b=player(x-2,719+4.69)
-    walk(b,1,0,40,{crouch:true})
-    assert.ok(b.x<x-.38)
+    walk(a,s,0,26)
+    assert.ok((a.x-x)*s>2&&!a.crouch)
+    const b=player(x-2*s,719+s*4.69)
+    walk(b,s,0,40,{crouch:true})
+    assert.ok((b.x-x)*s<-.38)
   }
 })

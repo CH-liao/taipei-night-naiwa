@@ -5,6 +5,9 @@ import {dropTitle,remaining} from './recovery.js'
 import {navigate,finishDelivery,guideLoss,finishLoss,setDestination} from './navigation.js'
 import {visitPoints} from './supply-points.js'
 import {destinations} from './destinations.js'
+import {techWings} from './tech-campus.js'
+import {palmPositions} from './ntu-axis.js'
+import {lakeMap} from './ntu-lake.js'
 import {lake,track,techCourts,techPlazas,techHalls} from './campus.js'
 import {districts,parking} from './world-regions.js'
 import {ramp} from './airliner.js'
@@ -231,8 +234,8 @@ function campusMap(c){
     c.beginPath();c.arc(x,z,r,0,Math.PI*2);c.fill()
   }
   for(const [radius,color] of [[r,'#b35847'],[r-8,'#37735b']]){
-    c.fillStyle=color;c.fillRect(x-radius,z-straight/2,2*radius,straight)
-    for(const s of [-1,1])disc(x,z+s*straight/2,radius)
+    c.fillStyle=color;c.fillRect(x-straight/2,z-radius,straight,2*radius)
+    for(const s of [-1,1])disc(x+s*straight/2,z,radius)
   }
   for(const {x,z,w,d,id} of techCourts){
     c.fillStyle=id==='basketball'?'#bd6856':id==='tennis'?'#378d89':'#4a7ba8'
@@ -242,14 +245,15 @@ function campusMap(c){
     else c.fillRect(x-w/2,z-.25,w,.5)
   }
   for(const {x,z,w,d,id} of techPlazas){
-    if(id==='fountain'){c.fillStyle='#68cadd';disc(x,z,w/2)}
+    if(id==='fountain'){c.fillStyle='#68cadd';c.beginPath();c.ellipse(x,z,w/2,d/2,0,0,Math.PI*2);c.fill()}
     if(id==='pool'){
       c.fillStyle='#2577b4';c.fillRect(x-w/2,z-d/2,w,d)
       c.fillStyle='#98d6e1'
-      for(let j=1;j<5;j++)c.fillRect(x-w/2,z+d*(j/5-.5),w,.29)
+      for(let j=1;j<8;j++)c.fillRect(x-w/2,z+d*(j/8-.5),w,.29)
     }
   }
-  for(const {x,z,w,d,design} of techHalls){
+  c.fillStyle='#589a9c';c.fillRect(86,744,16,14)
+  for(const {x,z,w,d,design} of [...techHalls,...techWings]){
     c.fillStyle=design==='dorm'?'#705456':design==='gallery'?'#586586':'#405673'
     c.fillRect(x-w/2,z-d/2,w,d)
   }
@@ -260,10 +264,9 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
   c.fillStyle='#19293a';c.fillRect(bounds.minX,bounds.minZ,2000,2000)
   c.fillStyle='#26443f';c.fillRect(-1000,-1000,424,520);c.fillRect(576,528,424,472)
   c.fillStyle='#21433f'
-  c.fillRect(-96,384,384,224);c.fillRect(-96,624,384,216);c.fillRect(-96,-960,288,288)
+  c.fillRect(-96,352,384,256);c.fillRect(-96,624,384,216);c.fillRect(-96,-960,288,288)
   c.fillStyle='#30304c';c.fillRect(394,210,76,60)
   c.fillStyle='#205686'
-  c.fillRect(lake.x-lake.w/2,lake.z-lake.d/2,lake.w,lake.d)
   for(const b of water)c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
   const reach=Math.hypot(w/2,cy)/scale,rx=angle?reach:w/scale/2,rz=angle?reach:cy/scale
   const paths=[]
@@ -279,7 +282,12 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
     for(const part of paths)c.fill(part[i])
   }
   if(x+rx>=-96&&x-rx<=288&&z+rz>=624&&z-rz<=840)campusMap(c)
-  c.fillStyle='#a98a62';c.fillRect(68.2,572,7.6,104);c.fillRect(48.6,466,2.8,21)
+  if(x+rx>=lake.x0&&x-rx<=lake.x1&&z+rz>=lake.z0&&z-rz<=lake.z1)lakeMap(c)
+  c.fillStyle='#a98a62';c.fillRect(68.2,572,7.6,104)
+  c.fillStyle='#43556a';c.beginPath();c.moveTo(-100,568);c.lineTo(-92,560);c.lineTo(-32,620);c.lineTo(-40,628);c.fill()
+  c.fillStyle='#417150';c.fillRect(-82,356,68,62)
+  c.fillStyle='#699050'
+  for(const k of palmPositions)for(const s of [-1,1])c.fillRect(k-1.4,514.6+s*9,2.8,2.8)
   c.fillStyle='#48b8ba'
   for(const z of [210,268])c.fillRect(394,z,76,2)
   for(const x of [394,468])for(const z of [212,250])c.fillRect(x,z,2,18)

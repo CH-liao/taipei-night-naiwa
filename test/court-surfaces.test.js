@@ -74,7 +74,7 @@ test('both bends and straights surround the grass without a clay disc underneath
   const grass=oval(r-8),clay=oval(r)-grass
   const fills=geometry(stadium).filter(f=>[0x468457,0xaf4d37,0x45664c].includes(f.color))
   assert.equal(new Set(fills.map(f=>f.y)).size,1)
-  verify(fills,x,z,2*r,straight+2*r,[[0x468457,grass],[0xaf4d37,clay]])
+  verify(fills,x,z,straight+2*r,2*r,[[0x468457,grass],[0xaf4d37,clay]])
 })
 
 test('the pool deck ends at the pool rim',()=>{
@@ -84,7 +84,7 @@ test('the pool deck ends at the pool rim',()=>{
 })
 
 test('no lawn, plaza or footpath extends underneath a playing surface',()=>{
-  const areas=[...courts,{...stadium,w:2*track.r,d:track.straight+2*track.r},
+  const areas=[...courts,{...stadium,w:track.straight+2*track.r,d:2*track.r},
     {...pool,w:pool.w+4,d:pool.d+3}]
   for(const o of campus.filter(o=>['lawn','promenade','plaza'].includes(o.part))){
     const faces=geometry(o)

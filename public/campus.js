@@ -2,20 +2,23 @@
 import {techNames,techPOIs,installTech,track,techNotices,underpassSign} from './tech-campus.js'
 export {techHalls,techPlazas,techCourts,campusReserves,track} from './tech-campus.js'
 const {PI,abs,sin,cos,min,max,ceil}=Math
-export const lake={x:50,z:466,w:64,d:42}
+import {installAxis} from './ntu-axis.js'
+import {installLake,lakeSurface,moonHeight,lake} from './ntu-lake.js'
+import {installCorridor} from './campus-corridor.js'
+export {lake}
 const bridge={x:72,z:624,w:7.6,flat:12,run:40,rise:6}
 const stairs={start:190,end:206,z:516,d:28,count:12,rise:.16}
 export const schools={
-  ntu:'國立臺灣大學 NTU',library:'臺大總圖書館',bell:'傅鐘',palms:'椰林大道',
+  ntu:'國立臺灣大學',ntuEnglish:'NATIONAL TAIWAN UNIVERSITY',library:'臺大總圖書館',bell:'傅鐘',palms:'椰林大道',
   lake:'醉月湖',cafe:'舟山路  •  咖啡',direction:'公館科技天橋  ↑  臺科大',
   bridge:'公館科技天橋',...techNames,
-  admin:'行政大樓',history:'校史館',arts:'文學院',science:'理學院',engine:'工學院'
+  admin:'行政大樓',history:'校史館',arts:'文學院',first:'一號館',second:'二號館',thirdHall:'三號館',boya:'博雅教學館',common:'普通教學館',forest:'森林館',health:'保健中心',farm:'臺大農場',avenue:'基隆路四段　公館',engine:'工學院'
 }
 export const gateNotices=['訪客登記','車輛通行證','校安值勤','校園導覽']
 export const campusLabels=[...Object.values(schools),...techNotices,...gateNotices,underpassSign]
 export const campusPOIs=[
   ['國立臺灣大學',-73,516],['椰林大道',-12,516],['傅鐘',30,530],['台大總圖',188,516],
-  ['醉月湖',50,491],['舟山路',40,564],['公館科技天橋',72,571]
+  ['醉月湖',50,421],['舟山路',40,564],['公館科技天橋',72,571]
 ].map(([name,x,z])=>({name,x,z})).concat(techPOIs)
 
 function patrol(tag,job,action,points){
@@ -25,24 +28,24 @@ function patrol(tag,job,action,points){
 function lap(lane){
   const {x,z,r,straight}=track
   const path=[]
-  for(const s of [1,-1])for(let i=0;i<=10;i++){
-    const a=i*PI/10
-    path.push([x+s*(r-lane)*cos(a),z+s*(straight/2+(r-lane)*sin(a))])
+  for(const s of [1,-1])for(let i=0;i<=16;i++){
+    const a=i*PI/16
+    path.push([x+s*(straight/2+(r-lane)*sin(a)),z-s*(r-lane)*cos(a)])
   }
   return patrol('ntust','student','jog',path)
 }
 export const campusWalks=[
-  patrol('ntu','student','chat',[[-58,508],[-12,508],[60,508],[60,506],[-58,506]]),
+  patrol('ntu','student','chat',[[-58,503],[-12,503],[60,503],[60,505],[-58,505]]),
   patrol('ntu','student','photo',[[23,529],[30,530],[37,529],[37,538],[23,538]]),
   patrol('ntu','researcher','photo',[[180,504],[187,512],[187,526],[181,535]]),
-  patrol('ntu','student','chat',[[21,490],[46,490],[76,490],[76,493],[21,493]]),
-  patrol('ntu','student','photo',[[50,495],[50,466]]),
+  patrol('ntu','student','chat',[[28,419],[47,419],[72,419],[72,421],[28,421]]),
+  patrol('ntu','student','photo',[[50,421],[50,399]]),
   patrol('ntu','researcher','chat',[[113,554],[178,554],[178,556],[113,556]]),
-  patrol('ntu','student','wave',[[71,570],[71,681],[73,681],[73,570]]),
+  patrol('ntu','student','wave',[[71,570],[71,679],[73,679],[73,570]]),
   patrol('ntust','student','chat',[[10,646],[10,653],[12,653],[12,646]]),
-  patrol('ntust','student','photo',[[29,646],[31,646],[31,655],[29,655]]),
+  patrol('ntust','student','photo',[[29,646],[31,646],[31,652],[29,652]]),
   patrol('ntust','researcher','chat',[[-64,788],[-40,788],[-40,786],[-64,786]]),
-  patrol('ntust','researcher','photo',[[246,633],[264,633],[264,632],[246,632]]),
+  patrol('ntust','researcher','photo',[[246,631.5],[264,631.5],[264,631],[246,631]]),
   patrol('ntust','student','chat',[[153,729],[159,729],[159,730],[153,730]]),
   patrol('ntust','student','chat',[[150,727.7],[150,730],[149,730],[149,727.7]]),
   patrol('ntust','student','cheer',[[212,701],[232,701],[232,703],[212,703]]),
@@ -55,23 +58,15 @@ export const campusWalks=[
 function techHeight(z){
   return bridge.rise*min(1,max(0,(bridge.flat+bridge.run-abs(z-bridge.z))/bridge.run))
 }
-function moonHeight(z){
-  const u=(487-z)/16
-  return .24*u+.92*sin(PI*u)
-}
 export function campusSurface(x,z,previous=0){
-  if(z>=653&&z<=669&&x>=163&&x<169)return Math.ceil(169-x)*.2
-  if(abs(x-16)<=5.5&&z>=671.8&&z<675)return Math.ceil((z-671.8)/.8)*.16
+  if(x>=179&&x<=195&&z>=674&&z<678)return min(6,1+Math.floor((z-674)*2))*.2
+  if(abs(x-24)<=5.5&&z>=709.8&&z<713)return Math.ceil((z-709.8)/.8)*.16
   if(abs(x+52)<=5.5&&z>=632.8&&z<636)return Math.ceil((z-632.8)/.8)*.16
+  if(z>=lake.z0&&z<=lake.z1)return lakeSurface(x,z,previous)
   if(z<445||z>820||x<18||x>244)return
   if(abs(x-bridge.x)<=bridge.w/2&&abs(z-bridge.z)<=bridge.flat+bridge.run){
     const h=techHeight(z)
     return previous>=h-.65?h:0
-  }
-  if(x>=18&&x<=82&&z>=445&&z<=487){
-    if(abs(x-50)<=2.4&&z>=471)return moonHeight(z)
-    if(abs(x-50)<=5&&abs(z-466)<=5)return .24
-    return -.35
   }
   if(x>=stairs.start&&x<=stairs.end&&abs(z-stairs.z)<=stairs.d/2)
     return min(stairs.count,1+Math.floor(x-stairs.start))*stairs.rise
@@ -109,7 +104,7 @@ export function installCampus({solid,lot,road,point,decor,blocks}){
     }
   }
   road(96,432,96,624,12,'campus')
-  road(-96,516,180,516,13,'campus')
+  road(-96,516,180,516,16,'campus')
   road(-96,564,288,564,10,'campus')
   road(56,624,56,780,9,'campus')
   road(-96,705,130,705,8,'campus')
@@ -121,32 +116,39 @@ export function installCampus({solid,lot,road,point,decor,blocks}){
   point(-47,553,'ntu',{x:-47,z:564,y:0})
   point(31,790,'ntust',{x:31,z:780,y:0})
   // Low-rise halls of residence between the arterial and the north gate.
-  for(const x of [-62,-30,30,66,126,162,221,259])for(const z of [365,402]){
+  for(const x of [126,162,221,259])for(const z of [365,402]){
     lot(x,z,19,18,9+abs(x-z)%6,'home')
   }
   for(const [x,z] of [[-65,454],[-39,454],[-13,454],[211,455],[239,455],[265,455]]){
     lot(x,z,18,17,10+abs(x)%6,'home')
   }
-  // College gates flank the road envelope. Even the overhead fascia
-  // and the gateway lintels are indexed for projectiles and aircraft.
-  for(const s of [-1,1]){
-    build(-73,516+s*10,3.2,3.2,6.8,0,brick)
-    build(-73,516+s*16,1.6,8,2.4,0,brick)
-  }
-  build(-73,516,3.4,23.2,2.2,6.8,cream)
-  feature('gates',-73,516)
-  for(const x of [-58,-44,-30,-16,-2,12,24,36,48,62,76,112,126,140,154,168]){
-    for(const s of [-1,1]){
-      const z=516+12*s,h=10.5+.55*sin(x*3+s)
-      build(x,z,.48,.48,h,0,0x918577)
-      feature('palm',x,z,{h})
-    }
-  }
-  feature('paving',30,516)
+  installAxis({build,feature,hall,stairs,schools})
+  installCorridor({build,feature,schools})
   for(const [x,z,w,label] of [[-48,486,41,S.history],[-2,486,33,S.arts],[145,483,56,S.engine],
-    [-33,544,54,S.science],[30,548,40,S.admin],[145,543,50,S.arts]]){
+    [27,456,30,S.boya],[66,456,32,S.common],[-53,544,15,S.first],[-33,544,15,S.second],[-13,544,15,S.thirdHall],
+    [30,548,40,S.admin],[129,543,31,S.forest],[163,543,23,S.health]]){
     const side=z<516?1:-1
-    hall(x,z,w,14,12,56,label,side)
+    // Helmed slate eaves versus the post-war teaching blocks. Every
+    // roof terrace remains a stepped physical surface for airborne players.
+    const historic=[S.first,S.second,S.thirdHall,S.history,S.arts,S.admin].includes(label)
+    const h=historic?(label===S.history?13.5:9.6):label===S.engine?15:12
+    const body=hall(x,z,w,14,h,56,label,side)
+    body.collegeRoof=[]
+    if(historic){
+      const n=9,rise=(w>30?3.62:2.85)/n
+      for(let j=0;j<n;j++){
+        const t=j/n
+        const roof=build(x,z,w+.64-t*10,14.56-t*14,rise,h+j*rise,slate)
+        roof.hidden=true
+        body.collegeRoof.push(roof)
+      }
+    }else{
+      for(const s of [-1,1]){
+        build(x,z+s*6.8,w,.36,.65,h,cream)
+        build(x+s*(w/2-.18),z,.36,13.24,.65,h,cream)
+        build(x+w*.28*s,z,4,3,1.59,h,slate)
+      }
+    }
     const front=z+side*8.8
     for(let i=-2;i<=2;i++)build(x+i*w*.21,front,.56,.56,4.45,0,cream)
     build(x,z+side*8,w,2,.6,4.45,brick)
@@ -156,34 +158,6 @@ export function installCampus({solid,lot,road,point,decor,blocks}){
   build(30,534,1.42,1.42,2.5,2.04,0x936839).hidden=true
   feature('bell',30,534)
 
-  // Library west portico, twelve shallow risers and an open landing.
-  const library=hall(226,516,40,60,23,56,S.library,-2)
-  for(let i=0;i<stairs.count;i++)build(stairs.start+i+.5,516,1,stairs.d,(i+1)*stairs.rise,0,cream,'step')
-  const top=stairs.rise*stairs.count
-  build(204,516,4,28,top,0,cream,'step')
-  for(let i=-3;i<=3;i++)if(i)build(203,516+(i-Math.sign(i)*.5)*5,.84,.84,7,top,cream)
-  build(204,516,4,28,.8,top+7,brick)
-  feature('library',226,516,{top})
-  function dome(b,r){
-    const {x,z,h,base}=b
-    const y=base+h
-    // Octagonal glass drums, each with the same convex rim used by ray,
-    // pedestrian and aircraft contacts.
-    for(let i=0;i<6;i++){
-      const radius=r*Math.sqrt(1-((i+.5)/6)**2)
-      const level=y+i*r*.1
-      const ring=build(x,z,2*radius,2*radius,r*.1,level)
-      ring.hidden=true
-      ring.rim=[];ring.cuts=[]
-      for(let k=0;k<16;k++){
-        const a=k*PI/8,nx=cos(a+PI/16),nz=sin(a+PI/16)
-        ring.rim.push([x+radius*cos(a),z+radius*sin(a)])
-        ring.cuts.push({nx,nz,k:nx*x+nz*z+radius*cos(PI/16)})
-      }
-      feature('drum',x,z,{b:ring})
-    }
-  }
-  dome(library,14)
   crossing(72,572,612,bridge.w,techHeight,.68)
   crossing(72,612,636,bridge.w,techHeight,.68)
   crossing(72,636,676,bridge.w,techHeight,.68)
@@ -191,20 +165,8 @@ export function installCampus({solid,lot,road,point,decor,blocks}){
     build(72+s*2.9,z,.74,.5,techHeight(z)-.68,0,slate)
   }
   feature('bridge',72,624)
-  // The shallow lake is bounded by the actual sector cut. A raised
-  // 4.8 m timber arc leads from the south bank to the pavilion.
-  build(50,466,64,42,.15,-.50,0x395c60)
-  for(const s of [-1,1]){
-    build(50+s*31.94,466,.12,41.76,1.35,-.35,slate)
-    build(50+s*17.2,486.94,29.6,.12,1.35,-.35,slate)
-  }
-  build(50,445.06,64,.12,1.35,-.35,slate)
-  crossing(50,471,487,4.8,moonHeight,.32,true)
-  build(50,466,10,10,.59,-.35,0x78533d,'deck')
-  for(const s of [-1,1])for(const t of [-1,1])build(50+3.7*s,466+3.7*t,.42,.42,4.1,.24,brick)
-  for(let i=0;i<5;i++)build(50,466,11.4-1.9*i,11.4-1.9*i,.42,4.34+.42*i,0x38545a)
-  feature('lake',50,466)
-  for(const [x,z,w,d] of [[-27,597,82,3],[163,590,80,3],[242,597,57,3]]){
+  installLake({build,feature,crossing,moonHeight,brick,slate,cream})
+  for(const [x,z,w,d] of [[-10,597,42,3],[163,590,80,3],[242,597,57,3]]){
     feature('stream',x,z,{w,d})
     for(const s of [-1,1])build(x,z+s*(d/2+.13),w,.26,.46,0,cream)
   }

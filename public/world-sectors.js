@@ -23,6 +23,7 @@ import {drawStreet} from './street-detail-art.js'
 import {drawPlaza} from './plaza-art.js'
 import {roadPaint} from './road-markings.js'
 import {drawParkIndustry} from './park-industry-art.js'
+import {lake} from './campus.js'
 import {drawCampus} from './campus-art.js'
 import {drawCampaign} from './beiping.js'
 import {createSigns} from './sign-sheet.js'
@@ -172,7 +173,7 @@ function* buildSector(spec,shared,job){
       band(0,w+4,-.023,0x878278)
       // The pavement reaches the shopfronts, including the station and
       // scooter bays six metres from the kerb. Keep the campus turf intact.
-      const campus=x>=-96&&x<=288&&z>=384&&z<=840
+      const campus=x>=-96&&x<=288&&z>=352&&z<=840
       if(!campus&&interior&&abs(y)<.03&&(type==='road'||type==='boulevard'||type==='oneway')){
         const sidewalk=x< -448&&z>=-192&&z<=288?0x927060:0x9d9586
         band(0,w+17.4,across?-.037:-.04,sidewalk)
@@ -931,12 +932,12 @@ export function sectorLayout(){
   }
   // Split at both banks, at the cut-and-cover trench, and on grade changes.
   const step=(a,b,n=32)=>Array.from({length:ceil((b-a)/n)},(_,i)=>a+n*i)
-  const xs=[...new Set([...step(-1000,1000),-204,-107.5,18,82,394,470,86,88,104,106,576,-576,1000,...parking.flatMap(({x})=>[x-24,x-4.5,x+4.5,x+24])])].sort((a,b)=>a-b)
-  const zs=[...new Set([...step(-1000,1000),-567,-519,-480,-441,-393,210,270,445,487,528,1000,...parking.flatMap(({z})=>[z-24,z+6,z+36])])].sort((a,b)=>a-b)
+  const xs=[...new Set([...step(-1000,1000),-204,-107.5,lake.x0,lake.x1,394,470,86,88,104,106,576,-576,1000,...parking.flatMap(({x})=>[x-24,x-4.5,x+4.5,x+24])])].sort((a,b)=>a-b)
+  const zs=[...new Set([...step(-1000,1000),-567,-519,-480,-441,-393,210,270,lake.z0,lake.z1,528,1000,...parking.flatMap(({z})=>[z-24,z+6,z+36])])].sort((a,b)=>a-b)
   for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
     const x=(xs[i-1]+xs[i])/2,z=(zs[j-1]+zs[j])/2
     if(x> -204&&x< -107.5)continue
-    if(x>18&&x<82&&z>445&&z<487||x>394&&x<470&&z>210&&z<270)continue
+    if(x>lake.x0&&x<lake.x1&&z>lake.z0&&z<lake.z1||x>394&&x<470&&z>210&&z<270)continue
     const hills=x>=576&&z>=528||x<=-576&&z<=-480
     const tint=hills?0x456446:x<-204&&x>-336?0x57725a:x>240&&z< -672?0x676c70:x>288&&z>=144&&z<528?0x756f67:0x6d6d68
     const w=xs[i]-xs[i-1],d=zs[j]-zs[j-1]

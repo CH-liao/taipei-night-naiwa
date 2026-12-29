@@ -22,7 +22,7 @@ test('nature · all districts keep physical trunks, six crown silhouettes and bo
   assert.equal(baseline.length,570+24)
   assert.ok(trees.length>=1200)
   assert.equal(decor.filter(o=>o.kind==='rides'&&o.id==='lantern').length,24)
-  assert.equal(palms.length,32)
+  assert.equal(palms.length,58)
   for(const p of palms)assert.ok(solids.some(b=>b.x===p.x&&b.z===p.z&&b.h===p.h&&b.w===.48&&b.d===.48))
   assert.equal(trunks.length,trees.length)
   assert.equal(poles.length,57)

@@ -47,7 +47,7 @@ const longitudinal=p=>p.kind!=='zebra'&&p.kind!=='stop'
 
 test('NTU and Taiwan Tech · lines end at the real junction widths on both axes',t=>{
   const marks=probe(t)(96,624,180)
-  for(const [x,z,w,d] of [[96,516,12,13],[96,564,12,10],[56,705,9,8]]){
+  for(const [x,z,w,d] of [[96,516,12,16],[96,564,12,10],[56,705,9,8]]){
     assert.deepEqual(marks.filter(within(x,z,w,d)),[])
     for(const sign of [-1,1]){
       for(const box of [within(x+sign*(w/2+5),z,10,d),within(x,z+sign*(d/2+5),w,10)]){

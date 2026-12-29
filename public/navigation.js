@@ -23,6 +23,12 @@ for(const r of lanes){
     node(r,r.x1,s.z1);node(s,r.x1,s.z1)
   }
 }
+const keelung=lanes.find(r=>r.z1===624&&r.z2===624&&r.x1<=-36&&r.x2>=-36)
+const gongguan=lanes.find(r=>r.z1===564&&r.z2===564&&r.x1===-96)
+if(keelung&&gongguan){
+  const a=node(gongguan,-96,564),b=node(keelung,-36,624),cost=Math.hypot(60,60)
+  a.edges.push({to:b,cost});b.edges.push({to:a,cost})
+}
 for(const r of lanes){
   r.nodes.sort((a,b)=>a.x-b.x+a.z-b.z)
   for(let i=1;i<r.nodes.length;i++){
@@ -65,6 +71,14 @@ function access(p,start){
     const nodes=points[k]&&gap(points[k],q)<.01?[points[k]]:
       (r.type==='oneway'?[points[start?k:k-1]]:[points[k-1],points[k]]).filter(Boolean)
     if(nodes.length)return {nodes,q,r}
+  }
+  // The west teaching court opens onto two narrow alleys beside E2.
+  if(p.x>=-85&&p.x<=-10&&p.z>=729&&p.z<=747){
+    const r=lanes.find(s=>s.z1===705&&s.z2===705&&s.x1===-96)
+    if(r)for(const x of p.x<-46?[-87,-5]:[-5,-87]){
+      const a={x:p.x,z:730.2},b={x,z:a.z},q={x,z:705,y:0}
+      if(clear(p,a)&&clear(a,b)&&clear(b,q))return {nodes:r.nodes.slice(0,2),q,corner:a,exit:b,r}
+    }
   }
   // Try two corners to get out of a frontage or a recessed passage.
   for(const {q,r} of options.slice(0,15))for(const end of r.nodes){
@@ -111,7 +125,7 @@ export function route(from,to,alternate=false){
   if(alternate)path=solve(a,b,new Set(path))
   if(a.r===b.r&&clear(a.q,b.q)&&
     (a.r.type!=='oneway'||a.q.z<=b.q.z))path=[]
-  const result=compact([from,first,a.corner,a.q,...path.map(coords),b.q,b.corner,last])
+  const result=compact([from,first,a.corner,a.exit,a.q,...path.map(coords),b.q,b.exit,b.corner,last])
   if(last!==to&&!riverAt(to.x,to.z)&&clear(last,to))result.push(to)
   return result
 }
