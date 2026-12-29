@@ -740,6 +740,20 @@ function plaza({part,x,z,w,d},kit){
       incline(x,3.77,z+s*1.23,6.96,.24,2.74,0x733f2c,.42*s)
       for(let i=0;i<8;i++)detail(x,.22+i*.32,z+2.02*s,5.96,.08,.091,0xca8851)
       counter(kit,x,z+s*2,s,5.16,S.waffle,gold,'gold')
+      const end=x+s*3
+      // Horizontal cedar siding with a framed side hatch below the gable.
+      for(let j=0;j<11;j++)detail(end+s*.032,.14+j*.268,z,.069,.237,4.01,j%3?0x935431:0x81472b)
+      for(const t of both){
+        box(end+s*.064,1.52,z+t*1.86,.19,3.02,.15,0x603522)
+        box(end+s*.106,1.91,z+t*1.03,.1,1.44,.099,0x4d2c1e)
+        incline(end+s*.09,3.59,z+t*1.16,.16,.21,2.59,0x5d3222,.42*t)
+      }
+      box(end+s*.081,1.9,z,.072,1.26,2.04,0x345057)
+      for(const j of [-1,0,1])detail(end+s*.133,1.94,z+j*.51,.056,1.35,.053,0xab7853)
+      detail(end+s*.15,2.29,z,.058,.067,2.04,0xb78557)
+      box(end+s*.123,1.24,z,.211,.12,2.24,0x653821)
+      box(end+s*.125,2.65,z,.211,.12,2.24,0x653821)
+      light(end+s*.133,2.56,z,.034,.036,2.03,gold)
     }
   }
   if(part==='parasol'){

@@ -339,6 +339,14 @@ function plant(a,kit){
     const v=z+s*d/2
     box(x,2.08,v,w-.24,1.72,.09,server?steel:0x284961)
     if(server){
+      const end=x+s*w/2
+      box(end,1.99,z,.086,3.56,d-.24,steel)
+      for(const t of sides){
+        box(end+s*.06,1.87,z+t*.89,.07,3.12,1.64,ink)
+        detail(end+s*.12,1.73,z+t*.2,.12,.39,.057,ivory)
+        for(let k=0;k<8;k++)detail(end+s*.114,2.19+k*.126,z+t*.89,.06,.078,1.34,steel)
+      }
+      light(end+s*.11,3.55,z,.05,.069,3.39,cyan)
       for(let i=-9;i<=9;i++){
         detail(x+i*.39,2.08,v+s*.068,.15,1.93,.134,ink)
         if(i%2===0)light(x+i*.39,2.05,v+s*.144,.046,1.56,.071,cyan)

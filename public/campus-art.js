@@ -209,6 +209,16 @@ export function drawCampus(o,kit){
     for(let i=-2;i<=2;i++){
       const u=z+i*5
       box(205.92,4.83,u,.11,5.82,4.01,iron)
+      // Recessed glazed entry, transom and a pair of brass pull handles.
+      bays.panel(54,205.85,4.85,u,0,1,3.84,5.61,0xb8d3d8)
+      for(const t of sides){
+        box(205.8,4.79,u+t*1.47,.135,5.67,.13,0x83664c)
+        kit.detail(205.67,3.22,u+t*.16,.12,.83,.051,0xd2b064)
+        kit.detail(205.74,3.11,u+t*.79,.065,.155,1.43,0xcdb893)
+      }
+      box(205.8,4.79,u,.115,5.67,.082,0x58483a)
+      box(205.8,5.03,u,.13,.23,3.96,0x745c42)
+      light(205.78,7.39,u,.11,.12,3.51,0xffddb0)
       for(const s of sides)light(205.81,4.67,u+1.97*s,.08,5.5,.12,gold)
       for(let j=0;j<12;j++){
         const a=(j+.5)*PI/12
