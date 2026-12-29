@@ -33,8 +33,10 @@ export function resetFleetCondition(world,p){
     if(v.owner!==p.id||!v.hp||v.destroyed)continue
     // Do not heal another occupant mid-fight. Carry the repair through
     // the last write-back, while keeping spent ammunition and timers.
-    if(v.seats.some(id=>id&&id!==p.id)||v.sinking)v._.freshOnRecall=true
-    else resetHull(v,v.kind)
+    // An explosion can kill a rider before applying the hull hit.
+    // Finish that impact before servicing the vacated vehicle.
+    v._.freshOnRecall=true
+    if(!occupied(v)&&!v.sinking)resetHull(v,v.kind)
   }
 }
 function remember(world,v) {
@@ -133,6 +135,11 @@ export function releaseSummon(world,id) {
 }
 
 export function stepSummons(world,dt) {
+  for(const list of [world.craft,world.vehicles])for(const v of list){
+    if(!v._?.freshOnRecall||!v.hp||v.destroyed||v.sinking||occupied(v))continue
+    resetHull(v,v.kind)
+    delete v._.freshOnRecall
+  }
   for(const list of [world.craft,world.vehicles])for (let i=list.length-1; i>=0; i--) {
     const v = list[i]
     if (!v.summoned) continue
