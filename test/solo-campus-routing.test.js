@@ -61,6 +61,36 @@ test('38 short trips across sport and residence districts follow walkable paths 
     }
   }
 })
+test('live directions find two-turn alleys from either end, even half a metre off the marker',()=>{
+  // Generous bounds from independently walked routes, not hard-coded turns.
+  const trips=[
+    ['guest',{guest1:50,post:76,s:92,canteen:102,waffle:108,tennis:118}],
+    ['rostrum',{post:81,s:95,canteen:107,waffle:111,guest:129}]
+  ]
+  let count=0
+  for(const [source,targets] of trips)for(const [target,limit] of Object.entries(targets)){
+    const left=named(source),right=named(target)
+    for(const [a,b] of [[left,right],[right,left]])for(const dx of [0,-.5,.5])for(const dz of [0,-.5,.5]){
+      const player={hp:100,stamina:100,vy:0,x:a.x+dx,z:a.z+dz,y:0}
+      const room={pin:b,tick:0},id=[a.id,b.id,dx,dz].join('/')
+      navigate(room,player,state)
+      const path=room.nav.path
+      assert.ok(!room.nav.unreachable&&room.nav.distance<=limit+5,id+' '+JSON.stringify(path))
+      for(let i=0;i<Math.ceil((limit+5)/.15)+18&&gap(player,b)>.15;i++){
+        const end=room.nav.next
+        movePlayer(player,{x:end.x-player.x,z:end.z-player.z},1/30,[],[],{})
+        assert.equal(player.y,0,id)
+        room.tick++
+        navigate(room,player,state)
+        assert.equal(room.nav.path,path,id)
+      }
+      assert.ok(gap(player,b)<.16,id)
+      count++
+    }
+  }
+  assert.equal(count,198)
+})
+
 test('the campus overpass and street stay separate and follow the correct grades',()=>{
   for(const [a,b] of [[{x:72,z:572,y:0},{x:72,z:676,y:0}],[{x:46,z:624,y:0},{x:94,z:624,y:0}]]){
     for(const [start,end] of [[a,b],[b,a]]){

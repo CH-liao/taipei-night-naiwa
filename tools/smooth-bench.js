@@ -102,8 +102,34 @@ function client(config){
  const native=console.error
  console.error=(...args)=>{if(lab.errors.length<8)lab.errors.push(String(args[0]).slice(0,500));native(...args)}
  const start=()=>performance.now()
+ let video
+ // Record the first enabled, hit-testable join button, separately from
+ // a rendered frame, critical readiness and successful character input.
+ lab.hiddenDuring=document.hidden
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)lab.hiddenDuring=true})
+ function inspectEntry(){
+   video??=document.getElementById('introVideo')
+   const join=document.getElementById('create')
+   if(lab.module&&join?.onclick&&!join.disabled&&!window.tnIntro?.active){
+     const r=join.getBoundingClientRect()
+     if(r.width&&r.height&&join.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))){
+       lab.interactive=start()
+       if(config.early)enter()
+       return
+     }
+   }
+   if(!lab.join&&!stopped)requestAnimationFrame(inspectEntry)
+ }
+ function enter(){
+   document.getElementById('name').value='單人量測'
+   lab.join=start()
+   const create=document.getElementById('create')
+   create.click()
+   lab.accepted=create.disabled
+ }
+ requestAnimationFrame(inspectEntry)
  let stopped=false,prev,playAt,stage,lastTurn=0
- localStorage.setItem('tn-options',JSON.stringify({mute:!['blocked','automatic'].includes(config.variant),volume:28,quality:'low'}))
+ localStorage.setItem('tn-options',JSON.stringify({mute:!['blocked','automatic'].includes(config.variant),volume:28,quality:config.variant==='reference'?'mid':'low'}))
  // A/B requests start without a recent failure. Cover trials deliberately
  // exercise the opposite path. All storage belongs to this temporary profile.
  if(config.variant==='cover')localStorage.setItem('tn-intro-degraded',String(Date.now()))
@@ -143,7 +169,8 @@ function client(config){
   if(stopped)return
   stopped=true
   const {scene,options,...data}=lab
-  const v=document.querySelector('video')
+  const v=video??document.querySelector('video')
+  data.sourceAttribute=!!v?.hasAttribute('src')
   Object.assign(data,{why,width:innerWidth,height:innerHeight,dpr:devicePixelRatio,quality:options?.quality,frames:v?.getVideoPlaybackQuality()?.totalVideoFrames,playing:!!v&&!v.paused,src:!!v?.currentSrc,hidden:document.hidden,agent:navigator.userAgent,error:document.getElementById('error')?.textContent,assetsBytes:performance.getEntriesByType('resource').map(r=>[r.name.split('/').at(-1),r.transferSize])})
   await Promise.all(pictures)
   fetch('/result/'+config.token,{method:'POST',body:JSON.stringify(data)})
@@ -157,12 +184,21 @@ function client(config){
   }
   if(!me){
     if(!lab.lobby&&!window.tnIntro?.active)lab.lobby=start()
-    if(!lab.join&&lab.assets&&lab.lobby){
-     lab.join=start();document.getElementById('name').value='單人量測';document.getElementById('create').click()
+    if(!lab.join&&!config.early&&lab.assets&&lab.lobby)enter()
+    return
+  }
+  if(!playAt){
+    playAt=ms;lab.control=start();lab.draw=[canvas.width,canvas.height];prev=ms;lab.firstMetrics={...m}
+    if(config.early){
+      lab.spawn={x:me.x,z:me.z}
+      document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyD',cancelable:true}))
     }
     return
   }
-  if(!playAt){playAt=ms;lab.control=start();lab.draw=[canvas.width,canvas.height];prev=ms;lab.firstMetrics={...m};return}
+  if(config.early&&!lab.moved&&Math.hypot(me.x-lab.spawn.x,me.z-lab.spawn.z)>.025){
+    lab.moved=start()
+    document.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyD'}))
+  }
   const at=ms-playAt
   if(ms>prev)lab.samples.push([Math.round(at),+(ms-prev).toFixed(2),+(start()-begin).toFixed(2),m.calls,m.triangles,m.geometries,m.textures,Math.round(m.heap),canvas.width,canvas.height,Math.round(m.build||0),lab.cut??'street'])
   prev=ms
@@ -199,14 +235,14 @@ function stats(rows){
 }
 const stamp=randomUUID()
 for(let i=0;i<Number(times);i++){
- const pair=mode==='intro',check=mode==='safety'
- const variant=check?['automatic','blur','skip','missing','corrupt','blocked','slow','cover'][i%8]:pair?['off','video'][Math.floor(i/2)%2]:mode
- const quality=mode==='ultraLow'||mode.startsWith('endurance')||mode==='trial'||mode.includes('-ultra')?'ultraLow':pair||check||mode==='cover'||mode==='baseline'?'mid':'low'
+ const pair=mode==='intro',check=mode==='safety',early=mode==='entry'
+ const variant=early?['off','video','cover'][Math.floor(i/2)%3]:check?['automatic','blur','skip','missing','corrupt','blocked','slow','cover'][i%8]:pair?['off','video'][Math.floor(i/2)%2]:mode
+ const quality=mode==='ultraLow'||mode.startsWith('endurance')||mode==='trial'||mode.includes('-ultra')?'ultraLow':pair||check||early||mode==='cover'||mode==='baseline'||mode==='reference'?'mid':'low'
  // Never let the previous scenario's immutable 200 hide a real 404 or a corrupt response.
  const cold=check||!(i%2),profile=join(process.env.TEMP,'chrome-'+stamp+'-'+(check?i:Math.floor(i/2)))
  const id=[manifest.release,mode,h,Date.now(),i,cold?'cold':'warm'].join('-')
  const token=randomUUID(),ms=Number(duration)*1000
- const promise=new Promise(done=>current={id,capture,quality,variant,ms,token,done,requests:0,bytes:0})
+ const promise=new Promise(done=>current={id,capture,early,quality,variant,ms,token,done,requests:0,bytes:0})
  const child=spawn(process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',
  ['--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--disable-extensions','--enable-precise-memory-info','--force-device-scale-factor=1','--window-size='+(w+22)+','+(h+98),'--user-data-dir='+profile,'http://'+host+':'+port+'/?guest=1'],{stdio:'ignore',windowsHide:true})
  let timer
@@ -218,6 +254,8 @@ for(let i=0;i<Number(times);i++){
  writeFileSync(join(out,id+'.json'),JSON.stringify({summary,result}))
  console.log(JSON.stringify({...summary,scenes:Object.keys(summary.scenes??{}).length}))
  if(result.errors.length||result.why!=='ok'||result.width!==w||result.height!==h)throw Error('Invalid dimensions or browser failure')
+ if(result.hiddenDuring||result.playing||result.src||result.sourceAttribute)throw Error('Visibility or media release')
+ if(early&&(!result.accepted||!result.moved||result.control<result.assets))throw Error('Early join / keyboard input not verified')
  if(check||mode==='cover'){
    const reason={blur:'blur',skip:'skip',missing:'decode-error',corrupt:'decode-error',blocked:'autoplay-blocked',slow:'slow-network',cover:'cover'}[variant]
    if(reason&&result.video.reason!==reason||result.playing||result.src||!result.control||result.quality!=='mid'||

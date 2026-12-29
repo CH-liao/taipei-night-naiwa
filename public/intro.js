@@ -153,7 +153,7 @@
       if(stopped)return
       stopped=true
       finish=null
-      if(['dropped-frames','startup-timeout','frozen','stalled','decode-error'].includes(reason)){
+      if(['dropped-frames','busy-main-thread','startup-timeout','frozen','stalled','decode-error'].includes(reason)){
         try{localStorage.setItem(degradedKey,String(Date.now()))}
         catch{try{sessionStorage.setItem(degradedKey,String(Date.now()))}catch{}}
       }
@@ -182,8 +182,15 @@
       lastProgress=now()
       mark('firstFrameMs')
     }
+    // Browsers may deliver a quality counter late, or not at all. Treat
+    // repeated missed scheduling windows as contention during preload.
+    let previousCheck=now(),late=0
     function check(){
       if(expired())return
+      const time=now(),delay=time-previousCheck
+      previousCheck=time
+      late=delay>340?late+1:0
+      if(delay>650||late>=2)return intro.stop('busy-main-thread')
       const q=sample(),frames=q?q.totalVideoFrames-q.droppedVideoFrames:0
       if(frames>lastPresented||(!q&&video.currentTime>lastTime))lastProgress=now()
       lastTime=video.currentTime

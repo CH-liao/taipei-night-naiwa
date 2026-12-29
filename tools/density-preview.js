@@ -85,6 +85,9 @@ const shots=[
   ['天橋往台科',null,null,1,{mode:0,route:[72,572,0],ticks:695}],
   ['天橋往臺大',null,null,1,{mode:0,route:[72,676,Math.PI],ticks:695}],
   ['天橋下方',null,null,1,{mode:0,route:[48,624,Math.PI/2],ticks:322}],
+  ...[['二館到一館','guest','guest1'],['二館到郵局','guest','post'],['司令台到二館','rostrum','guest'],
+      ['一館到二館','guest1','guest'],['郵局到二館','post','guest'],['二館到司令台','guest','rostrum']]
+    .map(([name,from,to])=>[name,null,null,1,{mode:0,guide:[from,to]}]),
   ...districts.flatMap(([area,...routes],district)=>routes.map((route,mode)=>
     [area+['步行','駕駛','飛行'][mode],null,null,[2,3,6].includes(district)?0:1,{mode,route}]))
 ]
@@ -102,6 +105,8 @@ import {buildCity} from './public/city.js'
 import {followCamera,cameraAnchor} from './public/camera.js'
 import {movePlayer} from './public/locomotion.js'
 import {district} from './public/map.js'
+import {navigate} from './public/navigation.js'
+import {techPOIs} from './public/tech-campus.js'
 import {makeCar} from './public/cars.js'
 import {person} from './public/people.js'
 import {roadSweep,roadSample} from './public/road-step.js'
@@ -119,7 +124,15 @@ try{
   let index=Math.max(0,shots.findIndex(s=>s[0]===decodeURIComponent(entry))),night=time==='night',token=0,playing=false
   const empty=new Map(),actors=new Map(),progress=document.querySelector('input')
   progress.value=Number(at)||0
-  function sample({mode,route,walk,speed,ticks}){
+  function sample({mode,route,walk,speed,ticks,guide}){
+    // Use the current game planner and movement, never a prerecorded spline.
+    let room,initial
+    if(guide){
+      const [from,pin]=guide.map(id=>techPOIs.find(p=>p.id===id))
+      room={pin,tick:0}
+      route=[from.x,from.z,0]
+      ticks=4400
+    }
     const kind=['walker','sport','heli'][mode],flying=mode===2
     const [x,y,z,yaw]=flying?route:[route[0],0,route[1],route[2]]
     const step={id:'c1',x,y,z,yaw,hp:(roadSpecs[kind]??craftSpecs[kind])?.hp??100,kind,speed:speed??[0,8,16][mode],lateral:0,pitch:0,bank:0,
@@ -131,7 +144,17 @@ try{
     const total=walk?walk.steps+walk.rest:ticks??[35,120,150][mode]
     for(let i=0;i<total;i++){
       if(!mode){
-        const input=walk?(i<walk.steps?{x:walk.dx}:{}):{x:vx,z:vz}
+        let input=walk?(i<walk.steps?{x:walk.dx}:{}):{x:vx,z:vz}
+        if(room){
+          if(Math.hypot(room.pin.x-step.x,room.pin.z-step.z)<.15)break
+          room.tick=i
+          navigate(room,step,{craft})
+          initial??=room.nav.distance
+          if(room.nav.unreachable)break
+          input={x:room.nav.next.x-step.x,z:room.nav.next.z-step.z}
+          step.yaw=Math.atan2(input.x,input.z)
+          if(!i)frames[0].yaw=step.yaw
+        }
         movePlayer(step,input,1/30,[],[])
       }
       else if(flying){step.x+=vx*step.speed/30;step.z+=vz*step.speed/30}
@@ -151,17 +174,18 @@ try{
     const mesh=actors.get(kind)
     mesh.visible=true
     return (fraction,t)=>{
-      const pose=frames[Math.round(total*fraction)]
+      const pose=frames[Math.round((frames.length-1)*fraction)]
+      if(room)view.yaw=pose.yaw
       if(mode)(flying?craft:cars).set(step.id,pose)
       else Object.assign(me,pose,{id:'p1',action:pose.speed?'walk':'idle'})
-      mesh.position.copy(pose);mesh.rotation.y=yaw
+      mesh.position.copy(pose);mesh.rotation.y=room?pose.yaw:yaw
       mesh.userData.update?.(mode?pose:me,t,1/30,0,-1,t)
       const rig=follow(cameraAnchor(cars,me,view,craft,t),me,view,cars,1/30,craft)
       mesh.visible=!rig.hideSelf||!!mode
       camera.fov=rig.fov;camera.updateProjectionMatrix()
       if(!mode){
         const xyz=[pose.x,pose.y,pose.z].map(v=>v.toFixed(3)).join(', ')
-        progress.setAttribute('aria-valuetext',district(pose.x,pose.z)+' ('+xyz+')')
+        progress.setAttribute('aria-valuetext',district(pose.x,pose.z)+' ('+xyz+')'+(room?' · 規劃 '+initial+' m · 距目的地 '+Math.hypot(room.pin.x-pose.x,room.pin.z-pose.z).toFixed(2)+' m':''))
       }
       return mode?pose:null
     }

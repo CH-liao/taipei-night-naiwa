@@ -80,7 +80,7 @@ const localTitles={campaigner:'競選志工',student:'學生',researcher:'研究
 export const label=a=>a?.name?handle(a):localTitles[a?.job]||crewTitles[a?.job]||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
 const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
 
-function lobby(){
+function* lobby(){
   const cast=[]
   function add(role,x,z,yaw,action,variant=cast.length){
     const model=makeFrog(role,variant)
@@ -91,13 +91,17 @@ function lobby(){
   }
   add('ped',10.59,-7.92,-.26,'chin')
   add('ped',12.33,-9.07,-.61,'belly')
+  yield
   add('clerk',16,-14.5,0,'trade')
   add('cop',8,-12,PI,'walk')
   add('ped',-8,-12,1,'walk')
   const sequences=[['chin','tilt','wave','belly','laugh','idle'],['belly','laugh','point','cheeks','tilt','wave']]
   const group=new T.Group()
   for(const {model} of cast)group.add(model)
-  const car=makeCar('sedan',2),driver=makeFrog('driver',3)
+  yield
+  const car=makeCar('sedan',2)
+  yield
+  const driver=makeFrog('driver',3)
   group.add(car,driver)
   group.userData.update=(t,dt)=>{
     for(let i=0;i<cast.length;i++){
@@ -180,13 +184,19 @@ function* assembleView(canvas,options){
   const animateCity=yield* assembleCity(scene,renderer)
   yield
   globalThis.tnIntro?.stage('正在準備角色和載具…')
-  const menu=lobby(),world=new T.Group()
+  const menu=yield* lobby()
+  const world=new T.Group()
+  yield
+  // Give the driver a head start on the actual lobby shaders while the
+  // rest of the view is assembled. The first render still uploads buffers.
+  const lobbyPrograms=renderer.compileAsync(menu,camera,scene).then(()=>null,error=>({error}))
   yield
   const waterFx=waterEffects(world)
   const hands=firstPersonKit(),drivingHands=steeringHands(),mirror=rearMirror(options)
   world.add(drivingHands.root)
   renderer.info.autoReset=false
   let overlay=false,confirmedFlash
+  yield
   const roadFurniture=buildRoadside(scene),fleetTarget=buildFleetTarget(scene)
   scene.add(world,menu)
   // Terrain is static scenery, not a room actor. Putting it under the
@@ -331,6 +341,7 @@ function* assembleView(canvas,options){
     rejectAssets(error)
     finish=null
   }
+  compiles.push(lobbyPrograms.then(result=>{if(result)fail(result.error)}))
   function warm(){
     // A pickup badge and an entire car used to each consume a quarter
     // of a lobby frame. Batch the small meshes, but yield on the CPU

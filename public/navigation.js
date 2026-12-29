@@ -1,6 +1,6 @@
 import {marine,traceWall,cameraCar,moveBody} from './rules.js'
 import {streets,project,gap,allContracts as contracts} from './contracts.js'
-import {bounds,venues,shops,garage,marinas,ground} from './map.js'
+import {bounds,venues,shops,garage,marinas,ground,nearbyWalls} from './map.js'
 import {bridgeY,expressY,terrain,riverAt,basement} from './world-regions.js'
 
 import {campusTarget} from './campus-targets.js'
@@ -128,6 +128,60 @@ function arrival(p){
 const walks=[...promenades,[72,624,7.6,104],[72,677.8,12,2],[72,556.16,12,2]]
 const axes=[...new Set(walks.filter(([, ,w,d])=>d>w).map(([x])=>x))]
 const rows=[...new Set(walks.filter(([, ,w,d])=>w>d).map(([,z])=>z))]
+// Derive two-turn passages from the gaps between actual obstacles. A
+// walkway centreline may miss an alley or meet a net along its extension.
+// Here wall projections only propose turns. follow() still checks the
+// ground, clearance, poles and current deck along all three legs.
+function corridors(a,b,options){
+  const reach=22,r=.34
+  const minX=Math.min(a.x,b.x)-reach,maxX=Math.max(a.x,b.x)+reach
+  const minZ=Math.min(a.z,b.z)-reach,maxZ=Math.max(a.z,b.z)+reach
+  const walls=new Set(),y=a.y??ground(a.x,a.z)
+  // A radius of 24 uses the spatial index instead of the full wall list.
+  for(let x=minX+23;x<maxX+23;x+=46)for(let z=minZ+23;z<maxZ+23;z+=46){
+    for(const w of nearbyWalls(x,z,24)){
+      if(w.base>=y+1.83||w.base+w.h<=y+.01)continue
+      walls.add(w)
+    }
+  }
+  function sweep(axis,cross,width,depth){
+    const lo=Math.min(a[axis],b[axis]),hi=Math.max(a[axis],b[axis])
+    const near=Math.min(a[cross],b[cross]),far=Math.max(a[cross],b[cross])
+    let left=lo-reach,right=hi+reach
+    const spans=[]
+    for(const w of walls){
+      const start=w[cross]-w[depth]/2-r,end=w[cross]+w[depth]/2+r
+      if(end<near||start>far)continue
+      const u=w[axis]-w[width]/2-r,v=w[axis]+w[width]/2+r
+      if(v<left||u>right)continue
+      // The first and last legs must reach the same interval.
+      for(const p of [a,b]){
+        if(p[cross]<start||p[cross]>end)continue
+        if(p[axis]<=u)right=Math.min(right,u)
+        if(p[axis]>=v)left=Math.max(left,v)
+      }
+      if(left>=right)return
+      spans.push([u,v])
+    }
+    spans.sort((m,n)=>m[0]-n[0])
+    function opening(end){
+      if(end-left<.1)return
+      // Favour a generous margin at both corners, without detouring
+      // through the middle of a wide plaza.
+      const inset=Math.min(1,(end-left)/2)
+      const t=Math.max(left+inset,Math.min(end-inset,(lo+hi)/2))
+      options.push([{[axis]:t,[cross]:a[cross]},{[axis]:t,[cross]:b[cross]},b])
+    }
+    for(const [u,v] of spans){
+      opening(Math.min(u,right))
+      left=Math.max(left,v)
+      if(left>=right)return
+    }
+    opening(right)
+  }
+  sweep('x','z','w','d')
+  sweep('z','x','d','w')
+}
 // Only run on a new plan. Trace a standing person's full width at normal
 // 30 Hz walking intervals. Carry the current floor across every corner.
 function footway(a,b){
@@ -158,6 +212,9 @@ function footway(a,b){
     return straight
   }
   const options=[[{x:a.x,z:b.z},b],[{x:b.x,z:a.z},b]]
+  const short=gap(a,b)<=160
+  if(short)corridors(a,b,options)
+  const passages=new Set(options)
   for(const x of axes)if(Math.abs(a.x-x)+Math.abs(b.x-x)<Math.abs(a.x-b.x)+40)
     options.push([{x,z:a.z},{x,z:b.z},b])
   for(const z of rows)if(Math.abs(a.z-z)+Math.abs(b.z-z)<Math.abs(a.z-b.z)+40)
@@ -165,7 +222,9 @@ function footway(a,b){
   // Limit the amount of work on very long cross-campus requests. For more
   // complex journeys the road graph remains connected to all 47 approaches.
   const distance=points=>points.reduce((len,p,i)=>len+gap(points[i-1]??a,p),0)
-  for(const points of options.sort((p,q)=>distance(p)-distance(q)).slice(0,gap(a,b)>160?3:10)){
+  let budget=short?8:1
+  for(const points of options.sort((p,q)=>distance(p)-distance(q))){
+    if(!passages.has(points)&&budget--<=0)continue
     const path=follow(points)
     if(path)return path
   }

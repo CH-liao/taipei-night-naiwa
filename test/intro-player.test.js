@@ -246,6 +246,24 @@ test('request timeout, frozen presentation and sustained drops stop only the int
   }
 })
 
+test('a busy main thread can release decoding before late frame statistics arrive',()=>{
+  for(const intervals of [[660],[371,369]]){
+    const persistent=new Map(),p=start({persistent})
+    p.firstFrame()
+    const monitor=[...p.timers.values()].find(t=>t.repeat)
+    p.stall(367)
+    monitor.fn()
+    assert.equal(p.intro.active,true)
+    p.stall(200)
+    monitor.fn()
+    for(const ms of intervals){p.stall(ms);monitor.fn()}
+    p.released('busy-main-thread')
+    assert.equal(start({persistent}).probe.reason,'cover')
+    p.intro.ready()
+    assert.equal(p.elements.bootStatus.removed,true)
+  }
+})
+
 test('muted autoplay rejection falls through to the lobby and late rejection cannot restart media',async()=>{
   const p=start({blocked:2})
   await flush()
