@@ -31,7 +31,7 @@ import {prepareNap} from './ox-coat.js'
 import {isTitan} from './titans.js'
 import {fieldEffects} from './gravity-field.js'
 import {coupleAngle} from './utility-kinematics.js'
-import {stations,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight} from './gunnery.js'
+import {stations,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,stabilizeSight} from './gunnery.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
@@ -785,6 +785,7 @@ export function createView(canvas,options){
       const craft=track.craft(state.craft,t,view)
       if(craft!==state.craft&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(craft,view.predictedCar)
       const mount=craft.get(me.vehicle)
+      const stabilized=isGunner(mount,me)&&stabilizeSight(mount,state.craft.get(me.vehicle))
       const pos=cameraAnchor(cars,me,view,craft)
       const projectiles=track.projectiles(state.projectiles,t,view)
       webs.step(dt,true)
@@ -917,7 +918,7 @@ export function createView(canvas,options){
         for(const group of [cars,craft])for(const v of group.values())if(v.id!==station.id)bodies.push(v)
         actors.length=0
         for(const group of [players,npcs])for(const a of group.values())if(a.vehicle!==station.id)actors.push(a)
-        const sight=aimFromSight(station,camera.position,rig.dir,bodies,actors,state.poles)
+        const sight=aimFromSight(station,camera.position,rig.dir,bodies,actors,state.poles,stabilized?t-view.received/1000:0)
         const delta=sight.yaw-yaw,offset=[Math.atan2(sin(delta),cos(delta)),sight.pitch-view.pitch]
         const clear=station.extension===1
         view.mountSight={offset,id:station.id,pose:sight.pose,ready:clear}

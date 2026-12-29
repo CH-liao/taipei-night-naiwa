@@ -28,16 +28,16 @@ export const stations={
   spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,8.4,0,{web:true,stun:3.2}),6.4,PI,-1.46,1.13),
   skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-PI/2,0.64),
   ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',75,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,1.18),
-  hovercar:station(mg,5,1.75,-1.35,0.14),
-  ufo:station(pulse,4.5,PI,-1.32,0.15),
-  heli:station(mg,6,2,-1.42,0.16),tandem:station(mg,6,2,-1.42,0.16),
-  bizjet:station(mg,6,.74,-1.42,.22),skycar:station(mg,6,1.75,-1.42,.09),
-  jetpack:station(mg,6,2,-1.42,0.54),
+  hovercar:station(mg,5,1.75,-PI/2,.32),
+  ufo:station(pulse,4.5,PI,-PI/2,.27),
+  heli:station(mg,6,2,-PI/2,.22),tandem:station(mg,6,2,-PI/2,.21),
+  bizjet:station(mg,6,.74,-PI/2,.22),skycar:station(mg,6,1.75,-PI/2,.32),
+  jetpack:station(mg,6,2,-PI/2,0.54),
   tank:station(cannon,4.2,PI,-1.46,1.18),apc:station(autocannon,4.9,PI,-1.46,1.18),
-  military:station(mg,6,PI,-1.46,1.18),gunship:station(chain,5.6,2,-1.38,0.05),
-  b2:station(mg,5,.74,-1.36,0.48),
-  jet:station(mg,6,.74,-1.38,0.48),stealth:station(mg,6,.74,-1.38,0.48),
-  vtol:station(mg,6,.74,-1.38,0.48),hoverbike:station(rocket,6,1.75,-1.38,0.16)
+  military:station(mg,6,PI,-1.46,1.18),gunship:station(chain,5.6,2,-PI/2,.28),
+  b2:station(mg,5,.74,-PI/2,0.48),
+  jet:station(mg,6,.74,-PI/2,0.48),stealth:station(mg,6,.74,-PI/2,0.48),
+  vtol:station(mg,6,.74,-PI/2,0.48),hoverbike:station(rocket,6,1.75,-PI/2,.32)
 }
 export const fighter=k=>k==='jet'||k==='stealth'||k==='vtol'
 const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:180}
@@ -95,6 +95,31 @@ function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
   return {pivot,joint,dir,coax,muzzle:offset(joint,dir,boreLength(v,coax))}
 }
 export const gunPose=v=>stationPose(v,basis(v))
+
+// A steep downward shot on a banked jet needs more local yaw to
+// stay under the nose. Keep its level forward firing cone unchanged.
+function traverseArc(kind,pitch){
+  const {arc}=stations[kind]
+  return kind==='jet'?arc+.86*clamp((-pitch-.78)/.35,0,1):arc
+}
+
+// The aircraft is predicted ahead of the interpolated traffic. Re-express
+// the latest confirmed bore in that attitude instead of turning it twice.
+export function stabilizeSight(body,source){
+  if(!source||body===source||body.id!==source.id||body.kind!==source.kind||
+    source.destroyed||source.roll||gunSeat(body)!==gunSeat(source)||body.seats?.[gunSeat(body)]!==source.seats?.[gunSeat(source)]||
+    !flies(body.kind)||!stations[body.kind]||!Number.isFinite(source.turret)||!Number.isFinite(source.elevation))return
+  // poseTrack reuses its display object until the next packet.
+  body.limited=source.limited
+  body.trackError=source.trackError
+  body.extension=source.extension
+  const {low,high}=stations[body.kind]
+  const local=angles(basis(body),gunPose(source).dir)
+  const arc=traverseArc(body.kind,local.pitch)
+  body.turret=clamp(local.yaw,-arc,arc)
+  body.elevation=clamp(local.pitch,low,high)
+  return true
+}
 export const direction=(yaw,pitch)=>({x:sin(yaw)*cos(pitch),y:sin(pitch),z:cos(yaw)*cos(pitch)})
 // Near cover is checked twice. A sight line can clear a parapet while the
 // physical tube is still behind it. Never accept a muzzle sent over the wire.
@@ -123,18 +148,26 @@ function servo(delta,rate,cap,dt,response){
   return abs(next*dt)>=abs(delta)&&delta*next>0?delta/dt:next
 }
 export function traverse(v,control,motor,dt,bodies,poles){
-  const {rate,arc,low,high}=stations[v.kind],m=basis(v)
+  const {rate,low,high}=stations[v.kind],m=basis(v)
   const target=direction(control.yaw,control.pitch)
   const goal=angles(m,target)
   // Compensate hull yaw and suspension before applying servo limits.
   const prior=motor.axis?angles(m,motor.axis):{yaw:v.turret||0,pitch:v.elevation||0}
+  const arc=traverseArc(v.kind,goal.pitch)
   const yaw=clamp(goal.yaw,-arc,arc)
+  const boom=flies(v.kind)&&hardpoints[v.kind][3]?clamp((-goal.pitch-.65)/.55,0,1):0
   const dy=arc===PI?wrap(yaw-prior.yaw):yaw-prior.yaw
   // At 30 Hz halve the previous residual (1/6 to 1/12 for level shots).
-  // Moving downward shots still lag twice as much as stationary shots.
+  // Straight strafing retains the extra lag for downward shots.
   const motion=clamp(hypot(v.speed||0,v.lateral||0,v.vy||0)/22,0,1)
-  const response=1-motion*clamp(-control.pitch/.28,0,1)
-  motor.pan=servo(dy,motor.pan||0,rate,dt,response)
+  const tracking=1-motion*clamp(-control.pitch/.28,0,1)
+  // On long rotating arms a small yaw error also moves the muzzle sideways.
+  // Tighten fine tracking for downward shots.
+  const turn=flies(v.kind)&&!v.grounded?motion*clamp(abs(v.spin||0),0,1):0
+  const response=tracking+(2-tracking)*max(boom*.85,turn*.5)
+  // Near vertical, the same world correction requires faster local pan.
+  const panRate=rate*(1+boom*clamp((-goal.pitch-1.2)/.25,0,1)*clamp((.8-abs(dy))/.4,0,1))
+  motor.pan=servo(dy,motor.pan||0,panRate,dt,response)
   const next=prior.yaw+motor.pan*dt
   v.turret=arc===PI?wrap(next):clamp(next,-arc,arc)
   const pitch=clamp(goal.pitch,low,high)
@@ -154,8 +187,9 @@ export function traverse(v,control,motor,dt,bodies,poles){
   return pose
 }
 
-export function aimFromSight(v,camera,optical,bodies,actors,poles){
-  const pose=gunPose(v),o=pose.pivot
+export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
+  let pose=gunPose(v)
+  const o=pose.pivot
   const start=offset(camera,optical,max(0,(o.x-camera.x)*optical.x+(o.y-camera.y)*optical.y+(o.z-camera.z)*optical.z))
   const range=gunOf(v).range??245
   // Even against empty sky the dot represents the projectile at its maximum
@@ -175,6 +209,16 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles){
     const d=direction(local.yaw,tilt),world=transform(m,d.x,d.y,d.z)
     yaw=atan2(world.x,world.z)
     pitch=atan2(world.y,hypot(world.x,world.z))
+  }
+  // Bridge at most one simulation tick between snapshots on the local
+  // display copy. Keep large slews, blocked guns and limits authoritative.
+  if(elapsed>0&&elapsed<.12&&!v.grounded&&flies(v.kind)&&!v.limited&&v.extension===1){
+    const d=direction(yaw,pitch),a=pose.dir
+    if(a.x*d.x+a.y*d.y+a.z*d.z>.995&&abs(pitch)<=1.5&&
+      abs(wrap(yaw-atan2(optical.x,optical.z)))<.65&&abs(pitch-Math.asin(clamp(optical.y,-1,1)))<.7){
+      const near=bodies.filter(b=>abs(b.x-v.x)<22&&abs(b.z-v.z)<22)
+      pose=traverse(v,{yaw,pitch},{axis:a},min(1/30,elapsed),near,poles)
+    }
   }
   const hit=traceScene(null,pose.muzzle,pose.dir,range,bodies,actors,null,poles)
   return {yaw,pitch,end,impact:hit.end,pose}
