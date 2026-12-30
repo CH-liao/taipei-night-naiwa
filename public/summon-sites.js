@@ -3,7 +3,8 @@ import { bounds, district, docks, ground, marinas, nearbyWalls, water, airport, 
 import { marine, fleetSpecs, craftSpecs as craftStats, roadSpecs as vehicleStats, mobileBodies, traceWall, moveBody, vehicleContact, nearestCar } from './rules.js'
 import {navigate,parkedCraft,wingClear} from './flight.js'
 import {postImpact} from './road-step.js'
-import { gap, streets } from './contracts.js'
+import {fighter} from './gunnery.js'
+import { gap, streets, project } from './contracts.js'
 import { postContact } from './obstacles.js'
 import { visitPoints } from './supply-points.js'
 import { decor,terrain,onBridge,submerged,parking } from './world-regions.js'
@@ -133,8 +134,7 @@ function clearTraffic(q,r,ctx) {
   return true
 }
 
-// At full throttle lift starts at 5.82 m and 15 m altitude is reached
-// after 38.595 m. Require twice that distance and reserve the whole lane.
+// Marked airfields have a dedicated departure corridor.
 function launchLane(q,ctx) {
   if (!(q.to-q.x >= 80)) return false
   for (const v of ctx.bodies) {
@@ -189,7 +189,7 @@ function boardingPoint(p,q,ctx) {
     const candidate = {...q,hp:spec.hp,speed:0,grounded:true,owner:p.id,seats:Array(spec.seats).fill(null)}
     if (nearestCar(probe,ctx.bodies,[candidate],ctx.state.players)!==candidate) continue
     const distance=gap(p,at)
-    const reason=distance<=18?'':marine(q.kind)?'就近可航岸線':fixedWing(q.kind)?'需跑道起飛':'近處空間不足'
+    const reason=distance<=18?'':q.street?'附近直線道路':marine(q.kind)?'就近可航岸線':fixedWing(q.kind)?'需跑道起飛':'近處空間不足'
     return {...at,name:q.name,distance,...(reason?{reason}:{})}
   }
 }
@@ -271,6 +271,43 @@ function roadSite(p,kind,ctx,roads){
   }
   return null
 }
+// Normal throttle reaches 15 m altitude within 97 m for all four fighters.
+// Keep the airfield fallback when no straight, level street has a clear lane.
+function streetRunway(p,kind,roads,ctx){
+  const spec=craftStats[kind],radius=spec.w/2+.6
+  if(runwayZone(p,20))return
+  const lanes=[]
+  for(const road of roads){
+    if(road.w<13||road.w<spec.w+3||road.x1!==road.x2&&road.z1!==road.z2)continue
+    const base=project(p,road)
+    if(gap(p,base)>42)continue
+    const horizontal=road.z1===road.z2
+    for(const sign of [1,-1]){
+      const dx=horizontal?sign:0,dz=horizontal?0:sign
+      const yaw=Math.atan2(dx,dz)
+      for(const d of [0,9,18,32]){
+        const x=base.x+dx*d,z=base.z+dz*d
+        if(min(x-6*dx,x+110*dx)<road.x1||max(x-6*dx,x+110*dx)>road.x2||
+           min(z-6*dz,z+110*dz)<road.z1||max(z-6*dz,z+110*dz)>road.z2)continue
+        const q={kind,x,z,y:ground(x,z,p.y),yaw}
+        if(abs(p.y-q.y)>.8||gap(p,q)>45||gap(p,q)<size[kind]+1)continue
+        lanes.push({q,dx,dz,score:gap(p,q)-4*cos(yaw-(p.yaw||0))})
+      }
+    }
+  }
+  for(const {q,dx,dz} of lanes.sort((a,b)=>a.score-b.score).slice(0,12)){
+    if(!clearTraffic(q,size[kind],ctx)||!clearSurface({...q,local:true},size[kind],ctx.state))continue
+    let clear=true
+    for(let d=4;d<=112;d+=4){
+      const at={...q,x:q.x+dx*d,z:q.z+dz*d}
+      if(!clearTraffic(at,radius,ctx)||!clearSurface(at,radius,ctx.state)){clear=false;break}
+    }
+    if(!clear)continue
+    const point=boardingPoint(p,{...q,street:true,name:district(q.x,q.z)+'大馬路起飛點'},ctx)
+    if(point)return {place:q,point}
+  }
+}
+
 function* candidates(p,kind) {
   if (!fixedWing(kind)&&!marine(kind)) {
     const start=max(2.6,size[kind]+1.14)
@@ -333,6 +370,10 @@ export function findCraftSite(p,kind,state,order=false) {
     ctx.bodies=ctx.bodies.filter(v=>abs(v.x-p.x)<195&&abs(v.z-p.z)<195)
     ctx.walkers=ctx.walkers.filter(v=>abs(v.x-p.x)<100&&abs(v.z-p.z)<100)
     return roadSite(p,kind,ctx,roads)
+  }
+  if(fighter(kind)){
+    const street=streetRunway(p,kind,roads,ctx)
+    if(street)return street
   }
   for (const q of candidates(p,kind)) {
     if(q.local){

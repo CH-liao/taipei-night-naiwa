@@ -1,5 +1,5 @@
 import {botAction,clearBots,stepBots,yieldBotSeat} from './pvp-bot.js'
-import {wetAt,west} from './public/world-coast.js'
+import {wetAt,west,left as riverWest,right as riverEast,mouth,island} from './public/world-coast.js'
 import {transferPlan,transferPose,driverPose,planDriverPull,planDetour,pullAt,doorRemaining} from './public/boarding.js'
 import {parkStep,parkAction,exitAttraction} from './park-operations.js'
 import {flies,nitrous,helicopter} from './public/flight-input.js'
@@ -93,6 +93,8 @@ function atPath(path, fraction) {
   const t = fraction * path.length - i
   return { x: a.x + t * (b.x - a.x), z: a.z + t * (b.z - a.z), yaw: angle(a, b), next: (i + 1) % path.length }
 }
+
+const spawnProtection = 5
 
 export class World extends withNpcAI(withVehicleCollisions(Combat)) {
   players = new Map()
@@ -236,7 +238,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     Object.assign(p, {
       name, armor: 100, helmet:50, death:null, money: 1_000_000, wanted: 0, weapon: 0, inventory: starterInventory(),
       slots:defaultSlots.slice(),loaded:false,spin:0,heat:0,overheat:false,holster:null,sling:null,
-      protect: 3, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0,
+      protect: spawnProtection, pitch: 0, reload: 0, aim: false, crouch: false, dispatch: 0, combo: 0,
       airborne: false, vy: 0, garage: [], mods: {}, primed: false, charge: 0,
       waitingSpawn: false, swimming: false, parachute: false, rescue: 0,
       exitConfirm: 0, bail: 0, threat: 0, lockedBy: null, lockProgress: 0, jam: 0, jamCooldown: 0
@@ -491,7 +493,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       const v = nearestCar(p, this.vehicles, this.craft, this.players, value)
       if (p.swimming && !marine(v?.kind) && v?.kind!=='amphibian') return this.notice(id, '游向碼頭，或按 U 請求救援')
       if (!v) return this.notice(id, '靠近車門後再試')
-      if(v.practice)return this.notice(id,'陪練專用載具')
+      if(v.practice&&v.owner!==id)return this.notice(id,'陪練專用載具')
       const seat = entrySeat(p, v, this.players, value)
       if (seat >= v.seats.length) return this.notice(id, '此載具沒有乘客座位')
       if (!seat && v.owner && v.owner !== id) return this.notice(id, '私人車輛，只有車主可以駕駛')
@@ -927,7 +929,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     const plan=transferPlan(v,seat,spot??p,out,this.time)
     if(driver)planDriverPull(plan,v,driver.id)
     if((v.kind==='b2'||fighter(v.kind))&&plan.lead){
-      for(let t=.04;t<=plan.lead.seconds;t+=.04){
+      for(let t=.028;t<=plan.lead.seconds;t+=.028){
         const q=transferPose(plan,v,plan.start+(out?plan.duration-t:t))
         if(!this.free(p,q,v)||abs(supportHeight(q,v.y,this.poles)-v.y)>.5){
           this.notice(p.id,'機翼旁通道受阻，請改從另一側靠近')
@@ -937,7 +939,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     }
     if(plan.route){
       const open=()=>{
-        for(let dt=.05;dt<plan.route.seconds;dt+=.05){
+        for(let dt=.035;dt<plan.route.seconds;dt+=.035){
           const q=transferPose(plan,v,plan.start+(out?plan.duration-dt:dt))
           if(!this.free(p,q)||abs((craftStats[v.kind]?supportHeight(q,v.y,this.poles):ground(q.x,q.z,v.y))-v.y)>.5)return false
         }
@@ -1407,8 +1409,8 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
         v.vy=0
       }
     }
-    if(v.summoned && !v.hp)return
-    if (!v.summoned && (!v.hp || m.abandoned > 70 && !v.seats.some(Boolean))) {
+    if((v.summoned||v.practice) && !v.hp)return
+    if (!v.summoned && !v.practice && (!v.hp || m.abandoned > 70 && !v.seats.some(Boolean))) {
       v.respawn = down(v.respawn, dt)
       if (v.respawn) return
       const home = parkedCraft(m.home, m.index)
@@ -1629,7 +1631,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if (v.door3) v.door3 = down(v.door3, dt)
     if (v.stuck2) v.stuck2 = down(v.stuck2, dt)
     if (v.stuck3) v.stuck3 = down(v.stuck3, dt)
-    if (v.summoned) {
+    if (v.summoned||v.practice) {
       if(!v.hp)return
       m.abandoned=0
     } else if (v.owner) {
@@ -1895,6 +1897,33 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     return this.safeSpawn()
   }
 
+  // Start from the death location. Project offshore deaths onto the closest
+  // bank or island before searching, so the cost is independent of sea width.
+  respawnNear(a) {
+    const x=clamp(a.x,bounds.minX+3,bounds.maxX-3),z=clamp(a.z,bounds.minZ+3,bounds.maxZ-3)
+    const origins=wetAt(x,z)?[
+      {x:max(x,riverEast+3),z},
+      {x:clamp(x,west+3,riverWest-3),z:min(z,mouth-3)},
+      {x:clamp(x,island.x-island.w/2+3,island.x+island.w/2-3),
+       z:clamp(z,island.z-island.d/2+3,island.z+island.d/2-3)}
+    ].sort((p,q)=>distance(a,p)-distance(a,q)):[{x,z}]
+    for(const origin of origins){
+      for(const r of [12,22,36,56,88,136]){
+        for(let i=0;i<12;i++){
+          const yaw=i*PI/6+r*.17
+          const x=origin.x+r*sin(yaw),z=origin.z+r*cos(yaw)
+          if(x<bounds.minX+2||x>bounds.maxX-2||z<bounds.minZ+2||z>bounds.maxZ-2||wetAt(x,z))continue
+          const at={x,z,y:ground(x,z),yaw:atan2(a.x-x,a.z-z)}
+          if(submerged(x,z,at.y)||nearest(at,this.players.values(),10,p=>p!==a&&p.hp))continue
+          if(this.openSpawn(a,at)&&[0,1,2,3].every(j=>{
+            const q={x:x+1.5*sin(j*PI/2),z:z+1.5*cos(j*PI/2),y:at.y}
+            return !wetAt(q.x,q.z)&&abs(ground(q.x,q.z,q.y)-at.y)<.5&&moveBody(q,0,0,.36,1.83,this.poles)
+          }))return at
+        }
+      }
+    }
+  }
+
   safeSpawn(a = {}) {
     let best, low = Infinity
     const consider = s => {
@@ -1942,11 +1971,11 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
 
   revive(a) {
     const m = a._
-    const pos = a.role ? this.npcSpawn(a) : m.waitingHP ? this.entrySpot() : this.safeSpawn(a)
+    const pos = a.role ? this.npcSpawn(a) : m.waitingHP ? this.entrySpot() : (!a.bot && this.respawnNear(a)) || this.safeSpawn(a)
     if (!pos) return this.waitForSpace(a)
     if (!a.role) {
       if(a.climb){a.climb=0;m.ascent=null}
-      Object.assign(a, { protect: 3, aim: false, crouch: false, airborne: false, vy: 0,
+      Object.assign(a, { protect: spawnProtection, aim: false, crouch: false, airborne: false, vy: 0,
         swimming: false, parachute: false, skydive:false,canopy:null,chuteTime:null,rescue: 0, waitingSpawn: false })
       if(!m.waitingHP){a.armor=100;a.helmet=50}
       if(m.pendingKit&&!m.waitingHP){

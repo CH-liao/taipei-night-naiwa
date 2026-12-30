@@ -4,7 +4,7 @@ import {steerLink,endLink} from './deck-link.js'
 import {interceptDecoy,endDecoys} from './mirage.js'
 import {formationPoint} from './public/formation.js'
 import {spendHeavy,paneHits,confirmArmor} from './mounted-guns.js'
-import {bombGravity,lightMissile,fighterMissile,guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
+import {bombGravity,missileFor,fighterMissile,guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
 import {WEAPON,riderWeapon,isMelee,isGun,isLauncher,smokeBetween,dispersion,reloadDuration,fireInterval,fistHoldDelay} from './public/arsenal.js'
 import {resetFleetCondition} from './summon-system.js'
 import {weapons,contactRange,marine,canUseRiderGun,riderEye,seatSide,roadSpecs as vehicleStats,traceWall,traceScene,traceCar,eyeHeight,walkBody,bodyRadius as radius,vehicleContact as contact,craftSpecs as craftStats,lockPoint,isThrowable,launchThrow,stepThrow,vehicleHealth} from './public/rules.js'
@@ -25,7 +25,8 @@ const priority={head:4,neck:3,chest:2,belly:1}
 function projectileChannel(w,direct,distance){
   if(w===weapons[WEAPON.ROCKET])return direct?'rocket':'rocketBlast'
   if(w.gravity&&distance<=6)return 'heavy'
-  if(!direct)return w.voice==='chain'?'chainBlast':'blast'
+  if(w.voice==='chain')return direct?'chainDirect':'chainBlast'
+  if(!direct)return 'blast'
   return w.piercing?'piercing':'heavy'
 }
 
@@ -34,14 +35,19 @@ export const bikeMissileDamage=(distance,radius)=>100*clamp(2*(1-distance/radius
 const venomSource={mount:'spider',armament:'腐蝕毒液'}
 export class Combat {
   hurt(a, damage, by, impact, contact, zones) {
-    if (a.arcade || a.attraction || (a._.offlineSince !== undefined && contact?.cause!=='buildingImpact'&&contact?.cause!=='boundary')) return
-    const melee = isMelee(contact?.weapon)
-    if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
-    if(a.vehicle&&!a.transfer?.out&&(contact?.blast!=null||contact?.cause==='crash'||contact?.cause==='bolt'||contact?.cause==='mounted'||isGun(contact?.weapon))){
+    const fatalWreck=!!a.vehicle&&['buildingImpact','boundary','wreck'].includes(contact?.cause)
+    if (!a.hp || a.arcade || a.attraction || (!fatalWreck && (a._.offlineSince !== undefined || a.protect > 0 || by && cop(by) && !a.dispatch))) return
+    const melee = !fatalWreck && isMelee(contact?.weapon)
+    if (melee && a._.dodge) return
+    if(!fatalWreck&&a.vehicle&&!a.transfer?.out){
       const body=this.vehicles.find(v=>v.id===a.vehicle)??this.craft.find(v=>v.id===a.vehicle)
       const factor=absorption(body,'crew')
-      damage*=factor
-      if(factor!==1&&zones)zones={head:(zones.head||0)*factor,torso:(zones.torso||0)*factor}
+      // A sealed hull protects the crew even from lingering fire or poison.
+      if(!factor)return
+      if(contact?.blast!=null||contact?.cause==='crash'||contact?.cause==='bolt'||contact?.cause==='mounted'||isGun(contact?.weapon)){
+        damage*=factor
+        if(factor!==1&&zones)zones={head:(zones.head||0)*factor,torso:(zones.torso||0)*factor}
+      }
     }
     const guard = melee && a.aim && isMelee(a.weapon) && !a._.swing && !a.bail && !a._.stun &&
       cos(impact - a.yaw) < -.3
@@ -50,7 +56,7 @@ export class Combat {
       a._.counter = .65
     }
     const part=contact?.part
-    const direct=!a.role && (melee||isGun(contact?.weapon))
+    const direct=!fatalWreck && !a.role && (melee||isGun(contact?.weapon))
     const protection=direct ? mitigate(a,damage,
       zones?.head??(part==='head'?damage:0),zones?.torso??(torso(part)?damage:0)) : null
     const {absorbed=0,helmetLoss=0,vestLoss=0}=protection??{}
@@ -111,7 +117,7 @@ export class Combat {
       }
     }
     if(a.flightDeadline)a.flightDeadline=0
-    const wreck=a.vehicle&&['wreck','buildingImpact','boundary'].includes(contact?.cause)&&
+    const wreck=fatalWreck&&
       (this.craft.find(v=>v.id===a.vehicle)??this.vehicles.find(v=>v.id===a.vehicle))
     if (a.transfer)this.endTransfer(a,true)
     if (a.vehicle) this.leave(a,wreck)
@@ -662,9 +668,9 @@ export class Combat {
     if(!spendHeavy(this,v,seeker))return
     Object.assign(origin,pose.muzzle)
     const dir = pose.dir
-    const missile=jet?fighterMissile:v.kind==='skycar'?lightMissile:seeker
+    const missile=missileFor(v.kind)
     const bolt = { id: 'b' + this.nextId++, kind: 'bolt', source: v.id, by: pilot.id,
-      target: tracking, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: missile.life??6, missile,mount:v.kind,owner: pilot, bike:v.kind==='hoverbike',fighter:jet,thermal:jet||v.kind==='hovercar' } }
+      target: tracking, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: missile.life, missile,mount:v.kind,owner: pilot, bike:v.kind==='hoverbike',fighter:jet,thermal:jet||v.kind==='hovercar' } }
     this.projectiles.push(bolt)
     v.target=tracking
     event('launch', bolt.id)
@@ -691,29 +697,30 @@ export class Combat {
       let next = bearing(g, m.ghost!=null?formationPoint(target,m.ghost):lockPoint(target))
       // Blend the game projectile's heading, then sweep its whole travelled
       // segment. The selected target cannot override an intervening collider.
-      // The coupe's seeker has limited steering authority. A late sidestep
-      // can leave its tracking cone. It coasts straight after losing lock.
+      // Breaking the tracking cone leaves the shot coasting on its last heading.
       const aligned=m.dir.x*next.x+m.dir.y*next.y+m.dir.z*next.z
-      if(m.ghost==null&&m.thermal&&(aligned<(m.fighter?.65:.78)||traceWall(g,next)<next.dist))g.target=null
+      const cone=m.fighter?.72:m.thermal?.82:.62
+      if(m.ghost==null&&(aligned<cone||m.thermal&&traceWall(g,next)<next.dist))g.target=null
       if(m.fighter&&g.target&&m.ghost==null&&target.speed){
         // Check visibility against the current hull, then lead the game sprite.
         // Re-evaluate every tick so a turn never leaves a stale aim point.
         const vel=velocity({...target,lateral:target.lateral||0}),vy=target.vy||0
         const dot=next.x*vel.x+next.y*vy+next.z*vel.z
         const approach=Math.sqrt(max(0,fighterMissile.speed**2-vel.x**2-vel.z**2-vy**2+dot**2))-dot
-        const lead=min(next.dist/max(1,approach),.95)/ (1+abs(target.spin||0)*.62)
+        const lead=min(next.dist/max(1,approach),.83)/(1+abs(target.spin||0)*.85)
         const point=lockPoint(target)
         next=bearing(g,{x:point.x+vel.x*lead,y:point.y+vy*lead,z:point.z+vel.z*lead})
       }
-      const u = m.thermal ? (g.target ? 1-Math.exp(-dt*(m.fighter?7.5:4)) : 0) :
-        max(1 - Math.exp(-dt * 11), clamp((9 - next.dist) / 7, 0, 1))
+      const response=m.fighter?6.4:m.thermal?3.5:9.4
+      const u=g.target?1-Math.exp(-dt*response):0
       const x = m.dir.x + u * (next.x - m.dir.x)
       const y = m.dir.y + u * (next.y - m.dir.y)
       const z = m.dir.z + u * (next.z - m.dir.z)
       const length = hypot(x, y, z)
       if (length > .001) m.dir = { x: x/length, y: y/length, z: z/length }
     } else g.target = null
-    const d = m.dir, travel = dt * (m.missile?.speed??(m.fighter?fighterMissile.speed:m.thermal?42:52))
+    const ammo=m.missile??missileFor(m.mount??(m.fighter?'jet':m.thermal?'hovercar':'hoverbike'))
+    const d=m.dir,travel=dt*ammo.speed
     g.yaw = atan2(d.x, d.z)
     g.pitch = Math.asin(clamp(d.y, -1, 1))
     const contact = traceScene(pilot, g, d, travel, bodies, this.actors.filter(a=>a.vehicle!==g.source), null, this.poles)
@@ -721,7 +728,6 @@ export class Combat {
     const blocked = hypot(distance(g, end), g.y - end.y) < travel - 1e-6
     Object.assign(g, end)
     if (!struck && !blocked && m.life > 0) return true
-    const ammo=m.missile??(m.fighter?fighterMissile:seeker)
     const source={mount:m.mount,armament:ammo.name}
     const radius=ammo.radius??(m.thermal?2.4:4)
     this.events.push({ type: 'burst', projectile: g.id, id: g.source, by: g.by, target: struck?.id ?? null, metal:!!struck?.seats,vx:d.x,vz:d.z,radius, ...end })

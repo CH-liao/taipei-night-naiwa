@@ -19,10 +19,10 @@ function advance(world, frames = 1) {
   return world.snapshot()
 }
 
-test('protection ends exactly after 90 ticks even when the attacker steps first',()=>{
+test('protection ends exactly after 150 ticks even when the attacker steps first',()=>{
   const world=new World(),p=world.add('p','甲'),q=world.add('q','乙')
   q.x=p.x+1.15
-  advance(world,89)
+  advance(world,149)
   assert.ok(q.protect>0)
   advance(world)
   assert.equal(q.protect,0)

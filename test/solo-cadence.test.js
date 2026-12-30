@@ -178,7 +178,7 @@ test('hover coupe tracks a slow bike but can miss a fast crossing bike',()=>{
     const g=w.projectiles[0]
     assert.equal(g.target,a.id)
     let track=0
-    for(let i=0;i<181;i++){
+    for(let i=0;i<300;i++){
       a.z+=pace*dt
       if(!w.boltStep(g,dt))break
       track=Math.max(track,Math.abs(g._.dir.z))

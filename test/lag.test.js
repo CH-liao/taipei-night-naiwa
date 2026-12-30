@@ -187,11 +187,11 @@ test('seven pellets use one pose sample, one debit and one damage event per targ
   assert.equal(w.events.filter(e=>e.type==='hit'&&e.id===b.id).length,1)
 })
 
-test('the 90-step shield stops damage, a valid attack removes it immediately, death restores it on respawn',()=>{
+test('the 150-step shield stops damage, a valid attack removes it immediately, death restores it on respawn',()=>{
   const {w,a,b}=scene()
   const c=w.add('c','C')
-  assert.equal(c.protect,3)
-  for(let i=0;i<89;i++)w.step(dt)
+  assert.equal(c.protect,5)
+  for(let i=0;i<149;i++)w.step(dt)
   w.hurt(c,100,a,0)
   assert.equal(c.hp,100)
   w.step(dt)
@@ -200,7 +200,7 @@ test('the 90-step shield stops damage, a valid attack removes it immediately, de
   assert.equal(c.hp,0)
   for(let i=0;i<125&&!c.hp;i++)w.step(dt)
   assert.equal(c.hp,100)
-  assert.equal(c.protect,3)
+  assert.equal(c.protect,5)
   w.act(c.id,'equip',2)
   w.input(c.id,{fire:true,aim:true,pitch:1})
   w.step(dt)

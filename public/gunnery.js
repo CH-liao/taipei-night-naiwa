@@ -23,7 +23,7 @@ const cannonBase={...continuous,interval:1/15,unlimited:true,name:'空用高爆�
 const jetCannon={...cannonBase,airCannon:true,interval:1/27,roundsPerSecond:27,burstRadius:5.1,
   damage:30.6,splash:28.6,hullSplash:33,spread:.0005,structure:8.25,airStructure:28.5}
 const rocket={...magazine,clip:4,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
-const pulse={...mg,spread:0,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:310,heatTime:15/13,melt:21}
+const pulse={...mg,spread:0,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:1240,heatTime:15/13,melt:21}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 // Capacitor weapons have no shared magazine or automatic fallback.
 const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,extra)=>({
@@ -55,8 +55,14 @@ export const stations={
 export const fighter=k=>k==='mirage'||k==='jet'||k==='stealth'||k==='vtol'
 export const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:360}
 export const guided=k=>fighter(k)||k==='skycar'||k==='hovercar'||k==='hoverbike'
-export const fighterMissile={...seeker,speed:312.8,life:1104/312.8,radius:5.88,hull:286,crew:49.4,damage:143}
-export const lightMissile={...seeker,name:'輕型導彈',speed:82,life:3,radius:2,hull:124,crew:28,damage:78}
+function guidedRound(speed,travel,details){
+  return {...seeker,speed,life:travel/speed,...details}
+}
+export const fighterMissile=guidedRound(218.96,1104,{radius:5.88,hull:286,crew:49.4,damage:143})
+export const lightMissile=guidedRound(57.4,246,{name:'輕型導彈',radius:2,hull:124,crew:28,damage:78})
+const coupeMissile=guidedRound(29.4,252)
+const bikeMissile=guidedRound(36.4,312)
+export const missileFor=kind=>fighter(kind)?fighterMissile:kind==='skycar'?lightMissile:kind==='hovercar'?coupeMissile:bikeMissile
 export const saucer=k=>k==='hive'||k==='ufo'||k==='ufo2'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)

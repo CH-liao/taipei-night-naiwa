@@ -105,7 +105,7 @@ test('tank shell infantry reduction applies once after distance falloff, never t
   assert.equal(damage('frigate'),244)
   assert.equal(damage('tank',2,undefined,'passenger'),150)
 })
-test('a direct tank hit still removes 300 hull HP, an ordinary wreck still deals 72',()=>{
+test('a direct tank hit still removes 300 hull HP, an ordinary wreck kills the driver',()=>{
   const {w,v,p}=scene()
   const a=heli(9,400,-900)
   a.hp=1000
@@ -119,7 +119,7 @@ test('a direct tank hit still removes 300 hull HP, an ordinary wreck still deals
   const rider=w.add('driver','driver')
   w.board(rider,sedan,0,true)
   w.destroyHull(sedan,p)
-  assert.equal(rider.hp,28)
+  assert.equal(rider.hp,0)
 })
 test('plasma damage, splash and cadence are independent of the beam',()=>{
   const g=gunOf({kind:'hive'})

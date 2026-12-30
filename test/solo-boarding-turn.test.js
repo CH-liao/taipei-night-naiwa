@@ -26,8 +26,8 @@ test('Songshan VTOL exit · heading, hands and soles stay continuous through the
   const plan=p.transfer
   assert.ok(plan.out&&plan.side===1&&plan.lead)
   assert.ok(Math.hypot(plan.foot.x-300,plan.foot.z+790.48)<.001)
-  assert.ok(Math.abs(plan.duration-2.3652-plan.lead.seconds)<.0001)
-  assert.ok(plan.duration>3.4&&plan.duration<3.57)
+  assert.ok(Math.abs(plan.duration-1.65564-plan.lead.seconds)<.0001)
+  assert.ok(plan.duration>2.38&&plan.duration<2.499)
   assert.ok(plan.lead.points.some(([x])=>x>fleetSpecs.vtol.w/2+.7))
   const driver={id:p.id,hp:100,helmet:50,weapon:6,action:'exit',pitch:0,age:0,vehicle:v.id,kind:v.kind,seat:0}
   for(const hz of [30,60,120])for(const even of [true,false]){
@@ -58,7 +58,7 @@ test('Songshan VTOL exit · heading, hands and soles stay continuous through the
       }
     }finally{actor.userData.dispose()}
     t.diagnostic(JSON.stringify({hz,even,yaw,hand,sole}))
-    assert.ok(yaw<812/hz&&hand<12.18/hz&&sole<14.89/hz)
+    assert.ok(yaw<1160/hz&&hand<17.4/hz&&sole<21.28/hz)
     assert.ok(angle(prev.yaw,plan.foot.yaw)<1e-6)
     assert.ok(Math.hypot(prev.x-plan.foot.x,prev.z-plan.foot.z)<1e-6)
   }
@@ -75,7 +75,7 @@ test('delivery walks and bumper detours keep a continuous turn when sampled out 
     // samples therefore seek backwards through the server clock.
     const at=(a,b,d)=>transferPose(a,b,a.start+(a.out?a.duration-d:d))
     let prev=at(plan,v,0)
-    const count=Math.ceil(200*walk.seconds)
+    const count=Math.ceil(286*walk.seconds)
     for(let i=1;i<=count+1;i++){
       const d=i*walk.seconds/count
       const pose=at(plan,v,d),client=at(rounded,car,d)

@@ -4,7 +4,7 @@ import {World} from '../sim.js'
 import {parkedCraft,acquire} from '../public/flight.js'
 import {flies} from '../public/flight-input.js'
 import {craftSpecs} from '../public/rules.js'
-import {stations,guided,traverse} from '../public/gunnery.js'
+import {stations,guided,traverse,missileFor} from '../public/gunnery.js'
 import {killDetails} from '../public/feedback.js'
 
 const dt=1/30
@@ -117,4 +117,30 @@ test('a steady aircraft follows downward aim more precisely than one strafing at
     return .012-v.turret
   }
   assert.ok(Math.abs(miss(0)*2-miss(30))<1e-8)
+})
+
+test('slower guided rounds retain travel distance and let fast crossings break lock',()=>{
+  for(const [kind,speed,range] of [['jet',218.96,1104],['stealth',218.96,1104],['vtol',218.96,1104],
+    ['mirage',218.96,1104],['skycar',57.4,246],['hovercar',29.4,252],['hoverbike',36.4,312]]){
+    const missile=missileFor(kind)
+    assert.equal(missile.speed,speed)
+    assert.ok(Math.abs(missile.life*speed-range)<.001)
+  }
+  for(const [speed,turn] of [[0,false],[18,false],[60,false],[80,true]]){
+    const {w,a,b,v}=fixture('jet')
+    const target=parkedCraft({kind:'jet',x:500,y:120,z:-600,yaw:Math.PI/2},901)
+    w.craft.push(target)
+    w.board(b,target,0,true)
+    w.actors=[a,b]
+    const g={id:'b1',kind:'bolt',source:v.id,by:a.id,target:target.id,x:500,y:121,z:-830,
+      _:{dir:{x:0,y:0,z:1},life:3,missile:missileFor('jet'),mount:'jet',owner:a,fighter:true,thermal:true}}
+    for(let j=0;j<42;j++){
+      target.speed=turn&&j<15?0:speed
+      target.spin=turn&&j>=15?2:0
+      target.x+=target.speed*dt
+      if(!w.boltStep(g,dt))break
+    }
+    assert.equal(!!target.destroyed,speed<60)
+    if(speed>=60)assert.equal(g.target,null)
+  }
 })

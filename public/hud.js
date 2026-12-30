@@ -180,24 +180,29 @@ export function dialog(title,html){
 export function showPractice(state,act,me){
   dialog('PvP 陪練機器人',`<section class="practice">
     <p id="practiceCount" aria-live="polite"></p>
-    <button id="groundBot"><b>召喚 · 陸地對決陪練（槍戰優先）</b><small>徒步時用步槍、加特林與你槍戰。你上車後才會召喚武裝載具反制。</small></button>
-    <button id="vehicleBot"><b>召喚 · 全載具獵殺陪練（隨機載具）</b><small>無論你走路或開車，陪練都會駕駛隨機地面或空中武裝載具追擊你。</small></button>
+    <button id="infantryBot"><b>1 · 純步兵陪練</b><small>全程徒步槍戰。即使你開車或起飛，也只用槍械迎戰。</small></button>
+    <button id="vehicleBot"><b>2 · 純載具陪練</b><small>只駕駛武裝載具作戰。原車被摧毀前不換車，徒步時不開槍。</small></button>
+    <button id="groundBot"><b>3 · 全能陪練</b><small>你徒步就槍戰，你上車就駕車或空戰。下車後保留原車。</small></button>
     <button id="clearPractice">清除所有機器人</button>
     <button id="manualRescue">緊急脫困 / 碼頭接駁</button>
   </section>`)
-  for(const mode of ['ground','vehicle'])$(mode+'Bot').onclick=()=>{act('spawnBot',mode);panel.close()}
+  for(const mode of ['infantry','vehicle','ground'])$(mode+'Bot').onclick=()=>{act('spawnBot',mode);panel.close()}
   $('clearPractice').onclick=()=>{act('clearBots');panel.close()}
   $('manualRescue').onclick=()=>{act('rescue');panel.close()}
   practiceCount(state,me)
 }
+function practiceSize(state){
+  let n=0
+  for(const p of state.players.values())if(p.bot)n++
+  return n
+}
 export function practiceCount(state,me){
   const line=$('practiceCount')
   if(!line)return
-  let n=0
-  for(const p of state.players.values())if(p.bot)n++
-  const label='目前 '+n+' / 3 隻　·　真人優先入房'
+  const n=practiceSize(state)
+  const label='目前 '+n+' / 3 隻　·　房內共 '+state.players.size+' / 8　·　真人優先'
   if(line.textContent!==label)line.textContent=label
-  $('groundBot').disabled=$('vehicleBot').disabled=!me.hp||n>=3||state.players.size>=8
+  $('infantryBot').disabled=$('groundBot').disabled=$('vehicleBot').disabled=!me.hp||n>=3||state.players.size>=8
   $('clearPractice').disabled=!n
   $('manualRescue').disabled=!me.hp
 }
@@ -510,7 +515,7 @@ export function hud(me,state,room,view){
   const target=nav?(nav.pin.name||'設點')+'　'+(nav.unreachable?'未找到通行路線':nav.distance+' m'):''
   update('journey',[job,target,!room.pin&&spec?(step?modes[step.mode]:'等待隊友'):''].filter(Boolean).join('　'))
   const guide=special&&boundaryGuide(car)
-  const warning=me.threat?(me.threat===2?'飛彈接近':'遭鎖定 '+Math.round(me.lockProgress*100)+'%')+(me.jamCooldown?'　冷卻 '+Math.ceil(me.jamCooldown)+' 秒':keyHint(options.keys,'　按 反引號 干擾')):''
+  const warning=me.threat===2?'飛彈接近':me.threat?'遭鎖定 '+Math.round(me.lockProgress*100)+'%':''
   const deadline=car?.flightDeadline||me.flightDeadline
   const outside=deadline?'飛行越界 · '+Math.max(0,Math.ceil(deadline-room.tick/30))+' 秒後爆炸，立即返回地圖':''
   update('alert',outside||warning||(me.jam?'干擾中':guide?guide.turning?'接近邊界 · 自動回轉':'距離邊界 '+Math.round(guide.distance)+' m · 請轉向':''))
@@ -523,7 +528,9 @@ export function hud(me,state,room,view){
   update('money','＄'+me.money.toLocaleString('en-US'))
   update('wanted','★'.repeat(me.wanted)+'☆'.repeat(5-me.wanted))
   update('dispatch',me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':'')
-  update('invite',(room.host===me.id?'♛ ':'')+room.code+' · '+room.online.length+'/8　邀請')
+  const bots=practiceSize(state)
+  const occupants=bots?'陪練 '+bots:room.online.length
+  update('invite',(room.host===me.id?'♛ ':'')+room.code+' · '+occupants+'/8　邀請')
   update('ping',room.ping==null?'連線中':room.ping+' ms')
   const saved=room.profile&&room.savedAt?' · '+room.savedAt+(room.backupFailed?' 備份失敗':''):''
   if($('saveMode'))update('saveMode',profileLabel(room.profile)+saved)

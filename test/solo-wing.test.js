@@ -135,7 +135,7 @@ test('entry and exit timelines have a single shared rate across every seat',()=>
         const a=transferPose(plan,v,plan.duration*t)
         assert.ok(Number.isFinite(a.x+a.y+a.z),kind+' '+seat)
       }
-      if(kind==='jetski')near(plan.duration,2.3061)
+      if(kind==='jetski')near(plan.duration,1.61427)
       count++
     }
   }

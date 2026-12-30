@@ -50,7 +50,7 @@ test('stealth scales both direct legs, including the release and seat handoff',(
   const v={id:'jet',kind:'stealth',x:0,y:0,z:0,yaw:0}
   for(const out of [true,false]){
     const a=transferPlan(v,0,{x:1.5,y:0,z:1,yaw:0},out,0)
-    assert.ok(Math.abs(a.duration-(a.lead?.seconds||0)-(out?1.904:1.6557))<1e-6)
+    assert.ok(Math.abs(a.duration-(a.lead?.seconds||0)-(out?1.3328:1.15899))<1e-6)
     assert.ok(Math.abs(transferPose(a,v,a.duration).phase-(out?0:1))<1e-5)
   }
 })

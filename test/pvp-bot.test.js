@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
 import {command} from '../missions.js'
+import {fleetSpecs} from '../public/rules.js'
+import {stepSummons} from '../summon-system.js'
 import {WEAPON} from '../public/arsenal.js'
 import {arsenal} from '../pvp-bot.js'
 import {spawns} from '../public/map.js'
@@ -54,12 +56,24 @@ test('foot duels, error, vehicle counter and return to foot use normal inputs',(
   const v=w.loanVehicle('sedan',{x:p.x,y:0,z:p.z,yaw:0})
   w.vehicles.push(v)
   w.board(p,v,0,true)
+  b.choice='mech'
   tick(7)
-  assert.ok(['salvo','tank','mech','railtank'].includes(b.car?.kind))
+  assert.ok(arsenal.includes(b.car?.kind))
+  assert.ok(b.p.transfer&&!b.p.transfer.out)
+  const chosen=b.car
+  for(let j=0;j<150&&!b.p.vehicle;j++)tick(1)
+  assert.equal(b.p.vehicle,chosen.id)
   w.leave(p,null,true)
   p.protect=100
-  tick(103)
-  assert.ok(!b.car&&!b.p.vehicle)
+  for(let j=0;j<155&&!b.p.transfer;j++)tick(1)
+  assert.ok(b.p.transfer?.out)
+  tick(132)
+  assert.equal(b.car,chosen)
+  assert.ok(!b.p.vehicle)
+  w.board(p,v,0,true)
+  for(let j=0;j<220&&!b.p.vehicle;j++)tick(1)
+  assert.equal(b.car,chosen)
+  assert.equal(b.p.vehicle,chosen.id)
 })
 test('vehicle hunter, clear while dead and empty-room cleanup leave no practice assets',()=>{
   assert.ok(!arsenal.includes('hive')&&!arsenal.includes('spider'))
@@ -69,6 +83,9 @@ test('vehicle hunter, clear while dead and empty-room cleanup leave no practice 
     tick(8)
     const [b]=w.bots.values()
     assert.ok(arsenal.includes(b.car.kind))
+    assert.equal(b.p.vehicle,null)
+    assert.equal(b.p.transfer.id,b.car.id)
+    for(let j=0;j<150&&!b.p.vehicle;j++)tick(1)
     assert.equal(b.p.vehicle,b.car.id)
     assert.equal(b.car.seats[0],b.p.id)
     const count=w.vehicles.length+w.craft.length
@@ -171,5 +188,93 @@ test('normal runway throttle adds one second to 100 km/h and holds each fighter 
     }
     assert.equal(hundred,seconds)
     assert.ok(!v.grounded&&v.speed>=rotation&&v.speed<rotation+1)
+  }
+})
+
+test('infantry sticks to firearms against a vehicle and walks out around a shop counter',()=>{
+  const {w,p,tick,spawn}=arena()
+  const car=w.loanVehicle('sedan',{x:p.x,y:0,z:p.z,yaw:0})
+  w.vehicles.push(car)
+  w.board(p,car,0,true)
+  spawn('infantry')
+  const [b]=w.bots.values()
+  tick(80)
+  assert.ok(!b.car&&!b.p.vehicle&&!b.p.transfer)
+  assert.notEqual(b.p.weapon,WEAPON.ROCKET)
+  assert.ok(w.events.some(e=>e.type==='shot'&&e.id===b.p.id))
+  w.leave(p,null,true)
+  Object.assign(p,{x:16,z:10,protect:100})
+  Object.assign(b.p,{x:13,y:0,z:-18})
+  for(let j=0;j<240&&b.p.z<=-11;j++)tick(1)
+  assert.ok(b.p.z> -11)
+  assert.ok(!b.p.vehicle)
+})
+
+test('all-rounder counters aircraft, retains its original hull and can leave mid-transfer',()=>{
+  const {w,p,tick,spawn}=arena()
+  const plane=parkedCraft({kind:'jet',x:p.x,y:75,z:p.z,yaw:0},101)
+  Object.assign(plane,{grounded:false,speed:60})
+  w.craft.push(plane)
+  w.board(p,plane,0,true)
+  spawn('ground')
+  tick(1)
+  const [b]=w.bots.values(),v=b.car
+  assert.ok(['gunship','heli','hoverbike','ufo'].includes(v.kind))
+  assert.equal(v.hp,fleetSpecs[v.kind].hp)
+  assert.equal(b.p.transfer.id,v.id)
+  assert.equal(v.seats[0],null)
+  w.act(p.id,'clearBots')
+  assert.ok(!w.craft.includes(v)&&!b.p.transfer)
+  assert.equal(plane.seats[0],p.id)
+})
+
+test('wreck kills seated crew, respects accepted exits and clears both wreck cooldowns on death',()=>{
+  const {w,p}=arena()
+  const q=w.add('passenger','乘客'),r=w.add('leaving','離座')
+  const jet=w.act(p.id,'callCraft','jet')
+  w.destroyHull(jet,q)
+  stepSummons(w,dt)
+  assert.equal(p.airSeaCooldown,30)
+  const car=w.act(p.id,'callCraft','sedan')
+  w.board(p,car,0,true);w.board(q,car,1,true);w.board(r,car,2,true)
+  r._.lock=0
+  w.act(r.id,'enter')
+  assert.ok(r.transfer?.out)
+  w.destroyHull(car,null)
+  assert.equal(p.hp,0)
+  assert.equal(q.hp,0)
+  assert.ok(r.hp&&!r.vehicle&&!r.transfer)
+  assert.equal(w.events.filter(e=>e.wreck===car.id).length,1)
+  assert.equal(p.callCooldown,0)
+  stepSummons(w,dt)
+  assert.equal(p.callCooldown,0)
+  w.time+=p.respawn
+  w.revive(p)
+  assert.ok(w.act(p.id,'callCraft','heli'))
+})
+
+test('ordinary replacement delay survives a death without destruction',()=>{
+  const {w,p}=arena()
+  const v=w.act(p.id,'callCraft','jet')
+  p.protect=0
+  w.hurt(p,p.hp)
+  assert.equal(p.callCooldown,7.5)
+  assert.ok(v.hp)
+})
+
+test('vehicle controls wait for target acquisition and limit yaw without altering the weapon',()=>{
+  const {w,p,spawn,tick}=arena()
+  spawn('ground')
+  const [b]=w.bots.values()
+  b.p.bot='vehicle';b.choice='tank'
+  Object.assign(b.p,{x:p.x,y:0,z:p.z-40})
+  for(let i=0;i<120&&!b.sight;i++)tick(1)
+  assert.equal(b.sight,p.id)
+  assert.ok(b.pause-w.time>=.39&&b.error>=.012)
+  for(let j=0;j<11;j++){
+    const prev=b.yaw
+    tick(1)
+    assert.ok(Math.abs(Math.atan2(Math.sin(b.yaw-prev),Math.cos(b.yaw-prev)))<=.084)
+    assert.ok(!b.p._.input.fire)
   }
 })

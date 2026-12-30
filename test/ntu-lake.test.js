@@ -83,10 +83,14 @@ test('the loaded district has exposed water, a solid pavilion and matching bridg
   camera.position.set(50,6,424)
   camera.lookAt(50,1,377)
   let n=0
+  // Test final geometry independently of CPU contention during frame slicing.
+  let clock=0
+  const timer=t.mock.method(performance,'now',()=>clock+=.004)
   do{
     cache.update(camera,null,600)
     assert.ok(++n<300)
   }while(cache.pending)
+  timer.mock.restore()
   root.updateMatrixWorld()
   const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,2.5)
   function top(x,z,y,epsilon=.0001){

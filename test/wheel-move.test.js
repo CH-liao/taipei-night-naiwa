@@ -816,8 +816,8 @@ test('U opens practice on foot and in healthy vehicles, but still rescues swimme
   const tap=()=>{down('KeyU');up('KeyU')}
   tap()
   assert.equal(panel.open,true)
-  panel.spawn('ground');panel.spawn('vehicle');panel.clear()
-  assert.deepEqual(actions().map(a=>a.action),['spawnBot','spawnBot','clearBots'])
+  panel.spawn('infantry');panel.spawn('vehicle');panel.spawn('ground');panel.clear()
+  assert.deepEqual(actions().map(a=>a.action),['spawnBot','spawnBot','spawnBot','clearBots'])
   panel.open=false
   change({swimming:true})
   tap()

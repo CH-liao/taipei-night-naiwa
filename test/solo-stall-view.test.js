@@ -21,10 +21,14 @@ function marketGeometry(t){
   const root=new Group(),camera=new PerspectiveCamera(60,16/9,.1,330),cache=createSectors(root)
   camera.position.set(-640,2,-432)
   let runs=0
+  // Test final geometry independently of CPU contention during frame slicing.
+  let clock=0
+  const timer=t.mock.method(performance,'now',()=>clock+=.004)
   do{
     cache.update(camera,null,600)
     assert.ok(++runs<300)
   }while(cache.pending)
+  timer.mock.restore()
   const fixtures=[],covered=new Set()
   for(const group of root.children){
     const {x,z}=group.userData.sector

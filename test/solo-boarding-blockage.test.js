@@ -60,7 +60,7 @@ for(const [kind,x,z] of [
     assert.ok(distance(p,prior)<.001)
     assert.equal(p.yaw,prior.yaw)
     w.step(dt)
-    assert.ok(distance(p,prior)<.17)
+    assert.ok(distance(p,prior)<.243)
   })
 }
 
@@ -70,7 +70,7 @@ for(const [kind,x,z] of [['tandem',10.95,-2.58],['vtol',300.42,-790.48]]){
     assert.ok(distance(p,prior)<.001)
     assert.equal(p.yaw,prior.yaw)
     w.step(dt)
-    assert.ok(distance(p,prior)<.17)
+    assert.ok(distance(p,prior)<.243)
   })
 }
 
@@ -89,10 +89,10 @@ test('a rolling car cuts across the second leg of the skyfort approach',()=>{
   for(let t=0;t<plan.lead.seconds;t+=dt)assert.ok(w.free(p,transferPose(plan,v,t)))
   let prior
   for(let i=0;p.transfer&&i*dt<plan.lead.seconds;i++){
-    if(i===34)car.speed=3.51
+    if(i===24)car.speed=5.02
     prior={x:p.x,y:p.y,z:p.z}
     w.step(dt)
-    assert.ok(distance(p,prior)<.17)
+    assert.ok(distance(p,prior)<.243)
     assert.ok(w.free(p,p))
   }
   assert.ok(car.x<8&&distance(p,plan.foot)>6)

@@ -255,3 +255,25 @@ test('an unattended distant vehicle retires safely without repairing its damage'
   assert.equal(ownerCraft(w,p),undefined)
   assert.equal(call(w,p,'jet').hp,v.hp)
 })
+
+test('four fighters can board and take off along both axes of the street grid',()=>{
+  for(const kind of ['jet','mirage','stealth','vtol'])for(const [x,z,yaw] of [[-51,-288,Math.PI/2],[192,-243,0]]){
+    const w=new World(),p=w.add('p','pilot')
+    Object.assign(p,{x,y:0,z,yaw})
+    const marker=previewCraft(p,kind,w)
+    assert.ok(marker.name.includes('大馬路')&&marker.distance<40)
+    const v=call(w,p,kind)
+    assert.equal(v.yaw,yaw)
+    Object.assign(p,{x:marker.x,y:marker.y,z:marker.z,yaw:Math.atan2(v.x-marker.x,v.z-marker.z)})
+    w.act(p.id,'enter')
+    assert.equal(p.transfer?.id,v.id)
+    for(let i=0;i<180&&p.transfer;i++)w.step(dt)
+    assert.equal(p.vehicle,v.id)
+    const hp=v.hp
+    for(let i=0;i<150&&v.y<15;i++){
+      w.input(p.id,{flight:true,z:1,jump:true,yaw})
+      w.step(dt)
+    }
+    assert.ok(!v.grounded&&v.y>=15&&v.hp===hp,[kind,x,z,v.y,v.hp])
+  }
+})

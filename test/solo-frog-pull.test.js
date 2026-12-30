@@ -9,7 +9,7 @@ import {roadSpecs} from '../public/rules.js'
 const east=1,west=-1
 function sample(kind,pull,side=east){
   const car={kind,x:0,y:0,z:0,yaw:0}
-  const dragPose=driverPose({side,start:0,retreat:1.55},car,.7022+pull*1.3304)
+  const dragPose=driverPose({side,start:0,retreat:1.55},car,.49154+pull*.93128)
   const aboard=pull<.76
   return {id:'n1',role:kind==='bike'?'rider':'driver',hp:100,variant:2,
     vehicle:aboard?'v1':null,kind:aboard?kind:null,seat:aboard?0:null,
@@ -51,7 +51,7 @@ test('Server and renderer match at both detail levels through the seat release, 
         const server={...state,_:{dragPose}}
         const p=frogPose(server)
         assert.deepEqual(p,frogPose(s))
-        model.userData.update(s,.7022+1.3304*t,.018,distance)
+        model.userData.update(s,.49154+.93128*t,.018,distance)
         model.updateMatrixWorld(true)
         const head=skeleton.getBoneByName('head').localToWorld(new Vector3(0,1.313,.05))
         const bound=frogParts(server)[0]

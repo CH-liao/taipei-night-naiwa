@@ -68,7 +68,7 @@ test('Standing on a box at login, respawn, reconnect or room switch never refill
     put(p,q,2.3)
     stepSupplies(w)
     assert.ok(!p._.lastSupply)
-    w.safeSpawn=()=>q
+    w.respawnNear=()=>q
     w.revive(p)
     noGrant()
     put(p,q,2.3)

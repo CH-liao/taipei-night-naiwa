@@ -14,7 +14,7 @@ function pullScene(kind,yaw=0,side=1){
   const model=person(actor)
   const part=name=>model.getObjectByName(name)
   function sample(u){
-    const time=.7022+1.3304*u
+    const time=.49154+.93128*u
     const frame=transferPose(plan,v,time)
     model.position.copy(frame)
     model.rotation.y=frame.yaw

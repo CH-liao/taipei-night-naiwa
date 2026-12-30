@@ -96,10 +96,11 @@ test('damaged but operational · predicted accelerator, reverse, doors, shooting
   for(let j=0;j<24;j++){w.input(p.id,{brake:true});w.step(dt)}
   assert.equal(v.speed,0)
   w.act(p.id,'enter')
-  for(let frame=0;frame<45;frame++)w.step(dt)
+  const halfway=Math.floor(p.transfer.duration/(2*dt))
+  for(let frame=0;frame<halfway;frame++)w.step(dt)
   assert.ok(v.door0||v.door1)
   assert.equal(p.vehicle,v.id)
-  for(let frame=45;p.transfer&&frame<104;frame++)w.step(dt)
+  for(let frame=halfway;p.transfer&&frame<104;frame++)w.step(dt)
   assert.equal(p.vehicle,null)
   assert.equal(nearestCar(p,w.vehicles,[],w.players),v)
   assert.ok(!v.door0&&!v.door1)

@@ -212,7 +212,7 @@ test('a braced pull reaches high work cabs and low buckets without scaling the f
       const plan=planDriverPull(transferPlan(v,0,foot,false,0),v,'n1')
       plan.retreat=1.55
       for(let i=24;i<=67;i++){
-        const t=plan.approachTime+(1.3304)*i/100
+        const t=plan.approachTime+(.93128)*i/100
         const frame=transferPose(plan,v,t)
         actor.position.copy(frame)
         actor.rotation.y=frame.yaw

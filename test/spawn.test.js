@@ -140,17 +140,29 @@ test('four cars block all exits; ordinary F and leave retain the occupied seat u
   }
 })
 
-test('destruction ejects a boxed-in driver safely, forced leave and disconnect remain idempotent',()=>{
+test('destruction kills a boxed-in driver, forced leave and disconnect remain idempotent',()=>{
   for(const force of [true,false]){
     const {w,p,v}=surround()
     w.dent(v,1000,null)
     assert.equal(v.depleted,true)
-    assert.deepEqual([p.vehicle,v.seats[0],p.hp],[null,null,28])
+    assert.deepEqual([p.vehicle,v.seats[0],p.hp],[null,null,0])
     if(force)w.leave(p,null,true)
     else w.disconnect(p.id)
     assert.equal(p.vehicle,null)
     assert.equal(v.seats[0],null)
-    assert.ok(w.free(p,p))
-    assert.equal(p.hp,28)
+    assert.ok(p.respawn>0)
+    assert.equal(p.hp,0)
+  }
+})
+
+test('revive searches around the casualty or nearest shore across the entire map',async()=>{
+  const {wetAt}=await import('../public/world-coast.js')
+  const w=new World(),p=w.add('p','local')
+  for(const [x,z,limit] of [[0,0,56],[445,-884,36],[-890,812,56],[1499,1499,56],
+    [650,-1580,120],[-150,826,85],[-1350,-510,300],[-1392,850,56],[-701,1430,330]]){
+    Object.assign(p,{x,z,y:70,hp:0})
+    w.revive(p)
+    assert.ok(p.hp&&p.protect===5&&!wetAt(p.x,p.z)&&w.openSpawn(p,p))
+    assert.ok(distance(p,{x,z})<limit,[x,z,p.x,p.z])
   }
 })

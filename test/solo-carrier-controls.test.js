@@ -124,13 +124,13 @@ test('carrier hover and 150 km/h cruise, 230 km/h boost, 22 m/s climb and descen
   Object.assign(v,{x:550,z:-940,y:45,speed:0});move({crouch:true},140)
   assert.ok(v.grounded&&v.hp>0&&v.vy===0)
 })
-test('carrier boarding accelerates without changing the exit',()=>{
+test('carrier keeps the faster entry and a separate exit sequence',()=>{
   const {v}=flight('hive')
   v.y=0;v.grounded=true
   const foot={x:v.x+15.9,z:v.z+2.1,y:0,yaw:0}
   for(const out of [false,true]){
     const plan=transferPlan(v,0,foot,out,1)
-    assert.ok(Math.abs(plan.duration-(out?3.3409:1.8194))<1e-5)
+    assert.ok(Math.abs(plan.duration-(out?2.33863:1.27358))<1e-5)
     assert.ok(Math.abs(transferPose(plan,v,1+plan.duration).phase-(out?0:1))<1e-5)
   }
 })

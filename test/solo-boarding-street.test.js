@@ -78,7 +78,7 @@ test('chase lens clears street fixtures, the canal and cockpit at each of 60 del
         }
         if(previous){
           const delta=previous.distanceTo(cam.position)
-          assert.ok(delta<30.36/hz,kind+' jump '+delta+' at '+time+' '+hz+'Hz')
+          assert.ok(delta<43.38/hz,kind+' jump '+delta+' at '+time+' '+hz+'Hz')
           peak=Math.max(peak,delta)
         }
         previous=cam.position.clone()

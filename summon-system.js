@@ -33,10 +33,19 @@ function resetHull(v,kind){
 export function resetFleetCondition(world,p){
   delete p._.storedCars
   for(const fleet of [p._.fleet,p._.airSeaFleet,p._.specialOrder]){
-    if(fleet)for(const [kind,stock] of Object.entries(fleet.stock))resetHull(stock,kind)
+    if(!fleet)continue
+    if(fleet.wreckDelay){
+      fleet.ready=0
+      fleet.wreckDelay=false
+    }
+    for(const [kind,stock] of Object.entries(fleet.stock))resetHull(stock,kind)
   }
   for(const list of [world.vehicles,world.craft])for(const v of list){
-    if(v.owner!==p.id||!v.hp||v.destroyed)continue
+    if(v.owner!==p.id||v.practice)continue
+    if(!v.hp||v.destroyed){
+      if(v.summoned)wreck(world,v)
+      continue
+    }
     // Do not heal another occupant mid-fight. Carry the repair through
     // the last write-back, while keeping spent ammunition and timers.
     // An explosion can kill a rider before applying the hull hit.
@@ -44,6 +53,7 @@ export function resetFleetCondition(world,p){
     v._.freshOnRecall=true
     if(!occupied(v)&&!v.sinking)resetHull(v,v.kind)
   }
+  syncCooldowns(p,world.time)
 }
 function remember(world,v) {
   if (!v.hp) return
@@ -63,8 +73,12 @@ function wreck(world,v) {
   if (m.wreckAt !== undefined) return
   const destroyedDelay=heavyWreck.has(v.kind)?30:15
   m.wreckAt = world.time
-  m.fleet.ready = world.time + destroyedDelay
   delete m.fleet.stock[v.kind]
+  // The hull and the summoner can die in either order in a single tick.
+  // Mark the wreck processed even when no cooldown should be issued.
+  m.fleet.wreckDelay=world.players.get(v.owner)?.hp!==0
+  m.fleet.ready=m.fleet.wreckDelay?world.time+destroyedDelay:0
+  if(!m.fleet.wreckDelay)return
   world.notice(v.owner, '召喚載具已損毀，'+destroyedDelay+' 秒後可重新召喚')
 }
 
@@ -125,6 +139,7 @@ export function callCraft(world,p,kind,order=false) {
   const target=groundCar?world.vehicles:world.craft
   target.push(craft)
   if(order)world.applyMods(p,kind)
+  fleet.wreckDelay=false
   fleet.ready = world.time + replaceDelay
   if(!order)syncCooldowns(p,world.time)
   world.events.push({type:'craftDelivery',id:p.id,vehicle:craft.id,kind,...site.point})

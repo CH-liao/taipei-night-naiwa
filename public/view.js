@@ -1204,6 +1204,7 @@ function* assembleView(canvas,options){
         }
       }
       view.mountSight=null
+      if(reticle)markClass(reticle,'sniper',!linked&&!seated&&isSniper(me.weapon))
       if(reticle&&linked){
         guide.group.visible=false
         reticle.style.visibility=''

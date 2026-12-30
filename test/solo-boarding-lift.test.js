@@ -41,7 +41,7 @@ for(const kerb of [false,true])test('five powered lifts carry both feet and both
       let grips=0,highest=-Infinity,lowest=Infinity,last,mount
       const knees=pairs.map(()=>({lo:Infinity,hi:-Infinity}))
       // Keep the same sampling density when the route begins at a wingtip.
-      const steps=Math.max(120,Math.ceil(54.12*plan.duration-1e-7))
+      const steps=Math.max(120,Math.ceil(77.32*plan.duration-1e-7))
       for(let i=0;i<=steps;i++){
         const time=plan.duration*i/steps,frame=transferPose(plan,v,time)
         const {phase}=frame

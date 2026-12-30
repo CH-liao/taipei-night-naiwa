@@ -79,8 +79,14 @@ test('rotary mobility and dispersion respond to real locomotion',()=>{
   assert.equal(p.speed,4.5)
   for(let k=2;k<20;k++)if(isGun(k)){
     const idle=dispersion({},k,false)
-    assert.ok(dispersion(p,k,false)>idle)
-    assert.ok(dispersion({crouch:true},k,false)<idle)
+    if(groups[5].includes(k)){
+      assert.equal(idle,0)
+      assert.equal(dispersion(p,k,false),0)
+      assert.equal(dispersion({airborne:true},k,false),0)
+    }else{
+      assert.ok(dispersion(p,k,false)>idle)
+      assert.ok(dispersion({crouch:true},k,false)<idle)
+    }
     assert.equal(dispersion(p,k,true),0)
     assert.ok(recoilMotion(k,.04,false)>0)
   }

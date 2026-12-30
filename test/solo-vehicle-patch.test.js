@@ -185,6 +185,7 @@ test('fullscreen reserves W and R only and releases on exit',async()=>{
 test('wreck cooldown applies once and stays in sync with the menu',()=>{
   for(const kind of ['tank','railtank','apc','mech','spider','gunship','skyfort','ufo2','jet','stealth','vtol','b2','sedan','ufo']){
     const {w,p,v}=setup(kind)
+    w.leave(p,null,true)
     const seconds=['sedan','ufo'].includes(kind)?15:30
     w.dent(v,99999,null,v,'heavy')
     stepSummons(w,dt)
@@ -262,5 +263,32 @@ for(const kind of ['ufo2','skyfort'])test(kind+' · ground reticle, impact dot a
       assert.equal(g?.field,kind==='ufo2'?'gravity':'strike',info)
       assert.ok(gap<.03,info)
     }
+  }
+})
+
+test('sealed tanks protect HP and equipment until hull loss, including lingering damage',()=>{
+  for(const kind of ['tank','railtank']){
+    const {w,p,v}=setup(kind)
+    p.helmet=50;p.armor=80
+    for(const contact of [{weapon:2,part:'head'},{blast:20},{cause:'crash'},{cause:'venom'},{cause:'bolt'},{}]){
+      w.hurt(p,300,null,0,contact)
+      assert.deepEqual([p.hp,p.armor,p.helmet],[100,80,50])
+    }
+    w.dent(v,v.hp-1,null)
+    assert.deepEqual([p.hp,v.hp],[100,1])
+    w.dent(v,1,null)
+    assert.ok(v.destroyed&&!p.hp)
+  }
+})
+test('gunship rounds penetrate heavy ground armor, keeping normal car damage',()=>{
+  for(const [kind,loss,splash] of [['tank',8.38134,.945],['railtank',10.098,1.215],
+      ['apc',7.47252,1.107],['armored',8.17938,1.566],['sedan',7.48,2]]){
+    const {w,v}=setup(kind),before=v.hp
+    const gun=gunOf({kind:'gunship'})
+    const g={kind:'rocket',x:v.x-8,y:.86,z:v.z,fuse:1,weapon:20,
+      _:{dir:{x:1,y:0,z:0},mount:'gunship',gun}}
+    w.projectileStep(g,.15)
+    near(before-v.hp,loss)
+    assert.equal(absorption(v,'chainBlast'),splash)
   }
 })

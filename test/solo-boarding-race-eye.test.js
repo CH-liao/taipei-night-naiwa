@@ -28,7 +28,7 @@ function run(kind,mirror,hz){
   const camera=new PerspectiveCamera(60,16/9,.035,330),follow=followCamera(camera)
   const car=makeCar(kind,3),rim=car.getObjectByName('steeringRim')
   const ray=new Raycaster(),prior=new Vector3(),forward=new Vector3(),meshes=[]
-  const racing=kind==='f1'||kind==='gt1',end=racing?1.035:.665
+  const racing=kind==='f1'||kind==='gt1',end=racing?.7245:.4655
   const collect=o=>{if(o.isMesh&&(racing||!o.material.transparent))meshes.push(o)}
   const count=Math.round(plan.duration*hz),dt=1/hz
   let samples=0,peak=0,nearest=Infinity
@@ -44,10 +44,10 @@ function run(kind,mirror,hz){
       if(i>=0){
         const turn=prior.angleTo(forward)
         peak=Math.max(peak,turn)
-        assert.ok(turn<(racing?3.25:4.74)*dt,note+' abrupt camera turn '+turn)
+        assert.ok(turn<(racing?4.65:6.77)*dt,note+' abrupt camera turn '+turn)
       }
       prior.copy(forward)
-      if(left>1.257+1e-6||left<end-1e-6)continue
+      if(left>.8799+1e-6||left<end-1e-6)continue
       assert.ok(rig.firstPerson&&!rig.foreground.has(v.id)&&!rig.concealed,note)
       const door=plan.side>0?1:0
       v['door'+door]=doorRemaining(q.phase,kind)
@@ -70,7 +70,7 @@ function run(kind,mirror,hz){
       if(hit)nearest=Math.min(nearest,hit.distance)
       samples++
     }
-    assert.equal(samples,Math.floor((plan.duration-end)*hz+1e-6)-Math.ceil((plan.duration-1.257)*hz-1e-6)+1)
+    assert.equal(samples,Math.floor((plan.duration-end)*hz+1e-6)-Math.ceil((plan.duration-.8799)*hz-1e-6)+1)
     if(racing)assert.ok(nearest>1,kind+' lens too close to rim')
     return {side:plan.side,hz,samples,peak,nearest}
   }finally{car.userData.dispose()}

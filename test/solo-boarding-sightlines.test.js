@@ -76,7 +76,7 @@ function scan(site,out,aspect,offset){
   const head=body.getObjectByName('head')
   const probes=[head,head.parent,...['leftFist','rightFist','leftFoot','rightFoot'].map(n=>body.getObjectByName(n))]
   const ray=new Raycaster(),mesh=[],hits=[],loc=new Vector3()
-  const n=Math.ceil(plan.duration*72),dt=plan.duration/n
+  const n=Math.ceil(plan.duration*103),dt=plan.duration/n
   const rotor=model.getObjectByName('mainRotor')
   const rotorStart=rotor?.rotation.y
   let rotated=false,treads=0
@@ -105,7 +105,7 @@ function scan(site,out,aspect,offset){
       body.position.copy(q)
       body.rotation.y=q.yaw
       body.userData.update({...me,...q,transferPose:q},time,dt)
-      // Animate at 72 Hz. Sample at 18 Hz and double the rate for the
+      // Animate at 103 Hz. Sample at 26 Hz and double the rate for the
       // rotor. Stop after the last tread and the turn into the opening,
       // before the camera withdraws behind the cockpit and tail.
       if(i%(['gunship','stealth'].includes(v.kind)?2:4)||phase>(v.kind==='gunship'?.797:.7))continue

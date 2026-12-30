@@ -448,6 +448,14 @@ test('HUD follows a real grenade pickup, prepare and cancel without spending the
   update()
   assert.match(els.prompt.textContent,/拾取 手榴彈 × 3/)
   assert.equal(els.invite.textContent,'007 · 1/8　邀請')
+  w.act(p.id,'spawnBot','infantry')
+  w.act(p.id,'spawnBot','vehicle')
+  p.threat=2;p.jamCooldown=7
+  update()
+  assert.equal(els.invite.textContent,'007 · 陪練 2/8　邀請')
+  assert.equal(els.alert.textContent,'飛彈接近')
+  w.act(p.id,'clearBots')
+  p.threat=p.jamCooldown=0
   w.act(p.id,'use')
   w.input(p.id,{aim:true})
   w.step(1/30)

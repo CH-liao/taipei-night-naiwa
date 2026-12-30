@@ -5,14 +5,14 @@ import {rampPose} from './boarding-ramp.js'
 import {doorAngle,roadSpecs,craftSpecs,carShell,seatPose,seatSide,riding,marine} from './rules.js'
 
 // The shared timeline is in wall seconds, including entry walks, detours and pulls.
-const duration={door:2.2174,bike:1.9957,climb:2.3652,craft:2.3652,boat:2.2913,pack:1.9217,ramp:2.4391}
-const releaseTime={mirage:.3548,hive:.9757,b2:.9461,stealth:.2483,gunship:.4509,skyfort:.9757,ufo2:.3178,mech:.3843}
-const stairs={apc:.6209,tank:.6209,salvo:.4139,mammoth:.4139,frigate:1.9957,yacht:1.8183}
+const duration={door:1.55218,bike:1.39699,climb:1.65564,craft:1.65564,boat:1.60391,pack:1.34519,ramp:1.70737}
+const releaseTime={mirage:.24836,hive:.68299,b2:.66227,stealth:.17381,gunship:.31563,skyfort:.68299,ufo2:.22246,mech:.26901}
+const stairs={apc:.43463,tank:.43463,salvo:.28973,mammoth:.28973,frigate:1.39699,yacht:1.27281}
 const climbTime=(kind,out)=>stairs[kind]??(out?releaseTime[kind]??0:0)
 function seatTime(kind,out,style){
-  if(kind==='stealth')return 1.6557
-  if(kind==='hive'&&!out)return 1.8194
-  if(kind==='jetski')return 2.3061
+  if(kind==='stealth')return 1.15899
+  if(kind==='hive'&&!out)return 1.27358
+  if(kind==='jetski')return 1.61427
   return duration[style]
 }
 function climbingPhase(plan,time){
@@ -57,7 +57,7 @@ export function transferPlan(v,seat,spot,out,start){
   const plan={id:v.id,kind:v.kind,seat,out,start,duration:seatTime(v.kind,out,style)+(style==='ramp'?0:climbTime(v.kind,out)),style,foot:{x,y,z,yaw},side,swing}
   if(swing!=null&&side!==seatSide(v.kind,seat))planDetour(plan,v)
   if(style==='door'&&spec.performance&&swing!=null){
-    plan.handle=.2143
+    plan.handle=.15001
     plan.duration+=plan.handle
   }
   if(!plan.route&&style!=='ramp'&&hasAccess(v.kind)){
@@ -125,15 +125,15 @@ const turn=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t
 // Only the local start and the chosen bumper travel over the wire. Both
 // peers reconstruct the same rounded path and index it by metres walked.
 const paths=new WeakMap()
-const walk={pace:4.803,rampTime:.207,pivot:.31,leadPivot:.34,finish:.355}
-const stealthWalk={pace:6.861,rampTime:.145,pivot:.217,leadPivot:.238,finish:.248}
-const hiveWalk={pace:6.244,rampTime:.159,pivot:.239,leadPivot:.262,finish:.273}
+const walk={pace:6.861429,rampTime:.1449,pivot:.217,leadPivot:.238,finish:.2485}
+const stealthWalk={pace:9.801429,rampTime:.1015,pivot:.1519,leadPivot:.1666,finish:.1736}
+const hiveWalk={pace:8.92,rampTime:.1113,pivot:.1673,leadPivot:.1834,finish:.1911}
 const gait=plan=>plan.kind==='stealth'?stealthWalk:plan.kind==='hive'&&!plan.out?hiveWalk:walk
 function walkDuration(plan){
   const {pace,rampTime}=gait(plan)
   return pathFor(plan).length/pace+rampTime
 }
-const handleTime=.303,pullSeconds=1.3304,sitSeconds=1.4413,approachTime=.7022
+const handleTime=.2121,pullSeconds=.93128,sitSeconds=1.00891,approachTime=.49154
 export const pullAt=(plan,fraction)=>(plan.approachTime??approachTime)+pullSeconds*fraction
 function pathFor(plan){
   const {side,swing,kind}=plan,route=plan.route??plan.lead

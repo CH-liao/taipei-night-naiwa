@@ -59,20 +59,24 @@ export const withVehicleCollisions=Base=>class extends Base {
     if(v.pressure)v.pressure=v.pressure.map(()=>0)
     // Capture all occupants before ejection. The wreck event is audiovisual,
     // only the existing crew loop applies damage and credits the attacker.
-    const crew=[...new Set(v.seats.filter(Boolean))]
+    const crew=[]
+    for(const id of new Set(v.seats.filter(Boolean))){
+      const a=this.find(id)
+      if(a?.transfer?.out&&a._.boarding?.v===v){
+        // Only a real, accepted exit counts. An unconfirmed high-speed
+        // prompt or a blocked door still leaves the rider in the cabin.
+        const foot=a.transfer.foot
+        this.leave(a,this.free(a,foot)?foot:null,true,true)
+      }else crew.push(id)
+    }
     this.events.push({type:'boom',wreck:v.id,crew,...(reason==='force'&&{forceWreck:true}),id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
       shotDown,radius:shotDown?12:highImpact?10:min(8,max(3.2,s.d*.94)),kind:v.kind})
     for(const id of crew){
       const a=this.find(id)
       if(!a)continue
-      if(highImpact||reason==='force'||reason==='boundary'||shotDown&&!a.role&&a._.offlineSince===undefined){
-        // Resolve the kill at the wreck before forced ejection can pick a street spawn.
-        a.protect=0
-        this.hurt(a,a.hp,by,v.yaw,{...source,cause:highImpact?'buildingImpact':reason==='boundary'?'boundary':'wreck'})
-        continue
-      }
-      this.leave(a,null,true)
-      this.hurt(a,72*absorption(v,'crew'),by,v.yaw,{...source,cause:'wreck'})
+      // Resolve at the wreck, before ejection or any fallback spawn.
+      const cause=highImpact?'buildingImpact':reason==='boundary'?'boundary':'wreck'
+      this.hurt(a,a.hp,by,v.yaw,{...source,cause})
     }
     v.seats.fill(null)
     this.blastProps(v,highImpact?8:4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
@@ -82,7 +86,8 @@ export const withVehicleCollisions=Base=>class extends Base {
     v._.lastStructuralLoss=0
     if(!v.hp||!(damage>0))return
     const before=v.hp
-    const amount=(structural??damage)*absorption(v,structural!=null?'structure':channel)
+    const sourceType=structural!=null&&channel!=='chainDirect'?'structure':channel
+    const amount=(structural??damage)*absorption(v,sourceType)
     const lost=min(before,amount)
     v._.lastStructuralLoss=lost
     const remaining=before-lost<.0005?0:Math.round((before-lost)*1e6)/1e6

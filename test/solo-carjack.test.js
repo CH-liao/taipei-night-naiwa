@@ -6,10 +6,10 @@ import {planDriverPull,transferPlan,transferPose} from '../public/boarding.js'
 import {stepSeconds as dt,wireNumber} from '../public/sync.js'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
-const pullStart=.7022,pullLength=1.3304
+const pullStart=.49154,pullLength=.93128
 const unseat=Math.ceil((pullStart+.76*pullLength)/dt)
 const release=Math.ceil((pullStart+pullLength)/dt)
-const takeover=Math.ceil(3.4739/dt)
+const takeover=Math.ceil(2.43173/dt)
 
 function position(kind='sedan',side=1,offset=2.45){
   const w=new World(),p=w.add('solo','訪客')
@@ -32,7 +32,7 @@ function scene(...args){
   w.act(p.id,'enter')
   const plan=p.transfer
   assert.equal(plan.victim,n.id)
-  if(v.kind==='sedan'&&p.x>0)assert.ok(Math.abs(plan.duration-3.4739)<1e-8)
+  if(v.kind==='sedan'&&p.x>0)assert.ok(Math.abs(plan.duration-2.43173)<1e-8)
   assert.equal(v.seats[0],n.id)
   assert.equal(v._.boarding[0],p.id)
   assert.equal(p.vehicle,null)
@@ -92,7 +92,7 @@ test('F opens the occupied sedan, pulls the driver out and grants control only a
 })
 
 test('disconnect during approach, pull, release or entry frees the NPC and cancels the seat reservation',()=>{
-  for(const tick of [12,52,unseat+2,release+12]){
+  for(const tick of [8,36,unseat+2,release+12]){
     const {w,p,v,n,plan}=scene()
     for(let i=0;i<tick;i++)w.step(dt)
     assert.equal(p.transfer,plan)
@@ -114,11 +114,11 @@ test('disconnect during approach, pull, release or entry frees the NPC and cance
 
 test('a vehicle blocking the landing during the pull leaves the NPC in the driver seat',()=>{
   const {w,p,v,n,spare}=scene()
-  for(let i=0;i<47;i++)w.step(dt)
+  for(let i=0;i<33;i++)w.step(dt)
   assert.ok(n.dragged&&distance(n,seatPose(v,0))>.15)
   Object.assign(spare,{x:3.16,z:142.4,y:0,yaw:0,speed:0,lateral:0})
   w.vehicles.push(spare)
-  for(let i=47;i<unseat;i++)w.step(dt)
+  for(let i=33;i<unseat;i++)w.step(dt)
   assert.ok(!p.transfer&&!n.dragged&&!v._.boarding[0])
   assert.equal(v.seats[0],n.id)
   assert.equal(n.vehicle,v.id)
@@ -135,7 +135,7 @@ for(const kind of ['sedan','bike'])for(const side of [-1,1]){
     assert.ok(Number.isFinite(approach))
     if(far)assert.ok(approach>pullStart)
     else assert.equal(approach,pullStart)
-    assert.ok(Math.abs(plan.duration-approach-2.7717)<1e-8)
+    assert.ok(Math.abs(plan.duration-approach-1.94019)<1e-8)
     const ticks=Math.ceil(plan.duration/dt-1e-8)
     const stats={kind,side,approach,ticks,step:0,npcStep:0,pullStep:0,gap:Infinity}
     const point=a=>({x:a.x,y:a.y,z:a.z})
@@ -181,8 +181,8 @@ for(const kind of ['sedan','bike'])for(const side of [-1,1]){
     for(const [tick,expected] of [[stats.unseated,approach+.76*pullLength],[stats.released,approach+pullLength]]){
       assert.ok(tick*dt>=expected-1e-8&&tick*dt<=expected+dt+1e-8)
     }
-    assert.ok(stats.step<.17,'player jumped on tick '+stats.stepTick)
-    assert.ok(stats.pullStep>0&&stats.npcStep<.17,'NPC jumped on tick '+stats.npcStepTick)
+    assert.ok(stats.step<.243,'player jumped on tick '+stats.stepTick)
+    assert.ok(stats.pullStep>0&&stats.npcStep<.243,'NPC jumped on tick '+stats.npcStepTick)
     assert.ok(stats.gap>=.80,'overlap on tick '+stats.gapTick)
     assert.ok(!p.transfer&&!v._.boarding[0]&&!n.dragged)
     assert.equal(p.vehicle,v.id)
@@ -217,7 +217,7 @@ test('a parked car at the nearer bumper sends the player around the other end',(
     for(let i=0;i<Math.ceil(plan.duration/dt);i++){
       const prior={x:p.x,y:p.y,z:p.z}
       w.step(dt)
-      assert.ok(distance(p,prior)<.17)
+      assert.ok(distance(p,prior)<.243)
       assert.equal(vehicleContact(parked,p,bodyRadius(p)),null)
       if(prior.x<v.x&&p.x>=v.x){
         assert.ok(-end*(p.z-v.z)>=roadSpecs.sedan.d/2+bodyRadius(p))
@@ -251,7 +251,7 @@ test('a rolling car cuts off the walk and cancels at the last safe point without
   let tick=0,largest=0
   while(p.transfer&&tick*dt<plan.route.seconds){
     // The second car starts moving only after the player leaves the door.
-    if(tick===12)car.speed=3.2
+    if(tick===8)car.speed=4.57
     const prior={x:p.x,y:p.y,z:p.z}
     w.step(dt)
     tick++
@@ -260,7 +260,7 @@ test('a rolling car cuts off the walk and cancels at the last safe point without
     assert.equal(vehicleContact(v,p,bodyRadius(p)),null)
   }
   t.diagnostic(JSON.stringify({tick,largest,moved:car.z-start,fromStart:distance(p,plan.foot)}))
-  assert.ok(car.z-start>.7&&largest<.17)
+  assert.ok(car.z-start>.7&&largest<.243)
   assert.ok(distance(p,plan.foot)>2&&w.free(p,p))
   assert.ok(!n.dragged&&!p.transfer&&!v._.boarding[0]&&!p._.boarding)
   assert.equal(p.vehicle,null)
@@ -282,9 +282,9 @@ test('corner starts turn continuously, including a rounded copy of the route rec
       for(let tick=1;tick*dt<plan.approachTime;tick++){
         const q=transferPose(plan,v,tick*dt)
         const delta=q.yaw-prev.yaw
-        assert.ok(Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))<.542)
+        assert.ok(Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))<.775)
         assert.equal(vehicleContact(v,q,.4),null)
-        assert.ok(distance(q,prev)<.176)
+        assert.ok(distance(q,prev)<.252)
         assert.ok(distance(q,transferPose(copy,v,tick*dt))<.01)
         prev=q
       }

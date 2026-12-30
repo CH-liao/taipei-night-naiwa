@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {World} from '../sim.js'
 import {groups,isThrowable} from '../public/arsenal.js'
 import {gunOf,stations,hasSecondary,guided} from '../public/gunnery.js'
+import {parkedCraft} from '../public/flight.js'
 import {stationStep,mountedInput} from '../mounted-guns.js'
 const dt=1/30
 for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[false,true]:[false]){
@@ -70,25 +71,29 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
   })
 }
 
-test('UFO trades structural damage and reach for hovering and manual aim',()=>{
+test('UFO pulse reaches 1240 m with manual aim and unchanged direct damage',()=>{
   const gun=stations.ufo.gun
   assert.equal(guided('ufo'),false)
   assert.equal(hasSecondary('ufo'),false)
   assert.equal(gun.radius,0)
   assert.equal(gun.damage,13)
   assert.ok(gun.structure<stations.heli.gun.structure)
-  for(const distance of [100,295,320]){
+  assert.equal(gun.range,1240)
+  for(const distance of [100,295,320,1235,1250]){
     const w=new World(),p=w.add('a','solo'),v=w.act(p.id,'callCraft','ufo')
-    Object.assign(v,{x:300,y:0,z:-940,yaw:Math.PI/2,extension:1})
-    const u=w.loanVehicle('sedan',{x:300+distance,z:-940,y:0,yaw:0})
-    w.npcs=[];w.vehicles=[u];w.craft=[v]
+    const far=distance>1000
+    Object.assign(v,{x:far?0:300,y:far?220:0,z:-940,yaw:Math.PI/2,extension:1,grounded:!far})
+    const u=far?parkedCraft({kind:'heli',x:distance,z:-940,y:220,yaw:0},950):
+      w.loanVehicle('sedan',{x:300+distance,z:-940,y:0,yaw:0})
+    if(far)u.grounded=false
+    w.npcs=[];w.vehicles=far?[]:[u];w.craft=far?[v,u]:[v]
     w.board(p,v,0,true)
     w.input(p.id,{yaw:v.yaw,pitch:0,fire:true})
     w.step(dt)
     const shot=w.events.find(e=>e.type==='mounted')
     assert.ok(shot.pulse)
-    assert.equal(shot.targetId===u.id,distance<310)
-    assert.ok(Math.hypot(shot.tx-shot.x,shot.ty-shot.y,shot.tz-shot.z)<=310.001)
+    assert.equal(shot.targetId===u.id,distance<gun.range,String(distance))
+    assert.ok(Math.hypot(shot.tx-shot.x,shot.ty-shot.y,shot.tz-shot.z)<=gun.range+.001)
   }
 })
 
@@ -99,6 +104,8 @@ test('UFO beam burns through one full tank, without transferring heat or repeati
   const spare=w.loanVehicle('tank',{x:360,z:-940,y:0,yaw:0})
   w.vehicles=[tank,spare];w.npcs=[];w.craft=[v]
   w.board(p,v,0,true)
+  const driver=w.add('target','駕駛')
+  w.board(driver,tank,0,true)
   let bursts=0
   function step(fire){
     w.events=[]
@@ -128,6 +135,9 @@ test('UFO beam burns through one full tank, without transferring heat or repeati
   assert.ok(hot.damage>cold.damage*9)
   for(let i=0;i<120;i++)step(true)
   assert.ok(tank.destroyed)
+  assert.equal(driver.hp,0)
+  assert.equal(driver.death.mount,'ufo')
+  assert.equal(driver.death.armament,stations.ufo.gun.name)
   assert.equal(bursts,1)
 })
 
