@@ -121,9 +121,9 @@ test('hidden shops and jobs do not intercept clicks, landmarks remain selectable
   assert.notEqual(room.pin.name,stand.name)
   click({x:103,z:689})
   assert.deepEqual(dest(room.pin),door('t4'))
-  for(const [x,z] of [[24,688],[72,624],[14.2,655.2],[138,634],[187,673]])assert.equal(campusTarget(x,z),null)
-  const free={x:23.8,z:687.4}
-  show(24,688,192)
+  for(const [x,z] of [[24,738],[72,624],[14.2,655.2],[138,634],[187,673]])assert.equal(campusTarget(x,z),null)
+  const free={x:23.8,z:737.4}
+  show(24,738,192)
   assert.equal(click(free),null)
   assert.ok(Math.hypot(room.pin.x-free.x,room.pin.z-free.z)<1e-8)
 })
@@ -154,7 +154,7 @@ test('campus labels survive a busy overview and radar rotation, paths and fields
     radar({x:72,z:565},yaw)
     assert.ok(text.includes('臺大')&&rect(68.2,572,7.6,104))
     radar({x:-48,z:387},yaw)
-    assert.ok(rect(-82,356,68,62))
+    assert.ok(rect(-68.5,349,41,76))
     radar({x:162,z:593},yaw)
     assert.ok(rect(148,594,28,8))
   }

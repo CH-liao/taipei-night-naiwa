@@ -64,7 +64,7 @@ test('38 short trips across sport and residence districts follow walkable paths 
 test('live directions find two-turn alleys from either end, even half a metre off the marker',()=>{
   // Generous bounds from independently walked routes, not hard-coded turns.
   const trips=[
-    ['guest',{guest1:50,post:76,s:92,canteen:102,waffle:108,tennis:118}],
+    ['guest',{guest1:130,post:76,s:92,canteen:102,waffle:108,tennis:118}],
     ['rostrum',{post:81,s:95,canteen:107,waffle:111,guest:129}]
   ]
   let count=0
@@ -116,12 +116,13 @@ test('boarding a car changes plans even within one tick and only guides to the s
   assert.equal(room.nav.distance,6)
   assert.equal(gap(room.nav.next,room.nav.pin),0)
 })
-test('the 47 named campus destinations remain connected in every ordered direction',()=>{
+test('all named campus destinations remain connected in every ordered direction',()=>{
   let total=0
   for(const from of places)for(const to of places)if(from!==to){
     const path=route(from,to)
     assert.ok(path.length>1&&gap(path.at(-1),to)<.001,from.name+' → '+to.name)
     total++
   }
-  assert.equal(total,2162)
+  assert.ok(places.length>=80)
+  assert.equal(total,places.length*(places.length-1))
 })

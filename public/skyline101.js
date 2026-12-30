@@ -3,7 +3,7 @@ import {taipei101,podium101} from './map.js'
 
 // One continuous envelope. Glazing and light strips share a depth sample.
 // Mip-sized edges fade to their average intensity at the horizon.
-export function skyline101(){
+export function skyline101(fogColor=new T.Color(0xb2c5c9)){
   const {x,z,roof,base,module:bay,width,tip}=taipei101
   const pos=[],tint=[],light=[]
   function section(y,h,bottom,top,color,lit=0){
@@ -40,12 +40,13 @@ export function skyline101(){
   const m=new T.MeshBasicMaterial({fog:false,vertexColors:true})
   m.onBeforeCompile=s=>{
     s.uniforms.dusk101=night
+    s.uniforms.horizon101={value:fogColor}
     s.vertexShader='attribute float lit; varying vec2 towerUV;\n'+s.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
       towerUV=vec2(position.y,lit);
       gl_Position.z=min(gl_Position.z,gl_Position.w*.9999995);
     `)
-    s.fragmentShader='varying vec2 towerUV; uniform float dusk101;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='varying vec2 towerUV; uniform float dusk101; uniform vec3 horizon101;\n'+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       float row=(towerUV.x-${base.toFixed(1)})/${bay.toFixed(1)};
       float pixel=max(fwidth(row),.0001);
@@ -54,6 +55,11 @@ export function skyline101(){
       strip*=min(1.,.093/pixel)*step(.0,row)*step(row,8.);
       float glow=max(towerUV.y,strip);
       diffuseColor.rgb=mix(diffuseColor.rgb*(.97-.26*dusk101),vec3(.32,.94,.85)*(.58+.87*dusk101),glow);
+      // Preserve a navigational silhouette without cutting a bright hole in haze.
+      float mist=smoothstep(205.,1450.,1./max(gl_FragCoord.w,.00001));
+      float lower=1.-smoothstep(0.,114.,towerUV.x);
+      float veil=mix(mist*(.82-.14*glow),1.,lower*smoothstep(225.,440.,1./max(gl_FragCoord.w,.00001)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,horizon101,veil);
     `)
   }
   const mesh=new T.Mesh(g,m)

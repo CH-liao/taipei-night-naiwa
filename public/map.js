@@ -58,7 +58,7 @@ export const garage = { ...shops.at(-1), door:{x:24,z:-62.5}, displays:[] }
 export const deliveries = [16,32].map(x=>({x,z:-59.5,yaw:0}))
 export function district(x, z) {
   if(riverAt(x,z))return isRiver(x,z)?'淡水河航道':'夜線外海'
-  if(x< -106||x>302||z< -302||z>310)return regionAt(x,z).name
+  if(x< -106||x>302||z< -302||z>310||x>=-86&&x<=-10&&z>=299)return regionAt(x,z).name
   if (z < -106) return '北門驛區'
   if (z > 162) return '燈港物流區'
   if (x > 106) return z>96?'松菸工藝區':'南港機廠區'
@@ -204,7 +204,7 @@ for(const [i,h] of quayHeights.entries()){
   skylineBlock(-218,(i-12)*25,tower?14:10+i*7%6,tower?13+i%5:12+i*5%7,h)
 }
 // The podium and street-level collision use the same setbacks.
-export const taipei101={x:5,z:-116,name:'台北 101',base:22,module:24,roof:214,tip:236,width:23.6}
+export const taipei101={x:528,z:-131,name:'台北 101',base:22,module:24,roof:214,tip:236,width:23.6}
 export const podium101=Array.from({length:4},(_,i)=>{
   const {x,z,width,base}=taipei101,w=width-.56*i
   const tier=wall(x,z,w,w,base/4,i*base/4)
@@ -214,15 +214,15 @@ export const podium101=Array.from({length:4},(_,i)=>{
 // Match each flared bay in four bands.
 for(let j=0;j<8;j++)for(let i=0;i<4;i++){
   const w=taipei101.width*(.82+.18*(i+1)/4)
-  const slab=wall(5,-116,w,w,6,taipei101.base+j*taipei101.module+i*6)
+  const slab=wall(taipei101.x,taipei101.z,w,w,6,taipei101.base+j*taipei101.module+i*6)
   if(j!==7||i!==3)slab.noLanding=true
 }
 for(let i=0;i<3;i++){
   const w=(8-2*i)*taipei101.width/12.52
-  wall(5,-116,w,w,3,taipei101.roof+3*i)
+  wall(taipei101.x,taipei101.z,w,w,3,taipei101.roof+3*i)
 }
-wall(5,-116,1.6,1.6,4,taipei101.roof+9)
-wall(5,-116,.4,.4,9,taipei101.roof+13)
+wall(taipei101.x,taipei101.z,1.6,1.6,4,taipei101.roof+9)
+wall(taipei101.x,taipei101.z,.4,.4,9,taipei101.roof+13)
 // Keep the busiest street first even in low-population rooms.
 for (const x of [24, -24, 72, -72]) {
   for (const z of [-24, 24, -72, 72]) {

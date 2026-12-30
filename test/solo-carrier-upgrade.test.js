@@ -4,7 +4,7 @@ import {World} from '../sim.js'
 import {parkedCraft} from '../public/flight.js'
 import {gunOf,beamReach,aimFromSight} from '../public/gunnery.js'
 import {forceShot,sortie} from '../mother-ship.js'
-import {airBounds} from '../public/map.js'
+import {airBounds,taipei101} from '../public/map.js'
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,a+' vs '+b)
 const dt=1/30
 function scene(){
@@ -26,9 +26,9 @@ test('carrier beam reaches a distant first hull, stopping at a tower, ground or 
   const near=heli(1,400,260),far=heli(2,400,530)
   const e=fire({x:400,y:120.74,z:-940},forward,[near,far])
   assert.ok(e.ash&&e.targetId===near.id&&!near.hp&&far.hp>0)
-  const cover=heli(3,5,130)
-  const wall=fire({x:5,y:150,z:-510},forward,[cover])
-  assert.ok(wall.tz<-125&&wall.tz>-133&&!wall.ash&&cover.hp>0)
+  const {x,z,width}=taipei101,cover=heli(3,x,130)
+  const wall=fire({x,y:150,z:-510},forward,[cover])
+  assert.ok(Math.abs(wall.tz-(z-width/2))<1&&!wall.ash&&cover.hp>0)
   const ground=fire({x:400,y:442,z:-940},{x:0,y:-1,z:0})
   close(ground.ty,0)
   const up=fire({x:0,y:225,z:0},{x:0,y:1,z:0})

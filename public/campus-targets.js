@@ -1,3 +1,4 @@
+import {colleges} from './college-plan.js'
 import {campusPOIs,schools} from './campus.js'
 import {techHalls,techWings,techPOIs,techCourts,techPlazas,track} from './tech-campus.js'
 import {lake,lakeSurface} from './ntu-lake.js'
@@ -12,7 +13,7 @@ const techDoors=new Map(techPOIs.map(p=>[p.id,p]))
 const libraryDoor=campusPOIs.find(p=>p.name==='台大總圖')
 const lakeDoor=campusPOIs.find(p=>p.name===schools.lake)
 const field=grounds.find(o=>o.part==='athletics')
-export const athletics={x:field.x,z:field.z,w:68,d:62}
+export const athletics={x:field.x,z:field.z,w:41,d:76}
 export const farmPlots=grounds.filter(o=>o.part==='crop').map(({x,z,w})=>({x,z,w,d:z<590?13:10}))
 export const greenhouses=grounds.filter(o=>o.part==='glasshouse').map(o=>o.b)
 export const gardenPond={x:garden.x,z:garden.z,w:16,d:14}
@@ -21,6 +22,7 @@ const farm={name:schools.farm,x:greenhouses[1].x,z:greenhouses[1].z-5}
 const pond={name:'工程一館水池',x:garden.x,z:garden.z-9}
 export const campusSights=[sport,farm,pond]
 const areas=[
+  ...colleges.map(b=>[b,b.door]),
   ...[...techHalls,...techWings,...techCourts,...techPlazas].map(b=>[b,techDoors.get(b.id)]),
   ...[library.b,library.portal,...library.wings].map(b=>[b,libraryDoor]),
   ...greenhouses.map(b=>[b,farm]),
@@ -28,7 +30,7 @@ const areas=[
 ]
 const waypoint=({name,x,z})=>({name,x,z})
 export function campusTarget(x,z){
-  if(!(x>=-96&&x<=288&&z>=352&&z<=840))return null
+  if(!(x>=-96&&x<=480&&z>=299&&z<=840))return null
   if(lakeSurface(x,z)<lake.water)return waypoint(lakeDoor)
   for(const [b,door] of areas){
     const dx=Math.abs(x-b.x),dz=Math.abs(z-b.z)

@@ -1,9 +1,11 @@
+import {colleges} from './college-plan.js'
 import {fenceLines,airportGates} from './songshan-perimeter.js'
 import {waypoints} from './frontier.js'
 import {inBounds,limit,west,mouth,left,island} from './world-coast.js'
 import {radarMotion} from './radar-motion.js'
 import {headingUp,nextTurn,turnBanner} from './copilot.js'
 import {taipei101,bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
+import {scenic} from './scenic-roads.js'
 import {gap,streets} from './contracts.js'
 import {dropTitle,remaining} from './recovery.js'
 import {navigate,finishDelivery,guideLoss,finishLoss,setDestination} from './navigation.js'
@@ -323,19 +325,31 @@ function campusMap(c){
     c.fillStyle=design==='dorm'?'#705456':design==='gallery'?'#586586':'#405673'
     c.fillRect(x-w/2,z-d/2,w,d)
   }
+  c.fillStyle='#fde2a4'
+  for(const {x,z,w,d,side,cross} of techHalls){
+    if(cross)c.fillRect(x+cross*w/2-.68,z-1.65,1.36,3.3)
+    else c.fillRect(x-1.65,z+side*d/2-.68,3.3,1.36)
+  }
 }
 function ntuMap(c){
+  for(const x of [336,432])for(const z of [394,491]){
+    c.fillStyle='#4e7155';c.fillRect(x-35,z-16,70,32)
+    c.fillStyle='#918977';c.fillRect(x-35,z-2,70,4);c.fillRect(x-2,z-16,4,32)
+  }
+  for(const hall of colleges){
+    const {x,z,w,d,style,door}=hall
+    c.fillStyle=style==='brick'?'#896159':style==='glass'?'#476e89':'#69707c'
+    c.fillRect(x-w/2,z-d/2,w,d)
+    c.fillStyle='#fde2a4'
+    c.fillRect(door.x-1.65,z+hall.side*d/2-.68,3.3,1.36)
+  }
   const {x,z,w,d}=athletics
   c.fillStyle='#417150';c.fillRect(x-w/2,z-d/2,w,d)
   c.fillStyle='#c6ddcb'
-  c.fillRect(x-.22,z-19,.44,38)
-  for(const s of [-1,1]){
-    c.fillRect(x-32,z+19*s-.22,64,.44)
-    c.fillRect(x+32*s-.22,z-19,.44,38)
-  }
-  c.beginPath();c.arc(x,z,6,0,Math.PI*2);c.strokeStyle='#c6ddcb';c.lineWidth=.44;c.stroke()
-  c.fillStyle='#ae6048'
-  for(const s of [-1,1])c.fillRect(x-32,z+25*s-2.5,64,5)
+  c.fillRect(x-11.4,z-.2,22.8,.4)
+  c.beginPath();c.arc(x,z,3.6,0,Math.PI*2);c.strokeStyle='#c6ddcb';c.lineWidth=.4;c.stroke()
+  c.strokeStyle='#ae6048';c.lineWidth=3
+  c.beginPath();c.arc(x,z-20,15,Math.PI,2*Math.PI);c.arc(x,z+20,15,0,Math.PI);c.closePath();c.stroke()
   for(const {x,z,w,d} of farmPlots){
     c.fillStyle='#496646';c.fillRect(x-w/2,z-d/2,w,d)
     c.fillStyle='#84a254'
@@ -347,6 +361,8 @@ function ntuMap(c){
   }
   c.fillStyle='#897e70'
   c.fillRect(104,591,176,2.4)
+  c.fillStyle='#53818d'
+  c.fillRect(101,589.5,159,1)
   c.fillRect(180,502,26,28)
 }
 function campusLinks(c){
@@ -377,6 +393,7 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
   c.fillStyle='#314559';c.fillRect(west,350,110,620)
   c.fillStyle='#987d5a';c.fillRect(west,mouth-48,left-west,48)
   c.fillStyle='#21433f'
+  c.fillRect(-86,299,76,27);c.fillRect(288,348,192,180)
   c.fillRect(-96,352,384,256);c.fillRect(-96,624,384,216);c.fillRect(-96,-960,288,288)
   c.fillStyle='#30304c';c.fillRect(394,210,76,60)
   c.fillStyle='#478661';c.fillRect(232,1280.5,92,59)
@@ -406,8 +423,16 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
   for(const p of airportGates)c.fillRect(p.x-7,p.z-rail,14,rail*2)
   c.fillStyle='#293748'
   for(let v=174;v<354;v+=12)c.fillRect(1193,v,14,7)
+  if(x+rx>980||z-rz< -1110){
+    c.strokeStyle='#555f70';c.lineWidth=10
+    for(const road of scenic){
+      c.beginPath();c.moveTo(road[0].x,road[0].z)
+      for(const p of road)c.lineTo(p.x,p.z)
+      c.stroke()
+    }
+  }
   if(nearTech)campusMap(c)
-  if(x+rx>=-96&&x-rx<=288&&z+rz>=352&&z-rz<=615)ntuMap(c)
+  if(x+rx>=-96&&x-rx<=480&&z+rz>=299&&z-rz<=615)ntuMap(c)
   if(x+rx>=lake.x0&&x-rx<=lake.x1&&z+rz>=lake.z0&&z-rz<=lake.z1)lakeMap(c)
   if(x+rx>=-41&&x-rx<=169&&z+rz>=535&&z-rz<=852)campusLinks(c)
   c.fillStyle='#43556a';c.beginPath();c.moveTo(-100,568);c.lineTo(-92,560);c.lineTo(-32,620);c.lineTo(-40,628);c.fill()

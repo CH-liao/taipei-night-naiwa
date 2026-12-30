@@ -2,10 +2,11 @@ import {waters,wetAt,left,right,west,mouth,island} from './world-coast.js'
 import {spurY,viaductY,cutY} from './frontier.js'
 import {marine,traceWall,cameraCar,moveBody} from './rules.js'
 import {streets,project,gap,allContracts as contracts} from './contracts.js'
-import {bounds,venues,shops,garage,marinas,ground,nearbyWalls} from './map.js'
+import {taipei101,bounds,venues,shops,garage,marinas,ground,nearbyWalls} from './map.js'
 import {bridgeY,expressY,terrain,riverAt,basement} from './world-regions.js'
 
 import {campusTarget} from './campus-targets.js'
+import {scenic} from './scenic-roads.js'
 import {promenades} from './tech-campus.js'
 
 const height=(r,x,z)=>r.type==='slip'?spurY(z):r.type==='underpass'?cutY(z):r.type==='flyover'?viaductY(x):r.type==='parking'?(basement(x,z)??0):r.type==='bridge'?bridgeY(x):r.type==='express'?expressY(z):
@@ -44,6 +45,21 @@ for(const r of lanes){
     if(r.type!=='oneway')b.edges.push({to:a,cost})
   }
 }
+const bends=[]
+for(const road of scenic){
+  let prev
+  for(const {x,z} of road){
+    const y=terrain(x,z),key=x+','+z+','+Math.round(y*10)
+    const next=graph.get(key)??{x,y,z,edges:[]}
+    if(prev){
+      const cost=gap(prev,next)
+      prev.edges.push({to:next,cost})
+      next.edges.push({to:prev,cost})
+    }
+    bends.push(next)
+    prev=next
+  }
+}
 function approach(p){
   if(Math.abs(p.x-43)<27&&Math.abs(p.z+528)<20)return {x:43,z:-505}
   for(const v of venues)if(Math.abs(p.x-v.x)<10&&Math.abs(p.z-v.z)<9)return v.door
@@ -69,6 +85,14 @@ function access(p,start){
     const diff=Math.abs((p.y??ground(p.x,p.z))-q.y)
     return {r,q,d:gap(p,q)+diff*2}
   }).sort((a,b)=>a.d-b.d)
+  if(p.x>990&&p.z>550||p.x< -810&&p.z< -1100){
+    let distance=Math.min(10,options[0].d),closest
+    for(const bend of bends){
+      const d=gap(p,bend)
+      if(d<distance){distance=d;closest=bend}
+    }
+    if(closest&&clear(p,closest))return {nodes:[closest],q:closest,r:closest}
+  }
   for(const {q,r} of options.slice(0,36)){
     if(!clear(p,q))continue
     const points=r.nodes
@@ -83,6 +107,30 @@ function access(p,start){
     if(r)for(const x of p.x<-46?[-87,-5]:[-5,-87]){
       const a={x:p.x,z:730.2},b={x,z:a.z},q={x,z:705,y:0}
       if(clear(p,a)&&clear(a,b)&&clear(b,q))return {nodes:r.nodes.slice(0,2),q,corner:a,exit:b,r}
+    }
+  }
+  if(p.x>-90&&p.x<184&&p.z>439&&p.z<558){
+    // Thread the path through actual openings between palm beds.
+    const south=p.z>516,r=lanes.find(l=>l.z1===516&&l.x1===-96)
+    if(r)for(const z of (south?[527,537.7,538.5,528]:[503,501,478])){
+      const corner={x:p.x,z}
+      if(!clear(p,corner))continue
+      for(let i=0;i<52;i++)for(const s of [-1,1]){
+        const x=p.x+i*s
+        if(x< -95||x>179)continue
+        const exit={x,z},q={x,z:516,y:0}
+        if(!clear(corner,exit)||!clear(exit,q))continue
+        const j=r.nodes.findIndex(k=>k.x>=x)
+        if(j>0)return {nodes:r.nodes.slice(j-1,j+1),q,corner,exit,r}
+      }
+    }
+  }
+  // The recessed library court exits south of the bridge rails.
+  if(p.x>=78&&p.x<=127&&p.z>=653&&p.z<=684){
+    const r=lanes.find(s=>s.x1===56&&s.x2===56&&s.z1===624)
+    if(r)for(const z of [679,680,681.5]){
+      const a={x:p.x,z},b={x:56,z}
+      if(clear(p,a)&&clear(a,b))return {nodes:r.nodes.slice(0,2),q:b,corner:a,r}
     }
   }
   // Try two corners to get out of a frontage or a recessed passage.
@@ -120,10 +168,13 @@ const oneWay=lanes.filter(r=>r.type==='oneway')
 function againstTraffic(a,b){
   return a.z>b.z&&oneWay.some(r=>a.z>r.z1&&b.z<r.z2&&Math.abs(a.x-r.x1)<r.w/2&&Math.abs(b.x-r.x1)<r.w/2)
 }
-const onCampus=p=>p.x>=-96&&p.x<=288&&p.z>=352&&p.z<=840
+const onCampus=p=>p.x>=-86&&p.x<=-10&&p.z>=299&&p.z<=326||p.x>=-96&&(p.x<=288||p.x<480&&p.z<528)&&p.z>=352&&p.z<=840
 // Named markers, mission steps, live positions and recovery targets keep their
 // own coordinates. Map footprints resolve before they become a named pin.
 function arrival(p){
+  const {x,z,width,name}=taipei101
+  if(p&&(!p.name||p.name===name)&&!p.loss&&!p.delivery&&!p.y&&Math.max(Math.abs(p.x-x),Math.abs(p.z-z))<=width/2)
+    return {...p,x,z:z+width/2+2,name}
   if(!p||p.name||p.use||p.loss||p.delivery||p.y!=null&&p.y!==0||!onCampus(p))return p
   return campusTarget(p.x,p.z)??p
 }

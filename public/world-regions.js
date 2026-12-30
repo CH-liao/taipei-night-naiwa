@@ -35,6 +35,7 @@ export const districts=[
 export function regionAt(x,z){
   if(Math.abs(x)>1000||Math.abs(z)>1000)return frontierRegion(x,z)
   if(x>=-96&&x<=192&&z>=-960&&z<=-672)return districts[16]
+  if(x>288&&x<480&&z>336&&z<528||x>=-86&&x<=-10&&z>=299&&z<=326)return districts[12]
   if(x>=-96&&x<=288){
     if(z>=352&&z<=608)return districts[12]
     // The approach to the Taiwan Tech gate starts at the NTU boundary.
@@ -327,7 +328,7 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
   // supply slots. Replacing a block must not regenerate every lot east of it.
   const campus=l>=-96&&r<=288&&n>=336&&s<=840
   const park=l>=-96&&r<=192&&n>=-960&&s<=-672
-  const custom=campus||park||l===-704&&n===0||l===96&&n===-576||l===384&&(n===96||n===192)||l===672&&n===192
+  const custom=campus||l>=288&&r<=480&&n>=336&&s<=528||park||l===-704&&n===0||l===96&&n===-576||l===384&&(n===96||n===192)||l===672&&n===192
   const start=solids.length,firstBlock=blocks.length,firstDecor=decor.length
   const horizontal=l===288&&abs(z)===48
   const width=r-l,depth=s-n

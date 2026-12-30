@@ -164,7 +164,7 @@ function* buildSector(spec,shared,job){
     const base=roadBase(r)
     function band(offset,width,h,color,len=length,advance=0){
       const a=x+(across?advance:offset),b=z+(across?offset:advance)
-      quad(a,b,across?len:width,across?width:len,(a,b)=>base(a,b)+h,color)
+      quad(a,b,across?len:width,across?width:len,(a,b)=>base(a,b)+h+(type==='ridge'?.095:0),color)
     }
     const y=base(x,z),top=across?.016:.006
     if(!runway&&type!=='bridge'&&!express&&type!=='hill'&&type!=='tunnel'&&type!=='parking'){

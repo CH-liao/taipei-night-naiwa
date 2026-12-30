@@ -1,3 +1,5 @@
+import {districts} from './district-upgrade.js'
+import {nearScenic,layScenic} from './scenic-roads.js'
 import {airportGates,secureAirfield} from './songshan-perimeter.js'
 import {west,wetAt,island,limit,mouth,left} from './world-coast.js'
 
@@ -28,6 +30,7 @@ export const waypoints=[
   ['松山東航廈',1080,-736,'航空'],['東環交流道',1440,0,'交通'],
   ['雙層隧道北口',1200,96,'交通'],['雙層隧道南口',1200,432,'交通'],
   ['南港重工東廠',1320,336,'工業'],['象山雲海台',1376,1248,'山城'],
+  ['象山折返彎',1310,645,'山城'],['北投湯屋巷',-927,-1246,'山城'],
   ['南郊運動公園',192,1248,'公園'],['南濱林蔭道',0,1408,'海岸']
 ].map(([name,x,z,use])=>({name,x,z,use,tag:true}))
 export function frontierRegion(x,z){
@@ -213,7 +216,7 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
     const x=36+i%3*192+(i%2)*88,z=1028+Math.floor(i/6)*115
     if(!crossesRoad(x,z,27))site('loft',x,z,34,32,16+i%5*5,0x786959,'南濱社區')
   }
-  for(const [x,z] of [[1096,666],[1270,938],[744,1308],[1104,1185],[1440,1320]])
+  for(const [x,z] of [[1052,655],[1270,938],[744,1308],[1104,1185],[1440,1320]])
     site('lodge',x,z,30,20,8,0x864d33,'山林小屋')
   art('lookout',1320,1278,terrain(1320,1278))
   for(const x of [1314,1326])for(const z of [1275,1281])
@@ -259,7 +262,7 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
   }
   art('court',278,1310,0)
   for(const x of [235,321])for(const z of [1285,1335])add(x,z,.23,.23,12,0,0x455464).hidden=true
-  art('spire',5,-116,214,{w:23.6,h:24})
+  art('spire',528,-131,214,{w:23.6,h:24})
   for(const z of [-1104,-736,192,528,1088,1408])for(let x=z>1000?24:1000;x<(z>1000?565:1440);x+=48){
     const v=z+11
     if(!crossesRoad(x,v,1)&&!solids.some(b=>abs(x-b.x)<b.w/2+1&&abs(v-b.z)<b.d/2+1)){
@@ -279,6 +282,8 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
     for(const [w,d,h,base] of [[32,3,3,1.4],[6,20,.65,2.2]])
       add(a.x,a.z,w*n,d*n,h*n,base*n,0xd0d6d7).hidden=true
   }
+  layScenic(art,terrain,add,crossesRoad)
+  districts({add,art,terrain,site,island,solids,crossesRoad,decor})
   let seed=3927
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const lookout=(x,z)=>abs(x-1320)<16&&abs(z-1278)<15
@@ -291,7 +296,7 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
     const v=north?-1470+409*random():579+879*random()
     for(let j=0;j<7;j++){
       const x=u+(random()-.5)*36,z=v+(random()-.5)*36
-      if(lookout(x,z)||abs(x)<1010&&abs(z)<1010||crossesRoad(x,z,7)||
+      if(lookout(x,z)||nearScenic(x,z)||abs(x)<1010&&abs(z)<1010||crossesRoad(x,z,7)||
         lots.some(b=>abs(x-b.x)<b.w/2+6&&abs(z-b.z)<b.d/2+6))continue
       const y=terrain(x,z),h=5+9*random()
       art('cedar',x,z,y,{h,seed:i+j})
@@ -300,7 +305,7 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
   }
   for(let i=0;i<3300;i++){
     const x=-1095+2580*random(),z=-1488+2976*random()
-    if(lookout(x,z)||abs(x-278)<49&&abs(z-1310)<34||abs(x)<1006&&abs(z)<1006||wetAt(x,z)||x>200&&z< -560||x>980&&z<528||x< -995&&z>340||crossesRoad(x,z,4))continue
+    if(lookout(x,z)||nearScenic(x,z)||abs(x-278)<49&&abs(z-1310)<34||abs(x)<1006&&abs(z)<1006||wetAt(x,z)||x>200&&z< -560||x>980&&z<528||x< -995&&z>340||crossesRoad(x,z,4))continue
     if(lots.some(b=>abs(x-b.x)<b.w/2+3&&abs(z-b.z)<b.d/2+3))continue
     const y=terrain(x,z),scale=.85+random()*.62
     const backing=solid(x,z,.32*scale,.32*scale,2.5*scale,y,'treeTrunk')

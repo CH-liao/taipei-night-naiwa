@@ -1,3 +1,4 @@
+import {landscape} from './district-upgrade.js'
 export const landTint=(x,z)=>x<-1104?0x677c5b:z>=1112&&x< -204?0xcaa878:x<-1080?0x869195:
   x>576&&z>528||x< -576&&z< -480?0x456446:z>1000?0x647f58:z< -1000&&x>200?0x556664:0x686e70
 // Static geometry goes into the sector's existing material batches. Fine
@@ -7,10 +8,17 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
   const steel=0x455464,ink=0x24323d,cream=0xd6cab2,ice=0x81dfee,amber=0xffbc67
   const sides=[-1,1],top=y+h,face=z+d/2
   switch(part){
+    case 'switchback':
+      for(const [p,q,r,t,c] of a.strips){tri(p,q,r,c);tri(p,r,t,c)}
+      return
+    case 'marker':
+      light(x,y+.84,z,.29,.19,.29,amber)
+      return
     case 'cedar':{
       const shades=[0x235441,0x356342,0x346047,0x416e4c,0x215344,0x284934]
       for(let layer=0;layer<3;layer++){
-        const radius=h*(.245-layer*.043),v=y+h*(.21+.189*layer)
+        const broad=a.seed%4===0
+        const radius=h*(broad?[.25,.35,.24][layer]:.245-layer*.043),v=y+h*(broad?.32+layer*.12:.21+.189*layer)
         const p=[x,v+h*.43,z],points=[]
         for(let j=0;j<5;j++){
           const t=a.seed+j*1.256637+layer*.49
@@ -323,6 +331,8 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
       }
       return
   }
+  if(!['tower','mill','lodge','terminal','loft','depot'].includes(part))
+    return landscape(a,{box,light,detail,beam,round,arc,incline,panel,quad,tri})
   const tower=part==='tower',mill=part==='mill',inn=part==='lodge',terminal=part==='terminal'
   const trim=inn||mill?amber:ice
   // Continuous wrapped glazing, vertical mullions and an entrance canopy.

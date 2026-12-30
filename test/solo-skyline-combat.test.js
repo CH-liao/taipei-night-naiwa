@@ -35,12 +35,12 @@ for(const syncHz of [15,30])for(const fps of [60,120,144])test('radar samples '+
   t.diagnostic(JSON.stringify({count,max,old}))
 })
 test('radar stops at the 101 podium and resets after a seat change, death and teleport',()=>{
-  const r=radarMotion(),room={syncHz:15},v={id:'c1',hp:100,x:5,z:-95,seats:['a'],speed:95}
+  const r=radarMotion(),room={syncHz:15},v={id:'c1',hp:100,x:528,z:-110,seats:['a'],speed:95}
   function packet(k,z){
     room.tick=k*2;room.radarAt=k*1000/15
     r.frame(room,room.radarAt+65)
-    v.z=z
-    return r.at(v).z
+    v.z=z-15
+    return r.at(v).z+15
   }
   packet(0,-95)
   const predicted=packet(1,-101)

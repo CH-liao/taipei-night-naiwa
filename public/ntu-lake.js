@@ -320,6 +320,14 @@ function bank({i,offset},kit){
     arc(x,y+.058,z,r*1.82,r*.61,r,j%3?0x756e5c:0x8a826d,angle)
     if(j%6===0){
       const [u,,v]=line.at(-5)
+      // Cluster floating leaves on the shallow water side of the bank.
+      if(!canal)for(let k=1;k<=3;k++){
+        const a=u+.53*k*c-.19*s,b=v-.53*k*s-.19*c
+        if(lakeSurface(a,b)<water-.06){
+          round(a,water+.014+.001*k,b,.33,.014,.28,k%2?0x72914d:0x4e834f)
+          detail(a,water+.031,b,.022,.012,.21,0xa9bb74)
+        }
+      }
       round(u,water+.017,v,.35,.018,.36,0x699446)
       round(u-.31,water+.019,v+.22,.282,.017,.279,0x597835)
       detail(u-.09,water+.085,v+.12,.096,.127,.162,0xf7cbb2)

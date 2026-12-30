@@ -702,9 +702,9 @@ export function* assembleCity(scene, renderer) {
   yield
   for(const {x,z,w,d,h} of outskirts)skyline(x,z,w,d,h,z< -130?0x453f3b:x>150?0x394146:h>20?0x233549:0x313b42)
   // Eight flared, illuminated sections with a stepped crown.
-  const {base:podium,module:bay,roof,tip,width:span101}=taipei101
+  const {x:tx,z:tz,base:podium,module:bay,roof,tip,width:span101}=taipei101
   const wide101=span101/12.52
-  const distant=skyline101(),near101=[]
+  const distant=skyline101(scene.fog.color),near101=[]
   scene.add(distant.mesh)
   const glass101=new T.MeshBasicMaterial({fog:false}),light101=new T.MeshBasicMaterial({fog:false})
   const tower=batch(new T.CylinderGeometry(8.8,7.15,bay,4),glass101)
@@ -735,36 +735,36 @@ export function* assembleCity(scene, renderer) {
   }
   for(let j=0;j<8;j++){
     const y=podium+(j+.5)*bay
-    tower(0x156386,5,y,-116,wide101,1,wide101,PI/4)
+    tower(0x156386,tx,y,tz,wide101,1,wide101,PI/4)
     const trim=[0x7de0cd,0x9cd9cf,0xb1ced6,0xe0c798][Math.floor(j/2)]
     for(let side=0;side<4;side++){
       const yaw=quarter*side
-      towerWindow(6+j%2,5+sin(yaw)*5.665*wide101,y,-116+cos(yaw)*5.665*wide101,10.98*wide101,bay-.16,yaw,1.04,1.7)
+      towerWindow(6+j%2,tx+sin(yaw)*5.665*wide101,y,tz+cos(yaw)*5.665*wide101,10.98*wide101,bay-.16,yaw,1.04,1.7)
       for(const edge of [-1,1]){
-        const x=5+sin(yaw)*5.69*wide101+edge*4.86*wide101*cos(yaw)
-        const z=-116+cos(yaw)*5.69*wide101-edge*4.86*wide101*sin(yaw)
+        const x=tx+sin(yaw)*5.69*wide101+edge*4.86*wide101*cos(yaw)
+        const z=tz+cos(yaw)*5.69*wide101-edge*4.86*wide101*sin(yaw)
         plinth(0x7eaaa8,x,y,z,.19,bay,.19)
         band(trim,x,y+bay*.42,z,.28,.3,.28)
       }
     }
     for(let level=1;level<8;level++){
       const width=(10.18+2.32*level/8)*wide101
-      band(0x548e92,5,y-bay/2+level*bay/8,-116,width+.09,.13,width+.09)
+      band(0x548e92,tx,y-bay/2+level*bay/8,tz,width+.09,.13,width+.09)
     }
-    band(trim,5,y+bay/2-.37,-116,span101+.14,.48,span101+.14)
+    band(trim,tx,y+bay/2-.37,tz,span101+.14,.48,span101+.14)
     for(const x of [-1,1])for(const z of [-1,1])
-      band(0x74fcea,5+5.64*wide101*x,y,-116+5.64*wide101*z,.37,bay,.37)
-    plinth(0x133856,5,y+bay/2-.07,-116,span101,.14,span101)
+      band(0x74fcea,tx+5.64*wide101*x,y,tz+5.64*wide101*z,.37,bay,.37)
+    plinth(0x133856,tx,y+bay/2-.07,tz,span101,.14,span101)
   }
   for(let j=0;j<3;j++){
-    plinth(0x437492,5,roof+1.5+j*3,-116,(8-2*j)*wide101,3,(8-2*j)*wide101)
-    band(pearl,5,roof+2.9+j*3,-116,(8-2*j)*wide101+.14,.33,(8-2*j)*wide101+.14)
+    plinth(0x437492,tx,roof+1.5+j*3,tz,(8-2*j)*wide101,3,(8-2*j)*wide101)
+    band(pearl,tx,roof+2.9+j*3,tz,(8-2*j)*wide101+.14,.33,(8-2*j)*wide101+.14)
   }
-  band(0x68a6c9,5,roof+11,-116,1.6,4,1.6)
-  band(aqua,5,tip-4.5,-116,.4,9,.4)
-  for(const y of [9.42,10.32,11.22,12.12])band(pearl,5,roof+y,-116,1.66,.18,1.66)
-  band(coral,5,tip-.33,-116,.82,.66,.82)
-  bloom(aqua,5,(roof+podium)/2,-116+span101/2+.5,28*wide101,roof-podium,1)
+  band(0x68a6c9,tx,roof+11,tz,1.6,4,1.6)
+  band(aqua,tx,tip-4.5,tz,.4,9,.4)
+  for(const y of [9.42,10.32,11.22,12.12])band(pearl,tx,roof+y,tz,1.66,.18,1.66)
+  band(coral,tx,tip-.33,tz,.82,.66,.82)
+  bloom(aqua,tx,(roof+podium)/2,tz+span101/2+.5,28*wide101,roof-podium,1)
   bloom(0xff5c7c,5,tip,-115.5,4.3,4.3,1)
   function paperLantern(x,y,z,s=1){
     lantern(0xffffff,x,y,z,.45*s,.6*s,.45*s)
@@ -1566,7 +1566,7 @@ export function* assembleCity(scene, renderer) {
     glass101.color.setScalar(.94-.49*night)
     light101.color.setScalar(.46+1.32*night)
     // A camera-facing halo, pinned to the same bearing even at the map edge.
-    const span=beacon.position.set(5,tip,-116).sub(camera.position).length()
+    const span=beacon.position.set(tx,tip,tz).sub(camera.position).length()
     const scale=Math.min(1,(camera.far-5)/Math.max(span,1))
     beacon.position.multiplyScalar(scale).add(camera.position)
     beacon.scale.setScalar(scale*Math.max(9,span*.024))

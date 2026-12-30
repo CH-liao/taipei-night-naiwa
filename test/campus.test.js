@@ -53,7 +53,7 @@ test('the cross-campus bridge carries bikes above the boulevard, never lifting p
 test('actual player locomotion reaches the library, pavilion and both bridge ends',()=>{
   for(const [x,z,dx,dz,length,height] of [
     [189,516,1,0,15,1.92],[50,420,0,-1,21,.18],
-    [-52,632,0,1,3.46,.64],[24,709,0,1,3.46,.64],
+    [-52,632,0,1,3.46,.64],[24,674,0,1,3.46,.64],
     [72,570,0,1,108,0],[72,678,0,-1,108,0],[187,673,0,1,4.6,1.2]
   ]){
     const p={x,z,y:0,vy:0,hp:100,stamina:100}

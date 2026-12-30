@@ -2,6 +2,7 @@
 import {techNames,techPOIs,installTech,track,techNotices,underpassSign} from './tech-campus.js'
 export {techHalls,techPlazas,techCourts,campusReserves,track} from './tech-campus.js'
 const {PI,abs,sin,cos,min,max,ceil}=Math
+import {colleges,squares} from './college-plan.js'
 import {installAxis} from './ntu-axis.js'
 import {installLake,lakeSurface,moonHeight,lake} from './ntu-lake.js'
 import {installCorridor} from './campus-corridor.js'
@@ -12,14 +13,14 @@ export const schools={
   ntu:'國立臺灣大學',ntuEnglish:'NATIONAL TAIWAN UNIVERSITY',library:'臺大總圖書館',bell:'傅鐘',palms:'椰林大道',
   lake:'醉月湖',cafe:'舟山路  •  咖啡',direction:'公館科技天橋  ↑  臺科大',
   bridge:'公館科技天橋',...techNames,
-  admin:'行政大樓',history:'校史館',arts:'文學院',first:'一號館',second:'二號館',thirdHall:'三號館',boya:'博雅教學館',common:'普通教學館',forest:'森林館',health:'保健中心',farm:'臺大農場',avenue:'基隆路四段　公館',engine:'工學院'
+  admin:'行政大樓',history:'校史館',arts:'文學院',first:'一號館',second:'二號館',thirdHall:'三號館',boya:'博雅教學館',common:'普通教學館',forest:'森林館',health:'保健中心',farm:'臺大農場',avenue:'基隆路四段　公館',engine:'工學院綜合大樓'
 }
 export const gateNotices=['訪客登記','車輛通行證','校安值勤','校園導覽']
-export const campusLabels=[...Object.values(schools),...techNotices,...gateNotices,underpassSign]
+export const campusLabels=[...Object.values(schools),...colleges.map(o=>o.name),...squares.map(o=>o.name),...techNotices,...gateNotices,underpassSign]
 export const campusPOIs=[
   ['國立臺灣大學',-73,516],['椰林大道',-12,516],['傅鐘',30,530],['台大總圖',188,516],
   ['醉月湖',50,421],['舟山路',40,564],['公館科技天橋',72,571]
-].map(([name,x,z])=>({name,x,z})).concat(techPOIs)
+].map(([name,x,z])=>({name,x,z})).concat(techPOIs,colleges.map(h=>h.door),squares)
 
 function patrol(tag,job,action,points){
   const walk=points.map(([x,z])=>({x,z}))
@@ -60,7 +61,7 @@ function techHeight(z){
 }
 export function campusSurface(x,z,previous=0){
   if(x>=179&&x<=195&&z>=674&&z<678)return min(6,1+Math.floor((z-674)*2))*.2
-  if(abs(x-24)<=5.5&&z>=709.8&&z<713)return Math.ceil((z-709.8)/.8)*.16
+  if(abs(x-24)<=5.5&&z>=674.8&&z<678)return Math.ceil((z-674.8)/.8)*.16
   if(abs(x+52)<=5.5&&z>=632.8&&z<636)return Math.ceil((z-632.8)/.8)*.16
   if(z>=lake.z0&&z<=lake.z1)return lakeSurface(x,z,previous)
   if(z<445||z>820||x<18||x>244)return
@@ -115,43 +116,38 @@ export function installCampus({solid,lot,road,point,decor,blocks}){
   point(106,700,'ntust',{x:106,z:705,y:0})
   point(-47,553,'ntu',{x:-47,z:564,y:0})
   point(31,790,'ntust',{x:31,z:780,y:0})
-  // Low-rise halls of residence between the arterial and the north gate.
-  for(const x of [126,162,221,259])for(const z of [365,402]){
-    lot(x,z,19,18,9+abs(x-z)%6,'home')
-  }
-  for(const [x,z] of [[-65,454],[-39,454],[-13,454],[211,455],[239,455],[265,455]]){
-    lot(x,z,18,17,10+abs(x)%6,'home')
-  }
   installAxis({build,feature,hall,stairs,schools})
   installCorridor({build,feature,schools})
-  for(const [x,z,w,label] of [[-48,486,41,S.history],[-2,486,33,S.arts],[145,483,56,S.engine],
-    [27,456,30,S.boya],[66,456,32,S.common],[-53,544,15,S.first],[-33,544,15,S.second],[-13,544,15,S.thirdHall],
-    [30,548,40,S.admin],[129,543,31,S.forest],[163,543,23,S.health]]){
-    const side=z<516?1:-1
-    // Helmed slate eaves versus the post-war teaching blocks. Every
-    // roof terrace remains a stepped physical surface for airborne players.
-    const historic=[S.first,S.second,S.thirdHall,S.history,S.arts,S.admin].includes(label)
-    const h=historic?(label===S.history?13.5:9.6):label===S.engine?15:12
-    const body=hall(x,z,w,14,h,56,label,side)
+  for(const {x,z,w,d,side,name:label,code,style} of colleges){
+    const historic=style==='brick'||style==='stone'
+    const h=historic?(label===S.history?13.5:9.6):style==='glass'?20:style==='arena'?14:12
+    const body=hall(x,z,w,d,h,historic?56:55,label,side)
+    body.code=code
+    feature('collegeTrim',x,z,{b:body,side,style,code})
     body.collegeRoof=[]
     if(historic){
       const n=9,rise=(w>30?3.62:2.85)/n
       for(let j=0;j<n;j++){
         const t=j/n
-        const roof=build(x,z,w+.64-t*10,14.56-t*14,rise,h+j*rise,slate)
+        const roof=build(x,z,w+.64-t*10,d+.56-t*d,rise,h+j*rise,slate)
         roof.hidden=true
         body.collegeRoof.push(roof)
       }
     }else{
       for(const s of [-1,1]){
-        build(x,z+s*6.8,w,.36,.65,h,cream)
-        build(x+s*(w/2-.18),z,.36,13.24,.65,h,cream)
+        build(x,z+s*(d/2-.2),w,.36,.65,h,cream)
+        build(x+s*(w/2-.18),z,.36,d-.76,.65,h,cream)
         build(x+w*.28*s,z,4,3,1.59,h,slate)
       }
     }
-    const front=z+side*8.8
-    for(let i=-2;i<=2;i++)build(x+i*w*.21,front,.56,.56,4.45,0,cream)
-    build(x,z+side*8,w,2,.6,4.45,brick)
+    const front=z+side*(d/2+1.8)
+    if(historic)for(let i=-2;i<=2;i++)build(x+i*w*.21,front,.56,.56,4.45,0,cream)
+    build(x,z+side*(d/2+1),w,2,.6,4.45,brick)
+  }
+  for(const {name,x,z} of squares){
+    const u=x===96?x+8:x===-50?x:x+2.7,v=x===-50?z-14:z-2
+    build(u,v,3.48,.22,1.81).hidden=true
+    feature('square',x,z,{label:name,u,v})
   }
   for(const s of [-1,1])for(const t of [-1,1])build(30+s*1.61,534+t*1.61,.52,.52,4.54,0,cream)
   build(30,534,4.8,4.8,.46,4.54,slate)

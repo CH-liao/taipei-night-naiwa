@@ -21,19 +21,22 @@ export const techNotices=[
 const S=techNames
 // The oval and the grandstand are scaled to the playable campus grid.
 export const track={x:187,z:653,r:20,straight:60}
+// The base plan is rotated so Keelung Road runs along the top and
+// Gongguan is on the left. X doors open onto the corresponding courtyard.
+const crossDoors={ma:-1,t2:1,t1:-1,au:-1}
 export const techHalls=[
   // id, centre, dimensions, height, face (+Z or –Z), door waypoint, palette
   ['ib',-52,652,42,32,42,-1,-52,632,'glass'],
-  ['rb',110,647,24,24,34,-1,110,632,'terrace'],
-  ['t1',130,652,12,34,22,-1,130,632,'gallery'],
+  ['rb',103,644,46,17,34,-1,103,632,'terrace'],
+  ['t1',132,655,10,40,22,-1,124,655,'gallery'],
   ['au',109,669,22,14,12,-1,96,669,'theatre'],
-  ['t4',103,689,62,16,24,1,103,701,'gallery'],
-  ['ad',24,723,30,20,22,-1,24,709,'civic'],
-  ['lib',86,655,16,24,20,-1,86,639,'glass'],
+  ['t4',107,691,54,13,24,1,107,701,'gallery'],
+  ['ad',24,688,30,20,22,-1,24,674,'civic'],
+  ['lib',86,663,16,14,20,1,86,674,'glass'],
   ['e2',-47,721,75,16,24,-1,-47,709,'engine'],
   ['e1',94,721,60,16,24,1,94,733,'engine'],
-  ['ma',-24,754,20,40,26,-1,-24,731,'fins'],
-  ['t2',-74,754,19,40,20,-1,-74,731,'gallery'],
+  ['ma',-24,754,20,40,26,-1,-37,754,'fins'],
+  ['t2',-74,754,19,40,20,-1,-61,754,'gallery'],
   ['third',-52,756,12,18,6,-1,-52,743,'diner'],
   ['ee',-54,804,36,24,26,-1,-54,787,'engine'],
   ['btc',-20,816,26,20,24,-1,-20,801,'green'],
@@ -43,13 +46,13 @@ export const techHalls=[
   ['t3',154,780,28,20,20,-1,154,766,'gallery'],
   ['gym',224,754,40,28,16,-1,224,735,'vault'],
   ['guest',184,796,26,20,26,-1,184,781,'fins'],
-  ['guest1',148,811,20,24,22,-1,148,795,'fins'],
-  ['d1',104,816,32,22,23,-1,104,800,'dorm'],
+  ['guest1',89,816,15,22,22,-1,89,800,'fins'],
+  ['d1',113,816,27,22,23,-1,113,800,'dorm'],
   ['d2',20,812,32,22,23,-1,20,796,'dorm'],
   ['d3',62,816,32,22,23,-1,62,800,'dorm']
-].map(([id,x,z,w,d,h,side,u,v,design])=>({id,x,z,w,d,h,side,u,v,design,label:S[id]}))
+].map(([id,x,z,w,d,h,side,u,v,design])=>({id,x,z,w,d,h,side,u,v,design,label:S[id],cross:crossDoors[id]??0}))
 export const techWings=[
-  {id:'ib',x:-32,z:678,w:16,d:20,h:28},
+  {id:'ib',x:-66,z:680,w:14,d:24,h:28},
   ...[-1,1].map(s=>({id:'e1',x:94+s*25,z:748,w:10,d:38,h:20}))
 ]
 export const techCourts=[
@@ -75,17 +78,17 @@ export const techPOIs=[
 // The same centrelines drive the paving and the unblocked walking corridors.
 // Keep the eastern courts and the pool linked to the teaching halls.
 export const promenades=[
-  [-42,694,90,6],[-9,654,28,5],[-6,666,5,55],[-50,671,5,6],[-62,700,5,9],
+  [-42,694,90,6],[-9,654,28,5],[-6,666,5,55],[-50,671,5,6],[-55,691,6,28],
   [43,673,13,5],[44,663,4,15],[36,689,4,26],
-  [24,688,14,26],[4,742,5,66],[45,742,5,66],[24,739,40,5],[-45,730.2,87,2.2],[-87,719,3.5,26],[-5,719,5,26],[-43,752,4,42],[-61,752,4,42],
+  [24,672,14,6],[24,735,30,52],[-37,754,6,47],[124,666,4,24],[64,655,5,12],[124,655,6,4],[4,742,5,66],[45,742,5,66],[24,739,40,5],[-45,730.2,87,2.2],[-87,719,3.5,26],[-5,719,5,26],[-43,752,4,42],[-61,752,4,42],
   [-49,788,69,4],[-20,798,4,16],[95,772,63,5],[79,751,4,41],[109,751,4,41],[94,736,30,4],
-  [85,674,16,4],[96,656,2,43],[166,814,6,46],[151,795,29,4],[149,827,34,3],
+  [85,674,16,4],[96,679,40,4],[96,669,2,31],[166,814,6,46],[151,795,29,4],[149,827,34,3],
   [187,711.5,106,4],[138,701.5,4,53],[187,695.5,6,33],[187,680,103,2],
   [239,681,4,92],[187,727,109,5],[195,752,5,44],
   [214,776,115,5],[266,782,6,70],[183,782,4,7],
   [204,794,4,36],[234,812,66,10],[205,793,5,2],[270.5,793,20,2],
   [159,766,64,4],[3,828,64,4],[-64,824,48,5],[-38,807,4,37],
-  [61,793,130,5],[20,793,5,16],[62,799,5,10],[104,799,5,10],[83,812,4,32]
+  [61,793,130,5],[20,793,5,16],[62,799,5,10],[104,799,5,10],[89,799,4,10],[113,799,4,10]
 ]
 
 // Keep the principal paths through plazas, sports fields and arcade entries
@@ -132,10 +135,10 @@ export function installTech({build,feature:emit,blocks}){
     const b=volumes[0],roof=volumes.at(-1)
     const entryZ=z+side*d/2
     const depth=id==='e2'?1.1:id==='t4'?1.45:id==='rb'?2.3:3.2
-    const awning=id==='au'?null:build(x,entryZ+side*depth/2,Math.min(w-.6,id==='s'?42:id==='tr'?9.2:17),depth,.38,
+    const awning=hall.cross?build(x+hall.cross*(w/2+1),z,2,11,.38,5.25,metal):build(x,entryZ+side*depth/2,Math.min(w-.6,id==='s'?42:id==='tr'?9.2:17),depth,.38,
       design==='diner'?3.6:id==='s'||design==='dorm'?4.1:5.5,slate)
     const posts=[]
-    if(awning)for(const s of both){
+    if(!hall.cross)for(const s of both){
       posts.push((id==='ad'?model:build)(x+s*(awning.w/2-.5),entryZ+side*(depth-.44),.48,.48,awning.base,0,cream))
     }
     if(id==='ib'||id==='ad'){
@@ -189,6 +192,11 @@ export function installTech({build,feature:emit,blocks}){
     }
     feature('techHall',x,z,{...hall,b,volumes,awning,posts})
   }
+  // Glazed links over the public aisles, with clearance for pedestrians.
+  for(const [x,z,w,d] of [[-49,739,31,3.8],[-69,783,8,18],[109,657.25,7,9.5]]){
+    const b=model(x,z,w,d,3,6,metal)
+    feature('galleryLink',x,z,{b})
+  }
   for(const {x,z,w,d,h,id} of techWings){
     const b=model(x,z,w,d,h)
     blocks.push(b)
@@ -197,7 +205,7 @@ export function installTech({build,feature:emit,blocks}){
   // Shallow courtyard rill, with raised stone seats along the banks.
   for(const s of both)build(94+s*8,751,.65,14,.47,0,stone)
   feature('garden',94,751)
-  for(const [x,z,w,d] of [[123,647,2,4],[111,705,4,16]]){
+  for(const [x,z,w,d] of [[126.5,647,1,4],[111,705.25,4,15.5]]){
     const b=model(x,z,w,d,3.6,6.6)
     feature('skyLink',x,z,{b})
   }

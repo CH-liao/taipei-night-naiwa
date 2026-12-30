@@ -47,10 +47,10 @@ function facade({b,tile,label,side},{bays,box,light,panel,beam,detail}){
         for(const s of sides)detail(x,r.base+.05,z+s*r.d/2,r.w,.102,.061,0x243c3e)
       }
       for(const s of sides){
-        box(x,h-.19,z+s*7.091,w+.39,.226,.29,timber)
-        box(x,h-.54,z+s*7,w,.31,.23,fascia)
+        box(x,h-.19,z+s*(d/2+.091),w+.39,.226,.29,timber)
+        box(x,h-.54,z+s*d/2,w,.31,.23,fascia)
         for(let i=0,n=ceil(w/1.48);i<n;i++)
-          detail(x+w*((i+.5)/n-.5),h-.334,z+s*7.158,.186,.39,.51,timber)
+          detail(x+w*((i+.5)/n-.5),h-.334,z+s*(d/2+.158),.186,.39,.51,timber)
       }
       const gable=label===S.arts||label===S.history||label===S.admin
       if(gable)for(const s of sides){
@@ -73,7 +73,7 @@ function facade({b,tile,label,side},{bays,box,light,panel,beam,detail}){
     }
     for(const s of sides){
       box(x+s*(w/2-.46),h*.5,front+side*.126,.153,h,.148,0x4e5046)
-      box(x,.32,z+s*7,w,.64,.086,0x63594d)
+      box(x,.32,z+s*d/2,w,.64,.086,0x63594d)
       const u=x+s*.329*w
       bays.panel(45,u,1.872,front+side*.065,side,0,2.36,3.12,0xa3bcc4)
       box(u,1.83,front+side*.102,.081,3.13,.075,timber)
@@ -90,9 +90,9 @@ function facade({b,tile,label,side},{bays,box,light,panel,beam,detail}){
   // Arched recesses in the old colleges. Columns and canopy are physical.
   if(brick&&side!==-2)for(let j=-2;j<=2;j++){
     const u=x+j*w*.21
-    for(const k of [0,1])box(u,k?4.2:.24,z+side*8.8,.73,.47,.76,stone)
+    for(const k of [0,1])box(u,k?4.2:.24,z+side*(d/2+1.8),.73,.47,.76,stone)
     if(j===2)break
-    const cx=u+.105*w,r=.105*w-.213,v=z+side*8.8
+    const cx=u+.105*w,r=.105*w-.213,v=z+side*(d/2+1.8)
     for(let i=0;i<12;i++){
       const a=i*PI/12,t=a+PI/12
       beam(cx+r*cos(a),3.12+1.085*sin(a),cx+r*cos(t),3.12+1.085*sin(t),v,.247,stone)
@@ -512,6 +512,55 @@ export function drawCampus(o,kit){
   const {part,x,z}=o
   const {quad,round,box,panel,light,arc,incline,bays,moving}=kit
   if(o.tech&&part!=='gates'&&part!=='track'&&part!=='flood')return drawTech(o,kit)
+  if(part==='square'){
+    const {x,z,label,u,v}=o,{box,quad,round,panel,light,detail}=kit
+    const avenue=x===96||x===-50,pond=x===205
+    box(u,1.33,v,3.48,.91,.22,0x21473f)
+    for(const s of sides){
+      box(u+1.44*s,.48,v,.11,.96,.11,0x6f6349)
+      panel(u,1.36,v+.12*s,3.3,.49,label,s>0?0:PI,'green')
+    }
+    light(u,1.86,v,3.7,.08,.36,0xffe1ad)
+    if(avenue)return
+    if(pond){
+      for(let i=0;i<15;i++){
+        const t=i/14
+        quad(x-1+5*t,z+1.45*Math.sin(t*6),1.2,4,.03+i*.0003,0x428278)
+        for(const s of sides)round(x-1+5*t,.11,z+1.45*Math.sin(t*6)+s*2,.52,.29,.66,0x766f5d)
+      }
+      return
+    }
+    quad(x,z,12,7,.02,0xc2af96)
+    for(const s of sides){
+      for(let j=-5;j<6;j++)quad(x+j,z,.026,7,.023,0x9b8d78)
+      for(let j=0;j<3;j++)detail(x+s*4.7,.47,z+(j-1)*.2,1.87,.14,.19,0x91593c)
+      box(x+s*4.7,.23,z,1.43,.44,.4,0x817e74)
+    }
+    return
+  }
+  if(part==='collegeTrim'){
+    const {x,z,b:{w,d,h},side:s,style,code}=o
+    const {box,detail,light,quad}=kit
+    const v=z+s*(d/2+.24),glass=style==='glass'
+    quad(x,v+s*2.05,w*.9,4,.023,0xbbaa91)
+    if(style==='brick'||style==='stone'){
+      for(const k of sides){
+        box(x+k*(w/2-.65),h*.5,v,1.13,h,.42,style==='brick'?0xb77a56:0xd2c5ac)
+        for(let i=1;i<5;i++)detail(x+k*(w/2-.65),i*1.57,v+s*.24,1.17,.18,.13,stone)
+      }
+    }else{
+      for(let i=-2;i<=2;i++)box(x+i*w*.214,h*.5,v,.32,h,.59,glass?0x457589:stone)
+      for(let i=0;i<h-3;i+=3.4)box(x,h-i,v,w,.21,.67,0xd2d3cb)
+      box(x,1.66,v,5.1,3.32,.23,0x254054)
+      for(const k of sides)box(x+k*1.12,1.59,v+s*.18,2.06,3,.09,0x6995a6)
+      light(x,4.22,v+s*1.54,w*.75,.08,.13,0xffe29a)
+    }
+    if(style==='arena')for(let j=-5;j<=5;j++)
+      box(x,h+.3+(25-j*j)*.08,z+j*1.3,w+.5,.61,1.32,0x778d96)
+    if(code==='M5'||code==='M50')for(const t of sides)
+      for(let i=0;i<5;i++)detail(x+t*(w/2-2),1+i*1.54,v+s*.35,1.5,.15,.41,0xd9c29b)
+    return
+  }
   if(part==='hall')return facade(o,kit)
   if(part==='palm')return crown(o,kit)
   if(part==='track')return stadium(o,kit)

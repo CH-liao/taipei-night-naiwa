@@ -19,10 +19,10 @@ export function installCorridor({build,feature,schools}){
     feature('glasshouse',x,598,{b,label:schools.farm})
   }
   feature('athletics',-48,387)
-  for(const x of [-80,-16])for(const s of [-1,1]){
-    const z=387+s*4.47
-    build(x,z,.12,.12,2.46,0,0xf7f4de)
-    if(s>0)build(x,z-s*4.47,.12,9.06,.12,2.46,0xf7f4de)
+  for(const end of [-1,1])for(const s of [-1,1]){
+    const z=387+end*19.2
+    build(-48+s*4.47*.6,z,.12,.12,2.46,0,0xf7f4de)
+    if(s>0)build(-48,z,9.06*.6,.12,.12,2.46,0xf7f4de)
   }
 }
 
@@ -124,7 +124,28 @@ export function drawCorridor({part,x,z,w,d,b,label,north},{box,tri,quad,light,pa
     }
   }
   if(part==='athletics'){
-    quad(x,z,68,62,-.018,0x547841)
+    // Rotate the sprint markings and goals as a unit. Complete each
+    // straight with three concentric terracotta lanes and four white lines.
+    quad(x,z,41,76,-.018,0x547841)
+    for(const s of sides)for(let i=0;i<48;i++){
+      const p=(j,r)=>[x+s*r*Math.cos(j*Math.PI/48),.008,z+s*(20.04+r*Math.sin(j*Math.PI/48))]
+      function stripe(r,n,y,c){
+        const [a,b,k,l]=[p(i,r),p(i,r+n),p(i+1,r+n),p(i+1,r)]
+        for(const q of [a,b,k,l])q[1]=y
+        tri(a,k,b,c);tri(a,l,k,c)
+      }
+      for(let j=0;j<3;j++)stripe(13.47+j*1.02,1.02,.008,j===1?0xb0533d:0xa24736)
+      for(let j=0;j<=3;j++)stripe(13.44+j*1.02,.065,.019,0xfff3db)
+    }
+    pitch(x,z,{
+      quad:(u,v,w,d,y,c)=>quad(x-(v-z)*.6,z+(u-x)*.6,d*.6,w*.6,y,c),
+      box:(u,y,v,w,h,d,c)=>box(x-(v-z)*.6,y,z+(u-x)*.6,d*.6,h,w*.6,c),
+      tri:(a,b,k,c)=>tri(...[a,b,k].map(([u,y,v])=>[x-(v-z)*.6,y,z+(u-x)*.6]),c)
+    })
+  }
+}
+
+function pitch(x,z,{quad,box,tri}){
     for(let i=-5;i<=5;i++)quad(x+64*i/11,z,64/11,38,.001,i%2?0x638749:0x597d45)
     quad(x,z,.135,38,.014,0xe7dbbc)
     quad(x,z,.28,.28,.022,0xfff4da)
@@ -153,5 +174,4 @@ export function drawCorridor({part,x,z,w,d,b,label,north},{box,tri,quad,light,pa
       tri(p(a,6),p(a,6.13),p(b,6.13),0xffedcf)
       tri(p(a,6),p(b,6.13),p(b,6),0xffedcf)
     }
-  }
 }

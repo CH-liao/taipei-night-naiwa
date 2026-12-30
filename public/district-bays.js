@@ -587,6 +587,43 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace,shel
       const upperStart=floorY+groundH,upper=(top-upperStart)/levels
       const entry=(seed+j)%cols
       const main=j===plan.front,back=j===(plan.front+2)%4
+      // Follow the actual parcel frontage. Keep lintels and signs over the
+      // sidewalk, below the setbacks and out of the first-person sightline.
+      if(main&&span>12&&h>9&&(cinema||office||seed%3===1)){
+        if(cinema){
+          const red=[0xbb4334,0x6d3c38,0x903c31][seed%3]
+          const at=upperStart-.41
+          for(let n=-2;n<=2;n++){
+            const a=n*span*.185
+            part(a,at,span*.179,.56,.36,red,.21,box)
+            part(a,at+.32,span*.18,.095,.38,0xf3d399,.24)
+            part(a,at-.34,.31,.21,.25,0x542b24,.31)
+            part(a,at-.66,.48,.52,.49,n%2?0xffa043:0xff6443,.35,light)
+            part(a,at-1.02,.11,.22,.1,red,.35)
+          }
+        }else if(office&&x>320&&z<64&&z> -450){
+          const tint=[0x97cfff,0x79f1db,0xffcc78][family%3]
+          for(const s of [-1,1]){
+            const u=s*(span/2-1.2)
+            part(u,floorY+2.2,1.16,4.4,.3,0x334d58,.12,box)
+            for(let k=0;k<3;k++)part(u+.22*(k-1),floorY+2.15,.065,3.98-k*.29,.08,tint,.296,light)
+          }
+          part(0,floorY+4.53,span-.94,.14,.43,tint,.23,light)
+        }else if(home&&!lodge){
+          const s=plan.number%2?1:-1,u=s*(span/2-1.84)
+          const c=[0x366753,0x843331,0x2d5576,0xb78143][seed%4]
+          part(u,upperStart+.37,2.7,.19,1.2,c,.18)
+          for(let k=-3;k<=3;k++)part(u+k*.38,upperStart+.21,.363,.26,.11,k%2?c:0xf2dfbd,.75)
+          for(let k=0;k<Math.min(2,levels);k++){
+            const y=upperStart+.98+upper*k
+            part(u,y,1.13,.66,.54,0xb4bbb0,.07)
+            for(let i=-1;i<=1;i++)part(u,y+.14*i,.9,.059,.045,0x4c555a,.354)
+            part(u+.65,y-.24,.063,1.28,.09,0xa69a81,.183)
+          }
+          part(-u,floorY+1.85,.42,.29,.09,0x296557,.22)
+          part(-u,floorY+1.85,.28,.085,.03,0xe1e6d7,.28)
+        }
+      }
       if(home){
         // Dormers sit in the existing stepped roof, retaining the same ridge height.
         const trim=lodge?0x53382a:0xc2b699

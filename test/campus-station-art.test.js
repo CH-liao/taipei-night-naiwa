@@ -48,7 +48,7 @@ test('Opposed sprint straights have upright 1, 2, 3 paint, a clear start and a c
   const {x,z}=field,{quad,tri,box}=inspect(drawCorridor,field)
   for(const s of [-1,1]){
     function colour(u,v){
-      const a=x+s*u,b=z+s*(25+v)
+      const a=x-s*(25+v)*.6,b=z+s*u*.6
       return quad.filter(([cx,cz,w,d])=>Math.abs(cx-a)<=w/2&&Math.abs(cz-b)<=d/2)
         .sort((a,b)=>b[4]-a[4])[0]?.[5]
     }
@@ -65,13 +65,13 @@ test('Opposed sprint straights have upright 1, 2, 3 paint, a clear start and a c
     assert.notEqual(colour(-31.3,.38),chalk)
     assert.notEqual(colour(-31.3,1.7-.38),chalk)
     assert.equal(colour(-31.3,1.7+.38),chalk)
-    assert.equal(tri.filter(([a,b,c])=>(a[2]-z)*s>22&&(c[0]-a[0])*s>0).length,3)
-    const goal=solids.filter(b=>b.x===x+32*s&&Math.abs(b.z-z)<5)
+    assert.equal(tri.filter(([a,b,c])=>(x-a[0])*s>13&&a[1]===.027&&(c[2]-a[2])*s>0).length,3)
+    const goal=solids.filter(b=>b.z===z+19.2*s&&Math.abs(b.x-x)<5)
     assert.equal(goal.filter(b=>b.h===2.46&&b.base===0).length,2)
-    assert.equal(goal.filter(b=>b.base===2.46&&b.d===9.06).length,1)
+    assert.equal(goal.filter(b=>b.base===2.46&&b.w===9.06*.6).length,1)
   }
   assert.ok(box.length>0)
-  for(const [,,v,,,d] of box)assert.ok(Math.abs(v-z)-d/2>3.9,'no fill across the goal mouth')
+  for(const [u,,,w] of box)assert.ok(Math.abs(u-x)-w/2>2.34,'no fill across the goal mouth')
 })
 
 test('Station cut lights and panels stay inside the original 16 m wide, 5.32 m high clear span',()=>{

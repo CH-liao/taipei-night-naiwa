@@ -54,7 +54,7 @@ test('Songshan fence blocks aircraft below 26.8 but leaves clear air, gates and 
 })
 test('101 podium supports the tower without blocking the crossing, signals or spawns',()=>{
   const {x,z,base,roof,tip,width}=taipei101
-  assert.deepEqual([x,z,base,roof,tip,width],[5,-116,22,214,236,23.6])
+  assert.deepEqual([x,z,base,roof,tip,width],[528,-131,22,214,236,23.6])
   const tower=walls.filter(w=>w.x===x&&w.z===z)
   assert.equal(tower.filter(w=>w.base>=base&&w.w===width&&w.d===width).length,8)
   assert.equal(podium101[0].w,width)
@@ -73,7 +73,7 @@ test('101 podium supports the tower without blocking the crossing, signals or sp
   for(const a of walls)if(!tower.includes(a)&&a.base<base)
     assert.ok(Math.abs(a.x-x)>=(width+a.w)/2||Math.abs(a.z-z)>=(width+a.d)/2)
   assert.equal(Math.max(...tower.map(w=>w.base+w.h)),tip)
-  const pad=craft('jetpack',{x:15,z,y:216})
+  const pad=craft('jetpack',{x:x+10,z,y:roof+2})
   assert.equal(flightFloor(pad),roof)
   assert.ok(!craftBlocked({...pad,y:roof},[]))
 })

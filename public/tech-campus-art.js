@@ -262,12 +262,24 @@ function architecture(o,kit){
   })
   const b=volumes[0],edge=z+side*d/2
   const hall={...o,z:b.z,w:b.w,d:b.d,b,volumes,edge}
-  if(awning)kit.box(x,awning.base+.19,edge-side*front/2,awning.w,.38,front,0x344754)
+  if(awning&&!o.cross)kit.box(x,awning.base+.19,edge-side*front/2,awning.w,.38,front,0x344754)
   if(id==='ib'||id==='ad')kit.box(x,.32,edge-side*front/2,11,.64,front,0xd2bf9f)
   if(id==='ad')kit.box(x+w/2-.19,7.5,z+3,.38,15,12,stone)
   if(id==='lib')kit.box(x-w/2+.19,7.5,z-1,.38,15,17,stone)
   elevations(hall,kit)
-  entrance(hall,kit)
+  if(o.cross){
+    const s=o.cross,u=x+s*w/2,{box,light,panel,quad}=kit
+    // X-facing facade, including the sign and the approach in the same frame.
+    quad(u+s*1.55,z,3.1,8,.024,0xb5ad99)
+    box(u+s*.16,2.51,z,.38,5.02,8.6,0x243543)
+    for(const t of both){
+      box(u+s*.38,1.72,z+t*1.24,.09,3.4,2.36,0x648e9a)
+      box(u+s*.47,1.28,z+t*.22,.12,.8,.06,0xe1ce97)
+      box(u+s*.34,2.48,z+t*3.6,.43,4.96,.53,0xc3b9a3)
+    }
+    light(u+s*1.88,5.21,z,.14,.1,10,0xffdfaa)
+    panel(u+s*.6,6.96,z,Math.min(d-1,14),1.65,o.label,s*Math.PI/2)
+  }else entrance(hall,kit)
 }
 
 function elevations(o,kit){
@@ -1104,6 +1116,13 @@ function garden({x,z},{box,round,quad,detail,light}){
 }
 export function drawTech(o,kit){
   switch(o.part){
+    case 'galleryLink':{
+      const {x,z,b:{w,d}}=o
+      kit.box(x,7.5,z,w,3,d,0x456577)
+      for(const h of [6.14,8.86])kit.box(x,h,z,w+.2,.28,d+.2,0xc5bda6)
+      for(let i=1;i<Math.max(w,d);i+=2.6)kit.box(x+(w>d?i-w/2:0),7.5,z+(d>w?i-d/2:0),w>d?.12:w+.1,2.6,d>w?.12:d+.1,0x819ba4)
+      return
+    }
     case 'sail':return sail(o,kit)
     case 'returnWing':return wing(o,kit)
     case 'garden':return garden(o,kit)
