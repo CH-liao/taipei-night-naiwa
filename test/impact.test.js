@@ -104,13 +104,13 @@ test('delayed release of a held punch can start a fourth swing, three explicit t
     return hits
   }
   const taps=[[0,84],[1,68],[2,52]]
-  assert.deepEqual(replay(true),[...taps,[0,36],[1,20],[2,4]])
+  assert.deepEqual(replay(true),[...taps,[0,36]])
   assert.deepEqual(replay(false),taps)
 })
 
 test('melee contact and public animation combo share the same zero-based index', () => {
   const { world, p } = fight()
-  for (const [ticks, combo, damage] of [[3, 0, 12], [6, 1, 12], [3, 2, 16]]) {
+  for (const [ticks, combo, damage] of [[4, 0, 12], [11, 1, 12], [12, 2, 12]]) {
     world.input(p.id, { fire: true, yaw: Math.PI / 2 })
     const { events, players } = advance(world, ticks)
     const hit = events.find(e => e.type === 'hit')

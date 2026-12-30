@@ -15,7 +15,7 @@ function travel(kind,x,z,hz,yaw,air,strafe=false){
   const v=road?{...start,hp:road.hp,seats:['driver']}:parkedCraft(start,0)
   if(road)resetDrive(v)
   else if(air)v.grounded=false
-  const held=k=>k==='KeyW'?z>0:k==='KeyS'?z<0:strafe&&(k==='ControlLeft'||k==='ShiftLeft')
+  const held=k=>k==='KeyW'?z>0:k==='KeyS'?z<0:strafe&&(k==='Space'||k==='ShiftLeft')
   const input={x,z,...flightKeys(kind,held)},dt=1/hz
   for(let i=0;i<.6*hz;i++){
     if(road){

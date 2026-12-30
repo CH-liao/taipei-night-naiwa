@@ -1,5 +1,5 @@
 import {uploadInstances} from './render-buffers.js'
-import {isLauncher} from './arsenal.js'
+import {WEAPON,isLauncher} from './arsenal.js'
 import * as T from 'three'
 import {parts,finish,chrome,carbon,ice,cyan,amber,rubber} from './coach.js'
 import {isThrowable,throwCount,throwPreview,weapons} from './rules.js'
@@ -10,14 +10,14 @@ const up=new T.Vector3(0,1,0)
 const shared=new Map()
 const pulse={base:0x45dbff,light:0xb2ffff,edge:0x5380ff}
 const fragment={base:0xffbb38,light:0xffef9a,edge:0xff5926}
-const palette=k=>k===7?pulse:fragment
+const palette=k=>k===WEAPON.STUN?pulse:fragment
 const rows=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
 
 function build(k){
   const {skin,rail,stamp,add,finishMesh}=parts()
   const shell=(color,profile)=>skin(color,profile.map(([r,h])=>rows(20,t=>
     [cos(t*tau)*r,h,sin(t*tau)*r])))
-  if(k===7){
+  if(k===WEAPON.STUN){
     // Porcelain caps around a luminous equator and three inset blue ribs.
     shell(carbon,[[0,-.094],[.067,-.065],[.094,-.019],[.094,.019],[.067,.065],[0,.094]])
     shell(cyan,[[.094,-.014],[.097,-.009],[.097,.009],[.094,.014]])
@@ -58,7 +58,7 @@ function build(k){
 export function throwableModel(k){
   if(!shared.has(k))shared.set(k,build(k))
   const group=new T.Group(),mesh=new T.Mesh(shared.get(k),finish(0xffffff))
-  mesh.name=k===7?'pulseOrb':'grenade'
+  mesh.name=k===WEAPON.STUN?'pulseOrb':'grenade'
   group.add(mesh)
   group.userData.update=g=>{
     if(g.kind!=='throwable')return
@@ -84,15 +84,17 @@ export function batch(group,name,geo,count,opacity,glow=false){
   m.instanceMatrix.setUsage(T.DynamicDrawUsage)
   m.instanceColor.setUsage(T.DynamicDrawUsage)
   group.add(m)
-  const place=new T.Object3D(),color=new T.Color(),axis=new T.Vector3()
+  // Independent quaternions avoid Object3D's rotation/Euler callbacks
+  // for every spark. Each batch has one fixed default orientation.
+  const matrix=new T.Matrix4(),position=new T.Vector3(),scale=new T.Vector3()
+  const rotation=new T.Quaternion(),rest=new T.Quaternion(),axis=new T.Vector3()
+  if(geo===band)rest.setFromAxisAngle(new T.Vector3(1,0,0),-PI/2)
+  const color=new T.Color()
   function add(tint,x,y,z,r,h=r,d=r,dir=null,gain=1){
     if(m.count>=count||r<=0)return
-    place.position.set(x,y,z)
-    place.scale.set(r,h,d)
-    if(dir)place.quaternion.setFromUnitVectors(up,axis.copy(dir).normalize())
-    else place.rotation.set(geo===band?-PI/2:0,0,0)
-    place.updateMatrix()
-    m.setMatrixAt(m.count,place.matrix)
+    const q=dir?rotation.setFromUnitVectors(up,axis.copy(dir).normalize()):rest
+    matrix.compose(position.set(x,y,z),q,scale.set(r,h,d))
+    m.setMatrixAt(m.count,matrix)
     m.setColorAt(m.count++,color.set(tint).multiplyScalar(gain))
   }
   function finish(){
@@ -110,7 +112,7 @@ export function previewGuide(){
   let path,prior,refreshed=-Infinity
   function update(p,state,view,pos,t){
     const k=p?.weapon
-    const arc=k===21&&p.inventory?.[k]?.ammo&&!p.reload
+    const arc=k===WEAPON.GRENADE_LAUNCHER&&p.inventory?.[k]?.ammo&&!p.reload
     if(!p?.hp||p.vehicle||!view.aim||(!arc&&(!isThrowable(k)||!p.primed||!throwCount(p)))||
       p.action==='throw'||p.action==='cancel'||view.swing?.weapon===k){
       group.visible=false
@@ -178,7 +180,7 @@ export function throwEffects(){
   const trace=batch(group,'liveThrow',bead,96,.88)
   function emit(e){
     if(events.length>=16)events.shift()
-    events.push({e,age:0,duration:e.type==='bounce'?.177:e.weapon===7?.47:.86})
+    events.push({e,age:0,duration:e.type==='bounce'?.177:e.weapon===WEAPON.STUN?.47:.86})
   }
   function update(dt,projectiles,steady){
     if(!projectiles)events.length=0
@@ -206,7 +208,7 @@ export function throwEffects(){
         continue
       }
       if(p.web||p.venom||p.bomb||!isThrowable(p.weapon)&&!isLauncher(p.weapon))continue
-      if(p.weapon===20&&!p.rest){
+      if(p.weapon===WEAPON.ROCKET&&!p.rest){
         axis.set(p.vx,p.vy,p.vz).normalize()
         for(let i=1;i<=3;i++){
           const d=.25+i*.22
@@ -228,7 +230,7 @@ export function throwEffects(){
       const event=events[i],{e,age,duration}=event,{x,y,z}=e
       if(age>=duration){events.splice(i,1);continue}
       event.age+=dt
-      const bounce=e.type==='bounce',blue=e.weapon===7,style=palette(e.weapon)
+      const bounce=e.type==='bounce',blue=e.weapon===WEAPON.STUN,style=palette(e.weapon)
       const t=age/duration,fade=1-t,gain=steady?.49:1,n=bounce?4:blue?12:18
       if(!bounce){
         const radius=e.radius??weapons[e.weapon].radius

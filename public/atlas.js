@@ -43,6 +43,17 @@ export function summonedPins(state,me,position=v=>v){
   return pins
 }
 const online=(room,p)=>!room.online||room.online.includes(p.id)
+// Radar extrapolates motion; eligibility and the seat's map anchor are identical.
+export function mapPlayers(me,room,state,position=p=>p){
+  const markers=[]
+  for(const p of state.players.values()){
+    if(p.id===me.id||p.hp<=0||!online(room,p))continue
+    const hull=p.vehicle&&(state.vehicles.get(p.vehicle)??state.craft.get(p.vehicle))
+    const pos=position(hull||p)
+    markers.push(pos===p?p:{...p,x:pos.x,z:pos.z})
+  }
+  return markers
+}
 export function framePlayers(room,state){
   const view=room.atlas??={x:0,z:0,size:limit*2.12}
   let extent=0,clipped=false
@@ -511,15 +522,7 @@ export function drawMap(canvas,state,me,large,room,view){
     motion.frame(room,now)
   }
   const position=v=>large?v:v===riding||v.id===me.vehicle?riding??v:motion.at(v)
-  const players=[]
-  for(const p of state.players.values())if(p.id!==me.id&&online(room,p)){
-    if(large)players.push(p)
-    else if(p.hp>0){
-      const hull=p.vehicle&&(state.vehicles.get(p.vehicle)??state.craft.get(p.vehicle))
-      const pos=hull?position(hull):position(p)
-      players.push({...p,x:pos.x,z:pos.z})
-    }
-  }
+  const players=mapPlayers(me,room,state,position)
   const angle=large?0:canvas.bearing-Math.PI,cy=large?h/2:h*.64
   const boat=riding?.kind==='boat'||craftStats[riding?.kind]?.marine
   const altitude=craftStats[riding?.kind]&&!boat?clamp((riding.y-12)/160,0,2):0

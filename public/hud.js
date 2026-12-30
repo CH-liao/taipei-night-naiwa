@@ -6,7 +6,7 @@ import {boostedLimit,rotationSpeed} from './fleet-craft-physics.js'
 import {coupleAngle} from './utility-kinematics.js'
 import {helicopter,nitrous} from './flight-input.js'
 import {saucer,guided,isGunner,canMagnify,hasSecondary,fighter,gunOf} from './gunnery.js'
-import {groups,isMelee,isGun,scopedRifle,scopePower} from './arsenal.js'
+import {WEAPON,groups,isMelee,isGun,scopedRifle,scopePower} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
 import {showroom} from './fleet-showroom.js'
 import {bounds,venues,marinas,district,roads,walls,garage,airport,water} from './map.js'
@@ -513,7 +513,7 @@ export function hud(me,state,room,view){
   const throwing=!car&&isThrowable(me.weapon),w=weapons[me.weapon]
   const count=Math.max(0,(mag?.ammo||0)-(room.reserved||0))
 
-  const motor=me.weapon===19?'<br><small>'+(me.overheat?'過熱冷卻':me.spin>=1?'全速':'轉速 '+Math.round((me.spin||0)*100)+'%')+' · 熱量 '+Math.round((me.heat||0)*100)+'%</small>':''
+  const motor=me.weapon===WEAPON.GATLING?'<br><small>'+(me.overheat?'過熱冷卻':me.spin>=1?'全速':'轉速 '+Math.round((me.spin||0)*100)+'%')+' · 熱量 '+Math.round((me.heat||0)*100)+'%</small>':''
   const boost=car&&nitrous(car.kind)&&!me.seat
   const charge=boost?Math.floor((car.charge??1)*100):0
   const meter=boost?'<div class="nitro"><i style="width:'+charge+'%"></i></div><small>'+
@@ -575,7 +575,7 @@ export function hud(me,state,room,view){
   }
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
-      car.stall?'失速　W 加速恢復升力':(saucer(car.kind)?'WASD 隨視角移動': 'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退'))+'　Ctrl 爬升　Shift 下降　X 噴射'+
+      car.stall?'失速　W 加速恢復升力':(saucer(car.kind)?'WASD 隨視角移動': 'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退'))+'　空白 爬升　Shift 下降　X 噴射'+
         (isGunner(car,me)?'　左鍵開火':'')+(!me.rideGun&&!fighter(car.kind)&&guided(car.kind)?'　右鍵或 L 鎖定':'')
 
   }
@@ -597,10 +597,10 @@ export function hud(me,state,room,view){
       if(price)guidance+='　'+(marine(car.kind)?'靠岸停穩':car.grounded?'停穩':'降落停穩')+'後按 B 維修 ＄'+price
     }
     if(isGunner(car,me)&&!special&&car.kind!=='tank')guidance+='　左鍵開火　右鍵精瞄'
-    if(special&&car.grounded&&(car.kind==='jet'||specs[car.kind].runway))guidance='W 滑跑至 '+Math.ceil(rotationSpeed(car)*3.6)+' km/h　Ctrl 抬頭　S 煞車　離地後 X 噴射'
+    if(special&&car.grounded&&(car.kind==='jet'||specs[car.kind].runway))guidance='W 滑跑至 '+Math.ceil(rotationSpeed(car)*3.6)+' km/h　空白 抬頭　S 煞車　離地後 X 噴射'
     if(car.kind==='b2')guidance=view?.bombSight?'V 退出轟炸鏡　左鍵投彈':guidance+'　V 轟炸鏡'
     if(helicopter(car.kind)&&car.grounded&&car.rpm<1)
-      guidance=car.ignition===false?'O 開啟電源':car.spoolActive?'旋翼啟動中 '+Math.floor(car.rpm*100)+'%　就緒後按 Ctrl 起飛':'W 啟動旋翼 · 3 秒後可起飛'
+      guidance=car.ignition===false?'O 開啟電源':car.spoolActive?'旋翼啟動中 '+Math.floor(car.rpm*100)+'%　就緒後按 空白 起飛':'W 啟動旋翼 · 3 秒後可起飛'
     if(car.kind==='semi'&&car.mode&&car.detached)
       guidance=coupleAngle(car)==null?'沿橘線倒車對準牽引銷':Math.hypot(car.speed,car.lateral)>.55?'已對準 · 請停穩':'已對準 · 按 E 接掛'
     if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance

@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {newRoad} from '../public/utility-data.js'
 
-test('D21–F38 expose distinct road specs and compatible axle and seat frames',()=>{
+test('All utility vehicles expose distinct road specs and compatible axle and seat frames',()=>{
   const rows=Object.values(newRoad)
-  assert.equal(rows.length,18)
-  for(const field of ['name','ability','mass'])assert.equal(new Set(rows.map(s=>s[field])).size,18)
+  assert.equal(rows.length,21)
+  for(const field of ['name','ability','mass'])assert.equal(new Set(rows.map(s=>s[field])).size,rows.length)
   for(const [id,s] of Object.entries(newRoad)){
     for(const n of [s.w,s.d,s.roof,s.belt,s.seats,s.price,s.hp,s.mass,s.speed,s.accel,s.brake,s.turn,s.clearance])
       assert.ok(Number.isFinite(n)&&n>0,id)
@@ -16,7 +16,7 @@ test('D21–F38 expose distinct road specs and compatible axle and seat frames',
       assert.ok(Math.abs(x)+.18<s.w/2&&Math.abs(z)+.18<s.d/2&&y>0,id)
       if(!s.bike)assert.ok(y+1.06<s.roof,id+' eye height')
     }
-    assert.equal(s.axles.length,s.bike?2:id==='apc'?8:4)
+    assert.equal(s.axles.length,s.bike?2:['apc','salvo'].includes(id)?8:4)
     assert.ok(s.axles[0][2]>s.axles[1][2])
     for(const [x,r,z,t] of s.axles){
       assert.ok(Math.abs(x)+t/2<=s.w/2+.01&&Math.abs(z)+r<=s.d/2+.01&&r>0&&t>0,id)

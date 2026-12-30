@@ -10,7 +10,7 @@ import {outfit,colors} from './controls.js'
 import {tumble,upperStance,armStance,stepStride,lowerStance,barrelLengths,drawClock,clipPosition,heldClip,gunStance,
   thigh,shin,recoveryStance,recoveryLimb} from './stance.js'
 import {isThrowable,throwCount,weapons} from './rules.js'
-import {isGun,categoryOf} from './arsenal.js'
+import {WEAPON,isGun,categoryOf} from './arsenal.js'
 import {weaponModel} from './weapon-model.js'
 import {throwableModel} from './throwables.js'
 import {flyoverX,bridgeHeight} from './map.js'
@@ -160,7 +160,7 @@ function carrier(parent,belt){
       model?.removeFromParent()
       if(!stored.has(k))stored.set(k,objectModel(k))
       model=stored.get(k)
-      if(k===19)model.scale.setScalar(.72)
+      if(k===WEAPON.GATLING)model.scale.setScalar(.72)
       rack.add(model)
       started=k===previous?t:-Infinity
       last=k
@@ -171,7 +171,7 @@ function carrier(parent,belt){
       model.rotation.set(PI/2-.38*settling,.02,.07)
     }else{
       const long=barrelLengths[k]>.76
-      rack.position.set(.12+.046*settling,-.224-.032*settling,-.229-.051*settling-(k===19?.076:k>=20?.053:.025))
+      rack.position.set(.12+.046*settling,-.224-.032*settling,-.229-.051*settling-(k===WEAPON.GATLING?.076:k>=WEAPON.ROCKET?.053:.025))
       model.rotation.set(-PI/2+.076*settling,0,(long?.566:.483)+.284*settling,'ZXY')
     }
   }
@@ -311,11 +311,11 @@ export function person(p){
     // Let the cheek move off the stock, and lift the muzzle of the face
     // as the barrel rises. Do not change joint, gun, ray or camera pose.
     const pistol=categoryOf(s.weapon)===1
-    const high=clear*smoothstep(s.pitch||0,s.weapon===21?-.52:-.255,pistol?.24:.135)
-    const side=(s.weapon===19||s.weapon===20)?0:high
+    const high=clear*smoothstep(s.pitch||0,s.weapon===WEAPON.GRENADE_LAUNCHER?-.52:-.255,pistol?.24:.135)
+    const side=(s.weapon===WEAPON.GATLING||s.weapon===WEAPON.ROCKET)?0:high
     const palm=pistol?lifted*side:0
     const offset=pistol?(.031+.009*smoothstep(s.pitch||0,1,1.45))*palm:
-      (s.weapon===17?.024:.015)*side
+      (s.weapon===WEAPON.HEAVY_SNIPER?.024:.015)*side
     for(const m of head.children){
       m.rotation.set(-.095*high-.352*palm,pistol?.135*palm:.265*side,0)
       // Narrow the cheeks without shifting the muzzle. Keep the horn tips

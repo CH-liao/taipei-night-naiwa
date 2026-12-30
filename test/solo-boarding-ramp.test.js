@@ -31,7 +31,7 @@ test('all six APC rear seats walk up and down the deployed ramp with planted sol
     let last
     const contacts=[0,0]
     for(let i=0;i<=(seat===6?181:180);i++){
-      const t=i===181?(out?1.888:1.558):plan.duration*i/180,frame=transferPose(plan,v,t)
+      const t=i===181?(out?1.6048:1.3243):plan.duration*i/180,frame=transferPose(plan,v,t)
       const note='seat '+seat+', out '+out+', yaw '+yaw+', time '+t
       actor.position.copy(frame)
       actor.rotation.y=frame.yaw

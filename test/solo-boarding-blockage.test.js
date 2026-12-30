@@ -89,7 +89,7 @@ test('a rolling car cuts across the second leg of the skyfort approach',()=>{
   for(let t=0;t<plan.lead.seconds;t+=dt)assert.ok(w.free(p,transferPose(plan,v,t)))
   let prior
   for(let i=0;p.transfer&&i*dt<plan.lead.seconds;i++){
-    if(i===40)car.speed=2.98
+    if(i===34)car.speed=3.51
     prior={x:p.x,y:p.y,z:p.z}
     w.step(dt)
     assert.ok(distance(p,prior)<.17)

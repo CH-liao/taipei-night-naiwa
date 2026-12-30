@@ -1,4 +1,4 @@
-import {baseOf,isSniper,isGun,isMelee,isLauncher} from './arsenal.js'
+import {WEAPON,baseOf,isSniper,isGun,isMelee,isLauncher} from './arsenal.js'
 import {weapons} from './rules.js'
 import {strikePeak} from './stance.js'
 import {ground,nearbyWalls,water,benches} from './map.js'
@@ -11,8 +11,8 @@ export function shotCue(e){
   return {sound:e.heavy?'heavy':cues[e.weapon]??'throw',kick:recoil[e.weapon]??0}
 }
 export function ordnanceCue(e){
-  if(e.type==='bounce')return e.weapon===7?'pulseBounce':'grenadeBounce'
-  if(e.type==='boom')return e.weapon===7?'pulseBlast':e.weapon===8?'grenadeBlast':'boom'
+  if(e.type==='bounce')return e.weapon===WEAPON.STUN?'pulseBounce':'grenadeBounce'
+  if(e.type==='boom')return e.weapon===WEAPON.STUN?'pulseBlast':e.weapon===WEAPON.GRENADE?'grenadeBlast':'boom'
   return e.type
 }
 export function contactPoint(hit){
@@ -26,7 +26,7 @@ export function powerHit(hit){
 export function impactCue(hit){
   if(hit.guard||!hit.damage)return 'guard'
   if(powerHit(hit))return 'slam'
-  return baseOf(hit.weapon)===1?'crack':hit.weapon===0?'thud':'hit'
+  return baseOf(hit.weapon)===1?'crack':hit.weapon===WEAPON.FIST?'thud':'hit'
 }
 const parts={head:'頭部',neck:'頸部',chest:'上胸',belly:'腹部',body:'軀幹',arm:'手臂',thigh:'大腿',shin:'小腿',foot:'腳部',leg:'腿部',eye:'眼部'}
 export const bodyPart=k=>parts[k]||''

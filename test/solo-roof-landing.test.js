@@ -7,7 +7,7 @@ import {postImpact} from '../public/road-step.js'
 import {dashLimit} from '../public/dash-speed.js'
 import {taipei101,podium101,signalPosts,spawns,walls,breakawayPost} from '../public/map.js'
 globalThis.Path2D=class {rect(){}}
-const {summonedPins}=await import('../public/atlas.js')
+const {summonedPins,mapPlayers}=await import('../public/atlas.js')
 delete globalThis.Path2D
 
 const craft=(kind,data={})=>Object.assign(parkedCraft({kind,x:360,z:-1445,yaw:0},1),
@@ -103,8 +103,8 @@ test('low aircraft break the actual signal, with no second contact or wall on re
     const poles=new Map(),events=[]
     const post=h=>postImpact(v,poles,(_,b,vel)=>{events.push(b.id);poles.set(b.id,true);assert.ok(vel.z>0)},h)
     for(let i=0;i<3;i++)navigate(v,{z:1,flight:true},dt,[],()=>assert.fail(kind),()=>!post(),poles,post)
-    // A 30 m carrier spans both signal heads at this junction.
-    assert.deepEqual(events,kind==='hive'?['s0','s3']:['s0'])
+    // The rounded nose reaches the near post first, not both corners of the bounding box.
+    assert.deepEqual(events,['s0'])
     assert.ok(!craftBlocked(v,[],poles))
     const h={signal:'s0',nx:0,nz:-1,depth:.01}
     for(const o of [{speed:0},{speed:0,lateral:20},{y:8}]){
@@ -128,4 +128,14 @@ test('map pin follows my two active slots and drops a destroyed, replaced or rec
   assert.deepEqual(pins().map(p=>p.icon),['碟'])
   state.craft.clear()
   assert.equal(pins().length,0)
+})
+
+test('both maps track distant strangers and occupied land and air vehicles, excluding dead and offline peers',()=>{
+  const players=new Map(['self','far','dead','away','pilot','driver'].map(id=>[id,{id,hp:id==='dead'?0:100,x:600,z:-920}]))
+  players.get('pilot').vehicle='air'
+  players.get('driver').vehicle='car'
+  const state={players,vehicles:new Map([['car',{x:25,z:30}]]),craft:new Map([['air',{x:41,z:80}]])}
+  const room={online:['self','far','dead','driver','pilot']}
+  assert.deepEqual(mapPlayers(players.get('self'),room,state).map(p=>[p.id,p.x,p.z]),[
+    ['far',600,-920],['pilot',41,80],['driver',25,30]])
 })

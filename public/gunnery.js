@@ -14,14 +14,14 @@ export const magazine={interval:1,reload:2,clip:8}
 const continuous={interval:0,reload:0,clip:1}
 const cannon={...magazine,interval:2.2,name:'主砲',voice:'cannon',speed:94,damage:300,blast:150,radius:8.6,impulse:.7}
 const autocannon={...continuous,spread:.022,name:'機砲',voice:'autocannon',speed:124,damage:16,blast:8,radius:2.1,structure:2.4,impulse:.226}
-const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:173,roundsPerSecond:43.2,damage:30.8,blast:8.8,radius:2.125,structure:7.48,vehicleMultiplier:2,impulse:.523}
+const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:173,roundsPerSecond:43.2,damage:30.8,blast:8.8,radius:2.125,structure:7.48,impulse:.523}
 const mg={...continuous,spread:.024,name:'爆裂機槍',burstRadius:1.35,splash:4,voice:'mountedMG',speed:190,damage:11,blast:0,radius:0,structure:3.1}
 const cannonBase={...continuous,interval:1/15,unlimited:true,name:'空用高爆機砲',voice:'autocannon',speed:220,damage:22,spread:.014,burstRadius:3.4,splash:22,structure:5.5,radius:0,blast:0}
 // The existing cannon uses an instantaneous trace. Tune actual dispersion
 // and airborne hull damage separately from ground splash and naval flak.
 const jetCannon={...cannonBase,spread:.008,airStructure:19}
 const rocket={...magazine,clip:4,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
-const pulse={...mg,spread:0,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:155,heatTime:1.5/1.3,melt:21}
+const pulse={...mg,spread:0,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:155,heatTime:15/13,melt:21}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 // Capacitor weapons have no shared magazine or automatic fallback.
 const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,extra)=>({

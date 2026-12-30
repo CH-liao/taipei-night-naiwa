@@ -38,7 +38,7 @@ test('v2 map/camera/summon mappings survive adding Tab and all eight quick slots
   const old={KeyM:'KeyP',KeyP:'KeyM',KeyY:'KeyJ',KeyJ:'KeyY'}
   const keys=migrateKeys(old,2)
   assert.deepEqual(keys,old)
-  assert.equal(keyVersion,4)
+  assert.equal(keyVersion,5)
   for(const action of ['Tab',...Array.from({length:8},(_,i)=>'Digit'+(i+1))]){
     assert.ok(remap(keys,action,'KeyW'))
     assert.equal(resolveKey(keys,'KeyW'),action)

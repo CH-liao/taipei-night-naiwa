@@ -1,7 +1,7 @@
 import {isRiver} from './world-coast.js'
 import {cornerDistance} from './sky-collision.js'
 import {trackTop} from './rides.js'
-import {categoryOf} from './arsenal.js'
+import {WEAPON,categoryOf} from './arsenal.js'
 import { crossing } from './obstacles.js'
 import { ground, nearbyWalls, water } from './map.js'
 import { submerged,rampCeiling } from './world-regions.js'
@@ -135,7 +135,7 @@ export function movePlayer(a, input, dt, actors, vehicles, state = {}, changes,t
     if(stun||a.webbed){a.walkX=a.walkZ=0;continue}
     const sprint=travel.sprint&&!a.crouch&&!a.aim&&!dodge
     const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(travel)
-    const scale=a.weapon===19?(input.fire?.4:.7):1
+    const scale=a.weapon===WEAPON.GATLING?(input.fire?.4:.7):1
     const speed = dodge ? 10 : scale*(a.crouch ? 2.2 : a.aim ? (categoryOf(a.weapon)===2?3.25:2.7) : sprint ? sprintSpeed : 4.5)
     const ox=a.x,oz=a.z
     // Integrate the ramp, including the constant-velocity remainder. A

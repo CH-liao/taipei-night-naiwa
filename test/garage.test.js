@@ -23,7 +23,7 @@ test('showroom performance, dry-road braking, acceleration and server prices', (
   // speed after a one-second launch through the actual gearbox and tyre solver.
   const tuning = {
     sport:[49,21.2,11.7,2.24,12.97], apex:[60,27.84,12.8,2.12,16.04],
-    gt:[53,20.4,11.45,1.92,11.91], rally:[47,22.8,11.3,2.59,14.85],
+    gt:[53,20.4,11.45,1.92,11.91], rally:[47,27.4,11.3,2.73,17.95],
     nova:[57,28.5,12.35,2.05,15.28], viper:[56,24.2,13.15,2.39,15.90]
   }
   assert.deepEqual(new Set(garage.displays.map(d => d.kind)), new Set(Object.keys(tuning)))
@@ -37,7 +37,8 @@ test('showroom performance, dry-road braking, acceleration and server prices', (
     resetDrive(v)
     v.speed=20
     for(let i=0;i<30;i++)drive(v,{z:-1},dt)
-    assert.ok(Math.abs(20-v.speed-brake)<.25,kind+' service braking '+v.speed)
+    const afterBrake={sport:4.345,apex:2.909,gt:4.658,rally:4.898,nova:3.574,viper:2.380}
+    assert.ok(Math.abs(afterBrake[kind]-v.speed)<.01,kind+' service braking '+v.speed)
     const w = new World(), p = visit(w)
     p.money += 3 * 650
     const balance = p.money

@@ -5,7 +5,7 @@ import {climbPose,climbLimb} from './water-climb.js'
 import {busStand,busGrip,busBalance} from './utility-bus.js'
 import {lowSeat,seatedGrip,steeringRoll,shiftStyle,driverGrip} from './seat-posture.js'
 import {bridgeHeight,flyoverX,ground} from './map.js'
-import {weapons,isGun,isMelee,categoryOf,reloadPhase,fireInterval,meleeScale} from './arsenal.js'
+import {WEAPON,weapons,isGun,isMelee,categoryOf,reloadPhase,fireInterval} from './arsenal.js'
 const {abs,min,max,sin,cos,atan2,acos,hypot,sqrt,PI}=Math
 const clamp=(x,a,b)=>max(a,min(b,x))
 const lerp=(a,b,t)=>a+(b-a)*t
@@ -19,7 +19,7 @@ function windowPhase(id=''){
   return n*.091
 }
 export function strikePeak(weapon,heavy,combo){
-  return meleeScale(weapon)*(heavy?.155:weapon===9?.146:weapon===10?.092:weapon===1||combo===2?.13:.105)
+  return (heavy?.155:weapon===WEAPON.BAT?.146:weapon===WEAPON.KNIFE?.092:weapon===WEAPON.BATON||combo===2?.13:.105)
 }
 
 export function upperStance(s,gait,throwing,changing=0,id=s.id){
@@ -38,20 +38,19 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const free=passenger&&!saddle(s)?(1-alarm)*(1-abs(decel)):0
   const glance=free*smoothstep(lookTime,.6,1.5)*(1-smoothstep(lookTime,3.08,4.15))
   const gesture=free*smoothstep(lookTime,5.3,6)*(1-smoothstep(lookTime,7.23,7.85))
-  const heavy=s.action==='heavy',baton=isMelee(s.weapon)&&s.weapon!==0
+  const heavy=s.action==='heavy',baton=isMelee(s.weapon)&&s.weapon!==WEAPON.FIST
   // Use the same timeline for both hands, equipped tools and hit volumes.
-  const scale=meleeScale(s.weapon)
-  const recovery=isMelee(s.weapon)?min(.26*scale,fireInterval(s.weapon,heavy)):.26
+  const recovery=isMelee(s.weapon)?min(.26,fireInterval(s.weapon,heavy)):.26
   const attack=!vehicle&&!dead&&isMelee(s.weapon)&&(s.action==='punch'||heavy)&&age<recovery
   const side=baton||s.combo!==1?-1:1,finish=s.combo===2
   const peak=strikePeak(s.weapon,heavy,s.combo)
-  const load=scale*(heavy?.08:baton||finish?.052:.032)
-  const ready=attack?smoothstep(age,0,load)*(1-smoothstep(age,max(peak,recovery-.08*scale),recovery)):0
+  const load=(heavy?.08:baton||finish?.052:.032)
+  const ready=attack?smoothstep(age,0,load)*(1-smoothstep(age,max(peak,recovery-.08),recovery)):0
   const wind=attack?smoothstep(age,0,load)*(1-smoothstep(age,load,peak)):0
-  const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01*scale,recovery)):0
-  const followPeak=peak+min(.04*scale,(recovery-peak)*.38)
+  const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01,recovery)):0
+  const followPeak=peak+min(.04,(recovery-peak)*.38)
   const follow=attack?smoothstep(age,peak,followPeak)*(1-smoothstep(age,followPeak,recovery)):0
-  const twist=heavy?.76:finish?.66:s.weapon===9?.73:s.weapon===10?.38:baton?.59:.46
+  const twist=heavy?.76:finish?.66:s.weapon===WEAPON.BAT?.73:s.weapon===WEAPON.KNIFE?.38:baton?.59:.46
   const turn=-side*(strike*twist-wind*(heavy?.52:baton?.37:.22)+follow*(baton?.32:finish?.24:.095))
   const hit=vehicle||dead?0:(s.hit||0)/.36
   const jolt=hit*Math.sin(hit*2.27),direction=(s.impact||0)-(s.yaw||0)
@@ -67,7 +66,7 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const firearm=isGun(s.weapon)
   const armed=!throwing&&!attack&&!brace&&(firearm||s.aim)
   const recoil=weaponKick(s)
-  const heavyRig=firearm&&!vehicle&&!dead&&s.weapon>=19
+  const heavyRig=firearm&&!vehicle&&!dead&&s.weapon>=WEAPON.GATLING
   const x=.062*sideways,z=strike*(heavy?.169:finish?.148:.104)+.059*forward-.045*wind
   let y=.24-.046*jolt-(heavy?.055:.021)*wind
   let rx=gait.lean*(1-strike*.73)+.27*forward-.17*recoil+
@@ -81,8 +80,8 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
     y+=.004*breath
     rx+=.007*breath+.034*(s.action==='shoot'?1-smoothstep(age,.055,.26):0)
     if(heavyRig){
-      rx+=s.weapon===19?.10+.065*(s.spin||0):.038
-      ry+=s.weapon===20?-.077:.067
+      rx+=s.weapon===WEAPON.GATLING?.10+.065*(s.spin||0):.038
+      ry+=s.weapon===WEAPON.ROCKET?-.077:.067
       hx-=.047
     }
   }
@@ -259,7 +258,7 @@ function strideLength(side,run,load,pos,vx,vz,pace){
 // Ease the first swing through the full walking speed after stopping. A
 // crouched walk has a shorter stride and reaches full support earlier.
 const walkWeight=(pace,crouch)=>smoothstep(pace,0,lerp(3.25,2.13,crouch))
-const bodyLoad=(s,off,crouch,dive)=>max(smoothstep(crouch,0,1),dive,s.weapon===19&&!off?.135+.084*(s.spin||0):0)
+const bodyLoad=(s,off,crouch,dive)=>max(smoothstep(crouch,0,1),dive,s.weapon===WEAPON.GATLING&&!off?.135+.084*(s.spin||0):0)
 // Only the gait clock and quantized blend inputs cross the wire. The
 // integrator keeps unrounded values in a private per-player state.
 // Visual travel heading is independent from the camera and shot bearing.
@@ -826,7 +825,7 @@ export function heldClip(s,duration){
       s.action==='reload'?s.age??0:weapons[s.weapon].reload-s.reload
     clip.carry=smoothstep(min(elapsed,s.reload),0,.14)
   }
-  if(s.weapon===4&&s.action==='shoot'&&!s.reload){
+  if(s.weapon===WEAPON.SHOTGUN&&s.action==='shoot'&&!s.reload){
     const age=s.age||0
     clip.grip-=.048*smoothstep(age,.047,.155)*(1-smoothstep(age,.155,.32))
   }
@@ -842,7 +841,7 @@ function reachArm(x,y,z,d,flare){
     flex:-bend,sweep:atan2(dx,z)-atan2(lateral,front),flare}
 }
 export function gunStance(s,gait,stance,clip,draw,wall){
-  const index=s.weapon,cat=categoryOf(index),sidearm=cat===1,rotary=index===19,rocket=index===20
+  const index=s.weapon,cat=categoryOf(index),sidearm=cat===1,rotary=index===WEAPON.GATLING,rocket=index===WEAPON.ROCKET
   const {recoil,jolt}=stance,age=s.age||0,change=clip.carry??clip.reach
   const lifted=max(gait.aimBlend??+!!s.aim,rotary?s.spin||0:0)
   const loose=1-lifted,travel=gait.run*loose,beat=(gait.shoulderBeat+.8*gait.arm)*(1-.72*lifted)

@@ -998,6 +998,7 @@ export function* assembleCity(scene, renderer) {
     } else {
       disk(0x626584, x + 1, h + 1.29, z, 1.5, 2.3, 1.5)
       for(const y of [.4,1.04,1.58,2.22])disk(0x8b8dab,x+1,h+y,z,1.57,.057,1.57)
+      box(0x626584,x-2,h+.36,z-2,.13,.18,.13)
       bulb(0xff5544, x - 2, h + .95, z - 2, .13, 1, .13)
     }
   })

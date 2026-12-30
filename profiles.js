@@ -3,7 +3,7 @@ import {validProfile} from './profile-validation.js'
 import {encodePayload,decodePayload} from './profile-payload.js'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { fleetPrices as carPrices } from './public/rules.js'
-import { weapons, groups, defaultSlots, categoryOf, isGun, reserveLimit } from './public/arsenal.js'
+import {WEAPON, weapons, groups, defaultSlots, categoryOf, isGun, reserveLimit } from './public/arsenal.js'
 
 const random=()=>randomBytes(24).toString('hex')
 const lifetime=365*86400
@@ -36,7 +36,7 @@ function starter(data){
 function expand(data,prior){
   const inventory=weapons.map((w,i)=>i<originalSize?data.inventory?.[i]??null:
     prior?prior.inventory?.[i]??null:fullSlot(w,i))
-  const selected=data.weapon===0&&prior?.weapon>=originalSize?prior.weapon:data.weapon
+  const selected=data.weapon===WEAPON.FIST&&prior?.weapon>=originalSize?prior.weapon:data.weapon
   const weapon=inventory[selected]?selected:0
   const slots=preferences({inventory,weapon,slots:prior?.slots})
   if(weapon)slots[weapons[weapon].category]=weapon

@@ -7,7 +7,7 @@ import { World } from '../sim.js'
 import { ShotHistory, LatencyProbe } from '../lag.js'
 import { aimSight, followCamera, poseTrack } from '../public/camera.js'
 import { prediction } from '../public/motion.js'
-import { isGun, weapons } from '../public/arsenal.js'
+import { isGun, weapons, WEAPON } from '../public/arsenal.js'
 import { gunPreview } from '../public/gun-preview.js'
 import { shotCue } from '../public/feedback.js'
 import { sendAt, unpack, stepSeconds as dt } from '../public/sync.js'
@@ -164,13 +164,13 @@ export function firstRound(k){
   for(let i=0;i<10;i++){w.step(dt);history.record(w.time,w.snapshot())}
   const stock=()=>a.inventory[k].ammo+a.inventory[k].reserve
   const gun=gunPreview(),initial=stock()
-  const cmd={fire:true,aim:true,seq:1,yaw:0,pitch:-.026,zero:[0,0]}
+  const cmd={fire:true,aim:true,seq:1,yaw:0,pitch:k===WEAPON.GRENADE?-.81:-.026,zero:[0,0]}
   const sim=structuredClone(w.snapshot().players[0])
   gun.command(cmd)
   let cue,spin=false
   for(let frame=0;frame<=30;frame++){
     cue=gun.preview(sim,frame*1000/60)
-    if(k===19&&gun.startSpin())spin=true
+    if(k===WEAPON.GATLING&&gun.startSpin())spin=true
     if(cue)break
   }
   const prepare=history.prepare.bind(history)
@@ -240,7 +240,7 @@ export function measure(){
     }
     rows.push(aimingTrial({mode:'closing',ms,peer,late:380}))
   }
-  const rounds=weapons.flatMap((w,k)=>isGun(k)||k===8?[firstRound(k)]:[])
+  const rounds=weapons.flatMap((w,k)=>isGun(k)||k===WEAPON.GRENADE?[firstRound(k)]:[])
   const tally=set=>({count:set.length,onTarget:set.filter(r=>r.screen).length,
     confirmed:set.filter(r=>r.hits).length,mismatches:set.filter(r=>r.screen!==!!r.hits).length,
     differentPartOnHit:set.filter(r=>r.hits&&r.part!==r.screenPart).length,

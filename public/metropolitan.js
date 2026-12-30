@@ -123,7 +123,7 @@ export function installStructures(solid,blocks,solids,site){
   }
   // Restore the two factory counters displaced by the east campus.
   annex(732.3,169.2,'industry',31)
-  annex(730,261,'industry',32)
+  annex(737,266,'industry',32)
 }
 
 const cobalt=0x203643,ice=0x9de7eb,milk=0xc9d8d4,bronze=0xcd9559,indigo=0x34597c,charcoal=0x1e2e38

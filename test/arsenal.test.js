@@ -79,3 +79,22 @@ test('wide craft fit the narrow chase view including the tail at takeoff',()=>{
     }
   }
 })
+
+test('persistent weapon clocks and final hull loss use a single source for all 60 hulls',async()=>{
+  const {WEAPON,weapons}=await import('../public/arsenal.js')
+  const {fleetSpecs}=await import('../public/rules.js')
+  const {vehicleArmor,absorption}=await import('../vehicle-armor.js')
+  assert.deepEqual(Object.values(WEAPON),weapons.map((_,k)=>k))
+  const gun=weapons[WEAPON.GATLING],rpg=weapons[WEAPON.ROCKET]
+  assert.deepEqual([gun.rate,gun.reload,rpg.rate,rpg.reload],[1/36,49/15,16/15,32/15])
+  const kinds=Object.keys(fleetSpecs)
+  assert.equal(kinds.length,60)
+  assert.deepEqual(Object.keys(vehicleArmor).sort(),kinds.sort())
+  for(const kind of kinds)for(const key of Object.keys(vehicleArmor.tank))
+    assert.ok(Number.isFinite(vehicleArmor[kind][key]),kind+' '+key)
+  const tank={kind:'tank'}
+  assert.equal(absorption(tank,'bullet'),.21)
+  assert.ok(Math.abs(gun.damage*absorption(tank,'gatling')-7.1415)<1e-9)
+  assert.equal(rpg.damage*absorption(tank,'rocket'),178.5)
+  assert.equal(Math.ceil(fleetSpecs.tank.hp/(rpg.damage*absorption(tank,'rocket'))),Math.ceil(fleetSpecs.tank.hp/178.5))
+})

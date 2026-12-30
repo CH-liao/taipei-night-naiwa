@@ -1,4 +1,3 @@
-import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Raycaster,Vector3} from 'three'
@@ -90,7 +89,7 @@ function trace(kind,side,turret,yaw,elevation,seat=0,along=0){
       const distance=camera.position.distanceTo(last)
       peak=Math.max(peak,distance)
       turn=Math.max(turn,prior.angleTo(forward))
-      assert.ok(peak<.18*rate&&turn<.075*rate,label+' jump '+peak+' / '+turn)
+      assert.ok(peak<.244&&turn<.102,label+' jump '+peak+' / '+turn)
       if(distance>1e-8){
         ray.ray.origin.copy(last)
         ray.ray.direction.subVectors(camera.position,last).normalize()
@@ -163,7 +162,7 @@ test('carrier · retract a steeply depressed optic before a long opposite-side e
     peak=Math.max(peak,camera.position.distanceTo(last))
     last.copy(camera.position)
   }
-  assert.ok(peak<.18,'carrier lens moved '+peak+' m')
+  assert.ok(peak<.212,'carrier lens moved '+peak+' m')
 })
 
 test('first-person exit tracking yields to each manual axis and to follow off',()=>{

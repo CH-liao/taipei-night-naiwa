@@ -9,7 +9,7 @@ import {roadSpecs} from '../public/rules.js'
 import {dashLimit,dashSpeed} from '../public/dash-speed.js'
 import {impactImpulse,impactOffset} from '../public/impact-feedback.js'
 import {emergencyExit,specialMovement} from '../recovery.js'
-import {transferPose,transferPlan,boardingRate} from '../public/boarding.js'
+import {transferPose,transferPlan} from '../public/boarding.js'
 const dt=1/30
 function flight(kind){
   const w=new World(),p=w.add('a','solo')
@@ -89,7 +89,7 @@ test('carrier boarding accelerates without changing the exit',()=>{
   const foot={x:v.x+15.9,z:v.z+2.1,y:0,yaw:0}
   for(const out of [false,true]){
     const plan=transferPlan(v,0,foot,out,1)
-    assert.ok(Math.abs(plan.duration*boardingRate-(out?4.52:3.2/1.3))<1e-5)
+    assert.ok(Math.abs(plan.duration-(out?3.3409:1.8194))<1e-5)
     assert.ok(Math.abs(transferPose(plan,v,1+plan.duration).phase-(out?0:1))<1e-5)
   }
 })

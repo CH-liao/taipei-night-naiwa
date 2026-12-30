@@ -6,7 +6,7 @@ import {validKit} from './sport-package.js'
 import { roadSpecs as vehicleStats, craftSpecs as craftStats, seatPose, carShell, vehiclePose, vehiclePerformance, doorAngle } from './rules.js'
 import { parked, bridgeHeight, flyoverX, ground } from './map.js'
 import { curbHeight, tyreRadius } from './roadside.js'
-import { parts, section, finish, brakingPaint, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
+import { parts, paintColumn, section, finish, brakingPaint, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
 import { bodywork } from './bodywork.js'
 import { buildCraft, makeCraft } from './craft.js'
 import { newRoad } from './utility-data.js'
@@ -466,8 +466,8 @@ function coachDamage(group,model,doors,kind,shell){
       out[i+1]=y+depth*(.032+.047*crease)
       out[i+2]=z-Math.sign(z)*a*h*(.156+.038*crease)
       const uv=i/3*2,slot=src.uv.array[uv]
-      const broken=slot>127 && abs(z)>.3*d && (lights & ((x<0?1:2)<<(z<0?2:0)))
-      dst.uv.array[uv]=broken?64:slot
+      const broken=slot>=paintColumn(5) && abs(z)>.3*d && (lights & ((x<0?1:2)<<(z<0?2:0)))
+      dst.uv.array[uv]=broken?paintColumn(2):slot
       dst.uv.array[uv+1]=src.uv.array[uv+1]
       const shade=1-depth*(.61+.24*crease)
       // Keep the original paint slot on all corners of a dent. Primer

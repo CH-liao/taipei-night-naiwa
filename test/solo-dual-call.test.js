@@ -7,7 +7,7 @@ import {fleetSpecs,traceWall} from '../public/rules.js'
 import {airportGates,secureAirfield,renderPerimeter} from '../public/songshan-perimeter.js'
 import {taipei101,walls,airBounds} from '../public/map.js'
 import {callCraft,releaseSummon,stepSummons} from '../summon-system.js'
-import {transferPose,transferPlan,boardingRate} from '../public/boarding.js'
+import {transferPose,transferPlan} from '../public/boarding.js'
 
 test('all catalogue branches map to exactly two independent loan slots',()=>{
   for(const g of fleetMenu)for(const k of g.models)assert.equal(airSeaSlot(k),['飛機','船'].includes(g.title),k)
@@ -50,7 +50,7 @@ test('stealth scales both direct legs, including the release and seat handoff',(
   const v={id:'jet',kind:'stealth',x:0,y:0,z:0,yaw:0}
   for(const out of [true,false]){
     const a=transferPlan(v,0,{x:1.5,y:0,z:1,yaw:0},out,0)
-    assert.ok(Math.abs(a.duration/.7-(a.lead?.seconds||0)-(out?3.68:3.2)/boardingRate)<1e-6)
+    assert.ok(Math.abs(a.duration-(a.lead?.seconds||0)-(out?1.904:1.6557))<1e-6)
     assert.ok(Math.abs(transferPose(a,v,a.duration).phase-(out?0:1))<1e-5)
   }
 })

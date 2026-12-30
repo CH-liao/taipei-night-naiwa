@@ -37,6 +37,19 @@ function geometry(o){
 }
 function walk(o,x,side=o.side){
   const elevated=o.id==='ib'||o.id==='ad'
+  if(o.cross){
+    const edge=o.x+o.cross*o.b.w/2,{faces,labels}=geometry(o)
+    const p={x:edge+o.cross*2,z:o.z,y:0,vy:0,hp:100,stamina:100}
+    for(let t=0;t<45;t++)movePlayer(p,{x:-o.cross,z:0},1/30,[],[],{})
+    assert.ok(abs(p.z-o.z)<.001&&abs((p.x-edge)*o.cross-.34)<.001,o.label)
+    for(const dz of [-1.24,1.24]){
+      const pane=faces.find(f=>f.glass&&abs(f.z-o.z-dz)<.01)
+      assert.ok(pane&&abs(pane.x-edge)<.3,o.label)
+      const behind=faces.filter(f=>!f.glass&&abs(pane.z-f.z)<f.d/2&&abs(pane.y-f.y)<f.h/2)
+      assert.ok(behind.length&&behind.every(f=>(pane.x-f.x)*o.cross>f.w/2),o.label)
+    }
+    return labels
+  }
   const edge=o.z+side*o.b.d/2
   const p={x,z:edge+side*(elevated?4:2),y:0,vy:0,hp:100,stamina:100}
   const {faces,labels}=geometry(o)
@@ -61,6 +74,7 @@ test('all 22 NTUST vestibules stop a walking player before the glass and handles
     assert.ok(walk(o,o.x).includes(o.label))
     assert.equal(o.b.hidden,true,'The full-size collision box cannot cover the inset entrance')
     const {faces}=geometry(o)
+    if(o.cross)continue
     const pane=faces.find(f=>f.glass&&f.x===o.x)
     assert.ok(pane,o.label)
     // Check the eye line through each leaf, away from push bars and jambs.

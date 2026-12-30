@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {radarMotion} from '../public/radar-motion.js'
 import {parkedCraft,navigate} from '../public/flight.js'
 import {craftSpecs,throwPreview,weapons} from '../public/rules.js'
-import {transferPlan,transferPose,transferScale} from '../public/boarding.js'
+import {transferPlan,transferPose} from '../public/boarding.js'
 import {fleetControls} from '../public/fleet-craft-physics.js'
 import {World} from '../sim.js'
 import {drive,resetDrive} from '../public/driving.js'
@@ -80,7 +80,7 @@ for(const [kind,km] of Object.entries({jet:425,mirage:527,stealth:534,vtol:429})
       const v=parkedCraft({kind,x:460,z:-940,yaw},8),c=Math.cos(yaw),s=Math.sin(yaw)
       for(const [x,z] of [[side*w*.32,-d/2-.6],[side<0?-w/2-.4:w/2+.4,-1]]){
         const plan=transferPlan(v,0,{x:v.x+c*x+s*z,y:0,z:v.z-s*x+c*z,yaw},out,0)
-        const seconds=plan.lead.seconds*transferScale(kind,out)
+        const seconds=plan.lead.seconds
         for(let t=0;t<seconds;t+=.025){
           const p=transferPose(plan,v,out?plan.duration-t:t)
           const u=Math.abs(c*(p.x-v.x)-s*(p.z-v.z)),f=s*(p.x-v.x)+c*(p.z-v.z)

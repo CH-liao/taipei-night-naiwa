@@ -1,4 +1,3 @@
-import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
@@ -22,7 +21,7 @@ test('F reserves a seat, walks to its door, waits for the full animation and rev
   w.act(p.id,'enter')
   const plan=p.transfer
   assert.ok(plan&&!plan.out)
-  assert.equal(plan.duration,3/rate)
+  assert.equal(plan.duration,2.2174)
   const ticks=Math.ceil(plan.duration/dt)
   assert.equal(p.vehicle,null)
   assert.equal(v.seats[0],null)
@@ -97,7 +96,7 @@ test('a suddenly obstructed exit retains the occupied seat',()=>{
   step(18)
   w.act(p.id,'enter')
   assert.ok(p.transfer?.out)
-  step(Math.floor(82/rate))
+  step(60)
   w.free=()=>false
   step(10)
   assert.equal(p.vehicle,v.id)
@@ -117,18 +116,18 @@ test('all models share finite boarding poses with reversible endpoints at rotate
           z:v.z-Math.cos(v.yaw)*(spec.d/2+2.16),y:v.y,yaw:v.yaw}:foot
         const plan=transferPlan(v,seat,target,out,99)
         styles.add(plan.style)
-        const direct=rate*(plan.duration*(kind==='stealth'?1/.7:kind==='hive'&&!out?1.3:1)-(plan.route?.seconds||plan.lead?.seconds||0))
-        if(kind==='frigate')assert.ok(Math.abs(direct-5.8)<1e-6)
-        else if(kind==='apc'&&plan.style!=='ramp'||kind==='tank')assert.ok(Math.abs(direct-4.04)<1e-6)
-        else if(kind==='salvo'||kind==='mammoth')assert.ok(Math.abs(direct-3.76)<1e-6)
-        else if(kind==='yacht')assert.ok(direct>=5.4&&direct<=5.6,'allow each of eight stairs a loaded step')
+        const direct=plan.duration-(plan.route?.seconds||plan.lead?.seconds||0)
+        if(kind==='frigate')assert.ok(Math.abs(direct-4.287)<1e-6)
+        else if(kind==='apc'&&plan.style!=='ramp'||kind==='tank')assert.ok(Math.abs(direct-2.9861)<1e-6)
+        else if(kind==='salvo'||kind==='mammoth')assert.ok(Math.abs(direct-2.7791)<1e-6)
+        else if(kind==='yacht')assert.ok(Math.abs(direct-4.1096)<1e-6,'allow each of eight stairs a loaded step')
         else if(out&&['hive','mirage','b2','stealth','gunship','skyfort','ufo2','mech'].includes(kind)){
-          const seconds={mirage:3.68,hive:4.52,b2:4.48,stealth:3.68,gunship:3.81,skyfort:4.52,ufo2:3.63,mech:3.72}
+          const seconds={mirage:2.72,hive:3.3409,b2:3.3113,stealth:1.904,gunship:2.8161,skyfort:3.3409,ufo2:2.683,mech:2.7495}
           assert.ok(Math.abs(direct-seconds[kind])<1e-6,kind+' release timing')
           // The added time is spent opening the cockpit, never slowing the steps.
-          const footTime=plan.start+(direct-3.2*.5)/rate*(kind==='stealth'?.7:1)
+          const footTime=plan.start+direct-(kind==='stealth'?.82785:1.1826)
           assert.ok(Math.abs(transferPose(plan,v,footTime).phase-.5)<1e-6,kind+' step timing')
-        }else assert.ok(direct>=2.6-1e-8&&direct<=3.3+1e-8)
+        }else assert.ok(direct>=(kind==='stealth'?1.6557:kind==='hive'?1.8194:1.9217)-1e-8&&direct<=2.4391+1e-8)
         for(let i=0;i<=100;i++){
           const at=transferPose(plan,v,99+i*plan.duration/100)
           assert.ok([at.x,at.y,at.z,at.yaw,at.seatMix].every(Number.isFinite),kind)
@@ -155,7 +154,7 @@ test('door remains open for the entire crossing, with clearance on both legs of 
       car.userData.update(v,w.time,dt,2)
       const a=doorAngle(v.door1,1,v)
       assert.ok(hinge.rotation.y===a)
-      if(i*rate>=31&&i*rate<=57)assert.ok(hinge.visible&&Math.abs(a)>1.2)
+      if(i>=23&&i<=42)assert.ok(hinge.visible&&Math.abs(a)>1.2)
       const x=p.x-v.x-hingeX,z=p.z-v.z-doorEnd
       const r=Math.max(0,Math.min(doorEnd-doorStart,-Math.sin(a)*x-Math.cos(a)*z))
       assert.ok(Math.hypot(x+r*Math.sin(a),z+r*Math.cos(a))>.4,'panel overlaps body at '+i)
@@ -178,7 +177,7 @@ test('the trip from distant delivery markers respects the walk speed before moun
     for(let i=0;i*sample<=plan.duration;i++){
       const pose=transferPose(plan,v,plan.start+i*sample)
       const step=Math.hypot(pose.x-prev.x,pose.z-prev.z)
-      assert.ok(step<rate*(pose.approaching?.12:.16),kind+' moved '+step+' at tick '+i)
+      assert.ok(step<(pose.approaching?.163:.217),kind+' moved '+step+' at tick '+i)
       prev=pose
     }
   }

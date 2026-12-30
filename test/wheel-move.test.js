@@ -186,21 +186,21 @@ test('flight passenger can inspect the ground, gunner retains the rotary cannon 
   }
 })
 
-test('R while climbing and firing zooms, Ctrl + wheel switches without cancelling the chord',async()=>{
+test('R while climbing and firing zooms, wheel switches during Space climb',async()=>{
   const {receive,player,down,up,tick,press,release,emit,acquire,scroll,view}=await session()
   const v={kind:'jet',id:'c3',hp:115,seats:[player.id],x:0,y:60,z:127,yaw:0,grounded:false}
   receive({type:'frame',tick:2,craft:[v],events:[],players:[{id:player.id,vehicle:v.id,kind:v.kind,seat:0}]})
   acquire(true)
-  down('KeyW');down('KeyA');down('Space');down('KeyX');down('ControlLeft')
+  down('KeyW');down('KeyA');down('Space');down('KeyX')
   press(0)
-  assert.equal(emit('keydown',{code:'KeyR',ctrlKey:true}),false)
-  emit('keydown',{code:'KeyR',ctrlKey:true,repeat:true})
+  assert.equal(emit('keydown',{code:'KeyR',ctrlKey:false}),false)
+  emit('keydown',{code:'KeyR',ctrlKey:false,repeat:true})
   assert.equal(tick().coax,false)
   assert.ok(view.magnification>1)
-  assert.equal(scroll(-120,{ctrlKey:true}),false)
+  assert.equal(scroll(-120),false)
   const a=tick()
   assert.deepEqual([a.x,a.z,a.sprint,a.nitro,a.jump,a.fire,a.coax],[-1,1,false,true,true,true,true])
-  up('KeyR');up('ControlLeft');down('ShiftLeft');down('KeyR')
+  up('KeyR');up('Space');down('ShiftLeft');down('KeyR')
   const b=tick()
   assert.deepEqual([b.x,b.z,b.crouch,b.fire,b.coax],[-1,1,true,true,true])
   release(0)
@@ -231,7 +231,7 @@ test('context loss sends neutral controls once and restoration never replays the
 test('both shifts immediately sprint while moving, and safe climb, descent and remaps survive release',async()=>{
   for(const keys of [{},{KeyW:'KeyF',KeyF:'KeyW',Space:'KeyJ',KeyJ:'Space',KeyC:'KeyB',KeyB:'KeyC'}]){
     const {down,up,change,tick,packets,actions,view,window}=await session(keys)
-    const w=keys.KeyW||'KeyW',upward=keys.KeyW?'ControlRight':'ControlLeft',lower='ShiftRight'
+    const w=keys.KeyW||'KeyW',upward=keys.Space||'Space',lower='ShiftRight'
     down(w);tick()
     const before=view.pos.z
     down('ShiftRight')
@@ -773,4 +773,20 @@ test('boarding and exit resume only held movement, with releases, remaps and blu
     assert.equal(s.tick().z,0)
     assert.equal(s.tick().x,0)
   }
+})
+
+test('closing a panel clears both buttons, and only the control-acquisition click is swallowed',async()=>{
+  const {panel,press,release,tick,acquire,change}=await session()
+  change({weapon:2})
+  acquire(true)
+  press(2);press(0)
+  assert.ok(tick().fire)
+  panel.open=true
+  panel.close()
+  press(0)
+  const first=tick()
+  assert.ok(!first.fire&&!first.aim)
+  release(0);release(2)
+  press(0)
+  assert.ok(tick().fire)
 })

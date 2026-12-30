@@ -50,7 +50,7 @@ test('the first-person sight takes the open side of the hull to each roof optic'
         ray.ray.direction.normalize()
         peak=Math.max(peak,ray.far)
         const hit=ray.far>1e-8&&ray.intersectObjects(meshes,false)[0]
-        if(hit||ray.far>.18)throw Error([kind,turret,side,plan.out,phase,ray.far,hit?.object.name].join(' '))
+        if(hit||ray.far>12.71*dt)throw Error([kind,turret,side,plan.out,phase,ray.far,hit?.object.name].join(' '))
         last.copy(cam.position)
         count++
       }

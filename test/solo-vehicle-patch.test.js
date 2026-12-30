@@ -37,7 +37,7 @@ for(const kind of ['heli','gunship','tandem'])test(kind+' · W warmup, predicted
     prediction.receive(p,1000*dt*j,j,false,[v],new Map())
   }
   const pos=[v.x,v.y,v.z]
-  tick(flightKeys(kind,k=>k==='Space'||k==='ControlLeft'),0)
+  tick(flightKeys(kind,k=>k==='Space'),0)
   assert.equal(v.rpm,0)
   for(let j=1;j<=90;j++){
     tick({z:j===1?1:0,flight:true,jump:true},j)
@@ -59,13 +59,13 @@ for(const kind of ['heli','gunship','tandem'])test(kind+' · W warmup, predicted
 test('single HP, exact vehicle-only multipliers and destruction once',()=>{
   for(const kind of ['tank','gunship','mech','apc','railtank','armored','military','spider']){
     const {w,v}=setup(kind)
-    assert.equal(absorption(v,'bullet'),.6)
+    assert.equal(absorption(v,'bullet'),.21)
     const before=v.hp
     w.dent(v,30,null,v,'bullet')
     near(before-v.hp,6.3)
     assert.equal(v.structure,undefined)
   }
-  assert.equal(weapons[19].vehicleMultiplier,1.3225)
+  assert.equal(absorption({kind:'tank'},'gatling'),.595125)
   assert.equal(weapons[19].damage,12)
   assert.deepEqual([weapons[20].damage,weapons[20].blast],[250,150])
   for(const [kind,count,rail] of [['tank',7,false],['gunship',2,false],['tank',4,true]]){

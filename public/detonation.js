@@ -6,7 +6,11 @@ const {sin,cos,min,max,abs,sqrt}=Math
 const sphere=new T.IcosahedronGeometry(1,1),plate=new T.BoxGeometry(1,1,1)
 const smokeColors=[0x302a2d,0x514441,0x242127,0x62534b]
 const hot=[0xff5212,0xffa023,0xffd762,0xf74309]
-const hash=i=>.5+.5*sin(71.17*i+13.3)
+// Deterministic coefficients shared by every explosion.
+const noise=Array.from({length:32},(_,i)=>.5+.5*sin(71.17*i+13.3))
+const fragments=Array.from({length:28},(_,j)=>({
+  angle:j*2.4,dx:sin(j*2.4),dz:cos(j*2.4),velocity:2.9+noise[j]*6.3,spread:2+noise[j+2]*5
+}))
 export function detonation(world,scene=world){
   const group=new T.Group(),axis=new T.Vector3()
   const fire=batch(group,'combustion',sphere,480,.76,true)
@@ -48,8 +52,8 @@ export function detonation(world,scene=world){
         const fade=1-a/.68,glow=steady?.5:1
         if(a<.33)flare.add(wet?0xcdfaff:0xffefad,x,y+1,z,s*(2.65-6*a),s*(2.8-6*a),s*(2.65-6*a),null,glow*(1-a/.33))
         for(let j=0;j<(economy?10:20);j++){
-          const u=j*2.4,r=s*(.53+3*hash(j))*(1-fade**3)
-          axis.set(sin(u),.42+hash(j+1)*1.6,cos(u))
+          const u=j*2.4,r=s*(.53+3*noise[j])*(1-fade**3)
+          axis.set(sin(u),.42+noise[j+1]*1.6,cos(u))
           flare.add(wet?0x98eeff:hot[j%4],x+r*axis.x,y+.6+axis.y*r-4.9*a*a,z+r*axis.z,
             .17*fade,.88*fade,.17*fade,axis,glow*fade)
         }
@@ -59,17 +63,17 @@ export function detonation(world,scene=world){
       const phase=min(1,a/.82),spread=sqrt(phase)*s
       if(a<.24&&!wet)fire.add(0xffec94,x,y+.3,z,s*(1.35-5*a))
       for(let j=0;j<14;j++){
-        const u=j*2.4+a*(hash(j)-.5),r=spread*(.45+hash(j)*1.51)
+        const u=j*2.4+a*(noise[j]-.5),r=spread*(.45+noise[j]*1.51)
         const px=x+sin(u)*r+q.dx*spread*.48,pz=z+cos(u)*r+q.dz*spread*.48
-        const rise=.2+a*(.74+hash(j+1)*1.62)*s
-        const size=s*(.36+hash(j+3)*.75)*min(1,.28+phase*4)*max(0,1-phase**2)
+        const rise=.2+a*(.74+noise[j+1]*1.62)*s
+        const size=s*(.36+noise[j+3]*.75)*min(1,.28+phase*4)*max(0,1-phase**2)
         if(wet){
-          if(a<1.2)dust.add(0xc9eeff,px,floor+max(0,5*a-5*a*a),pz,size*.43,size*(1+hash(j)*4),size*.43)
+          if(a<1.2)dust.add(0xc9eeff,px,floor+max(0,5*a-5*a*a),pz,size*.43,size*(1+noise[j]*4),size*.43)
           continue
         }
         if(size>.01)fire.add(hot[j%4],px,y+rise,pz,size,size*(1+.38*sin(a*12+j)),size,null,.94-.51*phase)
         if(a>.09){
-          const radius=s*(.44+hash(j+4))*(.6+min(a,1.8)*.54)*min(1,(3.6-a)*.81)
+          const radius=s*(.44+noise[j+4])*(.6+min(a,1.8)*.54)*min(1,(3.6-a)*.81)
           smoke.add(smokeColors[j%4],px+.32*a,y+rise+.28*sin(u+a*3),pz,radius,radius*1.2,radius)
         }
         if(a<1.15&&y-floor<2*s)dust.add(0xa78a68,x+sin(u)*r*2,floor+.19,z+cos(u)*r*2,s*(1.15-a),.28,s*(1.15-a))
@@ -77,10 +81,10 @@ export function detonation(world,scene=world){
       if(a>=2.3)continue
       // Cosmetic fragments have an independent budget. Preserve smoke, fire and projectile cues.
       for(let j=0;j<(economy?9:28);j++){
-        const u=j*2.4,v=2.9+hash(j)*6.3,flight=(v+sqrt(v*v+19.6*max(0,y-floor)))/9.8
+        const {angle:u,dx,dz,velocity:v,spread:drift}=fragments[j],flight=(v+sqrt(v*v+19.6*max(0,y-floor)))/9.8
         const b=max(0,a-flight),py=b?floor+max(.025,b*(v*.31-4.9*b)):y+a*(v-4.9*a)
-        const d=(min(a,flight)+min(b,.45)*.35)*s*(2+hash(j+2)*5)
-        const px=x+d*(sin(u)+.3*q.dx),pz=z+d*(cos(u)+.3*q.dz)
+        const d=(min(a,flight)+min(b,.45)*.35)*s*drift
+        const px=x+d*(dx+.3*q.dx),pz=z+d*(dz+.3*q.dz)
         axis.set(sin(u+11*a),cos(u+a*7),sin(a*17))
         if(wet){if(!b)trail.add(0xafeaff,px,py,pz,.034,.14,.034,axis);continue}
         const size=s*min(1,2.3-a)

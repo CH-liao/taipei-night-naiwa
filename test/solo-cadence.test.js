@@ -7,8 +7,8 @@ import {strikePeak} from '../public/stance.js'
 import {stepSeconds as dt} from '../public/sync.js'
 import {parkedCraft} from '../public/flight.js'
 
-// Active cooldowns from 74f5e5d8. The rocket used its actual breech cycle.
-const old=[.36,.52,.24,.09,.8,7/30,1.3,1.1,1.3,.72,.32,.43,.22,.12,.46,.18,.32,1.95,.59,1/18,3.2/1.5,.68,1.2,1.45]
+const intervals=[.36,.52,.12,.045,.4,7/60,.65,.55,.65,.72,.32,.215,.11,.06,.23,.09,.16,.975,.295,1/36,16/15,.34,.6,.725]
+const heavyIntervals={0:.576,1:.832,9:1.152,10:.512}
 const tick=s=>Math.ceil(s/dt-1e-8)||0
 function range(k){
   const w=new World(),p=w.add('solo','試射')
@@ -22,13 +22,12 @@ function range(k){
   }
   return {w,p,step}
 }
-for(const [k,was] of old.entries())test('single trigger timing · '+weapons[k].name,t=>{
-  assert.equal(old.length,weapons.length)
-  const normal=isMelee(k)?was:was/2
+for(const [k,normal] of intervals.entries())test('single trigger timing · '+weapons[k].name,t=>{
+  assert.equal(intervals.length,weapons.length)
   assert.equal(fireInterval(k),normal)
   for(const heavy of isMelee(k)?[false,true]:[false]){
     const {p,step}=range(k),mag=p.inventory[k],actual=[],contacts=[],ids=new Set()
-    const period=(k===20?was:normal)*(heavy?1.6:1)
+    const period=heavy?heavyIntervals[k]:k===20?32/15:normal
     const repeat=isThrowable(k)?tick(period):0
     const target=k===19?90:k===20?2:isMelee(k)?(heavy?40:101):isThrowable(k)?3:Math.min(mag.ammo,20)
     const expected=Array.from({length:target},(_,i)=>repeat?i*repeat:
@@ -211,7 +210,7 @@ test('rotary has a 15% increase over the 1.15 multiplier only against vehicles',
   assert.equal(w.directDamage({role:'local'},'arm',19,10),12*.8)
   w.input(p.id,{fire:true,yaw:Math.PI/2,pitch:-.04,aim:true})
   w.step(dt)
-  assert.ok(Math.abs(tank._.lastStructuralLoss-12*1.3225*.75*.60)<1e-7)
+  assert.ok(Math.abs(tank._.lastStructuralLoss-7.1415)<1e-7)
 })
 
 test('homing launches use the same eight-shot clock even when lock reacquires early',()=>{

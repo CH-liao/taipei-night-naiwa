@@ -7,7 +7,7 @@ import {driverPose,doorRemaining} from './boarding.js'
 import {projectileTrails,sizeProjectile,forceLayers} from './projectile-trails.js'
 import {reloadDial} from './load-ring.js'
 import {waterEffects} from './water-effects.js'
-import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,insertedRound,reloadDuration,scopedRifle,scopePower} from './arsenal.js'
+import {WEAPON,isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,insertedRound,reloadDuration,scopedRifle,scopePower} from './arsenal.js'
 import {prepareRadar} from './atlas.js'
 import {prepareAirliner} from './airliner-art.js'
 import {thermalLens} from './thermal.js'
@@ -282,6 +282,31 @@ function* assembleView(canvas,options){
   // Build and upload small batches in the lobby, including a join on the first paint.
   const spare=new Map()
   const residents=new Map()
+  // Geometry is shared. Retain only clean vehicle rigs for first use:
+  // a driven hull owns glass fragments, recoil and other persistent state.
+  const fleetStandby=new Map()
+  const rounds=new Map()
+  function acquireRound(key){
+    const ready=rounds.get(key)?.pop()
+    if(ready)return ready
+    if(key==='bolt')return makeBolt()
+    if(key==='plasma')return plasmaModel()
+    if(key==='web'||key==='venom'||key==='bomb')return payload(key==='web',key==='venom')
+    return key>=WEAPON.ROCKET?projectileModel(key):objectModel(key)
+  }
+  function roundType(a){
+    return a.plasma?'plasma':a.kind==='bolt'?'bolt':a.web?'web':a.venom?'venom':a.bomb?'bomb':a.weapon??WEAPON.STUN
+  }
+  function recycleRound(key,m){
+    let pool=rounds.get(key)
+    if(!pool)rounds.set(key,pool=[])
+    if(pool.length>=(key==='bolt'||key===WEAPON.ROCKET?32:6))return false
+    m.rotation.set(0,0,0)
+    m.visible=true
+    if(key===WEAPON.ROCKET)sizeProjectile(m,{})
+    pool.push(m)
+    return true
+  }
   function* prepare(){
     yield coatReady
     yield sectors.prepare?.(renderer,camera,scene)
@@ -327,15 +352,26 @@ function* assembleView(canvas,options){
     // in *both* passes before entering a first-person driving scene.
     // Submit the exact instance buffers and material variants used by the first shot.
     for(const m of [beams,halos,waves,brass,scar,...effectParents.keys()])yield m
-    for(let k=20;k<=23;k++)yield projectileModel(k)
+    // Upload one example of each shader/geometry and reserve a full salvo.
+    for(const key of ['bolt',WEAPON.ROCKET,WEAPON.GRENADE_LAUNCHER,WEAPON.SMOKE,WEAPON.MOLOTOV,'plasma']){
+      const m=acquireRound(key)
+      yield renderer.compileAsync(m,camera,scene)
+      yield m
+      recycleRound(key,m)
+    }
+    for(let i=1;i<16;i++){
+      recycleRound('bolt',makeBolt())
+      recycleRound(WEAPON.ROCKET,projectileModel(WEAPON.ROCKET))
+      yield
+    }
+    yield renderer.compileAsync(blastPool[0],camera,scene)
     yield* supplyModels.batches
     globalThis.tnIntro?.stage('正在載入常用車輛和武器…')
-    for(const kind of ['sedan','apex','driver','taxi','patrol','tank','boat','jet']){
+    for(const kind of ['sedan','apex','driver','taxi','patrol','tank','boat','jet','heli','gunship','hoverbike','salvo','ufo','hive']){
       yield
       const m=kind==='driver'?makeFrog('driver'):makeCar(kind)
       if(kind==='jet'){
         m.userData.update({kind,hp:140,yaw:0,x:0,y:80,z:0,speed:35,rpm:1,bank:0,pitch:0,gear:0,vy:0},0,0,0,0)
-        spare.set('air-jet',m)
       }
       yield renderer.compileAsync(m,camera,scene)
       allowSight(m,true)
@@ -343,7 +379,8 @@ function* assembleView(canvas,options){
       allowSight(m,false)
       if(kind==='driver')m.userData.dispose()
       else{
-        if(kind!=='jet')m.userData.previewOnly=true
+        if(craftStats[kind]||kind==='tank'||kind==='salvo')fleetStandby.set(kind,m)
+        else m.userData.previewOnly=true
         yield m
       }
     }
@@ -369,7 +406,7 @@ function* assembleView(canvas,options){
       yield m
     }
     yield* warmProtection()
-    for(const id of [1,2,5,6,'ammo','med'])yield objectModel(id)
+    for(const id of [WEAPON.BATON,WEAPON.PISTOL,WEAPON.RIFLE,WEAPON.SNIPER,'ammo','med'])yield objectModel(id)
     // Parked models must never be primed a second time after a room starts.
     for(const [i,v] of parked.entries()){
       if(v.kind!=='apex'&&hypot(v.x-10,v.z+8)>36)continue
@@ -396,7 +433,7 @@ function* assembleView(canvas,options){
     // budget as well as the upload limit. All passes still run.
     // While connecting, complete a little more preparation between draws.
     // Keep actual uploads in the normal render pass, including the mirror.
-    const deadline=performance.now()+(globalThis.tnIntro?.active?2:eager?6:4)
+    const deadline=performance.now()+(globalThis.tnIntro?.active?2:eager?5:4)
     do{
       const {value,done}=queue.next()
       if(done){prepared=true;globalThis.tnIntro?.stage('正在試繪街景與檢查遮擋…');break}
@@ -465,13 +502,19 @@ function* assembleView(canvas,options){
   }
   function make(a,key){
     const vehicle=key==='vehicles'||key==='craft',item=key==='items'
-    const slot=key==='players'?outfit(a):key==='craft'&&a.kind==='jet'?'air-jet':a.id
-    const m=spare.get(slot)??(vehicle?makeCar(a.kind,Number(a.id.slice(1))):item?objectModel(a.weapon??a.supply):
-      key==='projectiles'?(a.plasma?plasmaModel():a.kind==='bolt'?makeBolt():a.web||a.bomb||a.venom?payload(a.web,a.venom):a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
-        residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job):person(a))
+    const slot=key==='players'?outfit(a):a.id
+    const round=key==='projectiles'?roundType(a):null
+    let m=spare.get(slot)
+    if(m)spare.delete(slot)
+    else if(vehicle){
+      m=fleetStandby.get(a.kind)??makeCar(a.kind,Number(a.id.slice(1)))
+      fleetStandby.delete(a.kind)
+    }else if(item)m=objectModel(a.weapon??a.supply)
+    else if(round!=null)m=acquireRound(round)
+    else if(a.role)m=residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job)
+    else m=person(a)
     if(a.role)m.userData.resetPose?.()
     if(key==='projectiles'&&(a.vehicleRocket||a.gravityOrb||a.tankShell))sizeProjectile(m,a)
-    spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
     const shade=shadow(v?v.w*1.45:1.3,v?v.d*1.22:1,item)
@@ -480,15 +523,16 @@ function* assembleView(canvas,options){
       shade.scale.set(v.w*1.12,v.d*1.047,1)
     }
     world.add(m,shade)
-    const entry={m,shade,key,pose:{},costume:a.role&&frogCostume(a.role,a.variant,a.job)}
+    const entry={m,shade,key,round,pose:{},costume:a.role&&frogCostume(a.role,a.variant,a.job)}
     models.set(a.id,entry)
     return entry
   }
-  function releaseModel(id,{m,shade,key,costume}){
+  function releaseModel(id,{m,shade,key,costume,round}){
     allowSight(m,false)
     if(m.userData.wrap)m.userData.wrap.visible=false
     world.remove(m,shade)
     models.delete(id)
+    if(round!=null&&recycleRound(round,m))return
     if(key==='npcs'&&costume){
       let pool=residents.get(costume)
       if(!pool)residents.set(costume,pool=[])
@@ -522,7 +566,6 @@ function* assembleView(canvas,options){
   // stored in chassis space, so they move with the vehicle after the shot.
   const holePool=Array.from({length:72},()=>({pos:vec(),normal:vec()}))
   const shellPool=Array.from({length:48},()=>({position:vec(),velocity:vec()}))
-  const blastPool=[]
   const inverse=new T.Quaternion()
   const holes=[],shells=[],stampFx=new T.Object3D(),up=vec(0,0,1),ink=new T.Color()
   const brass=new T.InstancedMesh(new T.CylinderGeometry(.011,.012,.048,7),new T.MeshStandardMaterial({
@@ -613,6 +656,7 @@ function* assembleView(canvas,options){
   const spray=new T.Color(0x87dbff),chip=new T.Color(0xc38a58)
   const flash=new T.Color(0xffbe45),flare=new T.Color(0xfff3bf),shield=new T.Color(0x63dfff)
   const sphere=new T.SphereGeometry(1,10,8),gold=new T.MeshBasicMaterial({color:flash})
+  const blastPool=Array.from({length:12},()=>new T.Mesh(sphere,gold))
   const beam=new T.BoxGeometry(),light=new T.MeshBasicMaterial()
   function batch(size,geometry=beam,material=light){
     const mesh=new T.InstancedMesh(geometry,material,size)
@@ -747,7 +791,7 @@ function* assembleView(canvas,options){
     }
   }
   function muzzleBurst(weapon){
-    const size=weapon===12?.042:weapon===20?.27:baseOf(weapon)===4?.19:baseOf(weapon)===3?.09:.13
+    const size=weapon===WEAPON.SILENCED_PISTOL?.042:weapon===WEAPON.ROCKET?.27:baseOf(weapon)===4?.19:baseOf(weapon)===3?.09:.13
     for(let i=0;i<4;i++){
       const m=streak(muzzle,.045,i?flash:flare).mesh
       m.lookAt(end)
@@ -793,7 +837,7 @@ function* assembleView(canvas,options){
       return
     }
     if(!e.forceBeam&&!(e.salvoRocket&&e.type==='boom'&&dist<425)&&dist>(e.shotDown||e.forceWreck?300:e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
-    if(e.type==='boom'&&e.weapon!==7){
+    if(e.type==='boom'&&e.weapon!==WEAPON.STUN){
       if(e.plasma)plasmaImpact(e)
       if(blasts.emit(e))waterFx.splash({...e,speed:19})
     }
@@ -902,7 +946,7 @@ function* assembleView(canvas,options){
       // Don't let a long barrel draw a tracer backwards through nearby cover.
       if(end.distanceToSquared(e)<muzzle.distanceToSquared(e))muzzle.copy(e).lerp(end,.35)
       const {mesh}=streak(muzzle,.048,isSniper(e.weapon)?flare:flash)
-      const tracer=e.weapon===19?.023:.014
+      const tracer=e.weapon===WEAPON.GATLING?.023:.014
       mesh.scale.set(tracer,tracer,mesh.position.distanceTo(end))
       mesh.lookAt(end)
       mesh.position.lerp(end,.5)
@@ -1211,7 +1255,7 @@ function* assembleView(canvas,options){
         const {target:aimed,point,cross,blocked}=line
         if(isGun(me.weapon)||isMelee(me.weapon)&&aim)view.zero={weapon:me.weapon,yaw,pitch:view.pitch,dx:line.dx,dy:line.dy}
         preview=guide.update(me,state,view,pos,t)
-        const visible=(!preview||me.weapon===21)&&abs(cross.z)<1&&abs(cross.x)<1&&abs(cross.y)<1
+        const visible=(!preview||me.weapon===WEAPON.GRENADE_LAUNCHER)&&abs(cross.z)<1&&abs(cross.x)<1&&abs(cross.y)<1
         if(reticle.style.visibility!==(visible?'':'hidden'))reticle.style.visibility=visible?'':'hidden'
         if(visible){
           positionMarker(reticle,50,50)
@@ -1235,7 +1279,7 @@ function* assembleView(canvas,options){
         }
         markClass(reticle,'scoped',zoom)
         markClass(reticle,'aimed',aim)
-        const caption=(blocked?(aim&&!rig.firstPerson?'槍線受阻 · Z 換肩　':'槍線受阻　'):'')+(aimed&&me.weapon!==21&&!smokeBetween(projectiles.values(),camera.position,line.end??aimed)?label(aimed)+'  '+aimed.hp+' HP':'')
+        const caption=(blocked?(aim&&!rig.firstPerson?'槍線受阻 · Z 換肩　':'槍線受阻　'):'')+(aimed&&me.weapon!==WEAPON.GRENADE_LAUNCHER&&!smokeBetween(projectiles.values(),camera.position,line.end??aimed)?label(aimed)+'  '+aimed.hp+' HP':'')
         if(target.textContent!==caption)target.textContent=caption
       }
       else guide.group.visible=false
@@ -1366,7 +1410,7 @@ function* assembleView(canvas,options){
               const remain=reloadDuration(a.weapon,me.inventory?.[a.weapon])-(t-view.reloadCue.start)
               if(remain>0)Object.assign(pose,{reload:remain,action:'reload'})
             }
-            if(self&&!seated&&view.motor&&a.weapon===19&&!a.overheat)
+            if(self&&!seated&&view.motor&&a.weapon===WEAPON.GATLING&&!a.overheat)
               Object.assign(pose,{spin:max(a.spin||0,min(1,(t-view.motor)/.45))})
             if(ride)Object.assign(pose,{speed:ride.speed,braking:ride.braking,steer:max(-1,min(1,ride.steer??(ride.spin||0)/2.7)),
               seatLoad:ride.dive==null?undefined:ride.dive*21,

@@ -147,6 +147,6 @@ test('High quality, view distance, three point lights and the 1.5 ms sector budg
   const source=read('world-sectors.js')
   assert.match(source,/performance\.now\(\)-start>=1\.5\)break/)
   assert.match(source,/group\.traverse\(freezeTransform\)/)
-  assert.match(source,/const distance=330\+max\(0,y-45\)\*1\.76/)
+  assert.match(source,/const distance=max\(v\?\.kind==='salvo'\?435:330,330\+max\(0,y-45\)\*1\.76\)/)
   t.diagnostic('DPR 1.5 · PointLight '+lights.length+' · sector 1.5 ms')
 })

@@ -98,6 +98,19 @@ export class SnapshotPressure {
   }
 }
 
+const atCapacity=room=>room.members.size+room.pending>=8
+export function quickRoom(rooms){
+  let best,score=-1
+  for(const room of rooms){
+    if(room.private||room.locked||atCapacity(room))continue
+    let online=0
+    for(const member of room.members.values())if(member.ws)online++
+    // A reserved reconnect slot counts towards capacity, not live population.
+    if(online>score){best=room;score=online}
+  }
+  return best
+}
+
 export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure(),release,recovery=false,revision='local',guestOnly=false,stats}={}){
   const version={release,protocol,format,recovery,revision}
   const pending=new Set(),retryable=new Set()
@@ -118,34 +131,35 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
   // or the shooter's join time when changing the broadcast cadence.
   function updateRate(now){
     if(syncHz!==undefined)return
-    let active=0,live
-    for(const r of rooms.values())if(r.host){active++;live=r}
+    let active=0
+    for(const r of rooms.values())if(r.host)active++
     if(!active){
       pressure.last=pressure.until=-Infinity
       recoverAt=0
-    }else if(active>=2)recoverAt=0
+    }else if(active>=3)recoverAt=0
     else if(rate!==broadcastHz || now<pressure.until){
       recoverAt=Math.max(pressure.until,recoverAt||now+5000)
       if(now>=recoverAt){
-        // Finish the last two-step packet before announcing a one-step rate.
-        if(live.streams[1].previous&&live.streams[1].tick!==live.frame)return
         recoverAt=0
       }
     }
-    const target=(active>=2||recoverAt)?15:broadcastHz
-    if(target===rate)return
-    rate=target
-    for(const r of rooms.values()){
-      const stream=r.streams[1]
-      stream.hz=rate
-      for(const ws of stream.clients)r.world.lag.setRate(r.world.players.get(ws.member.id),rate)
-    }
+    rate=(active>=3||recoverAt)?15:broadcastHz
+    for(const r of rooms.values())applyRate(r)
   }
-  const atCapacity=room=>room.members.size+room.pending>=8
+  function applyRate(room){
+    const stream=room.streams[1]
+    if(stream.hz===rate)return
+    // Worlds may run on opposite tick parity. Finish the pending two-step
+    // packet in each room before changing that stream's tick interval.
+    if(rate===broadcastHz&&room.host&&stream.clients.size&&stream.previous&&stream.tick!==room.frame)return
+    stream.hz=rate
+    for(const ws of stream.clients)room.world.lag.setRate(room.world.players.get(ws.member.id),rate)
+  }
   function roomFor(mode,code){
     if(mode==='join') return rooms.get(code)
     if(mode==='quick'){
-      for(const r of rooms.values()) if(!r.private&&!r.locked&&!atCapacity(r))return r
+      const existing=quickRoom(rooms.values())
+      if(existing)return existing
     }
     if(!['quick','create'].includes(mode)||rooms.size>=32) return
     do {code=String(randomInt(1000)).padStart(3,'0')} while(rooms.has(code))
@@ -396,6 +410,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
       }
       r.frame++
       broadcast(r,now,stats)
+      if(r.streams[1].hz!==rate)applyRate(r)
     }
   }
   let next=performance.now()

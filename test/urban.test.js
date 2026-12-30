@@ -37,7 +37,7 @@ test('all departures have a clear corridor, a warning, then a rate-limited autom
         turned++
         if(first===-1)first=i*dt
       }else if(turned)released=true
-      assert.ok(Math.abs(Math.atan2(Math.sin(v.yaw-prev),Math.cos(v.yaw-prev)))<=2.251*dt)
+      assert.ok(Math.abs(Math.atan2(Math.sin(v.yaw-prev),Math.cos(v.yaw-prev)))<=(v.kind==='hoverbike'?2.521:2.251)*dt)
       assert.ok(v.y+stat.height<=airBounds.maxY)
       assert.ok(v.x>=airBounds.minX&&v.x<=airBounds.maxX&&v.z>=airBounds.minZ&&v.z<=airBounds.maxZ)
       if(v.kind==='boat'){

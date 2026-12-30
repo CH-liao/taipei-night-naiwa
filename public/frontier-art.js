@@ -240,6 +240,7 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
         tube(x+n,1.57*n,z+s*6*n,4*n,1.7*n,1.7*n,steel,true)
         tube(x+3.08*n,1.57*n,z+s*6*n,.18*n,1.36*n,1.36*n,ink,true)
         box(x,.8*n,z+s*2*n,1.27*n,1.6*n,.52*n,ink)
+        box(x,1.925*n,z+s*2*n,.34*n,.65*n,.34*n,steel)
         if(!jet){
           box(x,Y,z+s*1.58,25,.27,.08,stripe)
           for(let i=-9;i<10;i++)detail(x+i,Y+.42,z+s*1.56,.52,.43,.08,ink)

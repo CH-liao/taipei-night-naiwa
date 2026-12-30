@@ -7,24 +7,8 @@ import {forceShot,sortie} from './mother-ship.js'
 import {formation} from './public/formation.js'
 import {fangRack,magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
 
-// Multipliers are per source. Impact impulse and cosmetic condition never
-// modify the torque, brake, grip or steering maps.
-const layer=(bullet,blast,heavy,collision,impulse,crew)=>({bullet,blast,heavy,collision,impulse,crew})
-export const armor={
-  frigate:layer(.56,.68,.8,.71,.76,.72),salvo:layer(.67,.8,.9,.85,.87,.84),
-  fang:layer(.72,.86,.91,.83,.87,.87),mammoth:layer(.71,.83,.91,.85,.9,.89),
-  mech:layer(.60,.73,.88,.52,.48,.46),railtank:layer(.60,.45,.67,.28,.24,.34),
-  spider:layer(.60,.84,.98,.58,.64,.56),skyfort:layer(.31,.68,.94,.63,.32,.41),
-  ufo2:layer(.78,.91,1,.89,.88,.74),
-  tank:layer(.60,.35,.51,.14,.075,.12),apc:layer(.60,.41,.69,.34,.23,.28),
-  armored:layer(.60,.58,.81,.53,.51,.46),military:layer(.60,.72,.87,.69,.73,.69),
-  gunship:layer(.60,.63,.86,.81,.8,.56),stealth:layer(.75,1,1,.9,.85,.73),
-  b2:layer(.70,1,1,.92,.91,.68),jet:layer(.75,1,1,.87,.87,.7),vtol:layer(.75,1,1,.86,.87,.68),
-  hoverbike:layer(.87,.95,1,.99,1,1),tandem:layer(.55,.76,.94,.8,.74,.71),
-  sub:layer(.3,.55,.76,.6,.65,.48),yacht:layer(.81,.8,.94,.73,.58,.83),
-  boat:layer(.95,.94,.99,.89,.93,1),catamaran:layer(.91,.9,.99,.95,.91,1)
-}
-export const absorption=(v,channel)=>armor[v?.kind]?.[channel]??1
+export {vehicleArmor as armor,absorption} from './vehicle-armor.js'
+
 
 export function mountedInput(p,i,raw){
   const m=p._

@@ -119,7 +119,7 @@ test('first-person and chase lenses cross the sill continuously, even on tall an
         const rig=follow(pos,actor,view,cars,dt,craft)
         if(last){
           const shift=camera.position.distanceTo(last)
-          assert.ok(shift<(firstPerson?.18:.43),kind+' '+firstPerson+' lens at '+t+': '+shift)
+          assert.ok(shift<(firstPerson?.212:.506),kind+' '+firstPerson+' lens at '+t+': '+shift)
           assert.ok(Math.abs(priorFov-rig.fov)<.57)
         }
         assert.equal(!!rig.hideSelf,firstPerson)

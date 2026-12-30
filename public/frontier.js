@@ -172,9 +172,9 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
     add(x,z,8,8,10,0,0x969b9d).hidden=true
     art('silo',x,z,0)
   }
-  for(const x of [468,862,1250])site('tower',x,-1048,14,14,31,0x596570,'空軍基地')
+  for(const x of [468,862,1247])site('tower',x,-1048,14,14,31,0x596570,'空軍基地')
   for(const x of [360,544,928,1160,1352])site('depot',x,-1445,88,46,12,0x59655f,'航材庫')
-  for(const [i,x] of [1020,1140,1260,1380,1020].entries())art('liner',x,i===4?-880:-776,0,{index:i})
+  for(const [i,x] of [1020,1140,1260,1380,1020].entries())art('liner',x,i===4?-880:i===1?-766:-776,0,{index:i})
   site('terminal',1140,-840,70,122,14,0x375465,'松山  EAST')
   for(const x of [1260,1380])hangar(x,-837,'EAST')
   for(const z of [-672,-464,-300,-144,240,388,480]){
@@ -248,6 +248,8 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
   for(const z of [413,455,573,695,758,932]){
     for(const [i,x] of [-1089,-1042,-1022,-1002].entries()){
       const v=z+(x===-1089?0:z===413||z===695||z===932?6:-6)
+      // Keep the marked truck lanes, leaving the earlier stack in an occupied bay.
+      if(solids.some(b=>b.w===11.9&&b.d===2.55&&abs(x-b.x)<b.w&&abs(v-b.z)<b.d))continue
       const count=1+(i+z)%3
       for(let j=0;j<count;j++){
         add(x,v,11.9,2.55,2.65,j*2.65,[0xc45b37,0x476981,0x956632,0x347068][(i+j+z)%4])
@@ -279,6 +281,8 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
     art('solar',a.x,a.z,(a.y||0)+a.h,{w:a.w,d:a.d})
   for(const a of decor)if(a.kind==='frontier'&&['liner','plane'].includes(a.part)){
     const n=a.part==='liner'?1:.7
+    // The main wheels are visible under both parked aircraft models.
+    for(const side of [-1,1])add(a.x,a.z+side*2*n,1.27*n,.52*n,2.25*n,0,0x25292d).hidden=true
     for(const [w,d,h,base] of [[32,3,3,1.4],[6,20,.65,2.2]])
       add(a.x,a.z,w*n,d*n,h*n,base*n,0xd0d6d7).hidden=true
   }
@@ -290,6 +294,7 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
   const lots=solids.filter(b=>b.style==='outer')
   // Low-poly forest patches share the existing terrain buffer. Keep each
   // trunk in the wall index, outside road shoulders and occupied lots.
+  const cedars=[]
   for(let i=0;i<370;i++){
     const north=i%4===0
     const u=north?-969+352*random():623+850*random()
@@ -299,8 +304,9 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
       if(lookout(x,z)||nearScenic(x,z)||abs(x)<1010&&abs(z)<1010||crossesRoad(x,z,7)||
         lots.some(b=>abs(x-b.x)<b.w/2+6&&abs(z-b.z)<b.d/2+6))continue
       const y=terrain(x,z),h=5+9*random()
+      if(cedars.some(b=>abs(x-b.x)<.42&&abs(z-b.z)<.42))continue
       art('cedar',x,z,y,{h,seed:i+j})
-      add(x,z,.42,.42,h*.65,y,0x493c2e)
+      cedars.push(add(x,z,.42,.42,h*.65,y,0x493c2e))
     }
   }
   for(let i=0;i<3300;i++){
@@ -308,7 +314,9 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
     if(lookout(x,z)||nearScenic(x,z)||abs(x-278)<49&&abs(z-1310)<34||abs(x)<1006&&abs(z)<1006||wetAt(x,z)||x>200&&z< -560||x>980&&z<528||x< -995&&z>340||crossesRoad(x,z,4))continue
     if(lots.some(b=>abs(x-b.x)<b.w/2+3&&abs(z-b.z)<b.d/2+3))continue
     const y=terrain(x,z),scale=.85+random()*.62
-    const backing=solid(x,z,.32*scale,.32*scale,2.5*scale,y,'treeTrunk')
-    decor.push({kind:'tree',x,z,y,scale,backing,planted:true,outer:true})
+    const r=.16*scale
+    const base=min(y,terrain(x-r,z-r),terrain(x-r,z+r),terrain(x+r,z-r),terrain(x+r,z+r))
+    const backing=solid(x,z,2*r,2*r,2.5*scale,base,'treeTrunk')
+    decor.push({kind:'tree',x,z,y:base,scale,backing,planted:true,outer:true})
   }
 }

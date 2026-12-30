@@ -5,18 +5,18 @@ import {rampPose} from './boarding-ramp.js'
 import {doorAngle,roadSpecs,craftSpecs,carShell,seatPose,seatSide,riding,marine} from './rules.js'
 
 // The shared timeline is in wall seconds, including entry walks, detours and pulls.
-export const boardingRate=1.15
-const seconds=value=>value/boardingRate
-const duration={door:3,bike:2.7,climb:3.2,craft:3.2,boat:3.1,pack:2.6,ramp:3.3}
-for(const k of Object.keys(duration))duration[k]=seconds(duration[k])
-// On large aircraft or machines allow time to undo the harness and
-// open the cockpit before standing. This only extends the seated turn.
-// The yacht uses its extra time on the eight stairs instead.
-export const transferScale=(kind,out)=>kind==='stealth'?.7:kind==='hive'&&!out?1/1.3:1
-const releaseTime={mirage:.48,hive:1.32,b2:1.28,stealth:.48,gunship:.61,skyfort:1.32,ufo2:.43,mech:.52}
-const climbTime=(kind,out)=>seconds(kind==='apc'||kind==='tank'?.84:kind==='salvo'||kind==='mammoth'?.56:kind==='frigate'?2.7:kind==='yacht'?2.46:out&&releaseTime[kind]||0)
+const duration={door:2.2174,bike:1.9957,climb:2.3652,craft:2.3652,boat:2.2913,pack:1.9217,ramp:2.4391}
+const releaseTime={mirage:.3548,hive:.9757,b2:.9461,stealth:.2483,gunship:.4509,skyfort:.9757,ufo2:.3178,mech:.3843}
+const stairs={apc:.6209,tank:.6209,salvo:.4139,mammoth:.4139,frigate:1.9957,yacht:1.8183}
+const climbTime=(kind,out)=>stairs[kind]??(out?releaseTime[kind]??0:0)
+function seatTime(kind,out,style){
+  if(kind==='stealth')return 1.6557
+  if(kind==='hive'&&!out)return 1.8194
+  if(kind==='jetski')return 2.3061
+  return duration[style]
+}
 function climbingPhase(plan,time){
-  const base=duration[plan.style],extra=climbTime(plan.kind,plan.out)
+  const base=seatTime(plan.kind,plan.out,plan.style),extra=climbTime(plan.kind,plan.out)
   if(plan.out&&releaseTime[plan.kind]){
     const hinge=base*.675
     const travel=Math.max(0,Math.min(1,(time-hinge)/(base-hinge+extra)))
@@ -54,10 +54,10 @@ export function transferPlan(v,seat,spot,out,start){
   const aft=rear?shell?.quarter:shell?.doorStart
   const swing=Number.isFinite(aft)&&(!spec?.cab||seat<spec.cab.count)?aft:null
   const yaw=out?Math.atan2(x-v.x,z-v.z):spot.yaw
-  const plan={id:v.id,kind:v.kind,seat,out,start,duration:(v.kind==='jetski'?seconds(3.12):duration[style])+(style==='ramp'?0:climbTime(v.kind,out)),style,foot:{x,y,z,yaw},side,swing}
+  const plan={id:v.id,kind:v.kind,seat,out,start,duration:seatTime(v.kind,out,style)+(style==='ramp'?0:climbTime(v.kind,out)),style,foot:{x,y,z,yaw},side,swing}
   if(swing!=null&&side!==seatSide(v.kind,seat))planDetour(plan,v)
   if(style==='door'&&spec.performance&&swing!=null){
-    plan.handle=seconds(.29)
+    plan.handle=.2143
     plan.duration+=plan.handle
   }
   if(!plan.route&&style!=='ramp'&&hasAccess(v.kind)){
@@ -77,7 +77,7 @@ export function transferPlan(v,seat,spot,out,start){
       if(u>4||points.length>=3)points.push([side*3.7,2.2])
       points.push([side*outer,landing])
       plan.lead={points}
-      plan.lead.seconds=pathFor(plan).length/pace+rampTime
+      plan.lead.seconds=walkDuration(plan)
       plan.duration+=plan.lead.seconds
     }else if(fighter(v.kind)&&Math.hypot(offset-side*outer,forward-landing)>.6){
       const {w,d}=craftSpecs[v.kind],u=Math.abs(offset),edge=w/2+.78
@@ -97,18 +97,17 @@ export function transferPlan(v,seat,spot,out,start){
       if(u>outer+.35||points.length>2)points.push([side*outer,front])
       points.push([side*outer,landing])
       plan.lead={points}
-      plan.lead.seconds=pathFor(plan).length/pace+rampTime
+      plan.lead.seconds=walkDuration(plan)
       plan.duration+=plan.lead.seconds
     }else if(Math.hypot(offset-side*outer,forward-landing)>2.58){
       const points=[[offset,forward]],staging=side*(outer+(v.kind==='bus'?.42:.79))
       if(Math.abs(offset)<outer-.1&&Math.abs(forward)>fleetDepth(v.kind)/2)points.push([staging,forward])
       points.push([staging,landing])
       plan.lead={points}
-      plan.lead.seconds=pathFor(plan).length/pace+rampTime
+      plan.lead.seconds=walkDuration(plan)
       plan.duration+=plan.lead.seconds
     }
   }
-  plan.duration*=transferScale(v.kind,out)
   return plan
 }
 
@@ -125,9 +124,17 @@ const turn=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t
 
 // Only the local start and the chosen bumper travel over the wire. Both
 // peers reconstruct the same rounded path and index it by metres walked.
-const paths=new WeakMap(),pace=3.55*boardingRate,rampTime=seconds(.28)
-const handleTime=seconds(.41),pullSeconds=seconds(1.8),sitSeconds=seconds(1.95)
-export const pullAt=(plan,fraction)=>(plan.approachTime??seconds(.95))+pullSeconds*fraction
+const paths=new WeakMap()
+const walk={pace:4.803,rampTime:.207,pivot:.31,leadPivot:.34,finish:.355}
+const stealthWalk={pace:6.861,rampTime:.145,pivot:.217,leadPivot:.238,finish:.248}
+const hiveWalk={pace:6.244,rampTime:.159,pivot:.239,leadPivot:.262,finish:.273}
+const gait=plan=>plan.kind==='stealth'?stealthWalk:plan.kind==='hive'&&!plan.out?hiveWalk:walk
+function walkDuration(plan){
+  const {pace,rampTime}=gait(plan)
+  return pathFor(plan).length/pace+rampTime
+}
+const handleTime=.303,pullSeconds=1.3304,sitSeconds=1.4413,approachTime=.7022
+export const pullAt=(plan,fraction)=>(plan.approachTime??approachTime)+pullSeconds*fraction
 function pathFor(plan){
   const {side,swing,kind}=plan,route=plan.route??plan.lead
   if(paths.has(route))return paths.get(route)
@@ -221,8 +228,8 @@ export function planDetour(plan,v,bumper=0){
   const end=bumper||Math.sign(z)||-1
   const corner=z*end<roadSpecs[v.kind].d/2+.4
   plan.route={x,z,row,bumper:end,corner}
-  plan.route.seconds=pathFor(plan).length/pace+rampTime
-  plan.duration=duration[plan.style]+plan.route.seconds+(plan.handle||0)
+  plan.route.seconds=walkDuration(plan)
+  plan.duration=seatTime(plan.kind,plan.out,plan.style)+plan.route.seconds+(plan.handle||0)
 }
 
 export function planDriverPull(plan,v,victim,bumper=0){
@@ -230,7 +237,7 @@ export function planDriverPull(plan,v,victim,bumper=0){
   delete plan.handle
   plan.victim=victim
   if(!riding(v.kind))planDetour(plan,v,bumper)
-  plan.approachTime=plan.route?plan.route.seconds+handleTime:seconds(.95)
+  plan.approachTime=plan.route?plan.route.seconds+handleTime:approachTime
   plan.duration=pullAt(plan,1)+sitSeconds
   return plan
 }
@@ -245,12 +252,13 @@ function pivotTarget(from,to,side){
 function walkRoute(plan,v,time,facing){
   const {at,length,heading}=pathFor(plan),{seconds}=plan.route??plan.lead
   const t=Math.max(0,time),left=seconds-t
+  const {pace,rampTime,pivot,leadPivot,finish:finishTime}=gait(plan)
   const ramp=t=>pace*t*t/(2*rampTime)
   const d=t<rampTime?ramp(t):left<rampTime?length-ramp(left):pace*(t-.5*rampTime)
   // Hold the initial tangent until the feet have turned. Short routes
   // divide the available time between the two pivots.
-  const pivotSeconds=plan.lead?.46:.42
-  const start=Math.min(pivotSeconds/boardingRate,seconds/2),finish=Math.max(start,seconds-.48/boardingRate)
+  const pivotSeconds=plan.lead?leadPivot:pivot
+  const start=Math.min(pivotSeconds,seconds/2),finish=Math.max(start,seconds-finishTime)
   // Pick the winding at the start of the final pivot. On exit the tangent
   // can become exactly opposite the doorway while the turn is in progress.
   // Keep both pivots in one continuous angle range, even on a random seek.
@@ -287,10 +295,9 @@ export function driverPose(t,v,time){
 export function transferPose(plan,v,time){
   const {foot,seat,style,side}=plan
   const progress=Math.min(1,Math.max(0,(time-plan.start)/plan.duration))
-  // The lead-in, lift and seat all use the original local phase clock.
-  const scale=transferScale(plan.kind,plan.out),elapsed=(time-plan.start)/scale
+  const elapsed=time-plan.start
   const {route}=plan
-  const clock=plan.out?plan.duration/scale-elapsed:elapsed
+  const clock=plan.out?plan.duration-elapsed:elapsed
   if(plan.lead){
     const c=Math.cos(v.yaw),s=Math.sin(v.yaw),{seconds,points}=plan.lead
     const finalYaw=v.yaw-side*Math.PI/2
@@ -319,7 +326,7 @@ export function transferPose(plan,v,time){
   }
   if(!plan.victim&&(route||plan.handle)){
     const begin=route?.09:0
-    const elapsed=clock-(route?.seconds||0),rate=(1-begin)/duration[style]
+    const elapsed=clock-(route?.seconds||0),rate=(1-begin)/seatTime(plan.kind,plan.out,style)
     const latch=(.218-begin)/rate,swing=.143/rate+(plan.handle||0)
     const handTime=(plan.handle||0)*Math.min(1,Math.max(0,(elapsed-latch)/swing))
     let clockPhase=begin+(elapsed-handTime)*rate

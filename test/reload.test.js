@@ -6,11 +6,11 @@ import {cadence} from '../public/gun-preview.js'
 import {heldClip} from '../public/stance.js'
 import {stepSeconds as dt,wireNumber} from '../public/sync.js'
 
-// Full magazine duration and independent shot interval before the speed change.
+// Final wall-clock seconds. Fractional ticks must not round up a whole step.
 const baseline=[
-  [2,1.3,.24],[3,1.7,.09],[4,2.3,.8],[5,2,7/30],[6,2.6,1.3],
-  [11,1.65,.43],[12,1.55,.22],[13,1.93,.12],[14,2.7,.46],[15,1.83,.18],
-  [16,2.45,.32],[17,3.55,1.95],[18,2.36,.59],[19,4.9,1/18],[20,3.2,3.2],[21,3,.68]
+  [2,13/15,.12],[3,17/15,.045],[4,23/15,.4],[5,4/3,7/60],[6,26/15,.65],
+  [11,1.1,.215],[12,31/30,.11],[13,193/150,.06],[14,1.8,.23],[15,1.22,.09],
+  [16,49/30,.16],[17,71/30,.975],[18,118/75,.295],[19,49/15,1/36],[20,32/15,16/15],[21,2,.34]
 ]
 const ticks=seconds=>Math.ceil(seconds/dt-1e-8)
 const shells=k=>k===4||k===21
@@ -31,18 +31,18 @@ function stage(k,ammo=0,reserve=weapons[k].clip+3){
   return {p,w,mag,step,shots,car,cop}
 }
 
-test('all firearms use half shot intervals independently of faster loads and unchanged rotary spool',()=>{
+test('all firearms use fixed independent shot intervals and reload clocks and unchanged rotary spool',()=>{
   assert.deepEqual([...weapons.keys()].filter(isGun),baseline.map(([k])=>k))
   assert.equal(weapons[19].spinUp,.45)
-  for(const [k,old,rate] of baseline){
-    assert.equal(weapons[k].reload,old/1.5)
-    assert.equal(weapons[k].rate,rate/2)
-    const seconds=k===20?old/1.5:rate/2
+  for(const [k,duration,rate] of baseline){
+    assert.equal(weapons[k].reload,duration)
+    assert.equal(weapons[k].rate,rate)
+    const seconds=k===20?duration:rate
     assert.ok(Math.abs(cadence(k)-seconds*1000)<1e-8)
   }
 })
-for(const [k,old] of baseline)test('reload timing · '+weapons[k].name+' · manual and dry fire',()=>{
-  const duration=old/1.5,capacity=weapons[k].clip
+for(const [k,duration] of baseline)test('reload timing · '+weapons[k].name+' · manual and dry fire',()=>{
+  const capacity=weapons[k].clip
   for(const manual of [true,false]){
     const {p,w,mag,step,shots}=stage(k)
     if(manual)w.act(p.id,'reload')
@@ -185,7 +185,7 @@ test('reload police sidearm every sixth shot without shortening ordinary police 
   assert.equal(cop._.cooldown,1.18)
   cop._.cooldown=0
   w.police(cop,dt)
-  assert.equal(cop._.cooldown,1.8/1.5)
+  assert.equal(cop._.cooldown,1.2)
   cop.age=.24
   w.police(cop,dt)
   assert.equal(cop.action,'reload')

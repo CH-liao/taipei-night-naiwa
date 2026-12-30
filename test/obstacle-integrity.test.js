@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {decor,blocks,solids,terrain,bridgeY,expressY,basement,regionRoads} from '../public/world-regions.js'
 import {ground,walls,nearbyWalls,expressRoads,marinas} from '../public/map.js'
+import {viaductY,spurY,cutY} from '../public/frontier.js'
 import {moveBody} from '../public/rules.js'
 import {foundation,cornerDistance} from '../public/sky-collision.js'
 import {stuntSurface} from '../public/stunts.js'
@@ -27,12 +28,26 @@ function footprint(a,b,gap=0){
   return abs(a.x-b.x)<(a.w+b.w)/2+gap-epsilon&&abs(a.z-b.z)<(a.d+b.d)/2+gap-epsilon
 }
 
+const aircraft=decor.filter(o=>o.kind==='frontier'&&['plane','liner'].includes(o.part))
+const rockFaces=decor.filter(o=>o.kind==='frontier'&&o.part==='outcrop')
+const onRock=b=>rockFaces.some(o=>o.x===b.x&&o.z===b.z&&o.w===b.w&&o.d===b.d)
+const atStairs=b=>abs(b.x-323)<2&&abs(b.z+679.6)<2
 // These joints deliberately share material. E.g. a guide is bolted to the
 // shaft, a flue enters its pad and the two exterior hall walls share a jamb.
 function joint(a,b){
   if(a.style>b.style)return joint(b,a)
   const pair=a.style+'/'+b.style
   switch(pair){
+    case 'perimeter/perimeter':return (a.w===.24)!==(b.w===.24)
+    case 'airliner/perimeter':return atStairs(a)&&a.airliner
+    case 'airliner/outer':return atStairs(a)&&atStairs(b)&&a.airliner
+    case 'outer/step':return atStairs(a)&&atStairs(b)&&b.airliner
+    case 'outer/perimeter':return atStairs(a)||a.w===.43||a.w===.67
+    case 'outer/outer':{
+      if(atStairs(a)&&atStairs(b))return true
+      if(a.w>b.w)return jointOuter(b,a)
+      return jointOuter(a,b)
+    }
     case 'signalHead/signalPost': return a.signal===b.signal
     case 'factory/factory':case 'station/station': return min(a.w,a.d,b.w,b.d)<=.61
     case 'flue/worksBase':return a.x===b.x&&abs(a.z-b.z)===2
@@ -46,6 +61,15 @@ function joint(a,b){
     case 'dropGuide/dropShaft':return abs(a.x-b.x)<2&&abs(a.z-b.z)<2
     default:return false
   }
+}
+
+function jointOuter(a,b){
+  // Gate bollard and foot, hangar corner, two adjoining pieces of island rock.
+  if(a.w===.43&&b.w===.67&&a.x===b.x)return true
+  if(a.w===1.2&&b.w===56&&abs(a.x-b.x)===28&&b.z-a.z===23)return true
+  if(a.w===3&&b.w===5&&abs(a.x-b.x)===3&&a.z-b.z===3)return true
+  if(onRock(a)&&onRock(b))return true
+  return a.hidden&&b.hidden&&aircraft.some(o=>[a,b].every(c=>c.x===o.x&&abs(c.z-o.z)<=2))
 }
 
 test('every sector volume is resident in the wall index, with valid extents and cut planes',()=>{
@@ -78,6 +102,8 @@ test('terrain, decks and actual structural joints support walls and suspended fi
   // cantilevers. Two disconnected pieces cannot vouch for each other.
   const attached=new Set(walls.filter(b=>b.base<=terrain(b.x,b.z)+.08||
     b.style==='rail'&&b.x<0&&b.base<=bridgeY(b.x)||
+    b.style==='outer'&&b.d===.34&&abs(b.z)===10.83&&b.base<=viaductY(b.x)||
+    b.style==='outer'&&b.w===.33&&b.base<=spurY(b.z)||
     b.style==='acoustic'&&b.base<=expressY(b.z)))
   let rest=walls.filter(b=>!attached.has(b))
   while(rest.length){
@@ -105,17 +131,21 @@ test('road envelopes, including taxiways, ramps and lower crossings, stay clear 
   for(const b of walls)if(b.style)for(const r of roads){
     const x=min(r.x2,max(r.x1,b.x)),z=min(r.z2,max(r.z1,b.z))
     if(abs(x-b.x)>=(r.w+b.w)/2-epsilon||abs(z-b.z)>=(r.w+b.d)/2-epsilon)continue
-    const y=r.type==='bridge'?bridgeY(x):r.type==='express'?expressY(z):
+    const y=r.type==='flyover'?viaductY(x):r.type==='slip'?spurY(z):r.type==='underpass'?cutY(z):
+      r.type==='bridge'?bridgeY(x):r.type==='express'?expressY(z):
       r.type==='parking'?(basement(x,z)??0):r.z1===-480&&r.z2===-480?0:terrain(x,z)
     if(b.base>=y+3.5||top(b)<=y+.015)continue
     // Structural rails stand on the outside curb, never inside the
     // driving channel. The lower street still checks those same rails.
+    if(r.type==='ridge'&&b.style==='rail'&&abs(b.z-z)-b.d/2>=5)continue
+    if(r.type==='flyover'&&b.style==='outer'&&abs(b.z-z)-b.d/2>=10.5)continue
+    if(r.type==='slip'&&b.style==='outer'&&abs(b.x-x)-b.w/2>=6.7)continue
     if(r.type==='bridge'&&['pylon','rail'].includes(b.style)&&abs(b.z-z)-b.d/2>=8)continue
     if(r.type==='express'&&['acoustic','railFoot'].includes(b.style)&&abs(b.x-x)-b.w/2>=9.7)continue
     assert.fail(name(b)+' at '+JSON.stringify(r))
   }
   for(const m of marinas){
-    const end=m.west?-217:-96
+    const end=m.coast?-1092:m.west?-217:-96
     // Each gangway must have a continuous 2 m approach including the
     // marked boarding point. At Dadaocheng the signal is north of it.
     function clear(side){

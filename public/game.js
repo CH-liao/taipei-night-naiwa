@@ -1,7 +1,7 @@
 import {qualityName} from './quality.js'
 import {flightKeys,flies} from './flight-input.js'
 import {saucer,gunOf,isGunner,canMagnify,guided,hasSecondary,missileMode,fighter} from './gunnery.js'
-import {isMelee,isGun,isSniper,scopedRifle,fireInterval,fistHoldDelay,categoryOf,groups} from './arsenal.js'
+import {WEAPON,isMelee,isGun,isSniper,scopedRifle,fireInterval,fistHoldDelay,categoryOf,groups} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
 import {resolveKey,keyHint,shortcut} from './controls.js'
@@ -739,7 +739,7 @@ function eventEffect(e){
     if(e.type==='crash')play(e.face==='scrape'?'scrape':'crash',level*min(1,.25+e.speed/20))
     else if(e.type!=='shot'){
       play(ordnanceCue(e),level*min(1,(e.radius??5)/5))
-      if(e.weapon!==7&&e.radius>=3)play('afterburn',level)
+      if(e.weapon!==WEAPON.STUN&&e.radius>=3)play('afterburn',level)
     }
     else{
       const cue=shotCue(e)
@@ -751,7 +751,7 @@ function eventEffect(e){
         }
         return
       }
-      if(cue)play(cue.sound,e.weapon===12?max(0,1-hypot(me.x-e.x,me.z-e.z)/15):level)
+      if(cue)play(cue.sound,e.weapon===WEAPON.SILENCED_PISTOL?max(0,1-hypot(me.x-e.x,me.z-e.z)/15):level)
     }
   }
   if((e.type==='buy'||e.type==='delivery')&&e.id===me.id)sound('ui')
@@ -781,7 +781,7 @@ window.addEventListener('wheel',e=>{
   // Mounted pairs have a dedicated binding, independent of quick swapping handheld weapons.
   if(me.vehicle&&!me.rideGun&&hasSecondary(me.kind)){
     const body=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
-    if(!isGunner(body,me)||e.ctrlKey&&!flightModifier(e))return
+    if(!isGunner(body,me)||e.ctrlKey)return
     e.preventDefault()
     if(view.bombSight||!mountedStep(e))return
     coax=!coax
@@ -815,8 +815,6 @@ window.addEventListener('wheel',e=>{
   }
 },{passive:false})
 const held=k=>keys.has(k)
-const piloting=()=>me?.hp&&me.vehicle&&me.seat===0&&flies(me.kind)
-const flightModifier=e=>piloting()&&!e.altKey&&!e.metaKey&&(e.ctrlKey||e.code==='ControlLeft'||e.code==='ControlRight')
 const shifts=new Set()
 // A chrome shortcut can be handled before the page ever sees W. Offer the
 // browser's own close confirmation only while that risky chord is in use.
@@ -836,7 +834,7 @@ function interruptChord(e){
   resetInput()
   chord=true
   window.addEventListener('beforeunload',guardClose)
-  notify(keyHint(options.keys,me.vehicle?'放開組合鍵。飛行用 Ctrl 爬升，Shift 下降':'放開組合鍵。C 蹲下，V 閃避，Shift 衝刺'))
+  notify(keyHint(options.keys,me.vehicle?'放開組合鍵。飛行用 空白 爬升，Shift 下降':'放開組合鍵。C 蹲下，V 閃避，Shift 衝刺'))
 }
 const wheelKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','KeyC','Space'])
 function windup(heavy=false){
@@ -845,7 +843,7 @@ function windup(heavy=false){
   if(isGun(weapon)||!me.hp||me.bail||me.vehicle||me.reload||now<view.readyAt||heavy&&!isMelee(weapon))return
   if(!isMelee(weapon)&&!me.inventory[weapon]?.ammo)return
   const due=isMelee(weapon)?now:view.readyAt
-  if(weapon===0){
+  if(weapon===WEAPON.FIST){
     if(now<view.fistRepeatAt)return
     view.fistRepeatAt??=now+1000*fistHoldDelay
   }
@@ -866,7 +864,7 @@ function previewGun(now){
   if(!me||!me.hp||leaving||backoff||ws?.readyState!==WebSocket.OPEN||
      wheel.active||picker.held||panel.open||document.hidden||now-lastFrame>500)return
   gun.frame(me,now,previewRound)
-  if(me.weapon===19&&gun.startSpin()){
+  if(me.weapon===WEAPON.GATLING&&gun.startSpin()){
     sound('spool')
     view.motor=now/1000
   }
@@ -991,13 +989,10 @@ document.addEventListener('keydown',e=>{
       clearChord()
       keys.add(e.code)
       window.addEventListener('beforeunload',guardClose)
-      if(piloting())input()
     }
     return
   }
-  if(flightModifier(e)&&!leaving&&!backoff&&!interrupted){
-    if(!['KeyW','KeyS','KeyA','KeyD','Space','KeyX','ShiftLeft','KeyC','KeyR'].includes(code))return interruptChord(e)
-  }else if(shortcut(e))return interruptChord(e)
+  if(shortcut(e))return interruptChord(e)
   if(chord)clearChord()
   if(!code){if(e.code==='Tab')e.preventDefault();return}
   // Includes Shift+Tab and remapped browser Find or scroll keys. Do this
@@ -1156,7 +1151,7 @@ document.addEventListener('keyup',e=>{
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
   if(interrupted)return
-  if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring||chord||shortcut(e)&&!flightModifier(e))return
+  if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring||chord||shortcut(e))return
   const locked=document.pointerLockElement===canvas
   if(!locked&&(e.button===1||options.dragRight&&e.button===2))look.reset(e,performance.now())
   if(!cameraControl){
@@ -1253,13 +1248,13 @@ function predict(dt,t){
       view.kickX=(view.kickX||0)*damp
       view.kickY=(view.kickY||0)*damp
     }
-    if(!held('fire')||me.weapon!==19||me.overheat||!me.inventory[19]?.ammo||me.reload)view.motor=null
+    if(!held('fire')||me.weapon!==WEAPON.GATLING||me.overheat||!me.inventory[WEAPON.GATLING]?.ammo||me.reload)view.motor=null
   }
   view.predictedCar=me.transfer?null:movement.frame(dt,controls(),me,state,t)
   let siren=0
   for(const car of state.vehicles.values())if(car.siren)siren=max(siren,1-hypot(car.x-me.x,car.z-me.z)/42)
   environment(me,room.tick/30,view.yaw)
-  ambience(view.predictedCar??v,t/1000,held('Space'),siren,undefined,options.firstPerson,state,me,view.yaw)
+  ambience(view.predictedCar??v,t/1000,!flies(me.kind)&&held('Space'),siren,undefined,options.firstPerson,state,me,view.yaw)
 }
 function rotateIndicator(element,angle){
   if(Math.abs(angle-element.lastBearing)<.002)return

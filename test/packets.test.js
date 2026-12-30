@@ -4,7 +4,7 @@ import {once} from 'node:events'
 import {createServer} from 'node:http'
 import {setTimeout as delay} from 'node:timers/promises'
 import WebSocket from 'ws'
-import {multiplayer,SnapshotPressure} from '../network.js'
+import {multiplayer,SnapshotPressure,quickRoom} from '../network.js'
 import {World} from '../sim.js'
 import {delta,groups,indexFrame,sendAt,stepSeconds,unpack,wireNumber} from '../public/sync.js'
 
@@ -101,7 +101,7 @@ async function fixture(t,syncHz,pressure){
     for(const s of wss.clients)s.terminate()
     server.close()
   })
-  const connect=async(sync,code,resume)=>{
+  const connect=async(sync,code,resume,mode)=>{
     const ws=new WebSocket('ws://127.0.0.1:'+server.address().port+'/play')
     const peer={ws,seen:[],hits:[],state:{},frames:[],full:0,compact:0,kits:0}
     peers.push(peer)
@@ -122,7 +122,7 @@ async function fixture(t,syncHz,pressure){
       }
     })
     await once(ws,'open')
-    ws.send(JSON.stringify({type:'join',mode:code?'join':'create',name:'user',code,sync,resume}))
+    ws.send(JSON.stringify({type:'join',mode:mode??(code?'join':'create'),name:'user',code,sync,resume}))
     await until(()=>peer.frames.length>0)
     return peer
   }
@@ -305,7 +305,7 @@ test('fixed test rates remain fixed with two active rooms',async t=>{
   for(const peer of [a,b])assert.ok(peer.frames.every(f=>f.hz===20))
 })
 
-test('two live rooms halve snapshots only, with a quiet period and uninterrupted firefight and replay history',async t=>{
+test('two healthy rooms retain full snapshots, three halve snapshots only, with a quiet period and uninterrupted firefight and replay history',async t=>{
   const {connect,socket}=await fixture(t)
   const a=await connect(2),b=await connect(2,a.code),legacy=await connect(undefined,a.code)
   const peers=[a,b,legacy],room=socket(a).room,w=room.world
@@ -343,6 +343,9 @@ test('two live rooms halve snapshots only, with a quiet period and uninterrupted
   a.ws.send(JSON.stringify({type:'act',action:'equip',value:2}))
   await until(()=>n>=8)
   await trigger(1)
+  const other=await connect(2)
+  assert.equal(other.syncHz,30)
+  checkRate(30)
   const second=await connect(2)
   assert.equal(second.syncHz,15)
   await until(()=>a.frames.at(-1).hz===15&&n>24)
@@ -377,4 +380,28 @@ test('two live rooms halve snapshots only, with a quiet period and uninterrupted
     }
     assert.equal(p.state.players.get(b.id).hp,0)
   }
+})
+
+test('quick joins fill eight live seats before creating a second public room',async t=>{
+  const {connect,socket}=await fixture(t)
+  const peers=[]
+  for(let i=0;i<9;i++)peers.push(await connect(3,undefined,undefined,'quick'))
+  assert.ok(peers.slice(0,8).every(p=>p.code===peers[0].code))
+  assert.notEqual(peers[8].code,peers[0].code)
+  assert.equal(socket(peers[0]).room.members.size,8)
+  assert.equal(socket(peers[8]).room.members.size,1)
+})
+
+test('quick prefers real players and reserves pending and disconnected seats',()=>{
+  function room(online,reserved=0,pending=0){
+    const members=new Map()
+    for(let i=0;i<online+reserved;i++)members.set(i,{ws:i<online})
+    return {members,pending}
+  }
+  const full=room(6,1,1),empty=room(0,6),quiet=room(1,5),busy=room(4)
+  const rooms=[full,empty,quiet,{...room(7),private:true},{...room(7),locked:true},busy]
+  assert.equal(quickRoom(rooms),busy)
+  busy.locked=true
+  assert.equal(quickRoom(rooms),quiet)
+  assert.equal(quickRoom([full]),undefined)
 })

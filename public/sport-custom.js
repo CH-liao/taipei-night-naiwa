@@ -1,5 +1,5 @@
 import {Color,MathUtils} from 'three'
-import {parts,carbon,enamel,chrome} from './coach.js'
+import {parts,carbon,enamel,chrome,paintColumn} from './coach.js'
 
 const {abs,min,max}=Math
 const paints=new WeakMap(),tints=new WeakMap()
@@ -36,6 +36,7 @@ export function sportGlass(base,kit){
 // Only classify the original vertices once. The same indices are used by
 // the fixed body, open doors, and damaged panels, even after a repair.
 const regions=new WeakMap()
+const plain=paintColumn(0),bodyPaint=paintColumn(1),darkTrim=paintColumn(2)
 function classify(geometry,shell,seatZ,seatY){
   const {position,uv}=geometry.attributes
   const {front,rear,r,tire,x,cTop,aTop,cap,aBase,nose}=shell
@@ -52,19 +53,19 @@ function classify(geometry,shell,seatZ,seatY){
     }
     const q=z-seatZ
     const dash=q>.443&&q<.76&&y>seatY+.342&&y<seatY+.486
-    if((slot===64||slot===13)&&(dash||q>.60&&q<.83&&y>seatY+.426&&y<seatY+.66)&&u<.95){
+    if((slot===darkTrim||slot===plain)&&(dash||q>.60&&q<.83&&y>seatY+.426&&y<seatY+.66)&&u<.95){
       groups.dash.push(offset)
       continue
     }
-    if(slot===13&&u>brake-.03&&u<brake+.001&&abs(y-r)<.28*r){
+    if(slot===plain&&u>brake-.03&&u<brake+.001&&abs(y-r)<.28*r){
       const dz=(z>0?front:-rear)-z
       if(dz>.29*r&&dz<.58*r)groups.calipers.push(offset)
       continue
     }
-    if((slot===38||slot===13)&&z>=cTop-.001&&z<=aTop+.001&&u<x*cap+.001&&
+    if((slot===bodyPaint||slot===plain)&&z>=cTop-.001&&z<=aTop+.001&&u<x*cap+.001&&
         abs(y-shell.topY(z,u/(x*cap)))<.03){
       groups.top.push(offset)
-    }else if(slot===38&&z>=aBase-.001&&z<=nose+.001){
+    }else if(slot===bodyPaint&&z>=aBase-.001&&z<=nose+.001){
       if(!hood.has(z))hood.set(z,shell.lid(z))
       if(hood.get(z).some(([a,b])=>abs(u-a)<.00001&&abs(y-b)<.00001))groups.top.push(offset)
     }
@@ -83,7 +84,7 @@ export function sportColours(src,dst,kit,shell,spec){
     for(const j of group){
       const index=j/3*2
       const shade=min(1.08,c[j]/max(1,src.attributes.color.array[j]))
-      uv[index]=13
+      uv[index]=plain
       uv[index+1]=row
       for(let k=0;k<3;k++)c[j+k]=min(255,Math.round(rgb[k]*shade))
     }

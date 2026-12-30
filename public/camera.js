@@ -15,7 +15,7 @@ import {motorBounds} from './roadside.js'
 import {nearbyWalls,ground,water} from './map.js'
 import {seaFloor} from './fleet-craft-physics.js'
 import {deckPose,smoothDeck} from './fleet-craft-deck.js'
-import {boardingRate,transferPose} from './boarding.js'
+import {transferPose} from './boarding.js'
 import {boardingBend,easePhase,roofTuck} from './boarding-motion.js'
 import {ridingPitch} from './look.js'
 
@@ -198,7 +198,7 @@ function exitLook(frame,v,plan){
   }
   const tilt=car?-.1+.175*easePhase(t,.475,.761)-.292*easePhase(t,.021,.26)*(1-easePhase(t,.41,.56)):
     -.09+.09*easePhase(t,.64,.95)-.371*easePhase(t,.02,.26)*(1-easePhase(t,.465,.682))
-  return {heading,tilt,speed:car?4.13:3.29,ramp:easePhase(1-t,0,.043)}
+  return {heading,tilt,speed:car?5.59:4.45,ramp:easePhase(1-t,0,.043)}
 }
 
 // Keep a walk around the far bumper on the outside of the car. A helmet
@@ -264,15 +264,15 @@ function pullLook(){
         tilt+=.466*easePhase(t,.387,.569)*(1-easePhase(t,.695,.827))
       }
     }
-    const speed=exit?exit.speed:first?3.29:plan.victim?2.27:1.98
-    const step=min(.065,dt*boardingRate)*(exit?exit.ramp:1)
+    const speed=exit?exit.speed:first?4.45:plan.victim?3.07:2.68
+    const step=min(.048,dt)*(exit?exit.ramp:1)
     if(!manualYaw){
-      const move=arc(heading-view.yaw)*(1-Math.exp(-step*9.8))
+      const move=arc(heading-view.yaw)*(1-Math.exp(-step*13.26))
       view.yaw+=min(speed*step,max(-speed*step,move))
     }
     if(!manualPitch){
-      const move=(tilt-view.pitch)*(1-Math.exp(-step*6.7))
-      view.pitch+=min(step,max(-step,move))
+      const move=(tilt-view.pitch)*(1-Math.exp(-step*9.06))
+      view.pitch+=min(1.353*step,max(-1.353*step,move))
     }
     lastYaw=view.yaw
     lastPitch=view.pitch
@@ -337,8 +337,7 @@ export function followCamera(camera){
     if(!me){mode=null;return}
     const {settings}=view
     const frame=me.transfer&&pos.phase!=null?pos:null
-    // Match the damping and maximum camera travel to the shortened transfer.
-    if(frame&&me.transfer.kind==='stealth')dt/=.7
+    const stealthTransfer=frame&&me.transfer.kind==='stealth'
     // Hold a clear side view below the rotor disc while the passenger
     // steps through the opening. A flight deck needs the full travel time.
     const sideHold=frame&&!settings?.firstPerson&&['heli','vtol','gunship'].includes(me.transfer.kind)
@@ -354,8 +353,8 @@ export function followCamera(camera){
       me.transfer?.victim||settings?.firstPerson||fanExit||me.transfer?.route?me.transfer:null,!!settings?.firstPerson,dt)
     const sideView=frame&&(!pulling||fanExit||me.transfer.route&&!me.transfer.victim)&&!settings?.firstPerson&&!settings?.steady&&settings?.follow!=='off'&&!view.rear
     const shot=sideView&&(cars.has(me.vehicle)||craft?.has(me.vehicle))&&accessShots[me.kind]
-    const walkTime=shot?(me.transfer.out?1-frame.progress:frame.progress)*me.transfer.duration/(me.transfer.kind==='stealth'?.7:1):0
-    const arrival=shot?easePhase(walkTime,0,.56/boardingRate):0
+    const walkTime=shot?(me.transfer.out?1-frame.progress:frame.progress)*me.transfer.duration:0
+    const arrival=shot?easePhase(walkTime,0,stealthTransfer?.29:.414):0
     const handoff=shot?easePhase(frame.phase,shot[3],.986):0
     const crouched=sideView&&riderEye[me.kind]?easePhase(frame.phase,.09,.33)*(1-easePhase(frame.phase,.74,.95)):0
     const aim=!frame&&view.aim
@@ -743,7 +742,7 @@ export function followCamera(camera){
       const {hard,soft}=wallRange(origin,arm,length,poles,eye?easePhase(transit,.18,.9):0,
         riderEye[me.kind]&&seated&&!firstPerson?(frame?easePhase(frame.phase,0,.245):1):0)
       const desired=soft/length
-      const response=desired<range?26:5.2
+      const response=stealthTransfer?(desired<range?37.14:7.43):(desired<range?26:5.2)
       range=reset?desired:min(hard/length,range+(desired-range)*(1-Math.exp(-dt*response)))
     }
     let distance=range*length
@@ -773,14 +772,15 @@ export function followCamera(camera){
     }
     // The longest runway chase arms can take a few more frames to
     // reach full extension. Continue the same speed limit over the seam.
-    if(reset||firstPerson||!seated||rear||frame&&!shot||me.vehicle!==settling)settling=null
+    const boardingJet=sideView&&me.kind==='bizjet'&&!me.transfer.out
+    if(reset||firstPerson||!seated||rear||frame&&!shot&&!boardingJet||me.vehicle!==settling)settling=null
     if((sideView||settling)&&!reset){
       // A large roof or a column just outside the centre ray can shorten
       // a long chase arm by metres. Limit the dolly and recheck the new
       // segment so smoothing can never move the lens through a wall.
-      const move=p.distanceTo(lastLens),limit=dt*(frame&&me.transfer.kind==='stealth'?17.85:23)
+      const move=p.distanceTo(lastLens),limit=dt*(stealthTransfer?30:shot&&me.kind==='gunship'?27:23)
       if(move>limit&&(move<9||shot||settling)){
-        if(shot&&!me.transfer.out)settling=me.vehicle
+        if((shot||boardingJet)&&!me.transfer.out)settling=me.vehicle
         p.lerp(lastLens,1-limit/move)
         arm.copy(p).sub(origin)
         distance=arm.length()
@@ -792,7 +792,7 @@ export function followCamera(camera){
     if(shot){
       look.copy(walkOrigin)
       look.y-=.55
-      const track=easePhase(walkTime,0,.19/boardingRate)*(1-handoff)
+      const track=easePhase(walkTime,0,stealthTransfer?.098:.14)*(1-handoff)
       dir.lerp(look.sub(p).normalize(),track).normalize()
     }else if(sideView){
       const k=easePhase(frame.phase,me.transfer.route?.09:0,.214)*(1-easePhase(frame.phase,longCab?.695:.635,.991))

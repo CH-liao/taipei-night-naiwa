@@ -30,7 +30,7 @@ test('space is never throttle, preserves land braking, on foot jump and X boost'
     const current=flightKeys(kind,k=>k==='Space')
     assert.ok(!current.sprint&&!current.z)
     if(flies(kind)){
-      assert.ok(!current.jump&&!current.brake)
+      assert.ok(current.jump&&!current.brake)
       assert.ok(flightKeys(kind,k=>k==='KeyX').nitro)
     }else assert.ok(current.brake&&current.jump)
   }
@@ -123,7 +123,7 @@ test('gunship rotary only, 216 projectiles in 5 seconds, including held lock and
     close(g._.gun.blast,8*1.1)
     close(g._.gun.radius,1.25*1.7)
     close(g._.gun.structure,3.4*1.1*2)
-    assert.equal(g._.gun.vehicleMultiplier,2)
+    assert.equal(g.chain,true)
   }
 })
 test('short rotary taps never inherit unused credit across idle ticks',()=>{

@@ -86,7 +86,7 @@ table(['動作','接地對數','中位 mm','P95 mm','最大 mm'],gait),
 '每組兩跳，三種往返延遲各有一般和突發長幀兩條路線。最大移動含整段長幀正常路程。垂直殘差按重力與前幀速度推算。異常計一次路線內起落次數不符或下墜時反向。',
 table(['版本','Hz','路線','異常','最慢離地 ms','最高 m','上升 m/s','最大移動 m','垂直殘差 m'],jumps),
 '## 各級裝甲倍率',
-table(['車','普通','爆炸','重擊','碰撞','衝量','乘員'],Object.entries(armor).map(([k,a])=>[k,...Object.values(a)]))
+table(['車',...Object.keys(armor.tank)],Object.entries(armor).map(([k,a])=>[k,...Object.values(a)]))
 ]
 mkdirSync(dest,{recursive:true})
 writeFileSync(dest+'vehicle-motion-metrics.md',sections.join('\n\n')+'\n')

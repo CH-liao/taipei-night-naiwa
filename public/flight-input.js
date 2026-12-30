@@ -6,7 +6,7 @@ export function flightKeys(kind,held){
   const sprint=!air&&held('ShiftLeft')
   return {
     fire:held('fire'),
-    crouch:held(air?'ShiftLeft':'KeyC'),jump:air?held('ControlLeft')||held('ControlRight'):held('Space'),
+    crouch:held(air?'ShiftLeft':'KeyC'),jump:held('Space'),
     sprint,brake:air?back&&forward:held('Space'),
     ...(helicopter(kind)&&{rotorStart:forward}),
     ...(air&&{flight:true,z:Number(forward)-Number(back),nitro:!back&&nitrous(kind)&&held('KeyX')})

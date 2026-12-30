@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {parts,finish,chrome,carbon,dark,rubber} from './coach.js'
-import {weapons,categoryOf,isGun} from './arsenal.js'
+import {WEAPON,weapons,categoryOf,isGun} from './arsenal.js'
 import {barrelLengths,clipPosition} from './stance.js'
 
 const {PI,sin,cos,min,max}=Math
@@ -36,7 +36,7 @@ function mesh(name,geometry){
 }
 function payload(k,m,offset=0){
   const {turn,add,rail,stamp}=m
-  if(k===20){
+  if(k===WEAPON.ROCKET){
     const cone=(c,profile)=>turn(c,profile.map(([z,r])=>[z+offset,r]),0,0)
     cone(steel,[[-.18,0],[-.18,.041],[.05,.041],[.07,.059],[.143,.059],[.21,.014],[.212,0]])
     cone(0x687452,[[.041,.042],[.071,.063],[.14,.063],[.198,.025]])
@@ -46,11 +46,11 @@ function payload(k,m,offset=0){
       const a=i*PI/2
       add(carbon,.057*cos(a),.057*sin(a),offset-.125,.05,.006,.077,0,0,a)
     }
-  }else if(k===21){
+  }else if(k===WEAPON.GRENADE_LAUNCHER){
     turn(brass,[[-.078,0],[-.078,.048],[.021,.048],[.022,0]],0,0)
     turn(0x658062,[[0,.046],[.045,.046],[.073,.027],[.079,0]],0,0)
     turn(0xff7e21,[[.021,.048],[.037,.048]],0,0)
-  }else if(k===22){
+  }else if(k===WEAPON.SMOKE){
     const shell=(c,r)=>turn(c,r,0,0,true)
     shell(steel,[[-.118,0],[-.118,.062],[-.105,.065],[.081,.065],[.092,.054],[.094,0]])
     shell(ivory,[[-.081,.066],[.058,.066]])
@@ -63,7 +63,7 @@ function payload(k,m,offset=0){
     add(chrome,0,.128,.018,.041,.018,.109)
     rail(alloy,[0,.133,.066],[0,.027,.079],.032,.014)
     stamp(hoop,chrome,-.024,.122,-.044,.03,.03,.03,0,PI/2)
-  }else if(k===23){
+  }else if(k===WEAPON.MOLOTOV){
     const bottle=(c,r)=>turn(c,r,0,0,true,20)
     bottle(0x17483c,[[-.184,0],[-.184,.057],[-.167,.069],[.026,.069],[.067,.052],[.084,.031],[.167,.028],[.17,0]])
     bottle(0xbd7736,[[-.123,.07],[-.034,.07]])
@@ -77,20 +77,20 @@ function payload(k,m,offset=0){
 export function projectileModel(k){
   const group=new T.Group()
   const body=mesh(['rocket','grenadeRound','smokeTin','fireBottle'][k-20],packed('payload'+k,m=>payload(k,m)))
-  if(k===20)body.scale.multiplyScalar(1.8)
+  if(k===WEAPON.ROCKET)body.scale.multiplyScalar(1.8)
   group.add(body)
   group.userData.update=g=>{
     if(!Number.isFinite(g.fuse))return
     const t=weapons[k].fuse-g.fuse
-    if(g.rest)body.rotation.set(k===23?-1.535:-1.43,.18,.2)
-    else if(k<22)body.rotation.set(-Math.atan2(g.vy,Math.hypot(g.vx,g.vz)),Math.atan2(g.vx,g.vz)-(g.yaw||0),t*7,'YXZ')
-    else body.rotation.set(t*(k===23?6:11),t*4,t*2)
+    if(g.rest)body.rotation.set(k===WEAPON.MOLOTOV?-1.535:-1.43,.18,.2)
+    else if(k<WEAPON.SMOKE)body.rotation.set(-Math.atan2(g.vy,Math.hypot(g.vx,g.vz)),Math.atan2(g.vx,g.vz)-(g.yaw||0),t*7,'YXZ')
+    else body.rotation.set(t*(k===WEAPON.MOLOTOV?6:11),t*4,t*2)
   }
   return group
 }
 
 function melee(k,{turn,rail,face,add}){
-  if(k===10){
+  if(k===WEAPON.KNIFE){
     for(const x of [-1,1]){
       const edge=[x*.009,0,.261]
       face(chrome,[[0,-.031,.081],[0,-.027,.238],[0,.017,.325],edge,[x*.01,0,.081]])
@@ -99,7 +99,7 @@ function melee(k,{turn,rail,face,add}){
     }
     add(alloy,0,0,.074,.038,.134,.018)
     turn(0x794531,[[-.133,.018],[-.126,.032],[.067,.032]],0,0)
-  }else if(k===9){
+  }else if(k===WEAPON.BAT){
     turn(0xb97842,[[-.137,0],[-.137,.04],[-.116,.043],[-.107,.027],[.08,.026],[.363,.044],[.496,.059],[.657,.061],[.69,.049],[.696,0]],0,0,false,20)
     for(const z of [.432,.471,.655])turn(0x492c27,[[z,.054],[z+.011,.056]],0,0)
     for(const y of [-.052,.052])rail(0xe2a561,[0,y,.544],[0,y*.91,.637],.029,.022)
@@ -130,8 +130,8 @@ function grip(k,{add,rail}){
   rail(chrome,[0,.055,.057],[0,.009,.072],.011,.009)
 }
 function butt(k,{add,rail,stamp}){
-  const wood=k===4||k===16,wire=k===3||k===13||k===15||k===21
-  const material=wood?accents[k]:skins[k],x=-.042,z=k===3?-.185:k===17?-.242:-.213
+  const wood=k===WEAPON.SHOTGUN||k===WEAPON.HEAVY_RIFLE,wire=k===WEAPON.SMG||k===WEAPON.TACTICAL_SMG||k===WEAPON.CARBINE||k===WEAPON.GRENADE_LAUNCHER
+  const material=wood?accents[k]:skins[k],x=-.042,z=k===WEAPON.SMG?-.185:k===WEAPON.HEAVY_SNIPER?-.242:-.213
   rail(material,[-.01,.086,-.03],[x,.061,z],wire?.039:.074,wire?.031:.078)
   if(wire)rail(steel,[0,.043,-.022],[x,-.03,z],.021,.021)
   else{
@@ -147,7 +147,7 @@ function optic(k,m){
   const {add,axle,turn,stamp}=m
   const scoped=categoryOf(k)===5
   if(scoped){
-    const r=k===17?.056:k===18?.039:.045,high=.208
+    const r=k===WEAPON.HEAVY_SNIPER?.056:k===WEAPON.MARKSMAN?.039:.045,high=.208
     for(const z of [.045,.222]){
       add(carbon,0,.166,z,.056,.058,.031)
       axle(steel,0,high,z-.012,z+.012,.041)
@@ -170,7 +170,7 @@ function optic(k,m){
       add(dark,d*.023,.158,-.021,.018,.028,.034)
       add(accents[k],d*.023,.165,-.039,.008,.009,.004)
     }
-    const front=barrelLengths[k]*(k===12?.535:.644)
+    const front=barrelLengths[k]*(k===WEAPON.SILENCED_PISTOL?.535:.644)
     add(carbon,0,.152,front,.019,.032,.033)
     add(accents[k],0,.161,front-.017,.008,.011,.005)
   }
@@ -179,8 +179,8 @@ function receiver(k,m){
   const {add,axle,turn,stamp,rail}=m
   const r=barrelLengths[k],cat=categoryOf(k),pistol=cat===1,shade=skins[k],tone=accents[k],clip=clipPosition(k,0)
   grip(k,m)
-  if(!pistol&&k!==19&&k!==20)butt(k,m)
-  if(k===19){
+  if(!pistol&&k!==WEAPON.GATLING&&k!==WEAPON.ROCKET)butt(k,m)
+  if(k===WEAPON.GATLING){
     turn(steel,[[-.129,0],[-.123,.102],[-.097,.115],[.191,.115],[.216,.102],[.24,.101]],0,.104)
     for(const z of [-.122,.134,.193])axle(carbon,0,.104,z,z+.023,.121)
     for(let j=0;j<8;j++){
@@ -192,7 +192,7 @@ function receiver(k,m){
     for(let i=0;i<9;i++)axle(brass,-.113,.033-i*.019,.033,.131,.009)
     return
   }
-  if(k===20){
+  if(k===WEAPON.ROCKET){
     turn(shade,[[-.387,.082],[-.372,.093],[-.291,.071],[.535,.071],[.558,.079],[.633,.079],[.634,.064]])
     for(const z of [-.38,-.234,-.185,.292,.536,.6])axle(rubber,0,.096,z,z+.023,z<-.32?.096:.081)
     for(let i=0;i<9;i++)axle(0x293629,0,.096,-.158+i*.035,-.133+i*.035,.074)
@@ -201,14 +201,14 @@ function receiver(k,m){
     optic(k,m)
     return
   }
-  if(k===21){
+  if(k===WEAPON.GRENADE_LAUNCHER){
     axle(steel,0,.091,.159,r,.066)
     for(let i=0;i<5;i++)axle(carbon,0,.091,.338+i*.033,.355+i*.033,.072)
     add(alloy,0,.131,.065,.089,.045,.29)
     optic(k,m)
     return
   }
-  const length=pistol?(k===12?.218:r*.81):min(.385,r*.68)
+  const length=pistol?(k===WEAPON.SILENCED_PISTOL?.218:r*.81):min(.385,r*.68)
   add(shade,0,pistol?.069:.094,(length-.056)*.5,.088,pistol?.052:.098,length+.056)
   for(const d of [-1,1]){
     const x=.044*d
@@ -222,30 +222,30 @@ function receiver(k,m){
     }
   }
   if(!pistol){
-    const end=r*(k===17?.59:.778)
+    const end=r*(k===WEAPON.HEAVY_SNIPER?.59:.778)
     axle(shade,0,.094,length*.6,end,.047)
     for(let i=0;i<9;i++)add(carbon,0,.145,.025+.031*i,.09,.013,.016)
-    if(k!==4)for(let i=0;i<7;i++){
+    if(k!==WEAPON.SHOTGUN)for(let i=0;i<7;i++){
       const z=length*.7+(end-length*.74)*i/7
       axle(i===0?tone:rubber,0,.094,z,z+.011,.051)
     }
-    if(k===13||k===15)add(rubber,0,.026,clip.grip,.064,.1,.059,-.05)
+    if(k===WEAPON.TACTICAL_SMG||k===WEAPON.CARBINE)add(rubber,0,.026,clip.grip,.064,.1,.059,-.05)
     if(cat===3)axle(steel,0,.044,.07,r*.9,.024)
-    if(k===17)for(const d of [-1,1])rail(carbon,[0,.076,.43],[d*.049,.028,.731],.018)
+    if(k===WEAPON.HEAVY_SNIPER)for(const d of [-1,1])rail(carbon,[0,.076,.43],[d*.049,.028,.731],.018)
   }
-  const wide=k===12||k===17||cat===3
+  const wide=k===WEAPON.SILENCED_PISTOL||k===WEAPON.HEAVY_SNIPER||cat===3
   axle(steel,0,.096,length*.82,r-.014,wide?.026:.022)
   const radius=wide?.04:.031
-  const z=k===12?.256:r-(k===17?.122:.056)
+  const z=k===WEAPON.SILENCED_PISTOL?.256:r-(k===WEAPON.HEAVY_SNIPER?.122:.056)
   turn(dark,[[z,radius],[r-.007,radius],[r,radius-.004],[r,.016],[r-.02,.016]])
   axle(rubber,0,.096,r-.024,r-.02,.019)
-  for(let i=0;i<(k===12?8:3);i++)axle(i===0?tone:alloy,0,.096,z+.014*i,z+.014*i+.006,radius+.0015)
+  for(let i=0;i<(k===WEAPON.SILENCED_PISTOL?8:3);i++)axle(i===0?tone:alloy,0,.096,z+.014*i,z+.014*i+.006,radius+.0015)
   optic(k,m)
 }
 
 function mechanism(k,{axle,add,turn,rail}){
   const cat=categoryOf(k),tip=barrelLengths[k]
-  if(k===19){
+  if(k===WEAPON.GATLING){
     for(let j=0;j<6;j++){
       const a=tau*j/6,x=.071*cos(a),y=.071*sin(a)
       axle(alloy,x,y,.182,tip-.071,.024)
@@ -256,7 +256,7 @@ function mechanism(k,{axle,add,turn,rail}){
     for(const z of [.245,.32,.6,.708])axle(carbon,0,0,z,z+.036,.101)
     axle(steel,0,0,.208,.758,.023)
   }else if(cat===1){
-    const end=k===12?.228:tip*.81,length=end+.054
+    const end=k===WEAPON.SILENCED_PISTOL?.228:tip*.81,length=end+.054
     add(skins[k],0,.109,end-length*.5,.083,.047,length)
     add(alloy,0,.129,end-length*.5,.064,.017,length)
     for(const d of [-1,1]){
@@ -268,8 +268,8 @@ function mechanism(k,{axle,add,turn,rail}){
     add(ivory,0,.15,end-.02,.006,.007,.006)
     add(steel,0,.098,-.056,.05,.038,.007)
     add(dark,0,.105,-.062,.012,.014,.006)
-    if(k===11)for(let i=0;i<5;i++)add(carbon,0,.137,.085+i*.027,.057,.006,.012)
-  }else if(k===4){
+    if(k===WEAPON.HEAVY_PISTOL)for(let i=0;i<5;i++)add(carbon,0,.137,.085+i*.027,.057,.006,.012)
+  }else if(k===WEAPON.SHOTGUN){
     const z=clipPosition(k,0).grip
     axle(accents[k],0,.035,z-.056,z+.12,.05)
     for(let j=0;j<9;j++)axle(0x5c3528,0,.035,z-.042+j*.017,z-.035+j*.017,.051)
@@ -283,17 +283,17 @@ function mechanism(k,{axle,add,turn,rail}){
 
 function feed(k,m){
   const {add,axle,turn}=m
-  if(k===20){
+  if(k===WEAPON.ROCKET){
     // The rear of the round is held at the marked grip. The nose remains
     // attached to that same transform while the player seats the round.
     payload(20,m,.411)
     axle(alloy,0,0,-.027,.258,.031)
     axle(steel,0,0,-.016,.046,.039)
-  }else if(k===19){
+  }else if(k===WEAPON.GATLING){
     add(0x53634b,.016,-.024,-.027,.234,.18,.172)
     for(const x of [-.07,0,.07])add(carbon,x,-.018,-.027,.017,.191,.181)
     add(brass,.118,-.058,-.027,.038,.024,.182)
-  }else if(k===21){
+  }else if(k===WEAPON.GRENADE_LAUNCHER){
     axle(skins[k],0,.036,-.104,.097,.125)
     for(let i=0;i<6;i++){
       const x=.084*cos(i*PI/3),y=.036+.084*sin(i*PI/3)
@@ -302,13 +302,13 @@ function feed(k,m){
       axle(carbon,x,y,-.119,-.117,.017)
     }
     for(const z of [-.096,.071])axle(carbon,0,.036,z,z+.017,.135)
-  }else if(k===4){
+  }else if(k===WEAPON.SHOTGUN){
     turn(0xab3d26,[[-.064,.022],[.061,.022],[.061,0]],0,0)
     axle(brass,0,0,-.073,-.048,.024)
   }else{
-    const pistol=categoryOf(k)===1,h=pistol?.124:k===3||k===13?.215:k===17?.123:.176
-    const w=pistol?.054:k===14?.091:.076,d=k===17?.137:pistol?.065:k===3?.062:.104
-    const curve=k===16||k===5?.22:k===13?.12:0
+    const pistol=categoryOf(k)===1,h=pistol?.124:k===WEAPON.SMG||k===WEAPON.TACTICAL_SMG?.215:k===WEAPON.HEAVY_SNIPER?.123:.176
+    const w=pistol?.054:k===WEAPON.AUTO_SHOTGUN?.091:.076,d=k===WEAPON.HEAVY_SNIPER?.137:pistol?.065:k===WEAPON.SMG?.062:.104
+    const curve=k===WEAPON.HEAVY_RIFLE||k===WEAPON.RIFLE?.22:k===WEAPON.TACTICAL_SMG?.12:0
     for(let j=0;j<4;j++){
       const z=curve*h*j*j*.09,y=h*(.39-j*.25)
       add(j===3?dark:alloy,0,y,z,w,h*.286,d,-curve*j*.37)
@@ -337,18 +337,18 @@ function workingGun(k){
   const group=new T.Group(),cat=categoryOf(k)
   const body=mesh('receiver',packed('body'+k,m=>receiver(k,m)))
   const mag=mesh('magazine',packed('clip'+k,m=>feed(k,m)))
-  const motion=k===20?null:mesh(k===19?'barrelCluster':k===4?'pump':cat===1?'slide':'bolt',
+  const motion=k===WEAPON.ROCKET?null:mesh(k===WEAPON.GATLING?'barrelCluster':k===WEAPON.SHOTGUN?'pump':cat===1?'slide':'bolt',
     packed('bolt'+k,m=>mechanism(k,m)))
   group.add(body,mag)
   if(motion)group.add(motion)
   group.userData.tip=point=>{
-    if(k===19){
+    if(k===WEAPON.GATLING){
       // Use whichever of the six real bores has reached the firing port.
       const turn=motion.rotation.z,step=tau/6
       const angle=turn+Math.round((PI/2-turn)/step)*step
       return point.set(.071*cos(angle),.104+.071*sin(angle),barrelLengths[k])
     }
-    return point.set(0,k===21?.091:.096,k===20&&!mag.visible?.634:barrelLengths[k])
+    return point.set(0,k===WEAPON.GRENADE_LAUNCHER?.091:.096,k===WEAPON.ROCKET&&!mag.visible?.634:barrelLengths[k])
   }
   let band=paint
   group.userData.animate=(s,clip,dt)=>{
@@ -357,28 +357,28 @@ function workingGun(k){
     mag.rotation.set(clip.tilt,0,0)
     const age=s.action==='shoot'?max(0,s.age||0):Infinity
     const cycle=age<.115?sin(PI*age/.115):0
-    if(k===20){
+    if(k===WEAPON.ROCKET){
       mag.visible=loaded||!!s.reload&&clip.time>.21
-    }else if(k===19){
+    }else if(k===WEAPON.GATLING){
       motion.position.y=.104
       motion.rotation.z=(motion.rotation.z+tau*3.81*(s.spin||0)*dt)%tau
       const material=barrelMaterial(s.overheat?1:s.heat||0)
       if(material!==band)motion.material=band=material
-    }else if(k===4){
+    }else if(k===WEAPON.SHOTGUN){
       mag.visible=!!s.reload&&clip.time>.13&&clip.time<.85
       motion.position.z=clip.grip-.153
     }else{
       const locked=!loaded&&cat===1&&(!s.reload||clip.time<.81)
       const rack=clip.time>.785?sin((clip.time-.785)*PI/.215):0
       motion.position.z=-(cat===1?.046:.055)*max(locked?1:0,cycle,rack)
-      if(k===21)mag.rotation.z=cycle*.14
+      if(k===WEAPON.GRENADE_LAUNCHER)mag.rotation.z=cycle*.14
     }
   }
   group.userData.animate({},clipPosition(k,0),0)
   return group
 }
 export function weaponModel(k,detachable=false){
-  if(k===22||k===23)return projectileModel(k)
+  if(k===WEAPON.SMOKE||k===WEAPON.MOLOTOV)return projectileModel(k)
   const group=new T.Group()
   if(!k)return group
   if(!isGun(k))return group.add(mesh('melee',packed('melee'+k,m=>melee(k,m))))

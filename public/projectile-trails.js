@@ -5,15 +5,15 @@ import {isLauncher} from './arsenal.js'
 const capacity=96, standardSamples=20, interval=1/40
 const shell={life:.24,opacity:.085,width:.031}
 // A negative packed alpha selects the emissive ribbon in the same draw call.
-const rotary={...shell,width:shell.width*6}
+const rotary={...shell,width:.186}
 const plasma={life:.16,opacity:-.95,width:.118}
 const plume={life:.42,opacity:.145,width:.052}
 // Retain 1.25 seconds of the shell's swept path, even after detonation.
-const tankShell={life:1.25,opacity:.145,width:plume.width*10}
+const tankShell={life:1.25,opacity:.145,width:.52}
 const tankSamples=Math.ceil(tankShell.life/interval)+3
-const vehicleRocket={...plume,width:plume.width*3}
-const salvoRocket={...vehicleRocket,width:vehicleRocket.width*3}
-const gravityOrb={...plume,width:plume.width*5}
+const vehicleRocket={...plume,width:.156}
+const salvoRocket={...vehicleRocket,width:.468}
+const gravityOrb={...plume,width:.26}
 export const projectileScale=p=>p.tankShell?5:p.salvoRocket?9:p.gravityOrb?5:p.vehicleRocket?3:1
 // The payload rotates within the group. Widen in its local transverse
 // plane, keeping the existing flight-axis length and centre of rotation.

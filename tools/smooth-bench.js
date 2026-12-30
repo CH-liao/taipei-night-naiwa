@@ -122,7 +122,7 @@ function client(config){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)lab.hiddenDuring=true})
  function inspectEntry(){
    video??=document.getElementById('introVideo')
-   const join=document.getElementById('create')
+   const join=document.getElementById('quick')
    if(lab.module&&join?.onclick&&!join.disabled&&!window.tnIntro?.active){
      const r=join.getBoundingClientRect()
      if(r.width&&r.height&&join.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))){
@@ -136,7 +136,7 @@ function client(config){
  function enter(){
    document.getElementById('name').value='單人量測'
    lab.join=start()
-   const create=document.getElementById('create')
+   const create=document.getElementById('quick')
    create.click()
    lab.accepted=create.disabled
  }

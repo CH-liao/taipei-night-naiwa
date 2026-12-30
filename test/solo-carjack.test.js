@@ -1,4 +1,3 @@
-import {boardingRate as rate} from '../public/boarding.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
@@ -7,10 +6,10 @@ import {planDriverPull,transferPlan,transferPose} from '../public/boarding.js'
 import {stepSeconds as dt,wireNumber} from '../public/sync.js'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
-const pullStart=.95/rate,pullLength=1.8/rate
+const pullStart=.7022,pullLength=1.3304
 const unseat=Math.ceil((pullStart+.76*pullLength)/dt)
 const release=Math.ceil((pullStart+pullLength)/dt)
-const takeover=Math.ceil(4.7/rate/dt)
+const takeover=Math.ceil(3.4739/dt)
 
 function position(kind='sedan',side=1,offset=2.45){
   const w=new World(),p=w.add('solo','訪客')
@@ -33,7 +32,7 @@ function scene(...args){
   w.act(p.id,'enter')
   const plan=p.transfer
   assert.equal(plan.victim,n.id)
-  if(v.kind==='sedan'&&p.x>0)assert.ok(Math.abs(plan.duration*rate-4.7)<1e-8)
+  if(v.kind==='sedan'&&p.x>0)assert.ok(Math.abs(plan.duration-3.4739)<1e-8)
   assert.equal(v.seats[0],n.id)
   assert.equal(v._.boarding[0],p.id)
   assert.equal(p.vehicle,null)
@@ -115,11 +114,11 @@ test('disconnect during approach, pull, release or entry frees the NPC and cance
 
 test('a vehicle blocking the landing during the pull leaves the NPC in the driver seat',()=>{
   const {w,p,v,n,spare}=scene()
-  for(let i=0;i<55;i++)w.step(dt)
+  for(let i=0;i<47;i++)w.step(dt)
   assert.ok(n.dragged&&distance(n,seatPose(v,0))>.15)
   Object.assign(spare,{x:3.16,z:142.4,y:0,yaw:0,speed:0,lateral:0})
   w.vehicles.push(spare)
-  for(let i=55;i<unseat;i++)w.step(dt)
+  for(let i=47;i<unseat;i++)w.step(dt)
   assert.ok(!p.transfer&&!n.dragged&&!v._.boarding[0])
   assert.equal(v.seats[0],n.id)
   assert.equal(n.vehicle,v.id)
@@ -136,7 +135,7 @@ for(const kind of ['sedan','bike'])for(const side of [-1,1]){
     assert.ok(Number.isFinite(approach))
     if(far)assert.ok(approach>pullStart)
     else assert.equal(approach,pullStart)
-    assert.ok(Math.abs(plan.duration-approach-3.75/rate)<1e-8)
+    assert.ok(Math.abs(plan.duration-approach-2.7717)<1e-8)
     const ticks=Math.ceil(plan.duration/dt-1e-8)
     const stats={kind,side,approach,ticks,step:0,npcStep:0,pullStep:0,gap:Infinity}
     const point=a=>({x:a.x,y:a.y,z:a.z})
@@ -283,9 +282,9 @@ test('corner starts turn continuously, including a rounded copy of the route rec
       for(let tick=1;tick*dt<plan.approachTime;tick++){
         const q=transferPose(plan,v,tick*dt)
         const delta=q.yaw-prev.yaw
-        assert.ok(Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))<.40*rate)
+        assert.ok(Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))<.542)
         assert.equal(vehicleContact(v,q,.4),null)
-        assert.ok(distance(q,prev)<.13*rate)
+        assert.ok(distance(q,prev)<.176)
         assert.ok(distance(q,transferPose(copy,v,tick*dt))<.01)
         prev=q
       }

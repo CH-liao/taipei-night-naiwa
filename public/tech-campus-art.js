@@ -265,17 +265,17 @@ function architecture(o,kit){
   if(awning&&!o.cross)kit.box(x,awning.base+.19,edge-side*front/2,awning.w,.38,front,0x344754)
   if(id==='ib'||id==='ad')kit.box(x,.32,edge-side*front/2,11,.64,front,0xd2bf9f)
   if(id==='ad')kit.box(x+w/2-.19,7.5,z+3,.38,15,12,stone)
-  if(id==='lib')kit.box(x-w/2+.19,7.5,z-1,.38,15,17,stone)
+  if(id==='lib')kit.box(x-w/2+.19,7.5,z-1,.38,15,d-2,stone)
   elevations(hall,kit)
   if(o.cross){
     const s=o.cross,u=x+s*w/2,{box,light,panel,quad}=kit
     // X-facing facade, including the sign and the approach in the same frame.
     quad(u+s*1.55,z,3.1,8,.024,0xb5ad99)
-    box(u+s*.16,2.51,z,.38,5.02,8.6,0x243543)
+    box(u-s*.34,2.51,z,.08,5.02,8.6,0x243543)
     for(const t of both){
-      box(u+s*.38,1.72,z+t*1.24,.09,3.4,2.36,0x648e9a)
-      box(u+s*.47,1.28,z+t*.22,.12,.8,.06,0xe1ce97)
-      box(u+s*.34,2.48,z+t*3.6,.43,4.96,.53,0xc3b9a3)
+      kit.bays.glass(u-s*.19,1.72,z+t*1.24,.028,3.4,2.36,0x648e9a)
+      box(u-s*.09,1.28,z+t*.22,.12,.8,.06,0xe1ce97)
+      box(u-s*.2,2.48,z+t*3.6,.38,4.96,.53,0xc3b9a3)
     }
     light(u+s*1.88,5.21,z,.14,.1,10,0xffdfaa)
     panel(u+s*.6,6.96,z,Math.min(d-1,14),1.65,o.label,s*Math.PI/2)

@@ -270,7 +270,7 @@ buildings.forEach(({x,z,w,d,h},i)=>{
     wall(x,z,w+1,.45,.65,h+1).noLanding=true
   }else{
     wall(x+1,z,1.57,1.57,2.3,h+.14).noLanding=true
-    wall(x-2,z-2,.13,.13,1,h+.45).noLanding=true
+    wall(x-2,z-2,.13,.13,1.18,h+.27).noLanding=true
   }
 })
 // Keep the through lane outside local block traffic. The waterfront scooter takes both ramps.

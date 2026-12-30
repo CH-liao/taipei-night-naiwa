@@ -8,7 +8,7 @@ import {fleetControls} from '../public/fleet-craft-physics.js'
 import {parkedCraft} from '../public/flight.js'
 import {gunOf,stations,magazine,bomb,seeker} from '../public/gunnery.js'
 import {armor,spendHeavy} from '../mounted-guns.js'
-import {boardingRate,transferPlan,transferPose} from '../public/boarding.js'
+import {transferPlan,transferPose} from '../public/boarding.js'
 
 const near=(a,b,eps=1e-5)=>assert.ok(Math.abs(a-b)<eps,a+' vs '+b)
 function lab(){
@@ -24,11 +24,11 @@ test('independent racks, global and specialised calibres, hulls and protection',
     assert.equal(data[kind].hp,hp,kind)
   assert.equal(armor.tank.blast,.35)
   for(const key of ['stealth','vtol','jet']){
-    assert.equal(armor[key].bullet,.75)
+    assert.equal(armor[key].bullet,.2625)
     const {interval,damage,structure,burstRadius,splash,speed,spread}=stations[key].gun
     assert.deepEqual([interval,damage,structure,burstRadius,splash,speed,spread],[1/15,22,5.5,3.4,22,220,({jet:.008,stealth:.007,vtol:.009})[key]])
   }
-  assert.equal(armor.b2.bullet,.70)
+  assert.equal(armor.b2.bullet,.245)
   assert.equal(data.jet.speed,425/3.6)
   for(const [kind,coax,damage] of [['railtank',true,11],['heli',false,11],['gunship',false,30.8],['ufo',false,13],
     ['tank',false,300],['tank',true,11],['apc',false,16],['railtank',false,380],['b2',true,184]])
@@ -126,7 +126,6 @@ test('bomb on road and roof, pulse bounds, water and oldest-first per aircraft c
   assert.equal(w.projectiles.filter(a=>!a._.expired).length,9)
 })
 test('entry and exit timelines have a single shared rate across every seat',()=>{
-  assert.equal(boardingRate,1.15)
   let count=0
   for(const [kind,s] of Object.entries({...roadSpecs,...craftSpecs})){
     const v={id:'body',x:0,y:0,z:0,yaw:0,kind}
@@ -136,7 +135,7 @@ test('entry and exit timelines have a single shared rate across every seat',()=>
         const a=transferPose(plan,v,plan.duration*t)
         assert.ok(Number.isFinite(a.x+a.y+a.z),kind+' '+seat)
       }
-      if(kind==='jetski')near(plan.duration*boardingRate,3.12)
+      if(kind==='jetski')near(plan.duration,2.3061)
       count++
     }
   }
