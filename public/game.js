@@ -142,7 +142,18 @@ async function siteRequest(path){
     if(response.ok)return await response.json()
   }catch{/* Anonymous play remains available offline from the identity service. */}
 }
-const lobbyIdentity=guest&&document.querySelector?.('#loginLink')?siteRequest('visit').then(info=>info||siteRequest('visit')):null
+async function lobbyVisit(){
+  const notice=$('privacyNotice')
+  notice.hidden=false
+  if(invite)$('privacyLink').href='/auth/login?room='+invite+'#privacy'
+  if(globalThis.tnIntro?.active)await globalThis.tnIntro.graphicsReady
+  // Let the lobby paint its disclosure before requesting the visitor cookie.
+  if(notice.isConnected)await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
+  const info=await siteRequest('visit')||await siteRequest('visit')
+  if(!info&&location.origin!=='https://taipeinight.duckdns.org')notice.hidden=true
+  return info
+}
+const lobbyIdentity=guest&&document.querySelector?.('#loginLink')?lobbyVisit():null
 if(lobbyIdentity&&location.origin==='https://taipeinight.duckdns.org'){
   $('loginLink').hidden=false
   if(invite)$('loginLink').href='/auth/login?room='+invite
@@ -185,6 +196,10 @@ function showMenu(reason=''){
   syncPark()
   if(invite){
     invite=null
+    if(guest&&document.querySelector?.('#loginLink')){
+      $('privacyLink').href='/auth/login#privacy'
+      $('loginLink').href='/auth/login'
+    }
     const url=new URL(location.href)
     url.searchParams.delete('room')
     history.replaceState(null,'',url.href)

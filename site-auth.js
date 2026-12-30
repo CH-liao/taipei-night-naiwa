@@ -42,11 +42,11 @@ function put(map,key,value){
   if(map.size>=4096)map.delete(map.keys().next().value)
   map.set(key,value)
 }
-export function portal({stats,client,owner,keys,origin,clock=Date.now}){
-  const sessions=new Map(),challenges=new Map(),limits=new Map()
+export function portal({stats,client,owner,ownerId,keys,origin,clock=Date.now}){
+  const sessions=new Map(),challenges=new Map(),limits=new Map(),erasures=new Map()
   const enabled=!!(client&&owner&&keys)
   const prune=()=>{
-    for(const map of [sessions,challenges,limits])for(const [k,v] of map)if(v.expires<=clock())map.delete(k)
+    for(const map of [sessions,challenges,limits,erasures])for(const [k,v] of map)if(v.expires<=clock())map.delete(k)
   }
   async function handle(req,res,path,query){
     res.setHeader('Cache-Control','private, no-store')
@@ -57,7 +57,7 @@ export function portal({stats,client,owner,keys,origin,clock=Date.now}){
     const asset=(name,status=200)=>res.writeHead(status,{'Content-Type':(name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html')+'; charset=utf-8'}).end(assets.get(name))
     const now=clock(),sid=cookie(req,'session'),session=sessions.get(sid)
     const user=session&&session.expires>now?session.user:null
-    const admin=!!user&&user.email===owner
+    const admin=!!user&&session.admin
     if(req.method==='GET'){
       if(path==='/admin'&&!user)return res.writeHead(302,{Location:'/auth/login?admin=1'}).end()
       if(path==='/admin'||path==='/auth/admin.js'||path==='/auth/report'){
@@ -95,15 +95,31 @@ export function portal({stats,client,owner,keys,origin,clock=Date.now}){
     if(!/^\d+$/.test(req.headers['content-length'])||+req.headers['content-length']>9000||req.headers['transfer-encoding'])return json(413)
     let raw=''
     for await(const chunk of req)raw+=chunk
+    const visitor=cookie(req,'visitor')
     if(path==='/auth/logout'){
+      let intent
+      try{intent=JSON.parse(raw||'{}')}catch{return json(400)}
+      if(intent?.action==='erase-statistics'){
+        const proof=erasures.get(intent.confirm)
+        erasures.delete(intent.confirm)
+        if(!proof||proof.expires<=now||proof.sid!==sid||proof.visitor!==visitor||
+           proof.id!==user?.id||(!user&&!visitor))return json(403)
+        if(!await stats.erase(visitor?hash(visitor):null,user?.id))return json(409)
+        if(user)for(const [key,s] of sessions)if(s.user.id===user.id)sessions.delete(key)
+        set(res,'visitor','',0)
+      }
       sessions.delete(sid)
       challenges.delete(cookie(req,'challenge'))
       for(const k of ['session','challenge'])set(res,k,'',0)
       return json(200)
     }
-    if(path==='/auth/status')return json(200,{enabled,admin,signedIn:!!user})
+    if(path==='/auth/status'){
+      const confirm=user||visitor?opaque():null
+      if(confirm)put(erasures,confirm,{sid,visitor,id:user?.id,expires:now+300000})
+      return json(200,{enabled,admin,signedIn:!!user,confirm})
+    }
     if(path==='/auth/visit'||path==='/auth/ticket'){
-      let browser=cookie(req,'visitor')
+      let browser=visitor
       if(!browser){
         browser=opaque()
         set(res,'visitor',browser,31536000)
@@ -125,11 +141,14 @@ export function portal({stats,client,owner,keys,origin,clock=Date.now}){
       let account
       try{account=googleIdentity(JSON.parse(raw).credential,client,challenge.nonce,keys(),now)}
       catch{return json(401)}
+      // Bootstrap from the configured verified owner once. Future logins
+      // must match both the allowlist and the persisted Google subject.
+      const isOwner=account.email===owner&&(ownerId?account.id===ownerId:await stats.bindOwner(account.id))
       const token=opaque(),ttl=3600
       sessions.delete(sid)
-      put(sessions,token,{user:account,expires:now+ttl*second})
+      put(sessions,token,{user:{id:account.id},admin:isOwner,expires:now+ttl*second})
       set(res,'session',token,ttl)
-      return json(200,{admin:account.email===owner})
+      return json(200,{admin:isOwner})
     }
     return json(404)
   }

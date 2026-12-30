@@ -24,6 +24,10 @@ h1{font-size:clamp(49px,min(8vw,12vh),108px);line-height:1.15;letter-spacing:-.0
 .subtitle{margin:12px 0 clamp(20px,5.4vh,58px) 4px;letter-spacing:.19em;font-size:13px;font-weight:bold;color:#eeecfa}
 .subtitle b{font-family:Arial,sans-serif;font-style:italic;font-size:clamp(15px,1.5vw,22px);letter-spacing:.25em;font-weight:1000;color:var(--yellow)}
 .subtitle i{height:1px;width:33px;background:#ffffff77}
+.subtitle:has(+ #privacyNotice:not([hidden])){margin-bottom:3px}
+#privacyNotice{margin:0 0 clamp(10px,2.8vh,30px) 4px;font-size:clamp(11px,2.9vw,13px);color:#dbe3f4;line-height:1.5;text-shadow:0 1px 4px #000}
+#privacyLink{color:var(--mint);white-space:nowrap;text-underline-offset:3px}
+@media(max-height:520px){#privacyNotice{margin-bottom:5px;font-size:11px}}
 .entry{width:min(100%,378px);display:grid;gap:12px}
 .nick{color:#c9cee3;padding:0 17px;height:54px;background:#0c1122b8}.nick input{flex:1;width:0;background:none;border:0;outline:none;font-weight:600;color:white;user-select:text}.nick input::placeholder{color:#b1b7c8}
 #count{font-size:12px;color:#abb4cb}

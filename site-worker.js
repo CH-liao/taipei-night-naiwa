@@ -37,6 +37,8 @@ export function backgroundStats(path){
   }
   return {
     visit:(...args)=>request('visit',...args),
+    bindOwner:id=>request('bindOwner',id),
+    erase:(browser,id)=>request('erase',browser,id),
     report:page=>request('report',page),
     join(ws,ticket,resume){
       const key=++sequence

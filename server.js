@@ -74,6 +74,7 @@ const preview=!guestOnly&&process.env.GAME_HOST==='127.0.0.1'&&process.env.PLAYE
 const db=statsPath&&(guestOnly||preview)?backgroundStats(statsPath):null
 const site=db&&portal({stats:db,origin:guestOnly?visitorOrigin:'http://127.0.0.1:'+process.env.PORT,
   owner:process.env.NIGHTLINE_OWNER?.trim().toLowerCase(),client:process.env.NIGHTLINE_CLIENT,
+  ownerId:process.env.NIGHTLINE_OWNER_ID?.trim(),
   keys:process.env.NIGHTLINE_KEYS&&(()=>readKeys(process.env.NIGHTLINE_KEYS))})
 if(site)setInterval(()=>{site.prune();db.flush()},10000).unref()
 const server = createServer({headersTimeout:10000,requestTimeout:15000,maxHeaderSize:16384},async(req,res)=>{

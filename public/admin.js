@@ -57,16 +57,16 @@ function render(d){
   const today=d.trend.at(-1)
   el('cards').replaceChildren()
   for(const [label,value] of [['在線玩家',d.online],['活躍房間',d.rooms],['同時在線峰值',d.peak],['平均每次遊玩',duration(d.average)],
-    ['今日訪客',today.visitors],['累積訪客',d.visitors],['累積玩家',d.players],['Google 帳號',d.accounts],
+    ['今日訪客',today.visitors],['保留訪客',d.visitors],['保留玩家',d.players],['Google 帳號',d.accounts],
     ['今日玩家',today.players],['近 7 日玩家',d.weekly],['近 30 日玩家',d.monthly],['目前連線',d.connections.length]]){
     const card=append(el('cards'),'article')
     append(card,'small',label)
     append(card,'strong',value)
   }
   chart(d.trend)
-  table('live',['暱稱','身分','房間','本次連線'],d.connections.map(p=>[p.nick,p.email||'訪客',p.room,duration(p.ms)]))
-  table('players',['暱稱','Google 信箱','最近活動','入房','遊玩時間','擊殺'],d.recent.map(p=>
-    [p.nick||'尚未入房',p.email||'訪客',time.format(p.last),p.games,duration(p.ms),p.kills]))
+  table('live',['暱稱','身分','房間','本次連線'],d.connections.map(p=>[p.nick,p.account||'訪客',p.room,duration(p.ms)]))
+  table('players',['暱稱','帳號代號','最近活動','入房','遊玩時間','擊殺'],d.recent.map(p=>
+    [p.nick||'尚未入房',p.account||'訪客',time.format(p.last),p.games,duration(p.ms),p.kills]))
   for(const type of ['vehicle','weapon'])table(type+'s',['名稱','使用時間'],d.usage.filter(x=>x.type===type).slice(0,10).map(x=>[x.name,duration(x.ms)]))
   table('leaders',['暱稱','擊殺'],d.leaders.map(x=>[x.nick,x.kills]))
   el('page').textContent=(page+1)+' / '+Math.max(1,Math.ceil(d.total/25))
