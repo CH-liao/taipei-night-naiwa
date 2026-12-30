@@ -29,7 +29,7 @@ test('independent racks, global and specialised calibres, hulls and protection',
     assert.deepEqual([interval,damage,structure,burstRadius,splash,speed,spread],[1/15,22,5.5,3.4,22,220,({jet:.008,stealth:.007,vtol:.009})[key]])
   }
   assert.equal(armor.b2.bullet,.70)
-  assert.equal(data.jet.speed,60.5)
+  assert.equal(data.jet.speed,425/3.6)
   for(const [kind,coax,damage] of [['railtank',true,11],['heli',false,11],['gunship',false,30.8],['ufo',false,13],
     ['tank',false,300],['tank',true,11],['apc',false,16],['railtank',false,380],['b2',true,184]])
     assert.equal(gunOf({kind,coax}).damage,damage)
@@ -47,7 +47,7 @@ test('independent racks, global and specialised calibres, hulls and protection',
   assert.equal(v.rounds,6)
 })
 
-test('air brake on airborne stealth is smooth, sustains 38 m/s, recovers 76',()=>{
+test('air brake on airborne stealth is smooth, sustains 38 m/s, recovers to cruise',()=>{
   const v=parkedCraft({kind:'stealth',x:500,z:-940,yaw:0},22)
   Object.assign(v,{y:145,grounded:false,speed:76})
   for(const z of [-1,1]){
@@ -56,7 +56,7 @@ test('air brake on airborne stealth is smooth, sustains 38 m/s, recovers 76',()=
       fleetControls(v,{flight:true,z},dt)
       assert.ok(Math.abs(v.speed-before)<1&&v.speed>=38&&!v.stall)
     }
-    near(v.speed,z<0?38:76)
+    near(v.speed,z<0?38:534/3.6)
   }
 })
 test('live projectile vs tank armour, compression core, blast annulus and sprint escape',()=>{

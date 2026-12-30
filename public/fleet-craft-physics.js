@@ -1,3 +1,4 @@
+import {fighter} from './gunnery.js'
 import {depthMargin} from './world-coast.js'
 // 120 Hz controls used on both sides of the wire. Do not store state in
 // closures: every actuator must be recoverable from an acknowledged snapshot.
@@ -31,7 +32,7 @@ const trim={
   b2:[12.5,1.8,14,.88,15,14,.53,.036],
   stealth:[15.6,2.15,15,1.08,18,18,.66,.045],
   bizjet:[8.7,1.55,8.8,.74,10,9,.51,.034],
-  gunship:[11.1,6,14,1.34,8.5,15,.21,.113],
+  gunship:[11.1,6,14,1.86,8.5,15,.157,.078],
   tandem:[7.3,3.9,9,.83,6.5,11,.17,.132],
   vtol:[19,2.6,17,1.78,13,23,.33,.078],
   skycar:[18.8,4.7,25,1.85,10,16,.28,.063],
@@ -71,12 +72,19 @@ export function craftTune(v){
 const foldedRatio=.78
 export function specialAirLimit(v){
   const k=v.kind
+  if(fighter(k))return craftSpecs[k].speed*(k==='vtol'?.82+.18*(v.deploy||0):1)
   if(k==='hive'||k==='gunship'||k==='heli'||k==='jetpack')return craftSpecs[k].speed
   if(k==='hoverbike')return v.bikeFiring?150/3.6:craftSpecs[k].speed
   if(k!=='hovercar'&&k!=='skycar')return Infinity
   return craftTune(v).speed*(k==='skycar'?foldedRatio:1)*.6
 }
 
+// Neutral elevator loses level-flight lift gradually. Keep rotation,
+// pilot climb, deliberate descent and deep-stall sink independent.
+export function flightSink(v){
+  const deficit=clamp(1-max(0,v.speed)*3.6/150)
+  return 6*deficit*(.55+.45*deficit)*(v.kind==='vtol'?v.deploy||0:1)
+}
 // Published mass includes the driver. Only occupied passenger slots and
 // cargo are additional payload, including a passenger walking on the deck.
 export function craftLoadRatio(v,s){
@@ -181,12 +189,13 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
     authority*=wash*clamp(abs(v.speed)/(yacht?6:4),.17,1)
   }
   if(plane)authority*=1-.41*transition
-  v.steer=damp(v.steer,turn,yacht?2.7:rotor?5:10,h)
-  v.spin=damp(v.spin,strafe?0:v.steer*authority*yawRate,(yacht?2.3:jet?4:8)*mass,h)
+  const armedRotor=kind==='gunship'
+  v.steer=damp(v.steer,turn,armedRotor?(turn?11:19):yacht?2.7:rotor?5:10,h)
+  v.spin=damp(v.spin,strafe?0:v.steer*authority*yawRate,(armedRotor?(turn?15:22):yacht?2.3:jet?4:8)*mass,h)
   v.yaw=atan2(sin(v.yaw+v.spin*h),cos(v.yaw+v.spin*h))
   const drift=hover&&i.brake
   const slide=strafe?turn*(pack?8:6):-v.spin*v.speed*(road?.037:drift?.37:slip)
-  v.lateral=damp(v.lateral,slide,drift?1.75:wheelSteer?15:yacht?2.3:5.2,h)
+  v.lateral=damp(v.lateral,slide,drift?1.75:wheelSteer?15:armedRotor?8:yacht?2.3:5.2,h)
   if(s.marine){
     sail(v,s,h,vertical,input&&!v.returning&&!v.expired,pace,load,climb,thrust)
   }else{
@@ -207,6 +216,7 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
     }else if(rotor){
       lift*=clamp(v.rpm*1.76)*mass*(1+.15*clamp(1-height/2.8))
     }else if(car)lift=grounded&&wing<.99?0:lift*mass
+    if(!grounded&&input&&!vertical&&fighter(kind))lift=min(lift,-flightSink(v))
     if(!input)lift=-4.5
     if(hover){
       const gap=input&&(!i.crouch||abs(v.speed)>1)?.25+.14*pace:0

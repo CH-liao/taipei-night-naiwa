@@ -11,7 +11,7 @@ import {sourceVersion,digest} from '../release.js'
 
 const cwd=new URL('../',import.meta.url)
 const source=readFileSync(new URL('public/intro.mp4',cwd))
-const hash='617a832b2779eadf739d4d33438218e1913d88a2db1958498615e4a8e8ef10ee'
+const hash='7170f1ca6994d934a1fb37ab27d8fe1c617ebe06238281d34e865556337fb216'
 const video='intro.'+hash+'.mp4'
 
 function scratch(t){
@@ -21,7 +21,7 @@ function scratch(t){
 }
 
 test('binary release hashing keeps the same video URL across text releases and distinguishes raw bytes',t=>{
-  assert.equal(source.length,634414)
+  assert.equal(source.length,2326895)
   assert.equal(digest(source),hash)
   assert.ok(source.indexOf('moov')>0&&source.indexOf('moov')<source.indexOf('mdat'))
   const dir=scratch(t),base=pathToFileURL(dir+sep)
@@ -139,7 +139,7 @@ test('the built server serves a verified same-origin clip and validates cached c
     assert.equal(head.headers['content-range'],undefined)
     const end=source.length-1
     for(const [range,lo,hi] of [['0-0',0,0],['0-',0,end],['32-126',32,126],['629000-',629000,end],
-        ['-256',source.length-256,end],['634410-999999',634410,end],['-999999',0,end]]){
+        ['-256',source.length-256,end],[(end-3)+'-'+(end+20),end-3,end],['-'+(end+20),0,end]]){
       const r=await media({Range:'bytes='+range,'Accept-Encoding':'gzip','If-Range':full.headers.etag})
       assert.equal(r.status,206)
       assert.equal(r.headers['content-range'],'bytes '+lo+'-'+hi+'/'+source.length)
@@ -147,7 +147,7 @@ test('the built server serves a verified same-origin clip and validates cached c
       assert.equal(r.headers['content-encoding'],undefined)
       assert.deepEqual(r.body,source.subarray(lo,hi+1))
     }
-    for(const range of ['634414-','-0','88-20','-','NaN-5']){
+    for(const range of [source.length+'-','-0','88-20','-','NaN-5']){
       const r=await media({Range:'bytes='+range})
       assert.equal(r.status,416)
       assert.equal(r.headers['content-range'],'bytes */'+source.length)

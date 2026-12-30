@@ -156,7 +156,7 @@ test('projectile markers preserve the three designated trail ratios',()=>{
   }
   const ref=width({})
   assert.ok(ref>0)
-  assert.ok(Math.abs(width({tankShell:true})/ref-2)<1e-5)
+  assert.ok(Math.abs(width({tankShell:true})/ref-5)<1e-5)
   assert.ok(Math.abs(width({vehicleRocket:true})/ref-3)<1e-5)
   assert.ok(Math.abs(width({gravityOrb:true})/ref-5)<1e-5)
 })

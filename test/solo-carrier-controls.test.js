@@ -144,7 +144,7 @@ test('force beam edge, first hull only, one blast and one attributed hit per occ
       assert.equal(hits.length,1)
       assert.equal(hits[0].by,p.id)
       assert.equal(hits[0].cause,'wreck')
-      assert.equal(a.hp,air?0:28)
+      assert.equal(a.hp,air?0:20)
       assert.equal(w.events.filter(e=>e.type==='kill'&&e.id===a.id&&e.by===p.id).length,air?1:0)
     }
     w.time+=4.9
@@ -171,7 +171,7 @@ test('carrier plasma intercepts a crossing helicopter and emits one energy impac
     target.x=391+18*dt*j
     if(!w.projectileStep(g,dt)){assert.equal(j,15);break}
   }
-  assert.equal(before-target.hp,52)
+  assert.ok(Math.abs(before-target.hp-62.4)<1e-6)
   assert.equal(w.events.filter(e=>e.type==='boom'&&e.plasma&&e.projectile===g.id).length,1)
 })
 

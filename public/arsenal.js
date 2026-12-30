@@ -18,9 +18,9 @@ export const weapons = [
   {name:'霰彈槍',damage:14,range:30,rate:.8,clip:6,reload:2.3,individual:true,spread:.085,price:650},
   {name:'步槍',damage:30,range:90,rate:7/30,clip:25,reload:2,spread:.017,price:800},
   {name:'精準步槍',damage:104,range:860,rate:1.3,clip:5,reload:2.6,spread:.002,price:1100},
-  {name:'震爆球',damage:115,range:22,rate:1.1,clip:1,reload:0,spread:0,price:300,
+  {name:'震爆球',damage:115,range:55,rate:1.1,clip:1,reload:0,spread:0,price:300,
     throwable:true,max:30,pack:3,fuse:1.5,radius:6,speed:17,boost:4,bounce:.29,stun:.4},
-  {name:'手榴彈',damage:135,range:26,rate:1.3,clip:1,reload:0,spread:0,price:360,
+  {name:'手榴彈',damage:135,range:65,rate:1.3,clip:1,reload:0,spread:0,price:360,
     throwable:true,max:30,pack:3,fuse:2,radius:7,speed:16,boost:6,bounce:.38,stun:0},
   {name:'棒球棒',damage:48,range:2.48,rate:.72,clip:0,reload:0,spread:0,price:190},
   {name:'戰術小刀',damage:26,range:1.68,rate:.32,clip:0,reload:0,spread:0,price:180},
@@ -37,9 +37,9 @@ export const weapons = [
     launcher:true,radius:7,speed:42,fuse:4,bounce:0},
   {name:'榴彈發射器',damage:112,blast:112,range:56,rate:.68,clip:6,reserve:36,reload:3,individual:true,spread:.012,price:3100,
     launcher:true,radius:5.5,speed:23,fuse:1.85,bounce:.44},
-  {name:'煙霧彈',damage:0,range:24,rate:1.2,clip:1,reload:0,spread:0,price:210,
+  {name:'煙霧彈',damage:0,range:60,rate:1.2,clip:1,reload:0,spread:0,price:210,
     throwable:true,max:30,pack:3,fuse:1.25,radius:5.8,speed:16,boost:5,bounce:.32,stun:0},
-  {name:'燃燒瓶',damage:22,range:21,rate:1.45,clip:1,reload:0,spread:0,price:270,
+  {name:'燃燒瓶',damage:22,range:52.5,rate:1.45,clip:1,reload:0,spread:0,price:270,
     throwable:true,max:30,pack:3,fuse:2.7,radius:4.2,speed:15,boost:4,bounce:0,stun:0}
 ]
 for(const [i,g] of groups.entries())for(const k of g){

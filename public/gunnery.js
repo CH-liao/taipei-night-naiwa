@@ -1,3 +1,4 @@
+import {airBounds,rayFloor,worldDiagonal} from './map.js'
 import {flies} from './flight-input.js'
 import {ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
 import {vehiclePose,traceScene,traceWall} from './rules.js'
@@ -13,7 +14,7 @@ export const magazine={interval:1,reload:2,clip:8}
 const continuous={interval:0,reload:0,clip:1}
 const cannon={...magazine,interval:2.2,name:'主砲',voice:'cannon',speed:94,damage:300,blast:150,radius:8.6,impulse:.7}
 const autocannon={...continuous,spread:.022,name:'機砲',voice:'autocannon',speed:124,damage:16,blast:8,radius:2.1,structure:2.4,impulse:.226}
-const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:173,roundsPerSecond:36,damage:30.8,blast:8.8,radius:2.125,structure:7.48,vehicleMultiplier:2,impulse:.523}
+const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:173,roundsPerSecond:43.2,damage:30.8,blast:8.8,radius:2.125,structure:7.48,vehicleMultiplier:2,impulse:.523}
 const mg={...continuous,spread:.024,name:'爆裂機槍',burstRadius:1.35,splash:4,voice:'mountedMG',speed:190,damage:11,blast:0,radius:0,structure:3.1}
 const cannonBase={...continuous,interval:1/15,unlimited:true,name:'空用高爆機砲',voice:'autocannon',speed:220,damage:22,spread:.014,burstRadius:3.4,splash:22,structure:5.5,radius:0,blast:0}
 // The existing cannon uses an instantaneous trace. Tune actual dispersion
@@ -31,7 +32,7 @@ export const stations={
   salvo:station({...rocket,speed:148,damage:101,blast:51,radius:4.2,clip:12,interval:.2,reload:4,range:192},1.58,PI,-.09,.77),
   fang:station({...mg,damage:8,splash:2,structure:2.6,range:130},5.4,.36,-.16,.31),
   mammoth:station({...mg,damage:10,splash:2,range:155,spread:.032},4.1,PI,-.69,1.03),
-  hive:station(capacitor('電漿砲',.5,'autocannon',180,155,62,32,4.2,52,{plasma:true}),5,PI,-PI/2,PI/2),
+  hive:station(capacitor('電漿砲',.5,'autocannon',180,155,74.4,38.4,4.2,62.4,{plasma:true}),5,PI,-PI/2,PI/2),
   mirage:station({...jetCannon,spread:.006,airStructure:20,damage:17,splash:14,structure:4.3,interval:1/13},6,.74,-PI/2,.48),
   mech:station(capacitor('電漿短砲',.4,'autocannon',125,145,49,34,3.2,42),5.6,PI,-1.46,1.14),
   railtank:station(capacitor('電磁軌道砲',2.6,'cannon',202,240,380,28,2,380,{piercing:true}),3.32,PI,-1.46,.94),
@@ -63,7 +64,17 @@ const venom={name:'腐蝕毒液',clip:3,interval:.6,reload:4,voice:'webShot',spe
 export const bomb={...magazine,clip:16,interval:.35,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:184,blast:155,radius:11,impulse:.78}
 export const fangRack={...rocket,clip:2,interval:1.3,reload:6,damage:128,blast:62,radius:3.9,range:132}
 const flak={...cannonBase,name:'防空機砲',interval:.115,damage:14,splash:6,structure:4,burstRadius:2.2,range:196}
-const forceCannon=capacitor('原力炮',5,'cannon',0,185,0,0,0,0,{forceBeam:true,beamWidth:9.6})
+// Clip camera and muzzle rays to the actual airspace. The bottom guard
+// lies below every basement, river and underpass in the map.
+const {minX,maxX,minZ,maxZ,maxY}=airBounds
+export function beamReach(o,d){
+  let r=worldDiagonal
+  if(d.x)r=min(r,((d.x>0?maxX:minX)-o.x)/d.x)
+  if(d.z)r=min(r,((d.z>0?maxZ:minZ)-o.z)/d.z)
+  if(d.y)r=min(r,((d.y>0?maxY:rayFloor)-o.y)/d.y)
+  return max(0,r)
+}
+const forceCannon=capacitor('原力炮',5,'cannon',0,worldDiagonal,0,0,0,0,{forceBeam:true,beamWidth:9.6})
 export const gunOf=v=>v.coax&&v.kind==='hive'?forceCannon:v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 export function bombRelease(v){
   return {x:v.x,z:v.z,y:v.y-.18,vx:0,vz:0,vy:-2}
@@ -205,7 +216,8 @@ export function traverse(v,control,motor,dt,bodies,poles){
   // extra depression compensation local to fine corrections in a bend.
   // At steering reversal yaw speed crosses zero before suspension settles.
   const bend=airborne?turn*.5:clamp(max(turn*3,motion*abs(v.steer||0)*1.7),0,1)*(.65+.24*clamp(-goal.pitch,0,1))
-  const response=tracking+(2-tracking)*max(boom*.85,bend)
+  const fastJet=fighter(v.kind)&&!v.grounded?clamp(((v.speed||0)-40)/55,0,1):0
+  const response=tracking+(2-tracking)*max(boom*.85,bend,fastJet*.89)
   // Near vertical, the same world correction requires faster local pan.
   const panRate=rate*(1+boom*clamp((-goal.pitch-1.2)/.25,0,1)*clamp((.8-abs(dy))/.4,0,1))
   motor.pan=servo(dy,motor.pan||0,panRate,dt,response)
@@ -239,12 +251,12 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   let pose=gunPose(v)
   const o=pose.pivot
   const start=offset(camera,optical,max(0,(o.x-camera.x)*optical.x+(o.y-camera.y)*optical.y+(o.z-camera.z)*optical.z))
-  const range=gunOf(v).range??245
+  const gun=gunOf(v),range=gun.range??245
   // Even against empty sky the dot represents the projectile at its maximum
   // range from the muzzle. Keep the near portion of the sight ray for cover.
   const dx=pose.muzzle.x-start.x,dy=pose.muzzle.y-start.y,dz=pose.muzzle.z-start.z
   const travel=dx*optical.x+dy*optical.y+dz*optical.z
-  const reach=travel+sqrt(max(0,range*range-(dx*dx+dy*dy+dz*dz-travel*travel)))
+  const reach=gun.forceBeam?beamReach(start,optical):travel+sqrt(max(0,range*range-(dx*dx+dy*dy+dz*dz-travel*travel)))
   const centre=traceScene(null,start,optical,reach,bodies,actors,null,poles)
   const {end}=centre
   const x=end.x-o.x,z=end.z-o.z
@@ -279,11 +291,12 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
       pose=traverse(v,{yaw,pitch},{axis:a},min(1/30,elapsed),near,poles)
     }
   }
-  const hit=traceScene(null,pose.muzzle,pose.dir,range,bodies,actors,null,poles)
+  const shotRange=gun.forceBeam?beamReach(pose.muzzle,pose.dir):range
+  const hit=traceScene(null,pose.muzzle,pose.dir,shotRange,bodies,actors,null,poles)
   // The same hull can intercept the converging ray on an adjacent armour
   // plate. Keep the designation on the acquired target, but expose the real
   // first contact separately and never conceal intervening cover.
   const acquired=saucer(v.kind)&&centre.target&&centre.target===hit.target
-  const empty=saucer(v.kind)&&!hit.target&&!centre.target&&distance(start,end)>=reach-1e-5&&distance(pose.muzzle,hit.end)>=range-1e-5
+  const empty=saucer(v.kind)&&!hit.target&&!centre.target&&distance(start,end)>=reach-1e-5&&distance(pose.muzzle,hit.end)>=shotRange-1e-5
   return {yaw,pitch,inward,end,impact:hit.end,designation:acquired||empty?end:hit.end,pose}
 }

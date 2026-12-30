@@ -274,7 +274,7 @@ export function stationStep(world,v,bodies,dt){
   }else if(gun.interval&&!spendHeavy(world,v,gun))return
   let count=1
   if(gun.roundsPerSecond){
-    // 36 independently swept rounds/s at 30 Hz. No stored burst on release,
+    // 43.2 independently swept rounds/s at 30 Hz. No stored burst on release,
     // handover, a blocked barrel or a stale input.
     const prev=v._.rotary
     const carry=prev?.pilot===p.id&&world.time-prev.at<=dt+1e-6?prev.fraction:0
@@ -292,7 +292,8 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
   let {dir}=pose
   if(gun.spread){
     const random=world.gunRandom??Math.random
-    const angle=random()*2*Math.PI,r=Math.sqrt(random())*gun.spread
+    const focus=fighter(v.kind)&&!v.grounded?1-.25*Math.min(1,Math.max(0,((v.speed||0)-40)/55)):1
+    const angle=random()*2*Math.PI,r=Math.sqrt(random())*gun.spread*focus
     const yaw=Math.atan2(dir.x,dir.z),pitch=Math.asin(Math.max(-1,Math.min(1,dir.y)))
     dir=direction(yaw+r*Math.cos(angle),pitch+r*Math.sin(angle))
   }
@@ -312,6 +313,7 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
     const g={vx:dir.x*gun.speed,vy:dir.y*gun.speed,vz:dir.z*gun.speed,id:'g'+world.nextId++,kind:'rocket',weapon:20,by:p.id,source:v.id,...muzzle,
       ...(gun.web&&{web:true}),...(gun.venom&&{venom:true}),yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
       fuse:(gun.range??245)/gun.speed,_:{owner:p,dir,gun}}
+    if(gun.voice==='chain')g.chain=true
     if(gun.tankShell)e.tankShell=g.tankShell=true
     if(gun.plasma)e.plasma=g.plasma=true
     if(gun.gravity)e.gravityOrb=g.gravityOrb=true

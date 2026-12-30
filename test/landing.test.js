@@ -10,9 +10,12 @@ function drop(kind,altitude,sink,extra={}){
   const w=new World(),v=w.craft.find(v=>v.kind===kind),p=w.add('p','飛行員')
   w.board(p,v,0)
   Object.assign(v,{x:0,z:144,y:altitude,yaw:Math.PI/2,grounded:false,vy:-sink,speed:kind==='jet'?22:0,...extra})
-  for(let i=0;i<150&&v.hp;i++){
+  // Stop after settling so a subsequent runway overrun is a separate impact.
+  let settled=0
+  for(let i=0;i<150&&v.hp&&settled<5;i++){
     w.input(p.id,{z:kind==='jet'?1:0,crouch:true})
     w.step(dt)
+    if(v.grounded)settled++
   }
   const contacts=w.events.filter(e=>e.type==='crash'&&e.id===v.id&&e.landing)
   assert.equal(contacts.length,1,kind+' duplicate or missing contact')

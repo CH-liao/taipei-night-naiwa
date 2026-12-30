@@ -58,7 +58,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
         remaining=(remaining||clip)-1
         next=tick+(remaining?Math.round(cycle*(clip-remaining))-Math.round(cycle*(clip-remaining-1)):60)
       }
-      const count=kind==='gunship'&&tick%5===4?2:+shot
+      const count=kind==='gunship'?Math.floor((tick+1)*36/25)-Math.floor(tick*36/25):+shot
       assert.equal(w.events.filter(e=>e.type==='mounted').length,count)
       if(heavy)assert.equal(v.rounds,remaining)
       else if(capacitor)assert.ok(Math.abs(v.gunWait-(capacitor-tick%Math.round(capacitor/dt)*dt))<1e-6)

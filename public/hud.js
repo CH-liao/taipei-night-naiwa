@@ -90,7 +90,7 @@ export function logKill(e,me){
   const row=document.createElement('div')
   row.dataset.side=local?'mine':e.id===me.id?'victim':'other'
   row.dataset.head=head?'yes':'no'
-  for(const [tag,text] of [['span',attacker],['b',reason+(head?' ⊕':'')],['span',victim]]){
+  for(const [tag,text] of [['span',attacker],['b',reason],['span',victim]]){
     const cell=document.createElement(tag)
     cell.textContent=text
     row.append(cell)
@@ -468,13 +468,6 @@ export function previewRounds(me,reserved){
 }
 export function radarFrame(me,state,room,view){
   const canvas=$('mini')
-  const car=me.vehicle&&(view.predictedCar??state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle))
-  const {x,z,yaw}=car||view.pos
-  const bearing=car?yaw:view.yaw
-  // Redraw in sync with steering, even between packets. When standing still
-  // the next incoming world tick refreshes all moving map markers.
-  if(canvas.tick===room.tick&&Math.abs(canvas.bearing-bearing)<.0001&&canvas.cx===x&&canvas.cz===z)return
-  canvas.cx=x;canvas.cz=z;canvas.tick=room.tick
   map(canvas,state,me,false,room,view)
 }
 export function hud(me,state,room,view){

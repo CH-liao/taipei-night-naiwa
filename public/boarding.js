@@ -1,3 +1,4 @@
+import {fighter} from './gunnery.js'
 import {hasAccess,accessPose,accessAt} from './boarding-access.js'
 import {doorStep} from './boarding-grips.js'
 import {rampPose} from './boarding-ramp.js'
@@ -11,7 +12,7 @@ for(const k of Object.keys(duration))duration[k]=seconds(duration[k])
 // On large aircraft or machines allow time to undo the harness and
 // open the cockpit before standing. This only extends the seated turn.
 // The yacht uses its extra time on the eight stairs instead.
-const transferScale=(kind,out)=>kind==='stealth'?.7:kind==='hive'&&!out?1/1.3:1
+export const transferScale=(kind,out)=>kind==='stealth'?.7:kind==='hive'&&!out?1/1.3:1
 const releaseTime={mirage:.48,hive:1.32,b2:1.28,stealth:.48,gunship:.61,skyfort:1.32,ufo2:.43,mech:.52}
 const climbTime=(kind,out)=>seconds(kind==='apc'||kind==='tank'?.84:kind==='salvo'||kind==='mammoth'?.56:kind==='frigate'?2.7:kind==='yacht'?2.46:out&&releaseTime[kind]||0)
 function climbingPhase(plan,time){
@@ -78,10 +79,29 @@ export function transferPlan(v,seat,spot,out,start){
       plan.lead={points}
       plan.lead.seconds=pathFor(plan).length/pace+rampTime
       plan.duration+=plan.lead.seconds
+    }else if(fighter(v.kind)&&Math.hypot(offset-side*outer,forward-landing)>.6){
+      const {w,d}=craftSpecs[v.kind],u=Math.abs(offset),edge=w/2+.78
+      const front=v.kind==='vtol'?1.67:v.kind==='jet'?1.43:2.84
+      const points=[[offset,forward]]
+      if(forward<front-.3){
+        // Turn outside the tail and then outside the swept wing or duct.
+        // At a wingtip exit radially, never double back across the wing.
+        if(u<w/2+.42&&forward< -d/2+.66){
+          const aft=Math.min(forward,-d/2-.68)
+          points.push([offset,aft],[side*edge,aft])
+        }else if(u<edge)points.push([side*edge,forward])
+        points.push([side*edge,front])
+      }else if(u<outer){
+        points.push([side*outer,forward])
+      }
+      if(u>outer+.35||points.length>2)points.push([side*outer,front])
+      points.push([side*outer,landing])
+      plan.lead={points}
+      plan.lead.seconds=pathFor(plan).length/pace+rampTime
+      plan.duration+=plan.lead.seconds
     }else if(Math.hypot(offset-side*outer,forward-landing)>2.58){
       const points=[[offset,forward]],staging=side*(outer+(v.kind==='bus'?.42:.79))
-      if(v.kind==='vtol')points.push([offset,landing])
-      else if(Math.abs(offset)<outer-.1&&Math.abs(forward)>fleetDepth(v.kind)/2)points.push([staging,forward])
+      if(Math.abs(offset)<outer-.1&&Math.abs(forward)>fleetDepth(v.kind)/2)points.push([staging,forward])
       points.push([staging,landing])
       plan.lead={points}
       plan.lead.seconds=pathFor(plan).length/pace+rampTime

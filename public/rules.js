@@ -12,7 +12,7 @@ import {buildWallTree} from './wall-tree.js'
 import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ, rampCeiling} from './world-regions.js'
 import {arena} from './arena.js'
 import {stuntSurface} from './stunts.js'
-import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,ground,water} from './map.js'
+import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,worldDiagonal,ground,water} from './map.js'
 import {quayPost} from './water-climb.js'
 import {postContact,traceShaft} from './obstacles.js'
 import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
@@ -36,7 +36,10 @@ export function launchThrow(p,{weapon=p.weapon,yaw=p.yaw,pitch=p.pitch??0,charge
   const w=weapons[weapon]
   if(!w?.throwable&&weapon!==21)return null
   const angle=Math.min(Math.PI/2,pitch+(weapon===21?0:.24)),speed=w.speed+(w.boost??0)*Math.min(1,Math.max(0,charge))
-  const flat=Math.cos(angle)*speed
+  // Preserve the arc time, fuse and vertical bounce. Pitching steeply down
+  // still permits a short toss at the player's feet.
+  const reach=w.throwable?1+1.55*Math.min(1,Math.max(0,(pitch+1.3)/.95)):1
+  const flat=Math.cos(angle)*speed*reach
   return {kind:'throwable',weapon,by:p.id,x:p.x,y:p.y+eyeHeight(p),z:p.z,yaw,
     vx:Math.sin(yaw)*flat,vy:Math.sin(angle)*speed,vz:Math.cos(yaw)*flat,
     fuse:w.fuse,bounces:0,rest:false}
@@ -67,7 +70,7 @@ export const carPrices={sport:1100,rally:1550,gt:1800,nova:2350,viper:2750,apex:
 // Craft origins are at the landing gear or waterline, nose along local +Z.
 export const craftStats={
   heli:{name:'凌雲直升機',w:2.4,d:5.4,height:2.7,seatX:.49,seatY:.68,seatZ:.88,seats:2,hp:370,speed:50,mass:1560},
-  jet:{name:'飛隼戰機',w:6.6,d:8.2,height:2.3,seatX:0,seatY:.495,seatZ:1.23,seats:1,hp:280,speed:60.5,mass:3200},
+  jet:{name:'飛隼戰機',w:6.6,d:8.2,height:2.3,seatX:0,seatY:.495,seatZ:1.23,seats:1,hp:280,speed:425/3.6,mass:3200},
   boat:{name:'海風快艇',w:2.8,d:6.4,height:2,seatX:.49,seatY:.54,seatZ:.14,seats:2,hp:295,speed:24,mass:910},
   hoverbike:{name:'流螢飛行機車',w:1.3,d:2.8,height:1.3,seatX:0,seatY:.62,seatZ:-.08,seats:1,hp:190,speed:175/3.6,mass:310}
 }
@@ -81,7 +84,7 @@ export const vehicleStats={
   sport:{name:'疾風跑車',performance:true,w:2.16,d:4.42,seatX:.414,seatY:.148,seatZ:.07,belt:.805,roof:1.29,hp:310,speed:49,accel:21.2,brake:31,turn:2.24},
   apex:{name:'極峰超跑',performance:true,w:2.18,d:4.56,seatX:.414,seatY:.092,seatZ:.21,belt:.737,roof:1.18,hp:310,speed:60,accel:27.84,brake:36,turn:2.12},
   gt:{name:'星馳 GT',performance:true,w:2.16,d:4.88,seatX:.414,seatY:.148,seatZ:-.13,belt:.811,roof:1.29,hp:295,speed:53,accel:20.4,brake:29,turn:1.92},
-  rally:{name:'碎石拉力',performance:true,w:2.17,d:4.3,seatY:.289,belt:1.031,seatZ:-.02,hp:310,speed:47,accel:22.8,brake:34,turn:2.59},
+  rally:{name:'碎石拉力',performance:true,w:2.17,d:4.3,seatY:.289,belt:1.031,seatZ:-.02,hp:310,speed:47,accel:27.4,brake:34,turn:2.73},
   nova:{name:'星芒電跑',performance:true,w:2.18,d:4.73,seatX:.414,seatY:.115,seatZ:.17,belt:.759,roof:1.22,hp:260,speed:57,accel:28.5,brake:38,turn:2.05},
   viper:{name:'赤蛇賽車',performance:true,w:2.18,d:4.68,seatX:.414,seatY:.115,seatZ:.08,belt:.767,roof:1.22,hp:310,speed:56,accel:24.2,brake:41,turn:2.39}
 }
@@ -1215,6 +1218,9 @@ export function combatDistance(me,pos,camera,quality,aim,mount){
 // When crossing the shoreline the ray can continue below the pavement
 // plane, but only as far as the water surface or the next bank.
 export function terrainHit(o,d,limit){
+  // Upper terrain envelope: 77 m peak plus at most 9+7+4 m of relief.
+  // Skip the entire march for long rays crossing the sky.
+  if(Math.min(o.y,o.y+d.y*limit)>97)return Infinity
   // Sample only rays whose finite combat segment can reach uneven terrain.
   const x2=o.x+d.x*limit,z2=o.z+d.z*limit
   if(Math.max(o.x,x2)>576&&Math.max(o.z,z2)>528 ||
@@ -1268,7 +1274,7 @@ export function parkClearance(car,state){
 
 export function traceScene(source, origin, dir, range, vehicles, actors, craft, changes) {
   const contact={},wall=traceWall(origin,dir,0,contact,changes)
-  let d = Math.min(range, terrainHit(origin,dir,Math.min(wall,range,5000)), wall), target, part, mounted
+  let d = Math.min(range, terrainHit(origin,dir,Math.min(wall,range,worldDiagonal)), wall), target, part, mounted
   const post=traceShaft(origin,dir,d,changes)
   if(post)d=post.time
   for (const v of mobileBodies(vehicles,craft)) {

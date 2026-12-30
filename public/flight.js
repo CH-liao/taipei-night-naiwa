@@ -1,7 +1,7 @@
 import {channelBounds,west} from './world-coast.js'
 import {boostStep,helicopter} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
-import { rotationSpeed, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
+import { flightSink, rotationSpeed, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import {fighter} from './gunnery.js'
 import { blockedByWall, carsTouch, velocity, rebound } from './driving.js'
@@ -167,6 +167,7 @@ function controls(v, input, dt, ceiling, surface) {
     const support=clamp((v.speed*v.speed-100)/(17.5*17.5-100),0,1)
     v.stall=!v.grounded&&(support*(rise+6)<=6||v.speed<16&&attack>.68)
     if(climb>=0)climb=(climb+6)*support-6
+    if(!v.grounded&&!vertical)climb=min(climb,-flightSink(v))
     if(roll||abs(v.bank)>.67)climb-=2.6*(1-cos(v.bank))
   }
   if (!input || jet && (v.grounded?v.speed<rotationSpeed(v):v.stall)) climb = -6
@@ -409,7 +410,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   let stat = footprint(v)
   const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar',magnet=v.kind==='maglev'
   // Fast craft need the same subdivisions at the 30 Hz server and 120 Hz display.
-  const hz=stat.speed>47||magnet?240:120
+  const hz=fighter(v.kind)?360:stat.speed>47||magnet?240:120
   const count = Math.ceil(dt * max(hz,(abs(v.speed)+abs(v.lateral)+6)*2.2)), h = dt / count
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
@@ -446,10 +447,11 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   const guided=guideInput(v,input)
   const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake&&!(v.grounded&&fixedWing(v.kind))
   const cruise=craftTune(v).speed
-  const airLimit=cruiseLimit===Infinity?Infinity:cruiseLimit*(thrust?2:1+(v.boostFade||0)/.38)
+  const combatJet=fighter(v.kind)
+  const airLimit=combatJet?cruiseLimit:cruiseLimit===Infinity?Infinity:cruiseLimit*(thrust?2:1+(v.boostFade||0)/.38)
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
-    const ceiling=v.grounded?Infinity:airLimit
+    const ceiling=v.grounded&&!combatJet?Infinity:airLimit
     const surface=boat?channel.y:flightFloor(v)
     const priorVy=v.vy
     if(extra)fleetControls(v,guided,h,ceiling,surface)
@@ -472,7 +474,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
       v.speed=Math.max(cruise,v.speed-h*cruise/.38)
     }
     if(airLimit!==Infinity&&(!v.grounded||v.vy>0))limitTravel(v,airLimit)
-    if(v.kind==='hoverbike'||v.kind==='hive'||v.kind==='gunship'||v.kind==='heli'||v.kind==='jetpack')limitTravel(v,cruiseLimit)
+    if(combatJet||v.kind==='hoverbike'||v.kind==='hive'||v.kind==='gunship'||v.kind==='heli'||v.kind==='jetpack')limitTravel(v,cruiseLimit)
     if(disc){
       const t=v.discLoad,normal=255*(1+(thrust?1:(v.boostFade||0)/.38))
       limitTravel(v,(normal-(normal-200)*t*t*(3-2*t))/3.6)
@@ -592,7 +594,7 @@ export function acquire(v, origin, aim, _actors, bodies, eligible, priority) {
     if (d.dist < 2 || d.dist > (fighter(v.kind)?(a.kind==='stealth'?108:180):(a.kind==='stealth'?54:90))) return
     const current = v.target === a.id
     const error = 1 - (dx*d.x + dy*d.y + dz*d.z)
-    if (error > (fighter(v.kind) ? (current ? .055 : .030) : (current ? .035 : .014))) return
+    if (error > (fighter(v.kind) ? (current ? .078 : .030) : (current ? .035 : .014))) return
     const cost = error + d.dist * .00004 - (current ? .012 : 0)
     const tier=priority?.(a)??0
     if (tier<rank || tier===rank&&cost>=score || traceWall(origin, d) < d.dist) return

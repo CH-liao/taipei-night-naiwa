@@ -161,10 +161,10 @@ for (const k of [7,8]) {
   test(k+' · two clients receive a single moving projectile, NPC and player deaths and vehicle damage',()=>{
     const {w,p}=range(k),q=w.add('q','乙')
     const city=new World(),frog=city.npcs.find(n=>n.role==='ped'),car=city.vehicles[0]
-    Object.assign(frog,{x:2,z:134})
+    Object.assign(frog,{x:2,z:156})
     frog._.wait=20
-    Object.assign(q,{x:-2,z:134,protect:0})
-    Object.assign(car,{x:0,z:137,yaw:Math.PI/2})
+    Object.assign(q,{x:-2,z:156,protect:0})
+    Object.assign(car,{x:0,z:158,yaw:Math.PI/2})
     w.npcs.push(frog); w.vehicles.push(car)
     const peers=[{},{}],events=[]
     let previous
@@ -223,7 +223,7 @@ test('death keeps remaining stock until revival, disconnect cancels preparation 
 
 for(const weapon of [7,8])for(const restore of [false,true])test(weapon+' committed throw finishes with credit '+(restore?'after reconnect':'without the owner'),()=>{
   const {w,p}=range(weapon), q=w.add('q','乙')
-  Object.assign(q,{x:2,z:134,protect:0})
+  Object.assign(q,{x:2,z:156,protect:0})
   tick(w,1,{fire:true})
   const id=w.projectiles[0].id
   const saved=w.disconnect(p.id)
@@ -251,9 +251,9 @@ test('a moving throwable rebounds from vehicle panels or a standing player befor
     const {w,p}=range(8)
     if(material==='metal'){
       const v=new World().vehicles[0]
-      Object.assign(v,{x:0,z:128,yaw:Math.PI/2})
+      Object.assign(v,{x:0,z:146,yaw:Math.PI/2})
       w.vehicles.push(v)
-    }else Object.assign(w.add('q','乙'),{x:0,z:129.5,protect:0})
+    }else Object.assign(w.add('q','乙'),{x:0,z:145,protect:0})
     const preview=throwPreview(p,w)
     tick(w,22,{fire:true})
     const first=w.events.find(e=>e.type==='bounce')
@@ -282,8 +282,8 @@ test('one short click preserves aim between ticks and can hit a rider above the 
 
 test('a sedan absorbs a blast in front of a player within the damage radius',()=>{
   const {w}=range(8),q=w.add('q','乙'),v=new World().vehicles[0]
-  Object.assign(q,{x:0,z:139.4,protect:0})
-  Object.assign(v,{x:0,z:137,yaw:Math.PI/2})
+  Object.assign(q,{x:0,z:160.4,protect:0})
+  Object.assign(v,{x:0,z:158,yaw:Math.PI/2})
   w.vehicles.push(v)
   tick(w,61,{fire:true})
   const boom=w.events.find(e=>e.type==='boom')

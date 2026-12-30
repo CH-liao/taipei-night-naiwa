@@ -1,6 +1,7 @@
 import {traceScene,traceWall,lockPoint} from './public/rules.js'
 import {breakawayPost,poles} from './public/map.js'
 import {streetProps} from './public/roadside.js'
+import {beamReach} from './public/gunnery.js'
 import {formationPoint} from './public/formation.js'
 
 function ray(a,b){
@@ -16,7 +17,7 @@ function ahead(o,d,t){
 export function sortie(world,v,p,bodies,dt){
   const m=v._,peers=bodies.filter(a=>a!==v),actors=world.actors.filter(a=>a!==p&&!a.vehicle)
   const eligible=a=>a?.hp&&!a.destroyed&&!a.expired&&!a.returning&&!a.protect&&
-    !(p.team&&p.team===a.team)&&!a.seats?.includes(p.id)&&!a.vehicle&&
+    !(p.team&&p.team===a.team)&&!a.seats?.some(id=>id===p.id||p.team&&world.players.get(id)?.team===p.team)&&!a.vehicle&&
     (!a.seats||a.seats.some(Boolean))&&!(a.kind==='mirage'&&a.wingLeft>0)
   const o={x:v.x,y:v.y+.67,z:v.z}
   if(!(m.scanAt>world.time)){
@@ -30,8 +31,14 @@ export function sortie(world,v,p,bodies,dt){
       options.push({a,dir,r,score:r+(player?0:150)})
     }
     options.sort((a,b)=>a.score-b.score)
-    m.wingTarget=options.slice(0,10).find(({a,dir,r})=>
-      traceScene(p,o,dir,r+1,peers,actors,null,world.poles).target===a)?.a.id
+    m.wingTarget=options.find(({a,dir,r})=>{
+      if(traceScene(p,o,dir,r+1,peers,actors,null,world.poles).target===a)return true
+      // A deployed drone can have a clear shot around the carrier's cover.
+      return v.escorts?.some(drone=>{
+        const shot=ray(drone,lockPoint(a))
+        return shot.r<66&&traceScene(p,drone,shot.dir,shot.r+1,bodies,actors,null,world.poles).target===a
+      })
+    })?.a.id
   }
   const target=m.wingTarget&&[...peers,...actors].find(a=>a.id===m.wingTarget)
   const attack=eligible(target)&&v.wingLeft>2.1&&v.wingLeft<9.65&&ray(o,target).r<145
@@ -60,8 +67,8 @@ export function sortie(world,v,p,bodies,dt){
           const {end,part}=hit
           world.events.push({type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,voice:'mountedMG',
             pulse:true,escort:true,drone:i,...drone,tx:end.x,ty:end.y,tz:end.z,targetId:target.id})
-          if(target.seats)world.dent(target,5,p,end,'bullet',6)
-          else world.hurt(target,5,p,Math.atan2(shot.dir.x,shot.dir.z),{part,cause:'mounted',point:end})
+          if(target.seats)world.dent(target,4,p,end,'bullet',4.8)
+          else world.hurt(target,4,p,Math.atan2(shot.dir.x,shot.dir.z),{part,cause:'mounted',point:end})
         }
       }
     }
@@ -81,7 +88,7 @@ export function forceShot(world,v,p,bodies,pose,gun){
   const radius=gun.beamWidth/2,n=Math.hypot(d.x,d.z)
   const right=n?{x:d.z/n,y:0,z:-d.x/n}:{x:1,y:0,z:0}
   const up={x:d.y*right.z,y:n,z:-d.y*right.x}
-  let length=gun.range,contact=null
+  let length=beamReach(o,d),contact=null
   function sample(x,y){
     const start=ahead(ahead(o,right,x),up,y)
     const hit=traceScene(p,start,d,length,peers,actors,null,world.poles)

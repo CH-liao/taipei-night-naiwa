@@ -1,11 +1,12 @@
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
-import { signalPosts, taipei101, roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
+import { signalPosts, taipei101, podium101, roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
 import {signalLocation} from './road-fixtures.js'
 import { cityTime, signalAt, businessOpen } from './urban.js'
 import { buildRoads, shopLights, statusLamps } from './districts.js'
 import { climate, visibility, beacons, sheltered } from './weather.js'
 import { transportSigns, signalDisplay, updateDisplays, streetFurniture, roadSpray } from './streetscape.js'
+import {skyline101} from './skyline101.js'
 import { frontages } from './frontages.js'
 import { streetlights } from './streetlights.js'
 import { showroom, showroomLabels } from './showroom.js'
@@ -703,36 +704,47 @@ export function* assembleCity(scene, renderer) {
   // Eight flared, illuminated sections with a stepped crown.
   const {base:podium,module:bay,roof,tip,width:span101}=taipei101
   const wide101=span101/12.52
-  // Keep only the landmark visible beyond the sector budget. Clamp depth at
-  // the back of the frustum without changing the world-space silhouette.
-  function landmarkMaterial(){
-    const m=new T.MeshBasicMaterial({fog:false})
-    m.onBeforeCompile=shader=>{
-      shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
-        '#include <project_vertex>\n gl_Position.z=min(gl_Position.z,gl_Position.w*.9999998);')
-    }
-    return m
-  }
-  const glass101=landmarkMaterial(),light101=landmarkMaterial()
+  const distant=skyline101(),near101=[]
+  scene.add(distant.mesh)
+  const glass101=new T.MeshBasicMaterial({fog:false}),light101=new T.MeshBasicMaterial({fog:false})
   const tower=batch(new T.CylinderGeometry(8.8,7.15,bay,4),glass101)
   const band=batch(unitBox,light101)
   const beacon=new T.Sprite(new T.SpriteMaterial({map:haloMap,color:0xff5579,transparent:true,
     blending:T.AdditiveBlending,depthWrite:false,fog:false}))
   beacon.name='101-beacon'
   scene.add(beacon)
-  skyline(5,-116,15,15,podium,0x124461)
+  // Recess the curtain wall between continuous corner piers and light bands.
+  const towerWindow=architecture.landmark
+  const plinth=batch(unitBox,glass101)
+  for(const {x,z,w,h,base} of podium101){
+    const y=base+h/2
+    plinth(0x124967,x,y,z,w-.12,h,w-.12)
+    for(let side=0;side<4;side++){
+      const yaw=quarter*side,s=sin(yaw),c=cos(yaw),r=w/2-.05
+      towerWindow(6,x+s*r,y,z+c*r,w-.52,h-.4,yaw)
+      for(let j=-2;j<=2;j++){
+        const u=j*(w-.58)/6
+        plinth(0x77a6aa,x+s*r+c*u,y,z+c*r-s*u,.105,h,.105,yaw)
+      }
+    }
+    for(const dx of [-1,1])for(const dz of [-1,1])
+      band(0x74fcea,x+dx*(w-.36)/2,y,z+dz*(w-.36)/2,.36,h,.36)
+    band(0x548e92,x,y,z,w,.13,w)
+    band(0x7de0cd,x,base+h-.15,z,w,.3,w)
+    box(0x21445b,x,base+.14,z,w,.28,w)
+  }
   for(let j=0;j<8;j++){
     const y=podium+(j+.5)*bay
     tower(0x156386,5,y,-116,wide101,1,wide101,PI/4)
     const trim=[0x7de0cd,0x9cd9cf,0xb1ced6,0xe0c798][Math.floor(j/2)]
     for(let side=0;side<4;side++){
       const yaw=quarter*side
-      surface(6+j%2,5+sin(yaw)*5.665*wide101,y,-116+cos(yaw)*5.665*wide101,10.98*wide101,bay-.16,yaw,1.04,1.7)
+      towerWindow(6+j%2,5+sin(yaw)*5.665*wide101,y,-116+cos(yaw)*5.665*wide101,10.98*wide101,bay-.16,yaw,1.04,1.7)
       for(const edge of [-1,1]){
         const x=5+sin(yaw)*5.69*wide101+edge*4.86*wide101*cos(yaw)
         const z=-116+cos(yaw)*5.69*wide101-edge*4.86*wide101*sin(yaw)
-        box(0x7eaaa8,x,y,z,.19,bay,.19)
-        bulb(trim,x,y+bay*.42,z,.28,.3,.28)
+        plinth(0x7eaaa8,x,y,z,.19,bay,.19)
+        band(trim,x,y+bay*.42,z,.28,.3,.28)
       }
     }
     for(let level=1;level<8;level++){
@@ -742,10 +754,10 @@ export function* assembleCity(scene, renderer) {
     band(trim,5,y+bay/2-.37,-116,span101+.14,.48,span101+.14)
     for(const x of [-1,1])for(const z of [-1,1])
       band(0x74fcea,5+5.64*wide101*x,y,-116+5.64*wide101*z,.37,bay,.37)
-    box(0x133856,5,y+bay/2-.07,-116,span101,.14,span101)
+    plinth(0x133856,5,y+bay/2-.07,-116,span101,.14,span101)
   }
   for(let j=0;j<3;j++){
-    box(0x437492,5,roof+1.5+j*3,-116,(8-2*j)*wide101,3,(8-2*j)*wide101)
+    plinth(0x437492,5,roof+1.5+j*3,-116,(8-2*j)*wide101,3,(8-2*j)*wide101)
     band(pearl,5,roof+2.9+j*3,-116,(8-2*j)*wide101+.14,.33,(8-2*j)*wide101+.14)
   }
   band(0x68a6c9,5,roof+11,-116,1.6,4,1.6)
@@ -1448,7 +1460,7 @@ export function* assembleCity(scene, renderer) {
   signsGeo.attributes.uv.setUsage(T.DynamicDrawUsage)
   scene.add(freezeTransform(lettering))
   yield
-  architecture.finish(scene,anisotropy,weather)
+  near101.push(architecture.finish(scene,anisotropy,weather))
   yield
   const reflections=rainReflections(reflectionPos,reflectionUV,labels,waterNoise)
   reflections.material.uniforms.rainfall=weather.rain
@@ -1473,7 +1485,7 @@ export function* assembleCity(scene, renderer) {
       instances.setMatrixAt(i, mat)
       instances.setColorAt(i, color.setHex(tint))
     })
-    if(material===glass101||material===light101)instances.frustumCulled=false
+    if(material===glass101||material===light101)near101.push(instances)
     if(material.map===crateMap)crateWalls=instances
     scene.add(freezeTransform(instances))
     if(entries.length>170&&(geometry!==quad||material.transparent))
@@ -1542,6 +1554,15 @@ export function* assembleCity(scene, renderer) {
     water.material.uniforms.clock.value=time
     updateWeather(time,camera,cityTime(seconds),detail)
     const night=1-weather.ambient.value
+    const dist101=Math.hypot(camera.position.x-taipei101.x,camera.position.z-taipei101.z,
+      Math.max(0,camera.position.y-tip))
+    // Hysteresis keeps small movements and zoom from swapping the two meshes.
+    const far101=dist101>(distant.mesh.visible?205:223)
+    if(far101!==distant.mesh.visible){
+      distant.mesh.visible=far101
+      for(const obj of near101)obj.visible=!far101
+    }
+    distant.night.value=night
     glass101.color.setScalar(.94-.49*night)
     light101.color.setScalar(.46+1.32*night)
     // A camera-facing halo, pinned to the same bearing even at the map edge.

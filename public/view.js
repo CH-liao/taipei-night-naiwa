@@ -411,6 +411,7 @@ function* assembleView(canvas,options){
   }
   const track={craft:poseTrack(),projectiles:poseTrack(),vehicles:poseTrack(),players:poseTrack(),npcs:poseTrack()}
   const waypoint=document.querySelector('#beacon')
+  const remoteRig={foreground:new Set(),fov:55,range:0,firstPerson:false}
   const follow=followCamera(camera),reticle=document.querySelector('#reticle')
   const updateDial=reloadDial(document.getElementById('reloadDial'))
   const obstruction=document.querySelector('#obstruction'),strikeDot=document.querySelector('#strikeDot')
@@ -469,7 +470,7 @@ function* assembleView(canvas,options){
       key==='projectiles'?(a.plasma?plasmaModel():a.kind==='bolt'?makeBolt():a.web||a.bomb||a.venom?payload(a.web,a.venom):a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
         residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job):person(a))
     if(a.role)m.userData.resetPose?.()
-    if(key==='projectiles'&&(a.vehicleRocket||a.gravityOrb))m.scale.setScalar(a.gravityOrb?5:3)
+    if(key==='projectiles'&&(a.vehicleRocket||a.gravityOrb||a.tankShell))m.scale.setScalar(a.tankShell?2.5:a.gravityOrb?5:3)
     spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
@@ -789,7 +790,7 @@ function* assembleView(canvas,options){
       if(shell?.parent&&shell.visible)shell.userData.shatter?.(e,economy)
       return
     }
-    if(dist>(e.shotDown||e.forceWreck?300:e.forceBeam||e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
+    if(!e.forceBeam&&dist>(e.shotDown||e.forceWreck?300:e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='boom'&&e.weapon!==7){
       if(e.plasma)plasmaImpact(e)
       if(blasts.emit(e))waterFx.splash({...e,speed:19})
@@ -1019,7 +1020,12 @@ function* assembleView(canvas,options){
         primed=ready
       }
       const lens=mount?.kind==='jetpack'?{...view,yaw:yaw+(view.kickX||0),pitch:view.pitch+(view.kickY||0)}:view
-      const rig=follow(pos,me,lens,cars,dt,craft,state.poles)
+      const rig=remote?remoteRig:follow(pos,me,lens,cars,dt,craft,state.poles)
+      if(remote){
+        const n=.65/Math.max(1,hypot(remote.vx,remote.vy,remote.vz))
+        camera.position.set(remote.x+remote.vx*n,remote.y+remote.vy*n,remote.z+remote.vz*n)
+        camera.lookAt(remote.x+remote.vx,remote.y+remote.vy,remote.z+remote.vz)
+      }
       zone.visible=!!rig.impact
       if(zone.visible)zone.position.set(rig.impact.x,rig.impact.y+.09,rig.impact.z)
       hitchGuide(!me.seat&&cars.get(me.vehicle))
@@ -1056,7 +1062,7 @@ function* assembleView(canvas,options){
       }
       recoilAge+=dt
       kick=me.hp&&(!seated||me.rideGun)&&me.weapon===recoilWeapon?recoilMotion(me.weapon,recoilAge,aim):0
-      if(!options.steady){
+      if(!options.steady&&!remote){
         camera.rotateX(kick)
         if(impactKick&&!view.photo){
           const shift=impactOffset(impactKick,me.vehicle,performance.now(),rig.firstPerson,aim)
@@ -1075,16 +1081,11 @@ function* assembleView(canvas,options){
       if(camera.fov!==fov||camera.near!==near){
         camera.near=near;camera.fov=fov;camera.updateProjectionMatrix()
       }
-      if(remote){
-        const v=remote,n=1/Math.max(1,hypot(v.vx,v.vy,v.vz))
-        camera.position.set(v.x+v.vx*n*.65,v.y+v.vy*n*.65,v.z+v.vz*n*.65)
-        camera.lookAt(v.x+v.vx,v.y+v.vy,v.z+v.vz)
-      }
       if(view.photo){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)
       }
-      sectors.update(camera,mount??cars.get(me.vehicle),view.tick,visualPosts,scope?weapons[me.weapon].range:0,parkTime,rear,me.attraction==='wheel'&&pos.y>3)
+      sectors.update(camera,remote||mount||cars.get(me.vehicle),view.tick,visualPosts,scope?weapons[me.weapon].range:0,parkTime,rear,me.attraction==='wheel'&&pos.y>3)
       sectors.services(view.tick,cars,craft)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -1192,7 +1193,9 @@ function* assembleView(canvas,options){
         const dot=clear?strikeDot:obstruction
         if(dot){
           mark.copy(clear?sight.designation:sight.pose.muzzle).project(camera)
-          if(!rig.impact&&!gun.bomb&&abs(mark.z)<1&&abs(mark.x)<=1&&abs(mark.y)<=1){
+          // A distant beam may end beyond the camera's far plane.
+          const inSight=abs(mark.z)<1||gun.forceBeam&&mark.z>=1&&mark.z<1+2*camera.near/(camera.far-camera.near)
+          if(!rig.impact&&!gun.bomb&&inSight&&abs(mark.x)<=1&&abs(mark.y)<=1){
             if(clear)showHit=true
             else showBlock=true
             positionMarker(dot,(1+mark.x)*50,(1-mark.y)*50)

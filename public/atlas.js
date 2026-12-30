@@ -1,7 +1,8 @@
 import {fenceLines,airportGates} from './songshan-perimeter.js'
 import {waypoints} from './frontier.js'
 import {inBounds,limit,west,mouth,left,island} from './world-coast.js'
-import {headingFrame,headingUp,nextTurn,turnBanner} from './copilot.js'
+import {radarMotion} from './radar-motion.js'
+import {headingUp,nextTurn,turnBanner} from './copilot.js'
 import {taipei101,bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
 import {gap,streets} from './contracts.js'
 import {dropTitle,remaining} from './recovery.js'
@@ -25,7 +26,7 @@ const byId=id=>document.getElementById(id)
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const facility={arms:'軍需店',food:'便利店',garage:'夜線車行'}
 export const usableCraft=(a,me)=>a.hp&&(a.owner===me.id||!a.owner&&!a.summoned&&!a.seats?.some(Boolean))
-export function summonedPins(state,me){
+export function summonedPins(state,me,position=v=>v){
   const pins=[]
   for(const group of [state.craft,state.vehicles])for(const v of group.values()){
     if(!v.summoned||v.owner!==me.id||!v.hp||v.destroyed)continue
@@ -33,7 +34,8 @@ export function summonedPins(state,me){
     const icon=k==='boat'||s?.marine?'⚓':['heli','gunship','tandem'].includes(k)?'直':
       ['ufo','ufo2','hive'].includes(k)?'碟':s?.runway||k==='jet'?'✈':
       k==='jetpack'||k==='hoverbike'?'飛':'車'
-    pins.push({x:v.x,y:v.y,z:v.z,id:v.id,icon,owned:true,tag:true,
+    const at=position(v)
+    pins.push({x:at.x,y:v.y,z:at.z,id:v.id,icon,owned:true,tag:true,
       name:(s??vehicleStats[k]).name,use:'我的召喚載具'})
   }
   return pins
@@ -478,10 +480,20 @@ export function drawMap(canvas,state,me,large,room,view){
   const center=riding||view?.pos||me
   const target=riding?riding.yaw:view?.yaw??me.yaw
   const now=performance.now()
+  const motion=large?null:(canvas.motion??=radarMotion())
   if(!large){
-    const same=canvas.seat===me.vehicle&&Number.isFinite(canvas.bearing)&&now-canvas.drawAt<500
-    canvas.bearing=same?headingFrame(canvas.bearing,target,(now-canvas.drawAt)/1000):target
-    canvas.drawAt=now;canvas.seat=me.vehicle
+    canvas.bearing=target
+    motion.frame(room,now)
+  }
+  const position=v=>large?v:v===riding||v.id===me.vehicle?riding??v:motion.at(v)
+  const players=[]
+  for(const p of state.players.values())if(p.id!==me.id&&online(room,p)){
+    if(large)players.push(p)
+    else if(p.hp>0){
+      const hull=p.vehicle&&(state.vehicles.get(p.vehicle)??state.craft.get(p.vehicle))
+      const pos=hull?position(hull):position(p)
+      players.push({...p,x:pos.x,z:pos.z})
+    }
   }
   const angle=large?0:canvas.bearing-Math.PI,cy=large?h/2:h*.64
   const boat=riding?.kind==='boat'||craftStats[riding?.kind]?.marine
@@ -562,7 +574,7 @@ export function drawMap(canvas,state,me,large,room,view){
     }
     if(layers.craft!==false){
       for(const v of state.craft.values())if(!v.summoned&&usableCraft(v,me)&&visible(v)){
-        dot(v,v.owner===me.id?'#ffdf68':'#56d4ec',6);dot(v,'#0a172b',2.5)
+        dot(position(v),v.owner===me.id?'#ffdf68':'#56d4ec',6);dot(position(v),'#0a172b',2.5)
       }
     }
     if(layers.cars!==false){
@@ -572,7 +584,7 @@ export function drawMap(canvas,state,me,large,room,view){
         const cell=Math.floor(v.x*scale/19)+':'+Math.floor(v.z*scale/19)
         if(!v.owner&&occupied.has(cell))continue
         occupied.add(cell)
-        label(v,'◆',v.owner===me.id?'#fff':'#ff71a9',v.owner?19:12,5)
+        label(position(v),'◆',v.owner===me.id?'#fff':'#ff71a9',v.owner?19:12,5)
       }
     }
     if(layers.goods!==false)for(const item of state.items.values())if(!item.site&&visible(item)&&size<640&&(!item.bound||item.bound===me.id))dot(item,'#ffda54',2.7)
@@ -611,8 +623,8 @@ export function drawMap(canvas,state,me,large,room,view){
   // Keep the actual destination at the hull even if we move the badge
   // away from a driver, passenger or another vehicle at the same pad.
   const badges=[center],vehicleBadges=[]
-  for(const p of state.players.values())if(p.id!==me.id&&online(room,p)&&visible(p))badges.push(p)
-  for(const pin of summonedPins(state,me)){
+  for(const p of players)if(visible(p))badges.push(p)
+  for(const pin of summonedPins(state,me,position)){
     if(!visible(pin))continue
     let badge=pin
     for(let n=0;n<36&&badges.some(q=>gap(q,badge)<36*pixel);n++){
@@ -634,7 +646,7 @@ export function drawMap(canvas,state,me,large,room,view){
     label(badge,pin.icon,'#ffe59b',pin.icon==='✈'?20:15,5)
   }
   const arrows=[],occupied=large?[me,...vehicleBadges]:null
-  if(layers.people!==false)for(const p of state.players.values())if(p.id!==me.id&&online(room,p)){
+  if(layers.people!==false)for(const p of players){
     const mate=me.team&&p.team===me.team
     if(mate&&p.pin){dot(p.pin,'#45ffcc',9);dot(p.pin,'#14242e',5)}
     const color=mate?'#41ffcf':'#ffffff'

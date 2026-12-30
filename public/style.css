@@ -71,19 +71,24 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #top button{font-size:13px}#top svg{width:17px}#ping{font-size:12px;color:var(--mint)}
 :root:not(:fullscreen) #windowed{display:none}
 #money{font:bold 25px Consolas,monospace}#wanted{font-size:22px;color:#ffe373;letter-spacing:4px}
-#account{width:min(42vw,430px)}
+#account{width:min(46vw,570px)}
 #messages{font-size:14px;line-height:1.65;margin-top:8px}
-#killFeed{display:grid;gap:5px;justify-items:end;font-size:clamp(13px,1.08vw,16px)}
-#killFeed:not(:empty){margin-top:10px}
-#killFeed>div{display:flex;align-items:center;gap:9px;background:linear-gradient(90deg,#0a1127b0,#080f23ec);border-radius:4px;border-right:3px solid #ffffff60;padding:5px 9px;max-width:100%;min-width:0;white-space:nowrap}
-#killFeed span{overflow:hidden;text-overflow:ellipsis;min-width:2ch}
-#killFeed b{font-size:.84em;color:#cbd9ec;letter-spacing:.03em;font-weight:700}
-#killFeed b:after{content:' →';color:#ffcc67}
-#killFeed span:first-child{color:#82eadf}
-#killFeed span:last-child{color:#ffb7bb}
-#killFeed>div{background:#091223e8;border-right:0;border-left:3px solid #668098;font-variant-numeric:tabular-nums}
-@media(max-width:520px){#killFeed b{font-size:0}#killFeed b:after{font-size:14px}}
+#killFeed{display:grid;gap:6px;justify-items:end;font-size:clamp(18px,1.38vw,21px);font-variant-numeric:tabular-nums}
+#killFeed:not(:empty){margin-top:12px}
+#killFeed>div{display:flex;align-items:center;gap:.65em;max-width:100%;min-width:0;padding:.44em .68em;white-space:nowrap;border-radius:6px;border:1px solid #ffffff30;border-left:4px solid #8096ae;background:linear-gradient(100deg,#0b182bf5,#080f1ced);box-shadow:0 2px 10px #01051247;line-height:1.3}
+#killFeed span{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:900}
+#killFeed b{font-size:.78em;color:#e5ecf7;font-weight:700;flex:none;display:flex;align-items:center;gap:.44em}
+#killFeed b:after{content:'→';color:#ebf0ff;font-weight:900}
+#killFeed span:first-child{color:#8de7e1}
+#killFeed span:last-child{color:#ffb9bf}
+#killFeed [data-head=yes] b:before{content:'爆頭';color:#211302;background:#ffdb76;border-radius:3px;padding:1px 4px;font-weight:900;text-shadow:none;font-size:.9em}
 #killFeed [data-head=yes] b,#finish[data-head=yes]{color:#ffdc66}
+#killFeed [data-side=mine]{background:linear-gradient(100deg,#083534f7,#061422f2)}
+#killFeed [data-side=victim]{background:linear-gradient(100deg,#451728f7,#170f1bf2)}
+@media(prefers-reduced-motion:no-preference){#killFeed>div{animation:feedEntry .16s ease-out}}
+@keyframes feedEntry{from{transform:translateX(14px)}to{transform:translateX(0)}}
+@media(max-width:900px){#killFeed{font-size:15px}}
+@media(max-width:680px){#killFeed{width:clamp(210px,65vw,328px);margin-left:calc(100% - clamp(210px,65vw,328px));gap:3px;font-size:14px}#account #killFeed>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1px 5px;width:100%;box-sizing:border-box;padding:4px 7px}#killFeed span:first-child{text-align:left}#killFeed b{grid-row:2;grid-column:1/3;justify-content:center;font-size:12px}#killFeed span:last-child{grid-column:2;grid-row:1}}
 #killFeed [data-side=mine]{border-color:var(--mint)}
 #killFeed [data-side=mine] span:first-child{color:var(--mint)}
 #killFeed [data-side=victim]{border-color:#ff5665}
@@ -221,7 +226,7 @@ dialog:has(#map) .dialoghead{margin-bottom:10px}
 #deathReport #dealt{color:var(--mint)}
 #duelNote{font-size:12px;color:#bdc6dd}
 @media(max-height:490px){#down>div{padding:0}#down strong{font-size:24px}#duelNote{display:none}#killFeed>div:nth-child(n+3){display:none}}
-@media(max-width:680px){#account{width:47vw}#killFeed>div{gap:4px;padding:3px 4px}#messages{font-size:11px}#killFeed>div:nth-child(n+3){display:none}}
+@media(max-width:680px){#account{width:47vw}#killFeed>div{gap:4px;padding:3px 4px}#messages{font-size:11px}}
 #hud #reticle{background:var(--dot,white)}
 #hud #reticle.aimed{box-shadow:0 0 0 1px #232535,0 0 5px 2px var(--mint)}
 #hud #reticle:before{border-color:var(--dot,white)}

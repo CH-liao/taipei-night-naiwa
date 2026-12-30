@@ -2,6 +2,7 @@
 // vehicle openings face the original taxi lanes. A8 has a narrow public
 // stair entrance against its existing railings, not a third access road.
 export const airportGates=[{x:260,z:-679.6,name:'松山機場西門'},{x:950,z:-679.6,name:'松山機場東門'}]
+export const fenceHeight=26.8
 export const fenceLines=[
   [250,-982,1464,-982],[250,-982,250,-679.6],[1464,-982,1464,-710],
   [250,-679.6,252,-679.6],[268,-679.6,321.56,-679.6],[324.44,-679.6,941,-679.6],
@@ -12,7 +13,7 @@ export function secureAirfield(add,art){
     const length=u-x+v-z,n=Math.ceil(length/58)
     for(let i=0;i<n;i++){
       const a=x+(u-x)*(i+.5)/n,b=z+(v-z)*(i+.5)/n
-      add(a,b,(u-x)/n||.24,(v-z)/n||.24,5.36,0,0x56646a,'perimeter').hidden=true
+      add(a,b,(u-x)/n||.24,(v-z)/n||.24,fenceHeight,0,0x56646a,'perimeter').hidden=true
       art('fence',a,b,0,{length:length/n,across:x!==u})
     }
   }
@@ -52,17 +53,19 @@ export function renderPerimeter(a,{box,light,detail,panel,quad}){
     return
   }
   function run(offset,y,w,h,d,c,fn=box){
-    fn(x+(across?offset:0),y*2,z+(across?0:offset),across?w:d,h*2,across?d:w,c)
+    fn(x+(across?offset:0),y,z+(across?0:offset),across?w:d,h,across?d:w,c)
   }
-  run(0,.27,length,.54,.32,0x8b908b)
-  run(0,1.31,length,1.58,.13,0x4f6269)
-  for(const h of [.6,2.1,2.44,2.67])run(0,h,length,.065,.18,0xa4b2b3)
+  // Add braced panels vertically, keeping the footing and beacon human-sized.
+  const top=fenceHeight,foot=1.08
+  run(0,foot/2,length,foot,.32,0x8b908b)
+  run(0,(top+foot)/2,length,top-foot,.13,0x4f6269)
+  for(let i=0;i<=6;i++)run(0,foot+(top-foot-.14)*i/6,length,.14,.18,0xa4b2b3)
   const n=Math.ceil(length/4.2),span=length/n
   for(let j=0;j<n;j++){
     const t=-length/2+j*span
-    run(t,1.47,.17,2.95,.26,0x324148)
-    run(t,2.83,.18,.18,.28,0xe6b758)
-    if(j%4===0)run(t,3.04,.24,.16,.24,0xff6040,light)
-    for(let i=1;i<8;i++)run(t+span*i/8,1.56,.042,2.04,.17,0x839599,detail)
+    run(t,top/2,.24,top,.26,0x324148)
+    run(t,top-.48,.26,.36,.28,0xe6b758)
+    if(j%4===0)run(t,top+.16,.24,.32,.24,0xff6040,light)
+    for(let i=1;i<8;i++)run(t+span*i/8,(top+foot)/2,.042,top-foot,.17,0x839599,detail)
   }
 }

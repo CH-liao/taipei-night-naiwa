@@ -55,12 +55,13 @@ test('stealth scales both direct legs, including the release and seat handoff',(
   }
 })
 
-test('Songshan barrier and art double together while existing gate lanes stay clear',()=>{
-  const strips=[],lights=[]
+test('Songshan barrier and art reach 26.8 m together while existing gate lanes stay clear',()=>{
+  const strips=[],lights=[],panels=[]
   secureAirfield((x,z,w,d,h,b,c,k)=>{if(k==='perimeter')strips.push({x,z,w,d,h});return {}},
-    (part,x,z,y,a)=>{if(part==='fence')renderPerimeter({part,x,z,...a},{box(){},detail(){},light(x,y){lights.push(y)}})})
-  assert.ok(lights.length&&lights.every(y=>y===6.08))
-  assert.ok(strips.length&&strips.every(s=>s.h===5.36))
+    (part,x,z,y,a)=>{if(part==='fence')renderPerimeter({part,x,z,...a},{box(x,y,z,w,h,d){if(h>20)panels.push(y+h/2)},detail(){},light(x,y,z,w,h){lights.push(y-h/2)}})})
+  assert.ok(lights.length&&lights.every(y=>Math.abs(y-26.8)<1e-6))
+  assert.ok(panels.length&&panels.every(y=>Math.abs(y-26.8)<1e-6))
+  assert.ok(strips.length&&strips.every(s=>s.h===26.8))
   for(const g of airportGates)assert.ok(!strips.some(s=>Math.abs(s.x-g.x)<s.w/2+3&&Math.abs(s.z-g.z)<s.d/2+2))
 })
 

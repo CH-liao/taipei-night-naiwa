@@ -1,5 +1,6 @@
 // The authoritative flight belongs to a hull and a single seated pilot.
 // A cancelled link retires its projectile without detonating it.
+const linkDuration=30,launchTransition=.82
 const warhead={speed:68,damage:1600,blast:410,radius:23,impulse:1.5,piercing:true}
 const valid=(v,p)=>v.hp>0&&!v.sinking&&!v.destroyed&&!v.expired&&!v.returning&&
   p?.hp>0&&p._.offlineSince===undefined&&!p.transfer&&p.vehicle===v.id&&v.seats[0]===p.id&&!p.rideGun
@@ -20,7 +21,7 @@ export function deckCommand(world,v,p,op){
   const s=Math.sin(v.yaw),c=Math.cos(v.yaw)
   const g={kind:'rocket',weapon:20,by:p.id,source:v.id,id:'g'+world.nextId++,remote:true,
     x:v.x+s*7.91+c*1.094,y:v.y+2.37,z:v.z+c*7.91-s*1.094,
-    yaw:v.yaw,pitch:1.48,fuse:12,_:{owner:p,hull:v,dir:{},gun:warhead}}
+    yaw:v.yaw,pitch:1.48,fuse:linkDuration,_:{owner:p,hull:v,dir:{},gun:warhead}}
   velocity(g)
   v.linkRocket=g.id
   v._.deckReady=world.time+30
@@ -55,7 +56,7 @@ export function steerLink(world,g,dt){
     const delta=i.deckYaw-g.yaw
     g.yaw+=Math.max(-dt*2.8,Math.min(dt*2.8,Math.atan2(Math.sin(delta),Math.cos(delta))))
   }
-  if(g.fuse>11.18)g.pitch=Math.max(0,g.pitch-dt*1.85)
+  if(linkDuration-g.fuse<launchTransition)g.pitch=Math.max(0,g.pitch-dt*1.85)
   else if(guided)g.pitch+=Math.max(-dt*2.4,Math.min(dt*2.4,i.deckPitch-g.pitch))
   velocity(g)
   return true

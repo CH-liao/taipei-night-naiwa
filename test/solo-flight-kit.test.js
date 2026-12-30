@@ -53,6 +53,8 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
   run(30,[])
   run(1,['KeyX'])
   assert.ok(!v.boost&&v.charge<.2)
+  // Keep the re-arm check airborne instead of gliding into the runway.
+  if(['jet','stealth','mirage','vtol'].includes(kind))v.y=160
   run(220,[])
   assert.equal(v.charge,1)
   run(1,['KeyX'])

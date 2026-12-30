@@ -19,13 +19,13 @@ const setup = {
   taxi: [1580, 2.98, .57, .57, 10.2], patrol: [1760, 3.02, .55, .6, 11.2],
   suv: [2230, 3.14, .54, .83, 9.5], sport: [1370, 2.81, .49, .46, 15.2],
   apex: [1410, 2.95, .43, .41, 16.9], gt: [1810, 3.14, .53, .49, 14.3],
-  rally: [1280, 2.857, .55, .57, 15.8], nova: [1990, 3.07, .48, .46, 16.1],
+  rally: [1280, 2.857, .55, .57, 19.1], nova: [1990, 3.07, .48, .46, 16.1],
   viper: [1450, 3.035, .46, .42, 18.3]
 }
 for(const [kind,s] of Object.entries(vehicleStats)){
   if(setup[kind])continue
   const base=s.axles[0][2]-s.axles[1][2]
-  const grip={fang:18.4,gt1:21.8,f1:20,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:14.3,hovercar:7.3,buggy:13}
+  const grip={fang:18.4,gt1:21.8,f1:24.3,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:14.3,hovercar:7.3,buggy:13}
   setup[kind]=[s.mass,base,s.bike?.51:kind==='semi'?.62:kind==='dragster'?.31:s.performance?.43:.55,
     s.bike?.66:s.performance?.32:s.roof*.34,grip[kind]??(s.tracks?12:s.mass>5000?8.4:10)]
 }
@@ -39,8 +39,8 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   // Rack response, torque rise time, coast drag and gear engagement time.
   const bike = kind === 'bike'||vehicleStats[kind].bike, electric = c.ev
   const race=vehicleStats[kind].performance,heavy=c.mass>5000
-  c.rack = kind==='gt1'?7.84:bike ? 7.35 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
-  c.lock = bike ? 1.16 : kind==='bus' ? 2.1 : kind==='dragster' ? 2.55 : kind==='gt1'?1.41:
+  c.rack = kind==='f1'?8.08:kind==='rally'?7.85:kind==='gt1'?7.84:bike ? 7.35 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
+  c.lock = bike ? 1.16 : kind==='bus' ? 2.1 : kind==='dragster' ? 2.55 : kind==='rally'?1.48:kind==='f1'?1.42:kind==='gt1'?1.41:
     heavy ? 1.88 : race ? 1.36 : clamp(.55+.37*c.base,1.43,1.85)
   // Reserve tyre force for sustained bends. A short lane correction stays
   // close to the centre of the rack and never reaches this regime.
@@ -67,7 +67,7 @@ export function resetDrive(v) {
 }
 
 // Sustained steering gets extra rack travel and lateral tyre reserve.
-const raceAssist={fang:.71,sport:.62,apex:.66,gt:.64,rally:.61,nova:.74,viper:.4,f1:.43,gt1:.66,dragster:.76}
+const raceAssist={fang:.71,sport:.62,apex:.66,gt:.64,rally:.69,nova:.74,viper:.4,f1:.62,gt1:.66,dragster:.76}
 const speedBlend=s=>clamp((s-14)/13,0,1)
 // Read-only counterpart of the straight-line governor used by the dash.
 export function roadCeiling(v,sprint){

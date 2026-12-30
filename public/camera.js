@@ -946,6 +946,7 @@ export function poseTrack(){
         if(!pose||pose.kind!==v.kind){pose={};poses.set(id,pose)}
         pose.x=v.x;pose.y=v.y;pose.z=v.z;pose.yaw=v.yaw??0
         pose.kind=v.kind;pose.vehicle=v.vehicle;pose.roll=v.roll;pose.speed=v.speed
+        if(v.remote){pose.vx=v.vx;pose.vz=v.vz}
         pose.bodyYaw=v.bodyYaw;pose.airborne=v.airborne;pose.vy=v.vy;pose.pitch=v.pitch
         if(v.kind==='yacht')pose.deck=v.deck
         if(v.seats)for(const field of dynamics)pose[field]=v[field]??0
@@ -979,7 +980,7 @@ export function poseTrack(){
     for(const [id,v] of objects){
       const a=from.poses.get(id),b=to.poses.get(id)
       if(!a||!b||a.kind!==v.kind||b.kind!==v.kind||a.vehicle!==v.vehicle||b.vehicle!==v.vehicle||
-        !v.hp&&v.action||a.roll||b.roll||v.roll||hypot(a.x-b.x,a.y-b.y,a.z-b.z)>1+(v.seats?max(60,craftSpecs[v.kind]?.speed||0):45)*span){
+        !v.hp&&v.action||a.roll||b.roll||v.roll||hypot(a.x-b.x,a.y-b.y,a.z-b.z)>1+(v.remote?hypot(v.vx,v.vy,v.vz):v.seats?max(60,craftSpecs[v.kind]?.speed||0):45)*span){
         continue
       }
       // A stationary parked body needs no angular extrapolation or
@@ -1006,7 +1007,15 @@ export function poseTrack(){
         p.x=b.x;p.y=b.y;p.z=b.z;p.yaw=b.yaw
       }
       if(v.kind==='yacht')p.deck=smoothDeck(a.deck,b.deck,k)
-      if(v.kind==='bolt')p.pitch=a.pitch+(b.pitch-a.pitch)*k
+      if(v.remote){
+        // Sample the optical axis and position at the same presentation time.
+        // At 15/20 Hz a 68 m/s missile also exceeds the generic teleport gate.
+        p.pitch=a.pitch+(b.pitch-a.pitch)*k
+        p.vx=a.vx+(b.vx-a.vx)*k
+        p.vy=a.vy+(b.vy-a.vy)*k
+        p.vz=a.vz+(b.vz-a.vz)*k
+        p.speed=hypot(p.vx,p.vz)
+      }else if(v.kind==='bolt')p.pitch=a.pitch+(b.pitch-a.pitch)*k
       else if(!v.seats&&v.hp&&Number.isFinite(a.pitch)&&Number.isFinite(b.pitch))
         p.pitch=a.pitch+(b.pitch-a.pitch)*min(k,1)
       if(v.seats)for(const field of dynamics){

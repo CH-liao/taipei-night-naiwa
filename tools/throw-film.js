@@ -28,7 +28,7 @@ export function* throwFrames(){
     let prediction,canceled=false,maxError=0
     const history=[]
     for(let i=0;i<frames;i++){
-      const input={yaw:0,pitch:.1,aim:i>=7&&i<36||i>=52&&i<=89,fire:i===89}
+      const input={yaw:0,pitch:-.25,aim:i>=7&&i<36||i>=52&&i<=89,fire:i===89}
       w.input(p.id,input)
       w.step(dt)
       const snap=w.snapshot(),state=unpack({...snap,full:true},{})

@@ -5,7 +5,7 @@ import {craftSpecs} from '../public/rules.js'
 import {flies} from '../public/flight-input.js'
 import {postImpact} from '../public/road-step.js'
 import {dashLimit} from '../public/dash-speed.js'
-import {taipei101,walls,breakawayPost} from '../public/map.js'
+import {taipei101,podium101,signalPosts,spawns,walls,breakawayPost} from '../public/map.js'
 globalThis.Path2D=class {rect(){}}
 const {summonedPins}=await import('../public/atlas.js')
 delete globalThis.Path2D
@@ -44,12 +44,34 @@ test('multi-level support, unsupported eaves, aerials, hard touchdown and takeof
   navigate(side,{z:1,flight:true},dt,[],()=>{},()=>true)
   assert.ok(side.speed<0&&side.x<=313.3&&side.y<9)
 })
-test('101 widens on both axes without moving its ground parcel, crown or light',()=>{
+test('Songshan fence blocks aircraft below 26.8 but leaves clear air, gates and the stair gap',()=>{
+  for(const [x,z] of [[400,-982],[250,-802],[1464,-900],[988,-710],[700,-679.6]]){
+    const pack=craft('jetpack',{x,z,y:26.7})
+    assert.ok(craftBlocked(pack,[]))
+    assert.ok(!craftBlocked({...pack,y:26.9},[]))
+  }
+  for(const x of [260,323,950])assert.ok(!craftBlocked(craft('jetpack',{x,z:-679.6,y:2}),[]))
+})
+test('101 podium supports the tower without blocking the crossing, signals or spawns',()=>{
   const {x,z,base,roof,tip,width}=taipei101
   assert.deepEqual([x,z,base,roof,tip,width],[5,-116,22,214,236,23.6])
   const tower=walls.filter(w=>w.x===x&&w.z===z)
-  assert.equal(tower.filter(w=>w.w===width&&w.d===width).length,8)
-  assert.equal(tower.find(w=>!w.base).w,15)
+  assert.equal(tower.filter(w=>w.base>=base&&w.w===width&&w.d===width).length,8)
+  assert.equal(podium101[0].w,width)
+  let level=0,prev=width
+  for(const tier of podium101){
+    assert.ok(tower.includes(tier)&&tier.noLanding)
+    assert.equal(tier.base,level)
+    assert.equal(tier.w,tier.d)
+    assert.ok(tier.w<=prev&&tier.w>=width*.91)
+    level+=tier.h;prev=tier.w
+  }
+  assert.equal(level,base)
+  assert.ok(z+width/2<=-96-6.5-1.5)
+  for(const a of [...signalPosts,...spawns])
+    assert.ok(Math.max(Math.abs(a.x-x),Math.abs(a.z-z))>width/2+1)
+  for(const a of walls)if(!tower.includes(a)&&a.base<base)
+    assert.ok(Math.abs(a.x-x)>=(width+a.w)/2||Math.abs(a.z-z)>=(width+a.d)/2)
   assert.equal(Math.max(...tower.map(w=>w.base+w.h)),tip)
   const pad=craft('jetpack',{x:15,z,y:216})
   assert.equal(flightFloor(pad),roof)

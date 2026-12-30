@@ -42,8 +42,9 @@ function endpoint(mesh,index,end,p){
     assert.ok(data[j+11]>.11&&data[j+11]<.24)
     return
   }
-  assert.ok(data[j+3]>0&&data[j+3]<.15)
-  const factor=p.gravityOrb?-5:p.tankShell?-2:p.vehicleRocket?3:1
+  const alpha=data[j+3]-(p.tankShell?1:p.chain||p.voice==='chain'?2:0)
+  assert.ok(alpha>0&&alpha<.15)
+  const factor=p.gravityOrb?-5:p.tankShell?-5:p.vehicleRocket||p.chain||p.voice==='chain'?3:1
   assert.ok(data[j+11]/factor>0&&data[j+11]/factor<.11)
 }
 
@@ -109,6 +110,36 @@ test('player rockets and launched grenades leave trails, hand throws and hitscan
   for(const g of throws.values())g.z=3
   fx.update(dt,throws)
   assert.equal(fx.mesh.visible,false)
+})
+
+test('only the rotary trail triples standard fast-round width at both quality limits',()=>{
+  for(const quality of ['ultraLow','high']){
+    const fx=projectileTrails({quality})
+    for(const chain of [true,false]){
+      fx.update(0,null)
+      fx.event({type:'mounted',voice:chain?'chain':'autocannon',projectile:'r',x:0,y:2,z:0})
+      fx.update(dt,new Map([['r',{kind:'rocket',chain,x:0,y:2,z:5,vz:173,vx:0,vy:0}]]))
+      assert.ok(Math.abs(fx.mesh.instanceMatrix.array[15]-.031*(chain?3:1))<.00001)
+    }
+  }
+})
+
+test('tank smoke stays behind the impact, thins and expires in the same batch',()=>{
+  for(const quality of ['ultraLow','high']){
+    const fx=projectileTrails({quality}),{mesh}=fx
+    const g={kind:'rocket',x:0,y:2,z:0,tankShell:true},live=new Map([['g',g]])
+    for(let i=0;i<49;i++){g.z=i*188/60;fx.update(1/60,live)}
+    fx.event({type:'boom',projectile:'g',x:0,y:2,z:151})
+    g.z=160
+    fx.update(dt,live)
+    assert.equal(mesh.instanceMatrix.array[16*mesh.count-10],151)
+    live.clear()
+    for(let i=0;i<18;i++)fx.update(dt,live)
+    assert.ok(mesh.count>10)
+    endpoint(mesh,mesh.count-1,true,{...g,z:151})
+    for(let i=0;i<22;i++)fx.update(dt,live)
+    assert.equal(mesh.visible,false)
+  }
 })
 
 test('a bending path retains past coordinates and joins smoothly, expires after impact and clears on exit',()=>{

@@ -25,7 +25,7 @@ for (const kind of ['boat','jet','heli','hoverbike']) {
   const top=craftStats[kind].speed
   test(kind + ' retains top speed, eases out of turns and returns to trim', () => {
     const v = craft(kind)
-    run(v, boost, 120)
+    run(v, boost, kind==='jet'?190:120)
     assert.equal(v.speed,top)
     run(v, turning, 14)
     assert.ok(v.spin > .8 && v.lateral < 0 && v.bank < 0)

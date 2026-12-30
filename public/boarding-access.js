@@ -133,7 +133,7 @@ export function accessAt(kind,seat,side,t,v){
   const behindBoom=kind==='excavator'&&side<0
   const racing=kind==='f1'||kind==='gt1'
   const fireCab=kind==='firetruck'&&seat<2
-  const landing=kind==='semi'?z+.09:kind==='b2'?3.03:kind==='military'&&seat>=2?-.7:cabSupports[kind]?.[0][3]??(behindBoom?z-.51:kind==='vtol'?z+.74:racing?z-.26:
+  const landing=kind==='semi'?z+.09:kind==='b2'?3.03:kind==='military'&&seat>=2?-.7:cabSupports[kind]?.[0][3]??(behindBoom?z-.51:kind==='vtol'||kind==='stealth'?z+.74:racing?z-.26:
     hinged?z+(fireCab?.193:-.22):z)
   const rise=seat?Math.min(deck,Math.max(.12,y-.32)):deck
   const wing=kind==='b2'||kind==='mirage'||kind==='stealth'

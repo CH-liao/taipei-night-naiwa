@@ -470,6 +470,7 @@ function connect(ready){
     unpack(msg,state)
     trace.decode+=performance.now()-beginDecode
     if(msg.full)trace.mark('full-snapshot')
+    room.radarAt=performance.now()
     if(msg.syncHz)view.syncHz=room.syncHz=msg.syncHz
     view.online=msg.online
     Object.assign(room,{host:msg.host,online:msg.online,tick:msg.tick,locked:msg.locked,now:msg.now})

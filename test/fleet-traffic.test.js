@@ -201,7 +201,10 @@ test('Three racers and an overflying jet share a high-speed head-on impact with 
   assert.ok(fast>=30)
   assert.ok(events.some(e=>e.type==='crash'&&e.speed>84&&
     (e.id===a.id&&e.other===b.id||e.id===b.id&&e.other===a.id)))
-  assert.ok(a.hp<fleetSpecs.f1.hp&&b.hp<fleetSpecs.gt1.hp)
+  // Death immediately restores the driver's own summon. Check the actual
+  // impact on both sides before that repair can mask the collision.
+  assert.ok(a.hp<fleetSpecs.f1.hp)
+  assert.ok(b.hp<fleetSpecs.gt1.hp||(!w.players.get('B').hp&&b.hp===fleetSpecs.gt1.hp))
   assert.equal(c.hp,fleetSpecs.dragster.hp)
   assert.equal(d.hp,fleetSpecs.stealth.hp)
   assert.ok(d.x>460&&c.x>460&&d.y>12)

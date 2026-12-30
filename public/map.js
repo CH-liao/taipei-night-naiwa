@@ -8,6 +8,9 @@ import {districtShops} from './arena.js'
 export const roads = [-96, -48, 0, 48, 96]
 export const bounds = worldBounds
 export const airBounds = {minX:-2000,maxX:2000,minZ:-2000,maxZ:2000,maxY:500}
+// Guard plane below the deepest basement and the sea floor.
+export const rayFloor=-16
+export const worldDiagonal=Math.hypot(airBounds.maxX-airBounds.minX,airBounds.maxZ-airBounds.minZ,airBounds.maxY-rayFloor)
 import {waters,seaPiers,isRiver} from './world-coast.js'
 export const water=waters
 export const marinas=['北門渡口','大稻埕碼頭','南岸水門','燈港渡口'].map((name,i)=>({
@@ -200,10 +203,15 @@ for(const [i,h] of quayHeights.entries()){
   const tower=h>20
   skylineBlock(-218,(i-12)*25,tower?14:10+i*7%6,tower?13+i%5:12+i*5%7,h)
 }
-// Keep the original parcel, with eight flared sections and a stepped crown.
+// The podium and street-level collision use the same setbacks.
 export const taipei101={x:5,z:-116,name:'台北 101',base:22,module:24,roof:214,tip:236,width:23.6}
-wall(5,-116,15,15,taipei101.base)
-// The street parcel stays clear. Match each flared bay in four bands.
+export const podium101=Array.from({length:4},(_,i)=>{
+  const {x,z,width,base}=taipei101,w=width-.56*i
+  const tier=wall(x,z,w,w,base/4,i*base/4)
+  tier.noLanding=true
+  return tier
+})
+// Match each flared bay in four bands.
 for(let j=0;j<8;j++)for(let i=0;i<4;i++){
   const w=taipei101.width*(.82+.18*(i+1)/4)
   const slab=wall(5,-116,w,w,6,taipei101.base+j*taipei101.module+i*6)

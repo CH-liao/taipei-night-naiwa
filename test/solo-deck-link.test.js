@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {poseTrack} from '../public/camera.js'
 import {World} from '../sim.js'
 import {parkedCraft,navigate} from '../public/flight.js'
 import {gunOf} from '../public/gunnery.js'
@@ -68,6 +69,30 @@ test('steering the missile does not drive the frigate and reconnect cannot bypas
   const yaw=v.yaw
   for(let i=0;i<60;i++)navigate(v,{x:1,z:1},dt,[],()=>{},()=>true)
   assert.equal(v.speed,0);assert.equal(v.yaw,yaw)
+})
+test('link lasts 30s, permits pitch after launch and ends safely at boundaries',()=>{
+  const {ship,g,tick}=sortie()
+  assert.equal(g.fuse,30)
+  for(let i=0;i<25;i++)tick(0,0,{deckId:g.id,deckYaw:0,deckPitch:.25})
+  assert.equal(g.pitch,0)
+  tick(0,0,{deckId:g.id,deckYaw:0,deckPitch:.25})
+  assert.ok(g.pitch>0)
+  for(let i=26;i<899;i++)tick(0,0,{deckId:g.id,deckYaw:0,deckPitch:0})
+  assert.ok(ship.linkPilot&&g.fuse<.034)
+  tick()
+  assert.ok(!ship.linkPilot&&!ship.linkRocket&&ship.deckWait<1e-6)
+  const edge=sortie()
+  edge.g.x=2000;edge.tick()
+  assert.ok(!edge.ship.linkPilot&&!edge.world.projectiles.length)
+})
+for(const hz of [15,20,30])test('linked missile interpolates position and optical axis at '+hz+' Hz',()=>{
+  const track=poseTrack(),g={kind:'rocket',id:'m',remote:true,x:0,y:40,z:0,yaw:0,pitch:0,vx:0,vy:0,vz:68}
+  const group=new Map([[g.id,g]]),step=1/hz
+  track(group,1,{tick:30,received:1000,syncHz:hz})
+  Object.assign(g,{z:68*step,vx:8,vy:4,vz:67.4,yaw:.12,pitch:.06})
+  const pose=track(group,1+1.5*step,{tick:30+30*step,received:1000+1000*step,syncHz:hz}).get('m')
+  assert.ok(pose.z>0&&pose.z<g.z&&pose.vx>0&&pose.vx<8&&pose.vy>0&&pose.vy<4)
+  assert.equal(g.vx,8)
 })
 for(const reason of ['death','wreck','leave','timeout','disconnect'])test('deck link releases on '+reason,()=>{
   const {world,p,ship,g,tick}=sortie()

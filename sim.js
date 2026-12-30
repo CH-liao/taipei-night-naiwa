@@ -1,5 +1,5 @@
 import {wetAt,west,depthMargin} from './public/world-coast.js'
-import {transferPlan,transferPose,driverPose,planDriverPull,planDetour,pullAt,doorRemaining} from './public/boarding.js'
+import {transferPlan,transferScale,transferPose,driverPose,planDriverPull,planDetour,pullAt,doorRemaining} from './public/boarding.js'
 import {parkStep,parkAction,exitAttraction} from './park-operations.js'
 import {flies,nitrous,helicopter} from './public/flight-input.js'
 import {deckTick,steerLink,endLink} from './deck-link.js'
@@ -1011,8 +1011,8 @@ export class World {
     const out=!!spot
     const plan=transferPlan(v,seat,spot??p,out,this.time)
     if(driver)planDriverPull(plan,v,driver.id)
-    if(v.kind==='b2'&&plan.lead){
-      for(let t=.04;t<=plan.lead.seconds;t+=.04){
+    if((v.kind==='b2'||fighter(v.kind))&&plan.lead){
+      for(let t=.04;t<=plan.lead.seconds*transferScale(v.kind,out);t+=.04){
         const q=transferPose(plan,v,plan.start+(out?plan.duration-t:t))
         if(!this.free(p,q,v)||abs(supportHeight(q,v.y,this.poles)-v.y)>.5){
           this.notice(p.id,'機翼旁通道受阻，請改從另一側靠近')
@@ -1741,7 +1741,7 @@ export class World {
         continue
       }
       this.leave(a,null,true)
-      this.hurt(a,72*absorption(v,'crew'),by,v.yaw,{cause:'wreck'})
+      this.hurt(a,(ash&&!a.role?80:72)*absorption(v,'crew'),by,v.yaw,{cause:'wreck'})
     }
     if(!highImpact)v.seats.fill(null)
     this.blastProps(v,highImpact?8:4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
@@ -2210,7 +2210,7 @@ export class World {
       }
       else{
         const before=a.hp
-        this.hurt(a,dmg,p,angle(g,a),{blast:g.weapon})
+        this.hurt(a,w.tankShell&&!a.vehicle?dmg*.85:dmg,p,angle(g,a),{blast:g.weapon})
         if(a!==p&&a.hp<before)hit=true
         if(w.stun&&a.hp&&!a.protect)a._.stun=max(a._.stun||0,w.stun)
       }
@@ -2322,13 +2322,23 @@ export class World {
       if(Math.hypot(g.x-bait.x,g.z-bait.z,g.y-bait.y)<4)m.life=0
     }else if(m.ghost!=null)g.target=null
     if (target?.hp && !target.vehicle && !target.protect && g.target && (m.ghost!=null||this.canLock(pilot, target))) {
-      const next = bearing(g, m.ghost!=null?formationPoint(target,m.ghost):lockPoint(target))
+      let next = bearing(g, m.ghost!=null?formationPoint(target,m.ghost):lockPoint(target))
       // Blend the game projectile's heading, then sweep its whole travelled
       // segment. The selected target cannot override an intervening collider.
       // The coupe's seeker has limited steering authority. A late sidestep
       // can leave its tracking cone. It coasts straight after losing lock.
       const aligned=m.dir.x*next.x+m.dir.y*next.y+m.dir.z*next.z
       if(m.ghost==null&&m.thermal&&(aligned<(m.fighter?.65:.78)||traceWall(g,next)<next.dist))g.target=null
+      if(m.fighter&&g.target&&m.ghost==null&&target.speed){
+        // Check visibility against the current hull, then lead the game sprite.
+        // Re-evaluate every tick so a turn never leaves a stale aim point.
+        const vel=velocity({...target,lateral:target.lateral||0}),vy=target.vy||0
+        const dot=next.x*vel.x+next.y*vy+next.z*vel.z
+        const approach=Math.sqrt(max(0,184**2-vel.x**2-vel.z**2-vy**2+dot**2))-dot
+        const lead=min(next.dist/max(1,approach),.95)/ (1+abs(target.spin||0)*.62)
+        const point=lockPoint(target)
+        next=bearing(g,{x:point.x+vel.x*lead,y:point.y+vy*lead,z:point.z+vel.z*lead})
+      }
       const u = m.thermal ? (g.target ? 1-Math.exp(-dt*(m.fighter?7.5:4)) : 0) :
         max(1 - Math.exp(-dt * 11), clamp((9 - next.dist) / 7, 0, 1))
       const x = m.dir.x + u * (next.x - m.dir.x)

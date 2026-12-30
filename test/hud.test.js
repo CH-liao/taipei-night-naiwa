@@ -340,7 +340,7 @@ test('kill log keeps names as text, caps old rows and isolates only the local ki
   feed.children[0].animation.onfinish()
   ui.logKill(e,me)
   const row=feed.children[0]
-  assert.deepEqual(row.children.map(el=>el.textContent),['<img> #1','手槍 ⊕','<img> #2'])
+  assert.deepEqual(row.children.map(el=>el.textContent),['<img> #1','手槍','<img> #2'])
   assert.ok(row.children.every(el=>el.innerHTML===undefined))
   assert.equal(row.dataset.side,'mine')
   assert.match(finish.textContent,/雙殺.*爆頭擊殺.*#2/)

@@ -337,13 +337,14 @@ export function* frontages(random) {
     c.restore()
     yield
   }
-  const positions=[],uvs=[],colors=[]
+  const street=[[],[],[]],towerBuffers=[[],[],[]]
   const corners=[[0,1],[1,1],[1,0],[0,1],[1,0],[0,0]]
   function variation(seed){
     const n=Math.sin(seed)*43758.5453
     return n-Math.floor(n)
   }
-  function panel(tile,x,y,z,w,h,yaw=0,taper=0,shift=0) {
+  function panel(tile,x,y,z,w,h,yaw=0,taper=0,shift=0,buffers=street) {
+    const [positions,uvs,colors]=buffers
     const u=Math.sin(yaw),v=Math.cos(yaw)
     // Select and light bays independently while keeping the brick courses,
     // window spacing and floor heights aligned. No mirrored text.
@@ -375,6 +376,7 @@ export function* frontages(random) {
     }
   }
   function finish(scene,anisotropy,weather) {
+    const [positions,uvs,colors]=street
     const geometry=new T.BufferGeometry()
     geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
     geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
@@ -385,6 +387,14 @@ export function* frontages(random) {
     const mesh=new T.Mesh(geometry,weather(new T.MeshBasicMaterial({map,vertexColors:true}),'windows'))
     mesh.name='street-frontages'
     scene.add(mesh)
+    const shell=new T.BufferGeometry()
+    for(const [i,key] of ['position','uv','color'].entries())
+      shell.setAttribute(key,new T.Float32BufferAttribute(towerBuffers[i],i===1?2:3))
+    const glass=new T.Mesh(shell,mesh.material)
+    glass.name='101-windows'
+    scene.add(glass)
+    return glass
   }
-  return {panel,finish}
+  const landmark=(tile,x,y,z,w,h,yaw,taper,shift)=>panel(tile,x,y,z,w,h,yaw,taper,shift,towerBuffers)
+  return {panel,landmark,finish}
 }

@@ -2,12 +2,15 @@ import * as T from 'three'
 import {uploadInstances} from './render-buffers.js'
 import {isLauncher} from './arsenal.js'
 
-const capacity=96, samples=20, interval=1/40
+const capacity=96, standardSamples=20, interval=1/40
 const shell={life:.24,opacity:.085,width:.031}
 // A negative packed alpha selects the emissive ribbon in the same draw call.
+const rotary={...shell,width:shell.width*3}
 const plasma={life:.16,opacity:-.95,width:.118}
 const plume={life:.42,opacity:.145,width:.052}
-const tankShell={...plume,width:plume.width*2}
+// Retain 1.25 seconds of the shell's swept path, even after detonation.
+const tankShell={life:1.25,opacity:.145,width:plume.width*5}
+const tankSamples=Math.ceil(tankShell.life/interval)+3
 const vehicleRocket={...plume,width:plume.width*3}
 const gravityOrb={...plume,width:plume.width*5}
 
@@ -22,6 +25,7 @@ function ribbon(){
       #include <fog_pars_vertex>
       uniform float minWidth;
       varying float energy;
+      varying float hot;
       varying float opacity;
       varying float across;
       varying vec3 world;
@@ -36,11 +40,16 @@ function ribbon(){
         float depth=max(.01,-mvPosition.z);
         float scale=depth/projectionMatrix[1][1];
         across=uv.y*2.-1.;
-        // Signed width bands: tank -.104 to -.208, gravity -.26 to -.52.
+        // Negative widths mark gravity or tank trails. Opacity above one packs tank heat.
         // Scale both pixel clamps as well as physical width at every depth.
         energy=step(p.w,0.);
-        float ratio=energy>.5?2.5:tangent.w<-.23?5.:tangent.w<0.?2.:tangent.w>.13?3.:1.;
-        mvPosition.xy+=normal*across*clamp(abs(tangent.w),minWidth*scale*ratio,.0038*scale*ratio);
+        float chain=step(2.,p.w);
+        p.w-=2.*chain;
+        float haze=step(1.,p.w);
+        p.w-=haze;
+        hot=haze*smoothstep(.106,.143,p.w);
+        float ratio=energy>.5?2.5:tangent.w<0.?5.:(chain>.5||tangent.w>.13)?3.:1.;
+        mvPosition.xy+=normal*across*clamp(abs(tangent.w),minWidth*scale*ratio,.0038*scale*ratio*(1.+haze*(1.-hot)*.55));
         float oblique=length(heading)/max(.00001,depth*length(direction));
         opacity=abs(p.w)*smoothstep(.8,3.8,depth)*mix(.25,1.,smoothstep(.01,.2,oblique));
         gl_Position=projectionMatrix*mvPosition;
@@ -49,6 +58,7 @@ function ribbon(){
     fragmentShader:`
       #include <fog_pars_fragment>
       varying float energy;
+      varying float hot;
       varying float opacity;
       varying float across;
       varying vec3 world;
@@ -57,11 +67,13 @@ function ribbon(){
         float wisp=.83+.11*sin(dot(world,vec3(1.32,.91,-1.14)))+.06*cos(dot(world,vec3(-2.3,1.71,.83)));
         vec3 glow=mix(vec3(.02,.22,1.),vec3(.52,1.,1.),edge*edge*edge);
         gl_FragColor=vec4(mix(vec3(.65,.70,.72),glow,energy),opacity*mix(wisp*edge*edge,edge,energy));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.65,.16)+vec3(.1,.31,.58)*edge*edge,hot);
+        gl_FragColor.a+=hot*3.6*gl_FragColor.a;
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`
   })
-  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),material,capacity*(samples-1))
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),material,capacity*(tankSamples-1))
   mesh.name='projectile-smoke'
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   // The packed attributes are not object transforms. Never use them to
@@ -82,13 +94,16 @@ export function projectileTrails(options={}){
     let path=paths.get(id)
     if(!path){
       if(!style||paths.size>=capacity)return
-      path=free.pop()??{points:Array.from({length:samples},()=>({}))}
+      path=free.pop()??{points:Array.from({length:standardSamples},()=>({}))}
+      if(style===tankShell)while(path.points.length<tankSamples)path.points.push({})
       path.style=style
       path.first=path.count=0
+      path.impact=false
       paths.set(id,path)
     }
-    const {points,first,count}=path
+    const {points,first,count}=path,samples=points.length
     if(count){
+      if(style===tankShell&&path.impact)return
       const last=points[(first+count-1)%samples]
       const d2=(p.x-last.x)**2+(p.y-last.y)**2+(p.z-last.z)**2
       if(d2<.0001)return // resting shells and repeated packets do not renew the smoke
@@ -108,6 +123,7 @@ export function projectileTrails(options={}){
   // Preserve the two ends even on a close impact between snapshots.
   // Ignore hitscan flashes, local previews, web/venom and hand throws.
   function trail(p,fast){
+    if(p.chain||p.voice==='chain')return rotary
     if(p.plasma)return plasma
     if(p.tankShell)return tankShell
     if(p.gravityOrb)return gravityOrb
@@ -119,7 +135,11 @@ export function projectileTrails(options={}){
     if(e.type==='launch'||e.type==='shot'&&isLauncher(e.weapon))sample(e.projectile,e,plume,true)
     else if(e.type==='mounted'&&e.voice!=='webShot'){
       sample(e.projectile,e,trail(e,e.voice==='chain'||e.voice==='autocannon'),true)
-    }else if(e.type==='boom'||e.type==='burst'||e.type==='bounce')sample(e.projectile,e,null,true)
+    }else if(e.type==='boom'||e.type==='burst'||e.type==='bounce'){
+      sample(e.projectile,e,null,true)
+      const path=paths.get(e.projectile)
+      if(e.type!=='bounce'&&path?.style===tankShell)path.impact=true
+    }
   }
   function update(dt,projectiles,steady=false){
     mesh.count=0
@@ -139,7 +159,7 @@ export function projectileTrails(options={}){
       sample(id,p,p.rest||p.field?null:trail(p,fast))
     }
     for(const [id,path] of paths){
-      const {points,style}=path
+      const {points,style}=path,samples=points.length
       while(path.count&&time-points[path.first].t>=style.life){
         path.first=(path.first+1)%samples
         path.count--
@@ -150,6 +170,7 @@ export function projectileTrails(options={}){
         continue
       }
       const width=style===gravityOrb||style===tankShell?-style.width:style.width
+      const mark=style===tankShell?1:style===rotary?2:0
       const alpha=style.opacity*(steady?.68:1)
       for(let i=1;i<path.count;i++){
         const k=path.first+i
@@ -157,8 +178,8 @@ export function projectileTrails(options={}){
         const prev=i>1?points[(k-2)%samples]:a,next=i+1<path.count?points[(k+1)%samples]:b
         const u=(time-a.t)/style.life,v=(time-b.t)/style.life
         let j=16*mesh.count++
-        data[j++]=a.x;data[j++]=a.y;data[j++]=a.z;data[j++]=alpha*(1-u)**1.6
-        data[j++]=b.x;data[j++]=b.y;data[j++]=b.z;data[j++]=alpha*(1-v)**1.6
+        data[j++]=a.x;data[j++]=a.y;data[j++]=a.z;data[j++]=mark+alpha*(1-u)**1.6
+        data[j++]=b.x;data[j++]=b.y;data[j++]=b.z;data[j++]=mark+alpha*(1-v)**1.6
         data[j++]=b.x-prev.x;data[j++]=b.y-prev.y;data[j++]=b.z-prev.z;data[j++]=width*(1+u)
         data[j++]=next.x-a.x;data[j++]=next.y-a.y;data[j++]=next.z-a.z;data[j++]=width*(1+v)
       }
