@@ -122,6 +122,9 @@ for(const kind of ['ufo','ufo2'])test(kind+' confirmed discharge, one-second ram
   }
   for(let i=0;i<8;i++)drive(true)
   assert.ok(Math.abs(v.speed*3.6-200)<1e-5)
+  for(let i=0;i<20;i++)navigate(v,{flight:true,fire:true,z:1,nitro:true},dt,[],assert.fail,()=>true)
+  assert.ok(Math.abs(v.speed*3.6-280)<1e-5)
+  assert.ok(Math.abs(dashLimit(v)*3.6-280)<1e-5)
   for(let i=0;i<65;i++)drive(false)
   assert.ok(Math.abs(v.speed*3.6-255)<1e-5)
   v.speed=2;v.firingDisc=true

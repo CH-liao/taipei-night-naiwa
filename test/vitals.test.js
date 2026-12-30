@@ -41,11 +41,17 @@ function strike({w,p,q},height,x=0,aim=true){
   return w.events.find(e=>e.type==='hit'&&e.id===q.id)
 }
 
-for(const job of jobs)test(job+' · aimed contact on the head or chest downs the frog, every direct weapon',()=>{
+for(const job of jobs)test(job+' · aimed head and chest hits respect the SMG headshot exception',()=>{
   for(let weapon=0;weapon<=6;weapon++)for(const [part,height] of [['head',1.34],['chest',1]]){
     const setup=stage(job,weapon),{w,p,q}=setup,before=q.hp
     const hit=strike(setup,height)
     assert.equal(hit?.part,part,job+' '+weapon)
+    if(weapon===3&&part==='head'){
+      assert.equal(hit.damage,38)
+      assert.equal(q.hp,before-38)
+      assert.ok(!w.events.some(e=>e.type==='kill'))
+      continue
+    }
     assert.equal(hit.damage,before)
     assert.equal(q.hitPart,part)
     assert.equal(q.hp,0)
@@ -146,7 +152,7 @@ test('pellet seven can be the only vital hit; it owns the point and one death',t
 })
 
 test('PvP uses independent damage values before armour, protection and frontal block',()=>{
-  const raw=[[32,16,12],[65,34,25],[85,34,25],[48,24,17],null,[108,36,27],[150,90,70]]
+  const raw=[[32,16,12],[65,34,25],[85,34,25],[38,24,17],null,[108,36,27],[150,90,70]]
   for(const weapon of [0,1,2,3,5,6])for(const [part,y,x,index] of [['chest',1.18,0,1],['head',1.6,0,0],['arm',1.08,.33,2]]){
     const setup=stage(null,weapon)
     const hit=strike(setup,y,x)

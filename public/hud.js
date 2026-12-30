@@ -487,7 +487,9 @@ export function hud(me,state,room,view){
   update('journey',[job,target,!room.pin&&spec?(step?modes[step.mode]:'等待隊友'):''].filter(Boolean).join('　'))
   const guide=special&&boundaryGuide(car)
   const warning=me.threat?(me.threat===2?'飛彈接近':'遭鎖定 '+Math.round(me.lockProgress*100)+'%')+(me.jamCooldown?'　冷卻 '+Math.ceil(me.jamCooldown)+' 秒':keyHint(options.keys,'　按 反引號 干擾')):''
-  update('alert',warning||(me.jam?'干擾中':guide?guide.turning?'接近邊界 · 自動回轉':'距離邊界 '+Math.round(guide.distance)+' m · 請轉向':''))
+  const deadline=car?.flightDeadline||me.flightDeadline
+  const outside=deadline?'飛行越界 · '+Math.max(0,Math.ceil(deadline-room.tick/30))+' 秒後爆炸，立即返回地圖':''
+  update('alert',outside||warning||(me.jam?'干擾中':guide?guide.turning?'接近邊界 · 自動回轉':'距離邊界 '+Math.round(guide.distance)+' m · 請轉向':''))
   const mag=me.inventory[me.weapon]
   $('hp').value=me.hp;$('armor').value=me.armor;$('helmet').value=me.helmet||0
   update('armorValue',String(me.armor||0))

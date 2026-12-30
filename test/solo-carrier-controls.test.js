@@ -19,6 +19,44 @@ function flight(kind){
   const move=(input,n=1)=>{for(let j=0;j<n;j++)navigate(v,{flight:true,...input},dt,[],()=>{},()=>true)}
   return {w,p,v,move}
 }
+for(const [axis,sign] of [['x',1],['x',-1],['z',1],['z',-1]])test('five seconds to return beyond '+axis+sign+', timer resets and a single blast kills the crew',()=>{
+  const {w,v,p}=flight('heli')
+  const passenger=w.add('b','crew')
+  w.board(passenger,v,1,true)
+  const step=n=>{for(let j=0;j<n;j++){w.time+=dt;w.craftStep(v,[v],dt)}}
+  v[axis]=1500*sign
+  step(1)
+  assert.ok(!v.flightDeadline)
+  v[axis]=1502*sign
+  step(90)
+  assert.ok(v.flightDeadline>w.time)
+  const frame=w.snapshot().craft.find(c=>c.id===v.id)
+  assert.equal(frame.flightDeadline,v.flightDeadline)
+  v[axis]=1499*sign
+  step(1)
+  assert.equal(v.flightDeadline,0)
+  v[axis]=1502*sign
+  step(151)
+  assert.ok(v.hp&&p.hp&&passenger.hp)
+  step(1)
+  assert.ok(v.destroyed&&!v.hp&&!p.hp&&!passenger.hp)
+  assert.ok(!p.vehicle&&!passenger.vehicle&&v.seats.every(id=>!id))
+  assert.equal(p.death.cause,'boundary')
+  assert.equal(p[axis],v[axis])
+  step(3)
+  assert.equal(w.events.filter(e=>e.type==='boom'&&e.wreck===v.id).length,1)
+})
+test('emergency exit outside the map keeps the deadline until the pilot returns',()=>{
+  const {w,v,p}=flight('ufo')
+  v.x=1570
+  w.craftStep(v,[v],dt)
+  assert.ok(emergencyExit(w,p,v))
+  assert.ok(p.parachute&&p.flightDeadline===v.flightDeadline)
+  w.time=5+dt
+  w.playerStep(p,dt)
+  assert.equal(p.hp,0)
+  assert.equal(p.death.cause,'boundary')
+})
 test('gravity ball travels 112.5 m/s, ends at 165 m, catches a hull between ticks',()=>{
   for(const hit of [false,true]){
     const {w,p,v}=flight('ufo2')
@@ -49,32 +87,35 @@ for(const aim of [false,true])test('bike confirmed '+(aim?'seeker':'rocket')+' s
   assert.equal(w.projectiles.at(-1)?.kind,aim?'bolt':'rocket')
   assert.equal(v.speed*3.6,150)
   move({aim,fire:true,z:1,nitro:true},40)
-  assert.equal(dashLimit(v)*3.6,150)
-  assert.ok(Math.abs(150-dashSpeed(v,true,false,1))<=2)
+  assert.equal(Math.round(v.speed*3.6),230)
+  assert.equal(Math.round(dashLimit(v)*3.6),230)
+  assert.ok(Math.abs(230-dashSpeed(v,true,false,1))<=2)
   move({z:1,aim},80)
   assert.equal(dashLimit(v)*3.6,175)
   assert.equal(Math.round(v.speed*3.6),175)
   w.time+=10;v.speed=2;shoot()
   assert.equal(v.speed,2)
 })
-test('armed helicopter cruises at 205 and boosts to 230 even with upgrades',()=>{
+test('armed helicopter cruises at 205 and boosts to 285 even with upgrades',()=>{
   for(const mod of [0,2]){
     const {v,move}=flight('gunship')
     Object.assign(v,{mod,kit:mod?2048:0,ignition:true,spoolActive:true})
     move({z:1},210)
     assert.equal(Math.round(v.speed*3.6),205)
     move({z:1,nitro:true},15)
-    assert.equal(Math.round(Math.hypot(v.speed,v.lateral)*3.6),230)
-    assert.equal(Math.round(dashLimit(v)*3.6),230)
+    assert.equal(Math.round(Math.hypot(v.speed,v.lateral)*3.6),285)
+    assert.equal(Math.round(dashLimit(v)*3.6),285)
     const samples=Array.from({length:50},(_,i)=>dashSpeed(v,true,false,i/10))
-    assert.equal(Math.min(...samples),228)
-    assert.equal(Math.max(...samples),232)
-    assert.equal(dashSpeed(v,false,false,1),230)
+    assert.equal(Math.min(...samples),283)
+    assert.equal(Math.max(...samples),287)
+    assert.equal(dashSpeed(v,false,false,1),285)
   }
 })
-test('carrier hover and 150 km/h even under boost, 22 m/s climb and descent',()=>{
+test('carrier hover and 150 km/h cruise, 230 km/h boost, 22 m/s climb and descent',()=>{
   const {v,move}=flight('hive')
-  move({z:1,nitro:true},150)
+  move({z:1,nitro:true},30)
+  assert.equal(Math.round(v.speed*3.6),230)
+  move({z:1},120)
   assert.equal(Math.round(v.speed*3.6),150)
   assert.equal(Math.round(dashLimit(v)*3.6),150)
   move({jump:true},42);assert.equal(v.vy,22)

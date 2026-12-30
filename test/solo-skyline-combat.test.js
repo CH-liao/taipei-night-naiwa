@@ -62,7 +62,7 @@ for(const [kind,km] of Object.entries({jet:425,mirage:527,stealth:534,vtol:429})
       if(k>=150)assert.equal(v.vy,0)
       else if(k===149)assert.ok(v.vy<0&&v.vy>-.05)
       else assert.ok(v.vy< -1.5)
-      const peak={jet:510,mirage:606,stealth:598,vtol:493}[kind]
+      const peak={jet:510,mirage:607,stealth:614,vtol:509}[kind]
       v.boost=.8;v.lateral=22;v.mod=3
       for(let i=0;i<42;i++){
         step({z:1,x:.3,sprint:true})

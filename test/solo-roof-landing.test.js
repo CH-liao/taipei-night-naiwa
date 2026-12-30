@@ -77,7 +77,7 @@ test('101 podium supports the tower without blocking the crossing, signals or sp
   assert.equal(flightFloor(pad),roof)
   assert.ok(!craftBlocked({...pad,y:roof},[]))
 })
-for(const [kind,km,peak] of [['heli',180,207],['gunship',205,230],['jetpack',120,144]]){
+for(const [kind,km,peak] of [['heli',180,260],['gunship',205,285],['jetpack',120,200]]){
   test(kind+' absolute horizontal limit, stock, tuned, nitro and lateral input',()=>{
     for(const mod of [0,2]){
       const v=craft(kind,{y:80,mod,kit:mod?2048:0,vy:0})

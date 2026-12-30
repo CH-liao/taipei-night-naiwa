@@ -121,7 +121,7 @@ export function forceShot(world,v,p,bodies,pose,gun){
   let ash=false
   for(const {a,t,part} of hits){
     if(a.seats){
-      if(a.hp)world.destroyHull(a,p,false,true)
+      if(a.hp)world.destroyHull(a,p,false,'force')
       if(a.hp||a.seats.some(Boolean))continue
       if(!a.summoned){
         const list=world.craft.includes(a)?world.craft:world.vehicles

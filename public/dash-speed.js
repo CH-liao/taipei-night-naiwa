@@ -1,17 +1,14 @@
 import {fighter} from './gunnery.js'
 import {roadCeiling} from './driving.js'
 import {roadSpecs} from './rules.js'
-import {boostedLimit,specialAirLimit,craftTune} from './fleet-craft-physics.js'
+import {boostedLimit,discLimit,specialAirLimit,craftTune} from './fleet-craft-physics.js'
 
 export function dashLimit(v,sprint){
   const k=v.kind
   if(roadSpecs[k])return roadCeiling(v,sprint)
   if(fighter(k)||k==='hoverbike'||k==='hive'||k==='gunship'||k==='heli'||k==='jetpack')return boostedLimit(v)
   const factor=v.boost>0?2:1+(v.boostFade||0)/.38
-  if(k==='ufo'||k==='ufo2'){
-    const t=v.discLoad||0,normal=255*factor
-    return (normal-(normal-200)*t*t*(3-2*t))/3.6
-  }
+  if(k==='ufo'||k==='ufo2')return discLimit(v)
   const ratio=k==='skycar'?.78+.22*(v.deploy||0):k==='vtol'?.82+.18*(v.deploy||0):1
   const top=craftTune(v).speed*ratio
   return factor*Math.min(v.grounded?Infinity:specialAirLimit(v),top)

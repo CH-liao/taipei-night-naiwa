@@ -239,6 +239,7 @@ export function emergencyExit(world,p,v){
       Object.assign(p,{x,y,z,swimming,parachute,airborne:parachute,vy:parachute?-1.4:0,
         action:swimming?'swim':parachute?'parachute':'exit',age:0,aim:false,crouch:false,rescue:0})
       p._.press=null
+      if(v.flightDeadline)p.flightDeadline=v.flightDeadline
       if(parachute)beginDescent(world,p,v,v.y-height)
       if(swimming)enterWater(world,p,.74)
       return true

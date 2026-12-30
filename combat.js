@@ -32,7 +32,7 @@ export const bikeMissileDamage=(distance,radius)=>100*clamp(2*(1-distance/radius
 
 export class Combat {
   hurt(a, damage, by, impact, contact, zones) {
-    if (a.arcade || a.attraction || a._.wreckUntil || (a._.offlineSince !== undefined && contact?.cause!=='buildingImpact')) return
+    if (a.arcade || a.attraction || a._.wreckUntil || (a._.offlineSince !== undefined && contact?.cause!=='buildingImpact'&&contact?.cause!=='boundary')) return
     const melee = isMelee(contact?.weapon)
     if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
     if(a.vehicle&&!a.transfer?.out&&(contact?.blast!=null||contact?.cause==='crash'||contact?.cause==='bolt'||contact?.cause==='mounted'||isGun(contact?.weapon))){
@@ -107,7 +107,8 @@ export class Combat {
         }
       }
     }
-    const wreck=contact?.cause==='wreck'&&flies(a.kind)&&this.craft.find(v=>v.id===a.vehicle)
+    if(a.flightDeadline)a.flightDeadline=0
+    const wreck=(contact?.cause==='wreck'||contact?.cause==='boundary')&&flies(a.kind)&&this.craft.find(v=>v.id===a.vehicle)
     if (a.transfer)this.endTransfer(a,true)
     if (a.vehicle) this.leave(a,wreck)
     if (a.action === 'chair') this.unseat(a)
@@ -148,7 +149,8 @@ export class Combat {
   // Only confirmed direct player strikes pass through this rule. Explosions,
   // falling, collisions and police return fire retain their own damage.
   directDamage(target,part,k,metres) {
-    if (!target.role&&!target.seats) return pvpDamage(k,part,metres)
+    const smgHead=part==='head'&&(k===WEAPON.SMG||k===WEAPON.TACTICAL_SMG)
+    if (!target.seats&&(!target.role||smgHead)) return pvpDamage(k,part,metres)
     const base=weapons[k].damage
     if (target.role && (part==='head' || part==='chest')) return max(target.hp,base)
     if (isGun(k) && (part==='leg' || part==='arm')) return base*.8

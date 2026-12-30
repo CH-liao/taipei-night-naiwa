@@ -35,13 +35,14 @@ export const withVehicleCollisions=Base=>class extends Base {
     return true
   }
 
-  destroyHull(v,by,highImpact=false,ash=false){
+  destroyHull(v,by,highImpact=false,reason){
     if(v.destroyed||!v.hp)return
     const s=fleetSpecs[v.kind]
     Object.assign(v,{hp:0,depleted:true,spoolActive:false,warningSmoke:false,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
       lightsBroken:15,broken:max(65535,2**craftPanes(v.kind).length-1),punctures:15,siren:false,blink:0,speed:0,spin:0,lateral:0,vy:0,
       rpm:0,gunWait:0,recoil:0,lock:0,target:null,boost:0,damage:{front:1,rear:1,left:1,right:1}})
     if(flies(v.kind)){
+      if(v.flightDeadline)v.flightDeadline=0
       // A destroyed airframe no longer runs the powered flight controller.
       // Resolve the surface below once, including decks and rooftops.
       const floor=supportHeight(v)
@@ -55,7 +56,7 @@ export const withVehicleCollisions=Base=>class extends Base {
     // Capture all occupants before ejection. The wreck event is audiovisual,
     // only the existing crew loop applies damage and credits the attacker.
     const crew=[...new Set(v.seats.filter(Boolean))]
-    this.events.push({type:'boom',wreck:v.id,crew,...(ash&&{forceWreck:true}),id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
+    this.events.push({type:'boom',wreck:v.id,crew,...(reason==='force'&&{forceWreck:true}),id:by?.id,metal:true,x:v.x,y:v.y+s.height*.45,z:v.z,
       shotDown,radius:shotDown?12:highImpact?10:min(8,max(3.2,s.d*.94)),kind:v.kind})
     for(const id of crew){
       const a=this.find(id)
@@ -67,10 +68,10 @@ export const withVehicleCollisions=Base=>class extends Base {
         a.speed=0
         continue
       }
-      if(ash||shotDown&&!a.role&&a._.offlineSince===undefined){
+      if(reason==='force'||reason==='boundary'||shotDown&&!a.role&&a._.offlineSince===undefined){
         // Resolve the kill at the wreck before forced ejection can pick a street spawn.
         a.protect=0
-        this.hurt(a,a.hp,by,v.yaw,{cause:'wreck'})
+        this.hurt(a,a.hp,by,v.yaw,{cause:reason==='boundary'?'boundary':'wreck'})
         continue
       }
       this.leave(a,null,true)

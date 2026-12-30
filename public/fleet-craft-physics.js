@@ -70,13 +70,21 @@ export function craftTune(v){
 // The skycar's road gearing is measured with its wings stowed. Use the
 // tuned sustained speed, excluding temporary sprint and nitro multipliers.
 const foldedRatio=.78
-// PVP limits in km/h. VTOL shares its nacelle transition ratio at both speeds.
-const nitroTop={heli:207,jet:510,mirage:606,stealth:598,gunship:230,vtol:493,jetpack:144}
+// km/h. A partial nacelle transition or firing limit changes the cruise speed,
+// but the pilot still gets the full boost increment in that configuration.
+const nitroTop={heli:260,jet:510,mirage:607,stealth:614,gunship:285,jetpack:200,hive:230}
+const minimumBoost=80/3.6
 export function boostedLimit(v,active=v.boost>0){
   const cruise=specialAirLimit(v),k=v.kind
-  if(k==='hoverbike'||k==='hive'||cruise===Infinity)return cruise
-  const peak=nitroTop[k]?nitroTop[k]/3.6*(k==='vtol'?.82+.18*(v.deploy||0):1):2*cruise
+  if(cruise===Infinity)return cruise
+  const peak=k==='vtol'||k==='hoverbike'?cruise+minimumBoost:nitroTop[k]?nitroTop[k]/3.6:2*cruise
   return cruise+(peak-cruise)*(active?1:clamp((v.boostFade||0)/.38))
+}
+
+export function discLimit(v,active=v.boost>0){
+  const t=v.discLoad||0,load=t*t*(3-2*t)
+  const boost=active?1:clamp((v.boostFade||0)/.38)
+  return (255-55*load)/3.6+boost*((1-load)*255/3.6+load*minimumBoost)
 }
 
 // Deploy wheel brakes progressively above taxi speed. Never affect a flare,

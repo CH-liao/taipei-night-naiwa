@@ -1,7 +1,7 @@
 import {channelBounds,west} from './world-coast.js'
 import {boostStep,helicopter} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
-import { flightSink, rotationSpeed, boostedLimit, wheelBrake, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
+import { flightSink, rotationSpeed, boostedLimit, discLimit, wheelBrake, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import {fighter} from './gunnery.js'
 import { blockedByWall, carsTouch, velocity, rebound } from './driving.js'
@@ -477,10 +477,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
       v.speed=Math.max(cruise,v.speed-h*cruise/.38)
     }
     if(airLimit!==Infinity&&(!v.grounded||v.vy>0||v.kind!=='skycar'&&v.kind!=='hovercar'))limitTravel(v,airLimit)
-    if(disc){
-      const t=v.discLoad,normal=255*(1+(thrust?1:(v.boostFade||0)/.38))
-      limitTravel(v,(normal-(normal-200)*t*t*(3-2*t))/3.6)
-    }
+    if(disc)limitTravel(v,discLimit(v,thrust))
     if(road)stat=footprint(v)
     const vel = velocity(v)
     const banks=boat?hullBounds(v,stat):null

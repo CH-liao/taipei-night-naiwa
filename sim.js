@@ -40,6 +40,17 @@ const traffic = ['sedan', 'bike', 'patrol', 'suv', 'apex', 'patrol', 'taxi',
   'rally', 'sport', 'gt', 'taxi', 'nova', 'viper', 'bike']
 const wardrobe = { '西門街區': 0, '信義街區': 12, '河濱公路': 24, '大稻埕': 36 }
 const plain = ({ _, ...data }) => data
+
+// The outer flight envelope is a turn-back buffer beyond the playable city.
+// A single deadline survives seat changes and emergency parachute exits.
+function flightExpired(body,now){
+  if(body.x>=bounds.minX&&body.x<=bounds.maxX&&body.z>=bounds.minZ&&body.z<=bounds.maxZ){
+    if(body.flightDeadline)body.flightDeadline=0
+    return false
+  }
+  if(!body.flightDeadline)body.flightDeadline=now+5
+  return now>body.flightDeadline+1e-8
+}
 const stack = n => ({ ammo: n ? 1 : 0, reserve: max(0, n - 1) })
 const stock = w => isThrowable(w) ? stack(weapons[w].pack) : { ammo: weapons[w].clip, reserve: min(ammoCapacity(weapons[w]), weapons[w].clip * 2) }
 const starterInventory = () => weapons.map(w => w.throwable ? stack(ammoCapacity(w)) :
@@ -1402,7 +1413,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     const driver = this.find(v.seats[0])
     if (!v.seats.some(Boolean)) {
       if (m.owner) m.abandoned += dt
-      if (!v.rpm && !v.speed && !v.lateral && !v.spin && v.grounded) {
+      if (!v.flightDeadline && !v.rpm && !v.speed && !v.lateral && !v.spin && v.grounded) {
         if (v.target) this.flightLock(v, null, bodies, dt)
         return
       }
@@ -1469,6 +1480,10 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if (a.action === 'enter' && a.age < .38 || a.action === 'hurt' && a.hit > .14) continue
       action(a,deckPose(v,seat)?'walk':riding(v.kind)?'ride':'drive')
     }
+    if(flies(v.kind)&&flightExpired(v,this.time)){
+      this.destroyHull(v,null,false,'boundary')
+      return
+    }
     if (guided(v.kind)) this.flightLock(v, driver, bodies, dt)
   }
 
@@ -1486,6 +1501,13 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       m.heat = 7
     }
     p.protect = down(p.protect, dt)
+    if(p.flightDeadline&&!p.vehicle&&flightExpired(p,this.time)){
+      p.flightDeadline=0
+      p.protect=0
+      this.events.push({type:'boom',x:p.x,y:p.y,z:p.z,radius:3})
+      this.hurt(p,p.hp,null,p.yaw,{cause:'boundary'})
+      return
+    }
     if(parkStep(this,p))return
     p.exitConfirm = down(p.exitConfirm, dt)
     p.jam = down(p.jam, dt)

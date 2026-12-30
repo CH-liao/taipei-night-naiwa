@@ -1,7 +1,7 @@
 import {ground} from './public/map.js'
 import {traceWall,traceCar,lockPoint,traceScene,traceGlass,vehicleHealth} from './public/rules.js'
 import {limitTravel} from './public/flight.js'
-import {specialAirLimit} from './public/fleet-craft-physics.js'
+import {boostedLimit} from './public/fleet-craft-physics.js'
 import {flies} from './public/flight-input.js'
 import {forceShot,sortie} from './mother-ship.js'
 import {formation} from './public/formation.js'
@@ -156,7 +156,7 @@ export function spendHeavy(world,v,weapon=heavyWeapon(v)){
   // The rocket rack and seeker both reach this point only on discharge.
   if(v.kind==='hoverbike'){
     v.bikeFiring=true
-    limitTravel(v,specialAirLimit(v))
+    limitTravel(v,boostedLimit(v))
   }
   v.gunWait=v.gunSpan=v.rounds?(weapon?.interval??magazine.interval):(weapon?.reload??magazine.reload)
   v.reloadSlot=v.rounds?null:'rounds'

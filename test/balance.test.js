@@ -6,8 +6,8 @@ import {pvp,falloff,rangeBands,pvpDamage,mitigate} from '../public/balance.js'
 import {weapons,canSupply} from '../public/rules.js'
 import {stepSeconds as dt,unpack} from '../public/sync.js'
 
-const approved=[[32,16,12],[65,34,25],[85,34,25],[48,24,17],[24,16,12],[108,36,27],[150,90,70],
-  null,null,[82,43,32],[50,24,18],[99,48,36],[75,30,22],[59,27,20],[20,13,10],
+const approved=[[32,16,12],[65,34,25],[85,34,25],[38,24,17],[24,16,12],[108,36,27],[150,90,70],
+  null,null,[82,43,32],[50,24,18],[99,48,36],[75,30,22],[44,27,20],[20,13,10],
   [88,30,23],[119,44,33],[175,98,74],[117,63,47],[21,12,9]]
 const bands=[null,null,[12,32,64,.85,.6],[9,24,54,.75,.4],[5,13,30,.45,.06],[24,54,90,.95,.8],[50,100,860,1,.95],
   null,null,null,null,[13,35,74,.89,.65],[10,26,52,.8,.48],[10,32,63,.81,.45],[4,12,26,.4,.05],
@@ -119,6 +119,15 @@ test('unmodified runway rays, default punches and held aimed fire hit a standing
   }
 })
 
+for(const [k,damage] of [[3,38],[13,44]])test('SMG '+k+' needs three close headshots against full health and cannot one-shot an NPC',()=>{
+  const {hits,kills}=rangeTest(k,'head',1,false,3)
+  assert.deepEqual(hits.map(hit=>hit.damage),[damage,damage,100-2*damage])
+  assert.equal(kills.length,1)
+  const {w}=room()
+  const npc={role:'ped',hp:100}
+  assert.equal(w.directDamage(npc,'head',k,1),damage)
+  assert.equal(w.directDamage(npc,'head',k,1),w.directDamage({...npc,hp:5},'head',k,1))
+})
 test('helmet only protects head, cracked gear stops at remaining durability, no duplicate shield',()=>{
   const {q,hits}=rangeTest(5,'head',1,true)
   assert.deepEqual([q.hp,q.armor,q.helmet,hits[0].absorbed],[14,100,28,22])
