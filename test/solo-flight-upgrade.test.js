@@ -29,9 +29,16 @@ test('space is never throttle, preserves land braking, on foot jump and X boost'
   for(const kind of Object.keys(fleetSpecs)){
     const current=flightKeys(kind,k=>k==='Space')
     assert.ok(!current.sprint&&!current.z)
-    if(flies(kind)){
-      assert.ok(current.jump&&!current.brake)
-      assert.ok(flightKeys(kind,k=>k==='KeyX').nitro)
+    if(flies(kind)||kind==='sub'){
+      assert.equal(current.jump,false,kind)
+      assert.equal(current.brake,kind==='sub',kind)
+      for(const ctrl of ['ControlLeft','ControlRight']){
+        const up=flightKeys(kind,k=>k===ctrl)
+        assert.ok(up.jump&&!up.crouch&&!up.brake,kind)
+      }
+      const down=flightKeys(kind,k=>k==='ShiftLeft')
+      assert.ok(down.crouch&&!down.jump&&!down.sprint,kind)
+      if(flies(kind))assert.ok(flightKeys(kind,k=>k==='KeyX').nitro)
     }else assert.ok(current.brake&&current.jump)
   }
   assert.ok(flightKeys(null,k=>k==='Space').jump)

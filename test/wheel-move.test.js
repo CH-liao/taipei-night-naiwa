@@ -186,21 +186,21 @@ test('flight passenger can inspect the ground, gunner retains the rotary cannon 
   }
 })
 
-test('R while climbing and firing zooms, wheel switches during Space climb',async()=>{
+test('R while climbing and firing zooms, Ctrl + wheel switches without cancelling the chord',async()=>{
   const {receive,player,down,up,tick,press,release,emit,acquire,scroll,view}=await session()
   const v={kind:'jet',id:'c3',hp:115,seats:[player.id],x:0,y:60,z:127,yaw:0,grounded:false}
   receive({type:'frame',tick:2,craft:[v],events:[],players:[{id:player.id,vehicle:v.id,kind:v.kind,seat:0}]})
   acquire(true)
-  down('KeyW');down('KeyA');down('Space');down('KeyX')
+  down('KeyW');down('KeyA');down('Space');down('KeyX');down('ControlLeft')
   press(0)
-  assert.equal(emit('keydown',{code:'KeyR',ctrlKey:false}),false)
-  emit('keydown',{code:'KeyR',ctrlKey:false,repeat:true})
+  assert.equal(emit('keydown',{code:'KeyR',ctrlKey:true}),false)
+  emit('keydown',{code:'KeyR',ctrlKey:true,repeat:true})
   assert.equal(tick().coax,false)
   assert.ok(view.magnification>1)
-  assert.equal(scroll(-120),false)
+  assert.equal(scroll(-120,{ctrlKey:true}),false)
   const a=tick()
   assert.deepEqual([a.x,a.z,a.sprint,a.nitro,a.jump,a.fire,a.coax],[-1,1,false,true,true,true,true])
-  up('KeyR');up('Space');down('ShiftLeft');down('KeyR')
+  up('KeyR');up('ControlLeft');down('ShiftLeft');down('KeyR')
   const b=tick()
   assert.deepEqual([b.x,b.z,b.crouch,b.fire,b.coax],[-1,1,true,true,true])
   release(0)
@@ -231,7 +231,7 @@ test('context loss sends neutral controls once and restoration never replays the
 test('both shifts immediately sprint while moving, and safe climb, descent and remaps survive release',async()=>{
   for(const keys of [{},{KeyW:'KeyF',KeyF:'KeyW',Space:'KeyJ',KeyJ:'Space',KeyC:'KeyB',KeyB:'KeyC'}]){
     const {down,up,change,tick,packets,actions,view,window}=await session(keys)
-    const w=keys.KeyW||'KeyW',upward=keys.Space||'Space',lower='ShiftRight'
+    const w=keys.KeyW||'KeyW',upward=keys.KeyW?'ControlRight':'ControlLeft',lower='ShiftRight'
     down(w);tick()
     const before=view.pos.z
     down('ShiftRight')
@@ -245,7 +245,11 @@ test('both shifts immediately sprint while moving, and safe climb, descent and r
     change({vehicle:'c3',seat:0,kind:'heli'})
     down(w);down(keys.KeyC||'KeyC')
     assert.equal(tick().jump,false)
-    up(keys.KeyC||'KeyC');down(upward)
+    up(keys.KeyC||'KeyC')
+    down(keys.Space||'Space')
+    assert.equal(tick().jump,false)
+    up(keys.Space||'Space');down(upward)
+    assert.ok(packets.at(-1).jump)
     const rising=tick()
     assert.ok(rising.z===1&&rising.jump&&!rising.sprint&&!rising.crouch)
     up(upward);down(lower)
@@ -256,6 +260,17 @@ test('both shifts immediately sprint while moving, and safe climb, descent and r
     assert.ok(!stopped.z&&!stopped.jump&&!stopped.crouch&&!stopped.sprint)
     assert.deepEqual(actions(),[])
   }
+})
+
+test('submarine dive and surface use the same pilot keys and stop on release',async()=>{
+  const {down,up,tick,change,packets}=await session()
+  change({vehicle:'s1',kind:'sub',seat:0})
+  down('Space');assert.ok(!tick().jump);up('Space')
+  down('ControlLeft');assert.ok(packets.at(-1).jump)
+  down('ControlRight');up('ControlLeft');assert.ok(tick().jump)
+  up('ControlRight');assert.ok(!packets.at(-1).jump)
+  down('ShiftRight');assert.ok(tick().crouch);up('ShiftRight')
+  assert.ok(!tick().crouch)
 })
 
 test('browser modifier chords cancel movement, firing and both wheels without invoking their actions',async()=>{

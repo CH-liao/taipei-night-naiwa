@@ -1,12 +1,14 @@
 export const flies=kind=>['hive','mirage','hovercar','ufo','ufo2','skyfort','heli','jet','hoverbike','stealth','b2','gunship','bizjet','tandem','vtol','skycar','jetpack'].includes(kind)
+export const hasVerticalControl=(kind,air=flies(kind))=>air||kind==='sub'
 export const helicopter=k=>k==='heli'||k==='gunship'||k==='tandem'
 export const nitrous=flies
 export function flightKeys(kind,held){
   const air=flies(kind),back=air&&held('KeyS'),forward=air&&held('KeyW')
-  const sprint=!air&&held('ShiftLeft')
+  const vertical=hasVerticalControl(kind,air)
+  const sprint=!vertical&&held('ShiftLeft')
   return {
     fire:held('fire'),
-    crouch:held(air?'ShiftLeft':'KeyC'),jump:held('Space'),
+    crouch:held(vertical?'ShiftLeft':'KeyC'),jump:vertical?held('ControlLeft')||held('ControlRight'):held('Space'),
     sprint,brake:air?back&&forward:held('Space'),
     ...(helicopter(kind)&&{rotorStart:forward}),
     ...(air&&{flight:true,z:Number(forward)-Number(back),nitro:!back&&nitrous(kind)&&held('KeyX')})

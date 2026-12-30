@@ -36,7 +36,7 @@ export const newCraft={
   catamaran:craft('競速快艇',3.68,8.2,1.435,pair(.375,.245,-.708),235,46,1530,108000,0x1041ae,
     '雙體滑航與高速跳浪',{marine:true}),
   sub:craft('潛水艇',3.62,5.48,2.64,pair(.4,.41,1),425,12,3670,146000,0xffb019,
-    '蹲下潛航，跳躍上浮，鬆開定深',{marine:true})
+    'Shift 下潛，Ctrl 上浮，鬆開定深',{marine:true})
 }
 
 // The glass triangles are shared by renderer, bullet sweeps and shards.

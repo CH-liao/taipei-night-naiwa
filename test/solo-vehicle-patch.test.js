@@ -37,7 +37,7 @@ for(const kind of ['heli','gunship','tandem'])test(kind+' · W warmup, predicted
     prediction.receive(p,1000*dt*j,j,false,[v],new Map())
   }
   const pos=[v.x,v.y,v.z]
-  tick(flightKeys(kind,k=>k==='Space'),0)
+  tick(flightKeys(kind,k=>k==='ControlLeft'),0)
   assert.equal(v.rpm,0)
   for(let j=1;j<=90;j++){
     tick({z:j===1?1:0,flight:true,jump:true},j)

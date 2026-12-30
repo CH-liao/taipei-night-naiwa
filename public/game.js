@@ -1,5 +1,5 @@
 import {qualityName} from './quality.js'
-import {flightKeys,flies} from './flight-input.js'
+import {flightKeys,flies,hasVerticalControl} from './flight-input.js'
 import {saucer,gunOf,isGunner,canMagnify,guided,hasSecondary,missileMode,fighter} from './gunnery.js'
 import {WEAPON,isMelee,isGun,isSniper,scopedRifle,fireInterval,fistHoldDelay,categoryOf,groups} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
@@ -781,7 +781,7 @@ window.addEventListener('wheel',e=>{
   // Mounted pairs have a dedicated binding, independent of quick swapping handheld weapons.
   if(me.vehicle&&!me.rideGun&&hasSecondary(me.kind)){
     const body=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
-    if(!isGunner(body,me)||e.ctrlKey)return
+    if(!isGunner(body,me)||e.ctrlKey&&!flightModifier(e))return
     e.preventDefault()
     if(view.bombSight||!mountedStep(e))return
     coax=!coax
@@ -815,6 +815,9 @@ window.addEventListener('wheel',e=>{
   }
 },{passive:false})
 const held=k=>keys.has(k)
+const piloting=()=>me?.hp&&me.vehicle&&me.seat===0&&hasVerticalControl(me.kind)
+const flightModifier=e=>piloting()&&e.ctrlKey&&!e.altKey&&!e.metaKey
+const pilotKeys=new Set(['KeyW','KeyS','KeyA','KeyD','Space','KeyX','ShiftLeft','KeyC','KeyR'])
 const shifts=new Set()
 // A chrome shortcut can be handled before the page ever sees W. Offer the
 // browser's own close confirmation only while that risky chord is in use.
@@ -834,7 +837,7 @@ function interruptChord(e){
   resetInput()
   chord=true
   window.addEventListener('beforeunload',guardClose)
-  notify(keyHint(options.keys,me.vehicle?'放開組合鍵。飛行用 空白 爬升，Shift 下降':'放開組合鍵。C 蹲下，V 閃避，Shift 衝刺'))
+  notify(keyHint(options.keys,piloting()?'放開組合鍵。Ctrl 上升，Shift 下降':'放開組合鍵。C 蹲下，V 閃避，Shift 衝刺'))
 }
 const wheelKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','KeyC','Space'])
 function windup(heavy=false){
@@ -989,10 +992,13 @@ document.addEventListener('keydown',e=>{
       clearChord()
       keys.add(e.code)
       window.addEventListener('beforeunload',guardClose)
+      if(piloting())input()
     }
     return
   }
-  if(shortcut(e))return interruptChord(e)
+  if(flightModifier(e)&&!leaving&&!backoff&&!interrupted){
+    if(!pilotKeys.has(code))return interruptChord(e)
+  }else if(shortcut(e))return interruptChord(e)
   if(chord)clearChord()
   if(!code){if(e.code==='Tab')e.preventDefault();return}
   // Includes Shift+Tab and remapped browser Find or scroll keys. Do this
@@ -1151,7 +1157,7 @@ document.addEventListener('keyup',e=>{
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
   if(interrupted)return
-  if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring||chord||shortcut(e))return
+  if(!me?.hp||panel.open||picker.held||wheel.active||leaving||backoff||acquiring||chord||shortcut(e)&&!flightModifier(e))return
   const locked=document.pointerLockElement===canvas
   if(!locked&&(e.button===1||options.dragRight&&e.button===2))look.reset(e,performance.now())
   if(!cameraControl){
