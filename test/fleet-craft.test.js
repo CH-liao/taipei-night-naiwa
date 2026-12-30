@@ -444,7 +444,7 @@ test('new pilot and passenger seats leave headroom under the actual canopy, roof
       if(craftPanes(kind).length){
         for(const offset of [-.18,0,.18]){
           const point=new T.Vector3(x+offset,y+.924,z)
-          const ray=new T.Raycaster(point,new T.Vector3(0,1,0),0,2)
+          const ray=new T.Raycaster(point,new T.Vector3(0,1,0),0,kind==='hive'?4:2)
           const hit=ray.intersectObjects(model.children.filter(m=>m.visible))[0]
           assert.ok(hit&&hit.point.y>y+box.max.y+.015,kind+' head clearance for seat '+seat)
         }
@@ -931,7 +931,7 @@ test('helmeted driver and milk frog crowns clear the roof across all 53 seats',(
         })
         assert.ok(top.y>.9,kind+' missing occupant')
         top.add(seatPose(craft,seat))
-        const ray=new T.Raycaster(top.clone().addScaledVector(up,-.28),up,0,2)
+        const ray=new T.Raycaster(top.clone().addScaledVector(up,-.28),up,0,kind==='hive'?4:2)
         const hit=ray.intersectObjects(visible)[0]
         const key=kind+' seat '+seat+(frog?' frog':' helmet')
         if(open.has(kind))assert.equal(hit,undefined,key)

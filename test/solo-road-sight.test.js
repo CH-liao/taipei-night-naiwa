@@ -11,11 +11,14 @@ import {displayDrive} from '../public/driver-prediction.js'
 const kinds=Object.keys(stations).filter(kind=>roadSpecs[kind]),dt=1/30
 function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.22,coax=false,aim=false,aspect=1.6,interval=2,follow=false,sprint=true}={}){
   const v={kind,id:'v',hp:100,x:kind==='fang'?610:500,y:0,z:-940,yaw:0,seats:['pilot'],extension:1,coax,_:{}}
+  // A 384 m shot across the runway now clips the terminal roof. Keep
+  // this unobstructed tracking pass aligned with the runway instead.
+  if(kind==='salvo')v.yaw=Math.PI/2
   resetDrive(v)
   v.speed=roadSpecs[kind].speed
   const me={id:'pilot',seat:0,hp:100,vehicle:v.id,kind,pitch,_:{input:{}}}
   const camera=new PerspectiveCamera(60,aspect,.05,700),cars=new Map(),craft=new Map(),followCam=followCamera(camera),track=poseTrack()
-  const view={aim,pitch,yaw:0,magnification:mag,settings:{firstPerson,distance:1}}
+  const view={aim,pitch,yaw:v.yaw,magnification:mag,settings:{firstPerson,distance:1}}
   const motor={}
   let snapshot,server=0,hud=0
   for(let j=0;j<75;j++){

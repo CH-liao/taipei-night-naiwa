@@ -9,7 +9,18 @@ import {execFileSync} from 'node:child_process'
 const compare=process.env.SCENE_COMPARE==='1'
 const stills=process.env.SCENE_STILLS==='1'
 const worldTour=process.env.SCENE_WORLD==='1'
-const shots=worldTour?[
+const pvp=process.env.SCENE_PVP==='1'
+const shots=pvp?[
+  ['母艦外環',[463,42,-871],[435,32,-863],0,{vehicle:'hive',y:28}],
+  ['原力砲',[470,23,-851],[435,23,-850],0,{vehicle:'hive',y:28,beam:true}],
+  ['80° 火箭',[454,9,-857],[435,7,-863],1,{vehicle:'salvo'}],
+  ['坦克主砲',[455,6,-855],[435,2,-857],1,{vehicle:'tank'}],
+  ['武裝直升機',[446,21,-853],[435,19,-863],1,{vehicle:'gunship',y:17}],
+  ['武裝跑車',[440,1.7,-858],[435,1,-863],1,{vehicle:'fang'}],
+  ['幻影戰機',[446,54,-853],[435,51,-863],1,{vehicle:'mirage',y:50}],
+  ['戰鬥機',[449,54,-851],[435,51,-863],1,{vehicle:'jet',y:50}],
+  ['UFO 脈衝',[442,18,-858],[435,17,-863],0,{vehicle:'ufo',y:16}],
+]:worldTour?[
   ['松山西門',[256,3,-661],[261,3,-688]],
   ['松山東門',[967,5,-654],[949,3,-692]],
   ['松山圍界',[1040,67,-620],[1070,0,-780]],
@@ -139,6 +150,9 @@ import {district} from './public/map.js'
 import {navigate} from './public/navigation.js'
 import {techPOIs} from './public/tech-campus.js'
 import {makeCar} from './public/cars.js'
+${pvp?`import {gunPose,stations} from './public/gunnery.js'
+import {projectileModel} from './public/weapon-model.js'
+import {sizeProjectile,projectileTrails,forceLayers} from './public/projectile-trails.js'`:''}
 import {person} from './public/people.js'
 import {roadSweep,roadSample} from './public/road-step.js'
 import {roadSpecs,craftSpecs} from './public/rules.js'
@@ -221,11 +235,61 @@ try{
       return mode?pose:null
     }
   }
+  // Local-only armament inspection. Fraction scrubs a six-second sequence.
+  ${pvp?`function inspect({vehicle:kind,y=0,beam},eye,aim){
+    const group=new T.Group(),m=makeCar(kind),gun=stations[kind].gun
+    const v={kind,x:435,y,z:-863,hp:100,yaw:0,rpm:1,coax:!!beam,seats:['p'],extension:1,
+      turret:0,elevation:beam?-.41:kind==='salvo'?stations.salvo.high:0,grounded:!y,speed:0,steer:0}
+    group.add(m)
+    m.position.copy(v)
+    camera.position.set(...eye);camera.lookAt(...aim)
+    const {dir,muzzle}=gunPose(v),start=new T.Vector3().copy(muzzle),axis=new T.Vector3().copy(dir)
+    let update=()=>{}
+    if(beam){
+      const distance=start.y/-dir.y
+      const layers=forceLayers.map(([scale,life],index)=>{
+        const geometry=index?new T.CylinderGeometry(.5,.5,1,12,1,true).rotateX(Math.PI/2):new T.BoxGeometry()
+        const material=new T.MeshBasicMaterial({color:[0xdfffff,0xbfa6ff,0x881cff][index],
+          transparent:!!index,depthWrite:!index,blending:index?T.AdditiveBlending:T.NormalBlending})
+        const line=new T.Mesh(geometry,material)
+        line.position.copy(start).addScaledVector(axis,distance/2)
+        line.lookAt(start.clone().addScaledVector(axis,distance))
+        line.scale.set(scale*9.6,scale*9.6,distance)
+        group.add(line)
+        return {line,life}
+      })
+      update=t=>{for(const {line,life} of layers)line.visible=t%3<life}
+    }else if(kind==='salvo'||kind==='tank'){
+      const missile=projectileModel(20),fx=projectileTrails()
+      const p={...muzzle,id:'round',weapon:20,kind:'rocket',vehicleRocket:kind==='salvo',salvoRocket:kind==='salvo',
+        tankShell:kind==='tank',vx:dir.x*gun.speed,vy:dir.y*gun.speed,vz:dir.z*gun.speed,fuse:1,yaw:0}
+      group.add(missile,fx.mesh)
+      sizeProjectile(missile,p)
+      update=t=>{
+        fx.update(1,null)
+        fx.event({...p,...muzzle,type:'mounted',projectile:p.id})
+        missile.position.copy(start).addScaledVector(axis,8+8*(t%1))
+        Object.assign(p,missile.position)
+        missile.userData.update(p,t)
+        fx.update(1/30,new Map([[p.id,p]]))
+      }
+    }
+    actors.set(kind,group);scene.add(group)
+    let last=-1/30
+    return (fraction,clock)=>{
+      const t=fraction*6
+      m.userData.update(v,clock,Math.max(0,Math.min(.12,t-last)),18,-1)
+      last=t
+      update(t)
+      progress.setAttribute('aria-valuetext',t.toFixed(2)+' 秒')
+      return v
+    }
+  }`:''}
   function render(){
     const stamp=++token,origin=performance.now()
     const [name,eye,aim,,route]=shots[index]
     for(const m of actors.values())m.visible=false
-    const track=route&&sample(route)
+    const track=route?.vehicle?inspect(route,eye,aim):route&&sample(route)
     progress.hidden=!track
     progress.removeAttribute('aria-valuetext')
     const from=Number(progress.value)/100
@@ -277,7 +341,7 @@ try{
           buttons.at(-1).setAttribute('aria-pressed',false)
         }
         if(playing)requestAnimationFrame(load)
-        const position=route?.mode===0?' · '+progress.getAttribute('aria-valuetext'):''
+        const position=route?.mode===0||route?.vehicle?' · '+progress.getAttribute('aria-valuetext'):''
         status.textContent=name+position+' · '+(night?'夜間':'白天')+' · '+renderer.info.render.calls+' 批 · '+renderer.info.render.triangles+' 三角形 · '+peak.toFixed(1)+' ms'
       }catch(e){status.textContent=String(e)}
     }

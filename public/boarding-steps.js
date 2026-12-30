@@ -231,7 +231,7 @@ function fixedSteps(root,info){
 // Each carrier is hung from the chassis at its own pair of sockets.
 const drives={
   mech:[0x454755,0xc97734,amber,.91],spider:[carbon,0xbd3048,red,.31],
-  frigate:[0x344765,pearl,ice,4.4],hive:[0x363455,pearl,ice,3.7],skyfort:[0x344765,pearl,ice,3.8],ufo:[0x37637a,chrome,cyan,1.12],
+  frigate:[0x344765,pearl,ice,4.4],hive:[0x363455,pearl,ice,5.55],skyfort:[0x344765,pearl,ice,3.8],ufo:[0x37637a,chrome,cyan,1.12],
   ufo2:[0x40335b,0xbb78ef,blue,.85]
 }
 function liftParts({kind,outer,span}){

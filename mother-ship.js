@@ -1,7 +1,8 @@
-import {traceScene,traceWall,lockPoint} from './public/rules.js'
-import {breakawayPost,poles} from './public/map.js'
+import {traceScene,traceWall,lockPoint,traceActor,traceCar,fleetSpecs} from './public/rules.js'
+import {breakawayPosts,poles} from './public/map.js'
 import {streetProps} from './public/roadside.js'
-import {beamReach} from './public/gunnery.js'
+import {shaft} from './public/obstacles.js'
+import {forceRange} from './public/gunnery.js'
 import {formationPoint} from './public/formation.js'
 
 function ray(a,b){
@@ -19,7 +20,7 @@ export function sortie(world,v,p,bodies,dt){
   const eligible=a=>a?.hp&&!a.destroyed&&!a.expired&&!a.returning&&!a.protect&&
     !(p.team&&p.team===a.team)&&!a.seats?.some(id=>id===p.id||p.team&&world.players.get(id)?.team===p.team)&&!a.vehicle&&
     (!a.seats||a.seats.some(Boolean))&&!(a.kind==='mirage'&&a.wingLeft>0)
-  const o={x:v.x,y:v.y+.67,z:v.z}
+  const o={x:v.x,y:v.y+1.005,z:v.z}
   if(!(m.scanAt>world.time)){
     m.scanAt=world.time+.2
     const options=[]
@@ -53,7 +54,7 @@ export function sortie(world,v,p,bodies,dt){
       point=ahead(o,line.dir,Math.min(85,Math.max(0,line.r-9)))
       point.x+=Math.cos(a)*6;point.z+=Math.sin(a)*6;point.y+=4+.9*(i%2)
     }else if(v.wingLeft<.35){
-      point=ahead(o,ray(o,home).dir,7+6*v.wingLeft/.35)
+      point=ahead(o,ray(o,home).dir,10.5+9*v.wingLeft/.35)
     }
     const {dir,r}=ray(old,point)
     const travel=Math.max(0,Math.min(r,(attack?48:96)*dt,traceWall(old,dir,.65,null,world.poles)-.02))
@@ -80,56 +81,48 @@ export function sortie(world,v,p,bodies,dt){
   }
 }
 
-// Trace only on discharge. Keep the ring spacing near the original beam
-// radius and include narrow targets between spokes, stopping at first cover.
+// Terrain and the flight boundary are the only stops. Collect intersections
+// first: destroying a hull ejects occupants and can remove it from the list.
 export function forceShot(world,v,p,bodies,pose,gun){
-  const {muzzle:o,dir:d}=pose,peers=bodies.filter(a=>a!==v)
-  const actors=world.actors.filter(a=>!a.vehicle&&a!==p)
+  const {muzzle:o,dir:d}=pose,length=forceRange(o,d),end=ahead(o,d,length)
   const radius=gun.beamWidth/2,n=Math.hypot(d.x,d.z)
   const right=n?{x:d.z/n,y:0,z:-d.x/n}:{x:1,y:0,z:0}
-  const up={x:d.y*right.z,y:n,z:-d.y*right.x}
-  let length=beamReach(o,d),contact=null
-  function sample(x,y){
-    const start=ahead(ahead(o,right,x),up,y)
-    const hit=traceScene(p,start,d,length,peers,actors,null,world.poles)
-    const dist=ray(start,hit.end).r
-    if(dist<length-1e-5){length=dist;contact=hit}
+  const up={x:-d.y*right.z,y:-n,z:d.y*right.x}
+  const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z
+  function project(a){
+    const r={x:a.x-o.x,y:a.y-o.y,z:a.z-o.z}
+    const t=dot(r,d),x=dot(r,right),y=dot(r,up)
+    return {t,x,y,r:Math.hypot(x,y)}
   }
-  sample(0,0)
-  for(let ring=1;ring<=3;ring++){
-    const r=radius*ring/3-.06
-    for(let i=0;i<8*ring;i++){
-      const angle=i*Math.PI/(4*ring)
-      sample(r*Math.cos(angle),r*Math.sin(angle))
+  const hits=[]
+  for(const a of world.actors){
+    if(!a.hp||a===p||a.vehicle)continue
+    const q=project(lockPoint(a))
+    if(q.t< -1.5||q.t>length+1.5||q.r>radius+1.5)continue
+    const {dist,part}=traceActor(o,d,a,null,radius)
+    if(dist<=length)hits.push({a,t:dist,part})
+  }
+  for(const a of new Set(bodies)){
+    if(a===v||a.ashed||a.expired)continue
+    const spec=fleetSpecs[a.kind],q=project(lockPoint(a))
+    const envelope=Math.hypot(spec.w,spec.d,spec.height??3)
+    if(q.t< -envelope||q.t>length+envelope||q.r>radius+envelope)continue
+    // Test actual oriented hulls, wings and windows, not bounding circles.
+    const cast=(x,y)=>traceCar(ahead(ahead(o,right,x),up,y),d,a)
+    const scale=q.r>radius?radius/q.r:1
+    let t=Math.min(cast(0,0),cast(q.x*scale,q.y*scale))
+    if(t>length)for(let i=0;i<64;i++){
+      const angle=i*Math.PI/32
+      t=Math.min(t,cast(radius*Math.cos(angle),radius*Math.sin(angle)))
     }
+    if(t<=length)hits.push({a,t})
   }
-  for(const a of [...actors,...peers]){
-    if(!a.hp)continue
-    const pos=lockPoint(a),x=pos.x-o.x,y=pos.y-o.y,z=pos.z-o.z
-    const t=x*d.x+y*d.y+z*d.z
-    if(t<0||t>length+10)continue
-    const h=x*right.x+z*right.z,k=x*up.x+y*up.y+z*up.z
-    const dist=Math.hypot(h,k)
-    if(dist>radius+(a.seats?2:.6))continue
-    const scale=dist>radius?radius/dist:1
-    sample(h*scale,k*scale)
-  }
-  for(const prop of streetProps){
-    const item=world.debris.get(prop.id)??prop
-    if(item.ashed)continue
-    const x=item.x-o.x,y=item.y+.32-o.y,z=item.z-o.z,t=x*d.x+y*d.y+z*d.z
-    if(t<0||t>length+prop.radius)continue
-    const dist2=x*x+y*y+z*z-t*t
-    if(dist2>(radius+prop.radius)**2)continue
-    const edge=Math.max(0,t-prop.radius)
-    if(edge<length){length=edge;contact={prop,item}}
-  }
-  const end=ahead(o,d,length),a=contact?.target,id=contact?.post
+  hits.sort((a,b)=>a.t-b.t)
   let ash=false
-  if(a?.seats){
-    if(a.hp)world.destroyHull(a,p,false,true)
-    if(!a.hp&&!a.seats.some(Boolean)){
-      a.ashed=true
+  for(const {a,t,part} of hits){
+    if(a.seats){
+      if(a.hp)world.destroyHull(a,p,false,true)
+      if(a.hp||a.seats.some(Boolean))continue
       if(!a.summoned){
         const list=world.craft.includes(a)?world.craft:world.vehicles
         const at=list.indexOf(a)
@@ -140,24 +133,42 @@ export function forceShot(world,v,p,bodies,pose,gun){
         }
       }
       a.respawn=0
-      ash=true
+    }else{
+      if(!a.arcade&&!a.attraction&&a._.offlineSince===undefined)a.protect=0
+      world.hurt(a,a.hp,p,Math.atan2(d.x,d.z),{cause:'mounted',part,point:ahead(o,d,t)})
+      if(a.hp)continue
     }
-  }else if(a){
-    world.hurt(a,a.hp,p,Math.atan2(d.x,d.z),{cause:'mounted',part:contact.part,point:end})
-    if(!a.hp)a.ashed=ash=true
-  }else if(id!=null){
-    const pole=breakawayPost(id)??poles.find(b=>b.id===id)
-    if(pole){
-      world.poles.set(id,{id,ashed:true,tilt:Math.PI/2,fallYaw:0,respawn:30,_:{pole,spin:0}})
-      ash=true
-    }
-  }else if(contact?.prop){
-    const {prop,item}=contact
+    a.ashed=ash=true
+  }
+  for(const prop of streetProps){
+    const item=world.debris.get(prop.id)??prop
+    if(item.ashed)continue
+    const q=project({x:item.x,y:item.y+.32,z:item.z})
+    if(q.t< -prop.radius||q.t>length+prop.radius||q.r>radius+prop.radius)continue
     world.debris.set(prop.id,{id:prop.id,x:item.x,y:item.y,z:item.z,ashed:true,crushed:true,
       yaw:0,tilt:0,_:{prop,age:0,vx:0,vy:0,vz:0}})
     ash=true
   }
+  // Project each streetlight segment onto the plane normal to the beam.
+  for(const group of [poles,breakawayPosts()])for(const pole of group){
+    const snap=world.poles.get(pole.id)
+    if(snap?.ashed)continue
+    const s=shaft(pole,snap),q=project({x:pole.x,y:s.base,z:pole.z})
+    if(q.r>radius+s.h+s.r)continue
+    const u=dot(s,right),w=dot(s,up),rate=dot(s,d)
+    let lo=0,hi=s.h
+    if(Math.abs(rate)>.000001){
+      const a=-q.t/rate,b=(length-q.t)/rate
+      lo=Math.max(0,Math.min(a,b));hi=Math.min(s.h,Math.max(a,b))
+    }else if(q.t<0||q.t>length)continue
+    if(lo>hi)continue
+    const along=Math.min(hi,Math.max(lo,-(u*q.x+w*q.y)/Math.max(.000001,u*u+w*w)))
+    if(Math.hypot(q.x+u*along,q.y+w*along)>radius+s.r)continue
+    const id=pole.id
+    world.poles.set(id,{id,ashed:true,tilt:Math.PI/2,fallYaw:0,respawn:30,_:{pole,spin:0}})
+    ash=true
+  }
   p.protect=0
   world.events.push({type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,voice:gun.voice,
-    forceBeam:true,ash,width:radius*2,...o,tx:end.x,ty:end.y,tz:end.z,targetId:a?.id})
+    forceBeam:true,ash,width:radius*2,...o,tx:end.x,ty:end.y,tz:end.z,targetId:hits[0]?.a.id,contact:hits.length?ahead(o,d,hits[0].t):undefined})
 }

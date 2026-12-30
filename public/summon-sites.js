@@ -30,6 +30,9 @@ const apron = [-62,-39,-28,-17,9,27,38,49].map((x,i)=>({
   x, z:126, yaw:0, name:'夜線機場 '+(i+1)+' 號停機區'
 }))
 const pads = [...heliPads,...apron]
+const carrierPads = [...pads,...Array.from({length:22},(_,i)=>({
+  x:330+i*49,z:-1398,yaw:0,name:'空軍基地 M'+(i+1)+' 母艦停機坪'
+}))]
 const scenery = decor.filter(a=>['tree','sign','crane','taxi','bus','stand','carpark'].includes(a.kind))
 const piers = marinas.map(m => ({
   x: m.coast?west-2.25:river.x + (m.west?-1:1)*(river.w/2 - 2.25), y: river.y, z:m.z, yaw:0, name:m.name, pier:m
@@ -299,7 +302,7 @@ function* candidates(p,kind) {
       for(const yaw of (z>0?[PI,0]:[0,PI]))yield {kind,x,y:river.y,z,yaw,name:coast?'西岸泊位':'淡水河 · '+(right?'東':'西')+'岸',pier}
     }
   }
-  const stands = kind==='jet'||craftStats[kind].runway ? runways : marine(kind) ? piers : pads
+  const stands = kind==='jet'||craftStats[kind].runway ? runways : marine(kind) ? piers : kind==='hive' ? carrierPads : pads
   for (const s of [...stands].sort((a,b)=>gap(a,p)-gap(b,p))) {
     if(kind==='frigate'&&!s.pier?.coast)continue
     const x=s.pier?.coast?west-max(2.25,craftStats[kind].w/2+.55):s.pier?river.x+Math.sign(s.x-river.x)*(river.w/2-max(2.25,craftStats[kind].w/2+.55)):s.x

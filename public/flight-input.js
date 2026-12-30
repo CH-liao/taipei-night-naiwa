@@ -26,7 +26,7 @@ export function boostStep(v,input,dt){
   const active=v.boost>0
   if(active){
     v.boost=input?.brake||input?.z<0?0:Math.max(0,v.boost-dt)
-  }else v.charge=Math.min(1,v.charge+dt/8)
+  }else v.charge=Math.min(1,v.charge+1.35*dt/8)
   if(active&&!v.boost)v.boostFade=.38
   else if(v.boostFade)v.boostFade=Math.max(0,v.boostFade-dt)
 }

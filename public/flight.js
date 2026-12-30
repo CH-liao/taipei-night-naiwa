@@ -143,7 +143,7 @@ function controls(v, input, dt, ceiling, surface) {
   const strafe=(light||v.kind==='heli')&&i.jump&&i.crouch
   const roll=jet&&abs(turn)>.15&&(i.jump&&i.crouch||
     !i.flight&&i.sprint&&!throttle&&!i.jump&&!i.crouch)&&canRollJet(v)
-  const steering = strafe||roll ? 0 : yawRate
+  const steering = strafe||roll ? 0 : yawRate*(jet&&!v.grounded&&!v.returning&&v.assist==null?1.15:1)
   // Keep the low-speed propeller wash for docking. A parked jet needs
   // rolling wheels to turn, including reversed steering while backing up.
   let authority = boat ? clamp(abs(v.speed)/4,.28,1)*(v.speed<0 ? -1 : 1) :

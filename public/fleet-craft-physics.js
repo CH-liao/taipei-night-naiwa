@@ -189,6 +189,7 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
     authority*=wash*clamp(abs(v.speed)/(yacht?6:4),.17,1)
   }
   if(plane)authority*=1-.41*transition
+  if(!grounded&&!v.returning&&v.assist==null&&['mirage','stealth','vtol'].includes(kind))authority*=1.15
   const armedRotor=kind==='gunship'
   v.steer=damp(v.steer,turn,armedRotor?(turn?11:19):yacht?2.7:rotor?5:10,h)
   v.spin=damp(v.spin,strafe?0:v.steer*authority*yawRate,(armedRotor?(turn?15:22):yacht?2.3:jet?4:8)*mass,h)

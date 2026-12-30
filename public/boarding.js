@@ -229,7 +229,8 @@ function walkRoute(plan,v,time,facing){
   const d=t<rampTime?ramp(t):left<rampTime?length-ramp(left):pace*(t-.5*rampTime)
   // Hold the initial tangent until the feet have turned. Short routes
   // divide the available time between the two pivots.
-  const start=Math.min((plan.lead ? .43 : .42)/boardingRate,seconds/2),finish=Math.max(start,seconds-.48/boardingRate)
+  const pivotSeconds=plan.kind==='hive'?.45:plan.lead?.43:.42
+  const start=Math.min(pivotSeconds/boardingRate,seconds/2),finish=Math.max(start,seconds-.48/boardingRate)
   // Pick the winding at the start of the final pivot. On exit the tangent
   // can become exactly opposite the doorway while the turn is in progress.
   // Keep both pivots in one continuous angle range, even on a random seek.

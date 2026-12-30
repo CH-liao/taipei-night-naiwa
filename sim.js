@@ -1734,14 +1734,14 @@ export class World {
         a.speed=0
         continue
       }
-      if(shotDown&&!a.role&&a._.offlineSince===undefined){
+      if(ash||shotDown&&!a.role&&a._.offlineSince===undefined){
         // Resolve the kill at the wreck before forced ejection can pick a street spawn.
         a.protect=0
         this.hurt(a,a.hp,by,v.yaw,{cause:'wreck'})
         continue
       }
       this.leave(a,null,true)
-      this.hurt(a,(ash&&!a.role?80:72)*absorption(v,'crew'),by,v.yaw,{cause:'wreck'})
+      this.hurt(a,72*absorption(v,'crew'),by,v.yaw,{cause:'wreck'})
     }
     if(!highImpact)v.seats.fill(null)
     this.blastProps(v,highImpact?8:4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
@@ -2114,7 +2114,7 @@ export class World {
       if(g.fuse>1e-7)return true
     }else if(g.kind==='rocket'){
       const d=g._.dir
-      let step=(w.gravity||w.plasma||w.tankShell?min(dt,g.fuse):dt)*w.speed
+      let step=(w.gravity||w.plasma||w.tankShell||w.salvoRocket?min(dt,g.fuse):dt)*w.speed
       if(g.bomb){
         const dy=g.vy-4.905*dt
         g.vy-=9.81*dt

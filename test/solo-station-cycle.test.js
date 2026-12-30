@@ -16,7 +16,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     assert.equal(v.seats[0],p.id)
     const gun=gunOf(v)
     if(kind==='b2'&&coax)Object.assign(v,{grounded:false,y:60})
-    const custom={frigate:coax?[.115,0,0]:[2.45,5,5],salvo:[.2,12,4],fang:coax?[1.3,2,6]:null,hive:coax?[5,1,5]:[.5,1,.5],mirage:[1/13,0,0]}[kind]
+    const custom={frigate:coax?[.115,0,0]:[2.45,5,5],salvo:[.2,12,4],fang:coax?[1.3,2,6]:null,hive:coax?[10,1,10]:[.5,1,.5],mirage:[1/13,0,0]}[kind]
     if(custom){
       const [interval,capacity,reload]=custom
       assert.equal(gun.interval,interval)
@@ -24,7 +24,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
       if(kind==='salvo')assert.equal(gun.speed,148)
       if(capacity)assert.equal(gun.clip,capacity)
       let next=0,shots=0
-      for(let tick=0;shots<Math.max(5,capacity*2)&&tick<1200;tick++){
+      for(let tick=0;shots<Math.max(5,capacity*2)&&tick<1600;tick++){
         w.time+=dt
         const i={fire:true,trigger:tick}
         mountedInput(p,i,{yaw:v.yaw,coax})
@@ -58,7 +58,8 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
         remaining=(remaining||clip)-1
         next=tick+(remaining?Math.round(cycle*(clip-remaining))-Math.round(cycle*(clip-remaining-1)):60)
       }
-      const count=kind==='gunship'?Math.floor((tick+1)*36/25)-Math.floor(tick*36/25):+shot
+      const count=kind==='gunship'?Math.floor((tick+1)*36/25)-Math.floor(tick*36/25):
+        kind==='fang'&&!coax?Math.floor((tick+1)*11/10)-Math.floor(tick*11/10):+shot
       assert.equal(w.events.filter(e=>e.type==='mounted').length,count)
       if(heavy)assert.equal(v.rounds,remaining)
       else if(capacitor)assert.ok(Math.abs(v.gunWait-(capacitor-tick%Math.round(capacitor/dt)*dt))<1e-6)
@@ -116,10 +117,10 @@ test('UFO beam burns through one full tank, without transferring heat or repeati
   assert.equal(switched.target,spare.id)
   assert.equal(switched.heat,0)
   tank.z-=20
-  assert.equal(step(true).heat,0)
+  assert.equal(step(true).heat,69)
   for(let i=0;i<10;i++)step(true)
   for(let i=0;i<10;i++)step(false)
-  assert.equal(step(true).heat,0)
+  assert.equal(step(true).heat,100)
   for(let i=0;i<45;i++)step(true)
   const hot=step(true)
   assert.equal(hot.heat,100)

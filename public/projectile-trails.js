@@ -9,10 +9,21 @@ const rotary={...shell,width:shell.width*3}
 const plasma={life:.16,opacity:-.95,width:.118}
 const plume={life:.42,opacity:.145,width:.052}
 // Retain 1.25 seconds of the shell's swept path, even after detonation.
-const tankShell={life:1.25,opacity:.145,width:plume.width*5}
+const tankShell={life:1.25,opacity:.145,width:plume.width*10}
 const tankSamples=Math.ceil(tankShell.life/interval)+3
 const vehicleRocket={...plume,width:plume.width*3}
+const salvoRocket={...vehicleRocket,width:vehicleRocket.width*3}
 const gravityOrb={...plume,width:plume.width*5}
+export const projectileScale=p=>p.tankShell?5:p.salvoRocket?9:p.gravityOrb?5:p.vehicleRocket?3:1
+// The payload rotates within the group. Widen in its local transverse
+// plane, keeping the existing flight-axis length and centre of rotation.
+export function sizeProjectile(model,p){
+  const length=p.tankShell?2.5:p.gravityOrb?5:p.vehicleRocket?3:1
+  model.scale.setScalar(length)
+  const body=model.children[0]
+  body.scale.x=body.scale.y=body.scale.z*projectileScale(p)/length
+}
+export const forceLayers=[[.46,.145+2],[1,.19+2],[1.18,.24+2]]
 
 // Two end positions and two tangents share one instance buffer. Expand
 // perpendicular to the projected path in each camera, including mirrors.
@@ -48,7 +59,8 @@ function ribbon(){
         float haze=step(1.,p.w);
         p.w-=haze;
         hot=haze*smoothstep(.106,.143,p.w);
-        float ratio=energy>.5?2.5:tangent.w<0.?5.:(chain>.5||tangent.w>.13)?3.:1.;
+        float ratio=energy>.5?2.5:tangent.w<0.?(haze>.5?10.:5.):
+          tangent.w>.4?9.:(chain>.5||tangent.w>.13)?3.:1.;
         mvPosition.xy+=normal*across*clamp(abs(tangent.w),minWidth*scale*ratio,.0038*scale*ratio*(1.+haze*(1.-hot)*.55));
         float oblique=length(heading)/max(.00001,depth*length(direction));
         opacity=abs(p.w)*smoothstep(.8,3.8,depth)*mix(.25,1.,smoothstep(.01,.2,oblique));
@@ -127,6 +139,7 @@ export function projectileTrails(options={}){
     if(p.plasma)return plasma
     if(p.tankShell)return tankShell
     if(p.gravityOrb)return gravityOrb
+    if(p.salvoRocket)return salvoRocket
     if(p.vehicleRocket)return vehicleRocket
     return fast?shell:plume
   }

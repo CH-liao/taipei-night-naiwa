@@ -99,7 +99,8 @@ test('low aircraft break the actual signal, with no second contact or wall on re
     const poles=new Map(),events=[]
     const post=h=>postImpact(v,poles,(_,b,vel)=>{events.push(b.id);poles.set(b.id,true);assert.ok(vel.z>0)},h)
     for(let i=0;i<3;i++)navigate(v,{z:1,flight:true},dt,[],()=>assert.fail(kind),()=>!post(),poles,post)
-    assert.deepEqual(events,['s0'])
+    // A 30 m carrier spans both signal heads at this junction.
+    assert.deepEqual(events,kind==='hive'?['s0','s3']:['s0'])
     assert.ok(!craftBlocked(v,[],poles))
     const h={signal:'s0',nx:0,nz:-1,depth:.01}
     for(const o of [{speed:0},{speed:0,lateral:20},{y:8}]){

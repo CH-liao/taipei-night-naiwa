@@ -200,6 +200,7 @@ export function driverPrediction(){
     if(reset||!car||car.id!==v.id||car.kind!==v.kind||hypot(car.x-v.x,car.y-v.y,car.z-v.z)>reach){
       clear()
       car=copy(v)
+      if(craftStats[v.kind])arrival={tick,at:now}
       car._.rain=rain
       if(scene)updateStreet(car,scene)
       // A reconnect may start partially embedded in a static corner.
@@ -218,8 +219,9 @@ export function driverPrediction(){
     // case, replay from this timeline instead of resetting the simulation
     // time to each packet's irregular arrival (visible at jet speeds).
     const elapsed=arrival&&(tick-arrival.tick)*stepSeconds*1000
-    // Allow the lower envelope to rise 1 ms/s for a slow clock drift.
-    const floor=elapsed>0&&elapsed<300?min(now,arrival.at+elapsed*1.001):now
+    // At flight speeds even one millisecond is visible. Seed the envelope
+    // with the first snapshot and give airborne clocks 50 ppm drift.
+    const floor=elapsed>0&&elapsed<300?min(now,arrival.at+elapsed*(craftStats[v.kind]&&!v.grounded?1.00005:1.001)):now
     arrival={tick,at:floor}
     // Controls and health always belong to the latest snapshot.
     for(const key of ['hp','bikeFiring','firingDisc','discLoad','escorts','wingLeft','wingWait','depleted','spoolActive','warningSmoke','destroyed','boost','boostFade','charge','boostHeld','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent'])car[key]=v[key]

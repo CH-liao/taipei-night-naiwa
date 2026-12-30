@@ -9,7 +9,7 @@ function craft(name,w,d,height,seatOffsets,hp,speed,mass,price,tint,ability,extr
 export const newCraft={
   frigate:craft('雷霆級重型護衛艦',9,36,11.9,[...pair(.82,4.32,3.42),...pair(.82,4.32,2.2)],
     1960,19,145000,465000,0x394967,'外海雙砲塔 · 主砲／防空機砲',{marine:true}),
-  hive:craft('母艦級 UFO',20,20,5.8,[[0,3.25,1.4]],1390,150/3.6,22400,435000,0x33315c,'電漿砲／原力炮 · E 四架子機'),
+  hive:craft('母艦級 UFO',30,30,8.7,[[0,4.875,2.1]],1390,150/3.6,22400,435000,0x33315c,'電漿砲／原力炮 · E 四架子機'),
   mirage:craft('幻影戰機',9.8,8.6,2.34,[[0,.329,2.33]],214,527/3.6,4000,338000,0xe3eaf6,'雙引擎攔截 · E 幻影分身',{runway:true}),
   b2:craft('B-2 轟炸機',17.6,9.44,2.15,[[0,.39,1.6]],380,62,6700,380000,0x353b4a,
     '飛翼轟炸機 · 滾輪切換投彈與爆裂機槍',{runway:true}),
@@ -44,7 +44,7 @@ const {sin,cos,PI}=Math
 const sweep=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
 const domes={
   mirage:[.59,.97,1.04,-.49,3.56],
-  hive:[3.7,3.41,2.27,-3.86,3.86],
+  hive:[5.55,5.115,3.405,-5.79,5.79],
   b2:[.815,1.066,.82,-.46,3.41],
   stealth:[.568,1.044,.735,-.46,3.39],
   vtol:[.58,1.02,.815,-1.16,2.66],
@@ -135,7 +135,7 @@ export function fleetHull(kind,box,oval,deploy=0){
       for(const z of [11,-9])oval(0,3,z,2.25,1.18,2.25)
       break
     case 'hive':
-      oval(0,2,0,10,1.63,10)
+      oval(0,3,0,15,2.445,15)
       break
     case 'mirage':
     case 'stealth':

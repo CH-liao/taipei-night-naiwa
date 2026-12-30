@@ -1,7 +1,7 @@
 import {airBounds,rayFloor,worldDiagonal} from './map.js'
 import {flies} from './flight-input.js'
 import {ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
-import {vehiclePose,traceScene,traceWall} from './rules.js'
+import {vehiclePose,traceScene,traceWall,terrainHit} from './rules.js'
 
 const {PI,cos,sin,atan2,hypot,abs,min,max,sqrt}=Math
 const clamp=(x,l,h)=>max(l,min(h,x))
@@ -29,8 +29,8 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
 })
 export const stations={
   frigate:station({...cannon,damage:244,blast:106,radius:6.8,interval:2.45,reload:5,clip:5},2.1,PI,-.4,1.15),
-  salvo:station({...rocket,speed:148,damage:101,blast:51,radius:4.2,clip:12,interval:.2,reload:4,range:192},1.58,PI,-.09,.77),
-  fang:station({...mg,damage:8,splash:2,structure:2.6,range:130},5.4,.36,-.16,.31),
+  salvo:station({...rocket,speed:148,damage:101,blast:51,radius:4.2,clip:12,interval:.2,reload:4,range:384,salvoRocket:true},1.58,PI,-.09,80*PI/180),
+  fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:130},5.4,.36,-.16,.31),
   mammoth:station({...mg,damage:10,splash:2,range:155,spread:.032},4.1,PI,-.69,1.03),
   hive:station(capacitor('電漿砲',.5,'autocannon',180,155,74.4,38.4,4.2,62.4,{plasma:true}),5,PI,-PI/2,PI/2),
   mirage:station({...jetCannon,spread:.006,airStructure:20,damage:17,splash:14,structure:4.3,interval:1/13},6,.74,-PI/2,.48),
@@ -74,7 +74,11 @@ export function beamReach(o,d){
   if(d.y)r=min(r,((d.y>0?maxY:rayFloor)-o.y)/d.y)
   return max(0,r)
 }
-const forceCannon=capacitor('原力炮',5,'cannon',0,worldDiagonal,0,0,0,0,{forceBeam:true,beamWidth:9.6})
+export function forceRange(o,d){
+  const limit=beamReach(o,d)
+  return Math.min(limit,terrainHit(o,d,limit))
+}
+const forceCannon=capacitor('原力炮',10,'cannon',0,worldDiagonal,0,0,0,0,{forceBeam:true,beamWidth:9.6})
 export const gunOf=v=>v.coax&&v.kind==='hive'?forceCannon:v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 export function bombRelease(v){
   return {x:v.x,z:v.z,y:v.y-.18,vx:0,vz:0,vy:-2}
@@ -188,7 +192,7 @@ export function traverse(v,control,motor,dt,bodies,poles){
     v.trackError=0;v.limited=false
     const pose=stationPose(v,m)
     motor.axis=pose.dir
-    v.extension=barrelClearance(v,pose,bodies,poles)
+    v.extension=gunOf(v).forceBeam?1:barrelClearance(v,pose,bodies,poles)
     pose.muzzle=offset(pose.joint,pose.dir,boreLength(v))
     return pose
   }
@@ -257,7 +261,7 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   const dx=pose.muzzle.x-start.x,dy=pose.muzzle.y-start.y,dz=pose.muzzle.z-start.z
   const travel=dx*optical.x+dy*optical.y+dz*optical.z
   const reach=gun.forceBeam?beamReach(start,optical):travel+sqrt(max(0,range*range-(dx*dx+dy*dy+dz*dz-travel*travel)))
-  const centre=traceScene(null,start,optical,reach,bodies,actors,null,poles)
+  const centre=gun.forceBeam?{end:offset(start,optical,forceRange(start,optical))}:traceScene(null,start,optical,reach,bodies,actors,null,poles)
   const {end}=centre
   const x=end.x-o.x,z=end.z-o.z
   const pin=(pose.coax?auxiliary:hardpoints[v.kind])[3]
@@ -292,7 +296,7 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
     }
   }
   const shotRange=gun.forceBeam?beamReach(pose.muzzle,pose.dir):range
-  const hit=traceScene(null,pose.muzzle,pose.dir,shotRange,bodies,actors,null,poles)
+  const hit=gun.forceBeam?{end:offset(pose.muzzle,pose.dir,forceRange(pose.muzzle,pose.dir))}:traceScene(null,pose.muzzle,pose.dir,shotRange,bodies,actors,null,poles)
   // The same hull can intercept the converging ray on an adjacent armour
   // plate. Keep the designation on the acquired target, but expose the real
   // first contact separately and never conceal intervening cover.

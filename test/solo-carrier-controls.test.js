@@ -86,14 +86,14 @@ test('carrier hover and 150 km/h even under boost, 22 m/s climb and descent',()=
 test('carrier boarding accelerates without changing the exit',()=>{
   const {v}=flight('hive')
   v.y=0;v.grounded=true
-  const foot={x:v.x+10.9,z:v.z+1.4,y:0,yaw:0}
+  const foot={x:v.x+15.9,z:v.z+2.1,y:0,yaw:0}
   for(const out of [false,true]){
     const plan=transferPlan(v,0,foot,out,1)
     assert.ok(Math.abs(plan.duration*boardingRate-(out?4.52:3.2/1.3))<1e-5)
     assert.ok(Math.abs(transferPose(plan,v,1+plan.duration).phase-(out?0:1))<1e-5)
   }
 })
-test('mother ship beam strikes at the barrel, disintegrates the first hull, plasma remains independent',()=>{
+test('mother ship beam strikes at the barrel, disintegrates a hull, plasma remains independent',()=>{
   const {w,p,v}=flight('hive')
   const target=Object.assign(parkedCraft({kind:'jet',x:400,z:-870,yaw:0},18),{grounded:false,y:120})
   w.craft.push(target)
@@ -104,7 +104,7 @@ test('mother ship beam strikes at the barrel, disintegrates the first hull, plas
   assert.ok(e?.ash&&e.width===9.6&&target.hp===0&&!w.craft.includes(target))
   assert.equal(w.events.filter(b=>b.type==='boom'&&b.wreck===target.id&&b.forceWreck).length,1)
   assert.ok(Math.abs(gunPose(v).muzzle.z-e.z)<.01)
-  assert.ok(v.gunWait===5&&v.gunSpan===5&&e.tz>-880&&e.tz<-860)
+  assert.ok(v.gunWait===10&&v.gunSpan===10&&Math.abs(e.tz-2000)<.001,JSON.stringify([v.gunWait,v.gunSpan,e.tz]))
   w.input(p.id,{fire:true,yaw:0,pitch:0,coax:false})
   stationStep(w,v,w.craft,dt)
   assert.equal(w.projectiles.length,1)
@@ -112,7 +112,7 @@ test('mother ship beam strikes at the barrel, disintegrates the first hull, plas
   stationStep(w,v,w.craft,dt)
   assert.equal(w.events.filter(e=>e.forceBeam).length,1)
 })
-test('force beam edge, first hull only, one blast and one attributed hit per occupied seat',()=>{
+test('force beam edge, multiple hulls, one blast and one attributed hit per occupied seat',()=>{
   for(const air of [false,true]){
     const {w,p,v}=flight('hive')
     const target=air?parkedCraft({kind:'tandem',x:400,z:-870,yaw:0},18):
@@ -134,20 +134,21 @@ test('force beam edge, first hull only, one blast and one attributed hit per occ
     w.input(p.id,{fire:true,yaw:0,pitch:0,coax:true})
     stationStep(w,v,[...w.craft,...w.vehicles],dt)
     const blast=w.events.filter(e=>e.type==='boom')
-    assert.equal(blast.length,1)
+    assert.equal(blast.length,2)
+    assert.equal(blast[1].wreck,rear.id)
     assert.equal(blast[0].wreck,target.id)
     assert.equal(blast[0].id,p.id)
     assert.deepEqual(blast[0].crew,crew.map(a=>a.id))
-    assert.ok(target.ashed&&rear.hp>0)
+    assert.ok(target.ashed&&rear.ashed&&!rear.hp)
     for(const a of crew){
       const hits=w.events.filter(e=>e.type==='hit'&&e.id===a.id)
       assert.equal(hits.length,1)
       assert.equal(hits[0].by,p.id)
       assert.equal(hits[0].cause,'wreck')
-      assert.equal(a.hp,air?0:20)
-      assert.equal(w.events.filter(e=>e.type==='kill'&&e.id===a.id&&e.by===p.id).length,air?1:0)
+      assert.equal(a.hp,0)
+      assert.equal(w.events.filter(e=>e.type==='kill'&&e.id===a.id&&e.by===p.id).length,1)
     }
-    w.time+=4.9
+    w.time+=9.9
     w.input(p.id,{fire:true,yaw:0,pitch:0,coax:true})
     stationStep(w,v,w.craft,dt)
     assert.equal(w.events.filter(e=>e.forceBeam).length,1)
@@ -180,7 +181,7 @@ test('four drones close to attack, fire from their actual flight positions, reca
   const a=Object.assign(parkedCraft({kind:'heli',x:400,z:-856,yaw:0},45),{grounded:false,y:120,seats:['guard']})
   w.craft.push(a)
   w.act(p.id,'equipment','mode')
-  assert.equal(v.wingWait,18)
+  assert.equal(v.wingWait,23)
   let far=0,shots=0
   for(let j=0;j<160;j++){
     w.time+=dt;w.events=[]
@@ -195,7 +196,7 @@ test('four drones close to attack, fire from their actual flight positions, reca
   assert.ok(far>65&&shots>3)
   w.craft=[v];w.events=[]
   for(let j=0;j<60;j++){w.time+=dt;escortStep(w,v,w.craft,dt)}
-  assert.ok(!w.events.some(e=>e.escort)&&v.escorts.every(u=>Math.hypot(u.x-v.x,u.z-v.z)<15))
+  assert.ok(!w.events.some(e=>e.escort)&&v.escorts.every(u=>Math.hypot(u.x-v.x,u.z-v.z)<22.5))
   w.time+=3;escortStep(w,v,w.craft,dt)
   assert.equal(v.escorts,null)
 })

@@ -22,13 +22,13 @@ function fire(muzzle,dir=forward,targets=[]){
   forceShot(w,v,p,w.craft,{muzzle,dir},gunOf(v))
   return w.events.find(e=>e.forceBeam)
 }
-test('carrier beam reaches a distant first hull, stopping at a tower, ground or flight boundary',()=>{
+test('carrier beam pierces distant hulls and a tower, stopping only at terrain or flight boundary',()=>{
   const near=heli(1,400,260),far=heli(2,400,530)
   const e=fire({x:400,y:120.74,z:-940},forward,[near,far])
-  assert.ok(e.ash&&e.targetId===near.id&&!near.hp&&far.hp>0)
-  const {x,z,width}=taipei101,cover=heli(3,x,130)
+  assert.ok(e.ash&&e.targetId===near.id&&!near.hp&&!far.hp&&e.tz===airBounds.maxZ)
+  const {x}=taipei101,cover=heli(3,x,130,149)
   const wall=fire({x,y:150,z:-510},forward,[cover])
-  assert.ok(Math.abs(wall.tz-(z-width/2))<1&&!wall.ash&&cover.hp>0)
+  assert.ok(wall.tz===airBounds.maxZ&&wall.ash&&!cover.hp)
   const ground=fire({x:400,y:442,z:-940},{x:0,y:-1,z:0})
   close(ground.ty,0)
   const up=fire({x:0,y:225,z:0},{x:0,y:1,z:0})

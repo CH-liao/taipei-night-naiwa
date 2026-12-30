@@ -88,11 +88,18 @@ export function paneHits(world,start,end,bodies,{craft,target,salvo,rewind}={}){
 // Heat belongs to a single confirmed beam and target. A new hull or
 // pilot starts cold. Missed ticks do not contribute any heating time.
 function pulseHeat(world,v,p,target,gun,dt){
-  const focus=v._.pulseFocus
-  const gap=focus?world.time-focus.time:Infinity
-  const duration=focus&&focus.id===target.id&&focus.pilot===p.id&&gap>=0&&gap<=.15
-    ? Math.min(gun.heatTime,focus.duration+Math.min(gap,dt)) : 0
-  v._.pulseFocus={id:target.id,pilot:p.id,time:world.time,duration}
+  // Accumulate only actual hit ticks, independently per target. Do not
+  // retain the target or allow a replacement pilot to inherit the lock.
+  if(v._.focusPilot!==p.id){
+    v._.focusPilot=p.id
+    v._.focusByHull=new WeakMap()
+  }
+  const cache=v._.focusByHull??=new WeakMap()
+  const prior=cache.get(target)
+  const gap=prior?world.time-prior.time:Infinity
+  const duration=prior&&gap>=0&&gap<=3&&target.hp<=prior.hp
+    ? Math.min(gun.heatTime,prior.duration+Math.min(gap,dt)) : 0
+  cache.set(target,{time:world.time,duration,hp:target.hp})
   return duration/gun.heatTime
 }
 export function confirmArmor(world,v,owner,before,heat){
@@ -274,7 +281,7 @@ export function stationStep(world,v,bodies,dt){
   }else if(gun.interval&&!spendHeavy(world,v,gun))return
   let count=1
   if(gun.roundsPerSecond){
-    // 43.2 independently swept rounds/s at 30 Hz. No stored burst on release,
+    // Fractional cadence at 30 Hz. No stored burst on release,
     // handover, a blocked barrel or a stale input.
     const prev=v._.rotary
     const carry=prev?.pilot===p.id&&world.time-prev.at<=dt+1e-6?prev.fraction:0
@@ -314,6 +321,7 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
       ...(gun.web&&{web:true}),...(gun.venom&&{venom:true}),yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
       fuse:(gun.range??245)/gun.speed,_:{owner:p,dir,gun}}
     if(gun.voice==='chain')g.chain=true
+    if(gun.salvoRocket)e.salvoRocket=g.salvoRocket=true
     if(gun.tankShell)e.tankShell=g.tankShell=true
     if(gun.plasma)e.plasma=g.plasma=true
     if(gun.gravity)e.gravityOrb=g.gravityOrb=true

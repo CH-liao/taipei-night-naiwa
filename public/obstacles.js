@@ -2,7 +2,7 @@ import {poles,nearbyPoles,breakawayPost} from './map.js'
 const {abs,min,max,sin,cos,sqrt}=Math
 
 // Same pivot, height and rotation as the two instanced streetlight shafts.
-function shaft(p,snap){
+export function shaft(p,snap){
   const lamp=p.kind==='lamp',signal=p.kind==='signal',r=signal?.074:lamp?.16:.2,h=signal?5.04:lamp?5.6:7
   const slope=snap?sin(snap.tilt):0,yaw=snap?.fallYaw??0
   return {r,h,x:sin(yaw)*slope,y:snap?cos(snap.tilt):1,z:cos(yaw)*slope,base:p.y+r*slope}

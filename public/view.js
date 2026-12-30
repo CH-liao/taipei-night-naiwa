@@ -4,7 +4,7 @@ import {visibleContact} from './impact-surface.js'
 import {nets,webWrap,payload} from './special-projectiles.js'
 import {detonation} from './detonation.js'
 import {driverPose,doorRemaining} from './boarding.js'
-import {projectileTrails} from './projectile-trails.js'
+import {projectileTrails,sizeProjectile,forceLayers} from './projectile-trails.js'
 import {reloadDial} from './load-ring.js'
 import {waterEffects} from './water-effects.js'
 import {isSniper,isGun,isMelee,isLauncher,baseOf,smokeBetween,dispersion,insertedRound,reloadDuration,scopedRifle,scopePower} from './arsenal.js'
@@ -470,7 +470,7 @@ function* assembleView(canvas,options){
       key==='projectiles'?(a.plasma?plasmaModel():a.kind==='bolt'?makeBolt():a.web||a.bomb||a.venom?payload(a.web,a.venom):a.weapon>=20?projectileModel(a.weapon):objectModel(a.weapon??7)):a.role?
         residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job):person(a))
     if(a.role)m.userData.resetPose?.()
-    if(key==='projectiles'&&(a.vehicleRocket||a.gravityOrb||a.tankShell))m.scale.setScalar(a.tankShell?2.5:a.gravityOrb?5:3)
+    if(key==='projectiles'&&(a.vehicleRocket||a.gravityOrb||a.tankShell))sizeProjectile(m,a)
     spare.delete(slot)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
@@ -682,7 +682,7 @@ function* assembleView(canvas,options){
   }
   function streak(e,life,color){
     const s=free.pop()??{mesh:new T.Object3D(),v:vec()}
-    s.anchor=null;s.glow=s.wave=false;s.life=life;s.color=color;s.moving=false;s.fresh=true
+    s.anchor=null;s.forceLife=0;s.glow=s.wave=false;s.life=life;s.color=color;s.moving=false;s.fresh=true
     s.mesh.position.copy(e)
     sparks.push(s)
     return s
@@ -726,17 +726,19 @@ function* assembleView(canvas,options){
   }
   function forceLight(e){
     const length=muzzle.distanceTo(end)
-    for(const [width,color,life] of [[.46,hot,.145],[1,violetCore,.19],[1.18,violetEdge,.24]]){
+    for(const [width,life] of forceLayers){
+      const color=width<1?hot:width===1?violetCore:violetEdge
+      // The confirmed discharge is fixed in world space, including its afterglow.
       const beam=streak(muzzle,life,color)
-      beam.anchor={source:e.source,x:e.tx,y:e.ty,z:e.tz}
+      beam.forceLife=life
       beam.glow=width>.5
       beam.mesh.lookAt(end)
       beam.mesh.scale.set(e.width*width,e.width*width,length)
       beam.mesh.position.lerp(end,.5)
     }
-    if(!e.ash)return
+    if(!e.contact)return
     for(let i=0;i<cosmetics(42);i++){
-      const flake=streak(end,.42+.37*(i%7)/6,i%6?grit:violetCore)
+      const flake=streak(e.contact,.42+.37*(i%7)/6,i%6?grit:violetCore)
       flake.moving=true
       flake.mesh.position.x+=1.4*sin(2.4*i)
       flake.mesh.position.z+=1.4*cos(2.4*i)
@@ -809,7 +811,7 @@ function* assembleView(canvas,options){
     if(e.type==='mounted'){
       if(e.voice==='bombDrop')return
       const source=!e.escort&&models.get(e.source)?.pose
-      muzzle.copy(source&&['ufo','ufo2','hive'].includes(source.kind)?gunPose(source).muzzle:e)
+      muzzle.copy(!e.forceBeam&&source&&['ufo','ufo2','hive'].includes(source.kind)?gunPose(source).muzzle:e)
       end.set(e.tx,e.ty,e.tz)
       if(e.forceBeam){forceLight(e);return}
       if(e.plasma){if(!previewed)plasmaFlash();return}
@@ -1492,7 +1494,7 @@ function* assembleView(canvas,options){
       if(s.glow){
         if(halos.count<halos.instanceMatrix.count){
           halos.setMatrixAt(halos.count,s.mesh.matrix)
-          const gain=(s.color===molten?.92:s.color===aqua?.68:.19)*s.life/.096
+          const gain=(s.color===molten?.92:s.color===aqua?.68:.19)*(s.forceLife?Math.min(1,s.life/.35)*2:s.life/.096)
           halos.setColorAt(halos.count++,tint.copy(s.color).multiplyScalar(gain))
         }
         continue

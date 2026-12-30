@@ -1,6 +1,6 @@
 import {stations,isGunner,gunPose} from './gunnery.js'
 import {isSniper,scopedRifle,scopePower} from './arsenal.js'
-const clamp=p=>Math.max(-1.18,Math.min(.97,p))
+const clamp=(p,kind)=>Math.max(-1.18,Math.min(kind==='salvo'?1.45:.97,p))
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x))
 // Default glance after boarding, centring or enabling the helmet camera.
 // Manual pitch always wins. Leave the road and the horizon above the bars.
@@ -17,11 +17,11 @@ export function lookControl(view,settings){
     since=now
   }
   let align=null
-  function turn(x,y,t,source){
+  function turn(x,y,t,source,kind){
     if(!x&&!y)return
     align=null
     view.yaw+=x
-    view.pitch=clamp(view.pitch+y)
+    view.pitch=clamp(view.pitch+y,kind)
     view.turnSource=source
     last=t
     manual=true
@@ -59,7 +59,7 @@ export function lookControl(view,settings){
     const ratio=scoped?scopePower(view)/2:1
     const gain=factor/(scoped?ratio*Math.cbrt(ratio):view.magnification||1)
     const speed=settings.sensitivity*gain
-    turn(-x*speed*settings.horizontal,-y*speed*settings.vertical,now,1)
+    turn(-x*speed*settings.horizontal,-y*speed*settings.vertical,now,1,me?.kind)
   }
   function center(me,v,t){
     align=null
@@ -75,7 +75,7 @@ export function lookControl(view,settings){
       const scoped=view.aim&&!v&&isSniper(me.weapon)
       const divisor=scoped?scopePower(view)/2:view.magnification||1
       const k=Math.max(.5,Math.min(3,Number(settings.keyTurn)||1))/divisor
-      turn(x*dt*1.7*k,y*dt*.94*k,t,2)
+      turn(x*dt*1.7*k,y*dt*.94*k,t,2,v?.kind)
       return
     }
     if(me?.parachute&&!settings.steady&&settings.follow!=='off'&&!view.rear&&!view.aim&&t-last>350){
@@ -122,7 +122,7 @@ export function lookControl(view,settings){
       // turret to the previous on-foot view during the boarding blend.
       const {dir}=gunPose(v)
       view.yaw+=angle(Math.atan2(dir.x,dir.z)-view.yaw)
-      view.pitch=clamp(Math.asin(Math.max(-1,Math.min(1,dir.y))))
+      view.pitch=clamp(Math.asin(Math.max(-1,Math.min(1,dir.y))),v.kind)
       align=null
       return
     }

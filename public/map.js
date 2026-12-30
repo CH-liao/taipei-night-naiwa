@@ -410,6 +410,7 @@ for(const b of solids){
   if(b.style==='streetPole')breakaway.set(b.post,{id:b.post,kind:'lamp',x:b.x,y:b.base,z:b.z})
 }
 export const breakawayPost=id=>breakaway.get(id)
+export const breakawayPosts=()=>breakaway.values()
 // Keep the compact grid for movement and pole queries. Chase cameras extend
 // beyond 7 m, especially on aircraft. Index their longer reach separately so
 // neither query has to merge cells, allocate or reorder the static walls.

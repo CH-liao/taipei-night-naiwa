@@ -705,7 +705,11 @@ export function makeCraft(kind,variant,model){
   let paint=stock,glass,originalGlass,style=0,kit=0
   const body=new T.Mesh(model.closedFrame,paint)
   const wing=wingRig(group,kind,model)
-  const field=kind==='ufo'&&driveField()
+  const field=(kind==='ufo'||kind==='hive')&&driveField()
+  if(kind==='hive'){
+    field.scale.set(6.36,3.9,6.36)
+    field.material.color.setHex(0xf28aff)
+  }
   if(field)group.add(field)
   const wreck=wreckShell(body,kind)
   body.name='coachwork'
@@ -740,7 +744,7 @@ export function makeCraft(kind,variant,model){
   }
   const wear=hullWear(body,model.closedFrame,craftStats[kind])
   const panel=pilotPanel(group,kind,craftStats[kind])
-  let rotor=0,gear=0,rolling=0,harness=0,livery
+  let rimSpeed=0,rimAngle=0,rotor=0,gear=0,rolling=0,harness=0,livery
   group.rotation.order='YXZ'
   let baseBodyMat
   group.userData.update=(v,time,dt,distance,seat)=>{
@@ -749,10 +753,15 @@ export function makeCraft(kind,variant,model){
     group.rotation.z=lean
     const alive=v.hp!==0,rpm=alive?min(1,max(0,v.rpm??0)):0
     const speed=abs(v.speed||0)
+    if(kind==='hive'){
+      const power=alive&&!v.destroyed&&v.grounded===false
+      rimSpeed=T.MathUtils.damp(rimSpeed,power?(v.boost>0?7.8:5.4):0,3,dt)
+      rimAngle=(rimAngle+rimSpeed*dt)%tau
+    }
     if(field){
       field.visible=alive&&!v.destroyed&&v.grounded===false
       if(field.visible){
-        field.rotation.y=time*(v.boost>0?1.65:.74)
+        field.rotation.y=kind==='hive'?-rimAngle:time*(v.boost>0?1.65:.74)
         field.material.opacity=min(1,.63+.07*sin(time*3.4)+speed*.009+(v.boost>0?.27:0))
       }
     }
@@ -774,7 +783,7 @@ export function makeCraft(kind,variant,model){
     wing?.(v)
     panel.update(v,time,seat)
     if(kind==='jetpack')harness=v.boarding?harnessAmount(v.boarding.phase):clampHarness(harness,!!v.seats?.[0],dt)
-    rotor=(rotor+rpm*dt*27)%tau
+    rotor=(rotor+rpm*dt*(kind==='gunship'?43.2:27))%tau
     rolling=(rolling+(v.speed||0)*dt/(kind==='maglev'?.431:.354))%tau
     const deploy=v.deploy||0,tilt=deploy*half,flicker=.91+.09*sin(time*37)
     for(const m of animated){
@@ -789,6 +798,7 @@ export function makeCraft(kind,variant,model){
       }
       switch(m.name){
         case 'battery':case 'bore':articulate(m,v);break
+        case 'flywheel':m.rotation.y=rimAngle;break
         case 'iris':m.rotation.y=time*1.23;break
         case 'driveRim':
           m.rotation.y=rotor

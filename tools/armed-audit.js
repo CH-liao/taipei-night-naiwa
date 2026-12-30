@@ -7,7 +7,7 @@ import {craftSpecs,fleetSpecs,marine,vehicleHealth} from '../public/rules.js'
 import {stepSeconds as dt} from '../public/sync.js'
 import {stations,gunPose,guided} from '../public/gunnery.js'
 import {blockedByWall,carsTouch} from '../public/driving.js'
-import {poles} from '../public/map.js'
+import {poles,breakawayPost} from '../public/map.js'
 
 const {sin,cos,PI,atan2,hypot,abs,max}=Math
 const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -133,7 +133,7 @@ function collision(kind,obstacle,speed=16){
   w.craft=craft?[v]:[]
   w.npcs=[]
   // At the compact intersection the aft deck starts across the opposite pole.
-  const post=poles.find(q=>q.kind==='pole'&&(kind==='hive'?q.x===41.14&&q.z===-34:kind==='skyfort'?q.x===-102.86&&q.z===62:q.x===-6.86&&q.z===-34))
+  const post=kind==='hive'?breakawayPost('s23'):poles.find(q=>q.kind==='pole'&&(kind==='skyfort'?q.x===-102.86&&q.z===62:q.x===-6.86&&q.z===-34))
   if(kind==='frigate'){
     // The ocean starts at x=-1104. Keep the ship on its own side of the quay.
     Object.assign(v,{x:-1104-half-.8,y:0,z:536,yaw:PI/2})
@@ -148,10 +148,10 @@ function collision(kind,obstacle,speed=16){
     Object.assign(v,{x:-half-fleetSpecs.sedan.d/2-.81,y:0,z:144,yaw:PI/2})
     w.vehicles.push(sedan)
   }else if(obstacle==='pole'){
-    Object.assign(v,{x:post.x+half+.98,y:0,z:post.z+(kind==='hive'?4:0),yaw:-PI/2})
+    Object.assign(v,{x:post.x+half+.98,y:0,z:post.z,yaw:-PI/2})
     // The carrier spans both sides of the street. Start with the poles
     // inside its parking area already knocked down, leaving the tested pole up.
-    if(kind==='hive')for(const pole of poles)if(pole!==post&&abs(v.x-pole.x)<10.6&&abs(v.z-pole.z)<10.6)
+    if(kind==='hive')for(const pole of poles)if(pole!==post&&abs(v.x-pole.x)<half+.6&&abs(v.z-pole.z)<half+.6)
       w.poles.set(pole.id,{id:pole.id,fallYaw:0,tilt:PI/2,respawn:30,_:{pole,spin:0}})
   }else Object.assign(v,{x:-74.5,z:121.5+half+1.52,y:0,yaw:PI})
   warm(kind,tick)

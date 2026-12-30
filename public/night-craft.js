@@ -75,29 +75,34 @@ function sweep(m,c,profile,a=0,b=PI*2,n=48){
   m.skin(c,steps(n,t=>profile.map(([r,y])=>[r*sin(a+(b-a)*t),y,r*cos(a+(b-a)*t)])))
 }
 function hive(m,part,panes){
-  sweep(m,enamel,[[.03,.39],[2.1,.51],[5.6,.697],[8.62,1.279],[9.926,1.72],[9.872,2.323],[6.07,3.36],[3.496,3.59]])
-  sweep(m,navy,[[3.5,3.59],[3.4,2.99],[0,2.99]])
-  seat(m,0,3.25,1.4)
+  // Only the concentric armour spins. The pilot, instruments and emitter
+  // retain the authoritative chassis transform.
+  const rim=parts()
+  const shell=(mesh,tint,profile,...angles)=>sweep(mesh,tint,profile.map(([r,y])=>[1.5*r,1.5*y]),...angles)
+  shell(m,enamel,[[.03,.39],[2.1,.51],[5.6,.697],[8.62,1.279],[9.926,1.72],[9.872,2.323],[6.07,3.36],[3.496,3.59]])
+  shell(m,navy,[[3.5,3.59],[3.4,2.99],[0,2.99]])
+  seat(m,0,4.875,2.1)
   outline({m,panes},.08)
   for(let i=0;i<32;i++){
     const a=i*PI/16
-    sweep(m,i%2?carbon:0x454769,[[7.1,.948],[9.722,1.368],[10,1.756],[9.99,2.282],[9.194,2.723],[5.648,3.51],[4.349,3.53]],a,a+.187,3)
-    sweep(m,purple,[[10.01,1.831],[10.01,2.173]],a+.014,a+.163,3)
-    sweep(m,steel,[[7.716,2.983],[7.826,2.961]],a,a+.181,3)
-    sweep(m,dark,[[5.416,.643],[3.113,.435],[2.328,.562]],a,a+.162,2)
-    sweep(m,mint,[[2.163,.485],[1.804,.33]],a,a+.162,2)
+    shell(rim,i%2?carbon:0x454769,[[7.1,.948],[9.722,1.368],[10,1.756],[9.99,2.282],[9.194,2.723],[5.648,3.51],[4.349,3.53]],a,a+.187,3)
+    shell(rim,purple,[[10.01,1.831],[10.01,2.173]],a+.014,a+.163,3)
+    shell(rim,steel,[[7.716,2.983],[7.826,2.961]],a,a+.181,3)
+    shell(rim,dark,[[5.416,.643],[3.113,.435],[2.328,.562]],a,a+.162,2)
+    shell(rim,mint,[[2.163,.485],[1.804,.33]],a,a+.162,2)
     if(i%8===0){
-      const x=sin(a)*5.9,z=cos(a)*5.9
-      disc(m,dark,x,.754,z,3.142,.327,3.142)
-      disc(m,purple,x,.589,z,2.591,.113,2.591)
-      disc(m,navy,x,.574,z,2.287,.19,2.287)
+      const x=sin(a)*8.85,z=cos(a)*8.85
+      disc(rim,dark,x,1.131,z,4.713,.4905,4.713)
+      disc(rim,purple,x,0.8835,z,3.8865,.1695,3.8865)
+      disc(rim,navy,x,0.861,z,3.4305,.285,3.4305)
     }
   }
-  for(const r of [8.567,9.372])sweep(m,0xea9757,[[r,.786],[r+.09,.824],[r+.09,.91],[r,.897],[r,.786]],0,PI*2,64)
-  sweep(m,purple,[[3.69,3.571],[3.876,3.645],[4.12,3.52]])
-  sweep(m,mint,[[0,.139],[.947,.176],[1.53,.373],[1.612,.55]])
+  part('flywheel',rim,[0,0,0])
+  for(const r of [8.567,9.372])shell(m,0xea9757,[[r,.786],[r+.09,.824],[r+.09,.91],[r,.897],[r,.786]],0,PI*2,64)
+  shell(m,purple,[[3.69,3.571],[3.876,3.645],[4.12,3.52]])
+  shell(m,mint,[[0,.139],[.947,.176],[1.53,.373],[1.612,.55]])
   const iris=parts()
-  for(let i=0;i<12;i++)sweep(iris,steel,[[1.761,.389],[1.56,.274],[1.227,.196]],i*PI/6,i*PI/6+.378,2)
+  for(let i=0;i<12;i++)shell(iris,steel,[[1.761,.389],[1.56,.274],[1.227,.196]],i*PI/6,i*PI/6+.378,2)
   part('iris',iris,[0,0,0])
 }
 
