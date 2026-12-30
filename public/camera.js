@@ -615,6 +615,12 @@ export function followCamera(camera){
       }else origin.lerp(walkOrigin,firstPerson?1-boardingBend(frame,me.kind):max(outside,doorway))
       if(firstPerson){
         origin.y-=roofTuck(frame,me.kind)
+        // Lean back from the windshield frame before looking through the side door.
+        if(me.kind==='heli'&&me.transfer.out){
+          const lean=.14*easePhase(frame.phase,.82,.93)*(1-easePhase(frame.phase,.95,1))
+          origin.x-=sin(armed.yaw)*lean
+          origin.z-=cos(armed.yaw)*lean
+        }
         if(frame.pullTarget){
           // Lean back from the jacket while pulling. Collision limits
           // still apply to this short shoulder movement near a wall.

@@ -27,7 +27,9 @@ test('Songshan VTOL exit · heading, hands and soles stay continuous through the
   const plan=p.transfer
   assert.ok(plan.out&&plan.side===1&&plan.lead)
   assert.ok(Math.hypot(plan.foot.x-300,plan.foot.z+790.48)<.001)
-  assert.ok(Math.abs(plan.duration*rate-4.42506)<.0001)
+  assert.ok(Math.abs(plan.duration*rate-3.2-plan.lead.seconds*rate)<.0001)
+  assert.ok(plan.duration>4&&plan.duration<4.2)
+  assert.ok(plan.lead.points.some(([x])=>x>fleetSpecs.vtol.w/2+.7))
   const driver={id:p.id,hp:100,helmet:50,weapon:6,action:'exit',pitch:0,age:0,vehicle:v.id,kind:v.kind,seat:0}
   for(const hz of [30,60,120])for(const even of [true,false]){
     const frames=Math.ceil(plan.duration*hz),dt=even?plan.duration/frames:1/hz

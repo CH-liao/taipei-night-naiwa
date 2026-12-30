@@ -57,19 +57,19 @@ for(const aim of [false,true])test('bike confirmed '+(aim?'seeker':'rocket')+' s
   w.time+=10;v.speed=2;shoot()
   assert.equal(v.speed,2)
 })
-test('armed helicopter caps actual and displayed speed at 205 even under boost or upgrades',()=>{
+test('armed helicopter cruises at 205 and boosts to 230 even with upgrades',()=>{
   for(const mod of [0,2]){
     const {v,move}=flight('gunship')
     Object.assign(v,{mod,kit:mod?2048:0,ignition:true,spoolActive:true})
     move({z:1},210)
     assert.equal(Math.round(v.speed*3.6),205)
     move({z:1,nitro:true},15)
-    assert.equal(Math.round(Math.hypot(v.speed,v.lateral)*3.6),205)
-    assert.equal(Math.round(dashLimit(v)*3.6),205)
+    assert.equal(Math.round(Math.hypot(v.speed,v.lateral)*3.6),230)
+    assert.equal(Math.round(dashLimit(v)*3.6),230)
     const samples=Array.from({length:50},(_,i)=>dashSpeed(v,true,false,i/10))
-    assert.equal(Math.min(...samples),203)
-    assert.equal(Math.max(...samples),207)
-    assert.equal(dashSpeed(v,false,false,1),205)
+    assert.equal(Math.min(...samples),228)
+    assert.equal(Math.max(...samples),232)
+    assert.equal(dashSpeed(v,false,false,1),230)
   }
 })
 test('carrier hover and 150 km/h even under boost, 22 m/s climb and descent',()=>{

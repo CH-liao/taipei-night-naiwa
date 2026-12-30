@@ -2,7 +2,7 @@ import {dashSpeed} from './dash-speed.js'
 import {pullAt} from './boarding.js'
 import {freshOptions,qualityName} from './quality.js'
 import {attractionHint} from './leisure.js'
-import {specialAirLimit,rotationSpeed} from './fleet-craft-physics.js'
+import {boostedLimit,rotationSpeed} from './fleet-craft-physics.js'
 import {coupleAngle} from './utility-kinematics.js'
 import {helicopter,nitrous} from './flight-input.js'
 import {guided,isGunner,canMagnify,hasSecondary,fighter,gunOf} from './gunnery.js'
@@ -499,7 +499,7 @@ export function hud(me,state,room,view){
   if($('saveMode'))update('saveMode',profileLabel(room.profile)+saved)
   const clearance=car&&!special&&!me.seat&&Math.abs(car.speed)<5?
     parkClearance(car,state).map((d,i)=>d<2.99?(i?'後':'前')+' '+d.toFixed(1)+' m':'').filter(Boolean).join('　'):''
-  const speedLimit=special&&!car.grounded?specialAirLimit(car):Infinity
+  const speedLimit=special&&!car.grounded?boostedLimit(car):Infinity
   const depth=car?.kind==='sub'
   const extra=special?'<br><small>'+(depth?'深度 '+Math.max(0,water[0].y-car.y).toFixed(1)+' m':
     marine(car.kind)?'航速 '+Math.round(Math.abs(car.speed)*1.944)+' 節':'高度 '+Math.round(car.y)+' m · 升降 '+(car.vy||0).toFixed(1)+' m/s')+

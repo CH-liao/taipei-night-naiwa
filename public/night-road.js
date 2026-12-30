@@ -73,7 +73,7 @@ function salvo(ctx){
     const x=(i%4-1.5)*.49,y=(Math.floor(i/4)-1)*.526
     disc(pod,steel,x,y,2.098,.465,.111,.465,Y)
     disc(pod,carbon,x,y,2.16,.401,.032,.401,Y)
-    disc(pod,0x080b11,x,y,2.18,.315,.03,.315,Y)
+    disc(pod,0x080b11,x,y,2.175,.315,.03,.315,Y)
     disc(pod,dark,x,y,-2.15,.428,.045,.428,Y)
   }
 }
@@ -112,10 +112,11 @@ function mammoth(ctx){
   }
   disc(m,carbon,0,3.37,-.35,.89,.168,.89)
   const t=moving('turret',[0,3.68,-.35])
+  disc(t,steel,0,-.62,0,.44,1.16,.44)
   t.add(dark,0,-.087,0,.69,.353,.73)
   t.add(olive,.447,.026,0,.26,.35,.59)
   const gun=moving('cradle',[0,0,.32],'turret')
-  for(const [z,w,d,c] of [[.027,.29,.465,carbon],[.513,.163,.674,steel],[1.087,.12,.681,dark],[1.41,.191,.219,carbon],[1.526,.123,.019,dark]])
+  for(const [z,w,d,c] of [[.027,.29,.465,carbon],[.513,.163,.674,steel],[1.087,.12,.681,dark],[1.41,.191,.219,carbon],[1.51,.123,.02,dark]])
     disc(gun,c,0,0,z,w,d,w,Y)
 }
 
@@ -142,8 +143,10 @@ function fang(ctx){
     m.rail(ice,[j*.594,.632,2.389],[j*.986,.736,2.219],.044)
     m.rail(ice,[j*.796,.668,2.314],[j*1.035,.799,1.977],.038)
     m.add(amber,j*1.051,.67,2.154,.024,.057,.127)
-    for(const [r,z,c] of [[.155,2.357,steel],[.102,2.391,carbon],[.066,2.403,dark]])
-      disc(m,c,j*.807,.508,z,r,.086,r,Y)
+    disc(m,steel,j*.807,.508,2.372,.164,.098,.164,Y)
+    const barrel=ctx.moving(j<0?'leftBore':'rightBore',[j*.807,.508,2.425])
+    disc(barrel,carbon,0,0,.031,.102,.086,.102,Y)
+    disc(barrel,dark,0,0,.075,.066,.014,.066,Y)
     disc(m,steel,j*.648,.434,-2.451,.265,.117,.265,Y)
     disc(m,dark,j*.648,.434,-2.51,.197,.028,.197,Y)
     m.rail(chrome,[0,.794,2.076],[j*.082,.825,2.041],.034)

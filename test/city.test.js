@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Scene, PerspectiveCamera, Raycaster, Vector3, Matrix4, ShaderLib } from 'three'
+import { Scene, Frustum, PerspectiveCamera, Raycaster, Vector3, Matrix4, ShaderLib } from 'three'
 import { buildCity } from '../public/city.js'
 import { roads, shops, ground, flyoverX, poles, garage, marinas, quaySignX } from '../public/map.js'
 import { unpack } from '../public/sync.js'
@@ -76,6 +76,9 @@ test('batched neon, store interiors and windows have finite vertices and leave t
   assert.equal(reflections.geometry.attributes.corner.count, reflections.geometry.attributes.position.count)
   assert.equal(reflections.material.depthWrite, false)
   const transform = new Matrix4()
+  // Validate every buffer, including hidden LODs. Count draw calls only
+  // when the renderer can actually submit them for this camera.
+  const frustum=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   let triangles = 0, batches = 0
   for (const m of scene.children.filter(o => o.isMesh)) {
     const { index, attributes } = m.geometry
@@ -85,8 +88,9 @@ test('batched neon, store interiors and windows have finite vertices and leave t
       assert.ok(transform.determinant() > 0, 'invalid instance in ' + m.name)
     }
     triangles += (index?.count ?? attributes.position.count) / 3 * (m.count ?? 1)
-    batches++
+    if(m.visible&&m.count!==0&&(!m.frustumCulled||frustum.intersectsObject(m)))batches++
   }
+  assert.ok(batches>0)
   assert.ok(batches <= 31 && triangles < 150000, batches + ' batches, ' + triangles + ' triangles')
 })
 

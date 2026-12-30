@@ -1183,7 +1183,7 @@ function* assembleView(canvas,options){
           reticle.style.setProperty('--focus','8px')
         }
         const gun=gunOf(station)
-        const status=rig.impact&&!gun.bomb?'切換機腹航彈中':gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':'已對準'
+        const status=rig.impact&&!gun.bomb?'切換機腹航彈中':gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':sight.obstructed?'彈道受阻':'已對準'
         const hit=plate&&plate.heat==null?'　'+plate.text:''
         const missile=missileMode(station.kind,station.coax,aim)
         const heavy=missile||gun.interval&&!gun.unlimited
@@ -1192,13 +1192,14 @@ function* assembleView(canvas,options){
         const wait=heavy&&station.gunWait>0?(gun.capacitor?'冷卻 ':count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
         const caption=(view.magnification>1?+view.magnification.toFixed(1)+'×　':'')+(missile&&!fighter(station.kind)?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+capacity:'∞')+'　'+wait+hit
         if(target.textContent!==caption)target.textContent=caption
-        const dot=clear?strikeDot:obstruction
+        const blocked=!clear||sight.obstructed
+        const dot=blocked?obstruction:strikeDot
         if(dot){
           mark.copy(clear?sight.designation:sight.pose.muzzle).project(camera)
           // A distant beam may end beyond the camera's far plane.
           const inSight=abs(mark.z)<1||gun.forceBeam&&mark.z>=1&&mark.z<1+2*camera.near/(camera.far-camera.near)
           if(!rig.impact&&!gun.bomb&&inSight&&abs(mark.x)<=1&&abs(mark.y)<=1){
-            if(clear)showHit=true
+            if(!blocked)showHit=true
             else showBlock=true
             positionMarker(dot,(1+mark.x)*50,(1-mark.y)*50)
           }

@@ -1488,7 +1488,10 @@ export function* assembleCity(scene, renderer) {
     if(material===glass101||material===light101)near101.push(instances)
     if(material.map===crateMap)crateWalls=instances
     scene.add(freezeTransform(instances))
-    if(entries.length>170&&(geometry!==quad||material.transparent))
+    // Smaller batches of detailed lanterns, arcade trim and bridge trusses
+    // also benefit from the cell pass. Keep the full matrices for rear view.
+    const faces=(geometry.index?.count??geometry.attributes.position.count)/3
+    if((entries.length>170||faces*entries.length>=900)&&(geometry!==quad||material.transparent))
       select.push(visibility(instances,movable))
   }
   yield

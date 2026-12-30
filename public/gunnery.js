@@ -1,6 +1,6 @@
 import {airBounds,rayFloor,worldDiagonal} from './map.js'
 import {flies} from './flight-input.js'
-import {ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
+import {pedestalLift,ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
 import {vehiclePose,traceScene,traceWall,terrainHit} from './rules.js'
 
 const {PI,cos,sin,atan2,hypot,abs,min,max,sqrt}=Math
@@ -110,7 +110,7 @@ export function sightPivot(v){
 }
 function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
   const [x,base,,pin]=coax?auxiliary:hardpoints[v.kind]
-  const y=base+(v.kind==='tank'?ringHeight:0)
+  const y=base+(v.kind==='tank'?ringHeight:pedestalLift(v))
   const yaw=v.turret||0,el=v.elevation||0
   const z=mountZ(v),port=v.port||0
   let mount
@@ -302,5 +302,6 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   // first contact separately and never conceal intervening cover.
   const acquired=saucer(v.kind)&&centre.target&&centre.target===hit.target
   const empty=saucer(v.kind)&&!hit.target&&!centre.target&&distance(start,end)>=reach-1e-5&&distance(pose.muzzle,hit.end)>=shotRange-1e-5
-  return {yaw,pitch,inward,end,impact:hit.end,designation:acquired||empty?end:hit.end,pose}
+  const obstructed=fighter(v.kind)&&!hit.target&&distance(pose.muzzle,hit.end)+1<distance(pose.muzzle,end)
+  return {yaw,pitch,inward,end,obstructed,impact:hit.end,designation:acquired||empty?end:hit.end,pose}
 }

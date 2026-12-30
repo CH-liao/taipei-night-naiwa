@@ -70,6 +70,23 @@ export function craftTune(v){
 // The skycar's road gearing is measured with its wings stowed. Use the
 // tuned sustained speed, excluding temporary sprint and nitro multipliers.
 const foldedRatio=.78
+// PVP limits in km/h. VTOL shares its nacelle transition ratio at both speeds.
+const nitroTop={heli:207,jet:510,mirage:606,stealth:598,gunship:230,vtol:493,jetpack:144}
+export function boostedLimit(v,active=v.boost>0){
+  const cruise=specialAirLimit(v),k=v.kind
+  if(k==='hoverbike'||k==='hive'||cruise===Infinity)return cruise
+  const peak=nitroTop[k]?nitroTop[k]/3.6*(k==='vtol'?.82+.18*(v.deploy||0):1):2*cruise
+  return cruise+(peak-cruise)*(active?1:clamp((v.boostFade||0)/.38))
+}
+
+// Deploy wheel brakes progressively above taxi speed. Never affect a flare,
+// a takeoff roll or the airborne speed brake.
+export function wheelBrake(v,brake){
+  if(!v.grounded||v.kind!=='jet'&&v.kind!=='stealth')return brake
+  const t=clamp((v.speed-10)/22)
+  const gain=v.kind==='jet'?1.55:6.6
+  return brake*(1+(gain-1)*t*t*(3-2*t))
+}
 export function specialAirLimit(v){
   const k=v.kind
   if(fighter(k))return craftSpecs[k].speed*(k==='vtol'?.82+.18*(v.deploy||0):1)
@@ -162,7 +179,7 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   // Flight separates the service brake from the accelerator.
   const stop=forwardOnly&&throttle<0||i.flight&&i.brake||i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast
-  const acceleration=(stop?brake:throttle?forwardThrust(i,prior,target,drive):resistance)*mass
+  const acceleration=(stop?wheelBrake(v,brake):throttle?forwardThrust(i,prior,target,drive):resistance)*mass
   // At the dock, slow before making contact. Reverse remains available.
   let thrustLimit=1
   if(s.marine&&prior>0&&throttle>0){

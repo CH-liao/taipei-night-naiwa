@@ -8,21 +8,21 @@ import { craftStats, entrySeat, vehicleContact, nearestCar } from '../public/rul
 import { blockedByWall, carsTouch } from '../public/driving.js'
 import { navigate, parkedCraft } from '../public/flight.js'
 import { unpack, stepSeconds as dt } from '../public/sync.js'
-import { previewCraft, jetStarts, trainingStrip, findCraftSite } from '../public/summon-sites.js'
+import { sameSlot, previewCraft, jetStarts, trainingStrip, findCraftSite } from '../public/summon-sites.js'
 import { releaseSummon, stepSummons } from '../summon-system.js'
 
-const ownerCraft = (w,p) => w.craft.find(v=>v.summoned && v.owner===p.id)
+const ownerCraft = (w,p,kind='heli') => w.craft.find(v=>sameSlot(v,p.id,kind,false))
 const delivery = (w,p) => w.events.findLast(e=>e.type==='craftDelivery' && e.id===p.id)
 
 function call(w,p,kind) {
   command({world:w},p.id,'callCraft',kind)
-  return ownerCraft(w,p)
+  return ownerCraft(w,p,kind)
 }
 
 function arrive(w,p) {
   // Place the simulated tester at the proposed on-foot destination, then
   // use the real F action, seating, pilot input and collision rules.
-  const {x,y,z} = delivery(w,p), v = ownerCraft(w,p)
+  const {x,y,z} = delivery(w,p), v = w.craft.find(v=>v.id===delivery(w,p).vehicle)
   Object.assign(p,{x,y,z,yaw:Math.atan2(v.x-x,v.z-z)})
   assert.ok(w.free(p,{...p}),v.kind+' boarding area')
   assert.equal(nearestCar(p,w.vehicles,w.craft,w.players),v)
@@ -66,7 +66,7 @@ for (const kind of Object.keys(craftStats)) {
         assert.ok(Math.abs(v.z-r.z)+craftStats.boat.d/2 < r.d/2)
         assert.ok(r.depth>=1)
       }
-      assert.equal(call(w,p,'heli'),v)
+      assert.equal(call(w,p,kind),v)
     }
     assert.equal(publicFleet.length,docks.length+8)
     assert.deepEqual(w.craft.slice(0,publicFleet.length),publicFleet)
@@ -79,7 +79,7 @@ for (const kind of Object.keys(craftStats)) {
         w.step(dt)
       }
       for(const p of guests) {
-        const v=ownerCraft(w,p)
+        const v=ownerCraft(w,p,kind)
         assert.ok(v.speed>10 && v.hp===craftStats[kind].hp)
         if (kind==='jet') assert.ok(!v.grounded && v.y>4)
         else assert.equal(v.y,water[0].y)
@@ -91,7 +91,7 @@ for (const kind of Object.keys(craftStats)) {
         w.step(dt)
       }
       for(const p of guests) {
-        const v=ownerCraft(w,p)
+        const v=ownerCraft(w,p,kind)
         assert.ok(!v.grounded && v.y-v._.home.y>5 && v.hp===craftStats[kind].hp)
       }
     }
@@ -108,9 +108,10 @@ test('each departure lane clears takeoff and reaches 15 m before 85 m of travel'
       if (v.y>=15 && !high) high = {i,metres:v.x-base.x}
     }
     assert.equal(lifted.i,41)
-    assert.ok(Math.abs(lifted.metres-22.25685)<.01)
+    assert.ok(Math.abs(lifted.metres-22.2343)<.01)
     assert.equal(high.i,79)
-    assert.ok(Math.abs(high.metres-82.3956)<.01)
+    assert.ok(high.metres<85)
+    assert.ok(Math.abs(high.metres-82.4681)<.01)
     assert.ok(base.to-base.x>=high.metres+v.speed)
   }
 })
@@ -135,9 +136,11 @@ test('authoritative choice rejects forged payloads and invalid actor states, pre
   const bike=call(w,p,'hoverbike')
   assert.ok(bike)
   assert.deepEqual(predicted,(( {x,y,z,name,distance})=>({x,y,z,name,distance}))(delivery(w,p)))
-  assert.equal(call(w,p,'jet'),bike)
+  const jet=call(w,p,'jet')
+  assert.equal(jet.kind,'jet')
+  assert.equal(ownerCraft(w,p,'hoverbike'),bike)
   w.time=7.499
-  assert.equal(call(w,p,'heli'),bike)
+  assert.equal(call(w,p,'heli'),jet)
   w.time=7.5
   w.dent(bike,53)
   bike.cooldown=2.4
@@ -189,7 +192,9 @@ test('damage, disconnect and restoration never reset a live delivery or bypass t
   w.dent(v,25)
   const saved=w.disconnect(p.id)
   assert.ok(w.restore(saved))
-  assert.equal(call(w,p,'hoverbike'),v)
+  const bike=call(w,p,'hoverbike')
+  assert.equal(bike.kind,'hoverbike')
+  assert.equal(ownerCraft(w,p),v)
   assert.equal(v.hp,craftStats.heli.hp-25)
   w.time=16
   w.dent(v,v.hp)
@@ -199,6 +204,7 @@ test('damage, disconnect and restoration never reset a live delivery or bypass t
   const restored=w.disconnect(p.id)
   for(let i=0;i<541;i++) stepSummons(w,dt)
   assert.equal(ownerCraft(w,p),undefined)
+  assert.equal(ownerCraft(w,p,'hoverbike'),bike)
   assert.ok(w.restore(restored))
   w.time=30.999
   assert.ok(!call(w,p,'jet'))

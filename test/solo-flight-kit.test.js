@@ -146,8 +146,10 @@ for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
       assert.ok(v.y>3&&Math.abs(speed()-cap)<1e-6)
       for(let i=0;i<55;i++){
         step({...cruise,sprint:true,nitro:true,x:.8,jump:i>25,crouch:i>25})
-        assert.ok(speed()<=(fixed?cap:groundSpeed*(v.boost ? 1.2 : .6+.6*(v.boostFade||0)/.38))+1e-6)
-        if(i===20)assert.ok(Math.abs(speed()-(fixed?cap:groundSpeed*1.2))<.01)
+        const peak=bike?cap:fixed?144/3.6:groundSpeed*1.2
+        const ceiling=cap+(peak-cap)*(v.boost?1:(v.boostFade||0)/.38)
+        assert.ok(speed()<=ceiling+1e-6)
+        if(i===20)assert.ok(Math.abs(speed()-peak)<.01)
       }
       assert.ok(v.charge<1)
       for(let i=0;i<90;i++)step({flight:true,brake:true,crouch:true})

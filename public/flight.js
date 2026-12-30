@@ -1,7 +1,7 @@
 import {channelBounds,west} from './world-coast.js'
 import {boostStep,helicopter} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
-import { flightSink, rotationSpeed, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
+import { flightSink, rotationSpeed, boostedLimit, wheelBrake, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import {fighter} from './gunnery.js'
 import { blockedByWall, carsTouch, velocity, rebound } from './driving.js'
@@ -134,7 +134,7 @@ function controls(v, input, dt, ceiling, surface) {
   const mass=craftLoadRatio(v,craftStats[v.kind])
   // Keep the flight deck clear of street fixtures during the initial lift.
   const launch=v.kind==='skyfort'&&i.jump?.62+.38*clamp((v.y-surface)/9,0,1):1
-  const old = v.speed, rate = mass*(brake ? braking : throttle ? forwardThrust(i,old,target,drive*launch) : resistance)
+  const old = v.speed, rate = mass*(brake ? wheelBrake(v,braking) : throttle ? forwardThrust(i,old,target,drive*launch) : resistance)
   v.speed = settle(old,brake ? 0 : target,rate,rate*(brake ? .018 : .045),dt)
 
   // Normalise by the vehicle's fixed top speed. Toggling boost alone
@@ -293,7 +293,7 @@ export function flightFloor(v,previous=v.y){
 
 // The swept discs extend beyond the fuselage, particularly on the gunship.
 // A parapet below the blades must not act like a full-height wall.
-const rotors={heli:[[0,2.58,2.69]],gunship:[[-.37,3.189,4.114]],
+const rotors={heli:[[0,2.58,craftStats.heli.rotorRadius]],gunship:[[-.37,3.189,4.114]],
   tandem:[[3.053,3.545,3.697],[-4.398,4.201,3.697]]}
 function rotorHit(v,prev){
   const hubs=rotors[v.kind]
@@ -448,7 +448,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake&&!(v.grounded&&fixedWing(v.kind))
   const cruise=craftTune(v).speed
   const combatJet=fighter(v.kind)
-  const airLimit=combatJet?cruiseLimit:cruiseLimit===Infinity?Infinity:cruiseLimit*(thrust?2:1+(v.boostFade||0)/.38)
+  const airLimit=boostedLimit(v,thrust)
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
     const ceiling=v.grounded&&!combatJet?Infinity:airLimit
@@ -467,14 +467,14 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
       if(gap<3)v.pitch*=Math.exp(-h*24*(1-gap/3))
     }
     if(thrust){
-      const cap=2*(v.grounded&&!v.vy?cruise:min(cruise,cruiseLimit))
+      const cap=v.grounded&&!v.vy?2*cruise:min(airLimit,2*cruise)
       v.speed=min(cap,v.speed+h*(cap*4.5+24))
       v.lateral*=Math.exp(-h*14)
-    }else if(v.boostFade&&v.speed>cruise){
+    }else if(v.boostFade&&v.speed>cruise&&cruiseLimit===Infinity){
+      // Finite caps already ease back to cruise over the full fade.
       v.speed=Math.max(cruise,v.speed-h*cruise/.38)
     }
-    if(airLimit!==Infinity&&(!v.grounded||v.vy>0))limitTravel(v,airLimit)
-    if(combatJet||v.kind==='hoverbike'||v.kind==='hive'||v.kind==='gunship'||v.kind==='heli'||v.kind==='jetpack')limitTravel(v,cruiseLimit)
+    if(airLimit!==Infinity&&(!v.grounded||v.vy>0||v.kind!=='skycar'&&v.kind!=='hovercar'))limitTravel(v,airLimit)
     if(disc){
       const t=v.discLoad,normal=255*(1+(thrust?1:(v.boostFade||0)/.38))
       limitTravel(v,(normal-(normal-200)*t*t*(3-2*t))/3.6)

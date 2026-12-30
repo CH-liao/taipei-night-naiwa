@@ -1,8 +1,8 @@
 // [yaw pivot X, Y, Z, trunnion offset along rotated +Z, tube length] in metres.
 // Hull basis is vehiclePose (YXZ), then local Y turret and local -X elevation.
 export const hardpoints={
-  frigate:[0,3.65,11,1.27,3.57],hive:[0,1.005,0,0,.825],mirage:[0,.39,3.8,0,.65],
-  mammoth:[0,3.68,-.35,.32,1.52],fang:[0,.508,2.365,0,.082],salvo:[0,3.34,-1.76,0,2.19],
+  frigate:[0,3.88,11,1.27,3.57],hive:[0,1.005,0,0,.825],mirage:[0,.39,3.8,0,.65],
+  mammoth:[0,3.68,-.35,.32,1.52],fang:[0,.508,2.425,0,.082],salvo:[0,3.34,-1.76,0,2.19],
   // A forward hinge lets the outer tube depress clear of the hull.
   mech:[0,7.02,0,2.25,1.26],railtank:[0,2.68,0,3.94,1.76],spider:[0,3.35,0,2.52,1.32],
   skyfort:[0,6.04,0,10.62,1.45],ufo2:[0,3.53,0,3.72,.87],
@@ -11,7 +11,7 @@ export const hardpoints={
   military:[0,3.44,-.365,2.56,1.46],
   hovercar:[0,.28,2.46,0,.54],
   ufo:[0,.71,0,2.57,.69],
-  heli:[0,.32,2.414,0,.73],
+  heli:[0,.32,2.57,0,.73],
   bizjet:[0,.56,5.9,0,.94],
   tandem:[0,.34,5.32,0,.91],
   skycar:[0,.32,2.63,0,.68],
@@ -24,6 +24,8 @@ export const hardpoints={
   hoverbike:[.346,.28,1.58,0,.445]
 }
 
+// The roof mount rises on its pedestal for steep shots over the roll cage.
+export const pedestalLift=v=>v.kind==='mammoth'?Math.max(0,-Math.tan(v.elevation||0)*1.29-.21):0
 // Common lift of the ring, primary and coaxial weapon.
 export const ringHeight=.45
 export const auxiliary=[.419,2.806,0,hardpoints.tank[3],1.412]

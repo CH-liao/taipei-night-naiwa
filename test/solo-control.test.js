@@ -5,17 +5,19 @@ import {World} from '../sim.js'
 import {movePlayer} from '../public/locomotion.js'
 import {gestures} from '../public/gestures.js'
 import {prediction} from '../public/motion.js'
+import {craftSpecs} from '../public/rules.js'
 import {craftBlocked} from '../public/flight.js'
 import {poseTrack} from '../public/camera.js'
 import {tumble,faceTravel} from '../public/stance.js'
 const dt=1/30
 test('UFO and helicopter hold the last safe flight pose at a facade during a late snapshot',()=>{
-  for(const [kind,z] of [['ufo2',40.1],['heli',39.9]]){
+  for(const [kind,z] of [['ufo2',40.1],['heli',37+craftSpecs.heli.rotorRadius+.2]]){
     const v={id:'local',kind,x:31.5,y:6,z:z+.6,yaw:Math.PI,speed:18,hp:100,seats:['pilot']}
     const track=poseTrack(),bodies=new Map([[v.id,v]])
     track(bodies,0,{tick:0,received:0,syncHz:30})
     v.z=z
     assert.ok(!craftBlocked(v,[])&&craftBlocked({...v,z:z-.6},[]))
+    if(kind==='heli')assert.ok(craftBlocked({...v,z:39.9},[]),'blade clears later than the skids')
     const frame=t=>track(bodies,t,{tick:1,received:1000*dt,syncHz:30}).get(v.id)
     frame(dt);frame(dt*2)
     const predicted=frame(dt*3)

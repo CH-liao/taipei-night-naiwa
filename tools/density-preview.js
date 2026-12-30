@@ -19,6 +19,9 @@ const shots=pvp?[
   ['武裝跑車',[440,1.7,-858],[435,1,-863],1,{vehicle:'fang'}],
   ['幻影戰機',[446,54,-853],[435,51,-863],1,{vehicle:'mirage',y:50}],
   ['戰鬥機',[449,54,-851],[435,51,-863],1,{vehicle:'jet',y:50}],
+  ['直升機旋翼',[441,19,-857],[435,18,-863],1,{vehicle:'heli',y:17}],
+  ['怪獸卡車俯射',[440,4,-858],[435,2.5,-863],1,{vehicle:'mammoth',depressed:true}],
+  ['護衛艦艦尾',[-1060,10,578],[-1081,3,590],1,{vehicle:'frigate',x:-1081,z:604,aft:true,depressed:true}],
   ['UFO 脈衝',[442,18,-858],[435,17,-863],0,{vehicle:'ufo',y:16}],
 ]:worldTour?[
   ['松山西門',[256,3,-661],[261,3,-688]],
@@ -236,10 +239,10 @@ try{
     }
   }
   // Local-only armament inspection. Fraction scrubs a six-second sequence.
-  ${pvp?`function inspect({vehicle:kind,y=0,beam},eye,aim){
+  ${pvp?`function inspect({vehicle:kind,x=435,y=0,z=-863,beam,aft,depressed},eye,aim){
     const group=new T.Group(),m=makeCar(kind),gun=stations[kind].gun
-    const v={kind,x:435,y,z:-863,hp:100,yaw:0,rpm:1,coax:!!beam,seats:['p'],extension:1,
-      turret:0,elevation:beam?-.41:kind==='salvo'?stations.salvo.high:0,grounded:!y,speed:0,steer:0}
+    const v={kind,x,y,z,hp:100,yaw:0,rpm:1,coax:!!beam,seats:['p'],extension:1,
+      turret:aft?Math.PI:0,elevation:depressed?stations[kind].low:beam?-.41:kind==='salvo'?stations.salvo.high:0,grounded:!y,speed:0,steer:0}
     group.add(m)
     m.position.copy(v)
     camera.position.set(...eye);camera.lookAt(...aim)
@@ -258,7 +261,7 @@ try{
         group.add(line)
         return {line,life}
       })
-      update=t=>{for(const {line,life} of layers)line.visible=t%3<life}
+      update=t=>{for(const {line,life} of layers)line.visible=t<life}
     }else if(kind==='salvo'||kind==='tank'){
       const missile=projectileModel(20),fx=projectileTrails()
       const p={...muzzle,id:'round',weapon:20,kind:'rocket',vehicleRocket:kind==='salvo',salvoRocket:kind==='salvo',

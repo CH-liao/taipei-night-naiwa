@@ -1,6 +1,6 @@
 import {wreckShell} from './wreck.js'
 import * as T from 'three'
-import {ringHeight} from './mount-data.js'
+import {ringHeight,hardpoints,boreLength,pedestalLift} from './mount-data.js'
 import {aimBarrel,chinPod} from './mount-art.js'
 import {beamFinish,roadEffects} from './utility-effects.js'
 import {pilotPanel} from './fleet-craft-instruments.js'
@@ -197,9 +197,18 @@ export function makeUtility(kind,variant,model){
       else nodes.turret.rotation.y=v.turret||0
       if(kind==='tank')nodes.turret.position.y=ringHeight
     }
+    if(nodes.leftBore){
+      for(const bore of [nodes.leftBore,nodes.rightBore]){
+        bore.rotation.set(-(v.elevation||0),v.turret||0,0,'YXZ')
+        bore.scale.z=boreLength(v)/hardpoints.fang[4]
+        bore.visible=bore.scale.z>0
+      }
+    }
     if(nodes.cradle){
+      if(kind==='mammoth')nodes.turret.position.y=hardpoints[kind][1]+pedestalLift(v)
       nodes.cradle.rotation.x=-(v.elevation||0)
-      nodes.cradle.scale.z=Math.max(.1,(v.extension??1)-(v.recoil||0)*.045)
+      nodes.cradle.scale.z=boreLength(v)/hardpoints[kind][4]
+      nodes.cradle.visible=nodes.cradle.scale.z>0
     }
     if(nodes.barrel)aimBarrel(nodes.barrel,v,kind)
     if(nodes.coax)aimBarrel(nodes.coax,v,kind)

@@ -170,9 +170,9 @@ function helicopter(b,panes,part){
     const a=j*half
     const point=(r,w,h)=>[r*cos(a)+w*sin(a),h,r*sin(a)-w*cos(a)]
     const blade=(r,w,h)=>[point(r,-w,h-.034),point(r,-w*.6,h+.052),point(r,w,h+.021),point(r,-w,h-.034)]
-    rotor.skin(steel,[blade(.08,.067,.014),blade(.457,.123,0),blade(2.21,.136,.012),blade(2.45,.121,.032)])
-    rotor.skin(brass,[blade(2.45,.121,.032),blade(2.69,.098,.051)])
-    rotor.rail(white,point(.529,-.113,.018),point(2.58,-.113,.042),.019,.025)
+    rotor.skin(steel,[blade(.08,.067,.014),blade(.457,.123,0),blade(2.86,.136,.012),blade(3.13,.121,.032)])
+    rotor.skin(brass,[blade(3.13,.121,.032),blade(craftStats.heli.rotorRadius,.098,.051)])
+    rotor.rail(white,point(.529,-.113,.018),point(3.28,-.113,.042),.019,.025)
     rotor.rail(chrome,[0,0,0],point(.481,0,.005),.051,.056)
   }
   part('mainRotor',rotor,[0,2.58,0])
@@ -595,7 +595,7 @@ export function buildCraft(kind){
   // The hull and exterior weapon supports share a draw call. Keep the
   // index boundary so tools can measure the hull and the pods separately.
   const hullIndices=frame.count()
-  if(hardpoints[kind]&&!nightCraft[kind]&&kind!=='gunship')chinPod(kind,frame,part)
+  if(hardpoints[kind]&&(!nightCraft[kind]||kind==='mirage')&&kind!=='gunship')chinPod(kind,frame,part)
   const closedFrame=frame.finishMesh()
   closedFrame.userData.hullIndices=hullIndices
   return {closedFrame,closedGlass:panes.length?glass.finishMesh():null,panes,moving}

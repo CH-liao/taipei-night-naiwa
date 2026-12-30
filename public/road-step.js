@@ -1,3 +1,4 @@
+import {walkerImpulse,walkerReach} from './walker-contact.js'
 import {nearbyPoles,ground,breakawayPost} from './map.js'
 import {roadSpecs,craftSpecs,vehicleContact,bodyRadius,carTop,moveBody} from './rules.js'
 import {nearbyProps,streetProps} from './roadside.js'
@@ -174,12 +175,24 @@ export function streetResponse(v,vel,poles){
   const actors=m.scene.walkers
   if(!actors?.length)return true
   for(const a of actors){
-    if(abs(a.y-v.y)>1.65||abs(a.x-v.x)>4||abs(a.z-v.z)>4)continue
+    if(a.transfer?.id===v.id||a.dragged?.id===v.id||a.waitingSpawn||
+      abs(a.x-v.x)>walkerReach(v)||abs(a.z-v.z)>walkerReach(v))continue
+    if(a.role?a.y>=v.y+roadSpecs[v.kind].height||a.y+1.7<=v.y:abs(a.y-v.y)>1.65)continue
     const r=bodyRadius(a),push=vehicleContact(v,a,r)
     if(!push)continue
     if(!a.role&&a.y>v.y+.25){
       const top=carTop(v,a.x,a.z,r)
       if(Number.isFinite(top)&&a.y>=top-.02)continue
+    }
+    if(a.role){
+      const depth=hypot(push.x,push.z),nx=push.x/depth,nz=push.z/depth
+      if(!a.hit&&!m.contacts?.has(a.id)){
+        walkerImpulse(v,a,nx,nz)
+        remember(m,a.id)
+      }
+      const probe={x:a.x,y:a.y,z:a.z,swimming:a.swimming,parachute:a.parachute}
+      if(!moveBody(probe,nx*(depth+.003),nz*(depth+.003),r,1.7,poles)||vehicleContact(v,probe,r))return false
+      continue
     }
     if(!a.hit&&!m.contacts?.has(a.id)&&hypot(v.speed,v.lateral)>3){
       v.speed*=.8

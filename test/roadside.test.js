@@ -161,7 +161,9 @@ test('hard crash breaks the impacted screen and headlights, emits real shards an
   assert.ok(mesh.getObjectByName('engineSmoke').visible)
   assert.equal(mesh.getObjectByName('headlightPool').visible,false)
   assert.notEqual(body.geometry,original)
-  assert.notDeepEqual(body.geometry.attributes.uv.array,original.attributes.uv.array)
+  // Damage deforms the panel and darkens the glass without remapping the paint atlas.
+  for(const channel of ['position','color'])
+    assert.notDeepEqual(body.geometry.attributes[channel].array,original.attributes[channel].array)
   Object.assign(v,{speed:0,spin:0,lateral:0,pressure:[0,1,1,1],punctures:1})
   p.money=5000
   const price=repairCost(v)

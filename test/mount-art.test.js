@@ -9,7 +9,21 @@ test('Each rendered barrel follows the server muzzle through traverse, banking, 
   assert.deepEqual(Object.keys(hardpoints).sort(),Object.keys(stations).sort())
   for(const [kind,station] of Object.entries(stations)){
     const g=makeCar(kind),second=makeCar(kind)
-    const arm=g.getObjectByName('barrel')??g.getObjectByName('turret')
+    if(kind==='hive'){
+      // Plasma originates in the luminous ventral iris, without a solid tube.
+      const iris=g.getObjectByName('iris')
+      assert.equal(iris.geometry,second.getObjectByName('iris').geometry)
+      const v={kind,x:0,y:0,z:0,yaw:0,elevation:-Math.PI/2}
+      const {muzzle}=gunPose(v)
+      iris.geometry.computeBoundingBox()
+      assert.ok(Math.hypot(muzzle.x,muzzle.z)<1e-6&&muzzle.y<iris.geometry.boundingBox.min.y)
+      g.userData.dispose();second.userData.dispose()
+      continue
+    }
+    const select=v=>kind==='frigate'?g.children.find(m=>m.name==='bore'&&(m.userData.base[2]>0)===(Math.cos(v.turret||0)>=0)):
+      kind==='fang'?g.getObjectByName(v.port?'rightBore':'leftBore'):
+      g.getObjectByName('cradle')??g.getObjectByName('barrel')??g.getObjectByName('turret')
+    let arm=select({})
     const length=hardpoints[kind][4]
     const untouched=second.getObjectByName(arm.name)
     assert.equal(arm.geometry,untouched.geometry)
@@ -22,12 +36,15 @@ test('Each rendered barrel follows the server muzzle through traverse, banking, 
       const angle=i*.066
       Object.assign(v,{yaw:angle+1.37,turret:station.arc*Math.sin(angle),elevation:station.low+(station.high-station.low)*(.5+.5*Math.cos(angle)),
         recoil:i%9/8,extension:i===0?0:i<80?1:i%37/36})
+      v.port=kind==='salvo'?i%12:kind==='fang'?i%2:0
+      arm=select(v)
       g.position.copy(v)
       g.rotation.y=v.yaw
       g.userData.update(v,i/60,1/60,i%2?4:48)
       g.updateMatrixWorld(true)
       const muzzle=gunPose(v)
-      const point=arm.localToWorld(new Vector3(0,0,length))
+      const local=kind==='salvo'?new Vector3((v.port%4-1.5)*.49,(Math.floor(v.port/4)-1)*.526,length):new Vector3(0,0,length)
+      const point=arm.localToWorld(local)
       assert.ok(point.distanceTo(muzzle.muzzle)<1e-6,kind+' frame '+i)
       assert.equal(arm.visible,boreLength(v)>0)
       if(arm.visible){

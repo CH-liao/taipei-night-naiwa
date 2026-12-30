@@ -1,10 +1,9 @@
 import {bodyRadius,vehicleContact,fleetSpecs,moveBody} from './public/rules.js'
-import {chassis} from './public/driving.js'
+import {walkerImpulse,walkerReach} from './public/walker-contact.js'
+export {walkerReach}
 import {ground} from './public/map.js'
 
-const {abs,min,max,hypot,sin,cos}=Math
-const reach=Object.fromEntries(Object.entries(fleetSpecs).map(([k,s])=>[k,hypot(s.w,s.d)/2+1.18]))
-export const walkerReach=v=>reach[v.kind]
+const {abs,min,max,hypot}=Math
 
 // Invoked at the vehicle solver's swept substeps. A downed NPC occupies
 // a wider, lower volume until the normal respawn removes the body.
@@ -17,28 +16,19 @@ export function bumpWalker(world,v,a,driver){
   const push=vehicleContact(v,a,radius)
   if(!push)return true
   const depth=hypot(push.x,push.z),nx=push.x/depth,nz=push.z/depth
-  const u=a._.tumble
-  const vx=sin(v.yaw)*v.speed+cos(v.yaw)*(v.lateral||0)+(v.spin||0)*dz
-  const vz=cos(v.yaw)*v.speed-sin(v.yaw)*(v.lateral||0)-(v.spin||0)*dx
-  const closing=nx*(vx-(u?.x??sin(a.yaw||0)*(a.speed||0)))+nz*(vz-(u?.z??cos(a.yaw||0)*(a.speed||0)))
   const fresh=a._.lastBumper!==v.id||world.time-a._.lastBump>.28
   a._.lastBumper=v.id
   a._.lastBump=world.time
-  if(fresh&&closing>3){
-    const kg=chassis[v.kind]?.mass??spec.mass
-    const mass=kg/(kg+170)
+  const hit=fresh&&walkerImpulse(v,a,nx,nz)
+  if(hit){
+    const {side,closing,mass}=hit
     const impulse=min(29,closing*mass*1.09)
-    const side=Math.max(-4,Math.min(4,(dx*nz-dz*nx)*2.3+(vx*nz-vz*nx)*.19))
     const x=nx*impulse+nz*side,z=nz*impulse-nx*side
     const yaw=Math.atan2(x,z)
     if(a.hp)world.hurt(a,closing*mass*6.5,driver,yaw,{cause:'vehicle'})
     a._.tumble={x,z,vy:min(8,impulse*.32),age:0}
     a.impact=yaw
     a.speed=0
-    const loss=min(.31,85/(kg+85))
-    v.speed*=1-loss
-    v.lateral*=1-loss
-    v.spin+=side*loss*.46
   }
   // Correct even on the fatal substep. If the pavement is blocked the
   // bumper must stop instead of pushing a character through a wall.

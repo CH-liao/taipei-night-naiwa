@@ -89,7 +89,7 @@ test('force beam hits successive players once and its afterglow is visual only',
   forceShot(w,v,p,[v],{muzzle:{x:v.x,y:1,z:v.z},dir:{x:0,y:0,z:1}},gunOf(v))
   assert.deepEqual(targets.map(t=>t.hp),[0,0,0])
   assert.equal(w.events.filter(e=>e.type==='kill').length,3)
-  assert.deepEqual(forceLayers.map(a=>a[1]),[2.145,2.19,2.24])
+  assert.deepEqual(forceLayers.map(a=>a[1]),[.905,.95,1])
   assert.equal(w.projectiles.length,0)
 })
 test('tank and salvo projectile and trail scales keep standard rockets intact',()=>{

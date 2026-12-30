@@ -181,9 +181,29 @@ function roundedPath(nodes,end,route){
   // one side to the other. Use that direction to unwrap its tangents,
   // including corners whose headings pass through ±π.
   const axis=route.points?Math.atan2(end[0]-nodes[0][0],end[1]-nodes[0][1]):Math.sign(end[0])*Math.PI/2
-  function heading(distance){
+  function tangent(distance){
     const a=at(distance-.62),b=at(distance+.62)
     return turn(axis,Math.atan2(b[0]-a[0],b[1]-a[1]),1)
+  }
+  // A hairpin can turn through pi within a single stride. Unwrap from
+  // the door backwards before filtering, so rounded packets choose the
+  // same winding. Cache the table for arbitrary forward/backward seeks.
+  let heading=tangent
+  if(route.points&&nodes.length>=4&&length>0){
+    const n=Math.ceil(length/.08),angles=[],smoothed=[]
+    for(let i=n;i>=0;i--){
+      const value=tangent(length*i/n)
+      angles[i]=i===n?value:turn(angles[i+1],value,1)
+    }
+    for(let i=0;i<=n;i++){
+      let sum=0
+      for(let j=i-11;j<=i+11;j++)sum+=angles[Math.max(0,Math.min(n,j))]
+      smoothed.push(sum/23)
+    }
+    heading=d=>{
+      const u=Math.max(0,Math.min(n,d*n/length)),i=Math.floor(u)
+      return i===n?smoothed[n]:mix(smoothed[i],smoothed[i+1],u-i)
+    }
   }
   const path={at,length,heading}
   paths.set(route,path)
@@ -229,7 +249,7 @@ function walkRoute(plan,v,time,facing){
   const d=t<rampTime?ramp(t):left<rampTime?length-ramp(left):pace*(t-.5*rampTime)
   // Hold the initial tangent until the feet have turned. Short routes
   // divide the available time between the two pivots.
-  const pivotSeconds=plan.kind==='hive'?.45:plan.lead?.43:.42
+  const pivotSeconds=plan.lead?.46:.42
   const start=Math.min(pivotSeconds/boardingRate,seconds/2),finish=Math.max(start,seconds-.48/boardingRate)
   // Pick the winding at the start of the final pivot. On exit the tangent
   // can become exactly opposite the doorway while the turn is in progress.

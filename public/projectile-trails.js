@@ -23,7 +23,7 @@ export function sizeProjectile(model,p){
   const body=model.children[0]
   body.scale.x=body.scale.y=body.scale.z*projectileScale(p)/length
 }
-export const forceLayers=[[.46,.145+2],[1,.19+2],[1.18,.24+2]]
+export const forceLayers=[[.46,.905],[1,.95],[1.18,1]]
 
 // Two end positions and two tangents share one instance buffer. Expand
 // perpendicular to the projected path in each camera, including mirrors.

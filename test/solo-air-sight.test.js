@@ -18,7 +18,7 @@ function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.52,alt=70,aim=false
   const camera=new PerspectiveCamera(60,aspect,.05,700),cars=new Map(),craft=new Map(),followCam=followCamera(camera),track=poseTrack()
   const view={aim,pitch,yaw:0,magnification:mag,settings:{firstPerson,distance:1}}
   const motor={}
-  let snapshot,server=0,hud=0
+  let snapshot,server=0,hud=0,blocked=0
   for(let j=0;j<75;j++){
     const x=turn&&j>=30?(j<43?.6:j<65?-.6:.6):0
     navigate(v,{z:1,x,jump:climb&&j>28&&j<50,flight:true,sprint},dt,[],()=>{},()=>true)
@@ -46,21 +46,32 @@ function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.52,alt=70,aim=false
       return Math.hypot(point.x*aspect*540,point.y*540)
     }
     assert.ok(!v.limited&&v.extension===1&&shown.extension===1)
-    server=Math.max(server,pixels(sight(v)))
+    const actual=sight(v)
+    assert.equal(predicted.obstructed,actual.obstructed)
+    if(actual.obstructed){
+      blocked++
+      assert.ok(new Vector3().copy(predicted.impact).distanceTo(actual.impact)<.01)
+    }
+    server=Math.max(server,pixels(actual))
     hud=Math.max(hud,pixels(predicted))
   }
-  return {server,hud}
+  return {server,hud,blocked}
 }
 
 for(const kind of kinds)test(kind+' · high-speed flight keeps the projected bore near the optical centre',()=>{
   for(const options of [
-    {turn:false},{mag:1},{},{pitch:0,sprint:true},{pitch:-.8,firstPerson:true},
+    {turn:false},{mag:1},{},{pitch:0,sprint:true,alt:kind==='jet'?170:70},{pitch:-.8,firstPerson:true},
     {pitch:-1.18,climb:true},{pitch:-1.18,climb:true,firstPerson:true,aim:true},
     {follow:true,sprint:true},{aspect:.62},{interval:1,aim:true,pitch:-.8}
   ]){
     const {server,hud}=run(kind,options)
     assert.ok(server<12&&hud<12,JSON.stringify({kind,options,server,hud}))
   }
+})
+
+test('turning under the roofline marks intervening cover at the actual jet impact',()=>{
+  const {server,hud,blocked}=run('jet',{pitch:0,sprint:true})
+  assert.ok(blocked>0&&server>12&&Math.abs(server-hud)<.1)
 })
 
 test('do not project a stale seat, a replay object or a blocked barrel into a clear shot',()=>{

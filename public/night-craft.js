@@ -1,3 +1,4 @@
+import {hardpoints,boreLength} from './mount-data.js'
 import * as T from 'three'
 import {parts,carbon,dark,steel,chrome,ice,white,red,cyan,enamel,disc,hull,outline,seat,sides,steps,sin,cos,Y,PI} from './utility-kit.js'
 import {stencil} from './night-road.js'
@@ -50,15 +51,15 @@ function frigate(m,part,panes){
   radar.add(red,0,.37,0,.112,.16,.108)
   part('radar',radar,[0,11.543,-1.653])
   for(const z of [11,-9]){
-    disc(m,navy,0,2.429,z,4.076,.372,4.076)
+    disc(m,navy,0,2.63,z,4.076,.94,4.076)
     const turret=parts(),barrel=parts()
     hull(turret,grey,[[-1.78,1.276,-1,.18],[-1.111,1.888,-1,.776],
       [.707,1.714,-1,.68],[1.726,1.227,-.771,.252]],0,.337)
     turret.add(carbon,0,-.112,1.674,.763,.678,.237)
     for(const j of sides)turret.add(steel,j*.762,.788,-.433,.429,.12,.843)
-    for(const [d,w,l,c] of [[.93,.461,1.61,slate],[2.428,.297,1.613,steel],[3.278,.414,.57,carbon],[3.582,.218,.05,dark]])
+    for(const [d,w,l,c] of [[.93,.461,1.61,slate],[2.428,.297,1.613,steel],[3.278,.414,.57,carbon],[3.545,.218,.05,dark]])
       disc(barrel,c,0,0,d,w,l,w,Y)
-    part('battery',turret,[0,3.65,z]);part('bore',barrel,[0,3.65,z])
+    part('battery',turret,[0,hardpoints.frigate[1],z]);part('bore',barrel,[0,hardpoints.frigate[1],z])
   }
   const pad=-14.455
   m.skin(yellow,steps(48,t=>[2.54,2.711].map(r=>[r*sin(2*PI*t),2.267,pad+r*cos(2*PI*t)])))
@@ -100,7 +101,7 @@ function hive(m,part,panes){
   part('flywheel',rim,[0,0,0])
   for(const r of [8.567,9.372])shell(m,0xea9757,[[r,.786],[r+.09,.824],[r+.09,.91],[r,.897],[r,.786]],0,PI*2,64)
   shell(m,purple,[[3.69,3.571],[3.876,3.645],[4.12,3.52]])
-  shell(m,mint,[[0,.139],[.947,.176],[1.53,.373],[1.612,.55]])
+  shell(m,mint,[[.14,.139],[.947,.176],[1.53,.373],[1.612,.55]])
   const iris=parts()
   for(let i=0;i<12;i++)shell(iris,steel,[[1.761,.389],[1.56,.274],[1.227,.196]],i*PI/6,i*PI/6+.378,2)
   part('iris',iris,[0,0,0])
@@ -158,9 +159,10 @@ export function articulate(m,v){
   m.rotation.y=yaw
   if(m.name==='bore'){
     m.rotation.order='YXZ'
-    m.position.set(1.27*sin(yaw),3.65,z+1.27*cos(yaw))
+    m.position.set(1.27*sin(yaw),hardpoints.frigate[1],z+1.27*cos(yaw))
     m.rotation.x=active?-(v.elevation||0):-.078
-    m.scale.z=active?Math.max(.1,(v.extension??1)-.046*(v.recoil||0)):1
+    m.scale.z=active?boreLength(v)/hardpoints.frigate[4]:1
+    m.visible=m.scale.z>0
   }
 }
 
