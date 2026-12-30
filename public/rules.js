@@ -19,7 +19,7 @@ import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
 import {curbHeight,tyreRadius} from './roadside.js'
 import {humanVolumes} from './stance.js'
 
-import {WEAPON,weapons,isThrowable,isGun,isMelee,isSniper} from './arsenal.js'
+import {WEAPON,throwLoft,weapons,isThrowable,isGun,isMelee,isSniper} from './arsenal.js'
 export {weapons,isThrowable}
 export const contactRange=k=>weapons[k].range+(isMelee(k)?.17:0)
 export function throwCount(p,k=p?.weapon){
@@ -35,14 +35,17 @@ export function throwOffer(p,k){
 export function launchThrow(p,{weapon=p.weapon,yaw=p.yaw,pitch=p.pitch??0,charge=p.charge??0}={}){
   const w=weapons[weapon]
   if(!w?.throwable&&weapon!==WEAPON.GRENADE_LAUNCHER)return null
-  const angle=Math.min(Math.PI/2,pitch+(weapon===WEAPON.GRENADE_LAUNCHER?0:.24)),speed=w.speed+(w.boost??0)*Math.min(1,Math.max(0,charge))
+  const angle=Math.min(Math.PI/2,pitch+(weapon===WEAPON.GRENADE_LAUNCHER?0:throwLoft)),speed=w.speed+(w.boost??0)*Math.min(1,Math.max(0,charge))
   // Preserve the arc time, fuse and vertical bounce. Pitching steeply down
   // still permits a short toss at the player's feet.
-  const arc=Math.min(1,Math.max(0,(pitch+1.3)/.95))
+  // Taper the long-throw assist toward the zenith. The same launch
+  // vector powers the preview, quick throw and charged release.
+  const lob=weapon===WEAPON.GRENADE?Math.max(0,(Math.PI/2-angle)/.55):1
+  const arc=Math.min(1,lob,Math.max(0,(pitch+1.3)/.95))
   // Keep close throws and level grenade shots controllable. Full charge or
   // an elevated launcher reaches twice the previous horizontal distance.
   const reach=w.throwable?1+(1.55+2.55*Math.min(1,Math.max(0,charge)))*arc:1+Math.min(1,Math.max(0,pitch/.6))
-  const flat=Math.cos(angle)*speed*reach
+  const flat=angle===Math.PI/2?0:Math.cos(angle)*speed*reach
   return {kind:'throwable',weapon,by:p.id,x:p.x,y:p.y+eyeHeight(p),z:p.z,yaw,
     vx:Math.sin(yaw)*flat,vy:Math.sin(angle)*speed,vz:Math.cos(yaw)*flat,
     fuse:w.fuse,bounces:0,rest:false}

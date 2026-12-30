@@ -317,3 +317,25 @@ test('switching slots, getting hurt or boarding cancels without a debit or stale
     assert.ok(!w.events.some(e=>e.type==='shot'))
   }
 })
+
+test('hand grenade can go straight up by keyboard or mouse, with identical sky arc and fuse',async()=>{
+  const {lookControl}=await import('../public/look.js')
+  const {WEAPON}=await import('../public/arsenal.js')
+  for(const charged of [false,true]){
+    const {w,p}=range(WEAPON.GRENADE)
+    const view={yaw:0,pitch:0,aim:charged},look=lookControl(view,{sensitivity:4,horizontal:1,vertical:1,hip:1,ads:1})
+    if(charged)for(let n=0;n<90;n++)look.frame(p,null,null,k=>k==='ArrowUp',n*33,dt)
+    else for(let n=0;n<120;n++)look.mouse({movementX:0,movementY:-50,timeStamp:n*33},true,p,n*33)
+    assert.ok(view.pitch>1.33)
+    tick(w,36,{aim:charged,pitch:view.pitch})
+    const preview=throwPreview(p,w,view)
+    assert.ok(preview.points.every(q=>q.x===p.x&&q.z===p.z))
+    assert.ok(Math.max(...preview.points.map(q=>q.y))>(charged?15:9))
+    for(let i=1;i<=60;i++){
+      tick(w,1,{aim:charged,fire:i===1,pitch:view.pitch})
+      const g=w.projectiles[0]
+      if(i<60)assert.deepEqual([g.x,g.y,g.z],[p.x,preview.points[i].y,p.z])
+      else assert.ok(!g&&w.events.some(e=>e.type==='boom'))
+    }
+  }
+})

@@ -96,6 +96,7 @@ export const riderWeapon=k=>categoryOf(k)===1||categoryOf(k)===2
 export const isMelee=k=>categoryOf(k)===0
 export const isGun=k=>categoryOf(k)>0&&categoryOf(k)<7
 export const isThrowable=k=>categoryOf(k)===7
+export const throwLoft=.24
 export const isSniper=k=>categoryOf(k)===5
 export const scopedRifle=(me,view)=>!!(me?.hp&&!me.vehicle&&view?.aim&&!view.photo&&isSniper(me.weapon))
 export const scopePower=view=>view.scopeZoom||2
