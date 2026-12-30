@@ -724,6 +724,20 @@ export function makeCraft(kind,variant,model){
     return m
   })
 
+  // Short, translucent angular exposure. Four identical blades otherwise
+  // look stationary when a frame advances by exactly a quarter turn.
+  const hub=kind==='gunship'&&animated.find(m=>m.name==='mainRotor')
+  if(hub){
+    const veil=new T.MeshBasicMaterial({color:0x748392,opacity:.11,transparent:true,
+      side:T.DoubleSide,depthWrite:false})
+    veil.forceSinglePass=true
+    const sweep=new T.Mesh(new T.RingGeometry(.69,4.114,64),veil)
+    sweep.name='rotorExposure'
+    sweep.rotation.x=-half
+    sweep.visible=false
+    hub.add(sweep)
+  }
+
   // The moving panels share the body paint. Translucent wakes, flames
   // and rotor wash have their own materials and are never painted.
   const panels=animated.filter(m=>m.material===stock&&m.name!=='rotorWash')
@@ -783,7 +797,18 @@ export function makeCraft(kind,variant,model){
     wing?.(v)
     panel.update(v,time,seat)
     if(kind==='jetpack')harness=v.boarding?harnessAmount(v.boarding.phase):clampHarness(harness,!!v.seats?.[0],dt)
-    rotor=(rotor+rpm*dt*(kind==='gunship'?43.2:27))%tau
+    let advance=rpm*dt*27
+    if(hub){
+      const pace=min(1,speed/craftStats.gunship.speed)
+      advance=rpm*dt*(43.2+20*pace)
+      const blur=hub.getObjectByName('rotorExposure')
+      blur.visible=rpm>.55&&!v.destroyed
+      blur.material.opacity=rpm*(.06+.10*pace)
+      const phase=advance%half
+      if(pace>.2&&advance>=half*.75&&rpm>.8&&(phase<.34||phase>half-.34))
+        advance=Math.round(advance/half)*half+.47
+    }
+    rotor=(rotor+advance)%tau
     rolling=(rolling+(v.speed||0)*dt/(kind==='maglev'?.431:.354))%tau
     const deploy=v.deploy||0,tilt=deploy*half,flicker=.91+.09*sin(time*37)
     for(const m of animated){

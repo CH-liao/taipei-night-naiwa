@@ -49,7 +49,7 @@ function route(kind){
   warm(kind,tick)
   const airborne=!!craftSpecs[kind]&&!marine(kind)
   const armed=!!stations[kind]
-  let speed=0,steering=0,yaw=0,travel=0,onset=null,traverse=0,precise=false
+  let sideways=0,speed=0,steering=0,yaw=0,travel=0,onset=null,traverse=0,precise=false
   const shots=[],contacts=[]
   for(let i=0;i<36;i++){
     const aim=armed&&(i<21||!guided(kind))
@@ -58,6 +58,7 @@ function route(kind){
     const fire=armed&&(i===24||kind==='gunship'&&i===33)
     tick({x:i<16?0:-.57,z:1,sprint:true,jump:airborne,yaw:demand,pitch:.075,aim,fire,seq:i+1})
     speed=max(speed,abs(v.speed))
+    sideways=max(sideways,abs(v.lateral||0))
     steering=max(steering,abs(v.steer||0))
     yaw=max(yaw,abs(angle(v.yaw-from.yaw)))
     travel=max(travel,distance(v,from))
@@ -73,14 +74,14 @@ function route(kind){
         const e=w.events[j]
         if(e.type!=='mounted'||e.source!==v.id)continue
         const reference=gunPose({...v,recoil:0})
-        shots.push({tick:i+1,trigger:e.trigger,voice:e.voice,speed:v.speed,vy:v.vy||0,steer:v.steer,yaw:v.yaw,
+        shots.push({tick:i+1,trigger:e.trigger,voice:e.voice,speed:v.speed,vy:v.vy||0,steer:v.steer,lateral:v.lateral,yaw:v.yaw,
           azimuth:v.turret,elevation:v.elevation,point:{x:e.x,y:e.y,z:e.z},
           error:distance(e,reference.muzzle),rounds:v.rounds,cooldown:v.gunWait})
       }
     }
   }
   return {delivery:true,from,boarded,active:driveSeat(p,v)&&v.ignition!==false,
-    speed,steering,yaw,travel,onset,contacts,...armed&&{precise,traverse,shots,extension:v.extension}}
+    speed,steering,sideways,yaw,travel,onset,contacts,...armed&&{precise,traverse,shots,extension:v.extension}}
 }
 
 function service(kind){

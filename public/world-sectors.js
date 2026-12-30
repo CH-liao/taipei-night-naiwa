@@ -1138,7 +1138,7 @@ export function* prepareSectors(parent){
     }
     const {x,y,z}=camera.position
     const speed=abs(v?.speed??0)
-    const distance=330+max(0,y-45)*1.76
+    const distance=max(v?.kind==='salvo'?435:330,330+max(0,y-45)*1.76)
     // Taipei 101 is part of the permanent city mesh. Extend only the
     // clipping plane above the boarding deck, keeping the tile budget.
     const far=panorama?max(distance,840):scopeRange?max(distance,scopeRange+24):distance

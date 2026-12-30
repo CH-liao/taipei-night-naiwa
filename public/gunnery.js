@@ -29,7 +29,7 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
 })
 export const stations={
   frigate:station({...cannon,damage:244,blast:106,radius:6.8,interval:2.45,reload:5,clip:5},2.1,PI,-.4,1.15),
-  salvo:station({...rocket,speed:148,damage:101,blast:51,radius:4.2,clip:12,interval:.2,reload:4,range:384,salvoRocket:true},1.58,PI,-.09,80*PI/180),
+  salvo:station({...rocket,speed:148,damage:101,blast:51,radius:8.4,clip:12,interval:.2,reload:4,range:384,salvoRocket:true},1.58,PI,-.09,80*PI/180),
   fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:130},5.4,.36,-.16,.31),
   mammoth:station({...mg,damage:10,splash:2,range:155,spread:.032},4.1,PI,-.69,1.03),
   hive:station(capacitor('電漿砲',.5,'autocannon',180,155,74.4,38.4,4.2,62.4,{plasma:true}),5,PI,-PI/2,PI/2),

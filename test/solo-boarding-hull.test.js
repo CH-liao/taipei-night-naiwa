@@ -7,7 +7,7 @@ import {hasAccess,lowCockpit} from '../public/boarding-access.js'
 import {makeCar} from '../public/cars.js'
 import {person} from '../public/people.js'
 
-const frameCab=k=>['b2','salvo','mammoth','apc','tank','military','excavator','bus','semi','ambulance','amphibian','firetruck'].includes(k)
+const frameCab=k=>['jet','mirage','stealth','heli','tandem','gunship','bizjet','vtol','skycar','b2','salvo','mammoth','apc','tank','military','excavator','bus','semi','ambulance','amphibian','firetruck'].includes(k)
 const headgear=['helmet','visor','leftHorn','rightHorn']
 const poweredLifts=new Set(['mech','spider','skyfort','ufo','ufo2','hive','frigate'])
 const seats=allKinds.flatMap(kind=>Array.from({length:fleetSpecs[kind].seats},(_,seat)=>({kind,seat})))
@@ -107,12 +107,12 @@ test('front boot tips clear the cab doors on long approaches without added steps
 
 test('accelerated body, movable canopy, fixed steps and lift contacts match direct Three.js mesh raycasts',()=>{
   const options={parts:true}
-  for(const kind of ['gt1','jet','ufo']){
+  for(const kind of ['gt1','jet','ufo','railtank']){
     const r=auditBoarding(kind,options)
     for(const d of [r.enter,r.exit]){
       assert.ok(d.observed.hatch)
       assert.equal(d.observed.lift>0,kind==='ufo')
-      assert.equal(d.observed.steps>0,kind==='jet')
+      assert.equal(d.observed.steps>0,kind==='railtank')
     }
     assert.deepEqual(r,auditBoarding(kind,{...options,direct:true}))
   }

@@ -5,7 +5,7 @@ import {isLauncher} from './arsenal.js'
 const capacity=96, standardSamples=20, interval=1/40
 const shell={life:.24,opacity:.085,width:.031}
 // A negative packed alpha selects the emissive ribbon in the same draw call.
-const rotary={...shell,width:shell.width*3}
+const rotary={...shell,width:shell.width*6}
 const plasma={life:.16,opacity:-.95,width:.118}
 const plume={life:.42,opacity:.145,width:.052}
 // Retain 1.25 seconds of the shell's swept path, even after detonation.

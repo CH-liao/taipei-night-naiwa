@@ -9,19 +9,18 @@ import {doorRemaining,transferPlan,transferPose} from '../public/boarding.js'
 import {accessAt,hasAccess,lowCockpit} from '../public/boarding-access.js'
 
 const lowCars=['f1','gt1','dragster','hovercar','skycar','buggy','fang']
+const aircraft=['jet','stealth','mirage','vtol','heli','tandem','gunship','bizjet']
 const types={
-  cab:['armored'],coach:['bizjet'],track:['railtank'],
-  jet:['mirage','jet','stealth','vtol'],
-  skid:['heli','tandem','gunship'],
+  cab:['armored'],track:['railtank'],
   marine:['boat','catamaran','sub'],
   deck:['yacht']
 }
 
-test('fixed boarding steps cover 14 models, all rows and both sides of each body',()=>{
-  const direct=['b2','amphibian','semi','ambulance','firetruck','bus','excavator']
+test('fixed boarding steps cover 6 models, all rows and both sides of each body',()=>{
+  const direct=[...aircraft,'b2','amphibian','semi','ambulance','firetruck','bus','excavator']
   const fixed=Object.values(types).flat()
   const powered=['mech','spider','skyfort','ufo','ufo2','hive','frigate']
-  assert.equal(fixed.length,14)
+  assert.equal(fixed.length,6)
   assert.equal(new Set([...direct,...fixed,...powered,...lowCars,'salvo','mammoth','apc','tank','military']).size,40)
   for(const [kind,spec] of Object.entries(fleetSpecs)){
     assert.equal(!!lowCockpit(kind),lowCars.includes(kind),kind)
@@ -44,6 +43,23 @@ test('fixed boarding steps cover 14 models, all rows and both sides of each body
         assert.ok(side*(a.x-b.x)>.15,note+' run')
         assert.ok(Math.abs(a.y-b.y)>.02&&Math.abs(a.y-b.y)<.50,note+' rise')
       }
+    }
+  }
+})
+
+test('pilots and passengers use a fixed sill and jamb on both sides of every aircraft',()=>{
+  for(const kind of [...aircraft,'b2']){
+    for(let seat=0;seat<fleetSpecs[kind].seats;seat++)for(const side of [-1,1]){
+      const start=accessAt(kind,seat,side,.215),end=accessAt(kind,seat,side,.51)
+      assert.equal(start.climb.type,'sill',kind)
+      assert.equal(start.climb.u,0)
+      assert.equal(end.climb.u,1)
+      assert.deepEqual(start.climb.steps,end.climb.steps)
+      const [foot,lip]=start.climb.steps
+      assert.ok(side*foot.x>side*lip.x&&lip.y>foot.y,kind)
+      assert.ok(start.climb.brace.every(Number.isFinite))
+      assert.ok(end.height>start.height,kind)
+      assert.ok(!start.climb.rails)
     }
   }
 })

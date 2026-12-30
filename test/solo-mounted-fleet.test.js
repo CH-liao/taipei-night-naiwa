@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {auditKind} from '../tools/armed-audit.js'
 import {fleetSpecs,craftSpecs} from '../public/rules.js'
-import {guided,stations} from '../public/gunnery.js'
+import {saucer,guided,stations} from '../public/gunnery.js'
 
 test('solo guest · 60 catalogue entries and 27 armed platforms',()=>{
   assert.equal(Object.keys(fleetSpecs).length,60)
@@ -13,7 +13,9 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   const {route,service,impacts,range,blocked,verticalStart}=auditKind(kind)
   assert.ok(route.delivery&&route.boarded&&route.active,JSON.stringify(route))
   assert.ok(route.onset>=1&&route.onset<=3)
-  assert.ok(route.speed>1&&route.travel>.1&&route.steering>.1&&route.yaw>.001)
+  assert.ok(route.speed>1&&route.travel>.1)
+  if(saucer(kind))assert.ok(route.sideways>.1&&route.yaw<.001)
+  else assert.ok(route.steering>.1&&route.yaw>.001)
   // Turning into live traffic can produce a genuine impact. Keep those
   // events visible rather than treating an observed hit as a free path.
   if(route.contacts.length)t.diagnostic(JSON.stringify(route.contacts))
@@ -21,7 +23,7 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   const {gun}=stations[kind]
   assert.ok(route.precise&&route.traverse>.01)
   assert.deepEqual(route.shots.map(e=>e.trigger),kind==='gunship'?[25,34]:[25])
-  assert.ok(route.shots.some(e=>e.speed>.5&&Math.abs(e.steer)>.01))
+  assert.ok(route.shots.some(e=>e.speed>.5&&Math.abs(saucer(kind)?e.lateral:e.steer)>.01))
   for(const [i,e] of route.shots.entries()){
     assert.equal(e.voice,gun.voice)
     assert.ok(e.error<1e-6)

@@ -98,6 +98,12 @@ for (const role of roles) for (const mode of modes) {
     for (let tick = 0; tick < deadline && n.hp; tick += ticksPerPacket) {
       for (let i = 0; i < ticksPerPacket; i++) {
         if (riding) {
+          // The vendor stays at the counter. Back away between passes so
+          // the next approach is a new impact, not a continuous shove.
+          if(role==='vendor'&&(tick+i)%24===12){
+            offset(car,n,side,3)
+            car.speed=0
+          }
           if ((tick + i) % 24 === 0) approach(car, n, cabin, role === 'swat' ? Math.PI / 2 : side)
           w.input(p.id, { brake: true })
         } else {

@@ -6,7 +6,7 @@ import {deckTick,steerLink,endLink} from './deck-link.js'
 import {formationPoint} from './public/formation.js'
 import {bumpWalker,slideWalker,walkerReach} from './pedestrian-impact.js'
 import {escortStep,armor,spendHeavy,absorption,mountedInput,paneHits,confirmArmor,stationStep} from './mounted-guns.js'
-import {stations,guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
+import {stations,saucer,guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
 import {busStop,crewTask,crewTitles,installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
 import {roadHeight} from './public/powertrain.js'
@@ -421,6 +421,7 @@ export class World {
       // Map to the same chord as current clients, retaining the safety gates in canRollJet.
       if(p.kind==='jet'&&raw.flight!==true&&i.sprint&&!i.z&&Math.abs(i.x)>.15&&
          !i.jump&&!i.crouch&&!i.brake&&!raw.safe&&!raw.wheel&&!p.seat)i.jump=i.crouch=true
+      if(saucer(p.kind)&&Number.isFinite(raw.moveYaw??raw.yaw))i.moveYaw=wrap(raw.moveYaw??raw.yaw)
       i.flight=true
       if(helicopter(p.kind))i.rotorStart=!raw.safe&&!raw.wheel&&i.z>0&&(raw.rotorStart??!i.sprint)===true
       // Flight throttle comes from W/S. X uses its own charge and cooldown.
@@ -1060,7 +1061,7 @@ export class World {
     }
     v._.abandoned=0
     cancelThrow(p)
-    Object.assign(p,{transfer:plan,aim:false,crouch:false,reload:0,speed:0,exitConfirm:0})
+    Object.assign(p,{protect:0,transfer:plan,aim:false,crouch:false,reload:0,speed:0,exitConfirm:0})
     Object.assign(p._,{input:out?{brake:true}:{},jump:false,press:null,mountPress:null,
       swing:null,buffer:null,launch:false,dodge:0,walkPhase:null,queueRide:null,
       boarding:{v,driver,x:v.x,y:v.y,z:v.z}})
@@ -1582,7 +1583,7 @@ export class World {
     if (a.arcade || a.attraction || a._.wreckUntil || (a._.offlineSince !== undefined && contact?.cause!=='buildingImpact')) return
     const melee = isMelee(contact?.weapon)
     if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
-    if(a.vehicle&&(contact?.blast!=null||contact?.cause==='crash'||contact?.cause==='bolt'||contact?.cause==='mounted'||isGun(contact?.weapon))){
+    if(a.vehicle&&!a.transfer?.out&&(contact?.blast!=null||contact?.cause==='crash'||contact?.cause==='bolt'||contact?.cause==='mounted'||isGun(contact?.weapon))){
       const body=this.vehicles.find(v=>v.id===a.vehicle)??this.craft.find(v=>v.id===a.vehicle)
       const factor=absorption(body,'crew')
       damage*=factor
@@ -2177,7 +2178,7 @@ export class World {
     if(g.kind!=='flame'){
       const type=g.weapon===22?'smoke':fire?material==='water'?'douse':'flame':'boom'
       this.events.push({type,id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),radius:w.radius,
-        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(w.plasma&&{plasma:true}),...(g.source&&{source:g.source})})
+        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(w.plasma&&{plasma:true}),...(w.salvoRocket&&{salvoRocket:true}),...(g.source&&{source:g.source})})
       if(g.source&&water.some(r=>abs(g.x-r.x)<r.w/2&&abs(g.z-r.z)<r.d/2&&abs(g.y-r.y)<.3))
         this.events.push({type:'splash',id:g.by,...eyes(g,0),speed:16})
       if(type==='douse')return false
@@ -2469,7 +2470,7 @@ export class World {
     if(v.kind==='yacht')v.deck=stepDeck(v,id=>this.find(id)?._.input,dt)
     for (const [seat, id] of v.seats.entries()) {
       const a = this.find(id)
-      if (!a) continue
+      if (!a||a.transfer?.out) continue
       Object.assign(a, seatPose(v, seat), { speed: v.speed, steer: v.steer })
       if (a.action === 'enter' && a.age < .38 || a.action === 'hurt' && a.hit > .14) continue
       action(a,deckPose(v,seat)?'walk':riding(v.kind)?'ride':'drive')
@@ -3849,7 +3850,7 @@ export class World {
     if (steps && v.door3 && v.limit3) v.limit3=this.doorLimit(v,3,v.limit3)
     for (let seat = 0; seat < v.seats.length; seat++) {
       const a = this.find(v.seats[seat])
-      if (!a) continue
+      if (!a||a.transfer?.out) continue
       Object.assign(a, seatPose(v, seat), { speed: v.speed, braking:v.braking,seatLoad:v.dive==null?null:v.dive*21, steer: clamp(v.steer ?? wrap(v.yaw - old.yaw) / (dt * 2.7), -1, 1) })
       if (seat && a.role && a._.fear && a._.wait < .26) {
         this.leave(a)

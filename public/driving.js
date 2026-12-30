@@ -39,16 +39,16 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   // Rack response, torque rise time, coast drag and gear engagement time.
   const bike = kind === 'bike'||vehicleStats[kind].bike, electric = c.ev
   const race=vehicleStats[kind].performance,heavy=c.mass>5000
-  c.rack = kind==='f1'?8.08:kind==='rally'?7.85:kind==='gt1'?7.84:bike ? 7.35 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
-  c.lock = bike ? 1.16 : kind==='bus' ? 2.1 : kind==='dragster' ? 2.55 : kind==='rally'?1.48:kind==='f1'?1.42:kind==='gt1'?1.41:
+  c.rack = kind==='f1'?8.08:kind==='rally'?7.85:kind==='gt1'?7.84:bike ? 8.55 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
+  c.lock = bike ? 1.22 : kind==='bus' ? 2.1 : kind==='dragster' ? 2.55 : kind==='rally'?1.48:kind==='f1'?1.42:kind==='gt1'?1.41:
     heavy ? 1.88 : race ? 1.36 : clamp(.55+.37*c.base,1.43,1.85)
   // Reserve tyre force for sustained bends. A short lane correction stays
   // close to the centre of the rack and never reaches this regime.
   c.bend = kind==='dragster'?.62:kind==='hovercar'?.52:bike?.24:heavy?.44:race?.21:kind==='suv'?.28:.32
-  c.corner = bike ? 1.39 : heavy ? 1.33 : race ? 1.26 : 1.39
+  c.corner = bike ? 1.52 : heavy ? 1.33 : race ? 1.26 : 1.39
   // Integrating mean torque over each step needs a shorter sports ramp
   // than sampling at the end to preserve the original launch pace.
-  c.rise = electric ? .079 : bike ? .094 : vehicleStats[kind].performance ? .093 : min(.148, .116 * c.mass / 1490)
+  c.rise = electric ? .079 : bike ? .078 : vehicleStats[kind].performance ? .093 : min(.148, .116 * c.mass / 1490)
   c.coast = electric ? 1.42 : bike ? 1.19 : .86 + .14 * 1490 / c.mass
   c.shift = electric ? .083 : bike ? .1 : vehicleStats[kind].performance ? .117 : .142
   c.springRate = race ? 18 : bike ? 16 : heavy ? 10.4 : 13
@@ -101,7 +101,7 @@ function suspensionLoad(v,c,h,bike,oldSpeed,oldSide){
 // The front tyre mesh and the contact patch take the same wheel angle.
 export function steeringAngle(kind, steer, speed, turn) {
   const bike = kind === 'bike'||vehicleStats[kind].bike, fast = steeringSpeed(bike, abs(speed))
-  const ratio = (.75 + .25 * abs(steer)) * (1 - fast * (bike ? .42 : .29))
+  const ratio = (.75 + .25 * abs(steer)) * (1 - fast * (bike ? .36 : .29))
   // Extra lock in alleys. Leave a smaller range at motorway speed so
   // a tap changes lane progressively instead of snapping to full lock.
   const fraction=clamp((abs(speed)-5)/16,0,1)
@@ -138,6 +138,7 @@ export function drive(v, input, dt) {
   const a = c.base * (1 - c.front), b = c.base * c.front
   const n = Math.ceil(dt * 120), h = dt / n, old = v.speed
   const bike = v.kind === 'bike'||s.bike
+  const accel=s.accel*(bike&&throttle>0?1.1:1)
   const mu=traction(v,c)
   // A held accelerator requests extra drive torque, not a velocity jump.
   // Limit the extra load in a bend and on low-grip surfaces. Normal brakes,
@@ -199,12 +200,12 @@ export function drive(v, input, dt) {
     const service=wheels&&(foot||opposing&&throttle<0)&&!hand
     // Maintain front braking while the handbrake releases the rear.
     const force=hand?(wheels?.93-.36*release*min(1,speed/8):
-      (s.tracks?.86:bike?.65:.76)-release*min(1,speed/8)):foot?1:abs(throttle)
+      (s.tracks?.86:bike?.85:.76)-release*min(1,speed/8)):foot?1:abs(throttle)
     const lateralUse=clamp(abs(v.spin*v.speed)/(c.grip*mu*thermal*downforce),0,.88)
     // Allow the outside tyres to turn while ABS meters brake force.
     const budget=Math.sqrt(1-.68*lateralUse*lateralUse)
     const absGain=wheels&&(hand||service)?1.22+.32*clamp(speed/34,0,1):1
-    const brake = s.brake*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))*min(absGain,max(v.kind==='fang'?.86:1,(21.5+(v.kind==='fang'?.82:.6)*max(0,speed-8))/s.brake))
+    const brake = s.brake*(bike?1.1:1)*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))*min(absGain,max(v.kind==='fang'?.86:1,(21.5+(v.kind==='fang'?.82:.6)*max(0,speed-8))/s.brake))
     const slope=speed>.1?(v.grade||0)*9.81:0
     const retardation=max(0,brake+sign(v.speed)*slope)
     // Complete a stop before engaging reverse, independent of how many
@@ -226,9 +227,9 @@ export function drive(v, input, dt) {
       const driveForce=speed<2.4?1:curve*(1-(1-inertia)*min(1,(speed-2.4)*.2))
       // Preserve the flagship’s broad boost plateau after the launch gears.
       const falloff=v.kind==='apex'||chute?.09:.28
-      const power = throttle*s.accel*driveForce*(1-falloff*(speed/s.speed)**2)*(1-.55*water)*(1+boost)
-      const prev = v.power * throttle > 0 ? clamp(v.power, -s.accel, s.accel*1.3) : 0
-      v.power = approach(prev, power, s.accel * available * (1+1.8*boost) / c.rise)
+      const power = throttle*accel*driveForce*(1-falloff*(speed/s.speed)**2)*(1-.55*water)*(1+boost)
+      const prev = v.power * throttle > 0 ? clamp(v.power, -accel, accel*1.3) : 0
+      v.power = approach(prev, power, accel * available * (1+1.8*boost) / c.rise)
       longitudinal = (prev + v.power) * .5 * (available / h)
     } else {
       // Closing the throttle removes thrust immediately. Let engine drag
@@ -248,7 +249,7 @@ export function drive(v, input, dt) {
     if(drag&&speed)longitudinal-=sign(v.speed)*min(speed/h,drag)
     longitudinal-=slope
     // Account for the extra load carried by the driven wheels on launch.
-    const demand=abs(longitudinal)/(s.accel*(1+.72*boost))
+    const demand=abs(longitudinal)/(accel*(1+.72*boost))
     const excess=throttle<0||opposing||hand?0:max(0,demand-mu*thermal*(c.ratio>0&&c.ratio<1?1.15:1.004))
     if(!opposing&&!hand)longitudinal*=max(.28,1-.74*excess)
     if(throttle&&!opposing&&!hand&&!s.tracks&&v.kind!=='hovercar'){
@@ -258,7 +259,10 @@ export function drive(v, input, dt) {
       const powered=c.ratio===1?balance:c.ratio===0?1-balance:1
       // The dragster's wide rear slicks supply launch thrust, not extra
       // lateral grip. Unload them progressively during steering and reverse.
-      const driveGrip=chute&&throttle>0?c.grip+(58-c.grip)*(1-.84*lock):c.grip
+      // Give the rear tyre extra purchase on straight launches, tapering
+      // it away at full lock so acceleration cannot defeat corner grip.
+      const launchGrip=bike&&throttle>0?1+.09*(1-lock):1
+      const driveGrip=chute&&throttle>0?c.grip+(58-c.grip)*(1-.84*lock):c.grip*launchGrip
       const tractionLimit=driveGrip*mu*thermal*downforce*(.66+.34*powered)*(.97+.54*boost)*budget
       const target=longitudinal+slope
       longitudinal=clamp(target,-tractionLimit,tractionLimit)-slope
@@ -318,7 +322,7 @@ export function drive(v, input, dt) {
     const frontForce = -c.mass * load * grip * bite * s.frontGrip * tanh(frontSlip * (8.4+corner*2.4))*
       (1-.21*c.ratio*push*(1-.7*corner)/(1+loaded))
     const rearGrip = s.rearGrip*bite*(1-.54*rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
-      (hand ? 1 - (bike?.78:v.kind==='rally'?.95:.91) * min(1, speed / 7) : 1)
+      (hand ? 1 - (bike?.83:v.kind==='rally'?.95:.91) * min(1, speed / 7) : 1)
     const rearForce = -c.mass * (1 - load) * grip * tanh(rearSlip * (11.8+2.2*corner)) * rearGrip
     const fx = frontForce * cs
     const forward = v.speed + h * (longitudinal - direction * frontForce * sn / c.mass)
@@ -403,9 +407,53 @@ export function rebound(v,nx,nz,incoming,lever=0){
   return speed
 }
 
+// The carrier's spun hull has no square corners. Resolve the nearest
+// point on the other body's local rectangle, including rounded poles.
+function discContact(disc,box,shape,yaw){
+  const x=disc.x-box.x,z=disc.z-box.z,c=cos(yaw),s=sin(yaw)
+  let u=x*c-z*s,w=x*s+z*c
+  const circle=box.round||box.kind==='hive'
+  const a=circle?0:shape.w/2,b=circle?0:shape.d/2
+  const dx=u-clamp(u,-a,a),dz=w-clamp(w,-b,b)
+  const distance=hypot(dx,dz)
+  // Measured rim at y=2.6–3.4 m, narrower crown above the shoulder.
+  const bottom=(box.base??box.y??disc.y)-disc.y
+  const radius=bottom>5.5?5.25:bottom>4.1?max(8.5,13.8-(bottom-4.1)*4.5):15
+  let depth=radius+(circle?shape.w/2:0)-distance
+  if(depth<=0)return null
+  if(distance>1e-9){u=dx/distance;w=dz/distance}
+  else if(a-abs(u)<b-abs(w)){depth+=a-abs(u);u=sign(u)||1;w=0}
+  else{depth+=b-abs(w);w=sign(w)||1;u=0}
+  let nx=u*c+w*s,nz=w*c-u*s
+  if(box.cuts)for(const edge of box.cuts){
+    const gap=edge.k+radius-disc.x*edge.nx-disc.z*edge.nz
+    if(gap<=0)return null
+    if(gap<depth){depth=gap;nx=edge.nx;nz=edge.nz}
+  }
+  return {nx,nz,depth,arm:0,otherArm:z*nx-x*nz}
+}
+
 // Minimum translation axis of the two rectangular footprints. The interval
 // shared along the tangent gives a contact arm for off-centre impacts.
 function overlap(v, b, shape, yaw, previous) {
+  if(v.kind==='hive'||b.kind==='hive'){
+    const reverse=v.kind!=='hive'
+    const hit=reverse?discContact(b,v,footprint(v),v.yaw):discContact(v,b,shape,yaw)
+    if(!hit)return null
+    if(reverse){
+      hit.nx*=-1;hit.nz*=-1;hit.arm=hit.otherArm;hit.otherArm=0
+    }
+    // A previously intersecting craft may retreat or rise clear, but
+    // cannot enter a second obstruction or move deeper into the first.
+    if(previous){
+      const outward=(v.x-previous.x)*hit.nx+(v.z-previous.z)*hit.nz
+      const base=b.base??b.y??0,top=base+(b.h??shape.height??Infinity)
+      const alreadyAlongside=previous.y>=base&&previous.y<top
+      if((outward>1e-8&&(!Number.isFinite(previous.y)||v.y===previous.y||alreadyAlongside))||
+        !reverse&&alreadyAlongside&&v.y>previous.y&&outward>=-1e-8)return null
+    }
+    return hit
+  }
   const x = v.x - b.x, z = v.z - b.z
   const s = footprint(v), c = cos(v.yaw), t = sin(v.yaw), u = cos(yaw), r = sin(yaw)
   const a = abs(c*u + t*r), d = abs(c*r - t*u)
@@ -518,7 +566,7 @@ function approachHit(v,stats,previous,rx,rz){
 
 export function blockedByWall(v, stats, previous, limits = bounds, changes) {
   const c = abs(cos(v.yaw)), s = abs(sin(v.yaw))
-  const rx = (stats.w*c + stats.d*s)/2, rz = (stats.w*s + stats.d*c)/2
+  const rx = v.kind==='hive'?15:(stats.w*c + stats.d*s)/2, rz = v.kind==='hive'?15:(stats.w*s + stats.d*c)/2
   if (v.x - rx < limits.minX) return { nx: 1, nz: 0, depth: limits.minX - v.x + rx }
   if (v.x + rx > limits.maxX) return { nx: -1, nz: 0, depth: v.x + rx - limits.maxX }
   if (v.z - rz < limits.minZ) return { nx: 0, nz: 1, depth: limits.minZ - v.z + rz }

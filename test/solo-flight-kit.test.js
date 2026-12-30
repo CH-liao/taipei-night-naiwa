@@ -90,7 +90,8 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('server follows hel
     w.step(dt)
     if(i===13||i===39){
       const sign=i===13?1:-1
-      assert.ok(sign*v.pitch>0 && sign*v.vy>0 && v.speed>0,JSON.stringify([v.pitch,v.vy,v.speed]))
+      const level=helicopter(kind)||['hive','ufo','ufo2'].includes(kind)
+      assert.ok((level?v.pitch===0:sign*v.pitch>0) && sign*v.vy>0 && v.speed>0,JSON.stringify([v.pitch,v.vy,v.speed]))
     }
   }
 })

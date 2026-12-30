@@ -112,14 +112,14 @@ test('player rockets and launched grenades leave trails, hand throws and hitscan
   assert.equal(fx.mesh.visible,false)
 })
 
-test('only the rotary trail triples standard fast-round width at both quality limits',()=>{
+test('only the rotary trail is six times standard fast-round width at both quality limits',()=>{
   for(const quality of ['ultraLow','high']){
     const fx=projectileTrails({quality})
     for(const chain of [true,false]){
       fx.update(0,null)
       fx.event({type:'mounted',voice:chain?'chain':'autocannon',projectile:'r',x:0,y:2,z:0})
       fx.update(dt,new Map([['r',{kind:'rocket',chain,x:0,y:2,z:5,vz:173,vx:0,vy:0}]]))
-      assert.ok(Math.abs(fx.mesh.instanceMatrix.array[15]-.031*(chain?3:1))<.00001)
+      assert.ok(Math.abs(fx.mesh.instanceMatrix.array[15]-.031*(chain?6:1))<.00001)
     }
   }
 })

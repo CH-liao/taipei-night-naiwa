@@ -3,7 +3,7 @@ import {boostStep,helicopter} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
 import { flightSink, rotationSpeed, boostedLimit, wheelBrake, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
-import {fighter} from './gunnery.js'
+import {fighter,saucer as isDisc} from './gunnery.js'
 import { blockedByWall, carsTouch, velocity, rebound } from './driving.js'
 import {cornerDistance} from './sky-collision.js'
 import { airBounds, bounds, ground, water, nearbyWalls } from './map.js'
@@ -153,8 +153,9 @@ function controls(v, input, dt, ceiling, surface) {
   v.steer = settle(v.steer,turn,light ? 8 : 5,.22,dt)
   v.spin = settle(v.spin,steering*v.steer*authority,mass*(jet || boat ? 4 : 7),.23,dt)
   v.yaw = wrap(v.yaw + v.spin*dt)
-  const slip = strafe?turn*(saucer?14.85:light?11:7):-v.spin*v.speed*(boat ? .18 : jet ? .035 : .08)
-  v.lateral = settle(v.lateral,slip,16,boat ? 1.5 : .85,dt)
+  const slide=v.kind==='hoverbike'&&i.brake&&!strafe
+  const slip = slide?-v.spin*v.speed*.18:strafe?turn*(saucer?14.85:light?11:7):-v.spin*v.speed*(boat ? .18 : jet ? .035 : .08)
+  v.lateral = settle(v.lateral,slip,slide?26:16,boat ? 1.5 : .85,dt)
   if(!helicopter(v.kind))v.rpm = approach(v.rpm, input ? .45 + .55*pace : 0, dt * 1.5)
 
   // Taper the last metre per second into level flight when keys are released.
@@ -189,6 +190,7 @@ function controls(v, input, dt, ceiling, surface) {
   // Port and starboard trim is independent of fore/aft wave loading.
   const swell=boat?.018*pace*(sin(v.z*.51+v.x*.16)+.41*sin(v.z*.72-v.x*.36)):0
   const pitch = boat ? .076*speed + .035*load + swell : jet ? atan2(v.vy,max(20,v.speed)) :
+    saucer||v.kind==='heli'?0:
     (i.flight&&vertical?.26*vertical-.025*speed:-.13*speed) + .006*v.vy - (light ? .038 : .055)*load
   const bank = strafe?-.22*v.steer:-v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
   const tilt = boat ? 1 : v.grounded ? 0 : clamp((v.y-surface)/2,0,1)
@@ -201,7 +203,7 @@ function controls(v, input, dt, ceiling, surface) {
 // map edge. Keep the hull inside without dispatching a collision event.
 function contain(v,stat,limits){
   const s=abs(sin(v.yaw)),c=abs(cos(v.yaw))
-  const rx=(stat.w*c+stat.d*s)/2+.001,rz=(stat.w*s+stat.d*c)/2+.001
+  const rx=v.kind==='hive'?15.001:(stat.w*c+stat.d*s)/2+.001,rz=v.kind==='hive'?rx:(stat.w*s+stat.d*c)/2+.001
   const x=clamp(v.x,limits.minX+rx,limits.maxX-rx),z=clamp(v.z,limits.minZ+rz,limits.maxZ-rz)
   if(x!==v.x)rebound(v,Math.sign(x-v.x),0)
   if(z!==v.z)rebound(v,0,Math.sign(z-v.z))
@@ -403,6 +405,22 @@ export function limitTravel(v,limit){
   }
 }
 
+// Work in hull axes so looking around never turns the pilot, the emitter
+// or existing momentum. Limit the vector change, including diagonal input.
+function discTravel(v,i,h,cap,boost){
+  const a=i.moveYaw-v.yaw,side=-(i.x||0),ahead=i.z||(!side&&boost?1:0)
+  const norm=hypot(side,ahead),t=craftTune(v)
+  const speed=i.brake?0:cap/max(1,norm)
+  const forward=(ahead*cos(a)-side*sin(a))*speed
+  const across=(ahead*sin(a)+side*cos(a))*speed
+  const dx=forward-v.speed,dz=across-v.lateral
+  const braking=i.brake||v.speed*forward+v.lateral*across<0
+  const rate=boost?cap*4.5+24:braking?wheelBrake(v,t.brake):norm?t.drive*(i.flight?1.32:1):t.coast
+  const f=min(1,h*rate*craftLoadRatio(v,craftStats[v.kind])/max(.0001,hypot(dx,dz)))
+  v.speed+=dx*f
+  v.lateral+=dz*f
+}
+
 // Sweep in increments below half a metre. A blocked horizontal step can
 // still climb free, and a blocked climb can fly back out under a bridge.
 export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) {
@@ -444,7 +462,9 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   }
   if(v.kind==='hoverbike'&&(!input?.fire||v.ignition===false))v.bikeFiring=false
   const cruiseLimit=specialAirLimit(v)
-  const guided=guideInput(v,input)
+  const free=isDisc(v.kind)&&Number.isFinite(input?.moveYaw)&&!v.returning&&!v.expired
+  if(free){v.assist=null;v.spin=v.steer=0}
+  const guided=free?{...input,x:0,z:0}:guideInput(v,input)
   const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake&&!(v.grounded&&fixedWing(v.kind))
   const cruise=craftTune(v).speed
   const combatJet=fighter(v.kind)
@@ -454,6 +474,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
     const ceiling=v.grounded&&!combatJet?Infinity:airLimit
     const surface=boat?channel.y:flightFloor(v)
     const priorVy=v.vy
+    const forward=v.speed,side=v.lateral
     if(extra)fleetControls(v,guided,h,ceiling,surface)
     else controls(v,guided,h,ceiling,surface)
     // A controlled vertical approach can flare, but cannot cancel a late
@@ -466,7 +487,11 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
       v.vy=max(v.vy,min(-descent,priorVy+lift*h))
       if(gap<3)v.pitch*=Math.exp(-h*24*(1-gap/3))
     }
-    if(thrust){
+    if(free){
+      v.speed=forward
+      v.lateral=side
+      discTravel(v,input,h,min(airLimit,cruise*(thrust?2:1)),thrust)
+    }else if(thrust){
       const cap=v.grounded&&!v.vy?2*cruise:min(airLimit,2*cruise)
       v.speed=min(cap,v.speed+h*(cap*4.5+24))
       v.lateral*=Math.exp(-h*14)

@@ -1,6 +1,6 @@
 import {qualityName} from './quality.js'
 import {flightKeys,flies} from './flight-input.js'
-import {gunOf,isGunner,canMagnify,guided,hasSecondary,missileMode,fighter} from './gunnery.js'
+import {saucer,gunOf,isGunner,canMagnify,guided,hasSecondary,missileMode,fighter} from './gunnery.js'
 import {isMelee,isGun,isSniper,scopedRifle,fireInterval,fistHoldDelay,categoryOf,groups} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
@@ -170,6 +170,8 @@ function busy(on){
 function showMenu(reason=''){
   if(leaving||room){
     options.quality='mid'
+    options.stats=false
+    $('stats').hidden=true
     globalThis.tnIntro?.quality('mid')
     scene?.resize?.()
   }
@@ -896,7 +898,7 @@ function controls(){
   const driver=me?.vehicle
   const flight=flightKeys(driver&&me.kind,held)
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
-    yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,heavy:heavyInput(me,held('KeyQ')),
+    yaw:y,pitch:view.pitch,...(driver&&saucer(me.kind)&&{moveYaw:y}),wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,heavy:heavyInput(me,held('KeyQ')),
     ...(driver&&{coax,aimOffset:view.mountSight?.offset}),
     footBrake:driver&&state.vehicles.has(driver)&&held('KeyW')&&held('KeyS')||undefined,
     ...flight,...(me?.parachute&&{glideX:x,glideZ:z})}

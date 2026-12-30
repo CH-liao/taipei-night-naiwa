@@ -44,16 +44,19 @@ const mix=(a,b,u)=>a+(b-a)*u
 // Distances are metres in chassis space. A shore step begins at quay level,
 // half a metre above the waterline. Only powered machinery rides a lift.
 const profilesByKind={
-  mirage:['jet',2,.214],
   armored:['cab',2,.245],railtank:['track',1,.33],
-  jet:['jet',2,.201],stealth:['jet',2,.214],vtol:['jet',2,.193],
-  heli:['skid',1,.331],tandem:['skid',2,.24],gunship:['skid',3,.213],bizjet:['coach',2,.255],
   boat:['marine',1,.358],catamaran:['marine',1,.355],sub:['marine',1,.36],
   yacht:['deck',8,.222]
 }
 const utilitySills={
   excavator:[1.4,1,.34],semi:[1.145,1.34,.44],firetruck:[1.15,1.17,.43],
   ambulance:[1.15,.59,.36],bus:[1.04,.52,.46],amphibian:[.85,.37,.37]
+}
+// Fixed skid / wing root and door frame. Use the same contacts in reverse
+// on dismount. No deployable rail or telescoping platform on aircraft.
+const aircraftHolds={
+  heli:[.87,1.22],gunship:[.79,1.61],tandem:[1.12,1.54],bizjet:[1.04,1.51],
+  jet:[.89,1.12],stealth:[.95,1.14],mirage:[.95,1.14],vtol:[.98,1.18],
 }
 const stairsCache=new Map()
 function footpath(kind,seat,side,t,outer,landing,top){
@@ -63,6 +66,11 @@ function footpath(kind,seat,side,t,outer,landing,top){
     const supports=kind==='military'?[[1.11,.491]]:kind==='tank'?[[1.576,.754]]:[[1.456,1.203]]
     const steps=[{x:side*outer,y:0,z:landing},...supports.map(([x,y])=>({x:x*side,y,z:landing}))]
     return {type:'sill',steps,u:supports.length*Math.min(1,Math.max(0,(t-.215)/.295))}
+  }
+  if(aircraftHolds[kind]){
+    const [lip,hand]=aircraftHolds[kind]
+    const steps=[{x:side*outer,y:0,z:landing},{x:side*lip,y:top,z:landing}]
+    return {type:'sill',steps,brace:[lip-.08,hand,.27],u:Math.min(1,Math.max(0,(t-.215)/.295))}
   }
   if(kind==='b2'){
     // Step across the leading edge onto the wing root, then crouch

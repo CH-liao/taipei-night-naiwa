@@ -48,6 +48,9 @@ test('salvo keyboard, cradle and physical projectile reach 80 degrees and 384 m'
   close(g.pitch,Math.asin(dir.y))
   assert.ok(g.salvoRocket&&e.salvoRocket)
   for(let i=0;i<85&&w.projectileStep(g,dt);i++){}
+  const blast=w.events.findLast(e=>e.type==='boom')
+  assert.equal(blast.salvoRocket,true)
+  close(blast.radius,8.4)
   close(Math.hypot(g.x-e.x,g.y-e.y,g.z-e.z),384,.013)
   m.userData.dispose()
 })

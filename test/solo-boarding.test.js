@@ -57,6 +57,25 @@ test('F reserves a seat, walks to its door, waits for the full animation and rev
   assert.ok(w.free(p,{...p}))
 })
 
+test('boarding and exiting expose the player, even during remaining spawn protection',()=>{
+  for(const out of [false,true]){
+    const {w,p,v,step}=scene()
+    if(out){w.board(p,v,0,true);step(18)}
+    p.protect=3
+    w.act(p.id,'enter')
+    assert.equal(!!p.transfer.out,out)
+    step(Math.floor(p.transfer.duration/dt*(out?.94:.06)))
+    assert.ok(p.transfer)
+    assert.equal(p.protect,0)
+    const before=p.hp
+    w.hurt(p,40,null,0,{weapon:2,part:'head'})
+    assert.equal(before-p.hp,32)
+    w.hurt(p,300,null,0,{weapon:2,part:'body'})
+    assert.equal(p.hp,0)
+    assert.ok(!p.transfer&&!v._.boarding?.[0]&&!v.seats[0])
+  }
+})
+
 test('reservation clears on disconnect, invalidated transfer or death',()=>{
   for(const what of ['offline','away','dead']){
     const {w,p,v,step}=scene()

@@ -23,7 +23,7 @@ export function forwardThrust(i,speed,target,drive){
 // Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
 // altitude rate, vertical response, roll gain and lateral compliance.
 export const initialTrim={
-  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,32.4],ufo:[22.95,20.25,27,2.02,29.7],heli:[16,10,18,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[24,14,24,2.25,13]
+  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,32.4],ufo:[22.95,20.25,27,2.02,29.7],heli:[16,10,18,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[27,14,28,2.52,13]
 }
 const trim={
   frigate:[3.35,.72,4.4,.43,0,0,.049,.21],
@@ -37,7 +37,7 @@ const trim={
   vtol:[19,2.6,17,1.78,13,23,.33,.078],
   skycar:[18.8,4.7,25,1.85,10,16,.28,.063],
   jetpack:[16.5,10,14,2.67,12,28,.30,.125],
-  maglev:[21,4.5,12,2.3,0,27,.29,.19],
+  maglev:[23.5,4.5,15,2.56,0,27,.29,.19],
   jetski:[19,7,20,2.5,0,0,.21,.165],
   yacht:[2.05,.71,2.7,.51,0,0,.071,.235],
   catamaran:[15.3,5.8,17,1.39,0,0,.105,.182],
@@ -243,7 +243,7 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
     if(empty)lift=-2.35
     v.vy=slew(v.vy,lift,h*thrust*mass)
     const tilt=jet?atan2(v.vy,max(18,v.speed)):road?-.03*load:
-      hover?-.026*load:i.flight&&vertical?.28*vertical-.028*pace:-.12*pace+.008*v.vy-.045*load
+      hover?-.026*load:rotor||kind==='hive'?0:i.flight&&vertical?.28*vertical-.028*pace:-.12*pace+.008*v.vy-.045*load
     v.pitch=damp(v.pitch,grounded&&!road?0:tilt,jet?4.1:7,h)
   }
   const tilt=strafe?-.22*v.steer:-v.spin*roll*(.26+.74*pace)

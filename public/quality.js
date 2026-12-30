@@ -2,8 +2,15 @@
 export function freshOptions(stored){
   const options={...stored}
   delete options.quality
+  delete options.stats
   return options
 }
+// At altitude, reserve depth precision for thin road paint and roof trim.
+// Short camera arms near cover must still be able to see the player.
+export function glideNear(height,range){
+  return Math.max(.035,Math.min(1.5,(height-5)*.024,(range-1.5)*.15))
+}
+
 export function qualityName(value){
   return ['ultraLow','low','mid','high'].includes(value)?value:'mid'
 }

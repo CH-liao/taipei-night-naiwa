@@ -125,8 +125,9 @@ async function visit(data,mode,bootChoice,pending=false){
   }
   function input(key,value){
     const el=inputs.find(e=>e.dataset.setting===key)
-    if(value!==undefined){el.value=value;el.oninput()}
-    return el.value
+    const field=el.type==='checkbox'?'checked':'value'
+    if(value!==undefined){el[field]=value;el.oninput()}
+    return el[field]
   }
   function key(code){
     for(const type of ['keydown','keyup'])document.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),{code,key:code}))
@@ -177,7 +178,7 @@ test('the shipped quality selector lists four modes with Standard selected',()=>
 
 for(const [mode,old] of [['guest','high'],['login','low'],['profile','ultraLow']]){
   test(mode+' · manual quality survives respawn and reconnect, resets on leave and reload',async()=>{
-    const prefs={quality:old,volume:29,sensitivity:7,ui:1.1,contrast:true,keys:{KeyY:'BracketLeft'},keyVersion:4}
+    const prefs={quality:old,stats:true,volume:29,sensitivity:7,ui:1.1,contrast:true,keys:{KeyY:'BracketLeft'},keyVersion:4}
     const backup=JSON.stringify({rev:17,receipt:'saved-profile'})
     const data=new Map([['tn-options',JSON.stringify(prefs)],['tn-save','untouched'],['tn-save-v2',backup]])
     const page=await visit(data,mode)
@@ -188,6 +189,7 @@ for(const [mode,old] of [['guest','high'],['login','low'],['profile','ultraLow']
     gear.onclick()
     assert.equal(input('quality'),'mid')
     assert.equal(input('volume'),29)
+    assert.equal(input('stats'),false)
     input('volume','47')
     input('quality','ultraLow')
     $('back').onclick()
@@ -201,6 +203,9 @@ for(const [mode,old] of [['guest','high'],['login','low'],['profile','ultraLow']
     assert.equal($('panel').open,true)
     $('pauseSettings').onclick()
     assert.equal(input('quality'),'ultraLow')
+    input('stats',true)
+    assert.equal(page.live.stats,true)
+    assert.ok(!Object.hasOwn(JSON.parse(data.get('tn-options')),'stats'))
     for(const value of ['low','mid','ultraLow','high']){
       input('quality',value)
       render(value,100)
@@ -220,6 +225,8 @@ for(const [mode,old] of [['guest','high'],['login','low'],['profile','ultraLow']
     await page.enter(true)
     render('high',100)
     await page.leave()
+    assert.equal(page.live.stats,false)
+    assert.equal($('stats').hidden,true)
     render('mid')
     gear.onclick()
     assert.equal(input('quality'),'mid')

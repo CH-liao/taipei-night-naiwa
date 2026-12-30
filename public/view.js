@@ -23,7 +23,7 @@ import * as T from 'three'
 import {firstPersonKit,steeringHands} from './first-person.js'
 import {playerTags} from './player-tags.js'
 import {rearMirror} from './mirror.js'
-import {actorRange,loadControl,ultraRatio,qualityName} from './quality.js'
+import {glideNear,actorRange,loadControl,ultraRatio,qualityName} from './quality.js'
 import {assembleCity} from './city.js'
 import {buildRoadside} from './props.js'
 import {warmSportEffects} from './sport-wear.js'
@@ -792,7 +792,7 @@ function* assembleView(canvas,options){
       if(shell?.parent&&shell.visible)shell.userData.shatter?.(e,economy)
       return
     }
-    if(!e.forceBeam&&dist>(e.shotDown||e.forceWreck?300:e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
+    if(!e.forceBeam&&!(e.salvoRocket&&e.type==='boom'&&dist<425)&&dist>(e.shotDown||e.forceWreck?300:e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='boom'&&e.weapon!==7){
       if(e.plasma)plasmaImpact(e)
       if(blasts.emit(e))waterFx.splash({...e,speed:19})
@@ -1079,7 +1079,8 @@ function* assembleView(canvas,options){
       // into the same depth samples. Use the unobstructed chase arm as
       // headroom, keeping cockpit and compressed views close to the lens.
       const near=mount&&!rig.firstPerson&&!view.photo?Math.max(.035,Math.min(1.8,
-        (mount.y-6)*.023,(rig.range-2)*.16)):.035
+        (mount.y-6)*.023,(rig.range-2)*.16)):me.parachute&&!rig.firstPerson&&!view.photo?
+        glideNear(pos.y-ground(pos.x,pos.z,pos.y),rig.range):.035
       if(camera.fov!==fov||camera.near!==near){
         camera.near=near;camera.fov=fov;camera.updateProjectionMatrix()
       }

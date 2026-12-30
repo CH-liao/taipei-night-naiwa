@@ -320,7 +320,7 @@ test('P opens and closes the map, Y switches view, M tap requires a second confi
   assert.ok(view.settings.firstPerson&&panel.open&&!panel.map)
   assert.ok(menu.every(row=>row.hidden))
   choices.onclick({target:{closest:()=>({dataset:{choice:'3'}})}})
-    choices.onclick({target:{closest:()=>({dataset:{choice:'3'}})}})
+    choices.onclick({target:{closest:()=>({dataset:{choice:'2'}})}})
   assert.equal(menu[1].hidden,false)
   assert.ok(!menu[1].disabled)
   menu[1].onclick()
@@ -431,7 +431,7 @@ test('pointer release during a short menu cannot fire, reopen settings or submit
     menu[1].onclick()
     assert.ok(confirm.disabled)
     choices.onclick({target:{closest:()=>({dataset:{choice:'3'}})}})
-    choices.onclick({target:{closest:()=>({dataset:{choice:'3'}})}})
+    choices.onclick({target:{closest:()=>({dataset:{choice:'2'}})}})
     menu[1].onclick()
   }
   selectSpecial()

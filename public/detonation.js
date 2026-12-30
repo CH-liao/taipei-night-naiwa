@@ -15,7 +15,9 @@ export function detonation(world,scene=world){
   const trail=batch(group,'incandescent',sphere,768,.87,true)
   const ash=batch(group,'char',sphere,24,.81)
   const dust=batch(group,'dust',sphere,240,.31)
-  const all=[fire,smoke,debris,trail,ash,dust]
+  const flare=batch(group,'salvoFlash',sphere,24*21,.92,true)
+  group.getObjectByName('salvoFlash').material.fog=false
+  const all=[flare,fire,smoke,debris,trail,ash,dust]
   // Keep the light count constant to avoid shader recompilation mid-shot.
   const light=new T.PointLight(0xff9841,0,15,2)
   // The lobby hides world while prewarming shaders. Keep the same light
@@ -28,7 +30,7 @@ export function detonation(world,scene=world){
     const q=pool[cursor++%pool.length],{x,y,z}=e
     const wet=e.material==='water'||water.some(w=>abs(x-w.x)<w.w/2&&abs(z-w.z)<w.d/2&&y<w.y+.4)
     const speed=Math.hypot(e.vx||0,e.vz||0)||1
-    Object.assign(q,{x,y,z,age:0,wet,floor:wet?water[0].y:ground(x,z,y),scale:e.micro?.148:min(e.shotDown?2.4:1.55,max(.28,(e.radius||4)/5)),
+    Object.assign(q,{x,y,z,age:0,wet,salvo:!!e.salvoRocket,floor:wet?water[0].y:ground(x,z,y),scale:e.micro?.148:min(e.shotDown?2.4:1.55,max(.28,(e.radius||4)/5)),
       dx:(e.vx||0)/speed,dz:(e.vz||0)/speed,metal:e.metal||e.wreck,glass:e.material==='glass',wreck:e.wreck})
     return wet
   }
@@ -42,7 +44,17 @@ export function detonation(world,scene=world){
       q.age+=dt
       if(!wet&&y-floor<s*2.4)ash.add(0x160f10,x,floor+.014,z,1.9*s*min(1,life-a),.012,1.5*s*min(1,life-a))
       if(a>3.6)continue
-      const flash=(steady?20:76)*s*max(0,1-a*4)
+      if(q.salvo&&a<.68){
+        const fade=1-a/.68,glow=steady?.5:1
+        if(a<.33)flare.add(wet?0xcdfaff:0xffefad,x,y+1,z,s*(2.65-6*a),s*(2.8-6*a),s*(2.65-6*a),null,glow*(1-a/.33))
+        for(let j=0;j<(economy?10:20);j++){
+          const u=j*2.4,r=s*(.53+3*hash(j))*(1-fade**3)
+          axis.set(sin(u),.42+hash(j+1)*1.6,cos(u))
+          flare.add(wet?0x98eeff:hot[j%4],x+r*axis.x,y+.6+axis.y*r-4.9*a*a,z+r*axis.z,
+            .17*fade,.88*fade,.17*fade,axis,glow*fade)
+        }
+      }
+      const flash=(steady?20:q.salvo?156:76)*s*max(0,1-a*4)
       if(!wet&&flash>light.intensity){light.intensity=flash;light.position.set(x,y+.85,z)}
       const phase=min(1,a/.82),spread=sqrt(phase)*s
       if(a<.24&&!wet)fire.add(0xffec94,x,y+.3,z,s*(1.35-5*a))

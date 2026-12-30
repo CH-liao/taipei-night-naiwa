@@ -5,7 +5,7 @@ import {attractionHint} from './leisure.js'
 import {boostedLimit,rotationSpeed} from './fleet-craft-physics.js'
 import {coupleAngle} from './utility-kinematics.js'
 import {helicopter,nitrous} from './flight-input.js'
-import {guided,isGunner,canMagnify,hasSecondary,fighter,gunOf} from './gunnery.js'
+import {saucer,guided,isGunner,canMagnify,hasSecondary,fighter,gunOf} from './gunnery.js'
 import {groups,isMelee,isGun,scopedRifle,scopePower} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
 import {showroom} from './fleet-showroom.js'
@@ -17,7 +17,8 @@ import {navigate,setDestination} from './navigation.js'
 import {openAtlas,drawMap as map} from './atlas.js'
 import {boundaryGuide,canRollJet} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
-import {weapons,twoWheeler,marine,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,roadSpecs as vehicleStats,craftSpecs as craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
+import {callModels} from './summon-ui.js'
+import {fleetSpecs,weapons,twoWheeler,marine,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,roadSpecs as vehicleStats,craftSpecs as craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
 import {powerHit,damageText,killDetails} from './feedback.js'
 import {pvp} from './balance.js'
 import {startAudio,sound,volume} from './sfx.js'
@@ -36,6 +37,9 @@ const icons={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'
 for(const el of document.querySelectorAll('[data-icon],.settings'))el.innerHTML=icon(el.dataset.icon||'settings')
+const guideContent=$('guide')?.content
+for(const el of guideContent?.querySelectorAll('[data-vehicle-count]')??[])el.textContent=Object.keys(fleetSpecs).length
+for(const el of guideContent?.querySelectorAll('[data-summon-count]')??[])el.textContent=callModels.length
 export const options={quickWheel:true,reverseWheel:false,dragRight:false,keyTurn:1,volume:40,sensitivity:4,horizontal:1,vertical:1,hip:1,ads:1,scope:1,follow:'hold',delay:1.5,turnSpeed:3,firstPerson:false,distance:1,fov:60,shoulder:1,mute:false,quality:'mid',steady:false,stats:false,
   keys:{},color:-1,outfit:0,cross:'ring',reticle:'#ffffff',numbers:true,contrast:false,ui:1,
   combat:100,motors:100,outdoor:100,voices:100}
@@ -474,7 +478,7 @@ export function hud(me,state,room,view){
   const special=state.craft.get(me.vehicle),car=special??state.vehicles.get(me.vehicle)
   const {item,shop,open,shelf,booth,serving}=useTarget(me,state)
   const time=cityTime(room.tick/30)
-  update('clock',keyHint(options.keys,'P 地圖 M 招喚載具 Y 切換視角 Tab 選槍'))
+  update('clock',keyHint(options.keys,'P 地圖 M 召喚載具 Y 切換視角 Tab 選槍'))
   navigate(room,me,state)
   const spec=me.job&&contracts[me.job.kind],step=spec?.steps[me.job.index]
   const nav=room.nav
@@ -515,7 +519,7 @@ export function hud(me,state,room,view){
   const meter=boost?'<div class="nitro"><i style="width:'+charge+'%"></i></div><small>'+
     (car.boost>0?'推進中':charge===100?keyHint(options.keys,car.kind==='skycar'&&car.deploy<.99?'E 展翼後按 X':'X 氮氣就緒'):'氮氣 '+charge+'%')+'</small>':''
   const riderAmmo=me.rideGun?'<br>'+w.name+'　<b data-rider-ammo>'+count+'</b> / '+mag.reserve+(me.reload?' · 裝填中':''):''
-  const kit=car?specs[car.kind].name+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
+  const kit=car?specs[car.kind].name+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&!saucer(car.kind)&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
     w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+motor
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
@@ -571,7 +575,7 @@ export function hud(me,state,room,view){
   }
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
-      car.stall?'失速　W 加速恢復升力':'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退')+'　Ctrl 爬升　Shift 下降　X 噴射'+
+      car.stall?'失速　W 加速恢復升力':(saucer(car.kind)?'WASD 隨視角移動': 'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退'))+'　Ctrl 爬升　Shift 下降　X 噴射'+
         (isGunner(car,me)?'　左鍵開火':'')+(!me.rideGun&&!fighter(car.kind)&&guided(car.kind)?'　右鍵或 L 鎖定':'')
 
   }
