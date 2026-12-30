@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
+import {groups,isThrowable} from '../public/arsenal.js'
 import {gunOf,stations,hasSecondary,guided} from '../public/gunnery.js'
 import {stationStep,mountedInput} from '../mounted-guns.js'
 const dt=1/30
@@ -130,7 +131,7 @@ test('UFO beam burns through one full tank, without transferring heat or repeati
   assert.equal(bursts,1)
 })
 
-for(const kind of ['bike','superbike','naked','dirtbike','cruiser','motogp','maglev','hoverbike']){
+for(const kind of ['bike','superbike','naked','dirtbike','cruiser','motogp','maglev']){
   test(kind+' · shoot across the moving bike, reload, holster, retain seat and heading',()=>{
     const w=new World(),p=w.add('r','solo'),v=w.act(p.id,'callCraft',kind)
     Object.assign(v,{x:300,y:0,z:-940,yaw:0})
@@ -161,16 +162,37 @@ for(const kind of ['bike','superbike','naked','dirtbike','cruiser','motogp','mag
     }
     w.act(p.id,'equip',0)
     assert.ok(!p.rideGun)
-    if(kind==='hoverbike'){
-      w.input(p.id,{yaw:v.yaw,pitch:0,fire:true})
-      w.step(dt)
-      assert.equal(v.rounds,3)
-    }
     w.act(p.id,'equip',2)
     w.leave(p,null,true)
     assert.ok(!p.rideGun&&!p.vehicle)
   })
 }
+
+test('hoverbike only fires mounted weapons and retains stored sidearms and throwables',()=>{
+  for(const held of [...groups[1],...groups[2],...groups[7]]){
+    const w=new World(),p=w.add('r','solo'),v=w.act(p.id,'callCraft','hoverbike')
+    w.act(p.id,'equip',held)
+    assert.equal(p.weapon,held)
+    const before=structuredClone(p.inventory[held])
+    if(isThrowable(held)){p.primed=true;p.charge=.7}
+    w.board(p,v,0,true)
+    assert.equal(p.vehicle,v.id)
+    assert.ok(!p.rideGun&&!p.primed&&!p.charge)
+    for(const k of [...groups[1],...groups[2],...groups[7]]){
+      w.act(p.id,'equip',k)
+      assert.equal(p.weapon,held)
+      assert.ok(!p.rideGun)
+    }
+    w.input(p.id,{yaw:v.yaw,pitch:0,fire:true,flight:true})
+    w.step(dt)
+    assert.equal(v.rounds,3)
+    assert.ok(!w.events.some(e=>e.id===p.id&&(e.type==='shot'||e.type==='throw')))
+    assert.deepEqual(p.inventory[held],before)
+    w.leave(p,null,true)
+    assert.ok(!p.vehicle&&!p.rideGun)
+    assert.equal(p.weapon,held)
+  }
+})
 
 test('four wheels and jet skis reject handheld fire',()=>{
   for(const kind of ['sedan','jetski']){

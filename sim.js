@@ -20,7 +20,7 @@ import {WEAPON,groups,riderWeapon,categoryOf,isMelee,isGun,defaultSlots,spool,re
 import {stepSupplies,markSpawnSupply} from './supply-system.js'
 import {callCraft,stepSummons} from './summon-system.js'
 import {shops,spawns,spawn,walks,routes,parked,ground,bounds,district,benches,nearbyPoles,docks,airBounds,water} from './public/map.js'
-import {weapons,supplies,marine,riding,twoWheeler,fleetPrices,fleetSpecs,atShelf,seatPose,seatSide,roadSpecs as vehicleStats,moveBody,carTop,walkBody,bodyRadius as radius,vehicleContact as contact,maxHealth as health,heavyInput,entrySeat,nearestCar,nearestPickup,canSupply,ammoCapacity,ammoOffer,supplyField,carPrices,craftSpecs as craftStats,isThrowable,throwCount,throwOffer,dropSurface,safeExitSpeed,emptyDamage,repairCost,setVehicleHealth,carShell} from './public/rules.js'
+import {weapons,supplies,marine,riding,twoWheeler,canUseRiderGun,fleetPrices,fleetSpecs,atShelf,seatPose,seatSide,roadSpecs as vehicleStats,moveBody,carTop,walkBody,bodyRadius as radius,vehicleContact as contact,maxHealth as health,heavyInput,entrySeat,nearestCar,nearestPickup,canSupply,ammoCapacity,ammoOffer,supplyField,carPrices,craftSpecs as craftStats,isThrowable,throwCount,throwOffer,dropSurface,safeExitSpeed,emptyDamage,repairCost,setVehicleHealth,carShell} from './public/rules.js'
 import {parkedCraft,navigate,bearing} from './public/flight.js'
 import {crossing} from './public/obstacles.js'
 import {jumpBufferMs,fly,touchdownSpeed,descentGravity,land,limitCeiling,movePlayer,supportHeight,walkAxes} from './public/locomotion.js'
@@ -518,7 +518,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       return
     }
     if (p.vehicle) {
-      if(twoWheeler(p.kind)){
+      if(canUseRiderGun(p.kind)){
         if(op==='equip'&&Number.isInteger(value)&&p.inventory[value]&&(value===0||riderWeapon(value))){
           if(value===p.weapon&&p.rideGun===!!value)return
           if(value!==p.weapon)selectArms(p,value)
@@ -1128,7 +1128,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       a._.swing = null
       a.exitConfirm = 0
       a._.jump = false
-      a.rideGun=twoWheeler(v.kind)&&!stations[v.kind]&&riderWeapon(a.weapon)
+      a.rideGun=canUseRiderGun(v.kind)&&!stations[v.kind]&&riderWeapon(a.weapon)
       if(a.rideGun)a.gunYaw=v.yaw
       if (twoWheeler(v.kind)||craftStats[v.kind]||stations[v.kind]) Object.assign(a._, { input: {}, press: null, launch: false, mountPress:null })
       if(stations[v.kind])v._.servo=null

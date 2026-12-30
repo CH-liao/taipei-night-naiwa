@@ -6,7 +6,7 @@ import {spendHeavy,paneHits,confirmArmor} from './mounted-guns.js'
 import {guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
 import {WEAPON,riderWeapon,isMelee,isGun,isLauncher,smokeBetween,dispersion,reloadDuration,fireInterval,fistHoldDelay} from './public/arsenal.js'
 import {resetFleetCondition} from './summon-system.js'
-import {weapons,contactRange,marine,twoWheeler,riderEye,seatSide,roadSpecs as vehicleStats,traceWall,traceScene,traceCar,eyeHeight,walkBody,bodyRadius as radius,vehicleContact as contact,craftSpecs as craftStats,lockPoint,isThrowable,launchThrow,stepThrow,vehicleHealth} from './public/rules.js'
+import {weapons,contactRange,marine,canUseRiderGun,riderEye,seatSide,roadSpecs as vehicleStats,traceWall,traceScene,traceCar,eyeHeight,walkBody,bodyRadius as radius,vehicleContact as contact,craftSpecs as craftStats,lockPoint,isThrowable,launchThrow,stepThrow,vehicleHealth} from './public/rules.js'
 import {bearing,acquire} from './public/flight.js'
 import {land,supportHeight} from './public/locomotion.js'
 import {strikePeak} from './public/feedback.js'
@@ -159,7 +159,7 @@ export class Combat {
 
   attack(p, i) {
     if(!p.hp||p.bail||p._.offlineSince!==undefined)return
-    if(p.vehicle&&!(p.rideGun&&twoWheeler(p.kind)&&riderWeapon(p.weapon)))return
+    if(p.vehicle&&!(p.rideGun&&canUseRiderGun(p.kind)&&riderWeapon(p.weapon)))return
     if(this.recovery&&p.weapon>=WEAPON.BAT)return
     const k = p.weapon, w = weapons[k], mag = p.inventory[k]
     if(!w||!mag)return

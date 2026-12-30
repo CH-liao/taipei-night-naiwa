@@ -126,6 +126,10 @@ async function mounted(kind,seat=0,keys={}){
 for(const kind of Object.keys(stations))test(kind+' • R magnifies without switching or locking and the wheel cycles mounted pairs',async()=>{
   const {scroll,tick,down,up,view,actions,render,move,panel}=await mounted(kind)
   const paired=hasSecondary(kind)
+  if(kind==='hoverbike'){
+    for(const key of ['Digit1','Digit2','Digit3','Digit8','Tab']){down(key);up(key)}
+    assert.ok(!actions().some(p=>p.action==='equip'))
+  }
   const start=tick()
   down('KeyR')
   tick()
@@ -153,7 +157,7 @@ for(const kind of Object.keys(stations))test(kind+' • R magnifies without swit
 })
 
 test('handheld reload and excavator controls keep priority outside mounted gunnery',async()=>{
-  const bike=await mounted('hoverbike')
+  const bike=await mounted('bike')
   bike.change({rideGun:true,weapon:2})
   bike.down('KeyR')
   assert.equal(bike.tick().coax,false)

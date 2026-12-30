@@ -20,7 +20,7 @@ import {gestures} from './gestures.js'
 import {prediction} from './motion.js'
 import {autoFullscreen,exitScreen} from './fullscreen.js'
 import {shotCue,ordnanceCue,contactPoint,impactCue,combatHistory,confirmation,hitBearing,surface} from './feedback.js'
-import {weapons,heavyInput,useTarget,riding,twoWheeler,fleetSpecs,craftSpecs as craftStats} from './rules.js'
+import {weapons,heavyInput,useTarget,riding,canUseRiderGun,fleetSpecs,craftSpecs as craftStats} from './rules.js'
 import {gunPreview,firearm} from './gun-preview.js'
 import {clientVersion,maintenanceNote,profileBackups,updatePage} from './release.js'
 
@@ -790,7 +790,7 @@ window.addEventListener('wheel',e=>{
     input()
     return
   }
-  if(!options.quickWheel||me.vehicle&&!twoWheeler(me.kind)||e.ctrlKey)return
+  if(!options.quickWheel||me.vehicle&&!canUseRiderGun(me.kind)||e.ctrlKey)return
   e.preventDefault()
   const now=performance.now()
   if(now-scrollAt<100)return
@@ -1105,7 +1105,7 @@ document.addEventListener('keydown',e=>{
     movement.roll?.(controls(),me,performance.now())
     act('dodge')
   }
-  if(me.vehicle?twoWheeler(me.kind)&&/^Digit[1-3]$/.test(code):/^Digit[1-8]$/.test(code)){
+  if(me.vehicle?canUseRiderGun(me.kind)&&/^Digit[1-3]$/.test(code):/^Digit[1-8]$/.test(code)){
     const k=me.vehicle&&code==='Digit1'?0:slotWeapon(me,Number(code.at(-1))-1,room.drops)
     if(!me.inventory[k])notify(keyHint(options.keys,missingHint(k,room.drops)))
     else act('equip',k)

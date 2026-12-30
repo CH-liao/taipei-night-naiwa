@@ -132,6 +132,7 @@ export const craftSpecs={...craftStats,...newCraft,
 }
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
 export const twoWheeler=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||kind==='maglev'||kind==='hoverbike'
+export const canUseRiderGun=kind=>twoWheeler(kind)&&kind!=='hoverbike'
 export const riding=kind=>twoWheeler(kind)||kind==='jetski'
 export const riderEye=1.06
 export const fleetSpecs={...roadModels,...craftSpecs,...titanRoad}

@@ -18,7 +18,7 @@ import {openAtlas,drawMap as map} from './atlas.js'
 import {boundaryGuide,canRollJet} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
 import {callModels} from './summon-ui.js'
-import {fleetSpecs,weapons,twoWheeler,marine,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,roadSpecs as vehicleStats,craftSpecs as craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
+import {fleetSpecs,weapons,canUseRiderGun,marine,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,roadSpecs as vehicleStats,craftSpecs as craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
 import {powerHit,damageText,killDetails} from './feedback.js'
 import {pvp} from './balance.js'
 import {startAudio,sound,volume} from './sfx.js'
@@ -607,8 +607,8 @@ export function hud(me,state,room,view){
       guidance=coupleAngle(car)==null?'沿橘線倒車對準牽引銷':Math.hypot(car.speed,car.lateral)>.55?'已對準 · 請停穩':'已對準 · 按 E 接掛'
     if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance
   }
-  if(car&&twoWheeler(car.kind)&&!me.exitConfirm){
-    if(me.rideGun)guidance='左鍵射擊　右鍵瞄準　R 裝填　1 '+(car.kind==='hoverbike'?'切回車載武器':'收槍')+'　2 手槍　3 衝鋒槍'
+  if(car&&canUseRiderGun(car.kind)&&!me.exitConfirm){
+    if(me.rideGun)guidance='左鍵射擊　右鍵瞄準　R 裝填　1 收槍　2 手槍　3 衝鋒槍'
     else guidance+='　2 手槍　3 衝鋒槍'
   }
   if(special&&me.seat>0&&isGunner(car,me))guidance='左鍵開火　右鍵鎖定飛彈　F 離座'
