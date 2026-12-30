@@ -77,15 +77,19 @@ test('101 podium supports the tower without blocking the crossing, signals or sp
   assert.equal(flightFloor(pad),roof)
   assert.ok(!craftBlocked({...pad,y:roof},[]))
 })
-for(const [kind,km] of [['heli',180],['gunship',205],['jetpack',120]]){
+for(const [kind,km,peak] of [['heli',180,207],['gunship',205,230],['jetpack',120,144]]){
   test(kind+' absolute horizontal limit, stock, tuned, nitro and lateral input',()=>{
     for(const mod of [0,2]){
       const v=craft(kind,{y:80,mod,kit:mod?2048:0,vy:0})
-      for(let n=0;n<230;n++){
+      for(let n=0;n<250;n++){
         const boost=n>=180
         Object.assign(v,{x:360,z:-1445})
         navigate(v,{z:1,x:boost?.72:0,flight:true,sprint:boost,nitro:boost,jump:boost,crouch:boost},dt,[],()=>assert.fail(),()=>true)
-        assert.ok(Math.hypot(v.speed,v.lateral)*3.6<=km+1e-6)
+        const cap=km+(peak-km)*(v.boost?1:(v.boostFade||0)/.38)
+        const actual=Math.hypot(v.speed,v.lateral)*3.6
+        assert.ok(actual<=cap+1e-6)
+        assert.ok(Math.abs(dashLimit(v,true)*3.6-cap)<1e-6)
+        if(n===198)assert.ok(Math.abs(actual-peak)<.01)
         if(n===179)assert.ok(Math.abs(v.speed*3.6-km)<.001)
       }
       assert.equal(Math.round(dashLimit(v,true)*3.6),km)

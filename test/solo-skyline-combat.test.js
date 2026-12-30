@@ -62,10 +62,15 @@ for(const [kind,km] of Object.entries({jet:425,mirage:527,stealth:534,vtol:429})
       if(k>=150)assert.equal(v.vy,0)
       else if(k===149)assert.ok(v.vy<0&&v.vy>-.05)
       else assert.ok(v.vy< -1.5)
+      const peak={jet:510,mirage:606,stealth:598,vtol:493}[kind]
       v.boost=.8;v.lateral=22;v.mod=3
-      for(let i=0;i<30;i++){
+      for(let i=0;i<42;i++){
         step({z:1,x:.3,sprint:true})
-        assert.ok(Math.hypot(v.speed,v.lateral)*3.6<=km+.001)
+        const cap=km+(peak-km)*(v.boost?1:(v.boostFade||0)/.38)
+        const actual=Math.hypot(v.speed,v.lateral)*3.6
+        assert.ok(actual<=cap+.001)
+        if(i===16)assert.ok(Math.abs(actual-peak)<.01)
+        if(i===41)assert.ok(actual<=km+.001)
       }
     }
   })
