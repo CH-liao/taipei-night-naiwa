@@ -1,7 +1,7 @@
-export const formation={hive:{duration:10,cooldown:23,count:4},mirage:{duration:5,cooldown:20,count:3}}
+export const formation={hive:{duration:10,cooldown:23,count:4},mirage:{duration:30,cooldown:10,count:3}}
 // Offsets are level in world space even while the pilot banks.
 export function formationPoint(v,index){
-  const t=formation[v.kind].duration-v.wingLeft
+  const t=Math.min(v.kind==='mirage'?5:10,formation[v.kind].duration-v.wingLeft)
   const f=v.kind==='mirage'?1:Math.min(1,t*2),a=index*Math.PI/2+t*.46+.78
   const drone=v.kind==='hive'
   const x=drone?Math.sin(a)*(10.5+9*f):(index-1)*(11+t*.8)*f

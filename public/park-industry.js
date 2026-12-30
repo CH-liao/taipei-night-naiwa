@@ -2,7 +2,7 @@
 // Use the same volumes for contacts, line of sight and streamed artwork.
 const {PI,sin,cos,sqrt}=Math
 const ticket='星光售票亭',server='南港 AI 運算中心',guard='南港保全',charger='太陽能充電站'
-const menus=['焦糖爆米花','星雲棉花糖','星球氣球車','星光紀念品','海鹽爆米花','彩虹棉花糖']
+const menus=['焦糖爆米花','星雲棉花糖','星球氣球車','星光紀念品','海鹽爆米花','彩虹棉花糖','炭烤玉米','星空氣泡飲','夜光章魚燒','芒果雪花冰','烤糰子','星砂奶茶','起司熱狗','草莓霜淇淋','星環串燒','銀河冰沙']
 const carousel='賽博旋轉木馬'
 // Four bell strikes per cycle. Audio and moving jets use room seconds.
 export const fountainBeat=Math.PI/6
@@ -178,7 +178,8 @@ export function installParkIndustry({solid,decor}){
   const deck=drum('carouselDeck',x,z,7.75,1.15)
   feature('carousel',x,z,deck,{crown,rails:guards(deck,'carouselRail',1.43),text:carousel})
   keep(x,z,24,24)
-  for(const [i,[x,z]] of [[-48,-744],[-35,-762],[5,-815],[123,-824],[121,-884],[26,-882]].entries()){
+  for(const [i,[x,z]] of [[-48,-744],[-35,-762],[5,-815],[123,-824],[121,-884],[26,-882],
+    [12,-745],[28,-745],[-44,-820],[-20,-820],[76,-820],[92,-820],[52,-880],[68,-880],[149,-874],[165,-874]].entries()){
     feature('stall',x,z,body('parkCart',x,z,4.2,2.86,3.6),{i,text:menus[i]})
     keep(x,z+1,6,7)
   }
@@ -187,12 +188,12 @@ export function installParkIndustry({solid,decor}){
   for(const [x,z,w,d] of [[-44,-748,44,12],[-44,-762,14,16],[-30,-758,38,10],
     [54,-811,194,11],[24,-816,9,56],[51,-800,11,35],[106,-814,9,56],
     [85,-832,10,40],[85,-886,10,48],[74,-880,129,11],
-    [33,-865,11,39],[126,-860,11,49],[121,-894,10,24],[61,-900,110,9]]){
+    [33,-865,11,39],[126,-860,11,49],[121,-894,10,24],[61,-900,110,9],[20,-741,34,10],[-34,-816,44,9],[147,-829,10,38],[157,-870,27,9],[163,-849,9,40]]){
     feature('walkway',x,z,null,{w,d})
   }
   // Interrupted rail sections keep each of the footpaths permeable.
   for(const [x,z] of [[-64,-760],[-36,-738],[29,-868],[59,-868],[110,-861],[133,-861],
-    [15,-902],[43,-902],[71,-902],[99,-902],[8,-803],[103,-792]]){
+    [15,-902],[43,-902],[71,-902],[99,-902],[8,-803],[103,-792],[20,-751],[36,-738],[-52,-812],[-28,-812],[60,-886],[76,-886],[148,-838],[163,-858],[161,-837]]){
     feature('fence',x,z,body('parkFence',x,z,9,.18,1.2))
     if(x===43||x===59||x===99){
       const feet=[-1,1].map(s=>body('shadePost',x+s*4.38,z,.18,.18,1.97,1.2))

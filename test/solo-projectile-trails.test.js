@@ -43,8 +43,8 @@ function endpoint(mesh,index,end,p){
     return
   }
   const alpha=data[j+3]-(p.tankShell?1:p.chain||p.voice==='chain'?2:0)
-  assert.ok(alpha>0&&alpha<.15)
-  const factor=p.gravityOrb?-5:p.tankShell?-10:p.salvoRocket?18:p.vehicleRocket||p.chain||p.voice==='chain'?3:1
+  assert.ok(alpha>0&&alpha<(p.skyStrike?.25:.15))
+  const factor=p.skyStrike?.56/.052:p.gravityOrb?-5:p.tankShell?-10:p.salvoRocket?18:p.vehicleRocket||p.chain||p.voice==='chain'?3:1
   assert.ok(data[j+11]/factor>0&&data[j+11]/factor<.11)
 }
 

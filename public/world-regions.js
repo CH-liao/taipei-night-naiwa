@@ -1,3 +1,4 @@
+import {airportServices} from './airport-services.js'
 // Metres. Shared footprints and analytic surfaces, independent of the render cache.
 import {wetAt,worldBounds} from './world-coast.js'
 import {buildFrontier,frontierRegion,cutY,inCut,spurY,spurs,viaductY,extensionHeight} from './frontier.js'
@@ -272,6 +273,7 @@ for(let i=0;i<4;i++){
 }
 solid(679,-702,11,11,36,0,'tower')
 solid(679,-702,17,17,7,36,'glass')
+decor.push(...airportServices)
 solid(440,-687,212,14,8,0,'glass')
 sign(444,-695,6,'松山空港　國內線')
 decor.push({kind:'stand',x:276,y:0,z:-703},gate)

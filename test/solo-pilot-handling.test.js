@@ -93,7 +93,7 @@ test('gunship full speed blades advance without quarter-turn strobing at common 
       const prev=rotor.rotation.y
       m.userData.update(v,1,1/fps,15,-1)
       const angle=(rotor.rotation.y-prev+Math.PI*2)%(Math.PI*2)
-      assert.ok(angle*fps>43.2&&Math.abs(Math.sin(2*angle))>.1)
+      assert.ok(angle>0&&angle<Math.PI/4&&Math.abs(angle*fps-16.5)<1e-6)
       assert.equal(m.getObjectByName('rotorExposure').visible,true)
     }
   }finally{m.userData.dispose()}

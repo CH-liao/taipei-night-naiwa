@@ -243,7 +243,7 @@ export function installStreetDetail(env,reserves){
   row('ntu','lamp',1,[[31,498],[64,497],[74,539],[179,488],[182,543]])
   // Interior shade and food stops along the park's north promenade.
   // Keep the axis of each paved walk clear for approach and boarding.
-  row('park','tree',1,[20,30,40,50,60,70,120].map(x=>[x,-912]))
+  row('park','tree',1,[20,30,40,50,60,70,80,94,104,120,132,156].map(x=>[x,-912]))
   row('park','tree',1,[20,40,50,60,100,110,130].map(x=>[x,-892]))
   row('park','tree',1,[[60,-853],[100,-853],[110,-853],[70,-820]])
   row('park','rest',1,[[25,-907],[55,-907],[110,-889],[66,-851]])

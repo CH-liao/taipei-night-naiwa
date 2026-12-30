@@ -1,4 +1,4 @@
-import {attractionAt} from './public/leisure.js'
+import {attractionAt,parkBeat} from './public/leisure.js'
 import {rides,boardSeat,ridePose,waitSeconds} from './public/rides.js'
 
 function settle(p){
@@ -23,10 +23,14 @@ export function exitAttraction(w,p,disconnect=false){
   settle(p)
 }
 function board(w,p,r,seat){
-  if([...w.players.values()].some(a=>a.attraction===r.id&&a.cabin===seat)){
+  const occupied=new Set([...w.players.values()].filter(a=>a.attraction===r.id).map(a=>a.cabin))
+  const capacity=r.id==='orbit'?8:r.id==='coaster'?4:1
+  while(occupied.has(seat)&&seat<capacity-1)seat++
+  if(occupied.has(seat)){
     p._.queueRide=null
     return w.notice(p.id,'座位使用中，請等候下一班')
   }
+  p._.lastBeat=-1;p._.stars=0
   p.attraction=r.id;p.cabin=seat;p._.queueRide=null
   p.action='chair';p.age=0
   settle(p)
@@ -36,6 +40,13 @@ function board(w,p,r,seat){
 // from an input packet. A queued player remains on foot and can walk away.
 export function parkAction(w,p,op){
   if(p.arcade||p.attraction){
+    if(p.attraction&&op==='parkBeat'){
+      const {beat,open}=parkBeat(w.time)
+      if(p._.lastBeat===beat)return true
+      p._.lastBeat=beat
+      if(open)p._.stars++
+      w.notice(p.id,(open?'★ 命中！':'錯過了！')+'　本趟集星 '+p._.stars)
+    }
     if(op==='enter'||op==='leaveArcade')exitAttraction(w,p)
     return true
   }

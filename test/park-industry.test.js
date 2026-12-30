@@ -41,7 +41,7 @@ test('gates, services, benches and gardens have indexed contacts and registered 
   for(const part of ['ticket','arch','fountain','carousel','bench','garden','guide','fence','paving']){
     assert.ok(select(part).length,part)
   }
-  assert.equal(new Set(select('stall').map(a=>a.text)).size,6)
+  assert.equal(new Set(select('stall').map(a=>a.text)).size,16)
   assert.equal(select('carousel').length,1)
   for(const a of sites){
     if(a.text)assert.ok(parkIndustryLabels.includes(a.text))

@@ -6,10 +6,12 @@ export const wheel={x:42,z:-841,y:22.55,r:19.7,hang:2.55,seats:16,period:168}
 const lift=8,pause=1.5,travel=29,dock=7.5,brake=8.7
 const plunge=sqrt(2*(travel-brake)/g),speed=g*plunge,stop=2*brake/speed
 export const dropPeriod=dock+lift+pause+plunge+stop
+export const orbitPeriod=34.5
 export const rides=[
   {id:'wheel',name:'巨型光環摩天輪',x:wheel.x,z:wheel.z+3},
   {id:'coaster',name:'磁浮光軌雲霄飛車',x:54,z:-786},
-  {id:'drop',name:'極限自由落體光塔',x:126,z:-838}
+  {id:'drop',name:'極限自由落體光塔',x:126,z:-838},
+  {id:'orbit',name:'天際星環飛椅',x:150,z:-849}
 ]
 export const rideLabels=rides.map(b=>b.name).concat('夜線未來樂園 · CYBER PARK')
 
@@ -87,6 +89,12 @@ export function ridePose(id,t,seat=0){
     const a=wheelAngle(t,seat)
     return {x:wheel.x+wheel.r*sin(a),y:wheel.y-wheel.r*cos(a)-wheel.hang,z:wheel.z,yaw:0,pitch:0,roll:0}
   }
+  if(id==='orbit'){
+    // Ease through three revolutions, returning to the same boarding bay at rest.
+    const u=max(0,(wrap(t,orbitPeriod)-dock)/(orbitPeriod-dock))
+    const a=turn*(seat/8+3*u)-3*sin(turn*u),rise=sin(PI*u)**2
+    return {x:150+6.3*sin(a),z:-858+6.3*cos(a),y:.43+14*rise,yaw:a+PI/2,pitch:0,roll:-.22*rise}
+  }
   if(id==='drop')return {x:126,z:-841,y:.38+dropHeight(t),yaw:0,pitch:0,roll:0}
   if(id==='coaster'){
     const u=trailing(angleAt(t),seat*3.22),p=curve(u)
@@ -101,13 +109,13 @@ export function waitSeconds(id,t){
     const interval=wheel.period/wheel.seats,phase=wrap(t,interval)
     return phase<=3.1||interval-phase<=3.1?0:interval-phase-3.1
   }
-  const period=id==='drop'?dropPeriod:coasterPeriod,phase=wrap(t,period)
+  const period=id==='drop'?dropPeriod:id==='orbit'?orbitPeriod:coasterPeriod,phase=wrap(t,period)
   return phase<=dock?0:period-phase
 }
 export function boardSeat(id,t){
   if(waitSeconds(id,t)>0)return null
   if(id==='wheel')return wrap(-Math.round(t*wheel.seats/wheel.period),wheel.seats)
-  return id==='coaster'||id==='drop'?0:null
+  return id==='coaster'||id==='drop'||id==='orbit'?0:null
 }
 
 // Invert the ellipse at this point and use the normal distance to the
@@ -150,6 +158,7 @@ export function installRides({solid,decor,crossesRoad}){
     }
   }
   add('wheelAxle',wheel.x,wheel.z,2.6,8.85,2.64,wheel.y-1.32,silver)
+  add('orbitSpire',150,-858,1.68,1.68,21,0,frame)
   add('dropShaft',126,-844,3.52,3.4,32.2,0,frame)
   add('dropCap',126,-844,6.8,5.5,1.8,32.2,silver)
   for(const s of [-1,1])add('dropGuide',126+s*1.84,-842.24,.38,.45,32.2,0,blue)

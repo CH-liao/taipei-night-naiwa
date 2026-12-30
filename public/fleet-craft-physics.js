@@ -23,18 +23,18 @@ export function forwardThrust(i,speed,target,drive){
 // Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
 // altitude rate, vertical response, roll gain and lateral compliance.
 export const initialTrim={
-  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,32.4],ufo:[22.95,20.25,27,2.02,29.7],heli:[16,10,18,1.6,10],jet:[18,1.6,18,1.27,17],boat:[16,5,28,1.9,0],hoverbike:[27,14,28,2.52,13]
+  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,32.4],ufo:[22.95,20.25,27,2.02,29.7],heli:[16,10,18,1.6,10],jet:[18,1.6,18,1.27,30],boat:[16,5,28,1.9,0],hoverbike:[27,14,28,2.52,13]
 }
 const trim={
   frigate:[6.8,1.12,7.7,.74,0,0,.049,.21],
   hive:[11,8,16,1.55,22,38,.09,.36],
-  mirage:[15.8,1.93,19,1.96,24,32,.71,.097],
+  mirage:[15.8,1.93,19,1.96,42,63,.71,.097],
   b2:[12.5,1.8,14,1.34,15,19,.53,.036],
-  stealth:[15.6,2.15,15,1.08,18,18,.66,.045],
+  stealth:[15.6,2.15,15,1.08,32,44,.66,.045],
   bizjet:[8.7,1.55,8.8,.74,10,9,.51,.034],
   gunship:[11.1,6,14,1.86,8.5,15,.157,.078],
   tandem:[7.3,3.9,9,.83,6.5,11,.17,.132],
-  vtol:[19,2.6,17,1.78,13,23,.33,.078],
+  vtol:[19,2.6,17,1.78,24,46,.33,.078],
   skycar:[26,4.7,29,2.35,13,24,.28,.063],
   jetpack:[16.5,10,14,2.67,12,28,.30,.125],
   maglev:[23.5,4.5,15,2.56,0,27,.29,.19],
@@ -58,10 +58,12 @@ export function craftTune(v){
   if(!options[slot]){
     const [drive,coast,brake,yawRate,climb,thrust,roll,slip]=trim[kind]??initialTrim[kind]
     const brakes=(1+.06*level)*(retarder?1.067:1)
+    const engineTune=base=>base*(1+.07*level)*(engine?1.055:1)
     options[slot]=Object.freeze({
       speed:craftSpecs[kind].speed*(1+.04*level)*(engine?1.025:1),
-      drive:drive*(1+.07*level)*(engine?1.055:1),
-      ...(kind==='skycar'&&{roadDrive:18.8*(1+.07*level)*(engine?1.055:1),roadYaw:1.85*(1+.03*level)}),
+      drive:engineTune(drive),
+      ...(runwayDrive[kind]&&{runway:engineTune(runwayDrive[kind])}),
+      ...(kind==='skycar'&&{roadDrive:engineTune(18.8),roadYaw:1.85*(1+.03*level)}),
       coast:coast*brakes,brake:brake*brakes,yawRate:yawRate*(1+.03*level),
       climb,thrust,roll,slip
     })
@@ -120,7 +122,15 @@ export function craftLoadRatio(v,s){
 }
 // Rotation needs a sustained roll. Separate this from low-speed lift in flight.
 const wingLoad={mirage:17,stealth:20,bizjet:25,vtol:18,b2:23}
-const rotate={mirage:15,jet:32,stealth:30,bizjet:27,vtol:28,b2:31}
+const rotate={mirage:37,jet:41,stealth:40,bizjet:27,vtol:35,b2:31}
+// Ground roll in m/s², blended into normal thrust above 100 km/h.
+// Airborne throttle, braking and reverse do not share the launch curve.
+const runwayDrive={jet:12.75,stealth:11.85,mirage:12,vtol:13.1}
+export function takeoffThrust(v,thrust){
+  if(!v.grounded||!runwayDrive[v.kind]||v.speed<0)return thrust
+  const base=craftTune(v).runway
+  return min(thrust,base+(thrust-base)*clamp((v.speed-27.78)/6))
+}
 export const rotationSpeed=v=>rotate[v.kind]/Math.sqrt(craftLoadRatio(v,craftSpecs[v.kind]))
 const control=(key)=>key?1:0
 export const seaFloor=v=>{
@@ -188,7 +198,9 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   // Flight separates the service brake from the accelerator.
   const stop=forwardOnly&&throttle<0||i.flight&&i.brake||i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast
-  const acceleration=(stop?wheelBrake(v,brake):throttle?forwardThrust(i,prior,target,car&&grounded?roadDrive:drive):resistance)*mass
+  const torque=car&&grounded?roadDrive:drive
+  const power=throttle>0?takeoffThrust(v,forwardThrust(i,prior,target,torque)):torque
+  const acceleration=(stop?wheelBrake(v,brake):throttle?power:resistance)*mass
   // At the dock, slow before making contact. Reverse remains available.
   let thrustLimit=1
   if(s.marine&&prior>0&&throttle>0){

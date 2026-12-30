@@ -24,13 +24,13 @@ export const titanRoad={
 export const newRoad={
   salvo:road('多管火箭發射車','十二管輪射 · 12 發裝填',198000,
     [2.68,8.28,4.18,1.92,.4],pair(.605,1.29,2.57),patches(1.09,.587,.45,2.72,1.05,-1.36,-3.0),
-    [12800,715,23,6.2,12,1.1],0x72794c),
+    [12800,715,23,16,12,1.1],0x72794c),
   fang:road('武裝裝甲超跑','前置雙槍 · 切換火箭',164000,
     [2.26,4.86,1.65,1.01,.148],pair(.425,.265,.015),patches(.939,.377,.342,1.54,-1.534),
     [1950,442,64,31.6,24.8,2.42],0x85102d,{performance:true}),
   mammoth:road('武裝怪獸卡車','巨輪越野跳躍 · 車頂重機槍',135000,
-    [3.56,5.84,3.96,2.405,.847],pair(.548,1.747,.343),patches(1.384,.924,.781,1.826,-1.827),
-    [4410,614,43,22,25,2.13],0xffb014),
+    [5.34,8.76,5.94,3.6075,1.2705],pair(.822,2.96,.5145),patches(2.076,1.386,1.1715,2.739,-2.7405),
+    [4410,614,43,22,25,3.65],0xffb014),
   amphibian:road('水陸兩用車','水密底盤與船尾推進器',72000,
     [2.23,4.68,1.99,1.12,.31],pair(.49,.6,-.16),patches(.944,.449,.342,1.45,-1.51),
     [1890,375,34,12.5,20,1.95],0xff650f),
@@ -95,7 +95,7 @@ export const newRoad={
 // screen station, top/bottom width ratio]. They also delimit the roof hitbox.
 export const cabs={
   salvo:[0,1.14,2.963,1.83,3.96,3.67,.93],
-  mammoth:[0,1.053,3.195,-.534,1.257,.869,.89],
+  mammoth:[0,1.5795,4.7925,-.801,1.8855,1.3035,.89],
   military:[0,.952,2.185,-1.28,1.31,1.044,.955],
   armored:[0,1.101,2.688,.068,1.828,1.314,.923],
   apc:[0,1.228,2.395,1.42,2.912,2.488,.876],
@@ -112,7 +112,7 @@ function cabDoors(kind,hingeX,base,doorStart,doorEnd,quarter){
   newRoad[kind].cab={hingeX,base,doorStart,doorEnd,quarter,count}
 }
 cabDoors('salvo',1.193,1.16,2.004,3.52)
-cabDoors('mammoth',1.09,1.52,-.342,.808)
+cabDoors('mammoth',1.635,2.28,-.513,1.212)
 cabDoors('military',1.023,.713,-.093,.934,-1.039)
 cabDoors('armored',1.155,1.083,.226,1.324)
 cabDoors('semi',1.194,1.337,1.189,2.584)
@@ -217,7 +217,7 @@ export function utilityHull(kind,box,oval,open=false){
     box(r*taper*2,top,top+.1,back,end,x)
     if(kind!=='bus'&&kind!=='semi'&&kind!=='excavator'&&kind!=='armored'){
       if(kind==='salvo')box(2.31,2.05,3.96,-3.84,.94)
-      else if(kind==='mammoth')box(1.05,3.26,3.91,-.56,.53)
+      else if(kind==='mammoth')box(1.575,4.89,5.865,-.84,.795)
       else if(kind==='apc')box(2.35,2.387,2.52,-h,back)
       else if(kind==='ambulance')box(2.175,2.51,2.755,-h,back)
       else box(s.w*.951,s.belt,s.roof-.247,-h,back)

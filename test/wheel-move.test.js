@@ -57,6 +57,7 @@ async function session(keys={},query=''){
       }})},
     './hud.js':{$,options:{keys,sensitivity:4,hip:1,vertical:1,horizontal:1},notify:message=>messages.push(message),
       clearCombat:noop,previewRounds:noop,hud(me,state,room){lobby=room},pause(){panel.open=true},save:noop,
+      practiceCount:noop,showPractice(state,act){panel.open=true;panel.spawn=mode=>act('spawnBot',mode);panel.clear=()=>act('clearBots')},
       showMap(){panel.open=panel.map=true},
       dialog(title,html){content=title+' '+html;panel.open=true}},
     './sfx.js':{startAudio:noop,sound:hear,spatial:(name,gain,origin,yaw,me)=>hear(name),environment:noop,ambience:noop}
@@ -808,4 +809,24 @@ test('closing a panel clears both buttons, and only the control-acquisition clic
   release(0);release(2)
   press(0)
   assert.ok(tick().fire)
+})
+
+test('U opens practice on foot and in healthy vehicles, but still rescues swimmers and sinking drivers',async()=>{
+  const {down,up,panel,change,actions,receive}=await session()
+  const tap=()=>{down('KeyU');up('KeyU')}
+  tap()
+  assert.equal(panel.open,true)
+  panel.spawn('ground');panel.spawn('vehicle');panel.clear()
+  assert.deepEqual(actions().map(a=>a.action),['spawnBot','spawnBot','clearBots'])
+  panel.open=false
+  change({swimming:true})
+  tap()
+  assert.equal(actions().at(-1).action,'rescue')
+  change({swimming:false,vehicle:'v',kind:'sedan'})
+  tap()
+  assert.equal(panel.open,true)
+  panel.open=false
+  receive({type:'frame',tick:4,vehicles:[{id:'v',kind:'sedan',sinking:1}],events:[]})
+  tap()
+  assert.equal(actions().filter(a=>a.action==='rescue').length,2)
 })

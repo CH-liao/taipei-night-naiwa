@@ -21,7 +21,7 @@ const shelterSpots = [
 
 export const withNpcAI=Base=>class extends Base {
   crime(p, levels) {
-    if (!p?.hp || p.role) return
+    if (!p?.hp || p.role || p.bot) return
     p.protect = 0
     p.wanted = min(5, p.wanted + levels)
     p._.heat = 16
@@ -29,6 +29,7 @@ export const withNpcAI=Base=>class extends Base {
 
   // Count trigger pulls with confirmed actor hits, independently of wanted stars.
   gunfire(shooter, hit) {
+    if(shooter.bot)return
     const now = this.time
     shooter._.rounds.push({ x: shooter.x, z: shooter.z, time: now, hit })
     const participants = []

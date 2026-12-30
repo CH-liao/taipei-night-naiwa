@@ -1,3 +1,4 @@
+import {renderService} from './airport-services.js'
 import {renderPerimeter} from './songshan-perimeter.js'
 import {coastCuts,wetAt} from './world-coast.js'
 import {frontierArt,landTint} from './frontier-art.js'
@@ -601,6 +602,7 @@ function* buildSector(spec,shared,job){
       if(a.part==='fence'||a.part==='checkpoint')renderPerimeter(a,kit)
       else frontierArt(a,kit)
     }
+    if(kind==='apronService')renderService(a,kit)
     if(kind==='neo')drawNeo(a,kit)
     if(kind==='campaign'||kind==='beipingPlaza')drawCampaign(a,kit)
     if(kind==='campus')drawCampus(a,kit)

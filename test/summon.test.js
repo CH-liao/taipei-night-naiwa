@@ -74,7 +74,7 @@ for (const kind of Object.keys(craftStats)) {
     assert.equal(new Set(w.craft.map(v=>v.id)).size,w.craft.length)
     for (const p of guests) arrive(w,p)
     if (kind==='jet' || kind==='boat') {
-      for(let i=0;i<(kind==='jet'?90:45);i++) {
+      for(let i=0;i<(kind==='jet'?120:45);i++) {
         for(const p of guests) w.input(p.id,{z:1,jump:kind==='jet'})
         w.step(dt)
       }
@@ -98,20 +98,20 @@ for (const kind of Object.keys(craftStats)) {
   })
 }
 
-test('each departure lane clears takeoff and reaches 15 m before 85 m of travel', () => {
+test('each departure lane clears the longer fighter roll and reaches 15 m before 100 m', () => {
   for (const base of jetStarts) {
     const v=parkedCraft({...base,kind:'jet'},0)
     let lifted,high
-    for (let i=1;i<=80;i++) {
+    for (let i=1;i<=115;i++) {
       navigate(v,{flight:true,jump:true,z:1},dt,[],()=>assert.fail('blocked takeoff'),()=>true)
       if (!v.grounded && !lifted) lifted = {i,metres:v.x-base.x}
       if (v.y>=15 && !high) high = {i,metres:v.x-base.x}
     }
-    assert.equal(lifted.i,41)
-    assert.ok(Math.abs(lifted.metres-22.2343)<.01)
-    assert.equal(high.i,79)
-    assert.ok(high.metres<85)
-    assert.ok(Math.abs(high.metres-82.4681)<.01)
+    assert.equal(lifted.i,85)
+    assert.ok(Math.abs(lifted.metres-52.4796)<.01)
+    assert.equal(high.i,110)
+    assert.ok(high.metres<100)
+    assert.ok(Math.abs(high.metres-95.1327)<.01)
     assert.ok(base.to-base.x>=high.metres+v.speed)
   }
 })

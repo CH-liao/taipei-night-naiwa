@@ -13,7 +13,7 @@ function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.22,coax=false,aim=f
   const v={kind,id:'v',hp:100,x:kind==='fang'?610:500,y:0,z:-940,yaw:0,seats:['pilot'],extension:1,coax,_:{}}
   // A 384 m shot across the runway now clips the terminal roof. Keep
   // this unobstructed tracking pass aligned with the runway instead.
-  if(kind==='salvo')v.yaw=Math.PI/2
+  if(kind==='salvo'||kind==='mammoth')v.yaw=Math.PI/2
   resetDrive(v)
   v.speed=roadSpecs[kind].speed
   const me={id:'pilot',seat:0,hp:100,vehicle:v.id,kind,pitch,_:{input:{}}}

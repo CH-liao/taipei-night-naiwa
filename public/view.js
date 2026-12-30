@@ -514,7 +514,7 @@ function* assembleView(canvas,options){
     else if(a.role)m=residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job)
     else m=person(a)
     if(a.role)m.userData.resetPose?.()
-    if(key==='projectiles'&&(a.vehicleRocket||a.gravityOrb||a.tankShell))sizeProjectile(m,a)
+    if(key==='projectiles'&&(a.skyStrike||a.vehicleRocket||a.gravityOrb||a.tankShell))sizeProjectile(m,a)
     m.position.copy(a);m.rotation.y=a.yaw||0
     const v=vehicle&&(vehicleStats[a.kind]??craftStats[a.kind])
     const shade=shadow(v?v.w*1.45:1.3,v?v.d*1.22:1,item)
@@ -836,7 +836,7 @@ function* assembleView(canvas,options){
       if(shell?.parent&&shell.visible)shell.userData.shatter?.(e,economy)
       return
     }
-    if(!e.forceBeam&&!(e.airCannon&&dist<530)&&!(e.salvoRocket&&e.type==='boom'&&dist<425)&&dist>(e.shotDown||e.forceWreck?300:e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
+    if(!e.forceBeam&&!(e.airCannon&&dist<530)&&!(e.skyStrike&&dist<550)&&!(e.salvoRocket&&e.type==='boom'&&dist<425)&&dist>(e.shotDown||e.forceWreck?300:e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='boom'&&e.weapon!==WEAPON.STUN){
       if(e.plasma)plasmaImpact(e)
       if(blasts.emit(e))waterFx.splash({...e,speed:19})
@@ -872,10 +872,10 @@ function* assembleView(canvas,options){
       if(e.preview||e.projectile)return
       if(e.airCannon&&e.burst){
         // A short fan of hot fragments remains readable from a high pass.
-        for(let i=0;i<cosmetics(5);i++){
+        for(let i=0;i<cosmetics(7);i++){
           const spark=streak(end,.21+i*.013,hot)
           spark.moving=true
-          spark.mesh.scale.setScalar(.17)
+          spark.mesh.scale.setScalar(.19)
           spark.v.set(cos(i*2.4)*9,5+i*2,sin(i*2.4)*9)
         }
       }
@@ -1246,12 +1246,12 @@ function* assembleView(canvas,options){
         const wait=heavy&&station.gunWait>0?(gun.capacitor?'冷卻 ':count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
         const caption=(view.magnification>1?+view.magnification.toFixed(1)+'×　':'')+(missile&&!fighter(station.kind)?station.kind==='skycar'?'輕型導彈':'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+capacity:'∞')+'　'+wait+hit
         if(target.textContent!==caption)target.textContent=caption
-        const blocked=!clear||sight.obstructed
+        const blocked=!clear||sight.obstructed||gun.salvoRocket&&station.limited
         const dot=blocked?obstruction:strikeDot
         if(dot){
           mark.copy(clear?sight.designation:sight.pose.muzzle).project(camera)
           // A distant beam may end beyond the camera's far plane.
-          const inSight=abs(mark.z)<1||gun.forceBeam&&mark.z>=1&&mark.z<1+2*camera.near/(camera.far-camera.near)
+          const inSight=abs(mark.z)<1||(gun.forceBeam||gun.salvoRocket||gun.airCannon)&&mark.z>=1&&mark.z<1+2*camera.near/(camera.far-camera.near)
           if(!rig.impact&&!gun.bomb&&inSight&&abs(mark.x)<=1&&abs(mark.y)<=1){
             if(!blocked)showHit=true
             else showBlock=true

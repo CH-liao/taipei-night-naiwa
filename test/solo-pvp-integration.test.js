@@ -73,7 +73,7 @@ test('airborne glow and independent flywheel leave seats and weapon direction fi
       close(rotor.rotation.y,0)
     }
     m.userData.update(v,dt,dt,28,-1)
-    if(kind==='gunship')close(rotor.rotation.y,43.2*dt)
+    if(kind==='gunship')close(rotor.rotation.y,15*dt)
     else{
       assert.ok(field.visible&&rotor.rotation.y>0)
       assert.deepEqual(gunPose(v),before)

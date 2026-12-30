@@ -13,12 +13,13 @@ const tankShell={life:1.25,opacity:.145,width:.52}
 const tankSamples=Math.ceil(tankShell.life/interval)+3
 const vehicleRocket={...plume,width:.156}
 const salvoRocket={...vehicleRocket,width:.936}
+const skyStrike={life:.62,opacity:.24,width:.56}
 const gravityOrb={...plume,width:.26}
-export const projectileScale=p=>p.tankShell?5:p.salvoRocket?4.5:p.gravityOrb?5:p.vehicleRocket?3:1
+export const projectileScale=p=>p.skyStrike?3.6:p.tankShell?5:p.salvoRocket?4.5:p.gravityOrb?5:p.vehicleRocket?3:1
 // The payload rotates within the group. Widen in its local transverse
 // plane, keeping the existing flight-axis length and centre of rotation.
 export function sizeProjectile(model,p){
-  const length=p.salvoRocket?1.5:p.tankShell?2.5:p.gravityOrb?5:p.vehicleRocket?3:1
+  const length=p.skyStrike?2.8:p.salvoRocket?1.5:p.tankShell?2.5:p.gravityOrb?5:p.vehicleRocket?3:1
   model.scale.setScalar(length)
   const body=model.children[0]
   body.scale.x=body.scale.y=body.scale.z*projectileScale(p)/length
@@ -137,6 +138,7 @@ export function projectileTrails(options={}){
   function trail(p,fast){
     if(p.chain||p.voice==='chain')return rotary
     if(p.plasma)return plasma
+    if(p.skyStrike)return skyStrike
     if(p.tankShell)return tankShell
     if(p.gravityOrb)return gravityOrb
     if(p.salvoRocket)return salvoRocket

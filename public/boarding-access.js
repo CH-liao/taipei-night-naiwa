@@ -6,7 +6,7 @@ import {curbs} from './roadside.js'
 // [boarding position, sill height, hatch half-span, mechanism]. Aircraft
 // use the fuselage and canopy here, never the span of the wings.
 const profiles={
-  salvo:[1.82,1.19,.71,'cab'],mammoth:[1.91,1.379,.74,'cab'],fang:[1.55,.21,.8,'canopy'],
+  salvo:[1.82,1.19,.71,'cab'],mammoth:[2.865,2.0685,1.11,'cab'],fang:[1.55,.21,.8,'canopy'],
   frigate:[5.04,3.98,.86],hive:[15.9,5.13,.9],mirage:[1.64,.39,.84,'canopy'],
   f1:[1.42,.14,.78,'canopy'],buggy:[1.63,.44,.74],gt1:[1.39,.14,.86,'canopy'],
   amphibian:[1.46,.489,.56],military:[1.57,.47,.59,'cab'],armored:[1.74,.74,.61,'cab'],semi:[1.57,1.09,.64,'cab'],

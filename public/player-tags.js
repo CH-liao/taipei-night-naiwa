@@ -1,11 +1,13 @@
 import {Vector3} from 'three'
 import {seatPose,traceWall,terrainHit,cameraCar} from './rules.js'
 import {smokeBetween} from './arsenal.js'
+import {flies} from './flight-input.js'
 import {handle} from './controls.js'
 
 // The city draw distance is shorter than the flight ceiling. Project names
 // separately from model LOD, preserving depth direction and line of sight.
 export const nameRange=650
+export const airToGroundRange=1150
 const point=new Vector3(),ray=new Vector3(),screen=new Vector3()
 const {abs,min,max,round}=Math
 export function projectPlayer(camera,me,p,cars,craft,projectiles){
@@ -15,7 +17,10 @@ export function projectPlayer(camera,me,p,cars,craft,projectiles){
   point.copy(pos)
   point.y+=p.transferPose?1.65-.61*pos.seatMix:ride?1.04:p.crouch?1.13:p.swimming?.5:1.65
   const distance=point.distanceTo(camera.position)
-  if(distance>nameRange||distance<.1)return
+  const pilot=me.vehicle&&craft.get(me.vehicle)
+  const airborne=me.parachute||pilot&&flies(pilot.kind)&&!pilot.grounded
+  const groundTarget=!p.swimming&&!p.parachute&&(!ride||!flies(ride.kind)||ride.grounded)
+  if(distance>(airborne&&groundTarget?airToGroundRange:nameRange)||distance<.1)return
   screen.copy(point).applyMatrix4(camera.matrixWorldInverse)
   if(screen.z>=-camera.near)return
   screen.applyMatrix4(camera.projectionMatrix)
@@ -74,7 +79,7 @@ export function playerTags(hud){
     if(!players)return
     for(const p of players.values()){
       const current=entries.get(p.id)
-      const point=me&&(!online||online.includes(p.id))&&projectPlayer(camera,me,p,cars,craft,projectiles)
+      const point=me&&(p.bot||!online||online.includes(p.id))&&projectPlayer(camera,me,p,cars,craft,projectiles)
       if(!point){
         if(current&&!current.tag.hidden)current.tag.hidden=true
         continue

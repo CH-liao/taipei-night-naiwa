@@ -25,7 +25,7 @@ const setup = {
 for(const [kind,s] of Object.entries(vehicleStats)){
   if(setup[kind])continue
   const base=s.axles[0][2]-s.axles[1][2]
-  const grip={mammoth:15.6,fang:18.4,gt1:21.8,f1:24.3,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:14.3,hovercar:7.3,buggy:13}
+  const grip={salvo:17,mammoth:31.5,fang:18.4,gt1:21.8,f1:24.3,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:14.3,hovercar:7.3,buggy:13}
   setup[kind]=[s.mass,base,s.bike?.51:kind==='semi'?.62:kind==='dragster'?.31:s.performance?.43:.55,
     s.bike?.66:s.performance?.32:s.roof*.34,grip[kind]??(s.tracks?12:s.mass>5000?8.4:10)]
 }
@@ -39,7 +39,7 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   // Rack response, torque rise time, coast drag and gear engagement time.
   const bike = kind === 'bike'||vehicleStats[kind].bike, electric = c.ev
   const race=vehicleStats[kind].performance,heavy=c.mass>5000
-  c.rack = kind==='f1'?8.08:kind==='rally'?7.85:kind==='gt1'?7.84:bike ? 8.55 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
+  c.rack = kind==='mammoth'?9.25:kind==='f1'?8.08:kind==='rally'?7.85:kind==='gt1'?7.84:bike ? 8.55 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
   c.lock = bike ? 1.22 : kind==='bus' ? 2.1 : kind==='dragster' ? 2.55 : kind==='rally'?1.48:kind==='f1'?1.42:kind==='gt1'?1.41:
     heavy ? 1.88 : race ? 1.36 : clamp(.55+.37*c.base,1.43,1.85)
   // Reserve tyre force for sustained bends. A short lane correction stays
@@ -48,9 +48,9 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   c.corner = bike ? 1.52 : heavy ? 1.33 : race ? 1.26 : 1.39
   // Integrating mean torque over each step needs a shorter sports ramp
   // than sampling at the end to preserve the original launch pace.
-  c.rise = electric ? .079 : bike ? .078 : vehicleStats[kind].performance ? .093 : min(.148, .116 * c.mass / 1490)
+  c.rise = kind==='salvo' ? .044 : electric ? .079 : bike ? .078 : vehicleStats[kind].performance ? .093 : min(.148, .116 * c.mass / 1490)
   c.coast = electric ? 1.42 : bike ? 1.19 : .86 + .14 * 1490 / c.mass
-  c.shift = electric ? .083 : bike ? .1 : vehicleStats[kind].performance ? .117 : .142
+  c.shift = kind==='salvo' ? .054 : electric ? .083 : bike ? .1 : vehicleStats[kind].performance ? .117 : .142
   c.springRate = race ? 18 : bike ? 16 : heavy ? 10.4 : 13
   c.damping = race ? .78 : bike ? .73 : heavy ? .64 : .69
   c.pitchGain = (race?.0031:heavy?.0045:.0041)*clamp(c.height/base*5.6,.74,1.4)

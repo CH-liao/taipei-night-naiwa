@@ -1,6 +1,7 @@
 import {wheel,rideLabels,rides,ridePose,wheelAngle,trackTop} from './rides.js'
 import * as T from 'three'
 const blue=0x61eeff,gold=0xffbb55,white=0xffedc6,slate=0x29424f,trim=0xb7c5c9
+const spectrum=[0xff557d,0xff9244,gold,0x52ffbd,blue,0x7492ff,0xbd74ff,0xff60ce]
 const sides=[-1,1],turn=Math.PI*2
 
 // Bind the same reusable parts to a small number of moving reference frames.
@@ -30,7 +31,7 @@ function machinery(id,{shared,group,animate}){
       const x=Math.sin(mid)*r,y=-Math.cos(mid)*r
       for(const side of sides){
         ring(body,x,y,1.56*side,len+.046,.337,.22,trim,mid)
-        ring(lit,x,y,1.69*side,len-.1,.179,.069,i%4===0?gold:blue,mid)
+        ring(lit,x,y,1.69*side,len-.1,.179,.069,spectrum[Math.floor(i/6)],mid)
         if(i%3===0){
           const x=Math.sin(u)*wheel.r*.5,y=-Math.cos(u)*wheel.r*.5
           ring(body,x,y,1.55*side,.158,wheel.r,.155,slate,u)
@@ -49,7 +50,7 @@ function machinery(id,{shared,group,animate}){
     }
     for(let seat=0;seat<wheel.seats;seat++){
       // The cabin pendulum pivots at its roof. Its body remains level.
-      const pod=frame(t=>ridePose(id,t,seat)),accent=seat%3===0?gold:blue
+      const pod=frame(t=>ridePose(id,t,seat)),accent=spectrum[seat%8]
       pod(body,0,-.107,0,2.91,.214,2.54,slate)
       pod(body,0,2.306,0,2.83,.167,2.43,slate)
       pod(body,0,2.467,0,.38,.191,.41,trim)
@@ -78,6 +79,26 @@ function machinery(id,{shared,group,animate}){
         car(body,s*.573,.89,-.063,.091,.131,1.477,0xecaa4b)
       }
     }
+  }else if(id==='orbit'){
+    for(const [seat,tint] of spectrum.entries()){
+      const pod=frame(t=>ridePose(id,t,seat))
+      const arm=frame(t=>{
+        const p=ridePose(id,t,seat)
+        return {...p,roll:0}
+      })
+      arm(body,3.15,3.25,0,6.62,.29,.38,slate)
+      arm(lit,3.15,3.4,0,6.6,.085,.34,tint)
+      pod(body,0,-.12,0,1.5,.24,1.8,slate)
+      pod(body,0,.23,-.3,1.34,.46,.76,tint)
+      pod(body,0,.83,-.71,1.46,1.55,.19,slate)
+      pod(lit,0,1.51,-.82,1.48,.14,.07,tint)
+      pod(body,0,.95,.44,1.48,.1,.12,trim)
+      for(const s of sides){
+        arm(body,s*.69,2.04,0,.052,2.42,.07,trim)
+        pod(body,s*.69,.49,0,.116,1,.99,slate)
+        pod(lit,s*.72,.65,0,.08,.18,1.09,tint)
+      }
+    }
   }else{
     const car=frame(t=>ridePose('drop',t))
     car(body,0,-.178,0,5.56,.356,2.27,slate)
@@ -96,7 +117,7 @@ function machinery(id,{shared,group,animate}){
   // Track moving bounds even while the rig is asleep. The train's outer
   // car centres are 4.83 m along the track from its midpoint. Another
   // 3 m encloses every car corner at any pitch and bank.
-  const bounds=id==='wheel'?new T.Sphere(new T.Vector3(wheel.x,wheel.y,wheel.z),24):
+  const bounds=id==='orbit'?new T.Sphere(new T.Vector3(150,10,-858),16):id==='wheel'?new T.Sphere(new T.Vector3(wheel.x,wheel.y,wheel.z),24):
     new T.Sphere(new T.Vector3(),id==='coaster'?8:3.6)
   const batches=[]
   for(const [material,items] of parts){
@@ -109,7 +130,7 @@ function machinery(id,{shared,group,animate}){
     group.add(mesh)
   }
   function tick(t,view,rear){
-    if(id!=='wheel'){
+    if(id!=='wheel'&&id!=='orbit'){
       const p=ridePose(id,t,1.5)
       bounds.center.set(p.x,p.y+(id==='drop'?1:0),p.z)
     }
@@ -131,8 +152,13 @@ export function drawRides(a,kit){
   const {x,y,z,id}=a,{light,quad,box,beam,trackBox,panel,moving}=kit
   if(id==='arch'||id==='portal'){
     const {w}=a,tone=id==='arch'?gold:blue
+    for(let j=-16;j<=16;j++){
+      const u=x+j*w/32,rise=1.8*(1-Math.abs(j)/16)**2
+      light(u,10.05+rise/2,z,w/44,.17+rise,.25,spectrum[(j+16)%8])
+      light(u,7.68,z,w/50,.12,1.56,spectrum[(j+16)%8])
+    }
     for(const s of sides){
-      panel(x,8.82,z+s*.744,w+.56,2.03,rideLabels[3],s>0?0:Math.PI,'blue')
+      panel(x,8.82,z+s*.744,w+.56,2.03,rideLabels.at(-1),s>0?0:Math.PI,'blue')
       for(const h of [7.62,9.98])light(x,h,z+s*.758,w+1.42,.113,.05,tone)
       const u=x+w*s/2
       light(u,3.83,z,.77,7.51,.17,tone)
@@ -145,7 +171,20 @@ export function drawRides(a,kit){
     return
   }
   if(id==='lantern'){
-    const tint=a.phase===0?gold:blue
+    const tint=spectrum[Math.abs(x+z)%8]
+    // Catenary lights between the existing plaza standards. Batch with
+    // the emissive signage, without adding a point light per bulb.
+    const next=new Map([[-30,-14],[-14,14],[70,87]]).get(x)
+    if(next){
+      const n=16,span=(next-x)/n
+      const sag=i=>5.72-1.29*Math.sin(i*Math.PI/n)
+      for(let j=0;j<n;j++){
+        const u=x+span*j,y=sag(j),dy=sag(j+1)-y
+        trackBox(u+span/2,y+dy/2,z,.046,.046,Math.hypot(span,dy),trim,-Math.atan2(dy,span),Math.PI/2)
+        light(u+span/2,y+dy/2-.17,z,.21,j%4?.22:.49,.21,spectrum[j%8])
+      }
+    }
+    for(let j=0;j<4;j++)light(x,5.92+.16*j,z,.95-.2*j,.12,.95-.2*j,spectrum[(j+Math.abs(x))%8])
     // Inlaid strips and terrazzo tree wells are flush with the flat plaza.
     quad(x,z,10.82,3.48,.015,0x31515c)
     for(const k of sides){
@@ -242,6 +281,17 @@ export function drawRides(a,kit){
       light(x,33,-844+s*2.766,6.83,.19,.135,gold)
     }
     for(let i=0;i<15;i++)beam(x-1.58,1+i*2.135,x+1.58,3.135+i*2.135,-842.258,.175,trim)
+  }
+  if(id==='orbit'){
+    quad(x,-858,15,15,.012,0x34284f)
+    for(let j=0;j<32;j++){
+      const angle=j*turn/32,c=Math.cos(angle),s=Math.sin(angle),tint=spectrum[j>>2]
+      trackBox(x+7*s,.029,-858+7*c,1.29,.024,.18,tint,0,angle,true)
+      trackBox(x+2.7*s,20,-858+2.7*c,.51,.35,.26,tint,0,angle,true)
+      if(j%2===0)trackBox(x+1.64*s,20.55,-858+1.64*c,.24,.24,2.61,tint,.48,angle,true)
+    }
+    for(const k of sides)light(x+k*.86,10,-858,.09,20,.41,0xff69bb)
+    light(x,21.6,-858,1.13,1.86,1.13,gold)
   }
   machinery(id,kit)
 }

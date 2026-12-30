@@ -97,8 +97,8 @@ test('the southern boulevard connects on foot to each pad, with a clear runway a
     if(v.kind==='jet'){
       // Test the new roll separately and retain the original airborne climb window.
       const start=v.x
-      for(let step=0;step<54;step++)advance()
-      assert.ok(!v.grounded&&v.x-start>27&&v.speed>=32)
+      for(let step=0;step<96;step++)advance()
+      assert.ok(!v.grounded&&v.x-start>50&&v.speed>=41)
     }
     for(let step=0;step<(v.kind==='jet'?52:75);step++)advance()
     assert.ok(!v.grounded&&v.y>17&&v.y<airBounds.maxY)

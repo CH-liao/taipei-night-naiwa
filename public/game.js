@@ -6,7 +6,7 @@ import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
 import {resolveKey,keyHint,shortcut} from './controls.js'
 import {lookControl,ridingPitch} from './look.js'
-import {options,save,$,notify,settings,pause,saveState,dialog,store,showMap,showBoard,hud,radarFrame,showDamage} from './hud.js'
+import {options,save,$,notify,settings,pause,saveState,dialog,showPractice,practiceCount,store,showMap,showBoard,hud,radarFrame,showDamage} from './hud.js'
 import {previewRounds,confirmHit,logKill,clearCombat} from './hud.js'
 import {startAudio,sound,ambience,spatial,environment} from './sfx.js'
 import {playArcade} from './arcade-games.js'
@@ -480,6 +480,7 @@ function connect(ready){
     me=state.players.get(room.id)
     if(!me)return
     const spawn=!prev||prev.id!==me.id||view.wasDead&&me.hp>0
+    if(panel.open)practiceCount(state,me)
     if(!me.hp||me.kind!=='b2'||me.seat||!state.craft.get(me.vehicle)?.hp)view.bombSight=false
     const transferring=!!me.transfer
     const transferChanged=transferring!==!!view.transferring
@@ -488,7 +489,7 @@ function connect(ready){
     movement.receive(me,state,performance.now(),reset,msg.tick)
     if(!me.hp&&!view.wasDead||spawn&&view.wasDead){
       resetInput()
-      if(panel.open&&!$('saveExit'))panel.close()
+      if(panel.open&&!$('saveExit')&&!$('practiceCount'))panel.close()
       if(!me.hp)document.exitPointerLock?.()
       else canvas.focus({preventScroll:true})
     }
@@ -900,7 +901,7 @@ function controls(){
   const flight=flightKeys(driver&&me.kind,held)
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,heavy:heavyInput(me,held('KeyQ')),
-    ...(driver&&{coax,aimOffset:view.mountSight?.offset}),
+    ...(driver&&{coax,bombSight:view.bombSight||undefined,aimOffset:view.mountSight?.offset}),
     footBrake:driver&&state.vehicles.has(driver)&&held('KeyW')&&held('KeyS')||undefined,
     ...flight,...(me?.parachute&&{glideX:x,glideZ:z})}
 }
@@ -981,7 +982,7 @@ document.addEventListener('keydown',e=>{
   const code=resolveKey(options.keys,e.code)
   if(panel.open){
     if(shortcut(e))return
-    if(!e.repeat&&code==='KeyP'&&$('map')){e.preventDefault();panel.close()}
+    if(!e.repeat&&(code==='KeyP'&&$('map')||code==='KeyU'&&$('practiceCount'))){e.preventDefault();panel.close()}
     return
   }
   // Ctrl alone must not cancel a wheel or steal its scroll. Retain the
@@ -1004,7 +1005,7 @@ document.addEventListener('keydown',e=>{
   // Includes Shift+Tab and remapped browser Find or scroll keys. Do this
   // before rejecting autorepeat, so a held Tab cannot move keyboard focus.
   e.preventDefault()
-  if(interrupted||e.repeat||!me.hp||leaving||backoff)return
+  if(interrupted||e.repeat||leaving||backoff||!me.hp&&code!=='KeyU')return
   if(code==='KeyP'&&!picker.held&&!wheel.active){
     releasingPointer=!!document.pointerLockElement
     resetInput();showMap(room,me,state,act)
@@ -1017,6 +1018,11 @@ document.addEventListener('keydown',e=>{
     if(shifts.size>1)return
   }
   if(me.transfer){keys.add(code);return}
+  if(me.attraction&&code==='Space'){
+    e.preventDefault()
+    if(!e.repeat)act('parkBeat')
+    return
+  }
   if(me.attraction&&code!=='KeyY'&&code!=='KeyF'&&code!=='KeyP')return
   if(code==='Space'&&me.kind==='frigate'&&state.craft.get(me.vehicle)?.linkPilot===me.id){
     e.preventDefault()
@@ -1024,6 +1030,14 @@ document.addEventListener('keydown',e=>{
     return
   }
   if(view.linkActive&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','KeyR','KeyH'].includes(code))return
+  if(code==='KeyU'){
+    const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
+    if(me.swimming||me.parachute||me.rescue||v?.sinking||v?.roll||v?.destroyed||v?.stuck||v?.expired)
+      return act('rescue')
+    releasingPointer=!!document.pointerLockElement
+    resetInput()
+    return showPractice(state,act,me)
+  }
   if(code==='KeyM'){
     e.preventDefault()
     if(me.vehicle||me.parachute||me.swimming||me.bail)return notify('請先回到地面，再召喚載具')
@@ -1095,7 +1109,6 @@ document.addEventListener('keydown',e=>{
     if(me.kind==='excavator'&&['BracketLeft','BracketRight','Minus','Equal'].includes(code))act('equipment',(code==='BracketLeft'||code==='Minus'?'-':'+')+names[joint])
   }
   if(code==='KeyK')act('takeOver')
-  if(code==='KeyU')act('rescue')
   if(code==='Backquote')act('jam')
   if(code==='KeyB')act('repair')
   if(code==='Semicolon')act('reset')

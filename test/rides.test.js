@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {boardSeat,coasterPeriod,dropPeriod,rides,ridePose,rideSurface,trackTop,waitSeconds,wheel} from '../public/rides.js'
+import {boardSeat,orbitPeriod,coasterPeriod,dropPeriod,rides,ridePose,rideSurface,trackTop,waitSeconds,wheel} from '../public/rides.js'
 import {drawRides} from '../public/rides-art.js'
 import {moveBody,rayBox} from '../public/rules.js'
 import {supportHeight} from '../public/locomotion.js'
@@ -10,7 +10,7 @@ import {nearbyWalls} from '../public/map.js'
 
 const close=(a,b,tolerance=.00001)=>assert.ok(Math.abs(a-b)<tolerance,[a,b].join(' ≈ '))
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
-const periods={wheel:wheel.period,drop:dropPeriod,coaster:coasterPeriod}
+const periods={wheel:wheel.period,drop:dropPeriod,orbit:orbitPeriod,coaster:coasterPeriod}
 test('all park stations board a real cabin at ground level and report the next arrival on the shared clock',()=>{
   for(const {x,z,id} of rides){
     assert.ok(moveBody({x,z,y:0},0,0,.42,1.83))

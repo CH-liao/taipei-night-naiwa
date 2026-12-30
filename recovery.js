@@ -297,8 +297,13 @@ function arrive(p,s){
 export function requestRescue(world,p){
   if(p.vehicle){
     if(craftStats[p.kind])return craftExit(world,p,true)
-    const sinking=world.vehicles.find(v=>v.id===p.vehicle&&v.sinking>0)
-    if(sinking&&emergencyExit(world,p,sinking))return
+    const road=world.vehicles.find(v=>v.id===p.vehicle)
+    if(road?.sinking&&emergencyExit(world,p,road))return
+    if(road&&(road.roll||road.stuck||road.destroyed||road.expired)){
+      const spot=world.exitSpot(p,road)??world.nearSpawn(p,road,6)
+      if(spot)return world.leave(p,spot,true)
+      return world.notice(p.id,'車門受阻，附近沒有安全位置')
+    }
     return world.notice(p.id,'請先下車')
   }
   if(p.rescue)return

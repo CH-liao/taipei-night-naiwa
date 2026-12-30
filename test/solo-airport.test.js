@@ -133,6 +133,9 @@ for(const kind of new Set(fleet))test('松山 · '+kind+' 登機、起飛、緩�
   assert.equal(v.seats[0],p.id)
   const samples=[]
   const record=phase=>samples.push({phase,t:round(w.time),x:round(v.x),z:round(v.z),y:round(v.y),speed:round(v.speed)})
+  // Fly the circuit at approach speed after rotation. Cruise throttle
+  // can use the rest of the strip before a faster-climbing jet settles.
+  const approachThrottle=kind==='jet'?.4:kind==='stealth'?.32:.63
   let phase=runway?'taxi':'rotate',peak=0,touch=0
   if(['heli','gunship','tandem'].includes(kind))for(let j=0;j<90;j++){w.input(p.id,{z:1});w.step(dt)}
   record('board')
@@ -147,13 +150,13 @@ for(const kind of new Set(fleet))test('松山 · '+kind+' 登機、起飛、緩�
         record('align')
       }
     }else if(phase==='rotate'){
-      ctrl={z:runway?.63:0,jump:true}
+      ctrl={z:runway?approachThrottle:0,jump:true}
       if(v.y>2.5)phase='level'
     }else if(phase==='level'){
-      ctrl={z:runway?.63:0}
+      ctrl={z:runway?approachThrottle:0}
       if(Math.abs(v.vy)<.05){phase='descend';record('level')}
     }else if(phase==='descend'){
-      ctrl={z:runway?.63:0,crouch:v.vy>-2.3}
+      ctrl={z:runway?approachThrottle:0,crouch:v.vy>-2.3}
       if(v.grounded){phase='brake';touch=i;record('touch')}
     }else{
       ctrl={brake:true}

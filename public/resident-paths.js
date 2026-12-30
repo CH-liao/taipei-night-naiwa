@@ -63,6 +63,15 @@ export function districtPaths(circuits,decor){
   // Customer aisles alongside the paired rows of food carts.
   shift('cinema','visitor',-681,56,-679,66,'chat')
   shift('cinema','visitor',-606,55,-599,59,'photo')
+  // Snack streets and photo stops. Keep the queue squares clear.
+  for(const [x,z,u] of [[8,-741,16],[24,-742,32],[-48,-817,-40],[-24,-817,-16],
+    [72,-817,80],[88,-817,96],[48,-877,56],[64,-877,72],[145,-871,153],[161,-871,169]]){
+    shift('parkland','visitor',x,z,u,z+1.6,'chat')
+  }
+  for(const [x,z,u] of [[6,-734,30],[-44,-753,-26],[-26,-806,2],[32,-799,58],
+    [20,-833,40],[50,-833,74],[111,-813,139],[137,-844,153],[40,-891,58],[78,-897,108],[144,-867,163],[159,-854,167],[153,-842,164]]){
+    shift('parkland','student',x,z,u,z+1.5,x%4?'photo':'cheer')
+  }
   shift('parkland','attendant',20,-825,60,-823,'wave')
   shift('parkland','visitor',91,-817,142,-815,'cheer')
   shift('parkland','student',5,-787,36,-785,'photo')

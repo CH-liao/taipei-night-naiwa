@@ -139,7 +139,9 @@ test('Songshan has two runway ends per strip, five gate bridges and four open ha
   for(const g of root.children){
     const panes=g.children.filter(m=>m.name==='district-glass')
     assert.ok(panes.length<=1&&panes.every(m=>m.isInstancedMesh&&m.material.transparent))
-    assert.ok(g.children.length-panes.length<=7,'keep original batches and at most one glazing draw')
+    const chairs=g.children.filter(m=>m.name==='park-orbit')
+    assert.ok(chairs.length<=2&&chairs.every(m=>m.isInstancedMesh))
+    assert.ok(g.children.length-panes.length-chairs.length<=7,'keep original batches and at most one glazing draw')
     for(const m of g.children){
       const {position,uv}=m.geometry.attributes
       assert.ok(position.array.every(Number.isFinite))

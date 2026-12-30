@@ -31,10 +31,14 @@ export function operate(world,p,op){
     if(v.grounded)return tell('升空後按 E 啟動')
     const {duration,cooldown}=formation[k]
     v._.readyWing=world.time+cooldown
+    if(k==='mirage'){
+      v._.wingEnd=world.time+duration
+      v._.readyWing=v._.wingEnd+cooldown
+    }
     v._.wingPilot=p.id
     v._.wingShot=world.time
     v.wingLeft=duration
-    v.wingWait=cooldown
+    v.wingWait=k==='mirage'?0:cooldown
     return
   }
   if(!equipment.has(k))return

@@ -136,7 +136,7 @@ test('Ducted fighter rolls before rotation, fans rotate progressively and road w
   const v=fresh('vtol')
   pilot(v,{jump:true},40)
   assert.ok(v.grounded&&v.y===0)
-  pilot(v,power,85)
+  pilot(v,power,105)
   assert.ok(v.y>4)
   v.mode=1
   pilot(v,power,20)
@@ -889,7 +889,7 @@ for(const kind of Object.keys(craftSpecs)){
     for(const body of [stock,boosted])pilot(body,power,15)
     assert.ok(boosted.speed>stock.speed*1.2)
     for(const body of [stock,boosted]){
-      pilot(body,power,225)
+      pilot(body,power,255)
       const ratio=kind==='skycar'?1:['hoverbike','jetpack','hovercar'].includes(kind)?.6:1
       const top=kind==='ufo'||kind==='ufo2'?255/3.6:kind==='hive'?150/3.6:kind==='hoverbike'?175/3.6:kind==='jetpack'?120/3.6:kind==='heli'?50:kind==='gunship'?205/3.6:['jet','stealth','mirage','vtol'].includes(kind)?base.speed:craftTune(body).speed*ratio
       assert.ok(Math.abs(body.speed-top)<.001,kind+' '+body.speed+' vs '+top)

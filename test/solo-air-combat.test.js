@@ -64,10 +64,10 @@ for(const kind of Object.keys(stations).filter(guided))test(kind+' · seeker ign
   w.boltStep(g,dt)
   assert.equal(g.target,null)
 })
-for(const kind of Object.keys(stations))test(kind+' · 30 Hz fine corrections use servo damping or instantaneous saucer aim',()=>{
+for(const kind of Object.keys(stations))test(kind+' · 30 Hz fine corrections use servo damping or direct aim',()=>{
   const v={kind,x:500,y:120,z:-830,yaw:0,speed:35}
   traverse(v,{yaw:.012,pitch:.012},{},dt,[])
-  const error=kind==='ufo'||kind==='ufo2'||kind==='hive'?0:.001
+  const error=['ufo','ufo2','hive','salvo','jet','mirage','stealth','vtol'].includes(kind)?0:.001
   assert.ok(Math.abs(.012-v.turret-error)<1e-7)
   assert.ok(Math.abs(.012-v.elevation-error)<1e-7)
 })

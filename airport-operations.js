@@ -1,3 +1,4 @@
+import {airportServices} from './public/airport-services.js'
 import {parkedCraft} from './public/flight.js'
 
 // Draw without replacement once per world. The apron bays sit between
@@ -45,6 +46,14 @@ export function airportOperations(world,npc,cityLife,random){
     const path=[{x,z},{x:x+reach,z},{x:x+reach,z:z+1.1},{x,z:z+1.1}]
     stations.push({id:'TSA-'+id,job:'airport',x,z,path})
   }
+  for(const [i,{x,z,part}] of airportServices.entries()){
+    const jobs=part==='gate'?['airport','commuter','commuter','pilot']:['airport','airport']
+    jobs.forEach((job,j)=>{
+      const a=x-5+j*2.7,b=z-(part==='tug'?2:2.7)-j%2
+      const path=[{x:a,z:b},{x:a+2,z:b},{x:a+2,z:b-1.3},{x:a,z:b-1.3}]
+      stations.push({id:'TSA-service-'+i+'-'+j,job,x,z,path})
+    })
+  }
   let check=0
   return ()=>{
     cityLife()
@@ -60,6 +69,7 @@ export function airportOperations(world,npc,cityLife,random){
         const worker=npc('ped',pos,bay.path)
         worker.id='n'+bay.id
         worker.job=bay.job
+        if(bay.job==='commuter')worker.variant=12+worker.variant%12
         worker._.district='airport'
         bay.worker=worker
       }

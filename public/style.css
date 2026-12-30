@@ -546,3 +546,12 @@ dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
 .atlasSearch input,.atlasSearch select{grid-column:span 2;width:100%;min-width:0;background:#102332;color:#eafaff;border:1px solid #395466;border-radius:6px;font:inherit;padding:7px}
 .atlasSearch input::placeholder{color:#b5c9d8}
 .atlasSearch #chartPin{background:#145951;color:#cbfff2}
+
+.practice{display:grid;gap:12px;max-width:31rem}
+.practice p{color:#81e4d4;margin:0}
+.practice button{display:block;white-space:normal;line-height:1.45;height:auto;padding:14px;text-align:left}
+.practice b{color:#97f3e4}
+#vehicleBot b{color:#ffc08e}
+.practice small{display:block;line-height:1.65;margin-top:7px;color:#c7d5dc}
+#clearPractice{text-align:center}
+#manualRescue{justify-self:center;font-size:.85em;padding:7px 12px}

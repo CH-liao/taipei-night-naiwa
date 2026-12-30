@@ -177,6 +177,30 @@ export function dialog(title,html){
   if(!panel.open)panel.showModal()
   panel.scrollTop=0
 }
+export function showPractice(state,act,me){
+  dialog('PvP 陪練機器人',`<section class="practice">
+    <p id="practiceCount" aria-live="polite"></p>
+    <button id="groundBot"><b>召喚 · 陸地對決陪練（槍戰優先）</b><small>徒步時用步槍、加特林與你槍戰。你上車後才會召喚武裝載具反制。</small></button>
+    <button id="vehicleBot"><b>召喚 · 全載具獵殺陪練（隨機載具）</b><small>無論你走路或開車，陪練都會駕駛隨機地面或空中武裝載具追擊你。</small></button>
+    <button id="clearPractice">清除所有機器人</button>
+    <button id="manualRescue">緊急脫困 / 碼頭接駁</button>
+  </section>`)
+  for(const mode of ['ground','vehicle'])$(mode+'Bot').onclick=()=>{act('spawnBot',mode);panel.close()}
+  $('clearPractice').onclick=()=>{act('clearBots');panel.close()}
+  $('manualRescue').onclick=()=>{act('rescue');panel.close()}
+  practiceCount(state,me)
+}
+export function practiceCount(state,me){
+  const line=$('practiceCount')
+  if(!line)return
+  let n=0
+  for(const p of state.players.values())if(p.bot)n++
+  const label='目前 '+n+' / 3 隻　·　真人優先入房'
+  if(line.textContent!==label)line.textContent=label
+  $('groundBot').disabled=$('vehicleBot').disabled=!me.hp||n>=3||state.players.size>=8
+  $('clearPractice').disabled=!n
+  $('manualRescue').disabled=!me.hp
+}
 function guide(back=()=>panel.close()){
   dialog('操作說明',$('guide').innerHTML)
   for(const row of content.querySelectorAll('dt,dd,p')){

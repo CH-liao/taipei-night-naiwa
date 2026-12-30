@@ -152,8 +152,12 @@ export function chinPod(kind,m,part){
   }else if(kind==='skycar'){
     m.rail(carbon,[0,.54,2.23],[0,y+.1,2.45],.15,.075)
   }else{
-    m.rail(carbon,[x,y+.035,z],[x,y+rise,z],w*.49,w*1.12)
-    disc(m,steel,x,y+.095,z,w*1.17,.075,w*1.17)
+    const fighterPod=['jet','stealth','vtol','mirage'].includes(kind)
+    m.rail(carbon,[x,y+.035,z],[x,y+rise,z],w*.49,fighterPod?w*.44:w*1.12)
+    // Leave the high-elevation sweep of the chin cannon clear of the collar.
+    if(fighterPod)
+      disc(m,steel,x,y+.18,z,w*.37,.06,w*.37)
+    else disc(m,steel,x,y+.095,z,w*1.17,.075,w*1.17)
   }
   if(kind==='hovercar')m.rail(carbon,[0,.59,1.93],[0,y+.14,z-.03],.14,.075)
   if(kind==='hoverbike')m.rail(steel,[.139,.44,.83],[x,y+rise*.9,z],.087,.068)

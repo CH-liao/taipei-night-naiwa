@@ -569,6 +569,46 @@ function stall({x,z,text,part,i=0},kit){
       light(x+s*1.12,1.4,z+1.5,.83,.19,.15,gold)
       round(x+s*1.12,1.86,z+1.51,.36,.35,.09,steel)
     }
+  }else if(i>=6){
+    // Two kiosks frame a lantern arcade. Keep the low point above the signs.
+    if(i%2===0){
+      const span=i===8?20.4:12.4,step=span/16
+      const top=j=>5.7-1.33*sin(j*PI/16)
+      for(const u of [x+1.8,x+1.8+span]){
+        box(u,4.61,z+1.21,.113,2.13,.113,steel)
+        light(u,5.77,z+1.21,.27,.29,.27,gold)
+      }
+      for(let j=0;j<16;j++){
+        const y=top(j),dy=top(j+1)-y,u=x+1.8+(j+.5)*step
+        kit.brace(u,y+dy/2,z+1.21,Math.hypot(step,dy),.058,.059,steel,Math.atan2(dy,step))
+        const v=y+dy/2-.29
+        light(u,v,z+1.21,.344,.467,.35,pearls[(i+j)%4])
+        for(const k of sides)detail(u,v+.25*k,z+1.21,.294,.044,.291,ink)
+      }
+    }
+    // Alternate charcoal counters and shaved-ice / drink stands.
+    const icy=i%2===1
+    // Square cartons and skewers in the east lane share the tower's box batch.
+    const food=i>=14?box:round
+    box(x,1.24,z+.77,2.32,.12,1.08,icy?steel:ink)
+    for(let j=-2;j<=2;j++){
+      const u=x+j*.432,c=pearls[(j+2+i)%4]
+      if(icy){
+        food(u,1.51,z+.83,.33,.45,.33,c)
+        food(u,1.76,z+.83,.34,.17,.34,ivory)
+        detail(u+.065,1.93,z+.83,.035,.31,.035,tone)
+        food(u-.064,1.89,z+.83,.13,.15,.13,0xff565e)
+      }else{
+        light(u,1.32,z+.67,.29,.05,.72,j%2?0xff7333:gold)
+        detail(u,1.47,z+.81,.054,.052,1.12,ivory)
+        for(let k=0;k<3;k++)food(u,1.46,z+.44+k*.23,.25,.21,.22,i===6?gold:0xd47841)
+      }
+    }
+    for(const s of sides){
+      const u=x+s*1.68
+      light(u,2.25,z+1.08,.32,.51,.32,icy?cyan:0xff6942)
+      for(const k of sides)box(u,2.25+k*.28,z+1.08,.29,.06,.28,ink)
+    }
   }else if(i===2||i===1||i===5){
     for(let j=-2;j<=2;j++){
       const u=x+j*.63,m=2.25+.17*(j%2)

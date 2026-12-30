@@ -1,3 +1,4 @@
+import {botAction,clearBots,stepBots,yieldBotSeat} from './pvp-bot.js'
 import {wetAt,west} from './public/world-coast.js'
 import {transferPlan,transferPose,driverPose,planDriverPull,planDetour,pullAt,doorRemaining} from './public/boarding.js'
 import {parkStep,parkAction,exitAttraction} from './park-operations.js'
@@ -20,7 +21,7 @@ import {WEAPON,groups,riderWeapon,categoryOf,isMelee,isGun,defaultSlots,spool,re
 import {stepSupplies,markSpawnSupply} from './supply-system.js'
 import {callCraft,stepSummons} from './summon-system.js'
 import {shops,spawns,spawn,walks,routes,parked,ground,bounds,district,benches,nearbyPoles,docks,airBounds,water} from './public/map.js'
-import {weapons,supplies,marine,riding,twoWheeler,canUseRiderGun,fleetPrices,fleetSpecs,atShelf,seatPose,seatSide,roadSpecs as vehicleStats,moveBody,carTop,walkBody,bodyRadius as radius,vehicleContact as contact,maxHealth as health,heavyInput,entrySeat,nearestCar,nearestPickup,canSupply,ammoCapacity,ammoOffer,supplyField,carPrices,craftSpecs as craftStats,isThrowable,throwCount,throwOffer,dropSurface,safeExitSpeed,emptyDamage,repairCost,setVehicleHealth,carShell} from './public/rules.js'
+import {traceWall,terrainHit,weapons,supplies,marine,riding,twoWheeler,canUseRiderGun,fleetPrices,fleetSpecs,atShelf,seatPose,seatSide,roadSpecs as vehicleStats,moveBody,carTop,walkBody,bodyRadius as radius,vehicleContact as contact,maxHealth as health,heavyInput,entrySeat,nearestCar,nearestPickup,canSupply,ammoCapacity,ammoOffer,supplyField,carPrices,craftSpecs as craftStats,isThrowable,throwCount,throwOffer,dropSurface,safeExitSpeed,emptyDamage,repairCost,setVehicleHealth,carShell} from './public/rules.js'
 import {parkedCraft,navigate,bearing} from './public/flight.js'
 import {crossing} from './public/obstacles.js'
 import {jumpBufferMs,fly,touchdownSpeed,descentGravity,land,limitCeiling,movePlayer,supportHeight,walkAxes} from './public/locomotion.js'
@@ -101,6 +102,8 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
   items = []
   supplyTimers = new Map()
   shops = []
+  bots = new Map()
+  botTick = 5
   projectiles = []
   poles = new Map()
   vaporized = []
@@ -227,6 +230,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
 
   add(id, name) {
     if (this.players.has(id)) return this.players.get(id)
+    yieldBotSeat(this)
     const pos = this.entrySpot()
     const p = actor(id, pos ?? spawn)
     Object.assign(p, {
@@ -271,6 +275,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     for (const s of this.shops) if (s.robber === id) this.cancelRobbery(s)
     for (const n of this.npcs) if (n._.suspect === id) n._.suspect = n._.lastSeen = null
     this.players.delete(id)
+    if(!p.bot&&this.bots.size&&this.players.size===this.bots.size)clearBots(this)
     if (this.actors) this.actors = this.actors.filter(a => a !== p)
     // The room owns shots after release, including their original attribution.
     // Disconnect only cancels an uncommitted throw or wind-up.
@@ -302,6 +307,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     for (const r of p._.rounds) r.time += this.time - p._.offlineSince
     delete p._.offlineSince
     markSpawnSupply(p)
+    yieldBotSeat(this)
     this.players.set(p.id, p)
     this.actors?.push(p)
     return p
@@ -403,7 +409,9 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
 
   act(id, op, value) {
     const p = this.players.get(id)
+    if(op==='clearBots'&&p&&!p.bot)return clearBots(this)
     if (!p?.hp || p.transfer) return
+    if(op==='spawnBot')return botAction(this,p,value)
     if(parkAction(this,p,op))return
     if(this.recovery&&((op==='equip'||op==='buy')&&Number.isInteger(value)&&value>=9||
       p.weapon>=WEAPON.BAT&&(op==='reload'||op==='drop'||op==='buy'&&value==='ammo'))){
@@ -483,6 +491,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       const v = nearestCar(p, this.vehicles, this.craft, this.players, value)
       if (p.swimming && !marine(v?.kind) && v?.kind!=='amphibian') return this.notice(id, '游向碼頭，或按 U 請求救援')
       if (!v) return this.notice(id, '靠近車門後再試')
+      if(v.practice)return this.notice(id,'陪練專用載具')
       const seat = entrySeat(p, v, this.players, value)
       if (seat >= v.seats.length) return this.notice(id, '此載具沒有乘客座位')
       if (!seat && v.owner && v.owner !== id) return this.notice(id, '私人車輛，只有車主可以駕駛')
@@ -1868,12 +1877,19 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     }
   }
 
+  openSpawn(a,at){
+    if(!this.safeAt(a,at))return false
+    const head={x:at.x,y:at.y+1.65,z:at.z},up={x:0,y:1,z:0}
+    const ceiling=airBounds.maxY-head.y
+    return traceWall(head,up,.36)>=ceiling&&terrainHit(head,up,ceiling)>=ceiling
+  }
+
   entrySpot() {
     for (const s of spawns) {
       if (nearest(s,this.players.values(),1)) continue
       for (const dx of [0,1,-1,2,-2]) {
         const at = { ...s, x: s.x+dx, y: ground(s.x+dx,s.z) }
-        if (!nearest(at,this.players.values(),1) && this.safeAt({},at)) return at
+        if (!nearest(at,this.players.values(),1) && this.openSpawn({},at)) return at
       }
     }
     return this.safeSpawn()
@@ -1883,7 +1899,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     let best, low = Infinity
     const consider = s => {
       const at = { ...s, y: ground(s.x, s.z) }
-      if (!this.safeAt(a,at)) return
+      if (!this.openSpawn(a,at)) return
       let score = 0
       for (const p of this.players.values()) {
         if (p === a || !p.hp || (a.team && p.team === a.team)) continue
@@ -1961,6 +1977,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
 
   step(dt) {
     this.time += dt
+    stepBots(this,dt)
     this.regionalLife()
     this.fleetCrew()
     endTrials(this)

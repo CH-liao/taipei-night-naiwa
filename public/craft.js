@@ -726,13 +726,25 @@ export function makeCraft(kind,variant,model){
 
   // Short, translucent angular exposure. Four identical blades otherwise
   // look stationary when a frame advances by exactly a quarter turn.
+  let rotorExposure,tailPhase=0
   const hub=kind==='gunship'&&animated.find(m=>m.name==='mainRotor')
   if(hub){
     const veil=new T.MeshBasicMaterial({color:0x748392,opacity:.11,transparent:true,
       side:T.DoubleSide,depthWrite:false})
     veil.forceSinglePass=true
     const sweep=new T.Mesh(new T.RingGeometry(.69,4.114,64),veil)
+    rotorExposure=sweep
     sweep.name='rotorExposure'
+    // Four tapered exposure arcs trail the blades, all in one existing draw.
+    const positions=sweep.geometry.attributes.position
+    const tint=[]
+    for(let i=0;i<positions.count;i++){
+      const phase=Math.atan2(positions.getY(i),positions.getX(i))
+      const glow=.43+.57*((1+Math.cos(4*phase+.75))/2)**3
+      tint.push(glow,glow,glow)
+    }
+    sweep.geometry.setAttribute('color',new T.Float32BufferAttribute(tint,3))
+    veil.vertexColors=true
     sweep.rotation.x=-half
     sweep.visible=false
     hub.add(sweep)
@@ -800,13 +812,13 @@ export function makeCraft(kind,variant,model){
     let advance=rpm*dt*27
     if(hub){
       const pace=min(1,speed/craftStats.gunship.speed)
-      advance=rpm*dt*(43.2+20*pace)
-      const blur=hub.getObjectByName('rotorExposure')
-      blur.visible=rpm>.55&&!v.destroyed
-      blur.material.opacity=rpm*(.06+.10*pace)
-      const phase=advance%half
-      if(pace>.2&&advance>=half*.75&&rpm>.8&&(phase<.34||phase>half-.34))
-        advance=Math.round(advance/half)*half+.47
+      // Four identical blades repeat at 90 degrees. Keep the displayed
+      // step below 45 degrees even after a dropped frame, without snapping
+      // to the nearest quarter turn or changing the simulated engine RPM.
+      advance=min(.69,rpm*dt*(15+1.5*pace))
+      tailPhase=(tailPhase+min(.72,rpm*dt*21))%tau
+      rotorExposure.visible=rpm>.12&&!v.destroyed
+      rotorExposure.material.opacity=rpm*rpm*(.21+.08*pace)
     }
     rotor=(rotor+advance)%tau
     rolling=(rolling+(v.speed||0)*dt/(kind==='maglev'?.431:.354))%tau
@@ -898,7 +910,7 @@ export function makeCraft(kind,variant,model){
           m.scale.y=min(1,max(0,(water[0].y-v.y-2.32)/2.25))
           break
         case 'mainRotor':m.rotation.y=rotor;break
-        case 'tailRotor':m.rotation.x=-rotor*3;break
+        case 'tailRotor':m.rotation.x=hub?-tailPhase:-rotor*3;break
         case 'landingGear':
           gear=v.gear==null?T.MathUtils.damp(gear,(v.y||0)>2.5?1:0,6,dt):1-v.gear
           m.position.y=v.gearBent&&v.grounded?.046:gear*.475

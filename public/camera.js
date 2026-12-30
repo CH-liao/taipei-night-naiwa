@@ -125,7 +125,7 @@ const largeRide=[10.6,0,1.85,72],runway=[13.8,0,2.15,72],bikeAim=[4.85,.4,.58,58
 const setting=(value,defaultValue,lo,hi)=>Number.isFinite(value)?max(lo,min(hi,value)):defaultValue
 
 const mounts={
-  frigate:[49,0,7,74],mirage:[16,0,2.2,72],hive:[48,0,8.1,72],salvo:[17,0,3.3,72],mammoth:[14,0,3.5,70],fang:[10,0,1.9,71],
+  frigate:[49,0,7,74],mirage:[16,0,2.2,72],hive:[48,0,8.1,72],salvo:[17,0,3.3,72],mammoth:[21,0,5.25,70],fang:[10,0,1.9,71],
   yacht:[24,0,3.6,72],semi:[22,0,3.1,72],bus:[19,0,2.9,72],tandem:[19,0,3.4,72],
   b2:[25,0,3.6,72],bizjet:[19,0,3.3,72],gunship:[14,0,2.4,72],stealth:[14,0,2.2,72],
   military:[9.5,0,1.62,72],excavator:[12.3,0,2.02,72],tank:[12,0,1.72,72],
@@ -135,7 +135,7 @@ const mounts={
 // Minimum chase length, silhouette height and half-length in metres.
 // Frame from the chassis centre, independent of the gun's traverse and target depth.
 const gunViews={
-  frigate:[57,11,19],mirage:[19,2.7,5],hive:[52.5,12,16.5],salvo:[17,4.8,4.8],mammoth:[14,4.5,3.5],fang:[10.6,2.3,2.52],
+  frigate:[57,11,19],mirage:[19,2.7,5],hive:[52.5,12,16.5],salvo:[17,4.8,4.8],mammoth:[21,6.75,5.25],fang:[10.6,2.3,2.52],
   hovercar:[10.2,2.2,2.48],mech:[20,7.6,2.3],spider:[16.5,4.15,3.3],railtank:[15,3.9,3.7],skyfort:[38,7,10.4],b2:[26,3.1,8.9],ufo2:[12,3.8,3],ufo:[9.2,2.15,2.36],heli:[11.2,2.85,3.1],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
   skycar:[11.9,1.7,2.55],jetpack:[5.4,2.2,.7],
   tank:[14.6,3.56,3.6],apc:[14.5,4,4],military:[12,3.8,3],
@@ -842,7 +842,7 @@ export function followCamera(camera){
     for(const v of cars.values())occludes(v)
     if(craft)for(const v of craft.values())occludes(v)
     const bombing=!!(!frame&&view.bombSight&&operate&&kind==='b2'&&!rear&&!view.photo)
-    const lastImpact=bombing?bombImpact(armed,poles):null
+    const lastImpact=bombing?bombImpact(armed,poles,true):null
     if(bombing){
       camera.position.set(armed.x,armed.y-.18,armed.z)
       camera.up.set(sin(armed.yaw),0,cos(armed.yaw))

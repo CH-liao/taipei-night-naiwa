@@ -132,7 +132,7 @@ test('B-2 lens tracks simulated release, blast and safe height',()=>{
   const time=(Math.sqrt(36+176.58*(v.y-.18))-6)/88.29
   near(impact.x,v.x+(42*Math.sin(v.yaw)+Math.cos(v.yaw))*time,.1)
   near(impact.z,v.z+(42*Math.cos(v.yaw)-Math.sin(v.yaw))*time,.1)
-  assert.ok(rig.dir.y<0&&rig.dir.y> -1)
+  near(rig.dir.y,-1,1e-7)
   drop()
   const g=w.projectiles.pop()
   for(let t=0;t<420&&w.projectileStep(g,dt);t++){}
@@ -196,6 +196,18 @@ test('wreck cooldown applies once and stays in sync with the menu',()=>{
     stepSummons(w,dt)
     assert.equal(p.callCooldown,0)
   }
+})
+test('B-2 V drops vertically from a moving belly, then returns to inertial release',()=>{
+  const {w,p,v}=setup('b2')
+  Object.assign(v,{grounded:false,y:100,speed:61,lateral:7})
+  w.input(p.id,{fire:true,coax:true,bombSight:true})
+  stationStep(w,v,[v],dt)
+  const g=w.projectiles.pop()
+  assert.deepEqual([g.vx,g.vz],[0,0])
+  const aim=bombImpact(v,null,true)
+  for(let i=0;i<120&&w.projectileStep(g,dt);i++);
+  near(g.x,v.x,.001);near(g.z,v.z,.001);near(g.y,aim.y,.1)
+  assert.ok(Math.abs(bombImpact(v).x-v.x)>10)
 })
 test('automatic server spread affects both tracer and actual shot, except pulse',()=>{
   for(const kind of ['gunship','apc','railtank','tank','heli','ufo','jetpack']){

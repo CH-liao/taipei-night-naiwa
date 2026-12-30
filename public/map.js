@@ -40,10 +40,10 @@ export const docks = [
 ]
 export const spawn = { x: 16, z: -8.1, yaw: Math.PI }
 export const spawns = [
-  spawn, { x: 18, z: -8.1, yaw: Math.PI }, { x: 26, z: -8.1, yaw: Math.PI },
+  spawn, { x: 18, z: -8.1, yaw: Math.PI }, { x: 27, z: -8.1, yaw: Math.PI },
   { x: 8.3, z: -29, yaw: Math.PI / 2 }, { x: -8.3, z: -15, yaw: -Math.PI / 2 },
   { x: 56, z: -18, yaw: Math.PI / 2 }, { x: -56, z: 14, yaw: -Math.PI / 2 },
-  { x: 22, z: 8.3, yaw: 0 }
+  { x: 22, z: 6.4, yaw: 0 }
 ]
 export const shops = [
   { id: 'ximen', type: 'food', x: 16, z: -14.5 },

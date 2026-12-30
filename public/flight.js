@@ -1,7 +1,7 @@
 import {channelBounds,west} from './world-coast.js'
 import {boostStep,helicopter} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
-import { flightSink, rotationSpeed, boostedLimit, discLimit, wheelBrake, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust } from './fleet-craft-physics.js'
+import { flightSink, rotationSpeed, boostedLimit, discLimit, wheelBrake, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust, takeoffThrust } from './fleet-craft-physics.js'
 import { craftSpecs as craftStats, roadSpecs, lockPoint, traceCar, traceWall } from './rules.js'
 import {fighter} from './gunnery.js'
 import { blockedByWall, carsTouch, velocity, rebound } from './driving.js'
@@ -135,7 +135,9 @@ function controls(v, input, dt, ceiling, surface) {
   // Keep the flight deck clear of street fixtures during the initial lift.
   const launch=v.kind==='skyfort'&&i.jump?.62+.38*clamp((v.y-surface)/9,0,1):1
   const dive=jet&&!v.grounded&&throttle<0&&(i.crouch||v.vy< -2)
-  const old = v.speed, rate = mass*(dive?46:brake ? wheelBrake(v,braking) : throttle ? forwardThrust(i,old,target,drive*launch) : resistance)
+  const old=v.speed
+  const power=throttle>0?takeoffThrust(v,forwardThrust(i,old,target,drive*launch)):drive*launch
+  const rate=mass*(dive?46:brake?wheelBrake(v,braking):throttle?power:resistance)
   v.speed = settle(old,brake ? 0 : target,rate,rate*(brake ? .018 : .045),dt)
 
   // Normalise by the vehicle's fixed top speed. Toggling boost alone
@@ -168,8 +170,8 @@ function controls(v, input, dt, ceiling, surface) {
     // Holding the nose high near stall cannot produce the same lift as
     // cruising at speed. Apply the separate rotation gate only on the runway.
     const support=clamp((v.speed*v.speed-100)/(17.5*17.5-100),0,1)
-    v.stall=!v.grounded&&(support*(rise+6)<=6||v.speed<16&&attack>.68)
-    if(climb>=0)climb=(climb+6)*support-6
+    v.stall=!v.grounded&&(support<=.261||v.speed<16&&attack>.68)
+    if(climb>=0)climb=(min(climb,17+13*clamp((v.speed-16)/10,0,1))+6)*support-6
     if(!v.grounded&&!vertical)climb=min(climb,-flightSink(v))
     if(roll||abs(v.bank)>.67)climb-=2.6*(1-cos(v.bank))
   }
@@ -182,7 +184,7 @@ function controls(v, input, dt, ceiling, surface) {
     const clearance=max(0,v.y-surface-1.25)
     climb=max(climb,-Math.sqrt((rise/2)**2+2*75*clearance))
   }
-  const lift = saucer?86.4:light ? 32 : v.kind==='heli'&&climb>0 ?
+  const lift = jet?46:saucer?86.4:light ? 32 : v.kind==='heli'&&climb>0 ?
     mass*(21+1.2*clamp(1-(v.y-surface)/3,0,1)) : 21
   v.vy = climb ? approach(v.vy,climb,dt*lift) : settle(v.vy,0,lift,1,dt)
 

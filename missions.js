@@ -13,7 +13,7 @@ export function command(room,id,op,value,now=Date.now()){
     return
   }
   if(op==='transfer'){
-    if(room.host===id&&w.players.has(value))room.host=value
+    if(room.host===id&&w.players.has(value)&&!w.players.get(value).bot)room.host=value
     return
   }
   if(op==='squad'){

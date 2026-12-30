@@ -135,7 +135,7 @@ for(const kind of ['mirage','hive'])test(kind+' E equipment, duration, cooldown 
   const {w,p,v}=airborne(kind),drone=kind==='hive'
   const equipment=()=>w.act(p.id,'equipment','mode')
   equipment()
-  assert.equal(v.wingLeft,drone?10:5)
+  assert.equal(v.wingLeft,drone?10:30)
   assert.equal(w.canLock(p,v),drone)
   const model=makeCar(kind)
   model.userData.update(v,0,dt,20)

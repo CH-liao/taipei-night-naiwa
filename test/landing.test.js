@@ -25,7 +25,7 @@ function drop(kind,altitude,sink,extra={}){
 }
 
 test('actual descent controls damage all three craft on a full descent; light arrivals absorb the vertical load',()=>{
-  for(const [kind,speed] of [['heli',10],['hoverbike',13],['jet',17]]){
+  for(const [kind,speed] of [['heli',10],['hoverbike',13],['jet',30]]){
     const {v,hit}=drop(kind,31,5)
     assert.ok(v.hp<craftStats[kind].hp)
     assert.ok(Math.abs(hit.speed-speed)<.01)

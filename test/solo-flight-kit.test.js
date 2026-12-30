@@ -43,7 +43,7 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
   if(kind==='jet'||craftSpecs[kind].runway){
     run(1,['KeyX','KeyW','ControlLeft'])
     assert.ok(v.grounded&&!v.boost&&v.charge===1)
-    run(90,['KeyW','ControlLeft'])
+    run(120,['KeyW','ControlLeft'])
     assert.ok(!v.grounded)
   }
   run(1,['KeyX','KeyW'])

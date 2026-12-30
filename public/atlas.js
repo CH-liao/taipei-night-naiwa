@@ -42,7 +42,7 @@ export function summonedPins(state,me,position=v=>v){
   }
   return pins
 }
-const online=(room,p)=>!room.online||room.online.includes(p.id)
+const online=(room,p)=>p.bot||!room.online||room.online.includes(p.id)
 // Radar extrapolates motion; eligibility and the seat's map anchor are identical.
 export function mapPlayers(me,room,state,position=p=>p){
   const markers=[]

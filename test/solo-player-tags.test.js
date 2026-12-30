@@ -93,3 +93,13 @@ test('UFO flight corona shares geometry, brightens at speed, turns off after lan
   assert.ok(!field.visible)
   u.userData.dispose();other.userData.dispose()
 })
+
+test('air-to-ground tags acquire early without extending ground or air-to-air range',()=>{
+  const c=lens(1080,250,-940),pilot={...me,vehicle:'f'}
+  const aircraft=new Map([['f',{kind:'jet',id:'f',grounded:false}]])
+  assert.ok(projectPlayer(c,pilot,p,empty,aircraft,empty).metres>800)
+  assert.ok(!projectPlayer(c,pilot,{...p,parachute:true},empty,aircraft,empty))
+  assert.ok(!projectPlayer(lens(1490,300,-940),pilot,p,empty,aircraft,empty))
+  aircraft.get('f').grounded=true
+  assert.ok(!projectPlayer(c,pilot,p,empty,aircraft,empty))
+})

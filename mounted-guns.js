@@ -4,6 +4,7 @@ import {limitTravel} from './public/flight.js'
 import {boostedLimit} from './public/fleet-craft-physics.js'
 import {flies} from './public/flight-input.js'
 import {forceShot,sortie} from './mother-ship.js'
+import {endDecoys,interceptDecoy} from './mirage.js'
 import {formation} from './public/formation.js'
 import {defaultGunRange,fangRack,magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
 
@@ -28,6 +29,7 @@ export function mountedInput(p,i,raw){
   i.yaw=Number.isFinite(raw.yaw)?Math.atan2(Math.sin(raw.yaw),Math.cos(raw.yaw)):p.yaw
   i.pitch=p.pitch||0
   i.optical=direction(i.yaw,i.pitch)
+  if(p.kind==='b2')i.bombSight=raw.bombSight===true
   i.coax=hasSecondary(p.kind)&&raw.coax===true
   const missile=missileMode(p.kind,i.coax,i.aim)
   if(missile&&i.aim)i.lockRay={yaw:i.yaw,pitch:i.pitch,aim:true}
@@ -192,6 +194,13 @@ export function escortStep(world,v,bodies,dt=1/30){
   v.wingWait=Math.max(0,v._.readyWing-world.time)
   if(!v.wingWait)delete v._.readyWing
   if(!v.wingLeft)return
+  if(v.kind==='mirage'){
+    v.wingLeft=Math.max(0,v._.wingEnd-world.time)
+    if(!v.wingLeft){delete v._.wingEnd;return}
+    if(!p?.hp||v._.wingPilot!==p.id||p.vehicle!==v.id||v.grounded||!v.hp||v.returning||v.expired||v.ignition===false)endDecoys(world,v)
+    else v.wingWait=0
+    return
+  }
   v.wingLeft=Math.max(0,v.wingWait-cooldown+duration)
   if(!p?.hp||v._.wingPilot!==p.id||p.vehicle!==v.id||p.rideGun||v.grounded||!v.hp||v.returning||v.expired||v.ignition===false||p._.offlineSince!=null)v.wingLeft=0
   if(v.kind!=='hive')return
@@ -228,7 +237,7 @@ export function stationStep(world,v,bodies,dt){
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
   if(v._.nextPort!=null)v.port=v._.nextPort
-  const pose=traverse(v,saucer(v.kind)&&press?press:i,v._.servo??={},dt,near,world.poles)
+  const pose=traverse(v,(saucer(v.kind)||v.kind==='salvo'||fighter(v.kind)&&!i.coax)&&press?press:i,v._.servo??={},dt,near,world.poles)
   if(missileMode(v.kind,v.coax,i.aim))return
   const fire=press||i.fire
   if(!fire||v.ignition===false)return
@@ -236,7 +245,7 @@ export function stationStep(world,v,bodies,dt){
     // Pin the drop to the belly's world coordinates on release.
     if(v.grounded||v.y-ground(v.x,v.z,v.y)<3||!spendHeavy(world,v))return
     const g={id:'g'+world.nextId++,kind:'rocket',weapon:20,bomb:true,by:p.id,source:v.id,
-      ...bombRelease(v),
+      ...bombRelease(v,(press||i).bombSight),
       yaw:v.yaw,pitch:-Math.PI/2,fuse:14,_:{owner:p,mount:v.kind,dir:{},gun}}
     p.protect=0
     world.projectiles.push(g)
@@ -307,6 +316,7 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
       ...(gun.web&&{web:true}),...(gun.venom&&{venom:true}),yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
       fuse:(gun.range??defaultGunRange)/gun.speed,_:{owner:p,mount:v.kind,dir,gun}}
     if(gun.voice==='chain')g.chain=true
+    if(gun.skyStrike)e.skyStrike=g.skyStrike=true
     if(gun.salvoRocket)e.salvoRocket=g.salvoRocket=true
     if(gun.tankShell)e.tankShell=g.tankShell=true
     if(gun.plasma)e.plasma=g.plasma=true
@@ -317,7 +327,8 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
     if(!rewind||world.projectileStep(g,Math.min(.14,world.time-rewind.time),rewind))world.projectiles.push(g)
   }else{
     const peers=bodies.filter(a=>a!==v)
-    const {target,end,part,post}=rewind?rewind.trace(p,muzzle,dir,gun.range??defaultGunRange):traceScene(p,muzzle,dir,gun.range??defaultGunRange,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
+    const hit=rewind?rewind.trace(p,muzzle,dir,gun.range??defaultGunRange):traceScene(p,muzzle,dir,gun.range??defaultGunRange,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
+    const {target,end,part,post}=interceptDecoy(world,v.id,muzzle,dir,hit)
     Object.assign(e,{tx:end.x,ty:end.y,tz:end.z,post,targetId:target?.id})
     const glass=paneHits(world,muzzle,end,peers,{target,rewind})
     if(gun.burstRadius&&(target||post||Math.hypot(end.x-muzzle.x,end.y-muzzle.y,end.z-muzzle.z)<(gun.range??defaultGunRange)-1e-5)){

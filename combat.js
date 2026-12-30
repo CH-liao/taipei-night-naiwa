@@ -1,6 +1,7 @@
 import {absorption} from './vehicle-armor.js'
 import {flies} from './public/flight-input.js'
 import {steerLink,endLink} from './deck-link.js'
+import {interceptDecoy,endDecoys} from './mirage.js'
 import {formationPoint} from './public/formation.js'
 import {spendHeavy,paneHits,confirmArmor} from './mounted-guns.js'
 import {bombGravity,lightMissile,fighterMissile,guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
@@ -86,7 +87,7 @@ export class Combat {
       return
     }
     const enemy=by&&by!==a
-    const report={type:'kill',pvp:!!(enemy&&!a.role&&!by.role),seq:++this.eventSeq,id:a.id,by:by?.id,source:by?.name,attacker:identity(by),
+    const report={type:'kill',...(a.bot||by?.bot?{practice:true}:{}),pvp:!!(enemy&&!a.role&&!by.role),seq:++this.eventSeq,id:a.id,by:by?.id,source:by?.name,attacker:identity(by),
       victim:identity(a),weapon:contact?.armament?undefined:contact?.weapon??contact?.blast,
       ...(contact?.armament&&{mount:contact.mount,armament:contact.armament}),cause:contact?.cause,part:part??'body',
       distance:enemy?Math.round((contact?.distance??separation(a,by))*10)/10:0,
@@ -259,7 +260,8 @@ export class Combat {
     for (let j = 0; j < count; j++) {
       const spread = dispersion(p,k,aimed,j>0)
       const yaw = bearing.yaw + (Math.random() - .5) * spread, pitch = bearing.pitch + (Math.random() - .5) * spread
-      const { target, part, end, post } = rays.trace(p, origin, direction(yaw, pitch), w.range)
+      const dir=direction(yaw,pitch)
+      const {target,part,end,post}=interceptDecoy(this,p.id,origin,dir,rays.trace(p,origin,dir,w.range))
       const glass=this.shot(p,k,origin,end,target,!j,false,undefined,undefined,post,part,i.trigger,rays,salvo)
       if (target) {
         // A later pellet can be the vital hit. Keep its actual point and
@@ -477,7 +479,8 @@ export class Combat {
         g.pitch=atan2(dy,hypot(g.vx,g.vz))
       }
       const peers=g.source?this.vehicles.concat(this.craft).filter(v=>v.id!==g.source):null
-      const {target,end}=rewind?rewind.trace(p,g,d,step):peers?traceScene(p,g,d,step,peers,this.actors.filter(a=>a.vehicle!==g.source),null,this.poles):this.trace(p,g,d,step)
+      const contact=rewind?rewind.trace(p,g,d,step):peers?traceScene(p,g,d,step,peers,this.actors.filter(a=>a.vehicle!==g.source),null,this.poles):this.trace(p,g,d,step)
+      const {target,end}=interceptDecoy(this,g.source??p?.id,g,d,contact)
       paneHits(this,g,end,peers??this.vehicles,{craft:peers?null:this.craft,rewind})
       const impact=target||separation(end,g)<step-1e-6
       g.fuse=down(g.fuse,dt)
@@ -538,7 +541,7 @@ export class Combat {
     if(g.kind!=='flame'){
       const type=g.weapon===WEAPON.SMOKE?'smoke':fire?material==='water'?'douse':'flame':'boom'
       this.events.push({type,id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),radius:w.radius,
-        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(w.plasma&&{plasma:true}),...(w.salvoRocket&&{salvoRocket:true}),...(g.source&&{source:g.source})})
+        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(w.plasma&&{plasma:true}),...(w.skyStrike&&{skyStrike:true}),...(w.salvoRocket&&{salvoRocket:true}),...(g.source&&{source:g.source})})
       if(g.source&&water.some(r=>abs(g.x-r.x)<r.w/2&&abs(g.z-r.z)<r.d/2&&abs(g.y-r.y)<.3))
         this.events.push({type:'splash',id:g.by,...eyes(g,0),speed:16})
       if(type==='douse')return false
@@ -682,7 +685,7 @@ export class Combat {
       // intervening geometry or another craft during the swept movement.
       m.ghost??=Number(g.id.replace(/\D/g,''))%3
       const bait=formationPoint(target,m.ghost)
-      if(Math.hypot(g.x-bait.x,g.z-bait.z,g.y-bait.y)<4)m.life=0
+      if(Math.hypot(g.x-bait.x,g.z-bait.z,g.y-bait.y)<4){endDecoys(this,target);m.life=0;g.target=null}
     }else if(m.ghost!=null)g.target=null
     if (target?.hp && !target.vehicle && !target.protect && g.target && (m.ghost!=null||this.canLock(pilot, target))) {
       let next = bearing(g, m.ghost!=null?formationPoint(target,m.ghost):lockPoint(target))
@@ -713,7 +716,8 @@ export class Combat {
     const d = m.dir, travel = dt * (m.missile?.speed??(m.fighter?fighterMissile.speed:m.thermal?42:52))
     g.yaw = atan2(d.x, d.z)
     g.pitch = Math.asin(clamp(d.y, -1, 1))
-    const { target: struck, end } = traceScene(pilot, g, d, travel, bodies, this.actors.filter(a=>a.vehicle!==g.source), null, this.poles)
+    const contact = traceScene(pilot, g, d, travel, bodies, this.actors.filter(a=>a.vehicle!==g.source), null, this.poles)
+    const {target:struck,end}=interceptDecoy(this,g.source,g,d,contact)
     const blocked = hypot(distance(g, end), g.y - end.y) < travel - 1e-6
     Object.assign(g, end)
     if (!struck && !blocked && m.life > 0) return true

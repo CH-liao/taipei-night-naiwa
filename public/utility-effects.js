@@ -5,7 +5,7 @@ import {cabs} from './utility-data.js'
 
 const {cos,sin,abs,min,max,PI}=Math
 const lamps={
-  fang:[.806,.668,2.385,.768,.764,-2.45],salvo:[.907,1.34,4.146,1.04,.85,-4.15],mammoth:[.792,2.17,2.789,.894,2.093,-2.835],
+  fang:[.806,.668,2.385,.768,.764,-2.45],salvo:[.907,1.34,4.146,1.04,.85,-4.15],mammoth:[1.188,3.255,4.1835,1.341,3.1395,-4.2525],
   // Front and rear marker coordinates. The tractor and box have separate lights.
   amphibian:[.797,.934,2.173,.677,.971,-2.369],
   hovercar:[.647,.568,2.334,.509,.691,-2.437],

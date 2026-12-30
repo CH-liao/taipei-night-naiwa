@@ -49,7 +49,7 @@ export function backgroundStats(path){
       if(key)notify('leave',key,equipment(ws))
     },
     kills(room,events){
-      for(const e of events)if(e.type==='kill'&&e.pvp){
+      for(const e of events)if(e.type==='kill'&&e.pvp&&!e.practice){
         for(const m of room.members.values())if(m.id===e.by&&active.has(m.ws))notify('kill',active.get(m.ws))
       }
     },

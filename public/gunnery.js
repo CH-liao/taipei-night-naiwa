@@ -21,7 +21,7 @@ const cannonBase={...continuous,interval:1/15,unlimited:true,name:'空用高爆�
 // The existing cannon uses an instantaneous trace. Tune actual dispersion
 // and airborne hull damage separately from ground splash and naval flak.
 const jetCannon={...cannonBase,airCannon:true,interval:1/27,roundsPerSecond:27,burstRadius:5.1,
-  damage:28.6,splash:28.6,hullSplash:33,spread:.008,structure:8.25,airStructure:28.5}
+  damage:30.6,splash:28.6,hullSplash:33,spread:.0005,structure:8.25,airStructure:28.5}
 const rocket={...magazine,clip:4,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
 const pulse={...mg,spread:0,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:310,heatTime:15/13,melt:21}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
@@ -31,15 +31,15 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
 })
 export const stations={
   frigate:station({...cannon,damage:244,blast:106,radius:6.8,interval:2.45,reload:5,clip:5},2.1,PI,-.4,1.15),
-  salvo:station({...rocket,speed:296,damage:101,blast:51,radius:8.4,clip:12,interval:.2,reload:4,range:768,salvoRocket:true},1.58,PI,-.09,80*PI/180),
+  salvo:station({...rocket,speed:296,damage:101,blast:51,radius:8.4,clip:12,interval:.2,reload:3,range:768,salvoRocket:true},1.58,PI,-.09,80*PI/180),
   fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:260},5.4,55*PI/180,-.16,55*PI/180),
   mammoth:station({...mg,damage:10,splash:2,range:310,spread:.032},4.1,PI,-.69,1.03),
   hive:station(capacitor('電漿砲',.5,'autocannon',180,310,74.4,38.4,4.2,62.4,{plasma:true}),5,PI,-PI/2,PI/2),
-  mirage:station({...jetCannon,spread:.006,airStructure:30,damage:22.1,splash:18.2,hullSplash:21,structure:6.45,interval:1/23.4,roundsPerSecond:23.4},12,.74,-PI/2,.48),
+  mirage:station({...jetCannon,spread:.0004,airStructure:30,damage:24.1,splash:18.2,hullSplash:21,structure:6.45,interval:1/23.4,roundsPerSecond:23.4},12,.84,-PI/2,.84),
   mech:station(capacitor('電漿短砲',.4,'autocannon',155,290,49,34,3.2,42),5.6,PI,-1.46,1.14),
   railtank:station(capacitor('電磁軌道砲',2.6,'cannon',202,480,380,28,2,380,{piercing:true}),3.32,PI,-1.46,.94),
   spider:station(capacitor('束縛蛛網',2.4,'webShot',76,224,0,0,8.4,0,{web:true,stun:3.2,engineLock:1.65}),6.4,PI,-1.46,1.13),
-  skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,540,0,132,8.5,1.45,{delay:.5}),5.1,PI,-PI/2,0.64),
+  skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,540,0,112.2,15.3,1.45,{delay:.5,skyStrike:true}),5.1,PI,-PI/2,0.64),
   ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',225,330,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,PI/2),
   hovercar:station(mg,5,1.75,-PI/2,.32),
   ufo:station(pulse,4.5,PI,-PI/2,PI/2),
@@ -49,8 +49,8 @@ export const stations={
   tank:station({...cannon,radius:6.5,speed:188,tankShell:true},4.2,PI,-1.46,1.18),apc:station(autocannon,4.9,PI,-1.46,1.18),
   military:station(mg,6,PI,-1.46,1.18),gunship:station(chain,5.6,2,-PI/2,.28),
   b2:station(mg,5,.74,-PI/2,0.48),
-  jet:station(jetCannon,6,.74,-PI/2,0.48),stealth:station({...jetCannon,spread:.007,airStructure:27},6,.74,-PI/2,0.48),
-  vtol:station({...jetCannon,spread:.009,airStructure:25.5},6,.74,-PI/2,0.48),hoverbike:station(rocket,6,1.75,-PI/2,.32)
+  jet:station(jetCannon,6,.84,-PI/2,.84),stealth:station({...jetCannon,spread:.00045,airStructure:27},6,.84,-PI/2,.84),
+  vtol:station({...jetCannon,spread:.0006,airStructure:25.5},6,.84,-PI/2,.84),hoverbike:station(rocket,6,1.75,-PI/2,.32)
 }
 export const fighter=k=>k==='mirage'||k==='jet'||k==='stealth'||k==='vtol'
 export const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:360}
@@ -85,13 +85,14 @@ export function forceRange(o,d){
 const forceCannon=capacitor('原力炮',10,'cannon',0,worldDiagonal,1000,0,0,1000,{forceBeam:true,beamWidth:8.5})
 export const gunOf=v=>v.coax&&v.kind==='hive'?forceCannon:v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 export const bombGravity=88.29
-export function bombRelease(v){
+export function bombRelease(v,vertical=false){
+  if(vertical)return {x:v.x,z:v.z,y:v.y-.18,vx:0,vz:0,vy:-6}
   const s=sin(v.yaw),c=cos(v.yaw),speed=v.speed||0,side=v.lateral||0
   return {x:v.x,z:v.z,y:v.y-.18,vx:s*speed+c*side,vz:c*speed-s*side,vy:-6}
 }
 // Follow the same ballistic arc as the server, stopping at the first roof or terrain hit.
-export function bombImpact(v,poles){
-  const b=bombRelease(v),dt=1/12
+export function bombImpact(v,poles,vertical=false){
+  const b=bombRelease(v,vertical),dt=1/12
   for(let i=0;i<168;i++){
     const vy=b.vy-bombGravity*dt/2,speed=hypot(b.vx,vy,b.vz)
     const d={x:b.vx/speed,y:vy/speed,z:b.vz/speed}
@@ -193,6 +194,32 @@ function servo(delta,rate,cap,dt,response){
   const next=clamp(desired,rate-accel*dt,rate+accel*dt)
   return abs(next*dt)>=abs(delta)&&delta*next>0?delta/dt:next
 }
+// Direct mounts slew to the requested bearing within their mechanical stops.
+const directMount=v=>v.kind==='salvo'||fighter(v.kind)&&!v.coax
+function servoStep(v,control,motor,dt,prior,arc,yaw,pitch,goal,airborne,rate,low,high){
+  const boom=airborne&&hardpoints[v.kind][3]?clamp((-goal.pitch-.65)/.55,0,1):0
+  const dy=arc===PI?wrap(yaw-prior.yaw):yaw-prior.yaw
+  // At 30 Hz halve the previous residual (1/6 to 1/12 for level shots).
+  // Straight strafing retains the extra lag for downward shots.
+  const motion=clamp(hypot(v.speed||0,v.lateral||0,v.vy||0)/22,0,1)
+  const tracking=1-motion*clamp(-control.pitch/.28,0,1)
+  // On long rotating arms a small yaw error also moves the muzzle sideways.
+  // Tighten fine tracking for downward shots.
+  const turn=airborne&&v.grounded?0:motion*clamp(abs(v.spin||0),0,1)
+  // Road mounts also swing the muzzle around a long trunnion. Keep
+  // extra depression compensation local to fine corrections in a bend.
+  // At steering reversal yaw speed crosses zero before suspension settles.
+  const bend=airborne?turn*.5:clamp(max(turn*3,motion*abs(v.steer||0)*1.7),0,1)*(.65+.24*clamp(-goal.pitch,0,1))
+  const fastJet=fighter(v.kind)&&!v.grounded?clamp(((v.speed||0)-40)/55,0,1):0
+  const response=tracking+(2-tracking)*max(boom*.85,bend,fastJet*.89)
+  // Near vertical, the same world correction requires faster local pan.
+  const panRate=rate*(1+boom*clamp((-goal.pitch-1.2)/.25,0,1)*clamp((.8-abs(dy))/.4,0,1))
+  motor.pan=servo(dy,motor.pan||0,panRate,dt,response)
+  const next=prior.yaw+motor.pan*dt
+  v.turret=arc===PI?wrap(next):clamp(next,-arc,arc)
+  motor.tilt=servo(pitch-prior.pitch,motor.tilt||0,rate*.66,dt,response)
+  v.elevation=clamp(prior.pitch+motor.tilt*dt,low,high)
+}
 export function traverse(v,control,motor,dt,bodies,poles){
   const {rate,low,high}=stations[v.kind],m=basis(v)
   const target=direction(control.yaw,control.pitch)
@@ -221,29 +248,14 @@ export function traverse(v,control,motor,dt,bodies,poles){
   const arc=traverseArc(v.kind,goal.pitch)
   const yaw=clamp(goal.yaw,-arc,arc)
   const airborne=flies(v.kind)
-  const boom=airborne&&hardpoints[v.kind][3]?clamp((-goal.pitch-.65)/.55,0,1):0
-  const dy=arc===PI?wrap(yaw-prior.yaw):yaw-prior.yaw
-  // At 30 Hz halve the previous residual (1/6 to 1/12 for level shots).
-  // Straight strafing retains the extra lag for downward shots.
-  const motion=clamp(hypot(v.speed||0,v.lateral||0,v.vy||0)/22,0,1)
-  const tracking=1-motion*clamp(-control.pitch/.28,0,1)
-  // On long rotating arms a small yaw error also moves the muzzle sideways.
-  // Tighten fine tracking for downward shots.
-  const turn=airborne&&v.grounded?0:motion*clamp(abs(v.spin||0),0,1)
-  // Road mounts also swing the muzzle around a long trunnion. Keep
-  // extra depression compensation local to fine corrections in a bend.
-  // At steering reversal yaw speed crosses zero before suspension settles.
-  const bend=airborne?turn*.5:clamp(max(turn*3,motion*abs(v.steer||0)*1.7),0,1)*(.65+.24*clamp(-goal.pitch,0,1))
-  const fastJet=fighter(v.kind)&&!v.grounded?clamp(((v.speed||0)-40)/55,0,1):0
-  const response=tracking+(2-tracking)*max(boom*.85,bend,fastJet*.89)
-  // Near vertical, the same world correction requires faster local pan.
-  const panRate=rate*(1+boom*clamp((-goal.pitch-1.2)/.25,0,1)*clamp((.8-abs(dy))/.4,0,1))
-  motor.pan=servo(dy,motor.pan||0,panRate,dt,response)
-  const next=prior.yaw+motor.pan*dt
-  v.turret=arc===PI?wrap(next):clamp(next,-arc,arc)
   const pitch=clamp(goal.pitch,low,high)
-  motor.tilt=servo(pitch-prior.pitch,motor.tilt||0,rate*.66,dt,response)
-  v.elevation=clamp(prior.pitch+motor.tilt*dt,low,high)
+  if(directMount(v)){
+    motor.pan=motor.tilt=0
+    v.turret=yaw
+    v.elevation=pitch
+  }else{
+    servoStep(v,control,motor,dt,prior,arc,yaw,pitch,goal,airborne,rate,low,high)
+  }
   v.limited=abs(yaw-goal.yaw)>.001||abs(pitch-goal.pitch)>.001
   const pose=stationPose(v,m)
   motor.axis=pose.dir
@@ -297,7 +309,19 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   }
   // Bridge at most one simulation tick between snapshots on the local
   // display copy. Keep large slews, blocked guns and limits authoritative.
-  if(saucer(v.kind)){
+  const direct=directMount(v)
+  if(direct||saucer(v.kind)){
+    // Each tube rotates around the rack centre. Converge the active tube
+    // on the camera ray, including after a fast pan or a change of port.
+    if(v.kind==='salvo'){
+      const m=basis(v)
+      for(let pass=0;pass<3;pass++){
+        const a=angles(m,direction(yaw,pitch))
+        const q=stationPose({...v,turret:a.yaw,elevation:a.pitch},m).pivot
+        yaw=atan2(end.x-q.x,end.z-q.z)
+        pitch=atan2(end.y-q.y,hypot(end.x-q.x,end.z-q.z))
+      }
+    }
     const near=bodies.filter(b=>abs(b.x-v.x)<22&&abs(b.z-v.z)<22)
     pose=traverse(v,{yaw,pitch,inward},{},1/30,near,poles)
   }else if(elapsed>0&&elapsed<.12&&(!flies(v.kind)||!v.grounded)&&!v.limited&&v.extension===1){
@@ -314,8 +338,9 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   // The same hull can intercept the converging ray on an adjacent armour
   // plate. Keep the designation on the acquired target, but expose the real
   // first contact separately and never conceal intervening cover.
-  const acquired=saucer(v.kind)&&centre.target&&centre.target===hit.target
-  const empty=saucer(v.kind)&&!hit.target&&!centre.target&&distance(start,end)>=reach-1e-5&&distance(pose.muzzle,hit.end)>=shotRange-1e-5
-  const obstructed=flies(v.kind)&&!hit.target&&distance(pose.muzzle,hit.end)+1<distance(pose.muzzle,end)
-  return {yaw,pitch,inward,end,obstructed,impact:hit.end,designation:acquired||empty?end:hit.end,pose}
+  const acquired=(direct||saucer(v.kind))&&centre.target&&centre.target===hit.target
+  const empty=(direct||saucer(v.kind))&&!hit.target&&!centre.target&&distance(start,end)>=reach-1e-5&&distance(pose.muzzle,hit.end)>=shotRange-1e-5
+  const obstructed=(direct||flies(v.kind))&&(!hit.target||direct&&hit.target!==centre.target)&&distance(pose.muzzle,hit.end)+1<distance(pose.muzzle,end)
+  const centred=!v.limited&&(direct&&!obstructed||acquired||empty)
+  return {yaw,pitch,inward,end,obstructed,impact:hit.end,designation:centred?end:hit.end,pose}
 }
