@@ -3,7 +3,7 @@ import test from 'node:test'
 import {World} from '../sim.js'
 import {stationStep} from '../mounted-guns.js'
 import {forceShot} from '../mother-ship.js'
-import {craftSpecs,fleetSpecs} from '../public/rules.js'
+import {craftSpecs,fleetSpecs,conditionPercent} from '../public/rules.js'
 import {makeCar} from '../public/cars.js'
 import {projectileModel} from '../public/weapon-model.js'
 import {parkedCraft,navigate} from '../public/flight.js'
@@ -110,6 +110,13 @@ test('tank and salvo projectile and trail scales keep standard rockets intact',(
     close(fx.mesh.instanceMatrix.array[15],width)
   }
 })
+test('summoned mechanical spider shares its 1300 HP capacity with both durability displays',()=>{
+  const {v}=rig('spider')
+  assert.equal(v.hp,1300)
+  assert.equal(conditionPercent(v.hp,fleetSpecs.spider.hp),100)
+  assert.equal(conditionPercent(650,fleetSpecs.spider.hp),50)
+})
+
 test('gunship chain covers 360° from the outer wing, alternating fore and aft bursts without extra rounds',()=>{
   assert.equal(stations.gunship.arc,Math.PI)
   for(const yaw of [0,.45,Math.PI/2,2.7,Math.PI,-2.7,-Math.PI/2,-.45]){
