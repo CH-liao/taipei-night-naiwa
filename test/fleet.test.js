@@ -115,7 +115,7 @@ for (const [kind, s] of specs) test(kind + ' · acceleration, terminal speed, se
   }
   // Integrating the power curve and traction limit reduces peak wheel thrust.
   const measured={bike:10.82,sedan:8.42,patrol:10.86,taxi:8.28,suv:9.22,
-    sport:14.47,apex:20.55,gt:13.61,rally:18.53,nova:15.62,viper:19.61}
+    sport:14.47,apex:20.55,gt:15.39,rally:18.53,nova:22.795,viper:19.61}
   assert.ok(Math.abs(peak-measured[kind])<.02,kind+' peak '+peak)
   assert.equal(v.speed, s.speed)
   drive({ z: 1 })
@@ -130,8 +130,8 @@ for (const [kind, s] of specs) test(kind + ' · acceleration, terminal speed, se
   }
   assert.equal(v.speed, 0)
   // Dry service braking includes speed-dependent ABS and aero load.
-  const stops={bike:29.42,sedan:24.85,patrol:33.91,taxi:29.31,suv:35.38,
-    sport:67.60,apex:87.36,gt:79.97,rally:66.03,nova:87.76,viper:71.20}
+  const stops={bike:22.00,sedan:24.85,patrol:33.91,taxi:29.31,suv:35.38,
+    sport:67.60,apex:87.36,gt:79.97,rally:66.03,nova:84.93,viper:71.20}
   assert.ok(Math.abs(v.x-initial-stops[kind])<.02,kind+' stop '+(v.x-initial))
   v.speed = 8
   const yaw = v.yaw

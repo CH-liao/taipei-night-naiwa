@@ -75,7 +75,12 @@ export function terrain(x,z){
   if(inStationCut(x,z))return stationBed(z)
   return 0
 }
-export const bridgeY=x=>6*min(ramp(x+336,72),ramp(-x,72))
+// Leave the crossing at grade. Rejoin the existing deck before the campus underpass.
+export function bridgeY(x){
+  const d=min(x+336,-x)
+  return d<24?max(0,d-12)/6:min(6,d/12)
+}
+export const bridgeGrades=[{center:18,width:12,slope:1/6},{center:48,width:48,slope:1/12}]
 export const expressY=z=>8*min(ramp(768-abs(z),87),1)
 // Analytic approach slabs are drawn on a grade and are not axis-aligned
 // walls. Use the lowest point over the player's radius, including at the
@@ -92,7 +97,7 @@ export function rampCeiling(x,z,y,r){
   if(x>=-336-r&&x<=r&&(x< -264+r||x> -72-r)){
     for(const k of riverZ)if(abs(k-z)<=9+r){
       const h=bridgeY(x)
-      if(y<h-.24)return h-.76-r/12
+      if(y<h-.24)return min(bridgeY(x-r),bridgeY(x+r))-.76
     }
   }
   if(abs(x+448)<=10+r&&abs(z)>681-r&&abs(z)<=768+r){

@@ -1,7 +1,7 @@
 import {west,limit,wetAt,channelBounds} from './world-coast.js'
 import { bounds, district, docks, ground, marinas, nearbyWalls, water, airport, flyoverX } from './map.js'
 import { marine, fleetSpecs, craftSpecs as craftStats, roadSpecs as vehicleStats, mobileBodies, traceWall, moveBody, vehicleContact, nearestCar } from './rules.js'
-import {navigate,parkedCraft} from './flight.js'
+import {navigate,parkedCraft,wingClear} from './flight.js'
 import {postImpact} from './road-step.js'
 import { gap, streets } from './contracts.js'
 import { postContact } from './obstacles.js'
@@ -232,7 +232,7 @@ function poweredClear(q,ctx){
 function launchClear(q,s,ctx){
   // Reserve at least the first second of boosted launch, including a
   // fast GT departing a bay immediately beside a junction signal.
-  const length=marine(q.kind)?14:q.kind==='jetpack'?6:vehicleStats[q.kind]?max(9,Math.ceil(s.accel*.65)):9
+  const length=q.kind==='skycar'?16:marine(q.kind)?14:q.kind==='jetpack'?6:vehicleStats[q.kind]?max(9,Math.ceil(s.accel*.65)):9
   const beam=s.w/2+.24
   for(let d=1;d<=length;d++){
     const x=q.x+sin(q.yaw)*d,z=q.z+cos(q.yaw)*d
@@ -354,6 +354,7 @@ export function findCraftSite(p,kind,state,order=false) {
       }
       continue
     }
+    if(kind==='skycar'&&!q.local&&!wingClear(q,ctx.bodies))continue
     const twin=q.local&&kind==='tandem'
     if ((!twin&&!clearSurface(q,r,state)) || !clearTraffic(q,r,ctx)) continue
     if (q.local && !q.aroundCorner && traceWall({x:p.x,y:p.y+1.1,z:p.z},{x:q.x-p.x,y:q.y-p.y,z:q.z-p.z},.35)<1) continue
@@ -363,6 +364,7 @@ export function findCraftSite(p,kind,state,order=false) {
       const headings=[0,PI/2,-PI/2,PI].map(h=>h+q.yaw)
       if(twin)headings.push(0,PI/2,-PI/2,PI)
       const direction=headings.find(yaw=>
+        (kind!=='skycar'||wingClear({...q,yaw},ctx.bodies))&&
         (!twin||clearSurface({...q,yaw},r,state))&&launchClear({...q,yaw},craftStats[kind],ctx))
       if(direction==null)continue
       q.yaw=direction

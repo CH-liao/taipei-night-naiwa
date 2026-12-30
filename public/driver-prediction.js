@@ -70,7 +70,7 @@ function advance(v,input,seconds,bodies,poles){
     const dt=min(seconds,stepSeconds)
     seconds-=dt
     if(craftStats[v.kind]){
-      navigate(v,input,dt,bodies,ignoreImpact,prev=>{
+      navigate(v,v.engineLock?{flight:true,brake:true,z:0}:input,dt,bodies,ignoreImpact,prev=>{
         if(marine(v.kind)||v.y>=7||!postImpact(v,poles,rememberFall))return true
         Object.assign(v,prev)
         v.speed=v.lateral=v.vy=0
@@ -81,7 +81,7 @@ function advance(v,input,seconds,bodies,poles){
     const old={x:v.x,y:v.y,z:v.z,yaw:v.yaw}
     if(v.kind==='semi')old.hitch=v.hitch||0
     roadConditions(v,v._.rain||0)
-    drive(v,v.expired||v.park||v.ignition===false?parked:input,dt)
+    drive(v,v.engineLock||v.expired||v.park||v.ignition===false?parked:input,dt)
     // Do not zero the motor's initial sub-tick acceleration at high FPS.
     if(abs(v.speed)<.03&&!v.braking&&(!input.z||input.brake))v.speed=0
     const sweep=roadSweep(v,old,dt),steps=sweep.steps

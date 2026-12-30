@@ -11,7 +11,7 @@ import {displayDrive} from '../public/driver-prediction.js'
 
 const kinds=Object.keys(craftSpecs).filter(flies),dt=1/30
 function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.52,alt=70,aim=false,aspect=1.6,interval=2,follow=false,climb=false,sprint=false}={}){
-  const v=parkedCraft({kind,x:1300,y:alt,z:-700,yaw:0},700)
+  const v=parkedCraft({kind,x:kind==='mirage'?-1300:1300,y:alt,z:-700,yaw:0},700)
   Object.assign(v,{grounded:false,speed:craftSpecs[kind].speed,extension:1,rpm:1,mode:1,deploy:1})
   v.seats[0]='pilot'
   const me={id:'pilot',seat:0,hp:100,vehicle:v.id,kind,pitch,_:{input:{}}}
@@ -60,7 +60,7 @@ function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.52,alt=70,aim=false
 
 for(const kind of kinds)test(kind+' · high-speed flight keeps the projected bore near the optical centre',()=>{
   for(const options of [
-    {turn:false},{mag:1},{},{pitch:0,sprint:true,alt:kind==='jet'?170:70},{pitch:-.8,firstPerson:true},
+    {turn:false},{mag:1},{},{pitch:0,sprint:true,alt:170},{pitch:-.8,firstPerson:true},
     {pitch:-1.18,climb:true},{pitch:-1.18,climb:true,firstPerson:true,aim:true},
     {follow:true,sprint:true},{aspect:.62},{interval:1,aim:true,pitch:-.8}
   ]){
@@ -69,8 +69,8 @@ for(const kind of kinds)test(kind+' · high-speed flight keeps the projected bor
   }
 })
 
-test('turning under the roofline marks intervening cover at the actual jet impact',()=>{
-  const {server,hud,blocked}=run('jet',{pitch:0,sprint:true})
+for(const kind of ['jet','skycar','hoverbike'])test(kind+' · turning under the roofline marks intervening cover at the actual impact',()=>{
+  const {server,hud,blocked}=run(kind,{pitch:0,sprint:true})
   assert.ok(blocked>0&&server>12&&Math.abs(server-hud)<.1)
 })
 

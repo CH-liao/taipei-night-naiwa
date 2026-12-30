@@ -134,7 +134,8 @@ function controls(v, input, dt, ceiling, surface) {
   const mass=craftLoadRatio(v,craftStats[v.kind])
   // Keep the flight deck clear of street fixtures during the initial lift.
   const launch=v.kind==='skyfort'&&i.jump?.62+.38*clamp((v.y-surface)/9,0,1):1
-  const old = v.speed, rate = mass*(brake ? wheelBrake(v,braking) : throttle ? forwardThrust(i,old,target,drive*launch) : resistance)
+  const dive=jet&&!v.grounded&&throttle<0&&(i.crouch||v.vy< -2)
+  const old = v.speed, rate = mass*(dive?46:brake ? wheelBrake(v,braking) : throttle ? forwardThrust(i,old,target,drive*launch) : resistance)
   v.speed = settle(old,brake ? 0 : target,rate,rate*(brake ? .018 : .045),dt)
 
   // Normalise by the vehicle's fixed top speed. Toggling boost alone
@@ -155,7 +156,8 @@ function controls(v, input, dt, ceiling, surface) {
   v.yaw = wrap(v.yaw + v.spin*dt)
   const slide=v.kind==='hoverbike'&&i.brake&&!strafe
   const slip = slide?-v.spin*v.speed*.18:strafe?turn*(saucer?14.85:light?11:7):-v.spin*v.speed*(boat ? .18 : jet ? .035 : .08)
-  v.lateral = settle(v.lateral,slip,slide?26:16,boat ? 1.5 : .85,dt)
+  v.lateral = settle(v.lateral,slip,slide?26:boat?24:16,boat ? 1.5 : .85,dt)
+  if(boat&&!turn&&!v.spin&&abs(v.lateral)<.01)v.lateral=0
   if(!helicopter(v.kind))v.rpm = approach(v.rpm, input ? .45 + .55*pace : 0, dt * 1.5)
 
   // Taper the last metre per second into level flight when keys are released.
@@ -197,6 +199,7 @@ function controls(v, input, dt, ceiling, surface) {
   v.pitch = settle(v.pitch,pitch*tilt,1.1,boat ? .13 : .09,dt)
   if(roll)v.bank=wrap(v.bank-clamp(turn,-1,1)*3.5*dt)
   else v.bank=settle(v.bank,bank*tilt,jet&&abs(v.bank)>.67?3.5:1.8,light?.13:.19,dt)
+  if(boat&&!turn&&!v.spin&&abs(v.bank)<.001)v.bank=0
 }
 
 // Low-speed docking, reversing and last-second steering can still reach a
@@ -371,12 +374,12 @@ function footprint(v){
 
 // A full sweep is required before opening the first hinge. Even a parked
 // vehicle must not unfold through an adjacent aircraft or a building.
-function wingClear(v,bodies){
+export function wingClear(v,bodies){
   const s=craftStats.skycar
   if(blockedByWall(v,{...s,w:s.span},null,airBounds))return false
   const c=cos(v.yaw),t=sin(v.yaw)
   for(const b of bodies){
-    if(v===b||v.id===b.id)continue
+    if(v===b||v.id!=null&&v.id===b.id)continue
     const dx=b.x-v.x,dz=b.z-v.z
     if(abs(dx)>18||abs(dz)>18)continue
     const other=craftStats[b.kind]??roadSpecs[b.kind]
@@ -590,7 +593,7 @@ export function acquire(v, origin, aim, _actors, bodies, eligible, priority) {
     if (a === v || !a.seats || a.destroyed || !a.hp || a.protect) return
     if (eligible && !eligible(a)) return
     const d = bearing(origin, lockPoint(a))
-    if (d.dist < 2 || d.dist > (fighter(v.kind)?(a.kind==='stealth'?108:180):(a.kind==='stealth'?54:90))) return
+    if (d.dist < 2 || d.dist > (fighter(v.kind)?(a.kind==='stealth'?216:360):(a.kind==='stealth'?108:180))) return
     const current = v.target === a.id
     const error = 1 - (dx*d.x + dy*d.y + dz*d.z)
     if (error > (fighter(v.kind) ? (current ? .078 : .030) : (current ? .035 : .014))) return

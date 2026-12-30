@@ -14,21 +14,21 @@ function camera(i,g,k){
   if(i<52)return {from:[14.08,1.53,-7.18-i*.017],at:[16,1.19,-8.015]}
   if(i<97)return {from:[16-sign*1.41,1.896,-10.42],at:[16,1.633,-5.47]}
   if(i<110)return {from:[g.x-2.11,g.y+.99,g.z-2.36],at:[g.x+.15,g.y-.16,g.z+.42]}
-  return {from:[12.45+.009*(i-110),2.14-.005*(i-110),5.41],at:[16.3,.764,k===7?9.496:8.525]}
+  return {from:[12.45+.009*(i-110),2.14-.005*(i-110),5.41],at:[16.3,.764,k===7?8.8:5.3]}
 }
 
 export function* throwFrames(){
   let frame=0
   for(const k of types){
     const w=new World(),p=w.add('p1','投擲測試'),q=w.add('p2','試驗目標')
-    Object.assign(q,{x:17.25,z:8.54,protect:0})
+    Object.assign(q,{x:17.25,z:k===7?8.8:5.3,protect:0})
     w.act(p.id,'equip',k)
     const initial=throwCount(p)
     if(p.weapon!==k||initial!==30)throw Error('Missing starter throwable '+k)
     let prediction,canceled=false,maxError=0
     const history=[]
     for(let i=0;i<frames;i++){
-      const input={yaw:0,pitch:-.25,aim:i>=7&&i<36||i>=52&&i<=89,fire:i===89}
+      const input={yaw:0,pitch:-.7,aim:i>=7&&i<36||i>=52&&i<=89,fire:i===89}
       w.input(p.id,input)
       w.step(dt)
       const snap=w.snapshot(),state=unpack({...snap,full:true},{})

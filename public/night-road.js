@@ -86,6 +86,20 @@ function mammoth(ctx){
   cockpit(ctx);cabin(ctx)
   m.add(carbon,0,2.373,-1.74,1.87,.07,2.135)
   m.add(dark,0,1.93,2.735,2.19,.24,.237)
+  // Armoured prow, recessed amber light bar and twin braced exhaust stacks.
+  m.add(carbon,0,1.76,2.74,2.29,.38,.26)
+  m.add(steel,0,1.57,2.68,1.62,.13,.28,-.28)
+  for(let i=-4;i<=4;i++)m.add(i%2?orange:dark,i*.227,1.76,2.88,.129,.32,.035,0,0,-.32)
+  m.add(dark,0,3.32,.75,1.73,.18,.15)
+  for(let i=-4;i<=4;i++)m.add(amber,i*.18,3.32,.837,.135,.09,.045)
+  for(const j of sides){
+    tube(m,steel,[[j*.85,1.97,-2.48],[j*1.03,2.67,-2.41],[j*1.03,3.3,-2.52]],.116)
+    disc(m,carbon,j*1.03,3.33,-2.52,.125,.12,.125)
+    for(let i=0;i<4;i++)m.add(steel,j*1.045,2.73+i*.12,-2.43-i*.022,.251,.031,.244)
+    tube(m,dark,[[j*1.16,1.77,2.68],[j*1.1,2.44,2.76],[j*.43,2.49,2.81]],.069)
+    for(let i=0;i<5;i++)m.add(carbon,j*.69,2.416,1.5+.186*i,.39,.079,.105,.22)
+    m.rail(orange,[j*1.22,1.31,-.52],[j*1.22,1.31,.65],.075)
+  }
   grille(m,2.731,2.169,1.16,.376,4,carbon)
   m.add(orange,0,1.817,2.894,.27,.17,.077)
   for(const z of [-1.827,1.826]){

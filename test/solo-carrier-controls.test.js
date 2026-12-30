@@ -57,18 +57,18 @@ test('emergency exit outside the map keeps the deadline until the pilot returns'
   assert.equal(p.hp,0)
   assert.equal(p.death.cause,'boundary')
 })
-test('gravity ball travels 112.5 m/s, ends at 165 m, catches a hull between ticks',()=>{
+test('gravity ball travels 225 m/s, ends at 330 m, catches a hull between ticks',()=>{
   for(const hit of [false,true]){
     const {w,p,v}=flight('ufo2')
     w.input(p.id,{fire:true,yaw:0,pitch:0,flight:true})
     stationStep(w,v,[v],dt)
     const g=w.projectiles.at(-1),start={...g}
     if(hit)w.craft.push(Object.assign(parkedCraft({kind:'heli',x:g.x,z:g.z+61,yaw:0},14),{grounded:false,y:g.y-.4}))
-    assert.ok(g.gravityOrb&&Math.abs(Math.hypot(g.vx,g.vy,g.vz)-112.5)<.001)
+    assert.ok(g.gravityOrb&&Math.abs(Math.hypot(g.vx,g.vy,g.vz)-225)<.001)
     let n=0
     while(!g.field&&n++<48)w.projectileStep(g,dt)
     const distance=Math.hypot(g.x-start.x,g.y-start.y,g.z-start.z)
-    assert.ok(hit?distance>50&&distance<63:Math.abs(distance-165)<.02)
+    assert.ok(hit?distance>50&&distance<63:Math.abs(distance-330)<.02)
     if(!hit)assert.equal(n,44)
     assert.equal(g.field,'gravity');assert.equal(g.fuse,2)
   }
@@ -142,7 +142,7 @@ test('mother ship beam strikes at the barrel, disintegrates a hull, plasma remai
   stationStep(w,v,w.craft,dt)
   const e=w.events.find(e=>e.forceBeam)
   assert.equal(gunOf(v).name,'原力炮')
-  assert.ok(e?.ash&&e.width===9.6&&target.hp===0&&!w.craft.includes(target))
+  assert.ok(e?.ash&&e.width===8.5&&target.hp===0&&!w.craft.includes(target))
   assert.equal(w.events.filter(b=>b.type==='boom'&&b.wreck===target.id&&b.forceWreck).length,1)
   assert.ok(Math.abs(gunPose(v).muzzle.z-e.z)<.01)
   assert.ok(v.gunWait===10&&v.gunSpan===10&&Math.abs(e.tz-2000)<.001,JSON.stringify([v.gunWait,v.gunSpan,e.tz]))

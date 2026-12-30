@@ -513,8 +513,9 @@ export function drawMap(canvas,state,me,large,room,view){
   if(large)canvas.updateGuide?.()
   const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height
   const riding=me.vehicle&&(view?.predictedCar?.id===me.vehicle?view.predictedCar:state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle))
-  const center=riding||view?.pos||me
-  const target=riding?riding.yaw:view?.yaw??me.yaw
+  const missile=!large&&riding&&riding.linkPilot===me.id&&riding.linkRocket&&state.projectiles?.get(riding.linkRocket)
+  const center=missile||riding||view?.pos||me
+  const target=missile?missile.yaw:riding?riding.yaw:view?.yaw??me.yaw
   const now=performance.now()
   const motion=large?null:(canvas.motion??=radarMotion())
   if(!large){
@@ -528,10 +529,10 @@ export function drawMap(canvas,state,me,large,room,view){
   const altitude=craftStats[riding?.kind]&&!boat?clamp((riding.y-12)/160,0,2):0
   const reach=1+Math.min(1,Math.abs(riding?.speed||0)/65)*.48+(boat?.46:altitude)
   const {x,z,size}=large?room.atlas:{x:center.x,z:center.z,size:w/(me.vehicle?1.85/reach:4.7)}
-  const turn=large?null:nextTurn(room.nav,center,canvas.bearing)
+  const turn=large||missile?null:nextTurn(room.nav,center,canvas.bearing)
   if(!large){
     const badge=globalThis.document?.getElementById('nextTurn')
-    const message=turnBanner(room.nav,turn)
+    const message=missile?'導彈 · '+Math.ceil(missile.fuse)+' 秒':turnBanner(room.nav,turn)
     if(badge&&badge.textContent!==message)badge.textContent=message
   }
   const pixel=size/w,scale=1/pixel,layers=large?room.layers:{}
@@ -629,7 +630,12 @@ export function drawMap(canvas,state,me,large,room,view){
       else dot(q,q.color,large?3.2:3)
     })
   }
-  if(room.nav){
+  if(missile){
+    c.beginPath();c.moveTo(x,z)
+    c.lineTo(x+Math.sin(target)*size,z+Math.cos(target)*size)
+    c.strokeStyle='#ffe36d';c.lineWidth=2*pixel;c.stroke()
+    dot(riding,'#68eaff',9)
+  }else if(room.nav){
     const {path,pin}=room.nav
     c.strokeStyle=room.pin?'#62e7ff':'#ffbd52'
     c.lineWidth=4*pixel;c.lineJoin='round';c.beginPath();c.moveTo(large?me.x:x,large?me.z:z)
@@ -638,7 +644,12 @@ export function drawMap(canvas,state,me,large,room,view){
       const color=c.strokeStyle;c.strokeStyle='#0d1726';c.lineWidth=10*pixel;c.stroke()
       c.strokeStyle=color;c.lineWidth=6*pixel
     }
-    c.stroke();dot(pin,c.strokeStyle,10);dot(pin,'#182641',4)
+    c.stroke()
+    if(room.nav.curb&&path.length>1){
+      c.save();c.setLineDash([4*pixel,5*pixel]);c.lineWidth=2*pixel
+      c.beginPath();c.moveTo(path.at(-1).x,path.at(-1).z);c.lineTo(pin.x,pin.z);c.stroke();c.restore()
+    }
+    dot(pin,c.strokeStyle,10);dot(pin,'#182641',4)
     if(turn&&turn.distance>9&&turn.distance+3<room.nav.distance){
       dot(turn.point,'#081420',14);label(turn.point,turn.arrow,'#ffde80',23,7)
     }

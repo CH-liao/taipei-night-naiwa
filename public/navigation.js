@@ -285,6 +285,31 @@ function footway(a,b){
 export function route(from,to,alternate=false){
   return plan(from,arrival(to),alternate,!from.vehicle)
 }
+// A pin inside a building, fenced lot or disconnected driveway is not
+// itself a lane. Guide the driver to a reachable curb on the main network.
+const connected=new Set()
+const queue=[lanes.find(r=>r.type==='bridge').nodes[0]]
+for(const n of queue){
+  if(connected.has(n))continue
+  connected.add(n)
+  for(const e of n.edges)if(!connected.has(e.to))queue.push(e.to)
+}
+function curbAccess(p){
+  let best=Infinity,result
+  for(const r of lanes){
+    if(!r.nodes.every(n=>connected.has(n))||r.type==='oneway')continue
+    const q=project(p,r)
+    q.y=height(r,q.x,q.z)
+    const score=gap(p,q)+4*Math.abs((p.y??ground(p.x,p.z))-q.y)
+    if(score>=best)continue
+    const j=r.nodes.findIndex(n=>n.x+n.z>=q.x+q.z)
+    if(j<0)continue
+    const nodes=r.nodes.slice(Math.max(0,j-1),j+1)
+    result={q,r,nodes,curb:true}
+    best=score
+  }
+  return result
+}
 function plan(from,to,alternate,walking){
   const local=onCampus(from)&&onCampus(to)
   if(local&&walking&&!alternate){
@@ -293,15 +318,19 @@ function plan(from,to,alternate,walking){
   }
   if(!local&&gap(from,to)<32&&!againstTraffic(from,to)&&clear(from,to))return [from,to]
   const first=approach(from),last=approach(to)
-  const a=access(first,true),b=access(last,false)
-  if(!a||!b)return [from]
-  let path=solve(a,b)
+  let a=access(first,true),b=access(last,false)
+  let path=a&&b?solve(a,b):[]
+  if(!path.length&&!walking){
+    if(!a?.nodes.some(n=>connected.has(n)))a=curbAccess(first)
+    if(!b?.nodes.some(n=>connected.has(n)))b=curbAccess(last)
+    if(a&&b)path=solve(a,b)
+  }
   if(!path.length)return [from]
   if(alternate)path=solve(a,b,new Set(path))
   if(a.r===b.r&&clear(a.q,b.q)&&
     (a.r.type!=='oneway'||a.q.z<=b.q.z))path=[]
   // Stop at the road approach. Dismounting immediately plans the last leg.
-  if(!walking&&onCampus(to)){
+  if(!walking&&(onCampus(to)||b.curb)){
     const drive=compact([from,first,a.corner,a.exit,a.q,...path.map(coords),b.q])
     if(drive.length===1)drive.push(b.q)
     return drive
@@ -462,7 +491,10 @@ export function navigate(room,me,state){
   const same=nav&&nav.pin===pin&&nav.mode===mode&&nav.alt===room.alt&&!!nav.driving===driving
   const onPath=same&&nav.path.length>=2&&(nav.direct||advancePath(nav.path,me))
   if(!same||(!onPath&&room.tick-nav.tick>12)){
-    const origin={x:me.x,y:me.y,z:me.z}
+    const vehicle=driving&&state.vehicles?.get(me.vehicle)
+    const origin={x:vehicle?.x??me.x,y:vehicle?.y??me.y,z:vehicle?.z??me.z}
+    // Seat height is not the street grade. Use the supporting deck.
+    if(driving)origin.y=ground(origin.x,origin.z,origin.y)
     const path=mode==='air'?[origin,pin]:mode==='boat'?waterRoute(origin,pin):plan(origin,pin,room.alt,!driving)
     room.nav={origin,pin,driving,direct:mode==='air',mode,alt:room.alt,tick:room.tick,path}
   }
@@ -475,7 +507,8 @@ export function navigate(room,me,state){
     distance+=separation(prev,p)
     prev=p
   }
-  const curb=driving&&onCampus(pin)&&path.length>1
+  const curb=driving&&path.length>1&&(onCampus(pin)||gap(path.at(-1),pin)>3)
+  room.nav.curb=curb
   room.nav.next=next??(curb?path.at(-1):pin)
   room.nav.distance=Math.round(distance)
   room.nav.unreachable=path.length<2&&separation(me,pin)>3

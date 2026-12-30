@@ -93,8 +93,8 @@ test('persistent weapon clocks and final hull loss use a single source for all 6
   for(const kind of kinds)for(const key of Object.keys(vehicleArmor.tank))
     assert.ok(Number.isFinite(vehicleArmor[kind][key]),kind+' '+key)
   const tank={kind:'tank'}
-  assert.equal(absorption(tank,'bullet'),.21)
-  assert.ok(Math.abs(gun.damage*absorption(tank,'gatling')-7.1415)<1e-9)
+  assert.equal(absorption(tank,'bullet'),.4)
+  assert.ok(Math.abs(gun.damage*absorption(tank,'gatling')-9.36)<1e-9)
   assert.equal(rpg.damage*absorption(tank,'rocket'),178.5)
   assert.equal(Math.ceil(fleetSpecs.tank.hp/(rpg.damage*absorption(tank,'rocket'))),Math.ceil(fleetSpecs.tank.hp/178.5))
 })

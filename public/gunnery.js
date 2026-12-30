@@ -11,17 +11,19 @@ const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 // Automatic guns fire every simulation tick. Each vehicle shares one
 // heavy magazine between its unguided and guided launch modes.
 export const magazine={interval:1,reload:2,clip:8}
+export const defaultGunRange=490
 const continuous={interval:0,reload:0,clip:1}
 const cannon={...magazine,interval:2.2,name:'主砲',voice:'cannon',speed:94,damage:300,blast:150,radius:8.6,impulse:.7}
-const autocannon={...continuous,spread:.022,name:'機砲',voice:'autocannon',speed:124,damage:16,blast:8,radius:2.1,structure:2.4,impulse:.226}
+const autocannon={...continuous,spread:.017,name:'機砲',voice:'autocannon',speed:175,damage:16,blast:8,radius:2.1,structure:2.4,impulse:.226}
 const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:173,roundsPerSecond:43.2,damage:30.8,blast:8.8,radius:2.125,structure:7.48,impulse:.523}
 const mg={...continuous,spread:.024,name:'爆裂機槍',burstRadius:1.35,splash:4,voice:'mountedMG',speed:190,damage:11,blast:0,radius:0,structure:3.1}
 const cannonBase={...continuous,interval:1/15,unlimited:true,name:'空用高爆機砲',voice:'autocannon',speed:220,damage:22,spread:.014,burstRadius:3.4,splash:22,structure:5.5,radius:0,blast:0}
 // The existing cannon uses an instantaneous trace. Tune actual dispersion
 // and airborne hull damage separately from ground splash and naval flak.
-const jetCannon={...cannonBase,spread:.008,airStructure:19}
+const jetCannon={...cannonBase,airCannon:true,interval:1/27,roundsPerSecond:27,burstRadius:5.1,
+  damage:28.6,splash:28.6,hullSplash:33,spread:.008,structure:8.25,airStructure:28.5}
 const rocket={...magazine,clip:4,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
-const pulse={...mg,spread:0,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:155,heatTime:15/13,melt:21}
+const pulse={...mg,spread:0,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:310,heatTime:15/13,melt:21}
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 // Capacitor weapons have no shared magazine or automatic fallback.
 const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,extra)=>({
@@ -29,30 +31,32 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
 })
 export const stations={
   frigate:station({...cannon,damage:244,blast:106,radius:6.8,interval:2.45,reload:5,clip:5},2.1,PI,-.4,1.15),
-  salvo:station({...rocket,speed:148,damage:101,blast:51,radius:8.4,clip:12,interval:.2,reload:4,range:384,salvoRocket:true},1.58,PI,-.09,80*PI/180),
-  fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:130},5.4,.36,-.16,.31),
-  mammoth:station({...mg,damage:10,splash:2,range:155,spread:.032},4.1,PI,-.69,1.03),
-  hive:station(capacitor('電漿砲',.5,'autocannon',180,155,74.4,38.4,4.2,62.4,{plasma:true}),5,PI,-PI/2,PI/2),
-  mirage:station({...jetCannon,spread:.006,airStructure:20,damage:17,splash:14,structure:4.3,interval:1/13},6,.74,-PI/2,.48),
-  mech:station(capacitor('電漿短砲',.4,'autocannon',125,145,49,34,3.2,42),5.6,PI,-1.46,1.14),
-  railtank:station(capacitor('電磁軌道砲',2.6,'cannon',202,240,380,28,2,380,{piercing:true}),3.32,PI,-1.46,.94),
-  spider:station(capacitor('束縛蛛網',2.4,'webShot',76,112,0,0,8.4,0,{web:true,stun:3.2}),6.4,PI,-1.46,1.13),
-  skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,270,0,132,8.5,1.45,{delay:1.2}),5.1,PI,-PI/2,0.64),
-  ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',112.5,165,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,PI/2),
+  salvo:station({...rocket,speed:296,damage:101,blast:51,radius:8.4,clip:12,interval:.2,reload:4,range:768,salvoRocket:true},1.58,PI,-.09,80*PI/180),
+  fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:260},5.4,55*PI/180,-.16,55*PI/180),
+  mammoth:station({...mg,damage:10,splash:2,range:310,spread:.032},4.1,PI,-.69,1.03),
+  hive:station(capacitor('電漿砲',.5,'autocannon',180,310,74.4,38.4,4.2,62.4,{plasma:true}),5,PI,-PI/2,PI/2),
+  mirage:station({...jetCannon,spread:.006,airStructure:30,damage:22.1,splash:18.2,hullSplash:21,structure:6.45,interval:1/23.4,roundsPerSecond:23.4},12,.74,-PI/2,.48),
+  mech:station(capacitor('電漿短砲',.4,'autocannon',155,290,49,34,3.2,42),5.6,PI,-1.46,1.14),
+  railtank:station(capacitor('電磁軌道砲',2.6,'cannon',202,480,380,28,2,380,{piercing:true}),3.32,PI,-1.46,.94),
+  spider:station(capacitor('束縛蛛網',2.4,'webShot',76,224,0,0,8.4,0,{web:true,stun:3.2,engineLock:1.65}),6.4,PI,-1.46,1.13),
+  skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,540,0,132,8.5,1.45,{delay:.5}),5.1,PI,-PI/2,0.64),
+  ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',225,330,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,PI/2),
   hovercar:station(mg,5,1.75,-PI/2,.32),
   ufo:station(pulse,4.5,PI,-PI/2,PI/2),
   heli:station(mg,6,2,-PI/2,.22),tandem:station(mg,6,2,-PI/2,.21),
   bizjet:station(mg,6,.74,-PI/2,.22),skycar:station(mg,6,1.75,-PI/2,.32),
   jetpack:station(mg,6,2,-PI/2,0.54),
-  tank:station({...cannon,speed:188,tankShell:true},4.2,PI,-1.46,1.18),apc:station(autocannon,4.9,PI,-1.46,1.18),
+  tank:station({...cannon,radius:6.5,speed:188,tankShell:true},4.2,PI,-1.46,1.18),apc:station(autocannon,4.9,PI,-1.46,1.18),
   military:station(mg,6,PI,-1.46,1.18),gunship:station(chain,5.6,2,-PI/2,.28),
   b2:station(mg,5,.74,-PI/2,0.48),
-  jet:station(jetCannon,6,.74,-PI/2,0.48),stealth:station({...jetCannon,spread:.007,airStructure:18},6,.74,-PI/2,0.48),
-  vtol:station({...jetCannon,spread:.009,airStructure:17},6,.74,-PI/2,0.48),hoverbike:station(rocket,6,1.75,-PI/2,.32)
+  jet:station(jetCannon,6,.74,-PI/2,0.48),stealth:station({...jetCannon,spread:.007,airStructure:27},6,.74,-PI/2,0.48),
+  vtol:station({...jetCannon,spread:.009,airStructure:25.5},6,.74,-PI/2,0.48),hoverbike:station(rocket,6,1.75,-PI/2,.32)
 }
 export const fighter=k=>k==='mirage'||k==='jet'||k==='stealth'||k==='vtol'
-export const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:180}
-export const guided=k=>fighter(k)||k==='hovercar'||k==='hoverbike'
+export const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:360}
+export const guided=k=>fighter(k)||k==='skycar'||k==='hovercar'||k==='hoverbike'
+export const fighterMissile={...seeker,speed:312.8,life:1104/312.8,radius:5.88,hull:286,crew:49.4,damage:143}
+export const lightMissile={...seeker,name:'輕型導彈',speed:82,life:3,radius:2,hull:124,crew:28,damage:78}
 export const saucer=k=>k==='hive'||k==='ufo'||k==='ufo2'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
@@ -60,10 +64,10 @@ export const canMagnify=(v,p)=>!!(v&&p.hp&&v.id===p.vehicle&&!v.destroyed&&!v.si
 export const missileMode=(kind,coax,aim)=>fighter(kind)?!!coax:guided(kind)&&!!aim
 export const hasSecondary=kind=>fighter(kind)||['hive','fang','frigate','b2','tank','hoverbike','railtank','spider'].includes(kind)
 const lightMG={...mg,name:'同軸輕機槍'}
-const venom={name:'腐蝕毒液',clip:3,interval:.6,reload:4,voice:'webShot',speed:83,range:112,damage:11,radius:.15,venom:true,ticks:5,tickDamage:5}
-export const bomb={...magazine,clip:16,interval:.35,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:184,blast:155,radius:11,impulse:.78}
-export const fangRack={...rocket,clip:2,interval:1.3,reload:6,damage:128,blast:62,radius:3.9,range:132}
-const flak={...cannonBase,name:'防空機砲',interval:.115,damage:14,splash:6,structure:4,burstRadius:2.2,range:196}
+const venom={name:'腐蝕毒液',clip:3,interval:.6,reload:4,voice:'webShot',speed:83,range:224,damage:11,radius:.15,venom:true,hullDamage:65,hullTick:32,ticks:5,tickDamage:5}
+export const bomb={...magazine,clip:16,interval:.35,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:276,blast:232.5,radius:22,impulse:.78}
+export const fangRack={...rocket,clip:2,interval:1.3,reload:6,damage:128,blast:62,radius:3.9,range:264}
+const flak={...cannonBase,name:'防空機砲',interval:.115,damage:14,splash:6,structure:4,burstRadius:2.2,range:392}
 // Clip camera and muzzle rays to the actual airspace. The bottom guard
 // lies below every basement, river and underpass in the map.
 const {minX,maxX,minZ,maxZ,maxY}=airBounds
@@ -78,15 +82,25 @@ export function forceRange(o,d){
   const limit=beamReach(o,d)
   return Math.min(limit,terrainHit(o,d,limit))
 }
-const forceCannon=capacitor('原力炮',10,'cannon',0,worldDiagonal,0,0,0,0,{forceBeam:true,beamWidth:9.6})
+const forceCannon=capacitor('原力炮',10,'cannon',0,worldDiagonal,1000,0,0,1000,{forceBeam:true,beamWidth:8.5})
 export const gunOf=v=>v.coax&&v.kind==='hive'?forceCannon:v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
+export const bombGravity=88.29
 export function bombRelease(v){
-  return {x:v.x,z:v.z,y:v.y-.18,vx:0,vz:0,vy:-2}
+  const s=sin(v.yaw),c=cos(v.yaw),speed=v.speed||0,side=v.lateral||0
+  return {x:v.x,z:v.z,y:v.y-.18,vx:s*speed+c*side,vz:c*speed-s*side,vy:-6}
 }
-// With no horizontal drift one vertical trace covers the full descent.
-// Use static terrain and structures. Moving vehicles can intercept the bomb.
+// Follow the same ballistic arc as the server, stopping at the first roof or terrain hit.
 export function bombImpact(v,poles){
-  return traceScene(null,bombRelease(v),{x:0,y:-1,z:0},1024,[],[],null,poles).end
+  const b=bombRelease(v),dt=1/12
+  for(let i=0;i<168;i++){
+    const vy=b.vy-bombGravity*dt/2,speed=hypot(b.vx,vy,b.vz)
+    const d={x:b.vx/speed,y:vy/speed,z:b.vz/speed}
+    const {end}=traceScene(null,b,d,speed*dt,[],[],null,poles)
+    if(distance(b,end)<speed*dt-1e-6)return end
+    Object.assign(b,end)
+    b.vy-=bombGravity*dt
+  }
+  return {x:b.x,y:b.y,z:b.z}
 }
 // Rotation columns of the rendered chassis (Y X Z). Transposition converts
 // the centred world ray to a local gun solution even while banked.
@@ -132,7 +146,7 @@ export const gunPose=v=>stationPose(v,basis(v))
 // stay under the nose. Keep its level forward firing cone unchanged.
 function traverseArc(kind,pitch){
   const {arc}=stations[kind]
-  return kind==='jet'?arc+.86*clamp((-pitch-.78)/.35,0,1):arc
+  return kind==='jet'||kind==='mirage'?arc+.86*clamp((-pitch-.78)/.35,0,1):arc
 }
 
 // The local vehicle is predicted ahead of the interpolated traffic. Re-express
@@ -255,7 +269,7 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   let pose=gunPose(v)
   const o=pose.pivot
   const start=offset(camera,optical,max(0,(o.x-camera.x)*optical.x+(o.y-camera.y)*optical.y+(o.z-camera.z)*optical.z))
-  const gun=gunOf(v),range=gun.range??245
+  const gun=gunOf(v),range=gun.range??defaultGunRange
   // Even against empty sky the dot represents the projectile at its maximum
   // range from the muzzle. Keep the near portion of the sight ray for cover.
   const dx=pose.muzzle.x-start.x,dy=pose.muzzle.y-start.y,dz=pose.muzzle.z-start.z
@@ -302,6 +316,6 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   // first contact separately and never conceal intervening cover.
   const acquired=saucer(v.kind)&&centre.target&&centre.target===hit.target
   const empty=saucer(v.kind)&&!hit.target&&!centre.target&&distance(start,end)>=reach-1e-5&&distance(pose.muzzle,hit.end)>=shotRange-1e-5
-  const obstructed=fighter(v.kind)&&!hit.target&&distance(pose.muzzle,hit.end)+1<distance(pose.muzzle,end)
+  const obstructed=flies(v.kind)&&!hit.target&&distance(pose.muzzle,hit.end)+1<distance(pose.muzzle,end)
   return {yaw,pitch,inward,end,obstructed,impact:hit.end,designation:acquired||empty?end:hit.end,pose}
 }

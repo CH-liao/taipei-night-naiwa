@@ -1,3 +1,4 @@
+import {weapons} from './arsenal.js'
 // Per direct PvP contact, in weapon order. Never multiply the independent head value.
 export const pvp=[
   [32,16,12],[65,34,25],[85,34,25],[38,24,17],[24,16,12],[108,36,27],[150,90,70],
@@ -7,10 +8,10 @@ export const pvp=[
 
 // Full-power limit, intermediate range, maximum range, intermediate and final factors.
 export const rangeBands=[
-  null,null,[12,32,64,.85,.6],[9,24,54,.75,.4],[5,13,30,.45,.06],
-  [24,54,90,.95,.8],[50,100,860,1,.95],
-  null,null,null,null,[13,35,74,.89,.65],[10,26,52,.8,.48],[10,32,63,.81,.45],[4,12,26,.4,.05],
-  [19,45,82,.92,.73],[31,68,109,.97,.86],[60,144,1040,1,.96],[35,78,725,.96,.85],[14,42,84,.84,.35]
+  null,null,[12,32,weapons[2].range,.85,.6],[9,24,weapons[3].range,.75,.4],[5,13,weapons[4].range,.45,.06],
+  [24,54,weapons[5].range,.95,.8],[50,100,weapons[6].range,1,.95],
+  null,null,null,null,[13,35,weapons[11].range,.89,.65],[10,26,weapons[12].range,.8,.48],[10,32,weapons[13].range,.81,.45],[4,12,weapons[14].range,.4,.05],
+  [19,45,weapons[15].range,.92,.73],[31,68,weapons[16].range,.97,.86],[60,144,weapons[17].range,1,.96],[35,78,weapons[18].range,.96,.85],[14,42,weapons[19].range,.84,.35]
 ]
 
 export function falloff(k,metres){

@@ -3,7 +3,7 @@ import {flies} from './public/flight-input.js'
 import {steerLink,endLink} from './deck-link.js'
 import {formationPoint} from './public/formation.js'
 import {spendHeavy,paneHits,confirmArmor} from './mounted-guns.js'
-import {guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
+import {bombGravity,lightMissile,fighterMissile,guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
 import {WEAPON,riderWeapon,isMelee,isGun,isLauncher,smokeBetween,dispersion,reloadDuration,fireInterval,fistHoldDelay} from './public/arsenal.js'
 import {resetFleetCondition} from './summon-system.js'
 import {weapons,contactRange,marine,canUseRiderGun,riderEye,seatSide,roadSpecs as vehicleStats,traceWall,traceScene,traceCar,eyeHeight,walkBody,bodyRadius as radius,vehicleContact as contact,craftSpecs as craftStats,lockPoint,isThrowable,launchThrow,stepThrow,vehicleHealth} from './public/rules.js'
@@ -30,9 +30,10 @@ function projectileChannel(w,direct,distance){
 
 export const bikeMissileDamage=(distance,radius)=>100*clamp(2*(1-distance/radius),0,1)
 
+const venomSource={mount:'spider',armament:'腐蝕毒液'}
 export class Combat {
   hurt(a, damage, by, impact, contact, zones) {
-    if (a.arcade || a.attraction || a._.wreckUntil || (a._.offlineSince !== undefined && contact?.cause!=='buildingImpact'&&contact?.cause!=='boundary')) return
+    if (a.arcade || a.attraction || (a._.offlineSince !== undefined && contact?.cause!=='buildingImpact'&&contact?.cause!=='boundary')) return
     const melee = isMelee(contact?.weapon)
     if (!a.hp || a.protect > 0 || (melee && a._.dodge) || (by && cop(by) && !a.dispatch)) return
     if(a.vehicle&&!a.transfer?.out&&(contact?.blast!=null||contact?.cause==='crash'||contact?.cause==='bolt'||contact?.cause==='mounted'||isGun(contact?.weapon))){
@@ -86,7 +87,8 @@ export class Combat {
     }
     const enemy=by&&by!==a
     const report={type:'kill',pvp:!!(enemy&&!a.role&&!by.role),seq:++this.eventSeq,id:a.id,by:by?.id,source:by?.name,attacker:identity(by),
-      victim:identity(a),weapon:contact?.weapon??contact?.blast,cause:contact?.cause,part:part??'body',
+      victim:identity(a),weapon:contact?.armament?undefined:contact?.weapon??contact?.blast,
+      ...(contact?.armament&&{mount:contact.mount,armament:contact.armament}),cause:contact?.cause,part:part??'body',
       distance:enemy?Math.round((contact?.distance??separation(a,by))*10)/10:0,
       taken:enemy?a._.taken.get(by):lost,dealt:enemy?by._.taken?.get(a)??0:0,
       killerHp:enemy?by.hp:null,streak:0}
@@ -108,7 +110,8 @@ export class Combat {
       }
     }
     if(a.flightDeadline)a.flightDeadline=0
-    const wreck=(contact?.cause==='wreck'||contact?.cause==='boundary')&&flies(a.kind)&&this.craft.find(v=>v.id===a.vehicle)
+    const wreck=a.vehicle&&['wreck','buildingImpact','boundary'].includes(contact?.cause)&&
+      (this.craft.find(v=>v.id===a.vehicle)??this.vehicles.find(v=>v.id===a.vehicle))
     if (a.transfer)this.endTransfer(a,true)
     if (a.vehicle) this.leave(a,wreck)
     if (a.action === 'chair') this.unseat(a)
@@ -397,9 +400,9 @@ export class Combat {
   corrosion(a,owner,damage,point){
     if(a.seats){
       const before=a.hp
-      this.dent(a,damage,owner,point,'corrosion')
+      this.dent(a,damage,owner,point,'corrosion',undefined,false,venomSource)
       confirmArmor(this,a,owner,before)
-    }else this.hurt(a,damage,owner,angle(owner,a),{cause:'venom',point:point&&eyes(point,0)})
+    }else this.hurt(a,damage,owner,angle(owner,a),{...venomSource,cause:'venom',point:point&&eyes(point,0)})
   }
 
   tickPoison(a){
@@ -445,7 +448,7 @@ export class Combat {
         if(!a.hp||a.vehicle||a.swimming||a.protect||distance(a,g)>g.fieldRadius||abs(a.y-g.y)>1.15)continue
         const ray=bearing(g,eyes(a,.48))
         if(traceWall(g,ray)<ray.dist-.01)continue
-        this.hurt(a,7,g._.owner,angle(g,a),{blast:23})
+        this.hurt(a,7,g._.owner,angle(g,a),{blast:23,mount:'b2',armament:'機腹航彈'})
       }
     }
     return g.fuse>1e-7
@@ -456,6 +459,7 @@ export class Combat {
     if(g._?.carpet)return this.burnRunway(g,dt)
     if (g.kind === 'bolt') return this.boltStep(g, dt)
     const p=g._?.owner??this.players.get(g.by),w=g._?.gun??weapons[g.weapon]
+    const source=g._?.mount?{mount:g._.mount,armament:w.name}:null
     let direct,material,ignite=false
     if(g.field){
       g.fuse=down(g.fuse,dt)
@@ -463,10 +467,10 @@ export class Combat {
       if(g.fuse>1e-7)return true
     }else if(g.kind==='rocket'){
       const d=g._.dir
-      let step=(w.gravity||w.plasma||w.tankShell||w.salvoRocket?min(dt,g.fuse):dt)*w.speed
+      let step=min(dt,g.fuse)*w.speed
       if(g.bomb){
-        const dy=g.vy-4.905*dt
-        g.vy-=9.81*dt
+        const dy=g.vy-bombGravity*dt/2
+        g.vy-=bombGravity*dt
         const speed=max(.0001,hypot(g.vx,dy,g.vz))
         step=dt*speed
         Object.assign(d,{x:g.vx/speed,y:dy/speed,z:g.vz/speed})
@@ -484,16 +488,24 @@ export class Combat {
       Object.assign(g,along(end,d,-.012))
       if(w.venom){
         if(direct?.hp&&!direct.protect&&direct!==p&&!(p?.team&&p.team===direct.team)){
-          this.corrosion(direct,p,w.damage,g)
+          this.corrosion(direct,p,direct.seats?w.hullDamage:w.damage,g)
           if(direct.hp){
             const stacks=direct._.poisons??=[]
-            stacks.push({owner:p,next:this.time+1,left:w.ticks,damage:w.tickDamage})
+            stacks.push({owner:p,next:this.time+1,left:w.ticks,damage:direct.seats?w.hullTick:w.tickDamage})
             direct.poisoned=stacks.length
           }
         }
         return false
       }
       if(w.web){
+        if(direct?.seats&&direct.hp&&direct.id!==g.source&&!(direct._.webReady>this.time)&&
+           !direct.seats.some(id=>id&&p?.team&&this.find(id)?.team===p.team)){
+          direct.engineLock=w.engineLock
+          direct._.webReady=this.time+4
+          direct.speed*=.32
+          direct.lateral*=.32
+          direct.boost=0
+        }
         // A net can wrap multiple exposed walkers but cannot bind through
         // a wall, reach a crew through armour or chain-root someone.
         for(const a of this.actors){
@@ -554,12 +566,12 @@ export class Combat {
       if(a.seats){
         const hp=vehicleHealth(a)
         const channel=projectileChannel(w,a===direct,d.dist)
-        this.dent(a,dmg,p,g,channel,a===direct&&!w.piercing?g._?.gun?.structure:undefined)
+        this.dent(a,dmg,p,g,channel,a===direct&&!w.piercing?g._?.gun?.structure:undefined,false,source)
         if(g.source)confirmArmor(this,a,p,hp)
       }
       else{
         const before=a.hp
-        this.hurt(a,w.tankShell&&!a.vehicle?dmg*.85:dmg,p,angle(g,a),{blast:g.weapon})
+        this.hurt(a,w.tankShell&&!a.vehicle?dmg*.85:dmg,p,angle(g,a),{blast:g.weapon,...source})
         if(a!==p&&a.hp<before)hit=true
         if(w.stun&&a.hp&&!a.protect)a._.stun=max(a._.stun||0,w.stun)
       }
@@ -647,8 +659,9 @@ export class Combat {
     if(!spendHeavy(this,v,seeker))return
     Object.assign(origin,pose.muzzle)
     const dir = pose.dir
+    const missile=jet?fighterMissile:v.kind==='skycar'?lightMissile:seeker
     const bolt = { id: 'b' + this.nextId++, kind: 'bolt', source: v.id, by: pilot.id,
-      target: tracking, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: 3, owner: pilot, bike:v.kind==='hoverbike',fighter:jet,thermal:jet||v.kind==='hovercar' } }
+      target: tracking, ...origin, yaw: atan2(dir.x, dir.z), pitch: Math.asin(dir.y), _: { dir, life: missile.life??6, missile,mount:v.kind,owner: pilot, bike:v.kind==='hoverbike',fighter:jet,thermal:jet||v.kind==='hovercar' } }
     this.projectiles.push(bolt)
     v.target=tracking
     event('launch', bolt.id)
@@ -662,6 +675,7 @@ export class Combat {
     const bodies = this.vehicles.concat(this.craft).filter(v => v.id !== g.source)
     const target = bodies.find(v => v.id === g.target)
     const m = g._
+    dt=min(dt,m.life)
     m.life -= dt
     if(target?.kind==='mirage'&&target.wingLeft>0){
       // Commit an incoming seeker to a single decoy. It can still hit
@@ -683,7 +697,7 @@ export class Combat {
         // Re-evaluate every tick so a turn never leaves a stale aim point.
         const vel=velocity({...target,lateral:target.lateral||0}),vy=target.vy||0
         const dot=next.x*vel.x+next.y*vy+next.z*vel.z
-        const approach=Math.sqrt(max(0,184**2-vel.x**2-vel.z**2-vy**2+dot**2))-dot
+        const approach=Math.sqrt(max(0,fighterMissile.speed**2-vel.x**2-vel.z**2-vy**2+dot**2))-dot
         const lead=min(next.dist/max(1,approach),.95)/ (1+abs(target.spin||0)*.62)
         const point=lockPoint(target)
         next=bearing(g,{x:point.x+vel.x*lead,y:point.y+vy*lead,z:point.z+vel.z*lead})
@@ -696,14 +710,16 @@ export class Combat {
       const length = hypot(x, y, z)
       if (length > .001) m.dir = { x: x/length, y: y/length, z: z/length }
     } else g.target = null
-    const d = m.dir, travel = dt * (m.fighter?184:m.thermal?42:52)
+    const d = m.dir, travel = dt * (m.missile?.speed??(m.fighter?fighterMissile.speed:m.thermal?42:52))
     g.yaw = atan2(d.x, d.z)
     g.pitch = Math.asin(clamp(d.y, -1, 1))
     const { target: struck, end } = traceScene(pilot, g, d, travel, bodies, this.actors.filter(a=>a.vehicle!==g.source), null, this.poles)
     const blocked = hypot(distance(g, end), g.y - end.y) < travel - 1e-6
     Object.assign(g, end)
     if (!struck && !blocked && m.life > 0) return true
-    const radius=m.fighter?4.2:m.thermal?2.4:4
+    const ammo=m.missile??(m.fighter?fighterMissile:seeker)
+    const source={mount:m.mount,armament:ammo.name}
+    const radius=ammo.radius??(m.thermal?2.4:4)
     this.events.push({ type: 'burst', projectile: g.id, id: g.source, by: g.by, target: struck?.id ?? null, metal:!!struck?.seats,vx:d.x,vz:d.z,radius, ...end })
     if (!struck && !blocked) return false
     this.witnesses(g, 'blast')
@@ -715,13 +731,13 @@ export class Combat {
       const range = a === struck ? 0 : hypot(distance(g, point), g.y - point.y)
       if (range >= radius || (range && traceWall(along(g, d, -.06), bearing(g, point)) < range)) continue
       const damage = m.bike?bikeMissileDamage(range,radius)*(a.vehicle?38/110:1):
-        (a.seats ? m.fighter?220:180 : a.vehicle ? 38 : 110) * (1 - range / radius)
+        (a.seats ? ammo.hull??180 : a.vehicle ? ammo.crew??38 : ammo.damage??110) * (1 - range / radius)
       if (a.seats) {
         const before=vehicleHealth(a)
-        this.dent(a,damage,pilot,g,a===struck?'heavy':'blast')
+        this.dent(a,damage,pilot,g,a===struck?'heavy':'blast',undefined,false,source)
         confirmArmor(this,a,pilot,before)
       }
-      else this.hurt(a, damage, pilot, a === struck ? g.yaw : angle(g, a), {cause:'bolt'})
+      else this.hurt(a, damage, pilot, a === struck ? g.yaw : angle(g, a), {cause:'bolt',...source})
       this.blastPush(g, a, 1 - range / radius)
     }
     return false

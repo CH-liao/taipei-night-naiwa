@@ -846,7 +846,7 @@ export function followCamera(camera){
     if(bombing){
       camera.position.set(armed.x,armed.y-.18,armed.z)
       camera.up.set(sin(armed.yaw),0,cos(armed.yaw))
-      camera.lookAt(armed.x,armed.y-1,armed.z)
+      camera.lookAt(lastImpact.x,lastImpact.y,lastImpact.z)
       camera.up.set(0,1,0)
       camera.getWorldDirection(dir)
     }

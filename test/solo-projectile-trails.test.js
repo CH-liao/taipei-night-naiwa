@@ -13,24 +13,24 @@ import {throwEffects} from '../public/throwables.js'
 test('tank shells sweep near and far hulls, preserving blast, maximum range and naval speed',()=>{
   assert.equal(stations.frigate.gun.speed,94)
   assert.equal(stations.railtank.gun.speed,202)
-  for(const distance of [3,94,188,250]){
+  for(const distance of [3,94,188,250,500]){
     const w=new World(),p=w.add('a','guest'),v=w.act(p.id,'callCraft','tank'),target=w.vehicles.find(a=>a.kind==='sedan')
     w.craft=[];w.vehicles=[v,target];w.actors=[p];w.npcs=[]
-    Object.assign(v,{x:410,y:60,z:-940,yaw:0,extension:1})
+    Object.assign(v,{x:410,y:300,z:-940,yaw:0,extension:1})
     w.board(p,v,0,true)
     w.input(p.id,{fire:true,yaw:0,pitch:0,coax:false})
     stationStep(w,v,[v],dt)
     const g=w.projectiles[0],z=g.z
     Object.assign(target,{x:g.x,y:g.y-.7,z:z+distance,yaw:Math.PI/2,hp:600})
     let tick=1
-    while(tick<=50&&w.projectileStep(g,dt))tick++
+    while(tick<=82&&w.projectileStep(g,dt))tick++
     assert.ok(g.tankShell&&g.vz===188)
-    assert.equal(tick,({3:1,94:15,188:30,250:40})[distance])
+    assert.equal(tick,({3:1,94:15,188:30,250:40,500:79})[distance])
     const boom=w.events.find(e=>e.type==='boom')
-    assert.equal(boom.metal,distance<245)
-    assert.equal(boom.radius,8.6)
-    if(distance<245)assert.equal(target.hp,300)
-    else assert.ok(Math.abs(g.z-z-245)<.02)
+    assert.equal(boom.metal,distance<490)
+    assert.equal(boom.radius,6.5)
+    if(distance<490)assert.equal(target.hp,300)
+    else assert.ok(Math.abs(g.z-z-490)<.02)
   }
 })
 
@@ -44,7 +44,7 @@ function endpoint(mesh,index,end,p){
   }
   const alpha=data[j+3]-(p.tankShell?1:p.chain||p.voice==='chain'?2:0)
   assert.ok(alpha>0&&alpha<.15)
-  const factor=p.gravityOrb?-5:p.tankShell?-10:p.salvoRocket?9:p.vehicleRocket||p.chain||p.voice==='chain'?3:1
+  const factor=p.gravityOrb?-5:p.tankShell?-10:p.salvoRocket?18:p.vehicleRocket||p.chain||p.voice==='chain'?3:1
   assert.ok(data[j+11]/factor>0&&data[j+11]/factor<.11)
 }
 

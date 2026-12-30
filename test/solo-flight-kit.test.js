@@ -127,7 +127,7 @@ for(const [kind,s] of Object.entries(craftSpecs))test('wall or bank deflects the
 for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
   test(kind+' · speed ceiling through takeoff, strafe, nitro and landing',()=>{
     for(const upgraded of [false,true]){
-      const v=parkedCraft({kind,x:340,y:0,z:-940,yaw:Math.PI/2},1)
+      const v=parkedCraft({kind,x:kind==='skycar'?320:340,y:0,z:-940,yaw:Math.PI/2},1)
       if(upgraded)Object.assign(v,{kit:2048,mod:2})
       const cruise={z:1,flight:true}
       const step=input=>navigate(v,input,dt,[],(speed,body,landing)=>assert.ok(landing,'unexpected wall'),()=>true)
@@ -136,18 +136,18 @@ for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
       const groundSpeed=v.speed,bike=kind==='hoverbike'
       if(bike)assert.equal(Math.round(groundSpeed*3.6),175)
       const fixed=bike||kind==='jetpack'
-      const cap=bike?175/3.6:fixed?120/3.6:groundSpeed*.6
+      const cap=bike?175/3.6:fixed?120/3.6:kind==='skycar'?groundSpeed/.54:groundSpeed*.6
       assert.ok(groundSpeed>18)
       if(kind==='skycar')v.mode=v.deploy=1
       const speed=()=>Math.hypot(v.speed,v.lateral)
-      for(let i=0;i<24;i++){
+      for(let i=0;i<(kind==='skycar'?42:24);i++){
         step({...cruise,jump:true})
         assert.ok(!v.grounded&&speed()<=cap+1e-6)
       }
       assert.ok(v.y>3&&Math.abs(speed()-cap)<1e-6)
       for(let i=0;i<55;i++){
         step({...cruise,sprint:true,nitro:true,x:.8,jump:i>25,crouch:i>25})
-        const peak=bike?255/3.6:fixed?200/3.6:groundSpeed*1.2
+        const peak=bike?255/3.6:fixed?200/3.6:cap*2
         const ceiling=cap+(peak-cap)*(v.boost?1:(v.boostFade||0)/.38)
         assert.ok(speed()<=ceiling+1e-6)
         if(i===20)assert.ok(Math.abs(speed()-peak)<.01)
@@ -155,8 +155,8 @@ for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
       assert.ok(v.charge<1)
       for(let i=0;i<90;i++)step({flight:true,brake:true,crouch:true})
       assert.ok(v.grounded)
-      v.mode=0
-      v.yaw=Math.PI/2
+      // Return to the same clear runway for the folded-wing speed check.
+      Object.assign(v,{mode:0,x:kind==='skycar'?320:340,z:-940,yaw:Math.PI/2})
       for(let i=0;i<115;i++)step(cruise)
       assert.ok(Math.abs(v.speed-groundSpeed)<1e-6)
     }

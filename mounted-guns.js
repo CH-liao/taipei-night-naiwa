@@ -5,7 +5,7 @@ import {boostedLimit} from './public/fleet-craft-physics.js'
 import {flies} from './public/flight-input.js'
 import {forceShot,sortie} from './mother-ship.js'
 import {formation} from './public/formation.js'
-import {fangRack,magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
+import {defaultGunRange,fangRack,magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
 
 export {vehicleArmor as armor,absorption} from './vehicle-armor.js'
 
@@ -97,7 +97,7 @@ export function confirmArmor(world,v,owner,before,heat){
 function heavyWeapon(v){
   if(v.kind==='fang')return fangRack
   if(v.kind==='b2')return bomb
-  if(fighter(v.kind)||v.kind==='hovercar'||v.kind==='hoverbike'&&v._.inputSeeker)return seeker
+  if(fighter(v.kind)||v.kind==='skycar'||v.kind==='hovercar'||v.kind==='hoverbike'&&v._.inputSeeker)return seeker
   return stations[v.kind]?.gun
 }
 function refreshMagazine(world,v){
@@ -180,10 +180,10 @@ export function burstImpact(world,gun,p,v,target,point,dir,bodies){
     if(dist>=r)continue
     const d=dist?{x:x/dist,y:y/dist,z:z/dist}:dir
     if(traceWall(origin,d)<dist||bodies.some(q=>q!==a&&q!==v&&Math.abs(q.x-point.x)<14&&Math.abs(q.z-point.z)<14&&traceCar(origin,d,q)<dist))continue
-    const damage=Math.round(gun.splash*(1-dist/r))
+    const damage=Math.round((a.seats&&gun.hullSplash||gun.splash)*(1-dist/r))
     if(!damage)continue
-    if(a.seats)world.dent(a,damage,p,origin,'blast')
-    else world.hurt(a,damage,p,Math.atan2(x,z),{cause:'mounted',point:origin})
+    if(a.seats)world.dent(a,damage,p,origin,'blast',undefined,false,{mount:v.kind,armament:gun.name})
+    else world.hurt(a,damage,p,Math.atan2(x,z),{cause:'mounted',point:origin,mount:v.kind,armament:gun.name})
   }
 }
 
@@ -237,7 +237,7 @@ export function stationStep(world,v,bodies,dt){
     if(v.grounded||v.y-ground(v.x,v.z,v.y)<3||!spendHeavy(world,v))return
     const g={id:'g'+world.nextId++,kind:'rocket',weapon:20,bomb:true,by:p.id,source:v.id,
       ...bombRelease(v),
-      yaw:v.yaw,pitch:-Math.PI/2,fuse:14,_:{owner:p,dir:{},gun}}
+      yaw:v.yaw,pitch:-Math.PI/2,fuse:14,_:{owner:p,mount:v.kind,dir:{},gun}}
     p.protect=0
     world.projectiles.push(g)
     world.events.push({type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,
@@ -259,17 +259,19 @@ export function stationStep(world,v,bodies,dt){
     }
     v._.heavyReady=world.time+gun.interval
     refreshMagazine(world,v)
-  }else if(gun.unlimited){
+  }else if(gun.unlimited&&!gun.roundsPerSecond){
     if(world.time+1e-7<(v._.cannonReady??0))return
     v._.cannonReady=world.time+gun.interval
-  }else if(gun.interval&&!spendHeavy(world,v,gun))return
+  }else if(!gun.unlimited&&gun.interval&&!spendHeavy(world,v,gun))return
   let count=1
   if(gun.roundsPerSecond){
     // Fractional cadence at 30 Hz. No stored burst on release,
     // handover, a blocked barrel or a stale input.
     const prev=v._.rotary
     const carry=prev?.pilot===p.id&&world.time-prev.at<=dt+1e-6?prev.fraction:0
-    const credit=carry+dt*gun.roundsPerSecond
+    // A single click must always discharge even at a sub-tick fire rate.
+    const fresh=!prev||prev.pilot!==p.id||world.time-prev.at>dt+1e-6
+    const credit=gun.airCannon&&fresh?1:carry+dt*gun.roundsPerSecond
     count=Math.floor(credit+1e-8)
     v._.rotary={pilot:p.id,at:world.time,fraction:credit-count}
   }
@@ -298,12 +300,12 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
   v.recoil=v.coax?.12:1
   p.protect=0
   const e={type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,trigger:press?.trigger??i.trigger,
-    voice:gun.voice,...(v.kind==='ufo'&&{pulse:true}),...muzzle,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z}
+    voice:gun.voice,...(gun.airCannon&&{airCannon:true}),...(v.kind==='ufo'&&{pulse:true}),...muzzle,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z}
   world.events.push(e)
   if(gun.radius){
     const g={vx:dir.x*gun.speed,vy:dir.y*gun.speed,vz:dir.z*gun.speed,id:'g'+world.nextId++,kind:'rocket',weapon:20,by:p.id,source:v.id,...muzzle,
       ...(gun.web&&{web:true}),...(gun.venom&&{venom:true}),yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
-      fuse:(gun.range??245)/gun.speed,_:{owner:p,dir,gun}}
+      fuse:(gun.range??defaultGunRange)/gun.speed,_:{owner:p,mount:v.kind,dir,gun}}
     if(gun.voice==='chain')g.chain=true
     if(gun.salvoRocket)e.salvoRocket=g.salvoRocket=true
     if(gun.tankShell)e.tankShell=g.tankShell=true
@@ -315,10 +317,10 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
     if(!rewind||world.projectileStep(g,Math.min(.14,world.time-rewind.time),rewind))world.projectiles.push(g)
   }else{
     const peers=bodies.filter(a=>a!==v)
-    const {target,end,part,post}=rewind?rewind.trace(p,muzzle,dir,gun.range??245):traceScene(p,muzzle,dir,gun.range??245,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
+    const {target,end,part,post}=rewind?rewind.trace(p,muzzle,dir,gun.range??defaultGunRange):traceScene(p,muzzle,dir,gun.range??defaultGunRange,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
     Object.assign(e,{tx:end.x,ty:end.y,tz:end.z,post,targetId:target?.id})
     const glass=paneHits(world,muzzle,end,peers,{target,rewind})
-    if(gun.burstRadius&&(target||post||Math.hypot(end.x-muzzle.x,end.y-muzzle.y,end.z-muzzle.z)<(gun.range??245)-1e-5)){
+    if(gun.burstRadius&&(target||post||Math.hypot(end.x-muzzle.x,end.y-muzzle.y,end.z-muzzle.z)<(gun.range??defaultGunRange)-1e-5)){
       e.burst=gun.burstRadius
       burstImpact(world,gun,p,v,target,end,dir,bodies)
     }
@@ -330,8 +332,8 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
         e.heat=Math.round(heat*100)
         structural+=gun.melt*heat*heat
       }
-      world.dent(target,gun.damage,p,end,'bullet',structural)
+      world.dent(target,gun.damage,p,end,'bullet',structural,false,{mount:v.kind,armament:gun.name})
       confirmArmor(world,target,p,before,e.heat)
-    }else if(target)world.hurt(target,gun.damage*glass,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end})
+    }else if(target)world.hurt(target,gun.damage*glass,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end,mount:v.kind,armament:gun.name})
   }
 }

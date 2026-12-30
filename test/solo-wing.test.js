@@ -26,12 +26,12 @@ test('independent racks, global and specialised calibres, hulls and protection',
   for(const key of ['stealth','vtol','jet']){
     assert.equal(armor[key].bullet,.2625)
     const {interval,damage,structure,burstRadius,splash,speed,spread}=stations[key].gun
-    assert.deepEqual([interval,damage,structure,burstRadius,splash,speed,spread],[1/15,22,5.5,3.4,22,220,({jet:.008,stealth:.007,vtol:.009})[key]])
+    assert.deepEqual([interval,damage,structure,burstRadius,splash,speed,spread],[1/27,28.6,8.25,5.1,28.6,220,({jet:.008,stealth:.007,vtol:.009})[key]])
   }
   assert.equal(armor.b2.bullet,.245)
   assert.equal(data.jet.speed,425/3.6)
   for(const [kind,coax,damage] of [['railtank',true,11],['heli',false,11],['gunship',false,30.8],['ufo',false,13],
-    ['tank',false,300],['tank',true,11],['apc',false,16],['railtank',false,380],['b2',true,184]])
+    ['tank',false,300],['tank',true,11],['apc',false,16],['railtank',false,380],['b2',true,276]])
     assert.equal(gunOf({kind,coax}).damage,damage)
   const {w}=lab(),v=parkedCraft({kind:'hoverbike',x:490,z:-940,yaw:0},77),rocket=stations.hoverbike.gun
   for(let n=0;n<4;n++){w.time=n;assert.ok(spendHeavy(w,v,rocket))}
@@ -65,11 +65,11 @@ test('live projectile vs tank armour, compression core, blast annulus and sprint
     const v=w.loanVehicle('tank',{x:620,y:0,z:-940,yaw:0})
     w.vehicles=[v]
     const b=lockPoint(v),gun=stations[dist?'ufo2':'mech'].gun
-    const shot={id:'q',by:p.id,source:'machine',kind:'rocket',...b,x:b.x-(dist||4),fuse:0,field:!!dist,
+    const shot={id:'q',by:p.id,source:'machine',kind:'rocket',...b,x:b.x-(dist||4),fuse:dist?0:dt,field:!!dist,
       _:{dir:{x:1,y:0,z:0},gun,owner:p}}
     const hp=v.hp
     assert.equal(w.projectileStep(shot,dt),false)
-    near(hp-v.hp,dist?106*(dist<=6?.51:.35):42*.63)
+    near(hp-v.hp,dist?106*(dist<=6?.51:.35):42*.83)
   }
   w.vehicles=[]
   const center={...lockPoint(p),x:p.x-1,by:'enemy'}

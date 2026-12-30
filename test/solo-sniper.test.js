@@ -59,8 +59,8 @@ for(const weapon of groups[5]){
       }
     }
   })
-  test(weapon+' · fivefold range reaches distant actors but stops at a closer hull',()=>{
-    const range=original[weapon]*5
+  test(weapon+' · tenfold range reaches distant actors but stops at a closer hull',()=>{
+    const range=original[weapon]*10
     assert.equal(weapons[weapon].range,range)
     assert.ok(falloff(weapon,range)>.8)
     assert.equal(falloff(weapon,range+.01),0)

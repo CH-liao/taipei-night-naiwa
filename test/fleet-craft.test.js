@@ -155,7 +155,7 @@ test('Ducted fighter rolls before rotation, fans rotate progressively and road w
   car.mode=0
   pilot(car,{},10)
   assert.equal(car.deploy,1)
-  for(let i=0;i<250&&!car.grounded;i++)
+  for(let i=0;i<420&&!car.grounded;i++)
     pilot(car,{crouch:car.vy> -1.9},1,[],1/30,(_n,_u,hit)=>assert.equal(hit.damage,0))
   assert.ok(car.grounded)
   pilot(car,{},18)
@@ -191,7 +191,7 @@ test('submarine descent stops at bed, releases to neutral trim, surfaces on pilo
 
 test('stealth target breaks acquisition earlier than a conventional jet',()=>{
   const near=fresh('stealth',{y:60,x:0,z:30})
-  const far={...near,z:80}
+  const far={...near,z:140}
   const pilot={x:0,y:60,z:0,yaw:0,kind:'hoverbike'}
   const aim={aim:true,yaw:0,pitch:0}
   assert.equal(acquire(pilot,pilot,aim,[],[far]),undefined)
@@ -869,7 +869,7 @@ for(const kind of Object.keys(craftSpecs)){
   })
 
   test(kind+' · workshop levels and upgrades change measured thrust, speed and retardation',()=>{
-    const site=kind==='boat'?{x:river.x,z:-700,y:river.y,yaw:0}:{}
+    const site=kind==='boat'||kind==='frigate'?{x:-1300,z:-700,y:river.y,yaw:0}:{}
     const stock=fresh(kind,site),boosted=fresh(kind,site)
     const base=craftTune(stock)
     assert.equal(base.speed,craftSpecs[kind].speed)
@@ -890,7 +890,7 @@ for(const kind of Object.keys(craftSpecs)){
     assert.ok(boosted.speed>stock.speed*1.2)
     for(const body of [stock,boosted]){
       pilot(body,power,225)
-      const ratio=kind==='skycar'?.78*.6:['hoverbike','jetpack','hovercar'].includes(kind)?.6:1
+      const ratio=kind==='skycar'?1:['hoverbike','jetpack','hovercar'].includes(kind)?.6:1
       const top=kind==='ufo'||kind==='ufo2'?255/3.6:kind==='hive'?150/3.6:kind==='hoverbike'?175/3.6:kind==='jetpack'?120/3.6:kind==='heli'?50:kind==='gunship'?205/3.6:['jet','stealth','mirage','vtol'].includes(kind)?base.speed:craftTune(body).speed*ratio
       assert.ok(Math.abs(body.speed-top)<.001,kind+' '+body.speed+' vs '+top)
       body.speed=6
@@ -951,7 +951,7 @@ test('all eleven shared craft accelerate with the occupied payload and the six a
     if(spec.seats<2)continue
     craft++
     const wet=spec.marine||kind==='boat'
-    const site=kind==='boat'?{x:river.x,z:-700,y:river.y,yaw:0}:{}
+    const site=kind==='boat'||kind==='frigate'?{x:-1300,z:-700,y:river.y,yaw:0}:{}
     const solo=fresh(kind,site),full=fresh(kind,site)
     full.seats=full.seats.map((_,index)=>'p'+index)
     solo.seats[0]=full.seats[0]

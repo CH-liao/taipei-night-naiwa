@@ -70,14 +70,14 @@ test('steering the missile does not drive the frigate and reconnect cannot bypas
   for(let i=0;i<60;i++)navigate(v,{x:1,z:1},dt,[],()=>{},()=>true)
   assert.equal(v.speed,0);assert.equal(v.yaw,yaw)
 })
-test('link lasts 30s, permits pitch after launch and ends safely at boundaries',()=>{
+test('link lasts 60s, permits pitch after launch and ends safely at boundaries',()=>{
   const {ship,g,tick}=sortie()
-  assert.equal(g.fuse,30)
+  assert.equal(g.fuse,60)
   for(let i=0;i<25;i++)tick(0,0,{deckId:g.id,deckYaw:0,deckPitch:.25})
   assert.equal(g.pitch,0)
   tick(0,0,{deckId:g.id,deckYaw:0,deckPitch:.25})
   assert.ok(g.pitch>0)
-  for(let i=26;i<899;i++)tick(0,0,{deckId:g.id,deckYaw:0,deckPitch:0})
+  for(let i=26;i<1799;i++)tick(0,0,{deckId:g.id,deckYaw:i*.01,deckPitch:0})
   assert.ok(ship.linkPilot&&g.fuse<.034)
   tick()
   assert.ok(!ship.linkPilot&&!ship.linkRocket&&ship.deckWait<1e-6)

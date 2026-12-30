@@ -145,7 +145,7 @@ export function suspension(v,stats,old,steps,dt) {
   const kit=stats.performance&&stats.pillars?v.kit|0:0
   const firm=!!(kit&16384)
   const drop=kit&16?.025:0
-  const rate=firm?30:stats.performance?23:18
+  const rate=v.kind==='mammoth'?15:firm?30:stats.performance?23:18
   const baseY=v.y
   for(let k=1;k<=n;k++){
     const x=old.x+(v.x-old.x)*k/n,z=old.z+(v.z-old.z)*k/n

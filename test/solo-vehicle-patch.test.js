@@ -59,13 +59,13 @@ for(const kind of ['heli','gunship','tandem'])test(kind+' · W warmup, predicted
 test('single HP, exact vehicle-only multipliers and destruction once',()=>{
   for(const kind of ['tank','gunship','mech','apc','railtank','armored','military','spider']){
     const {w,v}=setup(kind)
-    assert.equal(absorption(v,'bullet'),.21)
+    assert.equal(absorption(v,'bullet'),kind==='tank'?.4:.21)
     const before=v.hp
     w.dent(v,30,null,v,'bullet')
-    near(before-v.hp,6.3)
+    near(before-v.hp,kind==='tank'?12:6.3)
     assert.equal(v.structure,undefined)
   }
-  assert.equal(absorption({kind:'tank'},'gatling'),.595125)
+  assert.equal(absorption({kind:'tank'},'gatling'),.78)
   assert.equal(weapons[19].damage,12)
   assert.deepEqual([weapons[20].damage,weapons[20].blast],[250,150])
   for(const [kind,count,rail] of [['tank',7,false],['gunship',2,false],['tank',4,true]]){
@@ -103,7 +103,7 @@ test('spider · separate magazines, hits, stacking, expiry and owner credit',()=
   assert.equal(v.rounds,0)
   near(v.gunWait,4)
   assert.equal(target.poisoned,3)
-  assert.equal(target.hp,1232-33)
+  assert.equal(target.hp,1232-195)
   assert.ok(shoot(2.3,false).web)
   assert.equal(shoot(6.19),undefined)
   shoot(6.2,true,false)
@@ -112,7 +112,7 @@ test('spider · separate magazines, hits, stacking, expiry and owner credit',()=
   assert.equal(target.poisoned,2)
   w.time=7.21;w.tickPoison(target)
   assert.equal(target.poisoned,0)
-  assert.equal(target.hp,1232-33-75)
+  assert.equal(target.hp,1232-195-480)
   const n=new World().npcs.find(a=>a.role==='ped'&&!a.vehicle)
   Object.assign(n,{hp:5,protect:0,poisoned:1})
   n._.poisons=[{owner:p,next:w.time,left:1,damage:5}]
@@ -129,14 +129,15 @@ test('B-2 lens tracks simulated release, blast and safe height',()=>{
   const rig=follow(seatPose(v,0),p,{yaw:v.yaw,pitch:0,bombSight:true,settings:{}},new Map(),1/120,new Map([[v.id,v]]))
   assert.equal(rig.fov,25)
   const impact=bombImpact(v)
-  near(impact.x,v.x,.001)
-  near(impact.z,v.z,.001)
-  near(rig.dir.y,-1,.00001)
+  const time=(Math.sqrt(36+176.58*(v.y-.18))-6)/88.29
+  near(impact.x,v.x+(42*Math.sin(v.yaw)+Math.cos(v.yaw))*time,.1)
+  near(impact.z,v.z+(42*Math.cos(v.yaw)-Math.sin(v.yaw))*time,.1)
+  assert.ok(rig.dir.y<0&&rig.dir.y> -1)
   drop()
   const g=w.projectiles.pop()
   for(let t=0;t<420&&w.projectileStep(g,dt);t++){}
   near(g.x,impact.x,.1)
-  assert.equal(w.events.find(e=>e.type==='boom').radius,11)
+  assert.equal(w.events.find(e=>e.type==='boom').radius,22)
 })
 test('100 ms rewind excludes own hull and crew and respects current cover',()=>{
   const {w,p,v}=setup('tank')

@@ -6,7 +6,7 @@ import { water } from '../public/map.js'
 import { stepSeconds, wireNumber } from '../public/sync.js'
 
 function craft(kind) {
-  const pos = kind === 'boat' ? { x:water[0].x, y:water[0].y, z:100 } : { x:320, y:200, z:-700 }
+  const pos = kind === 'boat' ? { x:water[2].x, y:water[2].y, z:100 } : { x:320, y:200, z:-700 }
   const v = parkedCraft({ kind, ...pos, yaw:0 }, 1)
   v.grounded = kind === 'boat'
   return v

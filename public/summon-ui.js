@@ -87,7 +87,7 @@ const family=i=>craftStats[catalog[i][0]]
 function card([kind,type,trait,path]){
   const spec=craftStats[kind]
   const armed=stations[kind]?'<em class="fireTag">武裝</em>':''
-  const summary=['jet','stealth','vtol'].includes(kind)?'熱追蹤導彈 · 爆裂機槍':spec.ability??(kind==='ufo'?'脈衝機槍 · '+stations.ufo.gun.range+' m':kind==='hovercar'?'懸停 · 熱追蹤飛彈':trait)
+  const summary=['jet','stealth','vtol'].includes(kind)?'熱追蹤導彈 · 空用高爆機砲':spec.ability??(kind==='ufo'?'脈衝機槍 · '+stations.ufo.gun.range+' m':kind==='hovercar'?'懸停 · 熱追蹤飛彈':trait)
   return '<button class="callOption" data-model="'+kind+'" aria-pressed="false" hidden>'+armed+
     icon(modelIcons[kind]??path)+'<strong>'+spec.name+'</strong>'+
     '<small>'+spec.seats+' 人 · '+summary+'</small><span></span><b></b></button>'

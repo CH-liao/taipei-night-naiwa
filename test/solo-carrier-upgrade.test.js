@@ -95,11 +95,11 @@ function damage(kind,offset=0,role,vehicle){
 }
 test('tank shell infantry reduction applies once after distance falloff, never to the crew or naval cannon',()=>{
   const gun=gunOf({kind:'tank'})
-  assert.deepEqual([gun.damage,gun.blast,gun.speed,gun.radius],[300,150,188,8.6])
+  assert.deepEqual([gun.damage,gun.blast,gun.speed,gun.radius],[300,150,188,6.5])
   for(const role of [undefined,'ped']){
     assert.equal(damage('tank',0,role),255)
     assert.equal(damage('tank',2,role),128)
-    assert.equal(damage('tank',6.45,role),64)
+    assert.equal(damage('tank',6.45,role),2)
     assert.equal(damage('tank',9,role),0)
   }
   assert.equal(damage('frigate'),244)
@@ -123,7 +123,7 @@ test('a direct tank hit still removes 300 hull HP, an ordinary wreck still deals
 })
 test('plasma damage, splash and cadence are independent of the beam',()=>{
   const g=gunOf({kind:'hive'})
-  assert.deepEqual([g.damage,g.blast,g.structure,g.speed,g.radius,g.interval,g.range],[74.4,38.4,62.4,180,4.2,.5,155])
+  assert.deepEqual([g.damage,g.blast,g.structure,g.speed,g.radius,g.interval,g.range],[74.4,38.4,62.4,180,4.2,.5,310])
   assert.equal(damage('hive'),75)
   assert.equal(damage('hive',1.9),39)
 })

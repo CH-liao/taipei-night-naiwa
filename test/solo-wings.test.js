@@ -99,15 +99,16 @@ test('bomb sight is instant and vertical through turns, climb and a roof strike'
     Object.assign(v,{y,yaw:v.yaw+.5,x:v.x+1})
     Object.assign(p,seatPose(v,0))
     const f=frame(),aim=bombImpact(v)
-    assert.ok(f.dir.y<-.99999&&Math.abs(camera.position.x-v.x)<1e-6)
-    assert.deepEqual([aim.x,aim.z],[v.x,v.z])
-    assert.ok(Math.abs(aim.y-12)<.01)
+    assert.ok(f.dir.y<0&&Math.abs(camera.position.x-v.x)<1e-6)
+    assert.ok(Math.hypot(aim.x-v.x,aim.z-v.z)>10)
+    assert.ok(aim.y<v.y)
     assert.equal(w.projectiles.length,0)
     tick(true)
     const b=w.projectiles.pop()
-    assert.deepEqual([b.vx,b.vy,b.vz],[0,-2,0])
+    assert.equal(b.vy,-6)
+    assert.ok(Math.abs(Math.hypot(b.vx,b.vz)-Math.hypot(v.speed,v.lateral))<1e-6)
     for(let j=0;j<200&&w.projectileStep(b,dt);j++);
-    assert.ok(Math.hypot(b.x-aim.x,b.z-aim.z)<.01&&Math.abs(b.y-12)<.1)
+    assert.ok(Math.hypot(b.x-aim.x,b.z-aim.z)<.2&&Math.abs(b.y-aim.y)<.2)
     for(let i=0;i<12;i++)tick(false)
   }
   view.bombSight=false
@@ -122,9 +123,9 @@ test('B-2 interlock, vertical release, gravity, one impact and automatic reload'
   Object.assign(w.actors[0],seatPose(v,0))
   tick(true)
   const bomb=w.projectiles[0]
-  assert.ok(bomb.bomb&&bomb.vy<0&&bomb.vz===0&&bomb.vx===0&&bomb.y<v.y)
+  assert.ok(bomb.bomb&&bomb.vy<0&&Math.abs(Math.hypot(bomb.vx,bomb.vz)-24)<.001&&bomb.y<v.y)
   for(let j=0;j<150&&w.projectileStep(bomb,dt);j++);
-  assert.ok(bomb.z===-833&&bomb.x===485&&bomb.kind==='flame'&&Math.abs(bomb.y-.045)<.01)
+  assert.ok(Math.hypot(bomb.z+833,bomb.x-485)>10&&bomb.kind==='flame'&&Math.abs(bomb.y-.045)<.01)
   assert.equal(w.events.filter(e=>e.type==='boom').length,1)
   for(let i=0;i<157;i++)tick(true)
   assert.equal(v.rounds,1)

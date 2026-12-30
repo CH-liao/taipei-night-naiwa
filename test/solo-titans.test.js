@@ -77,11 +77,11 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' full-speed f
   // aircraft may survive several impacts, depending on its armour.
   v.hp=1
   hit()
-  assert.ok(v.destroyed&&!v.hp&&p.hp&&p.vehicle===v.id)
+  assert.ok(v.destroyed&&!v.hp&&!p.hp&&!p.vehicle)
   w.act(p.id,'exit')
   w.hurt(p,200,null,0,{cause:'crash'})
   for(let i=0;i<17;i++)w.step(dt)
-  assert.ok(p.hp&&p.vehicle===v.id)
+  assert.ok(!p.hp&&!p.vehicle)
   w.step(dt)
   assert.ok(!p.hp&&!p.vehicle&&!v.seats.includes(p.id)&&!p.parachute)
   assert.equal(w.events.filter(e=>e.type==='kill'&&e.id===p.id&&e.cause==='buildingImpact').length,1)

@@ -1,3 +1,4 @@
+import {streets} from './public/contracts.js'
 import {districtPaths} from './public/resident-paths.js'
 import {circuits,terrain,decor} from './public/world-regions.js'
 import {ground} from './public/map.js'
@@ -8,7 +9,28 @@ import {streetLife} from './street-life.js'
 // Each room owns its residents. Keep dormant sectors in memory, including
 // damage and seat assignments, without retransmitting static distant actors.
 export const patrols=districtPaths(circuits,decor)
-const lanes=patrols
+// Long roads outside the original district loops get short two-way circuits.
+// Keep the roads reserved for aircraft, express ramps and campus paths clear.
+function trafficLanes(){
+  const extra=[]
+  for(const r of streets){
+    if(!['artery','road','boulevard','parkway','ridge','hill','bank'].includes(r.type)||r.w<10)continue
+    const across=r.z1===r.z2,length=across?r.x2-r.x1:r.z2-r.z1
+    if(length<75)continue
+    const count=Math.ceil(length/180)
+    for(let j=0;j<count;j++){
+      const m=length*(j+.5)/count,x=r.x1+(across?m:0),z=r.z1+(across?0:m)
+      if(Math.abs(x)<264&&Math.abs(z)<245||patrols.some(p=>p.drive&&Math.hypot(p.x-x,p.z-z)<96)||
+         extra.some(p=>Math.hypot(p.x-x,p.z-z)<136))continue
+      const u=length/count*.42,w=Math.min(3.6,r.w*.27)
+      const point=(a,b)=>({x:x+(across?a:b),z:z+(across?b:a)})
+      const drive=[point(-u,-w),point(u,-w),point(u+w,0),point(u,w),point(-u,w),point(-u-w,0)]
+      extra.push({x,z,drive,tag:'commuter',traffic:true})
+    }
+  }
+  return extra
+}
+const lanes=patrols.concat(trafficLanes())
 export function cityLife(world,npc,car,atPath){
   let next=0
   const visitors=streetLife(world,npc)
@@ -25,7 +47,7 @@ export function cityLife(world,npc,car,atPath){
       group.push(n)
       return n
     }
-    for(let j=0;j<(job&&action!=='counter'?2:1);j++){
+    for(let j=0;walk&&j<(job&&action!=='counter'?2:1);j++){
       const pos=atPath(walk,(.15+j*.48+index*.31)%1)
       if(site){
         const start=j?Math.max(1,Math.floor(walk.length/2)):0
@@ -46,18 +68,22 @@ export function cityLife(world,npc,car,atPath){
         if(work==='hiker')n.variant=24+n.variant%12
       }
     }
-    if(drive&&index%2===0){
-      const pos=atPath(drive,.123),kind=['taxi','suv','sedan','bike'][index/2%4]
-      pos.y=terrain(pos.x,pos.z)
-      if(!blockedByWall(pos,vehicleStats[kind])&&world.free({},pos,null,2.6)){
+    if(drive){
+      const kind=['taxi','suv','sedan','bike'][index%4]
+      for(const t of [.123,.61,.37,.84]){
+        const pos=atPath(drive,t)
+        pos.y=terrain(pos.x,pos.z)
+        if(blockedByWall(pos,vehicleStats[kind])||!world.free({},pos,null,2.6)||
+           [...world.players.values()].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<34))continue
         const v=car(kind,pos,drive)
         v.id='vr'+index
         group.push(v)
         world.board(actor(kind==='bike'?'rider':'driver',pos,drive,'driver'),v,0,true)
         if(kind==='taxi')world.board(actor('passenger',pos,drive,'commuter'),v,1,true)
+        break
       }
     }
-    residents.set(index,group)
+    if(group.length)residents.set(index,group)
   }
   return ()=>{
     if(world.time<next){

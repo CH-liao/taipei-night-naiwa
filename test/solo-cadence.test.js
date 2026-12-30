@@ -178,7 +178,7 @@ test('hover coupe tracks a slow bike but can miss a fast crossing bike',()=>{
     const g=w.projectiles[0]
     assert.equal(g.target,a.id)
     let track=0
-    for(let i=0;i<91;i++){
+    for(let i=0;i<181;i++){
       a.z+=pace*dt
       if(!w.boltStep(g,dt))break
       track=Math.max(track,Math.abs(g._.dir.z))
@@ -210,7 +210,7 @@ test('rotary has a 15% increase over the 1.15 multiplier only against vehicles',
   assert.equal(w.directDamage({role:'local'},'arm',19,10),12*.8)
   w.input(p.id,{fire:true,yaw:Math.PI/2,pitch:-.04,aim:true})
   w.step(dt)
-  assert.ok(Math.abs(tank._.lastStructuralLoss-7.1415)<1e-7)
+  assert.ok(Math.abs(tank._.lastStructuralLoss-9.36)<1e-7)
 })
 
 test('homing launches use the same eight-shot clock even when lock reacquires early',()=>{

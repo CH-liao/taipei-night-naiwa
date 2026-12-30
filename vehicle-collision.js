@@ -35,7 +35,7 @@ export const withVehicleCollisions=Base=>class extends Base {
     return true
   }
 
-  destroyHull(v,by,highImpact=false,reason){
+  destroyHull(v,by,highImpact=false,reason,source){
     if(v.destroyed||!v.hp)return
     const s=fleetSpecs[v.kind]
     Object.assign(v,{hp:0,depleted:true,spoolActive:false,warningSmoke:false,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
@@ -51,6 +51,10 @@ export const withVehicleCollisions=Base=>class extends Base {
       v._.wetImpact=!!river
       v.grounded=v.y<=v._.impactY+.01
     }
+    if(!v.owner&&!v.summoned&&vehicleStats[v.kind]){
+      v.respawn=60
+      v._.clearWreck=true
+    }
     const shotDown=flies(v.kind)&&!highImpact&&!!by&&!by.role&&!v.seats.includes(by.id)
     if(v.pressure)v.pressure=v.pressure.map(()=>0)
     // Capture all occupants before ejection. The wreck event is audiovisual,
@@ -61,27 +65,20 @@ export const withVehicleCollisions=Base=>class extends Base {
     for(const id of crew){
       const a=this.find(id)
       if(!a)continue
-      if(highImpact&&!a.role){
-        // Start the fade while the fireball and debris are still animated.
-        v._.blastUntil=a._.wreckUntil=this.time+.6
-        Object.assign(a._,{input:{},press:null,jump:false})
-        a.speed=0
-        continue
-      }
-      if(reason==='force'||reason==='boundary'||shotDown&&!a.role&&a._.offlineSince===undefined){
+      if(highImpact||reason==='force'||reason==='boundary'||shotDown&&!a.role&&a._.offlineSince===undefined){
         // Resolve the kill at the wreck before forced ejection can pick a street spawn.
         a.protect=0
-        this.hurt(a,a.hp,by,v.yaw,{cause:reason==='boundary'?'boundary':'wreck'})
+        this.hurt(a,a.hp,by,v.yaw,{...source,cause:highImpact?'buildingImpact':reason==='boundary'?'boundary':'wreck'})
         continue
       }
       this.leave(a,null,true)
-      this.hurt(a,72*absorption(v,'crew'),by,v.yaw,{cause:'wreck'})
+      this.hurt(a,72*absorption(v,'crew'),by,v.yaw,{...source,cause:'wreck'})
     }
-    if(!highImpact)v.seats.fill(null)
+    v.seats.fill(null)
     this.blastProps(v,highImpact?8:4,this.vehicles.concat(this.craft).filter(u=>u!==v),.8)
   }
 
-  dent(v, damage, by, point, channel, structural, building=false) {
+  dent(v, damage, by, point, channel, structural, building=false,source) {
     v._.lastStructuralLoss=0
     if(!v.hp||!(damage>0))return
     const before=v.hp
@@ -113,7 +110,7 @@ export const withVehicleCollisions=Base=>class extends Base {
         v.lightsBroken |= side << (z >= 0 ? 0 : 2)
       }
     }
-    if(remaining<=0)this.destroyHull(v,by,building)
+    if(remaining<=0)this.destroyHull(v,by,building,source?.force?'force':undefined,source)
   }
 
   poleContact(v, probe = false, signal) {

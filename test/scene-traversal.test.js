@@ -52,7 +52,10 @@ test('river and expressway approaches allow continuous crossings both on and und
 })
 
 test('low sections stop a standing player and allow backing out, even at the ramp toe',()=>{
-  for(const x of [-8,-28]){
+  const street=player(-8,827)
+  assert.equal(walk(street,0,1,180).high,0)
+  assert.ok(street.z>853)
+  for(const x of [-18,-28]){
     const a=player(x,827)
     assert.equal(walk(a,0,1,90).high,0)
     assert.ok(a.z>830&&a.z<831)

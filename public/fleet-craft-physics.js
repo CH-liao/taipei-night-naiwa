@@ -23,25 +23,25 @@ export function forwardThrust(i,speed,target,drive){
 // Local launch, zero-power drag, reverse/brake deceleration, yaw rate,
 // altitude rate, vertical response, roll gain and lateral compliance.
 export const initialTrim={
-  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,32.4],ufo:[22.95,20.25,27,2.02,29.7],heli:[16,10,18,1.6,10],jet:[18,1.6,18,1.27,17],boat:[10,5,23,1.3,0],hoverbike:[27,14,28,2.52,13]
+  hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,32.4],ufo:[22.95,20.25,27,2.02,29.7],heli:[16,10,18,1.6,10],jet:[18,1.6,18,1.27,17],boat:[16,5,28,1.9,0],hoverbike:[27,14,28,2.52,13]
 }
 const trim={
-  frigate:[3.35,.72,4.4,.43,0,0,.049,.21],
+  frigate:[6.8,1.12,7.7,.74,0,0,.049,.21],
   hive:[11,8,16,1.55,22,38,.09,.36],
-  mirage:[15.8,1.93,16.7,1.21,18,18,.71,.097],
-  b2:[12.5,1.8,14,.88,15,14,.53,.036],
+  mirage:[15.8,1.93,19,1.96,24,32,.71,.097],
+  b2:[12.5,1.8,14,1.34,15,19,.53,.036],
   stealth:[15.6,2.15,15,1.08,18,18,.66,.045],
   bizjet:[8.7,1.55,8.8,.74,10,9,.51,.034],
   gunship:[11.1,6,14,1.86,8.5,15,.157,.078],
   tandem:[7.3,3.9,9,.83,6.5,11,.17,.132],
   vtol:[19,2.6,17,1.78,13,23,.33,.078],
-  skycar:[18.8,4.7,25,1.85,10,16,.28,.063],
+  skycar:[26,4.7,29,2.35,13,24,.28,.063],
   jetpack:[16.5,10,14,2.67,12,28,.30,.125],
   maglev:[23.5,4.5,15,2.56,0,27,.29,.19],
-  jetski:[19,7,20,2.5,0,0,.21,.165],
-  yacht:[2.05,.71,2.7,.51,0,0,.071,.235],
-  catamaran:[15.3,5.8,17,1.39,0,0,.105,.182],
-  sub:[4.4,3.4,6.2,.96,3.8,5.1,.084,.091]
+  jetski:[27,7,26,3.25,0,0,.21,.165],
+  yacht:[4.1,.85,4.8,.83,0,0,.071,.235],
+  catamaran:[23.4,5.8,24,1.95,0,0,.105,.182],
+  sub:[7.6,3.4,9,1.38,3.8,5.1,.084,.091]
 }
 // The workshop's three levels and two independent performance options
 // produce only twelve sets per model. Reuse those immutable values during
@@ -61,6 +61,7 @@ export function craftTune(v){
     options[slot]=Object.freeze({
       speed:craftSpecs[kind].speed*(1+.04*level)*(engine?1.025:1),
       drive:drive*(1+.07*level)*(engine?1.055:1),
+      ...(kind==='skycar'&&{roadDrive:18.8*(1+.07*level)*(engine?1.055:1),roadYaw:1.85*(1+.03*level)}),
       coast:coast*brakes,brake:brake*brakes,yawRate:yawRate*(1+.03*level),
       climb,thrust,roll,slip
     })
@@ -69,7 +70,7 @@ export function craftTune(v){
 }
 // The skycar's road gearing is measured with its wings stowed. Use the
 // tuned sustained speed, excluding temporary sprint and nitro multipliers.
-const foldedRatio=.78
+const foldedRatio=.54
 // km/h. A partial nacelle transition or firing limit changes the cruise speed,
 // but the pilot still gets the full boost increment in that configuration.
 const nitroTop={heli:260,jet:510,mirage:607,stealth:614,gunship:285,jetpack:200,hive:230}
@@ -101,7 +102,7 @@ export function specialAirLimit(v){
   if(k==='hive'||k==='gunship'||k==='heli'||k==='jetpack')return craftSpecs[k].speed
   if(k==='hoverbike')return v.bikeFiring?150/3.6:craftSpecs[k].speed
   if(k!=='hovercar'&&k!=='skycar')return Infinity
-  return craftTune(v).speed*(k==='skycar'?foldedRatio:1)*.6
+  return k==='skycar'?craftTune(v).speed:craftTune(v).speed*.6
 }
 
 // Neutral elevator loses level-flight lift gradually. Keep rotation,
@@ -161,7 +162,7 @@ export function marineHeight(v,h,onImpact){
 
 export function fleetControls(v,input,h,ceiling=Infinity,surface){
   const kind=v.kind,s=newCraft[kind],i=input??idle
-  const {speed:limit,drive,coast,brake,yawRate,climb,thrust,roll,slip}=craftTune(v)
+  const {speed:limit,drive,roadDrive,roadYaw,coast,brake,yawRate,climb,thrust,roll,slip}=craftTune(v)
   const jet=s.runway,grounded=v.grounded,car=kind==='skycar',pack=kind==='jetpack'
   const hover=kind==='maglev',rotor=kind==='tandem'||kind==='gunship'
   const plane=kind==='vtol',sub=kind==='sub',yacht=kind==='yacht'||kind==='frigate'
@@ -187,15 +188,16 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   // Flight separates the service brake from the accelerator.
   const stop=forwardOnly&&throttle<0||i.flight&&i.brake||i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast
-  const acceleration=(stop?wheelBrake(v,brake):throttle?forwardThrust(i,prior,target,drive):resistance)*mass
+  const acceleration=(stop?wheelBrake(v,brake):throttle?forwardThrust(i,prior,target,car&&grounded?roadDrive:drive):resistance)*mass
   // At the dock, slow before making contact. Reverse remains available.
   let thrustLimit=1
   if(s.marine&&prior>0&&throttle>0){
     const edge=depthMargin(v.x,v.z)-s.w*.5
     if(depthMargin(v.x+sin(v.yaw),v.z+cos(v.yaw))<edge+s.w*.5)thrustLimit=clamp((edge-.2)/6,.12,1)
   }
+  const diving=fighter(kind)&&!grounded&&throttle<0&&(i.crouch||v.vy< -2)
   const airBrake=kind==='stealth'&&!grounded&&throttle<0
-  v.speed=slew(prior,airBrake?38:stop?0:target*thrustLimit,acceleration*h)
+  v.speed=slew(prior,airBrake?38:stop?0:target*thrustLimit,(diving?46:acceleration)*h)
   const pace=clamp(abs(v.speed)/min(limit,ceiling))
   const load=clamp((v.speed-prior)/(drive*h),-1,1)
   const rate=rotor?1.12:jet?.91:2.35
@@ -217,11 +219,11 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   if(!grounded&&!v.returning&&v.assist==null&&['mirage','stealth','vtol'].includes(kind))authority*=1.15
   const armedRotor=kind==='gunship'
   v.steer=damp(v.steer,turn,armedRotor?(turn?11:19):yacht?2.7:rotor?5:10,h)
-  v.spin=damp(v.spin,strafe?0:v.steer*authority*yawRate,(armedRotor?(turn?15:22):yacht?2.3:jet?4:8)*mass,h)
+  v.spin=damp(v.spin,strafe?0:v.steer*authority*(road?roadYaw:yawRate),(armedRotor?(turn?15:22):yacht?2.3:kind==='mirage'?7.2:jet?4:8)*mass,h)
   v.yaw=atan2(sin(v.yaw+v.spin*h),cos(v.yaw+v.spin*h))
   const drift=hover&&i.brake
-  const slide=strafe?turn*(pack?8:6):-v.spin*v.speed*(road?.037:drift?.37:slip)
-  v.lateral=damp(v.lateral,slide,drift?1.75:wheelSteer?15:armedRotor?8:yacht?2.3:5.2,h)
+  const slide=strafe?turn*(pack?12:6):-v.spin*v.speed*(road?.037:drift?.37:slip)
+  v.lateral=damp(v.lateral,slide,strafe&&pack?9:drift?1.75:wheelSteer?15:armedRotor?8:yacht?2.3:5.2,h)
   if(s.marine){
     sail(v,s,h,vertical,input&&!v.returning&&!v.expired,pace,load,climb,thrust)
   }else{

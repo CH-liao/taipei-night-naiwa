@@ -30,7 +30,7 @@ function rig(kind){
   return {w,p,v,tick}
 }
 
-test('salvo keyboard, cradle and physical projectile reach 80 degrees and 384 m',()=>{
+test('salvo keyboard, cradle and physical projectile reach 80 degrees and 768 m',()=>{
   const {w,p,v,tick}=rig('salvo'),view={yaw:0,pitch:0}
   const look=lookControl(view,{keyTurn:1})
   for(let i=0;i<80;i++){
@@ -51,7 +51,7 @@ test('salvo keyboard, cradle and physical projectile reach 80 degrees and 384 m'
   const blast=w.events.findLast(e=>e.type==='boom')
   assert.equal(blast.salvoRocket,true)
   close(blast.radius,8.4)
-  close(Math.hypot(g.x-e.x,g.y-e.y,g.z-e.z),384,.013)
+  close(Math.hypot(g.x-e.x,g.y-e.y,g.z-e.z),768,.013)
   m.userData.dispose()
 })
 test('all nitro mounts recharge at 135 percent without changing the boost duration',()=>{
@@ -96,14 +96,14 @@ test('force beam hits successive players once and its afterglow is visual only',
   assert.equal(w.projectiles.length,0)
 })
 test('tank and salvo projectile and trail scales keep standard rockets intact',()=>{
-  for(const [flags,scale,width] of [[{tankShell:true},5,-.52],[{vehicleRocket:true,salvoRocket:true},9,.468],[{vehicleRocket:true},3,.156]]){
+  for(const [flags,scale,width] of [[{tankShell:true},5,-.52],[{vehicleRocket:true,salvoRocket:true},4.5,.936],[{vehicleRocket:true},3,.156]]){
     const e={type:'mounted',id:'p',projectile:'g',x:10,y:6,z:0,...flags}
     close(projectileScale(e),scale)
     const model=projectileModel(20)
     sizeProjectile(model,e)
     const dimensions=model.children[0].getWorldScale(new Vector3()).divideScalar(1.8)
     close(dimensions.x,scale);close(dimensions.y,scale)
-    close(dimensions.z,flags.tankShell?2.5:3)
+    close(dimensions.z,flags.tankShell?2.5:flags.salvoRocket?1.5:3)
     const fx=projectileTrails()
     fx.event(e)
     fx.update(dt,new Map([['g',{...e,id:'g',z:3,kind:'rocket',weapon:20}]]))
@@ -138,6 +138,6 @@ test('all four fighters gain manual turn authority at the same altitude and inpu
     Object.assign(v,{speed:64,grounded:false,mode:1,deploy:1,rpm:1})
     for(let i=0;i<30;i++)navigate(v,{z:1,x:.8,flight:true},dt,[],()=>assert.fail(kind),()=>true)
     assert.ok(v.assist==null&&v.yaw<0)
-    close(-v.spin/baseline,1.15,.002)
+    close(-v.spin/baseline,kind==='mirage'?1.901:1.15,.002)
   }
 })

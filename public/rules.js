@@ -9,7 +9,7 @@ import {titanPanes,bridgeWalls,mechChest} from './titan-shell.js'
 import {prototypePanes,tracePrototype} from './sport-shell.js'
 import {racers} from './racing-data.js'
 import {buildWallTree} from './wall-tree.js'
-import {submerged, basement, parking, terrain, expressY, bridgeY, riverZ, rampCeiling} from './world-regions.js'
+import {submerged, basement, parking, terrain, expressY, bridgeY, bridgeGrades, riverZ, rampCeiling} from './world-regions.js'
 import {arena} from './arena.js'
 import {stuntSurface} from './stunts.js'
 import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,worldDiagonal,ground,water} from './map.js'
@@ -38,7 +38,10 @@ export function launchThrow(p,{weapon=p.weapon,yaw=p.yaw,pitch=p.pitch??0,charge
   const angle=Math.min(Math.PI/2,pitch+(weapon===WEAPON.GRENADE_LAUNCHER?0:.24)),speed=w.speed+(w.boost??0)*Math.min(1,Math.max(0,charge))
   // Preserve the arc time, fuse and vertical bounce. Pitching steeply down
   // still permits a short toss at the player's feet.
-  const reach=w.throwable?1+1.55*Math.min(1,Math.max(0,(pitch+1.3)/.95)):1
+  const arc=Math.min(1,Math.max(0,(pitch+1.3)/.95))
+  // Keep close throws and level grenade shots controllable. Full charge or
+  // an elevated launcher reaches twice the previous horizontal distance.
+  const reach=w.throwable?1+(1.55+2.55*Math.min(1,Math.max(0,charge)))*arc:1+Math.min(1,Math.max(0,pitch/.6))
   const flat=Math.cos(angle)*speed*reach
   return {kind:'throwable',weapon,by:p.id,x:p.x,y:p.y+eyeHeight(p),z:p.z,yaw,
     vx:Math.sin(yaw)*flat,vy:Math.sin(angle)*speed,vz:Math.cos(yaw)*flat,
@@ -71,7 +74,7 @@ export const carPrices={sport:1100,rally:1550,gt:1800,nova:2350,viper:2750,apex:
 export const craftStats={
   heli:{name:'凌雲直升機',rotorRadius:3.38,w:2.4,d:5.4,height:2.7,seatX:.49,seatY:.68,seatZ:.88,seats:2,hp:370,speed:50,mass:1560},
   jet:{name:'飛隼戰機',w:6.6,d:8.2,height:2.3,seatX:0,seatY:.495,seatZ:1.23,seats:1,hp:280,speed:425/3.6,mass:3200},
-  boat:{name:'海風快艇',w:2.8,d:6.4,height:2,seatX:.49,seatY:.54,seatZ:.14,seats:2,hp:295,speed:24,mass:910},
+  boat:{name:'海風快艇',w:2.8,d:6.4,height:2,seatX:.49,seatY:.54,seatZ:.14,seats:2,hp:295,speed:36,mass:910},
   hoverbike:{name:'流螢飛行機車',w:1.3,d:2.8,height:1.3,seatX:0,seatY:.62,seatZ:-.08,seats:1,hp:190,speed:175/3.6,mass:310}
 }
 // Lengths in metres. Acceleration and braking are m/s², turn is radians/s.
@@ -85,7 +88,7 @@ export const vehicleStats={
   apex:{name:'極峰超跑',performance:true,w:2.18,d:4.56,seatX:.414,seatY:.092,seatZ:.21,belt:.737,roof:1.18,hp:310,speed:60,accel:27.84,brake:36,turn:2.12},
   gt:{name:'星馳 GT',performance:true,w:2.16,d:4.88,seatX:.414,seatY:.148,seatZ:-.13,belt:.811,roof:1.29,hp:295,speed:53,accel:20.4,brake:29,turn:1.92},
   rally:{name:'碎石拉力',performance:true,w:2.17,d:4.3,seatY:.289,belt:1.031,seatZ:-.02,hp:310,speed:47,accel:27.4,brake:34,turn:2.73},
-  nova:{name:'星芒電跑',performance:true,w:2.18,d:4.73,seatX:.414,seatY:.115,seatZ:.17,belt:.759,roof:1.22,hp:260,speed:57,accel:28.5,brake:38,turn:2.05},
+  nova:{name:'星芒電跑',performance:true,w:2.18,d:4.73,seatX:.414,seatY:.115,seatZ:.17,belt:.759,roof:1.22,hp:260,speed:57,accel:34,brake:12.76,turn:2.28},
   viper:{name:'赤蛇賽車',performance:true,w:2.18,d:4.68,seatX:.414,seatY:.115,seatZ:.08,belt:.767,roof:1.22,hp:310,speed:56,accel:24.2,brake:41,turn:2.39}
 }
 // Front top/base and rear top/base, relative to the seat along the local Z axis.
@@ -139,11 +142,11 @@ export const fleetSpecs={...roadModels,...craftSpecs,...titanRoad}
 // Effective straight-line service limits (m/s²) on level, dry tarmac.
 // The track cars gain additional downforce at speed in the tyre solver.
 const serviceLimit={
-  bike:8.9,sedan:9.85,patrol:10.65,taxi:9.6,suv:9.05,sport:11.7,apex:12.8,gt:11.45,
-  rally:11.3,nova:12.35,viper:13.15,f1:15.8,gt1:14.6,amphibian:8.4,
+  bike:11.9,sedan:9.85,patrol:10.65,taxi:9.6,suv:9.05,sport:11.7,apex:12.8,gt:11.45,
+  rally:11.3,nova:12.76,viper:13.15,f1:15.8,gt1:14.6,amphibian:8.4,
   buggy:9.2,military:8.6,tank:7.35,armored:8.25,apc:7.85,semi:9.6,bus:7.6,
-  firetruck:8.4,ambulance:9.1,excavator:6.7,superbike:11.55,naked:10.45,dirtbike:9.25,
-  cruiser:9.4,motogp:12.5
+  firetruck:8.4,ambulance:9.1,excavator:6.7,superbike:17.75,naked:16.1,dirtbike:14.25,
+  cruiser:14.45,motogp:19.25
 }
 for(const [kind,s] of Object.entries(roadSpecs)){
   s.height??=s.roof
@@ -456,7 +459,52 @@ export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false,approach=fals
 export const bodyRadius = a => a.role ? FROG_RADIUS : .34
 
 // Local contact vector from the vehicle surface to a circular character.
+function jetHull(box,oval){
+    box(1.54,.25,1.13,-3.91,2.8)
+    oval(0,.69,2.8,.77,.44,1.3)
+    box(1.52,1.13,1.48,-3.7,-.38)
+    box(.18,1.46,2.3,-3.86,-2.6)
+    // Swept wing, progressively shorter at its tips.
+    for(let i=1;i<=12;i++)box(1.54+5.06*i/12,.60,.86,-2.3,.86-2.16*i/12)
+}
+// Reuse the weapons' fuselage, swept wings and moving duct geometry for
+// walking, wall and vehicle contacts. Cache the small set of local sections.
+const airframeCache=new Map()
+const airframes=new Set(['jet','mirage','vtol','stealth','b2'])
+export function aircraftSections(v){
+  const k=v.kind
+  if(!airframes.has(k))return null
+  const tilt=k==='vtol'?Math.round((v.deploy||0)*16):0,key=k+tilt
+  if(airframeCache.has(key))return airframeCache.get(key)
+  const boxes=[]
+  const box=(w,base,top,back,front,x=0)=>boxes.push({x,z:(back+front)/2,w,d:front-back,base,h:top-base})
+  const oval=(x,y,z,rx,ry,rz)=>{
+    for(let i=0;i<6;i++){
+      const t=(i+.5)/3-1,q=Math.sqrt(1-t*t)
+      box(2*rx*q,y-ry*q,y+ry*q,z+rz*(i/3-1),z+rz*((i+1)/3-1),x)
+    }
+  }
+  if(k==='jet')jetHull(box,oval)
+  else fleetHull(k,box,oval,tilt/16)
+  airframeCache.set(key,boxes)
+  return boxes
+}
 export function vehicleContact(v, a, r) {
+  const parts=aircraftSections(v)
+  if(parts){
+    const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
+    const x=(a.x-v.x)*c-(a.z-v.z)*s,z=(a.x-v.x)*s+(a.z-v.z)*c
+    let best=null,depth=0
+    for(const b of parts){
+      if(a.y>=v.y+b.base+b.h||a.y+playerHeight(a)<=v.y+b.base)continue
+      const ox=b.w/2+r-Math.abs(x-b.x),oz=b.d/2+r-Math.abs(z-b.z)
+      if(Math.min(ox,oz)<=depth)continue
+      depth=Math.min(ox,oz)
+      const u=ox<oz?(x<b.x?-ox:ox):0,k=ox>=oz?(z<b.z?-oz:oz):0
+      best={x:u*c+k*s,z:k*c-u*s}
+    }
+    return best
+  }
   return boxPush(v,a,r,roadSpecs[v.kind]??craftSpecs[v.kind])
 }
 function boxPush(v,a,r,{w,d}){
@@ -591,15 +639,16 @@ export function traceDeck(o,d,pad=0){
     if(Math.abs(o.x-mid)<=48+pad||d.x*(mid-o.x)>0)
       t=Math.min(t,rayBox({x:o.x,y:o.y+slope*(o.x-mid),z:o.z},{x:d.x,y:d.y+slope*d.x,z:d.z},
         {x:mid,z:0,w:96,d:22,base:3.09,h:.91},pad))
-    const x=-168+side*132,z=724.5*side
-    const u=side*6/72,v=side*8/87
+    const z=724.5*side,v=side*8/87
     if(Math.abs(o.z-z)<44+pad||d.z*(z-o.z)>0){
       t=Math.min(t,rayBox({x:o.x,y:o.y+v*(o.z-z),z:o.z},{x:d.x,y:d.y+v*d.z,z:d.z},
         {x:-448,z,w:20,d:87,base:expressY(z)-.91,h:.91},pad))
     }
-    if(Math.abs(o.x-x)<36+pad||d.x*(x-o.x)>0)for(const k of riverZ){
-      t=Math.min(t,rayBox({x:o.x,y:o.y+u*(o.x-x),z:o.z},{x:d.x,y:d.y+u*d.x,z:d.z},
-        {x,z:k,w:72,d:18,base:bridgeY(x)-.76,h:.76},pad))
+    for(const {center,width,slope} of bridgeGrades){
+      const x=-168+side*(168-center),u=side*slope
+      if(Math.abs(o.x-x)>width/2+pad&&d.x*(x-o.x)<=0)continue
+      for(const k of riverZ)t=Math.min(t,rayBox({x:o.x,y:o.y+u*(o.x-x),z:o.z},{x:d.x,y:d.y+u*d.x,z:d.z},
+        {x,z:k,w:width,d:18,base:bridgeY(x)-.76,h:.76},pad))
     }
   }
   // Shear each approach onto the horizontal plane, keeping the underside open.
@@ -1078,12 +1127,7 @@ function traceCraft(o,d,kind,deploy,vehicle){
     oval(0,1.484,-2.147,.135,.548,.548)
     box(1.78,2.12,2.29,.28,1.78)
   }else if(kind==='jet'){
-    box(1.54,.25,1.13,-3.91,2.8)
-    oval(0,.69,2.8,.77,.44,1.3)
-    box(1.52,1.13,1.48,-3.7,-.38)
-    box(.18,1.46,2.3,-3.86,-2.6)
-    // Swept wing, progressively shorter at its tips.
-    for(let i=1;i<=12;i++)box(1.54+5.06*i/12,.60,.86,-2.3,.86-2.16*i/12)
+    jetHull(box,oval)
   }else if(kind==='boat'){
     box(2.76,-.52,.89,-3.2,1.82)
     oval(0,.27,1.82,1.38,.62,1.38)

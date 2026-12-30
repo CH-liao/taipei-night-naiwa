@@ -1,3 +1,4 @@
+import {harborLife} from './harbor-life.js'
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import { signalPosts, taipei101, podium101, roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
@@ -1445,6 +1446,7 @@ export function* assembleCity(scene, renderer) {
     }
   }
   yield
+  const animateHarbor=harborLife(scene)
   const water=riverside(bank,waterNoise,random)
   scene.add(water)
   const belowSurface=diveLighting(scene,sky,water,waterNoise)
@@ -1550,6 +1552,7 @@ export function* assembleCity(scene, renderer) {
     }
   }
   function animateCity(time,camera,state,seconds=time,rear,sharedFrustum,detail=0){
+    animateHarbor(seconds,camera.position,state)
     animatePoles(time,state)
     tipSignals(state?.poles)
     showCars(camera,state)

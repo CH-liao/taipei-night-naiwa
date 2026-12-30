@@ -52,7 +52,7 @@ export function traction(v,c){
     if(kit&16384)mu*=mu>=.96?1.02:s==='gravel'||s==='mud'?.89:1
   }
   if(s==='wet'||s==='puddle')return c.slick?mu*.7:mu
-  if(['mud','gravel','sand','grass'].includes(s))return c.off?mu+.27:c.slick?mu*.55:mu
+  if(['mud','gravel','sand','grass'].includes(s))return v.kind==='mammoth'?1.08:c.off?mu+.27:c.slick?mu*.55:mu
   return mu
 }
 export function roadHeight(v,previous){

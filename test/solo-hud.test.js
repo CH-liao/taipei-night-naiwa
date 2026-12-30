@@ -107,6 +107,17 @@ test('minimap uses camera on foot and predicted vehicle in a seat, with north in
     const north=headingUp({x:car.x,z:car.z-1},car,car.yaw)
     near((x-width/2)*north.y,(y-height*.64)*north.x)
     assert.ok((x-width/2)*north.x+(y-height*.64)*north.y>0)
+    const missile={id:'link',x:-800,z:794,yaw:yaw-.3,fuse:59.1}
+    me.id='pilot'
+    const ship={...car,kind:'frigate',linkPilot:me.id,linkRocket:missile.id}
+    state.projectiles=new Map([[missile.id,missile]])
+    moves.length=0
+    drawMap(canvas,state,me,false,{tick:1},{predictedCar:ship})
+    near(canvas.bearing,missile.yaw)
+    assert.deepEqual(moves[1],[-missile.x,-missile.z])
+    state.projectiles.clear()
+    drawMap(canvas,state,me,false,{tick:2},{predictedCar:ship})
+    near(canvas.bearing,ship.yaw)
   }
 })
 

@@ -1,5 +1,5 @@
 import {WEAPON,baseOf,isSniper,isGun,isMelee,isLauncher} from './arsenal.js'
-import {weapons} from './rules.js'
+import {fleetSpecs,weapons} from './rules.js'
 import {strikePeak} from './stance.js'
 import {ground,nearbyWalls,water,benches} from './map.js'
 const cues=['punch','baton','pistol','smg','shotgun','rifle','scope','throw','throwGrenade',
@@ -103,7 +103,7 @@ export function recoilMotion(weapon,age,aim){
 }
 export function killDetails(e){
   const self=e.by!=null&&e.by===e.id,opponent=!!e.by&&!self
-  const reason=({venom:'腐蝕毒液',mounted:'載具武器',wreck:'殘骸爆炸',boundary:'飛行越界爆炸',buildingImpact:'撞樓爆炸',explosion:'載具爆炸',bail:'高速跳車',fall:'高處墜落',crash:'車禍',vehicle:'載具撞擊',bolt:'追蹤飛彈',water:'落水'})[e.cause]??weapons[e.weapon]?.name
+  const reason=e.armament?[fleetSpecs[e.mount]?.name,e.armament].filter(Boolean).join(' · '):({venom:'腐蝕毒液',mounted:'載具武器',wreck:'殘骸爆炸',boundary:'飛行越界爆炸',buildingImpact:'撞樓爆炸',explosion:'載具爆炸',bail:'高速跳車',fall:'高處墜落',crash:'車禍',vehicle:'載具撞擊',bolt:'追蹤飛彈',water:'落水'})[e.cause]??weapons[e.weapon]?.name
   const head=e.part==='head',streak=e.streak>=4?e.streak+' 連殺':e.streak===3?'三殺':e.streak===2?'雙殺':''
   return {reason:reason||'意外',attacker:self?'自傷':opponent?e.attacker||e.source||'離線玩家':'環境',
     victim:e.victim||'離線玩家',head,streak,region:bodyPart(e.part)||'未分區',opponent}

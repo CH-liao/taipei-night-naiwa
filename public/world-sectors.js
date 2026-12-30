@@ -984,7 +984,7 @@ export function sectorLayout(){
   }
   for(const {x1,z1,x2,z2,w,type} of regionRoads){
     const across=z1===z2,len=across?x2-x1:z2-z1
-    const cuts=type==='slip'?[0,z1<0?85:11,len]:type==='underpass'?[0,80,256,336]:type==='flyover'?[0,96,384,480]:type==='bridge'?[0,72,264,336]:type==='express'?[0,87,1449,1536]:type==='parking'?[0,15,45,57]:[0,len]
+    const cuts=type==='slip'?[0,z1<0?85:11,len]:type==='underpass'?[0,80,256,336]:type==='flyover'?[0,96,384,480]:type==='bridge'?[0,12,24,72,264,312,324,336]:type==='express'?[0,87,1449,1536]:type==='parking'?[0,15,45,57]:[0,len]
     for(let j=1;j<cuts.length;j++){
       const n=ceil((cuts[j]-cuts[j-1])/(type==='hill'||type==='ridge'||type==='tunnel'?3:9))
       const length=(cuts[j]-cuts[j-1])/n

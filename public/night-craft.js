@@ -167,7 +167,7 @@ export function articulate(m,v){
 }
 
 let saucer,edges
-const ghost=new T.MeshBasicMaterial({color:0x44dfff,transparent:true,opacity:.29,depthWrite:false,side:T.DoubleSide})
+const ghost=new T.MeshBasicMaterial({color:0x44dfff,transparent:true,opacity:.72,depthWrite:false,side:T.DoubleSide})
 ghost.forceSinglePass=true
 const lines=new T.LineBasicMaterial({color:0x8df8ff,transparent:true,opacity:.63,depthWrite:false})
 export function wingRig(group,kind,model){

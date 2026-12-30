@@ -42,7 +42,7 @@ for (const kind of Object.keys(craftStats)) test(kind + ' · production dock, bo
   if(kind==='heli')go(w,90,{z:1})
   go(w, 20, controls)
   if (kind === 'jet') assert.ok(v.grounded && v.speed > 15 && v.speed < 16)
-  go(w, kind==='jet'?42:20, controls)
+  go(w, kind==='jet'?42:kind==='boat'?12:20, controls)
   checkedPose(p,v)
   assert.ok(v.speed > 10 && v.rpm > .4)
   assert.ok(Math.hypot(v.x-home.x,v.z-home.z)>6)

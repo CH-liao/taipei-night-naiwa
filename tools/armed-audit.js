@@ -246,6 +246,10 @@ function liftOff(kind){
   const {w,v,arrive,tick}=delivery(kind)
   if(!arrive())return {boarded:false}
   warm(kind,tick)
+  if(kind==='skycar'){
+    v.mode=1
+    for(let i=0;i<46;i++)tick({})
+  }
   const from=at(v)
   for(let i=0;i<60;i++)tick({yaw:from.yaw,pitch:0,jump:true,z:i<36?0:1,x:i>52?.35:0})
   return {height:v.y-from.y,speed:v.speed,crashes:w.events.filter(e=>e.id===v.id&&e.type==='crash').length}

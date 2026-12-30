@@ -416,6 +416,15 @@ export function riverside(bank,noise,random) {
           }
         }
         float grazing=pow(max(.0,1.+look.y),2.);
+        float ripples=sin(.94*uv.x+.33*uv.y+clock*1.21)+sin(1.46*uv.y-.41*uv.x-clock*.78);
+        float bankGap=uv.x>=-204.?min(-107.5-uv.x,uv.y>1160.?100.:uv.x+204.):
+          uv.x< -1104.?-1104.-uv.x:uv.y-1160.;
+        float surge=.22+.14*ripples+d.x*.17;
+        float foam=(1.-smoothstep(.06,.64,abs(bankGap-surge)))*smoothstep(-.31,.41,d.y+surge);
+        float sparkle=pow(max(0.,dot(ray,normalize(vec3(.33,.76,.54)))),48.);
+        color+=vec3(.07,.14,.17)*(.46+.21*ripples)+vec3(.45,.84,.88)*foam+
+          vec3(.95,.83,.62)*sparkle*(.25+skyLight);
+        color=mix(color,vec3(.035,.195,.218),.27*(1.-grazing));
         gl_FragColor=vec4(mix(vec3(.005,.022,.05),color,.16+.51*grazing)+skyLight*vec3(.055,.112,.146),1.);
         if(!gl_FrontFacing){
           float shafts=pow(max(0.,look.y),4.);

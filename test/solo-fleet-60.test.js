@@ -160,7 +160,7 @@ test('projectile markers preserve the four designated trail ratios',()=>{
   const ref=width({})
   assert.ok(ref>0)
   assert.ok(Math.abs(width({tankShell:true})/ref-10)<1e-5)
-  assert.ok(Math.abs(width({vehicleRocket:true,salvoRocket:true})/ref-9)<1e-5)
+  assert.ok(Math.abs(width({vehicleRocket:true,salvoRocket:true})/ref-18)<1e-5)
   assert.ok(Math.abs(width({vehicleRocket:true})/ref-3)<1e-5)
   assert.ok(Math.abs(width({gravityOrb:true})/ref-5)<1e-5)
 })
@@ -263,7 +263,7 @@ test('low-speed mech contact, reversing, lateral strikes, large vehicles and pre
   assert.equal(broken,district.id)
 })
 test('six direct cannon hits damage airborne hulls without buffing naval flak or grounded targets',()=>{
-  for(const [kind,damage] of Object.entries({jet:19,stealth:18,vtol:17,mirage:20})){
+  for(const [kind,damage] of Object.entries({jet:28.5,stealth:27,vtol:25.5,mirage:30})){
     for(const grounded of [false,true]){
       const {w,p,v}=airborne(kind)
       const t=Object.assign(parkedCraft({kind:'jet',x:400,y:120,z:-866,yaw:0},32),{grounded})

@@ -81,7 +81,7 @@ test('road impacts scale with closing speed, reset on paid repair and take the n
   assert.ok(v.warningSmoke&&p.hp&&!v.destroyed)
   w.time+=1
   strike()
-  assert.ok(v.destroyed&&p.hp)
+  assert.ok(v.destroyed&&!p.hp&&!p.vehicle)
   for(let i=0;i<75;i++)w.step(dt)
   assert.ok(!p.hp&&!p.vehicle)
   for(let i=0;i<125;i++)w.step(dt)

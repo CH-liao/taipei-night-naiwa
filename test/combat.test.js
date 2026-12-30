@@ -65,7 +65,7 @@ for (const role of roles) for (const mode of modes) {
     const { hp, seat } = n
     const cabin = w.vehicles.find(v => v.id === n.vehicle)
     // Keep the approach clear of the tea district wall and the runner’s corner.
-    const side = cabin ? cabin.yaw + seatSide(cabin.kind, seat) * Math.PI / 2 : (role === 'tea' || role === 'runner' && mode === 'vehicle' ? -1 : 1) * Math.PI / 2
+    const side = cabin ? cabin.yaw + seatSide(cabin.kind, seat) * Math.PI / 2 : (role === 'tea' || ['courier','runner'].includes(role) && mode === 'vehicle' ? -1 : 1) * Math.PI / 2
     const riding = mode === 'vehicle', aiming = mode === 'pistol'
     const car = w.vehicles.find(v => v.kind === (['clerk', 'dealer', 'vendor', 'courier'].includes(role) ? 'bike' : 'sedan'))
     // Retain the actual cabin, crew, shop and map geometry, isolate unrelated traffic.

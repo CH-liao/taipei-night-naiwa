@@ -162,7 +162,7 @@ test('thermal and ordinary scope scale identically on mouse and keyboard',()=>{
 })
 
 test('thermal bolt direct, armour, distant splash and seated crew absorption',t=>{
-  for(const fighter of [true,false])for(const [side,seated,expected] of [[0,false,110],[1.2,false,fighter?79:55],[2.5,false,fighter?45:0],[0,true,5]]){
+  for(const fighter of [true,false])for(const [side,seated,expected] of [[0,false,fighter?143:110],[1.2,false,fighter?114:55],[2.5,false,fighter?83:0],[0,true,fighter?6:5]]){
     const {w,v,p}=setup(fighter?'jet':'hovercar')
     const victim={...p,id:'dummy',vehicle:null,kind:null,seat:0,x:490,y:80,z:-833+side,yaw:0,hp:200,armor:100,helmet:50,_:{}}
     w.actors=[p,victim]
@@ -171,7 +171,7 @@ test('thermal bolt direct, armour, distant splash and seated crew absorption',t=
       tank.id='test-tank'
       victim.vehicle=tank.id
       w.vehicles=[tank]
-      w.hurt(victim,38,p,0,{cause:'bolt'})
+      w.hurt(victim,fighter?49.4:38,p,0,{cause:'bolt'})
     }else{
       const g={x:488,y:80.93,z:-833,id:'b0',by:p.id,source:v.id,kind:'bolt',_:{dir:{x:1,y:0,z:0},life:3,thermal:true,fighter,owner:p}}
       if(side){

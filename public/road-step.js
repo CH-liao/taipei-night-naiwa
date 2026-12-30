@@ -18,7 +18,7 @@ export function roadConditions(v,rain){
   const old=v.y-(v.lift||0)-(v.spring||0)
   const base=ground(v.x,v.z,old)
   const rise=ground(v.x+sin(v.yaw),v.z+cos(v.yaw),base)-base
-  v.grade=abs(rise)>.34||v.surface==='water'?0:rise
+  v.grade=abs(rise)>(v.kind==='mammoth'?.62:.34)||v.surface==='water'?0:rise
 }
 
 // Sweep the corners as well as the centre. In a zero-speed differential

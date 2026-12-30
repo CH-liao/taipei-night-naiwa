@@ -68,8 +68,8 @@ export function sortie(world,v,p,bodies,dt){
           const {end,part}=hit
           world.events.push({type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,voice:'mountedMG',
             pulse:true,escort:true,drone:i,...drone,tx:end.x,ty:end.y,tz:end.z,targetId:target.id})
-          if(target.seats)world.dent(target,4,p,end,'bullet',4.8)
-          else world.hurt(target,4,p,Math.atan2(shot.dir.x,shot.dir.z),{part,cause:'mounted',point:end})
+          if(target.seats)world.dent(target,4,p,end,'bullet',4.8,false,{mount:'hive',armament:'子艦隊'})
+          else world.hurt(target,4,p,Math.atan2(shot.dir.x,shot.dir.z),{part,cause:'mounted',point:end,mount:'hive',armament:'子艦隊'})
         }
       }
     }
@@ -121,7 +121,7 @@ export function forceShot(world,v,p,bodies,pose,gun){
   let ash=false
   for(const {a,t,part} of hits){
     if(a.seats){
-      if(a.hp)world.destroyHull(a,p,false,'force')
+      if(a.hp)world.dent(a,gun.damage,p,ahead(o,d,t),'piercing',undefined,false,{mount:v.kind,armament:gun.name,force:true})
       if(a.hp||a.seats.some(Boolean))continue
       if(!a.summoned){
         const list=world.craft.includes(a)?world.craft:world.vehicles
@@ -132,10 +132,11 @@ export function forceShot(world,v,p,bodies,pose,gun){
           world.vaporized.push({body:a,list,when:world.time+18})
         }
       }
+      delete a._.clearWreck
       a.respawn=0
     }else{
       if(!a.arcade&&!a.attraction&&a._.offlineSince===undefined)a.protect=0
-      world.hurt(a,a.hp,p,Math.atan2(d.x,d.z),{cause:'mounted',part,point:ahead(o,d,t)})
+      world.hurt(a,gun.damage,p,Math.atan2(d.x,d.z),{cause:'mounted',mount:v.kind,armament:gun.name,part,point:ahead(o,d,t)})
       if(a.hp)continue
     }
     a.ashed=ash=true

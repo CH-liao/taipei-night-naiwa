@@ -1,7 +1,7 @@
 // The authoritative flight belongs to a hull and a single seated pilot.
 // A cancelled link retires its projectile without detonating it.
-const linkDuration=30,launchTransition=.82
-const warhead={speed:68,damage:1600,blast:410,radius:23,impulse:1.5,piercing:true}
+const linkDuration=60,launchTransition=.82
+const warhead={name:'艦載電腦導彈',speed:68,damage:1600,blast:410,radius:23,impulse:1.5,piercing:true}
 const valid=(v,p)=>v.hp>0&&!v.sinking&&!v.destroyed&&!v.expired&&!v.returning&&
   p?.hp>0&&p._.offlineSince===undefined&&!p.transfer&&p.vehicle===v.id&&v.seats[0]===p.id&&!p.rideGun
 
@@ -21,7 +21,7 @@ export function deckCommand(world,v,p,op){
   const s=Math.sin(v.yaw),c=Math.cos(v.yaw)
   const g={kind:'rocket',weapon:20,by:p.id,source:v.id,id:'g'+world.nextId++,remote:true,
     x:v.x+s*7.91+c*1.094,y:v.y+2.37,z:v.z+c*7.91-s*1.094,
-    yaw:v.yaw,pitch:1.48,fuse:linkDuration,_:{owner:p,hull:v,dir:{},gun:warhead}}
+    yaw:v.yaw,pitch:1.48,fuse:linkDuration,_:{owner:p,mount:v.kind,hull:v,dir:{},gun:warhead}}
   velocity(g)
   v.linkRocket=g.id
   v._.deckReady=world.time+30

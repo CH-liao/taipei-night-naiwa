@@ -836,7 +836,7 @@ function* assembleView(canvas,options){
       if(shell?.parent&&shell.visible)shell.userData.shatter?.(e,economy)
       return
     }
-    if(!e.forceBeam&&!(e.salvoRocket&&e.type==='boom'&&dist<425)&&dist>(e.shotDown||e.forceWreck?300:e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
+    if(!e.forceBeam&&!(e.airCannon&&dist<530)&&!(e.salvoRocket&&e.type==='boom'&&dist<425)&&dist>(e.shotDown||e.forceWreck?300:e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='boom'&&e.weapon!==WEAPON.STUN){
       if(e.plasma)plasmaImpact(e)
       if(blasts.emit(e))waterFx.splash({...e,speed:19})
@@ -870,12 +870,21 @@ function* assembleView(canvas,options){
         }
       }
       if(e.preview||e.projectile)return
-      if(e.burst)blasts.emit({x:e.tx,y:e.ty,z:e.tz,radius:e.burst,material,metal:!!e.targetId,micro:true})
+      if(e.airCannon&&e.burst){
+        // A short fan of hot fragments remains readable from a high pass.
+        for(let i=0;i<cosmetics(5);i++){
+          const spark=streak(end,.21+i*.013,hot)
+          spark.moving=true
+          spark.mesh.scale.setScalar(.17)
+          spark.v.set(cos(i*2.4)*9,5+i*2,sin(i*2.4)*9)
+        }
+      }
+      if(e.burst)blasts.emit({x:e.tx,y:e.ty,z:e.tz,radius:e.burst,material,metal:!!e.targetId,micro:true,airCannon:e.airCannon})
       // Confirm the actual authoritative endpoint once, even on a local preview.
       const length=muzzle.distanceTo(end)
       const ray=streak(muzzle,e.pulse?.067:.05,e.pulse?hot:flash),line=ray.mesh
       if(e.pulse&&!e.escort)ray.anchor={source:e.source,x:e.tx,y:e.ty,z:e.tz}
-      const width=e.pulse?.118:e.voice==='mountedMG'||e.voice==='chain'?.043:.035
+      const width=e.airCannon?.07:e.pulse?.118:e.voice==='mountedMG'||e.voice==='chain'?.043:.035
       line.scale.set(width,width,length)
       line.lookAt(end)
       line.position.lerp(end,.5)
@@ -1235,7 +1244,7 @@ function* assembleView(canvas,options){
         const capacity=missile?magazine.clip:gun.clip??magazine.clip
         const count=station.rounds??capacity
         const wait=heavy&&station.gunWait>0?(gun.capacitor?'冷卻 ':count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
-        const caption=(view.magnification>1?+view.magnification.toFixed(1)+'×　':'')+(missile&&!fighter(station.kind)?'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+capacity:'∞')+'　'+wait+hit
+        const caption=(view.magnification>1?+view.magnification.toFixed(1)+'×　':'')+(missile&&!fighter(station.kind)?station.kind==='skycar'?'輕型導彈':'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+capacity:'∞')+'　'+wait+hit
         if(target.textContent!==caption)target.textContent=caption
         const blocked=!clear||sight.obstructed
         const dot=blocked?obstruction:strikeDot

@@ -14,7 +14,7 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   assert.ok(route.delivery&&route.boarded&&route.active,JSON.stringify(route))
   assert.ok(route.onset>=1&&route.onset<=3)
   assert.ok(route.speed>1&&route.travel>.1)
-  if(saucer(kind))assert.ok(route.sideways>.1&&route.yaw<.001)
+  if(saucer(kind))assert.ok(route.sideways>.1&&route.yaw>.001)
   else assert.ok(route.steering>.1&&route.yaw>.001)
   // Turning into live traffic can produce a genuine impact. Keep those
   // events visible rather than treating an observed hit as a free path.
@@ -62,7 +62,7 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   }else if(kind==='jetpack')assert.ok(!impacts.pole.fallen&&impacts.pole.gap>0&&impacts.pole.speed===0)
   else assert.ok(impacts.pole.fallen)
   if(kind==='tank'){
-    assert.ok(Math.abs(service.losses.bullet-8.4)<1e-6&&Math.abs(service.losses.blast-14)<1e-6)
+    assert.ok(Math.abs(service.losses.bullet-16)<1e-6&&Math.abs(service.losses.blast-14)<1e-6)
     assert.ok(impacts.sedan.speed>13&&impacts.sedan.otherSpeed>10)
     assert.ok(impacts.sedan.loss<impacts.sedan.otherLoss/4)
   }

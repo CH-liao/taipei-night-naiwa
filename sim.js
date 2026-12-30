@@ -309,7 +309,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
 
   input(id, raw) {
     const p = this.players.get(id)
-    if (!p?.hp || !raw || p._.wreckUntil || p.transfer || p.attraction || p.arcade) return
+    if (!p?.hp || !raw || p.transfer || p.attraction || p.arcade) return
     const i = p.vehicle ? { x: axis(raw.x), z: axis(raw.z) } : walkAxes(raw)
     if (!p.vehicle && !p.bail && Number.isFinite(raw.yaw)) {
       p._.controlYaw=wrap(raw.yaw)
@@ -403,7 +403,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
 
   act(id, op, value) {
     const p = this.players.get(id)
-    if (!p?.hp || p._.wreckUntil || p.transfer) return
+    if (!p?.hp || p.transfer) return
     if(parkAction(this,p,op))return
     if(this.recovery&&((op==='equip'||op==='buy')&&Number.isInteger(value)&&value>=9||
       p.weapon>=WEAPON.BAT&&(op==='reload'||op==='drop'||op==='buy'&&value==='ammo'))){
@@ -1388,7 +1388,6 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     const m = v._
     m.crash = down(m.crash, dt)
     v.cooldown = down(v.cooldown, dt)
-    if(m.blastUntil>this.time)return
     if(v.destroyed&&!v.grounded&&m.impactY!=null){
       v.vy-=9.81*dt
       v.y=max(m.impactY,v.y+v.vy*dt)
@@ -1434,7 +1433,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if (other?.hp) this.dent(other, speed * 2, driver,undefined,'collision')
       this.dent(v, speed * 2.2, driver,undefined,'collision')
     }
-    const command = v.expired?{crouch:true,z:0,brake:true}:recoveryInput(this, v, driver)
+    const command = v.engineLock?{flight:true,z:0,brake:true}:v.expired?{crouch:true,z:0,brake:true}:recoveryInput(this, v, driver)
     if(driver&&(!helicopter(v.kind)||v.rpm>=1)&&nitrous(v.kind)&&command?.nitro&&!v.boostHeld&&(v.charge??1)>=1&&!command.brake&&
        (v.kind!=='skycar'||v.deploy>=.99)){
       this.events.push({type:'nitro',id:driver.id,...eyes(v,0)})
@@ -1640,6 +1639,11 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     }
     if (!v.hp || m.abandoned > 70) {
       v.respawn = down(v.respawn, dt)
+      if(m.clearWreck&&!v.respawn){
+        delete m.clearWreck
+        m.hiddenWreck=true
+        return
+      }
       if (v.respawn || nearest(m.home, this.actors, 3, a => a.hp)) return
       const home = { kind: v.kind, x: m.home.x, y: ground(m.home.x, m.home.z), z: m.home.z, yaw: m.home.yaw }
       if (blockedByWall(home, stats) || this.poleContact(home, true) || this.craft.some(u => carsTouch(home,u)) ||
@@ -1681,7 +1685,8 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       this.leave(driver)
       driver = null
     }
-    if (driver?.role) {
+    if(v.engineLock)drive(v,{brake:true},dt)
+    else if (driver?.role) {
       const before = v.speed
       if(driver.dragged){
         v.speed=down(abs(v.speed)*Math.exp(-5.2*dt),dt*4)*Math.sign(v.speed)
@@ -1972,18 +1977,13 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     }
     this.actors = [...this.players.values(), ...this.npcs]
     this.mobile = this.vehicles.concat(this.craft)
-    for(const a of this.mobile)if(a.poisoned)this.tickPoison(a)
+    for(const a of this.mobile){
+      if(a.poisoned)this.tickPoison(a)
+      if(a.engineLock)a.engineLock=down(a.engineLock,dt)
+    }
     for (const a of this.actors) {
       if(a.poisoned)this.tickPoison(a)
       if(a._.asleep)continue
-      if(a._.wreckUntil){
-        if(this.time+1e-8>=a._.wreckUntil){
-          delete a._.wreckUntil
-          a.protect=0
-          this.hurt(a,a.hp,null,a.yaw,{cause:'buildingImpact'})
-        }
-        continue
-      }
       a.age += dt
       a.hit = down(a.hit, dt)
       if(a.role&&a._.tumble)slideWalker(this,a,dt)
@@ -2016,8 +2016,12 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     this.mobile = null
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i]
-      if(!v._.asleep)this.carStep(v, dt)
-      if (v._.stored) this.vehicles.splice(i--, 1)
+      if(!v._.asleep||!v.hp)this.carStep(v, dt)
+      if(v._.hiddenWreck){
+        delete v._.hiddenWreck
+        this.vehicles.splice(i--,1)
+        this.vaporized.push({body:v,list:this.vehicles,when:this.time+12})
+      }else if (v._.stored) this.vehicles.splice(i--, 1)
     }
     const bodies = this.vehicles.concat(this.craft)
     for (const v of this.craft) this.craftStep(v, bodies, dt)

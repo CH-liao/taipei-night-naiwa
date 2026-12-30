@@ -5,7 +5,7 @@ import {trailerBody} from './utility-kinematics.js'
 import {jumpCommand} from './roadside.js'
 import {inStuntPark} from './stunts.js'
 import {buildPowertrain,traction,shift,articulation} from './powertrain.js'
-import { roadSpecs as vehicleStats, craftSpecs as craftStats, vehiclePerformance } from './rules.js'
+import { aircraftSections,roadSpecs as vehicleStats, craftSpecs as craftStats, vehiclePerformance } from './rules.js'
 import { bounds, nearbyWalls, flyoverX, bridgeHeight, ground } from './map.js'
 
 const { abs, atan2, cos, hypot, max, min, sign, sin, tanh } = Math
@@ -18,14 +18,14 @@ const setup = {
   bike: [235, 1.56, .47, .62, 11.2], sedan: [1490, 2.95, .56, .56, 10.4],
   taxi: [1580, 2.98, .57, .57, 10.2], patrol: [1760, 3.02, .55, .6, 11.2],
   suv: [2230, 3.14, .54, .83, 9.5], sport: [1370, 2.81, .49, .46, 15.2],
-  apex: [1410, 2.95, .43, .41, 16.9], gt: [1810, 3.14, .53, .49, 14.3],
-  rally: [1280, 2.857, .55, .57, 19.1], nova: [1990, 3.07, .48, .46, 16.1],
+  apex: [1410, 2.95, .43, .41, 16.9], gt: [1810, 3.14, .53, .49, 16],
+  rally: [1280, 2.857, .55, .57, 19.1], nova: [1990, 3.07, .48, .46, 18.4],
   viper: [1450, 3.035, .46, .42, 18.3]
 }
 for(const [kind,s] of Object.entries(vehicleStats)){
   if(setup[kind])continue
   const base=s.axles[0][2]-s.axles[1][2]
-  const grip={fang:18.4,gt1:21.8,f1:24.3,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:14.3,hovercar:7.3,buggy:13}
+  const grip={mammoth:15.6,fang:18.4,gt1:21.8,f1:24.3,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:14.3,hovercar:7.3,buggy:13}
   setup[kind]=[s.mass,base,s.bike?.51:kind==='semi'?.62:kind==='dragster'?.31:s.performance?.43:.55,
     s.bike?.66:s.performance?.32:s.roof*.34,grip[kind]??(s.tracks?12:s.mass>5000?8.4:10)]
 }
@@ -184,7 +184,7 @@ export function drive(v, input, dt) {
     // A brief tap gives a lane correction. Full lock remains available
     // in a tight junction, and opposite lock unwinds the wheel first.
     const rack = unwind ? 10.2 + 3.4 * lock + fast : c.rack * (.95 + .62 * lock) * (1 - .42 * fast)
-    const recovery=walker&&unwind?1.5:1
+    const recovery=hand&&!unwind?1.6:walker&&unwind?1.5:1
     v.steer = approach(v.steer, steer, h * rack * recovery * (walker?1.45:1+.25*cornering*speedBlend(speed)))
     const angle = steeringAngle(v.kind, v.steer, speed, s.turn)
     // Torque reserve follows actual rack travel and grip. Touching A/D
@@ -206,7 +206,7 @@ export function drive(v, input, dt) {
     const budget=Math.sqrt(1-.68*lateralUse*lateralUse)
     const absGain=wheels&&(hand||service)?1.22+.32*clamp(speed/34,0,1):1
     const brake = s.brake*(bike?1.1:1)*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))*min(absGain,max(v.kind==='fang'?.86:1,(21.5+(v.kind==='fang'?.82:.6)*max(0,speed-8))/s.brake))
-    const slope=speed>.1?(v.grade||0)*9.81:0
+    const slope=speed>.1?(v.grade||0)*(v.kind==='mammoth'?5.4:9.81):0
     const retardation=max(0,brake+sign(v.speed)*slope)
     // Complete a stop before engaging reverse, independent of how many
     // substeps happen to fit in the current render or physics frame.
@@ -226,10 +226,10 @@ export function drive(v, input, dt) {
       // as wheel torque drops and the driveline becomes power limited.
       const driveForce=speed<2.4?1:curve*(1-(1-inertia)*min(1,(speed-2.4)*.2))
       // Preserve the flagship’s broad boost plateau after the launch gears.
-      const falloff=v.kind==='apex'||chute?.09:.28
+      const falloff=v.kind==='gt'?.12:v.kind==='apex'||chute?.09:.28
       const power = throttle*accel*driveForce*(1-falloff*(speed/s.speed)**2)*(1-.55*water)*(1+boost)
       const prev = v.power * throttle > 0 ? clamp(v.power, -accel, accel*1.3) : 0
-      v.power = approach(prev, power, accel * available * (1+1.8*boost) / c.rise)
+      v.power = approach(prev, power, accel * available * (1+1.8*boost) / (wheels&&v.slip>.22&&throttle>0?.065:c.rise))
       longitudinal = (prev + v.power) * .5 * (available / h)
     } else {
       // Closing the throttle removes thrust immediately. Let engine drag
@@ -262,7 +262,7 @@ export function drive(v, input, dt) {
       // Give the rear tyre extra purchase on straight launches, tapering
       // it away at full lock so acceleration cannot defeat corner grip.
       const launchGrip=bike&&throttle>0?1+.09*(1-lock):1
-      const driveGrip=chute&&throttle>0?c.grip+(58-c.grip)*(1-.84*lock):c.grip*launchGrip
+      const driveGrip=v.kind==='nova'&&throttle>0?c.grip+(23.5-c.grip)*(1-lock)*clamp((35-speed)/8,0,1):chute&&throttle>0?c.grip+(58-c.grip)*(1-.84*lock):c.grip*launchGrip
       const tractionLimit=driveGrip*mu*thermal*downforce*(.66+.34*powered)*(.97+.54*boost)*budget
       const target=longitudinal+slope
       longitudinal=clamp(target,-tractionLimit,tractionLimit)-slope
@@ -341,10 +341,10 @@ export function drive(v, input, dt) {
     const slide=cornering&&v.speed>0?clamp((hypot(speed,v.lateral)-2)/6,0,1):0
     if(hand&&slide){
       const angle=atan2(-v.lateral,speed)
-      const target=(chute?.34:.47-.055*fast)*steer*clamp((speed-1)/8,0,1)
-      const bend=steer*min(.86,c.grip*mu*.74/speed)
+      const target=(chute?.34:.48-.055*fast)*steer*clamp((speed-1)/8,0,1)
+      const bend=steer*min(1.1,c.grip*mu*.91/speed)
       const desired=clamp((target-angle)*5+bend,-2.45,2.45)
-      const response=steer&&steer*angle<0?6:10
+      const response=steer&&steer*angle<0?9:14
       v.spin+=(desired-v.spin)*slide*(1-Math.exp(-h*response))
     }
     // Dampen residual rotation relative to travelling speed. Let the rack
@@ -354,6 +354,8 @@ export function drive(v, input, dt) {
       const desired=clamp(v.speed*Math.tan(angle)/c.base,-1.7,1.7)
       v.spin+=(desired-v.spin)*(1-Math.exp(-h*low*14))
     }
+    const exitGrip=wheels&&!hand&&!steer&&throttle>0&&v.slip>.22?clamp((v.slip-.22)*2,0,1):0
+    if(exitGrip)v.spin*=Math.exp(-h*exitGrip*6)
     const yaw = h * v.spin
     v.yaw += yaw
     // Recover grip progressively on release, including at full slip.
@@ -361,7 +363,7 @@ export function drive(v, input, dt) {
       (1.1+fast*(bike?4.6:3.2)+corner*1.2)*min(1,mu)*clamp(1-v.slip,0,1)+
       slide*clamp((abs(rearSlip)-.1)*3,0,1)*2.5
     const settle=wheels&&(service||hand||shifting)?(service?1.8:0)+clamp(1-speed/7,0,1)*12:0
-    v.lateral = (lateral * cos(yaw) - forward * sin(yaw))*Math.exp(-h*(stabilise+settle))
+    v.lateral = (lateral * cos(yaw) - forward * sin(yaw))*Math.exp(-h*(stabilise+settle+exitGrip*7))
     v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), ceiling)
     const slip = max(excess,abs(rearSlip) * 2.2, abs(frontSlip) * .65, hand ? .55 : 0)
     v.slip = approach(v.slip, min(1, slip) * min(1, hypot(speed, v.lateral) / 6), h * 6)
@@ -435,7 +437,30 @@ function discContact(disc,box,shape,yaw){
 
 // Minimum translation axis of the two rectangular footprints. The interval
 // shared along the tangent gives a contact arm for off-centre impacts.
-function overlap(v, b, shape, yaw, previous) {
+function sectionAt(v,p){
+  const s=sin(v.yaw),c=cos(v.yaw)
+  return {x:v.x+c*p.x+s*p.z,z:v.z+c*p.z-s*p.x,yaw:v.yaw,y:v.y+p.base,
+    base:v.y+p.base,h:p.h,section:p}
+}
+function overlap(v,b,shape,yaw,previous){
+  const coarse=boxOverlap(v,b,shape,yaw,previous)
+  if(!coarse)return null
+  const first=aircraftSections(v),second=aircraftSections(b)
+  if(!first&&!second)return coarse
+  let best=null
+  for(const a of first??[null]){
+    const body=a?sectionAt(v,a):v
+    for(const part of second??[null]){
+      const other=part?sectionAt(b,part):b
+      const floor=other.base??other.y,top=floor+(other.h??shape.height)
+      if(body.y>=top||body.y+(body.h??footprint(v).height)<=floor)continue
+      const contact=boxOverlap(body,other,part??shape,yaw,previous&&a?sectionAt(previous,a):previous)
+      if(contact&&(!best||contact.depth>best.depth))best=contact
+    }
+  }
+  return best
+}
+function boxOverlap(v, b, shape, yaw, previous) {
   if(v.kind==='hive'||b.kind==='hive'){
     const reverse=v.kind!=='hive'
     const hit=reverse?discContact(b,v,footprint(v),v.yaw):discContact(v,b,shape,yaw)
@@ -511,6 +536,7 @@ function overlap(v, b, shape, yaw, previous) {
 }
 
 function footprint(v){
+  if(v.section)return v.section
   const s=vehicleStats[v.kind]??craftStats[v.kind]
   if(v.trailer)return s.trailer
   return s.span&&v.deploy?{...s,w:s.w+(s.span-s.w)*v.deploy}:s
@@ -550,9 +576,9 @@ function approachHit(v,stats,previous,rx,rz){
   }
   if(x>=-336-rx&&x<=rx&&y<bridgeY(x)-.24){
     for(const k of riverZ)if(abs(z-k)<9+rz){
-      const span=min(72,(y+stats.height+.76)*12)
+      const top=y+stats.height+.76,span=min(60,top<2?top*6:top*12-12)
       if(span<=0||x>-264+rx&&x< -72-rx)return
-      const b={x:x< -168?-336+span/2:-span/2,z:k,w:span,d:18}
+      const b={x:x< -168?-324+span/2:-12-span/2,z:k,w:span,d:18}
       return overlap(v,b,b,0,previous)
     }
   }
