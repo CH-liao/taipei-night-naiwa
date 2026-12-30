@@ -1,8 +1,15 @@
 // [yaw pivot X, Y, Z, trunnion offset along rotated +Z, tube length] in metres.
 // Hull basis is vehiclePose (YXZ), then local Y turret and local -X elevation.
+// The outer station follows the bore. Inside the fore/aft overlap use
+// the selected feed, so the parallax correction cannot swap sides.
+export function chainSide(v){
+  const lateral=Math.sin(v.turret||0)*Math.cos(v.elevation||0)
+  return Math.abs(lateral)>.17?Math.sign(lateral):v.port?1:-1
+}
+export const fangPort=.32
 export const hardpoints={
   frigate:[0,3.88,11,1.27,3.57],hive:[0,1.005,0,0,.825],mirage:[0,.39,4.1,0,.65],
-  mammoth:[0,5.52,-.525,.48,2.28],fang:[0,.508,2.425,0,.082],salvo:[0,3.34,-1.76,0,2.19],
+  mammoth:[0,5.52,-.525,.48,2.28],fang:[0,2.17,-.2,0,1.48],salvo:[0,3.34,-1.76,0,2.19],
   // A forward hinge lets the outer tube depress clear of the hull.
   mech:[0,7.02,0,2.25,1.26],railtank:[0,2.68,0,3.94,1.76],spider:[0,3.35,0,2.52,1.32],
   skyfort:[0,6.04,0,10.62,1.45],ufo2:[0,3.53,0,3.72,.87],
@@ -16,7 +23,7 @@ export const hardpoints={
   tandem:[0,.34,5.32,0,.91],
   skycar:[0,.32,2.63,0,.68],
   jetpack:[.39,1.13,.45,0,.39],
-  gunship:[0,.34,3.87,0,1.688],
+  gunship:[2.19,.55,-.79,0,1.688],
   jet:[0,.31,3.7,0,1.273],
   b2:[0,.34,4.1,0,1.12],
   stealth:[0,.34,4.04,0,1.268],

@@ -122,3 +122,19 @@ for(const kind of ['mech','spider','tank','railtank','apc','military']){
     t.diagnostic(JSON.stringify({kind,count,worst}))
   })
 }
+
+test('gunship follows the sight through both pod handoffs including the tail',()=>{
+  const v={kind:'gunship',x:500,z:-840,y:130,yaw:0,hp:100,seats:['p'],grounded:false,extension:1}
+  const camera={x:v.x,y:v.y+1,z:v.z},motor={}
+  for(const angle of [0,90,172,180,-172,-90,-7,0,7,90]){
+    const optical=direction(angle*Math.PI/180,-.43)
+    const sight=()=>aimFromSight(v,camera,optical,[],[],null)
+    for(let i=0;i<42;i++){
+      const {yaw,pitch}=sight()
+      traverse(v,{yaw,pitch,optical},motor,1/30,[],null)
+    }
+    const {end,impact,pose}=sight()
+    assert.ok(new Vector3().copy(end).distanceTo(impact)<.05,'azimuth '+angle)
+    if(Math.abs(optical.x)>.08)assert.ok((pose.pivot.x-v.x)*optical.x>0)
+  }
+})

@@ -229,10 +229,6 @@ function blockedBarrel(kind){
   w.vehicles=[v];w.npcs=[];w.craft=[]
   Object.assign(v,{x:-74.5,z:121.5+fleetSpecs[kind].w/2+.127,y:0,yaw:PI/2})
   // Use a tall obstruction in reach of the short, elevated turrets.
-  if(kind==='fang'){
-    // Fixed forward ports cannot turn through 90 degrees.
-    Object.assign(v,{yaw:PI,z:121.5+fleetSpecs[kind].d/2+.022})
-  }
   if(kind==='mech'||kind==='spider'||kind==='mammoth'){
     const s=fleetSpecs[kind]
     const obstacle={...v,id:'shield',kind:'mech',x:v.x,z:v.z-s.w/2-(kind==='mammoth'?.96:1.22),seats:[null]}

@@ -1,6 +1,6 @@
 import {airBounds,rayFloor,worldDiagonal} from './map.js'
 import {flies} from './flight-input.js'
-import {pedestalLift,ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
+import {pedestalLift,ringHeight,hardpoints,boreLength,auxiliary,fangPort,chainSide} from './mount-data.js'
 import {vehiclePose,traceScene,traceWall,terrainHit} from './rules.js'
 
 const {PI,cos,sin,atan2,hypot,abs,min,max,sqrt}=Math
@@ -32,7 +32,7 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
 export const stations={
   frigate:station({...cannon,damage:244,blast:106,radius:6.8,interval:2.45,reload:5,clip:5},2.1,PI,-.4,1.15),
   salvo:station({...rocket,speed:296,damage:101,blast:51,radius:8.4,clip:12,interval:.2,reload:3,range:768,salvoRocket:true},1.58,PI,-.09,80*PI/180),
-  fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:260},5.4,55*PI/180,-.16,55*PI/180),
+  fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:260},5.4,PI,-.32,55*PI/180),
   mammoth:station({...mg,damage:10,splash:2,range:310,spread:.032},4.1,PI,-.69,1.03),
   hive:station(capacitor('電漿砲',.5,'autocannon',180,310,74.4,38.4,4.2,62.4,{plasma:true}),5,PI,-PI/2,PI/2),
   mirage:station({...jetCannon,spread:.0004,airStructure:30,damage:24.1,splash:18.2,hullSplash:21,structure:6.45,interval:1/23.4,roundsPerSecond:23.4},12,.84,-PI/2,.84),
@@ -47,7 +47,7 @@ export const stations={
   bizjet:station(mg,6,.74,-PI/2,.22),skycar:station(mg,6,1.75,-PI/2,.32),
   jetpack:station(mg,6,2,-PI/2,0.54),
   tank:station({...cannon,radius:6.5,speed:188,tankShell:true},4.2,PI,-1.46,1.18),apc:station(autocannon,4.9,PI,-1.46,1.18),
-  military:station(mg,6,PI,-1.46,1.18),gunship:station(chain,5.6,2,-PI/2,.28),
+  military:station(mg,6,PI,-1.46,1.18),gunship:station(chain,5.6,PI,-PI/2,.28),
   b2:station(mg,5,.74,-PI/2,0.48),
   jet:station(jetCannon,6,.84,-PI/2,.84),stealth:station({...jetCannon,spread:.00045,airStructure:27},6,.84,-PI/2,.84),
   vtol:station({...jetCannon,spread:.0006,airStructure:25.5},6,.84,-PI/2,.84),hoverbike:station(rocket,6,1.75,-PI/2,.32)
@@ -125,9 +125,9 @@ function angles(m,d){
 }
 const mountZ=v=>v.kind==='frigate'&&(v.aftBattery??(cos(v.turret||0)<0))?-9:hardpoints[v.kind][2]
 export function sightPivot(v){
-  if(v.kind!=='salvo'&&v.kind!=='fang')return stationPose(v,basis(v),false).pivot
+  if(v.kind!=='salvo'&&v.kind!=='fang'&&v.kind!=='gunship')return stationPose(v,basis(v),false).pivot
   const [x,y,z]=hardpoints[v.kind]
-  return offset(v,transform(basis(v),x,y,z),1)
+  return offset(v,transform(basis(v),v.kind==='gunship'?0:x,y,z),1)
 }
 function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
   const [x,base,,pin]=coax?auxiliary:hardpoints[v.kind]
@@ -139,7 +139,12 @@ function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
     // Match the four columns and three rows of the rotating launcher.
     const u=(port%4-1.5)*.49,h=(Math.floor(port/4)-1)*.526
     mount=transform(m,u*cos(yaw)-h*sin(el)*sin(yaw),y+h*cos(el),z-u*sin(yaw)-h*sin(el)*cos(yaw))
-  }else if(v.kind==='fang')mount=transform(m,port?.807:-.807,y,z)
+  }else if(v.kind==='gunship'){
+    mount=transform(m,x*chainSide(v),y,z)
+  }else if(v.kind==='fang'){
+    const side=port?fangPort:-fangPort
+    mount=transform(m,side*cos(yaw),y,z-side*sin(yaw))
+  }
   else mount=coax?transform(m,x*cos(yaw),y,-x*sin(yaw)):transform(m,x,y,z)
   const pivot=offset(v,mount,1)
 
@@ -183,6 +188,10 @@ export function barrelClearance(v,pose,bodies,poles){
   const reach=(o,d,r)=>{
     const hit=traceScene(null,o,d,r+radius,bodies,[],null,poles)
     return min(traceWall(o,d,radius),distance(o,hit.end)-radius)
+  }
+  if(v.kind==='gunship'){
+    const span=hardpoints.gunship[0],axis=transform(basis(v),chainSide(v),0,0)
+    if(reach(offset(pivot,axis,-span),axis,span)<span-1e-6)return 0
   }
   if(!pose.coax&&hardpoints[v.kind][2]){
     const z=mountZ(v),span=abs(z)
@@ -251,6 +260,12 @@ export function traverse(v,control,motor,dt,bodies,poles){
     const facing=cos((control.optical?atan2(control.optical.x,control.optical.z):control.yaw)-v.yaw)
     v.aftBattery=facing<(v.aftBattery?.08:-.08)
   }
+  if(v.kind==='gunship'){
+    // Use the sight bearing, not the converged barrel, to choose the feed.
+    const gaze=control.optical||target
+    const side=m[0]*gaze.x+m[1]*gaze.y+m[2]*gaze.z
+    if(abs(side)>.08)v.port=side>0?1:0
+  }
   const arc=traverseArc(v.kind,goal.pitch)
   const yaw=clamp(goal.yaw,-arc,arc)
   const airborne=flies(v.kind)
@@ -298,6 +313,19 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   const x=end.x-o.x,z=end.z-o.z
   const pin=(pose.coax?auxiliary:hardpoints[v.kind])[3]
   let yaw=atan2(x,z),pitch=atan2(end.y-o.y,hypot(x,z)-pin),inward=false
+  if(v.kind==='gunship'){
+    // At very short range the convergence angle could demand the opposite
+    // pod on every frame. Stay inside the shared sector and show the real hit.
+    const m=basis(v),side=chainSide(v)
+    const dx=end.x-o.x,dy=end.y-o.y,dz=end.z-o.z
+    const transverse=m[0]*dx+m[1]*dy+m[2]*dz
+    const along=hypot(m[3]*dx+m[4]*dy+m[5]*dz,m[6]*dx+m[7]*dy+m[8]*dz)
+    if(transverse*side<-.16*along&&transverse*side>=-hardpoints.gunship[0]){
+      const shift=-side*.16*along-transverse
+      yaw=atan2(dx+m[0]*shift,dz+m[2]*shift)
+      pitch=atan2(dy+m[1]*shift,hypot(dx+m[0]*shift,dz+m[2]*shift))
+    }
+  }
   if(pin){
     // The offset of the rotating arm is horizontal in hull space, even in a bank.
     const m=basis(v),side=pose.coax?auxiliary[0]:0
@@ -336,7 +364,7 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
     if(a.x*d.x+a.y*d.y+a.z*d.z>.995&&abs(pitch)<=1.5&&
       validSightOffset(cameraPitch,wrap(yaw-atan2(optical.x,optical.z)),pitch-cameraPitch)){
       const near=bodies.filter(b=>abs(b.x-v.x)<22&&abs(b.z-v.z)<22)
-      pose=traverse(v,{yaw,pitch},{axis:a},min(1/30,elapsed),near,poles)
+      pose=traverse(v,{yaw,pitch,optical},{axis:a},min(1/30,elapsed),near,poles)
     }
   }
   const shotRange=gun.forceBeam?beamReach(pose.muzzle,pose.dir):range

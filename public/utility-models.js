@@ -199,7 +199,7 @@ export function makeUtility(kind,variant,model){
     }
     if(nodes.leftBore){
       for(const bore of [nodes.leftBore,nodes.rightBore]){
-        bore.rotation.set(-(v.elevation||0),v.turret||0,0,'YXZ')
+        bore.rotation.x=-(v.elevation||0)
         bore.scale.z=boreLength(v)/hardpoints.fang[4]
         bore.visible=bore.scale.z>0
       }

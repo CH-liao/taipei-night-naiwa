@@ -3,7 +3,7 @@ import {wreckShell} from './wreck.js'
 import {harnessAmount} from './boarding-grips.js'
 import * as T from 'three'
 import {chinPod,aimBarrel} from './mount-art.js'
-import {hardpoints} from './mount-data.js'
+import {hardpoints,chainSide} from './mount-data.js'
 import {pilotPanel} from './fleet-craft-instruments.js'
 import {sportFinish,sportGlass} from './sport-custom.js'
 import {ground,water} from './map.js'
@@ -893,8 +893,23 @@ export function makeCraft(kind,variant,model){
           }
           break
         case 'rimBearing':m.rotation.y=v.turret||0;break
+        case 'leftChain':
+        case 'rightChain':{
+          const side=m.name==='leftChain'?-1:1,active=chainSide(v)===side
+          // Park the other gun along its own flank. Follow the shortest
+          // outside arc around the wing instead of sweeping through the cabin.
+          const azimuth=v.turret||0
+          const park=side*Math.abs(azimuth)
+          const recoil=active?v.recoil||0:0
+          const spin=m.userData.spin||0
+          m.userData.spin=spin+((recoil>0?54:0)-spin)*min(1,dt*13)
+          m.rotation.z=(m.rotation.z+dt*m.userData.spin)%tau
+          aimBarrel(m,active?v:{kind,turret:park,elevation:v.elevation,recoil:0},kind,true)
+          m.position.x+=(side-1)*hardpoints.gunship[0]
+          break
+        }
         case 'turret':
-          if((kind==='gunship'||kind==='vtol')&&v.recoil>0)m.rotation.z=(m.rotation.z+dt*56*v.recoil)%tau
+          if(kind==='vtol'&&v.recoil>0)m.rotation.z=(m.rotation.z+dt*56*v.recoil)%tau
           aimBarrel(m,v,kind,true)
           break
         case 'tailRamp':m.rotation.x=-deploy*2.01;break

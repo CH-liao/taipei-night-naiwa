@@ -236,7 +236,14 @@ export function stationStep(world,v,bodies,dt){
   if(v.kind==='hive'||v.kind==='spider'||v.kind==='railtank'||v.kind==='hoverbike')refreshMagazine(world,v)
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
-  if(v._.nextPort!=null)v.port=v._.nextPort
+  // Switch feeds between bursts, never mid-burst: at short range the
+  // two guns need different parallax corrections for the same target.
+  if(v.kind==='gunship'&&v._.nextPort!=null){
+    if(!press&&!i.fire){
+      v.port=v._.nextPort
+      v._.nextPort=null
+    }
+  }else if(v._.nextPort!=null)v.port=v._.nextPort
   const pose=traverse(v,(saucer(v.kind)||v.kind==='salvo'||fighter(v.kind)&&!i.coax)&&press?press:i,v._.servo??={},dt,near,world.poles)
   if(missileMode(v.kind,v.coax,i.aim))return
   const fire=press||i.fire
@@ -288,7 +295,7 @@ export function stationStep(world,v,bodies,dt){
 }
 
 function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
-  if(v.kind==='salvo'||v.kind==='fang')v._.nextPort=((v.port||0)+1)%(v.kind==='salvo'?12:2)
+  if(v.kind==='salvo'||v.kind==='fang'||v.kind==='gunship')v._.nextPort=((v.port||0)+1)%(v.kind==='salvo'?12:2)
   if(v.kind==='ufo'||v.kind==='ufo2')v.firingDisc=true
   const {muzzle}=pose
   let {dir}=pose

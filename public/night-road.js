@@ -1,6 +1,7 @@
 import {enamel,carbon,dark,steel,chrome,ice,red,amber,white,hull,well,cockpit,cabin,outline,
   tube,disc,oval,steps,sides,Y,PI,sin,cos,grille} from './utility-kit.js'
 
+import {hardpoints,fangPort} from './mount-data.js'
 import {cabSupports} from './cab-supports.js'
 
 // Permanent load-bearing bodywork between the axles, batched with the hull.
@@ -134,7 +135,31 @@ function mammoth(ctx){
     disc(gun,c,0,0,z,w,d,w,Y)
 }
 
+function fangTurret({m,moving}){
+  const [x,y,z,,length]=hardpoints.fang
+  // Stationary bearing, rotating breech and independently recoiling tubes.
+  disc(m,carbon,x,1.738,z,.47,.267,.47)
+  disc(m,steel,x,1.866,z,.76,.074,.76)
+  const turret=moving('turret',[x,y,z])
+  disc(turret,dark,0,-.21,0,.86,.143,.86)
+  hull(turret,enamel,[[-.45,.24,-.19,.034],[-.24,.42,-.206,.127],[.04,.408,-.186,.08],[.31,.195,-.134,.025]],0,.046)
+  turret.add(carbon,0,.106,-.112,.294,.128,.327)
+  turret.add(ice,0,.108,.056,.197,.048,.012)
+  for(const side of sides){
+    const u=side*fangPort
+    turret.add(carbon,u,-.012,-.301,.255,.237,.392)
+    turret.add(red,u,.004,-.504,.176,.043,.022)
+    disc(turret,steel,side*.442,0,0,.219,.089,.219,0,0,Y)
+    const tube=moving(side<0?'leftBore':'rightBore',[u,0,0],'turret')
+    disc(tube,carbon,0,0,.221,.198,.504,.198,Y)
+    disc(tube,steel,0,0,length/2+.126,.122,length-.388,.122,Y)
+    for(const d of [.22,.33,.44])disc(tube,dark,0,0,d,.221,.052,.221,Y)
+    disc(tube,carbon,0,0,length-.091,.172,.18,.172,Y)
+    disc(tube,dark,0,0,length-.005,.111,.01,.111,Y)
+  }
+}
 function fang(ctx){
+  fangTurret(ctx)
   const {m,s}=ctx
   hull(m,enamel,[[-2.41,.991,.242,.858],[-1.61,1.119,.159,1.117],[-.752,1.096,.148,1.013],
     [.744,1.038,.148,.99],[1.592,1.112,.17,.924],[2.283,1.04,.183,.684],[2.414,.747,.198,.538]],0,.122,well(s,-.776,.789))
@@ -157,10 +182,6 @@ function fang(ctx){
     m.rail(ice,[j*.594,.632,2.389],[j*.986,.736,2.219],.044)
     m.rail(ice,[j*.796,.668,2.314],[j*1.035,.799,1.977],.038)
     m.add(amber,j*1.051,.67,2.154,.024,.057,.127)
-    disc(m,steel,j*.807,.508,2.372,.164,.098,.164,Y)
-    const barrel=ctx.moving(j<0?'leftBore':'rightBore',[j*.807,.508,2.425])
-    disc(barrel,carbon,0,0,.031,.102,.086,.102,Y)
-    disc(barrel,dark,0,0,.075,.066,.014,.066,Y)
     disc(m,steel,j*.648,.434,-2.451,.265,.117,.265,Y)
     disc(m,dark,j*.648,.434,-2.51,.197,.028,.197,Y)
     m.rail(chrome,[0,.794,2.076],[j*.082,.825,2.041],.034)

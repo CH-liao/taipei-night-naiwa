@@ -310,7 +310,7 @@ function gunship(b,part){
     b.rail(0x383922,pt(.749,.699,2.065),pt(.775,1.193,2.063),.02)
     b.rail(carbon,pt(.541,1.277,1.717),pt(.431,2.25,1.592),.054)
     b.rail(steel,pt(.731,.848,2.711),pt(.749,.876,2.588),.037)
-    for(const x of [1.26,1.885]){
+    for(const x of [1.175,1.682]){
       b.add(steel,s*x,1.187,-.796,.117,.471,.276)
       axial(b,x>1.4?carbon:enamel,s*x,.962,[[-1.993,.174],[-1.626,.235],[.053,.22],[.277,.186],[.311,0]],10)
       axial(b,dark,s*x,.962,[[.303,.091],[.328,0]],10)
@@ -328,13 +328,16 @@ function gunship(b,part){
   axial(turret,steel,0,0,[[-.279,.119],[.323,.104],[.361,.043],[1.663,.041],[1.664,0]])
   axial(turret,dark,0,0,[[1.483,.063],[1.674,.065],[1.687,.033],[1.688,0]],10)
   const [x,y,z]=hardpoints.gunship
-  b.rail(carbon,[x,y+.04,z],[x,.89,z],.17,.26)
-  b.rail(steel,[x,y+.09,z],[x,y+.17,z],.214,.214)
   for(const side of sides){
-    transverse(b,steel,y,z,[[side*.105,.117],[side*.18,.117],[side*.18,0]],12)
+    const u=side*x
+    b.add(enamel,u,1.083,z,.164,.318,.365)
+    vertical(b,carbon,u,z,[[.652,.126],[.731,.177],[.797,.17],[.846,.09],[1.145,.097]])
+    vertical(b,steel,u,z,[[.743,.18],[.774,.18]])
+    b.rail(steel,[u,.98,z],[side*2.016,1.233,z-.151],.045)
+    b.rail(steel,[u,.98,z],[side*2.016,1.233,z+.151],.045)
     for(const station of [.714,.873,1.032])turret.add(carbon,side*.055,.012,station,.036,.061,.101)
     for(const i of [-1,0,1]){
-      const pod=side*1.885+i*.094
+      const pod=side*1.682+i*.094
       axial(b,steel,pod,.962,[[.242,.043],[.34,.043],[.342,.029]],8)
       axial(b,dark,pod,.962,[[.341,.029],[.342,0]],8)
     }
@@ -343,7 +346,9 @@ function gunship(b,part){
     const a=tau*i/5
     axial(turret,steel,.058*cos(a),.058*sin(a),[[.305,.017],[1.645,.017],[1.658,.014],[1.658,0]],6)
   }
-  part('turret',turret,[x,y,z])
+  for(const d of [.399,.97,1.427])axial(turret,carbon,0,0,[[d,.091],[d+.059,.091]],12)
+  part('leftChain',turret,[-x,y,z])
+  part('rightChain',turret,[x,y,z])
   landing('gunship',b,part)
 }
 

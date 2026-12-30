@@ -110,6 +110,46 @@ test('tank and salvo projectile and trail scales keep standard rockets intact',(
     close(fx.mesh.instanceMatrix.array[15],width)
   }
 })
+test('gunship chain covers 360° from the outer wing, alternating fore and aft bursts without extra rounds',()=>{
+  assert.equal(stations.gunship.arc,Math.PI)
+  for(const yaw of [0,.45,Math.PI/2,2.7,Math.PI,-2.7,-Math.PI/2,-.45]){
+    const {w,v,tick}=rig('gunship')
+    w.gunRandom=()=>0
+    for(let burst=0;burst<2;burst++){
+      for(let i=0;i<38;i++)tick(false,0,yaw)
+      w.events.length=0
+      for(let i=0;i<30;i++)tick(true,0,yaw)
+      const rounds=w.events.filter(e=>e.type==='mounted')
+      assert.equal(rounds.length,43)
+      for(const e of rounds){
+        assert.equal(e.voice,'chain')
+        const side=Math.abs(Math.sin(yaw))>.17?Math.sign(Math.sin(yaw)):burst?1:-1
+        assert.ok((e.x-v.x)*side>2)
+        assert.ok(Math.cos(Math.atan2(e.tx-e.x,e.tz-e.z)-yaw)>.9999)
+      }
+    }
+  }
+})
+
+test('fang roof station fires both weapon modes through all quadrants',()=>{
+  assert.equal(stations.fang.arc,Math.PI)
+  for(const coax of [false,true])for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2]){
+    const {w,p,v}=rig('fang')
+    w.gunRandom=()=>0
+    for(let i=0;i<=35;i++){
+      w.time+=dt
+      w.input(p.id,{yaw,pitch:0,fire:i===35,coax})
+      stationStep(w,v,[v],dt)
+    }
+    const e=w.events.findLast(e=>e.type==='mounted')
+    assert.equal(v.coax,coax)
+    assert.ok(e&&e.y>fleetSpecs.fang.roof&&!v.limited)
+    assert.equal(e.voice,gunOf(v).voice)
+    const heading=Math.atan2(e.tx-e.x,e.tz-e.z)
+    assert.ok(Math.cos(heading-yaw)>.9999)
+    assert.equal(w.projectiles.length,coax?1:0)
+  }
+})
 test('fang primary fires 33 rounds in one second at 30 Hz',()=>{
   const {w,tick}=rig('fang')
   for(let i=0;i<30;i++)tick()
