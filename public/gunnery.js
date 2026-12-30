@@ -123,6 +123,12 @@ function angles(m,d){
   const x=m[0]*d.x+m[1]*d.y+m[2]*d.z,y=m[3]*d.x+m[4]*d.y+m[5]*d.z,z=m[6]*d.x+m[7]*d.y+m[8]*d.z
   return {yaw:atan2(x,z),pitch:atan2(y,hypot(x,z))}
 }
+// Pick the pod from the optical bearing, before correcting for parallax.
+// Keep the last feed in the overlap instead of chasing the converged bore.
+function chainFeed(v,m,gaze){
+  const side=m[0]*gaze.x+m[1]*gaze.y+m[2]*gaze.z
+  return abs(side)>.08?(side>0?1:0):v.port||0
+}
 const mountZ=v=>v.kind==='frigate'&&(v.aftBattery??(cos(v.turret||0)<0))?-9:hardpoints[v.kind][2]
 export function sightPivot(v){
   if(v.kind!=='salvo'&&v.kind!=='fang'&&v.kind!=='gunship')return stationPose(v,basis(v),false).pivot
@@ -261,10 +267,16 @@ export function traverse(v,control,motor,dt,bodies,poles){
     v.aftBattery=facing<(v.aftBattery?.08:-.08)
   }
   if(v.kind==='gunship'){
-    // Use the sight bearing, not the converged barrel, to choose the feed.
-    const gaze=control.optical||target
-    const side=m[0]*gaze.x+m[1]*gaze.y+m[2]*gaze.z
-    if(abs(side)>.08)v.port=side>0?1:0
+    const feed=chainFeed(v,m,control.optical||target)
+    // The pods have separate bores. Transfer fine aim within one frame's
+    // slew budget without carrying over the old pod's parallax error.
+    if(feed!==(v.port||0)&&motor.axis&&
+      motor.axis.x*target.x+motor.axis.y*target.y+motor.axis.z*target.z>cos(rate*dt)){
+      prior.yaw=goal.yaw
+      prior.pitch=goal.pitch
+      motor.pan=motor.tilt=0
+    }
+    v.port=feed
   }
   const arc=traverseArc(v.kind,goal.pitch)
   const yaw=clamp(goal.yaw,-arc,arc)
@@ -300,7 +312,10 @@ export function validSightOffset(pitch,a,b){
 
 export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   let pose=gunPose(v)
-  const o=pose.pivot
+  const wing=v.kind==='gunship'?basis(v):null
+  const side=wing?(chainFeed(v,wing,optical)?1:-1):0
+  // Solve for the next pod, but leave the real muzzle in charge of cover.
+  const o=wing?offset(pose.pivot,transform(wing,1,0,0),hardpoints.gunship[0]*(side-chainSide(v))):pose.pivot
   const start=offset(camera,optical,max(0,(o.x-camera.x)*optical.x+(o.y-camera.y)*optical.y+(o.z-camera.z)*optical.z))
   const gun=gunOf(v),range=gun.range??defaultGunRange
   // Even against empty sky the dot represents the projectile at its maximum
@@ -313,10 +328,10 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   const x=end.x-o.x,z=end.z-o.z
   const pin=(pose.coax?auxiliary:hardpoints[v.kind])[3]
   let yaw=atan2(x,z),pitch=atan2(end.y-o.y,hypot(x,z)-pin),inward=false
-  if(v.kind==='gunship'){
+  if(wing){
     // At very short range the convergence angle could demand the opposite
     // pod on every frame. Stay inside the shared sector and show the real hit.
-    const m=basis(v),side=chainSide(v)
+    const m=wing
     const dx=end.x-o.x,dy=end.y-o.y,dz=end.z-o.z
     const transverse=m[0]*dx+m[1]*dy+m[2]*dz
     const along=hypot(m[3]*dx+m[4]*dy+m[5]*dz,m[6]*dx+m[7]*dy+m[8]*dz)
