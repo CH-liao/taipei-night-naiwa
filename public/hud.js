@@ -519,7 +519,7 @@ export function hud(me,state,room,view){
   const meter=boost?'<div class="nitro"><i style="width:'+charge+'%"></i></div><small>'+
     (car.boost>0?'推進中':charge===100?keyHint(options.keys,car.kind==='skycar'&&car.deploy<.99?'E 展翼後按 X':'X 氮氣就緒'):'氮氣 '+charge+'%')+'</small>':''
   const riderAmmo=me.rideGun?'<br>'+w.name+'　<b data-rider-ammo>'+count+'</b> / '+mag.reserve+(me.reload?' · 裝填中':''):''
-  const kit=car?specs[car.kind].name+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&!saucer(car.kind)&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
+  const kit=car?specs[car.kind].name+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
     w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+motor
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
@@ -575,7 +575,7 @@ export function hud(me,state,room,view){
   }
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
-      car.stall?'失速　W 加速恢復升力':(saucer(car.kind)?'WASD 隨視角移動': 'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退'))+'　Ctrl 爬升　Shift 下降　X 噴射'+
+      car.stall?'失速　W 加速恢復升力':(saucer(car.kind)?'W 推進　S 減速／倒退　A／D 轉向': 'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退'))+'　Ctrl 爬升　Shift 下降　X 噴射'+
         (isGunner(car,me)?'　左鍵開火':'')+(!me.rideGun&&!fighter(car.kind)&&guided(car.kind)?'　右鍵或 L 鎖定':'')
 
   }

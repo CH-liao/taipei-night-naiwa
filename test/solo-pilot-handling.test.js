@@ -20,29 +20,40 @@ const step=(v,i,n=20)=>{
 }
 for(const kind of [...discs,...rotors])test(kind+' · climb and descend vertically without rocking or creeping',()=>{
   const v=fresh(kind)
-  step(v,{jump:true,moveYaw:1.4})
+  step(v,{jump:true,yaw:1.4})
   assert.ok(v.y>181&&v.vy>0)
   assert.equal(v.pitch,0)
-  step(v,{crouch:true,moveYaw:-2},60)
+  step(v,{crouch:true,yaw:-2},60)
   assert.ok(v.y<180&&v.vy<0)
   assert.deepEqual([v.x,v.z,v.pitch,v.bank],[440,-860,0,0])
 })
-for(const kind of discs)test(kind+' · lateral, diagonal and reverse input track live mouse azimuth, independently of firing angle',()=>{
+for(const kind of discs)test(kind+' · steer the hull independently of aim, coast and reverse at docking speed',()=>{
   const w=new World(),p=w.add('p','pilot'),v=w.act('p','callCraft',kind)
   w.board(p,v,0,true)
-  for(const angle of [0,1.5,Math.PI,-2.7])for(const [x,z] of [[1,0],[-1,0],[0,1],[0,-1],[1,1]]){
-    w.input('p',{flight:true,moveYaw:angle,yaw:-.42,x,z,fire:true})
-    const a=fresh(kind)
-    step(a,p._.input)
-    const dx=a.x-440,dz=a.z+860,d=Math.hypot(dx,dz)
-    const projection=dx*(Math.sin(angle)*z-Math.cos(angle)*x)+dz*(Math.cos(angle)*z+Math.sin(angle)*x)
-    assert.ok(d>1&&Math.abs(projection/d/Math.hypot(x,z)-1)<1e-7)
-    assert.ok(Math.abs(a.yaw-.82)<1e-12)
+  const input=(x,z,yaw)=>{
+    // A stale client may still send its old camera-relative movement field.
+    w.input('p',{flight:true,moveYaw:yaw,yaw,x,z,fire:true})
+    assert.ok(!('moveYaw' in p._.input))
+    return p._.input
   }
   const a=fresh(kind)
-  step(a,{moveYaw:0,z:1},10)
-  step(a,{moveYaw:Math.PI/2,z:1},30)
-  assert.ok(a.x>444&&a.z>-860)
+  step(a,input(0,1,-2),30)
+  assert.ok(a.speed>0)
+  assert.ok(Math.abs((a.x-440)*Math.cos(.82)-(a.z+860)*Math.sin(.82))<1e-7)
+  const speed=a.speed
+  step(a,input(0,0,1.7),1)
+  assert.ok(a.speed>0&&a.speed<speed)
+  for(const side of [-1,1]){
+    const b=fresh(kind)
+    step(b,input(side,0,1.2),15)
+    assert.ok(side*(b.yaw-.82)<-.1)
+    assert.deepEqual([b.x,b.z],[440,-860])
+    const angle=b.yaw
+    step(b,input(side,1,-.8),10)
+    assert.ok(side*(b.yaw-angle)<0&&b.speed>0)
+  }
+  step(a,input(0,-1,Math.PI),120)
+  assert.equal(a.speed,kind==='hive'?-10:-16.2)
 })
 test('carrier clears old square corners at all headings, blocks the actual rim and can reverse off a wall',()=>{
   const v={...fresh('hive'),x:-74.5,z:136.6,y:0}

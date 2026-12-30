@@ -5,7 +5,7 @@ import {flies,nitrous,helicopter} from './public/flight-input.js'
 import {deckTick} from './deck-link.js'
 import {bumpWalker,slideWalker,walkerReach} from './pedestrian-impact.js'
 import {escortStep,mountedInput,stationStep} from './mounted-guns.js'
-import {stations,saucer,guided,fighter} from './public/gunnery.js'
+import {stations,guided,fighter} from './public/gunnery.js'
 import {installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
 import {roadHeight} from './public/powertrain.js'
@@ -316,7 +316,6 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       // Map to the same chord as current clients, retaining the safety gates in canRollJet.
       if(p.kind==='jet'&&raw.flight!==true&&i.sprint&&!i.z&&Math.abs(i.x)>.15&&
          !i.jump&&!i.crouch&&!i.brake&&!raw.safe&&!raw.wheel&&!p.seat)i.jump=i.crouch=true
-      if(saucer(p.kind)&&Number.isFinite(raw.moveYaw??raw.yaw))i.moveYaw=wrap(raw.moveYaw??raw.yaw)
       i.flight=true
       if(helicopter(p.kind))i.rotorStart=!raw.safe&&!raw.wheel&&i.z>0&&(raw.rotorStart??!i.sprint)===true
       // Flight throttle comes from W/S. X uses its own charge and cooldown.
