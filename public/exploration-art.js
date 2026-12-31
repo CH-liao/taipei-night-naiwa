@@ -3,6 +3,7 @@ import {games,metroX} from './venue-games.js'
 import {passageArt} from './lab-passages.js'
 import {fixtures} from './venue-fixtures.js'
 import {labArt} from './eclipse-art.js'
+import {siteExterior} from './site-exteriors.js'
 import {abyssArt} from './abyss-art.js'
 import * as T from 'three'
 import {byId,launchCycle} from './exploration.js'
@@ -184,6 +185,7 @@ export function explorationArt(a,k){
   if(id==='tunnel'){exhibits(a,k);return}
   const site=byId[id]
   if(site){
+    siteExterior(site,a,k)
     for(const [key,u,h,v] of games)if(key===id&&y===h){
       for(let j=0;j<12;j++){
         const a=j*PI/6
@@ -252,16 +254,22 @@ export function explorationArt(a,k){
     box(gateX,signY,z-44.65,14.34,2.08,1.02,navy)
     panel(gateX,signY,z-45.18,14,1.73,label,PI)
     light(gateX,postTop+.08,z-45.17,14,.07,.06,teal)
-    for(const s of [-1,1]){
-      box(gateX+s*4,postTop/2,z-40.9,.58,postTop,.65,white)
-      light(gateX+s*3.6,postTop/2,z-40.92,.14,postTop,.66,teal)
-      for(let j=0;j<12;j++){
+    recoveryExterior(k,z)
+    for(let j=0;j<12;j++){
         const u=1627+6.7*j
         box(u,4,z-40.48,6.4,4.6,.36,navy)
         box(u,4,z-40.7,6,4.2,.24,0x25445b)
         light(u,1.9,z-40.87,6,.08,.08,teal)
         box(u,4,z+40.46,6.2,4.8,.2,navy)
+        for(let n=0;n<4;n++){
+          detail(u-2.1+n*1.4,4,z-40.855,.065,4.16,.06,steel)
+          detail(u,2.53+n*.89,z+40.61,5.84,.64,.14,steel)
+        }
+        detail(u,5.37,z-40.88,5.91,.11,.073,white)
       }
+    for(const s of [-1,1]){
+      box(gateX+s*4,postTop/2,z-40.9,.58,postTop,.65,white)
+      light(gateX+s*3.6,postTop/2,z-40.92,.14,postTop,.66,teal)
       for(let j=0;j<6;j++){
         const v=z+s*(11+4*j)
         for(const u of [1613,1645]){
@@ -289,4 +297,43 @@ export function explorationArt(a,k){
       light(x-26+s*9,.056,z+q*22,.28,.06,18,gold)
     }
   }
+}
+
+function recoveryExterior({box,detail,light,round},z){
+  // Flush security booths and a key reader on the outside of the existing piers.
+  for(const s of [-1,1]){
+    const x=1616.5+6.18*s
+    box(x,2.1,z-40.64,3.1,3.96,.56,steel)
+    box(x,2.21,z-40.96,2.73,1.39,.16,navy)
+    for(let i=-1;i<=1;i++)detail(x+.89*i,2.22,z-41.054,.8,1.28,.048,0x426d80)
+    detail(x,1.44,z-41.11,2.89,.13,.45,white)
+    for(let j=0;j<8;j++)detail(x,3.1+j*.12,z-41.04,2.98,.056,.25,navy)
+    const p=1616.5+3.85*s
+    detail(p,1.56,z-41.37,.46,.68,.18,navy)
+    light(p,1.65,z-41.47,.28,.25,.03,teal)
+    detail(p,1.43,z-41.47,.27,.044,.026,white)
+    // Drain stacks, service valves and corrosion trails along the rear.
+    for(let i=0;i<5;i++){
+      const u=1655+s*(5+10*i),v=z+40.87
+      round(u,3.96,v,.39,7.92,.39,steel)
+      for(const h of [1.15,5.25,7.5])detail(u,h,v,.59,.16,.56,h===5.25?gold:navy)
+      for(let n=0;n<3;n++)detail(u+.37+n*.1,7.6-.21*n,v-.257,.076,.56+n*.45,.03,0x795842)
+    }
+    for(let j=0;j<5;j++){
+      const v=z+s*(11.4+j*6.33)
+      box(1709.53,4.8,v,.12,3.67,5.68,navy)
+      for(let n=0;n<7;n++)detail(1709.7,3.42+n*.45,v,.27,.23,5.31,steel)
+      light(1709.75,2.66,v,.074,.088,5.34,j===0?gold:teal)
+    }
+    // The double freight tracks stop at the cargo opening.
+    for(const dx of [-.27,.27])detail(1717,.04,z+s*2.46+dx,14.2,.02,.15,0x343f49)
+    for(let j=0;j<7;j++)detail(1711.5+j*1.72,.055,z+s*6.95,1.31,.025,.21,gold)
+    for(let j=0;j<8;j++){
+      const v=z-20.3+j*5.8,u=1679+s*23.52
+      box(u,19.54,v,2.34,.37,4.95,steel)
+      detail(u,19.78,v,.93,.16,3.24,navy)
+      for(const n of [-1,1])detail(u,19.8,v+1.94*n,1.7,.2,.28,gold)
+    }
+  }
+  for(let i=0;i<4;i++)box(1655,6.87+.25*i,z+40.67,106,.16,.22,i===2?0xb67f4f:steel)
 }

@@ -111,6 +111,10 @@ export function cabinFurniture(label,place){
     for(const s of [-1,1])place('chamber',7*s,-8,4.26,6.14,4.26)
   }
 }
+export function hatchWidth(x,y,side){
+  if(side>0)return y===-43&&x===-1450?18:0
+  return y===-19&&(x===-1530||x===-1450)||y===-43&&x===-1610?5:0
+}
 export function buildAbyss(batch){
   const steel=0x23405b,deck=0x285064,ice=0x9ebacb,warning=0xc96538
   const block=(x,z,w,d,h,label)=>batch({id:'abyss',x,z,w,d},h,label,0)
@@ -118,6 +122,9 @@ export function buildAbyss(batch){
   shaft(top,38,35,9,.44,deck,-.44,'deck')
   for(const s of [-1,1]){
     top(18.6*s,0,.45,35,1.2,ice)
+    // Floating pontoons sit below the side rails and outside the lift channel.
+    top(17.55*s,0,2.65,31,1.64,steel,-2.08)
+    for(const v of [-11,0,11])top(17.55*s,v,2.84,.46,1.79,warning,-2.17)
     top(12*s,16,4,2.5,3,warning)
   }
   top(15,-11,.64,.64,12,steel)
@@ -130,7 +137,7 @@ export function buildAbyss(batch){
       else b(0,0,40,50,.46,deck,-.46,'deck')
       if(j===2&&i>0)shaft(b,40,50,15,.52,steel,9.8)
       else b(0,0,40,50,.52,steel,9.8)
-      const passage=i===0&&(j===2||j===4)||i===2&&j===0
+      const passage=hatchWidth(bayX(j),h,-1)
       for(const s of passage?[-1,1]:[0]){
         const x=s*11.25,w=passage?17.5:40
         b(x,-25,w,.4,1.2,steel)
@@ -138,7 +145,7 @@ export function buildAbyss(batch){
         b(x,-25,w,.18,5.8,ice,1.2,'observation')
       }
       if(passage)b(0,-25,5,.4,5.8,steel,4)
-      if(i===2&&j===4){
+      if(hatchWidth(bayX(j),h,1)){
         for(const sign of [-1,1])b(sign*14.5,25,11,.45,9.8,steel)
         b(0,25,18,.45,5.8,steel,4)
       }else b(0,25,40,.45,9.8,steel)

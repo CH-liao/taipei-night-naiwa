@@ -148,8 +148,10 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
     }
   }
   const site=(part,x,z,w,d,h,paint,label,base=terrain(x,z))=>{
-    add(x,z,w,d,h,base,paint)
-    art(part,x,z,base,{w,d,h,paint,label})
+    const doorY=part==='lodge'?terrain(x,z+d/2+.2):base
+    const pad=part==='lodge'?Math.min(base,doorY,...[-1,1].flatMap(i=>[-1,1].map(j=>terrain(x+i*w/2,z+j*d/2)))):base
+    add(x,z,w,d,h+(base-pad),pad,paint)
+    art(part,x,z,base,{w,d,h,paint,label,doorY})
     if(part==='mill')for(const s of [-1,1]){
       add(x+s*18,z,4.25,4.25,18.5,base+h,0xb76c52).hidden=true
       for(const k of [-1,1]){

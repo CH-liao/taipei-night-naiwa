@@ -351,17 +351,43 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
     }
     box(x,top,z+s*d*.5,w+1,.54,.82,cream)
   }
-  box(x,y+2,face+.23,8,4,.41,ink)
-  box(x,y+4.1,face+1,12,.25,2.3,steel)
-  light(x,y+4,face+2.12,11,.14,.09,trim)
-  panel(x,y+5.5,face+.51,Math.min(15,w*.7),2.1,label,0,inn?'gold':'blue')
+  const door=a.doorY??y,port=inn?Math.min(3.65,top-door-1.67):4
+  const width=inn?Math.min(11,w*.62):12
+  const nameH=inn?1.12:2.1
+  box(x,door+port/2,face+.23,width*.67,port,.41,ink)
+  box(x,door+port+.1,face+1,width,.25,2.3,steel)
+  light(x,door+port,face+2.12,width-.6,.14,.09,trim)
+  panel(x,door+port+.33+nameH/2,face+.51,Math.min(15,w*.7),nameH,label,0,inn?'gold':'blue')
   if(inn){
     for(const s of sides){
       incline(x,top+1,z+s*d*.25,w+2,.42,d*.55,0x593835,s*Math.atan(4/d))
-      for(let j=0;j<4;j++)light(x+(j+1)*s*3,y+3.3,face+.62,.7,1.15,.64,0xff8954)
+      const count=Math.max(1,Math.floor(w/8))
+      for(let j=0;j<count;j++){
+        const u=x+s*(width*.36+j*(w*.48-width*.36)/count)
+        box(u,door+port-.12,face+.47,.13,.14,1.09,steel)
+        detail(u,door+port-.32,face+.9,.053,.38,.053,ink)
+        light(u,door+port-.92,face+.9,.55,.84,.47,0xff8954)
+        detail(u,door+port-1.4,face+.9,.45,.12,.39,ink)
+      }
+      for(let i=1;i<=4;i++)detail(x+s*i*.64,door+port*.46,face+.47,.095,port*.89,.097,0x835338)
     }
     box(x,top+2,z,w+2,.4,.5,0x302f33)
     box(x,y-1.5,z,w,3,d,0x665344)
+  }else if(part==='loft'){
+    for(const s of sides)for(let j=1;j<n;j++){
+      const u=x+w*.31*s,r=top-j*3.85-3.21
+      box(u,r,face+.51,6.8,.25,1.12,cream)
+      detail(u,r+.96,face+1.06,6.75,.073,.074,steel)
+      for(let k=-4;k<=4;k++)detail(u+.82*k,r+.54,face+1.06,.062,.88,.067,steel)
+      if((j+x+s)%3===0){
+        detail(u,r+1.98,face+.64,4,.05,.053,ink)
+        for(let k=-1;k<=1;k++)detail(u+k,r+1.53,face+.64,.81,.86,.06,k?0x58768b:cream)
+      }
+    }
+    for(let j=-1;j<=1;j++){
+      box(x+7*j,top+.53,z,5.6,1.12,4,steel)
+      for(let i=-3;i<=3;i++)detail(x+7*j+i*.68,top+1.12,z,.38,.07,3.6,ink)
+    }
   }else if(tower){
     box(x,top+1.52,z,w*1.14,3,d*1.14,0x225267)
     box(x,top+3.2,z,w*1.16,.42,d*1.16,cream)
@@ -369,6 +395,11 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
     light(x,top+9,z,.42,.46,.42,0xff484b)
     for(const s of sides)light(x+s*(w*.5+.36),y+h*.54,z,.23,h*.91,.25,ice)
   }else if(mill){
+    for(const s of sides){
+      const u=x+s*(w/2+.32)
+      for(let i=0;i<3;i++)box(u,y+5.6+i*.53,z,.38,.34,d,i===1?0xbb6841:steel)
+      for(let i=-3;i<=3;i++)detail(u,y+6.14,z+i*d*.144,.55,1.92,.28,ink)
+    }
     for(const s of sides){
       round(x+18*s,top+9,z,4.5,19,4.5,0xb76c52)
       for(let j=0;j<3;j++)round(x+18*s,top+9+4*j,z,4.58,1.8,4.58,cream)
@@ -401,7 +432,18 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
     box(x-w*.5-.73,8,z,.25,4.5,30,ink)
     panel(x-w*.5-.89,8,z,28,4,label,-Math.PI/2)
   }else if(part==='depot'){
-    for(const s of sides)for(let i=0;i<3;i++)box(x+s*w*.31,y+1.2+i*2.42,face+.35,w*.18,2.3,.53,0x89989e)
+    const harbor=label.includes('船塢')||label.includes('貨棧')
+    for(const s of sides){
+      const u=x+s*w*.31
+      box(u,y+3.66,face+.31,w*.19,7.32,.52,ink)
+      for(let i=0;i<14;i++)detail(u,y+.27+i*.503,face+.61,w*.18,.45,.14,harbor?0x35627a:0x89989e)
+      for(const t of sides){
+        box(u+t*w*.093,y+1.08,face+.65,.38,2.16,.34,ink)
+        for(let j=0;j<4;j++)detail(u+t*w*.093,y+.4+j*.46,face+.84,.38,.19,.04,amber)
+      }
+      box(u,y+7.49,face+.59,w*.206,.42,1.36,steel)
+      light(u,y+7.33,face+1.27,w*.12,.12,.057,harbor?ice:amber)
+    }
     for(let j=-3;j<=3;j++)box(x+j*w*.14,top+.34,z,.36,.74,d,steel)
   }
 }

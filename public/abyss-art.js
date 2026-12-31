@@ -1,3 +1,4 @@
+import {platformExterior,pressureShell} from './site-exteriors.js'
 import {chamber,workbench} from './abyss-exhibits.js'
 import * as T from 'three'
 import {transitStops,cabinFurniture} from './abyss.js'
@@ -36,6 +37,7 @@ export function abyssArt(a,k,motion){
     }
   }
   if(y>0){
+    platformExterior(a,k)
     panel(x,y+4,z-16,14,1.68,label)
     for(let i=0;i<32;i++){
       const t=i*PI/16
@@ -50,6 +52,7 @@ export function abyssArt(a,k,motion){
     for(let i=0;i<9;i++)detail(x-4+i,y-.45,z-19,.93,.35,5,steel)
     return
   }
+  pressureShell(a,k)
   if(z===126){
     light(-1457,y+.067,116,.21,.048,2,orange)
     light(-1459,y+.067,117,4,.048,.21,orange)

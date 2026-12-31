@@ -1,3 +1,4 @@
+import {elevations} from './hillside.js'
 import {basins,reserve} from './exploration.js'
 import {placementIndex} from './placement-index.js'
 import {wetAt} from './world-coast.js'
@@ -16,7 +17,7 @@ export function resort(x,z){
   if(x>1500)return x>576&&z>528?['mountain','東峰林場']:['market','東岸彩棚市集']
   if(x> -91&&x<187&&z> -1112&&z< -960)return ['parkland','夜線未來樂園']
 }
-export function buildRing({road,solid,decor,terrain,solids,crossesRoad}){
+export function buildRing({road,solid,decor,terrain,solids,crossesRoad,regionRoads}){
   const near=placementIndex(solids)
   const lane=(x,z,u,v,w=14)=>road(x,z,u,v,w,'artery')
   const art=(part,x,z,label,extra={})=>decor.push({kind:'ring',x,z,y:terrain(x,z),part,label,...extra})
@@ -33,13 +34,17 @@ export function buildRing({road,solid,decor,terrain,solids,crossesRoad}){
   for(const z of [1552,1824,1920])lane(0,z,1888,z)
   for(const z of [-96,0,256,528])lane(1440,z,1888,z)
   for(const z of [768,1088,1376])lane(1376,z,1888,z)
+  function house(x,z,w,d,h,paint,label){
+    const facade=elevations(x,z,w,d,h,terrain,regionRoads,w===9)
+    solid(x,z,w,d,facade.top-facade.base,facade.base,'outer').paint=paint
+    art('house',x,z,label,{w,d,h,facade})
+  }
   for(const [x,z] of basins){
     const hot=z<0
     art(hot?'spa':'splash',x,z,hot?'北投  露天風呂':x===150?(z===1704?'彩虹滑水道':'高台跳水'):(z===1704?'漂漂河':'浪花池'))
     for(const s of [-1,1]){
       const a=x+s*18
-      block(a,z-16,9,6,4,hot?0x754631:0x3386ae)
-      art('house',a,z-16,hot?'石泉湯屋':'更衣室',{w:9,h:4,d:6})
+      house(a,z-16,9,6,4,hot?0x754631:0x3386ae,hot?'石泉湯屋':'更衣室')
     }
   }
   for(const [x,z] of [[-745,-1858],[1412,1856],[1134,1608],[1840,1208],[-521,-1644]]){
@@ -53,16 +58,14 @@ export function buildRing({road,solid,decor,terrain,solids,crossesRoad}){
   }
   for(let i=0;i<10;i++)for(const z of [214,234,278,298]){
     const x=1662+16*i
-    block(x,z,7,5,3,0xac553f)
-    art('house',x,z,['海味食堂','山城茶屋','花市','風鈴舖'][i%4],{w:7,h:3,d:5})
+    house(x,z,7,5,3,0xac553f,['海味食堂','山城茶屋','花市','風鈴舖'][i%4])
   }
   for(const [x0,z0,n,m] of [[-1018,-1908,8,6],[49,-1652,16,2],[38,1592,5,1],[692,1512,12,4],[1500,-55,4,14]]){
     for(let i=0;i<n;i++)for(let j=0;j<m;j++){
       const x=x0+i*110,z=z0+j*66
       if(reserve(x,z,17)||crossesRoad(x,z,20)||basins.some(([a,b])=>Math.hypot(a-x,b-z)<64)||near(x,z,17,13,b=>Math.abs(b.x-x)<b.w/2+17&&Math.abs(b.z-z)<b.d/2+13))continue
       const h=5+((i+4*j)%4)*2
-      block(x,z,22,14,h,0x997461)
-      art('house',x,z,z<0?'山麓別館':x<620?'海風旅舍':'山林驛站',{w:22,h,d:14})
+      house(x,z,22,14,h,0x997461,z<0?'山麓別館':x<620?'海風旅舍':'山林驛站')
     }
   }
   for(let z=-1980;z<1980;z+=29)for(let x=-1090;x<1980;x+=32){

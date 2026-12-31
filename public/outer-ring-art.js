@@ -1,3 +1,4 @@
+import {hillsideArt} from './hillside.js'
 import * as T from 'three'
 import {resortArt} from './splash-park.js'
 import {parkBays} from './outer-ring.js'
@@ -31,18 +32,11 @@ function springs(kit,x,y,z,hot){
     cloud.instanceMatrix.needsUpdate=true
   })
 }
-export function ringArt({x,y,z,part,w,h,d,label},kit){
+export function ringArt(a,kit){
+  const {x,y,z,part,w,h,d,label}=a
   const {box,light,round,detail,panel,arc}=kit
   if(part==='house'){
-    box(x,y+h+.17,z,w+1.6,.44,d+1.4,night)
-    for(let j=1;j<4;j++)box(x,y+h+.23+j*.38,z,w+1-j*.43,.4,d*(1-j*.23),0x5b4237)
-    for(const side of [-1,1])for(let i=-1;i<=1;i++){
-      const u=x+i*w*.31,v=z+side*(d/2+.06)
-      box(u,y+1.42,v,w*.23,2.8,.11,i?0x483831:night)
-      light(u,y+1.8,v+.08*side,w*.21,1.42,.064,gold)
-      detail(u,y+1.8,v+.12*side,.1,1.47,.055,wood)
-    }
-    panel(x,y+3,z+d/2+.21,6.1,1.12,label)
+    hillsideArt(a,kit)
   }else if(part==='lookout'){
     for(let i=0;i<4;i++){
       box(x,y+i*4+3,z,10,.29,10,wood)

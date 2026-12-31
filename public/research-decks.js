@@ -184,7 +184,7 @@ export function researchDeck(a,k){
     drain(tank-8,row+8)
     // Skirt the quarantine shutter and cross the open half of the doorway.
     for(let j=0;j<23;j++){
-      const v=row+1.28+Math.min(j,7)*.45+.27*(j%2)
+      const v=row+1.28+Math.min(j,7)*.45+.27*(j%2)+(j===0?.185:j>=12?-.24:0)
       mark(tank+3+j*.49,v,.28,.145,0x446a71)
     }
   }else if(id==='lab'&&y===-26){
