@@ -186,7 +186,7 @@ test('hover coupe tracks a slow bike but can miss a fast crossing bike',()=>{
       if(!w.boltStep(g,dt))break
       track=Math.max(track,Math.abs(g._.dir.z))
     }
-    if(pace)assert.ok(track>.04)
+    if(pace)assert.ok(track>(pace===1?.03:.12)&&track<.3)
     assert.equal(w.events.find(e=>e.type==='burst').target,pace<6?a.id:null)
     assert.equal(a.hp<before,pace<6)
     if(pace===6)assert.equal(g.target,null)

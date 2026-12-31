@@ -1,3 +1,4 @@
+import {armImpact} from './public/kraken.js'
 import {absorption} from './vehicle-armor.js'
 import {depthMargin} from './public/world-coast.js'
 import {flies} from './public/flight-input.js'
@@ -38,7 +39,7 @@ export const withVehicleCollisions=Base=>class extends Base {
   destroyHull(v,by,highImpact=false,reason,source){
     if(v.destroyed||!v.hp)return
     const s=fleetSpecs[v.kind]
-    Object.assign(v,{hp:0,depleted:true,spoolActive:false,warningSmoke:false,destroyed:true,respawn:18,ignition:false,park:true,beam:0,
+    Object.assign(v,{hp:0,depleted:true,spoolActive:false,warningSmoke:false,destroyed:true,respawn:s.facility?90:18,ignition:false,park:true,beam:0,
       lightsBroken:15,broken:max(65535,2**craftPanes(v.kind).length-1),punctures:15,siren:false,blink:0,speed:0,spin:0,lateral:0,vy:0,
       rpm:0,gunWait:0,recoil:0,lock:0,target:null,boost:0,damage:{front:1,rear:1,left:1,right:1}})
     if(flies(v.kind)){
@@ -87,8 +88,9 @@ export const withVehicleCollisions=Base=>class extends Base {
     if(!v.hp||!(damage>0))return
     const before=v.hp
     const sourceType=structural!=null&&channel!=='chainDirect'?'structure':channel
-    const amount=(structural??damage)*absorption(v,sourceType)
-    const lost=min(before,amount)
+    const baseDamage=(structural??damage)*absorption(v,sourceType)
+    const amount=v.kind==='kraken'?armImpact(v,point,baseDamage):baseDamage
+    const lost=min(before,v._.gripGuard>this.time&&v.seats.some(Boolean)?amount*.65:amount)
     v._.lastStructuralLoss=lost
     const remaining=before-lost<.0005?0:Math.round((before-lost)*1e6)/1e6
     if(remaining>0)setVehicleHealth(v,remaining)
@@ -209,7 +211,7 @@ export const withVehicleCollisions=Base=>class extends Base {
         car.siren = false
         resetDrive(car)
         for (const id of car.seats) if (id) this.leave(this.find(id), null, true)
-        if (car._.owner) this.notice(car._.owner, '車輛翻覆，靠近後按 V 扶正')
+        if (car._.owner) this.notice(car._.owner, '車輛翻覆，靠近後按 F 扶正')
       }
     }
     if (dynamic) damage(dynamic, second, true)

@@ -1,3 +1,4 @@
+import {tractorStep} from './field-equipment.js'
 import {ground} from './public/map.js'
 import {traceWall,traceCar,lockPoint,traceScene,traceGlass,vehicleHealth} from './public/rules.js'
 import {limitTravel} from './public/flight.js'
@@ -6,7 +7,8 @@ import {flies} from './public/flight-input.js'
 import {forceShot,sortie} from './mother-ship.js'
 import {endDecoys,interceptDecoy} from './mirage.js'
 import {formation} from './public/formation.js'
-import {defaultGunRange,fangRack,magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,reloadable,isGunner,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
+import {place,rayThrough} from './wormhole.js'
+import {auxiliaryGuns,defaultGunRange,fangRack,magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,reloadable,isGunner,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
 
 export {vehicleArmor as armor,absorption} from './vehicle-armor.js'
 
@@ -29,6 +31,7 @@ export function mountedInput(p,i,raw){
   i.yaw=Number.isFinite(raw.yaw)?Math.atan2(Math.sin(raw.yaw),Math.cos(raw.yaw)):p.yaw
   i.pitch=p.pitch||0
   i.optical=direction(i.yaw,i.pitch)
+  if(p.kind==='voidwalker')i.gateMode=raw.gateMode===true
   if(p.kind==='b2')i.bombSight=raw.bombSight===true
   i.coax=hasSecondary(p.kind)&&raw.coax===true
   const missile=missileMode(p.kind,i.coax)
@@ -96,6 +99,7 @@ export function confirmArmor(world,v,owner,before,heat){
 // Use one absolute deadline even if flightLock and stationStep run in the same tick.
 // Keep the heavy slot ticking while the player fires an unlimited sidearm.
 function heavyWeapon(v){
+  if(auxiliaryGuns[v.kind])return gunOf(v)
   if(v.kind==='fang')return fangRack
   if(v.kind==='b2')return bomb
   if(guided(v.kind))return seeker
@@ -103,6 +107,19 @@ function heavyWeapon(v){
 }
 function refreshMagazine(world,v){
   const weapon=gunOf(v)
+  if(auxiliaryGuns[v.kind]){
+    const key=v.coax?'alternate':'primary'
+    const mag=v._[key]??={rounds:weapon.clip,ready:0}
+    v.gunWait=Math.max(0,mag.ready-world.time)
+    if(v.gunWait<1e-7){
+      v.gunWait=0
+      if(!mag.rounds)mag.rounds=weapon.clip
+    }
+    v.rounds=mag.rounds
+    v.gunSpan=mag.rounds?weapon.interval:weapon.reload
+    v.reloadSlot=mag.rounds?null:'rounds'
+    return
+  }
   if(weapon?.venom){
     const mag=v._.venom??={rounds:weapon.clip,ready:0}
     v.gunWait=Math.max(0,mag.ready-world.time)
@@ -146,7 +163,8 @@ export function reloadMounted(world,p,v){
   refreshMagazine(world,v)
   if(!v.rounds||v.rounds>=gun.clip)return
   const ready=world.time+gun.reload
-  if(gun.venom)Object.assign(v._.venom,{rounds:0,ready})
+  if(auxiliaryGuns[v.kind])Object.assign(v._[v.coax?'alternate':'primary'],{rounds:0,ready})
+  else if(gun.venom)Object.assign(v._.venom,{rounds:0,ready})
   else{
     v.rounds=0
     v._.heavyReady=ready
@@ -169,7 +187,12 @@ export function spendHeavy(world,v,weapon=heavyWeapon(v)){
   // only while chaining live bombs, never through a pause or reload.
   const late=world.time-v._.heavyReady
   if(weapon.bomb&&v.rounds&&v.rounds<weapon.clip-1&&late>0&&late<1/30)v.gunWait-=late
-  v._.heavyReady=world.time+v.gunWait
+  if(auxiliaryGuns[v.kind]){
+    const mag=v._[v.coax?'alternate':'primary']
+    const late=world.time-mag.ready
+    mag.rounds=v.rounds
+    mag.ready=world.time+v.gunWait-(weapon.voidPulse&&v.rounds&&late>=0&&late<1/30?late:0)
+  }else v._.heavyReady=world.time+v.gunWait
   return true
 }
 // The centre hit already includes the burst. Only nearby, exposed bystanders
@@ -227,6 +250,7 @@ export function stationStep(world,v,bodies,dt){
   }
   const p=world.players.get(v.seats[gunSeat(v)])
   if(!p||p.rideGun||!p.hp||p.vehicle!==v.id||!v.hp||v.expired||v.returning||v.sinking||v.roll){
+    if(v.kind==='tractor'){v._.tow=null;v.towing=null}
     v._.servo=null
     return
   }
@@ -235,7 +259,7 @@ export function stationStep(world,v,bodies,dt){
   if(!Number.isFinite(i.yaw)||world.time-m.last>.6||m.offlineSince!==undefined)return
   v.coax=!!i.coax&&hasSecondary(v.kind)
   const gun=gunOf(v)
-  if(v.kind==='hive'||v.kind==='spider'||v.kind==='railtank'||v.kind==='hoverbike')refreshMagazine(world,v)
+  if(auxiliaryGuns[v.kind]||v.kind==='hive'||v.kind==='spider'||v.kind==='railtank'||v.kind==='hoverbike')refreshMagazine(world,v)
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
   // Switch feeds between bursts, never mid-burst: at short range the
@@ -247,6 +271,16 @@ export function stationStep(world,v,bodies,dt){
     }
   }else if(v._.nextPort!=null)v.port=v._.nextPort
   const pose=traverse(v,(saucer(v.kind)||v.kind==='salvo'||fighter(v.kind)&&!i.coax)&&press?press:i,v._.servo??={},dt,near,world.poles)
+  if(v.kind==='tractor')return tractorStep(world,v,p,pose,press,bodies,dt)
+  if(v.kind==='voidwalker'){
+    v.gateMode=i.gateMode
+    if(v._.jumpAt||v._.safeUntil>world.time)return
+    if(i.gateMode){
+      if(press?.gateMode)place(world,v,p,press.optical,bodies)
+      return
+    }
+  }
+  if(v.kind==='sub'&&v.coax&&!v.grounded)return
   if(missileMode(v.kind,v.coax))return
   const fire=press||i.fire
   if(!fire||v.ignition===false)return
@@ -289,7 +323,7 @@ export function stationStep(world,v,bodies,dt){
     const carry=prev?.pilot===p.id&&world.time-prev.at<=dt+1e-6?prev.fraction:0
     // A single click must always discharge even at a sub-tick fire rate.
     const fresh=!prev||prev.pilot!==p.id||world.time-prev.at>dt+1e-6
-    const credit=gun.airCannon&&fresh?1:carry+dt*gun.roundsPerSecond
+    const credit=gun.roundsPerSecond<30&&fresh?1:carry+dt*gun.roundsPerSecond
     count=Math.floor(credit+1e-8)
     v._.rotary={pilot:p.id,at:world.time,fraction:credit-count}
   }
@@ -297,7 +331,7 @@ export function stationStep(world,v,bodies,dt){
 }
 
 function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
-  if(v.kind==='salvo'||v.kind==='fang'||v.kind==='gunship')v._.nextPort=((v.port||0)+1)%(v.kind==='salvo'?12:2)
+  if(v.kind==='falcon'||v.kind==='voidwalker'||v.kind==='salvo'||v.kind==='fang'||v.kind==='gunship')v._.nextPort=((v.port||0)+1)%(v.kind==='salvo'?12:2)
   if(v.kind==='ufo'||v.kind==='ufo2')v.firingDisc=true
   if(v.kind==='hoverbike'&&!v.bikeFiring){v.bikeFiring=true;limitTravel(v,boostedLimit(v))}
   const {muzzle}=pose
@@ -330,6 +364,11 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
     if(gun.skyStrike)e.skyStrike=g.skyStrike=true
     if(gun.salvoRocket)e.salvoRocket=g.salvoRocket=true
     if(gun.tankShell)e.tankShell=g.tankShell=true
+    if(gun.voidPulse||gun.rift)e.voidShot=g.voidShot=gun.rift?2:1
+    if(v.kind==='sub'){
+      g.torpedo=!!gun.torpedo
+      v.echo={x:Math.round(v.x/60)*60,z:Math.round(v.z/60)*60,until:world.time+5}
+    }
     if(gun.plasma)e.plasma=g.plasma=true
     if(gun.gravity)e.gravityOrb=g.gravityOrb=true
     if(gun.name==='火箭')e.vehicleRocket=g.vehicleRocket=true
@@ -338,8 +377,9 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
     if(!rewind||world.projectileStep(g,Math.min(.14,world.time-rewind.time),rewind))world.projectiles.push(g)
   }else{
     const peers=bodies.filter(a=>a!==v)
-    const hit=rewind?rewind.trace(p,muzzle,dir,gun.range??defaultGunRange):traceScene(p,muzzle,dir,gun.range??defaultGunRange,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
-    const {target,end,part,post}=interceptDecoy(world,v.id,muzzle,dir,hit)
+    const initial=rewind?rewind.trace(p,muzzle,dir,gun.range??defaultGunRange):traceScene(p,muzzle,dir,gun.range??defaultGunRange,peers,world.actors.filter(a=>a.vehicle!==v.id),null,world.poles)
+    const hit=rayThrough(world,muzzle,dir,initial,gun.range??defaultGunRange,gun.damage)
+    const {target,end,part,post}=interceptDecoy(world,v.id,hit.origin??muzzle,hit.direction??dir,hit)
     Object.assign(e,{tx:end.x,ty:end.y,tz:end.z,post,targetId:target?.id})
     const glass=paneHits(world,muzzle,end,peers,{target,rewind})
     if(gun.burstRadius&&(target||post||Math.hypot(end.x-muzzle.x,end.y-muzzle.y,end.z-muzzle.z)<(gun.range??defaultGunRange)-1e-5)){

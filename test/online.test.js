@@ -26,7 +26,7 @@ async function setup(t,personal=false) {
       const db=personal?await accounts({file:':memory:'}):null
       const server = createServer((req,res)=>{db?.cookie(req,res);res.end()})
       if(db)t.after(db.close)
-      host=multiplayer(server,db)
+      host=multiplayer(server,db,{airportRandom:()=>0})
       server.listen(0, '127.0.0.1')
       await once(server, 'listening')
       url = 'http://127.0.0.1:' + server.address().port
@@ -129,7 +129,9 @@ test('private multiplayer · real WS gunfire, shared injury/death, respawn, eigh
     const clerk = shooter.state.shops.get('ximen').clerk
     const npc = c => c.state.npcs.get(clerk)
     const actor = c => c.state.players.get(id)
-    const size = shooter.state.npcs.size
+    // Walkers and anglers stream in and out. Compare the permanent staff.
+    const clerks = c => [...c.state.npcs.values()].filter(n=>n.role==='clerk').map(n=>n.id).sort().join(',')
+    const staff = clerks(shooter)
     assert.equal(npc(other).role, 'clerk')
     assert.equal(npc(other).hp, 100)
     assert.equal(actor(other).weapon, 0)
@@ -184,7 +186,7 @@ test('private multiplayer · real WS gunfire, shared injury/death, respawn, eigh
     const rtt = peers.map(c => c.pings[0]).sort((a,b) => a - b)
     t.diagnostic('8 WS clients · median ping ' + ((rtt[3] + rtt[4]) / 2).toFixed(1) + ' ms')
     await waitFor('same clerk respawned once', () => peers.every(c =>
-      npc(c).hp === 100 && npc(c).action !== 'dead' && c.state.npcs.size === size), 20000)
+      npc(c).hp === 100 && npc(c).action !== 'dead' && clerks(c) === staff), 20000)
     const seconds = (performance.now() - start) / 1000
     t.diagnostic('8 connected for ' + seconds.toFixed(1) + ' s · observed ' +
       ((other.bytes - bytes) / seconds / 1024).toFixed(1) + ' KiB/s for one peer (JSON payload)')
@@ -194,7 +196,7 @@ test('private multiplayer · real WS gunfire, shared injury/death, respawn, eigh
     assert.equal(resumed.id, id)
     assert.equal(resumed.host, other.id)
     assert.equal(resumed.online.length, 8)
-    assert.equal(resumed.state.npcs.size, size)
+    assert.equal(clerks(resumed), staff)
     assert.equal(npc(resumed).role, 'clerk')
     for (const c of [...peers.slice(1), resumed]) c.send({ type: 'quit' })
   })

@@ -1,3 +1,4 @@
+import {terrace} from './exploration.js'
 import {districts} from './district-upgrade.js'
 import {nearScenic,layScenic} from './scenic-roads.js'
 import {airportGates,secureAirfield} from './songshan-perimeter.js'
@@ -5,19 +6,31 @@ import {west,wetAt,island,limit,mouth,left} from './world-coast.js'
 
 const {sin,cos,abs,min,max}=Math
 const fade=n=>max(0,min(1,n))
+export const baseApron=[410,580,820,980,1160,1340].map((x,i)=>({x,z:-1285,yaw:Math.PI,name:'空軍基地 A'+(i+1)+' 戰機坪'}))
 export const viaductY=x=>8*fade(min(x-960,1440-x)/96)
 export const spurY=z=>8*fade((96-abs(z))/85)
 export const spurs=[{x:1140,side:1},{x:1260,side:-1}]
 export const cutY=z=>-8*fade(min(z-96,432-z)/80)
 export const inCut=(x,z)=>abs(x-1200)<10&&z>96&&z<432
+// The 16 m freight road and its shoulders are level. Blend back into
+// the existing ridge before the switchbacks, without lifting the road mesh.
+export function ridgeHeight(x,z){
+  const flat=fade((x-800)/160)
+  return Math.min((x-576)*.22,(z-528)*.21,77)*(1-flat*(1-fade((z-542)/88)))
+}
 export function extensionHeight(x,z){
+  const h=naturalHeight(x,z)
+  return z>1520&&x>1100||x< -800&&z< -1540?terrace(x,z,h):h
+}
+function naturalHeight(x,z){
 
   if(x>576&&z>528){
-    const a=fade(max(x-1000,z-1000)/220)*fade((x-576)/110)*fade((z-528)/110)
-    return min((x-576)*.22,(z-528)*.21,77)+a*(9*sin(x/86)+7*cos(z/60)+4*cos(x/48+z/65))
+    const a=fade(max(x-1000,z-1000)/220)*fade((x-576)/110)*fade((z-542)/96)
+    return ridgeHeight(x,z)+fade((z-1456)/440)*fade((x-602)/440)*(78+28*sin(x/130))+a*(9*sin(x/86)+7*cos(z/60)+4*cos(x/48+z/65))
   }
   if(x< -576&&z< -480){
-    return min((-x-576)*.135,(-z-480)*.11,36)*(1+.08*sin(x/54)*cos(z/60))*fade((x+1080)/80)
+    const spa=fade((-z-1500)/132)*fade((-x-640)/112)*fade((x+982)/70)
+    return 36*spa+(1-spa)*min((-x-576)*.135,(-z-480)*.11,36)*(1+.08*sin(x/54)*cos(z/60))*fade((x+1080)/80)
   }
   return 0
 }
@@ -49,7 +62,7 @@ export function frontierRegion(x,z){
 
 // Install after legacy allocations so the seed stream, supply keys and
 // existing placement constraints on the original four square km stay stable.
-export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regionRoads}){
+export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regionRoads},extend){
   const add=(x,z,w,d,h,base,paint,style='outer')=>{
     const b=solid(x,z,w,d,h,base,style)
     b.paint=paint
@@ -158,10 +171,7 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
     art('hangar',x,z,0,{label})
   }
   for(const [i,x] of [388,496,604,816,924,1032,1190,1310].entries())hangar(x,-1176,'H · 0'+(i+1))
-  for(const x of [410,580,820,980,1160,1340]){
-    art('plane',x,-1285,0)
-    art('hardstand',x,-1285,0)
-  }
+  for(const {x,z} of baseApron)art('hardstand',x,z,0)
   for(const x of [368,648,898,1138,1390]){
     for(const s of [-1,1])art('threshold',x,-1360+s*17,0,{s})
   }
@@ -208,7 +218,8 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
   // Dense but deterministic C-shaped blocks leave courtyard space.
   for(const z of [-1330,-1216,-1040]){
     for(const x of [-896,-770,-646,-512,-364,-38,82]){
-      const inn=x< -576
+      if(z===-1040&&x> -96)continue
+    const inn=x< -576
       site(inn?'lodge':'depot',x,z,inn?36:55,inn?24:40,inn?9:16,inn?0x9d6e52:0x4b5f78,inn?'雲湯別館':'北環倉儲')
     }
   }
@@ -279,8 +290,8 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
   }
   for(const a of [...decor])if(a.kind==='campus'&&a.w>=10&&a.d>=9&&a.h>=6)
     art('solar',a.x,a.z,(a.y||0)+a.h,{w:a.w,d:a.d})
-  for(const a of decor)if(a.kind==='frontier'&&['liner','plane'].includes(a.part)){
-    const n=a.part==='liner'?1:.7
+  for(const a of decor)if(a.kind==='frontier'&&a.part==='liner'){
+    const n=1
     // The main wheels are visible under both parked aircraft models.
     for(const side of [-1,1])add(a.x,a.z+side*2*n,1.27*n,.52*n,2.25*n,0,0x25292d).hidden=true
     for(const [w,d,h,base] of [[32,3,3,1.4],[6,20,.65,2.2]])
@@ -292,6 +303,7 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const lookout=(x,z)=>abs(x-1320)<16&&abs(z-1278)<15
   const lots=solids.filter(b=>b.style==='outer')
+  extend?.()
   // Low-poly forest patches share the existing terrain buffer. Keep each
   // trunk in the wall index, outside road shoulders and occupied lots.
   const cedars=[]

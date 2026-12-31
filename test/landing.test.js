@@ -7,7 +7,7 @@ import {ground,flyoverX} from '../public/map.js'
 
 const dt=1/30
 function drop(kind,altitude,sink,extra={}){
-  const w=new World(),v=w.craft.find(v=>v.kind===kind),p=w.add('p','飛行員')
+  const w=new World(()=>0),v=w.craft.find(v=>v.kind===kind),p=w.add('p','飛行員')
   w.board(p,v,0)
   Object.assign(v,{x:0,z:144,y:altitude,yaw:Math.PI/2,grounded:false,vy:-sink,speed:kind==='jet'?22:0,...extra})
   // Stop after settling so a subsequent runway overrun is a separate impact.

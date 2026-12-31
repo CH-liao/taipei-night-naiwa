@@ -1,4 +1,6 @@
-import {channelBounds,west} from './world-coast.js'
+import {inVault,inTube} from './eclipse.js'
+import {crawl} from './kraken.js'
+import {channelBounds,west,inBounds} from './world-coast.js'
 import {boostStep,helicopter} from './flight-input.js'
 import { newCraft } from './fleet-craft-data.js'
 import { flightSink, rotationSpeed, boostedLimit, discLimit, wheelBrake, specialAirLimit, craftTune, craftLoadRatio, fleetControls, marineHeight, seaFloor, forwardThrust, takeoffThrust } from './fleet-craft-physics.js'
@@ -217,7 +219,7 @@ function contain(v,stat,limits){
 }
 
 export function validLanding(v) {
-  return v.x >= bounds.minX && v.x <= bounds.maxX && v.z >= bounds.minZ && v.z <= bounds.maxZ && !wet(v.x, v.z)
+  return inBounds(v) && !wet(v.x, v.z)
 }
 
 // Contact points are in the same local frame as the mesh and seat poses.
@@ -282,7 +284,7 @@ function containsPatch(b,x,z){
 export function flightFloor(v,previous=v.y){
   const base=ground(v.x,v.z,previous)
   const pads=feet[v.kind]
-  if(!pads||v.kind==='maglev'||previous<2||previous<=base)return base
+  if(!pads||(v.kind==='maglev'||v.kind==='lumen')||previous<2||previous<=base)return base
   let floor=base
   roofs:for(const b of nearbyWalls(v.x,v.z)){
     const top=b.base+b.h
@@ -300,7 +302,7 @@ export function flightFloor(v,previous=v.y){
 
 // The swept discs extend beyond the fuselage, particularly on the gunship.
 // A parapet below the blades must not act like a full-height wall.
-const rotors={heli:[[0,2.58,craftStats.heli.rotorRadius]],gunship:[[-.37,3.189,4.114]],
+export const rotors={heli:[[0,2.58,craftStats.heli.rotorRadius]],gunship:[[-.37,3.189,4.114]],
   tandem:[[3.053,3.545,3.697],[-4.398,4.201,3.697]]}
 function rotorHit(v,prev){
   const hubs=rotors[v.kind]
@@ -397,7 +399,7 @@ export function wingClear(v,bodies){
 
 export function craftBlocked(v,bodies,poles) {
   const stat=footprint(v), boat=isMarine(v.kind)
-  const floor=v.kind==='sub'?seaFloor(v):boat?channel.y-(stat.marine?.28:0):validLanding(v)?flightFloor(v):1
+  const floor=(v.kind==='sub'||v.kind==='kraken')?seaFloor(v):boat?channel.y-(stat.marine?.28:0):validLanding(v)?flightFloor(v):1
   return v.y<floor-.001 || v.y+stat.height>airBounds.maxY+.001 ||
     boat&&blockedByWall(v,stat,null,hullBounds(v,stat)) || obstacleAt(v,stat,null,bodies,poles)
 }
@@ -417,7 +419,7 @@ export function limitTravel(v,limit){
 export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) {
   if(v.linkPilot)input={x:0,z:0,brake:true}
   let stat = footprint(v)
-  const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar',magnet=v.kind==='maglev'
+  const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar',magnet=(v.kind==='maglev'||v.kind==='lumen')
   // Fast craft need the same subdivisions at the 30 Hz server and 120 Hz display.
   const hz=fighter(v.kind)?360:stat.speed>47||magnet?240:120
   const count = Math.ceil(dt * max(hz,(abs(v.speed)+abs(v.lateral)+6)*2.2)), h = dt / count
@@ -444,6 +446,14 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   }
   // A buckled strut changes the visible gear, not thrust or takeoff controls.
   boostStep(v,input,dt)
+  if(v.kind==='kraken'){
+    for(let j=0;j<count&&v.hp;j++){
+      const before={x:v.x,y:v.y,z:v.z,yaw:v.yaw}
+      crawl(v,input??{},h,seaFloor(v),craftTune(v),craftLoadRatio(v,stat),prev=>obstacleAt(v,stat,prev,bodies,poles,onPost),onImpact)
+      if(!onMove(before))break
+    }
+    return
+  }
   const disc=v.kind==='ufo'||v.kind==='ufo2'
   if(disc){
     // Only a confirmed discharge starts the ramp. A held trigger keeps
@@ -453,7 +463,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   }
   if(v.kind==='hoverbike'&&(!input?.fire||v.ignition===false))v.bikeFiring=false
   const cruiseLimit=specialAirLimit(v)
-  const guided=guideInput(v,input)
+  const guided=v.kind==='kraken'?input:guideInput(v,input)
   const thrust=v.boost>0&&!v.assist&&guided&&!guided.brake&&!(v.grounded&&fixedWing(v.kind))
   const cruise=craftTune(v).speed
   const combatJet=fighter(v.kind)
@@ -480,7 +490,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
       }
     }
     if(thrust){
-      const cap=v.grounded&&!v.vy?2*cruise:min(airLimit,2*cruise)
+      const cap=v.kind==='voidwalker'?airLimit:v.grounded&&!v.vy?2*cruise:min(airLimit,2*cruise)
       v.speed=min(cap,v.speed+h*(cap*4.5+24))
       v.lateral*=Math.exp(-h*14)
     }else if(v.boostFade&&v.speed>cruise&&cruiseLimit===Infinity){
@@ -494,6 +504,10 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
     const banks=boat?hullBounds(v,stat):null
     v.x += vel.x * h
     v.z += vel.z * h
+    if((v.kind==='sub'||v.kind==='kraken')&&!v.gateOpen&&Math.abs(v.x+1450)<10&&Math.abs(v.z-137)<4&&Math.abs(v.y+43)<7){
+      Object.assign(v,prev,{speed:0,vy:0,lateral:0})
+      break
+    }
     if(boat){
       const cx=(banks.minX+banks.maxX)/2,cz=(banks.minZ+banks.maxZ)/2
       const side=abs(v.x-cx)-(banks.maxX-cx)
@@ -513,6 +527,18 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
       }
       // sin(π) leaves a tiny bank-normal component even when moving parallel.
       else if(gap<1.34&&toward>1e-8)v.speed*=Math.exp(-h*2.29*(1.34-gap))
+    }
+    if(v.kind==='voidwalker'&&prev.y<0&&prev.x>1595&&(inVault(prev.x,prev.z)||inTube(prev.x,prev.z))){
+      const dx=Math.abs(v.x-1628),dz=Math.abs(v.z+1444)
+      if(inTube(v.x,v.z)&&v.z>=-1340&&v.speed>0){
+        const dest={...v,y:32,z:-1320}
+        if(!obstacleAt(dest,stat,dest,bodies,poles,onPost)){
+          v.y=32;v.z=-1320;v.warpSeq=(v.warpSeq||0)+1
+          v.grounded=false
+        }else{Object.assign(v,prev);v.speed=0}
+      }else if(!inVault(v.x,v.z)&&!inTube(v.x,v.z)||prev.y> -30&&Math.max(dx,dz)>9){
+        Object.assign(v,prev);v.speed=v.lateral=0
+      }
     }
     contain(v,stat,boat?banks:magnet||road&&v.grounded&&v.deploy<1?bounds:airBounds)
     let touch,sink,landingFloor
@@ -535,7 +561,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
         if(abs(target-v.gear)<.0001)v.gear=target
       }
       if(v.vy>0||v.grounded)v._.contact=false
-      if(v.kind!=='maglev'&&runway&&!v.grounded&&!v._.contact&&v.vy<0&&v.y-floor<2.9){
+      if(v.kind!=='maglev'&&v.kind!=='lumen'&&runway&&!v.grounded&&!v._.contact&&v.vy<0&&v.y-floor<2.9){
         // Crossing a roof edge changes the support, not the sink rate.
         sink=max(0,-v.vy+(abs(floor-surface)<.5?(floor-surface)/h:0))
         const probe=touchdown(v,sink)
@@ -577,7 +603,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
       onImpact(sink,null,touch)
     }
     if(!v.hp)break
-    v.grounded = boat ? v.kind!=='sub'||v.y>=channel.y-.01 : validLanding(v) && v.y <= (hit?flightFloor(v):landingFloor) + .005 && abs(v.vy) < .1
+    v.grounded = boat ? v.kind!=='sub'&&v.kind!=='kraken'||v.y>=channel.y-.01 : validLanding(v) && v.y <= (hit?flightFloor(v):landingFloor) + .005 && abs(v.vy) < .1
     if(airLimit!==Infinity&&!v.grounded)limitTravel(v,airLimit)
     if (v.hp && !onMove(prev)) break
   }

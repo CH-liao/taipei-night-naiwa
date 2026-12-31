@@ -65,9 +65,73 @@ function* riverBed(noise,clock){
 
 // Build in the lobby, with a synchronous fallback for standalone viewers. The
 // weather updater restores the exact surface light/fog before each call.
+function reefLife(scene){
+  const shoal=new T.Group(),pose=new T.Object3D(),color=new T.Color()
+  shoal.name='river-habitat'
+  scene.add(shoal)
+  function school(cap,geometry){
+    const mesh=new T.InstancedMesh(geometry,new T.MeshLambertMaterial(),cap)
+    mesh.count=0
+    mesh.frustumCulled=false
+    shoal.add(mesh)
+    return mesh
+  }
+  const reef=school(450,new T.IcosahedronGeometry(1,0))
+  const fish=school(240,new T.SphereGeometry(1,7,5))
+  const frond=school(560,new T.ConeGeometry(1,2,5))
+  function put(m,c,x,y,z,w,h,d,angle=0,lean=0){
+    if(m.count===m.instanceMatrix.count)return
+    pose.position.set(x,y,z)
+    pose.scale.set(w,h,d)
+    pose.rotation.set(0,angle,lean,'YXZ')
+    pose.updateMatrix()
+    m.setMatrixAt(m.count,pose.matrix)
+    m.setColorAt(m.count++,color.set(c))
+  }
+  let last=-Infinity,cellX,cellZ,schools=[]
+  const rand=n=>{const x=sin(n*17.539+2.3)*46478;return x-Math.floor(x)}
+  function update(pos,t){
+    const u=Math.round(pos.x/16),v=Math.round(pos.z/16)
+    if(u!==cellX||v!==cellZ){
+      cellX=u;cellZ=v
+      reef.count=frond.count=0
+      schools=[]
+      for(let i=u-4;i<=u+4;i++)for(let j=v-4;j<=v+4;j++){
+        const seed=i*473+j,x=i*16+rand(seed)*12,z=j*16+rand(seed+17)*12
+        if(!wetAt(x,z)||depthMargin(x,z)<5)continue
+        const y=seaFloor({x,z})-.52
+        const offshore=x< -1104||z>1160
+        for(let n=0;n<5;n++){
+          const a=n*2.4,r=rand(seed+n)
+          put(reef,offshore?0x647881:0x536c65,x+sin(a)*n,y,z+cos(a)*n,1+r,.47+r*.51,.91+r,a)
+        }
+        for(let n=0;n<7;n++){
+          const a=n*2.4,r=rand(seed+n*2)
+          put(frond,offshore&&n%3===0?0xcf7655:n%2?0x47896c:0x76994d,x+cos(a)*3,y+.44,z+sin(a)*3,.24,.77+r,.13,a,(r-.5)*.7)
+        }
+        if(rand(seed)>.63&&depthMargin(x,z)>12)schools.push({x,y:y+3.2,z,seed})
+      }
+      for(const m of [reef,frond])if(m.count)m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true
+      last=-Infinity
+    }
+    if(t-last<.033&&t>=last)return
+    last=t
+    fish.count=0
+    for(const s of schools)for(let i=0;i<5;i++){
+      const a=s.seed+t*.32+i*.23,r=3.6+i*.44
+      const x=s.x+sin(a)*r,y=s.y+.46*sin(i*8+t*1.77),z=s.z+cos(a)*r
+      put(fish,i%3===0?0xe8b951:0x91cbcc,x,y,z,.31,.105,.083,a)
+      put(fish,0x44758b,x-.3*cos(a),y,z+.3*sin(a),.12,.137,.03,a+.52*sin(t*11+i))
+    }
+    if(fish.count)fish.instanceMatrix.needsUpdate=fish.instanceColor.needsUpdate=true
+  }
+  shoal.visible=false
+  return {shoal,update}
+}
+
 export function diveLighting(scene,sky,waterMesh,noise){
   const shallows=new T.Color(0x207b87),deep=new T.Color(0x072844),tone=new T.Color()
-  let bed
+  let bed,habitat
   let job
   function* prepare(){
     job??=riverBed(noise,waterMesh.material.uniforms.clock)
@@ -77,18 +141,22 @@ export function diveLighting(scene,sky,waterMesh,noise){
       bed=next.value
       bed.visible=false
       scene.add(bed)
+      habitat=reefLife(bed)
     }
     return bed
   }
   function update(camera,state){
     const {x,y,z}=camera.position
     const inside=y<river.y&&wetAt(x,z)
+    if(habitat)habitat.shoal.visible=inside
     if(!inside){
       if(bed)bed.visible=false
       sky.visible=true
       return
     }
     if(!bed)for(const _ of prepare()){}
+    habitat.shoal.visible=true
+    habitat.update(camera.position,waterMesh.material.uniforms.clock?.value??0)
     sky.visible=false
     bed.visible=true
     const range=T.MathUtils.smoothstep(river.y-y,0,river.depth)
@@ -100,7 +168,7 @@ export function diveLighting(scene,sky,waterMesh,noise){
     let distance=Infinity
     lamp.set(0,1e4,0)
     if(state?.craft)for(const sub of state.craft.values()){
-      if(sub.kind!=='sub'||!sub.hp||!sub.rpm)continue
+      if(sub.kind!=='sub'&&sub.kind!=='kraken'||!sub.hp||!sub.rpm)continue
       const r=camera.position.distanceToSquared(sub)
       if(r>=distance)continue
       distance=r

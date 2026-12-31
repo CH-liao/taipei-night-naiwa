@@ -11,19 +11,19 @@ const lowCars=['f1','gt1','dragster','hovercar','skycar','buggy','fang']
 const aircraft=['jet','stealth','mirage','vtol','heli','tandem','gunship','bizjet']
 const types={
   cab:['armored'],track:['railtank'],
-  marine:['boat','catamaran','sub'],
+  marine:['boat','catamaran','seawolf','sub'],
   deck:['yacht']
 }
 
-test('fixed boarding steps cover 6 models, all rows and both sides of each body',()=>{
+test('fixed boarding steps cover 7 models, all rows and both sides of each body',()=>{
   const direct=[...aircraft,'b2','amphibian','semi','ambulance','firetruck','bus','excavator']
   const fixed=Object.values(types).flat()
-  const powered=['mech','spider','skyfort','ufo','ufo2','hive','frigate']
-  assert.equal(fixed.length,6)
-  assert.equal(new Set([...direct,...fixed,...powered,...lowCars,'salvo','mammoth','apc','tank','military']).size,40)
+  const powered=['kraken','invert','mech','spider','skyfort','ufo','ufo2','hive','frigate','voidwalker']
+  assert.equal(fixed.length,7)
+  assert.equal(new Set([...direct,...fixed,...powered,...lowCars,'salvo','mammoth','apc','tank','military','falcon','tractor','storm']).size,47)
   for(const [kind,spec] of Object.entries(fleetSpecs)){
     assert.equal(!!lowCockpit(kind),lowCars.includes(kind),kind)
-    assert.equal(hasAccess(kind),direct.includes(kind)||fixed.includes(kind)||['apc','tank','military'].includes(kind)||kind==='salvo'||kind==='mammoth'||powered.includes(kind)||lowCars.includes(kind),kind)
+    assert.equal(hasAccess(kind),direct.includes(kind)||fixed.includes(kind)||['apc','tank','military','falcon','tractor','storm'].includes(kind)||kind==='salvo'||kind==='mammoth'||powered.includes(kind)||lowCars.includes(kind),kind)
     if(!fixed.includes(kind))continue
     for(let seat=0;seat<spec.seats;seat++)for(const side of [-1,1]){
       const note=kind+'#'+seat+' on '+side

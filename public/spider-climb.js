@@ -1,0 +1,100 @@
+import {roof} from './powertrain.js'
+import {nearbyWalls,ground} from './map.js'
+import {blockedByWall} from './driving.js'
+import {roadSpecs} from './rules.js'
+
+const {abs,sin,cos,sign,min,max,PI}=Math
+const reach=3.12
+// Probe the contact face, not the thickness of the solid behind it.
+// Follow touching storeys and roof caps even when the index returns them out of order.
+function facade(v){
+  const walls=nearbyWalls(v.x,v.z,8)
+  const sx=sin(v.yaw),sz=cos(v.yaw)
+  const axes=abs(sx)>abs(sz)?['x','z']:['z','x']
+  for(const axis of axes){
+    const along=axis==='x'?sx:sz
+    if(abs(along)<.45)continue
+    const side=axis==='x'?'z':'x',w=axis==='x'?'w':'d',d=axis==='x'?'d':'w'
+    const dir=sign(along)
+    const face=b=>dir*b[axis]-b[w]/2
+    const covers=b=>abs(b[side]-v[side])<=b[d]/2+.03
+    let wall,gap=4.4
+    for(const part of walls){
+      const b=part.facade??part
+      if(b.track||b.viaduct||b.signal||b.h<2.6||b[d]<3||b.base>v.y+.48||
+         b.base+b.h<v.y+2||!covers(b))continue
+      const distance=face(b)-dir*v[axis]
+      if(distance<2.8||distance>gap)continue
+      wall=b;gap=distance
+    }
+    if(!wall)continue
+    let top=wall.base+wall.h,edge=face(wall),next=wall
+    while(next){
+      const last=next
+      next=null
+      for(const part of walls){
+        const b=part.facade??part
+        if(b.track||b.viaduct||b.signal||b.base>top+.1||b.base+b.h<=top+.001||
+           b[d]<3||!covers(b))continue
+        const setback=face(b)-face(last)
+        if(abs(setback)>2.1||setback>last[w]+.1||setback< -b[w]-.1)continue
+        if(!next||b.base+b.h>next.base+next.h)next=b
+      }
+      if(next){
+        top=next.base+next.h
+        edge=min(edge,face(next))
+      }
+    }
+    return {axis,side,dir,edge:dir*edge,top,base:v.y,center:wall[side],span:wall[d]/2}
+  }
+}
+export function spiderStep(v,input,dt,occupied){
+  const throttle=!input&&v.cling?-1:input?.brake?0:input?.z||0
+  const wall=v.cling||(throttle>0&&!v.roll&&!v.fallSpeed&&facade(v))
+  if(!wall){
+    if(v.y>ground(v.x,v.z,v.y)+.6&&roof(v)<v.y-.5){
+      v.fallSpeed=min(39,(v.fallSpeed||0)+19*dt)
+      v.y=max(roof(v),v.y-v.fallSpeed*dt)
+      v.speed=v.lateral=0
+      return true
+    }
+    v.fallSpeed=0
+    return false
+  }
+  const {axis,side,dir,edge,top,base,center,span}=wall
+  const start=dir*(v[axis]-edge)
+  const rise=throttle*dt*16
+  const crest=v.y>=top-.001&&(rise>=0||start> -reach+.01)
+  const q={...v}
+  q.yaw=axis==='x'?dir*PI/2:dir>0?0:PI
+  const align=start> -reach+.001&&!crest&&v.y<top-.001
+  q[axis]=edge+dir*(crest?max(-reach,start+rise):align?max(-reach,start-dt*8):min(-reach,start+dt*8))
+  const lateral=dt*7*(input?.x||0)*(axis==='x'?-dir:dir)
+  if(abs(q[side]+lateral-center)<=span+.03)q[side]+=lateral
+  q.y=crest?top:align?v.y:min(top,max(base,v.y+rise))
+  let hit=blockedByWall(q,roadSpecs.spider,v)
+  // Leave room for an overhanging canopy without tunnelling through it.
+  // Only back out against the contact normal and never into another body.
+  if(hit&&!crest&&start< -reach-.01){
+    q[axis]=v[axis]
+    hit=blockedByWall(q,roadSpecs.spider,v)
+  }
+  if(hit&&rise>0&&!crest&&start> -reach-2.1&&hit['n'+axis]===-dir){
+    q[axis]=v[axis]-dir*dt*8
+    q.y=v.y
+    hit=blockedByWall(q,roadSpecs.spider,v)
+  }
+  if(hit||occupied(q)){
+    if(!v.cling)return false
+    v.speed=v.lateral=v.climbingSpeed=0
+    return true
+  }
+  // Don't drop through a narrow parapet while the rear feet still overlap it.
+  const progress=dir*(q[axis]-edge)
+  const cleared=crest&&progress>=1&&(roof(q)>=top-.12||progress>=6.1)
+  v.cling=q.y<=base&&throttle<0||cleared?null:wall
+  const angle=-1.47*min(1,(q.y-base)/3.5,(top-q.y)/3.5)
+  Object.assign(v,{x:q.x,y:q.y,z:q.z,yaw:q.yaw,speed:0,spin:0,lateral:0,
+    climbingSpeed:(q.y-v.y)/dt,pitchRoad:angle,bankRoad:0,spring:0,accel:0})
+  return true
+}

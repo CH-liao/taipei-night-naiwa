@@ -13,13 +13,13 @@ import {sectorLayout} from '../public/world-sectors.js'
 
 const dt=1/30
 test('expanded ground, flight, navigable water, immutable draw sectors and separate cells',()=>{
-  assert.deepEqual(bounds,{minX:-1500,maxX:1500,minZ:-1500,maxZ:1500})
-  assert.deepEqual(airBounds,{minX:-2000,maxX:2000,minZ:-2000,maxZ:2000,maxY:500})
-  assert.equal(water[0].d,3000)
+  assert.deepEqual(bounds,{minX:-2000,maxX:2000,minZ:-2000,maxZ:2000})
+  assert.deepEqual(airBounds,{minX:-2500,maxX:2500,minZ:-2500,maxZ:2500,maxY:500})
+  assert.equal(water[0].d,4000)
   const cells=sectorLayout()
-  assert.equal(cells.length,486)
+  assert.equal(cells.length,753)
   for(const c of cells){
-    assert.ok(c.land.length||c.roads.length||c.boxes.length)
+    assert.ok(c.land.length||c.roads.length||c.boxes.length||c.features.some(a=>a.id==='rig'||a.id==='abyss'))
     for(const b of c.boxes)assert.ok(nearbyWalls(b.x,b.z).includes(b))
   }
 })
@@ -71,7 +71,7 @@ test('tunnel, bridge decks, underpasses, mountain terrain and disjoint vertical 
   assert.equal(ground(96,-480,0),0)
   assert.equal(ground(-448,192,0),0)
   assert.equal(ground(-448,192,8),8)
-  for(const [x,z,y] of [[96,-480,0],[-448,192,8],...riverZ.map(z=>[-156,z,6]),[-295,432,bridgeY(-295)],[-448,730,expressY(730)]]){
+  for(const [x,z,y] of [[96,-480,0],[-448,192,8],...riverZ.map(z=>[-156,z,13.2]),[-295,432,bridgeY(-295)],[-448,730,expressY(730)]]){
     assert.ok(Math.abs(traceWall({x,y:y+2,z},{x:0,y:-1,z:0})-2)<.001)
     assert.ok(traceWall({x,y:y-3,z},{x:0,y:1,z:0})<3)
   }
@@ -200,7 +200,7 @@ test('garages route through both ramps with solid ceilings and no cross-level gr
 test('airport and harbour staff share frog rig and react to occupied local craft',()=>{
   const models=new Set(warmFrogs()),styles=new Set()
   for(const [job,x,z,kind] of [['airport',463,-737,'heli'],['port',-277,692,'boat']]){
-    const w=new World(),p=w.add('pilot','pilot')
+    const w=new World(()=>0),p=w.add('pilot','pilot')
     Object.assign(p,{x,y:0,z})
     w.step(dt)
     const actor=w.npcs.find(n=>n.job===job&&n.role==='ped'&&Math.hypot(n.x-x,n.z-z)<152)
@@ -226,7 +226,7 @@ test('rain reaches the open road but not underground aisles, halls, canopies or 
     assert.equal(sheltered({x,y,z}),true)
     assert.equal(sheltered({x,y:155,z}),false)
   }
-  for(const [x,y,z] of [[96,2,-480],[-448,10,288],[-155,8,432],[720,-1,-224]]){
+  for(const [x,y,z] of [[96,2,-480],[-448,10,288],[-155,15,432],[720,-1,-224]]){
     assert.equal(sheltered({x,y,z}),false)
   }
 })

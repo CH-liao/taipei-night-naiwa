@@ -1,3 +1,4 @@
+import {seabed} from './abyss.js'
 import {fighter} from './gunnery.js'
 import {depthMargin} from './world-coast.js'
 // 120 Hz controls used on both sides of the wire. Do not store state in
@@ -26,6 +27,11 @@ export const initialTrim={
   hovercar:[19,12,28,1.84,9],skyfort:[14,10,20,1.42,10],ufo2:[24.3,18.9,29.7,2.05,32.4],ufo:[22.95,20.25,27,2.02,29.7],heli:[16,10,18,1.6,10],jet:[18,1.6,18,1.27,30],boat:[16,5,28,1.9,0],hoverbike:[27,14,28,2.52,13]
 }
 const trim={
+  lumen:[25,4.9,21,2.83,0,28,.31,.17],
+  invert:[18,11,22,1.94,21,41,.17,.08],
+  kraken:[6.17284,4,10.41667,1.186824,16,27,.14,.12],
+  voidwalker:[15.4321,12,23.14815,2.00713,32,56,.22,.09],
+  seawolf:[16.4,4.8,21,1.67,0,0,.148,.154],
   frigate:[6.8,1.12,7.7,.74,0,0,.049,.21],
   hive:[11,8,16,1.55,22,38,.09,.36],
   mirage:[15.8,1.93,19,1.96,42,63,.71,.097],
@@ -75,7 +81,7 @@ export function craftTune(v){
 const foldedRatio=.54
 // km/h. A partial nacelle transition or firing limit changes the cruise speed,
 // but the pilot still gets the full boost increment in that configuration.
-const nitroTop={heli:260,jet:510,mirage:607,stealth:614,gunship:313.5,jetpack:200,hive:230}
+const nitroTop={voidwalker:340,heli:260,jet:510,mirage:607,stealth:614,gunship:313.5,jetpack:200,hive:230}
 const minimumBoost=80/3.6
 export function boostedLimit(v,active=v.boost>0){
   const cruise=specialAirLimit(v),k=v.kind
@@ -101,6 +107,7 @@ export function wheelBrake(v,brake){
 export function specialAirLimit(v){
   const k=v.kind
   if(fighter(k))return craftSpecs[k].speed*(k==='vtol'?.82+.18*(v.deploy||0):1)
+  if(k==='voidwalker')return craftTune(v).speed
   if(k==='hive'||k==='gunship'||k==='heli'||k==='jetpack')return craftSpecs[k].speed
   if(k==='hoverbike')return v.bikeFiring?150/3.6:craftSpecs[k].speed
   if(k!=='hovercar'&&k!=='skycar')return Infinity
@@ -122,7 +129,7 @@ export function craftLoadRatio(v,s){
 }
 // Rotation needs a sustained roll. Separate this from low-speed lift in flight.
 const wingLoad={mirage:17,stealth:20,bizjet:25,vtol:18,b2:23}
-const rotate={mirage:57,jet:59,stealth:61,bizjet:27,vtol:56,b2:31}
+const rotate={mirage:57,jet:59,stealth:61,bizjet:27,vtol:56,b2:42}
 // Ground roll in m/s², blended into normal thrust above 200 km/h.
 // Airborne throttle, braking and reverse do not share the launch curve.
 const runwayDrive={jet:13.875,stealth:12.75,mirage:13,vtol:14.5}
@@ -135,12 +142,11 @@ export const rotationSpeed=v=>rotate[v.kind]/Math.sqrt(craftLoadRatio(v,craftSpe
 const control=(key)=>key?1:0
 export const seaFloor=v=>{
   // Shelving river banks leave less dive room close to the quay.
-  const margin=depthMargin(v.x,v.z)
-  return river.y-max(.08,river.depth-.72)*clamp((margin-1.5)/18,.16,1)
+  return seabed(v.x,v.z)
 }
 
 function sail(v,s,h,vertical,power,pace,load,ascent,thrust){
-  if(v.kind==='sub'){
+  if(v.kind==='sub'||v.kind==='kraken'){
     // Zero command holds depth and vents on pilot loss.
     const desired=power?vertical*ascent:ascent*.58
     v.vy=slew(v.vy,desired,thrust*h)
@@ -163,7 +169,7 @@ function sail(v,s,h,vertical,power,pace,load,ascent,thrust){
 }
 
 export function marineHeight(v,h,onImpact){
-  const submerged=v.kind==='sub',floor=submerged?seaFloor(v):river.y-.28
+  const submerged=v.kind==='sub'||v.kind==='kraken',floor=submerged?seaFloor(v):river.y-.28
   const next=v.y+v.vy*h
   if(next<floor&&v.vy<0&&submerged)onImpact(-v.vy*1.7,null)
   v.y=clamp(next,floor,river.y+(submerged?0:1.7))
@@ -174,8 +180,8 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   const kind=v.kind,s=newCraft[kind],i=input??idle
   const {speed:limit,drive,roadDrive,roadYaw,coast,brake,yawRate,climb,thrust,roll,slip}=craftTune(v)
   const jet=s.runway,grounded=v.grounded,car=kind==='skycar',pack=kind==='jetpack'
-  const hover=kind==='maglev',rotor=kind==='tandem'||kind==='gunship'
-  const plane=kind==='vtol',sub=kind==='sub',yacht=kind==='yacht'||kind==='frigate'
+  const hover=kind==='maglev'||kind==='lumen',rotor=kind==='tandem'||kind==='gunship'
+  const warp=kind==='voidwalker',plane=kind==='vtol',sub=kind==='sub'||kind==='kraken',yacht=kind==='yacht'||kind==='frigate'
   const mode=v.mode?1:0,prior=v.speed
   const vertical=control(i.jump)-control(i.crouch)
   const throttle=clamp(i.z||0,-1,1),turn=clamp(-(i.x||0),-1,1)
@@ -193,13 +199,13 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   const empty=pack&&v.energy<=0
   const cap=min(ceiling,limit*(plane?.82+.18*transition:car?foldedRatio+(1-foldedRatio)*wing:1))
   const forwardOnly=!grounded&&(jet||plane&&transition>.8)
-  const target=empty?0:throttle>0?min(ceiling,cap*throttle*(i.flight&&i.sprint?1.18:i.sprint||i.flight?1:.8)):
+  const target=empty?0:throttle>0?warp?Math.min(ceiling,v.boost>0?94.444444:limit)*throttle:min(ceiling,cap*throttle*(i.flight&&i.sprint?1.18:sub||i.sprint||i.flight?1:.8)):
     throttle*(forwardOnly?0:jet?4:sub?5:s.marine?4:car?9:10)
   // Flight separates the service brake from the accelerator.
   const stop=forwardOnly&&throttle<0||i.flight&&i.brake||i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast
   const torque=car&&grounded?roadDrive:drive
-  const power=throttle>0?takeoffThrust(v,forwardThrust(i,prior,target,torque)):torque
+  const power=warp?(v.boost>0?31:i.sprint?forwardThrust(i,prior,target,drive):drive):throttle>0?takeoffThrust(v,forwardThrust(i,prior,target,torque)):torque
   const acceleration=(stop?wheelBrake(v,brake):throttle?power:resistance)*mass
   // At the dock, slow before making contact. Reverse remains available.
   let thrustLimit=1
@@ -215,10 +221,10 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   const rate=rotor?1.12:jet?.91:2.35
   const demand=kind==='catamaran'?abs(throttle):max(pace,abs(throttle)*.78)
   if(!rotor)v.rpm=slew(v.rpm,input&&!empty?.44+.56*demand:0,h*rate)
-  const strafe=(rotor||pack)&&i.jump&&i.crouch
+  const strafe=(rotor||pack||warp)&&i.jump&&i.crouch
   const road=car&&wing<.96&&grounded
   const wheelSteer=(jet&&grounded||road)
-  let authority=1-(v.assist!=null?0:jet?.51:kind==='catamaran'?.65:.31)*pace*pace
+  let authority=warp?1-.373913*pace:1-(v.assist!=null?0:jet?.51:kind==='catamaran'?.65:.31)*pace*pace
   // Taxi steering already carries the speed sign. Apply it exactly
   // once to free-turning craft as well, without reversing strafing.
   if(wheelSteer)authority*=clamp(v.speed/8,-1,1)
@@ -234,14 +240,14 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   v.spin=damp(v.spin,strafe?0:v.steer*authority*(road?roadYaw:yawRate),(armedRotor?(turn?15:22):yacht?2.3:kind==='mirage'?7.2:jet?4:8)*mass,h)
   v.yaw=atan2(sin(v.yaw+v.spin*h),cos(v.yaw+v.spin*h))
   const drift=hover&&i.brake
-  const slide=strafe?turn*(pack?12:6):-v.spin*v.speed*(road?.037:drift?.37:slip)
+  const slide=strafe?turn*(warp?22:pack?12:6):-v.spin*v.speed*(road?.037:drift?.37:slip)
   v.lateral=damp(v.lateral,slide,strafe&&pack?9:drift?1.75:wheelSteer?15:armedRotor?8:yacht?2.3:5.2,h)
   if(s.marine){
     sail(v,s,h,vertical,input&&!v.returning&&!v.expired,pace,load,climb,thrust)
   }else{
     const floor=surface??ground(v.x,v.z,v.y)
     const height=max(0,v.y-floor)
-    let lift=vertical*climb
+    let lift=warp?(vertical<0?-38:vertical*climb)*mass:vertical*climb
     // Start flaring early enough to brake from full vertical travel.
     if(kind==='hive'&&vertical<0)lift=-min(climb,Math.sqrt(2*thrust*max(0,height-.18)+9))
     if(jet){
@@ -273,10 +279,11 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
 }
 
 const thrustTypes={
+  lumen:'光軌雙環',invert:'反重力碟',kraken:'八足水噴射',
   hovercar:'磁浮推進器',skyfort:'四聯升力艙',ufo2:'重力稜鏡',ufo:'環形升力器',heli:'單主旋翼',jet:'雙渦輪',boat:'船外機',hoverbike:'單渦輪',
   b2:'飛翼雙流道',stealth:'埋入式噴射',gunship:'重型主旋翼',bizjet:'尾置雙發',tandem:'串列雙旋翼',
   vtol:'傾轉雙風扇',skycar:'輪驅／四點升力',jetpack:'背負雙噴筒',maglev:'雙磁環',
-  frigate:'雙軸推進',hive:'環形反重力',mirage:'雙渦輪',jetski:'水噴射',yacht:'雙軸螺槳',catamaran:'雙體噴流',sub:'雙側推進器'
+  seawolf:'水翼雙噴流',voidwalker:'雙反重力環',frigate:'雙軸推進',hive:'環形反重力',mirage:'雙渦輪',jetski:'水噴射',yacht:'雙軸螺槳',catamaran:'雙體噴流',sub:'雙側推進器'
 }
 // Unloaded command limits. At speed the effective turn rate is reduced,
 // and additional passengers, payload and contact friction affect acceleration.

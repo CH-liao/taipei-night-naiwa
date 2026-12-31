@@ -135,7 +135,7 @@ function collision(kind,obstacle,speed=16){
   w.npcs=[]
   // At the compact intersection the aft deck starts across the opposite pole.
   const post=kind==='hive'?breakawayPost('s23'):poles.find(q=>q.kind==='pole'&&(kind==='skyfort'?q.x===-102.86&&q.z===62:q.x===-6.86&&q.z===-34))
-  if(kind==='frigate'){
+  if(marine(kind)){
     // The ocean starts at x=-1104. Keep the ship on its own side of the quay.
     Object.assign(v,{x:-1104-half-.8,y:0,z:536,yaw:PI/2})
     warm(kind,tick)
@@ -197,7 +197,7 @@ function range(kind){
   w.npcs=[]
   Object.assign(v,{x:300,y:0,z:-940,yaw:PI/2})
   Object.assign(target,{x:kind==='skyfort'||kind==='hive'?343:330,y:0,z:-940,yaw:0})
-  if(kind==='frigate'){
+  if(marine(kind)){
     Object.assign(v,{x:-1148,z:536})
     Object.assign(target,{x:-1098,z:536})
     for(let i=0;i<30;i++)tick({yaw:PI/2})
@@ -219,7 +219,7 @@ function range(kind){
     const a=metres/hypot(dx,dy,dz)
     offAxis=hypot(shot.x+dx*a-point.x,shot.y+dy*a-point.y,shot.z+dz*a-point.z)
   }
-  return {shots:shots.length,confirmations:plates.length,loss:before-vehicleHealth(target),
+  return {towed:v.towing===target.id,shots:shots.length,confirmations:plates.length,loss:before-vehicleHealth(target),
     point,offAxis,metres,burst:!!hit,broken:!!target.broken}
 }
 
@@ -257,8 +257,8 @@ export function auditKind(kind){
     result.service=service(kind)
     result.range=range(kind)
     if(!craftSpecs[kind])result.blocked=blockedBarrel(kind)
-    if(guided(kind)&&kind!=='jet'&&kind!=='stealth')result.verticalStart=liftOff(kind)
-    result.impacts=kind==='frigate'?{quay:collision(kind,'quay')}:Object.fromEntries(['sedan','pole','wall'].map(key=>[key,collision(kind,key)]))
+    if(guided(kind)&&craftSpecs[kind]&&kind!=='jet'&&kind!=='stealth')result.verticalStart=liftOff(kind)
+    result.impacts=marine(kind)?{quay:collision(kind,'quay')}:Object.fromEntries(['sedan','pole','wall'].map(key=>[key,collision(kind,key)]))
     if(kind==='hoverbike')result.impacts.fastPole=collision(kind,'pole',32)
   }
   return result

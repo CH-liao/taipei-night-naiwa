@@ -115,11 +115,17 @@ export function projectileTrails(options={}){
       if(!style||paths.size>=capacity)return
       path=free.pop()??{points:Array.from({length:standardSamples},()=>({}))}
       if(style===tankShell)while(path.points.length<tankSamples)path.points.push({})
+      path.warpSeq=0
       path.style=style
       path.first=path.count=0
       path.impact=false
       path.bore=null
       paths.set(id,path)
+    }
+    if(p.warpSeq&&p.warpSeq!==path.warpSeq){
+      path.first=path.count=0
+      path.warpSeq=p.warpSeq
+      path.bore=null
     }
     const {points,first,count}=path,samples=points.length
     if(count){
@@ -153,6 +159,7 @@ export function projectileTrails(options={}){
   // Preserve the two ends even on a close impact between snapshots.
   // Ignore hitscan flashes, local previews, web/venom and hand throws.
   function trail(p,fast){
+    if(p.voidShot)return plasma
     if(p.airCannon)return airTracer
     if(p.chain||p.voice==='chain')return rotary
     if(p.plasma)return plasma

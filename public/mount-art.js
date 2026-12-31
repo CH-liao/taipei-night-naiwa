@@ -1,8 +1,9 @@
 import {ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
+import {red} from "./coach.js"
 import {sides,parts,carbon,dark,enamel,amber,steel,cyan,gold,white,disc,Y,loft,hull,tube} from './utility-kit.js'
 
 const olive=0x434b3c,sand=0x948363,black=0x272b28,clay=0x79604b
-const {sin,cos,min,max}=Math
+const {sin,cos,min,max,PI}=Math
 
 // Twin peaks and a split gold line, stamped directly on both cheek plates.
 function badge(m,x,y,z,r){
@@ -127,6 +128,22 @@ export function roofMount({kind,m,moving}){
   t.add(0x79a0bc,.177,.211,-.119,.123,.086,.04)
   t.add(black,-.34,.286,-.385,.021,.453,.021)
   t.add(amber,-.34,.518,-.385,.029,.049,.029)
+  if(kind==='falcon'){
+    for(const side of sides){
+      for(const [z,r,d] of [[.23,.11,.48],[1,.067,1.5],[1.76,.09,.2]])
+        b.add(carbon,side*.19,0,z,r*2,r*2,d)
+      b.add(steel,side*.48,0,.28,.23,.23,1.2)
+      b.add(red,side*.48,0,.89,.12,.12,.03)
+    }
+    return
+  }
+  if(kind==='tractor'){
+    for(let j=0;j<16;j++){
+      const a=j*PI/8
+      b.add(0xae72ff,.28*cos(a),.28*sin(a),1.22,.084,.12,.21,0,0,a)
+      b.add(carbon,.36*cos(a),.36*sin(a),1.12,.09,.16,.43,0,0,a)
+    }
+  }
   const r=heavy?.078:.042
   loft(b,black,[[-.169,0,.117,.117],[.243,0,.115,.115],[.325,0,r,r],[length,0,r*.71,r*.71]],0,10)
   for(let i=0;i<(heavy?5:3);i++)disc(b,steel,0,0,.389+i*.116,r*2.37,.054,r*2.37,Y)
@@ -144,7 +161,9 @@ export function chinPod(kind,m,part){
   const w=bike?.074:kind==='skycar'?.091:kind==='stealth'?.213:.164
   // A vertical bearing connects the fixed belly to the yaw joint.
   const rise=({heli:.61,tandem:.82,bizjet:.83,ufo:.56,jet:.54,stealth:.61,vtol:.82,mirage:.48,b2:.49})[kind]??(bike?.22:.39)
-  if(kind==='ufo'){
+  if(kind==='voidwalker'){
+    m.rail(steel,[0,.78,4.2],[0,.45,4.62],.13,.09)
+  }else if(kind==='ufo'){
     // The emitter tracks the outer rim, clear of the cabin in either hemisphere.
     const cradle=parts(),pin=hardpoints[kind][3]
     cradle.rail(carbon,[0,0,2.18],[0,0,pin],.12,.097)
@@ -170,6 +189,16 @@ export function chinPod(kind,m,part){
     const base=parts()
     base.rail(steel,[0,0,0],[0,.09,-.21],.074,.08)
     part('bearing',base,[x,y,z])
+  }
+  if(kind==='voidwalker'){
+    t.add(0xac83ff,0,0,0,.22,.18,.21)
+    t.add(carbon,0,0,.07,.86,.13,.16)
+    for(const side of sides){
+      t.add(0x6945a9,side*.39,0,length/2,.145,.14,length)
+      t.add(cyan,side*.39,.071,length*.55,.08,.02,length*.8)
+    }
+    part('turret',t,[x,y,z])
+    return
   }
   loft(t,steel,[[-.06,0,w*.661,w*.683],[length*.186,0,w*.627,w*.598],[length*.238,0,r,r],[length-.012,0,r*.84,r*.84]],0,10)
   for(let i=0;i<3;i++)disc(t,carbon,0,0,length*(.321+.113*i),r*2.632,length*.045,r*2.632,Y)

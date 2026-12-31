@@ -1,3 +1,4 @@
+import {sites} from './exploration.js'
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import {parking,solids,bridgeY,riverZ,expressY} from './world-regions.js'
@@ -86,8 +87,9 @@ function ridge(x,z){
   // vertex, including the next cell beyond the driveway and retaining walls.
   const river=waterways[0]
   if(abs(x-river.x)<river.w/2+62&&abs(z-river.z)<river.d/2+55)return river.y-river.depth-2
-  const underground=abs(x-96)<85&&abs(z+480)<160||parking.some(p=>abs(x-p.x)<92&&abs(z-p.z)<96)
-  return (underground?-10:-.84)+T.MathUtils.smoothstep(d,20,96)*(103+18*sin(x*.061+z*.035)+12*cos(z*.077-x*.036))
+  const underground=abs(x-1670)<190&&abs(z+710)<154||abs(x-96)<85&&abs(z+480)<160||parking.some(p=>abs(x-p.x)<92&&abs(z-p.z)<96)
+  const interior=abs(x-1679)<110&&abs(z+1444)<110||sites.some(s=>abs(x-s.x)<s.w/2+90&&abs(z-s.z)<s.d/2+90)||x>=330&&x<750&&abs(z+1650)<78
+  return (interior?-24:underground?-10:-.84)+T.MathUtils.smoothstep(d,20,96)*(103+18*sin(x*.061+z*.035)+12*cos(z*.077-x*.036))
 }
 
 export function beacons({box,bulb,bloom}){
@@ -190,7 +192,7 @@ function rainStreaks(random){
           if(middle.y-.21<road-.91)opacity=0.;
         }
         if(middle.x>=-336.03&&middle.x<=.03&&(${riverZ.map(z=>'abs(middle.z-('+z+'.))<9.01').join('||')})){
-          float bridge=6.*clamp(min(middle.x+336.,-middle.x)/72.,0.,1.);
+          float bridge=clamp((min(middle.x+336.,-middle.x)-12.)*.22,0.,13.2);
           if(middle.y-.21<bridge-.76)opacity=0.;
         }
         for(int j=0;j<coverCount;j++){
@@ -265,18 +267,45 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
   scene.add(freezeTransform(countryside(random)),rain)
   const uniforms=water.material.uniforms
   const dusk=new T.Color(0x3b4853),day=new T.Color(0xb7cdce),fog=new T.Color(0x899a9d)
-  const skyDay={value:0},skyRain={value:0}
+  const skyDay={value:0},skyRain={value:0},clock={value:0},lightning={value:0}
   sky.material.onBeforeCompile=shader=>{
-    shader.uniforms.daylight=skyDay
-    shader.uniforms.showers=skyRain
-    shader.uniforms.horizon={value:scene.fog.color}
-    shader.fragmentShader='uniform float daylight; uniform float showers; uniform vec3 horizon;\n'+
-      shader.fragmentShader.replace('#include <opaque_fragment>',`
-        vec3 noon=mix(vec3(.51,.62,.66),vec3(.08,.29,.54),smoothstep(.15,.82,vMapUv.y));
-        float ridges=smoothstep(.16,.32,vMapUv.y);
-        outgoingLight=mix(outgoingLight,mix(outgoingLight*.73+.062,noon,ridges),daylight);
-        outgoingLight=mix(outgoingLight,vec3(.024+.22*daylight),showers*.51);
-        // At zero elevation the dome's vertical UV is .20635. Match the
+    Object.assign(shader.uniforms,{daylight:skyDay,showers:skyRain,horizon:{value:scene.fog.color},
+      cloudNoise:uniforms.noise,skyTime:clock,bolt:lightning})
+    shader.fragmentShader=`
+    uniform float daylight,showers,skyTime,bolt;
+    uniform sampler2D cloudNoise;
+    uniform vec3 horizon;
+    float vapour(vec2 uv){
+      vec2 grid=fract(uv);
+      return texture2D(cloudNoise,(floor(uv)+grid*grid*(3.-2.*grid)+.5)/256.).r;
+    }
+    `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float h=vMapUv.y,az=vMapUv.x*6.2831853;
+      float elevation=(h-.20635)*1.9792;
+      vec3 skyDir=vec3(cos(az)*cos(elevation),sin(elevation),sin(az)*cos(elevation));
+      vec2 wind=vec2(.046,.014)*skyTime;
+      vec2 p=skyDir.xz*3.1/max(.12,skyDir.y+.04)+wind;
+      float density=.54*vapour(p)+.26*vapour(p*2.17+wind)+.14*vapour(p*5.1)+.06*vapour(p*13.);
+      float cover=smoothstep(.51-.34*showers,.73-.27*showers,density);
+      vec3 sunDir=normalize(vec3(cos(skyTime*.008727),.25+.92*daylight,sin(skyTime*.008727)));
+      float sun=max(0.,dot(skyDir,sunDir));
+      vec3 noon=mix(vec3(.58,.8,.97),vec3(.034,.245,.69),smoothstep(.22,.91,h));
+      noon+=vec3(1.,.82,.56)*(.54*pow(sun,24.)+1.4*pow(sun,780.)+smoothstep(.99945,.9998,sun));
+      float duskTint=daylight*(1.-daylight)*4.;
+      noon+=vec3(.78,.19,.032)*duskTint*(1.-smoothstep(.22,.61,h));
+      outgoingLight=mix(outgoingLight,noon,daylight*smoothstep(.19,.285,h));
+      vec3 cloud=mix(vec3(.044,.066,.11),vec3(1.,.974,.94),daylight);
+      cloud*=mix(1.2,.72,density)*(1.-.77*showers);
+      outgoingLight=mix(outgoingLight,cloud,cover*smoothstep(.21,.34,h)*(.45+.55*max(daylight,showers)));
+      outgoingLight*=1.-showers*.45;
+      if(bolt>0.){
+        float x=fract(vMapUv.x+.21*floor(skyTime/8.)+.5)-.5;
+        float arc=x+.007*sin(76.*h)+.002*sin(381.*h)+.0008*sin(946.*h);
+        float flash=(1.-smoothstep(.01,.14,abs(x)))*cover;
+        float fork=min(abs(arc),abs(arc-.27*max(0.,.43-h)));
+        outgoingLight+=vec3(.57,.74,1.)*bolt*(.28*flash+(1.-smoothstep(.00034,.0013,fork))*smoothstep(.27,.36,h)*(1.-smoothstep(.42,.61,h)));
+      }
+            // At zero elevation the dome's vertical UV is .20635. Match the
         // very same fog colour applied to distant geometry on both sides.
         outgoingLight=mix(horizon,outgoingLight,smoothstep(.203,.262+.065*daylight,vMapUv.y));
         #include <opaque_fragment>
@@ -290,7 +319,10 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
     const daylight=1-night,up=T.MathUtils.smoothstep(camera.position.y,12,89)
     skyDay.value=weather.ambient.value=uniforms.skyLight.value=daylight
     skyRain.value=weather.rain.value=uniforms.rainfall.value=strength
-    key.intensity=1.99+daylight*1.49-strength*.65
+    clock.value=conditions.seconds??time
+    const pulse=clock.value%8-4
+    lightning.value=(conditions.storm??0)*Math.max(0,1-Math.abs(pulse)/.26)
+    key.intensity=.23*lightning.value+1.99+daylight*1.49-strength*.65
     rim.intensity=1.38-.44*daylight-strength*.23
     ambient.intensity=1.34+.89*daylight+mist*.14
     scene.fog.density=(.0072+.0022*strength+.0035*mist-.0007*daylight)*(1-.37*up)*(1-.67*T.MathUtils.smoothstep(camera.position.y,95,490))
@@ -301,12 +333,13 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
     // Open coast, runways and hills have longer sight lines. Preserve
     // the weather response and the existing camera draw distance.
     const outer=T.MathUtils.smoothstep(Math.max(Math.abs(cx),Math.abs(cz)),880,1110)
+    scene.fog.density*=1-.26*up*(.74+.26*strength)
     scene.fog.density*=1-.23*outer*(1-.65*strength)*(1-.84*mist)*(1-.53*up)
     scene.fog.density*=1-.34*avenue*(1-.5*strength)*(1-.55*mist)
     scene.fog.color.copy(dusk).lerp(day,daylight).lerp(fog,mist*.53+strength*.24)
     scene.background.copy(scene.fog.color)
     rain.geometry.setDrawRange(0,detail===0?1980:detail===1?600:240)
-    rain.visible=!rainReady||strength>.02
+    rain.visible=camera.position.y>=-.52&&(!rainReady||strength>.02)&&!(camera.position.y<0&&cx>=1570&&cx<=1770&&cz>=-770&&cz<=-682)
     rainReady=true
     rain.material.uniforms.clock.value=time
     rain.material.uniforms.intensity.value=strength

@@ -1,3 +1,4 @@
+import {inBounds} from './public/world-coast.js'
 import {validKit,quote} from './public/sport-package.js'
 import {acceptsFleetStop} from './public/fleet-contracts.js'
 import {roadSpecs,carPrices,fleetSpecs,marine} from './public/rules.js'
@@ -27,7 +28,7 @@ export function command(room,id,op,value,now=Date.now()){
     if(!p.team)return
     if(value===null){p.pin=null;return}
     const {x,y,z}=value??{}
-    if(!Number.isFinite(x)||!Number.isFinite(z)||x<bounds.minX||x>bounds.maxX||z<bounds.minZ||z>bounds.maxZ)return
+    if(!Number.isFinite(x)||!Number.isFinite(z)||!inBounds({x,z}))return
     // Preserve legacy two-coordinate markers. Never copy client labels,
     // ownership or delivery metadata into the crew's shared destination.
     if(y==null)p.pin={x:Math.round(x),z:Math.round(z)}

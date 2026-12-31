@@ -9,7 +9,7 @@ import {parkedCraft,navigate} from '../public/flight.js'
 import {flies} from '../public/flight-input.js'
 import {displayDrive} from '../public/driver-prediction.js'
 
-const kinds=Object.keys(craftSpecs).filter(flies),dt=1/30
+const kinds=Object.keys(craftSpecs).filter(k=>flies(k)&&k!=='invert'),dt=1/30
 function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.52,alt=70,aim=false,aspect=1.6,interval=2,follow=false,climb=false,sprint=false}={}){
   const v=parkedCraft({kind,x:kind==='mirage'?-1300:1300,y:alt,z:-700,yaw:0},700)
   Object.assign(v,{grounded:false,speed:craftSpecs[kind].speed,extension:1,rpm:1,mode:1,deploy:1})

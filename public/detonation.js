@@ -34,7 +34,7 @@ export function detonation(world,scene=world){
     const q=pool[cursor++%pool.length],{x,y,z}=e
     const wet=e.material==='water'||water.some(w=>abs(x-w.x)<w.w/2&&abs(z-w.z)<w.d/2&&y<w.y+.4)
     const speed=Math.hypot(e.vx||0,e.vz||0)||1
-    Object.assign(q,{x,y,z,age:0,wet,salvo:!!(e.salvoRocket||e.skyStrike),floor:wet?water[0].y:ground(x,z,y),scale:e.skyStrike?2.4:e.airCannon?.603:e.micro?.148:min(e.shotDown?2.4:1.55,max(.28,(e.radius||4)/5)),
+    Object.assign(q,{x,y,z,age:0,wet,bomb:!!e.bomb,salvo:!!(e.salvoRocket||e.skyStrike),floor:wet?water[0].y:ground(x,z,y),scale:e.bomb?3.2:e.skyStrike?2.4:e.airCannon?.603:e.micro?.148:min(e.shotDown?2.4:1.55,max(.28,(e.radius||4)/5)),
       dx:(e.vx||0)/speed,dz:(e.vz||0)/speed,metal:e.metal||e.wreck,glass:e.material==='glass',wreck:e.wreck})
     return wet
   }
@@ -48,6 +48,21 @@ export function detonation(world,scene=world){
       q.age+=dt
       if(!wet&&y-floor<s*2.4)ash.add(0x160f10,x,floor+.014,z,1.9*s*min(1,life-a),.012,1.5*s*min(1,life-a))
       if(a>3.6)continue
+      if(q.bomb&&!wet&&a<2.3){
+        // A rising core and a low, curling skirt stay legible from overhead.
+        const f=Math.min(1,a*3.7),lift=1-Math.exp(-a*1.6)
+        for(let j=0;j<(economy?7:14);j++){
+          const u=2.4*j+lift*.54,r=f*(2+noise[j]*9.8)
+          const px=x+r*sin(u),pz=z+r*cos(u),py=y+1+lift*(3+noise[j+3]*6)
+          const size=(2.7+noise[j+1]*2.2)*(.58+.42*f)*(1-a/1.42)
+          if(size>0)fire.add(hot[j%4],px,py,pz,size,size*(1.36+noise[j]*lift),size,null,.8)
+          if(a>.34){
+            const puff=(2.5+noise[j]*3)*Math.min(1,(a-.34)*2,2.3-a)
+            smoke.add(smokeColors[j%4],px,py+3*a,pz,puff,puff*1.18,puff)
+          }
+        }
+        if(a<1.21)fire.add(0xffb332,x,y+2+lift*4,z,6*(1-a/1.21),4+3*f,6*(1-a/1.21),null,.71)
+      }
       if(q.salvo&&a<.68){
         const fade=1-a/.68,glow=steady?.5:1
         if(a<.33)flare.add(wet?0xcdfaff:0xffefad,x,y+1,z,s*(2.65-6*a),s*(2.8-6*a),s*(2.65-6*a),null,glow*(1-a/.33))

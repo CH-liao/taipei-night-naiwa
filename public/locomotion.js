@@ -1,3 +1,5 @@
+import {passageStop} from './lab-passages.js'
+import {poolAt,inShaft} from './exploration.js'
 import {isRiver} from './world-coast.js'
 import {cornerDistance} from './sky-collision.js'
 import {trackTop} from './rides.js'
@@ -33,6 +35,9 @@ function overlaps(a, wall) {
 }
 
 export function supportHeight(a, previous = a.y, changes, vehicles) {
+  // The lift moves riders before walking. Preserve its sampled height during
+  // local prediction instead of snapping grounded feet to the pit bottom.
+  if(inShaft(a.x,a.z)&&!a.airborne&&a.y>=-16&&a.y<=0)return a.y
   let floor = ground(a.x, a.z, previous)
   const step=crossing(a.x,a.z,bodyRadius(a),changes,previous,playerHeight(a))
   if(step>0&&Number.isFinite(step))floor=max(floor,step)
@@ -136,7 +141,7 @@ export function movePlayer(a, input, dt, actors, vehicles, state = {}, changes,t
     const sprint=travel.sprint&&!a.crouch&&!a.aim&&!dodge
     const { x, z } = dodge ? { x: Math.sin(roll), z: Math.cos(roll) } : walkAxes(travel)
     const scale=a.weapon===WEAPON.GATLING?(input.fire?.4:.7):1
-    const speed = dodge ? 10 : scale*(a.crouch ? 2.2 : a.aim ? (categoryOf(a.weapon)===2?3.25:2.7) : sprint ? sprintSpeed : 4.5)
+    const speed = poolAt(a.x,a.z)?1.86:dodge ? 10 : scale*(a.crouch ? 2.2 : a.aim ? (categoryOf(a.weapon)===2?3.25:2.7) : sprint ? sprintSpeed : 4.5)
     const ox=a.x,oz=a.z
     // Integrate the ramp, including the constant-velocity remainder. A
     // render substep and a full server step cover the same distance.
@@ -156,6 +161,7 @@ export function movePlayer(a, input, dt, actors, vehicles, state = {}, changes,t
     const mx=(oldX+dx*blend)*seconds,mz=(oldZ+dz*blend)*seconds
     if(!mx&&!mz)continue
     walkBody(a,mx,mz,actors,vehicles,null,changes,true,approaching,from)
+    if(a.y< -2)passageStop(a,ox,oz)
     if(abs(a.x-ox-mx)>.0001)a.walkX=0
     if(abs(a.z-oz-mz)>.0001)a.walkZ=0
     if(dodge)a.walkX=a.walkZ=0
@@ -163,7 +169,7 @@ export function movePlayer(a, input, dt, actors, vehicles, state = {}, changes,t
     if(sprint&&(x||z)&&moved>seconds*.01)ran=true
     if(moved>seconds*.01)a.speed=dodge?10:hypot(a.walkX,a.walkZ)
   }
-  const floor = submerged(a.x,a.z,max(from,a.y))&&(!isRiver(a.x,a.z)||a.x>=westLip(a.z)) ?
+  const floor = !poolAt(a.x,a.z)&&submerged(a.x,a.z,max(from,a.y))&&(!isRiver(a.x,a.z)||a.x>=westLip(a.z)) ?
     water[0].y : supportHeight(a, max(from, a.y), changes,vehicles)
   if (!a.airborne && a.y > floor + .2) {
     a.airborne = true

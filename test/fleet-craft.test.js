@@ -84,8 +84,8 @@ for(const [kind,spec] of Object.entries(newCraft)){
     if(kind==='skycar')v.mode=1
     pilot(v,power,spec.runway?210:150)
     assert.ok(v.speed>2,kind+' no thrust')
-    if(!spec.marine&&kind!=='maglev')assert.ok(v.y>2)
-    if(kind==='maglev')assert.ok(v.y>.1&&v.y<1)
+    if(!spec.marine&&kind!=='maglev'&&kind!=='lumen')assert.ok(v.y>2)
+    if((kind==='maglev'||kind==='lumen'))assert.ok(v.y>.1&&v.y<1)
     const visible={...v}
     delete visible._
     const split=structuredClone(v),copy=JSON.parse(JSON.stringify(visible,wireNumber))
@@ -346,7 +346,7 @@ test('shallow banks stop five kinds of watercraft and each can reverse back to d
   }
 })
 
-for(const kind of Object.keys(newCraft)){
+for(const kind of Object.keys(newCraft).filter(k=>!newCraft[k].facility)){
   test(kind+' · eight same-tick craft orders, walkable delivery markers and F seat assignment',()=>{
     const w=new World()
     const pilots=Array.from({length:8},(_,i)=>w.add('pilot'+i,'試車'+i))
@@ -453,7 +453,7 @@ test('new pilot and passenger seats leave headroom under the actual canopy, roof
     }
     model.userData.dispose()
   }
-  assert.equal(seats,42)
+  assert.equal(seats,50)
   pilot.userData.dispose?.()
 })
 
@@ -657,7 +657,7 @@ test('cockpit telemetry follows map north, depth and actual actuator state, and 
       assert.ok(labels.has(kind==='sub'?'5.0':90))
     }
     if(kind==='jetpack')assert.ok(labels.has(100))
-    if(kind==='maglev')assert.ok(labels.has('GAP CM'))
+    if((kind==='maglev'||kind==='lumen'))assert.ok(labels.has('GAP CM'))
     if(kind==='vtol')assert.ok(labels.has('CRUISE'))
     if(kind==='skycar')assert.ok(labels.has('FLY'))
     labels.clear()
@@ -905,8 +905,8 @@ for(const kind of Object.keys(craftSpecs)){
     assert.ok(Math.abs(replay.speed-boosted.speed)<.001&&Math.abs(replay.spin-boosted.spin)<.003)
   })
 }
-test('helmeted driver and milk frog crowns clear the roof across all 53 seats',()=>{
-  const open=new Set(['boat','hoverbike','jetpack','maglev','jetski'])
+test('helmeted driver and milk frog crowns clear the roof across all 57 seats',()=>{
+  const open=new Set(['boat','hoverbike','jetpack','maglev','lumen','jetski'])
   const up=new T.Vector3(0,1,0),point=new T.Vector3()
   for(const frog of [false,true]){
     const actor=frog?makeFrog('driver',0,'pilot'):person({id:'p'})
@@ -941,7 +941,7 @@ test('helmeted driver and milk frog crowns clear the roof across all 53 seats',(
       model.userData.dispose()
     }
     actor.userData.dispose?.()
-    assert.equal(count,53)
+    assert.equal(count,61)
   }
 })
 
@@ -971,8 +971,8 @@ test('all eleven shared craft accelerate with the occupied payload and the six a
     for(const v of [full,peer])pilot(v,input,1)
     assert.ok(Math.abs(peer.speed-full.speed)<.002&&Math.abs(peer.vy-full.vy)<.004,kind+' replicated mass')
   }
-  assert.equal(craft,11)
-  assert.equal(aircraft,6)
+  assert.equal(craft,14)
+  assert.equal(aircraft,7)
 })
 
 test('jet speed changes lift continuously and high angle stalls while a level entry at the same speed climbs',()=>{
@@ -1045,7 +1045,7 @@ test('jetski rider can swim back and reboard the same coasting scooter after lea
 
 test('fighter rolls both ways over the server input path with seat, cockpit eye and altitude coupled',()=>{
   for(const x of [-1,1])for(const controls of [{x,sprint:true},{flight:true,x,jump:true,crouch:true}]){
-    const w=new World(),p=w.add('r','飛隼'),v=w.craft.find(q=>q.kind==='jet')
+    const w=new World(()=>0),p=w.add('r','飛隼'),v=w.craft.find(q=>q.kind==='jet')
     Object.assign(v,{x:300,y:90,z:-940,yaw:0,speed:50,grounded:false,gear:0})
     w.board(p,v,0)
     let arc=0

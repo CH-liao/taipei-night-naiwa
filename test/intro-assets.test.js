@@ -11,7 +11,7 @@ import {sourceVersion,digest} from '../release.js'
 
 const cwd=new URL('../',import.meta.url)
 const source=readFileSync(new URL('public/intro.mp4',cwd))
-const hash='7170f1ca6994d934a1fb37ab27d8fe1c617ebe06238281d34e865556337fb216'
+const hash='51999f1c82a905babdfa9ed7a1b523031c35f383eedcf266655be82631e17e76'
 const video='intro.'+hash+'.mp4'
 
 function scratch(t){
@@ -21,7 +21,7 @@ function scratch(t){
 }
 
 test('binary release hashing keeps the same video URL across text releases and distinguishes raw bytes',t=>{
-  assert.equal(source.length,2326895)
+  assert.equal(source.length,13623517)
   assert.equal(digest(source),hash)
   assert.ok(source.indexOf('moov')>0&&source.indexOf('moov')<source.indexOf('mdat'))
   const dir=scratch(t),base=pathToFileURL(dir+sep)

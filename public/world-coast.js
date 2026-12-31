@@ -1,6 +1,6 @@
 // X east, Z south. Water is the complement of two mainland rectangles
 // and a lighthouse island. Keep the collision, terrain mesh and chart in sync.
-export const limit=1500, west=-1104, mouth=1160, left=-204, right=-107.5
+export const limit=2000, west=-1104, mouth=1160, left=-204, right=-107.5
 export const island={x:-1392,z:850,w:96,d:144}
 export const worldBounds={minX:-limit,maxX:limit,minZ:-limit,maxZ:limit}
 export const seaPiers=[
@@ -44,6 +44,6 @@ export function signedShore(x,z){
   if(x>west)return -Math.min(x-west,left-x,mouth-z)
   return -Math.min(x-ix,ex-x,z-iz,ez-z)
 }
-export const inBounds=p=>Math.abs(p.x)<=limit&&Math.abs(p.z)<=limit
+export const inBounds=p=>p.x>=-limit&&p.x<=limit&&Math.abs(p.z)<=limit
 export const isRiver=(x,z)=>x>=left&&x<=right&&z<mouth
 export const coastCuts={xs:[-limit,ix,ex,west,left,right,limit],zs:[-limit,iz,ez,mouth,limit]}

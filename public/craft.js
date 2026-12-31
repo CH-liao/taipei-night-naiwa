@@ -556,10 +556,10 @@ export function buildCraft(kind){
   if(kind==='ufo')saucer(frame,part)
   if(kind==='hoverbike')hoverbike(frame,part)
   const s=craftStats[kind],x=-s.seatX,y=s.seatY,z=s.seatZ
-  if(kind==='hoverbike'||kind==='jetski'||kind==='maglev'){
+  if(kind==='hoverbike'||kind==='jetski'||(kind==='maglev'||kind==='lumen')){
     for(const side of sides)frame.rail(steel,[side*.102,y+.422,z+.521],[side*.104,y+.693,z+.676],.039)
   }else if(kind!=='jetpack'){
-    const low=kind==='skycar'||kind==='catamaran'
+    const low=kind==='skycar'||(kind==='catamaran'||kind==='seawolf')
     const width=low?.548:.746
     const dashY=y-(low?.121:0)
     frame.add(carbon,x,dashY+.675,z+.796,width,.314,.124,.356)
@@ -568,10 +568,10 @@ export function buildCraft(kind){
       frame.add(steel,u,dashY+.71,z+.702,.087,.127,.026,.359)
       for(let j=0;j<3;j++)frame.add(j===0?amber:cyan,u,dashY+.682+j*.033,z+.678+j*.012,.056,.016,.013,.359)
     }
-    if(kind!=='boat'&&kind!=='sub'){
+    if(kind!=='boat'&&kind!=='sub'&&kind!=='kraken'){
       // Keep the console under the narrowing windscreen, even with
       // asymmetric pilot positions in the side-by-side seats.
-      const span={mirage:.62,b2:.827,stealth:.639,vtol:.594,skycar:1.311,catamaran:1.137,
+      const span={mirage:.62,b2:.827,stealth:.639,vtol:.594,skycar:1.311,seawolf:1.137,catamaran:1.137,
         heli:1.674,jet:.83,gunship:.821,bizjet:1.591,tandem:1.866}
       frame.add(carbon,0,dashY+.554,z+.866,span[kind]??1.673,.214,.346,.091)
     }
@@ -821,7 +821,7 @@ export function makeCraft(kind,variant,model){
       rotorExposure.material.opacity=rpm*rpm*(.21+.08*pace)
     }
     rotor=(rotor+advance)%tau
-    rolling=(rolling+(v.speed||0)*dt/(kind==='maglev'?.431:.354))%tau
+    rolling=(rolling+(v.speed||0)*dt/((kind==='maglev'||kind==='lumen')?.431:.354))%tau
     const deploy=v.deploy||0,tilt=deploy*half,flicker=.91+.09*sin(time*37)
     for(const m of animated){
       if(v.destroyed){
@@ -833,8 +833,26 @@ export function makeCraft(kind,variant,model){
         m.visible=m.userData.brokenMount.visible
         delete m.userData.brokenMount
       }
+      if(kind==='kraken'&&m.name.startsWith('tentacle')){
+        const j=Number(m.name.at(-1)),phase=time*(2.2+speed*.14)+j*2.39
+        m.rotation.set(.052*sin(phase),j*tau/8+Math.PI/8+.14*sin(phase*.7),.13*cos(phase),'YXZ')
+        const reach=v.shock||v.smash?4.77:v.gripping?3.22:3.54-Math.min(2.24,speed*.083)
+        const spread=Math.min(v.armSpace?.[j]??1,reach)
+        m.scale.set(1.89,1.23,spread*(.93+.07*cos(phase)))
+        if(v.armDamage?.[j]>=250)m.scale.z=.32
+        if(v.waking)m.scale.z*=.4
+        continue
+      }
       switch(m.name){
+        case 'gravityRing':m.rotation.y=time*(v.field?3.4:.58);break
         case 'battery':case 'bore':articulate(m,v);break
+        case 'innerRing':case 'outerRing':case 'voidCore':{
+          const outer=m.name==='outerRing',pace=Math.min(1,Math.abs(v.speed||0)/66.6667)
+          m.rotation.y=(m.rotation.y+dt*(outer?-.54:m.name==='innerRing'?1.14:1.8)*(1+pace+(v.gateActive?4:0)))%tau
+          m.rotation.x=-.12*pace
+          if(m.name==='voidCore')m.position.y=2.78+.12*sin(time*2.7)
+          break
+        }
         case 'flywheel':m.rotation.y=rimAngle;break
         case 'iris':m.rotation.y=time*1.23;break
         case 'driveRim':

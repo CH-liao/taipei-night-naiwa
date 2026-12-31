@@ -25,13 +25,13 @@ function setup(kind){
   return {w,v,p,fire}
 }
 test('space is never throttle, preserves land braking, on foot jump and X boost',()=>{
-  assert.equal(Object.keys(fleetSpecs).length,60)
+  assert.equal(Object.keys(fleetSpecs).length,68)
   for(const kind of Object.keys(fleetSpecs)){
     const current=flightKeys(kind,k=>k==='Space')
     assert.ok(!current.sprint&&!current.z)
-    if(flies(kind)||kind==='sub'){
+    if(flies(kind)||kind==='sub'||kind==='kraken'){
       assert.equal(current.jump,false,kind)
-      assert.equal(current.brake,kind==='sub',kind)
+      assert.equal(current.brake,kind==='sub'||kind==='kraken'||kind==='voidwalker',kind)
       for(const ctrl of ['ControlLeft','ControlRight']){
         const up=flightKeys(kind,k=>k===ctrl)
         assert.ok(up.jump&&!up.crouch&&!up.brake,kind)

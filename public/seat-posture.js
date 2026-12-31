@@ -12,7 +12,7 @@ function setup(lean,craft=false,pedal=0){
 const air=setup(-.22,true)
 const positions={
   apex:setup(-.685),gt1:setup(-.71,false,.03),f1:setup(-.71,false,.092),viper:setup(-.642),
-  nova:setup(-.642),gt:setup(-.553),sport:setup(-.553),skycar:air,catamaran:air,
+  nova:setup(-.642),gt:setup(-.553),sport:setup(-.553),skycar:air,seawolf:air,catamaran:air,
   // The hover coupe keeps its raised sight line above the dashboard.
   hovercar:{...air,eyeY:1.06,eyeZ:0}
 }
@@ -28,7 +28,7 @@ export function seatedGrip(fit,d,turn){
 
 // Clearance for the selector and the hand is measured from the driver's
 // seat. A column selector leaves the bus aisle unobstructed.
-const consoleShift=new Set(['amphibian','buggy','military','armored','apc','semi','firetruck','ambulance'])
+const consoleShift=new Set(['amphibian','buggy','military','storm','tractor','falcon','armored','apc','semi','firetruck','ambulance'])
 export function shiftStyle(kind){
   return consoleShift.has(kind)?'stick':kind==='bus'?'column':newRoad[kind]?.bike?'clutch':null
 }

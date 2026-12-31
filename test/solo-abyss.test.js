@@ -1,0 +1,453 @@
+import {targetX,rangeZ} from '../public/flight-range.js'
+import {wakeProjection} from '../public/abyss-exhibits.js'
+import {games} from '../public/venue-games.js'
+import {stopAt} from '../public/exploration.js'
+import {WEAPON} from '../public/arsenal.js'
+import {trialTarget} from '../public/abyss.js'
+import {validProfile} from '../profile-validation.js'
+import {isMelee,isThrowable,reserveLimit} from '../public/arsenal.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {World} from '../sim.js'
+import {navigate,setDestination} from '../public/navigation.js'
+import {facilityTarget} from '../public/summon-ui.js'
+import {consoles} from '../public/eclipse.js'
+import {moveBody} from '../public/rules.js'
+import {ground} from '../public/map.js'
+
+function setup(){
+  const w=new World(),p=w.add('qa','測試員')
+  const step=(count,input={})=>{
+    for(let i=0;i<count;i++){w.input(p.id,input);w.step(1/30)}
+  }
+  const at=(x,y,z)=>Object.assign(p,{x,y,z,airborne:false,swimming:false,vy:0})
+  const act=(op='use',val)=>w.act(p.id,op,val)
+  return {w,p,step,at,act}
+}
+test('M navigation chooses the real transfer pier and reaches both facilities',()=>{
+  const room={tick:1},me={x:16,y:0,z:-8.1},state={craft:new Map()}
+  for(const [target,pier] of [[facilityTarget('kraken'),'望海渡口'],[{x:-1750,z:530},'海軍北泊位'],[facilityTarget('voidwalker'),'']]){
+    setDestination(room,target)
+    navigate(room,me,state)
+    const last=room.nav.path.at(-1)
+    assert.ok(Math.hypot(last.x-target.x,last.z-target.z)<1)
+    assert.equal(room.nav.transfer,pier?pier+'轉船或游泳':'')
+  }
+})
+test('Eclipse consoles and return points have full body clearance',()=>{
+  for(const [key,x,y,z,,,to] of consoles)for(const [u,h,v] of [[x,y,z],...to?[to]:[]]){
+    assert.equal(ground(u,v,h),h,key)
+    assert.ok(moveBody({x:u,y:h,z:v},0,0,.48,1.75),key)
+  }
+})
+for(const [key,exit] of [['card','vertical'],['override','relay'],['breach','tunnel']]){
+  test('Voidwalker '+key+' authorization, physical boarding and '+exit+' launch',()=>{
+    const {w,p,step,at,act}=setup()
+    function activate(op){
+      const [,x,y,z]=consoles.find(c=>c[0]===op)
+      at(x,y,z);step(21);act()
+    }
+    activate(key)
+    const v=w.craft.find(v=>v.kind==='voidwalker')
+    w.board(p,v,0,true)
+    assert.ok(!p.vehicle)
+    step(30);assert.ok(!p.pass)
+    if(key==='override'){
+      activate('testA')
+      assert.equal(p.x,1572)
+      step(21);act();assert.ok(!p.pass)
+      step(21,{yaw:Math.atan2(12,4)});act()
+    }else activate(key==='card'?'badge':'breaker')
+    assert.ok(p.pass)
+    step(21)
+    at(1572,-65,-1418);act()
+    assert.equal(p.x,1572)
+    assert.ok(w.lab.vaultEnd>w.time)
+    for(const [x,z] of [[1592.7,-1418],[1592.7,-1440.5],[1600,-1440.5]]){
+      for(let i=0;i<190&&Math.hypot(x-p.x,z-p.z)>.18;i++){
+        const yaw=Math.atan2(x-p.x,z-p.z)
+        step(1,{x:Math.sin(yaw),z:Math.cos(yaw),yaw})
+      }
+      assert.ok(Math.hypot(x-p.x,z-p.z)<.2,JSON.stringify([x,z,p.x,p.z]))
+    }
+    assert.ok(p.x>1598&&p.y===-65,JSON.stringify([p.x,p.y,p.z]))
+    at(1614,-65,-1444);step(22);act()
+    at(1628,-65,-1438.6);step(2);act('enter')
+    assert.ok(!p.transfer&&!p.vehicle)
+    step(240);act('enter');step(110)
+    assert.equal(p.vehicle,v.id)
+    if(exit==='relay')act()
+    if(exit==='vertical')step(120,{jump:true})
+    if(exit==='tunnel')step(175,{z:1})
+    assert.ok(v.y>0,JSON.stringify([v.x,v.y,v.z]))
+    assert.equal(v.hp,1500)
+    assert.equal(p.vehicle,v.id)
+  })
+}
+test('B3 release is timed, opens the bay and allows a submerged launch',()=>{
+  const {w,p,step,at,act}=setup()
+  at(-1530,-43,94);step(1);act()
+  const countUnlocked=()=>{
+    const none={add(){}}
+    let released=0
+    wakeProjection(w.craft.find(v=>v.id==='cabyss'),w.time,p,{
+      walls:none,halos:none,mist:none,rims:{add(...a){if(a.at(-1)===0x63fff2)released++}}
+    })
+    return released
+  }
+  assert.equal(countUnlocked(),0)
+  step(201);assert.ok(!p.vehicle)
+  assert.equal(countUnlocked(),8)
+  step(14)
+  assert.equal(countUnlocked(),8)
+  assert.ok(!p.vehicle)
+  assert.equal(p.x,-1530)
+  // Walk the actual corridors, including the doorway and the berth side aisle.
+  for(const [x,z] of [[-1530,100],[-1457,100],[-1457,117],[-1461,117],[-1461,125]]){
+    for(let i=0;i<620&&Math.hypot(x-p.x,z-p.z)>.28;i++){
+      const yaw=Math.atan2(x-p.x,z-p.z)
+      step(1,{x:Math.sin(yaw),z:Math.cos(yaw),yaw})
+    }
+    assert.ok(Math.hypot(x-p.x,z-p.z)<.3)
+    assert.equal(p.y,-43)
+  }
+  act('enter');assert.ok(p.transfer)
+  step(120);assert.equal(p.vehicle,'cabyss')
+  step(150,{z:1})
+  const v=w.craft.find(v=>v.id===p.vehicle)
+  assert.ok(v.z>155&&v.y< -35)
+  assert.equal(v.hp,2400)
+  assert.ok(Math.abs(v.speed*3.6-85)<.01)
+})
+for(const [kind,home,hp,damage] of [['kraken',[-1530,-43,94],2400,[25,60,75,40]],['voidwalker',[1560,0,-1407],1500,[30,70,85,60]]]){
+ test(kind+' denies remote call, damage channels, occupied rebuild and 90 second timer',()=>{
+  const {w,p,step,at,act}=setup()
+  act('callCraft',kind)
+  assert.equal(w.craft.filter(v=>v.kind===kind).length,0)
+  at(...home);step(1)
+  const v=w.craft.find(v=>v.kind===kind)
+  const {x,y,z}=v
+  for(const [i,name] of ['bullet','gatling','blast','collision'].entries()){
+    const before=v.hp
+    w.dent(v,100,null,null,name)
+    assert.equal(before-v.hp,damage[i])
+  }
+  for(let i=0;i<91;i++)w.craftStep(v,[v],1)
+  assert.equal(v.hp,hp-damage.reduce((a,b)=>a+b))
+  w.dent(v,20000,null,null,'blast')
+  assert.equal(v.respawn,90)
+  w.craftStep(v,[v],89)
+  assert.equal(v.hp,0)
+  at(x,y,z)
+  w.craftStep(v,[v],1)
+  assert.equal(v.hp,0)
+  at(...home)
+  w.craftStep(v,[v],1/30)
+  assert.equal(v.hp,hp)
+  assert.deepEqual([v.x,v.y,v.z],[x,y,z])
+  act('callCraft',kind)
+  assert.equal(w.craft.filter(v=>v.kind===kind).length,1)
+ })
+}
+
+import {districtLabels} from '../public/world-sectors.js'
+import {createSigns} from '../public/sign-sheet.js'
+import {terrainHit} from '../public/rules.js'
+import {indexFrame,delta,unpack} from '../public/sync.js'
+test('production sign sheet includes every registered sign within 4096 pixels',t=>{
+ const doc=globalThis.document
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})}
+ t.after(()=>{if(doc)globalThis.document=doc;else delete globalThis.document})
+ const {texture,signs}=createSigns(districtLabels)
+ assert.ok(texture.image.width<=4096&&texture.image.height<=4096)
+ for(const text of districtLabels)assert.ok(signs.has(text),text)
+ texture.dispose()
+})
+test('submerged shots cross open water and terminate at the same bed used for dive control',()=>{
+ const origin={x:-1450,y:-43,z:180}
+ assert.equal(terrainHit(origin,{x:0,y:0,z:1},40),Infinity)
+ const range=terrainHit(origin,{x:0,y:-1,z:0},28)
+ assert.ok(range>12&&range<15)
+})
+test('a packed trail sends additions and expiry and still recovers from a full snapshot',()=>{
+ const client={},points=Array.from({length:52},(_,i)=>({end:6+i/10,a:{x:i,y:0,z:0},b:{x:i+1,y:0,z:0}}))
+ let before
+ for(const ribbon of [points.slice(0,50),points.slice(2,51),points.slice(4,52),[],points]){
+   const frame={craft:[{id:'c1',ribbon}],events:[]}
+   const packet=delta(frame,before,1,true,undefined,true)
+   if(before&&ribbon.length===49)assert.ok(JSON.stringify(packet).length<220)
+   unpack(JSON.parse(JSON.stringify(packet)),client)
+   assert.deepEqual(client.craft.get('c1').ribbon,ribbon)
+   before=indexFrame(frame)
+ }
+})
+test('an occupied berth permits a second on-site gunner and prevents duplication',()=>{
+ const {w,p,step,at,act}=setup()
+ at(-1530,-43,94);step(1);act();step(216)
+ at(-1461,-43,125);step(2);act('enter');step(110)
+ assert.equal(p.vehicle,'cabyss')
+ const gunner=w.add('qa2','副駕')
+ Object.assign(gunner,{x:-1531,y:-43,z:94})
+ w.act(gunner.id,'use');step(1)
+ assert.ok(!gunner.vehicle)
+ Object.assign(gunner,{x:-1451,y:-43,z:129})
+ w.act(gunner.id,'enter');step(112)
+ assert.equal(gunner.seat,1)
+ assert.equal(gunner.vehicle,p.vehicle)
+ assert.equal(gunner.krakenGun,1)
+ w.act(gunner.id,'equipment','next')
+ step(2)
+ assert.equal(gunner.krakenGun,4)
+ assert.equal(p.krakenGun,0)
+})
+
+test('B3 armory respects magazine limits, thrown stacks, profile format and 40 s cooldown',()=>{
+  const {w,p,at,step,act}=setup()
+  const valid=()=>validProfile({starterClaimed:true,arsenalVersion:1,rev:1,money:0,
+    armor:p.armor,helmet:p.helmet,inventory:p.inventory,weapon:p.weapon,slots:p.slots,garage:[]})
+  at(-1570,-43,78)
+  step(1)
+  assert.ok(valid())
+  act()
+  assert.ok(valid())
+  assert.equal(p._.supplyAt,w.time+40)
+  for(const slot of p.inventory)if(slot)slot.reserve=0
+  act()
+  assert.ok(p.inventory.every(slot=>!slot||slot.reserve===0))
+  w.time=p._.supplyAt
+  act()
+  for(const [k,slot] of p.inventory.entries())if(slot){
+    const top=isMelee(k)?0:reserveLimit(k)-(isThrowable(k)?slot.ammo:0)
+    assert.equal(slot.reserve,top,String(k))
+  }
+  assert.ok(valid())
+})
+
+test('passengers clear the platform, observation windows and every floor slab throughout transit',()=>{
+  const {p,at,step,act}=setup()
+  for(const [x,y,z] of [[-1530,.4,45],[-1530,-19,105],[-1530,-31,105],[-1530,-43,105],
+    [-1530,.4,32],[-1610,-43,78],[-1536,-19,105],[-1450,-19,78],[-1610,-19,78]]){
+    at(x,y,z);step(22);act()
+    const kind=p.transit?.type
+    assert.ok(kind)
+    for(let i=0;p.transit&&i<300;i++){
+      step(1)
+      assert.ok(moveBody({x:p.x,y:p.y,z:p.z},0,0,.48,1.75,undefined,true),kind+' '+i)
+    }
+    assert.ok(!p.transit)
+  }
+})
+
+test('furnishings block a walking capsule without closing the elevator aisle',()=>{
+  for(const [x,y,z] of [
+    [974.12,0,-1602],[1256,118,1654],[606,6,-1605],[305,14,-1613],[-992,0,1123],[606,0,-1605],[1071,0,-1569],[1593,0,133],[553,7,-45],
+    [1842,0,395],[-601,3,1177],[1195,118,1680],[676.3,0,-1648],[-1721,6,486],[442.3,0,-685],
+    [-1533,-19,71],[-1521,-19,110],[-1578,-43,73],[-1577,-31,82],[-1602,-19,73],[-1563,-31,82],[-1525,-19,84]
+  ])assert.ok(!moveBody({x,y,z},0,0,.48,1.75,undefined,true),[x,y,z].join(','))
+  for(let z=66;z<86;z+=.2)assert.ok(moveBody({x:-1530,y:-19,z},0,0,.48,1.75,undefined,true))
+})
+test('both mall flights reach the mezzanine from the atrium on foot',()=>{
+  const {p,at,step}=setup()
+  for(const z of [-1604,-1596]){
+    at(291,0,z)
+    for(let j=0;j<220&&p.x<312;j++)step(1,{x:1,yaw:Math.PI/2})
+    assert.ok(p.x>309&&Math.abs(p.y-7)<.06,[p.x,p.y,z].join(','))
+    for(let j=0;j<240&&p.x>291;j++)step(1,{x:-1,yaw:-Math.PI/2})
+    assert.ok(p.x<292&&Math.abs(p.y)<.06,[p.x,p.y,z].join(','))
+  }
+})
+test('B3 aimed torpedo exercise scores a lead and never commandeers the submarine',()=>{
+  const {w,p,at,step,act}=setup()
+  at(-1610,-43,95);step(2,{yaw:Math.PI-.39});act()
+  assert.ok(p.trial)
+  step(40);assert.ok(!p.trialHits)
+  step(1,{yaw:Math.PI-Math.atan((trialTarget(w.time+1.2333)+1610)/22)})
+  act();step(40)
+  assert.equal(p.trialHits,1)
+  assert.ok(!p.vehicle&&Math.abs(p.x+1610)<1)
+  assert.ok(w.craft.find(v=>v.id==='cdeep').seats.every(s=>!s))
+})
+test('a breach uses local swimming, two valves drain it early and exit clears the warning',()=>{
+  const {w,p,at,step,act}=setup()
+  at(-1490,-31,89);step(1)
+  function shoot(y,fuse){
+    const g={id:'rocket',kind:'rocket',weapon:WEAPON.ROCKET,by:p.id,x:-1490,y,z:88,
+      fuse,_:{owner:p,dir:{x:0,y:0,z:-1}}}
+    for(let j=0;j<30&&w.projectileStep(g,1/30);j++){}
+  }
+  shoot(-30.4,2)
+  shoot(-29.4,.01)
+  assert.ok(!w.repairAt)
+  shoot(-29.4,2)
+  assert.ok(w.repairAt>w.time)
+  at(-1490,-31,77);w.time+=9
+  step(20,{z:1})
+  assert.ok(p.swimming&&p.z>78&&Math.abs(p.y+31)<.1)
+  assert.equal(p.action,'swim')
+  for(const x of [-1503,-1477]){at(x,-31,87);step(1);act();step(20)}
+  assert.equal(w.valves,3)
+  step(46);assert.ok(!p.flood&&!p.swimming)
+  at(-1490,-31,89);shoot(-29.4,2);w.time+=9;step(1)
+  assert.ok(p.swimming)
+  Object.assign(p,{x:16,y:0,z:-8});step(1)
+  assert.ok(!p.swimming&&!p.flood)
+})
+
+test('water park slide and dive follow the track into a swimmable pool',()=>{
+  for(const [z,mode]of [[1683,'slide'],[1749,'diveBoard']]){
+    const {p,at,act,step}=setup()
+    at(150,0,z);step(1);act()
+    assert.equal(p.transit.type,mode)
+    step(76)
+    assert.ok(p.y>5.8)
+    step(84)
+    assert.ok(p.swimming&&!p.transit&&p.hp===100)
+  }
+  const {p,at,act,step}=setup()
+  at(234,0,1710);step(1);act();step(90)
+  assert.ok(p.ring&&p.x>239)
+  act();assert.ok(!p.ring)
+})
+
+test('the ninth echo needs a bearing, reveals the creature and expires',()=>{
+  const {w,p,step,at,act}=setup()
+  at(-1607.5,-19,70);step(2,{yaw:Math.PI});act()
+  assert.ok(!p.echoFound)
+  step(23,{yaw:Math.atan2(-2.5,-4.76)});act();step(1)
+  assert.ok(p.echoFound&&p.echo>w.time)
+  step(280);assert.ok(!p.echo)
+})
+for(const mine of [true,false])test((mine?'mine':'fan')+' return after timed lockout, no relocation through walls',()=>{
+  const {w,p,step,at,act}=setup()
+  const x=mine?1516:1560,z=mine?-1444:-1393
+  const walk=(u,v)=>{
+    for(let j=0;j<190&&Math.hypot(p.x-u,p.z-v)>.27;j++){
+      const yaw=Math.atan2(u-p.x,v-p.z)
+      step(1,{x:Math.sin(yaw),z:Math.cos(yaw),yaw})
+    }
+    step(4)
+    assert.ok(Math.hypot(p.x-u,p.z-v)<.45,[u,v,p.x,p.y,p.z].join(','))
+  }
+  at(x,0,z);step(1);act()
+  for(let i=0;i<81;i++){
+    step(1)
+    assert.ok(moveBody({...p},0,0,.48,1.75,undefined,true))
+  }
+  walk(mine?1516:1547,mine?-1435:z);act()
+  walk(mine?1516:1532,mine?-1422:z)
+  walk(1532,mine?-1422:-1411)
+  w.time+=31;step(2)
+  walk(mine?1516:1532,mine?-1422:z)
+  walk(mine?1516:1536,mine?-1423:z);act()
+  walk(x,z);act();step(81)
+  assert.equal(p.y,0)
+})
+
+test('activity pads have usable headroom and timing games never debit the player',()=>{
+  const {w,p,at,act}=setup()
+  for(const [id,x,y,z] of games){
+    at(x,y,z)
+    assert.ok(moveBody({x,y,z},0,0,.48,1.75),id)
+    assert.equal(ground(x,z,y),y,id)
+    assert.equal(stopAt(p)?.activity,id)
+  }
+  at(1590,0,133)
+  const cash=p.money
+  w.time=0;act();assert.equal(p.chips,5)
+  w.time=1.5;act();assert.equal(p.chips,5)
+  assert.equal(p.money,cash)
+  p.hp=37;at(547,0,-46);w.time=4;act()
+  assert.equal(p.hp,100)
+})
+test('metro boarding, tunnel and arrival all use the actual carriage position',()=>{
+  const {w,p,at,act,step}=setup()
+  at(403,-14,-1650);w.time=29;step(1);act()
+  assert.equal(p.transit.type,'metro')
+  for(let i=0;i<940&&p.transit;i++){
+    step(1)
+    assert.ok(moveBody({...p},0,0,.48,1.75),p.x)
+  }
+  assert.ok(!p.transit&&p.x===659&&p.y===-14)
+})
+
+test('local lobby before the first network snapshot renders every field pass safely',async()=>{
+  const {fieldView}=await import('../public/field-view.js')
+  const {Scene,PerspectiveCamera}=await import('three')
+  const camera=new PerspectiveCamera(),effects=fieldView(new Scene(),camera)
+  for(const xyz of [[10,1,-4],[234,5,1770],[-1610,-18,70],[1572,-25,-1461]]){
+    camera.position.set(...xyz)
+    effects({},0)
+    effects({players:new Map(),craft:new Map()},1)
+  }
+})
+
+test('B4 blast door stays clear of people and has an independent inside release',()=>{
+  const {w,p,step,at,act}=setup()
+  const east={x:1,yaw:Math.PI/2},west={x:-1,yaw:-Math.PI/2}
+  at(1592,-65,-1440.5);step(50,east)
+  assert.ok(p.x<1595)
+  at(1572,-65,-1418);step(23);act()
+  assert.ok(!w.lab.vaultEnd)
+  p.pass=true;step(23);act();step(30)
+  at(1595.5,-65,-1440.5);w.time=w.lab.vaultEnd-.1;step(20)
+  assert.ok(p.lab.vaultOpen)
+  step(36,east);assert.ok(p.x>1599)
+  step(72);assert.ok(!p.lab.vaultOpen)
+  at(1600,-65,-1444);act();step(30)
+  at(1598,-65,-1440.5);step(54,west)
+  assert.ok(p.x<1593&&p.y===-65)
+})
+
+test('optics bench responds to user aim in five modes, does not spawn a vehicle or consume ammunition',()=>{
+  const {w,p,step,act,at}=setup()
+  at(1548,7,-1418);step(5)
+  const ammo=JSON.stringify(p.inventory),craft=w.craft.length
+  for(let m=0;m<5;m++){
+    act()
+    assert.equal(w.lab.demo,m)
+    step(1,{fire:true,yaw:0});assert.equal(w.lab.hit,false)
+    step(28)
+    step(1,{fire:true,yaw:Math.atan2(targetX(w.time)-p.x,rangeZ-p.z)})
+    assert.equal(w.lab.score,m+1)
+    step(28)
+  }
+  assert.equal(JSON.stringify(p.inventory),ammo)
+  assert.equal(w.craft.length,craft)
+  step(33,{z:1})
+  assert.ok(!w.rangePilot&&!p.lab.demoEnd)
+})
+
+test('the sealed B4 door stops rounds and an opened one clears the firing lane',()=>{
+  const {w,p,step,at,act}=setup()
+  const origin={x:1593,y:-63.4,z:-1440.5},direction={x:1,y:0,z:0}
+  at(1572,-65,-1418);step(5)
+  assert.ok(w.trace(p,origin,direction,6).end.x<1595.6)
+  p.pass=true;act();step(30)
+  assert.ok(w.trace(p,origin,direction,6).end.x>1598.9)
+})
+test('both laboratory shifts use physical clear work aisles on each deck',()=>{
+  const {w,step,at}=setup()
+  at(1560,0,-1407);step(3)
+  const staff=w.npcs.filter(n=>n._.station)
+  assert.equal(staff.length,14)
+  assert.equal(new Set(staff.map(n=>n.y)).size,7)
+  for(const n of staff){
+    const a=n._.home
+    assert.equal(n._.postSite.id,'lab')
+    for(let x=a.x;x<=n._.station.end;x+=.2)
+      assert.ok(moveBody({x,y:a.y,z:a.z},0,0,.46,1.72))
+  }
+})
+
+test('indoor staff movement never treats absent broken poles as street level',()=>{
+  const {w,p,step,at}=setup()
+  for(const [x,y,z] of [[1560,-65,-1407],[1560,-16,-1407],[-1530,-19,97],[-1530,-31,97],[-1530,-43,97]]){
+    at(x,y,z);step(13)
+    const staff=w.npcs.filter(n=>n._.indoor&&n._.home?.y===y&&n.job==='researcher')
+    assert.ok(staff.length>0)
+    for(const n of staff){
+      w.moveNpc(n,0,1.2,1/30,'walk')
+      assert.equal(n.y,y)
+    }
+  }
+})

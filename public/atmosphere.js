@@ -402,8 +402,8 @@ export function riverside(bank,noise,random) {
         float t=(-19.-uv.y)/(abs(ray.z)<.001?.001:ray.z);
         vec3 bridge=vWorld+t*ray;
         if(t>0.&&bridge.x>-206.&&bridge.x< -108.){
-          float arch=4.2+10.*sin((bridge.x+206.)*3.14159/98.);
-          float shape=min(abs(bridge.y-arch),abs(bridge.y-4.2));
+          float arch=13.2+10.*sin((bridge.x+206.)*3.14159/98.);
+          float shape=min(abs(bridge.y-arch),abs(bridge.y-13.2));
           color+=vec3(.83,.091,.047)*(1.-smoothstep(.2,1.4,shape));
         }
         if(uv.x< -204.||uv.y>1160.){
@@ -415,6 +415,14 @@ export function riverside(bank,noise,random) {
             color+=vec3(.7,.92,1.)*(1.-smoothstep(.2,.88,abs(shore-1.6-sin(clock*1.6))));
           }
         }
+        // Break up reflections at two scales, with narrow wind crests and rain rings.
+        vec2 wind=uv*vec2(.49,.73)+d*.35;
+        float chop=sin(wind.x+clock*1.04)*cos(wind.y-clock*.76);
+        float cap=smoothstep(.77,1.13,chop+.46*d.x);
+        vec2 drops=uv*2.7;
+        float phase=fract(clock*1.85+texture2D(noise,(floor(drops)+.5)/256.).r);
+        float rings=1.-smoothstep(.012,.056,abs(length(fract(drops)-.5)-.45*phase));
+        color+=vec3(.32,.54,.59)*(cap*.33+rainfall*rings*(1.-phase));
         float grazing=pow(max(.0,1.+look.y),2.);
         float ripples=sin(.94*uv.x+.33*uv.y+clock*1.21)+sin(1.46*uv.y-.41*uv.x-clock*.78);
         float bankGap=uv.x>=-204.?min(-107.5-uv.x,uv.y>1160.?100.:uv.x+204.):

@@ -1,3 +1,4 @@
+import {wetAt} from '../public/world-coast.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Vector3} from 'three'
@@ -43,7 +44,7 @@ test('all departures have a clear corridor, a warning, then a rate-limited autom
       if(v.kind==='boat'){
         const c=water[0]
         assert.equal(v.y,c.y)
-        assert.ok(Math.abs(v.x-c.x)<c.w/2&&Math.abs(v.z-c.z)<c.d/2)
+        assert.ok(wetAt(v.x,v.z),'remain afloat including the open estuary')
       }
       if(i>150)assert.ok(v.speed>12,v.kind+' stalled on a turn')
     }
@@ -213,7 +214,7 @@ test('one shared city clock drives green, amber and pedestrian phases, rain, mis
   assert.equal(cityTime(0).label,'20:00')
   assert.equal(cityTime(120).label,'00:00')
   assert.equal(cityTime(480).night,0)
-  assert.equal(cityTime(54).weather,'陣雨')
+  assert.equal(cityTime(54).weather,'雷雨')
   assert.ok(cityTime(132).mist>.95)
 })
 

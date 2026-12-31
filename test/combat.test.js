@@ -30,7 +30,7 @@ function receivers(w, target, shooter, observer) {
       assert.equal(peer.players.get(observer.id).wanted, 0)
       assert.equal(peer.players.get(observer.id).dispatch, 0)
       for (const v of w.vehicles) assert.deepEqual(peer.vehicles.get(v.id).seats, v.seats)
-      assert.equal(peer.npcs.size, w.npcs.length)
+      assert.equal(peer.npcs.size, w.npcs.filter(a=>!a._.asleep).length)
     }
     return frame.events
   }
@@ -59,7 +59,7 @@ function approach(car, n, cabin, side) {
 
 for (const role of roles) for (const mode of modes) {
   test(role + ' · ' + mode + ' · nonlethal, lethal, respawn, two replicas', () => {
-    const w = new World(), p = w.add('p', '甲'), observer = w.add('b', '乙')
+    const w = new World(undefined,()=>.8), p = w.add('p', '甲'), observer = w.add('b', '乙')
     const n = w.npcs.find(a => districts[role] ?
       a.role === 'ped' && a.variant >= districts[role] && a.variant < districts[role]+12 : a.role === role)
     const { hp, seat } = n

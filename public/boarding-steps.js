@@ -38,7 +38,7 @@ function runner(step,bracket,x,y,inset,height){
 // is on the rubber sleeve, not a hidden plate between the stringers.
 function rung(step,kind,x,y,d,trim){
   const aft=kind==='tandem'||kind==='amphibian'||kind==='b2'
-  const steelRail=kind==='sub'||kind==='military'
+  const steelRail=kind==='sub'||['military','storm','tractor','falcon'].includes(kind)
   const radius=steelRail?.043:.035
   const z=d+.016
   for(const p of aft?[x,x-.094]:[x]){
@@ -65,7 +65,7 @@ function stairs(info){
   const d=rails[0].d,width=2*d+.063
   const nose=n>1?.038:run<.3?.076:.128
   const thick=jet?.042:track?.078:.058
-  const ladder=skid||jet||kind==='sub'||kind==='military'||kind==='amphibian'
+  const ladder=skid||jet||kind==='sub'||['military','storm','tractor','falcon'].includes(kind)||kind==='amphibian'
   const open=kind==='semi'||kind==='firetruck'||kind==='armored'||kind==='railtank'
   for(let i=1;i<=n;i++){
     const x=atX(steps[i]),y=atY(steps[i]),end=x+nose
@@ -102,7 +102,7 @@ function stairs(info){
       for(let j=-3;j<=3;j++)step.add(steel,end-.019,y-.054,.081*j,.054,.061,.038,.19)
     }else if(kind==='ambulance'){
       step.add(red,end+.003,y-.026,0,.007,.016,.373)
-    }else if(kind==='catamaran'){
+    }else if((kind==='catamaran'||kind==='seawolf')){
       for(const s of sides)step.rail(pearl,[0,0,s*d],[end-.033,y-.058,s*.159],.046)
     }
     if(i<n&&coach){
@@ -156,7 +156,7 @@ function stairs(info){
     // runs into the unsplit jamb, even where the shell tapers at a wing.
     // Feet swing forwards above the pedals on the low hatches. Carry
     // their brackets to the outside of that arc before turning inboard.
-    const longArm=marine||kind==='military'||kind==='amphibian'
+    const longArm=marine||['military','storm','tractor','falcon'].includes(kind)||kind==='amphibian'
     const jamb=info.z-info.landing+s*(info.span+(longArm?.254:.054))
     const inset=outer-offset
     const boss=deck&&last.y>2?1.76:kind==='b2'?.78:Math.max(.49,inset-.292)
@@ -230,13 +230,16 @@ function fixedSteps(root,info){
 
 // Each carrier is hung from the chassis at its own pair of sockets.
 const drives={
+  kraken:[0x352b24,0xcfa253,blue,1.32],
+  invert:[0x313359,0x83fffb,blue,.96],
+  voidwalker:[0x40335b,0xbb78ef,blue,1.34],
   mech:[0x454755,0xc97734,amber,.91],spider:[carbon,0xbd3048,red,.31],
   frigate:[0x344765,pearl,ice,4.4],hive:[0x363455,pearl,ice,5.55],skyfort:[0x344765,pearl,ice,3.8],ufo:[0x37637a,chrome,cyan,1.12],
   ufo2:[0x40335b,0xbb78ef,blue,.85]
 }
 function liftParts({kind,outer,span}){
   const [armor,trim,light,mount]=drives[kind]
-  const ring=kind==='hive'||kind==='ufo'||kind==='ufo2'
+  const ring=kind==='invert'||kind==='voidwalker'||kind==='hive'||kind==='ufo'||kind==='ufo2'
   const pad=parts(),hand=parts(),board=parts(),base=parts(),arm=parts(),rod=parts(),ram=parts()
   const stow=outer-1.06
   if(kind==='hive'||kind==='ufo'){

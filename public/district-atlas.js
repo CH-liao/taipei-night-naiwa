@@ -28,6 +28,18 @@ export function cellRect(tile){
 }
 const faces=['#9c836c','#ad8c7e','#c9ccbf','#bc9671','#884c45','#b88855','#556677','#71949a']
 const stripe=['#224e4d','#733f33','#247977','#504135','#892d37','#c76927','#29465a','#345461']
+export const addressSigns=names.map((name,i)=>({
+  key:'address:'+name,w:256,h:32,inset:1.3,
+  paint(c,x=0,y=0){
+    c.textAlign='center';c.textBaseline='middle'
+    c.fillStyle=['#32433e','#42372e','#173d58','#702035','#335160','#843620','#235169','#2e444c'][i>>3]
+    c.fillRect(x,y,256,32)
+    c.fillStyle=i%2?'#f9dda7':'#eefbff'
+    c.font='bold 22px "Microsoft JhengHei", sans-serif'
+    c.fillText(names[i],x+128,y+16,193)
+    for(const a of [8,235])c.fillRect(x+a,y+14,13,3)
+  }
+}))
 export function* districtAtlas(){
   const canvas=document.createElement('canvas')
   canvas.width=2048;canvas.height=atlasHeight
@@ -37,12 +49,7 @@ export function* districtAtlas(){
   c.textAlign='center';c.textBaseline='middle'
   for(const [i,name] of names.entries()){
     const [x,y,w,h]=cellRect(100+i)
-    c.fillStyle=['#32433e','#42372e','#173d58','#702035','#335160','#843620','#235169','#2e444c'][i>>3]
-    c.fillRect(x,y,w,h)
-    c.fillStyle=i%2?'#f9dda7':'#eefbff'
-    c.font='bold 22px "Microsoft JhengHei", sans-serif'
-    c.fillText(name,x+128,y+16,193)
-    for(const a of [8,235])c.fillRect(x+a,y+14,13,3)
+    addressSigns[i].paint(c,x,y)
   }
   for(let n=0;n<128;n++){
     const [x,y]=cellRect(200+n)
@@ -489,7 +496,7 @@ export function* districtAtlas(){
     }
   }
   const t=new T.CanvasTexture(canvas)
-  t.colorSpace=T.SRGBColorSpace;t.anisotropy=4
+  t.colorSpace=T.SRGBColorSpace;t.anisotropy=8
   return t
 }
 

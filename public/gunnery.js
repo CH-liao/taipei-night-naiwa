@@ -28,7 +28,19 @@ const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,extra)=>({
   name,interval,reload:interval,clip:1,capacitor:true,voice,speed,range,damage,blast,radius,structure,impulse:.48,...extra
 })
+export const auxiliaryGuns={
+  voidwalker:{...rocket,name:'空間撕裂彈',clip:3,interval:1.2,reload:5,speed:145,damage:75,blast:48,radius:7.5,structure:185,range:420,rift:true},
+  seawolf:{...rocket,name:'雙聯輕火箭',clip:2,interval:.38,reload:3.8,range:340,speed:137,damage:88,blast:57,radius:4.8},
+  storm:{...rocket,name:'榴彈發射器',clip:6,interval:.52,reload:4,speed:84,damage:66,blast:44,radius:4.5,range:210},
+  sub:{...rocket,name:'水面發射導彈',clip:2,interval:1.1,reload:5,speed:163,damage:136,blast:80,radius:5.8,range:480}
+}
 export const stations={
+  falcon:station({...jetCannon,name:'雙管防空砲',airStructure:31,structure:2.4,interval:.05,roundsPerSecond:20,range:520,damage:16,burstRadius:2.4,splash:13},5.4,PI,-.19,85*PI/180),
+  tractor:station({...continuous,voice:'tractor',name:'重力牽引器',range:34,spread:0,damage:0,speed:0},5,PI,-.94,.94),
+  storm:station({...mg,name:'重機槍',damage:16,structure:4.5,roundsPerSecond:15},5,PI,-.6,1.19),
+  seawolf:station({...jetCannon,name:'30 mm 機砲',interval:.1,roundsPerSecond:10,damage:23,structure:8,burstRadius:2.9},4.8,PI,-.155,1.12),
+  sub:station({...rocket,name:'重魚雷',clip:4,reload:5,interval:1.6,damage:185,blast:95,speed:59,radius:6.5,range:400,torpedo:true},2.5,.68,-.32,.38),
+  voidwalker:station({...rocket,name:'虛空脈衝機砲',voice:'autocannon',speed:280,range:450,damage:12,structure:18,radius:1.2,blast:5,clip:60,interval:1/12,reload:2.5,voidPulse:true},6,100*PI/180,-85*PI/180,65*PI/180),
   frigate:station({...cannon,damage:244,blast:106,radius:6.8,interval:2.45,reload:5,clip:5},2.1,PI,-.4,1.15),
   salvo:station({...rocket,speed:296,damage:101,blast:51,radius:8.4,clip:12,interval:.2,reload:3,range:768,salvoRocket:true},1.58,PI,-.09,80*PI/180),
   fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:260},5.4,PI,-.32,55*PI/180),
@@ -54,26 +66,27 @@ export const stations={
 export const fighter=k=>k==='mirage'||k==='jet'||k==='stealth'||k==='vtol'
 export const twinPods=kind=>kind==='gunship'||kind==='jetpack'||fighter(kind)
 export const seeker={interval:1,clip:8,reload:3,name:'熱追蹤導彈',voice:'rocket',range:360}
-export const guided=k=>fighter(k)||k==='skycar'||k==='hovercar'||k==='hoverbike'
+export const guided=k=>k==='falcon'||fighter(k)||k==='skycar'||k==='hovercar'||k==='hoverbike'
 function guidedRound(speed,travel,details){
   return {...seeker,speed,life:travel/speed,...details}
 }
 export const fighterMissile=guidedRound(197.064,1104,{radius:5.88,hull:286,crew:49.4,damage:143})
-export const lightMissile=guidedRound(51.66,246,{name:'輕型導彈',radius:2,hull:124,crew:28,damage:78})
-const coupeMissile=guidedRound(26.46,252)
-const bikeMissile=guidedRound(32.76,312)
-export const missileFor=kind=>fighter(kind)?fighterMissile:kind==='skycar'?lightMissile:kind==='hovercar'?coupeMissile:bikeMissile
+export const lightMissile=guidedRound(97.222,246,{name:'輕型導彈',radius:2,hull:124,crew:28,damage:78})
+const coupeMissile=guidedRound(52.778,252)
+const bikeMissile=guidedRound(65.278,312)
+const airDefence=guidedRound(159,340,{name:'短程防空導彈',radius:3.2,hull:155,crew:26,damage:92})
+export const missileFor=kind=>kind==='falcon'?airDefence:fighter(kind)?fighterMissile:kind==='skycar'?lightMissile:kind==='hovercar'?coupeMissile:bikeMissile
 export const saucer=k=>k==='hive'||k==='ufo'||k==='ufo2'
-export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
+export const gunSeat=v=>['gunship','falcon','seawolf','storm'].includes(v?.kind)&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
-export const canMagnify=(v,p)=>!!(v&&p.hp&&v.id===p.vehicle&&!v.destroyed&&!v.sinking&&!p.rideGun&&(flies(v.kind)||isGunner(v,p)))
+export const canMagnify=(v,p)=>!!(v&&p.hp&&v.id===p.vehicle&&!v.destroyed&&!v.sinking&&!p.rideGun&&(v.kind==='kraken'||flies(v.kind)||isGunner(v,p)))
 export const missileMode=(kind,coax)=>guided(kind)&&!!coax
-export const equipmentKey=kind=>flies(kind)||stations[kind]?'KeyQ':'KeyE'
+export const equipmentKey=kind=>kind==='kraken'||flies(kind)||stations[kind]?'KeyQ':'KeyE'
 export const reloadable=gun=>gun?.clip>1&&gun.reload>0&&!gun.unlimited
-export const hasSecondary=kind=>guided(kind)||['hive','fang','frigate','b2','tank','railtank','spider'].includes(kind)
+export const hasSecondary=kind=>!!auxiliaryGuns[kind]||guided(kind)||['hive','fang','frigate','b2','tank','railtank','spider'].includes(kind)
 const lightMG={...mg,name:'同軸輕機槍'}
-const venom={name:'腐蝕毒液',clip:3,interval:.6,reload:4,voice:'webShot',speed:83,range:224,damage:11,radius:.15,venom:true,hullDamage:65,hullTick:32,ticks:5,tickDamage:5}
-export const bomb={...magazine,clip:16,interval:.35,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:276,blast:232.5,radius:22,impulse:.78}
+const venom={name:'腐蝕毒液',clip:3,interval:.6,reload:4,voice:'webShot',speed:83,range:224,damage:11,radius:.15,splashRadius:8.5,venom:true,hullDamage:65,hullTick:32,ticks:5,tickDamage:5}
+export const bomb={...magazine,clip:16,interval:.35,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:276,blast:232.5,radius:17.6,impulse:.78}
 export const fangRack={...rocket,clip:2,interval:1.3,reload:6,damage:128,blast:62,radius:3.9,range:264}
 const flak={...cannonBase,name:'防空機砲',interval:.115,damage:14,splash:6,structure:4,burstRadius:2.2,range:392}
 // Clip camera and muzzle rays to the actual airspace. The bottom guard
@@ -91,7 +104,7 @@ export function forceRange(o,d){
   return Math.min(limit,terrainHit(o,d,limit))
 }
 const forceCannon=capacitor('原力炮',10,'cannon',0,worldDiagonal,1000,0,0,1000,{forceBeam:true,beamWidth:8.5})
-export const gunOf=v=>v.coax&&v.kind==='hive'?forceCannon:v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:missileMode(v.kind,v.coax)?missileFor(v.kind):v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
+export const gunOf=v=>v.coax&&auxiliaryGuns[v.kind]?auxiliaryGuns[v.kind]:v.coax&&v.kind==='hive'?forceCannon:v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:missileMode(v.kind,v.coax)?missileFor(v.kind):v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 export const bombGravity=88.29
 export function bombRelease(v,vertical=false){
   if(vertical)return {x:v.x,z:v.z,y:v.y-.18,vx:0,vz:0,vy:-6}
@@ -149,8 +162,9 @@ function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
     mount=transform(m,u*cos(yaw)-h*sin(el)*sin(yaw),y+h*cos(el),z-u*sin(yaw)-h*sin(el)*cos(yaw))
   }else if(twinPods(v.kind)){
     mount=transform(m,x*chainSide(v),y,z)
-  }else if(v.kind==='fang'){
-    const side=port?fangPort:-fangPort
+  }else if(v.kind==='fang'||v.kind==='falcon'||v.kind==='voidwalker'){
+    const gap=v.kind==='falcon'?.19:v.kind==='voidwalker'?.39:fangPort
+    const side=port?gap:-gap
     mount=transform(m,side*cos(yaw),y,z-side*sin(yaw))
   }
   else mount=coax?transform(m,x*cos(yaw),y,-x*sin(yaw)):transform(m,x,y,z)

@@ -68,7 +68,7 @@ for (const kind of Object.keys(craftStats)) {
       }
       assert.equal(call(w,p,kind),v)
     }
-    assert.equal(publicFleet.length,docks.length+8)
+    assert.equal(publicFleet.length,docks.length+14)
     assert.deepEqual(w.craft.slice(0,publicFleet.length),publicFleet)
     assert.equal(w.craft.length,publicFleet.length+8)
     assert.equal(new Set(w.craft.map(v=>v.id)).size,w.craft.length)

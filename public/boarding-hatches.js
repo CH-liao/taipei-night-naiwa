@@ -170,7 +170,7 @@ export function equipAccess(root,kind){
     mesh.scale.copy(m.scale)
     const slide=info.open
     if(info.mode==='canopy'&&m.name==='glass'){
-      mesh.position.y+=1.28*slide
+      mesh.position.y+=(info.kind==='invert'||info.kind==='kraken'?2.16:1.28)*slide
       mesh.position.z-=.47*slide
       data.stays??=stays(mesh)
       for(const brace of data.stays)brace(slide)

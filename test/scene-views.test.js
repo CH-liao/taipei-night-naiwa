@@ -50,9 +50,9 @@ test('swept car and mech stop in front of new facades and the moving attraction'
     assert.ok(!driveAt(kind,2,840,-Math.PI/2,speed,342).hit)
   }
   assert.ok(!driveAt('sport',-38,822,0,58,37).hit)
-  for(const kind of ['mech','bus'])assert.ok(driveAt(kind,-38,822,0,21,36).hit)
+  for(const kind of ['mech','bus'])assert.ok(driveAt(kind,-25,822,0,21,36).hit)
   const low=driveAt('sport',-38,840,Math.PI/2,58,30)
-  assert.ok(low.hit&&low.hit.nx<-.9&&low.x< -26&&low.x> -28)
+  assert.ok(low.hit&&low.hit.nx<-.9&&low.x< -23&&low.x> -24)
   const heli={kind:'heli',yaw:0,speed:22,gear:0,pitch:0,bank:0,deploy:0,x:-52,z:652}
   assert.ok(craftBlocked({...heli,y:42},[]))
   assert.ok(!craftBlocked({...heli,y:60},[]))

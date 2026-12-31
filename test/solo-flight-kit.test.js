@@ -1,3 +1,4 @@
+import {testHull} from './facility-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {helicopter,flies,flightKeys,nitrous} from '../public/flight-input.js'
@@ -48,14 +49,14 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
   }
   run(1,['KeyX','KeyW'])
   assert.ok(v.boost>1&&v.charge===0)
-  run(43,['KeyX','KeyW'])
+  run(kind==='voidwalker'?89:43,['KeyX','KeyW'])
   assert.ok(v.speed>10)
   run(30,[])
   run(1,['KeyX'])
   assert.ok(!v.boost&&v.charge<.2)
   // Keep the re-arm check airborne instead of gliding into the runway.
   if(['jet','stealth','mirage','vtol'].includes(kind))v.y=160
-  run(220,[])
+  run(kind==='voidwalker'?360:220,[])
   assert.equal(v.charge,1)
   run(1,['KeyX'])
   assert.ok(v.boost>1)
@@ -81,7 +82,7 @@ test('a held X cannot refresh a boost when leaving or boarding',()=>{
 })
 
 for(const kind of Object.keys(craftSpecs).filter(flies))test('server follows held flight controls · '+kind,()=>{
-  const w=new World(),p=w.add('a','solo'),v=w.act('a','callCraft',kind)
+  const w=new World(),p=w.add('a','solo'),v=testHull(w,p,kind)
   Object.assign(v,{x:5,y:72,z:22,yaw:0,grounded:false,mode:1,deploy:1,rpm:1,speed:35})
   w.board(p,v,0,true)
   for(let i=0;i<40;i++){
@@ -174,7 +175,7 @@ test('UFO, helicopters and fixed wing aircraft keep full airspeed',()=>{
 
 test('holding S brakes into reverse across the entire catalogue on land or water',()=>{
   for(const kind of Object.keys(fleetSpecs)){
-    const w=new World(),p=w.add('a','solo'),v=w.act(p.id,'callCraft',kind)
+    const w=new World(),p=w.add('a','solo'),v=testHull(w,p,kind)
     const river=water[0]
     const pos=marine(kind)?{x:kind==='frigate'?-1220:river.x,y:river.y,z:river.z,yaw:0}:{x:620,y:0,z:-940,yaw:Math.PI/2}
     Object.assign(v,pos,{speed:3,grounded:true})
@@ -202,7 +203,8 @@ test('reverse cancels jet boost, with airborne braking for wings and backward th
     assert.ok(!reverse.nitro&&!reverse.sprint)
     for(let i=0;i<50;i++)navigate(v,reverse,dt,[v],()=>{},()=>true)
     assert.ok(!v.boost&&!v.grounded,kind)
-    if(kind==='stealth')assert.ok(v.speed>4&&v.speed<=38)
+    if(kind==='voidwalker')assert.equal(v.speed,0)
+    else if(kind==='stealth')assert.ok(v.speed>4&&v.speed<=38)
     else if(kind==='jet'||craftSpecs[kind].runway||kind==='vtol')assert.equal(v.speed,0,kind)
     else assert.ok(v.speed<0,kind)
   }

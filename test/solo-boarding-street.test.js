@@ -26,7 +26,7 @@ test('chase lens clears street fixtures, the canal and cockpit at each of 60 del
   const peaks={},quay={}
   // With traffic at the first berth the delivery moves downstream. Test
   // the free berth as well, next to the hanging sign and the trees.
-  for(const dock of [false,true])for(const kind of dock?['yacht','boat','catamaran','sub']:Object.keys(fleetSpecs)){
+  for(const dock of [false,true])for(const kind of dock?['yacht','boat','catamaran','sub']:Object.keys(fleetSpecs).filter(k=>!fleetSpecs[k].facility)){
     const w=new World(),p=w.add('solo','local')
     if(dock){w.vehicles=[];w.craft=[];w.npcs=[]}
     const v=w.act(p.id,'callCraft',kind),e=w.events.findLast(e=>e.type==='craftDelivery')
@@ -94,7 +94,7 @@ test('chase lens clears street fixtures, the canal and cockpit at each of 60 del
       record[kind].push(+peak.toFixed(4))
     }
   }
-  assert.equal(Object.keys(peaks).length,60)
+  assert.equal(Object.keys(peaks).length,66)
   assert.equal(Object.keys(quay).length,4)
   assert.ok(quaySignX>-104)
   for(const row of riversideTrees.values())for(const b of row)

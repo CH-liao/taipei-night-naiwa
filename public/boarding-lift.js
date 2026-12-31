@@ -3,7 +3,7 @@ import {climbMotion} from './boarding-climb.js'
 import {thigh,shin} from './stance.js'
 
 const {min,max,sin,cos,PI}=Math
-const lowHatches=new Set(['semi','salvo','military','mech','apc','tank','bus','firetruck'])
+const lowHatches=new Set(['semi','salvo','military','storm','tractor','falcon','mech','apc','tank','bus','firetruck'])
 const mix=(a,b,k)=>a+(b-a)*k
 function ease(t,a,b){
   const u=max(0,min(1,(t-a)/(b-a)))
@@ -154,7 +154,7 @@ export function liftMotion(s,gait,limbs,body,seated,ride){
     const tank=a.kind==='tank'
     const duck=ease(t,.42,.59)*(1-(tank?ease(t,.748,.897):ease(t,.703,.912)))
     body.y-=(a.kind==='semi'?.23:tank?.124:.09)*duck
-    if(a.kind==='military'||a.kind==='firetruck'||a.kind==='bus'){
+    if(['military','storm','tractor','falcon'].includes(a.kind)||a.kind==='firetruck'||a.kind==='bus'){
       const lean=side*(a.fireCab?.146:a.kind==='firetruck'?.307:.174)*duck
       body.x+=.34*lean
       body.rz-=lean

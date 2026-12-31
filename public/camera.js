@@ -135,6 +135,8 @@ const mounts={
 // Minimum chase length, silhouette height and half-length in metres.
 // Frame from the chassis centre, independent of the gun's traverse and target depth.
 const gunViews={
+  lumen:driving,invert:[12,4.6,4],kraken:[24,7.3,8],voidwalker:[18,6.35,6],seawolf:[14,3.6,4.1],sub:[17,4.8,4.8],
+  falcon:[12,3.8,3],tractor:[12,3.8,3],storm:[13,4.1,3.5],
   frigate:[57,11,19],mirage:[19,2.7,5],hive:[52.5,12,16.5],salvo:[17,4.8,4.8],mammoth:[21,6.75,5.25],fang:[10.6,2.3,2.52],
   hovercar:[10.2,2.2,2.48],mech:[20,7.6,2.3],spider:[16.5,4.15,3.3],railtank:[15,3.9,3.7],skyfort:[38,7,10.4],b2:[26,3.1,8.9],ufo2:[12,3.8,3],ufo:[9.2,2.15,2.36],heli:[11.2,2.85,3.1],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],
   skycar:[11.9,1.7,2.55],jetpack:[5.4,2.2,.7],
@@ -464,7 +466,14 @@ export function followCamera(camera){
     origin.copy(chassis||(wide?mount:pos))
     const upright=kind==='jetpack'||busStand(me)||mount&&deckPose(mount,me.seat)
     const seatedEye=seated&&firstPerson&&(kind==='jet'?fighterEye:lowSeat(me.kind||kind)||!me.seat&&riderEye[me.kind])
-    if(operate&&firstPerson&&(giant||armed.kind==='ufo2')){
+    if(operate&&firstPerson&&(kind==='sub'||kind==='seawolf')){
+      origin.copy(armed)
+      origin.y+=kind==='sub'?2.84:3.05
+      if(kind==='seawolf'){
+        origin.x+=Math.sin(armed.yaw)*2.19
+        origin.z+=Math.cos(armed.yaw)*2.19
+      }
+    }else if(operate&&firstPerson&&(giant||armed.kind==='ufo2')){
       // Roof-mounted sight clears the head, deck and the rotating ring.
       origin.copy(armed)
       origin.y+=armed.kind==='mech'?7.5:armed.kind==='spider'?4.1:armed.kind==='ufo2'?3.97:6.72
@@ -724,7 +733,7 @@ export function followCamera(camera){
     }
     // Lift the requested camera point first so that the hard and soft
     // checks both use the final ray, including at steep upward pitches.
-    if(kind==='sub'&&(!frame||transit>.24)){
+    if((kind==='sub'||kind==='kraken'||me.transit)&&origin.y<0&&(!frame||transit>.24)){
       walkArm.copy(arm)
       const channel=water[0],margin=.18
       const reach=(pos,extent,d)=>abs(d)<1e-6?1:(Math.sign(d)*(extent-margin)-pos)/d
@@ -734,7 +743,12 @@ export function followCamera(camera){
       if(origin.y<channel.y-.05)arm.y=min(arm.y,channel.y-.049-origin.y)
       arm.y=max(arm.y,seaFloor({x:origin.x+arm.x,z:origin.z+arm.z})+.16-origin.y)
       if(frame)arm.lerp(walkArm,1-easePhase(transit,.24,.965))
-    }else arm.y=max(arm.y,(me.swimming?-.52:ground(origin.x+arm.x,origin.z+arm.z,pos.y))+.12-origin.y)
+    }else{
+      // Projecting the chase arm outside an underground room samples the
+      // street above. Clip the arm to the walls before following the grade.
+      const floor=me.swimming?-.52:ground(origin.x+arm.x,origin.z+arm.z,pos.y)
+      if(pos.y>=0||floor<=pos.y+1.8)arm.y=max(arm.y,floor+.12-origin.y)
+    }
     const length=arm.length()
     arm.normalize()
     if(length<1e-6)range=1
@@ -829,7 +843,7 @@ export function followCamera(camera){
         foreground.add(me.vehicle)
     }
     if(firstPerson&&!frame&&(armed?.kind==='hive'&&pitch<-.08||armed?.kind==='fang'&&cos(yaw-armed.yaw)<.56||armed?.kind==='frigate'&&pitch>.14))foreground.add(me.vehicle)
-    const concealed=firstPerson&&!frame&&['mech','skyfort','spider','railtank','ufo2','b2','hive','frigate'].includes(armed?.kind)?me.vehicle:null
+    const concealed=firstPerson&&!frame&&['mech','skyfort','spider','railtank','ufo2','b2','hive','frigate','seawolf','sub','voidwalker'].includes(armed?.kind)?me.vehicle:null
     // Keep the hull and occupants on their real world transforms.
     // A trapped camera clears its sight by fading only the local assembly.
     const exterior=eye&&!frame&&range<.995?{ratio:range}:null

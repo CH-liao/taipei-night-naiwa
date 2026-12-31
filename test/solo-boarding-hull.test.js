@@ -7,9 +7,9 @@ import {hasAccess,lowCockpit} from '../public/boarding-access.js'
 import {makeCar} from '../public/cars.js'
 import {person} from '../public/people.js'
 
-const frameCab=k=>['jet','mirage','stealth','heli','tandem','gunship','bizjet','vtol','skycar','b2','salvo','mammoth','apc','tank','military','excavator','bus','semi','ambulance','amphibian','firetruck'].includes(k)
+const frameCab=k=>['jet','mirage','stealth','heli','tandem','gunship','bizjet','vtol','skycar','b2','salvo','mammoth','apc','tank','military','tractor','storm','falcon','excavator','bus','semi','ambulance','amphibian','firetruck'].includes(k)
 const headgear=['helmet','visor','leftHorn','rightHorn']
-const poweredLifts=new Set(['mech','spider','skyfort','ufo','ufo2','hive','frigate'])
+const poweredLifts=new Set(['kraken','invert','voidwalker','mech','spider','skyfort','ufo','ufo2','hive','frigate'])
 const seats=allKinds.flatMap(kind=>Array.from({length:fleetSpecs[kind].seats},(_,seat)=>({kind,seat})))
 const obstacles={jetpack:/\/stand$/,hovercar:/magneticRail/,tank:/tracks|bogies/,apc:/wheels|shiftLever/,firetruck:/wheels/,excavator:/boom/,vtol:/duct/}
 const onSteps=hit=>hit.path.endsWith('/boardingSteps/treads')&&hit.phase>=.215&&hit.phase<=.51
@@ -73,14 +73,14 @@ function inspect(t,jobs){
   assert.deepEqual(failed,[])
 }
 
-test('60 driver seats · head and headgear clear visible bodywork on entry and exit · record all 19 probes',t=>{
-  assert.equal(allKinds.length,60)
+test('65 driver seats · head and headgear clear visible bodywork on entry and exit · record all 19 probes',t=>{
+  assert.equal(allKinds.length,68)
   assert.deepEqual([...allKinds].sort(),Object.keys(fleetSpecs).sort())
   inspect(t,allKinds.map(kind=>({kind,parts:true})))
 })
 
-test('133 seats · head and headgear clear both sides in both directions, including the passenger rows',t=>{
-  assert.equal(seats.length,133)
+test('145 seats · head and headgear clear both sides in both directions, including the passenger rows',t=>{
+  assert.equal(seats.length,149)
   const jobs=[]
   for(const {kind,seat} of seats){
     const x=seatPose({kind,x:0,y:0,z:144,yaw:0},seat).x
@@ -91,8 +91,8 @@ test('133 seats · head and headgear clear both sides in both directions, includ
   inspect(t,jobs)
 })
 
-test('60 available delivery markers · driver head and headgear clearance with all 19 probes',t=>{
-  inspect(t,allKinds.map(kind=>({kind,reachable:true,parts:true})))
+test('65 available delivery markers · driver head and headgear clearance with all 19 probes',t=>{
+  inspect(t,allKinds.filter(k=>!fleetSpecs[k].facility).map(kind=>({kind,reachable:true,parts:true})))
 })
 
 test('deployed APC · all 19 probes clear all six rear-seat paths using the rendered ramp on both legs',t=>{

@@ -103,10 +103,10 @@ function surround(b,panes,kind){
         return [[x,top,back+.158],[x,top+(frontCanopy?.016:.103)*(1-f*f),z-rake-.32],[x,top,z-rake+bow*(1-f*f)]]
       }))
     }
-  }else if(kind!=='sub'){
+  }else if(kind!=='sub'&&kind!=='kraken'){
     const pts=panes[0].points
     for(const edge of [0,16])path(b,carbon,pts.filter((_,j)=>j%17===edge),.047)
-    if(kind==='skycar'||kind==='catamaran'){
+    if(kind==='skycar'||(kind==='catamaran'||kind==='seawolf')){
       // Blend the rear of the glass into the rear engine cover. The strip
       // follows the live pane vertices so the visible roof rail and its
       // impact triangles move together when the roof dimensions change.
@@ -1217,12 +1217,114 @@ function b2(b,part){
   }
   landing('b2',b,part)
 }
-const designs={b2,stealth,gunship,bizjet,tandem,vtol,skycar,jetpack,maglev,jetski,yacht,catamaran,sub}
+function seawolf(b,part){
+  catamaran(b,part)
+  for(const side of sides){
+    const x=side*1.21
+    for(const z of [-2.5,1.68]){
+      b.add(steel,x,-.38,z,.13,1.04,.69)
+      b.add(carbon,x,-.85,z,1.25,.12,.53,0,0,side*.13)
+    }
+    b.add(navy,x,1,1.37,.52,.44,2.16)
+    for(let j=0;j<8;j++)b.add(steel,x,1.23,.6+j*.19,.48,.05,.072)
+    axial(b,dark,x,1.05,[[2.4,.2],[2.55,.22],[2.59,.17]],16)
+    b.add(cyan,x,1.28,2.31,.31,.04,.12)
+  }
+  vertical(b,steel,0,2.19,[[.72,.65],[1.12,.52],[1.25,.4],[1.98,.28],[2.1,.34]])
+}
+function voidwalker(b,part){
+  const core=parts(),inner=parts(),outer=parts(),violet=0x9f68ff
+  for(const [model,r,n,c] of [[inner,2.48,24,violet],[outer,3.92,32,chrome]]){
+    for(let i=0;i<n;i++){
+      const a=i*tau/n,x=sin(a),z=cos(a),len=tau*r/n
+      model.add(i%4?carbon:steel,r*x,0,r*z,len*.95,.53,.74,0,a)
+      model.add(i%4?c:0xf9c764,(r+.37)*x,.14,(r+.37)*z,len*.79,.124,.063,0,a)
+      model.add(i%4?navy:chrome,r*x,.38,r*z,len*.84,.16,.63,0,a)
+      if(i%2===0)model.add(cyan,r*x,-.34,r*z,len*.32,.12,.3,0,a)
+    }
+  }
+  for(let j=0;j<12;j++){
+    const a=j*tau/12
+    if(cos(a)>.65)continue
+    b.add(enamel,3.37*sin(a),1.56,3.37*cos(a),1.61,.34,1.93,0,a)
+    b.add(steel,3.37*sin(a),1.25,3.37*cos(a),1.04,.35,1.68,0,a)
+  }
+  for(const s of sides){
+    b.rail(steel,[s*.92,.88,2.55],[s*4.61,1.8,1.44],.51)
+    b.rail(0xf8c466,[s*1.11,1.13,2.52],[s*4.61,2.06,1.44],.082)
+    const x=s*4.66
+    loft(b,carbon,[[-3.52,2,.46,.38],[-2.72,2,.87,.95],[0,2,1.08,1.21],[2.42,1.8,.52,.56],[2.77,1.83,.06,.06]],20,x)
+    for(let j=0;j<6;j++)b.add(j%2?violet:chrome,s*5.64,2.04,j*.38-1.18,.089,.54,.21,.13)
+    axial(b,cyan,x,2,[[-3.61,.29],[-3.54,.45],[-3.48,.43]],20)
+    for(const z of [-2,2])vertical(b,dark,x,z,[[0,.34],[.19,.42],[.84,.19],[1.4,.33]])
+  }
+  loft(b,enamel,[[1.25,1,.92,.66],[2.99,.74,1.39,.42],[4.33,.79,1.03,.4],[4.74,1.06,.12,.12]])
+  core.skin(violet,sweep(18,t=>loop(32,(x,z)=>[1.6*sin(PI*t)*x,1.6*cos(PI*t),1.6*sin(PI*t)*z])))
+  for(const a of [-.67,0,.67])for(let j=0;j<24;j++){
+    const phi=j*tau/24,r=1.61*cos(a)
+    core.add(j%3?cyan:ice,r*sin(phi),1.61*sin(a),r*cos(phi),.29,.09,.082,0,phi)
+  }
+  part('voidCore',core,[0,2.78,0])
+  part('innerRing',inner,[0,3.07,0])
+  part('outerRing',outer,[0,3.39,0])
+}
+function lumen(b,part){
+  maglev(b,part)
+  for(const s of sides){
+    b.rail(0x36ffff,[s*.196,.41,-1.28],[s*.244,.53,.98],.048)
+    b.rail(0xffffff,[s*.195,.49,-1.19],[s*.18,.55,-.58],.025)
+    b.add(carbon,s*.199,.52,-1.14,.108,.332,.318,-.32)
+    b.add(0x64ffff,s*.2,.51,-1.313,.074,.265,.04,-.32)
+  }
+}
+function invert(b,part){
+  vertical(b,enamel,0,0,[[0,1.25],[.23,2.94],[.5,3.55],[.68,3.2],[.93,1.43]],48)
+  vertical(b,0x30eccc,0,0,[[.38,3.4],[.51,3.59],[.56,3.55]],48)
+  const halo=parts()
+  for(let i=0;i<36;i++){
+    const a=i*tau/36,x=sin(a),z=cos(a)
+    halo.add(i%3?steel:chrome,2.62*x,0,2.62*z,.4,.15,.87,0,a)
+    halo.add(i%3?0x975ded:cyan,2.82*x,.094,2.82*z,.29,.052,.47,0,a)
+    if(i%6===0)halo.add(ice,2.17*x,.19,2.17*z,.11,.29,.34,0,a)
+  }
+  part('gravityRing',halo,[0,.82,0])
+}
+function kraken(b,part){
+  loft(b,enamel,[[1.25,1,.92,.66],[2.99,1.04,1.39,.42],[4.33,1.09,1.03,.4],[4.74,1.36,.12,.12]])
+  const copper=0xe2b15d
+  vertical(b,navy,0,-1.13,[[0,1.32],[1,2.1],[2.97,2.49],[4.7,3.59],[5.1,3.65],[6.44,2.83],[7.32,1.27],[7.43,0]],32)
+  for(let i=0;i<32;i++){
+    const a=tau*i/32,x=sin(a),z=cos(a)
+    b.add(i%4?i%2?steel:enamel:copper,x*3.55,5.47,z*3.21-1,.62,1.75,.44,-.36,a)
+    b.add(i%2?cyan:copper,x*3.68,4.64,z*3.4-1,.61,.085,.14,0,a)
+  }
+  for(const s of sides){
+    axial(b,copper,s*2.54,4.58,[[.35,.74],[1.83,.63],[1.96,.53]],16)
+    axial(b,cyan,s*2.54,4.58,[[1.96,.51],[2.09,.28],[2.15,0]],16)
+  }
+  for(let i=0;i<16;i++){
+    const a=tau*i/16
+    b.add(i%2?copper:steel,2.8*sin(a),3.78,2.84*cos(a)-1.27,.46,.89,.22,0,a)
+  }
+  axial(b,copper,0,5.2,[[1.86,1.45],[2.7,1.39],[2.92,1.28]],24)
+  axial(b,cyan,0,5.2,[[2.93,1.2],[3.32,.82],[3.48,0]],24)
+  for(let j=0;j<8;j++){
+    const arm=parts(),a=j*tau/8+PI/8
+    for(let i=0;i<9;i++){
+      const r=.435-.033*i,z=.34*i,y=.4*cos(i*.66)-.04*i
+      arm.add(i%2?copper:steel,0,y,z,r*1.61,r*1.55,.394,-.3*sin(i*.66))
+      arm.add(i%3?carbon:cyan,0,y+r*.77,z,r*.86,.073,.162)
+      arm.add(chrome,0,y-r*.81,z,r*.98,.087,.182)
+    }
+    part('tentacle'+j,arm,[1.84*sin(a),.91,1.84*cos(a)])
+  }
+}
+const designs={lumen,invert,kraken,seawolf,voidwalker,b2,stealth,gunship,bizjet,tandem,vtol,skycar,jetpack,maglev,jetski,yacht,catamaran,sub}
 export function fleetCraft(kind,b,part,panes){
   designs[kind](b,part,panes)
   surround(b,panes,kind)
-  if(kind==='maglev'||kind==='jetski'||kind==='jetpack')return
+  if(kind==='lumen'||kind==='maglev'||kind==='jetski'||kind==='jetpack')return
   const colors={skycar:0xb87742,yacht:0xd7b787,sub:0xcaa567,bizjet:0xf1dab5,catamaran:0xf16c1a}
   for(const [index,p] of newCraft[kind].seatOffsets.entries())
-    seat(b,...p,colors[kind]??0x454b42,index===0||kind==='gunship',kind==='skycar'||kind==='catamaran',kind==='vtol')
+    seat(b,...p,colors[kind]??0x454b42,index===0||kind==='gunship',kind==='skycar'||(kind==='catamaran'||kind==='seawolf'),kind==='vtol')
 }

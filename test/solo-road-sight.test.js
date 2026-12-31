@@ -62,7 +62,7 @@ for(const kind of kinds)test(kind+' · road gun stays on target at speed through
   let worst=0
   for(const coax of hasSecondary(kind)?[false,true]:[false]){
     // Forward ports and the rocket pod have mechanical depression stops.
-    const limited=kind==='fang'||kind==='salvo'||kind==='mammoth'
+    const limited=['falcon','tractor','storm'].includes(kind)||kind==='fang'||kind==='salvo'||kind==='mammoth'
     for(const view of limited?[{pitch:.08,follow:true},{pitch:.035,follow:true,aim:true},{pitch:.08,turn:false}]:[
       {turn:false},{mag:1},{},{pitch:-.08},{pitch:-.8},{pitch:-.45,aim:true},
       {pitch:-1.18,aim:true,firstPerson:true},{pitch:-1.18,firstPerson:true,follow:true},

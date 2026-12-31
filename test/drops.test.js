@@ -7,7 +7,7 @@ import {unpack} from '../public/sync.js'
 
 const stock={ammo:5,reserve:13}
 function armed(){
-  const w=new World(), p=w.add('p1','甲')
+  const w=new World(()=>0), p=w.add('p1','甲')
   w.items=[]
   w.give(p,2,{...stock})
   return {w,p}

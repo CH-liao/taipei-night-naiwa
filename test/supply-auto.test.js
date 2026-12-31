@@ -47,7 +47,7 @@ test('Aircraft entrances stay clear without renumbering the original airport and
     return [id,x,y,z,type]
   }
   assert.deepEqual(location(183),['s183',859,0,-737,'case'])
-  assert.deepEqual(location(1316),['s1316',-149,6,846.5,'patch'])
+  assert.deepEqual(location(1316),['s1316',-149,13.2,846.5,'patch'])
 })
 
 test('Standing on a box at login, respawn, reconnect or room switch never refills a saved weapon',()=>{

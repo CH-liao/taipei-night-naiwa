@@ -51,11 +51,11 @@ export function makePanel(group,kind,spec){
   const material=new T.MeshBasicMaterial({map,toneMapped:false})
   const node=new T.Mesh(plate,material)
   const [x,y,z]=spec.seatOffsets?.[0]??[-spec.seatX,spec.seatY,spec.seatZ]
-  const pack=kind==='jetpack',light=pack||kind==='hoverbike'||kind==='maglev'||kind==='jetski'
+  const pack=kind==='jetpack',light=pack||kind==='hoverbike'||(kind==='maglev'||kind==='lumen')||kind==='jetski'
   const sea=spec.marine||kind==='boat'
-  const depth=kind==='sub',hover=kind==='maglev'
+  const depth=kind==='sub',hover=(kind==='maglev'||kind==='lumen')
   const teal=accents[kind]??'#6cece1',white='#f0faff',gold='#ffbe59'
-  const low=kind==='skycar'||kind==='catamaran'||kind==='hovercar'
+  const low=kind==='skycar'||(kind==='catamaran'||kind==='seawolf')||kind==='hovercar'
   const width=light?.333:low?.382:.508
   node.name='navigationDisplay'
   node.position.set(x,y+(pack?1.126:low?.644:.746),z+(light?.659:low?.661:.696))

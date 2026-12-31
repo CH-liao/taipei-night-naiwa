@@ -31,8 +31,9 @@ function buy(kind){
   return {w,p,v}
 }
 test('damaged but operational · all 60 purchases preserve occupants, controls, further damage and optional one-time service',()=>{
-  assert.equal(Object.keys(fleetSpecs).length,60)
+  assert.equal(Object.keys(fleetSpecs).length,68)
   for(const [kind,s] of Object.entries(fleetSpecs)){
+    if(s.facility)continue
     const {w,p,v}=buy(kind)
     w.board(p,v,0)
     assert.equal(v.seats[0],p.id,kind)
@@ -179,7 +180,7 @@ test('damaged but operational · ordinary impacts retain the driver, severe late
   assert.ok(v.roll&&!p.vehicle)
   assert.equal(w.events.filter(e=>e.type==='crash').length,2)
   assert.ok(!w.events.some(e=>e.type==='boom'))
-  w.act(p.id,'reset')
+  w.act(p.id,'enter')
   assert.equal(v.roll,0)
   check(v)
   for(let i=0;i<18;i++)w.step(dt)

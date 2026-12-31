@@ -1,3 +1,4 @@
+import {posters} from '../public/airport-posters.js'
 import {airportGates,fenceLines,renderPerimeter} from '../public/songshan-perimeter.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -93,7 +94,7 @@ test('frontier decor compiles into finite instanced primitives with registered s
     const kit=new Proxy({},{get:(_,name)=>(...args)=>{
       count++
       for(const value of args)if(typeof value==='number')assert.ok(Number.isFinite(value),a.part+' '+name)
-      if(name==='panel')assert.ok(args[5]&&args[5]===a.label)
+      if(name==='panel')assert.ok(a.part==='fence'?posters.some(p=>'TSA/'+p[0]===args[5]):args[5]&&args[5]===a.label)
     }})
     if(a.part==='fence'||a.part==='checkpoint')renderPerimeter(a,kit)
     else frontierArt(a,kit)

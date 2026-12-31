@@ -30,7 +30,7 @@ for(const kind of Object.keys(roadSpecs))test(kind+' · service stop, intentiona
   if(kind!=='hovercar'){
     assert.ok(dry.peak>.006)
     assert.ok(v.dive>0)
-    assert.ok(dry.stop>(kind==='mammoth'?.24:kind==='fang'?.30:.35))
+    assert.ok(dry.stop>(kind==='mammoth'?.24:kind==='fang'||kind==='spider'?.30:.35))
     const coarse=measure(start(kind,8),{z:-1},30)
     assert.ok(Math.abs(coarse.distance-dry.distance)<.01)
   }

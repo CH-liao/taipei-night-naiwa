@@ -75,7 +75,7 @@ test('Xinyi · preserve zebra stripes and stop bars with no through paint on eit
 
 test('Grade separation · keep both sets of edge lines at an expressway, river bridge and tunnel',t=>{
   const read=probe(t)
-  for(const [x,z,w,d,lower,upper] of [[-448,0,20,13,0,8],[-256,432,13,18,0,6],[96,-480,13,13,-6,0]]){
+  for(const [x,z,w,d,lower,upper] of [[-448,0,20,13,0,8],[-256,432,13,18,0,13.2],[96,-480,13,13,-6,0]]){
     const marks=read(x,z).filter(within(x,z,w,d))
     for(const y of [lower,upper]){
       const edges=marks.filter(p=>p.kind==='edge'&&Math.abs(p.y-y)<.1)

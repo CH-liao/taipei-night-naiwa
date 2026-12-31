@@ -94,8 +94,6 @@ function markings(random,anisotropy){
       rect(0,0,2.51,.28,ochre)
     }
     text(0,r-.98,.65,heli?'H   0 1':'V T   0 2',white)
-    rect(0,r+1.18,heli?7.52:6.24,1.72,'#262f31')
-    text(0,r+1.18,1.12,heli?'直升機坪':'飛行機車',ochre)
     c.restore()
   }
   for(let i=0;i<22500;i++){
@@ -131,7 +129,7 @@ function airfieldLabels(anisotropy){
   rect(0,0,2048,512,g)
   const signs=[
     ['夜線機場','NIGHTLINE  AIRFIELD'],['第一機棚','HANGAR    01'],['第二機棚','HANGAR    02'],['管制塔','TOWER'],
-    ['河岸碼頭','RIVER  PIER'],['飛行機車','FLIGHT  BIKE'],['直升機坪','HELIPAD'],['跑道   09','RUNWAY'],
+    ['河岸碼頭','RIVER  PIER'],['停機位 02','PAD 02'],['停機位 01','PAD 01'],['跑道   09','RUNWAY'],
     ['航廈','TERMINAL'],['09  —  27','AIRFIELD'],['  01   /   登船','BOARDING'],['河濱公路','RIVERSIDE'],
     ['第一機棚','HANGAR  01'],['第二機棚','HANGAR  02'],['場務中心','OPERATIONS'],['夜線機場','NIGHTLINE  AIRFIELD'],
     ...venues.map((v,i)=>[v.name,['NORTH  STATION','EAST  DEPOT','HARBOUR   03','SONG  STUDIO'][i]]),

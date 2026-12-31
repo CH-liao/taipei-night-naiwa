@@ -1,3 +1,4 @@
+import {testHull} from './facility-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group} from 'three'
@@ -42,7 +43,7 @@ function endpoint(mesh,index,end,p){
     assert.ok(data[j+11]>=.126&&data[j+11]<.252)
     return
   }
-  if(p.plasma){
+  if(p.plasma||p.voidShot){
     assert.ok(data[j+3]<0&&data[j+3]>=-1)
     assert.ok(data[j+11]>.11&&data[j+11]<.24)
     return
@@ -58,7 +59,7 @@ test('one guest fires each physical vehicle round and every guided launch mode f
   const primary=armed.filter(k=>stations[k].gun.radius||stations[k].gun.airCannon)
   const secondary=[...armed.filter(guided),'b2','spider','fang']
   for(const alternate of [false,true])for(const kind of alternate?secondary:primary){
-    const w=new World(),p=w.add('solo','試飛員'),v=w.act(p.id,'callCraft',kind)
+    const w=new World(),p=w.add('solo','試飛員'),v=testHull(w,p,kind)
     const air=!!craftSpecs[kind],missile=alternate&&guided(kind)
     w.actors=[p];w.npcs=[];w.craft=air?[v]:[];w.vehicles=air?[]:[v]
     Object.assign(v,{x:485,y:air?28:0,z:-833,yaw:Math.PI/2,speed:15,grounded:false})

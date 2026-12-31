@@ -15,7 +15,11 @@ const mix = (a, b, k) => a + (b - a) * k
 // A few centimetres of variation inside the same 46 cm walking clearance.
 // Seat and counter fixtures stay metric. Both mesh and hit ellipsoids use
 // this scale at the origin, without stretching the hands off their targets.
+const eggScale=[1,.68],mouseScale=[.9,.79]
+export const residentHeight=a=>a.form==='egg'?1.06:a.form==='mouse'?1.35:1.7
 export function frogBuild(s) {
+  if(s.form==='egg')return eggScale
+  if(s.form==='mouse')return mouseScale
   if (s.role !== 'ped' || !s.variant || s.vehicle || s.action==='chair') return null
   const i = s.variant % 6
   return builds[i]
@@ -478,6 +482,13 @@ function baseFrogPose(s) {
       pitch = -.1
       yaw = -.054
       grip = arms ? .93 : .86
+    } else if (a==='fish') {
+      const pull=sin(age*1.35)*.5+.5
+      elbow=[.353,.806,.29]
+      palm=[d<0?.11:.047,.864+pull*.19,.524]
+      pitch=-.49
+      yaw=-.89
+      grip=.78
     } else if (laugh || a === 'belly' || a === 'cross' || a === 'sit' || register || trade) {
       const cross = a === 'cross'
       elbow = [.402, cross ? .882 : .725, .263]
@@ -517,6 +528,28 @@ function baseFrogPose(s) {
     }
     pose.sides.push({ hip, knee, foot, elbow, palm, pitch, yaw: yaw * d, grip,
       ankle: angle+(bike&&!passenger&&d>0?.242*(s.gearPull||0):0), side: d })
+  }
+  if(!seated&&!fall){
+    if(s.form==='egg'){
+      // Ballistic hops drive both the mesh and the damage volumes.
+      const phase=(t*1.94)%1,arc=4*phase*(1-phase)
+      pose.y=arc*(fast?.52:walking?.39:.26)
+      pose.tilt=.105*sin(t*6.095)*arc
+      pose.lean=.07*sin(2*PI*phase)
+      pose.belly=1+.08*(1-arc)**4
+    }else if(s.form==='mouse'){
+      pose.turn+=.094*sin(t*5.6)
+      pose.y+=.039*abs(stride)
+      pose.nod+=.048*sin(t*9)
+    }
+    if(s.hit>0||s.tumble){
+      const kick=.092*hit+.14*(s.tumble||0)
+      pose.x+=sin(impact)*kick
+      pose.z+=cos(impact)*kick
+      pose.nod+=hit*.19*cos(impact)
+      pose.roll-=hit*.17*sin(impact)
+      pose.belly-=hit*.089
+    }
   }
   return pose
 }
@@ -577,6 +610,12 @@ export function frogParts(state,p = frogPose(state)) {
   const parts = []
   function add(part, [x, y, z], rx, ry, rz) { parts.push({ x, y, z, rx, ry, rz, part }) }
   add('head', torsoPoint(p, [0, 1.313, .05], true), .222, .239, .224)
+  if(state.form==='mouse')for(const d of [-1,1])
+    add('head',torsoPoint(p,[d*.286,1.483,-.014],true),.205,.217,.081)
+  if(state.form==='egg'){
+    add('body',torsoPoint(p,[0,.405,.04]),.41,.368,.37)
+    add('body',torsoPoint(p,[0,.905,.035]),.399,.352,.358)
+  }
   if (state.role === 'rider') add('head', torsoPoint(p,[0,1.433,-.026],true),.247,.202,.25)
   if (['driver','clerk','cop','swat'].includes(state.role)||state.vehicle&&lowSeat(state.kind)&&
       ['firefighter','medic','engineer','pilot','sailor','cabDriver','busDriver'].includes(state.job)) {
@@ -590,6 +629,7 @@ export function frogParts(state,p = frogPose(state)) {
   for (const side of p.sides) {
     const { hip, knee, foot, elbow, palm, side: d, pitch, yaw, ankle } = side
     add('head', torsoPoint(p, [d * .112, 1.399, .236], true), .054, .056, .039)
+    if(state.form==='egg')continue
     add('leg', hip.map((v, i) => mix(v, knee[i], .56)), .123, .149, .145)
     add('leg', knee, .109, .11, .109)
     add('leg', knee.map((v, i) => mix(v, foot[i], .43)), .079, .123, .099)

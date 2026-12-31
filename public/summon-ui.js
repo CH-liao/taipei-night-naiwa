@@ -8,13 +8,13 @@ import {wheelSteps} from './wheel.js'
 // Keep the four original quick picks on the cardinal directions. Diagonals
 // expose the road fleet. The tap menu uses its own branching catalogue.
 export const callGroups=[
-  ['垂直起降','heli','tandem','skycar','jetpack','ufo','skyfort','ufo2','hive'],
-  ['二輪機車','hoverbike','bike','superbike','naked','dirtbike','cruiser','motogp','maglev'],
-  ['水上載具','boat','jetski','catamaran','yacht','sub','frigate'],
+  ['垂直起降','heli','tandem','skycar','jetpack','ufo','skyfort','ufo2','hive','invert','voidwalker'],
+  ['二輪機車','hoverbike','bike','superbike','naked','dirtbike','cruiser','motogp','maglev','lumen'],
+  ['水上載具','boat','jetski','catamaran','yacht','sub','frigate','seawolf','kraken'],
   ['固定翼','jet','stealth','vtol','b2','bizjet','mirage'],
   ['跑車賽道','gt','sport','apex','rally','nova','viper','f1','gt1','hovercar','dragster'],
   ['一般四輪','sedan','taxi','suv','buggy'],
-  ['武裝防護','tank','mech','railtank','spider','apc','armored','military','gunship','salvo','fang','mammoth'],
+  ['武裝防護','tank','mech','railtank','spider','apc','armored','military','gunship','salvo','fang','mammoth','falcon','tractor','storm'],
   ['工程勤務','patrol','bus','firetruck','ambulance','semi','excavator','amphibian']
 ]
 const slots=[0,4,1,5,2,6,3,7]
@@ -45,6 +45,7 @@ const modelIcons={
   spider:'M20 16 27 9h10l7 7-4 9H24zM24 20h16m-18-6L13 8 5 26m15-8-9-1-7 15m19-11-9 5-3 10m31-22 9-6 8 18M44 18l9-1 7 15m-19-11 9 5 3 10M29 24l-3 6m9-6 3 6',
   skyfort:'M3 17 43 11l18 6-8 6H9zM13 24l5 6h29l5-6M16 17l32-2M22 14V7h9l4 5M26 7V3M10 25l4 10h6m34-10-4 10h-6',
   ufo2:'M21 7 6 18l11 13 9-7-7-6zM43 7l15 11-11 13-9-7 7-6zM23 18a9 9 0 1 0 18 0 9 9 0 1 0-18 0M28 18a4 4 0 1 0 8 0 4 4 0 1 0-8 0M28 31l4 6 4-6',
+  invert:disc,kraken:paths[2],lumen:bikeOutline,voidwalker:disc,falcon:paths[7],tractor:paths[5],storm:paths[2],seawolf:paths[2],
   mirage:paths[3],hive:disc,frigate:paths[2],fang:paths[4],salvo:paths[7],mammoth:paths[5],
   amphibian:paths[5],ufo:disc,skycar:paths[4],patrol:paths[5],military:paths[5],armored:paths[7],vtol:paths[3],
   b2:'M32 3 62 30v4L51 29l-7 4-7-5-5 4-5-4-7 5-7-4-11 5v-4ZM29 14l3-4 3 4-3 2ZM23 17v7m18-7v7',
@@ -55,7 +56,7 @@ const branch=(title,path,models)=>({title,path,models:models.split(' ')})
 const group=(title,path,children)=>({title,path,children,models:children.flatMap(c=>c.models)})
 export const fleetMenu=[
   group('車輛',paths[4],[
-    branch('二輪',bikeOutline,'bike superbike naked dirtbike cruiser motogp maglev'),
+    branch('二輪',bikeOutline,'bike superbike naked dirtbike cruiser motogp maglev lumen'),
     branch('一般四輪',paths[5],'sedan taxi suv patrol buggy armored'),
     branch('工程車',paths[7],'excavator semi firetruck ambulance bus amphibian'),
     branch('跑車',paths[4],'sport apex gt rally nova viper f1 gt1 dragster')
@@ -65,12 +66,12 @@ export const fleetMenu=[
     branch('戰機',paths[3],'jet stealth vtol b2 mirage'),
     branch('商務機',paths[3],'bizjet')
   ]),
-  branch('船',paths[2],'boat jetski catamaran yacht sub frigate'),
+  branch('船',paths[2],'boat jetski catamaran yacht sub frigate seawolf kraken'),
   group('特殊',disc,[
     branch('機甲與戰車',modelIcons.mech,'mech spider railtank'),
-    branch('軍用車輛',modelIcons.salvo,'tank apc military salvo'),
+    branch('軍用車輛',modelIcons.salvo,'tank apc military salvo falcon tractor storm'),
     branch('陸空載具',paths[4],'fang hovercar mammoth hoverbike skycar jetpack'),
-    branch('飛碟與空中堡壘',disc,'ufo ufo2 hive skyfort')
+    branch('飛碟與空中堡壘',disc,'ufo ufo2 hive skyfort invert voidwalker')
   ])
 ]
 for(const k of fleetMenu[0].children[0].models)modelIcons[k]=bikeOutline
@@ -86,10 +87,10 @@ const mark=(el,text)=>{if(el.textContent!==text)el.textContent=text}
 const family=i=>craftStats[catalog[i][0]]
 function card([kind,type,trait,path]){
   const spec=craftStats[kind]
-  const armed=stations[kind]?'<em class="fireTag">武裝</em>':''
-  const summary=['jet','stealth','vtol'].includes(kind)?'熱追蹤導彈 · 空用高爆機砲':spec.ability??(kind==='ufo'?'脈衝機槍 · '+stations.ufo.gun.range+' m':kind==='hovercar'?'懸停 · 熱追蹤飛彈':trait)
+  const armed=spec.facility?'<em class="fireTag secretHull">◆ 最高機密</em>':stations[kind]?'<em class="fireTag">武裝</em>':''
+  const summary=spec.facility?'機密載具，無法直接召喚。點選導航至'+facilityTarget(kind).name+'，請親自前往取得。':['jet','stealth','vtol'].includes(kind)?'熱追蹤導彈 · 空用高爆機砲':spec.ability??(kind==='ufo'?'脈衝機槍 · '+stations.ufo.gun.range+' m':kind==='hovercar'?'懸停 · 熱追蹤飛彈':trait)
   return '<button class="callOption" data-model="'+kind+'" aria-pressed="false" hidden>'+armed+
-    icon(modelIcons[kind]??path)+'<strong>'+spec.name+'</strong>'+
+    icon(modelIcons[kind]??path)+(spec.facility?'<strong class="secretHull">':'<strong>')+spec.name+'</strong>'+
     '<small>'+spec.seats+' 人 · '+summary+'</small><span></span><b></b></button>'
 }
 function categoryCards(items){
@@ -135,12 +136,19 @@ function where(place){
 
 // A pending key press also masks input. Only a release after an actual
 // wheel selection, or the separate confirmation button, can make a call.
-export function craftPicker(root,panel,dialog,request,notify){
+export function facilityTarget(kind){
+  if(kind==='voidwalker')return {x:1616,z:-1493,name:'UFO 研究中心北門'}
+  if(kind==='kraken')return {x:-1530,z:15,name:'ABYSS-07 海面平台登船梯'}
+}
+export function craftPicker(root,panel,dialog,request,notify,guide){
   let started=null,ring,menu,pick=-1,dx=0,dy=0,radius,refreshAt,places,subject,state,shortcut
   const chosen=callGroups.map((_,i)=>i)
   let scroll=wheelSteps(),sector=-1
   function locate(i){
-    if(i>=0)places[i]=previewCraft(subject,catalog[i][0],state)
+    if(i>=0&&family(i).facility){
+      const q=facilityTarget(callModels[i])
+      places[i]={...q,distance:Math.hypot(q.x-subject.x,q.z-subject.z)}
+    }else if(i>=0)places[i]=previewCraft(subject,catalog[i][0],state)
   }
   root.ownerDocument?.addEventListener('wheel',e=>{
     if(!ring||sector<0||e.metaKey)return
@@ -160,6 +168,7 @@ export function craftPicker(root,panel,dialog,request,notify){
   function commit(){
     const i=pick
     if(i<0)return
+    if(family(i).facility)return guide?.(facilityTarget(callModels[i]))
     const air=airSeaSlot(callModels[i])
     const denial=blocked(subject,activeCraft(subject,state,air),air)
     if(denial||!places[i])return notify(denial||'暫無安全空位')
@@ -167,10 +176,15 @@ export function craftPicker(root,panel,dialog,request,notify){
     request(catalog[i][0])
   }
   function paint(){
+    const facilityStatus=i=>{
+      const v=state.craft?.get?.(callModels[i]==='voidwalker'?'cclassified':'cabyss')
+      if(v&&!v.hp)return v.respawn>0?'重新製造 '+Math.ceil(v.respawn)+' 秒':'等待機庫淨空'
+      return v&&(v.seats.some(Boolean)||v.y> -38)?'已被取得 · 導航':'導航至設施'
+    }
     const own=[false,true].map(air=>activeCraft(subject,state,air))
     const reasons=own.map((v,i)=>blocked(subject,v,!!i))
     const slot=i=>Number(airSeaSlot(callModels[i]))
-    const reason=i=>reasons[slot(i)]
+    const reason=i=>i>=0&&family(i).facility?'':reasons[slot(i)]
     const summary=i=>current(own[i])+(waitFor(subject,i)>0?' · 冷卻 '+waitFor(subject,i)+' 秒':'')
     const status=i=>reason(i)||(places[i]?'可召喚':'暫無空位')
     const allowed=i=>i>=0&&!reason(i)&&!!places[i]
@@ -181,10 +195,10 @@ export function craftPicker(root,panel,dialog,request,notify){
         el.disabled=!!reason(i)
         el.setAttribute('aria-pressed',String(i===pick))
         mark(el.querySelector('span'),i===pick?where(places[i]):'')
-        mark(el.querySelector('b'),reason(i)||(i===pick?status(i):'查看取車點'))
+        mark(el.querySelector('b'),family(i).facility?facilityStatus(i):reason(i)||(i===pick?status(i):'查看取車點'))
       })
       menu.confirm.disabled=!allowed(pick)
-      mark(menu.confirm,pick<0?'請選擇載具':allowed(pick)?'確認召喚 '+family(pick).name:status(pick))
+      mark(menu.confirm,pick<0?'請選擇載具':family(pick).facility?'導航至設施':allowed(pick)?'確認召喚 '+family(pick).name:status(pick))
     }else if(ring){
       ring.tiles.forEach((el,g)=>{
         const i=sector===g?pick:chosen[g]
@@ -198,7 +212,7 @@ export function craftPicker(root,panel,dialog,request,notify){
       mark(ring.type,pick<0?'免費借用 · '+catalog.length+' 款':catalog[pick][1]+' · '+family(pick).seats+' 人')
       mark(ring.name,pick<0?'移動滑鼠':family(pick).name)
       mark(ring.place,pick<0?'中央取消':where(places[pick]))
-      mark(ring.hint,pick<0?'Esc 取消':allowed(pick)?'放開 '+shortcut+' 召喚':status(pick))
+      mark(ring.hint,pick<0?'Esc 取消':family(pick).facility?'放開 '+shortcut+' 導航至設施':allowed(pick)?'放開 '+shortcut+' 召喚':status(pick))
       mark(ring.footer,summary(slot(pick))+'　·　滾輪換款　·　中央或 Esc 取消')
     }
   }
@@ -214,7 +228,7 @@ export function craftPicker(root,panel,dialog,request,notify){
   function showMenu(me,world,now){
     dialog('車庫快選 · 特殊載具召喚',menuHTML)
     menu={rows:panel.querySelectorAll('.callOption'),confirm:panel.querySelector('#callConfirm'),current:panel.querySelector('#callCurrent')}
-    menu.rows.forEach((el,i)=>{el.onclick=()=>{if(!menu||el.hidden||el.disabled)return;pick=i;locate(i);paint();el.scrollIntoView?.({block:'nearest'})}})
+    menu.rows.forEach((el,i)=>{el.onclick=()=>{if(!menu||el.hidden||el.disabled)return;pick=i;locate(i);if(family(i).facility){commit();panel.close();menu=null;return}paint();el.scrollIntoView?.({block:'nearest'})}})
     const tabs=panel.querySelector('#fleetTabs'),choices=panel.querySelector('#fleetChoices')
     const list=panel.querySelector('#callList'),help=panel.querySelector('#fleetHelp')
     const trail=[]

@@ -1,3 +1,4 @@
+import {siteAt,tunnel} from './exploration.js'
 import {west,limit,wetAt,channelBounds} from './world-coast.js'
 import { bounds, district, docks, ground, marinas, nearbyWalls, water, airport, flyoverX } from './map.js'
 import { marine, fleetSpecs, craftSpecs as craftStats, roadSpecs as vehicleStats, mobileBodies, traceWall, moveBody, vehicleContact, nearestCar } from './rules.js'
@@ -184,6 +185,17 @@ function boardingPoint(p,q,ctx) {
     if (abs(q.y-at.y)>.9 || submerged(at.x,at.z,at.y) || at.y<1&&nearWater(at,.42) || !moveBody(at,0,0,.4,1.85,ctx.state.poles)) continue
     if (ctx.bodies.some(v=>abs(v.y-at.y)<1.8 && vehicleContact(v,at,.42))) continue
     if (ctx.walkers.some(b=>b.id!==p.id && abs(b.y-at.y)<1.8 && gap(b,at)<1)) continue
+    if(q.kind==='voidwalker'){
+      // Side marker to forward hatch must stay walkable throughout the transfer.
+      const side=Math.sign((a.x-q.x)*cos(q.yaw)-(a.z-q.z)*sin(q.yaw))
+      let clear=true
+      for(let i=0;i<=14;i++){
+        const d=side*6.9,z=5.42*i/14
+        const foot={x:q.x+d*cos(q.yaw)+z*sin(q.yaw),y:q.y,z:q.z-d*sin(q.yaw)+z*cos(q.yaw)}
+        if(!moveBody(foot,0,0,.52,1.85,ctx.state.poles)||ctx.bodies.some(v=>vehicleContact(v,foot,.52))){clear=false;break}
+      }
+      if(!clear)return null
+    }
     if(!walkIn(p,q,at,ctx))continue
     const probe = {...at,id:p.id,yaw:Math.atan2(q.x-at.x,q.z-at.z)}
     const candidate = {...q,hp:spec.hp,speed:0,grounded:true,owner:p.id,seats:Array(spec.seats).fill(null)}
@@ -319,8 +331,8 @@ function* candidates(p,kind) {
         yield {x,z,yaw:0,y:ground(x,z,0),kind,local:true,rampExit:true,exitX:lot.x,exitZ:lot.z+36,aroundCorner:true,name:'停車場坡道出口'}
       }
     }
-    for(const radius of [start,start+1.4,start+3.2,10,13,17,22,27,34,42,52,64])for(let i=0;i<((kind==='tandem'||kind==='skyfort')&&radius<20?72:24);i++){
-      const angle=(p.yaw||0)+PI/((kind==='tandem'||kind==='skyfort')&&radius<20?36:12)*(i%2?(i+1)/2:-i/2)
+    for(const radius of [start,start+1.4,start+3.2,10,13,17,22,27,34,42,52,64])for(let i=0;i<((kind==='tandem'||kind==='voidwalker'||kind==='skyfort')&&radius<20?72:24);i++){
+      const angle=(p.yaw||0)+PI/((kind==='tandem'||kind==='voidwalker'||kind==='skyfort')&&radius<20?36:12)*(i%2?(i+1)/2:-i/2)
       const x=p.x+sin(angle)*radius,z=p.z+cos(angle)*radius
       yield {x,z,yaw:angle,y:ground(x,z,p.y),kind,local:true,aroundCorner:radius>13,name:district(x,z)+'空地'}
     }
@@ -328,7 +340,7 @@ function* candidates(p,kind) {
   // Along the river prefer a safe landing by the player's bank over a
   // marked pier further downstream. Test both banks and avoid bridge piers.
   if(marine(kind)){
-    const coast=kind==='frigate'||p.x< -630,right=p.x>=river.x
+    const coast=p.x< -630,right=p.x>=river.x
     const offsets=kind==='frigate'?[0,48,-48,96,-96,144,-144,192,-192,240,-240,288,-288,336,-336,384,-384]:
       [0,5,-5,11,-11,17,-17,24,-24,32,-32,42,-42,58,-58]
     for(const d of offsets){
@@ -341,7 +353,6 @@ function* candidates(p,kind) {
   }
   const stands = kind==='jet'||craftStats[kind].runway ? runways : marine(kind) ? piers : kind==='hive' ? carrierPads : pads
   for (const s of [...stands].sort((a,b)=>gap(a,p)-gap(b,p))) {
-    if(kind==='frigate'&&!s.pier?.coast)continue
     const x=s.pier?.coast?west-max(2.25,craftStats[kind].w/2+.55):s.pier?river.x+Math.sign(s.x-river.x)*(river.w/2-max(2.25,craftStats[kind].w/2+.55)):s.x
     yield {...s,kind,x,y:s.y ?? ground(s.x,s.z,0)}
   }
@@ -351,12 +362,14 @@ function* candidates(p,kind) {
 // craft kind. On each accepted command the server recomputes the search
 // synchronously, including all deliveries already made on this tick.
 // Match the two M menu branches, independent of a vehicle's physics type.
-const airSea=new Set('heli tandem gunship jet stealth vtol b2 mirage bizjet boat jetski catamaran yacht sub frigate'.split(' '))
+const airSea=new Set('heli tandem gunship jet stealth vtol b2 mirage bizjet boat jetski catamaran yacht sub frigate seawolf kraken'.split(' '))
 export const airSeaSlot=kind=>airSea.has(kind)
 export const sameSlot=(v,id,kind,order)=>v.summoned&&v.owner===id&&!!v.loan!==order&&
   (order||airSeaSlot(v.kind)===airSeaSlot(kind))
 
 export function findCraftSite(p,kind,state,order=false) {
+  const site=siteAt(p.x,p.z)
+  if(site&&(!site.roof||p.y<Math.max(...site.floors.map(f=>f.y)))||p.y< -9&&tunnel(p.x,p.z))return null
   if (!p || !state || typeof kind!=='string' || !Object.hasOwn(fleetSpecs,kind)) return null
   const r = size[kind], ctx = {
     state,
@@ -379,6 +392,16 @@ export function findCraftSite(p,kind,state,order=false) {
     if(q.local){
       const slope=p.y>=0&&abs(terrain(q.x,q.z)-q.y)<.01&&abs(terrain(p.x,p.z)-p.y)<.1
       if((!q.rampExit&&abs(p.y-q.y)>(slope ? .9+gap(p,q)*.24 : .9))||runwayZone(q,r))continue
+    }
+    if(q.local&&kind==='voidwalker'){
+      const s=craftStats[kind]
+      for(const yaw of [0,PI/2,PI,-PI/2,q.yaw]){
+        const site={...q,yaw}
+        if(!roadClear(site,s,ctx)||!launchClear(site,s,ctx))continue
+        const point=boardingPoint(p,site,ctx)
+        if(point)return {place:site,point}
+      }
+      continue
     }
     if(q.local&&kind==='skyfort'){
       // Unlike a rotor the oblong flight deck never sweeps its bounding

@@ -1,3 +1,4 @@
+import {posters,paintPoster} from './airport-posters.js'
 import {CanvasTexture,SRGBColorSpace} from 'three'
 import {arcadeLabels} from './arcade.js'
 import {rideLabels} from './rides.js'
@@ -28,13 +29,36 @@ export function* prepareSigns(legacy){
   const custom=new Set([...extra,...verticalLabels,...movies,...brickPanels,...fixturePanels])
   const labels=[...new Set([...campusLabels,...neoLabels,...arenaLabels,...arcadeLabels,...rideLabels,...stuntLabels,...streetLabels,...plazaLabels,...parkIndustryLabels])].filter(key=>!custom.has(key))
   legacy=[...new Set(legacy)].filter(key=>!custom.has(key)&&!labels.includes(key)&&!prints.includes(key))
-  const w=4096,top=64*Math.ceil(legacy.length/16),row=top+112*Math.ceil(labels.length/8)
+  // Pack short district names without shrinking their type or long captions.
+  const w=4096
+  const rows=[]
+  const slots=legacy.map(label=>{
+    const width=Math.min(256,Math.max(96,Math.ceil([...label].reduce((n,c)=>n+(c.charCodeAt(0)<128?23:38),18)/8)*8))
+    let line=rows.findIndex(n=>n+width<=w)
+    if(line<0){line=rows.length;rows.push(0)}
+    const offset=rows[line]
+    rows[line]+=width
+    return [offset,line*54,width]
+  })
+  // Keep 66 px glyphs. Pack by glyph width and trim unused margins, never
+  // scale the finished sheet (which also carries brickwork and posters).
+  const bands=[]
+  const wide=labels.map(label=>{
+    const width=Math.min(512,Math.max(216,Math.ceil((66*[...label].length+62)/8)*8))
+    let i=bands.findIndex(x=>x+width<=w)
+    if(i<0){i=bands.length;bands.push(0)}
+    const x=bands[i]
+    bands[i]+=width
+    return [x,i*90,width]
+  })
+  const top=54*rows.length,row=top+90*bands.length
   // Full-height panels retain their original cells. Smaller storefronts
   // have short copy and occupy a separate strip on the same texture.
   const shopY=row+640+320+240
-  const h=shopY+52*Math.ceil(extra.length/21),signs=new Map()
+  const adsY=shopY+52*Math.ceil(extra.length/21),h=adsY+120,signs=new Map()
   canvas.width=w;canvas.height=h
   c.textAlign='center';c.textBaseline='middle'
+  signs.ink=new Map()
   function slot(label,x,y,a,b,color){
     signs.set(label,[(x+3)/w,1-(y+b-3)/h,(a-6)/w,(b-6)/h])
     c.fillStyle=color;c.fillRect(x,y,a,b)
@@ -43,23 +67,39 @@ export function* prepareSigns(legacy){
     c.fillStyle=color;c.font='900 '+size+'px "Microsoft JhengHei","Noto Sans TC",sans-serif'
     c.fillText(label,x,y,limit)
   }
+  // Render the same artwork at either atlas resolution or close range.
+  function typePanel(label,x,y,w,h,bg,paint){
+    signs.ink.set(label,{key:label,w,h,inset:3,paint:ctx=>{
+      ctx.fillStyle=bg;ctx.fillRect(0,0,w,h)
+      paint(ctx,0,0)
+    }})
+    slot(label,x,y,w,h,bg)
+    paint(c,x,y)
+  }
+  function caption(ctx,label,x,y,size,limit,color){
+    ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='middle'
+    ctx.font='900 '+size+'px "Microsoft JhengHei","Noto Sans TC",sans-serif'
+    ctx.fillText(label,x,y,limit)
+  }
   for(const [i,label] of legacy.entries()){
     if(!(i%12))yield
-    const x=i%16*256,y=Math.floor(i/16)*64
-    slot(label,x,y,256,64,['#106863','#ab333c','#254764','#794571'][i%4])
-    ink(label,x+128,y+32,37,238,i%2?'#fff0bb':'#dafffd')
-    c.fillRect(x+6,y+58,244,1)
+    const [x,y,width]=slots[i]
+    typePanel(label,x,y,width,54,['#106863','#ab333c','#254764','#794571'][i%4],(c,x,y)=>{
+      caption(c,label,x+width/2,y+27,37,width-18,i%2?'#fff0bb':'#dafffd')
+      c.fillRect(x+6,y+49,width-12,1)
+    })
   }
   for(const [i,label] of labels.entries()){
     if(!(i%12))yield
-    const x=i%8*512,y=top+Math.floor(i/8)*112
+    const [x,dy,width]=wide[i],y=top+dy
     const warm=/臺大|臺灣大學|椰林|傅鐘|圖書|校史|文學|西門|餐廳/.test(label)
     const green=/郵局|校園|舟山|醉月/.test(label)
-    slot(label,x,y,512,112,warm?'#612e2b':green?'#11594b':'#0c2e40')
-    c.fillStyle=warm?'#ffbf73':green?'#bce990':'#61ddeb'
-    c.fillRect(x+10,y+10,8,92);c.fillRect(x+494,y+10,8,92)
-    c.fillRect(x+34,y+101,444,2)
-    ink(label,x+256,y+56,66,450,warm?'#ffe6bc':'#edffff')
+    typePanel(label,x,y,width,90,warm?'#612e2b':green?'#11594b':'#0c2e40',(c,x,y)=>{
+      c.fillStyle=warm?'#ffbf73':green?'#bce990':'#61ddeb'
+      c.fillRect(x+10,y+8,8,74);c.fillRect(x+width-18,y+8,8,74)
+      c.fillRect(x+34,y+82,width-68,2)
+      caption(c,label,x+width/2,y+45,66,width-62,warm?'#ffe6bc':'#edffff')
+    })
   }
   const green='#1f5b4f',cream='#fff5e1',black='#161a1e',orange='#e86f2c'
   const grad=c.createLinearGradient?.(0,row,0,row+380)??orange
@@ -125,18 +165,19 @@ export function* prepareSigns(legacy){
     const x=large?2048+(flag?8+i-(verticalLabels.length-3):i)*160:(i-8)*96
     const top=large?row:row+640,a=large?160:96,b=large?640:320
     const colour=flag?cream:inks[i%8]
-    slot(label,x,top,a,b,flag?(i%2?green:orange):paper[i%8])
-    c.fillStyle=colour
-    for(const dx of [6,a-9])c.fillRect(x+dx,top+8,3,b-16)
-    for(const dy of [12,b-18])c.fillRect(x+14,top+dy,a-28,5)
-    const height=(b-46)/text.length
-    for(const [j,glyph] of text.entries())ink(glyph,x+a/2,top+23+height*(j+.5),Math.min(a-19,height*.94),a-19,colour)
-    // The cloth carries an orange/green selvage and light creases along
-    // the tensioning rods. Keep the printed copy visible from either side.
-    if(flag)for(let j=0;j<15;j++){
-      c.fillStyle=j%3?'#ffffff10':'#00000010'
-      c.fillRect(x+12+9*j,top+18,6,b-36)
-    }
+    typePanel(label,x,top,a,b,flag?(i%2?green:orange):paper[i%8],(c,x,top)=>{
+      c.fillStyle=colour
+      for(const dx of [6,a-9])c.fillRect(x+dx,top+8,3,b-16)
+      for(const dy of [12,b-18])c.fillRect(x+14,top+dy,a-28,5)
+      const height=(b-46)/text.length
+      for(const [j,glyph] of text.entries())caption(c,glyph,x+a/2,top+23+height*(j+.5),Math.min(a-19,height*.94),a-19,colour)
+      // The cloth carries an orange/green selvage and light creases along
+      // the tensioning rods. Keep the printed copy visible from either side.
+      if(flag)for(let j=0;j<15;j++){
+        c.fillStyle=j%3?'#ffffff10':'#00000010'
+        c.fillRect(x+12+9*j,top+18,6,b-36)
+      }
+    })
   }
   // Fill the remainder of the portrait blade strip with a compressor
   // fan, wire guard and a ribbed metal roller door.
@@ -170,10 +211,11 @@ export function* prepareSigns(legacy){
   for(const [i,label] of extra.entries()){
     if(!(i%12))yield
     const x=i%21*194,v=shopY+Math.floor(i/21)*52,n=(i*5+3)%8
-    slot(label,x,v,194,52,paper[n])
-    c.fillStyle=inks[n]
-    for(const k of [7,182])c.fillRect(x+k,v+7,4,38)
-    ink(label.replace(/^橫｜/,''),x+97,v+26,33,165,inks[n])
+    typePanel(label,x,v,194,52,paper[n],(c,x,v)=>{
+      c.fillStyle=inks[n]
+      for(const k of [7,182])c.fillRect(x+k,v+7,4,38)
+      caption(c,label.replace(/^橫｜/,''),x+97,v+26,33,165,inks[n])
+    })
   }
   // Original poster prints: a skyline at dusk, train, moonlit sea,
   // mountains, and orbital flight. Draw once, then reuse on cinema walls.
@@ -220,7 +262,21 @@ export function* prepareSigns(legacy){
     ink(title,x+102,v+192,30,178,sun)
     ink('本週放映   •   NOW SHOWING',x+102,v+220,11,178,cream)
   }
+  for(const [i,[label,,color]] of posters.entries()){
+    const key='TSA/'+label
+    slot(key,480*i,adsY,480,120,color)
+    const paint=ctx=>{
+      ctx.fillStyle=color
+      ctx.fillRect(0,0,640,160)
+      paintPoster(ctx,i,0,0)
+    }
+    signs.ink.set(key,{key,w:640,h:160,inset:4,paint})
+    if(c.scale&&c.translate){
+      c.save();c.translate(480*i,adsY);c.scale(.75,.75)
+      paint(c);c.restore()
+    }
+  }
   const texture=new CanvasTexture(canvas)
-  texture.colorSpace=SRGBColorSpace;texture.anisotropy=4
+  texture.colorSpace=SRGBColorSpace;texture.anisotropy=8
   return {texture,signs}
 }

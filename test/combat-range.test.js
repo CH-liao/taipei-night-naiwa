@@ -11,6 +11,7 @@ import {unpack,stepSeconds as dt} from '../public/sync.js'
 function runway(weapon,range,role,cover=false){
   const w=new World(),p=w.add('p1','甲')
   const target=role?w.npcs.find(n=>n.role==='ped'):w.add('p2','乙')
+  if(role)Object.assign(target,{variant:0,form:'frog'})
   w.npcs=role?[target]:[]
   w.shops=[]
   w.craft=[]

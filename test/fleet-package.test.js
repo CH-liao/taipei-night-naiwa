@@ -12,13 +12,13 @@ import {traction,shift} from '../public/powertrain.js'
 import {quote,validKit,kitMask} from '../public/sport-package.js'
 
 const maxKit=131071-1-512
-test('large 60-title receipt saves and restores every kit, tune, job and wallet without dropping the backup',async t=>{
+test('large 65-title receipt saves and restores every kit, tune, job and wallet without dropping the backup',async t=>{
   const db=await accounts({file:':memory:'})
   t.after(db.close)
   const lease=await db.open('all')
   const w=new World(),p=w.add('a','甲')
   p.garage=Object.keys(fleetPrices).reverse()
-  assert.equal(p.garage.length,60)
+  assert.equal(p.garage.length,68)
   p.mods={};p.styles={};p.kits={}
   p.job={kind:19,index:3,until:Date.now()+65000,bonus:true}
   p.completed=123456;p.money=999888777
@@ -40,7 +40,7 @@ test('large 60-title receipt saves and restores every kit, tune, job and wallet 
   second.restore(q)
   for(const k of ['money','job','garage','favorites','mods','styles','kits','completed','inventory'])assert.deepEqual(q[k],p[k],k)
   const restored=decodePayload(second.initialReceipt.split('.')[0])
-  // Check the actual 60-title payload against the existing 1,700 byte envelope.
+  // Check the actual 65-title payload against the existing 1,700 byte envelope.
   const legacy='z1_'+deflateRawSync(JSON.stringify(restored)).toString('base64url')
   assert.ok(second.initialReceipt.startsWith(legacy.length+44<=1700?'z1_':'z2_'))
   const larger={...restored,

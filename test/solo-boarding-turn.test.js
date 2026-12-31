@@ -88,6 +88,7 @@ test('delivery walks and bumper detours keep a continuous turn when sampled out 
     }
   }
   for(const [kind,spec] of Object.entries(fleetSpecs)){
+    if(spec.facility)continue
     const {p,v}=delivery(kind)
     const parked={id:v.id,kind,x:0,y:0,z:144,yaw:0}
     for(let seat=0;seat<spec.seats;seat++)for(const out of [false,true]){

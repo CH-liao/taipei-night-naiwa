@@ -208,6 +208,29 @@ export function buggy(ctx){
   m.add(red,0,.752,-1.826,.429,.047,.069)
 }
 function military(ctx){
+  if(ctx.kind==='storm'){
+    const {m,moving}=ctx
+    for(const side of sides){
+      const x=side*.94
+      m.add(carbon,side*1.24,.47,0,.8,.94,5.66)
+      m.add(steel,side*1.34,.96,0,.37,.09,5.44)
+      for(let i=-5;i<=5;i++)m.add(dark,side*1.64,.48,i*.5,.04,.79,.08)
+      const blades=moving('fan'+side,[x,1.98,-2.81])
+      for(let j=0;j<16;j++){
+        const a=j*PI/8
+        m.add(steel,x+.67*cos(a),1.98+.67*sin(a),-2.81,.11,.28,.34,0,0,a)
+        if(j%2===0)blades.add(carbon,.36*cos(a),.36*sin(a),0,.52,.14,.06,0,0,a)
+      }
+    }
+    ctx.m.add(dark,0,.4,0,2.64,.8,5.92)
+  }
+  if(ctx.kind==='falcon'||ctx.kind==='tractor'){
+    const shade=ctx.kind==='falcon'?0x81dad7:0xa561ff
+    for(const j of sides){
+      ctx.m.add(carbon,j*1.052,1.15,-1.59,.154,.6,1.72)
+      for(let i=0;i<7;i++)ctx.m.add(shade,j*1.135,1.2,-2.23+.21*i,.026,.28,.094,-.29)
+    }
+  }
   roofMount(ctx)
   const {m,s}=ctx
   cockpit(ctx,0x484634)

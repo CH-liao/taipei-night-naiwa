@@ -8,7 +8,7 @@ import {makeCar,warmCar} from '../public/cars.js'
 import {traceGlass,traceCar,doorAngle} from '../public/rules.js'
 import {unpack,wireNumber} from '../public/sync.js'
 
-const dt=1/30,kinds=['salvo','mammoth','military','armored','semi','firetruck','ambulance']
+const dt=1/30,kinds=['falcon','tractor','storm','salvo','mammoth','military','armored','semi','firetruck','ambulance']
 const state=kind=>({kind,hp:200,x:0,y:0,z:0,yaw:0,speed:0,seats:Array(newRoad[kind].seats).fill(null)})
 function tick(g,v){
   g.userData.update(v,0,dt,3)

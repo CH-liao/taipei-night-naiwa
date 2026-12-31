@@ -269,7 +269,11 @@ export function urbanNature(hasTrees=true){
     const wild=y>0||regionAt(x,z).tag==='park'
     crowns++
     bed(x,z,s,a,wild)
-    const root=soil(x,z)
+    let root=min(y,soil(x,z))
+    if(y>0)for(let i=0;i<8;i++){
+      const a=i*PI/4
+      root=min(root,soil(x+.16*s*cos(a),z+.16*s*sin(a)))
+    }
     stem(x,root-(wild?.19:.085),z,.16*s,x,y+.65*s,z,.149*s,0,8)
     const lean=.119*s*sin(a*.53),forkX=x+lean*sin(direction),forkZ=z+lean*cos(direction)
     stem(x,y+.65*s,z,.149*s,forkX,y+2.5*s,forkZ,.121*s,0,8)
@@ -344,6 +348,8 @@ export function urbanNature(hasTrees=true){
     if(park&&(u> -212||u> -252&&u< -241||u< -332)||crossesRoad(u,v,3.1))return
     if(supplySites.some(p=>abs(p.x-u)<3.5&&abs(p.z-v)<3.5))return
     const H=soil(u,v)
+    // Leave steep terraced edges bare rather than hanging grass over the cut.
+    if(abs(H-terrain(u,v))>.16||[[-2,0],[2,0],[0,-2],[0,2]].some(([i,j])=>abs(H-terrain(u+i,v+j))>1.16))return
     const moss=sin(.31*u+.17*v)
     stain(u,v,2.13+.6*moss,1.46+.49*sin(a),a,park?0x425628:0x333e27,park?0x587555:0x425f3a,-.033,8)
     const fern=town||moss>0

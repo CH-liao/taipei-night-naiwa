@@ -23,7 +23,7 @@ test('rear gate stays on the lower street in seven lanes both ways, including ju
     assert.equal(walk(a,0,-1,180).step,0)
     assert.ok(a.z<828)
     const {high}=walk(a,0,1,180,{jump:42})
-    assert.ok(high>0&&high+1.83<=(-x-.34)/12-.76+1e-6)
+    assert.ok(high>0&&high+1.83<=(-x-.34-12)*.22-.76+1e-6)
     assert.ok(a.z>853&&a.y===0)
   }
 })
@@ -38,7 +38,7 @@ test('river and expressway approaches allow continuous crossings both on and und
       }
       const a=player(s===1?-338:2,k)
       const {high,step}=walk(a,s,0,2300)
-      assert.ok(high===6&&step<.05&&a.y===0&&(a.x+168)*s>170)
+      assert.ok(high===13.2&&step<.09&&a.y===0&&(a.x+168)*s>170)
     }
     for(const z of [-731,731]){
       const a=player(-448+12*s,z)
@@ -55,14 +55,14 @@ test('low sections stop a standing player and allow backing out, even at the ram
   const street=player(-8,827)
   assert.equal(walk(street,0,1,180).high,0)
   assert.ok(street.z>853)
-  for(const x of [-18,-28]){
+  for(const x of [-18,-22]){
     const a=player(x,827)
     assert.equal(walk(a,0,1,90).high,0)
     assert.ok(a.z>830&&a.z<831)
     walk(a,0,-1,30)
     assert.ok(a.z<827)
   }
-  const a=player(-28,827)
+  const a=player(-23,827)
   walk(a,0,1,120,{crouch:true})
   assert.ok(a.z>834)
   walk(a,0,1,30)

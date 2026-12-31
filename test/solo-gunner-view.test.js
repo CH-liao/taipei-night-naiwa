@@ -66,7 +66,7 @@ for(const kind of Object.keys(stations))test(kind+' · clear forward sight match
   const me={kind,id:'p',hp:100,vehicle:v.id,seat:0,_:{input:{}}}
   map.set(v.id,v)
   for(const firstPerson of [false,true])for(const aim of [false,true]){
-    for(const pitch of kind==='frigate'?[-.05,-.12,-.22]:kind==='salvo'?[0,-.04]:air?[-.4,-.75,-1.15]:[-.14,-.22]){
+    for(const pitch of kind==='falcon'||kind==='seawolf'||kind==='sub'?[-.035,-.06,-.1]:kind==='frigate'?[-.05,-.12,-.22]:kind==='salvo'?[0,-.04]:air?[-.4,-.75,-1.15]:[-.14,-.22]){
       const camera=new PerspectiveCamera(60,1.6,.05,700)
       const yaw=0,view={yaw,pitch,aim,settings:{firstPerson,distance:1}}
       const rig=followCamera(camera)(seatPose(v,0),me,view,air?empty:map,1/30,air?map:empty)

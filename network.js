@@ -111,7 +111,7 @@ export function quickRoom(rooms){
   return best
 }
 
-export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressure(),release,recovery=false,revision='local',guestOnly=false,stats}={}){
+export function multiplayer(server,profiles,{airportRandom,syncHz,pressure=new SnapshotPressure(),release,recovery=false,revision='local',guestOnly=false,stats}={}){
   const version={release,protocol,format,recovery,revision}
   const pending=new Set(),retryable=new Set()
   let draining=false,shutdown
@@ -163,7 +163,7 @@ export function multiplayer(server,profiles,{syncHz,pressure=new SnapshotPressur
     }
     if(!['quick','create'].includes(mode)||rooms.size>=32) return
     do {code=String(randomInt(1000)).padStart(3,'0')} while(rooms.has(code))
-    const room={code,private:mode==='create',members:new Map(),pending:0,world:new World(),frame:0}
+    const room={code,private:mode==='create',members:new Map(),pending:0,world:new World(airportRandom),frame:0}
     room.world.recovery=recovery
     room.streams=[stream(15,false),stream(rate,true)]
     room.world.lag=new ShotHistory()

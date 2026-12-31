@@ -1,0 +1,215 @@
+import {labAction,inVault,berth,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
+import {moveBody,seatPose} from './public/rules.js'
+const {hypot,abs,min,max}=Math
+const gravity=['正常','月球','反向','零重力','脈衝']
+import {simulations,atRange,rangeZ,targetX} from './public/flight-range.js'
+function releaseRange(w){
+ delete w.rangePilot
+ for(const key of ['demo','demoEnd','aimX','shotX','markX','flash','score','hit'])delete w.lab[key]
+}
+export function pilotRange(w,p,input){
+ const lab=w.lab
+ if(!atRange(p)||!(lab?.demoEnd>w.time)){releaseRange(w);return false}
+ // Bench limits make aiming independent of network throttling.
+ const dx=Math.sin(p.yaw),dz=Math.cos(p.yaw)
+ lab.aimX=Math.round(max(1538,min(1548,p.x+dx*(p.z-rangeZ)/max(.15,-dz)))*20)/20
+ if((input.fire||p._.press)&&!(lab.flash>w.time)){
+   lab.shotX=lab.aimX;lab.markX=targetX(w.time)
+   lab.hit=dz<0&&abs(lab.markX-lab.shotX)<1
+   lab.flash=w.time+.83
+   if(lab.hit)lab.score++
+   w.notice(p.id,simulations[lab.demo]+(lab.hit?' · 命中':' · 偏離橘靶'))
+ }
+ p._.press=null
+ return true
+}
+const hull=w=>w.craft.find(v=>v.id==='cclassified')
+function relocate(w,p,x,y,z){
+ const at={x,y,z}
+ if(!moveBody(at,0,0,.48,1.75)||!w.free(p,at)){
+  w.notice(p.id,'出口受阻 · 請稍後重試')
+  return
+ }
+ Object.assign(p,at,{vy:0,speed:0,swimming:false,airborne:false,walkX:0,walkZ:0,warpSeq:(p.warpSeq||0)+1})
+ p._.jump=p._.press=null
+ return true
+}
+export function eclipseUse(w,p){
+ const point=labAction(p)
+ if(!point)return false
+ const [op,,,,,,target]=point
+ const m=p._,t=w.time
+ if(m.labWait>t)return true
+ m.labWait=t+.6
+ const notice=text=>w.notice(p.id,text)
+ const next=(op,span,msg)=>{
+   p.nextLab=op;p.taskEnd=t+span
+   notice(msg)
+ }
+ const grant=()=>{
+   p.pass=true;p.taskEnd=0;p.nextLab=null
+   notice('B4 權限核准 · 前往右側機庫控制台')
+ }
+ if(op==='testA'&&p.nextLab==='testA'&&p.taskEnd>t){
+   if(relocate(w,p,...target))next('testB',15,'折疊迴路已對接 · 在 B 端按 E 回傳脈衝')
+   return true
+ }
+ if(op==='testB'&&p.nextLab==='testB'&&p.taskEnd>t){
+   const dx=1584-p.x,dz=-1457-p.z
+   const aim=(Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz)/hypot(dx,dz)
+   p.pulse={x:p.x,z:p.z,yaw:p.yaw,end:t+.6}
+   if(aim>.992){grant();notice('失去的七秒 · 記錄解密，B4 另有南側通道與空間發射門')}
+   else notice('光束偏離 · 對準東側金色接收器，再按 E')
+   return true
+ }
+ if(['mine','mineExit','vent','drain'].includes(op)){
+   const [x,y,z]=target
+   const to={x,y,z}
+   if(!w.free(p,to)){notice('吊籠出口受阻');return true}
+   p.transit={type:'winch',from:{x:p.x,y:p.y,z:p.z},via:{x,y:p.y,z},to,start:t,end:t+2.6}
+   p.speed=p.vy=p.walkX=p.walkZ=0
+   return true
+ }
+ if(target){relocate(w,p,...target);return true}
+ const v=hull(w)
+ const lab=w.lab??={}
+ switch(op){
+  case 'switch':lab.switch=t+30;notice('礦車已吊起 · 由南側進入 B2');break
+  case 'fan':lab.fan=t+30;notice('維修鎖已解除 · 由西側進入 B1');break
+  case 'card':next('badge',60,'主管前往東側檔案室 · 沿金色指示取證');break
+  case 'badge':
+   if(p.nextLab==='badge'&&p.taskEnd>t)grant()
+   else notice('先到南側辦公室讀取主管行程')
+   break
+  case 'override':next('testA',40,'前往西側測試門 A · 穿越至 B 回傳脈衝');break
+  case 'breach':
+   w.labAlarm=t+35
+   next('breaker',20,'警報 · 20 秒內切斷北側電源鎖，亦可開槍破壞')
+   break
+  case 'breaker':
+   if(p.nextLab==='breaker'&&p.taskEnd>t)grant()
+   else notice('雙重鎖定 · 先切斷南側門鎖')
+   break
+  case 'prototype':
+   if(lab.backup>t)relocate(w,p,...returnDoor)
+   else notice('原型機庫已封鎖 · 先啟動西側備用電源')
+   break
+  case 'returnLab':relocate(w,p,...prototypeDoor);break
+  case 'eject':{
+   const ship=w.craft.find(a=>a.id===p.vehicle)
+   if(!ship?.hp||ship.seats[0]!==p.id)break
+   const out={...ship,x:1629,y:48,z:ship.z}
+   if(!w.craftBayClear(out,[...w.craft,...w.vehicles],ship)){notice('試飛空域受阻 · 請稍後重試');break}
+   Object.assign(ship,{x:out.x,y:out.y,z:out.z,vy:0,grounded:false,warpSeq:(ship.warpSeq||0)+1})
+   Object.assign(p,seatPose(ship,0),{warpSeq:(p.warpSeq||0)+1})
+   notice('彈射完成 · 已進入試飛空域')
+   break
+  }
+  case 'open':
+   if(!p.pass)notice('需要主管通行卡，或使用 B3 控制台、B4 備用門鎖')
+   else{lab.vaultAt??=t;lab.vaultEnd=t+35;notice('東側艙門開啟 · 沿金色地線步行進入')}
+   break
+  case 'leave':
+   lab.vaultAt??=t;lab.vaultEnd=t+35
+   notice('西側艙門開啟 · 原路返回控制室')
+   break
+  case 'wake':
+   if(!p.pass)notice('需要 B4 通行權限')
+   else if(!v?.hp||v.seats.some(Boolean)||!inVault(v.x,v.z)||v.y> -56)notice('實驗艦已離庫或正在重製')
+   else{
+    if(!v.startEnd){v.startEnd=t+8;w.labAlarm=t+12}
+    p.startEnd=v.startEnd;p.voidAccess=v.generation
+    notice('驗證通過 · 依序解除八條供能纜線')
+   }
+   break
+  case 'launch':{
+   if(!v?.hp||p.vehicle!==v.id||v.startEnd>t||!v.startEnd)break
+   const out={...v,x:berth.x,z:berth.z,y:58}
+   if(!w.craftBayClear(out,[...w.craft,...w.vehicles],v)){notice('發射空域受阻');break}
+   Object.assign(v,{x:out.x,z:out.z,y:out.y,grounded:false,warpSeq:(v.warpSeq||0)+1})
+   for(const [i,id] of v.seats.entries()){
+    const a=w.players.get(id)
+    if(a)Object.assign(a,seatPose(v,i),{warpSeq:(a.warpSeq||0)+1})
+   }
+   break
+  }
+  case 'gravity':if(lab.backup>t){notice('使用備用電源中 · 重力實驗已停機');break}w.labGravity=((w.labGravity||0)+1)%gravity.length;notice('局部重力 · '+gravity[w.labGravity]);break
+  case 'clock':lab.slow=lab.slow>t?0:t+30;notice(lab.slow?'時間示範 · 慢速':'正常播放');break
+  case 'supply':if(!(m.labKit>t)){p.helmet=50;p.armor=100;m.labKit=t+40;notice('裝甲補給完成')}break
+  case 'reactor':
+   lab.backup=lab.backup>t?0:t+backupDuration
+   if(lab.backup)w.labGravity=0
+   notice(lab.backup?'備用電源接通 · 東側原型機庫開放 45 秒':'主電源恢復 · 原型機庫重新上鎖')
+   break
+  case 'tank':w.labAlarm=t+25;lab.bio=t+25;notice('培養艙解除封鎖');break
+  case 'line':
+   if(lab.line>t||w.delivery){notice('組裝或移交中 · 請等待機庫淨空');break}
+   lab.line=t+14;notice('組裝中 · 完工後依機位冷卻與淨空狀態交付');break
+  case 'sim':
+   if(w.rangePilot&&w.rangePilot!==p.id){notice('試飛艙使用中');break}
+   w.rangePilot=p.id
+   lab.demo=((lab.demo??-1)+1)%simulations.length
+   lab.demoEnd=t+12;lab.score??=0;lab.aimX=1543;lab.flash=0
+   notice('全息試飛 · '+simulations[lab.demo]+' · 左鍵射擊，離開控制台結束')
+   break
+ }
+ return true
+}
+export function eclipseStep(w,dt){
+ const lab=w.lab??={}
+ if(lab.line&&lab.line<=w.time){
+   if(w.assemblyBay?.prepare()){
+     w.delivery=w.assemblyBay.plane
+     lab.queued=true
+   }else lab.inspected=w.time+8
+ }
+ if(w.delivery&&w.assemblyBay.plane!==w.delivery){
+   delete w.delivery;delete lab.queued
+   lab.delivered=w.time+12
+ }
+ if(w.rangePilot&&(!(lab.demoEnd>w.time)||!atRange(w.players.get(w.rangePilot)??{})))releaseRange(w)
+ if(w.labAlarm>w.time)lab.alarm=w.labAlarm
+ for(const p of w.players.values()){
+   if(!p.hp)continue
+   if(lab.vaultEnd&&p.y< -58&&abs(p.x-1595.5)<2.1&&abs(p.z+1440.5)<3)lab.vaultEnd=max(lab.vaultEnd,w.time+2)
+   if(lab.switch&&p.x>1511&&p.x<1521&&p.y< -10&&abs(p.z+1429)<2.7)lab.switch=max(lab.switch,w.time+1)
+   if(lab.fan&&abs(p.x-1541)<2&&abs(p.z+1393)<5&&p.y< -2)lab.fan=max(lab.fan,w.time+1)
+ }
+ if(lab.vaultEnd<=w.time){delete lab.vaultAt;delete lab.vaultEnd;delete lab.vaultOpen}
+ else if(w.time>=lab.vaultAt+.85)lab.vaultOpen=true
+ for(const key of ['switch','fan','alarm','backup','slow','line','bio','demoEnd','delivered','inspected']){
+   if(lab[key]&&lab[key]<=w.time)delete lab[key]
+ }
+ for(const p of w.players.values()){
+  // Copy on change: the previous snapshot must keep its own values.
+  if(inCenter(p)&&p.hp){
+   if(!p.lab||Object.keys(p.lab).length!==Object.keys(lab).length||Object.keys(lab).some(k=>lab[k]!==p.lab[k]))p.lab={...lab}
+  }else if(p.lab)p.lab=null
+  if(p.pulse&&p.pulse.end<w.time)p.pulse=null
+  if(p.nextLab&&(!p.hp||w.time>=p.taskEnd)){
+   if(p.hp)w.notice(p.id,'連線逾時 · 可以重新啟動')
+   p.nextLab=null;p.taskEnd=0
+  }
+  if(p.x<1525||p.x>1595||abs(p.z+1444)>40||p.vehicle||!p.hp)continue
+  if(p.y>=-16.2&&p.y< -10&&p.x>=1560&&p.z>-1444&&w.labGravity){
+   const mode=w.labGravity===4?(w.time%6<3?2:0):w.labGravity
+   if(mode===2||mode===3||mode===1&&p.airborne){
+    p.airborne=true
+    p.vy=min(p.y> -11?0:4,p.vy+dt*(mode===2?33:mode===1?17:22))
+   }
+  }
+ }
+}
+
+export function labImpact(w,p,end){
+ if(!p?.hp||!end||!inCenter(end))return
+ if(end.y>=-14.95&&end.y<=-12.11&&abs(end.z+1425)<.86&&[-1,0,1].some(j=>abs(end.x-1540-j*3.1)<.86)){
+   const lab=w.lab??={}
+   if(!(lab.bio>w.time)){w.labAlarm=w.time+25;lab.bio=w.time+25}
+ }
+ if(p.nextLab==='breaker'&&p.taskEnd>w.time&&Math.abs(p.y+65)<3&&
+    Math.abs(end.x-1548)<.91&&Math.abs(end.z+1462.39)<.28&&end.y>=-65&&end.y<=-63.88){
+   p.pass=true;p.taskEnd=0;p.nextLab=null
+   w.notice(p.id,'北側門鎖破壞 · B4 機庫已解鎖')
+ }
+}

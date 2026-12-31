@@ -50,10 +50,21 @@ export function payload(web,venom){
   return root
 }
 export function nets(world){
+  const drops=new T.InstancedMesh(new T.SphereGeometry(1,7,5),
+    new T.MeshStandardMaterial({color:0x9be53c,emissive:0x24550b,roughness:.16}),384)
+  const splats=[],stamp=new T.Object3D()
+  drops.frustumCulled=false
+  drops.visible=false
+  world.add(drops)
   const pool=[]
   let next=0
   return {
     cast(e){
+      if(e.type==='venom'){
+        if(splats.length===8)splats.shift()
+        splats.push({e,age:0})
+        return
+      }
       const net=pool[next]??=new T.LineSegments(mesh,silk)
       if(!net.parent)world.add(net)
       next=(next+1)%16
@@ -63,6 +74,25 @@ export function nets(world){
       net.userData.time=0
     },
     step(dt,active){
+      drops.count=0
+      if(!active)splats.length=0
+      for(let i=splats.length-1;i>=0;i--){
+        const spray=splats[i],t=spray.age+=dt,{e}=spray
+        if(t>.96){splats.splice(i,1);continue}
+        for(let j=0;j<48;j++){
+          const a=j*2.4,r=e.radius*(.18+.82*(j%13)/12)*(1-(1-Math.min(1,t/.64))**3)
+          const h=Math.max(0,t*(3+j%6-10*t)),size=(.1+.035*(j%6))*(1-t*t)
+          let x=r*Math.cos(a),z=r*Math.sin(a)
+          if(Math.abs(e.dy)<.56&&x*e.dx+z*e.dz>0){x=-x;z=-z}
+          stamp.position.set(e.x+x,e.y+.06+h,e.z+z)
+          stamp.scale.set(size,h?size*1.42:.055,size*(h?1:2.6))
+          stamp.rotation.y=-a+Math.PI/2
+          stamp.updateMatrix()
+          drops.setMatrixAt(drops.count++,stamp.matrix)
+        }
+      }
+      drops.visible=drops.count>0
+      if(drops.visible)drops.instanceMatrix.needsUpdate=true
       for(const net of pool)if(net.visible){
         const age=net.userData.time+=dt
         net.visible=active&&age<.51

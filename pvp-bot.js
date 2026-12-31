@@ -1,6 +1,6 @@
 import {WEAPON} from './public/arsenal.js'
 import {ground,airBounds,shops} from './public/map.js'
-import {wetAt} from './public/world-coast.js'
+import {wetAt,limit} from './public/world-coast.js'
 import {lockPoint,traceWall,vehicleContact,seatSide,nearestCar,moveBody} from './public/rules.js'
 import {flies} from './public/flight-input.js'
 import {craftBlocked,parkedCraft} from './public/flight.js'
@@ -50,19 +50,21 @@ function visible(o,t){
 }
 function nearby(target,a,r){
   const x=target.x+r*sin(a),z=target.z+r*cos(a)
-  if(abs(x)>1480||abs(z)>1480||wetAt(x,z))return
+  if(abs(x)>limit-1||abs(z)>limit-1||wetAt(x,z))return
   return {x,z,y:ground(x,z),yaw:wrap(a+PI)}
 }
 function deploy(w,p,t){
   const start=random()*PI*2
   let fallback
-  for(let j=0;j<12;j++){
-    const q=nearby(t,start+j*2.4,28+j%3*6)
+  for(let j=0;j<24;j++){
+    const q=nearby(t,start+j*2.4,j<12?28+j%3*6:46+j%4*7)
     if(!q||!w.openSpawn(p,q))continue
     fallback??=q
     if(visible({...q,y:q.y+1.45},lockPoint(t))){fallback=q;break}
   }
-  if(fallback)Object.assign(p,fallback,{protect:1})
+  if(!fallback)return false
+  Object.assign(p,fallback,{protect:1})
+  return true
 }
 export function botAction(w,p,mode){
   if(p.bot||p.attraction||p.arcade)return
@@ -95,7 +97,11 @@ function spawnAt(w,b,t){
       b.choice=b.retryKind=null
     }
   }
-  deploy(w,p,t)
+  if(!deploy(w,p,t)){
+    remove(w,b)
+    w.notice(t.id,'附近沒有安全的陪練位置，請移到開闊陸地再試')
+    return false
+  }
   b.yaw=p.yaw
 }
 
@@ -250,7 +256,10 @@ function decide(w,b){
   }
   b.control=null
   if(!t){b.sight=null;return}
-  if(b.respawn){spawnAt(w,b,t);b.respawn=false;b.pause=w.time+.8}
+  if(b.respawn){
+    if(spawnAt(w,b,t)===false)return
+    b.respawn=false;b.pause=w.time+.8
+  }
   if(w.time>=b.turnAt){b.side=-b.side;b.turnAt=w.time+1.8+random()*2}
   const target=t.vehicle&&(w.vehicles.find(a=>a.id===t.vehicle)??w.craft.find(a=>a.id===t.vehicle))
   const hunt=p.bot==='vehicle',mounted=b.car&&p.vehicle===b.car.id

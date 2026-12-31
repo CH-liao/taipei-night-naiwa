@@ -55,6 +55,10 @@ function inventoryDelta(slots,before){
   return changes
 }
 function assignPatch(a,patch,key){
+  if(key==='craft'&&patch.trailDelta){
+    const {trailDelta:[drop,...added],...fields}=patch
+    return Object.assign(a,fields,{ribbon:a.ribbon.slice(drop).concat(added)})
+  }
   // A vehicle's numeric kit is its installed tuning package, including on
   // full frames. Only player deltas can carry sparse inventory triples.
   if(key!=='players'||!Array.isArray(patch.kit))return Object.assign(a,patch)
@@ -105,6 +109,15 @@ export function delta(frame,prior,steps=ticksPerPacket,packed=false,current,comp
         }
         const v=a[k],old=b[k]
         if(v===old)continue
+        // Light-wall segments are immutable. Send only expired count and
+        // additions to v3 peers; full frames and older peers remain complete.
+        if(compactKit&&key==='craft'&&k==='ribbon'&&old?.length&&v?.length){
+          const drop=old.indexOf(v[0])
+          if(drop>=0&&v[old.length-drop-1]===old.at(-1)){
+            (other??={}).trailDelta=[drop,...v.slice(old.length-drop)]
+            continue
+          }
+        }
         if(compactKit&&key==='players'&&k==='inventory'&&Array.isArray(v)&&v.length===old?.length){
           const changes=inventoryDelta(v,old)
           if(changes)(other??={}).kit=changes

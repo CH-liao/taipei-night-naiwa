@@ -34,19 +34,19 @@ export function climbPose(climb){
   return {climb,swim:true,stroke:0,beat:0,time:climb*climbSeconds,
     y:1.02-.13*pull+.012*stand,
     angle:(.38-.19*reach+.64*pull)*(1-stand),
-    roll:-.11*Math.sin(Math.PI*climb)}
+    roll:-.17*Math.sin(2*Math.PI*climb)}
 }
 export function climbLimb(t,d){
-  const grip=ease(t,0,.17),pull=ease(t,.13,.57),release=ease(t,.57,.92)
+  const grip=ease(t,d<0?0:.041,d<0?.15:.21),pull=ease(t,.13,.57),release=ease(t,.57,.92)
   const knee=ease(t,d>0?.25:.39,.64)*(1-ease(t,d>0?.69:.62,1))
   return {raise:-.65-1.38*grip+1.93*pull+.1*release,
     sweep:-d*.1*grip*(1-release),flare:d*(.74-.63*grip+.05*release),
     flex:-.87+.67*grip-.92*pull+.98*release,
     swing:-.18*(1-release)-(d>0?1.58:.68)*knee,roll:d*(.13-.09*release),
-    bend:.52*(1-release)+1.23*knee,pitch:-.18*(1-release)+.36*knee}
+    bend:.52*(1-release)+1.39*knee,pitch:-.18*(1-release)+.36*knee}
 }
 export function climbPoint(plan,t){
-  const forward=ease(t,.52,.98)
+  const forward=.18*ease(t,.28,.56)+.82*ease(t,.56,.96)
   return {
     x:plan.x+(plan.end.x-plan.x)*forward,
     z:plan.z+(plan.end.z-plan.z)*forward,

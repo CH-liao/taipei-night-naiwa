@@ -24,18 +24,18 @@ for(const [axis,sign] of [['x',1],['x',-1],['z',1],['z',-1]])test('five seconds 
   const passenger=w.add('b','crew')
   w.board(passenger,v,1,true)
   const step=n=>{for(let j=0;j<n;j++){w.time+=dt;w.craftStep(v,[v],dt)}}
-  v[axis]=1500*sign
+  v[axis]=2000*sign
   step(1)
   assert.ok(!v.flightDeadline)
-  v[axis]=1502*sign
+  v[axis]=2002*sign
   step(90)
   assert.ok(v.flightDeadline>w.time)
   const frame=w.snapshot().craft.find(c=>c.id===v.id)
   assert.equal(frame.flightDeadline,v.flightDeadline)
-  v[axis]=1499*sign
+  v[axis]=1999*sign
   step(1)
   assert.equal(v.flightDeadline,0)
-  v[axis]=1502*sign
+  v[axis]=2002*sign
   step(151)
   assert.ok(v.hp&&p.hp&&passenger.hp)
   step(1)
@@ -48,7 +48,7 @@ for(const [axis,sign] of [['x',1],['x',-1],['z',1],['z',-1]])test('five seconds 
 })
 test('emergency exit outside the map keeps the deadline until the pilot returns',()=>{
   const {w,v,p}=flight('ufo')
-  v.x=1570
+  v.x=2070
   w.craftStep(v,[v],dt)
   assert.ok(emergencyExit(w,p,v))
   assert.ok(p.parachute&&p.flightDeadline===v.flightDeadline)
@@ -146,7 +146,7 @@ test('mother ship beam strikes at the barrel, disintegrates a hull, plasma remai
   assert.ok(e?.ash&&e.width===8.5&&target.hp===0&&!w.craft.includes(target))
   assert.equal(w.events.filter(b=>b.type==='boom'&&b.wreck===target.id&&b.forceWreck).length,1)
   assert.ok(Math.abs(gunPose(v).muzzle.z-e.z)<.01)
-  assert.ok(v.gunWait===10&&v.gunSpan===10&&Math.abs(e.tz-2000)<.001,JSON.stringify([v.gunWait,v.gunSpan,e.tz]))
+  assert.ok(v.gunWait===10&&v.gunSpan===10&&Math.abs(e.tz-2500)<.001,JSON.stringify([v.gunWait,v.gunSpan,e.tz]))
   w.input(p.id,{fire:true,yaw:0,pitch:0,coax:false})
   stationStep(w,v,w.craft,dt)
   assert.equal(w.projectiles.length,1)
@@ -244,14 +244,14 @@ test('four drones close to attack, fire from their actual flight positions, reca
 })
 test('camera-relative steering at the map edge and no idle thrust after braking',()=>{
   const {w,p,v}=flight('mirage')
-  Object.assign(v,{speed:38,z:1493})
+  Object.assign(v,{speed:38,z:1993})
   assert.ok(emergencyExit(w,p,v))
   w.craft=[]
   const go=(yaw,x,z,n)=>{for(let i=0;i<n;i++){
     w.input(p.id,{yaw,glideX:x,glideZ:z,jump:true})
     specialMovement(w,p,dt)
   }}
-  go(0,0,1,45);assert.ok(p.z<=1499.5)
+  go(0,0,1,45);assert.ok(p.z<=1999.5)
   const start=p.z
   go(2,0,1,60);assert.ok(p.z<start-8)
   go(2,0,-1,35)

@@ -1,3 +1,4 @@
+import {testHull} from './facility-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
@@ -8,17 +9,20 @@ import {stationStep,mountedInput} from '../mounted-guns.js'
 const dt=1/30
 for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[false,true]:[false]){
   // Seeker cadence includes acquisition and is exercised with live targets in solo-titans.
+  if(kind==='tractor')continue // Edge-triggered tow and release are tested separately.
   if(coax&&(guided(kind)||kind==='spider'))continue
   test('held trigger cadence · '+kind+(coax?' MG':''),()=>{
     const w=new World(()=>.5),p=w.add('p','測試')
-    const v=w.act(p.id,'callCraft',kind)
+    const v=testHull(w,p,kind)
     Object.assign(v,{x:620,y:0,z:-940,yaw:Math.PI/2,coax,extension:1})
     w.board(p,v,0,true)
     w.actors=[p]
     assert.equal(v.seats[0],p.id)
     const gun=gunOf(v)
     if(kind==='b2'&&coax)Object.assign(v,{grounded:false,y:60})
-    const custom={frigate:coax?[.115,0,0]:[2.45,5,5],salvo:[.2,12,3],fang:coax?[1.3,2,6]:null,hive:coax?[10,1,10]:[.5,1,.5]}[kind]
+    const custom={
+      voidwalker:coax?[1.2,3,5]:[1/12,60,2.5],sub:coax?[1.1,2,5]:[1.6,4,5],
+      seawolf:coax?[.38,2,3.8]:null,storm:coax?[.52,6,4]:null,frigate:coax?[.115,0,0]:[2.45,5,5],salvo:[.2,12,3],fang:coax?[1.3,2,6]:null,hive:coax?[10,1,10]:[.5,1,.5]}[kind]
     if(custom){
       const [interval,capacity,reload]=custom
       assert.equal(gun.interval,interval)
@@ -36,7 +40,8 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
         assert.equal(w.events.filter(e=>e.type==='mounted').length,+(tick===next),kind+' tick '+tick)
         if(tick===next){
           shots++
-          next+=Math.ceil((capacity&&shots%capacity===0?reload:interval)/dt-1e-6)
+          if(gun.voidPulse&&shots%capacity)next+=shots%2?3:2
+          else next+=Math.ceil((capacity&&shots%capacity===0?reload:interval)/dt-1e-6)
         }
       }
       assert.ok(shots>=Math.max(5,capacity*2))
@@ -45,7 +50,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     const heavy=kind==='b2'&&coax||!coax&&kind==='tank'
     const capacitor=coax?undefined:({mech:.4,railtank:2.6,spider:2.4,ufo2:4.5,skyfort:2.5})[kind]
     const clip=kind==='b2'?16:8,cycle=kind==='tank'?66:kind==='b2'?10.5:30
-    assert.equal(gun.interval,capacitor??(heavy?kind==='tank'?2.2:kind==='b2'?.35:1:gun.unlimited?kind==='mirage'?1/23.4:1/27:0))
+    assert.equal(gun.interval,capacitor??(heavy?kind==='tank'?2.2:kind==='b2'?.35:1:gun.unlimited?kind==='falcon'?.05:kind==='seawolf'?.1:kind==='mirage'?1/23.4:1/27:0))
     assert.equal(gun.reload,capacitor??(heavy?2:0))
     let remaining=clip,next=0
     for(let tick=0;tick<(capacitor?Math.round(3*capacitor/dt)+1:heavy?cycle*(clip-1)+61:120);tick++){
@@ -60,7 +65,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
         remaining=(remaining||clip)-1
         next=tick+(remaining?Math.round(cycle*(clip-remaining))-Math.round(cycle*(clip-remaining-1)):60)
       }
-      const count=gun.airCannon?tick===0?1:Math.floor(tick*gun.roundsPerSecond/30+1e-7)-Math.floor((tick-1)*gun.roundsPerSecond/30+1e-7):kind==='gunship'?Math.floor((tick+1)*54/25)-Math.floor(tick*54/25):
+      const count=gun.airCannon||kind==='storm'?tick===0?1:Math.floor(tick*gun.roundsPerSecond/30+1e-7)-Math.floor((tick-1)*gun.roundsPerSecond/30+1e-7):kind==='gunship'?Math.floor((tick+1)*54/25)-Math.floor(tick*54/25):
         kind==='fang'&&!coax?Math.floor((tick+1)*11/10)-Math.floor(tick*11/10):+shot
       assert.equal(w.events.filter(e=>e.type==='mounted').length,count)
       if(heavy)assert.equal(v.rounds,remaining)
@@ -143,7 +148,7 @@ test('UFO beam burns through one full tank, without transferring heat or repeati
 
 for(const kind of ['bike','superbike','naked','dirtbike','cruiser','motogp','maglev']){
   test(kind+' · shoot across the moving bike, reload, holster, retain seat and heading',()=>{
-    const w=new World(),p=w.add('r','solo'),v=w.act(p.id,'callCraft',kind)
+    const w=new World(),p=w.add('r','solo'),v=testHull(w,p,kind)
     Object.assign(v,{x:300,y:0,z:-940,yaw:0})
     w.vehicles=w.vehicles.filter(u=>u===v)
     w.craft=w.craft.filter(u=>u===v)
@@ -207,7 +212,7 @@ test('hoverbike only fires mounted weapons and retains stored sidearms and throw
 
 test('four wheels and jet skis reject handheld fire',()=>{
   for(const kind of ['sedan','jetski']){
-    const w=new World(),p=w.add('r','solo'),v=w.act(p.id,'callCraft',kind)
+    const w=new World(),p=w.add('r','solo'),v=testHull(w,p,kind)
     w.board(p,v,0,true)
     w.act(p.id,'equip',3)
     assert.equal(p.weapon,0)

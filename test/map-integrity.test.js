@@ -100,7 +100,7 @@ for(const station of rides)test(station.id+' · boarding, high-altitude movement
   w.act(p.id,'use')
   assert.equal(p.attraction,id)
   assert.equal(p.action,'chair')
-  w.time={wheel:84,drop:16,orbit:20,coaster:17}[id]
+  w.time={wheel:144,drop:16,orbit:20,coaster:17}[id]
   w.input(p.id,{x:1,z:1,jump:true,fire:true})
   w.step(dt)
   const pose=ridePose(id,w.time,p.cabin)
@@ -120,7 +120,7 @@ for(const station of rides)test(station.id+' · boarding, high-altitude movement
   assert.equal(p._.queueRide,null)
   p.z=z
   w.act(p.id,'use')
-  for(let i=0;i<110&&!p.attraction;i++)w.step(dt)
+  for(let i=0;i<130&&!p.attraction;i++)w.step(dt)
   assert.equal(p.attraction,id)
   w.act(p.id,'enter')
 })
@@ -154,7 +154,7 @@ test('ride cameras follow the seat frame through crests, banked turns, the plung
   const {followCamera}=await import('../public/camera.js')
   const camera=new PerspectiveCamera(60,1.6,.035,500),follow=followCamera(camera),cars=new Map()
   for(const {id} of rides){
-    const period={drop:dropPeriod,orbit:orbitPeriod,coaster:coasterPeriod,wheel:168}[id]
+    const period={drop:dropPeriod,orbit:orbitPeriod,coaster:coasterPeriod,wheel:288}[id]
     for(let i=0;i<360;i++){
       const p=ridePose(id,period*i/360),r=new Quaternion().setFromEuler(new Euler(-p.pitch,p.yaw,p.roll,'YXZ'))
       for(const firstPerson of [true,false]){

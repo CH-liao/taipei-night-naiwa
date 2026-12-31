@@ -29,7 +29,7 @@ test('all park stations board a real cabin at ground level and report the next a
         dwell+=.1
       }
     }
-    assert.equal(seats.size,id==='wheel'?16:1)
+    assert.equal(seats.size,id==='wheel'?wheel.seats:1)
     assert.ok(dwell/seats.size>=6)
     for(const seat of seats){
       const first=ridePose(id,0,seat),last=ridePose(id,period,seat)
@@ -60,8 +60,8 @@ test('coaster crosses the bridge above traffic and carries four coupled cars wit
   // Magnetic propulsion builds speed, ascent consumes it, the first plunge returns it.
   const speed=t=>distance(ridePose('coaster',t),ridePose('coaster',t+.01))*100
   assert.ok(speed(12)>speed(17)&&speed(21)>speed(17)*2)
-  close(surface(-65,-864,6),6*65/72)
-  assert.ok(surface(-65,-864,20)>12)
+  close(surface(-65,-864,11.66),11.66)
+  assert.ok(surface(-65,-864,24)>21)
 })
 
 test('every sloped track panel shares its footprint, upper and lower planes with the wall index',()=>{

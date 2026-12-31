@@ -37,14 +37,14 @@ test('Each rendered barrel follows the server muzzle through traverse, banking, 
       const angle=i*.066
       Object.assign(v,{yaw:angle+1.37,turret:station.arc*Math.sin(angle),elevation:station.low+(station.high-station.low)*(.5+.5*Math.cos(angle)),
         recoil:i%9/8,extension:i===0?0:i<80?1:i%37/36})
-      v.port=kind==='salvo'?i%12:kind==='fang'||twinPods(kind)?i%2:0
+      v.port=kind==='salvo'?i%12:['falcon','voidwalker','fang'].includes(kind)||twinPods(kind)?i%2:0
       arm=select(v)
       g.position.copy(v)
       g.rotation.y=v.yaw
       g.userData.update(v,i/60,1/60,i%2?4:48)
       g.updateMatrixWorld(true)
       const muzzle=gunPose(v)
-      const local=kind==='salvo'?new Vector3((v.port%4-1.5)*.49,(Math.floor(v.port/4)-1)*.526,length):new Vector3(0,0,length)
+      const local=kind==='salvo'?new Vector3((v.port%4-1.5)*.49,(Math.floor(v.port/4)-1)*.526,length):new Vector3((v.port?1:-1)*(kind==='falcon'?.19:kind==='voidwalker'?.39:0),0,length)
       const point=arm.localToWorld(local)
       assert.ok(point.distanceTo(muzzle.muzzle)<1e-6,kind+' frame '+i)
       assert.equal(arm.visible,boreLength(v)>0)

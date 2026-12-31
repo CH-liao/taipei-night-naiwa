@@ -283,8 +283,8 @@ test('Every supply type shares one instanced buffer, with a frustum-culled ring 
   const group=new T.Group(),view=supplyView(group,null),f=new T.Frustum()
   const camera=new T.Vector3(0,0,0)
   // Six inward-facing world planes. Three's default planes clip x < 0.
-  f.setFromProjectionMatrix(new T.Matrix4().makeOrthographic(-1100,1100,1100,-1100,-1100,1100))
-  view.update(0,camera,2000,f,new Map())
+  f.setFromProjectionMatrix(new T.Matrix4().makeOrthographic(-2000,2000,2000,-2000,-2000,2000))
+  view.update(0,camera,2900,f,new Map())
   const n=Object.keys(supplyTypes).length
   assert.equal(group.children.length,n+2)
   const crates=group.children.filter(m=>m.material.map?.isCanvasTexture)
@@ -302,10 +302,10 @@ test('Every supply type shares one instanced buffer, with a frustum-culled ring 
   assert.equal(group.children[n].count,supplyPoints.length)
   assert.equal(group.children[n+1].count,supplyPoints.length)
   const q=supplyPoints[0]
-  view.update(1,camera,2000,f,new Map([[q.id,{id:q.id,nextAt:15}]]))
+  view.update(1,camera,2900,f,new Map([[q.id,{id:q.id,nextAt:15}]]))
   assert.equal(group.children[n].count,supplyPoints.length-1)
-  f.setFromProjectionMatrix(new T.Matrix4().makeOrthographic(-1100,-50,1100,-1100,-1100,1100))
-  view.update(2,camera,2000,f,new Map())
+  f.setFromProjectionMatrix(new T.Matrix4().makeOrthographic(-2000,-50,2000,-2000,-2000,2000))
+  view.update(2,camera,2900,f,new Map())
   assert.equal(group.children[n].count,supplyPoints.filter(p=>p.x<=-50+.91).length)
   view.update(2,new T.Vector3(1900,450,1900),178,f,new Map())
   assert.ok(group.children.every(m=>!m.visible))

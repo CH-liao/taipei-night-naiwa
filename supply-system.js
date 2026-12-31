@@ -1,6 +1,11 @@
-import { reserveLimit, isThrowable, weapons } from './public/arsenal.js'
+import { reserveLimit, isThrowable, isGun, weapons } from './public/arsenal.js'
 import { closePoints, pickupRadius, supplyById } from './public/supply-points.js'
 import { canReachSupply, onFoot, blockedByVehicle } from './public/supply-access.js'
+
+const armory={targets:weapons.map((_,k)=>k).filter(k=>isGun(k)||isThrowable(k))}
+export function refillArmory(p,world){
+  return refill(p,armory,world)
+}
 
 // Return the actual differences in wheel order. No inventory scan on an
 // ordinary movement tick and no new slot for a gun the player has dropped.

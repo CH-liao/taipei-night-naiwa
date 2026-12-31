@@ -68,7 +68,7 @@ test('Songshan barrier and art reach 26.8 m together while existing gate lanes s
 test('landmark dominates Xinyi and eight bays, with solid spire and open air above',()=>{
   const {x,z,roof,tip,base,module}=taipei101
   assert.equal(base+8*module,roof)
-  const tallest=Math.max(...walls.filter(w=>Math.hypot(w.x-x,w.z-z)<500&&w.x!==x).map(w=>w.base+w.h))
+  const tallest=Math.max(...walls.filter(w=>Math.hypot(w.x-x,w.z-z)<500&&w.x!==x&&w.facade?.x!==x&&w.site!=='tower').map(w=>w.base+w.h))
   assert.ok(tip/tallest>1.75&&tip/tallest<1.76)
   assert.ok(airBounds.maxY>tip+200)
   assert.equal(traceWall({x,y:tip+10,z},{x:0,y:-1,z:0}),10)

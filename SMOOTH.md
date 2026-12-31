@@ -29,8 +29,8 @@
 | 負載控制 | `solo-smooth-control.test.js`。極致流暢採 0.55，小視窗設可辨識下限。連續慢幀先減少裝飾工作，再視條件試 0.50。瞄準時不降，未見改善就恢復。 |
 | 場景、記憶體及遮擋 | `ultra-sector.test.js`、`sector-geometry.test.js`。減少重複平面、裝飾圖集、地表光影及鏡面額外取樣。保留視角遮擋、入口、坡道、鏡面威脅及回切原畫質所需資源。 |
 | 攻擊與人物 | `combat-range.test.js`、`combat-fx.test.js`、`center-aim.test.js`、`solo-projectile-trails.test.js`、`tools/smooth-replay.js`。來襲投射物按鏡頭遠端判定。僅閒置遠景人物骨架可降頻，戰鬥訊號與碎屑使用不同額度。 |
-| 片頭與預熱 | `intro-player.test.js`、`solo-quality-session.test.js`。單頁分批建立場景、上傳並試繪。關鍵資源成功前不建立對局。五秒由導覽起算，準備完成、跳過、失焦或負載過高可提早結束。近期解碼失敗、掉幀或卡住時 15 分鐘內重開優先用封面。 |
-| 版本與快取 | `intro-assets.test.js`、`release-client.test.js`。原 MP4 共 634,414 bytes，5 秒、120 格，1280 × 720、H.264 High 3.1、AAC-LC 48 kHz 立體聲。SHA-256 為 `617a832b2779eadf739d4d33438218e1913d88a2db1958498615e4a8e8ef10ee`。只有內容雜湊影片使用長快取，未複製音軌或額外加入音樂。 |
+| 片頭與預熱 | `intro-player.test.js`、`solo-quality-session.test.js`。影片首格呈現後分批建立場景、上傳並試繪。播放十秒或按 Esc 跳過，關鍵資源成功前不建立對局。 |
+| 版本與快取 | `intro-assets.test.js`、`release-client.test.js`。MP4 共 13,623,517 bytes，10 秒、600 格，1920 × 1080、H.264 High 4.2、AAC 48 kHz 立體聲。SHA-256 為 `51999f1c82a905babdfa9ed7a1b523031c35f383eedcf266655be82631e17e76`。只有內容雜湊影片使用長快取。 |
 | 校園與導航 | `campus-atlas.test.js`、`solo-campus-routing.test.js`、`campus-crossings.test.js`、`campus-station-art.test.js`。目的地按圖塊、附翼與可見文字選取，空地自由設點，任務和商店保留圖示。 |
 | 啟動成本 | `placement-index.test.js`、`solo-wall-order.test.js`。燈柱與店面用臨時空間索引減少無關候選。射線用的牆體樹以共用暫存陣列做穩定排序，核對每個節點及葉片順序。 |
 

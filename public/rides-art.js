@@ -69,6 +69,11 @@ function machinery(id,{shared,group,animate}){
       car(body,0,.236,-.58,1.52,.472,.832,0xac482c)
       car(body,0,.813,-.945,1.49,1.377,.22,slate)
       car(body,0,.378,1.165,2.23,.732,.48,trim)
+      for(const side of sides){
+        car(lit,side*1.14,.32,.08,.08,.13,2.5,accent)
+        car(body,side*.74,1.13,-.41,.12,.14,1.16,trim)
+        car(body,side*.74,.83,.12,.12,.65,.12,accent)
+      }
       car(lit,0,.536,1.435,1.93,.111,.08,accent)
       car(glass,0,.957,1.136,2.024,.44,.143,0xa0e6ff)
       for(const s of sides){
@@ -91,6 +96,10 @@ function machinery(id,{shared,group,animate}){
       pod(body,0,-.12,0,1.5,.24,1.8,slate)
       pod(body,0,.23,-.3,1.34,.46,.76,tint)
       pod(body,0,.83,-.71,1.46,1.55,.19,slate)
+      for(const s of sides){
+        pod(lit,s*.72,.64,0,.08,.12,1.48,tint)
+        pod(body,s*.47,1.74,-.64,.093,1.78,.076,trim)
+      }
       pod(lit,0,1.51,-.82,1.48,.14,.07,tint)
       pod(body,0,.95,.44,1.48,.1,.12,trim)
       for(const s of sides){
@@ -110,6 +119,11 @@ function machinery(id,{shared,group,animate}){
       const x=k*1.66
       car(body,x,.242,-.44,1.41,.484,.793,0x354a5e)
       car(body,x,1.22,-.776,1.397,1.566,.21,slate)
+      for(const s of sides){
+        car(lit,x+s*.62,1.25,-.61,.07,1.71,.06,k===0?gold:blue)
+        car(body,x+s*.49,1.54,-.03,.13,.15,1.21,slate)
+        car(body,x+s*.49,1.24,.53,.13,.67,.12,trim)
+      }
       car(body,x,.91,.526,1.43,.121,.134,gold)
       for(const s of sides)car(body,x+s*.658,.91,-.099,.119,.135,1.191,gold)
     }
@@ -117,7 +131,7 @@ function machinery(id,{shared,group,animate}){
   // Track moving bounds even while the rig is asleep. The train's outer
   // car centres are 4.83 m along the track from its midpoint. Another
   // 3 m encloses every car corner at any pitch and bank.
-  const bounds=id==='orbit'?new T.Sphere(new T.Vector3(150,10,-858),16):id==='wheel'?new T.Sphere(new T.Vector3(wheel.x,wheel.y,wheel.z),24):
+  const bounds=id==='orbit'?new T.Sphere(new T.Vector3(150,10,-858),16):id==='wheel'?new T.Sphere(new T.Vector3(wheel.x,wheel.y,wheel.z),wheel.r+5):
     new T.Sphere(new T.Vector3(),id==='coaster'?8:3.6)
   const batches=[]
   for(const [material,items] of parts){
@@ -266,8 +280,8 @@ export function drawRides(a,kit){
     for(const k of sides){
       for(const s of sides){
         const z=wheel.z+k*3.6
-        beam(x+s*13,1,x+s*.75,21.23,z,.644,trim)
-        beam(x+s*13,1,x+s*.75,21.23,z+k*.388,.127,blue)
+        beam(x+s*13,1,x+s*.75,wheel.y-1.32,z,.644,trim)
+        beam(x+s*13,1,x+s*.75,wheel.y-1.32,z+k*.388,.127,blue)
         box(x+s*13,.867,z,2.96,.122,2.57,trim)
         light(x+s*13,.692,z,2.96,.096,2.57,gold)
       }

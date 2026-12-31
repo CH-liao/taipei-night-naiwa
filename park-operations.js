@@ -50,6 +50,7 @@ export function parkAction(w,p,op){
     if(op==='enter'||op==='leaveArcade')exitAttraction(w,p)
     return true
   }
+  if(op==='leaveArcade'){p._.queueRide=null;return true}
   if(op!=='use'&&op!=='enter')return false
   const a=attractionAt(p)
   if(!a||a.game!=null&&op!=='use')return false

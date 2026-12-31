@@ -1,4 +1,4 @@
-import {waters,wetAt,left,right,west,mouth,island} from './world-coast.js'
+import {waters,wetAt,left,right,west,mouth,island,seaPiers} from './world-coast.js'
 import {spurY,viaductY,cutY} from './frontier.js'
 import {marine,traceWall,cameraCar,moveBody} from './rules.js'
 import {streets,project,gap,allContracts as contracts} from './contracts.js'
@@ -486,7 +486,9 @@ export function navigate(room,me,state){
   const spec=me.job&&contracts[me.job.kind],goal=spec?.steps[me.job.index]
   const craft=state.craft.get(me.vehicle),pin=room.pin??goal,nav=room.nav
   if(!pin){room.nav=null;return}
-  const mode=marine(craft?.kind)?'boat':craft||(!room.pin&&goal?.mode==='air')?'air':'land'
+  const offshore=pin.x===-1750&&pin.z===530||pin.x===-1530&&pin.z===15
+  const swimming=me.swimming&&wetAt(me.x,me.z)
+  const mode=marine(craft?.kind)||swimming&&(offshore||me.x< -1104)?'boat':craft||(!room.pin&&goal?.mode==='air')?'air':'land'
   const driving=mode==='land'&&!!me.vehicle
   const same=nav&&nav.pin===pin&&nav.mode===mode&&nav.alt===room.alt&&!!nav.driving===driving
   const onPath=same&&nav.path.length>=2&&(nav.direct||advancePath(nav.path,me))
@@ -496,7 +498,13 @@ export function navigate(room,me,state){
     // Seat height is not the street grade. Use the supporting deck.
     if(driving)origin.y=ground(origin.x,origin.z,origin.y)
     const path=mode==='air'?[origin,pin]:mode==='boat'?waterRoute(origin,pin):plan(origin,pin,room.alt,!driving)
-    room.nav={origin,pin,driving,direct:mode==='air',mode,alt:room.alt,tick:room.tick,path}
+    let pier
+    if(offshore&&mode==='land'&&path.length>=2&&gap(path.at(-1),pin)>3){
+      const edge=path.at(-1)
+      pier=seaPiers.reduce((a,b)=>Math.abs(a.z-edge.z)<=Math.abs(b.z-edge.z)?a:b).name
+      path.push(...waterRoute({x:west-4,z:edge.z},pin))
+    }
+    room.nav={pier,origin,pin,driving,direct:mode==='air',mode,alt:room.alt,tick:room.tick,path}
   }
   const path=room.nav.path
   const campusWalk=mode==='land'&&!driving&&onCampus(me)&&onCampus(pin)
@@ -508,6 +516,7 @@ export function navigate(room,me,state){
     prev=p
   }
   const curb=driving&&path.length>1&&(onCampus(pin)||gap(path.at(-1),pin)>3)
+  room.nav.transfer=room.nav.pier?room.nav.pier+'轉船或游泳':swimming?'游泳接駁':''
   room.nav.curb=curb
   room.nav.next=next??(curb?path.at(-1):pin)
   room.nav.distance=Math.round(distance)

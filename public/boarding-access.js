@@ -6,6 +6,9 @@ import {curbs} from './roadside.js'
 // [boarding position, sill height, hatch half-span, mechanism]. Aircraft
 // use the fuselage and canopy here, never the span of the wings.
 const profiles={
+  invert:[4.22,.76,.9,'canopy'],kraken:[5.59,1.08,.89,'canopy'],
+  storm:[1.57,.47,.59,'cab'],falcon:[1.57,.47,.59,'cab'],tractor:[1.57,.47,.59,'cab'],
+  seawolf:[2.28,.31,.79,'canopy'],voidwalker:[6.9,.81,.88,'canopy'],
   salvo:[1.82,1.19,.71,'cab'],mammoth:[2.865,2.0685,1.11,'cab'],fang:[1.55,.21,.8,'canopy'],
   frigate:[5.04,3.98,.86],hive:[15.9,5.13,.9],mirage:[1.64,.39,.84,'canopy'],
   f1:[1.42,.14,.78,'canopy'],buggy:[1.63,.44,.74],gt1:[1.39,.14,.86,'canopy'],
@@ -44,6 +47,8 @@ const mix=(a,b,u)=>a+(b-a)*u
 // Distances are metres in chassis space. A shore step begins at quay level,
 // half a metre above the waterline. Only powered machinery rides a lift.
 const profilesByKind={
+
+  seawolf:['marine',1,.355],
   armored:['cab',2,.245],railtank:['track',1,.33],
   boat:['marine',1,.358],catamaran:['marine',1,.355],sub:['marine',1,.36],
   yacht:['deck',8,.222]
@@ -62,8 +67,8 @@ const stairsCache=new Map()
 function footpath(kind,seat,side,t,outer,landing,top){
   // Fixed running tube, armoured skirt and track edge. The APC's
   // passenger ramp has its own path and never comes through here.
-  if(kind==='military'||kind==='apc'||kind==='tank'){
-    const supports=kind==='military'?[[1.11,.491]]:kind==='tank'?[[1.576,.754]]:[[1.456,1.203]]
+  if(['military','storm','tractor','falcon'].includes(kind)||kind==='apc'||kind==='tank'){
+    const supports=['military','storm','tractor','falcon'].includes(kind)?[[1.11,.491]]:kind==='tank'?[[1.576,.754]]:[[1.456,1.203]]
     const steps=[{x:side*outer,y:0,z:landing},...supports.map(([x,y])=>({x:x*side,y,z:landing}))]
     return {type:'sill',steps,u:supports.length*Math.min(1,Math.max(0,(t-.215)/.295))}
   }
@@ -115,7 +120,7 @@ function footpath(kind,seat,side,t,outer,landing,top){
 // a corner of the pad straddles it. Test the deployed footprint, not
 // the wheel contact at the centre of the vehicle. Thickness includes
 // the bottom gussets, so the rails and tread can slide out together.
-const depth={hive:.16,ufo2:.091,ufo:.123,mech:.165,skyfort:.161,spider:.098}
+const depth={kraken:.13,invert:.13,voidwalker:.16,hive:.16,ufo2:.091,ufo:.123,mech:.165,skyfort:.161,spider:.098}
 function liftStop(kind,v,side,outer,landing){
   if(!v||v.y>.26||!depth[kind])return 0
   const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
@@ -141,7 +146,7 @@ export function accessAt(kind,seat,side,t,v){
   const behindBoom=kind==='excavator'&&side<0
   const racing=kind==='f1'||kind==='gt1'
   const fireCab=kind==='firetruck'&&seat<2
-  const landing=kind==='semi'?z+.09:kind==='b2'?3.03:kind==='military'&&seat>=2?-.7:cabSupports[kind]?.[0][3]??(behindBoom?z-.51:kind==='vtol'||kind==='stealth'?z+.74:racing?z-.26:
+  const landing=kind==='kraken'?4.97:kind==='voidwalker'?5.42:kind==='semi'?z+.09:kind==='b2'?3.03:['military','storm','tractor','falcon'].includes(kind)&&seat>=2?-.7:cabSupports[kind]?.[0][3]??(behindBoom?z-.51:kind==='vtol'||kind==='stealth'?z+.74:racing?z-.26:
     hinged?z+(fireCab?.193:-.22):z)
   const rise=seat?Math.min(deck,Math.max(.12,y-.32)):deck
   const wing=kind==='b2'||kind==='mirage'||kind==='stealth'
@@ -149,7 +154,7 @@ export function accessAt(kind,seat,side,t,v){
   // longer sills clear until the last shoe swings into the footwell.
   const wide=kind==='bizjet'&&seat>=4
   const stretcher=kind==='ambulance'&&seat===2&&side<0
-  const late=wide||stretcher||kind==='tank'||kind==='apc'||kind==='catamaran'&&seat===1||kind==='bus'&&seat===5
+  const late=wide||stretcher||kind==='tank'||kind==='apc'||(kind==='catamaran'||kind==='seawolf')&&seat===1||kind==='bus'&&seat===5
   const open=ease(t,wide||wing||lowCockpit(kind)?0:.085,wide?.085:wing||lowCockpit(kind)?.18:.315)*(1-ease(t,late?.905:.824,late?.999:.987))
   const low=cockpits[kind]
   if(low)return {kind,seat,side,mode,outer,edge:outer-.53,deck:rise,span,x,y,z,landing,open,low,racing,

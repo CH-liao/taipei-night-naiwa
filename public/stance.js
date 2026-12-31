@@ -752,10 +752,11 @@ export function recoveryStance(s,time=s.age||0){
       neck:landing?(roll?.48*fold:-.14*fold):lerp(.1,-.86,dive)}
   }
   const swim=s.swimming,stroke=swim?min(1,(s.speed||0)*.42):0,beat=time*5.2
-  return {swim,stroke,beat,time,y:swim?1.02+.04*sin(beat):.84,
-    angle:swim?.38+stroke*.61:-.13,roll:swim?.13*sin(beat):.034*sin(time*3)}
+  const plunge=swim&&time<.78?sin(PI*time/.78)*(1-time/.78):0
+  return {swim,stroke,beat,time,plunge,y:swim?1.02+.04*sin(beat)-.14*plunge:.84,
+    angle:swim?.38+stroke*.61+.6*plunge:-.13,roll:swim?.13*sin(beat):.034*sin(time*3)}
 }
-export function recoveryLimb({swim,stroke,beat,time,climb,air,load,glide,swing,dive,steer,trim,pull,brake,flare,landing,fold,rollOver,run},d){
+export function recoveryLimb({swim,plunge=0,stroke,beat,time,climb,air,load,glide,swing,dive,steer,trim,pull,brake,flare,landing,fold,rollOver,run},d){
   if(air){
     if(landing){
       const tuck=rollOver?fold:0
@@ -775,11 +776,11 @@ export function recoveryLimb({swim,stroke,beat,time,climb,air,load,glide,swing,d
   }
   if(climb)return climbLimb(climb,d)
   const phase=beat+(d<0?PI:0)
-  return {raise:swim?-.65+(.43+stroke*1.77)*sin(phase):-2.54,
+  return {raise:swim?-.65-1.42*plunge+(.43+stroke*1.77)*sin(phase):-2.54,
     sweep:swim?.4*cos(phase):.04*d,flare:d*(swim?.83+.37*cos(phase):.49),
     flex:swim?-.93-.43*sin(phase):-.94,
     swing:swim?.47*cos(phase*1.6):-.35+d*.11*sin(time*3),
-    roll:d*(swim?.11:.22),bend:swim?.46+.36*cos(phase*1.6):.4,
+    roll:d*(swim?.11:.22),bend:swim?.46+.72*plunge+.36*cos(phase*1.6):.4,
     pitch:swim?-.29:.13}
 }
 

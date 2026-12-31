@@ -310,6 +310,7 @@ const saddleSteps={
   cruiser:  {back:.392,clear:.145,crest:.557,settle:.631},
   motogp:   {back:.491,clear:.158,crest:.57,settle:.679},
   hoverbike:{back:.331,clear:.137,crest:.565,settle:.648},
+  lumen:   {back:.386,clear:.109,crest:.561,settle:.652},
   maglev:   {back:.386,clear:.109,crest:.561,settle:.652},
   jetski:   {back:.446,clear:.086,crest:.567,settle:.662}
 }

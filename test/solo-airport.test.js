@@ -22,7 +22,9 @@ test('松山 · 機坪和機庫亂序，保留全數跑道、直升機坪、補�
   const supplies=supplyPoints.filter(p=>p.x>280&&p.z< -660)
   for(let i=0;i<64;i++){
     const planes=airportPlan(rng(i*1009))
-    assert.deepEqual(planes.map(v=>v.kind),fleet)
+    assert.deepEqual(planes.slice(0,5).map(v=>v.kind),fleet.slice(0,5))
+    assert.equal(new Set(planes.slice(5).map(v=>v.kind)).size,3)
+    assert.ok(planes.slice(5).every(v=>['jet','stealth','mirage','vtol','b2'].includes(v.kind)))
     assert.equal(new Set(planes.map(v=>v.stand)).size,fleet.length)
     assert.equal(new Set(planes.map(v=>v.id)).size,fleet.length)
     layouts.add(planes.map(v=>v.stand).join())

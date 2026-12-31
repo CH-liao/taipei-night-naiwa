@@ -32,7 +32,7 @@ function player(lease){
 }
 function fleet(){
   const garage=Object.keys(fleetPrices).reverse(),mods={},styles={},kits={}
-  assert.equal(garage.length,60)
+  assert.equal(garage.length,68)
   for(const [i,k] of garage.entries()){
     if(roadSpecs[k])mods[k]=i%2+1
     if(carPrices[k]){
@@ -61,7 +61,7 @@ async function storage(t){
   }
 }
 
-test('compressed 60-title / 24-slot save survives fresh login, partial ammo, failed save retry and receipt-only restore',async t=>{
+test('compressed 65-title / 24-slot save survives fresh login, partial ammo, failed save retry and receipt-only restore',async t=>{
   const store=await storage(t),lease=await store.open(),p=player(lease)
   assert.equal(lease.arsenalGrant,false)
   assert.equal(p.inventory.length,24)
@@ -173,6 +173,11 @@ test('fleet-only signed receipt migrates once and survives a fleet rollback, rep
 test('loopback WS accepts a compressed fleet backup, grants once, then retains a drop across a stale join',{timeout:5000},async t=>{
   const db=await accounts({file:':memory:',secret})
   const server=createServer(),sockets=multiplayer(server,db)
+  t.after(async()=>{
+    for(const peer of sockets.clients)peer.terminate()
+    await new Promise(resolve=>server.close(resolve))
+    db.close()
+  })
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const port=server.address().port
@@ -182,11 +187,6 @@ test('loopback WS accepts a compressed fleet backup, grants once, then retains a
   old.inventory[5].reserve=13
   const receipt=signed(old,id)
   assert.ok(receipt.startsWith('z1_'))
-  t.after(async()=>{
-    for(const peer of sockets.clients)peer.terminate()
-    await new Promise(resolve=>server.close(resolve))
-    db.close()
-  })
   for(const first of [true,false]){
     const ws=new WebSocket('ws://127.0.0.1:'+port+'/play',{headers:{Cookie:cookie}})
     const state={},packets=[]

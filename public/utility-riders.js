@@ -8,6 +8,7 @@ const presets={
   bike:fit(.145,.341,[.279,.64,.5],[.287,-.157,.243]),
   jetpack:fit(.02,.832,[.299,.91,.39],[.152,.04,.056]),
   hoverbike:fit(.157,.34,[.307,.601,.495],[.312,-.311,.143]),
+  lumen:fit(.217,.34,[.312,.623,.501],[.308,-.272,.091]),
   maglev:fit(.217,.34,[.312,.623,.501],[.308,-.272,.091]),
   jetski:fit(.223,.34,[.312,.635,.525],[.414,-.36,-.012]),
   superbike:fit(.61,.152,[.322,.355,.506],[.332,-.438,-.083]),
@@ -40,7 +41,7 @@ export function riderGrip(s,d){
   const setup=saddle(s)
   if(!setup)return [d*.27,.64,.5]
   const [x,y,z]=setup.hand
-  if(setup.pillion||['bike','jetpack','hoverbike','maglev','jetski'].includes(s.kind))return [d*x,y,z]
+  if(setup.pillion||['bike','jetpack','hoverbike','lumen','maglev','jetski'].includes(s.kind))return [d*x,y,z]
   const a=riderTurn(s)
   return [d*x*cos(a)-.059*sin(a),y,z+.059*(1-cos(a))-d*x*sin(a)]
 }

@@ -10,9 +10,10 @@ import {killDetails} from '../public/feedback.js'
 const dt=1/30
 function fixture(kind){
   const w=new World(),a=w.add('a','Alpha'),b=w.add('b','Bravo')
-  const v=parkedCraft({kind,x:500,y:120,z:-830,yaw:0},900)
+  const spot={kind,x:500,y:120,z:-830,yaw:0}
+  const v=craftSpecs[kind]?parkedCraft(spot,900):Object.assign(w.act(a.id,'callCraft',kind),spot)
   v.grounded=false
-  w.craft=[v];w.vehicles=[];w.npcs=[];w.shops=[]
+  w.craft=craftSpecs[kind]?[v]:[];w.vehicles=craftSpecs[kind]?[]:[v];w.npcs=[];w.shops=[]
   w.board(a,v,0,true)
   assert.equal(a.vehicle,v.id)
   return {w,a,b,v}
@@ -124,7 +125,7 @@ test('a steady aircraft follows downward aim more precisely than one strafing at
 
 test('slower guided rounds retain travel distance and let fast crossings break lock',()=>{
   for(const [kind,speed,range] of [['jet',197.064,1104],['stealth',197.064,1104],['vtol',197.064,1104],
-    ['mirage',197.064,1104],['skycar',51.66,246],['hovercar',26.46,252],['hoverbike',32.76,312]]){
+    ['mirage',197.064,1104],['skycar',97.222,246],['hovercar',52.778,252],['hoverbike',65.278,312]]){
     const missile=missileFor(kind)
     assert.equal(missile.speed,speed)
     assert.ok(Math.abs(missile.life*speed-range)<.001)

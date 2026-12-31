@@ -1,3 +1,4 @@
+import {testHull} from './facility-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
@@ -14,7 +15,7 @@ import {Group} from 'three'
 import {weapons,isGun} from '../public/arsenal.js'
 const dt=1/30
 for(const kind of ['jet','stealth','vtol','mirage'])test(kind+' secondary mode selects thermal seeker only, lock and rearm across switches',()=>{
-  const w=new World(),p=w.add('p','pilot'),v=w.act(p.id,'callCraft',kind)
+  const w=new World(),p=w.add('p','pilot'),v=testHull(w,p,kind)
   Object.assign(v,{x:500,y:130,z:-830,yaw:0,grounded:false,extension:1,rpm:1})
   w.board(p,v,0,true)
   const t=parkedCraft({kind:'heli',x:500,y:130,z:-710,yaw:0},99)
@@ -62,7 +63,7 @@ for(const kind of ['jet','stealth','vtol','mirage'])test(kind+' secondary mode s
   assert.ok(ms._.dir.x>0&&t.hp<before)
 })
 for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' full-speed facade damage depends on craft class and remaining durability',()=>{
-  const w=new World(),p=w.add('a','pilot'),v=w.act(p.id,'callCraft',kind)
+  const w=new World(),p=w.add('a','pilot'),v=testHull(w,p,kind)
   const approach={x:-859.3384,y:16,z:-268.7-craftSpecs[kind].d/2-.28,boost:1,charge:0,speed:craftSpecs[kind].speed*2,yaw:0,grounded:false,vy:0,rpm:1,mode:1,deploy:1}
   Object.assign(v,approach)
   w.board(p,v,0,true)
@@ -126,7 +127,7 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' X drives for
     const base=Math.min(specialAirLimit(v),craftTune(v).speed)
     const step=i=>navigate(v,{flight:true,z,nitro:true,...i},dt,[],()=>assert.fail('collision'),()=>true)
     for(let i=0;i<15;i++)step()
-    const peak={heli:260,jet:510,mirage:607,stealth:614,gunship:313.5,vtol:509,jetpack:200,hoverbike:255,hive:230}[kind]
+    const peak={voidwalker:340,heli:260,jet:510,mirage:607,stealth:614,gunship:313.5,vtol:509,jetpack:200,hoverbike:255,hive:230}[kind]
     const ratio=peak?peak/3.6/base:2
     assert.ok((v.speed-base)*3.6>=80-1e-6)
     assert.ok(Math.abs(v.speed/base-ratio)<1e-6)
@@ -149,7 +150,7 @@ test('all mounted MG slots burst on solid impact only, original heat pulse stays
     const gun=gunOf({kind,coax})
     if(gun.voice!=='mountedMG')continue
     if(kind==='ufo'){assert.ok(gun.melt&&!gun.burstRadius);continue}
-    assert.equal(gun.name,kind==='railtank'?'同軸輕機槍':'爆裂機槍')
+    assert.equal(gun.name,kind==='storm'?'重機槍':kind==='railtank'?'同軸輕機槍':'爆裂機槍')
     assert.equal(gun.burstRadius,1.35)
     slots.push(kind)
   }

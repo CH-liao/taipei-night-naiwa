@@ -1,3 +1,5 @@
+import {shellFoundation} from './sky-collision.js'
+import {hollowBuildings} from './site-layout.js'
 import {roadFixtures} from './road-fixtures.js'
 import {outerMarinas} from './neo.js'
 import {indexLot} from './sky-collision.js'
@@ -7,7 +9,7 @@ import {districtShops} from './arena.js'
 // Metres. Road centres are spaced 48 m apart. Both simulation and scenery use these footprints.
 export const roads = [-96, -48, 0, 48, 96]
 export const bounds = worldBounds
-export const airBounds = {minX:-2000,maxX:2000,minZ:-2000,maxZ:2000,maxY:500}
+export const airBounds = {minX:-2500,maxX:2500,minZ:-2500,maxZ:2500,maxY:500}
 // Guard plane below the deepest basement and the sea floor.
 export const rayFloor=-16
 export const worldDiagonal=Math.hypot(airBounds.maxX-airBounds.minX,airBounds.maxZ-airBounds.minZ,airBounds.maxY-rayFloor)
@@ -32,11 +34,12 @@ export const venues=[
   ['station','北門驛站',-28,-213],['works','南港機廠',231,-24],
   ['port','燈港貨棧',78,242],['studio','松菸工坊',151,132]
 ].map(([id,name,x,z])=>({id,name,x,z,door:{x,z:z+8},shell:[],fixtures:[],props:[]}))
+export const combatWings=['jet','stealth','mirage','vtol','b2']
 export const docks = [
-  {kind:'heli',x:61,y:0,z:120,yaw:0},
-  {kind:'jet',x:-78,y:0,z:144,yaw:Math.PI/2,rotation:['jet','stealth','mirage','vtol','b2']},
+  {kind:'heli',pad:['heli','gunship','skycar','hoverbike'],x:61,y:0,z:120,yaw:0},
+  {kind:'jet',x:-78,y:0,z:144,yaw:Math.PI/2,rotation:combatWings},
   {kind:'boat',x:-109.3,y:water[0].y,z:-7,yaw:-.09},
-  {kind:'hoverbike',x:0,y:0,z:116,yaw:0}
+  {kind:'hoverbike',pad:['hoverbike','jetpack','skycar'],x:0,y:0,z:116,yaw:0}
 ]
 export const spawn = { x: 16, z: -8.1, yaw: Math.PI }
 export const spawns = [
@@ -369,12 +372,12 @@ export const airport={
 
 // Continuous navigation under the river bridge. Higher flying vehicles
 // must also clear the deck and the two curved steel ribs above the deck.
-wall(-157,-22,101.5,6.3,1.81,3.2)
+wall(-157,-22,101.5,6.3,1.81,12.2)
 for(const side of [-1,1]){
-  wall(-157+48.714*side,-22,3.83,6.28,4.46,-.99)
+  wall(-157+48.714*side,-22,3.83,6.28,13.46,-.99)
   for(let j=0;j<12;j++){
     const h=10*Math.sin(Math.PI*(j+.5)/12)
-    wall(-206+(j+.5)*98/12,-22+side*3,98/12,.58,h+.53,4.2)
+    wall(-206+(j+.5)*98/12,-22+side*3,98/12,.58,h+.53,13.2)
   }
 }
 
@@ -409,6 +412,7 @@ for(const b of solids){
   }
   if(b.style==='streetPole')breakaway.set(b.post,{id:b.post,kind:'lamp',x:b.x,y:b.base,z:b.z})
 }
+hollowBuildings(walls,shellFoundation)
 export const breakawayPost=id=>breakaway.get(id)
 export const breakawayPosts=()=>breakaway.values()
 // Keep the compact grid for movement and pole queries. Chase cameras extend

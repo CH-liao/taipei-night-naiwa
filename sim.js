@@ -1,5 +1,16 @@
+import {railStep} from './venue-games.js'
+import {eclipseStep,eclipseUse,pilotRange} from './eclipse-operations.js'
+import {operateKraken,krakenStep} from './kraken-combat.js'
+import {abyssStep,diveStep,abyssUse} from './abyss-operations.js'
+import {sampleFields,fieldStep} from './experimental-craft.js'
+import {beginGates,finishGates} from './wormhole.js'
+import {explorationLife,visit,resortStep,waterRide,liftContact,liftPassenger} from './site-operations.js'
+import {poolAt} from './public/exploration.js'
+import {amusementLife,easeIntoBay} from './park-life.js'
+import {watchDistrict} from './east-watch.js'
+
 import {botAction,clearBots,stepBots,yieldBotSeat} from './pvp-bot.js'
-import {wetAt,west,left as riverWest,right as riverEast,mouth,island} from './public/world-coast.js'
+import {inBounds,wetAt,west,left as riverWest,right as riverEast,mouth,island} from './public/world-coast.js'
 import {transferPlan,transferPose,driverPose,planDriverPull,planDetour,pullAt,doorRemaining} from './public/boarding.js'
 import {parkStep,parkAction,exitAttraction} from './park-operations.js'
 import {flies,nitrous,helicopter} from './public/flight-input.js'
@@ -9,6 +20,7 @@ import {escortStep,mountedInput,stationStep,reloadMounted} from './mounted-guns.
 import {stations,guided,fighter} from './public/gunnery.js'
 import {installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
+import {spiderStep} from './public/spider-climb.js'
 import {roadHeight} from './public/powertrain.js'
 import {roadConditions,roadSweep,roadSample} from './public/road-step.js'
 import {handover,operate,serviceTick,endTrials,trailerBlocked} from './fleet-operations.js'
@@ -21,7 +33,7 @@ import {WEAPON,groups,riderWeapon,categoryOf,isMelee,isGun,defaultSlots,spool,re
 import {stepSupplies,markSpawnSupply} from './supply-system.js'
 import {callCraft,stepSummons} from './summon-system.js'
 import {shops,spawns,spawn,walks,routes,parked,ground,bounds,district,benches,nearbyPoles,docks,airBounds,water} from './public/map.js'
-import {traceWall,terrainHit,weapons,supplies,marine,riding,twoWheeler,canUseRiderGun,fleetPrices,fleetSpecs,atShelf,seatPose,seatSide,roadSpecs as vehicleStats,moveBody,carTop,walkBody,bodyRadius as radius,vehicleContact as contact,maxHealth as health,heavyInput,entrySeat,nearestCar,nearestPickup,canSupply,ammoCapacity,ammoOffer,supplyField,carPrices,craftSpecs as craftStats,isThrowable,throwCount,throwOffer,dropSurface,safeExitSpeed,emptyDamage,repairCost,setVehicleHealth,carShell} from './public/rules.js'
+import {traceWall,terrainHit,weapons,supplies,marine,riding,twoWheeler,canUseRiderGun,fleetPrices,fleetSpecs,atShelf,seatPose,seatSide,roadSpecs as vehicleStats,moveBody,carTop,walkBody,bodyRadius as radius,vehicleContact as contact,maxHealth as health,heavyInput,entrySeat,vehicleActionTarget,nearestPickup,canSupply,ammoCapacity,ammoOffer,supplyField,carPrices,craftSpecs as craftStats,isThrowable,throwCount,throwOffer,dropSurface,safeExitSpeed,emptyDamage,repairCost,setVehicleHealth,carShell} from './public/rules.js'
 import {parkedCraft,navigate,bearing} from './public/flight.js'
 import {crossing} from './public/obstacles.js'
 import {jumpBufferMs,fly,touchdownSpeed,descentGravity,land,limitCeiling,movePlayer,supportHeight,walkAxes} from './public/locomotion.js'
@@ -45,7 +57,7 @@ const plain = ({ _, ...data }) => data
 // The outer flight envelope is a turn-back buffer beyond the playable city.
 // A single deadline survives seat changes and emergency parachute exits.
 function flightExpired(body,now){
-  if(body.x>=bounds.minX&&body.x<=bounds.maxX&&body.z>=bounds.minZ&&body.z<=bounds.maxZ){
+  if(inBounds(body)){
     if(body.flightDeadline)body.flightDeadline=0
     return false
   }
@@ -115,16 +127,28 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
   nextId = 0
   time = 0
 
-  constructor(airportRandom) {
+  constructor(airportRandom,appearanceRandom=Math.random) {
     super()
+    this.runways=[]
     this.craft=docks.map((home,index)=>{
+      if(home.pad){
+        const pad=runwayStand({...home,rotation:home.pad},index,airportRandom)
+        this.runways.push(pad)
+        return pad.plane
+      }
       if(!home.rotation)return parkedCraft(home,index)
       this.runway=runwayStand(home,index,airportRandom)
+      this.runways.push(this.runway)
       return this.runway.plane
     })
     const npc = (role, pos, path) => {
       const i = this.npcs.length
       const a = actor('n' + i, pos, role, i % 12)
+      // Keep one identity for the entire lifetime, including sleep and respawn.
+      const draw=role==='ped'?appearanceRandom():1
+      if(draw<.16)a.form='mouse'
+      else if(draw<.28)a.form='egg'
+      else if(appearanceRandom()<.2)a.form='pink'
       Object.assign(a._, { path, homePath:path, next: pos.next ?? 0, cycle: i, walkTime: 2 + i % 7 })
       this.npcs.push(a)
       return a
@@ -208,6 +232,9 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       friend._.partUntil = 12
     }
     this.regionalLife=airportOperations(this,npc,cityLife(this,npc,car,atPath),airportRandom)
+    this.amusement=amusementLife(this,npc,car)
+    this.visitSites=explorationLife(this,npc,car,airportRandom)
+    this.watch=watchDistrict(this,npc,car,airportRandom)
     this.fleetCrew=installCrew(this,npc,car,atPath)
     // Append district clerks after the original roster to preserve the ids of existing staff.
     for (const s of shops) if (s.name) staff(s)
@@ -224,7 +251,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
   }
 
   spawnItem(item) {
-    const drop = { ...item, id: 'i' + this.nextId++, y: ground(item.x, item.z), _: { seed: item } }
+    const drop = { ...item, id: 'i' + this.nextId++, y: item.y??ground(item.x, item.z), _: { seed: item } }
     if (isThrowable(item.weapon)) drop.count = weapons[item.weapon].pack
     this.items.push(drop)
   }
@@ -366,6 +393,8 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if (!i.aim) p._.cancelAim = false
     if (!i.fire) p._.blockFire = false
     if (p._.blockFire) i.fire = false
+    if(p.kind==='kraken')i.nitro=raw.nitro===true&&!p.seat&&!raw.safe&&!raw.wheel
+    if(p.kind==='kraken'||p.kind==='invert')i.yaw=Number.isFinite(raw.yaw)?wrap(raw.yaw):p.yaw
     mountedInput(p,i,raw)
     i.heavy = heavyInput(p, raw.heavy)
     // Tab can land between an input edge and its simulation step. Keep
@@ -385,6 +414,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       p._.jump = true
       p._.jumpUntil = this.time + jumpBufferMs / 1000
     }
+    if(p.swimming&&i.jump&&!p._.jumpHeld&&!raw.safe&&!raw.wheel)p._.grip=true
     if(p.skydive&&i.jump&&!p._.jumpHeld&&!raw.safe&&!raw.wheel)p._.deploy=true
     p._.jumpHeld = i.jump
     if ((i.fire || i.heavy) && !p._.input.fire && !heavyInput(p, p._.input.heavy)) {
@@ -418,11 +448,17 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if(op==='clearBots'&&p&&!p.bot)return clearBots(this)
     if (!p?.hp || p.transfer) return
     if(op==='spawnBot')return botAction(this,p,value)
+    if(p.transit)return
+    if(op==='use'&&abyssUse(this,p))return
+    if(op==='use'&&eclipseUse(this,p))return
+    if(op==='use'&&visit(this,p))return
     if(parkAction(this,p,op))return
     if(this.recovery&&((op==='equip'||op==='buy')&&Number.isInteger(value)&&value>=9||
       p.weapon>=WEAPON.BAT&&(op==='reload'||op==='drop'||op==='buy'&&value==='ammo'))){
       return this.notice(id,'維護模式 · 新增裝備暫停使用，庫存已保留')
     }
+    if(p.kind==='kraken'&&p.vehicle&&(op==='equipment'||op==='reload'))
+      return operateKraken(this,p,this.craft.find(c=>c.id===p.vehicle),op==='reload'?'reload':value)
     if(op==='reload'&&p.vehicle&&!p.rideGun){
       const v=(craftStats[p.kind]?this.craft:this.vehicles).find(v=>v.id===p.vehicle)
       return reloadMounted(this,p,v)
@@ -474,8 +510,8 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
           return
         }
       }
-      if (p._.lock > 0) return
       if (p.vehicle) {
+        if (p._.lock > 0) return
         if (craftStats[p.kind]) return craftExit(this, p, false, true)
         const v = this.vehicles.find(v => v.id === p.vehicle)
         const speed = hypot(v.speed, v.lateral)
@@ -498,9 +534,18 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
         this.bailOut(p, v, speed)
         return
       }
-      const v = nearestCar(p, this.vehicles, this.craft, this.players, value)
-      if (p.swimming && !marine(v?.kind) && v?.kind!=='amphibian') return this.notice(id, '游向碼頭，或按 U 請求救援')
+      const v = vehicleActionTarget(p, this.vehicles, this.craft, this.players, value)
+      if (v?.roll) {
+        resetDrive(v)
+        v.roll = 0
+        v._.rollRate = 0
+        return
+      }
+      if (p._.lock > 0) return
+      if (p.swimming && !marine(v?.kind) && v?.kind!=='storm'&&v?.kind!=='amphibian') return this.notice(id, '游向碼頭，或按 U 請求救援')
       if (!v) return this.notice(id, '靠近車門後再試')
+      if(v.kind==='kraken'&&(p.clearance!==v.generation||!this.abyssUnlock||this.abyssUnlock>this.time))return this.notice(id,'最高機密 · 請先到深淵計畫 B3 解除封鎖')
+      if(v.kind==='voidwalker'&&v.generation&&(p.voidAccess!==v.generation||!v.startEnd||v.startEnd>this.time))return this.notice(id,'最高機密 · 請先造訪 UFO 研究中心')
       if(v.practice&&v.owner!==id)return this.notice(id,'陪練專用載具')
       const seat = entrySeat(p, v, this.players, value)
       if (seat >= v.seats.length) return this.notice(id, '此載具沒有乘客座位')
@@ -526,14 +571,6 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if (!seat && passenger?.role) this.alarm(passenger, p)
       if (!seat && !v.owner && (occupant || v.kind === 'patrol' || v._.owner !== id)) this.crime(p, v.kind === 'patrol' ? 2 : 1)
       if(!driver)this.beginTransfer(p,v,seat)
-      return
-    }
-    if (op === 'reset' && !p.vehicle) {
-      const v = nearest(p, this.vehicles, 4, v => v.roll && v.hp && v._.owner === id && !v.seats.some(Boolean) && clear(p, v))
-      if (v) {
-        resetDrive(v)
-        v.roll = 0
-      }
       return
     }
     if (p.vehicle) {
@@ -693,6 +730,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
 
   deliver(p, clerk, kind, purchase, trial=false) {
     if (typeof kind !== 'string' || !Object.hasOwn(fleetPrices, kind)) return
+    if(craftStats[kind]?.facility)return this.notice(p.id,'機密載具僅限現場取得')
     const id = p.id, price = purchase ? fleetPrices[kind] : 0
     if (trial && (p.garage.includes(kind) || this.time < (p._.trialAt||0))) return this.notice(id,'試駕限未持有款式，每兩分鐘一次')
     if (!trial && p.garage.includes(kind) === purchase) return this.notice(id, purchase ? '已擁有這輛車' : '尚未購買此車')
@@ -1125,6 +1163,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if (v.owner && !seat && v.owner !== a.id) return
     if(v.summoned && seat && !v.seats[0] && v.owner!==a.id)return
     if(v.expired)return
+    if(v.generation&&(v.kind==='voidwalker'?a.voidAccess!==v.generation||!v.startEnd||v.startEnd>this.time:a.clearance!==v.generation||!this.abyssUnlock||this.abyssUnlock>this.time))return
     if(!seat&&v.trialPickup){v.trialUntil=this.time+90;v.trialPickup=0}
     v.seats[seat] = a.id
     if(!seat&&helicopter(v.kind)&&v.grounded)v.ignition=true
@@ -1354,7 +1393,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       p.bail=0;m.bailVel=null
       return enterWater(this,p,1.2)
     }
-    const floor = submerged(p.x,p.z,max(from,p.y))?water[0].y:supportHeight(p,max(from,p.y),this.poles,this.mobile)
+    const floor = !poolAt(p.x,p.z)&&submerged(p.x,p.z,max(from,p.y))?water[0].y:supportHeight(p,max(from,p.y),this.poles,this.mobile)
     if (p.y <= floor || !p.airborne && p.y-floor < .2) {
       const drop = p.airborne ? touchdownSpeed(p,floor) : 0
       land(p, floor)
@@ -1424,7 +1463,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       }
     }
     if((v.summoned||v.practice) && !v.hp)return
-    if (!v.summoned && !v.practice && (!v.hp || m.abandoned > 70 && !v.seats.some(Boolean))) {
+    if (!v.summoned && !v.practice && (!v.hp || !craftStats[v.kind].facility&&m.abandoned > 70 && !v.seats.some(Boolean))) {
       v.respawn = down(v.respawn, dt)
       if (v.respawn) return
       if(m.runway){
@@ -1433,6 +1472,12 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       }
       const home = parkedCraft(m.home, m.index)
       if(!this.craftBayClear(home,bodies,v))return
+      if(craftStats[v.kind].facility){
+        for(const key of ['field','portals','ink','gripping','gateActive','jumpCharge','jumpWait','portalWait','armDamage','shock','smash','drain'])delete v[key]
+        if(v.kind==='kraken')this.abyssUnlock=0
+        v.generation=(v.generation||0)+1
+        v.startEnd=v.waking=0
+      }
       Object.assign(v, home,{punctures:0,lightsBroken:0,park:false,destroyed:false,warningSmoke:false,depleted:false,ignition:true,boost:0})
       return
     }
@@ -1460,12 +1505,20 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if (other?.hp) this.dent(other, speed * 2, driver,undefined,'collision')
       this.dent(v, speed * 2.2, driver,undefined,'collision')
     }
+    if(v.kind==='kraken'||v.kind==='sub'){
+      v.gateOpen=this.gateEnd>this.time
+      if(v.drain||v.berth&&!driver&&Math.abs(v.z-125)<5&&v.y< -38){
+        v.speed=v.vy=v.spin=v.lateral=0
+        return
+      }
+    }
     const command = v.engineLock?{flight:true,z:0,brake:true}:v.expired?{crouch:true,z:0,brake:true}:recoveryInput(this, v, driver)
     if(driver&&(!helicopter(v.kind)||v.rpm>=1)&&nitrous(v.kind)&&command?.nitro&&!v.boostHeld&&(v.charge??1)>=1&&!command.brake&&
        (v.kind!=='skycar'||v.deploy>=.99)){
       this.events.push({type:'nitro',id:driver.id,...eyes(v,0)})
     }
     navigate(v, command, dt, bodies, crash, prev => {
+      liftContact(this,v,prev)
       if (!marine(v.kind) && v.y < 7) {
         const pole = this.poleContact(v)
         if (!v.hp) return false
@@ -1552,6 +1605,11 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       m.press = m.jump = null
       return
     }
+    if(p.transit?.type==='metro')return railStep(this,p)
+    if(p.transit?.ride)return waterRide(this,p)
+    if(diveStep(this,p))return
+    liftPassenger(this,p)
+    if(resortStep(this,p))return
     if (!p.vehicle&&specialMovement(this, p, dt)) return
     if(!p.reload&&!m.dodge&&isGun(p.weapon)){
       const mag=p.inventory[p.weapon]
@@ -1594,6 +1652,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if(!p.hp||p.bail)return
     }
     if (p.airborne) m.dodge = 0
+    if(this.rangePilot===p.id&&pilotRange(this,p,i))return
     if (isThrowable(p.weapon)) {
       const slot = p.inventory[p.weapon]
       if (!slot.ammo && slot.reserve && (p.action !== 'throw' || p.age >= .46)) {
@@ -1680,7 +1739,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       resetDrive(v)
       Object.assign(m, { owner: null, next: m.home.next, abandoned: 0, crash: 0, blocked: 0, detour: null, backing: 0 })
     }
-    if (v.sinking || v.kind!=='amphibian'&&submerged(v.x,v.z,v.y)) return this.sink(v, dt)
+    if (v.sinking || v.kind!=='storm'&&v.kind!=='amphibian'&&!poolAt(v.x,v.z)&&submerged(v.x,v.z,v.y)) return this.sink(v, dt)
     deflate(v,dt)
     if (v.roll) {
       v.roll = Math.sign(v.roll) * min(PI, abs(v.roll) + dt * (m.rollRate || 4))
@@ -1711,113 +1770,118 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       this.leave(driver)
       driver = null
     }
-    if(v.engineLock)drive(v,{brake:true},dt)
-    else if (driver?.role) {
-      const before = v.speed
-      if(driver.dragged){
-        v.speed=down(abs(v.speed)*Math.exp(-5.2*dt),dt*4)*Math.sign(v.speed)
-        v.steer=v.spin=0
-      }else this.autopilot(v, driver, dt)
-      v.accel = clamp((v.speed - before) / dt, -20, 10)
-      v.braking = v.accel < -2 ? 1 : 0
-      v.handbrake = false
-      v.spin = wrap(v.yaw - old.yaw) / dt
-      v.steer = v.spin / 2.7
-      v.lateral *= Math.exp(-dt * 6)
-      if (abs(v.lateral) < .03) v.lateral = 0
-      v.slip = 0
-    } else if (driver) drive(v, v.expired || v.park || v.ignition===false ? {brake:true} : driver._.input, dt)
-    else {
-      drive(v, v._.boarding?.[0]?{brake:true}:{}, dt)
-      v.speed *= Math.exp(-dt * 1.6)
-    }
-    m.abandoned = !v.seats.some(Boolean) && (m.owner || m.path) ? m.abandoned + dt : 0
-    // The brake solver owns the last centimetres and the reverse interlock.
-    if (abs(v.speed) < .03 && !v.braking && !driver?._.input?.z) v.speed = 0
-    const sweep=roadSweep(v,old,dt,!!driver&&!driver.role),steps=sweep.steps
-    for (let i = 0; i < steps; i++) {
-      const vel = velocity(v)
-      const safe = roadSample(v,old,sweep,i,dt,vel)
-      if (v.kind==='semi'&&trailerBlocked(this,v)){
-        Object.assign(v,safe)
-        v.speed*=-.38;v.lateral*=.2
-        break
+    const climbing=v.kind==='spider'&&spiderStep(v,driver&&!v.engineLock&&!v.expired&&v.ignition!==false?driver._.input:null,dt,
+      q=>this.vehicles.some(u=>u!==v&&carsTouch(q,u))||this.craft.some(u=>carsTouch(q,u)))
+    if(!climbing){
+      if(v.engineLock)drive(v,{brake:true},dt)
+      else if (driver?.role) {
+        const before = v.speed
+        if(driver.dragged){
+          v.speed=down(abs(v.speed)*Math.exp(-5.2*dt),dt*4)*Math.sign(v.speed)
+          v.steer=v.spin=0
+        }else if(m.parking)easeIntoBay(this,v,driver)
+          else this.autopilot(v, driver, dt)
+        v.accel = clamp((v.speed - before) / dt, -20, 10)
+        v.braking = v.accel < -2 ? 1 : 0
+        v.handbrake = false
+        v.spin = wrap(v.yaw - old.yaw) / dt
+        v.steer = v.spin / 2.7
+        v.lateral *= Math.exp(-dt * 6)
+        if (abs(v.lateral) < .03) v.lateral = 0
+        v.slip = 0
+      } else if (driver) drive(v, v.expired || v.park || v.ignition===false ? {brake:true} : driver._.input, dt)
+      else {
+        drive(v, v._.boarding?.[0]?{brake:true}:{}, dt)
+        v.speed *= Math.exp(-dt * 1.6)
       }
-      let obstacle, hit = blockedByWall(v, stats, safe, motorBounds,this.poles)
-      if(hit?.signal)hit=this.poleContact(v,false,hit)
-      if (!hit) for (const u of this.vehicles) {
-        if (u !== v && (hit = carsTouch(v, u, safe))) {
-          obstacle = hit.trailer?null:u
+      m.abandoned = !v.seats.some(Boolean) && (m.owner || m.path) ? m.abandoned + dt : 0
+      // The brake solver owns the last centimetres and the reverse interlock.
+      if (abs(v.speed) < .03 && !v.braking && !driver?._.input?.z) v.speed = 0
+      const sweep=roadSweep(v,old,dt,!!driver&&!driver.role),steps=sweep.steps
+      for (let i = 0; i < steps; i++) {
+        const vel = velocity(v)
+        const safe = roadSample(v,old,sweep,i,dt,vel)
+        if (v.kind==='semi'&&trailerBlocked(this,v)){
+          Object.assign(v,safe)
+          v.speed*=-.38;v.lateral*=.2
           break
         }
-      }
-      if (!hit) for (const u of this.craft) {
-        if ((hit = carsTouch(v, u, safe))) {
-          obstacle = u
-          break
+        let obstacle, hit = blockedByWall(v, stats, safe, motorBounds,this.poles)
+        if(hit?.signal)hit=this.poleContact(v,false,hit)
+        if (!hit) for (const u of this.vehicles) {
+          if (u !== v && (hit = carsTouch(v, u, safe))) {
+            obstacle = hit.trailer?null:u
+            break
+          }
         }
-      }
-      if (!hit) hit = this.poleContact(v)
-      if (!v.hp) return
-      if (hit) {
-        // Keep tangential travel when brushing a wall. Never resolve into a
-        // second vehicle, over the map edge or through another surface.
-        v.x += hit.nx * (hit.depth + .003)
-        v.z += hit.nz * (hit.depth + .003)
-        const wedged=hit.depth > .7 || blockedByWall(v, stats, null, motorBounds,this.poles) || this.poleContact(v, true) ||
-            this.craft.some(u => carsTouch(v,u)) || this.vehicles.some(u => u !== v && carsTouch(v, u))
-        if (wedged) Object.assign(v,safe)
-        m.blocked = (m.blocked || 0) + dt
-        this.crash(v, obstacle, hit, driver)
-        if (driver?.role) resetDrive(v)
-        if (!v.hp || v.roll) return
-        // Do not discard the remaining tangent of the tick on a scrape.
-        if(!wedged&&!driver?.role&&!obstacle)continue
-        break
-      } else m.blocked = 0
-      if (v.kind!=='amphibian' && submerged(v.x,v.z,v.y)) return this.sink(v,dt)
-      this.roadsideContact(v,vel)
-      for (const a of this.actors) {
-        if(a.role){
-          if(!bumpWalker(this,v,a,driver)){
-            Object.assign(v,safe)
+        if (!hit) for (const u of this.craft) {
+          if ((hit = carsTouch(v, u, safe))) {
+            obstacle = u
+            break
+          }
+        }
+        if (!hit) hit = this.poleContact(v)
+        if (!v.hp) return
+        if (hit) {
+          // Keep tangential travel when brushing a wall. Never resolve into a
+          // second vehicle, over the map edge or through another surface.
+          v.x += hit.nx * (hit.depth + .003)
+          v.z += hit.nz * (hit.depth + .003)
+          const wedged=hit.depth > .7 || blockedByWall(v, stats, null, motorBounds,this.poles) || this.poleContact(v, true) ||
+              this.craft.some(u => carsTouch(v,u)) || this.vehicles.some(u => u !== v && carsTouch(v, u))
+          if (wedged) Object.assign(v,safe)
+          m.blocked = (m.blocked || 0) + dt
+          this.crash(v, obstacle, hit, driver)
+          if (driver?.role) resetDrive(v)
+          if (!v.hp || v.roll) return
+          // Do not discard the remaining tangent of the tick on a scrape.
+          if(!wedged&&!driver?.role&&!obstacle)continue
+          break
+        } else m.blocked = 0
+        if (v.kind!=='storm'&&v.kind!=='amphibian' && !poolAt(v.x,v.z)&&submerged(v.x,v.z,v.y)) return this.sink(v,dt)
+        this.roadsideContact(v,vel)
+        for (const a of this.actors) {
+          if(a.role){
+            if(!bumpWalker(this,v,a,driver)){
+              Object.assign(v,safe)
+              resetDrive(v)
+              break
+            }
+            continue
+          }
+          if (!a.hp || a.vehicle || a.transfer?.id===v.id || a.dragged?.id===v.id || abs(a.y - v.y) > 1.65 || abs(a.x - v.x) > walkerReach(v) || abs(a.z - v.z) > walkerReach(v)) continue
+          const push = contact(v, a, radius(a))
+          if (!push) continue
+          const top=!a.role&&a.y>v.y+.25?carTop(v,a.x,a.z,radius(a)):-Infinity
+          if(Number.isFinite(top)&&a.y>=top-.02)continue
+          const contactSpeed = hypot(v.speed, v.lateral)
+          if (contactSpeed > 3 && !a.hit) {
+            this.hurt(a, contactSpeed * 6, driver, atan2(push.x, push.z), {cause:'vehicle'})
+            v.speed *= .8
+            v.lateral *= .8
+          }
+          if (!moveBody(a, push.x, push.z, radius(a),1.75,this.poles)) {
+            Object.assign(v, safe)
             resetDrive(v)
             break
           }
-          continue
-        }
-        if (!a.hp || a.vehicle || a.transfer?.id===v.id || a.dragged?.id===v.id || abs(a.y - v.y) > 1.65 || abs(a.x - v.x) > walkerReach(v) || abs(a.z - v.z) > walkerReach(v)) continue
-        const push = contact(v, a, radius(a))
-        if (!push) continue
-        const top=!a.role&&a.y>v.y+.25?carTop(v,a.x,a.z,radius(a)):-Infinity
-        if(Number.isFinite(top)&&a.y>=top-.02)continue
-        const contactSpeed = hypot(v.speed, v.lateral)
-        if (contactSpeed > 3 && !a.hit) {
-          this.hurt(a, contactSpeed * 6, driver, atan2(push.x, push.z), {cause:'vehicle'})
-          v.speed *= .8
-          v.lateral *= .8
-        }
-        if (!moveBody(a, push.x, push.z, radius(a),1.75,this.poles)) {
-          Object.assign(v, safe)
-          resetDrive(v)
-          break
         }
       }
+      v.y=roadHeight(v,v.y)
+      suspension(v,stats,old,steps,dt)
+      const landing=roadJump(v,old,driver&&!driver.role&&!v.expired?driver._.input:null,dt)
+      if(v._.stuntDistance!=null){
+        if(driver&&!driver.role)this.notice(driver.id,'特技飛躍 '+v._.stuntDistance.toFixed(1)+' m！')
+        delete v._.stuntDistance
+      }
+      // The graded expressway has a brief 5.5 m/s crest at the stock top
+      // speed. Suspension absorbs a normal crest. Hard drops still damage it.
+      if(landing>6.15)this.dent(v,Math.ceil((landing-6.15)*8),null,{...v})
+      if (steps && v.door0 && v.limit0) v.limit0=this.doorLimit(v,0,v.limit0)
+      if (steps && v.door1 && v.limit1) v.limit1=this.doorLimit(v,1,v.limit1)
+      if (steps && v.door2 && v.limit2) v.limit2=this.doorLimit(v,2,v.limit2)
+      if (steps && v.door3 && v.limit3) v.limit3=this.doorLimit(v,3,v.limit3)
     }
-    v.y=roadHeight(v,v.y)
-    suspension(v,stats,old,steps,dt)
-    const landing=roadJump(v,old,driver&&!driver.role&&!v.expired?driver._.input:null,dt)
-    if(v._.stuntDistance!=null){
-      if(driver&&!driver.role)this.notice(driver.id,'特技飛躍 '+v._.stuntDistance.toFixed(1)+' m！')
-      delete v._.stuntDistance
-    }
-    // The graded expressway has a brief 5.5 m/s crest at the stock top
-    // speed. Suspension absorbs a normal crest. Hard drops still damage it.
-    if(landing>6.15)this.dent(v,Math.ceil((landing-6.15)*8),null,{...v})
-    if (steps && v.door0 && v.limit0) v.limit0=this.doorLimit(v,0,v.limit0)
-    if (steps && v.door1 && v.limit1) v.limit1=this.doorLimit(v,1,v.limit1)
-    if (steps && v.door2 && v.limit2) v.limit2=this.doorLimit(v,2,v.limit2)
-    if (steps && v.door3 && v.limit3) v.limit3=this.doorLimit(v,3,v.limit3)
     for (let seat = 0; seat < v.seats.length; seat++) {
       const a = this.find(v.seats[seat])
       if (!a||a.transfer?.out) continue
@@ -2021,8 +2085,15 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
 
   step(dt) {
     this.time += dt
+    abyssStep(this)
+    eclipseStep(this,dt)
+    sampleFields(this)
+    beginGates(this)
     stepBots(this,dt)
     this.regionalLife()
+    this.watch()
+    this.visitSites()
+    this.amusement()
     this.fleetCrew()
     endTrials(this)
     const firstEvent = this.events.length
@@ -2036,7 +2107,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       while (rounds.length && this.time - rounds[0].time > 18 + 1e-8) rounds.shift()
       p.dispatch = outside || stopped ? 0 : down(p.dispatch, dt)
     }
-    this.actors = [...this.players.values(), ...this.npcs]
+    this.actors = [...this.players.values(), ...this.npcs.filter(n=>!n._.asleep)]
     this.mobile = this.vehicles.concat(this.craft)
     for(const a of this.mobile){
       if(a.poisoned)this.tickPoison(a)
@@ -2088,14 +2159,17 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     for(let i=0;i<this.craft.length;i++){
       const v=this.craft[i]
       this.craftStep(v,bodies,dt)
+      if(v.kind==='kraken')krakenStep(this,v,bodies,dt)
       if(v._.stored)this.craft.splice(i--,1)
     }
-    this.runway.step(this,bodies)
+    fieldStep(this,bodies,dt)
+    finishGates(this,bodies)
+    for(const stand of this.runways)stand.step(this,bodies)
     for (const v of bodies) if(stations[v.kind]&&!v._.asleep){
       if(v.kind==='frigate')deckTick(this,v)
       if(v._.readyWing)escortStep(this,v,bodies,dt)
       stationStep(this,v,bodies,dt)
-      if(guided(v.kind))this.flightLock(v,this.players.get(v.seats[0]),bodies,dt)
+      if(guided(v.kind))this.flightLock(v,this.players.get(v.kind==='falcon'&&v.seats[1]||v.seats[0]),bodies,dt)
     }
     for (const p of this.players.values()) if (p.transfer) this.transferStep(p)
     for (const p of this.players.values()) if (p._.swing) this.resolveSwing(p, dt)

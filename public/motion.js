@@ -42,6 +42,7 @@ export function prediction(pos){
   // collision checks, including the other players and moving vehicles.
   let actors,bodies,changes
   function advance(at,c,dt,p,jump=false){
+    at.lab=p.lab
     at.webbed=p.webbed||0
     at.reload=p.reload;at.weapon=p.weapon
     while(dt>1e-8){
@@ -105,8 +106,10 @@ export function prediction(pos){
     }
     return at
   }
+  let warpSeq
   function receive(p,state,now,reset,tick){
     if(!reset&&Number.isFinite(tick)&&tick<snapshotTick)return
+    if(p.warpSeq!==warpSeq){reset=true;warpSeq=p.warpSeq}
     snapshotTick=tick
     riding=!!p.vehicle
     last=now
@@ -120,7 +123,7 @@ export function prediction(pos){
     const target={stopRate:p.stopRate||0,bodyYaw:p.bodyYaw??p.yaw,wasWalking:p.wasWalking,walkX:p.walkX??(p.speed||0)*Math.sin(p.bodyYaw??p.yaw??0),walkZ:p.walkZ??(p.speed||0)*Math.cos(p.bodyYaw??p.yaw??0),rollLeft:p.rollLeft??(p.action==='dodge'?.2:0),rollYaw:p.rollYaw||0,stunned:p.stunned??(p.action==='hurt'?.05:0),grace:p.grace||0,shortJump:p.shortJump,x:p.x,y:p.y,z:p.z,id:p.id,airborne:!!p.airborne,vy:p.vy??0,crouch:!!p.crouch}
     blocked=vertical=null
     const prior=special
-    special=!!(p.swimming||p.parachute)
+    special=!!(p.swimming||p.parachute||p.transit)
     if(reset||!p.hp||p.vehicle||p.bail||prior!==special)return resetTo(target)
     if(special)return
     const aligned=timed&&Number.isFinite(p.walkTime)&&Math.abs(now-p.walkTime)<500

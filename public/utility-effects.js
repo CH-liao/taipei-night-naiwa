@@ -125,7 +125,7 @@ export function warmUtilityEffects(group){
 }
 export function roadEffects(group,s,kind,nodes,wheels){
   const tracks=kind==='tank'&&tankPlume(group)
-  const [fx,fy,fz,rx,ry,rz]=lamps[kind]
+  const [fx,fy,fz,rx,ry,rz]=lamps[kind]??lamps.military
   const pose=new T.Object3D(),blade=new T.Vector3(),pivot=new T.Vector3(),arm=new T.Vector3()
   const matrix=new T.Matrix4(),color=new T.Color()
   const compact=s.bike||kind==='dragster',side=compact?.062:.135

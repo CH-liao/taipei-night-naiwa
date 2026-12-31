@@ -37,7 +37,7 @@ function clearShot(w,p,v,n){
 test('All glazed models halve the first shot into a seated NPC and preserve crew armor on both hits',t=>{
   const w=new World(),p=w.add('p','測試員')
   t.mock.method(Math,'random',()=>.5)
-  assert.equal(kinds.length,48)
+  assert.equal(kinds.length,55)
   for(const kind of kinds){
     const v=body(kind)
     const seat={...seatPose(v,0),seat:0,hp:100,role:'driver',id:'n',kind,vehicle:v.id,protect:0}
@@ -95,7 +95,7 @@ test('Every pane has a reachable exterior, its own bit and one break event',()=>
     }
     assert.equal(v.broken,2**windows(kind).length-1,kind)
   }
-  assert.equal(count,245)
+  assert.equal(count,270)
 })
 
 test('One salvo breaks each face once. Other riders and passers-by receive no cabin modifier',()=>{

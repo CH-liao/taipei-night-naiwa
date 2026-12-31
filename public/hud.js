@@ -1,3 +1,8 @@
+import {gameHint} from './venue-games.js'
+import {krakenArms} from './kraken.js'
+import {interact} from './abyss.js'
+import {labHint} from './eclipse.js'
+import {stopAt} from './exploration.js'
 import {dashSpeed} from './dash-speed.js'
 import {pullAt} from './boarding.js'
 import {freshOptions,qualityName} from './quality.js'
@@ -18,7 +23,7 @@ import {openAtlas,drawMap as map} from './atlas.js'
 import {boundaryGuide,canRollJet} from './flight.js'
 import {cityTime,businessOpen} from './urban.js'
 import {callModels} from './summon-ui.js'
-import {fleetSpecs,weapons,canUseRiderGun,marine,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,roadSpecs as vehicleStats,craftSpecs as craftStats,maxHealth,useTarget,nearestCar,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
+import {fleetSpecs,weapons,canUseRiderGun,marine,atShelf,conditionPercent,repairCost,workshop,tach,parkClearance,entrySeat,supplies,carPrices,roadSpecs as vehicleStats,craftSpecs as craftStats,maxHealth,useTarget,vehicleActionTarget,isThrowable,throwCount,throwOffer,ammoOffer,canSupply} from './rules.js'
 import {powerHit,damageText,killDetails} from './feedback.js'
 import {pvp} from './balance.js'
 import {startAudio,sound,volume} from './sfx.js'
@@ -418,6 +423,7 @@ export function showBoard(room,me,state,act,tab='jobs'){
     button('導航至夜線車行',Object.keys(specs).length+' 款展示、試駕、購買與交車',()=>setDestination(room,{...garage.door,name:'夜線車行'}))
     const favorites=me.favorites??[]
     for(const kind of [...favorites,...me.garage.filter(k=>!favorites.includes(k))]){
+      if(fleetSpecs[kind]?.facility)continue
       const pinned=favorites.includes(kind)
       const level=me.mods?.[kind]??0,cost=modPrices[level+1]
       const special=craftStats[kind],list=special?state.craft:state.vehicles
@@ -512,7 +518,7 @@ export function hud(me,state,room,view){
   const spec=me.job&&contracts[me.job.kind],step=spec?.steps[me.job.index]
   const nav=room.nav
   const job=spec?spec.name+' '+me.job.index+'/'+spec.steps.length+' · '+Math.max(0,Math.ceil((me.job.until-room.now)/1000))+' 秒':''
-  const target=nav?(nav.pin.name||'設點')+'　'+(nav.unreachable?'未找到通行路線':nav.distance+' m'):''
+  const target=nav?(nav.pin.name||'設點')+'　'+(nav.unreachable?'未找到通行路線':nav.distance+' m')+(nav.transfer?' · '+nav.transfer:''):''
   update('journey',[job,target,!room.pin&&spec?(step?modes[step.mode]:'等待隊友'):''].filter(Boolean).join('　'))
   const guide=special&&boundaryGuide(car)
   const warning=me.threat===2?'飛彈接近':me.threat?'遭鎖定 '+Math.round(me.lockProgress*100)+'%':''
@@ -524,7 +530,7 @@ export function hud(me,state,room,view){
   update('armorValue',String(me.armor||0))
   update('helmetValue',String(me.helmet||0))
   $('radar').classList.toggle('critical',me.hp>0&&me.hp<=25)
-  update('district',district(me.x,me.z)+'　'+me.hp+' HP')
+  update('district',(me.lab&&me.y<0?'UFO 外星飛船研究中心':district(me.x,me.z))+'　'+me.hp+' HP')
   update('money','＄'+me.money.toLocaleString('en-US'))
   update('wanted','★'.repeat(me.wanted)+'☆'.repeat(5-me.wanted))
   update('dispatch',me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':'')
@@ -534,11 +540,11 @@ export function hud(me,state,room,view){
   update('ping',room.ping==null?'連線中':room.ping+' ms')
   const saved=room.profile&&room.savedAt?' · '+room.savedAt+(room.backupFailed?' 備份失敗':''):''
   if($('saveMode'))update('saveMode',profileLabel(room.profile)+saved)
-  const clearance=car&&!special&&!me.seat&&Math.abs(car.speed)<5?
+  const clearance=car&&!car.cling&&!special&&!me.seat&&Math.abs(car.speed)<5?
     parkClearance(car,state).map((d,i)=>d<2.99?(i?'後':'前')+' '+d.toFixed(1)+' m':'').filter(Boolean).join('　'):''
   const speedLimit=special&&!car.grounded?boostedLimit(car):Infinity
   const depth=car?.kind==='sub'
-  const extra=special?'<br><small>'+(depth?'深度 '+Math.max(0,water[0].y-car.y).toFixed(1)+' m':
+  const extra=car?.cling?'<br><small>攀爬中 · 離地 '+Math.max(0,car.y-car.cling.base).toFixed(1)+' m</small>':special?'<br><small>'+(depth?'深度 '+Math.max(0,water[0].y-car.y).toFixed(1)+' m':
     marine(car.kind)?'航速 '+Math.round(Math.abs(car.speed)*1.944)+' 節':'高度 '+Math.round(car.y)+' m · 升降 '+(car.vy||0).toFixed(1)+' m/s')+
     (Number.isFinite(speedLimit)?' · 限速 '+Math.round(speedLimit*3.6)+' km/h':'')+
     (car.stall?'　失速':car.kind==='jetpack'?'　電量 '+Math.round((car.energy??1)*100)+'%':'')+'</small>':
@@ -552,7 +558,7 @@ export function hud(me,state,room,view){
   const meter=boost?'<div class="nitro"><i style="width:'+charge+'%"></i></div><small>'+
     (car.boost>0?'推進中':charge===100?keyHint(options.keys,car.kind==='skycar'&&car.deploy<.99?'Q 展翼後按 X':'X 氮氣就緒'):'氮氣 '+charge+'%')+'</small>':''
   const riderAmmo=me.rideGun?'<br>'+w.name+'　<b data-rider-ammo>'+count+'</b> / '+mag.reserve+(me.reload?' · 裝填中':''):''
-  const kit=car?specs[car.kind].name+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
+  const kit=car?(specs[car.kind].facility?'<span class="secretHull">◆ 最高機密　'+specs[car.kind].name+'</span>':specs[car.kind].name)+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
     w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+motor
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
@@ -564,7 +570,7 @@ export function hud(me,state,room,view){
     toss.lastChild.hidden=!me.primed
     if(me.primed)toss.lastChild.firstChild.style.transform='scaleX('+me.charge+')'
   }
-  const hideReticle=!me.hp||!!car&&(!me.rideGun&&!isGunner(car,me)||!!view?.rear)
+  const hideReticle=!me.hp||!!car&&(!me.rideGun&&car.kind!=='invert'&&!isGunner(car,me)||!!view?.rear)
   if($('reticle').hidden!==hideReticle)$('reticle').hidden=hideReticle
   const down=$('down')
   if(down.hidden!==!!me.hp)down.hidden=!!me.hp
@@ -576,12 +582,9 @@ export function hud(me,state,room,view){
     update('revive',Math.ceil(me.respawn)+'')
     $('recovery').style.transform='scaleX('+Math.min(1,me.respawn/4)+')'
   }
-  const nearCar=!car&&nearestCar(me,state.vehicles,state.craft,state.players)
+  const nearCar=!car&&vehicleActionTarget(me,state.vehicles,state.craft,state.players)
   let hint=me.protect?'出生保護　'+Math.ceil(me.protect)+' 秒':''
-  if(nearCar)hint='F　'+(entrySeat(me,nearCar,state.players)?'乘客座':'駕駛座')+' · '+specs[nearCar.kind].name
-  else if(!car)for(const v of state.vehicles.values()){
-    if(v.hp&&v.roll&&Math.hypot(v.x-me.x,v.z-me.z)<4)hint='分號　扶正車身'
-  }
+  if(nearCar&&!nearCar.roll)hint='F　'+(entrySeat(me,nearCar,state.players)?'乘客座':'駕駛座')+' · '+specs[nearCar.kind].name
   if(shop)hint=open?shelf?'E　選購架上商品':shop.type==='garage'?'E　夜線車行 · 購買與取車':'E　'+(shop.name??'進入商店'):state.npcs.get(shop.clerk)?.hp?'店員暫時無法服務':'店員倒地，暫停服務'
   if(shop&&!businessOpen(shop.id,room.tick/30))hint='休息中 · '+time.label
   if(shop?.cooldown&&!shop.robber)hint+='　警戒 '+Math.ceil(shop.cooldown)+' 秒'
@@ -613,7 +616,7 @@ export function hud(me,state,room,view){
 
   }
   if(car&&!me.seat&&!me.exitConfirm){
-    const help={buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'滑鼠操砲　左鍵開火　右鍵精瞄',excavator:'滑鼠旋轉　Q / Shift+Q 大臂　Z/X 小臂　滾輪挖斗　E 拾放　R 選關節　− / = 調整',
+    const help={spider:car.cling?'W 上攀　S 下攀　A/D 橫移　鬆開停住':'朝牆按住 W 攀爬',buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'滑鼠操砲　左鍵開火　右鍵精瞄',excavator:'滑鼠旋轉　Q / Shift+Q 大臂　Z/X 小臂　滾輪挖斗　E 拾放　R 選關節　− / = 調整',
       semi:'E 停妥裝卸貨櫃',taxi:'E 接送行人',bus:'E 站牌開關門',apc:'Q 後艙',armored:'E 保全裝卸',
       ambulance:'E 救援',firetruck:'E 雲梯及水柱',patrol:'E 警示',dragster:'E 減速傘'}
     if(help[car.kind])guidance+='　'+help[car.kind]+(car.mode?' · 啟用':'')
@@ -647,7 +650,7 @@ export function hud(me,state,room,view){
   if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
   if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
   if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
-  if(me.parachute||me.swimming)hint=(me.skydive?'Space 開啟降落傘 · W 俯衝　A/D 左右轉向':me.parachute?(me.flare>0?'自動拉平 · S 緩降':'降落傘 · A/D 左右轉向　W 前進　S 煞車　鬆鍵垂降'):me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按住空白上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
+  if(me.parachute||me.swimming)hint=(me.skydive?'Space 開啟降落傘 · W 俯衝　A/D 左右轉向':me.parachute?(me.flare>0?'自動拉平 · S 緩降':'降落傘 · A/D 左右轉向　W 前進　S 煞車　鬆鍵垂降'):me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按一下空白鍵上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
   if(me.webbed>0&&!car)hint='蛛網束縛　'+me.webbed.toFixed(1)+' 秒'
   if(me.poisoned||car?.poisoned){
     const poison='腐蝕中　'+((me.poisoned||0)+(car?.poisoned||0))+' 層 · 每層每秒 −5'
@@ -664,6 +667,17 @@ export function hud(me,state,room,view){
     if(car.kind==='hive')guidance+='　滾輪切換電漿砲／原力炮'
     guidance+='　'+(car.wingLeft>0?label+' '+Math.ceil(car.wingLeft)+' 秒':car.wingWait>0?label+'冷卻 '+Math.ceil(car.wingWait)+' 秒':'Q '+label)
   }
+  if(car?.kind==='sub'&&!me.seat)guidance+='　Q 主動聲納　E 潛望鏡　'+(car.coax&&!car.grounded?'需上浮發射':'發射後暴露 5 秒')
+  if(car?.kind==='tractor'&&!me.seat)guidance+=car.towing?'　左鍵推射':'　左鍵牽引空車或殘骸'
+  if(car?.kind==='lumen')guidance='W / S 加減速　空白 側滑　E '+(car.drawing?'停止':'啟動')+'光牆 · '+(car.wallCharge??100)+'%'
+    if(car?.kind==='kraken'){
+      const g=krakenArms[me.krakenGun??0]
+      guidance=(car.medium??'潛航')+' · 滾輪 '+g.name+(g.clip?' '+(me.krakenAmmo??g.clip)+'/'+g.clip:'')+
+        (me.krakenWait?'　裝填 '+me.krakenWait+' 秒':'')+'　左鍵攻擊　E 放大　R 裝填　G 聲納'+
+        (me.seat?'':'　Ctrl 上浮　Shift 下潛　X 噴射　右鍵抓取　Q 墨霧 '+(car.inkWait||'就緒')+'　V 震盪波')
+    }
+    if(car?.kind==='invert')guidance+='　Q 反重力場 '+(car.fieldWait?car.fieldWait+' 秒':'就緒')
+    if(car?.kind==='voidwalker'&&!me.seat)guidance+='　空白煞停　Q '+(car.jumpWait?car.jumpWait+' 秒':'躍遷')+'　滾輪選武器／蟲洞'
   if(car?.kind==='frigate'&&!me.seat){
     const wait=car.deckWait>0?'　導彈冷卻 '+Math.ceil(car.deckWait)+' 秒':''
     guidance=car.linkPilot===me.id?(car.linkRocket?'移動滑鼠轉向／俯仰　Q 中止':'艦載電腦　'+(wait||'空白鍵 發射')+'　Q 退出'):guidance+'　Q 艦載電腦'+wait
@@ -678,12 +692,19 @@ export function hud(me,state,room,view){
   if(scopedRifle(me,view))hint=scopePower(view).toFixed(1)+'×　'+(view.thermal?'熱成像':'光學')+'　滾輪變倍　E 切換'
   $('prompt').classList.toggle('riding',!!car||!!me.transfer)
   if(!car&&!view?.aim)hint=attractionHint(me,room.tick/30)??hint
-  const t=me.transfer
+  const stop=stopAt(me),access=interact(me)
+  if(stop)hint=stop.activity?gameHint(stop,me,room.tick/30):'E '+stop.label+(stop.bath||stop.exit||stop.ride||stop.activity?'':' · 左側出口')
+  if(!stop)hint=labHint(me,room.tick/30)??hint
+  if(access)hint='E '+access[1]
+    if(nearCar?.roll&&!me.attraction)hint='F　扶正車身'
+  if(me.transit)hint=me.transit.ride??(me.transit.type==='winch'?'維修井 · 吊籠運轉中':'深淵計畫 · 運送中')
+    if(me.flood&&!access)hint='觀景窗進水 · 南側兩端關閥 '+(me.valves===3?2:me.valves?1:0)+'/2　'+me.flood+' 秒後修復'
+    const t=me.transfer
   const elapsed=t?room.tick/30-t.start:0
   const label=t?.out?'離開載具':t?.route&&elapsed<t.route.seconds?'繞至駕駛側':
     t?.victim&&elapsed<pullAt(t,1)?'拉出駕駛':'登上載具'
   const transition=t?`${label}　${Math.max(0,t.duration+t.start-room.tick/30).toFixed(1)} 秒`:null
-  update('prompt',!me.hp?'':transition||keyHint(options.keys,car?guidance:hint))
+  update('prompt',!me.hp?'':transition||keyHint(options.keys,car?(access?'E '+access[1]:labHint(me,room.tick/30)??guidance):hint))
   if(!view)map($('mini'),state,me,false,room,view)
   if(panel.open&&$('map'))map($('map'),state,me,true,room)
   if(panel.open){

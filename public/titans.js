@@ -292,7 +292,7 @@ export function makeTitan(kind,model){
     if(radar)radar.rotation.y=time*1.8
     if(rotor)rotor.rotation.z+=dt*(v.gunWait?1.3:2.2)
     if(legs.length){
-      const velocity=v.speed||0,pace=Math.min(1,Math.abs(velocity)/3+Math.abs(v.spin||0))
+      const velocity=v.cling?v.climbingSpeed||0:v.speed||0,pace=Math.min(1,Math.abs(velocity)/3+Math.abs(v.spin||0))
       phase+=dt*(velocity+(v.spin||0)*1.4)*1.52
       for(const {leg,s,z} of legs){
         const step=phase+(s===1?Math.PI:0)+Math.round(z/1.6+.5)*Math.PI

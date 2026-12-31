@@ -4,7 +4,7 @@ import {newRoad} from '../public/utility-data.js'
 
 test('All utility vehicles expose distinct road specs and compatible axle and seat frames',()=>{
   const rows=Object.values(newRoad)
-  assert.equal(rows.length,21)
+  assert.equal(rows.length,24)
   for(const field of ['name','ability','mass'])assert.equal(new Set(rows.map(s=>s[field])).size,rows.length)
   for(const [id,s] of Object.entries(newRoad)){
     for(const n of [s.w,s.d,s.roof,s.belt,s.seats,s.price,s.hp,s.mass,s.speed,s.accel,s.brake,s.turn,s.clearance])

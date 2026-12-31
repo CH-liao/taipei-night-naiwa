@@ -288,7 +288,7 @@ test('camped spawns fall back to free sidewalks, retaining the full immunity win
 })
 
 function range(){
-  const w=new World(),p=w.add('p','甲'),q=w.add('q','乙')
+  const w=new World(()=>0),p=w.add('p','甲'),q=w.add('q','乙')
   const v=w.craft.find(v=>v.kind==='hoverbike')
   Object.assign(p,{x:0,z:114})
   Object.assign(q,{x:0,z:142,protect:0})

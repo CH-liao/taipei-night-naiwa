@@ -21,10 +21,16 @@ export function trailerBlocked(world,v,ignore){
 
 import {deckCommand} from './deck-link.js'
 import {formation} from './public/formation.js'
+import {activate} from './experimental-craft.js'
+import {sonar} from './field-equipment.js'
+import {command} from './wormhole.js'
 export function operate(world,p,op){
   const v=(craftSpecs[p.kind]?world.craft:world.vehicles).find(u=>u.id===p.vehicle)
   if(!v?.hp||v.seats[0]!==p.id||v.roll||v.sinking||v._.actionAt>world.time||typeof op!=='string')return
   const k=v.kind,tell=s=>world.notice(p.id,s)
+  if(k==='invert'||k==='lumen')return activate(world,p,v,op)
+  if(k==='sub'&&op==='mode')return sonar(world,v,p)
+  if(k==='voidwalker')return command(world,p,v,op)
   if(k==='frigate')return deckCommand(world,v,p,op)
   if(formation[k]&&op==='mode'){
     if(!p.hp||p.rideGun||v.destroyed||v.expired||v.returning||v.ignition===false||v._.readyWing>world.time)return

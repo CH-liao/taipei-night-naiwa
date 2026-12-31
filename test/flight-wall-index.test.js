@@ -88,7 +88,7 @@ test('a forward jet preload stays resident through the old 18 m eviction band',(
       camera.position.x=x
       do sectors.update(camera,jet)
       while(sectors.pending)
-      assert.equal(camera.far,506)
+      assert.equal(camera.far,x===-900?506:1540)
     }
     // The tile centred at (64, -832) is initially 882 m away,
     // still inside the 884 m forward preload. Moving west brings

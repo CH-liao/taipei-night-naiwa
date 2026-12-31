@@ -23,14 +23,14 @@ test('eight compass groups and short menu each contain the complete catalogue ex
   assert.ok(!fleetMenu[2].children)
   assert.deepEqual(fleetMenu[3].children.map(c=>[c.title,...c.models]),[
     ['機甲與戰車','mech','spider','railtank'],
-    ['軍用車輛','tank','apc','military','salvo'],
+    ['軍用車輛','tank','apc','military','salvo','falcon','tractor','storm'],
     ['陸空載具','fang','hovercar','mammoth','hoverbike','skycar','jetpack'],
-    ['飛碟與空中堡壘','ufo','ufo2','hive','skyfort']
+    ['飛碟與空中堡壘','ufo','ufo2','hive','skyfort','invert','voidwalker']
   ])
-  assert.equal(new Set(fleetMenu[3].models).size,17)
+  assert.equal(new Set(fleetMenu[3].models).size,22)
   assert.deepEqual(fleetMenu[2].models.slice().sort(),Object.keys(fleetSpecs).filter(marine).sort())
   assert.deepEqual(fleetMenu.flatMap(c=>c.models).sort(),Object.keys(fleetSpecs).sort())
-  assert.equal(callModels.length,60)
+  assert.equal(callModels.length,68)
   assert.deepEqual([...callModels].sort(),Object.keys(fleetSpecs).sort())
   assert.deepEqual(callGroups.flatMap(g=>g.slice(1)).sort(),Object.keys(fleetSpecs).sort())
   assert.equal(callSector(0,0,160),-1)
@@ -44,7 +44,7 @@ function select(p,w,k){
     close(){this.open=false}
   }
   const asked=[]
-  const ui=craftPicker({},panel,()=>{panel.open=true},v=>asked.push(v),m=>assert.fail(m))
+  const ui=craftPicker({},panel,()=>{panel.open=true},v=>asked.push(v),m=>assert.fail(m),q=>asked.push(q))
   const state=unpack({...structuredClone(w.snapshot()),full:true},{})
   ui.start(1,{})
   ui.release(p,state,150)
@@ -58,13 +58,23 @@ function select(p,w,k){
   }
   assert.equal(rows[callModels.indexOf(k)].hidden,false)
   rows[callModels.indexOf(k)].onclick()
+  if(fleetSpecs[k].facility){
+    assert.equal(panel.open,false)
+    assert.deepEqual(asked.map(q=>[q.x,q.z]),[k==='kraken'?[-1530,15]:[1616,-1493]])
+    return
+  }
   assert.equal(confirm.disabled,false)
   confirm.onclick();confirm.onclick()
   assert.deepEqual(asked,[k])
   return previewCraft(p,k,state)
 }
 
-for(const k of callModels)test('solo M menu to F driver and powered departure · '+k,t=>{
+for(const k of callModels.filter(k=>fleetSpecs[k].facility))test('M routes without summoning '+k,()=>{
+  const w=new World(),p=w.add('p','旅程')
+  select(p,w,k)
+  assert.ok(!w.events.some(e=>e.type==='craftDelivery'))
+})
+for(const k of callModels.filter(k=>!fleetSpecs[k].facility))test('solo M menu to F driver and powered departure · '+k,t=>{
   const w=new World(),p=w.add('p','旅程')
   const before=JSON.stringify([p.money,p.garage,p.mods,p.kits,p.styles])
   const at=select(p,w,k)
@@ -81,7 +91,7 @@ for(const k of callModels)test('solo M menu to F driver and powered departure ·
   if(k==='hive'){
     assert.ok(evt.distance<150)
     if(evt.distance>=18)assert.equal(evt.reason,'近處空間不足')
-  }else if(k==='skyfort'){
+  }else if(k==='skyfort'||k==='voidwalker'){
     assert.ok(evt.distance<65)
     if(evt.distance>=18)assert.equal(evt.reason,'近處空間不足')
   }else if(!marine(k)&&!craftSpecs[k]?.runway&&k!=='jet')assert.ok(evt.distance<18)
@@ -96,7 +106,7 @@ for(const k of callModels)test('solo M menu to F driver and powered departure ·
   assert.equal(p.vehicle,v.id)
   assert.equal(v.seats[0],p.id)
   const from={x:v.x,y:v.y,z:v.z}
-  const lift=!!craftSpecs[k]&&!marine(k)&&!['maglev','skycar'].includes(k)
+  const lift=!!craftSpecs[k]&&!marine(k)&&!['lumen','maglev','skycar'].includes(k)
   if(['heli','gunship','tandem'].includes(k))for(let j=0;j<90;j++){w.input(p.id,{z:1});w.step(dt)}
   let first=-1
   for(let tick=0;tick<30;tick++){

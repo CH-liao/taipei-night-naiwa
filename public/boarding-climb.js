@@ -66,7 +66,7 @@ function climbEffort(frame,feet,hip,body){
       look=out?.241*land:-.121*push
       dip=.036*land
       break
-    case 'military': // Keep the shoulder low until clear of the canvas.
+    case 'storm': case 'tractor': case 'falcon': case 'military': // Keep the shoulder low until clear of the canvas.
       dip=.048*approach+.021*first
       turn=side*(.176*approach-.079*push)
       lean=.133*approach
@@ -176,7 +176,7 @@ function climbEffort(frame,feet,hip,body){
       look=.181*first
       turn=side*.153*approach
       break
-    case 'catamaran': // Open the shoulders towards the trampoline.
+    case 'seawolf': case 'catamaran': // Open the shoulders towards the trampoline.
       turn=side*.265*approach
       elbow=.194*first
       lean=-.097*push+.102*land
@@ -242,12 +242,12 @@ function cabMotion(frame,hip,body,limbs){
     plant(b,hip,feet[i],0,weight,0,true)
     const leading=b.d===side
     // Brace against the door jamb instead of reaching up a ladder.
-    const bracePoint=kind==='military'?[1.03,1.37,.42]:kind==='tank'?[1.55,1.465,.29]:kind==='apc'?[1.42,1.66,.32]:grip
+    const bracePoint=['military','storm','tractor','falcon'].includes(kind)?[1.03,1.37,.42]:kind==='tank'?[1.55,1.465,.29]:kind==='apc'?[1.42,1.66,.32]:grip
     const jamb=bracePoint?{x:side*bracePoint[0],y:bracePoint[1],z:kind==='b2'?2.57:steps[0].z,d:bracePoint[2]}:{x:side*(kind==='salvo'?1.193:1.09),
       y:(kind==='salvo'?1.45:1.57)+.76*ease(u,.6,1.8),
       z:kind==='salvo'?2.03:-.32,d:0}
     const hand=local(frame,[jamb],{old:0,next:0,p:0},b.d,true)
-    const mantle=bracePoint&&kind!=='military'
+    const mantle=bracePoint&&!['military','storm','tractor','falcon'].includes(kind)
     const brace=mantle?weight*(1-ease(u,.88,1.62)):leading?0:weight
     reach(b,body,hip,leading&&!mantle?{x:b.d*.26,y:hip.y+.29,z:.35}:hand,weight,brace,b.d*.12)
   }

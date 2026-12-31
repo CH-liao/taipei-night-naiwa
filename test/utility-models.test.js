@@ -47,7 +47,7 @@ test('The utility fleet shares immutable geometry but has independent drivers, w
     g.userData.dispose()
     other.userData.dispose()
   }
-  assert.equal(frames.size,21)
+  assert.equal(frames.size,24)
 })
 
 test('Driver eye rays clear the static coachwork and individual windows match ballistic surfaces',()=>{
@@ -156,7 +156,7 @@ test('Amphibious, tactical and trail tyres have staggered tread and share a low-
   }
 })
 
-test('All 21 field, heavy and racing vehicles support pearl and matte. Only the 17 glass models accept tint',()=>{
+test('All 24 field, heavy and racing vehicles support pearl and matte. Only the 20 glass models accept tint',()=>{
   const clear=[]
   for(const kind of Object.keys(newRoad)){
     const g=makeCar(kind),other=makeCar(kind),v=state(kind)
@@ -186,7 +186,7 @@ test('All 21 field, heavy and racing vehicles support pearl and matte. Only the 
     g.userData.dispose()
     other.userData.dispose()
   }
-  assert.deepEqual(clear.sort(),['salvo','mammoth','fang','amphibian','hovercar','military','armored','apc','tank','semi','bus','firetruck',
+  assert.deepEqual(clear.sort(),['falcon','tractor','storm','salvo','mammoth','fang','amphibian','hovercar','military','armored','apc','tank','semi','bus','firetruck',
     'ambulance','excavator','superbike','motogp','dragster'].sort())
 })
 
@@ -205,7 +205,7 @@ test('Front and rear signals respect damage, mode and phase. The rain stroke fol
     assert.equal(lights.visible,false)
     tick(g,{...v,braking:1,speed:-4},.55)
     assert.equal(lights.count,kind==='semi'?8:newRoad[kind].bike?2:4)
-    const wiper=['salvo','mammoth','amphibian','military','apc','armored','semi','bus','firetruck','ambulance','excavator'].includes(kind)
+    const wiper=['falcon','tractor','storm','salvo','mammoth','amphibian','military','apc','armored','semi','bus','firetruck','ambulance','excavator'].includes(kind)
     g.userData.update(v,1,.016,5,-1,54)
     assert.equal(lights.count,wiper?4:0,kind)
     if(wiper){

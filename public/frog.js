@@ -13,15 +13,16 @@ const navy = 0x203569, mint = 0x0fa491, armor = 0x30334a, steel = 0x182235
 const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: .76, side: T.FrontSide })
 const cache = new Map()
 const both = [-1, 1]
-const names = ['torso', 'belly', 'head', 'lip', 'jaw', 'teeth', 'tongue', 'tool', 'parcel', 'drink', 'bag', 'umbrella', 'pennant']
+const names = ['torso', 'belly', 'head', 'lip', 'jaw', 'teeth', 'tongue', 'tool', 'parcel', 'drink', 'bag', 'umbrella', 'pennant', 'earL','earR','tail','rod','line','float']
 const digits = ['thumb', 'index', 'middle', 'ring']
 const pair = ['eye', 'pupil', 'lid', 'arm', 'elbow', 'wrist', 'hand', ...digits, 'hip', 'knee', 'ankle', 'foot']
 for (const d of both) for (const part of pair) names.push(part + d)
 const index = Object.fromEntries(names.map((k, i) => [k, i]))
 
 // One indexed, vertex-coloured mesh per costume and detail level. All poses share these buffers.
-function model(costume, near) {
-  const key = costume + near
+function model(costume, near, form='') {
+  const key = costume + near + form
+  const pink=form==='pink',mouse=form==='mouse',egg=form==='egg'
   if (cache.has(key)) return cache.get(key)
   const police = costume === 'cop' || costume === 'swat'
   const job=Object.hasOwn(uniformDye,costume)
@@ -38,7 +39,7 @@ function model(costume, near) {
   const dye = new T.Color()
   function vertex(x, y, z, color, a, b = a, w = 0) {
     pos.push(x, y, z)
-    dye.set(color)
+    dye.set(pink&&color===gold?0xf790ad:pink&&color===0xbf8237?0xc76281:color)
     col.push(Math.round(65535*dye.r),Math.round(65535*dye.g),Math.round(65535*dye.b))
     joints.push(index[a], index[b], 0, 0)
     const blend=Math.round(w*65535)
@@ -71,7 +72,12 @@ function model(costume, near) {
     stamp(new T.CylinderGeometry(top, bottom, h, near ? 30 : 12), bone, c, 0, y, z, 1, 1, 1)
 
   // Continuous pear profile: altitude, half-width, half-depth, forward offset.
-  const body = [
+  const body = egg ? [
+    [.039,.002,.002,.035],[.059,.19,.17,.035],[.135,.315,.277,.035],
+    [.32,.399,.37,.04],[.55,.445,.408,.04],[.74,.441,.4,.04],
+    [.96,.4,.366,.035],[1.15,.34,.303,.033],[1.28,.277,.24,.031],
+    [1.392,.221,.191,.034],[1.481,.148,.125,.035],[1.533,.077,.068,.035],[1.55,.002,.002,.035]
+  ] : [
     [.298,.002,.002,.04], [.31,.103,.108,.04], [.339,.195,.18,.04],
     [.387,.276,.257,.04], [.45,.341,.322,.04], [.506,.378,.356,.04],
     [.518,.384,.363,.04], [.59,.41,.386,.042], [.601,.413,.388,.042],
@@ -91,12 +97,12 @@ function model(costume, near) {
     const a = body[k-1], b = body[k]
     return [y,w,h,T.MathUtils.lerp(a[3], b[3], (y-a[0])/(b[0]-a[0]))]
   }) : body.filter((_, i) => i % 2 === 0)
-  const bright = new T.Color(0xffdd65), skin = new T.Color(), patch = new T.Color(cream)
+  const bright = new T.Color(pink?0xffb1c8:0xffdd65), skin = new T.Color(), patch = new T.Color(cream)
   rings(rows, near ? 52 : 16, ([y,w,h,o], u, v) => {
     const x = w * u, z = h * v + o
     const oval = (x / .307) ** 2 + ((y - .69) / .271) ** 2
-    skin.set(0xf9b339).lerp(bright, smoothstep(y, .32, 1.42))
-    if (v > 0) skin.lerp(patch, 1 - smoothstep(oval, .46, 1.34))
+    skin.set(pink?0xe87396:0xf9b339).lerp(bright, smoothstep(y, .32, 1.42))
+    if (v > 0&&!mouse&&!egg) skin.lerp(patch, 1 - smoothstep(oval, .46, 1.34))
     if (uniform && y > .51 && y < 1.1) {
       // Follow a meridian so the jacket edge stays continuous as the belly widens.
       const open = v > 0 && abs(u) < (dealer ? .436 : .608)
@@ -121,6 +127,15 @@ function model(costume, near) {
     else vertex(x, y, z, skin, 'torso', 'belly', belly)
   })
 
+  if(mouse){
+    for(const d of both){
+      const ear=d<0?'earL':'earR'
+      orb(ear,gold,0,0,0,.205,.217,.081,0,d*.24)
+      orb(ear,0xffb378,0,0,.032,.16,.172,.057,0,d*.24)
+    }
+    const path=new T.CatmullRomCurve3([[0,0,0],[.13,-.15,-.18],[.39,-.26,-.31],[.61,-.13,-.32],[.71,-.15,-.24]].map(p=>new T.Vector3(...p)))
+    stamp(new T.TubeGeometry(path,near?19:10,.025,near?8:5,false),'tail',0xffbe61,0,0,0,1,1,1)
+  }
   if (office) {
     let previous
     for (const [y, , h, o] of rows) {
@@ -166,6 +181,7 @@ function model(costume, near) {
           .011, .0064, .006, -.235 * i)
       }
     } else orb('lid' + d, ink, 0, .012, .016, .04, .007, .007)
+    if(egg)continue
     const arm = [
       [-.476,.004],[-.455,.043],[-.422,.066],[-.34,.087],[-.255,.095],
       [-.22,.096],[-.158,.103],[-.134,.105],[-.12,.106],[-.05,.112],[0,.099],[.055,.063],[.079,.004]
@@ -193,6 +209,13 @@ function model(costume, near) {
     }
   }
 
+  if(costume==='sailor'){
+    box('rod',0x56321e,0,0,.16,.043,.042,.52)
+    box('rod',0x384856,0,0,1.83,.026,.028,3.25)
+    orb('rod',0xc6904c,.04,-.074,.28,.046,.087,.085)
+    box('line',0xc4dbe0,0,-.5,0,.009,1,.009)
+    orb('float',0xff7639,0,0,0,.067,.112,.067)
+  }
   if(job)dressCrew(costume,{orb,box,disc},near)
   if (crew) {
     // High visibility vests, hard hats and ground crew hearing protection.
@@ -217,7 +240,7 @@ function model(costume, near) {
     box('parcel',cloth,0,.874,-.392,.447,.402,.27)
     box('parcel',cream,0,.88,-.533,.247,.047,.014)
   }
-  if (costume==='ped' || runner || office || tea || courier || crew || job&&!dealer) {
+  if (!egg&&(costume==='ped' || runner || office || tea || courier || crew || job&&!dealer)) {
     // These accessories use the existing draw call. Separate bones keep the
     // straw and umbrella upright as the wrist grips and the fingers curl.
     const color = tea?0x9a3d51:office?0x2663a3:courier?0x067773:runner?0xeb5944:0xe16a91
@@ -263,7 +286,7 @@ function model(costume, near) {
   if (runner) {
     disc('head',0x14a0a6,1.487,.046,.166,.19,.041)
     orb('head',0xe6f5ce,0,1.488,.221,.035,.013,.01)
-    for (const d of both) orb('foot'+d,0x1c6578,0,.009,.021,.093,.039,.105)
+    if(!egg)for (const d of both) orb('foot'+d,0x1c6578,0,.009,.021,.093,.039,.105)
   }
   if (driver) {
     orb('head',0x1a405e,0,1.495,.035,.204,.086,.198)
@@ -309,11 +332,11 @@ function model(costume, near) {
       box('torso', steel, .298 * d, .642, .304, .118, .143, .066, 0, d * .756)
       box('torso', police ? gold : 0xff7338, .322 * d, .666, .327, .09, .022, .009, 0, d * .756)
     }
-    if (police) {
+    if (!egg&&police) {
       box('tool', steel, 0, .077, .096, .074, .077, .287)
       box('tool', 0x414c57, 0, -.005, 0, .057, .099, .073)
       box('tool', 0xff884b, 0, .077, .233, .076, .078, .025)
-    } else {
+    } else if(!egg) {
       box('parcel', clerk || vendor ? 0xff804a : armor, 0, .095, .02, .167, .141, .139)
       box('parcel', cream, 0, .095, .02, .025, .143, .14)
     }
@@ -393,7 +416,9 @@ export function makeFrog(role, variant = 0, job) {
   const b = Object.fromEntries(bones.map(bone => [bone.name, bone]))
   mesh.add(b.torso)
   b.torso.add(b.belly, b.head, b.tool, b.parcel, b.drink, b.bag, b.umbrella)
-  b.head.add(b.lip, b.jaw, b.teeth, b.tongue)
+  mesh.add(b.rod,b.line,b.float)
+  b.torso.add(b.tail)
+  b.head.add(b.earL,b.earR,b.lip, b.jaw, b.teeth, b.tongue)
   for (const d of both) {
     b.head.add(b['eye'+d], b['lid'+d])
     b['eye'+d].add(b['pupil'+d])
@@ -406,8 +431,9 @@ export function makeFrog(role, variant = 0, job) {
   b.hand1.add(b.pennant)
   mesh.bind(new T.Skeleton(bones))
   root.userData.dispose = () => mesh.skeleton.dispose()
-  let canopy, last, stamp = -Infinity, near = false, riding = false, previous
+  let form,canopy, last, stamp = -Infinity, near = false, riding = false, previous
   root.userData.resetPose = () => {
+    form=undefined
     canopy = last = previous = undefined
     stamp = -Infinity
     riding = near = mesh.castShadow = false
@@ -415,9 +441,10 @@ export function makeFrog(role, variant = 0, job) {
   }
   root.userData.update = (s, time, dt, distance = 0) => {
     const close = distance < (near ? 20 : 17)
-    if (near !== close) {
+    if (near !== close||form!==s.form) {
+      form=s.form
       near = close
-      mesh.geometry = model(costume, near)
+      mesh.geometry = model(costume, near,form)
       mesh.castShadow = near
     }
     const elapsed = time - stamp
@@ -432,7 +459,7 @@ export function makeFrog(role, variant = 0, job) {
     if(build) mesh.scale.set(build[0],build[1],build[0])
     else mesh.scale.setScalar(1)
     const seat = s.vehicle != null || s.action === 'chair'
-    if (!pulling && seat===riding && !onPole && !(seat&&lowSeat(s.kind)) && elapsed<.25) blendPose(p,last,near?dt:elapsed)
+    if (s.form!=='egg' && !pulling && seat===riding && !onPole && !(seat&&lowSeat(s.kind)) && elapsed<.25) blendPose(p,last,near?dt:elapsed)
     riding = seat
     last = p
     mesh.quaternion.identity()
@@ -457,6 +484,15 @@ export function makeFrog(role, variant = 0, job) {
     b.torso.position.y += p.y
     b.torso.position.z += p.z
     pivot(b.head, 1.083, p.nod, p.roll, p.turn)
+    if(form==='mouse'){
+      const flick=.11*sin(t*6)+.18*p.laugh*sin(t*15)+.43*p.hit
+      b.earL.position.set(-.286,1.483,-.014)
+      b.earR.position.set(.286,1.483,-.014)
+      b.earL.rotation.z=flick
+      b.earR.rotation.z=-flick
+      b.tail.position.set(0,.51,-.23)
+      b.tail.rotation.set(.13*sin(t*4),.32*sin(t*4.5),.17*sin(t*6)+p.scared*.42)
+    }
     b.belly.scale.z = p.belly
     const blink = max(0, (cos(t * (1.82 + (offset % 12) * .032) + (offset % 5) * .063 * sin(t*.63)) - .984) / .016)
     const wince = min(1,max(p.hit*1.6,p.fall,p.scared*.65,p.angry))
@@ -509,6 +545,21 @@ export function makeFrog(role, variant = 0, job) {
     if(costume==='campaigner'){
       b.pennant.position.set(0,.434,0)
       b.pennant.rotation.set(.14*sin(t*5),.59*sin(t*7),.17*cos(t*7))
+    }
+    if(costume==='sailor'){
+      const fishing=s.action==='fish'
+      const rise=.28+.43*(.5+.5*sin((s.age||0)*1.35))
+      b.rod.scale.setScalar(fishing?1:.0001)
+      b.float.scale.setScalar(fishing?1:.0001)
+      b.rod.position.copy(b.hand1.position).applyQuaternion(b.torso.quaternion).add(b.torso.position)
+      b.rod.rotation.x=-rise
+      b.line.position.set(0,0,3.45).applyQuaternion(b.rod.quaternion).add(b.rod.position)
+      const low=(-.49+.047*sin(t*4))/mesh.scale.y
+      b.line.scale.setScalar(fishing?1:.0001)
+      if(fishing)b.line.scale.y=b.line.position.y-low
+      b.float.position.copy(b.line.position)
+      b.float.position.y=low
+      if(!fishing)for(const item of [b.line,b.float,b.rod])item.position.set(0,.9,0)
     }
     b.tool.position.copy(b['hand-1'].position)
     b.tool.position.x += .025

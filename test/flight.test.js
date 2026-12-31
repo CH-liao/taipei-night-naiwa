@@ -1,3 +1,4 @@
+import {craftSpecs} from '../public/rules.js'
 import {settleDoor} from './transfer-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -138,7 +139,7 @@ test('boat steers under power and cannot leave the river or disembark offshore',
 })
 
 test('prediction and server walk against the same landed aircraft', () => {
-  const w = new World(), p = w.add('p','甲')
+  const w = new World(()=>0), p = w.add('p','甲')
   Object.assign(p,{ x:63,z:120 })
   const state = unpack({ ...structuredClone(w.snapshot()), full:true }, {})
   const pos={}, predict=prediction(pos)
@@ -191,10 +192,11 @@ test('depletion stops thrust, ejects pilot and wrecks wait for a clear dock befo
   go(w,550)
   assert.equal(v.hp,0)
   blocker.z=125
-  go(w,1)
-  assert.equal(v.hp,craftStats.hoverbike.hp)
-  assert.equal(v.depleted,false)
-  assert.deepEqual([v.x,v.y,v.z,v.lock,v.cooldown,v.target,v.broken],[0,0,116,0,0,null,0])
+  go(w,8)
+  const fresh=w.craft.find(a=>a.x===0&&a.z===116)
+  assert.notEqual(fresh.kind,v.kind)
+  assert.equal(fresh.hp,craftSpecs[fresh.kind].hp)
+  assert.ok(!fresh.depleted&&!fresh.broken&&!fresh.target&&!fresh.cooldown)
 })
 
 function range() {
@@ -262,7 +264,7 @@ test('two independent decoders see the lock, launch, turning bolt, damage and co
     go(w,1,aim)
     go(w,1,{...aim,fire:true})
     sync()
-    turn=Math.max(turn,w.projectiles[0]?.x??0)
+    turn=Math.max(turn,w.projectiles[0]?.x??events.find(e=>e.type==='burst')?.x??0)
   }
   assert.ok(turn>1&&q.hp===0&&p.wanted>0)
   assert.equal(q.death.by,p.id)

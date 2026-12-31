@@ -5,8 +5,8 @@ export function placementIndex(solids){
   const cells=new Map()
   let count=0
   const cell=n=>Math.floor(n/24)
-  // The 2 km world spans fewer than 128 columns, including negative x.
-  const key=(i,j)=>j*128+i
+  // The 4 km world spans fewer than 256 columns, including negative x.
+  const key=(i,j)=>j*256+i
   return (x,z,rx,rz,check)=>{
     while(count<solids.length){
       const b=solids[count],u=b.w/2,v=b.d/2

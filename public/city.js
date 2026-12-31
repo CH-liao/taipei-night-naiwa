@@ -1,3 +1,4 @@
+import {nearSigns,recordSign} from './near-signs.js'
 import {harborLife} from './harbor-life.js'
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
@@ -64,63 +65,73 @@ function* signAtlas() {
     ['#0f483b','#166452','#eceee3'],['#153744','#2a5761','#e8efe9'],
     ['#163671','#254f89','#f3f5ea']
   ]
-  c.textAlign = 'center'
-  c.textBaseline = 'middle'
-  for (let i = 0; i < shopSigns.length; i++) {
-    if(i%4===0)yield
+  function paintShop(c,i,vertical){
+    c.save()
+    c.textAlign='center';c.textBaseline='middle'
     const [label, english, color] = shopSigns[i]
     const accent = '#' + color.toString(16).padStart(6, '0')
     const [top,mid,ink]=palettes[i]
     const classic=[2,4,5,8,9,10,11,16].includes(i),plain=[5,8,9,10,11,16].includes(i)
     const lightbox=[0,4,6,11,18,19,20].includes(i)
     const face=classic?brush:font
-    c.save()
-    c.translate((i % 4) * 512, signY(i))
-    const g=c.createLinearGradient(0,0,0,128)
-    g.addColorStop(0,top);g.addColorStop(.46,mid);g.addColorStop(1,top)
-    c.fillStyle=g;c.fillRect(0, 0, 512, 128)
-    if(classic){
-      c.strokeStyle=ink;c.lineWidth=2;c.strokeRect(9,9,494,110)
-      for(let j=0;j<80;j++){
-        c.fillStyle=j%2?'#100a0909':'#fce4cd0b';c.fillRect(j*151%512,j*63%128,100,1.3)
+    if(vertical){
+      const blade=c.createLinearGradient(0,0,128,0)
+      blade.addColorStop(0,top);blade.addColorStop(.49,mid);blade.addColorStop(1,top)
+      c.fillStyle = blade
+      c.fillRect(0, 0, 128, 512)
+      c.shadowBlur = lightbox?0:3
+      c.shadowColor = c.strokeStyle = ink
+      c.lineWidth = i===0?7:2
+      c.strokeRect(10, 10, 108, 492)
+      c.font = '900 86px' + face
+      c.fillStyle = ink
+      const chars = [...(i === 0 ? '便利商店' : i === 1 ? '武器商店' : label.replaceAll(' ', ''))]
+      chars.forEach((v, j) => c.fillText(v, 64, 30 + (j + .5) * 452 / chars.length, 94))
+    }else{
+      const g=c.createLinearGradient(0,0,0,128)
+      g.addColorStop(0,top);g.addColorStop(.46,mid);g.addColorStop(1,top)
+      c.fillStyle=g;c.fillRect(0, 0, 512, 128)
+      if(classic){
+        c.strokeStyle=ink;c.lineWidth=2;c.strokeRect(9,9,494,110)
+        for(let j=0;j<80;j++){
+          c.fillStyle=j%2?'#100a0909':'#fce4cd0b';c.fillRect(j*151%512,j*63%128,100,1.3)
+        }
+      }else if(i===0){
+        for(const [y,h,col] of [[2,11,ink],[115,11,ink],[104,8,'#c35f36']]){
+          c.fillStyle=col;c.fillRect(0,y,512,h)
+        }
+      }else if(i===1||i===3){
+        for(let j=0;j<33;j++)for(const y of [8,116]){
+          c.fillStyle=accent;c.fillRect(14+j*15,y,5,4)
+        }
       }
-    }else if(i===0){
-      for(const [y,h,col] of [[2,11,ink],[115,11,ink],[104,8,'#c35f36']]){
-        c.fillStyle=col;c.fillRect(0,y,512,h)
+      c.shadowColor=classic?'#1e1211':accent
+      c.shadowBlur=lightbox?0:classic?4:2
+      c.shadowOffsetY=classic?3:0
+      c.fillStyle=ink;c.font=(plain?'900 82px':classic?'900 68px':'bold 63px')+face
+      c.fillText(label,256,plain?68:i===0?50:54,439)
+      if(!plain){
+        c.fillStyle=lightbox?ink:accent;c.font='bold 19px'+font
+        c.fillText(english,256,i===0?91:99)
       }
-    }else if(i===1||i===3){
-      for(let j=0;j<33;j++)for(const y of [8,116]){
-        c.fillStyle=accent;c.fillRect(14+j*15,y,5,4)
+      for(const x of [6,502])for(const y of [5,119]){
+        c.fillStyle=lightbox?'#5e5752':'#99918b';c.fillRect(x,y,3,3)
       }
-    }
-    c.shadowColor=classic?'#1e1211':accent
-    c.shadowBlur=lightbox?0:classic?4:2
-    c.shadowOffsetY=classic?3:0
-    c.fillStyle=ink;c.font=(plain?'900 82px':classic?'900 68px':'bold 63px')+face
-    c.fillText(label,256,plain?68:i===0?50:54,439)
-    if(!plain){
-      c.fillStyle=lightbox?ink:accent;c.font='bold 19px'+font
-      c.fillText(english,256,i===0?91:99)
-    }
-    for(const x of [6,502])for(const y of [5,119]){
-      c.fillStyle=lightbox?'#5e5752':'#99918b';c.fillRect(x,y,3,3)
     }
     c.restore()
-    if (i>=12) continue
+  }
+  c.canvas.paintShop=paintShop
+  c.textAlign='center';c.textBaseline='middle'
+  for(let i=0;i<shopSigns.length;i++){
+    if(i%4===0)yield
     c.save()
-    c.translate(128 * i, 512)
-    const blade=c.createLinearGradient(0,0,128,0)
-    blade.addColorStop(0,top);blade.addColorStop(.49,mid);blade.addColorStop(1,top)
-    c.fillStyle = blade
-    c.fillRect(0, 0, 128, 512)
-    c.shadowBlur = lightbox?0:3
-    c.shadowColor = c.strokeStyle = ink
-    c.lineWidth = i===0?7:2
-    c.strokeRect(10, 10, 108, 492)
-    c.font = '900 86px' + face
-    c.fillStyle = ink
-    const chars = [...(i === 0 ? '便利商店' : i === 1 ? '武器商店' : label.replaceAll(' ', ''))]
-    chars.forEach((v, j) => c.fillText(v, 64, 30 + (j + .5) * 452 / chars.length, 94))
+    c.translate((i%4)*512,signY(i))
+    paintShop(c,i,false)
+    c.restore()
+    if(i>=12)continue
+    c.save()
+    c.translate(i*128,512)
+    paintShop(c,i,true)
     c.restore()
   }
   yield
@@ -612,6 +623,7 @@ export function* assembleCity(scene, renderer) {
   }))
   const pool = (color, x, z, w, d, yaw = 0) => bloom(color, x, .008, z, w, d, 1, yaw, -quarter)
   const positions = [], uvs = [], reflectionPos=[], reflectionUV=[]
+  const storefronts=[],typeDetail=nearSigns(scene)
   function panel(x,y,z,w,h,yaw,u,v,du,dv) {
     for (const [a, b] of [[0,1],[1,1],[1,0],[0,1],[1,0],[0,0]]) {
       positions.push(x + cos(yaw) * (a - .5) * w, y + (.5 - b) * h, z - sin(yaw) * (a - .5) * w)
@@ -619,6 +631,7 @@ export function* assembleCity(scene, renderer) {
     }
   }
   function sign(i, x, y, z, w, h, yaw, vertical = false) {
+    if(shopSigns[i])storefronts.push({i,x,y,z,w,h,yaw,vertical})
     if (vertical) panel(x,y,z,w,h,yaw,i*128,512,128,512)
     else panel(x,y,z,w,h,yaw,(i%4)*512,signY(i),512,128)
     if(y>2.28){
@@ -1415,7 +1428,7 @@ export function* assembleCity(scene, renderer) {
     new T.Vector3(98*i/16,10*sin(i*PI/16),0)))
   const arch=batch(new T.TubeGeometry(archCurve,40,.29,8,false),diffuse)
   const archLight=batch(new T.TubeGeometry(archCurve,40,.068,6,false),lit)
-  box(0x3d4346,-157,3.68,-22,101.5,.96,6.3)
+  box(0x3d4346,-157,12.68,-22,101.5,.96,6.3)
   box(0x4b4b42,-206.1,-.345,13,2.25,1.33,696)
   box(0x929287,-205.76,.352,13,1.77,.13,696)
   for(let z=-332;z<=360;z+=9){
@@ -1424,25 +1437,25 @@ export function* assembleCity(scene, renderer) {
   }
   for(const s of [-1,1]){
     const z=-22+3*s
-    arch(0xc54735,-206,4.2,z,1,1,1)
-    archLight(0xe59069,-206,4.49,z,1,1,1)
-    box(0x8a3e33,-157,4.37,z,101.6,.4,.25)
-    box(0x65645b,-157,4.93,z,101.6,.089,.096)
-    bulb(0xd8a469,-157,4.53,z,101.6,.048,.32)
+    arch(0xc54735,-206,13.2,z,1,1,1)
+    archLight(0xe59069,-206,13.49,z,1,1,1)
+    box(0x8a3e33,-157,13.37,z,101.6,.4,.25)
+    box(0x65645b,-157,13.93,z,101.6,.089,.096)
+    bulb(0xd8a469,-157,13.53,z,101.6,.048,.32)
     const px=-157+48.714*s
-    box(0x5b5951,px,1.24,-22,3.83,4.46,6.28)
-    box(0x747065,px,3.02,-22,4.31,.51,6.65)
+    box(0x5b5951,px,5.74,-22,3.83,13.46,6.28)
+    box(0x747065,px,12.02,-22,4.31,.51,6.65)
     for(const y of [.11,.88,1.65,2.42])box(0x42413e,px,y,-22,3.88,.055,6.34)
     for(let i=0;i<=34;i++){
-      box(0x806c5d,-207+i*2.94,4.726,z,.056,.42,.09)
-      if(i%2===0)box(0x282d2c,-207+i*2.94,3.59,z,.13,.73,.49)
+      box(0x806c5d,-207+i*2.94,13.726,z,.056,.42,.09)
+      if(i%2===0)box(0x282d2c,-207+i*2.94,12.59,z,.13,.73,.49)
     }
     for(let i=1;i<16;i++){
       const x=-206+98*i/16,h=10*sin(i*PI/16)
-      box(0xbb5760,x,4.2+h/2,z,.109,h,.109)
-      if(s>0&&i%2)box(0xc85042,x,4.2+h,-22,.239,.24,6.1)
-      bulb(gold,x,4.73,z,.288,.18,.35)
-      bloom(0xff843b,x,4.72,z+s*.13,1.97,1.93,1,s>0?0:PI)
+      box(0xbb5760,x,13.2+h/2,z,.109,h,.109)
+      if(s>0&&i%2)box(0xc85042,x,13.2+h,-22,.239,.24,6.1)
+      bulb(gold,x,13.73,z,.288,.18,.35)
+      bloom(0xff843b,x,13.72,z+s*.13,1.97,1.93,1,s>0?0:PI)
     }
   }
   yield
@@ -1457,6 +1470,14 @@ export function* assembleCity(scene, renderer) {
   yield
   const labels = yield* signAtlas()
   labels.anisotropy = anisotropy
+  const clearText=[]
+  for(const {i,x,y,z,w,h,yaw,vertical}of storefronts){
+    const paint=labels.image.paintShop
+    recordSign(clearText,x,y,z,w,h,yaw,{
+      key:'shop'+i+':'+vertical,w:vertical?128:512,h:vertical?512:128,inset:2,
+      paint:ctx=>paint(ctx,i,vertical)
+    })
+  }
   const lettering=new T.Mesh(signsGeo,new T.MeshBasicMaterial({map:labels}))
   lettering.name='city-labels'
   lettering.userData.displays=displays
@@ -1552,6 +1573,7 @@ export function* assembleCity(scene, renderer) {
     }
   }
   function animateCity(time,camera,state,seconds=time,rear,sharedFrustum,detail=0){
+    typeDetail.start(camera);typeDetail.scan(camera,clearText);typeDetail.finish()
     animateHarbor(seconds,camera.position,state)
     animatePoles(time,state)
     tipSignals(state?.poles)

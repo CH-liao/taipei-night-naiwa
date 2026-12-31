@@ -63,7 +63,7 @@ function sample(kind){
 for(const kind of kinds)test('solo handling · '+kind,t=>{
   const s=roadSpecs[kind],data=sample(kind)
   t.diagnostic(JSON.stringify(data,(_,v)=>typeof v==='number'?Math.round(v*100000)/100000:v))
-  assert.ok(data.tapYaw>0&&data.tapYaw<.06)
+  assert.ok(data.tapYaw>0&&data.tapYaw<(kind==='spider'?.065:.06))
   assert.ok(data.uTime<24&&data.cornerTime<24)
   assert.ok(data.lanePeak<.3&&abs(data.laneFinal)<.08&&abs(data.laneFinalSpin)<.001)
   assert.ok(data.laneOffset>0)

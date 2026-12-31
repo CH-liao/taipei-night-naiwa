@@ -11,7 +11,8 @@ import {makeFrog} from '../public/frog.js'
 
 const dt=1/30
 function at(x,z,time=0){
-  const w=new World(()=>0),p=w.add('p','旅客')
+  // Compare the same commuters in both weather windows. Eggs have no hands for umbrellas.
+  const w=new World(()=>0,()=>.5),p=w.add('p','旅客')
   Object.assign(p,{x,z,y:ground(x,z)})
   w.time=time
   w.step(dt)
@@ -73,7 +74,7 @@ test('街頭 · 站前聊天會合、通勤穿過候車大廳，雨天撐傘及�
   function pace(time){
     const {w,people}=at(43,-485,time)
     tick(w,55)
-    const n=people.find(a=>a._.trip.site.route.work==='commute')
+    const n=people.find(a=>a.form!=='egg'&&a._.trip.site.route.work==='commute')
     return {speed:n.speed,umbrella:n.umbrella}
   }
   assert.ok(cityTime(360).rush>.9)

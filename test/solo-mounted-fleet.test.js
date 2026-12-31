@@ -4,12 +4,12 @@ import {auditKind} from '../tools/armed-audit.js'
 import {fleetSpecs,craftSpecs} from '../public/rules.js'
 import {saucer,guided,stations} from '../public/gunnery.js'
 
-test('solo guest · 60 catalogue entries and 27 armed platforms',()=>{
-  assert.equal(Object.keys(fleetSpecs).length,60)
-  assert.deepEqual(Object.keys(stations).sort(),['apc','b2','bizjet','fang','frigate','gunship','heli','hive','hoverbike','hovercar','jet','jetpack','mammoth','mech','military','mirage','railtank','salvo','skycar','skyfort','spider','stealth','tandem','tank','ufo','ufo2','vtol'])
+test('solo guest · 65 catalogue entries and 33 armed platforms',()=>{
+  assert.equal(Object.keys(fleetSpecs).length,68)
+  assert.deepEqual(Object.keys(stations).sort(),['falcon','seawolf','storm','sub','tractor','voidwalker','apc','b2','bizjet','fang','frigate','gunship','heli','hive','hoverbike','hovercar','jet','jetpack','mammoth','mech','military','mirage','railtank','salvo','skycar','skyfort','spider','stealth','tandem','tank','ufo','ufo2','vtol'].sort())
 })
 
-for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, start and turn · '+kind,t=>{
+for(const kind of Object.keys(fleetSpecs).filter(k=>!fleetSpecs[k].facility))test('solo guest · summon, board, start and turn · '+kind,t=>{
   const {route,service,impacts,range,blocked,verticalStart}=auditKind(kind)
   assert.ok(route.delivery&&route.boarded&&route.active,JSON.stringify(route))
   assert.ok(route.onset>=1&&route.onset<=3)
@@ -34,18 +34,24 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   for(const loss of Object.values(service.losses))assert.ok(loss>0&&loss<=40)
   const shots=kind==='gunship'?2:1
   assert.equal(range.shots,shots)
+  if(kind==='tractor'){
+    assert.equal(range.confirmations,0)
+    assert.equal(range.loss,0)
+    assert.ok(range.towed)
+  }else{
   assert.equal(range.confirmations,gun.web?0:shots)
   const expected=gun.delay?gun.blast:gun.structure??gun.damage
   assert.ok(Math.abs(range.loss-Math.min(expected*shots,fleetSpecs.sedan.hp))<1e-5,JSON.stringify(range))
   assert.equal(range.burst,!!(gun.radius||gun.airCannon)&&!gun.web)
   assert.ok(range.metres>20&&range.offAxis!==null&&range.offAxis<1e-6)
-  if(guided(kind)&&kind!=='jet'&&!craftSpecs[kind].runway)assert.ok(verticalStart.height>5&&verticalStart.speed>2&&verticalStart.crashes===0)
+  }
+  if(guided(kind)&&craftSpecs[kind]&&kind!=='jet'&&!craftSpecs[kind].runway)assert.ok(verticalStart.height>5&&verticalStart.speed>2&&verticalStart.crashes===0)
   if(!craftSpecs[kind]){
     assert.ok(blocked.extension>=0&&blocked.extension<1)
-    assert.equal(blocked.remaining,kind==='fang'?2:gun.clip)
+    assert.equal(blocked.remaining,kind==='fang'?2:guided(kind)?8:gun.clip)
     assert.equal(blocked.shots,0)
   }
-  if(kind==='frigate'){
+  if(['frigate','seawolf','sub'].includes(kind)){
     const {nearest,speed,driver}=impacts.quay
     assert.ok(nearest>=-1e-5&&nearest<.2&&speed<1&&driver,JSON.stringify(impacts))
     return

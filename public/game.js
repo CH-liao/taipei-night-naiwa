@@ -1,3 +1,6 @@
+import {labAction} from './eclipse.js'
+import {interact} from './abyss.js'
+import {stopAt} from './exploration.js'
 import {qualityName} from './quality.js'
 import {flightKeys,flies,hasVerticalControl} from './flight-input.js'
 import {equipmentKey,gunOf,isGunner,canMagnify,hasSecondary,missileMode,fighter} from './gunnery.js'
@@ -15,6 +18,7 @@ import {unpack} from './sync.js'
 import {trackDrops,missingHint} from './recovery.js'
 import {weaponWheel,wheelSteps,syncScope,changeScope,advanceScope,slotWeapon} from './wheel.js'
 import {guideDelivery,finishDelivery,routeBearing} from './navigation.js'
+import {setDestination} from './navigation.js'
 import {craftPicker} from './summon-ui.js'
 import {gestures} from './gestures.js'
 import {prediction} from './motion.js'
@@ -36,7 +40,7 @@ const look=lookControl(view,options)
 const wheel=weaponWheel($('loadout'),t=>keyHint(options.keys,t))
 const picker=craftPicker($('summonWheel'),panel,dialog,kind=>{
   if(me?.hp&&!leaving&&!backoff&&!document.hidden&&ws?.readyState===WebSocket.OPEN)act('callCraft',kind)
-},notify)
+},notify,pin=>{setDestination(room,pin);notify('已導航至'+pin.name)})
 const movement=prediction(view.pos)
 const combat=combatHistory()
 const gun=gunPreview()
@@ -146,8 +150,8 @@ async function lobbyVisit(){
   const notice=$('privacyNotice')
   notice.hidden=false
   if(invite)$('privacyLink').href='/auth/login?room='+invite+'#privacy'
-  if(globalThis.tnIntro?.active)await globalThis.tnIntro.graphicsReady
-  // Let the lobby paint its disclosure before requesting the visitor cookie.
+  if(globalThis.tnIntro?.active)await globalThis.tnIntro.playbackDone
+  // Let the lobby paint its privacy link before requesting the visitor cookie.
   if(notice.isConnected)await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
   const info=await siteRequest('visit')||await siteRequest('visit')
   if(!info&&location.origin!=='https://taipeinight.duckdns.org')notice.hidden=true
@@ -513,7 +517,7 @@ function connect(ready){
       look.board(performance.now(),me,state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle))
       view.seat=me.seat
       view.bombSight=false;view.kickX=view.kickY=0
-      coax=false;localShot=0;view.plate=null
+      coax=false;view.gateMode=false;localShot=0;view.plate=null
       if(!transferChanged&&!transferring)resetInput()
     }
     const link=me.kind==='frigate'&&state.craft.get(me.vehicle)?.linkPilot===me.id
@@ -639,7 +643,7 @@ function eventEffect(e){
       text:label+' −'+Math.round(e.damage)}
     return
   }
-  if(e.type==='airImpact')return scene.effect(e,me)
+  if(e.type==='airImpact'||e.type==='venom')return scene.effect(e,me)
   if(e.type==='mounted'){
     if(e.id===me.id&&me.kind==='jetpack'&&me.vehicle===e.source){
       view.kickX=(view.kickX||0)+(Math.random()-.5)*.006
@@ -652,6 +656,7 @@ function eventEffect(e){
     if(!predicted)play(e.voice,max(0,1-hypot(me.x-e.x,me.z-e.z)/85))
     return
   }
+  if(e.type==='deepEcho')return play('deepEcho',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/160))
   if(e.type==='nitro')return play('nitro',max(0,1-hypot(me.x-e.x,me.z-e.z)/58))
   if(e.type==='splash')scene.effect(e,me)
   if(e.type==='tyre'||e.type==='prop'||e.type==='splash')return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/28))
@@ -795,13 +800,24 @@ window.addEventListener('wheel',e=>{
     changeScope(view,e,options.reverseWheel)
     return
   }
+  if(me.vehicle&&me.kind==='kraken'){
+    e.preventDefault()
+    const n=mountedStep(e)
+    if(n)act('equipment',n>0?'next':'prev')
+    return
+  }
   // Mounted pairs have a dedicated binding, independent of quick swapping handheld weapons.
   if(me.vehicle&&!me.rideGun&&hasSecondary(me.kind)){
     const body=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
     if(!isGunner(body,me)||e.ctrlKey&&!flightModifier(e))return
     e.preventDefault()
     if(view.bombSight||!mountedStep(e))return
-    coax=!coax
+    if(body.kind==='voidwalker'){
+      const slot=((view.gateMode?2:coax?1:0)+(e.deltaY>0?1:2))%3
+      view.gateMode=slot===2
+      coax=slot===1
+      if(view.gateMode){notify('蟲洞發射器 · 左鍵放置 A / B · 右鍵取消');input();return}
+    }else coax=!coax
     notify(missileMode(body.kind,coax)?'追蹤導彈 · 自動鎖定玩家或陪練的載具，左鍵發射':gunOf({...body,coax}).name+' · 左鍵開火')
     input()
     return
@@ -905,7 +921,7 @@ function mountedFlash(v,pose,{voice,plasma}){
 }
 function controls(){
   if(view.linkActive)return {type:'input',x:0,z:0,yaw:view.yaw,pitch:view.pitch,safe:true,...view.deck}
-  if(me?.transfer||me?.attraction||me?.arcade)return {x:0,z:0,yaw:view.yaw,pitch:view.pitch,safe:true}
+  if(me?.transfer||me?.attraction||me?.arcade||me?.transit)return {x:0,z:0,yaw:view.yaw,pitch:view.pitch,safe:true}
   const axis=(plus,minus)=>{
     if(me?.vehicle||!held(plus)||!held(minus))return +held(plus)-held(minus)
     // Set preserves keydown order. OS repeat never reorders held keys.
@@ -916,7 +932,7 @@ function controls(){
   const flight=flightKeys(driver&&me.kind,held)
   return {type:'input',x:driver?x:sin(y)*z-cos(y)*x,z:driver?z:cos(y)*z+sin(y)*x,
     yaw:y,pitch:view.pitch,wheel:wheel.active||picker.held||picker.choosing||undefined,aim:view.aim,heavy:heavyInput(me,held('KeyQ')),
-    ...(driver&&{coax,bombSight:view.bombSight||undefined,aimOffset:view.mountSight?.offset}),
+    ...(driver&&{coax,gateMode:view.gateMode||undefined,bombSight:view.bombSight||undefined,aimOffset:view.mountSight?.offset}),
     footBrake:driver&&state.vehicles.has(driver)&&held('KeyW')&&held('KeyS')||undefined,
     ...flight,...(me?.parachute&&{glideX:x,glideZ:z})}
 }
@@ -927,7 +943,7 @@ function input(press=false,safe=false){
     if(safe===true)packet.safe=true
     if(press===true&&packet.fire&&me.vehicle&&view.mountSight){
       const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
-      if(isGunner(v,me)&&v.ignition!==false&&!missileMode(v.kind,coax)&&
+      if(!view.gateMode&&isGunner(v,me)&&v.ignition!==false&&!missileMode(v.kind,coax)&&
         view.mountSight.ready&&view.mountSight.id===v.id){
         if(v.kind==='ufo'||v.kind==='ufo2'||v.kind==='hive'){
           packet.yaw=view.mountSight.yaw
@@ -1074,6 +1090,11 @@ document.addEventListener('keydown',e=>{
     }
     return
   }
+  if(code==='KeyE'&&(interact(me)||labAction(me))){
+    e.preventDefault()
+    if(!e.repeat)act('use')
+    return
+  }
   if(code==='KeyE'&&scopedRifle(me,view)){
     view.thermal=!view.thermal
     return
@@ -1099,10 +1120,18 @@ document.addEventListener('keydown',e=>{
   if(code==='KeyZ'&&me.kind!=='excavator'){options.shoulder*=-1;save()}
   if(code==='KeyH'&&me.vehicle&&!view.aim)view.rear=true
   if(code==='KeyQ'&&!me.vehicle&&isMelee(me.weapon))windup(true)
+  if(code==='KeyN'&&!me.vehicle&&attractionAt(me)?.id){
+    view.declined=attractionAt(me).id
+    act('leaveArcade')
+    notify('下次再來玩！')
+    return
+  }
   if(code==='KeyI')copyInvite()
   if(code==='KeyE'&&!me.vehicle){
     const {item,shop,open,booth,serving}=useTarget(me,state)
-    if(attractionAt(me)||item)act('use')
+    const stop=stopAt(me)
+    if(stop&&!stop.exit&&!stop.bath&&!stop.ride&&!stop.activity){view.yaw=Math.PI;view.pitch=-.1}
+    if(stopAt(me)||attractionAt(me)||item){view.declined=attractionAt(me)?.id;act('use')}
     else if(serving)act(me.hp>=100?'taste':'buy',booth.id)
     else if(open){resetInput();store(shop,act,me)}
   }
@@ -1117,7 +1146,11 @@ document.addEventListener('keydown',e=>{
       const op={KeyQ:held('ShiftLeft')?'-boom':'+boom',KeyZ:'+elbow',KeyX:'-elbow'}[code]
       if(op)act('equipment',op)
     }
-    if(code===equipmentKey(me.kind))act('equipment','mode')
+    if(code==='KeyV'&&me.kind==='kraken')act('equipment','shock')
+    if(code===equipmentKey(me.kind)){
+      if(me.kind==='invert')input()
+      act('equipment','mode')
+    }
     const names=['turret','boom','elbow','bucket']
     if(code==='Backslash'||me.kind==='excavator'&&code==='KeyR'){joint=(joint+1)%names.length;notify(['旋轉台','大臂','小臂','挖斗'][joint])}
     if(me.kind==='excavator'&&['BracketLeft','BracketRight','Minus','Equal'].includes(code))act('equipment',(code==='BracketLeft'||code==='Minus'?'-':'+')+names[joint])
@@ -1125,8 +1158,9 @@ document.addEventListener('keydown',e=>{
   if(code==='KeyK')act('takeOver')
   if(code==='Backquote')act('jam')
   if(code==='KeyB')act('repair')
-  if(code==='Semicolon')act('reset')
-  if(code==='KeyR'&&(!me.vehicle||me.rideGun||isGunner(state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle),me)))act('reload')
+  if(code==='Semicolon'&&me.vehicle)act('reset')
+  if(code==='KeyG'&&me.vehicle&&me.kind==='kraken')act('equipment','sonar')
+  if(code==='KeyR'&&(me.kind==='kraken'||!me.vehicle||me.rideGun||isGunner(state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle),me)))act('reload')
   if(code==='KeyG'&&!me.vehicle)act('drop')
   if(code==='KeyV'&&!me.vehicle){
     movement.roll?.(controls(),me,performance.now())
@@ -1200,7 +1234,9 @@ canvas.onmousedown=e=>{
     }
     return
   }
-  if(me.transfer||me.attraction||me.arcade||view.linkActive)return
+  if(me.transfer||me.attraction||me.arcade||me.transit||view.linkActive)return
+  if(e.button===2&&me.kind==='kraken'){act('equipment','grip');return}
+  if(e.button===2&&view.gateMode&&me.kind==='voidwalker'){act('equipment','cancel');return}
   if(e.button===0){keys.add('fire');windup()}
   if(e.button===2&&(!options.dragRight||locked||fighter(me.kind)||!me.vehicle&&isSniper(me.weapon))){keys.add('right');view.aim=true;syncScope(view,me)}
   input(e.button===0)

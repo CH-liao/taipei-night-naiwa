@@ -8,9 +8,9 @@ import {route} from '../public/navigation.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
-const journeys=callModels.map(k=>[k,...(k==='frigate'?[-1100,536]:marine(k)?[-103,100]:k==='jet'||craftSpecs[k]?.runway?[299,-775]:[])])
+const journeys=callModels.filter(k=>!craftSpecs[k]?.facility).map(k=>[k,...(k==='frigate'?[-1100,536]:marine(k)?[-103,100]:k==='jet'||craftSpecs[k]?.runway?[299,-775]:[])])
 journeys.push(['boat'],['jetski',-208,746],['apex',720,-245,-4.2],['heli',720,-245,-4.2],['heli',594,578],
-  ['apex',594,578],['apex',-155,-480,6],['heli',-155,-480,6],['boat',-155,-480,6],['bike',8,13])
+  ['apex',594,578],['apex',-155,-480,13.2],['heli',-155,-480,13.2],['boat',-155,-480,13.2],['bike',8,13])
 for(const [k,x,z,y] of journeys)test('walk from '+(x==null?'spawn':x+'/'+z)+' to '+k+' and depart',t=>{
   const w=new World(),p=w.add('journey','試行')
   if(x!=null)Object.assign(p,{x,z,y:y??ground(x,z,100)})
@@ -21,10 +21,10 @@ for(const [k,x,z,y] of journeys)test('walk from '+(x==null?'spawn':x+'/'+z)+' to
   assert.ok(at,'no stand')
   const car=[...w.craft,...w.vehicles].find(a=>a.id===at.vehicle)
   const path=route(from,at)
-  const far=marine(k)&&from.x>0||p.y<0&&k==='heli'||marine(k)&&y===6
+  const far=marine(k)&&from.x>0||p.y<0&&k==='heli'||marine(k)&&y===13.2
   if(k==='hive'){
     assert.ok(at.distance<150&&at.reason)
-  }else if(k==='skyfort'){
+  }else if(k==='skyfort'||k==='voidwalker'){
     assert.ok(at.distance<65)
     if(at.distance>=18)assert.equal(at.reason,'近處空間不足')
   }else if(k==='b2'){
@@ -63,7 +63,7 @@ for(const [k,x,z,y] of journeys)test('walk from '+(x==null?'spawn':x+'/'+z)+' to
   assert.equal(p.vehicle,car.id)
   if(['heli','gunship','tandem'].includes(k))for(let j=0;j<90;j++){w.input(p.id,{z:1});w.step(dt)}
   const initial={x:car.x,y:car.y,z:car.z,hp:car.hp}
-  const lift=!!craftSpecs[k]&&!marine(k)&&!['maglev','skycar'].includes(k)
+  const lift=!!craftSpecs[k]&&!marine(k)&&!['lumen','maglev','skycar'].includes(k)
   for(let i=0;i<30;i++){
     const rise=lift&&k!=='jet'&&!craftSpecs[k].runway
     w.input(p.id,{z:rise&&i<16?0:1,jump:lift,brake:lift,sprint:true});w.step(dt)

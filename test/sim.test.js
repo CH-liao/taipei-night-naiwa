@@ -60,7 +60,7 @@ for (const role of ['ped', 'clerk', 'dealer', 'driver', 'rider', 'passenger', 'c
     p.x = a.x + Math.sin(yaw) * 3.2
     p.z = a.z + Math.cos(yaw) * 3.2
     assert.ok(moveBody(p, 0, 0, .34))
-    const pitch = Math.atan2(a.y + (a.vehicle ? .99 : 1.30) - 1.48, 3.2)
+    const pitch = Math.atan2(a.y + (a.vehicle ? .99 : a.form==='egg'?.94:a.form==='mouse'?1.06:1.30) - 1.48, 3.2)
     w.input('p', { yaw: yaw + Math.PI, pitch, aim: true, fire: true })
     advance(w)
     assert.equal(a.hp, 0)
@@ -475,11 +475,8 @@ test('wet street boundary rebounds head-on, only a severe lateral trip ejects cr
   assert.equal(Math.abs(w.snapshot().vehicles[0].roll), Math.PI)
   assert.deepEqual(v.seats, [null, null])
   assert.ok(!b.vehicle && !p.vehicle)
-  w.act('b', 'reset')
   w.act('p', 'enter')
-  settleDoor(w,w.players.get('p'))
-  assert.ok(v.roll && !p.vehicle)
-  w.act('p', 'reset')
+  assert.ok(!p.transfer && !p.vehicle)
   assert.equal(v.roll, 0)
   // Righting never teleports through the boundary. The driver-side
   // opening still faces the wall and the other side is occupied.

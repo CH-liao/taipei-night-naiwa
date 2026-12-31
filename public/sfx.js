@@ -42,7 +42,7 @@ export function startAudio(options,offline){
   air.connect(filter).connect(hum).connect(bus.outdoor);air.start()
 }
 function covered(p){
-  return nearbyWalls(p.x,p.z).some(b=>b.base>p.y+1.45&&b.base<p.y+6&&Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2)
+  return nearbyWalls(p.x,p.z).some(b=>b.base>p.y+1.45&&b.base<p.y+(b.site?10:6)&&Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2)
 }
 export function acoustics(p,yaw,src){
   const dx=src.x-p.x,dz=src.z-p.z,dy=(src.y??p.y)-p.y
@@ -171,6 +171,7 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'service':for(let i=0;i<4;i++){note(940,620,.09,'sine',.22,i*.24);note(3700,0,.14,'noise',.19,i*.24)}break
     case 'tyre':note(58,26,.14,'triangle',.45);note(5600,0,.62,'noise',.35);break
     case 'prop':note(880,155,.21,'triangle',.3);note(2200,0,.12,'noise',.19);break
+    case 'deepEcho':note(87,34,2.7,'sine',.56);note(670,390,.4,'sine',.16,.18);note(670,390,.48,'sine',.08,.92);break
     case 'splash':note(740,0,.49,'noise',.46);note(4900,0,.29,'noise',.25,.2);break
     case 'touch':note(137,46,.19,'triangle',.3);note(920,0,.13,'noise',.24);break
     case 'greet':case 'thanks':case 'panic':case 'chat':case 'relief':case 'warn':{
@@ -262,6 +263,8 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
       for(let j=0;j<5;j++)note(2150+j*420,0,.068,'noise',.12,.19+j*.134)
       break
     case 'nitro':note(142,490,.57,'triangle',.23);note(1540,0,1.35,'noise',.44);break
+    case 'warp':note(108,530,.18,'sine',.63);note(264,42,.34,'triangle',.31);break
+    case 'gateHum':note(53,66,.7,'sine',.58);note(111,96,.66,'sine',.33);break
     case 'boom':note(850,0,.89,'noise',1);note(85,21,.8,'sine',.95);break
     case 'glass':
       note(9000,0,.16,'noise',.46)

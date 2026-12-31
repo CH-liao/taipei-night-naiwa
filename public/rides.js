@@ -2,7 +2,7 @@
 // table and position lookup are shared by passengers and visible cars.
 const {PI,sin,cos,sqrt,min,max,abs,hypot,atan2}=Math,turn=2*PI,g=9.81
 const wrap=(v,m)=>v-m*Math.floor(v/m)
-export const wheel={x:42,z:-841,y:22.55,r:19.7,hang:2.55,seats:16,period:168}
+export const wheel={x:42,z:-841,y:36.85,r:34,hang:2.55,seats:24,period:288}
 const lift=8,pause=1.5,travel=29,dock=7.5,brake=8.7
 const plunge=sqrt(2*(travel-brake)/g),speed=g*plunge,stop=2*brake/speed
 export const dropPeriod=dock+lift+pause+plunge+stop
@@ -18,7 +18,7 @@ export const rideLabels=rides.map(b=>b.name).concat('夜線未來樂園 · CYBER
 // Angle in radians along the ellipse. Raised cosine transitions have a
 // horizontal tangent at each summit, valley and end of the station.
 const hills=[[0,.28],[.09,.28],[1.065,29],[1.786,7.6],[2.412,19.5],
-  [3.46,8.9],[4.036,22.1],[4.76,13.1],[5.486,20.4],[turn-.09,.28],[turn,.28]]
+  [3.46,8.9],[4.036,22.1],[4.76,22.2],[5.486,20.4],[turn-.09,.28],[turn,.28]]
 function curve(u){
   u=wrap(u,turn)
   let j=1

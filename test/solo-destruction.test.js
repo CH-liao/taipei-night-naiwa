@@ -1,3 +1,4 @@
+import {testHull} from './facility-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
@@ -8,7 +9,7 @@ import {detonation} from '../public/detonation.js'
 import {Group} from 'three'
 test('wreck geometry and seat eviction for every silhouette, isolated shared materials',()=>{
   for(const kind of Object.keys(fleetSpecs)){
-    const w=new World(),p=w.add('solo','測試'),v=w.act(p.id,'callCraft',kind)
+    const w=new World(),p=w.add('solo','測試'),v=testHull(w,p,kind)
     w.board(p,v,0,true)
     const a=makeCar(kind),b=makeCar(kind),shell=m=>m.getObjectByName('coachwork')
     const before=shell(b).geometry

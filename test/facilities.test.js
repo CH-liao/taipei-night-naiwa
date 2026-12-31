@@ -123,7 +123,7 @@ test('the pier has an accessible boarding point and the boat clears the entire c
     assert.equal(blockedByWall({...mid,z},shape,null,airBounds),null)
   }
   const bridge={...mid,z:-22}
-  assert.ok(Math.abs(traceWall(bridge,{x:0,y:1,z:0})-(3.2-channel.y))<1e-6)
-  assert.ok(blockedByWall({...bridge,y:2.5},shape,null,airBounds))
+  assert.ok(Math.abs(traceWall(bridge,{x:0,y:1,z:0})-(12.2-channel.y))<1e-6)
+  assert.ok(blockedByWall({...bridge,y:11.5},shape,null,airBounds))
   assert.ok(blockedByWall({...bridge,x:-109.9},shape,null,airBounds))
 })

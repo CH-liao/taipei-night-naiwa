@@ -8,7 +8,7 @@ const angle=x=>Math.atan2(Math.sin(x),Math.cos(x))
 // Default glance after boarding, centring or enabling the helmet camera.
 // Manual pitch always wins. Leave the road and the horizon above the bars.
 const visor={bike:-.255,superbike:-.258,motogp:-.272,naked:-.252,dirtbike:-.252,cruiser:-.224,
-  maglev:-.269,jetski:-.269,hoverbike:-.269}
+  lumen:-.269,maglev:-.269,jetski:-.269,hoverbike:-.269}
 export const ridingPitch=kind=>visor[kind]
 
 export function lookControl(view,settings){

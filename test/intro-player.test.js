@@ -10,7 +10,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve))
 
 // Exercise the actual classic script. The fake clock advances relative to
 // navigationStart, including time spent downloading scripts before launch.
-function start({init=300,prefs={},network={},hidden=false,prerendering=false,reduced=false,blocked=0,
+function start({primed=true,init=300,prefs={},network={},hidden=false,prerendering=false,reduced=false,blocked=0,
   supported=true,href='https://local.test/?room=371',referrer='',recovery='0',
   navigation='navigate',storage=new Map(),persistent=new Map(),probe={},play}={}){
   const elements={},timers=new Map(),plays=[],events=[]
@@ -23,7 +23,7 @@ function start({init=300,prefs={},network={},hidden=false,prerendering=false,red
       remove(){this.removed=true},classList:{add(name){events.push(name)}}
     })
   }
-  for(const id of ['bootStatus','bootStage','bootRetry','bootQuality','loginLink','intro','introVideo','introSkip','introSound']){
+  for(const id of ['bootStatus','bootStage','bootRetry','bootQuality','menuQuality','loginLink','intro','introVideo','introSkip','introSound']){
     elements[id]=element()
   }
   elements.options={content:element()}
@@ -73,6 +73,7 @@ function start({init=300,prefs={},network={},hidden=false,prerendering=false,red
   }
   runInNewContext(code,context)
   const intro=window.tnIntro
+  if(primed)intro.scenePrimed?.()
   function firstFrame(){
     video.dispatchEvent(new Event('playing'))
     video.total=1
@@ -174,7 +175,9 @@ test('hidden redirects and prerender activation wait for both foreground signals
     assert.equal(p.probe.requestedMs,clock)
     assert.equal(p.elements.intro.open,true)
     p.firstFrame()
-    for(let i=1;i<=5;i++){
+    await flush()
+    assert.ok(graphics)
+    for(let i=1;i<=10;i++){
       p.video.currentTime=i
       p.advance(clock+i*1000)
       assert.equal(p.intro.active,true)
@@ -183,7 +186,7 @@ test('hidden redirects and prerender activation wait for both foreground signals
     p.released('ended')
     await flush()
     assert.ok(graphics)
-    assert.equal(p.probe.stoppedMs-p.probe.requestedMs,5000)
+    assert.equal(p.probe.stoppedMs-p.probe.requestedMs,10000)
     p.document.dispatchEvent(new Event('visibilitychange'))
     assert.equal(p.plays.length,1)
   }
@@ -268,6 +271,7 @@ test('early quality choice survives skip, stale failures cannot overrule readine
   bootQuality.oninput()
   p.intro.quality('high')
   assert.equal(bootQuality.value,'high')
+  assert.equal(p.elements.menuQuality.value,'high')
   assert.deepEqual(selections,['ultraLow','low'])
   p.intro.stage('編譯材質')
   p.intro.pending()
@@ -292,7 +296,7 @@ test('revisits, slow starts and a loaded game never shorten media playback',()=>
     p.video.dispatchEvent(new Event('stalled'))
     p.window.dispatchEvent(new Event('blur'))
     assert.ok(p.video.muted)
-    for(let i=1;i<=5;i++){
+    for(let i=1;i<=10;i++){
       p.video.currentTime=i
       p.video.total+=24;p.video.drops+=7
       p.advance(p.probe.firstFrameMs+1000*i)
@@ -300,7 +304,7 @@ test('revisits, slow starts and a loaded game never shorten media playback',()=>
     }
     p.video.dispatchEvent(new Event('ended'))
     p.released('ended')
-    assert.equal(p.probe.mediaTime,5)
+    assert.equal(p.probe.mediaTime,10)
     assert.ok(p.elements.bootStatus.removed)
   }
 })
@@ -357,4 +361,38 @@ test('decode failure cannot suppress the next visit or change settings',()=>{
   p.released('decode-error')
   assert.equal(start({persistent}).intro.active,true)
   assert.equal(persistent.size,1)
+})
+
+test('protect the six live blends, never block on a paused or skipped film',()=>{
+  const {intro,video}=start()
+  video.readyState=4
+  video.paused=false
+  for(const t of [1.8,3.1,4.85,5.56,6.5,8.6]){
+    video.currentTime=t
+    assert.equal(intro.transitioning,true)
+    video.currentTime=t+.23
+    assert.equal(intro.transitioning,false)
+  }
+  video.currentTime=3.1
+  video.paused=true
+  assert.equal(intro.transitioning,false)
+  intro.stop('skip')
+  assert.equal(intro.transitioning,false)
+})
+
+test('native buffer hides cold GPU work and cannot delay skip or wait indefinitely',()=>{
+  const a=start({primed:false})
+  assert.equal(a.video.preload,'auto')
+  assert.ok(a.video.src)
+  assert.equal(a.plays.length,0)
+  a.intro.scenePrimed();a.intro.scenePrimed()
+  assert.equal(a.plays.length,1)
+  a.advance(4000)
+  assert.equal(a.plays.length,1)
+  const b=start({primed:false})
+  b.intro.stop('skip');b.intro.scenePrimed();b.advance(5000)
+  assert.equal(b.plays.length,0)
+  const c=start({primed:false})
+  c.advance(8300)
+  assert.equal(c.plays.length,1)
 })

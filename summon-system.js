@@ -85,6 +85,7 @@ function wreck(world,v) {
 export function callCraft(world,p,kind,order=false) {
   if (!p?.hp || world.players.get(p.id)!==p || p._.offlineSince!==undefined ||
       typeof kind!=='string' || !Object.hasOwn(order?craftStats:fleetSpecs,kind)) return
+  if(fleetSpecs[kind]?.facility)return world.notice(p.id,'機密載具限在'+fleetSpecs[kind].facility+'現場取得')
   const groundCar=!!roadSpecs[kind]
   const tell = text => world.notice(p.id,text)
   if (p.vehicle || p.parachute || p.swimming || p.bail || p.airborne || p._.stun ||

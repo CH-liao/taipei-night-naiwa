@@ -1,3 +1,5 @@
+import {poolAt} from './exploration.js'
+import {spiderStep} from './spider-climb.js'
 import {roadHeight} from './powertrain.js'
 import {roadSpecs as vehicleStats,craftSpecs as craftStats,marine} from './rules.js'
 import {drive,velocity,carsTouch,blockedByWall,resetDrive,impact} from './driving.js'
@@ -43,7 +45,7 @@ export function visiblePosts(poles,v,now){
 
 function contact(v,bodies,poles,prev,moving=false){
   if(trailerObstruction(v,bodies))return {trailerStop:true}
-  if(v.kind!=='amphibian'&&submerged(v.x,v.z,v.y))return {stop:true}
+  if(v.kind!=='storm'&&v.kind!=='amphibian'&&!poolAt(v.x,v.z)&&submerged(v.x,v.z,v.y))return {stop:true}
   let wall=blockedByWall(v,vehicleStats[v.kind],prev,motorBounds,poles)
   if(moving&&wall?.signal)wall=postImpact(v,poles,rememberFall,wall)
   if(wall)return wall
@@ -80,6 +82,8 @@ function advance(v,input,seconds,bodies,poles){
     }
     const old={x:v.x,y:v.y,z:v.z,yaw:v.yaw}
     if(v.kind==='semi')old.hitch=v.hitch||0
+    if(v.kind==='spider'&&spiderStep(v,v.engineLock||v.expired||v.ignition===false?parked:input,dt,
+      q=>bodies.some(u=>u.id!==v.id&&carsTouch(q,u))))continue
     roadConditions(v,v._.rain||0)
     drive(v,v.engineLock||v.expired||v.park||v.ignition===false?parked:input,dt)
     // Do not zero the motor's initial sub-tick acceleration at high FPS.
@@ -120,6 +124,11 @@ function advance(v,input,seconds,bodies,poles){
 // the camera and passengers through a corner on opposite sides of a wall.
 function reconcile(v,goal,dt,bodies,poles){
   const craft=craftStats[v.kind]
+  if(v.kind==='spider'&&(v.cling||goal.cling||v.fallSpeed||goal.fallSpeed)){
+    // Ordinary suspension projection would pull a climbing body back to the street.
+    for(const key of ['cling','climbingSpeed','fallSpeed','pitchRoad','y','yaw','x','z','spring','speed','lateral'])v[key]=goal[key]
+    return
+  }
   const x=goal.x-v.x,z=goal.z-v.z,y=craft?goal.y-v.y:0,angle=wrap(goal.yaw-v.yaw)
   const d=hypot(x,y,z),sweep=d+abs(angle)*(craft?.d??5.6)/2
   // Bound added correction separately from ordinary travel, even on a
@@ -224,7 +233,7 @@ export function driverPrediction(){
     const floor=elapsed>0&&elapsed<300?min(now,arrival.at+elapsed*(craftStats[v.kind]&&!v.grounded?1.00005:1.001)):now
     arrival={tick,at:floor}
     // Controls and health always belong to the latest snapshot.
-    for(const key of ['hp','bikeFiring','firingDisc','discLoad','escorts','wingLeft','wingWait','depleted','spoolActive','warningSmoke','destroyed','boost','boostFade','charge','boostHeld','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent'])car[key]=v[key]
+    for(const key of ['hp','bikeFiring','firingDisc','discLoad','escorts','wingLeft','wingWait','depleted','spoolActive','warningSmoke','destroyed','boost','boostFade','charge','boostHeld','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent','cling','climbingSpeed','fallSpeed'])car[key]=v[key]
     if(v.spoolActive!=null&&v.grounded&&(!v.spoolActive||v.rpm===1))car.rpm=v.rpm
     while(inputs.length>1&&inputs[1].input.seq<=p.ack)inputs.shift()
     goal=copy(v)

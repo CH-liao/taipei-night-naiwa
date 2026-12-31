@@ -5,19 +5,22 @@
   if(window.tnIntro)return
   const get=id=>document.getElementById(id)
   const status=get('bootStatus'),stage=get('bootStage'),retry=get('bootRetry')
-  const quality=get('bootQuality'),home=status.parentElement
+  const quality=get('bootQuality'),menu=get('menuQuality'),home=status.parentElement
   const now=()=>performance.now()
   // No query switches or telemetry. The local test harness opts in before navigation.
   const probe=window.__TN_INTRO_METRICS__
   const mark=(key,value=now())=>{if(probe)probe[key]=value}
   const loadWarning=5000
-  let finish,applyQuality,chosen=false,complete=false,resumeGraphics
+  const transitions=[1.8,3.1,4.85,5.56,6.5,8.6]
+  let finish,applyQuality,chosen=false,complete=false,resumeGraphics,endPlayback
   const graphicsReady=new Promise(resolve=>{resumeGraphics=resolve})
+  const playbackDone=new Promise(resolve=>{endPlayback=resolve})
   mark('initMs')
-  quality.innerHTML=get('options').content.querySelector('[data-setting="quality"]').innerHTML
-  quality.value='mid'
-  quality.parentElement.hidden=false
-  quality.oninput=()=>{
+  quality.innerHTML=menu.innerHTML=get('options').content.querySelector('[data-setting="quality"]').innerHTML
+  quality.value=menu.value='mid'
+  menu.parentElement.hidden=quality.parentElement.hidden=false
+  quality.oninput=menu.oninput=function(){
+    quality.value=menu.value=this.value
     chosen=true
     applyQuality?.(quality.value)
   }
@@ -44,16 +47,22 @@
 
   const intro=window.tnIntro={
     get active(){return !!finish},
-    graphicsReady,
+    get playing(){return !!finish&&!get('introVideo').paused},
+    graphicsReady,playbackDone,
     // The bundled map is evaluated before the first game frame. Let the
     // browser service video and input even before the WebGL view exists.
-    // No dependency on a particular video frame or a foreground rAF.
-    yieldTask(){return new Promise(resolve=>setTimeout(resolve,0))},
+    // Back off expensive work while adjacent shots overlap on the media clock.
+    get transitioning(){
+      if(!finish)return false
+      const clip=get('introVideo')
+      return !clip.paused&&clip.readyState>=2&&transitions.some(time=>clip.currentTime>=time-.35&&clip.currentTime<time+.14)
+    },
+    yieldTask(){return new Promise(resolve=>setTimeout(resolve,this.transitioning?16:0))},
     bindQuality(fn){
       applyQuality=fn
       if(chosen)fn(quality.value)
     },
-    quality(value){quality.value=value},
+    quality(value){quality.value=menu.value=value},
     stage(text){
       if(!complete&&text&&text!==stage.textContent)stage.textContent=text
     },
@@ -73,17 +82,18 @@
       if(complete)return
       complete=true
       mark('readyMs')
+      intro.scenePrimed?.()
       clearTimeout(slowLoad)
       window.removeEventListener('error',moduleError,true)
       status.remove()
-      quality.oninput=retry.onclick=applyQuality=null
+      quality.oninput=retry.onclick=null
     }
   }
   function moduleError(e){
     if(e.target?.tagName==='SCRIPT'&&e.target.type==='module')intro.fail('無法下載遊戲，請檢查連線後重試。')
   }
   // A network timeout can occur before the main module ever runs. Keep
-  // this watchdog independent of the optional five-second clip.
+  // this watchdog independent of the optional ten-second clip.
   window.addEventListener('error',moduleError,true)
   const slowLoad=setTimeout(()=>{
     if(!intro.active)intro.pending()
@@ -92,7 +102,7 @@
   function skipMedia(video){
     if(returning())return 'return'
     if(probe?.disable)return 'disabled'
-    if(!video.canPlayType?.('video/mp4; codecs="avc1.64001F, mp4a.40.2"'))return 'unsupported'
+    if(!video.canPlayType?.('video/mp4; codecs="avc1.64002A, mp4a.40.2"'))return 'unsupported'
   }
   function playIntro(){
     const dialog=get('intro'),video=get('introVideo'),audio=get('introSound')
@@ -117,7 +127,7 @@
     setMuted(!!options?.mute||!volume)
     const controller=new AbortController()
     const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:controller.signal})
-    let stopped=false,frameId,monitor,firstFrame=false,started=false
+    let stopped=false,frameId,monitor,firstFrame=false,started=false,primeTimer,primed=false
     let frozen=false,running=false,requested=false,attempt=0
     const visible=()=>!document.hidden&&!document.prerendering&&!frozen
     let lastProgress=now(),lastTime=0,lastPresented=0
@@ -136,9 +146,11 @@
       stopped=true
       finish=null
       resumeGraphics()
+      endPlayback()
       mark('reason',reason)
       mark('stoppedMs')
       clearInterval(monitor)
+      clearTimeout(primeTimer)
       controller.abort()
       if(frameId!=null)video.cancelVideoFrameCallback?.(frameId)
       sample()
@@ -155,15 +167,16 @@
     }
     function stop(reason){return ()=>intro.stop(reason)}
     function presented(){
-      if(stopped||firstFrame)return
+      if(stopped||firstFrame||!started)return
       firstFrame=true
+      resumeGraphics()
       lastProgress=now()
       mark('firstFrameMs')
     }
-    // The MP4's media clock (ended at 5 s), never navigation or game
+    // The MP4's media clock (ended at 10 s), never navigation or game
     // readiness, ends normal playback. A late timer isn't a stalled decoder.
     function check(){
-      if(stopped||!running||!visible())return
+      if(stopped||!primed||!running||!visible())return
       const q=sample(),frames=q?q.totalVideoFrames-q.droppedVideoFrames:0
       if(frames>lastPresented||video.currentTime>lastTime){
         presented()
@@ -189,6 +202,16 @@
     }
     // The page can load in a background tab or a speculative navigation.
     // Wait for both activation and visibility. Keep the same decoder on resume.
+    // Buffer the MP4 while the cold WebGL context, city atlases and first
+    // frame are being created. Keep Skip live throughout this short lead-in.
+    // A slow or unavailable graphics context must never block playback.
+    intro.scenePrimed=()=>{
+      if(stopped||primed)return
+      primed=true
+      clearTimeout(primeTimer)
+      mark('primedMs')
+      if(running&&visible()){lastProgress=now();start()}
+    }
     function syncPlayback(){
       if(stopped||running===visible())return
       running=visible()
@@ -206,16 +229,18 @@
           requested=true
           dialog.showModal()
           mark('requestedMs',lastProgress)
+          video.preload='auto'
           video.src=video.dataset.src
-          frameId=video.requestVideoFrameCallback?.(presented)
+          resumeGraphics()
+          if(!primed)primeTimer=setTimeout(intro.scenePrimed,8000)
         }
-        start()
+        if(primed)start()
       }catch{intro.stop('unavailable')}
     }
     on(audio,'click',()=>{
       if(stopped)return
       setMuted(!video.muted)
-      if(video.paused)start()
+      if(primed&&video.paused)start()
     })
     on(get('introSkip'),'click',stop('skip'))
     on(dialog,'cancel',e=>{e.preventDefault();intro.stop('skip')})
@@ -232,7 +257,8 @@
       if(stopped||!running)return
       video.classList.add('playing')
       if(!started){started=true;mark('startedMs')}
-      if(!video.requestVideoFrameCallback)presented()
+      if(video.requestVideoFrameCallback)frameId=video.requestVideoFrameCallback(presented)
+      else presented()
     })
     dialog.append(status)
     syncPlayback()
@@ -241,5 +267,5 @@
     intro.stop('unavailable')
     get('intro')?.remove()
   }
-  if(!intro.active)resumeGraphics()
+  if(!intro.active){resumeGraphics();endPlayback()}
 })()

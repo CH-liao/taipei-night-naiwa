@@ -1,3 +1,5 @@
+import {posters} from './airport-posters.js'
+
 // Metres in the same coordinate frame as the runway thresholds. The two
 // vehicle openings face the original taxi lanes. A8 has a narrow public
 // stair entrance against its existing railings, not a third access road.
@@ -60,6 +62,18 @@ export function renderPerimeter(a,{box,light,detail,panel,quad}){
   run(0,foot/2,length,foot,.32,0x8b908b)
   run(0,(top+foot)/2,length,top-foot,.13,0x4f6269)
   for(let i=0;i<=6;i++)run(0,foot+(top-foot-.14)*i/6,length,.14,.18,0xa4b2b3)
+  if(length>24&&panel){
+    const index=Math.round((across?x:z)/length)
+    const w=Math.min(length-6,42),h=w/4
+    const center=top*.54
+    run(0,center,w+.88,h+.92,.37,0x182735)
+    run(0,center-h/2-.28,w+.84,.16,.4,0xc9ac6f)
+    for(const s of [-1,1]){
+      const poster=posters[Math.abs(index+(s>0?1:4)+(across?0:2))%posters.length]
+      panel(x+(across?0:s*.22),center,z+(across?s*.22:0),w,h,'TSA/'+poster[0],
+        across?(s>0?0:Math.PI):s*Math.PI/2,null)
+    }
+  }
   const n=Math.ceil(length/4.2),span=length/n
   for(let j=0;j<n;j++){
     const t=-length/2+j*span

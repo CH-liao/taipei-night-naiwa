@@ -1,3 +1,8 @@
+import {fieldAim} from './inversion.js'
+import {fieldView} from './field-view.js'
+import {portalView,portalCaption} from './portal-view.js'
+import {runningLights} from './running-lights.js'
+import {parkCrowd} from './park-crowd.js'
 import {ridePose} from './rides.js'
 import {uploadInstances} from './render-buffers.js'
 import {visibleContact} from './impact-surface.js'
@@ -48,6 +53,7 @@ import {tracks} from './tracks.js'
 import {seatPose,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
 import {deckPose} from './fleet-craft-deck.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
+import {poolAt} from './exploration.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,aimSight,boardingPlayers} from './camera.js'
 import {easePhase} from './boarding-motion.js'
@@ -140,12 +146,13 @@ export function createView(canvas,options){
   }
   return (async()=>{
     // Keep downloads, world data and menu bindings concurrent with playback.
-    // Defer WebGL uploads and shader compilation until the decoder is free.
+    // Defer GPU creation in hidden tabs and protect two-shot blends.
     if(globalThis.tnIntro.active)await globalThis.tnIntro.graphicsReady
     await new Promise(resolve=>setTimeout(resolve,0))
     // Yield to input, media and paint between CPU construction batches.
     while(true){
-      const deadline=performance.now()+5
+      if(globalThis.tnIntro.transitioning){await globalThis.tnIntro.yieldTask();continue}
+      const deadline=performance.now()+(globalThis.tnIntro.playing?1.7:5)
       do{
         const step=steps.next()
         if(step.done)return step.value
@@ -273,6 +280,7 @@ function* assembleView(canvas,options){
   world.add(guide.group,ordnance.group)
   const effectParents=new Map([guide.group,ordnance.group,blasts.group].flatMap(group=>group.children.map(m=>[m,group])))
   let primed=null
+  const parkGuests=parkCrowd(world)
   const updateNames=playerTags(document.querySelector('#hud'))
   const sightScratch={bore:vec(),point:vec(),cross:vec()}
   const models=new Map(),sparks=[],free=[],bodies=[],actors=[],seatRotation={}
@@ -367,7 +375,7 @@ function* assembleView(canvas,options){
     yield renderer.compileAsync(blastPool[0],camera,scene)
     yield* supplyModels.batches
     globalThis.tnIntro?.stage('正在載入常用車輛和武器…')
-    for(const kind of ['sedan','apex','driver','taxi','patrol','tank','boat','jet','heli','gunship','hoverbike','salvo','ufo','hive']){
+    for(const kind of ['sedan','apex','driver','taxi','patrol','tank','boat','jet','mirage','stealth','vtol','b2','heli','gunship','hoverbike','salvo','ufo','hive']){
       yield
       const m=kind==='driver'?makeFrog('driver'):makeCar(kind)
       if(kind==='jet'){
@@ -433,13 +441,16 @@ function* assembleView(canvas,options){
     // budget as well as the upload limit. All passes still run.
     // While connecting, complete a little more preparation between draws.
     // Keep actual uploads in the normal render pass, including the mirror.
-    const deadline=performance.now()+(globalThis.tnIntro?.active?2:eager?5:4)
+    const deadline=performance.now()+(globalThis.tnIntro?.playing?2:eager?5:4)
     do{
       const {value,done}=queue.next()
       if(done){prepared=true;globalThis.tnIntro?.stage('正在試繪街景與檢查遮擋…');break}
       if(value?.isGroup||value?.isInstancedMesh)uploads.push(value)
-      if(value?.then)compiles.push(value.catch(fail))
-    }while(uploads.length<(eager?19:12)&&performance.now()<deadline)
+      if(value?.then){
+        compiles.push(value.catch(fail))
+        if(globalThis.tnIntro?.playing)break
+      }
+    }while(uploads.length<(globalThis.tnIntro?.playing?5:eager?19:12)&&performance.now()<deadline)
   }
   let eager=false
   function waitForAssets(){
@@ -667,6 +678,7 @@ function* assembleView(canvas,options){
     world.add(mesh)
     return mesh
   }
+  const markers=runningLights(batch),portals=portalView(scene,camera,renderer),experimentalFields=fieldView(scene,camera)
   let beams=batch(256)
   // One depth-tested additive batch for all pulse envelopes. Nested radii
   // carry a blue fringe and a brighter cyan sheath around a white-hot core.
@@ -853,7 +865,7 @@ function* assembleView(canvas,options){
       }
       return
     }
-    if(e.type==='web'){webs.cast(e);return}
+    if(e.type==='web'||e.type==='venom'){webs.cast(e);return}
     if(e.type==='airImpact'){
       end.copy(e)
       for(let i=0;i<cosmetics(9);i++){
@@ -980,6 +992,11 @@ function* assembleView(canvas,options){
   }
   function render(t,dt,state,me,view){
     if(gl.isContextLost())throw Error('WebGL unavailable')
+    let fieldPreview
+    const pilotShip=me&&state.craft.get(me.vehicle)
+    const gatePreview=portals.aim(pilotShip,state,view)
+    const gateMode=pilotShip?.kind==='voidwalker'&&view.gateMode
+    if(reticle)markClass(reticle,'gate',!!gateMode)
     const visualPosts=visiblePosts(state?.poles,view.predictedCar,t*1000)
     const scope=scopedRifle(me,view),thermal=scope&&view.thermal
     heatSources.length=0
@@ -1015,8 +1032,13 @@ function* assembleView(canvas,options){
       reloadReserve=reserve
     }
     menu.visible=!me;world.visible=!!me
-    if(!me){steam.hide();updateNames()}
+    markers.start(me?view.tick/30||0:0)
+    if(!me){steam.hide();updateNames();parkGuests()}
     if(!me){
+      // Behind the opaque movie, spread uploads across more frames. Stop
+      // drawing once both trial passes finish, but never gate a room frame.
+      if(firstFrame&&globalThis.tnIntro?.active&&
+         (globalThis.tnIntro.transitioning||globalThis.tnIntro.playing&&t-lastPaint<.031||settling))return
       waterFx.reset()
       if(firstFrame)sectors.update(camera,null)
       if(!prepared&&!failed&&firstFrame){
@@ -1024,7 +1046,7 @@ function* assembleView(canvas,options){
       }
       // Compiling and sector work continue under the video. Skip only
       // a redundant lobby paint, never a real upload or either trial pass.
-      if(globalThis.tnIntro?.active&&firstFrame&&prime===0&&!prepared&&
+      if(globalThis.tnIntro?.playing&&firstFrame&&prime===0&&!prepared&&
          !uploads.length&&t-lastPaint<.1)return
       if(camera.fov!==55||camera.near!==.035){camera.near=.035;camera.fov=55;camera.updateProjectionMatrix()}
       kick=punch=0;impactKick=null;recoilAge=1
@@ -1098,7 +1120,7 @@ function* assembleView(canvas,options){
       const cabin=mirror.update(localCar,atWheel)
       const grips=localCar?.kind==='bike'||vehicleStats[localCar?.kind]?.bike||
         localCraft?.kind==='skycar'||localCraft?.kind==='hovercar'||localCraft?.kind==='catamaran'||localCraft?.kind==='hoverbike'||
-        localCraft?.kind==='maglev'||localCraft?.kind==='jetski'
+        (localCraft?.kind==='maglev'||localCraft?.kind==='lumen')||localCraft?.kind==='jetski'
       if(!me.rideGun&&(cabin||atWheel&&grips)){
         if(cabin)rear=mirror.frustum
         drivingHands.root.visible=true
@@ -1144,7 +1166,7 @@ function* assembleView(canvas,options){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)
       }
-      sectors.update(camera,remote||mount||cars.get(me.vehicle),view.tick,visualPosts,scope?weapons[me.weapon].range:0,parkTime,rear,me.attraction==='wheel'&&pos.y>3)
+      sectors.update(camera,remote||mount||cars.get(me.vehicle),view.tick,visualPosts,scope?weapons[me.weapon].range:0,parkTime,rear,me.attraction==='wheel'&&pos.y>3,me.lab)
       sectors.services(view.tick,cars,craft)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -1193,6 +1215,7 @@ function* assembleView(canvas,options){
         }
         if(excuse.hidden===speaking)excuse.hidden=!speaking
       }
+      parkGuests(me,players,state,camera,view,parkTime,dt)
       updateNames(camera,view.photo?null:me,players,cars,craft,projectiles,view.online,cssWidth,cssHeight)
       view.zero=null
       let showBlock=false,showHit=false
@@ -1221,6 +1244,21 @@ function* assembleView(canvas,options){
         reticle.style.visibility='hidden'
         guide.group.visible=false
         if(target.textContent)target.textContent=''
+      }else if(reticle&&mount?.kind==='invert'&&me.hp&&!view.rear&&!view.photo){
+        guide.group.visible=false
+        const sight=fieldAim(mount,yaw,view.pitch,state.poles)
+        const ready=sight.valid&&!mount.fieldWait
+        if(ready)fieldPreview=sight.end
+        mark.copy(sight.end).project(camera)
+        const onScreen=sight.valid&&abs(mark.z)<1&&abs(mark.x)<1&&abs(mark.y)<1
+        positionMarker(reticle,onScreen?50+mark.x*50:50,onScreen?50-mark.y*50:50)
+        reticle.style.visibility=''
+        markClass(reticle,'scoped',false)
+        markClass(reticle,'aimed',ready)
+        reticle.style.setProperty('--focus','8px')
+        reticle.dataset.radius='8'
+        const caption=sight.valid?'反重力場　'+Math.round(sight.distance)+' m'+(ready?'　半徑 17.5 m':'　冷卻中'):'請瞄準 180 m 內地面'
+        if(target.textContent!==caption)target.textContent=caption
       }else if(reticle&&isGunner(station,me)&&!view.rear){
         guide.group.visible=false
         bodies.length=0
@@ -1248,7 +1286,7 @@ function* assembleView(canvas,options){
         const capacity=gun.clip??magazine.clip
         const count=station.rounds??capacity
         const wait=heavy&&station.gunWait>0?(gun.capacitor?'冷卻 ':count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
-        const caption=(view.magnification>1?+view.magnification.toFixed(1)+'×　':'')+(missile&&!fighter(station.kind)?station.kind==='skycar'?'輕型導彈':'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+capacity:'∞')+'　'+wait+hit
+        const caption=gateMode?portalCaption(pilotShip,gatePreview,parkTime):(view.magnification>1?+view.magnification.toFixed(1)+'×　':'')+(missile&&!fighter(station.kind)?station.kind==='skycar'?'輕型導彈':'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+capacity:'∞')+'　'+wait+hit
         if(target.textContent!==caption)target.textContent=caption
         const blocked=!clear||sight.obstructed||gun.salvoRocket&&station.limited
         const dot=blocked?obstruction:strikeDot
@@ -1256,7 +1294,7 @@ function* assembleView(canvas,options){
           mark.copy(clear?sight.designation:sight.pose.muzzle).project(camera)
           // A distant beam may end beyond the camera's far plane.
           const inSight=abs(mark.z)<1||(gun.forceBeam||gun.salvoRocket||gun.airCannon)&&mark.z>=1&&mark.z<1+2*camera.near/(camera.far-camera.near)
-          if(!rig.impact&&!gun.bomb&&inSight&&abs(mark.x)<=1&&abs(mark.y)<=1){
+          if(!gateMode&&!rig.impact&&!gun.bomb&&inSight&&abs(mark.x)<=1&&abs(mark.y)<=1){
             if(!blocked)showHit=true
             else showBlock=true
             positionMarker(dot,(1+mark.x)*50,(1-mark.y)*50)
@@ -1358,7 +1396,7 @@ function* assembleView(canvas,options){
           record.lastSeen=t
           if(!m.parent){world.add(m,shade);m.position.copy(a)}
           const hiddenMount=!view.photo&&rig.concealed&&(a.id===rig.concealed||a.vehicle===rig.concealed)
-          m.visible=!hiddenMount&&!a.field&&!(self&&rig.hideSelf&&!view.photo)
+          m.visible=!hiddenMount&&!(key==='projectiles'&&a.field)&&!(self&&rig.hideSelf&&!view.photo)
           if(thermal&&!self&&a.hp&&m.visible&&(key==='players'||key==='npcs')&&
             !smokeBetween(projectiles.values(),camera.position,a))heatSources.push(m)
           const frame=a.transferPose
@@ -1477,7 +1515,13 @@ function* assembleView(canvas,options){
             const animate=!idle||!record.wasIdle||t>=record.nextPose
             record.wasIdle=idle
             if(animate)record.nextPose=t+(pressure?.14:.09)
+            if(key==='players'&&!a.vehicle&&a.hp&&a.crouch&&a.z<0&&poolAt(a.x,a.z)){
+              pose.action='chair'
+              pose.crouch=false
+              m.position.y+=.27
+            }
             const contact=animate&&m.userData.update?.(pose,t,dt,dist,entering,key==='vehicles'&&Number.isFinite(view.tick)?view.tick/30:t)
+            if((key==='vehicles'||key==='craft')&&!(a.id===mountId&&rig.firstPerson)&&!foreground.has(a.id))markers.add(a,m,dist)
             if(self&&frame&&rig.firstPerson&&!view.photo){
               if(frame.phase<.126&&isGun(a.weapon)){
                 overlay=true
@@ -1507,6 +1551,7 @@ function* assembleView(canvas,options){
       if(localFlash&&!rig.firstPerson)localMuzzle(pos,localFlash,me)
       prune(state)
     }
+    markers.finish()
     debris(dt,me,view,state)
     if(sparks.length>beams.instanceMatrix.count){
       world.remove(beams);beams.dispose()
@@ -1622,7 +1667,18 @@ function* assembleView(canvas,options){
       scene.fog.density=density/(1+height*5)
     }
     else if(me&&view.magnification>1)scene.fog.density=density/Math.sqrt(view.magnification)
-    try{renderer.render(scene,camera)}finally{scene.fog.density=density}
+    // Keep the complete shader and geometry warm-up. The opaque movie
+    // covers the lobby, so intermediate uploads need no full-screen shading.
+    const covered=!me&&firstFrame&&globalThis.tnIntro?.active&&!prepared
+    if(covered){renderer.setScissor(0,0,2,2);renderer.setScissorTest(true)}
+    const priorFov=camera.fov
+    experimentalFields(state,(view.tick??0)/30,fieldPreview)
+    portals.draw(state,me,(view.tick??0)/30,gatePreview)
+    try{renderer.render(scene,camera)}finally{
+      if(camera.fov!==priorFov){camera.fov=priorFov;camera.updateProjectionMatrix()}
+      if(covered)renderer.setScissorTest(false)
+      scene.fog.density=density
+    }
     if(thermal)renderHeat(renderer,scene,camera,heatSources)
     if(overlay)hands.render(renderer)
     mirror.draw(renderer)

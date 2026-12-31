@@ -7,6 +7,12 @@ function craft(name,w,d,height,seatOffsets,hp,speed,mass,price,tint,ability,extr
     hp,speed,mass,price,tint,ability,...extra}
 }
 export const newCraft={
+  lumen:craft('光能軌道機車',.86,2.78,1.38,[[0,.66,-.19]],245,55,342,187000,0x26e6e8,
+    'E 切換光牆 · 升起 4 公尺 · 保留 6 秒'),
+  kraken:craft('深淵級機械章魚・克拉肯',9.5,9.5,7.5,pair(.48,1.08,3.21),2400,29.166667,38000,318000,0xc65c43,
+    '右鍵抓取 · Q 墨霧 · V 震盪波 · 五武器',{marine:true,facility:'深淵計畫'}),
+  invert:craft('重力反轉飛碟',7.2,7.2,3.5,[[0,.77,0]],550,51,3400,350000,0x7655ee,
+    'Q 反重力場 · 半徑 17.5 公尺 · 有效距離 180 公尺'),
   frigate:craft('雷霆級重型護衛艦',9,36,11.9,[...pair(.82,4.32,3.42),...pair(.82,4.32,2.2)],
     1960,28,145000,465000,0x394967,'外海雙砲塔 · 主砲／防空機砲',{marine:true}),
   hive:craft('母艦級 UFO',30,30,8.7,[[0,4.875,2.1]],1390,150/3.6,22400,435000,0x33315c,'電漿砲／原力炮 · Q 四架子機'),
@@ -35,20 +41,28 @@ export const newCraft={
     820,22,37600,376000,0xfafafa,'三層甲板，八座遠航',{marine:true}),
   catamaran:craft('競速快艇',3.68,8.2,1.435,pair(.375,.245,-.708),235,62,1530,108000,0x1041ae,
     '雙體滑航與高速跳浪',{marine:true}),
-  sub:craft('潛水艇',3.62,5.48,2.64,pair(.4,.41,1),425,75/3.6,3670,146000,0xffb019,
-    'Shift 下潛，Ctrl 上浮，鬆開定深',{marine:true})
+  voidwalker:craft('虛空級蟲洞穿梭艦',11.5,9.5,4.8,pair(.48,.77,3.21),1500,66.6667,6800,490000,0x444568,
+    '空間撕裂彈 · 雙向蟲洞 · Q 躍遷',{facility:'UFO 研究中心'}),
+  seawolf:craft('海狼級武裝水翼突擊艇',3.68,8.2,2.95,pair(.375,.245,-.708),720,45.8333,2850,195000,0x385770,
+    '水翼滑航 · 30 mm 機砲與雙聯火箭',{marine:true}),
+  sub:craft('深淵級攻擊潛艇',3.62,5.48,2.64,pair(.4,.41,1),930,20.833333333333332,3670,146000,0xffb019,
+    '重魚雷 · 水面飛彈 · 主動聲納',{marine:true})
 }
 
 // The glass triangles are shared by renderer, bullet sweeps and shards.
 const {sin,cos,PI}=Math
 const sweep=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
 const domes={
+  kraken:[1.41,1.48,1.33,1.34,4.73],
+  invert:[1.46,.95,1.66,-1.65,1.65],
   mirage:[.59,.97,1.04,-.49,3.56],
   hive:[5.55,5.115,3.405,-5.79,5.79],
   b2:[.815,1.066,.82,-.46,3.41],
   stealth:[.568,1.044,.735,-.46,3.39],
   vtol:[.58,1.02,.815,-1.16,2.66],
   skycar:[.941,.749,.616,-1.684,1.534],
+  voidwalker:[1.3,1.18,1.15,1.34,4.73],
+  seawolf:[.869,.837,.583,-2.525,1.054],
   catamaran:[.869,.837,.583,-2.525,1.054]
 }
 // [half width, sill, height, rear edge, front edge, rake, bow]
@@ -68,7 +82,7 @@ export function fleetPanes(kind,pane){
   if(domes[kind]){
     const [w,y,height,tail,nose]=domes[kind]
     // Side-by-side buckets need a broad roof at the outer head positions.
-    const wide=kind==='skycar'||kind==='catamaran'
+    const wide=['skycar','seawolf','kraken','voidwalker','catamaran'].includes(kind)
     panes.push(pane(sweep(22,t=>sweep(16,k=>{
       const f=PI*(k-.5),r=sin(t*PI)
       // A windscreen's rake must be independent of its plan-view width.
@@ -76,7 +90,7 @@ export function fleetPanes(kind,pane){
       // shoulders down into a narrow leading edge and a longer trailing deck.
       const width=r**(wide?.52:.627)
       const crown=wide?r**.93*(1.017-.131*(2*t-1)):r**.67
-      const side=wide?Math.max(0,1-sin(f)**(kind==='catamaran'?6:4))**.317:cos(f)**.832
+      const side=wide?Math.max(0,1-sin(f)**(kind==='catamaran'||kind==='seawolf'?6:4))**.317:cos(f)**.832
       return [w*sin(f)*width,y+height*crown*side,tail+t*(nose-tail)]
     }))))
   }else if(kind==='sub'){
@@ -195,6 +209,7 @@ export function fleetHull(kind,box,oval,deploy=0){
       box(.57,.2,1.63,-.479,-.161)
       for(const x of [-.379,.379])oval(x,.95,-.111,.13,.624,.159)
       break
+    case 'lumen':
     case 'maglev':
       box(.49,.321,.651,-.817,.72)
       for(const z of [-.963,.963])oval(0,.417,z,.139,.421,.421)
@@ -210,9 +225,28 @@ export function fleetHull(kind,box,oval,deploy=0){
       box(3.87,5.56,5.897,-4.542,2.391)
       box(1,5.842,6.87,-2.131,-1.629)
       break
+    case 'voidwalker':
+      oval(0,1.06,3.05,1.35,.91,1.7)
+      for(const side of [-1,1])oval(side*4.7,1.75,0,1.05,1.2,3.48)
+      for(let n=0;n<24;n++){
+        const a=n*PI/12
+        oval(3.83*sin(a),3.39,3.73*cos(a),.84,.77,.82)
+      }
+      oval(0,2.78,0,1.6,1.6,1.6)
+      break
+    case 'seawolf':
+      box(.76,.88,2.31,1.7,2.64)
     case 'catamaran':
       for(const x of [-1.273,1.273])oval(x,.165,0,.568,.508,4.09)
       box(2.24,.116,.834,-3.741,1.911)
+      break
+    case 'invert':
+      oval(0,.47,0,3.6,.48,3.6)
+      break
+    case 'kraken':
+      oval(0,3.79,-.95,4.15,3.71,3.68)
+      oval(0,1.06,3.05,1.41,.91,1.7)
+      oval(0,.48,0,4.75,.48,4.75)
       break
     case 'sub':
       oval(0,1.02,-.729,1.093,1.093,1.994)

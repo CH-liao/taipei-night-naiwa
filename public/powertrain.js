@@ -1,7 +1,7 @@
 import {signedShore} from './world-coast.js'
 import {curbHeight} from './roadside.js'
 import {onBridge,submerged,regionAt,xs,zs} from './world-regions.js'
-import {ground,water} from './map.js'
+import {nearbyWalls,ground,water} from './map.js'
 const {abs,sin,cos,max,min}=Math
 const clamp=(x,a,b)=>min(b,max(a,x))
 const offRoad=new Set(['mammoth','salvo','buggy','suv','rally','military','apc','dirtbike','amphibian'])
@@ -24,7 +24,7 @@ export function buildPowertrain(k,s){
 // The main road grid, quays and mountain gradients are shared with the world.
 export function roadSurface(v,rain){
   const {x,y,z}=v
-  if(v.kind==='amphibian'&&submerged(x,z,y))return 'water'
+  if((v.kind==='storm'||v.kind==='amphibian')&&submerged(x,z,y))return 'water'
   if(curbHeight(x,z)>.01)return 'curb'
   if(onBridge(x,z)&&y>2||abs(x+75)<5.7&&y>1)return 'bridge'
   if(y<-.3)return 'concrete'
@@ -55,9 +55,23 @@ export function traction(v,c){
   if(['mud','gravel','sand','grass'].includes(s))return v.kind==='mammoth'?1.08:c.off?mu+.27:c.slick?mu*.55:mu
   return mu
 }
+export function roof(v){
+  let y=ground(v.x,v.z,v.y)
+  for(const b of nearbyWalls(v.x,v.z,5)){
+    if(b.track||b.base+b.h>v.y+.12||b.base+b.h<y||b.w<3||b.d<3)continue
+    if(abs(v.x-b.x)<b.w/2+1.5&&abs(v.z-b.z)<b.d/2+1.5)y=b.base+b.h
+  }
+  return y
+}
+export function spiderHeight(v){
+  if(v.cling)return v.y
+  const floor=roof(v)
+  return v.y>floor+.6?v.y:floor
+}
 export function roadHeight(v,previous){
+  if(v.kind==='spider')return spiderHeight(v)
   const y=ground(v.x,v.z,previous)
-  if(v.kind!=='amphibian'||y>=5)return y
+  if(v.kind!=='storm'&&v.kind!=='amphibian'||y>=5)return y
   const w=water[0]
   const immersion=clamp((signedShore(v.x,v.z)+1.4)/3,0,1)
   return y+(w.y-y)*immersion*immersion*(3-2*immersion)

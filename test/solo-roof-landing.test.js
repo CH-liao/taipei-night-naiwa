@@ -60,7 +60,7 @@ test('101 podium supports the tower without blocking the crossing, signals or sp
   assert.equal(podium101[0].w,width)
   let level=0,prev=width
   for(const tier of podium101){
-    assert.ok(tower.includes(tier)&&tier.noLanding)
+    assert.ok(walls.filter(w=>w.facade===tier).length===4&&tier.noLanding)
     assert.equal(tier.base,level)
     assert.equal(tier.w,tier.d)
     assert.ok(tier.w<=prev&&tier.w>=width*.91)
@@ -70,7 +70,7 @@ test('101 podium supports the tower without blocking the crossing, signals or sp
   assert.ok(z+width/2<=-96-6.5-1.5)
   for(const a of [...signalPosts,...spawns])
     assert.ok(Math.max(Math.abs(a.x-x),Math.abs(a.z-z))>width/2+1)
-  for(const a of walls)if(!tower.includes(a)&&a.base<base)
+  for(const a of walls)if(!tower.includes(a)&&a.facade?.x!==x&&a.site!=='tower'&&a.base<base)
     assert.ok(Math.abs(a.x-x)>=(width+a.w)/2||Math.abs(a.z-z)>=(width+a.d)/2)
   assert.equal(Math.max(...tower.map(w=>w.base+w.h)),tip)
   const pad=craft('jetpack',{x:x+10,z,y:roof+2})

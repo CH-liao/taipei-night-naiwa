@@ -1,0 +1,142 @@
+// Decorations are emitted into the normal sector's near/far and lamp batches.
+export function postArt({part,x,y,z,w,d,h,label,i},{box,detail,light,round,panel,beam,arc}){
+  const black=0x182934,steel=0x435864,orange=0xf8ae41,white=0xd6dcd2,cyan=0x77e1ee
+  const sides=[-1,1],pi=Math.PI
+  switch(part){
+    case 'wall':
+      box(x,7.48,z,w+.44,.24,d+.44,black)
+      for(const u of [-.36,0,.36]){
+        const a=x+w*u,b=z+d*u
+        box(a,3.6,b,w>d?1:w+1,7.3,w>d?d+1:1,steel)
+        light(a,7.71,b,.3,.21,.3,orange)
+        detail(a,8.16,b,.1,1.34,.1,black)
+      }
+      for(const v of [7.96,8.42])detail(x,v,z,w>d?w:.06,.052,w>d?.06:d,steel)
+      break
+    case 'tower':
+      box(x,20.7,z,11,.42,11,white)
+      for(const s of sides){
+        for(const n of [-3,0,3]){
+          box(x+n,18.3,z+5.01*s,2.7,2.1,.1,0x5da4ad)
+          box(x+5.01*s,18.3,z+n,.1,2.1,2.7,0x5da4ad)
+        }
+        light(x+5*s,21.1,z,.35,.36,.35,0xff5432)
+      }
+      round(x,23,z,.26,6,.26,steel)
+      light(x,26,z,.33,.48,.33,orange)
+      break
+    case 'gate':
+      panel(x-3.09,8.77,z,21,2,label,-pi/2,'gold')
+      for(const s of sides){
+        box(x+10,2.35,z+s*14,.24,1.48,5.5,0x397287)
+        light(x-3.2,7.3,z+s*9,.5,.46,.6,0xfb5a30)
+        for(let j=-3;j<=3;j++)detail(x-3.04,1.74+j*.44,z+s*13,.12,.19,5.96,j%2?black:orange)
+        for(let j=0;j<7;j++)light(x+2+j*3,.09,z+s*6,.53,.08,.14,orange)
+      }
+      break
+    case 'command':
+      for(const s of sides){
+        for(let k=4;k<h-1;k+=3.6){
+          box(x,k,z+s*19.09,56,2,.21,black)
+          box(x+s*29.09,k,z,.21,2,36,black)
+          for(let j=-25;j<27;j+=4)detail(x+j,k,z+s*19.21,3.4,1.67,.08,(j+k)%3>1?0x80a8aa:0x396079)
+        }
+        box(x+s*27,h/2,z+19.39,2,h,.9,white)
+        round(x+s*14,h+1.1,z,4,2,4,steel)
+      }
+      box(x,3,z+19.3,14,6,.81,steel)
+      box(x,6,z+20.2,18,.45,3.9,black)
+      panel(x,7.6,z+19.65,19,2.6,label)
+      light(x,5.7,z+22,13,.09,.07,cyan)
+      round(x,h+3,z,1,6,1,black)
+      box(x,h+6,z,13,3,.9,white)
+      for(let k=-6;k<=6;k++)detail(x+k,h+6,z+.5,.07,3,.1,steel)
+      light(x,h+7.8,z,.4,.26,.4,0xff5454)
+      break
+    case 'hangar':
+      panel(x+25.59,16.75,z,16,1.98,label,pi/2,'gold')
+      for(let k=-24;k<=24;k+=6){
+        box(x,17.26,z+k,51,.53,.21,steel)
+        light(x,15.85,z+k,28,.18,.23,0xe9ffe1)
+      }
+      for(const s of sides){
+        box(x+24,7.8,z+s*26.4,1.2,15.9,1.2,orange)
+        for(let k=-20;k<=20;k+=5)detail(x+k,8,z+s*26.24,.39,16,.49,steel)
+      }
+      break
+    case 'pad':
+      round(x,.03,z,32,.06,32,0x334647)
+      for(const s of sides)box(x+s*3,.074,z,1.6,.024,11,white)
+      box(x,.074,z,6,.024,1.5,white)
+      for(let j=0;j<24;j++)light(x+14*Math.sin(j*pi/12),.13,z+14*Math.cos(j*pi/12),.27,.15,.27,orange)
+      break
+    case 'garage':
+      for(let k=-7;k<=7;k+=2)box(x+k,8.81,z,.16,.27,19,black)
+      panel(x,8.6,z+9.61,10,1.4,label,0,'green')
+      light(x,7.72,z+6,10,.19,.21,white)
+      break
+    case 'portal':
+      for(const s of sides){
+        box(x+s*7.5,2.3,z,1,5,1,black)
+        for(let j=0;j<8;j++)light(x+s*7,.68,z-4*j,.28,.17,1.62,orange)
+      }
+      box(x,5,z,16,1.82,1,black)
+      panel(x,5,z+.53,14,1.54,label,0,'gold')
+      break
+    case 'vault':{
+      const c=[orange,cyan,0xe58e70,0x9affa0][i]
+      panel(x,y+3.95,z+.62,11,1.33,label,0,'gold')
+      for(const s of sides){
+        light(x+s*5.1,y+1.8,z+.52,.14,3.6,.16,c)
+        for(let j=0;j<7;j++){
+          light(x+s*12,-1.21,z-j*8,14,.09,.48,white)
+          light(x+s*21,-5.81,z-j*8,.11,.09,6.5,c)
+        }
+      }
+      for(const k of [-15,0,15])light(x+k,-1.24,z+15,10,.12,.55,c)
+      break
+    }
+    case 'rack':
+      for(let j=-4;j<=4;j+=2){
+        if(i===0){
+          box(x,y+1.82,z+j,3.7,.47,1,steel)
+          detail(x,y+2.13,z+j,3.2,.21,.22,black)
+          detail(x+1,y+2.26,z+j,.36,.26,.29,orange)
+        }else if(i===1){
+          round(x,y+2.2,z+j,1.38,2,1.38,0x277385)
+          for(const k of [1.3,3.21])round(x,y+k,z+j,1.6,.2,1.6,cyan)
+        }else if(i===2){
+          box(x,y+1.55,z+j,2.8,.5,1.38,0x58643a)
+          box(x,y+2,z+j,1.3,.62,1.15,0x83966c)
+          box(x+1.12,y+2,z+j,2,.15,.18,black)
+        }else{
+          box(x,y+2.1,z+j,3,1.7,1.1,steel)
+          light(x,y+2.24,z+j+.58,2.42,.91,.08,0x56b69c)
+        }
+      }
+      break
+    case 'supply':
+      for(let k=-5;k<=5;k+=2)detail(x+k,1.75,z+2.55,.12,3.5,.1,black)
+      break
+    case 'yard':
+      for(const s of sides){
+        box(x+s*28,9,z,1.4,18,1.6,orange)
+        box(x+s*28,1,z,2.7,2,6,steel)
+        light(x+s*28,20,z,.31,.5,.31,0xff7335)
+        for(let k=-27;k<=27;k+=6)beam(x+k,17,x+k+3,19,z+s*.77,.25,orange)
+      }
+      for(const k of [17,19])box(x,k,z,60,.54,2.4,orange)
+      box(x-9,16,z,5,2,3,steel)
+      for(const u of [-12,-6])box(x+u,12,z,.075,7,.075,black)
+      box(x-9,8.5,z,8,.64,2,orange)
+      for(let j=-27;j<=27;j+=6)for(const s of sides)detail(x+j,.062,z+6*s,3,.02,.16,white)
+      break
+    case 'grove':
+      for(let k=0;k<6;k++){
+        const a=x+Math.cos(k*4)*4,b=z+Math.sin(k*4)*4
+        round(a,y+1.7,b,.43,3.4,.43,0x604935)
+        round(a,y+4+k%3,b,3.3,3.65,3.3,k%2?0x316249:0x4e7a47)
+      }
+      break
+  }
+}

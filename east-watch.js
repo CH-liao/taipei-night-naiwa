@@ -1,0 +1,104 @@
+import {armouredBay,flightLine,supportLine,sentries,insidePost} from './public/east-post.js'
+import {WEAPON} from './public/arsenal.js'
+import {combatWings} from './public/map.js'
+import {runwayStand} from './airport-operations.js'
+import {action,angle,direction,distance,eyes,nearest,wrap,clamp} from './simulation-common.js'
+
+const {sin,atan2,abs}=Math
+export function watchDistrict(w,npc,car,random){
+  let deployed=false,next=0
+  const guards=[],fishers=new Map()
+  function deploy(){
+    deployed=true
+    for(const a of armouredBay)car(a.kind,a)
+    for(const [i,v] of [...flightLine,...supportLine].entries()){
+      const pad=runwayStand({...v,rotation:v.kind?['gunship','heli','tandem']:combatWings},'east'+i,random,v.kind)
+      w.runways.push(pad)
+      w.craft.push(pad.plane)
+    }
+    for(const [i,[x,z]] of sentries.entries()){
+      const n=npc('swat',{x,z,yaw:-Math.PI/2})
+      n.id='nPost-'+i
+      n.job='guard'
+      n._.sector=i
+      guards.push(n)
+    }
+    const weapons=[WEAPON.RIFLE,WEAPON.GATLING,WEAPON.HEAVY_SNIPER,WEAPON.ROCKET,WEAPON.GRENADE,WEAPON.AUTO_SHOTGUN]
+    for(const [i,weapon] of weapons.entries()){
+      for(const point of [{x:1582+i*21,z:-873},{x:1595+i*30,z:-699,y:-6},{x:1640+i*20,z:-348}]){
+        const item={...point,weapon}
+        w.seed.push(item)
+        w.spawnItem(item)
+      }
+    }
+  }
+  return ()=>{
+    const players=w.players.values()
+    let active=false
+    for(const p of players){
+      const inside=insidePost(p.x,p.z)
+      if(inside&&!p._.trespass&&p.hp&&!p.bot)w.notice(p.id,'闖入軍事警戒區 · 守軍已開火，利用牆面掩護')
+      p._.trespass=inside
+      if(p.x>1310&&p.z> -1400&&p.z<0)active=true
+    }
+    if(active&&!deployed)deploy()
+    if(w.time<next)return
+    next=w.time+.42
+    const humans=[...w.players.values()]
+    for(const n of guards)n._.asleep=n.hp>0&&!n.hit&&!n._.tumble&&!humans.some(p=>distance(n,p)<178)
+    for(const p of humans){
+      const x=p.x< -620?-1103:p.x< -155?-205:-106.46
+      if(abs(p.x-x)>94)continue
+      for(let k=Math.round(p.z/84)-1;k<=Math.round(p.z/84)+1;k++){
+        const z=k*84+36,id=x+'_'+k
+        if(abs(z)>1980||x===-205&&z>1150||fishers.has(id)||[432,840,-480,-864].some(b=>abs(b-z)<14))continue
+        const pos={x,z,y:0,yaw:x===-205?Math.PI/2:-Math.PI/2}
+        if(!w.free({},pos,null,.54))continue
+        const n=npc('ped',pos)
+        n.id='nFish-'+id
+        if(n.form==='egg')n.form='mouse'
+        n.job='sailor'
+        n._.angler=true
+        fishers.set(id,n)
+      }
+    }
+    for(const n of fishers.values())n._.asleep=n.hp>0&&!n._.fear&&!n._.tumble&&!humans.some(p=>distance(n,p)<164)
+  }
+}
+
+export function guardDuty(w,n,dt){
+  const m=n._
+  const p=nearest(n,w.players.values(),69,a=>a.hp&&(m.postSite==='abyss'?a.abyss&&a.y< -38&&(a.z<86||w.repairAt>w.time):m.postSite?.id==='lab'?w.labAlarm>w.time&&a._.lab&&abs(a.y-n.y)<3:m.indoor?a._.lab:a._.trespass)&&abs(a.y-n.y)<13)
+  if(!p){
+    if(distance(n,m.home)>1)w.moveNpc(n,angle(n,m.home),1.6,dt,'walk')
+    else action(n,'idle')
+    return
+  }
+  const yaw=angle(n,p)
+  n.yaw=wrap(n.yaw+clamp(wrap(yaw-n.yaw),-5*dt,5*dt))
+  if(m.cooldown||abs(wrap(n.yaw-yaw))>.19){
+    if(n.action!=='shoot'||n.age>.24)action(n,'aim')
+    return
+  }
+  const dir=direction(yaw+.024*sin(m.sector+w.time*3.71),atan2(p.y+(p.crouch?.63:1)-n.y-1.13,distance(n,p)))
+  const origin=eyes(n,1.13),{target,end,part}=w.trace(n,origin,dir,69)
+  m.cooldown=1.21+.14*(m.sector%4)
+  if(target?.role)return
+  action(n,'shoot',true)
+  const glass=w.shot(n,WEAPON.PISTOL,origin,end,target)
+  // A shared hit interval prevents a line of guards dealing a one-tick kill.
+  if(p._.guardHit>w.time)return
+  if(target===p&&!p.vehicle)w.hurt(p,6*glass,n,yaw,{weapon:WEAPON.PISTOL,point:end,part})
+  else if(target?.seats&&target.id===p.vehicle)w.dent(target,14,n,undefined,'bullet')
+  else return
+  p._.guardHit=w.time+.78
+}
+
+export function angling(w,n,dt){
+  const p=n._.home
+  if(distance(n,p)>.27)w.moveNpc(n,angle(n,p),1.44,dt,'walk')
+  else {
+    n.yaw=p.yaw
+    action(n,'fish')
+  }
+}

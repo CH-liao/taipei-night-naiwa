@@ -4,6 +4,7 @@ import {circuits,terrain,decor} from './public/world-regions.js'
 import {ground} from './public/map.js'
 import {blockedByWall} from './public/driving.js'
 import {vehicleStats} from './public/rules.js'
+import {streetGroups} from './neighbourhood-walks.js'
 import {streetLife} from './street-life.js'
 
 // Each room owns its residents. Keep dormant sectors in memory, including
@@ -33,7 +34,7 @@ function trafficLanes(){
 const lanes=patrols.concat(trafficLanes())
 export function cityLife(world,npc,car,atPath){
   let next=0
-  const visitors=streetLife(world,npc)
+  const visitors=streetLife(world,npc),walkers=streetGroups(world,npc)
   const residents=new Map()
   const origins=new Map()
   function populate(lane,index){
@@ -114,5 +115,6 @@ export function cityLife(world,npc,car,atPath){
       for(const a of group)a._.asleep=!awake
     }
     visitors(players)
+    walkers(players)
   }
 }

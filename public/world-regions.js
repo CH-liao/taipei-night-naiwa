@@ -1,12 +1,17 @@
+import {marineDeck} from './abyss.js'
+import {buildSites} from './site-layout.js'
+import {siteFloor,siteAt,poolAt} from './exploration.js'
+import {buildRing,resort} from './outer-ring.js'
+import {insidePost,buildPost,postFloor} from './east-post.js'
 import {airportServices} from './airport-services.js'
 // Metres. Shared footprints and analytic surfaces, independent of the render cache.
 import {wetAt,worldBounds} from './world-coast.js'
-import {buildFrontier,frontierRegion,cutY,inCut,spurY,spurs,viaductY,extensionHeight} from './frontier.js'
+import {buildFrontier,ridgeHeight,frontierRegion,cutY,inCut,spurY,spurs,viaductY,extensionHeight} from './frontier.js'
 export {worldBounds}
 export const riverZ=[-864,-480,432,840]
 export const riverAt=wetAt
 export const onBridge=(x,z)=>x>=-336&&x<=0&&riverZ.some(k=>Math.abs(k-z)<=9)
-export const submerged=(x,z,y=0)=>riverAt(x,z)&&!(onBridge(x,z)&&y>=5)
+export const submerged=(x,z,y=0)=>riverAt(x,z)&&marineDeck(x,z,y)==null&&!(onBridge(x,z)&&y>=5)&&!siteAt(x,z)?.sea||!!poolAt(x,z)
 import {installStreetDetail} from './street-detail.js'
 import {installPlazas,plazaSurface} from './plaza-sites.js'
 import {placementIndex} from './placement-index.js'
@@ -34,6 +39,12 @@ export const districts=[
   ['parkland','夜線未來樂園',42,-779]
 ].map(([tag,name,x,z])=>({tag,name,x,z}))
 export function regionAt(x,z){
+  if(x>1512&&x<1718&&Math.abs(z+1444)<62)return {tag:'lab',name:'UFO 外星飛船研究中心',x:1616,z:-1444}
+  const site=siteAt(x,z)
+  if(site&&!site.existing)return {tag:'explore',name:site.name,x:site.x,z:site.z}
+  if(insidePost(x,z))return {tag:'fort',name:'東衛聯合基地',x:1670,z:-624}
+  const trip=resort(x,z)
+  if(trip&&!riverAt(x,z))return {tag:trip[0],name:trip[1],x,z}
   if(Math.abs(x)>1000||Math.abs(z)>1000)return frontierRegion(x,z)
   if(x>=-96&&x<=192&&z>=-960&&z<=-672)return districts[16]
   if(x>288&&x<480&&z>336&&z<528||x>=-86&&x<=-10&&z>=299&&z<=326)return districts[12]
@@ -71,7 +82,7 @@ export const stationBed=z=>-6*ramp(87-abs(z+480),48)
 export function terrain(x,z){
   if(Math.abs(x)>1000||Math.abs(z)>1000)return extensionHeight(x,z)
   if(x>=394&&x<=470&&z>=210&&z<=270)return arenaFloor(x,z)??0
-  if(x>576&&z>528)return min((x-576)*.22,(z-528)*.21,77)
+  if(x>576&&z>528)return ridgeHeight(x,z)
   if(x< -576&&z< -480)return min((-x-576)*.135,(-z-480)*.11,36)*(1+.08*sin(x/54)*cos(z/60))
   if(inStationCut(x,z))return stationBed(z)
   return 0
@@ -79,9 +90,9 @@ export function terrain(x,z){
 // Leave the crossing at grade. Rejoin the existing deck before the campus underpass.
 export function bridgeY(x){
   const d=min(x+336,-x)
-  return d<24?max(0,d-12)/6:min(6,d/12)
+  return min(13.2,max(0,d-12)*.22)
 }
-export const bridgeGrades=[{center:18,width:12,slope:1/6},{center:48,width:48,slope:1/12}]
+export const bridgeGrades=[{center:42,width:60,slope:.22}]
 export const expressY=z=>8*min(ramp(768-abs(z),87),1)
 // Analytic approach slabs are drawn on a grade and are not axis-aligned
 // walls. Use the lowest point over the player's radius, including at the
@@ -114,6 +125,7 @@ export const parking=[
   {x:432,z:672,name:'松庭社區地下停車場'}
 ]
 export function basement(x,z){
+  if(x>1500)return postFloor(x,z)
   if(x<408||x>744)return
   for(const p of parking){
     const dx=abs(x-p.x),dz=z-p.z
@@ -122,6 +134,8 @@ export function basement(x,z){
   }
 }
 export function surface(x,z,previous){
+  const deck=siteFloor(x,z,previous)
+  if(deck!=null)return deck
   if(x>1130&&x<1270&&abs(z)>11&&abs(z)<96&&previous>=spurY(z)-.85&&
     spurs.some(s=>abs(x-s.x)<=7&&z*s.side>0))return spurY(z)
   if(inCut(x,z)){
@@ -147,7 +161,7 @@ export function surface(x,z,previous){
   if(x>=384&&x<=480&&z>=192&&z<=288)return arenaSurface(x,z,previous)??terrain(x,z)
   if(x>=289&&x<=334&&z>=-696&&z<=-678.8)return boardingFloor(x,z,previous)
   const floor=basement(x,z)
-  if(floor!=null)return floor===-4.2&&previous>=-.85?0:floor
+  if(floor!=null)return (floor===-4.2||floor===-6)&&previous>=-.85?0:floor
   if(onBridge(x,z)){
     const h=bridgeY(x)
     // Entering a ramp from the side must preserve the lower road. A body
@@ -204,7 +218,7 @@ for(const z of zs)for(const [a,b] of edges(xs))link(a,z,b,z)
 for(const z of [-48,48])road(288,z,384,z)
 for(const z of riverZ){
   road(-336,z,0,z,18,'bridge')
-  solid(-168,z,192,18,.76,5.24,'deck')
+  solid(-168,z,192,18,.76,12.44,'deck')
   for(const s of [-1,1]){
     for(let x=-318;x< -12;x+=12){
       const n=bridgeY(x-6)===bridgeY(x+6)?1:4
@@ -213,8 +227,8 @@ for(const z of riverZ){
         solid(u,z+s*8.92,12/n,.32,1.12,bridgeY(u)-.35,'rail')
       }
     }
-    for(const x of [-236,-84])solid(x,z+s*6,2,2,6)
-    for(const x of [-217,-121])solid(x,z+s*8.9,2,1.4,17,0,'pylon')
+    for(const x of [-236,-84])solid(x,z+s*6,2,2,13.2)
+    for(const x of [-217,-121])solid(x,z+s*8.9,2,1.4,24.2,0,'pylon')
   }
 }
 road(-448,-768,-448,768,20,'express')
@@ -288,7 +302,7 @@ for(let i=0;i<6;i++){
   for(let x=651;x<=940;x+=12){
     // A single 12 m panel could leave an 87 cm gap at the foot of
     // a switchback. Subdivide only where the retaining wall climbs.
-    const edge=z+5.2,n=terrain(x+6,edge)-terrain(x-6,edge)>.24?6:1
+    const edge=z+5.2,n=abs(terrain(x+6,edge)-terrain(x-6,edge))>.24?6:1
     for(let j=0;j<n;j++){
       const u=x-6+(j+.5)*12/n
       solid(u,edge,12/n,.3,.98,terrain(u,edge)-.3,'rail')
@@ -364,9 +378,14 @@ for(const [l,r] of edges(xs))for(const [n,s] of edges(zs)){
       sign(x,z+22,6,tag==='port'?'貨櫃集散站':'南港機械廠')
     }else for(let k=-1;k<=1;k++)for(const side of [-1,1]){
       if(depth<60&&k)continue
+      if(k===0&&side===1&&depth>60){
+        decor.push({kind:'outpost',part:'yard',x,z,y:0})
+        solid(x,z,60,2.4,2,17,'crane')
+      }
       // Reserve a clear gap for the crane mast in the narrow port lots.
       const shift=tag==='port'&&r===-256&&side===1&&!k?3:0
-      solid(x+side*17-shift,z+k*13,18,6,3+3*(roll()>.5),0,'crate')
+      const stack=solid(x+side*17-shift,z+k*13,18,6,3+3*(roll()>.5),0,'crate')
+      if(!k&&depth>60)solid(x+side*25.52-shift,z,1.4,1.6,17-stack.h,stack.h,'crane')
     }
     if(tag==='industry')industrialLot(solid,x,z,depth)
     if(tag==='port'&&r===-256){
@@ -503,7 +522,9 @@ export function crossesRoad(x,z,r){
 }
 for(const t of decor)if(t.kind==='tree'){
   const width=.32*t.scale
-  solid(t.x,t.z,width,width,2.5*t.scale,t.y,'treeTrunk')
+  const low=min(t.y,...[-1,1].flatMap(i=>[-1,1].map(j=>terrain(t.x+i*width/2,t.z+j*width/2))))
+  t.y=low
+  solid(t.x,t.z,width,width,2.5*t.scale,low,'treeTrunk')
 }
 if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 let lampId=0,nearSolid=placementIndex(solids)
@@ -540,4 +561,6 @@ nearSolid=null
 const reserves=installParkIndustry(streetscape)
 if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 installStreetDetail(streetscape,reserves)
-buildFrontier(streetscape)
+buildFrontier(streetscape,()=>buildRing(streetscape))
+buildPost(streetscape)
+buildSites(decor)

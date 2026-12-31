@@ -8,6 +8,10 @@ const noop=()=>{}
 // still needs its full lot, including all the separate upper setbacks.
 const foundations=new WeakMap(),lots=new WeakMap()
 export const foundation=b=>foundations.get(b)??b
+export function shellFoundation(source,face){
+  foundations.set(source,face)
+  lots.set(face,source)
+}
 export const sourceLot=b=>lots.get(b)??b
 export function indexLot(b,walls){
   const {style,base}=b

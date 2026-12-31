@@ -163,7 +163,7 @@ test('campus labels survive a busy overview and radar rotation, paths and fields
 test('P search, scale, locate and set route across the new edges',t=>{
   const {room,elements,text,click,show}=atlas(t)
   const {chartSearch:q,chartGo:go,chartPin:pin,chartResults:results}=elements
-  assert.equal(room.atlas.size,3180)
+  assert.equal(room.atlas.size,4240)
   assert.ok(text.includes('500 m'))
   for(const term of ['市長競選區','台科大','臺大','軍港','空軍基地','松山東航廈','南港重工','象山雲海']){
     q.value=term;q.oninput()
@@ -178,12 +178,12 @@ test('P search, scale, locate and set route across the new edges',t=>{
   q.value='不存在地點';q.oninput()
   assert.ok(pin.disabled&&go.disabled)
   assert.equal(elements.zoom?.onclick,undefined)
-  show(0,0,3180)
+  show(0,0,4240)
   assert.ok(text.includes('市長競選區')&&text.includes('台北車站'))
   click({x:-1450,z:-1440})
   assert.ok(room.pin.x< -1400&&room.pin.z< -1400)
   const pinBefore=room.pin
-  show(0,0,4200)
-  click({x:1750,z:1630})
+  show(0,0,5200)
+  click({x:2150,z:2130})
   assert.equal(room.pin,pinBefore)
 })

@@ -1,6 +1,6 @@
 import { bounds, district, ground, nearbyPoles, nearbyWalls, parked, docks, spawns, walks,
   shops, venues, warehouse, marinas, expressRoads, water, deliveries } from './map.js'
-import { supplySites, riverZ, expressY, decor, parking, crossesRoad } from './world-regions.js'
+import { bridgeY, supplySites, riverZ, expressY, decor, parking, crossesRoad } from './world-regions.js'
 import { arenaCaches, districtShops } from './arena.js'
 import { groups } from './arsenal.js'
 import { streetProps } from './roadside.js'
@@ -214,7 +214,7 @@ for(const z of [-576,-384,-192,0,192,336,528]){
   add({x:-455,y:0,z:z+7.8,tag:'bridge',access:{x:-455,y:0,z}})
 }
 for(const z of riverZ){
-  add({x:-149,y:6,z:z+6.5,tag:'bridge',region:'淡水河濱',access:{x:-149,y:6,z}})
+  add({x:-149,y:bridgeY(-149),z:z+6.5,tag:'bridge',region:'淡水河濱',access:{x:-149,y:bridgeY(-149),z}})
 }
 // Append to the existing 1,317 sites. Keep every existing health/armour
 // approach, ammunition location and id stable. Pair selected street sites
@@ -258,4 +258,12 @@ for(const s of districtShops){
 }
 for(const p of supplySites)if(p.expansion)place(p)
 if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
+// Append after the legacy addresses so their persistent identifiers stay stable.
+for(const [x,z,type] of [[-828,-1584,'aid'],[-744,-1844,'sniper'],[1410,1845,'sniper'],[1848,1200,'aid'],
+  [1425,1770,'aid'],[1210,1698,'vest'],[1646,235,'patch'],[1761,266,'belt'],[1900,414,'rocket'],
+  [-842,-1735,'aid'],[192,1718,'vest'],[134,1790,'plate'],[392,1588,'vest'],[580,-1557,'rifle'],
+  [1024,-1553,'rocket'],[1608,-1492,'suit'],[1746,-1392,'aid'],[1852,-852,'belt'],[1524,-616,'vest'],
+  [1900,-1330,'rifle'],[1652,130,'plate'],[316,-1558,'patch'],[-1072,-1830,'vest'],[40,-1832,'aid']]){
+  add({x,z,y:ground(x,z),tag:type==='rocket'||type==='belt'?'industry':'street',type})
+}
 Object.freeze(supplyPoints)

@@ -35,7 +35,7 @@ for(const [fleet,step,fresh] of [[roadSpecs,drive,land],[craftSpecs,fly,sky]]){
     assert.ok(Math.abs(a.speed-boosted)<1,'release has bounded speed change')
     // Exercise simultaneous brake and lift commands independently of key bindings.
     const hop=['buggy','military','dirtbike','mammoth'].includes(kind)
-    const brakes=step===drive&&!hop||kind==='maglev'||kind==='boat'||(fleet[kind].marine&&kind!=='sub')
+    const brakes=step===drive&&!hop||kind==='maglev'||kind==='lumen'||kind==='kraken'||kind==='boat'||(fleet[kind].marine&&kind!=='sub'&&kind!=='kraken')
     for(const i of [{z:0},{z:-1},{z:1,brake:true,jump:true}]){
       const normal=structuredClone(b),held=structuredClone(b)
       step(normal,i,dt);step(held,{...i,sprint:true},dt)

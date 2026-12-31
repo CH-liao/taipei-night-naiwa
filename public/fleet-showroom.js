@@ -10,9 +10,9 @@ const aisles={
   '市區與越野':'sedan taxi patrol suv buggy military mammoth fang',
   '機車':'bike superbike naked dirtbike cruiser motogp',
   '機庫':'heli jet stealth b2 gunship bizjet tandem vtol mirage',
-  '特殊載具':'mech railtank spider skyfort ufo2 ufo hoverbike skycar jetpack maglev hovercar amphibian hive',
-  '碼頭':'boat jetski yacht catamaran sub frigate',
-  '重型車':'tank armored apc semi bus firetruck ambulance excavator salvo'
+  '特殊載具':'mech railtank spider skyfort ufo2 ufo hoverbike skycar jetpack maglev hovercar amphibian hive tractor lumen invert',
+  '碼頭':'boat jetski yacht catamaran sub frigate seawolf storm',
+  '重型車':'tank armored apc semi bus firetruck ambulance excavator salvo falcon'
 }
 const summary={
   apex:'中置雙座，四輪驅動與中高速增壓',viper:'賽道煞車與固定大尾翼',nova:'電動四驅，單速直接傳動',
@@ -25,7 +25,7 @@ export function showroom(me,act,dialog,panel){
   const categories=Object.keys(aisles)
   dialog('夜線車行',`<section id="garage">
     <header><select aria-label="展示區">${categories.map(k=>'<option>'+k+'</option>').join('')}</select>
-    <span>持有 ${me.garage.length} / ${Object.keys(fleetSpecs).length}　<b>${price(me.money)}</b></span></header>
+    <span>持有 ${me.garage.length} / ${Object.values(fleetSpecs).filter(s=>!s.facility).length}　<b>${price(me.money)}</b></span></header>
     <nav aria-label="車款"></nav>
     <article><div class="turntable"><canvas aria-label="拖曳旋轉載具"></canvas><small>拖曳旋轉</small></div>
     <div class="vehicle-info"></div><div class="offers"></div></article>

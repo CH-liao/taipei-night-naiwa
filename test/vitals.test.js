@@ -14,7 +14,7 @@ const {PI,atan2,hypot}=Math
 const uniforms={office:12,runner:24,tea:36,courier:48}
 const jobs=['ped','clerk','dealer','driver','rider','passenger','cop','swat','vendor',...Object.keys(uniforms)]
 function stage(job,weapon,distance=1.34){
-  const w=new World(),p=w.add('p1','甲'),style=uniforms[job]
+  const w=new World(undefined,()=>.8),p=w.add('p1','甲'),style=uniforms[job]
   const q=job?w.npcs.find(n=>style?n.variant>=style&&n.variant<style+12&&n.role==='ped':n.role===job):w.add('p2','乙')
   w.vehicles=[];w.craft=[];w.shops=[];w.npcs=job?[q]:[];w.actors=[p,q]
   // The raw damage cases need an unarmoured target regardless of spawn equipment.
@@ -73,7 +73,7 @@ for(const job of jobs)test(job+' · aimed head and chest hits respect the SMG he
 test('real moving seats clear after an aimed punch, baton swing or shot through the exposed side',()=>{
   for(const [role,seat] of [['driver',0],['passenger',1],['rider',0],['cop',0],['swat',0],['swat',1]])
     for(const weapon of [0,1,2])for(const [part,height] of [['chest',.81],['head',1.05]]){
-      const w=new World(),p=w.add('p1','甲')
+      const w=new World(undefined,()=>.8),p=w.add('p1','甲')
       const n=w.npcs.find(a=>a.role===role&&a.vehicle&&a.seat===seat)
       const v=w.vehicles.find(a=>a.id===n.vehicle)
       w.vehicles=[v];w.craft=[];w.npcs=w.npcs.filter(a=>a.vehicle===v.id);w.shops=[]

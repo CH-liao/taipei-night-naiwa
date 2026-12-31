@@ -1,3 +1,5 @@
+import {patrolSite} from './site-operations.js'
+import {guardDuty,angling} from './east-watch.js'
 import {busStop,crewTask} from './public/fleet-crew.js'
 import {journey,behindCounter} from './street-life.js'
 import {isMelee,smokeBetween} from './public/arsenal.js'
@@ -7,10 +9,11 @@ import {bearing} from './public/flight.js'
 import {crossing} from './public/obstacles.js'
 import {drive,carsTouch,blockedByWall} from './public/driving.js'
 import {signalAt,cityTime,businessOpen} from './public/urban.js'
+import {guestAction} from './park-life.js'
 import {clamp,distance,angle,wrap,cop,grid,directed,down,eyes,direction,clear,nearest,action} from './simulation-common.js'
 
 const {PI,abs,sin,cos,min,max,hypot,atan2} = Math
-const idle = ['tilt', 'chin', 'cheeks', 'belly', 'laugh', 'point', 'wave', 'stretch', 'cross', 'sit', 'jump', 'cheer', 'yawn']
+const idle = ['tilt', 'chin', 'cheeks', 'laugh', 'belly', 'laugh', 'point', 'wave', 'laugh', 'stretch', 'cross', 'sit', 'laugh', 'jump', 'cheer', 'yawn']
 const roofs = [...arcades.map(a=>a.canopy), ...busStops.map(a=>a.roof), ...marketRows.map(a=>a.roof)]
 const covered = n => roofs.some(r=>abs(n.x-r.x)<r.w/2 && abs(n.z-r.z)<r.d/2)
 const shelterSpots = [
@@ -166,7 +169,7 @@ export const withNpcAI=Base=>class extends Base {
     } else n.speed = Math.round(min(speed, hypot(n.x-x,n.z-z) / dt) * 100) / 100
     n.y = ground(n.x, n.z, n.y)
     const step = crossing(n.x,n.z,radius(n),this.poles,n.y)
-    if (Number.isFinite(step)) n.y = max(n.y,step)
+    if (step>0 && Number.isFinite(step)) n.y = max(n.y,step)
     action(n, name)
   }
 
@@ -406,11 +409,11 @@ export const withNpcAI=Base=>class extends Base {
       m.wait=1.45
       n.intent='noticed'
       action(n,['cheeks','wave','tilt','point'][n.variant%4])
-    } else if (!cop(n) && near && (near.action === 'jump' || near.action === 'dodge') && (!m.laughed || this.time > m.laughed + 6)) {
+    } else if (!cop(n) && near && (near.action === 'jump' || near.action === 'dodge') && (!m.laughed || this.time > m.laughed + 3.8)) {
       m.laughed = this.time
       m.greeting = true
       m.wait = 2.4
-      action(n, n.variant % 2 ? 'laugh' : 'point')
+      action(n, n.variant % 5 ? 'laugh' : 'point')
     } else if (near && !m.greeting && !cop(n)) {
       m.greeting = true
       m.greetAt = this.time
@@ -461,7 +464,9 @@ export const withNpcAI=Base=>class extends Base {
       }
     }
     if (!cop(n) && m.walkTime <= 0) {
-      action(n, idle[m.cycle++ % idle.length])
+      const routine=m.routine
+      const gestures=routine&&m.cycle%2?routine:idle
+      action(n,gestures[m.cycle++%gestures.length])
       const {rush,lull}=this.weather
       m.wait = n.action === 'jump' ? .65 : 2.4 + 3.7*lull - 1.28*rush
       m.walkTime = 3 + m.cycle % 5 + rush*3 - lull
@@ -692,7 +697,7 @@ export const withNpcAI=Base=>class extends Base {
     m.delayedLook=n.gaze
     if (n.role==='ped') {
       if (n.carry && this.time>m.carryUntil) n.carry=null
-      n.umbrella=!m.fear&&!n.vehicle&&this.weather.rain>.27+.067*(n.variant%5)&&!m.trip?.sheltered&&!covered(n)
+      n.umbrella=n.form!=='egg'&&!m.angler&&!m.fear&&!n.vehicle&&this.weather.rain>.27+.067*(n.variant%5)&&!m.trip?.sheltered&&!covered(n)
       this.spacePedestrian(n,dt)
     }
   }
@@ -726,6 +731,10 @@ export const withNpcAI=Base=>class extends Base {
     if (m.stun||n.webbed) return
     if (n.hit > .15 || (n.action === 'exit' && n.age < .3) || (n.action === 'stand' && n.age < .7)) return
     if (n.action === 'surprise' && n.age < .24) return
+    if(n.job==='guard')return guardDuty(this,n,dt)
+    if(m.indoor)return patrolSite(this,n,dt)
+    if(m.parkRole&&!m.fear)return guestAction(this,n,dt)
+    if(m.angler&&!m.fear)return angling(this,n,dt)
     if (cop(n) && this.police(n, dt)) return
     if (m.reserve) {
       if (distance(n, m.home) > .6) this.moveNpc(n, angle(n, m.home), 2.4, dt, 'jog')

@@ -565,9 +565,9 @@ function stall({x,z,text,part,i=0},kit){
   // Booth windows, a balloon rack and distinct counters for the foods.
   if(ticket){
     for(const s of sides){
-      box(x+s*1.12,1.98,z+1.44,2.12,1.25,.09,0x2f5564)
+      box(x+s*1.12,1.38,z+1.44,2.12,.19,.09,0x2f5564)
       light(x+s*1.12,1.4,z+1.5,.83,.19,.15,gold)
-      round(x+s*1.12,1.86,z+1.51,.36,.35,.09,steel)
+      round(x+s*1.12,1.51,z+1.51,.36,.35,.09,steel)
     }
   }else if(i>=6){
     // Two kiosks frame a lantern arcade. Keep the low point above the signs.

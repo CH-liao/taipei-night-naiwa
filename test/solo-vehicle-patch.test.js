@@ -137,7 +137,7 @@ test('B-2 lens tracks simulated release, blast and safe height',()=>{
   const g=w.projectiles.pop()
   for(let t=0;t<420&&w.projectileStep(g,dt);t++){}
   near(g.x,impact.x,.1)
-  assert.equal(w.events.find(e=>e.type==='boom').radius,22)
+  assert.equal(w.events.find(e=>e.type==='boom').radius,17.6)
 })
 test('100 ms rewind excludes own hull and crew and respects current cover',()=>{
   const {w,p,v}=setup('tank')

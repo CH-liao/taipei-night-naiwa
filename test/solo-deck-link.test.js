@@ -82,7 +82,7 @@ test('link lasts 60s, permits pitch after launch and ends safely at boundaries',
   tick()
   assert.ok(!ship.linkPilot&&!ship.linkRocket&&ship.deckWait<1e-6)
   const edge=sortie()
-  edge.g.x=2000;edge.tick()
+  edge.g.x=2500;edge.tick()
   assert.ok(!edge.ship.linkPilot&&!edge.world.projectiles.length)
 })
 for(const hz of [15,20,30])test('linked missile interpolates position and optical axis at '+hz+' Hz',()=>{

@@ -1,3 +1,5 @@
+import {waveHeight} from './public/splash-park.js'
+import {poolAt} from './public/exploration.js'
 import {wetAt,channelBounds,west} from './public/world-coast.js'
 import {onBridge} from './public/world-regions.js'
 import {bounds,water,marinas,ground,nearbyWalls,walls} from './public/map.js'
@@ -165,8 +167,11 @@ function open(world,p,q){
 }
 
 export function enterWater(world,p,force=1){
-  p._.entryDepth=clamp(p.y-waterline,0,1.14)
-  land(p,waterline+p._.entryDepth)
+  p._.entryImpulse=clamp(force,.55,2.5)
+  p._.grip=false
+  const line=poolAt(p.x,p.z)?-1.06:waterline
+  p._.entryDepth=clamp(p.y-line,0,1.14)
+  land(p,line+p._.entryDepth)
   Object.assign(p,{swimming:true,skydive:false,canopy:null,chuteTime:null,parachute:false,rescue:0,climb:0,action:'swim',age:0,
     aim:false,crouch:false,reload:0,primed:false,charge:0})
   Object.assign(p._,{descent:null,deploy:false,jump:false,press:null,swing:null,dodge:0,ascent:null})
@@ -176,6 +181,15 @@ export function enterWater(world,p,force=1){
 // A low bank is reachable with either hand. Never use the nearest marina
 // as the exit: the player must pull over the particular lip they touched.
 function bankPlan(world,p){
+  const pool=poolAt(p.x,p.z)
+  if(pool){
+    const r=Math.hypot(p.x-pool[0],p.z-pool[1])
+    if(r<9.7)return
+    const dir=(p.x-pool[0])/r,dz=(p.z-pool[1])/r
+    const end={x:pool[0]+dir*13.4,z:pool[1]+dz*13.4,y:0}
+    if(open(world,p,end)&&world.free(p,end))return {x:p.x,y:p.y,z:p.z,dir,dz,end}
+    return
+  }
   const b=channelBounds(p.x,p.z),westRiver=b.minX===left
   const lo=westRiver?westLip(p.z):b.minX
   const edges=[[lo-p.x,0,-1],[b.maxX-p.x,0,1],[b.minZ-p.z,-1,0],[b.maxZ-p.z,1,0]]
@@ -186,7 +200,7 @@ function bankPlan(world,p){
   const x=dir<0?b.minX-.46:dir>0?b.maxX+.46:p.x,z=dz<0?b.minZ-.46:dz>0?b.maxZ+.46:p.z
   const y=ground(x,z,0)
   if(!inland(x,z)||y-channel.y>1.08||y-channel.y<-.05)return
-  const plan={x:p.x,y:p.y,z:p.z,dir,end:{x,y,z}}
+  const plan={x:p.x,y:p.y,z:p.z,dir,dz,end:{x,y,z}}
   // Sweep both the head room during the pull and the landing footprint.
   for(let j=0;j<=16;j++)if(!open(world,p,climbPoint(plan,j/16)))return
   if(!world.free(p,{x,y,z}))return
@@ -194,12 +208,14 @@ function bankPlan(world,p){
 }
 function pullUp(world,p,dt){
   const m=p._,i=m.input
-  if(!m.ascent&&i.jump&&!p.hit&&!p.rescue)m.ascent=bankPlan(world,p)
+  const requested=m.grip||i.jump
+  m.grip=false
+  if(!m.ascent&&requested&&!p.hit&&!p.rescue)m.ascent=bankPlan(world,p)
   const plan=m.ascent
   if(!plan)return false
   const progress=min(1,(p.climb||0)+dt/climbSeconds)
   const at=climbPoint(plan,progress)
-  if((!i.jump&&progress<.54)||p.hit||!open(world,p,at)||!open(world,p,plan.end)){
+  if(p.hit||!open(world,p,at)||!open(world,p,plan.end)){
     // If a vehicle moves over the exit while the swimmer is rising, stay
     // on the water side instead of slipping through or landing inside it.
     if(open(world,p,plan))Object.assign(p,{x:plan.x,y:plan.y,z:plan.z})
@@ -207,12 +223,15 @@ function pullUp(world,p,dt){
     p.climb=0
     return false
   }
-  p.yaw=plan.dir*PI/2
+  p.yaw=Math.atan2(plan.dir,plan.dz)
   if(progress>=1-1e-8){
     arrive(p,plan.end)
     m.jumpHeld=!!i.jump
   }else{
-    if(!p.climb)p.age=0
+    if(!p.climb){
+      p.age=0
+      world.events.push({type:'splash',id:p.id,x:p.x,y:channel.y,z:p.z,force:.56})
+    }
     Object.assign(p,at,{climb:progress,speed:0,action:'climb'})
   }
   return true
@@ -252,7 +271,7 @@ export function emergencyExit(world,p,v){
 // speed and clearance checks, but do not treat that cushion as high flight.
 export function atRestHeight(v){
   if(v?.grounded)return true
-  if(v?.kind!=='maglev'||abs(v.vy)>.1)return false
+  if(v?.kind!=='maglev'&&v?.kind!=='lumen'||abs(v.vy)>.1)return false
   const gap=v.y-ground(v.x,v.z,v.y)
   return gap>=0&&gap<.43
 }
@@ -262,7 +281,7 @@ export function craftExit(world,p,urgent=false,animate=false){
   if(!v)return
   const leave=spot=>animate?world.beginTransfer(p,v,p.seat,spot):world.leave(p,spot)
   const spot=atRestHeight(v)&&abs(v.speed)<=3&&world.exitSpot(p,v)
-  if(spot&&v.kind==='maglev'){
+  if(spot&&(v.kind==='maglev'||v.kind==='lumen')){
     spot.y=ground(spot.x,spot.z,v.y)
     if(abs(spot.y-v.y)<.55&&world.free(p,spot))return leave(spot)
   }else if(spot)return leave(spot)
@@ -461,13 +480,36 @@ export function specialMovement(world,p,dt){
   const before={x:p.x,y:p.y,z:p.z}
   if(swim){
     if(pullUp(world,p,dt))return true
+    const pool=poolAt(p.x,p.z)
+    if(pool){
+      const flow=pool[0]===234&&pool[1]===1704?(p.ring?.45:.17)*dt:0
+      const u=p.x+dx-pool[0]+(p.z-pool[1])*flow,v=p.z+dz-pool[1]-(p.x-pool[0])*flow
+      const k=Math.min(1,11.7/Math.max(.01,Math.hypot(u,v)))
+      dx=pool[0]+u*k-p.x;dz=pool[1]+v*k-p.z
+      p.y=-1.06+.11*sin(p.age*3.6+p.x*.29)+(m.entryDepth||0)*Math.exp(-p.age*7)
+      if(p.ring){
+        const d=Math.hypot(u,v)
+        const push=(8-d)*dt*1.35
+        dx+=d>.1?push*u/d:push;dz+=d>.1?push*v/d:0
+        p.y+=.46
+      }
+      if(pool[0]===234&&pool[1]===1770){
+        p.y+=waveHeight(world.time,p.z)
+        dz+=Math.cos(world.time*2.8+p.z*.68)*dt*1.3
+      }
+      if(p.age<.78)p.y-=(m.entryImpulse||0)*.2*sin(p.age*8)
+    }else{
     const b=channelBounds(p.x,p.z,.36,.45)
     const lo=b.minX===left?westLip(p.z):b.minX
     dx=clamp(p.x+dx,lo+.36,b.maxX-.36)-p.x
     dz=clamp(p.z+dz,b.minZ+.45,b.maxZ-.45)-p.z
     if(b.minX===left&&p.x+dx<westLip(p.z+dz)+.36)dz=0
     p.y=waterline+.033*sin(p.age*4.7)+(m.entryDepth||0)*Math.exp(-p.age*7)*cos(9*p.age)
-    if(p.age>.75)m.entryDepth=0
+    if(p.age<.78){
+      const t=p.age/.78
+      p.y-=(m.entryImpulse||0)*.22*sin(t*2*PI)*(1-t)**2
+    }else m.entryDepth=0
+    }
   }
   for(const [axis,offset] of [['x',dx],['z',dz]]){
     if(!offset)continue

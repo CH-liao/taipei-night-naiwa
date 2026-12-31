@@ -1,3 +1,6 @@
+import {wetAt} from './world-coast.js'
+import {weightless,seabed} from './abyss.js'
+import {siteFloor} from './exploration.js'
 import {cornerDistance} from './sky-collision.js'
 import {trackTop} from './rides.js'
 import {boothAt,onDuty} from './market-sites.js'
@@ -137,11 +140,14 @@ export const craftSpecs={...craftStats,...newCraft,
   ufo2:{name:'UFO（2）',ability:'重力黑洞彈 · 冷卻 4.5 秒',w:6.4,d:5.8,height:3.38,seatX:0,seatY:1.02,seatZ:.34,seats:1,hp:400,speed:255/3.6,mass:1700,price:190000}
 }
 export const marine=kind=>kind==='boat'||!!craftSpecs[kind]?.marine
-export const twoWheeler=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||kind==='maglev'||kind==='hoverbike'
+export const twoWheeler=kind=>kind==='bike'||!!roadSpecs[kind]?.bike||kind==='lumen'||kind==='maglev'||kind==='hoverbike'
 export const canUseRiderGun=kind=>twoWheeler(kind)&&kind!=='hoverbike'
 export const riding=kind=>twoWheeler(kind)||kind==='jetski'
 export const riderEye=1.06
-export const fleetSpecs={...roadModels,...craftSpecs,...titanRoad}
+// Keep every historical garage index stable. New models are append-only.
+const {falcon,tractor,storm,...legacyRoad}=roadModels
+const {voidwalker,seawolf,lumen,invert,kraken,...legacyCraft}=craftSpecs
+export const fleetSpecs={...legacyRoad,...legacyCraft,...titanRoad,seawolf,falcon,storm,tractor,voidwalker,lumen,kraken,invert}
 // Effective straight-line service limits (m/s²) on level, dry tarmac.
 // The track cars gain additional downforce at speed in the tyre solver.
 const serviceLimit={
@@ -268,15 +274,28 @@ export function entrySeat(p,v,players,mode){
   return seat
 }
 export function nearestCar(p,vehicles,craft,players,mode){
+  return vehicleActionTarget(p,vehicles,craft,players,mode,false)
+}
+
+// Only explicit interaction can right a vehicle. Spawn and boarding probes
+// must still reject inverted bodies, even when a free seat is reachable.
+export function vehicleActionTarget(p,vehicles,craft,players,mode,allowRighting=true){
   let best,range=Infinity
   for(const v of mobileBodies(vehicles,craft)){
+    if(v.roll){
+      if(!allowRighting||!v.hp||v.sinking||v.expired||v.destroyed||v.seats.some(Boolean)||
+         Math.abs(p.y-v.y)>=1.5||Math.abs(v.x-p.x)>4||Math.abs(v.z-p.z)>4)continue
+      const d=Math.hypot(p.x-v.x,p.z-v.z)
+      if(d<4&&d<range&&reachable(p,v,1.1,1.1)&&reachable(p,v,.28,.28)){range=d;best=v}
+      continue
+    }
     const special=craftSpecs[v.kind]
     const radius=special?.price?Math.max(marine(v.kind)?5.5:3.4,special.w/2+2.5,special.d/2+(v.kind==='skyfort'?1.35:.4)):
       special?(v.kind==='boat'||v.kind==='jet'?5.5:v.kind==='heli'?4.5:3.4):Math.max(3.4,(titanRoad[v.kind]?.w||0)/2+1.15,(newRoad[v.kind]?.d||0)/2+.95)
-    if(Math.abs(v.x-p.x)>radius||Math.abs(v.z-p.z)>radius||!v.hp||v.roll||Math.abs(p.y-v.y)>=1.5)continue
-    if(special?!v.grounded||Math.abs(v.speed)>3:Math.hypot(v.speed,v.lateral||0)>11)continue
+    if(Math.abs(v.x-p.x)>radius||Math.abs(v.z-p.z)>radius||!v.hp||Math.abs(p.y-v.y)>=1.5)continue
+    if(special?!v.grounded&&!(v.berth&&Math.abs(v.y+43)<1&&Math.abs(v.z-125)<3&&Math.abs(v.x+1450)<12)||Math.abs(v.speed)>3:Math.hypot(v.speed,v.lateral||0)>11)continue
     const d=Math.hypot(p.x-v.x,p.z-v.z)
-    if(v.sinking||d>radius||p.swimming&&!marine(v.kind)&&v.kind!=='amphibian')continue
+    if(v.sinking||d>radius||p.swimming&&!marine(v.kind)&&v.kind!=='storm'&&v.kind!=='amphibian')continue
     const seat=entrySeat(p,v,players,mode)
     if(seat<0||!reachable(p,v,1.1,1.1)||!special&&!reachable(p,v,.28,.28))continue
     const side=(p.x-v.x)*Math.cos(v.yaw||0)-(p.z-v.z)*Math.sin(v.yaw||0)
@@ -379,7 +398,7 @@ export function vehiclePose(v,out){
   }
   pitch+=dive*travel+(v.pitchRoad||0)+(v.flightPitch||0)
   if(v.kind==='superbike'||v.kind==='dragster')pitch-=max(0,min(.17,((v.accel||0)-15)*.009))
-  if(v.kind==='amphibian')pitch-=.071*(v.float||0)*min(1,abs(v.speed)/10)
+  if((v.kind==='storm'||v.kind==='amphibian'))pitch-=.071*(v.float||0)*min(1,abs(v.speed)/10)
   lean+=bank*travel+(v.bankRoad||0)
   if(v.recoil){
     const kick=v.recoil*(v.kind==='tank'?.013:v.kind==='apc'?.005:.0018)
@@ -1266,12 +1285,14 @@ export function combatDistance(me,pos,camera,quality,aim,mount){
 // When crossing the shoreline the ray can continue below the pavement
 // plane, but only as far as the water surface or the next bank.
 export function terrainHit(o,d,limit){
-  // Upper terrain envelope: 77 m peak plus at most 9+7+4 m of relief.
+  // Include the peaks of the outer mountain range.
   // Skip the entire march for long rays crossing the sky.
-  if(Math.min(o.y,o.y+d.y*limit)>97)return Infinity
+  if(Math.min(o.y,o.y+d.y*limit)>204)return Infinity
   // Sample only rays whose finite combat segment can reach uneven terrain.
   const x2=o.x+d.x*limit,z2=o.z+d.z*limit
-  if(Math.max(o.x,x2)>576&&Math.max(o.z,z2)>528 ||
+  const diving=o.y<-.52&&wetAt(o.x,o.z)
+  if(diving||o.y<0&&siteFloor(o.x,o.z,o.y)!=null||Math.max(o.x,x2)>1570&&Math.min(o.x,x2)<1770&&Math.max(o.z,z2)>-770&&Math.min(o.z,z2)<-646||
+     Math.max(o.x,x2)>576&&Math.max(o.z,z2)>528 ||
      Math.max(o.x,x2)>0&&Math.min(o.x,x2)<174&&Math.min(o.z,z2)<-697&&Math.max(o.z,z2)>-765 ||
      Math.min(o.x,x2)<-576&&Math.min(o.z,z2)<-480 ||
      Math.max(o.x,x2)>arena.x-arena.rim&&Math.min(o.x,x2)<arena.x+arena.rim&&
@@ -1280,7 +1301,7 @@ export function terrainHit(o,d,limit){
      Math.max(o.x,x2)>408&&parking.some(p=>Math.max(o.x,x2)>=p.x-24&&Math.min(o.x,x2)<=p.x+24&&Math.max(o.z,z2)>=p.z-24&&Math.min(o.z,z2)<=p.z+36)){
     const below=t=>{
       const x=o.x+t*d.x,z=o.z+t*d.z
-      return o.y+t*d.y<=(stuntSurface(x,z)??basement(x,z)??terrain(x,z))
+      return o.y+t*d.y<=((o.y<0?siteFloor(x,z,o.y):null)??(diving&&wetAt(x,z)?seabed(x,z):null)??stuntSurface(x,z)??basement(x,z)??terrain(x,z))
     }
     for(let s=0;s<limit;s+=1){
       let a=s,b=Math.min(s+1,limit)
@@ -1320,8 +1341,14 @@ export function parkClearance(car,state){
   })
 }
 
+const labBlastDoor={x:1595.5,z:-1440.5,w:.49,d:5,h:5,base:-65}
 export function traceScene(source, origin, dir, range, vehicles, actors, craft, changes) {
-  const contact={},wall=traceWall(origin,dir,0,contact,changes)
+  const contact={}
+  let wall=traceWall(origin,dir,0,contact,changes)
+  if(origin.y< -54&&origin.x>1500&&origin.z< -1300&&!source?.lab?.vaultOpen){
+    const stop=rayBox(origin,dir,labBlastDoor)
+    if(stop<wall){wall=stop;contact.post=undefined}
+  }
   let d = Math.min(range, terrainHit(origin,dir,Math.min(wall,range,worldDiagonal)), wall), target, part, mounted
   const post=traceShaft(origin,dir,d,changes)
   if(post)d=post.time
@@ -1422,7 +1449,7 @@ function throwSweep(g,d,travel,state){
 export function stepThrow(g,state,dt=1/30){
   g.fuse=g.fuse<=dt+1e-8?0:g.fuse-dt
   if(g.rest)return
-  g.vy-=16*dt
+  g.vy-=(weightless(g)?5:16)*dt
   const speed=Math.hypot(g.vx,g.vy,g.vz)
   if(!speed)return
   const dir={x:g.vx/speed,y:g.vy/speed,z:g.vz/speed}

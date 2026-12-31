@@ -1,3 +1,4 @@
+import {poolAt} from './exploration.js'
 import {viaductY,spurs,spurY} from './frontier.js'
 import {bridgeY,expressY,riverZ} from './world-regions.js'
 import {projection} from './sky-collision.js'
@@ -25,7 +26,7 @@ const setup = {
 for(const [kind,s] of Object.entries(vehicleStats)){
   if(setup[kind])continue
   const base=s.axles[0][2]-s.axles[1][2]
-  const grip={salvo:17,mammoth:31.5,fang:18.4,gt1:21.8,f1:24.3,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:14.3,hovercar:7.3,buggy:13}
+  const grip={salvo:17,mammoth:31.5,fang:16.9,gt1:21.8,f1:24.3,motogp:17,superbike:15,naked:13,cruiser:10,dirtbike:11,dragster:14.3,hovercar:7.3,buggy:13}
   setup[kind]=[s.mass,base,s.bike?.51:kind==='semi'?.62:kind==='dragster'?.31:s.performance?.43:.55,
     s.bike?.66:s.performance?.32:s.roof*.34,grip[kind]??(s.tracks?12:s.mass>5000?8.4:10)]
 }
@@ -40,7 +41,7 @@ for (const [kind, [mass, base, front, height, grip]] of Object.entries(setup)) {
   const bike = kind === 'bike'||vehicleStats[kind].bike, electric = c.ev
   const race=vehicleStats[kind].performance,heavy=c.mass>5000
   c.rack = kind==='mammoth'?9.25:kind==='f1'?8.08:kind==='rally'?7.85:kind==='gt1'?7.84:bike ? 8.55 : race ? 7.12 : clamp(21.5/c.base,4.15,7.4)
-  c.lock = bike ? 1.22 : kind==='bus' ? 2.1 : kind==='dragster' ? 2.55 : kind==='rally'?1.48:kind==='f1'?1.42:kind==='gt1'?1.41:
+  c.lock = kind==='mammoth'?1.23:bike ? 1.22 : kind==='bus' ? 2.1 : kind==='dragster' ? 2.55 : kind==='rally'?1.48:kind==='f1'?1.42:kind==='gt1'?1.41:
     heavy ? 1.88 : race ? 1.36 : clamp(.55+.37*c.base,1.43,1.85)
   // Reserve tyre force for sustained bends. A short lane correction stays
   // close to the centre of the rack and never reaches this regime.
@@ -153,7 +154,7 @@ export function drive(v, input, dt) {
   // Hydraulic capacity covers the first passenger. Cargo needs a longer stopping distance.
   // Coupled trailers also have brakes on their own axles.
   const brakeReserve=c.mass/(c.mass+max(0,payload-76)*(v.kind==='semi'?.36:1))
-  const immersed=v.kind==='amphibian'
+  const immersed=(v.kind==='storm'||v.kind==='amphibian')
   const walker=v.kind==='mech'||v.kind==='spider'
   const cornering=raceAssist[v.kind]||0
   const racing=v.kind==='f1'
@@ -205,7 +206,7 @@ export function drive(v, input, dt) {
     // Allow the outside tyres to turn while ABS meters brake force.
     const budget=Math.sqrt(1-.68*lateralUse*lateralUse)
     const absGain=wheels&&(hand||service)?1.22+.32*clamp(speed/34,0,1):1
-    const brake = s.brake*(bike?1.1:1)*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))*min(absGain,max(v.kind==='fang'?.86:1,(21.5+(v.kind==='fang'?.82:.6)*max(0,speed-8))/s.brake))
+    const brake = s.brake*(bike?1.1:1)*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))*min(absGain,max(1,(21.5+.6*max(0,speed-8))/s.brake))
     const slope=speed>.1?(v.grade||0)*(v.kind==='mammoth'?5.4:9.81):0
     const retardation=max(0,brake+sign(v.speed)*slope)
     // Complete a stop before engaging reverse, independent of how many
@@ -227,7 +228,7 @@ export function drive(v, input, dt) {
       const driveForce=speed<2.4?1:curve*(1-(1-inertia)*min(1,(speed-2.4)*.2))
       // Preserve the flagship’s broad boost plateau after the launch gears.
       const falloff=v.kind==='gt'?.12:v.kind==='apex'||chute?.09:.28
-      const power = throttle*accel*driveForce*(1-falloff*(speed/s.speed)**2)*(1-.55*water)*(1+boost)
+      const power = throttle*accel*driveForce*(1-falloff*(speed/s.speed)**2)*(s.waterSpeed?1:1-.55*water)*(1+boost)
       const prev = v.power * throttle > 0 ? clamp(v.power, -accel, accel*1.3) : 0
       v.power = approach(prev, power, accel * available * (1+1.8*boost) / (wheels&&v.slip>.22&&throttle>0?.065:c.rise))
       longitudinal = (prev + v.power) * .5 * (available / h)
@@ -245,7 +246,7 @@ export function drive(v, input, dt) {
       const reserve=clamp((speed-4)/(chute||v.kind==='hovercar'?5:7),0,1)*corner
       longitudinal*=1-(chute?.65:v.kind==='hovercar'?.97:.84)*reserve
     }
-    const drag=water*.053*speed*speed
+    const drag=water*(s.waterSpeed?.003:.053)*speed*speed
     if(drag&&speed)longitudinal-=sign(v.speed)*min(speed/h,drag)
     longitudinal-=slope
     // Account for the extra load carried by the driven wheels on launch.
@@ -269,7 +270,7 @@ export function drive(v, input, dt) {
     }
     // Torque governor. Releasing boost unloads the motor. Do not delete
     // momentum on a downhill, or replace coasting drag with a speed cap.
-    const limit=s.speed*(1+.084*wing)*(1+.23*boost)
+    const limit=s.waterSpeed?s.speed+(s.waterSpeed-s.speed)*water:s.speed*(1+.084*wing)*(1+.23*boost)
     if(v.speed>limit&&throttle>0&&!hand&&!opposing){
       v.power=0
       longitudinal=-min((v.speed-limit)/h,3.55,c.coast*(1.4+.026*speed+.0006*speed*speed))-slope
@@ -281,11 +282,11 @@ export function drive(v, input, dt) {
     if(s.tracks){
       // A skid-steer chassis turns by commanding opposite belt speeds.
       // No tyre aligning torque or steering rack resists a pivot in place.
-      const rate=walker?(v.kind==='mech'?5.6:6.8):v.kind==='tank'?2.38:1.73
+      const rate=walker?(v.kind==='mech'?5.6:11.8):v.kind==='tank'?2.38:1.73
       // Reverse the turn only when travelling backwards. A/D alone can
       // still pivot in place, and braking from forward speed keeps its sign.
       const direction=v.speed<0||(!v.speed&&throttle<0)?-1:1
-      const target=hand||foot?0:direction*v.steer*s.turn*1.22*(1-.58*fast)*Math.min(1,mu)
+      const target=v.kind==='spider'?direction*v.steer*s.turn*(1-.26*fast):hand||foot?0:direction*v.steer*s.turn*1.22*(1-.58*fast)*Math.min(1,mu)
       // Braking the faster track to match the slower one is quicker than
       // building differential speed. Avoid carrying the turn through a lane change.
       const neutral=abs(v.spin)>abs(target)||v.spin*target<0
@@ -325,7 +326,10 @@ export function drive(v, input, dt) {
       (hand ? 1 - (bike?.83:v.kind==='rally'?.95:.91) * min(1, speed / 7) : 1)
     const rearForce = -c.mass * (1 - load) * grip * tanh(rearSlip * (11.8+2.2*corner)) * rearGrip
     const fx = frontForce * cs
-    const forward = v.speed + h * (longitudinal - direction * frontForce * sn / c.mass)
+    // The monster truck uses opposite-phase rear steering. Split wheel
+    // deflection between the axles to limit tyre scrub in a tight bend.
+    const scrub=v.kind==='mammoth'&&!hand?sin(angle*.5):sn
+    const forward = v.speed + h * (longitudinal - direction * frontForce * scrub / c.mass)
     const lateral = v.lateral + h * (fx + rearForce) / c.mass
     const torque = direction * (fx * a - rearForce * b)
     v.spin = clamp(v.spin + h * torque / c.inertia, -3.2, 3.2)
@@ -365,6 +369,10 @@ export function drive(v, input, dt) {
     const settle=wheels&&(service||hand||shifting)?(service?1.8:0)+clamp(1-speed/7,0,1)*12:0
     v.lateral = (lateral * cos(yaw) - forward * sin(yaw))*Math.exp(-h*(stabilise+settle+exitGrip*7))
     v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), ceiling)
+    if(poolAt(v.x,v.z)){
+      v.speed=clamp(v.speed,-4,6)
+      v.lateral*=Math.exp(-5*h)
+    }
     const slip = max(excess,abs(rearSlip) * 2.2, abs(frontSlip) * .65, hand ? .55 : 0)
     v.slip = approach(v.slip, min(1, slip) * min(1, hypot(speed, v.lateral) / 6), h * 6)
     // On a slide yaw can rotate lateral momentum across zero before
@@ -576,7 +584,7 @@ function approachHit(v,stats,previous,rx,rz){
   }
   if(x>=-336-rx&&x<=rx&&y<bridgeY(x)-.24){
     for(const k of riverZ)if(abs(z-k)<9+rz){
-      const top=y+stats.height+.76,span=min(60,top<2?top*6:top*12-12)
+      const top=y+stats.height+.76,span=min(60,top/.22)
       if(span<=0||x>-264+rx&&x< -72-rx)return
       const b={x:x< -168?-324+span/2:-12-span/2,z:k,w:span,d:18}
       return overlap(v,b,b,0,previous)
@@ -594,7 +602,8 @@ export function blockedByWall(v, stats, previous, limits = bounds, changes) {
   const c = abs(cos(v.yaw)), s = abs(sin(v.yaw))
   const rx = v.kind==='hive'?15:(stats.w*c + stats.d*s)/2, rz = v.kind==='hive'?15:(stats.w*s + stats.d*c)/2
   if (v.x - rx < limits.minX) return { nx: 1, nz: 0, depth: limits.minX - v.x + rx }
-  if (v.x + rx > limits.maxX) return { nx: -1, nz: 0, depth: v.x + rx - limits.maxX }
+  const east=limits.maxX
+  if (v.x + rx > east) return { nx: -1, nz: 0, depth: v.x + rx - east }
   if (v.z - rz < limits.minZ) return { nx: 0, nz: 1, depth: limits.minZ - v.z + rz }
   if (v.z + rz > limits.maxZ) return { nx: 0, nz: -1, depth: v.z + rz - limits.maxZ }
   const slab=approachHit(v,stats,previous,rx,rz)

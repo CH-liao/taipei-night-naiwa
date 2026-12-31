@@ -35,6 +35,7 @@ const atStairs=b=>abs(b.x-323)<2&&abs(b.z+679.6)<2
 // These joints deliberately share material. E.g. a guide is bolted to the
 // shaft, a flue enters its pad and the two exterior hall walls share a jamb.
 function joint(a,b){
+  if(a.site&&a.site===b.site&&[a,b].some(p=>p.style==='deck'))return true
   if(a.style>b.style)return joint(b,a)
   const pair=a.style+'/'+b.style
   switch(pair){

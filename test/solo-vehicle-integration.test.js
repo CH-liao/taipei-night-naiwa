@@ -86,7 +86,7 @@ test('a mounted waypoint gets a street path, and crossing lanes remain level',()
   radar(room,{...v,y:1.6,vehicle:v.id},{craft:new Map(),vehicles:new Map([[v.id,v]])})
   assert.ok(room.nav.path.length>=2&&!room.nav.unreachable)
   for(const x of [-336,-326,-10,0])assert.equal(bridgeY(x),0)
-  assert.equal(bridgeY(-38),38/12)
+  assert.equal(bridgeY(-38),26*.22)
 })
 test('all marine zones have local animated traffic within the water',()=>{
   const inside=(w,p)=>Math.abs(p.x-w.x)<w.w/2&&Math.abs(p.z-w.z)<w.d/2

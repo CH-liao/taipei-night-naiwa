@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {terrain,regionAt} from './world-regions.js'
-import {cellRect,atlasHeight} from './district-atlas.js'
+import {recordSign} from './near-signs.js'
+import {cellRect,atlasHeight,addressSigns} from './district-atlas.js'
 import {identity} from './architecture.js'
 import {upperVolumes} from './district-volumes.js'
 
@@ -30,6 +31,9 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace,shel
     pitched:0,dormers:0,scallops:0,struts:0}
   function panel(tile,x,y,z,ux,uz,w,h,tint,rise=1){
     const base=p.length/3,[u,v,tw,th]=regions[abs(tile)]
+    if(rise&&tile>=100&&addressSigns[tile-100]){
+      recordSign(group.userData.lettering??=[],x,y,z,w,h,Math.atan2(-uz,ux),addressSigns[tile-100])
+    }
     color.setHex(tint)
     for(let j=0;j<4;j++){
       const a=+(j===1||j===2),b=+(j>1),offset=(a-.5)*w,l=(b-.5)*h

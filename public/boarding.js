@@ -100,7 +100,7 @@ export function transferPlan(v,seat,spot,out,start){
       plan.lead.seconds=walkDuration(plan)
       plan.duration+=plan.lead.seconds
     }else if(Math.hypot(offset-side*outer,forward-landing)>2.58){
-      const points=[[offset,forward]],staging=side*(outer+(v.kind==='bus'?.42:.79))
+      const points=[[offset,forward]],staging=side*(outer+(v.kind==='voidwalker'?0:v.kind==='bus'?.42:.79))
       if(Math.abs(offset)<outer-.1&&Math.abs(forward)>fleetDepth(v.kind)/2)points.push([staging,forward])
       points.push([staging,landing])
       plan.lead={points}

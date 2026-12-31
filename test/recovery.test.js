@@ -15,7 +15,7 @@ function finishTransfer(world,p){
   assert.ok(!p.transfer)
 }
 function cabin(kind){
-  const world=new World(),pilot=world.add('p1','駕駛'),passenger=world.add('p2','乘客')
+  const world=new World(()=>0),pilot=world.add('p1','駕駛'),passenger=world.add('p2','乘客')
   const v=world.craft.find(v=>v.kind===kind)
   const start=kind==='boat'?{x:-105.1,z:-7}:{x:63,z:120}
   for(const p of [pilot,passenger]){

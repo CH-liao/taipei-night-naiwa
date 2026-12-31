@@ -1,0 +1,258 @@
+import {wakeProjection} from './abyss-exhibits.js'
+import {waveHeight} from './splash-park.js'
+import {trialTarget,beacon,echoPath} from './abyss.js'
+import {fieldRadius} from './inversion.js'
+import * as T from 'three'
+
+// Instance all visible strips, rims and soft clouds in four draw calls.
+export function fieldView(scene,camera){
+  const pose=new T.Object3D(),color=new T.Color()
+  function pool(geometry,count,opacity,blend=T.NormalBlending){
+    const mat=new T.MeshBasicMaterial({transparent:true,depthWrite:false,opacity,blending:blend,side:T.DoubleSide})
+    mat.forceSinglePass=true
+    const mesh=new T.InstancedMesh(geometry,mat,count)
+    mesh.frustumCulled=false
+    mesh.count=0
+    scene.add(mesh)
+    return {mesh,add(x,y,z,w,h,d,angle,tint){
+      if(mesh.count>=count)return
+      pose.position.set(x,y,z)
+      pose.rotation.y=angle;pose.scale.set(w,h,d);pose.updateMatrix()
+      mesh.setMatrixAt(mesh.count,pose.matrix)
+      mesh.setColorAt(mesh.count++,color.setHex(tint))
+    }}
+  }
+  const walls=pool(new T.BoxGeometry(),512,.35)
+  const rims=pool(new T.BoxGeometry(),1024,.87,T.AdditiveBlending)
+  const halos=pool(new T.RingGeometry(.94,1,60).rotateX(-Math.PI/2),40,.77,T.AdditiveBlending)
+  const mist=pool(new T.IcosahedronGeometry(1,1),64,.19)
+  const projection={walls,rims,halos,mist}
+  const list=[walls,rims,halos,mist]
+  return (state,t,preview)=>{
+    for(const {mesh}of list)mesh.count=0
+    const eye=camera.position
+    if(Math.abs(eye.x-234)<100&&Math.abs(eye.z-1737)<140){
+      for(const p of state.players?.values()??[])if(p.ring)halos.add(p.x,p.y+.99,p.z,1.03,1,1.03,0,0xff9f18)
+      for(let i=-9;i<=9;i++){
+        const z=1770+i,level=waveHeight(t,z)
+        walls.add(234,.19+level,z,2*Math.sqrt(112-i*i),.16,1.08,0,level>.18?0xbbfaff:0x3bcddb)
+      }
+    }
+    for(const p of state.players?.values()??[]){
+      const s=p.survey
+      if(!s||s.end<t||Math.abs(eye.x-s.x)>75||Math.abs(eye.z-s.z)>75)continue
+      if(s.id==='ship'){
+        for(let i=2;i<32;i++)mist.add(s.x+i*Math.sin(p.yaw),s.y+2,s.z+i*Math.cos(p.yaw),i*.08,.9,i*.08,t,0xffffab)
+      }else if(s.id==='rig'){
+        const pressure=Math.min(1,Math.max(0,(s.end-t-11)/7))
+        for(let j=0;j<14;j++){
+          const angle=j*Math.PI/7
+          walls.add(s.x+1.2*Math.sin(angle),s.y+.39+pressure,s.z+1.2*Math.cos(angle),.58,.21,.18,angle,pressure>.1?0xf08d2c:0x19d197)
+          if(pressure)mist.add(s.x+Math.sin(angle)*1.16,s.y+1+(t*4+j*.62)%5,s.z+Math.cos(angle)*1.16,.41*pressure,pressure,.41*pressure,0,0xbfebff)
+        }
+      }else if(s.id==='aquarium'){
+        for(let j=0;j<12;j++){
+          const x=s.x+5*Math.cos(j+t*.37),z=s.z+5*Math.sin(j+t*.37),y=s.y+3+Math.sin(t+j)
+          mist.add(x,y,z,.66,.49,.66,0,0x55efff)
+          rims.add(x,y-.32,z,.12,.6,.1,0,j?0x59d4fc:0xffd222)
+          if(!j)halos.add(x,y,z,.86,1,.86,0,0xffd222)
+        }
+      }else for(let j=0;j<12;j++)rims.add(s.x+3*Math.sin(j),s.y+1,s.z+3*Math.cos(j),.12,2,.12,0,0x64ffb9)
+    }
+    if(preview){
+      const {x,y,z}=preview
+      const cyan=0x44ded9
+      halos.add(x,y+.14,z,fieldRadius,1,fieldRadius,0,cyan)
+      halos.add(x,y+.16,z,1.35,1,1.35,0,cyan)
+      for(const s of [-1,1]){
+        rims.add(x+2*s,y+.17,z,1.7,.1,.13,0,cyan)
+        rims.add(x,y+.17,z+2*s,.13,.1,1.7,0,cyan)
+      }
+    }
+    if(Math.abs(eye.x-1572)<52&&Math.abs(eye.z+1461)<65&&Math.abs(eye.y+25)<8){
+      for(let i=0;i<18;i++){
+        const a=Math.PI*i/9
+        rims.add(1584,-24.5+1.36*Math.sin(a),-1457+1.36*Math.cos(a),.24,.46,.46,0,0xffc739)
+      }
+      for(const p of state.players?.values()??[])if(p.pulse?.end>t){
+        const {x,z,yaw}=p.pulse
+        rims.add(x+6*Math.sin(yaw),-24.5,z+6*Math.cos(yaw),.1,.1,12,yaw,0x7edffa)
+      }
+    }
+    if(Math.abs(eye.x+1530)<185&&Math.abs(eye.z-90)<150){
+      if(eye.y<0){
+        let scan,echo=0,south=false
+        for(const p of state.players?.values()??[]){
+          if(p.scan?.end>t)scan=p.scan
+          if(p.echo>echo){echo=p.echo;south=p.southEcho}
+        }
+        if(eye.x< -1580){
+          for(let j=0;j<8;j++){
+            const a=j*Math.PI/4
+            rims.add(-1610+2*Math.sin(a),-18.86,70+2*Math.cos(a),.24,.12,.24,0,0x44eedd)
+          }
+          rims.add(beacon.x,-17.36,beacon.z,.47,.47,.22,0,echo>t?0x48ffad:0xff2233)
+          const a=scan?.yaw??(Math.PI+.8*Math.sin(t))
+          for(let j=1;j<=14;j++)mist.add((scan?.x??-1610)+j*Math.sin(a),-17.5,(scan?.z??70)+j*Math.cos(a),.22+j*.042,.19+j*.046,1,a,0xbffffe)
+        }
+        if(echo>t){
+          const u=(9+t-echo)/9
+          const {x,y,z}=echoPath(u,south)
+          for(let j=0;j<26;j++){
+            const r=j<6?2.1+j*.67:6*Math.pow((26-j)/20,1.3)
+            walls.add(x-j*1.75,y+.8*Math.sin(j*.42-t*2),z,2.6,r*1.56,r*1.82,0,0x041020)
+          }
+          for(const side of [-1,1]){
+            rims.add(x-5,y,z+side*4.75,.78,.52,.58,0,0xff471f)
+            walls.add(x-17,y-1,z+side*8,3,.9,14,-side*.49,0x071c2a)
+            walls.add(x-45,y,z+side*3,2,.95,9,-side*.7,0x041020)
+          }
+        }
+      }
+      if(eye.y< -34&&Math.abs(eye.x+1610)<44){
+        const x=trialTarget(t)
+        for(const s of [-1,1]){
+          rims.add(x+s*1.65,-41.5,69,.16,2.4,.28,0,0xff8929)
+          rims.add(x,-41.5+s*1.2,69,3.4,.16,.28,0,0xff8929)
+        }
+        walls.add(x,-41.5,69,3,2,.52,0,0xff5511)
+      }
+      for(const p of state.players?.values()??[]){
+        if(p.trial){
+          const f=Math.max(0,Math.min(1,1-(p.trial.end-t)/1.2))
+          const dx=p.trial.x+1610
+          rims.add(-1610+dx*f,-41.5,91-22*f,.38,.38,1.5,-Math.atan2(dx,22),0x69faff)
+          for(let j=1;j<=6;j++)mist.add(-1610+dx*f,-41.5,91-22*f+j*.42,.2,.14,.29,0,0xc3f6ff)
+        }
+        const mode=p.transit?.type
+        if(!mode||mode==='dive'||mode==='tube')continue
+        const train=mode==='train',escape=mode==='escape',width=train?2.1:1.5
+        if(escape){
+          for(let j=0;j<=4;j++)halos.add(p.x,p.y+.35+j*.68,p.z,1.54,1,1.54,0,j%2?0x476381:0xf9a735)
+          for(const s of [-1,1])mist.add(p.x+s*.72,p.y-.68,p.z,.3,.92,.32,0,0x69c5ff)
+        }else if(train){
+          for(const side of [-1,1]){
+            walls.add(p.x,p.y+.56,p.z+side*1.08,3.8,.49,.61,0,0x166398)
+            walls.add(p.x,p.y+1.14,p.z+side*1.34,3.83,1,.23,0,0x316f84)
+            rims.add(p.x,p.y+2.56,p.z+side*.89,3.93,.065,.084,0,0xffca67)
+            for(let j=-2;j<3;j++)walls.add(p.x+j*.84,p.y+2.23,p.z+side*.89,.055,.66,.055,0,0xf6ead4)
+          }
+        }else{
+          walls.add(p.x,p.y+2.92,p.z,3.04,.16,3.05,0,0x2e4f6f)
+          for(const s of [-1,1])rims.add(p.x+s*1.45,p.y+.9,p.z,.05,.055,2.91,0,0x9fdbff)
+        }
+        walls.add(p.x,p.y-.09,p.z,width*2,.18,3,0,0x3694bb)
+        for(const s of [-1,1]){
+          walls.add(p.x+s*width,p.y+1.4,p.z,.07,2.8,3,0,0x93ebff)
+          for(const d of [-1,1])rims.add(p.x+s*width,p.y+1.4,p.z+d*1.5,.06,2.8,.06,0,0x50eedf)
+        }
+      }
+    }
+    let dockDrawn=false
+    for(const v of state.craft?.values()??[]){
+      if(v.berth)wakeProjection(v,t,eye,projection)
+      if(!dockDrawn&&v.berth&&Math.abs(eye.x+1470)<135&&Math.abs(eye.z-110)<130&&eye.y<0){
+        dockDrawn=true
+        const open=v.hatch>t
+        const draining=Math.max(state.craft.get?.('cdeep')?.drain||0,state.craft.get?.('cabyss')?.drain||0)-t
+        if(draining>0){
+          const level=-43+Math.min(3,draining)
+          walls.add(-1450,level,126,26,.1,21,0,0x3287ac)
+          for(let j=0;j<10;j++){
+            const x=-1461+j*2.4
+            rims.add(x,level+.08,126+.48*Math.sin(j+t*4),1.6,.06,.08,0,0x82eeff)
+            mist.add(x,level+.14,134,.31,.17,.46,0,0xb2e6fa)
+          }
+        }
+        for(const s of [-1,1]){
+          const x=-1450+s*(open?20.4:6.8)
+          walls.add(x,-38.5,137,13.6,9,.48,0,0x1d3749)
+          for(let j=0;j<5;j++)rims.add(x,-42+j*1.7,136.7,12,.095,.19,0,open?0x46ebcd:0xff7146)
+        }
+        const left=v.repairAt-t
+        for(const x of [-1503,-1477]){
+          walls.add(x,-30,87,.16,2,.16,0,0x25465b)
+          for(let i=0;i<8;i++){
+            const a=i*Math.PI/4
+            rims.add(x+Math.cos(a)*.48,-29.58+Math.sin(a)*.48,87,.39,.39,.18,0,left>0&&!(v.valves&(x< -1490?1:2))?0xff6633:0x42dec9)
+          }
+        }
+        if(left>0){
+          const level=Math.max(0,Math.min(1,(22-left)/6,left/4))
+          walls.add(-1490,-31+level*1.32,78,37.8,.13,25,0,0x159fd1)
+          for(let j=0;j<7;j++){
+            rims.add(-1490+5*j-15,-24,68,.21,1,.18,0,Math.sin(t*6)>0?0xff3311:0x792e26)
+            if(!(v.valves&(j<4?1:2)))mist.add(-1490+Math.sin(j)*5,-28.5+Math.cos(7*t+j)*.52,66+j*.54,.6,.32,1.6,0,0x67ceff)
+          }
+        }
+      }
+      if(v.id==='cclassified'&&Math.abs(eye.x-1628)<115&&Math.abs(eye.z+1444)<130){
+        const clamp=x=>Math.max(0,Math.min(1,x))
+        const sec=v.startEnd?t+8-v.startEnd:0,open=clamp(sec-7)
+        const blue=sec<1?0x5cbfff:sec<7?0xfc5d4e:0xf6bc52
+        for(const s of [-1,1]){
+          const x=1628+s*(8+open*16)
+          walls.add(x,-.33,-1444,16,.52,32,0,0x293747)
+          rims.add(x-s*7.7,-.035,-1444,.33,.15,31,0,0x995bfe)
+        }
+        if(eye.y<1){
+          for(let i=0;i<8;i++){
+            const a=i*Math.PI/4,y=clamp(sec-2-i*.1),h=26-24*y
+            rims.add(1628+5.5*Math.sin(a),-30-h/2,-1444+5.5*Math.cos(a),.17,h,.17,a,blue)
+          }
+          for(let i=0;i<4;i++){
+            const a=(i+.5)*Math.PI/2,r=6+clamp(sec-4)*4
+            walls.add(1628+r*Math.sin(a),-63.7,-1444+r*Math.cos(a),2.5,2.6,1.35,a,blue)
+          }
+          for(let i=0;i<6;i++){
+            const s=i%2?1:-1,len=7.5-clamp(sec-3)*6.75,z=-1455+11*Math.floor(i/2)
+            walls.add(1628+s*(13-len/2),-58,z,len,.8,.8,0,0x84aac0)
+            rims.add(1628+s*(13-len),-58,z,.28,1,1,0,blue)
+          }
+          if(sec>5&&sec<11)for(let i=0;i<7;i++){
+            const r=6+2*Math.sin(t*4-i)
+            halos.add(1628,-64.8+i*.6,-1444,r,1,r,0,0x845aff)
+          }
+        }
+      }
+      if(v.shock&&eye.distanceToSquared(v)<90000){
+        const r=t>v.shock?Math.min(35,55*(t-v.shock)):35
+        halos.add(v.x,v.y+.35,v.z,r,1,r,0,t>v.shock?0x82e9ff:0xf96425)
+      }
+      if(v.smash)halos.add(v.smash.x,v.smash.y+.23,v.smash.z,6,1,6,0,0xff8734)
+      if(v.ribbon)for(const {a,b,end} of v.ribbon){
+        if(end<t||eye.distanceToSquared(a)>48400)continue
+        const x=(a.x+b.x)/2,y=(a.y+b.y)/2,z=(a.z+b.z)/2
+        const w=Math.hypot(a.x-b.x,a.z-b.z)+.075,angle=Math.atan2(a.z-b.z,b.x-a.x)
+        const h=Math.min(4,(end-t)*13)
+        walls.add(x,y+h/2,z,w,h,.075,angle,0x00bade)
+        for(const edge of [.06,h])rims.add(x,y+edge,z,w,.067,.095,angle,0x87fff7)
+      }
+      const f=v.field
+      if(f&&f.end>t&&eye.distanceToSquared(f)<90000){
+        const live=t>=f.start,tint=live?0x9d77ff:0xffac48
+        for(let i=0;i<5;i++){
+          const phase=i===0?0:((t*1.1+i*.25)%1)
+          const r=fieldRadius*(1-.24*phase)
+          halos.add(f.x,f.y+.14+(live?phase*10:phase*.65),f.z,r,1,r,0,tint)
+        }
+        if(live)mist.add(f.x,f.y,f.z,fieldRadius,12,fieldRadius,t,0x903ade)
+      }
+      const g=v.ink
+      if(g&&g.end>t&&eye.distanceToSquared(g)<19600){
+        const radius=g.r*Math.min(1,(g.end-t)*.9)
+        for(let i=0;i<7;i++){
+          const a=i*2.4+t*.28
+          mist.add(g.x+radius*.54*Math.sin(a),g.y+.7*Math.sin(i)+.2*(t-g.end),g.z+radius*.54*Math.cos(a),radius*.71,radius*.58,radius*.73,a,0x15122a)
+        }
+      }
+    }
+    for(const {mesh}of list){
+      mesh.visible=mesh.count>0
+      if(!mesh.visible)continue
+      for(const [a,n]of [[mesh.instanceMatrix,16],[mesh.instanceColor,3]]){
+        a.clearUpdateRanges();a.addUpdateRange(0,mesh.count*n);a.needsUpdate=true
+      }
+    }
+  }
+}

@@ -8,11 +8,29 @@ import {structure} from './metropolitan.js'
 
 // Shared with the finished surface. The grid splits on both wall faces and
 // ramp breaks. Use the lower height only on the inside of the trench.
+// Sample the midpoint of the same diagonal used by both render passes.
+// Refine only curved terrain. Flat taxiways and runway strips stay one quad.
+export function gradedQuad(quad,x,z,w,d,height,tint,depth=0){
+  if(depth<6&&(x+w/2>576&&z+d/2>528||x-w/2< -576&&z-d/2< -480)){
+    const a=x-w/2,b=x+w/2,c=z-d/2,e=z+d/2
+    const nw=height(a,c),ne=height(b,c),sw=height(a,e),se=height(b,e)
+    const delta=(v,i,j)=>Math.abs(v-(i+j)/2)
+    const dx=Math.max(delta(height(x,c),nw,ne),delta(height(x,e),sw,se))
+    const dz=Math.max(delta(height(a,z),nw,sw),delta(height(b,z),ne,se))
+    if(Math.max(dx,dz,delta(height(x,z),nw,se))>.052){
+      const splitX=dx===dz?w>=d:dx>dz
+      for(const side of [-1,1])gradedQuad(quad,x+(splitX?side*w/4:0),z+(splitX?0:side*d/4),
+        splitX?w/2:w,splitX?d:d/2,height,tint,depth+1)
+      return
+    }
+  }
+  quad(x,z,w,d,height,tint)
+}
 export function landFace(quad,x,z,w,d,tint){
   const ramp=basement(x,z)
   if(inCut(x,z))quad(x,z,w,d,(_,v)=>cutY(v)-.054,tint)
   else if(inStationCut(x,z))quad(x,z,w,d,(_,v)=>stationBed(v)-.054,tint)
-  else if(ramp==null)quad(x,z,w,d,(x,z)=>terrain(x,z)-.054,tint)
+  else if(ramp==null)gradedQuad(quad,x,z,w,d,(x,z)=>terrain(x,z)-.054,tint)
   else quad(x,z,w,d,(x,z)=>(basement(x,z)??ramp)-.054,0x595f64)
 }
 export function roadBase({type,z,across}){
@@ -48,7 +66,7 @@ export function* sectorCover(spec,material){
   for(const r of spec.roads){
     if(due()){yield;deadline=performance.now()+.45}
     const {x,z,w,across,length,type}=r,base=roadBase(r)
-    quad(x,z,across?length:w,across?w:length,(a,b)=>base(a,b)+(across?.016:.006),
+    gradedQuad(quad,x,z,across?length:w,across?w:length,(a,b)=>base(a,b)+(across?.016:.006),
       type==='runway'?0x484b52:type==='trail'?0x806952:0x33383f)
   }
   function cap(points,y,c,under){

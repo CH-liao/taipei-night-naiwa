@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {waters,left,right,west,mouth,island} from './world-coast.js'
+import {makeFrog} from './frog.js'
+import {waters,limit,left,right,west,mouth,island} from './world-coast.js'
 
 // Background traffic shares the city clock. No extra network bodies or target locks.
 export const sailings=[]
@@ -9,7 +10,7 @@ for(const [i,w] of waters.entries()){
     const side=(j+.5)/count-.5
     sailings.push({x:w.x+(across?w.w*side:0),z:w.z+(across?0:w.d*side),
       rx:Math.min(88,across?w.w/count*.38:w.w*.22),rz:Math.min(88,across?w.d*.22:w.d/count*.38),
-      water:w,phase:i*7+j*2.4,liner:(i+j)%3===1&&i!==0&&w.w>100})
+      sail:i===0&&j%2===0,water:w,phase:i*7+j*2.4,liner:(i+j)%3===1&&i!==0&&w.w>100})
   }
 }
 export function passage(lane,time){
@@ -38,6 +39,33 @@ function batch(scene,n){
   }
 }
 export function harborLife(scene){
+  // Reuse the physical NPC rig for the crew on the existing scenic routes.
+  const yachts=new Map()
+  function yacht(lane){
+    const group=new T.Group()
+    group.name='river-sailboat'
+    const cloth=new T.BufferGeometry()
+    const points=[]
+    for(const side of [-1,1]){
+      const a=side<0?-2.7:2.1,top=side<0?7.6:6.35
+      points.push(0,1.8,0, 0,top,0, .48,2.21,a*.54, .48,2.21,a*.54, 0,top,0, 0,1.82,a,
+        0,1.8,0,.48,2.21,a*.54,0,1.82,a)
+    }
+    cloth.setAttribute('position',new T.Float32BufferAttribute(points,3))
+    cloth.computeVertexNormals()
+    group.add(new T.Mesh(cloth,new T.MeshLambertMaterial({color:0xfff1d0,side:T.DoubleSide})))
+    const crew=['mouse','pink'].map((form,i)=>{
+      const n=makeFrog('ped',i,'sailor')
+      n.position.set(i?.68:-.62,.75,i?-2.23:1.46)
+      n.rotation.y=i?-.4:.38
+      group.add(n)
+      return {n,form}
+    })
+    scene.add(group)
+    const boat={group,crew}
+    yachts.set(lane,boat)
+    return boat
+  }
   const shore=batch(scene,64),boats=batch(scene,sailings.length*36)
   // Retaining walls extend below the waterline. Keep the coping flush enough
   // for boarding and don't close the river mouth or the island passages.
@@ -46,8 +74,8 @@ export function harborLife(scene){
     shore.add(x,-.32,z,w+.055,.12,d+.055,0x354b48)
     shore.add(x,.063,z,w+.13,.126,d+.13,0xa8a899)
   }
-  quay(right+.12,0,.24,3000)
-  for(const x of [left-.12,west+.12])quay(x,(mouth-1500)/2,.24,mouth+1500)
+  quay(right+.12,0,.24,2*limit)
+  for(const x of [left-.12,west+.12])quay(x,(mouth-limit)/2,.24,mouth+limit)
   quay((left+west)/2,mouth-.12,left-west,.24)
   for(const side of [-1,1]){
     quay(island.x+side*(island.w/2-.12),island.z,.24,island.d)
@@ -55,6 +83,7 @@ export function harborLife(scene){
   }
   shore.flush()
   return (time,camera,state)=>{
+    for(const {group} of yachts.values())group.visible=false
     for(const lane of sailings){
       if(Math.abs(lane.x-camera.x)>560||Math.abs(lane.z-camera.z)>560)continue
       let {x,z,yaw}=passage(lane,time)
@@ -76,6 +105,24 @@ export function harborLife(scene){
       part(0,.16,-.3,2.52,.97,6.42,paint)
       part(0,.67,-.3,2.59,.12,6.44,0xf0e0ba)
       for(let i=0;i<4;i++)part(0,.29,3.09+i*.33,2.46-i*.52,.88,.36,paint)
+      if(lane.sail){
+        const {group,crew}=yachts.get(lane)??yacht(lane)
+        group.visible=true
+        group.position.set(x,y,z)
+        group.rotation.set(.024*Math.sin(time*1.72),yaw,.061*Math.cos(time+lane.phase),'YXZ')
+        const range=Math.hypot(camera.x-x,camera.z-z)
+        for(const {n,form} of crew){
+          n.visible=range<105
+          if(n.visible)n.userData.update({role:'ped',hp:100,age:time,form,action:time%14<2?'wave':'survey'},time,.033,range)
+        }
+        part(0,4.3,0,.066,7,.066,0x384b52)
+        part(.24,7.57,0,.55,.31,.07,0xe96924)
+        for(const u of [-1,1]){
+          part(u*.98,.93,-.2,.083,.42,5.71,0x82502e)
+          part(u*1.39,.041,-4.8,.12,.032,4.45,0xa4d2d1,-u*.22)
+        }
+        continue
+      }
       part(0,1.05,.32,2.03,.73,lane.liner?5:2.5,0xeae8d5)
       part(0,1.59,.34,1.95,.51,lane.liner?4.92:2.42,0x194058)
       part(0,1.94,.3,2.24,.16,lane.liner?5.25:2.76,0xf2f4eb)

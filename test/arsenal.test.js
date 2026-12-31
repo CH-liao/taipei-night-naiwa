@@ -88,7 +88,7 @@ test('persistent weapon clocks and final hull loss use a single source for all 6
   const gun=weapons[WEAPON.GATLING],rpg=weapons[WEAPON.ROCKET]
   assert.deepEqual([gun.rate,gun.reload,rpg.rate,rpg.reload],[1/36,49/15,16/15,32/15])
   const kinds=Object.keys(fleetSpecs)
-  assert.equal(kinds.length,60)
+  assert.equal(kinds.length,68)
   assert.deepEqual(Object.keys(vehicleArmor).sort(),kinds.sort())
   for(const kind of kinds)for(const key of Object.keys(vehicleArmor.tank))
     assert.ok(Number.isFinite(vehicleArmor[kind][key]),kind+' '+key)

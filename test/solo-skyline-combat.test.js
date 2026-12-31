@@ -133,7 +133,7 @@ test('race launches, corner exits, steady turn radius and braking with steering'
     assert.ok(braking.speed<33&&Math.abs(braking.yaw)>.08)
   }
 })
-test('fighters track crossing, overtaking and turning vehicles in open air',()=>{
+test('fighters overtake straight targets but lose sharp crossing and turning targets',()=>{
   for(const kind of ['jet','stealth','vtol','mirage'])for(const [speed,yaw,spin] of [[90,Math.PI/2,0],[100,0,0],[76,-Math.PI/2,.4],[130,Math.PI/2,0]]){
    const dt=1/30,w=new World(),a=w.add('a','Alpha'),b=w.add('b','Bravo')
    const v=parkedCraft({kind,x:500,y:120,z:-830,yaw:0},900)
@@ -145,10 +145,13 @@ test('fighters track crossing, overtaking and turning vehicles in open air',()=>
    for(let i=0;i<30;i++)w.flightLock(v,a,w.craft,dt)
    a._.launch=true;w.flightLock(v,a,w.craft,dt)
    const g=w.projectiles.at(-1)
-   for(let i=0;i<100;i++){
+   for(let i=0;i<200;i++){
     other.yaw+=spin*dt;other.z+=speed*dt*Math.cos(other.yaw);other.x+=speed*dt*Math.sin(other.yaw)
     if(!w.boltStep(g,dt))break
    }
-   assert.equal(w.events.find(e=>e.type==='burst')?.target,other.id)
+   const burst=w.events.find(e=>e.type==='burst')
+   assert.ok(burst)
+   assert.equal(burst.target,speed===100||speed===130?other.id:null)
+   if(speed===90||spin)assert.equal(g.target,null)
   }
 })

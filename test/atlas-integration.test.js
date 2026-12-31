@@ -12,7 +12,7 @@ import { Group } from 'three'
 
 // Node has no raster canvas. Only the coordinate/state helpers are tested here.
 globalThis.Path2D=class {rect(){}}
-const {framePlayers,radarEdge,magnify,mapLocation,atlasPoints}=await import('../public/atlas.js')
+const {atlasDirectory,framePlayers,radarEdge,magnify,mapLocation,atlasPoints}=await import('../public/atlas.js')
 delete globalThis.Path2D
 const snapshot=w=>unpack({...w.snapshot(),full:true},{})
 test('losing an expiring item under a delivery restores the original waypoint at the correct height',()=>{
@@ -117,9 +117,9 @@ test('P reopens on a frame that includes even distant aircraft but ignores offli
   const room={atlas:{x:100,z:0,size:140},online:['p','q']}
   const q={id:'q',x:-700,z:900}
   const state={players:new Map([['p',{id:'p',x:100,z:0}],['q',q],['away',{id:'away',x:-1990,z:0}]])}
-  assert.deepEqual(framePlayers(room,state),{x:0,z:0,size:3180})
-  q.x=2000
-  assert.deepEqual(framePlayers(room,state),{x:0,z:0,size:4200})
+  assert.deepEqual(framePlayers(room,state),{x:0,z:0,size:4240})
+  q.x=2500
+  assert.deepEqual(framePlayers(room,state),{x:0,z:0,size:5200})
 })
 test('radar arrows preserve player bearing on all edges of the offset viewport',()=>{
   const cy=142
@@ -133,4 +133,14 @@ test('radar arrows preserve player bearing on all edges of the offset viewport',
     assert.ok(Math.abs((x-160)*dy-(y-cy)*dx)<1e-6)
     assert.equal(angle,Math.atan2(dy,dx))
   }
+})
+
+test('map directory reveals ABYSS only after discovery and has unique entrances',()=>{
+ const hidden=atlasDirectory({}),found=atlasDirectory({abyss:true})
+ assert.ok(!hidden.some(p=>p.name.includes('ABYSS')))
+ for(const s of ['ABYSS-07','深淵計畫']){
+   const entries=found.filter(p=>p.name.includes(s))
+   assert.deepEqual(entries.map(({x,z})=>[x,z]),[[-1530,15]])
+ }
+ assert.equal(new Set(found.map(q=>[q.name,q.x,q.z,q.y??0].join('|'))).size,found.length)
 })

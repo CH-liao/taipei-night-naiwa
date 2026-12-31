@@ -13,7 +13,7 @@ import {projectileTrails} from '../public/projectile-trails.js'
 
 const dt=1/30
 const ticksTo200={jet:121,mirage:129,stealth:131,vtol:115}
-const speeds={jet:197.064,mirage:197.064,stealth:197.064,vtol:197.064,hoverbike:32.76,hovercar:26.46,skycar:51.66}
+const speeds={jet:197.064,mirage:197.064,stealth:197.064,vtol:197.064,hoverbike:65.278,hovercar:52.778,skycar:97.222}
 for(const [kind,speed] of Object.entries(speeds))for(const mode of ['human','vehicle','ground']){
   test(kind+' · automatic seeker, '+mode+' opponent and manual reload',()=>{
     const w=new World(),pilot=w.add('p','pilot')

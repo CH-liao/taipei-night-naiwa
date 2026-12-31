@@ -26,18 +26,18 @@ for(const dir of [-1,1])for(const jump of [true,false]){
     assert.equal(w.events.filter(e=>e.type==='splash'&&e.id===p.id).length,1)
     move({x:dir,z:.41,sprint:true},112)
     assert.ok(p.swimming&&!p.climb&&p.z>101&&Math.abs(p.x-edge)<.5)
-    move({jump:true},4)
+    move({jump:true},1)
     assert.ok(p.climb>0)
     move({})
-    assert.ok(p.swimming&&!p.climb)
+    assert.ok(p.swimming&&p.climb>0)
     const heights=[]
-    for(let i=0;i<24;i++){
-      move({jump:true})
+    for(let i=0;i<22;i++){
+      move({})
       heights.push(p.y)
     }
     assert.ok(!p.swimming&&!p.airborne&&p.y===0&&dir*(p.x-edge)>.4)
     assert.ok(heights.every((y,i)=>!i||y>=heights[i-1]))
-    move({jump:true},6)
+    move({},6)
     assert.ok(!p.airborne&&p.y===0)
     move({});move({jump:true})
     assert.ok(p.airborne&&p.vy>0)
@@ -63,9 +63,9 @@ test('overhead clearance, quay lamp, vehicle, pier and bridge keep the swimmer o
   Object.assign(p,{x:-111,z:-22})
   move({x:1,jump:true},32)
   assert.ok(p.x< -110.5&&p.swimming&&!p.climb)
-  Object.assign(p,{x:-135,z:432,y:6,swimming:false})
+  Object.assign(p,{x:-135,z:432,y:13.2,swimming:false})
   move({x:1},24)
-  assert.ok(!p.swimming&&!p.airborne&&p.y===6)
+  assert.ok(!p.swimming&&!p.airborne&&p.y===13.2)
 })
 for(const dir of [-1,1])test('inertia and drag point into the river from bank '+dir+'; F releases the driver',()=>{
   const edge=lake.x+dir*lake.w/2,{w,p,move}=setup(edge+dir*4,102)

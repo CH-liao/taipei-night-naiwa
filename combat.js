@@ -1,3 +1,5 @@
+import {steerKraken,inInk} from './kraken-combat.js'
+import {breach} from './abyss-operations.js'
 import {absorption} from './vehicle-armor.js'
 import {flies} from './public/flight-input.js'
 import {steerLink,endLink} from './deck-link.js'
@@ -7,6 +9,7 @@ import {spendHeavy,paneHits,confirmArmor,applyGunHit,burstImpact} from './mounte
 import {bombGravity,missileFor,fighterMissile,guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
 import {WEAPON,riderWeapon,isMelee,isGun,isLauncher,smokeBetween,dispersion,reloadDuration,fireInterval,fistHoldDelay} from './public/arsenal.js'
 import {resetFleetCondition} from './summon-system.js'
+import {labImpact} from './eclipse-operations.js'
 import {weapons,contactRange,marine,canUseRiderGun,riderEye,seatSide,roadSpecs as vehicleStats,traceWall,traceScene,traceCar,eyeHeight,walkBody,bodyRadius as radius,vehicleContact as contact,craftSpecs as craftStats,lockPoint,isThrowable,launchThrow,stepThrow,vehicleHealth} from './public/rules.js'
 import {bearing,acquire} from './public/flight.js'
 import {land,supportHeight} from './public/locomotion.js'
@@ -15,6 +18,7 @@ import {frogBelly,frogParts} from './public/shape.js'
 import {pvpDamage,mitigate} from './public/balance.js'
 import {velocity,impact} from './public/driving.js'
 import {streetProps} from './public/roadside.js'
+import {rayThrough} from './wormhole.js'
 import {water} from './public/map.js'
 import {clamp,distance,angle,wrap,cop,down,eyes,direction,along,cancelThrow,nearest,action,identity,separation} from './simulation-common.js'
 
@@ -36,7 +40,7 @@ const venomSource={mount:'spider',armament:'腐蝕毒液'}
 export class Combat {
   hurt(a, damage, by, impact, contact, zones) {
     const fatalWreck=!!a.vehicle&&['buildingImpact','boundary','wreck'].includes(contact?.cause)
-    if (!a.hp || a.arcade || a.attraction || (!fatalWreck && (a._.offlineSince !== undefined || a.protect > 0 || by && cop(by) && !a.dispatch))) return
+    if (!a.hp || a.arcade || a.attraction || (!fatalWreck && (a._.offlineSince !== undefined || a.protect > 0 || by && cop(by) && !a.dispatch && !(by.job==='guard'&&a._.trespass)))) return
     const melee = !fatalWreck && isMelee(contact?.weapon)
     if (melee && a._.dodge) return
     if(!fatalWreck&&a.vehicle&&!a.transfer?.out){
@@ -267,12 +271,14 @@ export class Combat {
       const spread = dispersion(p,k,aimed,j>0)
       const yaw = bearing.yaw + (Math.random() - .5) * spread, pitch = bearing.pitch + (Math.random() - .5) * spread
       const dir=direction(yaw,pitch)
-      const {target,part,end,post}=interceptDecoy(this,p.id,origin,dir,rays.trace(p,origin,dir,w.range))
-      const glass=this.shot(p,k,origin,end,target,!j,false,undefined,undefined,post,part,i.trigger,rays,salvo)
+      const path=rayThrough(this,origin,dir,rays.trace(p,origin,dir,w.range),w.range,w.damage)
+      const {target,part,end,post}=interceptDecoy(this,p.id,path.origin??origin,path.direction??dir,path)
+      if(!target&&(p.nextLab==='breaker'||end?.y< -12&&end.y> -15))labImpact(this,p,end)
+      const glass=this.shot(p,k,path.origin??origin,end,target,!j,false,undefined,undefined,post,part,i.trigger,rays,salvo)
       if (target) {
         // A later pellet can be the vital hit. Keep its actual point and
         // direction, apply armour once and produce one hit/kill per victim.
-        const metres=separation(origin,end)
+        const metres=path.through?w.range-path.remaining+separation(path.origin,end):separation(origin,end)
         const hit=hits.get(target)??{damage:0,head:0,torso:0}
         const value=this.directDamage(target,part,k,metres)*glass
         hit.damage+=value
@@ -474,6 +480,7 @@ export class Combat {
       if(w.gravity)this.pullWell(g,p,w.pullRadius,dt)
       if(g.fuse>1e-7)return true
     }else if(g.kind==='rocket'){
+      if(g._.mount==='kraken'&&w.seek&&!steerKraken(this,g,dt))return false
       const d=g._.dir
       let step=min(dt,g.fuse)*w.speed
       if(g.bomb){
@@ -485,7 +492,9 @@ export class Combat {
         g.pitch=atan2(dy,hypot(g.vx,g.vz))
       }
       const peers=g.source?this.vehicles.concat(this.craft).filter(v=>v.id!==g.source):null
-      const contact=rewind?rewind.trace(p,g,d,step):peers?traceScene(p,g,d,step,peers,this.actors.filter(a=>a.vehicle!==g.source),null,this.poles):this.trace(p,g,d,step)
+      const initial=rewind?rewind.trace(p,g,d,step):peers?traceScene(p,g,d,step,peers,this.actors.filter(a=>a.vehicle!==g.source),null,this.poles):this.trace(p,g,d,step)
+      const contact=rayThrough(this,g,d,initial,step,w.damage,g)
+      if(contact.through)step=contact.remaining
       const {target,end,part,post}=interceptDecoy(this,g.source??p?.id,g,d,contact)
       const glass=paneHits(this,g,end,peers??this.vehicles,{craft:peers?null:this.craft,rewind})
       const impact=target||post||separation(end,g)<step-1e-6
@@ -502,17 +511,26 @@ export class Combat {
         }
         return false
       }
+      if(impact&&!target&&!post&&(g.weapon===WEAPON.ROCKET||g.bomb||w.radius>=3))breach(this,end)
       if(g.remote)endLink(g._.hull)
       direct=target
       ignite=!!(g.bomb&&impact&&!direct&&d.y<0)
       Object.assign(g,along(end,d,-.012))
       if(w.venom){
-        if(direct?.hp&&!direct.protect&&direct!==p&&!(p?.team&&p.team===direct.team)){
-          this.corrosion(direct,p,direct.seats?w.hullDamage:w.damage,g)
-          if(direct.hp){
-            const stacks=direct._.poisons??=[]
-            stacks.push({owner:p,next:this.time+1,left:w.ticks,damage:direct.seats?w.hullTick:w.tickDamage})
-            direct.poisoned=stacks.length
+        if(!impact)return false
+        const radius=w.splashRadius
+        this.events.push({type:'venom',id:g.by,projectile:g.id,radius,...eyes(g,0),dx:d.x,dy:d.y,dz:d.z})
+        for(const a of [...this.actors,...(peers??[])]){
+          if(!a.hp||a.protect||a.vehicle||a===p||a.id===g.source||p?.team&&
+              (a.team===p.team||a.seats?.some(id=>id&&this.find(id)?.team===p.team)))continue
+          const ray=bearing(g,lockPoint(a))
+          if(a!==direct&&(ray.dist>radius||traceWall(g,ray)<ray.dist-.01))continue
+          const dose=a===direct?1:.86-.62*ray.dist/radius
+          this.corrosion(a,p,Math.round((a.seats?w.hullDamage:w.damage)*dose),g)
+          if(a.hp){
+            const stacks=a._.poisons??=[]
+            stacks.push({owner:p,next:this.time+1,left:w.ticks,damage:Math.round((a.seats?w.hullTick:w.tickDamage)*dose)})
+            a.poisoned=stacks.length
           }
         }
         return false
@@ -550,7 +568,13 @@ export class Combat {
       if(!g.fuse)return false
       if(g.kind==='smoke'||this.time<g._.pulse)return true
     }else{
+      const from=this.activeGates&&{x:g.x,y:g.y,z:g.z}
       material=stepThrow(g,this,dt)
+      if(from&&!material){
+        const d=bearing(from,g)
+        const hit=rayThrough(this,from,d,{end:{x:g.x,y:g.y,z:g.z}},d.dist,w.damage??20,g)
+        if(hit.through||hit.ring)Object.assign(g,hit.end)
+      }
       if(material&&g.weapon!==WEAPON.MOLOTOV)this.events.push({type:'bounce',id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),material})
       if(g.fuse>0)return true
     }
@@ -558,7 +582,7 @@ export class Combat {
     if(g.kind!=='flame'){
       const type=g.weapon===WEAPON.SMOKE?'smoke':fire?material==='water'?'douse':'flame':'boom'
       this.events.push({type,id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),radius:w.radius,
-        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(w.plasma&&{plasma:true}),...(w.skyStrike&&{skyStrike:true}),...(w.salvoRocket&&{salvoRocket:true}),...(g.source&&{source:g.source})})
+        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(w.plasma&&{plasma:true}),...(g.bomb&&{bomb:true}),...(w.skyStrike&&{skyStrike:true}),...(w.salvoRocket&&{salvoRocket:true}),...(g.source&&{source:g.source})})
       if(g.source&&water.some(r=>abs(g.x-r.x)<r.w/2&&abs(g.z-r.z)<r.d/2&&abs(g.y-r.y)<.3))
         this.events.push({type:'splash',id:g.by,...eyes(g,0),speed:16})
       if(type==='douse')return false
@@ -586,7 +610,7 @@ export class Combat {
       if(a.seats){
         const hp=vehicleHealth(a)
         const channel=projectileChannel(w,a===direct,d.dist)
-        this.dent(a,dmg,p,g,channel,a===direct&&!w.piercing?g._?.gun?.structure:undefined,false,source)
+        this.dent(a,dmg,p,g,channel,a===direct&&!w.piercing?w.aa&&flies(a.kind)?16:g._?.gun?.structure:undefined,false,source)
         if(g.source)confirmArmor(this,a,p,hp)
       }
       else{
@@ -595,7 +619,13 @@ export class Combat {
         if(a!==p&&a.hp<before)hit=true
         if(w.stun&&a.hp&&!a.protect)a._.stun=max(a._.stun||0,w.stun)
       }
-      if(!fire)this.blastPush(g,a,impulse*(1-d.dist/w.radius))
+      if(w.rift&&a.seats&&a.hp){
+        const strength=(1-d.dist/w.radius)*Math.min(6,7200/(craftStats[a.kind]?.mass??vehicleStats[a.kind]?.mass??1500))
+        const theta=angle(g,a)-a.yaw
+        a.speed+=cos(theta)*strength
+        a.lateral+=sin(theta)*strength
+        a.spin+=sin(theta)*strength*.041
+      }else if(!fire)this.blastPush(g,a,impulse*(1-d.dist/w.radius))
     }
     if(g._?.round)g._.round.hit=hit
     return ignite?this.igniteRunway(g,p):fire
@@ -668,6 +698,7 @@ export class Combat {
       v.target = id
       v.lock = 0
     }
+    if(target&&inInk(this,v,target)){v.target=null;v.lock=0;return}
     if (target && v.lock < 1) {
       v.lock = min(1, v.lock + dt / (jet?.055:.085))
       if (v.lock === 1) event('locked')
@@ -712,19 +743,20 @@ export class Combat {
       // segment. The selected target cannot override an intervening collider.
       // Breaking the tracking cone leaves the shot coasting on its last heading.
       const aligned=m.dir.x*next.x+m.dir.y*next.y+m.dir.z*next.z
-      const cone=m.fighter?.75:m.thermal?.84:.65
-      if(m.ghost==null&&(aligned<cone||m.thermal&&traceWall(g,next)<next.dist))g.target=null
+      const cone=m.fighter?.81:m.thermal?.87:.78
+      if(m.ghost==null&&(aligned<cone||traceWall(g,next)<next.dist))g.target=null
       if(m.fighter&&g.target&&m.ghost==null&&target.speed){
         // Check visibility against the current hull, then lead the game sprite.
         // Re-evaluate every tick so a turn never leaves a stale aim point.
         const vel=velocity({...target,lateral:target.lateral||0}),vy=target.vy||0
         const dot=next.x*vel.x+next.y*vy+next.z*vel.z
         const approach=Math.sqrt(max(0,fighterMissile.speed**2-vel.x**2-vel.z**2-vy**2+dot**2))-dot
-        const lead=min(next.dist/max(1,approach),.83)/(1+abs(target.spin||0)*.85)
+        const crossing=Math.sqrt(max(0,vel.x**2+vel.z**2+vy**2-dot**2))
+        const lead=min(next.dist/max(1,approach),.42)/(1+abs(target.spin||0)*.85+(crossing/35)**2)
         const point=lockPoint(target)
         next=bearing(g,{x:point.x+vel.x*lead,y:point.y+vy*lead,z:point.z+vel.z*lead})
       }
-      const response=m.fighter?5.8:m.thermal?3.2:8.5
+      const response=m.fighter?4.8:m.thermal?2.6:7.4
       const u=g.target?1-Math.exp(-dt*response):0
       const x = m.dir.x + u * (next.x - m.dir.x)
       const y = m.dir.y + u * (next.y - m.dir.y)
@@ -736,13 +768,15 @@ export class Combat {
     const d=m.dir,travel=dt*ammo.speed
     g.yaw = atan2(d.x, d.z)
     g.pitch = Math.asin(clamp(d.y, -1, 1))
-    const contact = traceScene(pilot, g, d, travel, bodies, this.actors.filter(a=>a.vehicle!==g.source), null, this.poles)
+    const initial = traceScene(pilot, g, d, travel, bodies, this.actors.filter(a=>a.vehicle!==g.source), null, this.poles)
+    const contact=rayThrough(this,g,d,initial,travel,ammo.damage??100,g)
     const {target:struck,end}=interceptDecoy(this,g.source,g,d,contact)
-    const blocked = hypot(distance(g, end), g.y - end.y) < travel - 1e-6
+    const blocked = hypot(distance(g, end), g.y - end.y) < (contact.remaining??travel) - 1e-6
     Object.assign(g, end)
     if (!struck && !blocked && m.life > 0) return true
     const source={mount:m.mount,armament:ammo.name}
     const radius=ammo.radius??(m.thermal?2.4:4)
+    if(blocked&&!struck)breach(this,end)
     this.events.push({ type: 'burst', projectile: g.id, id: g.source, by: g.by, target: struck?.id ?? null, metal:!!struck?.seats,vx:d.x,vz:d.z,radius, ...end })
     if (!struck && !blocked) return false
     this.witnesses(g, 'blast')

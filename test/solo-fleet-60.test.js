@@ -220,7 +220,7 @@ test('fast ejection clears steering, braking settles and edge recovery preserves
       specialMovement(w,p,dt)
       assert.ok(Math.abs(p.z-oldZ)<.9)
     }
-    assert.ok(!p.skydive&&p.z<=1499.51&&p.speed<5)
+    assert.ok(!p.skydive&&p.z<=1999.51&&p.speed<5)
     p._.input={glideX:1,glideZ:-1}
     for(let j=0;j<35;j++)specialMovement(w,p,dt)
     assert.ok(p.yaw<-.5&&p.speed<1)
