@@ -1,3 +1,4 @@
+import {cargoStep,wakeStep} from './carrier-operations.js'
 import {railStep} from './venue-games.js'
 import {eclipseStep,eclipseUse,pilotRange} from './eclipse-operations.js'
 import {operateKraken,krakenStep} from './kraken-combat.js'
@@ -1489,7 +1490,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     const driver = this.find(v.seats[0])
     if (!v.seats.some(Boolean)) {
       if (m.owner&&(!m.runway||m.departed)) m.abandoned += dt
-      if (!v.flightDeadline && !v.rpm && !v.speed && !v.lateral && !v.spin && v.grounded) {
+      if (!v.carrier && !v.flightDeadline && !v.rpm && !v.speed && !v.lateral && !v.spin && v.grounded) {
         if (v.target) this.flightLock(v, null, bodies, dt)
         return
       }
@@ -2165,8 +2166,14 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       const v=this.craft[i]
       this.craftStep(v,bodies,dt)
       if(v.kind==='kraken')krakenStep(this,v,bodies,dt)
+      if(v.kind==='tandem')cargoStep(this,v,bodies,dt)
       if(v._.stored)this.craft.splice(i--,1)
     }
+    for(const v of this.craft)if(v.carrier)for(const [j,id] of v.seats.entries()){
+      const rider=id&&this.find(id)
+      if(rider&&!rider.transfer)Object.assign(rider,seatPose(v,j))
+    }
+    wakeStep(this)
     fieldStep(this,bodies,dt)
     finishGates(this,bodies)
     for(const stand of this.runways)stand.step(this,bodies)

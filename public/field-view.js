@@ -1,3 +1,4 @@
+import {sump} from './exploration.js'
 import {craneBaseX} from './eclipse.js'
 import {wakeProjection} from './abyss-exhibits.js'
 import {waveHeight} from './splash-park.js'
@@ -91,10 +92,29 @@ export function fieldView(scene,camera){
   relief.mesh.material.transparent=false
   relief.mesh.material.depthWrite=true
   const projection={walls,rims,halos,mist,shoal,beams,relief}
-  const list=[walls,rims,halos,mist,shoal,beams,relief]
+  const crates=pool(new T.BoxGeometry(),96,1)
+  crates.mesh.material.transparent=false
+  crates.mesh.material.depthWrite=true
+  const list=[walls,rims,halos,mist,shoal,beams,relief,crates]
   return (state,t,preview)=>{
     for(const {mesh}of list)mesh.count=0
     const eye=camera.position
+    if(eye.y<1&&Math.abs(eye.x-sump.x)<64&&Math.abs(eye.z-sump.z)<52){
+      const {x,y,z,w,d,depth}=sump,surface=y+depth
+      walls.add(x,surface-.027,z,w,.055,d,0,0x4289a1)
+      for(const side of [-1,1]){
+        walls.add(x+side*w/2,surface-depth/2,z,.035,depth,d,0,0x236078)
+        walls.add(x,surface-depth/2,z+side*d/2,w,depth,.035,0,0x236078)
+        for(let i=0;i<8;i++){
+          const u=x-27+7.5*i+Math.sin(i+t)
+          rims.add(u,surface+.02,z+side*(1.6+1.1*Math.sin(i+1.4*t)),1+.66*Math.sin(t+i),.018,.064,.12,0x589bba)
+        }
+        const leak=x+side*24
+        walls.add(leak,surface+1.68,z,.085,3.4,.073,0,0x9bcfe6)
+        const radius=.22+((t+side*.35)%1+.99)%1
+        halos.add(leak,surface+.027,z,radius,.5,radius,0,0x48869b)
+      }
+    }
     if(Math.abs(eye.x-234)<100&&Math.abs(eye.z-1737)<140){
       for(const p of state.players?.values()??[])if(p.ring)halos.add(p.x,p.y+.99,p.z,1.03,1,1.03,0,0xff9f18)
       for(let i=-9;i<=9;i++){
@@ -239,6 +259,28 @@ export function fieldView(scene,camera){
     }
     let dockDrawn=false
     for(const v of state.craft?.values()??[]){
+      const crate=v.kind==='tandem'&&(v.sling||v.drop)
+      if(crate&&Math.abs(eye.x-crate.x)<220&&Math.abs(eye.z-crate.z)<220){
+        const {x,y,z}=crate
+        crates.add(x,y+.76,z,1.55,1.5,1.6,0,0x395551)
+        for(const s of [-1,1]){
+          crates.add(x+s*.53,y+.76,z,.094,1.54,1.66,0,0xb29e62)
+          crates.add(x,y+.76,z+s*.81,.18,.72,.04,0,0xffebe5)
+          crates.add(x,y+.76,z+s*.81,.72,.18,.04,0,0xffebe5)
+          if(v.sling){
+            const h=v.y-y-1.32
+            crates.add(x+s*.53,y+1.47+h/2,z,.048,h,.048,0,0x454447)
+          }else if(!v.drop.end){
+            const h=Math.max(0,Math.min(3,(t-v.drop.start)*3))
+            crates.add(x+s*.53,y+1.5+h/2,z,.05,h,.05,0,0xcecfca)
+          }
+        }
+        if(v.drop&&!v.drop.end){
+          const h=Math.max(0,Math.min(3,(t-v.drop.start)*3))
+          for(let j=-3;j<=3;j++)crates.add(x+j*h*.214,y+1.54+h*(1.23-.035*j*j),z,h*.22,.34,h*.72,0,j%2?0xd56528:0xe8dbbb)
+        }
+        if(v.drop?.end)halos.add(x,y+.06,z,1.9,1,1.9,0,0x45dcac)
+      }
       if(v.berth)wakeProjection(v,t,eye,projection)
       if(!dockDrawn&&v.berth&&Math.abs(eye.x+1470)<135&&Math.abs(eye.z-110)<130&&eye.y<0){
         dockDrawn=true

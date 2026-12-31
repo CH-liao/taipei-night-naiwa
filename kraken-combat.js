@@ -117,14 +117,16 @@ export function krakenStep(w,v,bodies,dt){
   if(!v.hp)return
   if(v.seats[0]&&!(v._.probeAt>w.time)){
     v._.probeAt=w.time+.16
-    const room=[],o={x:v.x,y:v.y+1,z:v.z}
+    const room=[]
     for(let j=0;j<8;j++){
       const angle=v.yaw+Math.PI*(j+.5)/4
       const d={x:sin(angle),z:cos(angle),y:0}
+      const shift=.184*sin(angle-v.yaw)
+      const o={x:v.x+shift*cos(v.yaw),y:v.y+1,z:v.z-shift*sin(v.yaw)}
       let limit=traceWall(o,d,.86,null,w.poles)
       for(const a of bodies){
         if(a===v||!a.hp||Math.abs(a.y-v.y)>6)continue
-        const x=a.x-v.x,z=a.z-v.z
+        const x=a.x-o.x,z=a.z-o.z
         if(Math.abs(x)>28||Math.abs(z)>28)continue
         const spec=fleetSpecs[a.kind]
         if(!spec)continue
@@ -161,8 +163,8 @@ export function krakenStep(w,v,bodies,dt){
       if(!m.rounds){reload(w,v,k);continue}
       const muzzle=at(pivot,d,k===1?1.8:5.25)
       const side=m.rounds%2?1:-1
-      muzzle.x+=cos(yaw)*side*(k===1?.19:1.23)
-      muzzle.z-=sin(yaw)*side*(k===1?.19:1.23)
+      muzzle.x+=cos(yaw)*side*(k===1?.19:1.353)
+      muzzle.z-=sin(yaw)*side*(k===1?.19:1.353)
       const ray=vector(pivot,muzzle)
       if(traceWall(pivot,ray,.08,null,w.poles)<ray.r)continue
       const shot={kind:'rocket',weapon:20,by:id,id:'g'+w.nextId++,source:v.id,...muzzle,

@@ -73,14 +73,14 @@ function inspect(t,jobs){
   assert.deepEqual(failed,[])
 }
 
-test('65 driver seats · head and headgear clear visible bodywork on entry and exit · record all 19 probes',t=>{
+test('68 driver seats · head and headgear clear visible bodywork on entry and exit · record all 19 probes',t=>{
   assert.equal(allKinds.length,68)
   assert.deepEqual([...allKinds].sort(),Object.keys(fleetSpecs).sort())
   inspect(t,allKinds.map(kind=>({kind,parts:true})))
 })
 
-test('145 seats · head and headgear clear both sides in both directions, including the passenger rows',t=>{
-  assert.equal(seats.length,149)
+test('150 seats · head and headgear clear both sides in both directions, including the passenger rows',t=>{
+  assert.equal(seats.length,150)
   const jobs=[]
   for(const {kind,seat} of seats){
     const x=seatPose({kind,x:0,y:0,z:144,yaw:0},seat).x
@@ -91,7 +91,7 @@ test('145 seats · head and headgear clear both sides in both directions, includ
   inspect(t,jobs)
 })
 
-test('65 available delivery markers · driver head and headgear clearance with all 19 probes',t=>{
+test('available delivery markers · driver head and headgear clearance with all 19 probes',t=>{
   inspect(t,allKinds.filter(k=>!fleetSpecs[k].facility).map(kind=>({kind,reachable:true,parts:true})))
 })
 

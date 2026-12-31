@@ -888,7 +888,7 @@ export function makeCraft(kind,variant,model){
           m.rotation.y=(m.rotation.y+dt*(outer?-.54:m.name==='innerRing'?1.14:1.8)*spin)%tau
           if(m.name==='voidCore')m.scale.setScalar(.43+.57*wake+(v.gateActive?.032*sin(8*time):0))
           m.rotation.x=-.12*pace
-          if(m.name==='voidCore')m.position.y=2.78+.12*sin(time*2.7)
+          if(m.name==='voidCore')m.position.y=1.15*(2.78+.12*sin(time*2.7))
           break
         }
         case 'flywheel':m.rotation.y=rimAngle;break
@@ -968,7 +968,7 @@ export function makeCraft(kind,variant,model){
           aimBarrel(m,v,kind,true)
           break
         case 'tailRamp':m.rotation.x=-deploy*2.01;break
-        case 'payload':m.visible=!!v.load;break
+        case 'payload':m.visible=!!v.load&&!v.sling;break
         case 'cabinDoor':m.rotation.z=-deploy*2.52;break
         case 'rudder':m.rotation.y=(v.steer||0)*.59;break
         case 'bubbles':

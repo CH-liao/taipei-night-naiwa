@@ -57,7 +57,8 @@ export function crawl(v,i,h,bed,tune,load,obstacle,impact){
     }
     hit=blocked()
   }
-  if(hit||abs(v.x)>1995||abs(v.z)>1995||!v.gateOpen&&abs(v.x+1450)<14&&abs(v.z-137)<5&&abs(v.y+43)<7){
+  const across=abs(cos(v.yaw)),along=abs(sin(v.yaw))
+  if(hit||abs(v.x)+5.225*across+4.75*along>2000||abs(v.z)+5.225*along+4.75*across>2000||!v.gateOpen&&abs(v.x+1450)<14&&abs(v.z-137)<5&&abs(v.y+43)<7){
     Object.assign(v,prior)
     const s=abs(v.speed)
     v.speed=v.spin=v.vy=0
@@ -69,7 +70,7 @@ export function crawl(v,i,h,bed,tune,load,obstacle,impact){
 export function armImpact(v,point,amount){
   if(!point)return amount
   const a=v.yaw,dx=point.x-v.x,dz=point.z-v.z,x=dx*cos(a)-dz*sin(a),z=dx*sin(a)+dz*cos(a),h=point.y-v.y
-  if(hypot(x,h-5.2,z-3)<1.56)return amount*1.35
+  if(hypot(x/1.1,h-5.2,z-3)<1.56)return amount*1.35
   if(v.shock&&h>3.4&&z< -2.6)return amount*1.5
   if(h<2.4&&hypot(dx,dz)>2.5){
     const j=(Math.floor(Math.atan2(x,z)*4/Math.PI)+8)%8

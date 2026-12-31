@@ -1,3 +1,4 @@
+import {canDock,overPad,carry,padHeight} from './carrier-pad.js'
 import {inVault,inTube} from './eclipse.js'
 import {crawl} from './kraken.js'
 import {channelBounds,west,inBounds} from './world-coast.js'
@@ -199,7 +200,7 @@ function controls(v, input, dt, ceiling, surface) {
     saucer||v.kind==='heli'?0:
     (i.flight&&vertical?.26*vertical-.025*speed:-.13*speed) + .006*v.vy - (light ? .038 : .055)*load
   const bank = strafe?-.22*v.steer:-v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
-  const tilt = boat ? 1 : v.grounded ? 0 : clamp((v.y-surface)/2,0,1)
+  const tilt = v.kind==='skyfort'?0:boat ? 1 : v.grounded ? 0 : clamp((v.y-surface)/2,0,1)
   v.pitch = settle(v.pitch,pitch*tilt,1.1,boat ? .13 : .09,dt)
   if(roll)v.bank=wrap(v.bank-clamp(turn,-1,1)*3.5*dt)
   else v.bank=settle(v.bank,bank*tilt,jet&&abs(v.bank)>.67?3.5:1.8,light?.13:.19,dt)
@@ -358,13 +359,14 @@ export function touchdown(v,sink){
 // Avoid allocating a closure and a search callback on each 120 Hz sweep.
 // A local replay may use a copy of the pilot's craft alongside the last
 // received body list. Test against the other bodies only.
-function obstacleAt(v,stat,prev,bodies,poles,onPost) {
+function obstacleAt(v,stat,prev,bodies,poles,onPost,parent,attached) {
   const wall=blockedByWall(v,stat,prev,airBounds,poles)
   if(wall&&!wall.signal)return wall
   const rotor=rotorHit(v,prev)
   if(rotor)return rotor
   for (const u of bodies) {
-    if (u===v || v.id!=null && u.id===v.id || abs(v.x-u.x)>38 || abs(v.z-u.z)>38) continue
+    if (u===parent || u===v || v.id!=null && u.id===v.id || abs(v.x-u.x)>38 || abs(v.z-u.z)>38) continue
+    if (attached?.length&&attached.includes(u))continue
     if (carsTouch(v,u,prev)) return u
   }
   if(wall)return onPost?onPost(wall):wall
@@ -423,6 +425,11 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   // Fast craft need the same subdivisions at the 30 Hz server and 120 Hz display.
   const hz=fighter(v.kind)?360:stat.speed>47||magnet?240:120
   const count = Math.ceil(dt * max(hz,(abs(v.speed)+abs(v.lateral)+6)*2.2)), h = dt / count
+  const ship=canDock(v)&&bodies.find(b=>b.kind==='skyfort'&&b.hp&&abs(b.x-v.x)<17&&abs(b.z-v.z)<17)
+  if(v.carrier&&(!ship||v.carrier!==ship.id||!overPad(v,ship,stat))){
+    v.carrier=null;v.grounded=false
+  }
+  const cargo=v.kind==='skyfort'&&v.id&&bodies.filter(b=>b.carrier===v.id&&b.grounded&&overPad(b,v,craftStats[b.kind]))
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
   if(v.gearBent&&v.hp===stat.hp)v.gearBent=0
@@ -471,7 +478,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   for (let step = 0; step < count && v.hp; step++) {
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
     const ceiling=v.grounded&&!combatJet?Infinity:airLimit
-    const surface=boat?channel.y:flightFloor(v)
+    const surface=ship&&overPad(v,ship,stat)?ship.y+padHeight:boat?channel.y:flightFloor(v)
     const priorVy=v.vy
     if(extra)fleetControls(v,guided,h,ceiling,surface)
     else controls(v,guided,h,ceiling,surface)
@@ -545,8 +552,9 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
     if(extra?.marine)marineHeight(v,h,onImpact)
     else if(boat)v.y=channel.y
     else {
-      const runway=validLanding(v)
-      const floor = runway ? flightFloor(v,prev.y) : 1
+      const pad=ship&&overPad(v,ship,stat)
+      const runway=pad||validLanding(v)
+      const floor = pad?ship.y+padHeight:runway ? flightFloor(v,prev.y) : 1
       landingFloor=floor
       if((magnet||road&&v.grounded&&v.deploy<1)&&!runway){
         Object.assign(v,prev,{speed:-v.speed*.38,lateral:-v.lateral*.38,spin:0})
@@ -570,7 +578,17 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
       v.y = clamp(v.y + v.vy * h, floor, airBounds.maxY - stat.height)
       if (v.y <= floor || v.y + stat.height >= airBounds.maxY) v.vy = 0
     }
-    const hit = obstacleAt(v,stat,prev,bodies,poles,onPost)
+    let carried
+    if(cargo?.length){
+      // Advance the carrier and every parked airframe as one rigid transform.
+      carried=cargo.map(b=>carry(b,prev,v))
+      if(cargo.some((b,j)=>obstacleAt({...b,...carried[j]},footprint(b),b,bodies,poles,null,v))){
+        Object.assign(v,prev,{speed:0,spin:0,vy:0,lateral:0})
+        break
+      }
+    }
+    const hit = obstacleAt(v,stat,prev,bodies,poles,onPost,null,cargo)
+    if(carried&&hit){Object.assign(v,prev,{speed:0,spin:0,vy:0,lateral:0});break}
     if(!v.hp)break
     if (hit) {
       const speed = hypot(v.speed, v.lateral), climb = v.vy
@@ -604,8 +622,12 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
     }
     if(!v.hp)break
     v.grounded = boat ? v.kind!=='sub'&&v.kind!=='kraken'||v.y>=channel.y-.01 : validLanding(v) && v.y <= (hit?flightFloor(v):landingFloor) + .005 && abs(v.vy) < .1
+    if(ship&&overPad(v,ship,stat)&&abs(v.y-ship.y-padHeight)<.006&&abs(v.vy)<.1){
+      v.grounded=true;v.carrier=ship.id
+    }else if(v.carrier){v.carrier=null;v.grounded=false}
     if(airLimit!==Infinity&&!v.grounded)limitTravel(v,airLimit)
     if (v.hp && !onMove(prev)) break
+    if(carried)for(let j=0;j<cargo.length;j++)Object.assign(cargo[j],carried[j])
   }
 }
 

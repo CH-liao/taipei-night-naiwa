@@ -162,7 +162,7 @@ export function chinPod(kind,m,part){
   // A vertical bearing connects the fixed belly to the yaw joint.
   const rise=({heli:.61,tandem:.82,bizjet:.83,ufo:.56,jet:.54,stealth:.61,vtol:.82,mirage:.48,b2:.49})[kind]??(bike?.22:.39)
   if(kind==='voidwalker'){
-    m.rail(steel,[0,.78,4.2],[0,.45,4.62],.13,.09)
+    m.rail(steel,[0,.897,4.83],[0,.5175,5.313],.1495,.1035)
   }else if(kind==='ufo'){
     // The emitter tracks the outer rim, clear of the cabin in either hemisphere.
     const cradle=parts(),pin=hardpoints[kind][3]
@@ -194,8 +194,8 @@ export function chinPod(kind,m,part){
     t.add(0xac83ff,0,0,0,.22,.18,.21)
     t.add(carbon,0,0,.07,.86,.13,.16)
     for(const side of sides){
-      t.add(0x6945a9,side*.39,0,length/2,.145,.14,length)
-      t.add(cyan,side*.39,.071,length*.55,.08,.02,length*.8)
+      t.add(0x6945a9,side*.4485,0,length/2,.167,.161,length)
+      t.add(cyan,side*.4485,.082,length*.55,.092,.023,length*.8)
     }
     part('turret',t,[x,y,z])
     return

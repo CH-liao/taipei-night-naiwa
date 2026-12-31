@@ -1,6 +1,6 @@
 import { parts, enamel, chrome, carbon, rubber, dark, red, ice, amber, cyan } from './coach.js'
 import {hardpoints} from './mount-data.js'
-import { newCraft, bomberTail, cabins, portLayout } from './fleet-craft-data.js'
+import { classifiedScale, newCraft, bomberTail, cabins, portLayout } from './fleet-craft-data.js'
 
 // Lofted frames and machinery share coach's packed vertex and finish tables.
 // +Z is the nose. Only actuated parts get a separate draw, and the compiled
@@ -1386,7 +1386,15 @@ function kraken(b,part){
 }
 const designs={lumen,invert,kraken,seawolf,voidwalker,b2,stealth,gunship,bizjet,tandem,vtol,skycar,jetpack,maglev,jetski,yacht,catamaran,sub}
 export function fleetCraft(kind,b,part,panes){
-  designs[kind](b,part,panes)
+  const scale=classifiedScale[kind]
+  if(scale){
+    designs[kind](b,(name,mesh,origin)=>{
+      // Only shift the shoulder pivots. All eight arms share one unscaled mesh.
+      if(!name.startsWith('tentacle'))mesh.scalePoints(...scale)
+      part(name,mesh,origin.map((q,i)=>q*scale[i]))
+    },panes)
+    b.scalePoints(...scale)
+  }else designs[kind](b,part,panes)
   surround(b,panes,kind)
   if(kind==='lumen'||kind==='maglev'||kind==='jetski'||kind==='jetpack')return
   const colors={skycar:0xb87742,yacht:0xd7b787,sub:0xcaa567,bizjet:0xf1dab5,catamaran:0xf16c1a}

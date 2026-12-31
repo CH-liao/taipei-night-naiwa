@@ -68,6 +68,8 @@ function separate(v,hit,bodies,poles){
 }
 
 function advance(v,input,seconds,bodies,poles){
+  // Replay on private deck occupants, never advance an authoritative snapshot.
+  if(v.kind==='skyfort'&&v.id)bodies=bodies.map(b=>b.carrier===v.id?{...b}:b)
   while(seconds>1e-8){
     const dt=min(seconds,stepSeconds)
     seconds-=dt

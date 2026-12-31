@@ -44,7 +44,7 @@ test('Each rendered barrel follows the server muzzle through traverse, banking, 
       g.userData.update(v,i/60,1/60,i%2?4:48)
       g.updateMatrixWorld(true)
       const muzzle=gunPose(v)
-      const local=kind==='salvo'?new Vector3((v.port%4-1.5)*.49,(Math.floor(v.port/4)-1)*.526,length):new Vector3((v.port?1:-1)*(kind==='falcon'?.19:kind==='voidwalker'?.39:0),0,length)
+      const local=kind==='salvo'?new Vector3((v.port%4-1.5)*.49,(Math.floor(v.port/4)-1)*.526,length):new Vector3((v.port?1:-1)*(kind==='falcon'?.19:kind==='voidwalker'?.4485:0),0,length)
       const point=arm.localToWorld(local)
       assert.ok(point.distanceTo(muzzle.muzzle)<1e-6,kind+' frame '+i)
       assert.equal(arm.visible,boreLength(v)>0)

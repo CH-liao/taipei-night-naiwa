@@ -149,7 +149,13 @@ function carrier(b){
   }
   b.add(ice,-2.6,4.18,-5.22,1.94,.15,.09)
   b.stamp(pod,chrome,-2.45,5.29,-2.69,.87,.58,.87)
-  for(let j=-7;j<=8;j++)b.add(ice,.68,3.056,j,.095,.027,.55)
+  for(let j=-7;j<=8;j++)if(j<3||j>7)b.add(ice,.68,3.056,j,.095,.027,.55)
+  for(let j=0;j<28;j++){
+    const a=j*Math.PI/14
+    b.add(j%7?ice:cyan,2.35*Math.sin(a),3.077,5+2.35*Math.cos(a),.49,.015,.109,0,a)
+  }
+  for(const side of sides)b.add(ice,.61*side,3.078,5,.25,.016,2.14)
+  b.add(ice,0,3.078,5,1.2,.016,.27)
   for(const s of sides){
     b.add(amber,.68+1.72*s,3.06,0,.064,.04,17.6)
     for(let j=-8;j<=8;j+=2)b.add(cyan,s*4.9,3.071,j,.13,.075,.36)

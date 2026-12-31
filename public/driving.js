@@ -1,3 +1,4 @@
+import {overPad} from './carrier-pad.js'
 import {poolAt} from './exploration.js'
 import {viaductY,spurs,spurY} from './frontier.js'
 import {bridgeY,expressY,riverZ} from './world-regions.js'
@@ -560,6 +561,7 @@ export function carsTouch(a, b, previous) {
   if (abs(a.x - b.x) > 38 || abs(a.z - b.z) > 38) return null
   const sa=craftStats[a.kind]??vehicleStats[a.kind],sb=craftStats[b.kind]??vehicleStats[b.kind]
   if(a.y+sa.height<=b.y||b.y+sb.height<=a.y)return null
+  if(a.kind==='skyfort'&&overPad(b,a,sb)||b.kind==='skyfort'&&overPad(a,b,sa))return null
   return overlap(a, b, footprint(b), b.yaw, previous)
 }
 

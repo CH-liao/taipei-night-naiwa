@@ -38,7 +38,11 @@ export function abyssArt(a,k,motion){
   }
   if(y>0){
     platformExterior(a,k)
-    panel(x,y+4,z-16,14,1.68,label)
+    detail(x+12,y+4.15,z+16,9.4,1.68,.38,navy)
+    for(const s of [-1,1]){
+      detail(x+12+s*2,y+3.24,z+16,.19,.49,.21,steel)
+      panel(x+12,y+4.15,z+16+s*.24,9.28,1.61,label,s<0?PI:0)
+    }
     for(let i=0;i<32;i++){
       const t=i*PI/16
       light(x-7+7*sin(t),y+.044,z-6+7*cos(t),1.04,.045,.36,ice,0,t)

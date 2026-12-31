@@ -1,3 +1,4 @@
+import {inSump} from './public/exploration.js'
 import {inDrainWater} from './public/lab-passages.js'
 import {moveBody} from './public/rules.js'
 import {refillArmory} from './supply-system.js'
@@ -246,7 +247,7 @@ export function abyssStep(w){
     const inside=p.hp&&leakZone(p)&&w.repairAt>w.time
     const flood=inside?Math.ceil(w.repairAt-w.time):0
     if(flood||p.flood){p.flood=flood;p.valves=inside?w.valves:0}
-    const wet=p.hp&&(flood>2&&flood<17||inDrainWater(p))&&!p.vehicle&&!p.transit&&!p.airborne&&!p.transfer
+    const wet=p.hp&&(flood>2&&flood<17||inDrainWater(p)||inSump(p))&&!p.vehicle&&!p.transit&&!p.airborne&&!p.transfer
     if(wet){
       if(!p._.inCabinWater)w.events.push({type:'splash',id:p.id,x:p.x,y:p.y+1.1,z:p.z,force:.9})
       p._.inCabinWater=true;p.swimming=true;p.vy=p.walkX=p.walkZ=0

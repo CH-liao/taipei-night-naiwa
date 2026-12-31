@@ -6,9 +6,9 @@ import {curbs} from './roadside.js'
 // [boarding position, sill height, hatch half-span, mechanism]. Aircraft
 // use the fuselage and canopy here, never the span of the wings.
 const profiles={
-  invert:[4.22,.76,.9,'canopy'],kraken:[5.59,1.08,.89,'canopy'],
+  invert:[4.22,.76,.9,'canopy'],kraken:[6.065,1.08,.89,'canopy'],
   storm:[1.57,.47,.59,'cab'],falcon:[1.57,.47,.59,'cab'],tractor:[1.57,.47,.59,'cab'],
-  seawolf:[2.28,.31,.79,'canopy'],voidwalker:[6.9,.81,.88,'canopy'],
+  seawolf:[2.28,.31,.79,'canopy'],voidwalker:[7.935,.9315,1.012,'canopy'],
   salvo:[1.82,1.19,.71,'cab'],mammoth:[2.865,2.0685,1.11,'cab'],fang:[1.55,.21,.8,'canopy'],
   frigate:[5.04,3.98,.86],hive:[15.9,5.13,.9],mirage:[1.64,.39,.84,'canopy'],
   f1:[1.42,.14,.78,'canopy'],buggy:[1.63,.44,.74],gt1:[1.39,.14,.86,'canopy'],
@@ -146,7 +146,7 @@ export function accessAt(kind,seat,side,t,v){
   const behindBoom=kind==='excavator'&&side<0
   const racing=kind==='f1'||kind==='gt1'
   const fireCab=kind==='firetruck'&&seat<2
-  const landing=kind==='kraken'?4.97:kind==='voidwalker'?5.42:kind==='semi'?z+.09:kind==='b2'?3.03:['military','storm','tractor','falcon'].includes(kind)&&seat>=2?-.7:cabSupports[kind]?.[0][3]??(behindBoom?z-.51:kind==='vtol'||kind==='stealth'?z+.74:racing?z-.26:
+  const landing=kind==='skyfort'?-2.35:kind==='kraken'?4.97:kind==='voidwalker'?6.233:kind==='semi'?z+.09:kind==='b2'?3.03:['military','storm','tractor','falcon'].includes(kind)&&seat>=2?-.7:cabSupports[kind]?.[0][3]??(behindBoom?z-.51:kind==='vtol'||kind==='stealth'?z+.74:racing?z-.26:
     hinged?z+(fireCab?.193:-.22):z)
   const rise=seat?Math.min(deck,Math.max(.12,y-.32)):deck
   const wing=kind==='b2'||kind==='mirage'||kind==='stealth'

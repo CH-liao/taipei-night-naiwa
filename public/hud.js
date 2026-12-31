@@ -587,6 +587,8 @@ export function hud(me,state,room,view){
   let hint=me.protect?'出生保護　'+Math.ceil(me.protect)+' 秒':''
   if(nearCar&&!nearCar.roll)hint='F　'+(entrySeat(me,nearCar,state.players)?'乘客座':'駕駛座')+' · '+specs[nearCar.kind].name
   if(nearCar?.generation&&!nearCar.roll){
+    const end=nearCar.kind==='voidwalker'?nearCar.startEnd:nearCar.waking
+    if(end>room.tick/30)hint=(nearCar.kind==='kraken'?'等待八臂解鎖':'等待解纜')+' · '+Math.ceil(end-room.tick/30)+' 秒'
     if(nearCar.kind==='voidwalker'&&me.voidAccess!==nearCar.generation)hint=me.pass?'請先操作 B4 虛空核心控制台':'需取得 B4 通行權限並啟動虛空核心'
     if(nearCar.kind==='kraken'&&me.clearance!==nearCar.generation)hint='需先至 B3 解除機械章魚封鎖'
   }
@@ -630,7 +632,7 @@ export function hud(me,state,room,view){
       if(car.kind==='maglev')guidance='W / S 加減速　空白 側滑'
       if(car.kind==='jetski')guidance='W 加速壓身　給油轉彎　落水後游近按 F'
       if(car.kind==='sub'&&(car.broken&1))guidance='球罩破裂　操控正常'
-      if(['skycar','vtol','bizjet','tandem'].includes(car.kind))guidance+='　Q '+({skycar:'展收翼',vtol:'切換巡航',bizjet:'艙門',tandem:'貨艙'})[car.kind]+(car.mode?' · 啟用':'')
+      if(['skycar','vtol','bizjet','tandem'].includes(car.kind))guidance+='　Q '+({skycar:'展收翼',vtol:'切換巡航',bizjet:'艙門',tandem:car.drop?'等待醫療箱回收':car.sling?'空投醫療箱':car.load?'已裝貨':'貨艙'})[car.kind]+(car.mode?' · 啟用':'')
     }
     if(special&&(marine(car.kind)||car.kind==='maglev')&&!guidance.includes('Shift')&&!car.stall&&!car.returning&&!(depth&&car.broken&1))guidance+='　Shift 加速'
     if(special){
@@ -639,6 +641,8 @@ export function hud(me,state,room,view){
     }
     if(isGunner(car,me)&&!special&&car.kind!=='tank')guidance+='　左鍵開火　右鍵精瞄'
     if(special&&car.grounded&&(car.kind==='jet'||specs[car.kind].runway))guidance='W 滑跑至 '+Math.ceil(rotationSpeed(car)*3.6)+' km/h　Ctrl 抬頭　S 煞車　離地後 X 噴射'
+    if(car.carrier)guidance='已降落於航母 · Ctrl 離艦'
+    if(car.kind==='skyfort')guidance+=me.seat?'　獨立砲位 · 左鍵轟炸':'　艦首 H 小型機起降區'+(car.seats[1]?' · 砲手已接管':'')
     if(car.kind==='b2')guidance=view?.bombSight?'V 退出轟炸鏡　左鍵投彈':guidance+'　V 轟炸鏡'
     if(helicopter(car.kind)&&car.grounded&&car.rpm<1)
       guidance=car.ignition===false?'O 開啟電源':car.spoolActive?'旋翼啟動中 '+Math.floor(car.rpm*100)+'%　就緒後按 Ctrl 起飛':'W 啟動旋翼 · 3 秒後可起飛'

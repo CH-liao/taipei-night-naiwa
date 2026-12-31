@@ -132,3 +132,10 @@ export function launchCycle(t,start){
   const stage=(start,duration)=>Math.max(0,Math.min(1,(q-start)/duration))
   return {floor:-16+16*(stage(2,6)-stage(32,6)),aperture:22*(stage(0,2)-stage(38,2))}
 }
+
+// The flooded maintenance gallery crosses the direct lift–breaker route.
+// Both end aisles, the switchboard and the lift lobby stay dry.
+export const sump={x:1830,z:405,y:-6,w:61,d:11,depth:1.08}
+export function inSump(p){
+  return p.x>sump.x-sump.w/2&&p.x<sump.x+sump.w/2&&Math.abs(p.z-sump.z)<sump.d/2&&Math.abs(p.y-sump.y)<.45
+}

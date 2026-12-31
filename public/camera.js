@@ -135,7 +135,7 @@ const mounts={
 // Minimum chase length, silhouette height and half-length in metres.
 // Frame from the chassis centre, independent of the gun's traverse and target depth.
 const gunViews={
-  lumen:driving,invert:[12,4.6,4],kraken:[24,7.3,8],voidwalker:[18,6.35,6],seawolf:[14,3.6,4.1],sub:[17,4.8,4.8],
+  lumen:driving,invert:[12,4.6,4],kraken:[24.9,7.3,8],voidwalker:[20.7,7.3025,6.9],seawolf:[14,3.6,4.1],sub:[17,4.8,4.8],
   falcon:[12,3.8,3],tractor:[12,3.8,3],storm:[13,4.1,3.5],
   frigate:[57,11,19],mirage:[19,2.7,5],hive:[52.5,12,16.5],salvo:[17,4.8,4.8],mammoth:[21,6.75,5.25],fang:[10.6,2.3,2.52],
   hovercar:[10.2,2.2,2.48],mech:[20,7.6,2.3],spider:[16.5,4.15,3.3],railtank:[15,3.9,3.7],skyfort:[38,7,10.4],b2:[26,3.1,8.9],ufo2:[12,3.8,3],ufo:[9.2,2.15,2.36],heli:[11.2,2.85,3.1],tandem:[21,4.7,6.1],bizjet:[22,4.7,7],

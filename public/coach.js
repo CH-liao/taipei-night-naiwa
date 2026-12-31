@@ -195,7 +195,12 @@ export function parts(){
     geometry.setAttribute('normal',new T.BufferAttribute(normal,3,true))
     return geometry
   }
-  return {add,stamp,skin,face,rail,panel,finishMesh,count:()=>indices.length}
+  function scalePoints(x,y,z){
+    for(let i=0;i<positions.length;i+=3){
+      positions[i]*=x;positions[i+1]*=y;positions[i+2]*=z
+    }
+  }
+  return {add,stamp,skin,face,rail,panel,finishMesh,scalePoints,count:()=>indices.length}
 }
 export function section(source,start,end){
   const out=new T.BufferGeometry()

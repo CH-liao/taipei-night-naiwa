@@ -1,3 +1,4 @@
+import {releaseCargo} from './carrier-operations.js'
 import {emergencyExit} from './recovery.js'
 import {deliveries,busStops,ground} from './public/map.js'
 import {roadSpecs,craftSpecs,seatPose,traceWall,setVehicleHealth,vehicleHealth} from './public/rules.js'
@@ -62,6 +63,10 @@ export function operate(world,p,op){
     return
   }
   v._.actionAt=world.time+.36
+  if(k==='tandem'){
+    if(v.drop)return tell('上一箱已在投放區')
+    if(!v.grounded)return releaseCargo(world,v,tell)
+  }
   if(['semi','bus','taxi','apc','ambulance','bizjet','tandem','armored'].includes(k)&&
      (hypot(v.speed,v.lateral)>.55||v.grounded===false))return tell('請先停穩再操作')
   if(k==='skycar'&&!v.grounded)return tell('請先降落再收翼')

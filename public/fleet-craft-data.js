@@ -6,10 +6,12 @@ function craft(name,w,d,height,seatOffsets,hp,speed,mass,price,tint,ability,extr
   return {name,w,d,height,seatOffsets,seatX:Math.abs(x),seatY,seatZ,seats:seatOffsets.length,
     hp,speed,mass,price,tint,ability,...extra}
 }
+// Model-space dimensions relative to the original authoring rig.
+export const classifiedScale={voidwalker:[1.15,1.15,1.15],kraken:[1.1,1,1]}
 export const newCraft={
   lumen:craft('光能軌道機車',.86,2.78,1.38,[[0,.66,-.19]],245,55,342,187000,0x26e6e8,
     'E 切換光牆 · 升起 4 公尺 · 保留 6 秒'),
-  kraken:craft('深淵級機械章魚・克拉肯',9.5,9.5,7.5,pair(.48,1.08,3.21),2400,29.166667,38000,318000,0x226279,
+  kraken:craft('深淵級機械章魚・克拉肯',10.45,9.5,7.5,pair(.528,1.08,3.21),2400,29.166667,38000,318000,0x226279,
     '右鍵抓取 · Q 墨霧 · V 震盪波 · 五武器',{marine:true,facility:'深淵計畫'}),
   invert:craft('重力反轉飛碟',7.2,7.2,3.5,[[0,.77,0]],550,51,3400,350000,0x7655ee,
     'Q 反重力場 · 半徑 17.5 公尺 · 有效距離 180 公尺'),
@@ -41,7 +43,7 @@ export const newCraft={
     820,22,37600,376000,0xfafafa,'三層甲板，八座遠航',{marine:true}),
   catamaran:craft('競速快艇',3.68,8.2,1.435,pair(.375,.245,-.708),235,62,1530,108000,0x1041ae,
     '雙體滑航與高速跳浪',{marine:true}),
-  voidwalker:craft('虛空級蟲洞穿梭艦',11.5,9.5,4.8,pair(.48,.77,3.21),1500,66.6667,6800,490000,0x444568,
+  voidwalker:craft('虛空級蟲洞穿梭艦',13.225,10.925,5.52,pair(.552,.8855,3.6915),1500,66.6667,6800,490000,0x444568,
     '空間撕裂彈 · 雙向蟲洞 · Q 躍遷',{facility:'UFO 研究中心'}),
   seawolf:craft('海狼級武裝水翼突擊艇',3.68,8.2,2.95,pair(.375,.245,-.708),720,45.8333,2850,195000,0x385770,
     '水翼滑航 · 30 mm 機砲與雙聯火箭',{marine:true}),
@@ -80,7 +82,8 @@ export const portLayout={
 export function fleetPanes(kind,pane){
   const panes=[]
   if(domes[kind]){
-    const [w,y,height,tail,nose]=domes[kind]
+    const scale=classifiedScale[kind]
+    const [w,y,height,tail,nose]=scale?domes[kind].map((v,i)=>v*scale[i===0?0:i<3?1:2]):domes[kind]
     // Side-by-side buckets need a broad roof at the outer head positions.
     const wide=['skycar','seawolf','kraken','voidwalker','catamaran'].includes(kind)
     panes.push(pane(sweep(22,t=>sweep(16,k=>{
@@ -130,6 +133,10 @@ export function bomberTail(x){
   return x<1.8?-3.66+x*.7:x<3.4?-2.4-(x-1.8)*.83:x<5.3?-3.728+(x-3.4)*.75:-2.303-(x-5.3)*.638
 }
 export function fleetHull(kind,box,oval,deploy=0){
+  if(classifiedScale[kind]){
+    const [a,b,c]=classifiedScale[kind],emit=oval
+    oval=(x,y,z,w,h,d)=>emit(a*x,b*y,c*z,a*w,b*h,c*d)
+  }
   switch(kind){
     case 'b2':
       box(1.74,.275,1.084,-3.68,3.1)

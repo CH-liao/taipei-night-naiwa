@@ -1,7 +1,7 @@
 import {ground,spawns,bounds} from './public/map.js'
 import {traceWall,moveBody,seatPose,fleetSpecs,marine} from './public/rules.js'
 import {fieldAim,fieldRadius} from './public/inversion.js'
-import {blockedByWall,carsTouch} from './public/driving.js'
+import {blockedByWall,carsTouch,chassis} from './public/driving.js'
 
 const {sin,cos,hypot,abs,min,max}=Math
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z)
@@ -30,7 +30,7 @@ export function activate(w,p,v,op){
   }
   if(op==='throw'&&m.grab){
     const a=m.grab
-    if(a.kind!=='frigate'&&fleetSpecs[a.kind].mass<=4500&&m.grabAt<t){
+    if(gripClass(a.kind)==='lift'&&m.grabAt<=t){
       const heading=(p._.input.yaw??v.yaw)-a.yaw
       a.speed=cos(heading)*15;a.lateral=sin(heading)*15;a.vy=3
       if(!marine(a.kind)){a.lift=.06;a.liftSpeed=3}
@@ -54,8 +54,7 @@ export function activate(w,p,v,op){
     if(m.grab)return release(w,v)
     let target,r=22
     for(const a of [...w.craft,...w.vehicles]){
-      if(a===v||!a.hp||a._.gripImmune>t||a.kind!=='frigate'&&a.kind!=='apc'&&
-        (fleetSpecs[a.kind].mass>4500||!['boat','jetski','catamaran'].includes(a.kind)&&!w.vehicles.includes(a)))continue
+      if(a===v||!a.hp||a._.gripImmune>t||!gripClass(a.kind))continue
       const bearing=p._.input.yaw??v.yaw
       if((a.x-v.x)*sin(bearing)+(a.z-v.z)*cos(bearing)<.62*dist(v,a))continue
       const d=dist(a,v)-(a.kind==='frigate'?4:0)
@@ -63,7 +62,7 @@ export function activate(w,p,v,op){
       r=d;target=a
     }
     if(!target)return w.notice(p.id,'靠近慢速小艇或護衛艦再抓取')
-    v.gripping=target.id;m.grab=target;m.grabAt=t+.5;m.release=m.grabAt+(['apc','fang'].includes(target.kind)?.48:target.seats.some(Boolean)?1.8:6);m.escape=0
+    v.gripping=target.id;m.grab=target;m.grabAt=t+.5;m.release=m.grabAt+(gripClass(target.kind)==='pull'?.48:target.seats.some(Boolean)?1.8:6);m.escape=0
     const dx=v.x-target.x,dz=v.z-target.z
     m.bearing=Math.atan2(dx,dz)-target.yaw;m.radius=hypot(dx,dz)
   }
@@ -146,6 +145,12 @@ function floatStep(w,a,dt){
     w.floating.delete(a)
   }
 }
+function gripClass(kind){
+  if(kind==='frigate')return 'cling'
+  if(kind==='fang'||kind==='apc')return 'pull'
+  if(kind==='tank'||(!chassis[kind]&&!['boat','jetski','catamaran'].includes(kind)))return null
+  return (chassis[kind]?.mass??fleetSpecs[kind]?.mass??Infinity)<=4500?'lift':null
+}
 function gripStep(w,v,dt,bodies){
   const m=v._,b=m.grab
   if(!b)return
@@ -155,7 +160,7 @@ function gripStep(w,v,dt,bodies){
   if(!v.hp||!b.hp||!v.seats[0]||!bodies.includes(b)||m.release<=w.time||m.escape>.7||dist(v,b)>24)return release(w,v)
   const cling=b.kind==='frigate',a=cling?v:b
   const target=cling?point({...b,yaw:b.yaw+m.bearing},m.radius):point(v,7.8)
-  target.y=cling?b.y-.6:['apc','fang'].includes(b.kind)?b.y:v.y+2.1
+  target.y=cling?b.y-.6:gripClass(b.kind)==='pull'?b.y:v.y+2.1
   const q={...a}
   for(const key of ['x','y','z'])q[key]+=max(-7*dt,min(7*dt,target[key]-q[key]))
   if(!safe(w,a,q)||bodies.some(u=>a!==u&&abs(u.x-q.x)<24&&abs(u.z-q.z)<24&&carsTouch(q,u)))return release(w,v)

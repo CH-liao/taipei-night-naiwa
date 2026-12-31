@@ -25,7 +25,7 @@ export const sternPivot=6.08
 export const fangPort=.32
 export const hardpoints={
   falcon:[0,3.44,-.365,3.1,1.86],tractor:[0,3.44,-.365,3.1,1.46],storm:[0,3.44,-.365,3.1,1.46],
-  voidwalker:[0,.36,5.48,0,1.11],seawolf:[0,2.56,2.19,0,1.75],sub:[0,1.06,2.68,0,.87],
+  voidwalker:[0,.414,6.302,0,1.2765],seawolf:[0,2.56,2.19,0,1.75],sub:[0,1.06,2.68,0,.87],
   frigate:[0,4.96,11,1.27,3.57],hive:[0,1.005,0,0,.825],mirage:[1.45,.26,1.4,0,.65],
   mammoth:[0,5.52,-.525,1.5,2.28],fang:[0,2.17,-.2,0,1.48],salvo:[0,4.34,-1.76,0,2.19],
   // A forward hinge lets the outer tube depress clear of the hull.

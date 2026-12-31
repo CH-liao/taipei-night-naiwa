@@ -77,7 +77,7 @@ const bikeMissile=guidedRound(65.278,312)
 const airDefence=guidedRound(159,340,{name:'短程防空導彈',radius:3.2,hull:155,crew:26,damage:92})
 export const missileFor=kind=>kind==='falcon'?airDefence:fighter(kind)?fighterMissile:kind==='skycar'?lightMissile:kind==='hovercar'?coupeMissile:bikeMissile
 export const saucer=k=>k==='hive'||k==='ufo'||k==='ufo2'
-export const gunSeat=v=>['gunship','falcon','seawolf','storm'].includes(v?.kind)&&v.seats?.[1]?1:0
+export const gunSeat=v=>['skyfort','gunship','falcon','seawolf','storm'].includes(v?.kind)&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
 export const canMagnify=(v,p)=>!!(v&&p.hp&&v.id===p.vehicle&&!v.destroyed&&!v.sinking&&!p.rideGun&&(v.kind==='kraken'||flies(v.kind)||isGunner(v,p)))
 export const missileMode=(kind,coax)=>guided(kind)&&!!coax
@@ -163,7 +163,7 @@ function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
   }else if(twinPods(v.kind)){
     mount=transform(m,x*chainSide(v),y,z)
   }else if(v.kind==='fang'||v.kind==='falcon'||v.kind==='voidwalker'){
-    const gap=v.kind==='falcon'?.19:v.kind==='voidwalker'?.39:fangPort
+    const gap=v.kind==='falcon'?.19:v.kind==='voidwalker'?.4485:fangPort
     const side=port?gap:-gap
     mount=transform(m,side*cos(yaw),y,z-side*sin(yaw))
   }
