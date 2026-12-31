@@ -429,10 +429,14 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   if(v.carrier&&(!ship||v.carrier!==ship.id||!overPad(v,ship,stat))){
     v.carrier=null;v.grounded=false
   }
-  const cargo=v.kind==='skyfort'&&v.id&&bodies.filter(b=>b.carrier===v.id&&b.grounded&&overPad(b,v,craftStats[b.kind]))
-  let maxAltitude=airBounds.maxY-stat.height
-  // Leave room to lift clear of the arrestor while a passenger is aboard.
-  if(cargo?.length)for(const b of cargo)maxAltitude=min(maxAltitude,max(v.y,airBounds.maxY-padHeight-craftStats[b.kind].height-1.25))
+  let cargo,maxAltitude=airBounds.maxY-stat.height
+  if(v.kind==='skyfort')for(const b of bodies){
+    if(!b.hp||!overPad(b,v,craftStats[b.kind]))continue
+    // Keep headroom while the departing aircraft is still above the H.
+    // Only attached aircraft inherit the rigid deck transform.
+    maxAltitude=min(maxAltitude,max(v.y,airBounds.maxY-padHeight-craftStats[b.kind].height-1.25))
+    if(v.id&&b.carrier===v.id&&b.grounded)(cargo??=[]).push(b)
+  }
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
   if(v.kind==='skyfort')v._.padActive=!!cargo?.length||bodies.some(b=>b!==v&&Math.abs(b.y-v.y)<14&&Math.abs(b.x-v.x)<14&&Math.abs(b.z-v.z)<14&&canDock(b))

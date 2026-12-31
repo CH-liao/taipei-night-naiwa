@@ -124,3 +124,26 @@ test('loaded flight deck leaves room to lift off at the ceiling',()=>{
   for(let j=0;j<30;j++)move(b,{jump:true})
   assert.ok(!b.grounded&&!b.carrier&&b.y>s.y+4)
 })
+
+test('climbing together cannot recapture the aircraft at the ceiling in either update order',()=>{
+  const plane=(kind,y,z,id)=>({...parkedCraft({kind,x:420,y,z,yaw:0},id),y,grounded:false,rpm:1})
+  for(const kind of ['heli','hoverbike','jetpack','hovercar','ufo'])for(const reverse of [false,true]){
+    const s=plane('skyfort',490,-940,1),b=plane(kind,495,-935,2)
+    const bodies=reverse?[b,s]:[s,b]
+    let impacts=0
+    const move=(v,i)=>navigate(v,{flight:true,x:0,z:0,...i},1/30,bodies,(speed,body,touch)=>{if(!touch)impacts++},()=>true)
+    for(let j=0;j<60;j++)move(b,{crouch:true})
+    assert.equal(b.carrier,s.id,kind)
+    for(let j=0;j<50;j++){move(s,{jump:true});move(b,{})}
+    for(let j=0;j<150;j++){
+      for(const v of bodies)move(v,{jump:true})
+      if(j>30)assert.ok(!b.carrier&&!b.grounded,kind+' recaptured at '+j)
+    }
+    assert.equal(impacts,0,kind)
+    assert.ok(b.y-s.y>4,kind+' gap '+(b.y-s.y))
+    const height=s.y
+    b.x+=50
+    for(let j=0;j<30;j++)move(s,{jump:true})
+    if(kind==='heli')assert.ok(s.y>height+.5)
+  }
+})
