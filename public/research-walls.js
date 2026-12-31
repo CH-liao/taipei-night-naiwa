@@ -46,7 +46,7 @@ const notes={
  '水下武器測試':['靶船航線','瞄準移動方向前方試射','torpedo'],
  '秘密武器庫':['補給盤點','救護裝備與護甲分櫃','kit'],
  '機械章魚培養艙':['八臂固定座','額外回波不屬於機體','kraken'],
- '核融合核心':['電漿循環','冷卻泵輸往右側船塢','fusion'],
+ '核融合核心':['電漿循環','冷卻泵輸往東側船塢','fusion'],
  '潛艇船塢':['出閘航道','船閘開啟後向南駛離','dock'],
  '北嶺精密設備回收廠':['查驗掃描','封條完整 · 內部質量異常','scan']
 }
@@ -71,7 +71,7 @@ const plots={
  gravity:'M12 118H188M12 20H188M56 37V101L35 81M56 101L77 81M144 101V37L123 57M144 37L165 57',
  coil:'M10 70H42C42 -16 176 28 98 70S154 163 157 70H192M10 81H32M166 81H192',
  claw:'M23 122L83 32 60 89ZM66 126L129 10 104 90ZM119 120L177 30 153 88Z',
- clock:'M52 69V39M52 69L77 84M148 69V39M148 69L174 64',
+ clock:'M52 27V33M52 105V111M10 69H16M88 69H94M148 27V33M148 105V111M106 69H112M184 69H190',
  fold:'M15 21H183L127 72 183 118H15L72 72ZM15 21L183 118M15 118L183 21',
  portals:'M3 69H63M130 69H198L181 55M198 69L181 83M62 55L126 40V16M62 85L126 100V124',
  link:'M20 36H96V58H20ZM61 36V7M25 71Q43 56 61 71T97 71T133 71T169 71M60 81V109H116M120 94H183V123H120Z',
@@ -96,17 +96,31 @@ const plots={
  dock:'M23 13V120H66V99M177 13V120H134V99M100 30V124L83 107M100 124L117 107M60 58L100 26 141 58',
  scan:'M22 36L112 13 176 34 92 61ZM22 36V99L92 126 176 97V34M92 61V126M43 46V106M146 46V107'
 }
-const W=672,H=272,cache=new Map()
+// Companion logs share the instrument and heading, with a second UV strip for field notes.
+const fieldNotes={
+ id:'內部轉運單卻蓋了 B4 的戳記',saucer:'試浮結束後轉進封閉機庫',magnet:'失電後試件落回支架',wrench:'零號機殘骸沒有駕駛艙',
+ meal:'交接簿上留下東側檔案室簽名',cctv:'兩段監控之間少了七秒',target:'橘色靶標記錄每次命中',prism:'遮住中束後側束仍在偏折',
+ radar:'回波中斷與刷卡時間吻合',float:'外殼下方沒有支撐點',flight:'飛行資料停在第三次折返',dish:'訊號源在西海水面下方',
+ ammo:'試射後留意第二層裝甲',laser:'兩束光交會時先停步',plate:'背面沒有穿透痕跡',mech:'左肩固定架仍承受負荷',
+ cells:'三個樣本對警報反應不同',gravity:'試驗物件跟著重力換向',coil:'備用電纜沿東側引出',claw:'潮濕腳印離開了破損艙',
+ clock:'機械臂與研究員一起變慢',fold:'回路另一端連到 B 門',portals:'投擲物能從另一端飛出',link:'收訊端傳回了深海聲紋',
+ tablet:'殘片背面刻有八道凹槽',locks:'破鎖會引來守衛',power:'八條臍帶依序退出',shaft:'備用空間門可直達上空',
+ echo:'第九道回波會自行移動',tube:'外部壓力隨下潛增加',roster:'餐盤旁的潛水衣還在滴水',train:'透過車窗核對站外管線',
+ pod:'上浮後再按 E 離艙',fish:'巡檢燈在深水處中斷',embryo:'末期樣本仍有微弱脈動',arc:'投擲物在此滯空較久',
+ valves:'單閥關閉後仍有一處漏水',seal:'隔艙外側焊縫曾重新補強',torpedo:'靶船移動時須預留提前量',kit:'補給後須等待庫存恢復',
+ kraken:'八道鎖全開後到船塢登乘',fusion:'冷卻迴路經過船塢外壁',dock:'離開船閘後留意後方巨影',scan:'貨箱內部出現環狀空腔'
+}
+const W=672,H=272,cut=192,stride=H+(H-cut),cache=new Map()
 function sheet(names,sea){
   const key=names[0]
   if(cache.has(key))return cache.get(key)
   const canvas=document.createElement('canvas')
-  canvas.width=W;canvas.height=H*names.length
+  canvas.width=W;canvas.height=stride*names.length
   const c=canvas.getContext('2d')
   for(const [i,name] of names.entries()){
     const [title,finding,kind]=notes[name]
     const color=sea?'#65e6d0':kind==='locks'||kind==='shaft'?'#edc585':'#aabffe'
-    c.save();c.translate(0,H*i)
+    c.save();c.translate(0,stride*i)
     c.fillStyle=sea?'#082334':'#131d31';c.fillRect(0,0,W,H)
     c.fillStyle='#263b51'
     for(let u=21;u<246;u+=16)c.fillRect(u,33,1,195)
@@ -117,7 +131,16 @@ function sheet(names,sea){
     const circle=(x,y,r)=>{c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.stroke()}
     if(kind==='id')circle(70,55,14)
     if(kind==='target'||kind==='power')for(const r of [15,31,53])circle(100,70,r)
-    if(kind==='clock')for(const x of [52,148])circle(x,69,42)
+    if(kind==='clock')for(const [x,seconds] of [[52,21],[148,28]]){
+      circle(x,69,42)
+      const mins=17+seconds/60
+      for(const [turn,r,stroke] of [[(3+mins/60)/12,22,6],[mins/60,33,3],[seconds/60,37,2]]){
+        const angle=2*Math.PI*turn
+        c.beginPath();c.moveTo(x,69);c.lineTo(x+r*Math.sin(angle),69-r*Math.cos(angle))
+        c.strokeStyle=stroke===2?'#ffaf78':color;c.lineWidth=stroke;c.stroke()
+      }
+      c.strokeStyle=color;c.lineWidth=4
+    }
     if(kind==='portals'||kind==='valves')for(const x of [49,148])circle(x,69,28)
     if(kind==='kraken')circle(100,61,8)
     c.restore()
@@ -134,6 +157,10 @@ function sheet(names,sea){
     text(title,32,160,color)
     c.fillStyle='#37536b';c.fillRect(265,184,382,2)
     text(finding,25,229,'#d7e5f0')
+    c.fillStyle=sea?'#082334':'#131d31';c.fillRect(0,H,W,H-cut)
+    c.fillStyle=color;c.fillRect(24,H+51,223,4)
+    c.font='bold 22px monospace';c.fillText('LOG / '+kind.toUpperCase(),29,H+34)
+    text(fieldNotes[kind],25,H+37,'#ffe3ae')
     c.restore()
   }
   const map=new T.CanvasTexture(canvas)
@@ -153,8 +180,8 @@ export function posterPlan(a){
   if(!names)return out
   const add=(i,x,h,z,face=0,w=6.5)=>{
     const label=names[i],spec=notes[label]
-    if(!spec||!plots[spec[2]])throw Error('Missing wall drawing '+label)
-    out.push({i,x,y:a.y+h,z,face,w,label,spec})
+    if(!spec||!plots[spec[2]]||!fieldNotes[spec[2]])throw Error('Missing wall drawing '+label)
+    out.push({i,x,y:a.y+h,z,face,w,label,spec,log:out.length%2===0})
   }
   const {PI}=Math
   if(a.id==='bay'){
@@ -165,7 +192,8 @@ export function posterPlan(a){
     if(j<0)return out
     // Both sides of the transverse web, away from the 12 m central doorway.
     add(j,a.x+12,3.43,92.32,0,7.4)
-    add(j,a.x-12,3.43,91.68,PI,7.4)
+    if(names[j]==='故障分艙')add(j,a.x-10.6,5.24,91.68,PI,7.4)
+    else add(j,a.x-12,3.43,91.68,PI,7.4)
   }else for(const [i,[x,z]]of labRows.entries()){
     const side=Math.sign(x-a.x),front=i<2?1:-1
     if(a.y<0){
@@ -174,7 +202,8 @@ export function posterPlan(a){
     }else{
       // Keep the instrument between the 10 m structural mullions.
       add(i,a.x+side*34.5,2.93,a.z+(front>0?15:-25),-side*PI/2,8.8)
-      if(a.y===7&&i===3)add(i,1581,4.31,-1477.1,0,6.88)
+      if(a.y===0&&i===0)add(i,1538,4.67,-1406.6,PI,7.12)
+      else if(a.y===7&&i===3)add(i,1581,4.31,-1477.1,0,6.88)
       else add(i,x,3.71,a.z+front*39.49,front>0?PI:0,8.4)
     }
   }
@@ -189,13 +218,19 @@ export function wallArt(a,k){
   if(!plan.length||typeof Path2D==='undefined'||!k.group)return
   const names=atlas(a),material=prepareWall(a)
   const xyz=[],uv=[]
-  for(const {x,y,z,w,i,face}of plan){
+  for(const {x,y,z,w,i,face,log}of plan){
     const dx=Math.cos(face),dz=-Math.sin(face),h=w*H/W
     k.box(x+dz*.025,y,z-dx*.025,Math.abs(dx)*w+.045,h+.065,Math.abs(dz)*w+.045,0x0a151c)
-    for(const [u,v]of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
-      xyz.push(x+dx*w*(u-.5),y+h*(v-.5),z+dz*w*(u-.5))
-      uv.push(u,1-(i+1-v)/names.length)
+    const section=(top,bottom,offset)=>{
+      for(const [u,t]of [[0,bottom],[1,bottom],[1,top],[0,bottom],[1,top],[0,top]]){
+        xyz.push(x+dx*w*(u-.5),y+h*(.5-t/H),z+dz*w*(u-.5))
+        uv.push(u,1-(i*stride+t+offset)/(stride*names.length))
+      }
     }
+    if(log){
+      section(0,cut,0)
+      section(cut,H,H-cut)
+    }else section(0,H,0)
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))

@@ -27,3 +27,30 @@ test('optics diagram clears cabinet handles and side walls fit between columns',
     for(let i=-3;i<=3;i++)assert.ok(Math.abs(q.z-(-1444+i*10))>q.w/2+.2)
   }
 })
+
+test('a standing visitor can read both ends of the lobby and optical diagrams over the cabinets',()=>{
+  for(const [floor,name,eyeX,aisle] of [[0,'接待大廳',1540,-1412.32],[7,'光學實驗室',1581,-1470]]){
+    const screen=posterPlan({id:'lab',x:1560,y:floor,z:-1444}).find(q=>q.label===name&&Math.abs(Math.cos(q.face))>.9)
+    for(const z of [aisle,aisle+4*Math.cos(screen.face)])for(const edge of [-.47,.47])for(const v of [.13,.84]){
+      const tx=screen.x+screen.w*edge,ty=screen.y+screen.w*272/672*(.5-v)
+      for(let i=0;i<200;i++){
+        const x=eyeX+(tx-eyeX)*i/200,h=floor+1.48+(ty-floor-1.48)*i/200,d=z+(screen.z-z)*i/200
+        assert.ok(!structureWalls.some(b=>Math.abs(b.x-x)<b.w/2&&Math.abs(b.z-d)<b.d/2&&h>b.base&&h<b.base+b.h),
+          JSON.stringify({name,z,x,h,d}))
+      }
+    }
+  }
+})
+
+test('valve wheel clears the flood diagram from the approach and each room has a complementary log',()=>{
+  const decor=[]
+  buildSites(decor)
+  const plates=decor.flatMap(posterPlan)
+  for(const label of new Set(plates.map(p=>p.label))){
+    assert.deepEqual(plates.filter(q=>q.label===label).map(q=>q.log),[true,false])
+  }
+  const q=plates.find(q=>q.label==='故障分艙'&&q.z<92)
+  const foot=q.y-q.w*272/1344
+  const t=(86.91-84.798)/(q.z-84.798)
+  assert.ok(-29.52+(foot+29.52)*t> -29.58+.48+.195)
+})

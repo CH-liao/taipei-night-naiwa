@@ -31,15 +31,6 @@ export function* prepareSigns(legacy){
   legacy=[...new Set(legacy)].filter(key=>!custom.has(key)&&!labels.includes(key)&&!prints.includes(key))
   // Pack short district names without shrinking their type or long captions.
   const w=4096
-  const rows=[]
-  const slots=legacy.map(label=>{
-    const width=Math.min(256,Math.max(96,Math.ceil([...label].reduce((n,c)=>n+(c.charCodeAt(0)<128?23:38),18)/8)*8))
-    let line=rows.findIndex(n=>n+width<=w)
-    if(line<0){line=rows.length;rows.push(0)}
-    const offset=rows[line]
-    rows[line]+=width
-    return [offset,line*54,width]
-  })
   // Keep 66 px glyphs. Pack by glyph width and trim unused margins, never
   // scale the finished sheet (which also carries brickwork and posters).
   const bands=[]
@@ -51,7 +42,23 @@ export function* prepareSigns(legacy){
     bands[i]+=width
     return [x,i*90,width]
   })
-  const top=54*rows.length,row=top+90*bands.length
+  const rows=[]
+  const slots=legacy.map(label=>{
+    const width=Math.min(256,Math.max(96,Math.ceil([...label].reduce((n,c)=>n+(c.charCodeAt(0)<128?23:38),18)/8)*8))
+    // Fill unused right edges in the 90px bands before allocating new rows.
+    const band=bands.findIndex(n=>n+width<=w)
+    if(band>=0){
+      const x=bands[band]
+      bands[band]+=width
+      return [x,band*90,width]
+    }
+    let line=rows.findIndex(n=>n+width<=w)
+    if(line<0){line=rows.length;rows.push(0)}
+    const offset=rows[line]
+    rows[line]+=width
+    return [offset,bands.length*90+line*54,width]
+  })
+  const row=54*rows.length+90*bands.length
   // Full-height panels retain their original cells. Smaller storefronts
   // have short copy and occupy a separate strip on the same texture.
   const shopY=row+640+320+240
@@ -91,7 +98,7 @@ export function* prepareSigns(legacy){
   }
   for(const [i,label] of labels.entries()){
     if(!(i%12))yield
-    const [x,dy,width]=wide[i],y=top+dy
+    const [x,y,width]=wide[i]
     const warm=/臺大|臺灣大學|椰林|傅鐘|圖書|校史|文學|西門|餐廳/.test(label)
     const green=/郵局|校園|舟山|醉月/.test(label)
     typePanel(label,x,y,width,90,warm?'#612e2b':green?'#11594b':'#0c2e40',(c,x,y)=>{
