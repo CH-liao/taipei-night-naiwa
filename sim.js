@@ -5,7 +5,7 @@ import {abyssStep,diveStep,abyssUse} from './abyss-operations.js'
 import {sampleFields,fieldStep} from './experimental-craft.js'
 import {beginGates,finishGates} from './wormhole.js'
 import {explorationLife,visit,resortStep,waterRide,liftContact,liftPassenger} from './site-operations.js'
-import {poolAt} from './public/exploration.js'
+import {poolAt,deepPool} from './public/exploration.js'
 import {amusementLife,easeIntoBay} from './park-life.js'
 import {watchDistrict} from './east-watch.js'
 
@@ -1389,7 +1389,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
         break
       }
     }
-    if(p.y<=water[0].y&&submerged(p.x,p.z,p.y)){
+    if(p.y<=0&&deepPool(p.x,p.z)||p.y<=water[0].y&&submerged(p.x,p.z,p.y)){
       p.bail=0;m.bailVel=null
       return enterWater(this,p,1.2)
     }
@@ -1425,7 +1425,9 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     // cost 100 HP. A moving dismount adds its separate horizontal cost
     // to the same contact, avoiding duplicate hits and duplicate deaths.
     const fall=max(0,(rate*rate/(2*descentGravity)-3)*100/15)
-    const damage=min(200,Math.round(fall)+Math.ceil(exitDamage))
+    // Don't round a survivable, sub-18 m contact up to a lethal fall.
+    const injury=fall<100?min(99,Math.round(fall)):Math.round(fall)
+    const damage=min(200,injury+Math.ceil(exitDamage))
     if(!damage)return
     this.hurt(p,damage,null,impact,{cause:fall>=exitDamage?'fall':'bail'})
     if (!p.hp || p.bail || damage<15) return
@@ -1643,7 +1645,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     // Retain a fresh downward-phase press through contact, never through
     // takeoff. Neither a held key nor a late packet can extend its deadline.
     m.jump=!!m.jump&&this.time<=m.jumpUntil+1e-8&&(!!m.dodge||!!m.stun||descent>0&&p.vy<=0)
-    if(!p.airborne&&p.y<=water[0].y&&submerged(p.x,p.z,p.y)){
+    if(!p.airborne&&(p.y<=0&&deepPool(p.x,p.z)||p.y<=water[0].y&&submerged(p.x,p.z,p.y))){
       cancelThrow(p)
       return enterWater(this,p,.78+descent*.1+p.speed*.04)
     }

@@ -1,5 +1,5 @@
 import {waveHeight} from './public/splash-park.js'
-import {poolAt} from './public/exploration.js'
+import {poolAt,deepPool} from './public/exploration.js'
 import {wetAt,channelBounds,west} from './public/world-coast.js'
 import {onBridge} from './public/world-regions.js'
 import {bounds,water,marinas,ground,nearbyWalls,walls} from './public/map.js'
@@ -169,13 +169,14 @@ function open(world,p,q){
 export function enterWater(world,p,force=1){
   p._.entryImpulse=clamp(force,.55,2.5)
   p._.grip=false
-  const line=poolAt(p.x,p.z)?-1.06:waterline
+  const basin=deepPool(p.x,p.z)
+  const line=basin?-1.06:waterline
   p._.entryDepth=clamp(p.y-line,0,1.14)
   land(p,line+p._.entryDepth)
   Object.assign(p,{swimming:true,skydive:false,canopy:null,chuteTime:null,parachute:false,rescue:0,climb:0,action:'swim',age:0,
     aim:false,crouch:false,reload:0,primed:false,charge:0})
   Object.assign(p._,{descent:null,deploy:false,jump:false,press:null,swing:null,dodge:0,ascent:null})
-  world.events.push({type:'splash',id:p.id,x:p.x,y:channel.y,z:p.z,force:clamp(force,.55,2.5)})
+  world.events.push({type:'splash',id:p.id,x:p.x,y:basin?0:channel.y,z:p.z,force:clamp(force,.55,2.5)})
 }
 
 // A low bank is reachable with either hand. Never use the nearest marina
@@ -521,8 +522,9 @@ export function specialMovement(world,p,dt){
   }
   p.speed=distance(before,p)/dt
   if(!swim){
-    const wet=river(p.x,p.z)&&!(onBridge(p.x,p.z)&&before.y>=5.8)
-    const floor=wet?channel.y:inland(p.x,p.z)?supportHeight(p,before.y):0
+    const basin=deepPool(p.x,p.z)
+    const wet=basin||river(p.x,p.z)&&!(onBridge(p.x,p.z)&&before.y>=5.8)
+    const floor=basin?0:wet?channel.y:inland(p.x,p.z)?supportHeight(p,before.y):0
     if(p.vy>0&&!open(world,p,{...p,y:p.y+p.vy*dt}))p.vy=0
     p.y+=p.vy*dt
     if(p.y<=floor){

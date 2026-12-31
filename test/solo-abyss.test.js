@@ -321,7 +321,7 @@ for(const mine of [true,false])test((mine?'mine':'fan')+' return after timed loc
   const {w,p,step,at,act}=setup()
   const x=mine?1516:1560,z=mine?-1444:-1393
   const walk=(u,v)=>{
-    for(let j=0;j<190&&Math.hypot(p.x-u,p.z-v)>.27;j++){
+    for(let j=0;j<250&&Math.hypot(p.x-u,p.z-v)>.27;j++){
       const yaw=Math.atan2(u-p.x,v-p.z)
       step(1,{x:Math.sin(yaw),z:Math.cos(yaw),yaw})
     }

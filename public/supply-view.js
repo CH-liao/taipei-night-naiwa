@@ -187,6 +187,7 @@ export function supplyView(world,soft) {
   }
   for(const [type,s] of Object.entries(supplyTypes)){
     const count=supplyPoints.filter(p=>p.type===type).length
+    if(!count)continue
     const material=s.field==='ammo'?cratePaint():paint
     models[type]=batch(geometry(type),material,Math.max(1,count))
     colors[type]=new T.Color(s.color)

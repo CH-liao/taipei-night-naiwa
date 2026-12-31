@@ -87,6 +87,9 @@ export function siteFloor(x,z,previous=0){
   return level
 }
 export const basins=[[-866,-1696],[-795,-1696],[-866,-1766],[-795,-1766],[150,1704],[234,1704],[150,1770],[234,1770]]
+// The northern baths and the pool rim are shallow. Only the southern
+// basins have enough depth to absorb an impact.
+export const deepPool=(x,z)=>z>0&&!!poolAt(x,z,10.9)
 export function poolAt(x,z,r=12.1){
   if(z>-1696+r&&z<1704-r||z< -1766-r||z>1770+r)return
   let closest,best=r*r

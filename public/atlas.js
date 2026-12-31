@@ -28,7 +28,7 @@ import {jetStarts,heliPads,trainingStrip} from './summon-sites.js'
 import {craftSpecs as craftStats,roadSpecs as vehicleStats} from './rules.js'
 import {businessOpen} from './urban.js'
 
-const layerNames={places:'◇ 地標',people:'◎ 玩家',hp:'醫療',armor:'護甲',helmet:'頭盔',ammo:'彈藥'}
+const layerNames={places:'◇ 地標',people:'◎ 玩家',hp:'醫療',armor:'護甲',helmet:'頭盔'}
 const byId=id=>document.getElementById(id)
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const facility={arms:'軍需店',food:'便利店',garage:'夜線車行'}
@@ -145,7 +145,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     }
   }catch{}
   const view=framePlayers(room,state)
-  const layers=room.layers??={hp:false,armor:false,ammo:false,helmet:false}
+  const layers=room.layers??={hp:false,armor:false,helmet:false}
   dialog('台北夜線地圖','<div class="atlas"><div class="mapStage"><output id="mapTip" hidden></output><canvas tabindex="-1" width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas></div><aside><div class="atlasSearch"><input id="chartSearch" type="search" placeholder="搜尋地標或碼頭，滾輪放大查看入口" aria-label="搜尋地圖"><select id="chartResults" aria-label="地點清單"></select><button id="chartGo">定位</button><button id="chartPin">導航</button></div>'+
     '<div id="atlasLayers">'+Object.entries(layerNames).map(([id,name])=>'<button data-layer="'+id+'">'+name+'</button>').join('')+'</div>'+
     '<div id="recoverList"></div>'+
@@ -648,9 +648,9 @@ export function drawMap(canvas,state,me,large,room,view){
     if(layers.goods!==false)for(const item of state.items.values())if(!item.site&&visible(item)&&size<640&&(!item.bound||item.bound===me.id))dot(item,'#ffda54',2.7)
   }
   const cells=new Set()
-  if(!large||['hp','armor','helmet','ammo'].some(k=>layers[k])){
+  if(!large||['hp','armor','helmet'].some(k=>layers[k])){
     visitPoints(x,z,size*range,q=>{
-      if(!visible(q)||large&&!layers[q.field]||state.supplyTimers?.has(q.id))return
+      if(q.indoor&&Math.abs((me.y??0)-q.y)>3||!visible(q)||large&&!layers[q.field]||state.supplyTimers?.has(q.id))return
       const id=Math.floor((q.x-x)*scale/20)*1024+Math.floor((q.z-z)*scale/20)
       if(cells.has(id))return
       cells.add(id)

@@ -166,10 +166,10 @@ test('Claims are authoritative and single-use across simultaneous entry, resume,
 
 for(const weapon of weapons.keys()){
   if(!weapons[weapon].clip)continue
-  test(weapons[weapon].name+' · walk over the matching box unarmed, spare capacity only, no E seed',()=>{
+  test(weapons[weapon].name+' · aid heals without replenishing a holstered weapon or throwable',()=>{
     const types=Object.keys(supplyTypes).filter(t=>t!=='military'&&supplyTypes[t].targets?.includes(weapon))
     assert.equal(types.length,1)
-    const {w,p,q}=fixture(types[0])
+    const {w,p,q}=fixture('aid')
     Object.assign(p,{hp:100,armor:100,helmet:50,weapon:0})
     const slot=p.inventory[weapon],cap=ammoCapacity(weapons[weapon])-(weapons[weapon].throwable?1:0)
     assert.equal(slot.reserve,cap)
@@ -177,15 +177,15 @@ for(const weapon of weapons.keys()){
     stepSupplies(w)
     assert.equal(w.supplyTimers.size,0)
     assert.ok(!w.items.some(i=>i.supply==='ammo'))
-    slot.reserve=cap-1
+    slot.reserve=cap-1;p.hp=99
     const state=unpack({...w.snapshot(),full:true},{})
     assert.notEqual(useTarget(state.players.get(p.id),state).item?.id,q.id)
     for(let i=0;i<3;i++)w.act(p.id,'use')
     assert.equal(p.inventory[weapon].reserve,cap-1)
     stepSupplies(w)
-    assert.deepEqual(p.inventory[weapon],{ammo:slot.ammo,reserve:cap})
+    assert.deepEqual(p.inventory[weapon],{ammo:slot.ammo,reserve:cap-1})
     assert.equal(claims(w).length,1)
-    assert.deepEqual(claims(w)[0].gains,[[weapon,1]])
+    assert.equal(claims(w)[0].gains,undefined);assert.equal(p.hp,100)
     assert.equal(claims(w)[0].amount,1)
     assert.equal(p.weapon,0)
     assert.equal(w.supplyTimers.get(q.id).nextAt,q.seconds)
@@ -263,17 +263,11 @@ test('Pickup confirmation shows actual units once, plays a short effect and hono
   feedback('plate',2,10,false,'other')
   feedback('vest',3,40,true)
   feedback('helmet',4,15,true)
-  feedback('ammo',5,3,true)
+  feedback('aid',5,3,true)
   assert.equal(sounds.length,2)
-  assert.deepEqual(labels,['＋20 HP','＋40 護甲','＋15 頭盔耐久','＋3 手槍備彈'])
-  assert.deepEqual(meter,['hp','armor','helmet','kit'])
-  const post=(type,seq,gains)=>supplyFeedback({point:supplyPoints.find(q=>q.type===type).id,id:p.id,seq,gains,
-    amount:gains.reduce((n,g)=>n+g[1],0)},p,{mute:false})
-  post('smg',6,[[3,30]])
-  post('military',7,[[2,21],[5,7],[8,4]])
-  post('military',7,[[2,21],[5,7],[8,4]])
-  assert.deepEqual(labels.slice(4),['衝鋒槍備彈 +30','手槍備彈 +21步槍備彈 +7手榴彈 +4'])
-  assert.equal(sounds.length,6)
+  assert.deepEqual(labels,['＋20 HP','＋40 護甲','＋15 頭盔耐久','＋3 HP'])
+  assert.deepEqual(meter,['hp','armor','helmet','hp'])
+
 })
 
 test('Every supply type shares one instanced buffer, with a frustum-culled ring and contact shadow',t=>{
@@ -285,18 +279,11 @@ test('Every supply type shares one instanced buffer, with a frustum-culled ring 
   // Six inward-facing world planes. Three's default planes clip x < 0.
   f.setFromProjectionMatrix(new T.Matrix4().makeOrthographic(-2000,2000,2000,-2000,-2000,2000))
   view.update(0,camera,2900,f,new Map())
-  const n=Object.keys(supplyTypes).length
+  const n=new Set(supplyPoints.map(q=>q.type)).size
   assert.equal(group.children.length,n+2)
   const crates=group.children.filter(m=>m.material.map?.isCanvasTexture)
-  assert.equal(crates.length,13)
-  assert.equal(new Set(printed).size,13)
-  assert.ok(printed.includes('全補給')&&printed.includes('衝鋒槍')&&printed.includes('榴彈'))
-  assert.equal(new Set(crates.map(m=>m.material.map)).size,1)
-  for(const {geometry} of crates){
-    geometry.computeBoundingBox()
-    assert.ok(geometry.boundingBox.min.y>-.36&&geometry.boundingBox.max.y<.36)
-    assert.equal(geometry.attributes.uv.count,geometry.attributes.position.count)
-  }
+  assert.equal(crates.length,0)
+  assert.deepEqual(printed,[])
   assert.ok(group.children.every(m=>m.isInstancedMesh&&m.count>0))
   assert.equal(group.children.slice(0,n).reduce((v,b)=>v+b.count,0),supplyPoints.length)
   assert.equal(group.children[n].count,supplyPoints.length)

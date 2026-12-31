@@ -67,7 +67,7 @@ function collect(world,p) {
   const m=p._,latch=m.lastSupply
   if(latch){
     const distance=(p.x-latch.x)**2+(p.z-latch.z)**2,spawn=m.supplySpawn
-    // The first spawn in Ximen is already inside a pistol pickup. Walking
+    // The first spawn in Ximen is already inside a first-aid pickup. Walking
     // toward it counts as entry, but idle login and moving away do not.
     const approach=spawn&&onFoot(p)&&p.speed>0&&(m.input?.x||m.input?.z)&&
       (distance<spawn.distance-1e-6||spawn.distance<.09&&(p.x-spawn.x)**2+(p.z-spawn.z)**2>.0001)

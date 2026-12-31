@@ -156,6 +156,9 @@ body:has(#panel[open]) #reloadDial{display:none}
 .loss.power{font-size:29px;color:#ffdc63}
 #injury{opacity:0;left:50%;top:71%;color:#ff7962;font-size:20px}
 .loss.shield,#injury.shield{color:#89e3ff}
+#researchStep{position:absolute;left:50%;top:5%;transform:translateX(-50%);background:#091425e8;border-left:3px solid #ffc769;border-radius:4px;padding:8px 14px;color:#ffe5ad;font-size:clamp(12px,1.1vw,16px);line-height:1.4;text-align:center;pointer-events:none;max-width:46vw}
+#researchStep:empty{display:none}
+@media(max-width:920px){#researchStep{top:21%;max-width:80vw;width:max-content}}
 #banner,#prompt{left:50%;transform:translateX(-50%);text-align:center}
 #banner{top:14%;color:var(--yellow)}#prompt{bottom:16%;background:#090e20d9;padding:9px 17px;border-radius:6px;font-size:14px}
 #prompt:empty{display:none}

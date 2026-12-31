@@ -1,5 +1,9 @@
 // Two independent service routes. The winches only move vertically;
 // the rest of each route is walkable in both directions.
+// A retaining lip at each end leaves the winch and shutoff wheel dry.
+export function inDrainWater(p){
+  return p.y>=-8.1&&p.y< -7.8&&p.x>1549&&p.x<1556&&Math.abs(p.z+1393)<3.62
+}
 export function serviceFloor(x,z,y){
   if(y>=-2||x<1512||x>1564)return
   if(y>=-16.5&&y< -9&&x<1525&&z> -1448&&z< -1418&&
@@ -81,6 +85,15 @@ export function passageArt(a,k,motion){
         m.position.y=open?-3.8:-6
       })
     }
-    for(let j=0;j<10;j++)round(1557-j*2.7,-7.92,-1394+Math.sin(j),1.6,.1,1.7,0x326581)
+    box(1552.5,-7.45,-1393,7,1.08,7.2,0x165264)
+    for(const x of [1549,1556])for(const z of [-1396.5,-1389.5]){
+      box(x,-7.27,z,.15,1.44,.12,0xe9bc5b)
+      for(let i=0;i<4;i++)box(x,-7.72+i*.32,z,.17,.11,.14,0x162327)
+    }
+    for(let j=0;j<5;j++)motion(k,1552.5,-6.89,-1393,[[0,0,0,.05,.015,6.94,0x6cb2bd]],(m,t)=>{
+      m.position.x=1549+(j*1.4+t*.7)%7
+      m.position.y=-6.89+.02*Math.sin(3*t+j)
+    })
+    for(let j=0;j<7;j++)round(1546-j*2.7,-7.92,-1394+Math.sin(j),1.6,.1,1.7,0x326581)
   }
 }

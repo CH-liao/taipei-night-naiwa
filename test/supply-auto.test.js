@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../sim.js'
 import { accounts } from '../profiles.js'
-import { stepSupplies } from '../supply-system.js'
+import { refillArmory, stepSupplies } from '../supply-system.js'
 import { closePoints, supplyPoints, supplyTypes, validSupplySite } from '../public/supply-points.js'
 import { canReachSupply } from '../public/supply-access.js'
 import { stepSeconds as dt } from '../public/sync.js'
@@ -22,20 +22,15 @@ test('Existing supply coverage plus separately labelled depots, intervals and or
   const classic=supplyPoints.slice(0,1317)
   assert.equal(classic.length,1317)
   const count=field=>classic.filter(q=>q.field===field).length
-  assert.deepEqual([count('hp'),count('armor'),count('helmet'),count('ammo')],[584,487,161,85])
-  const delays={ammo:10,smg:15,rifle:15,shells:15,sniper:25,belt:45,rocket:60,launcher:45,
-    flash:25,grenade:30,smoke:20,fire:35,military:90}
-  const kinds=Object.entries(supplyTypes).filter(([,s])=>s.field==='ammo')
-  assert.equal(new Set(kinds.map(([,s])=>s.icon)).size,kinds.length)
-  assert.deepEqual(Object.fromEntries(kinds.map(([k,s])=>[k,s.seconds])),delays)
-  assert.deepEqual([...supplyTypes.military.targets].sort((a,b)=>a-b),
-    [...weapons.keys()].filter(k=>isGun(k)||isThrowable(k)))
-  for(const type of ['belt','rocket','launcher','military']){
-    const tags=supplyPoints.filter(q=>q.type===type).map(q=>q.tag)
-    assert.deepEqual([...new Set(tags)].sort(),['airport','industry','parking','port'])
+  assert.deepEqual([count('hp'),count('armor'),count('helmet'),count('ammo')],[669,487,161,0])
+  for(const q of supplyPoints){
+    assert.ok(['hp','armor','helmet'].includes(q.field))
+    assert.ok(!q.targets)
+    if(q.type==='aid')assert.deepEqual([q.amount,q.seconds,q.icon],[100,30,'+'])
   }
-  for(const type of ['ammo','smg','rifle','shells','sniper','flash','grenade','smoke','fire'])
-    assert.ok(supplyPoints.some(q=>q.type===type&&Math.abs(q.x)<100&&Math.abs(q.z)<100),type)
+  for(const tag of ['parking','airport','port','industry','street','express','inside','outskirts'])
+    assert.ok(supplyPoints.some(q=>q.tag===tag&&q.type==='aid'),tag)
+
 })
 
 test('Aircraft entrances stay clear without renumbering the original airport and river caches',()=>{
@@ -52,7 +47,7 @@ test('Aircraft entrances stay clear without renumbering the original airport and
 
 test('Standing on a box at login, respawn, reconnect or room switch never refills a saved weapon',()=>{
   for(const w of [new World(),new World()]){
-    const q=site('ammo')
+    const q=site('aid')
     const p=w.add('visitor','甲')
     p.inventory[2]={ammo:6,reserve:200}
     const noGrant=()=>{
@@ -75,88 +70,31 @@ test('Standing on a box at login, respawn, reconnect or room switch never refill
     stepSupplies(w)
     put(p,q)
     stepSupplies(w)
-    assert.deepEqual(events(w)[0].gains,[[2,520]])
+    assert.equal(events(w).length,0);assert.equal(p.inventory[2].reserve,200)
   }
 })
 
-test('A holstered SMG goes from 23/1770 to 23/1800 without changing 6/200 pistol or 12/350 rifle',()=>{
-  const {w,p,q}=fixture('smg')
-  Object.assign(p,{weapon:2,hp:100,armor:100,helmet:50})
-  p.inventory[2]={ammo:6,reserve:200}
-  p.inventory[3]={ammo:23,reserve:1770}
-  p.inventory[5]={ammo:12,reserve:350}
-  p.inventory[13]=null
-  const expected=structuredClone(p.inventory)
-  expected[3].reserve=1800
-  w.act(p.id,'supply',{amount:50,point:q.id})
-  assert.equal(p.inventory[3].reserve,1770)
+test('a ground kit never refills any gun, heavy weapon or throwing slot',()=>{
+  const {w,p}=fixture('aid')
+  put(p,site('aid'),2.5)
   stepSupplies(w)
-  assert.deepEqual(p.inventory,expected)
-  assert.deepEqual(events(w).map(e=>[e.id,e.point,e.weapon,e.gains]),[[p.id,q.id,3,[[3,30]]]])
-  assert.equal(p.weapon,2)
-  assert.equal(w.supplyTimers.get(q.id).nextAt,15)
-})
-
-test('All owned variants of one family fill together, no other slots change, then the next box works',()=>{
-  const {w,p,q}=fixture('rifle')
-  p.inventory[5]={ammo:3,reserve:15}
-  p.inventory[15]=null
-  p.inventory[16]={ammo:0,reserve:0}
-  p.inventory[19]={ammo:5,reserve:4}
-  p.inventory[8]=null
-  p.inventory[7]={ammo:0,reserve:0}
+  put(p,site('aid'))
+  for(const slot of p.inventory)if(slot)slot.reserve=0
+  p.hp=2
   stepSupplies(w)
-  assert.deepEqual(events(w)[0].gains,[[5,1485],[16,1200]])
-  assert.equal(p.inventory[15],null)
-  assert.equal(p.inventory[19].reserve,4)
-  put(p,site('flash'))
-  stepSupplies(w)
-  assert.deepEqual(events(w)[1].gains,[[7,30]])
-  put(p,site('grenade'))
-  stepSupplies(w)
-  assert.equal(events(w).length,2)
-  assert.equal(p.inventory[8],null)
-  assert.equal(w.supplyTimers.size,2)
-  assert.ok(w.supplyTimers.has(q.id))
-})
-
-test('No ownership or full reserves do not consume, extend the timer or block another collector',()=>{
-  const {w,p:first,q}=fixture('military'),second=put(w.add('b','乙'),q,.6)
-  first.inventory[3].ammo=0
-  first.inventory[19]=null
-  first.inventory[22]=null
-  stepSupplies(w)
-  assert.equal(w.supplyTimers.size,0)
-  assert.equal(events(w).length,0)
-  second.inventory[19].reserve=5900
-  second.inventory[22]={ammo:1,reserve:0}
-  stepSupplies(w)
-  assert.deepEqual(events(w)[0].gains,[[19,100],[22,29]])
-  assert.equal(events(w)[0].id,second.id)
-  assert.equal(first.inventory[19],null)
-  first.inventory[3].reserve=1771
-  second.inventory[19].reserve=5000
-  w.time=90-dt
-  stepSupplies(w)
-  assert.equal(w.supplyTimers.get(q.id).nextAt,90)
-  w.time=90
-  stepSupplies(w)
-  assert.equal(events(w).length,2)
-  assert.deepEqual(events(w)[1].gains,[[3,29]])
-  assert.equal(events(w)[1].id,first.id)
-  assert.equal(second.inventory[19].reserve,5000)
-  assert.equal(first.inventory[3].ammo,0)
-  assert.equal(w.supplyTimers.get(q.id).nextAt,180)
+  assert.ok(p.inventory.every(slot=>!slot||slot.reserve===0))
+  assert.equal(p.hp,100)
+  assert.equal(events(w).length,1)
 })
 
 test('A guest cannot launder newly filled ammunition or the bound part of a split throwable stack',()=>{
-  const {w,p,q}=fixture('military')
+  const {w,p,q}=fixture('aid')
   p.inventory[7]={ammo:1,reserve:2}
   p.inventory[20]=null
   w.markGuestKit(p)
   p.inventory[7].reserve+=4  // four loose transferable units
   p.inventory[20]={ammo:1,reserve:2}
-  stepSupplies(w)
+  refillArmory(p,w)
   assert.equal(p._.issued[7],26)
   assert.equal(p._.issued[20],1)
   const found=put(w.add('b','乙'),q,.79)
@@ -177,18 +115,18 @@ test('A guest cannot launder newly filled ammunition or the bound part of a spli
   w.act(found.id,'use')
   assert.deepEqual(found.inventory[7],{ammo:1,reserve:3})
   assert.equal(p._.issued[7],0)
-  assert.equal(w.supplyTimers.size,1)
+  assert.equal(w.supplyTimers.size,0)
 })
 
 test('A rocket refill survives resume without re-granting and persists into an independent room',async t=>{
   const db=await accounts({file:':memory:'})
   t.after(db.close)
   const profile=await db.open('supply-rocket')
-  const {w,p,q}=fixture('rocket')
+  const {w,p,q}=fixture('aid')
   profile.restore(p)
   p.inventory[20]={ammo:0,reserve:1}
   p.inventory[21]=null
-  stepSupplies(w)
+  assert.deepEqual(refillArmory(p,w),[[20,11]])
   const saved=w.disconnect(p.id)
   w.time=q.seconds
   stepSupplies(w)
@@ -201,7 +139,7 @@ test('A rocket refill survives resume without re-granting and persists into an i
   stepSupplies(w)
   put(saved,q)
   stepSupplies(w)
-  assert.deepEqual(events(w).map(e=>e.gains),[[[20,11]],[[20,1]]])
+  assert.equal(events(w).length,0);assert.deepEqual(refillArmory(saved,w),[[20,1]])
   await profile.save(saved,true)
   const next=await db.open('supply-rocket')
   const other=new World(),b=other.add('b','乙')
@@ -213,9 +151,9 @@ test('A rocket refill survives resume without re-granting and persists into an i
 })
 
 test('A narrow scooter between player and box obstructs a claim even outside the box footprint',()=>{
-  const {w,p,q}=fixture('rocket')
+  const {w,p,q}=fixture('aid')
   put(p,q,-1.5)
-  p.inventory[20].reserve--
+  p.hp=80;p._.lastSupply=null
   assert.ok(canReachSupply(p,q,w))
   const bike={x:q.x-.76,z:q.z,y:q.y,yaw:0,kind:'bike'}
   w.vehicles.push(bike)
@@ -226,36 +164,35 @@ test('A narrow scooter between player and box obstructs a claim even outside the
   w.vehicles.pop()
   stepSupplies(w)
   assert.equal(events(w).length,1)
-  assert.deepEqual(events(w)[0].gains,[[20,1]])
+  assert.equal(events(w)[0].amount,20)
 })
 
 test('Physical upper and lower sites at identical x/z have independent visibility and collection',()=>{
-  const top=supplyPoints.find(q=>q.tag==='express'&&q.field==='ammo'&&q.y===8&&
+  const top=supplyPoints.find(q=>q.tag==='express'&&q.type==='aid'&&q.y===8&&
     closePoints(q.x,q.z).some(a=>a.x===q.x&&a.z===q.z&&a.y===0&&a.field!=='ammo'))
   assert.ok(top)
   const bottom=closePoints(top.x,top.z).find(a=>a.x===top.x&&a.z===top.z&&a.y===0)
-  const w=new World(),p=put(w.add('a','甲'),bottom),k=top.targets[0]
-  p.inventory[k].reserve--
+  const w=new World(),p=put(w.add('a','甲'),bottom)
   p.hp=1
   p.armor=p.helmet=0
   assert.ok(!canReachSupply(p,top,w))
   stepSupplies(w)
   assert.equal(events(w)[0].point,bottom.id)
   assert.ok(!w.supplyTimers.has(top.id))
-  put(p,top)
+  put(p,top);p.hp=50
   assert.ok(!canReachSupply(p,bottom,w))
   stepSupplies(w)
   assert.equal(events(w)[1].point,top.id)
-  assert.deepEqual(events(w)[1].gains,[[k,1]])
+  assert.equal(events(w)[1].amount,50)
 })
 
 for(const mode of ['reload','fire','sprint','throw'])test('Cross a matching supply during '+mode,()=>{
-  const throwing=mode==='throw',type=throwing?'grenade':'smg'
-  const q=supplyPoints.find(q=>q.type===type&&q.tag==='street'&&q.y===0)
+  const throwing=mode==='throw',type='aid'
+  const q=supplyPoints.find(q=>q.type===type&&q.x===7.9&&q.z===67)
   const w=new World(),p=put(w.add('a','甲'),q,-1.51)
   w.npcs=[];w.shops=[];w.vehicles=[]
   const k=throwing?8:3
-  p.weapon=k
+  p.hp=70;p.weapon=k
   p.inventory[k]={ammo:throwing?1:23,reserve:throwing?6:1770}
   if(mode==='reload')w.act(p.id,'reload')
   w.input(p.id,{x:1,yaw:Math.PI/2,sprint:mode==='sprint',fire:mode==='fire'||throwing})
@@ -266,11 +203,11 @@ for(const mode of ['reload','fire','sprint','throw'])test('Cross a matching supp
   if(throwing){
     assert.equal(p.action,'throw')
     assert.equal(p.inventory[k].ammo,0)
-    assert.equal(p.inventory[k].reserve,reserveLimit(k))
-    assert.equal(events(w)[0].amount,24)
+    assert.equal(p.inventory[k].reserve,6)
+    assert.equal(events(w)[0].amount,30)
     assert.equal(w.projectiles.filter(g=>g.by===p.id).length,1)
   }else{
-    assert.equal(p.inventory[k].reserve,1800)
+    assert.equal(p.inventory[k].reserve,1770)
     assert.equal(p.inventory[k].ammo,mode==='fire'?22:23)
     if(mode==='reload')assert.ok(p.reload>0)
     if(mode==='sprint')assert.ok(p.speed>0)

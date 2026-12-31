@@ -11,7 +11,8 @@ import {frogParts} from '../public/shape.js'
 
 const dt=1/30
 function visit(x,z,time=0){
-  const w=new World(()=>0),p=w.add('p','旅人')
+  // This commuter carries a bag and umbrella. The egg variant has no arms.
+  const w=new World(()=>0,()=>.5),p=w.add('p','旅人')
   Object.assign(p,{x,z,y:ground(x,z)})
   w.time=time
   w.step(dt)

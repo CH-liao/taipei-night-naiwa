@@ -224,25 +224,25 @@ for(let k=1;k<weapons.length;k++)test(weapons[k].name+' · only persistent playe
   }
 })
 
-test('a guest may return a street firearm, but free or bought refills bind its ammunition to the guest',()=>{
+test('a guest may return a street firearm, but bought refills bind its ammunition to the guest',()=>{
   for(const source of ['street','denied','shop','saved']){
     const {w,p,q,act,loot}=atArmory(2,source!=='saved')
     loot(i=>i.weapon===2)
     assert.deepEqual(p.inventory[2],{ammo:12,reserve:24})
     if(source==='denied')p.money=0
     if(source==='street'){
-      const {x,y,z}=supplyPoints.find(q=>q.type==='ammo'&&!q.y&&Math.abs(q.x)>22)
+      const {x,y,z}=supplyPoints.find(q=>q.type==='aid'&&!q.y&&Math.abs(q.x)>22)
       Object.assign(p,{x,y,z})
       w.step(stepSeconds)
       Object.assign(p,{x:31,y:0,z:-12.5})
     }
     else act('buy','ammo')
-    const expected={ammo:12,reserve:source==='denied'?24:source==='street'?720:48}
+    const expected={ammo:12,reserve:source==='denied'?24:source==='street'?24:48}
     assert.deepEqual(p.inventory[2],expected)
     act('drop')
     w.act(q.id,'use')
-    assert.deepEqual(q.inventory[2],['shop','street'].includes(source)?null:expected)
-    if(['shop','street'].includes(source)){
+    assert.deepEqual(q.inventory[2],source==='shop'?null:expected)
+    if(source==='shop'){
       act('use')
       assert.deepEqual(p.inventory[2],expected)
     }

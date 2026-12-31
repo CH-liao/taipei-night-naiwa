@@ -1,3 +1,4 @@
+import {inDrainWater} from './public/lab-passages.js'
 import {moveBody} from './public/rules.js'
 import {refillArmory} from './supply-system.js'
 import {beacon,interact,trialTarget,marineDeck,floors,weightless,leakZone} from './public/abyss.js'
@@ -102,6 +103,10 @@ export function abyssUse(w,p){
         a.waking=w.abyssUnlock
       }
       p.clearance=a.generation
+      if(!p.echoFound){
+        p.echoFound=true
+        w.notice(p.id,'八座固定鎖，卻有第九道回聲 · 出閘時留意後方')
+      }
       w.notice(p.id,'機庫認證完成 · 沿金色地線到船塢按 F 登艦')
       break
     }
@@ -157,8 +162,9 @@ export function abyssStep(w){
     const inside=p.hp&&leakZone(p)&&w.repairAt>w.time
     const flood=inside?Math.ceil(w.repairAt-w.time):0
     if(flood||p.flood){p.flood=flood;p.valves=inside?w.valves:0}
-    const wet=flood>2&&flood<17&&!p.vehicle&&!p.transit&&!p.airborne&&!p.transfer
+    const wet=p.hp&&(flood>2&&flood<17||inDrainWater(p))&&!p.vehicle&&!p.transit&&!p.airborne&&!p.transfer
     if(wet){
+      if(!p._.inCabinWater)w.events.push({type:'splash',id:p.id,x:p.x,y:p.y+1.1,z:p.z,force:.9})
       p._.inCabinWater=true;p.swimming=true;p.vy=p.walkX=p.walkZ=0
     }else if(p._.inCabinWater){
       p._.inCabinWater=false;p.swimming=false;p.speed=0

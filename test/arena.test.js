@@ -84,9 +84,9 @@ test('Both named stores have live clerks, usable counters, purchases and robbery
   }
 })
 
-test('Timer keys preserve all 1,988 existing item types and new pit and balcony caches respawn',()=>{
+test('Timer keys preserve all 1,988 positions with former ammo replaced by aid and new pit and balcony caches respawn',()=>{
   const keys=supplyPoints.slice(0,1988).map(q=>q.type+' '+q.id+' '+q.tag).join(';')
-  assert.equal(createHash('sha256').update(keys).digest('hex'),'59388b89975b8ac71b3784cde3011d8ebbc3001aa63c9270048cd49048e831cf')
+  assert.equal(createHash('sha256').update(keys).digest('hex'),'a28285435877eb65a001e009a1469581b52168d310b5a2749aa03eeb4da91f5d')
   const caches=supplyPoints.filter(q=>q.tag==='arena')
   assert.equal(caches.length,8)
   for(const q of caches){

@@ -2,7 +2,7 @@ import {playVenue} from './venue-games.js'
 import {chute} from './public/splash-park.js'
 import {ground} from './public/map.js'
 import {berth,prototypeBay} from './public/eclipse.js'
-import {sites,stopAt,siteAt,poolAt,inShaft,launchCycle} from './public/exploration.js'
+import {sites,stopAt,siteAt,poolAt,deepPool,inShaft,launchCycle} from './public/exploration.js'
 import {moveBody} from './public/rules.js'
 import {parkedCraft} from './public/flight.js'
 import {runwayStand} from './airport-operations.js'
@@ -75,7 +75,7 @@ export function resortStep(w,p){
   }
   if(!m.wade)w.events.push({type:'splash',id:p.id,x:p.x,y:p.y+.1,z:p.z,force:.82})
   m.wade=true
-  if(p.z>0&&Math.hypot(p.x-pool[0],p.z-pool[1])<10.9){
+  if(deepPool(p.x,p.z)){
     enterWater(w,p,.9)
     return true
   }

@@ -16,7 +16,7 @@ async function waitFor(check,ms=5000){
   }
 }
 
-test('Loopback guests compete for a medkit and a military box, resync and rejoin on protocols 1 to 3',async t=>{
+test('Loopback guests compete for a medkit and a full medical kit, resync and rejoin on protocols 1 to 3',async t=>{
   const server=createServer(),wss=multiplayer(server,null),clients=[]
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
@@ -67,7 +67,7 @@ test('Loopback guests compete for a medkit and a military box, resync and rejoin
     assert.equal(c.state.players.get(other.id).hp,60)
     assert.deepEqual(Object.keys(c.state.supplyTimers.get(q.id)),['id','nextAt'])
   }
-  Object.assign(world.players.get(other.id),{x:16,z:-8.1})
+  Object.assign(world.players.get(other.id),{x:18,z:-8.1})
   const full=other.full
   socket(other).ready=false
   await waitFor(()=>other.full>full)
@@ -93,10 +93,10 @@ test('Loopback guests compete for a medkit and a military box, resync and rejoin
   // Repeat on a full-resupply site. A v3 compact kit delta, a legacy
   // client and a fresh join must agree without replaying the claim.
   const third=await connect(3,a.code)
-  const crate=supplyPoints.find(s=>s.type==='military'&&s.y===0)
+  const crate=supplyPoints.find(s=>s.type==='aid'&&s.x>24&&s.y===0)
   for(const [c,side] of [[back,-1],[third,1]]){
     const actor=world.players.get(c.id)
-    Object.assign(actor,{x:crate.x+side*.53,y:crate.y,z:crate.z,weapon:0})
+    Object.assign(actor,{x:crate.x+side*.53,y:crate.y,z:crate.z,weapon:0,hp:65})
     actor.inventory[3]={ammo:23,reserve:1770}
     actor.inventory[20]={ammo:0,reserve:7}
   }
@@ -105,14 +105,16 @@ test('Loopback guests compete for a medkit and a military box, resync and rejoin
   const claims=peers.map(c=>c.awards.filter(e=>e.point===crate.id))
   assert.ok(claims.every(events=>events.length===1))
   const event=claims[0][0]
-  assert.deepEqual(event.gains,[[3,30],[20,5]])
+  assert.equal(event.gains,undefined)
   assert.equal(event.amount,35)
   assert.deepEqual(claims,[[event],[event],[event]])
   const won=event.id===third.id?third:back,lost=won===back?third:back
   function verify(c){
     const players=c.state.players
-    assert.deepEqual(players.get(won.id).inventory[3],{ammo:23,reserve:1800})
-    assert.deepEqual(players.get(won.id).inventory[20],{ammo:0,reserve:12})
+    assert.equal(players.get(won.id).hp,100)
+    assert.equal(players.get(lost.id).hp,65)
+    assert.deepEqual(players.get(won.id).inventory[3],{ammo:23,reserve:1770})
+    assert.deepEqual(players.get(won.id).inventory[20],{ammo:0,reserve:7})
     assert.deepEqual(players.get(lost.id).inventory[3],{ammo:23,reserve:1770})
     assert.equal(players.get(lost.id).weapon,0)
     assert.deepEqual(c.state.supplyTimers.get(crate.id),other.state.supplyTimers.get(crate.id))

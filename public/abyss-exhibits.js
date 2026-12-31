@@ -98,6 +98,10 @@ export function wakeProjection(v,t,eye,{halos,walls,rims,mist}){
  halos.add(x,y-2.75,z,3.8,1,3.8,0,here?0x54eddb:0xff8452)
  if(!here)return
  const sec=awake?7+t-v.waking:v.released?7:0
+ if(sec>=5.5){
+   const a=t*.65
+   rims.add(x+4.4*sin(a),y-2.58,z+4.4*cos(a),.32,.3,.32,0,0xff3d47)
+ }
  const body=awake?0x61c2ff:0x429aaa
  mist.add(x,y,z,1.48,1.68,1.48,0,body)
  rims.add(x,y,z+1.2,.81,.43,.32,0,sec>5?0x6fffff:0xff7c47)

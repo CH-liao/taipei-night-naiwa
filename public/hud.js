@@ -1,3 +1,4 @@
+import {guideText} from './research-guide.js'
 import {gameHint} from './venue-games.js'
 import {krakenArms} from './kraken.js'
 import {interact} from './abyss.js'
@@ -693,7 +694,8 @@ export function hud(me,state,room,view){
   $('prompt').classList.toggle('riding',!!car||!!me.transfer)
   if(!car&&!view?.aim)hint=attractionHint(me,room.tick/30)??hint
   const stop=stopAt(me),access=interact(me)
-  if(stop)hint=stop.activity?gameHint(stop,me,room.tick/30):'E '+stop.label+(stop.bath||stop.exit||stop.ride||stop.activity?'':' · 左側出口')
+  if($('researchStep'))update('researchStep',keyHint(options.keys,guideText(me,room.tick/30,state.craft,view?.yaw,nearCar||false)))
+  if(stop)hint=stop.activity?gameHint(stop,me,room.tick/30):'E '+stop.label+(stop.bath||stop.exit||stop.ride||stop.activity||stop.x===1560&&stop.z===-1407?'':' · 左側出口')
   if(!stop)hint=labHint(me,room.tick/30)??hint
   if(access)hint='E '+access[1]
     if(nearCar?.roll&&!me.attraction)hint='F　扶正車身'

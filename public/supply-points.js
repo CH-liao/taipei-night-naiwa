@@ -1,3 +1,5 @@
+import {sites} from './exploration.js'
+import {floors,marineDeck,bayX,leakZone} from './abyss.js'
 import { bounds, district, ground, nearbyPoles, nearbyWalls, parked, docks, spawns, walks,
   shops, venues, warehouse, marinas, expressRoads, water, deliveries } from './map.js'
 import { bridgeY, supplySites, riverZ, expressY, decor, parking, crossesRoad } from './world-regions.js'
@@ -88,8 +90,8 @@ function supported(x,y,z) {
 export function validSupplySite(p) {
   const {x,y,z}=p
   if(![x,y,z].every(Number.isFinite)||!supported(x,y,z)||!free(x,y,z,.52))return false
-  if(water.some(b=>inside(p,b,.75)&&y<=b.y+1))return false
-  if(exclude.some(a=>!(a.start&&p.type==='ammo')&&abs((a.y??0)-y)<2&&(a.x-x)**2+(a.z-z)**2<a.r*a.r))return false
+  if(water.some(b=>inside(p,b,.75)&&y<=b.y+1)&&marineDeck(x,z,y)!==y&&!(p.indoor&&sites.some(s=>s.id===p.indoor&&abs(x-s.x)<s.w/2&&abs(z-s.z)<s.d/2&&s.floors.some(f=>f.y===y))))return false
+  if(exclude.some(a=>!(a.start&&p.x===15&&p.z===-9&&y===0)&&abs((a.y??0)-y)<2&&(a.x-x)**2+(a.z-z)**2<a.r*a.r))return false
   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
     const h=ground(x+dx*.4,z+dz*.4,y)
     if(abs(h-y)>.12&&!supported(x+dx*.4,y,z+dz*.4))return false
@@ -103,7 +105,7 @@ export function validSupplySite(p) {
       const u=x+dx*k/n,v=z+dz*k/n
       const g=ground(u,v,h)
       const f=abs(g-h)>.25&&supported(u,h,v)?h:g
-      if(abs(f-h)>.25||!free(u,f,v,.35)){ok=false;break}
+      if(abs(f-h)>.25||!free(u,f,v,p.indoor?.55:.35)){ok=false;break}
       h=f
     }
     if(ok&&(!Number.isFinite(target?.y)||abs(h-target.y)<.25))return true
@@ -112,14 +114,17 @@ export function validSupplySite(p) {
 }
 
 const mix=['patch','plate','case','helmet','patch','vest','ammo','case','plate','patch','suit','aid','vest','case','helmet','plate']
-function add({x,z,y=ground(x,z),tag='street',access,type,region}) {
-  const p={x,y,z,tag,access,type}
+function add({x,z,y=ground(x,z),tag='street',access,type,region,indoor}) {
+  const p={x,y,z,tag,access,type,indoor}
   if(!validSupplySite(p))return
   let crowded=false
   visitPoints(x,z,5,q=>{if((q.x-x)**2+(q.z-z)**2+(q.y-y)**2<25)crowded=true})
   if(crowded)return
   const n=supplyPoints.length
   type??=tag==='hospital'?'aid':mix[n%mix.length]
+  // Convert at the single map boundary, before model, minimap, collision
+  // and timer records diverge. Never change the inventory of a dropped gun.
+  if(supplyTypes[type].field==='ammo')type='aid'
   const tiltX=ground(x-.5,z,y)-ground(x+.5,z,y)
   const tiltZ=ground(x,z-.5,y)-ground(x,z+.5,y)
   const row=Object.freeze({...p,tiltX,tiltZ,id:'s'+n,type,region:region??district(x,z),...supplyTypes[type]})
@@ -265,5 +270,31 @@ for(const [x,z,type] of [[-828,-1584,'aid'],[-744,-1844,'sniper'],[1410,1845,'sn
   [1024,-1553,'rocket'],[1608,-1492,'suit'],[1746,-1392,'aid'],[1852,-852,'belt'],[1524,-616,'vest'],
   [1900,-1330,'rifle'],[1652,130,'plate'],[316,-1558,'patch'],[-1072,-1830,'vest'],[40,-1832,'aid']]){
   add({x,z,y:ground(x,z),tag:type==='rocket'||type==='belt'?'industry':'street',type})
+}
+// Append only. Pick a supported location with a clear path from the landing
+// on each floor. Markers for different storeys do not share a cooldown.
+const care=['aid','vest','helmet','case','plate','patch','suit']
+let indoorIndex=0
+function stockFloor(indoor,x,y,z,reach){
+  for(const dz of [-6,-9,-4,-12,-2,6,9])for(const dx of [3,-3,0,5,-5,7,-7,9,-9]){
+    const p={x:x+dx,y,z:z+dz,type:care[indoorIndex%care.length],tag:'inside',indoor,access:{x,y,z}}
+    if(leakZone(p)||Math.hypot(dx,dz)>=reach)continue
+    if(add(p)){indoorIndex++;return}
+  }
+}
+for(const s of sites)for(const f of s.floors)stockFloor(s.id,s.landing.x,f.y,s.landing.z,s.d-2)
+for(const y of floors)for(let i=0;i<5;i++)stockFloor('abyss',bayX(i),y,100,24)
+add({x:519,y:214,z:-122,type:'aid',tag:'inside',indoor:'tower',access:{x:528,y:214,z:-122.5}})
+stockFloor('platform',-1530,.4,45,20)
+stockFloor('prototype',1480,-16,-1444,20)
+stockFloor('vault',1600,-65,-1444,20)
+// Keep the outer ring stocked away from the original street network.
+// Use deterministic sites with walkable approaches, not a per-frame scatter.
+for(let i=-15;i<=15;i++)for(let j=-15;j<=15;j++){
+  if(Math.max(abs(i),abs(j))<11)continue
+  const x=i*128,z=j*128
+  if(crossesRoad(x,z,1)||sites.some(s=>abs(s.x-x)<s.w/2+4&&abs(s.z-z)<s.d/2+4))continue
+  if(supplyPoints.some(p=>abs(p.x-x)<52&&abs(p.z-z)<52))continue
+  add({x,z,tag:'outskirts',type:care[((i+15)*3+j+15)%care.length]})
 }
 Object.freeze(supplyPoints)

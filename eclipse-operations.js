@@ -78,7 +78,10 @@ export function eclipseUse(w,p){
   case 'fan':lab.fan=t+30;notice('維修鎖已解除 · 由西側進入 B1');break
   case 'card':next('badge',60,'主管前往東側檔案室 · 沿金色指示取證');break
   case 'badge':
-   if(p.nextLab==='badge'&&p.taskEnd>t)grant()
+   if(p.nextLab==='badge'&&p.taskEnd>t){
+     grant()
+     notice('監控少了七秒 · 穿梭艦在 B4 試跳，登艦後按 E 從空間門撤離')
+   }
    else notice('先到南側辦公室讀取主管行程')
    break
   case 'override':next('testA',40,'前往西側測試門 A · 穿越至 B 回傳脈衝');break
