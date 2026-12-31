@@ -1,4 +1,4 @@
-import {gravityRoom,fieldMode} from './eclipse.js'
+import {gravityRoom,fieldMode,trainingCrossing} from './eclipse.js'
 import {wetAt} from './world-coast.js'
 import {weightless,seabed} from './abyss.js'
 import {siteFloor} from './exploration.js'
@@ -60,6 +60,7 @@ export function throwPreview(p,state,options){
   const {weapon,fuse}=g,points=[],bounces=[]
   const mark=(t,bounce=false)=>{
     const point={x:g.x,y:g.y,z:g.z,t,bounce}
+    if(g.warpSeq)point.warpSeq=g.warpSeq
     points.push(point)
     if(bounce)bounces.push(point)
   }
@@ -1461,8 +1462,22 @@ export function stepThrow(g,state,dt=1/30,lab=state.lab,time=state.time??0){
   const speed=Math.hypot(g.vx,g.vy,g.vz)
   if(!speed)return
   const dir={x:g.vx/speed,y:g.vy/speed,z:g.vz/speed}
-  const travel=dt*speed
-  const hit=throwSweep(g,dir,travel,state)
+  let travel=dt*speed
+  let hit=throwSweep(g,dir,travel,state)
+  const gate=g.y< -22&&trainingCrossing(g,dir,hit?.t??travel,shellRadius)
+  if(gate){
+    const {dist,exit}=gate
+    let clear=true
+    for(const group of [rows(state.players),rows(state.npcs)])for(const a of group){
+      if(a.hp&&exit.y>=a.y-.1&&exit.y<a.y+1.95&&Math.hypot(a.x-exit.x,a.z-exit.z)<.68)clear=false
+    }
+    if(clear){
+      Object.assign(g,exit,{vx:-g.vx,vz:-g.vz,yaw:Math.atan2(-g.vx,-g.vz),warpSeq:(g.warpSeq||0)+1})
+      Object.assign(dir,gate.dir)
+      travel-=dist
+      hit=throwSweep(g,dir,travel,state)
+    }else hit={t:Math.max(0,dist-.1),n:{x:0,y:0,z:-Math.sign(dir.z)},material:'metal'}
+  }
   const step=hit?.t??travel
   g.x+=dir.x*step
   g.y+=dir.y*step

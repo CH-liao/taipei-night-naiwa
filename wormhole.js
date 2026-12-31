@@ -1,3 +1,4 @@
+import {trainingCrossing} from './public/eclipse.js'
 import {gateSpec as G,jumpSpec as Q,basis,previewGate,rotate,portalHit,along,minus,dot,length,separation} from './public/wormhole.js'
 import {ground,bounds,airBounds,nearbyWalls} from './public/map.js'
 import {fleetSpecs,craftSpecs,moveBody,seatPose,traceScene,traceWall} from './public/rules.js'
@@ -206,6 +207,21 @@ export function finishGates(w,bodies){
 }
 
 export function rayThrough(w,origin,dir,hit,range,damage,projectile){
+  if(origin.y< -22&&(!projectile||projectile.kind!=='throwable')){
+    const gate=trainingCrossing(origin,dir,Math.min(range,length(minus(hit.end,origin))))
+    if(gate){
+      const {exit,dir:direction,dist}=gate
+      const remaining=Math.max(0,range-dist)
+      const next=traceScene(null,exit,direction,remaining,w.vehicles,w.actors??[...w.players.values(),...w.npcs],w.craft,w.poles)
+      if(projectile){
+        const g=projectile
+        Object.assign(g,exit,{yaw:Math.atan2(direction.x,direction.z),warpSeq:(g.warpSeq||0)+1})
+        if(g.vx!=null){g.vx=-g.vx;g.vz=-g.vz}
+        if(g._?.dir)Object.assign(g._.dir,direction)
+      }
+      return {...next,through:true,remaining,origin:exit,direction}
+    }
+  }
   if(!w.activeGates||projectile?._?.gateWait>w.time)return hit
   let best
   const delta=minus(hit.end,origin)

@@ -1,7 +1,7 @@
 import {playVenue} from './venue-games.js'
 import {chute} from './public/splash-park.js'
 import {ground} from './public/map.js'
-import {berth,prototypeBay} from './public/eclipse.js'
+import {berth,prototypeBay,demoClock} from './public/eclipse.js'
 import {sites,stopAt,siteAt,poolAt,deepPool,inShaft,launchCycle} from './public/exploration.js'
 import {moveBody} from './public/rules.js'
 import {parkedCraft} from './public/flight.js'
@@ -92,7 +92,7 @@ const shifts=[
  [14,1533,-1411,1540,'survey','pink'],[14,1580,-1419,1586,'chat','mouse'],
  [-8,1535,-1423,1544,'stock','mouse'],[-8,1576,-1468,1586,'survey','egg'],
  [-16,1535,-1423,1545,'survey','pink'],[-16,1576,-1468,1586,'stock','mouse'],
- [-26,1535,-1468,1545,'survey','egg'],[-26,1575,-1423,1585,'chat','pink'],
+ [-26,1535,-1423,1545,'survey','egg'],[-26,1575,-1423,1585,'chat','pink'],
  [-65,1535,-1423,1544,'survey','mouse'],[-65,1575,-1468,1585,'stock','pink']
 ]
 export function explorationLife(w,npc,car,random){
@@ -188,11 +188,13 @@ export function patrolSite(w,n,dt){
   if(m.fear>0&&m.threat)return w.evade(n,dt)
   if(m.station){
     const alert=w.labAlarm>w.time,task=m.station
-    const phase=(w.time+m.sector*1.7)%24
+    const sample=!alert&&a.y===-26&&a.x===1535
+    const rate=sample&&w.lab?.slow>w.time ? .08 : 1
+    const phase=((sample?demoClock(w.lab,w.time):w.time)+m.sector*1.7)%24
     const tx=alert?a.x:phase>8&&phase<20?task.end:a.x
     if(Math.hypot(n.x-tx,n.z-a.z)>.29){
       n.crouch=false
-      w.moveNpc(n,Math.atan2(tx-n.x,a.z-n.z),alert?3.7:1.39,dt,alert?'flee':'walk')
+      w.moveNpc(n,Math.atan2(tx-n.x,a.z-n.z),alert?3.7:1.39*rate,dt,alert?'flee':'walk')
     }else{
       n.speed=0;n.crouch=alert;n.yaw=a.y===0?0:Math.PI
       n.action=alert?'scared':task.action

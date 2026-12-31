@@ -1,3 +1,4 @@
+import {echoPath} from './abyss.js'
 import {siteMap} from './exploration.js'
 import {trips} from './outer-ring.js'
 import {rides} from './rides.js'
@@ -744,6 +745,17 @@ export function drawMap(canvas,state,me,large,room,view){
       const edge=radarEdge(offset.x*scale,offset.y*scale,w,h,cy)
       if(edge){arrows.push({...edge,color});continue}
       dot(pos,'#081420',14);dot(pos,color,11.5);dot(pos,'#182641',6)
+    }
+  }
+  if(me.echo>seconds&&(!large||me.abyss)){
+    const q=echoPath(Math.max(0,1-(me.echo-seconds)/9),me.southEcho)
+    const offset=!large&&headingUp(q,center,canvas.bearing)
+    const edge=offset&&radarEdge(offset.x*scale,offset.y*scale,w,h,cy)
+    if(edge)arrows.push({...edge,color:'#ff445b'})
+    else{
+      dot(q,'#200d24',10);dot(q,'#ff445b',7)
+      c.beginPath();c.arc(q.x,q.z,(9+12*(seconds%1))*pixel,0,2*Math.PI)
+      c.strokeStyle='#ff8998';c.lineWidth=2*pixel;c.stroke()
     }
   }
   if(large){

@@ -144,6 +144,9 @@ export function movePlayer(a, input, dt, actors, vehicles, state = {}, changes,t
     }else if(settling)a.vy=max(-7,v-19*dt)
     else a.vy=min(4,v+dt*(mode===2?10:-4))
     a.y+=(v+a.vy)*dt/2
+    // Reserve a camera boom above the standing rig under the B2 slab.
+    // Do not snap a descending player already above the operating range.
+    if(a.y> -11.4&&a.y>from){a.y=max(-11.4,from);a.vy=0}
     limitCeiling(a,from)
   }else if (a.airborne) fly(a, dt)
 

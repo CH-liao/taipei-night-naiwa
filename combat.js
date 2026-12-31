@@ -569,8 +569,10 @@ export class Combat {
       if(g.kind==='smoke'||this.time<g._.pulse)return true
     }else{
       const from=this.activeGates&&{x:g.x,y:g.y,z:g.z}
+      const before=g.warpSeq
       material=stepThrow(g,this,dt)
-      if(from&&!material){
+      if(g.warpSeq!==before)this.events.push({type:'warp',id:g.id,...eyes(g,0)})
+      else if(from&&!material){
         const d=bearing(from,g)
         const hit=rayThrough(this,from,d,{end:{x:g.x,y:g.y,z:g.z}},d.dist,w.damage??20,g)
         if(hit.through||hit.ring)Object.assign(g,hit.end)

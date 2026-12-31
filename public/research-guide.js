@@ -140,7 +140,11 @@ function eclipse(p,t,v,target){
  if(busy)return busy
  if(!p.pass&&p.taskEnd>t&&p.nextLab){
    const target=consoles.find(c=>c[0]===p.nextLab)
-   if(target&&target[2]===y)return consoleAt(p,y,p.nextLab,target[4]+' · '+ceil(p.taskEnd-t)+' 秒')
+   if(target&&target[2]===y){
+     const left=' · '+ceil(p.taskEnd-t)+' 秒'
+     if(p.nextLab==='testB'&&op==='testB')return waitFor(level,'瞄準東側金色接收器 · E 回傳光束'+left)
+     return consoleAt(p,y,p.nextLab,(p.nextLab==='testB'?'返回測試門 B':target[4])+left)
+   }
  }
  if(!p.pass&&y===7)return consoleAt(p,y,'card','讀取主管行程')
  if(p.pass&&y===-65){

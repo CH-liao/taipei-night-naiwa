@@ -1,4 +1,4 @@
-import {fieldMode,gravityNames as gravity,labAction,inVault,berth,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
+import {trainingGates,demoClock,fieldMode,gravityNames as gravity,labAction,inVault,berth,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
 import {moveBody,seatPose} from './public/rules.js'
 const {hypot,abs,min,max}=Math
 import {simulations,atRange,rangeZ,targetX} from './public/flight-range.js'
@@ -95,6 +95,16 @@ export function eclipseUse(w,p){
    else notice('光束偏離 · 對準東側金色接收器，再按 E')
    return true
  }
+ if((op==='testA'||op==='testB')&&p.crouch){
+   const lab=w.lab??={},side=op==='testA'?0:1
+   if(lab.sampleEnd>t){notice('試驗箱傳送中');return true}
+   if((lab.sampleSide||0)!==side){notice('試驗箱在另一側 · 站立按 E 穿越');return true}
+   const b=trainingGates[1-side]
+   if(!w.free(p,{x:b.x,y:-26,z:b.z})){notice('出口有人 · 待淨空後再試');return true}
+   lab.sampleSide=1-side;lab.sampleEnd=t+2
+   notice('試驗箱送往 '+(side?'A':'B')+' · 站立按 E 跟隨')
+   return true
+ }
  if(['mine','mineExit','vent','drain'].includes(op)){
    const [x,y,z]=target
    const to={x,y,z}
@@ -170,7 +180,11 @@ export function eclipseUse(w,p){
    break
   }
   case 'gravity':if(lab.backup>t){notice('使用備用電源中 · 重力實驗已停機');break}lab.gravity=((lab.gravity||0)+1)%gravity.length;notice('局部重力 · '+gravity[lab.gravity]);break
-  case 'clock':lab.slow=lab.slow>t?0:t+30;notice(lab.slow?'時間示範 · 慢速':'正常播放');break
+  case 'clock':
+   if(lab.slow>t){lab.delaySum=t-demoClock(lab,t);delete lab.slow}
+   else lab.slow=t+30
+   notice(lab.slow?'時間示範 · 觀察研究員與機械臂':'正常播放')
+   break
   case 'supply':if(!(m.labKit>t)){p.helmet=50;p.armor=100;m.labKit=t+40;notice('裝甲補給完成')}break
   case 'reactor':
    lab.backup=lab.backup>t?0:t+backupDuration
@@ -235,6 +249,7 @@ function quarantine(w,lab){
 }
 export function eclipseStep(w,dt){
  const lab=w.lab??={}
+ if(lab.slow&&lab.slow<=w.time)lab.delaySum=w.time-demoClock(lab,w.time)
  if(lab.gravity===4)lab.pulseMode=fieldMode(4,w.time)
  else if(lab.pulseMode!=null)delete lab.pulseMode
  if(lab.bio||lab.specimens)quarantine(w,lab)

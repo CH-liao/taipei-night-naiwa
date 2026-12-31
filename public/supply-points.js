@@ -320,4 +320,6 @@ for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++){
     if(add({x,z,tag:'verge',type:care[((i+10)*3+j+10)%care.length]}))break
   }
 }
+// Trail clearing south of the summit, off the ridge road.
+add({x:768,z:1936,tag:'outskirts',type:'aid'})
 Object.freeze(supplyPoints)

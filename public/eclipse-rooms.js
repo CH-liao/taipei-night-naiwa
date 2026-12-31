@@ -1,5 +1,5 @@
 import {instrumentWall} from './eclipse-exhibits.js'
-import {areas} from './eclipse.js'
+import {areas,trainingGates,demoClock,samplePosition} from './eclipse.js'
 const {PI,sin,cos}=Math
 const ice=0x68eade,amber=0xffb752,violet=0xb189ff,rust=0xef6255,graphite=0x141c2e
 const palette={
@@ -98,15 +98,24 @@ export function researchRooms(a,k,motion,plates){
  }
  if(y===-26){
    const samples=Array.from({length:11},(_,j)=>[j*.55,0,0,.34,.12,.12,j%3?ice:amber])
-   let phase=0,last
    motion(k,1534,y+2.5,-1415,samples,(m,t)=>{
-     phase=(phase+Math.max(0,t-(last??t))*(shared.lab?.slow>t?.32:5))%9
-     last=t;m.position.x=1534+phase
-     m.position.y=y+2.16+.86*sin(phase*PI/9)
+     const phase=demoClock(shared.lab,t)*5%9
+     m.position.x=1534+phase;m.position.y=y+2.16+.86*sin(phase*PI/9)
    })
-   for(const s of [-1,1])for(let j=0;j<24;j++){
-     const a=j*PI/12
-     arc(x+s*12+1.8*sin(a),y+2.04+1.81*cos(a),z+(s<0?12.5:-18.5),.43,.16,.23,s<0?ice:amber,0)
+   // The suspended timing arm, samples and the technician use one phase.
+   box(1539,y+6,-1415,.69,2,.69,graphite)
+   motion(k,1539,y+5,-1415,[[0,-.88,0,.25,1.98,.32,amber],
+     [0,-1.9,0,.92,.26,.49,graphite],...[-1,1].map(s=>[s*.39,-2.2,0,.12,.52,.32,ice])],
+     (m,t)=>{m.rotation.z=.95*sin(2*demoClock(shared.lab,t))})
+   for(const [index,g] of trainingGates.entries()){
+     for(let j=0;j<36;j++){
+       const a=j*PI/18
+       k.brace(g.x+1.86*sin(a),g.y+1.86*cos(a),g.z,.34,.22,.2,index?amber:ice,-a)
+     }
+     box(g.x,y+4.32,g.z+1.34,.19,.18,2.9,graphite)
    }
+   motion(k,1548,-23,-1428,[[0,0,0,.68,.58,.55,graphite],
+     [0,.73,0,.09,1.12,.11,0x536680],...[-1,1].map(s=>[s*.21,0,0,.075,.61,.58,amber])],
+     (m,t)=>{const q=samplePosition(shared.lab,t);m.position.set(q.x,q.y,q.z)})
  }
 }

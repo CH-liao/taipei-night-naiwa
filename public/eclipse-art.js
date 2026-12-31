@@ -48,11 +48,12 @@ export function labArt(a,k,motion){
   box(u,h+.55,v-1.39,1.75,1.1,.47,shell)
   light(u,h+1.03,v-1.12,1.54,.13,.07,c)
   const width=op==='wake'?2.48:Math.min(4.6,1.16+text.length*.25)
+  const gate=op==='testA'||op==='testB'
   const board=op==='sim'?u+2.85:u
-  box(board,h+2.02,v-1.39,width+.2,.63,.15,shell)
-  panel(board,h+2.02,v-1.28,width,.46,text)
+  box(board,h+(gate?4.65:2.02),v-1.39,width+.2,.63,.15,shell)
+  panel(board,h+(gate?4.65:2.02),v-1.28,width,.46,text)
   if(op==='sim')box(u+1.42,h+1.67,v-1.39,3,.1,.1,metal)
-  for(const s of [-1,1])box(u+s*.72,h+1.44,v-1.39,.09,.72,.09,metal)
+  for(const s of [-1,1])box(u+s*(gate?1.98:.72),h+(gate?2.29:1.44),v-1.39,.09,gate?4.58:.72,.09,metal)
   for(const s of [-1,1])light(u+s*1.25,h+.052,v,.07,.062,2.72,c)
  }
  if(id==='prototype'){
@@ -189,7 +190,7 @@ export function labArt(a,k,motion){
   }
  }
  if(y===-26){
-  for(const [u,v]of [[1548,-1430],[1572,-1461],[1568,-1434]])orbit(k,motion,u,y+2,v,2,1)
+  orbit(k,motion,1568,y+2,-1434,2,1)
   panel(1568,y+4.9,-1434,5,.72,plates.abyss)
  }
  if(y===-65)panel(x,y+5,z+34,15,1.54,plates.safety,PI)

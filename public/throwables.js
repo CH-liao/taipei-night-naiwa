@@ -136,6 +136,10 @@ export function previewGuide(){
     let bounced=false
     for(let j=1;j<points.length;j++){
       const a=points[j-1],b=points[j]
+      if(b.warpSeq!==a.warpSeq){
+        marks.add(style.light,b.x,b.y,b.z,.28)
+        continue
+      }
       axis.set(b.x-a.x,b.y-a.y,b.z-a.z)
       const length=axis.length()
       // The authoritative origin is at eye height. Keep the first dash out

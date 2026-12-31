@@ -18,6 +18,32 @@ export const areas=[
  [-26,'時間扭曲','空間折疊','雙向蟲洞','深淵傳送'],
  [-65,'文明收藏','最高機密控制室','虛空供能','實驗機庫']
 ]
+// Both rings face south. Convert the crossing point into the other
+// frame with a half-turn, retaining exit height and unused travel.
+export function demoClock(lab,t){
+ const elapsed=lab?.slow?Math.max(0,Math.min(t,lab.slow)-(lab.slow-30)):0
+ return t-(lab?.delaySum||0)-elapsed*.92
+}
+export const trainingGates=[{x:1548,y:-24,z:-1430},{x:1572,y:-24,z:-1461}]
+// One captive sample rides the overhead rail, always clear of the player aisle.
+export function samplePosition(lab,t){
+ const end=lab?.sampleEnd??0
+ const left=Math.max(0,end-t)
+ const side=(lab?.sampleSide||0)^(left>1?1:0)
+ const gate=trainingGates[side]
+ return {x:gate.x,y:gate.y+.96,z:gate.z+2.6*Math.min(1,Math.abs(1-left))}
+}
+export function trainingCrossing(from,d,length,pad=0){
+ if(from.y< -26||from.y> -22||from.x<1525||from.x>1595||!d.z)return
+ for(const [i,a] of trainingGates.entries()){
+  const dist=(a.z-from.z)/d.z
+  if(dist<=0||dist>length)continue
+  const dx=from.x+dist*d.x-a.x,y=from.y+dist*d.y
+  if(Math.hypot(dx,y-a.y)>1.72-pad)continue
+  const b=trainingGates[1-i]
+  return {dist,exit:{x:b.x-dx,y,z:b.z-Math.sign(d.z)*.025},dir:{x:-d.x,y:d.y,z:-d.z}}
+ }
+}
 export const consoles=[
  ['card',1572,7,-1418,'讀取主管行程'],
  ['badge',1586,7,-1437,'主管識別證'],
@@ -95,6 +121,7 @@ export function labHint(p,time){
    if(p.lab?.inspected>time)return '機庫已有飛船 · 本次完成試組裝'
  }
  if(q?.[0]==='sim'&&p.lab?.demoEnd>time)return rangeTask(p.lab)+'　E 換模式　命中 '+(p.lab.score||0)+' 次'
+ if((q?.[0]==='testA'||q?.[0]==='testB')&&(!(p.taskEnd>time)||p.nextLab!==q[0]))return 'E '+q[4]+'　蹲下按 E 運送試驗箱　可向環內投擲'
  if(q?.[0]==='testB'&&p.nextLab==='testB')return '失去的七秒 · 瞄準東側金色接收器　E 回傳光束　'+Math.ceil(p.taskEnd-time)+' 秒'
  if(q?.[0]==='eject')return 'E 彈射至地面試飛區'
  if(q?.[0]==='gravity'&&left>0)return '備用電源 · 重力控制停機 '+left+' 秒'

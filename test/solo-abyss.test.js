@@ -549,7 +549,7 @@ test('B2 field stays inside the room and the airborne operator can change modes 
  assert.equal(p.lab.gravity,1)
  act();step(70)
  assert.equal(p.lab.gravity,2)
- assert.ok(p.y> -11&&p.y+1.75<=-8.3)
+ assert.ok(p.y> -11.5&&p.y+1.75<=-9.6)
  assert.equal(q.y,-16)
  assert.equal(q.airborne,false)
  act();step(30,{crouch:true})
@@ -586,4 +586,84 @@ test('hand grenade previews follow the local B2 field, including a pulse change 
  }
  assert.ok(initial[2]>initial[3]&&initial[3]>initial[1]&&initial[1]>initial[0])
  assert.ok(initial[4]>initial[0]&&initial[4]<initial[2])
+})
+
+test('fixed B3 gates redirect both ways, preserve the fuse and block occupied exits',async()=>{
+ const {launchThrow,stepThrow,throwPreview}=await import('../public/rules.js')
+ const {rayThrough}=await import('../wormhole.js')
+ const {trainingGates}=await import('../public/eclipse.js')
+ const {w,p,at,step}=setup()
+ for(const [i,a] of trainingGates.entries()){
+  const b=trainingGates[1-i]
+  at(a.x,-26,a.z+4);step(1)
+  const opt={weapon:WEAPON.GRENADE,yaw:Math.PI,pitch:-.04}
+  const preview=throwPreview(p,w,opt)
+  const g=launchThrow(p,opt),fuse=g.fuse,speed=g.vz
+  for(let n=1;n<=5;n++){
+   stepThrow(g,w)
+   assert.equal(preview.points[n].x,g.x)
+   assert.equal(preview.points[n].z,g.z)
+  }
+  assert.equal(g.warpSeq,1)
+  assert.equal(g.x,b.x)
+  assert.ok(g.z>b.z+2&&g.z<b.z+3)
+  assert.equal(g.vz,-speed)
+  assert.ok(Math.abs(g.fuse-fuse+5/30)<1e-8)
+  const start={x:a.x,y:-24.55,z:a.z+4},d={x:0,y:0,z:-1}
+  const hit=rayThrough(w,start,d,{end:{...start,z:a.z-1}},12,10)
+  assert.equal(hit.remaining,8)
+  assert.equal(hit.direction.z,1)
+  assert.equal(hit.origin.x,b.x)
+  const wall={end:{...start,z:a.z+1}}
+  assert.equal(rayThrough(w,start,d,wall,12,10),wall)
+ }
+ const q=w.add('guardTest','出口')
+ Object.assign(q,{x:1548,y:-26,z:-1430})
+ const blocked=launchThrow(p,{weapon:WEAPON.GRENADE,yaw:Math.PI,pitch:-.04})
+ for(let i=0;i<5;i++)stepThrow(blocked,w)
+ assert.ok(!blocked.warpSeq&&blocked.vz>0)
+})
+test('B3 sample carriage waits for clear berth, arrives once and can be returned',async()=>{
+ const {samplePosition,demoClock}=await import('../public/eclipse.js')
+ const {w,p,at,step,act}=setup()
+ const other=w.add('r','對站')
+ Object.assign(other,{x:1572,y:-26,z:-1461})
+ at(1548,-26,-1429)
+ step(20,{crouch:true});act()
+ assert.ok(!w.lab.sampleEnd)
+ other.x+=3
+ step(21,{crouch:true});act()
+ assert.equal(w.lab.sampleSide,1)
+ assert.equal(samplePosition(w.lab,w.time).x,1548)
+ step(65)
+ assert.equal(samplePosition(w.lab,w.time).x,1572)
+ assert.equal(p.x,1548)
+ act();assert.equal(p.x,1572)
+ step(25,{crouch:true});act()
+ assert.equal(w.lab.sampleSide,0)
+ at(1548,-26,-1418);step(25);act()
+ const start=demoClock(w.lab,w.time)
+ step(30)
+ assert.ok(Math.abs(demoClock(w.lab,w.time)-start-.08)<1e-6)
+ act();step(30)
+ assert.ok(Math.abs(demoClock(w.lab,w.time)-start-1.08)<1e-6)
+})
+
+test('B3 guidance matches the active beam, retries locally and returns to a travel gate on timeout',async()=>{
+ const {guideText}=await import('../public/research-guide.js')
+ const {labHint}=await import('../public/eclipse.js')
+ const {w,p,at,step,act}=setup()
+ at(1572,-26,-1461)
+ p.nextLab='testB';p.taskEnd=w.time+12
+ step(1,{yaw:Math.PI});act()
+ for(const hint of [guideText(p,w.time),labHint(p,w.time)]){
+  assert.match(hint,/金色接收器.*回傳光束/)
+  assert.doesNotMatch(hint,/B → A/)
+ }
+ assert.equal(p.x,1572)
+ assert.ok(!p.pass)
+ w.time=p.taskEnd+.01;step(2)
+ assert.match(labHint(p,w.time),/B → A/)
+ act()
+ assert.equal(p.x,1548)
 })
