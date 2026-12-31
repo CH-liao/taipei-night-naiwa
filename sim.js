@@ -548,8 +548,14 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if (p._.lock > 0) return
       if (p.swimming && !marine(v?.kind) && v?.kind!=='storm'&&v?.kind!=='amphibian') return this.notice(id, '游向碼頭，或按 U 請求救援')
       if (!v) return this.notice(id, '靠近車門後再試')
-      if(v.kind==='kraken'&&(p.clearance!==v.generation||!this.abyssUnlock||this.abyssUnlock>this.time))return this.notice(id,'最高機密 · 請先到深淵計畫 B3 解除封鎖')
-      if(v.kind==='voidwalker'&&v.generation&&(p.voidAccess!==v.generation||!v.startEnd||v.startEnd>this.time))return this.notice(id,'最高機密 · 請先造訪 UFO 研究中心')
+      if(v.kind==='kraken'){
+        if(p.clearance!==v.generation||!this.abyssUnlock)return this.notice(id,'最高機密 · 請先到深淵計畫 B3 解除封鎖')
+        if(this.abyssUnlock>this.time)return this.notice(id,'等待八臂解鎖 · '+Math.ceil(this.abyssUnlock-this.time)+' 秒')
+      }
+      if(v.kind==='voidwalker'&&v.generation){
+        if(p.voidAccess!==v.generation||!v.startEnd)return this.notice(id,p.pass?'請先啟動 B4 虛空核心':'最高機密 · 請先取得 B4 通行權限')
+        if(v.startEnd>this.time)return this.notice(id,'等待解纜 · '+Math.ceil(v.startEnd-this.time)+' 秒')
+      }
       if(v.practice&&v.owner!==id)return this.notice(id,'陪練專用載具')
       const seat = entrySeat(p, v, this.players, value)
       if (seat >= v.seats.length) return this.notice(id, '此載具沒有乘客座位')

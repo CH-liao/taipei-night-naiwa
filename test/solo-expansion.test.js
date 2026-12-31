@@ -6,7 +6,8 @@ import {route} from '../public/navigation.js'
 import {trips} from '../public/outer-ring.js'
 import {rides} from '../public/rides.js'
 import {postMap} from '../public/east-post.js'
-import {moveBody} from '../public/rules.js'
+import {blockedByWall} from '../public/driving.js'
+import {moveBody,roadSpecs} from '../public/rules.js'
 import {bridgeY,terrain,decor} from '../public/world-regions.js'
 import {makeFrog} from '../public/frog.js'
 import {frogParts,frogBelly} from '../public/shape.js'
@@ -152,4 +153,19 @@ test('spider clears the trial yard fence without falling into its thin collision
     }
   }
   assert.ok(crossed&&v.z< -1408)
+})
+
+test('spider rises past low rear obstacles before clearing eaves and narrow roof ridges',()=>{
+  for(const [x,z,yaw,height] of [[-16.59,922.5,-Math.PI/2,10],[-80.25,456,Math.PI/2,12.44],
+    [-80.25,452.5,Math.PI/2,12.44],[76.75,644,Math.PI/2,0],[-52,743.75,0,0]]){
+    const w=new World(),p=w.add('climber','visitor')
+    const v=w.loanVehicle('spider',{x,z,y:0,yaw})
+    w.actors=[p];w.craft=[];w.vehicles=[v];w.board(p,v,0,true)
+    for(let i=0;i<70;i++){
+      w.input(p.id,{z:1});w.step(dt)
+      assert.ok(!blockedByWall(v,roadSpecs.spider),x+' overlap at tick '+i)
+      if(!height)assert.equal(v.y,0,'do not cross overhead stairs or the canopy')
+    }
+    if(height)assert.ok(v.y>=height&&!v.cling,x+' failed to crest')
+  }
 })

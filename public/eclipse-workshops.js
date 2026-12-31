@@ -1,6 +1,34 @@
 // Coordinates for the three above-ground floors. Solids use the exact
 // footprint of the fixtures. Small instruments are drawn at close range.
 const dark=0x192536,steel=0x52657b,gold=0xf0ad43,blue=0x6ee2fd,white=0xc8d7d9
+// On the narrow side aisles a standing visitor sees the instrument base first.
+// Recessed service doors frame a plan view of the craft or the antenna feed.
+function serviceFace(k,x,y,z,side,dish){
+ const face=x+5.025*side
+ const trim=(offset,h,w,height,color,lit=false)=>{
+   const draw=lit?k.light:k.detail
+   const depth=color===dark?.031:.058
+   draw(face+side*depth,y+h,z+offset,.038,height,w,color)
+ }
+ k.detail(face,y+1.08,z,.045,1.78,9.62,steel)
+ trim(0,1.08,3.56,1.56,dark)
+ for(const s of [-1,1]){
+   trim(3.29*s,1.08,2.72,1.56,dark)
+   for(let j=0;j<4;j++)trim(3.29*s,.65+j*.19,2.13,.07,steel)
+   trim(2.56*s,1.57,.58,.065,gold,true)
+   trim(3.61*s,1.57,1.26,.065,blue,true)
+ }
+ if(dish){
+   for(let i=-6;i<=6;i++)trim(i*.18,.76+i*i*.014,.17,.085,blue,true)
+   trim(0,1.12,.055,.72,white,true)
+   trim(0,1.55,.22,.14,gold,true)
+   trim(0,.57,.58,.09,white,true)
+ }else{
+   for(let i=-7;i<=7;i++)trim(i*.17,1.23-Math.abs(i)*.065,.172,i===0?.95:.25,blue,true)
+   trim(0,.72,.92,.09,white,true)
+   trim(0,1.7,.12,.09,gold,true)
+ }
+}
 export function workshops(y,solid,k){
  const block=(x,h,z,w,height,d,c=steel)=>{
    solid(x,y+h,z,w,height,d,c)
@@ -145,6 +173,7 @@ export function workshops(y,solid,k){
    }
    for(const x of [1537,1583]){
      block(x,1.06,-1466,10,2.12,10,dark)
+     if(k)for(const side of [-1,1])serviceFace(k,x,y,-1466,side,x>1560)
      // Repeat the flight trace or antenna strength on the plinth, at eye level.
      for(const s of [-1,1]){
        const z=-1466+s*5.04

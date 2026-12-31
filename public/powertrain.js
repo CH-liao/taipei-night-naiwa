@@ -1,3 +1,4 @@
+import {titanRoad} from './utility-data.js'
 import {signedShore} from './world-coast.js'
 import {curbHeight} from './roadside.js'
 import {onBridge,submerged,regionAt,xs,zs} from './world-regions.js'
@@ -58,8 +59,11 @@ export function traction(v,c){
 export function roof(v){
   let y=ground(v.x,v.z,v.y)
   for(const b of nearbyWalls(v.x,v.z,5)){
-    if(b.track||b.base+b.h>v.y+.12||b.base+b.h<y||b.w<3||b.d<3)continue
-    if(abs(v.x-b.x)<b.w/2+1.5&&abs(v.z-b.z)<b.d/2+1.5)y=b.base+b.h
+    if(b.track||b.base+b.h>v.y+.12||b.base+b.h<y)continue
+    if(!b.ridge&&(b.w<3||b.d<3))continue
+    // The narrow ridge of a stepped roof still supports the outer feet.
+    const pad=b.ridge?titanRoad.spider.w/2:1.5
+    if(abs(v.x-b.x)<b.w/2+pad&&abs(v.z-b.z)<b.d/2+pad)y=b.base+b.h
   }
   return y
 }

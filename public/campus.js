@@ -132,6 +132,7 @@ export function installCampus({solid,lot,road,point,decor,blocks}){
         const t=j/n
         const roof=build(x,z,w+.64-t*10,d+.56-t*d,rise,h+j*rise,slate)
         roof.hidden=true
+        roof.ridge=true
         body.collegeRoof.push(roof)
       }
     }else{

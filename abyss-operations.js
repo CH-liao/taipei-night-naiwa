@@ -124,7 +124,7 @@ export function abyssUse(w,p){
         p.echoFound=true
         w.notice(p.id,'八座固定鎖，卻有第九道回聲 · 出閘時留意後方')
       }
-      w.notice(p.id,'機庫認證完成 · 沿金色地線到船塢按 F 登艦')
+      w.notice(p.id,a.waking>w.time?'機庫認證完成 · 等八臂解鎖後沿金線前往船塢':'已解鎖 · 沿金線到船塢按 F 登乘')
       break
     }
     case 'sub':

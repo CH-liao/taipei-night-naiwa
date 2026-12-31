@@ -103,11 +103,14 @@ export function wakeProjection(v,t,eye,{halos,walls,rims,mist}){
    rims.add(x+4.4*sin(a),y-2.58,z+4.4*cos(a),.32,.3,.32,0,0xff3d47)
  }
  const body=awake?0x61c2ff:0x429aaa
- // Thin local holograms as the first-person camera passes through them.
- const scale=(u,h,v)=>Math.max(0,Math.min(1,(Math.hypot(eye.x-u,eye.y-h,eye.z-v)-.85)/1.35))
+ // Inside the ring, thin the whole silhouette as well as the closest joints.
+ // The eight floor indicators are independent of the camera.
+ const range=Math.hypot(eye.x-x,eye.z-z)
+ const silhouette=Math.min(1,Math.max(0,(range-1.7)/2.7))
+ const scale=(u,h,v)=>silhouette*Math.min(1,Math.max(0,(Math.hypot(eye.x-u,eye.y-h,eye.z-v)-1.25)/1.7))
  const core=scale(x,y,z)
  if(core>0)mist.add(x,y,z,1.48*core,1.68*core,1.48*core,0,body)
- rims.add(x,y,z+1.2,.81,.43,.32,0,sec>5?0x6fffff:0xff7c47)
+ if(core>0)rims.add(x,y,z+1.2*core,.81*core,.43*core,.32*core,0,sec>5?0x6fffff:0xff7c47)
  for(let i=0;i<8;i++){
   const a=i*PI/4,dx=sin(a),dz=cos(a)
   const release=Math.max(0,Math.min(1,sec-i*.64))
@@ -115,7 +118,10 @@ export function wakeProjection(v,t,eye,{halos,walls,rims,mist}){
   for(let j=0;j<6;j++){
    const r=.86+j*(.32+release*.29)
    const u=x+dx*r,h=y-.59-j*.29+release*.48*sin(j+t*4),v=z+dz*r,k=scale(u,h,v)
-   if(k>0)walls.add(u,h,v,(.48-.045*j)*k,.46*k,.68*k,a,body)
+   if(k>0){
+     const radius=(.29-.027*j)*k
+     mist.add(u,h,v,radius,radius,(.28+.09*release)*k,a,body)
+   }
   }
   rims.add(x+dx*2.7,y-2.58,z+dz*2.7,.68,.11,.18,a,c)
   const len=5.2-4.95*release

@@ -117,7 +117,9 @@ export function labHint(p,time){
  const left=Math.ceil((p.lab?.backup||0)-time)
  if(p.y< -58&&!p.vehicle&&!q&&p.lab?.vaultEnd>time)return '金色通道 · '+(p.x<1596?'向東進入機庫':'可選路線 · 西側出口')+'　'+Math.ceil(p.lab.vaultEnd-time)+' 秒'
  if(q?.[0]==='tank'&&p.lab?.bio>time)return '生物隔離中 · 靠側門撤離　'+Math.ceil(p.lab.bio-time)+' 秒'
- if(q?.[0]==='badge'&&p.pass)return '已取得識別證 · 搭貨梯前往 B4'
+ if((q?.[0]==='badge'||q?.[0]==='card')&&p.pass)return '已有 B4 權限 · 搭貨梯前往 B4'
+ if(q?.[0]==='badge'&&!(p.nextLab==='badge'&&p.taskEnd>time))return '先到南側辦公室讀取主管行程'
+ if((q?.[0]==='open'||q?.[0]==='wake')&&!p.pass)return '需要權限 · 2F 主管辦公室／B3 解鎖／B4 破鎖'
  if(q?.[0]==='open'&&p.lab?.vaultOpen)return '防爆門已開 · 沿金色地線進入'
  if(q?.[0]==='wake'&&p.voidAccess)return '已完成解纜 · 走近穿梭艦按 F'
  if(q?.[0]==='line'){
@@ -151,7 +153,7 @@ export function labHint(p,time){
     const target=consoles.find(c=>c[0]===p.nextLab)
     if(target&&Math.abs(p.y-target[2])<3)return level+' · '+target[4]+'　'+Math.round(Math.hypot(p.x-target[1],p.z-target[3]))+' m　'+Math.ceil(p.taskEnd-time)+' 秒'
   }
-  const key=(p.pass)?(level==='B4'?'右側機庫控制台':'B4 右側機庫控制台'):'通行卡 2F 右側／B3 解鎖／B4 破鎖'
+ const key=p.pass?(level==='B4'?'東側機庫控制台':'B4 東側機庫控制台'):'通行卡 2F 東側／B3 解鎖／B4 破鎖'
   return level+' · '+key+' · 貨梯 '+Math.round(Math.hypot(p.x-1560,p.z+1407))+' m'
  }
 }

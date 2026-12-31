@@ -75,13 +75,17 @@ export function eclipseUse(w,p,intent){
  if(m.labWait>t)return true
  m.labWait=t+.6
  const notice=text=>w.notice(p.id,text)
+ if(p.pass&&(op==='card'||op==='badge')){
+   notice('已有 B4 權限 · 搭貨梯前往東側機庫控制台')
+   return true
+ }
  const next=(op,span,msg)=>{
    p.nextLab=op;p.taskEnd=t+span
    notice(msg)
  }
  const grant=()=>{
    p.pass=true;p.taskEnd=0;p.nextLab=null
-   notice('B4 權限核准 · 前往右側機庫控制台')
+   notice('B4 權限核准 · 前往 B4 東側機庫控制台')
  }
  if(op==='testA'&&p.nextLab==='testA'&&p.taskEnd>t){
    if(relocate(w,p,...target))next('testB',15,'折疊迴路已對接 · 在 B 端按 E 回傳脈衝')

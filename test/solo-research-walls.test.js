@@ -85,14 +85,20 @@ import {wakeProjection} from '../public/abyss-exhibits.js'
 test('a visitor inside the hologram keeps the eight release signals without looking through solid arms',()=>{
  const v={kind:'kraken',x:-1455,y:-43,z:125,hp:2400,released:true}
  const frame=eye=>{
-   const arms=[],lamps=[]
-   wakeProjection(v,0,eye,{walls:{add:(...a)=>arms.push(a)},rims:{add:(...a)=>lamps.push(a)},mist:{add(){}},halos:{add(){}}})
-   return {arms,lamps}
+   const lines=[],lamps=[],joints=[]
+   wakeProjection(v,0,eye,{walls:{add:(...a)=>lines.push(a)},rims:{add:(...a)=>lamps.push(a)},mist:{add:(...a)=>joints.push(a)},halos:{add(){}}})
+   return {lines,lamps:lamps.filter(a=>a[1]<-42),joints}
  }
  const outside=frame({x:-1530,y:-41.52,z:94})
  const eye={x:-1528,y:-41.52,z:90},near=frame(eye)
- assert.equal(outside.arms.length,56)
+ assert.equal(outside.lines.length,8)
+ assert.equal(outside.joints.length,49)
+ assert.equal(outside.lamps.filter(a=>a[7]===0x63fff2).length,8)
  assert.deepEqual(near.lamps,outside.lamps)
- assert.ok(near.arms.length<outside.arms.length)
- assert.ok(near.arms.every(([x,y,z])=>Math.hypot(x-eye.x,y-eye.y,z-eye.z)>.85))
+ assert.ok(near.joints.length<outside.joints.length)
+ assert.ok(near.joints.every(([x,y,z])=>Math.hypot(x-eye.x,y-eye.y,z-eye.z)>1.25))
+ assert.ok(near.joints[0][3]<outside.joints[0][3]/2)
+ const centre=frame({x:-1530,y:-41.52,z:88.4})
+ assert.equal(centre.lines.length+centre.joints.length,0)
+ assert.deepEqual(centre.lamps,outside.lamps)
 })

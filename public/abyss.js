@@ -13,6 +13,15 @@ export const labs=[
 ]
 export const floors=[-19,-31,-43]
 export const bayX=i=>-1610+i*40
+export function abyssLocation({x,y,z}){
+  if(y>5)return
+  const deck=marineDeck(x,z,y)
+  if(deck==null)return
+  if(deck===.4)return '海洋研究平台'
+  if(z>115)return 'B3 船塢閘門'
+  const i=floors.indexOf(deck)
+  return 'B'+(i+1)+' '+labs[i][Math.round((x-bayX(0))/40)]
+}
 export function marineDeck(x,z,y){
   if(x> -1410||x< -1650||z<10||z>180)return
   if(y>=-.4&&abs(x+1530)<=19&&z>=19&&z<=54)return .4

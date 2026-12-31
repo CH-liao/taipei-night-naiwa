@@ -4,7 +4,7 @@ import {wakeProjection} from '../public/abyss-exhibits.js'
 import {games} from '../public/venue-games.js'
 import {stopAt} from '../public/exploration.js'
 import {WEAPON} from '../public/arsenal.js'
-import {trialTarget} from '../public/abyss.js'
+import {trialTarget,abyssLocation,bayX,labs,floors} from '../public/abyss.js'
 import {validProfile} from '../profile-validation.js'
 import {isMelee,isThrowable,reserveLimit} from '../public/arsenal.js'
 import test from 'node:test'
@@ -742,8 +742,20 @@ test('north port silhouettes, schools and search beams retire when outside, with
   assert.deepEqual([fish.count,beams.count,relief.count],[24,6,3])
   render({players:new Map([['a',{echo:7}]])},3)
   assert.equal(beams.count,1)
+  for(const [level,y] of floors.entries())for(const [bay,name] of labs[level].entries()){
+    const x=bayX(bay)
+    camera.position.set(x,y+1.5,88)
+    assert.equal(abyssLocation(camera.position),'B'+(level+1)+' '+name)
+    render({},3)
+    assert.equal(fish.count,bay?8:24)
+    assert.ok(beams.count>=2)
+    assert.equal(relief.count,3)
+    assert.ok(Math.abs(fish.instanceMatrix.array[12]-x)<20)
+  }
   camera.position.z=40
   render({},4)
+  assert.equal(abyssLocation(camera.position),undefined)
+  assert.equal(abyssLocation({x:-1530,y:50,z:35}),undefined)
   for(const m of [fish,beams,relief])assert.ok(!m.visible&&!m.count)
 })
 

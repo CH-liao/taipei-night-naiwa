@@ -1,7 +1,7 @@
 import {guideText} from './research-guide.js'
 import {gameHint} from './venue-games.js'
 import {krakenArms} from './kraken.js'
-import {interact} from './abyss.js'
+import {interact,abyssLocation} from './abyss.js'
 import {labHint} from './eclipse.js'
 import {stopAt} from './exploration.js'
 import {dashSpeed} from './dash-speed.js'
@@ -531,7 +531,8 @@ export function hud(me,state,room,view){
   update('armorValue',String(me.armor||0))
   update('helmetValue',String(me.helmet||0))
   $('radar').classList.toggle('critical',me.hp>0&&me.hp<=25)
-  update('district',(me.lab&&me.y<0?'UFO 外星飛船研究中心':district(me.x,me.z))+'　'+me.hp+' HP')
+  const location=abyssLocation(me)??(me.lab&&me.y<0?'UFO 外星飛船研究中心':district(me.x,me.z))
+  update('district',location+'　'+me.hp+' HP')
   update('money','＄'+me.money.toLocaleString('en-US'))
   update('wanted','★'.repeat(me.wanted)+'☆'.repeat(5-me.wanted))
   update('dispatch',me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':'')

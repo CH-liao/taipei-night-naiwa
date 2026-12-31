@@ -2,7 +2,7 @@ import {sump} from './exploration.js'
 import {craneBaseX} from './eclipse.js'
 import {wakeProjection} from './abyss-exhibits.js'
 import {waveHeight} from './splash-park.js'
-import {trialTarget,beacon,echoPath,floodLevel} from './abyss.js'
+import {trialTarget,beacon,echoPath,floodLevel,bayX,dryCabin} from './abyss.js'
 import {fieldRadius} from './inversion.js'
 import * as T from 'three'
 
@@ -42,25 +42,36 @@ function portWatch({rims,walls,shoal,beams,relief},eye,t,echo){
   const height=-15-tier*12
   relief.add(-1540,-18,-63,1,1.04,1,0,0x195477)
   relief.add(-1578,-25,-32,.91,.93,1,0,0x0e354d)
-  relief.add(-1601,-32,5,1.15,1.14,1,0,0x0c2232)
+  relief.add(-1560,-32-tier*4,5,1.15,1.14,1,0,0x0c2232)
   const progress=echo>t?1-(echo-t)/9:-1
   const escape=progress<0?0:Math.min(1,progress*6,(1-progress)*6)
-  for(let i=0;i<24;i++){
-    const group=Math.floor(i/8),n=i%8
-    const v=54+group*3+Math.sin(i*11+t),a=.23*t+group*2.1
-    const u=-1610+12*Math.sin(a)+n*1.78-6+escape*(i%2?13:-13)
-    const h=height+Math.cos(t*1.57+i)*.38+Math.sin(i*7.8)*1.44*(1+escape)
-    const size=.39+.18*(i%4),yaw=Math.cos(a)>0?0:Math.PI
-    shoal.add(u,h,v,size*1.51,size*1.21,size,yaw+.23*Math.sin(9*t+i),i%6?0x194960:0xca944d)
-    rims.add(u+.38*size*Math.cos(yaw),h+.05,v+.1,.054,.053,.05,0,0x9bd7dc)
+  // Keep schools fixed to their own ports, blending the neighbouring bay
+  // in at the partition. Only the sonar bay has three schools and five lamps.
+  for(let bay=0;bay<5;bay++){
+    const centre=bayX(bay),distance=Math.abs(eye.x-centre)
+    if(distance>=34)continue
+    const fade=Math.min(1,(34-distance)/10)
+    surveyPort(centre,bay,fade,height,t,progress,escape,rims,walls,shoal,beams)
   }
-  for(let j=0;j<5;j++){
-    const x=-1627+j*8+(j===2?-3:0),q=(t*.14+j*.28)%1
+}
+function surveyPort(centre,bay,fade,height,t,progress,escape,rims,walls,shoal,beams){
+  const count=bay?8:24
+  for(let i=0;i<count;i++){
+    const group=Math.floor(i/8),n=i%8
+    const v=54+group*3+Math.sin(i*11+t),a=.23*t+group*2.1+bay*1.9
+    const u=centre+12*Math.sin(a)+n*1.78-6+escape*(i%2?13:-13)
+    const h=height+Math.cos(t*1.57+i)*.38+Math.sin(i*7.8)*1.44*(1+escape)
+    const size=(.39+.18*(i%4))*fade,yaw=Math.cos(a)>0?0:Math.PI
+    shoal.add(u,h,v,size*1.51,size*1.21,size,yaw+.23*Math.sin(9*t+i),i%6?0x194960:0xca944d)
+    rims.add(u+.38*size*Math.cos(yaw),h+.05,v+.1,.054*fade,.053*fade,.05*fade,0,0x9bd7dc)
+  }
+  for(let j=0;j<(bay?2:5);j++){
+    const x=centre+(bay?j*17-8.5:-17+j*8+(j===2?-3:0)),q=(t*.14+j*.28+bay*.13)%1
     const powered=progress<0||progress<j*.051||progress>.79+j*.045
     walls.add(x,height-2,63.7,.26,6,.28,0,0x183641)
     walls.add(x,height-1,63.7,1.37,.68,1.35,0,0xaa6239)
     rims.add(x,height-1,64.48,.77,.22,.17,0,powered?0x7edfeb:0x431f19)
-    if(powered)beams.add(x,height-1,63,2.53,2.53,13,.47*Math.sin(t*.66+j),0x79dcff)
+    if(powered)beams.add(x,height-1,63,2.53*fade,2.53*fade,13,.47*Math.sin(t*.66+j+bay),0x79dcff)
     for(let i=0;i<3;i++)rims.add(x+.23*Math.sin(q*11+i),height-3+6*q+i*.49,63.64,.055,.084,.07,0,0x7491b4)
   }
 }
@@ -85,12 +96,13 @@ export function fieldView(scene,camera){
   const walls=pool(new T.BoxGeometry(),512,.35)
   const rims=pool(new T.BoxGeometry(),1024,.87,T.AdditiveBlending)
   const halos=pool(new T.RingGeometry(.94,1,60).rotateX(-Math.PI/2),40,.77,T.AdditiveBlending)
-  const mist=pool(new T.IcosahedronGeometry(1,1),64,.19)
+  // Reserve the 48 rounded arm joints without evicting bubbles and field effects.
+  const mist=pool(new T.IcosahedronGeometry(1,1),112,.19)
   const crates=pool(new T.BoxGeometry(),96,1)
   crates.mesh.material.transparent=false
   crates.mesh.material.depthWrite=true
   const shoal=pool(silhouette([[.58,0],[.42,.124],[.16,.17],[0,.32],[-.13,.16],[-.4,.046],[-.64,.19],[-.59,0],[-.64,-.19],[-.39,-.053],[-.11,-.15],[.2,-.18],[.46,-.094]]),32,.95)
-  const beams=pool(surveyBeam(),6,.23,T.AdditiveBlending)
+  const beams=pool(surveyBeam(),8,.23,T.AdditiveBlending)
   const relief=pool(deepRelief(),3,1)
   relief.mesh.material.transparent=false
   relief.mesh.material.depthWrite=true
@@ -183,8 +195,8 @@ export function fieldView(scene,camera){
           if(p.scan?.end>t)scan=p.scan
           if(p.echo>echo){echo=p.echo;south=p.southEcho}
         }
+        if(eye.z<=115&&dryCabin(eye))portWatch(projection,eye,t,south?0:echo)
         if(eye.x< -1580){
-          if(eye.x>=-1630&&eye.z>=65&&eye.z<=115&&eye.y< -8)portWatch(projection,eye,t,south?0:echo)
           for(let j=0;j<8;j++){
             const a=j*Math.PI/4
             rims.add(-1610+2*Math.sin(a),-18.86,70+2*Math.cos(a),.24,.12,.24,0,0x44eedd)

@@ -34,8 +34,12 @@ function facade(v){
       next=null
       for(const part of walls){
         const b=part.facade??part
-        if(b.track||b.viaduct||b.signal||b.base>top+.1||b.base+b.h<=top+.001||
-           b[d]<3||!covers(b))continue
+        if(b.track||b.viaduct||b.signal||b.base>top+.1||b.base+b.h<=top+.001)continue
+        // A stepped roof can narrow below the minimum width for attaching
+        // to a new wall, while still crossing the outside pair of feet.
+        if(b.ridge){
+          if(abs(b[side]-v[side])>b[d]/2+roadSpecs.spider.w/2)continue
+        }else if(b[d]<3||!covers(b))continue
         const setback=face(b)-face(last)
         if(abs(setback)>2.1||setback>last[w]+.1||setback< -b[w]-.1)continue
         if(!next||b.base+b.h>next.base+next.h)next=b
@@ -73,6 +77,14 @@ export function spiderStep(v,input,dt,occupied){
   if(abs(q[side]+lateral-center)<=span+.03)q[side]+=lateral
   q.y=crest?top:align?v.y:min(top,max(base,v.y+rise))
   let hit=blockedByWall(q,roadSpecs.spider,v)
+  // A recessed eave may require a later backstep. A low post behind us
+  // should not prevent the initial vertical climb, but check the full hull
+  // against the eave and overhead structures on every step.
+  if(hit&&align&&rise>0&&hit['n'+axis]===dir){
+    q[axis]=v[axis]
+    q.y=min(top,v.y+rise)
+    hit=blockedByWall(q,roadSpecs.spider,v)
+  }
   // Leave room for an overhanging canopy without tunnelling through it.
   // Only back out against the contact normal and never into another body.
   if(hit&&!crest&&start< -reach-.01){

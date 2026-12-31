@@ -98,12 +98,17 @@ function stock(v,level){
 }
 function abyss(p,t,v,target){
  if(p.z<8||p.z>143||p.x< -1631||p.x> -1435)return
+ const action=interact(p)
  if(p.vehicle){
-   if(p.kind==='kraken'&&p.z>=117&&p.y< -34&&!p.seat)return waitFor('船塢',v?.hatch>t?'沿南向閘門駛出 · W 前進':'靠近船閘申請開啟')
+   if(p.kind==='kraken'&&p.z>=117&&p.y< -34&&!p.seat){
+     if(v?.hatch>t)return waitFor('船塢','沿南向閘門駛出 · W 前進')
+     if(action?.[0]==='gate')return {level:'船塢',label:action[1],key:'E'}
+     return waitFor('船塢','靠近南側船閘申請開啟')
+   }
    return
  }
- const a=interact(p)?.[0]
- if(a==='ladder')return {level:'海面',label:'爬上研究平台',key:'E'}
+ const a=action?.[0]
+ if(a==='ladder'||a==='dive')return {level:'海面',label:action[1],key:'E'}
  const y=[.4,-19,-31,-43].find(h=>p.y>=h-.5&&p.y<h+5)
  if(y===undefined)return
  if(y!==.4&&p.z<65)return
@@ -178,7 +183,10 @@ function eclipse(p,t,v,target){
 export function researchStep(p,t,craft,target){
  if(!p.hp||p.transfer||p.parachute)return
  if(p.transit){
-   const name={lift:'前往 B1',floor:'前往 '+names.get(p.transit.to?.y),winch:'吊籠運轉中',dive:'沿維修井前往 B3',tube:'沿導索返回海面平台'}
+   if(p.transit.type==='podReady'||p.transit.type==='afloat')return {level:'逃生艙',label:interact(p)[1],key:'E'}
+   const name={lift:'前往 B1',floor:'前往 '+names.get(p.transit.to?.y),winch:'吊籠運轉中',
+     dive:'按住 W 沿維修井前往 B3 · S 折返',tube:'按住 W 沿導索返回海面 · S 折返',
+     top:'返回海面平台',train:'海底快線 · '+(p.transit.to?.x===-1490?'東行':'西行'),escape:'逃生艙上浮中',gangway:'離艙登上平台'}
    if(name[p.transit.type])return waitFor('運送中',name[p.transit.type])
    return
  }
