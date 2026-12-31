@@ -145,6 +145,24 @@ export function workshops(y,solid,k){
    }
    for(const x of [1537,1583]){
      block(x,1.06,-1466,10,2.12,10,dark)
+     // Repeat the flight trace or antenna strength on the plinth, at eye level.
+     for(const s of [-1,1]){
+       const z=-1466+s*5.04
+       detail(x,y+1.11,z,9.56,1.53,.078,steel)
+       detail(x,y+1.12,z+s*.06,8.95,1.23,.065,dark)
+       for(let i=0;i<=20;i++){
+         const a=(i-10)/10,u=x+4.11*a
+         detail(u,y+.64,z+s*.108,.04,i%5?.075:.18,.031,white)
+         if(x>1560){
+           const h=.075+.77*Math.exp(-8*a*a)*(.88+.12*Math.cos(20*a))
+           light(u,y+.8+h*.5,z+s*.11,.14,h,.042,i===10?gold:blue)
+         }else if(i<20){
+           const path=t=>y+1.17+.32*Math.sin(4*t)+.1*Math.sin(9*t)
+           k?.beam(u,path(a),u+.411,path(a+.1),z+s*.12,.045,blue)
+           if(i%5===0)light(u,path(a),z+s*.13,.104,.104,.07,gold)
+         }
+       }
+     }
      if(x>1560){
        // Stepped parabolic reflector, with the receiver suspended over the focus.
        for(let i=0;i<6;i++)k?.round(x,y+2.3+i*.32,-1466,1.8+i*.96,.34,1.8+i*.96,i%2?steel:white)

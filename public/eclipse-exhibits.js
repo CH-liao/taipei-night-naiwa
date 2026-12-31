@@ -138,11 +138,18 @@ export function installation(k,motion,room,u,y,z,j){
      for(const s of [-1,1])beam(x+s*.86,h+t,x,h-t*.39,z,.035,s>0?cyan:uv)
      box(x+i*.28,h,z,.041,.12+abs(i)*.34,.08,metal)
    }
- }else if(room==='雙向蟲洞'||room==='深淵傳送'){
+ }else if(room==='深淵傳送'){
+   for(let i=-7;i<=7;i++){
+     const echo=Math.exp(-i*i*.064)
+     light(x+i*.104,h,z,.061,.09+echo*(.8+.42*cos(i*4)),.15,i===0?brass:cyan)
+   }
+   for(const side of [-1,1])for(let i=-3;i<=3;i++)
+     detail(x+side*.87,h+i*.19,z,i%3?.07:.16,.042,.19,white)
+ }else if(room==='雙向蟲洞'){
    for(const s of [-1,1]){
      const u=x+s*.48
      box(u,h-.55,z,.19,.31,.18,metal)
-     dial(k,u,h,z,.44,room==='深淵傳送'?cyan:s>0?brass:0x4b8bff,18)
+     dial(k,u,h,z,.44,s>0?brass:0x4b8bff,18)
      light(u,h+.42,z,.22,.072,.08,s>0?brass:cyan)
    }
  }else if(room==='虛空供能'){

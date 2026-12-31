@@ -72,7 +72,13 @@ export function abyssArt(a,k,motion){
     // Continuous guide line from the release station to the port boarding side.
     const start=Math.max(-1530,x-20),end=Math.min(-1457,x+20)
     if(end>start)light((start+end)/2,y+.067,100,end-start,.048,.21,orange)
-    if(x===-1530)light(x,y+.067,97,.21,.048,6,orange)
+    if(x===-1530){
+      light(x,y+.067,97,.21,.048,6,orange)
+      for(const s of [-1,1]){
+        light(x+s*2.31,y+.063,94,2.68,.037,.093,teal)
+        light(x+s*3.63,y+.063,93.41,.086,.037,1.25,teal)
+      }
+    }
     if(x===-1450){
       light(-1457,y+.067,108.5,.21,.048,17,orange)
       for(const s of [-1,1])light(x+s*9.1,y+2.04,114.68,.22,4.08,.19,teal)

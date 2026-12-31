@@ -79,3 +79,20 @@ test('a missed scan can be retried on foot and all three beams must be cleared i
  for(let i=0;i<80;i++)move(0,false)
  assert.ok(!p.lab.scanClear&&!p.lab.scanHit)
 })
+
+import {wakeProjection} from '../public/abyss-exhibits.js'
+
+test('a visitor inside the hologram keeps the eight release signals without looking through solid arms',()=>{
+ const v={kind:'kraken',x:-1455,y:-43,z:125,hp:2400,released:true}
+ const frame=eye=>{
+   const arms=[],lamps=[]
+   wakeProjection(v,0,eye,{walls:{add:(...a)=>arms.push(a)},rims:{add:(...a)=>lamps.push(a)},mist:{add(){}},halos:{add(){}}})
+   return {arms,lamps}
+ }
+ const outside=frame({x:-1530,y:-41.52,z:94})
+ const eye={x:-1528,y:-41.52,z:90},near=frame(eye)
+ assert.equal(outside.arms.length,56)
+ assert.deepEqual(near.lamps,outside.lamps)
+ assert.ok(near.arms.length<outside.arms.length)
+ assert.ok(near.arms.every(([x,y,z])=>Math.hypot(x-eye.x,y-eye.y,z-eye.z)>.85))
+})
