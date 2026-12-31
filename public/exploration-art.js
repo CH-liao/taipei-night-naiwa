@@ -172,7 +172,7 @@ function exhibits(a,k){
 }
 export function explorationArt(a,k){
   const {x,y,z,d,w,pieces,id,label,zone}=a
-  const {box,detail,light,panel}=k
+  const {box,detail,light,panel,round}=k
   researchDeck(a,k)
   if(id==='abyss')return abyssArt(a,k,motion)
   const accent=colors[id]??teal

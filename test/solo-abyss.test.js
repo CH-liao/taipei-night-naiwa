@@ -714,15 +714,16 @@ test('dry cabin optics, local flood surface, sea lock, open water and high vault
   }
 })
 test('deck meshes follow the original shaft cutouts and provide upward normals and contact shading',async()=>{
-  const {deckGeometry,deckPatches}=await import('../public/research-decks.js')
+  const {deckGeometry,deckPatches,deckShading}=await import('../public/research-decks.js')
   const {decor}=await import('../public/world-regions.js')
   const rooms=decor.filter(a=>a.kind==='explore'&&['lab','abyss','tube','vault','prototype','drain','mine','bay'].includes(a.id))
   assert.ok(rooms.length>=30)
   for(const a of rooms){
-    const geom=deckGeometry(a),{normal,color}=geom.attributes
-    assert.ok(normal.count>0&&normal.count===color.count)
-    for(let i=0;i<normal.count;i+=24)assert.ok(normal.getY(i)>.99)
-    if(a.id==='vault')assert.ok(color.array.some(n=>n<.45))
+    const shade=deckShading(a),geom=deckGeometry(a,shade),{normal,uv1}=geom.attributes
+    assert.ok(normal.count>0&&normal.count===uv1.count)
+    for(let i=0;i<normal.count;i++)assert.ok(normal.getY(i)>.99)
+    assert.equal(geom.index.count,deckPatches(a).length*6)
+    if(a.id==='vault')assert.ok(shade.ao.image.data.some(n=>n<90))
     if(a.id==='abyss'&&a.x===-1530&&a.y> -43){
       const z=a.y>0?45:105
       assert.ok(!deckPatches(a).some(([u,v,w,d])=>Math.abs(u-a.x)<w*.5&&Math.abs(v-z)<d*.5))

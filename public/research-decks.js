@@ -71,52 +71,70 @@ function surface(name){
   const map=new T.CanvasTexture(canvas)
   map.wrapS=map.wrapT=T.RepeatWrapping
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-  const mat=new T.MeshPhongMaterial({map,vertexColors:true,specular:rough?0x111820:0x38435a,shininess:name==='stained'?46:24,
+  const mat=new T.MeshPhongMaterial({map,specular:rough?0x111820:0x38435a,shininess:name==='stained'?46:24,
     polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-1})
   stock.set(name,mat)
   return mat
 }
 
-// Bake contact darkening only at nearby structure footprints. No lights,
-// depth targets, per-frame floor updates or separate meshes per seam.
-export function deckGeometry(a){
-  const pos=[],uv=[],rgb=[],indices=[]
-  const {x,y,z,id}=a
-  const feet=structureWalls.filter(b=>b.site===id&&b.base<=y+.15&&b.base+b.h>y+.15&&
-    Math.abs(b.x-x)<(a.w+b.w)/2+1&&Math.abs(b.z-z)<(a.d+b.d)/2+1)
-  for(const [u,v,w,d] of deckPatches(a)){
-    const nx=Math.ceil(w/.67),nz=Math.ceil(d/.67),stride=nx+1,base=pos.length/3
-    const left=u-w/2,top=v-d/2,dx=w/nx,dz=d/nz
-    for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
-      const px=left+i*dx,pz=top+j*dz,n=base+i+stride*j
-      pos.push(px,y+.009,pz);uv.push((px-x)/4,(z-pz)/4)
-      const value=.94+.044*Math.sin(px*2.86+pz)*Math.cos(pz*1.25)+.075*Math.cos(px*.56)*Math.cos(pz*.67)
-      rgb.push(value,value,value)
-      if(i<nx&&j<nz)indices.push(n,n+stride,n+1,n+1,n+stride,n+stride+1)
-    }
-    for(const b of feet){
-      const first=Math.max(0,Math.ceil((b.x-b.w/2-left-1.4)/dx)),last=Math.min(nx,(b.x+b.w/2-left+1.4)/dx)
-      for(let j=Math.max(0,Math.ceil((b.z-b.d/2-top-1.4)/dz));j<=Math.min(nz,(b.z+b.d/2-top+1.4)/dz);j++){
-        const depth=Math.max(0,Math.abs(top+j*dz-b.z)-b.d/2)
-        for(let i=first;i<=last;i++){
-          const width=Math.max(0,Math.abs(left+i*dx-b.x)-b.w/2),n=(base+i+stride*j)*3
-          const shade=.29+.74*Math.min(1,Math.sqrt(width*width+depth*depth)/1.4)
-          for(let c=n;c<n+3;c++)rgb[c]=Math.min(rgb[c],shade)
-        }
+// One single-channel occlusion map per deck, reused on return visits.
+// The footprint, not the number of texels, determines the triangle count.
+const shaded=new WeakMap()
+export function deckShading(a){
+  const patches=deckPatches(a),{id,y}=a
+  const left=Math.min(...patches.map(([x,,w])=>x-w/2))
+  const top=Math.min(...patches.map(([,z,,d])=>z-d/2))
+  const w=Math.max(...patches.map(([x,,w])=>x+w/2))-left
+  const d=Math.max(...patches.map(([,z,,d])=>z+d/2))-top
+  const width=Math.ceil(w*3),height=Math.ceil(d*3),dx=w/width,dz=d/height
+  const pixels=new Uint8Array(width*height).fill(247)
+  for(const b of structureWalls){
+    if(b.site!==id||b.base>y+.15||b.base+b.h<=y+.15)continue
+    const first=Math.max(0,Math.floor((b.x-b.w/2-left-1.4)/dx))
+    const last=Math.min(width-1,(b.x+b.w/2-left+1.4)/dx)
+    if(first>last)continue
+    for(let j=Math.max(0,Math.floor((b.z-b.d/2-top-1.4)/dz));j<=Math.min(height-1,(b.z+b.d/2-top+1.4)/dz);j++){
+      const depth=Math.max(0,Math.abs(top+(j+.5)*dz-b.z)-b.d/2)
+      for(let i=first;i<=last;i++){
+        const u=Math.max(0,Math.abs(left+(i+.5)*dx-b.x)-b.w/2),n=i+width*j
+        pixels[n]=Math.min(pixels[n],33+160*Math.sqrt(u*u+depth*depth))
       }
     }
   }
+  const ao=new T.DataTexture(pixels,width,height,T.RedFormat)
+  ao.channel=1;ao.magFilter=ao.minFilter=T.LinearFilter;ao.needsUpdate=true
+  return {left,top,w,d,ao}
+}
+export function deckGeometry(a,shade){
+  const {left,top,w,d}=shade
+  const pos=[],uv=[],uv1=[],indices=[]
+  for(const [x,z,width,depth] of deckPatches(a)){
+    const base=pos.length/3
+    for(const dz of [-.5,.5])for(const dx of [-.5,.5]){
+      const u=x+dx*width,v=z+dz*depth
+      pos.push(u,a.y+.009,v);uv.push((u-a.x)/4,(a.z-v)/4)
+      uv1.push((u-left)/w,(v-top)/d)
+    }
+    indices.push(base,base+2,base+1,base+1,base+2,base+3)
+  }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setAttribute('uv1',new T.Float32BufferAttribute(uv1,2))
   g.setIndex(indices);g.computeVertexNormals()
   return g
 }
 export function researchDeck(a,k){
   if(!['lab','mine','drain','bay','vault','prototype','tube','abyss'].includes(a.id)||typeof document==='undefined'||!k.group)return
   const {x,y,z,id,label}=a
-  const mesh=new T.Mesh(deckGeometry(a),surface(finish(a)))
+  let shade=shaded.get(a)
+  if(!shade){
+    shade=deckShading(a)
+    shade.material=surface(finish(a)).clone()
+    shade.material.aoMap=shade.ao
+    shaded.set(a,shade)
+  }
+  const mesh=new T.Mesh(deckGeometry(a,shade),shade.material)
   k.group.add(mesh)
   const mark=(u,v,w,d,c=0x222b34)=>k.detail(u,y+.017,v,w,.009,d,c)
   const wear=(u,v,r)=>{for(let j=0;j<9;j++)mark(u+r*.7*Math.sin(j*3.67),v+r*.59*Math.cos(j*2.3),r*(.12+.07*(j%4)),r*.13,0x222733)}
