@@ -14,6 +14,7 @@ import {visibleContact} from './impact-surface.js'
 import {nets,webWrap,payload} from './special-projectiles.js'
 import {detonation} from './detonation.js'
 import {driverPose,doorRemaining} from './boarding.js'
+import {tractorBeams} from './tractor-beam.js'
 import {projectileTrails,sizeProjectile,forceLayers} from './projectile-trails.js'
 import {reloadDial} from './load-ring.js'
 import {waterEffects} from './water-effects.js'
@@ -283,6 +284,8 @@ function* assembleView(canvas,options){
   }
   const blasts=detonation(world,scene)
   const guide=previewGuide(),ordnance=throwEffects()
+  const towFx=tractorBeams()
+  world.add(towFx.group)
   const trails=projectileTrails(options)
   ordnance.group.add(trails.mesh)
   world.add(guide.group,ordnance.group)
@@ -890,6 +893,7 @@ function* assembleView(canvas,options){
       return
     }
     if(e.type==='mounted'){
+      if(e.voice==='tractor')return towFx.fire(e)
       if(e.voice==='bombDrop')return
       muzzle.copy(visual?.muzzle??e)
       end.set(e.tx,e.ty,e.tz)
@@ -1066,6 +1070,7 @@ function* assembleView(canvas,options){
       guide.group.visible=false
       fields(t,null)
       ordnance.update(dt,null,options.steady)
+      towFx.update(t,dt,null)
       trails.update(dt,null)
       webs.step(dt,false)
       blasts.update(dt,t)
@@ -1082,6 +1087,7 @@ function* assembleView(canvas,options){
       const seated=!!me.vehicle
       const cars=track.vehicles(state.vehicles,t,view)
       if(cars!==state.vehicles&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(cars,view.predictedCar)
+      towFx.update(t,dt,cars,camera.position)
       rubber(cars,t,economy)
       const craft=track.craft(state.craft,t,view)
       if(craft!==state.craft&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(craft,view.predictedCar)

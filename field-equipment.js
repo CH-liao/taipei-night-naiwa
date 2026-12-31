@@ -11,11 +11,12 @@ export function tractorStep(w,v,p,pose,press,bodies,dt){
   const held=v._.tow
   v._.tow=null;v.towing=null
   if(!click&&!held)return
-  let a=held
+  let a=held,shot
   if(click){
     v._.toolReady=w.time+.35
     const hit=traceScene(p,muzzle,dir,34,bodies.filter(b=>b!==v),w.actors.filter(b=>b.vehicle!==v.id),null,w.poles)
-    w.events.push({type:'mounted',source:v.id,id:p.id,seq:++w.eventSeq,trigger:press.trigger,voice:'tractor',...muzzle,tx:hit.end.x,ty:hit.end.y,tz:hit.end.z})
+    shot={type:'mounted',source:v.id,id:p.id,seq:++w.eventSeq,trigger:press.trigger,voice:'tractor',...muzzle,tx:hit.end.x,ty:hit.end.y,tz:hit.end.z}
+    w.events.push(shot)
     a??=hit.target
   }
   if(!movable(a)||!bodies.includes(a)||bodies.some(b=>b!==v&&b._.tow===a))return
@@ -23,6 +24,8 @@ export function tractorStep(w,v,p,pose,press,bodies,dt){
   const delta=minus({...a,y:a.y+s.height*.5},muzzle),range=length(delta)
   if(range>36||traceWall(muzzle,delta,.12,null,w.poles)<1)return
   if(held&&click){
+    // The impulse starts on the load, even if the sight moved past it.
+    Object.assign(shot,{push:true,tx:a.x,ty:a.y+s.height*.5,tz:a.z})
     const angle=Math.atan2(dir.x,dir.z)-a.yaw
     a.speed=22*Math.cos(angle);a.lateral=22*Math.sin(angle)
     a.vy=Math.max(0,dir.y*8)

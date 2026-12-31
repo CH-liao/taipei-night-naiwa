@@ -1,6 +1,6 @@
 import {fleetSpecs as craftStats,conditionPercent} from './rules.js'
 import {keyHint} from './controls.js'
-import {previewCraft,airSeaSlot} from './summon-sites.js'
+import {previewCraft,airSeaSlot,boatModels} from './summon-sites.js'
 
 import {stations} from './gunnery.js'
 import {wheelSteps} from './wheel.js'
@@ -10,11 +10,11 @@ import {wheelSteps} from './wheel.js'
 export const callGroups=[
   ['垂直起降','heli','tandem','skycar','jetpack','ufo','skyfort','ufo2','hive','invert','voidwalker'],
   ['二輪機車','hoverbike','bike','superbike','naked','dirtbike','cruiser','motogp','maglev','lumen'],
-  ['水上載具','boat','jetski','catamaran','yacht','sub','frigate','seawolf','kraken'],
+  ['水上載具',...boatModels],
   ['固定翼','jet','stealth','vtol','b2','bizjet','mirage'],
   ['跑車賽道','gt','sport','apex','rally','nova','viper','f1','gt1','hovercar','dragster'],
   ['一般四輪','sedan','taxi','suv','buggy'],
-  ['武裝防護','tank','mech','railtank','spider','apc','armored','military','gunship','salvo','fang','mammoth','falcon','tractor','storm'],
+  ['武裝防護','tank','mech','railtank','spider','apc','armored','military','gunship','salvo','fang','mammoth','falcon','tractor'],
   ['工程勤務','patrol','bus','firetruck','ambulance','semi','excavator','amphibian']
 ]
 const slots=[0,4,1,5,2,6,3,7]
@@ -34,7 +34,7 @@ export const callModels=callGroups.map(row=>row[1]).concat(callGroups.flatMap(ro
 const groups=callModels.map(k=>callGroups.findIndex(row=>row.includes(k)))
 const catalog=callModels.map((k,i)=>{
   const g=groups[i]
-  return [k,callGroups[g][0],g===3?'跑道交付':g===2?'河岸交付':'就近交付',paths[k==='gunship'?0:g]]
+  return [k,callGroups[g][0],g===3?'跑道交付':g===2&&k!=='storm'?'河岸交付':'就近交付',paths[k==='gunship'?0:g]]
 })
 // Long press keeps the familiar compass. A tap opens only these four doors.
 const disc='M4 23Q5 18 18 16Q20 6 32 6T46 16Q59 18 60 23Q58 31 32 31T4 23ZM5 23Q32 31 59 23M18 16Q32 20 46 16M13 21h5m10 1h8m10-1h5M21 33l-4 4m26-4 4 4'
@@ -66,10 +66,10 @@ export const fleetMenu=[
     branch('戰機',paths[3],'jet stealth vtol b2 mirage'),
     branch('商務機',paths[3],'bizjet')
   ]),
-  branch('船',paths[2],'boat jetski catamaran yacht sub frigate seawolf kraken'),
+  {title:'船',path:paths[2],models:boatModels},
   group('特殊',disc,[
     branch('機甲與戰車',modelIcons.mech,'mech spider railtank'),
-    branch('軍用車輛',modelIcons.salvo,'tank apc military salvo falcon tractor storm'),
+    branch('軍用車輛',modelIcons.salvo,'tank apc military salvo falcon tractor'),
     branch('陸空載具',paths[4],'fang hovercar mammoth hoverbike skycar jetpack'),
     branch('飛碟與空中堡壘',disc,'ufo ufo2 hive skyfort invert voidwalker')
   ])

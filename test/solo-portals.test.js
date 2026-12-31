@@ -110,6 +110,9 @@ test('gravity tool pulls a parked car, drops occupied vehicles and never damages
  car.seats[0]='actor';run();assert.ok(!v.towing)
  car.seats[0]=null;w.time+=1;run({});w.time+=1;run({})
  assert.ok(car.speed>10&&!v.towing)
+ const shot=w.events.at(-1)
+ assert.equal(shot.push,true)
+ assert.deepEqual([shot.tx,shot.tz],[car.x,car.z])
 })
 test('sonar returns rounded contacts with short duration and a server cooldown',()=>{
  const {w,p,v}=rig();v.kind='sub'

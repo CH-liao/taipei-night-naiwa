@@ -9,6 +9,18 @@ import {taipei101,walls,airBounds} from '../public/map.js'
 import {callCraft,releaseSummon,stepSummons} from '../summon-system.js'
 import {transferPose,transferPlan} from '../public/boarding.js'
 
+test('storm shares the boat slot but retains its amphibious road delivery',()=>{
+  const w=new World(),p=w.add('solo','solo')
+  const car=callCraft(w,p,'sedan')
+  const storm=callCraft(w,p,'storm')
+  assert.ok(car&&storm&&w.vehicles.includes(car)&&w.vehicles.includes(storm))
+  assert.ok(p.airSeaCooldown>0)
+  assert.ok(!callCraft(w,p,'boat'))
+  w.time+=8
+  const boat=callCraft(w,p,'boat')
+  assert.ok(boat&&w.craft.includes(boat)&&!w.vehicles.includes(storm)&&w.vehicles.includes(car))
+})
+
 test('all catalogue branches map to exactly two independent loan slots',()=>{
   for(const g of fleetMenu)for(const k of g.models)assert.equal(airSeaSlot(k),['飛機','船'].includes(g.title),k)
   const w=new World(),p=w.add('solo','solo')

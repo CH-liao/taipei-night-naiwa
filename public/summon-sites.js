@@ -362,7 +362,8 @@ function* candidates(p,kind) {
 // craft kind. On each accepted command the server recomputes the search
 // synchronously, including all deliveries already made on this tick.
 // Match the two M menu branches, independent of a vehicle's physics type.
-const airSea=new Set('heli tandem gunship jet stealth vtol b2 mirage bizjet boat jetski catamaran yacht sub frigate seawolf kraken'.split(' '))
+export const boatModels='boat jetski catamaran yacht sub frigate seawolf storm kraken'.split(' ')
+const airSea=new Set(['heli','tandem','gunship','jet','stealth','vtol','b2','mirage','bizjet',...boatModels])
 export const airSeaSlot=kind=>airSea.has(kind)
 export const sameSlot=(v,id,kind,order)=>v.summoned&&v.owner===id&&!!v.loan!==order&&
   (order||airSeaSlot(v.kind)===airSeaSlot(kind))
