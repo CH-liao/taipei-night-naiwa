@@ -731,3 +731,18 @@ test('deck meshes follow the original shaft cutouts and provide upward normals a
     geom.dispose()
   }
 })
+
+test('north port silhouettes, schools and search beams retire when outside, with no added open-sea draw',async()=>{
+  const {fieldView}=await import('../public/field-view.js')
+  const {Scene,PerspectiveCamera}=await import('three')
+  const scene=new Scene(),camera=new PerspectiveCamera(),render=fieldView(scene,camera)
+  camera.position.set(-1610,-17.5,70)
+  render({},1)
+  const [fish,beams,relief]=scene.children.slice(-3)
+  assert.deepEqual([fish.count,beams.count,relief.count],[24,6,3])
+  render({players:new Map([['a',{echo:7}]])},3)
+  assert.equal(beams.count,1)
+  camera.position.z=40
+  render({},4)
+  for(const m of [fish,beams,relief])assert.ok(!m.visible&&!m.count)
+})

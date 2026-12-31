@@ -249,9 +249,9 @@ export function explorationArt(a,k){
       for(let j=0;j<5;j++)round(u,8.7+j*.31,z-40,3.28,.065,3.28,white)
       light(u,10.62,z-40,.27,.42,.27,0xff754b)
     }
-    box(gateX,signY,z-40.93,14.34,2.08,1.02,navy)
-    panel(gateX,signY,z-41.46,14,1.73,label,PI)
-    light(gateX,postTop+.08,z-41.45,14,.07,.06,teal)
+    box(gateX,signY,z-44.65,14.34,2.08,1.02,navy)
+    panel(gateX,signY,z-45.18,14,1.73,label,PI)
+    light(gateX,postTop+.08,z-45.17,14,.07,.06,teal)
     for(const s of [-1,1]){
       box(gateX+s*4,postTop/2,z-40.9,.58,postTop,.65,white)
       light(gateX+s*3.6,postTop/2,z-40.92,.14,postTop,.66,teal)

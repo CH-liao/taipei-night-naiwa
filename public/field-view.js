@@ -5,12 +5,43 @@ import {trialTarget,beacon,echoPath,floodLevel} from './abyss.js'
 import {fieldRadius} from './inversion.js'
 import * as T from 'three'
 
-// Instance all visible strips, rims and soft clouds in four draw calls.
+// These three batches are only visible through the north port. A low relief
+// backdrop beyond the navigable foreground replaces a flat blue horizon.
+function silhouette(points){
+  const shape=new T.Shape()
+  points.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y))
+  shape.closePath()
+  return new T.ShapeGeometry(shape)
+}
+function deepRelief(){
+  const vertices=[],indices=[]
+  for(let j=0;j<145;j++){
+    const x=j*2.9-208,h=7*Math.cos(x*.088)+6*Math.sin(x*.032)+1.65*Math.sin(j*56)
+    const i=j*2
+    vertices.push(x,-55,0,x,h,0)
+    if(j)indices.push(i-2,i,i+1,i-2,i+1,i-1)
+  }
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  geometry.setIndex(indices)
+  return geometry
+}
+function surveyBeam(){
+  // Unit emitter at the origin, wide transparent end on negative Z.
+  const cone=new T.CylinderGeometry(.028,1,1,14,1,true)
+  const a=cone.attributes.position,rgba=[]
+  for(let i=0;i<a.count;i++)rgba.push(1,1,1,a.getY(i)+.5)
+  cone.setAttribute('color',new T.Float32BufferAttribute(rgba,4))
+  return cone.translate(0,-.5,0).rotateX(Math.PI/2-.16)
+}
 // Fish and inspection lamps share the existing field batches. Keep them in
 // the water between the windows and the echo track, outside the wet shaft.
-function portWatch({rims,walls,mist},eye,t,echo){
+function portWatch({rims,walls,shoal,beams,relief},eye,t,echo){
   const tier=Math.max(0,Math.min(2,Math.round((-eye.y-16)/12)))
   const height=-15-tier*12
+  relief.add(-1540,-18,-63,1,1.04,1,0,0x195477)
+  relief.add(-1578,-25,-32,.91,.93,1,0,0x0e354d)
+  relief.add(-1601,-32,5,1.15,1.14,1,0,0x0c2232)
   const progress=echo>t?1-(echo-t)/9:-1
   const escape=progress<0?0:Math.min(1,progress*6,(1-progress)*6)
   for(let i=0;i<24;i++){
@@ -19,20 +50,16 @@ function portWatch({rims,walls,mist},eye,t,echo){
     const u=-1610+12*Math.sin(a)+n*1.78-6+escape*(i%2?13:-13)
     const h=height+Math.cos(t*1.57+i)*.38+Math.sin(i*7.8)*1.44*(1+escape)
     const size=.39+.18*(i%4),yaw=Math.cos(a)>0?0:Math.PI
-    walls.add(u,h,v,size,.22,.21,yaw,0x488497)
-    rims.add(u,h+.076,v+.1,size*.74,.039,.063,yaw,0x459eaa)
-    walls.add(u-.57*size*Math.cos(yaw),h,v,.2,.33,.075,yaw+.6*Math.sin(11*t+i),0x256280)
+    shoal.add(u,h,v,size*1.51,size*1.21,size,yaw+.23*Math.sin(9*t+i),i%6?0x194960:0xca944d)
+    rims.add(u+.38*size*Math.cos(yaw),h+.05,v+.1,.054,.053,.05,0,0x9bd7dc)
   }
   for(let j=0;j<5;j++){
-    const x=-1628+j*9,q=(t*.14+j*.28)%1
+    const x=-1627+j*8+(j===2?-3:0),q=(t*.14+j*.28)%1
     const powered=progress<0||progress<j*.051||progress>.79+j*.045
     walls.add(x,height-2,63.7,.26,6,.28,0,0x183641)
     walls.add(x,height-1,63.7,1.37,.68,1.35,0,0xaa6239)
     rims.add(x,height-1,64.48,.77,.22,.17,0,powered?0x7edfeb:0x431f19)
-    if(powered)for(let i=0;i<4;i++){
-      const s=i+1,a=.64*Math.sin(t*.66+j)
-      mist.add(x+s*Math.sin(a),height-1.2-.46*i,63.7-s*Math.cos(a),.17+s*.14,.21+s*.097,1.2,-a,0x69caec)
-    }
+    if(powered)beams.add(x,height-1,63,2.53,2.53,13,.47*Math.sin(t*.66+j),0x79dcff)
     for(let i=0;i<3;i++)rims.add(x+.23*Math.sin(q*11+i),height-3+6*q+i*.49,63.64,.055,.084,.07,0,0x7491b4)
   }
 }
@@ -40,6 +67,7 @@ export function fieldView(scene,camera){
   const pose=new T.Object3D(),color=new T.Color()
   function pool(geometry,count,opacity,blend=T.NormalBlending){
     const mat=new T.MeshBasicMaterial({transparent:true,depthWrite:false,opacity,blending:blend,side:T.DoubleSide})
+    mat.vertexColors=geometry.hasAttribute("color")
     mat.forceSinglePass=true
     const mesh=new T.InstancedMesh(geometry,mat,count)
     mesh.frustumCulled=false
@@ -57,8 +85,13 @@ export function fieldView(scene,camera){
   const rims=pool(new T.BoxGeometry(),1024,.87,T.AdditiveBlending)
   const halos=pool(new T.RingGeometry(.94,1,60).rotateX(-Math.PI/2),40,.77,T.AdditiveBlending)
   const mist=pool(new T.IcosahedronGeometry(1,1),64,.19)
-  const projection={walls,rims,halos,mist}
-  const list=[walls,rims,halos,mist]
+  const shoal=pool(silhouette([[.58,0],[.42,.124],[.16,.17],[0,.32],[-.13,.16],[-.4,.046],[-.64,.19],[-.59,0],[-.64,-.19],[-.39,-.053],[-.11,-.15],[.2,-.18],[.46,-.094]]),32,.95)
+  const beams=pool(surveyBeam(),6,.23,T.AdditiveBlending)
+  const relief=pool(deepRelief(),3,1)
+  relief.mesh.material.transparent=false
+  relief.mesh.material.depthWrite=true
+  const projection={walls,rims,halos,mist,shoal,beams,relief}
+  const list=[walls,rims,halos,mist,shoal,beams,relief]
   return (state,t,preview)=>{
     for(const {mesh}of list)mesh.count=0
     const eye=camera.position
@@ -131,14 +164,14 @@ export function fieldView(scene,camera){
           if(p.echo>echo){echo=p.echo;south=p.southEcho}
         }
         if(eye.x< -1580){
-          if(eye.z>63&&eye.z<106&&eye.y< -8)portWatch(projection,eye,t,south?0:echo)
+          if(eye.x>=-1630&&eye.z>=65&&eye.z<=115&&eye.y< -8)portWatch(projection,eye,t,south?0:echo)
           for(let j=0;j<8;j++){
             const a=j*Math.PI/4
             rims.add(-1610+2*Math.sin(a),-18.86,70+2*Math.cos(a),.24,.12,.24,0,0x44eedd)
           }
           rims.add(beacon.x,-17.36,beacon.z,.47,.47,.22,0,echo>t?0x48ffad:0xff2233)
           const a=scan?.yaw??(Math.PI+.8*Math.sin(t))
-          for(let j=1;j<=14;j++)mist.add((scan?.x??-1610)+j*Math.sin(a),-17.5,(scan?.z??70)+j*Math.cos(a),.22+j*.042,.19+j*.046,1,a,0xbffffe)
+          if(eye.y> -20&&eye.y< -8&&eye.z>=65&&eye.z<=115&&eye.x>=-1630)beams.add(scan?.x??-1610,-17.14,scan?.z??70,.41,.16,13,a-Math.PI,0x80eeed)
         }
         if(echo>t){
           const u=(9+t-echo)/9

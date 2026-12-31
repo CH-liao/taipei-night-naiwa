@@ -9,7 +9,7 @@ import {explorationArt} from '../public/exploration-art.js'
 test('試飛場入口的字面高於兩側柱頂，背板與燈條都在字面後方',()=>{
   const blocks=[],panels=[],capture=(...args)=>blocks.push(args)
   explorationArt({x:1655,z:-1444,id:'bay',label:'重力試飛場 · 機密區',pieces:[]},{
-    box:capture,light:capture,panel:(...args)=>panels.push(args),arc(){},animate(){},
+    box:capture,light:capture,detail:capture,round:capture,panel:(...args)=>panels.push(args),arc(){},animate(){},
     shared:{cube:new T.BoxGeometry(),glow:new T.MeshBasicMaterial()},group:new T.Group()
   })
   assert.equal(panels.length,1)
