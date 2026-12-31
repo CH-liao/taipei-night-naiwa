@@ -18,3 +18,12 @@ test('44 distinct room-specific plates all have solid support clear of the door 
     }
   }
 })
+
+test('optics diagram clears cabinet handles and side walls fit between columns',()=>{
+  const plan=posterPlan({id:'lab',x:1560,y:7,z:-1444})
+  const screen=plan.find(q=>q.label==='光學實驗室'&&!q.face)
+  assert.ok(screen.z> -1477.15&&screen.y-7-screen.w*272/1344>2.86)
+  for(const q of plan.filter(q=>Math.abs(q.face)===Math.PI/2)){
+    for(let i=-3;i<=3;i++)assert.ok(Math.abs(q.z-(-1444+i*10))>q.w/2+.2)
+  }
+})

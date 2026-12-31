@@ -172,8 +172,10 @@ export function posterPlan(a){
       add(i,a.x+side*7.64,2.06,a.z+front*29,-side*PI/2,6.42)
       add(i,x,3.76,a.z+front*8.36,front>0?0:PI)
     }else{
-      add(i,a.x+side*34.5,2.79,z,-side*PI/2,9.9)
-      add(i,x,3.71,a.z+front*39.49,front>0?PI:0,8.4)
+      // Keep the instrument between the 10 m structural mullions.
+      add(i,a.x+side*34.5,2.93,a.z+(front>0?15:-25),-side*PI/2,8.8)
+      if(a.y===7&&i===3)add(i,1581,4.31,-1477.1,0,6.88)
+      else add(i,x,3.71,a.z+front*39.49,front>0?PI:0,8.4)
     }
   }
   return out

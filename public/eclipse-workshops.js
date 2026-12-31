@@ -80,6 +80,9 @@ export function workshops(y,solid,k){
    block(1586,1.37,-1439,.98,2.74,.68,steel)
    light(1586,y+1.71,-1438.61,.55,.8,.079,gold)
    detail(1586,y+1.76,-1438.56,.27,.31,.04,dark)
+   // Cabinet-mounted optical diagram, facing south above the drawer handles.
+   block(1581,4.31,-1477.34,7.6,2.9,.37,dark)
+   for(const side of [-1,1])light(1581+side*3.68,y+4.31,-1477.13,.06,2.65,.025,blue)
    for(let j=-3;j<=3;j++){
      const u=1581+j*2.7
      block(u,1.43,-1478,2.51,2.86,1.71,dark)
