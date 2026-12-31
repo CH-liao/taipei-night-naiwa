@@ -187,3 +187,15 @@ test('impact timing holds the fist only on contact, guard and armor show real lo
   assert.deepEqual([{weapon:0},{weapon:1},{weapon:2},{weapon:0,counter:true},{guard:true}]
     .map(e=>impactCue({...e,damage:1})),['thud','crack','hit','slam','guard'])
 })
+
+test('same shaft lift change resets predicted camera support immediately',()=>{
+  const w=new World(),p=w.add('p','甲'),pos={},motion=prediction(pos)
+  const state={players:w.players,npcs:w.npcs,vehicles:w.vehicles}
+  Object.assign(p,{x:1560,z:-1407,y:0,airborne:false})
+  motion.receive(p,state,0,true)
+  for(const y of [7,14,-8,-16,-26,-65,0]){
+    p.y=y
+    motion.receive(p,state,100,false)
+    assert.equal(pos.y,y)
+  }
+})

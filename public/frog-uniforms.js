@@ -5,15 +5,39 @@ const sides=[-1,1]
 export const uniformDye={
   cabDriver:0x2d5369,busDriver:0x65c4c6,firefighter:0x314051,medic:0xf0f2df,
   engineer:0xf69237,pilot:0x233151,sailor:0x27528a,garageClerk:0x38254a,
-  campaigner:0xe86f2c,student:0x2b5574,researcher:0xeaf7fa,attendant:0x307780
+  campaigner:0xe86f2c,student:0x2b5574,director:0x151929,analyst:0x72c6d2,sonar:0x1b4965,
+  security:0x313747,conductor:0x315449,host:0x8e3452,guardPool:0xd73d2c,researcher:0xeaf7fa,attendant:0x307780
 }
-export function dressCrew(job,{orb,box,disc},near){
+export function dressCrew(job,{orb,box,disc},near,egg=false){
   const shirt=uniformDye[job]
   if(!shirt)return
   const fire=job==='firefighter',plant=job==='engineer',clinical=job==='medic'
   const cab=job==='cabDriver',bus=job==='busDriver',pilot=job==='pilot'
   const bib=(d,c,x,y,z,w,h,tilt)=>box('torso',c,x*d,y,z,w,h,.019,tilt*d,d*.52)
-  if(job==='campaigner'){
+  if(near&&!egg){
+    if(['director','analyst','sonar','researcher','security','conductor','guardPool'].includes(job)){
+      const radio=job==='guardPool'||job==='security'
+      box('hand-1',ink,0,.066,0,radio?.066:.167,.212,.029)
+      box('hand-1',job==='director'?gold:0x52dedd,0,.088,.017,radio?.048:.134,.104,.009)
+      if(radio)box('hand-1',ink,.023,.207,0,.012,.115,.012)
+      else for(let i=0;i<3;i++)box('hand-1',navy,-.01,.064+.025*i,.023,.096-.016*i,.01,.004)
+    }else if(job==='engineer'){
+      box('hand1',navy,0,.02,0,.05,.175,.05)
+      box('hand1',0xaac4cd,0,.156,0,.03,.12,.031)
+      for(const d of sides)box('hand1',0xaac4cd,d*.029,.232,0,.028,.082,.034,-d*.27)
+    }
+  }
+  if(['director','security','analyst','sonar','conductor','host','guardPool'].includes(job)){
+    const trim=job==='director'||job==='host'||job==='conductor'?gold:job==='guardPool'?0xffdc46:white
+    disc('head',shirt,1.494,.036,.181,.211,.089)
+    disc('head',trim,1.475,.034,.2,.209,.019)
+    if(job!=='host')orb('head',ink,0,1.458,.19,.171,.018,.13)
+    for(const d of sides)bib(d,trim,.147,.97,.306,.032,.215,-.57)
+    box('torso',trim,0,.845,.355,.121,.134,.022)
+    box('torso',ink,0,.861,.371,.094,.036,.012)
+    if(job==='sonar')for(const d of sides)orb('head',navy,d*.224,1.314,.014,.05,.09,.083)
+    if(job==='guardPool')for(const d of sides)box('torso',white,0,.87,-.335,d===1?.24:.084,d===1?.084:.24,.032)
+  }else if(job==='campaigner'){
     const cream=0xfff5e1,green=0x1f5b4f
     disc('head',shirt,1.49,.042,.17,.202,.07)
     orb('head',green,0,1.461,.188,.197,.019,.134)

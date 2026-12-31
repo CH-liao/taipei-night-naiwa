@@ -124,7 +124,10 @@ export function prediction(pos){
     blocked=vertical=null
     const prior=special
     special=!!(p.swimming||p.parachute||p.transit)
-    if(reset||!p.hp||p.vehicle||p.bail||prior!==special)return resetTo(target)
+    // The lift can travel several floors without any horizontal displacement.
+    // Do not replay movement on the last floor after an authoritative arrival.
+    if(reset||!p.hp||p.vehicle||p.bail||prior!==special||
+      !p.airborne&&!special&&Math.abs(target.y-pos.y)>2.4)return resetTo(target)
     if(special)return
     const aligned=timed&&Number.isFinite(p.walkTime)&&Math.abs(now-p.walkTime)<500
     while(sent.length>1&&sent[1].input.seq<=p.ack&&(!aligned||sent[1].now<=p.walkTime))sent.shift()

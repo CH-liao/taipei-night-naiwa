@@ -659,7 +659,7 @@ export function hud(me,state,room,view){
   if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
   if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
   if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
-  if(me.parachute||me.swimming)hint=(me.skydive?'Space 開啟降落傘 · W 俯衝　A/D 左右轉向':me.parachute?(me.flare>0?'自動拉平 · S 緩降':'降落傘 · A/D 左右轉向　W 前進　S 煞車　鬆鍵垂降'):me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按一下空白鍵上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
+  if(me.parachute||me.swimming)hint=(me.skydive?'Space 開啟降落傘 · W 俯衝　A/D 左右轉向':me.parachute?(me.flare>0?'自動拉平 · S 緩降':'降落傘 · A/D 左右轉向　W 前進　S 煞車　鬆鍵垂降'):me.y< -5&&Math.abs(me.x-1830)<32&&Math.abs(me.z-405)<6?'WASD 游過積水 · 直行自動上岸':me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按一下空白鍵上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
   if(me.webbed>0&&!car)hint='蛛網束縛　'+me.webbed.toFixed(1)+' 秒'
   if(me.poisoned||car?.poisoned){
     const poison='腐蝕中　'+((me.poisoned||0)+(car?.poisoned||0))+' 層 · 每層每秒 −5'
@@ -703,7 +703,7 @@ export function hud(me,state,room,view){
   if(!car&&!view?.aim)hint=attractionHint(me,room.tick/30)??hint
   const stop=stopAt(me),access=interact(me)
   if($('researchStep'))update('researchStep',keyHint(options.keys,guideText(me,room.tick/30,state.craft,view?.yaw,nearCar||false)))
-  if(stop)hint=stop.activity?gameHint(stop,me,room.tick/30):'E '+stop.label+(stop.bath||stop.exit||stop.ride||stop.activity||stop.hangar||stop.x===1560&&stop.z===-1407?'':' · 左側出口')
+  if(stop)hint=stop.activity?gameHint(stop,me,room.tick/30):'E '+stop.label+(stop.entrance||stop.bath||stop.exit||stop.ride||stop.activity||stop.hangar||stop.x===1560&&stop.z===-1407?'':' · 左側出口')
   if(!stop)hint=labHint(me,room.tick/30)??hint
   if(access){
     const k=state.craft.get('cabyss')

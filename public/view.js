@@ -87,8 +87,9 @@ function shadow(width,depth,item){
   return obj
 }
 const roles={vendor:'奶蛙攤販',ped:'奶蛙路人',clerk:'便利店員',dealer:'軍需店員',cop:'巡警',swat:'特勤',driver:'駕駛',rider:'騎士',passenger:'乘客'}
-const localTitles={campaigner:'競選志工',student:'學生',researcher:'研究員',attendant:'場館工作人員'}
-export const label=a=>a?.name?handle(a):localTitles[a?.job]||crewTitles[a?.job]||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
+const localTitles={director:'研究主管',sonar:'監測員',analyst:'實驗技師',guardPool:'救生員',
+  host:'接待員',security:'警衛',conductor:'站務員',guard:'駐衛隊員',campaigner:'競選志工',student:'學生',researcher:'研究員',attendant:'場館工作人員'}
+export const label=a=>a?.name?handle(a):localTitles[a?.uniform??a?.job]||crewTitles[a?.uniform??a?.job]||(a?.garageShop?'車行店員':roles[a?.role])||'奶蛙'
 const lerpAngle=(a,b,k)=>a+Math.atan2(sin(b-a),cos(b-a))*k
 
 function* lobby(){
@@ -525,7 +526,7 @@ function* assembleView(canvas,options){
       fleetStandby.delete(a.kind)
     }else if(item)m=objectModel(a.weapon??a.supply)
     else if(round!=null)m=acquireRound(round)
-    else if(a.role)m=residents.get(frogCostume(a.role,a.variant,a.job))?.pop()??makeFrog(a.role,a.variant,a.job)
+    else if(a.role)m=residents.get(frogCostume(a.role,a.variant,a.uniform??a.job))?.pop()??makeFrog(a.role,a.variant,a.uniform??a.job)
     else m=person(a)
     if(a.role)m.userData.resetPose?.()
     if(key==='projectiles'&&(a.skyStrike||a.vehicleRocket||a.gravityOrb||a.tankShell))sizeProjectile(m,a)
@@ -537,7 +538,7 @@ function* assembleView(canvas,options){
       shade.scale.set(v.w*1.12,v.d*1.047,1)
     }
     world.add(m,shade)
-    const entry={m,shade,key,round,pose:{},costume:a.role&&frogCostume(a.role,a.variant,a.job)}
+    const entry={m,shade,key,round,pose:{},costume:a.role&&frogCostume(a.role,a.variant,a.uniform??a.job)}
     models.set(a.id,entry)
     return entry
   }

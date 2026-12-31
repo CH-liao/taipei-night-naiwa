@@ -95,6 +95,22 @@ const shifts=[
  [-26,1535,-1423,1545,'survey','egg'],[-26,1575,-1423,1585,'chat','pink'],
  [-65,1535,-1423,1544,'survey','mouse'],[-65,1575,-1468,1585,'stock','pink']
 ]
+const venueJobs={
+  tower:'attendant',mall:'attendant',medical:'medic',inn:'host',terminal:'airport',
+  west:'conductor',east:'conductor',command:'security',atc:'pilot',rig:'engineer',
+  aquarium:'analyst',ship:'sailor',power:'engineer',sky:'analyst',prison:'security',
+  casino:'host',home:'port',ruins:'engineer'
+}
+const watch={
+  '-1605':'sonar','-1523':'host','-1498':'engineer','-1556':'analyst','-1580':'engineer',
+  '-1526':'analyst','-1480':'engineer','-1459':'sonar','-1515':'analyst'
+}
+function labUniform(y,x,form){
+  if(y===7&&x===1580)return 'director'
+  if(y===14)return x<1560?'sonar':'pilot'
+  if(form==='mouse')return 'engineer'
+  return form==='egg'?'analyst':'researcher'
+}
 export function explorationLife(w,npc,car,random){
   let next=0
   const staff=[],opened=new Set()
@@ -104,6 +120,8 @@ export function explorationLife(w,npc,car,random){
     const a=npc(guard?'swat':'ped',pos)
     a.y=y
     a.job=job
+    if(station)a.uniform=labUniform(y,x,form)
+    if(postSite==='abyss'&&job==='researcher')a.uniform=watch[x]??job
     if(form)a.form=form
     a._.postSite=postSite
     if(station)a._.station=station
@@ -134,7 +152,7 @@ export function explorationLife(w,npc,car,random){
     if(s.id==='inn')car('bus',{x:-868,z:-1576,yaw:Math.PI/2})
     if(s.id==='casino')car('nova',{x:1596,z:168,yaw:Math.PI/2})
     for(const f of s.floors){
-      const job=s.id==='medical'?'medic':s.id==='inn'?'sailor':s.id==='terminal'?'airport':'vendor'
+      const job=venueJobs[s.id]??'attendant'
       if(f.y===214||s.roof&&f.y===Math.max(...s.floors.map(q=>q.y)))continue
       post(job,s.x-2,f.y,s.z,s)
       if(s.w>40)post(job,s.x+2,f.y,s.z-4,s)
@@ -177,7 +195,7 @@ export function explorationLife(w,npc,car,random){
       if(basin&&!opened.has(basin)){
         opened.add(basin)
         const [x,z]=basin
-        for(const u of [-8,0,8])post(z<0?'sailor':'guardPool',x+u,z<0?36:0,z+14)
+        for(const u of [-8,0,8])post(z<0?'host':'guardPool',x+u,z<0?36:0,z+14)
       }
     }
     for(const n of staff)n._.asleep=n.hp>0&&!n.hit&&!n._.fear&&!n._.tumble&&!players.some(p=>Math.abs(p.y-n.y)<11&&Math.hypot(p.x-n.x,p.z-n.z)<125)
@@ -186,6 +204,13 @@ export function explorationLife(w,npc,car,random){
 export function patrolSite(w,n,dt){
   const m=n._,a=m.home,s=m.postSite
   if(m.fear>0&&m.threat)return w.evade(n,dt)
+  if(n.uniform==='director'&&!(w.labAlarm>w.time)&&(w.archiveUntil>w.time||n.z<a.z-.29)){
+    // Walk around the desk's east end both ways. Face the badge reader.
+    const go=w.archiveUntil>w.time,x=1588.45,z=go&&n.x>1588?-1437:a.z
+    if(Math.hypot(n.x-x,n.z-z)>.23)w.moveNpc(n,Math.atan2(x-n.x,z-n.z),1.85,dt,'walk')
+    else {n.speed=0;n.crouch=false;n.yaw=-Math.PI/2;n.action='survey';n.age=w.time%2.6}
+    return
+  }
   if(m.station){
     const alert=w.labAlarm>w.time,task=m.station
     const sample=!alert&&a.y===-26&&a.x===1535
@@ -211,7 +236,11 @@ export function patrolSite(w,n,dt){
     m.tripFloor=f?.y??null
     m.nextVisit=w.time+15+m.sector%9
   }
-  let x=a.x,z=a.z+Math.sin(w.time*.57+m.sector)*2
+  const duty=n.uniform??n.job,cycle=(w.time+m.sector*1.37)%14
+  const evacuation=s==='abyss'&&w.repairAt>w.time&&a.y===-31
+  const dispatch=s==='abyss'&&a.y===-43&&(w.abyssUnlock>w.time||w.gateEnd>w.time)
+  const second=cycle>=7
+  let x=a.x,z=a.z+(evacuation?3:dispatch?1.7:second?1.6:-1.6)
   if(m.tripFloor!=null){
     x=s.landing.x-1.45;z=s.landing.z
     if(Math.hypot(x-n.x,z-n.z)<.6){
@@ -226,8 +255,19 @@ export function patrolSite(w,n,dt){
       return
     }
   }
-  if(Math.hypot(x-n.x,z-n.z)>.42)w.moveNpc(n,Math.atan2(x-n.x,z-n.z),1.25,dt,'walk')
-  else n.action='idle'
+  n.crouch=false
+  if(Math.hypot(x-n.x,z-n.z)>.42){
+    w.moveNpc(n,Math.atan2(x-n.x,z-n.z),evacuation?3.7:1.25,dt,evacuation?'flee':'walk')
+  }else{
+    n.speed=0
+    n.yaw=dispatch?0:duty==='sonar'||duty==='guardPool'?Math.PI+Math.sin(cycle*.9)*.76:second?0:Math.PI
+    n.age=cycle%2.35
+    n.crouch=evacuation
+    n.action=evacuation?'scared':dispatch?'wave':
+      duty==='engineer'||duty==='port'||duty==='medic'?second?'survey':'stock':
+      duty==='host'||duty==='attendant'||duty==='conductor'?second?'wave':'chat':
+      duty==='security'||duty==='guardPool'?second?'survey':'warn':'survey'
+  }
 }
 export function liftPassenger(w,p){
   if(p.vehicle||!inShaft(p.x,p.z)||p.y>1)return

@@ -200,7 +200,7 @@ function controls(v, input, dt, ceiling, surface) {
     saucer||v.kind==='heli'?0:
     (i.flight&&vertical?.26*vertical-.025*speed:-.13*speed) + .006*v.vy - (light ? .038 : .055)*load
   const bank = strafe?-.22*v.steer:-v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
-  const tilt = v.kind==='skyfort'?0:boat ? 1 : v.grounded ? 0 : clamp((v.y-surface)/2,0,1)
+  const tilt = v.kind==='skyfort'&&v._.padActive?0:boat ? 1 : v.grounded ? 0 : clamp((v.y-surface)/2,0,1)
   v.pitch = settle(v.pitch,pitch*tilt,1.1,boat ? .13 : .09,dt)
   if(roll)v.bank=wrap(v.bank-clamp(turn,-1,1)*3.5*dt)
   else v.bank=settle(v.bank,bank*tilt,jet&&abs(v.bank)>.67?3.5:1.8,light?.13:.19,dt)
@@ -432,6 +432,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   const cargo=v.kind==='skyfort'&&v.id&&bodies.filter(b=>b.carrier===v.id&&b.grounded&&overPad(b,v,craftStats[b.kind]))
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
+  if(v.kind==='skyfort')v._.padActive=!!cargo?.length||bodies.some(b=>b!==v&&Math.abs(b.y-v.y)<14&&Math.abs(b.x-v.x)<14&&Math.abs(b.z-v.z)<14&&canDock(b))
   if(v.gearBent&&v.hp===stat.hp)v.gearBent=0
   if(helicopter(v.kind)){
     if(!v.grounded){

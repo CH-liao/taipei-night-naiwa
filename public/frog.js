@@ -216,7 +216,7 @@ function model(costume, near, form='') {
     box('line',0xc4dbe0,0,-.5,0,.009,1,.009)
     orb('float',0xff7639,0,0,0,.067,.112,.067)
   }
-  if(job)dressCrew(costume,{orb,box,disc},near)
+  if(job)dressCrew(costume,{orb,box,disc},near,egg)
   if (crew) {
     // High visibility vests, hard hats and ground crew hearing protection.
     for(const d of both){

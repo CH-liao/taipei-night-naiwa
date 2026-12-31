@@ -233,7 +233,10 @@ export function fleetHull(kind,box,oval,deploy=0){
       box(1,5.842,6.87,-2.131,-1.629)
       break
     case 'voidwalker':
-      oval(0,1.06,3.05,1.35,.91,1.7)
+      // Pressure tub stops at the sill. The pilot and glazing above it
+      // are traced separately and do not scale in height with the ship.
+      oval(0,.79,2.88,1.47,.51,1.66)
+      oval(0,1.035,4.09,.68,.164,.65)
       for(const side of [-1,1])oval(side*4.7,1.75,0,1.05,1.2,3.48)
       for(let n=0;n<24;n++){
         const a=n*PI/12

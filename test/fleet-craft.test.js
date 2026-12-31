@@ -905,7 +905,7 @@ for(const kind of Object.keys(craftSpecs)){
     assert.ok(Math.abs(replay.speed-boosted.speed)<.001&&Math.abs(replay.spin-boosted.spin)<.003)
   })
 }
-test('helmeted driver and milk frog crowns clear the roof across all 57 seats',()=>{
+test('helmeted driver and milk frog crowns clear the roof across all 62 seats',()=>{
   const open=new Set(['boat','hoverbike','jetpack','maglev','lumen','jetski'])
   const up=new T.Vector3(0,1,0),point=new T.Vector3()
   for(const frog of [false,true]){
@@ -941,11 +941,11 @@ test('helmeted driver and milk frog crowns clear the roof across all 57 seats',(
       model.userData.dispose()
     }
     actor.userData.dispose?.()
-    assert.equal(count,61)
+    assert.equal(count,62)
   }
 })
 
-test('all eleven shared craft accelerate with the occupied payload and the six aircraft also lose climb rate',()=>{
+test('all fifteen shared craft accelerate with the occupied payload and the eight aircraft also lose climb rate',()=>{
   let craft=0,aircraft=0
   for(const [kind,spec] of Object.entries(craftSpecs)){
     if(spec.seats<2)continue
@@ -955,6 +955,15 @@ test('all eleven shared craft accelerate with the occupied payload and the six a
     const solo=fresh(kind,site),full=fresh(kind,site)
     full.seats=full.seats.map((_,index)=>'p'+index)
     solo.seats[0]=full.seats[0]
+    // The carrier uses clearance-dependent thrust until 9 m above ground.
+    // Isolate the load ratio above that ramp, also verify the actual launch.
+    if(kind==='skyfort'){
+      const empty=fresh(kind),loaded=fresh(kind)
+      loaded.seats=[...full.seats];empty.seats=[...solo.seats]
+      for(const v of [empty,loaded])pilot(v,{z:1,sprint:true,jump:true},30)
+      assert.ok(loaded.speed>0&&loaded.speed<empty.speed&&loaded.y<empty.y)
+      for(const v of [solo,full])Object.assign(v,{y:16,grounded:false})
+    }
     const ratio=spec.mass/(spec.mass+75*(spec.seats-1))
     const input={z:1,sprint:true,jump:!wet}
     if(kind==='skycar')solo.mode=full.mode=1
@@ -971,8 +980,8 @@ test('all eleven shared craft accelerate with the occupied payload and the six a
     for(const v of [full,peer])pilot(v,input,1)
     assert.ok(Math.abs(peer.speed-full.speed)<.002&&Math.abs(peer.vy-full.vy)<.004,kind+' replicated mass')
   }
-  assert.equal(craft,14)
-  assert.equal(aircraft,7)
+  assert.equal(craft,15)
+  assert.equal(aircraft,8)
 })
 
 test('jet speed changes lift continuously and high angle stalls while a level entry at the same speed climbs',()=>{

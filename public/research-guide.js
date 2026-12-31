@@ -121,14 +121,27 @@ function eclipse(p,t,v,target){
    const level='母艦升降台',label='返回研究中心大廳'
    return stopAt(p)?{level,label,key:'E'}:{level,label,x:1659,z:-1444}
  }
- if(p.x<1455||p.x>1662||abs(p.z+1444)>56)return
+ if(p.x<1455||p.x>1724||abs(p.z+1444)>56)return
  if(p.vehicle){
    if(p.kind==='voidwalker'&&p.y< -52&&!p.seat&&near(p,1628,-1444,26))return {level:'B4',key:'E',label:'穿過空間發射門'}
    return
  }
  const op=labAction(p)?.[0]
  if(op==='mine'||op==='drain'||op==='roof')return {level:p.y>20?'屋頂':'地面',label:labAction(p)[4],key:'E'}
- if(p.y>=-.5&&near(p,1616,-1493,5))return {level:'北門',label:'進入回收廠',key:'E'}
+ if(abs(p.y)<2&&p.x>1595.5){
+   const gate=stopAt(p)
+   if(gate?.entrance)return {level:p.x>1709?'東門':p.z< -1484?'北門':'查驗區',label:gate.label,key:'E'}
+   if(p.x>1709)return {level:'東門',label:'前往東側機庫',x:1718,z:-1444}
+   if(p.z<=-1484)return {level:'北門',label:'前往回收廠入口',x:1616,z:-1493}
+   // First align with the aisle between the freight rows before turning.
+   if(p.x<1655&&p.z< -1403){
+     if(abs(p.z+1444)>4){
+       const aisle=p.x<1613?1606:p.x>1639?1649:p.x>1637?1634:1616
+       return {level:'貨場',label:'沿查驗通道前進',x:aisle,z:-1444}
+     }
+     return {level:'貨場',label:'前往西側查驗閘門',x:1604,z:-1444}
+   }
+ }
  const y=[-65,-26,-16,-8,0,7,14,22].find(h=>p.y>=h-.4&&p.y<h+5)
  if(y===undefined)return
  if(y===-16&&inPrototypeBay(p.x,p.z))return consoleAt(p,y,'returnLab','返回反物質核心')

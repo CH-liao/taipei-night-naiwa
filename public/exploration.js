@@ -107,8 +107,9 @@ export function stopAt(p){
   if(p.swimming)return
   if(siteAt(p.x,p.z)){const play=activityAt(p);if(play)return play}
   if(poolAt(p.x,p.z)&&p.z<0)return {label:p.crouch?'起身':'坐下泡湯',bath:true}
-  if(p.y>=-.5&&hypot(p.x-1718,p.z+1444)<5)return {label:'東側機庫',x:1616,z:-1444,y:0}
-  if(p.y>=-.5&&hypot(p.x-1616,p.z+1493)<5)return {label:'進入研究中心',x:1560,z:-1407,y:0}
+  if(abs(p.y)<2&&hypot(p.x-1718,p.z+1444)<5)return {label:'進入東側機庫',entrance:true,x:1616,z:-1444,y:0}
+  if(abs(p.y)<2&&p.x>1600&&hypot(p.x-1604,p.z+1444)<3.2)return {label:'通過查驗閘門',entrance:true,x:1560,z:-1407,y:0}
+  if(abs(p.y)<2&&hypot(p.x-1616,p.z+1493)<5)return {label:'進入回收廠',entrance:true,x:1560,z:-1407,y:0}
   if(abs(p.y+16)<1&&hypot(p.x-1554,p.z+1407)<1.85)return {label:'母艦升降台',hangar:true,x:1659,z:-1444,y:-16}
   if(inShaft(p.x,p.z)&&p.x<1663&&abs(p.z+1444)<4)return {label:'研究中心大廳',x:1560,z:-1407,y:0}
   for(const s of districts.get(cell(p.x,p.z))??[]){

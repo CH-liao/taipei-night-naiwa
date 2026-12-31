@@ -183,6 +183,7 @@ export function buildSites(decor){
   t(0,0,248,10,.4,0x536171,5)
   for(const k of [-1,1])t(0,k*5,248,.32,5,0x303847)
   const hangar=batch({id:'bay',x:1655,z:-1444,w:108,d:82},0,'北嶺精密設備回收廠',0)
+  hangar(-53.8,0,.7,16,8,0x2c4654)
   for(const k of [-1,1]){
     if(k>0)hangar(0,40,108,.8,8,0x546578)
     else{

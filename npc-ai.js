@@ -697,7 +697,7 @@ export const withNpcAI=Base=>class extends Base {
     m.delayedLook=n.gaze
     if (n.role==='ped') {
       if (n.carry && this.time>m.carryUntil) n.carry=null
-      n.umbrella=n.form!=='egg'&&!m.angler&&!m.fear&&!n.vehicle&&this.weather.rain>.27+.067*(n.variant%5)&&!m.trip?.sheltered&&!covered(n)
+      n.umbrella=!m.indoor&&n.y>=0&&n.form!=='egg'&&!m.angler&&!m.fear&&!n.vehicle&&this.weather.rain>.27+.067*(n.variant%5)&&!m.trip?.sheltered&&!covered(n)
       this.spacePedestrian(n,dt)
     }
   }

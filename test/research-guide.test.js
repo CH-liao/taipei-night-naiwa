@@ -7,6 +7,7 @@ import {vehicleActionTarget} from '../public/rules.js'
 // No goal coordinates or game state read for steering. Use the visible arrow
 // and prompt, with a fixed northbound camera and a 200 ms reaction time.
 for(const [name,x,y,z,id] of [
+  ['east hangar',1718,0,-1444,'cclassified'],['inside north gate',1616,0,-1481,'cclassified'],
   ['north gate',1616,0,-1493,'cclassified'],['platform',-1530,.4,24,'cabyss'],
   ['mine',1516,0,-1444,'cclassified'],['drain',1560,0,-1393,'cclassified'],
   ['maintenance shaft',-1610,-43,78,'cabyss']

@@ -39,7 +39,7 @@ export const districts=[
   ['parkland','夜線未來樂園',42,-779]
 ].map(([tag,name,x,z])=>({tag,name,x,z}))
 export function regionAt(x,z){
-  if(x>1512&&x<1718&&Math.abs(z+1444)<62)return {tag:'lab',name:'UFO 外星飛船研究中心',x:1616,z:-1444}
+  if(x>1512&&x<1724&&Math.abs(z+1444)<62)return {tag:'lab',name:'UFO 外星飛船研究中心',x:1616,z:-1444}
   const site=siteAt(x,z)
   if(site&&!site.existing)return {tag:'explore',name:site.name,x:site.x,z:site.z}
   if(insidePost(x,z))return {tag:'fort',name:'東衛聯合基地',x:1670,z:-624}

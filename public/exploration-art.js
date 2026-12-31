@@ -186,12 +186,14 @@ export function explorationArt(a,k){
   const site=byId[id]
   if(site){
     siteExterior(site,a,k)
+    if(id==='lab'&&y===0)cradle(k)
+    if(id==='power'&&y===-6)breaker(k,x,y,z)
     for(const [key,u,h,v] of games)if(key===id&&y===h){
       for(let j=0;j<12;j++){
         const a=j*PI/6
         light(u+1.63*cos(a),h+.068,v+1.63*sin(a),.26,.075,.26,j%3?teal:gold)
       }
-      panel(u,y+2.67,v-1.65,4.25,.98,'E  ·  互動區')
+      panel(u,y+2.67,v-1.65,4.25,.98,id==='power'&&y===-6?'檢修道   /   主斷路器':'E  ·  互動區')
     }
     const {landing:l}=site
     // Lift indicators face both the street and the interior.
@@ -219,6 +221,10 @@ export function explorationArt(a,k){
           light(u,h+.95,v+.079,1.08,.66,.028,accent)
           detail(u,h+.48,v+.4,.9,.04,.32,steel)
         }else for(let j=-1;j<=1;j++)detail(u+j,h+.66,v,.56,.44,.53,j?gold:teal)
+      }else if(id==='power'&&r===1.48){
+        box(u,h,v+1.025,3,.98,.06,navy)
+        for(let j=-3;j<=3;j++)detail(u+j*.35,h,v+1.073,.11,.89,.053,steel)
+        light(u+1.23,h+.54,v+1.07,.3,.064,.065,u%3?red:teal)
       }else if(r===2.65){
         for(let j=-4;j<=4;j++)detail(u+j*.5,h,v+depth/2,.13,2.47,.11,steel)
       }
@@ -255,6 +261,7 @@ export function explorationArt(a,k){
     panel(gateX,signY,z-45.18,14,1.73,label,PI)
     light(gateX,postTop+.08,z-45.17,14,.07,.06,teal)
     recoveryExterior(k,z)
+    inspection(k,z)
     for(let j=0;j<12;j++){
         const u=1627+6.7*j
         box(u,4,z-40.48,6.4,4.6,.36,navy)
@@ -336,4 +343,80 @@ function recoveryExterior({box,detail,light,round},z){
     }
   }
   for(let i=0;i<4;i++)box(1655,6.87+.25*i,z+40.67,106,.16,.22,i===2?0xb67f4f:steel)
+}
+
+// The inspection bay hides the line from outside. Its door shares the
+// full-height west wall, with the reader facing the incoming freight lane.
+function inspection({box,detail,light,panel},z){
+  box(1601.58,2.96,z,.08,5.92,9.6,navy)
+  for(const s of [-1,1]){
+    box(1601.66,2.1,z+1.93*s,.09,4.2,3.79,steel)
+    for(let i=0;i<8;i++)detail(1601.72,.26+.5*i,z+1.92*s,.035,.045,3.64,navy)
+    light(1601.76,2.1,z+4.05*s,.06,4.15,.11,teal)
+    for(let j=0;j<5;j++)box(1603+j*2,.031,z+s*1.76,1.54,.03,.117,white)
+    for(let i=0;i<14;i++)detail(1601.7,4.41,z+s*(.3+i*.33),.08,.18,.177,i%2?navy:gold)
+    for(let i=0;i<5;i++){
+      const x=1624+i*7.2
+      box(x,4.75+s*1.07,z-39.49,7.18,.53,.22,s>0?steel:navy)
+      detail(x,4.75+s*1.07,z-39.33,.18,.73,.21,0x966347)
+    }
+  }
+  box(1601.86,1.35,z+2.84,.31,.77,.52,navy)
+  light(1602.03,1.47,z+2.84,.04,.26,.36,teal)
+  panel(1601.79,5.19,z,8.46,1.13,'查驗閘門   /   組裝區',PI/2)
+  for(let j=0;j<3;j++){
+    const x=1624+j*9.5
+    box(x,3.7,z-39.51,7.23,2.31,.12,navy)
+    for(let i=0;i<7;i++)detail(x,2.81+i*.31,z-39.4,6.98,.11,.16,steel)
+    light(x,5.04,z-39.36,5,.075,.11,white)
+  }
+}
+function cradle(k){
+  const {box,light,detail,panel}=k
+  const x=1557,z=-1438
+  for(const s of [-1,1]){
+    box(x+4.35*s,6.21,z,.34,.49,26,navy)
+    for(const v of [-6,0,6]){
+      box(x,5.97,z+v,9.75,.28,.65,0x9b592c)
+      detail(x+2.6*s,5.57,z+v,.67,.52,.76,navy)
+      light(x+2.6*s,5.36,z+v+.4,.46,.083,.08,gold)
+    }
+    for(const u of [-3.36,3.36]){
+      box(x+u,5.02,z+1.1*s,.084,1.78,.084,steel)
+      box(x+u,4.27,z+1.1*s,.47,.5,.79,0xc08646)
+    }
+  }
+  for(let j=0;j<23;j++){
+    const a=(j-3)*PI/15,u=cos(a),v=sin(a)
+    box(x+3.25*u,4.19,z+3.25*v,.95,.29,1.03,steel)
+    detail(x+2.65*u,4.22,z+2.65*v,.56,.48,.6,navy)
+    light(x+2.65*u,3.96,z+2.65*v,.36,.06,.37,j%4?0x9376fd:teal)
+  }
+  panel(x,5.15,z+6.4,6.4,.94,'RX–07   封存件')
+  const core=[]
+  for(let j=0;j<16;j++){
+    const a=j*PI/8
+    core.push([1.55*cos(a),0,1.55*sin(a),.45,.27,.48,j%4?0x5446be:0xb5f4ff])
+  }
+  core.push([0,0,0,1.54,.95,1.54,0x252951],[0,-.47,0,.92,.16,.92,0xac8fff])
+  motion(k,x,4.39,z,core,(m,t)=>{
+    m.rotation.y=t*.46
+    m.position.y=4.4+.22*sin(t*1.37)
+  })
+}
+function breaker({box,light,detail},x,y,z){
+  for(const s of [-1,1]){
+    const u=x+s*1.15
+    box(u,y+1.08,z-1.695,2.16,2.04,.082,steel)
+    box(u,y+1.45,z-1.63,1.65,.61,.06,navy)
+    for(let j=0;j<5;j++)light(u-.58+j*.286,y+1.44,z-1.59,.181,.24,.044,j===4?red:teal)
+    for(let j=0;j<3;j++)detail(u-.54+j*.54,y+.74,z-1.59,.27,.38,.14,navy)
+    box(u,y+.74,z-1.49,1.57,.117,.094,0xb35027)
+    const v=z+10+s*5.5
+    box(x,y+.031,v+s*.23,61,.038,.43,0x544739)
+    for(let j=-15;j<=15;j++)detail(x+2*j,y+.058,v+s*.23,1.12,.021,.31,0xb97e32)
+    box(x,y+4.7,v,61,.36,.38,0x874827)
+    for(let j=-4;j<=4;j++)detail(x+7*j,y+4.7,v,.23,.52,.55,steel)
+    box(x+24*s,y+4.64,z+10,.35,.4,11,steel)
+  }
 }

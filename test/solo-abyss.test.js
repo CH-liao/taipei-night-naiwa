@@ -746,3 +746,32 @@ test('north port silhouettes, schools and search beams retire when outside, with
   render({},4)
   for(const m of [fish,beams,relief])assert.ok(!m.visible&&!m.count)
 })
+
+test('reading the duty roster sends the uniformed director around the desk to the badge',()=>{
+  const {w,step,at,act}=setup()
+  at(1572,7,-1418);step(4);act()
+  const director=w.npcs.find(n=>n.uniform==='director')
+  assert.ok(director)
+  assert.ok(w.archiveUntil>w.time)
+  step(320)
+  assert.ok(Math.hypot(director.x-1588.45,director.z+1437)<.35,JSON.stringify([director.x,director.z]))
+  assert.equal(director.action,'survey')
+  assert.equal(w.snapshot().npcs.find(n=>n.id===director.id).uniform,'director')
+})
+test('sea watch maintains active duties, responds to leaks and does not open umbrellas indoors',()=>{
+  const {w,step,at}=setup()
+  at(-1530,-31,97);step(4)
+  const staff=w.npcs.filter(n=>n._.postSite==='abyss'&&n.y===-31)
+  assert.equal(staff.length,3)
+  const working=new Set()
+  for(let i=0;i<84;i++){
+    step(3)
+    for(const n of staff){
+      if(n.action==='stock'||n.action==='survey')working.add(n.id)
+      assert.ok(!n.umbrella)
+    }
+  }
+  assert.equal(working.size,3)
+  w.repairAt=w.time+22;step(10)
+  assert.ok(staff.every(n=>['flee','scared'].includes(n.action)))
+})

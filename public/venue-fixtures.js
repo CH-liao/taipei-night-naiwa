@@ -1,6 +1,7 @@
 // Structural props use the same world-space dimensions for solid and rendered geometry.
 export function fixtures({id,x,z,w,d},i,y,box,round){
   const steel=0x547286,navy=0x172736
+  if(id==='power'&&y===-6)box(x,y+1.65,z-2.2,4.6,3.3,.94,navy)
   if(id==='prison'&&!i)for(let j=0;j<42;j++)box(x-50+j*.44,y+2,z,.12,4,.16,navy)
   if(id==='ruins'&&!i)for(let j=0;j<18;j++){
     const h=12+Math.sin(j)*5

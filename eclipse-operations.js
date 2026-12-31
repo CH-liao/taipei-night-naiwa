@@ -119,7 +119,7 @@ export function eclipseUse(w,p,intent){
  switch(op){
   case 'switch':lab.switch=t+30;notice('礦車已吊起 · 由南側進入 B2');break
   case 'fan':lab.fan=t+30;notice('維修鎖已解除 · 由西側進入 B1');break
-  case 'card':next('badge',60,'主管前往東側檔案室 · 沿金色指示取證');break
+  case 'card':w.archiveUntil=t+60;next('badge',60,'主管前往東側檔案室 · 沿金色指示取證');break
   case 'badge':
    if(p.nextLab==='badge'&&p.taskEnd>t){
      grant()

@@ -838,7 +838,7 @@ export function followCamera(camera){
     // crew may fade. Keep physical obstructions and other vehicles intact.
     if(framing&&!frame){
       const across=abs(atan2(sin(yaw-armed.yaw),cos(yaw-armed.yaw)))
-      if(firstPerson?(mount?(aim||across>1.02||pitch<(kind==='gunship'||kind==='tandem'?-.08:-.28)||pitch>.41):pitch<-.12||pitch>.1):
+      if(firstPerson?(mount?(aim||kind==='voidwalker'&&across>.88&&pitch<-.08||across>1.02||pitch<(kind==='gunship'||kind==='tandem'?-.08:-.28)||pitch>.41):pitch<-.12||pitch>.1):
         range<(giant?.88:.72)||abs(pitch)>.78||abs(armed.bank||0)>.53)
         foreground.add(me.vehicle)
     }
