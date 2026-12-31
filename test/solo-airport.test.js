@@ -150,13 +150,13 @@ for(const kind of new Set(fleet))test('松山 · '+kind+' 登機、起飛、緩�
         record('align')
       }
     }else if(phase==='rotate'){
-      ctrl={z:runway?approachThrottle:0,jump:true}
+      ctrl={z:runway?1:0,jump:true}
       if(v.y>2.5)phase='level'
     }else if(phase==='level'){
       ctrl={z:runway?approachThrottle:0}
       if(Math.abs(v.vy)<.05){phase='descend';record('level')}
     }else if(phase==='descend'){
-      ctrl={z:runway?approachThrottle:0,crouch:v.vy>-2.3}
+      ctrl={brake:!!runway,crouch:true}
       if(v.grounded){phase='brake';touch=i;record('touch')}
     }else{
       ctrl={brake:true}

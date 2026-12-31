@@ -74,7 +74,7 @@ for (const kind of Object.keys(craftStats)) {
     assert.equal(new Set(w.craft.map(v=>v.id)).size,w.craft.length)
     for (const p of guests) arrive(w,p)
     if (kind==='jet' || kind==='boat') {
-      for(let i=0;i<(kind==='jet'?120:45);i++) {
+      for(let i=0;i<(kind==='jet'?180:45);i++) {
         for(const p of guests) w.input(p.id,{z:1,jump:kind==='jet'})
         w.step(dt)
       }
@@ -98,20 +98,20 @@ for (const kind of Object.keys(craftStats)) {
   })
 }
 
-test('each departure lane clears the longer fighter roll and reaches 15 m before 100 m', () => {
+test('each departure lane clears the longer fighter roll and reaches 15 m within 220 m', () => {
   for (const base of jetStarts) {
     const v=parkedCraft({...base,kind:'jet'},0)
     let lifted,high
-    for (let i=1;i<=115;i++) {
+    for (let i=1;i<=205;i++) {
       navigate(v,{flight:true,jump:true,z:1},dt,[],()=>assert.fail('blocked takeoff'),()=>true)
       if (!v.grounded && !lifted) lifted = {i,metres:v.x-base.x}
       if (v.y>=15 && !high) high = {i,metres:v.x-base.x}
     }
-    assert.equal(lifted.i,85)
-    assert.ok(Math.abs(lifted.metres-52.4796)<.01)
-    assert.equal(high.i,110)
-    assert.ok(high.metres<100)
-    assert.ok(Math.abs(high.metres-95.1327)<.01)
+    assert.equal(lifted.i,158)
+    assert.ok(Math.abs(lifted.metres-154.107)<.01)
+    assert.equal(high.i,183)
+    assert.ok(high.metres<220)
+    assert.ok(Math.abs(high.metres-211.977)<.01)
     assert.ok(base.to-base.x>=high.metres+v.speed)
   }
 })
@@ -270,10 +270,10 @@ test('four fighters can board and take off along both axes of the street grid',(
     for(let i=0;i<180&&p.transfer;i++)w.step(dt)
     assert.equal(p.vehicle,v.id)
     const hp=v.hp
-    for(let i=0;i<150&&v.y<15;i++){
+    for(let i=0;i<225&&v.y<15;i++){
       w.input(p.id,{flight:true,z:1,jump:true,yaw})
       w.step(dt)
     }
-    assert.ok(!v.grounded&&v.y>=15&&v.hp===hp,[kind,x,z,v.y,v.hp])
+    assert.ok(!v.grounded&&v.y>=15&&v.hp===hp,JSON.stringify([kind,x,z,v.y,v.hp]))
   }
 })

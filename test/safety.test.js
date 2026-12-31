@@ -297,7 +297,7 @@ function range(){
   assert.equal(v.seats[0],p.id)
   return {w,v,p,q}
 }
-const aim={aim:true,yaw:0,pitch:0}
+const aim={coax:true,yaw:0,pitch:0}
 test('incoming lock, partial warning, countermeasure, cooldown, reacquisition and team exclusion',()=>{
   const {w,p,v,q}=range(),sync=receivers(w)
   const bike=parkedCraft({kind:'hoverbike',x:0,z:142,yaw:0},901)
@@ -308,7 +308,7 @@ test('incoming lock, partial warning, countermeasure, cooldown, reacquisition an
   tick(w,27,aim)
   assert.deepEqual([v.target,q.threat],[null,0])
   q.team='rival'
-  tick(w,8,aim)
+  tick(w,1,aim)
   sync()
   assert.ok(q.threat===1 && q.lockedBy===v.id && q.lockProgress>0 && q.lockProgress<.5)
   w.act(p.id,'jam',q.id)

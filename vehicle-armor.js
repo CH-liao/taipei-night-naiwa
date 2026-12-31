@@ -18,7 +18,7 @@ export const vehicleArmor=Object.freeze({
   //             bullet, gatling, blast, heavy, structure, collision, impulse, crew, RPG, RPG splash, chain splash, chain direct (defaults to structure)
   frigate:   row(.196, .55545, .68, .8, 1, .71, .76, .72, 1.12, .952, 1.36),
   salvo:     row(.2345, .66455625, .8, .9, 1, .85, .87, .84, 1.26, 1.12, 1.6),
-  fang:      row(.252, .71415, .86, .91, 1, .83, .87, .87, 1.274, 1.204, 1.72),
+  fang:      row(.126, .357075, .43, .455, .5, .415, .435, .435, .637, .602, .86),
   mammoth:   row(.2485, .70423125, .83, .91, 1, .85, .9, .89, 1.274, 1.162, 1.66),
   mech:      row(.21, .595125, .73, .88, 1, .52, .48, .46, 1.232, 1.022, 1.46),
   railtank:  row(.21, .595125, .45, .67, 1, .28, .24, 0, .938, .63, 1.215, 1.35),

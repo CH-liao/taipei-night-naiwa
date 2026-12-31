@@ -77,34 +77,37 @@ for(const occupied of [true,false])test('seeker bracket, launch and bolt agree w
   npc.seats[0]='npc'
   const other=parkedCraft({kind:'heli',x:515,y:120,z:-728,yaw:0},902)
   if(occupied)w.board(b,other,1,true)
-  const expected=occupied?other.id:npc.id
+  const expected=occupied?other.id:null
   w.craft.push(npc,other)
   a._.input={aim:true,lockRay:{aim:true,yaw:0,pitch:0},coax:true}
   v.target=npc.id;v.lock=.9
   for(let i=0;i<30;i++)w.flightLock(v,a,w.craft,dt)
-  assert.deepEqual([v.target,v.lock],[expected,1])
+  assert.deepEqual([v.target,v.lock],[expected,occupied?1:0])
   a._.launch=true
   w.flightLock(v,a,w.craft,dt)
   assert.equal(w.events.findLast(e=>e.type==='launch').target,expected)
   assert.equal(w.projectiles.at(-1).target,expected)
 })
-for(const kind of ['jet','stealth','vtol','mirage'])test(kind+' · only a held right button acquires, release before launch clears guidance',()=>{
+for(const kind of Object.keys(stations).filter(guided))test(kind+' · selecting missiles auto-locks; guns and empty seats clear guidance',()=>{
   const {w,a,b,v}=fixture(kind)
   const other=parkedCraft({kind:'heli',x:500,y:120,z:-770,yaw:0},902)
   w.craft.push(other)
   w.board(b,other,0,true)
   w.actors=[a,b]
-  function step(aim,fire=false){
-    w.input(a.id,{flight:true,coax:true,aim,fire,yaw:0,pitch:0})
+  function step(coax,fire=false){
+    w.input(a.id,{flight:true,coax,aim:!coax,fire,yaw:0,pitch:0})
     w.flightLock(v,a,w.craft,dt)
   }
   for(let i=0;i<32;i++)step(false)
   assert.deepEqual([v.target,v.lock],[null,0])
-  for(let i=0;i<32;i++)step(true)
+  const ticks=['jet','mirage','stealth','vtol'].includes(kind)?2:3
+  for(let i=1;i<ticks;i++){step(true);assert.ok(v.lock>0&&v.lock<1)}
+  step(true)
   assert.deepEqual([v.target,v.lock],[other.id,1])
   step(false)
   assert.deepEqual([v.target,v.lock],[null,0])
-  step(false,true)
+  other.seats[0]=null
+  step(true,true)
   const g=w.projectiles.at(-1)
   assert.equal(g.target,null)
   for(let i=0;i<3;i++)w.boltStep(g,dt)
@@ -120,8 +123,8 @@ test('a steady aircraft follows downward aim more precisely than one strafing at
 })
 
 test('slower guided rounds retain travel distance and let fast crossings break lock',()=>{
-  for(const [kind,speed,range] of [['jet',218.96,1104],['stealth',218.96,1104],['vtol',218.96,1104],
-    ['mirage',218.96,1104],['skycar',57.4,246],['hovercar',29.4,252],['hoverbike',36.4,312]]){
+  for(const [kind,speed,range] of [['jet',197.064,1104],['stealth',197.064,1104],['vtol',197.064,1104],
+    ['mirage',197.064,1104],['skycar',51.66,246],['hovercar',26.46,252],['hoverbike',32.76,312]]){
     const missile=missileFor(kind)
     assert.equal(missile.speed,speed)
     assert.ok(Math.abs(missile.life*speed-range)<.001)

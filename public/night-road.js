@@ -57,7 +57,8 @@ function salvo(ctx){
     stencil(m,j*1.32,1.6,-2.28,.195,2)
   }
   disc(m,dark,0,1.72,-1.76,2.39,.23,2.39)
-  const t=moving('turret',[0,3.34,-1.76])
+  const t=moving('turret',hardpoints.salvo.slice(0,3))
+  disc(t,steel,0,-1.97,0,1.72,1.02,1.72)
   disc(t,olive,0,-1.39,0,2.24,.274,2.24)
   for(const j of sides){
     hull(t,enamel,[[-1.15,.094,-1.34,-1.13],[-.28,.094,-1.34,.191],[.24,.094,-1.34,.191],[1.11,.094,-1.34,-1.15]],j*1.176,.05)
@@ -130,7 +131,9 @@ function mammoth(ctx){
   disc(t,steel,0,-.93,0,.66,1.74,.66)
   t.add(dark,0,-.1305,0,1.035,.5295,1.095)
   t.add(olive,.6705,.039,0,.39,.525,.885)
-  const gun=moving('cradle',[0,0,.48],'turret')
+  const span=hardpoints.mammoth[3]
+  t.add(steel,0,0,span/2,.31,.26,span)
+  const gun=moving('cradle',[0,0,span],'turret')
   for(const [z,w,d,c] of [[.0405,.435,.6975,carbon],[.7695,.2445,1.011,steel],[1.6305,.18,1.0215,dark],[2.115,.2865,.3285,carbon],[2.265,.1845,.03,dark]])
     disc(gun,c,0,0,z,w,d,w,Y)
 }

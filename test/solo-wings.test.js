@@ -22,7 +22,7 @@ for(const kind of ['jet','stealth','vtol','bizjet','b2'])test(kind+' must roll o
     }
     for(let i=0;i<70;i++)step(0)
     assert.ok(v.grounded&&v.y===0&&v.x===370&&v.charge===1)
-    for(let i=0;i<120&&v.grounded;i++)step(1)
+    for(let i=0;i<210&&v.grounded;i++)step(1)
     assert.ok(!v.grounded&&v.speed>=rotationSpeed(v)-.01&&v.x>385)
     t.diagnostic(JSON.stringify({mode,speed:v.speed,run:v.x-370}))
   }

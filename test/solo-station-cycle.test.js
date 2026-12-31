@@ -8,7 +8,7 @@ import {stationStep,mountedInput} from '../mounted-guns.js'
 const dt=1/30
 for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[false,true]:[false]){
   // Seeker cadence includes acquisition and is exercised with live targets in solo-titans.
-  if(coax&&['jet','stealth','vtol','mirage','spider'].includes(kind))continue
+  if(coax&&(guided(kind)||kind==='spider'))continue
   test('held trigger cadence · '+kind+(coax?' MG':''),()=>{
     const w=new World(()=>.5),p=w.add('p','測試')
     const v=w.act(p.id,'callCraft',kind)
@@ -42,9 +42,9 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
       assert.ok(shots>=Math.max(5,capacity*2))
       return
     }
-    const heavy=kind==='b2'&&coax||!coax&&['tank','hoverbike'].includes(kind)
+    const heavy=kind==='b2'&&coax||!coax&&kind==='tank'
     const capacitor=coax?undefined:({mech:.4,railtank:2.6,spider:2.4,ufo2:4.5,skyfort:2.5})[kind]
-    const clip=kind==='hoverbike'?4:kind==='b2'?16:8,cycle=kind==='tank'?66:kind==='b2'?10.5:30
+    const clip=kind==='b2'?16:8,cycle=kind==='tank'?66:kind==='b2'?10.5:30
     assert.equal(gun.interval,capacitor??(heavy?kind==='tank'?2.2:kind==='b2'?.35:1:gun.unlimited?kind==='mirage'?1/23.4:1/27:0))
     assert.equal(gun.reload,capacitor??(heavy?2:0))
     let remaining=clip,next=0
@@ -60,7 +60,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
         remaining=(remaining||clip)-1
         next=tick+(remaining?Math.round(cycle*(clip-remaining))-Math.round(cycle*(clip-remaining-1)):60)
       }
-      const count=gun.airCannon?tick===0?1:Math.floor(tick*gun.roundsPerSecond/30+1e-7)-Math.floor((tick-1)*gun.roundsPerSecond/30+1e-7):kind==='gunship'?Math.floor((tick+1)*36/25)-Math.floor(tick*36/25):
+      const count=gun.airCannon?tick===0?1:Math.floor(tick*gun.roundsPerSecond/30+1e-7)-Math.floor((tick-1)*gun.roundsPerSecond/30+1e-7):kind==='gunship'?Math.floor((tick+1)*54/25)-Math.floor(tick*54/25):
         kind==='fang'&&!coax?Math.floor((tick+1)*11/10)-Math.floor(tick*11/10):+shot
       assert.equal(w.events.filter(e=>e.type==='mounted').length,count)
       if(heavy)assert.equal(v.rounds,remaining)
@@ -195,7 +195,8 @@ test('hoverbike only fires mounted weapons and retains stored sidearms and throw
     }
     w.input(p.id,{yaw:v.yaw,pitch:0,fire:true,flight:true})
     w.step(dt)
-    assert.equal(v.rounds,3)
+    assert.equal(v.rounds,8)
+    assert.ok(w.events.some(e=>e.type==='mounted'&&e.voice==='mountedMG'))
     assert.ok(!w.events.some(e=>e.id===p.id&&(e.type==='shot'||e.type==='throw')))
     assert.deepEqual(p.inventory[held],before)
     w.leave(p,null,true)

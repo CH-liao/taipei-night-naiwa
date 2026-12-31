@@ -906,7 +906,17 @@ test('WS · walk to the airfield, fly, lose and reacquire lock, then verify the 
   await waitFor('pilot', () => peers.every(c => bike(c).seats[0] === a.id))
   await hold(a, 'climb', () => ({ jump:true, x:-1 }), () => bike(a).y > 3)
   await hold(a, 'level flight', () => ({}), () => peers.every(c => !bike(c).grounded && !bike(c).vy))
-  const aim = { aim:true, yaw:1.505, pitch:-Math.atan(bike(a).y/61) }
+  // The second guest must actually board. An empty helicopter is not a target.
+  const tower=()=>b.state.players.get(b.id)
+  const axis=d=>Math.max(-1,Math.min(1,d/2))
+  for(const [x,z] of [[17,0],[0,0],[0,105],[48,105],[48,120],[58,120]]){
+    await hold(b,'walk to helicopter '+x+','+z,()=>({x:axis(x-tower().x),z:axis(z-tower().z),sprint:true}),
+      ()=>Math.hypot(x-tower().x,z-tower().z)<.48,32000)
+  }
+  b.send({type:'input'})
+  b.send({type:'act',action:'enter'})
+  await waitFor('tower boarded',()=>peers.every(c=>target(c).seats[0]===b.id))
+  const aim = { coax:true, yaw:1.505, pitch:-Math.atan(bike(a).y/61) }
   await hold(a, 'begin lock', () => aim, () => bike(a).target === target(a).id && bike(a).lock > .16)
   await hold(a, 'lost lock', () => ({}), () => peers.every(c => c.flight.some(e => e.type === 'lost')))
   await hold(a, 'reacquired', () => aim, () => peers.every(c => bike(c).lock === 1))
@@ -916,11 +926,12 @@ test('WS · walk to the airfield, fly, lose and reacquire lock, then verify the 
   assert.deepEqual(a.flight, b.flight)
   // A held trigger may begin a new partial lock before the release arrives.
   const events=a.flight.map(e=>e.type)
-  assert.deepEqual(events.slice(0,3),['lost','locked','launch'])
-  assert.deepEqual(events.slice(3),events.length===5?['lost','burst']:['burst'])
+  // At 85 ms the first lock can complete before the release packet arrives.
+  assert.match(events.join(','),/^(locked,)?lost,locked,launch,((locked,)?lost,)?burst$/)
+  const launch=a.flight.find(e=>e.type==='launch')
   assert.ok(a.flight.every(e => e.target === target(a).id))
-  assert.equal(a.flight[2].projectile, a.flight.at(-1).projectile)
-  assert.ok(a.path.size > 5 && [...a.path.values()].every(p => p[0] === a.flight[2].projectile))
+  assert.equal(launch.projectile, a.flight.at(-1).projectile)
+  assert.ok(a.path.size > 5 && [...a.path.values()].every(p => p[0] === launch.projectile))
   assert.deepEqual(a.path,b.path)
   assert.ok(peers.every(c => target(c).hp === hp - 100))
   await hold(a,'landing', () => ({crouch:true}), () => peers.every(c => bike(c).grounded))

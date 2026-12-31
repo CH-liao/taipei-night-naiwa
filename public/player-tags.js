@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {water} from './map.js'
 import {seatPose,traceWall,terrainHit,cameraCar} from './rules.js'
 import {smokeBetween} from './arsenal.js'
 import {flies} from './flight-input.js'
@@ -15,11 +16,14 @@ export function projectPlayer(camera,me,p,cars,craft,projectiles){
   const ride=p.vehicle&&(cars.get(p.vehicle)??craft.get(p.vehicle))
   const pos=p.transferPose??(ride?seatPose(ride,p.seat):p)
   point.copy(pos)
-  point.y+=p.transferPose?1.65-.61*pos.seatMix:ride?1.04:p.crouch?1.13:p.swimming?.5:1.65
+  // The swimming root sits below the surface. Trace to the visible head
+  // instead of terminating the line of sight under water.
+  if(p.swimming&&!ride&&!p.transferPose)point.y=max(water[0].y+.58,pos.y+1.65)
+  else point.y+=p.transferPose?1.65-.61*pos.seatMix:ride?1.04:p.crouch?1.13:1.65
   const distance=point.distanceTo(camera.position)
   const pilot=me.vehicle&&craft.get(me.vehicle)
   const airborne=me.parachute||pilot&&flies(pilot.kind)&&!pilot.grounded
-  const groundTarget=!p.swimming&&!p.parachute&&(!ride||!flies(ride.kind)||ride.grounded)
+  const groundTarget=!p.parachute&&(!ride||!flies(ride.kind)||ride.grounded)
   if(distance>(airborne&&groundTarget?airToGroundRange:nameRange)||distance<.1)return
   screen.copy(point).applyMatrix4(camera.matrixWorldInverse)
   if(screen.z>=-camera.near)return

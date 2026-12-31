@@ -185,13 +185,17 @@ test('smoke screens sights and lock but is not bulletproof, wears off after nine
   assert.equal(g.kind,'smoke')
   Object.assign(q,{x:g.x+5,z:g.z})
   step(22)
-  const car={...q,seats:[q.id]}
+  const car={...q,id:'target',seats:[q.id]}
+  q.vehicle=car.id
   assert.equal(w.canLock(p,car),false)
+  q.vehicle=null
   assert.ok(smokeBetween(w.projectiles,p,q))
   assert.equal(w.trace(p,{x:p.x,y:1.4,z:p.z},{x:1,y:0,z:0},50).target,q)
   assert.equal(throwCount(p,22),29)
   step(252)
+  q.vehicle=car.id
   assert.ok(w.canLock(p,car)&&!w.projectiles.length)
+  q.vehicle=null
   assert.equal(w.canLock(p,q),false)
   assert.equal(q.hp,100)
   assert.equal(w.events.filter(e=>e.type==='smoke').length,1)

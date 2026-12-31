@@ -124,7 +124,7 @@ async function mounted(kind,seat=0,keys={}){
   return s
 }
 
-for(const kind of Object.keys(stations))test(kind+' • R magnifies without switching or locking and the wheel cycles mounted pairs',async()=>{
+for(const kind of Object.keys(stations))test(kind+' • E magnifies without switching or locking and the wheel cycles mounted pairs',async()=>{
   const {scroll,tick,down,up,view,actions,render,move,panel}=await mounted(kind)
   const paired=hasSecondary(kind)
   if(kind==='hoverbike'){
@@ -132,7 +132,7 @@ for(const kind of Object.keys(stations))test(kind+' • R magnifies without swit
     assert.ok(!actions().some(p=>p.action==='equip'))
   }
   const start=tick()
-  down('KeyR')
+  down('KeyE')
   tick()
   assert.ok(view.magnification>1&&view.magnification<4)
   render(80);render(80)
@@ -146,7 +146,7 @@ for(const kind of Object.keys(stations))test(kind+' • R magnifies without swit
   const before=view.yaw
   move(10,0)
   const fine=view.yaw-before
-  up('KeyR')
+  up('KeyE')
   render(80);render(80)
   assert.equal(view.magnification,1)
   move(10,0)
@@ -154,7 +154,11 @@ for(const kind of Object.keys(stations))test(kind+' • R magnifies without swit
   panel.open=true
   assert.ok(scroll(120))
   assert.equal(tick().coax,false)
-  assert.equal(actions().filter(p=>p.action==='reload'||p.action==='equip').length,0)
+  assert.equal(actions().filter(p=>p.action==='reload'||p.action==='equip'||p.action==='equipment').length,0)
+  panel.open=false
+  down('KeyR');tick();up('KeyR')
+  assert.equal(view.magnification,1)
+  assert.equal(actions().filter(p=>p.action==='reload').length,1)
 })
 
 test('handheld reload and excavator controls keep priority outside mounted gunnery',async()=>{
@@ -179,7 +183,7 @@ test('handheld reload and excavator controls keep priority outside mounted gunne
 
 test('flight passenger can inspect the ground, gunner retains the rotary cannon and loss of focus resets remapped zoom',async()=>{
   for(const kind of ['heli','gunship']){
-    const {down,view,render,window,scroll,tick}=await mounted(kind,1,{KeyR:'KeyI'})
+    const {down,view,render,window,scroll,tick}=await mounted(kind,1,{KeyE:'KeyI'})
     down('KeyI');render(80);render(80);tick()
     assert.equal(view.magnification,4)
     scroll(12);scroll(12)
@@ -191,21 +195,21 @@ test('flight passenger can inspect the ground, gunner retains the rotary cannon 
   }
 })
 
-test('R while climbing and firing zooms, Ctrl + wheel switches without cancelling the chord',async()=>{
+test('E while climbing and firing zooms, Ctrl + wheel switches without cancelling the chord',async()=>{
   const {receive,player,down,up,tick,press,release,emit,acquire,scroll,view}=await session()
   const v={kind:'jet',id:'c3',hp:115,seats:[player.id],x:0,y:60,z:127,yaw:0,grounded:false}
   receive({type:'frame',tick:2,craft:[v],events:[],players:[{id:player.id,vehicle:v.id,kind:v.kind,seat:0}]})
   acquire(true)
   down('KeyW');down('KeyA');down('Space');down('KeyX');down('ControlLeft')
   press(0)
-  assert.equal(emit('keydown',{code:'KeyR',ctrlKey:true}),false)
-  emit('keydown',{code:'KeyR',ctrlKey:true,repeat:true})
+  assert.equal(emit('keydown',{code:'KeyE',ctrlKey:true}),false)
+  emit('keydown',{code:'KeyE',ctrlKey:true,repeat:true})
   assert.equal(tick().coax,false)
   assert.ok(view.magnification>1)
   assert.equal(scroll(-120,{ctrlKey:true}),false)
   const a=tick()
   assert.deepEqual([a.x,a.z,a.sprint,a.nitro,a.jump,a.fire,a.coax],[-1,1,false,true,true,true,true])
-  up('KeyR');up('ControlLeft');down('ShiftLeft');down('KeyR')
+  up('KeyE');up('ControlLeft');down('ShiftLeft');down('KeyE')
   const b=tick()
   assert.deepEqual([b.x,b.z,b.crouch,b.fire,b.coax],[-1,1,true,true,true])
   release(0)

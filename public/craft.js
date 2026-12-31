@@ -905,11 +905,10 @@ export function makeCraft(kind,variant,model){
           m.userData.spin=spin+((recoil>0?54:0)-spin)*min(1,dt*13)
           m.rotation.z=(m.rotation.z+dt*m.userData.spin)%tau
           aimBarrel(m,active?v:{kind,turret:park,elevation:v.elevation,recoil:0},kind,true)
-          m.position.x+=(side-1)*hardpoints.gunship[0]
+          m.position.x+=(side-1)*hardpoints[kind][0]
           break
         }
         case 'turret':
-          if(kind==='vtol'&&v.recoil>0)m.rotation.z=(m.rotation.z+dt*56*v.recoil)%tau
           aimBarrel(m,v,kind,true)
           break
         case 'tailRamp':m.rotation.x=-deploy*2.01;break

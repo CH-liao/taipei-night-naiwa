@@ -271,7 +271,7 @@ function roadSite(p,kind,ctx,roads){
   }
   return null
 }
-// Normal throttle reaches 15 m altitude within 97 m for all four fighters.
+// Allow for the slowest ground roll and clearance over the first buildings.
 // Keep the airfield fallback when no straight, level street has a clear lane.
 function streetRunway(p,kind,roads,ctx){
   const spec=craftStats[kind],radius=spec.w/2+.6
@@ -287,8 +287,8 @@ function streetRunway(p,kind,roads,ctx){
       const yaw=Math.atan2(dx,dz)
       for(const d of [0,9,18,32]){
         const x=base.x+dx*d,z=base.z+dz*d
-        if(min(x-6*dx,x+110*dx)<road.x1||max(x-6*dx,x+110*dx)>road.x2||
-           min(z-6*dz,z+110*dz)<road.z1||max(z-6*dz,z+110*dz)>road.z2)continue
+        if(min(x-6*dx,x+252*dx)<road.x1||max(x-6*dx,x+252*dx)>road.x2||
+           min(z-6*dz,z+252*dz)<road.z1||max(z-6*dz,z+252*dz)>road.z2)continue
         const q={kind,x,z,y:ground(x,z,p.y),yaw}
         if(abs(p.y-q.y)>.8||gap(p,q)>45||gap(p,q)<size[kind]+1)continue
         lanes.push({q,dx,dz,score:gap(p,q)-4*cos(yaw-(p.yaw||0))})
@@ -298,7 +298,7 @@ function streetRunway(p,kind,roads,ctx){
   for(const {q,dx,dz} of lanes.sort((a,b)=>a.score-b.score).slice(0,12)){
     if(!clearTraffic(q,size[kind],ctx)||!clearSurface({...q,local:true},size[kind],ctx.state))continue
     let clear=true
-    for(let d=4;d<=112;d+=4){
+    for(let d=4;d<=252;d+=4){
       const at={...q,x:q.x+dx*d,z:q.z+dz*d}
       if(!clearTraffic(at,radius,ctx)||!clearSurface(at,radius,ctx.state)){clear=false;break}
     }

@@ -18,7 +18,7 @@ const summary={
   apex:'中置雙座，四輪驅動與中高速增壓',viper:'賽道煞車與固定大尾翼',nova:'電動四驅，單速直接傳動',
   gt:'長軸距雙門巡航',sport:'短車頭與靈巧後驅',rally:'碎石越野四驅與高車身',sedan:'四座市區通勤',
   taxi:'靠邊按 E 接送乘客',bike:'無段變速，適合穿梭小巷',suv:'高坐姿與越野四驅',patrol:'警示燈與巡邏勤務',
-  boat:'雙座水面滑行',jet:'跑道加速起飛',heli:'雙座懸停，垂直起降',ufo:'單人懸停，近距離脈衝機槍，無自動鎖定',hoverbike:'右鍵鎖定，左鍵發射'
+  boat:'雙座水面滑行',jet:'跑道加速起飛',heli:'雙座懸停，垂直起降',ufo:'單人懸停，近距離脈衝機槍，無自動鎖定',hoverbike:'滾輪切換機槍與追蹤導彈，左鍵發射'
 }
 const price=n=>'＄'+n.toLocaleString('en-US')
 export function showroom(me,act,dialog,panel){

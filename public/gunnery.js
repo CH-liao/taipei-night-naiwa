@@ -1,6 +1,6 @@
 import {airBounds,rayFloor,worldDiagonal} from './map.js'
 import {flies} from './flight-input.js'
-import {pedestalLift,ringHeight,hardpoints,boreLength,auxiliary,fangPort,chainSide} from './mount-data.js'
+import {pedestalLift,ringHeight,hardpoints,boreLength,auxiliary,fangPort,chainSide,carrierReach,sternPivot} from './mount-data.js'
 import {vehiclePose,traceScene,traceWall,terrainHit} from './rules.js'
 
 const {PI,cos,sin,atan2,hypot,abs,min,max,sqrt}=Math
@@ -8,22 +8,21 @@ const clamp=(x,l,h)=>max(l,min(h,x))
 const wrap=x=>atan2(sin(x),cos(x))
 const offset=(p,d,s)=>({x:p.x+d.x*s,y:p.y+d.y*s,z:p.z+d.z*s})
 const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
-// Automatic guns fire every simulation tick. Each vehicle shares one
-// heavy magazine between its unguided and guided launch modes.
+// The heavy rack keeps its own clock while the continuous gun is selected.
 export const magazine={interval:1,reload:2,clip:8}
 export const defaultGunRange=490
 const continuous={interval:0,reload:0,clip:1}
 const cannon={...magazine,interval:2.2,name:'主砲',voice:'cannon',speed:94,damage:300,blast:150,radius:8.6,impulse:.7}
 const autocannon={...continuous,spread:.017,name:'機砲',voice:'autocannon',speed:175,damage:16,blast:8,radius:2.1,structure:2.4,impulse:.226}
-const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:173,roundsPerSecond:43.2,damage:30.8,blast:8.8,radius:2.125,structure:7.48,impulse:.523}
+const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:259.5,roundsPerSecond:64.8,damage:30.8,blast:8.8,radius:2.125,structure:7.48,impulse:.523}
 const mg={...continuous,spread:.024,name:'爆裂機槍',burstRadius:1.35,splash:4,voice:'mountedMG',speed:190,damage:11,blast:0,radius:0,structure:3.1}
 const cannonBase={...continuous,interval:1/15,unlimited:true,name:'空用高爆機砲',voice:'autocannon',speed:220,damage:22,spread:.014,burstRadius:3.4,splash:22,structure:5.5,radius:0,blast:0}
-// The existing cannon uses an instantaneous trace. Tune actual dispersion
-// and airborne hull damage separately from ground splash and naval flak.
-const jetCannon={...cannonBase,airCannon:true,interval:1/27,roundsPerSecond:27,burstRadius:5.1,
+// Fighter rounds travel through the world. Naval flak retains its instant trace.
+const jetCannon={...cannonBase,airCannon:true,speed:396,interval:1/27,roundsPerSecond:27,burstRadius:5.1,
   damage:30.6,splash:28.6,hullSplash:33,spread:.0005,structure:8.25,airStructure:28.5}
 const rocket={...magazine,clip:4,name:'火箭',voice:'rocket',speed:59,damage:274,blast:120,radius:5.6,impulse:.8}
 const pulse={...mg,spread:0,burstRadius:0,splash:0,name:'脈衝機槍',damage:13,structure:2.25,range:1240,heatTime:15/13,melt:21}
+const fighterArc=55*PI/180
 const station=(gun,rate,arc,low,high)=>({gun,rate,arc,low,high})
 // Capacitor weapons have no shared magazine or automatic fallback.
 const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,extra)=>({
@@ -35,7 +34,7 @@ export const stations={
   fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:260},5.4,PI,-.32,55*PI/180),
   mammoth:station({...mg,damage:10,splash:2,range:310,spread:.032},4.1,PI,-.69,1.03),
   hive:station(capacitor('電漿砲',.5,'autocannon',180,310,74.4,38.4,4.2,62.4,{plasma:true}),5,PI,-PI/2,PI/2),
-  mirage:station({...jetCannon,spread:.0004,airStructure:30,damage:24.1,splash:18.2,hullSplash:21,structure:6.45,interval:1/23.4,roundsPerSecond:23.4},12,.84,-PI/2,.84),
+  mirage:station({...jetCannon,spread:.0004,airStructure:30,damage:24.1,splash:18.2,hullSplash:21,structure:6.45,interval:1/23.4,roundsPerSecond:23.4},12,fighterArc,-PI/2,.84),
   mech:station(capacitor('電漿短砲',.4,'autocannon',155,290,49,34,3.2,42),5.6,PI,-1.46,1.14),
   railtank:station(capacitor('電磁軌道砲',2.6,'cannon',202,480,380,28,2,380,{piercing:true}),3.32,PI,-1.46,.94),
   spider:station(capacitor('束縛蛛網',2.4,'webShot',76,224,0,0,8.4,0,{web:true,stun:3.2,engineLock:1.65}),6.4,PI,-1.46,1.13),
@@ -49,26 +48,29 @@ export const stations={
   tank:station({...cannon,radius:6.5,speed:188,tankShell:true},4.2,PI,-1.46,1.18),apc:station(autocannon,4.9,PI,-1.46,1.18),
   military:station(mg,6,PI,-1.46,1.18),gunship:station(chain,5.6,PI,-PI/2,.28),
   b2:station(mg,5,.74,-PI/2,0.48),
-  jet:station(jetCannon,6,.84,-PI/2,.84),stealth:station({...jetCannon,spread:.00045,airStructure:27},6,.84,-PI/2,.84),
-  vtol:station({...jetCannon,spread:.0006,airStructure:25.5},6,.84,-PI/2,.84),hoverbike:station(rocket,6,1.75,-PI/2,.32)
+  jet:station(jetCannon,6,fighterArc,-PI/2,.84),stealth:station({...jetCannon,spread:.00045,airStructure:27},6,fighterArc,-PI/2,.84),
+  vtol:station({...jetCannon,spread:.0006,airStructure:25.5},6,fighterArc,-PI/2,.84),hoverbike:station(mg,6,1.75,-PI/2,.32)
 }
 export const fighter=k=>k==='mirage'||k==='jet'||k==='stealth'||k==='vtol'
-export const seeker={...magazine,name:'熱追蹤導彈',voice:'rocket',range:360}
+export const twinPods=kind=>kind==='gunship'||kind==='jetpack'||fighter(kind)
+export const seeker={interval:1,clip:8,reload:3,name:'熱追蹤導彈',voice:'rocket',range:360}
 export const guided=k=>fighter(k)||k==='skycar'||k==='hovercar'||k==='hoverbike'
 function guidedRound(speed,travel,details){
   return {...seeker,speed,life:travel/speed,...details}
 }
-export const fighterMissile=guidedRound(218.96,1104,{radius:5.88,hull:286,crew:49.4,damage:143})
-export const lightMissile=guidedRound(57.4,246,{name:'輕型導彈',radius:2,hull:124,crew:28,damage:78})
-const coupeMissile=guidedRound(29.4,252)
-const bikeMissile=guidedRound(36.4,312)
+export const fighterMissile=guidedRound(197.064,1104,{radius:5.88,hull:286,crew:49.4,damage:143})
+export const lightMissile=guidedRound(51.66,246,{name:'輕型導彈',radius:2,hull:124,crew:28,damage:78})
+const coupeMissile=guidedRound(26.46,252)
+const bikeMissile=guidedRound(32.76,312)
 export const missileFor=kind=>fighter(kind)?fighterMissile:kind==='skycar'?lightMissile:kind==='hovercar'?coupeMissile:bikeMissile
 export const saucer=k=>k==='hive'||k==='ufo'||k==='ufo2'
 export const gunSeat=v=>v?.kind==='gunship'&&v.seats?.[1]?1:0
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
 export const canMagnify=(v,p)=>!!(v&&p.hp&&v.id===p.vehicle&&!v.destroyed&&!v.sinking&&!p.rideGun&&(flies(v.kind)||isGunner(v,p)))
-export const missileMode=(kind,coax,aim)=>fighter(kind)?!!coax:guided(kind)&&!!aim
-export const hasSecondary=kind=>fighter(kind)||['hive','fang','frigate','b2','tank','hoverbike','railtank','spider'].includes(kind)
+export const missileMode=(kind,coax)=>guided(kind)&&!!coax
+export const equipmentKey=kind=>flies(kind)||stations[kind]?'KeyQ':'KeyE'
+export const reloadable=gun=>gun?.clip>1&&gun.reload>0&&!gun.unlimited
+export const hasSecondary=kind=>guided(kind)||['hive','fang','frigate','b2','tank','railtank','spider'].includes(kind)
 const lightMG={...mg,name:'同軸輕機槍'}
 const venom={name:'腐蝕毒液',clip:3,interval:.6,reload:4,voice:'webShot',speed:83,range:224,damage:11,radius:.15,venom:true,hullDamage:65,hullTick:32,ticks:5,tickDamage:5}
 export const bomb={...magazine,clip:16,interval:.35,name:'機腹航彈',voice:'bombDrop',bomb:true,damage:276,blast:232.5,radius:22,impulse:.78}
@@ -89,7 +91,7 @@ export function forceRange(o,d){
   return Math.min(limit,terrainHit(o,d,limit))
 }
 const forceCannon=capacitor('原力炮',10,'cannon',0,worldDiagonal,1000,0,0,1000,{forceBeam:true,beamWidth:8.5})
-export const gunOf=v=>v.coax&&v.kind==='hive'?forceCannon:v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:v.coax&&fighter(v.kind)?seeker:v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
+export const gunOf=v=>v.coax&&v.kind==='hive'?forceCannon:v.coax&&v.kind==='fang'?fangRack:v.coax&&v.kind==='frigate'?flak:v.coax&&v.kind==='spider'?venom:v.coax&&v.kind==='railtank'?lightMG:v.coax&&v.kind==='b2'?bomb:missileMode(v.kind,v.coax)?missileFor(v.kind):v.coax&&hasSecondary(v.kind)?mg:stations[v.kind]?.gun
 export const bombGravity=88.29
 export function bombRelease(v,vertical=false){
   if(vertical)return {x:v.x,z:v.z,y:v.y-.18,vx:0,vz:0,vy:-6}
@@ -131,13 +133,13 @@ function chainFeed(v,m,gaze){
 }
 const mountZ=v=>v.kind==='frigate'&&(v.aftBattery??(cos(v.turret||0)<0))?-9:hardpoints[v.kind][2]
 export function sightPivot(v){
-  if(v.kind!=='salvo'&&v.kind!=='fang'&&v.kind!=='gunship')return stationPose(v,basis(v),false).pivot
+  if(v.kind!=='salvo'&&v.kind!=='fang'&&!twinPods(v.kind))return stationPose(v,basis(v),false).pivot
   const [x,y,z]=hardpoints[v.kind]
-  return offset(v,transform(basis(v),v.kind==='gunship'?0:x,y,z),1)
+  return offset(v,transform(basis(v),twinPods(v.kind)?0:x,y,z),1)
 }
 function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
   const [x,base,,pin]=coax?auxiliary:hardpoints[v.kind]
-  const y=base+(v.kind==='tank'?ringHeight:pedestalLift(v))
+  const y=v.kind==='frigate'&&mountZ(v)<0?sternPivot:base+(v.kind==='tank'?ringHeight:pedestalLift(v))
   const yaw=v.turret||0,el=v.elevation||0
   const z=mountZ(v),port=v.port||0
   let mount
@@ -145,7 +147,7 @@ function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
     // Match the four columns and three rows of the rotating launcher.
     const u=(port%4-1.5)*.49,h=(Math.floor(port/4)-1)*.526
     mount=transform(m,u*cos(yaw)-h*sin(el)*sin(yaw),y+h*cos(el),z-u*sin(yaw)-h*sin(el)*cos(yaw))
-  }else if(v.kind==='gunship'){
+  }else if(twinPods(v.kind)){
     mount=transform(m,x*chainSide(v),y,z)
   }else if(v.kind==='fang'){
     const side=port?fangPort:-fangPort
@@ -160,11 +162,27 @@ function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
 }
 export const gunPose=v=>stationPose(v,basis(v))
 
+// Rebase the visual origin onto the rendered chassis. Never mutate a network
+// event or move its authoritative impact. An old shot after a teleport or a
+// reversal must not draw a line back through the current vehicle.
+export function displayedBore(body,event){
+  if(!body?.hp||!stations[body.kind]||event.escort||event.voice==='bombDrop'||event.forceBeam)return
+  const v=event.port!=null&&event.port!==body.port?{...body,port:event.port}:body
+  const pose=gunPose(v),m=pose.muzzle,d=pose.dir
+  if((event.x-m.x)**2+(event.y-m.y)**2+(event.z-m.z)**2>225)return
+  if(event.tx!=null){
+    const x=event.tx-event.x,y=event.ty-event.y,z=event.tz-event.z
+    if(d.x*x+d.y*y+d.z*z<.86*hypot(x,y,z))return
+    if(!event.projectile&&d.x*(event.tx-m.x)+d.y*(event.ty-m.y)+d.z*(event.tz-m.z)<=0)return
+  }
+  return pose
+}
+
 // A steep downward shot on a banked jet needs more local yaw to
 // stay under the nose. Keep its level forward firing cone unchanged.
 function traverseArc(kind,pitch){
   const {arc}=stations[kind]
-  return kind==='jet'||kind==='mirage'?arc+.86*clamp((-pitch-.78)/.35,0,1):arc
+  return fighter(kind)?min(PI/2,arc+.55*clamp((-pitch-.78)/.35,0,1)):arc
 }
 
 // The local vehicle is predicted ahead of the interpolated traffic. Re-express
@@ -177,6 +195,8 @@ export function stabilizeSight(body,source){
   body.limited=source.limited
   body.trackError=source.trackError
   body.extension=source.extension
+  body.port=source.port
+  body.aftBattery=source.aftBattery
   const {low,high}=stations[body.kind]
   const local=angles(basis(body),gunPose(source).dir)
   const arc=traverseArc(body.kind,local.pitch)
@@ -189,14 +209,15 @@ export const direction=(yaw,pitch)=>({x:sin(yaw)*cos(pitch),y:sin(pitch),z:cos(y
 // physical tube is still behind it. Never accept a muzzle sent over the wire.
 export function barrelClearance(v,pose,bodies,poles){
   const {pivot,joint,dir}=pose
-  const [, , ,pin,length]=pose.coax?auxiliary:hardpoints[v.kind]
+  const [, , ,pin,tube]=pose.coax?auxiliary:hardpoints[v.kind]
+  const length=v.kind==='hive'?carrierReach(v.elevation||0):tube
   const radius=v.kind==='tank'&&!pose.coax?.115:.05
   const reach=(o,d,r)=>{
     const hit=traceScene(null,o,d,r+radius,bodies,[],null,poles)
     return min(traceWall(o,d,radius),distance(o,hit.end)-radius)
   }
-  if(v.kind==='gunship'){
-    const span=hardpoints.gunship[0],axis=transform(basis(v),chainSide(v),0,0)
+  if(twinPods(v.kind)){
+    const span=hardpoints[v.kind][0],axis=transform(basis(v),chainSide(v),0,0)
     if(reach(offset(pivot,axis,-span),axis,span)<span-1e-6)return 0
   }
   if(!pose.coax&&hardpoints[v.kind][2]){
@@ -260,13 +281,7 @@ export function traverse(v,control,motor,dt,bodies,poles){
   }
   // Compensate hull yaw and suspension before applying servo limits.
   const prior=motor.axis?angles(m,motor.axis):{yaw:v.turret||0,pitch:v.elevation||0}
-  // Keep the active battery stable when the sight solution crosses the
-  // beam. The two muzzles are 20 m apart and need opposite corrections.
-  if(v.kind==='frigate'){
-    const facing=cos((control.optical?atan2(control.optical.x,control.optical.z):control.yaw)-v.yaw)
-    v.aftBattery=facing<(v.aftBattery?.08:-.08)
-  }
-  if(v.kind==='gunship'){
+  if(twinPods(v.kind)){
     const feed=chainFeed(v,m,control.optical||target)
     // The pods have separate bores. Transfer fine aim within one frame's
     // slew budget without carrying over the old pod's parallax error.
@@ -288,6 +303,15 @@ export function traverse(v,control,motor,dt,bodies,poles){
     v.elevation=pitch
   }else{
     servoStep(v,control,motor,dt,prior,arc,yaw,pitch,goal,airborne,rate,low,high)
+  }
+  // Hand over on the actual bearing, not the mouse bearing. Otherwise
+  // a fast pan can fire the stern gun forward through the superstructure.
+  if(v.kind==='frigate'){
+    const facing=cos(v.turret)
+    const gaze=control.optical
+    const bearing=cos((gaze?atan2(gaze.x,gaze.z):control.yaw)-v.yaw)
+    if(abs(facing)<.42)v.aftBattery=bearing<(v.aftBattery?.08:-.08)
+    else v.aftBattery=facing<0
   }
   v.limited=abs(yaw-goal.yaw)>.001||abs(pitch-goal.pitch)>.001
   const pose=stationPose(v,m)
@@ -312,10 +336,10 @@ export function validSightOffset(pitch,a,b){
 
 export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
   let pose=gunPose(v)
-  const wing=v.kind==='gunship'?basis(v):null
+  const wing=twinPods(v.kind)?basis(v):null
   const side=wing?(chainFeed(v,wing,optical)?1:-1):0
   // Solve for the next pod, but leave the real muzzle in charge of cover.
-  const o=wing?offset(pose.pivot,transform(wing,1,0,0),hardpoints.gunship[0]*(side-chainSide(v))):pose.pivot
+  const o=wing?offset(pose.pivot,transform(wing,1,0,0),hardpoints[v.kind][0]*(side-chainSide(v))):pose.pivot
   const start=offset(camera,optical,max(0,(o.x-camera.x)*optical.x+(o.y-camera.y)*optical.y+(o.z-camera.z)*optical.z))
   const gun=gunOf(v),range=gun.range??defaultGunRange
   // Even against empty sky the dot represents the projectile at its maximum
@@ -335,7 +359,7 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
     const dx=end.x-o.x,dy=end.y-o.y,dz=end.z-o.z
     const transverse=m[0]*dx+m[1]*dy+m[2]*dz
     const along=hypot(m[3]*dx+m[4]*dy+m[5]*dz,m[6]*dx+m[7]*dy+m[8]*dz)
-    if(transverse*side<-.16*along&&transverse*side>=-hardpoints.gunship[0]){
+    if(transverse*side<-.16*along&&transverse*side>=-hardpoints[v.kind][0]){
       const shift=-side*.16*along-transverse
       yaw=atan2(dx+m[0]*shift,dz+m[2]*shift)
       pitch=atan2(dy+m[1]*shift,hypot(dx+m[0]*shift,dz+m[2]*shift))
@@ -372,7 +396,7 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
       }
     }
     const near=bodies.filter(b=>abs(b.x-v.x)<22&&abs(b.z-v.z)<22)
-    pose=traverse(v,{yaw,pitch,inward},{},1/30,near,poles)
+    pose=traverse(v,{yaw,pitch,inward,optical},{},1/30,near,poles)
   }else if(elapsed>0&&elapsed<.12&&(!flies(v.kind)||!v.grounded)&&!v.limited&&v.extension===1){
     const d=direction(yaw,pitch),a=pose.dir
     const cameraPitch=Math.asin(clamp(optical.y,-1,1))

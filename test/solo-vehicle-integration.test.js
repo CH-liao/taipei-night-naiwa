@@ -75,7 +75,7 @@ test('S during a dive slows each fighter more than level braking',()=>{
     assert.ok(speed(-10)<speed(0),kind)
     assert.equal(stations[kind].gun.burstRadius,5.1)
   }
-  assert.equal(fighterMissile.speed,218.96)
+  assert.equal(fighterMissile.speed,197.064)
   assert.equal(fighterMissile.radius,5.88)
   assert.equal(fighterMissile.damage,143)
 })

@@ -22,7 +22,7 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   if(!stations[kind])return
   const {gun}=stations[kind]
   assert.ok(route.precise&&route.traverse>.01)
-  assert.deepEqual(route.shots.map(e=>e.trigger),kind==='gunship'?[25,34]:[25])
+  assert.deepEqual(route.shots.map(e=>e.trigger),kind==='gunship'?[25,25,34,34]:[25])
   assert.ok(route.shots.some(e=>e.speed>.5&&Math.abs(saucer(kind)?e.lateral:e.steer)>.01))
   for(const [i,e] of route.shots.entries()){
     assert.equal(e.voice,gun.voice)
@@ -32,11 +32,12 @@ for(const kind of Object.keys(fleetSpecs))test('solo guest · summon, board, sta
   }
   for(const k of ['retained','exited','reboarded','recall','driven'])assert.equal(service[k],true,k+' '+JSON.stringify(service))
   for(const loss of Object.values(service.losses))assert.ok(loss>0&&loss<=40)
-  assert.equal(range.shots,1)
-  assert.equal(range.confirmations,gun.web?0:1)
+  const shots=kind==='gunship'?2:1
+  assert.equal(range.shots,shots)
+  assert.equal(range.confirmations,gun.web?0:shots)
   const expected=gun.delay?gun.blast:gun.structure??gun.damage
-  assert.ok(Math.abs(range.loss-Math.min(expected,fleetSpecs.sedan.hp))<1e-5,JSON.stringify(range))
-  assert.equal(range.burst,!!gun.radius&&!gun.web)
+  assert.ok(Math.abs(range.loss-Math.min(expected*shots,fleetSpecs.sedan.hp))<1e-5,JSON.stringify(range))
+  assert.equal(range.burst,!!(gun.radius||gun.airCannon)&&!gun.web)
   assert.ok(range.metres>20&&range.offAxis!==null&&range.offAxis<1e-6)
   if(guided(kind)&&kind!=='jet'&&!craftSpecs[kind].runway)assert.ok(verticalStart.height>5&&verticalStart.speed>2&&verticalStart.crashes===0)
   if(!craftSpecs[kind]){

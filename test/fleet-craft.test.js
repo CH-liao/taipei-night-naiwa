@@ -82,7 +82,7 @@ for(const [kind,spec] of Object.entries(newCraft)){
   test(kind+' powered travel, deterministic integrated steps and replay',()=>{
     const v=fresh(kind)
     if(kind==='skycar')v.mode=1
-    pilot(v,power,150)
+    pilot(v,power,spec.runway?210:150)
     assert.ok(v.speed>2,kind+' no thrust')
     if(!spec.marine&&kind!=='maglev')assert.ok(v.y>2)
     if(kind==='maglev')assert.ok(v.y>.1&&v.y<1)
@@ -108,7 +108,7 @@ test('runway lift, high pitch loss of airspeed, stall recovery and wheel contact
     const v=fresh(kind)
     pilot(v,{jump:true},25)
     assert.equal(v.y,0)
-    pilot(v,power,132)
+    pilot(v,power,210)
     assert.ok(!v.grounded&&v.gear<.1&&v.vy>0)
     const disoriented={...v,y:100,speed:11,vy:15}
     pilot(disoriented,power,1)
@@ -136,7 +136,7 @@ test('Ducted fighter rolls before rotation, fans rotate progressively and road w
   const v=fresh('vtol')
   pilot(v,{jump:true},40)
   assert.ok(v.grounded&&v.y===0)
-  pilot(v,power,105)
+  pilot(v,power,180)
   assert.ok(v.y>4)
   v.mode=1
   pilot(v,power,20)
@@ -283,7 +283,7 @@ test('combined jump/brake binding does not arrest takeoff or prevent rotor straf
   for(const kind of ['heli','jet','hoverbike','gunship','tandem','vtol','jetpack','skycar','bizjet','stealth']){
     const v=fresh(kind)
     if(kind==='skycar')v.mode=1
-    pilot(v,{...power,brake:true},135)
+    pilot(v,{...power,brake:true},205)
     assert.ok(v.speed>(kind==='jetpack'?11.99:15)&&v.y>3,kind)
     if(['heli','hoverbike','gunship','tandem','jetpack'].includes(kind)){
       const yaw=v.yaw
@@ -393,10 +393,10 @@ test('fixed-wing heavy landing buckles visible struts but preserves takeoff befo
     command({crouch:true},1)
     const landing=w.events.find(e=>e.id===v.id&&e.type==='crash')
     assert.equal(landing.part,'gear')
-    assert.equal(landing.landing,'heavy')
+    assert.equal(landing.landing,'hard')
     assert.ok(v.hp&&v.hp<craftSpecs[kind].hp&&v.gearBent)
     const damaged={...v,_:{}},intact={...v,hp:craftSpecs[kind].hp,gearBent:0,_:{}}
-    for(const sample of [damaged,intact])pilot(sample,power,132)
+    for(const sample of [damaged,intact])pilot(sample,power,210)
     assert.ok(damaged.y>1&&!damaged.grounded)
     for(const key of ['speed','vy','y','x','z','pitch','bank','yaw'])assert.equal(damaged[key],intact[key])
     command({brake:true},120)
@@ -411,7 +411,7 @@ test('fixed-wing heavy landing buckles visible struts but preserves takeoff befo
     assert.equal(v.gearBent,0)
     command({},50)
     assert.equal(v.gear,1)
-    command(power,132)
+    command(power,210)
     assert.ok(v.y>1&&!v.grounded)
   }
 })
@@ -889,9 +889,9 @@ for(const kind of Object.keys(craftSpecs)){
     for(const body of [stock,boosted])pilot(body,power,15)
     assert.ok(boosted.speed>stock.speed*1.2)
     for(const body of [stock,boosted]){
-      pilot(body,power,255)
+      pilot(body,power,base.runway?350:255)
       const ratio=kind==='skycar'?1:['hoverbike','jetpack','hovercar'].includes(kind)?.6:1
-      const top=kind==='ufo'||kind==='ufo2'?255/3.6:kind==='hive'?150/3.6:kind==='hoverbike'?175/3.6:kind==='jetpack'?120/3.6:kind==='heli'?50:kind==='gunship'?205/3.6:['jet','stealth','mirage','vtol'].includes(kind)?base.speed:craftTune(body).speed*ratio
+      const top=kind==='ufo'||kind==='ufo2'?255/3.6:kind==='hive'?150/3.6:kind==='hoverbike'?175/3.6:kind==='jetpack'?120/3.6:kind==='heli'?50:kind==='gunship'?225.5/3.6:['jet','stealth','mirage','vtol'].includes(kind)?base.speed:craftTune(body).speed*ratio
       assert.ok(Math.abs(body.speed-top)<.001,kind+' '+body.speed+' vs '+top)
       body.speed=6
       pilot(body,{},4)

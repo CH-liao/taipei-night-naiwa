@@ -127,7 +127,7 @@ test('gunship chain covers 360° from the outer wing, alternating fore and aft b
       w.events.length=0
       for(let i=0;i<30;i++)tick(true,0,yaw)
       const rounds=w.events.filter(e=>e.type==='mounted')
-      assert.equal(rounds.length,43)
+      assert.equal(rounds.length,64)
       for(const e of rounds){
         assert.equal(e.voice,'chain')
         const side=Math.abs(Math.sin(yaw))>.17?Math.sign(Math.sin(yaw)):burst?1:-1

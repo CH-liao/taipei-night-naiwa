@@ -33,7 +33,7 @@ test('multi-level support, unsupported eaves, aerials, hard touchdown and takeof
   assert.ok(craftBlocked({...v,x:78,z:-30,y:64.745},[]))
   assert.equal(flightFloor(craft('gunship',{y:8})),0)
   assert.equal(flightFloor(craft('gunship',{x:403.8})),0)
-  const impact=craft('gunship',{y:12.2,vy:-20}),hits=[]
+  const impact=craft('gunship',{y:12.2,vy:-26}),hits=[]
   navigate(impact,{crouch:true},dt,[],(a,b,t)=>hits.push(t),()=>true)
   assert.equal(hits[0].landing,'crash')
   assert.equal(impact.y,12)
@@ -77,7 +77,7 @@ test('101 podium supports the tower without blocking the crossing, signals or sp
   assert.equal(flightFloor(pad),roof)
   assert.ok(!craftBlocked({...pad,y:roof},[]))
 })
-for(const [kind,km,peak] of [['heli',180,260],['gunship',205,285],['jetpack',120,200]]){
+for(const [kind,km,peak] of [['heli',180,260],['gunship',225.5,313.5],['jetpack',120,200]]){
   test(kind+' absolute horizontal limit, stock, tuned, nitro and lateral input',()=>{
     for(const mod of [0,2]){
       const v=craft(kind,{y:80,mod,kit:mod?2048:0,vy:0})
@@ -92,7 +92,7 @@ for(const [kind,km,peak] of [['heli',180,260],['gunship',205,285],['jetpack',120
         if(n===198)assert.ok(Math.abs(actual-peak)<.01)
         if(n===179)assert.ok(Math.abs(v.speed*3.6-km)<.001)
       }
-      assert.equal(Math.round(dashLimit(v,true)*3.6),km)
+      assert.equal(Math.round(dashLimit(v,true)*3.6),Math.round(km))
     }
   })
 }

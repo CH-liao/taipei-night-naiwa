@@ -16,7 +16,7 @@ for(const kind of Object.keys(stations).filter(guided))test(kind+' straight laun
   w.actors=[p];w.craft=[v];w.vehicles=[];w.npcs=[];w.events=[]
   for(let i=0;i<8;i++){
     w.time+=dt
-    w.input(p.id,{yaw:0,pitch:0,aim:!fighter(kind),coax:fighter(kind),fire:true})
+    w.input(p.id,{yaw:0,pitch:0,aim:false,coax:true,fire:true})
     w.flightLock(v,p,[v],dt)
   }
   const g=w.projectiles[0]

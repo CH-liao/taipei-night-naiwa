@@ -155,9 +155,10 @@ for(const kind of ['gunship','hoverbike'])test(kind+' · only missile-equipped s
   Object.assign(target,{x:522,y:0,z:-833,yaw:0})
   w.vehicles=[target];w.actors=[p];w.npcs=[];w.craft=[v]
   w.board(p,v,0,true)
+  w.board(w.add('r','r'),target,0,true)
   const bodies=[v,target]
   for(let j=0;j<36;j++){
-    w.input(p.id,{aim:true,fire:j===35,yaw:v.yaw,pitch:-.023,aimOffset:[0,.014]})
+    w.input(p.id,{coax:true,fire:j===35,yaw:v.yaw,pitch:-.023,aimOffset:[0,.014]})
     w.time+=dt
     stationStep(w,v,bodies,dt)
     w.flightLock(v,p,bodies,dt)

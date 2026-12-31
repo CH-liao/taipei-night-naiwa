@@ -75,7 +75,7 @@ export function craftTune(v){
 const foldedRatio=.54
 // km/h. A partial nacelle transition or firing limit changes the cruise speed,
 // but the pilot still gets the full boost increment in that configuration.
-const nitroTop={heli:260,jet:510,mirage:607,stealth:614,gunship:285,jetpack:200,hive:230}
+const nitroTop={heli:260,jet:510,mirage:607,stealth:614,gunship:313.5,jetpack:200,hive:230}
 const minimumBoost=80/3.6
 export function boostedLimit(v,active=v.boost>0){
   const cruise=specialAirLimit(v),k=v.kind
@@ -122,14 +122,14 @@ export function craftLoadRatio(v,s){
 }
 // Rotation needs a sustained roll. Separate this from low-speed lift in flight.
 const wingLoad={mirage:17,stealth:20,bizjet:25,vtol:18,b2:23}
-const rotate={mirage:37,jet:41,stealth:40,bizjet:27,vtol:35,b2:31}
-// Ground roll in m/s², blended into normal thrust above 100 km/h.
+const rotate={mirage:57,jet:59,stealth:61,bizjet:27,vtol:56,b2:31}
+// Ground roll in m/s², blended into normal thrust above 200 km/h.
 // Airborne throttle, braking and reverse do not share the launch curve.
-const runwayDrive={jet:12.75,stealth:11.85,mirage:12,vtol:13.1}
+const runwayDrive={jet:11.1,stealth:10.2,mirage:10.4,vtol:11.6}
 export function takeoffThrust(v,thrust){
   if(!v.grounded||!runwayDrive[v.kind]||v.speed<0)return thrust
   const base=craftTune(v).runway
-  return min(thrust,base+(thrust-base)*clamp((v.speed-27.78)/6))
+  return min(thrust,base+(thrust-base)*clamp((v.speed-55.56)/6))
 }
 export const rotationSpeed=v=>rotate[v.kind]/Math.sqrt(craftLoadRatio(v,craftSpecs[v.kind]))
 const control=(key)=>key?1:0

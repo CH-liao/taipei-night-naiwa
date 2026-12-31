@@ -5,7 +5,7 @@ import {attractionHint} from './leisure.js'
 import {boostedLimit,rotationSpeed} from './fleet-craft-physics.js'
 import {coupleAngle} from './utility-kinematics.js'
 import {helicopter,nitrous} from './flight-input.js'
-import {saucer,guided,isGunner,canMagnify,hasSecondary,fighter,gunOf} from './gunnery.js'
+import {reloadable,saucer,guided,isGunner,canMagnify,hasSecondary,fighter,gunOf} from './gunnery.js'
 import {WEAPON,groups,isMelee,isGun,scopedRifle,scopePower} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
 import {showroom} from './fleet-showroom.js'
@@ -550,7 +550,7 @@ export function hud(me,state,room,view){
   const boost=car&&nitrous(car.kind)&&!me.seat
   const charge=boost?Math.floor((car.charge??1)*100):0
   const meter=boost?'<div class="nitro"><i style="width:'+charge+'%"></i></div><small>'+
-    (car.boost>0?'推進中':charge===100?keyHint(options.keys,car.kind==='skycar'&&car.deploy<.99?'E 展翼後按 X':'X 氮氣就緒'):'氮氣 '+charge+'%')+'</small>':''
+    (car.boost>0?'推進中':charge===100?keyHint(options.keys,car.kind==='skycar'&&car.deploy<.99?'Q 展翼後按 X':'X 氮氣就緒'):'氮氣 '+charge+'%')+'</small>':''
   const riderAmmo=me.rideGun?'<br>'+w.name+'　<b data-rider-ammo>'+count+'</b> / '+mag.reserve+(me.reload?' · 裝填中':''):''
   const kit=car?specs[car.kind].name+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
@@ -609,12 +609,12 @@ export function hud(me,state,room,view){
   if(special){
     guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
       car.stall?'失速　W 加速恢復升力':(saucer(car.kind)?'W 推進　S 減速／倒退　A／D 轉向': 'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退'))+'　Ctrl 爬升　Shift 下降　X 噴射'+
-        (isGunner(car,me)?'　左鍵開火':'')+(!me.rideGun&&!fighter(car.kind)&&guided(car.kind)?'　右鍵或 L 鎖定':'')
+        (isGunner(car,me)?'　左鍵開火':'')
 
   }
   if(car&&!me.seat&&!me.exitConfirm){
     const help={buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'滑鼠操砲　左鍵開火　右鍵精瞄',excavator:'滑鼠旋轉　Q / Shift+Q 大臂　Z/X 小臂　滾輪挖斗　E 拾放　R 選關節　− / = 調整',
-      semi:'E 停妥裝卸貨櫃',taxi:'E 接送行人',bus:'E 站牌開關門',apc:'E 後艙',armored:'E 保全裝卸',
+      semi:'E 停妥裝卸貨櫃',taxi:'E 接送行人',bus:'E 站牌開關門',apc:'Q 後艙',armored:'E 保全裝卸',
       ambulance:'E 救援',firetruck:'E 雲梯及水柱',patrol:'E 警示',dragster:'E 減速傘'}
     if(help[car.kind])guidance+='　'+help[car.kind]+(car.mode?' · 啟用':'')
     if(special){
@@ -622,7 +622,7 @@ export function hud(me,state,room,view){
       if(car.kind==='maglev')guidance='W / S 加減速　空白 側滑'
       if(car.kind==='jetski')guidance='W 加速壓身　給油轉彎　落水後游近按 F'
       if(car.kind==='sub'&&(car.broken&1))guidance='球罩破裂　操控正常'
-      if(['skycar','vtol','bizjet','tandem'].includes(car.kind))guidance+='　E '+({skycar:'展收翼',vtol:'切換巡航',bizjet:'艙門',tandem:'貨艙'})[car.kind]+(car.mode?' · 啟用':'')
+      if(['skycar','vtol','bizjet','tandem'].includes(car.kind))guidance+='　Q '+({skycar:'展收翼',vtol:'切換巡航',bizjet:'艙門',tandem:'貨艙'})[car.kind]+(car.mode?' · 啟用':'')
     }
     if(special&&(marine(car.kind)||car.kind==='maglev')&&!guidance.includes('Shift')&&!car.stall&&!car.returning&&!(depth&&car.broken&1))guidance+='　Shift 加速'
     if(special){
@@ -642,7 +642,7 @@ export function hud(me,state,room,view){
     if(me.rideGun)guidance='左鍵射擊　右鍵瞄準　R 裝填　1 收槍　2 手槍　3 衝鋒槍'
     else guidance+='　2 手槍　3 衝鋒槍'
   }
-  if(special&&me.seat>0&&isGunner(car,me))guidance='左鍵開火　右鍵鎖定飛彈　F 離座'
+  if(special&&me.seat>0&&isGunner(car,me))guidance='左鍵開火　右鍵精瞄　F 離座'
   if(special&&me.seat>0&&car.kind==='yacht')guidance='WASD 甲板移動　C 回座　F 靠岸離開'
   if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
   if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
@@ -656,22 +656,23 @@ export function hud(me,state,room,view){
   }
   if(canMagnify(car,me)&&!me.exitConfirm&&!car.returning){
     if(!view?.bombSight&&isGunner(car,me)&&hasSecondary(car.kind))guidance+='　滾輪切換'+gunOf({...car,coax:!car.coax}).name
-    guidance+=view?.magnification>1?'　放大 '+(+view.magnification.toFixed(1))+'×':'　按住 R 放大'
+    guidance+=view?.magnification>1?'　放大 '+(+view.magnification.toFixed(1))+'×':'　按住 E 放大'
+    if(isGunner(car,me)&&reloadable(gunOf(car)))guidance+='　R 裝填'
   }
   if(car&&(car.kind==='hive'||car.kind==='mirage')&&!me.seat){
     const label=car.kind==='hive'?'子機出擊':'幻影誘餌'
     if(car.kind==='hive')guidance+='　滾輪切換電漿砲／原力炮'
-    guidance+='　'+(car.wingLeft>0?label+' '+Math.ceil(car.wingLeft)+' 秒':car.wingWait>0?label+'冷卻 '+Math.ceil(car.wingWait)+' 秒':'E '+label)
+    guidance+='　'+(car.wingLeft>0?label+' '+Math.ceil(car.wingLeft)+' 秒':car.wingWait>0?label+'冷卻 '+Math.ceil(car.wingWait)+' 秒':'Q '+label)
   }
   if(car?.kind==='frigate'&&!me.seat){
     const wait=car.deckWait>0?'　導彈冷卻 '+Math.ceil(car.deckWait)+' 秒':''
-    guidance=car.linkPilot===me.id?(car.linkRocket?'移動滑鼠轉向／俯仰　E 中止':'艦載電腦　'+(wait||'空白鍵 發射')+'　E 退出'):guidance+'　E 艦載電腦'+wait
+    guidance=car.linkPilot===me.id?(car.linkRocket?'移動滑鼠轉向／俯仰　Q 中止':'艦載電腦　'+(wait||'空白鍵 發射')+'　Q 退出'):guidance+'　Q 艦載電腦'+wait
   }
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
-  const sight=$('targeting'),show=!!(me.hp&&!me.transfer&&!me.rideGun&&guided(car?.kind)&&(!fighter(car.kind)||car.coax))
+  const sight=$('targeting'),show=!!(me.hp&&!me.transfer&&!me.rideGun&&guided(car?.kind)&&car.coax)
   if(sight.hidden===show)sight.hidden=!show
   if(show){
-    const line=fighter(car.kind)&&!view?.aim?'左鍵直射 · 按住右鍵鎖定':car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'% · 可直射':fighter(car.kind)?'未鎖定 · 左鍵直射':view?.aim?'未鎖定 · 左鍵直射':'按住右鍵或 L 使用飛彈'
+    const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'% · 可直射':'搜尋玩家載具 · 左鍵直射'
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
   if(scopedRifle(me,view))hint=scopePower(view).toFixed(1)+'×　'+(view.thermal?'熱成像':'光學')+'　滾輪變倍　E 切換'

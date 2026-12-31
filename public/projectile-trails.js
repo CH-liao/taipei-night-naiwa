@@ -6,6 +6,7 @@ const capacity=96, standardSamples=20, interval=1/40
 const shell={life:.24,opacity:.085,width:.031}
 // A negative packed alpha selects the emissive ribbon in the same draw call.
 const rotary={...shell,width:.186}
+const airTracer={life:.095,opacity:-.98,width:.126}
 const plasma={life:.16,opacity:-.95,width:.118}
 const plume={life:.42,opacity:.145,width:.052}
 // Retain 1.25 seconds of the shell's swept path, even after detonation.
@@ -37,6 +38,7 @@ function ribbon(){
       #include <fog_pars_vertex>
       uniform float minWidth;
       varying float energy;
+      varying float sky;
       varying float hot;
       varying float opacity;
       varying float across;
@@ -54,13 +56,15 @@ function ribbon(){
         across=uv.y*2.-1.;
         // Negative widths mark gravity or tank trails. Opacity above one packs tank heat.
         // Scale both pixel clamps as well as physical width at every depth.
+        sky=step(p.w,-1.);
+        p.w+=2.*sky;
         energy=step(p.w,0.);
         float chain=step(2.,p.w);
         p.w-=2.*chain;
         float haze=step(1.,p.w);
         p.w-=haze;
         hot=haze*smoothstep(.106,.143,p.w);
-        float ratio=energy>.5?2.5:tangent.w<0.?(haze>.5?10.:5.):
+        float ratio=sky>.5?3.6:energy>.5?2.5:tangent.w<0.?(haze>.5?10.:5.):
           tangent.w>.4?9.:(chain>.5||tangent.w>.13)?3.:1.;
         mvPosition.xy+=normal*across*clamp(abs(tangent.w),minWidth*scale*ratio,.0038*scale*ratio*(1.+haze*(1.-hot)*.55));
         float oblique=length(heading)/max(.00001,depth*length(direction));
@@ -71,6 +75,7 @@ function ribbon(){
     fragmentShader:`
       #include <fog_pars_fragment>
       varying float energy;
+      varying float sky;
       varying float hot;
       varying float opacity;
       varying float across;
@@ -79,6 +84,7 @@ function ribbon(){
         float edge=max(0.,1.-across*across);
         float wisp=.83+.11*sin(dot(world,vec3(1.32,.91,-1.14)))+.06*cos(dot(world,vec3(-2.3,1.71,.83)));
         vec3 glow=mix(vec3(.02,.22,1.),vec3(.52,1.,1.),edge*edge*edge);
+        glow=mix(glow,mix(vec3(.15,.56,1.),vec3(.65,.94,1.),edge),sky);
         gl_FragColor=vec4(mix(vec3(.65,.70,.72),glow,energy),opacity*mix(wisp*edge*edge,edge,energy));
         gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.65,.16)+vec3(.1,.31,.58)*edge*edge,hot);
         gl_FragColor.a+=hot*3.6*gl_FragColor.a;
@@ -112,10 +118,21 @@ export function projectileTrails(options={}){
       path.style=style
       path.first=path.count=0
       path.impact=false
+      path.bore=null
       paths.set(id,path)
     }
     const {points,first,count}=path,samples=points.length
     if(count){
+      // Do not stitch an older interpolated sample backwards through the
+      // firing platform. Keep the real world-space path after it passes the tip.
+      if(path.bore){
+        const d=path.bore,m=points[first]
+        if((p.x-m.x)*d.x+(p.y-m.y)*d.y+(p.z-m.z)*d.z<=0){
+          if(pin)path.count=0
+          return
+        }
+        path.bore=null
+      }
       if(style===tankShell&&path.impact)return
       const last=points[(first+count-1)%samples]
       const d2=(p.x-last.x)**2+(p.y-last.y)**2+(p.z-last.z)**2
@@ -136,6 +153,7 @@ export function projectileTrails(options={}){
   // Preserve the two ends even on a close impact between snapshots.
   // Ignore hitscan flashes, local previews, web/venom and hand throws.
   function trail(p,fast){
+    if(p.airCannon)return airTracer
     if(p.chain||p.voice==='chain')return rotary
     if(p.plasma)return plasma
     if(p.skyStrike)return skyStrike
@@ -145,16 +163,18 @@ export function projectileTrails(options={}){
     if(p.vehicleRocket)return vehicleRocket
     return fast?shell:plume
   }
-  function event(e){
+  function event(e,pose){
     if(!e.projectile||e.preview)return
-    if(e.type==='launch'||e.type==='shot'&&isLauncher(e.weapon))sample(e.projectile,e,plume,true)
+    const start=pose?.muzzle??e
+    if(e.type==='launch'||e.type==='shot'&&isLauncher(e.weapon))sample(e.projectile,start,plume,true)
     else if(e.type==='mounted'&&e.voice!=='webShot'){
-      sample(e.projectile,e,trail(e,e.voice==='chain'||e.voice==='autocannon'),true)
-    }else if(e.type==='boom'||e.type==='burst'||e.type==='bounce'){
+      sample(e.projectile,start,trail(e,e.voice==='chain'||e.voice==='autocannon'),true)
+    }else if(e.type==='boom'||e.type==='burst'||e.type==='bounce'||e.type==='airImpact'){
       sample(e.projectile,e,null,true)
       const path=paths.get(e.projectile)
       if(e.type!=='bounce'&&path?.style===tankShell)path.impact=true
     }
+    if(pose&&paths.has(e.projectile))paths.get(e.projectile).bore=pose.dir
   }
   function update(dt,projectiles,steady=false){
     mesh.count=0
@@ -185,7 +205,7 @@ export function projectileTrails(options={}){
         continue
       }
       const width=style===gravityOrb||style===tankShell?-style.width:style.width
-      const mark=style===tankShell?1:style===rotary?2:0
+      const mark=style===airTracer?-2:style===tankShell?1:style===rotary?2:0
       const alpha=style.opacity*(steady?.68:1)
       for(let i=1;i<path.count;i++){
         const k=path.first+i

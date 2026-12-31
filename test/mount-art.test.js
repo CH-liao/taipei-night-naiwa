@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3,Matrix4,Raycaster} from 'three'
 import {makeCar} from '../public/cars.js'
-import {gunPose,stations} from '../public/gunnery.js'
+import {gunPose,stations,twinPods} from '../public/gunnery.js'
 import {chainSide,boreLength,hardpoints} from '../public/mount-data.js'
 
 test('Each rendered barrel follows the server muzzle through traverse, banking, recoil and obstruction',()=>{
@@ -21,7 +21,7 @@ test('Each rendered barrel follows the server muzzle through traverse, banking, 
       continue
     }
     const select=v=>kind==='frigate'?g.children.find(m=>m.name==='bore'&&(m.userData.base[2]>0)===(Math.cos(v.turret||0)>=0)):
-      kind==='gunship'?g.getObjectByName(chainSide(v)<0?'leftChain':'rightChain'):
+      twinPods(kind)?g.getObjectByName(chainSide(v)<0?'leftChain':'rightChain'):
       kind==='fang'?g.getObjectByName(v.port?'rightBore':'leftBore'):
       g.getObjectByName('cradle')??g.getObjectByName('barrel')??g.getObjectByName('turret')
     let arm=select({})
@@ -37,7 +37,7 @@ test('Each rendered barrel follows the server muzzle through traverse, banking, 
       const angle=i*.066
       Object.assign(v,{yaw:angle+1.37,turret:station.arc*Math.sin(angle),elevation:station.low+(station.high-station.low)*(.5+.5*Math.cos(angle)),
         recoil:i%9/8,extension:i===0?0:i<80?1:i%37/36})
-      v.port=kind==='salvo'?i%12:kind==='fang'||kind==='gunship'?i%2:0
+      v.port=kind==='salvo'?i%12:kind==='fang'||twinPods(kind)?i%2:0
       arm=select(v)
       g.position.copy(v)
       g.rotation.y=v.yaw

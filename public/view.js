@@ -37,7 +37,7 @@ import {prepareNap} from './ox-coat.js'
 import {isTitan} from './titans.js'
 import {fieldEffects} from './gravity-field.js'
 import {coupleAngle} from './utility-kinematics.js'
-import {gunPose,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,stabilizeSight} from './gunnery.js'
+import {displayedBore,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,stabilizeSight} from './gunnery.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial} from './sfx.js'
@@ -813,7 +813,9 @@ function* assembleView(canvas,options){
     muzzleBurst(local.weapon)
   }
   function effect(e,me,material,previewed=false){
-    if(e.projectile)trails.event(e)
+    const origin=e.type==='mounted'?e.source:e.type==='launch'?e.id:null
+    const visual=origin&&displayedBore(models.get(origin)?.pose,e)
+    if(e.projectile)trails.event(e,visual)
     if(e.type==='launch')return
     if(e.type==='splash')return waterFx.splash(e)
     const dist=hypot(me.x-e.x,me.z-e.z)
@@ -852,10 +854,20 @@ function* assembleView(canvas,options){
       return
     }
     if(e.type==='web'){webs.cast(e);return}
+    if(e.type==='airImpact'){
+      end.copy(e)
+      for(let i=0;i<cosmetics(9);i++){
+        const spark=streak(end,.21+i*.013,i%3?aqua:hot)
+        spark.moving=true
+        spark.mesh.scale.setScalar(.342)
+        spark.v.set(cos(i*2.4)*12,5+i*2,sin(i*2.4)*12)
+      }
+      blasts.emit({...e,micro:true,metal:!!e.targetId})
+      return
+    }
     if(e.type==='mounted'){
       if(e.voice==='bombDrop')return
-      const source=!e.escort&&models.get(e.source)?.pose
-      muzzle.copy(!e.forceBeam&&source&&['ufo','ufo2','hive'].includes(source.kind)?gunPose(source).muzzle:e)
+      muzzle.copy(visual?.muzzle??e)
       end.set(e.tx,e.ty,e.tz)
       if(e.forceBeam){forceLight(e);return}
       if(e.plasma){if(!previewed)plasmaFlash();return}
@@ -870,21 +882,12 @@ function* assembleView(canvas,options){
         }
       }
       if(e.preview||e.projectile)return
-      if(e.airCannon&&e.burst){
-        // A short fan of hot fragments remains readable from a high pass.
-        for(let i=0;i<cosmetics(7);i++){
-          const spark=streak(end,.21+i*.013,hot)
-          spark.moving=true
-          spark.mesh.scale.setScalar(.19)
-          spark.v.set(cos(i*2.4)*9,5+i*2,sin(i*2.4)*9)
-        }
-      }
       if(e.burst)blasts.emit({x:e.tx,y:e.ty,z:e.tz,radius:e.burst,material,metal:!!e.targetId,micro:true,airCannon:e.airCannon})
       // Confirm the actual authoritative endpoint once, even on a local preview.
       const length=muzzle.distanceTo(end)
       const ray=streak(muzzle,e.pulse?.067:.05,e.pulse?hot:flash),line=ray.mesh
-      if(e.pulse&&!e.escort)ray.anchor={source:e.source,x:e.tx,y:e.ty,z:e.tz}
-      const width=e.airCannon?.07:e.pulse?.118:e.voice==='mountedMG'||e.voice==='chain'?.043:.035
+      if(!e.escort&&e.source)ray.anchor=e
+      const width=e.pulse?.118:e.voice==='mountedMG'||e.voice==='chain'?.043:.035
       line.scale.set(width,width,length)
       line.lookAt(end)
       line.position.lerp(end,.5)
@@ -1155,10 +1158,10 @@ function* assembleView(canvas,options){
         }
       }
       if(bracket){
-        const id=(!fighter(mount?.kind)||aim)&&mount?.target
+        const id=mount?.target
         const subject=id&&(cars.get(id)??craft.get(id))
         if(subject)mark.copy(lockPoint(subject)).project(camera)
-        const visible=!!(me.hp&&missileMode(mount?.kind,mount?.coax,aim)&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
+        const visible=!!(me.hp&&missileMode(mount?.kind,mount?.coax)&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
         if(bracket.hidden===visible)bracket.hidden=!visible
         if(visible){
           positionMarker(bracket,(1+mark.x)*50,(1-mark.y)*50)
@@ -1240,9 +1243,9 @@ function* assembleView(canvas,options){
         const gun=gunOf(station)
         const status=rig.impact&&!gun.bomb?'切換機腹航彈中':gun.bomb?(station.grounded||station.y-ground(station.x,station.z,station.y)<3?'離地 3 公尺解鎖':'向下投放'):!clear?'砲口受阻':station.limited?'角度受限':station.trackError>.018?'追蹤中':sight.obstructed?'彈道受阻':'已對準'
         const hit=plate&&plate.heat==null?'　'+plate.text:''
-        const missile=missileMode(station.kind,station.coax,aim)
+        const missile=missileMode(station.kind,station.coax)
         const heavy=missile||gun.interval&&!gun.unlimited
-        const capacity=missile?magazine.clip:gun.clip??magazine.clip
+        const capacity=gun.clip??magazine.clip
         const count=station.rounds??capacity
         const wait=heavy&&station.gunWait>0?(gun.capacitor?'冷卻 ':count?'間隔 ':'裝填 ')+station.gunWait.toFixed(1)+' 秒':status
         const caption=(view.magnification>1?+view.magnification.toFixed(1)+'×　':'')+(missile&&!fighter(station.kind)?station.kind==='skycar'?'輕型導彈':'追蹤飛彈':gun.name)+' '+(gun.capacitor?'':heavy?gun.venom?count+' / '+gun.clip:count+'/'+capacity:'∞')+'　'+wait+hit
@@ -1318,6 +1321,7 @@ function* assembleView(canvas,options){
             }
             heard.set(a.id,a.action)
           }
+          if(a.airCannon)continue // the pooled luminous trail is the projectile
           const self=a.id===me.id,item=key==='items'
           const dx=a.x-camera.position.x,dz=a.z-camera.position.z,d2=dx*dx+dz*dz
           const entry=models.get(a.id)
@@ -1522,9 +1526,10 @@ function* assembleView(canvas,options){
         // Keep the confirmed impact fixed while the local predicted hull
         // continues to move through the short persistence of the pulse.
         const a=s.anchor,source=models.get(a.source)?.pose
-        if(source?.kind==='ufo'||source?.kind==='hive'){
-          muzzle.copy(gunPose(source).muzzle)
-          end.set(a.x,a.y,a.z)
+        const pose=displayedBore(source,a)
+        if(pose){
+          muzzle.copy(pose.muzzle)
+          end.set(a.tx,a.ty,a.tz)
           s.mesh.position.copy(muzzle)
           s.mesh.lookAt(end)
           s.mesh.scale.z=muzzle.distanceTo(end)

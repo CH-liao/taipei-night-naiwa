@@ -27,7 +27,7 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
   assert.equal(flightKeys(kind,k=>k==='Space').fire,false)
   assert.equal(flightKeys(kind,k=>k==='ControlRight').jump,true)
   if(helicopter(kind))run(90,['KeyW'])
-  run(99,['KeyW','ControlLeft'])
+  run(['jet','mirage','vtol','stealth'].includes(kind)?198:99,['KeyW','ControlLeft'])
   assert.ok(v.y>1&&v.speed>1,JSON.stringify([v.y,v.speed]))
   run(8,['KeyW'],.4)
   assert.ok(yaw>.001)
@@ -43,7 +43,7 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test('flight envelope an
   if(kind==='jet'||craftSpecs[kind].runway){
     run(1,['KeyX','KeyW','ControlLeft'])
     assert.ok(v.grounded&&!v.boost&&v.charge===1)
-    run(120,['KeyW','ControlLeft'])
+    run(198,['KeyW','ControlLeft'])
     assert.ok(!v.grounded)
   }
   run(1,['KeyX','KeyW'])
@@ -127,7 +127,7 @@ for(const [kind,s] of Object.entries(craftSpecs))test('wall or bank deflects the
 for(const kind of ['hovercar','hoverbike','skycar','jetpack']){
   test(kind+' · speed ceiling through takeoff, strafe, nitro and landing',()=>{
     for(const upgraded of [false,true]){
-      const v=parkedCraft({kind,x:kind==='skycar'?320:340,y:0,z:-940,yaw:Math.PI/2},1)
+      const v=parkedCraft({kind,x:kind==='skycar'?320:340,y:0,z:kind==='skycar'?-952:-940,yaw:Math.PI/2},1)
       if(upgraded)Object.assign(v,{kit:2048,mod:2})
       const cruise={z:1,flight:true}
       const step=input=>navigate(v,input,dt,[],(speed,body,landing)=>assert.ok(landing,'unexpected wall'),()=>true)

@@ -1,4 +1,4 @@
-import {hardpoints,boreLength} from './mount-data.js'
+import {hardpoints,boreLength,sternPivot} from './mount-data.js'
 import * as T from 'three'
 import {parts,carbon,dark,steel,chrome,ice,white,red,cyan,enamel,disc,hull,outline,seat,sides,steps,sin,cos,Y,PI} from './utility-kit.js'
 import {stencil} from './night-road.js'
@@ -52,6 +52,9 @@ function frigate(m,part,panes){
   part('radar',radar,[0,11.543,-1.653])
   for(const z of [11,-9]){
     disc(m,navy,0,2.63,z,4.076,.94,4.076)
+    const pivot=z<0?sternPivot:hardpoints.frigate[1],height=pivot-3.88
+    disc(m,steel,0,3.04+height/2,z,3.18,height,3.18)
+    disc(m,navy,0,3.04+height,z,3.84,.287,3.84)
     const turret=parts(),barrel=parts()
     hull(turret,grey,[[-1.78,1.276,-1,.18],[-1.111,1.888,-1,.776],
       [.707,1.714,-1,.68],[1.726,1.227,-.771,.252]],0,.337)
@@ -59,7 +62,7 @@ function frigate(m,part,panes){
     for(const j of sides)turret.add(steel,j*.762,.788,-.433,.429,.12,.843)
     for(const [d,w,l,c] of [[.93,.461,1.61,slate],[2.428,.297,1.613,steel],[3.278,.414,.57,carbon],[3.545,.218,.05,dark]])
       disc(barrel,c,0,0,d,w,l,w,Y)
-    part('battery',turret,[0,hardpoints.frigate[1],z]);part('bore',barrel,[0,hardpoints.frigate[1],z])
+    part('battery',turret,[0,pivot,z]);part('bore',barrel,[0,pivot,z])
   }
   const pad=-14.455
   m.skin(yellow,steps(48,t=>[2.54,2.711].map(r=>[r*sin(2*PI*t),2.267,pad+r*cos(2*PI*t)])))
@@ -159,7 +162,7 @@ export function articulate(m,v){
   m.rotation.y=yaw
   if(m.name==='bore'){
     m.rotation.order='YXZ'
-    m.position.set(1.27*sin(yaw),hardpoints.frigate[1],z+1.27*cos(yaw))
+    m.position.set(1.27*sin(yaw),m.userData.base[1],z+1.27*cos(yaw))
     m.rotation.x=active?-(v.elevation||0):-.078
     m.scale.z=active?boreLength(v)/hardpoints.frigate[4]:1
     m.visible=m.scale.z>0

@@ -221,7 +221,7 @@ function drive(w,b,t,d,covered){
     crouch=height>28&&v.y>altitude+5
     heading+=b.side*clamp((86-d)/30,0,1.6)
     z=v.grounded?1:d>75?.9:.34
-    aim=k==='hoverbike'&&!!t.vehicle
+    coax=aim=k==='hoverbike'&&!!t.vehicle
   }else{
     heading+=b.side*(covered?1.1:clamp((75-d)/20,0,2))
     z=d<27?-.5:d>65||covered?1:.5

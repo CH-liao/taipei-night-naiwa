@@ -196,7 +196,7 @@ function range(kind){
   w.craft=craftSpecs[kind]?[v]:[]
   w.npcs=[]
   Object.assign(v,{x:300,y:0,z:-940,yaw:PI/2})
-  Object.assign(target,{x:kind==='skyfort'?343:330,y:0,z:-940,yaw:0})
+  Object.assign(target,{x:kind==='skyfort'||kind==='hive'?343:330,y:0,z:-940,yaw:0})
   if(kind==='frigate'){
     Object.assign(v,{x:-1148,z:536})
     Object.assign(target,{x:-1098,z:536})
@@ -207,7 +207,7 @@ function range(kind){
   const pitch=atan2(.705-joint.y,hypot(target.x-joint.x,target.z-joint.z))
   for(let i=0;i<50+Math.ceil((stations[kind].gun.delay||0)*30);i++)tick({yaw,pitch,fire:i===24,seq:i+1})
   const shots=w.events.filter(e=>e.type==='mounted'&&e.source===v.id)
-  const hit=w.events.find(e=>e.type==='boom'&&e.projectile===shots[0]?.projectile)
+  const hit=w.events.find(e=>(e.type==='boom'||e.type==='airImpact')&&e.projectile===shots[0]?.projectile)
   const plates=w.events.filter(e=>e.type==='plate'&&e.target===target.id)
   const shot=shots[0]
   const web=w.events.find(e=>e.type==='web'&&e.projectile===shot?.projectile)

@@ -6,7 +6,7 @@ import {flies} from './public/flight-input.js'
 import {forceShot,sortie} from './mother-ship.js'
 import {endDecoys,interceptDecoy} from './mirage.js'
 import {formation} from './public/formation.js'
-import {defaultGunRange,fangRack,magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
+import {defaultGunRange,fangRack,magazine,seeker,fighter,bomb,bombRelease,direction,gunOf,gunSeat,guided,missileMode,reloadable,isGunner,hasSecondary,stations,traverse,validSightOffset,saucer} from './public/gunnery.js'
 
 export {vehicleArmor as armor,absorption} from './vehicle-armor.js'
 
@@ -31,8 +31,8 @@ export function mountedInput(p,i,raw){
   i.optical=direction(i.yaw,i.pitch)
   if(p.kind==='b2')i.bombSight=raw.bombSight===true
   i.coax=hasSecondary(p.kind)&&raw.coax===true
-  const missile=missileMode(p.kind,i.coax,i.aim)
-  if(missile&&i.aim)i.lockRay={yaw:i.yaw,pitch:i.pitch,aim:true}
+  const missile=missileMode(p.kind,i.coax)
+  i.lockRay=missile&&!raw.wheel&&!raw.safe?{yaw:i.yaw,pitch:i.pitch,aim:true}:null
   if(saucer(p.kind)&&Array.isArray(raw.aimOffset)){
     const [a,b,inward]=raw.aimOffset
     // Accept only a bearing. Position, cover, reach and hits stay authoritative.
@@ -94,12 +94,11 @@ export function confirmArmor(world,v,owner,before,heat){
   if(loss>0)world.events.push({type:'plate',id:owner.id,target:v.id,damage:loss,broken:!!v.destroyed,...(heat!=null&&{heat})})
 }
 // Use one absolute deadline even if flightLock and stationStep run in the same tick.
-// The bike rocket rack is independent from its lock-on missiles. Other
-// vehicles keep their heavy slot even while firing an unlimited sidearm.
+// Keep the heavy slot ticking while the player fires an unlimited sidearm.
 function heavyWeapon(v){
   if(v.kind==='fang')return fangRack
   if(v.kind==='b2')return bomb
-  if(fighter(v.kind)||v.kind==='skycar'||v.kind==='hovercar'||v.kind==='hoverbike'&&v._.inputSeeker)return seeker
+  if(guided(v.kind))return seeker
   return stations[v.kind]?.gun
 }
 function refreshMagazine(world,v){
@@ -131,16 +130,6 @@ function refreshMagazine(world,v){
     return
   }
   const rack=heavyWeapon(v),clip=rack?.clip??magazine.clip
-  if(v.kind==='hoverbike'&&v._.rack!==rack){
-    const slots=v._.racks??=new Map()
-    if(v._.rack)slots.set(v._.rack,{rounds:v.rounds,ready:v._.heavyReady,span:v.gunSpan,slot:v.reloadSlot})
-    const next=slots.get(rack)
-    v.rounds=next?.rounds??clip
-    v._.heavyReady=next?.ready??0
-    v.gunSpan=next?.span??0
-    v.reloadSlot=next?.slot??null
-    v._.rack=rack
-  }
   v.rounds??=clip
   v._.heavyReady??=world.time+(v.gunWait||0)
   v.gunWait=Math.max(0,v._.heavyReady-world.time)
@@ -150,12 +139,26 @@ function refreshMagazine(world,v){
     if(!v.rounds)v.rounds=clip
   }
 }
+export function reloadMounted(world,p,v){
+  if(!isGunner(v,p)||v.linkPilot||v.expired||v.seats[gunSeat(v)]!==p.id)return
+  const gun=gunOf(v)
+  if(!reloadable(gun))return
+  refreshMagazine(world,v)
+  if(!v.rounds||v.rounds>=gun.clip)return
+  const ready=world.time+gun.reload
+  if(gun.venom)Object.assign(v._.venom,{rounds:0,ready})
+  else{
+    v.rounds=0
+    v._.heavyReady=ready
+    v.gunSpan=gun.reload
+    v.reloadSlot='rounds'
+  }
+  refreshMagazine(world,v)
+}
 export function spendHeavy(world,v,weapon=heavyWeapon(v)){
-  if(v.kind==='hoverbike')v._.inputSeeker=weapon===seeker
   refreshMagazine(world,v)
   if(v.gunWait)return false
   v.rounds--
-  // The rocket rack and seeker both reach this point only on discharge.
   if(v.kind==='hoverbike'){
     v.bikeFiring=true
     limitTravel(v,boostedLimit(v))
@@ -232,7 +235,6 @@ export function stationStep(world,v,bodies,dt){
   if(!Number.isFinite(i.yaw)||world.time-m.last>.6||m.offlineSince!==undefined)return
   v.coax=!!i.coax&&hasSecondary(v.kind)
   const gun=gunOf(v)
-  if(v.kind==='hoverbike')v._.inputSeeker=!!i.aim
   if(v.kind==='hive'||v.kind==='spider'||v.kind==='railtank'||v.kind==='hoverbike')refreshMagazine(world,v)
   if(v.coax)v.belt=gun.clip
   const near=bodies.filter(b=>b!==v&&Math.abs(b.x-v.x)<22&&Math.abs(b.z-v.z)<22)
@@ -245,7 +247,7 @@ export function stationStep(world,v,bodies,dt){
     }
   }else if(v._.nextPort!=null)v.port=v._.nextPort
   const pose=traverse(v,(saucer(v.kind)||v.kind==='salvo'||fighter(v.kind)&&!i.coax)&&press?press:i,v._.servo??={},dt,near,world.poles)
-  if(missileMode(v.kind,v.coax,i.aim))return
+  if(missileMode(v.kind,v.coax))return
   const fire=press||i.fire
   if(!fire||v.ignition===false)return
   if(gun.bomb){
@@ -297,6 +299,7 @@ export function stationStep(world,v,bodies,dt){
 function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
   if(v.kind==='salvo'||v.kind==='fang'||v.kind==='gunship')v._.nextPort=((v.port||0)+1)%(v.kind==='salvo'?12:2)
   if(v.kind==='ufo'||v.kind==='ufo2')v.firingDisc=true
+  if(v.kind==='hoverbike'&&!v.bikeFiring){v.bikeFiring=true;limitTravel(v,boostedLimit(v))}
   const {muzzle}=pose
   let {dir}=pose
   if(gun.spread){
@@ -316,13 +319,14 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
   v.recoil=v.coax?.12:1
   p.protect=0
   const e={type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,trigger:press?.trigger??i.trigger,
-    voice:gun.voice,...(gun.airCannon&&{airCannon:true}),...(v.kind==='ufo'&&{pulse:true}),...muzzle,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z}
+    ...(v.port!=null&&{port:v.port}),voice:gun.voice,...(gun.airCannon&&{airCannon:true}),...(v.kind==='ufo'&&{pulse:true}),...muzzle,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z}
   world.events.push(e)
-  if(gun.radius){
+  if(gun.radius||gun.airCannon){
     const g={vx:dir.x*gun.speed,vy:dir.y*gun.speed,vz:dir.z*gun.speed,id:'g'+world.nextId++,kind:'rocket',weapon:20,by:p.id,source:v.id,...muzzle,
       ...(gun.web&&{web:true}),...(gun.venom&&{venom:true}),yaw:Math.atan2(dir.x,dir.z),pitch:Math.asin(Math.min(1,Math.max(-1,dir.y))),
       fuse:(gun.range??defaultGunRange)/gun.speed,_:{owner:p,mount:v.kind,dir,gun}}
     if(gun.voice==='chain')g.chain=true
+    if(gun.airCannon){g.airCannon=true;g._.platform=v}
     if(gun.skyStrike)e.skyStrike=g.skyStrike=true
     if(gun.salvoRocket)e.salvoRocket=g.salvoRocket=true
     if(gun.tankShell)e.tankShell=g.tankShell=true
@@ -342,16 +346,20 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
       e.burst=gun.burstRadius
       burstImpact(world,gun,p,v,target,end,dir,bodies)
     }
-    if(target?.seats){
-      const before=vehicleHealth(target)
-      let structural=gun.airStructure&&!target.grounded&&flies(target.kind)?gun.airStructure:gun.structure
-      if(gun.melt&&!target.destroyed){
-        const heat=pulseHeat(world,v,p,target,gun,dt)
-        e.heat=Math.round(heat*100)
-        structural+=gun.melt*heat*heat
-      }
-      world.dent(target,gun.damage,p,end,'bullet',structural,false,{mount:v.kind,armament:gun.name})
-      confirmArmor(world,target,p,before,e.heat)
-    }else if(target)world.hurt(target,gun.damage*glass,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end,mount:v.kind,armament:gun.name})
+    applyGunHit(world,gun,p,v,target,end,dir,part,glass,dt,e)
   }
+}
+
+export function applyGunHit(world,gun,p,v,target,end,dir,part,glass,dt,e){
+  if(target?.seats){
+    const before=vehicleHealth(target)
+    let structural=gun.airStructure&&!target.grounded&&flies(target.kind)?gun.airStructure:gun.structure
+    if(gun.melt&&!target.destroyed){
+      const heat=pulseHeat(world,v,p,target,gun,dt)
+      e.heat=Math.round(heat*100)
+      structural+=gun.melt*heat*heat
+    }
+    world.dent(target,gun.damage,p,end,'bullet',structural,false,{mount:v.kind,armament:gun.name})
+    confirmArmor(world,target,p,before,e?.heat)
+  }else if(target)world.hurt(target,gun.damage*glass,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end,mount:v.kind,armament:gun.name})
 }

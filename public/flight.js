@@ -343,10 +343,12 @@ export function touchdown(v,sink){
   }
   const exposed=part==='belly'||part==='wing'
   const angle=max(0,abs(v.pitch)-.15)*3.2+max(0,abs(v.bank)-.11)*4.8
-  const severity=sink+angle+(exposed?4.1:0)+(1-gear)*2.4+abs(v.lateral)*.45
+  // Grade normal load separately from runway speed and crosswind drift.
+  const severity=sink+angle+(exposed?4.1:0)+(1-gear)*2.4+min(4,abs(v.lateral)*.23)
+  const fatal=sink>=23||sink>=15&&(abs(v.pitch)>.61||abs(v.bank)>.83)
   const landing=severity<=3.6?'buffer':severity<5.6?'scrape':
-    severity<9?'hard':severity<16.6?'heavy':'crash'
-  const loss=landing==='crash'?1:landing==='buffer'?0:min(.94,((severity-2.8)/14)**1.62)
+    severity<11?'hard':fatal?'crash':'heavy'
+  const loss=landing==='crash'?1:landing==='buffer'?0:min(.8,((severity-3.5)/22)**1.7)
   return {x:v.x+x*cos(v.yaw)+z*sin(v.yaw),z:v.z+z*cos(v.yaw)-x*sin(v.yaw),
     clearance:max(0,-low),gear,part,landing,damage:Math.ceil(craftStats[v.kind].hp*loss)}
 }
@@ -463,15 +465,19 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
     const priorVy=v.vy
     if(extra)fleetControls(v,guided,h,ceiling,surface)
     else controls(v,guided,h,ceiling,surface)
-    // A controlled vertical approach can flare, but cannot cancel a late
-    // high-speed impact. Fixed wings retain their stall and gear rules.
-    if(guided?.crouch&&v.vy<0&&!fixedWing(v.kind)&&!boat&&!magnet&&
-      surface>ground(v.x,v.z,v.y)+.1&&hypot(v.speed,v.lateral)<6){
+    // A flare can only recover as much speed as the lift available over
+    // the remaining distance. A late dive still reaches the surface at speed.
+    if(guided&&!v.grounded&&!boat&&!magnet&&v.vy<0&&!v.roll&&!v.stall&&v.ignition!==false){
       const gap=max(0,v.y-surface)
-      const lift=disc?75:(craftTune(v).thrust||21)*.9
-      const descent=Math.sqrt(2.3**2+2*lift*max(0,gap-1.2))
-      v.vy=max(v.vy,min(-descent,priorVy+lift*h))
-      if(gap<3)v.pitch*=Math.exp(-h*24*(1-gap/3))
+      const lift=combatJet?38:fixedWing(v.kind)?14:disc?66:16
+      const sink=Math.sqrt(2.7**2+2*lift*max(0,gap-2.1))
+      if(-v.vy>sink)v.vy=max(v.vy,min(-sink,priorVy+lift*h))
+      if(gap<6&&v.vy> -12){
+        const trim=Math.exp(-h*14*(1-gap/6))
+        v.pitch*=trim
+        v.bank*=trim
+        v.lateral*=trim
+      }
     }
     if(thrust){
       const cap=v.grounded&&!v.vy?2*cruise:min(airLimit,2*cruise)

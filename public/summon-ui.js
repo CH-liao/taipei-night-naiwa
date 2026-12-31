@@ -233,7 +233,7 @@ export function craftPicker(root,panel,dialog,request,notify){
       // Keep reading and keyboard order identical to the visible grid.
       if(!items)for(const kind of page.models)list.append?.(menu.rows[callModels.indexOf(kind)])
       help.textContent=items?'':
-        page.models.includes('hovercar')?'懸浮跑車可用右鍵或 L 鎖定，左鍵發射。':
+        page.models.includes('hovercar')?'懸浮跑車滾輪切換導彈，自動鎖定玩家載具，左鍵發射。':
         page.models.includes('ufo')?'UFO 連擊熔甲。UFO（2）發射後冷卻約 5 秒，黑洞形成後 2 秒引爆。':''
       list.scrollTop=choices.scrollTop=0
       paint()

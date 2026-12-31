@@ -24,13 +24,15 @@ function drop(kind,altitude,sink,extra={}){
   return {v,p,hit:contacts[0]}
 }
 
-test('actual descent controls damage all three craft on a full descent; light arrivals absorb the vertical load',()=>{
+test('a controlled descent flares before touchdown, but a late vertical impact is lethal',()=>{
   for(const [kind,speed] of [['heli',10],['hoverbike',13],['jet',30]]){
     const {v,hit}=drop(kind,31,5)
-    assert.ok(v.hp<craftStats[kind].hp)
-    assert.ok(Math.abs(hit.speed-speed)<.01)
-    assert.equal(hit.landing,kind==='jet'?'crash':'heavy')
-    if(kind==='jet')assert.ok(hit.gear<1)
+    assert.ok(hit.speed<speed&&hit.speed<4,kind+' flare '+hit.speed)
+    assert.equal(hit.damage,0,kind+' '+hit.part)
+    assert.equal(v.hp,craftStats[kind].hp)
+    const crash=drop(kind,.35,30)
+    assert.equal(crash.hit.landing,'crash')
+    assert.equal(crash.v.hp,0)
     const soft=drop(kind,.06,2)
     assert.equal(soft.hit.landing,'buffer')
     assert.equal(soft.hit.damage,0)

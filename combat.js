@@ -3,7 +3,7 @@ import {flies} from './public/flight-input.js'
 import {steerLink,endLink} from './deck-link.js'
 import {interceptDecoy,endDecoys} from './mirage.js'
 import {formationPoint} from './public/formation.js'
-import {spendHeavy,paneHits,confirmArmor} from './mounted-guns.js'
+import {spendHeavy,paneHits,confirmArmor,applyGunHit,burstImpact} from './mounted-guns.js'
 import {bombGravity,missileFor,fighterMissile,guided,fighter,seeker,gunPose,barrelClearance} from './public/gunnery.js'
 import {WEAPON,riderWeapon,isMelee,isGun,isLauncher,smokeBetween,dispersion,reloadDuration,fireInterval,fistHoldDelay} from './public/arsenal.js'
 import {resetFleetCondition} from './summon-system.js'
@@ -486,11 +486,22 @@ export class Combat {
       }
       const peers=g.source?this.vehicles.concat(this.craft).filter(v=>v.id!==g.source):null
       const contact=rewind?rewind.trace(p,g,d,step):peers?traceScene(p,g,d,step,peers,this.actors.filter(a=>a.vehicle!==g.source),null,this.poles):this.trace(p,g,d,step)
-      const {target,end}=interceptDecoy(this,g.source??p?.id,g,d,contact)
-      paneHits(this,g,end,peers??this.vehicles,{craft:peers?null:this.craft,rewind})
-      const impact=target||separation(end,g)<step-1e-6
+      const {target,end,part,post}=interceptDecoy(this,g.source??p?.id,g,d,contact)
+      const glass=paneHits(this,g,end,peers??this.vehicles,{craft:peers?null:this.craft,rewind})
+      const impact=target||post||separation(end,g)<step-1e-6
       g.fuse=down(g.fuse,dt)
       if(!impact&&g.fuse){Object.assign(g,end);return true}
+      if(g.airCannon){
+        // No detonation at range expiry. Sweep each leg once, using the
+        // same direct-hit and splash rules as the other mounted cannons.
+        if(impact){
+          const v=g._.platform
+          this.events.push({type:'airImpact',airCannon:true,projectile:g.id,...end,burst:w.burstRadius,targetId:target?.id})
+          burstImpact(this,w,p,v,target,end,d,peers)
+          applyGunHit(this,w,p,v,target,end,d,part,glass,dt)
+        }
+        return false
+      }
       if(g.remote)endLink(g._.hull)
       direct=target
       ignite=!!(g.bomb&&impact&&!direct&&d.y<0)
@@ -594,7 +605,10 @@ export class Combat {
     if(a?.kind==='mirage'&&a.wingLeft>0)return false
     if(!pilot||!a?.seats||!a.hp||a.destroyed||smokeBetween(this.projectiles,pilot,lockPoint(a)))return false
     const protectedPeer = p => p && (p.jam || (pilot.team && pilot.team === p.team))
-    return !a.seats.some(id => protectedPeer(this.players.get(id)))
+    return a.seats.some(id=>{
+      const occupant=this.players.get(id)
+      return occupant?.hp&&!occupant.bot&&!occupant.role&&occupant!==pilot&&occupant.vehicle===a.id&&occupant._?.offlineSince===undefined
+    })&&!a.seats.some(id=>protectedPeer(this.players.get(id)))
   }
 
   threats() {
@@ -640,12 +654,11 @@ export class Combat {
     if(pilot?.rideGun||pilot?._.offlineSince!==undefined||pilot&&this.time-pilot._.last>.6)pilot=null
     const input = pilot?._.input
     const jet=fighter(v.kind)
-    const fire = !!pilot?._.launch||(jet?input?.coax:input?.aim)&&input.fire
+    const fire = !!input?.coax&&(pilot._.launch||input.fire)
     if (pilot) pilot._.launch = false
     const origin = eyes(v, .88)
-    const target = pilot && acquire(v, origin, jet?(input?.aim&&input.coax?input.lockRay:null):input?.lockRay??input, null, bodies,
-      a => this.canLock(pilot, a),
-      a => a.seats.some(id=>id&&id!==pilot.id&&this.players.get(id)?.vehicle===a.id)?2:a.seats.some(Boolean)?1:0)
+    const target = pilot && acquire(v, origin, input?.coax?input.lockRay:null, null, bodies,
+      a => this.canLock(pilot, a))
     const id = target?.id ?? null
     const event = (type, projectile) => this.events.push({
       type, id: v.id, by: pilot?.id, target: v.target, projectile, ...origin
@@ -656,7 +669,7 @@ export class Combat {
       v.lock = 0
     }
     if (target && v.lock < 1) {
-      v.lock = min(1, v.lock + dt / (jet?.55:.85))
+      v.lock = min(1, v.lock + dt / (jet?.055:.085))
       if (v.lock === 1) event('locked')
     }
     // No acquired target means a ballistic launch. Never let the missile
@@ -686,20 +699,20 @@ export class Combat {
     const m = g._
     dt=min(dt,m.life)
     m.life -= dt
-    if(target?.kind==='mirage'&&target.wingLeft>0){
+    if(target?.kind==='mirage'&&target.wingLeft>0&&this.canLock(pilot,target)){
       // Commit an incoming seeker to a single decoy. It can still hit
       // intervening geometry or another craft during the swept movement.
       m.ghost??=Number(g.id.replace(/\D/g,''))%3
       const bait=formationPoint(target,m.ghost)
       if(Math.hypot(g.x-bait.x,g.z-bait.z,g.y-bait.y)<4){endDecoys(this,target);m.life=0;g.target=null}
     }else if(m.ghost!=null)g.target=null
-    if (target?.hp && !target.vehicle && !target.protect && g.target && (m.ghost!=null||this.canLock(pilot, target))) {
+    if (target?.hp && !target.vehicle && !target.protect && g.target && this.canLock(pilot,target)) {
       let next = bearing(g, m.ghost!=null?formationPoint(target,m.ghost):lockPoint(target))
       // Blend the game projectile's heading, then sweep its whole travelled
       // segment. The selected target cannot override an intervening collider.
       // Breaking the tracking cone leaves the shot coasting on its last heading.
       const aligned=m.dir.x*next.x+m.dir.y*next.y+m.dir.z*next.z
-      const cone=m.fighter?.72:m.thermal?.82:.62
+      const cone=m.fighter?.75:m.thermal?.84:.65
       if(m.ghost==null&&(aligned<cone||m.thermal&&traceWall(g,next)<next.dist))g.target=null
       if(m.fighter&&g.target&&m.ghost==null&&target.speed){
         // Check visibility against the current hull, then lead the game sprite.
@@ -711,7 +724,7 @@ export class Combat {
         const point=lockPoint(target)
         next=bearing(g,{x:point.x+vel.x*lead,y:point.y+vy*lead,z:point.z+vel.z*lead})
       }
-      const response=m.fighter?6.4:m.thermal?3.5:9.4
+      const response=m.fighter?5.8:m.thermal?3.2:8.5
       const u=g.target?1-Math.exp(-dt*response):0
       const x = m.dir.x + u * (next.x - m.dir.x)
       const y = m.dir.y + u * (next.y - m.dir.y)

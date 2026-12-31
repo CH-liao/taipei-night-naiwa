@@ -1,6 +1,6 @@
 import {qualityName} from './quality.js'
 import {flightKeys,flies,hasVerticalControl} from './flight-input.js'
-import {gunOf,isGunner,canMagnify,guided,hasSecondary,missileMode,fighter} from './gunnery.js'
+import {equipmentKey,gunOf,isGunner,canMagnify,hasSecondary,missileMode,fighter} from './gunnery.js'
 import {WEAPON,isMelee,isGun,isSniper,scopedRifle,fireInterval,fistHoldDelay,categoryOf,groups} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
@@ -639,6 +639,7 @@ function eventEffect(e){
       text:label+' −'+Math.round(e.damage)}
     return
   }
+  if(e.type==='airImpact')return scene.effect(e,me)
   if(e.type==='mounted'){
     if(e.id===me.id&&me.kind==='jetpack'&&me.vehicle===e.source){
       view.kickX=(view.kickX||0)+(Math.random()-.5)*.006
@@ -707,7 +708,7 @@ function eventEffect(e){
     else scene.effect(e,me)
     play(e.type==='burst'?'boom':'launch',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/70))
   }
-  if(e.by===me.id&&(!fighter(me.kind)||view.aim)&&(e.type==='locked'||e.type==='lost')){
+  if(e.by===me.id&&coax&&(e.type==='locked'||e.type==='lost')){
     notify(e.type==='locked'?'目標鎖定　左鍵發射':'失去鎖定')
     sound(e.type)
   }
@@ -801,8 +802,7 @@ window.addEventListener('wheel',e=>{
     e.preventDefault()
     if(view.bombSight||!mountedStep(e))return
     coax=!coax
-    if(guided(body.kind)&&!fighter(body.kind))view.aim=false
-    notify(fighter(body.kind)&&coax?'熱追蹤導彈 · 按住右鍵鎖定，左鍵直射':gunOf({...body,coax}).name+' · 左鍵開火')
+    notify(missileMode(body.kind,coax)?'追蹤導彈 · 自動鎖定玩家載具，左鍵發射':gunOf({...body,coax}).name+' · 左鍵開火')
     input()
     return
   }
@@ -833,7 +833,7 @@ window.addEventListener('wheel',e=>{
 const held=k=>keys.has(k)
 const piloting=()=>me?.hp&&me.vehicle&&me.seat===0&&hasVerticalControl(me.kind)
 const flightModifier=e=>piloting()&&e.ctrlKey&&!e.altKey&&!e.metaKey
-const pilotKeys=new Set(['KeyW','KeyS','KeyA','KeyD','Space','KeyX','ShiftLeft','KeyC','KeyR'])
+const pilotKeys=new Set(['KeyW','KeyS','KeyA','KeyD','Space','KeyX','ShiftLeft','KeyC','KeyE','KeyR'])
 const shifts=new Set()
 // A chrome shortcut can be handled before the page ever sees W. Offer the
 // browser's own close confirmation only while that risky chord is in use.
@@ -927,7 +927,7 @@ function input(press=false,safe=false){
     if(safe===true)packet.safe=true
     if(press===true&&packet.fire&&me.vehicle&&view.mountSight){
       const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
-      if(isGunner(v,me)&&v.ignition!==false&&!missileMode(v.kind,coax,packet.aim)&&
+      if(isGunner(v,me)&&v.ignition!==false&&!missileMode(v.kind,coax)&&
         view.mountSight.ready&&view.mountSight.id===v.id){
         if(v.kind==='ufo'||v.kind==='ufo2'||v.kind==='hive'){
           packet.yaw=view.mountSight.yaw
@@ -1044,7 +1044,7 @@ document.addEventListener('keydown',e=>{
     if(!e.repeat)act('equipment','launch')
     return
   }
-  if(view.linkActive&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','KeyR','KeyH'].includes(code))return
+  if(view.linkActive&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','KeyE','KeyR','KeyH'].includes(code))return
   if(code==='KeyU'){
     const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
     if(me.swimming||me.parachute||me.rescue||v?.sinking||v?.roll||v?.destroyed||v?.stuck||v?.expired)
@@ -1098,7 +1098,6 @@ document.addEventListener('keydown',e=>{
   }
   if(code==='KeyZ'&&me.kind!=='excavator'){options.shoulder*=-1;save()}
   if(code==='KeyH'&&me.vehicle&&!view.aim)view.rear=true
-  if(code==='KeyL'&&!fighter(me.kind)&&guided(state.craft.get(me.vehicle)?.kind))view.aim=true
   if(code==='KeyQ'&&!me.vehicle&&isMelee(me.weapon))windup(true)
   if(code==='KeyI')copyInvite()
   if(code==='KeyE'&&!me.vehicle){
@@ -1118,7 +1117,7 @@ document.addEventListener('keydown',e=>{
       const op={KeyQ:held('ShiftLeft')?'-boom':'+boom',KeyZ:'+elbow',KeyX:'-elbow'}[code]
       if(op)act('equipment',op)
     }
-    if(code==='KeyE')act('equipment','mode')
+    if(code===equipmentKey(me.kind))act('equipment','mode')
     const names=['turret','boom','elbow','bucket']
     if(code==='Backslash'||me.kind==='excavator'&&code==='KeyR'){joint=(joint+1)%names.length;notify(['旋轉台','大臂','小臂','挖斗'][joint])}
     if(me.kind==='excavator'&&['BracketLeft','BracketRight','Minus','Equal'].includes(code))act('equipment',(code==='BracketLeft'||code==='Minus'?'-':'+')+names[joint])
@@ -1127,7 +1126,7 @@ document.addEventListener('keydown',e=>{
   if(code==='Backquote')act('jam')
   if(code==='KeyB')act('repair')
   if(code==='Semicolon')act('reset')
-  if(code==='KeyR'&&(!me.vehicle||me.rideGun))act('reload')
+  if(code==='KeyR'&&(!me.vehicle||me.rideGun||isGunner(state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle),me)))act('reload')
   if(code==='KeyG'&&!me.vehicle)act('drop')
   if(code==='KeyV'&&!me.vehicle){
     movement.roll?.(controls(),me,performance.now())
@@ -1179,7 +1178,6 @@ document.addEventListener('keyup',e=>{
     return
   }
   if(code==='KeyH')view.rear=false
-  if(code==='KeyL')view.aim=held('right')
   if(keys.delete(code))input()
 })
 canvas.oncontextmenu=e=>e.preventDefault()
@@ -1210,7 +1208,7 @@ canvas.onmousedown=e=>{
 document.addEventListener('mouseup',e=>{
   if(!me)return
   if(e.button===0)keys.delete('fire')
-  if(e.button===2){syncScope(view,null);if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=held('KeyL')&&!fighter(me.kind)&&guided(state.craft.get(me.vehicle)?.kind)}
+  if(e.button===2){syncScope(view,null);if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=false}
   if(e.button===1&&!document.pointerLockElement)look.reset(null,performance.now())
   if(!e.buttons){
     if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
@@ -1270,7 +1268,7 @@ function predict(dt,t){
   const v=flight??state.vehicles.get(me.vehicle)
   const optics=canMagnify(v,me)&&!view.rear&&!view.photo&&!panel.open&&!document.hidden
   const mag=view.magnification??1
-  view.magnification=!optics?1:held('KeyR')?Math.min(4,mag+18*dt):Math.max(1,mag-24*dt)
+  view.magnification=!optics?1:held('KeyE')?Math.min(4,mag+18*dt):Math.max(1,mag-24*dt)
   if(picker.held||picker.choosing)picker.frame(me,state,t)
   if(!picker.held&&!panel.open&&!document.hidden&&me.hp){
     if(held('fire'))previewGun(t)

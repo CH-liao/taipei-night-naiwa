@@ -6,7 +6,7 @@ import {weapons,reloadDuration,isGun} from './arsenal.js'
 export function loadFraction(me,view,now,station){
   if(me?.vehicle&&isGunner(station,me)){
     const gun=gunOf(station)
-    if((!gun?.interval||gun.unlimited)&&!missileMode(station.kind,station.coax,view.aim))return null
+    if((!gun?.interval||gun.unlimited)&&!missileMode(station.kind,station.coax))return null
     const slot='rounds'
     if(station.reloadSlot!==slot||station[slot]!==0||!station.gunSpan||!station.gunWait)return null
     const left=station.gunWait-Math.max(0,now-(view.received??now*1000)/1000)

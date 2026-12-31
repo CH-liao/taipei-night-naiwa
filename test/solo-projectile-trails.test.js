@@ -37,6 +37,11 @@ test('tank shells sweep near and far hulls, preserving blast, maximum range and 
 function endpoint(mesh,index,end,p){
   const data=mesh.instanceMatrix.array,j=16*index+(end?4:0)
   assert.ok(Math.hypot(data[j]-p.x,data[j+1]-p.y,data[j+2]-p.z)<.0001)
+  if(p.airCannon){
+    assert.ok(data[j+3]<-2&&data[j+3]>=-3)
+    assert.ok(data[j+11]>=.126&&data[j+11]<.252)
+    return
+  }
   if(p.plasma){
     assert.ok(data[j+3]<0&&data[j+3]>=-1)
     assert.ok(data[j+11]>.11&&data[j+11]<.24)
@@ -50,7 +55,7 @@ function endpoint(mesh,index,end,p){
 
 test('one guest fires each physical vehicle round and every guided launch mode from its real muzzle',()=>{
   const armed=Object.keys(stations)
-  const primary=armed.filter(k=>stations[k].gun.radius)
+  const primary=armed.filter(k=>stations[k].gun.radius||stations[k].gun.airCannon)
   const secondary=[...armed.filter(guided),'b2','spider','fang']
   for(const alternate of [false,true])for(const kind of alternate?secondary:primary){
     const w=new World(),p=w.add('solo','試飛員'),v=w.act(p.id,'callCraft',kind)
@@ -59,7 +64,7 @@ test('one guest fires each physical vehicle round and every guided launch mode f
     Object.assign(v,{x:485,y:air?28:0,z:-833,yaw:Math.PI/2,speed:15,grounded:false})
     w.board(p,v,0,true)
     for(let i=0;i<6;i++){
-      w.input(p.id,{fire:i===5,yaw:v.yaw,pitch:.02,coax:alternate&&(!missile||fighter(kind)),aim:missile})
+      w.input(p.id,{fire:i===5,yaw:v.yaw,pitch:.02,coax:alternate,aim:false})
       w.time+=dt
       stationStep(w,v,[v],dt)
       if(guided(kind))w.flightLock(v,p,[v],dt)
@@ -69,7 +74,7 @@ test('one guest fires each physical vehicle round and every guided launch mode f
     assert.equal(e.projectile,g.id)
     const fx=projectileTrails(),live=new Map([[g.id,g]])
     fx.event(e)
-    for(let i=0;i<4;i++){
+    for(let i=0;i<(g.airCannon?2:4);i++){
       assert.ok(w.projectileStep(g,dt))
       fx.update(dt,live)
       if(kind==='spider'){

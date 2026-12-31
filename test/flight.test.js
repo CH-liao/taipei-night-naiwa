@@ -41,8 +41,8 @@ for (const kind of Object.keys(craftStats)) test(kind + ' · production dock, bo
   const controls = { z:1, jump:kind!=='boat', x:0, speed:999, altitude:999, vy:999 }
   if(kind==='heli')go(w,90,{z:1})
   go(w, 20, controls)
-  if (kind === 'jet') assert.ok(v.grounded && v.speed > 8 && v.speed < 9)
-  go(w, kind==='jet'?80:kind==='boat'?12:20, controls)
+  if (kind === 'jet') assert.ok(v.grounded && v.speed > 7 && v.speed < 7.5)
+  go(w, kind==='jet'?155:kind==='boat'?12:20, controls)
   checkedPose(p,v)
   assert.ok(v.speed > 10 && v.rpm > .4)
   assert.ok(Math.hypot(v.x-home.x,v.z-home.z)>6)
@@ -207,10 +207,10 @@ function range() {
   w.board(q,target,0,true)
   return {w,p,v,q,target}
 }
-const aim={aim:true,yaw:0,pitch:0}
+const aim={coax:true,yaw:0,pitch:0}
 test('server rejects spoofed guidance, fires straight before lock, loses lock on occlusion, angular exit or release', () => {
   const {w,v,target:q}=range()
-  go(w,12,{...aim,target:q.id,lock:1,fire:true})
+  go(w,2,{...aim,target:q.id,lock:1,fire:true})
   assert.ok(v.lock>0&&v.lock<.5)
   assert.equal(w.projectiles.length,1)
   assert.equal(w.projectiles[0].target,null)
@@ -219,7 +219,7 @@ test('server rejects spoofed guidance, fires straight before lock, loses lock on
   go(w,1,{...aim,yaw:Math.PI})
   assert.equal(v.target,null)
   assert.ok(w.events.some(e=>e.type==='lost'&&e.target===q.id))
-  go(w,16)
+  go(w,27)
   q.x=0
   go(w,27,aim)
   assert.equal(v.lock,1)
@@ -266,7 +266,7 @@ test('two independent decoders see the lock, launch, turning bolt, damage and co
   }
   assert.ok(turn>1&&q.hp===0&&p.wanted>0)
   assert.equal(q.death.by,p.id)
-  for(const type of ['locked','launch','burst','kill'])assert.equal(events.filter(e=>e.type===type).length,1)
+  for(const type of ['locked','launch','burst','kill'])assert.equal(events.filter(e=>e.type===type).length,type==='locked'?2:1)
   assert.equal(w.projectiles.length,0)
   assert.ok(Math.abs(v.gunWait-(1-25*dt))<1e-8)
 })

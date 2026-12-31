@@ -131,12 +131,12 @@ for(const kind of ['ufo','ufo2'])test(kind+' confirmed discharge, one-second ram
   drive(true,0)
   assert.ok(v.speed<2)
 })
-for(const kind of ['mirage','hive'])test(kind+' E equipment, duration, cooldown and visuals',()=>{
+for(const kind of ['mirage','hive'])test(kind+' Q equipment, duration, cooldown and visuals',()=>{
   const {w,p,v}=airborne(kind),drone=kind==='hive'
   const equipment=()=>w.act(p.id,'equipment','mode')
   equipment()
   assert.equal(v.wingLeft,drone?10:30)
-  assert.equal(w.canLock(p,v),drone)
+  assert.equal(w.canLock(w.add('rival','rival'),v),drone)
   const model=makeCar(kind)
   model.userData.update(v,0,dt,20)
   const children=model.children.filter(q=>q.name===(drone?'escort':'decoy'))
@@ -230,7 +230,7 @@ test('bike seeker blast has a flat inner half and no damage outside the original
   for(const [range,damage] of [[0,100],[2,100],[2.001,99.95],[3,50],[3.999,.05],[4,0],[4.1,0]])
     assert.ok(Math.abs(bikeMissileDamage(range,4)-damage)<1e-8)
   const {w,p,v}=airborne('hoverbike')
-  w.input(p.id,{aim:true,flight:true,fire:true,yaw:0,pitch:0})
+  w.input(p.id,{coax:true,flight:true,fire:true,yaw:0,pitch:0})
   w.flightLock(v,p,[v],dt)
   assert.equal(w.projectiles[0]._.bike,true)
 })
@@ -272,10 +272,11 @@ test('six direct cannon hits damage airborne hulls without buffing naval flak or
       const hp=t.hp
       for(let i=0;i<30;i++){
         w.time+=dt
-        w.input(p.id,{flight:true,yaw:0,pitch:0,fire:true})
+        w.input(p.id,{flight:true,yaw:0,pitch:0,fire:true,aimOffset:[Math.atan2(1.45,74),0]})
         stationStep(w,v,w.craft,dt)
         if(w.events.filter(e=>e.type==='mounted').length===6)break
       }
+      for(let i=0;i<15;i++)w.projectiles=w.projectiles.filter(g=>w.projectileStep(g,dt))
       assert.equal(w.events.filter(e=>e.targetId===t.id).length,6)
       assert.ok(Math.abs(hp-t.hp-6*(grounded?gunOf(v).structure:damage))<.0001)
     }

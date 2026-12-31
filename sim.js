@@ -5,7 +5,7 @@ import {parkStep,parkAction,exitAttraction} from './park-operations.js'
 import {flies,nitrous,helicopter} from './public/flight-input.js'
 import {deckTick} from './deck-link.js'
 import {bumpWalker,slideWalker,walkerReach} from './pedestrian-impact.js'
-import {escortStep,mountedInput,stationStep} from './mounted-guns.js'
+import {escortStep,mountedInput,stationStep,reloadMounted} from './mounted-guns.js'
 import {stations,guided,fighter} from './public/gunnery.js'
 import {installCrew} from './public/fleet-crew.js'
 import {stepDeck,deckPose} from './public/fleet-craft-deck.js'
@@ -418,6 +418,10 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if(this.recovery&&((op==='equip'||op==='buy')&&Number.isInteger(value)&&value>=9||
       p.weapon>=WEAPON.BAT&&(op==='reload'||op==='drop'||op==='buy'&&value==='ammo'))){
       return this.notice(id,'維護模式 · 新增裝備暫停使用，庫存已保留')
+    }
+    if(op==='reload'&&p.vehicle&&!p.rideGun){
+      const v=(craftStats[p.kind]?this.craft:this.vehicles).find(v=>v.id===p.vehicle)
+      return reloadMounted(this,p,v)
     }
     if(op==='equipment')return operate(this,p,value)
     if (op === 'jam') return this.jam(p)
@@ -1494,7 +1498,6 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       this.destroyHull(v,null,false,'boundary')
       return
     }
-    if (guided(v.kind)) this.flightLock(v, driver, bodies, dt)
   }
 
   walk(a, dx, dz) {
@@ -2075,6 +2078,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if(v.kind==='frigate')deckTick(this,v)
       if(v._.readyWing)escortStep(this,v,bodies,dt)
       stationStep(this,v,bodies,dt)
+      if(guided(v.kind))this.flightLock(v,this.players.get(v.seats[0]),bodies,dt)
     }
     for (const p of this.players.values()) if (p.transfer) this.transferStep(p)
     for (const p of this.players.values()) if (p._.swing) this.resolveSwing(p, dt)

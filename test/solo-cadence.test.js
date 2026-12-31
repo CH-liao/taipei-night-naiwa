@@ -139,15 +139,17 @@ for(const kind of ['hoverbike','hovercar'])test(kind+' · reacquisition starts i
   const {w,p}=range(0)
   const v=parkedCraft({kind,x:410,y:0,z:-874,yaw:Math.PI/2},26)
   w.craft.push(v)
-  w.placeCar(p,'sedan',[{x:450,z:-874,yaw:Math.PI/2}])
+  const rival=w.add('rival','rival')
+  const target=w.placeCar(rival,'sedan',[{x:450,z:-874,yaw:Math.PI/2}])
+  w.board(rival,target,0,true)
   w.board(p,v,0)
   const step=(n,fire=false)=>{
     for(let i=0;i<n;i++){
-      w.input(p.id,{fire,aim:true,yaw:Math.PI/2,pitch:0})
+      w.input(p.id,{fire,coax:true,yaw:Math.PI/2,pitch:0})
       w.step(dt)
     }
   }
-  step(25);assert.ok(v.lock>0&&v.lock<1)
+  step(2);assert.ok(v.lock>0&&v.lock<1)
   step(1);assert.equal(v.lock,1)
   step(1,true);assert.equal(v.rounds,7);assert.equal(v.gunWait,1)
   assert.equal(w.projectiles.length,1)
@@ -165,7 +167,8 @@ test('hover coupe tracks a slow bike but can miss a fast crossing bike',()=>{
     Object.assign(a,{x:450,y:0,z:-874,protect:0})
     w.board(p,v,0,true)
     const before=a.hp
-    p._.input={aim:true,yaw:v.yaw,pitch:0}
+    w.board(w.add('rival','rival'),a,0,true)
+    w.input(p.id,{coax:true,yaw:v.yaw,pitch:0})
     a.protect=1
     w.flightLock(v,p,w.craft,dt)
     assert.equal(v.target,null)
@@ -221,13 +224,13 @@ test('homing launches use the same eight-shot clock even when lock reacquires ea
     w.vehicles=[w.loanVehicle('tank',{x:450,y:0,z:-874,yaw:Math.PI/2})]
     w.board(p,v,0,true)
     const launches=[]
-    for(let i=0;i<300;i++){
-      w.input(p.id,{fire:i>=25,aim:true,yaw:Math.PI/2,pitch:0})
+    for(let i=0;i<330;i++){
+      w.input(p.id,{fire:i>=25,coax:true,yaw:Math.PI/2,pitch:0})
       w.step(dt)
       if(w.events.some(e=>e.type==='launch'))launches.push(i)
       w.projectiles=[] // Keep the target alive for the whole magazine.
       w.events=[]
     }
-    assert.deepEqual(launches,[25,55,85,115,145,175,205,235,295],kind)
+    assert.deepEqual(launches,[25,55,85,115,145,175,205,235,325],kind)
   }
 })

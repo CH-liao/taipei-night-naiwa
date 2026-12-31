@@ -73,18 +73,19 @@ test('gravity ball travels 225 m/s, ends at 330 m, catches a hull between ticks'
     assert.equal(g.field,'gravity');assert.equal(g.fuse,2)
   }
 })
-for(const aim of [false,true])test('bike confirmed '+(aim?'seeker':'rocket')+' shot limits, coasting, boost, HUD and low speed',()=>{
+for(const aim of [false,true])test('bike confirmed '+(aim?'seeker':'machine gun')+' shot limits, coasting, boost, HUD and low speed',()=>{
   const {w,v,p,move}=flight('hoverbike')
   move({z:1,aim},120)
   assert.equal(Math.round(v.speed*3.6),175)
   const shoot=()=>{
     w.time+=dt
-    w.input(p.id,{yaw:0,pitch:0,aim,fire:true,flight:true,z:1})
+    w.input(p.id,{yaw:0,pitch:0,coax:aim,fire:true,flight:true,z:1})
     stationStep(w,v,[v],dt)
     w.flightLock(v,p,[v],dt)
   }
   shoot()
-  assert.equal(w.projectiles.at(-1)?.kind,aim?'bolt':'rocket')
+  if(aim)assert.equal(w.projectiles.at(-1)?.kind,'bolt')
+  else assert.equal(w.events.at(-1).voice,'mountedMG')
   assert.equal(v.speed*3.6,150)
   move({aim,fire:true,z:1,nitro:true},40)
   assert.equal(Math.round(v.speed*3.6),230)
@@ -96,19 +97,19 @@ for(const aim of [false,true])test('bike confirmed '+(aim?'seeker':'rocket')+' s
   w.time+=10;v.speed=2;shoot()
   assert.equal(v.speed,2)
 })
-test('armed helicopter cruises at 205 and boosts to 285 even with upgrades',()=>{
+test('armed helicopter cruises at 225.5 and boosts to 313.5 even with upgrades',()=>{
   for(const mod of [0,2]){
     const {v,move}=flight('gunship')
     Object.assign(v,{mod,kit:mod?2048:0,ignition:true,spoolActive:true})
     move({z:1},210)
-    assert.equal(Math.round(v.speed*3.6),205)
+    assert.equal(Math.round(v.speed*3.6),226)
     move({z:1,nitro:true},15)
-    assert.equal(Math.round(Math.hypot(v.speed,v.lateral)*3.6),285)
-    assert.equal(Math.round(dashLimit(v)*3.6),285)
+    assert.equal(Math.round(Math.hypot(v.speed,v.lateral)*3.6),314)
+    assert.equal(Math.round(dashLimit(v)*3.6),314)
     const samples=Array.from({length:50},(_,i)=>dashSpeed(v,true,false,i/10))
-    assert.equal(Math.min(...samples),283)
-    assert.equal(Math.max(...samples),287)
-    assert.equal(dashSpeed(v,false,false,1),285)
+    assert.equal(Math.min(...samples),312)
+    assert.equal(Math.max(...samples),316)
+    assert.equal(dashSpeed(v,false,false,1),314)
   }
 })
 test('carrier hover and 150 km/h cruise, 230 km/h boost, 22 m/s climb and descent',()=>{
@@ -211,7 +212,7 @@ test('carrier plasma intercepts a crossing helicopter and emits one energy impac
   assert.equal(v.gunWait,.5)
   for(let j=1;j<=30;j++){
     target.x=391+18*dt*j
-    if(!w.projectileStep(g,dt)){assert.equal(j,15);break}
+    if(!w.projectileStep(g,dt)){assert.equal(j,14);break}
   }
   assert.ok(Math.abs(before-target.hp-62.4)<1e-6)
   assert.equal(w.events.filter(e=>e.type==='boom'&&e.plasma&&e.projectile===g.id).length,1)

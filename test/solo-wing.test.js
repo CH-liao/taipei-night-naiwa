@@ -26,25 +26,23 @@ test('independent racks, global and specialised calibres, hulls and protection',
   for(const key of ['stealth','vtol','jet']){
     assert.equal(armor[key].bullet,.2625)
     const {interval,damage,structure,burstRadius,splash,speed,spread}=stations[key].gun
-    assert.deepEqual([interval,damage,structure,burstRadius,splash,speed,spread],[1/27,30.6,8.25,5.1,28.6,220,({jet:.0005,stealth:.00045,vtol:.0006})[key]])
+    assert.deepEqual([interval,damage,structure,burstRadius,splash,speed,spread],[1/27,30.6,8.25,5.1,28.6,396,({jet:.0005,stealth:.00045,vtol:.0006})[key]])
   }
   assert.equal(armor.b2.bullet,.245)
   assert.equal(data.jet.speed,425/3.6)
   for(const [kind,coax,damage] of [['railtank',true,11],['heli',false,11],['gunship',false,30.8],['ufo',false,13],
     ['tank',false,300],['tank',true,11],['apc',false,16],['railtank',false,380],['b2',true,276]])
     assert.equal(gunOf({kind,coax}).damage,damage)
-  const {w}=lab(),v=parkedCraft({kind:'hoverbike',x:490,z:-940,yaw:0},77),rocket=stations.hoverbike.gun
-  for(let n=0;n<4;n++){w.time=n;assert.ok(spendHeavy(w,v,rocket))}
+  const {w}=lab(),v=parkedCraft({kind:'hoverbike',x:490,z:-940,yaw:0},77)
+  assert.equal(gunOf(v).voice,'mountedMG')
+  assert.equal(gunOf({...v,coax:true}).name,seeker.name)
+  for(let n=0;n<8;n++){w.time=n;assert.ok(spendHeavy(w,v,seeker))}
   assert.equal(v.rounds,0)
+  w.time=9.99
+  assert.ok(!spendHeavy(w,v,seeker))
+  w.time=10
   assert.ok(spendHeavy(w,v,seeker))
   assert.equal(v.rounds,7)
-  w.time=4.99
-  assert.ok(!spendHeavy(w,v,rocket))
-  w.time=5
-  assert.ok(spendHeavy(w,v,rocket))
-  assert.equal(v.rounds,3)
-  assert.ok(spendHeavy(w,v,seeker))
-  assert.equal(v.rounds,6)
 })
 
 test('air brake on airborne stealth is smooth, sustains 38 m/s, recovers to cruise',()=>{

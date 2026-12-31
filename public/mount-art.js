@@ -140,9 +140,10 @@ export function roofMount({kind,m,moving}){
 export function chinPod(kind,m,part){
   const [x,y,z,,length]=hardpoints[kind],bike=kind==='hoverbike'||kind==='jetpack'
   const tone=kind==='jet'?0x225e92:kind==='vtol'?0x529d9c:bike?0x713de8:0x565860
+  const paired=kind==='jetpack'||['jet','stealth','vtol','mirage'].includes(kind)
   const w=bike?.074:kind==='skycar'?.091:kind==='stealth'?.213:.164
   // A vertical bearing connects the fixed belly to the yaw joint.
-  const rise=({heli:.61,tandem:.82,bizjet:.83,ufo:.56,jet:.65,stealth:.58,vtol:.64,b2:.49})[kind]??(bike?.22:.39)
+  const rise=({heli:.61,tandem:.82,bizjet:.83,ufo:.56,jet:.54,stealth:.61,vtol:.82,mirage:.48,b2:.49})[kind]??(bike?.22:.39)
   if(kind==='ufo'){
     // The emitter tracks the outer rim, clear of the cabin in either hemisphere.
     const cradle=parts(),pin=hardpoints[kind][3]
@@ -152,16 +153,18 @@ export function chinPod(kind,m,part){
   }else if(kind==='skycar'){
     m.rail(carbon,[0,.54,2.23],[0,y+.1,2.45],.15,.075)
   }else{
-    const fighterPod=['jet','stealth','vtol','mirage'].includes(kind)
-    m.rail(carbon,[x,y+.035,z],[x,y+rise,z],w*.49,fighterPod?w*.44:w*1.12)
-    // Leave the high-elevation sweep of the chin cannon clear of the collar.
-    if(fighterPod)
-      disc(m,steel,x,y+.18,z,w*.37,.06,w*.37)
-    else disc(m,steel,x,y+.095,z,w*1.17,.075,w*1.17)
+    for(const u of paired?[-x,x]:[x]){
+      m.rail(carbon,[u,y+.035,z],[u,y+rise,z],w*.49,paired?w*.44:w*1.12)
+      if(paired){
+        disc(m,steel,u,y+.18,z,w*.37,.06,w*.37)
+        m.add(tone,u,y+rise*.77,z-.14,w*1.2,rise*.48,.36)
+        m.add(cyan,u,y+rise*.77,z+.044,w*.85,.042,.014)
+      }else disc(m,steel,u,y+.095,z,w*1.17,.075,w*1.17)
+    }
   }
   if(kind==='hovercar')m.rail(carbon,[0,.59,1.93],[0,y+.14,z-.03],.14,.075)
   if(kind==='hoverbike')m.rail(steel,[.139,.44,.83],[x,y+rise*.9,z],.087,.068)
-  if(kind==='jetpack')m.rail(steel,[x,.98,-.16],[x,y+rise*.8,z],.068,.063)
+  if(kind==='jetpack')for(const u of [-x,x])m.rail(steel,[u,.98,-.16],[u,y+rise*.8,z],.068,.063)
   const t=parts(),r=w*.313
   if(kind==='skycar'){
     const base=parts()
@@ -184,7 +187,10 @@ export function chinPod(kind,m,part){
       [length,0,radius*.69,radius*.69],[length-.06,0,radius*.69,radius*.69]],0,8)
     for(const s of sides)t.add(bike?cyan:steel,radius*s,0,length*.63,.015,.025,length*.5)
   }
-  part('turret',t,[x,y,z])
+  if(paired){
+    part('leftChain',t,[-x,y,z])
+    part('rightChain',t,[x,y,z])
+  }else part('turret',t,[x,y,z])
 }
 
 // Recoil is measured along the pitched bore, not the hull's forward axis.
