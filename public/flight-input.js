@@ -29,7 +29,12 @@ export function boostStep(v,input,dt){
   const active=v.boost>0
   if(active){
     v.boost=input?.brake||input?.z<0?0:Math.max(0,v.boost-dt)
-  }else v.charge=Math.min(1,v.charge+dt*(v.kind==='voidwalker'||v.kind==='kraken'?.08333333333333333:.16875))
+  }else if(v.kind!=='kraken')v.charge=Math.min(1,v.charge+dt*(v.kind==='voidwalker'?1/12:.16875))
+  // Kraken's eight seconds include the burst itself, even if cancelled early.
+  if(v.kind==='kraken'){
+    v.charge=Math.min(1,v.charge+dt/8)
+    if(v.charge>1-1e-9)v.charge=1
+  }
   if(active&&!v.boost)v.boostFade=.38
   else if(v.boostFade)v.boostFade=Math.max(0,v.boostFade-dt)
 }

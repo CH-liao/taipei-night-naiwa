@@ -11,7 +11,7 @@ export {worldBounds}
 export const riverZ=[-864,-480,432,840]
 export const riverAt=wetAt
 export const onBridge=(x,z)=>x>=-336&&x<=0&&riverZ.some(k=>Math.abs(k-z)<=9)
-export const submerged=(x,z,y=0)=>riverAt(x,z)&&marineDeck(x,z,y)==null&&!(onBridge(x,z)&&y>=5)&&!siteAt(x,z)?.sea||!!poolAt(x,z)
+export const submerged=(x,z,y=0)=>riverAt(x,z)&&marineDeck(x,z,y)==null&&!(onBridge(x,z)&&y>=bridgeY(x)-.85)&&!siteAt(x,z)?.sea||!!poolAt(x,z)
 import {installStreetDetail} from './street-detail.js'
 import {installPlazas,plazaSurface} from './plaza-sites.js'
 import {placementIndex} from './placement-index.js'

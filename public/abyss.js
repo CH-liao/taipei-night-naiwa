@@ -12,6 +12,18 @@ export const labs=[
  ['水下武器測試','秘密武器庫','機械章魚培養艙','核融合核心','潛艇船塢']
 ]
 export const floors=[-19,-31,-43]
+// Both the server and the display sample the same piecewise eased trip.
+// Single via points and arrays are both used by the transfer routes.
+export function sampleTransit(out,{from,via,to,start,end},time){
+  const list=Array.isArray(via),count=list?via.length:via?1:0
+  const f=min(1,max(0,(time-start)/(end-start)))*(count+1)
+  const i=min(count,Math.floor(f)),u=f-i,t=u*u*(3-2*u)
+  const a=i===0?from:list?via[i-1]:via
+  const b=i===count?to:list?via[i]:via
+  out.x=a.x+(b.x-a.x)*t
+  out.y=a.y+(b.y-a.y)*t
+  out.z=a.z+(b.z-a.z)*t
+}
 export const bayX=i=>-1610+i*40
 export function abyssLocation({x,y,z}){
   if(y>5)return
@@ -22,13 +34,30 @@ export function abyssLocation({x,y,z}){
   const i=floors.indexOf(deck)
   return 'B'+(i+1)+' '+labs[i][Math.round((x-bayX(0))/40)]
 }
+// Match the actual split slab. The lift car supports the central opening.
+export const surfaceDeck={x:-1530,z:36,w:38,d:35,y:.4}
+// The berth restraint, pump and F interaction must agree after a short reverse.
+export const onBerthPad=v=>abs(v.y+43)<1&&abs(v.z-125)<5&&abs(v.x+1450)<12
+export const inDiveBerth=v=>!!v.berth&&onBerthPad(v)
+// The dry walkway ends here even while the sliding doors admit vessels.
+export const lockGate={x:-1450,z:137,y:-43,halfWidth:13.6,h:9,d:.48}
+export const inDeepLock=v=>v.y>=lockGate.y-5&&v.y<lockGate.y+lockGate.h&&
+  abs(v.x-lockGate.x)<14&&v.z>=115&&v.z<158
+export const boardingDock={x:surfaceDeck.x,z:17.25,w:8.94,d:2.5,y:surfaceDeck.y}
+export function onSurfaceDeck(x,z,r=0){
+  return touchesDeck(surfaceDeck,x,z,r)||touchesDeck(boardingDock,x,z,r)
+}
+function touchesDeck(b,x,z,r){
+  const u=abs(x-b.x)-b.w/2,v=abs(z-b.z)-b.d/2
+  return u<=0&&v<=0||r>0&&u<r&&v<r&&max(0,u)**2+max(0,v)**2<r*r
+}
 export function marineDeck(x,z,y){
   if(x> -1410||x< -1650||z<10||z>180)return
-  if(y>=-.4&&abs(x+1530)<=19&&z>=19&&z<=54)return .4
+  if(y>=-.4&&onSurfaceDeck(x,z))return surfaceDeck.y
   if(z>=65&&z<=115&&abs(x+1530)<100){
     for(const h of floors)if(y>=h-.48&&y<h+11)return h
   }
-  if(z>=115&&z<=137&&y< -34&&abs(x+1450)<14)return -43
+  if(z>=115&&z<=lockGate.z&&y<lockGate.y+lockGate.h&&abs(x-lockGate.x)<14)return lockGate.y
 }
 // Optical and acoustic enclosure. The maintenance pipe is wet even at deck height.
 export function dryCabin(p){
@@ -132,8 +161,10 @@ export function hatchWidth(x,y,side){
 export function buildAbyss(batch){
   const steel=0x23405b,deck=0x285064,ice=0x9ebacb,warning=0xc96538
   const block=(x,z,w,d,h,label)=>batch({id:'abyss',x,z,w,d},h,label,0)
-  const top=block(-1530,36,38,36,.4,'ABYSS-07 海洋研究平台')
-  shaft(top,38,35,9,.44,deck,-.44,'deck')
+  const {x,z,w,d,y}=surfaceDeck
+  const top=block(x,z,w,d,y,'ABYSS-07 海洋研究平台')
+  shaft(top,w,d,9,.44,deck,-.44,'deck')
+  top(0,boardingDock.z-z,boardingDock.w,boardingDock.d,.41,steel,-.41,'deck')
   for(const a of deckStations)top(a.x+1530,a.z-36,a.w,a.d,a.h,steel,0,'furniture')
   for(const s of [-1,1]){
     top(18.6*s,0,.45,35,1.2,ice)
@@ -172,7 +203,7 @@ export function buildAbyss(batch){
       }
     }
   }
-  const berth=block(-1450,126,31,23,-43,'雙向船閘')
+  const berth=block(-1450,126,31,23,-43,'雙向船閘 · 載具專用')
   for(const s of [-1,1])berth(s*14,0,1,22,9,steel)
   berth(0,0,29,22,.6,deck,-.6,'deck')
   berth(0,0,29,22,.5,steel,9)

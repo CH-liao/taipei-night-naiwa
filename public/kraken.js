@@ -15,12 +15,14 @@ export const damagedArms=v=>v.armDamage?.filter(h=>h>=250).length??0
 export function crawl(v,i,h,bed,tune,load,obstacle,impact){
   const prior={x:v.x,y:v.y,z:v.z,yaw:v.yaw},boost=v.boost>0
   const submerged=v.y<line-.55,walking=v.y<=bed+.19,land=!wetAt(v.x,v.z)
-  const turn=land?1.308997:submerged?1.570796:tune.yawRate
-  const maxSpeed=land?boost?21.66667:14.44444:walking?13.33333:submerged?boost?34.72222:23.61111:boost?43.05556:tune.speed
+  const turn=land?2.617994:submerged?Math.PI:tune.yawRate
+  const maxSpeed=land?(boost?156:104)/3.6:walking?96/3.6:submerged?(boost?250:170)/3.6:boost?310/3.6:tune.speed
   const target=v.shock?4:damagedArms(v)>=4?maxSpeed*.85:maxSpeed
   const brake=i.brake||v.speed*i.z<0
-  v.speed=approach(v.speed,brake?0:(i.z||0)*(i.z<0?7:target),h*(brake?tune.brake:!i.z?4*tune.brake/10.41667:load*tune.drive*(boost?2.43:i.sprint?1.32:1)))
-  v.steer=approach(v.steer||0,-(i.x||0),5*h)
+  const maneuver=i.z<0&&v.y< -38&&abs(v.x+1450)<14&&abs(v.z-125)<12
+  const reverse=maneuver?7:14,drive=maneuver?tune.drive/3:tune.drive
+  v.speed=approach(v.speed,brake?0:(i.z||0)*(i.z<0?reverse:target),h*(brake?tune.brake:!i.z?tune.coast:load*drive*(boost?2.43:i.sprint?1.32:1)))
+  v.steer=approach(v.steer||0,-(i.x||0),10*h)
   v.spin=v.steer*turn*(v.speed<0?-1:1)
   v.yaw+=v.spin*h
   v.bank=-.15*v.steer*min(1,abs(v.speed)/25)
@@ -32,8 +34,8 @@ export function crawl(v,i,h,bed,tune,load,obstacle,impact){
     v.speed=-v.speed*.38
     return
   }
-  const wet=wetAt(v.x,v.z),rise=i.jump?16:i.crouch?-14:0
-  v.vy=approach(v.vy,i.brake?0:rise,32*h)
+  const wet=wetAt(v.x,v.z),rise=i.jump?32:i.crouch?-28:0
+  v.vy=approach(v.vy,i.brake?0:rise,96*h)
   if(wet){
     if(v.y<line-.02&&v.y+v.vy*h>=line-.02&&v.vy>11)v.breach=.53
     if(v.breach>0){

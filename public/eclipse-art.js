@@ -112,7 +112,7 @@ export function labArt(a,k,motion){
   const gate=op==='testA'||op==='testB'
   const board=gate?u+(op==='testA'?-3.65:3.65):op==='sim'?u+2.85:u
   box(board,h+(gate?3.42:2.02),v-1.39,width+.2,.63,.15,shell)
-  panel(board,h+(gate?3.42:2.02),v-1.28,width,.46,text)
+  panel(board,h+(gate?3.42:2.02),v-1.28,width,.46,text,0,undefined,0,op)
   if(gate)box(board,h+3.42,v-1.5,3.48,.12,.16,metal)
     if(op==='sim')box(u+1.42,h+1.67,v-1.39,3,.1,.1,metal)
   for(const s of [-1,1])box(u+s*(gate?1.98:.72),h+(gate?2.29:1.44),v-1.39,.09,gate?4.58:.72,.09,metal)

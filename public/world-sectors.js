@@ -1,3 +1,4 @@
+import {statusAt,statuses} from './interaction-status.js'
 import {printPanel} from './print-panel.js'
 import {nearSigns,recordSign} from './near-signs.js'
 import {explorationArt} from './exploration-art.js'
@@ -55,7 +56,7 @@ const textRows=['北投溫泉','信義百貨','新光咖啡','西門映街','夜
 const airLabels=['松山機場　國內線','安檢入口　↑','報到櫃台　→','←　抵達大廳','H 01','H 02','H 03','H 04']
 import {labSigns} from './eclipse-art.js'
 import {transitStops} from './abyss.js'
-export const districtLabels=[...new Set(['沿南側繞行   →   機庫','查驗閘門   /   組裝區','RX–07   封存件','檢修道   /   主斷路器','E  ·  互動區',...labSigns,...transitStops.map(a=>a[3]),...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name),...airLabels,...menus,...orders])]
+export const districtLabels=[...new Set([...Object.values(statuses),'沿南側繞行   →   機庫','查驗閘門   /   組裝區','RX–07   封存件','檢修道   /   主斷路器','E  ·  互動區',...labSigns,...transitStops.map(a=>a[3]),...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name),...airLabels,...menus,...orders])]
 
 // Share materials and source geometries. A sector keeps one instanced batch
 // per material and one continuous triangle surface for roads and markings.
@@ -99,9 +100,12 @@ function* buildSector(spec,shared,job){
   const incline=(x,y,z,w,h,d,c,pitch)=>batch.push([x,y,z,w,h,d,c,0,pitch])
   const arc=(x,y,z,w,h,d,c,yaw)=>batch.push([x,y,z,w,h,d,c,0,0,yaw])
   const animate=fn=>(group.userData.effects??=[]).push(fn)
-  function panel(x,y,z,w,h,label,yaw=0,theme='blue',pitch=0){
+  const livePanels=[]
+  function panel(x,y,z,w,h,label,yaw=0,theme='blue',pitch=0,op){
+
     const ink=shared.signs.ink?.get(label)
     if(ink&&!pitch)recordSign(group.userData.lettering??=[],x,y,z,w,h,yaw,ink)
+    if(op)livePanels.push({op,label,current:label,offset:uv.length,close:ink&&!pitch?group.userData.lettering.at(-1):null})
     printPanel(shared.signs,panels,uv,x,y,z,w,h,label,yaw,pitch)
     const dx=Math.cos(yaw)*w,dz=-Math.sin(yaw)*w
     const trim={red:0xff6849,green:0x89e1bc,gold:0xffc66a,blue:0x73eafd,ink:0x415362}[theme]
@@ -971,6 +975,21 @@ function* buildSector(spec,shared,job){
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
     const mesh=new T.Mesh(g,shared.text)
     mesh.name='district-signs'
+    // The near text and the six batched vertices must switch on the same frame.
+    if(livePanels.length)group.userData.updatePanels=(player,t,craft)=>{
+      const attr=g.getAttribute('uv')
+      for(const entry of livePanels){
+        const label=statuses[statusAt(entry.op,player,t,craft)]||entry.label
+        if(entry.current===label)continue
+        const coords=[]
+        printPanel(shared.signs,[],coords,0,0,0,1,1,label)
+        attr.array.set(coords,entry.offset)
+        attr.addUpdateRange(entry.offset,coords.length)
+        attr.needsUpdate=true
+        if(entry.close)entry.close.art=shared.signs.ink.get(label)
+        entry.current=label
+      }
+    }
     group.add(mesh)
   }
   group.traverse(freezeTransform)
@@ -1195,7 +1214,7 @@ export function* prepareSectors(parent){
       if(performance.now()-start>=.45)break
     }
   }
-  function update(camera,v,tick=0,poles,scopeRange=0,parkTime=tick/30,rear,panorama=false,lab){
+  function update(camera,v,tick=0,poles,scopeRange=0,parkTime=tick/30,rear,panorama=false,lab,player,craft){
     shared.lab=lab
     breeze.value=performance.now()*.001
     if(Math.abs(tick-litAt)>5){
@@ -1326,7 +1345,11 @@ export function* prepareSectors(parent){
       }
     }
     typeDetail.start(camera)
-    for(const s of loadedSectors)if(s.mesh.visible)typeDetail.scan(camera,s.mesh.userData.lettering)
+    for(const s of loadedSectors)if(s.mesh.visible){
+      const data=s.mesh.userData
+      data.updatePanels?.(player,tick/30,craft)
+      typeDetail.scan(camera,data.lettering)
+    }
     typeDetail.finish()
     for(const s of loadedSectors)if(s.mesh.visible&&s.mesh.userData.effects){
       if(!haveView){refreshView(camera);haveView=true}

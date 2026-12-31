@@ -1,3 +1,4 @@
+import {statusAt,statuses,venueKey} from './interaction-status.js'
 // Local attractions never award account money or change a garage.
 const {hypot,abs,cos,PI}=Math
 export const metroX=t=>531+124*Math.max(-1,Math.min(1,1.16*cos(t*PI/30)))
@@ -30,6 +31,20 @@ export const activityAt=p=>{
   return s&&{activity:s[0],label:s[4],x:s[1],y:s[2],z:s[3]}
 }
 export function gameHint(s,p,t){
+  const key=venueKey(s.activity,s.y,s.z),done=statusAt(key,p,t)
+  const left=end=>Math.ceil(end-t)+' 秒'
+  if(done){
+    const v=p.visit
+    if(done==='home')return '已接單 · 送到南側裝卸站　'+left(v.order)
+    if(done==='power')return '已恢復供電 · 前往二樓控制室　'+left(v.grid)
+    if(done==='terminal')return '已取得試飛許可 · 前往塔台頂層　'+left(v.permit)
+    if(done==='ruins')return '已取得殘頁 · 前往地下機房'
+    if(done==='medical'||done==='meal')return statuses[done]+' · '+left(v.medAt)+'後可再次使用'
+    if(done==='inn')return '泡湯中 · E 起身'
+    if(done==='ship')return '探照燈已開 · 滑鼠轉動光束'
+    if(done==='aquarium')return '觀測中 · 對準發光水母按 E'
+    if(done!=='rig')return statuses[done]+' · '+s.label
+  }
   if(s.activity==='rig')return p.survey?.id==='rig'&&p.survey.end>t?'壓力 '+Math.max(0,Math.ceil((p.survey.end-t-11)*14))+'% · 已關井':'E 緊急關井　壓力 '+tableCursor(t)+'%　低於 25% 時關閥'
   if(s.activity==='ship')return '轉向海面 · E 投射探照燈　'+(p.survey?.end>t?'滑鼠轉動光束':'朝南啟動')
   if(s.activity==='aquarium')return 'E 啟用觀測 · 朝發光水母對準後再按 E'

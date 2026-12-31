@@ -7,6 +7,7 @@ const shell={life:.24,opacity:.085,width:.031}
 // A negative packed alpha selects the emissive ribbon in the same draw call.
 const rotary={...shell,width:.186}
 const airTracer={life:.095,opacity:-.98,width:.126}
+const voidBolt={life:.21,opacity:-.96,width:.162},riftBolt={life:.31,opacity:-.97,width:.39}
 const plasma={life:.16,opacity:-.95,width:.118}
 const plume={life:.42,opacity:.145,width:.052}
 // Retain 1.25 seconds of the shell's swept path, even after detonation.
@@ -39,6 +40,7 @@ function ribbon(){
       uniform float minWidth;
       varying float energy;
       varying float sky;
+      varying float phase;
       varying float hot;
       varying float opacity;
       varying float across;
@@ -56,6 +58,8 @@ function ribbon(){
         across=uv.y*2.-1.;
         // Negative widths mark gravity or tank trails. Opacity above one packs tank heat.
         // Scale both pixel clamps as well as physical width at every depth.
+        phase=step(p.w,-3.);
+        p.w+=4.*phase;
         sky=step(p.w,-1.);
         p.w+=2.*sky;
         energy=step(p.w,0.);
@@ -76,6 +80,7 @@ function ribbon(){
       #include <fog_pars_fragment>
       varying float energy;
       varying float sky;
+      varying float phase;
       varying float hot;
       varying float opacity;
       varying float across;
@@ -85,6 +90,7 @@ function ribbon(){
         float wisp=.83+.11*sin(dot(world,vec3(1.32,.91,-1.14)))+.06*cos(dot(world,vec3(-2.3,1.71,.83)));
         vec3 glow=mix(vec3(.02,.22,1.),vec3(.52,1.,1.),edge*edge*edge);
         glow=mix(glow,mix(vec3(.15,.56,1.),vec3(.65,.94,1.),edge),sky);
+        glow=mix(glow,mix(vec3(.36,.015,1.),vec3(.77,.94,1.),edge*edge*edge),phase);
         gl_FragColor=vec4(mix(vec3(.65,.70,.72),glow,energy),opacity*mix(wisp*edge*edge,edge,energy));
         gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.65,.16)+vec3(.1,.31,.58)*edge*edge,hot);
         gl_FragColor.a+=hot*3.6*gl_FragColor.a;
@@ -159,7 +165,7 @@ export function projectileTrails(options={}){
   // Preserve the two ends even on a close impact between snapshots.
   // Ignore hitscan flashes, local previews, web/venom and hand throws.
   function trail(p,fast){
-    if(p.voidShot)return plasma
+    if(p.voidShot)return p.voidShot===2?riftBolt:voidBolt
     if(p.airCannon)return airTracer
     if(p.chain||p.voice==='chain')return rotary
     if(p.plasma)return plasma
@@ -212,7 +218,7 @@ export function projectileTrails(options={}){
         continue
       }
       const width=style===gravityOrb||style===tankShell?-style.width:style.width
-      const mark=style===airTracer?-2:style===tankShell?1:style===rotary?2:0
+      const mark=style===voidBolt||style===riftBolt?-4:style===airTracer?-2:style===tankShell?1:style===rotary?2:0
       const alpha=style.opacity*(steady?.68:1)
       for(let i=1;i<path.count;i++){
         const k=path.first+i

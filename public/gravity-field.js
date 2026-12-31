@@ -27,7 +27,7 @@ export function fieldEffects(world){
   function update(time,projectiles){
     let index=0
     for(const g of projectiles?.values()??[]){
-      if(!g.field)continue
+      if(!g.field||g.field==='void')continue
       const {group,zone,clock,core,tails,motes,pull}=pool[index]??=create()
       index++
       const gravity=g.field==='gravity',r=g.fieldRadius,life=Math.max(0,g.fuse)/(gravity?2:1.2)

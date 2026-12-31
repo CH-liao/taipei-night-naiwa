@@ -114,11 +114,14 @@ test('B3 release is timed, opens the bay and allows a submerged launch',()=>{
   }
   act('enter');assert.ok(p.transfer)
   step(120);assert.equal(p.vehicle,'cabyss')
-  step(150,{z:1})
+  step(90,{z:1})
   const v=w.craft.find(v=>v.id===p.vehicle)
   assert.ok(v.z>155&&v.y< -35)
   assert.equal(v.hp,2400)
-  assert.ok(Math.abs(v.speed*3.6-85)<.01)
+  assert.ok(Math.abs(v.speed*3.6-170)<.01)
+  step(60,{z:1})
+  assert.ok(v.z>275&&v.y> -35&&v.y< -15)
+  assert.equal(v.hp,2400)
 })
 for(const [kind,home,hp,damage] of [['kraken',[-1530,-43,94],2400,[25,60,75,40]],['voidwalker',[1560,0,-1407],1500,[30,70,85,60]]]){
  test(kind+' denies remote call, damage channels, occupied rebuild and 90 second timer',()=>{

@@ -2,8 +2,8 @@
 // wander off the tour and rejoin from either side of a partition.
 import {vehicleActionTarget} from './rules.js'
 import {structureWalls} from './site-layout.js'
-import {labAction,consoles,inPrototypeBay,atVoidBerth} from './eclipse.js'
-import {interact} from './abyss.js'
+import {inTube,labAction,consoles,inPrototypeBay,atVoidBerth} from './eclipse.js'
+import {interact,marineDeck,onBerthPad} from './abyss.js'
 import {stopAt,inShaft} from './exploration.js'
 const {abs,hypot,round,ceil,floor}=Math
 const names=new Map([[0,'1F'],[7,'2F'],[14,'3F'],[22,'屋頂'],[-8,'B1'],[-16,'B2'],[-26,'B3'],[-65,'B4'],[.4,'海面'],[-19,'B1'],[-31,'B2'],[-43,'B3']])
@@ -12,8 +12,9 @@ const scale=2
 let field
 function build(y,x,z,open){
  const sea=x<0
- const left=sea?-1632:x<1509?1455:1509,top=sea?17:-1486
- const width=(sea?200:156)*scale,height=(sea?122:102)*scale
+ const yard=x===1604&&y===0
+ const left=sea?-1632:yard?1596:x<1509?1455:1509,top=sea?14:-1486
+ const width=(sea?205:156)*scale,height=(sea?126:102)*scale
  const size=width*height
  const parent=new Int32Array(size).fill(-1),queue=new Int32Array(size)
  const X=i=>left+i%width/scale,Z=i=>top+floor(i/width)/scale
@@ -95,11 +96,11 @@ const waitFor=(level,label)=>({level,label})
 function stock(v,level){
  if(!v)return
  if(!v.hp)return waitFor(level,v.respawn>0?'機庫重製中 · '+ceil(v.respawn)+' 秒':'等待機庫淨空')
- if(v.seats?.every(Boolean)||v.y> -38||v.x<0&&!near(v,-1455,125,3)||v.x>0&&!atVoidBerth(v))
+ if(v.seats?.every(Boolean)||v.y> -38||v.x<0&&!onBerthPad(v)||v.x>0&&!atVoidBerth(v))
    return waitFor(level,'載具已離庫或滿座 · 可自由探索')
 }
 function abyss(p,t,v,target){
- if(p.z<8||p.z>143||p.x< -1631||p.x> -1435)return
+ if(p.z<8||p.z>143||p.x< -1631||p.x>= -1430)return
  const action=interact(p)
  if(p.vehicle){
    if(p.kind==='kraken'&&p.z>=117&&p.y< -34&&!p.seat){
@@ -115,8 +116,7 @@ function abyss(p,t,v,target){
  if(a==='ladder'||a==='dive')return {level:'海面',label:action[1],key:'E'}
  const y=[.4,-19,-31,-43].find(h=>p.y>=h-.5&&p.y<h+5)
  if(y===undefined)return
- if(y!==.4&&p.z<65)return
- if(y===.4&&(abs(p.x+1530)>19||p.z<19||p.z>54))return
+ if(marineDeck(p.x,p.z,p.y)!==y)return
  const busy=stock(v,names.get(y))
  if(busy)return busy
  if(y===.4)return route(p,y,-1530,45,'搭全景電梯下 B1',a==='lift')
@@ -130,6 +130,8 @@ function eclipse(p,t,v,target){
    const level='母艦升降台',label='返回研究中心大廳'
    return stopAt(p)?{level,label,key:'E'}:{level,label,x:1659,z:-1444}
  }
+ if(!p.vehicle&&p.y>=-65.4&&p.y< -60&&inTube(p.x,p.z)&&p.z> -1399)
+   return {level:'B4',label:'載具發射通道 · 返回機庫',x:1628,z:-1407}
  if(p.x<1455||p.x>1724||abs(p.z+1444)>56)return
  if(p.vehicle){
    if(p.kind==='voidwalker'&&p.y< -52&&!p.seat&&near(p,1628,-1444,26))return {level:'B4',key:'E',label:'穿過空間發射門'}
@@ -142,14 +144,8 @@ function eclipse(p,t,v,target){
    if(gate?.entrance)return {level:p.x>1709?'東門':p.z< -1484?'北門':'查驗區',label:gate.label,key:'E'}
    if(p.x>1709)return {level:'東門',label:'前往東側機庫',x:1718,z:-1444}
    if(p.z<=-1484)return {level:'北門',label:'前往回收廠入口',x:1616,z:-1493}
-   // First align with the aisle between the freight rows before turning.
-   if(p.x<1655&&p.z< -1403){
-     if(abs(p.z+1444)>4){
-       const aisle=p.x<1613?1606:p.x>1639?1649:p.x>1637?1634:1616
-       return {level:'貨場',label:'沿查驗通道前進',x:aisle,z:-1444}
-     }
-     return {level:'貨場',label:'前往西側查驗閘門',x:1604,z:-1444}
-   }
+   if(p.x<1709&&p.z< -1403)
+     return {...route(p,0,1604,-1444,'前往西側查驗閘門'),level:'貨場'}
  }
  const y=[-65,-26,-16,-8,0,7,14,22].find(h=>p.y>=h-.4&&p.y<h+5)
  if(y===undefined)return
@@ -158,7 +154,7 @@ function eclipse(p,t,v,target){
  if(y===-8&&p.x>1541&&p.z> -1397&&!p.lab?.fan)return consoleAt(p,y,'fan','關閉排風機')
  if(y>=0&&(p.z> -1404||p.x<1525))return
  if(p.x<1512||p.x>1595.5&&y!==-65||p.z> -1389||p.z< -1484)return
- const level=names.get(y),busy=stock(v,level)
+ const level=names.get(y),busy=v&&target===v&&p.pass&&p.voidAccess===v.generation?null:stock(v,level)
  if(busy)return busy
  if(!p.pass&&p.taskEnd>t&&p.nextLab){
    const target=consoles.find(c=>c[0]===p.nextLab)
@@ -178,9 +174,9 @@ function eclipse(p,t,v,target){
    if(p.startEnd>t)return waitFor(level,'向東看穿梭艦 · 解纜 '+ceil(p.startEnd-t)+' 秒')
    return route(p,y,1628,-1438.5,'登上穿梭艦',target===v,'F')
  }
- if(y===22)return consoleAt(p,y,'roof','搭屋頂貨梯至 2F')
  const at=stopAt(p)
  const next=at?.x===1560&&at.z===-1407&&at.y!==y
+ if(y===22&&!next)return consoleAt(p,y,'roof','搭屋頂貨梯至 2F')
  const goal=p.pass?'B4':'2F'
  return route(p,y,1560,-1407,'搭貨梯'+(next?'至 '+names.get(at.y):'')+(next&&names.get(at.y)===goal?'':' · 目標 '+goal),next)
 }
@@ -188,14 +184,14 @@ export function researchStep(p,t,craft,target){
  if(!p.hp||p.transfer||p.parachute)return
  if(p.transit){
    if(p.transit.type==='podReady'||p.transit.type==='afloat')return {level:'逃生艙',label:interact(p)[1],key:'E'}
-   const name={lift:'前往 B1',floor:'前往 '+names.get(p.transit.to?.y),winch:'吊籠運轉中',
+   const name={ladder:p.climb?'攀梯登上甲板':'游向登船梯',lift:'前往 B1',floor:'前往 '+names.get(p.transit.to?.y),winch:'吊籠運轉中',
      dive:'按住 W 沿維修井前往 B3 · S 折返',tube:'按住 W 沿導索返回海面 · S 折返',
      top:'返回海面平台',train:'海底快線 · '+(p.transit.to?.x===-1490?'東行':'西行'),escape:'逃生艙上浮中',gangway:'離艙登上平台'}
    if(name[p.transit.type])return waitFor('運送中',name[p.transit.type])
    return
  }
- if(p.x>1455&&p.z< -1388)return eclipse(p,t,craft?.get?.('cclassified'),target??(p.y< -60&&craft?vehicleActionTarget(p,[],craft,new Map()):null))
- if(p.x< -1435&&p.x> -1631)return abyss(p,t,craft?.get?.('cabyss'),target??(p.y< -38&&craft?vehicleActionTarget(p,[],craft,new Map()):null))
+ if(p.x>1455&&p.z< -1330)return eclipse(p,t,craft?.get?.('cclassified'),target??(p.y< -60&&craft?vehicleActionTarget(p,[],craft,new Map()):null))
+ if(p.x< -1430&&p.x> -1631)return abyss(p,t,craft?.get?.('cabyss'),target??(p.y< -38&&craft?vehicleActionTarget(p,[],craft,new Map()):null))
 }
 // Keep the optional onward ride discoverable without sending visitors who
 // have reached their objective straight back into the lift.

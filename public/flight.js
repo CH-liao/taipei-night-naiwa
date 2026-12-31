@@ -1,3 +1,4 @@
+import {onSurfaceDeck} from './abyss.js'
 import {canDock,overPad,carry,padHeight,landingShip} from './carrier-pad.js'
 import {inVault,inTube} from './eclipse.js'
 import {crawl} from './kraken.js'
@@ -179,6 +180,7 @@ function controls(v, input, dt, ceiling, surface) {
     if(roll||abs(v.bank)>.67)climb-=2.6*(1-cos(v.bank))
   }
   if (!input || jet && (v.grounded?v.speed<rotationSpeed(v):v.stall)) climb = -6
+  if (!input&&v.kind==='hoverbike'&&v.y<2&&onSurfaceDeck(v.x,v.z))climb=-1.4
   if (boat) climb = 0
   // Double the two saucers' vertical response without turning every
   // sustained descent into a lethal landing. Brake to the prior full
@@ -220,7 +222,7 @@ function contain(v,stat,limits){
 }
 
 export function validLanding(v) {
-  return inBounds(v) && !wet(v.x, v.z)
+  return inBounds(v) && (!wet(v.x, v.z)||v.y>=.39&&onSurfaceDeck(v.x,v.z))
 }
 
 // Contact points are in the same local frame as the mesh and seat poses.

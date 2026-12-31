@@ -3,7 +3,7 @@ import {interact} from './abyss.js'
 import {stopAt} from './exploration.js'
 import {qualityName} from './quality.js'
 import {flightKeys,flies,hasVerticalControl} from './flight-input.js'
-import {equipmentKey,gunOf,isGunner,canMagnify,hasSecondary,missileMode,fighter} from './gunnery.js'
+import {seekerPrompt,equipmentKey,gunOf,isGunner,canMagnify,hasSecondary,missileMode,fighter} from './gunnery.js'
 import {WEAPON,isMelee,isGun,isSniper,scopedRifle,fireInterval,fistHoldDelay,categoryOf,groups} from './arsenal.js'
 import { supplyFeedback } from './supply-feedback.js'
 import {createView,label} from './view.js'
@@ -714,7 +714,7 @@ function eventEffect(e){
     play(e.type==='burst'?'boom':'launch',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/70))
   }
   if(e.by===me.id&&coax&&(e.type==='locked'||e.type==='lost')){
-    notify(e.type==='locked'?'目標鎖定　左鍵發射':'失去鎖定')
+    notify(e.type==='locked'?'目標鎖定':'失去鎖定')
     sound(e.type)
   }
   if(e.type==='notice'&&(!e.id||e.id===me.id)){
@@ -803,7 +803,7 @@ window.addEventListener('wheel',e=>{
   if(me.vehicle&&me.kind==='kraken'){
     e.preventDefault()
     const n=mountedStep(e)
-    if(n)act('equipment',n>0?'next':'prev')
+    if(n)act('equipment','next')
     return
   }
   // Mounted pairs have a dedicated binding, independent of quick swapping handheld weapons.
@@ -813,12 +813,12 @@ window.addEventListener('wheel',e=>{
     e.preventDefault()
     if(view.bombSight||!mountedStep(e))return
     if(body.kind==='voidwalker'){
-      const slot=((view.gateMode?2:coax?1:0)+(e.deltaY>0?1:2))%3
+      const slot=((view.gateMode?2:coax?1:0)+1)%3
       view.gateMode=slot===2
       coax=slot===1
-      if(view.gateMode){notify('蟲洞發射器 · 左鍵放置 A / B · 右鍵取消');input();return}
+      if(view.gateMode){notify('蟲洞發射器 · '+(body.portals?'橘門 B':'藍門 A'));input();return}
     }else coax=!coax
-    notify(missileMode(body.kind,coax)?'追蹤導彈 · 自動鎖定玩家或陪練的載具，左鍵發射':gunOf({...body,coax}).name+' · 左鍵開火')
+    notify(missileMode(body.kind,coax)?seekerPrompt:gunOf({...body,coax}).name)
     input()
     return
   }
@@ -1154,7 +1154,6 @@ document.addEventListener('keydown',e=>{
     }
     if(code==='KeyV'&&me.kind==='kraken')act('equipment','shock')
     if(code===equipmentKey(me.kind)){
-      if(me.kind==='invert')input()
       act('equipment','mode')
     }
     const names=['turret','boom','elbow','bucket']
@@ -1230,7 +1229,7 @@ canvas.onmousedown=e=>{
     // Consume the whole gesture, including any other button until release.
     cameraControl=acquiring=true
     $('focusHint').setAttribute?.('data-state','ready')
-    const fallback=()=>{if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent=(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')}
+    const fallback=()=>{if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent=me?.vehicle?'':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')}
     $('focusHint').textContent='放開後即可操作'
     if(!locked){
       try{
@@ -1241,6 +1240,7 @@ canvas.onmousedown=e=>{
     return
   }
   if(me.transfer||me.attraction||me.arcade||me.transit||view.linkActive)return
+  if(e.button===0&&me.kind==='invert'&&me.vehicle&&!me.seat){input();act('equipment','mode');return}
   if(e.button===2&&me.kind==='kraken'){act('equipment','grip');return}
   if(e.button===2&&view.gateMode&&me.kind==='voidwalker'){act('equipment','cancel');return}
   if(e.button===0){keys.add('fire');windup()}
@@ -1253,13 +1253,13 @@ document.addEventListener('mouseup',e=>{
   if(e.button===2){syncScope(view,null);if(options.dragRight&&look.drag)look.reset(null,performance.now());keys.delete('right');view.aim=false}
   if(e.button===1&&!document.pointerLockElement)look.reset(null,performance.now())
   if(!e.buttons){
-    if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas?'':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
+    if(acquiring)$('focusHint').textContent=document.pointerLockElement===canvas||me?.vehicle?'':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
     acquiring=false;if(!document.pointerLockElement)look.reset(null,performance.now())
   }
   input()
 })
 document.addEventListener('pointerlockerror',()=>{
-  if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent=(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
+  if(cameraControl&&!document.pointerLockElement)$('focusHint').textContent=me?.vehicle?'':(options.dragRight?'右鍵拖曳轉向　左鍵攻擊':'中鍵拖曳轉向　左鍵攻擊　右鍵瞄準')
 })
 document.addEventListener('pointerlockchange',()=>{
   deckAnchor=null

@@ -4,6 +4,7 @@ import {direction} from './gunnery.js'
 
 export const fieldRadius=17.5
 export const fieldRange=180
+export const fieldCooldown=2.25,fieldSpeed=46,fieldHeight=110
 
 // Trace from the emitter, not the chase camera. A wall hit must never
 // turn into a valid target on the ground behind it.

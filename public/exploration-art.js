@@ -1,4 +1,5 @@
 import {researchDeck} from './research-decks.js'
+import {venueKey} from './interaction-status.js'
 import {games,metroX} from './venue-games.js'
 import {passageArt} from './lab-passages.js'
 import {fixtures} from './venue-fixtures.js'
@@ -193,7 +194,7 @@ export function explorationArt(a,k){
         const a=j*PI/6
         light(u+1.63*cos(a),h+.068,v+1.63*sin(a),.26,.075,.26,j%3?teal:gold)
       }
-      panel(u,y+2.67,v-1.65,4.25,.98,id==='power'&&y===-6?'檢修道   /   主斷路器':'E  ·  互動區')
+      panel(u,y+2.67,v-1.65,4.25,.98,id==='power'&&y===-6?'檢修道   /   主斷路器':'E  ·  互動區',0,undefined,0,venueKey(key,h,v))
     }
     const {landing:l}=site
     // Lift indicators face both the street and the interior.

@@ -1,6 +1,6 @@
 import {ground,spawns,bounds} from './public/map.js'
 import {traceWall,moveBody,seatPose,fleetSpecs,marine} from './public/rules.js'
-import {fieldAim,fieldRadius} from './public/inversion.js'
+import {fieldAim,fieldRadius,fieldCooldown,fieldSpeed,fieldHeight} from './public/inversion.js'
 import {blockedByWall,carsTouch,chassis} from './public/driving.js'
 
 const {sin,cos,hypot,abs,min,max}=Math
@@ -24,7 +24,8 @@ export function activate(w,p,v,op){
   const m=v._,t=w.time
   if(op==='ink'&&v.kind==='kraken'){
     if(m.inkReady>t)return
-    m.inkReady=t+22
+    m.inkReady=t+6.6
+    if(v.ink?.end>t)v.previousInk=v.ink
     v.ink={x:v.x,y:v.y+1,z:v.z,r:v.y< -1.2?30:20,end:t+(v.y< -1.2?8:5)}
     return
   }
@@ -47,8 +48,9 @@ export function activate(w,p,v,op){
   if(v.kind==='invert'){
     const {end:g,valid}=fieldAim(v,p._.input.yaw??v.yaw,p.pitch,w.poles)
     if(!valid)return w.notice(p.id,'請瞄準 180 m 內地面')
+    if(v.field?.end>t)v.priorField=v.field
     v.field={x:g.x,y:g.y,z:g.z,start:t+.85,end:t+3.85}
-    m.ready=t+15
+    m.ready=t+fieldCooldown
   }
   if(v.kind==='kraken'){
     if(m.grab)return release(w,v)
@@ -116,24 +118,40 @@ function intercept(w,v,a){
   }
 }
 
-function raise(w,v,a){
-  const g=v.field,t=w.time
-  if(a.vehicle||a.transfer||!a.hp||a.protect||a.swimming||a===v||a._.gravityUntil>t||
+function raise(w,v,g,a){
+  const t=w.time
+  if(a.vehicle||a.transfer||a.transit||a.attraction||!a.hp||a.protect||a.swimming||a===v||a._.gravityUntil>t||
     a.seats&&marine(a.kind)||dist(g,a)>fieldRadius||abs(a.y-g.y)>3.4||a._.float)return
   if(traceWall({...g,y:g.y+.5},{x:a.x-g.x,y:a.y-g.y+.25,z:a.z-g.z},.06,null,w.poles)<1)return
   a._.float={y:a.y,base:a.y,start:t,end:g.end}
-  a._.gravityUntil=g.end+6
+  a._.gravityUntil=g.end+8
   a._.asleep=false
   w.floating.add(a)
 }
 function floatStep(w,a,dt){
   const f=a._.float
   if(!a.hp||a.vehicle||a.transfer||a.sinking){w.floating.delete(a);a._.float=null;return}
-  const plane=ground(a.x,a.z,f.base)
-  const y=max(plane,min(f.base+11,f.y+(w.time<f.end?4.6:-6)*dt))
-  const q={...a,y}
-  if(!safe(w,a,q))f.end=w.time
-  else f.y=y
+  const plane=ground(a.x,a.z,f.y)
+  const up=w.time<f.end
+  const speed=up?fieldSpeed:-min(38,6+2*max(0,f.y-plane))
+  const target=max(plane,min(f.base+fieldHeight,f.y+speed*dt))
+  // Sweep the full height change, including thin decks and beams.
+  const start=f.y,steps=Math.ceil(abs(target-start)/.32)
+  const q={...a}
+  for(let j=1;j<=steps;j++){
+    q.y=start+(target-start)*j/steps
+    if(!safe(w,a,q)){
+      f.end=w.time
+      if(!up){
+        a._.float=null
+        w.floating.delete(a)
+        if(a.seats)a.liftSpeed=0
+        return
+      }
+      break
+    }
+    f.y=q.y
+  }
   a.y=f.y
   a.vy=0
   if(a.seats){
@@ -185,14 +203,19 @@ export function fieldStep(w,bodies,dt){
         for(const a of w.players.values())intercept(w,v,a)
       }
     }else if(v.kind==='invert'&&v._.ready){
-      v.fieldWait=max(0,Math.ceil(v._.ready-w.time))
-      if(v.field&&v.field.end<=w.time)v.field=null
-      if(v.field&&v.field.start<=w.time){
-        for(const a of bodies)raise(w,v,a)
-        for(const a of w.players.values())raise(w,v,a)
+      v.fieldWait=max(0,Math.ceil((v._.ready-w.time)*10)/10)
+      for(const key of ['priorField','field']){
+        const g=v[key]
+        if(!g)continue
+        if(g.end<=w.time){v[key]=null;continue}
+        if(g.start>w.time)continue
+        for(const a of bodies)raise(w,v,g,a)
+        for(const a of w.actors)raise(w,v,g,a)
       }
     }else if(v.kind==='kraken'){
-      v.inkWait=max(0,Math.ceil((v._.inkReady||0)-w.time))
+      v.inkWait=max(0,Math.ceil(((v._.inkReady||0)-w.time)*10-1e-7)/10)
+      v.shockWait=max(0,Math.ceil(((v._.shockReady||0)-w.time)*10-1e-7)/10)
+      if(v.previousInk?.end<=w.time)v.previousInk=null
       if(v.ink?.end<=w.time)v.ink=null
       gripStep(w,v,dt,bodies)
     }

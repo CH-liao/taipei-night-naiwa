@@ -52,26 +52,42 @@ export function* prepareSigns(legacy){
     return [x,i*90,width]
   })
   const rows=[]
-  const slots=legacy.map(label=>{
-    const width=Math.min(256,Math.max(96,Math.ceil([...label].reduce((n,c)=>n+(c.charCodeAt(0)<128?23:38),18)/8)*8))
+  const widths=legacy.map(label=>Math.min(256,Math.max(96,[...label].reduce((n,c)=>n+(c.charCodeAt(0)<128?23:38),18))))
+  const slots=[],overhang=[],footer=[]
+  // Reserve the unused ends of the tall blade and airport poster strips.
+  const bladeEdge=2048+11*160,adEdge=posters.length*480
+  const spare=Array(11).fill(bladeEdge),bottom=Array(2).fill(adEdge)
+  // Largest first to fit the short state captions between existing panels.
+  for(const i of [...widths.keys()].sort((a,b)=>widths[b]-widths[a])){
+    const width=widths[i]
     // Fill unused right edges in the 90px bands before allocating new rows.
     const band=bands.findIndex(n=>n+width<=w)
     if(band>=0){
       const x=bands[band]
       bands[band]+=width
-      return [x,band*90,width]
+      slots[i]=[x,band*90,width];continue
+    }
+    const side=spare.findIndex(x=>x+width<=w)
+    if(side>=0){
+      overhang.push([i,spare[side],side*54,width]);spare[side]+=width;continue
+    }
+    const foot=bottom.findIndex(x=>x+width<=w)
+    if(foot>=0){
+      footer.push([i,bottom[foot],foot*54,width]);bottom[foot]+=width;continue
     }
     let line=rows.findIndex(n=>n+width<=w)
     if(line<0){line=rows.length;rows.push(0)}
     const offset=rows[line]
     rows[line]+=width
-    return [offset,bands.length*90+line*54,width]
-  })
+    slots[i]=[offset,bands.length*90+line*54,width]
+  }
   const row=54*rows.length+90*bands.length
   // Full-height panels retain their original cells. Smaller storefronts
   // have short copy and occupy a separate strip on the same texture.
   const shopY=row+640+320+240
   const adsY=shopY+52*Math.ceil(extra.length/21),h=adsY+120,signs=new Map()
+  for(const [i,x,y,width] of overhang)slots[i]=[x,row+y,width]
+  for(const [i,x,y,width] of footer)slots[i]=[x,adsY+y,width]
   canvas.width=w;canvas.height=h
   c.textAlign='center';c.textBaseline='middle'
   signs.ink=new Map()

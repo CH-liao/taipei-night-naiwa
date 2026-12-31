@@ -294,6 +294,9 @@ dialog:has(#map) .dialoghead{margin-bottom:10px}
 #lockOn{width:68px;height:68px;color:var(--yellow);background:conic-gradient(currentColor var(--lock),#ffffff40 0);mask:radial-gradient(circle,transparent 58%,#000 59% 67%,transparent 68%)}
 #lockOn.fixed{color:#ff5a42;filter:drop-shadow(0 0 5px #f54)}
 #kit small{font-size:13px;color:var(--mint)}
+#kit .serviceHint{display:block;width:fit-content;max-width:28vw;margin:6px 0 0 auto;padding:4px 8px;border-radius:5px;color:#ffe6ac;background:#0a1226db;line-height:1.4}
+@media(max-width:1140px){#hud:has(.serviceHint) #prompt.riding{max-width:40vw}}
+@media(max-width:760px){#hud:has(.serviceHint) #prompt.riding{max-width:92vw}#hud:has(.serviceHint) #kit{bottom:16%}#kit .serviceHint{max-width:48vw;font-size:12px}}
 #prompt{max-width:min(92vw,600px);text-align:center}
 #radar #focusHint[data-state=waiting]{border:1px solid #87f3cb}
 #prompt.riding{bottom:3%;font-size:13px;padding:7px 10px;width:max-content}
@@ -517,10 +520,11 @@ dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
 #intro::backdrop{background:#090e1d;backdrop-filter:none}
 #introVideo,.introTitle{position:absolute;inset:0;width:100%;height:100%}
 .introTitle{display:grid;place-content:center;gap:.75rem;text-align:center;letter-spacing:.32em;color:var(--yellow);font-weight:800}
-#intro[open] .introTitle::after{content:"";display:block;width:100%;height:2px;margin-top:14px;background:linear-gradient(90deg,transparent,#9dffe6,transparent) 0 0 / 50% 100% no-repeat;animation:filmLoad 1.4s ease-in-out infinite alternate}
-@keyframes filmLoad{to{background-position:100% 0}}
+#intro[open] .filmLoader{display:grid;justify-items:center;gap:12px;margin-top:clamp(6px,3vh,28px);color:#e4f8ff;font-size:15px;letter-spacing:.22em;font-weight:600}
+.filmLoader::before{content:"";width:clamp(26px,4.6vh,44px);aspect-ratio:1;border-radius:50%;border:3px solid #aef8ed38;border-top-color:#9dffe6;border-right-color:#9dffe69c;animation:filmLoad .85s linear infinite}
+@keyframes filmLoad{to{transform:rotate(1turn)}}
 #intro:has(video.playing) .introTitle{display:none}
-@media(prefers-reduced-motion:reduce){#intro[open] .introTitle::after{animation:none}}
+@media(prefers-reduced-motion:reduce){.filmLoader::before{animation:none}}
 .introTitle strong{font-size:clamp(38px,7vw,76px);color:#fff;letter-spacing:.08em;line-height:1.2}
 #introVideo{object-fit:contain;background:#060914;opacity:0}
 #introVideo.playing{opacity:1;transform:translateZ(0)}

@@ -1,10 +1,11 @@
+import {onSurfaceDeck} from './public/abyss.js'
 import {waveHeight} from './public/splash-park.js'
 import {poolAt,deepPool} from './public/exploration.js'
 import {wetAt,channelBounds,west} from './public/world-coast.js'
-import {onBridge} from './public/world-regions.js'
+import {submerged} from './public/world-regions.js'
 import {bounds,water,marinas,ground,nearbyWalls,walls} from './public/map.js'
 import {marine,craftSpecs as craftStats,roadSpecs as vehicleStats,seatPose,vehicleContact,bodyRadius,traceWall} from './public/rules.js'
-import {land,supportHeight} from './public/locomotion.js'
+import {land,supportHeight,landingHeight} from './public/locomotion.js'
 import {blockedByWall,carsTouch} from './public/driving.js'
 import {climbSeconds,climbPoint,quayPost,westLip} from './public/water-climb.js'
 import {postContact} from './public/obstacles.js'
@@ -151,6 +152,7 @@ export function recoveryInput(world,v,driver){
 // The river and open air instead share this three-dimensional clearance test.
 function open(world,p,q){
   const r=bodyRadius(p)
+  if(q.y<.39&&q.y> -3&&onSurfaceDeck(q.x,q.z,r))return false
   if(quayPost(q.x,q.y,q.z,r,1.83)||postContact(q.x,q.z,q.y,1.83,r,world.poles))return false
   for(const b of nearbyWalls(q.x,q.z)){
     if(q.y>=b.base+b.h-.01||q.y+1.83<=b.base)continue
@@ -238,40 +240,62 @@ function pullUp(world,p,dt){
   return true
 }
 
-export function emergencyExit(world,p,v){
+const chuteClearance=5
+function level(world,p,previous=p.y){
+  return landingHeight(p,previous,world.poles,world.mobile??world.vehicles.concat(world.craft))
+}
+function waterLanding(x,z,y,floor){
+  return deepPool(x,z)||floor===channel.y&&submerged(x,z,y)
+}
+
+function exitCandidate(world,p,v){
   const stat=craftStats[v.kind]??vehicleStats[v.kind],boat=marine(v.kind)||!!vehicleStats[v.kind]
   const side=p.seat?1:-1
+  let high
   for(const sign of [side,-side]){
     for(const back of [0,-1,1,-2,2]){
       const off=sign*(stat.w/2+(v.kind==='b2'?1.08:1.22))
       const x=v.x+cos(v.yaw)*off+sin(v.yaw)*back,z=v.z-sin(v.yaw)*off+cos(v.yaw)*back
-      const wet=river(x,z)&&!(onBridge(x,z)&&v.y>=5.8),height=wet?channel.y:supportHeight({x,z,y:v.y},v.y)
-      if(boat&&!wet)continue
-      const swimming=wet&&v.y-height<2.4
-      const parachute=!swimming&&v.y-height>1.1
-      const y=swimming?waterline:parachute?v.y+.08:height
+      const height=level(world,{x,z,y:v.y,airborne:true,vy:0})
+      const wet=waterLanding(x,z,v.y,height),drop=v.y-height
+      if(boat&&v.kind!=='kraken'?!wet:!wet&&drop<-.16)continue
+      const swimming=wet&&(boat?drop<2.4:drop<=.15)
+      const parachute=!swimming&&drop>chuteClearance
+      const falling=!swimming&&!parachute&&(wet||drop>1.1)
+      const y=swimming?(deepPool(x,z)?-1.06:waterline):parachute?v.y+.08:falling?v.y:height
       const spot={x,y,z}
-      if(!swimming&&!parachute&&!inland(x,z))continue
+      if(!wet&&!parachute&&!inland(x,z))continue
       if(!open(world,p,spot))continue
       if(traceWall({x:v.x,y:v.y+.86,z:v.z},{x:x-v.x,y:0,z:z-v.z})<1)continue
-      world.leave(p,spot)
-      if(p.vehicle)return false
-      Object.assign(p,{x,y,z,swimming,parachute,airborne:parachute,vy:parachute?-1.4:0,
-        action:swimming?'swim':parachute?'parachute':'exit',age:0,aim:false,crouch:false,rescue:0})
-      p._.press=null
-      if(v.flightDeadline)p.flightDeadline=v.flightDeadline
-      if(parachute)beginDescent(world,p,v,v.y-height)
-      if(swimming)enterWater(world,p,.74)
-      return true
+      const candidate={spot,drop,swimming,parachute,falling}
+      // When straddling a roof edge, try the supported side before jumping off.
+      if(!parachute)return candidate
+      high??=candidate
     }
   }
-  return false
+  return high
+}
+export function emergencyExit(world,p,v){
+  const exit=exitCandidate(world,p,v)
+  if(!exit)return false
+  const {spot,drop,swimming,parachute,falling}=exit
+  world.leave(p,spot)
+  if(p.vehicle)return false
+  Object.assign(p,spot,{swimming,parachute,airborne:parachute||falling,vy:parachute?-1.4:falling?-.1:0,
+    skydive:false,canopy:null,chuteTime:null,walkX:0,walkZ:0,shortJump:false,grace:0,
+    action:swimming?'swim':parachute?'parachute':'exit',age:0,aim:false,crouch:false,rescue:0})
+  Object.assign(p._,{press:null,descent:null,deploy:false})
+  if(v.flightDeadline)p.flightDeadline=v.flightDeadline
+  if(parachute)beginDescent(world,p,v,drop)
+  if(swimming)enterWater(world,p,.74)
+  return true
 }
 
 // A mounted magnetic bike stops 25 cm above the roadway. Keep the usual
 // speed and clearance checks, but do not treat that cushion as high flight.
 export function atRestHeight(v){
   if(v?.grounded)return true
+  if(v&&abs(v.vy)<.1&&v.y>=.39&&v.y<=1.1&&onSurfaceDeck(v.x,v.z))return true
   if(v?.kind!=='maglev'&&v?.kind!=='lumen'||abs(v.vy)>.1)return false
   const gap=v.y-ground(v.x,v.z,v.y)
   return gap>=0&&gap<.43
@@ -290,9 +314,15 @@ export function craftExit(world,p,urgent=false,animate=false){
   if(!urgent){
     if(!p.exitConfirm){
       p.exitConfirm=1.8
-      return world.notice(p.id,marine(v.kind)?'再按 F 離船游泳':'再按 F 緊急離座 · 高空自動開傘')
+      return world.notice(p.id,v.kind==='kraken'&&v.medium==='陸行'?'再按 F 離開機體':marine(v.kind)?'再按 F 離船游泳':'再按 F 緊急離座 · 高空自動開傘')
     }
     if(p.exitConfirm>1.67)return
+  }
+  // A deliberate second F on a stationary hydrofoil can use the ladder
+  // even offshore. Emergency exits and moving vessels retain the fast bail.
+  if(animate&&!urgent&&v.kind==='seawolf'&&abs(v.speed)<=1){
+    const exit=exitCandidate(world,p,v)
+    if(exit?.swimming)return leave(exit.spot)
   }
   if(!emergencyExit(world,p,v))world.notice(p.id,'出口受阻，請移動載具再試')
 }
@@ -374,14 +404,10 @@ function beginDescent(world,p,v,height){
 function chuteSound(world,p,type){
   world.events.push({type,id:p.id,x:p.x,y:p.y,z:p.z})
 }
-function level(p){
-  const wet=river(p.x,p.z)&&!(onBridge(p.x,p.z)&&p.y>=5.8)
-  return wet?channel.y:inland(p.x,p.z)?supportHeight(p,p.y):0
-}
 const approachAir=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt))
 function canopyStep(world,p,dt){
   const m=p._,i=m.input,rig=m.descent
-  const height=p.y-level(p)
+  const height=p.y-level(world,p)
   p.chuteTime+=dt
   if(p.skydive&&(m.deploy||height<=20+max(0,-p.vy*dt))){
     Object.assign(p,{skydive:false,canopy:'open',chuteTime:0,action:'parachute',age:0})
@@ -466,8 +492,8 @@ function finishLanding(world,p,dt){
 }
 
 export function specialMovement(world,p,dt){
-  if(!p.parachute&&!p.swimming&&p.airborne&&p.vy<0&&!p.climb&&p.y-level(p)>24)
-    beginDescent(world,p,null,p.y-level(p))
+  if(!p.parachute&&!p.swimming&&p.airborne&&p.vy<0&&!p.climb&&p.y-level(world,p)>24)
+    beginDescent(world,p,null,p.y-level(world,p))
   if(p.rescue)rescueStep(world,p,dt)
   if(!p.parachute&&(p.canopy==='step'||p.canopy==='roll')&&finishLanding(world,p,dt))return true
   if(!p.swimming&&!p.parachute)return false
@@ -475,7 +501,7 @@ export function specialMovement(world,p,dt){
   m.press=null
   m.jump=false
   const speed=i.sprint?3.8:2.6
-  if(!swim&&!m.descent)beginDescent(world,p,null,p.y-level(p))
+  if(!swim&&!m.descent)beginDescent(world,p,null,p.y-level(world,p))
   const initialVy=p.vy
   let [dx,dz]=swim?[(i.x||0)*speed*dt,(i.z||0)*speed*dt]:canopyStep(world,p,dt)
   const before={x:p.x,y:p.y,z:p.z}
@@ -522,9 +548,8 @@ export function specialMovement(world,p,dt){
   }
   p.speed=distance(before,p)/dt
   if(!swim){
-    const basin=deepPool(p.x,p.z)
-    const wet=basin||river(p.x,p.z)&&!(onBridge(p.x,p.z)&&before.y>=5.8)
-    const floor=basin?0:wet?channel.y:inland(p.x,p.z)?supportHeight(p,before.y):0
+    const floor=level(world,p,before.y)
+    const wet=waterLanding(p.x,p.z,before.y,floor)
     if(p.vy>0&&!open(world,p,{...p,y:p.y+p.vy*dt}))p.vy=0
     p.y+=p.vy*dt
     if(p.y<=floor){

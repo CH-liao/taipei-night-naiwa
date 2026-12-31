@@ -57,10 +57,10 @@ test('salvo keyboard, cradle and physical projectile reach 80 degrees and 768 m'
 test('nitro duration and full recovery match the per-class specification',()=>{
   for(const kind of Object.keys(fleetSpecs).filter(nitrous)){
     const v={kind,hp:100,charge:0,deploy:1}
-    const research=kind==='voidwalker'||kind==='kraken'
-    boostStep(v,{},4);close(v.charge,research?1/3:.675)
-    boostStep(v,{},(research?12:8/1.35)-4+.00001);close(v.charge,1)
-    boostStep(v,{nitro:true},dt);close(v.boost,(kind==='kraken'?3.5:kind==='voidwalker'?3:1.45)-dt);close(v.charge,0)
+    const research=kind==='voidwalker'
+    boostStep(v,{},4);close(v.charge,kind==='kraken'?.5:research?1/3:.675)
+    boostStep(v,{},(kind==='kraken'?8:research?12:8/1.35)-4+.00001);close(v.charge,1)
+    boostStep(v,{nitro:true},dt);close(v.boost,(kind==='kraken'?3.5:kind==='voidwalker'?3:1.45)-dt);close(v.charge,kind==='kraken'?dt/8:0)
   }
 })
 test('airborne glow and independent flywheel leave seats and weapon direction fixed',()=>{

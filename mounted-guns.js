@@ -15,6 +15,17 @@ export {vehicleArmor as armor,absorption} from './vehicle-armor.js'
 
 export function mountedInput(p,i,raw){
   const m=p._
+  if(p.kind==='kraken'&&p.vehicle){
+    if(raw.wheel||raw.safe)i.fire=false
+    else if((p.krakenGun??0)<=1&&Array.isArray(raw.aimOffset)){
+      const [a,b]=raw.aimOffset
+      if(validSightOffset(p.pitch,a,b)){
+        i.yaw+=a
+        i.krakenPitch=p.pitch+b
+      }
+    }
+    return
+  }
   if(p.rideGun||!p.vehicle||!stations[p.kind])return
   if(p.kind==='frigate'&&typeof raw.deckId==='string'&&raw.deckId.length<=32&&
     Number.isFinite(raw.deckYaw)&&Number.isFinite(raw.deckPitch)){

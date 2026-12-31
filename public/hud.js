@@ -1,7 +1,6 @@
 import {guideText,researchLiftHint} from './research-guide.js'
 import {gameHint} from './venue-games.js'
-import {krakenArms} from './kraken.js'
-import {interact,abyssLocation} from './abyss.js'
+import {interact,abyssLocation,inDeepLock,onBerthPad} from './abyss.js'
 import {labHint} from './eclipse.js'
 import {stopAt} from './exploration.js'
 import {dashSpeed} from './dash-speed.js'
@@ -11,7 +10,7 @@ import {attractionHint} from './leisure.js'
 import {boostedLimit,rotationSpeed} from './fleet-craft-physics.js'
 import {coupleAngle} from './utility-kinematics.js'
 import {helicopter,nitrous} from './flight-input.js'
-import {reloadable,saucer,guided,isGunner,canMagnify,hasSecondary,fighter,gunOf} from './gunnery.js'
+import {seekerPrompt,reloadable,guided,isGunner,canMagnify,hasSecondary,fighter,gunOf} from './gunnery.js'
 import {WEAPON,groups,isMelee,isGun,scopedRifle,scopePower} from './arsenal.js'
 import {workshopPanel} from './sport-package.js'
 import {showroom} from './fleet-showroom.js'
@@ -510,6 +509,20 @@ export function radarFrame(me,state,room,view){
   const canvas=$('mini')
   map(canvas,state,me,false,room,view)
 }
+function serviceHint(car,me,special){
+  if(!car||me.seat||!car.hp||car.roll||car.sinking)return ''
+  if(car.service)return '已修復 · 收尾 '+car.service.toFixed(1)+' 秒'
+  const price=repairCost(car)
+  if(!price)return ''
+  let rule
+  if(special)rule=marine(car.kind)?'靠岸停穩後':car.grounded?'停穩後':'降落停穩後'
+  else {
+    const parts=Object.entries(car.damage??{}).filter(([,d])=>d>.15).map(([k])=>({left:'左',right:'右',rear:'後',front:'前'}[k])).join('')
+    const faults=[parts&&parts+'側',car.broken&&'玻璃',car.punctures&&'輪胎',car.lightsBroken&&'車燈'].filter(Boolean)
+    rule=(faults.join('、')||'車體')+'受損 · '+(workshop(car)?'車行七五折 · ':'停穩後')
+  }
+  return rule+keyHint(options.keys,'按 B 維修 ＄'+price)
+}
 export function hud(me,state,room,view){
   const special=state.craft.get(me.vehicle),car=special??state.vehicles.get(me.vehicle)
   const {item,shop,open,shelf,booth,serving}=useTarget(me,state)
@@ -558,9 +571,10 @@ export function hud(me,state,room,view){
   const boost=car&&nitrous(car.kind)&&!me.seat
   const charge=boost?Math.floor((car.charge??1)*100):0
   const meter=boost?'<div class="nitro"><i style="width:'+charge+'%"></i></div><small>'+
-    (car.boost>0?'推進中':charge===100?keyHint(options.keys,car.kind==='skycar'&&car.deploy<.99?'Q 展翼後按 X':'X 氮氣就緒'):'氮氣 '+charge+'%')+'</small>':''
+    (car.kind==='kraken'?keyHint(options.keys,'X 噴射 '+(charge===100?'就緒':(car.boost>0?'推進中 · ':'')+Math.ceil(80*(1-car.charge)-1e-7)/10+' 秒')):car.boost>0?'推進中':charge===100?keyHint(options.keys,car.kind==='skycar'&&car.deploy<.99?'Q 展翼後按 X':'X 氮氣就緒'):'氮氣 '+charge+'%')+'</small>':''
   const riderAmmo=me.rideGun?'<br>'+w.name+'　<b data-rider-ammo>'+count+'</b> / '+mag.reserve+(me.reload?' · 裝填中':''):''
-  const kit=car?(specs[car.kind].facility?'<span class="secretHull">◆ 最高機密　'+specs[car.kind].name+'</span>':specs[car.kind].name)+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':''):
+  const service=serviceHint(car,me,special)
+  const kit=car?(specs[car.kind].facility?'<span class="secretHull">◆ 最高機密　'+specs[car.kind].name+'</span>':specs[car.kind].name)+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':'')+(service?'<small class="serviceHint">'+service+'</small>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
     w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+motor
   if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
@@ -572,7 +586,7 @@ export function hud(me,state,room,view){
     toss.lastChild.hidden=!me.primed
     if(me.primed)toss.lastChild.firstChild.style.transform='scaleX('+me.charge+')'
   }
-  const hideReticle=!me.hp||!!car&&(!me.rideGun&&car.kind!=='invert'&&!isGunner(car,me)||!!view?.rear)
+  const hideReticle=!me.hp||!!car&&(!me.rideGun&&car.kind!=='invert'&&car.kind!=='kraken'&&!isGunner(car,me)||!!view?.rear)
   if($('reticle').hidden!==hideReticle)$('reticle').hidden=hideReticle
   const down=$('down')
   if(down.hidden!==!!me.hp)down.hidden=!!me.hp
@@ -604,62 +618,49 @@ export function hud(me,state,room,view){
     hint='E　拾取 '+(weapons[k]??supplies[item.supply]).name+
       (amount?' × '+amount:'')
   }
-  let guidance=me.exitConfirm?'再按 F 跳車 · 高速離車會受傷':'F　下車　W + Shift 加速　S 煞停後倒車'
+  let guidance=me.exitConfirm?'再按 F 跳車 · 高速離車會受傷':'F　下車　Shift 加速'
   if(car&&!special&&!me.seat&&!me.exitConfirm){
-    const price=repairCost(car)
-    const parts=Object.entries(car.damage??{}).filter(([,d])=>d>.15).map(([k])=>({left:'左',right:'右',rear:'後',front:'前'}[k])).join('')
-    if(price){
-      const faults=[parts&&parts+'側',car.broken&&'玻璃',car.punctures&&'輪胎',car.lightsBroken&&'車燈'].filter(Boolean)
-      guidance+='　'+(faults.join('、')||'車體')+'受損 · '+(workshop(car)?'車行七五折':'停穩')+'按 B 維修 ＄'+price
-    }
-    if(car.service)guidance='已修復　收尾 '+car.service.toFixed(1)+' 秒'
     if(car.park)guidance+='　T 鬆開駐車'
     if(car.ignition===false)guidance+='　O 發動引擎'
     if(car.mod)guidance+='　改裝 '+car.mod+' 階'
   }
   if(special){
-    guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'W / S 加減速　靠岸停船後按 F':
-      car.stall?'失速　W 加速恢復升力':(saucer(car.kind)?'W 推進　S 減速／倒退　A／D 轉向': 'W 推進　S '+(!car.grounded&&(car.kind==='jet'||specs[car.kind].runway)?'減速':'減速／倒退'))+'　Ctrl 爬升　Shift 下降　X 噴射'+
-        (isGunner(car,me)?'　左鍵開火':'')
+    guidance=me.seat?'靠岸或降落後按 F 離開':car.kind==='boat'?'靠岸停船後按 F':
+      car.stall?'失速　加速恢復升力':'Ctrl 爬升　Shift 下降　X 噴射'
 
   }
   if(car&&!me.seat&&!me.exitConfirm){
-    const help={spider:car.cling?'W 上攀　S 下攀　A/D 橫移　鬆開停住':'朝牆按住 W 攀爬',buggy:'Shift + 空白 跳躍',military:'Shift + 空白 跳躍',dirtbike:'Shift + 空白 跳躍',f1:'E 直線開啟減阻翼',tank:'滑鼠操砲　左鍵開火　右鍵精瞄',excavator:'滑鼠旋轉　Q / Shift+Q 大臂　Z/X 小臂　滾輪挖斗　E 拾放　R 選關節　− / = 調整',
+    const help={spider:car.cling?'攀牆中 · 鬆開停住':'朝牆前進可攀爬',f1:'E 直線開啟減阻翼',tank:'滑鼠操砲',excavator:'滑鼠旋轉　Q / Shift+Q 大臂　Z/X 小臂　滾輪挖斗　E 拾放　R 選關節　− / = 調整',
       semi:'E 停妥裝卸貨櫃',taxi:'E 接送行人',bus:'E 站牌開關門',apc:'Q 後艙',armored:'E 保全裝卸',
       ambulance:'E 救援',firetruck:'E 雲梯及水柱',patrol:'E 警示',dragster:'E 減速傘'}
     if(help[car.kind])guidance+='　'+help[car.kind]+(car.mode?' · 啟用':'')
     if(special){
-      if(marine(car.kind))guidance=depth?'Ctrl 上浮　Shift 下潛':car.kind==='yacht'?'停船按 F 離座　乘客可在甲板行走':'W / S 加減速　靠岸停船後按 F'
-      if(car.kind==='maglev')guidance='W / S 加減速　空白 側滑'
-      if(car.kind==='jetski')guidance='W 加速壓身　給油轉彎　落水後游近按 F'
+      if(marine(car.kind))guidance=depth?'Ctrl 上浮　Shift 下潛':car.kind==='yacht'?'停船按 F 離座　乘客可在甲板行走':'靠岸停船後按 F'
+      if(car.kind==='maglev')guidance='F 離座'
+      if(car.kind==='jetski')guidance='加速壓身　給油轉彎　落水後游近按 F'
       if(car.kind==='sub'&&(car.broken&1))guidance='球罩破裂　操控正常'
       if(['skycar','vtol','bizjet','tandem'].includes(car.kind))guidance+='　Q '+({skycar:'展收翼',vtol:'切換巡航',bizjet:'艙門',tandem:car.drop?'等待醫療箱回收':car.sling?'空投醫療箱':car.load?'已裝貨':'貨艙'})[car.kind]+(car.mode?' · 啟用':'')
     }
     if(special&&(marine(car.kind)||car.kind==='maglev')&&!guidance.includes('Shift')&&!car.stall&&!car.returning&&!(depth&&car.broken&1))guidance+='　Shift 加速'
-    if(special){
-      const price=repairCost(car)
-      if(price)guidance+='　'+(marine(car.kind)?'靠岸停穩':car.grounded?'停穩':'降落停穩')+'後按 B 維修 ＄'+price
-    }
-    if(isGunner(car,me)&&!special&&car.kind!=='tank')guidance+='　左鍵開火　右鍵精瞄'
-    if(special&&car.grounded&&(car.kind==='jet'||specs[car.kind].runway))guidance='W 滑跑至 '+Math.ceil(rotationSpeed(car)*3.6)+' km/h　Ctrl 抬頭　S 煞車　離地後 X 噴射'
+    if(special&&car.grounded&&(car.kind==='jet'||specs[car.kind].runway))guidance='滑跑至 '+Math.ceil(rotationSpeed(car)*3.6)+' km/h　Ctrl 抬頭　離地後 X 噴射'
     if(car.carrier)guidance='已降落於航母 · Ctrl 離艦'
-    if(car.kind==='skyfort')guidance+=me.seat?'　獨立砲位 · 左鍵轟炸':'　艦首 H 小型機起降區'+(car.seats[1]?' · 砲手已接管':'')
-    if(car.kind==='b2')guidance=view?.bombSight?'V 退出轟炸鏡　左鍵投彈':guidance+'　V 轟炸鏡'
+    if(car.kind==='skyfort')guidance+=me.seat?'　獨立砲位':'　艦首 H 小型機起降區'+(car.seats[1]?' · 砲手已接管':'')
+    if(car.kind==='b2')guidance=view?.bombSight?'V 退出轟炸鏡':guidance+'　V 轟炸鏡'
     if(helicopter(car.kind)&&car.grounded&&car.rpm<1)
-      guidance=car.ignition===false?'O 開啟電源':car.spoolActive?'旋翼啟動中 '+Math.floor(car.rpm*100)+'%　就緒後按 Ctrl 起飛':'W 啟動旋翼 · 3 秒後可起飛'
+      guidance=car.ignition===false?'O 開啟電源':car.spoolActive?'旋翼啟動中 '+Math.floor(car.rpm*100)+'%　就緒後按 Ctrl 起飛':'給油啟動旋翼 · 3 秒後可起飛'
     if(car.kind==='semi'&&car.mode&&car.detached)
       guidance=coupleAngle(car)==null?'沿橘線倒車對準牽引銷':Math.hypot(car.speed,car.lateral)>.55?'已對準 · 請停穩':'已對準 · 按 E 接掛'
     if(car.trialUntil)guidance='試駕 '+Math.max(0,Math.ceil(car.trialUntil-room.tick/30))+' 秒　'+guidance
   }
   if(car&&canUseRiderGun(car.kind)&&!me.exitConfirm){
-    if(me.rideGun)guidance='左鍵射擊　右鍵瞄準　R 裝填　1 收槍　2 手槍　3 衝鋒槍'
+    if(me.rideGun)guidance='R 裝填　1 收槍　2 手槍　3 衝鋒槍'
     else guidance+='　2 手槍　3 衝鋒槍'
   }
-  if(special&&me.seat>0&&isGunner(car,me))guidance='左鍵開火　右鍵精瞄　F 離座'
-  if(special&&me.seat>0&&car.kind==='yacht')guidance='WASD 甲板移動　C 回座　F 靠岸離開'
+  if(special&&me.seat>0&&isGunner(car,me))guidance='F 離座'
+  if(special&&me.seat>0&&car.kind==='yacht')guidance='C 回座　F 靠岸離開'
   if(special&&car.returning)guidance='自動返航　K 接管 · U 緊急離座'
   if(special&&me.seat>0&&!car.seats[0])guidance='K 接管駕駛座　U 緊急離座'
-  if(special&&me.exitConfirm)guidance='再按 F 緊急離座　高空自動開傘'
+  if(special&&me.exitConfirm)guidance=car.kind==='kraken'&&car.medium==='陸行'?'再按 F 離開機體':car.kind==='kraken'||car.kind==='sub'?'再按 F 離艇游泳':'再按 F 緊急離座　高空自動開傘'
   if(me.parachute||me.swimming)hint=(me.skydive?'Space 開啟降落傘 · W 俯衝　A/D 左右轉向':me.parachute?(me.flare>0?'自動拉平 · S 緩降':'降落傘 · A/D 左右轉向　W 前進　S 煞車　鬆鍵垂降'):me.y< -5&&Math.abs(me.x-1830)<32&&Math.abs(me.z-405)<6?'WASD 游過積水 · 直行自動上岸':me.climb>0?'抓邊上岸中':'WASD 游泳 · 靠岸按一下空白鍵上岸')+(me.rescue?'　救援 '+Math.ceil(me.rescue)+' 秒':'　U 脫困')
   if(me.webbed>0&&!car)hint='蛛網束縛　'+me.webbed.toFixed(1)+' 秒'
   if(me.poisoned||car?.poisoned){
@@ -668,7 +669,7 @@ export function hud(me,state,room,view){
     else hint=poison
   }
   if(canMagnify(car,me)&&!me.exitConfirm&&!car.returning){
-    if(!view?.bombSight&&isGunner(car,me)&&hasSecondary(car.kind))guidance+='　滾輪切換'+gunOf({...car,coax:!car.coax}).name
+    if(!view?.bombSight&&car.kind!=='voidwalker'&&isGunner(car,me)&&hasSecondary(car.kind))guidance+='　滾輪切換'+gunOf({...car,coax:!car.coax}).name
     guidance+=view?.magnification>1?'　放大 '+(+view.magnification.toFixed(1))+'×':'　按住 E 放大'
     if(isGunner(car,me)&&reloadable(gunOf(car)))guidance+='　R 裝填'
   }
@@ -678,25 +679,23 @@ export function hud(me,state,room,view){
     guidance+='　'+(car.wingLeft>0?label+' '+Math.ceil(car.wingLeft)+' 秒':car.wingWait>0?label+'冷卻 '+Math.ceil(car.wingWait)+' 秒':'Q '+label)
   }
   if(car?.kind==='sub'&&!me.seat)guidance+='　Q 主動聲納　E 潛望鏡　'+(car.coax&&!car.grounded?'需上浮發射':'發射後暴露 5 秒')
-  if(car?.kind==='tractor'&&!me.seat)guidance+=car.towing?'　左鍵推射':'　左鍵牽引空車或殘骸'
-  if(car?.kind==='lumen')guidance='W / S 加減速　空白 側滑　E '+(car.drawing?'停止':'啟動')+'光牆 · '+(car.wallCharge??100)+'%'
+  if(car?.kind==='tractor'&&!me.seat)guidance+=car.towing?'　牽引中':'　牽引就緒'
+  if(car?.kind==='lumen')guidance='E '+(car.drawing?'停止':'啟動')+'光牆 · '+(car.wallCharge??100)+'%'
     if(car?.kind==='kraken'){
-      const g=krakenArms[me.krakenGun??0]
-      guidance=(car.medium??'潛航')+' · 滾輪 '+g.name+(g.clip?' '+(me.krakenAmmo??g.clip)+'/'+g.clip:'')+
-        (me.krakenWait?'　裝填 '+me.krakenWait+' 秒':'')+'　左鍵攻擊　E 放大　R 裝填　G 聲納'+
-        (me.seat?'':'　Ctrl 上浮　Shift 下潛　X 噴射　右鍵抓取　Q 墨霧 '+(car.inkWait||'就緒')+'　V 震盪波')
+      guidance=(me.seat&&!car.seats[0]?'F 接管駕駛':car.medium==='陸行'?'F 離開機體':'F 下艇')+'　'+(car.medium??'潛航')+'　滾輪切換武器　E 放大'+(me.krakenGun===3?'':'　R 裝填')+'　G 聲納'+
+        (me.seat?'':'　Ctrl 上浮　Shift 下潛　Q 墨霧 '+(car.inkWait?car.inkWait+' 秒':'就緒')+'　V 震盪波 '+(car.shockWait?car.shockWait+' 秒':'就緒'))
     }
-    if(car?.kind==='invert')guidance+='　Q 反重力場 '+(car.fieldWait?car.fieldWait+' 秒':'就緒')
-    if(car?.kind==='voidwalker'&&!me.seat)guidance+='　空白煞停　Q '+(car.jumpWait?car.jumpWait+' 秒':'躍遷')+'　滾輪選武器／蟲洞'
+    if(car?.kind==='invert')guidance+='　反重力場 '+(car.fieldWait?car.fieldWait+' 秒':'就緒')
+    if(car?.kind==='voidwalker'&&!me.seat)guidance+='　Q '+(car.jumpWait?car.jumpWait+' 秒':'躍遷')+'　滾輪切換'+(view?.gateMode?'虛空脈衝機砲':view?.coax||car.coax?'蟲洞發射器':'空間撕裂彈')
   if(car?.kind==='frigate'&&!me.seat){
     const wait=car.deckWait>0?'　導彈冷卻 '+Math.ceil(car.deckWait)+' 秒':''
-    guidance=car.linkPilot===me.id?(car.linkRocket?'移動滑鼠轉向／俯仰　Q 中止':'艦載電腦　'+(wait||'空白鍵 發射')+'　Q 退出'):guidance+'　Q 艦載電腦'+wait
+    guidance=car.linkPilot===me.id?(car.linkRocket?'移動滑鼠轉向／俯仰　Q 中止':'艦載電腦　'+(wait||'就緒')+'　Q 退出'):guidance+'　Q 艦載電腦'+wait
   }
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
   const sight=$('targeting'),show=!!(me.hp&&!me.transfer&&!me.rideGun&&guided(car?.kind)&&car.coax)
   if(sight.hidden===show)sight.hidden=!show
   if(show){
-    const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'% · 可直射':'搜尋玩家或陪練的載具 · 左鍵直射'
+    const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定'):car.target?'鎖定 '+Math.floor(car.lock*100)+'% · 可直射':seekerPrompt
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
   if(scopedRifle(me,view))hint=scopePower(view).toFixed(1)+'×　'+(view.thermal?'熱成像':'光學')+'　滾輪變倍　E 切換'
@@ -710,11 +709,16 @@ export function hud(me,state,room,view){
     const k=state.craft.get('cabyss')
     if(access[0]==='release'&&me.clearance&&me.clearance===k?.generation)
       hint=k.waking>room.tick/30?'機庫已認證 · 正在解纜':'已認證 · 沿金線到船塢按 F'
+    else if(access[0]==='kit'&&me.abyssKitUntil>room.tick/30)hint='已領取補給 · '+Math.ceil(me.abyssKitUntil-room.tick/30)+' 秒後補充'
+    else if(access[0]==='valve'&&(me.valves&access[2]))hint=me.valves===3?'兩閥已關閉 · 排水中':'已關閉 · 前往另一側'
+    else if(access[0]==='test'&&me.trial?.end>room.tick/30)hint='魚雷已發射 · 等待命中結果'
+    else if(access[0]==='sub'&&k?.hatch>room.tick/30)hint='船閘已開 · 到潛艇旁按 F 登艇'
+    else if(access[0]==='sonar'&&me.sonarRead)hint='已追蹤第九道回聲 · E 重新掃描'
     else hint=(access[0]==='sub'?'可選路線 · ':'')+'E '+access[1]
   }
   hint=researchLiftHint(me,stop,access)??hint
   if(nearCar?.roll&&!me.attraction)hint='F　扶正車身'
-  if(me.transit)hint=({dive:'W 沿導索下潛　S 折返　放開停留',tube:'W 沿導索撤離　S 折返　放開停留',podReady:'E 發射逃生艙',afloat:'E 離艙登上海面平台',gangway:'踏上接駁梯'})[me.transit.type]??me.transit.ride??(me.transit.type==='winch'?'維修井 · 吊籠運轉中':'深淵計畫 · 運送中')
+  if(me.transit)hint=({ladder:me.climb?'攀梯登上甲板':'游向登船梯',dive:'W 沿導索下潛　S 折返　放開停留',tube:'W 沿導索撤離　S 折返　放開停留',podReady:'E 發射逃生艙',afloat:'E 離艙登上海面平台',gangway:'踏上接駁梯'})[me.transit.type]??me.transit.ride??(me.transit.type==='winch'?'維修井 · 吊籠運轉中':'深淵計畫 · 運送中')
     if(me.flood&&!access)hint='觀景窗進水 · 南側兩端關閥 '+(me.valves===3?2:me.valves?1:0)+'/2　'+me.flood+' 秒後修復'
     const t=me.transfer
   const elapsed=t?room.tick/30-t.start:0
@@ -723,10 +727,16 @@ export function hud(me,state,room,view){
   const transition=t?`${label}　${Math.max(0,t.duration+t.start-room.tick/30).toFixed(1)} 秒`:null
   if(car){
     hint=access?'E '+access[1]:labHint(me,room.tick/30,state.craft?.get?.('cclassified'))??guidance
-    if(me.kind==='kraken'&&access){
+    if((me.kind==='kraken'||me.kind==='sub')&&access){
       if(car.drain>room.tick/30)hint='排水中 · 等待離艇'
-      else if(access[0]==='dock')hint='W 駛向船閘　E 返港排水下艇'
-      else if(access[0]==='gate'&&car.hatch>room.tick/30)hint='船閘已開 · W 前進'
+      else if(access[0]==='dock')hint='駛向船閘　F / E 返港排水下艇'
+      else if(access[0]==='gate'&&car.hatch>room.tick/30)hint='船閘已開 · 可駛出'
+    }
+    if(me.kind==='kraken'||me.kind==='sub'){
+      if(inDeepLock(car)){
+        const exit=me.seat?(car.seats[0]?'由駕駛排水下艇':'F 接管駕駛'):onBerthPad(car)?'F 排水下艇':'回定位線後按 F 下艇'
+        hint=car.drain>room.tick/30?'排水中 · 等待離艇':(access?.[0]==='gate'?hint+'　':'')+exit
+      }else if(me.exitConfirm)hint=guidance
     }
   }
   update('prompt',!me.hp?'':transition||keyHint(options.keys,hint))

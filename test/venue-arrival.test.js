@@ -32,8 +32,17 @@ for(const [i,pin] of [...siteMap,facilityTarget('kraken')].entries())test('spawn
  if(!s){
    assert.ok(p.swimming)
    assert.equal(interact(p)[0],'ladder')
-   go()
-   assert.ok(!p.swimming&&p.y===.4&&p.z===24)
+   w.act(p.id,'use')
+   assert.equal(p.transit?.type,'ladder')
+   let climbing=false
+   for(let i=0;i<130&&p.transit;i++){
+     const {x,y,z}=p
+     step()
+     assert.ok(Math.hypot(x-p.x,y-p.y,z-p.z)<.32)
+     if(p.climb>0)climbing=true
+   }
+   assert.ok(climbing&&!p.swimming&&p.y===.4&&p.z===17.25)
+   assert.ok(walk({x:-1530,z:24}))
    return
  }
  if(s.existing||s.sea||name==='lab')go()

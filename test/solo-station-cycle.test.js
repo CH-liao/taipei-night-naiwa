@@ -21,7 +21,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     const gun=gunOf(v)
     if(kind==='b2'&&coax)Object.assign(v,{grounded:false,y:60})
     const custom={
-      voidwalker:coax?[1.2,3,5]:[1/12,60,2.5],sub:coax?[1.1,2,5]:[1.6,4,5],
+      voidwalker:coax?[1.2,3,2]:[1/12,60,2.5],sub:coax?[1.1,2,5]:[1.6,4,5],
       seawolf:coax?[.38,2,3.8]:null,storm:coax?[.52,6,4]:null,frigate:coax?[.115,0,0]:[2.45,5,5],salvo:[.2,12,3],fang:coax?[1.3,2,6]:null,hive:coax?[10,1,10]:[.5,1,.5]}[kind]
     if(custom){
       const [interval,capacity,reload]=custom

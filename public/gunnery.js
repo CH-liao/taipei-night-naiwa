@@ -29,7 +29,7 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
   name,interval,reload:interval,clip:1,capacitor:true,voice,speed,range,damage,blast,radius,structure,impulse:.48,...extra
 })
 export const auxiliaryGuns={
-  voidwalker:{...rocket,name:'空間撕裂彈',clip:3,interval:1.2,reload:5,speed:145,damage:75,blast:48,radius:7.5,structure:185,range:420,rift:true},
+  voidwalker:{...rocket,name:'空間撕裂彈',clip:3,interval:1.2,reload:2,speed:145,damage:125,blast:90,radius:11.25,structure:350,range:420,rift:true},
   seawolf:{...rocket,name:'雙聯輕火箭',clip:2,interval:.38,reload:3.8,range:340,speed:137,damage:88,blast:57,radius:4.8},
   storm:{...rocket,name:'榴彈發射器',clip:6,interval:.52,reload:4,speed:84,damage:66,blast:44,radius:4.5,range:210},
   sub:{...rocket,name:'水面發射導彈',clip:2,interval:1.1,reload:5,speed:163,damage:136,blast:80,radius:5.8,range:480}
@@ -40,7 +40,7 @@ export const stations={
   storm:station({...mg,name:'重機槍',damage:16,structure:4.5,roundsPerSecond:15},5,PI,-.6,1.19),
   seawolf:station({...jetCannon,name:'30 mm 機砲',interval:.1,roundsPerSecond:10,damage:23,structure:8,burstRadius:2.9},4.8,PI,-.155,1.12),
   sub:station({...rocket,name:'重魚雷',clip:4,reload:5,interval:1.6,damage:185,blast:95,speed:59,radius:6.5,range:400,torpedo:true},2.5,.68,-.32,.38),
-  voidwalker:station({...rocket,name:'虛空脈衝機砲',voice:'autocannon',speed:280,range:450,damage:12,structure:18,radius:1.2,blast:5,clip:60,interval:1/12,reload:2.5,voidPulse:true},6,100*PI/180,-85*PI/180,65*PI/180),
+  voidwalker:station({...rocket,name:'虛空脈衝機砲',voice:'autocannon',speed:280,range:450,damage:22,structure:36,radius:4.5,blast:14,collapse:8,linger:.45,impulse:.22,clip:60,interval:1/12,reload:2.5,voidPulse:true},6,100*PI/180,-85*PI/180,65*PI/180),
   frigate:station({...cannon,damage:244,blast:106,radius:6.8,interval:2.45,reload:5,clip:5},2.1,PI,-.4,1.15),
   salvo:station({...rocket,speed:296,damage:101,blast:51,radius:8.4,clip:12,interval:.2,reload:3,range:768,salvoRocket:true},1.58,PI,-.09,80*PI/180),
   fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:260},5.4,PI,-.32,55*PI/180),
@@ -78,10 +78,11 @@ const airDefence=guidedRound(159,340,{name:'短程防空導彈',radius:3.2,hull:
 export const missileFor=kind=>kind==='falcon'?airDefence:fighter(kind)?fighterMissile:kind==='skycar'?lightMissile:kind==='hovercar'?coupeMissile:bikeMissile
 export const saucer=k=>k==='hive'||k==='ufo'||k==='ufo2'
 export const gunSeat=v=>['skyfort','gunship','falcon','seawolf','storm'].includes(v?.kind)&&v.seats?.[1]?1:0
+export const seekerPrompt='搜尋玩家的載具 左鍵直射'
 export const isGunner=(v,p)=>!!(v&&!v.destroyed&&stations[v.kind]&&p.hp&&!p.rideGun&&v.id===p.vehicle&&p.seat===gunSeat(v)&&!v.roll&&!v.returning&&!v.sinking)
 export const canMagnify=(v,p)=>!!(v&&p.hp&&v.id===p.vehicle&&!v.destroyed&&!v.sinking&&!p.rideGun&&(v.kind==='kraken'||flies(v.kind)||isGunner(v,p)))
 export const missileMode=(kind,coax)=>guided(kind)&&!!coax
-export const equipmentKey=kind=>kind==='kraken'||flies(kind)||stations[kind]?'KeyQ':'KeyE'
+export const equipmentKey=kind=>kind==='invert'?null:kind==='kraken'||flies(kind)||stations[kind]?'KeyQ':'KeyE'
 export const reloadable=gun=>gun?.clip>1&&gun.reload>0&&!gun.unlimited
 export const hasSecondary=kind=>!!auxiliaryGuns[kind]||guided(kind)||['hive','fang','frigate','b2','tank','railtank','spider'].includes(kind)
 const lightMG={...mg,name:'同軸輕機槍'}

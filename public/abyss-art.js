@@ -1,7 +1,7 @@
 import {platformExterior,pressureShell} from './site-exteriors.js'
 import {chamber,workbench} from './abyss-exhibits.js'
 import * as T from 'three'
-import {seabed,transitStops,cabinFurniture,deckStations} from './abyss.js'
+import {boardingDock,seabed,transitStops,cabinFurniture,deckStations,lockGate} from './abyss.js'
 const {sin,cos,PI}=Math
 const navy=0x102338,steel=0x466580,ice=0xb3cbda,teal=0x37e0d2,orange=0xff9848,red=0xfc5661,blue=0x2978b9
 const glass=new T.MeshBasicMaterial({color:0x459fb6,transparent:true,depthWrite:false,opacity:.14,side:T.DoubleSide})
@@ -61,8 +61,8 @@ export function abyssArt(a,k,motion){
       const centre=u+(v===105&&u===-1530?4:2.88)
       box(centre,h+3.58,v-1.58,2.58,.58,.1,navy)
       for(const s of [-1,1])detail(centre+s*1.11,h+6.85,v-1.58,.05,6.04,.05,steel)
-      panel(centre,h+3.58,v-1.51,2.46,.47,text)
-      panel(centre,h+3.58,v-1.65,2.46,.47,text,PI)
+      panel(centre,h+3.58,v-1.51,2.46,.47,text,0,undefined,0,text)
+      panel(centre,h+3.58,v-1.65,2.46,.47,text,PI,undefined,0,text)
     }
     for(const side of [-1,1]){
       light(u+side*1.62,h+.037,v,.11,.06,3.45,teal)
@@ -87,7 +87,18 @@ export function abyssArt(a,k,motion){
     light(x+15,y+12,z-11,.21,.22,.21,red)
     detail(x-10,y+9,z+8,15,.8,1.5,orange)
     for(const s of [-1,1])detail(x-4+s*.48,y+6,z+8,.07,6,.07,steel)
-    for(let i=0;i<9;i++)detail(x-4+i,y-.45,z-19,.93,.35,5,steel)
+    const edge=boardingDock.z-boardingDock.d/2
+    for(let i=-4;i<=4;i++){
+      detail(x+i,y+.009,boardingDock.z,.93,.018,boardingDock.d,i%2?0x435974:0x394f68)
+      if(i)detail(x+i,y+.024,edge+.1,.86,.014,.13,orange)
+    }
+    for(const s of [-1,1]){
+      detail(x+s*.61,y-.45,edge-.07,.08,2.16,.1,orange)
+      detail(x+s*.61,y+.59,edge+.21,.08,.08,.62,orange)
+      detail(x+s*.61,y+.3,edge+.49,.08,.6,.08,steel)
+      light(x+s*.9,y+.044,edge+.53,.14,.046,.69,ice)
+    }
+    for(let j=0;j<5;j++)detail(x,y-.08-j*.32,edge-.08,1.2,.064,.13,ice)
     return
   }
   pressureShell(a,k)
@@ -104,7 +115,9 @@ export function abyssArt(a,k,motion){
       light(u,h,v,.52,.27,.76,teal)
       light(u,h+.29,v+.25,.27,.31,.24,orange)
     }
-    panel(x,y+6,z+10.88,10,1.45,label,PI)
+    const lip=lockGate.z-lockGate.d/2
+    panel(x,y+6,lip-.28,11,1.45,label,PI)
+    light(x,y+.03,lip-.5,26.8,.03,.15,orange)
     for(const s of [-1,1])for(let j=-9;j<10;j+=3){
       light(x+s*9.36,y+3,z+j,.2,4,.22,teal)
       detail(x+s*8.6,y+6,z+j,1.69,1,.9,orange)

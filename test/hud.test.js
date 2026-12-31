@@ -472,3 +472,17 @@ test('HUD follows a real grenade pickup, prepare and cancel without spending the
   assert.equal(els.toss.lastChild.hidden,true)
   assert.match(els.kit.innerHTML,/手榴彈.*<b>3<\/b> 顆/)
 })
+
+import {fleetSpecs,craftSpecs} from '../public/rules.js'
+test('every damaged vehicle keeps repairs last in the dash and basic inputs out of riding hints',()=>{
+  const {world,p,frame}=commerce()
+  for(const [kind,spec] of Object.entries(fleetSpecs)){
+    const v={kind,id:'check',x:420,z:-940,y:0,yaw:0,speed:0,hp:spec.hp-10,seats:[p.id],_:{}}
+    Object.assign(p,{kind,vehicle:v.id,seat:0})
+    world.vehicles=craftSpecs[kind]?[]:[v]
+    world.craft=craftSpecs[kind]?[v]:[]
+    frame()
+    assert.match(els.kit.innerHTML,/class="serviceHint">[^<]*按 B 維修 ＄\d+<\/small>$/,kind)
+    assert.doesNotMatch(els.prompt.textContent,/維修|左鍵|右鍵|空白|\b[WASD]\b/,kind)
+  }
+})

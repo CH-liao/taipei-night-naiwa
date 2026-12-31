@@ -1,9 +1,10 @@
+import {abyssEffects} from './kraken-effects.js'
 import {sump} from './exploration.js'
 import {craneBaseX} from './eclipse.js'
 import {wakeProjection} from './abyss-exhibits.js'
 import {waveHeight} from './splash-park.js'
-import {trialTarget,beacon,echoPath,floodLevel,bayX,dryCabin} from './abyss.js'
-import {fieldRadius} from './inversion.js'
+import {trialTarget,beacon,echoPath,floodLevel,bayX,dryCabin,lockGate} from './abyss.js'
+import {fieldRadius,fieldSpeed,fieldHeight} from './inversion.js'
 import * as T from 'three'
 
 // These three batches are only visible through the north port. A low relief
@@ -95,9 +96,9 @@ export function fieldView(scene,camera){
   }
   const walls=pool(new T.BoxGeometry(),512,.35)
   const rims=pool(new T.BoxGeometry(),1024,.87,T.AdditiveBlending)
-  const halos=pool(new T.RingGeometry(.94,1,60).rotateX(-Math.PI/2),40,.77,T.AdditiveBlending)
+  const halos=pool(new T.RingGeometry(.94,1,60).rotateX(-Math.PI/2),112,.77,T.AdditiveBlending)
   // Reserve the 48 rounded arm joints without evicting bubbles and field effects.
-  const mist=pool(new T.IcosahedronGeometry(1,1),112,.19)
+  const mist=pool(new T.IcosahedronGeometry(1,1),160,.19)
   const crates=pool(new T.BoxGeometry(),96,1)
   crates.mesh.material.transparent=false
   crates.mesh.material.depthWrite=true
@@ -108,7 +109,7 @@ export function fieldView(scene,camera){
   relief.mesh.material.depthWrite=true
   const projection={walls,rims,halos,mist,shoal,beams,relief}
   const list=[walls,rims,halos,mist,shoal,beams,relief,crates]
-  return (state,t,preview)=>{
+  return (state,t,preview,players,selfId,selfPos)=>{
     for(const {mesh}of list)mesh.count=0
     const eye=camera.position
     if(eye.y<1&&Math.abs(eye.x-sump.x)<64&&Math.abs(eye.z-sump.z)<52){
@@ -227,14 +228,17 @@ export function fieldView(scene,camera){
         }
         walls.add(x,-41.5,69,3,2,.52,0,0xff5511)
       }
-      for(const p of state.players?.values()??[]){
-        if(p.trial){
-          const f=Math.max(0,Math.min(1,1-(p.trial.end-t)/1.2))
-          const dx=p.trial.x+1610
+      for(const rider of state.players?.values()??[]){
+        if(rider.trial){
+          const f=Math.max(0,Math.min(1,1-(rider.trial.end-t)/1.2))
+          const dx=rider.trial.x+1610
           rims.add(-1610+dx*f,-41.5,91-22*f,.38,.38,1.5,-Math.atan2(dx,22),0x69faff)
           for(let j=1;j<=6;j++)mist.add(-1610+dx*f,-41.5,91-22*f+j*.42,.2,.14,.29,0,0xc3f6ff)
         }
-        const mode=p.transit?.type
+        const mode=rider.transit?.type
+        if(!mode||mode==='ladder')continue
+        // Draw the cabin around the rendered passenger, not the last packet.
+        const p=(rider.id===selfId?selfPos:players?.get(rider.id))??rider
         if(mode==='gangway'){walls.add(p.x,.29,18.12,1.5,.15,3.3,0,0x71879e);continue}
         if(mode==='dive'||mode==='tube'){
           if(Math.abs(eye.x-p.x)<50&&Math.abs(eye.z-p.z)<50){
@@ -245,7 +249,6 @@ export function fieldView(scene,camera){
           }
           continue
         }
-        if(!mode)continue
         const train=mode==='train',escape=mode==='escape'||mode==='afloat'||mode==='podReady',width=train?2.1:1.5
         if(escape){
           for(let j=0;j<=4;j++)halos.add(p.x,p.y+.35+j*.68,p.z,1.54,1,1.54,0,j%2?0x476381:0xf9a735)
@@ -321,8 +324,8 @@ export function fieldView(scene,camera){
           }
         }
         for(const s of [-1,1]){
-          const x=-1450+s*(open?20.4:6.8)
-          walls.add(x,-38.5,137,13.6,9,.48,0,0x1d3749)
+          const x=lockGate.x+s*lockGate.halfWidth*(open?1.5:.5)
+          walls.add(x,lockGate.y+lockGate.h/2,lockGate.z,lockGate.halfWidth,lockGate.h,lockGate.d,0,0x1d3749)
           for(let j=0;j<5;j++)rims.add(x,-42+j*1.7,136.7,12,.095,.19,0,open?0x46ebcd:0xff7146)
         }
         const left=v.repairAt-t
@@ -391,10 +394,7 @@ export function fieldView(scene,camera){
           }
         }
       }
-      if(v.shock&&eye.distanceToSquared(v)<90000){
-        const r=t>v.shock?Math.min(35,55*(t-v.shock)):35
-        halos.add(v.x,v.y+.35,v.z,r,1,r,0,t>v.shock?0x82e9ff:0xf96425)
-      }
+      if(v.kind==='kraken')abyssEffects(v,t,eye,projection)
       if(v.smash)halos.add(v.smash.x,v.smash.y+.23,v.smash.z,6,1,6,0,0xff8734)
       if(v.ribbon)for(const {a,b,end} of v.ribbon){
         if(end<t||eye.distanceToSquared(a)>48400)continue
@@ -404,22 +404,25 @@ export function fieldView(scene,camera){
         walls.add(x,y+h/2,z,w,h,.075,angle,0x00bade)
         for(const edge of [.06,h])rims.add(x,y+edge,z,w,.067,.095,angle,0x87fff7)
       }
-      const f=v.field
-      if(f&&f.end>t&&eye.distanceToSquared(f)<90000){
+      if(v.field)for(const f of [v.priorField,v.field])if(f&&f.end>t&&eye.distanceToSquared(f)<90000){
         const live=t>=f.start,tint=live?0x9d77ff:0xffac48
         for(let i=0;i<5;i++){
           const phase=i===0?0:((t*1.1+i*.25)%1)
           const r=fieldRadius*(1-.24*phase)
           halos.add(f.x,f.y+.14+(live?phase*10:phase*.65),f.z,r,1,r,0,tint)
         }
-        if(live)mist.add(f.x,f.y,f.z,fieldRadius,12,fieldRadius,t,0x903ade)
-      }
-      const g=v.ink
-      if(g&&g.end>t&&eye.distanceToSquared(g)<19600){
-        const radius=g.r*Math.min(1,(g.end-t)*.9)
-        for(let i=0;i<7;i++){
-          const a=i*2.4+t*.28
-          mist.add(g.x+radius*.54*Math.sin(a),g.y+.7*Math.sin(i)+.2*(t-g.end),g.z+radius*.54*Math.cos(a),radius*.71,radius*.58,radius*.73,a,0x15122a)
+        if(live){
+          const cyan=0x65f4ff,height=Math.min(fieldHeight,(t-f.start)*fieldSpeed)
+          mist.add(f.x,f.y,f.z,fieldRadius,12,fieldRadius,t,0x903ade)
+          for(let j=0;j<6;j++){
+            const h=height-j*8
+            if(h>9)halos.add(f.x,f.y+h,f.z,fieldRadius*.76,1,fieldRadius*.76,0,j===0?cyan:tint)
+          }
+          for(let j=0;j<18;j++){
+            const a=j*2.4+t*.55,r=fieldRadius*(.67+.25*Math.sin(j*17))
+            const h=((t-f.start)*fieldSpeed+j*6)%fieldHeight
+            if(h<height)rims.add(f.x+Math.sin(a)*r,f.y+h,f.z+Math.cos(a)*r,.09,2.8,.09,a,j%3?tint:cyan)
+          }
         }
       }
     }

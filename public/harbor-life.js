@@ -2,7 +2,7 @@ import * as T from 'three'
 import {waters,limit,left,right,west,mouth,island} from './world-coast.js'
 
 // The hull is scenic. Sailors are room actors when a viewer is nearby.
-import {sailings,boatPose} from './river-traffic.js'
+import {sailings,boatPose,crewDeck} from './river-traffic.js'
 export {sailings,passage} from './river-traffic.js'
 function batch(scene,n){
   const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),n)
@@ -45,6 +45,7 @@ export function harborLife(scene){
     yachts.set(lane,boat)
     return boat
   }
+  const lastBoat=new Map(),crew=new Map()
   const shore=batch(scene,64),boats=batch(scene,sailings.length*36)
   // Retaining walls extend below the waterline. Keep the coping flush enough
   // for boarding and don't close the river mouth or the island passages.
@@ -63,9 +64,16 @@ export function harborLife(scene){
   shore.flush()
   return (time,camera,state)=>{
     for(const {group} of yachts.values())group.visible=false
+    crew.clear()
+    if(Math.abs(camera.x+156)<530)for(const n of state?.npcs?.values()??[]){
+      if(n.sailing&&n.crewLane!=null&&Number.isFinite(n.bodyYaw))crew.set(sailings[n.crewLane],n)
+    }
     for(const lane of sailings){
       if(Math.abs(lane.x-camera.x)>560||Math.abs(lane.z-camera.z)>560)continue
-      const {x,y,z,yaw}=boatPose(lane,time,state?.craft?.values()??[])
+      const pose=crew.has(lane)?crewDeck(crew.get(lane)):boatPose(lane,time,state?.craft?.values()??[],lastBoat.get(lane))
+      // Passenger sailings must match the server's deckHand samples.
+      pose.time=time;lastBoat.set(lane,pose)
+      const {x,y,z,yaw}=pose
       const s=Math.sin(yaw),c=Math.cos(yaw),k=lane.liner?1.65:1
       const part=(u,h,w,a,b,d,tint,turn=0)=>boats.add(x+k*(c*u+s*w),y+h*k,z+k*(c*w-s*u),a*k,b*k,d*k,tint,yaw+turn)
       const paint=lane.liner?0x0c5372:lane.phase%3>1?0xc95028:0x137467

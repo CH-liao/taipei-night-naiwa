@@ -1,3 +1,4 @@
+import {krakenSight} from './kraken-sight.js'
 import {isPressVan} from './beiping.js'
 import {campaignReady} from './sign-sheet.js'
 import {pressVan} from './press-van.js'
@@ -46,6 +47,7 @@ import {warmOxBody} from './ox-body.js'
 import {warmOxHead} from './ox-head.js'
 import {prepareNap} from './ox-coat.js'
 import {isTitan} from './titans.js'
+import {voidDistortion} from './void-distortion.js'
 import {fieldEffects} from './gravity-field.js'
 import {coupleAngle} from './utility-kinematics.js'
 import {displayedBore,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,stabilizeSight} from './gunnery.js'
@@ -253,6 +255,7 @@ function* assembleView(canvas,options){
   yield
   const supplyModels=supplyView(world,soft)
   yield
+  const voidFx=voidDistortion()
   const fields=fieldEffects(world)
   const webs=nets(world)
   const zone=new T.Mesh(new T.RingGeometry(bomb.radius-.22,bomb.radius,96),
@@ -865,6 +868,10 @@ function* assembleView(canvas,options){
       if(shell?.parent&&shell.visible)shell.userData.shatter?.(e,economy)
       return
     }
+    if(e.type==='boom'&&e.voidShot){
+      voidFx.hit(e)
+      return
+    }
     if(!e.forceBeam&&!(e.airCannon&&dist<530)&&!(e.skyStrike&&dist<550)&&!(e.salvoRocket&&e.type==='boom'&&dist<425)&&dist>(e.shotDown||e.forceWreck?300:e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
     if(e.type==='boom'&&e.weapon!==WEAPON.STUN){
       if(e.plasma)plasmaImpact(e)
@@ -1008,7 +1015,7 @@ function* assembleView(canvas,options){
   }
   function render(t,dt,state,me,view){
     if(gl.isContextLost())throw Error('WebGL unavailable')
-    let fieldPreview
+    let fieldPreview,fieldPlayers
     const pilotShip=me&&state.craft.get(me.vehicle)
     const gatePreview=portals.aim(pilotShip,state,view)
     const gateMode=pilotShip?.kind==='voidwalker'&&view.gateMode
@@ -1068,6 +1075,7 @@ function* assembleView(canvas,options){
       kick=punch=0;impactKick=null;recoilAge=1
       primed=null
       guide.group.visible=false
+      voidFx.update(dt,null)
       fields(t,null)
       ordnance.update(dt,null,options.steady)
       towFx.update(t,dt,null)
@@ -1105,6 +1113,7 @@ function* assembleView(canvas,options){
       const linked=me.hp&&!transfer&&mount?.linkPilot===me.id
       const remote=linked&&mount.linkRocket&&projectiles.get(mount.linkRocket)
       webs.step(dt,true)
+      voidFx.update(dt,projectiles)
       fields(t,projectiles)
       ordnance.update(dt,projectiles,options.steady)
       // A hidden tab may have missed the entire life of a trail.
@@ -1184,7 +1193,7 @@ function* assembleView(canvas,options){
         camera.position.set(...view.photo.from)
         camera.lookAt(...view.photo.at)
       }
-      sectors.update(camera,remote||mount||cars.get(me.vehicle),view.tick,visualPosts,scope?weapons[me.weapon].range:0,parkTime,rear,me.attraction==='wheel'&&pos.y>3,me.lab)
+      sectors.update(camera,remote||mount||cars.get(me.vehicle),view.tick,visualPosts,scope?weapons[me.weapon].range:0,parkTime,rear,me.attraction==='wheel'&&pos.y>3,me.lab,me,state.craft)
       sectors.services(view.tick,cars,craft)
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -1198,21 +1207,24 @@ function* assembleView(canvas,options){
         }
       }
       if(bracket){
-        const id=mount?.target
+        const seeker=mount?.kind==='kraken'&&me.krakenGun===4
+        const id=seeker?me.krakenLock:mount?.target
+        const progress=seeker?1:mount?.lock
         const subject=id&&(cars.get(id)??craft.get(id))
         if(subject)mark.copy(lockPoint(subject)).project(camera)
-        const visible=!!(me.hp&&missileMode(mount?.kind,mount?.coax)&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
+        const visible=!!(me.hp&&!view.rear&&!view.photo&&(seeker||missileMode(mount?.kind,mount?.coax))&&subject&&abs(mark.x)<1&&abs(mark.y)<1&&abs(mark.z)<1)
         if(bracket.hidden===visible)bracket.hidden=!visible
         if(visible){
           positionMarker(bracket,(1+mark.x)*50,(1-mark.y)*50)
-          if(bracket.lockValue!==mount.lock){
-            bracket.lockValue=mount.lock
-            bracket.style.setProperty('--lock',mount.lock*360+'deg')
+          if(bracket.lockValue!==progress){
+            bracket.lockValue=progress
+            bracket.style.setProperty('--lock',progress*360+'deg')
           }
-          markClass(bracket,'fixed',mount.lock>=1)
+          markClass(bracket,'fixed',progress>=1)
         }
       }
       const players=boardingPlayers(track.players(state.players,t,view),cars,craft,parkTime,me,pos)
+      fieldPlayers=players
       boardings.clear()
       for(const p of players.values())if(p.transferPose){
         const {id,seat,side,style}=p.transfer
@@ -1262,6 +1274,30 @@ function* assembleView(canvas,options){
         reticle.style.visibility='hidden'
         guide.group.visible=false
         if(target.textContent)target.textContent=''
+      }else if(reticle&&mount?.kind==='kraken'&&me.hp&&!view.rear&&!view.photo){
+        guide.group.visible=false
+        bodies.length=actors.length=0
+        for(const group of [cars,craft])for(const v of group.values())if(v.id!==mount.id)bodies.push(v)
+        for(const group of [players,npcs])for(const a of group.values())if(a.vehicle!==mount.id)actors.push(a)
+        const sight=krakenSight(mount,me,camera.position,rig.dir,yaw,view.pitch,bodies,actors,state.poles)
+        view.mountSight={offset:sight.offset,id:mount.id,yaw,pitch:view.pitch}
+        positionMarker(reticle,50,50)
+        reticle.style.visibility=''
+        markClass(reticle,'scoped',false)
+        markClass(reticle,'aimed',aim)
+        if(reticle.dataset.radius!=='8'){
+          reticle.style.setProperty('--focus','8px')
+          reticle.dataset.radius='8'
+        }
+        if(target.textContent!==sight.caption)target.textContent=sight.caption
+        if(sight.hit){
+          mark.copy(sight.hit).project(camera)
+          const dot=sight.blocked?obstruction:strikeDot
+          if(dot&&abs(mark.z)<=1&&abs(mark.x)<1&&abs(mark.y)<1){
+            showBlock=sight.blocked;showHit=!showBlock
+            positionMarker(dot,50+mark.x*50,50-mark.y*50)
+          }
+        }
       }else if(reticle&&mount?.kind==='invert'&&me.hp&&!view.rear&&!view.photo){
         guide.group.visible=false
         const sight=fieldAim(mount,yaw,view.pitch,state.poles)
@@ -1696,13 +1732,14 @@ function* assembleView(canvas,options){
     const covered=!me&&firstFrame&&globalThis.tnIntro?.active&&!prepared
     if(covered){renderer.setScissor(0,0,2,2);renderer.setScissorTest(true)}
     const priorFov=camera.fov
-    experimentalFields(state,(view.tick??0)/30,fieldPreview)
+    experimentalFields(state,(view.tick??0)/30,fieldPreview,fieldPlayers,me?.id,view.pos)
     portals.draw(state,me,(view.tick??0)/30,gatePreview)
     try{renderer.render(scene,camera)}finally{
       if(camera.fov!==priorFov){camera.fov=priorFov;camera.updateProjectionMatrix()}
       if(covered)renderer.setScissorTest(false)
       scene.fog.density=density
     }
+    if(me)voidFx.draw(renderer,camera,t,options.steady)
     if(thermal)renderHeat(renderer,scene,camera,heatSources)
     if(overlay)hands.render(renderer)
     mirror.draw(renderer)

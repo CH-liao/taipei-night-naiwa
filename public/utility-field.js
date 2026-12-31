@@ -212,9 +212,16 @@ function military(ctx){
     const {m,moving}=ctx
     for(const side of sides){
       const x=side*.94
-      m.add(carbon,side*1.24,.47,0,.8,.94,5.66)
-      m.add(steel,side*1.34,.96,0,.37,.09,5.44)
-      for(let i=-5;i<=5;i++)m.add(dark,side*1.64,.48,i*.5,.04,.79,.08)
+      // The skirt splits around both doors. Recess the transfer bay to
+      // the actual running tube so the boots can plant before swinging in.
+      for(const sign of sides){
+        const end=sign>0?1.16:1.84
+        m.add(carbon,side*1.24,.47,sign*(2.83+end)/2,.8,.94,2.83-end)
+        m.add(steel,side*1.34,.96,sign*(2.72+end)/2,.37,.09,2.72-end)
+        for(let i=0;i<3;i++)m.add(dark,side*1.64,.48,sign*(end+(i+.5)*(2.83-end)/3),.04,.79,.08)
+      }
+      m.add(carbon,side*.96,.207,-.34,.3,.414,3)
+      for(let i=-4;i<=3;i++)m.add(steel,side*1.055,.429,i*.256,.115,.03,.04)
       const blades=moving('fan'+side,[x,1.98,-2.81])
       for(let j=0;j<16;j++){
         const a=j*PI/8
@@ -222,7 +229,7 @@ function military(ctx){
         if(j%2===0)blades.add(carbon,.36*cos(a),.36*sin(a),0,.52,.14,.06,0,0,a)
       }
     }
-    ctx.m.add(dark,0,.4,0,2.64,.8,5.92)
+    ctx.m.add(dark,0,.19,0,1.9,.38,5.92)
   }
   if(ctx.kind==='falcon'||ctx.kind==='tractor'){
     const shade=ctx.kind==='falcon'?0x81dad7:0xa561ff

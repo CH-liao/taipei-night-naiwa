@@ -1,4 +1,5 @@
 import {krakenArms as guns,damagedArms} from './public/kraken.js'
+import {krakenBore} from './public/kraken-sight.js'
 import {direction} from './public/gunnery.js'
 import {flies} from './public/flight-input.js'
 import {wetAt} from './public/world-coast.js'
@@ -36,7 +37,8 @@ export function operateKraken(w,p,v,op){
   if(op==='mode')return activate(w,p,v,'ink')
   if(op==='grip'&&damagedArms(v)<6)return activate(w,p,v,'mode')
   if(op==='shock'&&!(v._.shockReady>w.time)){
-    v._.shockReady=w.time+55
+    v._.shockReady=w.time+8
+    v._.recoverUntil=w.time+3
     v.shock=w.time+2.2
     v._.shockBy=p.id
     v._.struck=new Set();v._.sounded=false
@@ -52,8 +54,7 @@ function targetable(w,a,g){
   return !g.torpedo||wetAt(a.x,a.z)&&a.y<1.5&&(marine(a.kind)||['storm','amphibian'].includes(a.kind))
 }
 export function inInk(w,a,b){
-  for(const c of w.craft){
-    const q=c.ink
+  for(const c of w.craft)if(c.ink)for(const q of [c.ink,c.previousInk]){
     if(!q||q.end<=w.time)continue
     const d=vector(a,b),r=max(0,min(d.r,(q.x-a.x)*d.x+(q.y-a.y)*d.y+(q.z-a.z)*d.z))
     if(vector(at(a,d,r),q).r<q.r)return true
@@ -146,13 +147,13 @@ export function krakenStep(w,v,bodies,dt){
     const p=w.players.get(id)
     if(!p?.hp)continue
     const k=selected(v,p),g=guns[k],m=magazine(v,k),i=p._.input
-    const yaw=i.yaw??v.yaw,pitch=min(g.high??1.45,max(g.low??-1.45,p.pitch||0))
-    const d=direction(yaw,g.torpedo?0:pitch)
-    const pivot={x:v.x,y:g.torpedo?min(-.9,v.y+.45):v.y+(k===1?7.53:5.64),z:v.z}
+    const yaw=i.yaw??v.yaw
+    const {pivot,dir:d,muzzle,pitch}=krakenBore(v,k,m.rounds,yaw,i.krakenPitch??p.pitch??0)
     const target=g.seek&&lock(w,v,g,pivot,d,bodies)
     p.krakenLock=k===4&&target?target.id:null
+    p.torpedoReady=k===2&&!!target
     p.krakenAmmo=m.rounds;p.krakenWait=Math.ceil(max(0,m.reload-w.time)*10)/10
-    if(!i.fire||m.next>w.time+1e-6||m.reload||v.drain||w.time<v._.shockReady-52)continue
+    if(!i.fire||m.next>w.time+1e-6||m.reload||v.drain||w.time<v._.recoverUntil)continue
     else if(v.gripping&&!p.seat){activate(w,p,v,'throw')}
     else if(k===3){
       const hit=at(pivot,direction(yaw,0),18)
@@ -161,10 +162,6 @@ export function krakenStep(w,v,bodies,dt){
       m.next=w.time+g.interval
     }else if((!g.torpedo||target)&&!(k===4&&v.y< -1.2)){
       if(!m.rounds){reload(w,v,k);continue}
-      const muzzle=at(pivot,d,k===1?1.8:5.25)
-      const side=m.rounds%2?1:-1
-      muzzle.x+=cos(yaw)*side*(k===1?.19:1.353)
-      muzzle.z-=sin(yaw)*side*(k===1?.19:1.353)
       const ray=vector(pivot,muzzle)
       if(traceWall(pivot,ray,.08,null,w.poles)<ray.r)continue
       const shot={kind:'rocket',weapon:20,by:id,id:'g'+w.nextId++,source:v.id,...muzzle,

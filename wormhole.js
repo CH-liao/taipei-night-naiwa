@@ -28,6 +28,7 @@ const size=a=>{
   return Math.hypot(Math.max(s.span||0,s.w),s.d,s.height)/2
 }
 const center=a=>({x:a.x,y:a.y+spec(a).height/2,z:a.z})
+const remaining=(a,b,time)=>Math.ceil(Math.max(0,(a||0)-time,(b||0)-time)*10-1e-8)/10
 const live=(g,t)=>g.b&&t>=g.open&&t<g.end&&g.hp>0
 function clear(w,a,q,bodies){
   const s=spec(a),radius=size(a),air=a.seats&&craftSpecs[a.kind]
@@ -87,19 +88,21 @@ export function place(w,v,p,dir,bodies){
   if(error)return w.notice(p.id,error)
   // Check the complete aperture, including its rim. Reserve the near side
   // while placing so a player cannot cast a gate around an occupied seat.
-  for(const b of nearbyWalls(gate.x,gate.z,11)){
-    if(b.base>gate.y+10.5||b.base+b.h<gate.y-10.5)continue
-    const dx=Math.max(0,Math.abs(b.x-gate.x)-b.w/2),dz=Math.max(0,Math.abs(b.z-gate.z)-b.d/2)
-    if(Math.hypot(dx,dz)<10.5)return w.notice(p.id,'門框與建築重疊')
+  for(const b of nearbyWalls(gate.x,gate.z,G.radius+1)){
+    const offset={x:b.x-gate.x,y:b.base+b.h/2-gate.y,z:b.z-gate.z}
+    const gap=d=>Math.max(0,Math.abs(dot(offset,d))-
+      (b.w*Math.abs(d.x)+b.h*Math.abs(d.y)+b.d*Math.abs(d.z))/2)
+    if(gap(gate.n)<.55&&Math.hypot(gap(gate.r),gap(gate.up))<G.radius+.55)
+      return w.notice(p.id,'門框與建築重疊')
   }
   for(const list of [bodies,w.actors])for(const a of list){
     if(a.vehicle||!a.hp&&!a.seats)continue
-    if(separation(center(a),gate)<size(a)+10.7)return w.notice(p.id,'門口有人或載具')
-    if(a.portals&&[a.portals.a,a.portals.b].some(g=>g&&separation(g,gate)<22))return w.notice(p.id,'距離其他門太近')
+    if(separation(center(a),gate)<size(a)+G.radius+.7)return w.notice(p.id,'門口有人或載具')
+    if(a.portals&&[a.portals.a,a.portals.b].some(g=>g&&separation(g,gate)<2*G.radius+2))return w.notice(p.id,'距離其他門太近')
   }
-  for(let j=0;j<32;j++){
-    const angle=j*Math.PI/16
-    const q=along(along(gate,gate.r,10*Math.sin(angle)),gate.up,10*Math.cos(angle))
+  for(let j=0;j<96;j++){
+    const angle=j*Math.PI/48
+    const q=along(along(gate,gate.r,G.radius*Math.sin(angle)),gate.up,G.radius*Math.cos(angle))
     if(ground(q.x,q.z,q.y)>q.y+.01)return w.notice(p.id,'地形擋住門框')
   }
   if(!v.portals)v.portals={a:gate,b:null,hp:G.hp,pilot:p.id,end:w.time+G.wait}
@@ -119,8 +122,8 @@ export function beginGates(w){
     if(v.portals&&(!v.hp||w.time>=v.portals.end||v.portals.hp<=0))close(w,v)
     if(v.portals)active=true
     const pilot=w.players.get(v.seats[0])
-    v.jumpWait=Math.ceil(Math.max(0,(v._.jumpReady||0)-w.time,(pilot?._.jumpReady||0)-w.time))
-    v.portalWait=v.portals?0:Math.ceil(Math.max(0,(v._.portalReady||0)-w.time,(pilot?._.portalReady||0)-w.time))
+    v.jumpWait=remaining(v._.jumpReady,pilot?._.jumpReady,w.time)
+    v.portalWait=v.portals?0:remaining(v._.portalReady,pilot?._.portalReady,w.time)
   }
   w.activeGates=active
   if(!active)return
@@ -163,9 +166,9 @@ function crossBody(w,a,start,entry,exit,bodies){
     const p=along(along(hit.at,axes.r,u*Math.max(s.span||0,s.w)/2),axes.n,v*s.d/2)
     p.y+=h*s.height/2
     // A vertical ground gate has a flat sill across the tyre contact patch.
-    const atSill=!entry.n.y&&h<0&&Math.abs(entry.y-10-ground(entry.x,entry.z,entry.y))<.05
+    const atSill=!entry.n.y&&h<0&&Math.abs(entry.y-G.radius-ground(entry.x,entry.z,entry.y))<.05
     const vAxis=dot(p,entry.up)
-    if(Math.hypot(dot(p,entry.r),atSill?Math.max(-9.4,vAxis):vAxis)>9.98)valid=false
+    if(Math.hypot(dot(p,entry.r),atSill?Math.max(.6-G.radius,vAxis):vAxis)>G.radius-.02)valid=false
   }
   const extra=radius+.2,steps=Math.ceil((extra+length(motion))/.4)
   for(let j=0;valid&&j<=steps;j++){
@@ -232,12 +235,12 @@ export function rayThrough(w,origin,dir,hit,range,damage,projectile){
       const a=side?g.b:g.a,b=side?g.a:g.b
       if(!a)continue
       const h=portalHit(a,origin,delta)
-      if(h&&(!best||h.u<best.h.u)&&(h.r>=9.65||live(g,w.time)))best={a,b,h,v}
+      if(h&&(!best||h.u<best.h.u)&&(h.r>=G.radius-.35||live(g,w.time)))best={a,b,h,v}
     }
   }
   if(!best)return hit
   const {a,b,h,v}=best
-  if(h.r>=9.65){
+  if(h.r>=G.radius-.35){
     v.portals={...v.portals,hp:Math.max(0,v.portals.hp-damage)}
     return {end:along(origin,delta,h.u),post:undefined,ring:true}
   }

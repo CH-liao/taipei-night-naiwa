@@ -2,7 +2,8 @@ import {cargoStep,wakeStep} from './carrier-operations.js'
 import {railStep} from './venue-games.js'
 import {eclipseStep,eclipseUse,pilotRange} from './eclipse-operations.js'
 import {operateKraken,krakenStep} from './kraken-combat.js'
-import {abyssStep,diveStep,abyssUse} from './abyss-operations.js'
+import {onSurfaceDeck,surfaceDeck,inDiveBerth} from './public/abyss.js'
+import {abyssStep,diveStep,abyssUse,dockExit} from './abyss-operations.js'
 import {sampleFields,fieldStep} from './experimental-craft.js'
 import {beginGates,finishGates} from './wormhole.js'
 import {explorationLife,visit,resortStep,waterRide,liftContact,liftPassenger} from './site-operations.js'
@@ -520,7 +521,10 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       }
       if (p.vehicle) {
         if (p._.lock > 0) return
-        if (craftStats[p.kind]) return craftExit(this, p, false, true)
+        if (craftStats[p.kind]) {
+          if(dockExit(this,p))return
+          return craftExit(this, p, false, true)
+        }
         const v = this.vehicles.find(v => v.id === p.vehicle)
         const speed = hypot(v.speed, v.lateral)
         if (speed > safeExitSpeed) {
@@ -965,7 +969,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
         const r=span*j/9
         const q=directed(v,doorEnd-cos(a)*r,side*(hingeX+sin(a)*r))
         q.y+=.2
-        if (!moveBody(q,0,0,.096,1.18,this.poles) || this.vehicles.some(u=>u!==v &&
+        if (!moveBody(q,0,0,.096,1.18,this.poles,waterCab(v)) || this.vehicles.some(u=>u!==v &&
              abs(q.x-u.x)<3.5 && abs(q.z-u.z)<3.5 && abs(q.y-u.y)<1.6 && contact(u,q,.096)) ||
              this.craft.some(u=>abs(q.y-u.y)<1.6 && contact(u,q,.096)))return limit*(i-1)/12
       }
@@ -1001,7 +1005,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       const open=()=>{
         for(let dt=.035;dt<plan.route.seconds;dt+=.035){
           const q=transferPose(plan,v,plan.start+(out?plan.duration-dt:dt))
-          if(!this.free(p,q)||abs((craftStats[v.kind]?supportHeight(q,v.y,this.poles):ground(q.x,q.z,v.y))-v.y)>.5)return false
+          if(!this.free(p,q,null,radius(p),waterCab(v))||!(waterCab(v)&&submerged(q.x,q.z,q.y))&&abs((craftStats[v.kind]?supportHeight(q,v.y,this.poles):ground(q.x,q.z,v.y))-v.y)>.5)return false
         }
         return true
       }
@@ -1107,9 +1111,10 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     }
     v._.abandoned=0
     const pose=transferPose(t,v,this.time)
-    const blocked=pose.approaching ? !marine(v.kind)&&!this.free(p,pose,v) :
-      pose.routeTravel!=null ? !this.free(p,pose) :
-      !marine(v.kind)&&!moveBody(pose,0,0,.21,1.22,this.poles)
+    const wetCab=waterCab(v)
+    const blocked=pose.approaching ? !marine(v.kind)&&!this.free(p,pose,v,radius(p),wetCab) :
+      pose.routeTravel!=null ? !this.free(p,pose,null,radius(p),wetCab) :
+      !marine(v.kind)&&!moveBody(pose,0,0,.21,1.22,this.poles,wetCab)
     if(blocked){
       this.endTransfer(p,true)
       return this.notice(p.id,'上下車路徑受阻')
@@ -1155,13 +1160,15 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     }
     if(t.out){
       // Recheck late arrivals, obstacles and drift before releasing the seat.
-      const dest=this.free(p,t.foot)&&clear(v,t.foot)?t.foot:anchor.step?null:this.exitSpot(p,v)
+      const swimExit=(wetCab||marine(v.kind))&&t.foot.y< -1&&submerged(t.foot.x,t.foot.z,t.foot.y)
+      const dest=this.free(p,t.foot,null,radius(p),swimExit)&&clear(v,t.foot)?t.foot:anchor.step?null:this.exitSpot(p,v)
       if(!dest||distance(dest,t.foot)>1.85){
         this.endTransfer(p,true)
         return this.notice(p.id,'出口受阻，請移動載具再試')
       }
       this.endTransfer(p)
       this.leave(p,dest,false,true)
+      if(swimExit&&dest===t.foot)enterWater(this,p,.58)
       p.yaw=t.foot.yaw
     }else{
       if(v.owner&&!t.seat&&v.owner!==p.id||v.summoned&&t.seat&&!v.seats[0]&&v.owner!==p.id)
@@ -1227,7 +1234,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
   }
 
   exitSpot(a, v, incoming) {
-    if (marine(v.kind)) {
+    if (marine(v.kind)&&!(v.kind==='kraken'&&!submerged(v.x,v.z,v.y))) {
       for (const dz of [0, 1, -1, 2, -2]) {
         const spot = { x: v.x <= west ? west+1.4 : v.x < water[0].x ? water[0].x-water[0].w/2-1.4 : shore+2.4, y: 0, z: v.z + dz }
         if (!wetAt(spot.x,spot.z) && distance(v, spot) <= Math.max(5.5,craftStats[v.kind].w/2+4) && clear(v, spot) && this.free(a, spot)) return spot
@@ -1285,7 +1292,12 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
           if (dest) return dest
         }
       }
-      // If both doors are pinned, climb clear over an end of a stopped
+      if(waterCab(v)&&hypot(v.speed,v.lateral)<=1){
+      const at=directed(v,vehicleStats[v.kind].seatOffsets[a.seat][2],side*(w/2+1.18))
+      at.y=water[0].y-1.18
+      if(submerged(at.x,at.z,at.y)&&clear(v,at)&&this.free(a,at,incoming,radius(a),true))return at
+    }
+    // If both doors are pinned, climb clear over an end of a stopped
       // vehicle. Never cross an occupied seat or emerge in front at speed.
       if ((!opposite || v.kind === 'bike') && hypot(v.speed,v.lateral) <= 1) {
         for (const end of [-1,1]) {
@@ -1304,7 +1316,10 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     const offset = side * (w / 2 + .68)
     for (const [x, z] of [[offset, 0], [offset, -.98], [offset, .98], [-offset, 0], [0, -d / 2 - .68], [0, d / 2 + .68]]) {
       const dest = { x: v.x + cos(v.yaw) * x + sin(v.yaw) * z, z: v.z - sin(v.yaw) * x + cos(v.yaw) * z, y: v.y }
-      if(v.grounded&&v.y>2&&v.kind!=='maglev'){
+      if(onSurfaceDeck(v.x,v.z)&&v.y>=.39&&v.y<=1.1){
+        if(!onSurfaceDeck(dest.x,dest.z))continue
+        dest.y=surfaceDeck.y
+      }else if(v.grounded&&v.y>2&&v.kind!=='maglev'){
         const floor=supportHeight(dest,v.y,this.poles)
         if(abs(floor-v.y)>.55)continue
         dest.y=floor
@@ -1465,6 +1480,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
   }
 
   craftStep(v, bodies, dt) {
+    if(v.service)v.service=down(v.service,dt)
     const m = v._
     m.crash = down(m.crash, dt)
     v.cooldown = down(v.cooldown, dt)
@@ -1489,16 +1505,28 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       const home = parkedCraft(m.home, m.index)
       if(!this.craftBayClear(home,bodies,v))return
       if(craftStats[v.kind].facility){
-        for(const key of ['field','portals','ink','gripping','gateActive','jumpCharge','jumpWait','portalWait','armDamage','shock','smash','drain'])delete v[key]
+        for(const key of ['field','portals','ink','previousInk','inkWait','shockWait','gripping','gateActive','jumpCharge','jumpWait','portalWait','armDamage','shock','smash','drain'])delete v[key]
         if(v.kind==='kraken')this.abyssUnlock=0
         v.generation=(v.generation||0)+1
         v.startEnd=v.waking=0
       }
-      Object.assign(v, home,{punctures:0,lightsBroken:0,park:false,destroyed:false,warningSmoke:false,depleted:false,ignition:true,boost:0})
+      Object.assign(v, home,{sinking:0,punctures:0,lightsBroken:0,park:false,destroyed:false,warningSmoke:false,depleted:false,ignition:true,boost:0})
       return
     }
     const driver = this.find(v.seats[0])
     if (!v.seats.some(Boolean)) {
+      // The one metre water clearance is powered flight, never a parking surface.
+      if(v.kind==='hoverbike'&&!v.carrier&&!m.float&&!m.boarding?.some(Boolean)&&
+        (v.sinking||v.y<=1.001&&submerged(v.x,v.z,v.y))){
+        const line=water[0].y,old=v.y
+        v.sinking=(v.sinking||0)+dt
+        v.ignition=false;v.rpm=v.speed=v.lateral=0
+        v.vy=old>line?-4:-1
+        v.y+=dt*v.vy
+        if(old>line&&v.y<=line)this.events.push({type:'splash',id:v.id,x:v.x,y:line,z:v.z,force:1})
+        if(v.y<line-3.5){v.hp=0;v.respawn=16}
+        return
+      }
       if (m.owner&&(!m.runway||m.departed)) m.abandoned += dt
       if (!v.carrier && !v.flightDeadline && !v.rpm && !v.speed && !v.lateral && !v.spin && v.grounded) {
         if (v.target) this.flightLock(v, null, bodies, dt)
@@ -1523,7 +1551,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     }
     if(v.kind==='kraken'||v.kind==='sub'){
       v.gateOpen=this.gateEnd>this.time
-      if(v.drain||v.berth&&!driver&&Math.abs(v.z-125)<5&&v.y< -38){
+      if(v.drain||!driver&&inDiveBerth(v)){
         v.speed=v.vy=v.spin=v.lateral=0
         return
       }
@@ -2156,7 +2184,8 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
         if (!a._.tumble && a.age<1.6 && !a.waitingSpawn) this.slideDownhill(a,dt)
         a.respawn = down(a.respawn, dt)
         if (!a.respawn) this.revive(a)
-      } else if(a._.stationary)onPost(this,a,dt)
+      } else if(a.role&&a._.float)continue // fieldStep owns the suspended actor until touchdown
+      else if(a._.stationary)onPost(this,a,dt)
       else if (a.role) {if(!a._.tumble)this.npcStep(a, dt)}
       else {
         const before=a.reload
@@ -2238,3 +2267,6 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     for(const p of this.players.values())p.loaded=!!p.inventory[p.weapon]?.ammo
   }
 }
+
+// A wet approach still checks door sweeps, walls, people and other vehicles.
+function waterCab(v){return (v.kind==='storm'||v.kind==='amphibian')&&v.y<=0&&submerged(v.x,v.z,v.y)}

@@ -5,10 +5,12 @@ export function playVenue(w,p,s){
   const m=p._,t=w.time
   if(m.playAt>t||p.transit||p.airborne||p.vehicle)return
   m.playAt=t+.45
+  // Send only the interaction state, never the private player controller.
+  const record=fields=>{p.visit={...p.visit,...fields}}
   const tell=text=>w.notice(p.id,text)
   const stamp=(key,label)=>{
     if(m[key])return tell('已取得紀念章 · '+label)
-    m[key]=true;p.stamps=(p.stamps||0)+1
+    m[key]=true;record({[key]:true});p.stamps=(p.stamps||0)+1
     tell('取得紀念章 · '+label+'　收藏 '+p.stamps)
   }
   switch(s.activity){
@@ -24,10 +26,10 @@ export function playVenue(w,p,s){
     }
     case 'medical':case 'mall':case 'tower':
       if(m.medAt>t)return tell('休息後再來 · '+Math.ceil(m.medAt-t)+' 秒')
-      p.hp=Math.min(100,p.hp+(s.activity==='medical'?100:30));m.medAt=t+40
+      p.hp=Math.min(100,p.hp+(s.activity==='medical'?100:30));m.medAt=t+40;record({meal:s.activity,medAt:m.medAt})
       return tell('生命恢復至 '+p.hp)
-    case 'inn':m.bathing=!m.bathing;p.crouch=m.bathing;if(m.bathing&&!(m.medAt>t)){p.hp=Math.min(100,p.hp+10);m.medAt=t+30}break
-    case 'command':p.helmet=50;return tell('頭盔防護 50')
+    case 'inn':p.bathing=m.bathing=!m.bathing;p.crouch=m.bathing;if(m.bathing&&!(m.medAt>t)){p.hp=Math.min(100,p.hp+10);m.medAt=t+30}break
+    case 'command':p.helmet=50;record({helmet:true});return tell('頭盔防護 50')
     case 'casino':{
       const score=tableCursor(t),win=abs(score-50)<=10
       m.playAt=t+1
@@ -38,18 +40,18 @@ export function playVenue(w,p,s){
       if(Math.sin(p.yaw)<.99)return tell('調整方位至正東 ±8°')
       return stamp('stars','東方晨星')
     case 'power':
-      if(s.y<0){m.grid=t+90;return tell('備援供電 90 秒 · 前往二樓控制室')}
+      if(s.y<0){m.grid=t+90;record({grid:m.grid});return tell('備援供電 90 秒 · 前往二樓控制室')}
       if(!(m.grid>t))return tell('前往地下檢修道啟動電源')
-      m.grid=0;p.armor=100;return stamp('energy','再生能源')
+      m.grid=0;record({grid:0});p.armor=100;return stamp('energy','再生能源')
     case 'home':
-      if(s.z===-1605){m.order=t+16;return tell('16 秒內送到正南方裝卸站')}
+      if(s.z===-1605){m.order=t+16;record({order:m.order});return tell('16 秒內送到正南方裝卸站')}
       if(!(m.order>t))return tell('請回倉庫中央重新領單')
-      m.order=0;return stamp('freight','準時送達')
+      m.order=0;record({order:0});return stamp('freight','準時送達')
     case 'ruins':
-      if(s.y===118){m.page=true;return tell('找到半張舊車票 · 前往地下機房')}
+      if(s.y===118){m.page=true;record({page:true});return tell('找到半張舊車票 · 前往地下機房')}
       if(!m.page)return tell('需要鬼屋裏的殘頁')
       return stamp('ghost','末班車')
-    case 'terminal':m.permit=t+180;return tell('三分鐘內前往松山塔台頂層')
+    case 'terminal':m.permit=t+180;record({permit:m.permit});return tell('三分鐘內前往松山塔台頂層')
     case 'atc':
       if(!(m.permit>t))return tell('先到航廈報到')
       return stamp('runway','試飛航路')

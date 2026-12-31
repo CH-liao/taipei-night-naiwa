@@ -8,7 +8,7 @@ export function portalCaption(v,preview,t){
   const pair=v.portals
   const next=pair?.b?'雙向連線':pair?'B 橘門':'A 藍門'
   const hint=v.portalWait?'冷卻 '+v.portalWait+' 秒':preview?.error||
-    (preview?.range?Math.round(preview.range)+' m · 左鍵放置'+(pair?' · 右鍵取消':''):'')
+    (preview?.range?Math.round(preview.range)+' m':'')
   return next+'　'+hint+(pair?' '+Math.max(0,pair.end-t).toFixed(1)+' 秒 · '+Math.ceil(pair.hp)+' HP':'')+'　Q '+(v.jumpWait?v.jumpWait+' 秒':'躍遷就緒')
 }
 export function mapPortals(c,v,t,pixel){
@@ -33,10 +33,10 @@ export function mapPortals(c,v,t,pixel){
 export function portalView(scene,camera,renderer){
   const group=new T.Group(),slots=[],lens=new T.PerspectiveCamera()
   const frustum=new T.Frustum(),projection=new T.Matrix4(),sphere=new T.Sphere()
-  const disc=new T.CircleGeometry(10,72),rim=new T.TorusGeometry(10,.24,6,84)
+  const disc=new T.CircleGeometry(gateSpec.radius,120),rim=new T.TorusGeometry(gateSpec.radius,.32,6,128)
   const fragments=new T.BufferGeometry(),vertices=[]
   for(let i=0;i<116;i++){
-    const a=i*2.4,r=10.25+.93*Math.sin(i*7.3)**2
+    const a=i*2.4,r=gateSpec.radius+.25+.93*Math.sin(i*7.3)**2
     vertices.push(r*Math.sin(a),r*Math.cos(a),.34*Math.sin(i))
   }
   fragments.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
@@ -50,7 +50,7 @@ export function portalView(scene,camera,renderer){
       side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
       uniforms:{picture:{value:null},connected:{value:false},t:{value:0},tone:{value:new T.Color()},opacity:{value:1}},
       vertexShader:`varying vec2 xy; varying vec4 clipPos;
-        void main(){xy=position.xy*.1;clipPos=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clipPos;}`,
+        void main(){xy=position.xy/${gateSpec.radius.toFixed(1)};clipPos=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clipPos;}`,
       fragmentShader:`varying vec2 xy; varying vec4 clipPos;
         uniform sampler2D picture;uniform bool connected;uniform vec3 tone;uniform float opacity,t;
         void main(){
@@ -81,7 +81,7 @@ export function portalView(scene,camera,renderer){
     camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     function show(a,b,color,scale,ghost=false){
-      sphere.center.copy(a);sphere.radius=11.4
+      sphere.center.copy(a);sphere.radius=gateSpec.radius+1.4
       if(!frustum.intersectsSphere(sphere))return
       const d=sphere.center.distanceTo(camera.position)
       const slot=slots[used++]??(slots[used-1]=make())

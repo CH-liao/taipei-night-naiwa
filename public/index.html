@@ -173,7 +173,10 @@
   <button id="guideBack">返回</button>
 </template>
 <dialog id="intro" aria-label="台北夜線開場">
-  <div class="introTitle" aria-hidden="true"><strong>台北夜線</strong>TAIPEI NIGHT</div>
+  <div class="introTitle">
+    <strong>台北夜線</strong><span aria-hidden="true">TAIPEI NIGHT</span>
+    <span class="filmLoader" role="status">載入中</span>
+  </div>
   <video id="introVideo" data-src="__INTRO_URL__" preload="none" playsinline muted disablepictureinpicture aria-label="台北夜線開場影片"></video>
   <div class="introControls">
     <button id="introSound" type="button">開啟音效</button>

@@ -25,7 +25,7 @@ export function visit(w,p){
     return true
   }
   if(destination.bath){
-    m.bathing=!m.bathing
+    p.bathing=m.bathing=!m.bathing
     p.crouch=m.bathing
     return true
   }
@@ -70,6 +70,7 @@ export function resortStep(w,p){
     if(!p.hit&&!m.input.x&&!m.input.z&&!m.input.fire&&!m.jump){p.action='idle';p.speed=0;return true}
   }
   if(!pool||p.airborne||p.vehicle||p.swimming){
+    if(m.bathing)p.bathing=false
     m.wade=m.bathing=false
     return false
   }
@@ -80,7 +81,7 @@ export function resortStep(w,p){
     return true
   }
   if(!m.bathing)return false
-  if(p.hit||m.input.x||m.input.z||m.input.fire||m.jump){m.bathing=false;return false}
+  if(p.hit||m.input.x||m.input.z||m.input.fire||m.jump){p.bathing=m.bathing=false;return false}
   Object.assign(p,{crouch:true,action:'idle',speed:0,walkX:0,walkZ:0})
   return true
 }

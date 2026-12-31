@@ -116,13 +116,25 @@ export function labHint(p,time,v){
  if(p.y< -50&&inVault(p.x,p.z)){
   if(p.startEnd>time)return phaseNames[Math.max(0,8-Math.ceil(p.startEnd-time))]+' · '+Math.ceil(p.startEnd-time)+' 秒'
   if(p.vehicle&&p.seat)return '副駕席 · 等待駕駛發射　F 離座'
-  if(p.vehicle)return 'Ctrl 垂直發射　W 水平通道　E 空間發射門'
+  if(p.vehicle)return 'Ctrl 垂直發射　前進走水平通道　E 空間發射門'
  }
  const q=labAction(p)
  const left=Math.ceil((p.lab?.backup||0)-time)
  if(p.y< -58&&!p.vehicle&&!q&&p.lab?.vaultEnd>time)return '金色通道 · '+(p.x<1596?'向東進入機庫':'可選路線 · 西側出口')+'　'+Math.ceil(p.lab.vaultEnd-time)+' 秒'
  if(q?.[0]==='tank'&&p.lab?.bio>time)return '生物隔離中 · 靠側門撤離　'+Math.ceil(p.lab.bio-time)+' 秒'
- if((q?.[0]==='badge'||q?.[0]==='card')&&p.pass)return '已有 B4 權限 · 搭貨梯前往 B4'
+ const op=q?.[0],seconds=end=>Math.ceil(end-time)+' 秒'
+ if(p.pass&&['badge','card','override','breach','breaker'].includes(op))
+   return (op==='card'&&p.readSchedule?'主管行程已讀取 · ':'')+'已有 B4 權限 · '+(p.y< -58?'前往機庫控制台':'搭貨梯前往 B4')
+ if(op==='card'&&p.nextLab==='badge'&&p.taskEnd>time)return '主管行程已讀取 · 前往東側檔案室　'+seconds(p.taskEnd)
+ if(op==='override'&&p.taskEnd>time&&['testA','testB'].includes(p.nextLab))return '迴路已啟動 · 前往測試門 '+(p.nextLab==='testA'?'A':'B')+'　'+seconds(p.taskEnd)
+ if(op==='breach'&&p.nextLab==='breaker'&&p.taskEnd>time)return '南鎖已切斷 · 前往北側門鎖　'+seconds(p.taskEnd)
+ if(op==='breaker'&&!(p.nextLab==='breaker'&&p.taskEnd>time))return '先切斷南側門鎖'
+ if(op==='supply'&&p.labKitUntil>time)return '已領取補給 · '+seconds(p.labKitUntil)+'後補充'
+ if(op==='switch'&&p.lab?.switch>time)return '礦車已抬升 · 通道開放　'+seconds(p.lab.switch)
+ if(op==='fan'&&p.lab?.fan>time)return '排風已停止 · 通道開放　'+seconds(p.lab.fan)
+ if(op==='clock')return p.lab?.slow>time?'慢速播放中 · E 恢復正常　'+seconds(p.lab.slow):'正常播放中 · E 啟動慢速示範'
+ if((op==='open'||op==='leave')&&p.lab?.vaultEnd>time&&!p.lab.vaultOpen)return '防爆門開啟中'
+ if(op==='leave'&&p.lab?.vaultOpen)return '西側艙門已開 · 步行返回　'+seconds(p.lab.vaultEnd)
  if(q?.[0]==='badge'&&!(p.nextLab==='badge'&&p.taskEnd>time))return '先到南側辦公室讀取主管行程'
  if((q?.[0]==='open'||q?.[0]==='wake')&&!p.pass)return '需要權限 · 2F 主管辦公室／B3 解鎖／B4 破鎖'
  if(q?.[0]==='open'&&p.lab?.vaultOpen)return '防爆門已開 · 沿金色地線進入'

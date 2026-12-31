@@ -218,11 +218,15 @@ export function accessPose(plan,v,progress,phase,end){
   const x=mix(v.x+c*x0+s*z0,end.x,cross)+s*offset
   const z=mix(v.z-s*x0+c*z0,end.z,cross)+c*offset
   const sit=ease(phase,.59,.896)
-  const step=.045*Math.sin(Math.PI*ease(phase,.491,.794))**2
+  const twin=kind==='seawolf'||kind==='catamaran'
+  const step=.045*Math.sin(Math.PI*ease(phase,.491,.794))**2+
+    (twin?.075*ease(phase,.58,.69)*(1-ease(phase,.838,.895)):0)
   // Transfer the pelvis onto the raised step after the leading foot
   // reaches it. Keep the walking pose at the two ground endpoints.
   const rise=height-(access.stop||0)*(1-ease(phase,.094,.226))
-  const y=low?mix(foot.y,end.y,sit):mix(climb?mix(foot.y,v.y+height,arrive):mix(foot.y,v.y,arrive)+rise,end.y,sit)+step
+  // Pull up outside the skirt before crossing it. Reverse this arc on exit.
+  const riseTime=kind==='storm'&&foot.y<v.y-.5?ease(phase,plan.route?.09:0,.158):arrive
+  const y=low?mix(foot.y,end.y,sit):mix(climb?mix(foot.y,v.y+height,riseTime):mix(foot.y,v.y,arrive)+rise,end.y,sit)+step
   const facing=v.yaw-side*Math.PI/2
   const yaw=foot.yaw+Math.atan2(Math.sin(facing-foot.yaw),Math.cos(facing-foot.yaw))*arrive+
     Math.atan2(Math.sin(end.yaw-facing),Math.cos(end.yaw-facing))*ease(phase,low?.502:.55,.868)

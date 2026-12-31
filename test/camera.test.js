@@ -433,3 +433,20 @@ test('Kraken clears the dock lintel in chase view and extends to sea without hid
   view.settings={firstPerson:true}
   assert.equal(step().firstPerson,true)
 })
+
+test('walking through both lab turns eases the camera before the corner',()=>{
+  const cases=[[1582.54,-65,-1432.46,Math.PI/2],[1570.17,7,-1419.17,Math.PI],[-1457.68,-43,114.81,0]]
+  for(const [x,y,z,yaw] of cases){
+   const c=new PerspectiveCamera(60,16/9,.035,330),follow=followCamera(c),cars=new Map()
+   const p={id:'walk',x,y,z,yaw,hp:100,weapon:0},view={yaw,pitch:-.09,shoulder:1,distance:1,fov:60}
+   let peak=0,frame
+   for(let i=-42;i<24;i++){
+     const d=Math.max(-17,i)*.075
+     p.x=x+d*Math.sin(yaw);p.z=z+d*Math.cos(yaw)
+     const prev=c.position.clone(),rig=follow(p,p,view,cars,1/60)
+     const move=prev.distanceTo(c.position)
+     if(move>peak&&i>-17){peak=move;frame=[i,prev.toArray(),c.position.toArray(),rig.range]}
+   }
+   assert.ok(peak<.2,JSON.stringify(frame))
+  }
+})

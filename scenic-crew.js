@@ -10,7 +10,7 @@ const nearby=(p,q,r)=>Math.abs(p.z-q.z)<r&&Math.abs(p.x-q.x)<r
 // Fixed jobs share the normal damage, alert, death and respawn machinery.
 // Only their work position is constrained to a counter, cabin or boat.
 export function scenicCrew(w,npc){
-  const staff=[],riders=[],crews=new Map()
+  const staff=[],riders=[],crews=new Map(),courses=new Map()
   let next=0,active=[]
   function post(role,spot,fields){
     const n=npc(role,spot)
@@ -33,10 +33,10 @@ export function scenicCrew(w,npc){
     for(const n of riders)n._.outside=!close(ridePose(n.rideId,w.time,n.cabin),158)
     active=[]
     for(const lane of routes){
-      const near=close(lane,235)&&close(boatPose(lane,w.time,w.craft),crews.get(lane)?.[0]._.asleep===false?139:117)
+      const near=close(lane,235)&&close(boatPose(lane,w.time,w.craft,courses.get(lane)),crews.get(lane)?.[0]._.asleep===false?139:117)
       if(near&&!crews.has(lane)){
         const boat=boatPose(lane,w.time,w.craft)
-        crews.set(lane,[0,1].map(i=>post('ped',deckHand(boat,i),{sailing:true,job:'sailor',form:i?'pink':'mouse'})))
+        crews.set(lane,[0,1].map(i=>post('ped',deckHand(boat,i),{sailing:true,crewLane:i===0?sailings.indexOf(lane):undefined,job:'sailor',form:i?'pink':'mouse'})))
       }
       const pair=crews.get(lane)
       if(!pair)continue
@@ -62,7 +62,9 @@ export function scenicCrew(w,npc){
       if(!taken)anchor(n,ridePose(n.rideId,w.time,n.cabin))
     }
     for(const [lane,pair] of active){
-      const boat=boatPose(lane,w.time,w.craft)
+      const boat=boatPose(lane,w.time,w.craft,courses.get(lane))
+      boat.time=w.time
+      courses.set(lane,boat)
       for(let i=0;i<2;i++)anchor(pair[i],deckHand(boat,i))
     }
   }

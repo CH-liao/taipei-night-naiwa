@@ -1,3 +1,4 @@
+import {inDiveBerth,lockGate} from './abyss.js'
 import {isPressVan} from './beiping.js'
 import {gravityRoom,fieldMode,trainingCrossing} from './eclipse.js'
 import {wetAt} from './world-coast.js'
@@ -7,6 +8,7 @@ import {cornerDistance} from './sky-collision.js'
 import {trackTop} from './rides.js'
 import {boothAt,onDuty} from './market-sites.js'
 import {trailerBody} from './utility-kinematics.js'
+import {onPad,padHeight} from './carrier-pad.js'
 import {deckPose} from './fleet-craft-deck.js'
 import {newCraft,fleetPanes,fleetHull} from './fleet-craft-data.js'
 import {newRoad,titanRoad,utilityPanes,utilityHull} from './utility-data.js'
@@ -296,7 +298,7 @@ export function vehicleActionTarget(p,vehicles,craft,players,mode,allowRighting=
     const radius=special?.price?Math.max(marine(v.kind)?5.5:3.4,special.w/2+2.5,special.d/2+(v.kind==='skyfort'?1.35:.4)):
       special?(v.kind==='boat'||v.kind==='jet'?5.5:v.kind==='heli'?4.5:3.4):Math.max(3.4,(titanRoad[v.kind]?.w||0)/2+1.15,(newRoad[v.kind]?.d||0)/2+.95)
     if(Math.abs(v.x-p.x)>radius||Math.abs(v.z-p.z)>radius||!v.hp||Math.abs(p.y-v.y)>=1.5)continue
-    if(special?!v.grounded&&!(v.berth&&Math.abs(v.y+43)<1&&Math.abs(v.z-125)<3&&Math.abs(v.x+1450)<12)||Math.abs(v.speed)>3:Math.hypot(v.speed,v.lateral||0)>11)continue
+    if(special?!v.grounded&&!(inDiveBerth(v))||Math.abs(v.speed)>3:Math.hypot(v.speed,v.lateral||0)>11)continue
     const d=Math.hypot(p.x-v.x,p.z-v.z)
     if(v.sinking||d>radius||p.swimming&&!marine(v.kind)&&v.kind!=='storm'&&v.kind!=='amphibian')continue
     const seat=entrySeat(p,v,players,mode)
@@ -446,6 +448,8 @@ export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false,approach=fals
   const y=a.y??0
   function open(x,z){
     if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r) return false
+    if(y<lockGate.y+lockGate.h&&y+h>lockGate.y&&Math.abs(x-lockGate.x)<lockGate.halfWidth+r&&
+       a.z<=lockGate.z&&z>=a.z&&z>lockGate.z-lockGate.d/2-r)return false
     if(!allowWater&&!a.swimming&&!a.parachute&&submerged(x,z,y))return false
     if(y+h>rampCeiling(x,z,y,r)+1e-8)return false
     if(allowWater&&quayPost(x,y,z,r,h))return false
@@ -516,6 +520,7 @@ export function aircraftSections(v){
   return boxes
 }
 export function vehicleContact(v, a, r) {
+  if(v.kind==='skyfort'&&a.y>=v.y+padHeight-.012&&onPad(v,a.x,a.z))return null
   const parts=aircraftSections(v)
   if(parts){
     const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
@@ -551,6 +556,7 @@ const pressHornTop=4.35
 // Sample the solid hood or roof on a stopped vehicle. A standing player
 // can step from an edge onto the hood without an entire-car box at roof height.
 export function carTop(v,x,z,margin=0){
+  if(v.kind==='skyfort'&&v.hp&&onPad(v,x,z))return v.y+padHeight
   const spec=roadSpecs[v.kind]
   if(!spec||spec.bike||v.kind==='bike'||v.roll||v.sinking||!v.hp||Math.abs(v.speed)>.75)return -Infinity
   if(Math.abs(x-v.x)>spec.radius+margin||Math.abs(z-v.z)>spec.radius+margin)return -Infinity

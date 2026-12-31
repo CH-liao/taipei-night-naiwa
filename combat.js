@@ -580,11 +580,14 @@ export class Combat {
       if(material&&g.weapon!==WEAPON.MOLOTOV)this.events.push({type:'bounce',id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),material})
       if(g.fuse>0)return true
     }
+    // A pulse leaves one short-lived volume. Recheck distance and cover
+    // at collapse, without replaying the direct hit or its explosion.
+    const collapse=g.field==='void'
     const fire=g.weapon===WEAPON.MOLOTOV
-    if(g.kind!=='flame'){
+    if(!collapse&&g.kind!=='flame'){
       const type=g.weapon===WEAPON.SMOKE?'smoke':fire?material==='water'?'douse':'flame':'boom'
       this.events.push({type,id:g.by,projectile:g.id,weapon:g.weapon,...eyes(g,0),radius:w.radius,
-        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(w.plasma&&{plasma:true}),...(g.bomb&&{bomb:true}),...(w.skyStrike&&{skyStrike:true}),...(w.salvoRocket&&{salvoRocket:true}),...(g.source&&{source:g.source})})
+        vx:g.vx,vz:g.vz,material,metal:!!direct?.seats,...(w.plasma&&{plasma:true}),...(g.voidShot&&{voidShot:g.voidShot}),...(g.bomb&&{bomb:true}),...(w.skyStrike&&{skyStrike:true}),...(w.salvoRocket&&{salvoRocket:true}),...(g.source&&{source:g.source})})
       if(g.source&&water.some(r=>abs(g.x-r.x)<r.w/2&&abs(g.z-r.z)<r.d/2&&abs(g.y-r.y)<.3))
         this.events.push({type:'splash',id:g.by,...eyes(g,0),speed:16})
       if(type==='douse')return false
@@ -597,7 +600,7 @@ export class Combat {
     if(fire)g._.pulse=this.time+.49999
     const bodies=this.vehicles.concat(this.craft)
     const impulse = w.stun ? .37 : (w.impulse??1)
-    if(!fire)this.blastProps(g,w.radius,bodies,impulse)
+    if(!fire&&!collapse)this.blastProps(g,w.radius,bodies,impulse)
     let hit=false
     for (const a of [...this.actors, ...bodies]) {
       if (!a.hp || a!==direct&&distance(g,a)>w.radius) continue
@@ -608,7 +611,7 @@ export class Combat {
           abs(g.z-v.z)<d.dist+6&&traceCar(g,d,v)<d.dist))continue
       }
       // Direct impact replaces splash for that entity. A wall blocks both fire and blast.
-      const dmg=a===direct?w.damage:(w.blast??w.damage)*min(1,(w.launcher?1.25:2)*(1-d.dist/w.radius))
+      const dmg=a===direct?w.damage:(collapse?w.collapse:w.blast??w.damage)*min(1,(w.launcher?1.25:2)*(1-d.dist/w.radius))
       if(a.seats){
         const hp=vehicleHealth(a)
         const channel=projectileChannel(w,a===direct,d.dist)
@@ -627,9 +630,13 @@ export class Combat {
         a.speed+=cos(theta)*strength
         a.lateral+=sin(theta)*strength
         a.spin+=sin(theta)*strength*.041
-      }else if(!fire)this.blastPush(g,a,impulse*(1-d.dist/w.radius))
+      }else if(!fire&&!collapse)this.blastPush(g,a,impulse*(1-d.dist/w.radius))
     }
     if(g._?.round)g._.round.hit=hit
+    if(w.voidPulse&&!collapse){
+      Object.assign(g,{field:'void',fieldRadius:w.radius,rest:true,fuse:w.linger,vx:0,vy:0,vz:0})
+      return true
+    }
     return ignite?this.igniteRunway(g,p):fire
   }
 

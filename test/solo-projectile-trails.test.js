@@ -43,7 +43,13 @@ function endpoint(mesh,index,end,p){
     assert.ok(data[j+11]>=.126&&data[j+11]<.252)
     return
   }
-  if(p.plasma||p.voidShot){
+  if(p.voidShot){
+    assert.ok(data[j+3]<-4&&data[j+3]>=-5)
+    const width=p.voidShot===2?.39:.162
+    assert.ok(data[j+11]>=width-1e-6&&data[j+11]<=width*2)
+    return
+  }
+  if(p.plasma){
     assert.ok(data[j+3]<0&&data[j+3]>=-1)
     assert.ok(data[j+11]>.11&&data[j+11]<.24)
     return

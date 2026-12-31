@@ -1,5 +1,10 @@
 const {abs,cos,sin}=Math
 export const padHeight=3.09
+// A dismount must be supported by the actual H pad, never the hull's bounding box.
+export function onPad(ship,x,z){
+  const dx=x-ship.x,dz=z-ship.z,c=cos(ship.yaw),s=sin(ship.yaw)
+  return abs(dx*c-dz*s)<3.38&&dx*s+dz*c>1.31&&dx*s+dz*c<8.8
+}
 export function canDock(v){
   return ['heli','hoverbike','jetpack','hovercar','ufo'].includes(v.kind)
 }

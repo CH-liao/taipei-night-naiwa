@@ -2,12 +2,13 @@ import {walkBody,mobileBodies} from './rules.js'
 import {sprintSpeed,movePlayer,supportHeight,land,jumpBufferMs,limitCeiling} from './locomotion.js'
 import {stepSeconds} from './sync.js'
 import {driverPrediction} from './driver-prediction.js'
+import {sampleTransit} from './abyss.js'
 
 // Inputs live on the local clock. Rebuild the position from the last processed input,
 // then distribute only the remaining discrepancy across rendered frames.
 export function prediction(pos){
   const sent=[],motor=driverPrediction()
-  let sequence=0,dx=0,dz=0,last=0,vertical,blocked,clock
+  let sequence=0,dx=0,dz=0,last=0,vertical,blocked,clock,tripTime,tripStart
   let held=false,sentHeld=false,press=0,pending=0,special=false,replayed
   let queued=0,queueUntil=0,rollStart=-Infinity
   function roll(input,p,now){
@@ -55,6 +56,7 @@ export function prediction(pos){
     }
   }
   function resetTo(target){
+    tripTime=tripStart=undefined
     rollStart=-Infinity
     Object.assign(pos,target)
     edges.length=0;renderInput=null;timed=false
@@ -200,6 +202,21 @@ export function prediction(pos){
     if(p.vehicle)return motor.frame(dt,c,p,now)
     if(!p.hp||p.bail||!pos.id)return
     if(special){
+      const path=p.transit
+      if(path?.from&&path.to&&path.end>path.start&&Number.isFinite(snapshotTick)&&
+        (path.type==='lift'||path.type==='top'||path.type==='floor'||path.type==='train')){
+        // Render between snapshots. Bleed in clock error without backing up
+        // on a delayed packet, and stop extrapolating if the stream stalls.
+        const sample=snapshotTick*stepSeconds+Math.min(.12,Math.max(0,(now-last)/1000))
+        if(tripStart!==path.start||sample-tripTime>.3)tripTime=sample
+        else if(now-last<120){
+          const next=tripTime+dt
+          tripTime=next+Math.max(-dt*.1,Math.min(dt*.1,(sample-next)*dt*4))
+        }
+        tripStart=path.start
+        sampleTransit(pos,path,tripTime)
+        return
+      }
       const k=Math.hypot(p.x-pos.x,p.y-pos.y,p.z-pos.z)>4?1:1-Math.exp(-dt*24)
       for(const axis of ['x','y','z'])pos[axis]+=(p[axis]-pos[axis])*k
       pos.airborne=p.airborne

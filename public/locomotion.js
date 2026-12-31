@@ -1,3 +1,4 @@
+import {onSurfaceDeck} from './abyss.js'
 import {gravityRoom} from './eclipse.js'
 import {passageStop} from './lab-passages.js'
 import {poolAt,inShaft} from './exploration.js'
@@ -58,6 +59,22 @@ export function supportHeight(a, previous = a.y, changes, vehicles) {
     if (top > floor && top <= previous + .01 && overlaps(a, wall)) floor = top
   }
   return floor
+}
+
+// Sample at the feet, including over-water flight decks. Use the same
+// surface for an exit decision and every subsequent falling step.
+export function landingHeight(a,previous,changes,vehicles){
+  if(a.x< -1500&&previous>=.39&&onSurfaceDeck(a.x,a.z,bodyRadius(a)))return supportHeight(a,previous,changes,vehicles)
+  if(!poolAt(a.x,a.z)&&submerged(a.x,a.z,previous)&&(!isRiver(a.x,a.z)||a.x>=westLip(a.z))){
+    let floor=water[0].y
+    if(vehicles&&previous>3)for(const v of vehicles.values()){
+      if(v.kind!=='skyfort'||v.y>previous)continue
+      const top=carTop(v,a.x,a.z)
+      if(top>floor&&top<=previous+.012)floor=top
+    }
+    return floor
+  }
+  return supportHeight(a,previous,changes,vehicles)
 }
 
 export function land(a, floor = supportHeight(a)) {
@@ -187,8 +204,7 @@ export function movePlayer(a, input, dt, actors, vehicles, state = {}, changes,t
     if(sprint&&(x||z)&&moved>seconds*.01)ran=true
     if(moved>seconds*.01)a.speed=dodge?10:hypot(a.walkX,a.walkZ)
   }
-  const floor = !poolAt(a.x,a.z)&&submerged(a.x,a.z,max(from,a.y))&&(!isRiver(a.x,a.z)||a.x>=westLip(a.z)) ?
-    water[0].y : supportHeight(a, max(from, a.y), changes,vehicles)
+  const floor = landingHeight(a,max(from,a.y),changes,vehicles)
   if (!a.airborne && a.y > floor + .2) {
     a.airborne = true
     a.vy = -.1

@@ -72,10 +72,10 @@ export function eclipseUse(w,p,intent){
  if(!point)return false
  const [op,,,,,,target]=point
  const m=p._,t=w.time
- if(m.labWait>t)return true
+ if(m.labWait>t){w.notice(p.id,'操作處理中 · 稍候再按 E');return true}
  m.labWait=t+.6
  const notice=text=>w.notice(p.id,text)
- if(p.pass&&(op==='card'||op==='badge')){
+ if(p.pass&&['card','badge','override','breach','breaker'].includes(op)){
    notice('已有 B4 權限 · 搭貨梯前往東側機庫控制台')
    return true
  }
@@ -123,9 +123,12 @@ export function eclipseUse(w,p,intent){
  switch(op){
   case 'switch':lab.switch=t+30;notice('礦車已吊起 · 由南側進入 B2');break
   case 'fan':lab.fan=t+30;notice('維修鎖已解除 · 由西側進入 B1');break
-  case 'card':w.archiveUntil=t+60;next('badge',60,'主管前往東側檔案室 · 沿金色指示取證');break
+  case 'card':
+   if(p.nextLab==='badge'&&p.taskEnd>t){notice('主管行程已讀取 · 前往東側檔案室');break}
+   w.archiveUntil=t+60;next('badge',60,'主管前往東側檔案室 · 沿金色指示取證');break
   case 'badge':
    if(p.nextLab==='badge'&&p.taskEnd>t){
+     p.readSchedule=true
      grant()
      notice('監控少了七秒 · 穿梭艦在 B4 試跳，登艦後按 E 從空間門撤離')
    }
@@ -189,7 +192,10 @@ export function eclipseUse(w,p,intent){
    else lab.slow=t+30
    notice(lab.slow?'時間示範 · 觀察研究員與機械臂':'正常播放')
    break
-  case 'supply':if(!(m.labKit>t)){p.helmet=50;p.armor=100;m.labKit=t+40;notice('裝甲補給完成')}break
+  case 'supply':
+   if(p.labKitUntil>t)notice('已領取補給 · '+Math.ceil(p.labKitUntil-t)+' 秒後補充')
+   else{p.helmet=50;p.armor=100;p.labKitUntil=t+40;notice('裝甲補給完成')}
+   break
   case 'reactor':
    lab.backup=lab.backup>t?0:t+backupDuration
    if(lab.backup)lab.gravity=0

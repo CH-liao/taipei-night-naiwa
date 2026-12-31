@@ -2,7 +2,8 @@ import {inSump} from './public/exploration.js'
 import {inDrainWater} from './public/lab-passages.js'
 import {moveBody} from './public/rules.js'
 import {refillArmory} from './supply-system.js'
-import {beacon,interact,trialTarget,marineDeck,floors,weightless,leakZone} from './public/abyss.js'
+import {climbSeconds} from './public/water-climb.js'
+import {sampleTransit,inDeepLock,inDiveBerth,boardingDock,beacon,interact,trialTarget,marineDeck,floors,weightless,leakZone} from './public/abyss.js'
 import {parkedCraft} from './public/flight.js'
 import {enterWater} from './recovery.js'
 
@@ -37,6 +38,24 @@ function transit(w,p,type,to,seconds,via){
   p.swimming=p.airborne=false
   p.speed=p.vy=0
 }
+function drainBerth(w,p,a){
+  if(a?.drain)return w.notice(p.id,'船閘排水中，請稍候')
+  if(!a||!inDiveBerth(a))return w.notice(p.id,'請先將艇移回船塢中央定位線再排水')
+  if(abs(a.speed)>1.5||!safeSpot(w,p,quay))return w.notice(p.id,'請停穩並保持艙內出口暢通')
+  a._.drain=w.time+3;a.drain=a._.drain
+  w.gateEnd=w.time
+}
+// In the deep lock F must never fall through to the surface swimming exit.
+export function dockExit(w,p){
+  if(p.kind!=='sub'&&p.kind!=='kraken')return false
+  const a=w.craft.find(v=>v.id===p.vehicle)
+  if(!a||!inDeepLock(a))return false
+  p.exitConfirm=0
+  if(p.seat&&!a.seats[0]&&!a.drain)return false // allow F to take the empty helm
+  if(p.seat)w.notice(p.id,'請由駕駛將艇停回船塢排水下艇')
+  else drainBerth(w,p,a)
+  return true
+}
 export function abyssUse(w,p){
   const action=interact(p)
   if(!action)return false
@@ -61,7 +80,7 @@ export function abyssUse(w,p){
   switch(op){
     case 'relay':arrive(w,p,core);break
     case 'back':arrive(w,p,lab);break
-    case 'ladder':arrive(w,p,pos(-1530,.4,24));break
+    case 'ladder':startLadder(w,p);break
     case 'swim':Object.assign(p,pos(-1530,-1,14));enterWater(w,p);break
     case 'lift':transit(w,p,op,terminal,6,[platform,pos(-1530,-19,45)]);break
     case 'top':transit(w,p,op,platform,6,[pos(-1530,-19,105),pos(-1530,-19,45)]);break
@@ -83,7 +102,7 @@ export function abyssUse(w,p){
       break
     case 'kit':
       if(p._.supplyAt>w.time){w.notice(p.id,'補給尚未就緒');break}
-      p.hp=100;p.armor=100;p.helmet=50;p._.supplyAt=w.time+40
+      p.hp=100;p.armor=100;p.helmet=50;p.abyssKitUntil=p._.supplyAt=w.time+40
       refillArmory(p,w)
       break
     case 'sonar':{
@@ -91,7 +110,7 @@ export function abyssUse(w,p){
       w.scan={x:p.x,z:p.z,yaw,end:w.time+4}
       const angle=Math.acos(Math.cos(yaw-Math.atan2(beacon.x-p.x,beacon.z-p.z)))
       if(angle<.18){
-        p.echoFound=true
+        p.sonarRead=p.echoFound=true
         soundEcho(w,p)
         w.notice(p.id,'第九道回聲 · 八台機械之外還有活體，跟著紅色信標前往 B3')
       }else w.notice(p.id,'回聲偏離 '+Math.round(angle*180/Math.PI)+'° · 轉向北窗紅色信標')
@@ -107,7 +126,7 @@ export function abyssUse(w,p){
       }
       break
     case 'test':{
-      if(p.trial?.end>w.time)break
+      if(p.trial?.end>w.time){w.notice(p.id,'魚雷已發射 · 等待命中結果');break}
       const yaw=p.yaw
       if(Math.cos(yaw)>-.92){w.notice(p.id,'面向北側橘色移動靶 · 需預判 1.2 秒');break}
       const x=-1610-22*Math.tan(yaw)
@@ -116,7 +135,7 @@ export function abyssUse(w,p){
     }
     case 'release':{
       const a=w.craft.find(v=>v.id==='cabyss')
-      if(!a?.hp||a.seats.every(Boolean)||hypot(a.x+1455,a.z-125)>3||abs(a.y+43)>2){
+      if(!a?.hp||a.seats.every(Boolean)||!inDiveBerth(a)){
         w.notice(p.id,'機庫載具使用中或重建中');break
       }
       if(!w.abyssUnlock){
@@ -135,13 +154,7 @@ export function abyssUse(w,p){
     case 'gate':
       w.gateEnd=w.time+14
       break
-    case 'dock':{
-      const a=w.craft.find(v=>v.id===p.vehicle)
-      if(!a||abs(a.speed)>1.5||!safeSpot(w,p,quay))return w.notice(p.id,'請停穩並保持艙內出口暢通')
-      a._.drain=w.time+3;a.drain=a._.drain
-      w.gateEnd=w.time
-      break
-    }
+    case 'dock':drainBerth(w,p,w.craft.find(v=>v.id===p.vehicle));break
   }
   return true
 }
@@ -190,6 +203,47 @@ function landPod(w,p){
   }
   transit(w,p,'gangway',dest,.8,pos(p.x,.65,p.z))
 }
+// Approach from the water side first, then pull up before stepping forward.
+function startLadder(w,p){
+  const {x,y,z,d}=boardingDock,from=pos(p.x,p.y,p.z)
+  const grip=pos(x,p.y,z-d/2-.61),turn=pos(p.x,p.y,Math.min(grip.z,p.z))
+  const first=from.z-turn.z,second=hypot(turn.x-x,turn.z-grip.z)
+  p.transit={type:'ladder',from,to:pos(x,y,z),start:w.time,end:w.time+(first+second)/3.8+climbSeconds}
+  p._.ladder={turn,grip,first,second}
+  p._.ascent=null
+  p._.jump=p._.press=null
+}
+function ladderStep(w,p,path){
+  const {from,to,start,end}=path,{turn,grip,first,second}=p._.ladder
+  const s=(w.time-start)*3.8,t=Math.min(1,Math.max(0,1-(end-w.time)/climbSeconds))
+  const ease=v=>{v=min(1,max(0,v));return v*v*(3-2*v)}
+  const a=s<first?from:turn,b=s<first?turn:grip
+  const u=s<first?s/first:second?min(1,(s-first)/second):1
+  const q=t?pos(to.x,grip.y+(to.y-grip.y)*ease((t-.06)/.52),grip.z+(to.z-grip.z)*ease((t-.59)/.41)):
+    pos(a.x+(b.x-a.x)*u,a.y,a.z+(b.z-a.z)*u)
+  if(!w.free(p,q,null,.48,true)){
+    // Keep the last clear position and back down if the landing becomes occupied.
+    if(p.climb){
+      path.end+=2/30
+      if(t>2/30){p.climb=t-2/30;path.retreat=true;return true}
+    }
+    p.transit=p._.ladder=null
+    p.climb=0;p.action='swim'
+    w.notice(p.id,'登梯處受阻 · 請稍後再試')
+    return true
+  }
+  if(t&&!p.climb)w.events.push({type:'splash',id:p.id,x:p.x,y:-.52,z:p.z,force:.56})
+  p.yaw=p.bodyYaw=t?0:Math.atan2(b.x-a.x,b.z-a.z)
+  Object.assign(p,q,{action:t?'climb':'swim',climb:t,speed:t?0:3.8,vy:0,walkX:0,walkZ:0})
+  if(path.retreat){
+    path.end+=2/30
+    if(t<=1/30){p.transit=p._.ladder=null;p.climb=0;p.action='swim';w.notice(p.id,'登梯處受阻 · 請稍後再試')}
+  }else if(t>=1){
+    Object.assign(p,to,{abyss:true,swimming:false,airborne:false,climb:0,action:'idle',transit:null})
+    p._.ladder=null
+  }
+  return true
+}
 export function diveStep(w,p){
   const path=p.transit
   if(!path){
@@ -201,9 +255,10 @@ export function diveStep(w,p){
     m.jump=m.press=m.grip=null
     return true
   }
-  if(!p.hp){p.transit=null;return false}
+  if(!p.hp){p.transit=p._.ladder=null;p.climb=0;return false}
+  if(path.type==='ladder')return ladderStep(w,p,path)
   if(path.type==='dive'||path.type==='tube')return swimRope(w,p,path)
-  const {from,to,via,start,end}=path
+  const {from,to,start,end}=path
   if(path.type==='afloat'){
     p.y=to.y+.12*Math.sin((w.time-start)*2.4)
     if(w.time>=end)landPod(w,p)
@@ -230,10 +285,7 @@ export function diveStep(w,p){
     if(arrive(w,p,to)||arrive(w,p,from))p.transit=null
     return true
   }
-  const points=[from,...(via?[].concat(via):[]),to]
-  const f=(w.time-start)/(end-start)*(points.length-1)
-  const i=Math.floor(f),a=points[i],b=points[i+1],t=(f-i)**2*(3-2*(f-i))
-  for(const key of ['x','y','z'])p[key]=a[key]+(b[key]-a[key])*t
+  sampleTransit(p,path,w.time)
   p.action='idle'
   return true
 }
@@ -318,6 +370,11 @@ export function abyssStep(w){
       a.valves=w.valves||0
     }
     if(!a.hp||!a._.drain||w.time<a._.drain)continue
+    if(!inDiveBerth(a)){
+      a.drain=a._.drain=0
+      for(const id of a.seats)if(id)w.notice(id,'艇已偏離泊位 · 請回到定位線再排水')
+      continue
+    }
     let pending=false
     for(const id of [...a.seats]){
       const p=w.players.get(id)

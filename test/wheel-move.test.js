@@ -834,3 +834,23 @@ test('U opens practice on foot and in healthy vehicles, but still rescues swimme
   tap()
   assert.equal(actions().filter(a=>a.action==='rescue').length,2)
 })
+
+test('both wheel directions follow the same three-slot and five-slot weapon order',async()=>{
+  const v=await mounted('voidwalker')
+  for(const [j,dy] of [120,-120,120,-120,120,-120].entries()){
+    v.scroll(dy)
+    assert.deepEqual([v.tick().coax,!!v.view.gateMode],[j%3===0,j%3===1])
+  }
+  const k=await mounted('kraken')
+  for(const dy of [120,-120,120,-120,120]){k.scroll(dy);k.tick()}
+  assert.deepEqual(k.actions().filter(p=>p.action==='equipment').map(p=>p.value),Array(5).fill('next'))
+})
+
+test('the gravity disk fires on primary click only after acquiring control, never Q',async()=>{
+  const s=await mounted('invert')
+  const fields=()=>s.actions().filter(p=>p.action==='equipment'&&p.value==='mode').length
+  s.down('KeyQ');s.tick();s.up('KeyQ')
+  assert.equal(fields(),0)
+  s.press(0);s.tick();s.release(0)
+  assert.equal(fields(),1)
+})

@@ -64,7 +64,7 @@ export function boardingPlayers(players,cars,craft,time,me,pos){
 // crosses it. Also test a widening envelope around the path: a camera arm
 // of length L needs (L-t)/slope clear space at distance t from the player.
 // The tightest point anticipates occlusion before the centre line hits.
-function wallRange(o,d,length,poles,exterior=false,saddle=0){
+function wallRange(o,d,length,poles,exterior=false,saddle=0,walk=false){
   const slope=1.42,margin=.145,near=.079
   let hard=min(length,traceDeck(o,d,near)-.052),soft=length
   for(const b of nearbyWalls(o.x,o.z,length+.3)){
@@ -88,8 +88,11 @@ function wallRange(o,d,length,poles,exterior=false,saddle=0){
     // extending away from it. Fade only the anticipatory margin, keeping
     // the hard clip above for any ray that actually enters the geometry.
     let away=0
-    if(abs(x)>w)away=max(away,Math.sign(x)*d.x)
-    if(abs(z)>l)away=max(away,Math.sign(z)*d.z)
+    // Crossing the end of a wall changes which axes separate the camera
+    // pivot from the box. Blend that axis out over the approach instead
+    // of switching the entire soft clearance cone in a single frame.
+    if(abs(x)>w)away=max(away,min(Math.sign(x)*d.x,walk?.08+.34*(abs(x)-w):1))
+    if(abs(z)>l)away=max(away,min(Math.sign(z)*d.z,walk?.08+.34*(abs(z)-l):1))
     if(b.cuts)for(const p of b.cuts){
       if(p.nx*o.x+p.nz*o.z>p.k)away=max(away,p.nx*d.x+p.nz*d.z)
     }
@@ -750,8 +753,10 @@ export function followCamera(camera){
       const reach=(pos,extent,d)=>abs(d)<1e-6?1:(Math.sign(d)*(extent-margin)-pos)/d
       const b=channelBounds(origin.x,origin.z,margin,margin)
       arm.multiplyScalar(max(0,min(1,reach(origin.x-(b.minX+b.maxX)/2,(b.maxX-b.minX)/2,arm.x),reach(origin.z-(b.minZ+b.maxZ)/2,(b.maxZ-b.minZ)/2,arm.z))))
-      // Stay beneath the reflective surface once the pilot's eye submerges.
-      if(origin.y<channel.y-.05)arm.y=min(arm.y,channel.y-.049-origin.y)
+      // The panoramic lift crosses the surface in a shaft. Let the lens
+      // cross with the cabin instead of snapping it down at eye depth.
+      const liftTrip=me.transit?.type==='lift'||me.transit?.type==='top'
+      if(!liftTrip&&origin.y<channel.y-.05)arm.y=min(arm.y,channel.y-.049-origin.y)
       arm.y=max(arm.y,seaFloor({x:origin.x+arm.x,z:origin.z+arm.z})+.16-origin.y)
       if(frame)arm.lerp(walkArm,1-easePhase(transit,.24,.965))
     }else{
@@ -764,13 +769,16 @@ export function followCamera(camera){
     arm.normalize()
     if(length<1e-6)range=1
     else{
+      const walking=!seated&&!firstPerson&&!frame&&!me.vehicle&&!me.aim&&!view.aim&&!me.transit&&!me.parachute
       const {hard,soft}=wallRange(origin,arm,length,poles,eye?easePhase(transit,.18,.9):0,
-        riderEye[me.kind]&&seated&&!firstPerson?(frame?easePhase(frame.phase,0,.245):1):0)
+        riderEye[me.kind]&&seated&&!firstPerson?(frame?easePhase(frame.phase,0,.245):1):0,walking)
       // The standard wide street clearance cone sees both walls here.
       // Blend to the real swept limit, retaining the lens safety margin.
       const desired=(soft+(hard-soft)*lock*transit)/length
       const response=stealthTransfer?(desired<range?37.14:7.43):(desired<range?26:5.2)
-      range=reset?desired:min(hard/length,range+(desired-range)*(1-Math.exp(-dt*response)))
+      const change=(desired-range)*(1-Math.exp(-dt*response))
+      // Limit only the soft dolly. The physical ray always wins.
+      range=reset?desired:min(hard/length,range+(walking?max(-dt*6/length,change):change))
     }
     let distance=range*length
     lastLens.copy(camera.position)
