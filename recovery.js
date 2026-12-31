@@ -491,6 +491,8 @@ function finishLanding(world,p,dt){
   return true
 }
 
+export const swimSpeeds={normal:2.6*1.3,sprint:3.8*1.3,rope:9.6*1.3}
+
 export function specialMovement(world,p,dt){
   if(!p.parachute&&!p.swimming&&p.airborne&&p.vy<0&&!p.climb&&p.y-level(world,p)>24)
     beginDescent(world,p,null,p.y-level(world,p))
@@ -500,7 +502,7 @@ export function specialMovement(world,p,dt){
   const m=p._,i=m.input,swim=p.swimming
   m.press=null
   m.jump=false
-  const speed=i.sprint?3.8:2.6
+  const speed=i.sprint?swimSpeeds.sprint:swimSpeeds.normal
   if(!swim&&!m.descent)beginDescent(world,p,null,p.y-level(world,p))
   const initialVy=p.vy
   let [dx,dz]=swim?[(i.x||0)*speed*dt,(i.z||0)*speed*dt]:canopyStep(world,p,dt)

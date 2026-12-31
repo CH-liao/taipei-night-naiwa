@@ -174,14 +174,18 @@
   <button id="guideBack">返回</button>
 </template>
 <dialog id="intro" aria-label="台北夜線開場">
-  <div class="introTitle">
+  <div class="introTitle" tabindex="-1" autofocus>
     <strong>台北夜線</strong><span aria-hidden="true">TAIPEI NIGHT</span>
-    <span class="filmLoader" role="status">載入中</span>
+    <div class="filmLoader">
+      <span>載入中 <span id="filmPercent">0%</span></span>
+      <progress id="filmProgress" max="100" value="0" aria-label="片頭載入進度"></progress>
+      <button type="button" id="filmPlay" hidden>點一下播放影片</button>
+    </div>
   </div>
   <video id="introVideo" data-src="__INTRO_URL__" preload="none" playsinline muted disablepictureinpicture aria-label="台北夜線開場影片"></video>
   <div class="introControls">
     <button id="introSound" type="button">開啟音效</button>
-    <button id="introSkip" type="button" autofocus>跳過 <kbd>Esc</kbd></button>
+    <button id="introSkip" type="button" hidden>跳過 <kbd>Esc</kbd></button>
   </div>
 </dialog>
 <script src="/intro.js"></script>

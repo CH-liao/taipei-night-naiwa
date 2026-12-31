@@ -5,7 +5,7 @@ import {refillArmory} from './supply-system.js'
 import {climbSeconds} from './public/water-climb.js'
 import {sampleTransit,inDeepLock,inDiveBerth,boardingDock,beacon,interact,trialTarget,marineDeck,floors,weightless,leakZone} from './public/abyss.js'
 import {parkedCraft} from './public/flight.js'
-import {enterWater} from './recovery.js'
+import {enterWater,swimSpeeds} from './recovery.js'
 
 const {hypot,abs,min,max}=Math
 const pos=(x,y,z)=>({x,y,z})
@@ -179,7 +179,7 @@ function swimRope(w,p,path){
   p.action='swim';p.speed=0
   if(!axis)return true
   const a=nodes[r.leg],b=nodes[r.leg+1],len=hypot(b.x-a.x,b.y-a.y,b.z-a.z)
-  const next=min(len,max(0,r.offset+axis*.32))
+  const next=min(len,max(0,r.offset+axis*swimSpeeds.rope/30))
   const q={}
   for(const k of ['x','y','z'])q[k]=a[k]+(b[k]-a[k])*next/max(.0001,len)
   if(!moveBody({...q},0,0,.48,1.75,undefined,true)){
@@ -193,7 +193,7 @@ function swimRope(w,p,path){
     return true
   }
   r.offset=next
-  p.speed=9.6
+  p.speed=swimSpeeds.rope*Math.abs(axis)
   Object.assign(p,q)
   if(axis>0&&next>=len&&r.leg<nodes.length-2){r.leg++;r.offset=0;return true}
   if(axis<0&&!next&&r.leg){
@@ -221,14 +221,14 @@ function startLadder(w,p){
   const {x,y,z,d}=boardingDock,from=pos(p.x,p.y,p.z)
   const grip=pos(x,p.y,z-d/2-.61),turn=pos(p.x,p.y,Math.min(grip.z,p.z))
   const first=from.z-turn.z,second=hypot(turn.x-x,turn.z-grip.z)
-  p.transit={type:'ladder',from,to:pos(x,y,z),start:w.time,end:w.time+(first+second)/3.8+climbSeconds}
+  p.transit={type:'ladder',from,to:pos(x,y,z),start:w.time,end:w.time+(first+second)/swimSpeeds.sprint+climbSeconds}
   p._.ladder={turn,grip,first,second}
   p._.ascent=null
   p._.jump=p._.press=null
 }
 function ladderStep(w,p,path){
   const {from,to,start,end}=path,{turn,grip,first,second}=p._.ladder
-  const s=(w.time-start)*3.8,t=Math.min(1,Math.max(0,1-(end-w.time)/climbSeconds))
+  const s=(w.time-start)*swimSpeeds.sprint,t=Math.min(1,Math.max(0,1-(end-w.time)/climbSeconds))
   const ease=v=>{v=min(1,max(0,v));return v*v*(3-2*v)}
   const a=s<first?from:turn,b=s<first?turn:grip
   const u=s<first?s/first:second?min(1,(s-first)/second):1
@@ -247,7 +247,7 @@ function ladderStep(w,p,path){
   }
   if(t&&!p.climb)w.events.push({type:'splash',id:p.id,x:p.x,y:-.52,z:p.z,force:.56})
   p.yaw=p.bodyYaw=t?0:Math.atan2(b.x-a.x,b.z-a.z)
-  Object.assign(p,q,{action:t?'climb':'swim',climb:t,speed:t?0:3.8,vy:0,walkX:0,walkZ:0})
+  Object.assign(p,q,{action:t?'climb':'swim',climb:t,speed:t?0:swimSpeeds.sprint,vy:0,walkX:0,walkZ:0})
   if(path.retreat){
     path.end+=2/30
     if(t<=1/30){p.transit=p._.ladder=null;p.climb=0;p.action='swim';w.notice(p.id,'登梯處受阻 · 請稍後再試')}
@@ -262,7 +262,7 @@ export function diveStep(w,p){
   if(!path){
     if(!p._.inCabinWater)return false
     const m=p._,i=m.input
-    const speed=i.sprint?3.8:2.6
+    const speed=i.sprint?swimSpeeds.sprint:swimSpeeds.normal
     moveBody(p,i.x*speed/30,i.z*speed/30,.48,1.75,undefined,true)
     p.action='swim';p.yaw=i.yaw;p.speed=hypot(i.x,i.z)*speed
     m.jump=m.press=m.grip=null

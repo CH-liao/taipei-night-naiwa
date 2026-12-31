@@ -222,3 +222,37 @@ test('UltraLow · decorative uploads slow at range, moving passenger rides still
   cache.update(camera,null,603,null,750,20.09,rear)
   assert.deepEqual(versions(),[a+2,b+3])
 })
+
+test('the B4 gate sign, two posts and backplate disappear together and return intact',t=>{
+  const {root,move}=stage(t)
+  const ctx=new Proxy({
+    getImageData:()=>({data:new Uint8ClampedArray(384*384*4)}),
+    measureText:text=>({width:text.length*12}),
+    createLinearGradient:()=>({addColorStop(){}})
+  },{get:(o,key)=>o[key]??(()=>{})})
+  globalThis.document.createElement=()=>({getContext:()=>ctx})
+  move(1572,-1416,1572,-1420)
+  const p={x:1571.84,y:-65,z:-1419.96,lab:{}}
+  const eye={x:1572,y:-62.6,z:-1416}
+  let cut=0,letters=0
+  for(const s of root.children){
+    if(!s.userData.updatePanels)continue
+    const parts=[]
+    for(const m of s.children){
+      if(m.name==='district-signs')parts.push([m.geometry.attributes.position.array,3])
+      if(m.isInstancedMesh)parts.push([m.instanceMatrix.array,16])
+    }
+    const originals=parts.map(([a])=>a.slice())
+    s.userData.updatePanels(p,0,new Map(),eye)
+    parts.forEach(([a,stride],k)=>{
+      for(let j=0;j<a.length;j+=stride)if(a[j]!==originals[k][j]){
+        if(stride===16)cut++
+        else letters++
+      }
+    })
+    s.userData.updatePanels(p,0,new Map(),{...eye,z:-1423})
+    parts.forEach(([a],k)=>assert.ok(a.every((v,i)=>v===originals[k][i])))
+  }
+  assert.equal(cut,3)
+  assert.equal(letters,6)
+})

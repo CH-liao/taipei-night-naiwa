@@ -285,6 +285,31 @@ test('B3 aimed torpedo exercise scores a lead and never commandeers the submarin
   assert.ok(!p.vehicle&&Math.abs(p.x+1610)<1)
   assert.ok(w.craft.find(v=>v.id==='cdeep').seats.every(s=>!s))
 })
+test('open sea, pools, flooded interiors and both directions on the dive rope swim 30% faster',()=>{
+  const {w,p,at,step,act}=setup()
+  for(const [x,y,z] of [[-1530,-1.7,4],[150,-1.06,1770],[-1490,-31,77]]){
+    for(const sprint of [false,true]){
+      at(x,y,z)
+      p.swimming=true
+      if(y===-31)w.repairAt=w.time+14
+      step(1)
+      const before=p.x
+      step(15,{x:1,sprint})
+      assert.ok(p.swimming)
+      assert.ok(Math.abs(p.x-before-(sprint?4.94:3.38)/2)<.001,[x,z,sprint,p.x-before])
+    }
+  }
+  at(-1610,-1.7,53)
+  step(1);p.swimming=true;act()
+  assert.equal(p.transit?.type,'dive')
+  step(12,{z:1})
+  for(const z of [1,-1]){
+    const {x:a,y:b,z:c}=p
+    step(1,{z})
+    assert.ok(Math.abs(Math.hypot(p.x-a,p.y-b,p.z-c)-12.48/30)<1e-6)
+  }
+})
+
 test('a breach uses local swimming, two valves drain it early and exit clears the warning',()=>{
   const {w,p,at,step,act}=setup()
   at(-1490,-31,89);step(1)

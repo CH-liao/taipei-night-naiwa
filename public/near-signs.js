@@ -35,6 +35,7 @@ export function nearSigns(scene){
   function scan(camera,panels){
     if(!panels||typeof document==='undefined')return
     for(const p of panels){
+      if(p.hidden)continue
       const q=point.set(p.x,p.y,p.z).sub(camera.position)
       if(q.x*p.dx+q.z*p.dz>=0||q.lengthSq()>3600)continue
       local.copy(q).applyQuaternion(inverse)

@@ -60,6 +60,18 @@ export const districtLabels=[...new Set([...Object.values(statuses),'沿南側�
 
 // Share materials and source geometries. A sector keeps one instanced batch
 // per material and one continuous triangle surface for roads and markings.
+// Only cut the frame between the camera and avatar. The actual terminal
+// and its collision stay in place, including when facing the controls.
+export function blocksConsole({x,y,z,width},eye,player){
+  if(!eye||!player||player.vehicle||abs(player.z-z)>6||abs(player.y+2-y)>2.4)return false
+  const dz=player.z-eye.z
+  if(abs(dz)<.001)return false
+  const t=(z-eye.z)/dz
+  if(t<0||t>1||abs(eye.x+(player.x-eye.x)*t-x)>width*.5+.32)return false
+  const sight=eye.y+(player.y+1.35-eye.y)*t
+  return sight>=y-1.32&&sight<=y+.76
+}
+
 function* buildSector(spec,shared,job){
   let work=0
   const hasTrees=spec.features.some(a=>a.kind==='tree'),earlyTrees=job.reduced&&hasTrees
@@ -112,7 +124,16 @@ function* buildSector(spec,shared,job){
     if(trim&&h>1)light(x,y-h*.5,z,Math.abs(dx)+.04,.042,Math.abs(dz)+.04,trim)
   }
   const trackBox=(x,y,z,w,h,d,c,pitch,yaw,glow=false)=>(glow?lit:batch).push([x,y,z,w,h,d,c,0,pitch,yaw])
-  const kit={trackBox,box,detail,light,quad,beam,round,board,moving,ribbon,brace,sign,bays,panel,tri,incline,arc,animate,group,shared}
+  const frames=[]
+  function beginFrame(){
+    const first=batch.length
+    return (x,y,z,width)=>{
+      const frame={x,y,z,width,first,count:batch.length-first,hidden:false,face:panels.slice(-18)}
+      livePanels.at(-1).frame=frame
+      frames.push(frame)
+    }
+  }
+  const kit={beginFrame,trackBox,box,detail,light,quad,beam,round,board,moving,ribbon,brace,sign,bays,panel,tri,incline,arc,animate,group,shared}
   function sign(x,y,z,w,h,label,side=0){
     if(!side){
       sign(x,y,z,w,h,label,1)
@@ -892,6 +913,10 @@ function* buildSector(spec,shared,job){
       y0=min(y0,cy-ry);y1=max(y1,cy+ry)
       z0=min(z0,cz-rz);z1=max(z1,cz+rz)
     }
+    if(rows===batch)for(const f of frames){
+      f.matrix=mesh.instanceMatrix
+      f.rest=f.matrix.array.slice(f.first*16,(f.first+f.count)*16)
+    }
     if(rows===lit&&movingRows.length){
       const a=mesh.instanceMatrix
       a.setUsage(T.DynamicDrawUsage)
@@ -976,9 +1001,25 @@ function* buildSector(spec,shared,job){
     const mesh=new T.Mesh(g,shared.text)
     mesh.name='district-signs'
     // The near text and the six batched vertices must switch on the same frame.
-    if(livePanels.length)group.userData.updatePanels=(player,t,craft)=>{
+    if(livePanels.length)group.userData.updatePanels=(player,t,craft,eye)=>{
       const attr=g.getAttribute('uv')
       for(const entry of livePanels){
+        const f=entry.frame
+        if(f&&f.hidden!==blocksConsole(f,eye,player)){
+          f.hidden=!f.hidden
+          if(entry.close)entry.close.hidden=f.hidden
+          // Collapse the six atlas vertices and matching supports together.
+          const pos=g.getAttribute('position'),start=entry.offset/2*3
+          if(f.hidden)pos.array.fill(0,start,start+18)
+          else pos.array.set(f.face,start)
+          pos.addUpdateRange(start,18)
+          pos.needsUpdate=true
+          const i=f.first*16,n=f.rest.length
+          if(f.hidden)for(let j=i;j<i+n;j+=16)f.matrix.array.fill(0,j,j+12)
+          else f.matrix.array.set(f.rest,i)
+          f.matrix.addUpdateRange(i,n)
+          f.matrix.needsUpdate=true
+        }
         const label=statuses[statusAt(entry.op,player,t,craft)]||entry.label
         if(entry.current===label)continue
         const coords=[]
@@ -1347,7 +1388,7 @@ export function* prepareSectors(parent){
     typeDetail.start(camera)
     for(const s of loadedSectors)if(s.mesh.visible){
       const data=s.mesh.userData
-      data.updatePanels?.(player,tick/30,craft)
+      data.updatePanels?.(player,tick/30,craft,camera.position)
       typeDetail.scan(camera,data.lettering)
     }
     typeDetail.finish()

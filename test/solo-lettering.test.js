@@ -1,3 +1,4 @@
+import {blocksConsole} from '../public/world-sectors.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -63,4 +64,16 @@ test('近景中文字重新繪製，鏡頭背面和遠景沿用圖集，材質�
     frame()
   }
   assert.equal(disposed,1)
+})
+
+test('a close B4 or office sign only cuts away between the camera and player',()=>{
+  for(const [x,y,z] of [[1572,-65,-1418],[1572,7,-1418],[1586,7,-1437]]){
+    const panel={x,y:y+2.02,z:z-1.32,width:3.7}
+    const p={x:x-.16,y,z:z-1.96},eye={x:x+.3,y:y+2.6,z:z+2}
+    assert.ok(blocksConsole(panel,eye,p))
+    assert.ok(!blocksConsole(panel,eye,{...p,z}))
+    assert.ok(!blocksConsole(panel,{...eye,z:z-5},p))
+    assert.ok(!blocksConsole(panel,eye,{...p,y:y+7}))
+    assert.ok(!blocksConsole(panel,{...eye,x:x+5},{...p,x:x+5}))
+  }
 })

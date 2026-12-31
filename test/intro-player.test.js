@@ -10,7 +10,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve))
 
 // Exercise the actual classic script. The fake clock advances relative to
 // navigationStart, including time spent downloading scripts before launch.
-function start({primed=true,init=300,prefs={},network={},hidden=false,prerendering=false,reduced=false,blocked=0,
+function start({init=300,prefs={},network={},hidden=false,prerendering=false,reduced=false,blocked=0,
   supported=true,href='https://local.test/?room=371',referrer='',recovery='0',
   navigation='navigate',storage=new Map(),persistent=new Map(),probe={},play}={}){
   const elements={},timers=new Map(),plays=[],events=[]
@@ -23,11 +23,11 @@ function start({primed=true,init=300,prefs={},network={},hidden=false,prerenderi
       remove(){this.removed=true},classList:{add(name){events.push(name)}}
     })
   }
-  for(const id of ['bootStatus','bootStage','bootRetry','bootQuality','menuQuality','loginLink','intro','introVideo','introSkip','introSound']){
+  for(const id of ['bootStatus','bootStage','bootRetry','bootQuality','menuQuality','loginLink','intro','introVideo','introSkip','introSound','filmPlay','filmProgress','filmPercent']){
     elements[id]=element()
   }
   elements.options={content:element()}
-  elements.bootRetry.hidden=true
+  elements.introSkip.hidden=elements.filmPlay.hidden=elements.bootRetry.hidden=true
   const home=elements.bootStatus.parentElement=element()
   const window=Object.assign(element(),{matchMedia:()=>({matches:reduced}),__TN_INTRO_METRICS__:probe})
   const document=Object.assign(element(),{referrer,hidden,prerendering,getElementById:id=>elements[id],
@@ -73,7 +73,6 @@ function start({primed=true,init=300,prefs={},network={},hidden=false,prerenderi
   }
   runInNewContext(code,context)
   const intro=window.tnIntro
-  if(primed)intro.scenePrimed?.()
   function firstFrame(){
     video.dispatchEvent(new Event('playing'))
     video.total=1
@@ -227,6 +226,7 @@ test('pending play interrupted by a tab change cannot dismiss the resumed video'
   await flush()
   assert.equal(p.plays.length,2)
   assert.ok(p.intro.active)
+  p.firstFrame()
   p.elements.introSkip.dispatchEvent(new Event('click'))
   p.released('skip')
 })
@@ -265,6 +265,7 @@ test('early quality choice survives skip, stale failures cannot overrule readine
   p.intro.bindQuality(q=>selections.push(q))
   const oldBoot=p.elements.intro
   assert.equal(bootStatus.parentElement,oldBoot)
+  p.firstFrame()
   introSkip.dispatchEvent(new Event('click'))
   p.released('skip')
   bootQuality.value='low'
@@ -331,14 +332,23 @@ test('a genuinely stuck decoder releases the overlay, even after readiness',()=>
     const p=start()
     if(started)p.firstFrame()
     p.intro.ready()
-    p.advance(7100)
+    p.advance(started?7100:16100)
     p.released(started?'frozen':'startup-timeout')
   }
 })
 
-test('muted autoplay rejection falls through to the lobby and late rejection cannot restart media',async()=>{
+test('muted autoplay rejection offers a gesture then falls through to the lobby and late rejection cannot restart media',async()=>{
   const p=start({blocked:2})
   await flush()
+  assert.equal(p.elements.filmPlay.hidden,false)
+  const manual=start({blocked:2})
+  await flush()
+  manual.elements.filmPlay.dispatchEvent(new Event('click'))
+  manual.firstFrame()
+  assert.equal(manual.plays.length,3)
+  assert.ok(manual.elements.filmPlay.hidden)
+  manual.intro.stop()
+  p.advance(16100)
   p.released('autoplay-blocked')
   assert.equal(p.plays.length,2)
   let reject
@@ -380,45 +390,54 @@ test('protect the six live blends, never block on a paused or skipped film',()=>
   assert.equal(intro.transitioning,false)
 })
 
-test('native buffer hides cold GPU work and cannot delay skip or wait indefinitely',()=>{
-  const a=start({primed:false})
-  assert.equal(a.video.preload,'auto')
-  assert.ok(a.video.src)
-  assert.equal(a.plays.length,0)
-  a.intro.scenePrimed();a.intro.scenePrimed()
-  assert.equal(a.plays.length,1)
-  a.advance(4000)
-  assert.equal(a.plays.length,1)
-  const b=start({primed:false})
-  b.intro.stop('skip');b.intro.scenePrimed();b.advance(5000)
-  assert.equal(b.plays.length,0)
-  const c=start({primed:false})
-  c.advance(8300)
-  assert.equal(c.plays.length,1)
+test('the loader survives reduced motion and only a presented frame enables skip',()=>{
+  assert.match(html,/id="introSkip"[^>]*hidden/)
+  assert.match(read('style.css'),/filmLoader::before\{[^}]*animation:filmLoad [^}]*infinite/)
+  assert.doesNotMatch(read('style.css'),/filmLoader::before\{[^}]*animation:none/)
+  const p=start({reduced:true})
+  const {filmProgress,filmPercent,introSkip,intro}=p.elements
+  assert.equal(p.video.preload,'auto')
+  assert.ok(p.video.src)
+  assert.equal(p.plays.length,1)
+  for(const readyState of [1,2,3,4,2]){
+    const previous=filmProgress.value
+    p.video.readyState=readyState
+    p.video.dispatchEvent(new Event('progress'))
+    assert.ok(filmProgress.value>=previous&&filmProgress.value<100)
+    assert.equal(filmPercent.textContent,filmProgress.value+'%')
+  }
+  p.video.dispatchEvent(new Event('playing'))
+  assert.ok(introSkip.hidden)
+  intro.dispatchEvent(new Event('cancel'))
+  assert.equal(p.intro.active,true)
+  p.firstFrame()
+  assert.equal(filmProgress.value,100)
+  assert.equal(introSkip.hidden,false)
+  introSkip.dispatchEvent(new Event('click'))
+  p.released('skip')
 })
 
-test('a cold scene taking over eight seconds still finishes compilation before the film starts',()=>{
-  const p=start({primed:false})
+test('a cold graphics build never gates, skips or restarts the film',async()=>{
+  const p=start()
   p.intro.stage('正在建立城市與街道…')
-  p.advance(9900)
-  p.intro.stage('正在編譯光影與戰鬥特效…')
+  assert.equal(p.plays.length,1)
+  let graphics=false
+  p.intro.graphicsReady.then(()=>{graphics=true})
+  p.advance(2000)
+  await flush()
+  assert.ok(graphics)
+  p.advance(10000)
+  p.video.buffered={length:1,end:()=>1}
+  p.video.dispatchEvent(new Event('progress'))
   p.advance(19000)
-  assert.equal(p.plays.length,0)
+  assert.ok(p.intro.active)
+  p.firstFrame()
+  for(let i=1;i<=10;i++){
+    p.video.currentTime=i
+    p.advance(19000+i*1000)
+  }
+  p.video.dispatchEvent(new Event('ended'))
+  p.released('ended')
   p.intro.ready()
   assert.equal(p.plays.length,1)
-  p.intro.stop()
-  const q=start({primed:false})
-  q.intro.stage('building')
-  q.advance(9900)
-  q.intro.stop('skip')
-  q.intro.ready()
-  q.advance(33000)
-  q.released('skip')
-  assert.equal(q.plays.length,0)
-  const r=start({primed:false})
-  r.intro.stage('building')
-  r.advance(33000)
-  r.released('graphics-timeout')
-  assert.equal(r.elements.bootRetry.hidden,false)
-  assert.equal(r.plays.length,0)
 })

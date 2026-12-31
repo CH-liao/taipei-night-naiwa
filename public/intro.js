@@ -12,7 +12,7 @@
   const mark=(key,value=now())=>{if(probe)probe[key]=value}
   const loadWarning=5000
   const transitions=[1.8,3.1,4.85,5.56,6.5,8.6]
-  let finish,applyQuality,building=false,chosen=false,complete=false,resumeGraphics,endPlayback
+  let finish,applyQuality,chosen=false,complete=false,resumeGraphics,endPlayback
   const graphicsReady=new Promise(resolve=>{resumeGraphics=resolve})
   const playbackDone=new Promise(resolve=>{endPlayback=resolve})
   mark('initMs')
@@ -64,7 +64,6 @@
     },
     quality(value){quality.value=menu.value=value},
     stage(text){
-      if(text&&!complete)building=true
       if(!complete&&text&&text!==stage.textContent)stage.textContent=text
     },
     stop(reason='skip'){finish?.(reason)},
@@ -83,7 +82,6 @@
       if(complete)return
       complete=true
       mark('readyMs')
-      intro.scenePrimed?.()
       clearTimeout(slowLoad)
       window.removeEventListener('error',moduleError,true)
       status.remove()
@@ -128,10 +126,28 @@
     setMuted(!!options?.mute||!volume)
     const controller=new AbortController()
     const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:controller.signal})
-    let stopped=false,frameId,monitor,firstFrame=false,started=false,primeTimer,primed=false
+    let stopped=false,frameId,monitor,firstFrame=false,started=false,graphicsTimer
     let frozen=false,running=false,requested=false,attempt=0
     const visible=()=>!document.hidden&&!document.prerendering&&!frozen
-    let lastProgress=now(),lastTime=0,lastPresented=0
+    const skipButton=get('introSkip'),playButton=get('filmPlay')
+    const bar=get('filmProgress'),percent=get('filmPercent')
+    let lastProgress=now(),lastTime=0,lastPresented=0,buffered=0,progress=0
+    function report(value){
+      if(value<=progress)return
+      bar.value=progress=value
+      percent.textContent=value+'%'
+    }
+    // Estimate readiness to start, not the fraction of the movie downloaded.
+    function loading(){
+      if(firstFrame||stopped||!running)return
+      const ranges=video.buffered
+      const end=ranges?.length?ranges.end(0):0
+      if(end>buffered){buffered=end;lastProgress=now()}
+      const stage=[5,25,65,88,99][video.readyState||0]
+      const estimate=Math.max(stage,Math.min(95,Math.round(10+end*40)))
+      if(estimate>progress)lastProgress=now()
+      report(estimate)
+    }
     function sample(){
       let q
       try{q=video.getVideoPlaybackQuality?.()}catch{}
@@ -151,7 +167,7 @@
       mark('reason',reason)
       mark('stoppedMs')
       clearInterval(monitor)
-      clearTimeout(primeTimer)
+      clearTimeout(graphicsTimer)
       controller.abort()
       if(frameId!=null)video.cancelVideoFrameCallback?.(frameId)
       sample()
@@ -170,6 +186,11 @@
     function presented(){
       if(stopped||firstFrame||!started)return
       firstFrame=true
+      report(100)
+      playButton.hidden=true
+      video.classList.add('playing')
+      skipButton.hidden=false
+      clearTimeout(graphicsTimer)
       resumeGraphics()
       lastProgress=now()
       mark('firstFrameMs')
@@ -177,7 +198,8 @@
     // The MP4's media clock (ended at 10 s), never navigation or game
     // readiness, ends normal playback. A late timer isn't a stalled decoder.
     function check(){
-      if(stopped||!primed||!running||!visible())return
+      if(stopped||!running||!visible())return
+      loading()
       const q=sample(),frames=q?q.totalVideoFrames-q.droppedVideoFrames:0
       if(frames>lastPresented||video.currentTime>lastTime){
         presented()
@@ -185,42 +207,31 @@
       }
       lastTime=video.currentTime
       lastPresented=frames
-      if(now()-lastProgress>6000)intro.stop(firstFrame?'frozen':'startup-timeout')
+      if(now()-lastProgress>(firstFrame?6000:15000))
+        intro.stop(firstFrame?'frozen':playButton.hidden?'startup-timeout':'autoplay-blocked')
     }
     async function start(){
       if(stopped||!running||!visible())return
       // pause() rejects a pending play(). Ignore results from earlier attempts.
       const id=++attempt,muted=video.muted
       const current=()=>!stopped&&id===attempt&&running&&visible()
+      playButton.hidden=true
       try{await video.play()}
       catch(e){
         if(!current())return
-        if(muted||e?.name!=='NotAllowedError')return intro.stop('play-failed')
-        mark('muteFallback',true)
-        setMuted(true)
-        try{await video.play()}catch{if(current())intro.stop('autoplay-blocked')}
+        if(e?.name!=='NotAllowedError')return intro.stop('play-failed')
+        if(!muted){
+          mark('muteFallback',true)
+          setMuted(true)
+          return start()
+        }
+        if(firstFrame)return intro.stop('autoplay-blocked')
+        playButton.hidden=false
+        lastProgress=now()
       }
     }
     // The page can load in a background tab or a speculative navigation.
     // Wait for both activation and visibility. Keep the same decoder on resume.
-    // Buffer the MP4 while the cold WebGL context, city atlases and first
-    // frame are being created. Keep Skip live throughout this short lead-in.
-    // Native buffering starts immediately. Once WebGL starts its first build,
-    // don't race a slow shader compiler with video presentation. With no
-    // module at all, leave the original media-only fallback intact.
-    function primeDeadline(){
-      if(stopped||primed)return
-      if(!building)return intro.scenePrimed()
-      mark('slowGraphicsMs')
-      primeTimer=setTimeout(stop('graphics-timeout'),22000)
-    }
-    intro.scenePrimed=()=>{
-      if(stopped||primed)return
-      primed=true
-      clearTimeout(primeTimer)
-      mark('primedMs')
-      if(running&&visible()){lastProgress=now();start()}
-    }
     function syncPlayback(){
       if(stopped||running===visible())return
       running=visible()
@@ -240,19 +251,22 @@
           mark('requestedMs',lastProgress)
           video.preload='auto'
           video.src=video.dataset.src
-          resumeGraphics()
-          if(!primed)primeTimer=setTimeout(primeDeadline,8000)
+          // Let video present first, without tying the game to a slow download.
+          graphicsTimer=setTimeout(resumeGraphics,1000)
+          loading()
         }
-        if(primed)start()
+        start()
       }catch{intro.stop('unavailable')}
     }
     on(audio,'click',()=>{
       if(stopped)return
       setMuted(!video.muted)
-      if(primed&&video.paused)start()
+      if(video.paused)start()
     })
-    on(get('introSkip'),'click',stop('skip'))
-    on(dialog,'cancel',e=>{e.preventDefault();intro.stop('skip')})
+    on(playButton,'click',start)
+    for(const event of ['loadedmetadata','loadeddata','progress','canplay','canplaythrough'])on(video,event,loading)
+    on(skipButton,'click',()=>{if(firstFrame)intro.stop('skip')})
+    on(dialog,'cancel',e=>{e.preventDefault();if(firstFrame)intro.stop('skip')})
     on(window,'blur',()=>setMuted(true))
     on(window,'pagehide',stop('pagehide'))
     on(document,'visibilitychange',syncPlayback)
@@ -264,7 +278,6 @@
     on(video,'error',stop('decode-error'))
     on(video,'playing',()=>{
       if(stopped||!running)return
-      video.classList.add('playing')
       if(!started){started=true;mark('startedMs')}
       if(video.requestVideoFrameCallback)frameId=video.requestVideoFrameCallback(presented)
       else presented()
