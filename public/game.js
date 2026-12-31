@@ -1066,7 +1066,7 @@ document.addEventListener('keydown',e=>{
   if(view.linkActive&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','KeyE','KeyR','KeyH'].includes(code))return
   if(code==='KeyU'){
     const v=state.vehicles.get(me.vehicle)??state.craft.get(me.vehicle)
-    if(me.swimming||me.parachute||me.rescue||v?.sinking||v?.roll||v?.destroyed||v?.stuck||v?.expired)
+    if(me.swimming||me.parachute||me.rescue||stopAt(me)?.bath||v?.sinking||v?.roll||v?.destroyed||v?.stuck||v?.expired)
       return act('rescue')
     releasingPointer=!!document.pointerLockElement
     resetInput()

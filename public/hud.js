@@ -742,6 +742,7 @@ export function hud(me,state,room,view){
       }else if(me.exitConfirm)hint=guidance
     }
   }
+  if(stop?.bath)hint+='　U 回到池畔'
   if(me.rescue&&poolAt(me.x,me.z))hint='回到池畔　'+Math.ceil(me.rescue)+' 秒 · 移動取消'
   update('prompt',!me.hp?'':transition||keyHint(options.keys,hint))
   if(!view)map($('mini'),state,me,false,room,view)

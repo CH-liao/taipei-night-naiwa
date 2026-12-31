@@ -106,7 +106,7 @@ export function stopAt(p){
   if(p.swimming&&hypot(p.x+1750,p.z-530)<5)return {x:-1750,z:525,y:6,label:'攀登海上平台'}
   if(p.swimming)return
   if(siteAt(p.x,p.z)){const play=activityAt(p);if(play)return play}
-  if(poolAt(p.x,p.z)&&p.z<0)return {label:p.crouch?'起身':'坐下泡湯',bath:true}
+  if(poolAt(p.x,p.z)&&p.z<0)return {label:p.bathing?'起身':'坐下泡湯',bath:true}
   if(abs(p.y)<2&&hypot(p.x-1718,p.z+1444)<5)return {label:'進入東側機庫',entrance:true,x:1616,z:-1444,y:0}
   if(abs(p.y)<2&&p.x>1600&&hypot(p.x-1604,p.z+1444)<3.2)return {label:'通過查驗閘門',entrance:true,x:1560,z:-1407,y:0}
   if(abs(p.y)<2&&hypot(p.x-1616,p.z+1493)<5)return {label:'進入回收廠',entrance:true,x:1560,z:-1407,y:0}

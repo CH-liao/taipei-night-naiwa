@@ -835,6 +835,14 @@ test('U opens practice on foot and in healthy vehicles, but still rescues swimme
   assert.equal(actions().filter(a=>a.action==='rescue').length,2)
 })
 
+test('U in an outdoor bath requests the local pool bank instead of opening practice',async()=>{
+  const {down,up,panel,change,actions}=await session()
+  change({x:-866.92,y:36,z:-1694.31,bathing:true,crouch:true})
+  down('KeyU');up('KeyU')
+  assert.ok(!panel.open)
+  assert.equal(actions().at(-1).action,'rescue')
+})
+
 test('both wheel directions follow the same three-slot and five-slot weapon order',async()=>{
   const v=await mounted('voidwalker')
   for(const [j,dy] of [120,-120,120,-120,120,-120].entries()){
