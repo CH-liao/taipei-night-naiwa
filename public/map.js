@@ -34,7 +34,7 @@ export const venues=[
 ].map(([id,name,x,z])=>({id,name,x,z,door:{x,z:z+8},shell:[],fixtures:[],props:[]}))
 export const docks = [
   {kind:'heli',x:61,y:0,z:120,yaw:0},
-  {kind:'jet',x:-78,y:0,z:144,yaw:Math.PI/2},
+  {kind:'jet',x:-78,y:0,z:144,yaw:Math.PI/2,rotation:['jet','stealth','mirage','vtol','b2']},
   {kind:'boat',x:-109.3,y:water[0].y,z:-7,yaw:-.09},
   {kind:'hoverbike',x:0,y:0,z:116,yaw:0}
 ]

@@ -47,7 +47,7 @@ function camera(v,i,n,bolt,target){
 export function* flightFrames(){
   let frame=0
   for(const [kind,x,z,n] of scenes){
-    const world=new World(),player=world.add('p1','試飛')
+    const world=new World(()=>0),player=world.add('p1','試飛')
     const v=world.craft.find(a=>a.kind===kind)
     Object.assign(player,{x,z})
     world.act(player.id,'enter')

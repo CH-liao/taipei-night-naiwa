@@ -10,8 +10,9 @@ import { multiplayer } from '../network.js'
 import { unpack, groups } from '../public/sync.js'
 import { ammoOffer, carPrices, weapons } from '../public/rules.js'
 import { checkStarter } from './starter.js'
-import { garage } from '../public/map.js'
+import { garage,docks } from '../public/map.js'
 
+const runwayKinds=docks.find(d=>d.rotation).rotation
 const seconds = Number(process.env.CONVOY_SECONDS ?? 180)
 assert.ok(Number.isInteger(seconds) && seconds >= 30 && seconds <= 3600, 'CONVOY_SECONDS must be 30–3600')
 const profiles = await accounts({file:':memory:'})
@@ -59,7 +60,7 @@ function frame(peer,m,size){
     const players=peer.state.players
     const driver=players.get(users[0].id),jet=players.get(users[1].id),heli=players.get(users[2].id)
     const fast=driver?.kind==='apex'&&driver.speed>40
-    const flying=jet?.kind==='jet'&&jet.y>9 && jet.speed>30
+    const flying=runwayKinds.includes(jet?.kind)&&jet.y>9 && jet.speed>30
     const hover=heli?.kind==='heli'&&heli.y>9 && heli.speed>10
     stats.movingCar+=+fast
     stats.jet+=+flying

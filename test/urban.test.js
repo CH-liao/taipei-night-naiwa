@@ -81,7 +81,7 @@ function transfer(w,p){
 }
 
 test('two independent decoders agree on the turn and pilot disconnect at the edge, with narrow chase framing',()=>{
-  const w=new World(),p=w.add('pilot','飛行員'),v=w.craft.find(v=>v.kind==='jet')
+  const w=new World(()=>0),p=w.add('pilot','飛行員'),v=w.craft.find(v=>v.kind==='jet')
   Object.assign(p,{x:-78,z:139})
   transfer(w,p)
   assert.equal(v.seats[0],p.id)

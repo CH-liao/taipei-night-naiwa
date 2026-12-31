@@ -98,7 +98,7 @@ for (const kind of Object.keys(craftStats)) {
   })
 }
 
-test('each departure lane clears the longer fighter roll and reaches 15 m within 220 m', () => {
+test('each departure lane clears the fighter roll and reaches 15 m within 185 m', () => {
   for (const base of jetStarts) {
     const v=parkedCraft({...base,kind:'jet'},0)
     let lifted,high
@@ -107,11 +107,11 @@ test('each departure lane clears the longer fighter roll and reaches 15 m within
       if (!v.grounded && !lifted) lifted = {i,metres:v.x-base.x}
       if (v.y>=15 && !high) high = {i,metres:v.x-base.x}
     }
-    assert.equal(lifted.i,158)
-    assert.ok(Math.abs(lifted.metres-154.107)<.01)
-    assert.equal(high.i,183)
-    assert.ok(high.metres<220)
-    assert.ok(Math.abs(high.metres-211.977)<.01)
+    assert.equal(lifted.i,127)
+    assert.ok(Math.abs(lifted.metres-124.460)<.01)
+    assert.equal(high.i,152)
+    assert.ok(high.metres<185)
+    assert.ok(Math.abs(high.metres-182.309)<.01)
     assert.ok(base.to-base.x>=high.metres+v.speed)
   }
 })

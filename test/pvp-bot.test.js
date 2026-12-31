@@ -177,16 +177,16 @@ test('fighter full-power climb and dive, launch and truck high-speed steering',(
   }
 })
 
-test('normal runway throttle takes at least 30% longer to reach 200 km/h and holds each fighter below rotation',()=>{
-  for(const [kind,seconds,rotation] of [['jet',3.47,59],['stealth',3.80,61],['mirage',3.77,57],['vtol',3.33,56]]){
+test('normal runway throttle reaches 200 km/h sooner and still holds each fighter below rotation',()=>{
+  for(const [kind,oldTicks,rotation] of [['jet',151,59],['stealth',164,61],['mirage',161,57],['vtol',144,56]]){
     const v=parkedCraft({kind,x:300,z:-940,yaw:Math.PI/2},0)
     let to200
     for(let tick=1;tick<=210&&v.grounded;tick++){
       navigate(v,{flight:true,jump:true,z:1},dt,[],()=>assert.fail('runway collision'),()=>true)
-      if(!to200&&v.speed>=200/3.6)to200=tick/30
+      if(!to200&&v.speed>=200/3.6)to200=tick
       if(v.speed<rotation)assert.ok(v.grounded)
     }
-    assert.ok(to200>=seconds*1.3&&rotation*3.6>=200,kind)
+    assert.ok(to200<oldTicks&&rotation*3.6>=200,kind)
     assert.ok(!v.grounded&&v.speed>=rotation&&v.speed<rotation+1)
   }
 })

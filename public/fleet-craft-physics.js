@@ -125,7 +125,7 @@ const wingLoad={mirage:17,stealth:20,bizjet:25,vtol:18,b2:23}
 const rotate={mirage:57,jet:59,stealth:61,bizjet:27,vtol:56,b2:31}
 // Ground roll in m/s², blended into normal thrust above 200 km/h.
 // Airborne throttle, braking and reverse do not share the launch curve.
-const runwayDrive={jet:11.1,stealth:10.2,mirage:10.4,vtol:11.6}
+const runwayDrive={jet:13.875,stealth:12.75,mirage:13,vtol:14.5}
 export function takeoffThrust(v,thrust){
   if(!v.grounded||!runwayDrive[v.kind]||v.speed<0)return thrust
   const base=craftTune(v).runway

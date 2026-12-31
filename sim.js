@@ -15,7 +15,7 @@ import {handover,operate,serviceTick,endTrials,trailerBlocked} from './fleet-ope
 import {cityLife} from './world-life.js'
 import {markStride,strideSlice} from './walk-timing.js'
 import {boothAt,marketOpen,onDuty} from './public/market-sites.js'
-import {airportOperations} from './airport-operations.js'
+import {airportOperations,runwayStand} from './airport-operations.js'
 import {regionSpawns,submerged} from './public/world-regions.js'
 import {WEAPON,groups,riderWeapon,categoryOf,isMelee,isGun,defaultSlots,spool,reloadDuration,pendingLoads} from './public/arsenal.js'
 import {stepSupplies,markSpawnSupply} from './supply-system.js'
@@ -100,7 +100,6 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
   players = new Map()
   npcs = []
   vehicles = []
-  craft = docks.map(parkedCraft)
   items = []
   supplyTimers = new Map()
   shops = []
@@ -118,6 +117,11 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
 
   constructor(airportRandom) {
     super()
+    this.craft=docks.map((home,index)=>{
+      if(!home.rotation)return parkedCraft(home,index)
+      this.runway=runwayStand(home,index,airportRandom)
+      return this.runway.plane
+    })
     const npc = (role, pos, path) => {
       const i = this.npcs.length
       const a = actor('n' + i, pos, role, i % 12)
@@ -1399,6 +1403,12 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if (this.walk(a,0,Math.sign(grade)*speed*dt))a.y=ground(a.x,a.z,a.y)
   }
 
+  craftBayClear(home,bodies,ignore) {
+    return !blockedByWall(home,craftStats[home.kind],null,airBounds) &&
+      !bodies.some(u=>u!==ignore&&carsTouch(home,u)) &&
+      !this.actors.some(a=>a.hp&&!a.vehicle&&abs(a.y-home.y)<2&&contact(home,a,radius(a)+.6))
+  }
+
   craftStep(v, bodies, dt) {
     const m = v._
     m.crash = down(m.crash, dt)
@@ -1417,16 +1427,18 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if (!v.summoned && !v.practice && (!v.hp || m.abandoned > 70 && !v.seats.some(Boolean))) {
       v.respawn = down(v.respawn, dt)
       if (v.respawn) return
+      if(m.runway){
+        if(!this.actors.some(a=>a.transfer?.id===v.id))m.stored=true
+        return
+      }
       const home = parkedCraft(m.home, m.index)
-      if (blockedByWall(home, craftStats[v.kind], null, airBounds) ||
-          bodies.some(u => u !== v && carsTouch(home, u)) ||
-          this.actors.some(a => a.hp && !a.vehicle && abs(a.y - home.y) < 2 && contact(home, a, radius(a) + .6))) return
+      if(!this.craftBayClear(home,bodies,v))return
       Object.assign(v, home,{punctures:0,lightsBroken:0,park:false,destroyed:false,warningSmoke:false,depleted:false,ignition:true,boost:0})
       return
     }
     const driver = this.find(v.seats[0])
     if (!v.seats.some(Boolean)) {
-      if (m.owner) m.abandoned += dt
+      if (m.owner&&(!m.runway||m.departed)) m.abandoned += dt
       if (!v.flightDeadline && !v.rpm && !v.speed && !v.lateral && !v.spin && v.grounded) {
         if (v.target) this.flightLock(v, null, bodies, dt)
         return
@@ -2073,7 +2085,12 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       }else if (v._.stored) this.vehicles.splice(i--, 1)
     }
     const bodies = this.vehicles.concat(this.craft)
-    for (const v of this.craft) this.craftStep(v, bodies, dt)
+    for(let i=0;i<this.craft.length;i++){
+      const v=this.craft[i]
+      this.craftStep(v,bodies,dt)
+      if(v._.stored)this.craft.splice(i--,1)
+    }
+    this.runway.step(this,bodies)
     for (const v of bodies) if(stations[v.kind]&&!v._.asleep){
       if(v.kind==='frigate')deckTick(this,v)
       if(v._.readyWing)escortStep(this,v,bodies,dt)

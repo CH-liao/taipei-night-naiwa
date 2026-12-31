@@ -12,7 +12,7 @@ import {makeCar} from '../public/cars.js'
 import {projectileTrails} from '../public/projectile-trails.js'
 
 const dt=1/30
-const jetTimes={jet:3.467,mirage:3.767,stealth:3.8,vtol:3.333}
+const ticksTo200={jet:121,mirage:129,stealth:131,vtol:115}
 const speeds={jet:197.064,mirage:197.064,stealth:197.064,vtol:197.064,hoverbike:32.76,hovercar:26.46,skycar:51.66}
 for(const [kind,speed] of Object.entries(speeds))for(const mode of ['human','vehicle','ground']){
   test(kind+' · automatic seeker, '+mode+' opponent and manual reload',()=>{
@@ -73,14 +73,15 @@ for(const [kind,speed] of Object.entries(speeds))for(const mode of ['human','veh
   })
 }
 
-for(const [kind,before] of Object.entries(jetTimes))test(kind+' · rollout, flare, air cannon trajectory and field of fire',()=>{
+for(const [kind,ticks] of Object.entries(ticksTo200))test(kind+' · rollout, flare, air cannon trajectory and field of fire',()=>{
   const v=parkedCraft({kind,x:400,y:0,z:-940,yaw:Math.PI/2},1)
   let time
   for(let i=1;i<240&&v.grounded;i++){
     navigate(v,{flight:true,z:1,jump:true},dt,[],()=>assert.fail('impact'),()=>true)
     if(v.speed*3.6>=200&&!time)time=i*dt
   }
-  assert.ok(time>=before*1.3&&!v.grounded&&rotationSpeed(v)*3.6>=200)
+  assert.equal(time,ticks*dt)
+  assert.ok(!v.grounded&&rotationSpeed(v)*3.6>=200)
   Object.assign(v,{speed:93,gear:1,pitch:0,bank:0,lateral:0,yaw:0,y:250,extension:1})
   assert.equal(touchdown(v,2).damage,0)
   assert.equal(touchdown(v,28).landing,'crash')

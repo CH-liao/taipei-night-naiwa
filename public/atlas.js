@@ -86,7 +86,7 @@ const transport=[
   ...[...jetStarts,trainingStrip].map(q=>({...q,icon:'✈',use:'固定翼起降'})),
   ...parking.map(q=>({...q,z:q.z-9,y:-4.2,icon:'P',use:'地下停車場'})),
   ...busStops.map(q=>({...q,icon:'▣',name:'公車站',use:'候車亭'})),
-  ...docks.map(q=>({...q,icon:q.kind==='heli'?'H':q.kind==='jet'?'✈':'⚓',name:craftStats[q.kind].name+' 停放點',use:'公共載具'})),
+  ...docks.map(q=>({...q,icon:q.kind==='heli'?'H':q.kind==='jet'?'✈':'⚓',name:q.rotation?'隨機戰機停放點':craftStats[q.kind].name+' 停放點',use:q.rotation?'含 B-2 · 駛離後 45 秒補機':'公共載具'})),
   {...airport.runway,name:'夜線機場跑道',icon:'✈',use:'固定翼起降'},
   {x:ramp.x,z:ramp.foot,name:'松山 A8 展示客機',icon:'A8',use:'步行登機參觀'}
 ]

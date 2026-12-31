@@ -11,7 +11,7 @@ import { delta, unpack, stepSeconds as dt } from '../public/sync.js'
 
 const stands = { heli:[63,120], jet:[-78,139], boat:[-105.1,-7], hoverbike:[0,114] }
 function start(kind, passenger = false) {
-  const w = new World(), p = w.add('p','駕駛'), v = w.craft.find(v => v.kind === kind)
+  const w = new World(()=>0), p = w.add('p','駕駛'), v = w.craft.find(v => v.kind === kind)
   const [x,z] = stands[kind]
   Object.assign(p, { x,z })
   assert.equal(nearestCar(p, w.vehicles, w.craft),v)
@@ -41,7 +41,7 @@ for (const kind of Object.keys(craftStats)) test(kind + ' · production dock, bo
   const controls = { z:1, jump:kind!=='boat', x:0, speed:999, altitude:999, vy:999 }
   if(kind==='heli')go(w,90,{z:1})
   go(w, 20, controls)
-  if (kind === 'jet') assert.ok(v.grounded && v.speed > 7 && v.speed < 7.5)
+  if (kind === 'jet') assert.ok(v.grounded && Math.abs(v.speed-9.25)<.01)
   go(w, kind==='jet'?155:kind==='boat'?12:20, controls)
   checkedPose(p,v)
   assert.ok(v.speed > 10 && v.rpm > .4)
