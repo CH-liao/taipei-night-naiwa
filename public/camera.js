@@ -868,6 +868,10 @@ export function followCamera(camera){
         foreground.add(me.vehicle)
     }
     if(firstPerson&&!frame&&(armed?.kind==='hive'&&pitch<-.08||armed?.kind==='fang'&&cos(yaw-armed.yaw)<.56||armed?.kind==='frigate'&&pitch>.14))foreground.add(me.vehicle)
+    // The high dome sits just under the lintel. Reveal the lane through the
+    // local hull until there is enough distance for a normal chase view.
+    const dockReveal=lock&&!frame?lock*(1-easePhase(distance,10,19)):0
+    if(dockReveal)foreground.add(me.vehicle)
     const concealed=firstPerson&&!frame&&['mech','skyfort','spider','railtank','ufo2','b2','hive','frigate','seawolf','sub','voidwalker'].includes(armed?.kind)?me.vehicle:null
     // Keep the hull and occupants on their real world transforms.
     // A trapped camera clears its sight by fading only the local assembly.
@@ -892,7 +896,7 @@ export function followCamera(camera){
     // Change only the lens, after framing and collision checks. Keep the sight ray and muzzle solution fixed.
     const baseFov=bombing?25:mode[3]
     const opticalFov=view.magnification>1?Math.atan(Math.tan(baseFov*Math.PI/360)/view.magnification)*360/Math.PI:baseFov
-    return {impact:lastImpact,concealed:bombing?me.vehicle:concealed,exterior,fov:opticalFov,range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
+    return {impact:lastImpact,concealed:bombing?me.vehicle:concealed,exterior,dockReveal,fov:opticalFov,range:distance,origin,dir,foreground,firstPerson,hideSelf:hidden,aim,
       side:side*scale,lift:(crest*range+raised)*(range?scale/range:1),back:back*scale,yaw,pitch}
   }
 }

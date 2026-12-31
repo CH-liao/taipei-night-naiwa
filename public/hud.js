@@ -1,7 +1,7 @@
 import {guideText,researchLiftHint} from './research-guide.js'
 import {gameHint} from './venue-games.js'
 import {interact,abyssLocation,inDeepLock,onBerthPad} from './abyss.js'
-import {labHint} from './eclipse.js'
+import {labHint,inTube} from './eclipse.js'
 import {stopAt} from './exploration.js'
 import {dashSpeed} from './dash-speed.js'
 import {pullAt} from './boarding.js'
@@ -546,7 +546,7 @@ export function hud(me,state,room,view){
   update('armorValue',String(me.armor||0))
   update('helmetValue',String(me.helmet||0))
   $('radar').classList.toggle('critical',me.hp>0&&me.hp<=25)
-  const location=abyssLocation(me)??(me.lab&&me.y<0?'UFO 外星飛船研究中心':district(me.x,me.z))
+  const location=abyssLocation(me)??(me.y< -52&&inTube(me.x,me.z)?'B4 載具發射通道':me.lab&&me.y<0?'UFO 外星飛船研究中心':district(me.x,me.z))
   update('district',location+'　'+me.hp+' HP')
   update('money','＄'+me.money.toLocaleString('en-US'))
   update('wanted','★'.repeat(me.wanted)+'☆'.repeat(5-me.wanted))

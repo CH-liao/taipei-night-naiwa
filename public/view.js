@@ -1139,7 +1139,7 @@ function* assembleView(canvas,options){
       waterFx.update(t,camera.position,state,me,pos,economy)
       const {foreground}=rig
       exterior=!view.photo&&rig.exterior
-      allowSight.coverage(seated?exterior?min(1,.12+1.23*exterior.ratio):1:
+      allowSight.coverage(seated?rig.dockReveal?1-.68*rig.dockReveal:exterior?min(1,.12+1.23*exterior.ratio):1:
         min(1,max(.16,(rig.range-.24)/.74)))
       const localCar=cars.get(mountId),localCraft=craft.get(mountId)
       const atWheel=!linked&&rig.firstPerson&&!foreground.has(mountId)&&me.hp&&!view.photo&&

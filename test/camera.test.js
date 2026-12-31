@@ -418,6 +418,8 @@ test('Kraken clears the dock lintel in chase view and extends to sea without hid
   for(let i=0;i<=220;i++){
     v.z=125+i/4
     const rig=step(),lens=camera.position
+    if(v.z===125)assert.ok(rig.dockReveal>.9&&rig.foreground.has(v.id))
+    if(v.z>=141)assert.ok(!rig.dockReveal)
     if(v.z<=160){
       assert.equal(rig.exterior,null)
       assert.ok(lens.z>115.25&&lens.z<v.z-8)
