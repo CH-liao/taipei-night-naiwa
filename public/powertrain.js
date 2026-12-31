@@ -58,12 +58,16 @@ export function traction(v,c){
 }
 export function roof(v){
   let y=ground(v.x,v.z,v.y)
-  for(const b of nearbyWalls(v.x,v.z,5)){
-    if(b.track||b.base+b.h>v.y+.12||b.base+b.h<y)continue
-    if(!b.ridge&&(b.w<3||b.d<3))continue
-    // The narrow ridge of a stepped roof still supports the outer feet.
-    const pad=b.ridge?titanRoad.spider.w/2:1.5
-    if(abs(v.x-b.x)<b.w/2+pad&&abs(v.z-b.z)<b.d/2+pad)y=b.base+b.h
+  // Hold the roof until the whole rotated footprint clears it. A centre
+  // probe drops the rear pair of legs into the wall on the far side.
+  const c=cos(v.yaw),s=sin(v.yaw),a=abs(c),b=abs(s)
+  const w=titanRoad.spider.w/2+.12,d=titanRoad.spider.d/2+.12
+  for(const slab of nearbyWalls(v.x,v.z,5)){
+    const top=slab.base+slab.h
+    if(slab.track||slab.signal||top>v.y+.12||top<=y)continue
+    const x=v.x-slab.x,z=v.z-slab.z,u=slab.w/2,r=slab.d/2
+    if(abs(x)<u+a*w+b*d&&abs(z)<r+b*w+a*d&&
+       abs(x*c-z*s)<w+a*u+b*r&&abs(x*s+z*c)<d+b*u+a*r)y=top
   }
   return y
 }

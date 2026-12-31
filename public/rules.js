@@ -1,4 +1,4 @@
-import {inDiveBerth,lockGate} from './abyss.js'
+import {inDiveBerth,lockGate,hatchLine,transferHatches} from './abyss.js'
 import {isPressVan} from './beiping.js'
 import {gravityRoom,fieldMode,trainingCrossing} from './eclipse.js'
 import {wetAt} from './world-coast.js'
@@ -419,7 +419,19 @@ export function seatSide(kind,seat){
   if(offset)return Math.sign(offset[0])||1
   return (seat?-1:1)*(craftSpecs[kind]||kind==='bike'?-1:1)
 }
+// The collision sweep keeps room for the full horizontal chassis during
+// a turn. Roll the feet onto the actual face as that footprint rotates.
+// Share the hinge with the model, passenger, sight, and hit rays.
+export function spiderOrigin(v){
+  if(v.kind!=='spider'||!v.cling||!v.pitchRoad)return v
+  const {axis,dir,edge}=v.cling
+  const gap=(edge-v[axis])*dir
+  const turn=Math.cos(v.pitchRoad)
+  const shift=Math.max(0,Math.min(3.12,gap)-3.12*turn)
+  return {...v,[axis]:v[axis]+dir*shift}
+}
 export function seatPose(v,seat){
+  v=spiderOrigin(v)
   const {seatY,seatZ,seatX=.49,seatOffsets}=roadSpecs[v.kind]??craftSpecs[v.kind]
   const bike=v.kind==='bike'
   let x=bike?0:seatSide(v.kind,seat)*seatX, z=bike?(seat?-.54:.28):seatZ,y=seatY
@@ -450,6 +462,11 @@ export function moveBody(a,dx,dz,r,h=1.75,changes,allowWater=false,approach=fals
     if(x<bounds.minX+r||x>bounds.maxX-r||z<bounds.minZ+r||z>bounds.maxZ-r) return false
     if(y<lockGate.y+lockGate.h&&y+h>lockGate.y&&Math.abs(x-lockGate.x)<lockGate.halfWidth+r&&
        a.z<=lockGate.z&&z>=a.z&&z>lockGate.z-lockGate.d/2-r)return false
+    // Only a scripted transfer can cross a pressure hatch. Keep stationary
+    // clearance probes valid while the lift, escape pod or dive rope passes.
+    if(y< -9&&a.z>=hatchLine&&z<a.z&&z<hatchLine+.2+r){
+      for(const hatch of transferHatches)if(y+h>hatch.y&&y<hatch.y+4&&Math.abs(x-hatch.x)<2.5+r)return false
+    }
     if(!allowWater&&!a.swimming&&!a.parachute&&submerged(x,z,y))return false
     if(y+h>rampCeiling(x,z,y,r)+1e-8)return false
     if(allowWater&&quayPost(x,y,z,r,h))return false
@@ -1017,6 +1034,7 @@ function untilt(o,d,v){
   }
 }
 function vehicleRay(origin,dir,v){
+  v=spiderOrigin(v)
   const ray=local(origin,dir,v.kind==='excavator'&&v.turret?{...v,yaw:v.yaw+v.turret}:v)
   if(v.roll)ray[0].y-=rollLift(v)
   untilt(ray[0],ray[1],v)

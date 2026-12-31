@@ -58,7 +58,7 @@ import {impactImpulse,impactOffset} from './impact-feedback.js'
 import {shotCue,reaction,swingAge,recoilMotion} from './feedback.js'
 import {ejectsShell,nearMiss,scarNormal,shellStep} from './feedback.js'
 import {tracks} from './tracks.js'
-import {seatPose,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
+import {seatPose,spiderOrigin,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
 import {deckPose} from './fleet-craft-deck.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
 import {poolAt} from './exploration.js'
@@ -1457,7 +1457,7 @@ function* assembleView(canvas,options){
           const pulled=a.dragged&&cars.get(a.dragged.id)
           const drag=pulled&&driverPose(a.dragged,pulled,parkTime)
           shade.visible=drag?drag.pull>.58:frame?frame.phase<.46:!a.vehicle&&!a.attraction&&!a.rideId&&!a.sailing&&key!=='projectiles'
-          let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
+          let goal=self?pos:spiderOrigin(a),angle=self&&!seated?yaw:a.yaw||0
           if(frame){
             angle=frame.yaw
             if(self&&view.pos)view.pos.bodyYaw=angle

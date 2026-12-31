@@ -41,6 +41,10 @@ export const onBerthPad=v=>abs(v.y+43)<1&&abs(v.z-125)<5&&abs(v.x+1450)<12
 export const inDiveBerth=v=>!!v.berth&&onBerthPad(v)
 // The dry walkway ends here even while the sliding doors admit vessels.
 export const lockGate={x:-1450,z:137,y:-43,halfWidth:13.6,h:9,d:.48}
+export const transferHatches=[
+  {x:-1530,y:-19},{x:-1450,y:-19},{x:-1610,y:-43}
+]
+export const hatchLine=65
 export const inDeepLock=v=>v.y>=lockGate.y-5&&v.y<lockGate.y+lockGate.h&&
   abs(v.x-lockGate.x)<14&&v.z>=115&&v.z<158
 export const boardingDock={x:surfaceDeck.x,z:17.25,w:8.94,d:2.5,y:surfaceDeck.y}
@@ -54,7 +58,7 @@ function touchesDeck(b,x,z,r){
 export function marineDeck(x,z,y){
   if(x> -1410||x< -1650||z<10||z>180)return
   if(y>=-.4&&onSurfaceDeck(x,z))return surfaceDeck.y
-  if(z>=65&&z<=115&&abs(x+1530)<100){
+  if(z>=hatchLine&&z<=115&&abs(x+1530)<100){
     for(const h of floors)if(y>=h-.48&&y<h+11)return h
   }
   if(z>=115&&z<=lockGate.z&&y<lockGate.y+lockGate.h&&abs(x-lockGate.x)<14)return lockGate.y
@@ -156,7 +160,7 @@ export function cabinFurniture(label,place){
 }
 export function hatchWidth(x,y,side){
   if(side>0)return y===-43&&x===-1450?18:0
-  return y===-19&&(x===-1530||x===-1450)||y===-43&&x===-1610?5:0
+  return transferHatches.some(a=>a.x===x&&a.y===y)?5:0
 }
 export function buildAbyss(batch){
   const steel=0x23405b,deck=0x285064,ice=0x9ebacb,warning=0xc96538

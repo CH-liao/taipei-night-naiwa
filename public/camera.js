@@ -64,7 +64,7 @@ export function boardingPlayers(players,cars,craft,time,me,pos){
 // crosses it. Also test a widening envelope around the path: a camera arm
 // of length L needs (L-t)/slope clear space at distance t from the player.
 // The tightest point anticipates occlusion before the centre line hits.
-function wallRange(o,d,length,poles,exterior=false,saddle=0,walk=false){
+function wallRange(o,d,length,poles,exterior=false,saddle=0,walk=false,walker=false){
   const slope=1.42,margin=.145,near=.079
   let hard=min(length,traceDeck(o,d,near)-.052),soft=length
   for(const b of nearbyWalls(o.x,o.z,length+.3)){
@@ -78,6 +78,9 @@ function wallRange(o,d,length,poles,exterior=false,saddle=0,walk=false){
     // The physical wall and firing rays retain the actual exhibit height.
     // Shop signs and balconies project beyond the collision slab. Allow
     // space on approaches without pulling a passing car into the wall.
+    // A rising chase arm clears a roof as the spider crests. Keep the
+    // real lens sweep, but do not mistake that roof for a shop front.
+    if(walker&&d.y>=0&&y>h+.15)continue
     const facade=exterior&&b.h>4&&b.w>=4&&b.d>=4&&o.y-b.base<10
     // A low, level walking lens fits below the awning. Ease in extra
     // clearance as a rising boarding camera nears its lower edge.
@@ -770,15 +773,16 @@ export function followCamera(camera){
     if(length<1e-6)range=1
     else{
       const walking=!seated&&!firstPerson&&!frame&&!me.vehicle&&!me.aim&&!view.aim&&!me.transit&&!me.parachute
+      const crawler=armed?.kind==='spider'&&!firstPerson&&!frame
       const {hard,soft}=wallRange(origin,arm,length,poles,eye?easePhase(transit,.18,.9):0,
-        riderEye[me.kind]&&seated&&!firstPerson?(frame?easePhase(frame.phase,0,.245):1):0,walking)
+        riderEye[me.kind]&&seated&&!firstPerson?(frame?easePhase(frame.phase,0,.245):1):0,walking,crawler)
       // The standard wide street clearance cone sees both walls here.
       // Blend to the real swept limit, retaining the lens safety margin.
       const desired=(soft+(hard-soft)*lock*transit)/length
       const response=stealthTransfer?(desired<range?37.14:7.43):(desired<range?26:5.2)
       const change=(desired-range)*(1-Math.exp(-dt*response))
       // Limit only the soft dolly. The physical ray always wins.
-      range=reset?desired:min(hard/length,range+(walking?max(-dt*6/length,change):change))
+      range=reset?desired:min(hard/length,range+(walking||crawler?max(-dt*(crawler?21:6)/length,change):change))
     }
     let distance=range*length
     lastLens.copy(camera.position)

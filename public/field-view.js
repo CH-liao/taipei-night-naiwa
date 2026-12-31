@@ -3,7 +3,7 @@ import {sump} from './exploration.js'
 import {craneBaseX} from './eclipse.js'
 import {wakeProjection} from './abyss-exhibits.js'
 import {waveHeight} from './splash-park.js'
-import {trialTarget,beacon,echoPath,floodLevel,bayX,dryCabin,lockGate} from './abyss.js'
+import {trialTarget,beacon,echoPath,floodLevel,bayX,dryCabin,lockGate,hatchLine,transferHatches} from './abyss.js'
 import {fieldRadius,fieldSpeed,fieldHeight} from './inversion.js'
 import * as T from 'three'
 
@@ -178,6 +178,22 @@ export function fieldView(scene,camera){
     }
     if(Math.abs(eye.x+1530)<185&&Math.abs(eye.z-90)<150){
       if(eye.y<0){
+        for(const {x,y} of transferHatches){
+          if(Math.abs(eye.y-y)>12||Math.abs(eye.x-x)>55)continue
+          let open=0
+          for(const rider of state.players?.values()??[]){
+            if(!rider.transit)continue
+            const a=(rider.id===selfId?selfPos:players?.get(rider.id))??rider
+            if(Math.abs(a.x-x)<3&&Math.abs(a.y-y)<3)
+              open=Math.max(open,Math.min(1,(8-Math.abs(a.z-hatchLine))/4))
+          }
+          for(const side of [-1,1]){
+            const u=x+side*(1.25+2.55*open)
+            walls.add(u,y+2,hatchLine,2.5,4,.36,0,0x296181)
+            rims.add(u-side*1.19,y+2,hatchLine+.19,.08,3.94,.03,0,open>0?0x64ffcf:0xff9944)
+            rims.add(u,y+1.22,hatchLine+.19,2.32,.1,.03,0,0xd0eaf9)
+          }
+        }
         if(eye.z<80&&eye.x<-1520){
           // Illuminated safety line and ribs remain outside the swim lane.
           for(let i=0;i<=16;i++){

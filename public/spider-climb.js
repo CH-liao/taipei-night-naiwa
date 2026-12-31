@@ -5,6 +5,38 @@ import {roadSpecs} from './rules.js'
 
 const {abs,sin,cos,sign,min,max,PI}=Math
 const reach=3.12
+function ease(t){
+  t=max(0,min(1,t))
+  return t*t*(3-2*t)
+}
+// Pitch follows distance along the wall and over its lip, also on
+// reverse. The last part of the turn happens above the roof edge.
+export function climbPitch(height,remaining){
+  return -PI/2*min(ease(height/5.6),ease(remaining/6.2))
+}
+function drop(v,dt,occupied){
+  // Carry momentum over the edge. Sweep in short segments so we can
+  // still land on a narrow ledge, or stop against the next building.
+  const steps=Math.ceil(max(1,dt*Math.hypot(v.speed,v.lateral||0)/.24))
+  const h=dt/steps,c=cos(v.yaw),s=sin(v.yaw),q={...v}
+  for(let i=0;i<steps;i++){
+    q.x=v.x+h*(s*v.speed+c*(v.lateral||0))
+    q.z=v.z+h*(c*v.speed-s*(v.lateral||0))
+    if(blockedByWall(q,roadSpecs.spider,v)||occupied(q)){
+      q.x=v.x;q.z=v.z
+      v.speed=v.lateral=0
+    }
+    const floor=roof(q)
+    v.fallSpeed=min(39,(v.fallSpeed||0)+19*h)
+    q.y=max(floor,v.y-v.fallSpeed*h)
+    if(blockedByWall(q,roadSpecs.spider,v)||occupied(q)){
+      v.fallSpeed=v.speed=v.lateral=0
+      return
+    }
+    v.x=q.x;v.z=q.z;v.y=q.y
+    if(v.y<=floor){v.fallSpeed=0;return}
+  }
+}
 // Probe the contact face, not the thickness of the solid behind it.
 // Follow touching storeys and roof caps even when the index returns them out of order.
 function facade(v){
@@ -57,9 +89,7 @@ export function spiderStep(v,input,dt,occupied){
   const wall=v.cling||(throttle>0&&!v.roll&&!v.fallSpeed&&facade(v))
   if(!wall){
     if(v.y>ground(v.x,v.z,v.y)+.6&&roof(v)<v.y-.5){
-      v.fallSpeed=min(39,(v.fallSpeed||0)+19*dt)
-      v.y=max(roof(v),v.y-v.fallSpeed*dt)
-      v.speed=v.lateral=0
+      drop(v,dt,occupied)
       return true
     }
     v.fallSpeed=0
@@ -67,15 +97,26 @@ export function spiderStep(v,input,dt,occupied){
   }
   const {axis,side,dir,edge,top,base,center,span}=wall
   const start=dir*(v[axis]-edge)
-  const rise=throttle*dt*16
+  // Ease onto the lip, then taper the last stride into ground drive.
+  // A short wall has less room to turn than a tower.
+  const lip=ease((v.y-top+3.5)/3.5)
+  const rise=throttle*dt*(16-lip*(4+5*ease((start+reach)/(reach+1))))
   const crest=v.y>=top-.001&&(rise>=0||start> -reach+.01)
   const q={...v}
-  q.yaw=axis==='x'?dir*PI/2:dir>0?0:PI
+  const normal=axis==='x'?dir*PI/2:dir>0?0:PI
+  const turn=Math.atan2(sin(normal-v.yaw),cos(normal-v.yaw))
+  q.yaw=v.yaw+max(-dt*5,min(dt*5,turn))
   const align=start> -reach+.001&&!crest&&v.y<top-.001
   q[axis]=edge+dir*(crest?max(-reach,start+rise):align?max(-reach,start-dt*8):min(-reach,start+dt*8))
   const lateral=dt*7*(input?.x||0)*(axis==='x'?-dir:dir)
   if(abs(q[side]+lateral-center)<=span+.03)q[side]+=lateral
   q.y=crest?top:align?v.y:min(top,max(base,v.y+rise))
+  // On a diagonal approach keep the outside feet clear while aligning.
+  const skew=abs(sin(q.yaw-normal))
+  if(skew>.001&&!crest){
+    const span=roadSpecs.spider.w*skew/2+roadSpecs.spider.d*abs(cos(q.yaw-normal))/2
+    q[axis]=edge+dir*min(dir*(q[axis]-edge),-min(span+.02,-start+dt*8))
+  }
   let hit=blockedByWall(q,roadSpecs.spider,v)
   // A recessed eave may require a later backstep. A low post behind us
   // should not prevent the initial vertical climb, but check the full hull
@@ -105,8 +146,8 @@ export function spiderStep(v,input,dt,occupied){
   const progress=dir*(q[axis]-edge)
   const cleared=crest&&progress>=1&&(roof(q)>=top-.12||progress>=6.1)
   v.cling=q.y<=base&&throttle<0||cleared?null:wall
-  const angle=-1.47*min(1,(q.y-base)/3.5,(top-q.y)/3.5)
+  const angle=climbPitch(q.y-base,top-q.y+min(reach,max(0,-progress)))
   Object.assign(v,{x:q.x,y:q.y,z:q.z,yaw:q.yaw,speed:0,spin:0,lateral:0,
-    climbingSpeed:(q.y-v.y)/dt,pitchRoad:angle,bankRoad:0,spring:0,accel:0})
+    climbingSpeed:(crest?dir*(q[axis]-v[axis]):q.y-v.y)/dt,pitchRoad:angle,bankRoad:0,spring:0,accel:0})
   return true
 }

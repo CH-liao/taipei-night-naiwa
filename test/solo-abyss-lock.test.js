@@ -20,6 +20,18 @@ function setup(x,y,z){
   return {w,p,steps}
 }
 
+test('walking back through the lift, escape pod and maintenance entry cannot surface a pedestrian',()=>{
+  for(const [x,y] of [[-1530,-19],[-1450,-19],[-1610,-43]]){
+    const {p,steps}=setup(x,y,75)
+    steps(27,{z:-1,sprint:true})
+    steps(65,{z:-1,sprint:true,jump:true})
+    assert.ok(p.z>65&&p.z<66)
+    assert.ok(!p.swimming&&p.y===y)
+    steps(30,{z:1})
+    assert.ok(p.z>68&&p.y===y)
+  }
+})
+
 test('B3 dry walkway stops a sprint or jump at the vessel gate and allows retreat',()=>{
   for(const x of [-1450,-1444,-1457,-1437]){
     const {w,p,steps}=setup(x,-43,133)

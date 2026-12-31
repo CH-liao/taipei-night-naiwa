@@ -1,7 +1,7 @@
 import {airBounds,rayFloor,worldDiagonal} from './map.js'
 import {flies} from './flight-input.js'
 import {hingeReach,pedestalLift,ringHeight,hardpoints,boreLength,auxiliary,fangPort,chainSide,carrierReach,sternPivot} from './mount-data.js'
-import {vehiclePose,traceScene,traceWall,terrainHit} from './rules.js'
+import {vehiclePose,spiderOrigin,traceScene,traceWall,terrainHit} from './rules.js'
 
 const {PI,cos,sin,atan2,hypot,abs,min,max,sqrt}=Math
 const clamp=(x,l,h)=>max(l,min(h,x))
@@ -170,7 +170,7 @@ function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
     mount=transform(m,side*cos(yaw),y,z-side*sin(yaw))
   }
   else mount=coax?transform(m,x*cos(yaw),y,-x*sin(yaw)):transform(m,x,y,z)
-  const pivot=offset(v,mount,1)
+  const pivot=offset(spiderOrigin(v),mount,1)
 
   const joint=offset(pivot,transform(m,sin(yaw),0,cos(yaw)),pin)
   const dir=transform(m,sin(yaw)*cos(el),sin(el),cos(yaw)*cos(el))

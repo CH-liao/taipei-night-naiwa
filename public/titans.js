@@ -303,7 +303,7 @@ export function makeTitan(kind,model){
       for(const {leg,s,z} of legs){
         const step=phase+(s===1?Math.PI:0)+Math.round(z/1.6+.5)*Math.PI
         const lift=Math.max(0,Math.sin(step))*pace
-        leg.position.set(s*(z ? .92 : .98),(z?1.92:0)+lift*.43,z+Math.cos(step)*pace*.46)
+        leg.position.set(s*(z ? .92 : .98),(z?1.92:0)+lift*.43,z+Math.cos(step)*pace*(kind==='spider'?.29:.46))
         leg.rotation.z=s*lift*.068
       }
     }

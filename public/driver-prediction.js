@@ -301,6 +301,11 @@ export function displayDrive(cars,v){
   if(!body||body.seats[0]!==v.seats[0]||body.roll||!body.hp)return
   body.x=v.x;body.y=v.y;body.z=v.z;body.yaw=v.yaw
   for(const key of fields(v))body[key]=v[key]
+  if(v.kind==='spider'){
+    body.cling=v.cling
+    body.climbingSpeed=v.climbingSpeed
+    body.fallSpeed=v.fallSpeed
+  }
   if(craftStats[v.kind])body.grounded=v.grounded
   else body.handbrake=v.handbrake
 }
