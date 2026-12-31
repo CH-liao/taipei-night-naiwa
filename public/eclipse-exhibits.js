@@ -102,7 +102,64 @@ export function installation(k,motion,room,u,y,z,j){
   }
   return
  }
- if(room==='武器庫'||room==='機甲裝配'){
+ // All bench silhouettes fit the shared 1.9 × 1.43 pressure frame.
+ const h=y+1.8
+ if(room==='機甲裝配'){
+   box(x,h,z,.42,.59,.21,dark)
+   for(const s of [-1,1]){
+     beam(x,h+.23,x+s*.54,h+.31,z,.14,metal)
+     box(x+s*.53,h+.23,z,.35,.23,.22,brass)
+     beam(x+s*.5,h+.24,x+s*.73,h-.29,z,.16,metal)
+     beam(x+s*.12,h-.17,x+s*.31,h-.64,z,.18,metal)
+     for(const f of [-1,1])light(x+s*.51,h+.22,z+f*.12,.18,.07,.04,cyan)
+   }
+   box(x,h+.52,z,.28,.25,.21,metal)
+ }else if(room==='裝甲測試'){
+   for(let i=-1;i<=1;i++){
+     const u=x+.57*i
+     box(u,h,z,.51,1.39,.21,[metal,brass,white][i+1])
+     for(const f of [-1,1])for(let n=0;n<3-i;n++){
+       const b=h+.4*sin(j+n*2)
+       detail(u,b,z+f*.12,.22,.19,.039,dark)
+       beam(u,b,u+.21,b+.17,z+f*.14,.029,dark)
+     }
+   }
+ }else if(room==='時間扭曲'){
+   box(x,h,z,1.88,1.4,.14,dark)
+   for(const f of [-1,1])for(const s of [-1,1]){
+     const u=x+.46*s,v=z+f*.096
+     dial(k,u,h,v,.39,cyan,12)
+     for(const [a,r,c]of [[.274,.2,white],[.288,.31,white],[s*f>0?28/60:21/60,.35,brass]])
+       beam(u,h,u+f*r*sin(a*2*PI),h+r*cos(a*2*PI),v+.04*f,.039,c)
+   }
+ }else if(room==='空間折疊'){
+   for(let i=-3;i<=3;i++){
+     const t=i*.19
+     for(const s of [-1,1])beam(x+s*.86,h+t,x,h-t*.39,z,.035,s>0?cyan:uv)
+     box(x+i*.28,h,z,.041,.12+abs(i)*.34,.08,metal)
+   }
+ }else if(room==='雙向蟲洞'||room==='深淵傳送'){
+   for(const s of [-1,1]){
+     const u=x+s*.48
+     box(u,h-.55,z,.19,.31,.18,metal)
+     dial(k,u,h,z,.44,room==='深淵傳送'?cyan:s>0?brass:0x4b8bff,18)
+     light(u,h+.42,z,.22,.072,.08,s>0?brass:cyan)
+   }
+ }else if(room==='虛空供能'){
+   for(const i of [-1,0,1]){
+     const u=x+i*.54
+     box(u,h,z,.28,1.27,.2,metal)
+     light(u,h,z,.091,1.13,.23,uv)
+     for(const s of [-1,1])box(u,h+.49*s,z,.41,.14,.26,brass)
+   }
+ }else if(room==='實驗機庫'){
+   for(const s of [-1,1]){
+     box(x+s*.81,h,z,.14,1.38,.19,metal)
+     beam(x+s*.81,h+.53,x+s*.28,h+.06,z,.11,brass)
+   }
+   box(x,h+.59,z,1.69,.14,.18,metal)
+   dial(k,x,h-.17,z,.37,uv,14)
+ }else if(room==='武器庫'){
   for(const s of [-1,1])box(x+s*.83,y+1.8,z,.13,1.5,.19,metal)
   for(let i=0;i<2;i++){
    const h=y+1.46+i*.66
@@ -111,7 +168,7 @@ export function installation(k,motion,room,u,y,z,j){
    detail(x-.15,h-.17,z,.19,.34,.18,brass)
    light(x,h+.11,z+.12,.63,.058,.04,tone)
   }
- }else if(room==='文明收藏'||room==='虛空供能'||room==='實驗機庫'){
+ }else if(room==='文明收藏'){
   const h=1.06+.17*cos(j*4)
   box(x,y+1.13+h/2,z,.98,h,.21,room==='文明收藏'?0x685148:dark)
   for(let i=0;i<5;i++)beam(x-.34,y+1.22+i*.15,x+.3,y+1.22+i*.15+.13*sin(j+i),z+.12,.044,tone)

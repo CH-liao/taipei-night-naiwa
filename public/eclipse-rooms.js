@@ -1,5 +1,5 @@
 import {instrumentWall} from './eclipse-exhibits.js'
-import {areas,trainingGates,demoClock,samplePosition} from './eclipse.js'
+import {areas,scanGates,scanHeight,trainingGates,demoClock,samplePosition} from './eclipse.js'
 const {PI,sin,cos}=Math
 const ice=0x68eade,amber=0xffb752,violet=0xb189ff,rust=0xef6255,graphite=0x141c2e
 const palette={
@@ -67,6 +67,21 @@ export function researchRooms(a,k,motion,plates){
     light(x+side*5.8,y+5.17,v,.27,.09,5.2,y===-65?amber:ice)
     for(const s of [-1,1])light(x+side*5.8+s*.42,y+5.17,v,.08,.09,4.6,violet)
   }
+ }
+ if(y===-8){
+   // Floor strips mark the full scoring volume, without blocking the freight entrance.
+   for(const s of [-1,1]){
+     light(1580,y+.061,-1415+2.5*s,16,.048,.073,ice)
+     light(1580+s*7,y+.063,-1415,.19,.048,5,s<0?0x498cff:ice)
+   }
+   for(const [i,u]of scanGates.entries()){
+     box(u,y+5.22,-1415,.42,.29,5.5,graphite)
+     motion(k,u,y+1.62,-1415,[[0,0,0,.091,.065,5,rust],[0,0,2.49,.19,.14,.12,amber],[0,0,-2.49,.19,.14,.12,amber]],
+       (m,t)=>{m.position.y=y+scanHeight(i,t)})
+   }
+   for(const [key,color] of [['scanHit',rust],['scanClear',ice]]){
+     motion(k,1587,y+3,-1415,[[0,0,0,.28,.18,4.9,color]],(m,t)=>{m.visible=shared.lab?.[key]>t})
+   }
  }
  // Synchronized beacons at every blast door, including for late arrivals.
  motion(k,x,y+3.09,z,[-1,1].flatMap(s=>[-1,1].map(d=>[s*8,0,d*22,.88,.14,3.96,rust])),(m,t)=>{

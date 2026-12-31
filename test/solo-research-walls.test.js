@@ -54,3 +54,28 @@ test('valve wheel clears the flood diagram from the approach and each room has a
   const t=(86.91-84.798)/(q.z-84.798)
   assert.ok(-29.52+(foot+29.52)*t> -29.58+.48+.195)
 })
+
+import {World} from '../sim.js'
+import {scanHeight,scanGates} from '../public/eclipse.js'
+
+test('a missed scan can be retried on foot and all three beams must be cleared in order',()=>{
+ const w=new World(),p=w.add('qa','試場')
+ Object.assign(p,{x:1572,y:-8,z:-1415,airborne:false,swimming:false,vy:0})
+ const move=(x,crouch)=>{w.input(p.id,{x,crouch,yaw:Math.PI/2});w.step(1/30)}
+ for(let i=0;i<100&&!w.lab?.scanHit;i++)move(1,false)
+ assert.ok(w.lab?.scanHit>w.time)
+ assert.ok(!p._.scanner)
+ assert.equal(p.hp,100)
+ for(let i=0;i<100&&p.x>1572;i++)move(-1,false)
+ assert.ok(p._.scanner)
+ for(let t=0;t<500&&p.x<1587.3;t++){
+   const gate=scanGates.findIndex(x=>x>p.x-.4)
+   const dist=scanGates[gate]-p.x
+   const wait=dist<1.1&&dist>.56&&(scanHeight(gate,w.time+.34)<1.72||scanHeight(gate,w.time+.6)<1.63)
+   move(wait?0:1,true)
+ }
+ assert.ok(p.x>=1587)
+ assert.ok(p.lab.scanClear>w.time)
+ for(let i=0;i<80;i++)move(0,false)
+ assert.ok(!p.lab.scanClear&&!p.lab.scanHit)
+})

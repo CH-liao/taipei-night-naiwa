@@ -12,7 +12,7 @@
   const mark=(key,value=now())=>{if(probe)probe[key]=value}
   const loadWarning=5000
   const transitions=[1.8,3.1,4.85,5.56,6.5,8.6]
-  let finish,applyQuality,chosen=false,complete=false,resumeGraphics,endPlayback
+  let finish,applyQuality,building=false,chosen=false,complete=false,resumeGraphics,endPlayback
   const graphicsReady=new Promise(resolve=>{resumeGraphics=resolve})
   const playbackDone=new Promise(resolve=>{endPlayback=resolve})
   mark('initMs')
@@ -64,6 +64,7 @@
     },
     quality(value){quality.value=menu.value=value},
     stage(text){
+      if(text&&!complete)building=true
       if(!complete&&text&&text!==stage.textContent)stage.textContent=text
     },
     stop(reason='skip'){finish?.(reason)},
@@ -204,7 +205,15 @@
     // Wait for both activation and visibility. Keep the same decoder on resume.
     // Buffer the MP4 while the cold WebGL context, city atlases and first
     // frame are being created. Keep Skip live throughout this short lead-in.
-    // A slow or unavailable graphics context must never block playback.
+    // Native buffering starts immediately. Once WebGL starts its first build,
+    // don't race a slow shader compiler with video presentation. With no
+    // module at all, leave the original media-only fallback intact.
+    function primeDeadline(){
+      if(stopped||primed)return
+      if(!building)return intro.scenePrimed()
+      mark('slowGraphicsMs')
+      primeTimer=setTimeout(stop('graphics-timeout'),22000)
+    }
     intro.scenePrimed=()=>{
       if(stopped||primed)return
       primed=true
@@ -232,7 +241,7 @@
           video.preload='auto'
           video.src=video.dataset.src
           resumeGraphics()
-          if(!primed)primeTimer=setTimeout(intro.scenePrimed,8000)
+          if(!primed)primeTimer=setTimeout(primeDeadline,8000)
         }
         if(primed)start()
       }catch{intro.stop('unavailable')}

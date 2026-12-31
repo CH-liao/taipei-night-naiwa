@@ -101,7 +101,13 @@ export function labAction(p){
  }
  return consoles.find(([,x,y,z])=>Math.abs(p.y-y)<2&&Math.hypot(p.x-x,p.z-z)<3)
 }
+// The scanner lane is optional. Its phase comes from the shared simulation clock.
+export const scanGates=[1576,1580,1584]
+export const scanHeight=(i,t)=>1.62+.49*Math.sin(t*2.2+i*2.1)
+export const inScanLane=p=>p.hp>0&&!p.vehicle&&p.y>=-8.1&&p.y< -3&&p.x>=1571&&p.x<=1589&&Math.abs(p.z+1415)<2.5
 export function labHint(p,time){
+ if(inScanLane(p))return '雷射試場 · 西側藍線起跑，蹲下等光柵升高，再向東穿越三道光柵'
+
 
  if(p.y< -50&&inVault(p.x,p.z)){
   if(p.startEnd>time)return phaseNames[Math.max(0,8-Math.ceil(p.startEnd-time))]+' · '+Math.ceil(p.startEnd-time)+' 秒'

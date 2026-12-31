@@ -1,5 +1,5 @@
-import {trainingGates,demoClock,fieldMode,gravityNames as gravity,labAction,inVault,berth,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
-import {moveBody,seatPose} from './public/rules.js'
+import {inScanLane,scanGates,scanHeight,trainingGates,demoClock,fieldMode,gravityNames as gravity,labAction,inVault,berth,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
+import {moveBody,seatPose,playerHeight} from './public/rules.js'
 const {hypot,abs,min,max}=Math
 import {simulations,atRange,rangeZ,targetX} from './public/flight-range.js'
 function releaseRange(w){
@@ -247,6 +247,33 @@ function quarantine(w,lab){
  }
  lab.specimens=coords
 }
+// Timing is per player. The end lamp is shared with spectators.
+export function runScanners(w,p,lab){
+ const state=p._
+ if(!inScanLane(p)){delete state.scanner;return}
+ if(p.x<=1573){
+   if(!state.scanner)w.notice(p.id,'光柵測試開始 · 向東通過三道紅光')
+   state.scanner={start:w.time,next:0}
+   return
+ }
+ const run=state.scanner
+ if(!run)return
+ for(const [i,x]of scanGates.entries()){
+   const dy=scanHeight(i,w.time)-(p.y+8)
+   if(abs(x-p.x)<.4&&dy>=-.03&&dy<=playerHeight(p)+.03){
+     delete state.scanner
+     lab.scanHit=w.time+1.5
+     w.notice(p.id,'碰到第 '+(i+1)+' 道光柵 · 回西側藍線重試')
+     return
+   }
+   if(i===run.next&&p.x>x+.4)run.next++
+ }
+ if(p.x>=1587&&run.next===3){
+   lab.scanClear=w.time+2.5
+   w.notice(p.id,'三道光柵通過 · '+(w.time-run.start).toFixed(2)+' 秒')
+   delete state.scanner
+ }
+}
 export function eclipseStep(w,dt){
  const lab=w.lab??={}
  if(lab.slow&&lab.slow<=w.time)lab.delaySum=w.time-demoClock(lab,w.time)
@@ -273,10 +300,11 @@ export function eclipseStep(w,dt){
  }
  if(lab.vaultEnd<=w.time){delete lab.vaultAt;delete lab.vaultEnd;delete lab.vaultOpen}
  else if(w.time>=lab.vaultAt+.85)lab.vaultOpen=true
- for(const key of ['switch','fan','alarm','backup','slow','line','bio','demoEnd','delivered','inspected']){
+ for(const key of ['scanHit','scanClear','switch','fan','alarm','backup','slow','line','bio','demoEnd','delivered','inspected']){
    if(lab[key]&&lab[key]<=w.time)delete lab[key]
  }
  for(const p of w.players.values()){
+  if(p._.scanner||inScanLane(p))runScanners(w,p,lab)
   // Copy on change: the previous snapshot must keep its own values.
   if(inCenter(p)&&p.hp){
    if(!p.lab||Object.keys(p.lab).length!==Object.keys(lab).length||Object.keys(lab).some(k=>lab[k]!==p.lab[k]))p.lab={...lab}

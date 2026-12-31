@@ -81,6 +81,24 @@ export function workshops(y,solid,k){
    block(1586,1.37,-1439,.98,2.74,.68,steel)
    light(1586,y+1.71,-1438.61,.55,.8,.079,gold)
    detail(1586,y+1.76,-1438.56,.27,.31,.04,dark)
+   // Optical rail. Both the prism and its stops sit within this solid glass hood.
+   const rail=1589
+   block(rail,.56,-1468,8.4,1.12,1.82,dark)
+   block(rail,1.98,-1468,8.4,1.72,.18,steel)
+   for(const face of [-1,1]){
+     const z=-1468+.14*face
+     for(const s of [-1,1]){
+       k?.beam(rail+s*.82,y+1.35,rail,y+2.68,z,.084,white)
+       detail(rail+s*3.71,y+2,z,.26,1.64,.17,dark)
+     }
+     k?.beam(rail-.82,y+1.35,rail+.82,y+1.35,z,.084,white)
+     light(rail-1.8,y+2,z,3.63,.046,.09,white)
+     for(const i of [-1,0,1]){
+       const c=i<0?0xff6639:i?0x8c89ff:blue
+       k?.beam(rail,y+2,rail+3.66,y+2+i*.63,z+.061*face,.046,c)
+       light(rail+3.6,y+2+i*.63,z+.1*face,.15,.15,.1,c)
+     }
+   }
    // Cabinet-mounted optical diagram, facing south above the drawer handles.
    block(1581,4.31,-1477.34,7.6,2.9,.37,dark)
    for(const side of [-1,1])light(1581+side*3.68,y+4.31,-1477.13,.06,2.65,.025,blue)
@@ -108,16 +126,35 @@ export function workshops(y,solid,k){
        const u=x+j*2.11
        block(u,1.88,z-.65,1.98,1.36,.18,steel)
        detail(u,y+1.93,z-.54,1.84,1.04,.05,dark)
-       for(let l=0;l<7;l++)light(u-.71+l*.23,y+1.87+.23*Math.sin(l*1.3+j),z-.49,.18,.05,.04,j?blue:gold)
+       if(x<1560){
+         for(let l=0;l<14;l++){
+           const a=l*Math.PI/7
+           detail(u+.45*Math.sin(a),y+1.93+.45*Math.cos(a),z-.49,.051,.051,.03,white)
+         }
+         k?.beam(u,y+1.93,u+.41*Math.sin(j+z),y+1.93+.41*Math.cos(j+z),z-.48,.04,blue)
+         light(u+.13*j,y+1.75,z-.47,.064,.064,.06,gold)
+       }else{
+         // Binocular viewers overlooking the production floor.
+         for(const s of [-1,1]){
+           detail(u+s*.26,y+1.92,z-.32,.47,.45,.48,dark)
+           light(u+s*.26,y+1.92,z-.064,.29,.24,.05,blue)
+         }
+       }
        detail(u,y+1.26,z+.43,1.21,.13,.37,steel)
      }
    }
    for(const x of [1537,1583]){
      block(x,1.06,-1466,10,2.12,10,dark)
-     for(let i=0;i<32;i++){
+     if(x>1560){
+       // Stepped parabolic reflector, with the receiver suspended over the focus.
+       for(let i=0;i<6;i++)k?.round(x,y+2.3+i*.32,-1466,1.8+i*.96,.34,1.8+i*.96,i%2?steel:white)
+       for(const s of [-1,1])k?.beam(x+3*s,y+4,x,y+5.67,-1466,.14,dark)
+       light(x,y+5.63,-1466,.46,.32,.46,blue)
+     }else for(let i=0;i<32;i++){
        const a=i*Math.PI/16
        k?.arc(x+4.5*Math.sin(a),y+2.19,-1466+4.5*Math.cos(a),.73,.13,.17,i%4?blue:gold,a)
-       detail(x+3.3*Math.sin(2*a),y+2.31,-1466+2.87*Math.cos(3*a),.21,.36,.21,white)
+       light(x+3.3*Math.sin(2*a),y+3.12+.73*Math.sin(a),-1466+2.87*Math.cos(3*a),.17,.13,.2,i===8?gold:blue)
+       if(i%8===0)detail(x+3.3*Math.sin(2*a),y+2.36,-1466+2.87*Math.cos(3*a),.1,.48,.1,white)
      }
    }
  }

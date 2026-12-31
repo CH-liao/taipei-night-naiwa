@@ -103,7 +103,27 @@ export function abyssArt(a,k,motion){
     light(u,y+2.41,z+24.6,3.46,.14,.13,accent)
     detail(u,y+4.55,z+24.85,3.76,4,.26,navy)
   }
-  const rack=(u,v)=>{for(let j=0;j<6;j++){
+  const rack=(u,v)=>{
+    if(label==='指揮中心'||label==='水下武器測試'){
+      box(u,y+2.025,v,3.84,4.05,1.87,navy)
+      for(const side of [-1,1]){
+        const face=v+.96*side
+        if(label==='指揮中心'){
+          for(let j=0;j<24;j++)detail(u+1.55*sin(j*PI/12),y+2+1.55*cos(j*PI/12),face,.11,.11,.08,teal)
+          for(let j=0;j<8;j++)light(u+1.04*sin(j*PI/4),y+2+1.04*cos(j*PI/4),face,.15,.15,.1,ice)
+          k.beam(u,y+2,u+1.28,y+2.87,face,.055,teal)
+        }else{
+          for(let j=0;j<4;j++)for(const s of [-1,1]){
+            const r=1.56-.39*j,c=j%2?ice:orange
+            detail(u+r*s,y+2,face,.09,2*r,.09,c)
+            detail(u,y+2+r*s,face,2*r,.09,.09,c)
+          }
+          light(u,y+2,face,.28,.28,.13,red)
+        }
+      }
+      return
+    }
+    for(let j=0;j<6;j++){
     detail(u,y+.48+j*.66,v,3.84,.54,1.87,steel)
     for(let i=0;i<6;i++)light(u+1.34-i*.55,y+.48+j*.66,v+.97,.28,.095,.064,i%3?teal:orange)
   }}
@@ -134,7 +154,26 @@ export function abyssArt(a,k,motion){
     }
     if(kind==='bench')detail(u,y+.5,v,w,h,d,navy)
   })
-  if(label.includes('核心')||label.includes('反重力')){
+  if(label==='核融合核心'){
+    // Concentric magnetic coils, with the coolant feed returning overhead.
+    for(const s of [-1,1]){
+      const u=x+14*s
+      for(let j=-1;j<=1;j++){
+        box(u+j,y+5.6,z-11,.44,7.15,.44,steel)
+        for(let i=0;i<4;i++)detail(u+j,y+3.6+i*1.48,z-11,.63,.25,.63,i===2?orange:navy)
+        box(x+7*s,y+8.55+j*.33,z-11,14,.27,.32,steel)
+      }
+    }
+    const coils=[]
+    for(let i=0;i<24;i++){
+      const a=i*PI/12
+      coils.push([2.42*sin(a),2.42*cos(a),0,.59,.47,1.96,i%3?steel:orange,-a],
+        [2.05*sin(a),2.05*cos(a),0,.49,.14,1.15,teal,-a])
+    }
+    motion(k,x,y+6.85,z-11,coils,(m,t)=>{m.rotation.z=t*.27})
+    k.round(x,y+6.85,z-11,3.15,3.45,3.15,blue)
+    for(let j=-3;j<=3;j++)light(x,y+6.85+j*.45,z-11,3.19-.13*j*j,.1,3.19-.13*j*j,teal)
+  }else if(label.includes('反重力')){
     const crown=[]
     for(let j=0;j<36;j++){
       const a=j*PI/18
@@ -142,15 +181,34 @@ export function abyssArt(a,k,motion){
     }
     motion(k,x,y+4,z-6,crown,(m,t)=>{m.rotation.y=t;m.rotation.z=.33*sin(t)})
     light(x,y+4,z-6,2,2,2,0x829aff)
-    for(let i=0;i<6;i++)detail(x-9+i*3,y+2+i%3,z-16,1,1,1,steel,.36,i)
-  }else if(label.includes('指揮')||label.includes('武器')){
-    if(label.includes('水下武器'))return
+    const samples=[]
+    for(let i=-3;i<=3;i++)samples.push([i*2.8,.58*cos(i*3),sin(i),.68,.68,.68,i%2?steel:teal,i*.4])
+    motion(k,x,y+3,z-16,samples,(m,t)=>{m.position.y=y+3+sin(t)*.83;m.rotation.z=.11*cos(t)})
+  }else if(label==='水下武器測試'){
+    for(const s of [-1,1]){
+      detail(x+s*1.63,y+.045,z-14,.13,.06,17,orange)
+      for(let j=0;j<8;j++)light(x+s*2,y+.075,z-7-j*2,.36,.04,.09,teal)
+    }
+  }else if(label==='秘密武器庫'){
     for(const j of [-2,2]){
       detail(x+j*6,y+3,z-21,5.62,3.25,.8,navy)
       light(x+j*6,y+3,z-20.56,5.17,2.83,.08,blue)
       for(let n=0;n<9;n++)light(x+j*6+n*.49-2,y+2.68+sin(n),z-20.48,.34,.13,.12,teal)
     }
   }else if(label.includes('列車')||label.includes('全景')||label.includes('水族')){
+    if(label==='海底列車'){
+      for(const s of [-1,1]){
+        detail(x,y+.032,78+s*2.12,39,.04,.24,orange)
+        for(let i=-9;i<=9;i++)detail(x+i*2,y+.046,78+s*2.52,1.14,.04,.34,ice)
+        box(x,y+6.19,78+s*2.63,39,.39,.28,steel)
+        for(let i=-2;i<=2;i++)light(x+i*7,y+5.94,78+s*2.63,4.3,.109,.23,teal)
+      }
+    }else if(label==='全景海底隧道'){
+      for(let i=-2;i<=2;i++)for(const s of [-1,1]){
+        k.beam(x+i*7,y+8.82,x+i*7+s*3.35,y+5.65,z-24.58,.23,steel)
+        light(x+i*7+s*3.35,y+4.72,z-24.58,.11,1.8,.14,ice)
+      }
+    }
     const swarm=[]
     for(let j=0;j<28;j++){
       const p=sin(j*3.86)*12,q=cos(j*72)*2.74,r=sin(j)*2,b=.61+j%3*.43,c=j%3?teal:orange
@@ -158,8 +216,26 @@ export function abyssArt(a,k,motion){
     }
     motion(k,x,y+4,z-33,swarm,(m,t)=>{m.position.x=x+8*sin(t*.4);m.position.y=y+4+.67*cos(t)})
     for(let j=0;j<18;j++)detail(x+sin(j)*16,y+.14,z-30,.5,1+j%5,.59,j%3?teal:orange)
-  }else if(accent===red){
-    for(let j=0;j<20;j++)detail(x+13*sin(j*1.7),y+.67,z-13+cos(j)*6,.8+j%4,1,1.53,steel,j*.12,j)
-    for(let j=-3;j<=3;j++)light(x+j*4,y+5.3,z-14,.09,8,.09,red)
+  }else if(label==='封鎖區'){
+    // Welded shutters mounted against the pressure glass, not an exit.
+    for(let j=-5;j<=5;j++)box(x+1.12*j,y+4.05,z-24.82,1.05,5.93,.12,navy)
+    for(const s of [-1,1]){
+      k.beam(x-6,y+4+s*2.8,x+6,y+4-s*2.8,z-24.69,.28,orange)
+      light(x+6.32*s,y+4,z-24.68,.17,5.93,.09,red)
+    }
+  }else if(label==='故障分艙'){
+    for(const s of [-1,1]){
+      box(x+s*8.4,y+7.68,z-24,14,.66,.66,steel)
+      for(let i=0;i<6;i++)detail(x+s*(1.58+i*2.6),y+7.68,z-24,.26,.86,.86,orange)
+      k.beam(x+s*1.4,y+7.67,x+s*.41,y+7.37,z-24,.37,steel)
+      for(let i=0;i<7;i++)detail(x+s*(.55+i*.28),y+.016,z-22+i*.31,.21,.023,2.36,blue)
+    }
+  }else if(label==='潛艇船塢'){
+    for(const s of [-1,1]){
+      box(x+7*s,y+7.66,z-16,1.15,1,15,steel)
+      for(let i=-2;i<=2;i++)detail(x+7*s,y+8.56,z-16+i*3,.29,1.92,.36,navy)
+      k.beam(x+7*s,y+7.86,x+2*s,y+6.11,z-19,.41,orange)
+      light(x+s*2,y+5.96,z-19,.62,.18,.46,ice)
+    }
   }
 }
