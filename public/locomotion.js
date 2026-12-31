@@ -1,3 +1,4 @@
+import {gravityRoom} from './eclipse.js'
 import {passageStop} from './lab-passages.js'
 import {poolAt,inShaft} from './exploration.js'
 import {isRiver} from './world-coast.js'
@@ -130,7 +131,21 @@ export function movePlayer(a, input, dt, actors, vehicles, state = {}, changes,t
     a.shortJump=true
   }
   if(a.grace)a.grace=max(0,a.grace-dt)
-  if (a.airborne) fly(a, dt)
+  const mode=a.lab?.gravity&&gravityRoom(a)?a.lab.pulseMode??a.lab.gravity:0
+  // During the downward pulse cap descent before the lab floor. Holding
+  // crouch also lets an inverted player reach the low doorway unaided.
+  const settling=mode===0&&a.lab?.gravity===4&&a.airborne&&gravityRoom(a)
+  if(mode===2||mode===3||mode===1&&a.airborne||settling){
+    a.airborne=true
+    const v=a.vy||0
+    if(mode===3||mode===2&&input.crouch){
+      const target=input.crouch?-3:input.jump?3:0
+      a.vy=target+(v-target)*Math.exp(-7*dt)
+    }else if(settling)a.vy=max(-7,v-19*dt)
+    else a.vy=min(4,v+dt*(mode===2?10:-4))
+    a.y+=(v+a.vy)*dt/2
+    limitCeiling(a,from)
+  }else if (a.airborne) fly(a, dt)
 
   const approaching=a.speed>.01
   a.speed = 0

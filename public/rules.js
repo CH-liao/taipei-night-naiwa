@@ -1,3 +1,4 @@
+import {gravityRoom,fieldMode} from './eclipse.js'
 import {wetAt} from './world-coast.js'
 import {weightless,seabed} from './abyss.js'
 import {siteFloor} from './exploration.js'
@@ -64,7 +65,7 @@ export function throwPreview(p,state,options){
   }
   mark(0)
   for(let i=1;i<=Math.ceil(fuse*30);i++){
-    const bounce=stepThrow(g,state,1/30)
+    const bounce=stepThrow(g,state,1/30,p.lab,(options?.time??state.time??0)+(i-1)/30)
     mark(i/30,!!bounce)
     if(g.rest)break
   }
@@ -1451,10 +1452,12 @@ function throwSweep(g,d,travel,state){
 
 // Identical fixed-step integration is used for local previews and authoritative
 // throws. Sweep each segment to prevent tunnelling through narrow posts.
-export function stepThrow(g,state,dt=1/30){
+export function stepThrow(g,state,dt=1/30,lab=state.lab,time=state.time??0){
   g.fuse=g.fuse<=dt+1e-8?0:g.fuse-dt
   if(g.rest)return
-  g.vy-=(weightless(g)?5:16)*dt
+  const mode=lab?.gravity&&gravityRoom(g)?fieldMode(lab.gravity,time):0
+  const force=mode===2?-16:mode===3?0:mode===1?4:weightless(g)?5:16
+  g.vy-=force*dt
   const speed=Math.hypot(g.vx,g.vy,g.vz)
   if(!speed)return
   const dir={x:g.vx/speed,y:g.vy/speed,z:g.vz/speed}

@@ -127,7 +127,7 @@ export function previewGuide(){
       crouch!==prior.crouch||prior.tick!==view.tick||t-refreshed>=1/30||
       pos.x!==prior.x||pos.y!==prior.y||pos.z!==prior.z){
       prior={k,yaw,pitch,charge,crouch,tick:view.tick,x:pos.x,y:pos.y,z:pos.z}
-      path=throwPreview({...p,x:pos.x,y:pos.y,z:pos.z,crouch},state,{weapon:k,yaw,pitch,charge})
+      path=throwPreview({...p,x:pos.x,y:pos.y,z:pos.z,crouch},state,{weapon:k,yaw,pitch,charge,time:(view.tick??0)/30})
       refreshed=t
     }
     const {points,bounces,end}=path,style=palette(k)

@@ -1,7 +1,6 @@
-import {labAction,inVault,berth,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
+import {fieldMode,gravityNames as gravity,labAction,inVault,berth,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
 import {moveBody,seatPose} from './public/rules.js'
 const {hypot,abs,min,max}=Math
-const gravity=['正常','月球','反向','零重力','脈衝']
 import {simulations,atRange,rangeZ,targetX} from './public/flight-range.js'
 function releaseRange(w){
  delete w.rangePilot
@@ -170,12 +169,12 @@ export function eclipseUse(w,p){
    }
    break
   }
-  case 'gravity':if(lab.backup>t){notice('使用備用電源中 · 重力實驗已停機');break}w.labGravity=((w.labGravity||0)+1)%gravity.length;lab.gravity=w.labGravity;notice('局部重力 · '+gravity[w.labGravity]);break
+  case 'gravity':if(lab.backup>t){notice('使用備用電源中 · 重力實驗已停機');break}lab.gravity=((lab.gravity||0)+1)%gravity.length;notice('局部重力 · '+gravity[lab.gravity]);break
   case 'clock':lab.slow=lab.slow>t?0:t+30;notice(lab.slow?'時間示範 · 慢速':'正常播放');break
   case 'supply':if(!(m.labKit>t)){p.helmet=50;p.armor=100;m.labKit=t+40;notice('裝甲補給完成')}break
   case 'reactor':
    lab.backup=lab.backup>t?0:t+backupDuration
-   if(lab.backup)w.labGravity=lab.gravity=0
+   if(lab.backup)lab.gravity=0
    notice(lab.backup?'備用電源接通 · 東側原型機庫開放 45 秒':'主電源恢復 · 原型機庫重新上鎖')
    break
   case 'tank':
@@ -236,6 +235,8 @@ function quarantine(w,lab){
 }
 export function eclipseStep(w,dt){
  const lab=w.lab??={}
+ if(lab.gravity===4)lab.pulseMode=fieldMode(4,w.time)
+ else if(lab.pulseMode!=null)delete lab.pulseMode
  if(lab.bio||lab.specimens)quarantine(w,lab)
  if(lab.line&&lab.line<=w.time){
    if(w.assemblyBay?.prepare()){
@@ -269,14 +270,6 @@ export function eclipseStep(w,dt){
   if(p.nextLab&&(!p.hp||w.time>=p.taskEnd)){
    if(p.hp)w.notice(p.id,'連線逾時 · 可以重新啟動')
    p.nextLab=null;p.taskEnd=0
-  }
-  if(p.x<1525||p.x>1595||abs(p.z+1444)>40||p.vehicle||!p.hp)continue
-  if(p.y>=-16.2&&p.y< -10&&p.x>=1560&&p.z>-1444&&w.labGravity){
-   const mode=w.labGravity===4?(w.time%6<3?2:0):w.labGravity
-   if(mode===2||mode===3||mode===1&&p.airborne){
-    p.airborne=true
-    p.vy=min(p.y> -11?0:4,p.vy+dt*(mode===2?33:mode===1?17:22))
-   }
   }
  }
 }

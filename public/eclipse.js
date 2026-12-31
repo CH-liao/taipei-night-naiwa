@@ -57,8 +57,17 @@ export const backupDuration=45
 export const prototypeDoor=[1584,-16,-1461]
 export const returnDoor=[1480,-16,-1444]
 export const inCenter=p=>p.x>1455&&p.x<1725&&Math.abs(p.z+1444)<64
+// Inside the south-east partition only. The public aisle, freight lift
+// and other floors must remain in ordinary gravity even during a pulse.
+export const gravityRoom=p=>p.y>=-16.15&&p.y< -8.3&&p.x>1568.28&&p.x<1594.8&&p.z> -1435.73&&p.z< -1408.7
+export const gravityNames=['正常','月球','反向','零重力','脈衝']
+export const fieldMode=(mode,t)=>mode===4?(t%6<3?2:0):mode||0
 export function labAction(p){
- if(!p?.hp||p.transit||p.transfer||p.airborne||p.x<1455||p.x>1665||Math.abs(p.z+1444)>56)return
+ if(!p?.hp||p.transit||p.transfer||p.x<1455||p.x>1665||Math.abs(p.z+1444)>56)return
+ if(p.airborne){
+  if(!p.vehicle&&gravityRoom(p))return consoles.find(([op,x,,z])=>op==='gravity'&&Math.hypot(p.x-x,p.z-z)<3)
+  return
+ }
  if(p.vehicle){
   if(!p.seat&&p.y< -3&&p.y> -18&&inPrototypeBay(p.x,p.z)&&['ufo','ufo2','invert'].includes(p.kind))return ['eject',0,0,0,'空間彈射起飛']
   if(p.kind==='voidwalker'&&!p.seat&&inVault(p.x,p.z)&&p.y< -52)return ['launch',0,0,0,'空間發射門']
@@ -88,6 +97,12 @@ export function labHint(p,time){
  if(q?.[0]==='sim'&&p.lab?.demoEnd>time)return rangeTask(p.lab)+'　E 換模式　命中 '+(p.lab.score||0)+' 次'
  if(q?.[0]==='testB'&&p.nextLab==='testB')return '失去的七秒 · 瞄準東側金色接收器　E 回傳光束　'+Math.ceil(p.taskEnd-time)+' 秒'
  if(q?.[0]==='eject')return 'E 彈射至地面試飛區'
+ if(q?.[0]==='gravity'&&left>0)return '備用電源 · 重力控制停機 '+left+' 秒'
+ if(q?.[0]==='gravity'||!q&&gravityRoom(p)&&p.lab?.gravity){
+  const mode=p.lab?.gravity||0
+  const keys=mode===3?'　空白上升／C 下降':mode===2||mode===4?'　按住 C 下降':''
+  return (q?'E 切換重力 · ':'重力實驗 · ')+gravityNames[mode]+keys
+ }
  if(q?.[0]==='reactor')return left>0?'E 恢復主電源 · 備援門禁開放 '+left+' 秒':'E 切換備用電源 · 解除東側機庫封鎖'
  if(q?.[0]==='prototype')return left>0?'E 進入地下原型機庫 · '+left+' 秒':'門禁鎖定 · 往西尋找備用電源'
  if(q)return 'E '+q[4]+(q[5]?' · '+q[5]+' 秒':'')

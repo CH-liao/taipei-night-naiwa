@@ -539,3 +539,51 @@ test('actual exploration panels across all sectors are registered before the atl
  const registered=new Set(districtLabels)
  assert.deepEqual([...used].filter(text=>!registered.has(text)),[])
 })
+
+test('B2 field stays inside the room and the airborne operator can change modes and descend',()=>{
+ const {w,p,at,step,act}=setup()
+ const q=w.add('guest','同行者')
+ Object.assign(q,{x:1560,y:-16,z:-1407,airborne:false,vy:0})
+ at(1572,-16,-1418)
+ step(3);act();step(23)
+ assert.equal(p.lab.gravity,1)
+ act();step(70)
+ assert.equal(p.lab.gravity,2)
+ assert.ok(p.y> -11&&p.y+1.75<=-8.3)
+ assert.equal(q.y,-16)
+ assert.equal(q.airborne,false)
+ act();step(30,{crouch:true})
+ assert.equal(p.lab.gravity,3)
+ const down=p.y
+ assert.ok(down< -12)
+ step(30,{jump:true})
+ assert.ok(p.y>down+1)
+ act();step(205)
+ assert.equal(p.lab.gravity,4)
+ assert.equal(p.hp,100)
+ act();step(60)
+ assert.equal(p.lab.gravity,0)
+ assert.equal(p.y,-16)
+ assert.equal(q.y,-16)
+})
+test('hand grenade previews follow the local B2 field, including a pulse change mid-throw',async()=>{
+ const {launchThrow,stepThrow,throwPreview}=await import('../public/rules.js')
+ const {w,p,at}=setup()
+ at(1572,-16,-1418)
+ const options={weapon:WEAPON.GRENADE,yaw:Math.PI/2,pitch:-.1,time:2.94}
+ const initial=[]
+ for(const gravity of [0,1,2,3,4]){
+  w.time=options.time
+  p.lab=w.lab={gravity}
+  const {points}=throwPreview(p,w,options)
+  const g=launchThrow(p,options)
+  for(let i=1;i<=6;i++){
+   stepThrow(g,w)
+   assert.equal(g.y,points[i].y)
+   w.time+=1/30
+  }
+  initial.push(g.y)
+ }
+ assert.ok(initial[2]>initial[3]&&initial[3]>initial[1]&&initial[1]>initial[0])
+ assert.ok(initial[4]>initial[0]&&initial[4]<initial[2])
+})
