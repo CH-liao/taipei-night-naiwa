@@ -547,6 +547,7 @@ function boxPush(v,a,r,{w,d}){
 export const playerHeight=a=>a.rollLeft>0?1.39:a.crouch?1.44:1.83
 
 const downRay={x:0,y:-1,z:0}
+const pressHornTop=4.35
 // Sample the solid hood or roof on a stopped vehicle. A standing player
 // can step from an edge onto the hood without an entire-car box at roof height.
 export function carTop(v,x,z,margin=0){
@@ -558,7 +559,8 @@ export function carTop(v,x,z,margin=0){
   const w=spec.w/2,d=spec.d/2
   if(Math.abs(u)>w+margin||Math.abs(t)>d+margin)return -Infinity
   const a=Math.max(-w*.79,Math.min(w*.79,u)),b=Math.max(-d*.94,Math.min(d*.94,t))
-  const origin={x:v.x+a*c+b*s,y:v.y+spec.height+1,z:v.z+b*c-a*s}
+  const height=isPressVan(v.id)?pressHornTop:spec.height
+  const origin={x:v.x+a*c+b*s,y:v.y+height+1,z:v.z+b*c-a*s}
   return origin.y-traceCar(origin,downRay,v)
 }
 export function walkBody(a, dx, dz, actors, vehicles, craft, changes, allowWater=false,approach=false,previousY=a.y) {
@@ -1138,7 +1140,7 @@ function traceCraft(o,d,kind,deploy,vehicle){
     box(2.32,.506,1.454,1.392,3.142)
     box(2.32,2.29,2.37,1.285,3.135)
     box(2.28,2.35,3.59,-3.15,1.43)
-    box(.76,3.59,4.35,-2.01,.29)
+    box(.76,3.59,pressHornTop,-2.01,.29)
     box(.054,1.45,2.304,3.085,3.165)
     box(2.126,1.341,1.487,2.829,3.115)
     for(const s of [-1,1]){
