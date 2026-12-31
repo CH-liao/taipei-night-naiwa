@@ -465,6 +465,11 @@ export function followCamera(camera){
     }
     origin.copy(chassis||(wide?mount:pos))
     const upright=kind==='jetpack'||busStand(me)||mount&&deckPose(mount,me.seat)
+    // The 9 m lock has a 4 m lintel behind the berth. Keep the chase
+    // camera high inside the lock until there is room to extend at sea.
+    const lock=kind==='kraken'&&!firstPerson&&mount.y< -22&&mount.z>113&&mount.z<175&&abs(mount.x+1450)<31
+      ?easePhase(mount.z,113,120)*(1-easePhase(mount.z,160,175))*
+        (1-easePhase(abs(mount.x+1450),13,31))*(1-easePhase(mount.y,-35,-22)):0
     const seatedEye=seated&&firstPerson&&(kind==='jet'?fighterEye:lowSeat(me.kind||kind)||!me.seat&&riderEye[me.kind])
     if(operate&&firstPerson&&(kind==='sub'||kind==='seawolf')){
       origin.copy(armed)
@@ -492,6 +497,7 @@ export function followCamera(camera){
       origin.z+=z*cos(heading)-x*sin(heading)
       origin.y+=eyeY*cos(lean)*cos(pitch)-eyeZ*sin(pitch)
     }else origin.y+=chassis?vehicleStats[me.kind].height*.51:wide?1.18:seated?firstPerson?upright?1.426:1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
+    if(lock)origin.y+=(mount.y+3.65-origin.y)*lock
     const alive=me.hp!==0
     const reset=!mode||!frame&&(!!mount&&ride!==me.vehicle||pivot.distanceToSquared(origin)>25)||alive&&!wasAlive||seated&&ride===me.vehicle&&wasRear!==rear
     wasAlive=alive
@@ -731,6 +737,11 @@ export function followCamera(camera){
         to=mode.slice()
       }
     }
+    if(lock){
+      const blend=lock*transit,reach=min(23,max(6,mount.z-116))*cos(pitch)
+      walkArm.set(-sin(yaw)*reach,min(-34.55-origin.y,4.6-7*sin(pitch)),-cos(yaw)*reach)
+      arm.lerp(walkArm,blend)
+    }
     // Lift the requested camera point first so that the hard and soft
     // checks both use the final ray, including at steep upward pitches.
     if((kind==='sub'||kind==='kraken'||me.transit)&&origin.y<0&&(!frame||transit>.24)){
@@ -755,7 +766,9 @@ export function followCamera(camera){
     else{
       const {hard,soft}=wallRange(origin,arm,length,poles,eye?easePhase(transit,.18,.9):0,
         riderEye[me.kind]&&seated&&!firstPerson?(frame?easePhase(frame.phase,0,.245):1):0)
-      const desired=soft/length
+      // The standard wide street clearance cone sees both walls here.
+      // Blend to the real swept limit, retaining the lens safety margin.
+      const desired=(soft+(hard-soft)*lock*transit)/length
       const response=stealthTransfer?(desired<range?37.14:7.43):(desired<range?26:5.2)
       range=reset?desired:min(hard/length,range+(desired-range)*(1-Math.exp(-dt*response)))
     }

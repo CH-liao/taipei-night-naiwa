@@ -408,3 +408,28 @@ test('driver and passenger can board, check behind from both views and exit thro
     assert.ok(Math.abs(camera.position.z-(view.pos.z-axis.z*3.92))<1e-6)
   }
 })
+
+test('Kraken clears the dock lintel in chase view and extends to sea without hiding its hull',()=>{
+  const camera=new PerspectiveCamera(65,16/9,.035,330),follow=followCamera(camera),cars=new Map()
+  const v={id:'cabyss',kind:'kraken',x:-1455,y:-43,z:125,hp:2400,yaw:0,bank:0,speed:0,seats:['p1',null]}
+  const craft=new Map([[v.id,v]]),me={id:'p1',vehicle:v.id,kind:v.kind,hp:100,seat:0,weapon:0}
+  const view={yaw:0,pitch:-.12}
+  const step=()=>follow(cameraAnchor(cars,me,view,craft),me,view,cars,1/60,craft)
+  for(let i=0;i<=220;i++){
+    v.z=125+i/4
+    const rig=step(),lens=camera.position
+    if(v.z<=160){
+      assert.equal(rig.exterior,null)
+      assert.ok(lens.z>115.25&&lens.z<v.z-8)
+      assert.ok(lens.y>v.y+7.5&&lens.y< -34)
+    }
+    assert.ok(lens.distanceTo(rig.origin)<=cameraLimit(rig.origin,lens.clone().sub(rig.origin).normalize(),[],v)+.001)
+  }
+  assert.ok(camera.position.z<v.z-23&&camera.position.y> -34)
+  v.z=125
+  view.yaw=Math.PI/2
+  for(let i=0;i<40;i++)step()
+  assert.ok(camera.position.x> -1463.5)
+  view.settings={firstPerson:true}
+  assert.equal(step().firstPerson,true)
+})
