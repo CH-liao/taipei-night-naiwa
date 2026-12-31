@@ -802,7 +802,7 @@ window.addEventListener('wheel',e=>{
     e.preventDefault()
     if(view.bombSight||!mountedStep(e))return
     coax=!coax
-    notify(missileMode(body.kind,coax)?'追蹤導彈 · 自動鎖定玩家載具，左鍵發射':gunOf({...body,coax}).name+' · 左鍵開火')
+    notify(missileMode(body.kind,coax)?'追蹤導彈 · 自動鎖定玩家或陪練的載具，左鍵發射':gunOf({...body,coax}).name+' · 左鍵開火')
     input()
     return
   }

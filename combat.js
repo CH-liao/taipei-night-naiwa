@@ -607,7 +607,7 @@ export class Combat {
     const protectedPeer = p => p && (p.jam || (pilot.team && pilot.team === p.team))
     return a.seats.some(id=>{
       const occupant=this.players.get(id)
-      return occupant?.hp&&!occupant.bot&&!occupant.role&&occupant!==pilot&&occupant.vehicle===a.id&&occupant._?.offlineSince===undefined
+      return occupant?.hp&&!occupant.role&&occupant!==pilot&&occupant.vehicle===a.id&&occupant._?.offlineSince===undefined
     })&&!a.seats.some(id=>protectedPeer(this.players.get(id)))
   }
 

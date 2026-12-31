@@ -672,7 +672,7 @@ export function hud(me,state,room,view){
   const sight=$('targeting'),show=!!(me.hp&&!me.transfer&&!me.rideGun&&guided(car?.kind)&&car.coax)
   if(sight.hidden===show)sight.hidden=!show
   if(show){
-    const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'% · 可直射':'搜尋玩家載具 · 左鍵直射'
+    const line=car.lock>=1?(car.gunWait?'已鎖定　等待裝填':'已鎖定　左鍵發射'):car.target?'鎖定 '+Math.floor(car.lock*100)+'% · 可直射':'搜尋玩家或陪練的載具 · 左鍵直射'
     if(sight.lastChild.textContent!==line)sight.lastChild.textContent=line
   }
   if(scopedRifle(me,view))hint=scopePower(view).toFixed(1)+'×　'+(view.thermal?'熱成像':'光學')+'　滾輪變倍　E 切換'

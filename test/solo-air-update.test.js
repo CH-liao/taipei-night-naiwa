@@ -14,57 +14,64 @@ import {projectileTrails} from '../public/projectile-trails.js'
 const dt=1/30
 const jetTimes={jet:3.467,mirage:3.767,stealth:3.8,vtol:3.333}
 const speeds={jet:197.064,mirage:197.064,stealth:197.064,vtol:197.064,hoverbike:32.76,hovercar:26.46,skycar:51.66}
-for(const [kind,speed] of Object.entries(speeds))test(kind+' · automatic seeker, human occupants only and manual reload',()=>{
-  const w=new World(),pilot=w.add('p','pilot'),other=w.add('q','rival')
-  const spawn=(kind,z,i)=>Object.assign(parkedCraft({kind,x:400,y:110,z,yaw:0},i),{grounded:false,extension:1,rpm:1})
-  const v=spawn(kind,-940,1),target=spawn('heli',-878,2)
-  w.craft=[v,target];w.npcs=[];w.vehicles=[];w.actors=[pilot,other]
-  w.board(pilot,v,0,true)
-  const step=(coax,fire=false,aim=false)=>{
-    w.time+=dt
-    w.input('p',{yaw:0,pitch:0,coax,fire,aim})
-    stationStep(w,v,w.craft,dt)
-    w.flightLock(v,pilot,w.craft,dt)
-  }
-  for(let i=0;i<5;i++)step(true)
-  assert.equal(v.target,null)
-  w.board(other,target,0,true)
-  for(const field of ['bot','role']){
-    other[field]=true
+for(const [kind,speed] of Object.entries(speeds))for(const mode of ['human','vehicle','ground']){
+  test(kind+' · automatic seeker, '+mode+' opponent and manual reload',()=>{
+    const w=new World(),pilot=w.add('p','pilot')
+    if(mode!=='human')w.act(pilot.id,'spawnBot',mode)
+    const other=mode==='human'?w.add('q','rival'):[...w.bots.values()][0].p
+    if(mode!=='human')assert.equal(other.bot,mode)
+    const spawn=(kind,z,i)=>Object.assign(parkedCraft({kind,x:400,y:110,z,yaw:0},i),{grounded:false,extension:1,rpm:1})
+    const v=spawn(kind,-940,1),target=spawn('heli',-878,2)
+    w.craft=[v,target];w.npcs=[];w.vehicles=[];w.actors=[pilot,other]
+    w.board(pilot,v,0,true)
+    const step=(coax,fire=false,aim=false)=>{
+      w.time+=dt
+      w.input('p',{yaw:0,pitch:0,coax,fire,aim})
+      stationStep(w,v,w.craft,dt)
+      w.flightLock(v,pilot,w.craft,dt)
+    }
+    for(let i=0;i<5;i++)step(true)
+    assert.equal(v.target,null)
+    w.board(other,target,0,true)
+    other.role='driver'
     step(true)
     assert.equal(v.target,null)
-    delete other[field]
-  }
-  step(false,false,true)
-  assert.equal(v.target,null)
-  const ticks=fighter(kind)?2:3
-  for(let i=1;i<=ticks;i++){
+    delete other.role
+    step(false,false,true)
+    assert.equal(v.target,null)
+    const ticks=fighter(kind)?2:3
+    for(let i=1;i<=ticks;i++){
+      step(true)
+      assert.equal(v.target,target.id)
+      assert.equal(v.lock===1,i===ticks)
+    }
+    step(true,true)
+    const missile=w.projectiles[0]
+    assert.equal(missile.target,target.id)
+    assert.equal(missile._.missile.speed,speed)
+    assert.equal(w.boltStep(missile,dt),true)
+    assert.equal(missile.target,target.id)
+    assert.equal(v.rounds,7)
+    step(false)
+    assert.equal(v.target,null)
+    w.act('p','reload')
+    assert.equal(v.rounds,7)
     step(true)
-    assert.equal(v.target,target.id)
-    assert.equal(v.lock===1,i===ticks)
-  }
-  step(true,true)
-  const missile=w.projectiles[0]
-  assert.equal(missile.target,target.id)
-  assert.equal(missile._.missile.speed,speed)
-  assert.equal(v.rounds,7)
-  step(false)
-  assert.equal(v.target,null)
-  w.act('p','reload')
-  assert.equal(v.rounds,7)
-  step(true)
-  w.act('p','reload')
-  assert.deepEqual([v.rounds,v.gunWait,v.gunSpan],[0,3,3])
-  for(let i=0;i<89;i++)step(true)
-  assert.equal(v.rounds,0)
-  step(true)
-  assert.equal(v.rounds,8)
-  target.seats[0]=null
-  step(true)
-  assert.equal(v.target,null)
-  w.boltStep(missile,dt)
-  assert.equal(missile.target,null)
-})
+    w.act('p','reload')
+    assert.deepEqual([v.rounds,v.gunWait,v.gunSpan],[0,3,3])
+    for(let i=0;i<89;i++)step(true)
+    assert.equal(v.rounds,0)
+    step(true)
+    assert.equal(v.rounds,8)
+    other.vehicle=null
+    assert.equal(w.canLock(pilot,target),false)
+    target.seats[0]=null
+    step(true)
+    assert.equal(v.target,null)
+    w.boltStep(missile,dt)
+    assert.equal(missile.target,null)
+  })
+}
 
 for(const [kind,before] of Object.entries(jetTimes))test(kind+' · rollout, flare, air cannon trajectory and field of fire',()=>{
   const v=parkedCraft({kind,x:400,y:0,z:-940,yaw:Math.PI/2},1)
