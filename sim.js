@@ -7,6 +7,7 @@ import {sampleFields,fieldStep} from './experimental-craft.js'
 import {beginGates,finishGates} from './wormhole.js'
 import {explorationLife,visit,resortStep,waterRide,liftContact,liftPassenger} from './site-operations.js'
 import {poolAt,deepPool} from './public/exploration.js'
+import {scenicCrew,onPost} from './scenic-crew.js'
 import {amusementLife,easeIntoBay} from './park-life.js'
 import {watchDistrict} from './east-watch.js'
 
@@ -234,6 +235,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     }
     this.regionalLife=airportOperations(this,npc,cityLife(this,npc,car,atPath),airportRandom)
     this.amusement=amusementLife(this,npc,car)
+    this.scenery=scenicCrew(this,npc)
     this.visitSites=explorationLife(this,npc,car,airportRandom)
     this.watch=watchDistrict(this,npc,car,airportRandom)
     this.fleetCrew=installCrew(this,npc,car,atPath)
@@ -2040,6 +2042,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
 
   npcSpawn(a) {
     const m = a._, home = m.home
+    if(m.stationary)return home
     if (m.car) {
       const v = this.vehicles.find(v => v.id === m.car)
       if (v?.hp && !v.seats[m.seat] && !v.roll && !v.sinking && !v._.owner) {
@@ -2106,6 +2109,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     this.watch()
     this.visitSites()
     this.amusement()
+    this.scenery()
     this.fleetCrew()
     endTrials(this)
     const firstEvent = this.events.length
@@ -2130,6 +2134,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if(a._.asleep)continue
       a.age += dt
       a.hit = down(a.hit, dt)
+      if(a._.stationary&&a._.tumble){delete a._.tumble;delete a.tumble}
       if(a.role&&a._.tumble)slideWalker(this,a,dt)
       if(!a.role){
         const held=a.weapon===WEAPON.GATLING&&a._.input.fire&&a.hp&&!a.reload&&!a.vehicle&&!a.bail&&
@@ -2149,7 +2154,8 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
         if (!a._.tumble && a.age<1.6 && !a.waitingSpawn) this.slideDownhill(a,dt)
         a.respawn = down(a.respawn, dt)
         if (!a.respawn) this.revive(a)
-      } else if (a.role) {if(!a._.tumble)this.npcStep(a, dt)}
+      } else if(a._.stationary)onPost(this,a,dt)
+      else if (a.role) {if(!a._.tumble)this.npcStep(a, dt)}
       else {
         const before=a.reload
         this.playerStep(a,dt)

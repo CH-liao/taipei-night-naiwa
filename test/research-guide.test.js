@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
-import {guideText} from '../public/research-guide.js'
+import {guideText,researchLiftHint} from '../public/research-guide.js'
 import {vehicleActionTarget} from '../public/rules.js'
 import {labHint} from '../public/eclipse.js'
 
@@ -78,4 +78,27 @@ test('returning to the director after gaining access cannot restart the timed ba
   w.act(p.id,'use')
   assert.ok(!p.nextLab&&p.pass)
   assert.match(w.events.at(-1).text,/已有 B4 權限/)
+})
+
+test('arrival hints distinguish leaving a lift from riding through the target floor',()=>{
+  const lift={x:1560,z:-1407,y:14}
+  assert.match(researchLiftHint({y:7},lift),/離梯.*續乘至 3F/)
+  assert.equal(researchLiftHint({y:7,pass:true},lift),undefined)
+  assert.match(researchLiftHint({y:-65,pass:true},{...lift,y:22}),/離梯.*屋頂/)
+  assert.match(researchLiftHint({y:-43},null,['floor']),/離梯.*返回 B1/)
+  assert.equal(researchLiftHint({y:-31},null,['floor']),undefined)
+})
+
+test('the moving turn marker never reports its look-ahead as the distance to the dock',()=>{
+  const craft=new Map([['cabyss',{generation:1,hp:2400,x:-1455,y:-43,z:125}]])
+  const p={x:-1530,z:94,y:-43,hp:100,clearance:1}
+  for(const x of [-1530,-1525,-1515,-1490]){
+    Object.assign(p,{x,z:x===-1530?94:100})
+    const msg=guideText(p,2,craft,Math.PI,false)
+    assert.ok(msg.endsWith(Math.ceil(Math.hypot(x+1461,p.z-125))+' m'),msg)
+  }
+  craft.get('cabyss').drain=5
+  Object.assign(p,{vehicle:'cabyss',kind:'kraken',x:-1455,z:125})
+  assert.match(guideText(p,3,craft,0),/排水離艇中/)
+  assert.match(guideText(p,6,craft,0),/W 駛向南側船閘/)
 })

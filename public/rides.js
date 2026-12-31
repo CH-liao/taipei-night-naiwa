@@ -95,7 +95,7 @@ export function ridePose(id,t,seat=0){
     const a=turn*(seat/8+3*u)-3*sin(turn*u),rise=sin(PI*u)**2
     return {x:150+6.3*sin(a),z:-858+6.3*cos(a),y:.43+14*rise,yaw:a+PI/2,pitch:0,roll:-.22*rise}
   }
-  if(id==='drop')return {x:126,z:-841,y:.38+dropHeight(t),yaw:0,pitch:0,roll:0}
+  if(id==='drop')return {x:126+seat*1.66,z:-841,y:.38+dropHeight(t),yaw:0,pitch:0,roll:0}
   if(id==='coaster'){
     const u=trailing(angleAt(t),seat*3.22),p=curve(u)
     p.roll=bank(u,p.y)

@@ -2,7 +2,7 @@
 // wander off the tour and rejoin from either side of a partition.
 import {vehicleActionTarget} from './rules.js'
 import {structureWalls} from './site-layout.js'
-import {labAction,consoles,inPrototypeBay} from './eclipse.js'
+import {labAction,consoles,inPrototypeBay,atVoidBerth} from './eclipse.js'
 import {interact} from './abyss.js'
 import {stopAt,inShaft} from './exploration.js'
 const {abs,hypot,round,ceil,floor}=Math
@@ -83,7 +83,9 @@ function route(p,y,x,z,label,action,key='E'){
  if(!field||field.x!==x||field.z!==z||field.y!==y||field.open!==open)field=build(y,x,z,open)
  const aim=field.next(p)
  if(!aim)return {level,label:'退回走道 · '+label}
- return {level,label,x:aim.x,z:aim.z,corner:aim.x!==x||aim.z!==z}
+ // The visible waypoint slides forward on long stretches of corridor.
+ // Report the fixed destination's distance, not the sliding look-ahead.
+ return {level,label,x:aim.x,z:aim.z,corner:aim.x!==x||aim.z!==z,direct:hypot(x-p.x,z-p.z)}
 }
 const consoleAt=(p,y,op,label)=>{
  const [,x,,z]=consoles.find(a=>a[0]===op)
@@ -93,7 +95,7 @@ const waitFor=(level,label)=>({level,label})
 function stock(v,level){
  if(!v)return
  if(!v.hp)return waitFor(level,v.respawn>0?'機庫重製中 · '+ceil(v.respawn)+' 秒':'等待機庫淨空')
- if(v.seats?.every(Boolean)||v.y> -38||v.x<0&&!near(v,-1455,125,3)||v.x>0&&!near(v,1628,-1444,30))
+ if(v.seats?.every(Boolean)||v.y> -38||v.x<0&&!near(v,-1455,125,3)||v.x>0&&!atVoidBerth(v))
    return waitFor(level,'載具已離庫或滿座 · 可自由探索')
 }
 function abyss(p,t,v,target){
@@ -101,7 +103,9 @@ function abyss(p,t,v,target){
  const action=interact(p)
  if(p.vehicle){
    if(p.kind==='kraken'&&p.z>=117&&p.y< -34&&!p.seat){
+     if(v?.drain>t)return waitFor('船塢','排水離艇中 · '+ceil(v.drain-t)+' 秒')
      if(v?.hatch>t)return waitFor('船塢','沿南向閘門駛出 · W 前進')
+     if(action?.[0]==='dock')return waitFor('船塢','W 駛向南側船閘')
      if(action?.[0]==='gate')return {level:'船塢',label:action[1],key:'E'}
      return waitFor('船塢','靠近南側船閘申請開啟')
    }
@@ -170,7 +174,7 @@ function eclipse(p,t,v,target){
      if(p.lab?.vaultEnd>t)return waitFor(level,'等待防爆門開啟')
      return consoleAt(p,y,'open','開啟機庫防爆門')
    }
-   if(!p.voidAccess||p.voidAccess!==v?.generation)return consoleAt(p,y,'wake','啟動虛空核心')
+   if(!p.voidAccess||p.voidAccess!==v?.generation)return consoleAt(p,y,'wake',v?.startEnd?'驗證本次登艦權限':'啟動虛空核心')
    if(p.startEnd>t)return waitFor(level,'向東看穿梭艦 · 解纜 '+ceil(p.startEnd-t)+' 秒')
    return route(p,y,1628,-1438.5,'登上穿梭艦',target===v,'F')
  }
@@ -193,6 +197,14 @@ export function researchStep(p,t,craft,target){
  if(p.x>1455&&p.z< -1388)return eclipse(p,t,craft?.get?.('cclassified'),target??(p.y< -60&&craft?vehicleActionTarget(p,[],craft,new Map()):null))
  if(p.x< -1435&&p.x> -1631)return abyss(p,t,craft?.get?.('cabyss'),target??(p.y< -38&&craft?vehicleActionTarget(p,[],craft,new Map()):null))
 }
+// Keep the optional onward ride discoverable without sending visitors who
+// have reached their objective straight back into the lift.
+export function researchLiftHint(p,stop,access){
+ if(stop?.x===1560&&stop.z===-1407&&((!p.pass&&p.y===7)||(p.pass&&p.y===-65)))
+   return '任務樓層已到 · 沿箭頭離梯　E 續乘至 '+names.get(stop.y)
+ if(access?.[0]==='floor'&&p.y===-43)
+   return '已到培養艙 · 沿箭頭離梯　E 返回 B1'
+}
 export function guideText(p,t,craft,yaw,target){
  const g=researchStep(p,t,craft,target)
  if(!g)return ''
@@ -200,5 +212,7 @@ export function guideText(p,t,craft,yaw,target){
  if(g.x==null)return prefix+(g.key?g.key+'　':'')+g.label
  const a=Math.atan2(g.x-p.x,g.z-p.z)-(yaw??p.yaw)
  const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(round(-a*4/Math.PI)%8+8)%8]
- return prefix+g.label+'　'+arrow+' '+(g.corner?'轉角 ':'')+ceil(hypot(g.x-p.x,g.z-p.z))+' m'
+ const step=ceil(hypot(g.x-p.x,g.z-p.z))
+ const distance=g.corner?(step<=4?'轉角 '+step+' m · ':'繞行 · ')+'直距 '+ceil(g.direct)+' m':step+' m'
+ return prefix+g.label+'　'+arrow+' '+distance
 }

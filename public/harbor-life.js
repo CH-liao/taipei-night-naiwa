@@ -1,23 +1,9 @@
 import * as T from 'three'
-import {makeFrog} from './frog.js'
 import {waters,limit,left,right,west,mouth,island} from './world-coast.js'
 
-// Background traffic shares the city clock. No extra network bodies or target locks.
-export const sailings=[]
-for(const [i,w] of waters.entries()){
-  const across=w.w>w.d,count=Math.ceil(Math.max(w.w,w.d)/240)
-  for(let j=0;j<count;j++){
-    const side=(j+.5)/count-.5
-    sailings.push({x:w.x+(across?w.w*side:0),z:w.z+(across?0:w.d*side),
-      rx:Math.min(88,across?w.w/count*.38:w.w*.22),rz:Math.min(88,across?w.d*.22:w.d/count*.38),
-      sail:i===0&&j%2===0,water:w,phase:i*7+j*2.4,liner:(i+j)%3===1&&i!==0&&w.w>100})
-  }
-}
-export function passage(lane,time){
-  const t=lane.phase+time*(lane.liner?.064:.091)
-  return {x:lane.x+lane.rx*Math.cos(t),z:lane.z+lane.rz*Math.sin(t),
-    yaw:Math.atan2(-lane.rx*Math.sin(t),lane.rz*Math.cos(t))}
-}
+// The hull is scenic. Sailors are room actors when a viewer is nearby.
+import {sailings,boatPose} from './river-traffic.js'
+export {sailings,passage} from './river-traffic.js'
 function batch(scene,n){
   const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),n)
   mesh.frustumCulled=false
@@ -39,7 +25,7 @@ function batch(scene,n){
   }
 }
 export function harborLife(scene){
-  // Reuse the physical NPC rig for the crew on the existing scenic routes.
+  // Keep the sail mesh locally cached. The actor pool draws the crew.
   const yachts=new Map()
   function yacht(lane){
     const group=new T.Group()
@@ -54,15 +40,8 @@ export function harborLife(scene){
     cloth.setAttribute('position',new T.Float32BufferAttribute(points,3))
     cloth.computeVertexNormals()
     group.add(new T.Mesh(cloth,new T.MeshLambertMaterial({color:0xfff1d0,side:T.DoubleSide})))
-    const crew=['mouse','pink'].map((form,i)=>{
-      const n=makeFrog('ped',i,'sailor')
-      n.position.set(i?.68:-.62,.75,i?-2.23:1.46)
-      n.rotation.y=i?-.4:.38
-      group.add(n)
-      return {n,form}
-    })
     scene.add(group)
-    const boat={group,crew}
+    const boat={group}
     yachts.set(lane,boat)
     return boat
   }
@@ -86,35 +65,18 @@ export function harborLife(scene){
     for(const {group} of yachts.values())group.visible=false
     for(const lane of sailings){
       if(Math.abs(lane.x-camera.x)>560||Math.abs(lane.z-camera.z)>560)continue
-      let {x,z,yaw}=passage(lane,time)
-      const s=Math.sin(yaw),c=Math.cos(yaw),size=lane.liner?1.65:1
-      // Give moving craft a berth without scaling the hull or crossing a quay.
-      const w=lane.water,margin=6*size
-      for(const v of state?.craft?.values()??[]){
-        if(Math.abs(v.x-x)>31||Math.abs(v.z-z)>31||v.y>7)continue
-        const dx=x-v.x,dz=z-v.z,dist=Math.hypot(dx,dz)
-        const push=(v.kind==='frigate'?23:11)+margin-dist
-        if(push<=0)continue
-        const offset=push/Math.max(.01,dist)
-        x=Math.max(w.x-w.w/2+margin,Math.min(w.x+w.w/2-margin,x+dx*offset))
-        z=Math.max(w.z-w.d/2+margin,Math.min(w.z+w.d/2-margin,z+dz*offset))
-      }
-      const k=size,y=waters[0].y+.052*Math.sin(time*1.7+lane.phase)
+      const {x,y,z,yaw}=boatPose(lane,time,state?.craft?.values()??[])
+      const s=Math.sin(yaw),c=Math.cos(yaw),k=lane.liner?1.65:1
       const part=(u,h,w,a,b,d,tint,turn=0)=>boats.add(x+k*(c*u+s*w),y+h*k,z+k*(c*w-s*u),a*k,b*k,d*k,tint,yaw+turn)
       const paint=lane.liner?0x0c5372:lane.phase%3>1?0xc95028:0x137467
       part(0,.16,-.3,2.52,.97,6.42,paint)
       part(0,.67,-.3,2.59,.12,6.44,0xf0e0ba)
       for(let i=0;i<4;i++)part(0,.29,3.09+i*.33,2.46-i*.52,.88,.36,paint)
       if(lane.sail){
-        const {group,crew}=yachts.get(lane)??yacht(lane)
+        const {group}=yachts.get(lane)??yacht(lane)
         group.visible=true
         group.position.set(x,y,z)
         group.rotation.set(.024*Math.sin(time*1.72),yaw,.061*Math.cos(time+lane.phase),'YXZ')
-        const range=Math.hypot(camera.x-x,camera.z-z)
-        for(const {n,form} of crew){
-          n.visible=range<105
-          if(n.visible)n.userData.update({role:'ped',hp:100,age:time,form,action:time%14<2?'wave':'survey'},time,.033,range)
-        }
         part(0,4.3,0,.066,7,.066,0x384b52)
         part(.24,7.57,0,.55,.31,.07,0xe96924)
         for(const u of [-1,1]){

@@ -6,6 +6,10 @@ export function craneBaseX(side,row){
   return 1628+side*(side<0&&row===1?20:16)
 }
 export const berth={kind:'voidwalker',x:1628,y:-65,z:-1444,yaw:0}
+// A second visitor may authenticate at the console while the pilot waits.
+// A ship already moving through the hangar is no longer at the console berth.
+export const atVoidBerth=v=>!!v?.hp&&!v.seats?.every(Boolean)&&
+ Math.hypot(v.x-berth.x,v.z-berth.z)<=3&&Math.abs(v.y-berth.y)<=2
 export const inVault=(x,z)=>Math.abs(x-berth.x)<32&&Math.abs(z-berth.z)<34
 export const inTube=(x,z)=>Math.abs(x-berth.x)<12&&z>=-1411&&z< -1330
 export const phaseNames=['身分確認','啟動警示','供能纜線脫離','維修臂收回','磁力鎖釋放','虛空核心點火','反轉環加速','發射井展開']
@@ -105,12 +109,13 @@ export function labAction(p){
 export const scanGates=[1576,1580,1584]
 export const scanHeight=(i,t)=>1.62+.49*Math.sin(t*2.2+i*2.1)
 export const inScanLane=p=>p.hp>0&&!p.vehicle&&p.y>=-8.1&&p.y< -3&&p.x>=1571&&p.x<=1589&&Math.abs(p.z+1415)<2.5
-export function labHint(p,time){
+export function labHint(p,time,v){
  if(inScanLane(p))return '雷射試場 · 西側藍線起跑，蹲下等光柵升高，再向東穿越三道光柵'
 
 
  if(p.y< -50&&inVault(p.x,p.z)){
   if(p.startEnd>time)return phaseNames[Math.max(0,8-Math.ceil(p.startEnd-time))]+' · '+Math.ceil(p.startEnd-time)+' 秒'
+  if(p.vehicle&&p.seat)return '副駕席 · 等待駕駛發射　F 離座'
   if(p.vehicle)return 'Ctrl 垂直發射　W 水平通道　E 空間發射門'
  }
  const q=labAction(p)
@@ -121,7 +126,9 @@ export function labHint(p,time){
  if(q?.[0]==='badge'&&!(p.nextLab==='badge'&&p.taskEnd>time))return '先到南側辦公室讀取主管行程'
  if((q?.[0]==='open'||q?.[0]==='wake')&&!p.pass)return '需要權限 · 2F 主管辦公室／B3 解鎖／B4 破鎖'
  if(q?.[0]==='open'&&p.lab?.vaultOpen)return '防爆門已開 · 沿金色地線進入'
- if(q?.[0]==='wake'&&p.voidAccess)return '已完成解纜 · 走近穿梭艦按 F'
+ if(q?.[0]==='wake'&&v&&!atVoidBerth(v))return '穿梭艦已離庫、滿座或重製中'
+ if(q?.[0]==='wake'&&p.voidAccess&&(!v||v.generation===p.voidAccess))return '已完成解纜 · 走近穿梭艦按 F'
+ if(q?.[0]==='wake'&&v?.startEnd)return 'E 驗證本次登艦權限'
  if(q?.[0]==='line'){
    if(p.lab?.line>time)return '組裝進度 · '+Math.ceil(p.lab.line-time)+' 秒'
    if(p.lab?.queued)return '組裝完畢 · 等待原型機庫淨空及補機時間'

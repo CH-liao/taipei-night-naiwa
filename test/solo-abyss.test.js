@@ -4,7 +4,7 @@ import {wakeProjection} from '../public/abyss-exhibits.js'
 import {games} from '../public/venue-games.js'
 import {stopAt} from '../public/exploration.js'
 import {WEAPON} from '../public/arsenal.js'
-import {trialTarget,abyssLocation,bayX,labs,floors} from '../public/abyss.js'
+import {trialTarget,abyssLocation,bayX,labs,floors,deckStations,interact} from '../public/abyss.js'
 import {validProfile} from '../profile-validation.js'
 import {isMelee,isThrowable,reserveLimit} from '../public/arsenal.js'
 import test from 'node:test'
@@ -222,6 +222,16 @@ test('B3 armory respects magazine limits, thrown stacks, profile format and 40 s
     assert.equal(slot.reserve,top,String(k))
   }
   assert.ok(valid())
+})
+
+test('platform equipment has solid cabinets without closing the approach or the lift well',()=>{
+  assert.equal(deckStations.length,2)
+  for(const {x,y,z} of deckStations){
+    assert.ok(!moveBody({x,y,z},0,0,.48,1.75))
+    const approach={x:-1528,y,z}
+    assert.ok(moveBody(approach,0,0,.48,1.75))
+    assert.equal(interact(approach)[0],z===32?'gear':'lift')
+  }
 })
 
 test('passengers clear the platform, observation windows and every floor slab throughout transit',()=>{

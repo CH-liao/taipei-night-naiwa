@@ -17,6 +17,13 @@ export const parkIndustryLabels=[ticket,server,guard,...menus,...Object.values(p
 
 export function installParkIndustry({solid,decor}){
   const reserve=[]
+  // Counter, closed back, fascia and side panels leave the actual window open.
+  function booth(style,x,z,w,d,h){
+    body(style,x,z,w,d,.92,h-.92)
+    body(style,x,z-d/2+.09,w,.18,h-2.11,1.19)
+    for(const side of [-1,1])body(style,x+side*(w/2-.07),z,.14,d,h-2.11,1.19)
+    return body(style,x,z,w,d,1.19)
+  }
   function keep(x,z,w,d){reserve.push({x,z,w,d})}
   function feature(part,x,z,b,extra={}){
     const a={kind:'parkIndustry',zone:z>0?'industry':'parkland',part,x,z,y:b?.base??0,b,...extra}
@@ -147,7 +154,7 @@ export function installParkIndustry({solid,decor}){
   feature('arch',arch.x,arch.z,segments[0],{segments})
   for(const s of [-1,1]){
     const x=-12+s*12
-    feature('ticket',x,-693,body('ticketBooth',x,-693,4.7,3.2,3.9),{text:ticket})
+    feature('ticket',x,-693,booth('ticketBooth',x,-693,4.7,3.2,3.9),{text:ticket})
     for(let i=0;i<10;i++){
       const u=-12+s*7,z=-690-8.6*i
       feature('paving',u,z,null,{i})
@@ -180,7 +187,7 @@ export function installParkIndustry({solid,decor}){
   keep(x,z,24,24)
   for(const [i,[x,z]] of [[-48,-744],[-35,-762],[5,-815],[123,-824],[121,-884],[26,-882],
     [12,-745],[28,-745],[-44,-820],[-20,-820],[76,-820],[92,-820],[52,-880],[68,-880],[149,-874],[165,-874]].entries()){
-    feature('stall',x,z,body('parkCart',x,z,4.2,2.86,3.6),{i,text:menus[i]})
+    feature('stall',x,z,booth('parkCart',x,z,4.2,2.86,3.6),{i,text:menus[i]})
     keep(x,z+1,6,7)
   }
   // Link the rides, booths, and north gardens with continuous terrazzo.

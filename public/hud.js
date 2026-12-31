@@ -1,4 +1,4 @@
-import {guideText} from './research-guide.js'
+import {guideText,researchLiftHint} from './research-guide.js'
 import {gameHint} from './venue-games.js'
 import {krakenArms} from './kraken.js'
 import {interact,abyssLocation} from './abyss.js'
@@ -705,14 +705,15 @@ export function hud(me,state,room,view){
   const stop=stopAt(me),access=interact(me)
   if($('researchStep'))update('researchStep',keyHint(options.keys,guideText(me,room.tick/30,state.craft,view?.yaw,nearCar||false)))
   if(stop)hint=stop.activity?gameHint(stop,me,room.tick/30):'E '+stop.label+(stop.entrance||stop.bath||stop.exit||stop.ride||stop.activity||stop.hangar||stop.x===1560&&stop.z===-1407?'':' · 左側出口')
-  if(!stop)hint=labHint(me,room.tick/30)??hint
+  if(!stop)hint=labHint(me,room.tick/30,state.craft?.get?.('cclassified'))??hint
   if(access){
     const k=state.craft.get('cabyss')
     if(access[0]==='release'&&me.clearance&&me.clearance===k?.generation)
       hint=k.waking>room.tick/30?'機庫已認證 · 正在解纜':'已認證 · 沿金線到船塢按 F'
     else hint=(access[0]==='sub'?'可選路線 · ':'')+'E '+access[1]
   }
-    if(nearCar?.roll&&!me.attraction)hint='F　扶正車身'
+  hint=researchLiftHint(me,stop,access)??hint
+  if(nearCar?.roll&&!me.attraction)hint='F　扶正車身'
   if(me.transit)hint=({dive:'W 沿導索下潛　S 折返　放開停留',tube:'W 沿導索撤離　S 折返　放開停留',podReady:'E 發射逃生艙',afloat:'E 離艙登上海面平台',gangway:'踏上接駁梯'})[me.transit.type]??me.transit.ride??(me.transit.type==='winch'?'維修井 · 吊籠運轉中':'深淵計畫 · 運送中')
     if(me.flood&&!access)hint='觀景窗進水 · 南側兩端關閥 '+(me.valves===3?2:me.valves?1:0)+'/2　'+me.flood+' 秒後修復'
     const t=me.transfer
@@ -720,7 +721,15 @@ export function hud(me,state,room,view){
   const label=t?.out?'離開載具':t?.route&&elapsed<t.route.seconds?'繞至駕駛側':
     t?.victim&&elapsed<pullAt(t,1)?'拉出駕駛':'登上載具'
   const transition=t?`${label}　${Math.max(0,t.duration+t.start-room.tick/30).toFixed(1)} 秒`:null
-  update('prompt',!me.hp?'':transition||keyHint(options.keys,car?(access?'E '+access[1]:labHint(me,room.tick/30)??guidance):hint))
+  if(car){
+    hint=access?'E '+access[1]:labHint(me,room.tick/30,state.craft?.get?.('cclassified'))??guidance
+    if(me.kind==='kraken'&&access){
+      if(car.drain>room.tick/30)hint='排水中 · 等待離艇'
+      else if(access[0]==='dock')hint='W 駛向船閘　E 返港排水下艇'
+      else if(access[0]==='gate'&&car.hatch>room.tick/30)hint='船閘已開 · W 前進'
+    }
+  }
+  update('prompt',!me.hp?'':transition||keyHint(options.keys,hint))
   if(!view)map($('mini'),state,me,false,room,view)
   if(panel.open&&$('map'))map($('map'),state,me,true,room)
   if(panel.open){

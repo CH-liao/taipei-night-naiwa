@@ -1,10 +1,38 @@
 import {platformExterior,pressureShell} from './site-exteriors.js'
 import {chamber,workbench} from './abyss-exhibits.js'
 import * as T from 'three'
-import {transitStops,cabinFurniture} from './abyss.js'
+import {transitStops,cabinFurniture,deckStations} from './abyss.js'
 const {sin,cos,PI}=Math
 const navy=0x102338,steel=0x466580,ice=0xb3cbda,teal=0x37e0d2,orange=0xff9848,red=0xfc5661,blue=0x2978b9
 const glass=new T.MeshBasicMaterial({color:0x459fb6,transparent:true,depthWrite:false,opacity:.14,side:T.DoubleSide})
+function deckStation({x,y,z,w,h,d,label},{box,detail,round,light,panel}){
+  const dive=z===32,accent=dive?orange:teal
+  box(x,y+h/2,z,w,h,d,navy)
+  for(const level of [.12,2.08,2.63])box(x,y+level,z,w+.04,.14,d+.05,steel)
+  for(const s of [-1,1]){
+    const front=z+s*.48
+    panel(x,y+2.36,front,1.68,.37,label,s<0?PI:0)
+    light(x,y+2.67,front,1.51,.048,.048,accent)
+    if(dive){
+      for(const offset of [-.51,0,.51]){
+        round(x+offset,y+1,z+s*.46,.34,1.37,.34,ice)
+        for(const level of [.54,1.43])detail(x+offset,y+level,z+s*.62,.37,.11,.07,orange)
+        detail(x+offset,y+1.79,front,.15,.22,.18,steel)
+        detail(x+offset,y+1.91,front,.29,.07,.17,red)
+      }
+    }else{
+      detail(x,y+1.34,front,1.5,1.16,.07,steel)
+      detail(x,y+1.34,z+s*.53,1.39,1.04,.06,navy)
+      for(let i=0;i<3;i++){
+        light(x-.22,y+1.64-.31*i,z+s*.58,.89,.07,.04,i?blue:teal)
+        light(x+.48,y+1.64-.31*i,z+s*.58,.13,.12,.04,i?ice:orange)
+      }
+      for(let j=0;j<4;j++)detail(x,y+.33+.09*j,front,1.34,.04,.07,steel)
+    }
+    detail(x+s*.85,y+1.13,z,.11,1.91,.98,steel)
+    for(let j=0;j<3;j++)light(x-1.28-j*.19,y+.05,z+s*.61,.1,.04,.32,accent)
+  }
+}
 export function abyssArt(a,k,motion){
   const {x,y,z,w,d,pieces,label}=a
   const {box,detail,light,panel}=k
@@ -29,8 +57,13 @@ export function abyssArt(a,k,motion){
     }else box(...p)
   }
   for(const [u,h,v,text] of transitStops)if(h===y&&Math.abs(u-x)<w/2&&Math.abs(v-z)<d/2){
-    const offset=y<0?2.88:0
-    panel(u+offset,h+3.58,v-1.51,2.46,.47,text)
+    if(y<0){
+      const centre=u+(v===105&&u===-1530?4:2.88)
+      box(centre,h+3.58,v-1.58,2.58,.58,.1,navy)
+      for(const s of [-1,1])detail(centre+s*1.11,h+6.85,v-1.58,.05,6.04,.05,steel)
+      panel(centre,h+3.58,v-1.51,2.46,.47,text)
+      panel(centre,h+3.58,v-1.65,2.46,.47,text,PI)
+    }
     for(const side of [-1,1]){
       light(u+side*1.62,h+.037,v,.11,.06,3.45,teal)
       light(u,h+.037,v+side*1.64,3.32,.06,.115,teal)
@@ -38,6 +71,7 @@ export function abyssArt(a,k,motion){
   }
   if(y>0){
     platformExterior(a,k)
+    for(const station of deckStations)deckStation(station,k)
     detail(x+12,y+4.15,z+16,9.4,1.68,.38,navy)
     for(const s of [-1,1]){
       detail(x+12+s*2,y+3.24,z+16,.19,.49,.21,steel)

@@ -1414,7 +1414,7 @@ function* assembleView(canvas,options){
           const frame=a.transferPose
           const pulled=a.dragged&&cars.get(a.dragged.id)
           const drag=pulled&&driverPose(a.dragged,pulled,parkTime)
-          shade.visible=drag?drag.pull>.58:frame?frame.phase<.46:!a.vehicle&&!a.attraction&&key!=='projectiles'
+          shade.visible=drag?drag.pull>.58:frame?frame.phase<.46:!a.vehicle&&!a.attraction&&!a.rideId&&!a.sailing&&key!=='projectiles'
           let goal=self?pos:a,angle=self&&!seated?yaw:a.yaw||0
           if(frame){
             angle=frame.yaw
@@ -1434,12 +1434,12 @@ function* assembleView(canvas,options){
           }else if(key==='npcs'||key==='players'){
             m.rotation.x=m.rotation.z=0
           }
-          if(a.attraction){
-            goal=self?cabinPose:ridePose(a.attraction,parkTime,a.cabin)
+          if(a.attraction||a.rideId){
+            goal=self?cabinPose:ridePose(a.attraction||a.rideId,parkTime,a.cabin)
             angle=goal.yaw
             m.rotation.set(-goal.pitch,angle,goal.roll,'YXZ')
           }
-          const blend=a.attraction||self||track[key]||m.position.distanceToSquared(goal)>20?1:smooth
+          const blend=a.attraction||a.rideId||a.sailing||self||track[key]||m.position.distanceToSquared(goal)>20?1:smooth
           m.position.lerp(goal,blend)
           m.rotation.y=lerpAngle(m.rotation.y,angle,blend)
           if(key==='craft'||a.kind==='bolt'||a.web||a.bomb||a.plasma)m.rotation.set(-(a.pitch||0),angle,a.bank||0,'YXZ')

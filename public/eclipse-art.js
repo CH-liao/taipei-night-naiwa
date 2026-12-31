@@ -20,6 +20,67 @@ const plates={
 }
 export const labSigns=[...Object.values(plates),...areas.flatMap(a=>a.slice(1)),...consoles.map(q=>q[4])]
 const shell=0x1e2540,gold=0xe9b559,blue=0x54cff8,metal=0x526680,uv=0xaa7aff
+// Mount the launch diagrams on the actual bulkheads, clear of the flight
+// corridor (24 m wide, 14 m high). All pieces use the sector's shared batches.
+function vaultLining({x,y,z},{box,detail,light,panel,beam}){
+ const north=z-33.32,south=z+33.32
+ const inset=0x10162a,rail=0x384763
+ for(const side of [-1,1]){
+   const u=x+side*21.5
+   for(const [face,dir] of [[north,1],[south,-1]]){
+     const front=face+dir*.15
+     box(u,y+8,face,17,15.7,.19,rail)
+     box(u,y+8,front,15.9,14.52,.15,inset)
+     for(const offset of [-7.45,7.45]){
+       box(u+offset,y+8,front+dir*.11,.39,14.4,.16,metal)
+       for(let i=0;i<5;i++)light(u+offset,y+2+i*2.9,front+dir*.21,.16,1.85,.07,i===0?gold:blue)
+     }
+     for(let j=0;j<3;j++){
+       const p=u+(j-1)*4.51
+       box(p,y+4.36,front+dir*.08,4.22,6.4,.12,rail)
+       for(let i=0;i<6;i++)detail(p,y+2+i*.72,front+dir*.18,3.25,.33,.12,inset)
+       light(p,y+6.93,front+dir*.17,3.16,.085,.06,j===1?gold:uv)
+     }
+     // Leave the outside edges clear of the diagonal gantry columns
+     // as seen from the pilot's chase camera.
+     panel(u-side*1.15,y+12.65,front+dir*.13,9.5,1.13,side<0?plates.safety:plates.project,dir<0?PI:0,'gold')
+     for(let j=0;j<3;j++){
+       const tip=u+side*(1.4+j*1.57)
+       for(const s of [-1,1])beam(tip,y+9.63,tip+side*1.15,y+9.63+s*.86,front+dir*.21,.21,gold)
+     }
+   }
+   // The west wall contains the access door. Keep that central bay clear.
+   for(const dz of [-23,-12,0,12,23]){
+     if(side<0&&!dz)continue
+     const p=x+side*31.22
+     box(p,y+9,z+dz,.21,17.8,9.5,rail)
+     box(p-side*.16,y+9,z+dz,.2,16.65,8.56,inset)
+     for(let j=-2;j<=2;j++){
+       const h=3+2*Math.cos(j*1.6+dz)
+       light(p-side*.28,y+4+h/2,z+dz+j*1.14,.09,h,.48,j?blue:gold)
+     }
+     if(!dz)panel(p-side*.29,y+12,z,7.8,1.04,plates.safety,-side*PI/2)
+     else for(let i=0;i<4;i++)detail(p-side*.28,y+10+i*.71,z+dz,.08,.31,6.6,metal)
+   }
+   light(x+side*12.12,y+7,south-.08,.18,13.9,.12,blue)
+   for(let j=0;j<7;j++)light(x+side*12.23,y+.97+2*j,south-.16,.38,.44,.08,gold)
+ }
+ box(x,y+16.03,south,24.1,3.74,.28,rail)
+ panel(x,y+16.03,south-.18,19,2.14,plates.south,PI,'gold')
+ light(x,y+14.21,south-.16,24,.12,.09,blue)
+ // Orthographic phase-coil diagram opposite the pilot, aligned with the core.
+ box(x,y+8.3,north,24.8,16.5,.18,inset)
+ for(let i=0;i<32;i++){
+   const a=PI*i/16,b=a+PI/16
+   for(const r of [3.3,4.75]){
+     if(r>4&&i%8===7)continue
+     beam(x+r*cos(a),y+7+r*sin(a),x+r*cos(b),y+7+r*sin(b),north+.16,.19,r>4?metal:uv)
+   }
+   if(i%4===0)light(x+4.11*cos(a),y+7+4.11*sin(a),north+.22,.57,.57,.08,gold)
+ }
+ for(const s of [-1,1])for(let i=0;i<6;i++)light(x+s*(6+i),y+7,north+.16,.28,5.9-i*.86,.09,i===0?gold:blue)
+ panel(x,y+13.63,north+.18,18,1.55,plates.restricted,0,'gold')
+}
 function orbit(k,motion,x,y,z,r,i){
  const points=[]
  for(let j=0;j<48;j++){
@@ -77,6 +138,7 @@ export function labArt(a,k,motion){
   return
  }
  if(vault){
+  vaultLining(a,k)
   panel(1600,-59.4,-1448,7,1,plates.project)
   panel(1600,-60.6,-1448,7,1,plates.restricted)
   panel(1600,-61.8,-1448,7,1,plates.authorized)

@@ -1,4 +1,4 @@
-import {inScanLane,scanGates,scanHeight,trainingGates,demoClock,fieldMode,gravityNames as gravity,labAction,inVault,berth,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
+import {inScanLane,scanGates,scanHeight,trainingGates,demoClock,fieldMode,gravityNames as gravity,labAction,inVault,atVoidBerth,berth,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
 import {moveBody,seatPose,playerHeight} from './public/rules.js'
 const {hypot,abs,min,max}=Math
 import {simulations,atRange,rangeZ,targetX} from './public/flight-range.js'
@@ -165,15 +165,15 @@ export function eclipseUse(w,p,intent){
    break
   case 'wake':
    if(!p.pass)notice('需要 B4 通行權限')
-   else if(!v?.hp||v.seats.some(Boolean)||!inVault(v.x,v.z)||v.y> -56)notice('實驗艦已離庫或正在重製')
+   else if(!atVoidBerth(v))notice('穿梭艦已離庫、滿座或重製中')
    else{
     if(!v.startEnd){v.startEnd=t+8;w.labAlarm=t+12}
     p.startEnd=v.startEnd;p.voidAccess=v.generation
-    notice('驗證通過 · 依序解除八條供能纜線')
+    notice(v.startEnd>t?'驗證通過 · 依序解除八條供能纜線':'驗證通過 · 走近穿梭艦按 F 登乘')
    }
    break
   case 'launch':{
-   if(!v?.hp||p.vehicle!==v.id||v.startEnd>t||!v.startEnd)break
+   if(!v?.hp||p.vehicle!==v.id||p.seat!==0||v.startEnd>t||!v.startEnd)break
    const out={...v,x:berth.x,z:berth.z,y:58}
    if(!w.craftBayClear(out,[...w.craft,...w.vehicles],v)){notice('發射空域受阻');break}
    Object.assign(v,{x:out.x,z:out.z,y:out.y,grounded:false,warpSeq:(v.warpSeq||0)+1})

@@ -95,6 +95,11 @@ export const transitStops=[
  [-1610,-43,95,'魚雷試驗'],[1568,-26,-1434,'深淵計畫'],
  ...floors.map(h=>[-1530,h,105,'樓層升降梯'])
 ]
+// Two equipment cabinets east of the marked squares. Keep the well,
+// swimmer approach and the west helicopter pad free of posts.
+export const deckStations=transitStops.filter(([,y])=>y===.4).map(([x,y,z,label])=>({
+  x:x+3.6,y,z,label,w:1.8,d:.92,h:2.7
+}))
 // The car occupies the opening. Split the surrounding deck into fixed
 // solids so that passenger sweeps and camera rays use the same clear shaft.
 function shaft(b,w,d,cz,height,color,y,style){
@@ -129,6 +134,7 @@ export function buildAbyss(batch){
   const block=(x,z,w,d,h,label)=>batch({id:'abyss',x,z,w,d},h,label,0)
   const top=block(-1530,36,38,36,.4,'ABYSS-07 海洋研究平台')
   shaft(top,38,35,9,.44,deck,-.44,'deck')
+  for(const a of deckStations)top(a.x+1530,a.z-36,a.w,a.d,a.h,steel,0,'furniture')
   for(const s of [-1,1]){
     top(18.6*s,0,.45,35,1.2,ice)
     // Floating pontoons sit below the side rails and outside the lift channel.

@@ -31,6 +31,10 @@ function board(w,p,r,seat){
     return w.notice(p.id,'座位使用中，請等候下一班')
   }
   p._.lastBeat=-1;p._.stars=0
+  // Suppress the outgoing guest in this same snapshot, including when
+  // a queued player boards after the scenery tick.
+  const guest=w.npcs?.find(n=>n.rideId===r.id&&n.cabin===seat)
+  if(guest)guest._.asleep=true
   p.attraction=r.id;p.cabin=seat;p._.queueRide=null
   p.action='chair';p.age=0
   settle(p)
