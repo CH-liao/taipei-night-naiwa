@@ -29,6 +29,10 @@ function arrive(w,p,to){
 function transit(w,p,type,to,seconds,via){
   if(type==='escape'?!w.free(p,{...to},undefined,1.52,true):!safeSpot(w,p,to))return w.notice(p.id,'出口使用中')
   p.transit={type,to,via,from:pos(p.x,p.y,p.z),start:w.time,end:w.time+seconds}
+  if(type==='dive'||type==='tube'){
+    p._.guideRope={leg:0,offset:0,wet:p.swimming}
+    p._.input.z=0
+  }
   p.swimming=p.airborne=false
   p.speed=p.vy=0
 }
@@ -136,6 +140,42 @@ export function abyssUse(w,p){
   }
   return true
 }
+// Squeeze through the damaged conduit on a reversible guide rope. Only
+// the server advances the swimmer. Leg boundaries are real shaft bends.
+function swimRope(w,p,path){
+  const m=p._,r=m.guideRope,axis=m.input.z
+  const nodes=[path.from,...path.via,path.to]
+  p.action='swim';p.speed=0
+  if(!axis)return true
+  const a=nodes[r.leg],b=nodes[r.leg+1],len=hypot(b.x-a.x,b.y-a.y,b.z-a.z)
+  const next=min(len,max(0,r.offset+axis*.32))
+  const q={}
+  for(const k of ['x','y','z'])q[k]=a[k]+(b[k]-a[k])*next/max(.0001,len)
+  if(!moveBody({...q},0,0,.48,1.75,undefined,true)){
+    if(!(m.nextDive>w.time)){w.notice(p.id,'導管受阻 · 反向退回');m.nextDive=w.time+1}
+    return true
+  }
+  const returning=axis<0&&!next&&!r.leg
+  const leaving=axis>0&&next>=len&&r.leg===nodes.length-2
+  if((leaving||returning)&&!w.free(p,{...q},undefined,.48,returning&&r.wet)){
+    if(!(m.nextDive>w.time)){w.notice(p.id,'出口有人 · 稍候或折返');m.nextDive=w.time+1}
+    return true
+  }
+  r.offset=next
+  p.speed=9.6
+  Object.assign(p,q)
+  if(axis>0&&next>=len&&r.leg<nodes.length-2){r.leg++;r.offset=0;return true}
+  if(axis<0&&!next&&r.leg){
+    const before=nodes[--r.leg]
+    r.offset=hypot(a.x-before.x,a.y-before.y,a.z-before.z)
+    return true
+  }
+  if(axis>0?next<len:next>0)return true
+  if(axis<0&&r.wet)enterWater(w,p)
+  else if(!arrive(w,p,axis>0?path.to:path.from))return true
+  p.transit=null;m.guideRope=null;m.nextDive=w.time+.65
+  return true
+}
 function landPod(w,p){
   const dest=safeSpot(w,p,pos(p.x,.4,21))
   if(!dest){
@@ -157,6 +197,7 @@ export function diveStep(w,p){
     return true
   }
   if(!p.hp){p.transit=null;return false}
+  if(path.type==='dive'||path.type==='tube')return swimRope(w,p,path)
   const {from,to,via,start,end}=path
   if(path.type==='afloat'){
     p.y=to.y+.12*Math.sin((w.time-start)*2.4)
@@ -188,7 +229,7 @@ export function diveStep(w,p){
   const f=(w.time-start)/(end-start)*(points.length-1)
   const i=Math.floor(f),a=points[i],b=points[i+1],t=(f-i)**2*(3-2*(f-i))
   for(const key of ['x','y','z'])p[key]=a[key]+(b[key]-a[key])*t
-  p.action=path.type==='dive'||path.type==='tube'?'swim':'idle'
+  p.action='idle'
   return true
 }
 export function breach(w,q){

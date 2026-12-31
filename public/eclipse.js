@@ -1,5 +1,10 @@
 import {rangeTask} from './flight-range.js'
 // Local coordinates shared by the HUD, sector builder and authority.
+// Set the operator-side centre arm back into a service alcove. Rendering,
+// walking, rays and the shoulder camera must share these support locations.
+export function craneBaseX(side,row){
+  return 1628+side*(side<0&&row===1?20:16)
+}
 export const berth={kind:'voidwalker',x:1628,y:-65,z:-1444,yaw:0}
 export const inVault=(x,z)=>Math.abs(x-berth.x)<32&&Math.abs(z-berth.z)<34
 export const inTube=(x,z)=>Math.abs(x-berth.x)<12&&z>=-1411&&z< -1330
@@ -69,7 +74,11 @@ export function labHint(p,time){
  }
  const q=labAction(p)
  const left=Math.ceil((p.lab?.backup||0)-time)
- if(p.y< -58&&!p.vehicle&&!q&&p.lab?.vaultEnd>time)return '金色通道 · '+(p.x<1596?'向東進入機庫':'西側出口')+'　'+Math.ceil(p.lab.vaultEnd-time)+' 秒'
+ if(p.y< -58&&!p.vehicle&&!q&&p.lab?.vaultEnd>time)return '金色通道 · '+(p.x<1596?'向東進入機庫':'可選路線 · 西側出口')+'　'+Math.ceil(p.lab.vaultEnd-time)+' 秒'
+ if(q?.[0]==='tank'&&p.lab?.bio>time)return '生物隔離中 · 靠側門撤離　'+Math.ceil(p.lab.bio-time)+' 秒'
+ if(q?.[0]==='badge'&&p.pass)return '已取得識別證 · 搭貨梯前往 B4'
+ if(q?.[0]==='open'&&p.lab?.vaultOpen)return '防爆門已開 · 沿金色地線進入'
+ if(q?.[0]==='wake'&&p.voidAccess)return '已完成解纜 · 走近穿梭艦按 F'
  if(q?.[0]==='line'){
    if(p.lab?.line>time)return '組裝進度 · '+Math.ceil(p.lab.line-time)+' 秒'
    if(p.lab?.queued)return '組裝完畢 · 等待原型機庫淨空及補機時間'

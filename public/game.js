@@ -921,6 +921,9 @@ function mountedFlash(v,pose,{voice,plasma}){
 }
 function controls(){
   if(view.linkActive)return {type:'input',x:0,z:0,yaw:view.yaw,pitch:view.pitch,safe:true,...view.deck}
+  if(me?.transit?.type==='dive'||me?.transit?.type==='tube'){
+    return {type:'input',x:0,z:+held('KeyW')-held('KeyS'),yaw:view.yaw,pitch:view.pitch,safe:true}
+  }
   if(me?.transfer||me?.attraction||me?.arcade||me?.transit)return {x:0,z:0,yaw:view.yaw,pitch:view.pitch,safe:true}
   const axis=(plus,minus)=>{
     if(me?.vehicle||!held(plus)||!held(minus))return +held(plus)-held(minus)

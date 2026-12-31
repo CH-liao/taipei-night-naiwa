@@ -69,6 +69,9 @@ function build(y,x,z,open){
      if(j>1&&!clear(p,X(n),Z(n)))break
      q=n
    }
+   // A player standing flush with a desk can be inside the extra steering
+   // margin. First get them out of that margin instead of steering along it.
+   if(!clear(p,X(q),Z(q))&&best>.34)return {x:X(start),z:Z(start)}
    return {x:X(q),z:Z(q)}
  }
  return {x,y,z,open,next}
@@ -158,7 +161,7 @@ function eclipse(p,t,v,target){
 export function researchStep(p,t,craft,target){
  if(!p.hp||p.transfer||p.parachute)return
  if(p.transit){
-   const name={lift:'前往 B1',floor:'前往 '+names.get(p.transit.to?.y),winch:'吊籠運轉中',dive:'潛入維修井'}
+   const name={lift:'前往 B1',floor:'前往 '+names.get(p.transit.to?.y),winch:'吊籠運轉中',dive:'沿維修井前往 B3',tube:'沿導索返回海面平台'}
    if(name[p.transit.type])return waitFor('運送中',name[p.transit.type])
    return
  }

@@ -230,7 +230,10 @@ function rainStreaks(random){
   return rain
 }
 
-export const roofs=[...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z-1,w:10,d:9,base:4})),
+// Project the actual upper deck into the same rain mask used by NPCs.
+export const roofs=[...sites.filter(s=>s.roof).map(({x,z,w,d,floors})=>({
+  x,z,w,d,base:Math.max(...floors.map(f=>f.y))-.34
+})),...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z-1,w:10,d:9,base:4})),
   ...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z+3.81,w:10.1,d:1,base:2.875})),
   {x:24,z:-73.5,w:26,d:22,base:5.4},{...warehouse,w:11,d:11,base:4.2},skywalk,
   ...arcades.map(a=>a.canopy),...venues.map(v=>v.shell.at(-1)),

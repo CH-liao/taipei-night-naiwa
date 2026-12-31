@@ -1,7 +1,7 @@
 import {workshops} from './eclipse-workshops.js'
 import {buildPassages} from './lab-passages.js'
 import {fixtures} from './venue-fixtures.js'
-import {consoles,prototypeBay,labRows} from './eclipse.js'
+import {craneBaseX,consoles,prototypeBay,labRows} from './eclipse.js'
 import {buildAbyss} from './abyss.js'
 import {sites,basins} from './exploration.js'
 // Every structural box is both a visible mesh primitive and a physical prism.
@@ -43,7 +43,7 @@ export function buildSites(decor){
     for(const y of [-8,-16,-26,-65])obstacle('lab',1560+s*13,y+.71,-1444,6,2.94,6)
     for(const y of [7,14])for(const d of [-1,1])obstacle('lab',1560+s*13,y,-1444+d*12,.11,2.56,19)
     for(let j=-4;j<=4;j++)for(const y of [-8,-16,-26,-65])obstacle('lab',1560+s*34,y,-1444+j*9,1.6,6.2,.65)
-    for(let j=0;j<3;j++)obstacle('vault',1628+s*16,-65,-1455+j*11,2.8,7.5,2.8)
+    for(let j=0;j<3;j++)obstacle('vault',craneBaseX(s,j),-65,-1455+j*11,2.8,7.5,2.8)
   }
   for(const y of [-8,-16,-26,-65])for(const [x,z] of labRows)for(let j=-2;j<=2;j++){
     const u=x+j*3.1

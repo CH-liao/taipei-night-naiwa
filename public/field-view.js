@@ -1,3 +1,4 @@
+import {craneBaseX} from './eclipse.js'
 import {wakeProjection} from './abyss-exhibits.js'
 import {waveHeight} from './splash-park.js'
 import {trialTarget,beacon,echoPath} from './abyss.js'
@@ -81,6 +82,19 @@ export function fieldView(scene,camera){
     }
     if(Math.abs(eye.x+1530)<185&&Math.abs(eye.z-90)<150){
       if(eye.y<0){
+        if(eye.z<80&&eye.x<-1520){
+          // Illuminated safety line and ribs remain outside the swim lane.
+          for(let i=0;i<=16;i++){
+            const u=-1530-i*5,v=45+i*.5
+            if(Math.abs(u-eye.x)>32)continue
+            rims.add(u,-4.32,v+1.3,.23,.23,.23,0,i%4?0x7fdddd:0xffb64a)
+            if(i<16)walls.add(u-2.5,-4.32,v+1.55,.062,.062,5.04,-1.471,0xffba63)
+          }
+          if(Math.abs(eye.x+1610)<40)for(let i=0;i<=9;i++){
+            halos.add(-1610,-4.5-4*i,53,2.24,1,2.24,0,i%3?0x407c9d:0x5bedc8)
+            rims.add(-1608.5,-6.5-4*i,53,.078,3.89,.078,0,0xffbf78)
+          }
+        }
         let scan,echo=0,south=false
         for(const p of state.players?.values()??[]){
           if(p.scan?.end>t)scan=p.scan
@@ -126,7 +140,16 @@ export function fieldView(scene,camera){
         }
         const mode=p.transit?.type
         if(mode==='gangway'){walls.add(p.x,.29,18.12,1.5,.15,3.3,0,0x71879e);continue}
-        if(!mode||mode==='dive'||mode==='tube')continue
+        if(mode==='dive'||mode==='tube'){
+          if(Math.abs(eye.x-p.x)<50&&Math.abs(eye.z-p.z)<50){
+            for(let j=0;j<9;j++){
+              const f=(t*1.6+j/9)%1
+              mist.add(p.x+.34*Math.sin(j*7),p.y+1.24+f*2,p.z+.32*Math.cos(j*7),.065,.08,.065,0,0xb9f5ff)
+            }
+          }
+          continue
+        }
+        if(!mode)continue
         const train=mode==='train',escape=mode==='escape'||mode==='afloat'||mode==='podReady',width=train?2.1:1.5
         if(escape){
           for(let j=0;j<=4;j++)halos.add(p.x,p.y+.35+j*.68,p.z,1.54,1,1.54,0,j%2?0x476381:0xf9a735)
@@ -202,14 +225,19 @@ export function fieldView(scene,camera){
             const a=i*Math.PI/4,y=clamp(sec-2-i*.1),h=26-24*y
             rims.add(1628+5.5*Math.sin(a),-30-h/2,-1444+5.5*Math.cos(a),.17,h,.17,a,blue)
           }
+          // Fold the magnetic shoes into floor recesses before boarding.
           for(let i=0;i<4;i++){
-            const a=(i+.5)*Math.PI/2,r=6+clamp(sec-4)*4
-            walls.add(1628+r*Math.sin(a),-63.7,-1444+r*Math.cos(a),2.5,2.6,1.35,a,blue)
+            const a=(i+.5)*Math.PI/2,r=6+clamp(sec-4)*1.5
+            const h=.09+2.51*(1-clamp(sec-4))
+            const x=1628+r*Math.sin(a),z=-1444+r*Math.cos(a)
+            walls.add(x,-65+h/2,z,2.5,h,1.35,a,0x263349)
+            rims.add(x,-65+h,z,1.96,.035,.15,a,blue)
           }
           for(let i=0;i<6;i++){
-            const s=i%2?1:-1,len=7.5-clamp(sec-3)*6.75,z=-1455+11*Math.floor(i/2)
-            walls.add(1628+s*(13-len/2),-58,z,len,.8,.8,0,0x84aac0)
-            rims.add(1628+s*(13-len),-58,z,.28,1,1,0,blue)
+            const s=i%2?1:-1,row=Math.floor(i/2),base=craneBaseX(s,row)
+            const len=.75+(Math.abs(base-1628)-6.25)*(1-clamp(sec-3)),z=-1455+11*row
+            walls.add(base-s*len/2,-58,z,len,.8,.8,0,0x84aac0)
+            rims.add(base-s*len,-58,z,.28,1,1,0,blue)
           }
           if(sec>5&&sec<11)for(let i=0;i<7;i++){
             const r=6+2*Math.sin(t*4-i)

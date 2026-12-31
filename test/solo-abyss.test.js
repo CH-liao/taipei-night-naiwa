@@ -232,9 +232,11 @@ test('passengers clear the platform, observation windows and every floor slab th
     if(p.transit?.type==='podReady'){step(21);act();assert.equal(p.transit.type,'escape')}
     const kind=p.transit?.type
     assert.ok(kind)
-    for(let i=0;p.transit&&i<300;i++){
+    const swim=kind==='dive'||kind==='tube'
+    for(let i=0;p.transit&&i<(swim?600:300);i++){
       if(p.transit.type==='afloat')act()
-      step(1)
+      step(1,swim?{z:1}:{})
+
       assert.ok(moveBody({x:p.x,y:p.y,z:p.z},0,0,.48,1.75,undefined,true),kind+' '+i)
     }
     assert.ok(!p.transit)
@@ -505,4 +507,21 @@ test('B2 freight lift edge and mothership pad are separate even when coasting to
   act();assert.equal(p.x,1659);assert.equal(researchStep(p,0).key,'E')
   step(22);act();assert.equal(p.y,0)
   at(1480,-16,-1444);step(22);assert.equal(researchStep(p,0).key,'E')
+})
+
+test('divers can pause and swim backwards around shaft bends to either entrance',()=>{
+  for(const [x,y,z] of [[-1530,.4,32],[-1610,-43,78]]){
+    const {p,at,act,step}=setup()
+    at(x,y,z);step(23);act();step(118,{z:1})
+    const location=[p.x,p.y,p.z]
+    step(240);assert.deepEqual([p.x,p.y,p.z],location)
+    for(let i=0;i<125&&p.transit;i++)step(1,{z:-1})
+    assert.ok(!p.transit)
+    assert.deepEqual([p.x,p.y,p.z],[x,y,z])
+  }
+})
+test('indoor rain cover leaves the rooftop landing open',async()=>{
+  const {sheltered}=await import('../public/weather.js')
+  assert.ok(sheltered({x:1548,y:8.48,z:-1418}))
+  assert.ok(!sheltered({x:1548,y:23.48,z:-1418}))
 })

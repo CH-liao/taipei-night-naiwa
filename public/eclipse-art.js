@@ -2,7 +2,7 @@ import {workshops} from './eclipse-workshops.js'
 import {rangePlot} from './flight-range.js'
 import {installation,blastDoor} from './eclipse-exhibits.js'
 import {researchRooms} from './eclipse-rooms.js'
-import {consoles,areas,labRows} from './eclipse.js'
+import {craneBaseX,consoles,areas,labRows} from './eclipse.js'
 const {sin,cos,PI}=Math
 const plates={
   south:'南出口 · 空間滑軌  ↑',
@@ -95,10 +95,10 @@ export function labArt(a,k,motion){
    }
    light(x-19,y+.06,z+s*1.8,23,.07,.13,gold)
    for(let j=0;j<3;j++){
-    const v=z+(j-1)*11
-    round(x+16*s,y+1.5,v,2.8,3,2.8,shell)
-    box(x+16*s,y+5,v,1.1,5,1.2,metal)
-    light(x+16*s,y+7,v,1.14,.36,1.25,gold)
+    const v=z+(j-1)*11,baseX=craneBaseX(s,j)
+    round(baseX,y+1.5,v,2.8,3,2.8,shell)
+    box(baseX,y+5,v,1.1,5,1.2,metal)
+    light(baseX,y+7,v,1.14,.36,1.25,gold)
    }
   }
   return
