@@ -10,7 +10,7 @@ export function parkCrowd(){
     if(!me||Math.abs(me.x-50)>262||Math.abs(me.z+843)>275)return
     const attraction=attractionAt(me)
     if(!attraction)view.declined=null
-    if(attraction?.id&&!me.attraction&&attraction.id!==view.declined){
+    if(attraction?.id&&!me.attraction&&me.queuedRide!==attraction.id&&attraction.id!==view.declined){
       const host=[...state.npcs.values()].find(n=>n.hp&&n.host===attraction.id)
       if(host){
         point.set(host.x,host.y+2.23,host.z).project(camera)
