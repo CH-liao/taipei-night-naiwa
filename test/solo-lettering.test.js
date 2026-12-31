@@ -12,8 +12,10 @@ test('試飛場入口的字面高於兩側柱頂，背板與燈條都在字面�
     box:capture,light:capture,detail:capture,round:capture,panel:(...args)=>panels.push(args),arc(){},animate(){},
     shared:{cube:new T.BoxGeometry(),glow:new T.MeshBasicMaterial()},group:new T.Group()
   })
-  assert.equal(panels.length,1)
-  const [x,y,z,w,h,,yaw]=panels[0]
+  assert.equal(panels.length,2)
+  const [x,y,z,w,h,,yaw]=panels.find(a=>a[5]==='北嶺精密設備回收廠')
+  const inspection=panels.find(a=>a[5].startsWith('查驗閘門'))
+  assert.ok(inspection[0]>1602.55&&inspection[6]===Math.PI/2)
   assert.equal(yaw,Math.PI)
   assert.equal(x,1616.5)
   const posts=blocks.filter(([u,,v,b,height])=>Math.abs(u-x)<5&&v< -1484&&height>3&&b<1)

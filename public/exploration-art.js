@@ -348,22 +348,22 @@ function recoveryExterior({box,detail,light,round},z){
 // The inspection bay hides the line from outside. Its door shares the
 // full-height west wall, with the reader facing the incoming freight lane.
 function inspection({box,detail,light,panel},z){
-  box(1601.58,2.96,z,.08,5.92,9.6,navy)
+  box(1602.58,2.96,z,.08,5.92,9.6,navy)
   for(const s of [-1,1]){
-    box(1601.66,2.1,z+1.93*s,.09,4.2,3.79,steel)
-    for(let i=0;i<8;i++)detail(1601.72,.26+.5*i,z+1.92*s,.035,.045,3.64,navy)
-    light(1601.76,2.1,z+4.05*s,.06,4.15,.11,teal)
+    box(1602.66,2.1,z+1.93*s,.09,4.2,3.79,steel)
+    for(let i=0;i<8;i++)detail(1602.72,.26+.5*i,z+1.92*s,.035,.045,3.64,navy)
+    light(1602.76,2.1,z+4.05*s,.06,4.15,.11,teal)
     for(let j=0;j<5;j++)box(1603+j*2,.031,z+s*1.76,1.54,.03,.117,white)
-    for(let i=0;i<14;i++)detail(1601.7,4.41,z+s*(.3+i*.33),.08,.18,.177,i%2?navy:gold)
+    for(let i=0;i<14;i++)detail(1602.7,4.41,z+s*(.3+i*.33),.08,.18,.177,i%2?navy:gold)
     for(let i=0;i<5;i++){
       const x=1624+i*7.2
       box(x,4.75+s*1.07,z-39.49,7.18,.53,.22,s>0?steel:navy)
       detail(x,4.75+s*1.07,z-39.33,.18,.73,.21,0x966347)
     }
   }
-  box(1601.86,1.35,z+2.84,.31,.77,.52,navy)
-  light(1602.03,1.47,z+2.84,.04,.26,.36,teal)
-  panel(1601.79,5.19,z,8.46,1.13,'查驗閘門   /   組裝區',PI/2)
+  box(1602.86,1.35,z+2.84,.31,.77,.52,navy)
+  light(1603.03,1.47,z+2.84,.04,.26,.36,teal)
+  panel(1602.79,5.19,z,8.46,1.13,'查驗閘門   /   組裝區',PI/2)
   for(let j=0;j<3;j++){
     const x=1624+j*9.5
     box(x,3.7,z-39.51,7.23,2.31,.12,navy)

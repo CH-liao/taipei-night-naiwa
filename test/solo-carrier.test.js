@@ -96,3 +96,31 @@ test('wake transfers once to a dinghy after the large vessel leaves and expires'
  w.time=6;wakeStep(w)
  assert.equal(w.wakes.length,0)
 })
+
+test('multi-carrier landing picks the supporting H pad, independent of craft order',()=>{
+  const plane=(kind,y,z,id)=>({...parkedCraft({kind,x:420,y,z,yaw:0},id),y,grounded:false,rpm:1})
+  for(const kind of ['heli','hoverbike','jetpack','hovercar','ufo']){
+    for(const reverse of [true,false])for(const [x,y] of [[405,32],[420,14],[420,55]]){
+      const s=plane('skyfort',32,-940,1),b=plane(kind,37,-935,2)
+      const other={...plane('skyfort',y,-940,3),x}
+      const bodies=reverse?[b,s,other]:[other,s,b]
+      let impacts=0
+      for(let j=0;j<60;j++)navigate(b,{flight:true,x:0,z:0,crouch:true},1/30,bodies,(speed,body,touch)=>{if(!touch)impacts++},()=>true)
+      assert.equal(b.carrier,s.id,kind)
+      assert.equal(impacts,0)
+      assert.ok(b.grounded&&Math.abs(b.y-35.09)<.001)
+    }
+  }
+})
+
+test('loaded flight deck leaves room to lift off at the ceiling',()=>{
+  const plane=(kind,y,z,id)=>({...parkedCraft({kind,x:420,y,z,yaw:0},id),y,grounded:false,rpm:1})
+  const s=plane('skyfort',490,-940,1),b=plane('heli',495,-935,2)
+  const move=(v,i)=>navigate(v,{flight:true,x:0,z:0,...i},1/30,[s,b],()=>{},()=>true)
+  for(let j=0;j<60;j++)move(b,{crouch:true})
+  assert.equal(b.carrier,s.id)
+  for(let j=0;j<50;j++){move(s,{jump:true});move(b,{})}
+  assert.ok(b.y+2.7<=500)
+  for(let j=0;j<30;j++)move(b,{jump:true})
+  assert.ok(!b.grounded&&!b.carrier&&b.y>s.y+4)
+})

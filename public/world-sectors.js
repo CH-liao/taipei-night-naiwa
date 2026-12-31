@@ -54,7 +54,7 @@ const textRows=['北投溫泉','信義百貨','新光咖啡','西門映街','夜
 const airLabels=['松山機場　國內線','安檢入口　↑','報到櫃台　→','←　抵達大廳','H 01','H 02','H 03','H 04']
 import {labSigns} from './eclipse-art.js'
 import {transitStops} from './abyss.js'
-export const districtLabels=[...new Set(['查驗閘門   /   組裝區','RX–07   封存件','檢修道   /   主斷路器','E  ·  互動區',...labSigns,...transitStops.map(a=>a[3]),...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name),...airLabels,...menus,...orders])]
+export const districtLabels=[...new Set(['沿南側繞行   →   機庫','查驗閘門   /   組裝區','RX–07   封存件','檢修道   /   主斷路器','E  ·  互動區',...labSigns,...transitStops.map(a=>a[3]),...textRows,...decor.filter(o=>o.label).map(o=>o.label),...marinas.map(m=>m.name),...airLabels,...menus,...orders])]
 
 // Share materials and source geometries. A sector keeps one instanced batch
 // per material and one continuous triangle surface for roads and markings.

@@ -1,4 +1,4 @@
-import {canDock,overPad,carry,padHeight} from './carrier-pad.js'
+import {canDock,overPad,carry,padHeight,landingShip} from './carrier-pad.js'
 import {inVault,inTube} from './eclipse.js'
 import {crawl} from './kraken.js'
 import {channelBounds,west,inBounds} from './world-coast.js'
@@ -425,11 +425,14 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
   // Fast craft need the same subdivisions at the 30 Hz server and 120 Hz display.
   const hz=fighter(v.kind)?360:stat.speed>47||magnet?240:120
   const count = Math.ceil(dt * max(hz,(abs(v.speed)+abs(v.lateral)+6)*2.2)), h = dt / count
-  const ship=canDock(v)&&bodies.find(b=>b.kind==='skyfort'&&b.hp&&abs(b.x-v.x)<17&&abs(b.z-v.z)<17)
+  const ship=landingShip(v,bodies,stat)
   if(v.carrier&&(!ship||v.carrier!==ship.id||!overPad(v,ship,stat))){
     v.carrier=null;v.grounded=false
   }
   const cargo=v.kind==='skyfort'&&v.id&&bodies.filter(b=>b.carrier===v.id&&b.grounded&&overPad(b,v,craftStats[b.kind]))
+  let maxAltitude=airBounds.maxY-stat.height
+  // Leave room to lift clear of the arrestor while a passenger is aboard.
+  if(cargo?.length)for(const b of cargo)maxAltitude=min(maxAltitude,max(v.y,airBounds.maxY-padHeight-craftStats[b.kind].height-1.25))
   if(road&&v.mode&&v.grounded&&v.deploy<1&&!wingClear(v,bodies))v.mode=0
   v._ ??= {}
   if(v.kind==='skyfort')v._.padActive=!!cargo?.length||bodies.some(b=>b!==v&&Math.abs(b.y-v.y)<14&&Math.abs(b.x-v.x)<14&&Math.abs(b.z-v.z)<14&&canDock(b))
@@ -576,8 +579,8 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
         const probe=touchdown(v,sink)
         if(v.y+v.vy*h<=floor+probe.clearance)touch={...probe,y:floor}
       }
-      v.y = clamp(v.y + v.vy * h, floor, airBounds.maxY - stat.height)
-      if (v.y <= floor || v.y + stat.height >= airBounds.maxY) v.vy = 0
+      v.y = clamp(v.y + v.vy * h, floor, maxAltitude)
+      if (v.y <= floor || v.y >= maxAltitude) v.vy = 0
     }
     let carried
     if(cargo?.length){

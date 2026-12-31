@@ -285,6 +285,19 @@ export function fieldView(scene,camera){
       if(!dockDrawn&&v.berth&&Math.abs(eye.x+1470)<135&&Math.abs(eye.z-110)<130&&eye.y<0){
         dockDrawn=true
         const open=v.hatch>t
+        if(Math.abs(eye.y+29)<6&&Math.abs(eye.x+1490)<40){
+          for(const side of [-1,1]){
+            const dry=!(v.repairAt>t)||!!(v.valves&(side<0?1:2))
+            rims.add(-1478+side*1.43,-28.92,92.36,1.13,.12,.055,0,dry?0x53ccc0:0xf66449)
+          }
+        }
+        if(Math.abs(eye.y+41)<6){
+          const kraken=state.craft.get?.('cabyss')
+          const stage=kraken?.waking>t?7+t-kraken.waking:kraken?.released?7:0
+          for(let j=0;j<8;j++)rims.add(-1520+j*.59,-41.43,92.34,.44,.13,.07,0,stage>(j+1)*.7?0x347a7a:0xff9638)
+          if(stage>5.6)rims.add(-1515.1,-41.43,92.34,.23,.23,.07,0,0xf43846)
+          for(let j=0;j<6;j++)rims.add(-1440+j*.72,-41.43,92.34,.49,.13,.07,0,open?0x61f7a2:0xf06538)
+        }
         const draining=Math.max(state.craft.get?.('cdeep')?.drain||0,state.craft.get?.('cabyss')?.drain||0)-t
         if(draining>0){
           const level=-43+Math.min(3,draining)

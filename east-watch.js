@@ -71,7 +71,12 @@ export function guardDuty(w,n,dt){
   const p=nearest(n,w.players.values(),69,a=>a.hp&&(m.postSite==='abyss'?a.abyss&&a.y< -38&&(a.z<86||w.repairAt>w.time):m.postSite?.id==='lab'?w.labAlarm>w.time&&a._.lab&&abs(a.y-n.y)<3:m.indoor?a._.lab:a._.trespass)&&abs(a.y-n.y)<13)
   if(!p){
     if(distance(n,m.home)>1)w.moveNpc(n,angle(n,m.home),1.6,dt,'walk')
-    else action(n,'idle')
+    else if(m.indoor){
+      const phase=(w.time+m.sector*3.7)%17
+      n.speed=0
+      n.yaw=m.home.yaw+.71*sin(phase*2*Math.PI/17)
+      action(n,phase<2.4?'survey':phase>10&&phase<12?'chat':'idle')
+    }else action(n,'idle')
     return
   }
   const yaw=angle(n,p)

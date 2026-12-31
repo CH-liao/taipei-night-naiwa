@@ -106,7 +106,18 @@ export function labArt(a,k,motion){
   }
   return
  }
- if(y===-65)blastDoor(k,motion)
+ if(y===-65){
+   blastDoor(k,motion)
+   // Face the approach from the release console, not the blocked centre line.
+   box(1573,y+2.15,-1440.93,5.47,.94,.09,shell)
+   panel(1573,y+2.15,-1440.87,5.35,.82,'沿南側繞行   →   機庫',0,'gold')
+   const strips=[]
+   for(let j=0;j<6;j++)strips.push([j*.83,0,0,.69,.092,.054,0x6ed7e5])
+   motion(k,1570.9,y+1.57,-1440.85,strips,(m,t)=>{
+     m.visible=k.shared.lab?.vaultEnd>t
+     m.scale.x=.4+.6*Math.min(1,Math.max(0,t-k.shared.lab?.vaultAt||0))
+   })
+ }
  if(y<0)researchRooms(a,k,motion,plates)
  if(y>=0)workshops(y,k.box,k)
  if(y===7)rangePlot(k,motion)

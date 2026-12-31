@@ -27,7 +27,7 @@ for(const point of basins)test('pool staff are assigned to the nearest pool '+po
   assert.equal(poolAt(x,z,90),point)
   Object.assign(p,{x,z,y:z<0?36:0})
   w.step(1/30)
-  const staff=w.npcs.filter(a=>a.job===(z<0?'sailor':'guardPool')&&!a._.asleep&&Math.hypot(a.x-x,a.z-z)<19)
+  const staff=w.npcs.filter(a=>a.job===(z<0?'host':'guardPool')&&!a._.asleep&&Math.hypot(a.x-x,a.z-z)<19)
   assert.ok(staff.length>=2,'visible staff '+staff.length)
 })
 for(const kind of ['voidwalker','sedan','tank','player','gunship','jet']){

@@ -13,6 +13,18 @@ export function overPad(v,ship,spec){
   const w=(spec.w*a+spec.d*b)/2,d=(spec.d*a+spec.w*b)/2
   return abs(u)+w<3.38&&z-d>1.31&&z+d<8.8
 }
+// Only decks that support the entire footprint count. Keep a latched
+// craft on its ship; when descending use the highest valid deck below it.
+export function landingShip(v,bodies,spec){
+  if(!canDock(v))return
+  let best
+  for(const b of bodies){
+    if(b.kind!=='skyfort'||abs(b.x-v.x)>=17||abs(b.z-v.z)>=17||!overPad(v,b,spec))continue
+    if(v.carrier===b.id&&b.id&&abs(v.y-b.y-padHeight)<.012)return b
+    if(!best||b.y>best.y||b.y===best.y&&b.id<best.id)best=b
+  }
+  return best
+}
 export function carry(v,from,to){
   const turn=to.yaw-from.yaw,c=cos(turn),s=sin(turn)
   const x=v.x-from.x,z=v.z-from.z

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {wallArt,prepareWall} from './research-walls.js'
 import {structureWalls} from './site-layout.js'
 import {trainingGates,craneBaseX,labRows} from './eclipse.js'
 
@@ -149,6 +150,12 @@ export function* prepareDecks(renderer,camera,scene,decor){
       renderer.initTexture(map)
       uploaded.add(map)
     }
+    const board=prepareWall(a)
+    if(board&&!uploaded.has(board.map)){
+      renderer.initTexture(board.map)
+      uploaded.add(board.map)
+      yield
+    }
     renderer.initTexture(shade.ao)
     yield
   }
@@ -158,6 +165,7 @@ export function researchDeck(a,k){
   if(!deckIds.has(a.id)||typeof document==='undefined'||!k.group)return
   const {x,y,z,id,label}=a
   const shade=deckMaterial(a)
+  wallArt(a,k)
   const mesh=new T.Mesh(deckGeometry(a,shade),shade.material)
   k.group.add(mesh)
   const mark=(u,v,w,d,c=0x222b34)=>k.detail(u,y+.017,v,w,.009,d,c)
