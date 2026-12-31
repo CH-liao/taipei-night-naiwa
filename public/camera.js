@@ -503,7 +503,7 @@ export function followCamera(camera){
       origin.z+=z*cos(heading)-x*sin(heading)
       origin.y+=eyeY*cos(lean)*cos(pitch)-eyeZ*sin(pitch)
     }else origin.y+=chassis?vehicleStats[me.kind].height*.51:wide?1.18:seated?firstPerson?upright?1.426:1.06:1.5:eyeHeight(pos.crouch==null?me:pos)
-    if(lock)origin.y+=(mount.y+3.65-origin.y)*lock
+    if(lock)origin.y+=(mount.y+5.25-origin.y)*lock
     const alive=me.hp!==0
     const reset=!mode||!frame&&(!!mount&&ride!==me.vehicle||pivot.distanceToSquared(origin)>25)||alive&&!wasAlive||seated&&ride===me.vehicle&&wasRear!==rear
     wasAlive=alive

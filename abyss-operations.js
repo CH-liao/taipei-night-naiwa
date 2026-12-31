@@ -74,12 +74,25 @@ export function abyssUse(w,p){
     return true
   }
   if(p.transit||p.bail||p.airborne||p.transfer)return true
+  // Keep the first cross-site choice deliberate. A return trip stays one press.
+  if(action[0]==='back'&&!p._.pairedRelay){
+    if(!(p.relayConfirm>w.time)){
+      p.relayConfirm=w.time+5
+      w.notice(p.id,'跨館前往 UFO 地下實驗室？再按 E 確認 · 走開取消')
+      return true
+    }
+    if(p.relayConfirm-w.time>4.82)return true
+  }
   p._.nextDive=w.time+.65
   const [op,label]=action
   w.notice(p.id,label)
   switch(op){
-    case 'relay':arrive(w,p,core);break
-    case 'back':arrive(w,p,lab);break
+    case 'relay':case 'back':
+      if(arrive(w,p,op==='relay'?core:lab)){
+        p._.pairedRelay=true
+        p.relayConfirm=0
+      }
+      break
     case 'ladder':startLadder(w,p);break
     case 'swim':Object.assign(p,pos(-1530,-1,14));enterWater(w,p);break
     case 'lift':transit(w,p,op,terminal,6,[platform,pos(-1530,-19,45)]);break
@@ -300,6 +313,7 @@ function soundEcho(w,p){
 export function abyssStep(w){
   let nearby=false
   for(const p of w.players.values()){
+    if(p.relayConfirm&&(!p.hp||p.relayConfirm<=w.time||interact(p)?.[0]!=='back'))p.relayConfirm=0
     const inside=p.hp&&leakZone(p)&&w.repairAt>w.time
     const flood=inside?Math.ceil(w.repairAt-w.time):0
     if(flood||p.flood){p.flood=flood;p.valves=inside?w.valves:0}

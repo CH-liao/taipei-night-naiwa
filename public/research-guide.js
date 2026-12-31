@@ -122,7 +122,7 @@ function abyss(p,t,v,target){
  if(y===.4)return route(p,y,-1530,45,'搭全景電梯下 B1',a==='lift')
  if(y!==-43)return route(p,y,-1530,105,'搭升降梯至 '+(y===-19?'B2':'B3'),a==='floor')
  if(!p.clearance||p.clearance!==v?.generation)return route(p,y,-1530,94,'解除章魚封鎖',a==='release')
- if(v?.waking>t)return waitFor('B3','觀察八臂解鎖 · '+ceil(v.waking-t)+' 秒')
+ if(v?.waking>t)return waitFor('B3','看北側投影 · 八臂解鎖 · '+ceil(v.waking-t)+' 秒')
  return route(p,y,-1461,125,'登上克拉肯',target===v,'F')
 }
 function eclipse(p,t,v,target){

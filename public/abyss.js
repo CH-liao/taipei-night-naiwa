@@ -112,7 +112,7 @@ export function interact(p){
   if(i===1&&p.flood)for(const [bit,x] of [[1,-1503],[2,-1477]]){
     if(near(x,y,87))return ['valve',p.valves&bit?'已關閉 · 前往另一側':'旋緊排水閥',bit]
   }
-  if(i===1&&near(-1530,y,96))return ['back','前往 UFO 地下實驗室']
+  if(i===1&&near(-1530,y,96))return ['back','跨館前往 UFO 地下實驗室']
   if(i===2){
     if(near(-1570,y,78))return ['kit','補充護甲、醫療及彈藥']
     if(near(-1530,y,94,4))return ['release','解除機械章魚封鎖']

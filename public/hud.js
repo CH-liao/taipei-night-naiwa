@@ -525,6 +525,8 @@ function serviceHint(car,me,special){
 }
 export function hud(me,state,room,view){
   const special=state.craft.get(me.vehicle),car=special??state.vehicles.get(me.vehicle)
+  const doors=$('dockDoors')
+  if(doors)doors.classList.toggle('closing',!!me.hp&&!!special?.drain&&special.drain-room.tick/30<=.45)
   const {item,shop,open,shelf,booth,serving}=useTarget(me,state)
   const time=cityTime(room.tick/30)
   update('clock',keyHint(options.keys,'P 地圖 M 召喚載具 Y 切換視角 Tab 選槍'))
@@ -709,6 +711,7 @@ export function hud(me,state,room,view){
     const k=state.craft.get('cabyss')
     if(access[0]==='release'&&me.clearance&&me.clearance===k?.generation)
       hint=k.waking>room.tick/30?'機庫已認證 · 正在解纜':'已認證 · 沿金線到船塢按 F'
+    else if(access[0]==='back'&&me.relayConfirm>room.tick/30)hint='跨館至 UFO · 再按 E 確認 · 走開取消'
     else if(access[0]==='kit'&&me.abyssKitUntil>room.tick/30)hint='已領取補給 · '+Math.ceil(me.abyssKitUntil-room.tick/30)+' 秒後補充'
     else if(access[0]==='valve'&&(me.valves&access[2]))hint=me.valves===3?'兩閥已關閉 · 排水中':'已關閉 · 前往另一側'
     else if(access[0]==='test'&&me.trial?.end>room.tick/30)hint='魚雷已發射 · 等待命中結果'

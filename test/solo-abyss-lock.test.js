@@ -127,3 +127,50 @@ for(const hz of [30,15])test('panoramic lift shares the passenger pose between '
   }
   assert.ok(Math.abs(pos.y+19)<.001&&Math.abs(pos.z-75)<.001)
 })
+
+test('B2 relay requires a deliberate first crossing and keeps the immediate return available',()=>{
+  const {w,p,steps}=setup(-1530,-31,96)
+  const use=()=>w.act(p.id,'use')
+  use()
+  assert.ok(p.relayConfirm>w.time)
+  assert.equal(p.y,-31)
+  steps(160)
+  assert.equal(p.relayConfirm,0)
+  use()
+  steps(32,{x:1})
+  assert.equal(p.relayConfirm,0)
+  Object.assign(p,{x:-1530,z:96,walkX:0})
+  steps(20)
+  use()
+  assert.equal(p.y,-31)
+  steps(21)
+  use()
+  assert.equal(p.y,-26)
+  steps(21)
+  use()
+  assert.equal(p.y,-31)
+  steps(21)
+  use()
+  assert.equal(p.y,-26)
+})
+
+test('only cut away the closed hatch and its light strips when they hide the local walker',()=>{
+  const scene=new Scene(),camera=new PerspectiveCamera(),draw=fieldView(scene,camera)
+  const p={id:'me',x:-1530,y:-19,z:65.54}
+  const state={players:new Map([[p.id,p]]),vehicles:new Map(),craft:new Map(),npcs:new Map()}
+  const panels=(z,viewer)=>{
+    camera.position.set(p.x,-17,z)
+    draw(state,0,null,null,p.id,viewer)
+    const m=new Matrix4()
+    let count=0
+    for(const mesh of scene.children)if(mesh.isInstancedMesh)for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,m)
+      const [x,y,z]=m.elements.slice(12,15)
+      if(Math.abs(x-p.x)<2.6&&Math.abs(y+17)<1&&Math.abs(z-65)<.21)count++
+    }
+    return count
+  }
+  assert.equal(panels(63,p),0)
+  assert.equal(panels(68,p),6)
+  assert.equal(panels(63,{...p,z:62}),6)
+})

@@ -863,7 +863,9 @@ export function makeCraft(kind,variant,model){
         const j=Number(m.name.at(-1)),base=j*tau/8+PI/8
         const phase=time*(2.2+speed*.14)+j*2.39
         const damaged=v.armDamage?.[j]??0,broken=damaged>=250
-        const limit=v.armSpace?.[j]??1
+        // Fold before approaching the adjacent submarine and retaining pylons.
+        const dock=v.y< -34&&Math.abs(v.x+1450)<14&&v.z>114&&v.z<143
+        const limit=min(v.armSpace?.[j]??1,dock ? .79+max(0,v.z-131)*.34 : Infinity)
         const loose=min(1,max(0,limit-1)),release=min(1,max(0,wake-.72*j))
         const strike=v.smash&&cos(base+(v.yaw||0)-Math.atan2(v.smash.x-v.x,v.smash.z-v.z))>.707
         const grab=v.gripping&&cos(base)>.9

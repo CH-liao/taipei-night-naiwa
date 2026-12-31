@@ -180,7 +180,15 @@ export function fieldView(scene,camera){
       if(eye.y<0){
         for(const {x,y} of transferHatches){
           if(Math.abs(eye.y-y)>12||Math.abs(eye.x-x)>55)continue
+          // Cut away only the near hatch in the chase camera's line of sight.
+          const self=state.players?.get?.(selfId),target=selfPos??self
           let open=0
+          if(target&&!self?.transit&&target.z>hatchLine&&eye.z<hatchLine+.32){
+            const r=Math.max(0,(hatchLine-eye.z)/(target.z-eye.z))
+            const dx=Math.abs(eye.x+(target.x-eye.x)*r-x)
+            const dy=eye.y+(target.y+1.35-eye.y)*r-y
+            if(dx<3.1&&dy>-.3&&dy<4.4)continue
+          }
           for(const rider of state.players?.values()??[]){
             if(!rider.transit)continue
             const a=(rider.id===selfId?selfPos:players?.get(rider.id))??rider
