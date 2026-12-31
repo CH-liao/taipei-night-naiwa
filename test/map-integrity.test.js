@@ -10,7 +10,7 @@ import {destinations} from '../public/destinations.js'
 import {route} from '../public/navigation.js'
 import {rides,ridePose,waitSeconds,orbitPeriod,coasterPeriod,dropPeriod} from '../public/rides.js'
 import {cabinets} from '../public/arcade.js'
-import {attractionAt} from '../public/leisure.js'
+import {attractionAt,attractionHint} from '../public/leisure.js'
 
 const stand=(x,z,y)=>moveBody({x,z,y},0,0,.48,1.55)
 const dt=1/30
@@ -115,13 +115,22 @@ for(const station of rides)test(station.id+' · boarding, high-altitude movement
   Object.assign(p,{x,z})
   w.act(p.id,'enter')
   assert.equal(p._.queueRide,station)
+  const current=()=>attractionHint(w.snapshot().players[0],w.time)
+  assert.match(current(),/已排隊.*秒後自動登乘.*離開月台取消/)
+  assert.doesNotMatch(current(),/E 候車/)
+  const countdown=Math.ceil(waitSeconds(id,w.time))
+  for(let i=0;i<31;i++)w.step(dt)
+  assert.ok(current().includes((countdown-1)+' 秒後自動登乘'))
   p.z+=6
   w.step(dt)
   assert.equal(p._.queueRide,null)
+  assert.equal(w.snapshot().players[0].queuedRide,null)
   p.z=z
   w.act(p.id,'use')
   for(let i=0;i<130&&!p.attraction;i++)w.step(dt)
   assert.equal(p.attraction,id)
+  assert.equal(w.snapshot().players[0].queuedRide,null)
+  assert.doesNotMatch(current(),/已排隊/)
   w.act(p.id,'enter')
 })
 test('both halls · E enters only the cabinet in reach, protects, locks movement and releases on Escape or timeout',()=>{

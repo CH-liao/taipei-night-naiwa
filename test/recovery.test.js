@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {World} from '../sim.js'
-import {marinas,water} from '../public/map.js'
+import {basins,poolAt} from '../public/exploration.js'
+import {marinas,water,ground} from '../public/map.js'
 import {craftStats,traceScene,eyeHeight} from '../public/rules.js'
 import {delta,unpack,stepSeconds as dt} from '../public/sync.js'
 import {person} from '../public/people.js'
@@ -276,4 +277,35 @@ test('a shot from the bank reaches a swimmer at the waterline, including the for
   const downward=x=>traceScene(null,{x,y:1.6,z:0},{x:0,y:-1,z:0},5,[],[]).end.y
   assert.equal(downward(-103),0)
   assert.ok(Math.abs(downward(-123)-water[0].y)<1e-6)
+})
+
+test('U returns to a clear rim of the same pool or hot spring, including while bathing',()=>{
+  const w=new World(),p=w.add('p','泳客')
+  for(const [cx,cz] of basins){
+    const bath=cz<0
+    Object.assign(p,{x:cx+5.19,z:cz+.58,y:bath?36:-1.3,swimming:!bath,airborne:false,speed:0})
+    p._.rescueDelay=0
+    if(bath){w.act(p.id,'use');assert.ok(p.bathing)}
+    w.act(p.id,'rescue')
+    for(let i=0;i<92;i++)w.step(dt)
+    const r=Math.hypot(p.x-cx,p.z-cz)
+    assert.ok(r>=13.39&&r<=14.61)
+    assert.ok(!poolAt(p.x,p.z)&&!p.swimming&&!p.bathing&&!p.rescue&&!p.ring)
+    assert.equal(p.y,ground(p.x,p.z))
+    assert.ok(w.free(p,{x:p.x,y:p.y,z:p.z}))
+  }
+})
+
+test('a blocked pool bank never falls through to a marina or unrelated spawn',()=>{
+  const w=new World(),p=w.add('p','泳客')
+  Object.assign(p,{x:150,z:1697,y:-1.06,swimming:true})
+  w.act(p.id,'rescue')
+  const clear=w.safeAt.bind(w)
+  w.safeAt=()=>false
+  for(let i=0;i<91;i++)w.step(dt)
+  assert.ok(!p.rescue&&p.swimming&&poolAt(p.x,p.z))
+  w.safeAt=clear
+  w.act(p.id,'rescue')
+  for(let i=0;i<91;i++)w.step(dt)
+  assert.ok(!p.swimming&&Math.abs(p.x-150)>4.55&&Math.abs(p.z-1704)<15)
 })

@@ -62,9 +62,16 @@ export function waterRide(w,p){
     enterWater(w,p,slide?1.3:2.4)
   }
 }
-export function resortStep(w,p){
+export function resortStep(w,p,dt){
   if(p.ring&&(!p.swimming||p.climb||Math.hypot(p.x-234,p.z-1704)>12))p.ring=false
   const m=p._,pool=poolAt(p.x,p.z)
+  if(p.soak||pool&&p.z<0&&m.bathing){
+    // Only the outdoor hot springs use a submerged seat. Never apply the
+    // pose to the hotel's bath interaction or carry it across a warp.
+    const seated=m.bathing&&!p.hit&&!m.input.x&&!m.input.z&&!m.input.fire&&!m.jump
+    p.soak=pool&&p.z<0&&!p.vehicle&&!p.airborne&&!p.swimming
+      ?Math.max(0,Math.min(1,(p.soak||0)+dt*(seated?1.75:-2.8))):0
+  }
   if(p.survey?.end<=w.time)p.survey=null
   if(m.bathing&&!pool&&p.y===42&&siteAt(p.x,p.z)?.id==='inn'&&!p.vehicle&&!p.airborne){
     if(!p.hit&&!m.input.x&&!m.input.z&&!m.input.fire&&!m.jump){p.action='idle';p.speed=0;return true}
@@ -80,7 +87,7 @@ export function resortStep(w,p){
     enterWater(w,p,.9)
     return true
   }
-  if(!m.bathing)return false
+  if(!m.bathing||p.rescue)return false
   if(p.hit||m.input.x||m.input.z||m.input.fire||m.jump){p.bathing=m.bathing=false;return false}
   Object.assign(p,{crouch:true,action:'idle',speed:0,walkX:0,walkZ:0})
   return true

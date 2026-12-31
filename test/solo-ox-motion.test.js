@@ -364,3 +364,19 @@ test('牛來 · 實測鼻尖與命中表面的縱深差，左右耳與牛角外�
   assert.ok(nose.gapMm>0&&nose.gapMm<225)
   for(const outer of [...ears,...horns])assert.equal(outer.hit,null)
 })
+
+test('outdoor spring seats fold both knees below the water and return to standing',()=>{
+  const r=actor(),{m}=r
+  const water=36.12
+  frame(r,{x:-866.92,y:36,z:-1694.31})
+  const standing=at(m,'head').y
+  for(let j=1;j<=36;j++)frame(r,{soak:j/36,crouch:true})
+  for(const side of ['left','right']){
+    assert.ok(at(m,side+'Knee').y<water)
+    assert.ok(at(m,side+'Sole').y<water-.25)
+    assert.ok(node(m,side+'Knee').rotation.x>1.4)
+  }
+  assert.ok(at(m,'head').y>water+.2&&at(m,'head').y<standing-.6)
+  for(let j=21;j>=0;j--)frame(r,{soak:j/22,crouch:false})
+  assert.ok(Math.abs(at(m,'head').y-standing)<.05)
+})

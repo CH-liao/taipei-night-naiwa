@@ -2,7 +2,7 @@ import {guideText,researchLiftHint} from './research-guide.js'
 import {gameHint} from './venue-games.js'
 import {interact,abyssLocation,inDeepLock,onBerthPad} from './abyss.js'
 import {labHint,inTube} from './eclipse.js'
-import {stopAt} from './exploration.js'
+import {stopAt,poolAt} from './exploration.js'
 import {dashSpeed} from './dash-speed.js'
 import {pullAt} from './boarding.js'
 import {freshOptions,qualityName} from './quality.js'
@@ -742,6 +742,7 @@ export function hud(me,state,room,view){
       }else if(me.exitConfirm)hint=guidance
     }
   }
+  if(me.rescue&&poolAt(me.x,me.z))hint='回到池畔　'+Math.ceil(me.rescue)+' 秒 · 移動取消'
   update('prompt',!me.hp?'':transition||keyHint(options.keys,hint))
   if(!view)map($('mini'),state,me,false,room,view)
   if(panel.open&&$('map'))map($('map'),state,me,true,room)

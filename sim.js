@@ -437,7 +437,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     const events = this.events
     this.events = []
     return {
-      players: Array.from(this.players.values(), ({_,...p})=>{p.jumpQueued=!!_.jump;p.stunned=_.stun||0;p.rollLeft=_.dodge||0;p.rollYaw=_.roll??0;p.attackWait=_.cooldown||0;return p}), npcs: this.npcs.filter(a=>!a._.asleep).map(plain),
+      players: Array.from(this.players.values(), ({_,...p})=>{p.queuedRide=_.queueRide?.id??null;p.jumpQueued=!!_.jump;p.stunned=_.stun||0;p.rollLeft=_.dodge||0;p.rollYaw=_.roll??0;p.attackWait=_.cooldown||0;return p}), npcs: this.npcs.filter(a=>!a._.asleep).map(plain),
       vehicles: this.vehicles.filter(v=>!v._.asleep).map(plain), craft: this.craft.map(plain), shops: this.shops.map(plain), items: this.items.map(plain),
       supplyTimers: Array.from(this.supplyTimers.values()),
       projectiles: this.projectiles.map(plain), poles: Array.from(this.poles.values(), plain),
@@ -1653,7 +1653,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if(p.transit?.ride)return waterRide(this,p)
     if(diveStep(this,p))return
     liftPassenger(this,p)
-    if(resortStep(this,p))return
+    if(resortStep(this,p,dt))return
     if (!p.vehicle&&specialMovement(this, p, dt)) return
     if(!p.reload&&!m.dodge&&isGun(p.weapon)){
       const mag=p.inventory[p.weapon]

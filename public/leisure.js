@@ -17,5 +17,6 @@ export function attractionHint(p,t){
   if(!a)return
   if(a.game!=null)return 'E　遊玩 '+gameNames[a.game]
   const delay=Math.ceil(waitSeconds(a.id,t))
+  if(p.queuedRide===a.id)return a.name+'　已排隊 · '+(delay?delay+' 秒後自動登乘':'正在登乘')+'　離開月台取消'
   return a.name+'　'+(delay?'到站倒數  '+delay+' 秒　E 候車':'E / F　登乘')
 }

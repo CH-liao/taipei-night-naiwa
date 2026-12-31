@@ -570,6 +570,20 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s),wallGap=s.muzzleGa
     const roll=tumble(s)
     if(roll)for(const b of limbs)foldKnees(b,roll.k)
   }
+  if(s.soak&&!off&&!air){
+    // The water surface is 12 cm above the pool datum. Bend the knees and
+    // immerse the hips, sharing the same joints with humanVolumes.
+    const k=smoothstep(s.soak,0,1)
+    hip.y=lerp(hip.y,-.15,k)
+    hip.z=lerp(hip.z,-.065,k)
+    for(const b of limbs){
+      b.swing=lerp(b.swing,-1.8,k)
+      b.bend=lerp(b.bend,1.58,k)
+      b.yaw=lerp(b.yaw,b.d*.18,k)
+      b.roll*=1-k
+      b.pitch*=1-k
+    }
+  }
   g.front=limbs[0].z>limbs[1].z?-1:1
   // Make room for a folded receiver and the leading knee as the player
   // approaches a wall. Translate the solved stance together so hands stay

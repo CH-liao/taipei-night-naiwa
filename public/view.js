@@ -61,7 +61,6 @@ import {tracks} from './tracks.js'
 import {seatPose,spiderOrigin,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
 import {deckPose} from './fleet-craft-deck.js'
 import {ground,flyoverX,bridgeHeight,parked,water} from './map.js'
-import {poolAt} from './exploration.js'
 import {supportHeight} from './locomotion.js'
 import {cameraAnchor,poseTrack,followCamera,aimSight,boardingPlayers} from './camera.js'
 import {easePhase} from './boarding-motion.js'
@@ -1575,11 +1574,6 @@ function* assembleView(canvas,options){
             const animate=!idle||!record.wasIdle||t>=record.nextPose
             record.wasIdle=idle
             if(animate)record.nextPose=t+(pressure?.14:.09)
-            if(key==='players'&&!a.vehicle&&a.hp&&a.crouch&&a.z<0&&poolAt(a.x,a.z)){
-              pose.action='chair'
-              pose.crouch=false
-              m.position.y+=.27
-            }
             const contact=animate&&m.userData.update?.(pose,t,dt,dist,entering,(key==='vehicles'||key==='craft')&&Number.isFinite(view.tick)?view.tick/30:t)
             if((key==='vehicles'||key==='craft')&&!(a.id===mountId&&rig.firstPerson)&&!foreground.has(a.id))markers.add(a,m,dist)
             if(self&&frame&&rig.firstPerson&&!view.photo){

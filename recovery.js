@@ -327,6 +327,20 @@ export function craftExit(world,p,urgent=false,animate=false){
   if(!emergencyExit(world,p,v))world.notice(p.id,'出口受阻，請移動載具再試')
 }
 
+// Search outward from the nearest bank, keeping swimmers at the same resort.
+// The northern baths sit on a plateau. Never assume a sea-level landing.
+function poolBank(world,p,[cx,cz]){
+  const angle=atan2(p.z-cz,p.x-cx),level=ground(cx,cz)
+  for(const radius of [13.4,14.6])for(let i=0;i<32;i++){
+    const a=angle+(i%2?1:-1)*Math.ceil(i/2)*PI/16
+    const x=cx+radius*cos(a),z=cz+radius*sin(a)
+    if(cx===150&&z<cz&&abs(x-cx)<4.6)continue // chute, high board and stairs
+    const q={x,z,y:ground(x,z,level)}
+    if(abs(q.y-level)>.35||poolAt(x,z)||submerged(x,z,q.y))continue
+    if(open(world,p,q)&&world.safeAt(p,q))return q
+  }
+}
+
 function safeQuay(world,p,all){
   const sorted=[...marinas].sort((a,b)=>distance(a,p)-distance(b,p))
   for(const pier of sorted){
@@ -362,7 +376,7 @@ export function requestRescue(world,p){
     return world.notice(p.id,'請脫離戰鬥，稍候再試')
   if(!p.swimming&&!p.parachute&&(p.airborne||p.speed))return world.notice(p.id,'請先停下再脫困')
   p.rescue=3
-  world.notice(p.id,p.swimming?'即將接駁至碼頭':'等待脫困 · 受傷或移動會取消')
+  world.notice(p.id,poolAt(p.x,p.z)?'即將回到池畔 · 受傷或移動會取消':p.swimming?'即將接駁至碼頭':'等待脫困 · 受傷或移動會取消')
 }
 
 function rescueStep(world,p,dt){
@@ -374,6 +388,22 @@ function rescueStep(world,p,dt){
   }
   p.rescue=max(0,p.rescue-dt)
   if(p.rescue>1e-8)return
+  const pool=poolAt(p.x,p.z)
+  if(pool){
+    const bank=poolBank(world,p,pool)
+    if(!bank){
+      p.rescue=0
+      world.notice(p.id,'池畔暫時受阻 · 請稍後再試')
+      return
+    }
+    arrive(p,bank)
+    p.bathing=m.bathing=m.wade=p.ring=p.crouch=false
+    p.soak=0
+    p.walkX=p.walkZ=0
+    m.rescueDelay=world.time+12
+    world.notice(p.id,'已回到池畔')
+    return
+  }
   const spot=p.swimming?safeQuay(world,p,true):!p.parachute&&world.nearSpawn(p,p,8)
   const dest=spot||world.safeSpawn(p)
   if(!dest){p.rescue=.5;return}
