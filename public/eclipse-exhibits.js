@@ -54,10 +54,16 @@ function organism(k,motion,x,y,z,n){
  motion(k,x,y+2.32,z,parts,(m,t)=>{
   const remaining=(k.shared.lab?.bio||0)-t,active=remaining>0
   const stage=active?Math.min(1,(25-remaining)/2,remaining/2):0
-  m.position.x=x+stage*sin(t*.82+n)*2.2
-  m.position.z=z+stage*(3.8+sin(t*.7+n))
+  const coords=k.shared.lab?.specimens
+  const tx=x+stage*((coords?.[2*n]??x)-x),tz=z+stage*((coords?.[2*n+1]??z)-z)
+  const f=active?Math.min(1,Math.max(0,(t-(m.userData.last??t-.2))*15)):1
+  m.userData.last=t
+  if(stage>0)m.rotation.y=Math.atan2(tx-m.position.x,tz-m.position.z)
+  m.position.x+=(tx-m.position.x)*f
+  m.position.z+=(tz-m.position.z)*f
+  m.scale.setScalar(n===2?1+.42*stage:1)
   m.position.y=y+2.3+sin(t+n)*.16+stage*(abs(sin(t*4+n))*(n===0?1.36:.48)-1.57)
-  m.rotation.y=stage*1.46*cos(t*.82+n)
+  if(!active)m.rotation.y=0
   m.visible=n!==1||!active||sin(t*2)>.05
  },k.shared.lantern)
 }
@@ -85,8 +91,10 @@ export function installation(k,motion,room,u,y,z,j){
    const bits=[[0,0,0,.83,.52,.56,metal,.27],[0,.1,0,.59,.12,.66,brass,.27],[.36,.53,0,.21,.35,.28,dark,-.3]]
    motion(k,x,y+2,z,bits,(m,t)=>{
     const off=k.shared.lab?.backup>t
-    m.position.y=y+(off?1.47:2.32+.42*cos(t*1.7+j))
-    m.rotation.y=off?0:t+j
+    const g=off?0:k.shared.lab?.gravity||0
+    const lift=[0,.32+.85*abs(sin(t+j)),2.95,1.62+.25*cos(t+j),1.48*(1+sin(t*Math.PI/3))][g]
+    m.position.y=y+1.47+lift
+    m.rotation.y=g?t+j:0
    })
   }else{
    round(x,y+2.42,z,.86,2.5,.86,dark)

@@ -1,6 +1,10 @@
 // A small projected flight range above the 2F optics bench. One operator
 // drives a hologram. Observers use the same server clock and shot positions.
 export const simulations=['溶甲','黑洞','反重力','躍遷','蟲洞']
+export function rangeTask(lab){
+ return ['溶甲 · 連擊橘靶剝除三層裝甲','黑洞 · 靠近橘靶吸入','反重力 · 提前 0.25 秒圈住橘靶','躍遷 · 對齊橘靶穿越',
+   lab.gateX==null?'蟲洞 · 左鍵先放藍門':'蟲洞 · 離藍門兩公尺以上，在橘靶放出口'][lab.demo]
+}
 export const atRange=p=>p.hp&&!p.vehicle&&Math.abs(p.y-7)<1.9&&Math.hypot(p.x-1548,p.z+1418)<3
 export const targetX=t=>1543+Math.sin(t*1.08)*3.5
 export const rangeZ=-1431
@@ -36,10 +40,13 @@ export function rangePlot(k,motion){
    m.position.x=u?lab.markX:targetX(t)
    m.position.y=10.4+(lab.demo===2?1.74*u:0)
    m.scale.set(1,1,1)
-   if(lab.demo===0)m.scale.y=1-.93*u
-   if(lab.demo===1)m.scale.setScalar(1-.93*u)
+   if(lab.demo===0)m.scale.y=Math.max(.07,1-.28*(lab.layers||0)-.31*u)
+   if(lab.demo===1){
+     m.position.x+=u*(lab.shotX-lab.markX||0)
+     m.scale.setScalar(1-.93*u)
+   }
    m.rotation.z=lab.demo===3?u*3:0
-   if(lab.demo===4)m.position.x+=u*4
+   if(lab.demo===4)m.position.x+=u*((lab.entryX??lab.markX)-lab.markX||0)
  })
  for(const s of [-1,1]){
    const ring=[]
@@ -49,8 +56,8 @@ export function rangePlot(k,motion){
    }
    motion(k,1543,10.4,rangeZ,ring,(m,t)=>{
      const lab=hits(m,t)
-     m.visible=!!lab&&lab.demo===4&&lab.flash>t
-     if(m.visible){m.position.x=lab.shotX+(s>0?4:0);m.rotation.z=s*t}
+     m.visible=!!lab&&lab.demo===4&&(s<0&&lab.gateX!=null||lab.flash>t&&lab.entryX!=null)
+     if(m.visible){m.position.x=s<0?lab.gateX??lab.entryX:lab.shotX;m.rotation.z=s*t}
    })
  }
  for(const [mode,color] of [0x40f99e,0x9c62ef,0x67ccff,0xdd8bff,0xff9b46].entries()){

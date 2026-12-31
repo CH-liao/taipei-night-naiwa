@@ -699,7 +699,7 @@ export function hud(me,state,room,view){
   if(!stop)hint=labHint(me,room.tick/30)??hint
   if(access)hint='E '+access[1]
     if(nearCar?.roll&&!me.attraction)hint='F　扶正車身'
-  if(me.transit)hint=me.transit.ride??(me.transit.type==='winch'?'維修井 · 吊籠運轉中':'深淵計畫 · 運送中')
+  if(me.transit)hint=({podReady:'E 發射逃生艙',afloat:'E 離艙登上海面平台',gangway:'踏上接駁梯'})[me.transit.type]??me.transit.ride??(me.transit.type==='winch'?'維修井 · 吊籠運轉中':'深淵計畫 · 運送中')
     if(me.flood&&!access)hint='觀景窗進水 · 南側兩端關閥 '+(me.valves===3?2:me.valves?1:0)+'/2　'+me.flood+' 秒後修復'
     const t=me.transfer
   const elapsed=t?room.tick/30-t.start:0

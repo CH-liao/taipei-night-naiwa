@@ -50,6 +50,8 @@ export function passageStop(a,x,z){
     if(!a.lab?.vaultOpen||(!a.pass&&x<1595.5))a.x=x
     return
   }
+  if(a.lab?.shutter&&a.y>=-16.5&&a.y< -12.86&&Math.abs(a.z+1422.8)<1.65&&
+     Math.abs(a.x-1552)<.68&&Math.abs(x-1552)>Math.abs(a.x-1552))a.x=x
   if(a.y>=-2||a.x<1512||a.x>1564)return
   if(a.y< -9&&a.y>=-16.5&&a.x<1520&&!a.lab?.switch&&
     Math.abs(a.z+1429)<2&&Math.abs(z+1429)>Math.abs(a.z+1429))a.z=z

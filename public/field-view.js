@@ -125,11 +125,13 @@ export function fieldView(scene,camera){
           for(let j=1;j<=6;j++)mist.add(-1610+dx*f,-41.5,91-22*f+j*.42,.2,.14,.29,0,0xc3f6ff)
         }
         const mode=p.transit?.type
+        if(mode==='gangway'){walls.add(p.x,.29,18.12,1.5,.15,3.3,0,0x71879e);continue}
         if(!mode||mode==='dive'||mode==='tube')continue
-        const train=mode==='train',escape=mode==='escape',width=train?2.1:1.5
+        const train=mode==='train',escape=mode==='escape'||mode==='afloat'||mode==='podReady',width=train?2.1:1.5
         if(escape){
           for(let j=0;j<=4;j++)halos.add(p.x,p.y+.35+j*.68,p.z,1.54,1,1.54,0,j%2?0x476381:0xf9a735)
-          for(const s of [-1,1])mist.add(p.x+s*.72,p.y-.68,p.z,.3,.92,.32,0,0x69c5ff)
+          if(mode==='afloat')halos.add(p.x,-.46,p.z,2+.19*Math.sin(t*3),1,2+.19*Math.sin(t*3),0,0xd0faff)
+          if(mode==='escape')for(const s of [-1,1])mist.add(p.x+s*.72,p.y-.68,p.z,.3,.92,.32,0,0x69c5ff)
         }else if(train){
           for(const side of [-1,1]){
             walls.add(p.x,p.y+.56,p.z+side*1.08,3.8,.49,.61,0,0x166398)

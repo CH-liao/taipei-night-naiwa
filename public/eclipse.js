@@ -1,3 +1,4 @@
+import {rangeTask} from './flight-range.js'
 // Local coordinates shared by the HUD, sector builder and authority.
 export const berth={kind:'voidwalker',x:1628,y:-65,z:-1444,yaw:0}
 export const inVault=(x,z)=>Math.abs(x-berth.x)<32&&Math.abs(z-berth.z)<34
@@ -75,7 +76,7 @@ export function labHint(p,time){
    if(p.lab?.delivered>time)return '已交付 · 前往 B2 原型機庫'
    if(p.lab?.inspected>time)return '機庫已有飛船 · 本次完成試組裝'
  }
- if(q?.[0]==='sim'&&p.lab?.demoEnd>time)return '滑鼠左右駕駛 · 對齊橘靶按左鍵　E 換模式　命中 '+(p.lab.score||0)+' 次'
+ if(q?.[0]==='sim'&&p.lab?.demoEnd>time)return rangeTask(p.lab)+'　E 換模式　命中 '+(p.lab.score||0)+' 次'
  if(q?.[0]==='testB'&&p.nextLab==='testB')return '失去的七秒 · 瞄準東側金色接收器　E 回傳光束　'+Math.ceil(p.taskEnd-time)+' 秒'
  if(q?.[0]==='eject')return 'E 彈射至地面試飛區'
  if(q?.[0]==='reactor')return left>0?'E 恢復主電源 · 備援門禁開放 '+left+' 秒':'E 切換備用電源 · 解除東側機庫封鎖'

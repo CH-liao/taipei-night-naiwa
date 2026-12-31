@@ -448,7 +448,10 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if(op==='clearBots'&&p&&!p.bot)return clearBots(this)
     if (!p?.hp || p.transfer) return
     if(op==='spawnBot')return botAction(this,p,value)
-    if(p.transit)return
+    if(p.transit){
+      if(op==='use'&&['podReady','afloat'].includes(p.transit.type))abyssUse(this,p)
+      return
+    }
     if(op==='use'&&abyssUse(this,p))return
     if(op==='use'&&eclipseUse(this,p))return
     if(op==='use'&&visit(this,p))return
@@ -1196,8 +1199,8 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     action(a, initial || transitioned ? (riding(v.kind) ? 'ride' : 'drive') : 'enter')
   }
 
-  free(a, dest, ignore, r = radius(a)) {
-    if (!moveBody(dest, 0, 0, r, a.role ? 1.55 : 1.83, this.poles)) return false
+  free(a, dest, ignore, r = radius(a), allowWater = false) {
+    if (!moveBody(dest, 0, 0, r, a.role ? 1.55 : 1.83, this.poles, allowWater)) return false
     if (nearbyPoles(dest.x, dest.z).some(p => !this.poles.has(p.id) && abs(p.y-dest.y) < 1.8 && distance(p,dest) < r + .2)) return false
     // Conservative bounds include the longest rotated car / aircraft plus
     // the widest frog. Only nearby obstacles need an oriented contact test.

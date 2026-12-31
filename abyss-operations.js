@@ -27,7 +27,7 @@ function arrive(w,p,to){
   return true
 }
 function transit(w,p,type,to,seconds,via){
-  if(!safeSpot(w,p,to))return w.notice(p.id,'出口使用中')
+  if(type==='escape'?!w.free(p,{...to},undefined,1.52,true):!safeSpot(w,p,to))return w.notice(p.id,'出口使用中')
   p.transit={type,to,via,from:pos(p.x,p.y,p.z),start:w.time,end:w.time+seconds}
   p.swimming=p.airborne=false
   p.speed=p.vy=0
@@ -35,7 +35,17 @@ function transit(w,p,type,to,seconds,via){
 export function abyssUse(w,p){
   const action=interact(p)
   if(!action)return false
-  if(p._.nextDive>w.time||p.transit||p.bail||p.airborne||p.transfer)return true
+  if(p._.nextDive>w.time)return true
+  if(p.transit?.type==='podReady'){
+    transit(w,p,'escape',pos(-1520,-.22,16.8),4,[pos(-1450,-19,56),pos(-1450,8,56),pos(-1520,8,16.8)])
+    return true
+  }
+  if(p.transit?.type==='afloat'){
+    p._.nextDive=w.time+.65
+    landPod(w,p)
+    return true
+  }
+  if(p.transit||p.bail||p.airborne||p.transfer)return true
   p._.nextDive=w.time+.65
   const [op,label]=action
   w.notice(p.id,label)
@@ -59,7 +69,9 @@ export function abyssUse(w,p){
       transit(w,p,'train',pos(target,-19,78),7,[pos(p.x,-19,99),pos(target,-19,99)])
       break
     }
-    case 'escape':transit(w,p,'escape',pos(-1520,.4,24),4,[pos(-1450,-19,56),pos(-1450,8,56),pos(-1520,8,24)]);break
+    case 'escape':
+      transit(w,p,'podReady',pos(p.x,p.y,p.z),15)
+      break
     case 'kit':
       if(p._.supplyAt>w.time){w.notice(p.id,'補給尚未就緒');break}
       p.hp=100;p.armor=100;p.helmet=50;p._.supplyAt=w.time+40
@@ -124,6 +136,15 @@ export function abyssUse(w,p){
   }
   return true
 }
+function landPod(w,p){
+  const dest=safeSpot(w,p,pos(p.x,.4,21))
+  if(!dest){
+    w.notice(p.id,'平台出口暫時受阻，留在艙內，按 E 重試')
+    p.transit.end=w.time+4
+    return
+  }
+  transit(w,p,'gangway',dest,.8,pos(p.x,.65,p.z))
+}
 export function diveStep(w,p){
   const path=p.transit
   if(!path){
@@ -137,7 +158,29 @@ export function diveStep(w,p){
   }
   if(!p.hp){p.transit=null;return false}
   const {from,to,via,start,end}=path
+  if(path.type==='afloat'){
+    p.y=to.y+.12*Math.sin((w.time-start)*2.4)
+    if(w.time>=end)landPod(w,p)
+    return true
+  }
   if(w.time>=end){
+    if(path.type==='escape'){
+      const berth=[0,4,-4,-8,-12,-16,-20].map(dx=>pos(to.x+dx,to.y,to.z)).find(q=>w.free(p,{...q},undefined,1.52,true))
+      if(!berth){
+        if(arrive(w,p,from))p.transit=null
+        w.notice(p.id,'海面遭阻擋 · 已返回發射室')
+        return true
+      }
+      Object.assign(to,berth)
+      Object.assign(p,to)
+      p.transit={type:'afloat',to,start:w.time,end:w.time+18}
+      return true
+    }
+    if(path.type==='gangway'&&!safeSpot(w,p,to)){
+      Object.assign(p,from)
+      p.transit={type:'afloat',to:from,start:w.time,end:w.time+4}
+      return true
+    }
     if(arrive(w,p,to)||arrive(w,p,from))p.transit=null
     return true
   }

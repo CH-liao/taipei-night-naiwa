@@ -1,3 +1,4 @@
+import {booths} from './market-sites.js'
 import {sites} from './exploration.js'
 import {floors,marineDeck,bayX,leakZone} from './abyss.js'
 import { bounds, district, ground, nearbyPoles, nearbyWalls, parked, docks, spawns, walks,
@@ -91,6 +92,11 @@ export function validSupplySite(p) {
   const {x,y,z}=p
   if(![x,y,z].every(Number.isFinite)||!supported(x,y,z)||!free(x,y,z,.52))return false
   if(water.some(b=>inside(p,b,.75)&&y<=b.y+1)&&marineDeck(x,z,y)!==y&&!(p.indoor&&sites.some(s=>s.id===p.indoor&&abs(x-s.x)<s.w/2&&abs(z-s.z)<s.d/2&&s.floors.some(f=>f.y===y))))return false
+  // An auto-pickup must not consume the need for a meal at a counter.
+  if(abs(y)<1&&x<-370&&x>-920&&z<-300&&z>-565&&booths.some(b=>{
+    const side=(x-b.x)*b.front
+    return side>2.24-pickupRadius&&side<3.94+pickupRadius&&abs(z-b.z)<1.91+pickupRadius
+  }))return false
   if(exclude.some(a=>!(a.start&&p.x===15&&p.z===-9&&y===0)&&abs((a.y??0)-y)<2&&(a.x-x)**2+(a.z-z)**2<a.r*a.r))return false
   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
     const h=ground(x+dx*.4,z+dz*.4,y)
@@ -296,5 +302,22 @@ for(let i=-15;i<=15;i++)for(let j=-15;j<=15;j++){
   if(crossesRoad(x,z,1)||sites.some(s=>abs(s.x-x)<s.w/2+4&&abs(s.z-z)<s.d/2+4))continue
   if(supplyPoints.some(p=>abs(p.x-x)<52&&abs(p.z-z)<52))continue
   add({x,z,tag:'outskirts',type:care[((i+15)*3+j+15)%care.length]})
+}
+// Fill sparse parts of the original perimeter after assigning legacy IDs.
+// Sample the verge on both sides of a road. Keep aircraft paths and the
+// six military hardstands clear even in the gaps between painted lanes.
+for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++){
+  const cx=i*128,cz=j*128
+  let covered=false
+  visitPoints(cx,cz,106,p=>{
+    if(!p.indoor&&abs(p.y-ground(cx,cz))<5&&(p.x-cx)**2+(p.z-cz)**2<106**2)covered=true
+  })
+  if(covered)continue
+  for(const [dx,dz] of [[0,0],[16,0],[-16,0],[0,16],[0,-16],[18,18],[-18,-18],[-18,18],[18,-18],[0,34],[0,-34]]){
+    const x=cx+dx,z=cz+dz
+    if(x>236&&x<1460&&(z< -1225||z> -968&&z< -735))continue
+    if(crossesRoad(x,z,1.6)||sites.some(s=>abs(s.x-x)<s.w/2+4&&abs(s.z-z)<s.d/2+4))continue
+    if(add({x,z,tag:'verge',type:care[((i+10)*3+j+10)%care.length]}))break
+  }
 }
 Object.freeze(supplyPoints)

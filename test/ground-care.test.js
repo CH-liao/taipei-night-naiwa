@@ -14,7 +14,9 @@ test('walk the dry approach to each storey supply and revisit after its shared c
  for(const s of sites)for(const f of s.floors)
    assert.ok(supplies.some(q=>q.indoor===s.id&&q.y===f.y),s.id+' '+f.y)
  for(const y of [-19,-31,-43])assert.equal(supplies.filter(q=>q.y===y&&q.indoor==='abyss').length,5)
- const remote=supplyPoints.filter(q=>q.tag==='outskirts')
+ const remote=supplyPoints.filter(q=>q.tag==='outskirts'||q.tag==='verge')
+  for(const [x,z] of [[640,-1024],[768,-1024],[896,-1024],[1024,-1024],[-256,-1280]])
+    assert.ok(remote.some(q=>Math.hypot(q.x-x,q.z-z)<50),x+','+z)
  for(const [x,z] of [[-1,-1],[-1,1],[1,-1],[1,1]])assert.ok(remote.some(q=>x*q.x>0&&z*q.z>0))
  const inventory=JSON.stringify(p.inventory)
  for(const q of [...supplies,...remote]){

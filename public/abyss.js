@@ -32,6 +32,8 @@ export function echoPath(u,south){
 }
 export const trialTarget=t=>-1610+4.5*Math.sin(t*1.07)
 export function interact(p){
+  if(p.transit?.type==='podReady')return ['launch','發射逃生艙']
+  if(p.transit?.type==='afloat')return ['disembark','離艙登上海面平台']
   const {x,y,z}=p
   const near=(u,h,v,r=3)=>abs(y-h)<2.5&&hypot(x-u,z-v)<r
   if(near(1568,-26,-1434,4))return ['relay','啟動深海實驗傳送器']
@@ -52,7 +54,7 @@ export function interact(p){
   if(i===0){
     if(near(-1610,y,70))return ['sonar',p.echoFound?'重新追蹤第九道回聲':'轉向北窗 · 對準紅點掃描第九道回聲']
     if(near(-1536,y,105))return ['top','返回海面平台']
-    if(near(-1450,y,78))return ['escape','發射逃生艙']
+    if(near(-1450,y,78))return ['escape','進入逃生艙']
     if(near(-1490,y,78)||near(-1610,y,78))return ['train','海底快線 · '+(x<-1550?'東行':'西行')]
   }
   if(i===1&&p.flood)for(const [bit,x] of [[1,-1503],[2,-1477]]){

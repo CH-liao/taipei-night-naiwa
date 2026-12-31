@@ -73,6 +73,13 @@ export function researchRooms(a,k,motion){
    m.visible=shared.lab?.alarm>t&&Math.sin(t*7)>-.23
  })
  if(y===-16){
+   panel(1554,y+2.42,-1405.21,3.8,.8,'母艦升降台',PI,null)
+   for(const s of [-1,1])light(1554+s*1.48,y+.039,-1407,.1,.048,2.88,amber)
+   // A partial fire door leaves the south side open for evacuation.
+   motion(k,1552,y+1.57,-1422.8,[[0,0,0,.38,3.14,2.36,graphite],
+     ...[-1,0,1].map(s=>[0,s*.81,0,.42,.09,2.21,rust])],(m,t)=>{
+     m.visible=!!shared.lab?.shutter
+   })
    const glow=[]
    for(let j=0;j<18;j++){
      const a=j*PI/9

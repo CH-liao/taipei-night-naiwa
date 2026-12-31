@@ -1341,10 +1341,15 @@ export function parkClearance(car,state){
   })
 }
 
+const quarantineDoor={x:1552,z:-1422.8,w:.38,d:2.36,h:3.14,base:-16}
 const labBlastDoor={x:1595.5,z:-1440.5,w:.49,d:5,h:5,base:-65}
 export function traceScene(source, origin, dir, range, vehicles, actors, craft, changes) {
   const contact={}
   let wall=traceWall(origin,dir,0,contact,changes)
+  if(source?.lab?.shutter){
+    const stop=rayBox(origin,dir,quarantineDoor)
+    if(stop<wall){wall=stop;contact.post=undefined}
+  }
   if(origin.y< -54&&origin.x>1500&&origin.z< -1300&&!source?.lab?.vaultOpen){
     const stop=rayBox(origin,dir,labBlastDoor)
     if(stop<wall){wall=stop;contact.post=undefined}

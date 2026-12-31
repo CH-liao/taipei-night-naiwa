@@ -4,7 +4,7 @@ import {vehicleActionTarget} from './rules.js'
 import {structureWalls} from './site-layout.js'
 import {labAction,consoles,inPrototypeBay} from './eclipse.js'
 import {interact} from './abyss.js'
-import {stopAt} from './exploration.js'
+import {stopAt,inShaft} from './exploration.js'
 const {abs,hypot,round,ceil,floor}=Math
 const names=new Map([[0,'1F'],[7,'2F'],[14,'3F'],[22,'屋頂'],[-8,'B1'],[-16,'B2'],[-26,'B3'],[-65,'B4'],[.4,'海面'],[-19,'B1'],[-31,'B2'],[-43,'B3']])
 const near=(p,x,z,r)=>hypot(x-p.x,z-p.z)<r
@@ -12,7 +12,7 @@ const scale=2
 let field
 function build(y,x,z,open){
  const sea=x<0
- const left=sea?-1632:1509,top=sea?17:-1486
+ const left=sea?-1632:x<1509?1455:1509,top=sea?17:-1486
  const width=(sea?200:156)*scale,height=(sea?122:102)*scale
  const size=width*height
  const parent=new Int32Array(size).fill(-1),queue=new Int32Array(size)
@@ -28,6 +28,7 @@ function build(y,x,z,open){
    if(y>=b.base+b.h-.01||y+1.75<=b.base||b.style==='deck'&&y>b.base)continue
    block(b.x,b.z,b.w,b.d)
  }
+ if(y===-16&&!open)block(1552,-1422.8,.38,2.36)
  if(y===-65&&!open)block(1595.5,-1440.5,.4,5)
  let tail=0
  for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
@@ -75,7 +76,7 @@ function build(y,x,z,open){
 function route(p,y,x,z,label,action,key='E'){
  const level=names.get(y)
  if(action)return {level,label,key}
- const open=!!p.lab?.vaultOpen
+ const open=y===-16?!p.lab?.shutter:!!p.lab?.vaultOpen
  if(!field||field.x!==x||field.z!==z||field.y!==y||field.open!==open)field=build(y,x,z,open)
  const aim=field.next(p)
  if(!aim)return {level,label:'退回走道 · '+label}
@@ -113,6 +114,10 @@ function abyss(p,t,v,target){
  return route(p,y,-1461,125,'登上克拉肯',target===v,'F')
 }
 function eclipse(p,t,v,target){
+ if(!p.vehicle&&p.y>=-16.4&&p.y<4&&inShaft(p.x,p.z)){
+   const level='母艦升降台',label='返回研究中心大廳'
+   return stopAt(p)?{level,label,key:'E'}:{level,label,x:1659,z:-1444}
+ }
  if(p.x<1455||p.x>1662||abs(p.z+1444)>56)return
  if(p.vehicle){
    if(p.kind==='voidwalker'&&p.y< -52&&!p.seat&&near(p,1628,-1444,26))return {level:'B4',key:'E',label:'穿過空間發射門'}
@@ -123,7 +128,7 @@ function eclipse(p,t,v,target){
  if(p.y>=-.5&&near(p,1616,-1493,5))return {level:'北門',label:'進入回收廠',key:'E'}
  const y=[-65,-26,-16,-8,0,7,14,22].find(h=>p.y>=h-.4&&p.y<h+5)
  if(y===undefined)return
- if(y===-16&&inPrototypeBay(p.x,p.z))return
+ if(y===-16&&inPrototypeBay(p.x,p.z))return consoleAt(p,y,'returnLab','返回反物質核心')
  if(y===-16&&p.x<1520&&p.z< -1427&&!p.lab?.switch)return consoleAt(p,y,'switch','拉道岔抬起礦車')
  if(y===-8&&p.x>1541&&p.z> -1397&&!p.lab?.fan)return consoleAt(p,y,'fan','關閉排風機')
  if(y>=0&&(p.z> -1404||p.x<1525))return

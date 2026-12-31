@@ -109,7 +109,7 @@ export function stopAt(p){
   if(poolAt(p.x,p.z)&&p.z<0)return {label:p.crouch?'起身':'坐下泡湯',bath:true}
   if(p.y>=-.5&&hypot(p.x-1718,p.z+1444)<5)return {label:'東側機庫',x:1616,z:-1444,y:0}
   if(p.y>=-.5&&hypot(p.x-1616,p.z+1493)<5)return {label:'進入研究中心',x:1560,z:-1407,y:0}
-  if(abs(p.y+16)<1&&hypot(p.x-1560,p.z+1407)<3&&p.x<1559)return {label:'母艦升降台',hangar:true,x:1659,z:-1444,y:-16}
+  if(abs(p.y+16)<1&&hypot(p.x-1554,p.z+1407)<1.85)return {label:'母艦升降台',hangar:true,x:1659,z:-1444,y:-16}
   if(inShaft(p.x,p.z)&&p.x<1663&&abs(p.z+1444)<4)return {label:'研究中心大廳',x:1560,z:-1407,y:0}
   for(const s of districts.get(cell(p.x,p.z))??[]){
     const {x,z}=s.landing

@@ -5,7 +5,7 @@ const gravity=['正常','月球','反向','零重力','脈衝']
 import {simulations,atRange,rangeZ,targetX} from './public/flight-range.js'
 function releaseRange(w){
  delete w.rangePilot
- for(const key of ['demo','demoEnd','aimX','shotX','markX','flash','score','hit'])delete w.lab[key]
+ for(const key of ['demo','demoEnd','aimX','shotX','markX','flash','score','hit','gateX','entryX','layers'])delete w.lab[key]
 }
 export function pilotRange(w,p,input){
  const lab=w.lab
@@ -14,11 +14,45 @@ export function pilotRange(w,p,input){
  const dx=Math.sin(p.yaw),dz=Math.cos(p.yaw)
  lab.aimX=Math.round(max(1538,min(1548,p.x+dx*(p.z-rangeZ)/max(.15,-dz)))*20)/20
  if((input.fire||p._.press)&&!(lab.flash>w.time)){
-   lab.shotX=lab.aimX;lab.markX=targetX(w.time)
-   lab.hit=dz<0&&abs(lab.markX-lab.shotX)<1
-   lab.flash=w.time+.83
+   lab.shotX=lab.aimX
+   lab.markX=targetX(w.time+(lab.demo===2?.25:0))
+   const miss=abs(lab.shotX-lab.markX)
+   lab.hit=false;lab.flash=w.time+.83
+   let feedback='朝北對準試驗區'
+   if(dz<0){
+     switch(lab.demo){
+       case 0:
+         lab.hit=miss<1
+         if(lab.hit)lab.layers=(lab.layers||0)%3+1
+         feedback=lab.hit?'裝甲剝離 '+lab.layers+'/3':'對準橘靶連射'
+         break
+       case 1:
+         lab.hit=miss<2.35
+         feedback=lab.hit?'已吸入引力中心':'靠近橘靶投放'
+         break
+       case 2:
+         lab.hit=miss<1.1
+         feedback=lab.hit?'橘靶升空':'瞄準橘靶前進方向'
+         break
+       case 3:
+         lab.hit=miss<.78
+         feedback=lab.hit?'躍遷穿靶':'對齊橘靶中央再跳'
+         break
+       case 4:
+         if(lab.gateX==null){
+           delete lab.entryX;lab.gateX=lab.shotX
+           feedback='藍門已放置 · 在橘靶放出口'
+         }else if(abs(lab.shotX-lab.gateX)<2)feedback='兩門過近 · 等橘靶移開'
+         else{
+           lab.entryX=lab.gateX;lab.hit=miss<1.2
+           if(lab.hit)delete lab.gateX
+           feedback=lab.hit?'橘靶穿越成功':'藍門保留 · 重試出口'
+         }
+         break
+     }
+   }
    if(lab.hit)lab.score++
-   w.notice(p.id,simulations[lab.demo]+(lab.hit?' · 命中':' · 偏離橘靶'))
+   w.notice(p.id,simulations[lab.demo]+' · '+feedback)
  }
  p._.press=null
  return true
@@ -136,15 +170,17 @@ export function eclipseUse(w,p){
    }
    break
   }
-  case 'gravity':if(lab.backup>t){notice('使用備用電源中 · 重力實驗已停機');break}w.labGravity=((w.labGravity||0)+1)%gravity.length;notice('局部重力 · '+gravity[w.labGravity]);break
+  case 'gravity':if(lab.backup>t){notice('使用備用電源中 · 重力實驗已停機');break}w.labGravity=((w.labGravity||0)+1)%gravity.length;lab.gravity=w.labGravity;notice('局部重力 · '+gravity[w.labGravity]);break
   case 'clock':lab.slow=lab.slow>t?0:t+30;notice(lab.slow?'時間示範 · 慢速':'正常播放');break
   case 'supply':if(!(m.labKit>t)){p.helmet=50;p.armor=100;m.labKit=t+40;notice('裝甲補給完成')}break
   case 'reactor':
    lab.backup=lab.backup>t?0:t+backupDuration
-   if(lab.backup)w.labGravity=0
+   if(lab.backup)w.labGravity=lab.gravity=0
    notice(lab.backup?'備用電源接通 · 東側原型機庫開放 45 秒':'主電源恢復 · 原型機庫重新上鎖')
    break
-  case 'tank':w.labAlarm=t+25;lab.bio=t+25;notice('培養艙解除封鎖');break
+  case 'tank':
+   if(lab.bio>t){notice('隔離中 · 沿門側黃線撤離');break}
+   w.labAlarm=t+25;lab.bio=t+25;notice('培養艙解除封鎖 · 留意衝撞，從側門撤離');break
   case 'line':
    if(lab.line>t||w.delivery){notice('組裝或移交中 · 請等待機庫淨空');break}
    lab.line=t+14;notice('組裝中 · 完工後依機位冷卻與淨空狀態交付');break
@@ -152,14 +188,55 @@ export function eclipseUse(w,p){
    if(w.rangePilot&&w.rangePilot!==p.id){notice('試飛艙使用中');break}
    w.rangePilot=p.id
    lab.demo=((lab.demo??-1)+1)%simulations.length
+   delete lab.gateX;delete lab.entryX;delete lab.layers;delete lab.hit
    lab.demoEnd=t+12;lab.score??=0;lab.aimX=1543;lab.flash=0
    notice('全息試飛 · '+simulations[lab.demo]+' · 左鍵射擊，離開控制台結束')
    break
  }
  return true
 }
+// Track only three centres at 5 Hz. Escapees stay inside the clear part
+// of the B2 pen. No rigid bodies, global NPC searches or frame-by-frame rays.
+function quarantine(w,lab){
+ if(!(lab.bio>w.time)){
+   delete lab.specimens;delete lab.shutter;delete w.specimenTick
+   return
+ }
+ const left=lab.bio-w.time
+ const players=[...w.players.values()].filter(p=>p.hp&&p.y>=-16.2&&p.y<-10&&p.x>1528&&p.x<1555&&p.z>-1433&&p.z<-1409)
+ if(left<2)delete lab.shutter
+ else if(left<24&&!lab.shutter&&!players.some(p=>abs(p.x-1552)<1.25&&abs(p.z+1422.8)<1.68))lab.shutter=true
+ if(w.specimenTick>w.time)return
+ w.specimenTick=w.time+.2
+ const coords=[]
+ for(let n=0;n<3;n++){
+   const home=1536.9+3.1*n
+   let x=lab.specimens?.[2*n]??home,z=lab.specimens?.[2*n+1]??-1423
+   let target,d=12
+   for(const p of players){
+     const dist=hypot(p.x-x,p.z-z)
+     if(dist<d&&p.x<1547&&p.z>=-1423){target=p;d=dist}
+   }
+   if(left<3){x+=(home-x)*.38;z+=(-1423-z)*.38}
+   else if(left<24){
+     const sign=n===2?1:-1
+     const ax=target?(target.x-x)*sign:1540+4*Math.sin(n*2+left*.68)-x
+     const az=target?(target.z-z)*sign:-1418+3*Math.cos(n+left*.78)-z
+     const f=min(1,(n===2?.76:.57)/max(.001,hypot(ax,az)))
+     x=max(1534,min(1546,x+ax*f));z=max(-1423,min(-1414,z+az*f))
+     if(n===2&&target&&d<1.28&&target.y<-14.6&&!(target._.nextBump>w.time)){
+       target._.nextBump=w.time+3
+       target.airborne=true;target.vy=3.2
+       w.notice(target.id,'變異奶蛙撞擊 · 側移或跳開')
+     }
+   }
+   coords.push(Math.round(x*100)/100,Math.round(z*100)/100)
+ }
+ lab.specimens=coords
+}
 export function eclipseStep(w,dt){
  const lab=w.lab??={}
+ if(lab.bio||lab.specimens)quarantine(w,lab)
  if(lab.line&&lab.line<=w.time){
    if(w.assemblyBay?.prepare()){
      w.delivery=w.assemblyBay.plane

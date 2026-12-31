@@ -1,3 +1,4 @@
+import {researchStep} from '../public/research-guide.js'
 import {targetX,rangeZ} from '../public/flight-range.js'
 import {wakeProjection} from '../public/abyss-exhibits.js'
 import {games} from '../public/venue-games.js'
@@ -228,9 +229,11 @@ test('passengers clear the platform, observation windows and every floor slab th
   for(const [x,y,z] of [[-1530,.4,45],[-1530,-19,105],[-1530,-31,105],[-1530,-43,105],
     [-1530,.4,32],[-1610,-43,78],[-1536,-19,105],[-1450,-19,78],[-1610,-19,78]]){
     at(x,y,z);step(22);act()
+    if(p.transit?.type==='podReady'){step(21);act();assert.equal(p.transit.type,'escape')}
     const kind=p.transit?.type
     assert.ok(kind)
     for(let i=0;p.transit&&i<300;i++){
+      if(p.transit.type==='afloat')act()
       step(1)
       assert.ok(moveBody({x:p.x,y:p.y,z:p.z},0,0,.48,1.75,undefined,true),kind+' '+i)
     }
@@ -407,7 +410,14 @@ test('optics bench responds to user aim in five modes, does not spawn a vehicle 
     assert.equal(w.lab.demo,m)
     step(1,{fire:true,yaw:0});assert.equal(w.lab.hit,false)
     step(28)
-    step(1,{fire:true,yaw:Math.atan2(targetX(w.time)-p.x,rangeZ-p.z)})
+    if(m===4){
+      const entry=targetX(w.time+1)<1543?1548:1538
+      step(1,{fire:true,yaw:Math.atan2(entry-p.x,rangeZ-p.z)})
+      assert.equal(w.lab.gateX,entry)
+      assert.equal(w.lab.score,4)
+      step(28)
+    }
+    step(1,{fire:true,yaw:Math.atan2(targetX(w.time+(m===2?.25:0))-p.x,rangeZ-p.z)})
     assert.equal(w.lab.score,m+1)
     step(28)
   }
@@ -450,4 +460,49 @@ test('indoor staff movement never treats absent broken poles as street level',()
       assert.equal(n.y,y)
     }
   }
+})
+
+test('escape pod waits for a launch, floats offshore and disembarks only onto a clear deck',()=>{
+  const {w,p,at,step,act}=setup()
+  at(-1450,-19,78);step(22);act();step(42)
+  assert.equal(p.transit.type,'podReady')
+  act();step(130);assert.equal(p.transit.type,'afloat')
+  const h=p.y
+  step(30);assert.ok(Math.abs(h-p.y)>.02)
+  const free=w.free
+  w.free=()=>false;act()
+  assert.equal(p.transit.type,'afloat')
+  w.free=free;step(24);act();step(30)
+  assert.ok(!p.transit&&!p.swimming&&p.y===.4&&p.hp===100)
+})
+
+test('B2 release makes specimens flee and lunge, and leaves a clear escape beside the shutter',()=>{
+  const {w,p,at,act,step}=setup()
+  at(1548,-16,-1418);step(3);act();step(44)
+  assert.equal(p.lab.shutter,true)
+  const before=p.lab.specimens
+  assert.equal(before.length,6)
+  at(before[4],-16,before[5]);step(9)
+  assert.ok(p._.nextBump>w.time)
+  assert.notDeepEqual(p.lab.specimens,before)
+  at(1550,-16,-1422.8);step(30,{x:1,yaw:Math.PI/2})
+  assert.ok(p.x<1552)
+  at(1550,-16,-1420.8);step(30,{x:1,yaw:Math.PI/2})
+  assert.ok(p.x>1552)
+  w.time=w.lab.bio+.1;step(2)
+  assert.ok(!p.lab.specimens&&!p.lab.shutter)
+})
+
+test('B2 freight lift edge and mothership pad are separate even when coasting to a stop',()=>{
+  const {p,at,step,act}=setup()
+  for(const z of [-1409.82,-1409.66,-1408,-1407]){
+    at(1558.82,-16,z);step(1)
+    assert.equal(stopAt(p)?.y,-26)
+    assert.equal(researchStep(p,0).key,'E')
+  }
+  act();assert.equal(p.y,-26)
+  at(1554,-16,-1407);step(25);assert.ok(stopAt(p)?.hangar)
+  act();assert.equal(p.x,1659);assert.equal(researchStep(p,0).key,'E')
+  step(22);act();assert.equal(p.y,0)
+  at(1480,-16,-1444);step(22);assert.equal(researchStep(p,0).key,'E')
 })
