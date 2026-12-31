@@ -1,7 +1,7 @@
 import {platformExterior,pressureShell} from './site-exteriors.js'
 import {chamber,workbench} from './abyss-exhibits.js'
 import * as T from 'three'
-import {transitStops,cabinFurniture,deckStations} from './abyss.js'
+import {seabed,transitStops,cabinFurniture,deckStations} from './abyss.js'
 const {sin,cos,PI}=Math
 const navy=0x102338,steel=0x466580,ice=0xb3cbda,teal=0x37e0d2,orange=0xff9848,red=0xfc5661,blue=0x2978b9
 const glass=new T.MeshBasicMaterial({color:0x459fb6,transparent:true,depthWrite:false,opacity:.14,side:T.DoubleSide})
@@ -95,6 +95,15 @@ export function abyssArt(a,k,motion){
     light(-1457,y+.067,116,.21,.048,2,orange)
     light(-1459,y+.067,117,4,.048,.21,orange)
     light(-1461,y+.067,121,.21,.048,8,orange)
+    // Paired moored beacons continue the lock lights into open water.
+    // A short amber cap on the seaward end gives a heading in both directions.
+    for(const side of [-1,1])for(let i=0;i<5;i++){
+      const u=x+side*(10+i),v=z+18+i*12,h=y+3.3+i*.43,bed=seabed(u,v)
+      detail(u,(bed+h)/2,v,.065,h-bed,.065,steel)
+      detail(u,h-.46,v,.64,.8,.84,navy)
+      light(u,h,v,.52,.27,.76,teal)
+      light(u,h+.29,v+.25,.27,.31,.24,orange)
+    }
     panel(x,y+6,z+10.88,10,1.45,label,PI)
     for(const s of [-1,1])for(let j=-9;j<10;j+=3){
       light(x+s*9.36,y+3,z+j,.2,4,.22,teal)

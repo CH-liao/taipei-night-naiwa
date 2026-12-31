@@ -40,7 +40,11 @@ function transit(w,p,type,to,seconds,via){
 export function abyssUse(w,p){
   const action=interact(p)
   if(!action)return false
-  if(p._.nextDive>w.time)return true
+  if(p._.nextDive>w.time){
+    if(!p.transit&&p._.ropeExitUntil>w.time&&['dive','gear','tube'].includes(action[0]))
+      w.notice(p.id,'剛離開導索，稍候再按 E')
+    return true
+  }
   if(p.transit?.type==='podReady'){
     transit(w,p,'escape',pos(-1520,-.22,16.8),4,[pos(-1450,-19,56),pos(-1450,8,56),pos(-1520,8,16.8)])
     return true
@@ -174,7 +178,7 @@ function swimRope(w,p,path){
   if(axis>0?next<len:next>0)return true
   if(axis<0&&r.wet)enterWater(w,p)
   else if(!arrive(w,p,axis>0?path.to:path.from))return true
-  p.transit=null;m.guideRope=null;m.nextDive=w.time+.65
+  p.transit=null;m.guideRope=null;m.ropeExitUntil=m.nextDive=w.time+.65
   return true
 }
 function landPod(w,p){

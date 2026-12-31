@@ -530,6 +530,38 @@ test('divers can pause and swim backwards around shaft bends to either entrance'
     assert.deepEqual([p.x,p.y,p.z],[x,y,z])
   }
 })
+test('reversing to the sea entrance explains early E without extending or queuing it',()=>{
+  const {w,p,step,act,at}=setup()
+  at(-1610,-1,53);step(22)
+  assert.equal(interact(p)[0],'dive')
+  act();step(15,{z:1})
+  for(let i=0;i<25&&p.transit;i++)step(1,{z:-1})
+  assert.equal(interact(p)[0],'dive')
+  for(let tick=0;tick<20;tick++){
+    if([0,6,15,19].includes(tick)){
+      const start=w.events.length
+      act()
+      assert.ok(w.events.slice(start).some(e=>e.id===p.id&&e.text?.includes('稍候再按 E')))
+    }
+    step(1)
+    assert.ok(!p.transit)
+  }
+  act();assert.equal(p.transit?.type,'dive')
+})
+test('outbound lock lights flank the open channel at a steady cadence',async()=>{
+  const {abyssArt}=await import('../public/abyss-art.js')
+  const {decor}=await import('../public/world-regions.js')
+  const a=decor.find(q=>q.kind==='explore'&&q.x===-1450&&q.z===126)
+  const lights=[],noop=()=>{}
+  abyssArt(a,{box:noop,detail:noop,panel:noop,light:(x,y,z,w,h,d,c)=>{
+    if(z>137&&c===0x37e0d2)lights.push([x,y,z])
+  }})
+  for(const side of [-1,1]){
+    const row=lights.filter(([x])=>side*(x+1450)>=10)
+    assert.deepEqual(row.map(q=>q[2]),[144,156,168,180,192])
+    assert.ok(row.every(([,y])=>y>-43&&y< -34))
+  }
+})
 test('indoor rain cover leaves the rooftop landing open',async()=>{
   const {sheltered}=await import('../public/weather.js')
   assert.ok(sheltered({x:1548,y:8.48,z:-1418}))
