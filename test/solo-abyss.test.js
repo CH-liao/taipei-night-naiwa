@@ -525,3 +525,17 @@ test('indoor rain cover leaves the rooftop landing open',async()=>{
   assert.ok(sheltered({x:1548,y:8.48,z:-1418}))
   assert.ok(!sheltered({x:1548,y:23.48,z:-1418}))
 })
+
+test('actual exploration panels across all sectors are registered before the atlas is baked',async()=>{
+ const {explorationArt}=await import('../public/exploration-art.js')
+ const {decor}=await import('../public/world-regions.js')
+ const T=await import('three')
+ const noop=()=>{},used=new Set()
+ const k={group:new T.Group(),shared:{cube:new T.BoxGeometry(),glow:new T.MeshBasicMaterial()},
+  animate:tick=>tick(1),box:noop,detail:noop,light:noop,round:noop,arc:noop,beam:noop,incline:noop,brace:noop,
+  panel:(x,y,z,w,h,text)=>used.add(text)}
+ for(const a of decor)if(a.kind==='explore')explorationArt(a,k)
+ assert.ok(used.has('母艦升降台'))
+ const registered=new Set(districtLabels)
+ assert.deepEqual([...used].filter(text=>!registered.has(text)),[])
+})

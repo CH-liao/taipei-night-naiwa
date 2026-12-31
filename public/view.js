@@ -1456,6 +1456,12 @@ function* assembleView(canvas,options){
               pose.age=self?a.age+elapsed:a.sampleAge??a.age+elapsed
               pose.hit=max(0,a.hit-elapsed)
             }
+            // The maintenance line controls position. Use the swimming rig below
+            // the surface without turning on free-swim physics or rescue.
+            if(key==='players'&&a.y<-.5&&(a.transit?.type==='dive'||a.transit?.type==='tube')){
+              pose.swimming=true
+              pose.age=max(0,parkTime-(a.transit.start??0))
+            }
             if(key==='players'&&a.reload)Object.assign(pose,{reload:max(0,a.reload-elapsed)})
             if(self&&!seated&&a.hp&&view.draw&&view.draw.id!==a.weapon)Object.assign(pose,{stowing:max(0,min(1,(t-view.draw.start)/.11))})
             if(self&&!seated&&view.reloadCue?.weapon===a.weapon&&!a.reload){
@@ -1498,7 +1504,7 @@ function* assembleView(canvas,options){
               bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
               Object.assign(pose,{muzzleGap:traceWall(end,bore,.045)})
             }
-            if(self&&rig.firstPerson&&!frame&&a.hp&&!a.attraction&&(!seated||a.rideGun)&&!view.photo&&!a.parachute&&!a.swimming){
+            if(self&&rig.firstPerson&&!frame&&a.hp&&!a.attraction&&(!seated||a.rideGun)&&!view.photo&&!a.parachute&&!pose.swimming){
               overlay=!(isSniper(a.weapon)&&aim&&!a.reload)
               if(overlay)hands.update({...pose,inventory:me.inventory,reload:pose.reload||0},t,dt,camera.aspect,localFlash??confirmedFlash)
             }
@@ -1541,7 +1547,7 @@ function* assembleView(canvas,options){
               m.userData.wrap.scale.y=a.crouch?.66:1
             }else if(m.userData.wrap)m.userData.wrap.visible=false
             // A single reversible pass avoids stacking ghost and sight materials.
-            const local=self&&!!a.hp&&!rig.hideSelf&&!a.parachute&&!a.swimming
+            const local=self&&!!a.hp&&!rig.hideSelf&&!a.parachute&&!pose.swimming
             const obstructs=foreground.has(a.id)||foreground.has(a.vehicle)
             allowSight(m,!view.photo&&m.visible&&(local&&!seated&&!transfer||obstructs),self||!!mountId&&(a.id===mountId||a.vehicle===mountId))
           }

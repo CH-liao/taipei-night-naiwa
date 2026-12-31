@@ -5,6 +5,7 @@ import {researchRooms} from './eclipse-rooms.js'
 import {craneBaseX,consoles,areas,labRows} from './eclipse.js'
 const {sin,cos,PI}=Math
 const plates={
+  lift:'母艦升降台',
   south:'南出口 · 空間滑軌  ↑',
   project:'PROJECT VOIDWALKER',
   restricted:'最高機密 · 空間穿梭實驗機庫',
@@ -104,7 +105,7 @@ export function labArt(a,k,motion){
   return
  }
  if(y===-65)blastDoor(k,motion)
- if(y<0)researchRooms(a,k,motion)
+ if(y<0)researchRooms(a,k,motion,plates)
  if(y>=0)workshops(y,k.box,k)
  if(y===7)rangePlot(k,motion)
  if(y===0){

@@ -149,7 +149,7 @@ function eclipse(p,t,v,target){
      return consoleAt(p,y,'open','開啟機庫防爆門')
    }
    if(!p.voidAccess||p.voidAccess!==v?.generation)return consoleAt(p,y,'wake','啟動虛空核心')
-   if(p.startEnd>t)return waitFor(level,'等待解纜 · '+ceil(p.startEnd-t)+' 秒')
+   if(p.startEnd>t)return waitFor(level,'向東看穿梭艦 · 解纜 '+ceil(p.startEnd-t)+' 秒')
    return route(p,y,1628,-1438.5,'登上穿梭艦',target===v,'F')
  }
  if(y===22)return consoleAt(p,y,'roof','搭屋頂貨梯至 2F')
