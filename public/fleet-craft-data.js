@@ -9,7 +9,7 @@ function craft(name,w,d,height,seatOffsets,hp,speed,mass,price,tint,ability,extr
 export const newCraft={
   lumen:craft('光能軌道機車',.86,2.78,1.38,[[0,.66,-.19]],245,55,342,187000,0x26e6e8,
     'E 切換光牆 · 升起 4 公尺 · 保留 6 秒'),
-  kraken:craft('深淵級機械章魚・克拉肯',9.5,9.5,7.5,pair(.48,1.08,3.21),2400,29.166667,38000,318000,0xc65c43,
+  kraken:craft('深淵級機械章魚・克拉肯',9.5,9.5,7.5,pair(.48,1.08,3.21),2400,29.166667,38000,318000,0x226279,
     '右鍵抓取 · Q 墨霧 · V 震盪波 · 五武器',{marine:true,facility:'深淵計畫'}),
   invert:craft('重力反轉飛碟',7.2,7.2,3.5,[[0,.77,0]],550,51,3400,350000,0x7655ee,
     'Q 反重力場 · 半徑 17.5 公尺 · 有效距離 180 公尺'),

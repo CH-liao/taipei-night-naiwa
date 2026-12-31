@@ -124,9 +124,7 @@ export function deckGeometry(a,shade){
   g.setIndex(indices);g.computeVertexNormals()
   return g
 }
-export function researchDeck(a,k){
-  if(!['lab','mine','drain','bay','vault','prototype','tube','abyss'].includes(a.id)||typeof document==='undefined'||!k.group)return
-  const {x,y,z,id,label}=a
+function deckMaterial(a){
   let shade=shaded.get(a)
   if(!shade){
     shade=deckShading(a)
@@ -134,6 +132,32 @@ export function researchDeck(a,k){
     shade.material.aoMap=shade.ao
     shaded.set(a,shade)
   }
+  return shade
+}
+// Use the lobby iterator's CPU budget; compile the shared variant once and
+// spread texture creation over idle slices, without constructing any rooms.
+export function* prepareDecks(renderer,camera,scene,decor){
+  const uploaded=new Set()
+  for(const a of decor){
+    if(a.kind!=='explore'||!deckIds.has(a.id))continue
+    const shade=deckMaterial(a),{map}=shade.material
+    if(!uploaded.size){
+      const sample=new T.Mesh(deckGeometry(a,shade),shade.material)
+      yield renderer.compileAsync(sample,camera,scene).finally(()=>sample.geometry.dispose())
+    }
+    if(!uploaded.has(map)){
+      renderer.initTexture(map)
+      uploaded.add(map)
+    }
+    renderer.initTexture(shade.ao)
+    yield
+  }
+}
+const deckIds=new Set(['lab','mine','drain','bay','vault','prototype','tube','abyss'])
+export function researchDeck(a,k){
+  if(!deckIds.has(a.id)||typeof document==='undefined'||!k.group)return
+  const {x,y,z,id,label}=a
+  const shade=deckMaterial(a)
   const mesh=new T.Mesh(deckGeometry(a,shade),shade.material)
   k.group.add(mesh)
   const mark=(u,v,w,d,c=0x222b34)=>k.detail(u,y+.017,v,w,.009,d,c)

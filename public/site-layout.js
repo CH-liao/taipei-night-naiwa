@@ -182,7 +182,7 @@ export function buildSites(decor){
   t(0,0,248,10,.32,0x454453,-.32,'deck')
   t(0,0,248,10,.4,0x536171,5)
   for(const k of [-1,1])t(0,k*5,248,.32,5,0x303847)
-  const hangar=batch({id:'bay',x:1655,z:-1444,w:108,d:82},0,'重力試飛場 · 機密區',0)
+  const hangar=batch({id:'bay',x:1655,z:-1444,w:108,d:82},0,'北嶺精密設備回收廠',0)
   for(const k of [-1,1]){
     if(k>0)hangar(0,40,108,.8,8,0x546578)
     else{
@@ -194,6 +194,10 @@ export function buildSites(decor){
     hangar(24,k*23.25,46,.5,16,0x254358,-16)
     hangar(k*54,-24,1,32,8,0x536579)
     hangar(k*54,24,1,32,8,0x536579)
+    // Inspection booths and strapped freight stay beside the inbound lane.
+    for(let i=0;i<6;i++)for(const u of [1610.8,1642]){
+      obstacle('bay',u,0,-1444+k*(11+4*i),3.4,2.24,3.72)
+    }
     for(const a of [-16,16])hangar(a-26,22*k,.6,25,9,0x9cabb3)
   }
   for(const k of [-1,1]){

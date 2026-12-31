@@ -1146,3 +1146,33 @@ test('twin water jets use pump power and cut out when coasting, even with a visi
   assert.ok(!jets.visible&&model.getObjectByName('wake').visible&&v.speed>10)
   model.userData.dispose()
 })
+
+test('classified craft share arm buffers but actuate on independent room clocks and clearance',()=>{
+  const m=makeCar('kraken'),other=makeCar('kraken')
+  const arms=m.children.filter(a=>a.name.startsWith('tentacle'))
+  assert.equal(arms.length,8)
+  assert.equal(new Set(arms.map(a=>a.geometry)).size,1)
+  const twin=other.getObjectByName('tentacle0')
+  assert.equal(arms[0].geometry,twin.geometry)
+  const rest=twin.morphTargetInfluences.slice()
+  const v={...fresh('kraken'),armSpace:[1.7,3,3,3,3,3,3,3],waking:107}
+  const update=t=>m.userData.update(v,10,1/30,5,-1,t)
+  update(101)
+  assert.ok(arms[1].scale.z>arms[7].scale.z)
+  const start=m.getObjectByName('abyssIris').scale.x
+  update(107)
+  assert.ok(m.getObjectByName('abyssIris').scale.x>start)
+  assert.ok(arms[0].scale.z<=1.7)
+  assert.notDeepEqual(arms[0].morphTargetInfluences,rest)
+  assert.deepEqual(twin.morphTargetInfluences,rest)
+  v.armDamage=[250]
+  update(108)
+  assert.equal(arms[0].scale.z,.32)
+  const ship=makeCar('voidwalker'),core=ship.getObjectByName('voidCore')
+  const flight=t=>ship.userData.update({...fresh('voidwalker'),id:'cclassified',startEnd:108},12,.02,3,-1,t)
+  flight(103)
+  assert.ok(core.scale.x<.5)
+  flight(108)
+  assert.equal(core.scale.x,1)
+  assert.ok(ship.getObjectByName('outerRing').rotation.y*ship.getObjectByName('innerRing').rotation.y<0)
+})

@@ -187,3 +187,26 @@ test('P search, scale, locate and set route across the new edges',t=>{
   click({x:2150,z:2130})
   assert.equal(room.pin,pinBefore)
 })
+
+import {echoPath} from '../public/abyss.js'
+test('P and radar track both ninth echo routes on room time across zoom and expiry',t=>{
+  const {map,room,me,show,radar}=atlas(t)
+  const ctx=map.getContext('2d')
+  Object.assign(me,{abyss:true,echo:109})
+  const seen=[]
+  let point
+  ctx.arc=(x,z)=>{point=[x,z]}
+  ctx.fill=()=>{if(ctx.fillStyle==='#ff445b')seen.push(point)}
+  for(const south of [false,true]){
+    me.southEcho=south
+    for(const elapsed of [0,4.5,8,9,10]){
+      const q=echoPath(Math.min(1,elapsed/9),south)
+      room.tick=(100+elapsed)*30
+      for(const draw of [()=>show(q.x,q.z,4240),()=>show(q.x,q.z,220),()=>radar(q,Math.PI)]){
+        seen.length=0
+        draw()
+        assert.deepEqual(seen,elapsed<9?[[q.x,q.z]]:[])
+      }
+    }
+  }
+})

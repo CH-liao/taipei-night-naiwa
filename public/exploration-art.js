@@ -269,7 +269,15 @@ export function explorationArt(a,k){
           light(u,6.53,v,.84,3,.96,teal)
           box(u,9,v,4,.5,.98,white)
         }
-        for(const u of [1616,1642])box(u,1.12,v,3.4,2.24,3.72,navy)
+        for(const u of [1610.8,1642]){
+          box(u,1.12,v,3.4,2.24,3.72,j%3?0x3b4b58:0x874833)
+          for(const side of [-1,1]){
+            for(let n=0;n<6;n++)detail(u+side*1.71,1.16,v-1.47+n*.59,.06,1.85,.16,steel)
+            detail(u,1.12+side*.99,v,3.51,.15,3.8,navy)
+            detail(u+side*1.15,1.17,v, .1,2.34,3.85,0xc3a378)
+            detail(u,1.23,v+side*1.89,.7,.46,.04,white)
+          }
+        }
       }
       for(let j=0;j<22;j++){
         const a=PI*j/11

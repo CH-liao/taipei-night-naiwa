@@ -564,9 +564,9 @@ export function drawMap(canvas,state,me,large,room,view){
   else radarBase(c,canvas,x,z,w,h,scale,angle,cy,now)
   place(c,x,z,w,h,scale,angle,cy)
   c.textAlign='center'
-  mapPortals(c,state.craft.get(me.vehicle),(view?.tick??0)/30,pixel)
+  const seconds=(view?.tick??room?.tick??0)/30
+  mapPortals(c,state.craft.get(me.vehicle),seconds,pixel)
   function dot(a,color,r){c.beginPath();c.arc(a.x,a.z,r*pixel,0,2*Math.PI);c.fillStyle=color;c.fill()}
-  const seconds=(view?.tick??0)/30
   if(riding?.ping?.until>seconds)for(const contact of riding.ping.contacts)dot(contact,'#63ffce',5)
   for(const v of state.craft.values())if(v.echo?.until>seconds&&v.id!==me.vehicle){
     c.strokeStyle='#ffad55';c.lineWidth=2*pixel

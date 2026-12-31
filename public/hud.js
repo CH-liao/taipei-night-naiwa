@@ -586,6 +586,10 @@ export function hud(me,state,room,view){
   const nearCar=!car&&vehicleActionTarget(me,state.vehicles,state.craft,state.players)
   let hint=me.protect?'出生保護　'+Math.ceil(me.protect)+' 秒':''
   if(nearCar&&!nearCar.roll)hint='F　'+(entrySeat(me,nearCar,state.players)?'乘客座':'駕駛座')+' · '+specs[nearCar.kind].name
+  if(nearCar?.generation&&!nearCar.roll){
+    if(nearCar.kind==='voidwalker'&&me.voidAccess!==nearCar.generation)hint=me.pass?'請先操作 B4 虛空核心控制台':'需取得 B4 通行權限並啟動虛空核心'
+    if(nearCar.kind==='kraken'&&me.clearance!==nearCar.generation)hint='需先至 B3 解除機械章魚封鎖'
+  }
   if(shop)hint=open?shelf?'E　選購架上商品':shop.type==='garage'?'E　夜線車行 · 購買與取車':'E　'+(shop.name??'進入商店'):state.npcs.get(shop.clerk)?.hp?'店員暫時無法服務':'店員倒地，暫停服務'
   if(shop&&!businessOpen(shop.id,room.tick/30))hint='休息中 · '+time.label
   if(shop?.cooldown&&!shop.robber)hint+='　警戒 '+Math.ceil(shop.cooldown)+' 秒'

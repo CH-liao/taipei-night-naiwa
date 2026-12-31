@@ -542,10 +542,29 @@ function interceptKit(b,kind){
   }
 }
 
+// Two quadrature offsets produce a wave travelling from shoulder to claw.
+// Store them once on the shared arm, not in per-frame vertex buffers.
+function articulatedArm(data){
+  const g=data.finishMesh(),p=g.attributes.position
+  g.morphTargetsRelative=true
+  g.morphAttributes.position=[0,PI/2].map(offset=>{
+    const a=new Float32Array(p.count*3)
+    for(let i=0;i<p.count;i++){
+      const t=max(0,p.getZ(i)/3)
+      a[3*i]=.154*t*sin(offset-5.4*t)
+      a[3*i+1]=.259*t*cos(offset-5.4*t)
+    }
+    return new T.BufferAttribute(a,3)
+  })
+  return g
+}
+
 export function buildCraft(kind){
   const frame=parts(),glass=parts(),panes=craftPanes(kind),moving=[]
+  let arm
   function part(name,data,position){
-    moving.push({name,geometry:data.finishMesh(),position})
+    const geometry=name.startsWith('tentacle')?(arm??=articulatedArm(data)):data.finishMesh()
+    moving.push({name,geometry,position})
   }
   if(nightCraft[kind])nightCraft[kind](frame,part,panes)
   else if(newCraft[kind])fleetCraft(kind,frame,part,panes)
@@ -773,7 +792,7 @@ export function makeCraft(kind,variant,model){
   let rimSpeed=0,rimAngle=0,rotor=0,gear=0,rolling=0,harness=0,livery
   group.rotation.order='YXZ'
   let baseBodyMat
-  group.userData.update=(v,time,dt,distance,seat)=>{
+  group.userData.update=(v,time,dt,distance,seat,clock=time)=>{
     const {pitch,lean}=vehiclePose(v.kind?v:{...v,kind})
     group.rotation.x=pitch
     group.rotation.z=lean
@@ -833,14 +852,30 @@ export function makeCraft(kind,variant,model){
         m.visible=m.userData.brokenMount.visible
         delete m.userData.brokenMount
       }
-      if(kind==='kraken'&&m.name.startsWith('tentacle')){
-        const j=Number(m.name.at(-1)),phase=time*(2.2+speed*.14)+j*2.39
-        m.rotation.set(.052*sin(phase),j*tau/8+Math.PI/8+.14*sin(phase*.7),.13*cos(phase),'YXZ')
-        const reach=v.shock||v.smash?4.77:v.gripping?3.22:3.54-Math.min(2.24,speed*.083)
-        const spread=Math.min(v.armSpace?.[j]??1,reach)
-        m.scale.set(1.89,1.23,spread*(.93+.07*cos(phase)))
-        if(v.armDamage?.[j]>=250)m.scale.z=.32
-        if(v.waking)m.scale.z*=.4
+      if(kind==='kraken'&&(m.name==='abyssIris'||m.name.startsWith('tentacle'))){
+        const wake=v.waking?max(0,min(7,7+clock-v.waking)):7
+        if(m.name==='abyssIris'){
+          const size=(.84+.12*cos(time*2.3))*(.22+.78*min(1,max(0,wake-5.4)))
+          m.scale.set(size,size,1)
+          m.rotation.z=.38*sin(time*1.4)+.6*(1-size)
+          continue
+        }
+        const j=Number(m.name.at(-1)),base=j*tau/8+PI/8
+        const phase=time*(2.2+speed*.14)+j*2.39
+        const damaged=v.armDamage?.[j]??0,broken=damaged>=250
+        const limit=v.armSpace?.[j]??1
+        const loose=min(1,max(0,limit-1)),release=min(1,max(0,wake-.72*j))
+        const strike=v.smash&&cos(base+(v.yaw||0)-Math.atan2(v.smash.x-v.x,v.smash.z-v.z))>.707
+        const grab=v.gripping&&cos(base)>.9
+        const raise=strike?sin(PI*max(0,min(1,(v.smash.at-clock)/.65))):v.shock?max(0,min(1,1-(v.shock-clock)/2.2)):0
+        const reach=v.shock||strike?4.77:grab?3.22:3.54-min(2.24,speed*.083)
+        const spread=broken?.32:min(limit,reach)*(.93+.07*cos(phase))*(.4+.6*release)
+        const drag=max(-.12,min(.12,(v.spin||0)*.084))
+        m.rotation.set(-.023+.022*sin(phase)-raise*.24-(grab?.13:0),base+loose*(.085*sin(phase*.7)-drag-(grab?.17*Math.sign(sin(base)):0)),.12*cos(phase),'YXZ')
+        m.scale.set(1.89,1.23,spread)
+        const bend=broken?.04:(.31+.69*loose)*release*(grab?.3:1)
+        m.morphTargetInfluences[0]=bend*sin(phase)+(damaged?.052*sin(time*27):0)
+        m.morphTargetInfluences[1]=bend*cos(phase)
         continue
       }
       switch(m.name){
@@ -848,7 +883,10 @@ export function makeCraft(kind,variant,model){
         case 'battery':case 'bore':articulate(m,v);break
         case 'innerRing':case 'outerRing':case 'voidCore':{
           const outer=m.name==='outerRing',pace=Math.min(1,Math.abs(v.speed||0)/66.6667)
-          m.rotation.y=(m.rotation.y+dt*(outer?-.54:m.name==='innerRing'?1.14:1.8)*(1+pace+(v.gateActive?4:0)))%tau
+          const wake=v.startEnd?min(1,max(0,clock+3-v.startEnd)):v.id==='cclassified'?0:1
+          const spin=(.08+.92*wake)*(1+pace+(v.gateActive?4:0))
+          m.rotation.y=(m.rotation.y+dt*(outer?-.54:m.name==='innerRing'?1.14:1.8)*spin)%tau
+          if(m.name==='voidCore')m.scale.setScalar(.43+.57*wake+(v.gateActive?.032*sin(8*time):0))
           m.rotation.x=-.12*pace
           if(m.name==='voidCore')m.position.y=2.78+.12*sin(time*2.7)
           break

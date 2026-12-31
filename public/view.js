@@ -1,3 +1,5 @@
+import {prepareDecks} from './research-decks.js'
+import {decor as deckSites} from './world-regions.js'
 import {fieldAim} from './inversion.js'
 import {fieldView} from './field-view.js'
 import {portalView,portalCaption} from './portal-view.js'
@@ -318,6 +320,7 @@ function* assembleView(canvas,options){
   function* prepare(){
     yield coatReady
     yield sectors.prepare?.(renderer,camera,scene)
+    yield* prepareDecks(renderer,camera,scene,deckSites)
     yield* animateCity.exhibits()
     prepareRadar(document.getElementById('mini'))
     yield
@@ -1526,7 +1529,7 @@ function* assembleView(canvas,options){
               pose.crouch=false
               m.position.y+=.27
             }
-            const contact=animate&&m.userData.update?.(pose,t,dt,dist,entering,key==='vehicles'&&Number.isFinite(view.tick)?view.tick/30:t)
+            const contact=animate&&m.userData.update?.(pose,t,dt,dist,entering,(key==='vehicles'||key==='craft')&&Number.isFinite(view.tick)?view.tick/30:t)
             if((key==='vehicles'||key==='craft')&&!(a.id===mountId&&rig.firstPerson)&&!foreground.has(a.id))markers.add(a,m,dist)
             if(self&&frame&&rig.firstPerson&&!view.photo){
               if(frame.phase<.126&&isGun(a.weapon)){

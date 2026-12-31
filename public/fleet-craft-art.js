@@ -1255,14 +1255,47 @@ function voidwalker(b,part){
     const x=s*4.66
     loft(b,carbon,[[-3.52,2,.46,.38],[-2.72,2,.87,.95],[0,2,1.08,1.21],[2.42,1.8,.52,.56],[2.77,1.83,.06,.06]],20,x)
     for(let j=0;j<6;j++)b.add(j%2?violet:chrome,s*5.64,2.04,j*.38-1.18,.089,.54,.21,.13)
-    axial(b,cyan,x,2,[[-3.61,.29],[-3.54,.45],[-3.48,.43]],20)
+    // Recess the ceramic vanes behind a stepped exhaust lip.
+    axial(b,steel,x,2,[[-2.81,.84],[-3.21,.79],[-3.53,.67],[-3.87,.72],[-3.89,.63]],20)
+    axial(b,carbon,x,2,[[-3.89,.63],[-3.62,.51],[-3.57,0]],20)
+    axial(b,violet,x,2,[[-3.65,.5],[-3.68,.33],[-3.7,0]],20)
+    for(let j=0;j<12;j++){
+      const a=tau*j/12
+      b.add(j%3?chrome:brass,x+.573*cos(a),2+.573*sin(a),-3.76,.143,.052,.238,0,0,a)
+    }
     for(const z of [-2,2])vertical(b,dark,x,z,[[0,.34],[.19,.42],[.84,.19],[1.4,.33]])
+    for(let i=0;i<3;i++){
+      const z=-2.4+i*1.23,u=s*(4.49+i*.09)
+      loft(b,i===1?steel:0x353951,[[z-.4,2.76,.04,.04],[z+.12,2.91,.71,.25],[z+.63,3.08,.55,.27],[z+.97,3.1,.1,.07]],8,u)
+      b.rail(i===1?brass:violet,[u,3.19,z+.1],[u,3.37,z+.62],.069)
+    }
+    // Twin swept prows frame the original breakable canopy.
+    const blade=(z,x,y,w,h)=>[[s*x,y+h,z],[s*(x+w),y,z],[s*x,y-h,z],[s*(x-w),y,z],[s*x,y+h,z]]
+    b.skin(0x535775,[blade(1.35,3.53,1.63,.17,.2),blade(2.44,2.65,1.5,.99,.64),blade(3.85,1.93,1.15,.54,.46),blade(4.74,1.44,1.3,.055,.03)])
+    path(b,brass,[[s*3.53,1.86,1.35],[s*2.65,2.17,2.44],[s*1.93,1.65,3.85],[s*1.44,1.34,4.74]],.077)
+    b.rail(violet,[s*3.55,1.51,2.44],[s*2.43,1.17,3.85],.094)
+    b.rail(carbon,[s*1.17,.93,1.64],[s*1.34,1.2,3.48],.19)
+    axial(b,steel,s*1.8,.82,[[1.6,.18],[2.72,.28],[3.38,.18],[3.39,0]],12)
+    b.rail(brass,[s*.64,1.39,-4.11],[0,1.86,-4.48],.12)
+    b.rail(brass,[s*.37,1.26,-4.2],[0,1.52,-4.51],.086)
   }
-  loft(b,enamel,[[1.25,1,.92,.66],[2.99,.74,1.39,.42],[4.33,.79,1.03,.4],[4.74,1.06,.12,.12]])
-  core.skin(violet,sweep(18,t=>loop(32,(x,z)=>[1.6*sin(PI*t)*x,1.6*cos(PI*t),1.6*sin(PI*t)*z])))
-  for(const a of [-.67,0,.67])for(let j=0;j<24;j++){
-    const phi=j*tau/24,r=1.61*cos(a)
-    core.add(j%3?cyan:ice,r*sin(phi),1.61*sin(a),r*cos(phi),.29,.09,.082,0,phi)
+  loft(b,0x15172e,[[1.1,.85,.76,.61],[2.85,.69,1.49,.5],[3.82,.86,1.32,.34],[4.57,1.07,.49,.13],[4.74,1.15,0,0]])
+  for(let j=0;j<5;j++)b.add(j===4?brass:0x373955,0,1.74+.08*j,-4.12+j*.37,1.32-.15*j,.27,.31,-.15)
+  core.skin(0x100b23,sweep(18,t=>loop(32,(x,z)=>[1.6*sin(PI*t)*x,1.6*cos(PI*t),1.6*sin(PI*t)*z])))
+  for(const [r,tilt,c] of [[1.72,.54,violet],[1.87,.54,0xc199ff],[1.63,-.57,0x6581ff]]){
+    core.skin(c,sweep(48,t=>{
+      const a=t*tau
+      return [r-.064,r].map(u=>[u*sin(a),u*cos(a)*sin(tilt),u*cos(a)*cos(tilt)])
+    }))
+  }
+  for(let i=0;i<8;i++){
+    const a=tau*i/8,x=sin(a),z=cos(a)
+    inner.add(brass,x*2.24,.42,z*2.24,.16,.54,.39,-.43,a)
+    inner.add(ice,x*2.07,.69,z*2.07,.112,.048,.21,0,a)
+    for(let k=-2;k<=2;k++){
+      const phi=a+k*.045
+      outer.add(k===0?brass:violet,3.91*sin(phi),.478,3.91*cos(phi),.074,.04,k===0?.51:.25,0,phi)
+    }
   }
   part('voidCore',core,[0,2.78,0])
   part('innerRing',inner,[0,3.07,0])
@@ -1289,34 +1322,66 @@ function invert(b,part){
   }
   part('gravityRing',halo,[0,.82,0])
 }
+// A single continuous mesh per arm, with a shared travelling flex profile.
+function pressureArm(){
+  const arm=parts(),shell=0x154050,bronze=0xb88045
+  for(let i=0;i<9;i++){
+    const r=.42-.031*i,z=.329*i,y=.29*cos(i*.63)-.008*i
+    const end=y+.29*(cos((i+1)*.63)-cos(i*.63))-.008
+    loft(arm,i%2?shell:0x203748,[[z-.15,y,r*.6,r*.68],[z-.084,y,r,r],[z+.115,(y+end)*.5,r*.91,r*.89],[z+.18,end,r*.59,r*.55]],8)
+    transverse(arm,bronze,end,z+.16,[[-r*.88,0],[-r*.87,r*.59],[r*.87,r*.59],[r*.88,0]],8)
+    for(const s of sides){
+      arm.rail(chrome,[s*r*.84,y+r*.47,z-.1],[s*r*.7,end+r*.31,z+.14],.037)
+      arm.rail(0x51dbed,[s*r*.39,y+r*.84,z-.095],[s*r*.31,(y+end)*.5+r*.84,z+.1],.036)
+    }
+    vertical(arm,0x518693,0,z,[[y-r*1.13,r*.46],[y-r*.96,r*.62],[y-r*.65,r*.49]],8)
+    vertical(arm,carbon,0,z,[[y-r*1.14,r*.45],[y-r*1.08,0]],8)
+  }
+  for(const s of sides)path(arm,bronze,[[s*.075,.04,2.71],[s*.16,.095,2.86],[s*.06,-.12,2.985]],.074)
+  return arm
+}
 function kraken(b,part){
-  loft(b,enamel,[[1.25,1,.92,.66],[2.99,1.04,1.39,.42],[4.33,1.09,1.03,.4],[4.74,1.36,.12,.12]])
-  const copper=0xe2b15d
-  vertical(b,navy,0,-1.13,[[0,1.32],[1,2.1],[2.97,2.49],[4.7,3.59],[5.1,3.65],[6.44,2.83],[7.32,1.27],[7.43,0]],32)
-  for(let i=0;i<32;i++){
-    const a=tau*i/32,x=sin(a),z=cos(a)
-    b.add(i%4?i%2?steel:enamel:copper,x*3.55,5.47,z*3.21-1,.62,1.75,.44,-.36,a)
-    b.add(i%2?cyan:copper,x*3.68,4.64,z*3.4-1,.61,.085,.14,0,a)
+  const copper=0xce9149,shell=0x153948
+  // The pilot sits in a ventral pressure capsule between two mandibles.
+  loft(b,shell,[[1.06,1.19,1.02,.97],[2.62,.92,1.67,.8],[3.94,1.02,1.29,.51],[4.6,1.28,.67,.23],[4.74,1.39,0,0]],12)
+  vertical(b,0x0d2333,0,-1.05,[[0,1.32],[1,2.1],[2.97,2.49],[4.7,3.59],[5.1,3.65],[6.44,2.83],[7.32,1.27],[7.43,0]],32)
+  // Overlapping crown scutes, open over the eye. Keep the dorsal weak spot visible.
+  for(let i=0;i<16;i++){
+    const a=tau*i/16
+    if(i===0||i===1||i===15)continue
+    const row=(y,r,w)=>[-1,0,1].map(k=>[(r-.16*k*k)*sin(a+k*w),y-.13*k*k,(r-.16*k*k)*cos(a+k*w)-1])
+    b.skin(i%2?shell:enamel,[row(3.25,2.86,.09),row(4.79,3.68,.206),row(5.47,3.64,.208),row(6.62,2.85,.176),row(7.42,1.1,.089)])
+    const p=(y,r)=>[r*sin(a),y,r*cos(a)-1]
+    path(b,i%4?0x245062:copper,[p(3.25,2.86),p(4.79,3.74),p(5.47,3.64),p(6.62,2.85),p(7.42,1.1)],.096)
+    b.rail(i%2?cyan:copper,p(4.36,3.5),p(4.83,3.69),.115)
   }
   for(const s of sides){
     axial(b,copper,s*2.54,4.58,[[.35,.74],[1.83,.63],[1.96,.53]],16)
     axial(b,cyan,s*2.54,4.58,[[1.96,.51],[2.09,.28],[2.15,0]],16)
+    path(b,shell,[[s*2.96,5.35,.95],[s*1.78,6.18,2.53],[s*.4,6.48,3.07]],.49)
+    b.rail(copper,[s*1.8,6.02,2.78],[s*.42,6.33,3.32],.12)
+    path(b,enamel,[[s*2.2,3.24,.74],[s*2.16,2.36,2.46],[s*1.69,1.06,3.83]],.53)
+    b.rail(copper,[s*1.69,1.06,3.83],[s*.9,.63,4.28],.22)
+    for(let j=0;j<4;j++)b.add(cyan,s*2.26,2.87-j*.29,2.15+j*.34,.18,.103,.44,.48)
+    b.rail(copper,[s*.95,5.92,-4.22],[0,4.97,-4.67],.128)
   }
-  for(let i=0;i<16;i++){
-    const a=tau*i/16
-    b.add(i%2?copper:steel,2.8*sin(a),3.78,2.84*cos(a)-1.27,.46,.89,.22,0,a)
+  axial(b,copper,0,5.2,[[1.86,1.46],[2.73,1.47],[3,1.27],[3,1.13]],32)
+  axial(b,carbon,0,5.2,[[3,1.14],[2.84,.96],[2.84,0]],32)
+  const eye=parts()
+  axial(eye,cyan,0,0,[[0,1.11],[.245,.84],[.36,.5],[.36,0]],32)
+  axial(eye,0x020b18,0,0,[[.364,.45],[.45,.38],[.46,0]],24)
+  for(let j=0;j<18;j++){
+    const a=tau*j/18
+    eye.add(j%3?0x266b83:copper,.83*cos(a),.83*sin(a),.257,.41,.055,.051,0,0,a+.32)
   }
-  axial(b,copper,0,5.2,[[1.86,1.45],[2.7,1.39],[2.92,1.28]],24)
-  axial(b,cyan,0,5.2,[[2.93,1.2],[3.32,.82],[3.48,0]],24)
+  eye.add(ice,-.21,.21,.47,.146,.11,.044)
+  part('abyssIris',eye,[0,5.2,2.98])
+  const arm=pressureArm()
   for(let j=0;j<8;j++){
-    const arm=parts(),a=j*tau/8+PI/8
-    for(let i=0;i<9;i++){
-      const r=.435-.033*i,z=.34*i,y=.4*cos(i*.66)-.04*i
-      arm.add(i%2?copper:steel,0,y,z,r*1.61,r*1.55,.394,-.3*sin(i*.66))
-      arm.add(i%3?carbon:cyan,0,y+r*.77,z,r*.86,.073,.162)
-      arm.add(chrome,0,y-r*.81,z,r*.98,.087,.182)
-    }
-    part('tentacle'+j,arm,[1.84*sin(a),.91,1.84*cos(a)])
+    const a=j*tau/8+PI/8,x=1.84*sin(a),z=1.84*cos(a)
+    vertical(b,shell,x,z,[[.69,.53],[1.54,.68],[1.83,.51],[1.96,0]],10)
+    vertical(b,copper,x,z,[[1.46,.696],[1.57,.672]],10)
+    part('tentacle'+j,arm,[x,.91,z])
   }
 }
 const designs={lumen,invert,kraken,seawolf,voidwalker,b2,stealth,gunship,bizjet,tandem,vtol,skycar,jetpack,maglev,jetski,yacht,catamaran,sub}
