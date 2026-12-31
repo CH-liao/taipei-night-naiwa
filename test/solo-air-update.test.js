@@ -13,7 +13,7 @@ import {projectileTrails} from '../public/projectile-trails.js'
 
 const dt=1/30
 const ticksTo200={jet:121,mirage:129,stealth:131,vtol:115}
-const speeds={jet:197.064,mirage:197.064,stealth:197.064,vtol:197.064,hoverbike:65.278,hovercar:52.778,skycar:97.222}
+const speeds={jet:197.064,mirage:197.064,stealth:197.064,vtol:197.064,hoverbike:104.4448,hovercar:52.778,skycar:97.222}
 for(const [kind,speed] of Object.entries(speeds))for(const mode of ['human','vehicle','ground']){
   test(kind+' · automatic seeker, '+mode+' opponent and manual reload',()=>{
     const w=new World(),pilot=w.add('p','pilot')
@@ -49,7 +49,10 @@ for(const [kind,speed] of Object.entries(speeds))for(const mode of ['human','veh
     const missile=w.projectiles[0]
     assert.equal(missile.target,target.id)
     assert.equal(missile._.missile.speed,speed)
+    const {x,y,z}=missile
     assert.equal(w.boltStep(missile,dt),true)
+    const distance=Math.hypot(missile.x-x,missile.y-y,missile.z-z)
+    assert.ok(Math.abs(distance-speed*dt)<1e-8)
     assert.equal(missile.target,target.id)
     assert.equal(v.rounds,7)
     step(false)

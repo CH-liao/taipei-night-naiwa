@@ -83,7 +83,17 @@ function tank(ctx){
   }
   t.add(0x383c32,.226,2.516,-.475,.592,.421,.567)
   const coax=moving('coax',auxiliary.slice(0,3),'turret')
-  disc(t,0x424238,.419,2.722,-.011,.156,.328,.156)
+  // Bridge the fixed auxiliary bearing to the actual moving hinge.
+  const [cx,cy,,reach]=auxiliary
+  disc(t,0x424238,cx,2.722,-.011,.156,.328,.156)
+  hull(t,0x424238,[[-.24,.143,cy-.122,cy+.116],[.33,.14,cy-.126,cy+.113],
+    [.63,.093,cy-.086,cy+.064]],cx,.027)
+  disc(t,carbon,cx,cy,(reach+.49)/2,.133,reach-.49,.133,Y)
+  for(const z of [.78,1.52,reach-.26]){
+    disc(t,steel,cx,cy,z,.183,.057,.183,Y)
+    t.rail(0x424238,[.11,2.306,z],[cx,cy-.044,z],.078,.102)
+  }
+  disc(t,steel,cx,cy,reach,.19,.237,.19,0,0,Y)
   disc(coax,0x424238,0,0,-.011,.156,.617,.156,Y)
   disc(coax,0x252822,0,0,auxiliary[4]-.066,.109,.132,.109,Y)
   t.add(0x171f33,.238,2.538,-.185,.301,.193,.03)
@@ -92,7 +102,6 @@ function tank(ctx){
   const [,height,,pin,length]=hardpoints.tank
   // Fixed sleeve rotates with the turret. Recoil and elevation act on the outer tube.
   disc(t,0x454930,0,height,pin/2,.37,pin,.37,Y)
-  disc(t,0x424238,auxiliary[0],auxiliary[1],pin/2,.112,pin,.112,Y)
   for(const z of [.81,2.42,2.937,pin])disc(t,0x30342e,0,height,z,.415,.083,.415,Y)
   const barrel=moving('barrel',[0,height,pin],'turret')
   loft(barrel,0x454930,[[0,0,.24,.24],[.34,0,.161,.161],[length-.007,0,.122,.122]])

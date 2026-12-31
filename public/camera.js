@@ -1,6 +1,6 @@
 import {channelBounds} from './world-coast.js'
 import {isGunner,gunPose,sightPivot,bombImpact} from './gunnery.js'
-import {hardpoints} from './mount-data.js'
+import {hardpoints,hingeReach} from './mount-data.js'
 import {cornerDistance} from './sky-collision.js'
 import {isMelee,isGun,isSniper,scopePower} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
@@ -552,7 +552,7 @@ export function followCamera(camera){
     }else if(firstPerson&&operate&&!rear&&pitch<0&&hardpoints[armed.kind]?.[3]){
       // Ease the downward sight toward the outboard emitter. The normal wall
       // sweep below still limits the camera when the arm faces cover.
-      const reach=hardpoints[armed.kind][3]*min(1,sin(pitch)**2*1.45)*(frame?easePhase(frame.phase,.72,.971):1)
+      const reach=hingeReach(armed.kind,pitch)*min(1,sin(pitch)**2*1.45)*(frame?easePhase(frame.phase,.72,.971):1)
       arm.x+=sin(yaw)*reach
       arm.z+=cos(yaw)*reach
     }

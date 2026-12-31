@@ -1,3 +1,6 @@
+import {isPressVan} from './beiping.js'
+import {campaignReady} from './sign-sheet.js'
+import {pressVan} from './press-van.js'
 import {prepareDecks} from './research-decks.js'
 import {decor as deckSites} from './world-regions.js'
 import {fieldAim} from './inversion.js'
@@ -151,6 +154,7 @@ export function createView(canvas,options){
     // Keep downloads, world data and menu bindings concurrent with playback.
     // Defer GPU creation in hidden tabs and protect two-shot blends.
     if(globalThis.tnIntro.active)await globalThis.tnIntro.graphicsReady
+    await campaignReady
     await new Promise(resolve=>setTimeout(resolve,0))
     // Yield to input, media and paint between CPU construction batches.
     while(true){
@@ -238,6 +242,7 @@ function* assembleView(canvas,options){
   // frame even when the sector builder has already finished in the lobby.
   yield
   const sectors=yield* prepareSectors(scene)
+  let vanModel
   sectors.setQuality?.(options.quality,0)
   yield
   scene.add(sectors.boards)
@@ -521,7 +526,10 @@ function* assembleView(canvas,options){
     const round=key==='projectiles'?roundType(a):null
     let m=spare.get(slot)
     if(m)spare.delete(slot)
-    else if(vehicle){
+    else if(vehicle&&isPressVan(a.id)){
+      vanModel??=pressVan(sectors)
+      m=vanModel()
+    }else if(vehicle){
       m=fleetStandby.get(a.kind)??makeCar(a.kind,Number(a.id.slice(1)))
       fleetStandby.delete(a.kind)
     }else if(item)m=objectModel(a.weapon??a.supply)

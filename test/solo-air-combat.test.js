@@ -123,9 +123,21 @@ test('a steady aircraft follows downward aim more precisely than one strafing at
   assert.ok(Math.abs(miss(0)*2-miss(30))<1e-8)
 })
 
-test('slower guided rounds retain travel distance and let fast crossings break lock',()=>{
+test('hoverbike · 60% more speed over the same 312 m flight, including the partial final step',()=>{
+  const {w,a,v}=fixture('hoverbike'),missile=missileFor(v.kind)
+  w.actors=[a]
+  const g={id:'b1',kind:'bolt',source:v.id,by:a.id,x:500,y:120,z:-820,
+    _:{dir:{x:0,y:0,z:1},life:missile.life,missile,mount:v.kind,owner:a,bike:true}}
+  for(let i=1;i<=90;i++){
+    assert.equal(w.boltStep(g,dt),i<90)
+    if(i===30)assert.ok(Math.abs(g.z+820-65.278*1.6)<1e-8)
+  }
+  assert.ok(Math.abs(g.z+820-312)<1e-8)
+})
+
+test('guided rounds retain travel distance and let fast crossings break lock',()=>{
   for(const [kind,speed,range] of [['jet',197.064,1104],['stealth',197.064,1104],['vtol',197.064,1104],
-    ['mirage',197.064,1104],['skycar',97.222,246],['hovercar',52.778,252],['hoverbike',65.278,312]]){
+    ['mirage',197.064,1104],['skycar',97.222,246],['hovercar',52.778,252],['hoverbike',104.4448,312]]){
     const missile=missileFor(kind)
     assert.equal(missile.speed,speed)
     assert.ok(Math.abs(missile.life*speed-range)<.001)

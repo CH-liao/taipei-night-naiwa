@@ -1,3 +1,4 @@
+import {isPressVan} from './beiping.js'
 import {gravityRoom,fieldMode,trainingCrossing} from './eclipse.js'
 import {wetAt} from './world-coast.js'
 import {weightless,seabed} from './abyss.js'
@@ -421,6 +422,7 @@ export function seatPose(v,seat){
   const bike=v.kind==='bike'
   let x=bike?0:seatSide(v.kind,seat)*seatX, z=bike?(seat?-.54:.28):seatZ,y=seatY
   if(seatOffsets?.[seat])[x,y,z]=seatOffsets[seat]
+  if(isPressVan(v.id)){z=2.06;y=.86}
   const deck=deckPose(v,seat)
   if(deck)[x,y,z]=deck
   if(v.kind==='excavator'&&v.turret){

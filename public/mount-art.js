@@ -1,4 +1,4 @@
-import {ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
+import {hingeReach,ringHeight,hardpoints,boreLength,auxiliary} from './mount-data.js'
 import {red} from "./coach.js"
 import {sides,parts,carbon,dark,enamel,amber,steel,cyan,gold,white,disc,Y,loft,hull,tube} from './utility-kit.js'
 
@@ -86,7 +86,7 @@ export function tankKit(m,t,b){
 
 export function roofMount({kind,m,moving}){
   const heavy=kind==='apc',[x,y,z,pin,length]=hardpoints[kind]
-  const tint=heavy?0x585e49:0x716d50
+  const tint=({apc:0x585e49,storm:0x405465,falcon:0x4d6364,tractor:0x443e62})[kind]??0x716d50
   const base=heavy?2.606:2.358
   if(!heavy){
     for(const j of sides){
@@ -107,14 +107,33 @@ export function roofMount({kind,m,moving}){
   disc(m,carbon,x,(base+y-.183)/2,z,heavy?.665:.542,y-.183-base,heavy?.665:.542)
   disc(m,steel,x,y-.207,z,heavy?.812:.591,.052,heavy?.812:.591)
   const t=moving('turret',[x,y,z]),b=moving('barrel',[0,0,pin],'turret')
+  const rail=moving('slide',[0,0,0],'turret')
   const w=heavy?.496:.355
-  hull(t,tint,[[-.533,w*.71,-.168,.009],[-.342,w,-.19,.178],[.118,w,-.176,.155],[pin+.074,w*.574,-.093,.086]],0,.065)
+  // A flared bearing links the armoured cheeks to the roof ring.
+  disc(t,tint,0,-.265,0,w*2.16,.172,w*2.16)
+  for(const s of sides){
+    t.add(tint,s*w*.72,-.395,-.03,.144,.365,.589,0,0,s*-.22)
+    t.add(steel,s*w*.886,-.36,-.05,.044,.105,.268)
+  }
+  // Broad rotating receiver, short tapered cheeks and a narrower telescopic
+  // guard to the forward trunnion. Leave the pitching end independent.
+  hull(t,tint,[[-.56,w*.71,-.168,.009],[-.34,w,-.19,.178],[.22,w,-.176,.155],
+    [.54,w*.73,-.135,.12],[.84,w*.48,-.105,.09]],0,.055)
+  const sleeve=heavy?.145:.116
+  loft(rail,carbon,[[.74,0,sleeve,sleeve],[1,0,sleeve*1.16,sleeve],
+    [pin-.37,0,sleeve*.8,sleeve*.8],[pin,0,sleeve,sleeve]],0,10)
+  for(const f of [.31,.63,.91])disc(rail,steel,0,0,pin*f,sleeve*2.28,.058,sleeve*2.28,Y)
+  for(const s of sides){
+    rail.rail(tint,[s*w*.53,-.064,.61],[s*sleeve,-.038,pin-.18],.055,.084)
+    rail.add(black,s*.137,0,pin-.082,.057,.172,.228)
+    for(let n=0;n<4;n++)t.add(carbon,s*w*.87,.092,.255+n*.06,.058,.066,.024,-.26)
+  }
   for(const j of sides){
     const c=j*w
     t.add(black,c,0,-.149,.104,.346,.66)
     t.add(tint,c+j*.07,.018,-.155,.039,.259,.596)
     badge(t,c+j*.091,.019,-.139,.131)
-    disc(t,steel,j*.155,0,pin,.212,.082,.212,0,0,Y)
+    disc(rail,steel,j*.155,0,pin,.212,.082,.212,0,0,Y)
     if(heavy){
       t.add(black,j*.277,.103,.134,.156,.216,.406)
       for(let i=0;i<2;i++)t.add(i?0x8fbfbf:0x372e24,j*.277,.063+i*.087,.343,.122,.063,.023)
@@ -130,8 +149,12 @@ export function roofMount({kind,m,moving}){
   t.add(amber,-.34,.518,-.385,.029,.049,.029)
   if(kind==='falcon'){
     for(const side of sides){
-      for(const [z,r,d] of [[.23,.11,.48],[1,.067,1.5],[1.76,.09,.2]])
-        b.add(carbon,side*.19,0,z,r*2,r*2,d)
+      const u=side*.19
+      b.add(tint,u,0,.128,.298,.281,.44)
+      loft(b,carbon,[[.24,0,.113,.109],[.51,0,.088,.088],[1.63,0,.058,.058],
+        [1.69,0,.083,.083],[length,0,.083,.083],[length,0,.047,.047],[length-.08,0,.047,.047]],u,10)
+      for(const z of [.42,.62,1.18,1.67])disc(b,steel,u,0,z,.18,.046,.18,Y)
+      b.add(black,side*.327,0,.123,.227,.126,.203)
       b.add(steel,side*.48,0,.28,.23,.23,1.2)
       b.add(red,side*.48,0,.89,.12,.12,.03)
     }
@@ -146,7 +169,13 @@ export function roofMount({kind,m,moving}){
   }
   const r=heavy?.078:.042
   loft(b,black,[[-.169,0,.117,.117],[.243,0,.115,.115],[.325,0,r,r],[length,0,r*.71,r*.71]],0,10)
-  for(let i=0;i<(heavy?5:3);i++)disc(b,steel,0,0,.389+i*.116,r*2.37,.054,r*2.37,Y)
+  const guard=heavy?.91:.71
+  loft(b,tint,[[.174,0,.126,.124],[.313,0,.123,.12],[guard,0,r*1.64,r*1.62]],0,8)
+  for(let i=0;i<2;i++)disc(b,steel,0,0,guard+.032+i*.1,r*2.32,.041,r*2.32,Y)
+  for(const s of sides)for(let n=0;n<4;n++){
+    const z=.337+n*(guard-.34)/4
+    b.add(carbon,s*(.123+(.337-z)*(.123-r*1.64)/(guard-.31)),0,z,.012,.052,.051)
+  }
   if(heavy)for(const j of sides)b.add(tint,j*.086,0,.614,.046,.106,.874)
   loft(b,carbon,[[length-.222,0,r,r],[length-.187,0,r*1.34,r*1.34],[length,0,r*1.31,r*1.31],[length,0,.016,.016]],0,10)
   disc(b,dark,0,0,length-.018,r*1.678,.019,r*1.678,Y)
@@ -201,6 +230,14 @@ export function chinPod(kind,m,part){
     return
   }
   loft(t,steel,[[-.06,0,w*.661,w*.683],[length*.186,0,w*.627,w*.598],[length*.238,0,r,r],[length-.012,0,r*.84,r*.84]],0,10)
+  if(!bike&&kind!=='ufo'&&kind!=='ufo2'){
+    // Rounded gimbal under a body-coloured fairing, with two swept lugs.
+    disc(t,carbon,0,0,0,w*1.35,w*1.58,w*1.35,0,0,Y)
+    for(const side of sides){
+      t.add(tone,side*w*.535,0,length*.113,w*.49,w*.86,length*.293)
+      t.add(dark,side*w*.795,0,length*.079,w*.052,w*.33,length*.122)
+    }
+  }
   for(let i=0;i<3;i++)disc(t,carbon,0,0,length*(.321+.113*i),r*2.632,length*.045,r*2.632,Y)
   loft(t,black,[[length*.732,0,r,r],[length*.781,0,r*1.53,r*1.53],[length,0,r*1.41,r*1.41],[length,0,.008,.008]],0,10)
   disc(t,dark,0,0,length-.007,r*1.885,.009,r*1.885,Y)
@@ -211,6 +248,10 @@ export function chinPod(kind,m,part){
     }
   }else if(kind==='stealth'||kind==='hovercar'||bike){
     // Flush launcher with an open polygonal lip, leaving the bore centre clear.
+    if(bike){
+      disc(t,carbon,0,0,.021,.116,.125,.116,0,0,Y)
+      for(const s of sides)t.add(tone,s*.051,0,.08,.024,.069,.161)
+    }
     const radius=r*1.784
     loft(t,bike?tone:carbon,[[.047,0,w*.653,w*.681],[.153,0,radius,radius],[length,0,radius,radius],
       [length,0,radius*.69,radius*.69],[length-.06,0,radius*.69,radius*.69]],0,8)
@@ -226,7 +267,8 @@ export function chinPod(kind,m,part){
 // Never change the breech pivot when retracting around a nearby obstacle.
 export function aimBarrel(mesh,v,kind,air=false){
   const coax=mesh.name==='coax'
-  const [x,y,z,pin,length]=coax?auxiliary:hardpoints[kind]
+  const [x,y,z,,length]=coax?auxiliary:hardpoints[kind]
+  const pin=hingeReach(kind,v.elevation)
   const yaw=air?v.turret||0:0,pitch=v.elevation||0
   const tip=boreLength(v.kind?v:{...v,kind},coax)
   const extension=max(0,min(1,v.extension??1)),back=length*extension-tip

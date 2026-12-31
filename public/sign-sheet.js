@@ -10,6 +10,15 @@ import {plazaLabels,verticalLabels,verticalText,movies,shopLabels,brickPanels,fi
 import {parkIndustryLabels} from './park-industry.js'
 import {streetLabels} from './street-detail.js'
 import {prints} from './beiping.js'
+import {portraitURL} from './beiping-photo.js'
+
+// Decode once before building either the street atlas or its close-up copies.
+let photo=typeof Image==='function'?new Image():null
+if(photo)photo.src=portraitURL
+export const campaignReady=photo?.decode().catch(()=>{photo=null})
+function portrait(ctx,x,y,w,h){
+  if(photo)ctx.drawImage(photo,x,y,w,h)
+}
 
 // One sheet and one set of panel vertices per sector. Leave gutters so that
 // linear filtering never samples the first stroke of a neighbouring sign.
@@ -66,6 +75,13 @@ export function* prepareSigns(legacy){
   canvas.width=w;canvas.height=h
   c.textAlign='center';c.textBaseline='middle'
   signs.ink=new Map()
+  // Each panorama ends with an independently proportioned portrait strip.
+  // The same artwork fits the long marquee and the much shorter van panels.
+  signs.strips=new Map()
+  function strip(label,x,y,w,h,width){
+    signs.strips.set(label,(width-3)/(w-6))
+    portrait(c,x+w-width+3,y+4,width-6,h-4)
+  }
   function slot(label,x,y,a,b,color){
     signs.set(label,[(x+3)/w,1-(y+b-3)/h,(a-6)/w,(b-6)/h])
     c.fillStyle=color;c.fillRect(x,y,a,b)
@@ -99,6 +115,12 @@ export function* prepareSigns(legacy){
   for(const [i,label] of labels.entries()){
     if(!(i%12))yield
     const [x,y,width]=wide[i]
+    if(label==='大洋流服務站'){
+      slot(label,x,y,width,90,'#1f5b4f')
+      ink(label,x+(width-77)/2,y+45,65,width-96)
+      strip(label,x,y,width,90,77)
+      continue
+    }
     const warm=/臺大|臺灣大學|椰林|傅鐘|圖書|校史|文學|西門|餐廳/.test(label)
     const green=/郵局|校園|舟山|醉月/.test(label)
     typePanel(label,x,y,width,90,warm?'#612e2b':green?'#11594b':'#0c2e40',(c,x,y)=>{
@@ -113,36 +135,50 @@ export function* prepareSigns(legacy){
   grad.addColorStop?.(0,'#f28c38');grad.addColorStop?.(1,orange)
   const y=row
   slot(prints[0],0,y,1024,224,grad)
-  ink('順',126,y+116,198,205,'#ffffff')
-  ink('你的市長 沈伯洋',612,y+84,103,738)
-  c.fillStyle=green;c.fillRect(251,y+149,735,57)
-  ink('台北順起來 · FUTURE SOON',618,y+178,44,703)
+  ink('順',114,y+117,185,183,'#ffffff')
+  ink('你的市長 奶伯洋',522,y+84,96,593)
+  c.fillStyle=green;c.fillRect(217,y+147,610,60)
+  ink('台北順起來 · FUTURE SOON',522,y+178,43,578)
+  strip(prints[0],0,y,1024,224,190)
   slot(prints[1],1024,y,1024,224,green)
   if(c.beginPath){
     for(let k=0;k<3;k++){
-      c.beginPath();c.moveTo(1030,y+218)
-      for(let i=0;i<=200;i++)c.lineTo(1030+i*5.05,y+143+k*26+17*Math.sin(i*.085+k*.53))
-      c.lineTo(2040,y+218);c.closePath();c.fillStyle=[cream,orange,green][k];c.fill()
+      c.beginPath();c.moveTo(1024,y+224)
+      for(let i=0;i<=200;i++)c.lineTo(1024+i*5.12,y+145+k*27+16*Math.sin(i*.085+k*.53))
+      c.lineTo(2048,y+224);c.closePath();c.fillStyle=[cream,orange,green][k];c.fill()
     }
     for(const s of [-1,1]){
-      c.beginPath();c.moveTo(1170+s*4,y+19);c.lineTo(1170+s*4,y+117)
-      c.lineTo(1170+s*90,y+117);c.closePath();c.fillStyle=s>0?cream:orange;c.fill()
+      c.beginPath();c.moveTo(1122+s*4,y+19);c.lineTo(1122+s*4,y+117)
+      c.lineTo(1122+s*76,y+117);c.closePath();c.fillStyle=s>0?cream:orange;c.fill()
     }
   }
-  ink('台北大洋流',1490,y+74,101,444)
-  ink('FUTURE SOON',1865,y+80,51,270)
+  ink('台北大洋流',1418,y+74,98,387)
+  ink('FUTURE SOON',1737,y+80,45,219)
+  strip(prints[1],1024,y,1024,224,190)
   slot(prints[2],0,y+224,1536,122,orange)
-  ink(prints[2],768,y+286,86,1490)
-  slot(prints[3],1536,y+224,256,416,green)
-  c.fillStyle=orange;c.fillRect(1536,y+224,256,232)
-  ink('SOON',1664,y+270,55,218,black);ink('順',1664,y+376,145,208)
-  ink('台北順起來',1664,y+489,39,220)
-  ink('你的市長',1664,y+536,29,218)
-  ink('沈伯洋',1664,y+593,63,231)
+  ink(prints[2],716,y+286,86,1392)
+  strip(prints[2],0,y+224,1536,122,103)
+  typePanel(prints[3],1536,y+224,256,416,green,(ctx,x,v)=>{
+    ctx.fillStyle=orange;ctx.fillRect(x,v,256,252)
+    caption(ctx,'SOON   順',x+128,v+36,50,226,cream)
+    portrait(ctx,x+21,v+69,214,183)
+    caption(ctx,'台北順起來',x+128,v+278,40,222,cream)
+    caption(ctx,'你的市長',x+128,v+324,32,204,cream)
+    caption(ctx,'奶伯洋',x+128,v+376,60,223,cream)
+  })
+  typePanel(prints[7],1792,y+224,256,416,cream,(ctx,x,v)=>{
+    ctx.fillStyle=green;ctx.fillRect(x+8,v+8,240,400)
+    ctx.fillStyle=orange;ctx.fillRect(x+8,v+8,240,280)
+    caption(ctx,'FUTURE SOON',x+128,v+36,26,208,cream)
+    portrait(ctx,x+25,v+58,206,230)
+    caption(ctx,'你的市長',x+128,v+316,30,188,cream)
+    caption(ctx,'奶伯洋',x+128,v+372,57,204,cream)
+  })
   for(const i of [4,5,6]){
     const x=(i-4)*512
     slot(prints[i],x,y+346,512,125,i===6?green:orange)
-    ink(prints[i],x+256,y+409,75,473)
+    ink(prints[i],x+202,y+409,76,377)
+    strip(prints[i],x,y+346,512,125,108)
   }
   // Three courses of running bond in the unused space below the banners.
   // Weather the low brickwork and put a soft soot line below the eaves.
@@ -176,7 +212,8 @@ export function* prepareSigns(legacy){
       c.fillStyle=colour
       for(const dx of [6,a-9])c.fillRect(x+dx,top+8,3,b-16)
       for(const dy of [12,b-18])c.fillRect(x+14,top+dy,a-28,5)
-      const height=(b-46)/text.length
+      const height=(b-46-(flag?181:0))/text.length
+      if(flag)portrait(c,x+24,top+b-199,112,176)
       for(const [j,glyph] of text.entries())caption(c,glyph,x+a/2,top+23+height*(j+.5),Math.min(a-19,height*.94),a-19,colour)
       // The cloth carries an orange/green selvage and light creases along
       // the tensioning rods. Keep the printed copy visible from either side.

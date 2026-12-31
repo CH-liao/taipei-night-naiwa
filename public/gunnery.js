@@ -1,6 +1,6 @@
 import {airBounds,rayFloor,worldDiagonal} from './map.js'
 import {flies} from './flight-input.js'
-import {pedestalLift,ringHeight,hardpoints,boreLength,auxiliary,fangPort,chainSide,carrierReach,sternPivot} from './mount-data.js'
+import {hingeReach,pedestalLift,ringHeight,hardpoints,boreLength,auxiliary,fangPort,chainSide,carrierReach,sternPivot} from './mount-data.js'
 import {vehiclePose,traceScene,traceWall,terrainHit} from './rules.js'
 
 const {PI,cos,sin,atan2,hypot,abs,min,max,sqrt}=Math
@@ -73,7 +73,7 @@ function guidedRound(speed,travel,details){
 export const fighterMissile=guidedRound(197.064,1104,{radius:5.88,hull:286,crew:49.4,damage:143})
 export const lightMissile=guidedRound(97.222,246,{name:'輕型導彈',radius:2,hull:124,crew:28,damage:78})
 const coupeMissile=guidedRound(52.778,252)
-const bikeMissile=guidedRound(65.278,312)
+const bikeMissile=guidedRound(104.4448,312)
 const airDefence=guidedRound(159,340,{name:'短程防空導彈',radius:3.2,hull:155,crew:26,damage:92})
 export const missileFor=kind=>kind==='falcon'?airDefence:fighter(kind)?fighterMissile:kind==='skycar'?lightMissile:kind==='hovercar'?coupeMissile:bikeMissile
 export const saucer=k=>k==='hive'||k==='ufo'||k==='ufo2'
@@ -151,7 +151,8 @@ export function sightPivot(v){
   return offset(v,transform(basis(v),twinPods(v.kind)?0:x,y,z),1)
 }
 function stationPose(v,m,coax=v.kind==='tank'&&v.coax){
-  const [x,base,,pin]=coax?auxiliary:hardpoints[v.kind]
+  const [x,base]=coax?auxiliary:hardpoints[v.kind]
+  const pin=hingeReach(v.kind,v.elevation)
   const y=v.kind==='frigate'&&mountZ(v)<0?sternPivot:base+(v.kind==='tank'?ringHeight:pedestalLift(v))
   const yaw=v.turret||0,el=v.elevation||0
   const z=mountZ(v),port=v.port||0
@@ -223,7 +224,8 @@ export const direction=(yaw,pitch)=>({x:sin(yaw)*cos(pitch),y:sin(pitch),z:cos(y
 // physical tube is still behind it. Never accept a muzzle sent over the wire.
 export function barrelClearance(v,pose,bodies,poles){
   const {pivot,joint,dir}=pose
-  const [, , ,pin,tube]=pose.coax?auxiliary:hardpoints[v.kind]
+  const pin=hingeReach(v.kind,v.elevation)
+  const tube=(pose.coax?auxiliary:hardpoints[v.kind])[4]
   const length=v.kind==='hive'?carrierReach(v.elevation||0):tube
   const radius=v.kind==='tank'&&!pose.coax?.115:.05
   const reach=(o,d,r)=>{
@@ -389,7 +391,24 @@ export function aimFromSight(v,camera,optical,bodies,actors,poles,elapsed=0){
     const reach=distance(centre,end),horizontal=cos(local.pitch)*reach
     const forward=side?sqrt(max(0,horizontal*horizontal-side*side)):horizontal
     inward=saucer(v.kind)&&forward<pin
-    const tilt=atan2(sin(local.pitch)*reach,inward?forward-pin:max(0,forward-pin))
+    const rise=sin(local.pitch)*reach
+    let tilt=atan2(rise,inward?forward-pin:max(0,forward-pin))
+    const folded=hingeReach(v.kind)
+    if(folded!==pin){
+      // The hinge slides as the tube lowers. Solve for a consistent
+      // hinge/angle pair rather than inheriting the previous frame's aim.
+      const shallow=atan2(rise,max(0,forward-folded))
+      if(shallow>=-.19)tilt=shallow
+      else if(tilt>-.53){
+        let lo=tilt,hi=shallow
+        for(let i=0;i<13;i++){
+          const mid=(lo+hi)/2
+          if(rise<Math.tan(mid)*(forward-hingeReach(v.kind,mid)))hi=mid
+          else lo=mid
+        }
+        tilt=(lo+hi)/2
+      }
+    }
     const d=direction(local.yaw-atan2(side,forward),tilt),world=transform(m,d.x,d.y,d.z)
     yaw=atan2(world.x,world.z)
     pitch=atan2(world.y,hypot(world.x,world.z))

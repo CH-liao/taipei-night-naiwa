@@ -5,7 +5,7 @@ const sides=[-1,1]
 export const uniformDye={
   cabDriver:0x2d5369,busDriver:0x65c4c6,firefighter:0x314051,medic:0xf0f2df,
   engineer:0xf69237,pilot:0x233151,sailor:0x27528a,garageClerk:0x38254a,
-  campaigner:0xe86f2c,student:0x2b5574,director:0x151929,analyst:0x72c6d2,sonar:0x1b4965,
+  campaigner:0xe86f2c,pressDriver:0xe86f2c,student:0x2b5574,director:0x151929,analyst:0x72c6d2,sonar:0x1b4965,
   security:0x313747,conductor:0x315449,host:0x8e3452,guardPool:0xd73d2c,researcher:0xeaf7fa,attendant:0x307780
 }
 export function dressCrew(job,{orb,box,disc},near,egg=false){
@@ -37,7 +37,7 @@ export function dressCrew(job,{orb,box,disc},near,egg=false){
     box('torso',ink,0,.861,.371,.094,.036,.012)
     if(job==='sonar')for(const d of sides)orb('head',navy,d*.224,1.314,.014,.05,.09,.083)
     if(job==='guardPool')for(const d of sides)box('torso',white,0,.87,-.335,d===1?.24:.084,d===1?.084:.24,.032)
-  }else if(job==='campaigner'){
+  }else if(job==='campaigner'||job==='pressDriver'){
     const cream=0xfff5e1,green=0x1f5b4f
     disc('head',shirt,1.49,.042,.17,.202,.07)
     orb('head',green,0,1.461,.188,.197,.019,.134)
@@ -45,6 +45,7 @@ export function dressCrew(job,{orb,box,disc},near,egg=false){
     box('torso',cream,0,.829,.352,.143,.114,.023)
     box('torso',green,0,.846,.368,.117,.026,.012)
     box('torso',cream,0,.86,-.307,.33,.084,.051)
+    if(job==='pressDriver')return
     // Two split tails share the moving flag bone at both detail levels.
     box('hand1',cream,0,.19,0,.019,.69,.019)
     box('pennant',shirt,.148,0,0,.308,.17,.013)

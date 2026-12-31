@@ -473,8 +473,15 @@ export function drawPlaza(a,k){
     for(let j=-3;j<=3;j++){
       const u=x+j*.833
       for(const dir of sides)k.incline(u,2.913,z+dir*1.018,.826,.091,2.151,j%2?orange:green,dir*.297)
-      for(let f=0;f<3+(j&1);f++)detail(x+j*.553,.948+f*.052,a.desk.z,.45,.048,.4,f%2?pearl:0xfff4df)
-      detail(x+j*.553,1.016+(j&1)*.026,a.desk.z+.207,.141,.16,.025,j%2?orange:green)
+      const sheets=2+(j&1),cx=x+j*.553
+      for(let f=0;f<sheets;f++)detail(cx,.94+f*.034,a.desk.z+.14,.324,.033,.46,f%2?pearl:0xfff4df)
+      panel(cx,.96+(sheets-1)*.034,a.desk.z+.14,.322,.458,prints[7],0,null,-PI/2)
+      // Upright counter samples have the same cover as the take-away piles.
+      if(Math.abs(j)===3){
+        box(cx,1.262,a.desk.z-.21,.422,.586,.044,pearl)
+        box(cx,.944,a.desk.z-.21,.422,.056,.108,green)
+        panel(cx,1.262,a.desk.z-.184,.414,.58,prints[7],0,null)
+      }
       detail(u,2.404,z+2.024,.808,.174,.084,j%2?orange:green)
     }
     box(x,2.58,z+2,5.84,.45,.16,green)
@@ -483,6 +490,7 @@ export function drawPlaza(a,k){
     for(const j of sides){
       box(x+j*2.01,1.43,a.desk.z,.036,1.12,.036,steel)
       box(x+j*1.78,1.818,a.desk.z,.42,.3,.044,orange)
+      panel(x+j*1.78,1.818,a.desk.z+.026,.211,.298,prints[7],0,null)
     }
     return
   }
@@ -493,7 +501,12 @@ export function drawPlaza(a,k){
     box(x-.86,1.27,z,4.57,1.52,d,orange)
     box(x+2.267,.98,z,1.75,.948,d,orange)
     box(x-.86,2.16,z,4.57,.38,d,green)
-    box(x+2.21,1.88,z,1.81,.85,2.21,0x234455)
+    if(k.cab){
+      k.cab(x+2.21,1.88,z,1.81,.85,2.21)
+      box(x+1.383,1.856,z,.077,.882,2.226,night)
+      box(x+2.972,1.414,z,.286,.146,2.126,steel)
+      for(const side of sides)box(x+1.789,1.353,z+side*.574,.17,.633,.69,night)
+    }else box(x+2.21,1.88,z,1.81,.85,2.21,0x234455)
     box(x+2.21,2.33,z,1.85,.08,d,pearl)
     box(x+3.1,.7,z,.176,.37,d,steel)
     for(let i=0;i<4;i++)detail(x+3.154,.875+i*.107,z,.068,.071,1.239,i%2?stone:night)
@@ -506,7 +519,7 @@ export function drawPlaza(a,k){
       const edge=z+j*1.158
       // Door rebate and opening quarter-light, stamped waist moulding,
       // paired wipers and the chrome lip of the front bumper.
-      detail(x+2.209,1.884,edge,1.382,.784,.019,0x254357)
+      if(!k.cab)detail(x+2.209,1.884,edge,1.382,.784,.019,0x254357)
       detail(x+2.635,1.884,edge+j*.016,.058,.807,.037,steel)
       beam(x+1.62,1.527,x+2.041,2.218,edge+j*.024,.033,0x678c9c)
       for(const t of [1.487,2.978])detail(x+t,.986,edge+j*.011,.033,.859,.04,steel)
@@ -522,7 +535,7 @@ export function drawPlaza(a,k){
       detail(x+2.755,1.697,edge+j*.101,.091,.163,.069,stone)
       detail(x-.85,.679,edge,4.43,.124,.067,green)
       light(x-3.17,.933,z+j*.923,.054,.287,.218,0xff5044)
-      for(const u of [-2.902,1.157])detail(x+u,2.975,edge,.057,1.195,.043,pearl)
+      for(const end of sides)detail(a.ad.x+end*2.272,2.975,edge,.036,1.195,.043,pearl)
       for(const dir of sides){
         const u=x+dir*2.01,v=z+j*1.128
         // Tyre tread, wheel-arch trim and five spoke steel wheels share
@@ -534,15 +547,17 @@ export function drawPlaza(a,k){
           if(n<6)beam(u+.494*cos(t),.46+.494*sin(t),u+.494*cos(a),.46+.494*sin(a),edge+j*.052,.078,steel)
           beam(u+.228*cos(t),.46+.228*sin(t),u+.228*cos(a),.46+.228*sin(a),edge+j*.082,.066,stone)
         }
+        k.hub?.(u,.46,edge+j*.087)
         for(let n=0;n<5;n++){
           const t=n*PI*.4
           beam(u,.46,u+.224*cos(t),.46+.224*sin(t),edge+j*.087,.063,pearl)
           detail(u+.085*cos(t),.46+.085*sin(t),edge+j*.124,.034,.033,.024,steel)
         }
         detail(u,.46,edge+j*.108,.129,.119,.074,stone)
+        k.hub?.()
       }
       panel(x-.86,1.641,z+j*1.175,4.028,1.007,prints[1],facing(j),null)
-      panel(a.ad.x,2.97,z+j*1.163,4.55,1.2,prints[0],facing(j),null)
+      panel(a.ad.x,2.97,z+j*1.163,4.49,1.2,prints[0],facing(j),null)
       light(x+3.148,.96,z+j*.86,.047,.31,.43,white)
       for(let n=0;n<5;n++){
         const r=.28+.1*n

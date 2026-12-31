@@ -132,7 +132,12 @@ function mammoth(ctx){
   t.add(dark,0,-.1305,0,1.035,.5295,1.095)
   t.add(olive,.6705,.039,0,.39,.525,.885)
   const span=hardpoints.mammoth[3]
-  t.add(steel,0,0,span/2,.31,.26,span)
+  hull(t,olive,[[.24,.247,-.171,.162],[.64,.205,-.133,.118],[span,.111,-.104,.092]],0,.036)
+  for(const j of sides){
+    t.rail(carbon,[j*.41,-.09,.187],[j*.14,-.034,span],.086)
+    disc(t,steel,j*.164,0,span,.316,.109,.316,0,0,Y)
+    for(let n=0;n<4;n++)t.add(steel,j*.498,.057,-.252+n*.122,.058,.207,.052,-.25)
+  }
   const gun=moving('cradle',[0,0,span],'turret')
   for(const [z,w,d,c] of [[.0405,.435,.6975,carbon],[.7695,.2445,1.011,steel],[1.6305,.18,1.0215,dark],[2.115,.2865,.3285,carbon],[2.265,.1845,.03,dark]])
     disc(gun,c,0,0,z,w,d,w,Y)
@@ -155,7 +160,11 @@ function fangTurret({m,moving}){
     disc(turret,steel,side*.442,0,0,.219,.089,.219,0,0,Y)
     const tube=moving(side<0?'leftBore':'rightBore',[u,0,0],'turret')
     disc(tube,carbon,0,0,.221,.198,.504,.198,Y)
-    disc(tube,steel,0,0,length/2+.126,.122,length-.388,.122,Y)
+    disc(tube,steel,0,0,length/2+.126,.112,length-.388,.112,Y)
+    hull(tube,carbon,[[.134,.121,-.104,.099],[.351,.113,-.102,.09],[.802,.083,-.078,.068]],0,.028)
+    tube.add(enamel,0,.083,.466,.086,.034,.551,.067)
+    for(let i=0;i<4;i++)tube.add(dark,side*(.111-i*.006),0,.388+i*.084,.013,.078,.043,-.27)
+    disc(tube,steel,0,0,length-.193,.146,.042,.146,Y)
     for(const d of [.22,.33,.44])disc(tube,dark,0,0,d,.221,.052,.221,Y)
     disc(tube,carbon,0,0,length-.091,.172,.18,.172,Y)
     disc(tube,dark,0,0,length-.005,.111,.01,.111,Y)

@@ -1,12 +1,13 @@
-// The four prints share the sector sign sheet. Steel and backing panels are
+// The plaza prints share the sector sign sheet. Steel and backing panels are
 // indexed with the same dimensions used to hang the printed faces.
 export const prints=[
-  '你的市長 沈伯洋 ｜ 台北順起來 · FUTURE SOON',
+  '你的市長 奶伯洋 ｜ 台北順起來 · FUTURE SOON',
   '台北大洋流 · FUTURE SOON',
-  '台北市長候選人 沈伯洋 競選總部 · 北平東路',
-  'SOON 順 ｜ 台北順起來 ｜ 你的市長 沈伯洋',
-  '台北順起來','你的市長 沈伯洋','北平東路'
+  '台北市長候選人 奶伯洋 競選總部 · 北平東路',
+  'SOON 順 ｜ 台北順起來 ｜ 你的市長 奶伯洋',
+  '台北順起來','你的市長 奶伯洋','北平東路','北平東路｜傳單'
 ]
+export const isPressVan=id=>id==='vPress1'||id==='vPress2'
 const steel=0x34454b,green=0x1f5b4f,orange=0xe86f2c
 export function installCampaign({solid,decor,blocks,solids,crossesRoad,point}){
   const piece=(x,z,w,d,h,base,paint=steel)=>Object.assign(solid(x,z,w,d,h,base,'campaign'),{paint})

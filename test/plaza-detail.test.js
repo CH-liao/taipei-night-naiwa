@@ -107,3 +107,56 @@ test('Beiping · van wheels, raised horns, stitched flags and booth bracing use 
     }
   }
 })
+
+test('Beiping · one transparent portrait on every banner, street flag, tent, flyer and van',async t=>{
+  const {prints}=await import('../public/beiping.js')
+  const {portraitURL}=await import('../public/beiping-photo.js')
+  const webp=Buffer.from(portraitURL.split(',')[1],'base64')
+  assert.equal(webp.toString('ascii',8,12),'WEBP')
+  assert.ok(webp.includes('ALPH'))
+  const draws=[],ctx={fillRect(){},fillText(){},drawImage(...args){draws.push(args)}}
+  const previous={document:globalThis.document,Image:globalThis.Image}
+  t.after(()=>{for(const [key,value] of Object.entries(previous)){
+    if(value===undefined)delete globalThis[key]
+    else globalThis[key]=value
+  }})
+  globalThis.document={createElement:()=>({getContext:()=>ctx})}
+  globalThis.Image=class {async decode(){assert.equal(this.src,portraitURL)}}
+  const art=await import('../public/sign-sheet.js?portrait')
+  await art.campaignReady
+  const {texture,signs}=art.createSigns([])
+  const {pressVan}=await import('../public/press-van.js')
+  const T=await import('three')
+  const create=pressVan({signs,signMaterial:new T.MeshBasicMaterial()})
+  const a=create(),b=create()
+  const [shell,decals,glass,...wheels]=a.children[0].children
+  assert.equal(shell.geometry,b.children[0].children[0].geometry)
+  assert.equal(decals.geometry.attributes.position.count,60)
+  assert.ok(glass.material.opacity<.5)
+  assert.equal(wheels.length,4)
+  a.userData.update({speed:5},0,.1)
+  assert.ok(wheels.every(m=>m.rotation.z<0))
+  assert.equal(b.children[0].children.at(-1).rotation.z,0)
+  const bounds=new T.Box3().setFromObject(a)
+  assert.ok(Math.abs(bounds.min.y)<.05&&bounds.max.y>3&&bounds.max.y<5)
+  t.after(()=>texture.dispose())
+  const {width,height}=texture.image
+  const printKeys=new Set([...prints,...by('flag').map(a=>a.text),'大洋流服務站'])
+  assert.equal(draws.length,printKeys.size)
+  for(const key of printKeys){
+    const [u,v,w,h]=signs.get(key)
+    const inside=draws.filter(([img,x,y,a,b])=>img.src===portraitURL&&x>=u*width-3.01&&
+      y>=(1-v-h)*height-3.01&&x+a<=(u+w)*width+3.01&&y+b<=(1-v)*height+3.01)
+    assert.equal(inside.length,1,key)
+    assert.ok(signs.strips.has(key)||signs.ink.has(key))
+  }
+  const noop=()=>{}
+  for(const site of [...by('flag'),...by('tent'),...by('van')]){
+    const panels=[]
+    drawPlaza(site,{box:noop,quad:noop,detail:noop,light:noop,beam:noop,round:noop,incline:noop,
+      panel(...args){panels.push(args)}})
+    assert.ok(panels.every(args=>printKeys.has(args[5])))
+    if(site.part==='tent')assert.equal(panels.filter(args=>args[5]===prints[7]&&args[8]===-Math.PI/2).length,7)
+    else assert.equal(panels.length,site.part==='van'?5:2)
+  }
+})

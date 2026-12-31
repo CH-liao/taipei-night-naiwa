@@ -49,6 +49,16 @@ export const hardpoints={
   hoverbike:[.346,.28,1.58,0,.445]
 }
 
+// Retract long vehicle mounts over the roof until depression requires
+// clearance. At steep angles retain the full original trunnion travel.
+export function hingeReach(kind,pitch=0){
+  const reach=hardpoints[kind][3]
+  if(kind!=='military'&&kind!=='apc'&&kind!=='falcon'&&kind!=='tractor'&&kind!=='storm')return reach
+  const folded=kind==='apc'?1.26:.92
+  const t=Math.max(0,Math.min(1,(-pitch-.19)/.34))
+  return folded+(reach-folded)*t*t*(3-2*t)
+}
+
 // The roof mount rises on its pedestal for steep shots over the roll cage.
 export const pedestalLift=v=>v.kind==='mammoth'?Math.max(0,-Math.tan(v.elevation||0)*2.89-.315):0
 // Common lift of the ring, primary and coaxial weapon.

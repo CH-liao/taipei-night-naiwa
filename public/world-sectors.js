@@ -1,3 +1,4 @@
+import {printPanel} from './print-panel.js'
 import {nearSigns,recordSign} from './near-signs.js'
 import {explorationArt} from './exploration-art.js'
 import {ringArt} from './outer-ring-art.js'
@@ -98,16 +99,11 @@ function* buildSector(spec,shared,job){
   const incline=(x,y,z,w,h,d,c,pitch)=>batch.push([x,y,z,w,h,d,c,0,pitch])
   const arc=(x,y,z,w,h,d,c,yaw)=>batch.push([x,y,z,w,h,d,c,0,0,yaw])
   const animate=fn=>(group.userData.effects??=[]).push(fn)
-  function panel(x,y,z,w,h,label,yaw=0,theme='blue'){
+  function panel(x,y,z,w,h,label,yaw=0,theme='blue',pitch=0){
     const ink=shared.signs.ink?.get(label)
-    if(ink)recordSign(group.userData.lettering??=[],x,y,z,w,h,yaw,ink)
-    const rect=shared.signs.get(label)
-    if(!rect)throw Error('Unregistered district sign '+label)
-    const [u,v,du,dv]=rect,dx=Math.cos(yaw)*w,dz=-Math.sin(yaw)*w
-    for(const [a,b] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
-      panels.push(x+(a-.5)*dx,y+(b-.5)*h,z+(a-.5)*dz)
-      uv.push(u+a*du,v+b*dv)
-    }
+    if(ink&&!pitch)recordSign(group.userData.lettering??=[],x,y,z,w,h,yaw,ink)
+    printPanel(shared.signs,panels,uv,x,y,z,w,h,label,yaw,pitch)
+    const dx=Math.cos(yaw)*w,dz=-Math.sin(yaw)*w
     const trim={red:0xff6849,green:0x89e1bc,gold:0xffc66a,blue:0x73eafd,ink:0x415362}[theme]
     if(trim&&h>1)light(x,y-h*.5,z,Math.abs(dx)+.04,.042,Math.abs(dz)+.04,trim)
   }
@@ -1126,7 +1122,7 @@ export function* prepareSectors(parent){
       }
     })
   }
-  const stats={pending:0,buildMs:0,coverReady:false,viewReady:false,setQuality,prepare:profile.prepare,update,services:shared.services.update,boards:shared.services.mesh}
+  const stats={signs,signMaterial:shared.text,pending:0,buildMs:0,coverReady:false,viewReady:false,setQuality,prepare:profile.prepare,update,services:shared.services.update,boards:shared.services.mesh}
   let litAt=-Infinity,lastMotion=-Infinity
   let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0,lastYaw=0
   const sight=new T.Vector3(),effectView=new T.Frustum(),effectProjection=new T.Matrix4()

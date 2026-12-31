@@ -109,7 +109,16 @@ function template(g){
   let points=p,index=src
   if(g.type==='CylinderGeometry'&&g.parameters.radiusTop>0&&g.parameters.radiusBottom>0){
     const out=[],seen=new Map(),remap=[]
+    // These stamps use a constant paint slot. Weld the two ends of each
+    // full ring, keeping the flat caps independent from the curved skin.
+    const {radialSegments:n,heightSegments,thetaLength}=g.parameters
+    const sideCount=(n+1)*(heightSegments+1)
     for(let i=0;i<p.length;i+=3){
+      const k=i/3
+      if(thetaLength===2*PI&&(k<sideCount?k%(n+1)===n:(k-sideCount)%(2*n+1)===2*n)){
+        remap.push(remap[k-n])
+        continue
+      }
       if(p[i]===0&&p[i+2]===0){
         const y=p[i+1]
         if(seen.has(y)){remap.push(seen.get(y));continue}

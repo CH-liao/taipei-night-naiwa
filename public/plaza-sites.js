@@ -23,7 +23,7 @@ const upstairs='天台唱片 萬華書店 日落咖啡 虹光百貨 影像工作
 const snacks='現榨金桔 冰糖蓮藕 阿婆雞蛋糕 胡椒餅 鮮果茶 香酥地瓜'.split(' ')
 export const shopLabels=[...trades.slice(1).flat(),...upstairs,...snacks,...blades.flat().map(name=>'橫｜'+name),
   '精品選物','香氛專櫃','城市旅行','四季百貨','都會時裝','星光名店']
-const flags=['縱｜台北順起來','縱｜台北大洋流','縱｜你的市長 沈伯洋']
+const flags=['縱｜台北順起來','縱｜台北大洋流','縱｜你的市長 奶伯洋']
 export const verticalText=key=>key.replace(/^縱｜/,'').replaceAll(' ','')
 export const verticalLabels=[...blades.flat(),...flags]
 export const brickPanels=['紅磚｜基座','紅磚｜窗間','紅磚｜簷下']

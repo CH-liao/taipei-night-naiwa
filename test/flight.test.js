@@ -266,7 +266,10 @@ test('two independent decoders see the lock, launch, turning bolt, damage and co
     sync()
     turn=Math.max(turn,w.projectiles[0]?.x??events.find(e=>e.type==='burst')?.x??0)
   }
-  assert.ok(turn>1&&q.hp===0&&p.wanted>0)
+  // Measure steering from the offset launch rail. The faster bike round
+  // reaches the target before it can move as far to the right.
+  const rail=events.find(e=>e.type==='launch').x
+  assert.ok(turn>rail+.2&&turn<target.x&&q.hp===0&&p.wanted>0)
   assert.equal(q.death.by,p.id)
   for(const type of ['locked','launch','burst','kill'])assert.equal(events.filter(e=>e.type===type).length,type==='locked'?2:1)
   assert.equal(w.projectiles.length,0)

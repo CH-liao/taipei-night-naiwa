@@ -916,6 +916,7 @@ export const withNpcAI=Base=>class extends Base {
     const emergency = cop(driver) && nearest(v, this.players.values(), 160, p => p.hp && p.dispatch > 0)
     let goal = m.path[m.next]
     let speed = v.kind === 'bike' ? 7 : vehicleStats[v.kind].performance ? 9.5 : 8.5
+    if(driver.job==='pressDriver')speed=6.4
     v.siren = !!emergency
     if (cop(driver) && !emergency && distance(v, m.home) < 2) {
       v.speed = 0

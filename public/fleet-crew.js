@@ -32,6 +32,7 @@ function assign(world,n){
 // underpass on the deck and turns at full-width intersections to its east
 // and west. Use the same traffic solver, seats and revival as local cars.
 export function installCrew(world,npc,car,atPath){
+  const press=pressRoutes(world,npc,car,atPath)
   let bus,driver,check=0,headcount=0
   const riders=[]
   const known=new WeakSet()
@@ -49,6 +50,7 @@ export function installCrew(world,npc,car,atPath){
       for(const a of world.players.values())if(distance(o,a)<r)return true
       return false
     }
+    press(near)
     if(!bus){
       if(!near(station,163))return
       const pos=atPath(loop,.58)
@@ -208,4 +210,37 @@ export function crewTask(world,n,action){
   n.intent=intent
   action(n,pose)
   return true
+}
+
+// Two street crews share the long van chassis and traffic solver.
+// The stationary plaza vehicle remains a separate scenery prop.
+function pressRoutes(world,npc,car,atPath){
+  const crews=[],district={x:146,z:-480}
+  const loops=[
+    [[3,-573],[189,-573],[189,-485.65],[3,-485.65]],
+    [[3,-474.55],[285,-474.55],[285,-387],[3,-387]]
+  ].map(route=>route.map(([x,z])=>({x,z})))
+  return near=>{
+    const active=near(district,204)
+    for(const [i,path] of loops.entries()){
+      if(!crews[i]){
+        if(!active)continue
+        const pos=atPath(path,i ? .101 : .525)
+        pos.y=0
+        const body={...pos,kind:'armored'}
+        if(blockedByWall(body,roadSpecs.armored)||world.poleContact(body,true)||
+          world.vehicles.some(v=>carsTouch(body,v))||world.craft.some(v=>carsTouch(body,v))||
+          [...world.players.values(),...world.npcs].some(n=>n.hp&&!n.vehicle&&distance(n,pos)<4))continue
+        const van=car(body.kind,pos,path),driver=npc('driver',pos,path)
+        van.id='vPress'+(i+1)
+        driver.job='pressDriver'
+        world.board(driver,van,0,true)
+        crews[i]={van,driver}
+      }
+      const {van,driver}=crews[i]
+      const cruising=van.seats[0]===driver.id
+      van._.asleep=driver._.asleep=!!(cruising&&van.hp&&driver.hp&&!active&&!driver.hit&&!driver._.fear&&
+        !van._.owner&&!van.seats[1]&&!near(van,210))
+    }
+  }
 }

@@ -1,6 +1,6 @@
 import {wreckShell} from './wreck.js'
 import * as T from 'three'
-import {ringHeight,hardpoints,boreLength,pedestalLift} from './mount-data.js'
+import {hingeReach,ringHeight,hardpoints,boreLength,pedestalLift} from './mount-data.js'
 import {aimBarrel,chinPod} from './mount-art.js'
 import {beamFinish,roadEffects} from './utility-effects.js'
 import {pilotPanel} from './fleet-craft-instruments.js'
@@ -211,6 +211,7 @@ export function makeUtility(kind,variant,model){
       nodes.cradle.scale.z=boreLength(v)/hardpoints[kind][4]
       nodes.cradle.visible=nodes.cradle.scale.z>0
     }
+    if(nodes.slide)nodes.slide.scale.z=hingeReach(kind,v.elevation)/hardpoints[kind][3]
     if(nodes.barrel)aimBarrel(nodes.barrel,v,kind)
     if(nodes.coax)aimBarrel(nodes.coax,v,kind)
     if(nodes.ramp)nodes.ramp.rotation.x=-1.924*open
