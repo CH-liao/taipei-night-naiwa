@@ -143,8 +143,10 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       this.runways.push(this.runway)
       return this.runway.plane
     })
+    // Streaming additional districts must never reuse a retired network identity.
+    let nextNpc=0
     const npc = (role, pos, path) => {
-      const i = this.npcs.length
+      const i = nextNpc++
       const a = actor('n' + i, pos, role, i % 12)
       // Keep one identity for the entire lifetime, including sleep and respawn.
       const draw=role==='ped'?appearanceRandom():1

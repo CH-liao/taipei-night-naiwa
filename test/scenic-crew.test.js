@@ -44,7 +44,7 @@ test('rides share cabins with visitors and sailors follow their active boat',()=
   assert.equal(n.y,pose.y)
   Object.assign(p,{attraction:n.rideId,cabin:n.cabin})
   step(1);assert.ok(n._.asleep)
-  Object.assign(p,{attraction:null,cabin:null,x:16,y:0,z:-8})
+  Object.assign(p,{attraction:null,cabin:null,x:-103,y:0,z:12})
   step(17)
   const pair=w.snapshot().npcs.filter(n=>n.sailing)
   assert.equal(pair.length,2)

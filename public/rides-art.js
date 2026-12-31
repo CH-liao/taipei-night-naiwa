@@ -145,7 +145,7 @@ function machinery(id,{shared,group,animate}){
   }
   function tick(t,view,rear){
     if(id!=='wheel'&&id!=='orbit'){
-      const p=ridePose(id,t,1.5)
+      const p=ridePose(id,t,id==='drop'?0:1.5)
       bounds.center.set(p.x,p.y+(id==='drop'?1:0),p.z)
     }
     if(view&&!view.intersectsSphere(bounds)&&!rear?.intersectsSphere(bounds))return

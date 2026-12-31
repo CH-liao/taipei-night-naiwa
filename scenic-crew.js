@@ -33,7 +33,7 @@ export function scenicCrew(w,npc){
     for(const n of riders)n._.outside=!close(ridePose(n.rideId,w.time,n.cabin),158)
     active=[]
     for(const lane of routes){
-      const near=close(lane,235)
+      const near=close(lane,235)&&close(boatPose(lane,w.time,w.craft),crews.get(lane)?.[0]._.asleep===false?139:117)
       if(near&&!crews.has(lane)){
         const boat=boatPose(lane,w.time,w.craft)
         crews.set(lane,[0,1].map(i=>post('ped',deckHand(boat,i),{sailing:true,job:'sailor',form:i?'pink':'mouse'})))

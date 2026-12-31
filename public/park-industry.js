@@ -20,7 +20,7 @@ export function installParkIndustry({solid,decor}){
   // Counter, closed back, fascia and side panels leave the actual window open.
   function booth(style,x,z,w,d,h){
     body(style,x,z,w,d,.92,h-.92)
-    body(style,x,z-d/2+.09,w,.18,h-2.11,1.19)
+    body(style,x,z-d/2+.09,w-.28,.18,h-2.11,1.19)
     for(const side of [-1,1])body(style,x+side*(w/2-.07),z,.14,d,h-2.11,1.19)
     return body(style,x,z,w,d,1.19)
   }
