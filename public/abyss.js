@@ -21,6 +21,16 @@ export function marineDeck(x,z,y){
   }
   if(z>=115&&z<=137&&y< -34&&abs(x+1450)<14)return -43
 }
+// Optical and acoustic enclosure. The maintenance pipe is wet even at deck height.
+export function dryCabin(p){
+ const {x,y,z}=p
+ if(y>=0||y< -43.5||Math.abs(x+1530)>100||z<65||z>137)return false
+ if(z>115)return Math.abs(x+1450)<14&&y< -33
+ return marineDeck(x,z,y)!=null
+}
+export function floodLevel(left){
+ return Math.max(0,Math.min(1,(22-left)/6,left/4))
+}
 export const weightless=a=>a.y>=-31.2&&a.y< -21&&abs(a.x+1530)<19&&a.z>66&&a.z<92
 export const leakZone=a=>abs(a.x+1490)<19&&a.z>65&&a.z<91&&a.y> -32&&a.y< -20
 // A short, enclosed training lane. The holographic target and authority

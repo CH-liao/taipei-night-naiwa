@@ -49,10 +49,11 @@ export function labArt(a,k,motion){
   light(u,h+1.03,v-1.12,1.54,.13,.07,c)
   const width=op==='wake'?2.48:Math.min(4.6,1.16+text.length*.25)
   const gate=op==='testA'||op==='testB'
-  const board=op==='sim'?u+2.85:u
-  box(board,h+(gate?4.65:2.02),v-1.39,width+.2,.63,.15,shell)
-  panel(board,h+(gate?4.65:2.02),v-1.28,width,.46,text)
-  if(op==='sim')box(u+1.42,h+1.67,v-1.39,3,.1,.1,metal)
+  const board=gate?u+(op==='testA'?-3.65:3.65):op==='sim'?u+2.85:u
+  box(board,h+(gate?3.42:2.02),v-1.39,width+.2,.63,.15,shell)
+  panel(board,h+(gate?3.42:2.02),v-1.28,width,.46,text)
+  if(gate)box(board,h+3.42,v-1.5,3.48,.12,.16,metal)
+    if(op==='sim')box(u+1.42,h+1.67,v-1.39,3,.1,.1,metal)
   for(const s of [-1,1])box(u+s*(gate?1.98:.72),h+(gate?2.29:1.44),v-1.39,.09,gate?4.58:.72,.09,metal)
   for(const s of [-1,1])light(u+s*1.25,h+.052,v,.07,.062,2.72,c)
  }
@@ -146,7 +147,7 @@ export function labArt(a,k,motion){
     const v=z-36+i*9
     box(x+34*s,y+3.1,v,1.6,6.2,.65,shell)
     light(x+33.11*s,y+3.1,v,.11,5.7,.22,y===-65?gold:blue)
-    light(x+s*19,y+5.86,v,25,.14,.19,blue)
+    light(x+s*19,y+(y===-16?7.35:5.86),v,25,.14,.19,blue)
    }
    light(x+6*s,y+.05,z,.13,.056,74,y===-65?gold:uv)
   }

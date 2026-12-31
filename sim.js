@@ -453,7 +453,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       return
     }
     if(op==='use'&&abyssUse(this,p))return
-    if(op==='use'&&eclipseUse(this,p))return
+    if(op==='use'&&eclipseUse(this,p,value))return
     if(op==='use'&&visit(this,p))return
     if(parkAction(this,p,op))return
     if(this.recovery&&((op==='equip'||op==='buy')&&Number.isInteger(value)&&value>=9||

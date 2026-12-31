@@ -634,9 +634,9 @@ test('B3 sample carriage waits for clear berth, arrives once and can be returned
  other.x+=3
  step(21,{crouch:true});act()
  assert.equal(w.lab.sampleSide,1)
- assert.equal(samplePosition(w.lab,w.time).x,1548)
+ assert.equal(samplePosition(w.lab,w.time).x,1548.9)
  step(65)
- assert.equal(samplePosition(w.lab,w.time).x,1572)
+ assert.equal(samplePosition(w.lab,w.time).x,1571.1)
  assert.equal(p.x,1548)
  act();assert.equal(p.x,1572)
  step(25,{crouch:true});act()
@@ -666,4 +666,67 @@ test('B3 guidance matches the active beam, retries locally and returns to a trav
  assert.match(labHint(p,w.time),/B → A/)
  act()
  assert.equal(p.x,1548)
+})
+
+test('B3 quick C+E explicitly routes cargo without waiting a tick for crouch or release',()=>{
+  const {p,w,at,act,step}=setup()
+  at(1548,-26,-1429);step(20)
+  act('use','sample')
+  assert.equal(p.x,1548)
+  assert.equal(w.lab.sampleSide,1)
+  step(70,{crouch:true})
+  act('use','travel')
+  assert.equal(p.x,1572)
+})
+test('coarse countryside cells remain under the entire secret research campus and marine decks',async()=>{
+  const {ridge}=await import('../public/weather.js')
+  const {airBounds:b}=await import('../public/map.js')
+  const dx=(b.maxX-b.minX+550)/76,dz=(b.maxZ-b.minZ+550)/88
+  let count=0
+  for(let i=-38;i<=38;i++)for(let j=-44;j<=44;j++){
+    const x=i*dx,z=j*dz
+    if(x>=1456-dx&&x<=1710+dx&&z>=-1485-dz&&z<=-1330+dz||
+       x>=-1630-dx&&x<=-1430+dx&&z>=18-dz&&z<=137+dz){
+       assert.ok(ridge(x,z)< -66);count++
+    }
+  }
+  assert.ok(count>20)
+})
+test('dry cabin optics, local flood surface, sea lock, open water and high vault acoustics',async()=>{
+  const {cabinFog}=await import('../public/fleet-craft-depths.js')
+  const {acoustics}=await import('../public/sfx.js')
+  const dock={repairAt:20},state={craft:new Map([['cabyss',dock]])}
+  const fog=(x,y,z)=>cabinFog({x,y,z},state,10,.041)
+  for(const [x,y,z]of [[-1610,-17.52,70],[-1530,-29.52,102],[-1530,-41.52,94]]){
+    assert.ok(fog(x,y,z)<.01)
+    assert.ok(acoustics({x,y,z},0,{x,y,z}).room)
+  }
+  assert.equal(fog(-1610,-17.52,61),.041)
+  assert.equal(fog(-1490,-30.25,77),.041)
+  assert.ok(fog(-1490,-29.4,77)<.01)
+  dock.hatch=19
+  assert.equal(fog(-1450,-41,125),.041)
+  dock.hatch=0
+  assert.ok(fog(-1450,-41,125)<.01)
+  for(const x of [1614,1628])for(const y of [-65,55]){
+    const p={x,y,z:-1444}
+    assert.equal(acoustics(p,0,p).room,y<0)
+  }
+})
+test('deck meshes follow the original shaft cutouts and provide upward normals and contact shading',async()=>{
+  const {deckGeometry,deckPatches}=await import('../public/research-decks.js')
+  const {decor}=await import('../public/world-regions.js')
+  const rooms=decor.filter(a=>a.kind==='explore'&&['lab','abyss','tube','vault','prototype','drain','mine','bay'].includes(a.id))
+  assert.ok(rooms.length>=30)
+  for(const a of rooms){
+    const geom=deckGeometry(a),{normal,color}=geom.attributes
+    assert.ok(normal.count>0&&normal.count===color.count)
+    for(let i=0;i<normal.count;i+=24)assert.ok(normal.getY(i)>.99)
+    if(a.id==='vault')assert.ok(color.array.some(n=>n<.45))
+    if(a.id==='abyss'&&a.x===-1530&&a.y> -43){
+      const z=a.y>0?45:105
+      assert.ok(!deckPatches(a).some(([u,v,w,d])=>Math.abs(u-a.x)<w*.5&&Math.abs(v-z)<d*.5))
+    }
+    geom.dispose()
+  }
 })

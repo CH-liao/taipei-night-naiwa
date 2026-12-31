@@ -1,11 +1,41 @@
 import {craneBaseX} from './eclipse.js'
 import {wakeProjection} from './abyss-exhibits.js'
 import {waveHeight} from './splash-park.js'
-import {trialTarget,beacon,echoPath} from './abyss.js'
+import {trialTarget,beacon,echoPath,floodLevel} from './abyss.js'
 import {fieldRadius} from './inversion.js'
 import * as T from 'three'
 
 // Instance all visible strips, rims and soft clouds in four draw calls.
+// Fish and inspection lamps share the existing field batches. Keep them in
+// the water between the windows and the echo track, outside the wet shaft.
+function portWatch({rims,walls,mist},eye,t,echo){
+  const tier=Math.max(0,Math.min(2,Math.round((-eye.y-16)/12)))
+  const height=-15-tier*12
+  const progress=echo>t?1-(echo-t)/9:-1
+  const escape=progress<0?0:Math.min(1,progress*6,(1-progress)*6)
+  for(let i=0;i<24;i++){
+    const group=Math.floor(i/8),n=i%8
+    const v=54+group*3+Math.sin(i*11+t),a=.23*t+group*2.1
+    const u=-1610+12*Math.sin(a)+n*1.78-6+escape*(i%2?13:-13)
+    const h=height+Math.cos(t*1.57+i)*.38+Math.sin(i*7.8)*1.44*(1+escape)
+    const size=.39+.18*(i%4),yaw=Math.cos(a)>0?0:Math.PI
+    walls.add(u,h,v,size,.22,.21,yaw,0x488497)
+    rims.add(u,h+.076,v+.1,size*.74,.039,.063,yaw,0x459eaa)
+    walls.add(u-.57*size*Math.cos(yaw),h,v,.2,.33,.075,yaw+.6*Math.sin(11*t+i),0x256280)
+  }
+  for(let j=0;j<5;j++){
+    const x=-1628+j*9,q=(t*.14+j*.28)%1
+    const powered=progress<0||progress<j*.051||progress>.79+j*.045
+    walls.add(x,height-2,63.7,.26,6,.28,0,0x183641)
+    walls.add(x,height-1,63.7,1.37,.68,1.35,0,0xaa6239)
+    rims.add(x,height-1,64.48,.77,.22,.17,0,powered?0x7edfeb:0x431f19)
+    if(powered)for(let i=0;i<4;i++){
+      const s=i+1,a=.64*Math.sin(t*.66+j)
+      mist.add(x+s*Math.sin(a),height-1.2-.46*i,63.7-s*Math.cos(a),.17+s*.14,.21+s*.097,1.2,-a,0x69caec)
+    }
+    for(let i=0;i<3;i++)rims.add(x+.23*Math.sin(q*11+i),height-3+6*q+i*.49,63.64,.055,.084,.07,0,0x7491b4)
+  }
+}
 export function fieldView(scene,camera){
   const pose=new T.Object3D(),color=new T.Color()
   function pool(geometry,count,opacity,blend=T.NormalBlending){
@@ -101,6 +131,7 @@ export function fieldView(scene,camera){
           if(p.echo>echo){echo=p.echo;south=p.southEcho}
         }
         if(eye.x< -1580){
+          if(eye.z>63&&eye.z<106&&eye.y< -8)portWatch(projection,eye,t,south?0:echo)
           for(let j=0;j<8;j++){
             const a=j*Math.PI/4
             rims.add(-1610+2*Math.sin(a),-18.86,70+2*Math.cos(a),.24,.12,.24,0,0x44eedd)
@@ -203,7 +234,7 @@ export function fieldView(scene,camera){
           }
         }
         if(left>0){
-          const level=Math.max(0,Math.min(1,(22-left)/6,left/4))
+          const level=floodLevel(left)
           walls.add(-1490,-31+level*1.32,78,37.8,.13,25,0,0x159fd1)
           for(let j=0;j<7;j++){
             rims.add(-1490+5*j-15,-24,68,.21,1,.18,0,Math.sin(t*6)>0?0xff3311:0x792e26)
@@ -221,6 +252,21 @@ export function fieldView(scene,camera){
           rims.add(x-s*7.7,-.035,-1444,.33,.15,31,0,0x995bfe)
         }
         if(eye.y<1){
+          if(sec>0&&sec<11){
+            for(let i=0;i<8;i++){
+              const a=i*Math.PI/4,phase=clamp((sec-i)*2)
+              const dx=Math.sin(a),dz=Math.cos(a)
+              for(let j=0;j<9;j++){
+                const r=7+j*.91
+                rims.add(1628+r*dx,-64.955,-1444+r*dz,.19,.04,.77,a,phase>j/10?0xebae54:0x262045)
+              }
+              const vent=(sec-2-i*.1)*.52
+              if(vent>0&&vent<1)for(let j=0;j<3;j++){
+                const r=6+vent*(2+j)
+                mist.add(1628+r*dx,-62+vent*(j+2),-1444+r*dz,.54+vent,.31+vent,.53+vent,a,0xbabfdb)
+              }
+            }
+          }
           for(let i=0;i<8;i++){
             const a=i*Math.PI/4,y=clamp(sec-2-i*.1),h=26-24*y
             rims.add(1628+5.5*Math.sin(a),-30-h/2,-1444+5.5*Math.cos(a),.17,h,.17,a,blue)

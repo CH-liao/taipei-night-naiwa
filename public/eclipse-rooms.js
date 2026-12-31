@@ -112,10 +112,10 @@ export function researchRooms(a,k,motion,plates){
        const a=j*PI/18
        k.brace(g.x+1.86*sin(a),g.y+1.86*cos(a),g.z,.34,.22,.2,index?amber:ice,-a)
      }
-     box(g.x,y+4.32,g.z+1.34,.19,.18,2.9,graphite)
+     box(g.x+(index?-.9:.9),y+4.32,g.z+1.34,.19,.18,2.9,graphite)
    }
    motion(k,1548,-23,-1428,[[0,0,0,.68,.58,.55,graphite],
-     [0,.73,0,.09,1.12,.11,0x536680],...[-1,1].map(s=>[s*.21,0,0,.075,.61,.58,amber])],
+     [0,.93,0,.09,1.36,.11,0x536680],...[-1,1].map(s=>[s*.21,0,0,.075,.61,.58,amber])],
      (m,t)=>{const q=samplePosition(shared.lab,t);m.position.set(q.x,q.y,q.z)})
  }
 }

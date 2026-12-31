@@ -1,3 +1,4 @@
+import {dryCabin,floodLevel,leakZone} from './abyss.js'
 import {wetAt,depthMargin} from './world-coast.js'
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
@@ -99,6 +100,8 @@ function reefLife(scene){
       for(let i=u-4;i<=u+4;i++)for(let j=v-4;j<=v+4;j++){
         const seed=i*473+j,x=i*16+rand(seed)*12,z=j*16+rand(seed+17)*12
         if(!wetAt(x,z)||depthMargin(x,z)<5)continue
+      // A shoal spans up to six metres from its cell centre.
+      if(Math.abs(x+1530)<108&&z>57&&z<123||Math.abs(x+1450)<22&&z>=123&&z<145)continue
         const y=seaFloor({x,z})-.52
         const offshore=x< -1104||z>1160
         for(let n=0;n<5;n++){
@@ -129,6 +132,18 @@ function reefLife(scene){
   return {shoal,update}
 }
 
+export function cabinFog(p,state,t,seaDensity){
+  if(!dryCabin(p))return seaDensity
+  const dock=state?.craft?.get?.('cabyss')
+  let water=-Infinity
+  if(leakZone(p)&&dock?.repairAt>t)water=-31+1.32*floodLevel(dock.repairAt-t)
+  if(p.z>115){
+    const drain=Math.max(dock?.drain||0,state?.craft?.get?.('cdeep')?.drain||0)-t
+    if(drain>0)water=-43+Math.min(3,drain)
+    else if(dock?.hatch>t)water=-34
+  }
+  return T.MathUtils.lerp(seaDensity,.008,T.MathUtils.smoothstep(p.y-water,-.12,.18))
+}
 export function diveLighting(scene,sky,waterMesh,noise){
   const shallows=new T.Color(0x207b87),deep=new T.Color(0x072844),tone=new T.Color()
   let bed,habitat
@@ -145,7 +160,7 @@ export function diveLighting(scene,sky,waterMesh,noise){
     }
     return bed
   }
-  function update(camera,state){
+  function update(camera,state,t=0){
     const {x,y,z}=camera.position
     const inside=y<river.y&&wetAt(x,z)
     if(habitat)habitat.shoal.visible=inside
@@ -163,7 +178,7 @@ export function diveLighting(scene,sky,waterMesh,noise){
     tone.copy(shallows).lerp(deep,range)
     scene.fog.color.copy(tone)
     scene.background.copy(tone)
-    scene.fog.density=.029+.012*range
+    scene.fog.density=cabinFog(camera.position,state,t,.029+.012*range)
     const {lamp,direction}=bed.userData
     let distance=Infinity
     lamp.set(0,1e4,0)

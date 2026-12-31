@@ -12,6 +12,19 @@ export function abyssArt(a,k,motion){
       const g=new T.Mesh(k.shared.cube,glass)
       g.position.set(p[0],p[1],p[2]);g.scale.set(p[3],p[4],p[5])
       g.updateMatrix();k.group.add(g)
+      // Laminated edges and clamping frames stop at each real hatch.
+      const span=p[3],front=p[2]+.14
+      for(const h of [y+1.32,y+6.88]){
+        detail(p[0],h,front,span,.23,.085,navy)
+        detail(p[0],h+.044,front+.05,span,.036,.025,steel)
+        for(let j=1;j<span;j+=1.88)detail(p[0]-span/2+j,h,front+.11,.095,.092,.098,ice)
+      }
+      for(const s of [-1,1]){
+        const edge=p[0]+s*(span/2-.23)
+        detail(edge,y+4,front,.34,5.8,.16,navy)
+        for(let i=0;i<6;i++)detail(edge,y+1.6+i,front+.11,.17,.17,.088,steel)
+        for(let i=0;i<4;i++)detail(edge-.21*s,y+6.67-i*.11,front-.042,1.1-i*.23,.091,.027,steel)
+      }
     }else box(...p)
   }
   for(const [u,h,v,text] of transitStops)if(h===y&&Math.abs(u-x)<w/2&&Math.abs(v-z)<d/2){

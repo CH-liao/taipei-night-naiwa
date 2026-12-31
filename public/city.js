@@ -1581,7 +1581,7 @@ export function* assembleCity(scene, renderer) {
     shopLighting(camera,seconds)
     sky.position.copy(camera.position)
     water.material.uniforms.clock.value=time
-    updateWeather(time,camera,cityTime(seconds),detail)
+    updateWeather(time,camera,cityTime(seconds),detail,state,seconds)
     const night=1-weather.ambient.value
     const dist101=Math.hypot(camera.position.x-taipei101.x,camera.position.z-taipei101.z,
       Math.max(0,camera.position.y-tip))
@@ -1601,7 +1601,7 @@ export function* assembleCity(scene, renderer) {
     beacon.scale.setScalar(scale*Math.max(9,span*.024))
     beacon.material.opacity=night*(.84+.16*Math.cos(time*3))
     reflections.visible=!detail
-    belowSurface(camera,state)
+    belowSurface(camera,state,seconds)
     splash(time,camera.position,state,detail?0:weather.rain.value,sheltered)
     lettering.material.color.setScalar(1.05-.32*weather.ambient.value+.04*weather.rain.value)
     if(!sharedFrustum){

@@ -31,7 +31,7 @@ export function samplePosition(lab,t){
  const left=Math.max(0,end-t)
  const side=(lab?.sampleSide||0)^(left>1?1:0)
  const gate=trainingGates[side]
- return {x:gate.x,y:gate.y+.96,z:gate.z+2.6*Math.min(1,Math.abs(1-left))}
+ return {x:gate.x+(side?-.9:.9),y:gate.y+.68,z:gate.z+2.6*Math.min(1,Math.abs(1-left))}
 }
 export function trainingCrossing(from,d,length,pad=0){
  if(from.y< -26||from.y> -22||from.x<1525||from.x>1595||!d.z)return

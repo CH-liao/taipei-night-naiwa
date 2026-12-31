@@ -80,11 +80,13 @@ export function visibility(mesh,movable){
 
 const {minX,maxX,minZ,maxZ}=airBounds
 const {max,min,abs,sin,cos}=Math
-function ridge(x,z){
+export function ridge(x,z){
   // Ridges rise outside the clear air corridor, beyond the soft return line.
   const d=max(minX-x,x-maxX,minZ-z,z-maxZ)
   // Outside scenery uses a coarse ~60 m grid. Lower every surrounding
   // vertex, including the next cell beyond the driveway and retaining walls.
+  // Keep all four coarse-grid vertices under the deepest floor and its access tunnels.
+  if(abs(x-1580)<256&&abs(z+1444)<207||abs(x+1530)<225&&abs(z-90)<178)return -72
   const river=waterways[0]
   if(abs(x-river.x)<river.w/2+62&&abs(z-river.z)<river.d/2+55)return river.y-river.depth-2
   const underground=abs(x-1670)<190&&abs(z+710)<154||abs(x-96)<85&&abs(z+480)<160||parking.some(p=>abs(x-p.x)<92&&abs(z-p.z)<96)
@@ -317,7 +319,7 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
   // Submit the transparent rain pass once in the lobby, even on a dry
   // day. Otherwise the first wet street pays for shader and buffer setup.
   let rainReady=false
-  return (time,camera,conditions,detail=0)=>{
+  return (time,camera,conditions,detail=0,state,seconds=0)=>{
     const {night,rain:strength,mist}=conditions
     const daylight=1-night,up=T.MathUtils.smoothstep(camera.position.y,12,89)
     skyDay.value=weather.ambient.value=uniforms.skyLight.value=daylight
@@ -340,6 +342,25 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
     scene.fog.density*=1-.23*outer*(1-.65*strength)*(1-.84*mist)*(1-.53*up)
     scene.fog.density*=1-.34*avenue*(1-.5*strength)*(1-.55*mist)
     scene.fog.color.copy(dusk).lerp(day,daylight).lerp(fog,mist*.53+strength*.24)
+    // Use the existing three lights. Underground illumination is independent of
+    // outdoor lightning and becomes more directional below the civilian floors.
+    const cy=camera.position.y
+    if(cy<0&&cx>1455&&cx<1725&&Math.abs(cz+1444)<110){
+      const depth=T.MathUtils.smoothstep(-cy,0,46)
+      const start=state?.craft?.get?.('cclassified')?.startEnd
+      const reveal=start?T.MathUtils.smoothstep(seconds-start,-3,0):0
+      const bay=cx>1595&&cy< -30
+      key.intensity=bay?1.22+1.4*reveal:1.95-depth*.49
+      rim.intensity=bay?1.2+reveal:1.4
+      ambient.intensity=bay?.73+.42*reveal:1.44-.43*depth
+      scene.fog.density=.008
+      scene.fog.color.setHex(bay?0x231c38:0x152640)
+    }else if(cy< -1&&Math.abs(cx+1530)<245&&Math.abs(cz-90)<225){
+      const depth=T.MathUtils.smoothstep(-cy,1,38)
+      key.intensity=1.86-.67*depth
+      rim.intensity=1.13
+      ambient.intensity=1.52-.33*depth
+    }
     scene.background.copy(scene.fog.color)
     rain.geometry.setDrawRange(0,detail===0?1980:detail===1?600:240)
     rain.visible=camera.position.y>=-.52&&(!rainReady||strength>.02)&&!(camera.position.y<0&&cx>=1570&&cx<=1770&&cz>=-770&&cz<=-682)

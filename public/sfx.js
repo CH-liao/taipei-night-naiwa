@@ -1,3 +1,5 @@
+import {dryCabin} from './abyss.js'
+import {inVault,inTube,inCenter} from './eclipse.js'
 import {motorBank,signature} from './fleet-sound.js'
 import {fleetSpecs,traceWall} from './rules.js'
 import {nearbyWalls,district} from './map.js'
@@ -42,6 +44,7 @@ export function startAudio(options,offline){
   air.connect(filter).connect(hum).connect(bus.outdoor);air.start()
 }
 function covered(p){
+  if(p.y<0&&(dryCabin(p)||inVault(p.x,p.z)||p.y< -29&&inTube(p.x,p.z)))return true
   return nearbyWalls(p.x,p.z).some(b=>b.base>p.y+1.45&&b.base<p.y+(b.site?10:6)&&Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2)
 }
 export function acoustics(p,yaw,src){
@@ -81,15 +84,25 @@ export function environment(p,t,yaw=0){
   lastOutdoor=t
   const now=ctx.currentTime,zone=district(p.x,p.z),clock=cityTime(t),inside=covered(p)
   const river=zone.includes('河')||zone.includes('港')
-  const hz=river?490:zone.includes('信義')?212:zone.includes('大稻埕')?345:285
+  const cabin=dryCabin(p),lab=inside&&inCenter(p)
+  const hz=cabin?147:lab?205:river?490:zone.includes('信義')?212:zone.includes('大稻埕')?345:285
   airFilter.frequency.setTargetAtTime(hz,now,.45)
-  hum.gain.setTargetAtTime((inside?.015:river?.078:.058)*(1-clock.night*.28),now,.5)
-  rainGain.gain.setTargetAtTime(clock.rain*(inside?.009:.043),now,.38)
+  hum.gain.setTargetAtTime(cabin?.065:lab?.041:(inside?.015:river?.078:.058)*(1-clock.night*.28),now,.5)
+  rainGain.gain.setTargetAtTime(cabin||lab?0:clock.rain*(inside?.009:.043),now,.38)
   if(!bus.outdoor.gain.value)return
   const interval=zone.includes('夜市')?2.7:4.3
   const beat=Math.floor(t/interval)
   if(beat===lastSceneCue)return
   lastSceneCue=beat
+  if(cabin){
+    spatial(beat%3?'pump':'strain',.17,p,yaw,{x:p.x+(beat%2?-6:6),y:p.y+2,z:p.z-3},now)
+    return
+  }
+  if(lab){
+    if(p.y< -30&&p.startEnd>t)spatial('spinCore',.25,p,yaw,{x:1628,y:-60,z:-1444},now)
+    else spatial('hydraulic',.19,p,yaw,{x:p.y< -30?1628:1560,y:p.y+3,z:-1444},now)
+    return
+  }
   if(zone.includes('夜市')){
     const middle=p.x< -440?Math.round(p.x/128)*128:-392
     const x=middle+(beat%2?9:-9),z=Math.round((p.z+4)/8)*8-4
@@ -101,7 +114,7 @@ export function environment(p,t,yaw=0){
     break
   }
 }
-const outdoorCues=new Set(['fountainBell','platform','groundCrew','conveyor','sizzle'])
+const outdoorCues=new Set(['pump','strain','hydraulic','spinCore','fountainBell','platform','groundCrew','conveyor','sizzle'])
 export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
   if(!ctx||vol<.008)return
   const channel=outdoorCues.has(type)?bus.outdoor:soundsOfCars.has(type)?bus.motors:soundsOfPeople.has(type)?bus.voices:bus.combat
@@ -171,6 +184,10 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'service':for(let i=0;i<4;i++){note(940,620,.09,'sine',.22,i*.24);note(3700,0,.14,'noise',.19,i*.24)}break
     case 'tyre':note(58,26,.14,'triangle',.45);note(5600,0,.62,'noise',.35);break
     case 'prop':note(880,155,.21,'triangle',.3);note(2200,0,.12,'noise',.19);break
+    case 'pump':note(74,47,1.65,'sine',.36);note(258,125,.95,'noise',.32,.25);break
+    case 'strain':note(224,169,1.5,'triangle',.13);note(584,489,1.82,'sine',.063,.18);note(61,41,1.72,'sine',.34);break
+    case 'hydraulic':note(844,192,.75,'noise',.28);note(107,47,.32,'triangle',.34,.54);break
+    case 'spinCore':note(44,181,2.4,'sine',.27);note(472,1037,1.8,'noise',.12,.4);break
     case 'deepEcho':note(87,34,2.7,'sine',.56);note(670,390,.4,'sine',.16,.18);note(670,390,.48,'sine',.08,.92);break
     case 'splash':note(740,0,.49,'noise',.46);note(4900,0,.29,'noise',.25,.2);break
     case 'touch':note(137,46,.19,'triangle',.3);note(920,0,.13,'noise',.24);break

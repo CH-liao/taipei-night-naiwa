@@ -67,7 +67,7 @@ function relocate(w,p,x,y,z){
  p._.jump=p._.press=null
  return true
 }
-export function eclipseUse(w,p){
+export function eclipseUse(w,p,intent){
  const point=labAction(p)
  if(!point)return false
  const [op,,,,,,target]=point
@@ -95,7 +95,7 @@ export function eclipseUse(w,p){
    else notice('光束偏離 · 對準東側金色接收器，再按 E')
    return true
  }
- if((op==='testA'||op==='testB')&&p.crouch){
+ if((op==='testA'||op==='testB')&&(intent==='sample'||intent==null&&p.crouch)){
    const lab=w.lab??={},side=op==='testA'?0:1
    if(lab.sampleEnd>t){notice('試驗箱傳送中');return true}
    if((lab.sampleSide||0)!==side){notice('試驗箱在另一側 · 站立按 E 穿越');return true}

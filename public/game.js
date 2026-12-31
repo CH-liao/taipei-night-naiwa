@@ -1095,7 +1095,10 @@ document.addEventListener('keydown',e=>{
   }
   if(code==='KeyE'&&(interact(me)||labAction(me))){
     e.preventDefault()
-    if(!e.repeat)act('use')
+    if(!e.repeat){
+      const op=labAction(me)?.[0]
+      act('use',op==='testA'||op==='testB'?(held('KeyC')?'sample':'travel'):undefined)
+    }
     return
   }
   if(code==='KeyE'&&scopedRifle(me,view)){

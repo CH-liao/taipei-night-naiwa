@@ -1,3 +1,4 @@
+import {researchDeck} from './research-decks.js'
 import {games,metroX} from './venue-games.js'
 import {passageArt} from './lab-passages.js'
 import {fixtures} from './venue-fixtures.js'
@@ -172,6 +173,7 @@ function exhibits(a,k){
 export function explorationArt(a,k){
   const {x,y,z,d,w,pieces,id,label,zone}=a
   const {box,detail,light,panel}=k
+  researchDeck(a,k)
   if(id==='abyss')return abyssArt(a,k,motion)
   const accent=colors[id]??teal
   for(const p of pieces)box(...p)
@@ -233,6 +235,20 @@ export function explorationArt(a,k){
     // The lower edge rests above the complete gate assembly, including
     // the projecting light strips. Match the physical 7 m doorway centre.
     const gateX=1616.5,postTop=4.2,signY=postTop+1.04
+    box(gateX,6.48,z-42.5,17,.41,5.2,steel)
+    for(const s of [-1,1]){
+      for(let i=0;i<7;i++)detail(gateX+s*(1+i),6.18,z-42.5,.12,.26,4.99,navy)
+      light(gateX+s*3.15,6.02,z-43.38,4.86,.059,.33,white)
+      detail(gateX+s*3.87,3.67,z-41.55,.48,.42,.94,navy)
+      light(gateX+s*3.87,3.67,z-42.03,.2,.17,.03,red)
+      for(let j=0;j<8;j++)detail(gateX+s*4.02,.25+j*.22,z-41.26,.57,.17,.063,j%2?navy:0xd7a04c)
+    }
+    for(const u of [1628,1635,1642]){
+      round(u,9.1,z-40,3.15,2.32,3.15,steel)
+      round(u,10.32,z-40,3.34,.28,3.34,navy)
+      for(let j=0;j<5;j++)round(u,8.7+j*.31,z-40,3.28,.065,3.28,white)
+      light(u,10.62,z-40,.27,.42,.27,0xff754b)
+    }
     box(gateX,signY,z-40.93,14.34,2.08,1.02,navy)
     panel(gateX,signY,z-41.46,14,1.73,label,PI)
     light(gateX,postTop+.08,z-41.45,14,.07,.06,teal)
