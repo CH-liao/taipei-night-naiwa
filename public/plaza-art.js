@@ -502,7 +502,6 @@ export function drawPlaza(a,k){
     box(x+2.267,.98,z,1.75,.948,d,orange)
     box(x-.86,2.16,z,4.57,.38,d,green)
     if(k.cab){
-      k.cab(x+2.21,1.88,z,1.81,.85,2.21)
       box(x+1.383,1.856,z,.077,.882,2.226,night)
       box(x+2.972,1.414,z,.286,.146,2.126,steel)
       for(const side of sides)box(x+1.789,1.353,z+side*.574,.17,.633,.69,night)

@@ -758,6 +758,12 @@ function pane(rows,fan=false){
   return {points,indices,box:{x,z,w,d,h,base:y-h*.5}}
 }
 
+// Cab faces are shared by the mesh and ray tests in the vehicle's +Z frame.
+// The sign and cargo box have no glass, including on their rear faces.
+export const pressPanes=[
+  pane([1.455,2.305].map(y=>[-1.105,1.105].map(x=>[x,y,3.115]))),
+  ...[-1,1].map(s=>pane([1.455,2.305].map(y=>[1.425,3.115].map(z=>[1.105*s,y,z]))))
+]
 const canopies=new Map()
 export function craftPanes(kind){
   if(canopies.has(kind))return canopies.get(kind)
@@ -1050,8 +1056,9 @@ export function traceGlass(origin,end,vehicles,craft,live,salvo){
     if(Math.abs(dx)>length+radius||Math.abs(dz)>length+radius||Math.abs(dx*dir.z-dz*dir.x)>radius)continue
     const [o,d]=vehicleRay(origin,dir,car)
     if(!vehicleStats[car.kind]){
-      const cab=newRoad[car.kind]?.cab
-      for(const [pane,glass] of craftPanes(car.kind).entries()){
+      const press=isPressVan(car.id)
+      const cab=!press&&newRoad[car.kind]?.cab
+      for(const [pane,glass] of (press?pressPanes:craftPanes(car.kind)).entries()){
         if(broken&(1<<pane))continue
         const index=pane-1
         const angle=cab&&index>=0&&index<cab.count&&doorsMoving(car)?doorAngle(car['door'+index],index,car):0
@@ -1125,6 +1132,22 @@ function traceCraft(o,d,kind,deploy,vehicle){
     box(2.06,1.42,1.55,-.89,1.29)
     for(const side of [-1,1])oval(side*2.34,1.45,0,.84,.55,2.82)
   }else if(newCraft[kind])fleetHull(kind,box,oval,deploy)
+  else if(isPressVan(vehicle.id)){
+    box(2.04,.3,.86,-2.975,2.975)
+    box(2.32,.51,2.35,-3.145,1.425)
+    box(2.32,.506,1.454,1.392,3.142)
+    box(2.32,2.29,2.37,1.285,3.135)
+    box(2.28,2.35,3.59,-3.15,1.43)
+    box(.76,3.59,4.35,-2.01,.29)
+    box(.054,1.45,2.304,3.085,3.165)
+    box(2.126,1.341,1.487,2.829,3.115)
+    for(const s of [-1,1]){
+      for(const u of [1.51,2.997])box(.091,1.439,2.309,u-.051,u+.051,s*1.158)
+      box(.037,1.48,2.288,2.606,2.664,s*1.174)
+      box(.69,1.0365,1.6695,1.704,1.874,s*.574)
+      for(const z of [-2.01,2.01])oval(s*1.118,.46,z,.138,.46,.46)
+    }
+  }
   else if(newRoad[kind]){
     const {cab,belt}=newRoad[kind],open=cab&&doorsMoving(vehicle)
     utilityHull(kind,box,oval,!!open)
@@ -1229,6 +1252,12 @@ export function rollLift(v){
   return Math.max(0,-height*Math.cos(v.roll))+w/2*Math.abs(Math.sin(v.roll))
 }
 export function cameraCar(origin,dir,v){
+  if(isPressVan(v.id)){
+    const [o,d]=vehicleRay(origin,dir,v)
+    return Math.min(rayBox(o,d,{x:0,z:0,base:-.1,w:2.61,d:6.56,h:2.56}),
+      rayBox(o,d,{x:0,z:-.86,base:2.25,w:2.46,d:4.76,h:1.43}),
+      rayBox(o,d,{x:0,z:-.86,base:3.5,w:.94,d:2.48,h:.94}))
+  }
   const [o,d]=local(origin,dir,v),size=roadSpecs[v.kind]??craftSpecs[v.kind]
   return rayBox(o,d,{x:0,z:0,base:-.1,w:size.w+.18,d:size.d+.18,h:size.height+.13})
 }

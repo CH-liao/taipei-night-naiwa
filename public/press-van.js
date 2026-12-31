@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {pressPanes} from './rules.js'
 import {parts,finish} from './coach.js'
 import {disc} from './utility-kit.js'
 import {decor} from './world-regions.js'
@@ -10,16 +11,14 @@ import {printPanel} from './print-panel.js'
 export function pressVan({signs,signMaterial}){
   const site=decor.find(p=>p.kind==='plaza'&&p.part==='van')
   const body=parts(),hubs=[],xyz=[],uv=[],base={x:site.x,y:0,z:site.z}
-  let hub,cab
+  let hub
   function box(x,y,z,w,h,d,color,roll=0,pitch=0){
     const {geometry,origin}=hub??{geometry:body,origin:base}
     geometry.add(color,x-origin.x,y-(origin.y??0),z-origin.z,w,h,d,pitch,0,roll)
   }
   drawPlaza(site,{
     box,detail:box,light:box,quad(){},
-    cab(x,y,z,w,h,d){
-      cab=new T.BoxGeometry(w,h,d).translate(x-site.x,y,z-site.z)
-    },
+    cab:true,
     hub(x,y,z){
       if(x==null){hub=null;return}
       hub={geometry:parts(),origin:{x,y,z}}
@@ -36,13 +35,21 @@ export function pressVan({signs,signMaterial}){
   posters.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
   posters.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   const shell=body.finishMesh(),paint=finish(0xe86f2c)
-  const glass=new T.MeshBasicMaterial({color:0x234455,transparent:true,opacity:.22,depthWrite:false})
+  const glass=new T.MeshBasicMaterial({color:0x234455,transparent:true,opacity:.22,depthWrite:false,side:T.DoubleSide})
+  const windows=pressPanes.map(({points,indices})=>{
+    const pane=new T.BufferGeometry()
+    pane.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3))
+    pane.setIndex(indices)
+    return pane
+  })
   for(const h of hubs)h.geometry=h.geometry.finishMesh()
   return ()=>{
     const root=new T.Group(),frame=new T.Group()
     root.add(frame)
     frame.rotation.y=-Math.PI/2
-    frame.add(new T.Mesh(shell,paint),new T.Mesh(posters,signMaterial),new T.Mesh(cab,glass))
+    frame.add(new T.Mesh(shell,paint),new T.Mesh(posters,signMaterial))
+    const panes=windows.map(g=>new T.Mesh(g,glass))
+    root.add(...panes)
     const wheels=hubs.map(({geometry,origin})=>{
       const wheel=new T.Mesh(geometry,paint)
       wheel.position.set(origin.x-site.x,origin.y,origin.z-site.z)
@@ -50,6 +57,7 @@ export function pressVan({signs,signMaterial}){
       return wheel
     })
     root.userData.update=(v,t,dt)=>{
+      for(let i=0;i<panes.length;i++)panes[i].visible=!(v.broken&(1<<i))
       for(const wheel of wheels)wheel.rotation.z-=v.speed*dt/.46
     }
     return root

@@ -129,12 +129,17 @@ test('Beiping · one transparent portrait on every banner, street flag, tent, fl
   const T=await import('three')
   const create=pressVan({signs,signMaterial:new T.MeshBasicMaterial()})
   const a=create(),b=create()
-  const [shell,decals,glass,...wheels]=a.children[0].children
+  const [frame,glass,left,right]=a.children
+  const [shell,decals,...wheels]=frame.children
   assert.equal(shell.geometry,b.children[0].children[0].geometry)
   assert.equal(decals.geometry.attributes.position.count,60)
   assert.ok(glass.material.opacity<.5)
   assert.equal(wheels.length,4)
-  a.userData.update({speed:5},0,.1)
+  a.userData.update({speed:5,broken:5},0,.1)
+  assert.deepEqual([glass.visible,left.visible,right.visible],[false,true,false])
+  assert.ok(b.children.slice(1).every(p=>p.visible))
+  a.userData.update({speed:0,broken:0},0,.1)
+  assert.ok(a.children.slice(1).every(p=>p.visible))
   assert.ok(wheels.every(m=>m.rotation.z<0))
   assert.equal(b.children[0].children.at(-1).rotation.z,0)
   const bounds=new T.Box3().setFromObject(a)

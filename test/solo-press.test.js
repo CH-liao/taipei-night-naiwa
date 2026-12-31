@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {traceCar,traceGlass,seatPose,traceActor,cameraCar} from '../public/rules.js'
+import {paneHits} from '../mounted-guns.js'
 import {World} from '../sim.js'
 import {isPressVan} from '../public/beiping.js'
 
@@ -25,4 +27,33 @@ test('Beiping · two frog-driven vans cruise opposing lanes, deferring occupied 
     assert.equal(driver.vehicle,v.id)
     assert.ok(!driver.form||driver.form==='pink'||driver.form==='frog')
   }
+})
+
+test('Beiping · front and side panes protect the crew once, posters block fire and the chase camera',()=>{
+  const ordinary={id:'vArmored',kind:'armored',x:0,y:0,z:0,yaw:0,hp:805,seats:['n',null],broken:0}
+  for(const id of ['vPress1','vPress2']){
+    const v={...ordinary,id},w={events:[]}
+    const n={...seatPose(v,0),vehicle:id,kind:v.kind,role:'driver',hp:100,seat:0,yaw:0}
+    for(const [x,y,z,pane] of [[6,1.7,n.z,2],[-6,1.9,n.z,1],[n.x,1.9,6,0]]){
+      const o={x,y,z},d=pane?{x:-Math.sign(x),y:0,z:0}:{x:0,y:0,z:-1}
+      const {dist}=traceActor(o,d,n,v)
+      assert.ok(dist<traceCar(o,d,v))
+      const end={x:x+d.x*dist,y,z:z+d.z*dist}
+      assert.equal(paneHits(w,o,end,[v],{target:n}),.5)
+      assert.equal(w.events.at(-1).pane,pane)
+      assert.equal(paneHits(w,o,end,[v],{target:n}),1)
+    }
+    assert.equal(w.events.length,3)
+    assert.equal(v.broken,7)
+    v.broken=0
+    for(const [y,z] of [[1.95,.69],[3.15,-.86],[3.89,-.86]]){
+      const o={x:6,y,z},d={x:-1,y:0,z:0}
+      assert.ok(traceCar(o,d,v)<6)
+      assert.ok(cameraCar(o,d,v)<6)
+      assert.deepEqual(traceGlass(o,{x:0,y,z},[v]),[])
+    }
+  }
+  const o={x:6,y:1.95,z:.69}
+  assert.equal(traceGlass(o,{...o,x:0},[ordinary]).length,1)
+  assert.equal(traceCar(o,{x:-1,y:0,z:0},ordinary),Infinity)
 })

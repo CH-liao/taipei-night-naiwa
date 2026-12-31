@@ -1,4 +1,6 @@
 import {armImpact} from './public/kraken.js'
+import {isPressVan} from './public/beiping.js'
+import {pressPanes} from './public/rules.js'
 import {absorption} from './vehicle-armor.js'
 import {depthMargin} from './public/world-coast.js'
 import {flies} from './public/flight-input.js'
@@ -181,7 +183,8 @@ export const withVehicleCollisions=Base=>class extends Base {
       if (!scrape && force > 12 && car.kind !== 'bike') {
         const dx=sign*hit.nx, dz=sign*hit.nz, c=cos(car.yaw), s=sin(car.yaw)
         const side=dx*c-dz*s, front=dx*s+dz*c
-        const panes=vehicleStats[car.kind].price?craftPanes(car.kind):carShell(car.kind).panes
+        const press=isPressVan(car.id)
+        const panes=press?pressPanes:vehicleStats[car.kind].price?craftPanes(car.kind):carShell(car.kind).panes
         const cab=vehicleStats[car.kind].cab
         // Utility cabs have no rear windscreen. Only a side strike breaks
         // the side glass on the actual struck side, including a rear pair.
@@ -191,7 +194,7 @@ export const withVehicleCollisions=Base=>class extends Base {
         if (pane>=0 && !(car.broken & (1 << pane))) {
           const {points} = panes[pane]
           let [x,y,z] = points[Math.floor(points.length/2)]
-          const angle=cab&&pane>0?doorAngle(car['door'+door],door,car):
+          const angle=!press&&cab&&pane>0?doorAngle(car['door'+door],door,car):
             pane>=6?doorAngle(pane===6?car.door0:car.door1,pane-6,car):0
           if(cab&&angle){
             const cx=(door&1?1:-1)*cab.hingeX,cz=door<2?cab.doorEnd:cab.doorStart
