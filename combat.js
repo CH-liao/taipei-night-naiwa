@@ -275,7 +275,7 @@ export class Combat {
       const {target,part,end,post}=interceptDecoy(this,p.id,path.origin??origin,path.direction??dir,path)
       if(!target&&(p.nextLab==='breaker'||end?.y< -12&&end.y> -15))labImpact(this,p,end)
       const glass=this.shot(p,k,path.origin??origin,end,target,!j,false,undefined,undefined,post,part,i.trigger,rays,salvo)
-      if (target) {
+      if (target&&glass) {
         // A later pellet can be the vital hit. Keep its actual point and
         // direction, apply armour once and produce one hit/kill per victim.
         const metres=path.through?w.range-path.remaining+separation(path.origin,end):separation(origin,end)
@@ -496,7 +496,7 @@ export class Combat {
       const contact=rayThrough(this,g,d,initial,step,w.damage,g)
       if(contact.through)step=contact.remaining
       const {target,end,part,post}=interceptDecoy(this,g.source??p?.id,g,d,contact)
-      const glass=paneHits(this,g,end,peers??this.vehicles,{craft:peers?null:this.craft,rewind})
+      const glass=paneHits(this,g,end,peers??this.vehicles,{craft:peers?null:this.craft,rewind,target:target?.kind==='kraken'?target:null})
       const impact=target||post||separation(end,g)<step-1e-6
       g.fuse=down(g.fuse,dt)
       if(!impact&&g.fuse){Object.assign(g,end);return true}
@@ -513,7 +513,7 @@ export class Combat {
       }
       if(impact&&!target&&!post&&(g.weapon===WEAPON.ROCKET||g.bomb||w.radius>=3))breach(this,end)
       if(g.remote)endLink(g._.hull)
-      direct=target
+      direct=glass?target:null
       ignite=!!(g.bomb&&impact&&!direct&&d.y<0)
       Object.assign(g,along(end,d,-.012))
       if(w.venom){

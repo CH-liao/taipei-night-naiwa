@@ -70,14 +70,24 @@ export function mountedInput(p,i,raw){
     else m.mountPress=i
   }
 }
+const krakenShieldShots=20
 // Apply the glass modifier once to a direct hit on this shell's occupant.
 // Pellets in one shell see the same intact panes and emit a single break.
 export function paneHits(world,start,end,bodies,{craft,target,salvo,rewind}={}){
   const hits=rewind?.panes?.(start,end,salvo)??traceGlass(start,end,bodies,craft,null,salvo)
   let factor=1
   for(const {car,pane,angle,x,y,z,dx,dy,dz} of hits){
-    if(target?.vehicle!=null&&target.vehicle===car.id)factor=.5
+    const crew=target?.vehicle!=null&&target.vehicle===car.id
     const bit=1<<pane
+    if(car.kind==='kraken'&&pane===0){
+      // Its pressure canopy is a single pane covering both seats. Count a
+      // shotgun salvo once and stop every pellet, including on the break.
+      if(crew)factor=0
+      if(car.broken&bit||salvo?.get(car)&bit)continue
+      if(salvo)salvo.set(car,(salvo.get(car)||0)|bit)
+      car.canopyHits=(car.canopyHits||0)+1
+      if(car.canopyHits<=krakenShieldShots)continue
+    }else if(crew)factor=.5
     if(car.broken&bit)continue
     car.broken|=bit
     if(salvo)salvo.set(car,(salvo.get(car)||0)|bit)
@@ -412,5 +422,5 @@ export function applyGunHit(world,gun,p,v,target,end,dir,part,glass,dt,e){
     }
     world.dent(target,gun.damage,p,end,'bullet',structural,false,{mount:v.kind,armament:gun.name})
     confirmArmor(world,target,p,before,e?.heat)
-  }else if(target)world.hurt(target,gun.damage*glass,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end,mount:v.kind,armament:gun.name})
+  }else if(target&&glass)world.hurt(target,gun.damage*glass,p,Math.atan2(dir.x,dir.z),{part,cause:'mounted',point:end,mount:v.kind,armament:gun.name})
 }

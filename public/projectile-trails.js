@@ -6,6 +6,8 @@ const capacity=96, standardSamples=20, interval=1/40
 const shell={life:.24,opacity:.085,width:.031}
 // A negative packed alpha selects the emissive ribbon in the same draw call.
 const rotary={...shell,width:.186}
+const krakenAA={...rotary,width:rotary.width*3}
+const abyssMissile={...shell,width:shell.width*4}
 const airTracer={life:.095,opacity:-.98,width:.126}
 const voidBolt={life:.21,opacity:-.96,width:.2754},riftBolt={life:.31,opacity:-.97,width:.663}
 const plasma={life:.16,opacity:-.95,width:.118}
@@ -63,12 +65,14 @@ function ribbon(){
         sky=step(p.w,-1.);
         p.w+=2.*sky;
         energy=step(p.w,0.);
+        float missile=step(4.,p.w);
+        p.w-=4.*missile;
         float chain=step(2.,p.w);
         p.w-=2.*chain;
         float haze=step(1.,p.w);
         p.w-=haze;
         hot=haze*smoothstep(.106,.143,p.w);
-        float ratio=sky>.5?3.6:energy>.5?2.5:tangent.w<0.?(haze>.5?10.:5.):
+        float ratio=missile>.5?4.:sky>.5?3.6:energy>.5?2.5:tangent.w<0.?(haze>.5?10.:5.):
           tangent.w>.4?9.:(chain>.5||tangent.w>.13)?3.:1.;
         mvPosition.xy+=normal*across*clamp(abs(tangent.w),minWidth*scale*ratio,.0038*scale*ratio*(1.+haze*(1.-hot)*.55));
         float oblique=length(heading)/max(.00001,depth*length(direction));
@@ -171,6 +175,8 @@ export function projectileTrails(options={}){
   function trail(p,fast){
     if(p.voidShot)return p.voidShot===2?riftBolt:voidBolt
     if(p.airCannon)return airTracer
+    if(p.krakenAA)return krakenAA
+    if(p.abyssMissile)return abyssMissile
     if(p.chain||p.voice==='chain')return rotary
     if(p.plasma)return plasma
     if(p.skyStrike)return skyStrike
@@ -222,7 +228,7 @@ export function projectileTrails(options={}){
         continue
       }
       const width=style===gravityOrb||style===tankShell?-style.width:style.width
-      const mark=style===voidBolt||style===riftBolt?-4:style===airTracer?-2:style===tankShell?1:style===rotary?2:0
+      const mark=style===voidBolt||style===riftBolt?-4:style===airTracer?-2:style===tankShell?1:style===abyssMissile?4:style===rotary||style===krakenAA?2:0
       const alpha=style.opacity*(steady?.68:1)
       for(let i=1;i<path.count;i++){
         const k=path.first+i

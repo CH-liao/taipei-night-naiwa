@@ -1,4 +1,4 @@
-import {channelBounds} from './world-coast.js'
+import {channelBounds,wetAt} from './world-coast.js'
 import {isGunner,gunPose,sightPivot,bombImpact} from './gunnery.js'
 import {hardpoints,hingeReach} from './mount-data.js'
 import {cornerDistance} from './sky-collision.js'
@@ -767,8 +767,21 @@ export function followCamera(camera){
       // The panoramic lift crosses the surface in a shaft. Let the lens
       // cross with the cabin instead of snapping it down at eye depth.
       const liftTrip=me.transit?.type==='lift'||me.transit?.type==='top'
-      if(!liftTrip&&origin.y<channel.y-.05)arm.y=min(arm.y,channel.y-.049-origin.y)
-      arm.y=max(arm.y,seaFloor({x:origin.x+arm.x,z:origin.z+arm.z})+.16-origin.y)
+      if(kind==='kraken'&&!firstPerson&&!lock){
+        // Let the boom emerge over shoals instead of trapping the lens
+        // between the waterline and the sloping bed behind the hull.
+        const submerge=easePhase(channel.y-origin.y,0,3.6)
+        arm.lerp(walkArm,1-submerge)
+        arm.y+=submerge*(min(arm.y,channel.y-.48-origin.y)-arm.y)
+        for(let j=1;j<=6;j++){
+          const u=j/6,x=origin.x+arm.x*u,z=origin.z+arm.z*u
+          const bottom=wetAt(x,z)?seaFloor({x,z})+1.45:ground(x,z,0)+.5
+          arm.y=max(arm.y,(bottom-origin.y)/u)
+        }
+      }else{
+        if(!liftTrip&&!mount?.departure&&origin.y<channel.y-.05)arm.y=min(arm.y,channel.y-.049-origin.y)
+        arm.y=max(arm.y,seaFloor({x:origin.x+arm.x,z:origin.z+arm.z})+.16-origin.y)
+      }
       if(frame)arm.lerp(walkArm,1-easePhase(transit,.24,.965))
     }else{
       // Projecting the chase arm outside an underground room samples the

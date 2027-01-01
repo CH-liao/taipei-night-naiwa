@@ -183,6 +183,8 @@ function eclipse(p,t,v,target){
 }
 export function researchStep(p,t,craft,target){
  if(!p.hp||p.transfer||p.parachute)return
+ const departing=p.vehicle==='cabyss'&&craft?.get?.('cabyss')
+ if(departing?.departure&&!departing.drain)return waitFor('船塢',departing.departure===1?'船閘已開 · 準備出塢':departing.z<155?'沿導燈自動出塢':'自動上浮至海面')
  if(p.transit){
    if(p.transit.type==='podReady'||p.transit.type==='afloat')return {level:'逃生艙',label:interact(p)[1],key:'E'}
    const name={ladder:p.climb?'攀梯登上甲板':'游向登船梯',lift:'前往 B1',floor:'前往 '+names.get(p.transit.to?.y),winch:'吊籠運轉中',

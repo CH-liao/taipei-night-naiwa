@@ -2,8 +2,8 @@ import {cargoStep,wakeStep} from './carrier-operations.js'
 import {railStep} from './venue-games.js'
 import {launchStep,eclipseStep,eclipseUse,pilotRange} from './eclipse-operations.js'
 import {operateKraken,krakenStep} from './kraken-combat.js'
-import {onSurfaceDeck,surfaceDeck,inDiveBerth} from './public/abyss.js'
-import {abyssStep,diveStep,abyssUse,dockExit} from './abyss-operations.js'
+import {onSurfaceDeck,surfaceDeck,inDiveBerth,hatchTravel} from './public/abyss.js'
+import {abyssStep,diveStep,abyssUse,dockExit,openLock} from './abyss-operations.js'
 import {sampleFields,fieldStep} from './experimental-craft.js'
 import {beginGates,finishGates} from './wormhole.js'
 import {explorationLife,visit,resortStep,waterRide,liftContact,liftPassenger} from './site-operations.js'
@@ -783,6 +783,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     p.money -= price
     v.warningSmoke=false
     setVehicleHealth(v,fleetSpecs[v.kind].hp)
+    if(v.kind==='kraken')v.canopyHits=0
     Object.assign(v, { broken: 0, damage: emptyDamage,
       punctures: 0, lightsBroken: 0, pressure: Array(Math.max(4,vehicleStats[v.kind]?.axles.length??0)).fill(1), frontWing:0, service: 1.25 })
     if(v.gearBent)v.gearBent=0
@@ -1038,6 +1039,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if(!out){
       v._.boarding??=[]
       v._.boarding[seat]=p.id
+      if(!seat&&v.kind==='kraken'&&inDiveBerth(v))openLock(this)
     }
     v._.abandoned=0
     cancelThrow(p)
@@ -1187,6 +1189,11 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if(v.generation&&(v.kind==='voidwalker'?a.voidAccess!==v.generation||!v.startEnd||v.startEnd>this.time:a.clearance!==v.generation||!this.abyssUnlock||this.abyssUnlock>this.time))return
     if(!seat&&v.trialPickup){v.trialUntil=this.time+90;v.trialPickup=0}
     v.seats[seat] = a.id
+    if(transitioned&&!seat&&v.kind==='kraken'&&inDiveBerth(v)&&abs(v.x+1455)<1&&cos(v.yaw)>.999){
+      v.departure=1
+      v._.castOff=this.time+1.65
+      v._.departureLimit=this.time+16
+    }
     if(!seat&&helicopter(v.kind)&&v.grounded)v.ignition=true
     if (!seat && !craftStats[v.kind]) {
       v.ignition = true
@@ -1508,7 +1515,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if(craftStats[v.kind].facility){
         // The linked pair owns its remaining lifetime even if the issuing hull is rebuilt.
         if(!v.portals?.b){delete v.portals;delete v.gateActive}
-        for(const key of ['field','ink','previousInk','inkWait','shockWait','gripping','jumpCharge','jumpWait','portalWait','armDamage','shock','smash','drain'])delete v[key]
+        for(const key of ['field','ink','previousInk','inkWait','shockWait','gripping','jumpCharge','jumpWait','portalWait','armDamage','shock','smash','drain','canopyHits','departure','breach'])delete v[key]
         if(v.kind==='kraken')this.abyssUnlock=0
         v.generation=(v.generation||0)+1
         v.startEnd=v.waking=0
@@ -1553,7 +1560,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       this.dent(v, speed * 2.2, driver,undefined,'collision')
     }
     if(v.kind==='kraken'||v.kind==='sub'){
-      v.gateOpen=this.gateEnd>this.time
+      v.gateOpen=v.berth?hatchTravel(v,this.time)>=.995:this.gateEnd>this.time
       if(v.drain||!driver&&inDiveBerth(v)){
         v.speed=v.vy=v.spin=v.lateral=0
         return

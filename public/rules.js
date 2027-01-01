@@ -207,7 +207,7 @@ export function conditionPercent(hp,capacity){
 export function repairCost(v){
   const s=fleetSpecs[v?.kind]
   if(!s||!v.hp)return 0
-  let glass=0
+  let glass=v.kind==='kraken'&&v.canopyHits&&!v.broken?1:0
   for(let bits=v.broken|0;bits;bits&=bits-1)glass++
   let parts=0
   for(let n=0;n<Math.max(4,s.axles?.length??0);n++)parts+=((v.punctures>>n)&1)*35+((v.lightsBroken>>n)&1)*12

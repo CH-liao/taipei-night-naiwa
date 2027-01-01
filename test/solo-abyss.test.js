@@ -244,7 +244,7 @@ test('an occupied berth permits a second on-site gunner and prevents duplication
  assert.equal(gunner.krakenGun,1)
  w.act(gunner.id,'equipment','next')
  step(2)
- assert.equal(gunner.krakenGun,4)
+ assert.equal(gunner.krakenGun,3)
  assert.equal(p.krakenGun,0)
 })
 

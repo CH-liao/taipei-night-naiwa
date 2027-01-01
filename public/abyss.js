@@ -42,6 +42,12 @@ export const onBerthPad=v=>abs(v.y+43)<1&&abs(v.z-125)<5&&abs(v.x+1450)<12
 export const inDiveBerth=v=>!!v.berth&&onBerthPad(v)
 // The dry walkway ends here even while the sliding doors admit vessels.
 export const lockGate={x:-1450,z:137,y:-43,halfWidth:13.6,h:9,d:.48}
+export const slideSeconds=2.25
+export function hatchTravel(v,t){
+  if(!(v.hatch>t))return 0
+  const u=max(0,min(1,(t-(v.hatchStart??-Infinity))/slideSeconds,(v.hatch-t)/1.25))
+  return u*u*(3-2*u)
+}
 export const transferHatches=[
   {x:-1530,y:-19},{x:-1450,y:-19},{x:-1610,y:-43}
 ]

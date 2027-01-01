@@ -116,11 +116,12 @@ export function abyssArt(a,k,motion){
       light(u,h+.29,v+.25,.27,.31,.24,orange)
     }
     const lip=lockGate.z-lockGate.d/2
-    panel(x,y+6,lip-.28,11,1.45,label,PI)
+    // Keep the centre of the lock clear for hulls and their chase cameras.
+    for(const side of [-1,1])panel(x+side*10.66,y+8.12,lip-.28,5.4,.76,label,PI)
     light(x,y+.03,lip-.5,26.8,.03,.15,orange)
     for(const s of [-1,1])for(let j=-9;j<10;j+=3){
-      light(x+s*9.36,y+3,z+j,.2,4,.22,teal)
-      detail(x+s*8.6,y+6,z+j,1.69,1,.9,orange)
+      light(x+s*13.28,y+3,z+j,.2,4,.22,teal)
+      detail(x+s*12.72,y+6,z+j,1.69,1,.9,orange)
     }
     return
   }

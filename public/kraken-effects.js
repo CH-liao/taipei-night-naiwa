@@ -1,25 +1,27 @@
 // All shapes reuse the field renderer's instanced batches.
 const {PI,sin,cos,min,max}=Math
 const tau=2*PI
-function inkCloud(g,t,eye,{halos,mist,rims}){
-  if(!g||t>=g.end||eye.distanceToSquared(g)>19600)return
-  const age=max(0,t-g.end+(g.r===30?8:5)),fade=min(1,(g.end-t)*.82)
-  const radius=g.r*(1-Math.exp(-5.6*age))*fade
-  if(radius<.08)return
-  // Swirling lobes leave a thinner column around the operator's sight.
-  for(let i=0;i<16;i++){
-    const a=i*2.4+age*(i%2?.29:-.19),d=radius*(i%2?.68:.41)
-    const scale=radius*(.43+.09*sin(i+age*2))
-    mist.add(g.x+d*sin(a),g.y+radius*(.07+.16*sin(i*7+age)),g.z+d*cos(a),
-      scale,scale*.81,scale*1.25,a,i%2?0x150e28:0x06061c)
+export function insideInk(g,p){
+  return !!p&&((p.x-g.x)**2+(p.z-g.z)**2)/g.r**2+((p.y-g.y)/g.h)**2<=1
+}
+function inkCloud(g,t,eye,batch){
+  if(!g||t>=g.end||eye.distanceToSquared(g)>(g.r+520)**2)return
+  const {selfId,self,veil,black,smoke,halos}=batch
+  const own=g.by===selfId,age=max(0,t-g.start)
+  // One depth-writing core occludes even bright meshes. Cover the view
+  // from inside too, including a chase camera outside the cloud.
+  const inside=insideInk(g,eye)||insideInk(g,self)
+  if(inside)veil.material.opacity=max(veil.material.opacity,own?.27:1)
+  if(inside)return
+  if(!own)black.add(g.x,g.y,g.z,g.r,g.h,g.r,0,0x020105)
+  else smoke.add(g.x,g.y,g.z,g.r,g.h,g.r,0,0x04020b)
+  // Thin moving boundary, kept out of the operator's central field.
+  for(let i=0;i<12;i++){
+    const a=i*tau/12+age*.13,d=g.r*(.81+.02*sin(i+age))
+    smoke.add(g.x+d*sin(a),g.y+.08*g.h*cos(i*7+age),g.z+d*cos(a),
+      .28*g.r,g.h*(.52+.12*sin(i+age)),.23*g.r,a,0x080411)
   }
-  if(age<.95)halos.add(g.x,g.y+.2,g.z,radius,1,radius,0,0x8557ec)
-  for(let i=0;i<56;i++){
-    const u=(i*.618+age*.6)%1,a=i*2.4+age*(.65-u*.3),d=radius*(.48+.52*u)
-    const f=sin(u*PI)*fade
-    rims.add(g.x+d*sin(a),g.y+radius*(u*.42-.11),g.z+d*cos(a),
-      (.14+i%4*.25)*f,.05*f,.065*f,a,i%5?0x9268fc:0x5efaff)
-  }
+  if(age<.62)halos.add(g.x,g.y,g.z,g.r*age*1.6,1,g.r*age*1.6,0,0x8359c5)
 }
 export function abyssEffects(v,t,eye,batch){
   const {halos,mist,rims}=batch

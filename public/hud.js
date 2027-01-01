@@ -685,8 +685,8 @@ export function hud(me,state,room,view){
   if(car?.kind==='tractor'&&!me.seat)guidance+=car.towing?'　牽引中':'　牽引就緒'
   if(car?.kind==='lumen')guidance='E '+(car.drawing?'停止':'啟動')+'光牆 · '+(car.wallCharge??100)+'%'
     if(car?.kind==='kraken'){
-      guidance=(me.seat&&!car.seats[0]?'F 接管駕駛':car.medium==='陸行'?'F 離開機體':'F 下艇')+'　'+(car.medium??'潛航')+'　滾輪切換武器　E 放大'+(me.krakenGun===3?'':'　R 裝填')+'　G 聲納'+
-        (me.seat?'':'　Ctrl 上浮　Shift 下潛　Q 墨霧 '+(car.inkWait?car.inkWait+' 秒':'就緒')+'　V 震盪波 '+(car.shockWait?car.shockWait+' 秒':'就緒'))
+      guidance=(me.seat&&!car.seats[0]?'F 接管駕駛':car.medium==='陸行'?'F 離開機體':'F 下艇')+'　'+(car.medium??'潛航')+'　滾輪切換武器　E 放大'+(me.krakenGun===2?'':'　R 裝填')+'　G 聲納'+
+        (me.seat?'':(car.medium==='陸行'?'':'　Ctrl 上浮　Shift 下潛')+'　Q 墨霧 '+(car.inkWait?car.inkWait+' 秒':'就緒')+'　V 震盪波 '+(car.shockWait?car.shockWait+' 秒':'就緒'))
     }
     if(car?.kind==='invert')guidance+='　反重力場 '+(car.fieldWait?car.fieldWait+' 秒':'就緒')
     if(car?.kind==='voidwalker'&&!me.seat)guidance+='　Q '+(car.jumpWait?car.jumpWait+' 秒':'躍遷')+'　滾輪切換'+(view?.gateMode?'虛空脈衝機砲':view?.coax||car.coax?'蟲洞發射器':'空間撕裂彈')
@@ -727,7 +727,7 @@ export function hud(me,state,room,view){
     if(me.flood&&!access)hint='觀景窗進水 · 南側兩端關閥 '+(me.valves===3?2:me.valves?1:0)+'/2　'+me.flood+' 秒後修復'
     const t=me.transfer
   const elapsed=t?room.tick/30-t.start:0
-  const label=t?.out?'離開載具':t?.route&&elapsed<t.route.seconds?'繞至駕駛側':
+  const label=t?.out?'離開載具':t?.id==='cabyss'&&!t.seat?'登上克拉肯 · 船閘開啟中':t?.route&&elapsed<t.route.seconds?'繞至駕駛側':
     t?.victim&&elapsed<pullAt(t,1)?'拉出駕駛':'登上載具'
   const transition=t?`${label}　${Math.max(0,t.duration+t.start-room.tick/30).toFixed(1)} 秒`:null
   if(car){
@@ -742,6 +742,7 @@ export function hud(me,state,room,view){
         const exit=me.seat?(car.seats[0]?'由駕駛排水下艇':'F 接管駕駛'):onBerthPad(car)?'F 排水下艇':'回定位線後按 F 下艇'
         hint=car.drain>room.tick/30?'排水中 · 等待離艇':(access?.[0]==='gate'?hint+'　':'')+exit
       }else if(me.exitConfirm)hint=guidance
+      if(car.departure&&!car.drain&&!me.seat)hint='操作方向即可接管'+(onBerthPad(car)?'　F 排水下艇':'')
     }
   }
   if(stop?.bath)hint+='　U 回到池畔'

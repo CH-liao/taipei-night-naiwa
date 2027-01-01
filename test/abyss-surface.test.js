@@ -86,13 +86,13 @@ test('liner and small craft slide around the extended arm envelope, even when cr
     }
   }
 })
-test('five Kraken centre captions and gun convergence from both muzzle sides',()=>{
+test('four Kraken centre captions and gun convergence from both muzzle sides',()=>{
   const v={x:-1500,y:-.52,z:350,yaw:0}
-  for(let k=0;k<5;k++)for(const rounds of [1,2]){
+  for(let k=0;k<4;k++)for(const rounds of [1,2]){
     const camera={x:v.x,y:12,z:325},optical=direction(0,.1)
     const s=krakenSight(v,{krakenGun:k,krakenAmmo:rounds},camera,optical,0,.1,[],[],new Map())
     assert.ok(s.caption.length)
-    if(k===4)assert.ok(s.caption.includes(seekerPrompt))
+    if(k===3)assert.ok(s.caption.includes(seekerPrompt))
     if(k>1)continue
     const {dir,muzzle}=krakenBore(v,k,rounds,s.offset[0],.1+s.offset[1])
     const t=(v.z+200-muzzle.z)/dir.z

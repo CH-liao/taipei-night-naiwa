@@ -1,3 +1,4 @@
+import {slideSeconds} from './public/abyss.js'
 import {inSump} from './public/exploration.js'
 import {inDrainWater} from './public/lab-passages.js'
 import {moveBody} from './public/rules.js'
@@ -37,12 +38,19 @@ function transit(w,p,type,to,seconds,via){
   p.swimming=p.airborne=false
   p.speed=p.vy=0
 }
+export function openLock(w){
+  // A second boarding must not restart an already moving door.
+  if(!(w.gateEnd>w.time))w.gateStart=w.time
+  else if(w.gateEnd-w.time<1.25)w.gateStart=w.time-slideSeconds*(w.gateEnd-w.time)/1.25
+  w.gateEnd=w.time+16
+}
 function drainBerth(w,p,a){
   if(a?.drain)return w.notice(p.id,'船閘排水中，請稍候')
   if(!a||!inDiveBerth(a))return w.notice(p.id,'請先將艇移回船塢中央定位線再排水')
   if(abs(a.speed)>1.5||!safeSpot(w,p,quay))return w.notice(p.id,'請停穩並保持艙內出口暢通')
   a._.drain=w.time+3;a.drain=a._.drain
-  w.gateEnd=w.time
+  a.departure=0
+  if(w.gateEnd>w.time)w.gateEnd=min(w.gateEnd,w.time+1.25)
 }
 // In the deep lock F must never fall through to the surface swimming exit.
 export function dockExit(w,p){
@@ -164,7 +172,7 @@ export function abyssUse(w,p){
     }
     case 'sub':
     case 'gate':
-      w.gateEnd=w.time+14
+      openLock(w)
       break
     case 'dock':drainBerth(w,p,w.craft.find(v=>v.id===p.vehicle));break
   }
@@ -373,13 +381,18 @@ export function abyssStep(w){
     }
   }
   let blocked=false
-  for(const a of w.craft)if(abs(a.z-137)<5&&abs(a.x+1450)<10&&abs(a.y+43)<6)blocked=true
-  if(blocked&&w.gateEnd>0)w.gateEnd=max(w.gateEnd,w.time+.6)
+  for(const a of w.craft)if(a.hp&&abs(a.z-137)<9&&abs(a.x+1450)<14&&abs(a.y+43)<8)blocked=true
+  if(blocked&&w.gateEnd>w.time)w.gateEnd=max(w.gateEnd,w.time+1.4)
+  for(const a of w.craft)if(a.berth&&a.seats[0]&&a.hp&&inDiveBerth(a)&&!a.drain)openLock(w)
   for(const a of w.craft){
     if(a.berth){
       if(a.waking&&a.waking<=w.time)a.waking=0
       if(a.kind==='kraken')a.released=!!w.abyssUnlock&&!a.waking&&a.hp>0
-      if(a.seats[0]&&a.hp&&abs(a.x+1450)<12&&abs(a.z-125)<4&&abs(a.y+43)<3&&!a.drain)w.gateEnd=w.time+16
+      if(a.departure){
+        if(!a.hp||!a.seats[0]||a.drain||a.engineLock||a._.departureLimit<w.time)a.departure=0
+        else if(a.departure===1&&w.time>=a._.castOff&&!a._.boarding?.some(Boolean))a.departure=2
+      }
+      a.hatchStart=w.gateStart
       a.hatch=w.gateEnd||0
       a.repairAt=w.repairAt||0
       a.valves=w.valves||0

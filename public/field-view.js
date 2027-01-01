@@ -7,7 +7,7 @@ import {sump} from './exploration.js'
 import {craneBaseX,launchDuration,tunnelExit} from './eclipse.js'
 import {wakeProjection} from './abyss-exhibits.js'
 import {waveHeight} from './splash-park.js'
-import {trialTarget,beacon,echoPath,floodLevel,bayX,dryCabin,lockGate,hatchLine,transferHatches} from './abyss.js'
+import {trialTarget,beacon,echoPath,floodLevel,bayX,dryCabin,lockGate,hatchTravel,hatchLine,transferHatches} from './abyss.js'
 import {fieldRadius,fieldSpeed,fieldHeight} from './inversion.js'
 import * as T from 'three'
 
@@ -166,15 +166,32 @@ export function fieldView(scene,camera){
   const crates=pool(new T.BoxGeometry(),96,1)
   crates.mesh.material.transparent=false
   crates.mesh.material.depthWrite=true
+  const black=pool(new T.SphereGeometry(1,40,24),4,1)
+  const smoke=pool(new T.SphereGeometry(1,16,10),52,.28)
+  Object.assign(black.mesh.material,{transparent:false,depthWrite:true,fog:false})
+  Object.assign(smoke.mesh.material,{fog:false,side:T.FrontSide})
+  const veil=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    transparent:true,depthTest:false,depthWrite:false,
+    uniforms:{alpha:{value:0}},
+    vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:'uniform float alpha;void main(){gl_FragColor=vec4(0.,0.,0.,alpha);}'
+  }))
+  veil.frustumCulled=false
+  veil.visible=false
+  veil.renderOrder=10000
+  scene.add(veil)
   const shoal=pool(silhouette([[.58,0],[.42,.124],[.16,.17],[0,.32],[-.13,.16],[-.4,.046],[-.64,.19],[-.59,0],[-.64,-.19],[-.39,-.053],[-.11,-.15],[.2,-.18],[.46,-.094]]),32,.95)
   const beams=pool(surveyBeam(),8,.23,T.AdditiveBlending)
   const relief=pool(deepRelief(),3,1)
   relief.mesh.material.transparent=false
   relief.mesh.material.depthWrite=true
-  const projection={walls,rims,halos,mist,shoal,beams,relief}
-  const list=[walls,rims,halos,mist,shoal,beams,relief,crates,floats]
+  const projection={walls,rims,halos,mist,shoal,beams,relief,black,smoke,veil}
+  const list=[walls,rims,halos,mist,shoal,beams,relief,crates,floats,black,smoke]
   return (state,t,preview,players,selfId,selfPos)=>{
     for(const {mesh}of list)mesh.count=0
+    projection.selfId=selfId
+    projection.self=selfPos??state.players?.get?.(selfId)
+    veil.material.opacity=0
     let frustumReady=false
     const eye=camera.position
     if(eye.y<0)galleryDisplay(state?.players?.get(selfId)?.visit,t,eye,{crates,rims})
@@ -460,7 +477,7 @@ export function fieldView(scene,camera){
       if(v.berth)wakeProjection(v,t,eye,projection)
       if(!dockDrawn&&v.berth&&Math.abs(eye.x+1470)<135&&Math.abs(eye.z-110)<130&&eye.y<0){
         dockDrawn=true
-        const open=v.hatch>t
+        const slide=hatchTravel(v,t),open=slide>=.995
         if(Math.abs(eye.y+29)<6&&Math.abs(eye.x+1490)<40){
           for(const side of [-1,1]){
             const dry=!(v.repairAt>t)||!!(v.valves&(side<0?1:2))
@@ -485,8 +502,14 @@ export function fieldView(scene,camera){
           }
         }
         for(const s of [-1,1]){
-          const x=lockGate.x+s*lockGate.halfWidth*(open?1.5:.5)
+          const x=lockGate.x+s*lockGate.halfWidth*(.5+slide)
           walls.add(x,lockGate.y+lockGate.h/2,lockGate.z,lockGate.halfWidth,lockGate.h,lockGate.d,0,0x1d3749)
+          const edge=lockGate.x+s*(.12+lockGate.halfWidth*slide)
+          rims.add(edge,-38.6,136.7,.13,8.5,.14,0,open?0x6bfadb:0xffae49)
+          if(slide>0&&!open)for(let i=0;i<9;i++){
+            const u=(t*.72+i*.31)%1
+            mist.add(edge+s*.14,-43+8.7*u,136.2+.25*Math.sin(i),.14,.24,.14,0,0x9fddef)
+          }
           for(let j=0;j<5;j++)rims.add(x,-42+j*1.7,136.7,12,.095,.19,0,open?0x46ebcd:0xff7146)
         }
         const left=v.repairAt-t
@@ -607,6 +630,8 @@ export function fieldView(scene,camera){
         }
       }
     }
+    veil.visible=veil.material.opacity>0
+    veil.material.uniforms.alpha.value=veil.material.opacity
     for(const {mesh}of list){
       mesh.visible=mesh.count>0
       if(!mesh.visible)continue

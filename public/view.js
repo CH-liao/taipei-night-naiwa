@@ -1217,7 +1217,7 @@ function* assembleView(canvas,options){
         }
       }
       if(bracket){
-        const seeker=mount?.kind==='kraken'&&me.krakenGun===4
+        const seeker=mount?.kind==='kraken'&&me.krakenGun===3
         const id=seeker?me.krakenLock:mount?.target
         const progress=seeker?1:mount?.lock
         const subject=id&&(cars.get(id)??craft.get(id))

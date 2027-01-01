@@ -1,4 +1,4 @@
-import {dryCabin,floodLevel,leakZone} from './abyss.js'
+import {hatchTravel,dryCabin,floodLevel,leakZone} from './abyss.js'
 import {wetAt,depthMargin} from './world-coast.js'
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
@@ -140,7 +140,7 @@ export function cabinFog(p,state,t,seaDensity){
   if(p.z>115){
     const drain=Math.max(dock?.drain||0,state?.craft?.get?.('cdeep')?.drain||0)-t
     if(drain>0)water=-43+Math.min(3,drain)
-    else if(dock?.hatch>t)water=-34
+    else if(dock?.hatch>t)water=-43+9*hatchTravel(dock,t)
   }
   return T.MathUtils.lerp(seaDensity,.008,T.MathUtils.smoothstep(p.y-water,-.12,.18))
 }

@@ -26,7 +26,8 @@ export function activate(w,p,v,op){
     if(m.inkReady>t)return
     m.inkReady=t+6.6
     if(v.ink?.end>t)v.previousInk=v.ink
-    v.ink={x:v.x,y:v.y+1,z:v.z,r:v.y< -1.2?30:20,end:t+(v.y< -1.2?8:5)}
+    const deep=v.y< -1.2
+    v.ink={x:v.x,y:v.y+1,z:v.z,r:deep?120:80,h:deep?48:32,by:p.id,start:t,end:t+(deep?8:5)}
     return
   }
   if(op==='throw'&&m.grab){
