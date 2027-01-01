@@ -1,3 +1,4 @@
+import {coachForm} from './coach-form.js'
 import {wreckShell} from './wreck.js'
 import * as T from 'three'
 import {hingeReach,ringHeight,hardpoints,boreLength,pedestalLift} from './mount-data.js'
@@ -31,6 +32,7 @@ export function buildUtility(kind){
   }
   makers[kind]({m,s,panes,kind,moving})
   if(kind==='hovercar')chinPod(kind,m,(name,data,position)=>nodes.push({name,data,position}))
+  coachForm(m,kind)
   dashHousing(m,s,kind)
   const panels=s.cab&&cabPanels({m,s,kind,panes})
   for(const pane of panes)glass.panel(0xffffff,pane)

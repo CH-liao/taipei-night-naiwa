@@ -142,6 +142,10 @@ export const withVehicleCollisions=Base=>class extends Base {
 
   poleStep(dt) {
     for (const p of this.poles.values()) {
+      if(p.stage){
+        if(this.time>=p._.repair)this.poles.delete(p.id)
+        continue
+      }
       const { pole } = p._
       if (p.tilt < PI / 2) {
         p._.spin += dt * 14.715 / (pole.kind === 'lamp' ? 5.6 : 7) * sin(p.tilt)

@@ -24,7 +24,7 @@ export function crossing(x,z,r,changes,y=0,h=1.8){
   let floor=0
   if(!changes?.size&&!changes?.length)return floor
   for(const snap of changes.values()){
-    if(snap.ashed)continue
+    if(snap.ashed||snap.stage)continue
     const p=breakawayPost(snap.id)??poles[Number(snap.id.slice(1))]
     if(!p||p.id!==snap.id||abs(p.x-x)>8||abs(p.z-z)>8)continue
     const s=shaft(p,snap)

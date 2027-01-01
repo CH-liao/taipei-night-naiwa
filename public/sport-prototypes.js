@@ -1,3 +1,4 @@
+import {coachForm} from './coach-form.js'
 import {CylinderGeometry} from 'three'
 import {parts,enamel,carbon,chrome,red,dark,ice,amber,rubber,cyan} from './coach.js'
 import {roadSpecs} from './rules.js'
@@ -263,6 +264,7 @@ export function buildPrototype(kind){
   cockpit(body,spec,kind==='gt1',mirrors)
   if(kind==='f1')formula(body)
   else endurance(body)
+  coachForm(body,kind)
   const panes=prototypePanes(kind)
   for(const pane of panes)glass.panel(white,pane)
   return {prototype:true,closedFrame:body.finishMesh(),closedGlass:panes.length?glass.finishMesh():null,

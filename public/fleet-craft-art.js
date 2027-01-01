@@ -822,7 +822,7 @@ function jetpack(b,part){
   vertical(stand,steel,0,-.338,[[0,.246],[.042,.236],[.056,.061],[.284,.054]])
   part('stand',stand,[0,0,0])
 }
-function maglev(b,part){
+function maglevChassis(b,part,streamlined){
   for(const s of sides){
     const z=s*.953,m=parts()
     transverse(m,carbon,0,0,[[-.11,.32],[-.11,.391],[-.079,.431],[.079,.431],[.11,.391],[.11,.32],[.067,.311],[-.067,.311],[-.11,.32]],44)
@@ -838,7 +838,7 @@ function maglev(b,part){
   }
   loft(b,rubber,[[-.891,.77,.146,.031],[-.617,.669,.192,.117],[-.372,.367,.227,.201],
     [.163,.366,.206,.254],[.519,.618,.184,.218],[.723,.84,.11,.049]])
-  loft(b,enamel,[[.095,.587,.179,.045],[.362,.803,.239,.19],[.553,.949,.311,.197],
+  loft(b,enamel,streamlined?[[.019,.413,.194,.061],[.282,.64,.211,.194],[.491,.867,.283,.236],[.739,.981,.327,.203],[1.067,1.051,.223,.086],[1.319,.881,.095,.035]]:[[.095,.587,.179,.045],[.362,.803,.239,.19],[.553,.949,.311,.197],
     [.794,1.024,.28,.166],[1.164,.931,.215,.094],[1.302,.857,.021,.024]])
   loft(b,carbon,[[-1.009,.964,.061,.023],[-.827,.99,.224,.083],[-.463,.826,.211,.109],
     [-.14,.803,.192,.091],[.11,.816,.151,.076],[.293,.849,.145,.076]])
@@ -1033,11 +1033,11 @@ function yacht(b,part){
   part('radar',radar,[0,6.688,-1.889])
   wake(part,5.4,17.6)
 }
-function catamaran(b,part){
+function twinHull(b,part,foil){
   for(const s of sides){
-    const rows=[[-4.052,.391,.341],[-3.72,.563,.638],[-2.994,.569,.714],
+    const rows=foil?[[-4.052,.39,.341],[-3.97,.461,.687],[-3.16,.512,.796],[-.624,.538,.856],[1.68,.572,.92],[2.821,.477,.802],[3.621,.271,.623],[4.081,.006,.521]]:[[-4.052,.391,.341],[-3.72,.563,.638],[-2.994,.569,.714],
       [-.348,.566,.821],[1.284,.509,.827],[2.416,.42,.713],[3.269,.263,.583],[4.081,.006,.325]]
-    const orange=0xff6500
+    const orange=foil?0x477580:0xff6500
     const hull=rows.map(([z,w,h])=>{
       const p=(r,y)=>[s*(1.263+w*r),y,z]
       const bottom=h-.943*min(1,(4.08-z)*.67)
@@ -1217,8 +1217,9 @@ function b2(b,part){
   }
   landing('b2',b,part)
 }
+function catamaran(b,part){twinHull(b,part,false)}
 function seawolf(b,part){
-  catamaran(b,part)
+  twinHull(b,part,true)
   for(const side of sides){
     const x=side*1.21
     for(const z of [-2.5,1.68]){
@@ -1301,8 +1302,9 @@ function voidwalker(b,part){
   part('innerRing',inner,[0,3.07,0])
   part('outerRing',outer,[0,3.39,0])
 }
+function maglev(b,part){maglevChassis(b,part,false)}
 function lumen(b,part){
-  maglev(b,part)
+  maglevChassis(b,part,true)
   for(const s of sides){
     b.rail(0x36ffff,[s*.196,.41,-1.28],[s*.244,.53,.98],.048)
     b.rail(0xffffff,[s*.195,.49,-1.19],[s*.18,.55,-.58],.025)

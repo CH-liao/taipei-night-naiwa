@@ -1,3 +1,4 @@
+import {coachForm} from './coach-form.js'
 import * as T from 'three'
 import {parts,finish,enamel as paint,chrome,carbon,dark,cyan,ice,amber,red,blue} from './coach.js'
 import {fleetSpecs,craftSpecs,vehiclePose,craftPanes} from './rules.js'
@@ -202,6 +203,7 @@ export function buildTitan(kind){
   const frame=build(b=>{
     const design={mech,spider,railtank:tank,skyfort:carrier,ufo2:voidShip}
     design[kind](b)
+    coachForm(b,kind)
     if(['skyfort','mech','ufo2'].includes(kind)){
       const y=hardpoints[kind][1]
       if(kind==='skyfort'){

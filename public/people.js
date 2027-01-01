@@ -1,3 +1,4 @@
+import {fallRig} from './ragdoll.js'
 import {parafoil} from './parafoil.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -214,7 +215,7 @@ function locomotion(root,body,limbs){
       const {swing,yaw,roll,bend,pitch,grade}=b
       b.leg.position.z=b.hipZ
       b.leg.rotation.set(swing,yaw,roll,'YZX')
-      b.knee.rotation.x=bend
+      b.knee.rotation.set(bend,0,0)
       b.ankle.rotation.set(off?0:-swing-bend,0,-roll,'XZY')
       b.foot.rotation.set(pitch,0,0)
       if(grade){
@@ -329,12 +330,13 @@ export function person(p){
     }
   }
   equip(p)
+  const fall=fallRig(root,{body,torso:upper,head,arms:limbs})
   const move=locomotion(root,body,limbs)
   const weaponsInHand=new Map()
   const sling=carrier(upper,false),holster=carrier(body,true)
   const drawState=drawClock()
   let held,index,chute,recoveryAge,recoveryTime
-  root.userData.update=(s,t,dt)=>{
+  root.userData.update=(s,t,dt,distance)=>{
     const stowing=!!s.transferPose&&s.transferPose.phase<.212&&isGun(s.weapon)
     if(s.transferPose){
       // Authority keeps the seat until the end of an exit, and reserves
@@ -379,7 +381,7 @@ export function person(p){
       }
       const {raise,flex,sweep,flare,shoulder}=pose
       arm.rotation.set(raise,sweep,flare,'YXZ')
-      elbow.rotation.x=flex
+      elbow.rotation.set(flex,0,0)
 
       hand.scale.set(.123+.047*ready,.165,.142+.034*ready)
       const grasp=pose.grasp||0
@@ -436,8 +438,9 @@ export function person(p){
         chute??=parafoil(root,limbs)
         chute.fly(s,elapsed,dt)
       }
-      if(recovery)return {step:0,land:0}
+      if(recovery){fall.reset();return {step:0,land:0}}
     }
+    fall.update(s,dt,distance)
     return {step:gait.step,land:gait.land}
   }
   return root

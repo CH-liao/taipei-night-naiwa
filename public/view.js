@@ -1,3 +1,4 @@
+import {buildExterior} from './fracture-art.js'
 import {swingDuration} from './stance.js'
 import {krakenSight} from './kraken-sight.js'
 import {isPressVan} from './beiping.js'
@@ -239,6 +240,7 @@ function* assembleView(canvas,options){
   renderer.info.autoReset=false
   let overlay=false,confirmedFlash
   yield
+  const updateBays=buildExterior(scene)
   const roadFurniture=buildRoadside(scene),fleetTarget=buildFleetTarget(scene)
   scene.add(world,menu)
   // Terrain is static scenery, not a room actor. Putting it under the
@@ -1731,6 +1733,7 @@ function* assembleView(canvas,options){
     }
     animateCity(t,camera,me?(visualPosts===state.poles?state:{...state,poles:visualPosts}):undefined,me&&Number.isFinite(view.tick)?view.tick/30:0,rear,me?frustum:undefined,economy?1+pressure:0)
     roadFurniture(me?state.debris:null)
+    updateBays(me?camera.position:null,state?.poles,dt)
     if(!me&&prepared&&prime<2){
       if(prime===1){hands.render(renderer);renderHeat.prime?.()}
       prime++

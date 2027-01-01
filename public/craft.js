@@ -1,3 +1,4 @@
+import {coachForm} from './coach-form.js'
 import {wetAt} from './world-coast.js'
 import {wreckShell} from './wreck.js'
 import {harnessAmount} from './boarding-grips.js'
@@ -613,6 +614,7 @@ export function buildCraft(kind){
   for(const pane of panes)glass.panel(white,pane)
   // The hull and exterior weapon supports share a draw call. Keep the
   // index boundary so tools can measure the hull and the pods separately.
+  coachForm(frame,kind)
   const hullIndices=frame.count()
   if(hardpoints[kind]&&(!nightCraft[kind]||kind==='mirage')&&kind!=='gunship')chinPod(kind,frame,part)
   const closedFrame=frame.finishMesh()

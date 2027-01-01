@@ -1,3 +1,4 @@
+import {fallRig} from './ragdoll.js'
 import * as T from 'three'
 const slopeQuat=new T.Quaternion()
 import {lowSeat} from './seat-posture.js'
@@ -432,7 +433,9 @@ export function makeFrog(role, variant = 0, job) {
   mesh.bind(new T.Skeleton(bones))
   root.userData.dispose = () => mesh.skeleton.dispose()
   let form,canopy, last, stamp = -Infinity, near = false, riding = false, previous
+  const fall=fallRig(root,{mesh,bones:b})
   root.userData.resetPose = () => {
+    fall.reset()
     form=undefined
     canopy = last = previous = undefined
     stamp = -Infinity
@@ -585,6 +588,7 @@ export function makeFrog(role, variant = 0, job) {
       if (name==='bag') object.rotateX(.116*sin(t*7.4))
       if (name==='drink') object.rotateX(-.7*p.sip)
     }
+    fall.update(s,near?dt:elapsed,distance)
   }
   root.userData.update({ action: 'idle', variant }, 0, 0, 99)
   root.userData.resetPose()

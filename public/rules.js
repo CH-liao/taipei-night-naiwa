@@ -1,3 +1,4 @@
+import {bayStop} from './fracture.js'
 import {inDiveBerth,lockGate,hatchLine,transferHatches} from './abyss.js'
 import {isPressVan} from './beiping.js'
 import {gravityRoom,fieldMode,trainingCrossing} from './eclipse.js'
@@ -662,7 +663,7 @@ const tree=buildWallTree(walls)
 const fallenSignal=(changes,id)=>Array.isArray(changes)?changes.some(p=>p.id===id):changes?.has(id)
 export function traceWall(o,d,pad=0,contact,changes){
   let t=traceDeck(o,d,pad)
-  if(contact)contact.post=undefined
+  if(contact){contact.post=undefined;contact.wall=undefined}
   function visit(node){
     if(rayBox(o,d,node,pad+1e-7)>=t)return
     if(!node.leaf){visit(node.a);visit(node.b);return}
@@ -671,7 +672,7 @@ export function traceWall(o,d,pad=0,contact,changes){
       const hit=rayBox(o,d,b,pad)
       if(hit<t){
         t=hit
-        if(contact)contact.post=b.post
+        if(contact){contact.post=b.post;contact.wall=b}
       }
     }
   }
@@ -1405,6 +1406,7 @@ const labBlastDoor={x:1595.5,z:-1440.5,w:.49,d:5,h:5,base:-65}
 export function traceScene(source, origin, dir, range, vehicles, actors, craft, changes) {
   const contact={}
   let wall=traceWall(origin,dir,0,contact,changes)
+  if(contact.wall&&wall<range+1)wall=bayStop(contact.wall,origin,dir,wall,changes)
   // The camera may clear a low sill while the barrel is still behind it.
   // Only sweep the short path from the shoulder to the muzzle. Keep the
   // original optical centre and full range once the weapon is clear.

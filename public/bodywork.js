@@ -1,3 +1,4 @@
+import {coachForm} from './coach-form.js'
 import {sportNose} from './sport-nose.js'
 import {CylinderGeometry,TorusGeometry} from 'three'
 import {roadSpecs as vehicleStats,seatPose,carShell} from './rules.js'
@@ -640,8 +641,16 @@ export function bodywork(kind){
         sidewall(.905,.987+hip*.17,1.09),sidewall(.957,.955,.99),
         [side*(.898*u+pad),y,t,.92]]
     }
-    return [[.907,0,.49],[.978,.105,.69],[.984,.26,.8],[.972,.48,.75],
+    // Each road body has its own rocker, door pressings and belt crease.
+    const ribs=patrol?[[.951,0,.43],[.981,.083,.58],[.992,.196,.69],[.989,.432,.74],
+      [.98,.63,.82],[1,.694,1.09],[.994,.901,1.08],[.957,.962,.98],[.898,1,.96]]:
+      taxi?[[.896,0,.49],[.964,.153,.68],[.986,.278,.84],[.996,.546,.93],
+      [.981,.66,.71],[.986,.702,1.05],[.984,.849,1.1],[.953,.956,.98],[.898,1,.96]]:
+      suv?[[.946,0,.37],[.992,.124,.51],[.996,.251,.67],[.952,.35,.65],
+      [.969,.62,.81],[1,.784,1.08],[.998,.898,1.09],[.949,.953,.99],[.898,1,.96]]:
+      [[.907,0,.49],[.978,.105,.69],[.984,.26,.8],[.972,.48,.75],
       [.99,.73,.96],[1,.81,1.13],[.985,.915,1.06],[.963,.978,1.03],[.898,1,.96]]
+    return ribs
       .map(([k,f,s])=>[side*(k*u+pad),mix(low,y,f),t,s])
   }
   function flank(from,to,side){
@@ -945,6 +954,7 @@ export function bodywork(kind){
   accessories(context)
   // Only the door ranges need separate draws, and only while a door moves.
   // Rear quarters share the fixed section when only the front doors move.
+  coachForm(body,kind)
   const rearEnd=body.count()
   const mirrors=[]
   // The inner door cards, armrests and switches share the exterior panel's

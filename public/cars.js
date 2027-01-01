@@ -1,3 +1,4 @@
+import {coachForm} from './coach-form.js'
 import {equipAccess} from './boarding-hatches.js'
 import {wreckShell} from './wreck.js'
 import * as T from 'three'
@@ -256,6 +257,7 @@ function scooter(){
   body.add(red,0,.51,-.949,.35,.074,.028)
   add(white,0,.381,-.98,.237,.14,.04,.22)
 
+  coachForm(body,"bike")
   return {closedFrame:body.finishMesh(),axles,doors:[],rim:'bike',mirrors}
 }
 

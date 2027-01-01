@@ -1,3 +1,4 @@
+import {impactBays} from './public/fracture.js'
 import {steerKraken,inInk} from './kraken-combat.js'
 import {breach} from './abyss-operations.js'
 import {absorption,crewAbsorption} from './vehicle-armor.js'
@@ -160,6 +161,7 @@ export class Combat {
       ...(isGun(weapon)&&{seq:++this.eventSeq,trigger:first?trigger:undefined}),
       ...origin, tx: end.x, ty: end.y, tz: end.z, ...(swing && { strike: swing.strike, combo: swing.combo }) })
     if (isThrowable(weapon)||isLauncher(weapon)) return 1
+    if(!target&&!post&&isGun(weapon))impactBays(this,end,weapons[weapon].damage)
     return paneHits(this,origin,end,this.vehicles,{craft:this.craft,target,rewind,salvo})
   }
 
@@ -368,6 +370,11 @@ export class Combat {
   }
 
   blastProps(g, radius, bodies, scale) {
+    impactBays(this,g,164*scale,radius,t=>{
+      const aim={x:t.x+t.f.nx*.49,y:t.y,z:t.z+t.f.nz*.49}
+      const dir=bearing(g,aim)
+      return dir.dist>.1&&traceWall(g,dir)+.05<dir.dist
+    })
     if (abs(g.y) > radius) return
     for (const prop of streetProps) {
       const debris = this.debris.get(prop.id), pos = debris || prop
