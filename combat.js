@@ -162,7 +162,8 @@ export class Combat {
   shot(a, weapon, origin, end, target, first = true, heavy = false, projectile, swing, post, part, trigger, rewind, salvo) {
     this.events.push({ type: 'shot', id: a.id, weapon, first, heavy, targetId: target?.id, projectile, post, part,
       ...(isGun(weapon)&&{seq:++this.eventSeq,trigger:first?trigger:undefined}),
-      ...origin, tx: end.x, ty: end.y, tz: end.z, ...(swing && { strike: swing.strike, combo: swing.combo }) })
+      ...origin, tx: end.x, ty: end.y, tz: end.z, ...(swing && { strike: swing.strike, combo: swing.combo,
+        stop:target?.seats||post?'metal':!target&&separation(origin,end)<contactRange(weapon)-.001?'stone':undefined }) })
     if (isThrowable(weapon)||isLauncher(weapon)) return 1
     if(!target&&!post&&isGun(weapon)){
       impactBays(this,end,weapons[weapon].damage)

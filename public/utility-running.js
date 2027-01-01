@@ -3,6 +3,13 @@ import {parts,finish} from './coach.js'
 import {wheelHeight,tyreRadius} from './roadside.js'
 import {PI,Y,abs,min,max,sin,cos,steps,disc,tube,shockMount,sides,steel,gold,chrome,carbon,dark,rubber} from './utility-kit.js'
 
+const hubPlan={
+  semi:[10,.644,.197],bus:[12,.655,.188],firetruck:[10,.605,.215],ambulance:[8,.671,.181],
+  falcon:[6,.702,.17],storm:[9,.657,.179],tractor:[8,.599,.226],fang:[7,.657,.172],
+  armored:[10,.609,.2],military:[8,.548,.2],salvo:[10,.548,.192],apc:[12,.548,.214],
+  buggy:[5,.548,.15],mammoth:[9,.548,.21],amphibian:[7,.548,.197],
+  superbike:[5,.737],naked:[7,.704],cruiser:[9,.663],motogp:[6,.711],dirtbike:[28,.763],dragster:[6,.711]
+}
 const tyres=new Map(),distant=new WeakMap()
 function distantWheel(full,cast,rim,edge){
   // Keep tyre radius, width and rim colour at a distance. Omit individual
@@ -26,13 +33,15 @@ function distantWheel(full,cast,rim,edge){
 export function runningGeometry(kind,s){
   const rough=['mammoth','salvo','buggy','apc','military','amphibian','dirtbike'].includes(kind)
   const offroad=kind==='mammoth'||kind==='amphibian'||kind==='buggy'
-  const key=s.bike||rough||kind==='dragster'||kind==='armored'?kind:'fleet'
+  const key=kind,fleet=!s.bike&&!rough&&kind!=='dragster'&&kind!=='armored'
+  // Bead, ventilation, lug pitch and cast hub are specified per axle family.
+  const [holes,bead,boss]=hubPlan[kind]??[8,.632,.184]
   if(tyres.has(key))return tyres.get(key)
   const m=parts(),wire=kind==='dirtbike',slick=kind==='dragster'||kind==='motogp'
-  const rim=slick?.711:wire?.763:rough?.548:s.bike?.736:.632
+  const rim=slick?.711:wire?.763:rough?.548:bead
   const edge=kind==='naked'?0x83de2b:kind==='superbike'?0x962835:kind==='motogp'?0x42558a:steel
   const cast=kind==='apc'?0x464732:kind==='military'?0x353731:
-    key==='fleet'?0x657184:kind==='cruiser'?chrome:offroad?0x24242b:0x363849
+    fleet?0x657184:kind==='cruiser'?chrome:offroad?0x24242b:0x363849
   const revolve=(c,profile,n=32)=>m.skin(c,steps(n,t=>profile.map(([x,r])=>[x,r*cos(2*PI*t),r*sin(2*PI*t)])))
   const crown=rough?.956:1
   revolve(rubber,[[-.486,rim],[-.493,rough?.887:.851],[-.373,crown-.041],[-.231,crown-.006],[0,crown],
@@ -56,13 +65,22 @@ export function runningGeometry(kind,s){
     }
   }else if(!slick&&!s.bike)for(let i=0;i<24;i++)for(const side of sides){
     const a=2*PI*(i+(side<0?.375:0))/24
-    m.add(0x17181c,side*.242,cos(a)*.979,sin(a)*.979,.463,.046,.052,a,.184*side)
+    // A yawed box tips its outer corners outside the contact circle.
+    // Sweep each block around the axle instead, keeping both shoulders.
+    const patch=(r,offset)=>[-1,1].map(sign=>{
+      const angle=a+offset+sign*side*.042
+      return [side*(.242+.2315*sign),cos(angle)*r,sin(angle)*r]
+    })
+    const rows=[patch(.956,-.026),patch(1,-.026),patch(1,.026),patch(.956,.026)]
+    if(side<0)for(const row of rows)row.reverse()
+    m.skin(0x17181c,rows)
+    for(let q=0;q<2;q++)m.face(0x17181c,(q?rows:rows.slice().reverse()).map(row=>row[q]))
   }
   revolve(dark,[[-.485,rim],[.485,rim]])
   for(const side of sides){
     const skin=(c,p,n)=>revolve(c,p.map(([x,r])=>[x*side,r]),n)
     skin(rough&&!wire?0x64574b:edge,[[.465,rim-.04],[.512,rim-.024],[.486,rim+.009]])
-    if(key==='fleet'||kind==='armored'){
+    if(fleet||kind==='armored'){
       skin(0x171921,[[.39,.125],[.461,.19],[.466,.257],[.381,.301]])
       skin(steel,[[.482,.164],[.521,.166],[.533,.129],[.534,.017]])
       skin(kind==='mammoth'?0xffb314:chrome,[[.466,rim-.055],[.52,rim-.051],[.51,rim-.023]])
@@ -81,8 +99,8 @@ export function runningGeometry(kind,s){
       }
     }else skin(rough?0x353331:steel,[[.291,.138],[.286,rotor],[.238,rotor+.01],[.232,.138]],24)
     skin(cast,[[.266,.138],[.465,.163],[.531,.115],[.531,0]],18)
-    if(rough&&!wire&&!offroad||key==='fleet'||kind==='armored')skin(cast,[[.356,.102],[.322,rim-.093],[.466,rim-.039]],20)
-    const n=wire?28:slick?6:kind==='cruiser'?9:rough?7:8
+    if(rough&&!wire&&!offroad||fleet||kind==='armored')skin(cast,[[.356,.102],[.322,rim-.093],[.466,rim-.039]],20)
+    const n=holes
     for(let j=0;j<n;j++){
       const a=2*PI*j/n,b=a+(wire?(j%2?.379:-.379):.167)
       const p=(x,r,t)=>[x*side,r*cos(t),r*sin(t)]
@@ -92,10 +110,10 @@ export function runningGeometry(kind,s){
         m.face(cast,face)
         m.skin(0x0c1015,[face,spoke(.348,a)])
         m.rail(0x635957,face[0],face[1],.014)
-        disc(m,gold,...p(.506,.175,a),.035,.031,.035,0,0,Y)
-      }else if(rough&&!wire||key==='fleet'||kind==='armored'){
-        disc(m,dark,...p(.404,.375,a),.127,.021,.127,0,0,Y)
-        disc(m,chrome,...p(.485,.184,a),.043,.037,.043,0,0,Y)
+        disc(m,gold,...p(.506,boss,a),.035,.031,.035,0,0,Y)
+      }else if(rough&&!wire||fleet||kind==='armored'){
+        disc(m,dark,...p(.404,rim*.598,a),.12,.021,1.04/n,0,0,Y)
+        disc(m,chrome,...p(.485,boss,a),.043,.037,.043,0,0,Y)
       }else m.rail(wire?chrome:cast,p(wire&&j%2?.214:.464,.13,a),p(.444,rim-.021,b),wire?.015:.098,wire?.014:.069)
       if(!wire&&s.bike){
         disc(m,0xa18450,...p(.379,.352,a),.047,.026,.047,0,0,Y)

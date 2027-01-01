@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene, Frustum, PerspectiveCamera, Raycaster, Vector3, Matrix4, ShaderLib } from 'three'
 import { buildCity } from '../public/city.js'
+import {effectLevel} from '../public/quality.js'
 import { roads, shops, ground, flyoverX, poles, garage, marinas, quaySignX } from '../public/map.js'
 import { unpack } from '../public/sync.js'
 
@@ -281,6 +282,26 @@ test('pedestrian clocks change both crossing faces together, on server time and 
   const version=uv.version
   animate(121,camera,undefined,19.201)
   assert.equal(uv.version,version)
+})
+
+test('weather presets switch in place without changing range or fog and restore full lighting',()=>{
+  camera.position.set(16,1.7,-8)
+  const rain=scene.getObjectByName('rain-streaks')
+  const reflection=scene.getObjectByName('wet-sign-reflections')
+  const shade=scene.getObjectByName('street-shadows')
+  const far=camera.far
+  animate(2,camera,undefined,54)
+  const fog=scene.fog.density
+  for(const [mode,count,signs,shadows] of [
+    ['ultraLow',360,false,false],['low',600,false,true],
+    ['mid',1200,true,true],['high',1980,true,true]]){
+    animate(2,camera,undefined,54,null,null,effectLevel(mode))
+    assert.equal(rain.geometry.drawRange.count,count)
+    assert.equal(reflection.visible,signs)
+    assert.equal(shade.visible,shadows)
+    assert.equal(scene.fog.density,fog)
+    assert.equal(camera.far,far)
+  }
 })
 
 test('rain changes reflected light, moving feet and tyres spray, and overhead cover prevents splashes',()=>{

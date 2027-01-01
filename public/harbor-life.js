@@ -24,6 +24,7 @@ function batch(scene,n){
     }
   }
 }
+export const sailCloth=new T.MeshLambertMaterial({color:0xfff1d0,side:T.DoubleSide})
 export function harborLife(scene){
   // Keep the sail mesh locally cached. The actor pool draws the crew.
   const yachts=new Map()
@@ -39,7 +40,7 @@ export function harborLife(scene){
     }
     cloth.setAttribute('position',new T.Float32BufferAttribute(points,3))
     cloth.computeVertexNormals()
-    group.add(new T.Mesh(cloth,new T.MeshLambertMaterial({color:0xfff1d0,side:T.DoubleSide})))
+    group.add(new T.Mesh(cloth,sailCloth))
     scene.add(group)
     const boat={group}
     yachts.set(lane,boat)

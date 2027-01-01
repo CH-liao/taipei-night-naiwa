@@ -7,6 +7,7 @@ import {sectorCover} from '../public/sector-cover.js'
 function stage(t){
   const previous=globalThis.document
   globalThis.document={createElement:()=>({getContext:()=>({
+    getImageData(x,y,w,h){return {data:new Uint8ClampedArray(w*h*4)}},putImageData(){},
     fillRect(){},fillText(){},drawImage(){},createLinearGradient(){return {addColorStop(){}}}
   })})}
   t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document})
@@ -43,25 +44,42 @@ function measure(root,view){
     calls++
     tris+=(g.index?.count??g.attributes.position.count)/3*(m.isInstancedMesh?m.count:1)
   }
-  return {tris,calls,bytes,materials:materials.size}
+  // Research deck finishes (384 px) are identical on all presets. Measure
+  // the two decorative atlases directly, even inside the furnished venues.
+  const sheets=[...textures].filter(t=>t.image.width>=1024)
+  assert.equal(sheets.length,2)
+  const atlasBytes=sheets.reduce((n,t)=>n+t.image.width*t.image.height*4,0)
+  return {tris,calls,bytes,atlasBytes,materials:materials.size}
 }
 
 test('UltraLow · five unchanged lenses, fewer submitted triangles and smaller decorative sheets, lossless return',t=>{
   const {root,cache,move}=stage(t)
+  const fence=root.getObjectByName('songshan-perimeter')
+  const {material,geometry,instanceMatrix,count}=fence
   const route=[[16,-8,18,-95],[96,516,180,516],[-687,-91,-640,-90],[54,-626,54,-852],[576,-112,770,-110]]
   for(const p of route){
     cache.setQuality('low')
     const view=move(...p),before=measure(root,view)
     const batch=root.children.flatMap(s=>s.children).map(m=>({m,g:m.geometry,mat:m.material,vis:m.visible,inst:m.instanceMatrix}))
     const signs=batch.find(({m})=>m.name==='district-signs')
+    const full=cache.signMaterial.map
     let freed=0
     signs.mat.map.addEventListener('dispose',()=>freed++)
     cache.setQuality('ultraLow')
+    // The permanent fence must not re-upload the disposed district atlas.
+    assert.equal(cache.signMaterial.map.image.width,full.image.width/2)
+    assert.equal(signs.m.material.map,cache.signMaterial.map)
+    assert.notEqual(fence.material,material)
+    assert.equal(fence.material.customProgramCacheKey(),'district-paired-faces')
+    assert.equal(fence.instanceMatrix,instanceMatrix)
+    assert.equal(fence.count,count)
     const after=measure(root,view)
     assert.equal(freed,1)
     assert.equal(before.calls,after.calls)
     assert.ok(after.tris<=before.tris*.72)
-    assert.ok(after.bytes<before.bytes*.26)
+    assert.equal(after.atlasBytes*4,before.atlasBytes)
+    assert.ok(after.bytes-after.atlasBytes<=before.bytes-before.atlasBytes)
+    assert.ok(after.bytes<before.bytes*.27)
     assert.ok(after.materials<before.materials)
     for(const {m,g,mat,vis,inst} of batch){
       assert.equal(m.visible,vis)
@@ -75,6 +93,9 @@ test('UltraLow · five unchanged lenses, fewer submitted triangles and smaller d
     assert.equal(freed,1)
     cache.setQuality('mid')
     cache.setQuality('high')
+    assert.equal(cache.signMaterial.map,full)
+    assert.equal(fence.material,material)
+    assert.equal(fence.geometry,geometry)
     for(const {m,g,mat} of batch){
       assert.equal(m.geometry,g)
       assert.equal(m.material,mat)

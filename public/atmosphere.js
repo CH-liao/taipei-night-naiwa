@@ -121,6 +121,7 @@ export function streetLighting(noise) {
       shader.uniforms.rainfall=rainfall
       shader.uniforms.skyLight=ambient
       shader.uniforms.cityClock=apply.clock
+      shader.uniforms.cityDetail=apply.detail
       shader.vertexShader='varying vec3 vCityPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
         #include <project_vertex>
         vec4 cityVertex=vec4(transformed,1.);
@@ -135,9 +136,16 @@ export function streetLighting(noise) {
         uniform float rainfall;
         uniform float skyLight;
         uniform float cityClock;
+        uniform float cityDetail;
         varying vec3 vCityPoint;
       `+shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec3 p=vCityPoint;
+        if(cityDetail>=2.){
+          // No shop field, wet specular, grain or ripple samples on the two
+          // performance presets. Still communicate how wet the road is.
+          ${kind==='pavement'?'outgoingLight*=.85-.19*rainfall;':
+            kind==='walls'?'outgoingLight*=.76*(.52+.48*smoothstep(0.,.7,p.y));':'outgoingLight*=.91;'}
+        }else{
         vec2 groundUV=vec2(p.x+107.,163.-p.z)/vec2(214.,270.);
         vec4 fieldSample=texture2D(cityField,groundUV);
         vec3 shopLight=fieldSample.rgb;
@@ -155,7 +163,7 @@ export function streetLighting(noise) {
           outgoingLight+=shopLight*shopLight*(.053+.19*damp)*graze*graze;
           // Anchor rings to the pavement. Fade before a ripple shrinks
           // below one pixel to avoid shimmer on the far side of a street.
-          if(rainfall>.04 && damp>.38 && camDist<17.){
+          if(cityDetail<.5 && rainfall>.04 && damp>.38 && camDist<17.){
             float exposed=max(step(5.,p.y),fieldSample.a);
             if(exposed>.35){
               vec2 cell=p.xz*1.33;
@@ -174,6 +182,7 @@ export function streetLighting(noise) {
         `:`
           outgoingLight*=scatter*(vec3(.91)+shopLight*.37*(1.-smoothstep(1.7,6.,p.y)));
         `}
+        }
         #include <opaque_fragment>
       `)
     }
@@ -182,6 +191,7 @@ export function streetLighting(noise) {
   apply.rain=rainfall
   apply.ambient=ambient
   apply.clock={value:0}
+  apply.detail={value:0}
   return apply
 }
 

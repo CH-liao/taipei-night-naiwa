@@ -33,7 +33,12 @@ test('The rider, frog and hit volumes share both grips across nine rideable sadd
         const hand=frog.sides.find(q=>q.side===d).palm
         near(new T.Vector3(...torsoPoint(frog,hand)),target)
         const [x,y,z]=saddle(s).foot
-        near(avatar.getObjectByName(side+'Foot').getWorldPosition(new T.Vector3()),new T.Vector3(x*d,y+.089,z-.05))
+        const shoe=avatar.getObjectByName(side+'Foot').getWorldPosition(new T.Vector3())
+        const road=kind==='bike'||newRoad[kind]?.bike
+        if(road&&speed===0&&d<0){
+          const seat=kind==='bike'?.5:newRoad[kind].seatY
+          assert.ok(shoe.x<-.34&&Math.abs(shoe.y+seat-.089)<.008,kind+' supporting foot '+shoe.y)
+        }else near(shoe,new T.Vector3(x*d,y+.089,z-.05))
         assert.ok(hit.some(q=>q.part==='arm'&&palm.distanceTo(q)<.00001))
       }
     }

@@ -18,6 +18,26 @@ import {eyes,clamp,angle,down,nearest,action} from './simulation-common.js'
 
 const {PI,abs,sin,cos,min,max,hypot,atan2} = Math
 export const withVehicleCollisions=Base=>class extends Base {
+  fallBike(v,closing,normal){
+    if(!v.hp||v.roll||closing<17||!(v.kind==='bike'||vehicleStats[v.kind]?.bike))return
+    const rider=this.find(v.seats[0])
+    if(!rider||rider.role)return
+    const speed=hypot(v.speed,v.lateral)
+    const sign=Math.sign(normal.nx*cos(v.yaw)-normal.nz*sin(v.yaw))||1
+    // The impact has already removed the normal component. Carry only
+    // residual momentum into the slide and never reapply the crash damage.
+    const scale=min(1,13/max(.01,speed))
+    v.speed*=scale;v.lateral*=scale
+    for(const id of v.seats){
+      const a=id&&this.find(id)
+      if(!a||!this.leave(a,null,true)||a.role||!a.hp||a._.offlineSince!=null)continue
+      this.bailOut(a,v,min(10,speed))
+    }
+    v.roll=.01*sign
+    v._.rollRate=clamp(closing*.22,4.5,7)
+    v.spin=v.steer=0
+  }
+
   facadeStrike(v,driver,speed,normal){
     if(!driver||driver.role||!v.hp||speed<3)return false
     // Normal closing velocity excludes travel parallel to the wall. Only
@@ -48,6 +68,7 @@ export const withVehicleCollisions=Base=>class extends Base {
         if(rider)this.hurt(rider,min(65,(speed-13)**1.38*belt),null,v.yaw,{cause:'crash'})
       }
     }
+    this.fallBike(v,speed,normal)
     crash.warning=v.hp<=s.hp*.45
     if(crash.warning&&!v.warningSmoke&&v.hp)this.notice(driver.id,'車體嚴重受損，停穩按 B 維修')
     if(v.hp)v.warningSmoke=crash.warning
@@ -243,7 +264,8 @@ export const withVehicleCollisions=Base=>class extends Base {
             x:car.x+c*x+s*z, y:car.y+y, z:car.z-s*x+c*z, dx,dy:.23,dz })
         }
       }
-      if (car.hp && effect.flip && car.kind !== 'bike' && !scrape && closing >= 18) {
+      if(!scrape&&force>12)this.fallBike(car,closing,hit)
+      if (car.hp && !car.roll && effect.flip && car.kind !== 'bike' && !scrape && closing >= 18) {
         car.roll = effect.flip * .01
         car._.rollRate = clamp(force * .15, 3.6, 6)
         car.siren = false
@@ -298,10 +320,19 @@ export const withVehicleCollisions=Base=>class extends Base {
       }
       if (m.age>3) continue
       if(obj.ashed)continue
-      const {spin,bounce}=propResponse[prop.kind]
-      obj.tilt=min(PI/2,obj.tilt+dt*spin)
+      const {spin,bounce,yieldSpeed}=propResponse[prop.kind]
+      // A light push slides a chair or planted barricade. Only the larger
+      // impacts carry its centre of mass past the foot of the support.
+      if(m.tip==null){
+        const speed=hypot(m.vx,m.vz)
+        m.tip=!yieldSpeed||speed>=yieldSpeed
+        if(!m.tip){m.flex=.29*speed/yieldSpeed;m.vy=0}
+      }
+      obj.tilt=m.tip?min(PI/2,obj.tilt+dt*spin):
+        m.flex*Math.sin(min(PI,m.age*6.7))*Math.exp(-m.age*3)
+      if(!m.tip&&m.age>.47)obj.tilt=0
       m.vy-=dt*12
-      const rest=prop.radius*sin(obj.tilt)*(obj.crushed?.32:1)
+      const rest=m.tip?prop.radius*sin(obj.tilt)*(obj.crushed?.32:1):0
       obj.y+=m.vy*dt
       if(obj.y<rest){
         obj.y=rest

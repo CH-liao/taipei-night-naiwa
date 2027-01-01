@@ -107,7 +107,7 @@ test('one native source, preload priority, and four quality choices starting at 
   assert.ok(html.indexOf('src="/intro.js"')<html.indexOf('src="/game.js"'))
   assert.match(read('style.css'),/#introVideo\{object-fit:contain/)
   assert.deepEqual([...options.matchAll(/value="(\w+)"[^>]*>([^<]+)/g)].map(m=>m.slice(1)),[
-    ['ultraLow','極致流暢'],['low','流暢'],['mid','標準'],['high','細緻']])
+    ['ultraLow','極致流暢'],['low','流暢'],['mid','標準'],['high','極致畫質']])
   assert.match(options,/value="mid" selected/)
   assert.match(html,/適合低階電腦。降低場景解析度、裝飾與背景特效，保留玩家和戰鬥提示。/)
 })

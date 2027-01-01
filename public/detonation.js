@@ -71,6 +71,29 @@ export function detonation(world,scene=world){
       const wind=airflow(x,y,z,seconds,cityTime(seconds).rain)
       if(!wet&&y-floor<s*2.4)ash.add(0x160f10,x,floor+.014,z,1.9*s*min(1,life-a),.012,1.5*s*min(1,life-a))
       if(a>3.6)continue
+      if(wet&&a<1.65){
+        // Aerated water rises from the surface even for a submerged charge.
+        // Reuse the spray batch. Delay the outer jets and let gravity fold
+        // their tips out into the foam as the central plume collapses.
+        const energy=min(1.8,s)/(1+max(0,floor-y)*.083)
+        const radius=s*(.24+2.75*sqrt(a))
+        const foam=max(.01,1-a/1.65)
+        dust.add(0xbce9f6,x,floor+.068,z,radius,.12*foam,radius)
+        for(let j=0;j<7;j++){
+          const age=a-.016*j,angle=j*2.4
+          if(age<0)continue
+          const speed=(j?8+noise[j]*3.5:12.4)*sqrt(energy)
+          const height=age*(speed-7.8*age)
+          if(height<=0)continue
+          const r=j?age*(1.4+noise[j])*s:0
+          const dx=sin(angle)*r,dz=cos(angle)*r
+          const width=(j?.29:.62)*(.64+foam)*energy
+          axis.set(dx,height,dz)
+          dust.add(j%2?0xedffff:0x98d5f2,x+dx*.5,floor+height*.5,z+dz*.5,
+            width,Math.hypot(r,height)*.57,width,axis)
+          dust.add(0xe7fbff,x+dx,floor+height,z+dz,width*.92,width*.68,width*.92)
+        }
+      }
       if(q.bomb&&!wet&&a<2.3){
         // A rising core and a low, curling skirt stay legible from overhead.
         const f=Math.min(1,a*3.7),lift=1-Math.exp(-a*1.6)
@@ -159,10 +182,10 @@ export function detonation(world,scene=world){
           trail.add(i<4?0x97ffff:0x457dff,v.x-axis.x*d,v.y+.47,v.z-axis.z*d,r,.52,r,axis)
         }
       }
-      if((spec.bike||v.kind==='bike')&&v.roll&&abs(v.speed)>3&&v.y<ground(v.x,v.z,v.y)+1.2){
+      if((spec.bike||v.kind==='bike')&&v.roll&&Math.hypot(v.speed,v.lateral||0)>3&&v.y<ground(v.x,v.z,v.y)+1.2){
         for(let j=0;j<5;j++){
           const a=(t*4+j*.2)%1
-          trail.add(hot[j%4],v.x-sin(v.yaw)*v.speed*a*.13,v.y+.07+.13*sin(a*3),v.z-cos(v.yaw)*v.speed*a*.13,.023,.024,.057)
+          trail.add(hot[j%4],v.x-(sin(v.yaw)*v.speed+cos(v.yaw)*(v.lateral||0))*a*.13,v.y+.07+.13*sin(a*3),v.z-(cos(v.yaw)*v.speed-sin(v.yaw)*(v.lateral||0))*a*.13,.023,.024,.057)
         }
       }
       if(!v.warningSmoke&&(v.hp==null||v.hp>spec.hp*.59))continue

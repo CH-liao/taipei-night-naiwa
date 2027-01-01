@@ -1,5 +1,5 @@
 import {Color,MathUtils} from 'three'
-import {parts,carbon,enamel,chrome,paintColumn} from './coach.js'
+import {parts,carbon,enamel,chrome,paintColumn,paintU,paintV} from './coach.js'
 
 const {abs,min,max}=Math
 const paints=new WeakMap(),tints=new WeakMap()
@@ -45,7 +45,7 @@ function classify(geometry,shell,seatZ,seatY){
   const hood=new Map()
   for(let i=0;i<position.count;i++){
     const u=abs(position.getX(i)),y=position.getY(i),z=position.getZ(i)
-    const slot=uv.array[2*i],row=uv.array[2*i+1],offset=3*i
+    const slot=paintU(uv,i),row=paintV(uv,i),offset=3*i
     if(row<102&&abs(z-seatZ)<.767&&u<.88&&y<seatY+.96){
       const center=y<seatY+.054||u>.288&&u<.692&&y<seatY+.54
       groups[center?'inserts':'bolsters'].push(offset)

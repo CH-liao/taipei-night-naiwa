@@ -103,7 +103,7 @@ test('dispatched police still brake for a bystander and leave the pursuit when d
   const car=w.vehicles.find(v=>w.find(v.seats[0])?.role==='swat')
   Object.assign(car,{x:0,z:-25,yaw:0,speed:7})
   Object.assign(suspect,{x:0,z:0,wanted:4,dispatch:2})
-  suspect._.zone={x:0,z:0}
+  suspect._.zone={x:0,y:0,z:0}
   Object.assign(other,{x:0,z:-19,protect:0})
   advance(w,30)
   assert.ok(car.siren)
@@ -111,6 +111,14 @@ test('dispatched police still brake for a bystander and leave the pursuit when d
   assert.equal(car._.reason,'yield')
   assert.equal(other.hp,100)
   advance(w,45)
+  // A visible four-star suspect renews the pursuit. Break line of sight
+  // and allow the remaining search timer to expire before checking recall.
+  assert.ok(suspect.dispatch>0)
+  assert.ok(car.siren||!car.seats[0])
+  assert.equal(other.hp,100)
+  Object.assign(suspect,{x:16,y:0,z:288})
+  const remaining=suspect.dispatch
+  advance(w,Math.ceil(remaining/dt)+2)
   assert.equal(suspect.dispatch,0)
   assert.ok(!w.vehicles.some(v=>v.siren))
   assert.equal(other.hp,100)

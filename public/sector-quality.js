@@ -54,6 +54,9 @@ function smaller(map){
 
 export function sectorQuality(shared){
   let reduced=false,low
+  // The press van and the district batches keep this same material for
+  // their entire lifetime. Swap its texture, including already-built vans.
+  const fullSigns=shared.text.map
   function apply(group){
     if(!low)return
     for(const m of group.children){
@@ -62,13 +65,11 @@ export function sectorQuality(shared){
           if(m.geometry===shared.cube)m.geometry=low.cube
           m.material=m.material===shared.wall?low.body:low.lit
         }else if(m.material===shared.street)m.material=low.body
-        else if(m.material===shared.text)m.material=low.text
         else if(m.material===shared.facades)m.material=low.facades
       }else{
         if(m.geometry===low.cube)m.geometry=shared.cube
         if(m.material===low.body)m.material=m.isInstancedMesh?shared.wall:shared.street
         else if(m.material===low.lit)m.material=shared.glow
-        else if(m.material===low.text)m.material=shared.text
         else if(m.material===low.facades)m.material=shared.facades
       }
     }
@@ -81,27 +82,28 @@ export function sectorQuality(shared){
         cube:pairedFaces(shared.cube),
         body:pairedMaterial(new T.MeshLambertMaterial({vertexColors:true})),
         lit:pairedMaterial(new T.MeshBasicMaterial()),
-        text:new T.MeshBasicMaterial(),
         facades:new T.MeshBasicMaterial({vertexColors:true})
       }
       low.lit.color=shared.glow.color
-      for(const key of ['text','facades']){
-        low[key].color=shared[key].color
-        low[key].map=smaller(shared[key].map)
-        low[key].needsUpdate=true
-        shared[key].map.dispose()
-      }
+      shared.text.map=smaller(fullSigns)
+      fullSigns.dispose()
+      low.facades.color=shared.facades.color
+      low.facades.map=smaller(shared.facades.map)
+      low.facades.needsUpdate=true
+      shared.facades.map.dispose()
       shared.street.map.dispose()
       shared.districtLight.dispose()
     }else{
-      for(const key of ['text','facades']){
-        low[key].map.dispose()
-        low[key].map=null
-        shared[key].map.needsUpdate=true
-      }
+      shared.text.map.dispose()
+      shared.text.map=fullSigns
+      fullSigns.needsUpdate=true
+      low.facades.map.dispose()
+      low.facades.map=null
+      shared.facades.map.needsUpdate=true
       shared.street.map.needsUpdate=true
       shared.districtLight.needsUpdate=true
     }
+    shared.text.needsUpdate=true
     for(const s of sectors)apply(s.mesh)
   }
   function prepare(renderer,camera,scene){
@@ -112,7 +114,7 @@ export function sectorQuality(shared){
       mesh.setColorAt(0,new T.Color())
       group.add(mesh)
     }
-    for(const mat of [low.body,low.text,low.facades])group.add(new T.Mesh(shared.cube,mat))
+    for(const mat of [low.body,shared.text,low.facades])group.add(new T.Mesh(shared.cube,mat))
     return renderer.compileAsync(group,camera,scene).finally(()=>{
       for(const mesh of group.children)if(mesh.isInstancedMesh)mesh.dispose()
     })

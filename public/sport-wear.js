@@ -1,3 +1,4 @@
+import {paintU} from './coach.js'
 import {uploadInstances} from './render-buffers.js'
 import * as T from 'three'
 import {roadSpecs} from './rules.js'
@@ -47,13 +48,13 @@ const primer=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,polygo
 // Intersect narrow abrasion paths with the damaged triangles. This follows
 // the actual crease and the hinge of each door, without per-frame raycasts.
 function score(model,spec,kind,dst,damage,doors){
-  const p=dst.position.array,ix=model.closedFrame.index.array,uv=model.closedFrame.attributes.uv.array
+  const p=dst.position.array,ix=model.closedFrame.index.array,uv=model.closedFrame.attributes.uv
   const groups=new Map(),points=[]
   const bike=kind==='bike',small=bike||model.prototype
   const levels=[damage.left,damage.right,damage.rear,damage.front]
   for(let i=0;i<ix.length;i+=3){
     const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3
-    if(uv[ix[i]*2]>76||p[a+1]>.83)continue
+    if(paintU(uv,ix[i])>76||p[a+1]>.83)continue
     const x=p[a],z=p[a+2]
     const longitudinal=abs(z)>.371*spec.d
     const axis=longitudinal?2:0,along=2-axis,sign=p[a+axis]<0?-1:1

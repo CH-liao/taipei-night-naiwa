@@ -185,10 +185,8 @@ function busy(on){
 }
 function showMenu(reason=''){
   if(leaving||room){
-    options.quality='mid'
     options.stats=false
     $('stats').hidden=true
-    globalThis.tnIntro?.quality('mid')
     scene?.resize?.()
   }
   resumeMenu?.()
@@ -768,10 +766,12 @@ function eventEffect(e){
     else{
       const cue=shotCue(e)
       if(isMelee(e.weapon)){
+        if(e.stop)play(e.stop,level*(e.heavy?.86:.58),{x:e.tx,y:e.ty,z:e.tz})
         if(e.id===me.id&&view.swing?.strike===e.strike){
           view.swing.confirmed=true
           view.swing.contact=performance.now()/1000
-          view.swing.hold=0
+          view.swing.stop=e.stop
+          view.swing.hold=e.stop?.033:0
         }
         return
       }

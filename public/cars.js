@@ -1,3 +1,4 @@
+import {roadFinish,paintU,paintV} from './coach.js'
 import {coachForm} from './coach-form.js'
 import {equipAccess} from './boarding-hatches.js'
 import {wreckShell} from './wreck.js'
@@ -258,7 +259,7 @@ function scooter(){
   add(white,0,.381,-.98,.237,.14,.04,.22)
 
   coachForm(body,"bike")
-  return {closedFrame:body.finishMesh(),axles,doors:[],rim:'bike',mirrors}
+  return {closedFrame:body.finishMesh(true),axles,doors:[],rim:'bike',mirrors}
 }
 
 import {isTitan,buildTitan,makeTitan} from './titans.js'
@@ -449,6 +450,8 @@ function coachDamage(group,model,doors,kind,shell){
     if(!key&&!palette){dispose();return model}
     if(!local){
       const closedFrame=model.closedFrame.clone()
+      const uv=closedFrame.attributes.uv
+      if(uv.itemSize===1)closedFrame.setAttribute('uv',new T.BufferAttribute(new Uint8Array(uv.count*2),2,true))
       local={closedFrame,frame:model.frame&&section(closedFrame,0,model.frame.drawRange.count)}
       if(model.rearFrame)local.rearFrame=section(closedFrame,0,model.rearFrame.drawRange.count)
       for(const [i,door] of doors.entries()){
@@ -479,10 +482,10 @@ function coachDamage(group,model,doors,kind,shell){
         out[i+2]=Math.sign(z)*(.377*d+.018*crease)
         out[i+1]=.37+.019*crease
       }
-      const uv=i/3*2,slot=src.uv.array[uv]
+      const uv=i/3*2,slot=paintU(src.uv,i/3)
       const broken=slot>=paintColumn(5) && abs(z)>.3*d && (lights & ((x<0?1:2)<<(z<0?2:0)))
       dst.uv.array[uv]=broken?paintColumn(2):slot
-      dst.uv.array[uv+1]=src.uv.array[uv+1]
+      dst.uv.array[uv+1]=paintV(src.uv,i/3)
       const shade=1-depth*(.61+.24*crease)
       // Keep the original paint slot on all corners of a dent. Primer
       // is exposed only in the score ribbons cut through this surface.
@@ -525,9 +528,9 @@ export function makeCar(kind, variant=0) {
     (parked.findIndex(p=>p.kind===kind)===variant||home.x>0&&home.x<41&&abs(home.z)<6))
   const tint = kind==='patrol'?0x102348:kind==='taxi'?0xf2a608:
     showcase||vehicleStats[kind].performance||bike||kind==='suv'?signature[kind]:paint[Math.abs(variant|0)%paint.length]
-  let metal = finish(tint)
+  let metal = roadFinish(tint)
   const body = new T.Mesh(model.closedFrame,metal)
-  const wheels = new T.InstancedMesh(wheel(model.rim,kind),finish(0xffffff),model.axles.length)
+  const wheels = new T.InstancedMesh(wheel(model.rim,kind),roadFinish(0xffffff),model.axles.length)
   const mist = new T.Mesh(puff,fumes)
   mist.name='engineSmoke'
   const wash = new T.Mesh(beam,glare)
@@ -560,7 +563,7 @@ export function makeCar(kind, variant=0) {
     if(style===code&&kit===next)return
     style=code
     const coat=[tint,0xae1636,0x047369,0xfbefe4,0xff963a,0x333f63][code%6]
-    metal=sportFinish(finish(coat),next)
+    metal=sportFinish(roadFinish(coat),next)
     palette=sportPalette(next,coat)
     if(glass)glass.material=sportGlass(canopyMaterial(kind),next)
     for(const {hinge} of doors){

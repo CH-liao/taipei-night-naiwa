@@ -37,6 +37,38 @@ const reflections=nightSky()
 const lights=[ice,cyan,amber,red,blue,0xa065ff,0x79ffdf]
 const slots=5+lights.length
 export const paintColumn=slot=>Math.round((slot+.5)*255/slots)
+// Stock road parts have exactly 12 columns and 5 finishes. Store one
+// palette address per vertex. Recreate the original rounded UV bytes
+// *before* interpolation. Door updates and repaints retain standard UVs.
+const uBytes=Uint8Array.from({length:256},(_,i)=>paintColumn(Math.floor(i/22)))
+const vBytes=uBytes.map((_,i)=>Math.round((i%22+.5)*51))
+export const paintU=(a,i)=>a.itemSize===1?uBytes[a.array[i]]:a.array[i*2]
+export const paintV=(a,i)=>a.itemSize===1?vBytes[a.array[i]]:a.array[i*2+1]
+class RoadPaint extends T.MeshPhongMaterial{
+  onBeforeCompile(shader){
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      if(uv.y==0.0){
+        float code=floor(uv.x*255.0+0.5);
+        vec2 cell=vec2(floor(code/22.0),mod(code,22.0));
+        vec2 pair=floor((cell+0.5)*vec2(21.25,51.0)+0.5)/255.0;
+        #ifdef USE_MAP
+          vMapUv=pair;
+        #endif
+        #ifdef USE_SPECULARMAP
+          vSpecularMapUv=pair;
+        #endif
+        #ifdef USE_EMISSIVEMAP
+          vEmissiveMapUv=pair;
+        #endif
+      }`)
+  }
+}
+const roadPaints=new Map()
+export function roadFinish(color){
+  if(!roadPaints.has(color))roadPaints.set(color,new RoadPaint().copy(finish(color)))
+  return roadPaints.get(color)
+}
 function table(pixel,srgb=false,rows=1){
   const bytes=new Uint8Array(slots*rows*4)
   for(let i=0;i<slots*rows;i++){
@@ -187,13 +219,17 @@ export function parts(){
     add(c,a[0]+dx*.5,a[1]+dy*.5,a[2]+dz*.5,w,h,hypot(dx,dy,dz),
       -Math.atan2(dy,hypot(dx,dz)),Math.atan2(dx,dz))
   }
-  function finishMesh(){
+  function finishMesh(packed=false){
     const geometry=new T.BufferGeometry()
     geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
     geometry.setAttribute('color',new T.Uint8BufferAttribute(colors,3,true))
     // Material slots only need one byte per UV component. Keep positions
     // full precision for the shared ballistic surface and pack unit normals.
-    geometry.setAttribute('uv',new T.Uint8BufferAttribute(uv,2,true))
+    if(packed===true){
+      const codes=new Uint8Array(uv.length/2)
+      for(let i=0;i<codes.length;i++)codes[i]=22*Math.floor(uv[i*2]/21.25)+Math.floor(uv[i*2+1]/51)
+      geometry.setAttribute('uv',new T.BufferAttribute(codes,1,true))
+    }else geometry.setAttribute('uv',new T.Uint8BufferAttribute(uv,2,true))
     // Small moving parts fit in byte indices. Reserve 255 for primitive
     // restart, retaining exactly the same vertices, triangles and normals.
     geometry.setIndex(positions.length<=255*3?new T.Uint8BufferAttribute(indices,1):indices)
@@ -224,17 +260,15 @@ const rims=new Map()
 // Wheel face dimensions in tyre-radius units. Tuning changes the spoke
 // design but the hub and disc keep their vehicle-specific dimensions.
 const brakeFaces={
-  sedan:[.68,.22],patrol:[.81,.25],suv:[.72,.29],
+  sedan:[.68,.22],taxi:[.735,.272],patrol:[.81,.25],suv:[.72,.29],
   sport:[.83,.21],apex:[.87,.19],rally:[.74,.25],gt:[.79,.23],
   nova:[.76,.18],viper:[.84,.225],bike:[.62,.16],f1:[.76,.185],gt1:[.88,.205]
 }
 export function wheel(style,kind){
-  // The fleet taxi uses the same production chassis and brake assembly.
-  if(kind==='taxi')kind='sedan'
   const key=brakeFaces[kind]?style+'-'+kind:style
   if(rims.has(key))return rims.get(key)
   const m=parts(),{skin,face}=m
-  const spokes={disc:6,split:5,turbine:7,rally:10,forged:5,offroad:6,classic:8,bike:5,mesh:7,blade:5,f1:10,gt1:9}[style]
+  const spokes=kind==='taxi'&&style==='classic'?10:({disc:6,split:5,turbine:7,rally:10,forged:5,offroad:6,classic:8,bike:5,mesh:7,blade:5,f1:10,gt1:9}[style]+(kind==='taxi'?2:0))
   const slick=style==='f1'||style==='gt1'
   const detail=style==='offroad'||style==='rally'
   const lip=slick?style==='f1'?.647:.741:detail?.67:style==='bike'?.74:style==='blade'||style==='disc'?.817:.784
@@ -285,7 +319,7 @@ export function wheel(style,kind){
     for(let i=0;i<spokes;i++){
       const a=i*2*PI/spokes,outer=lip-.023
       const flare=style==='disc'?.415:style==='turbine'?.217:style==='offroad'?.2:style==='blade'?.148:.082
-      const turn=style==='turbine'?.34:style==='disc'?.18:style==='blade'?-.195:0
+      const turn=kind==='taxi'?-.09:style==='turbine'?.34:style==='disc'?.18:style==='blade'?-.195:0
       // Convex, milled spokes with a dark return on each edge. Split and
       // lattice rims branch away from the hub at different radii.
       const branch=(d,w)=>{
@@ -307,7 +341,7 @@ export function wheel(style,kind){
       }
     }
   }
-  const geo=m.finishMesh()
+  const geo=m.finishMesh(true)
   rims.set(key,geo)
   return geo
 }

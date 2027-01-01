@@ -157,6 +157,12 @@ export function buildRoadside(scene){
         else o.scale.set(1,1,v.crushed?.32:1)
         o.rotation.set(v.tilt||0,v.yaw||0,p.kind==='panel'?.19*Math.sin(v.tilt||0):0,'YXZ')
         o.updateMatrix()
+        if((p.kind==='barrier'||p.kind==='panel')&&v.tilt&&!v.crushed){
+          // Shear the top rail away from its feet as the flexible posts load.
+          const shear=Math.sin(v.tilt*2)*(p.kind==='barrier'?.24:.13)
+          const e=o.matrix.elements
+          for(let j=0;j<3;j++)e[j+4]+=shear*e[j+8]
+        }
         mesh.setMatrixAt(i,o.matrix)
       }
       mesh.instanceMatrix.needsUpdate=true

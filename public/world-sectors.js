@@ -1229,6 +1229,10 @@ export function* prepareSectors(parent){
     reduced=quality==='ultraLow'
     if(!reduced)for(const s of previews)dropCover(s)
     profile.select(reduced,loadedSectors)
+    // This permanent mesh lives outside loadedSectors. Leaving it on the
+    // full wall shader would resurrect the discarded district light map
+    // mid-flight when the airport first enters the frustum.
+    profile.apply({children:[boundary]})
     lastMotion=-Infinity
     lastX=Infinity
   }

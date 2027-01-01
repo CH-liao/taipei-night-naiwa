@@ -110,12 +110,12 @@ export const propResponse={
   carton:{radius:.26,retained:.995,kick:.065,max:9,gain:.86,spin:8.3,bounce:.11},
   can:{radius:.07,retained:.999,kick:.02,max:11,gain:.94,spin:13,bounce:.44},
   sack:{radius:.22,retained:.994,kick:.073,max:6,gain:.71,spin:7,bounce:.064},
-  chair:{radius:.31,retained:.974,kick:.14,max:7,gain:.69,spin:5.7,bounce:.33},
-  table:{radius:.42,retained:.951,kick:.18,max:6,gain:.49,spin:5,bounce:.19},
+  chair:{yieldSpeed:.74,radius:.31,retained:.974,kick:.14,max:7,gain:.69,spin:5.7,bounce:.33},
+  table:{yieldSpeed:1.24,radius:.42,retained:.951,kick:.18,max:6,gain:.49,spin:5,bounce:.19},
   cycle:{radius:.41,retained:.969,kick:.17,max:7,gain:.56,spin:4.9,bounce:.24},
-  crate:{radius:.39,retained:.945,kick:.22,max:4,gain:.54,spin:4.3,bounce:.14},
-  panel:{radius:.41,retained:.9,kick:.28,max:4,gain:.41,spin:3.2,bounce:.27},
-  barrier:{radius:.37,retained:.91,kick:.29,max:4,gain:.37,spin:3.7,bounce:.19}
+  crate:{yieldSpeed:1.37,radius:.39,retained:.945,kick:.22,max:4,gain:.54,spin:4.3,bounce:.14},
+  panel:{yieldSpeed:1.31,radius:.41,retained:.9,kick:.28,max:4,gain:.41,spin:3.2,bounce:.27},
+  barrier:{yieldSpeed:1.82,radius:.37,retained:.91,kick:.29,max:4,gain:.37,spin:3.7,bounce:.19}
 }
 const buckets = new Map()
 const cell = (x,z) => Math.floor(x/16) + 128 * Math.floor(z/16)

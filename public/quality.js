@@ -1,4 +1,5 @@
-// Quality belongs to a visit, never to an identity or a save.
+// The bootstrap owns the device-only tn-quality preference. Keep both
+// quality and live performance statistics out of the player profile.
 export function freshOptions(stored){
   const options={...stored}
   delete options.quality
@@ -13,6 +14,11 @@ export function glideNear(height,range){
 
 export function qualityName(value){
   return ['ultraLow','low','mid','high'].includes(value)?value:'mid'
+}
+
+// Only cosmetic passes use this scale. Cover, fog, aim and actors do not.
+export function effectLevel(value){
+  return value==='high'?0:value==='low'?2:value==='ultraLow'?3:1
 }
 
 // Wall-clock windows measure actual presentation gaps. Do not feed the

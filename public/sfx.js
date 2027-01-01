@@ -9,7 +9,7 @@ import {nearbyWalls,district} from './map.js'
 import {cityTime} from './urban.js'
 import {fountainBeat} from './park-industry.js'
 let lastBell=-1
-let ctx,master,noise,motors,hum,airFilter,rainGain,lastOutdoor,lastSceneCue
+let ctx,master,noise,motors,hum,airFilter,rainGain,lastOutdoor,lastSceneCue,lastZone
 const bus={},levels=['combat','motors','outdoor','voices']
 const soundsOfCars=new Set(['door','ram','upshift','downshift','brake','tread','bypass','passBy','horn','starter','stopMotor','service','rotor','skid','siren','touch','tyre','glass','pole','prop','crash','scrape','splash'])
 const soundsOfPeople=new Set(['ui','supply','greet','thanks','panic','chat','relief','warn','step','land','jump','laugh'])
@@ -110,8 +110,10 @@ export function environment(p,t,yaw=0){
   if(!bus.outdoor.gain.value)return
   const interval=zone.includes('夜市')?2.7:4.3
   const beat=Math.floor(t/interval)
-  if(beat===lastSceneCue)return
+  const room=cabin?'abyss':lab?'lab':inside?'interior':zone
+  if(beat===lastSceneCue&&room===lastZone)return
   lastSceneCue=beat
+  lastZone=room
   if(cabin){
     spatial(beat%4===1?'sonar':beat%3?'pump':'strain',.17,p,yaw,{x:p.x+(beat%2?-6:6),y:p.y+2,z:p.z-3},now)
     return
@@ -125,7 +127,7 @@ export function environment(p,t,yaw=0){
   const campus=/校園|臺科|台科|臺大|台大|大學/.test(zone)
   const hills=/高地|北投|山區|象山|森林/.test(zone)||tag==='hills'||tag==='mountain'
   const ambience=campus?(clock.night>.6?'insects':beat%3?'canopy':'court'):
-    hills?(clock.night>.5?'insects':'canopy'):river||/島|海岸/.test(zone)?'tidal':
+    hills?(clock.night>.5?'insects':'canopy'):river||/島|海岸|外海/.test(zone)?'tidal':
     /西門|信義|夜市/.test(zone)?(zone.includes('夜市')&&beat%2?'dishes':'crowd'):null
   if(!inside&&(campus||zone.includes('夜市'))&&beat%5===1&&clock.night<(campus?.55:1.1))
     spatial(campus?'chat':'greet',campus?.19:.29,p,yaw,{x:p.x+Math.sin(beat)*6,y:p.y+1.4,z:p.z+5},now,beat%5)

@@ -115,7 +115,7 @@ async function visit(data,mode,bootChoice,pending=false){
     }})
   intro.runInContext(ctx)
   ctx.tnIntro=window.tnIntro
-  assert.equal($('bootQuality').value,'mid')
+  assert.equal($('bootQuality').value,Object.hasOwn(sizes,data.get('tn-quality'))?data.get('tn-quality'):'mid')
   if(bootChoice){$('bootQuality').value=bootChoice;$('bootQuality').oninput()}
   game.runInContext(ctx)
   await flush()
@@ -175,12 +175,12 @@ async function visit(data,mode,bootChoice,pending=false){
 
 test('the shipped quality selector lists four modes with Standard selected',()=>{
   assert.deepEqual(Array.from(quality.matchAll(/value="(\w+)"[^>]*>([^<]+)/g),m=>[m[1],m[2]]),
-    [['ultraLow','極致流暢'],['low','流暢'],['mid','標準'],['high','細緻']])
+    [['ultraLow','極致流暢'],['low','流暢'],['mid','標準'],['high','極致畫質']])
   assert.match(quality,/value="mid" selected/)
 })
 
 for(const [mode,old] of [['guest','high'],['login','low'],['profile','ultraLow']]){
-  test(mode+' · manual quality survives respawn and reconnect, resets on leave and reload',async()=>{
+  test(mode+' · manual quality survives respawn and reconnect, is remembered on leave and reload',async()=>{
     const prefs={quality:old,stats:true,volume:29,sensitivity:7,ui:1.1,contrast:true,keys:{KeyY:'BracketLeft'},keyVersion:4}
     const backup=JSON.stringify({rev:17,receipt:'saved-profile'})
     const data=new Map([['tn-options',JSON.stringify(prefs)],['tn-save','untouched'],['tn-save-v2',backup]])
@@ -230,12 +230,12 @@ for(const [mode,old] of [['guest','high'],['login','low'],['profile','ultraLow']
     await page.leave()
     assert.equal(page.live.stats,false)
     assert.equal($('stats').hidden,true)
-    render('mid')
+    render('high')
     gear.onclick()
-    assert.equal(input('quality'),'mid')
+    assert.equal(input('quality'),'high')
     $('back').onclick()
     await page.enter()
-    render('mid',100)
+    render('high',100)
     await page.leave()
     gear.onclick()
     input('quality','low')
@@ -247,12 +247,28 @@ for(const [mode,old] of [['guest','high'],['login','low'],['profile','ultraLow']
     assert.equal(data.get('tn-save'),'untouched')
     assert.equal(data.get('tn-save-v2'),backup)
     const fresh=await visit(data,mode)
-    fresh.render('mid')
-    assert.deepEqual(fresh.uploads,[sizes.mid])
+    assert.equal(data.get('tn-quality'),'low')
+    fresh.render('low')
+    assert.deepEqual(fresh.uploads,[sizes.low])
     assert.equal(fresh.live.volume,47)
     assert.equal(fresh.live.firstPerson,true)
   })
 }
+
+test('device quality restores before scene creation, ignores invalid settings, and accepts a boot override',async()=>{
+  for(const q of ['high','low','ultraLow','mid']){
+    const data=new Map([['tn-quality',q]])
+    const page=await visit(data,'guest')
+    page.render(q)
+    assert.deepEqual(page.uploads,[sizes[q]])
+  }
+  const invalid=await visit(new Map([['tn-quality','unknown']]),'guest')
+  invalid.render('mid')
+  const data=new Map([['tn-quality','high']])
+  const page=await visit(data,'guest','low')
+  page.render('low')
+  assert.equal(data.get('tn-quality'),'low')
+})
 
 test('a quality choice made on the loading screen reaches the first buffer and the lobby gear',async()=>{
   const page=await visit(new Map(),'guest','ultraLow')

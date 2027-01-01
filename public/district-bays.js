@@ -2,6 +2,7 @@ import * as T from 'three'
 import {terrain,regionAt} from './world-regions.js'
 import {recordSign} from './near-signs.js'
 import {cellRect,atlasHeight,addressSigns} from './district-atlas.js'
+import {frontage} from './frontage.js'
 import {identity} from './architecture.js'
 import {upperVolumes} from './district-volumes.js'
 
@@ -544,6 +545,7 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace,shel
     const lodge=style==='hills',cinema=style==='cinema',airport=style==='airport'
     const plan=identity(b)??{front:0,name:56,number:seed%128,profile:seed%6,roof:seed%5}
     const family=plan.profile
+    const street=face(b,plan.front)
     const tile=office?6+family%2:style==='hospital'?2:style==='market'?5:style==='cinema'?[4,4,0,1,5,4][family]:
       home?[3,0,1,3,3,1][family]:family
     const groundFloor=min(h,office?5.1:home?3.04:3.74)
@@ -560,7 +562,14 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace,shel
     if(sculpt){
       // The streaming shell takes the same bevels, openings and setbacks
       // as the wall index. Never extrude the whole parcel up to the roof.
-      const crown=upperVolumes(b,plan,groundFloor,metal,shell??{box,light,panel,cap,solar,meta,detail,strut})
+      const wall={}
+      const crown=upperVolumes(b,plan,groundFloor,metal,shell??{box,light,panel,cap,solar,meta,detail,strut},wall)
+      if(wall.score){
+        const nx=dx[plan.front],nz=dz[plan.front]
+        const attach=fn=>(u,v,width,height,depth,tint,out)=>
+          fn(wall.x+nz*u+nx*out,v,wall.z-nx*u+nz*out,nx?depth:width,height,nx?width:depth,tint)
+        frontage(wall,office?'tower':'brick',attach(box),attach(detail))
+      }
       if(crown&&!shell)roof(crown,plan,metal)
     }
     else if(home){
@@ -573,6 +582,16 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace,shel
       box(x,y+pitch/2,z,w-.228-edge,pitch,d-.228-edge,metal)
       box(x,y,z,w+.16-edge,.113,d+.16-edge,silver)
       meta.steps++
+    }
+    if(!sculpt){
+      // Follow the recess of the rendered upper windows. Give a stepped
+      // roof its own narrow elevation, keeping downpipes on a single wall.
+      const inset=home?.7:.06+depth
+      const lift=step?h-pitch:0
+      const part=fn=>(a,y,width,height,thickness,tint,out)=>
+        street.part(a,y,width,height,thickness,tint,out-inset,fn)
+      frontage({...b,w:street.w-inset*2,h:h-lift,base:base+lift},
+        home?'residential':'brick',part(box),part(detail))
     }
     // The first residential roof slab begins 70 mm above the wall line.
     if(!sculpt)box(x,top-(home?.103:.145),z,w-depth*2,home?.374:.29,d-depth*2,metal)

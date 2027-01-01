@@ -12,6 +12,12 @@ export function dashHousing(m,s,kind){
   const [x,y,z,p]=anchor(s,kind)
   m.add(steel,x,y,z,.236,.113,.052,p)
   m.add(carbon,x,y+.022*Math.sin(p),z-.022*Math.cos(p),.221,.103,.024,p)
+  const controls=kind==='ambulance'?3:kind==='firetruck'?4:s.tracks?5:s.bike?1:s.cab?2:0
+  for(let i=0;i<controls;i++){
+    const dx=(i%2?1:-1)*(.13+.023*Math.floor(i/2))
+    m.add(steel,x+dx,y,z,.022,.081,.04,p)
+    m.add(i===0?0xe16933:0x85aaa7,x+dx,y+.014,z-.023,.012,.027,.018,p)
+  }
   if(!s.bike)m.add(carbon,x,y-.098,z+.015,.109,.147,.046,p)
   else m.rail(steel,[x,y-.029,z],[x,s.seatY+.304,z-.095],.031,.039)
 }

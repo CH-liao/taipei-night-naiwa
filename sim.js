@@ -1846,7 +1846,25 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     deflate(v,dt)
     cooling(v,dt)
     if (v.roll) {
-      v.roll = Math.sign(v.roll) * min(PI, abs(v.roll) + dt * (m.rollRate || 4))
+      const motorcycle=v.kind==='bike'||stats.bike
+      v.roll = Math.sign(v.roll) * min(motorcycle?1.39:PI, abs(v.roll) + dt * (m.rollRate || 4))
+      if(motorcycle&&(v.speed||v.lateral)){
+        const speed=hypot(v.speed,v.lateral),vel=velocity(v)
+        const steps=Math.ceil(speed*dt/.15)
+        for(let i=0;i<steps;i++){
+          const next={...v,x:v.x+vel.x*dt/steps,z:v.z+vel.z*dt/steps}
+          next.y=roadHeight(next,v.y)
+          if(abs(next.y-v.y)>.18||blockedByWall(next,stats,v,motorBounds,this.poles)||this.poleContact(next,true)||
+             this.vehicles.some(a=>a!==v&&carsTouch(next,a))||this.craft.some(a=>carsTouch(next,a))||
+             this.actors.some(a=>a.hp&&!a.vehicle&&abs(a.y-next.y)<1.6&&contact(next,a,radius(a)))){
+            resetDrive(v)
+            break
+          }
+          v.x=next.x;v.y=next.y;v.z=next.z
+        }
+        const drag=max(0,1-(6.7-1.35*(this.weather?.wetness||0))*dt/speed)
+        v.speed*=drag;v.lateral*=drag
+      }
       m.abandoned += dt
       return
     }

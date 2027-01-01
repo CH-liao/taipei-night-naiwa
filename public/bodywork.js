@@ -911,6 +911,18 @@ export function bodywork(kind){
     stamp(drum,dark,u,seatY+.629,seatZ+.643,.187,.074,.187,PI/2+.37)
     stamp(drum,cyan,u,seatY+.641,seatZ+.604,.135,.009,.135,PI/2+.37)
   }
+  // Fleet equipment sits below the windscreen and on the fixed dash,
+  // clear of the steering wheel, hands and hinged doors.
+  if(taxi||patrol||suv||kind==='sedan'){
+    const span=patrol?.42:taxi?.267:suv?.318:.201
+    const x=patrol?-.063:taxi?-.145:0, y=seatY+(suv?.628:.594), z=seatZ+.582
+    add(carbon,x,y,z,span,patrol?.205:.126,.106,.22)
+    add(patrol?0x305c73:taxi?0x362425:0x23424a,x,y+.013,z-.054,span-.033,.084,.008,.22)
+    const count=taxi?4:patrol?7:suv?5:3
+    for(let i=0;i<count;i++)add(taxi?amber:patrol?cyan:chrome,x+span*((i+.5)/count-.5),y+.014,z-.061,
+      span/(count*1.84),taxi?.033:.009*(1+i%4),.007,.22)
+    if(patrol)rail(dark,[x-.25,y-.146,z-.055],[x-.228,y+.097,z-.047],.042,.053)
+  }
   // Recessed gauge bezels, ticks, double-stitched dash and defrost vents.
   for(const x of [.58,.39]){
     stamp(drum,0x172334,x,seatY+.641,seatZ+.596,.122,.011,.122,PI/2+.37)
@@ -1036,7 +1048,7 @@ export function bodywork(kind){
     doorArt(context,side)
     doors.push({hingeX:side*hingeX,hingeZ:doorEnd,start,end:body.count(),glassStart,glassEnd:glass.count()})
   }
-  const closedFrame=body.finishMesh(),closedGlass=glass.finishMesh()
+  const closedFrame=body.finishMesh(true),closedGlass=glass.finishMesh()
   for(const door of [...doors,...rearDoors]){
     door.panel=section(closedFrame,door.start,door.end)
     door.pane=section(closedGlass,door.glassStart,door.glassEnd)

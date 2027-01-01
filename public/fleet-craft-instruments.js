@@ -6,6 +6,8 @@ import {water,ground} from './map.js'
 const {abs,PI,round,max,min}=Math
 const plate=new T.PlaneGeometry(1,1)
 const accents={
+  voidwalker:'#becbff',lumen:'#bef677',kraken:'#ffab58',seawolf:'#84d7aa',invert:'#fbb0bd',
+  spider:'#e6b568',mech:'#f6a75b',railtank:'#87abdc',
   hive:'#c394ff',frigate:'#78deff',mirage:'#ffc969',
   skyfort:'#ffcb66',ufo2:'#d999ff',ufo:'#72ffe4',heli:'#ffc183',jet:'#69cdff',b2:'#82dfed',stealth:'#f6b751',gunship:'#b6e99a',bizjet:'#e4d5a4',tandem:'#acd177',
   vtol:'#72f0ec',skycar:'#ff995a',hoverbike:'#b6a8ff',jetpack:'#7ae9ff',maglev:'#4fe2fb',
@@ -109,6 +111,12 @@ export function makePanel(group,kind,spec){
     refreshed=frame
     ctx.fillStyle='#050b13'
     ctx.fillRect(0,0,240,80)
+    ctx.fillStyle=teal
+    for(let i=0;i<(sea?4:hover?3:light?2:6);i++){
+      const inset=5*i
+      ctx.fillRect(10+inset,6,3,2)
+      ctx.fillRect(227-inset,6,3,2)
+    }
     ctx.strokeStyle='#35505a'
     ctx.lineWidth=2
     ctx.strokeRect(3,3,234,74)

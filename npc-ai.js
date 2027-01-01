@@ -831,13 +831,17 @@ export const withNpcAI=Base=>class extends Base {
       const line=spec.bike||v.kind==='bike'?d:d-(abs(x)<305&&abs(z)<305?1.2:0)
       if (phase === 'red' || phase === 'yellow' && line > v.speed*v.speed / 17) brake(max(0,line),'signal')
     }
+    // At pursuit speeds the normal 16 m neighbourhood can be shorter
+    // than the stopping distance even at full braking. Scan the swept
+    // lane ahead before a second responder runs into a stopped patrol.
+    const lookAhead=emergency?max(16,v.speed*v.speed/24+front+6):16
     for (const actor of this.actors) {
       // Yield to the landing point as soon as a passenger starts stepping out.
       if (!actor.hp || actor.vehicle&&!actor.transfer?.out) continue
       const a=actor.transfer?.out?actor.transfer.foot:actor
       if (abs(a.y - v.y) > 1.6) continue
       const dx = a.x - v.x, dz = a.z - v.z
-      if (abs(dx) > 14 || abs(dz) > 14) continue
+      if (abs(dx) > lookAhead-2 || abs(dz) > lookAhead-2) continue
       if (!emergency && !m.detour && toCorner < 10) {
         const lane = (a.x-corner.x) * sin(turn) + (a.z-corner.z) * cos(turn)
         const fromLane = abs((a.x-corner.x) * cos(turn) - (a.z-corner.z) * sin(turn))
@@ -857,7 +861,7 @@ export const withNpcAI=Base=>class extends Base {
     for (const list of [this.vehicles,this.craft]) for (const u of list) {
       if (u === v || abs(u.y - v.y) > 1.65) continue
       const dx = u.x-v.x, dz = u.z-v.z
-      if (abs(dx)>16 || abs(dz)>16) continue
+      if (abs(dx)>lookAhead || abs(dz)>lookAhead) continue
       const ahead = dx * sx + dz * sz
       // Yield only to an approaching siren on the same level and route.
       // Keep moving through the junction so an ambulance cannot be boxed in.

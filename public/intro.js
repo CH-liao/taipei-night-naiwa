@@ -17,10 +17,19 @@
   const playbackDone=new Promise(resolve=>{endPlayback=resolve})
   mark('initMs')
   quality.innerHTML=menu.innerHTML=get('options').content.querySelector('[data-setting="quality"]').innerHTML
-  quality.value=menu.value='mid'
+  let initial='mid'
+  try{
+    const saved=localStorage.getItem('tn-quality')
+    if(['ultraLow','low','mid','high'].includes(saved)){initial=saved;chosen=true}
+  }catch{}
+  quality.value=menu.value=initial
+  function rememberQuality(value){
+    quality.value=menu.value=value
+    try{localStorage.setItem('tn-quality',value)}catch{}
+  }
   menu.parentElement.hidden=quality.parentElement.hidden=false
   quality.oninput=menu.oninput=function(){
-    quality.value=menu.value=this.value
+    rememberQuality(this.value)
     chosen=true
     applyQuality?.(quality.value)
   }
@@ -62,7 +71,7 @@
       applyQuality=fn
       if(chosen)fn(quality.value)
     },
-    quality(value){quality.value=menu.value=value},
+    quality:rememberQuality,
     stage(text){
       if(!complete&&text&&text!==stage.textContent)stage.textContent=text
     },

@@ -15,7 +15,7 @@ function rim(x,z,w,d,r,rounded){
   return points
 }
 
-export function upperVolumes(b,plan,ground,metal,draw){
+export function upperVolumes(b,plan,ground,metal,draw,facade){
   const {x,z,w,d,h,base,style}=b
   const {box,light,panel,cap,meta,strut}=draw,office=style==='glass'
   const y=base+ground,span=h-ground,family=plan.profile
@@ -24,6 +24,19 @@ export function upperVolumes(b,plan,ground,metal,draw){
   box(x,y-.103,z,w,.204,d,0x43535c)
   const colors=[0xf3f6ff,0x99bdc8,0xb4c7cb,0xe7dcca,0xc0cfdf]
   function band(outline,bottom,height,id,rows,trim){
+    // The parcel edge can pass through air between twin towers or shops.
+    // Select an actual flat street-facing strip on a single tier.
+    if(facade&&height>=5.3){
+      const nx=[0,1,0,-1][plan.front],nz=[1,0,-1,0][plan.front]
+      for(let i=0;i<outline.length;i++){
+        const [x0,z0]=outline[i],[x1,z1]=outline[(i+1)%outline.length]
+        const width=(x1-x0)*nz-(z1-z0)*nx
+        if(width<(office?2.9:5)||(x1-x0)*nx+(z1-z0)*nz!==0)continue
+        const score=min(width,24)*min(height,14)+(bottom-base)*.1
+        if(score<=(facade.score||0))continue
+        Object.assign(facade,{score,x:(x0+x1)/2,z:(z0+z1)/2,w:width,h:height,base:bottom})
+      }
+    }
     if(draw.solid)return draw.solid(outline,bottom,height)
     const pitch=height/rows
     for(let i=0;i<outline.length;i++){

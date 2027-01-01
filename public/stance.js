@@ -53,7 +53,8 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const wind=attack?smoothstep(age,0,load)*(1-smoothstep(age,load,peak)):0
   const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01,min(.26,recovery))):0
   const followPeak=peak+min(.04,(recovery-peak)*.38)
-  const follow=attack?smoothstep(age,peak,followPeak)*(1-smoothstep(age,followPeak,recovery)):0
+  const rebound=s.stop==='metal'?.72:s.stop==='stone'?.91:0
+  const follow=attack?smoothstep(age,peak,followPeak)*(1-smoothstep(age,followPeak,recovery))*(1-2*rebound):0
   const twist=heavy?.76:finish?.66:s.weapon===WEAPON.BAT?.73:s.weapon===WEAPON.KNIFE?.38:baton?.59:.46
   const turn=-side*(strike*twist-wind*(heavy?.52:baton?.37:.22)+follow*(baton?.32:finish?.24:.095))
   const hit=vehicle||dead?0:(s.hit||0)/.36
@@ -71,7 +72,7 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const armed=!throwing&&!attack&&!brace&&(firearm||s.aim)
   const recoil=weaponKick(s)
   const heavyRig=firearm&&!vehicle&&!dead&&s.weapon>=WEAPON.GATLING
-  const x=.062*sideways,z=strike*(heavy?.169:finish?.148:.104)+.059*forward-.045*wind
+  const x=.062*sideways,z=follow*(heavy?.065:.039)+strike*(heavy?.169:finish?.148:.104)+.059*forward-.045*wind
   let y=.24-.046*jolt-(heavy?.055:.021)*wind
   let rx=gait.lean*(1-strike*.73)+.27*forward-.17*recoil+
     strike*(heavy?.24:baton?.16:.2)-wind*(heavy?.17:.045)
@@ -419,10 +420,14 @@ function lockSole(b,pos,angle,contact){
   }
 }
 
+const saddleHeight={bike:.5,superbike:.738,naked:.764,dirtbike:.927,cruiser:.615,motogp:.792}
 export function lowerStance(s,pos,angle,limbs,g=readStride(s),wallGap=s.muzzleGap){
   const balance=busStand(s)?busBalance(s):null
   const {phase,vx,vz,turn,brake,crouch,dodge,landTime,impact,lead,step,land}=g
   const off=!!s.vehicle||!s.hp
+  const height=saddleHeight[s.kind]
+  const supportFoot=s.vehicle&&height&&!s.seat&&!s.airborne?
+    (1-smoothstep(abs(s.speed||0),.25,2.6))*smoothstep(s.transferPose?.phase??1,.78,.98):0
   const air=!off&&(s.airborne??(s.action==='jump'))
   const vy=air?s.vy??(6.5-s.age*19):0
   const pace=hypot(vx,vz),run=smoothstep(pace,4.5,7.5)
@@ -461,6 +466,7 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s),wallGap=s.muzzleGa
       const rider=s.vehicle&&saddle(s)
       const fit=s.vehicle&&lowSeat(s.kind)
       hip.y=fit?fit.hip:rider?rider.hip+.191*standing(s):s.vehicle?.34:.832
+      if(supportFoot)hip.y=lerp(hip.y,min(hip.y,.786-height),supportFoot)
       b.swing=s.vehicle?-1.46:0
       b.bend=s.vehicle?1.37:0
       b.yaw=b.roll=b.pitch=b.grade=b.axis=0
@@ -487,6 +493,12 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s),wallGap=s.muzzleGa
         b.x=d*x
         b.z=z-.05
         b.y=y+.089
+        if(supportFoot&&d<0){
+          b.x=lerp(b.x,-.358,supportFoot)
+          b.z=lerp(b.z,.027,supportFoot)
+          b.y=lerp(b.y,.091-height,supportFoot)
+          b.planted=supportFoot>.97
+        }
         plant(b,hip)
         b.pitch=-b.swing-b.bend+(d>0&&!s.seat&&shiftStyle(s.kind)==='clutch'?.242*(s.gearPull||0):0)
       }
@@ -712,7 +724,7 @@ export function armStance(s,gait,stance,d,throwing){
     // combinations retain their original alternating hooks.
     const pitch=attack&&s.aim?clamp((s.pitch||0)+(baton?.39:.47),baton?-.86+.57*gait.duck:-.88,.82):0
     raise=lerp(raise,-1.535-pitch,strike)
-    flex=lerp(flex,-.071,strike)
+    flex=lerp(flex,-.071,strike)+min(0,follow)*.49
     // Counter-rotate the shoulder to keep the fist on the forward line during torso twist.
     sweep=d*(twist-.315)*strike-d*follow*(baton?.34:finish?.21:.07)
     flare=flare*(1-strike)+wind*(heavy||baton?.38:.17)

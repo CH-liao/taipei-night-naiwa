@@ -31,6 +31,7 @@ import {crewTitles} from './fleet-crew.js'
 import {buildFleetTarget} from './fleet-targets.js'
 import {faceTravel} from './stance.js'
 import {selfView} from './self-view.js'
+import {sailCloth} from './harbor-life.js'
 import {prepareSectors} from './world-sectors.js'
 import {foodSteam} from './city-services.js'
 import { supplyView } from './supply-view.js'
@@ -38,7 +39,7 @@ import * as T from 'three'
 import {firstPersonKit,steeringHands} from './first-person.js'
 import {playerTags} from './player-tags.js'
 import {rearMirror} from './mirror.js'
-import {glideNear,actorRange,loadControl,ultraRatio,qualityName} from './quality.js'
+import {glideNear,actorRange,loadControl,ultraRatio,qualityName,effectLevel} from './quality.js'
 import {assembleCity} from './city.js'
 import {buildRoadside} from './props.js'
 import {warmSportEffects} from './sport-wear.js'
@@ -180,7 +181,7 @@ export function createView(canvas,options){
 function* assembleView(canvas,options){
   yield
   const control=loadControl()
-  let pressure=0,economy=false
+  let pressure=0,economy=false,effects=effectLevel(options.quality)
   const coatReady=prepareNap()
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const gl=renderer.getContext()
@@ -339,6 +340,16 @@ function* assembleView(canvas,options){
   function* prepare(){
     yield coatReady
     yield sectors.prepare?.(renderer,camera,scene)
+    // Compile the actual van, including both sides of its position-only
+    // panes. A plane with normals uses a different program. The factory
+    // retains the geometry and materials for the vehicle in the world.
+    vanModel??=pressVan(sectors)
+    const crossings=new T.Group(),sheet=new T.PlaneGeometry()
+    crossings.add(new T.Mesh(sheet,sailCloth),vanModel())
+    crossings.userData.previewOnly=true
+    crossings.userData.dispose=()=>sheet.dispose()
+    yield renderer.compileAsync(crossings,camera,scene)
+    yield crossings
     yield* prepareDecks(renderer,camera,scene,deckSites)
     yield* animateCity.exhibits()
     prepareRadar(document.getElementById('mini'))
@@ -770,8 +781,9 @@ function* assembleView(canvas,options){
   // Essential tracers, impacts and warnings never consume this budget.
   let debrisLeft=20
   function cosmetics(count){
-    if(!economy)return count
-    const n=min(debrisLeft,Math.ceil(count/(pressure?4:2)))
+    if(!effects)return count
+    const fraction=effects===1?.75:effects===2?.45:pressure?.16:.25
+    const n=min(debrisLeft,Math.ceil(count*fraction))
     debrisLeft-=n
     return n
   }
@@ -832,7 +844,7 @@ function* assembleView(canvas,options){
       beam.mesh.position.lerp(end,.5)
     }
     if(!e.contact)return
-    for(let i=0;i<cosmetics(42);i++){
+    for(let i=0,n=cosmetics(42);i<n;i++){
       const flake=streak(e.contact,.42+.37*(i%7)/6,i%6?grit:violetCore)
       flake.moving=true
       flake.mesh.position.x+=1.4*sin(2.4*i)
@@ -886,7 +898,7 @@ function* assembleView(canvas,options){
     if(e.type==='glass'){
       // The visible model already passed frustum and magnified range checks.
       const shell=models.get(e.id)?.m
-      if(shell?.parent&&shell.visible)shell.userData.shatter?.(e,economy)
+      if(shell?.parent&&shell.visible)shell.userData.shatter?.(e,effects>=2)
       return
     }
     if(e.type==='boom'&&e.voidShot){
@@ -912,7 +924,7 @@ function* assembleView(canvas,options){
     if(e.type==='web'||e.type==='venom'){webs.cast(e);return}
     if(e.type==='airImpact'){
       end.copy(e)
-      for(let i=0;i<cosmetics(9);i++){
+      for(let i=0,n=cosmetics(9);i<n;i++){
         const spark=streak(end,.21+i*.013,i%3?aqua:hot)
         spark.moving=true
         spark.mesh.scale.setScalar(.342)
@@ -931,7 +943,7 @@ function* assembleView(canvas,options){
       if(!previewed){
         const heavy=e.voice==='cannon'
         muzzleBurst(heavy?20:5)
-        for(let i=0;i<cosmetics(heavy?9:2);i++){
+        for(let i=0,n=cosmetics(heavy?9:2);i<n;i++){
           const puff=streak(muzzle,.09+i*.024,dust)
           puff.moving=true
           puff.v.set(cos(i*2.4),.4+abs(sin(i)),sin(i*2.4)).multiplyScalar(1+i*.18)
@@ -1020,7 +1032,7 @@ function* assembleView(canvas,options){
       mesh.lookAt(end)
       mesh.position.lerp(end,.5)
       if(e.weapon===WEAPON.ROCKET&&dist<55){
-        for(let i=0;i<cosmetics(9);i++){
+        for(let i=0,n=cosmetics(9);i<n;i++){
           const s=streak(e,.16+i*.009,i<3?flash:dust)
           s.moving=true
           s.v.copy(bore).multiplyScalar(-3-i*.44)
@@ -1056,11 +1068,12 @@ function* assembleView(canvas,options){
     const scope=scopedRifle(me,view),thermal=scope&&view.thermal
     heatSources.length=0
     const lastLevel=pressure
-    economy=options.quality==='ultraLow'
+    effects=effectLevel(options.quality)
+    economy=effects===3
     pressure=control.sample(t*1000,options.quality,view.aim||scope||view.magnification>1,
       document.hidden?null:!!me,innerHeight>=768&&innerWidth>=1344)
     if((lastLevel===2)!==(pressure===2))resize()
-    debrisLeft=pressure?8:20
+    debrisLeft=effects===1?48:effects===2?24:pressure?8:14
     syncSize()
     sectors.setQuality?.(options.quality,pressure)
     metrics.pressure=pressure
@@ -1143,7 +1156,7 @@ function* assembleView(canvas,options){
       const cars=track.vehicles(state.vehicles,t,view)
       if(cars!==state.vehicles&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(cars,view.predictedCar)
       towFx.update(t,dt,cars,camera.position)
-      rubber(cars,t,economy)
+      rubber(cars,t,effects>=2)
       const craft=track.craft(state.craft,t,view)
       if(craft!==state.craft&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(craft,view.predictedCar)
       const mount=craft.get(me.vehicle)
@@ -1166,7 +1179,7 @@ function* assembleView(canvas,options){
       ordnance.update(dt,projectiles,options.steady)
       // A hidden tab may have missed the entire life of a trail.
       trails.update(view.frameMs==null?dt:view.frameMs/1000,projectiles,options.steady)
-      blasts.update(dt,t,cars,craft,projectiles,options.steady,economy,Number.isFinite(view.tick)?view.tick/30:t)
+      blasts.update(dt,t,cars,craft,projectiles,options.steady,effects>=2,Number.isFinite(view.tick)?view.tick/30:t)
       let preview
       const ready=me.primed&&me.hp&&!seated&&isThrowable(me.weapon)?me.weapon:null
       if(ready!==primed){
@@ -1184,7 +1197,7 @@ function* assembleView(canvas,options){
       zone.visible=!!rig.impact
       if(zone.visible)zone.position.set(rig.impact.x,rig.impact.y+.09,rig.impact.z)
       hitchGuide(!me.seat&&cars.get(me.vehicle))
-      waterFx.update(t,camera.position,state,me,pos,economy)
+      waterFx.update(t,camera.position,state,me,pos,effects>=2)
       const {foreground}=rig
       exterior=!view.photo&&rig.exterior
       allowSight.coverage(seated?rig.dockReveal?1-.68*rig.dockReveal:exterior?min(1,.12+1.23*exterior.ratio):1:
@@ -1570,6 +1583,8 @@ function* assembleView(canvas,options){
             let pose=record.pose
             for(const k in pose)if(!Object.hasOwn(a,k))delete pose[k]
             for(const k in a)pose[k]=a[k]
+            if(a.kind==='salvo'&&a.id===mountId&&rig.firstPerson&&!transfer&&!view.photo&&!view.rear&&isGunner(a,me))
+              pose.localOptic=true
             if((key==='vehicles'||key==='craft')&&boardings.has(a.id)){
               const move=pose.boarding=boardings.get(a.id)
               const hinge=(move.side>0?1:0)+(move.seat>=2?2:0)
@@ -1616,7 +1631,7 @@ function* assembleView(canvas,options){
                 else view.swing=null
               }else if(age<(isMelee(swing.weapon)?swingDuration(swing.weapon,swing.heavy):.32)&&(!a.hit||isMelee(swing.weapon))&&!(swing.confirmed&&a.age<.08&&age>.18&&a.action==='shoot')){
                 if(a.action==='shoot')swing.confirmed=true
-                Object.assign(pose,{action:isGun(a.weapon)?'shoot':swing.heavy?'heavy':'punch',age,combo:swing.combo})
+                Object.assign(pose,{stop:swing.stop,action:isGun(a.weapon)?'shoot':swing.heavy?'heavy':'punch',age,combo:swing.combo})
               }else view.swing=null
             }
             if(cabin)pose.cabin=a.id===mountId&&rig.firstPerson&&!view.photo&&(!transfer||transfer.phase>.4)
@@ -1778,7 +1793,7 @@ function* assembleView(canvas,options){
       mirror.draw(renderer)
       mirror.update(null,false)
     }
-    animateCity(t,camera,me?(visualPosts===state.poles?state:{...state,poles:visualPosts}):undefined,me&&Number.isFinite(view.tick)?view.tick/30:0,rear,me?frustum:undefined,economy?1+pressure:0)
+    animateCity(t,camera,me?(visualPosts===state.poles?state:{...state,poles:visualPosts}):undefined,me&&Number.isFinite(view.tick)?view.tick/30:0,rear,me?frustum:undefined,effects+pressure)
     roadFurniture(me?state.debris:null)
     updateBays(me?camera.position:null,state?.poles,dt)
     if(!me&&prepared&&prime<2){

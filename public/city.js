@@ -2,6 +2,7 @@ import {nearSigns,recordSign} from './near-signs.js'
 import {harborLife} from './harbor-life.js'
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
+import {frontage} from './frontage.js'
 import { signalPosts, taipei101, podium101, roads, district, buildings, shops, interiors, flyoverX, bridgeHeight, piers, arcades, skywalk, benches, warehouse, outskirts, venues, riversideTrees } from './map.js'
 import {signalLocation} from './road-fixtures.js'
 import { cityTime, signalAt, businessOpen } from './urban.js'
@@ -552,7 +553,8 @@ export function* assembleCity(scene, renderer) {
   }
   yield
   const sky=nightSky(random)
-  scene.add(sky,freezeTransform(streetShade()))
+  const shadows=freezeTransform(streetShade())
+  scene.add(sky,shadows)
   yield
   const architecture=yield* frontages(random)
   const surface=architecture.panel
@@ -965,6 +967,10 @@ export function* assembleCity(scene, renderer) {
     box(color, x, h/2, z, w, h, d)
     const sx = x - 48 * Math.round(x/48)
     const sz = z - 48 * Math.round(z/48)
+    const normal=sz<0?1:-1
+    frontage(b,old?'brick':modern||h>20?'tower':'residential',(a,y,w2,h2,d2,color,offset)=>{
+      box(color,x+normal*a,y,z+normal*(d*.5+offset),w2,h2,d2)
+    })
     facade(b, sz < 0 ? 0 : 2, i)
     facade(b, sx < 0 ? 1 : 3, i + 2)
     for (const yaw of [sz < 0 ? PI : 0, sx < 0 ? -quarter : quarter]) {
@@ -1589,7 +1595,12 @@ export function* assembleCity(scene, renderer) {
     animatePoles(time,state)
     tipSignals(state?.poles)
     showCars(camera,state)
-    shopLighting(camera,seconds)
+    // Keep the light count stable so switching presets never invalidates
+    // the program cache. The sign itself always stays readable.
+    if(detail<2)shopLighting(camera,seconds)
+    else inside.intensity=outside.intensity=0
+    shadows.visible=detail<3
+    weather.detail.value=detail
     sky.position.copy(camera.position)
     water.material.uniforms.clock.value=time
     updateWeather(time,camera,cityTime(seconds),detail,state,seconds)
@@ -1611,9 +1622,9 @@ export function* assembleCity(scene, renderer) {
     beacon.position.multiplyScalar(scale).add(camera.position)
     beacon.scale.setScalar(scale*Math.max(9,span*.024))
     beacon.material.opacity=night*(.84+.16*Math.cos(time*3))
-    reflections.visible=!detail
+    reflections.visible=detail<2
     belowSurface(camera,state,seconds)
-    splash(time,camera.position,state,detail?0:weather.rain.value,sheltered)
+    splash(time,camera.position,state,detail>=2?0:weather.rain.value,sheltered)
     lettering.material.color.setScalar(1.05-.32*weather.ambient.value+.04*weather.rain.value)
     if(!sharedFrustum){
       camera.updateMatrixWorld()

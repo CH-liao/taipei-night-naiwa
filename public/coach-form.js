@@ -77,6 +77,56 @@ export const coachPlans={
   kraken:[bronze,[-4.049,1.05,2.26,2.71,4.029],[-2.167,1.71,3.608,1.89,5.638],[.91,2.03,4.128,1.221,4.917],[3.06,1.57,3.19,1.54,3.489],[4.21,.53,1.479,2.01,2.817]],
   invert:[carbon,[-3.19,.29,1.323,.54,.911],[-1.687,1.436,3.083,.54,1.231],[.982,1.89,3.316,.41,1.364],[2.67,1.223,2.264,.573,1.007]]
 }
+// The stations below carry type-specific hardware. The cant, count and
+// finish are independent of paint choices or the order models are loaded.
+const red=0xd73925,teal=0x52c9c4,gold=0xe9a134
+export const equipment={
+  bike:['bead',1,alloy],sedan:['bead',2,alloy],taxi:['rack',3,dark],patrol:['guard',2,steel],suv:['tread',5,alloy],
+  sport:['vane',2,steel],apex:['vane',3,red],gt:['bead',2,bronze],rally:['vent',4,dark],
+  nova:['vent',3,steel],viper:['vane',4,dark],f1:['vane',2,red],gt1:['vane',3,alloy],
+  salvo:['guard',4,steel],fang:['vent',5,red],mammoth:['tread',7,gold],amphibian:['guard',3,bronze],
+  hovercar:['vane',3,teal],buggy:['rack',2,steel],military:['rack',3,bronze],falcon:['vent',4,steel],
+  tractor:['guard',3,steel],tank:['tread',6,steel],armored:['guard',4,alloy],apc:['rack',4,steel],
+  semi:['tread',4,alloy],bus:['vent',6,steel],firetruck:['rack',4,alloy],ambulance:['bead',2,red],
+  excavator:['tread',5,dark],superbike:['vane',2,alloy],naked:['vent',3,bronze],dirtbike:['bead',1,red],
+  cruiser:['rack',2,alloy],motogp:['vane',2,teal],dragster:['vent',4,alloy],
+  heli:['guard',2,alloy],jet:['vane',2,steel],boat:['bead',1,bronze],hoverbike:['vent',2,teal],
+  frigate:['guard',6,steel],hive:['vane',5,bronze],mirage:['vane',3,gold],b2:['vent',4,carbon],
+  stealth:['bead',1,steel],gunship:['vent',5,carbon],bizjet:['bead',2,alloy],tandem:['guard',3,dark],
+  vtol:['vent',5,alloy],skycar:['vane',4,teal],jetpack:['guard',2,gold],maglev:['bead',2,teal],
+  jetski:['tread',3,dark],yacht:['guard',5,alloy],catamaran:['rack',3,alloy],sub:['vent',5,bronze],
+  ufo:['bead',3,teal],skyfort:['rack',5,steel],ufo2:['guard',4,teal],mech:['vent',6,gold],
+  railtank:['tread',6,alloy],spider:['vent',4,bronze],seawolf:['guard',4,bronze],storm:['rack',2,bronze],
+  voidwalker:['vane',4,bronze],lumen:['bead',1,teal],kraken:['guard',5,bronze],invert:['vane',5,teal]
+}
+function fittings(body,ribs,side,[type,n,metal]){
+  // Interpolate along the actual peaked chine, including swept wings.
+  const [a,b]=ribs.slice(0,2)
+  const scale=Math.min(.105,Math.abs(b[0]-a[0])/(n*3),Math.min(a[2]-a[1],b[2]-b[1])*.34)
+  const at=(f,u,rise)=>{
+    const mix=j=>a[j]+(b[j]-a[j])*f
+    return [side*(mix(1)+(mix(2)-mix(1))*(.22+.69*u)),mix(4)+(rise-.74+.74*u)*scale,mix(0)]
+  }
+  const bar=(c,i,j,w,h=w)=>body.rail(c,at(...i),at(...j),scale*w,scale*h)
+  if(type==='guard'||type==='rack'){
+    const h=type==='guard'?1.6:.93
+    bar(metal,[.08,.94,h],[.92,.94,h],.46)
+    for(let j=0;j<n;j++){
+      const f=.08+.84*j/(n-1)
+      bar(metal,[f,.94,-.4],[f,.94,h],.48)
+      if(type==='rack')bar(metal,[f,.16,.54],[f,.94,h],.42)
+    }
+  }else if(type==='bead'||type==='vane'){
+    for(let j=0;j<n;j++){
+      const u=1-(j+.2)/n
+      bar(metal,[.04,u,.12],[.94,u,type==='vane'?1:.16],.4,type==='vane'?1.65:.42)
+    }
+  }else for(let j=0;j<n;j++){
+    const f=(j+.5)/n
+    bar(type==='vent'?dark:metal,[f,.04,.19],[f,.98,.16],.51,.48)
+    if(type==='vent')bar(metal,[f+.19/n,.08,.24],[f+.19/n,.97,.34],.33,.62)
+  }
+}
 export function coachForm(body,kind){
   const [material,...ribs]=coachPlans[kind]
   for(const side of [-1,1]){
@@ -87,6 +137,7 @@ export function coachForm(body,kind){
       return row
     })
     body.skin(material,rows)
+    fittings(body,ribs,side,equipment[kind])
     if(ribs.length>3){
       // Box in the sill and close both returns without material groups.
       body.skin(material,rows.map(row=>[row[3],row[0]]))

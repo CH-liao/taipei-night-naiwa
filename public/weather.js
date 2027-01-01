@@ -389,7 +389,7 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
       ambient.intensity=1.52-.33*depth
     }
     scene.background.copy(scene.fog.color)
-    rain.geometry.setDrawRange(0,detail===0?1980:detail===1?600:240)
+    rain.geometry.setDrawRange(0,detail===0?1980:detail===1?1200:detail===2?600:detail===3?360:240)
     rain.visible=camera.position.y>=-.52&&(!rainReady||strength>.02)&&!(camera.position.y<0&&cx>=1570&&cx<=1770&&cz>=-770&&cz<=-682)
     rainReady=true
     rain.material.uniforms.clock.value=time

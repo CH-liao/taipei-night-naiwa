@@ -211,7 +211,9 @@ export function makeUtility(kind,variant,model){
       if(kind==='mammoth')nodes.turret.position.y=hardpoints[kind][1]+pedestalLift(v)
       nodes.cradle.rotation.x=-(v.elevation||0)
       nodes.cradle.scale.z=boreLength(v)/hardpoints[kind][4]
-      nodes.cradle.visible=nodes.cradle.scale.z>0
+      // The launcher optic sits inside the rotating box. Clear only the
+      // operator's sight, keeping the chassis, true aim axis and world occlusion.
+      nodes.cradle.visible=nodes.cradle.scale.z>0&&!(kind==='salvo'&&v.localOptic)
     }
     if(nodes.slide)nodes.slide.scale.z=hingeReach(kind,v.elevation)/hardpoints[kind][3]
     if(nodes.barrel)aimBarrel(nodes.barrel,v,kind)
