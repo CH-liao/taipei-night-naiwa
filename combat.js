@@ -1,6 +1,6 @@
 import {steerKraken,inInk} from './kraken-combat.js'
 import {breach} from './abyss-operations.js'
-import {absorption} from './vehicle-armor.js'
+import {absorption,crewAbsorption} from './vehicle-armor.js'
 import {flies} from './public/flight-input.js'
 import {steerLink,endLink} from './deck-link.js'
 import {interceptDecoy,endDecoys} from './mirage.js'
@@ -38,14 +38,14 @@ export const bikeMissileDamage=(distance,radius)=>100*clamp(2*(1-distance/radius
 
 const venomSource={mount:'spider',armament:'腐蝕毒液'}
 export class Combat {
-  hurt(a, damage, by, impact, contact, zones) {
+  hurt(a, damage, by, impact, contact, zones, explosion=contact?.blast!=null&&contact.blast!==WEAPON.MOLOTOV) {
     const fatalWreck=!!a.vehicle&&['buildingImpact','boundary','wreck'].includes(contact?.cause)
     if (!a.hp || a.arcade || a.attraction || (!fatalWreck && (a._.offlineSince !== undefined || a.protect > 0 || by && cop(by) && !a.dispatch && !(by.job==='guard'&&a._.trespass)))) return
     const melee = !fatalWreck && isMelee(contact?.weapon)
     if (melee && a._.dodge) return
     if(!fatalWreck&&a.vehicle&&!a.transfer?.out){
       const body=this.vehicles.find(v=>v.id===a.vehicle)??this.craft.find(v=>v.id===a.vehicle)
-      const factor=absorption(body,'crew')
+      const factor=crewAbsorption(body,a.id,explosion)
       // A sealed hull protects the crew even from lingering fire or poison.
       if(!factor)return
       if(contact?.blast!=null||contact?.cause==='crash'||contact?.cause==='bolt'||contact?.cause==='mounted'||isGun(contact?.weapon)){
@@ -620,7 +620,7 @@ export class Combat {
       }
       else{
         const before=a.hp
-        this.hurt(a,w.tankShell&&!a.vehicle?dmg*.85:dmg,p,angle(g,a),{blast:g.weapon,...source})
+        this.hurt(a,w.tankShell&&!a.vehicle?dmg*.85:dmg,p,angle(g,a),{blast:g.weapon,...source},undefined,!fire&&!collapse)
         if(a!==p&&a.hp<before)hit=true
         if(w.stun&&a.hp&&!a.protect)a._.stun=max(a._.stun||0,w.stun)
       }
@@ -803,7 +803,7 @@ export class Combat {
         this.dent(a,damage,pilot,g,a===struck?'heavy':'blast',undefined,false,source)
         confirmArmor(this,a,pilot,before)
       }
-      else this.hurt(a, damage, pilot, a === struck ? g.yaw : angle(g, a), {cause:'bolt',...source})
+      else this.hurt(a, damage, pilot, a === struck ? g.yaw : angle(g, a), {cause:'bolt',...source},undefined,true)
       this.blastPush(g, a, 1 - range / radius)
     }
     return false

@@ -194,6 +194,40 @@ test('a packed trail sends additions and expiry and still recovers from a full s
    before=indexFrame(frame)
  }
 })
+test('Kraken driver alone takes 22% from explosions, not fire, collapse or gunfire',()=>{
+ const {w,p,step,at}=setup()
+ at(-1530,-43,94);step(1)
+ const v=w.craft.find(c=>c.kind==='kraken'),q=w.add('qa2','副駕')
+ w.vehicles=[];w.craft=[v];w.actors=[p,q]
+ Object.assign(v,{x:385,y:40,z:-940,yaw:0})
+ w.abyssUnlock=w.time
+ for(const [seat,a] of [p,q].entries()){
+   a.clearance=v.generation
+   w.board(a,v,seat,true)
+   assert.equal(a.vehicle,v.id)
+   Object.assign(a,{protect:0,armor:0,helmet:0})
+ }
+ const check=(run,driver,gunner=66)=>{
+   p.hp=q.hp=100
+   run()
+   assert.deepEqual([100-p.hp,100-q.hp],[driver,gunner])
+ }
+ const blast=(extra={})=>w.projectileStep({x:v.x,y:v.y+2,z:v.z,weapon:WEAPON.GRENADE,
+   rest:true,fuse:0,_:{gun:{radius:20,damage:100,collapse:100}},...extra},1/30)
+ const both=contact=>[p,q].forEach(a=>w.hurt(a,100,null,0,contact))
+ check(()=>blast(),22)
+ assert.equal(v.hp,2400-75)
+ check(()=>blast({field:'void'}),66)
+ check(()=>blast({weapon:WEAPON.MOLOTOV}),66)
+ check(()=>w.projectileStep({id:'b1',kind:'bolt',x:v.x,y:v.y+2,z:v.z-8,
+   _:{dir:{x:0,y:0,z:1},life:2,missile:{speed:360,radius:100,crew:100,hull:1}}},1/30),21,62)
+ for(const contact of [{cause:'crash'},{cause:'mounted'},{weapon:WEAPON.RIFLE}])
+   check(()=>both(contact),66)
+ v.seats.reverse();p.seat=1;q.seat=0
+ check(()=>blast(),66,22)
+ v.kind='voidwalker'
+ check(()=>both({blast:WEAPON.ROCKET}),65,65)
+})
 test('an occupied berth permits a second on-site gunner and prevents duplication',()=>{
  const {w,p,step,at,act}=setup()
  at(-1530,-43,94);step(1);act();step(216)

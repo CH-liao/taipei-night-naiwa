@@ -48,3 +48,5 @@ export const vehicleArmor=Object.freeze({
   catamaran: row(.3185, .90260625, .9, .99, 1, .95, .91, 1, 1.386, 1.26, 1.8),
 })
 export const absorption=(v,source)=>(vehicleArmor[v?.kind]??civilian)[source]??1
+export const crewAbsorption=(v,id,explosion)=>
+  explosion&&v?.kind==='kraken'&&v.seats[0]===id ? .22 : absorption(v,'crew')
