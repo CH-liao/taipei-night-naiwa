@@ -34,6 +34,7 @@ export const activityAt=p=>{
 export function gameHint(s,p,t){
   const v=p.visit
   switch(s.activity){
+    case 'bunker':return outingHint(p,t)
     case 'tea':return v?.tea?outingHint(p,t):v?.bouquet?'已送達 · 已取得花市紀念章':'E 取花茶 · 送往東邊花市'
     case 'flower':return v?.tea?'E 送花茶 · 吃點心恢復 30 HP':v?.bouquet?'已送達 · 已取得花市紀念章':'先去西邊茶屋取花茶'
     case 'signal':return v?.trail?outingHint(p,t):'E 點亮星徑 · 沿燈觀星'

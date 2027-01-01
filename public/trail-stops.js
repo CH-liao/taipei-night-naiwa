@@ -1,3 +1,4 @@
+import {exhibitAt,exhibitHint} from './east-post.js'
 // Roadside markers share their footprints with collision, line of sight and the map.
 // Leave the 14 m arterials and the gaps between pool benches unobstructed.
 export const outings=[
@@ -8,12 +9,14 @@ export const outings=[
   ['stars',1412,122.81,1849,'山嵐觀景臺 · 觀星']
 ].map(([activity,x,y,z,label])=>({activity,x,y,z,label}))
 export function outingAt(p){
+  if(p.y< -4)return exhibitAt(p)
   if(p.z< -1700||p.z>1800||p.x>1700&&p.z<260)
     return outings.find(a=>Math.abs(p.x-a.x)<2.25&&Math.abs(p.y-a.y)<1.15&&Math.hypot(p.x-a.x,p.z-a.z)<2.25)
 }
 export const wingRange=29
 export const wingAngle=yaw=>Math.atan2(Math.sin(yaw),-Math.cos(yaw))
 export function outingHint(p,t){
+  if(p.y< -4)return exhibitHint(p,t)
   const v=p.visit
   if(v?.tea&&Math.abs(p.x-1750)<34&&Math.abs(p.z-241)<22)return '已取花茶 · 送到東側花市 '+Math.ceil(Math.hypot(p.x-1758,p.z-241))+' m'
   if(v?.trail&&Math.abs(p.x-1401)<50&&Math.abs(p.z-1844)<45)return '星徑已點亮 · 沿燈前往觀景臺 '+Math.ceil(Math.hypot(p.x-1412,p.z-1849))+' m'

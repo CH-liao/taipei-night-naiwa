@@ -80,3 +80,39 @@ test('a surfacing Kraken waits for the sightseeing boat, carrying its passengers
     assert.ok(emerged,index+' must surface')
   }
 })
+
+import {exhibits,exhibitHint} from '../public/east-post.js'
+import {galleryDisplay} from '../public/field-view.js'
+test('East Guard: four independent rooms, actual E actions, local animated exhibits and one stamp',()=>{
+  const w=new World(),p=w.add('visitor','地堡')
+  const tick=n=>{for(let j=0;j<n;j++){w.input(p.id,{yaw:Math.PI});w.step(1/30)}}
+  const seen=new Set()
+  for(const i of [2,0,3,1]){
+    const s=exhibits[i],q={x:s.x,y:-6,z:-714}
+    assert.match(exhibitHint(q,0),/北牆/)
+    while(q.z>s.z+.1)assert.ok(moveBody(q,0,-.1,.48,1.75))
+    Object.assign(p,q,{vy:0,swimming:false,airborne:false})
+    tick(18)
+    assert.equal(stopAt(p)?.i,i)
+    assert.match(exhibitHint(p,w.time),/^E /)
+    w.act(p.id,'use')
+    assert.equal(p.visit.rig,i)
+    assert.ok(p.visit.bunker&(1<<i))
+    const render=t=>{
+      const a=[],b={add:(...values)=>a.push(values)}
+      galleryDisplay(p.visit,t,p,{crates:b,rims:b})
+      return a
+    }
+    const active=render(w.time+1)
+    assert.notDeepEqual(active,render(w.time+.1))
+    seen.add(JSON.stringify(active.map(row=>row.slice(3))))
+    tick(95)
+    assert.ok(exhibitHint(p,w.time).includes(s.first))
+    w.act(p.id,'use');tick(94)
+    assert.ok(exhibitHint(p,w.time).includes(s.second))
+  }
+  assert.equal(seen.size,4)
+  assert.equal(p.stamps,1)
+  assert.match(exhibitHint(p,w.time),/四室完成/)
+  assert.equal(stopAt({...p,y:0})?.activity,undefined)
+})

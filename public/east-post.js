@@ -1,6 +1,29 @@
 export const post={west:1500,east:1980,north:-1216,south:-192,gates:[-1008,-624]}
 export const insidePost=(x,z)=>x>=post.west&&x<=post.east&&z>=post.north&&z<=post.south
 export const vaults=['軍械庫','地下研究庫','戰史收藏庫','動力研發室']
+export const exhibits=[
+  ['切換配裝','破障護甲','偵察套件'],
+  ['掃描樣本','偵測到雙螺旋','已標記活性節點'],
+  ['推演戰役','車隊突破河谷','側翼包抄完成'],
+  ['測試引擎','渦輪升速','推力校準完成']
+].map(([label,first,second],i)=>({activity:'bunker',i,label,first,second,x:1595+50*i,y:-6,z:-763.6}))
+export function exhibitAt(p){
+  if(p.z< -760.75&&p.z> -766.5&&Math.abs(p.y+6)<1.1)
+    return exhibits.find(s=>Math.hypot(s.x-p.x,s.z-p.z)<2.85)
+}
+export function exhibitHint(p,t){
+  if(p.y> -4||p.z> -714||p.z< -770||p.x<1570||p.x>=1770)return
+  const s=exhibits[Math.floor((p.x-1570)/50)]
+  const v=p.visit,d=Math.hypot(p.x-s.x,p.z-s.z)
+  const done=(v?.bunker||0)&(1<<s.i)
+  if(d>=2.85)return vaults[s.i]+' · 北牆 '+s.label+' '+Math.ceil(d)+' m'+(done?' · 已操作':'')
+  if(!done)return 'E '+s.label
+  const active=v.rig===s.i
+  if(active&&s.i&&t-v.activated<3)return ['','樣本掃描中','沙盤推演中','渦輪升速中'][s.i]
+  const result=active&&v.alternate?s.second:s.first
+  const next=exhibits.find(q=>!(v.bunker&(1<<q.i)))
+  return (active?result:'已操作')+' · E '+(s.i?'再試':'換裝')+' · '+(next?'出門往'+(next.i<s.i?'西':'東')+'到'+vaults[next.i]:'四室完成')
+}
 export const postMap=[
   ...post.gates.map((z,i)=>({x:1506,z,name:i?'東衛基地 · 南門':'東衛基地 · 北門'})),
   {x:1670,z:-650,name:'地下地堡入口',use:vaults.join(' · ')},
@@ -94,7 +117,9 @@ export function buildPost({road,solid,decor}){
   }
   art('portal',1670,-650,'地堡入口  B1')
   for(const [i,name] of vaults.entries()){
-    const x=1595+i*50
+    const {x,label}=exhibits[i]
+    block(x,-767.7,8,2.4,4.55,steel,-6).hidden=true
+    art('console',x,-767.7,label,-6,{i})
     if(i)block(x-25,-742,.8,56,5,steel,-6)
     for(const d of [-1,1])block(x+15*d,-714,20,1,5,steel,-6)
     for(const dx of [-16,16])for(const z of [-753,-736]){

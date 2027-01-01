@@ -19,6 +19,13 @@ export function playVenue(w,p,s){
     if(vendor)vendor._.handoff=t+1.45
   }
   switch(s.activity){
+    case 'bunker':{
+      const v=p.visit,bit=1<<s.i,bunker=(v?.bunker||0)|bit
+      if(s.i&&v?.rig===s.i&&t-v.activated<3)return
+      record({bunker,rig:s.i,activated:t,alternate:v?.rig===s.i&&!v.alternate})
+      if(bunker===15&&!v?.postTour)stamp('postTour','東衛地堡四室')
+      return
+    }
     case 'tea':
       if(!p.visit?.bouquet&&!p.visit?.tea){record({tea:true});handoff()}
       return

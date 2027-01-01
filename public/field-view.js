@@ -1,3 +1,4 @@
+import {exhibits} from './east-post.js'
 import {drainDepth} from './lab-passages.js'
 import {starPath,wingPose,wingCrosswind} from './trail-stops.js'
 import {terrain} from './world-regions.js'
@@ -79,6 +80,58 @@ function surveyPort(centre,bay,fade,height,t,progress,escape,rims,walls,shoal,be
     for(let i=0;i<3;i++)rims.add(x+.23*Math.sin(q*11+i),height-3+6*q+i*.49,63.64,.055,.084,.07,0,0x7491b4)
   }
 }
+// Only the local gallery is animated. The cabinets and floor guides live in
+// the static sector batch. Moving parts reuse the existing instance pools.
+export function galleryDisplay(v,t,eye,{crates,rims}){
+  if(eye.y>0||eye.z> -704||eye.z< -773||eye.x<1566||eye.x>1774)return
+  const s=exhibits[Math.floor((eye.x-1570)/50)]
+  if(!s)return
+  const {i,x}=s,y=-3.76,z=-767.16,on=v?.rig===i
+  const age=on?Math.max(0,t-v.activated):0,k=Math.min(1,age/3)
+  const flip=on&&v.alternate?-1:1
+  const c=on?(flip>0?0x63f7ff:0xffad40):0x33536a
+  for(let j=0;j<4;j++)rims.add(x+(j-1.5)*.38,-5.18,z+.68,.25,.085,.04,0,v?.bunker&(1<<j)?0x8dfba8:0x324355)
+  if(i===0){
+    const shift=on?Math.min(1,age*1.6):0
+    for(const side of [-1,1]){
+      const u=x+side*(2.86-1.58*shift)
+      if(flip>0){
+        for(let j=0;j<3;j++)crates.add(u,y+.61-j*.61,z,1.08,.52,.37,0,j===1?0xce7639:0x8999a8,side*.14)
+      }else{
+        crates.add(u,y,z,.34,1.8,.26,0,0x8999a8)
+        rims.add(u,y+.86,z+.16,.62,.32,.1,0,c)
+      }
+      rims.add(x+side*.41,y+.36,z,.64,.16,.1,0,c)
+    }
+  }else if(i===1&&on){
+    const h=y-1.05+2.12*(1-Math.abs(2*k-1))
+    if(k<1)rims.add(x,h,z,3.54,.07,.86,0,c)
+    for(let j=0;j<Math.floor(16*k);j++){
+      const a=j*.44
+      rims.add(x+flip*.78*Math.cos(a),-4.82+j*.13,-767.7+flip*.67*Math.sin(a),.25,.14,.22,0,c)
+    }
+  }else if(i===2&&on){
+    for(let j=0;j<19;j++){
+      const u=j/18
+      if(u>k)break
+      rims.add(x+flip*(u-.5)*5.6,y+.49*Math.sin(u*6.28),z-.5,.19,.15,.12,0,c)
+    }
+    for(let j=0;j<3;j++){
+      const u=x+flip*(-2.25+4.5*k-j*.47)
+      crates.add(u,-4.88,z,.42,.24,.4,0,0xc99252)
+      rims.add(u,-4.69,z,.24,.12,.18,0,c)
+    }
+  }else if(i===3){
+    const a=flip*(age<3?age*age:6*age-9)
+    for(let j=0;j<12;j++){
+      const b=a+j*Math.PI/6
+      crates.add(x+.67*Math.cos(b),y+.67*Math.sin(b),z,.75,.16,.21,0,0x8999a8,b+.28)
+    }
+    rims.add(x,y,z,.47,.47,.29,0,c)
+    for(const side of [-1,1])for(let j=0;j<Math.floor(6*k);j++)
+      rims.add(x+side*(1.8+.27*j),y,z,.13,1.28,.13,0,c)
+  }
+}
 export function fieldView(scene,camera){
   const pose=new T.Object3D(),color=new T.Color()
   const fieldFrustum=new T.Frustum(),clip=new T.Matrix4(),volume=new T.Box3()
@@ -124,6 +177,7 @@ export function fieldView(scene,camera){
     for(const {mesh}of list)mesh.count=0
     let frustumReady=false
     const eye=camera.position
+    if(eye.y<0)galleryDisplay(state?.players?.get(selfId)?.visit,t,eye,{crates,rims})
     if(Math.abs(eye.x-1628)<800&&Math.abs(eye.z+1444)<800){
       const ship=state?.craft?.get?.('cclassified')
       const open=ship?.startEnd&&Math.abs(ship.x-1628)<15&&Math.abs(ship.z+1444)<15?

@@ -104,6 +104,42 @@ export function postArt({part,x,y,z,w,d,h,label,i},{box,detail,light,round,panel
       for(const k of [-15,0,15])light(x+k,-1.24,z+15,10,.12,.55,c)
       break
     }
+    case 'console':{
+      const c=[orange,cyan,0xe58e70,0x9affa0][i]
+      box(x,y+.47,z,8,.94,2.4,black)
+      box(x,y+2.62,z-1.05,8,3.86,.3,steel)
+      box(x,y+2.3,z-.85,7.65,2.58,.12,black)
+      panel(x,y+4,z+.03,6.7,.94,label,0,'gold')
+      for(const s of sides){
+        box(x+s*3.73,y+2.58,z,.52,3.76,2.4,steel)
+        light(x+s*3.73,y+2.32,z+1.22,.14,2.48,.04,c)
+        for(let j=0;j<7;j++)detail(x+s*(.42+.42*j),y+.56,z+1.22,.3,.13,.04,j%2?steel:c)
+      }
+      for(let j=1;j<=8;j++)light(x,y+.027,z+1.5+j*5.8,.2,.032,1.1,c)
+      if(i===0){
+        for(const s of sides)for(let j=0;j<3;j++)box(x+s*(1.31+.14*j),y+1.41+j*.67,z,.61,.56,.82,steel)
+        box(x,y+2.17,z,1.8,2.22,.62,steel)
+      }else if(i===1){
+        for(const h of [1,3.34])round(x,y+h,z,2.2,.16,2.2,steel)
+        for(let j=0;j<16;j++){
+          const a=j*.44
+          for(const s of sides)box(x+s*.78*Math.cos(a),y+1.18+j*.13,z+s*.67*Math.sin(a),.18,.115,.16,cyan)
+        }
+      }else if(i===2){
+        for(let j=-5;j<=5;j++){
+          const h=.6+Math.cos(j*1.7)*.34
+          box(x+j*.59,y+1.18+h/2,z-.44,.54,h,.46,0x787858)
+        }
+        for(let j=-3;j<=3;j++)detail(x+j*.82,y+2.4,z-.71,.025,2.22,.05,steel)
+      }else{
+        for(let j=0;j<32;j++){
+          const a=j*pi/16
+          box(x+1.21*Math.sin(a),y+2.24+1.21*Math.cos(a),z,.24,.24,.86,steel)
+        }
+        for(const s of sides)for(let j=0;j<6;j++)box(x+s*(1.8+.27*j),y+2.17,z,.17,1.5,.75,steel)
+      }
+      break
+    }
     case 'rack':
       for(let j=-4;j<=4;j+=2){
         // Alternate cutaways with the existing reference display on each plinth.
