@@ -119,20 +119,30 @@ test('East Guard: four independent rooms, actual E actions, local animated exhib
 
 test('all 16 side displays offer optional clues without claiming a player loadout or blocking the lane',async()=>{
   const {postArt}=await import('../public/east-post-art.js')
-  const {galleryNotes}=await import('../public/east-post.js')
+  const {galleryRecord}=await import('../public/east-post.js')
+  const captions=new Set(),notes=new Set(),profiles=new Set()
   for(const {x,i} of exhibits){
     for(const z of [-736,-753])for(const side of [-1,1]){
       const p={x:x+side*12,z,y:-6,hp:100}
       assert.ok(moveBody(p,0,0,.48,1.75))
       assert.match(exhibitHint(p,0),/展品筆記.*北牆/)
       assert.equal(stopAt(p),undefined)
-      const label=galleryNotes[i][z===-736?0:1],panels=[]
-      const part=(u,h,v)=>assert.ok(Number.isFinite(u+h+v)&&Math.abs(u-x)>=13.45)
+      const [label,note]=galleryRecord(i,side,z),panels=[],profile=[]
+      captions.add(label);notes.add(note)
+      assert.ok(exhibitHint(p,0).includes(note))
+      const part=(u,h,v,w,height,d)=>{
+        assert.ok(Number.isFinite(u+h+v)&&Math.abs(u-x)-w/2>=13.45)
+        assert.ok(Math.abs(v-z)+d/2<=5&&h+height/2< -1)
+        profile.push([v-z,h,d,height].map(a=>a.toFixed(2)))
+      }
       postArt({part:'rack',x:x+side*16,z,y:-6,i,side,label},{box:part,light:part,detail:part,round:part,panel:(...args)=>panels.push(args)})
+      profiles.add(JSON.stringify(profile))
+      assert.ok(Math.max(...profile.map(a=>+a[0]))-Math.min(...profile.map(a=>+a[0]))>5)
       assert.equal(panels[0][5],label)
       assert.equal(Math.sin(panels[0][6]),-side)
     }
   }
+  for(const set of [captions,notes,profiles])assert.equal(set.size,16)
   const p={...exhibits[0]}
   assert.match(exhibitHint(p,0),/切換配裝展示/)
   p.visit={rig:0,bunker:1,activated:0}

@@ -178,89 +178,87 @@ export function postArt({part,x,y,z,w,d,h,label,i,side},{box,detail,light,round,
       const base=y+1.18,second=z===-753
       panel(x-side*2.52,y+.62,z,4.62,.87,label,-side*pi/2,'gold')
       for(const n of sides)light(u,y+1.19,z+n*3.92,.22,.05,1.57,c)
-      // Replace the repeated central prop inside each existing plinth.
-      if(i===0){
-        box(x,base+.12,z,4.3,.24,1.52,black)
+      // The aisle runs along Z. Spread sections along that visible axis,
+      // with the bright edge toward the visitor instead of behind the body.
+      const east=side>0,amber=0xffad42,red=0xff6546
+      const part=(a,b,w,h,color,d=.58,f=1,draw=box)=>
+        draw(x-side*f,base+b,z+a,d,h,w,color)
+      const line=(a,b,w,h,color=c,f=1.42)=>part(a,b,w,h,color,.075,f,light)
+      function ring(a,b,r,color,f=1.22,n=20){
+        for(let j=0;j<n;j++){
+          const angle=j*2*pi/n
+          part(a+r*Math.cos(angle),b+r*Math.sin(angle),r*5/n,r*5/n,color,.25,f)
+        }
+      }
+      if(i===0&&!second){
         for(let j=-2;j<=2;j++){
-          const a=x+.82*j
-          if(second){
-            round(a,base+.48,z,.56,.52,.56,steel)
-            round(a,base+.78,z,.41,.1,.41,j%2?cyan:white)
-          }else{
-            box(a,base+.61,z,.31,.79,1.23,steel)
-            light(a,base+1.04,z,.32,.07,1.18,c)
+          const damaged=east&&Math.abs(j)<2,h=damaged?(j===0?.55:1.28):2.14-.19*Math.abs(j)
+          part(j*1.41,1.09,1.27,2.18,steel,.23,.42)
+          line(j*1.41,2.12,1.22,.11,cyan,.58)
+          part(j*1.41,h/2,1.12,h,damaged?0x8a482d:0xb66029,.38,1)
+          line(j*1.41,h-.09,1.02,.11,damaged?red:amber)
+          if(damaged)for(let k=0;k<3;k++)part(j*1.41+(k-1)*.34,h+.08,.22,.16+(j+k+2)%3*.14,orange,.3,1)
+        }
+      }else if(i===0){
+        for(const a of (east?[-1.53,1.53]:[-2.44,0,2.44])){
+          const r=east?.96:.78+a*.09
+          part(a,.52,.29,1.04,steel)
+          if(east)part(a,1.33,2.36,2.04,steel,1,.52)
+          ring(a,1.33,r,east?white:orange)
+          line(a,1.33,east?.7:.19,east?.7:.19,cyan)
+        }
+        if(!east)line(0,1.33,6.83,.053,cyan)
+      }else if(i===1&&!second){
+        for(let j=-1;j<=1;j++){
+          const a=j*2.5,h=east?1.85+.66*j:2.23
+          for(const b of [.14,h])round(x-side,base+b,z+a,1.48,.24,1.48,steel)
+          for(const n of sides){
+            part(a+n*.61,h/2,.1,h,white)
+            if(east)for(let k=0;k<5;k++)line(a+n*k*.097,h*(.26+k*(n>0?.15:.095)),.19,.18,n>0?cyan:amber)
+          }
+          if(!east){
+            part(a,.49,.78,.61,0x39647d)
+            if(!j)for(let k=0;k<4;k++)line(a,.85+k*.27,.51-k*.08,.14,cyan)
           }
         }
       }else if(i===1){
-        for(let j=-1;j<=1;j++){
-          const a=x+j*1.38
-          round(a,base+.32,z,1.12,.64,1.12,steel)
-          round(a,base+.68,z,.92,.08,.92,cyan)
-          for(let k=0;k<7;k++){
-            const b=k*.93
-            detail(a+.28*Math.cos(b),base+.88+k*.18,z+.28*Math.sin(b),.32,.17,.25,second?white:0x517ec1)
+        // Two broadside strands with opposite depth and different light colours.
+        for(const a of [-3.64,3.64])part(a,1.26,.22,2.52,steel)
+        for(let j=-12;j<=12;j++){
+          const a=j*.28,b=j*.46
+          if(j%2===0)part(a,1.29,.061,.1+1.76*Math.abs(Math.cos(b)),steel,.1,.88)
+          for(const n of sides){
+            const marked=east&&n>0&&(j===0||Math.abs(j)===7),r=marked?.46:.215
+            line(a,1.29+n*.88*Math.cos(b),r,r,marked?amber:n>0?cyan:white,1.4+n*.36*Math.sin(b))
           }
         }
       }else if(i===2){
-        box(x,base+.12,z,4.35,.24,1.65,0x5f7057)
-        for(let j=-4;j<=4;j++){
-          const a=x+j*.46
-          light(a,base+.27,z+.43*Math.sin(j*.77),.32,.055,.18,c)
-          if(j%2===0)box(a,base+.37,z+(second?-.56:.56),.38,.23,.24,black)
+        for(let j=-7;j<=7;j++){
+          const a=j*.47,h=.42+.15*Math.abs(j)+(east?.19:.3)*Math.cos(j)
+          part(a,h/2,.45,h,0x798368,.77,.49)
+          const b=second?1.61+(east?.73:-.58)*Math.sin(j*.55):1.27+.13*Math.abs(j)
+          if(!second&&!east&&j>0)continue
+          line(a,b,.38,.14,!second&&!east&&j===0?red:second&&!east?amber:cyan)
+          if(second&&j%3===0)part(a,b-.25,.39,.25,white,.51,1.08)
         }
+        if(east&&!second)for(let j=0;j<6;j++)part(j*.74-1.74,.26+(j%2)*.2,.67,.52+(j%2)*.4,orange,.64,1.53)
+        if(!east&&!second)for(const n of sides)for(let j=-2;j<=2;j++)line(j*.18,1.27+n*j*.18,.17,.17,red,1.62)
+      }else if(!second){
+        for(let j=0;j<(east?8:3);j++){
+          const a=east?-3.08+1.08*j-.033*j*j:-2.27+2.27*j,h=east?2.3-.11*j:2.56-.67*j
+          part(a,1.38,east?.29:1.88,h,steel,.89)
+          for(const n of sides)line(a,1.38+n*(h/2-.08),east?.26:1.86,.12,east?amber:cyan,1.51)
+        }
+        if(!east)for(let j=-3;j<=3;j++)line(j,1.38,.82,.084,white,1.6)
       }else{
-        for(let j=-5;j<=5;j++){
-          const a=x+j*.39
-          box(a,base+.75,z,.31,1.47,second?.46:1.21,j%2?steel:black)
-          light(a,base+1.53,z,.27,.12,.71,c)
-        }
-        for(const n of sides)box(x,base+.38,z+n*.76,4.42,.17,.17,orange)
-      }
-      for(let j=-4;j<=4;j+=2){
-        if(!j)continue
-        // Alternate cutaways with the existing reference display on each plinth.
-        if(Math.abs(j)===2){
-          const h=y+1.15,b=z+j
-          if(i===0){
-            for(const k of [-1,0,1]){
-              round(x+k*.84,h+.88,b,.48,1.76,.48,steel)
-              round(x+k*.84,h+1.8,b,.47,.19,.47,orange)
-              round(x+k*.84,h+2.06,b,.28,.34,.28,black)
-            }
-          }else if(i===1){
-            for(const s of sides)box(x+s*1.45,h+1.17,b,.24,2.34,.9,steel)
-            for(let k=-3;k<=3;k++){
-              const a=k*1.1
-              light(x+.61*Math.sin(a),h+1.15+k*.26,b+.38*Math.cos(a),.31,.19,.3,cyan)
-              detail(x,h+1.15+k*.26,b,2.6,.04,.06,white)
-            }
-          }else if(i===2){
-            box(x,h+.62,b,2.9,.36,1.15,0x848159)
-            for(const s of sides)for(const k of [-1,0,1])box(x+k*1.25,h+.95,b+s*.39,.18,.64,.18,black)
-            box(x,h+1.33,b,3.02,.14,1.29,0x77886b)
-            box(x-.42,h+1.44,b,.93,.09,.76,white)
-          }else{
-            for(let k=-5;k<=5;k++){
-              round(x,h+1.17+k*.19,b,k%2?1.45:1.67,.15,1.45,k%2?steel:orange)
-            }
-            for(const s of sides)light(x+s*1.19,h+1.16,b,.19,2.29,.19,cyan)
+        const r=east?.96:1.23
+        for(const a of (east?[-1.72,1.72]:[0])){
+          ring(a,1.4,r,white,.98,28)
+          line(a,1.4,.43,.43,east?amber:cyan)
+          for(let j=0;j<9;j++)for(let k=1;k<=3;k++){
+            const angle=j*2*pi/9+side*k*.16
+            line(a+Math.cos(angle)*k*r*.26,1.4+Math.sin(angle)*k*r*.26,.26,.26,east?amber:cyan)
           }
-          continue
-        }
-        if(i===0){
-          box(x,y+1.82,z+j,3.7,.47,1,steel)
-          detail(x,y+2.13,z+j,3.2,.21,.22,black)
-          detail(x+1,y+2.26,z+j,.36,.26,.29,orange)
-        }else if(i===1){
-          round(x,y+2.2,z+j,1.38,2,1.38,0x277385)
-          for(const k of [1.3,3.21])round(x,y+k,z+j,1.6,.2,1.6,cyan)
-        }else if(i===2){
-          box(x,y+1.55,z+j,2.8,.5,1.38,0x58643a)
-          box(x,y+2,z+j,1.3,.62,1.15,0x83966c)
-          box(x+1.12,y+2,z+j,2,.15,.18,black)
-        }else{
-          box(x,y+2.1,z+j,3,1.7,1.1,steel)
-          light(x,y+2.24,z+j+.58,2.42,.91,.08,0x56b69c)
         }
       }
       break

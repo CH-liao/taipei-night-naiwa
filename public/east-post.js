@@ -7,12 +7,31 @@ export const exhibits=[
   ['推演戰役','車隊突破河谷','側翼包抄完成'],
   ['測試引擎','渦輪升速','推力校準完成']
 ].map(([label,first,second],i)=>({activity:'bunker',i,label,first,second,x:1595+50*i,y:-6,z:-763.6}))
-export const galleryNotes=[
-  ['護甲拆解','偵察模組','橘色護板可拆卸，北牆展示台能切換偵察鏡組'],
-  ['深海採樣','螺旋觀測','深海樣本有兩條發光鏈，北牆掃描台可分別追蹤'],
-  ['河谷突圍','側翼包抄','車隊從河谷分兵，北牆沙盤可重播兩條路線'],
-  ['進氣測試','推力校準','渦輪升速後兩側燈條亮起，北牆可測試反轉']
+// Ordered south-west, south-east, north-west, north-east in each room.
+const records=[
+  [
+    ['分層護甲','橘色外板與內襯分離，北牆可看合攏後的配裝'],
+    ['受損剖面','外板已破，亮色內襯仍完整，對照北牆的破障護甲'],
+    ['鏡組拆件','三片鏡片共用一條光軸，北牆可看裝配位置'],
+    ['偵察模組','雙鏡頭取代兩肩護板，北牆再按一次可切換展示']
+  ],[
+    ['深海採樣','三支採樣筒中只有中間有光，北牆可掃描這份樣本'],
+    ['分離培養','同一株分出高低兩枝，北牆可查發光位置'],
+    ['雙鏈觀測','青白兩鏈在交會處前後錯開，北牆可逐點掃描'],
+    ['活性節點','琥珀色標出活性節點，北牆再掃一次可追蹤另一鏈']
+  ],[
+    ['河谷受阻','山口的紅色斷點標出原路中斷處，北牆可看改道'],
+    ['補給轉運','物資沿支線轉運，北牆沙盤會標出車隊出發端'],
+    ['河谷突圍','沿橘色信標穿過低谷，北牆可重播車隊路線'],
+    ['側翼包抄','側翼從對岸折返，北牆再按一次可反向推演']
+  ],[
+    ['進氣截面','冷流經三段逐漸收窄的管道，北牆可測試升速'],
+    ['壓縮機組','葉盤間距往出口縮短，北牆轉速隨測試時間上升'],
+    ['正轉葉輪','順著青色葉尖觀察扇葉傾角，北牆可啟動渦輪'],
+    ['反轉葉片','橘色葉尖朝相反方向，北牆再測一次可切換反轉']
+  ]
 ]
+export const galleryRecord=(room,side,z)=>records[room][(z< -744.5?2:0)+(side>0?1:0)]
 export function exhibitAt(p){
   if(p.z< -760.75&&p.z> -766.5&&Math.abs(p.y+6)<1.1)
     return exhibits.find(s=>Math.hypot(s.x-p.x,s.z-p.z)<2.85)
@@ -23,7 +42,7 @@ export function exhibitHint(p,t){
   const v=p.visit,d=Math.hypot(p.x-s.x,p.z-s.z)
   const done=(v?.bunker||0)&(1<<s.i)
   if(Math.abs(Math.abs(p.x-s.x)-12)<1.6&&Math.min(Math.abs(p.z+736),Math.abs(p.z+753))<3.4)
-    return '展品筆記 · '+galleryNotes[s.i][2]
+    return '展品筆記 · '+galleryRecord(s.i,p.x-s.x,p.z)[1]
   if(d>=2.85)return vaults[s.i]+' · 北牆 '+s.label+' '+Math.ceil(d)+' m'+(done?' · 已操作':'')
   if(!done)return 'E '+s.label
   const active=v.rig===s.i
@@ -132,7 +151,7 @@ export function buildPost({road,solid,decor}){
     for(const d of [-1,1])block(x+15*d,-714,20,1,5,steel,-6)
     for(const dx of [-16,16])for(const z of [-753,-736]){
       block(x+dx,z,5,10,1.15,blue,-6)
-      art('rack',x+dx,z,galleryNotes[i][z===-736?0:1],-6,{i,side:Math.sign(dx)})
+      art('rack',x+dx,z,galleryRecord(i,dx,z)[0],-6,{i,side:Math.sign(dx)})
     }
     art('vault',x,-714,name,-6,{i})
   }
