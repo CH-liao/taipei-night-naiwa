@@ -1,5 +1,6 @@
 // Small static landmarks. Place actual obstacles before seeding the forest.
 // No new entity types or per-frame searches in the simulation.
+import {ledges} from './world-coast.js'
 export function districts({add,art,terrain,site,island,solids,crossesRoad,decor}){
   function fixture(part,x,z,w,d,h,label){
     const y=terrain(x,z)
@@ -144,7 +145,15 @@ export function landscape(a,{box,detail,round,quad,arc,panel,light,tri,beam}){
       return
     }
     case 'islandPaths':
-      // Sloping stone revetment around the rectangular navigable boundary.
+      for(const e of ledges)if(e.reach){
+        box(e.x,-.48,e.z,e.reach,.96,12,0x766f61)
+        for(let i=-2;i<=2;i++){
+          const u=e.x+e.sign*(e.reach/2-.41)
+          round(u,-.21,e.z+i*2.25,.94,.56,2.31,i%2?0x595a54:0x655f51)
+          detail(u,-.015,e.z+i*2.25,.71,.078,1.32,0x484e43)
+        }
+      }
+      // Sloping stone revetment with two flat landing aprons.
       for(const s of sides)for(let j=-6;j<6;j++){
         for(const east of [false,true]){
           const at=(k,edge)=>{

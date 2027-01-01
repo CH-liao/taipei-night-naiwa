@@ -221,8 +221,18 @@ export function section(source,start,end){
 
 // Local X is the axle. Scale the unit tyre independently in width and radius.
 const rims=new Map()
-export function wheel(style){
-  if(rims.has(style))return rims.get(style)
+// Wheel face dimensions in tyre-radius units. Tuning changes the spoke
+// design but the hub and disc keep their vehicle-specific dimensions.
+const brakeFaces={
+  sedan:[.68,.22],patrol:[.81,.25],suv:[.72,.29],
+  sport:[.83,.21],apex:[.87,.19],rally:[.74,.25],gt:[.79,.23],
+  nova:[.76,.18],viper:[.84,.225],bike:[.62,.16],f1:[.76,.185],gt1:[.88,.205]
+}
+export function wheel(style,kind){
+  // The fleet taxi uses the same production chassis and brake assembly.
+  if(kind==='taxi')kind='sedan'
+  const key=brakeFaces[kind]?style+'-'+kind:style
+  if(rims.has(key))return rims.get(key)
   const m=parts(),{skin,face}=m
   const spokes={disc:6,split:5,turbine:7,rally:10,forged:5,offroad:6,classic:8,bike:5,mesh:7,blade:5,f1:10,gt1:9}[style]
   const slick=style==='f1'||style==='gt1'
@@ -261,13 +271,14 @@ export function wheel(style){
     ring(style==='blade'?0x474350:chrome,[[.469,lip+.01],[.515,lip-.018],[.46,lip-.051]])
     // Machined rotor and radial ventilation in the existing ring budget.
     const rotor=slick||style==='blade'?0x313440:0x8993a0
+    const [fraction,hub]=brakeFaces[kind]??[1-.142/lip,.217],disc=lip*fraction
     skin(rotor,Array.from({length:29},(_,i)=>{
       const a=i*PI/14
-      return [[...coord(.349,.205,a),.36],[...coord(.35,lip-.142,a),i%2?.44:1.19],
-        [...coord(.325,lip-.132,a),.42]]
+      return [[...coord(.349,.205,a),.36],[...coord(.35,disc,a),i%2?.44:1.19],
+        [...coord(.325,disc+.01,a),.42]]
     }))
     ring(0x2b3240,[[.351,.302],[.355,.323]],20)
-    ring(dark,[[.458,0],[.516,.17],[.493,.217]],20)
+    ring(dark,[[.458,0],[.516,hub*.78],[.493,hub]],20)
     ring(style==='turbine'?red:style==='disc'?cyan:0x8f99ad,[[.518,.072],[.52,.096]],20)
     ring(chrome,[[.513,.096],[.521,.126]],16)
     ring(style==='disc'?cyan:style==='gt1'?0xd7a94f:style==='rally'?fill:0x596478,[[.516,lip-.038],[.517,lip-.016]])
@@ -297,6 +308,6 @@ export function wheel(style){
     }
   }
   const geo=m.finishMesh()
-  rims.set(style,geo)
+  rims.set(key,geo)
   return geo
 }

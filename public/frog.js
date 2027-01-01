@@ -442,7 +442,7 @@ export function makeFrog(role, variant = 0, job) {
     riding = near = mesh.castShadow = false
     mesh.geometry = model(costume,false)
   }
-  root.userData.update = (s, time, dt, distance = 0) => {
+  root.userData.update = (s, time, dt, distance = 0, entry, clock, cars) => {
     const close = distance < (near ? 20 : 17)
     if (near !== close||form!==s.form) {
       form=s.form
@@ -588,7 +588,7 @@ export function makeFrog(role, variant = 0, job) {
       if (name==='bag') object.rotateX(.116*sin(t*7.4))
       if (name==='drink') object.rotateX(-.7*p.sip)
     }
-    fall.update(s,near?dt:elapsed,distance)
+    fall.update(s,near?dt:elapsed,distance,cars)
   }
   root.userData.update({ action: 'idle', variant }, 0, 0, 99)
   root.userData.resetPose()

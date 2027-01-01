@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {reefs} from './world-coast.js'
 import {roofs} from './weather.js'
 import {buildings,shops,arcades,piers,warehouse,benches,garage,airport,water as waterways,outskirts,venues,busStops,marketRows} from './map.js'
 
@@ -433,6 +434,11 @@ export function riverside(bank,noise,random) {
           vec2 local=uv-vec2(-1392.,850.);
           vec2 isle=abs(local)-vec2(48.,72.);
           float gap=length(max(isle,vec2(0.)));
+          float row=floor((local.y+72.)/12.);
+          if(local.x>0.)row=11.-row;
+          float reach=0.;
+          ${reefs.map((r,i)=>r?'if(row=='+i+'.)reach='+r+'.;':'').join('')}
+          gap=length(max(isle-vec2(reach,0.),vec2(0.)));
           float shelf=clamp(6.+2.1*sin(uv.x*.28+uv.y*.21)+1.9*cos(uv.y*.5)+d.x*2.,1.,11.);
           shelf*=.16+.84*smoothstep(8.,29.,abs(local.y));
           bankGap=min(bankGap,gap);

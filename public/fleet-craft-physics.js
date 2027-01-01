@@ -161,14 +161,14 @@ function sail(v,s,h,vertical,power,pace,load,ascent,thrust){
   if(yacht)v.swell=((v.swell||0)+h*1.248)%(2*PI)
   const wave=swell(v,s,yacht?.021:light?.119:.081)
   const planing=pace*pace*(light?.15:yacht?.012:.092)
-  const heave=planing+wave.heave
+  const heave=planing+wave.support
   // The hull follows a damped water spring. When a fast hull leaves the
   // crest, the spring no longer pulls it down and gravity takes over.
   const y=v.y-river.y
   const lift=(heave-y)*(yacht?13:83)-v.vy*(yacht?5:7)
   v.vy+=clamp(lift,-9.81,22)*h
-  v.pitch=damp(v.pitch,(yacht?.018:.086)*pace+.039*load+.024*v.vy+wave.pitch*.68,yacht?1.7:6,h)
-  return wave.bank*.74
+  v.pitch=damp(v.pitch,(yacht?.018:.086)*pace+.039*load+.024*v.vy+wave.pitch*.68+wave.trim*.18,yacht?1.7:6,h)
+  return wave.bank*.74+wave.roll*.16
 }
 
 export function marineHeight(v,h,onImpact){

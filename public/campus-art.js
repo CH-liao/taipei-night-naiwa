@@ -13,6 +13,15 @@ const slateRoof=0x48645c
 function facade({b,tile,label,side},{bays,box,light,panel,beam,detail}){
   const {x,z,w,d,h,base}=b,brick=tile===56
   const top=base+h,tint=brick?0xffede1:0xf1ffff
+  if(brick&&w>6&&h>4&&side){
+    const az=z+side*(d/2+.128)
+    for(const sign of sides){
+      const u=x+sign*(w/2-.62)
+      for(let k=0;k<7;k++)detail(u,.26+k*.46,az,.58,.103,.18,k%2?stone:0xb78c67)
+      detail(u,3.26,az,.85,.2,.3,stone)
+      light(u,3.09,az+side*.16,.37,.079,.074,gold)
+    }
+  }
   if(b.ntuLibrary){
     // Separate the four lower library levels with horizontal stone belts.
     for(let i=1;i<=4;i++)for(const s of sides){

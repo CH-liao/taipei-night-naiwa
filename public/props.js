@@ -1,7 +1,7 @@
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import {parts} from './coach.js'
-import {curbs,streetProps} from './roadside.js'
+import {curbs,streetProps,roadFixtures} from './roadside.js'
 
 function cone(){
   const m=parts()
@@ -112,10 +112,16 @@ function streetside(kind){
 // motion and settled objects and removals restore the authored transforms.
 export function buildRoadside(scene){
   const o=new T.Object3D()
-  const plates=new T.InstancedMesh(new T.CylinderGeometry(.45,.46,.022,24),new T.MeshPhongMaterial({color:0x48484b,shininess:42}),20)
+  const {plates:regional}=roadFixtures()
+  const plates=new T.InstancedMesh(new T.CylinderGeometry(.45,.46,.022,24),new T.MeshPhongMaterial({color:0x48484b,shininess:42}),20+regional.length)
   let index=0
   for(let i=-2;i<=2;i++)for(let j=-2;j<=1;j++){
     o.position.set(i*48+3.16,.019,j*48+17.2)
+    o.updateMatrix()
+    plates.setMatrixAt(index++,o.matrix)
+  }
+  for(const p of regional){
+    o.position.set(p.x,.026,p.z)
     o.updateMatrix()
     plates.setMatrixAt(index++,o.matrix)
   }

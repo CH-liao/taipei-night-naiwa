@@ -27,6 +27,7 @@ function fold(model,dst,damage){
     const [u,h,f]=pivot
     for(const section of [stalk,glass])for(const i of section){
       const j=3*i,x=p[j]-u,y=p[j+1]-h,z=p[j+2]-f
+      if(force>.86){p[j]=u;p[j+1]=h;p[j+2]=f;continue}
       const edge=x*a+z*b
       p[j]=u+edge*r-y*t
       p[j+1]=h+edge*t+y*r

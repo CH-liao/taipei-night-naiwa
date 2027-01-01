@@ -88,6 +88,12 @@ export function dentCraft(v,point,lost){
     const x=(dx*c-dz*s)/spec.w,z=(dx*s+dz*c)/spec.d
     side=abs(z)>=abs(x)?z<0?'rear':'front':x<0?'left':'right'
   }
+  if(point&&(helicopter(v.kind)||fixedWing(v.kind))){
+    const aft=side==='rear',rotary=helicopter(v.kind)
+    const part=rotary?(aft?'tailRotor':point.y-v.y>spec.height*.63?'rotor':null):
+      aft?'tail':side==='front'?null:side
+    if(part)v.airDamage={...v.airDamage,[part]:min(1,(v.airDamage?.[part]||0)+lost*3/spec.hp)}
+  }
   v.damage={...v.damage,[side]:min(1,(v.damage?.[side]||0)+lost*2/spec.hp)}
 }
 
@@ -199,14 +205,21 @@ function controls(v, input, dt, ceiling, surface) {
   const load = clamp((v.speed-old)/(drive*dt),-1,1)
   // Port and starboard trim is independent of fore/aft wave loading.
   const wave=boat?waveSlope(v,craftStats.boat,.07*pace):null
-  const pitch = boat ? .076*speed + .035*load + wave.pitch : jet ? atan2(v.vy,max(20,v.speed)) :
+  if(boat&&pace>.01)v.heave=(v.heave||0)+(wave.support-(v.heave||0))*(1-Math.exp(-dt*8))
+  else if(boat&&v.heave)v.heave=0
+  const pitch = boat ? .076*speed + .035*load + wave.pitch+wave.trim*.19 : jet ? atan2(v.vy,max(20,v.speed)) :
     saucer||v.kind==='heli'?0:
     (i.flight&&vertical?.26*vertical-.025*speed:-.13*speed) + .006*v.vy - (light ? .038 : .055)*load
   const bank = strafe?-.22*v.steer:-v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
   const tilt = v.kind==='skyfort'&&v._.padActive?0:boat ? 1 : v.grounded ? 0 : clamp((v.y-surface)/2,0,1)
   v.pitch = settle(v.pitch,pitch*tilt,1.1,boat ? .13 : .09,dt)
   if(roll)v.bank=wrap(v.bank-clamp(turn,-1,1)*3.5*dt)
-  else v.bank=settle(v.bank,bank*tilt+(wave?.bank||0),jet&&abs(v.bank)>.67?3.5:1.8,light?.13:.19,dt)
+  else{
+    // At full planing speed the skegs stabilise roll. Bow and stern still
+    // follow the swell, and steering heel stays independent of the waves.
+    const heel=wave?(wave.bank+wave.roll*.18)*clamp((1-pace)*3,0,1):0
+    v.bank=settle(v.bank,bank*tilt+heel,jet&&abs(v.bank)>.67?3.5:1.8,light?.13:.19,dt)
+  }
   if(boat&&!turn&&!v.spin&&abs(v.bank)<.001)v.bank=0
 }
 
@@ -515,6 +528,15 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
         v.bank+=side*h*loss*.29
         v.lateral+=side*h*loss*1.5
       }
+    }
+    if(v.airDamage&&!v.grounded&&!boat&&!v.roll){
+      const {rotor=0,tailRotor=0,tail=0,left=0,right=0}=v.airDamage
+      const flow=min(1,abs(v.speed)/38)
+      v.bank=clamp(v.bank+(right-left)*flow*.38*h,-1.52,1.52)
+      v.yaw=wrap(v.yaw+h*(tailRotor*.59+tail*.14*flow*sin(v.x*.09+v.z*.115)))
+      v.vy-=h*(rotor*9.2+flow*(left+right)*2.3)
+      if(rotor)v.rpm=max(0,v.rpm-h*.23*rotor)
+      if(tail)v.pitch+=tail*h*flow*.11
     }
     // Runway rotation leads the flight path. Integrate lift instead of
     // applying the full pull-up acceleration as soon as the wheels unload.

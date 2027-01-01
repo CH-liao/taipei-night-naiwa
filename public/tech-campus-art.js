@@ -253,6 +253,17 @@ function architecture(o,kit){
   const front=['s','tr','third','d3'].includes(id)?.87:.64
   const back=.38
   const volumes=o.volumes.map(b=>{
+    if(b.base===0){
+      const code=[...id].reduce((a,c)=>a*31+c.charCodeAt(0),0)>>>0
+      const face=b.z+side*(b.d/2-.091)
+      const accent=[0xe6c378,0xa0d9dc,0xddad92,0xc9d7bb][code%4]
+      for(const s of [-1,1]){
+        const edge=x+s*(b.w/2-.63)
+        for(let k=0;k<2+code%4;k++)
+          kit.detail(edge-s*k*.19,2.24,face,.104,4.36,.14,k%2?gunmetal:accent)
+        kit.light(edge,4.46,face,.14,.22,.18,accent)
+      }
+    }
     const body={...b,w:b.w-.76,d:b.d-front-back,z:b.z+side*(back-front)/2}
     kit.box(x,b.base+b.h/2,body.z,body.w,b.h,body.d,b.paint)
     // Stone plinth and cap follow the collision outline exactly.

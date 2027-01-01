@@ -10,7 +10,11 @@ const {atan2,hypot,cos,sin,min,max,abs,sqrt}=Math
 const world=new World(),p=world.add('drive','本機行程'),v=world.act(p.id,'callCraft','apex')
 const site=world.events.findLast(e=>e.type==='craftDelivery')
 Object.assign(p,{x:site.x,y:site.y,z:site.z,yaw:atan2(v.x-site.x,v.z-site.z)})
-world.act(p.id,'enter')
+function transfer(){
+  world.act(p.id,'enter')
+  for(let i=0;p.transfer&&i<Math.ceil(10/dt);i++)world.step(dt)
+}
+transfer()
 if(p.vehicle!==v.id)throw Error('Cannot enter')
 const route=[[v.x,v.z],[-48,-2],[-48,-96],[-75,-96],[-75,96],[192,96],[192,192],[672,192],
   [672,432],[-336,432],[-336,720],[-576,720],[-576,-480],[384,-480],[384,-672],[604,-672]]
@@ -43,7 +47,7 @@ while(t<270&&p.vehicle===v.id){
   if(dist()<best-.15){progress=t;best=dist()}
   if(t-progress>6)break
 }
-if(parked)world.act(p.id,'enter')
+if(parked)transfer()
 const result={route,checkpoints,areas:[...areas],peakSpeed:speed,maxY:height,impacts:stops,parked,exited:!p.vehicle,last:rows.at(-1)}
 mkdirSync('evidence/dynamics',{recursive:true})
 const file='evidence/dynamics/route-'+(process.argv[2]||'latest')

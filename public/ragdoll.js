@@ -1,6 +1,7 @@
 // Local position-based dynamics. World owns translation, injury and recovery;
 // the renderer solves inertia relative to that origin at a fixed frequency.
 import {Vector3 as V, Quaternion as Q, Matrix4} from 'three'
+import {carTop,roadSpecs} from './rules.js'
 import {ground,nearbyWalls} from './map.js'
 const h=1/90,{min,max,hypot,sin,cos}=Math
 const down=new V(0,-1,0),forward=new V(0,0,1),up=new V(0,1,0)
@@ -79,7 +80,7 @@ export function articulated(frog,angle,energy=1,part='chest'){
   let age=0,accumulator=0,quiet=0
   // Terrain is queried in world space, including raised decks. Do not
   // approximate a ramp by a single horizontal plane under the pelvis.
-  function step(root){
+  function step(root,near){
     const {x,y,z}=root.position,yaw=root.rotation.y,S=sin(yaw),C=cos(yaw)
     const walls=nearbyWalls(x,z,2)
     for(const p of nodes){
@@ -88,6 +89,28 @@ export function articulated(frog,angle,energy=1,part='chest'){
       p.x.add(diff);p.x.y-=12.4*h*h
       const X=x+C*p.x.x+S*p.x.z,Z=z-S*p.x.x+C*p.x.z
       p.floor=clamp(ground(X,Z,y)-y,-.75,.48)+p.r
+      if(near)for(const v of near){
+        const top=carTop(v,X,Z,p.r,true)-y+p.r
+        if(!Number.isFinite(top)||top<p.floor)continue
+        const c=cos(v.yaw),s=sin(v.yaw),spec=roadSpecs[v.kind]
+        const u=(X-v.x)*c-(Z-v.z)*s,w=(X-v.x)*s+(Z-v.z)*c
+        const across=spec.w*.5+p.r-Math.abs(u),along=spec.d*.5+p.r-Math.abs(w)
+        if(top-p.x.y<min(.38,min(across,along)+.17)){
+          // A sliding joint takes some tangential momentum from the bonnet.
+          p.floor=max(p.floor,min(top,p.x.y+.087))
+          const push=clamp(v.speed,-24,24)*h*.09
+          p.old.x+=(p.x.x-p.old.x)*.16-sin(v.yaw-yaw)*push
+          p.old.z+=(p.x.z-p.old.z)*.16-cos(v.yaw-yaw)*push
+        }else{
+          // Legs below the bumper separate horizontally before the torso
+          // lands on the upper panel. Bound each correction at narrow seams.
+          const dx=across<along?Math.sign(u)*min(.085,across):0
+          const dz=across<along?0:Math.sign(w)*min(.085,along)
+          const ax=dx*c+dz*s,az=dz*c-dx*s
+          const rx=C*ax-S*az,rz=S*ax+C*az
+          p.x.x+=rx;p.x.z+=rz;p.old.x+=rx*.87;p.old.z+=rz*.87
+        }
+      }
     }
     for(let iteration=0;iteration<6;iteration++){
       for(const edge of limits)constrain(...edge)
@@ -143,10 +166,16 @@ export function articulated(frog,angle,energy=1,part='chest'){
   }
   return {nodes,links,hip,chest,skull,limbs,
     get age(){return age},
-    advance(root,dt){
+    advance(root,dt,cars){
       if(age>=2.1||quiet>=14)return
       accumulator+=max(0,min(dt,.9))
-      while(accumulator>=h&&age<2.1&&quiet<14){step(root);accumulator-=h}
+      let near
+      if(cars)for(const v of cars.values()){
+        const r=(roadSpecs[v.kind]?.radius||0)+2.2
+        if(Math.abs(v.x-root.position.x)<r&&Math.abs(v.z-root.position.z)<r&&
+           Math.abs(v.y-root.position.y)<2.5)(near??=[]).push(v)
+      }
+      while(accumulator>=h&&age<2.1&&quiet<14){step(root,near);accumulator-=h}
     },
     orient(){
       frame(a.subVectors(r.socket.x,l.socket.x),b.subVectors(chest.x,hip.x),lower)
@@ -251,7 +280,7 @@ export function fallRig(root,rig){
   let sim
   const frog=!!rig.bones
   function reset(){sim=undefined}
-  function update(s,dt,distance=0){
+  function update(s,dt,distance=0,cars){
     const dead=s.hp===0,active=dead||s.tumble>0||s.crashRoll>0&&s.hit>0
     if(!active||s.vehicle||s.dragPose&&s.hp||s.transferPose||s.swimming||s.parachute||s.form==='egg'||distance>60){
       reset()
@@ -261,8 +290,8 @@ export function fallRig(root,rig){
     if(!sim||sim.dead!==dead||Math.abs(sim.dir-dir)>.8||age+.12<sim.last){
       sim=articulated(frog,dir,dead?1:.84+.28*(s.crashRoll||s.tumble),s.hitPart)
       Object.assign(sim,{dead,dir,rot:new Q(),bend:new Q()})
-      sim.advance(root,min(.86,age))
-    }else sim.advance(root,min(dt||0,.15))
+      sim.advance(root,min(.86,age),cars)
+    }else sim.advance(root,min(dt||0,.15),cars)
     sim.last=age
     sim.orient()
     const k=dead?min(1,sim.age*9):min(1,sim.age*11)*(s.tumble?min(1,s.tumble*3):min(1,s.hit*8))

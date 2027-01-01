@@ -1,9 +1,9 @@
-import {rifleTrace,coverHit} from './shot-path.js'
+import {barrierTrace,barrelBlock} from './shot-path.js'
 import {channelBounds,wetAt} from './world-coast.js'
 import {isGunner,gunPose,sightPivot,bombImpact} from './gunnery.js'
 import {hardpoints,hingeReach} from './mount-data.js'
 import {cornerDistance} from './sky-collision.js'
-import {isMelee,isGun,isSniper,scopePower} from './arsenal.js'
+import {isMelee,isGun,isSniper,scopePower,weapons} from './arsenal.js'
 import {stepSeconds,ticksPerPacket} from './sync.js'
 import {Vector3,Euler,Quaternion} from 'three'
 import {lowSeat} from './seat-posture.js'
@@ -936,11 +936,10 @@ export function sight(camera,rig,me,state,actors,point=new Vector3()){
   const {origin,dir}=rig
   const direct=isGun(me.weapon)||isMelee(me.weapon)&&rig.aim
   if(direct)actors??=collectActors(state)
-  let {target,end,part}=direct?rifleTrace(me.weapon,origin,dir,contactRange(me.weapon),
-    (o,d,l)=>traceScene(me,o,d,l,state.vehicles.values(),actors,state.craft,state.poles)):
+  const obstruction=direct&&isGun(me.weapon)&&barrelBlock(me,origin,state.poles)
+  let {target,end,part}=direct?obstruction||barrierTrace(me.weapon,origin,dir,contactRange(me.weapon),
+    (o,d,l)=>traceScene(me,o,d,l,state.vehicles.values(),actors,state.craft,state.poles),isGun(me.weapon)?state.debris:null,isGun(me.weapon)?weapons[me.weapon].damage:Infinity):
     {end:origin.clone().addScaledVector(dir,isMelee(me.weapon)?1.7:12)}
-  const cover=direct&&isGun(me.weapon)&&coverHit(origin,end,state.debris)
-  if(cover){target=part=undefined;end=cover}
   point.copy(end).project(camera)
   return {target:target?.seats?undefined:target,point,part,end}
 }

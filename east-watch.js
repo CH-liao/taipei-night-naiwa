@@ -5,6 +5,24 @@ import {runwayStand} from './airport-operations.js'
 import {action,angle,direction,distance,eyes,nearest,wrap,clamp} from './simulation-common.js'
 
 const {sin,atan2,abs}=Math
+export function facilityStrike(w,p,point){
+  if(!p?._?.trespass||p.role||!point||point.y<.35||point.y>17.2)return
+  const struck=flightLine.some(b=>{
+    const u=abs(point.x-b.x),v=abs(point.z-b.z)
+    return u<25.6&&v<28.1&&(point.y>=15.9||point.x<b.x-23.4||v>=26.35)
+  })
+  if(!struck)return
+  const m=p._
+  if(m.facilityAt>w.time)return
+  m.facilityAt=w.time+.32
+  m.facilityHits=w.time<(m.facilityUntil||0)?m.facilityHits+1:1
+  m.facilityUntil=w.time+7
+  if(m.facilityHits>=4){
+    m.retaliateUntil=w.time+12
+    m.baseHits=Math.max(3,m.baseHits||0)
+  }
+}
+
 export function watchDistrict(w,npc,car,random){
   let deployed=false,next=0
   const guards=[],fishers=new Map()
@@ -48,7 +66,7 @@ export function watchDistrict(w,npc,car,random){
         m.gateAt=w.time+12
         w.notice(p.id,'軍事管制區 · 12 秒內離開可解除警戒')
       }
-      if(!inside)m.baseHits=m.retaliateUntil=0
+      if(!inside)m.facilityUntil=m.facilityHits=m.baseHits=m.retaliateUntil=0
       m.guarded=!!inside&&(m.retaliateUntil>w.time||m.gateAt<=w.time)
       if(p.x>1310&&p.z> -1400&&p.z<0)active=true
     }

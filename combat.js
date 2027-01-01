@@ -1,4 +1,6 @@
-import {rifleTrace,coverHit} from './public/shot-path.js'
+import {facilityStrike} from './east-watch.js'
+import {airflow} from './public/airflow.js'
+import {barrierTrace,barrelBlock,coverHit,transmission} from './public/shot-path.js'
 import {impactBays} from './public/fracture.js'
 import {steerKraken,inInk} from './kraken-combat.js'
 import {breach} from './abyss-operations.js'
@@ -162,7 +164,10 @@ export class Combat {
       ...(isGun(weapon)&&{seq:++this.eventSeq,trigger:first?trigger:undefined}),
       ...origin, tx: end.x, ty: end.y, tz: end.z, ...(swing && { strike: swing.strike, combo: swing.combo }) })
     if (isThrowable(weapon)||isLauncher(weapon)) return 1
-    if(!target&&!post&&isGun(weapon))impactBays(this,end,weapons[weapon].damage)
+    if(!target&&!post&&isGun(weapon)){
+      impactBays(this,end,weapons[weapon].damage)
+      if(!end.item)facilityStrike(this,a,end)
+    }
     return paneHits(this,origin,end,this.vehicles,{craft:this.craft,target,rewind,salvo})
   }
 
@@ -265,6 +270,7 @@ export class Combat {
     }
     const hits = new Map()
     const count = k === WEAPON.SHOTGUN ? 7 : w.pellets??1
+    const obstruction=barrelBlock(p,origin,this.poles)
     const salvo=count>1?new Map():null
     const rays=this.lag?.prepare(this,p)??this
     const bearing=i.bearing?.weapon===k?i.bearing:p
@@ -276,22 +282,22 @@ export class Combat {
       const spread = dispersion(p,k,aimed,j>0)
       const yaw = bearing.yaw + (Math.random() - .5) * spread, pitch = bearing.pitch + (Math.random() - .5) * spread
       const dir=direction(yaw,pitch)
-      const hit=rifleTrace(k,origin,dir,w.range,(o,d,l)=>rays.trace(p,o,d,l))
+      const hit=obstruction||barrierTrace(k,origin,dir,w.range,(o,d,l)=>rays.trace(p,o,d,l),rays.debris,w.damage)
       let path=rayThrough(this,origin,dir,hit,w.range,w.damage)
-      const cover=coverHit(path.origin??origin,path.end,this.debris)
+      const layers=path===hit?hit.cover:coverHit(path.origin??origin,path.end,rays.debris)
       let protection=1
-      if(cover){
+      for(let cover=layers;cover&&protection;cover=cover.next){
         const {item,x,y,z}=cover,metal=item.kind==='panel'
         const wear=this.coverWear??=new Map()
-        const prev=wear.get(item),loss=(prev&&this.time-prev.time<24?prev.loss:0)+w.damage
+        const prev=wear.get(item),loss=(prev&&this.time-prev.time<24?prev.loss:0)+w.damage*protection
         wear.set(item,{loss,time:this.time})
         this.events.push({type:'prop',id:p.id,kind:item.kind,x,y,z})
-        if(loss>=(metal?165:80)){
+        if(loss>=(metal?165:80)&&!this.debris.has(item.id)){
           wear.delete(item)
           this.debris.set(item.id,{id:item.id,x:item.x,y:0,z:item.z,yaw,tilt:.04,
             _:{prop:item,vx:dir.x*1.4,vz:dir.z*1.4,vy:.53,age:0}})
         }
-        protection=metal?(w.damage>=64?.34:0):w.damage>=25?.58:0
+        protection*=transmission(cover,w.damage*protection)
         if(!protection)path={...path,end:{x,y,z},target:null,part:undefined,post:undefined}
       }
       const {target,part,end,post}=interceptDecoy(this,p.id,path.origin??origin,path.direction??dir,path)
@@ -590,7 +596,15 @@ export class Combat {
     }else if(g.kind==='smoke'||g.kind==='flame'){
       g.fuse=down(g.fuse,dt)
       if(!g.fuse)return false
-      if(g.kind==='smoke'||this.time<g._.pulse)return true
+      if(g.kind==='smoke'){
+        const wind=airflow(g.x,g.y,g.z,this.time,this.weather?.rain)
+        const length=hypot(wind.x,wind.z)
+        if(length&&traceWall(g,{x:wind.x/length,y:0,z:wind.z/length})>length*dt+.25){
+          g.x+=wind.x*dt;g.z+=wind.z*dt
+        }
+        return true
+      }
+      if(this.time<g._.pulse)return true
     }else{
       const from=this.activeGates&&{x:g.x,y:g.y,z:g.z}
       const before=g.warpSeq

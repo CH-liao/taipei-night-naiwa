@@ -894,6 +894,7 @@ function* assembleView(canvas,options){
       return
     }
     if(!e.forceBeam&&!(e.airCannon&&dist<530)&&!(e.skyStrike&&dist<550)&&!(e.salvoRocket&&e.type==='boom'&&dist<425)&&dist>(e.shotDown||e.forceWreck?300:e.plasma?205:e.pulse?160:65)&&e.type!=='impact'&&!(material&&hypot(me.x-e.tx,me.z-e.tz)<23))return
+    if(e.type==='trim')return blasts.trim(e)
     if(e.type==='boom'&&e.weapon!==WEAPON.STUN){
       if(e.plasma)plasmaImpact(e)
       if(blasts.emit(e))waterFx.splash({...e,speed:19})
@@ -1165,7 +1166,7 @@ function* assembleView(canvas,options){
       ordnance.update(dt,projectiles,options.steady)
       // A hidden tab may have missed the entire life of a trail.
       trails.update(view.frameMs==null?dt:view.frameMs/1000,projectiles,options.steady)
-      blasts.update(dt,t,cars,craft,projectiles,options.steady,economy)
+      blasts.update(dt,t,cars,craft,projectiles,options.steady,economy,Number.isFinite(view.tick)?view.tick/30:t)
       let preview
       const ready=me.primed&&me.hp&&!seated&&isThrowable(me.weapon)?me.weapon:null
       if(ready!==primed){
@@ -1222,6 +1223,15 @@ function* assembleView(canvas,options){
         lastJoint=t
       }
       if(!options.steady&&!remote){
+        if(!aim&&!view.photo&&station&&!stabilized){
+          const push=max(-1,min(1,(station.accel||0)*.06))
+          camera.rotateX(push*.009)
+          camera.rotateZ(max(-.013,min(.013,(station.spin||0)*(station.speed||0)*.0006)))
+          fov+=min(3.5,max(0,abs(station.speed||0)-16)*.084)
+        }else if(!station&&!aim&&rig.firstPerson&&!view.photo&&!me.swimming&&me.hp){
+          const pace=min(1,abs(me.speed||0)/4)
+          camera.position.y+=.003*sin(t*2.26)+pace*.009*sin(4*Math.PI*(me.gaitPhase||0))
+        }
         if(jolt&&!view.photo&&!aim)camera.position.y+=max(-.019,min(.019,jolt*.26))
         if(kick&&burst){
           const support=me.crouch?.54:aim?.76:1
@@ -1542,6 +1552,7 @@ function* assembleView(canvas,options){
           }
           const blend=a.attraction||a.rideId||a.sailing||self||track[key]||m.position.distanceToSquared(goal)>20?1:smooth
           m.position.lerp(goal,blend)
+          if(key==='craft'&&a.kind==='boat')m.position.y+=a.heave||0
           m.rotation.y=lerpAngle(m.rotation.y,angle,blend)
           if(key==='craft'||a.kind==='bolt'||a.web||a.bomb||a.plasma)m.rotation.set(-(a.pitch||0),angle,a.bank||0,'YXZ')
           if(key==='vehicles'){
@@ -1634,7 +1645,7 @@ function* assembleView(canvas,options){
             const animate=!idle||!record.wasIdle||t>=record.nextPose
             record.wasIdle=idle
             if(animate)record.nextPose=t+(pressure?.14:.09)
-            const contact=animate&&m.userData.update?.(pose,t,dt,dist,entering,(key==='vehicles'||key==='craft')&&Number.isFinite(view.tick)?view.tick/30:t)
+            const contact=animate&&m.userData.update?.(pose,t,dt,dist,entering,(key==='vehicles'||key==='craft')&&Number.isFinite(view.tick)?view.tick/30:t,cars)
             if((key==='vehicles'||key==='craft')&&!(a.id===mountId&&rig.firstPerson)&&!foreground.has(a.id))markers.add(a,m,dist)
             if(self&&frame&&rig.firstPerson&&!view.photo){
               if(frame.phase<.126&&isGun(a.weapon)){

@@ -718,6 +718,32 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace,shel
           const id=back&&i===entry&&n%3===1?51:mix%2?-variant:variant
           const shade=mix%7===0?0x80929e:mix%5===0?0xb3b6bc:hues[mix%5]
           bay(id,a*frame,upperStart+upper*(n+.5),width*frame,upper,shade,.06+inset)
+          // Deep reveals sit inside the existing wall envelope. Fit a
+          // detailed occupied window to the first accessible street level.
+          if(main&&n===0&&i===entry&&width*frame>3.1&&upper>2.4){
+            const u=a*frame,v=upperStart+upper*.46,r=1.21
+            part(u,v,2.58,1.71,.047,0x172b36,-inset-.019)
+            part(u-.38,v-.13,.19,.98,.052,0x7a6c57,-inset+.012)
+            part(u+.26,v-.4,1.13,.11,.075,0xa49a81,-inset+.024)
+            for(const side of [-1,1]){
+              part(u+side*r,v,.083,1.77,.194,metal,-inset+.037)
+              part(u,v+side*.854,2.49,.083,.194,metal,-inset+.037)
+              for(let k=0;k<3;k++)part(u+side*(1.09-.094*k),v,.101,1.53,.054,
+                k%2?0x978a7d:0xb2aba3,-inset+.05)
+            }
+            part(u,v,.054,1.65,.088,silver,-inset+.084)
+            part(u,v-.925,2.73,.115,.31,metal,-inset+.11)
+            part(u,v-.999,2.52,.037,.093,0x414248,-inset+.05)
+            // A shell-only consumer needs no pane pass or cube material.
+            if(shared.cube)part(u,v,2.38,1.59,.029,0x7499ac,-inset+.098,glass)
+          }
+          if(back&&i===entry&&!n&&upper>2.1){
+            const u=a*frame,v=upperStart+.84
+            part(u,v,.92,.59,.33,0xb1afa4,.06-inset)
+            for(let k=-2;k<=2;k++)part(u,v+.083*k,.77,.031,.039,iron,.234-inset)
+            part(u+.52,v-.45,.052,1.38,.061,silver,.045-inset)
+            part(u+.52,v-1.14,.134,.38,.009,0x635d52,.024-inset)
+          }
           meta.upperRows++
         }
         part(a-width/2+.083,base+plinth/2,.165,plinth,.16,metal,0,box)

@@ -942,6 +942,21 @@ export function gunStance(s,gait,stance,clip,draw,wall){
   const flare=.123+.09*travel+.08*change+.07*jolt+.032*beat
   return {x,y,z,rx,ry,rz,left:reachArm(x,y,z,-1,flare),right:reachArm(x+v.x,y+v.y,z+v.z,1,flare)}
 }
+// Carry the exact held grip and barrel transformations through the spine.
+// A close wall is tested against the extended firing pose, before folding.
+export function weaponTip(s){
+  const k=s.weapon
+  if(!barrelLengths[k]||s.vehicle||s.swimming||s.parachute)return
+  const gait=lowerStance(s,s,s.yaw||0,[{d:-1},{d:1}],undefined,Infinity)
+  const clip=heldClip(s),pose=upperStance(s,gait,null,clip?.carry||0)
+  if(pose.brace)return
+  const rig=gunStance(s,gait,pose,clip,0,0)
+  const tip=xyz(rig.rx,rig.ry,rig.rz,rig)(0,k===WEAPON.GRENADE_LAUNCHER?.091:.096,barrelLengths[k])
+  const local=xyz(pose.rx,pose.ry,pose.rz,plus(gait.hip,pose))(tip.x,tip.y,tip.z)
+  const c=cos(s.yaw||0),a=sin(s.yaw||0)
+  return {x:s.x+c*local.x+a*local.z,y:s.y+local.y,z:s.z+c*local.z-a*local.x}
+}
+
 export function humanVolumes(s,throwing,reload=0,muzzleGap=s.muzzleGap??Infinity){
   const limbs=[{d:-1},{d:1}],gait=lowerStance(s,s,s.yaw||0,limbs,undefined,muzzleGap)
   const gun=(!s.vehicle||s.rideGun)&&s.hp!==0&&barrelLengths[s.weapon],clip=gun&&heldClip(s,reload||undefined)

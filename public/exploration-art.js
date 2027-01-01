@@ -41,6 +41,25 @@ function exhibits(a,k){
   const {id,x,y,z,w,d,zone:i,label}=a
   const {round,box,light,detail,beam,arc}=k
   fixtures(a,i,y,box,round)
+  if(id==='atc')for(const sign of [-1,1]){
+    const u=x+sign*2.87
+    light(u,y+1.34,z-1.89,1.71,.7,.024,i?0x196e79:0x3c677c)
+    for(let j=-4;j<=4;j++){
+      detail(u+j*.16,y+1.34,z-1.865,.017,.65,.015,navy)
+      light(u+j*.16,y+1.34+.19*sin(j*5),z-1.84,.075,.042,.019,j===1?gold:teal)
+      detail(u+j*.16,y+.96,z-1.44,.12,.036,.32,steel)
+    }
+  }
+  if(id==='mall'&&i===3)for(const s of [-1,1]){
+    box(x+s*4,y+.026,z,.14,.031,d-.65,0xbba376)
+    for(const u of [12,30])for(const v of [-12,10]){
+      for(let j=-3;j<=3;j++){
+        detail(x+s*u+j*1.23,y+1.34,z+v+.99,.52,.21,.39,j%2?0xe39854:0xe4c6b3)
+        detail(x+s*u+j*.66,y+.594,z+v+2.16,.62,.035,.66,0xcca26e)
+      }
+      light(x+s*u,y+.32,z+v-1.52,8.62,.066,.032,gold)
+    }
+  }
   if(id==='abyss')return abyssArt(a,k,motion)
   const accent=colors[id]??teal
   if(id==='lab'){
@@ -67,6 +86,15 @@ function exhibits(a,k){
     }
   }else if(id==='medical'){
     for(const s of [-1,1]){
+      if(i===0){
+        for(let j=0;j<4;j++)detail(x+s*3.5,y+.57,z+6+j*1.39,.74,.063,1.08,0x5aa2ac)
+        const u=x+s*3.4
+        box(u,y+3.08,z+12,2.94,.94,.18,navy)
+        for(let j=-2;j<=2;j++){
+          light(u+.49*j,y+3.25,z+12.109,.32,.074,.02,teal)
+          light(u+.49*j,y+2.96,z+12.109,.27,.16,.02,j===1?red:white)
+        }
+      }
       if(i===0)for(const v of [0,1])light(x+s*7,y+3,z+d/2+.14,v?.82:3.2,v?3.2:.82,.16,red)
       if(i===1||i===2)for(let j=-2;j<=2;j++){
         const u=x+s*6,v=z+9*j
@@ -239,6 +267,20 @@ export function explorationArt(a,k){
           box(u,h+.94,v,1.3,.9,.13,navy)
           light(u,h+.95,v+.079,1.08,.66,.028,accent)
           detail(u,h+.48,v+.4,.9,.04,.32,steel)
+          if(id==='terminal'&&!zone){
+            // Luggage scale, carry-on shell and wraparound belt.
+            detail(u-1.08,h+.49,v,.79,.08,1.23,navy)
+            detail(u-1.08,h+.85,v,.63,.66,.84,u>x?0xad592e:0x237b86)
+            for(const sign of [-1,1])detail(u-1.08,h+.85,v+sign*.26,.66,.68,.048,steel)
+            detail(u-1.08,h+1.23,v,.079,.11,.28,navy)
+          }else{
+            for(let j=-2;j<=2;j++){
+              detail(u+j*.16,h+.94,v+.098,.012,.55,.012,navy)
+              detail(u,h+.95+j*.11,v+.098,.91,.012,.012,navy)
+            }
+            detail(u+.95,h+.56,v,.38,.25,.57,navy)
+            light(u+.95,h+.69,v,.29,.027,.43,teal)
+          }
         }else fitCounter(a,k,u,h,v)
       }else if(id==='power'&&r===1.48){
         box(u,h,v+1.025,3,.98,.06,navy)

@@ -90,7 +90,7 @@ function suspensionLoad(v,c,h,bike,oldSpeed,oldSide){
   const ay=(v.lateral-oldSide)/h+v.speed*v.spin
   const pitch=clamp(-ax*c.pitchGain,-.054,.075)
   const bank=bike?clamp(-v.spin*v.speed*(v.kind==='bike'?.029:.044),v.kind==='cruiser'?-.44:v.kind==='bike'?-.38:-.91,v.kind==='cruiser'?.44:v.kind==='bike'?.38:.91):
-    clamp(ay*c.rollGain,-.075,.075)
+    clamp(ay*c.rollGain+(v._?.bank||0)*.52,-.075,.075)
   const x=v.dive||0,y=v.sway||0
   v.diveRate=(v.diveRate||0)+h*(w*w*(pitch-x)-d*(v.diveRate||0))
   v.swayRate=(v.swayRate||0)+h*(w*w*(bank-y)-(bike?1.8*w:d)*(v.swayRate||0))
@@ -111,6 +111,33 @@ export function steeringAngle(kind, steer, speed, turn) {
   const rack=min(bike?.65:.935,turn*.285*lowSpeedLock*(1+chassis[kind].bend*clamp((abs(speed)-3)/6,0,1)*(1-fast))/(1+abs(speed)*.038))
   const assist=(raceAssist[kind]||0)*speedBlend(abs(speed))*abs(steer)**2
   return steer*ratio*rack*(1-.14*fast)*(1+assist*(kind==='dragster'?.84:.48))
+}
+
+// Resolve tyre braking at each patch. Integrate angular momentum in
+// rad/s and limit the longitudinal reaction by normal load and friction.
+export function wheelBrakes(v,s,mass,brake,h,hand){
+  const patches=v._?.patches
+  if(!patches?.length)return brake
+  let sum=0,weight=0
+  for(const p of patches)weight+=p.load
+  if(!weight)return 0
+  for(let i=0;i<patches.length;i++){
+    const p=patches[i],r=s.axles[i][1]*(.79+.21*p.pressure)
+    const inertia=max(.12,.022*mass*r*r/patches.length)
+    const road=(v.speed-(v.spin||0)*s.axles[i][0])/r
+    const target=hand&&s.axles[i][2]<0?0:road
+    const demand=mass*brake*p.load/weight
+    const limit=mass*p.brake*brake/max(.01,v._.grip)/weight
+    const force=min(limit,demand*1.3)
+    p.torque=force*r
+    const omega=p.omega??road
+    const follow=(target-omega)*min(1,h*64)*p.contact
+    const free=omega+follow
+    p.omega=free-sign(free)*min(abs(free)*(hand?1:.14),p.torque*h/inertia)
+    p.locked=abs(road)>2&&abs(p.omega)<.07*abs(road)
+    sum+=force
+  }
+  return sum/mass
 }
 
 // +Z forward, -X screen right when looking along the vehicle's heading. Front wheel velocity
@@ -135,14 +162,14 @@ export function drive(v, input, dt) {
   // Opposing torque below brakes to zero and observes the chassis shift
   // delay. Only simultaneous pedals are a sustained service brake.
   const foot = !hand&&!!input.footBrake
-  const throttle = foot?0:clamp(input.z || 0, -1, 1)
+  const throttle = foot||v.seized?0:clamp(input.z || 0, -1, 1)
   v.handbrake=hand
   const a = c.base * (1 - c.front), b = c.base * c.front
   const n = Math.ceil(dt * 120), h = dt / n, old = v.speed
   const bike = v.kind === 'bike'||s.bike
   const health=clamp(v.hp/s.hp,0,1)
   const limp=health<.42?1-.44*(1-health/.42):1
-  const accel=s.accel*limp*(bike&&throttle>0?1.1:1)
+  const accel=s.accel*limp*(1-.64*clamp(((v.tempGauge||0)-48)/52,0,1))*(bike&&throttle>0?1.1:1)
   const mu=v._?.grip||traction(v,c)
   const balance=v._?.grip?clamp(v._.frontBias/(2*mu),-.25,.25):0
   // A held accelerator requests extra drive torque, not a velocity jump.
@@ -210,7 +237,10 @@ export function drive(v, input, dt) {
     // Allow the outside tyres to turn while ABS meters brake force.
     const budget=Math.sqrt(1-.68*lateralUse*lateralUse)
     const absGain=wheels&&(hand||service)?1.22+.32*clamp(speed/34,0,1):1
-    const brake = s.brake*(bike?1.1:1)*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))*min(absGain,max(1,(21.5+.6*max(0,speed-8))/s.brake))
+    const requestedBrake = s.brake*(bike?1.1:1)*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))*min(absGain,max(1,(21.5+.6*max(0,speed-8))/s.brake))
+    const braking=hand||opposing||foot
+    const reaction=wheelBrakes(v,s,c.mass,braking?requestedBrake:0,h,hand)
+    const brake=braking?reaction:requestedBrake
     const slope=speed>.1?(v.grade||0)*(v.kind==='mammoth'?5.4:9.81):0
     const retardation=max(0,brake+sign(v.speed)*slope)
     // Complete a stop before engaging reverse, independent of how many
@@ -293,8 +323,10 @@ export function drive(v, input, dt) {
       const target=v.kind==='spider'?direction*v.steer*s.turn*(1-.26*fast):hand||foot?0:direction*v.steer*s.turn*1.22*(1-.58*fast)*Math.min(1,mu)
       // Braking the faster track to match the slower one is quicker than
       // building differential speed. Avoid carrying the turn through a lane change.
+      const planted=walker?.46+.54*(v._?.support??1):1
+      if(walker&&longitudinal*(v.speed||throttle)>0)longitudinal*=planted
       const neutral=abs(v.spin)>abs(target)||v.spin*target<0
-      v.spin=approach(v.spin,target,h*rate*(.45+.55*mu)*(neutral?2.45:1))
+      v.spin=approach(v.spin,target*planted,h*rate*(.45+.55*mu)*(neutral?2.45:1))
       if(!walker&&v.hp<s.hp*.42&&v.damage&&speed>.5){
         const left=max(0,(v.damage.left||0)-.32),right=max(0,(v.damage.right||0)-.32)
         if(longitudinal*v.speed>0)longitudinal*=1-(left+right)*.185
@@ -629,6 +661,11 @@ export function blockedByWall(v, stats, previous, limits = bounds, changes) {
     if (abs(v.x - b.x) >= rx + b.w/2 || abs(v.z - b.z) >= rz + b.d/2) continue
     // The front axle reaches the slab before the chassis centre crests
     // the 1:5 ramps. Keep all piers and the soffit solid for the lower road.
+    // The bridge centre slab starts at the upper lip of both 22% grades.
+    // Classify the road layer at the chassis centre, not under the bumper.
+    // A truck below the same span must still hit the underside.
+    if(b.style==='deck'&&b.x===-168&&b.w===192&&riverZ.includes(b.z)&&
+       abs(v.z-b.z)<=9&&v.y>=bridgeY(v.x)-.24)continue
     // On the 1:7 car park approach the back of a long roof passes
     // under the lintel while the front axle is still well up the incline.
     // Test vertical clearance at the slab edge, retaining the full roof.

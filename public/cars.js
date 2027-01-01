@@ -292,7 +292,7 @@ export function warmCar(kind){
   if(!cache.has(kind)){
     const model=isTitan(kind)?buildTitan(kind):newRoad[kind]?buildUtility(kind):craftStats[kind]?buildCraft(kind):
       racers[kind]?buildPrototype(kind):kind==='bike'?scooter():bodywork(kind)
-    if(model.rim)shareIndex(wheel(model.rim))
+    if(model.rim)shareIndex(wheel(model.rim,kind))
     if(model.closedGlass){
       const original=model.closedGlass.index
       shareIndex(model.closedGlass)
@@ -474,6 +474,11 @@ function coachDamage(group,model,doors,kind,shell){
         if(y<.39)out[i+1]-=Math.min(.135,Math.max(0,y-.054))*fold*(.62+.38*Math.sin(4*x))
         else if(z>0)out[i+1]+=.13*fold*T.MathUtils.smoothstep(y,.4,belt)
       }
+      if(kind!=='bike'&&kind!=='f1'&&kind!=='gt1'&&(z>0?damage.front:damage.rear)>.86&&y<.44&&abs(z)>.442*d){
+        // Pull the exposed bumper skin back to the torn mounting rail.
+        out[i+2]=Math.sign(z)*(.377*d+.018*crease)
+        out[i+1]=.37+.019*crease
+      }
       const uv=i/3*2,slot=src.uv.array[uv]
       const broken=slot>=paintColumn(5) && abs(z)>.3*d && (lights & ((x<0?1:2)<<(z<0?2:0)))
       dst.uv.array[uv]=broken?paintColumn(2):slot
@@ -522,7 +527,7 @@ export function makeCar(kind, variant=0) {
     showcase||vehicleStats[kind].performance||bike||kind==='suv'?signature[kind]:paint[Math.abs(variant|0)%paint.length]
   let metal = finish(tint)
   const body = new T.Mesh(model.closedFrame,metal)
-  const wheels = new T.InstancedMesh(wheel(model.rim),finish(0xffffff),model.axles.length)
+  const wheels = new T.InstancedMesh(wheel(model.rim,kind),finish(0xffffff),model.axles.length)
   const mist = new T.Mesh(puff,fumes)
   mist.name='engineSmoke'
   const wash = new T.Mesh(beam,glare)
@@ -571,7 +576,7 @@ export function makeCar(kind, variant=0) {
       }
     }
     kit=next
-    wheels.geometry=wheel([model.rim,'mesh','turbine','rally'][Math.floor(code/6)%4])
+    wheels.geometry=wheel([model.rim,'mesh','turbine','rally'][Math.floor(code/6)%4],kind)
     if(code>=24&&!wing&&!model.prototype){
       const {w,d}=vehicleStats[kind],z=-d*.424,y=kind==='rally'?1.24:1.08
       const spoiler=parts()
@@ -642,7 +647,8 @@ export function makeCar(kind, variant=0) {
           wheelHeight(v.x+Math.cos(heading)*x+Math.sin(heading)*z,v.z-Math.sin(heading)*x+Math.cos(heading)*z,v.y):0
         place.position.set(x,radius+lift-spring,z)
         place.scale.set(w*(1+.58*(1-radius/y)),radius,radius)
-        spin[i]=(spin[i]+(speed-(v.spin||0)*x)*dt/radius*(z>0?1:1-(v.slip||0)*(v.braking||0)))%(PI*2)
+        const omega=v.wheelRates?.[i]??v._?.patches?.[i]?.omega??(speed-(v.spin||0)*x)/radius*(z>0?1:1-(v.slip||0)*(v.braking||0))
+        spin[i]=(spin[i]+omega*dt)%(PI*2)
         place.rotation.set((x<0?-1:1)*spin[i],(x<0?PI:0)+(z>0?steering:0),0,'YXZ')
         if(suspended){
           const p=place.position.applyQuaternion(grade)

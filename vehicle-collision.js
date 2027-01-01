@@ -1,3 +1,5 @@
+import {strikeStrut} from './public/failure.js'
+import {impactBays} from './public/fracture.js'
 import {armImpact} from './public/kraken.js'
 import {isPressVan} from './public/beiping.js'
 import {pressPanes} from './public/rules.js'
@@ -32,6 +34,12 @@ export const withVehicleCollisions=Base=>class extends Base {
     const crash={type:'crash',id:v.id,face:'front',speed,...eyes(v,.65),nx:normal?.nx,nz:normal?.nz}
     this.events.push(crash)
     const point=normal&&Number.isFinite(normal.nx)?{x:v.x-normal.nx,z:v.z-normal.nz}:undefined
+    if(point&&speed>=12){
+      const reach=Math.abs(normal.nx*sin(v.yaw)+normal.nz*cos(v.yaw))*s.d/2+
+        Math.abs(normal.nz*sin(v.yaw)-normal.nx*cos(v.yaw))*s.w/2
+      impactBays(this,{x:v.x-normal.nx*reach,y:v.y+(s.belt||1),z:v.z-normal.nz*reach},
+        Math.min(180,speed*speed*(s.mass||1400)/12000),Math.min(6.6,.25*speed))
+    }
     this.dent(v,damage,null,point,'collision',undefined,true)
     if(v.hp&&speed>13&&!flies(v.kind)){
       const belt=s.tracks?.25:s.bike||v.kind==='bike'?1.35:.8
@@ -112,8 +120,21 @@ export const withVehicleCollisions=Base=>class extends Base {
       const x = (dx * cos(v.yaw) - dz * sin(v.yaw)) / spec.w
       const z = (dx * sin(v.yaw) + dz * cos(v.yaw)) / spec.d
       const zone = abs(z) >= abs(x) ? z >= 0 ? 'front' : 'rear' : x < 0 ? 'left' : 'right'
-      v.damage = { ...v.damage, [zone]: min(1, v.damage[zone] + 2 * lost / spec.hp) }
+      const old=v.damage[zone]
+      v.damage = { ...v.damage, [zone]: min(1, old + 2 * lost / spec.hp) }
+      const mirror=zone==='left'||zone==='right'
+      // Only road bodies with detachable mirror/valance geometry emit a part.
+      if(remaining&&old<=.86&&v.damage[zone]>.86&&
+          (mirror&&v.kind==='bike'||['sedan','taxi','patrol','suv','sport','gt','apex','rally','nova','viper'].includes(v.kind))){
+        const side=zone==='left'?-1:1,sign=zone==='rear'?-1:1
+        const u=mirror?side*spec.w*.54:0,f=mirror?spec.d*.14:sign*spec.d*.49
+        const c=cos(v.yaw),s=sin(v.yaw)
+        this.events.push({type:'trim',id:v.id,mirror,width:spec.w,yaw:v.yaw,
+          x:v.x+u*c+f*s,y:v.y+(mirror?spec.belt+.24:.32),z:v.z-u*s+f*c,
+          vx:s*v.speed*.46+u*2*c+f*s,vz:c*v.speed*.46-u*2*s+f*c})
+      }
       if(v.kind==='f1'&&zone==='front'&&lost>35&&(!channel||channel==='collision'))v.frontWing=min(1,(v.frontWing||0)+lost/160)
+      if(point&&lost>spec.hp*.16&&(channel==='collision'||abs(x)>.27))strikeStrut(v,spec,x,z)
       const wheel = wheelContact(v, point)
       if (wheel >= 0 && !(v.punctures & (1 << wheel))) {
         v.punctures |= 1 << wheel
@@ -290,6 +311,23 @@ export const withVehicleCollisions=Base=>class extends Base {
       m.vx*=drag
       m.vz*=drag
       if(!moveBody(obj,m.vx*dt,m.vz*dt,prop.radius,.45,this.poles))m.vx=m.vz=0
+      if(m.vx*m.vx+m.vz*m.vz<.36)continue
+      // Transfer momentum only on approach. Resting debris stays asleep.
+      const nearby=nearbyProps(obj)
+      if(!nearby)continue
+      for(const other of nearby){
+        if(other===prop||this.debris.has(other.id))continue
+        const dx=other.x-obj.x,dz=other.z-obj.z,d=hypot(dx,dz)
+        if(d<.001||d>=prop.radius+other.radius)continue
+        const closing=(dx*m.vx+dz*m.vz)/d
+        if(closing<.62)continue
+        const a=1/propResponse[prop.kind].retained-1,b=1/propResponse[other.kind].retained-1
+        const kick=min(propResponse[other.kind].max,closing*1.14*a/(a+b))
+        if(kick<.38)continue
+        m.vx-=dx/d*kick*b/a;m.vz-=dz/d*kick*b/a
+        this.debris.set(other.id,{id:other.id,x:other.x,y:0,z:other.z,tilt:0,yaw:atan2(dx,dz),
+          _:{prop:other,age:0,vx:dx/d*kick,vz:dz/d*kick,vy:min(.9,kick*.15)}})
+      }
     }
   }
 

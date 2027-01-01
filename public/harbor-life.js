@@ -58,7 +58,7 @@ export function harborLife(scene){
   for(const x of [left-.12,west+.12])quay(x,(mouth-limit)/2,.24,mouth+limit)
   quay((left+west)/2,mouth-.12,left-west,.24)
   for(const side of [-1,1]){
-    quay(island.x+side*(island.w/2-.12),island.z,.24,island.d)
+    quay(island.x+side*(island.w/2-.12),island.z,.24,48)
     quay(island.x,island.z+side*(island.d/2-.12),island.w,.24)
   }
   shore.flush()

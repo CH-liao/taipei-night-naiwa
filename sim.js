@@ -45,6 +45,7 @@ import {advanceStride,swingDuration} from './public/stance.js'
 import {drive,resetDrive,velocity,carsTouch,blockedByWall,impact} from './public/driving.js'
 import {cityTime,vendors,businessOpen} from './public/urban.js'
 import {recoveryInput,switchSeat,craftExit,atRestHeight,requestRescue,specialMovement,emergencyExit,enterWater} from './recovery.js'
+import {cooling,restoreEngine} from './public/failure.js'
 import {healthParts,shore,motorBounds,deflate,suspension,roadJump} from './public/roadside.js'
 import {eyes,clamp,axis,distance,angle,wrap,cop,directed,down,direction,along,selectArms,cancelThrow,clear,nearest,action,storeCondition} from './simulation-common.js'
 import {Combat} from './combat.js'
@@ -159,8 +160,9 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       this.npcs.push(a)
       return a
     }
+    let nextVehicle=0
     const car = (kind, pos, path) => {
-      const v = makeVehicle('v' + this.vehicles.length, kind, pos, path)
+      const v = makeVehicle('v' + nextVehicle++, kind, pos, path)
       this.vehicles.push(v)
       return v
     }
@@ -242,6 +244,39 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     this.scenery=scenicCrew(this,npc)
     this.visitSites=explorationLife(this,npc,car,airportRandom)
     this.watch=watchDistrict(this,npc,car,airportRandom)
+    const extraTraffic=new Map()
+    let nextCommute=0
+    this.commute=()=>{
+      if(this.time<nextCommute||!this.players.size)return
+      nextCommute=this.time+2
+      // The longest downtown loop is only 139 m from the spawn.
+      // Keep the near field and the forward view clear of new/retiring traffic.
+      const near=pos=>nearest(pos,this.players.values(),190,p=>p.hp&&
+        (distance(p,pos)<70||(pos.x-p.x)*sin(p.yaw)+(pos.z-p.z)*cos(p.yaw)>-16))
+      const rush=this.weather?.rush||0
+      for(const [i,{v,n}] of extraTraffic){
+        if(!this.vehicles.includes(v)||!this.npcs.includes(n)||v.seats[0]!==n.id){extraTraffic.delete(i);continue}
+        if(rush>.17||near(v)||v.hp!==vehicleStats[v.kind].hp||v.seats.slice(1).some(Boolean)||n.hit||n.dragged||v.owner)continue
+        this.vehicles.splice(this.vehicles.indexOf(v),1)
+        this.npcs.splice(this.npcs.indexOf(n),1)
+        extraTraffic.delete(i)
+      }
+      if(rush<.36)return
+      for(const i of [2,7,10,13]){
+        if(extraTraffic.has(i)||extraTraffic.size>=Math.ceil(rush*4))continue
+        const path=routes[i],pos=atPath(path,(.28+i*.17+this.time*.011)%1)
+        const kind=i%2?'bike':'sedan',probe={...pos,kind,y:ground(pos.x,pos.z)}
+        if(near(pos)||blockedByWall(probe,vehicleStats[kind])||
+          this.vehicles.some(v=>distance(v,pos)<11)||this.craft.some(v=>distance(v,pos)<19)||
+          this.npcs.some(n=>distance(n,pos)<6))continue
+        const v=car(kind,pos,path)
+        v._.commuter=true
+        const n=npc(i%2?'rider':'driver',pos,path)
+        this.board(n,v,0,true)
+        extraTraffic.set(i,{n,v})
+        break
+      }
+    }
     this.fleetCrew=installCrew(this,npc,car,atPath)
     // Append district clerks after the original roster to preserve the ids of existing staff.
     for (const s of shops) if (s.name) staff(s)
@@ -498,12 +533,17 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if (!v?.hp || v.seats[0] !== id || v.sinking || v.roll) return
       if (value === 'horn' && !(v._.hornAt > this.time)) {
         v._.hornAt = this.time + .6
+        for(const n of this.npcs)if(n.hp&&n.role==='ped'&&!n.vehicle&&abs(n.y-v.y)<2&&distance(n,v)<13&&this.seesDanger(n,v,1)){
+          n._.hornYaw=atan2(v.x-n.x,v.z-n.z)
+          n._.hornUntil=this.time+.57+.11*(n.variant%5)
+        }
         this.events.push({type:'horn',id:v.id,kind:v.kind,...eyes(v,.6)})
       }
       if (value === 'beam') v.beam = ((v.beam ?? 1) + 1) % 3
       if (value === 'engine' || value === 'park') {
         if (hypot(v.speed,v.lateral) > 1) return this.notice(id,'請先停穩')
         if (value === 'engine') {
+          if(v.seized)return this.notice(id,'引擎過熱損壞，請停穩後按 B 維修')
           v.ignition = v.ignition === false
           this.events.push({type:'motor',id:v.id,start:v.ignition,...eyes(v,.6)})
         } else v.park = !v.park
@@ -782,6 +822,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if (p.money < price) return this.notice(p.id, '餘額不足')
     p.money -= price
     v.warningSmoke=false
+    restoreEngine(v)
     setVehicleHealth(v,fleetSpecs[v.kind].hp)
     if(v.kind==='kraken')v.canopyHits=0
     Object.assign(v, { broken: 0, damage: emptyDamage,
@@ -962,6 +1003,9 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     const doorStart=seat<2?shell.doorStart:shell.quarter
     const doorEnd=seat<2?shell.doorEnd:shell.doorStart
     const side=seat&1?1:-1,span=doorEnd-doorStart
+    const crush=v.damage?.[side<0?'left':'right']||0
+    // A distorted hinge can still be forced part-way to allow an emergency exit.
+    if(crush>.56)limit=min(limit,1.31-(crush-.56)*1.96)
     // Sweep the actual hinge, allowing for the thickness of the panel.
     // A wall, a post or the neighbouring car can stop it part-way through.
     for (let i=1;i<=12;i++) {
@@ -1520,6 +1564,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
         v.generation=(v.generation||0)+1
         v.startEnd=v.waking=0
       }
+      restoreEngine(v)
       Object.assign(v, home,{sinking:0,punctures:0,lightsBroken:0,park:false,destroyed:false,warningSmoke:false,depleted:false,ignition:true,boost:0})
       return
     }
@@ -1792,12 +1837,14 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
           this.vehicles.some(u => u !== v && carsTouch(home, u))) return
       Object.assign(v, home, { destroyed:false,warningSmoke:false,hp: stats.hp, depleted:false, frontWing:0, speed:0, roll:0, broken:0, damage:emptyDamage, ...healthParts,
         blink:0, beam:1, ignition:true, park:false, service:0, door0:0, door1:0, stuck0:0, stuck1:0 })
+      restoreEngine(v)
       m.kick=m.bounce=m.cross=m.dive=0
       resetDrive(v)
       Object.assign(m, { owner: null, next: m.home.next, abandoned: 0, crash: 0, blocked: 0, detour: null, backing: 0 })
     }
     if (v.sinking || v.kind!=='storm'&&v.kind!=='amphibian'&&!poolAt(v.x,v.z)&&submerged(v.x,v.z,v.y)) return this.sink(v, dt)
     deflate(v,dt)
+    cooling(v,dt)
     if (v.roll) {
       v.roll = Math.sign(v.roll) * min(PI, abs(v.roll) + dt * (m.rollRate || 4))
       m.abandoned += dt
@@ -2149,6 +2196,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     beginGates(this)
     stepBots(this,dt)
     this.regionalLife()
+    this.commute()
     this.watch()
     this.visitSites()
     this.amusement()

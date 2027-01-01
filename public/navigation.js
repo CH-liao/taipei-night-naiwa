@@ -1,4 +1,4 @@
-import {waters,wetAt,left,right,west,mouth,island,seaPiers} from './world-coast.js'
+import {waters,wetAt,left,right,west,mouth,island,ledges,seaPiers} from './world-coast.js'
 import {spurY,viaductY,cutY} from './frontier.js'
 import {marine,traceWall,cameraCar,moveBody} from './rules.js'
 import {streets,project,gap,allContracts as contracts} from './contracts.js'
@@ -418,7 +418,8 @@ export function waterRoute(origin,pin){
     const a=nodes[i]
     for(const [j,b] of nodes.entries()){
       if(seen.has(j)||blocked(a,b,-115,-29,right,-15)||blocked(a,b,west,-1600,left,mouth)||
-        blocked(a,b,island.x-island.w/2,island.z-island.d/2,island.x+island.w/2,island.z+island.d/2))continue
+        blocked(a,b,island.x-island.w/2,island.z-island.d/2,island.x+island.w/2,island.z+island.d/2)||
+        ledges.some(e=>e.reach&&blocked(a,b,e.x-e.reach/2,e.z-6,e.x+e.reach/2,e.z+6)))continue
       const d=cost[i]+Math.hypot(b.x-a.x,b.z-a.z)
       if(d<cost[j]){cost[j]=d;links[j]=[...links[i],b]}
     }

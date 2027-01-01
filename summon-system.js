@@ -22,7 +22,9 @@ function syncCooldowns(p,time){
 function findRecall(world,id,kind,ordered=false) {
   return [world.craft,world.vehicles].find(list=>list.some(v=>sameSlot(v,id,kind,ordered)))
 }
+import {restoreEngine} from './public/failure.js'
 function resetHull(v,kind){
+  restoreEngine(v)
   v.hp=fleetSpecs[kind].hp
   Object.assign(v,{warningSmoke:false,depleted:false,broken:0,damage:roadSpecs[kind]?emptyDamage:null})
   if(v.gearBent)v.gearBent=0
@@ -63,6 +65,7 @@ function remember(world,v) {
     deckReady:v._.deckReady,forceReady:v._.forceReady,readyWing:v._.readyWing,venom:v._.venom,heavyReady:v._.heavyReady,charge:v.charge,warningSmoke:v.warningSmoke,hp:v.hp, depleted:v.depleted, broken:v.broken, damage:v.damage, gearBent:v.gearBent, reloadAt:world.time+(v.cooldown||0),
     ...(v.rounds!=null||v.belt!=null?{mount:{reloadSlot:v.reloadSlot,rounds:v.rounds,belt:v.belt,gunSpan:v.gunSpan,
       ready:world.time+(v.gunWait||0)}}:{}),
+    coolant:v.coolant,tempGauge:v.tempGauge,seized:v.seized,struts:v.struts,airDamage:v.airDamage,
     pressure:v.pressure,punctures:v.punctures,lightsBroken:v.lightsBroken,frontWing:v.frontWing
   }
   if(v._.freshOnRecall)resetHull(v._.fleet.stock[v.kind],v.kind)
@@ -122,9 +125,10 @@ export function callCraft(world,p,kind,order=false) {
     if(saved.depleted)craft.depleted=true
     craft.broken = saved.broken
     if(saved.damage)craft.damage=saved.damage
+    if(saved.airDamage)craft.airDamage=saved.airDamage
     if(saved.gearBent)craft.gearBent=saved.gearBent
     if(groundCar){
-      for(const k of ['pressure','punctures','lightsBroken','frontWing'])if(saved[k]!=null)craft[k]=saved[k]
+      for(const k of ['pressure','punctures','lightsBroken','frontWing','coolant','tempGauge','seized','struts'])if(saved[k]!=null)craft[k]=saved[k]
     }
     craft.cooldown = Math.max(0,saved.reloadAt-world.time)
     if(saved.mount){

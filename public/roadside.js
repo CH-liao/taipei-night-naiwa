@@ -1,4 +1,5 @@
 import { roads, water, bounds, ground } from './map.js'
+import {regionRoads,parking} from './world-regions.js'
 import {takeoff,inStuntPark,jumpGravity as gravity} from './stunts.js'
 
 const { abs, min, max, sin, cos } = Math
@@ -15,8 +16,59 @@ for (const a of roads) for (const b of roads.slice(1)) {
     curbs.push({ x: b - 24, z: a + side * 6.66, w: 29, d: .32 })
   }
 }
+// Generate drainage and service covers only on actual straight city
+// segments. Share their positions with the instanced street renderer.
+export const plates=[],drains=[]
+let hardwareCells
+function furniture(){
+  if(hardwareCells)return hardwareCells
+  hardwareCells=new Map()
+  function index(o){
+    const u=Math.floor(o.x/32),v=Math.floor(o.z/32)
+    const a=Math.ceil(o.w/64),b=Math.ceil(o.d/64)
+    for(let i=u-a;i<=u+a;i++)for(let j=v-b;j<=v+b;j++){
+      const key=i+j*256
+      if(!hardwareCells.has(key))hardwareCells.set(key,[])
+      hardwareCells.get(key).push(o)
+    }
+  }
+  for(const r of regionRoads){
+    if(!['road','boulevard','oneway'].includes(r.type))continue
+    const x=(r.x1+r.x2)*.5,z=(r.z1+r.z2)*.5
+    const across=r.z1===r.z2,len=across?r.x2-r.x1:r.z2-r.z1
+    if(len<37||len>161||abs(x)<110&&abs(z)<110||abs(ground(x,z,0))>.05)continue
+    const boundsX=across?len/2:r.w/2+1,boundsZ=across?r.w/2+1:len/2
+    if(parking.some(p=>abs(p.x-x)<boundsX+7&&abs(p.z+21-z)<boundsZ+29))continue
+    for(const s of [-1,1]){
+      const side=s*(r.w/2+.24)
+      const o={x:x+(across?0:side),z:z+(across?side:0),w:across?len-24:.32,d:across?.32:len-24}
+      curbs.push(o);index(o)
+      const drain={x:x+(across?0:side*.82),z:z+(across?side*.82:0),w:across?4:1.4,d:across?1.4:4,well:true}
+      drains.push(drain);index(drain)
+    }
+    const plate={x:x+(across?8:3.16),z:z+(across?3.16:8),w:1,d:1,cover:true}
+    plates.push(plate);index(plate)
+  }
+  return hardwareCells
+}
+export function roadFixtures(){furniture();return {plates,drains}}
+function extras(x,z,type){
+  const list=furniture().get(Math.floor(x/32)+256*Math.floor(z/32))
+  if(list)for(const p of list){
+    if((p.cover?1:p.well?2:0)!==type)continue
+    const a=abs(x-p.x),b=abs(z-p.z)
+    if(a>p.w*.5+.12||b>p.d*.5+.12)continue
+    if(type===1)return .019*max(0,min(1,(.46-Math.hypot(a,b))*9))
+    if(type===2)return max(0,1-(a*2/p.w)**2-(b*2/p.d)**2)
+    return .082*min(1,(p.w*.5+.12-a)*6,(p.d*.5+.12-b)*6)
+  }
+  return 0
+}
+export function depression(x,z){
+  return extras(x,z,2)
+}
 export function curbHeight(x, z) {
-  if (abs(x) > 103 || abs(z) > 103) return 0
+  if (abs(x) > 103 || abs(z) > 103) return extras(x,z,0)
   const u = abs(x - Math.round(x / 48) * 48), v = abs(z - Math.round(z / 48) * 48)
   const d = min(u,v)
   if (d < 6.28 || d > 7.04 || max(u,v) < 9.4 || abs(x) > 96 && u > v || abs(z) > 96 && v > u) return 0
@@ -29,7 +81,8 @@ export function hardware(x,z,y=0){
   if(y>12.8&&y<13.6&&x>=-255&&x<=-81&&[432,-480,-864,840].some(b=>abs(z-b)<8.7)){
     return .024*max(0,1-abs(x-24*Math.round(x/24))/.19)
   }
-  if(abs(y)>.26||abs(x)>99||abs(z)>94)return 0
+  if(abs(y)>.26)return 0
+  if(abs(x)>99||abs(z)>94)return extras(x,z,1)
   const dx=x-48*Math.round(x/48)-3.16,dz=z-48*Math.floor(z/48)-17.2
   return .019*max(0,min(1,(.46-Math.hypot(dx,dz))*9))
 }
@@ -200,13 +253,14 @@ export function suspension(v,stats,old,steps,dt) {
       const collapse=abs(u)>0&&v.punctures?Math.min(.075,axles[i][1]-tyreRadius(v,i,axles[i][1])):0
       const target=wheelHeight(x+c*u+s*w,z-s*u+c*w,baseY)-collapse
       const leg=links[i]??={offset:0,velocity:0}
-      const stiffness=rate*(collapse?2.18:3.72)
+      const failed=v.struts&(1<<i)
+      const stiffness=rate*(failed?1.43:collapse?2.18:3.72)
       // Implicit spring / damper keeps short-wheelbase landings bounded.
-      const travel=target-leg.offset
+      const travel=target-leg.offset-(failed?.067:0)
       leg.velocity=(leg.velocity+h*stiffness*stiffness*travel)/
-        (1+h*stiffness*(1.32+h*stiffness))
+        (1+h*stiffness*((failed?.36:1.32)+h*stiffness))
       leg.offset+=leg.velocity*h
-      if(abs(travel)<.00001&&abs(leg.velocity)<.0005){leg.offset=target;leg.velocity=0}
+      if(abs(travel)<.00001&&abs(leg.velocity)<.0005){leg.offset=target-(failed?.067:0);leg.velocity=0}
       const offset=leg.offset
       lift+=offset
       side+=u<0?-offset:offset

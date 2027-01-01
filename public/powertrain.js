@@ -3,7 +3,7 @@ import {siteAt} from './exploration.js'
 import {paved} from './pavement.js'
 import {titanRoad} from './utility-data.js'
 import {signedShore} from './world-coast.js'
-import {curbHeight} from './roadside.js'
+import {curbHeight,depression} from './roadside.js'
 import {onBridge,submerged,regionAt} from './world-regions.js'
 import {nearbyWalls,ground,water} from './map.js'
 const {abs,sin,cos,max,min}=Math
@@ -45,7 +45,13 @@ export function roadSurface(v,rain,x=v.x,z=v.z){
     }
   }
   if(rain<=.2&&y>.2&&abs(ground(x,z+1,y)-ground(x,z-1,y))>.08)return 'slope'
-  return rain>.6&&sin(x*.48)+cos(z*.32)>1.38?'puddle':rain>.2?'wet':'asphalt'
+  if(rain>.44){
+    const basin=depression(x,z)
+    const gradient=abs(ground(x+1,z,y)-ground(x-1,z,y))+abs(ground(x,z+1,y)-ground(x,z-1,y))
+    const hollow=max(0,sin(x*.48)+cos(z*.32)-1.38)
+    if(rain+basin*.38+hollow*.42>.85&&gradient<.064&&(basin>.08||hollow>.04))return 'puddle'
+  }
+  return rain>.2?'wet':'asphalt'
 }
 export function traction(v,c,s=v.surface){
   const kit=v.kit|0,tyres=(kit>>9)&3

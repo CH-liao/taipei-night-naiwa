@@ -17,7 +17,7 @@ import {sectorQuality} from './sector-quality.js'
 import {gradedQuad,landFace,roadBase,sectorCover} from './sector-cover.js'
 import {regionAt,parking,regionRoads,bridgeY,expressY,decor,solids} from './world-regions.js'
 import {foundation,sourceLot} from './sky-collision.js'
-import {marinas,riversideTrees} from './map.js'
+import {ground,marinas,riversideTrees} from './map.js'
 import {urbanNature,groveMaterial,registerPlantingSurface} from './urban-nature.js'
 import {structure} from './metropolitan.js'
 import {cityTime} from './urban.js'
@@ -222,6 +222,15 @@ function* buildSector(spec,shared,job){
     // Inset repair seams and dual tyre polish, below painted lane markings.
     if(!runway&&type!=='trail'&&w>=8&&length>4){
       const lane=w*.24*(phase%2?1:-1)
+      if(interior&&length>=36&&length<=161&&abs(y)<.05&&(type==='road'||type==='boulevard'||type==='oneway')){
+        for(const side of [-1,1]){
+          const u=side*(w/2+.24)*.82
+          band(u,1.12,top+.002,0x2a3036,3.52)
+          band(u,.78,top+.003,0x212832,2.8)
+          band(u,.35,top+.004,0x101a21,.63)
+          for(let j=-2;j<=2;j++)band(u,.32,top+.005,0x616969,.042,j*.105)
+        }
+      }
       if(phase%5===1){
         band(lane,2.46,top+.001,0x292f36,3.52)
         band(lane,2.34,top+.002,0x414349,3.38)
@@ -1159,17 +1168,22 @@ export function* prepareSectors(parent){
     street:new T.MeshPhongMaterial({vertexColors:true,map:pavingGrain(),specular:0x393b3d,shininess:25})
   }
   yield
-  const breeze={value:0},shower={value:0}
+  const breeze={value:0},shower={value:0},rotor={value:new T.Vector4()}
   const sky=lightDistrict(shared,solids,decor,breeze)
   // Only the green portions of the canopy move. Keep the trunk, footings
   // and contact geometry steady. The same pass is used in the rear mirror.
   shared.nature.onBeforeCompile=shader=>{
     shader.uniforms.streetTime=breeze
     shader.uniforms.streetRain=shower
-    shader.vertexShader='uniform float streetTime, streetRain;\n'+shader.vertexShader
+    shader.uniforms.underRotor=rotor
+    shader.vertexShader='uniform vec4 underRotor; uniform float streetTime, streetRain;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`#include <begin_vertex>
        float leaf = smoothstep(0.002,0.027,color.g-color.r);
        float gust = sin(position.x*.49+position.z*.17+streetTime*1.42);
+       vec2 wake=position.xz-underRotor.xy;
+       float air=underRotor.w*(1.-smoothstep(2.,12.,length(wake)))*leaf;
+       transformed.xz+=wake*air*(.04+.015*gust);
+       transformed.y-=air*.17;
        transformed.x += leaf*(.018+.021*streetRain)*gust;
        transformed.z += leaf*.012*sin(streetTime*.83+position.z*.62);
        vColor.rgb *= 1.0-streetRain*(.05+.07*leaf);`)
@@ -1279,6 +1293,17 @@ export function* prepareSectors(parent){
   function update(camera,v,tick=0,poles,scopeRange=0,parkTime=tick/30,rear,panorama=false,lab,player,craft){
     shared.lab=lab
     breeze.value=performance.now()*.001
+    rotor.value.w=0
+    let closest=125*125
+    if(craft)for(const c of craft.values()){
+      if(!(c.rpm>.32)||c.kind!=='heli'&&c.kind!=='gunship'&&c.kind!=='tandem')continue
+      const gap=(c.x-camera.position.x)**2+(c.z-camera.position.z)**2
+      if(gap>=closest)continue
+      const altitude=c.y-ground(c.x,c.z,c.y)
+      if(altitude<0||altitude>12)continue
+      rotor.value.set(c.x,c.z,c.y,c.rpm*(1-altitude/12))
+      closest=gap
+    }
     if(Math.abs(tick-litAt)>5){
       const {night,rain,wetness}=cityTime(tick/30)
       sky.set(night,rain)

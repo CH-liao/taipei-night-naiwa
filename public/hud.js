@@ -519,7 +519,7 @@ function serviceHint(car,me,special){
   if(special)rule=marine(car.kind)?'靠岸停穩後':car.grounded?'停穩後':'降落停穩後'
   else {
     const parts=Object.entries(car.damage??{}).filter(([,d])=>d>.15).map(([k])=>({left:'左',right:'右',rear:'後',front:'前'}[k])).join('')
-    const faults=[parts&&parts+'側',car.broken&&'玻璃',car.punctures&&'輪胎',car.lightsBroken&&'車燈'].filter(Boolean)
+    const faults=[car.seized?'引擎熄火':car.tempGauge>55?'過熱 '+car.tempGauge+'%':car.coolant<99?'冷卻液 '+car.coolant+'%':'',car.struts&&'避震器',parts&&parts+'側',car.broken&&'玻璃',car.punctures&&'輪胎',car.lightsBroken&&'車燈'].filter(Boolean)
     rule=(faults.join('、')||'車體')+'受損 · '+(workshop(car)?'車行七五折 · ':'停穩後')
   }
   return rule+keyHint(options.keys,'按 B 維修 ＄'+price)

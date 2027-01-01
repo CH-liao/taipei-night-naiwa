@@ -646,6 +646,7 @@ test('actual exploration panels across all sectors are registered before the atl
  const noop=()=>{},used=new Set()
  const k={group:new T.Group(),shared:{cube:new T.BoxGeometry(),glow:new T.MeshBasicMaterial()},
   animate:tick=>tick(1),box:noop,detail:noop,light:noop,round:noop,arc:noop,beam:noop,incline:noop,brace:noop,
+  tri:(a,b,c)=>assert.ok([...a,...b,...c].every(Number.isFinite)),
   panel:(x,y,z,w,h,text)=>used.add(text)}
  for(const a of decor)if(a.kind==='explore')explorationArt(a,k)
  assert.ok(used.has('母艦升降台'))

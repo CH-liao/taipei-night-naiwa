@@ -83,7 +83,8 @@ export function buildSites(decor){
       const a=(id==='tower'&&y>10?19:w)/2,c=id==='tower'&&y>10?a:d/2
       if(id==='tower'&&y>10)s.landing.z=z+8.5
       const solid=(u,h,v,width,height,depth)=>obstacle(id,u,h-height/2,v,width,height,depth)
-    fixtures(s,i,y,solid,solid)
+      fixtures(s,i,y,solid,solid)
+      if(id==='command'&&i===2)b(0,0,w,d,.3,steel,high-.3,'deck')
     const atrium=id==='mall'&&y===7
       if(atrium){
         for(const k of [-1,1]){

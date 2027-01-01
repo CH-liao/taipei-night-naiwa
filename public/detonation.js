@@ -11,6 +11,8 @@ const noise=Array.from({length:32},(_,i)=>.5+.5*sin(71.17*i+13.3))
 const fragments=Array.from({length:28},(_,j)=>({
   angle:j*2.4,dx:sin(j*2.4),dz:cos(j*2.4),velocity:2.9+noise[j]*6.3,spread:2+noise[j+2]*5
 }))
+import {airflow} from './airflow.js'
+import {cityTime} from './urban.js'
 export function detonation(world,scene=world){
   const group=new T.Group(),axis=new T.Vector3()
   const fire=batch(group,'combustion',sphere,480,.76,true)
@@ -29,7 +31,11 @@ export function detonation(world,scene=world){
   world.add(group)
   scene.add(light)
   const pool=Array.from({length:24},()=>({age:Infinity})),life=7
-  let cursor=0
+  let cursor=0,partIndex=0
+  const pieces=Array.from({length:24},()=>({age:Infinity}))
+  function trim(e){
+    Object.assign(pieces[partIndex++%pieces.length],e,{age:0,floor:ground(e.x,e.z,e.y),vy:e.mirror?1.25:.7})
+  }
   function emit(e){
     const q=pool[cursor++%pool.length],{x,y,z}=e
     const wet=e.material==='water'||water.some(w=>abs(x-w.x)<w.w/2&&abs(z-w.z)<w.d/2&&y<w.y+.4)
@@ -38,14 +44,31 @@ export function detonation(world,scene=world){
       dx:(e.vx||0)/speed,dz:(e.vz||0)/speed,metal:e.metal||e.wreck,glass:e.material==='glass',wreck:e.wreck})
     return wet
   }
-  function update(dt,t,cars,craft,projectiles,steady,economy=false){
+  function update(dt,t,cars,craft,projectiles,steady,economy=false,seconds=t){
     light.intensity=0
     for(const a of all)a.reset()
+    for(const q of pieces){
+      if(!cars)q.age=Infinity
+      if(q.age>=5)continue
+      const h=min(dt,.06)
+      q.age+=dt
+      q.x+=q.vx*h;q.z+=q.vz*h
+      q.vy-=9.81*h;q.y+=q.vy*h
+      if(q.y<q.floor+.061){
+        q.y=q.floor+.061;q.vy=abs(q.vy)*.22
+        const drag=Math.exp(-6*h)
+        q.vx*=drag;q.vz*=drag
+      }
+      const size=min(1,5-q.age)
+      axis.set(cos(q.yaw),max(0,q.y-q.floor-.061)*sin(12*q.age),-sin(q.yaw))
+      debris.add(0x333946,q.x,q.y,q.z,.11*size,(q.mirror?.23:q.width*.85)*size,(q.mirror?.13:.19)*size,axis)
+    }
     for(const q of pool){
       if(!cars)q.age=Infinity
       if(q.age>=life)continue
       const {x,y,z,scale:s,age:a,floor,wet}=q
       q.age+=dt
+      const wind=airflow(x,y,z,seconds,cityTime(seconds).rain)
       if(!wet&&y-floor<s*2.4)ash.add(0x160f10,x,floor+.014,z,1.9*s*min(1,life-a),.012,1.5*s*min(1,life-a))
       if(a>3.6)continue
       if(q.bomb&&!wet&&a<2.3){
@@ -58,7 +81,7 @@ export function detonation(world,scene=world){
           if(size>0)fire.add(hot[j%4],px,py,pz,size,size*(1.36+noise[j]*lift),size,null,.8)
           if(a>.34){
             const puff=(2.5+noise[j]*3)*Math.min(1,(a-.34)*2,2.3-a)
-            smoke.add(smokeColors[j%4],px,py+3*a,pz,puff,puff*1.18,puff)
+            smoke.add(smokeColors[j%4],px+wind.x*a,py+3*a,pz+wind.z*a,puff,puff*1.18,puff)
           }
         }
         if(a<1.21)fire.add(0xffb332,x,y+2+lift*4,z,6*(1-a/1.21),4+3*f,6*(1-a/1.21),null,.71)
@@ -89,7 +112,7 @@ export function detonation(world,scene=world){
         if(size>.01)fire.add(hot[j%4],px,y+rise,pz,size,size*(1+.38*sin(a*12+j)),size,null,.94-.51*phase)
         if(a>.09){
           const radius=s*(.44+noise[j+4])*(.6+min(a,1.8)*.54)*min(1,(3.6-a)*.81)
-          smoke.add(smokeColors[j%4],px+(.45+.36*sin(x*.016+z*.009))*a,y+rise+.28*sin(u+a*3),pz+.24*a,radius,radius*1.2,radius)
+          smoke.add(smokeColors[j%4],px+wind.x*a,y+rise+.28*sin(u+a*3),pz+wind.z*a,radius,radius*1.2,radius)
         }
         if(a<1.15&&y-floor<2*s)dust.add(0xa78a68,x+sin(u)*r*2,floor+.19,z+cos(u)*r*2,s*(1.15-a),.28,s*(1.15-a))
       }
@@ -111,6 +134,24 @@ export function detonation(world,scene=world){
     }
     if(cars)for(const list of [cars,craft])for(const v of list.values()){
       const spec=fleetSpecs[v.kind]
+      if((v.kind==='heli'||v.kind==='gunship'||v.kind==='tandem')&&v.rpm>.47&&v.hp){
+        const floor=ground(v.x,v.z,v.y),sea=water.find(q=>abs(v.x-q.x)<=q.w/2&&abs(v.z-q.z)<=q.d/2)
+        const height=v.y-(sea?.y??floor)
+        if(height>=0&&height<9)for(let j=0;j<12;j++){
+          const phase=(j*.618+t*1.33)%1,u=j*2.4+t*.94
+          const r=(2.2+phase*3.65)*v.rpm,scale=(1-phase)*v.rpm*(1-height/9)
+          dust.add(sea?0xa4daea:0x9f9279,v.x+sin(u)*r,(sea?.y??floor)+.09+phase*.37,v.z+cos(u)*r,
+            scale,scale*(sea?.22:.39),scale)
+        }
+      }
+      if(v.kind==='tank'&&v.recoil>.13&&!v.lift&&v.surface!=='water'){
+        const a=1-v.recoil,s=sin(v.yaw),c=cos(v.yaw)
+        for(let j=0;j<8;j++){
+          const x=(j%2?1:-1)*(spec.w*.46+a),z=(Math.floor(j/2)-1.5)*spec.d*.23
+          const size=.24+.42*a
+          dust.add(v.surface==='wet'?0xafcbcf:0xb69e83,v.x+x*c+z*s,v.y+.14+a*.18,v.z-x*s+z*c,size,.28*v.recoil,size)
+        }
+      }
       if(v.boost>0){
         axis.set(sin(v.yaw),0,cos(v.yaw))
         for(let i=0;i<10;i+=economy?2:1){
@@ -127,7 +168,12 @@ export function detonation(world,scene=world){
       if(!v.warningSmoke&&(v.hp==null||v.hp>spec.hp*.59))continue
       const k=v.destroyed?min(1,v.respawn/5):max(v.warningSmoke?.69:0,1-(v.hp??spec.hp)/spec.hp)
       const x=v.x+sin(v.yaw)*spec.d*.28,z=v.z+cos(v.yaw)*spec.d*.28
-      if(!v.destroyed&&v.damage?.front>.53&&spec.axles&&!v.sinking&&!v.lift){
+      const wind=airflow(x,v.y,z,seconds)
+      if(k>.72||v.destroyed){
+        const glow=(steady?3:7)*k*(.9+.1*sin(t*16))
+        if(glow>light.intensity){light.intensity=glow;light.position.set(x,v.y+1,z)}
+      }
+      if(v.coolant!==0&&!v.destroyed&&v.damage?.front>.53&&spec.axles&&!v.sinking&&!v.lift){
         for(let j=0;j<4;j++){
           const a=(t*2+j*.25)%1
           debris.add(0x74bdb0,x+.14+.046*sin(j*4),v.y+.38*(1-a*a),z,.015,.047,.015)
@@ -135,7 +181,7 @@ export function detonation(world,scene=world){
       }
       for(let j=0;j<(v.destroyed?12:6);j++){
         const a=(j*.381+t*.72)%1,r=k*(.26+a*.75)*(1-a*a)
-        smoke.add(smokeColors[j%4],x+sin(j*5+t)*a,v.y+spec.height*.56+3*a,z+cos(j)*a,r,r*1.42,r)
+        smoke.add(smokeColors[j%4],x+(sin(j*5+t)+wind.x)*a,v.y+spec.height*.56+3*a,z+(cos(j)+wind.z)*a,r,r*1.42,r)
         if(k>.72||v.destroyed)fire.add(hot[j%4],x+sin(j)*.4,v.y+spec.height*.45+a*k,z+cos(j)*.52,r*.73,r*(1.7+.73*sin(t*21+j)),r*.73)
       }
     }
@@ -148,5 +194,5 @@ export function detonation(world,scene=world){
     }
     for(const a of all)a.finish()
   }
-  return {group,emit,update}
+  return {group,emit,update,trim}
 }

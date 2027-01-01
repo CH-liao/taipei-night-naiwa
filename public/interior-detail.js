@@ -8,7 +8,37 @@ export function fitCounter({id,zone:i},k,x,y,z){
   const top=metal?porcelain:id==='inn'||id==='home'?oak:graphite
   at(0,.035,0,3.42,.07,1.42,top)
   at(0,-.78,0,3.405,.15,1.405,graphite)
-  if(id==='medical'&&i>0||id==='rig'&&i===1||id==='ship'&&i===1||id==='inn'&&i===2||id==='home'&&i===1){
+  const station=Math.round(Math.abs(x+3*z))%4
+  if(id==='medical'&&!i&&station%2===0){
+    // Pharmacy pigeonholes and the light strip above the existing counter.
+    for(let j=-1;j<=1;j++){
+      at(0,.14+(j+1)*.33,-.48,3.18,.045,.41,porcelain)
+      for(let n=-3;n<=3;n++)at(n*.39,.284+(j+1)*.33,-.49,.32,.22,.29,
+        [0xbfe4ed,0x649890,0xf2f1e0,0xcf895f][(n+j+4)%4])
+    }
+    at(0,1.16,-.48,3.19,.1,.42,steel)
+    at(0,1.1,-.29,3.11,.035,.06,led,k.light)
+  }else if(id==='mall'&&i===2){
+    // Seating banks face the projection wall, contained in the authored bays.
+    for(let n=-1;n<=1;n++){
+      at(n*.96,.09,0,.91,.12,.91,0x662d49)
+      at(n*.96,.39,.49,.91,.75,.19,0x832e50)
+      at(n*.96+.44,.185,0,.08,.23,.95,graphite)
+    }
+  }else if(id==='sky'||id==='casino'&&i<2){
+    const felt=id==='sky'?0x1e3048:0x1b694f
+    at(0,.084,0,3.18,.053,1.22,felt)
+    for(const s of [-1,1])at(0,.13,s*.61,3.23,.11,.071,brass)
+    for(let j=-3;j<=3;j++){
+      if(id==='sky'){
+        at(.39*j,.117,.32*Math.sin(j*x),.042,.015,.043,j%2?led:porcelain,k.light)
+        at(.39*j,.12,-.53,.011,.019,.12,steel)
+      }else{
+        at(.38*j,.14,-.32,.21,.034,.31,porcelain)
+        at(.38*j,.17,.28,.13,.052+.03*(j+3),.13,j%2?0xe46348:brass)
+      }
+    }
+  }else if(id==='medical'&&i>0||id==='rig'&&i===1||id==='ship'&&i===1||id==='inn'&&i===2||id==='home'&&i===1){
     at(0,.15,0,3.11,.16,1.26,porcelain)
     at(-1.13,.29,0,.53,.14,1.01,porcelain)
     at(.37,.265,0,2.24,.085,1.31,id==='inn'?0xab714e:linen)
@@ -129,6 +159,13 @@ export function roomFinish(a,site,{box,detail,light},accent){
       light(u,top-.13,z+j,.37,.037,3.08,warm?0xffdc95:0xd2efff)
     }
     if(garage){
+      // Suspended bay identifiers and hazard bands stay clear of roof racks.
+      for(let j=4;j<depth-3;j+=11.4){
+        const ex=x+s*(w*.5-3.42),ez=z-depth*.5+j
+        detail(ex,top-.31,ez,2.4,.43,.13,graphite)
+        for(let n=-2;n<=2;n++)detail(ex+.43*n,top-.31,ez,.21,.39,.153,n%2?0xfdaf31:porcelain)
+        light(ex,top-.55,ez,1.94,.056,.13,led)
+      }
       for(let j=1.6;j<depth-1.6;j+=2.85)box(x+s*(w*.5-3.42),y+.026,z-depth*.5+j,5.38,.017,.096,0xe9d7aa)
     }else if(!(id==='mall'&&y===7)){
       const step=metro?2.6:1.95

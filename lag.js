@@ -75,14 +75,14 @@ export class ShotHistory {
     const connection=this.connections.get(p)
     if(connection)connection.interval=1/hz
   }
-  record(time, {players,npcs,vehicles,craft,poles}) {
+  record(time, {players,npcs,vehicles,craft,poles,debris=[]}) {
     const bodies = new Map()
     for (const group of [players,npcs,vehicles,craft]) for (const a of group) bodies.set(a.id,a)
     for(const n of npcs){
       const car=n.dragged&&bodies.get(n.dragged.id)
       if(car)bodies.set(n.id,{...n,dragPose:driverPose(n.dragged,car,time)})
     }
-    this.frames.push({time,bodies,poles:new Map(poles.map(p=>[p.id,p]))})
+    this.frames.push({time,bodies,debris:new Set(debris.map(p=>p.id)),poles:new Map(poles.map(p=>[p.id,p]))})
     // Mixed clients can produce either one- or two-tick gaps. Bound history
     // by elapsed simulation time, with one earlier pose for interpolation.
     while (this.frames.length>2 && this.frames[1].time<time-maxRewind) this.frames.shift()
@@ -113,7 +113,7 @@ export class ShotHistory {
       }
     }
     return {
-      time,
+      time,debris:near.debris,
       panes(start,end,salvo) {
         return traceGlass(start,end,vehicles,craft,live,salvo)
       },

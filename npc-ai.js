@@ -660,6 +660,7 @@ export const withNpcAI=Base=>class extends Base {
     const m = n._
     const prior=n.look
     this.npcTask(n,dt)
+    if(m.hornUntil>this.time&&!m.fear&&!n.vehicle)n.look=clamp(wrap(m.hornYaw-n.yaw),-1.03,1.03)
     // The server sends the immediate eye target and the slower neck angle.
     // Thus clients looking at the same head also aim at its current hitbox.
     n.gaze=Math.round(n.look*20)/20 || 0
@@ -804,6 +805,9 @@ export const withNpcAI=Base=>class extends Base {
     const corner = m.path[m.next], toCorner = distance(v,corner)
     const leaving = m.path[(m.next+1) % m.path.length]
     const turn = angle(corner, leaving)
+    const bend=wrap(turn-v.yaw)
+    const indicator=m.detour?wrap(angle(v,m.detour)-v.yaw):toCorner<15?bend:0
+    v.blink=abs(indicator)>.34?(indicator<0?1:2):0
     const rain = this.weather?.wetness??this.weather?.rain??0
     const decel = 5.7 - rain * 1.1
     speed *= 1 - .19 * rain
@@ -824,7 +828,8 @@ export const withNpcAI=Base=>class extends Base {
     // Once over the stop line, clear the junction even if the light changes.
     if (!emergency && v.y < 1.35 && d >= -.04 && d < 12 && abs(horizontal ? z-v.z : x-v.x) < 6.8) {
       const phase = signalAt(this.time,x,z)[horizontal ? 'x' : 'z']
-      if (phase === 'red' || phase === 'yellow' && d > v.speed*v.speed / 17) brake(d,'signal')
+      const line=spec.bike||v.kind==='bike'?d:d-(abs(x)<305&&abs(z)<305?1.2:0)
+      if (phase === 'red' || phase === 'yellow' && line > v.speed*v.speed / 17) brake(max(0,line),'signal')
     }
     for (const actor of this.actors) {
       // Yield to the landing point as soon as a passenger starts stepping out.
@@ -866,6 +871,9 @@ export const withNpcAI=Base=>class extends Base {
       const skew = abs(sin(u.yaw-v.yaw)), parallel = abs(cos(u.yaw-v.yaw))
       const width = (spec.w + other.w * parallel + other.d * skew) / 2
       const lateral = dx * sz - dz * sx
+      if(!emergency&&!m.detour&&bend>.66&&toCorner>2.5&&toCorner<12&&
+         cos(u.yaw-v.yaw)<-.78&&u.speed>.7&&ahead>toCorner-2&&
+         ahead-toCorner<u.speed*1.8+2.6)brake(toCorner-front-1.5,'yield',u)
       if (abs(lateral) > width + .064) continue
       const gap = ahead - front - (other.d * parallel + other.w * skew) / 2
       const queue = u.hp && !u.roll && u.seats[0] && (abs(u.speed) > .3 ||
@@ -912,10 +920,13 @@ export const withNpcAI=Base=>class extends Base {
       }
       // At high alert, cut across the suspect's route instead of following the bumper.
       let target = search.point
-      if (search.visible && emergency.wanted >= 4 && d > 10) {
+      if (search.visible && emergency.wanted >= 3 && d > 10) {
         const move = emergency._.input
         const bearing = emergency.vehicle ? emergency.yaw : atan2(move.x || 0, move.z || 0)
-        const lead = emergency.speed * min(d / 18, emergency.wanted === 5 ? 1.8 : 1)
+        // Stagger a lead unit and a trailing unit. Never project from an
+        // unseen heading. At three stars keep the interception shallow.
+        const leadTime=driver.role==='swat'?-.28:emergency.wanted===5?1.8:emergency.wanted===4?1:.52
+        const lead = emergency.speed * min(d / 18,leadTime)
         target = { x: clamp(emergency.x + sin(bearing) * lead, bounds.minX + 3, bounds.maxX - 3),
           z: clamp(emergency.z + cos(bearing) * lead, bounds.minZ + 3, bounds.maxZ - 3), y: emergency.y }
       }

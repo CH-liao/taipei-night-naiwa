@@ -84,5 +84,5 @@ export function storeCondition(p,v) {
   if(v._.freshOnRecall)return
   p._.storedCars ??= {}
   const {hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}=v
-  p._.storedCars[v.kind]={warningSmoke:v.warningSmoke,hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}
+  p._.storedCars[v.kind]={coolant:v.coolant,tempGauge:v.tempGauge,seized:v.seized,struts:v.struts,warningSmoke:v.warningSmoke,hp,depleted,broken,damage,pressure,punctures,lightsBroken,frontWing}
 }

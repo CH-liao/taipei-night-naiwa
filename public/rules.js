@@ -573,10 +573,10 @@ const downRay={x:0,y:-1,z:0}
 const pressHornTop=4.35
 // Sample the solid hood or roof on a stopped vehicle. A standing player
 // can step from an edge onto the hood without an entire-car box at roof height.
-export function carTop(v,x,z,margin=0){
+export function carTop(v,x,z,margin=0,moving=false){
   if(v.kind==='skyfort'&&v.hp&&onPad(v,x,z))return v.y+padHeight
   const spec=roadSpecs[v.kind]
-  if(!spec||spec.bike||v.kind==='bike'||v.roll||v.sinking||!v.hp||Math.abs(v.speed)>.75)return -Infinity
+  if(!spec||spec.bike||v.kind==='bike'||v.roll||v.sinking||!v.hp||!moving&&Math.abs(v.speed)>.75)return -Infinity
   if(Math.abs(x-v.x)>spec.radius+margin||Math.abs(z-v.z)>spec.radius+margin)return -Infinity
   const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
   const u=(x-v.x)*c-(z-v.z)*s,t=(x-v.x)*s+(z-v.z)*c

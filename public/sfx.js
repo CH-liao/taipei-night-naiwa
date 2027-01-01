@@ -54,9 +54,16 @@ export function acoustics(p,yaw,src){
   const dx=src.x-p.x,dz=src.z-p.z,dy=(src.y??p.y)-p.y
   const range=Math.hypot(dx,dy,dz)
   const pan=(dz*Math.sin(yaw)-dx*Math.cos(yaw))/Math.max(1,range)
-  const block=range>1&&traceWall({x:p.x,y:p.y+1.28,z:p.z},{x:dx,y:dy,z:dz})<.97
+  const hit={}
+  const block=range>1&&traceWall({x:p.x,y:p.y+1.28,z:p.z},{x:dx,y:dy,z:dz},0,hit)<.97
+  const wall=hit.wall
+  const loss=!block?1:wall?.post?.84:wall?.style==='furniture'?.61:
+    wall?.style==='deck'?.29:wall&&Math.min(wall.w,wall.d)<.51?.48:.37
   const room=covered(p)
-  return {pan,range,block,room,underground:p.y< -1.5&&room,level:(block?.37:1)/(1+range*.035)}
+  const floors=room&&block?Math.min(3,Math.floor(Math.abs(dy)/3.2)):0
+  const tunnel=room&&p.y< -1.5&&(Math.abs(p.x-96)<9&&Math.abs(p.z+480)<96||Math.abs(p.z+1650)<5&&Math.abs(p.x-531)<124&&p.y>=-14.5&&p.y< -9)
+  return {pan,range,block,room,floors,tunnel,underground:p.y< -1.5&&room,
+    loss,level:loss*(.72**floors)/(1+range*.035)}
 }
 export function footstep(a,t,level,now){
   if(!ctx)return
@@ -67,6 +74,7 @@ export function footstep(a,t,level,now){
 export function spatial(type,vol,p,yaw,src,now,voice,offset=0){
   if(!ctx||vol<.008)return
   const mix=acoustics(p,yaw,src)
+  if(type==='crash'||type==='prop')mix.surface=footSurface(src,cityTime(lastOutdoor>=0?lastOutdoor:0).wetness,covered(src))
   const flight=type==='whiz'||type==='miss'?0:Math.min(.28,mix.range/343)
   sound(type,vol*mix.level,(now??ctx.currentTime)+offset+flight,mix,voice)
 }
@@ -119,6 +127,8 @@ export function environment(p,t,yaw=0){
   const ambience=campus?(clock.night>.6?'insects':beat%3?'canopy':'court'):
     hills?(clock.night>.5?'insects':'canopy'):river||/島|海岸/.test(zone)?'tidal':
     /西門|信義|夜市/.test(zone)?(zone.includes('夜市')&&beat%2?'dishes':'crowd'):null
+  if(!inside&&(campus||zone.includes('夜市'))&&beat%5===1&&clock.night<(campus?.55:1.1))
+    spatial(campus?'chat':'greet',campus?.19:.29,p,yaw,{x:p.x+Math.sin(beat)*6,y:p.y+1.4,z:p.z+5},now,beat%5)
   if(ambience&&!inside)spatial(ambience,.32,p,yaw,{x:p.x+Math.sin(beat)*9,y:p.y+2,z:p.z+Math.cos(beat)*9},now,beat)
   if(zone.includes('夜市')){
     const middle=p.x< -440?Math.round(p.x/128)*128:-392
@@ -141,11 +151,11 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     const pan=ctx.createStereoPanner()
     pan.pan.value=mix.pan
     const low=ctx.createBiquadFilter()
-    low.frequency.value=mix.block?840:Math.max(2200,15200-270*mix.range)
+    low.frequency.value=mix.block?840*((mix.loss??.37)/.37)/(1+.44*(mix.floors||0)):Math.max(2200,15200-270*mix.range)
     low.connect(pan).connect(channel)
     if(mix.room){
       const echo=ctx.createDelay(.1),gain=ctx.createGain()
-      echo.delayTime.value=mix.underground?.081:.042;gain.gain.value=mix.underground?.29:.18
+      echo.delayTime.value=mix.tunnel?.096:mix.underground?.081:.042;gain.gain.value=mix.underground?.29:.18
       pan.connect(echo).connect(gain).connect(channel)
     }
     out=low
@@ -217,7 +227,7 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'stopMotor':note(83,25,.34,'triangle',.2);note(900,0,.09,'noise',.12,.22);break
     case 'service':for(let i=0;i<4;i++){note(940,620,.09,'sine',.22,i*.24);note(3700,0,.14,'noise',.19,i*.24)}break
     case 'tyre':note(58,26,.14,'triangle',.45);note(5600,0,.62,'noise',.35);break
-    case 'prop':note(880,155,.21,'triangle',.3);note(2200,0,.12,'noise',.19);break
+    case 'prop':note(finishes[mix?.surface]?.hz||880,155,.21,'triangle',.3);note(2200,0,.12,'noise',.19);break
     case 'pump':note(74,47,1.65,'sine',.36);note(258,125,.95,'noise',.32,.25);break
     case 'strain':note(224,169,1.5,'triangle',.13);note(584,489,1.82,'sine',.063,.18);note(61,41,1.72,'sine',.34);break
     case 'hydraulic':note(844,192,.75,'noise',.28);note(107,47,.32,'triangle',.34,.54);break
@@ -329,7 +339,7 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'stone':note(2700,0,.155,'noise',.36);note(840,0,.15,'noise',.29,.034);break
     case 'road':note(1100,0,.21,'noise',.33);note(4100,0,.1,'noise',.18,.044);break
     case 'scrape':note(4900,0,.45,'noise',.56);note(720,365,.36,'triangle',.23);break
-    case 'crash':note(2000,0,.38,'noise',.67);note(132,26,.39,'sine',.72);break
+    case 'crash':note(finishes[mix?.surface]?.hz||2000,0,.38,'noise',.67);note(132,26,.39,'sine',.72);break
     case 'step':{
       const s=mix?.surface,wet=s==='water'||s==='puddle'||s==='wet'||s==='mud'
       const loose=s==='sand'||s==='grass'||s==='gravel'||s==='mud'

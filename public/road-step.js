@@ -2,7 +2,7 @@ import {finishes} from './contact-material.js'
 import {walkerImpulse,walkerReach} from './walker-contact.js'
 import {nearbyPoles,ground,breakawayPost} from './map.js'
 import {roadSpecs,craftSpecs,vehicleContact,bodyRadius,carTop,moveBody} from './rules.js'
-import {nearbyProps,streetProps,propResponse} from './roadside.js'
+import {nearbyProps,streetProps,propResponse,wheelHeight} from './roadside.js'
 import {chassis,velocity,blockedByWall,carsTouch} from './driving.js'
 import {trailerBody} from './utility-kinematics.js'
 import {roadSurface,roadHeight,traction} from './powertrain.js'
@@ -27,13 +27,18 @@ export function roadConditions(v,rain){
     const turn=(v.spin||0)*(v.speed||0)*c.height/9.81
     for(let i=0;i<spec.axles.length;i++){
       const [x,,z]=spec.axles[i]
-      const surface=roadSurface(v,rain,v.x+b*x+a*z,v.z-a*x+b*z)
+      const X=v.x+b*x+a*z,Z=v.z-a*x+b*z
+      const surface=roadSurface(v,rain,X,Z)
+      const travel=(v._.links?.[i]?.offset||0)-wheelHeight(X,Z,v.y)
+      const droop=spec.axles[i][1]*.33
+      const contact=max(0,min(1,1-travel/max(.07,droop)))
       const f=finishes[surface],patch=patches[i]??={}
       const lateral=(v.lateral||0)+(v.spin||0)*z-(z>0?(v.steer||0)*(v.speed||0)*.21:0)
-      const load=(z>0?frontLoad:1-frontLoad)*max(.31,min(1.69,1-(x?turn/(2*x):0)))
+      const load=contact*(v.struts&(1<<i)?.79:1)*(z>0?frontLoad:1-frontLoad)*max(.31,min(1.69,1-(x?turn/(2*x):0)))
       const slip=min(1,abs(lateral)/max(3,abs(v.speed||0)))
       const pressure=v.pressure?.[i]??1
       const mu=traction(v,c,surface)*(.61+.39*pressure)*(1-slip*(1-f.slide/f.staticGrip))
+      patch.contact=contact
       patch.load=load
       patch.speed=(v.speed||0)-(v.spin||0)*x
       patch.pressure=pressure
@@ -45,7 +50,7 @@ export function roadConditions(v,rain){
       weighted+=patch.brake
       resistance+=load*(f.drag+.38*(1-pressure))
       if(z>0){front+=mu;count++}
-      if(x)side+=Math.sign(x)*mu
+      if(x)side+=Math.sign(x)*mu*contact
       sum+=mu
     }
     const n=spec.axles.length
@@ -53,9 +58,23 @@ export function roadConditions(v,rain){
     v._.resistance=loadSum?resistance/loadSum:0
     v._.frontBias=count&&count<n?front/count-(sum-front)/(n-count):0
     v._.split=n?side/n:0
-  }else if(v._)v._.resistance=v._.grip=0
+  }else if(v._){v._.resistance=v._.grip=0;v._.patches=undefined}
   const old=v.y-(v.lift||0)-(v.spring||0)
   const base=ground(v.x,v.z,old)
+  if(v._&&(v.kind==='mech'||v.kind==='spider')){
+    const spider=v.kind==='spider',reach=spider?2.58:.98
+    const a=sin(v.yaw),b=cos(v.yaw),count=spider?4:1
+    let total=0,roll=0
+    if(!v.cling)for(let j=0;j<count*2;j++){
+      const side=j%2?1:-1,x=side*reach,z=spider?(Math.floor(j/2)-1.5)*1.6:0
+      const y=ground(v.x+x*b+z*a,v.z-x*a+z*b,base)-base
+      if(abs(y)>.67)continue
+      total++
+      roll+=side*y
+    }
+    v._.support=v.cling?1:total/(2*count)
+    v._.bank=roll/(2*reach*count)
+  }
   const rise=ground(v.x+sin(v.yaw),v.z+cos(v.yaw),base)-base
   v.grade=abs(rise)>(v.kind==='mammoth'?.62:.34)||v.surface==='water'?0:rise
 }

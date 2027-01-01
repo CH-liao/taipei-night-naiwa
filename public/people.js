@@ -336,7 +336,7 @@ export function person(p){
   const sling=carrier(upper,false),holster=carrier(body,true)
   const drawState=drawClock()
   let held,index,chute,recoveryAge,recoveryTime
-  root.userData.update=(s,t,dt,distance)=>{
+  root.userData.update=(s,t,dt,distance,entry,clock,cars)=>{
     const stowing=!!s.transferPose&&s.transferPose.phase<.212&&isGun(s.weapon)
     if(s.transferPose){
       // Authority keeps the seat until the end of an exit, and reserves
@@ -440,7 +440,7 @@ export function person(p){
       }
       if(recovery){fall.reset();return {step:0,land:0}}
     }
-    fall.update(s,dt,distance)
+    fall.update(s,dt,distance,cars)
     return {step:gait.step,land:gait.land}
   }
   return root

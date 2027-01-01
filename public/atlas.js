@@ -7,7 +7,7 @@ import {postMap,post} from './east-post.js'
 import {colleges} from './college-plan.js'
 import {fenceLines,airportGates} from './songshan-perimeter.js'
 import {waypoints} from './frontier.js'
-import {inBounds,limit,west,mouth,left,island} from './world-coast.js'
+import {inBounds,limit,west,mouth,left,island,ledges} from './world-coast.js'
 import {radarMotion} from './radar-motion.js'
 import {headingUp,nextTurn,turnBanner} from './copilot.js'
 import {taipei101,bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
@@ -421,6 +421,7 @@ function backdrop(c,x,z,w,h,scale,angle=0,cy=h/2){
   place(c,x,z,w,h,scale,angle,cy)
   c.fillStyle='#19293a';c.fillRect(bounds.minX,bounds.minZ,limit*2,limit*2)
   c.fillStyle='#26443f';c.fillRect(west,-limit,-576-west,limit-480);c.fillRect(576,528,limit-576,limit-528)
+  for(const e of ledges)c.fillRect(e.x-e.reach/2,e.z-6,e.reach,12)
   c.fillRect(island.x-island.w/2,island.z-island.d/2,island.w,island.d)
   c.fillStyle='#364258';c.fillRect(275,-limit,limit-275,436)
   c.fillStyle='#4e4e3b';c.fillRect(post.west,post.north,post.east-post.west,post.south-post.north)

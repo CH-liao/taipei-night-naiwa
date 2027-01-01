@@ -35,6 +35,8 @@ export function crawl(v,i,h,bed,tune,load,obstacle,impact){
     const speed=v.gateOpen||v.z>146?min(13,depth*1.6,max(0,221-v.z)):0
     v.speed=approach(v.speed,speed,h*(speed<v.speed?7:5.5))
   }else v.speed=approach(v.speed,brake?0:(i.z||0)*(i.z<0?reverse:target),h*(brake?tune.brake:!i.z?tune.coast:load*drive*(boost?2.43:i.sprint?1.32:1)))
+  const drag=(land?.21:walking?.34:submerged?.14:.075)*abs(v.steer||0)*(1-damagedArms(v)*.044)
+  if(!auto)v.speed*=Math.exp(-drag*h)
   v.speed=min(v.speed,shoreLimit)
   v.steer=approach(v.steer||0,-(i.x||0),10*h)
   v.spin=v.steer*turn*(v.speed<0?-1:1)

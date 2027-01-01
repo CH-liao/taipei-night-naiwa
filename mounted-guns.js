@@ -372,6 +372,12 @@ function fireRound(world,v,bodies,dt,p,i,press,gun,pose){
   }
   const rewind=(!gun.radius||gun.speed>=94)&&world.lag?.prepare(world,p,{ignoreVehicle:v})
   v.recoil=v.coax?.12:1
+  if(v.kind==='tank'&&!v.coax&&!v.lift){
+    const s=Math.sin(v.yaw),c=Math.cos(v.yaw)
+    v.speed-=.24*(dir.x*s+dir.z*c)
+    v.lateral-=.11*(dir.x*c-dir.z*s)
+    v._.kick=Math.max(v._.kick||0,.052)
+  }
   p.protect=0
   const e={type:'mounted',id:p.id,source:v.id,seq:++world.eventSeq,trigger:press?.trigger??i.trigger,
     ...(v.port!=null&&{port:v.port}),voice:gun.voice,...(gun.airCannon&&{airCannon:true}),...(v.kind==='ufo'&&{pulse:true}),...muzzle,tx:muzzle.x+dir.x,ty:muzzle.y+dir.y,tz:muzzle.z+dir.z}

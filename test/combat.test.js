@@ -140,8 +140,21 @@ for (const role of roles) for (const mode of modes) {
     assert.equal(n.action, 'dead')
     assert.equal(n.vehicle, null)
     assert.ok(!w.vehicles.some(v => v.seats.includes(n.id)))
-    assert.ok(p.wanted > 0)
-    assert.equal(p.dispatch, 0)
+    // Isolated civilian reports stay under the threshold. Repeated hits on
+    // the officer form a new incident after each two-second interval.
+    const level=role==='swat'&&riding?4:role==='swat'&&mode==='fists'?2:
+      role==='cop'||role==='swat'||role==='courier'&&riding?1:0
+    assert.equal(p.wanted,level)
+    assert.equal(p.dispatch>0,role==='swat'&&riding)
+    const revive=w.revive
+    let restored=false
+    w.revive=function(a){
+      revive.call(this,a)
+      if(a===n&&a.hp&&cabin?.hp){
+        assert.equal(cabin.seats[seat],n.id)
+        restored=true
+      }
+    }
     w.input(p.id, {})
     for (let i = 0; i < 306; i += ticksPerPacket) {
       for (let j = 0; j < ticksPerPacket; j++) w.step(stepSeconds)
@@ -149,6 +162,14 @@ for (const role of roles) for (const mode of modes) {
     }
     assert.equal(w.npcs.filter(a => a.id === n.id).length, 1)
     assert.equal(n.hp, hp)
-    if (cabin?.hp) assert.equal(cabin.seats[seat], n.id)
+    if(cabin?.hp){
+      assert.ok(restored)
+      if(role==='swat'&&riding){
+        // An active four-star response can dismount the revived officer
+        // before the end of the first snapshot interval.
+        assert.equal(n.action,'exit')
+        assert.equal(cabin.seats[seat],null)
+      }else assert.equal(cabin.seats[seat],n.id)
+    }
   })
 }

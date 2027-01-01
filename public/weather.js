@@ -3,7 +3,7 @@ import {sites} from './exploration.js'
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
 import {parking,solids,bridgeY,riverZ,expressY} from './world-regions.js'
-import {water as waterways,airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues,busStops,marketRows,flyoverX} from './map.js'
+import {walls,water as waterways,airBounds,airport,arcades,garage,shops,skywalk,warehouse,venues,busStops,marketRows,flyoverX} from './map.js'
 import {vendors} from './urban.js'
 
 // Keep all geometry. Upload a new compact set of instances only when a
@@ -233,8 +233,21 @@ function rainStreaks(random){
   return rain
 }
 
+// Closed venues without a rooftop destination still have a physical roof.
+// Use only the highest full slab, never props or underground passage lids.
+const venueCovers=[]
+for(const s of sites){
+  if(s.roof||s.open)continue
+  const ceiling=Math.max(...s.floors.map(f=>f.y))+1.9
+  let top
+  for(const wall of walls){
+    if(wall.site!==s.id||wall.base<ceiling||wall.h>1||wall.w<s.w*.6||wall.d<s.d*.65)continue
+    if(!top||top.base<wall.base)top=wall
+  }
+  if(top)venueCovers.push(top)
+}
 // Project the actual upper deck into the same rain mask used by NPCs.
-export const roofs=[...sites.filter(s=>s.roof).map(({x,z,w,d,floors})=>({
+export const roofs=[...venueCovers,...sites.filter(s=>s.roof).map(({x,z,w,d,floors})=>({
   x,z,w,d,base:Math.max(...floors.map(f=>f.y))-.34
 })),...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z-1,w:10,d:9,base:4})),
   ...shops.filter(s=>s.id!==garage.id).map(s=>({x:s.x,z:s.z+3.81,w:10.1,d:1,base:2.875})),

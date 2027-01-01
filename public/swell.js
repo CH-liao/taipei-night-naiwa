@@ -8,6 +8,10 @@ export function swell(v,s,scale){
   const wave=(x,z)=>sin(z*.394+x*.16+phase)+.41*sin(z*.72-x*.36-phase*2)
   const bow=wave(v.x+a*span,v.z+b*span),stern=wave(v.x-a*span,v.z-b*span)
   const port=wave(v.x-b*beam,v.z+a*beam),starboard=wave(v.x+b*beam,v.z-a*beam)
-  return {heave:(bow+stern+port+starboard)*scale*.25,
+  const lift=(q,trim)=>Math.max(-.21,Math.min(.34,q*scale-trim))
+  const fore=lift(bow,(v.pitch||0)*span),aft=lift(stern,-(v.pitch||0)*span)
+  const left=lift(port,-(v.bank||0)*beam),right=lift(starboard,(v.bank||0)*beam)
+  const support=(fore+aft+left+right)*.25
+  return {support,trim:(fore-aft)/(2*span),roll:(right-left)/(2*beam),heave:(bow+stern+port+starboard)*scale*.25,
     pitch:atan((bow-stern)*scale/(2*span)),bank:atan((starboard-port)*scale/(2*beam))}
 }
