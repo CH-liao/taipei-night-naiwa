@@ -176,7 +176,8 @@ export function postArt({part,x,y,z,w,d,h,label,i,side},{box,detail,light,round,
     case 'rack':{
       const c=[orange,cyan,0xe58e70,0x9affa0][i],u=x-side*2.35
       const base=y+1.18,second=z===-753
-      panel(x-side*2.52,y+.62,z,4.62,.87,label,-side*pi/2,'gold')
+      // Keep the name beside the third-person silhouette when looking straight at the model.
+      panel(x-side*2.52,y+.62,z+side*2.7,3.62,.82,label,-side*pi/2,'gold')
       for(const n of sides)light(u,y+1.19,z+n*3.92,.22,.05,1.57,c)
       // The aisle runs along Z. Spread sections along that visible axis,
       // with the bright edge toward the visitor instead of behind the body.

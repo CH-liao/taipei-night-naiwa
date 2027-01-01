@@ -41,8 +41,10 @@ export function exhibitHint(p,t){
   const s=exhibits[Math.floor((p.x-1570)/50)]
   const v=p.visit,d=Math.hypot(p.x-s.x,p.z-s.z)
   const done=(v?.bunker||0)&(1<<s.i)
-  if(Math.abs(Math.abs(p.x-s.x)-12)<1.6&&Math.min(Math.abs(p.z+736),Math.abs(p.z+753))<3.4)
-    return '展品筆記 · '+galleryRecord(s.i,p.x-s.x,p.z)[1]
+  if(Math.abs(Math.abs(p.x-s.x)-12)<1.6&&Math.min(Math.abs(p.z+736),Math.abs(p.z+753))<3.4){
+    const [name,note]=galleryRecord(s.i,p.x-s.x,p.z)
+    return '展品筆記 · '+name+'　'+note
+  }
   if(d>=2.85)return vaults[s.i]+' · 北牆 '+s.label+' '+Math.ceil(d)+' m'+(done?' · 已操作':'')
   if(!done)return 'E '+s.label
   const active=v.rig===s.i

@@ -130,6 +130,7 @@ test('all 16 side displays offer optional clues without claiming a player loadou
       const [label,note]=galleryRecord(i,side,z),panels=[],profile=[]
       captions.add(label);notes.add(note)
       assert.ok(exhibitHint(p,0).includes(note))
+      assert.ok(exhibitHint(p,0).includes(label))
       const part=(u,h,v,w,height,d)=>{
         assert.ok(Number.isFinite(u+h+v)&&Math.abs(u-x)-w/2>=13.45)
         assert.ok(Math.abs(v-z)+d/2<=5&&h+height/2< -1)
@@ -139,6 +140,8 @@ test('all 16 side displays offer optional clues without claiming a player loadou
       profiles.add(JSON.stringify(profile))
       assert.ok(Math.max(...profile.map(a=>+a[0]))-Math.min(...profile.map(a=>+a[0]))>5)
       assert.equal(panels[0][5],label)
+      const offset=(panels[0][2]-z)*side,half=panels[0][3]/2
+      assert.ok(offset-half>.8&&offset+half<5,'caption clears the centre and stays on the plinth')
       assert.equal(Math.sin(panels[0][6]),-side)
     }
   }
