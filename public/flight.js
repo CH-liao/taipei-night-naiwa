@@ -517,7 +517,7 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
         const gain=clamp((v.speed/vr)**2-1,0,1)
         // The high rotation speed of the flying wing leaves less runway.
         // Give it ground effect only during a commanded takeoff.
-        const cushion=v.kind==='stealth'?2.45*(1-free):0
+        const cushion=v.kind==='stealth'?2.62*(1-free):0
         const lift=(7+cushion+11*gain)*craftLoadRatio(v,stat)
         const requested=max(0,(v.vy-priorVy)/h)
         v.vy=min(v.vy,priorVy+h*(lift+free*max(0,requested-lift)))
