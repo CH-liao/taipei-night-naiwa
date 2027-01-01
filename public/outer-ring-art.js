@@ -62,7 +62,7 @@ export function ringArt(a,kit){
     for(let i=0;i<40;i++){
       const a=i*Math.PI/20,u=x+12.5*Math.sin(a),v=z+12.5*Math.cos(a)
       arc(u,y+.21,v,2.1,.44,1.3,hot?i%2?0x68635e:0x887b64:i%2?mint:0xf76c53,a)
-      if(i%5===2){
+      if(i%5===2&&i!==32||i===34){
         box(u,y+1.48,v,.24,2.75,.24,wood)
         light(u,y+2.74,v,.66,1.1,.66,hot?gold:mint)
         if(!hot)round(u,y+3.35,v,4,.26,4,0xfc6862)
@@ -81,6 +81,7 @@ export function ringArt(a,kit){
         for(let j=0;j<3;j++)detail(u,y+.63+j*.082,z+v+.97,.63,.08,.72,j%2?mint:0xfff2dc)
       }
       for(let j=0;j<7;j++){
+        if(j===4&&s===(x===-866||x===150?1:-1))continue
         const u=x+s*(18.5+Math.cos(j*4)),v=z-9+j*3
         if(hot){
           for(let k=0;k<3;k++){

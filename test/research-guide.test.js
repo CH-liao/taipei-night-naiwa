@@ -42,6 +42,7 @@ for(const [name,x,y,z,id] of [
     assert.ok(v.z>155)
   }else{
     w.act(p.id,'use')
+    steps(37)
     assert.ok(v.y>0)
   }
   assert.equal(p.vehicle,id)

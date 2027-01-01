@@ -3,7 +3,7 @@ import {inDrainWater} from './public/lab-passages.js'
 import {moveBody} from './public/rules.js'
 import {refillArmory} from './supply-system.js'
 import {climbSeconds} from './public/water-climb.js'
-import {sampleTransit,inDeepLock,inDiveBerth,boardingDock,beacon,interact,trialTarget,marineDeck,floors,weightless,leakZone} from './public/abyss.js'
+import {relayPad as lab,sampleTransit,inDeepLock,inDiveBerth,boardingDock,beacon,interact,trialTarget,marineDeck,floors,weightless,leakZone} from './public/abyss.js'
 import {parkedCraft} from './public/flight.js'
 import {enterWater,swimSpeeds} from './recovery.js'
 
@@ -12,7 +12,6 @@ const pos=(x,y,z)=>({x,y,z})
 const platform=pos(-1530,.4,45)
 const terminal=pos(-1530,-19,75)
 const core=pos(-1530,-31,96)
-const lab=pos(1568,-26,-1434)
 const quay=pos(-1450,-43,109)
 function safeSpot(w,p,to){
   for(const [dx,dz] of [[0,0],[1.5,0],[-1.5,0],[0,1.5],[0,-1.5]]){
@@ -263,8 +262,10 @@ export function diveStep(w,p){
     if(!p._.inCabinWater)return false
     const m=p._,i=m.input
     const speed=i.sprint?swimSpeeds.sprint:swimSpeeds.normal
-    moveBody(p,i.x*speed/30,i.z*speed/30,.48,1.75,undefined,true)
-    p.action='swim';p.yaw=i.yaw;p.speed=hypot(i.x,i.z)*speed
+    // A newly joined or reconnected swimmer may have no input sample yet.
+    const x=i.x??0,z=i.z??0
+    moveBody(p,x*speed/30,z*speed/30,.48,1.75,undefined,true)
+    p.action='swim';p.yaw=i.yaw??p.yaw;p.speed=hypot(x,z)*speed
     m.jump=m.press=m.grip=null
     return true
   }

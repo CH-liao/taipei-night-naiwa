@@ -59,7 +59,12 @@ for(const [key,exit] of [['card','vertical'],['override','relay'],['breach','tun
       step(21);act();assert.ok(!p.pass)
       step(21,{yaw:Math.atan2(12,4)});act()
     }else activate(key==='card'?'badge':'breaker')
-    assert.ok(p.pass)
+    if(key!=='card'){
+      assert.ok(!p.pass&&!p.nextLab)
+      assert.match(w.events.at(-1).text,/2F/)
+      activate('card');activate('badge')
+    }
+    assert.ok(p.pass&&p.readSchedule)
     step(21)
     at(1572,-65,-1418);act()
     assert.equal(p.x,1572)
@@ -77,7 +82,11 @@ for(const [key,exit] of [['card','vertical'],['override','relay'],['breach','tun
     assert.ok(!p.transfer&&!p.vehicle)
     step(240);act('enter');step(110)
     assert.equal(p.vehicle,v.id)
-    if(exit==='relay')act()
+    if(exit==='relay'){
+    act();step(15,{z:1})
+    assert.ok(v.y> -65&&v.y< -62&&v.launchAt>w.time&&v.z===-1444)
+    step(22);assert.equal(v.warpSeq,1)
+  }
     if(exit==='vertical')step(120,{jump:true})
     if(exit==='tunnel')step(175,{z:1})
     assert.ok(v.y>0,JSON.stringify([v.x,v.y,v.z]))
@@ -856,4 +865,41 @@ test('sea watch maintains active duties, responds to leaks and does not open umb
   assert.equal(working.size,3)
   w.repairAt=w.time+22;step(10)
   assert.ok(staff.every(n=>['flee','scared'].includes(n.action)))
+})
+
+test('B4 checks the exit again after charging and sends an explicit reset before retry',()=>{
+ const {w,p,step,at,act}=setup()
+ at(1614,-65,-1444);p.pass=true;step(2);act();step(245)
+ const v=w.craft.find(v=>v.id==='cclassified')
+ w.board(p,v,0,true);step(3);act()
+ assert.ok(v.launchAt>w.time)
+ const until=v.launchAt
+ step(21);act();assert.equal(v.launchAt,until)
+ const blocker={...v,id:'block',y:58,seats:[],hp:1500}
+ const check=w.craftBayClear.bind(w)
+ w.craftBayClear=(out,bodies,ignore)=>check(out,[...bodies,blocker],ignore)
+ step(16)
+ assert.equal(v.launchAt,0)
+ assert.ok(v.y< -60&&!v.warpSeq)
+ w.craftBayClear=check
+ step(20);act();step(38)
+ assert.equal(v.launchAt,0)
+ assert.ok(v.y>=57&&p.y>55&&v.hp===1500)
+})
+
+test('vertical launch aligns the hull before it reaches the shaft and deck cutout',()=>{
+ const {w,p,step,at,act}=setup()
+ at(1614,-65,-1444);p.pass=true;step(2);act();step(245)
+ const v=w.craft.find(v=>v.id==='cclassified')
+ w.board(p,v,0,true)
+ Object.assign(v,{x:1633,z:-1449,yaw:Math.PI/4})
+ let crossed=0
+ for(let i=0;i<155;i++){
+   step(1,{jump:true})
+   if(v.y> -35&&v.y<0){
+     crossed++
+     assert.ok(Math.abs(v.x-1628)<=3.01&&Math.abs(v.z+1444)<=3.01)
+   }
+ }
+ assert.ok(crossed>20&&v.y>10&&v.hp===1500)
 })

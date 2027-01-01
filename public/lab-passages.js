@@ -1,8 +1,11 @@
 // Two independent service routes. The winches only move vertically;
 // the rest of each route is walkable in both directions.
-// A retaining lip at each end leaves the winch and shutoff wheel dry.
+// The shallow edges of the channel meet the dry floor at both ends.
+export function drainDepth(x,z){
+  return Math.abs(z+1393)>3.6?0:1.09*Math.max(0,Math.min(1,(x-1549)/1.25,(1556-x)/1.25))
+}
 export function inDrainWater(p){
-  return p.y>=-8.1&&p.y< -7.8&&p.x>1549&&p.x<1556&&Math.abs(p.z+1393)<3.62
+  return p.y>=-8.1&&p.y< -7.8&&drainDepth(p.x,p.z)>.72
 }
 export function serviceFloor(x,z,y){
   if(y>=-2||x<1512||x>1564)return
@@ -74,28 +77,26 @@ export function passageArt(a,k,motion){
       box(1546,-5,-1393+s*3.55,35,.33,.36,0x86442e)
       light(1546,-4.5,-1393+s*3.22,35,.12,.14,0x6bf9fb)
     }
-    for(let j=0;j<6;j++){
-      const fan=[]
+    // Two independent rotors. The shutoff retracts both into the ceiling.
+    for(const side of [-1,1]){
+      const fan=[[0,0,0,.52,.52,.38,0x455967]]
       for(let i=0;i<6;i++){
         const r=i*Math.PI/3
-        fan.push([.86*Math.cos(r),.86*Math.sin(r),0,1.74,.32,.12,0xecc353,r])
+        fan.push([.87*Math.cos(r),.87*Math.sin(r),0,1.28,.31,.12,0xecc353,r+.17])
       }
-      motion(k,1541,-6,-1396+j*1.14,fan,(m,t)=>{
-        m.rotation.y=Math.PI/2
-        const open=k.shared.lab?.fan>t
-        m.rotation.z=open?0:5*t
-        m.position.y=open?-3.8:-6
+      for(let i=0;i<36;i++){
+        const r=i*Math.PI/18
+        fan.push([1.61*Math.cos(r),1.61*Math.sin(r),0,.11,.3,.23,0x455967,r])
+      }
+      motion(k,1541,-6,-1393+side*1.73,fan,(m,t)=>{
+        m.visible=!(k.shared.lab?.fan>t)
+        m.rotation.set(0,Math.PI/2,side*3*t)
       })
     }
-    box(1552.5,-7.45,-1393,7,1.08,7.2,0x165264)
     for(const x of [1549,1556])for(const z of [-1396.5,-1389.5]){
       box(x,-7.27,z,.15,1.44,.12,0xe9bc5b)
       for(let i=0;i<4;i++)box(x,-7.72+i*.32,z,.17,.11,.14,0x162327)
     }
-    for(let j=0;j<5;j++)motion(k,1552.5,-6.89,-1393,[[0,0,0,.05,.015,6.94,0x6cb2bd]],(m,t)=>{
-      m.position.x=1549+(j*1.4+t*.7)%7
-      m.position.y=-6.89+.02*Math.sin(3*t+j)
-    })
     for(let j=0;j<7;j++)round(1546-j*2.7,-7.92,-1394+Math.sin(j),1.6,.1,1.7,0x326581)
   }
 }

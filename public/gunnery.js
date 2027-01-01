@@ -14,7 +14,7 @@ export const defaultGunRange=490
 const continuous={interval:0,reload:0,clip:1}
 const cannon={...magazine,interval:2.2,name:'主砲',voice:'cannon',speed:94,damage:300,blast:150,radius:8.6,impulse:.7}
 const autocannon={...continuous,spread:.017,name:'機砲',voice:'autocannon',speed:175,damage:16,blast:8,radius:2.1,structure:2.4,impulse:.226}
-const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:259.5,roundsPerSecond:64.8,damage:30.8,blast:8.8,radius:2.125,structure:7.48,impulse:.523}
+const chain={...continuous,spread:.026,name:'旋轉機砲',voice:'chain',speed:259.5,roundsPerSecond:77.76,damage:30.8,blast:8.8,radius:2.125,structure:7.48,impulse:.523}
 const mg={...continuous,spread:.024,name:'爆裂機槍',burstRadius:1.35,splash:4,voice:'mountedMG',speed:190,damage:11,blast:0,radius:0,structure:3.1}
 const cannonBase={...continuous,interval:1/15,unlimited:true,name:'空用高爆機砲',voice:'autocannon',speed:220,damage:22,spread:.014,burstRadius:3.4,splash:22,structure:5.5,radius:0,blast:0}
 // Fighter rounds travel through the world. Naval flak retains its instant trace.
@@ -29,7 +29,7 @@ const capacitor=(name,interval,voice,speed,range,damage,blast,radius,structure,e
   name,interval,reload:interval,clip:1,capacitor:true,voice,speed,range,damage,blast,radius,structure,impulse:.48,...extra
 })
 export const auxiliaryGuns={
-  voidwalker:{...rocket,name:'空間撕裂彈',clip:3,interval:1.2,reload:2,speed:145,damage:125,blast:90,radius:11.25,structure:350,range:420,rift:true},
+  voidwalker:{...rocket,name:'空間撕裂彈',clip:3,interval:1.2,reload:2,speed:145,damage:125,blast:108,radius:18,structure:350,range:420,rift:true},
   seawolf:{...rocket,name:'雙聯輕火箭',clip:2,interval:.38,reload:3.8,range:340,speed:137,damage:88,blast:57,radius:4.8},
   storm:{...rocket,name:'榴彈發射器',clip:6,interval:.52,reload:4,speed:84,damage:66,blast:44,radius:4.5,range:210},
   sub:{...rocket,name:'水面發射導彈',clip:2,interval:1.1,reload:5,speed:163,damage:136,blast:80,radius:5.8,range:480}
@@ -40,8 +40,8 @@ export const stations={
   storm:station({...mg,name:'重機槍',damage:16,structure:4.5,roundsPerSecond:15},5,PI,-.6,1.19),
   seawolf:station({...jetCannon,name:'30 mm 機砲',interval:.1,roundsPerSecond:10,damage:23,structure:8,burstRadius:2.9},4.8,PI,-.155,1.12),
   sub:station({...rocket,name:'重魚雷',clip:4,reload:5,interval:1.6,damage:185,blast:95,speed:59,radius:6.5,range:400,torpedo:true},2.5,.68,-.32,.38),
-  voidwalker:station({...rocket,name:'虛空脈衝機砲',voice:'autocannon',speed:280,range:450,damage:22,structure:36,radius:4.5,blast:14,collapse:8,linger:.45,impulse:.22,clip:60,interval:1/12,reload:2.5,voidPulse:true},6,100*PI/180,-85*PI/180,65*PI/180),
-  frigate:station({...cannon,damage:244,blast:106,radius:6.8,interval:2.45,reload:5,clip:5},2.1,PI,-.4,1.15),
+  voidwalker:station({...rocket,name:'虛空脈衝機砲',voice:'autocannon',speed:280,range:450,damage:22,structure:36,radius:7.2,blast:16.8,collapse:9.6,linger:.45,impulse:.22,clip:60,interval:1/21,reload:2.5,voidPulse:true},6,100*PI/180,-85*PI/180,65*PI/180),
+  frigate:station({...cannon,damage:244,blast:106,radius:6.8,interval:.6125,reload:1.25,clip:5},2.1,PI,-.4,1.15),
   salvo:station({...rocket,speed:296,damage:101,blast:51,radius:8.4,clip:12,interval:.2,reload:3,range:768,salvoRocket:true},1.58,PI,-.09,80*PI/180),
   fang:station({...mg,roundsPerSecond:33,damage:9,splash:2,structure:2.86,range:260},5.4,PI,-.32,55*PI/180),
   mammoth:station({...mg,damage:10,splash:2,range:310,spread:.032},4.1,PI,-.69,1.03),
@@ -50,7 +50,7 @@ export const stations={
   mech:station(capacitor('電漿短砲',.4,'autocannon',155,290,49,34,3.2,42),5.6,PI,-1.46,1.14),
   railtank:station(capacitor('電磁軌道砲',2.6,'cannon',202,480,380,28,2,380,{piercing:true}),3.32,PI,-1.46,.94),
   spider:station(capacitor('束縛蛛網',2.4,'webShot',76,224,0,0,8.4,0,{web:true,stun:3.2,engineLock:1.65}),6.4,PI,-1.46,1.13),
-  skyfort:station(capacitor('定時轟炸',2.5,'rocket',89,540,0,112.2,15.3,1.45,{delay:.5,skyStrike:true}),5.1,PI,-PI/2,0.64),
+  skyfort:station(capacitor('定時轟炸',.625,'rocket',89,540,0,112.2,15.3,1.45,{delay:.5,skyStrike:true}),5.1,PI,-PI/2,0.64),
   ufo2:station(capacitor('重力黑洞彈',4.5,'rocket',225,330,0,106,18,1,{delay:2,gravity:true,pullRadius:9}),5.2,PI,-PI/2,PI/2),
   hovercar:station(mg,5,1.75,-PI/2,.32),
   ufo:station(pulse,4.5,PI,-PI/2,PI/2),

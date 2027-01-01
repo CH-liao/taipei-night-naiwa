@@ -6,7 +6,7 @@ import {prepareDecks} from './research-decks.js'
 import {decor as deckSites} from './world-regions.js'
 import {fieldAim} from './inversion.js'
 import {fieldView} from './field-view.js'
-import {portalView,portalCaption} from './portal-view.js'
+import {portalView,portalCaption,launchTransition} from './portal-view.js'
 import {runningLights} from './running-lights.js'
 import {parkCrowd} from './park-crowd.js'
 import {ridePose} from './rides.js'
@@ -154,8 +154,9 @@ export function createView(canvas,options){
   }
   return (async()=>{
     // Keep downloads, world data and menu bindings concurrent with playback.
-    // Defer GPU creation in hidden tabs and protect two-shot blends.
-    if(globalThis.tnIntro.active)await globalThis.tnIntro.graphicsReady
+    // Even a sliced shader build can stall the compositor for a full frame.
+    // Media failure, skipping and normal completion all release this gate.
+    if(globalThis.tnIntro.active)await globalThis.tnIntro.playbackDone
     await campaignReady
     await new Promise(resolve=>setTimeout(resolve,0))
     // Yield to input, media and paint between CPU construction batches.
@@ -695,6 +696,15 @@ function* assembleView(canvas,options){
     world.add(mesh)
     return mesh
   }
+  const launchVeil=document.getElementById('launchVeil'),launchBlend=launchTransition()
+  function launchFrame(v,clock,t,dt){
+    if(!launchVeil)return
+    const k=launchBlend(v,clock,t,dt)
+    if(!k&&launchVeil.hidden)return
+    launchVeil.hidden=!k
+    launchVeil.style.opacity=k
+    launchVeil.style.transform='scale('+(options.steady?1:1+.38*k)+')'
+  }
   const markers=runningLights(batch),portals=portalView(scene,camera,renderer),experimentalFields=fieldView(scene,camera)
   let beams=batch(256)
   // One depth-tested additive batch for all pulse envelopes. Nested radii
@@ -1055,7 +1065,7 @@ function* assembleView(canvas,options){
     }
     menu.visible=!me;world.visible=!!me
     markers.start(me?view.tick/30||0:0)
-    if(!me){steam.hide();updateNames();parkGuests()}
+    if(!me){launchFrame();steam.hide();updateNames();parkGuests()}
     if(!me){
       // Behind the opaque movie, spread uploads across more frames. Stop
       // drawing once both trial passes finish, but never gate a room frame.
@@ -1104,6 +1114,7 @@ function* assembleView(canvas,options){
       // Extrapolate only the deterministic park clock. Passenger, camera and
       // moving cabin all use this sample, even between network snapshots.
       const parkTime=(view.tick??0)/30+(view.received?max(0,min(.11,t-view.received/1000)):0)
+      launchFrame(mount,parkTime,t,dt)
       const cabinPose=me.attraction&&ridePose(me.attraction,parkTime,me.cabin)
       const pos=cabinPose??cameraAnchor(cars,me,view,craft,parkTime)
       const transfer=me.transfer&&pos.phase!=null?pos:null
@@ -1727,7 +1738,7 @@ function* assembleView(canvas,options){
     if(covered){renderer.setScissor(0,0,2,2);renderer.setScissorTest(true)}
     const priorFov=camera.fov
     experimentalFields(state,(view.tick??0)/30,fieldPreview,fieldPlayers,me?.id,view.pos)
-    portals.draw(state,me,(view.tick??0)/30,gatePreview)
+    portals.draw(state,me,(view.tick??0)/30,gatePreview,options.steady)
     try{renderer.render(scene,camera)}finally{
       if(camera.fov!==priorFov){camera.fov=priorFov;camera.updateProjectionMatrix()}
       if(covered)renderer.setScissorTest(false)

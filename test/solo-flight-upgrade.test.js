@@ -116,14 +116,14 @@ for(const kind of ['ufo','ufo2']){
     }
   })
 }
-test('gunship rotary only, 324 projectiles in 5 seconds, including held lock and stale secondary inputs',()=>{
+test('gunship rotary only, 1944 projectiles in 25 seconds, including held lock and stale secondary inputs',()=>{
   const {v,w,fire}=setup('gunship')
   assert.equal(guided(v.kind),false)
   assert.equal(hasSecondary(v.kind),false)
   assert.equal(gunOf({...v,coax:true}).voice,'chain')
-  for(let i=0;i<150;i++)fire({yaw:v.yaw,pitch:0,aim:true,coax:true})
-  assert.equal(w.projectiles.length,324)
-  assert.equal(new Set(w.projectiles.map(g=>g.id)).size,324)
+  for(let i=0;i<750;i++)fire({yaw:v.yaw,pitch:0,aim:true,coax:true})
+  assert.equal(w.projectiles.length,1944)
+  assert.equal(new Set(w.projectiles.map(g=>g.id)).size,1944)
   for(const g of w.projectiles){
     assert.equal(g._.gun.voice,'chain')
     close(g._.gun.damage,28*1.1)
@@ -138,7 +138,7 @@ test('short rotary taps never inherit unused credit across idle ticks',()=>{
   for(let i=0;i<8;i++){
     for(let j=0;j<2;j++)fire({yaw:v.yaw,pitch:0})
     for(let j=0;j<6;j++)fire({yaw:v.yaw,pitch:0,fire:false})
-    assert.equal(w.projectiles.length,(i+1)*4)
+    assert.equal(w.projectiles.length,(i+1)*5)
   }
   assert.ok(w.projectiles.every(g=>g.chain&&Math.abs(Math.hypot(g.vx,g.vy,g.vz)-259.5)<1e-6))
 })

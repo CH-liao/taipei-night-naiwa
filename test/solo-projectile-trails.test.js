@@ -45,7 +45,7 @@ function endpoint(mesh,index,end,p){
   }
   if(p.voidShot){
     assert.ok(data[j+3]<-4&&data[j+3]>=-5)
-    const width=p.voidShot===2?.39:.162
+    const width=p.voidShot===2?.663:.2754
     assert.ok(data[j+11]>=width-1e-6&&data[j+11]<=width*2)
     return
   }

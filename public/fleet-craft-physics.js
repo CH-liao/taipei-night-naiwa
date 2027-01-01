@@ -28,9 +28,9 @@ export const initialTrim={
 }
 const trim={
   lumen:[25,4.9,21,2.83,0,28,.31,.17],
-  invert:[18,11,22,1.94,21,41,.17,.08],
+  invert:[27,15,31,2.72,21,41,.17,.055],
   kraken:[18.51852,12,31.25,2.373648,32,27,.14,.12],
-  voidwalker:[15.4321,12,23.14815,2.00713,32,56,.22,.09],
+  voidwalker:[30.8642,24,50,2.8,32,90,.17,.035],
   seawolf:[16.4,4.8,21,1.67,0,0,.148,.154],
   frigate:[6.8,1.12,7.7,.74,0,0,.049,.21],
   hive:[11,8,16,1.55,22,38,.09,.36],
@@ -81,7 +81,7 @@ export function craftTune(v){
 const foldedRatio=.54
 // km/h. A partial nacelle transition or firing limit changes the cruise speed,
 // but the pilot still gets the full boost increment in that configuration.
-const nitroTop={voidwalker:340,heli:260,jet:510,mirage:607,stealth:614,gunship:313.5,jetpack:200,hive:230}
+const nitroTop={voidwalker:442,heli:260,jet:510,mirage:607,stealth:614,gunship:313.5,jetpack:200,hive:230}
 const minimumBoost=80/3.6
 export function boostedLimit(v,active=v.boost>0){
   const cruise=specialAirLimit(v),k=v.kind
@@ -135,7 +135,8 @@ const rotate={mirage:57,jet:59,stealth:61,bizjet:27,vtol:56,b2:42}
 const runwayDrive={jet:13.875,stealth:12.75,mirage:13,vtol:14.5}
 export function takeoffThrust(v,thrust){
   if(!v.grounded||!runwayDrive[v.kind]||v.speed<0)return thrust
-  const base=craftTune(v).runway
+  // A 15% shorter ground roll needs 1/0.85 times the original acceleration.
+  const base=craftTune(v).runway/.85
   return min(thrust,base+(thrust-base)*clamp((v.speed-55.56)/6))
 }
 export const rotationSpeed=v=>rotate[v.kind]/Math.sqrt(craftLoadRatio(v,craftSpecs[v.kind]))
@@ -182,6 +183,7 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   const jet=s.runway,grounded=v.grounded,car=kind==='skycar',pack=kind==='jetpack'
   const hover=kind==='maglev'||kind==='lumen',rotor=kind==='tandem'||kind==='gunship'
   const warp=kind==='voidwalker',plane=kind==='vtol',sub=kind==='sub'||kind==='kraken',yacht=kind==='yacht'||kind==='frigate'
+  const agile=warp||kind==='invert'
   const mode=v.mode?1:0,prior=v.speed
   const vertical=control(i.jump)-control(i.crouch)
   const throttle=clamp(i.z||0,-1,1),turn=clamp(-(i.x||0),-1,1)
@@ -199,13 +201,13 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   const empty=pack&&v.energy<=0
   const cap=min(ceiling,limit*(plane?.82+.18*transition:car?foldedRatio+(1-foldedRatio)*wing:1))
   const forwardOnly=!grounded&&(jet||plane&&transition>.8)
-  const target=empty?0:throttle>0?warp?Math.min(ceiling,v.boost>0?94.444444:limit)*throttle:min(ceiling,cap*throttle*(i.flight&&i.sprint?1.18:sub||i.sprint||i.flight?1:.8)):
+  const target=empty?0:throttle>0?warp?Math.min(ceiling,v.boost>0?nitroTop.voidwalker/3.6:limit)*throttle:min(ceiling,cap*throttle*(i.flight&&i.sprint?1.18:sub||i.sprint||i.flight?1:.8)):
     throttle*(forwardOnly?0:jet?4:sub?5:s.marine?4:car?9:10)
   // Flight separates the service brake from the accelerator.
   const stop=forwardOnly&&throttle<0||i.flight&&i.brake||i.brake&&(hover||s.marine&&!sub||car&&!mode&&grounded||!i.jump&&!rotor&&!pack)||prior*throttle<0
   const resistance=jet&&grounded?coast*2:coast
   const torque=car&&grounded?roadDrive:drive
-  const power=warp?(v.boost>0?31:i.sprint?forwardThrust(i,prior,target,drive):drive):throttle>0?takeoffThrust(v,forwardThrust(i,prior,target,torque)):torque
+  const power=warp?(v.boost>0?62:i.sprint?forwardThrust(i,prior,target,drive):drive):throttle>0?takeoffThrust(v,forwardThrust(i,prior,target,torque)):torque
   const acceleration=(stop?wheelBrake(v,brake):throttle?power:resistance)*mass
   // At the dock, slow before making contact. Reverse remains available.
   let thrustLimit=1
@@ -224,7 +226,7 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   const strafe=(rotor||pack||warp)&&i.jump&&i.crouch
   const road=car&&wing<.96&&grounded
   const wheelSteer=(jet&&grounded||road)
-  let authority=warp?1-.373913*pace:1-(v.assist!=null?0:jet?.51:kind==='catamaran'?.65:.31)*pace*pace
+  let authority=warp?1-.32*pace:1-(v.assist!=null?0:jet?.51:kind==='catamaran'?.65:.31)*pace*pace
   // Taxi steering already carries the speed sign. Apply it exactly
   // once to free-turning craft as well, without reversing strafing.
   if(wheelSteer)authority*=clamp(v.speed/8,-1,1)
@@ -236,12 +238,12 @@ export function fleetControls(v,input,h,ceiling=Infinity,surface){
   if(plane)authority*=1-.41*transition
   if(!grounded&&!v.returning&&v.assist==null&&['mirage','stealth','vtol'].includes(kind))authority*=1.15
   const armedRotor=kind==='gunship'
-  v.steer=damp(v.steer,turn,armedRotor?(turn?11:19):yacht?2.7:rotor?5:10,h)
-  v.spin=damp(v.spin,strafe?0:v.steer*authority*(road?roadYaw:yawRate),(armedRotor?(turn?15:22):yacht?2.3:kind==='mirage'?7.2:jet?4:8)*mass,h)
+  v.steer=damp(v.steer,turn,agile?(turn?16:25):armedRotor?(turn?11:19):yacht?2.7:rotor?5:10,h)
+  v.spin=damp(v.spin,strafe?0:v.steer*authority*(road?roadYaw:yawRate),(agile?(turn?15:23):armedRotor?(turn?15:22):yacht?2.3:kind==='mirage'?7.2:jet?4:8)*mass,h)
   v.yaw=atan2(sin(v.yaw+v.spin*h),cos(v.yaw+v.spin*h))
   const drift=hover&&i.brake
   const slide=strafe?turn*(warp?22:pack?12:6):-v.spin*v.speed*(road?.037:drift?.37:slip)
-  v.lateral=damp(v.lateral,slide,strafe&&pack?9:drift?1.75:wheelSteer?15:armedRotor?8:yacht?2.3:5.2,h)
+  v.lateral=damp(v.lateral,slide,agile?14:strafe&&pack?9:drift?1.75:wheelSteer?15:armedRotor?8:yacht?2.3:5.2,h)
   if(s.marine){
     sail(v,s,h,vertical,input&&!v.returning&&!v.expired,pace,load,climb,thrust)
   }else{

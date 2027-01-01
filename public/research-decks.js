@@ -6,7 +6,7 @@ import {trainingGates,craneBaseX,labRows} from './eclipse.js'
 // Reuse the slab rectangles, including all cutouts. The entry lobby and
 // loading apron are at grade and have no separate structural floor.
 export function deckPatches(a){
-  if(a.id==='bay')return [[1628,-1444,54,80],[1616.5,-1489,17,10]]
+  if(a.id==='bay')return [[1628,-1470,54,28],[1628,-1418,54,28],[1608.5,-1444,15,24],[1647.5,-1444,15,24],[1616.5,-1489,17,10]]
   if(a.id==='lab'&&a.y===0)return [[a.x,a.z,a.w,a.d]]
   return a.pieces.filter(p=>Math.abs(p[1]+p[4]*.5-a.y)<.001).map(p=>[p[0],p[2],p[3],p[5]])
 }

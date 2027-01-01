@@ -816,7 +816,7 @@ window.addEventListener('wheel',e=>{
       const slot=((view.gateMode?2:coax?1:0)+1)%3
       view.gateMode=slot===2
       coax=slot===1
-      if(view.gateMode){notify('蟲洞發射器 · '+(body.portals?'橘門 B':'藍門 A'));input();return}
+      if(view.gateMode){notify('蟲洞發射器 · '+(body.portals&&!body.portals.b?'橘門 B':'藍門 A'));input();return}
     }else coax=!coax
     notify(missileMode(body.kind,coax)?seekerPrompt:gunOf({...body,coax}).name)
     input()

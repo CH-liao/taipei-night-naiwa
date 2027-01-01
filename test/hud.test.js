@@ -486,3 +486,19 @@ test('every damaged vehicle keeps repairs last in the dash and basic inputs out 
     assert.doesNotMatch(els.prompt.textContent,/維修|左鍵|右鍵|空白|\b[WASD]\b/,kind)
   }
 })
+
+test('frigate computer shows Space only while a missile can be launched',()=>{
+  const {world,p,frame}=commerce()
+  const v={id:'link',kind:'frigate',x:420,z:-940,y:0,yaw:0,speed:0,hp:fleetSpecs.frigate.hp,seats:[p.id],linkPilot:p.id,_:{}}
+  Object.assign(p,{kind:v.kind,vehicle:v.id,seat:0})
+  world.craft=[v]
+  frame()
+  assert.match(els.prompt.textContent,/艦載電腦　空白 就緒　Q 退出/)
+  v.deckWait=4.2
+  frame()
+  assert.match(els.prompt.textContent,/導彈冷卻 5 秒/)
+  assert.doesNotMatch(els.prompt.textContent,/空白/)
+  v.linkRocket='r'
+  frame()
+  assert.match(els.prompt.textContent,/Q 中止/)
+})

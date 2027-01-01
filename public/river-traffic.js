@@ -16,6 +16,8 @@ export function passage(lane,time){
     yaw:Math.atan2(-lane.rx*Math.sin(t),lane.rz*Math.cos(t))}
 }
 // Server hitboxes and the visible deck use the same course and clearance.
+export const armClearance=size=>16.5+4.75*size
+export const diveLimit=9
 export function boatPose(lane,time,craft,previous){
   let {x,z,yaw}=passage(lane,time)
   const size=lane.liner?1.65:1
@@ -24,14 +26,18 @@ export function boatPose(lane,time,craft,previous){
   // Always bend towards the inside of the sailing loop. Radial repulsion
   // reverses direction at zero distance and throws everyone across the river.
   const nx=Math.cos(yaw),nz=-Math.sin(yaw)
-  let kraken
+  let kraken,yielding=false
   for(const v of craft){
     if(!v.hp||Math.abs(v.x-x)>52||Math.abs(v.z-z)>52)continue
     const h=v.kind==='kraken'?7.5:v.kind==='sub'?4.8:5
     const depth=v.y-w.y
     const overlap=Math.min(1,(depth+h+1.5)/2,(8-depth)/2)
+    if(v.kind==='kraken'){
+      // A hull directly below a boat must wait for the deck to slide clear.
+      if(depth<8&&(overlap>0||depth>=-diveLimit-.025||depth>=-12&&v.vy>0))kraken=v
+      continue
+    }
     if(overlap<=0)continue
-    if(v.kind==='kraken'){kraken=v;continue}
     const radius=(v.kind==='frigate'?23:11)+margin
     const u=Math.hypot(x-v.x,z-v.z)/(radius*1.55)
     if(u>=1)continue
@@ -47,23 +53,29 @@ export function boatPose(lane,time,craft,previous){
     x=previous.x+dx*k;z=previous.z+dz*k
   }
   if(kraken){
-    const clearance=16.5+4.75*size
+    const clearance=armClearance(size)
     const dx=x-kraken.x,dz=z-kraken.z,d=Math.hypot(dx,dz)
     if(d<clearance){
       const initial=d<clearance*.45&&!(dt>0&&dt<.3)
-      const angle=initial?yaw+Math.PI/2:Math.atan2(dx,dz)
+      const rising=dt>0&&dt<.3&&(previous.yielding||kraken.y<=w.y-diveLimit+.02||kraken.vy>0&&d<clearance*.6)
+      const angle=initial||rising&&!previous.yielding&&d<clearance*.45?yaw+Math.PI/2:Math.atan2(dx,dz)
       // A quay or the research platform can pin the nearest side.
       for(let j=0;j<=64;j++){
         const a=angle+(j%2?1:-1)*Math.ceil(j/2)*Math.PI/32
         const u=kraken.x+clearance*Math.sin(a),b=kraken.z+clearance*Math.cos(a)
         if(Math.abs(u-w.x)>w.w/2-margin||Math.abs(b-w.z)>w.d/2-margin||
           Math.abs(u+1530)<19+margin&&Math.abs(b-35)<19+margin)continue
-        x=u;z=b;break
+        if(rising){
+          const dx=u-previous.x,dz=b-previous.z,k=Math.min(1,14*dt/(Math.hypot(dx,dz)||1))
+          x=previous.x+dx*k;z=previous.z+dz*k
+          yielding=k<1
+        }else{x=u;z=b}
+        break
       }
     }
   }
   const y=waters[0].y+.052*Math.sin(time*1.7+lane.phase)
-  return {x,y,z,yaw,size}
+  return {x,y,z,yaw,size,yielding}
 }
 // Recover the exact server deck from the sailor's existing position sample.
 export function crewDeck(p){

@@ -12,7 +12,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve))
 // navigationStart, including time spent downloading scripts before launch.
 function start({init=300,prefs={},network={},hidden=false,prerendering=false,reduced=false,blocked=0,
   supported=true,href='https://local.test/?room=371',referrer='',recovery='0',
-  navigation='navigate',storage=new Map(),persistent=new Map(),probe={},play}={}){
+  navigation='navigate',buffered,storage=new Map(),persistent=new Map(),probe={},play}={}){
   const elements={},timers=new Map(),plays=[],events=[]
   let time=init,callback=null,id=0
   function element(){
@@ -34,7 +34,7 @@ function start({init=300,prefs={},network={},hidden=false,prerendering=false,red
     querySelector:()=>({content:recovery})})
   const location={href,reload(){events.push('reload')}}
   const video=Object.assign(elements.introVideo,{
-    dataset:{src:'/intro.hash.mp4'},paused:true,total:0,drops:0,currentTime:0,
+    dataset:{src:'/intro.hash.mp4'},buffered,paused:true,total:0,drops:0,currentTime:0,
     canPlayType:()=>supported?'probably':'',
     play(){
       plays.push({muted:this.muted,volume:this.volume,time:this.currentTime})
@@ -88,7 +88,9 @@ function start({init=300,prefs={},network={},hidden=false,prerendering=false,red
     assert.equal(elements.intro.removed,true)
     if(!elements.bootStatus.removed)assert.equal(elements.bootStatus.parentElement,home)
     assert.equal(probe.reason,reason)
-    assert.ok([...timers.values()].every(t=>!t.repeat&&t.at===5000))
+    // Only the menu's one-shot load warning may survive decoder cleanup.
+    assert.ok(timers.size<=1)
+    assert.ok([...timers.values()].every(t=>!t.repeat&&t.at===(probe.stoppedMs>=5000?probe.stoppedMs+5000:5000)))
   }
   return {intro,window,document,elements,plays,events,video,probe,advance,firstFrame,released,
     stall:ms=>{time+=ms},restart:()=>runInNewContext(code,context),timers}
@@ -440,4 +442,26 @@ test('a cold graphics build never gates, skips or restarts the film',async()=>{
   p.released('ended')
   p.intro.ready()
   assert.equal(p.plays.length,1)
+})
+
+test('the film starts once with a short buffer or after bounded preload, and the GPU waits for release',async()=>{
+  for(const short of [true,false]){
+    let seconds=.18
+    const p=start({buffered:{length:1,end:()=>seconds}})
+    let released=false
+    p.intro.playbackDone.then(()=>{released=true})
+    assert.equal(p.plays.length,0)
+    p.advance(1500)
+    assert.equal(p.plays.length,0)
+    if(short)p.advance(3100)
+    else{seconds=2.6;p.video.dispatchEvent(new Event('progress'))}
+    assert.equal(p.plays.length,1)
+    p.firstFrame()
+    await flush()
+    assert.equal(released,false)
+    p.intro.stop('skip')
+    await flush()
+    assert.equal(released,true)
+    p.released('skip')
+  }
 })

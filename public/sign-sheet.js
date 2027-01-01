@@ -51,7 +51,8 @@ export function* prepareSigns(legacy){
     bands[i]+=width
     return [x,i*90,width]
   })
-  const rows=[]
+  // Trim the vertical gutters of short captions, retaining the 37px font.
+  const rows=[],captionHeight=51
   const widths=legacy.map(label=>Math.min(256,Math.max(96,[...label].reduce((n,c)=>n+(c.charCodeAt(0)<128?23:38),18))))
   const slots=[],overhang=[],footer=[]
   // Reserve the unused ends of the tall blade and airport poster strips.
@@ -79,9 +80,9 @@ export function* prepareSigns(legacy){
     if(line<0){line=rows.length;rows.push(0)}
     const offset=rows[line]
     rows[line]+=width
-    slots[i]=[offset,bands.length*90+line*54,width]
+    slots[i]=[offset,bands.length*90+line*captionHeight,width]
   }
-  const row=54*rows.length+90*bands.length
+  const row=captionHeight*rows.length+90*bands.length
   // Full-height panels retain their original cells. Smaller storefronts
   // have short copy and occupy a separate strip on the same texture.
   const shopY=row+640+320+240
@@ -123,9 +124,9 @@ export function* prepareSigns(legacy){
   for(const [i,label] of legacy.entries()){
     if(!(i%12))yield
     const [x,y,width]=slots[i]
-    typePanel(label,x,y,width,54,['#106863','#ab333c','#254764','#794571'][i%4],(c,x,y)=>{
-      caption(c,label,x+width/2,y+27,37,width-18,i%2?'#fff0bb':'#dafffd')
-      c.fillRect(x+6,y+49,width-12,1)
+    typePanel(label,x,y,width,captionHeight,['#106863','#ab333c','#254764','#794571'][i%4],(c,x,y)=>{
+      caption(c,label,x+width/2,y+captionHeight/2,37,width-18,i%2?'#fff0bb':'#dafffd')
+      c.fillRect(x+6,y+captionHeight-5,width-12,1)
     })
   }
   for(const [i,label] of labels.entries()){

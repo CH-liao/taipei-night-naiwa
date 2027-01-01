@@ -14,12 +14,30 @@ function ease(t){
 export function climbPitch(height,remaining){
   return -PI/2*min(ease(height/5.6),ease(remaining/6.2))
 }
-function drop(v,dt,occupied){
+function drop(v,dt,occupied,input){
   // Carry momentum over the edge. Sweep in short segments so we can
   // still land on a narrow ledge, or stop against the next building.
   const steps=Math.ceil(max(1,dt*Math.hypot(v.speed,v.lateral||0)/.24))
-  const h=dt/steps,c=cos(v.yaw),s=sin(v.yaw),q={...v}
+  const h=dt/steps,q={...v}
+  const steering=max(-1,min(1,-(input?.x||0)))
+  // Aerial attitude control redirects momentum gradually. Test the rotated
+  // hull first so a blocked turn cannot arrest an otherwise clear descent.
   for(let i=0;i<steps;i++){
+    v.steer=(v.steer||0)+(steering-(v.steer||0))*(1-Math.exp(-13*h))
+    const target=v.steer*roadSpecs.spider.turn*.72
+    v.spin=(v.spin||0)+(target-(v.spin||0))*(1-Math.exp(-(steering?8:15)*h))
+    const angle=v.spin*h
+    q.yaw=v.yaw+angle
+    if(blockedByWall(q,roadSpecs.spider,v)||occupied(q)){
+      q.yaw=v.yaw
+      v.spin=0
+    }else{
+      const forward=v.speed,side=v.lateral||0
+      v.speed=forward*cos(angle)+side*sin(angle)
+      v.lateral=(side*cos(angle)-forward*sin(angle))*Math.exp(-2.4*h)
+      v.yaw=q.yaw
+    }
+    const c=cos(v.yaw),s=sin(v.yaw)
     q.x=v.x+h*(s*v.speed+c*(v.lateral||0))
     q.z=v.z+h*(c*v.speed-s*(v.lateral||0))
     if(blockedByWall(q,roadSpecs.spider,v)||occupied(q)){
@@ -53,7 +71,7 @@ function facade(v){
     let wall,gap=4.4
     for(const part of walls){
       const b=part.facade??part
-      if(b.track||b.viaduct||b.signal||b.h<2.6||b[d]<3||b.base>v.y+.48||
+      if(b.track||b.viaduct||b.signal||(!b.parkRail&&b.h<2.6)||b[d]<(b.parkRail?2.7:3)||b.base>v.y+.48||
          b.base+b.h<v.y+2||!covers(b))continue
       const distance=face(b)-dir*v[axis]
       if(distance<2.8||distance>gap)continue
@@ -89,7 +107,7 @@ export function spiderStep(v,input,dt,occupied){
   const wall=v.cling||(throttle>0&&!v.roll&&!v.fallSpeed&&facade(v))
   if(!wall){
     if(v.y>ground(v.x,v.z,v.y)+.6&&roof(v)<v.y-.5){
-      drop(v,dt,occupied)
+      drop(v,dt,occupied,input)
       return true
     }
     v.fallSpeed=0

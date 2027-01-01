@@ -10,6 +10,35 @@ export const fenceLines=[
   [250,-679.6,252,-679.6],[268,-679.6,321.56,-679.6],[324.44,-679.6,941,-679.6],
   [959,-679.6,988,-679.6],[988,-710,988,-679.6],[988,-710,1464,-710]
 ]
+// The northern base is a separate airfield. The public road at z=-1008
+// stays outside the south wall. The east return clears the research complex.
+export const baseGates=[
+  {x:246,z:-1120,name:'夜線空軍基地 · 西門',west:true},
+  {x:1080,z:-1022,name:'夜線空軍基地 · 南門'},
+  {x:1440,z:-1022,name:'夜線空軍基地 · 東南門'}
+]
+export const baseBoundary=[
+  [246,-1480,1457,-1480],[1457,-1480,1457,-1022],
+  [246,-1480,246,-1130.2],[246,-1109.8,246,-1022],
+  [246,-1022,1069.8,-1022],[1090.2,-1022,1429.8,-1022],[1450.2,-1022,1457,-1022]
+]
+export function secureBase(add,art){
+  for(const [x,z,u,v] of baseBoundary){
+    const n=Math.ceil((u-x+v-z)/44)
+    for(let i=0;i<n;i++){
+      const a=x+(u-x)*(i+.5)/n,b=z+(v-z)*(i+.5)/n
+      add(a,b,(u-x)/n||.24,(v-z)/n||.24,8,0,0x56646a,'perimeter').hidden=true
+      art('fence',a,b,0,{length:(u-x+v-z)/n,across:x!==u,baseWall:true})
+    }
+  }
+  for(const {x,z,name,west} of baseGates){
+    const side=x===1440?-1:1
+    add(x+(west?6:13*side),z+(west?13:-6),west?6:5,west?5:6,3.25,0,0x596460)
+    for(const s of [-1,1])add(x+(west?0:9.66*s),z+(west?9.66*s:0),1.05,1.05,7.5,0,0x39474c)
+    add(x,z,west?.76:18.28,west?18.28:.76,1.5,6,0x263949)
+    art('checkpoint',x,z,0,{west,side,label:name,baseWall:true})
+  }
+}
 export function secureAirfield(add,art){
   for(const [x,z,u,v] of fenceLines){
     const length=u-x+v-z,n=Math.ceil(length/58)
@@ -37,6 +66,19 @@ export function secureAirfield(add,art){
 }
 export function renderPerimeter(a,{box,light,detail,panel,quad}){
   const {x,z,part,side,label,across,length}=a
+  if(part==='checkpoint'&&a.baseWall){
+    const west=a.west,u=x+(west?6:13*side),v=z+(west?13:-6)
+    box(u,2,v,west?6.1:5.1,1.15,west?5.1:6.1,0x263d49)
+    box(u,3.35,v,west?6.5:5.5,.22,west?5.5:6.5,0x9daba5)
+    for(const s of [-1,1]){
+      panel(x+(west?s*.4:0),6.77,z+(west?0:s*.4),13,1.3,label,west?s*Math.PI/2:s<0?Math.PI:0,'gold')
+      const px=x+(west?0:s*9.66),pz=z+(west?s*9.66:0)
+      light(px,7.7,pz,.42,.38,.42,0xff5535)
+      for(let j=0;j<6;j++)box(px,.6+j*.46,pz,1.1,.23,1.1,0xf4b63e)
+      for(let j=1;j<6;j++)quad(x+(west?j*1.55:s*4),z+(west?s*4:-j*1.55),west?.38:5,.043+(west?5:.38),.067,0xffe6ac)
+    }
+    return
+  }
   if(part==='checkpoint'){
     const u=x+side*13
     box(u,2,z-6,5.13,1.12,6.13,0x244451)
@@ -58,11 +100,14 @@ export function renderPerimeter(a,{box,light,detail,panel,quad}){
     fn(x+(across?offset:0),y,z+(across?0:offset),across?w:d,h,across?d:w,c)
   }
   // Add braced panels vertically, keeping the footing and beacon human-sized.
-  const top=fenceHeight,foot=1.08
+  const top=a.baseWall?8:fenceHeight,foot=1.08
   run(0,foot/2,length,foot,.32,0x8b908b)
   run(0,(top+foot)/2,length,top-foot,.13,0x4f6269)
   for(let i=0;i<=6;i++)run(0,foot+(top-foot-.14)*i/6,length,.14,.18,0xa4b2b3)
-  if(length>24&&panel){
+  if(a.baseWall){
+    run(0,top-.89,length,.38,.21,0xd5a041)
+    for(const v of [-.35,0,.35])run(v*length,top/2,.6,top,.55,0x293f42)
+  }else if(length>24&&panel){
     const index=Math.round((across?x:z)/length)
     const w=Math.min(length-6,42),h=w/4
     const center=top*.54

@@ -82,9 +82,10 @@ export function command(w,p,v,op){
   v.jumpCharge=true
 }
 export function place(w,v,p,dir,bodies){
-  if(v.portals?.b||v.portals&&v.portals.pilot!==p.id||
+  const replace=!!v.portals?.b
+  if(v.portals&&v.portals.pilot!==p.id||
      !v.portals&&Math.max(v._.portalReady||0,p._.portalReady||0)>w.time)return
-  const {gate,error}=previewGate(v,dir,w.poles,v.portals?.a)
+  const {gate,error}=previewGate(v,dir,w.poles,replace?null:v.portals?.a)
   if(error)return w.notice(p.id,error)
   // Check the complete aperture, including its rim. Reserve the near side
   // while placing so a player cannot cast a gate around an occupied seat.
@@ -98,13 +99,15 @@ export function place(w,v,p,dir,bodies){
   for(const list of [bodies,w.actors])for(const a of list){
     if(a.vehicle||!a.hp&&!a.seats)continue
     if(separation(center(a),gate)<size(a)+G.radius+.7)return w.notice(p.id,'門口有人或載具')
-    if(a.portals&&[a.portals.a,a.portals.b].some(g=>g&&separation(g,gate)<2*G.radius+2))return w.notice(p.id,'距離其他門太近')
+    if(a.portals&&!(a===v&&replace)&&[a.portals.a,a.portals.b].some(g=>g&&separation(g,gate)<2*G.radius+2))return w.notice(p.id,'距離其他門太近')
   }
   for(let j=0;j<96;j++){
     const angle=j*Math.PI/48
     const q=along(along(gate,gate.r,G.radius*Math.sin(angle)),gate.up,G.radius*Math.cos(angle))
     if(ground(q.x,q.z,q.y)>q.y+.01)return w.notice(p.id,'地形擋住門框')
   }
+  // Commit replacement only once the new aperture passes every safety check.
+  if(replace)close(w,v)
   if(!v.portals)v.portals={a:gate,b:null,hp:G.hp,pilot:p.id,end:w.time+G.wait}
   else{
     const open=w.time+G.link
@@ -119,7 +122,7 @@ export function beginGates(w){
   let active=false
   for(const v of w.craft){
     if(v.kind!=='voidwalker')continue
-    if(v.portals&&(!v.hp||w.time>=v.portals.end||v.portals.hp<=0))close(w,v)
+    if(v.portals&&(!v.hp&&!v.portals.b||w.time>=v.portals.end||v.portals.hp<=0))close(w,v)
     if(v.portals)active=true
     const pilot=w.players.get(v.seats[0])
     v.jumpWait=remaining(v._.jumpReady,pilot?._.jumpReady,w.time)
@@ -170,7 +173,10 @@ function crossBody(w,a,start,entry,exit,bodies){
     const vAxis=dot(p,entry.up)
     if(Math.hypot(dot(p,entry.r),atSill?Math.max(.6-G.radius,vAxis):vAxis)>G.radius-.02)valid=false
   }
-  const extra=radius+.2,steps=Math.ceil((extra+length(motion))/.4)
+  // Sweep only as far as the hull projects along the exit normal.
+  const facing=basis(yaw,0)
+  const extension=(Math.abs(dot(exit.n,facing.n))*s.d+Math.abs(dot(exit.n,facing.r))*Math.max(s.w,s.span||0)+Math.abs(exit.n.y)*s.height)/2
+  const extra=(a.kind==='voidwalker'?extension:radius)+.2,steps=Math.ceil((extra+length(motion))/.4)
   for(let j=0;valid&&j<=steps;j++){
     const t=j/steps
     Object.assign(q,along(along(out,exit.n,hit.side*extra*t),motion,(1-hit.u)*t))
@@ -181,6 +187,10 @@ function crossBody(w,a,start,entry,exit,bodies){
   }
   if(!valid){
     const back={...a,...start,y:start.y-s.height/2}
+    if(a.kind==='voidwalker'&&a.seats[0]&&!(a._.blockedGate>w.time)){
+      w.notice(a.seats[0],'門緣或出口受阻 · 對準中央或重新放門')
+      a._.blockedGate=w.time+1
+    }
     if(clear(w,a,back,bodies))Object.assign(a,{x:back.x,y:back.y,z:back.z,speed:0,vy:0,lateral:0})
     return true
   }
@@ -241,7 +251,7 @@ export function rayThrough(w,origin,dir,hit,range,damage,projectile){
   if(!best)return hit
   const {a,b,h,v}=best
   if(h.r>=G.radius-.35){
-    v.portals={...v.portals,hp:Math.max(0,v.portals.hp-damage)}
+    if(!v.portals.b)v.portals={...v.portals,hp:Math.max(0,v.portals.hp-damage)}
     return {end:along(origin,delta,h.u),post:undefined,ring:true}
   }
   const distance=length(delta)*h.u

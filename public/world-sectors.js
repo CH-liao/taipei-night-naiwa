@@ -2,6 +2,7 @@ import {statusAt,statuses} from './interaction-status.js'
 import {printPanel} from './print-panel.js'
 import {nearSigns,recordSign} from './near-signs.js'
 import {explorationArt} from './exploration-art.js'
+import {trailArt} from './trail-art.js'
 import {ringArt} from './outer-ring-art.js'
 import {postArt} from './east-post-art.js'
 import {post,insidePost} from './east-post.js'
@@ -642,6 +643,7 @@ function* buildSector(spec,shared,job){
     if(kind!=='tree'||++work%3===0)yield
     if(!earlyTrees)plant(a)
     if(kind==='explore')explorationArt(a,kit)
+    if(kind==='trail')trailArt(a,kit)
     if(kind==='ring')ringArt(a,kit)
     if(kind==='outpost')postArt(a,kit)
     if(kind==='frontier'){
@@ -1071,14 +1073,14 @@ function* layoutSteps(){
     for(let a=0;a<n;a++)for(let b=0;b<n;b++){
       const u=x-w*.5+(a+.5)*w/n,v=z-d*.5+(b+.5)*d/n
       const x0=u-w/n/2,x1=u+w/n/2,z0=v-d/n/2,z1=v+d/n/2
-      if(x1<=1656||x0>=1702||z1<=-1467||z0>=-1421)cell(u,v).land.push([u,v,w/n,d/n,tint])
+      if(x1<=1616||x0>=1702||z1<=-1467||z0>=-1421)cell(u,v).land.push([u,v,w/n,d/n,tint])
       else{
-        // Cut only the four tiles adjoining the freight lift.
-        const xs=[x0,...[1656,1702].filter(x=>x>x0&&x<x1),x1]
-        const zs=[z0,...[-1467,-1421].filter(z=>z>z0&&z<z1),z1]
+        // Cut the launch shaft as well as the freight lift out of the terrain.
+        const xs=[x0,...[1616,1640,1656,1702].filter(x=>x>x0&&x<x1),x1]
+        const zs=[z0,...[-1467,-1456,-1432,-1421].filter(z=>z>z0&&z<z1),z1]
         for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
           const cx=(xs[i]+xs[i-1])/2,cz=(zs[j]+zs[j-1])/2
-          if(abs(cx-1679)>=23||abs(cz+1444)>=23)cell(u,v).land.push([cx,cz,xs[i]-xs[i-1],zs[j]-zs[j-1],tint])
+          if((abs(cx-1679)>=23||abs(cz+1444)>=23)&&(abs(cx-1628)>=12||abs(cz+1444)>=12))cell(u,v).land.push([cx,cz,xs[i]-xs[i-1],zs[j]-zs[j-1],tint])
         }
       }
     }

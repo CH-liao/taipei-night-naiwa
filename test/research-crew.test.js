@@ -37,6 +37,8 @@ test('B4 second crew member can authenticate in person after pilot boards withou
   assert.match(guide(c),/滿座/)
   w.act(b.id,'use');step(2);assert.ok(v.y< -50)
   w.act(a.id,'use');step(2)
+  assert.ok(v.launchAt>w.time&&a.y<0&&b.y<0)
+  step(35)
   assert.ok(v.y>0&&a.y>0&&b.y>0)
   assert.ok(!atVoidBerth({...v,seats:['a',null]}))
   assert.ok(!atVoidBerth({...v,y:-65,z:-1436,seats:['a',null]}))

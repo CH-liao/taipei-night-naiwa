@@ -1,4 +1,4 @@
-import {inScanLane,scanGates,scanHeight,trainingGates,demoClock,fieldMode,gravityNames as gravity,labAction,inVault,atVoidBerth,berth,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
+import {inScanLane,scanGates,scanHeight,trainingGates,demoClock,fieldMode,gravityNames as gravity,labAction,inVault,atVoidBerth,berth,launchDuration,inCenter,backupDuration,prototypeDoor,returnDoor} from './public/eclipse.js'
 import {moveBody,seatPose,playerHeight} from './public/rules.js'
 const {hypot,abs,min,max}=Math
 import {simulations,atRange,rangeZ,targetX} from './public/flight-range.js'
@@ -95,7 +95,7 @@ export function eclipseUse(w,p,intent){
    const dx=1584-p.x,dz=-1457-p.z
    const aim=(Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz)/hypot(dx,dz)
    p.pulse={x:p.x,z:p.z,yaw:p.yaw,end:t+.6}
-   if(aim>.992){grant();notice('失去的七秒 · 記錄解密，B4 另有南側通道與空間發射門')}
+   if(aim>.992){p.taskEnd=0;p.nextLab=null;notice('失去的七秒 · B4 有南側通道與空間發射門，請到 2F 取證')}
    else notice('光束偏離 · 對準東側金色接收器，再按 E')
    return true
  }
@@ -140,7 +140,7 @@ export function eclipseUse(w,p,intent){
    next('breaker',20,'警報 · 20 秒內切斷北側電源鎖，亦可開槍破壞')
    break
   case 'breaker':
-   if(p.nextLab==='breaker'&&p.taskEnd>t)grant()
+   if(p.nextLab==='breaker'&&p.taskEnd>t){p.taskEnd=0;p.nextLab=null;notice('備用鎖已切斷 · 請回 2F 取證')}
    else notice('雙重鎖定 · 先切斷南側門鎖')
    break
   case 'prototype':
@@ -159,7 +159,7 @@ export function eclipseUse(w,p,intent){
    break
   }
   case 'open':
-   if(!p.pass)notice('需要主管通行卡，或使用 B3 控制台、B4 備用門鎖')
+   if(!p.pass)notice('請先去 2F 讀取主管行程並領取識別證')
    else{lab.vaultAt??=t;lab.vaultEnd=t+35;notice('東側艙門開啟 · 沿金色地線步行進入')}
    break
   case 'leave':
@@ -177,13 +177,12 @@ export function eclipseUse(w,p,intent){
    break
   case 'launch':{
    if(!v?.hp||p.vehicle!==v.id||p.seat!==0||v.startEnd>t||!v.startEnd)break
-   const out={...v,x:berth.x,z:berth.z,y:58}
-   if(!w.craftBayClear(out,[...w.craft,...w.vehicles],v)){notice('發射空域受阻');break}
-   Object.assign(v,{x:out.x,z:out.z,y:out.y,grounded:false,warpSeq:(v.warpSeq||0)+1})
-   for(const [i,id] of v.seats.entries()){
-    const a=w.players.get(id)
-    if(a)Object.assign(a,seatPose(v,i),{warpSeq:(a.warpSeq||0)+1})
-   }
+   if(v.launchAt)break
+   if(!w.craftBayClear(launchExit(v),[...w.craft,...w.vehicles],v)){notice('發射空域受阻');break}
+   v.launchAt=t+launchDuration
+   v._.launchPilot=p.id
+   v._.launchBase=v.y
+   v.speed=v.spin=v.lateral=v.vy=0
    break
   }
   case 'gravity':if(lab.backup>t){notice('使用備用電源中 · 重力實驗已停機');break}lab.gravity=((lab.gravity||0)+1)%gravity.length;notice('局部重力 · '+gravity[lab.gravity]);break
@@ -284,6 +283,37 @@ export function runScanners(w,p,lab){
    delete state.scanner
  }
 }
+function launchExit(v){
+ return {...v,x:berth.x,z:berth.z,y:58}
+}
+// Charge in the hangar, never interpolate the hull through the intervening floors.
+export function launchStep(w,v,bodies){
+ const pilot=w.players.get(v._.launchPilot)
+ const active=v.hp&&pilot?.hp&&v.seats[0]===pilot.id&&pilot.vehicle===v.id&&inVault(v.x,v.z)
+ if(active&&w.time<v.launchAt){
+   const u=1-(v.launchAt-w.time)/launchDuration
+   const y=v._.launchBase+2.6*u*u*(3-2*u)
+   if(Math.hypot(v.x-berth.x,v.z-berth.z)<6&&w.craftBayClear({...v,y},bodies,v)){
+     v.y=y;v.grounded=false
+   }
+   return true
+ }
+ v.launchAt=0 // Explicitly clear the countdown in delta snapshots.
+ delete v._.launchPilot
+ delete v._.launchBase
+ if(!active)return false
+ const out=launchExit(v)
+ if(!w.craftBayClear(out,bodies,v)){
+   w.notice(pilot.id,'發射空域受阻 · 留在機庫，稍後再按 E')
+   return false
+ }
+ Object.assign(v,{x:out.x,z:out.z,y:out.y,grounded:false,warpSeq:(v.warpSeq||0)+1})
+ for(const [i,id] of v.seats.entries()){
+   const a=w.players.get(id)
+   if(a)Object.assign(a,seatPose(v,i),{warpSeq:(a.warpSeq||0)+1})
+ }
+ return true
+}
 export function eclipseStep(w,dt){
  const lab=w.lab??={}
  if(lab.slow&&lab.slow<=w.time)lab.delaySum=w.time-demoClock(lab,w.time)
@@ -335,7 +365,7 @@ export function labImpact(w,p,end){
  }
  if(p.nextLab==='breaker'&&p.taskEnd>w.time&&Math.abs(p.y+65)<3&&
     Math.abs(end.x-1548)<.91&&Math.abs(end.z+1462.39)<.28&&end.y>=-65&&end.y<=-63.88){
-   p.pass=true;p.taskEnd=0;p.nextLab=null
-   w.notice(p.id,'北側門鎖破壞 · B4 機庫已解鎖')
+   p.taskEnd=0;p.nextLab=null
+   w.notice(p.id,'北側門鎖破壞 · 請回 2F 取證')
  }
 }

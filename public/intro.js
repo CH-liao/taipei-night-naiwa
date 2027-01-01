@@ -94,7 +94,7 @@
   // A network timeout can occur before the main module ever runs. Keep
   // this watchdog independent of the optional ten-second clip.
   window.addEventListener('error',moduleError,true)
-  const slowLoad=setTimeout(()=>{
+  let slowLoad=setTimeout(()=>{
     if(!intro.active)intro.pending()
   },Math.max(0,loadWarning-now()))
 
@@ -132,6 +132,16 @@
     const skipButton=get('introSkip'),playButton=get('filmPlay')
     const bar=get('filmProgress'),percent=get('filmPercent')
     let lastProgress=now(),lastTime=0,lastPresented=0,buffered=0,progress=0
+    let priming=false,primeUntil=0
+    function prime(){
+      if(!priming||stopped||!running)return
+      // Some browsers cap preload. Never wait indefinitely for a range
+      // they only fetch once playback starts.
+      if(buffered<2.5&&now()<primeUntil)return
+      priming=false
+      mark('initialBufferSeconds',buffered)
+      start()
+    }
     function report(value){
       if(value<=progress)return
       bar.value=progress=value
@@ -146,7 +156,8 @@
       const stage=[5,25,65,88,99][video.readyState||0]
       const estimate=Math.max(stage,Math.min(95,Math.round(10+end*40)))
       if(estimate>progress)lastProgress=now()
-      report(estimate)
+      report(priming?Math.min(estimate,Math.round(10+buffered*35)):estimate)
+      prime()
     }
     function sample(){
       let q
@@ -178,7 +189,11 @@
       if(dialog.open)dialog.close()
       if(!complete){
         home.insertBefore(status,home.querySelector('.location'))
-        if(now()>=loadWarning)intro.pending()
+        if(now()>=loadWarning){
+          intro.stage('正在建立 3D 場景…')
+          clearTimeout(slowLoad)
+          slowLoad=setTimeout(()=>intro.pending(),loadWarning)
+        }
       }
       dialog.remove()
     }
@@ -212,6 +227,7 @@
     }
     async function start(){
       if(stopped||!running||!visible())return
+      priming=false
       // pause() rejects a pending play(). Ignore results from earlier attempts.
       const id=++attempt,muted=video.muted
       const current=()=>!stopped&&id===attempt&&running&&visible()
@@ -253,9 +269,11 @@
           video.src=video.dataset.src
           // Let video present first, without tying the game to a slow download.
           graphicsTimer=setTimeout(resumeGraphics,1000)
-          loading()
+          priming=!!video.buffered
+          primeUntil=now()+2500
         }
-        start()
+        if(priming)loading()
+        else{loading();start()}
       }catch{intro.stop('unavailable')}
     }
     on(audio,'click',()=>{

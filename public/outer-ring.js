@@ -25,6 +25,7 @@ export function buildRing({road,solid,decor,terrain,solids,crossesRoad,regionRoa
     const base=Math.min(...[-1,1].flatMap(i=>[-1,1].map(j=>terrain(x+i*w/2,z+j*d/2))))
     const b=solid(x,z,w,d,h+terrain(x,z)-base,base,'outer')
     b.paint=paint
+    return b
   }
   for(const x of [-1070,-960,-832,-704,-576,-448,-256])lane(x,x===-1070?-1456:-1408,x,-1920)
   for(const z of [-1552,-1840,-1920])lane(-1070,z,-256,z)
@@ -85,7 +86,7 @@ export function buildRing({road,solid,decor,terrain,solids,crossesRoad,regionRoa
   const prior=placementIndex(solids.slice())
   function fence(x,z,w,d){
     if(crossesRoad(x,z,3.15)||prior(x,z,w/2+.12,d/2+.12,b=>b.base<3&&b.base+b.h>0&&Math.abs(x-b.x)<(w+b.w)/2&&Math.abs(z-b.z)<(d+b.d)/2))return
-    block(x,z,w,d,2.4,0x215467)
+    block(x,z,w,d,2.575,0x215467).parkRail=true
     art('fence',x,z,null,{w,d})
   }
   for(let x=-81;x<180;x+=6)for(const z of [-1106,-683]){

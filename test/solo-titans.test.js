@@ -127,7 +127,7 @@ for(const kind of Object.keys(craftSpecs).filter(flies))test(kind+' X drives for
     const base=Math.min(specialAirLimit(v),craftTune(v).speed)
     const step=i=>navigate(v,{flight:true,z,nitro:true,...i},dt,[],()=>assert.fail('collision'),()=>true)
     for(let i=0;i<15;i++)step()
-    const peak={voidwalker:340,heli:260,jet:510,mirage:607,stealth:614,gunship:313.5,vtol:509,jetpack:200,hoverbike:255,hive:230}[kind]
+    const peak={voidwalker:442,heli:260,jet:510,mirage:607,stealth:614,gunship:313.5,vtol:509,jetpack:200,hoverbike:255,hive:230}[kind]
     const ratio=peak?peak/3.6/base:2
     assert.ok((v.speed-base)*3.6>=80-1e-6)
     assert.ok(Math.abs(v.speed/base-ratio)<1e-6)

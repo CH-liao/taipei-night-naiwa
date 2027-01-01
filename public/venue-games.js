@@ -1,3 +1,4 @@
+import {outingHint,wingAngle,wingCrosswind,wingRange} from './trail-stops.js'
 import {statusAt,statuses,venueKey} from './interaction-status.js'
 // Local attractions never award account money or change a garage.
 const {hypot,abs,cos,PI}=Math
@@ -31,6 +32,19 @@ export const activityAt=p=>{
   return s&&{activity:s[0],label:s[4],x:s[1],y:s[2],z:s[3]}
 }
 export function gameHint(s,p,t){
+  const v=p.visit
+  switch(s.activity){
+    case 'tea':return v?.tea?outingHint(p,t):v?.bouquet?'已送達 · 已取得花市紀念章':'E 取花茶 · 送往東邊花市'
+    case 'flower':return v?.tea?'E 送花茶 · 吃點心恢復 30 HP':v?.bouquet?'已送達 · 已取得花市紀念章':'先去西邊茶屋取花茶'
+    case 'signal':return v?.trail?outingHint(p,t):'E 點亮星徑 · 沿燈觀星'
+    case 'stars':return v?.trail?'E 點亮星座 · 朝北看流星':v?.meteor?'E 再看流星':'先到西北方星徑起點點燈'
+    case 'glide':{
+      const f=p.survey
+      if(f?.id==='glide'&&f.end>t)return f.end-t>.8?'試飛中':f.hit?'穿環成功 · 已取得紙翼紀念章':'偏離風環 · 可再試一次'
+      const a=wingAngle(p.yaw),e=Math.tan(a)*wingRange+wingCrosswind(t)
+      return Math.abs(a)>.7?'面向北側橘色風環 · E 試飛':'E 放飛紙翼 · '+(Math.abs(e)<2?'航線對準':e>0?'往左修正':'往右修正')
+    }
+  }
   const key=venueKey(s.activity,s.y,s.z),done=statusAt(key,p,t)
   const left=end=>Math.ceil(end-t)+' 秒'
   if(done){

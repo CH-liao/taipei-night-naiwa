@@ -208,7 +208,7 @@ export function driverPrediction(){
     prior=goal
     priorAt=at
     received=at=now
-    if(reset||!car||car.id!==v.id||car.kind!==v.kind||hypot(car.x-v.x,car.y-v.y,car.z-v.z)>reach){
+    if(reset||v.launchAt||car?.launchAt||!car||car.id!==v.id||car.kind!==v.kind||hypot(car.x-v.x,car.y-v.y,car.z-v.z)>reach){
       clear()
       car=copy(v)
       if(craftStats[v.kind])arrival={tick,at:now}
@@ -235,7 +235,7 @@ export function driverPrediction(){
     const floor=elapsed>0&&elapsed<300?min(now,arrival.at+elapsed*(craftStats[v.kind]&&!v.grounded?1.00005:1.001)):now
     arrival={tick,at:floor}
     // Controls and health always belong to the latest snapshot.
-    for(const key of ['hp','bikeFiring','firingDisc','discLoad','escorts','wingLeft','wingWait','depleted','spoolActive','warningSmoke','destroyed','boost','boostFade','charge','boostHeld','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent','cling','climbingSpeed','fallSpeed'])car[key]=v[key]
+    for(const key of ['hp','launchAt','bikeFiring','firingDisc','discLoad','escorts','wingLeft','wingWait','depleted','spoolActive','warningSmoke','destroyed','boost','boostFade','charge','boostHeld','park','ignition','mod','damage','pressure','punctures','assist','mode','seats','load','surface','frontWing','gearIndex','shiftTime','grade','water','expired','gearBent','cling','climbingSpeed','fallSpeed'])car[key]=v[key]
     if(v.spoolActive!=null&&v.grounded&&(!v.spoolActive||v.rpm===1))car.rpm=v.rpm
     while(inputs.length>1&&inputs[1].input.seq<=p.ack)inputs.shift()
     goal=copy(v)

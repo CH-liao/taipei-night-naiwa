@@ -1,6 +1,9 @@
+import {drainDepth} from './lab-passages.js'
+import {starPath,wingPose,wingCrosswind} from './trail-stops.js'
+import {terrain} from './world-regions.js'
 import {abyssEffects} from './kraken-effects.js'
 import {sump} from './exploration.js'
-import {craneBaseX} from './eclipse.js'
+import {craneBaseX,launchDuration,tunnelExit} from './eclipse.js'
 import {wakeProjection} from './abyss-exhibits.js'
 import {waveHeight} from './splash-park.js'
 import {trialTarget,beacon,echoPath,floodLevel,bayX,dryCabin,lockGate,hatchLine,transferHatches} from './abyss.js'
@@ -78,6 +81,11 @@ function surveyPort(centre,bay,fade,height,t,progress,escape,rims,walls,shoal,be
 }
 export function fieldView(scene,camera){
   const pose=new T.Object3D(),color=new T.Color()
+  const fieldFrustum=new T.Frustum(),clip=new T.Matrix4(),volume=new T.Box3()
+  const stream=Array.from({length:18},(_,j)=>{
+    const r=fieldRadius*(.67+.25*Math.sin(j*17)),a=j*2.4
+    return {x:Math.sin(a)*r,z:Math.cos(a)*r,a}
+  })
   function pool(geometry,count,opacity,blend=T.NormalBlending){
     const mat=new T.MeshBasicMaterial({transparent:true,depthWrite:false,opacity,blending:blend,side:T.DoubleSide})
     mat.vertexColors=geometry.hasAttribute("color")
@@ -86,10 +94,10 @@ export function fieldView(scene,camera){
     mesh.frustumCulled=false
     mesh.count=0
     scene.add(mesh)
-    return {mesh,add(x,y,z,w,h,d,angle,tint){
+    return {mesh,add(x,y,z,w,h,d,angle,tint,tilt=0){
       if(mesh.count>=count)return
       pose.position.set(x,y,z)
-      pose.rotation.y=angle;pose.scale.set(w,h,d);pose.updateMatrix()
+      pose.rotation.set(0,angle,tilt);pose.scale.set(w,h,d);pose.updateMatrix()
       mesh.setMatrixAt(mesh.count,pose.matrix)
       mesh.setColorAt(mesh.count++,color.setHex(tint))
     }}
@@ -99,6 +107,9 @@ export function fieldView(scene,camera){
   const halos=pool(new T.RingGeometry(.94,1,60).rotateX(-Math.PI/2),112,.77,T.AdditiveBlending)
   // Reserve the 48 rounded arm joints without evicting bubbles and field effects.
   const mist=pool(new T.IcosahedronGeometry(1,1),160,.19)
+  const floats=pool(new T.TorusGeometry(.79,.184,8,48).rotateX(-Math.PI/2),8,1)
+  floats.mesh.material.transparent=false
+  floats.mesh.material.depthWrite=true
   const crates=pool(new T.BoxGeometry(),96,1)
   crates.mesh.material.transparent=false
   crates.mesh.material.depthWrite=true
@@ -108,10 +119,32 @@ export function fieldView(scene,camera){
   relief.mesh.material.transparent=false
   relief.mesh.material.depthWrite=true
   const projection={walls,rims,halos,mist,shoal,beams,relief}
-  const list=[walls,rims,halos,mist,shoal,beams,relief,crates]
+  const list=[walls,rims,halos,mist,shoal,beams,relief,crates,floats]
   return (state,t,preview,players,selfId,selfPos)=>{
     for(const {mesh}of list)mesh.count=0
+    let frustumReady=false
     const eye=camera.position
+    if(Math.abs(eye.x-1628)<800&&Math.abs(eye.z+1444)<800){
+      const ship=state?.craft?.get?.('cclassified')
+      const open=ship?.startEnd&&Math.abs(ship.x-1628)<15&&Math.abs(ship.z+1444)<15?
+        Math.max(0,Math.min(1,t+1-ship.startEnd,(ship.y+45)/19,(22-ship.y)/14)):0
+      for(const s of [-1,1]){
+        const x=1628+s*(6+open*12.2)
+        crates.add(x,-.265,-1444,12,.53,24,0,0x293747)
+        rims.add(x-s*5.78,.009,-1444,.19,.013,23.9,0,0x995bfe)
+      }
+      if(open&&eye.y>0)walls.add(1628,-.03,-1444,24,.02,24,0,0x8755ef)
+    }
+    if(eye.y<0&&Math.abs(eye.x-1552.5)<32&&Math.abs(eye.z+1393)<14){
+      for(const [a,b] of [[1549,1550.25],[1550.25,1554.75],[1554.75,1556]]){
+        const lo=drainDepth(a,-1393),hi=drainDepth(b,-1393)
+        walls.add((a+b)/2,-8+(lo+hi)/2,-1393,Math.hypot(b-a,hi-lo),.018,7.18,0,0x439cb2,Math.atan2(hi-lo,b-a))
+      }
+      for(let i=0;i<18;i++){
+        const x=1550.3+(i*1.41+t*.52)%4.4
+        walls.add(x,-6.89,-1396+(i*2.3)%6,.14,.018,.45+.19*Math.sin(t*3+i),.27,0x94e5ea)
+      }
+    }
     if(eye.y<1&&Math.abs(eye.x-sump.x)<64&&Math.abs(eye.z-sump.z)<52){
       const {x,y,z,w,d,depth}=sump,surface=y+depth
       walls.add(x,surface-.027,z,w,.055,d,0,0x4289a1)
@@ -129,16 +162,66 @@ export function fieldView(scene,camera){
       }
     }
     if(Math.abs(eye.x-234)<100&&Math.abs(eye.z-1737)<140){
-      for(const p of state.players?.values()??[])if(p.ring)halos.add(p.x,p.y+.99,p.z,1.03,1,1.03,0,0xff9f18)
+      for(const p of players?.values()??state.players?.values()??[])if(p.ring){
+        const q=p.id===selfId&&selfPos?selfPos:p
+        const y=q.y+1.12+.035*Math.sin(t*5.2)
+        floats.add(q.x,y,q.z,1,1,1,0,0xff991c)
+        for(let j=0;j<4;j++){
+          const a=j*Math.PI/2
+          crates.add(q.x+.79*Math.sin(a),y,q.z+.79*Math.cos(a),.23,.38,.38,a,0xfff9de)
+        }
+      }
       for(let i=-9;i<=9;i++){
         const z=1770+i,level=waveHeight(t,z)
         walls.add(234,.19+level,z,2*Math.sqrt(112-i*i),.16,1.08,0,level>.18?0xbbfaff:0x3bcddb)
       }
     }
+    if(Math.abs(eye.x+730)<85&&Math.abs(eye.z+1856)<80){
+      for(let i=0;i<5;i++){
+        const x=-721-i*4,z=-1856+(i%2)*5,y=terrain(x,z)
+        for(let j=0;j<6;j++){
+          const u=(.48*t+i*.37+j/6)%1
+          mist.add(x+u*u*1.6,y+1+u*3.5,z,.26+u,.43+u,.3+u,0,0xffefd5)
+        }
+      }
+    }
+    if(Math.abs(eye.x-1400)<110&&Math.abs(eye.z-1840)<110){
+      const v=state.players?.get(selfId)?.visit
+      if(v?.trail||v?.shower>t)for(const [i,p] of starPath.entries()){
+        const h=terrain(p.x,p.z)
+        halos.add(p.x,h+.13,p.z,.42,1,.42,0,0x86efff)
+        rims.add(p.x,h+.26,p.z,.17,.32+.23*Math.sin(t*5-i),.17,0,0xffe2a1)
+      }
+      if(v?.shower>t)for(let j=0;j<12;j++){
+        const u=(t*.39+j*.37)%1
+        for(let i=0;i<5;i++){
+          const f=u-i*.017
+          if(f<0)break
+          const r=i?.18:.48
+          rims.add(1394+j*4+18*f,145+(j%4)*2-23*f,1817+j%3,r,r*1.6,r,0,i?0x8ebcef:0xfff6ce)
+        }
+      }
+    }
+    if(Math.abs(eye.x-782)<80&&Math.abs(eye.z+1740)<90){
+      const wind=wingCrosswind(t)
+      for(let j=1;j<=7;j++)rims.add(782+j*wind/7,7-.03*j,-1755,.38,.15,.18,0,j%2?0xf37424:0xffe98b)
+    }
     for(const p of state.players?.values()??[]){
       const s=p.survey
       if(!s||s.end<t||Math.abs(eye.x-s.x)>75||Math.abs(eye.z-s.z)>75)continue
-      if(s.id==='ship'){
+      if(s.id==='glide'){
+        const u=Math.max(0,Math.min(1,(t+3-s.end)/2.2)),q=wingPose(s,u)
+        if(u<1){
+          const a=Math.atan2(s.aim+2*s.drift*u,-29)
+          for(const side of [-1,1]){
+            crates.add(q.x+.26*side,q.y,q.z,.2,.095,1.16,a+.55*side,0xfff7d6)
+            rims.add(q.x+.26*side,q.y+.065,q.z,.05,.09,1.17,a+.55*side,0xff6923)
+          }
+        }else if(s.hit)for(let i=0;i<16;i++){
+          const r=2.2+3*(t+.8-s.end)
+          rims.add(782+r*Math.sin(i*.393),4+r*Math.cos(i*.393),-1755,.24,.24,.24,0,0x30ff92)
+        }
+      }else if(s.id==='ship'){
         for(let i=2;i<32;i++)mist.add(s.x+i*Math.sin(p.yaw),s.y+2,s.z+i*Math.cos(p.yaw),i*.08,.9,i*.08,t,0xffffab)
       }else if(s.id==='rig'){
         const pressure=Math.min(1,Math.max(0,(s.end-t-11)/7))
@@ -371,13 +454,23 @@ export function fieldView(scene,camera){
       }
       if(v.id==='cclassified'&&Math.abs(eye.x-1628)<115&&Math.abs(eye.z+1444)<130){
         const clamp=x=>Math.max(0,Math.min(1,x))
-        const sec=v.startEnd?t+8-v.startEnd:0,open=clamp(sec-7)
-        const blue=sec<1?0x5cbfff:sec<7?0xfc5d4e:0xf6bc52
-        for(const s of [-1,1]){
-          const x=1628+s*(8+open*16)
-          walls.add(x,-.33,-1444,16,.52,32,0,0x293747)
-          rims.add(x-s*7.7,-.035,-1444,.33,.15,31,0,0x995bfe)
+        const sec=v.startEnd?t+8-v.startEnd:0
+        if(v.launchAt){
+          const u=clamp(1-(v.launchAt-t)/launchDuration)
+          for(let j=0;j<5;j++){
+            const r=8.7+1.35*Math.sin(j+u*5)
+            halos.add(v.x,v.y+.1+j*1.55+u*2,v.z,r,1,r,0,j%2?0x835aff:0x83dbff)
+          }
         }
+        if(eye.y< -40&&eye.z> -1468){
+          // Runway collars trace the actual crossing plane, ahead of the bulkhead.
+          for(let j=0;j<48;j++){
+            const a=j*Math.PI/24
+            rims.add(1628+10.5*Math.sin(a),-58+6.45*Math.cos(a),tunnelExit,
+              .34,.34,.65,0,(j+Math.floor(t*16))%6?0x825cff:0xaceaff)
+          }
+        }
+        const blue=sec<1?0x5cbfff:sec<7?0xfc5d4e:0xf6bc52
         if(eye.y<1){
           if(sec>0&&sec<11){
             for(let i=0;i<8;i++){
@@ -396,7 +489,7 @@ export function fieldView(scene,camera){
           }
           for(let i=0;i<8;i++){
             const a=i*Math.PI/4,y=clamp(sec-2-i*.1),h=26-24*y
-            rims.add(1628+5.5*Math.sin(a),-30-h/2,-1444+5.5*Math.cos(a),.17,h,.17,a,blue)
+            rims.add(1628+(5.5+9*y)*Math.sin(a),-30-h/2,-1444+(5.5+9*y)*Math.cos(a),.17,h,.17,a,blue)
           }
           // Fold the magnetic shoes into floor recesses before boarding.
           for(let i=0;i<4;i++){
@@ -429,23 +522,33 @@ export function fieldView(scene,camera){
         for(const edge of [.06,h])rims.add(x,y+edge,z,w,.067,.095,angle,0x87fff7)
       }
       if(v.field)for(const f of [v.priorField,v.field])if(f&&f.end>t&&eye.distanceToSquared(f)<90000){
-        const live=t>=f.start,tint=live?0x9d77ff:0xffac48
+        const live=t>=f.start,height=live?Math.min(fieldHeight,(t-f.start)*fieldSpeed):0
+        if(camera.isPerspectiveCamera){
+          if(!frustumReady){
+            fieldFrustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+            frustumReady=true
+          }
+          volume.min.set(f.x-fieldRadius,f.y-12,f.z-fieldRadius)
+          volume.max.set(f.x+fieldRadius,f.y+Math.max(12,height+2),f.z+fieldRadius)
+          if(!fieldFrustum.intersectsBox(volume))continue
+        }
+        const tint=live?0x9d77ff:0xffac48
         for(let i=0;i<5;i++){
           const phase=i===0?0:((t*1.1+i*.25)%1)
           const r=fieldRadius*(1-.24*phase)
           halos.add(f.x,f.y+.14+(live?phase*10:phase*.65),f.z,r,1,r,0,tint)
         }
         if(live){
-          const cyan=0x65f4ff,height=Math.min(fieldHeight,(t-f.start)*fieldSpeed)
+          const cyan=0x65f4ff,angle=t*.55,c=Math.cos(angle),s=Math.sin(angle)
           mist.add(f.x,f.y,f.z,fieldRadius,12,fieldRadius,t,0x903ade)
           for(let j=0;j<6;j++){
             const h=height-j*8
             if(h>9)halos.add(f.x,f.y+h,f.z,fieldRadius*.76,1,fieldRadius*.76,0,j===0?cyan:tint)
           }
           for(let j=0;j<18;j++){
-            const a=j*2.4+t*.55,r=fieldRadius*(.67+.25*Math.sin(j*17))
+            const {x,z,a}=stream[j]
             const h=((t-f.start)*fieldSpeed+j*6)%fieldHeight
-            if(h<height)rims.add(f.x+Math.sin(a)*r,f.y+h,f.z+Math.cos(a)*r,.09,2.8,.09,a,j%3?tint:cyan)
+            if(h<height)rims.add(f.x+x*c+z*s,f.y+h,f.z+z*c-x*s,.09,2.8,.09,a+angle,j%3?tint:cyan)
           }
         }
       }

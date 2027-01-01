@@ -21,8 +21,8 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
     const gun=gunOf(v)
     if(kind==='b2'&&coax)Object.assign(v,{grounded:false,y:60})
     const custom={
-      voidwalker:coax?[1.2,3,2]:[1/12,60,2.5],sub:coax?[1.1,2,5]:[1.6,4,5],
-      seawolf:coax?[.38,2,3.8]:null,storm:coax?[.52,6,4]:null,frigate:coax?[.115,0,0]:[2.45,5,5],salvo:[.2,12,3],fang:coax?[1.3,2,6]:null,hive:coax?[10,1,10]:[.5,1,.5]}[kind]
+      voidwalker:coax?[1.2,3,2]:[1/21,60,2.5],sub:coax?[1.1,2,5]:[1.6,4,5],
+      seawolf:coax?[.38,2,3.8]:null,storm:coax?[.52,6,4]:null,frigate:coax?[.115,0,0]:[.6125,5,1.25],salvo:[.2,12,3],fang:coax?[1.3,2,6]:null,hive:coax?[10,1,10]:[.5,1,.5]}[kind]
     if(custom){
       const [interval,capacity,reload]=custom
       assert.equal(gun.interval,interval)
@@ -40,7 +40,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
         assert.equal(w.events.filter(e=>e.type==='mounted').length,+(tick===next),kind+' tick '+tick)
         if(tick===next){
           shots++
-          if(gun.voidPulse&&shots%capacity)next+=shots%2?3:2
+          if(gun.voidPulse&&shots%capacity)next+=Math.ceil((shots%capacity)*30/21)-Math.ceil((shots%capacity-1)*30/21)
           else next+=Math.ceil((capacity&&shots%capacity===0?reload:interval)/dt-1e-6)
         }
       }
@@ -48,7 +48,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
       return
     }
     const heavy=kind==='b2'&&coax||!coax&&kind==='tank'
-    const capacitor=coax?undefined:({mech:.4,railtank:2.6,spider:2.4,ufo2:4.5,skyfort:2.5})[kind]
+    const capacitor=coax?undefined:({mech:.4,railtank:2.6,spider:2.4,ufo2:4.5,skyfort:.625})[kind]
     const clip=kind==='b2'?16:8,cycle=kind==='tank'?66:kind==='b2'?10.5:30
     assert.equal(gun.interval,capacitor??(heavy?kind==='tank'?2.2:kind==='b2'?.35:1:gun.unlimited?kind==='falcon'?.05:kind==='seawolf'?.1:kind==='mirage'?1/23.4:1/27:0))
     assert.equal(gun.reload,capacitor??(heavy?2:0))
@@ -65,7 +65,7 @@ for(const kind of Object.keys(stations))for(const coax of hasSecondary(kind)?[fa
         remaining=(remaining||clip)-1
         next=tick+(remaining?Math.round(cycle*(clip-remaining))-Math.round(cycle*(clip-remaining-1)):60)
       }
-      const count=gun.airCannon||kind==='storm'?tick===0?1:Math.floor(tick*gun.roundsPerSecond/30+1e-7)-Math.floor((tick-1)*gun.roundsPerSecond/30+1e-7):kind==='gunship'?Math.floor((tick+1)*54/25)-Math.floor(tick*54/25):
+      const count=gun.airCannon||kind==='storm'?tick===0?1:Math.floor(tick*gun.roundsPerSecond/30+1e-7)-Math.floor((tick-1)*gun.roundsPerSecond/30+1e-7):kind==='gunship'?Math.floor((tick+1)*324/125)-Math.floor(tick*324/125):
         kind==='fang'&&!coax?Math.floor((tick+1)*11/10)-Math.floor(tick*11/10):+shot
       assert.equal(w.events.filter(e=>e.type==='mounted').length,count)
       if(heavy)assert.equal(v.rounds,remaining)

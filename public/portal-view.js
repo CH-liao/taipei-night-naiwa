@@ -1,15 +1,46 @@
 import * as T from 'three'
 import {gateSpec,rotate,minus,previewGate,basis,along,dot} from './wormhole.js'
 import {sound} from './sfx.js'
+import {inTube,tunnelExit,launchDuration} from './eclipse.js'
+
+// Use the displayed hull for the tunnel and the server deadline for the
+// stationary launch. Hold the aperture closed over the first exterior frame.
+export function launchTransition(){
+  let previous,departed=false,emerged=-1,opacity=0
+  const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u)
+  return (v,clock,now,dt)=>{
+    if(!v?.hp||v.id!=='cclassified'){
+      previous=null;departed=false;emerged=-1
+      return opacity=0
+    }
+    const tube=v.y< -48&&inTube(v.x,v.z)&&v.z>tunnelExit-39
+    if(departed&&v.y>10&&previous< -48)emerged=now
+    previous=v.y
+    const charging=!!v.launchAt&&v.y< -48
+    departed=tube||charging
+    if(emerged>=0&&now-emerged<.64)return opacity=1-ease((now-emerged-.09)/.55)
+    const target=charging?ease((launchDuration-(v.launchAt-clock)-.32)/.65):
+      tube?ease((v.z-tunnelExit+39)/32)*ease(Math.max(0,v.speed)/15):0
+    return opacity=Math.max(target,opacity-3*dt)
+  }
+}
 
 const blue=0x389dff,orange=0xff9732,violet=0xb376ff
 const vec=p=>new T.Vector3(p.x,p.y,p.z)
+export function betweenPilot(gate,camera,v){
+  const focus={x:v.x,y:v.y+2.76,z:v.z}
+  const from=minus(camera,gate),to=minus(focus,gate)
+  const a=dot(from,gate.n),b=dot(to,gate.n)
+  if(a*b>0||a===b)return false
+  const hit=along(from,minus(to,from),a/(a-b))
+  return dot(hit,hit)<=gateSpec.radius**2
+}
 export function portalCaption(v,preview,t){
   const pair=v.portals
-  const next=pair?.b?'雙向連線':pair?'B 橘門':'A 藍門'
+  const next=pair?.b?'雙向連線 · 重放藍門':pair?'B 橘門':'A 藍門'
   const hint=v.portalWait?'冷卻 '+v.portalWait+' 秒':preview?.error||
     (preview?.range?Math.round(preview.range)+' m':'')
-  return next+'　'+hint+(pair?' '+Math.max(0,pair.end-t).toFixed(1)+' 秒 · '+Math.ceil(pair.hp)+' HP':'')+'　Q '+(v.jumpWait?v.jumpWait+' 秒':'躍遷就緒')
+  return next+'　'+hint+(pair?' '+Math.max(0,pair.end-t).toFixed(1)+' 秒'+(pair.b?'':' · '+Math.ceil(pair.hp)+' HP'):'')+'　Q '+(v.jumpWait?v.jumpWait+' 秒':'躍遷就緒')
 }
 export function mapPortals(c,v,t,pixel){
   const g=v?.portals
@@ -66,10 +97,10 @@ export function portalView(scene,camera,renderer){
     return {node,edge,dust,face,u:face.material.uniforms}
   }
   function aim(v,state,view){
-    if(!v||v.kind!=='voidwalker'||!view.gateMode||v.portals?.b||v.portalWait)return
-    return previewGate(v,basis(view.yaw,view.pitch).n,state.poles,v.portals?.a)
+    if(!v||v.kind!=='voidwalker'||!view.gateMode||v.portalWait)return
+    return previewGate(v,basis(view.yaw,view.pitch).n,state.poles,v.portals?.b?null:v.portals?.a)
   }
-  function draw(state,me,t,preview){
+  function draw(state,me,t,preview,steady=false){
     let used=0,nearest=Infinity,chosen
     group.visible=!!me
     if(!me)return
@@ -94,8 +125,10 @@ export function portalView(scene,camera,renderer){
       edge.material.opacity=ghost?.6:.95
       u.tone.value.setHex(color);u.t.value=t;u.connected.value=false
       u.opacity.value=ghost?.18:b?.96:.54
-      face.visible=d<300
-      if(b&&d<120&&d<nearest){nearest=d;chosen={a,b,u}}
+      // The follow camera can still be on the other side after a crossing.
+      // Keep the rim but never cover the pilot with the reverse view.
+      face.visible=d<300&&!(b&&pilot&&betweenPilot(a,camera.position,pilot))
+      if(face.visible&&b&&d<120&&d<nearest){nearest=d;chosen={a,b,u}}
       slot.at=t;slot.scale=scale
     }
     for(const v of state.craft.values()){
@@ -113,10 +146,20 @@ export function portalView(scene,camera,renderer){
       if(s.node.visible){s.node.scale.setScalar(s.scale*(1-age/.22));s.u.connected.value=false}
     }
     if((nearest<36||pilot?.jumpCharge)&&t-lastHum>.6){sound('gateHum',.14);lastHum=t}
-    if(t>=flash&&t-flash<.2){camera.fov+=5*(1-(t-flash)*5);camera.updateProjectionMatrix()}
+    // Ease the optical pulse in as well as out. Never kick the camera
+    // five degrees in the first frame after the position discontinuity.
+    if(!steady&&t>=flash&&t-flash<.24){
+      camera.fov+=2.5*Math.sin(Math.PI*(t-flash)/.24)**2
+      camera.updateProjectionMatrix()
+    }
+    // Allocate the exit view during placement instead of on the approach
+    // frame which first has to render both ends.
+    if(!target&&(chosen||pilot?.portals||preview?.gate)){
+      target=new T.WebGLRenderTarget(768,512)
+      renderer.initRenderTarget?.(target)
+    }
     if(!chosen)return
     const {a,b,u}=chosen
-    target??=new T.WebGLRenderTarget(768,512)
     if(!lastPortal||lastPortal.x!==a.x||lastPortal.z!==a.z||nearest<=40||t-updated>=.12){
       const rel=minus(camera.position,a)
       lens.copy(camera,false)

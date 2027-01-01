@@ -68,8 +68,12 @@ test('link time, return direction, ring damage, and cooldown follow the pilot',(
  assert.ok(cast(a,22).through)
  assert.ok(!cast(a,30.7).ring)
  assert.ok(cast(a,29.9).ring)
- assert.equal(v.portals.hp,225)
+ assert.equal(v.portals.hp,450)
  cast(b,29.9)
+ w.time=v.portals.open+29.99
+ beginGates(w)
+ assert.ok(cast(a).through)
+ w.time=v.portals.end
  beginGates(w)
  assert.equal(v.portals,null)
  const next=parkedCraft({kind:'voidwalker',x:420,y:26,z:-940,yaw:Math.PI/2},130)
@@ -127,4 +131,88 @@ test('sonar returns rounded contacts with short duration and a server cooldown',
  assert.equal(before.contacts[0].x%12,0)
  w.time+=2;sonar(w,v,p);assert.equal(before,v.ping)
  assert.ok(before.until<=4)
+})
+
+test('a linked pair stays open through repeated crossings and only valid placements replace it',()=>{
+  const {w,p,v}=rig()
+  link(w,p,v)
+  const pair=v.portals,walker=w.add('cross','訪客')
+  w.actors=[p,walker]
+  assert.equal(pair.end-pair.open,30)
+  for(let j=0;j<29;j++){
+    w.time=pair.open+.01+j
+    const entry=j%2?pair.b:pair.a
+    Object.assign(walker,{x:entry.x-1,y:0,z:entry.z,walkX:6,walkZ:0})
+    beginGates(w);walker.x+=2;finishGates(w,[v])
+    assert.equal(walker.warpSeq,j+1)
+    assert.equal(v.portals,pair)
+  }
+  Object.assign(walker,{x:pair.a.x,y:pair.a.y,z:pair.a.z})
+  place(w,v,p,east,[v])
+  assert.equal(v.portals,pair)
+  walker.x=420
+  place(w,v,p,east,[v])
+  assert.ok(v.portals&&v.portals!==pair&&!v.portals.b)
+})
+
+import {PerspectiveCamera,Scene} from 'three'
+import {portalView,betweenPilot} from '../public/portal-view.js'
+test('linked gate does not cover an exiting pilot or kick the camera at the crossing',()=>{
+  const {w,p,v}=rig()
+  link(w,p,v)
+  const scene=new Scene(),camera=new PerspectiveCamera(60,1,.1,800)
+  const gate=v.portals.b
+  Object.assign(v,{x:gate.x+6,y:gate.y-2.76,z:gate.z})
+  camera.position.set(gate.x-7,gate.y,gate.z)
+  camera.lookAt(v.x,gate.y,gate.z)
+  assert.ok(betweenPilot(gate,camera.position,v))
+  let created=0
+  const renderer={initRenderTarget(){created++},getRenderTarget(){},setRenderTarget(){},render(){}}
+  const view=portalView(scene,camera,renderer),state={craft:new Map([[v.id,v]])}
+  view.draw(state,p,1)
+  p.warpSeq=1
+  view.draw(state,p,1.1)
+  assert.equal(camera.fov,60)
+  view.draw(state,p,1.22,null,true)
+  assert.equal(camera.fov,60)
+  view.draw(state,p,1.22)
+  assert.ok(camera.fov>60&&camera.fov<=62.5)
+  assert.equal(created,1)
+})
+
+test('launch aperture covers the relay and tunnel cut, releases smoothly and clears on exit',async()=>{
+ const {launchTransition}=await import('../public/portal-view.js')
+ for(const relay of [false,true]){
+   const blend=launchTransition()
+   const v={id:'cclassified',hp:1500,x:1628,y:-65,z:-1444,speed:86,launchAt:relay?1.16:0}
+   let old=0
+   for(let i=0;i<70;i++){
+     if(!relay)v.z=-1340-(70-i)*86/60
+     const k=blend(v,i/60,i/60,1/60)
+     assert.ok(k>=old&&k-old<.08)
+     old=k
+   }
+   assert.equal(old,1)
+   v.y=relay?58:32;delete v.launchAt
+   assert.equal(blend(v,1.17,1.17,1/60),1)
+   for(let i=1;i<=45;i++){
+     const k=blend(v,1.17+i/60,1.17+i/60,1/60)
+     assert.ok(k<=old&&old-k<.06)
+     old=k
+   }
+   assert.equal(old,0)
+   assert.equal(blend(null),0)
+ }
+})
+
+test('linked gates finish their 30 seconds even after the launching ship is lost',()=>{
+ const {w,p,v}=rig()
+ link(w,p,v)
+ const pair=v.portals
+ v.hp=0
+ w.time=pair.open+29.95;beginGates(w)
+ assert.equal(v.portals,pair)
+ assert.ok(w.activeGates)
+ w.time=pair.end;beginGates(w)
+ assert.ok(!v.portals&&!w.activeGates)
 })

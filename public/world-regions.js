@@ -1,6 +1,7 @@
 import {marineDeck} from './abyss.js'
 import {buildSites} from './site-layout.js'
 import {siteFloor,siteAt,poolAt} from './exploration.js'
+import {buildTrails} from './trail-stops.js'
 import {buildRing,resort} from './outer-ring.js'
 import {insidePost,buildPost,postFloor} from './east-post.js'
 import {airportServices} from './airport-services.js'
@@ -563,4 +564,5 @@ if(globalThis.tnIntro?.active)await globalThis.tnIntro.yieldTask()
 installStreetDetail(streetscape,reserves)
 buildFrontier(streetscape,()=>buildRing(streetscape))
 buildPost(streetscape)
+buildTrails(streetscape)
 buildSites(decor)

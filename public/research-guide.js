@@ -134,6 +134,7 @@ function eclipse(p,t,v,target){
    return {level:'B4',label:'載具發射通道 · 返回機庫',x:1628,z:-1407}
  if(p.x<1455||p.x>1724||abs(p.z+1444)>56)return
  if(p.vehicle){
+   if(p.kind==='voidwalker'&&p.y< -49&&v?.launchAt)return {level:'B4',label:'發射門蓄能 · 即將穿越'}
    if(p.kind==='voidwalker'&&p.y< -52&&!p.seat&&near(p,1628,-1444,26))return {level:'B4',key:'E',label:'穿過空間發射門'}
    return
  }

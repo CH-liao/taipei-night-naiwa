@@ -158,6 +158,8 @@ body:has(#panel[open]) #reloadDial{display:none}
 .loss.shield,#injury.shield{color:#89e3ff}
 #researchStep{position:absolute;left:50%;top:5%;transform:translateX(-50%);background:#091425e8;border-left:3px solid #ffc769;border-radius:4px;padding:8px 14px;color:#ffe5ad;font-size:clamp(12px,1.1vw,16px);line-height:1.4;text-align:center;pointer-events:none;max-width:46vw}
 #researchStep:empty{display:none}
+#launchVeil{position:absolute;inset:0;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at center,#070a1e 4%,#231751 23%,#8369ed 37%,#bdebff 38%,#493aba 40%,#251357 53%,#09091e 80%)}
+#launchVeil::after{content:"";position:absolute;inset:0;background:repeating-conic-gradient(#abdaff50 0 .26deg,transparent .42deg 6deg,#847dff66 6.5deg 6.8deg,transparent 7deg 17deg);mask-image:radial-gradient(ellipse,#0000 19%,#000 46%,#0000 86%)}
 #dockDoors{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #dockDoors::before,#dockDoors::after{content:"";position:absolute;inset:0;background:linear-gradient(#071521,#153547 48%,#102738 49%,#06141e);transition:transform .32s .1s ease-in}
 #dockDoors::before{transform:translateY(-101%);bottom:49.9%;border-bottom:3px solid #6cd4d8}

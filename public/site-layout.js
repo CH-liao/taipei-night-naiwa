@@ -214,7 +214,7 @@ export function buildSites(decor){
       for(const v of [-7,0,7])b(k*15,v,.85,3.6,.56,0x895940)
     }
     for(let i=2;i<40;i+=5){
-      const a=i*Math.PI/20
+      const a=(i===32?34:i)*Math.PI/20
       b(12.5*Math.sin(a),12.5*Math.cos(a),.24,.24,2.75,0xa2684b)
     }
   }

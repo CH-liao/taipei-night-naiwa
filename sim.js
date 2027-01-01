@@ -1,6 +1,6 @@
 import {cargoStep,wakeStep} from './carrier-operations.js'
 import {railStep} from './venue-games.js'
-import {eclipseStep,eclipseUse,pilotRange} from './eclipse-operations.js'
+import {launchStep,eclipseStep,eclipseUse,pilotRange} from './eclipse-operations.js'
 import {operateKraken,krakenStep} from './kraken-combat.js'
 import {onSurfaceDeck,surfaceDeck,inDiveBerth} from './public/abyss.js'
 import {abyssStep,diveStep,abyssUse,dockExit} from './abyss-operations.js'
@@ -8,7 +8,7 @@ import {sampleFields,fieldStep} from './experimental-craft.js'
 import {beginGates,finishGates} from './wormhole.js'
 import {explorationLife,visit,resortStep,waterRide,liftContact,liftPassenger} from './site-operations.js'
 import {poolAt,deepPool} from './public/exploration.js'
-import {scenicCrew,onPost} from './scenic-crew.js'
+import {scenicCrew,onPost,clearAscent} from './scenic-crew.js'
 import {amusementLife,easeIntoBay} from './park-life.js'
 import {watchDistrict} from './east-watch.js'
 
@@ -1484,6 +1484,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     const m = v._
     m.crash = down(m.crash, dt)
     v.cooldown = down(v.cooldown, dt)
+    if(v.launchAt&&launchStep(this,v,bodies))return
     if(v.destroyed&&!v.grounded&&m.impactY!=null){
       v.vy-=9.81*dt
       v.y=max(m.impactY,v.y+v.vy*dt)
@@ -1505,7 +1506,9 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       const home = parkedCraft(m.home, m.index)
       if(!this.craftBayClear(home,bodies,v))return
       if(craftStats[v.kind].facility){
-        for(const key of ['field','portals','ink','previousInk','inkWait','shockWait','gripping','gateActive','jumpCharge','jumpWait','portalWait','armDamage','shock','smash','drain'])delete v[key]
+        // The linked pair owns its remaining lifetime even if the issuing hull is rebuilt.
+        if(!v.portals?.b){delete v.portals;delete v.gateActive}
+        for(const key of ['field','ink','previousInk','inkWait','shockWait','gripping','jumpCharge','jumpWait','portalWait','armDamage','shock','smash','drain'])delete v[key]
         if(v.kind==='kraken')this.abyssUnlock=0
         v.generation=(v.generation||0)+1
         v.startEnd=v.waking=0
@@ -1562,6 +1565,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       this.events.push({type:'nitro',id:driver.id,...eyes(v,0)})
     }
     navigate(v, command, dt, bodies, crash, prev => {
+      if(v.kind==='kraken')clearAscent(this.surfaceTraffic,v,prev)
       liftContact(this,v,prev)
       if (!marine(v.kind) && v.y < 7) {
         const pole = this.poleContact(v)

@@ -280,7 +280,7 @@ test('sealed tanks protect HP and equipment until hull loss, including lingering
     assert.ok(v.destroyed&&!p.hp)
   }
 })
-test('gunship rounds penetrate heavy ground armor, keeping normal car damage',()=>{
+test('gunship rounds deal 50% more damage to ground vehicles after armor',()=>{
   for(const [kind,loss,splash] of [['tank',8.38134,.945],['railtank',10.098,1.215],
       ['apc',7.47252,1.107],['armored',8.17938,1.566],['sedan',7.48,2]]){
     const {w,v}=setup(kind),before=v.hp
@@ -288,7 +288,13 @@ test('gunship rounds penetrate heavy ground armor, keeping normal car damage',()
     const g={kind:'rocket',x:v.x-8,y:.86,z:v.z,fuse:1,weapon:20,
       _:{dir:{x:1,y:0,z:0},mount:'gunship',gun}}
     w.projectileStep(g,.15)
-    near(before-v.hp,loss)
+    near(before-v.hp,loss*1.5)
+    const hp=v.hp
+    w.dent(v,4,null,null,'chainBlast',undefined,false,{mount:'gunship'})
+    near(hp-v.hp,4*splash*1.5)
+    const after=v.hp
+    w.dent(v,4,null,null,'chainBlast',undefined,false,{mount:'kraken'})
+    near(after-v.hp,4*splash)
     assert.equal(absorption(v,'chainBlast'),splash)
   }
 })

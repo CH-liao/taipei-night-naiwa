@@ -86,6 +86,14 @@ export function postArt({part,x,y,z,w,d,h,label,i},{box,detail,light,round,panel
     case 'vault':{
       const c=[orange,cyan,0xe58e70,0x9affa0][i]
       panel(x,y+3.95,z+.62,11,1.33,label,0,'gold')
+      // From the ramp the four door heads are out of sight. Repeat the
+      // labels on the central partition in the same order as the rooms.
+      const u=1670+(i-1.5)*4.55,dir=i<2?-1:1
+      box(u,y+2.48,z+.55,4.5,2.26,.1,black)
+      panel(u,y+2.76,z+.62,4.25,1.03,label,0,'gold')
+      light(u,y+1.91,z+.64,2.38,.11,.08,c)
+      for(const s of sides)for(let j=0;j<5;j++)
+        light(u+dir*(1.34-.11*j),y+1.91+s*.081*j,z+.64,.18,.13,.08,c)
       for(const s of sides){
         light(x+s*5.1,y+1.8,z+.52,.14,3.6,.16,c)
         for(let j=0;j<7;j++){
@@ -98,6 +106,35 @@ export function postArt({part,x,y,z,w,d,h,label,i},{box,detail,light,round,panel
     }
     case 'rack':
       for(let j=-4;j<=4;j+=2){
+        // Alternate cutaways with the existing reference display on each plinth.
+        if(Math.abs(j)===2){
+          const h=y+1.15,b=z+j
+          if(i===0){
+            for(const k of [-1,0,1]){
+              round(x+k*.84,h+.88,b,.48,1.76,.48,steel)
+              round(x+k*.84,h+1.8,b,.47,.19,.47,orange)
+              round(x+k*.84,h+2.06,b,.28,.34,.28,black)
+            }
+          }else if(i===1){
+            for(const s of sides)box(x+s*1.45,h+1.17,b,.24,2.34,.9,steel)
+            for(let k=-3;k<=3;k++){
+              const a=k*1.1
+              light(x+.61*Math.sin(a),h+1.15+k*.26,b+.38*Math.cos(a),.31,.19,.3,cyan)
+              detail(x,h+1.15+k*.26,b,2.6,.04,.06,white)
+            }
+          }else if(i===2){
+            box(x,h+.62,b,2.9,.36,1.15,0x848159)
+            for(const s of sides)for(const k of [-1,0,1])box(x+k*1.25,h+.95,b+s*.39,.18,.64,.18,black)
+            box(x,h+1.33,b,3.02,.14,1.29,0x77886b)
+            box(x-.42,h+1.44,b,.93,.09,.76,white)
+          }else{
+            for(let k=-5;k<=5;k++){
+              round(x,h+1.17+k*.19,b,k%2?1.45:1.67,.15,1.45,k%2?steel:orange)
+            }
+            for(const s of sides)light(x+s*1.19,h+1.16,b,.19,2.29,.19,cyan)
+          }
+          continue
+        }
         if(i===0){
           box(x,y+1.82,z+j,3.7,.47,1,steel)
           detail(x,y+2.13,z+j,3.2,.21,.22,black)

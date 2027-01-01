@@ -1,3 +1,4 @@
+import {wingAngle,wingCrosswind,wingRange} from './public/trail-stops.js'
 import {metroX,tableCursor} from './public/venue-games.js'
 import {moveBody} from './public/rules.js'
 const {abs}=Math
@@ -13,7 +14,35 @@ export function playVenue(w,p,s){
     m[key]=true;record({[key]:true});p.stamps=(p.stamps||0)+1
     tell('取得紀念章 · '+label+'　收藏 '+p.stamps)
   }
+  function handoff(){
+    const vendor=w.actors?.find(n=>n.hp&&n.job==='vendor'&&n.x===s.x&&n.z===237.85)
+    if(vendor)vendor._.handoff=t+1.45
+  }
   switch(s.activity){
+    case 'tea':
+      if(!p.visit?.bouquet&&!p.visit?.tea){record({tea:true});handoff()}
+      return
+    case 'flower':
+      if(!p.visit?.tea)return
+      p.hp=Math.min(100,p.hp+30)
+      record({tea:false});handoff()
+      return stamp('bouquet','花市送茶')
+    case 'signal':
+      record({trail:true})
+      return
+    case 'stars':
+      if(!p.visit?.trail&&!p.visit?.meteor)return tell('先到西北方星徑起點點燈')
+      record({trail:false,shower:t+12})
+      if(!p.visit.meteor)stamp('meteor','雲海星徑')
+      return
+    case 'glide':{
+      const angle=wingAngle(p.yaw)
+      if(Math.abs(angle)>.7)return tell('轉向北邊的橘色風環再試')
+      if(p.survey?.id==='glide'&&p.survey.end>t)return
+      const aim=Math.tan(angle)*wingRange,drift=wingCrosswind(t)
+      p.survey={id:'glide',x:s.x,y:s.y,z:s.z,aim,drift,end:t+3,hit:Math.abs(aim+drift)<2}
+      return
+    }
     case 'east':case 'west':{
       const west=s.activity==='west',from=west?407:655
       if(abs(metroX(t)-from)>.05)return tell('請等列車停靠')

@@ -1,7 +1,7 @@
 import {terrace} from './exploration.js'
 import {districts} from './district-upgrade.js'
 import {nearScenic,layScenic} from './scenic-roads.js'
-import {airportGates,secureAirfield} from './songshan-perimeter.js'
+import {airportGates,secureAirfield,baseGates,secureBase} from './songshan-perimeter.js'
 import {west,wetAt,island,limit,mouth,left} from './world-coast.js'
 
 const {sin,cos,abs,min,max}=Math
@@ -35,7 +35,7 @@ function naturalHeight(x,z){
   return 0
 }
 export const waypoints=[
-  ...airportGates.map(p=>[p.name,p.x,p.z,'車行入口']),
+  ...[...airportGates,...baseGates].map(p=>[p.name,p.x,p.z,'車行入口']),
   ['海軍港區',-1070,650,'軍港'],['西岸觀潮台',-1070,-240,'海岸'],['南堤沙灘',-704,1096,'海岸'],
   ['北嶺溫泉街',-832,-1120,'山城'],['雲杉林道',-704,-1408,'山城'],
   ['北環物流園',0,-1120,'工業'],['夜線空軍基地',720,-1104,'航空'],
@@ -94,6 +94,7 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
     art('deadEnd',247,r.z1,0,{label:'機場圍界　請走南門'})
   }
   secureAirfield(add,art)
+  secureBase(add,art)
   avenue(1200,432,528,18)
   for(const z of [-960,-736,-576,-384,-192,-96,96,192,336,432,528])
     street(z,z< -672?950:960,1440,16)

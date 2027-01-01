@@ -1,3 +1,4 @@
+export const relayPad={x:1564,y:-26,z:-1432}
 // World coordinates, shared by the collision world, navigation, controls and signage.
 import {waters,depthMargin} from './world-coast.js'
 const {abs,hypot,max,min}=Math
@@ -88,7 +89,7 @@ export function interact(p){
   if(p.transit?.type==='afloat')return ['disembark','離艙登上海面平台']
   const {x,y,z}=p
   const near=(u,h,v,r=3)=>abs(y-h)<2.5&&hypot(x-u,z-v)<r
-  if(near(1568,-26,-1434,4))return ['relay','啟動深海實驗傳送器']
+  if(near(relayPad.x,relayPad.y,relayPad.z,4))return ['relay','啟動深海實驗傳送器']
   if(x> -1350)return
   if(p.vehicle){
     if(!p.seat&&['sub','kraken'].includes(p.kind)&&near(-1450,-43,125,7))return ['dock','封艙排水並下艇']
@@ -125,7 +126,7 @@ export const transitStops=[
  [-1530,.4,45,'全景電梯'],[-1530,.4,32,'潛水裝備'],[-1536,-19,105,'返回海面'],[-1450,-19,78,'逃生艙'],
  [-1610,-19,70,'第九道回聲'],[-1610,-19,78,'海底快線 →'],[-1490,-19,78,'← 海底快線'],[-1530,-31,96,'UFO 傳送器'],
  [-1570,-43,78,'裝甲補給'],[-1530,-43,94,'機密解除'],[-1610,-43,78,'維修井'],[-1450,-43,109,'潛艇登艦'],
- [-1610,-43,95,'魚雷試驗'],[1568,-26,-1434,'深淵計畫'],
+ [-1610,-43,95,'魚雷試驗'],[relayPad.x,relayPad.y,relayPad.z,'深淵計畫'],
  ...floors.map(h=>[-1530,h,105,'樓層升降梯'])
 ]
 // Two equipment cabinets east of the marked squares. Keep the well,

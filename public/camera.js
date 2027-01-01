@@ -743,6 +743,14 @@ export function followCamera(camera){
         to=mode.slice()
       }
     }
+    if(kind==='voidwalker'&&!firstPerson&&mount.y<12&&abs(mount.x-1628)<12&&abs(mount.z+1444)<12){
+      // Ease inside the shaft before the chase arm reaches its lintel.
+      const u=easePhase(mount.y,-60,-47)*(1-easePhase(mount.y,1,12))*transit
+      const span=max(abs(arm.x),abs(arm.z),.01)
+      const k=min(1,10.9/span)
+      walkArm.set(arm.x*k,min(8,max(3,arm.y*k)),arm.z*k)
+      arm.lerp(walkArm,u)
+    }
     if(lock){
       const blend=lock*transit,reach=min(23,max(6,mount.z-116))*cos(pitch)
       walkArm.set(-sin(yaw)*reach,min(-34.55-origin.y,4.6-7*sin(pitch)),-cos(yaw)*reach)

@@ -90,7 +90,8 @@ export const withVehicleCollisions=Base=>class extends Base {
     if(!v.hp||!(damage>0))return
     const before=v.hp
     const sourceType=structural!=null&&channel!=='chainDirect'?'structure':channel
-    const baseDamage=(structural??damage)*absorption(v,sourceType)
+    const groundChain=source?.mount==='gunship'&&vehicleStats[v.kind]&&(channel==='chainDirect'||channel==='chainBlast')
+    const baseDamage=(structural??damage)*absorption(v,sourceType)*(groundChain?1.5:1)
     const amount=v.kind==='kraken'?armImpact(v,point,baseDamage):baseDamage
     const lost=min(before,v._.gripGuard>this.time&&v.seats.some(Boolean)?amount*.65:amount)
     v._.lastStructuralLoss=lost

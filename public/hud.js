@@ -1,4 +1,5 @@
 import {guideText,researchLiftHint} from './research-guide.js'
+import {outingHint} from './trail-stops.js'
 import {gameHint} from './venue-games.js'
 import {interact,abyssLocation,inDeepLock,onBerthPad} from './abyss.js'
 import {labHint,inTube} from './eclipse.js'
@@ -691,7 +692,7 @@ export function hud(me,state,room,view){
     if(car?.kind==='voidwalker'&&!me.seat)guidance+='　Q '+(car.jumpWait?car.jumpWait+' 秒':'躍遷')+'　滾輪切換'+(view?.gateMode?'虛空脈衝機砲':view?.coax||car.coax?'蟲洞發射器':'空間撕裂彈')
   if(car?.kind==='frigate'&&!me.seat){
     const wait=car.deckWait>0?'　導彈冷卻 '+Math.ceil(car.deckWait)+' 秒':''
-    guidance=car.linkPilot===me.id?(car.linkRocket?'移動滑鼠轉向／俯仰　Q 中止':'艦載電腦　'+(wait||'就緒')+'　Q 退出'):guidance+'　Q 艦載電腦'+wait
+    guidance=car.linkPilot===me.id?(car.linkRocket?'移動滑鼠轉向／俯仰　Q 中止':'艦載電腦　'+(wait||'空白 就緒')+'　Q 退出'):guidance+'　Q 艦載電腦'+wait
   }
   if(car?.sinking)guidance='車身入水 · 按 F 立即逃生'
   const sight=$('targeting'),show=!!(me.hp&&!me.transfer&&!me.rideGun&&guided(car?.kind)&&car.coax)
@@ -706,6 +707,7 @@ export function hud(me,state,room,view){
   const stop=stopAt(me),access=interact(me)
   if($('researchStep'))update('researchStep',keyHint(options.keys,guideText(me,room.tick/30,state.craft,view?.yaw,nearCar||false)))
   if(stop)hint=stop.activity?gameHint(stop,me,room.tick/30):'E '+stop.label+(stop.entrance||stop.bath||stop.exit||stop.ride||stop.activity||stop.hangar||stop.x===1560&&stop.z===-1407?'':' · 左側出口')
+  if(!stop&&!car&&!me.swimming&&!me.airborne)hint=outingHint(me,room.tick/30)??hint
   if(!stop)hint=labHint(me,room.tick/30,state.craft?.get?.('cclassified'))??hint
   if(access){
     const k=state.craft.get('cabyss')

@@ -11,6 +11,8 @@ export const berth={kind:'voidwalker',x:1628,y:-65,z:-1444,yaw:0}
 export const atVoidBerth=v=>!!v?.hp&&!v.seats?.every(Boolean)&&
  Math.hypot(v.x-berth.x,v.z-berth.z)<=3&&Math.abs(v.y-berth.y)<=2
 export const inVault=(x,z)=>Math.abs(x-berth.x)<32&&Math.abs(z-berth.z)<34
+export const launchDuration=1.16
+export const tunnelExit=-1340
 export const inTube=(x,z)=>Math.abs(x-berth.x)<12&&z>=-1411&&z< -1330
 export const phaseNames=['身分確認','啟動警示','供能纜線脫離','維修臂收回','磁力鎖釋放','虛空核心點火','反轉環加速','發射井展開']
 export const areas=[
@@ -115,6 +117,7 @@ export function labHint(p,time,v){
 
  if(p.y< -50&&inVault(p.x,p.z)){
   if(p.startEnd>time)return phaseNames[Math.max(0,8-Math.ceil(p.startEnd-time))]+' · '+Math.ceil(p.startEnd-time)+' 秒'
+  if(p.vehicle&&v?.launchAt)return '空間發射門 · 鎖定出口中'
   if(p.vehicle&&p.seat)return '副駕席 · 等待駕駛發射　F 離座'
   if(p.vehicle)return 'Ctrl 垂直發射　前進走水平通道　E 空間發射門'
  }
@@ -136,7 +139,7 @@ export function labHint(p,time,v){
  if((op==='open'||op==='leave')&&p.lab?.vaultEnd>time&&!p.lab.vaultOpen)return '防爆門開啟中'
  if(op==='leave'&&p.lab?.vaultOpen)return '西側艙門已開 · 步行返回　'+seconds(p.lab.vaultEnd)
  if(q?.[0]==='badge'&&!(p.nextLab==='badge'&&p.taskEnd>time))return '先到南側辦公室讀取主管行程'
- if((q?.[0]==='open'||q?.[0]==='wake')&&!p.pass)return '需要權限 · 2F 主管辦公室／B3 解鎖／B4 破鎖'
+ if((q?.[0]==='open'||q?.[0]==='wake')&&!p.pass)return '需要權限 · 請到 2F 主管辦公室取證'
  if(q?.[0]==='open'&&p.lab?.vaultOpen)return '防爆門已開 · 沿金色地線進入'
  if(q?.[0]==='wake'&&v&&!atVoidBerth(v))return '穿梭艦已離庫、滿座或重製中'
  if(q?.[0]==='wake'&&p.voidAccess&&(!v||v.generation===p.voidAccess))return '已完成解纜 · 走近穿梭艦按 F'
@@ -172,7 +175,7 @@ export function labHint(p,time,v){
     const target=consoles.find(c=>c[0]===p.nextLab)
     if(target&&Math.abs(p.y-target[2])<3)return level+' · '+target[4]+'　'+Math.round(Math.hypot(p.x-target[1],p.z-target[3]))+' m　'+Math.ceil(p.taskEnd-time)+' 秒'
   }
- const key=p.pass?(level==='B4'?'東側機庫控制台':'B4 東側機庫控制台'):'通行卡 2F 東側／B3 解鎖／B4 破鎖'
+ const key=p.pass?(level==='B4'?'東側機庫控制台':'B4 東側機庫控制台'):'通行卡 · 2F 主管辦公室與東側檔案室'
   return level+' · '+key+' · 貨梯 '+Math.round(Math.hypot(p.x-1560,p.z+1407))+' m'
  }
 }

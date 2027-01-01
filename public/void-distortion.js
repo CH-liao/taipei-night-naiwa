@@ -39,7 +39,8 @@ export function voidDistortion(){
           float thread=pow(max(0.,helix),14.)*taper;
           float rim=ring(d,.965,.034);
           float collapse=ring(d,1.-u,.065);
-          float glow=.45*thread+.85*collapse+.45*rim;
+          float shock=ring(d,sqrt(u),.052)*(1.-u);
+          float glow=.58*thread+.85*collapse+.53*rim+.8*shock;
           vec3 c=mix(vec3(.09,.015,.22),vec3(.44,.12,.96),thread);
           c*=smoothstep(core*.62,core,d);
           c+=vec3(.26,.78,1.)*(ring(d,core,.058)+glow*.68);
@@ -52,11 +53,12 @@ export function voidDistortion(){
         // Angular sectors slide against one another on irregular fault lines.
         float split=sin(a*5.+d*2.3+.34*sin(d*29.+a*3.)+u*.65);
         float fissure=(1.-smoothstep(0.,.038+.13*(1.-d),abs(split)))*taper;
-        float arc=ring(d,wave,.04+.045*u);
+        float echo=ring(d,wave*.74+.04*sin(a*6.+clock*5.),.028);
+        float arc=ring(d,wave,.04+.045*u)+.65*echo;
         float shear=sign(split)*(.38+.62*abs(sin(a*7.+d*6.)));
         vec2 uv=gl_FragCoord.xy/resolution;
         vec2 delta=(n*(.48+.72*arc)+vec2(-n.y,n.x)*shear)
-          *strength*life*taper*(flying?7.:21.)/resolution;
+          *strength*life*taper*(flying?10.:26.)/resolution;
         vec3 color=texture2D(frame,uv+delta).rgb;
         color.r=texture2D(frame,uv+delta*1.36).r;
         color.b=texture2D(frame,uv+delta*.68).b;
@@ -100,7 +102,8 @@ export function voidDistortion(){
     }
     for(const g of shots.values()){
       if(g.field==='void')add(g,g.fieldRadius,1-g.fuse/stations.voidwalker.gun.linger,0)
-      else if(g.voidShot===2)add(g,2.65,.5,1)
+      else if(g.voidShot===2)add(g,4.505,.5,1)
+      else if(g.voidShot===1)add(g,1.12,.5+.26*Math.sin(12*t),0)
     }
     for(const p of impacts)if(p.age<1)add(p,p.radius,p.age,2)
     if(!batch.count)return

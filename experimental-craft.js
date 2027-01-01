@@ -119,9 +119,11 @@ function intercept(w,v,a){
 }
 
 function raise(w,v,g,a){
+  const dx=a.x-g.x,dz=a.z-g.z
+  if(dx*dx+dz*dz>fieldRadius*fieldRadius||abs(a.y-g.y)>3.4)return
   const t=w.time
   if(a.vehicle||a.transfer||a.transit||a.attraction||!a.hp||a.protect||a.swimming||a===v||a._.gravityUntil>t||
-    a.seats&&marine(a.kind)||dist(g,a)>fieldRadius||abs(a.y-g.y)>3.4||a._.float)return
+    a.seats&&marine(a.kind)||a._.float)return
   if(traceWall({...g,y:g.y+.5},{x:a.x-g.x,y:a.y-g.y+.25,z:a.z-g.z},.06,null,w.poles)<1)return
   a._.float={y:a.y,base:a.y,start:t,end:g.end}
   a._.gravityUntil=g.end+8
@@ -137,7 +139,7 @@ function floatStep(w,a,dt){
   const target=max(plane,min(f.base+fieldHeight,f.y+speed*dt))
   // Sweep the full height change, including thin decks and beams.
   const start=f.y,steps=Math.ceil(abs(target-start)/.32)
-  const q={...a}
+  const q=a.seats?{...a}:{x:a.x,z:a.z,y:a.y,swimming:a.swimming,parachute:a.parachute}
   for(let j=1;j<=steps;j++){
     q.y=start+(target-start)*j/steps
     if(!safe(w,a,q)){

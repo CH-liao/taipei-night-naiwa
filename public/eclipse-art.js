@@ -1,3 +1,4 @@
+import {relayPad} from './abyss.js'
 import {workshops} from './eclipse-workshops.js'
 import {rangePlot} from './flight-range.js'
 import {installation,blastDoor} from './eclipse-exhibits.js'
@@ -266,8 +267,14 @@ export function labArt(a,k,motion){
   }
  }
  if(y===-26){
-  orbit(k,motion,1568,y+2,-1434,2,1)
-  panel(1568,y+4.9,-1434,5,.72,plates.abyss)
+  // Keep the entire rotating aperture above the player and off the partition.
+  const {x:u,z:v}=relayPad
+  orbit(k,motion,u,y+4.1,v,1.84,1)
+  for(let i=0;i<32;i++){
+    const a=PI*i/16
+    light(u+1.8*sin(a),y+.058,v+1.8*cos(a),.22,.035,.22,i%4?uv:blue)
+  }
+  for(const s of [-1,1])panel(u,y+5.67,v+s*.1,5,.72,plates.abyss,s<0?PI:0)
  }
  if(y===-65)panel(x,y+5,z+34,15,1.54,plates.safety,PI)
 }

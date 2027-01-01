@@ -72,6 +72,11 @@ export function resortStep(w,p,dt){
     p.soak=pool&&p.z<0&&!p.vehicle&&!p.airborne&&!p.swimming
       ?Math.max(0,Math.min(1,(p.soak||0)+dt*(seated?1.75:-2.8))):0
   }
+  if(p.survey?.id==='glide'&&p.survey.end-.8<=w.time&&p.survey.hit&&!p.visit?.paperWing&&p.hp){
+    p.visit={...p.visit,paperWing:true}
+    p.stamps=(p.stamps||0)+1
+    w.notice(p.id,'穿環成功 · 取得紙翼紀念章')
+  }
   if(p.survey?.end<=w.time)p.survey=null
   if(m.bathing&&!pool&&p.y===42&&siteAt(p.x,p.z)?.id==='inn'&&!p.vehicle&&!p.airborne){
     if(!p.hit&&!m.input.x&&!m.input.z&&!m.input.fire&&!m.jump){p.action='idle';p.speed=0;return true}

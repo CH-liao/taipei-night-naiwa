@@ -1,6 +1,6 @@
 import {onSurfaceDeck} from './abyss.js'
 import {canDock,overPad,carry,padHeight,landingShip} from './carrier-pad.js'
-import {inVault,inTube} from './eclipse.js'
+import {inVault,inTube,tunnelExit} from './eclipse.js'
 import {crawl} from './kraken.js'
 import {channelBounds,west,inBounds} from './world-coast.js'
 import {boostStep,helicopter} from './flight-input.js'
@@ -421,6 +421,7 @@ export function limitTravel(v,limit){
 // Sweep in increments below half a metre. A blocked horizontal step can
 // still climb free, and a blocked climb can fly back out under a bridge.
 export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) {
+  if(v.launchAt)return
   if(v.linkPilot)input={x:0,z:0,brake:true}
   let stat = footprint(v)
   const boat=isMarine(v.kind), extra=newCraft[v.kind],road=v.kind==='skycar',magnet=(v.kind==='maglev'||v.kind==='lumen')
@@ -489,9 +490,33 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
     const prev = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }
     const ceiling=v.grounded&&!combatJet?Infinity:airLimit
     const surface=ship&&overPad(v,ship,stat)?ship.y+padHeight:boat?channel.y:flightFloor(v)
-    const priorVy=v.vy
+    const priorVy=v.vy,priorPitch=v.pitch
     if(extra)fleetControls(v,guided,h,ceiling,surface)
     else controls(v,guided,h,ceiling,surface)
+    // Runway rotation leads the flight path. Integrate lift instead of
+    // applying the full pull-up acceleration as soon as the wheels unload.
+    if(combatJet&&guided?.jump&&!guided.crouch&&!v.stall&&priorVy>=0&&v.y-surface<14&&
+       v.ignition!==false&&v.speed>0&&(!v.roll||v.grounded)){
+      const vr=rotationSpeed(v),gap=max(0,v.y-surface)
+      const elevator=clamp((v.speed-vr+6)/6,0,1)
+      const blend=clamp(gap/14,0,1),free=blend*blend*(3-2*blend)
+      if(elevator>0){
+        const gain=clamp((v.speed/vr)**2-1,0,1)
+        const lift=(7+11*gain)*craftLoadRatio(v,stat)
+        const requested=max(0,(v.vy-priorVy)/h)
+        v.vy=min(v.vy,priorVy+h*(lift+free*max(0,requested-lift)))
+        const aoa=elevator*(.034+.057*clamp(gap/.85,0,1))
+        const target=atan2(v.vy,v.speed)+aoa
+        const rotation=approach(priorPitch,target,h*.34)
+        v.pitch=rotation+(v.pitch-rotation)*free
+      }
+    }
+    // On neutral stick let the residual climb bleed off over the runway.
+    // A deliberate push-over or a stall must still have immediate authority.
+    if(combatJet&&guided&&!guided.jump&&!guided.crouch&&!guided.brake&&!v.stall&&
+       priorVy>0&&v.y-surface<14&&v.ignition!==false&&v.speed>=rotationSpeed(v)){
+      v.vy=max(v.vy,priorVy-h*(14+2*max(0,v.y-surface)))
+    }
     // A flare can only recover as much speed as the lift available over
     // the remaining distance. A late dive still reaches the surface at speed.
     if(guided&&!v.grounded&&!boat&&!magnet&&v.vy<0&&!v.roll&&!v.stall&&v.ignition!==false){
@@ -547,13 +572,24 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
     }
     if(v.kind==='voidwalker'&&prev.y<0&&prev.x>1595&&(inVault(prev.x,prev.z)||inTube(prev.x,prev.z))){
       const dx=Math.abs(v.x-1628),dz=Math.abs(v.z+1444)
-      if(inTube(v.x,v.z)&&v.z>=-1340&&v.speed>0){
+      // Keep the full rotating hull clear of the 24 m launch hatch.
+      // A climbing pilot can still steer inward from either side of the bay.
+      if(prev.y>=-36&&Math.max(dx,dz)>3&&v.vy>=0){
+        if(dx>3&&dx>Math.abs(prev.x-1628))v.x=prev.x
+        if(dz>3&&dz>Math.abs(prev.z+1444))v.z=prev.z
+        if(v.vy>0){
+          const shift=Math.min(1,7*h/Math.max(dx,dz))
+          v.x+=(1628-v.x)*shift;v.z+=(-1444-v.z)*shift
+          v.vy=0
+        }
+      }
+      if(inTube(v.x,v.z)&&v.z>=tunnelExit&&v.z>prev.z){
         const dest={...v,y:32,z:-1320}
         if(!obstacleAt(dest,stat,dest,bodies,poles,onPost)){
           v.y=32;v.z=-1320;v.warpSeq=(v.warpSeq||0)+1
           v.grounded=false
         }else{Object.assign(v,prev);v.speed=0}
-      }else if(!inVault(v.x,v.z)&&!inTube(v.x,v.z)||prev.y> -30&&Math.max(dx,dz)>9){
+      }else if(!inVault(v.x,v.z)&&!inTube(v.x,v.z)){
         Object.assign(v,prev);v.speed=v.lateral=0
       }
     }

@@ -1,5 +1,6 @@
 import {echoPath} from './abyss.js'
 import {siteMap} from './exploration.js'
+import {outings} from './trail-stops.js'
 import {trips} from './outer-ring.js'
 import {rides} from './rides.js'
 import {postMap,post} from './east-post.js'
@@ -94,6 +95,7 @@ const transport=[
   ...parking.map(q=>({...q,z:q.z-9,y:-4.2,icon:'P',use:'地下停車場'})),
   ...busStops.map(q=>({...q,icon:'▣',name:'公車站',use:'候車亭'})),
   ...trips.map(a=>({icon:"♨",...a})),
+  ...outings.map(({x,z,label})=>({x,z,name:label,icon:"☆",use:"步行探索"})),
   ...siteMap,
   ...postMap.map(a=>({icon:'★',use:'軍事警戒區',...a})),
     ...docks.map(q=>({...q,icon:q.pad?'H':q.kind==='jet'?'✈':'⚓',name:q.pad?'隨機飛行載具':q.rotation?'隨機戰機停放點':craftStats[q.kind].name+' 停放點',use:q.pad?'駛離後 45 秒補機':q.rotation?'含 B-2 · 駛離後 45 秒補機':'公共載具'})),

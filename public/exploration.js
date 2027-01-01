@@ -1,3 +1,4 @@
+import {outingAt} from './trail-stops.js'
 import {activityAt} from './venue-games.js'
 import {serviceFloor} from './lab-passages.js'
 import {inVault,inTube,inPrototypeBay} from './eclipse.js'
@@ -105,6 +106,8 @@ export function stopAt(p){
   if(ride)return ride
   if(p.swimming&&hypot(p.x+1750,p.z-530)<5)return {x:-1750,z:525,y:6,label:'攀登海上平台'}
   if(p.swimming)return
+  const outing=outingAt(p)
+  if(outing)return outing
   if(siteAt(p.x,p.z)){const play=activityAt(p);if(play)return play}
   if(poolAt(p.x,p.z)&&p.z<0)return {label:p.bathing?'起身':'坐下泡湯',bath:true}
   if(abs(p.y)<2&&hypot(p.x-1718,p.z+1444)<5)return {label:'進入東側機庫',entrance:true,x:1616,z:-1444,y:0}
@@ -120,7 +123,8 @@ export function stopAt(p){
     const i=s.floors.findIndex(f=>abs(f.y-p.y)<.75)
     if(i<0)continue
     if(p.x<x-1&&s.id!=='lab')return {label:'離開'+s.name,...s.street,y:s.id==='rig'?-1.7:s.id==='ship'?0:s.base,shore:s.id==='ship',exit:true}
-    const f=s.floors[(i+1)%s.floors.length]
+    let f=s.floors[(i+1)%s.floors.length]
+    if(s.id==='lab'&&f.y===-65&&!p.pass)f=s.floors[(i+2)%s.floors.length]
     return {x,z,y:f.y,label:f.label}
   }
 }

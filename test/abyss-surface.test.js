@@ -107,9 +107,9 @@ test('void impact deals direct damage and only one delayed collapse',()=>{
   const gun=stations.voidwalker.gun
   const g={kind:'rocket',by:'p',source:'c1',id:'pulse',weapon:20,voidShot:1,x:415,y:1,z:-940,vx:280,vy:0,vz:0,fuse:1,_:{gun,mount:'voidwalker',dir:{x:1,y:0,z:0},owner:p}}
   assert.ok(w.projectileStep(g,1/30))
-  assert.equal(a.hp,78);assert.equal(g.field,'void');assert.equal(g.fieldRadius,4.5)
+  assert.equal(a.hp,78);assert.equal(g.field,'void');assert.equal(g.fieldRadius,7.2)
   for(let i=0;i<13;i++)assert.ok(w.projectileStep(g,1/30))
-  assert.equal(a.hp,78);assert.ok(!w.projectileStep(g,1/30));assert.equal(a.hp,70)
+  assert.equal(a.hp,78);assert.ok(!w.projectileStep(g,1/30));assert.equal(a.hp,68)
 })
 test('read schedule changes on first success and an existing pass suppresses all three overrides',()=>{
   const {w,p,use,step}=scene()

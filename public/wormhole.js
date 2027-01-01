@@ -1,7 +1,7 @@
 import {ground,bounds,airBounds,spawns} from './map.js'
 import {traceWall,terrainHit} from './rules.js'
 
-export const gateSpec=Object.freeze({radius:30,range:600,minGap:35,maxGap:900,wait:15,link:.45,duration:15,reload:4.8,reentry:.8,hp:450})
+export const gateSpec=Object.freeze({radius:30,range:600,minGap:35,maxGap:900,wait:15,link:.45,duration:30,reload:4.8,reentry:.8,hp:450})
 export const jumpSpec=Object.freeze({range:65,cooldown:2.4,charge:.15,animation:.2,recovery:.35})
 export const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z
 export const minus=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z})
