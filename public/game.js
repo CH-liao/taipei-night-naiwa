@@ -1,3 +1,4 @@
+import './intro-barrier.js'
 import {labAction} from './eclipse.js'
 import {interact} from './abyss.js'
 import {stopAt} from './exploration.js'
