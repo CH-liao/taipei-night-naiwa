@@ -1,3 +1,4 @@
+import {finishes} from './contact-material.js'
 import {walkerImpulse,walkerReach} from './walker-contact.js'
 import {nearbyPoles,ground,breakawayPost} from './map.js'
 import {roadSpecs,craftSpecs,vehicleContact,bodyRadius,carTop,moveBody} from './rules.js'
@@ -19,20 +20,40 @@ export function roadConditions(v,rain){
   // Transient contacts live in the prediction branch, never the save or wire.
   if(v._&&c&&spec?.axles&&!spec.noTyres&&!v.lift&&v.surface!=='water'){
     const a=sin(v.yaw),b=cos(v.yaw)
-    let sum=0,side=0,front=0,count=0
+    let sum=0,side=0,front=0,count=0,loadSum=0,weighted=0,resistance=0
+    const patches=v._.patches??=[]
+    const transfer=(v.accel||0)*c.height/(9.81*c.base)
+    const frontLoad=max(.18,min(.82,c.front-transfer))
+    const turn=(v.spin||0)*(v.speed||0)*c.height/9.81
     for(let i=0;i<spec.axles.length;i++){
       const [x,,z]=spec.axles[i]
       const surface=roadSurface(v,rain,v.x+b*x+a*z,v.z-a*x+b*z)
-      const mu=traction(v,c,surface)*(.61+.39*(v.pressure?.[i]??1))
+      const f=finishes[surface],patch=patches[i]??={}
+      const lateral=(v.lateral||0)+(v.spin||0)*z-(z>0?(v.steer||0)*(v.speed||0)*.21:0)
+      const load=(z>0?frontLoad:1-frontLoad)*max(.31,min(1.69,1-(x?turn/(2*x):0)))
+      const slip=min(1,abs(lateral)/max(3,abs(v.speed||0)))
+      const pressure=v.pressure?.[i]??1
+      const mu=traction(v,c,surface)*(.61+.39*pressure)*(1-slip*(1-f.slide/f.staticGrip))
+      patch.load=load
+      patch.speed=(v.speed||0)-(v.spin||0)*x
+      patch.pressure=pressure
+      patch.surface=surface
+      patch.slip=slip
+      patch.grip=mu
+      patch.brake=load*mu
+      loadSum+=load
+      weighted+=patch.brake
+      resistance+=load*(f.drag+.38*(1-pressure))
       if(z>0){front+=mu;count++}
       if(x)side+=Math.sign(x)*mu
       sum+=mu
     }
     const n=spec.axles.length
-    v._.grip=n?sum/n:0
+    v._.grip=loadSum?weighted/loadSum:0
+    v._.resistance=loadSum?resistance/loadSum:0
     v._.frontBias=count&&count<n?front/count-(sum-front)/(n-count):0
     v._.split=n?side/n:0
-  }else if(v._)v._.grip=0
+  }else if(v._)v._.resistance=v._.grip=0
   const old=v.y-(v.lift||0)-(v.spring||0)
   const base=ground(v.x,v.z,old)
   const rise=ground(v.x+sin(v.yaw),v.z+cos(v.yaw),base)-base
@@ -157,6 +178,22 @@ export function updateStreet(v,scene){
   for(const [id,expires] of m.contacts)if(scene.now>expires)m.contacts.delete(id)
 }
 
+// Tune each object's retained speed against a 1.5 t saloon. Scale the
+// effective mass for a grazing hit and share the response with prediction.
+export function propImpact(v,prop,vel,speed){
+  const response=propResponse[prop.kind]
+  const mass=chassis[v.kind]?.mass??1500
+  const x=prop.x-v.x,z=prop.z-v.z
+  const offset=(x*vel.z-z*vel.x)/speed
+  const side=max(-1,min(1,offset/(roadSpecs[v.kind].w*.5+prop.radius)))
+  const resistance=1500*(1/response.retained-1)*(1-.41*side*side)
+  const retained=max(.79,mass/(mass+resistance))
+  const impulse=min(response.max,speed*response.gain*retained/response.retained)
+  v.speed*=retained
+  v.lateral*=retained
+  v._.kick=response.kick*min(1,speed/4)*min(1.3,sqrt(1500/mass))
+  return {impulse,yaw:atan2(vel.x,vel.z)+side*.36}
+}
 function propStep(v,vel){
   const m=v._,{fallen,displaced}=m.scene
   if(abs(v.y)>.45)return
@@ -178,10 +215,7 @@ function propStep(v,vel){
   if(!props)return
   for(const prop of props){
     if(displaced?.has(prop.id)||m.contacts?.has(prop.id)||!vehicleContact(v,prop,prop.radius))continue
-    const {retained:loss,kick}=propResponse[prop.kind]
-    v.speed*=loss
-    v.lateral*=loss
-    m.kick=kick*min(1,speed/4)
+    propImpact(v,prop,vel,speed)
     remember(m,prop.id)
   }
 }

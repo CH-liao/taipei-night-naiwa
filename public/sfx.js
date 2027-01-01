@@ -1,4 +1,6 @@
-import {roadSurface} from './powertrain.js'
+import {finishes} from './contact-material.js'
+import {regionAt} from './world-regions.js'
+import {footSurface} from './powertrain.js'
 import {dryCabin} from './abyss.js'
 import {inVault,inTube,inCenter} from './eclipse.js'
 import {motorBank,signature} from './fleet-sound.js'
@@ -59,7 +61,7 @@ export function acoustics(p,yaw,src){
 export function footstep(a,t,level,now){
   if(!ctx)return
   const room=covered(a),underground=a.y< -1.5&&room
-  const surface=a.soak?'puddle':room?'concrete':roadSurface(a,cityTime(t).wetness)
+  const surface=footSurface(a,cityTime(t).wetness,room)
   sound('step',level,now,{room,underground,range:0,pan:0,surface})
 }
 export function spatial(type,vol,p,yaw,src,now,voice,offset=0){
@@ -103,7 +105,7 @@ export function environment(p,t,yaw=0){
   if(beat===lastSceneCue)return
   lastSceneCue=beat
   if(cabin){
-    spatial(beat%3?'pump':'strain',.17,p,yaw,{x:p.x+(beat%2?-6:6),y:p.y+2,z:p.z-3},now)
+    spatial(beat%4===1?'sonar':beat%3?'pump':'strain',.17,p,yaw,{x:p.x+(beat%2?-6:6),y:p.y+2,z:p.z-3},now)
     return
   }
   if(lab){
@@ -111,6 +113,13 @@ export function environment(p,t,yaw=0){
     else spatial('hydraulic',.19,p,yaw,{x:p.y< -30?1628:1560,y:p.y+3,z:-1444},now)
     return
   }
+  const tag=regionAt(p.x,p.z).tag
+  const campus=/校園|臺科|台科|臺大|台大|大學/.test(zone)
+  const hills=/高地|北投|山區|象山|森林/.test(zone)||tag==='hills'||tag==='mountain'
+  const ambience=campus?(clock.night>.6?'insects':beat%3?'canopy':'court'):
+    hills?(clock.night>.5?'insects':'canopy'):river||/島|海岸/.test(zone)?'tidal':
+    /西門|信義|夜市/.test(zone)?(zone.includes('夜市')&&beat%2?'dishes':'crowd'):null
+  if(ambience&&!inside)spatial(ambience,.32,p,yaw,{x:p.x+Math.sin(beat)*9,y:p.y+2,z:p.z+Math.cos(beat)*9},now,beat)
   if(zone.includes('夜市')){
     const middle=p.x< -440?Math.round(p.x/128)*128:-392
     const x=middle+(beat%2?9:-9),z=Math.round((p.z+4)/8)*8-4
@@ -122,7 +131,7 @@ export function environment(p,t,yaw=0){
     break
   }
 }
-const outdoorCues=new Set(['pump','strain','hydraulic','spinCore','fountainBell','platform','groundCrew','conveyor','sizzle'])
+const outdoorCues=new Set(['insects','court','canopy','tidal','dishes','sonar','crowd','pump','strain','hydraulic','spinCore','fountainBell','platform','groundCrew','conveyor','sizzle'])
 export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
   if(!ctx||vol<.008)return
   const channel=outdoorCues.has(type)?bus.outdoor:soundsOfCars.has(type)?bus.motors:soundsOfPeople.has(type)?bus.voices:bus.combat
@@ -168,6 +177,23 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'platform':note(930,920,.13,'sine',.12);note(930,920,.12,'sine',.1,.21);note(390,0,.57,'noise',.15,.43);break
     case 'conveyor':note(174,122,.79,'triangle',.17);note(790,0,.17,'noise',.24,.55);note(180,113,.114,'triangle',.25,.623);break
     case 'groundCrew':for(let i=0;i<3;i++)note(812,798,.128,'sine',.12,i*.47);break
+    case 'sonar':note(854,825,.74,'sine',.24);note(825,811,.66,'sine',.085,.39);break
+    case 'insects':
+      for(let i=0;i<5;i++)note(4120,4390,.063,'sine',.079,i*.11)
+      break
+    case 'canopy':
+      note(1680,0,.95,'noise',.12)
+      note(2500,3920,.137,'sine',.088);note(3310,2210,.154,'sine',.069,.179)
+      break
+    case 'court':
+      for(let i=0;i<3;i++){note(188,62,.128,'sine',.28,i*.46);note(550,0,.1,'noise',.23,i*.46)}
+      break
+    case 'crowd':
+      for(let i=0;i<5;i++)note(285+46*i,0,.54,'noise',.17,i*.19)
+      note(291,145,.88,'triangle',.062,.41)
+      break
+    case 'dishes':note(2495,2491,.27,'sine',.114);note(3311,3305,.32,'sine',.078,.13);break
+    case 'tidal':note(485,0,2.3,'noise',.41);note(1590,0,1.47,'noise',.19,.53);break
     case 'sizzle':note(2700,0,.84,'noise',.29);note(4260,0,.27,'noise',.16,.41);note(378,220,.083,'triangle',.21,.7);break
     case 'supply':note(1860,0,.048,'noise',.18);note(460,910,.14,'sine',.2,.025);break
     case 'jam':note(2190,173,.4,'sawtooth',.09);note(7800,0,.29,'noise',.24);break
@@ -305,9 +331,9 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'scrape':note(4900,0,.45,'noise',.56);note(720,365,.36,'triangle',.23);break
     case 'crash':note(2000,0,.38,'noise',.67);note(132,26,.39,'sine',.72);break
     case 'step':{
-      const s=mix?.surface,wet=s==='puddle'||s==='wet'||s==='mud'
+      const s=mix?.surface,wet=s==='water'||s==='puddle'||s==='wet'||s==='mud'
       const loose=s==='sand'||s==='grass'||s==='gravel'||s==='mud'
-      note(loose?490:wet?810:700,0,loose?.15:.095,'noise',.28)
+      note(finishes[s]?.hz??700,0,loose?.15:.095,'noise',.28)
       if(wet)note(3700,0,s==='puddle'?.19:.076,'noise',s==='puddle'?.23:.12,.019)
       if(loose)note(1900,0,.11,'noise',.14,.041)
       else if(s==='metal'||s==='bridge')note(328,149,.125,'triangle',.102,.017)
@@ -324,6 +350,8 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'guard':note(890,292,.12,'triangle',.46);note(4900,0,.12,'noise',.46);note(1020,670,.14,'sine',.12,.026);break
     case 'hit':note(290,80,.14,'triangle',.39);note(5500,0,.08,'noise',.52);break
     case 'heartbeat':
+      note(470,0,.29,'noise',.108,.016)
+      note(1070,0,.238,'noise',.084,.322)
       note(106,46,.135,'sine',.41)
       note(81,38,.175,'sine',.35,.16)
       note(156,73,.106,'triangle',.16,.165)

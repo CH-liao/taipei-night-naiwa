@@ -133,7 +133,22 @@ function exhibits(a,k){
     round(x+21,y+6,z,31,.87,31,0x763443)
     for(let j=0;j<8;j++)box(x-23,y+6+j*.55,z+26,20-2*j,.58,16,0x47344a)
   }else if(id==='sky'&&i===2){
-    for(let j=0;j<12;j++)round(x,y+j*.75,z,23-j*j*.13,.83,23-j*j*.13,white)
+    // Slotted observatory shell. Keep an open southern aisle for the
+    // viewing platform and a clear view of the telescope.
+    const ring=(j,n)=>{
+      const r=11.5-.065*j*j,a=n*PI/14
+      return [x+r*sin(a),y+.75*j,z+r*cos(a)]
+    }
+    for(let j=0;j<12;j++)for(let n=2;n<26;n++){
+      const a=ring(j,n),b=ring(j,n+1),c=ring(j+1,n+1),d=ring(j+1,n)
+      const paint=n%7?white:steel
+      k.tri(a,b,c,paint);k.tri(c,d,a,paint)
+      k.tri(c,b,a,paint);k.tri(a,d,c,paint)
+      if(j===2||j===1&&n%4===0){
+        const angle=(n+.5)*PI/14,r=11.14
+        arc(x+r*sin(angle),y+1.84,z+r*cos(angle),2.63,.125,.165,j===2?teal:steel,angle)
+      }
+    }
     motion(k,x,y+8,z,[[8,1,0,22,3,3,steel,.33],[18,4.44,0,1,3.3,3.3,teal,.33]],(m,t)=>{m.rotation.y=t*.13})
     for(let s of [-1,1])for(let j=0;j<3;j++)beam(x+16+s*2,y,x+16,y+2,z+9+j,.3,gold)
   }else if(id==='prison'&&!i){

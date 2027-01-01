@@ -551,7 +551,7 @@ export function hud(me,state,room,view){
   update('district',location+'　'+me.hp+' HP')
   update('money','＄'+me.money.toLocaleString('en-US'))
   update('wanted','★'.repeat(me.wanted)+'☆'.repeat(5-me.wanted))
-  update('dispatch',me.dispatch>0?'警方介入　'+Math.ceil(me.dispatch)+' 秒':'')
+  update('dispatch',me.dispatch>0?(me.airWatch?'警用直升機搜索　':'警方介入　')+Math.ceil(me.dispatch)+' 秒':'')
   const bots=practiceSize(state)
   const occupants=bots?'陪練 '+bots:room.online.length
   update('invite',(room.host===me.id?'♛ ':'')+room.code+' · '+occupants+'/8　邀請')

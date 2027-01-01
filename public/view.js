@@ -1,3 +1,4 @@
+import {medicalEntrance} from './medical-entrance.js'
 import {buildExterior} from './fracture-art.js'
 import {swingDuration} from './stance.js'
 import {krakenSight} from './kraken-sight.js'
@@ -254,6 +255,9 @@ function* assembleView(canvas,options){
   scene.add(sectors.boards)
   const steam=foodSteam(scene)
   const allowSight=selfView(canvas),excuse=document.querySelector('#excuse')
+  const lobbyDoors=medicalEntrance(world)
+  let observer,rotorAt=0
+  let lastJoint=-1
   const rubber=tracks(world,soft)
   yield
   const supplyModels=supplyView(world,soft)
@@ -965,7 +969,7 @@ function* assembleView(canvas,options){
         impactKick=impactImpulse(impactKick,e,vehicle,models.get(vehicle)?.pose,performance.now())
       const count=cosmetics(min(18,Math.ceil(e.speed)+3))
       for(let i=0;i<count;i++){
-        const s=streak(e,.12+.012*i,i%2?flash:flare)
+        const s=streak(e,.12+.012*i,e.kind==='crate'?chip:i%2?flash:flare)
         s.moving=true
         s.v.set(cos(i*2.4),.6+sin(i*4),sin(i*2.4)).multiplyScalar(1.25+count*.13)
         s.mesh.lookAt(end.copy(e).add(s.v))
@@ -1014,6 +1018,16 @@ function* assembleView(canvas,options){
       mesh.scale.set(tracer,tracer,mesh.position.distanceTo(end))
       mesh.lookAt(end)
       mesh.position.lerp(end,.5)
+      if(e.weapon===WEAPON.ROCKET&&dist<55){
+        for(let i=0;i<cosmetics(9);i++){
+          const s=streak(e,.16+i*.009,i<3?flash:dust)
+          s.moving=true
+          s.v.copy(bore).multiplyScalar(-3-i*.44)
+          s.v.y+=sin(i*4)*.93
+          s.v.x+=cos(i*4)*.86
+          s.mesh.scale.setScalar(.057)
+        }
+      }
       if(!previewed&&e.first!==false&&!(e.id===me.id&&isSniper(me.weapon)&&me.aim)){
         if(e.id===me.id&&options.firstPerson)confirmedFlash=e
         else muzzleBurst(e.weapon)
@@ -1109,6 +1123,21 @@ function* assembleView(canvas,options){
       if(models.size){prune();heard.clear();rubber()}
     }else{
       const {yaw,aim}=view
+      const watch=me.airWatch
+      if(watch){
+        if(!observer){
+          observer=makeCar('heli')
+          observer.name='Police observation'
+          world.add(observer)
+          observer.position.copy(watch)
+        }
+        observer.visible=true
+        if(observer.position.distanceToSquared(watch)>144)observer.position.copy(watch)
+        else observer.position.lerp(watch,1-Math.exp(-dt*16))
+        observer.rotation.y=watch.yaw
+        observer.userData.update({...watch,kind:'heli',hp:craftStats.heli.hp,rpm:1,speed:18,gear:0,bank:.08,pitch:.035,vy:0},t,dt,64,-1)
+        if(t>=rotorAt){spatial('rotor',.54,me,me.yaw,watch,view.audioTime);rotorAt=t+.14}
+      }else if(observer)observer.visible=false
       const seated=!!me.vehicle
       const cars=track.vehicles(state.vehicles,t,view)
       if(cars!==state.vehicles&&me.seat===0&&me.vehicle===view.predictedCar?.id)displayDrive(cars,view.predictedCar)
@@ -1187,7 +1216,13 @@ function* assembleView(canvas,options){
       }
       recoilAge+=dt
       kick=me.hp&&(!seated||me.rideGun)&&me.weapon===recoilWeapon?recoilMotion(me.weapon,recoilAge,aim):0
+      const jolt=station&&!mount&&!station.lift&&abs(station.speed)>5?station.spring||0:0
+      if(abs(jolt)>.003&&t-lastJoint>.23){
+        sound('tread',min(.42,.07+abs(jolt)*4),view.audioTime)
+        lastJoint=t
+      }
       if(!options.steady&&!remote){
+        if(jolt&&!view.photo&&!aim)camera.position.y+=max(-.019,min(.019,jolt*.26))
         if(kick&&burst){
           const support=me.crouch?.54:aim?.76:1
           camera.rotateY(kick*recoilSide(me.weapon,burst)*support)
@@ -1254,6 +1289,7 @@ function* assembleView(canvas,options){
         if(!seat||!boardings.has(id))boardings.set(id,{seat,side,style,phase:p.transferPose.phase})
       }
       const npcs=track.npcs(state.npcs,t,view)
+      lobbyDoors(camera.position,players,npcs,dt)
       if(excuse){
         let speaking=false
         if(!view.photo)for(const a of npcs.values()){
@@ -1379,7 +1415,7 @@ function* assembleView(canvas,options){
         }
       }else if(reticle&&(!seated||me.rideGun&&!view.rear)&&me.hp){
         const sightRig=me.rideGun?{...rig,origin:new T.Vector3(pos.x,pos.y+riderEye,pos.z)}:rig
-        const line=aimSight(camera,sightRig,players.get(me.id)??me,{players,npcs,vehicles:cars,craft,poles:state.poles},sightScratch)
+        const line=aimSight(camera,sightRig,players.get(me.id)??me,{players,npcs,vehicles:cars,craft,poles:state.poles,debris:state.debris},sightScratch)
         const {target:aimed,point,cross,blocked}=line
         if(isGun(me.weapon)||isMelee(me.weapon)&&aim)view.zero={weapon:me.weapon,yaw,pitch:view.pitch,dx:line.dx,dy:line.dy}
         preview=guide.update(me,state,view,pos,t)

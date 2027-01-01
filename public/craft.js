@@ -863,7 +863,8 @@ export function makeCraft(kind,variant,model){
           continue
         }
         const j=Number(m.name.at(-1)),base=j*tau/8+PI/8
-        const phase=time*(2.2+speed*.14)+j*2.39
+        const immersion=max(0,min(1,(1-(v.y??0))*.5))
+        const phase=time*1.91+sin(time*1.31)*min(.58,speed*.032)*(1-.22*immersion)+j*2.39
         const damaged=v.armDamage?.[j]??0,broken=damaged>=250
         // Fold before approaching the adjacent submarine and retaining pylons.
         const dock=v.y< -34&&Math.abs(v.x+1450)<14&&v.z>114&&v.z<160
@@ -872,7 +873,7 @@ export function makeCraft(kind,variant,model){
         const strike=v.smash&&cos(base+(v.yaw||0)-Math.atan2(v.smash.x-v.x,v.smash.z-v.z))>.707
         const grab=v.gripping&&cos(base)>.9
         const raise=strike?sin(PI*max(0,min(1,(v.smash.at-clock)/.65))):v.shock?max(0,min(1,1-(v.shock-clock)/2.2)):0
-        const reach=v.shock||strike?4.77:grab?3.22:3.54-min(2.24,speed*.083)
+        const reach=v.shock||strike?4.77:grab?3.22:3.54-min(2.24,speed*(.054+.043*immersion))
         const spread=broken?.32:min(limit,reach)*(.93+.07*cos(phase))*(.4+.6*release)
         const drag=max(-.12,min(.12,(v.spin||0)*.084))
         m.rotation.set(-.023+.022*sin(phase)-raise*.24-(grab?.13:0),base+loose*(.085*sin(phase*.7)-drag-(grab?.17*Math.sign(sin(base)):0)),.12*cos(phase),'YXZ')

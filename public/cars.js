@@ -6,7 +6,7 @@ import { steeringAngle } from './driving.js'
 import {validKit} from './sport-package.js'
 import { roadSpecs as vehicleStats, craftSpecs as craftStats, seatPose, carShell, vehiclePose, vehiclePerformance, doorAngle } from './rules.js'
 import { parked, bridgeHeight, flyoverX, ground } from './map.js'
-import { curbHeight, tyreRadius } from './roadside.js'
+import { wheelHeight, tyreRadius } from './roadside.js'
 import { parts, paintColumn, section, finish, brakingPaint, wheel, glassMaterial, enamel, carbon as trim, chrome as alloy, red, amber, ice } from './coach.js'
 import { bodywork } from './bodywork.js'
 import { buildCraft, makeCraft } from './craft.js'
@@ -467,6 +467,13 @@ function coachDamage(group,model,doors,kind,shell){
       out[i]=x-Math.sign(x)*b*h*(.079+.023*crease+.092*b*b)
       out[i+1]=y+depth*(.032+.047*crease+.073*a*a)
       out[i+2]=z-Math.sign(z)*a*h*(.156+.038*crease+.175*a*a)
+      if(a>.58&&y<belt-.08){
+        // A torn lower valance sags at the outer fasteners while the
+        // leading edge of the bonnet buckles upwards.
+        const fold=(a-.58)*2.3
+        if(y<.39)out[i+1]-=Math.min(.135,Math.max(0,y-.054))*fold*(.62+.38*Math.sin(4*x))
+        else if(z>0)out[i+1]+=.13*fold*T.MathUtils.smoothstep(y,.4,belt)
+      }
       const uv=i/3*2,slot=src.uv.array[uv]
       const broken=slot>=paintColumn(5) && abs(z)>.3*d && (lights & ((x<0?1:2)<<(z<0?2:0)))
       dst.uv.array[uv]=broken?paintColumn(2):slot
@@ -631,11 +638,11 @@ export function makeCar(kind, variant=0) {
       for(let i=0;i<model.axles.length;i++){
         const [x,y,z,w]=model.axles[i]
         const radius=tyreRadius(v,i,y)
-        const lift=v.y<=.3&&!v.roll&&!v.sinking?
-          curbHeight(v.x+Math.cos(heading)*x+Math.sin(heading)*z,v.z-Math.sin(heading)*x+Math.cos(heading)*z):0
+        const lift=!v.roll&&!v.sinking?
+          wheelHeight(v.x+Math.cos(heading)*x+Math.sin(heading)*z,v.z-Math.sin(heading)*x+Math.cos(heading)*z,v.y):0
         place.position.set(x,radius+lift-spring,z)
         place.scale.set(w*(1+.58*(1-radius/y)),radius,radius)
-        spin[i]=(spin[i]+speed*dt/radius*(z>0?1:1-(v.slip||0)*(v.braking||0)))%(PI*2)
+        spin[i]=(spin[i]+(speed-(v.spin||0)*x)*dt/radius*(z>0?1:1-(v.slip||0)*(v.braking||0)))%(PI*2)
         place.rotation.set((x<0?-1:1)*spin[i],(x<0?PI:0)+(z>0?steering:0),0,'YXZ')
         if(suspended){
           const p=place.position.applyQuaternion(grade)

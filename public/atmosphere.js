@@ -427,6 +427,20 @@ export function riverside(bank,noise,random) {
         float ripples=sin(.94*uv.x+.33*uv.y+clock*1.21)+sin(1.46*uv.y-.41*uv.x-clock*.78);
         float bankGap=uv.x>=-204.?min(-107.5-uv.x,uv.y>1160.?100.:uv.x+204.):
           uv.x< -1104.?-1104.-uv.x:uv.y-1160.;
+        if(uv.x< -1104.){
+          // The reef is under the navigable water. Keep the working
+          // channel alongside the eastern landing deep and unobstructed.
+          vec2 local=uv-vec2(-1392.,850.);
+          vec2 isle=abs(local)-vec2(48.,72.);
+          float gap=length(max(isle,vec2(0.)));
+          float shelf=clamp(6.+2.1*sin(uv.x*.28+uv.y*.21)+1.9*cos(uv.y*.5)+d.x*2.,1.,11.);
+          shelf*=.16+.84*smoothstep(8.,29.,abs(local.y));
+          bankGap=min(bankGap,gap);
+          float shoal=1.-smoothstep(shelf,shelf+7.,gap);
+          color+=shoal*vec3(.035,.44,.34)*(.73+.21*ripples);
+          float crest=abs(gap-shelf-.41*ripples);
+          color+=vec3(.43,.71,.7)*(1.-smoothstep(.08,1.,crest))*smoothstep(-.25,.43,d.x+ripples*.28);
+        }
         float surge=.22+.14*ripples+d.x*.17;
         float foam=(1.-smoothstep(.06,.64,abs(bankGap-surge)))*smoothstep(-.31,.41,d.y+surge);
         float sparkle=pow(max(0.,dot(ray,normalize(vec3(.33,.76,.54)))),48.);

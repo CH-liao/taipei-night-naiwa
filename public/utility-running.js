@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {parts,finish} from './coach.js'
-import {curbHeight,tyreRadius} from './roadside.js'
+import {wheelHeight,tyreRadius} from './roadside.js'
 import {PI,Y,abs,min,max,sin,cos,steps,disc,tube,shockMount,sides,steel,gold,chrome,carbon,dark,rubber} from './utility-kit.js'
 
 const tyres=new Map(),distant=new WeakMap()
@@ -140,7 +140,7 @@ export function roadWheels(group,geometry,axles,bike=false){
     const c=cos(heading),sn=sin(heading)
     for(let i=0;i<axles.length;i++){
       const [x,r,z,w]=axles[i],radius=tyreRadius(v,i,r)
-      const lift=!v.roll&&v.y<=.3&&v.x!=null&&v.z!=null?curbHeight(v.x+c*x+sn*z,v.z-sn*x+c*z):0
+      const lift=!v.roll&&v.x!=null&&v.z!=null?wheelHeight(v.x+c*x+sn*z,v.z-sn*x+c*z,v.y):0
       const steer=z>0?angle*(axles.length===8&&z<1?.61:1):0
       const ds=speed-(v.spin||0)*x
       spin[i]=(spin[i]+ds*dt/radius*(z>0?1:1-(v.slip||0)*(v.braking||0)))%(2*PI)
@@ -252,7 +252,7 @@ export function tracked(group,{roller,link,simple,compact,x,r,w,run,span,count,n
     if(!speed&&!spin&&links.instanceMatrix.version&&v.x===lastX&&v.z===lastZ&&heading===lastYaw&&
        dive===lastDive&&roll===lastRoll&&spring===lastSpring)return
     lastX=v.x;lastZ=v.z;lastYaw=heading;lastDive=dive;lastRoll=roll;lastSpring=spring
-    const c=cos(heading),sn=sin(heading),grounded=!v.roll&&!v.sinking&&v.y<=.3&&v.x!=null&&v.z!=null
+    const c=cos(heading),sn=sin(heading),grounded=!v.roll&&!v.sinking&&v.x!=null&&v.z!=null
     // A belt loop is not a whole number of wheel revolutions. Wrapping
     // bogie rotation at the belt seam otherwise produces a visible jerk.
     const dl=(speed-spin*x)*dt,dr=(speed+spin*x)*dt
@@ -265,7 +265,7 @@ export function tracked(group,{roller,link,simple,compact,x,r,w,run,span,count,n
       pose.scale.set(w,r,r)
       for(let i=0;i<=n;i++){
         const z=run*(i/n-.5)
-        const curb=grounded?curbHeight(v.x+c*j*x+sn*z,v.z-sn*j*x+c*z):0
+        const curb=grounded?wheelHeight(v.x+c*j*x+sn*z,v.z-sn*j*x+c*z,v.y):0
         lift[i]=v.roll?0:max(-.164,min(.164,curb+z*dive-j*x*roll-spring))
         pose.position.set(j*x,r+.048+lift[i],z)
         pose.rotation.x=j<0?rightAngle:leftAngle

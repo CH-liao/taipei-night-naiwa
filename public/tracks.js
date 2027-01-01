@@ -1,3 +1,4 @@
+import {finishes} from './contact-material.js'
 import * as T from 'three'
 import {roadSpecs as vehicleStats} from './rules.js'
 import {ground} from './map.js'
@@ -6,13 +7,15 @@ const {abs,sin,cos,hypot,min,atan2}=Math
 // Two tyres per interval. One fixed-size draw for rubber and one for the spray.
 export function tracks(parent,texture){
   const previous=new Map(),marks=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({
-    transparent:true,depthWrite:false,color:0x0a0b11,opacity:.57
+    transparent:true,depthWrite:false,color:0xffffff,opacity:.57
   }),1024)
   const points=new Float32Array(96*3),ages=new Float32Array(96)
+  const colours=new T.BufferAttribute(new Float32Array(points.length),3),ink=new T.Color()
   const geo=new T.BufferGeometry()
   const pos=new T.BufferAttribute(points,3).setUsage(T.DynamicDrawUsage)
   geo.setAttribute('position',pos)
-  const spray=new T.Points(geo,new T.PointsMaterial({size:1.17,color:0xc5cad1,map:texture,transparent:true,depthWrite:false,opacity:.19}))
+  geo.setAttribute('color',colours)
+  const spray=new T.Points(geo,new T.PointsMaterial({size:1.17,vertexColors:true,map:texture,transparent:true,depthWrite:false,opacity:.19}))
   marks.frustumCulled=spray.frustumCulled=false
   marks.instanceMatrix.setUsage(T.DynamicDrawUsage)
   marks.count=0;marks.visible=spray.visible=false
@@ -30,7 +33,11 @@ export function tracks(parent,texture){
     }
     let dirty=false,active=false
     for(const v of cars.values()){
-      if(!v.hp||v.roll||!(v.slip>.35)||hypot(v.speed,v.lateral||0)<3){
+      const f=finishes[v.surface]??finishes.asphalt
+      const speed=hypot(v.speed,v.lateral||0)
+      const wet=v.surface==='wet'||v.surface==='water'||v.surface==='puddle'
+      const sprayOnly=wet&&(!(v.slip>.35)||v.surface==='water')
+      if(!v.hp||v.roll||v.lift>.08||(!(v.slip>.35)&&!(speed>6&&(wet||f.drag>.45)))||speed<3){
         previous.delete(v.id)
         continue
       }
@@ -47,17 +54,22 @@ export function tracks(parent,texture){
           const ax=p.x+p.c*offset,az=p.z-p.s*offset,ay=ground(ax,az,p.y)
           const dx=bx-ax,dz=bz-az,dy=by-ay
           if(abs(dy)>.8)continue
-          strip.position.set((ax+bx)/2,(ay+by)/2+.039,(az+bz)/2)
-          strip.rotation.set(Math.PI/2-atan2(dy,hypot(dx,dz)),atan2(dx,dz),0,'YXZ')
-          strip.rotateY(Math.PI)
-          strip.scale.set(half?.222:.107,hypot(dx,dy,dz)+.035,1)
-          strip.updateMatrix()
-          marks.setMatrixAt(cursor,strip.matrix)
-          cursor=(cursor+1)%marks.instanceMatrix.count
-          marks.count=min(marks.instanceMatrix.count,marks.count+1);dirty=true
+          if(!sprayOnly){
+            strip.position.set((ax+bx)/2,(ay+by)/2+.039,(az+bz)/2)
+            strip.rotation.set(Math.PI/2-atan2(dy,hypot(dx,dz)),atan2(dx,dz),0,'YXZ')
+            strip.rotateY(Math.PI)
+            strip.scale.set(half?.222:.107,hypot(dx,dy,dz)+.035,1)
+            strip.updateMatrix()
+            marks.setColorAt(cursor,ink.setHex(f.mark))
+            marks.setMatrixAt(cursor,strip.matrix)
+            cursor=(cursor+1)%marks.instanceMatrix.count
+            marks.count=min(marks.instanceMatrix.count,marks.count+1);dirty=true
+          }
           if(t-p.cloud>cloudDelay){
+            ink.setHex(f.dust).toArray(colours.array,next*3)
+            colours.needsUpdate=true
             pos.setXYZ(next,bx,by+.11,bz)
-            ages[next]=t+.29+v.slip*.27
+            ages[next]=t+(wet?.24:.36)+(v.slip||0)*.27
             next=(next+1)%ages.length
           }
           if(!half)break
@@ -69,7 +81,7 @@ export function tracks(parent,texture){
       previous.set(v.id,sample)
     }
     for(const id of previous.keys())if(!cars.has(id))previous.delete(id)
-    if(dirty)marks.instanceMatrix.needsUpdate=true
+    if(dirty)marks.instanceMatrix.needsUpdate=marks.instanceColor.needsUpdate=true
     marks.visible=marks.count>0
     for(let i=0;i<ages.length;i++){
       if(ages[i]>t){

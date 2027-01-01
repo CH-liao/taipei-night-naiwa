@@ -495,6 +495,16 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
     const speedBefore=v.speed
     if(extra)fleetControls(v,guided,h,ceiling,surface)
     else controls(v,guided,h,ceiling,surface)
+    if(v._?.rain>.05&&!v.grounded&&!v.roll&&v.y>surface+1.6){
+      // Continuous spatial wind field for pilot prediction and authority.
+      const breeze=v._.rain*sin(v.x*.016+v.z*.009)*cos(v.y*.037)
+      if(helicopter(v.kind)&&v.rpm>.7){
+        v.lateral+=breeze*h*.46
+        v.bank+=breeze*h*.012
+      }else if(v.kind==='ufo'&&abs(v.speed)<3&&abs(v.bank)<.14){
+        v.bank+=breeze*h*.017
+      }
+    }
     if(v.hp<stat.hp*.42&&v.damage){
       // Lose thrust, never brake or reverse authority. A damaged wing
       // needs a small opposing input but cannot initiate a full roll.

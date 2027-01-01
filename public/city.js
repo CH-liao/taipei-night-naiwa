@@ -723,6 +723,14 @@ export function* assembleCity(scene, renderer) {
   const glass101=new T.MeshBasicMaterial({fog:false}),light101=new T.MeshBasicMaterial({fog:false})
   const tower=batch(new T.CylinderGeometry(8.8,7.15,bay,4),glass101)
   const band=batch(unitBox,light101)
+  // Keep structural trim on the perimeter. A filled horizontal band
+  // would cross the lobby at eye height and occlude the occupied decks.
+  function cornice(tint,y,w,h){
+    for(const side of [-1,1]){
+      band(tint,tx+side*(w-.17)/2,y,tz,.17,h,w)
+      band(tint,tx,y,tz+side*(w-.17)/2,w-.34,h,.17)
+    }
+  }
   const beacon=new T.Sprite(new T.SpriteMaterial({map:haloMap,color:0xff5579,transparent:true,
     blending:T.AdditiveBlending,depthWrite:false,fog:false}))
   beacon.name='101-beacon'
@@ -743,9 +751,10 @@ export function* assembleCity(scene, renderer) {
     }
     for(const dx of [-1,1])for(const dz of [-1,1])
       band(0x74fcea,x+dx*(w-.36)/2,y,z+dz*(w-.36)/2,.36,h,.36)
-    band(0x548e92,x,y,z,w,.13,w)
-    band(0x7de0cd,x,base+h-.15,z,w,.3,w)
-    box(0x21445b,x,base+.14,z,w,.28,w)
+    cornice(0x548e92,y,w,.13)
+    cornice(0x7de0cd,base+h-.15,w,.3)
+    if(base>0)box(0x21445b,x,base+.14,z,w,.28,w)
+    else cornice(0x21445b,.14,w,.28)
   }
   for(let j=0;j<8;j++){
     const y=podium+(j+.5)*bay
@@ -763,15 +772,17 @@ export function* assembleCity(scene, renderer) {
     }
     for(let level=1;level<8;level++){
       const width=(10.18+2.32*level/8)*wide101
-      band(0x548e92,tx,y-bay/2+level*bay/8,tz,width+.09,.13,width+.09)
+      cornice(0x548e92,y-bay/2+level*bay/8,width+.09,.13)
     }
-    band(trim,tx,y+bay/2-.37,tz,span101+.14,.48,span101+.14)
+    cornice(trim,y+bay/2-.37,span101+.14,.48)
     for(const x of [-1,1])for(const z of [-1,1])
       band(0x74fcea,tx+5.64*wide101*x,y,tz+5.64*wide101*z,.37,bay,.37)
     plinth(0x133856,tx,y+bay/2-.07,tz,span101,.14,span101)
   }
   for(let j=0;j<3;j++){
-    plinth(0x437492,tx,roof+1.5+j*3,tz,(8-2*j)*wide101,3,(8-2*j)*wide101)
+    if(j)plinth(0x437492,tx,roof+1.5+j*3,tz,(8-2*j)*wide101,3,(8-2*j)*wide101)
+    else for(const a of [-1,1])for(const b of [-1,1])
+      plinth(0x437492,tx+a*3.84*wide101,roof+1.5,tz+b*3.84*wide101,.55,3,.55)
     band(pearl,tx,roof+2.9+j*3,tz,(8-2*j)*wide101+.14,.33,(8-2*j)*wide101+.14)
   }
   band(0x68a6c9,tx,roof+11,tz,1.6,4,1.6)

@@ -660,6 +660,7 @@ function eventEffect(e){
   if(e.type==='deepEcho')return play('deepEcho',max(0,1-hypot(me.x-e.x,me.y-e.y,me.z-e.z)/160))
   if(e.type==='nitro')return play('nitro',max(0,1-hypot(me.x-e.x,me.z-e.z)/58))
   if(e.type==='splash')scene.effect(e,me)
+  if(e.type==='prop'&&(e.kind==='crate'||e.kind==='panel'))scene.effect({...e,type:'crash',speed:4},me)
   if(e.type==='tyre'||e.type==='prop'||e.type==='splash')return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/28))
   if(e.type==='canopyOpen'||e.type==='canopyLand')return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/48))
   if(['smoke','flame','douse','overheat'].includes(e.type))return play(e.type,max(0,1-hypot(me.x-e.x,me.z-e.z)/38))

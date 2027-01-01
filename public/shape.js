@@ -5,6 +5,7 @@ import {newCraft} from './fleet-craft-data.js'
 import {lowSeat,seatedGrip,steeringRoll,shiftStyle,driverGrip} from './seat-posture.js'
 export const FROG_RADIUS = 0.46
 const { sin, cos, abs, min, max, PI } = Math
+const saddleHeight={bike:.5,superbike:.738,naked:.764,cruiser:.615,dirtbike:.927,motogp:.792}
 const clamp = x => max(0, min(1, x))
 function ease(x) {
   x = clamp(x)
@@ -287,6 +288,14 @@ function baseFrogPose(s) {
       knee[1] = .081+.074*standing(s)
       knee[2] = z*.51+(s.kind==='jetpack'?.139:.266)
       if(s.kind==='jetpack')knee[0]=d*.165
+      if(d<0&&!passenger&&!entering&&!exiting&&saddleHeight[s.kind]&&Number.isFinite(s.speed)){
+        const down=ease(1-abs(s.speed)/1.6)
+        foot[0]-=.119*down
+        foot[1]=mix(foot[1],.058-saddleHeight[s.kind],down)
+        foot[2]=mix(foot[2],.057,down)
+        knee[0]-=.091*down
+        knee[1]-=.27*down
+      }
     }
     knee[0] += sideStep * .65
     knee[2] += buckle * .105

@@ -89,7 +89,7 @@ export function detonation(world,scene=world){
         if(size>.01)fire.add(hot[j%4],px,y+rise,pz,size,size*(1+.38*sin(a*12+j)),size,null,.94-.51*phase)
         if(a>.09){
           const radius=s*(.44+noise[j+4])*(.6+min(a,1.8)*.54)*min(1,(3.6-a)*.81)
-          smoke.add(smokeColors[j%4],px+.32*a,y+rise+.28*sin(u+a*3),pz,radius,radius*1.2,radius)
+          smoke.add(smokeColors[j%4],px+(.45+.36*sin(x*.016+z*.009))*a,y+rise+.28*sin(u+a*3),pz+.24*a,radius,radius*1.2,radius)
         }
         if(a<1.15&&y-floor<2*s)dust.add(0xa78a68,x+sin(u)*r*2,floor+.19,z+cos(u)*r*2,s*(1.15-a),.28,s*(1.15-a))
       }
@@ -118,9 +118,21 @@ export function detonation(world,scene=world){
           trail.add(i<4?0x97ffff:0x457dff,v.x-axis.x*d,v.y+.47,v.z-axis.z*d,r,.52,r,axis)
         }
       }
+      if((spec.bike||v.kind==='bike')&&v.roll&&abs(v.speed)>3&&v.y<ground(v.x,v.z,v.y)+1.2){
+        for(let j=0;j<5;j++){
+          const a=(t*4+j*.2)%1
+          trail.add(hot[j%4],v.x-sin(v.yaw)*v.speed*a*.13,v.y+.07+.13*sin(a*3),v.z-cos(v.yaw)*v.speed*a*.13,.023,.024,.057)
+        }
+      }
       if(!v.warningSmoke&&(v.hp==null||v.hp>spec.hp*.59))continue
       const k=v.destroyed?min(1,v.respawn/5):max(v.warningSmoke?.69:0,1-(v.hp??spec.hp)/spec.hp)
       const x=v.x+sin(v.yaw)*spec.d*.28,z=v.z+cos(v.yaw)*spec.d*.28
+      if(!v.destroyed&&v.damage?.front>.53&&spec.axles&&!v.sinking&&!v.lift){
+        for(let j=0;j<4;j++){
+          const a=(t*2+j*.25)%1
+          debris.add(0x74bdb0,x+.14+.046*sin(j*4),v.y+.38*(1-a*a),z,.015,.047,.015)
+        }
+      }
       for(let j=0;j<(v.destroyed?12:6);j++){
         const a=(j*.381+t*.72)%1,r=k*(.26+a*.75)*(1-a*a)
         smoke.add(smokeColors[j%4],x+sin(j*5+t)*a,v.y+spec.height*.56+3*a,z+cos(j)*a,r,r*1.42,r)

@@ -60,10 +60,66 @@ function barrier(){
   return m.finishMesh()
 }
 
+function streetside(kind){
+  const m=parts(),steel=0x5c6567,black=0x182530,wood=0x9b6b42
+  function stamp(g,c,...args){m.stamp(g,c,...args);g.dispose()}
+  if(kind==='can'){
+    stamp(new T.CylinderGeometry(.061,.062,.19,12),0xbd4032,0,.096,0,1,1,1)
+    for(const y of [.013,.092,.19])stamp(new T.CylinderGeometry(.064,.064,.015,12),0xe0dfdb,0,y,0,1,1,1)
+  }else if(kind==='sack'){
+    stamp(new T.DodecahedronGeometry(.2,0),0x264453,0,.19,0,1,1.18,1)
+    m.add(0x122833,0,.396,0,.11,.105,.12,.3)
+    m.add(0xc6bf74,0,.366,0,.124,.023,.129)
+  }else if(kind==='table'||kind==='chair'){
+    const seat=kind==='chair',r=seat?.227:.38,y=seat?.45:.735
+    m.add(seat?0xcf462d:0xc4ae88,0,y,0,r*2,.06,r*2)
+    for(const a of [-1,1])for(const b of [-1,1]){
+      m.add(steel,a*r*.83,y*.5,b*r*.83,.04,y,.04)
+      if(seat&&a===1)m.add(0xcc4831,r*.83,.63,b*r*.83,.049,.39,.047)
+    }
+    if(seat)m.add(0xc63823,.19,.8,0,.053,.154,.44)
+  }else if(kind==='cycle'){
+    for(const d of [-1,1]){
+      stamp(new T.TorusGeometry(.262,.028,6,20),black,0,.289,d*.437,1,1,1,0,Math.PI/2)
+      for(let i=0;i<6;i++)m.add(steel,0,.289,d*.437,.009,.51,.009,i*Math.PI/6)
+      m.rail(0xe8b238,[0,.29,d*.437],[0,.285,0],.037)
+      m.rail(0xeb9c21,[0,.29,d*.437],[0,.69,d*.24],.045)
+      m.rail(steel,[0,.285,0],[0,.69,d*.24],.035)
+    }
+    m.add(0xe8a02f,0,.69,0,.043,.046,.51)
+    m.add(black,0,.736,-.24,.17,.08,.23)
+    m.add(steel,0,.804,.24,.05,.25,.054)
+    m.add(black,0,.931,.24,.48,.036,.041)
+  }else if(kind==='crate'){
+    m.add(wood,0,.392,0,.73,.78,.73)
+    for(const d of [-1,1]){
+      for(const y of [.062,.71])m.add(0xcd9e67,0,y,0,.78,.084,.78)
+      m.add(0xbe8b53,d*.374,.39,0,.04,.88,.093,.77)
+      m.add(0xbe8b53,0,.39,d*.374,.091,.88,.04,0,0,-.77)
+    }
+  }else{
+    m.add(steel,0,.735,0,.076,1.41,.78)
+    for(let i=-3;i<=3;i++)m.add(0x889599,0,.735,.11*i,.097,1.39,.036)
+    for(const d of [-1,1]){
+      m.add(black,0,.042,.29*d,.68,.084,.119)
+      m.add(0xffb73c,0,1.36,.25*d,.12,.115,.218)
+    }
+  }
+  return m.finishMesh()
+}
+
 // One batch per type. Knocks are server state; late joiners see both
 // motion and settled objects and removals restore the authored transforms.
 export function buildRoadside(scene){
   const o=new T.Object3D()
+  const plates=new T.InstancedMesh(new T.CylinderGeometry(.45,.46,.022,24),new T.MeshPhongMaterial({color:0x48484b,shininess:42}),20)
+  let index=0
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=1;j++){
+    o.position.set(i*48+3.16,.019,j*48+17.2)
+    o.updateMatrix()
+    plates.setMatrixAt(index++,o.matrix)
+  }
+  scene.add(freezeTransform(plates))
   const edge=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial({color:0xa19886}),curbs.length)
   edge.name='curbs'
   curbs.forEach(({x,z,w,d},i)=>{
@@ -75,7 +131,8 @@ export function buildRoadside(scene){
   scene.add(freezeTransform(edge))
   o.scale.setScalar(1)
   const mat=new T.MeshLambertMaterial({vertexColors:true})
-  const groups=[['cone',cone()],['bin',bin()],['carton',carton()],['barrier',barrier()]].map(([kind,g])=>{
+  const groups=[['cone',cone()],['bin',bin()],['carton',carton()],['barrier',barrier()],
+    ...['chair','table','cycle','crate','panel','sack','can'].map(k=>[k,streetside(k)])].map(([kind,g])=>{
     const items=streetProps.filter(p=>p.kind===kind)
     const mesh=new T.InstancedMesh(g,mat,items.length)
     mesh.name=kind
@@ -92,7 +149,7 @@ export function buildRoadside(scene){
         o.position.set(v.x,v.y,v.z)
         if(v.ashed)o.scale.setScalar(0)
         else o.scale.set(1,1,v.crushed?.32:1)
-        o.rotation.set(v.tilt||0,v.yaw||0,0,'YXZ')
+        o.rotation.set(v.tilt||0,v.yaw||0,p.kind==='panel'?.19*Math.sin(v.tilt||0):0,'YXZ')
         o.updateMatrix()
         mesh.setMatrixAt(i,o.matrix)
       }

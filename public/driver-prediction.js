@@ -203,7 +203,7 @@ export function driverPrediction(){
     const pace=max(hypot(v.speed,v.lateral||0),hypot(car?.speed||0,car?.lateral||0))
     // Inside the replay horizon, a lost packet is still ordinary traffic.
     const reach=max(outage>.5?8:25,2+min(outage,1)*pace)
-    const rain=vehicleStats[v.kind]?cityTime((tick||0)/30).wetness:0
+    const rain=cityTime((tick||0)/30).wetness
     const scene=vehicleStats[v.kind]?streetSample(v,actors,debris,now):null
     prior=goal
     priorAt=at

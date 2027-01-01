@@ -24,7 +24,7 @@ import {walls,deliveries,bounds,nearbyWalls,bridgeHeight,flyoverX,airBounds,worl
 import {quayPost} from './water-climb.js'
 import {postContact,traceShaft} from './obstacles.js'
 import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
-import {curbHeight,tyreRadius} from './roadside.js'
+import {wheelHeight,tyreRadius} from './roadside.js'
 import {humanVolumes,barrelLengths} from './stance.js'
 
 import {WEAPON,throwLoft,weapons,isThrowable,isGun,isMelee,isSniper} from './arsenal.js'
@@ -756,7 +756,7 @@ export function wheelContact(v,point){
     // A slightly inset sidewall lies behind the outer fender plane. The
     // coarse body proxy also covers the scooter's wheel width.
     if(Math.abs(p.x-x)>(x?t/2+.058:w/2+.01)||Math.abs(z-p.z)>r)continue
-    const lift=v.y>.3?0:curbHeight(v.x+c*x+s*z,v.z-s*x+c*z)
+    const lift=wheelHeight(v.x+c*x+s*z,v.z-s*x+c*z,v.y)
     const y=tyreRadius(v,i,r)+lift-(v.spring||0)+x*slopeLean-z*slopePitch
     if((p.y-y)**2+(p.z-z)**2<=tyreRadius(v,i,r)**2)return i
   }

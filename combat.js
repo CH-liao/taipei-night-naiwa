@@ -1,3 +1,4 @@
+import {rifleTrace,coverHit} from './public/shot-path.js'
 import {impactBays} from './public/fracture.js'
 import {steerKraken,inInk} from './kraken-combat.js'
 import {breach} from './abyss-operations.js'
@@ -275,7 +276,24 @@ export class Combat {
       const spread = dispersion(p,k,aimed,j>0)
       const yaw = bearing.yaw + (Math.random() - .5) * spread, pitch = bearing.pitch + (Math.random() - .5) * spread
       const dir=direction(yaw,pitch)
-      const path=rayThrough(this,origin,dir,rays.trace(p,origin,dir,w.range),w.range,w.damage)
+      const hit=rifleTrace(k,origin,dir,w.range,(o,d,l)=>rays.trace(p,o,d,l))
+      let path=rayThrough(this,origin,dir,hit,w.range,w.damage)
+      const cover=coverHit(path.origin??origin,path.end,this.debris)
+      let protection=1
+      if(cover){
+        const {item,x,y,z}=cover,metal=item.kind==='panel'
+        const wear=this.coverWear??=new Map()
+        const prev=wear.get(item),loss=(prev&&this.time-prev.time<24?prev.loss:0)+w.damage
+        wear.set(item,{loss,time:this.time})
+        this.events.push({type:'prop',id:p.id,kind:item.kind,x,y,z})
+        if(loss>=(metal?165:80)){
+          wear.delete(item)
+          this.debris.set(item.id,{id:item.id,x:item.x,y:0,z:item.z,yaw,tilt:.04,
+            _:{prop:item,vx:dir.x*1.4,vz:dir.z*1.4,vy:.53,age:0}})
+        }
+        protection=metal?(w.damage>=64?.34:0):w.damage>=25?.58:0
+        if(!protection)path={...path,end:{x,y,z},target:null,part:undefined,post:undefined}
+      }
       const {target,part,end,post}=interceptDecoy(this,p.id,path.origin??origin,path.direction??dir,path)
       if(!target&&(p.nextLab==='breaker'||end?.y< -12&&end.y> -15))labImpact(this,p,end)
       const glass=this.shot(p,k,path.origin??origin,end,target,!j,false,undefined,undefined,post,part,i.trigger,rays,salvo)
@@ -284,7 +302,7 @@ export class Combat {
         // direction, apply armour once and produce one hit/kill per victim.
         const metres=path.through?w.range-path.remaining+separation(path.origin,end):separation(origin,end)
         const hit=hits.get(target)??{damage:0,head:0,torso:0}
-        const value=this.directDamage(target,part,k,metres)*glass
+        const value=this.directDamage(target,part,k,metres)*glass*protection
         hit.damage+=value
         if(part==='head')hit.head+=value
         if(torso(part))hit.torso+=value

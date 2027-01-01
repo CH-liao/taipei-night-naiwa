@@ -23,6 +23,20 @@ export function curbHeight(x, z) {
   return .082 * min(1, (.38 - abs(d - 6.66)) / .28, (max(u,v) - 9.4) * 5)
 }
 
+// Raised anti-skid service plates in the outer lanes and steel finger
+// joints across the flat bridge spans. Also sampled by rendered tyres.
+export function hardware(x,z,y=0){
+  if(y>12.8&&y<13.6&&x>=-255&&x<=-81&&[432,-480,-864,840].some(b=>abs(z-b)<8.7)){
+    return .024*max(0,1-abs(x-24*Math.round(x/24))/.19)
+  }
+  if(abs(y)>.26||abs(x)>99||abs(z)>94)return 0
+  const dx=x-48*Math.round(x/48)-3.16,dz=z-48*Math.floor(z/48)-17.2
+  return .019*max(0,min(1,(.46-Math.hypot(dx,dz))*9))
+}
+export function wheelHeight(x,z,y){
+  if(!Number.isFinite(x+z))return 0
+  return (y>.3?0:curbHeight(x,z))+hardware(x,z,y)
+}
 export const streetProps = []
 // Fixed anchors are ordered after legacy props so existing ids do not shift.
 // Outside travel lanes, crosswalks, doorway thresholds and signal posts.
@@ -41,6 +55,13 @@ export const propResponse={
   cone:{radius:.19,retained:.988,kick:.12,max:8,gain:.78,spin:6.5,bounce:.26},
   bin:{radius:.34,retained:.94,kick:.25,max:5,gain:.48,spin:4.3,bounce:.26},
   carton:{radius:.26,retained:.995,kick:.065,max:9,gain:.86,spin:8.3,bounce:.11},
+  can:{radius:.07,retained:.999,kick:.02,max:11,gain:.94,spin:13,bounce:.44},
+  sack:{radius:.22,retained:.994,kick:.073,max:6,gain:.71,spin:7,bounce:.064},
+  chair:{radius:.31,retained:.974,kick:.14,max:7,gain:.69,spin:5.7,bounce:.33},
+  table:{radius:.42,retained:.951,kick:.18,max:6,gain:.49,spin:5,bounce:.19},
+  cycle:{radius:.41,retained:.969,kick:.17,max:7,gain:.56,spin:4.9,bounce:.24},
+  crate:{radius:.39,retained:.945,kick:.22,max:4,gain:.54,spin:4.3,bounce:.14},
+  panel:{radius:.41,retained:.9,kick:.28,max:4,gain:.41,spin:3.2,bounce:.27},
   barrier:{radius:.37,retained:.91,kick:.29,max:4,gain:.37,spin:3.7,bounce:.19}
 }
 const buckets = new Map()
@@ -52,7 +73,9 @@ for (const [kind, spots] of [
   ['bin',[[30,-7.23],[7.28,29],[-7.25,-32],[55.27,-26],[-55.2,-13],[-30,55.23],
     [66,40.78],[76,-88.76],[-88.74,61],[88.74,-149],[103.26,173],[189,103.25]]],
   ['carton',deliveries.filter((_,i)=>i%3).flatMap(([x,z],i)=>i%2?[[x,z],[x,z+.64]]:[[x,z]])],
-  ['barrier',deliveries.filter((_,i)=>!(i%3))]
+  ['barrier',deliveries.filter((_,i)=>!(i%3))],
+  ...['can','sack','table','cycle','crate','panel','chair'].map((kind,n)=>[kind,
+    deliveries.filter((_,i)=>i%6===(n===6?2:n)).map(([x,z])=>[x,z-(n===6?2.32:1.28)])])
 ]) for (const [x,z] of spots) {
   const item = { id: 'r' + streetProps.length, kind, x, z, y: 0, radius:propResponse[kind].radius }
   streetProps.push(item)
@@ -168,13 +191,23 @@ export function suspension(v,stats,old,steps,dt) {
   const drop=kit&16?.025:0
   const rate=v.kind==='mammoth'?15:firm?30:stats.performance?23:18
   const baseY=v.y
+  const links=m.links??=[]
   for(let k=1;k<=n;k++){
     const x=old.x+(v.x-old.x)*k/n,z=old.z+(v.z-old.z)*k/n
     let lift=0,side=0,long=0
     for(let i=0;i<axles.length;i++){
       const [u,,w]=axles[i]
       const collapse=abs(u)>0&&v.punctures?Math.min(.075,axles[i][1]-tyreRadius(v,i,axles[i][1])):0
-      const offset=(baseY>.3?0:curbHeight(x+c*u+s*w,z-s*u+c*w))-collapse
+      const target=wheelHeight(x+c*u+s*w,z-s*u+c*w,baseY)-collapse
+      const leg=links[i]??={offset:0,velocity:0}
+      const stiffness=rate*(collapse?2.18:3.72)
+      // Implicit spring / damper keeps short-wheelbase landings bounded.
+      const travel=target-leg.offset
+      leg.velocity=(leg.velocity+h*stiffness*stiffness*travel)/
+        (1+h*stiffness*(1.32+h*stiffness))
+      leg.offset+=leg.velocity*h
+      if(abs(travel)<.00001&&abs(leg.velocity)<.0005){leg.offset=target;leg.velocity=0}
+      const offset=leg.offset
       lift+=offset
       side+=u<0?-offset:offset
       long+=w<0?offset:-offset

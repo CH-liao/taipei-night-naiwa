@@ -1,3 +1,4 @@
+import {rifleTrace,coverHit} from './shot-path.js'
 import {channelBounds,wetAt} from './world-coast.js'
 import {isGunner,gunPose,sightPivot,bombImpact} from './gunnery.js'
 import {hardpoints,hingeReach} from './mount-data.js'
@@ -934,8 +935,12 @@ function collectActors(state){
 export function sight(camera,rig,me,state,actors,point=new Vector3()){
   const {origin,dir}=rig
   const direct=isGun(me.weapon)||isMelee(me.weapon)&&rig.aim
-  const {target,end,part}=direct?traceScene(me,origin,dir,contactRange(me.weapon),state.vehicles.values(),
-    actors??collectActors(state),state.craft,state.poles):{end:origin.clone().addScaledVector(dir,isMelee(me.weapon)?1.7:12)}
+  if(direct)actors??=collectActors(state)
+  let {target,end,part}=direct?rifleTrace(me.weapon,origin,dir,contactRange(me.weapon),
+    (o,d,l)=>traceScene(me,o,d,l,state.vehicles.values(),actors,state.craft,state.poles)):
+    {end:origin.clone().addScaledVector(dir,isMelee(me.weapon)?1.7:12)}
+  const cover=direct&&isGun(me.weapon)&&coverHit(origin,end,state.debris)
+  if(cover){target=part=undefined;end=cover}
   point.copy(end).project(camera)
   return {target:target?.seats?undefined:target,point,part,end}
 }

@@ -76,7 +76,44 @@ export function roomFinish(a,site,{box,detail,light},accent){
   if(id==='lab'||site.roof&&above===Infinity||site.sea&&y===site.base||id==='prison'&&y===0||id==='ruins'&&y===site.base)return
   const warm=id==='inn'||id==='home'||id==='casino'
   const metro=!!site.metro,garage=a.label.includes('車庫')||a.label.includes('停車')
-  const top=y+Math.min(above,site.existing?6.8:8.98)-.49
+  const top=y+Math.min(above,id==='tower'?5.2:site.existing?6.8:8.98)-.49
+  if(id==='tower'&&y>=0){
+    box(x,top,z,w-.7,.16,depth-.7,0x42596a)
+    for(const s of [-1,1])for(let n=-2;n<=2;n++){
+      const u=x+s*(w/2-.55),v=z+n*3.6
+      detail(u,y+2.27,v,.21,4.56,.19,steel)
+      light(u-.12*s,y+2.2,v,.04,2.84,.079,0x9ed6da)
+    }
+  }
+  // Run services above the walkable space and retain the original
+  // collision footprint of the display counters.
+  if(garage||metro||id==='power'||id==='command'||id==='ship'){
+    for(const s of [-1,1]){
+      const u=x+s*Math.min(7.3,w*.27)
+      box(u,top-.35,z,.68,.35,depth-.92,0x647581)
+      for(let n=-depth/2+2;n<depth/2-1;n+=4.5){
+        detail(u,top-.36,z+n,.734,.387,.12,graphite)
+        detail(u+s*.73,top-.35,z+n,.08,.46,.075,steel)
+      }
+      for(let j=0;j<2;j++)
+        detail(u+s*(.66+j*.16),top-.61,z,.117,.117,depth-.95,j?0x993e34:0xc5ae67)
+    }
+  }
+  if(metro||id==='medical'||id==='tower'||id==='mall'||id==='terminal'){
+    const rail=Math.min(3.82,top-y-1.05)
+    for(const s of [-1,1]){
+      const v=z+s*depth*.245
+      if(id==='mall'&&a.zone===1)continue
+      for(const t of [-1,1])detail(x+t*1.7,y+(top-y+rail)*.5,v,.039,top-y-rail,.039,steel)
+      box(x,y+rail,v,4.26,.61,.15,graphite)
+      light(x,y+rail-.264,v,4.21,.061,.17,accent)
+      for(const t of [-1,1]){
+        for(let i=0;i<3;i++)light(x+t*(-1.56+i*.13),y+rail+.04,v+.084*t,.061,.259-i*.066,.023,porcelain)
+        detail(x+t*.3,y+rail+.109,v+.084*t,1.56,.079,.019,porcelain)
+        detail(x+t*.07,y+rail-.046,v+.084*t,1.09,.054,.019,steel)
+      }
+    }
+  }
   const ceiling=warm?0x594339:garage?0x313941:0x445463
   if(y<site.base&&y+above===site.base&&!site.sea)
     box(x,y+above-.16,z,w-.12,.28,depth-.12,ceiling)
@@ -85,7 +122,7 @@ export function roomFinish(a,site,{box,detail,light},accent){
     const u=x+s*Math.min(w*.24,9)
     // Existing towers can have an open observation deck. No floating
     // light rails where the next storey is too far above the room.
-    const mounted=!site.existing||above<=8
+    const mounted=id==='tower'||!site.existing||above<=8
     if(mounted)box(u,top,z,.69,.112,depth-.86,ceiling)
     if(mounted)for(let j=-depth/2+3;j<depth/2-1.7;j+=6){
       detail(u,top-.084,z+j,.55,.079,3.23,0x28333a)

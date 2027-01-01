@@ -4,7 +4,7 @@ import {pressPanes} from './public/rules.js'
 import {absorption} from './vehicle-armor.js'
 import {depthMargin} from './public/world-coast.js'
 import {flies} from './public/flight-input.js'
-import {postImpact,postFall} from './public/road-step.js'
+import {postImpact,postFall,propImpact} from './public/road-step.js'
 import {spawn,water} from './public/map.js'
 import {craftPanes,fleetSpecs,seatPose,roadSpecs as vehicleStats,moveBody,bodyRadius as radius,vehicleContact as contact,craftSpecs as craftStats,setVehicleHealth,wheelContact,carShell,doorAngle} from './public/rules.js'
 import {bearing,dentCraft} from './public/flight.js'
@@ -259,14 +259,10 @@ export const withVehicleCollisions=Base=>class extends Base {
     if (!props) return
     for (const prop of props) {
       if (this.debris.has(prop.id) || !contact(v, prop, prop.radius)) continue
-      const {retained:loss,kick,max:limit,gain}=propResponse[prop.kind], impulse=min(limit,speed*gain)
-      const yaw=atan2(vel.x,vel.z)
+      const {impulse,yaw}=propImpact(v,prop,vel,speed)
       this.debris.set(prop.id,{id:prop.id,x:prop.x,y:0,z:prop.z,yaw,tilt:0,
         _:{prop,vx:sin(yaw)*impulse,vz:cos(yaw)*impulse,vy:impulse*.42,age:0}})
       this.events.push({type:'prop',id:v.id,kind:prop.kind,x:prop.x,y:.26,z:prop.z})
-      v.speed*=loss
-      v.lateral*=loss
-      v._.kick=kick*min(1,speed/4)
     }
   }
 

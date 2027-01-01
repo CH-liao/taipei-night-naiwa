@@ -1,3 +1,4 @@
+import {roadMoisture} from './contact-material.js'
 import {sites} from './exploration.js'
 import {freezeTransform} from './render-buffers.js'
 import * as T from 'three'
@@ -318,6 +319,8 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
   }
   // Submit the transparent rain pass once in the lobby, even on a dry
   // day. Otherwise the first wet street pays for shader and buffer setup.
+  const marineHaze=new T.Color(0x83b3bb),ridgeHaze=new T.Color(0x9faf99)
+  let exposure=0,previousTime=0
   let rainReady=false
   return (time,camera,conditions,detail=0,state,seconds=0)=>{
     const {night,rain:strength,mist}=conditions
@@ -346,6 +349,16 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
     // Use the existing three lights. Underground illumination is independent of
     // outdoor lightning and becomes more directional below the civilian floors.
     const cy=camera.position.y
+    const coast=T.MathUtils.smoothstep(-cx,960,1130)
+    const ridge=T.MathUtils.smoothstep(cy,38,90)*outer*(1-coast)
+    scene.fog.color.lerp(marineHaze,.23*coast*daylight).lerp(ridgeHaze,.2*ridge*daylight)
+    scene.fog.density*=1+.078*ridge*mist
+    weather.rain.value=roadMoisture(cx,cz,conditions.wetness??strength)
+    const inside=cy<-.8||sites.some(s=>Math.abs(cx-s.x)<s.w*.5&&Math.abs(cz-s.z)<s.d*.5&&
+      cy<s.floors.reduce((top,f)=>Math.max(top,f.y),s.base))
+    exposure+=((inside?.157:0)-exposure)*(1-Math.exp(-Math.min(.1,Math.max(0,time-previousTime))*3.6))
+    previousTime=time
+    ambient.intensity+=exposure
     if(cy<0&&cx>1455&&cx<1725&&Math.abs(cz+1444)<110){
       const depth=T.MathUtils.smoothstep(-cy,0,46)
       const start=state?.craft?.get?.('cclassified')?.startEnd

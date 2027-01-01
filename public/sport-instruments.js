@@ -180,7 +180,7 @@ export function instruments(group,kind,model,shell){
     lights.count=n
     lights.instanceMatrix.needsUpdate=lights.instanceColor.needsUpdate=true
   }
-  let wipers,rim,lip,anchor,hinge,tip
+  let beads,wipers,rim,lip,anchor,hinge,tip
   function point(out,x,t){
     if(single){
       const p=gtScreen(x,t)
@@ -215,6 +215,10 @@ export function instruments(group,kind,model,shell){
       wipers.name='windscreenWipers'
       wipers.frustumCulled=false
       group.add(wipers)
+      beads=new T.InstancedMesh(segment,new T.MeshBasicMaterial({color:0xbddeed,transparent:true,opacity:.43,depthWrite:false}),64)
+      beads.frustumCulled=false
+      beads.name='screenRain'
+      group.add(beads)
     }
     wipers.visible=true
     const a=.061+.824*(1-cos(time*(rain>.51?7:4)))
@@ -229,6 +233,20 @@ export function instruments(group,kind,model,shell){
     }
     cursor.quaternion.identity()
     wipers.instanceMatrix.needsUpdate=true
+    beads.visible=true
+    beads.count=0
+    cursor.quaternion.identity()
+    for(let i=0;i<Math.ceil(64*rain);i++){
+      const x=.86*sin(i*38.47),f=(time*(.18+.099*cos(i))+i*.381)%1
+      const w=single?0:x<0?-1:1,u=x-w*.476+.314
+      const arc=Math.atan2(.923-f,u)
+      if(Math.hypot(u,.923-f)<.78&&abs(arc-a)<.46)continue
+      point(cursor.position,x,.055+.85*f)
+      cursor.scale.set(.003+.0018*cos(i),.006+.004*f,.003)
+      cursor.updateMatrix()
+      beads.setMatrixAt(beads.count++,cursor.matrix)
+    }
+    beads.instanceMatrix.needsUpdate=true
   }
   function update(v,t,dt,dist,material){
     const live=v.hp>0&&!v.roll&&!v.sinking,driver=live&&v.seats?.[0]!=null
@@ -255,7 +273,7 @@ export function instruments(group,kind,model,shell){
     }
     else if(lights)lights.visible=false
     if(driver&&v.ignition!==false&&dist<12&&!drs&&!bike&&!(v.broken&1)&&strength(t)>.07)sweep(t,rain)
-    else if(wipers)wipers.visible=false
+    else if(wipers)beads.visible=wipers.visible=false
     if(front){
       const damage=v.frontWing||0
       front.material=material
@@ -281,5 +299,5 @@ export function instruments(group,kind,model,shell){
       blade.rotation.x=extension*(.096+brake*.73)
     }
   }
-  return {update,dispose:()=>{lights?.dispose();wipers?.dispose();paddles?.dispose()}}
+  return {update,dispose:()=>{lights?.dispose();wipers?.dispose();beads?.dispose();beads?.material.dispose();paddles?.dispose()}}
 }

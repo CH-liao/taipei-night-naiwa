@@ -358,6 +358,12 @@ function* buildSector(spec,shared,job){
     }
     if(type==='bridge'||express){
       // Slab edges on the ramps, including their underside silhouette.
+      if(type==='bridge'&&across)for(let u=-240;u<=-96;u+=24){
+        if(u<x-length/2||u>=x+length/2)continue
+        box(u,y+.012,z,.34,.026,17.4,0x343d47)
+        for(const side of [-1,1])box(u+side*.116,y+.028,z,.063,.009,17.4,0xa0a8af)
+        box(u,y-.99,z,.43,.59,17,0x424958)
+      }
       const h=express?.91:.76
       const rise=type==='slip'?base(x,z+length/2)-base(x,z-length/2):type==='flyover'?base(x+length/2,z)-base(x-length/2,z):across?bridgeY(x+length/2)-bridgeY(x-length/2):expressY(z+length/2)-expressY(z-length/2)
       const angle=Math.atan2(rise,length)

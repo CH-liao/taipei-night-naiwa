@@ -1571,6 +1571,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
        (v.kind!=='skycar'||v.deploy>=.99)){
       this.events.push({type:'nitro',id:driver.id,...eyes(v,0)})
     }
+    v._.rain=this.weather?.wetness??0
     navigate(v, command, dt, bodies, crash, prev => {
       if(v.kind==='kraken')clearAscent(this.surfaceTraffic,v,prev)
       liftContact(this,v,prev)

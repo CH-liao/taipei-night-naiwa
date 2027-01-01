@@ -240,7 +240,7 @@ export function drive(v, input, dt) {
       // Closing the throttle removes thrust immediately. Let engine drag
       // build as the driveline unloads instead of instantly snapping to it.
       v.power = approach(v.power, 0, s.accel * h * 7)
-      const drag = c.coast * (.78 + .034 * speed + .00155 * speed * speed)
+      const drag = (v._?.resistance||0)+c.coast * (.78 + .034 * speed + .00155 * speed * speed)
       longitudinal = -sign(v.speed) * min(speed / h, drag * (1 - .7 * min(1, abs(v.power) / s.accel)))
     }
     // Weight transfers to the front wheels under braking. Locking the rear
@@ -295,6 +295,11 @@ export function drive(v, input, dt) {
       // building differential speed. Avoid carrying the turn through a lane change.
       const neutral=abs(v.spin)>abs(target)||v.spin*target<0
       v.spin=approach(v.spin,target,h*rate*(.45+.55*mu)*(neutral?2.45:1))
+      if(!walker&&v.hp<s.hp*.42&&v.damage&&speed>.5){
+        const left=max(0,(v.damage.left||0)-.32),right=max(0,(v.damage.right||0)-.32)
+        if(longitudinal*v.speed>0)longitudinal*=1-(left+right)*.185
+        v.spin+=direction*h*(right-left)*min(1,speed/5)*1.45
+      }
       const yaw=v.spin*h
       v.yaw+=yaw
       const forward=clamp(v.speed+h*longitudinal,-s.speed*.42,ceiling)

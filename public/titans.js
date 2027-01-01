@@ -1,3 +1,4 @@
+import {ground} from './map.js'
 import {coachForm} from './coach-form.js'
 import * as T from 'three'
 import {parts,finish,enamel as paint,chrome,carbon,dark,cyan,ice,amber,red,blue} from './coach.js'
@@ -302,11 +303,21 @@ export function makeTitan(kind,model){
     if(legs.length){
       const velocity=v.cling?v.climbingSpeed||0:v.speed||0,pace=Math.min(1,Math.abs(velocity)/3+Math.abs(v.spin||0))
       phase+=dt*(velocity+(v.spin||0)*1.4)*1.52
+      if(kind==='mech')body.rotation.z=Math.sin(phase)*pace*.027
       for(const {leg,s,z} of legs){
         const step=phase+(s===1?Math.PI:0)+Math.round(z/1.6+.5)*Math.PI
         const lift=Math.max(0,Math.sin(step))*pace
         leg.position.set(s*(z ? .92 : .98),(z?1.92:0)+lift*.43,z+Math.cos(step)*pace*(kind==='spider'?.29:.46))
         leg.rotation.z=s*lift*.068
+        if(!v.cling&&Number.isFinite(v.x+v.y+v.z)&&dist<75){
+          const x=s*(z?2.58:.98),c=Math.cos(v.yaw||0),b=Math.sin(v.yaw||0)
+          const support=ground(v.x+x*c+leg.position.z*b,v.z-x*b+leg.position.z*c,v.y)-v.y
+          const delta=support+leg.position.z*pitch-x*group.rotation.z
+          if(Math.abs(delta)<.67){
+            if(z)leg.scale.y=1-delta/1.92
+            else leg.position.y+=delta
+          }else leg.scale.y=1
+        }else leg.scale.y=1
       }
     }
     if(!v.destroyed){

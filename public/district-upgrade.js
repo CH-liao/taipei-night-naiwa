@@ -163,6 +163,27 @@ export function landscape(a,{box,detail,round,quad,arc,panel,light,tri,beam}){
           if(!east||j>1||j< -2){
             const a=waterline(j),b=waterline(j+1)
             tri(v,u,b,0x434647);tri(v,b,a,0x545559)
+            // Shingle fans and split basalt shelves fade below the water
+            // before the channel margin. Leave both landing approaches free.
+            for(let t=0;t<4;t++){
+              const k=j+t*.25,f=.5+.5*Math.cos(2.67*k+s*5.7+(east?0:2))
+              const point=(step,dist,h)=>{
+                const along=(k+step)*(east?12:8),r=(east?48:72)+dist
+                return east?[x+s*r,h,z+along]:[x+along,h,z-s*r]
+              }
+              const apex=point(.114,-.19-1.4*f,.024+.13*f)
+              const tide=offset=>point(offset,.78+.62*Math.sin(6.28*(k+offset)+s),-.395)
+              const rim=[point(0,-.36,.03),tide(0),point(.116,1.19+f,-.486),
+                tide(.25),point(.25,-.36,.03),point(.16,-1.7-f*2.6,.034)]
+              for(let l=0;l<rim.length;l++){
+                const r=rim[l],n=rim[(l+1)%rim.length]
+                tri(apex,s>0?n:r,s>0?r:n,l===2?0x464747:f>.55?0x605c50:l%2?0x9b8a70:0x817766)
+              }
+              if(f>.44){
+                const [X,,Z]=point(.13,2+f*3.8,-.56)
+                round(X,-.84,Z,1.84*f,.5,2.77*f,0x304848)
+              }
+            }
             for(let n=0;n<5;n++){
               const k=j+n*.2,edge=waterline(k)
               const r=.18+.095*Math.sin(k*93)
