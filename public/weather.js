@@ -323,7 +323,8 @@ export function climate(scene,{sky,water,weather,key,rim,ambient,random}){
     const {night,rain:strength,mist}=conditions
     const daylight=1-night,up=T.MathUtils.smoothstep(camera.position.y,12,89)
     skyDay.value=weather.ambient.value=uniforms.skyLight.value=daylight
-    skyRain.value=weather.rain.value=uniforms.rainfall.value=strength
+    skyRain.value=uniforms.rainfall.value=strength
+    weather.rain.value=conditions.wetness??strength
     clock.value=conditions.seconds??time
     const pulse=clock.value%8-4
     lightning.value=(conditions.storm??0)*Math.max(0,1-Math.abs(pulse)/.26)

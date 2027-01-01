@@ -18,6 +18,10 @@ function windowPhase(id=''){
   for(let i=0;i<id.length;i++)n=(31*n+id.charCodeAt(i))%103
   return n*.091
 }
+// A single recovery envelope for the rendered arms and server volumes.
+export function swingDuration(weapon,heavy=false){
+  return isMelee(weapon)?min(heavy?.66:.53,fireInterval(weapon,heavy)*.91):.26
+}
 export function strikePeak(weapon,heavy,combo){
   return (heavy?.155:weapon===WEAPON.BAT?.146:weapon===WEAPON.KNIFE?.092:weapon===WEAPON.BATON||combo===2?.13:.105)
 }
@@ -40,14 +44,14 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
   const gesture=free*smoothstep(lookTime,5.3,6)*(1-smoothstep(lookTime,7.23,7.85))
   const heavy=s.action==='heavy',baton=isMelee(s.weapon)&&s.weapon!==WEAPON.FIST
   // Use the same timeline for both hands, equipped tools and hit volumes.
-  const recovery=isMelee(s.weapon)?min(.26,fireInterval(s.weapon,heavy)):.26
+  const recovery=swingDuration(s.weapon,heavy)
   const attack=!vehicle&&!dead&&isMelee(s.weapon)&&(s.action==='punch'||heavy)&&age<recovery
   const side=baton||s.combo!==1?-1:1,finish=s.combo===2
   const peak=strikePeak(s.weapon,heavy,s.combo)
   const load=(heavy?.08:baton||finish?.052:.032)
   const ready=attack?smoothstep(age,0,load)*(1-smoothstep(age,max(peak,recovery-.08),recovery)):0
   const wind=attack?smoothstep(age,0,load)*(1-smoothstep(age,load,peak)):0
-  const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01,recovery)):0
+  const strike=attack?smoothstep(age,load,peak)*(1-smoothstep(age,peak+.01,min(.26,recovery))):0
   const followPeak=peak+min(.04,(recovery-peak)*.38)
   const follow=attack?smoothstep(age,peak,followPeak)*(1-smoothstep(age,followPeak,recovery)):0
   const twist=heavy?.76:finish?.66:s.weapon===WEAPON.BAT?.73:s.weapon===WEAPON.KNIFE?.38:baton?.59:.46
@@ -99,6 +103,10 @@ export function upperStance(s,gait,throwing,changing=0,id=s.id){
     hx+=alarm*.3+decel*.083+.037*gesture
   }
   if(jolt){
+    // Head trails the chest on impact, with a small damped return.
+    const lag=sin((1-hit)*PI*2)*hit*(guarded?.042:.113)
+    hx-=cos(direction)*lag
+    hz+=sin(direction)*lag
     switch(s.hitPart){
       case 'head':hx+=.45*forward;hz-=.46*sideways;hy+=.29*jolt;break
       case 'neck':hx-=.32*jolt;hy+=.39*sideways;ry+=.18*jolt;break
@@ -275,6 +283,11 @@ export function faceTravel(s,dt){
   return atan2(sin(next),cos(next))
 }
 export function tumble(s){
+  if(s.crashRoll&&s.hit>0&&s.hp&&!s.vehicle&&!s.bail&&!s.rollLeft){
+    const u=clamp(1-s.hit/.36,0,1),direction=(s.impact||0)-s.yaw
+    const k=smoothstep(u,0,.24)*(1-smoothstep(u,.55,1))*s.crashRoll
+    return {x:cos(direction),z:-sin(direction),angle:k*1.15,k}
+  }
   if(!s.rollLeft||!s.hp||s.vehicle||s.bail)return null
   const u=clamp(1-s.rollLeft/.34,0,1),k=smoothstep(u,0,.23)*(1-smoothstep(u,.75,1))
   const direction=(s.rollYaw??s.yaw)-s.yaw

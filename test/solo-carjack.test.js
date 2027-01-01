@@ -78,7 +78,7 @@ test('F opens the occupied sedan, pulls the driver out and grants control only a
   assert.equal(p.seat,0)
   assert.equal(n.seat,-1)
   assert.ok(distance(p,seatPose(v,0))<.01)
-  assert.equal(p.wanted,1)
+  assert.equal(p.wanted,0,'a single carjacking does not dispatch police')
   assert.equal(p.protect,0)
   for(const npc of [n,passenger]){
     assert.ok(w.events.some(e=>e.type==='voice'&&e.id===npc.id&&e.cue==='panic'),npc.role)
@@ -189,7 +189,7 @@ for(const kind of ['sedan','bike'])for(const side of [-1,1]){
     assert.equal(p.seat,0)
     assert.ok(distance(p,seatPose(v,0))<.01)
     assert.equal(n.seat,-1)
-    assert.equal(p.wanted,1)
+    assert.equal(p.wanted,0,'a single carjacking does not dispatch police')
   })
 }
 

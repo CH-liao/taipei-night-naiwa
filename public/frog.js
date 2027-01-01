@@ -474,8 +474,9 @@ export function makeFrog(role, variant = 0, job) {
       }
     }
     if(s.tumble&&!seat){
-      mesh.rotation.x-=s.tumble*.72
-      mesh.rotation.z+=s.tumble*.23*Math.sin(7*(s.age||0))
+      const dir=(s.impact||0)-root.rotation.y
+      mesh.rotation.x+=s.tumble*.35*cos(dir)
+      mesh.rotation.z+=s.tumble*(.28*sin(s.tumblePhase||0)-.34*sin(dir))
     }
     const offset=s.variant??variant
     const t = time + offset * 1.73 + (Number(s.id?.slice(1)) || 0) * .093

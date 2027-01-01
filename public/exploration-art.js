@@ -1,3 +1,4 @@
+import {fitCounter,wallTrim,roomFinish} from './interior-detail.js'
 import {researchDeck} from './research-decks.js'
 import {venueKey} from './interaction-status.js'
 import {games,metroX} from './venue-games.js'
@@ -187,6 +188,8 @@ export function explorationArt(a,k){
   const site=byId[id]
   if(site){
     siteExterior(site,a,k)
+    wallTrim(a,k,accent)
+    roomFinish(a,site,k,accent)
     if(id==='lab'&&y===0)cradle(k)
     if(id==='power'&&y===-6)breaker(k,x,y,z)
     for(const [key,u,h,v] of games)if(key===id&&y===h){
@@ -217,11 +220,11 @@ export function explorationArt(a,k){
     if(zone===0&&site.existing)panel(site.street.x,y+3,site.street.z-.8,7,1.32,label)
     for(const [u,h,v,b,r,depth]of pieces){
       if(r===.88){
-        if(id==='terminal'||id==='atc'||id==='command'||id==='tower'||id==='lab'){
+        if(id==='terminal'||id==='atc'||id==='command'||id==='lab'){
           box(u,h+.94,v,1.3,.9,.13,navy)
           light(u,h+.95,v+.079,1.08,.66,.028,accent)
           detail(u,h+.48,v+.4,.9,.04,.32,steel)
-        }else for(let j=-1;j<=1;j++)detail(u+j,h+.66,v,.56,.44,.53,j?gold:teal)
+        }else fitCounter(a,k,u,h,v)
       }else if(id==='power'&&r===1.48){
         box(u,h,v+1.025,3,.98,.06,navy)
         for(let j=-3;j<=3;j++)detail(u+j*.35,h,v+1.073,.11,.89,.053,steel)

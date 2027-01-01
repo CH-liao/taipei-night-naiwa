@@ -1,3 +1,4 @@
+import {swingDuration} from '../public/stance.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,Vector3} from 'three'
@@ -28,10 +29,10 @@ test('jab, cross and finishing swing alternate, reach forward and recover',()=>{
   }
   assert.ok(peaks[2].left.z>peaks[0].left.z+.06)
   assert.ok(pose('punch',.17,{combo:2}).left.x>.12)
-  assert.deepEqual(pose('punch',.26,{combo:2}),rest)
+  assert.deepEqual(pose('punch',swingDuration(0),{combo:2}),rest)
   const wind=pose('heavy',.08),hit=pose('heavy',strikePeak(0,true,0))
   assert.ok(wind.left.z<rest.left.z&&hit.left.z>peaks[2].left.z)
-  assert.deepEqual(pose('heavy',.26),rest)
+  assert.deepEqual(pose('heavy',swingDuration(0,true)),rest)
 })
 
 test('baton arcs across the forward line and resets without a weapon switch',()=>{
@@ -43,7 +44,7 @@ test('baton arcs across the forward line and resets without a weapon switch',()=
     assert.ok(lead.tip.x<-.4&&follow.tip.x>.5)
     assert.ok(Math.abs(hit.tip.x)<.1&&hit.tip.z>1.3&&hit.tip.y>.75&&hit.tip.y<1.35)
     assert.deepEqual(pose('idle',0,baton),rest)
-    for(let i=0;i<=26;i++)assert.ok(pose(action,i/100,{...baton,crouch:true}).tip.y>.04)
+    for(let i=0;i<=100*swingDuration(1,heavy);i++)assert.ok(pose(action,i/100,{...baton,crouch:true}).tip.y>.04)
     for(let i=0;i<10;i++)pose('idle',i/60,baton) // let the knees extend
     assert.deepEqual(pose('idle',0,baton),rest)
   }

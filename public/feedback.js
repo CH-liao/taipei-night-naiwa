@@ -94,6 +94,14 @@ export function swingAge(swing,t){
 }
 export const reaction={point:'laugh',laugh:'laugh',cheer:'laugh',tilt:'curious',angry:'angry',warn:'angry',scared:'scared',surprise:'scared',hurt:'hurt'}
 
+// Accumulate only a short burst. Keep the first shot and deliberate
+// single shots neutral. Each weapon has the same repeatable travel.
+export function recoilBurst(previous,age,same,rounds=1){
+  return Math.min(6,(same&&age<.24?previous*Math.exp(-age*3.4)+1:0)+rounds-1)
+}
+export function recoilSide(weapon,burst){
+  return Math.sin(burst*1.72+weapon*.63)*Math.min(.29,burst*.083)
+}
 // One confirmed impulse per trigger. The reticle stays on the projected bore axis.
 export function recoilMotion(weapon,age,aim){
   const tau=[0,0,.051,.028,.075,.045,.087,0][baseOf(weapon)]

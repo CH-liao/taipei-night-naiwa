@@ -1,3 +1,4 @@
+import {byId} from './exploration.js'
 import * as T from 'three'
 import {wallArt,prepareWall} from './research-walls.js'
 import {structureWalls} from './site-layout.js'
@@ -7,10 +8,19 @@ import {trainingGates,craneBaseX,labRows} from './eclipse.js'
 // loading apron are at grade and have no separate structural floor.
 export function deckPatches(a){
   if(a.id==='bay')return [[1628,-1470,54,28],[1628,-1418,54,28],[1608.5,-1444,15,24],[1647.5,-1444,15,24],[1616.5,-1489,17,10]]
-  if(a.id==='lab'&&a.y===0)return [[a.x,a.z,a.w,a.d]]
+  if(byId[a.id]&&a.y===byId[a.id].base&&!byId[a.id].sea)return [[a.x,a.z,a.w,a.d]]
   return a.pieces.filter(p=>Math.abs(p[1]+p[4]*.5-a.y)<.001).map(p=>[p[0],p[2],p[3],p[5]])
 }
 function finish({id,y,z,label}){
+  if(byId[id]&&id!=='lab'){
+    if(label.includes('車庫')||label.includes('停車'))return 'apron'
+    if(id==='inn'||id==='home'&&y>0||id==='casino')return 'wood'
+    if(id==='medical'||id==='terminal'||id==='atc')return 'static'
+    if(id==='west'||id==='east'||id==='mall'||id==='tower')return 'tile'
+    if(id==='aquarium'||id==='sky')return 'ceramic'
+    if(id==='power'||id==='ship'||id==='rig'||id==='command')return 'steel'
+    return 'stained'
+  }
   if(id==='abyss')return y>0?'salt':z===126?'grate':label.includes('宿舍')?'wood':label.includes('故障')?'stained':y===-43?'steel':'rubber'
   if(id==='bay'||y===22)return 'apron'
   if(id==='drain')return 'stained'
@@ -140,7 +150,7 @@ function deckMaterial(a){
 export function* prepareDecks(renderer,camera,scene,decor){
   const uploaded=new Set()
   for(const a of decor){
-    if(a.kind!=='explore'||!deckIds.has(a.id))continue
+    if(a.kind!=='explore'||!hasDeck(a))continue
     const shade=deckMaterial(a),{map}=shade.material
     if(!uploaded.size){
       const sample=new T.Mesh(deckGeometry(a,shade),shade.material)
@@ -150,7 +160,7 @@ export function* prepareDecks(renderer,camera,scene,decor){
       renderer.initTexture(map)
       uploaded.add(map)
     }
-    const board=prepareWall(a)
+    const board=deckIds.has(a.id)&&prepareWall(a)
     if(board&&!uploaded.has(board.map)){
       renderer.initTexture(board.map)
       uploaded.add(board.map)
@@ -161,13 +171,16 @@ export function* prepareDecks(renderer,camera,scene,decor){
   }
 }
 const deckIds=new Set(['lab','mine','drain','bay','vault','prototype','tube','abyss'])
+const hasDeck=a=>deckIds.has(a.id)||byId[a.id]&&a.id!=='ruins'&&deckPatches(a).length
 export function researchDeck(a,k){
-  if(!deckIds.has(a.id)||typeof document==='undefined'||!k.group)return
+  if(!hasDeck(a)||typeof document==='undefined'||!k.group)return
   const {x,y,z,id,label}=a
   const shade=deckMaterial(a)
-  wallArt(a,k)
+  if(deckIds.has(id))wallArt(a,k)
   const mesh=new T.Mesh(deckGeometry(a,shade),shade.material)
+  if(!deckIds.has(id))mesh.name='venue-floor'
   k.group.add(mesh)
+  if(!deckIds.has(id))return
   const mark=(u,v,w,d,c=0x222b34)=>k.detail(u,y+.017,v,w,.009,d,c)
   const wear=(u,v,r)=>{for(let j=0;j<9;j++)mark(u+r*.7*Math.sin(j*3.67),v+r*.59*Math.cos(j*2.3),r*(.12+.07*(j%4)),r*.13,0x222733)}
   const drain=(u,v)=>{mark(u,v,.46,12);for(let j=0;j<46;j++)k.detail(u,y+.025,v-5.8+j*.258,.39,.008,.09,0x657c87)}

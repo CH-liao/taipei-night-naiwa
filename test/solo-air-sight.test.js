@@ -18,7 +18,7 @@ function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.52,alt=70,aim=false
   const camera=new PerspectiveCamera(60,aspect,.05,700),cars=new Map(),craft=new Map(),followCam=followCamera(camera),track=poseTrack()
   const view={aim,pitch,yaw:0,magnification:mag,settings:{firstPerson,distance:1}}
   const motor={}
-  let snapshot,server=0,hud=0,blocked=0
+  let snapshot,server=0,hud=0,blocked=0,clear=0,openServer=0,openHud=0
   for(let j=0;j<75;j++){
     const x=turn&&j>=30?(j<43?.6:j<65?-.6:.6):0
     navigate(v,{z:1,x,jump:climb&&j>28&&j<50,flight:true,sprint},dt,[],()=>{},()=>true)
@@ -52,10 +52,15 @@ function run(kind,{mag=4,turn=true,firstPerson=false,pitch=-.52,alt=70,aim=false
       blocked++
       assert.ok(new Vector3().copy(predicted.impact).distanceTo(actual.impact)<.01)
     }
+    if(!actual.obstructed){
+      clear++
+      openServer=Math.max(openServer,pixels(actual))
+      openHud=Math.max(openHud,pixels(predicted))
+    }
     server=Math.max(server,pixels(actual))
     hud=Math.max(hud,pixels(predicted))
   }
-  return {server,hud,blocked}
+  return {server,hud,blocked,clear,openServer,openHud}
 }
 
 for(const kind of kinds)test(kind+' · high-speed flight keeps the projected bore near the optical centre',()=>{
@@ -64,9 +69,16 @@ for(const kind of kinds)test(kind+' · high-speed flight keeps the projected bor
     {pitch:-1.18,climb:true},{pitch:-1.18,climb:true,firstPerson:true,aim:true},
     {follow:true,sprint:true},{aspect:.62},{interval:1,aim:true,pitch:-.8}
   ]){
-    const {server,hud}=run(kind,options)
+    const {openServer:server,openHud:hud,clear}=run(kind,options)
+    assert.ok(clear>=44,JSON.stringify({kind,options,clear}))
     assert.ok(server<12&&hud<12,JSON.stringify({kind,options,server,hud}))
   }
+})
+
+test('voidwalker · fast yaw displays the intervening facade on the precise obstructed frame',()=>{
+  const {server,hud,blocked}=run('voidwalker',{follow:true,sprint:true})
+  assert.equal(blocked,1)
+  assert.ok(server>12&&Math.abs(server-hud)<.1)
 })
 
 for(const kind of ['jet','skycar','hoverbike'])test(kind+' · turning under the roofline marks intervening cover at the actual impact',()=>{

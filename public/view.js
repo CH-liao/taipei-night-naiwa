@@ -1,3 +1,4 @@
+import {swingDuration} from './stance.js'
 import {krakenSight} from './kraken-sight.js'
 import {isPressVan} from './beiping.js'
 import {campaignReady} from './sign-sheet.js'
@@ -53,9 +54,9 @@ import {coupleAngle} from './utility-kinematics.js'
 import {displayedBore,bomb,magazine,missileMode,fighter,gunOf,isGunner,aimFromSight,stabilizeSight} from './gunnery.js'
 import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
-import {sound,spatial} from './sfx.js'
+import {sound,spatial,footstep} from './sfx.js'
 import {impactImpulse,impactOffset} from './impact-feedback.js'
-import {shotCue,reaction,swingAge,recoilMotion} from './feedback.js'
+import {shotCue,reaction,swingAge,recoilMotion,recoilBurst,recoilSide} from './feedback.js'
 import {ejectsShell,nearMiss,scarNormal,shellStep} from './feedback.js'
 import {tracks} from './tracks.js'
 import {seatPose,spiderOrigin,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
@@ -753,7 +754,12 @@ function* assembleView(canvas,options){
   for(let i=0;i<128;i++)free.push({mesh:new T.Object3D(),v:vec()})
   const end=vec(),muzzle=vec(),bore=vec(),heard=new Map()
   const dust=new T.Color(0xd5c5ab),grit=new T.Color(0x878597)
-  let recoilWeapon=0,recoilAge=1
+  let recoilWeapon=0,recoilAge=1,burst=0
+  function kickWeapon(weapon,rounds=1){
+    burst=recoilBurst(burst,recoilAge,weapon===recoilWeapon,rounds)
+    recoilWeapon=weapon
+    recoilAge=0
+  }
   // Only secondary debris and exhaust use the decoration allowance.
   // Essential tracers, impacts and warnings never consume this budget.
   let debrisLeft=20
@@ -984,7 +990,7 @@ function* assembleView(canvas,options){
       if(abs(point.z)<1)return point
       return
     }
-    if(!previewed&&e.type==='shot'&&e.id===me.id&&shotCue(e)?.kick){recoilAge=0;recoilWeapon=e.weapon}
+    if(!previewed&&e.type==='shot'&&e.id===me.id&&shotCue(e)?.kick)kickWeapon(e.weapon)
     if(e.type==='shot'&&(isMelee(e.weapon)||isThrowable(e.weapon)))return
     if(e.type==='boom'){
       const mesh=blastPool.pop()??new T.Mesh(sphere,gold)
@@ -1167,7 +1173,7 @@ function* assembleView(canvas,options){
       const localFlash=view.flash&&me.hp&&(!seated||me.rideGun)&&me.weapon===view.flash.weapon&&!view.flash.cancelled?view.flash:null
       view.flash=null
       if(localFlash){
-        recoilAge=0;recoilWeapon=localFlash.weapon
+        kickWeapon(localFlash.weapon,localFlash.casings||1)
         if(!isLauncher(localFlash.weapon)){
           const {yaw:y,pitch:p}=localFlash
           bore.set(sin(y)*cos(p),sin(p),cos(y)*cos(p))
@@ -1180,6 +1186,11 @@ function* assembleView(canvas,options){
       recoilAge+=dt
       kick=me.hp&&(!seated||me.rideGun)&&me.weapon===recoilWeapon?recoilMotion(me.weapon,recoilAge,aim):0
       if(!options.steady&&!remote){
+        if(kick&&burst){
+          const support=me.crouch?.54:aim?.76:1
+          camera.rotateY(kick*recoilSide(me.weapon,burst)*support)
+          kick*=1+burst*.094*support
+        }
         camera.rotateX(kick)
         if(impactKick&&!view.photo){
           const shift=impactOffset(impactKick,me.vehicle,performance.now(),rig.firstPerson,aim)
@@ -1554,7 +1565,7 @@ function* assembleView(canvas,options){
               if(isThrowable(a.weapon)){
                 if(age<.46&&!a.hit&&a.action!=='cancel')Object.assign(pose,{action:'throw',primed:false,age})
                 else view.swing=null
-              }else if(age<(isMelee(swing.weapon)?.26:.32)&&(!a.hit||isMelee(swing.weapon))&&!(swing.confirmed&&a.age<.08&&age>.18&&a.action==='shoot')){
+              }else if(age<(isMelee(swing.weapon)?swingDuration(swing.weapon,swing.heavy):.32)&&(!a.hit||isMelee(swing.weapon))&&!(swing.confirmed&&a.age<.08&&age>.18&&a.action==='shoot')){
                 if(a.action==='shoot')swing.confirmed=true
                 Object.assign(pose,{action:isGun(a.weapon)?'shoot':swing.heavy?'heavy':'punch',age,combo:swing.combo})
               }else view.swing=null
@@ -1598,7 +1609,7 @@ function* assembleView(canvas,options){
             }
             if(self&&!seated&&a.hp&&!pose.airborne){
               if(contact?.land)sound('land',min(1,contact.land/5),view.audioTime)
-              else if(contact?.step)sound('step',pose.crouch?.5:1,view.audioTime)
+              else if(contact?.step)footstep(a,(view.tick||0)/30,pose.crouch?.5:1,view.audioTime)
             }
             if(a.webbed&&a.hp&&!a.vehicle){
               if(!m.userData.wrap){m.userData.wrap=webWrap();m.add(m.userData.wrap)}

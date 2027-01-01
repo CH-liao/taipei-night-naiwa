@@ -8,18 +8,18 @@ const box=new T.BoxGeometry()
 // A small, static night skyline in reflection space. The paint, glass and
 // machined surfaces share all six faces, with no render-to-texture pass.
 function nightSky(){
-  const size=64
+  const size=128
   const faces=Array.from({length:6},(_,i)=>{
     const pixels=new Uint8Array(size*size*4)
     for(let j=0;j<size;j++)for(let k=0;k<size;k++){
       const u=(k+.5)/size*2-1,v=(j+.5)/size*2-1
       const sky=(i===2?1:i===3?-1:-v)/hypot(1,u,v)
-      const tower=Math.floor((k+i*3)/9)
+      const tower=Math.floor((k+i*6)/16)
       const facade=i!==2&&i!==3&&sky>-.18&&sky<.31+.14*sin(tower*17+i*3)
-      const band=facade&&((k+3*i)%18===2||(j===26&&k>10&&k<46))
+      const band=facade&&((k+6*i)%36<2||(j===52&&k>20&&k<92))
       const strip=max(0,1-abs(sky-.56)*13)**2
-      const window=facade&&j%4===0&&k%3!==0&&cos(tower*53+k+j*19)>0
-      const tint=band?(i%2?[252,87,129]:[66,218,251]):window?[171,172,193]:
+      const window=facade&&j%6<2&&k%4!==0&&cos(tower*53+Math.floor(k/4)+Math.floor(j/6)*19)>0
+      const tint=band?(i%2?[252,87,129]:[66,218,251]):window?(tower%3?[171,197,221]:[242,183,119]):
         sky>.4?[51+158*strip,59+165*strip,109+141*strip]:
         sky>.03?[26,31,72]:sky>-.16?[82,93,161]:[10,11,28]
       pixels.set([...tint,255],(j*size+k)*4)
@@ -259,7 +259,13 @@ export function wheel(style){
     outside=side
     ring(carbon,[[.26,0],[.32,lip],[.473,lip]],20)
     ring(style==='blade'?0x474350:chrome,[[.469,lip+.01],[.515,lip-.018],[.46,lip-.051]])
-    ring(slick||style==='blade'?0x171d29:0x32394b,[[.349,.205],[.35,lip-.142],[.325,lip-.132]],28)
+    // Machined rotor and radial ventilation in the existing ring budget.
+    const rotor=slick||style==='blade'?0x313440:0x8993a0
+    skin(rotor,Array.from({length:29},(_,i)=>{
+      const a=i*PI/14
+      return [[...coord(.349,.205,a),.36],[...coord(.35,lip-.142,a),i%2?.44:1.19],
+        [...coord(.325,lip-.132,a),.42]]
+    }))
     ring(0x2b3240,[[.351,.302],[.355,.323]],20)
     ring(dark,[[.458,0],[.516,.17],[.493,.217]],20)
     ring(style==='turbine'?red:style==='disc'?cyan:0x8f99ad,[[.518,.072],[.52,.096]],20)

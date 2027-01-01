@@ -14,6 +14,7 @@ function stage(t){
   const doc=globalThis.document
   const signs=new Set()
   globalThis.document={createElement:()=>({getContext:()=>({
+    getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},
     fillRect(){},fillText(text){signs.add(text)},createLinearGradient(){return {addColorStop(){}}}
   })})}
   t.after(()=>{if(doc)globalThis.document=doc;else delete globalThis.document})
@@ -141,7 +142,9 @@ test('Songshan has two runway ends per strip, five gate bridges and four open ha
     assert.ok(panes.length<=1&&panes.every(m=>m.isInstancedMesh&&m.material.transparent))
     const chairs=g.children.filter(m=>m.name==='park-orbit')
     assert.ok(chairs.length<=2&&chairs.every(m=>m.isInstancedMesh))
-    assert.ok(g.children.length-panes.length-chairs.length<=7,'keep original batches and at most one glazing draw')
+    const floors=g.children.filter(m=>m.name==='venue-floor')
+    assert.ok(floors.length<=2&&floors.every(m=>m.material.aoMap&&m.geometry.index.count===6))
+    assert.ok(g.children.length-panes.length-chairs.length-floors.length<=7,'keep the street batch budget independent of the two indoor slabs')
     for(const m of g.children){
       const {position,uv}=m.geometry.attributes
       assert.ok(position.array.every(Number.isFinite))

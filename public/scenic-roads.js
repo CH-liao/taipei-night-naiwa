@@ -37,6 +37,12 @@ export function layScenic(art,height,add,crossesRoad){
       const {x,z}=road[i]
       const bands=[[-5.6,-5,0x877865],[-5,-4.65,0x343938],[-4.65,-4.5,0xffedc8],[-4.5,-.09,0x353b42],[-.09,.09,i%4<2?0xf3b849:0x353b42],[.09,4.5,0x353b42],[4.5,4.65,0xffedc8],[4.65,5,0x343938],[5,5.6,0x877865]]
       const strips=bands.map(([a,b,c])=>[joints[i-1](a),joints[i-1](b),joints[i](b),joints[i](a),c])
+      // Follow the actual edge normals through hairpins. Leave the
+      // shoulder flush and both lanes clear for overtaking.
+      for(const side of [-1,1]){
+        const u=side*5.63,v=side*6.06
+        strips.push([joints[i-1](u),joints[i-1](v),joints[i](v),joints[i](u),i%5?0x484a43:0x373834])
+      }
       art('switchback',x,z,0,{strips})
       if(i%5===0&&i>8&&i<road.length-8){
         const [u,y,v]=joints[i](6.1)

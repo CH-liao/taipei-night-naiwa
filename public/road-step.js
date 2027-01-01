@@ -1,10 +1,10 @@
 import {walkerImpulse,walkerReach} from './walker-contact.js'
 import {nearbyPoles,ground,breakawayPost} from './map.js'
 import {roadSpecs,craftSpecs,vehicleContact,bodyRadius,carTop,moveBody} from './rules.js'
-import {nearbyProps,streetProps} from './roadside.js'
+import {nearbyProps,streetProps,propResponse} from './roadside.js'
 import {chassis,velocity,blockedByWall,carsTouch} from './driving.js'
 import {trailerBody} from './utility-kinematics.js'
-import {roadSurface,roadHeight} from './powertrain.js'
+import {roadSurface,roadHeight,traction} from './powertrain.js'
 import {inStuntPark,jumpGravity} from './stunts.js'
 
 const {abs,atan2,cos,sin,hypot,max,min,ceil,sqrt}=Math
@@ -15,6 +15,24 @@ const trailer={...roadSpecs.semi,...roadSpecs.semi.trailer}
 // Forward grade follows the road even on east-west ramps and below grade.
 export function roadConditions(v,rain){
   v.surface=roadSurface(v,rain)
+  const c=chassis[v.kind],spec=roadSpecs[v.kind]
+  // Transient contacts live in the prediction branch, never the save or wire.
+  if(v._&&c&&spec?.axles&&!spec.noTyres&&!v.lift&&v.surface!=='water'){
+    const a=sin(v.yaw),b=cos(v.yaw)
+    let sum=0,side=0,front=0,count=0
+    for(let i=0;i<spec.axles.length;i++){
+      const [x,,z]=spec.axles[i]
+      const surface=roadSurface(v,rain,v.x+b*x+a*z,v.z-a*x+b*z)
+      const mu=traction(v,c,surface)*(.61+.39*(v.pressure?.[i]??1))
+      if(z>0){front+=mu;count++}
+      if(x)side+=Math.sign(x)*mu
+      sum+=mu
+    }
+    const n=spec.axles.length
+    v._.grip=n?sum/n:0
+    v._.frontBias=count&&count<n?front/count-(sum-front)/(n-count):0
+    v._.split=n?side/n:0
+  }else if(v._)v._.grip=0
   const old=v.y-(v.lift||0)-(v.spring||0)
   const base=ground(v.x,v.z,old)
   const rise=ground(v.x+sin(v.yaw),v.z+cos(v.yaw),base)-base
@@ -160,10 +178,10 @@ function propStep(v,vel){
   if(!props)return
   for(const prop of props){
     if(displaced?.has(prop.id)||m.contacts?.has(prop.id)||!vehicleContact(v,prop,prop.radius))continue
-    const bin=prop.kind==='bin',loss=bin?.94:.988
+    const {retained:loss,kick}=propResponse[prop.kind]
     v.speed*=loss
     v.lateral*=loss
-    m.kick=(bin?.25:.12)*min(1,speed/4)
+    m.kick=kick*min(1,speed/4)
     remember(m,prop.id)
   }
 }

@@ -18,6 +18,9 @@ export function cityTime(seconds=0){
   const local=hourAt(seconds),hour=Math.floor(local),minute=Math.floor(seconds*2+1e-7)%60
   const t=seconds%180
   const rain=smooth((t-23)/25)*(1-smooth((t-102)/26))*(.7+.3*Math.cos((t-54)*.068))
+  // Film drains more slowly than a shower ends. Reconstruct it from
+  // room time so joining mid-storm and replaying inputs agree.
+  const wetness=Math.max(rain,.72*smooth((t-33)/48)*(1-smooth((t-108)/56)))
   const night=smooth((Math.abs(local-12)-4.8)/2.5)
   const mist=smooth((t-108)/24)*(1-smooth((t-145)/29))
   const label=String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0')
@@ -25,7 +28,7 @@ export function cityTime(seconds=0){
   const weather=storm>.28?'雷雨':rain>.64?'陣雨':rain>.07?'細雨':t>111&&t<162?'薄霧':night<.15?'晴朗':'多雲'
   const rush=smooth(1-Math.min(Math.abs(local-8)/1.7,Math.abs(local-17.75)/2.1))
   const lull=smooth(local)*smooth((6-local)/1.35)
-  return {hour,minute,label,weather,rain,night,mist,rush,lull,storm,seconds}
+  return {hour,minute,label,weather,rain,wetness,night,mist,rush,lull,storm,seconds}
 }
 
 export const vendors=[

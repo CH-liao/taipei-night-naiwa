@@ -24,7 +24,7 @@ import {quayPost} from './water-climb.js'
 import {postContact,traceShaft} from './obstacles.js'
 import {FROG_RADIUS,frogParts,frogPose,frogTorsoRegion} from './shape.js'
 import {curbHeight,tyreRadius} from './roadside.js'
-import {humanVolumes} from './stance.js'
+import {humanVolumes,barrelLengths} from './stance.js'
 
 import {WEAPON,throwLoft,weapons,isThrowable,isGun,isMelee,isSniper} from './arsenal.js'
 export {weapons,isThrowable}
@@ -1405,6 +1405,20 @@ const labBlastDoor={x:1595.5,z:-1440.5,w:.49,d:5,h:5,base:-65}
 export function traceScene(source, origin, dir, range, vehicles, actors, craft, changes) {
   const contact={}
   let wall=traceWall(origin,dir,0,contact,changes)
+  // The camera may clear a low sill while the barrel is still behind it.
+  // Only sweep the short path from the shoulder to the muzzle. Keep the
+  // original optical centre and full range once the weapon is clear.
+  if(source&&!source.vehicle&&!source.role&&isGun(source.weapon)&&
+     Math.abs(origin.y-source.y-eyeHeight(source))<.03&&
+     Math.hypot(origin.x-source.x,origin.z-source.z)<.06){
+    const reach=barrelLengths[source.weapon]+.3,side=source.yaw||0
+    const stock={x:origin.x-.14*Math.cos(side),y:origin.y-.16,z:origin.z+.14*Math.sin(side)}
+    const block={},stop=traceWall(stock,dir,.024,block,changes)
+    if(stop<reach&&stop<wall){
+      wall=stop
+      contact.post=block.post
+    }
+  }
   if(source?.lab?.shutter){
     const stop=rayBox(origin,dir,quarantineDoor)
     if(stop<wall){wall=stop;contact.post=undefined}

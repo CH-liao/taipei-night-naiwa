@@ -36,8 +36,8 @@ export function rewindSeconds(rtt, interval=packet) {
 }
 
 const wrap = x => Math.atan2(Math.sin(x), Math.cos(x))
-const bodyFields = ['rollLeft','pitch','vy','speed','steer','braking','age','hit','look']
-const carFields = ['pitch','bank','speed','accel','spin','pitchRoad','rollRoad','door0','door1','door2','door3']
+const bodyFields = ['rollLeft','pitch','vy','speed','steer','braking','age','hit','look','tumble','tumblePhase']
+const carFields = ['pitch','bank','speed','accel','spin','pitchRoad','bankRoad','door0','door1','door2','door3']
 function between(a, b, k, span) {
   const near = k < .5 ? a : b
   // Never invent a body crossing a teleport, a seat change, or a new life.
@@ -128,7 +128,10 @@ export class ShotHistory {
         const distance=Math.hypot(hit.end.x-origin.x,hit.end.y-origin.y,hit.end.z-origin.z)
         const cover=traceScene(source,origin,dir,distance,peers(world.vehicles),[],peers(world.craft),world.poles)
         if (cover.post || cover.target && cover.target!==target) return cover
-        if(!target?.hp)return {...hit,target:undefined,part:undefined}
+        // Do not transfer a historical occupant hit into another seat or
+        // a new vehicle. A present-day hull above still intercepts the shot.
+        if(!target?.hp||!target.seats&&(hit.target.vehicle!==target.vehicle||
+            target.vehicle&&hit.target.seat!==target.seat))return {...hit,target:undefined,part:undefined}
         return {...hit,target}
       }
     }

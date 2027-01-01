@@ -1,3 +1,4 @@
+import {report,patrolTarget} from './response.js'
 import {patrolSite} from './site-operations.js'
 import {guardDuty,angling} from './east-watch.js'
 import {busStop,crewTask} from './public/fleet-crew.js'
@@ -23,43 +24,7 @@ const shelterSpots = [
 ]
 
 export const withNpcAI=Base=>class extends Base {
-  crime(p, levels) {
-    if (!p?.hp || p.role || p.bot) return
-    p.protect = 0
-    p.wanted = min(5, p.wanted + levels)
-    p._.heat = 16
-  }
-
-  // Count trigger pulls with confirmed actor hits, independently of wanted stars.
-  gunfire(shooter, hit) {
-    if(shooter.bot)return
-    const now = this.time
-    shooter._.rounds.push({ x: shooter.x, z: shooter.z, time: now, hit })
-    const participants = []
-    for (const p of this.players.values()) {
-      const rounds = p._.rounds
-      if (!p.hp || rounds.length < 6 || distance(p, shooter) > 45) continue
-      let first = now, count = 0, hits = 0
-      for (const r of rounds) if (distance(r, shooter) <= 45) {
-        first = min(first, r.time)
-        count++
-        if (r.hit) hits++
-      }
-      if (count >= 6 && hits >= 2) participants.push({ p, first, count, hits, last: rounds.at(-1).time })
-    }
-    const own = participants.find(s => s.p === shooter)
-    if (!own) return
-    const total = participants.reduce((sum, s) => sum + s.count, 0)
-    const group = participants.length >= 2 && total >= 45 && participants.some(s => now - s.first >= 6 - 1e-8)
-    if (!group && !(own.count >= 75 && own.hits >= 6 && now - own.first >= 8 - 1e-8)) return
-    for (const {p, last} of group ? participants : [own]) {
-      if (!p.dispatch) this.notice(p.id, '大規模槍戰，警方出動')
-      p.dispatch = 8 - (now - last)
-      p._.zone = { x: shooter.x, z: shooter.z }
-      p.wanted = max(p.wanted, (group ? total >= 60 : own.count >= 90) ? 5 : 4)
-      p._.heat = 16
-    }
-  }
+  crime(p,levels,victim){report(this,p,levels,victim)}
 
   voice(n, cue) {
     if (this.time < n._.vocalAt && cue !== 'panic' && cue !== 'thanks') return
@@ -506,13 +471,13 @@ export const withNpcAI=Base=>class extends Base {
 
   police(n, dt) {
     const m = n._
-    const wanted = nearest(n, this.players.values(), 75, p => p.hp && p.dispatch > 0)
+    const search=patrolTarget(this,n,75), wanted=search?.p
     if (!wanted) {
       m.lastSeen = null
       m.suspect = null
       return false
     }
-    const visible = clear(n, wanted, 1.13, 1)
+    const visible=search.visible
     if (visible) {
       m.lastSeen = { x: wanted.x, z: wanted.z }
       wanted._.heat = max(wanted._.heat, 3)
@@ -522,9 +487,14 @@ export const withNpcAI=Base=>class extends Base {
         action(n, 'angry')
       }
     }
-    const dest = m.lastSeen || wanted
+    const dest=search.point
     const heading = angle(n, dest)
     const d = distance(n, dest)
+    if(visible&&wanted.wanted<3){
+      if(d>5)this.moveNpc(n,heading,2.8,dt,'run')
+      else {n.yaw=heading;action(n,'warn')}
+      return true
+    }
     if (!visible || d > 18 + wanted.wanted * 1.4) {
       if (d < 1) {
         m.lastSeen = null
@@ -834,7 +804,7 @@ export const withNpcAI=Base=>class extends Base {
     const corner = m.path[m.next], toCorner = distance(v,corner)
     const leaving = m.path[(m.next+1) % m.path.length]
     const turn = angle(corner, leaving)
-    const rain = this.weather?.rain || 0
+    const rain = this.weather?.wetness??this.weather?.rain??0
     const decel = 5.7 - rain * 1.1
     speed *= 1 - .19 * rain
     if (!emergency && this.weather) {
@@ -884,6 +854,13 @@ export const withNpcAI=Base=>class extends Base {
       const dx = u.x-v.x, dz = u.z-v.z
       if (abs(dx)>16 || abs(dz)>16) continue
       const ahead = dx * sx + dz * sz
+      // Yield only to an approaching siren on the same level and route.
+      // Keep moving through the junction so an ambulance cannot be boxed in.
+      if(!emergency&&u.siren&&ahead<0&&u.speed>v.speed+.5&&
+          abs(dx*sz-dz*sx)<3.9&&cos(u.yaw-v.yaw)>.73&&toCorner>8){
+        speed=min(speed,3.4)
+        reason='yield'
+      }
       if (ahead <= 0) continue
       const other = fleetSpecs[u.kind]
       const skew = abs(sin(u.yaw-v.yaw)), parallel = abs(cos(u.yaw-v.yaw))
@@ -913,7 +890,8 @@ export const withNpcAI=Base=>class extends Base {
 
   autopilot(v, driver, dt) {
     const m = v._
-    const emergency = cop(driver) && nearest(v, this.players.values(), 160, p => p.hp && p.dispatch > 0)
+    const search=cop(driver)&&patrolTarget(this,driver,160,true)
+    const emergency=search?.p
     let goal = m.path[m.next]
     let speed = v.kind === 'bike' ? 7 : vehicleStats[v.kind].performance ? 9.5 : 8.5
     if(driver.job==='pressDriver')speed=6.4
@@ -923,8 +901,8 @@ export const withNpcAI=Base=>class extends Base {
       return
     }
     if (emergency) {
-      const d = distance(v, emergency)
-      if ((d < 12 && !emergency.vehicle) || m.blocked > 1.5 || d < 5) {
+      const d = distance(v, search.point)
+      if ((d < 12 && search.visible && !emergency.vehicle) || m.blocked > 1.5 || d < 5) {
         v.speed = 0
         for (const id of v.seats) {
           const a = this.find(id)
@@ -933,8 +911,8 @@ export const withNpcAI=Base=>class extends Base {
         return
       }
       // At high alert, cut across the suspect's route instead of following the bumper.
-      let target = emergency
-      if (emergency.wanted >= 4 && d > 10) {
+      let target = search.point
+      if (search.visible && emergency.wanted >= 4 && d > 10) {
         const move = emergency._.input
         const bearing = emergency.vehicle ? emergency.yaw : atan2(move.x || 0, move.z || 0)
         const lead = emergency.speed * min(d / 18, emergency.wanted === 5 ? 1.8 : 1)

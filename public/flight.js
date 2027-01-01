@@ -1,3 +1,4 @@
+import {swell as waveSlope} from './swell.js'
 import {onSurfaceDeck} from './abyss.js'
 import {canDock,overPad,carry,padHeight,landingShip} from './carrier-pad.js'
 import {inVault,inTube,tunnelExit} from './eclipse.js'
@@ -197,15 +198,15 @@ function controls(v, input, dt, ceiling, surface) {
   // Bank follows yaw rate and forward speed, with little lean on the spot.
   const load = clamp((v.speed-old)/(drive*dt),-1,1)
   // Port and starboard trim is independent of fore/aft wave loading.
-  const swell=boat?.018*pace*(sin(v.z*.51+v.x*.16)+.41*sin(v.z*.72-v.x*.36)):0
-  const pitch = boat ? .076*speed + .035*load + swell : jet ? atan2(v.vy,max(20,v.speed)) :
+  const wave=boat?waveSlope(v,craftStats.boat,.07*pace):null
+  const pitch = boat ? .076*speed + .035*load + wave.pitch : jet ? atan2(v.vy,max(20,v.speed)) :
     saucer||v.kind==='heli'?0:
     (i.flight&&vertical?.26*vertical-.025*speed:-.13*speed) + .006*v.vy - (light ? .038 : .055)*load
   const bank = strafe?-.22*v.steer:-v.spin*(boat ? .09 : light ? .22 : jet ? .52 : .17)*(.28+.72*pace)
   const tilt = v.kind==='skyfort'&&v._.padActive?0:boat ? 1 : v.grounded ? 0 : clamp((v.y-surface)/2,0,1)
   v.pitch = settle(v.pitch,pitch*tilt,1.1,boat ? .13 : .09,dt)
   if(roll)v.bank=wrap(v.bank-clamp(turn,-1,1)*3.5*dt)
-  else v.bank=settle(v.bank,bank*tilt,jet&&abs(v.bank)>.67?3.5:1.8,light?.13:.19,dt)
+  else v.bank=settle(v.bank,bank*tilt+(wave?.bank||0),jet&&abs(v.bank)>.67?3.5:1.8,light?.13:.19,dt)
   if(boat&&!turn&&!v.spin&&abs(v.bank)<.001)v.bank=0
 }
 
@@ -491,8 +492,20 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
     const ceiling=v.grounded&&!combatJet?Infinity:airLimit
     const surface=ship&&overPad(v,ship,stat)?ship.y+padHeight:boat?channel.y:flightFloor(v)
     const priorVy=v.vy,priorPitch=v.pitch
+    const speedBefore=v.speed
     if(extra)fleetControls(v,guided,h,ceiling,surface)
     else controls(v,guided,h,ceiling,surface)
+    if(v.hp<stat.hp*.42&&v.damage){
+      // Lose thrust, never brake or reverse authority. A damaged wing
+      // needs a small opposing input but cannot initiate a full roll.
+      const loss=1-v.hp/(stat.hp*.42)
+      if(v.speed>speedBefore&&speedBefore>=0)v.speed-=(v.speed-speedBefore)*.36*loss
+      if(!boat&&!v.grounded&&!v.roll&&abs(v.bank)<.8){
+        const side=(v.damage.right||0)-(v.damage.left||0)
+        v.bank+=side*h*loss*.29
+        v.lateral+=side*h*loss*1.5
+      }
+    }
     // Runway rotation leads the flight path. Integrate lift instead of
     // applying the full pull-up acceleration as soon as the wheels unload.
     if(combatJet&&guided?.jump&&!guided.crouch&&!v.stall&&priorVy>=0&&v.y-surface<14&&
@@ -502,7 +515,10 @@ export function navigate(v, input, dt, bodies, onImpact, onMove, poles, onPost) 
       const blend=clamp(gap/14,0,1),free=blend*blend*(3-2*blend)
       if(elevator>0){
         const gain=clamp((v.speed/vr)**2-1,0,1)
-        const lift=(7+11*gain)*craftLoadRatio(v,stat)
+        // The high rotation speed of the flying wing leaves less runway.
+        // Give it ground effect only during a commanded takeoff.
+        const cushion=v.kind==='stealth'?2.45*(1-free):0
+        const lift=(7+cushion+11*gain)*craftLoadRatio(v,stat)
         const requested=max(0,(v.vy-priorVy)/h)
         v.vy=min(v.vy,priorVy+h*(lift+free*max(0,requested-lift)))
         const aoa=elevator*(.034+.057*clamp(gap/.85,0,1))

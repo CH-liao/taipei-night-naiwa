@@ -1,7 +1,8 @@
+import {paved} from './pavement.js'
 import {titanRoad} from './utility-data.js'
 import {signedShore} from './world-coast.js'
 import {curbHeight} from './roadside.js'
-import {onBridge,submerged,regionAt,xs,zs} from './world-regions.js'
+import {onBridge,submerged,regionAt} from './world-regions.js'
 import {nearbyWalls,ground,water} from './map.js'
 const {abs,sin,cos,max,min}=Math
 const clamp=(x,a,b)=>min(b,max(a,x))
@@ -23,8 +24,8 @@ export function buildPowertrain(k,s){
 }
 
 // The main road grid, quays and mountain gradients are shared with the world.
-export function roadSurface(v,rain){
-  const {x,y,z}=v
+export function roadSurface(v,rain,x=v.x,z=v.z){
+  const y=v.y
   if((v.kind==='storm'||v.kind==='amphibian')&&submerged(x,z,y))return 'water'
   if(curbHeight(x,z)>.01)return 'curb'
   if(onBridge(x,z)&&y>2||abs(x+75)<5.7&&y>1)return 'bridge'
@@ -34,17 +35,17 @@ export function roadSurface(v,rain){
     if(area==='port'&&x< -240&&abs(z%32)<4)return 'metal'
     if(area==='airport')return rain>.25?'wet':'concrete'
     if(area==='express')return 'bridge'
-    if(!xs.some(a=>abs(a-x)<8)&&!zs.some(a=>abs(a-z)<8)){
+    if(!paved(x,z)){
       if(area==='park')return abs(x+204)<9?'sand':'grass'
       if(area==='mountain'||area==='hills')return rain>.27?'mud':'gravel'
     }
   }
-  if(y>.2&&abs(ground(x,z+1,y)-ground(x,z-1,y))>.08)return 'slope'
+  if(rain<=.2&&y>.2&&abs(ground(x,z+1,y)-ground(x,z-1,y))>.08)return 'slope'
   return rain>.6&&sin(x*.48)+cos(z*.32)>1.38?'puddle':rain>.2?'wet':'asphalt'
 }
 const grip={asphalt:1,wet:.79,puddle:.58,concrete:.98,grass:.59,mud:.43,gravel:.66,sand:.49,curb:.74,slope:.98,bridge:.98,metal:.77,water:.45}
-export function traction(v,c){
-  const s=v.surface,kit=v.kit|0,tyres=(kit>>9)&3
+export function traction(v,c,s=v.surface){
+  const kit=v.kit|0,tyres=(kit>>9)&3
   let mu=grip[s]??1
   if(kit){
     const wet=s==='wet'||s==='puddle'

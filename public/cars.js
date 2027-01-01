@@ -462,9 +462,9 @@ function coachDamage(group,model,doors,kind,shell){
       const b=T.MathUtils.smoothstep(abs(x)/w,.33,.5)*((x<0?damage.left:damage.right)||0)
       const h=1-T.MathUtils.smoothstep(y,belt-.11,belt+.04)
       const depth=Math.max(a,b)*h,crease=Math.sin(19*x+12*z+7*y)
-      out[i]=x-Math.sign(x)*b*h*(.079+.023*crease)
-      out[i+1]=y+depth*(.032+.047*crease)
-      out[i+2]=z-Math.sign(z)*a*h*(.156+.038*crease)
+      out[i]=x-Math.sign(x)*b*h*(.079+.023*crease+.092*b*b)
+      out[i+1]=y+depth*(.032+.047*crease+.073*a*a)
+      out[i+2]=z-Math.sign(z)*a*h*(.156+.038*crease+.175*a*a)
       const uv=i/3*2,slot=src.uv.array[uv]
       const broken=slot>=paintColumn(5) && abs(z)>.3*d && (lights & ((x<0?1:2)<<(z<0?2:0)))
       dst.uv.array[uv]=broken?paintColumn(2):slot

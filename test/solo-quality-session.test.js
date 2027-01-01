@@ -19,7 +19,10 @@ const quality=options.match(/<select data-setting="quality"[^>]*>([\s\S]*?)<\/se
 const pause=html.match(/<template id="pauseMenu">([\s\S]*?)<\/template>/)[1]
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 const noop=()=>{}
+// The media barrier runs as ESM in the real browser. This synchronous
+// harness already runs intro.js above the game and has no video playback.
 const modules={
+  './intro-barrier.js':{},
   './supply-points.js':supply,'./rules.js':rules,'./map.js':map,'./world-regions.js':regions,
   './atlas.js':{drawMap:noop},'./sfx.js':{startAudio:noop,sound:noop,ambience:noop,environment:noop,volume:noop}
 }

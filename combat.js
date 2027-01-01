@@ -17,7 +17,7 @@ import {strikePeak} from './public/feedback.js'
 import {frogBelly,frogParts} from './public/shape.js'
 import {pvpDamage,mitigate} from './public/balance.js'
 import {velocity,impact} from './public/driving.js'
-import {streetProps} from './public/roadside.js'
+import {streetProps,propResponse} from './public/roadside.js'
 import {rayThrough} from './wormhole.js'
 import {water} from './public/map.js'
 import {clamp,distance,angle,wrap,cop,down,eyes,direction,along,cancelThrow,nearest,action,identity,separation} from './simulation-common.js'
@@ -76,16 +76,19 @@ export class Combat {
     }
     a.hp -= lost
     a.hit = .36
+    if(!a.role&&!a.vehicle&&contact?.cause==='vehicle'&&damage>42){
+      a.crashRoll=clamp((damage-42)/50,.15,1)
+      const shove=.127*a.crashRoll
+      for(let i=0;i<4;i++)if(!this.walk(a,sin(impact)*shove,cos(impact)*shove))break
+    }else if(a.crashRoll)delete a.crashRoll
     a.impact = impact
     a.hitPart = contact?.part ?? 'body'
     a.blockedHit = !!guard
     this.events.push({ type: 'hit', seq:++this.eventSeq, id: a.id, by: by?.id, damage: lost, absorbed, hp: a.hp,
       vestLoss,helmetLoss,vestBroken:!!vestLoss&&!a.armor,helmetBroken:!!helmetLoss&&!a.helmet,
       impact, guard: !!guard, counter: false, combo: 0, ...contact })
-    if (by !== a && by && !by.role) {
-      if (!by._.crimeDelay || !a.hp || cop(a)) this.crime(by, cop(a) ? 2 : 1)
-      by._.crimeDelay = 1.3
-    }
+    if (a.role && by && by!==a && !by.role)
+      this.crime(by,cop(a)?4:!a.hp?3:lost>=30?2:1,a)
     if (a.hp) {
       if (a.role) this.alarm(a, by || a)
       else if (a.primed) cancelThrow(a)
@@ -133,7 +136,7 @@ export class Combat {
       cancelThrow(a)
       a._.pendingKit=true
       a.dispatch = a.wanted = a.reload = 0
-      a._.rounds.length = 0
+      a._.reports=a._.callAt=a._.zone=undefined
       a._.buffer=null;a.walkX=a.walkZ=a.grace=a.rollLeft=0
       a._.walkPhase=a.walkTime=null
       a._.input = {}
@@ -252,8 +255,7 @@ export class Combat {
       const motion=k===WEAPON.ROCKET?{kind:'rocket',weapon:k,by:p.id,...origin,yaw:aim.yaw,
         vx:dir.x*w.speed,vy:dir.y*w.speed,vz:dir.z*w.speed,fuse:w.fuse}:
         launchThrow(p,{weapon:k,yaw:aim.yaw,pitch:aim.pitch})
-      this.gunfire(p,false)
-      const g={id:'g'+this.nextId++,...motion,_:{owner:p,dir,round:p._.rounds.at(-1)}}
+      const g={id:'g'+this.nextId++,...motion,_:{owner:p,dir}}
       this.projectiles.push(g)
       this.shot(p,k,origin,along(origin,dir,.7),null,true,false,g.id,undefined,undefined,undefined,i.trigger)
       return
@@ -289,16 +291,13 @@ export class Combat {
         hits.set(target,hit)
       }
     }
-    let injured = false
     for (const [target, hit] of hits) {
       const {damage,point,impact,part,distance}=hit
       if (target.seats) this.dent(target, damage, p, point,k===WEAPON.GATLING?'gatling':'bullet')
       else if (target.hp && !target.protect) {
         this.hurt(target, damage, p, impact, { weapon: k, point, part, distance },hit)
-        injured = true
       }
     }
-    this.gunfire(p, injured)
   }
 
   // Resolve once on the nearest simulation tick to the animated strike, after
@@ -377,7 +376,7 @@ export class Combat {
       const d = bearing(g, eyes(pos, .26))
       if (d.dist >= radius || traceWall(g, d) < d.dist ||
           bodies.some(v => abs(g.x-v.x) < d.dist+6 && abs(g.z-v.z) < d.dist+6 && traceCar(g, d, v) < d.dist)) continue
-      const yaw = angle(g, pos), impulse = (prop.kind === 'bin' ? 5 : 8) * scale * (1-d.dist/radius)
+      const yaw = angle(g, pos), impulse = propResponse[prop.kind].max * scale * (1-d.dist/radius)
       if (impulse < .33) continue
       this.debris.set(prop.id, { id:prop.id, x:pos.x, y:pos.y, z:pos.z, yaw, tilt:debris?.tilt || 0,
         _:{ prop, vx:sin(yaw)*impulse, vz:cos(yaw)*impulse, vy:impulse*.49, age:0 } })
@@ -601,7 +600,6 @@ export class Combat {
     const bodies=this.vehicles.concat(this.craft)
     const impulse = w.stun ? .37 : (w.impulse??1)
     if(!fire&&!collapse)this.blastProps(g,w.radius,bodies,impulse)
-    let hit=false
     for (const a of [...this.actors, ...bodies]) {
       if (!a.hp || a!==direct&&distance(g,a)>w.radius) continue
       const d=bearing(g,lockPoint(a))
@@ -619,9 +617,7 @@ export class Combat {
         if(g.source)confirmArmor(this,a,p,hp)
       }
       else{
-        const before=a.hp
         this.hurt(a,w.tankShell&&!a.vehicle?dmg*.85:dmg,p,angle(g,a),{blast:g.weapon,...source},undefined,!fire&&!collapse)
-        if(a!==p&&a.hp<before)hit=true
         if(w.stun&&a.hp&&!a.protect)a._.stun=max(a._.stun||0,w.stun)
       }
       if(w.rift&&a.seats&&a.hp){
@@ -632,7 +628,6 @@ export class Combat {
         a.spin+=sin(theta)*strength*.041
       }else if(!fire&&!collapse)this.blastPush(g,a,impulse*(1-d.dist/w.radius))
     }
-    if(g._?.round)g._.round.hit=hit
     if(w.voidPulse&&!collapse){
       Object.assign(g,{field:'void',fieldRadius:w.radius,rest:true,fuse:w.linger,vx:0,vy:0,vz:0})
       return true

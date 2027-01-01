@@ -77,7 +77,8 @@ test('jet chase camera rejects the same walls with fewer candidate visits', t =>
 
 test('a forward jet preload stays resident through the old 18 m eviction band',()=>{
   const doc=globalThis.document
-  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})}
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){},
+    getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){}})})}
   try{
     const loaded=new Set()
     const sectors=createSectors({add:m=>loaded.add(m),remove:m=>loaded.delete(m)})

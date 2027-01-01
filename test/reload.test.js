@@ -178,6 +178,8 @@ test('reload a fired rocket automatically by tick 64 and never sooner',()=>{
 test('reload police sidearm every sixth shot without shortening ordinary police intervals',()=>{
   const {p,w,cop}=stage(2)
   p.dispatch=5
+  p.wanted=3
+  p._.zone={x:p.x,y:p.y,z:p.z}
   Object.assign(cop,{x:-8,y:0,z:p.z,yaw:Math.PI/2,action:'aim'})
   Object.assign(cop._,{suspect:p.id,shots:4,cooldown:0})
   w.actors=[p,cop]

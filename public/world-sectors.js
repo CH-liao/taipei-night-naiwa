@@ -219,6 +219,19 @@ function* buildSector(spec,shared,job){
       }
     }
     band(0,w,top,runway?0x484b52:type==='trail'?0x806952:0x33383f)
+    // Inset repair seams and dual tyre polish, below painted lane markings.
+    if(!runway&&type!=='trail'&&w>=8&&length>4){
+      const lane=w*.24*(phase%2?1:-1)
+      if(phase%5===1){
+        band(lane,2.46,top+.001,0x292f36,3.52)
+        band(lane,2.34,top+.002,0x414349,3.38)
+      }
+      if(phase%3!==1)for(const side of [-1,1])band(lane+side*.78,.32,top+.003,0x30353b)
+      if((express||type==='bridge')&&phase%3===0){
+        band(0,w,top+.004,0x151a20,.22)
+        for(const n of [-1,1])band(0,w,top+.005,0x7d8083,.043,n*.068)
+      }
+    }
     if(type==='hill'||type==='ridge'){
       // Moss verge, storm ditch, reflective edge studs and painted rumble
       // strips. Follow the same gradient as the road, including hairpins.
@@ -1261,14 +1274,14 @@ export function* prepareSectors(parent){
     shared.lab=lab
     breeze.value=performance.now()*.001
     if(Math.abs(tick-litAt)>5){
-      const {night,rain}=cityTime(tick/30)
+      const {night,rain,wetness}=cityTime(tick/30)
       sky.set(night,rain)
       shower.value=rain
       shared.glow.color.setScalar(.63+.55*night+.095*rain)
       shared.text.color.setScalar(.84+.27*night)
       shared.facades.color.setScalar(.98-.38*night+.035*rain)
-      shared.street.shininess=25+42*rain
-      shared.street.specular.setScalar(.041+.094*rain)
+      shared.street.shininess=25+42*wetness
+      shared.street.specular.setScalar(.041+.094*wetness)
       litAt=tick
     }
     const {x,y,z}=camera.position
@@ -1305,7 +1318,8 @@ export function* prepareSectors(parent){
       for(const s of specs){
         const near=hypot(x-s.x,z-s.z)
         const edge=hypot(max(0,abs(x-s.x)-64),max(0,abs(z-s.z)-64),max(0,y-42))
-        s.detailed=edge<(s.detailed?121:98)
+        s.detailed=edge<(s.detailed?121:98)||y>96&&near<120&&s.features.some(a=>
+          a.kind==='explore'&&Math.abs(a.y-y)<10&&Math.abs(a.x-x)<a.w*.5&&Math.abs(a.z-z)<a.d*.5)
         const priority=min(near,hypot(x+dx-s.x,z+dz-s.z)+45)
         // At 55 m/s the lead disk extends 378 m beyond the far plane.
         // A tile in the outer 18 m used to be built and discarded repeatedly.

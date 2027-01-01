@@ -24,6 +24,25 @@ export function curbHeight(x, z) {
 }
 
 export const streetProps = []
+// Fixed anchors are ordered after legacy props so existing ids do not shift.
+// Outside travel lanes, crosswalks, doorway thresholds and signal posts.
+const deliveries=[[-88.67,-127.78],[-88.67,-31.78],[-88.67,64.22],[-88.67,160.22],
+  [-55.33,-174.17],[-40.67,-126.17],[-55.33,-78.17],[-40.67,-30.17],[-55.33,17.83],
+  [-40.67,65.83],[-55.33,113.83],[-40.67,161.83],[-55.33,209.83],[-7.33,-172.56],
+  [7.33,-124.56],[-7.33,-76.56],[7.33,-28.56],[7.33,67.44],[-7.33,79.56],[7.33,163.44],
+  [-7.33,211.44],[40.67,-170.95],[55.33,-122.95],[40.67,-74.95],[40.67,21.05],
+  [55.33,69.05],[40.67,77.05],[55.33,165.05],[40.67,213.05],[88.67,-169.34],
+  [103.33,-121.34],[88.67,-73.34],[103.33,-25.34],[88.67,22.66],[103.33,70.66],
+  [103.33,166.66],[88.67,214.66],[136.67,-167.73],[151.33,-119.73],[136.67,-71.73],
+  [151.33,-23.73],[136.67,24.27],[151.33,72.27],[136.67,120.27],[151.33,168.27],
+  [136.67,216.27],[184.67,-166.12],[199.33,-118.12],[184.67,-70.12],[199.33,-22.12],
+  [184.67,25.88],[199.33,73.88],[184.67,121.88],[199.33,169.88],[184.67,217.88]]
+export const propResponse={
+  cone:{radius:.19,retained:.988,kick:.12,max:8,gain:.78,spin:6.5,bounce:.26},
+  bin:{radius:.34,retained:.94,kick:.25,max:5,gain:.48,spin:4.3,bounce:.26},
+  carton:{radius:.26,retained:.995,kick:.065,max:9,gain:.86,spin:8.3,bounce:.11},
+  barrier:{radius:.37,retained:.91,kick:.29,max:4,gain:.37,spin:3.7,bounce:.19}
+}
 const buckets = new Map()
 const cell = (x,z) => Math.floor(x/16) + 128 * Math.floor(z/16)
 for (const [kind, spots] of [
@@ -31,9 +50,11 @@ for (const [kind, spots] of [
     [42.35,-19],[42.35,-21],[-28,42.42],[-26,42.42],[-90.25,-56],[-90.25,-58],
     [119,89.9],[122,89.9],[125,89.9],[89.8,174],[89.8,176],[-90.2,-138],[-90.2,-141]]],
   ['bin',[[30,-7.23],[7.28,29],[-7.25,-32],[55.27,-26],[-55.2,-13],[-30,55.23],
-    [66,40.78],[76,-88.76],[-88.74,61],[88.74,-149],[103.26,173],[189,103.25]]]
+    [66,40.78],[76,-88.76],[-88.74,61],[88.74,-149],[103.26,173],[189,103.25]]],
+  ['carton',deliveries.filter((_,i)=>i%3).flatMap(([x,z],i)=>i%2?[[x,z],[x,z+.64]]:[[x,z]])],
+  ['barrier',deliveries.filter((_,i)=>!(i%3))]
 ]) for (const [x,z] of spots) {
-  const item = { id: 'r' + streetProps.length, kind, x, z, y: 0, radius: kind==='bin'?.34:.19 }
+  const item = { id: 'r' + streetProps.length, kind, x, z, y: 0, radius:propResponse[kind].radius }
   streetProps.push(item)
   for(let i=-4;i<=4;i+=8) for(let j=-4;j<=4;j+=8) {
     const k=cell(x+i,z+j)
@@ -152,9 +173,8 @@ export function suspension(v,stats,old,steps,dt) {
     let lift=0,side=0,long=0
     for(let i=0;i<axles.length;i++){
       const [u,,w]=axles[i]
-      // Sidewall collapse is drawn on the wheel. Keep the platform at
-      // road height so a puncture cannot tip a rider or trigger a crest.
-      const offset=baseY>.3?0:curbHeight(x+c*u+s*w,z-s*u+c*w)
+      const collapse=abs(u)>0&&v.punctures?Math.min(.075,axles[i][1]-tyreRadius(v,i,axles[i][1])):0
+      const offset=(baseY>.3?0:curbHeight(x+c*u+s*w,z-s*u+c*w))-collapse
       lift+=offset
       side+=u<0?-offset:offset
       long+=w<0?offset:-offset

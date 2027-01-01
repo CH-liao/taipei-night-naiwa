@@ -1,0 +1,112 @@
+// Keep the existing cover, stair and elevator clearances. All the fittings
+// use the sector's near batch, with no per-room scene graph or frame work.
+const porcelain=0xe0e2dd,linen=0xb7d3d9,oak=0x946544,steel=0x71838b,
+  graphite=0x1a2832,brass=0xd1a863,led=0x83f7cd
+export function fitCounter({id,zone:i},k,x,y,z){
+  const at=(u,v,w,a,b,c,t,fn=k.detail)=>fn(x+u,y+.44+v,z+w,a,b,c,t)
+  const metal=id==='medical'||id==='east'||id==='west'||id==='ship'
+  const top=metal?porcelain:id==='inn'||id==='home'?oak:graphite
+  at(0,.035,0,3.42,.07,1.42,top)
+  at(0,-.78,0,3.405,.15,1.405,graphite)
+  if(id==='medical'&&i>0||id==='rig'&&i===1||id==='ship'&&i===1||id==='inn'&&i===2||id==='home'&&i===1){
+    at(0,.15,0,3.11,.16,1.26,porcelain)
+    at(-1.13,.29,0,.53,.14,1.01,porcelain)
+    at(.37,.265,0,2.24,.085,1.31,id==='inn'?0xab714e:linen)
+    at(1.25,.314,0,.18,.024,1.32,metal?0x369498:brass)
+    if(id==='medical'){
+      for(const s of [-1,1])at(s*1.59,.26,0,.07,.44,1.26,steel)
+      at(-1.58,.74,-.54,.036,1.32,.036,steel)
+      at(-1.47,1.19,-.54,.16,.33,.09,linen)
+    }
+  }else if(id==='inn'||id==='mall'&&i===1||id==='tower'&&i===3||id==='casino'&&i===2){
+    for(const side of [-1,1]){
+      at(side*.89,.09,0,1.17,.045,.77,oak)
+      at(side*.76,.14,0,.54,.07,.46,porcelain)
+      at(side*1.27,.2,-.19,.16,.18,.16,brass)
+      for(const n of [0,1])at(side*.8,.13,.29+n*.044,.51,.023,.022,graphite)
+    }
+  }else if(id==='west'||id==='east'||id==='mall'||id==='tower'&&i===1){
+    for(const s of [-1,1])at(s*1.56,.36,-.34,.065,.66,.08,steel)
+    at(0,.68,-.28,3.18,.06,.57,top)
+    at(0,.637,-.031,3.06,.023,.035,0xffedc6,k.light)
+    for(let j=-2;j<=2;j++){
+      const t=(j+Math.floor(x))%2?0x956051:0x487e85
+      at(.59*j,.27,-.15,.46,.41,.42,t)
+      at(.59*j,.23,.07,.3,.13,.023,porcelain)
+      at(.59*j,.76,-.24,.35,.11,.29,brass)
+    }
+  }else if(id==='ruins'||id==='ship'&&i===3){
+    for(let j=-2;j<=2;j++){
+      at(.59*j,.23,.12,.48,.32,.78,j%2?0x764439:steel)
+      at(.59*j,.41,.12,.12,.06,.47,graphite)
+    }
+  }else{
+    at(-.61,.26,-.21,.12,.4,.09,steel)
+    at(-.61,.62,-.21,1.09,.664,.09,graphite)
+    at(-.61,.63,-.158,.96,.54,.024,0x2c5363)
+    for(let j=0;j<3;j++)at(-.71+j*.06,.48+j*.13,-.14,.61-j*.1,.027,.016,led,k.light)
+    at(-.6,.095,.26,.85,.046,.29,steel)
+    at(.82,.13,0,.49,.13,.6,porcelain)
+    at(.86,.22,.04,.49,.045,.59,linen)
+    if(id==='medical')for(const n of [0,1])at(1.1,-.39,.71,n?.11:.47,n?.47:.11,.028,0xe84151)
+  }
+}
+export function wallTrim(a,k,accent){
+  for(const [x,y,z,w,h,d] of a.pieces){
+    if(h<4||d!==.4||w<5||z<=a.z||Math.abs(y-h/2-a.y)>.05)continue
+    // Broken wall runs retain the width of the doorway and open shafts.
+    const face=z-.22
+    k.detail(x,a.y+.14,face,w,.28,.06,0x374652)
+    k.detail(x,a.y+1,face,w,.09,.055,accent)
+    k.detail(x,a.y+3.15,face-.08,w,.13,.25,graphite)
+    for(let j=-w/2+2.4;j<w/2-1;j+=6){
+      k.light(x+j,a.y+3.07,face-.11,2.28,.052,.132,a.id==='inn'?0xffdb9c:0xc2e2eb)
+      k.detail(x+j,a.y+2.61,face,.83,.27,.07,steel)
+      for(let n=-1;n<=1;n++)k.detail(x+j,a.y+2.61+n*.073,face-.044,.74,.028,.015,graphite)
+    }
+  }
+}
+
+// Add a soffit only under an actual occupied storey. Atriums, outdoor
+// decks and maintenance shafts keep their open volumes.
+export function roomFinish(a,site,{box,detail,light},accent){
+  const {x,y,z,d,id}=a
+  const w=id==='tower'&&y>10?19:a.w,depth=id==='tower'&&y>10?19:d
+  const above=Math.min(...site.floors.filter(f=>f.y>y).map(f=>f.y-y))
+  if(id==='lab'||site.roof&&above===Infinity||site.sea&&y===site.base||id==='prison'&&y===0||id==='ruins'&&y===site.base)return
+  const warm=id==='inn'||id==='home'||id==='casino'
+  const metro=!!site.metro,garage=a.label.includes('車庫')||a.label.includes('停車')
+  const top=y+Math.min(above,site.existing?6.8:8.98)-.49
+  const ceiling=warm?0x594339:garage?0x313941:0x445463
+  if(y<site.base&&y+above===site.base&&!site.sea)
+    box(x,y+above-.16,z,w-.12,.28,depth-.12,ceiling)
+  if(id==='mall'&&y===0)return
+  for(const s of [-1,1]){
+    const u=x+s*Math.min(w*.24,9)
+    // Existing towers can have an open observation deck. No floating
+    // light rails where the next storey is too far above the room.
+    const mounted=!site.existing||above<=8
+    if(mounted)box(u,top,z,.69,.112,depth-.86,ceiling)
+    if(mounted)for(let j=-depth/2+3;j<depth/2-1.7;j+=6){
+      detail(u,top-.084,z+j,.55,.079,3.23,0x28333a)
+      light(u,top-.13,z+j,.37,.037,3.08,warm?0xffdc95:0xd2efff)
+    }
+    if(garage){
+      for(let j=1.6;j<depth-1.6;j+=2.85)box(x+s*(w*.5-3.42),y+.026,z-depth*.5+j,5.38,.017,.096,0xe9d7aa)
+    }else if(!(id==='mall'&&y===7)){
+      const step=metro?2.6:1.95
+      box(x+s*step,y+.022,z,.186,.014,depth-1.2,metro?0xe5b543:warm?0xbb854a:0x365660)
+      detail(x+s*(step-.15),y+.024,z,.031,.016,depth-1.2,accent)
+      if(metro)for(let i=-depth/2+1;i<depth/2-1;i+=.59)
+        detail(x+s*step,y+.036,z+i,.162,.015,.05,0x907139)
+    }
+    // The jambs remain on the existing wall line, not across doors.
+    for(let n=-depth/2+2;n<depth/2-1;n+=5.5){
+      if(metro&&Math.abs(n)<6||site.existing&&y>=site.base)continue
+      const edge=x+s*(w/2-.45)
+      detail(edge,(y+top)/2,z+n,.18,top-y,.36,ceiling)
+      detail(edge-s*.11,y+2.24,z+n,.066,2.86,.15,warm?0xcf9961:0x91a7aa)
+      light(edge-s*.15,y+2.24,z+n,.023,1.83,.076,warm?0xffde98:accent)
+    }
+  }
+}

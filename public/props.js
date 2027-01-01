@@ -34,7 +34,33 @@ function bin(){
   return m.finishMesh()
 }
 
-// Only three draws total. Knocks are server state; late joiners see both
+function carton(){
+  const m=parts()
+  m.add(0xb38153,0,.217,0,.5,.434,.49)
+  m.add(0xd4a373,0,.431,0,.509,.033,.496)
+  m.add(0xdac092,0,.451,0,.082,.009,.5)
+  for(const d of [-1,1]){
+    m.add(0xe5dec8,.074,.24,d*.246,.24,.13,.009)
+    for(let j=0;j<6;j++)m.add(0x47403a,.047+j*.021,.24,d*.252,.009,.084,.006)
+    m.add(0x805538,d*.251,.35,0,.009,.036,.14)
+  }
+  return m.finishMesh()
+}
+function barrier(){
+  const m=parts()
+  for(const d of [-1,1]){
+    m.add(0x29282b,0,.052,d*.26,.57,.104,.16)
+    m.add(0xe97929,0,.48,d*.26,.103,.85,.109)
+    m.add(0xffcd58,0,.94,d*.26,.12,.075,.12)
+  }
+  for(const y of [.39,.73]){
+    m.add(0xf7efe0,0,y,0,.132,.19,.72)
+    for(let j=-1;j<=1;j++)m.add(0xe44527,0,y,j*.24,.14,.19,.12)
+  }
+  return m.finishMesh()
+}
+
+// One batch per type. Knocks are server state; late joiners see both
 // motion and settled objects and removals restore the authored transforms.
 export function buildRoadside(scene){
   const o=new T.Object3D()
@@ -49,7 +75,7 @@ export function buildRoadside(scene){
   scene.add(freezeTransform(edge))
   o.scale.setScalar(1)
   const mat=new T.MeshLambertMaterial({vertexColors:true})
-  const groups=[['cone',cone()],['bin',bin()]].map(([kind,g])=>{
+  const groups=[['cone',cone()],['bin',bin()],['carton',carton()],['barrier',barrier()]].map(([kind,g])=>{
     const items=streetProps.filter(p=>p.kind===kind)
     const mesh=new T.InstancedMesh(g,mat,items.length)
     mesh.name=kind

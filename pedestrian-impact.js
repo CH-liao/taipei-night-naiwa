@@ -27,7 +27,8 @@ export function bumpWalker(world,v,a,driver){
     const x=nx*impulse+nz*side,z=nz*impulse-nx*side
     const yaw=Math.atan2(x,z)
     if(a.hp)world.hurt(a,closing*mass*6.5,driver,yaw,{cause:'vehicle'})
-    a._.tumble={x,z,vy:min(8,impulse*.32),age:0}
+    a._.tumble={x,z,vy:min(8,impulse*.32),age:0,angle:0,
+      spin:min(8.5,impulse*.52)*(side<0?-1:1)}
     a.impact=yaw
     a.speed=0
   }
@@ -74,9 +75,15 @@ export function slideWalker(world,a,dt){
   }
   const drag=Math.exp(-dt*(airborne?.86:6.3))
   u.x*=drag;u.z*=drag
+  // Integrate angular momentum around the torso. A landing damps the
+  // spin and the limbs relax as the body comes to rest.
+  u.spin=(u.spin||0)*Math.exp(-dt*(airborne?.9:6))
+  u.angle=(u.angle||0)+u.spin*dt
+  a.tumblePhase=u.angle
   a.tumble=min(1,u.age*6)*min(1,hypot(u.x,u.z)*.25)
   if(!airborne&&(hypot(u.x,u.z)<.35||u.age>2)){
     delete a._.tumble
     delete a.tumble
+    delete a.tumblePhase
   }
 }

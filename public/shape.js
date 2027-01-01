@@ -526,6 +526,15 @@ function baseFrogPose(s) {
       palm[1] += .133 * hit
       palm[2] -= .14 * hit
     }
+    if(s.tumble&&!seated){
+      const k=s.tumble,phase=s.tumblePhase||0,lag=sin(phase-.6*d)
+      palm[0]+=d*k*(.16+.081*lag)
+      palm[1]+=k*(.18+.16*lag)
+      elbow[0]+=d*k*.098
+      knee[2]+=k*(.085+.061*lag)
+      foot[1]+=k*(.148-.071*lag)
+      foot[2]-=k*(.19+.082*lag)
+    }
     pose.sides.push({ hip, knee, foot, elbow, palm, pitch, yaw: yaw * d, grip,
       ankle: angle+(bike&&!passenger&&d>0?.242*(s.gearPull||0):0), side: d })
   }
@@ -549,6 +558,13 @@ function baseFrogPose(s) {
       pose.nod+=hit*.19*cos(impact)
       pose.roll-=hit*.17*sin(impact)
       pose.belly-=hit*.089
+      if(s.tumble){
+        const k=s.tumble,phase=s.tumblePhase||0
+        pose.lean+=.42*k*cos(impact)
+        pose.tilt-=.46*k*sin(impact)
+        pose.nod-=k*.24*sin(phase-.48)
+        pose.y-=.114*k
+      }
     }
   }
   return pose

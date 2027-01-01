@@ -15,6 +15,7 @@ const stalls=solids.filter(b=>b.style==='stall').map(b=>stallPlan(b.x,b.z))
 function marketGeometry(t){
   const original=globalThis.document
   globalThis.document={createElement:()=>({getContext:()=>({
+    getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},
     fillRect(){},fillText(){},createLinearGradient(){return {addColorStop(){}}}
   })})}
   t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document})

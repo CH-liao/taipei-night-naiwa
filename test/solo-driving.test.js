@@ -112,7 +112,7 @@ for(const kind of kinds)test('solo handling · '+kind,t=>{
     drive(single,{z:-1},1/30)
     assert.ok(abs(single.speed-both.speed)<1e-6)
   }
-  // No chassis state in these variants may cause a persistent penalty.
+  // Catalogue specs stay fixed. Severe damage limits available torque until repair.
   const damage={front:1,left:1,right:.12,rear:.7}
   const flat={punctures:1,pressure:[0,1,1,1],frontWing:1,lightsBroken:15}
   const depleted={damage,...flat}
@@ -127,7 +127,12 @@ for(const kind of kinds)test('solo handling · '+kind,t=>{
     drive(base,input,1/30)
     for(const a of others){
       drive(a,input,1/30)
-      for(const k of ['speed','spin','yaw','lateral','accel','power','steer','braking','slip'])assert.equal(a[k],base[k])
+      for(const k of ['speed','spin','yaw','lateral','accel','power','steer','braking','slip']){
+        if(a.hp>=s.hp*.42)assert.equal(a[k],base[k])
+        else assert.ok(Number.isFinite(a[k]))
+      }
+      if(i===0&&a.hp<s.hp*.42)assert.ok(a.speed>6&&a.speed<base.speed)
+      if(i===89)assert.ok(a.speed>0)
     }
   }
   // A removed or sunken shell is distinct from zero working condition.
@@ -176,7 +181,7 @@ test('single driver · combined pedals, brake lamps and the first predicted step
   w.input('p',{});w.step(1/30)
   assert.ok(!v.braking&&!v.handbrake)
 })
-test('flat tyres do not shift the road surface, camera or sprung platform on kerb crossings',()=>{
+test('flat tyres compress a sprung corner without shifting the underlying road',()=>{
   for(const kind of ['apex','bike','bus','f1']){
     const a=car(kind,8,{_:{},spring:0,pitchRoad:0,bankRoad:0,x:20,z:5})
     const b={...a,_:{},pressure:[0,1,1,1],punctures:1}
@@ -186,8 +191,12 @@ test('flat tyres do not shift the road surface, camera or sprung platform on ker
         v.y=0;v.z+=.22
         suspension(v,roadSpecs[kind],old,3,1/30)
       }
-      assert.deepEqual(vehiclePose(a),vehiclePose(b))
-      for(const k of ['y','spring','pitchRoad','bankRoad'])assert.equal(a[k],b[k])
+      assert.equal(b.y-b.spring,a.y-a.spring)
+      assert.ok(abs(b.y-a.y)<.08&&abs(b.bankRoad-a.bankRoad)<.13)
+      if(i===23){
+        if(roadSpecs[kind].axles[0][0])assert.ok(b.spring<a.spring&&abs(b.bankRoad-a.bankRoad)>.001)
+        else assert.deepEqual(vehiclePose(a),vehiclePose(b))
+      }
     }
   }
 })

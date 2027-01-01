@@ -11,7 +11,7 @@ import {bearing,dentCraft} from './public/flight.js'
 import {supportHeight} from './public/locomotion.js'
 import {resetDrive,velocity,carsTouch,blockedByWall,impact} from './public/driving.js'
 import {emergencyExit} from './recovery.js'
-import {motorBounds,nearbyProps} from './public/roadside.js'
+import {motorBounds,nearbyProps,propResponse} from './public/roadside.js'
 import {eyes,clamp,angle,down,nearest,action} from './simulation-common.js'
 
 const {PI,abs,sin,cos,min,max,hypot,atan2} = Math
@@ -31,7 +31,15 @@ export const withVehicleCollisions=Base=>class extends Base {
     m.crash=.26
     const crash={type:'crash',id:v.id,face:'front',speed,...eyes(v,.65),nx:normal?.nx,nz:normal?.nz}
     this.events.push(crash)
-    this.dent(v,damage,null,undefined,'collision',undefined,true)
+    const point=normal&&Number.isFinite(normal.nx)?{x:v.x-normal.nx,z:v.z-normal.nz}:undefined
+    this.dent(v,damage,null,point,'collision',undefined,true)
+    if(v.hp&&speed>13&&!flies(v.kind)){
+      const belt=s.tracks?.25:s.bike||v.kind==='bike'?1.35:.8
+      for(const id of v.seats){
+        const rider=id&&this.find(id)
+        if(rider)this.hurt(rider,min(65,(speed-13)**1.38*belt),null,v.yaw,{cause:'crash'})
+      }
+    }
     crash.warning=v.hp<=s.hp*.45
     if(crash.warning&&!v.warningSmoke&&v.hp)this.notice(driver.id,'車體嚴重受損，停穩按 B 維修')
     if(v.hp)v.warningSmoke=crash.warning
@@ -97,7 +105,6 @@ export const withVehicleCollisions=Base=>class extends Base {
     v._.lastStructuralLoss=lost
     const remaining=before-lost<.0005?0:Math.round((before-lost)*1e6)/1e6
     if(remaining>0)setVehicleHealth(v,remaining)
-    else if(by)this.crime(by,1)
     const spec = vehicleStats[v.kind]
     if (!spec && craftStats[v.kind] && lost>0) dentCraft(v,point,lost)
     if (spec && lost > 0) {
@@ -173,7 +180,9 @@ export const withVehicleCollisions=Base=>class extends Base {
         const a = this.find(id)
         if (!a) continue
         if (struck && !scrape) this.hurt(a, min(100, closing + force * 1.7), driver, bearing, {cause:'crash'})
-        else if (force > 4) {
+        else if(!scrape&&closing>14&&force>14){
+          this.hurt(a,min(54,(force-14)**1.35),null,bearing,{cause:'crash'})
+        }else if (force > 4) {
           a.hit = .36
           a.impact = bearing
         }
@@ -246,15 +255,14 @@ export const withVehicleCollisions=Base=>class extends Base {
     if (!props) return
     for (const prop of props) {
       if (this.debris.has(prop.id) || !contact(v, prop, prop.radius)) continue
-      const bin=prop.kind==='bin', impulse=min(bin?5:8,speed*(bin?.48:.78))
+      const {retained:loss,kick,max:limit,gain}=propResponse[prop.kind], impulse=min(limit,speed*gain)
       const yaw=atan2(vel.x,vel.z)
       this.debris.set(prop.id,{id:prop.id,x:prop.x,y:0,z:prop.z,yaw,tilt:0,
         _:{prop,vx:sin(yaw)*impulse,vz:cos(yaw)*impulse,vy:impulse*.42,age:0}})
       this.events.push({type:'prop',id:v.id,kind:prop.kind,x:prop.x,y:.26,z:prop.z})
-      const loss=bin?.94:.988
       v.speed*=loss
       v.lateral*=loss
-      v._.kick=(bin?.25:.12)*min(1,speed/4)
+      v._.kick=kick*min(1,speed/4)
     }
   }
 
@@ -269,14 +277,14 @@ export const withVehicleCollisions=Base=>class extends Base {
       }
       if (m.age>3) continue
       if(obj.ashed)continue
-      const bin=prop.kind==='bin'
-      obj.tilt=min(PI/2,obj.tilt+dt*(bin?4.3:6.5))
+      const {spin,bounce}=propResponse[prop.kind]
+      obj.tilt=min(PI/2,obj.tilt+dt*spin)
       m.vy-=dt*12
       const rest=prop.radius*sin(obj.tilt)*(obj.crushed?.32:1)
       obj.y+=m.vy*dt
       if(obj.y<rest){
         obj.y=rest
-        m.vy=m.vy<-.6?-m.vy*.26:0
+        m.vy=m.vy<-.6?-m.vy*bounce:0
       }
       const drag=Math.exp(-dt*(obj.y>rest?1:4))
       m.vx*=drag

@@ -1,3 +1,4 @@
+import {roadSurface} from './powertrain.js'
 import {dryCabin} from './abyss.js'
 import {inVault,inTube,inCenter} from './eclipse.js'
 import {motorBank,signature} from './fleet-sound.js'
@@ -55,10 +56,17 @@ export function acoustics(p,yaw,src){
   const room=covered(p)
   return {pan,range,block,room,underground:p.y< -1.5&&room,level:(block?.37:1)/(1+range*.035)}
 }
+export function footstep(a,t,level,now){
+  if(!ctx)return
+  const room=covered(a),underground=a.y< -1.5&&room
+  const surface=a.soak?'puddle':room?'concrete':roadSurface(a,cityTime(t).wetness)
+  sound('step',level,now,{room,underground,range:0,pan:0,surface})
+}
 export function spatial(type,vol,p,yaw,src,now,voice,offset=0){
   if(!ctx||vol<.008)return
   const mix=acoustics(p,yaw,src)
-  sound(type,vol*mix.level,(now??ctx.currentTime)+offset,mix,voice)
+  const flight=type==='whiz'||type==='miss'?0:Math.min(.28,mix.range/343)
+  sound(type,vol*mix.level,(now??ctx.currentTime)+offset+flight,mix,voice)
 }
 const streetSounds=[
   ['platform',43,-510,48,6],['conveyor',719,281,66,5],['conveyor',-235,739,63,7],
@@ -296,7 +304,16 @@ export function sound(type,vol=1,now=ctx?.currentTime,mix,voice=0){
     case 'road':note(1100,0,.21,'noise',.33);note(4100,0,.1,'noise',.18,.044);break
     case 'scrape':note(4900,0,.45,'noise',.56);note(720,365,.36,'triangle',.23);break
     case 'crash':note(2000,0,.38,'noise',.67);note(132,26,.39,'sine',.72);break
-    case 'step':note(700,0,.1,'noise',.32);break
+    case 'step':{
+      const s=mix?.surface,wet=s==='puddle'||s==='wet'||s==='mud'
+      const loose=s==='sand'||s==='grass'||s==='gravel'||s==='mud'
+      note(loose?490:wet?810:700,0,loose?.15:.095,'noise',.28)
+      if(wet)note(3700,0,s==='puddle'?.19:.076,'noise',s==='puddle'?.23:.12,.019)
+      if(loose)note(1900,0,.11,'noise',.14,.041)
+      else if(s==='metal'||s==='bridge')note(328,149,.125,'triangle',.102,.017)
+      else note(113,58,.066,'sine',.12,.022)
+      break
+    }
     case 'land':note(940,0,.18,'noise',.49);note(117,46,.2,'sine',.26);note(520,0,.14,'noise',.29,.04);break
     case 'punch':note(1650,0,.104,'noise',.26);note(690,0,.086,'noise',.38,.03);break
     case 'heavy':note(2300,0,.17,'noise',.26);note(850,0,.14,'noise',.5,.065);break

@@ -140,8 +140,11 @@ export function drive(v, input, dt) {
   const a = c.base * (1 - c.front), b = c.base * c.front
   const n = Math.ceil(dt * 120), h = dt / n, old = v.speed
   const bike = v.kind === 'bike'||s.bike
-  const accel=s.accel*(bike&&throttle>0?1.1:1)
-  const mu=traction(v,c)
+  const health=clamp(v.hp/s.hp,0,1)
+  const limp=health<.42?1-.44*(1-health/.42):1
+  const accel=s.accel*limp*(bike&&throttle>0?1.1:1)
+  const mu=v._?.grip||traction(v,c)
+  const balance=v._?.grip?clamp(v._.frontBias/(2*mu),-.25,.25):0
   // A held accelerator requests extra drive torque, not a velocity jump.
   // Limit the extra load in a bend and on low-grip surfaces. Normal brakes,
   // gear engagement and tyre slip still act on the same driveline.
@@ -321,9 +324,9 @@ export function drive(v, input, dt) {
     const assist=c.base>4||c.mass>5000?1:clamp((speed-7)/4,0,1)
     const loaded=hand||opposing&&!service||v.speed<0?0:(service?.68:1)*cornering*speedBlend(speed)*abs(v.steer)**2
     const grip=(bike&&!hand?1+.14*fast:1)*(1+loaded)*c.grip*(1+c.bend*corner*assist)*(hand?1+.16*min(1,speed/16):c.corner)*combined
-    const frontForce = -c.mass * load * grip * bite * s.frontGrip * tanh(frontSlip * (8.4+corner*2.4))*
+    const frontForce = -c.mass * load * grip * bite * (1+balance) * s.frontGrip * tanh(frontSlip * (8.4+corner*2.4))*
       (1-.21*c.ratio*push*(1-.7*corner)/(1+loaded))
-    const rearGrip = s.rearGrip*bite*(1-.54*rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
+    const rearGrip = s.rearGrip*bite*(1-balance)*(1-.54*rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
       (hand ? 1 - (bike?.83:v.kind==='rally'?.95:.91) * min(1, speed / 7) : 1)
     const rearForce = -c.mass * (1 - load) * grip * tanh(rearSlip * (11.8+2.2*corner)) * rearGrip
     const fx = frontForce * cs
@@ -332,7 +335,9 @@ export function drive(v, input, dt) {
     const scrub=v.kind==='mammoth'&&!hand?sin(angle*.5):sn
     const forward = v.speed + h * (longitudinal - direction * frontForce * scrub / c.mass)
     const lateral = v.lateral + h * (fx + rearForce) / c.mass
-    const torque = direction * (fx * a - rearForce * b)
+    const split=v._?.grip?v._.split:0
+    const pull=clamp(split*(opposing?brake:-longitudinal)*s.w*.38,-1.65,1.65)
+    const torque = direction * (fx * a - rearForce * b) + c.mass*pull*min(1,speed/6)
     v.spin = clamp(v.spin + h * torque / c.inertia, -3.2, 3.2)
     const steering = min(1, abs(steer) * 3) * clamp((speed - 2) / 3, 0, 1)
     // A hard stop unloads the rear tyre, especially on the bike. Bleed

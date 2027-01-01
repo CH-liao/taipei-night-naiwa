@@ -36,9 +36,19 @@ export function watchDistrict(w,npc,car,random){
     const players=w.players.values()
     let active=false
     for(const p of players){
-      const inside=insidePost(p.x,p.z)
-      if(inside&&!p._.trespass&&p.hp&&!p.bot)w.notice(p.id,'闖入軍事警戒區 · 守軍已開火，利用牆面掩護')
-      p._.trespass=inside
+      const m=p._,inside=p.hp&&!p.bot&&insidePost(p.x,p.z)&&p.y<24
+      if(inside&&!m.trespass)w.notice(p.id,'東衛外圍 · 通道開放，請留意管制設施')
+      m.trespass=!!inside
+      const secure=inside&&p.y>=-1&&(
+        p.x>1550&&p.x<1710&&p.z>-919&&p.z< -853 ||
+        p.x>1765&&p.z< -925 || p.x>1600&&p.x<1760&&Math.abs(p.z+318)<26)
+      if(!secure)m.gateAt=undefined
+      else if(!m.gateAt){
+        m.gateAt=w.time+12
+        w.notice(p.id,'軍事管制區 · 12 秒內離開可解除警戒')
+      }
+      if(!inside)m.retaliateUntil=0
+      m.guarded=!!inside&&(m.retaliateUntil>w.time||m.gateAt<=w.time)
       if(p.x>1310&&p.z> -1400&&p.z<0)active=true
     }
     if(active&&!deployed)deploy()
@@ -68,7 +78,7 @@ export function watchDistrict(w,npc,car,random){
 
 export function guardDuty(w,n,dt){
   const m=n._
-  const p=nearest(n,w.players.values(),69,a=>a.hp&&(m.postSite==='abyss'?a.abyss&&a.y< -38&&(a.z<86||w.repairAt>w.time):m.postSite?.id==='lab'?w.labAlarm>w.time&&a._.lab&&abs(a.y-n.y)<3:m.indoor?a._.lab:a._.trespass)&&abs(a.y-n.y)<13)
+  const p=nearest(n,w.players.values(),69,a=>a.hp&&(m.postSite==='abyss'?a.abyss&&a.y< -38&&(a.z<86||w.repairAt>w.time):m.postSite?.id==='lab'?w.labAlarm>w.time&&a._.lab&&abs(a.y-n.y)<3:m.indoor?a._.lab:a._.guarded)&&abs(a.y-n.y)<13)
   if(!p){
     if(distance(n,m.home)>1)w.moveNpc(n,angle(n,m.home),1.6,dt,'walk')
     else if(m.indoor){

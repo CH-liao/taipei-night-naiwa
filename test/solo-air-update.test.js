@@ -12,7 +12,8 @@ import {makeCar} from '../public/cars.js'
 import {projectileTrails} from '../public/projectile-trails.js'
 
 const dt=1/30
-const ticksTo200={jet:121,mirage:129,stealth:131,vtol:115}
+// Published runway acceleration, with the 15% shorter takeoff roll.
+const ticksTo200={jet:103,mirage:109,stealth:112,vtol:98}
 const speeds={jet:197.064,mirage:197.064,stealth:197.064,vtol:197.064,hoverbike:104.4448,hovercar:52.778,skycar:97.222}
 for(const [kind,speed] of Object.entries(speeds))for(const mode of ['human','vehicle','ground']){
   test(kind+' · automatic seeker, '+mode+' opponent and manual reload',()=>{

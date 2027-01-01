@@ -591,6 +591,18 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace,shel
       const upperStart=floorY+groundH,upper=(top-upperStart)/levels
       const entry=(seed+j)%cols
       const main=j===plan.front,back=j===(plan.front+2)%4
+      if(main&&span>9){
+        // Meter cabinet, conduit and rainwater shoe tuck into the end pier.
+        const end=seed%2?1:-1,u=end*(span/2-.23),v=u-end*.49
+        part(u,floorY+groundH*.5,.105,groundH,.11,office?0x647582:0x8d938c,.035)
+        for(const t of [.21,.78])part(u,floorY+groundH*t,.154,.062,.14,metal,.05)
+        part(u,floorY+.17,.182,.34,.166,0x3f4444,.074)
+        part(v,floorY+1.37,.53,.69,.134,0x515958,.046)
+        part(v,floorY+1.37,.49,.64,.047,0xa3a59c,.129)
+        part(v,floorY+1.49,.31,.154,.025,0x233434,.164)
+        for(let l=0;l<3;l++)part(v,floorY+1.12+l*.063,.32,.021,.041,metal,.159)
+        if(home)for(let l=0;l<5;l++)part(u-end*(.24+l*.235),floorY+.35,.214,.64,.045,l%2?0x687576:0x899083,.011)
+      }
       // Follow the actual parcel frontage. Keep lintels and signs over the
       // sidewalk, below the setbacks and out of the first-person sightline.
       if(main&&span>12&&h>9&&(cinema||office||seed%3===1)){

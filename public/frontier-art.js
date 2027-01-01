@@ -12,6 +12,8 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
       for(const [p,q,r,t,c] of a.strips){tri(p,q,r,c);tri(p,r,t,c)}
       return
     case 'marker':
+      detail(x,y+.4,z,.255,.69,.255,cream)
+      detail(x,y+.695,z,.265,.16,.265,ink)
       light(x,y+.84,z,.29,.19,.29,amber)
       return
     case 'cedar':{

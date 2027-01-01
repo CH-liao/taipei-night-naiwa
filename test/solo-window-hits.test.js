@@ -34,7 +34,7 @@ function clearShot(w,p,v,n){
   }
   assert.fail('No exposed glass for '+v.kind)
 }
-test('All glazed models halve the first shot into a seated NPC and preserve crew armor on both hits',t=>{
+test('Standard panes halve the first shot while the Kraken pressure canopy shields occupants',t=>{
   const w=new World(),p=w.add('p','測試員')
   t.mock.method(Math,'random',()=>.5)
   assert.equal(kinds.length,55)
@@ -50,7 +50,8 @@ test('All glazed models halve the first shot into a seated NPC and preserve crew
     w.craft=craftSpecs[kind]?[v]:[]
     const n=rider(),{hits,part}=clearShot(w,p,v,n)
     const base=w.directDamage(n,part,2,0)*absorption(v,'crew')
-    for(const scale of [.5,1]){
+    const canopy=kind==='kraken'&&hits.some(h=>h.pane===0)
+    for(const scale of canopy?[0,0]:[.5,1]){
       // Reset only the NPC, to compare equal HP and posture on the same ray.
       const target=rider()
       w.events=[];p.inventory[2].ammo=12;p._.cooldown=0
@@ -58,7 +59,7 @@ test('All glazed models halve the first shot into a seated NPC and preserve crew
       assert.equal(100-target.hp,Math.ceil(base*scale),kind)
       assert.equal(w.events.find(e=>e.type==='shot')?.targetId,target.id,kind)
       assert.deepEqual(w.events.filter(e=>e.type==='glass').map(e=>e.pane),
-        scale===1?[]:hits.map(h=>h.pane),kind)
+        scale===1?[]:hits.filter(h=>!canopy||h.pane!==0).map(h=>h.pane),kind)
       assert.equal(v.hp,fleetSpecs[kind].hp,kind)
     }
   }
@@ -82,7 +83,14 @@ test('Every pane has a reachable exterior, its own bit and one break event',()=>
           if(!traceGlass(start,end,[v]).some(h=>h.pane===index))continue
           const w={events:[]}
           const fire=()=>paneHits(w,start,end,[v],{target:{vehicle:v.id}})
-          assert.equal(fire(),.5,kind)
+          if(kind==='kraken'&&index===0){
+            for(let n=0;n<20;n++){
+              assert.equal(fire(),0)
+              assert.equal(w.events.length,0)
+              assert.equal(v.canopyHits,n+1)
+            }
+            assert.equal(fire(),0)
+          }else assert.equal(fire(),.5,kind)
           assert.equal(fire(),1,kind)
           assert.deepEqual(w.events.map(e=>e.pane),[index],kind)
           assert.ok(v.broken&(1<<index))

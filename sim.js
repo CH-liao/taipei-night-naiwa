@@ -1,3 +1,4 @@
+import {responseStep} from './response.js'
 import {cargoStep,wakeStep} from './carrier-operations.js'
 import {railStep} from './venue-games.js'
 import {launchStep,eclipseStep,eclipseUse,pilotRange} from './eclipse-operations.js'
@@ -40,7 +41,7 @@ import {traceWall,terrainHit,weapons,supplies,marine,riding,twoWheeler,canUseRid
 import {parkedCraft,navigate,bearing} from './public/flight.js'
 import {crossing} from './public/obstacles.js'
 import {jumpBufferMs,fly,touchdownSpeed,descentGravity,land,limitCeiling,movePlayer,supportHeight,walkAxes} from './public/locomotion.js'
-import {advanceStride} from './public/stance.js'
+import {advanceStride,swingDuration} from './public/stance.js'
 import {drive,resetDrive,velocity,carsTouch,blockedByWall,impact} from './public/driving.js'
 import {cityTime,vendors,businessOpen} from './public/urban.js'
 import {recoveryInput,switchSeat,craftExit,atRestHeight,requestRescue,specialMovement,emergencyExit,enterWater} from './recovery.js'
@@ -280,7 +281,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       waitingSpawn: false, swimming: false, parachute: false, rescue: 0,
       exitConfirm: 0, bail: 0, threat: 0, lockedBy: null, lockProgress: 0, jam: 0, jamCooldown: 0
     })
-    Object.assign(p._, { input: {}, last: 0, dodge: 0, counter: 0, lock: 0, stun: 0, heat: 0, rounds: [] })
+    Object.assign(p._, { input: {}, last: 0, dodge: 0, counter: 0, lock: 0, stun: 0, heat: 0 })
     if (!pos) this.waitForSpace(p)
     else markSpawnSupply(p)
     this.players.set(id, p)
@@ -343,7 +344,6 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       land(p, spot.y)
     }
     // Relative timers were frozen while absent. Keep the same age for recorded shots.
-    for (const r of p._.rounds) r.time += this.time - p._.offlineSince
     delete p._.offlineSince
     markSpawnSupply(p)
     yieldBotSeat(this)
@@ -587,7 +587,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       }
       const passenger = this.find(v.seats[1])
       if (!seat && passenger?.role) this.alarm(passenger, p)
-      if (!seat && !v.owner && (occupant || v.kind === 'patrol' || v._.owner !== id)) this.crime(p, v.kind === 'patrol' ? 2 : 1)
+      if (!seat && !v.owner && (occupant?.role || !occupant && v.kind === 'patrol')) this.crime(p, v.kind === 'patrol' ? 2 : 1)
       if(!driver)this.beginTransfer(p,v,seat)
       return
     }
@@ -1629,7 +1629,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if (p.combo && this.time - m.lastPunch >= .85) p.combo = 0
     if (!p.transfer && this.time - m.last > .6) {m.input = {}; m.walkPhase=null}
     for (const key of ['dodge', 'counter', 'stun', 'lock', 'heat', 'recent', 'crimeDelay']) m[key] = down(m[key] || 0, dt)
-    if (!m.heat && p.wanted) {
+    if (!m.heat && p.wanted && !p.dispatch) {
       p.wanted--
       m.heat = 7
     }
@@ -1744,7 +1744,8 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     if(m.dodge)return action(p,'dodge')
     if (p.primed) return action(p, 'prime')
     if (p.action === 'throw' && p.age < .46 || p.action === 'cancel' && p.age < .28) return
-    if (['punch', 'heavy', 'shoot', 'exit'].includes(p.action) && p.age < .26) return
+    if ((p.action==='punch'||p.action==='heavy')&&p.age<swingDuration(p.weapon,p.action==='heavy'))return
+    if ((p.action==='shoot'||p.action==='exit')&&p.age<.26)return
     action(p, m.stun || p.hit > .24 ? 'hurt' : m.dodge ? 'dodge' : p.airborne ? 'jump' : p.reload ? 'reload' :
       p.aim && isMelee(p.weapon) ? 'block' : p.crouch ? 'crouch' : run ? 'run' : p.speed ? 'walk' : p.aim ? 'aim' : 'idle')
   }
@@ -1818,7 +1819,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     v.siren = false
     if(driver&&!driver.role){
       serviceTick(this,v,dt)
-      roadConditions(v,this.weather?.rain||0)
+      roadConditions(v,this.weather?.wetness??this.weather?.rain??0)
     }
     if (driver?.role && !driver.dragged && driver._.fear && driver._.wait < .26) {
       resetDrive(v)
@@ -2126,7 +2127,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       a.death=null
       Object.assign(m, { stun: 0, dodge: 0, jump: false })
     }
-    delete a._.tumble;delete a.tumble
+    delete a._.tumble;delete a.tumble;delete a.tumblePhase
     delete a.ashed
     Object.assign(a, { x: pos.x, y: pos.y, z: pos.z, yaw: pos.yaw || 0, hp: m.waitingHP || health(a), hit: 0, speed: 0, respawn: 0 })
     delete m.waitingHP
@@ -2156,13 +2157,7 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
     const firstEvent = this.events.length
     while (this.hazards.length && this.time-this.hazards[0].time > 1) this.hazards.shift()
     for (const p of this.players.values()) {
-      const rounds = p._.rounds
-      const outside = p.dispatch && distance(p, p._.zone) > 45
-      // Allow for the rounding error in 240 consecutive steps of 1/30 second.
-      const stopped = rounds.length && this.time - rounds.at(-1).time >= 8 - 1e-8
-      if (outside || stopped) rounds.length = 0
-      while (rounds.length && this.time - rounds[0].time > 18 + 1e-8) rounds.shift()
-      p.dispatch = outside || stopped ? 0 : down(p.dispatch, dt)
+      responseStep(this,p,dt)
     }
     this.actors = [...this.players.values(), ...this.npcs.filter(n=>!n._.asleep)]
     this.mobile = this.vehicles.concat(this.craft)
@@ -2175,7 +2170,8 @@ export class World extends withNpcAI(withVehicleCollisions(Combat)) {
       if(a._.asleep)continue
       a.age += dt
       a.hit = down(a.hit, dt)
-      if(a._.stationary&&a._.tumble){delete a._.tumble;delete a.tumble}
+      if(!a.hit&&a.crashRoll)delete a.crashRoll
+      if(a._.stationary&&a._.tumble){delete a._.tumble;delete a.tumble;delete a.tumblePhase}
       if(a.role&&a._.tumble)slideWalker(this,a,dt)
       if(!a.role){
         const held=a.weapon===WEAPON.GATLING&&a._.input.fire&&a.hp&&!a.reload&&!a.vehicle&&!a.bail&&

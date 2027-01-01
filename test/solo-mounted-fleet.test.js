@@ -40,7 +40,8 @@ for(const kind of Object.keys(fleetSpecs).filter(k=>!fleetSpecs[k].facility))tes
     assert.ok(range.towed)
   }else{
   assert.equal(range.confirmations,gun.web?0:shots)
-  const expected=gun.delay?gun.blast:gun.structure??gun.damage
+  // The chain gun's ground hull modifier applies after base structural damage.
+  const expected=(gun.delay?gun.blast:gun.structure??gun.damage)*(kind==='gunship'?1.5:1)
   assert.ok(Math.abs(range.loss-Math.min(expected*shots,fleetSpecs.sedan.hp))<1e-5,JSON.stringify(range))
   assert.equal(range.burst,!!(gun.radius||gun.airCannon)&&!gun.web)
   assert.ok(range.metres>20&&range.offAxis!==null&&range.offAxis<1e-6)

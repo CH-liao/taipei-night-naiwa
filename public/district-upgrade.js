@@ -152,7 +152,23 @@ export function landscape(a,{box,detail,round,quad,arc,panel,light,tri,beam}){
             const p=k*(east?12:8)*(edge?1:.88)
             return east?[x+s*near,edge?.008:.14,z+p]:[x+p,edge?.008:.14,z-s*near]
           }
+          // Broken tide line and a wet basalt apron, outside the dry
+          // boundary but flush with the water beside the landing gaps.
+          const waterline=k=>{
+            const reach=(east?48:72)+.6+.51*Math.cos(k*4.1+s)
+            const offset=k*(east?12:8)
+            return east?[x+s*reach,-.48,z+offset]:[x+offset,-.48,z-s*reach]
+          }
           const p=at(j,false),q=at(j+1,false),u=at(j+1,true),v=at(j,true)
+          if(!east||j>1||j< -2){
+            const a=waterline(j),b=waterline(j+1)
+            tri(v,u,b,0x434647);tri(v,b,a,0x545559)
+            for(let n=0;n<5;n++){
+              const k=j+n*.2,edge=waterline(k)
+              const r=.18+.095*Math.sin(k*93)
+              detail(edge[0],-.471,edge[2],east?r:1.01,.042,east?1.36:r,0xadcfca)
+            }
+          }
           if(s>0){tri(p,q,u,0x99917d);tri(p,u,v,0xb7ad96)}
           else{tri(p,u,q,0xa5a497);tri(p,v,u,0x99917d)}
         }
