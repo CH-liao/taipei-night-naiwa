@@ -116,3 +116,25 @@ test('East Guard: four independent rooms, actual E actions, local animated exhib
   assert.match(exhibitHint(p,w.time),/四室完成/)
   assert.equal(stopAt({...p,y:0})?.activity,undefined)
 })
+
+test('all 16 side displays offer optional clues without claiming a player loadout or blocking the lane',async()=>{
+  const {postArt}=await import('../public/east-post-art.js')
+  const {galleryNotes}=await import('../public/east-post.js')
+  for(const {x,i} of exhibits){
+    for(const z of [-736,-753])for(const side of [-1,1]){
+      const p={x:x+side*12,z,y:-6,hp:100}
+      assert.ok(moveBody(p,0,0,.48,1.75))
+      assert.match(exhibitHint(p,0),/展品筆記.*北牆/)
+      assert.equal(stopAt(p),undefined)
+      const label=galleryNotes[i][z===-736?0:1],panels=[]
+      const part=(u,h,v)=>assert.ok(Number.isFinite(u+h+v)&&Math.abs(u-x)>=13.45)
+      postArt({part:'rack',x:x+side*16,z,y:-6,i,side,label},{box:part,light:part,detail:part,round:part,panel:(...args)=>panels.push(args)})
+      assert.equal(panels[0][5],label)
+      assert.equal(Math.sin(panels[0][6]),-side)
+    }
+  }
+  const p={...exhibits[0]}
+  assert.match(exhibitHint(p,0),/切換配裝展示/)
+  p.visit={rig:0,bunker:1,activated:0}
+  assert.match(exhibitHint(p,1),/切換展示/)
+})

@@ -1,5 +1,5 @@
 // Decorations are emitted into the normal sector's near/far and lamp batches.
-export function postArt({part,x,y,z,w,d,h,label,i},{box,detail,light,round,panel,beam,arc}){
+export function postArt({part,x,y,z,w,d,h,label,i,side},{box,detail,light,round,panel,beam,arc}){
   const black=0x182934,steel=0x435864,orange=0xf8ae41,white=0xd6dcd2,cyan=0x77e1ee
   const sides=[-1,1],pi=Math.PI
   switch(part){
@@ -101,6 +101,39 @@ export function postArt({part,x,y,z,w,d,h,label,i},{box,detail,light,round,panel
           light(x+s*21,-5.81,z-j*8,.11,.09,6.5,c)
         }
       }
+      // Floor guides run beside the central vehicle lane, with branches to each rack.
+      for(const s of sides){
+        const u=x+s*8.6,b=x+s*12
+        box(u,y+.011,-741,.18,.018,48,steel)
+        for(let j=0;j<12;j++){
+          detail(u+s*.54,y+.015,-719-j*4,j%3===0?.99:.52,.021,.14,c)
+          if(j===4||j===8)for(let k=0;k<5;k++)
+            light(u+s*(1.19+k*.75),y+.016,j===4?-736:-753,.54,.021,.16,c)
+        }
+        // Wall silhouettes: plate stack, helix, convoy route, turbine gauge.
+        box(b,y+2.44,-769.4,14.8,4.56,.12,black)
+        for(let j=-5;j<=5;j++){
+          const a=b+j*1.18,h=y+2.38
+          if(i===0){
+            const r=1.5-.14*Math.abs(j)
+            box(a,h,-769.18,.94,r*2,.29,steel)
+            light(a,h+r-.24,-769,.74,.14,.06,c)
+          }else if(i===1){
+            const r=Math.sin(j*.72)
+            detail(a,h,-769.18,.09,.1+Math.abs(r)*2.76,.22,steel)
+            for(const n of sides)light(a,h+n*1.38*r,-769,.53,.32,.13,n<0?white:c)
+          }else if(i===2){
+            const r=Math.sin(j*.7+s)
+            box(a,h-1,-769.18,.86,1+.69*r,.25,steel)
+            light(a,h+.63*r,-769,.95,.17,.09,c)
+            if(j%3===0)light(a,h+.63*r+.53,-769,.22,1.2,.09,white)
+          }else{
+            const r=1.8+1.51*Math.cos(j*.58)
+            box(a,h,-769.16,.76,3.6,.32,steel)
+            light(a,h-1.68+r/2,-768.97,.38,r,.06,c)
+          }
+        }
+      }
       for(const k of [-15,0,15])light(x+k,-1.24,z+15,10,.12,.55,c)
       break
     }
@@ -140,8 +173,51 @@ export function postArt({part,x,y,z,w,d,h,label,i},{box,detail,light,round,panel
       }
       break
     }
-    case 'rack':
+    case 'rack':{
+      const c=[orange,cyan,0xe58e70,0x9affa0][i],u=x-side*2.35
+      const base=y+1.18,second=z===-753
+      panel(x-side*2.52,y+.62,z,4.62,.87,label,-side*pi/2,'gold')
+      for(const n of sides)light(u,y+1.19,z+n*3.92,.22,.05,1.57,c)
+      // Replace the repeated central prop inside each existing plinth.
+      if(i===0){
+        box(x,base+.12,z,4.3,.24,1.52,black)
+        for(let j=-2;j<=2;j++){
+          const a=x+.82*j
+          if(second){
+            round(a,base+.48,z,.56,.52,.56,steel)
+            round(a,base+.78,z,.41,.1,.41,j%2?cyan:white)
+          }else{
+            box(a,base+.61,z,.31,.79,1.23,steel)
+            light(a,base+1.04,z,.32,.07,1.18,c)
+          }
+        }
+      }else if(i===1){
+        for(let j=-1;j<=1;j++){
+          const a=x+j*1.38
+          round(a,base+.32,z,1.12,.64,1.12,steel)
+          round(a,base+.68,z,.92,.08,.92,cyan)
+          for(let k=0;k<7;k++){
+            const b=k*.93
+            detail(a+.28*Math.cos(b),base+.88+k*.18,z+.28*Math.sin(b),.32,.17,.25,second?white:0x517ec1)
+          }
+        }
+      }else if(i===2){
+        box(x,base+.12,z,4.35,.24,1.65,0x5f7057)
+        for(let j=-4;j<=4;j++){
+          const a=x+j*.46
+          light(a,base+.27,z+.43*Math.sin(j*.77),.32,.055,.18,c)
+          if(j%2===0)box(a,base+.37,z+(second?-.56:.56),.38,.23,.24,black)
+        }
+      }else{
+        for(let j=-5;j<=5;j++){
+          const a=x+j*.39
+          box(a,base+.75,z,.31,1.47,second?.46:1.21,j%2?steel:black)
+          light(a,base+1.53,z,.27,.12,.71,c)
+        }
+        for(const n of sides)box(x,base+.38,z+n*.76,4.42,.17,.17,orange)
+      }
       for(let j=-4;j<=4;j+=2){
+        if(!j)continue
         // Alternate cutaways with the existing reference display on each plinth.
         if(Math.abs(j)===2){
           const h=y+1.15,b=z+j
@@ -188,6 +264,7 @@ export function postArt({part,x,y,z,w,d,h,label,i},{box,detail,light,round,panel
         }
       }
       break
+    }
     case 'supply':
       for(let k=-5;k<=5;k+=2)detail(x+k,1.75,z+2.55,.12,3.5,.1,black)
       break

@@ -44,7 +44,7 @@ export function* prepareSigns(legacy){
   // scale the finished sheet (which also carries brickwork and posters).
   const bands=[]
   const wide=labels.map(label=>{
-    const width=Math.min(512,Math.max(216,Math.ceil((66*[...label].length+62)/8)*8))
+    const width=Math.min(512,Math.max(216,Math.ceil((66*[...label].length+(label==='大洋流服務站'?62:46))/8)*8))
     let i=bands.findIndex(x=>x+width<=w)
     if(i<0){i=bands.length;bands.push(0)}
     const x=bands[i]
@@ -144,7 +144,7 @@ export function* prepareSigns(legacy){
       c.fillStyle=warm?'#ffbf73':green?'#bce990':'#61ddeb'
       c.fillRect(x+10,y+8,8,74);c.fillRect(x+width-18,y+8,8,74)
       c.fillRect(x+34,y+82,width-68,2)
-      caption(c,label,x+width/2,y+45,66,width-62,warm?'#ffe6bc':'#edffff')
+      caption(c,label,x+width/2,y+45,66,Math.min(450,width-46),warm?'#ffe6bc':'#edffff')
     })
   }
   const green='#1f5b4f',cream='#fff5e1',black='#161a1e',orange='#e86f2c'

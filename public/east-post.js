@@ -2,11 +2,17 @@ export const post={west:1500,east:1980,north:-1216,south:-192,gates:[-1008,-624]
 export const insidePost=(x,z)=>x>=post.west&&x<=post.east&&z>=post.north&&z<=post.south
 export const vaults=['軍械庫','地下研究庫','戰史收藏庫','動力研發室']
 export const exhibits=[
-  ['切換配裝','破障護甲','偵察套件'],
+  ['切換配裝展示','展示破障護甲','展示偵察套件'],
   ['掃描樣本','偵測到雙螺旋','已標記活性節點'],
   ['推演戰役','車隊突破河谷','側翼包抄完成'],
   ['測試引擎','渦輪升速','推力校準完成']
 ].map(([label,first,second],i)=>({activity:'bunker',i,label,first,second,x:1595+50*i,y:-6,z:-763.6}))
+export const galleryNotes=[
+  ['護甲拆解','偵察模組','橘色護板可拆卸，北牆展示台能切換偵察鏡組'],
+  ['深海採樣','螺旋觀測','深海樣本有兩條發光鏈，北牆掃描台可分別追蹤'],
+  ['河谷突圍','側翼包抄','車隊從河谷分兵，北牆沙盤可重播兩條路線'],
+  ['進氣測試','推力校準','渦輪升速後兩側燈條亮起，北牆可測試反轉']
+]
 export function exhibitAt(p){
   if(p.z< -760.75&&p.z> -766.5&&Math.abs(p.y+6)<1.1)
     return exhibits.find(s=>Math.hypot(s.x-p.x,s.z-p.z)<2.85)
@@ -16,13 +22,15 @@ export function exhibitHint(p,t){
   const s=exhibits[Math.floor((p.x-1570)/50)]
   const v=p.visit,d=Math.hypot(p.x-s.x,p.z-s.z)
   const done=(v?.bunker||0)&(1<<s.i)
+  if(Math.abs(Math.abs(p.x-s.x)-12)<1.6&&Math.min(Math.abs(p.z+736),Math.abs(p.z+753))<3.4)
+    return '展品筆記 · '+galleryNotes[s.i][2]
   if(d>=2.85)return vaults[s.i]+' · 北牆 '+s.label+' '+Math.ceil(d)+' m'+(done?' · 已操作':'')
   if(!done)return 'E '+s.label
   const active=v.rig===s.i
   if(active&&s.i&&t-v.activated<3)return ['','樣本掃描中','沙盤推演中','渦輪升速中'][s.i]
   const result=active&&v.alternate?s.second:s.first
   const next=exhibits.find(q=>!(v.bunker&(1<<q.i)))
-  return (active?result:'已操作')+' · E '+(s.i?'再試':'換裝')+' · '+(next?'出門往'+(next.i<s.i?'西':'東')+'到'+vaults[next.i]:'四室完成')
+  return (active?result:'已操作')+' · E '+(s.i?'再試':'切換展示')+' · '+(next?'出門往'+(next.i<s.i?'西':'東')+'到'+vaults[next.i]:'四室完成')
 }
 export const postMap=[
   ...post.gates.map((z,i)=>({x:1506,z,name:i?'東衛基地 · 南門':'東衛基地 · 北門'})),
@@ -124,7 +132,7 @@ export function buildPost({road,solid,decor}){
     for(const d of [-1,1])block(x+15*d,-714,20,1,5,steel,-6)
     for(const dx of [-16,16])for(const z of [-753,-736]){
       block(x+dx,z,5,10,1.15,blue,-6)
-      art('rack',x+dx,z,null,-6,{i})
+      art('rack',x+dx,z,galleryNotes[i][z===-736?0:1],-6,{i,side:Math.sign(dx)})
     }
     art('vault',x,-714,name,-6,{i})
   }
