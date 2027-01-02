@@ -8,6 +8,7 @@ import { broadcastHz,delta,indexFrame,sendAt,stepSeconds,wireNumber } from './pu
 import { LatencyProbe, ShotHistory } from './lag.js'
 import {protocol,format} from './release.js'
 import {admission,packetShape} from './transport.js'
+import {unpackInput} from './public/input-wire.js'
 
 const id=()=>randomBytes(16).toString('hex')
 const send=(socket,packet)=>socket.send(JSON.stringify(packet))
@@ -339,6 +340,7 @@ export function multiplayer(server,profiles,{airportRandom,syncHz,pressure=new S
         ws.member=member
         ws.room=room
         ws.frameZip=msg.frameZip===1&&msg.sync===3&&!profile
+        ws.inputPack=msg.inputPack===1&&msg.sync===3&&!profile
         stats?.join(ws,msg.siteTicket,resume)
         ws.sync=msg.sync===3?3:msg.sync===2?2:1
         ws.stream=room.streams[ws.sync>1?1:0]
@@ -351,6 +353,7 @@ export function multiplayer(server,profiles,{airportRandom,syncHz,pressure=new S
         room.emptySince=null
         room.world.notice(null,member.name+' 進入城市')
         send(ws,{type:'welcome',...version,profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token,syncHz:ws.stream.hz,sync:ws.sync,
+          ...(ws.inputPack&&{inputPack:1}),
           ...(!resume&&profile?.arsenalGrant&&{arsenalGrant:true}),
           ...(!resume&&profile?.starterGrant&&{starterGrant:true})})
         if(profile?.initialReceipt)send(ws,{type:'receipt',receipt:profile.initialReceipt,rev:profile.rev})
@@ -358,6 +361,9 @@ export function multiplayer(server,profiles,{airportRandom,syncHz,pressure=new S
       }
       const {member,room}=ws
       if(member.ws!==ws)return
+      if(msg.type==='i'){
+        if(!ws.inputPack||!(msg=unpackInput(msg.v)))return ws.close(1008)
+      }
       if(msg.type==='ping'&&Number.isFinite(msg.stamp)) send(ws,{type:'pong',stamp:msg.stamp})
       if(msg.type==='input'){
         if(msg.seq!==undefined){
@@ -420,20 +426,25 @@ export function multiplayer(server,profiles,{airportRandom,syncHz,pressure=new S
       if(r.streams[1].hz!==rate)applyRate(r)
     }
   }
-  let next=performance.now()
-  const timer=setInterval(()=>{
+  // Aim at the original 30 Hz deadlines rather than checking from a 10 ms
+  // polling timer (which alternated 30/40 ms deliveries even on an idle host).
+  // Subtract simulation work so its cost never accumulates as clock drift.
+  let next=performance.now(),timer=setTimeout(pump,1)
+  function pump(){
+    if(draining)return
     const now=performance.now()
     if(syncHz===undefined && rooms.size && pressure.observe(Date.now(),now-next))updateRate(Date.now())
     next=Math.max(next,now-100)
     while(next<=now){tick();next+=1000*stepSeconds}
-  },10)
-  server.on('close',()=>{clearInterval(timer);clearInterval(heartbeat);wss.close()})
+    if(!draining)timer=setTimeout(pump,Math.max(1,Math.ceil(next-performance.now())))
+  }
+  server.on('close',()=>{clearTimeout(timer);clearInterval(heartbeat);wss.close()})
   // Stop the simulation first. Never tell a tab it can reload until its
   // final signed balance and release of the writer lease are acknowledged.
   wss.drain=()=>{
     if(shutdown)return shutdown
     draining=true
-    clearInterval(timer)
+    clearTimeout(timer)
     clearInterval(heartbeat)
     for(const ws of wss.clients){
       if(ws.readyState===WebSocket.OPEN)send(ws,{type:'draining'})

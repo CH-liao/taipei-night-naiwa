@@ -31,6 +31,7 @@ import {clientVersion,maintenanceNote,profileBackups,updatePage} from './release
 
 import {guardFrames} from './frame-guard.js'
 import {frameChannel,supportsFrames} from './frame-channel.js'
+import {packInput} from './input-wire.js'
 import {frameLog,monitor} from './frame-log.js'
 const trace=frameLog()
 let interrupted=false,resumeMenu
@@ -458,7 +459,7 @@ function connect(ready){
     }
     socket.joinSent=true
     const request=info?.ticket?{...joining,siteTicket:info.ticket}:joining
-    send(compressedFrames?{...request,frameZip:1}:request)
+    send(guest?{...request,inputPack:1,frameZip:compressedFrames?1:undefined}:request)
   }
   function receive(data){
     if(ws!==socket)return
@@ -500,6 +501,7 @@ function connect(ready){
     }
     if(msg.type==='welcome'){
       socket.accepted=true
+      socket.inputPack=guest&&msg.inputPack===1
       lastFrame=performance.now()
       gun.clear()
       view.reloadCue=view.motor=view.draw=null
@@ -1000,7 +1002,7 @@ function input(press=false,safe=false){
       packet.zero=[view.zero.dx,view.zero.dy]
     }
     view.sent=packet.seq
-    send(packet)
+    send(ws.inputPack?packInput(packet):packet)
     if(packet.fire||packet.heavy){
       swingTrigger??=packet.seq
       if(swings.length)swings.at(-1).trigger??=swingTrigger

@@ -5,23 +5,47 @@ export function supportsFrames(){
     typeof Blob==='function'&&typeof Blob.prototype.stream==='function'
 }
 
-export function frameChannel(socket,receive,failed){
+async function inflate(data){
+  const source=data instanceof ArrayBuffer?new Response(data).body:data.stream()
+  const stream=source.pipeThrough(new DecompressionStream('gzip'))
+  return new Response(stream).text()
+}
+
+export function frameChannel(socket,receive,failed,decode=inflate){
+  // ArrayBuffer avoids an extra async Blob read on every snapshot. A stalled
+  // network can release several independent gzip members in the same turn.
+  // Start up to four decoders, but commit every delta and control in wire order.
+  socket.binaryType='arraybuffer'
+  const lanes=[]
+  let slot=0
   let pending,broken=false
   const deliver=text=>{if(!broken)return receive(text)}
   function dispatch({data}){
     if(broken)return
     if(!pending&&typeof data==='string')return deliver(data)
-    const next=async()=>{
-      if(broken)return
-      if(typeof data==='string')return deliver(data)
-      const stream=data.stream().pipeThrough(new DecompressionStream('gzip'))
-      return deliver(await new Response(stream).text())
+    let result
+    if(typeof data!=='string'){
+      const lane=slot++%4
+      // Handle failure immediately, even if an earlier frame is still
+      // decoding. Only the ordered commit can invalidate the baseline.
+      result=lanes[lane]=(lanes[lane]??Promise.resolve())
+        .then(()=>broken?null:decode(data)).catch(()=>null)
+      result.then(()=>{if(lanes[lane]===result)lanes[lane]=null})
     }
-    const task=(pending??Promise.resolve()).then(next).catch(()=>{
+    const task=(pending??Promise.resolve()).then(async()=>{
       if(broken)return
+      if(!result)return deliver(data)
+      const text=await result
+      if(text!==null)return deliver(text)
       broken=true
       failed()
       socket.close()
+    }).catch(error=>{
+      // Do not apply more deltas after a failed commit. Request a fresh
+      // baseline through the normal reconnect path.
+      broken=true
+      socket.close()
+      globalThis.reportError?.(error)
     })
     pending=task
     task.then(()=>{if(pending===task)pending=null})
