@@ -40,8 +40,12 @@ export function strideSlice(p,dt){
   // lead lets the first press affect this tick. The next packet closes
   // the interval. Bound both backlog and the number of direction changes.
   const limit=a.stop??Math.max(a.start+5,a.latest)
-  a.at=Math.max(a.at,limit-100)
+  // A short uplink stall can deliver several valid strides in one read.
+  // Only extend the queue for time actually spent waiting on the server.
+  // A burst of fabricated timestamps cannot manufacture that allowance.
+  a.at=Math.max(a.at,limit-100-(a.waited??0))
   const end=Math.min(a.at+1000*dt,limit)
+  a.waited=Math.min(250,(a.waited??0)+Math.max(0,1000*dt-(end-a.at)))
   const parts=a.parts,segments=[]
   while(a.at<end){
     while(parts.length>1&&parts[1].at<=a.at)parts.shift()

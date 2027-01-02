@@ -8,7 +8,8 @@ import { broadcastHz,delta,indexFrame,sendAt,stepSeconds,wireNumber } from './pu
 import { LatencyProbe, ShotHistory } from './lag.js'
 import {protocol,format} from './release.js'
 import {admission,packetShape} from './transport.js'
-import {unpackInput} from './public/input-wire.js'
+import {unpackInput,readControl} from './public/input-wire.js'
+import {compactDelta} from './public/world-wire.js'
 
 const id=()=>randomBytes(16).toString('hex')
 const send=(socket,packet)=>socket.send(JSON.stringify(packet))
@@ -19,6 +20,9 @@ const cleanName=s=>typeof s==='string'?Array.from(s.replace(/[\p{Cc}\p{Cf}<>]/gu
 // clients retain their 15 Hz cadence, even when joining an upgraded room.
 const textFrame={binary:false}
 const encodeFrame=packet=>Buffer.from(JSON.stringify(packet,wireNumber))
+// Copy before handing bytes to ws. Its write may finish in a later tick.
+const scratch=new Uint8Array(560),encoder=new TextEncoder()
+const quickZip={level:1,chunkSize:2048}
 function stream(hz,packed){
   return {hz,packed,clients:new Set(),events:[],previous:null,tick:0}
 }
@@ -69,7 +73,7 @@ function broadcast(room,now,stats){
     for(const ws of s.clients)if(ws.sync!==3){compactKit=false;break}
     // Compress only public world snapshots. Never mix credentials, chat
     // commands, receipts or resume tokens into the compression stream.
-    let full,update,smallFull,smallUpdate
+    let full,patch,update,smallFull,smallUpdate,compact
     for(const ws of s.clients){
       if(ws.readyState!==WebSocket.OPEN)continue
       if(ws.bufferedAmount>256*1024){ws.ready=false;continue}
@@ -79,8 +83,16 @@ function broadcast(room,now,stats){
         else ws.send(full,textFrame)
         ws.ready=true
       }else{
-        update??=encodeFrame({...delta(state,s.previous,steps,s.packed,current,compactKit),...meta})
-        if(ws.frameZip&&update.length>=640)ws.send(smallUpdate??=gzipSync(update,{level:1}))
+        patch??={...delta(state,s.previous,steps,s.packed,current,compactKit),...meta}
+        if(ws.quickFrame){
+          if(compact===undefined){
+            const bytes=compactDelta(patch,scratch,encoder)
+            compact=bytes?Buffer.from(bytes):null
+          }
+          if(compact){ws.send(compact);continue}
+        }
+        update??=encodeFrame(patch)
+        if(ws.frameZip&&update.length>=640)ws.send(smallUpdate??=gzipSync(update,quickZip))
         else ws.send(update,textFrame)
       }
     }
@@ -340,7 +352,9 @@ export function multiplayer(server,profiles,{airportRandom,syncHz,pressure=new S
         ws.member=member
         ws.room=room
         ws.frameZip=msg.frameZip===1&&msg.sync===3&&!profile
+        ws.quickFrame=ws.frameZip&&msg.quickFrame===1
         ws.inputPack=msg.inputPack===1&&msg.sync===3&&!profile
+        ws.repeatInput=ws.inputPack&&msg.repeatInput===1
         stats?.join(ws,msg.siteTicket,resume)
         ws.sync=msg.sync===3?3:msg.sync===2?2:1
         ws.stream=room.streams[ws.sync>1?1:0]
@@ -354,6 +368,8 @@ export function multiplayer(server,profiles,{airportRandom,syncHz,pressure=new S
         room.world.notice(null,member.name+' 進入城市')
         send(ws,{type:'welcome',...version,profile:!!profile,code:room.code,private:room.private,id:member.id,resume:member.token,syncHz:ws.stream.hz,sync:ws.sync,
           ...(ws.inputPack&&{inputPack:1}),
+          ...(ws.repeatInput&&{repeatInput:1}),
+          ...(ws.quickFrame&&{quickFrame:1}),
           ...(!resume&&profile?.arsenalGrant&&{arsenalGrant:true}),
           ...(!resume&&profile?.starterGrant&&{starterGrant:true})})
         if(profile?.initialReceipt)send(ws,{type:'receipt',receipt:profile.initialReceipt,rev:profile.rev})
@@ -361,7 +377,10 @@ export function multiplayer(server,profiles,{airportRandom,syncHz,pressure=new S
       }
       const {member,room}=ws
       if(member.ws!==ws)return
-      if(msg.type==='i'){
+      if(ws.repeatInput&&(msg.type==='i'||msg.type==='r'||msg.type==='input')){
+        msg=readControl(ws,msg)
+        if(!msg)return ws.close(1008)
+      }else if(msg.type==='i'){
         if(!ws.inputPack||!(msg=unpackInput(msg.v)))return ws.close(1008)
       }
       if(msg.type==='ping'&&Number.isFinite(msg.stamp)) send(ws,{type:'pong',stamp:msg.stamp})

@@ -555,7 +555,6 @@ export function hud(me,state,room,view){
   const bots=practiceSize(state)
   const occupants=bots?'陪練 '+bots:room.online.length
   update('invite',(room.host===me.id?'♛ ':'')+room.code+' · '+occupants+'/8　邀請')
-  update('ping',room.ping==null?'連線中':room.ping+' ms')
   const saved=room.profile&&room.savedAt?' · '+room.savedAt+(room.backupFailed?' 備份失敗':''):''
   if($('saveMode'))update('saveMode',profileLabel(room.profile)+saved)
   const clearance=car&&!car.cling&&!special&&!me.seat&&Math.abs(car.speed)<5?

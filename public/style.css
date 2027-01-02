@@ -73,7 +73,12 @@ dialog::backdrop{background:#05081398;backdrop-filter:blur(5px)}
 #hud{pointer-events:none;text-shadow:0 2px 4px #000,0 0 8px #0009;font-weight:700}
 #top,#account,#radar,#kit,#banner,#prompt,#down,#direction,#stats,#reticle{position:absolute}
 #top,#radar{left:3%}#top,#account{top:4%}#kit,#account{right:3%;text-align:right}#top{background:#080e20ad;padding:4px 12px;border-radius:8px;pointer-events:auto}
-#top button{font-size:13px}#top svg{width:17px}#ping{font-size:12px;color:var(--mint)}
+#top button{font-size:13px}#top svg{width:17px}
+#ping{font-size:12px;color:#c5d3e4;white-space:nowrap;font-variant-numeric:tabular-nums}
+#ping[data-level=green]{color:#65ff9e}
+#ping[data-level=yellow]{color:#ffdf50}
+#ping[data-level=orange]{color:#ff9c42}
+#ping[data-level=red]{color:#ff626b}
 :root:not(:fullscreen) #windowed{display:none}
 #money{font:bold 25px Consolas,monospace}#wanted{font-size:22px;color:#ffe373;letter-spacing:4px}
 #account{width:min(46vw,570px)}
@@ -454,7 +459,7 @@ dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
 .wheel-guide{position:absolute;top:calc(50% + min(39vmin,268px) + 1vh);display:flex;align-items:center;padding:.45em .95em;gap:1em;border-radius:7px;color:#bfcde4;background:#0b1426ed;font-size:clamp(11px,2.2vmin,14px);border:1px solid #8dabc759}
 .wheel-guide strong{color:#fff}.wheel-guide .current{color:var(--yellow)}
 @media(max-width:540px){
-  #ping{display:none}#top{padding-inline:8px}
+  #ping{position:absolute;top:100%;left:0;background:#080e20db;padding:3px 7px;border-radius:5px;pointer-events:none}#top{padding-inline:8px}
   .listing{font-size:13px;padding-inline:8px;gap:5px}
   dialog{padding:19px}
   .wheel-guide{gap:.65em}

@@ -1,5 +1,6 @@
-// Keep the text protocol for older browsers. Each binary world frame is a
-// complete gzip member, independently decodable even after a full refresh.
+import {deltaTag,expandDelta} from './world-wire.js'
+// Keep the text protocol for older browsers. Each binary message has its
+// own encoding, without a compression dictionary shared across messages.
 export function supportsFrames(){
   return typeof DecompressionStream==='function'&&typeof Response==='function'&&
     typeof Blob==='function'&&typeof Blob.prototype.stream==='function'
@@ -22,9 +23,16 @@ export function frameChannel(socket,receive,failed,decode=inflate){
   const deliver=text=>{if(!broken)return receive(text)}
   function dispatch({data}){
     if(broken)return
-    if(!pending&&typeof data==='string')return deliver(data)
+    const compact=data instanceof ArrayBuffer&&new Uint8Array(data)[0]===deltaTag
+    const immediate=()=>compact?expandDelta(new Uint8Array(data)):data
+    if(!pending&&(compact||typeof data==='string')){
+      if(!compact)return deliver(data)
+      let frame
+      try{frame=immediate()}catch{broken=true;failed();socket.close();return}
+      return deliver(frame)
+    }
     let result
-    if(typeof data!=='string'){
+    if(!compact&&typeof data!=='string'){
       const lane=slot++%4
       // Handle failure immediately, even if an earlier frame is still
       // decoding. Only the ordered commit can invalidate the baseline.
@@ -34,7 +42,11 @@ export function frameChannel(socket,receive,failed,decode=inflate){
     }
     const task=(pending??Promise.resolve()).then(async()=>{
       if(broken)return
-      if(!result)return deliver(data)
+      if(!result){
+        let frame
+        try{frame=immediate()}catch{broken=true;failed();socket.close();return}
+        return deliver(frame)
+      }
       const text=await result
       if(text!==null)return deliver(text)
       broken=true

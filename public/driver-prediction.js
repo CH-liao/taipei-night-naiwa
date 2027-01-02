@@ -124,7 +124,7 @@ function advance(v,input,seconds,bodies,poles){
 
 // Correct on a swept path. Blending two clear endpoints directly could put
 // the camera and passengers through a corner on opposite sides of a wall.
-function reconcile(v,goal,dt,bodies,poles){
+function reconcile(v,goal,dt,bodies,poles,fresh){
   const craft=craftStats[v.kind]
   if(v.kind==='spider'&&(v.cling||goal.cling||v.fallSpeed||goal.fallSpeed)){
     // Ordinary suspension projection would pull a climbing body back to the street.
@@ -165,7 +165,13 @@ function reconcile(v,goal,dt,bodies,poles){
   const blend=1-exp(-dt*11)
   for(const key of fields(v)){
     if(v.kind==='hovercar'&&(key==='dive'||key==='sway'))continue
-    v[key]+=(goal[key]-v[key])*blend
+    // During a newly pressed brake or turn, an older acknowledgement must
+    // not immediately undo the local response. Keep position, collision and
+    // impact corrections intact and restore full gain after acknowledgement.
+    const resist=fresh&&(key==='steer'&&fresh.x&&fresh.x*(goal.steer-v.steer)>0||
+      key==='speed'&&(fresh.brake||fresh.footBrake||fresh.z*v.speed<0)&&
+      v.speed*goal.speed>0&&abs(goal.speed)>abs(v.speed))
+    v[key]+=(goal[key]-v[key])*(resist?1-exp(-dt*4):blend)
   }
   if(!craft)v.shiftDelay=goal.shiftDelay
 }
@@ -174,13 +180,16 @@ function reconcile(v,goal,dt,bodies,poles){
 // car or life terminates prediction. Non-drivers stay on the remote timeline.
 export function driverPrediction(){
   const inputs=[]
-  let car,goal,bodies,poles,received,at,clock,arrival,prior,priorAt
+  let car,goal,bodies,poles,received,at,clock,arrival,prior,priorAt,edge
   function clear(){
-    car=goal=clock=arrival=prior=null
+    car=goal=clock=arrival=prior=edge=null
     inputs.length=0
   }
   function send(input,now){
     if(!car)return
+    const last=inputs.at(-1)?.input
+    if(last&&(last.x!==input.x||last.z!==input.z||!!last.brake!==!!input.brake||
+      !!last.footBrake!==!!input.footBrake))edge={seq:input.seq,now}
     inputs.push({input,now})
     if(inputs.length>64)inputs.shift()
   }
@@ -286,7 +295,8 @@ export function driverPrediction(){
       advance(target,input,min(.085,(now-from)/1000),bodies,poles)
       if(late)priorAt=now
       else at=now
-      reconcile(car,target,dt,bodies,poles)
+      const fresh=edge&&edge.seq>p.ack&&now-edge.now<100&&!craftStats[car.kind]
+      reconcile(car,target,dt,bodies,poles,fresh&&input)
     }
     return car
   }

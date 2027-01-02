@@ -31,7 +31,8 @@ import {clientVersion,maintenanceNote,profileBackups,updatePage} from './release
 
 import {guardFrames} from './frame-guard.js'
 import {frameChannel,supportsFrames} from './frame-channel.js'
-import {packInput} from './input-wire.js'
+import {packInput,controlStream} from './input-wire.js'
+import {showPing} from './ping.js'
 import {frameLog,monitor} from './frame-log.js'
 const trace=frameLog()
 let interrupted=false,resumeMenu
@@ -198,6 +199,7 @@ function showMenu(reason=''){
   document.exitPointerLock?.()
   exitScreen(document)
   joining=room=me=null
+  showPing($('ping'),undefined,'未連線')
   syncPark()
   if(invite){
     invite=null
@@ -419,6 +421,10 @@ async function prepare(ready,second=false){
   connect(ready)
 }
 function retry(socket){
+  if(room){
+    room.ping=view.ping=undefined
+    showPing($('ping'),undefined,'重連中')
+  }
   trace.mark('retry',backoff)
   if(++backoff>5){ws=null;showMenu('連線中斷，請重新加入');return}
   const line='正在重新連線… '+backoff+'/5'
@@ -459,12 +465,12 @@ function connect(ready){
     }
     socket.joinSent=true
     const request=info?.ticket?{...joining,siteTicket:info.ticket}:joining
-    send(guest?{...request,inputPack:1,frameZip:compressedFrames?1:undefined}:request)
+    send(guest?{...request,inputPack:1,repeatInput:1,...(compressedFrames&&{frameZip:1,quickFrame:1})}:request)
   }
   function receive(data){
     if(ws!==socket)return
     const beginDecode=performance.now()
-    const msg=JSON.parse(data)
+    const msg=typeof data==='string'?JSON.parse(data):data
     if(msg.type==='draining'){
       if(!draining){
         draining=updating=true
@@ -486,7 +492,12 @@ function connect(ready){
       if(updating)verify(true)
       return
     }
-    if(msg.type==='pong'&&room){room.ping=Math.round(performance.now()-msg.stamp);trace.mark('pong',room.ping);return}
+    if(msg.type==='pong'&&room){
+      room.ping=view.ping=Math.round(performance.now()-msg.stamp)
+      showPing($('ping'),room.ping)
+      trace.mark('pong',room.ping)
+      return
+    }
     if(msg.type==='left')return left(socket,msg)
     if(msg.type==='save-error'){clearTimeout(exitTimer);saveState('retry');return}
     if(msg.type==='receipt'&&!guest&&room?.profile){
@@ -502,6 +513,7 @@ function connect(ready){
     if(msg.type==='welcome'){
       socket.accepted=true
       socket.inputPack=guest&&msg.inputPack===1
+      if(socket.inputPack)socket.pack=msg.repeatInput===1?controlStream():packInput
       lastFrame=performance.now()
       gun.clear()
       view.reloadCue=view.motor=view.draw=null
@@ -510,6 +522,7 @@ function connect(ready){
         for(const k of ['pin','beforeDelivery','beforeLoss','alt','atlas','layers'])msg[k]=room[k]
       }
       room=msg;backoff=0
+      showPing($('ping'))
       view.syncHz=room.syncHz??15
       room.reconnected=!!joining.resume
       joining={...joining,mode:'join',code:room.code,resume:room.resume,profile:!guest&&room.profile}
@@ -642,7 +655,7 @@ setInterval(()=>{
   // Let queued messages drain after a suspended tab or a blocked main thread.
   if(!delayed&&now-lastFrame>7500&&ws?.readyState===1&&ws.accepted)ws.close()
   else send({type:'ping',stamp:now})
-},2000)
+},1000)
 function pulse(el,ms){
   for(const a of el.getAnimations())a.cancel()
   el.animate([{opacity:1},{opacity:0}],{duration:ms})
@@ -1002,7 +1015,7 @@ function input(press=false,safe=false){
       packet.zero=[view.zero.dx,view.zero.dy]
     }
     view.sent=packet.seq
-    send(ws.inputPack?packInput(packet):packet)
+    send(ws.pack?ws.pack(packet):packet)
     if(packet.fire||packet.heavy){
       swingTrigger??=packet.seq
       if(swings.length)swings.at(-1).trigger??=swingTrigger

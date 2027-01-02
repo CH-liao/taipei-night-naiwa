@@ -35,3 +35,43 @@ export function unpackInput(v){
   for(let i=0;i<flags.length;i++)if(present&(1<<i))input[flags[i]]=!!(pressed&(1<<i))
   return input
 }
+
+// Deltas apply only to consecutive ordinary samples on one ordered socket.
+// Even when controls match, send the timestamp and sequence at full rate.
+export function controlStream(){
+  let previous
+  return input=>{
+    const shot=input.zero!==undefined&&Array.isArray(input.zero)&&input.zero.length===2&&input.zero.every(Number.isFinite)
+    const packed=packInput(shot?{...input,zero:undefined}:input)
+    const v=packed.type==='i'?packed.v:null
+    const prior=previous
+    previous=shot?null:v
+    if(!v)return input
+    if(shot)return {...packed,zero:input.zero}
+    if(prior&&prior[0]+1===v[0]&&prior.length===v.length){
+      for(let i=1;i<7;i++)if(prior[i]!==v[i])return packed
+      return {type:'r',seq:v[0],walkAt:v[7]}
+    }
+    return packed
+  }
+}
+
+export function readControl(socket,msg){
+  if(msg.type==='r'){
+    const v=socket.sample
+    if(!v||msg.seq!==v[0]+1||!Number.isSafeInteger(msg.seq)||
+      (v.length===8?!Number.isFinite(msg.walkAt):msg.walkAt!==undefined))return null
+    v[0]=msg.seq
+    if(v.length===8)v[7]=msg.walkAt
+    return unpackInput(v)
+  }
+  socket.sample=null
+  if(msg.type!=='i')return msg
+  const input=unpackInput(msg.v)
+  if(!input)return null
+  if(msg.zero!==undefined){
+    if(!Array.isArray(msg.zero)||msg.zero.length!==2||!msg.zero.every(Number.isFinite))return null
+    input.zero=msg.zero
+  }else socket.sample=msg.v
+  return input
+}

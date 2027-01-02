@@ -131,7 +131,9 @@ export function prediction(pos){
     if(reset||!p.hp||p.vehicle||p.bail||prior!==special||
       !p.airborne&&!special&&Math.abs(target.y-pos.y)>2.4)return resetTo(target)
     if(special)return
-    const aligned=timed&&Number.isFinite(p.walkTime)&&Math.abs(now-p.walkTime)<500
+    // A burst may acknowledge the newest input before the simulation has
+    // consumed its duration. Retire inputs on the consumed clock in that case.
+    const aligned=timed&&Number.isFinite(p.walkTime)&&Math.abs(now-p.walkTime)<1000
     while(sent.length>1&&sent[1].input.seq<=p.ack&&(!aligned||sent[1].now<=p.walkTime))sent.shift()
     // A descending snapshot may still describe the previous arc. An
     // acknowledged but queued press isn't a rejected takeoff.
@@ -142,9 +144,7 @@ export function prediction(pos){
       // Before the first acknowledged press the snapshot can still show a
       // stationary character. Replay from the press, not from the stale stop.
       if(haveAck&&!aligned&&!p.speed&&!p.airborne&&!p.rollLeft)blocked=sent[0].input
-      // Up to 500 ms of acknowledged history accommodates a 300 ms RTT
-      // plus jitter. The separate 300 ms no-packet stop below still applies.
-      const begin=Math.max(haveAck?acknowledgedAt(p,tick):sent[0].now,now-500)
+      const begin=Math.max(haveAck?acknowledgedAt(p,tick):sent[0].now,now-(aligned?1000:500))
       replayed=sent[0].input
       if(timed&&p.speed&&begin>now){
         // A LAN acknowledgement can be part of a step ahead of this frame.
@@ -174,7 +174,12 @@ export function prediction(pos){
     pos.stunned=target.stunned
     // The target is at packet arrival. The rendered position is still at
     // the previous frame. Resolve that overlap once in frame(), below.
-    if(Math.hypot(pos.x-target.x,pos.z-target.z)>3.6)return resetTo(target)
+    // Several old snapshots can arrive before a single render. A hard reset
+    // here used to erase the replay queue in the middle of a sprint. Keep
+    // ordinary grounded corrections on the swept path. Warps, new lives,
+    // seats and support changes already took the explicit reset above.
+    const grounded=timed&&!p.airborne&&!pos.airborne&&!p.rollLeft&&!p.stunned
+    if(Math.hypot(pos.x-target.x,pos.z-target.z)>(grounded?12:3.6))return resetTo(target)
     if(!pending){
       vertical=target
     }
@@ -223,7 +228,7 @@ export function prediction(pos){
       pos.vy=p.vy
       return
     }
-    const active=now-last<300
+    const active=now-last<(timed&&!pos.airborne&&!p.airborne&&!p.stunned&&!pos.rollLeft?420:300)
     const edge=press||(c.jump&&!held?sequence+1:0)
     if(!active||pos.airborne&&pos.vy>=0||!edge&&now>queueUntil)queued=0
     else if(edge&&pos.airborne){
@@ -257,6 +262,7 @@ export function prediction(pos){
     const error=Math.hypot(dx,dz),moving=active&&(c.x||c.z)
     const rate=(moving?4.4:7.5)+8*Math.min(1,Math.max(0,error-.35))
     let k=1-Math.exp(-rate*dt)
+    if(timed&&error>.25&&!pos.airborne&&!p.airborne)k=Math.min(k,3.2*dt/error)
     if(moving&&dx*c.x+dz*c.z<0){
       const speed=c.crouch?2.2:c.aim?2.7:c.sprint?sprintSpeed:4.5
       k=Math.min(k,speed*.58*dt/error)
