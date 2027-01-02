@@ -3,7 +3,7 @@ export const maintenanceNote='維護模式 · 新增的 15 款裝備與車行交
 // The loaded document and the executing bundle must both match the server.
 // The unversioned local benchmark builds deliberately have neither marker.
 export function clientVersion(script,page,mode,request=()=>fetch('/version',{
-  cache:'no-store',signal:AbortSignal.timeout(6000)
+  cache:'no-store',priority:'high',signal:AbortSignal.timeout(12000)
 })){
   const enabled=!!(script||page),recovery=mode==='1'
   const matches=info=>!enabled||!!script&&script===page&&info?.release===script&&
@@ -13,6 +13,7 @@ export function clientVersion(script,page,mode,request=()=>fetch('/version',{
     if(!enabled)return Promise.resolve(null)
     if(pending)return pending
     if(!force&&Date.now()-stamp<1200)return Promise.resolve(last)
+    stamp=-Infinity
     // Coalesce pageshow + visibilitychange + a click on the join button.
     pending=(async()=>{
       const response=await request()

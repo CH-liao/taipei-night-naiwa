@@ -1,6 +1,7 @@
 import {releaseSummon} from './summon-system.js'
 import { WebSocketServer, WebSocket } from 'ws'
 import { randomBytes,randomInt } from 'node:crypto'
+import {gzipSync} from 'node:zlib'
 import { World } from './sim.js'
 import { command,runJobs } from './missions.js'
 import { broadcastHz,delta,indexFrame,sendAt,stepSeconds,wireNumber } from './public/sync.js'
@@ -65,16 +66,21 @@ function broadcast(room,now,stats){
     // peer leaves. Both representations build on the exact same baseline.
     let compactKit=s.packed
     for(const ws of s.clients)if(ws.sync!==3){compactKit=false;break}
-    let full,update
+    // Compress only public world snapshots. Never mix credentials, chat
+    // commands, receipts or resume tokens into the compression stream.
+    let full,update,smallFull,smallUpdate
     for(const ws of s.clients){
       if(ws.readyState!==WebSocket.OPEN)continue
       if(ws.bufferedAmount>256*1024){ws.ready=false;continue}
       if(!ws.ready){
         full??=encodeFrame({...state,...meta,...lobby,full:true})
-        ws.send(full,textFrame);ws.ready=true
+        if(ws.frameZip)ws.send(smallFull??=gzipSync(full,{level:1}))
+        else ws.send(full,textFrame)
+        ws.ready=true
       }else{
         update??=encodeFrame({...delta(state,s.previous,steps,s.packed,current,compactKit),...meta})
-        ws.send(update,textFrame)
+        if(ws.frameZip&&update.length>=640)ws.send(smallUpdate??=gzipSync(update,{level:1}))
+        else ws.send(update,textFrame)
       }
     }
     s.previous=current
@@ -332,6 +338,7 @@ export function multiplayer(server,profiles,{airportRandom,syncHz,pressure=new S
         member.ws=ws
         ws.member=member
         ws.room=room
+        ws.frameZip=msg.frameZip===1&&msg.sync===3&&!profile
         stats?.join(ws,msg.siteTicket,resume)
         ws.sync=msg.sync===3?3:msg.sync===2?2:1
         ws.stream=room.streams[ws.sync>1?1:0]

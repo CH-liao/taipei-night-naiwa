@@ -30,6 +30,7 @@ import {gunPreview,firearm} from './gun-preview.js'
 import {clientVersion,maintenanceNote,profileBackups,updatePage} from './release.js'
 
 import {guardFrames} from './frame-guard.js'
+import {frameChannel,supportsFrames} from './frame-channel.js'
 import {frameLog,monitor} from './frame-log.js'
 const trace=frameLog()
 let interrupted=false,resumeMenu
@@ -259,15 +260,32 @@ function outdated(info){
   error.textContent='有新版本，將自動更新並返回主選單。'
   setTimeout(()=>location.replace(next),1250)
 }
+const versionWarning='暫時無法確認遊戲版本，正在自動重試…'
+let checkTimer,checkFailures=0
+function scheduleCheck(){
+  if(checkTimer||document.hidden||room||joining||leaving||refreshing||unconfirmed)return
+  const delay=min(30000,1200*2**min(checkFailures++,5))
+  checkTimer=setTimeout(()=>{
+    checkTimer=null
+    if(!document.hidden&&!room&&!joining&&!leaving&&!refreshing&&!unconfirmed)verify(true)
+  },delay)
+}
 async function verify(force=false){
   if(!version.enabled)return true
   let info
   try{info=await version.check(force)}
   catch{
     status.textContent='等候伺服器';status.style.setProperty('--light','#ffb26b')
-    if(!room&&!unconfirmed&&!refreshing)error.textContent='無法確認遊戲版本，請稍後重試。'
+    if(!room&&!joining&&!unconfirmed&&!refreshing){
+      if(!error.textContent)error.textContent=versionWarning
+      scheduleCheck()
+    }
     return false
   }
+  clearTimeout(checkTimer)
+  checkTimer=null
+  checkFailures=0
+  if(error.textContent===versionWarning)error.textContent=''
   status.textContent='伺服器在線';status.style.setProperty('--light','#69ffd0')
   if(!version.matches(info)){outdated(info);return false}
   // A restart can bring back exactly the same build. Only a successful
@@ -290,6 +308,7 @@ async function verify(force=false){
 if(version.enabled){
   const wake=force=>{if(!document.hidden&&!leaving&&!refreshing&&!unconfirmed)verify(force)}
   window.addEventListener('pageshow',e=>wake(e.persisted))
+  window.addEventListener('online',()=>wake(true))
   document.addEventListener('visibilitychange',()=>wake(true))
   setInterval(()=>{if(!room&&!joining)wake()},180000)
   wake()
@@ -377,14 +396,22 @@ function start(mode,code){
     })
   }else prepare(ready)
 }
-async function prepare(ready){
+async function prepare(ready,second=false){
   const attempt=joining
   if(version.enabled){
     const ok=await verify(true)
     if(!attempt||joining!==attempt||updating||leaving)return
     if(!ok){
       if(room)retry(ws)
-      else showMenu('無法確認遊戲版本，請稍後重試。')
+      else if(!second){
+        error.textContent='正在重新確認遊戲版本…'
+        setTimeout(()=>{
+          if(joining===attempt&&!updating&&!leaving&&!unconfirmed)prepare(ready,true)
+        },1200)
+      }else{
+        showMenu(versionWarning)
+        scheduleCheck()
+      }
       return
     }
   }
@@ -412,6 +439,7 @@ async function left(socket,msg){
     setTimeout(()=>{if(updating&&!refreshing&&!document.hidden)verify(true)},15000)
   }
 }
+let compressedFrames=guest&&supportsFrames()
 function connect(ready){
   const identity=lobbyIdentity&&lobbyIdentity.then(()=>siteRequest('ticket'))
   const socket=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play')
@@ -429,9 +457,10 @@ function connect(ready){
       if(prior.warning)error.textContent=$('banner').textContent=socket.warning=prior.warning
     }
     socket.joinSent=true
-    send(info?.ticket?{...joining,siteTicket:info.ticket}:joining)
+    const request=info?.ticket?{...joining,siteTicket:info.ticket}:joining
+    send(compressedFrames?{...request,frameZip:1}:request)
   }
-  socket.onmessage=({data})=>{
+  function receive(data){
     if(ws!==socket)return
     const beginDecode=performance.now()
     const msg=JSON.parse(data)
@@ -471,6 +500,7 @@ function connect(ready){
     }
     if(msg.type==='welcome'){
       socket.accepted=true
+      lastFrame=performance.now()
       gun.clear()
       view.reloadCue=view.motor=view.draw=null
       view.flash=view.gun=null
@@ -599,6 +629,8 @@ function connect(ready){
     releaseControl()
     retry(socket)
   }
+  if(compressedFrames)frameChannel(socket,receive,()=>{compressedFrames=false})
+  else socket.onmessage=event=>receive(event.data)
 }
 let checkedAt=performance.now()
 setInterval(()=>{
@@ -606,7 +638,7 @@ setInterval(()=>{
   checkedAt=now
   if(!me||leaving)return
   // Let queued messages drain after a suspended tab or a blocked main thread.
-  if(!delayed&&now-lastFrame>7500&&ws?.readyState===1)ws.close()
+  if(!delayed&&now-lastFrame>7500&&ws?.readyState===1&&ws.accepted)ws.close()
   else send({type:'ping',stamp:now})
 },2000)
 function pulse(el,ms){

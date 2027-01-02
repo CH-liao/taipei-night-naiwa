@@ -4,7 +4,7 @@ import {visitorOrigin} from './transport.js'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import {join} from 'node:path'
-import { gzipSync } from 'node:zlib'
+import { gzipSync,brotliCompressSync,constants } from 'node:zlib'
 import { accounts } from './profiles.js'
 import { multiplayer } from './network.js'
 import { securityHeaders,visitorRequest } from './transport.js'
@@ -24,7 +24,22 @@ for (const [file, type] of Object.entries({
   const hash=digest(data)
   if(hash!==manifest.files[file]||(file===intro&&file!=='intro.'+hash+'.mp4'))throw Error('Stale build asset '+file)
   if(file==='index.html'&&recovery)data=Buffer.from(data.toString().replace('name="tn-recovery" content="0"','name="tn-recovery" content="1"'))
-  files.set('/'+file, {type,data,etag:'"'+hash+'"',gzip:file===intro?null:gzipSync(data)})
+  // Compress once at startup, never on the simulation clock or on a cache miss.
+  const br=file===intro?null:brotliCompressSync(data,{params:{
+    [constants.BROTLI_PARAM_MODE]:constants.BROTLI_MODE_TEXT,
+    [constants.BROTLI_PARAM_QUALITY]:6
+  }})
+  files.set('/'+file, {type,data,etag:'"'+hash+'"',br,gzip:file===intro?null:gzipSync(data)})
+}
+
+function encoding(header=''){
+  let br=0,gzip=0
+  for(const part of header.split(',')){
+    const [name,q='1']=part.trim().toLowerCase().split(/\s*;\s*q\s*=\s*/)
+    if(name==='br')br=Number(q)
+    if(name==='gzip')gzip=Number(q)
+  }
+  return br>0&&br>=gzip?'br':gzip>0?'gzip':null
 }
 
 function unchanged(req,res,etag){
@@ -114,14 +129,16 @@ const server = createServer({headersTimeout:10000,requestTimeout:15000,maxHeader
     res.writeHead(200,{'Content-Type':file.type,'Cache-Control':'no-store'})
     return res.end(path==='/game.js'?staleModule:'')
   }
-  const zip = /\bgzip\b/.test(req.headers['accept-encoding'])
+  const zip=encoding(req.headers['accept-encoding'])
   res.setHeader('Content-Type',file.type+'; charset=utf-8')
   res.setHeader('Vary','Accept-Encoding')
-  // Always validate the current release before reusing script or CSS bytes.
-  // HTML can carry profile cookies and a dynamic recovery flag.
+  // Only exact release URLs are immutable. HTML, status, version and stale
+  // module recovery must always reach the origin.
+  if(file.type!=='text/html'&&query==='v='+release)
+    res.setHeader('Cache-Control','public, max-age=31536000, immutable')
   if(file.type!=='text/html'&&unchanged(req,res,'W/'+file.etag))return res.writeHead(304).end()
-  if(zip) res.setHeader('Content-Encoding','gzip')
-  const body=zip?file.gzip:file.data
+  if(zip) res.setHeader('Content-Encoding',zip)
+  const body=zip?file[zip]:file.data
   res.setHeader('Content-Length',body.length)
   res.end(req.method==='HEAD'?undefined:body)
 })

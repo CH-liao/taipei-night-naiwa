@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {spawn,spawnSync} from 'node:child_process'
 import {once} from 'node:events'
 import {get} from 'node:http'
+import {brotliDecompressSync,gunzipSync} from 'node:zlib'
 import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,sep} from 'node:path'
@@ -97,7 +98,17 @@ test('the built server serves a verified same-origin clip and validates cached c
       const current=await request(port,url,{'Accept-Encoding':'gzip'})
       assert.equal(current.status,200)
       assert.equal(current.headers['content-encoding'],'gzip')
-      assert.equal(current.headers['cache-control'],'no-cache')
+      assert.equal(current.headers['cache-control'],'public, max-age=31536000, immutable')
+      const br=await request(port,url,{'Accept-Encoding':'gzip, br'})
+      assert.equal(br.headers['content-encoding'],'br')
+      assert.equal(br.headers.vary,'Accept-Encoding')
+      const plain=await request(port,path)
+      assert.equal(plain.headers['cache-control'],'no-cache')
+      assert.deepEqual(brotliDecompressSync(br.body),plain.body)
+      assert.deepEqual(gunzipSync(current.body),plain.body)
+      if(path==='/game.js')assert.ok(br.body.length<current.body.length)
+      const blocked=await request(port,url,{'Accept-Encoding':'br;q=0, gzip;q=0'},'HEAD')
+      assert.equal(blocked.headers['content-encoding'],undefined)
       const validator={'If-None-Match':current.headers.etag}
       assert.equal((await request(port,url,validator)).status,304)
       const stale=await request(port,path+'?v=old',validator)

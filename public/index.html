@@ -8,6 +8,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
 <link rel="modulepreload" href="/game.js" fetchpriority="high">
+<link rel="preload" href="/intro.js" as="script">
 </head>
 <body>
 <canvas id="world" tabindex="0" aria-label="台北城市 3D 遊戲"></canvas>
@@ -25,6 +26,7 @@
       <button id="quick" class="primary">快速加入<span data-icon="arrow"></span></button>
       <div class="row"><button id="join"><span data-icon="hash"></span>輸入房號</button></div>
       <label class="homeQuality qualityChoice" hidden>畫質<select id="menuQuality" autocomplete="off"></select></label>
+      <label class="introPreference"><input type="checkbox" id="skipIntro" autocomplete="off">下次略過片頭</label>
     </div>
     <div id="error" role="alert"></div>
   </section>

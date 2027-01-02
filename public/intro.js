@@ -34,6 +34,13 @@
     applyQuality?.(quality.value)
   }
   const recoveryKey='tn-intro-return'
+  const skipIntro=get('skipIntro')
+  if(skipIntro){
+    try{skipIntro.checked=localStorage.getItem('tn-skip-intro')==='1'}catch{}
+    skipIntro.onchange=()=>{
+      try{localStorage.setItem('tn-skip-intro',skipIntro.checked?'1':'0')}catch{}
+    }
+  }
   function rememberReturn(){
     try{sessionStorage.setItem(recoveryKey,String(Date.now()))}catch{}
   }
@@ -109,6 +116,7 @@
 
   function skipMedia(video){
     if(returning())return 'return'
+    if(skipIntro?.checked)return 'preference'
     if(probe?.disable)return 'disabled'
     if(!video.canPlayType?.('video/mp4; codecs="avc1.64002A, mp4a.40.2"'))return 'unsupported'
   }
@@ -213,7 +221,6 @@
       report(100)
       playButton.hidden=true
       video.classList.add('playing')
-      skipButton.hidden=false
       clearTimeout(graphicsTimer)
       resumeGraphics()
       lastProgress=now()
@@ -272,6 +279,8 @@
         monitor=setInterval(check,250)
         if(!requested){
           requested=true
+          // A slow or stalled first range must never trap the player here.
+          skipButton.hidden=false
           dialog.showModal()
           mark('requestedMs',lastProgress)
           video.preload='auto'
@@ -292,8 +301,8 @@
     })
     on(playButton,'click',start)
     for(const event of ['loadedmetadata','loadeddata','progress','canplay','canplaythrough'])on(video,event,loading)
-    on(skipButton,'click',()=>{if(firstFrame)intro.stop('skip')})
-    on(dialog,'cancel',e=>{e.preventDefault();if(firstFrame)intro.stop('skip')})
+    on(skipButton,'click',stop('skip'))
+    on(dialog,'cancel',e=>{e.preventDefault();intro.stop('skip')})
     on(window,'blur',()=>setMuted(true))
     on(window,'pagehide',stop('pagehide'))
     on(document,'visibilitychange',syncPlayback)

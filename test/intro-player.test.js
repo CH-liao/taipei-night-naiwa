@@ -27,6 +27,7 @@ function start({init=300,prefs={},network={},hidden=false,prerendering=false,red
     elements[id]=element()
   }
   elements.options={content:element()}
+  elements.skipIntro=element()
   elements.introSkip.hidden=elements.filmPlay.hidden=elements.bootRetry.hidden=true
   const home=elements.bootStatus.parentElement=element()
   const window=Object.assign(element(),{matchMedia:()=>({matches:reduced}),__TN_INTRO_METRICS__:probe})
@@ -392,7 +393,7 @@ test('protect the six live blends, never block on a paused or skipped film',()=>
   assert.equal(intro.transitioning,false)
 })
 
-test('the loader survives reduced motion and only a presented frame enables skip',()=>{
+test('the loader survives reduced motion and permits skipping a stalled first range',()=>{
   assert.match(html,/id="introSkip"[^>]*hidden/)
   assert.match(read('style.css'),/filmLoader::before\{[^}]*animation:filmLoad [^}]*infinite/)
   assert.doesNotMatch(read('style.css'),/filmLoader::before\{[^}]*animation:none/)
@@ -409,14 +410,30 @@ test('the loader survives reduced motion and only a presented frame enables skip
     assert.equal(filmPercent.textContent,filmProgress.value+'%')
   }
   p.video.dispatchEvent(new Event('playing'))
-  assert.ok(introSkip.hidden)
-  intro.dispatchEvent(new Event('cancel'))
-  assert.equal(p.intro.active,true)
+  assert.equal(introSkip.hidden,false)
   p.firstFrame()
   assert.equal(filmProgress.value,100)
   assert.equal(introSkip.hidden,false)
   introSkip.dispatchEvent(new Event('click'))
   p.released('skip')
+  const early=start()
+  early.elements.intro.dispatchEvent(new Event('cancel',{cancelable:true}))
+  early.released('skip')
+})
+test('the optional fast return skips all media traffic and is reversible',()=>{
+  const persistent=new Map()
+  const a=start({persistent})
+  a.elements.skipIntro.checked=true
+  a.elements.skipIntro.onchange()
+  a.intro.stop()
+  const b=start({persistent})
+  assert.equal(b.probe.reason,'preference')
+  assert.equal(b.video.src,undefined)
+  b.elements.skipIntro.checked=false
+  b.elements.skipIntro.onchange()
+  const c=start({persistent})
+  assert.ok(c.video.src)
+  c.intro.stop()
 })
 
 test('a cold graphics build never gates, skips or restarts the film',async()=>{

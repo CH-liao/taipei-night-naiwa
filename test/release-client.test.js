@@ -86,7 +86,7 @@ function session({query='',version=current,db=storage(),page=release,locks}={}){
   const packets=[],timers=[],sockets=[],intervals=[],messages=[],requests=[],redirects=[]
   const window=new EventTarget(),nodes=new Map()
   const node=()=>Object.assign(new EventTarget(),{
-    focus:noop,setAttribute:noop,replaceChildren:noop,style:{setProperty:noop},
+    focus:noop,setAttribute:noop,replaceChildren:noop,parentElement:{append:noop},style:{setProperty:noop},
     firstChild:{},ownerDocument:document,hidden:true,querySelector:node,querySelectorAll:()=>[],close(){this.open=false}
   })
   const $=name=>{
@@ -95,6 +95,7 @@ function session({query='',version=current,db=storage(),page=release,locks}={}){
   }
   const record={info:version,fullscreen:0}
   const document=Object.assign(new EventTarget(),{
+    createElement:node,
     querySelectorAll:()=>[],querySelector:q=>({content:q.includes('tn-release')?page:version.recovery?'1':'0'}),
     documentElement:{requestFullscreen(){record.fullscreen++}},
     exitPointerLock(){document.pointerLockElement=null}
@@ -138,6 +139,37 @@ function session({query='',version=current,db=storage(),page=release,locks}={}){
   return Object.assign(record,{$,window,document,db,requests,packets,redirects,messages,sockets,intervals,
     join,welcome,run:ms=>timers.filter(t=>t.ms===ms).map(t=>t.fn())})
 }
+
+test('a transient version outage retries in the lobby and clears only its own warning',async()=>{
+  const page=session()
+  await flush()
+  page.info=null
+  page.window.dispatchEvent(new Event('online'))
+  await flush()
+  assert.match(page.$('error').textContent,/自動重試/)
+  page.info=current
+  page.run(1200)
+  await flush()
+  assert.equal(page.$('error').textContent,'')
+  assert.equal(page.$('server').textContent,'伺服器在線')
+  assert.equal(page.sockets.length,0)
+  page.$('error').textContent='其他訊息'
+  page.window.dispatchEvent(new Event('online'))
+  await flush()
+  assert.equal(page.$('error').textContent,'其他訊息')
+})
+
+test('one failed join check recovers without duplicating the socket',async()=>{
+  const page=session()
+  await flush()
+  page.info=null
+  await page.join()
+  assert.equal(page.sockets.length,0)
+  page.info=current
+  page.run(1200)
+  await flush()
+  assert.equal(page.sockets.length,1)
+})
 
 test('first click keeps fullscreen and fresh joins send one receipt plus exact release and mode',async()=>{
   const db=storage({'tn-save':'old',[key]:JSON.stringify({rev:3,receipt:'a'.repeat(1700)})})
