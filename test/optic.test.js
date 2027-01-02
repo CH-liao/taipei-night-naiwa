@@ -4,7 +4,8 @@ import {PerspectiveCamera,Vector3} from 'three'
 import {aimSight,followCamera} from '../public/camera.js'
 import {lookControl} from '../public/look.js'
 import {World} from '../sim.js'
-import {contactRange} from '../public/rules.js'
+import {contactRange,weapons} from '../public/rules.js'
+import {barrierTrace} from '../public/shot-path.js'
 
 const yaw=Math.PI
 function fixture(wpn=2,aim=false,firstPerson=false,shoulder=1){
@@ -30,7 +31,9 @@ for(const first of [false,true])for(const side of [-1,1])for(const [k,ads] of [[
     for(let i=0;i<=80;i++){
       w.vehicles=[{id:'c',kind:'sedan',x:i/10-4,y:0,z:125,yaw:Math.PI/2,hp:220,seats:[]}]
       const {rig,cross,point,bore,blocked}=target()
-      const hit=w.trace(p,rig.origin,bore,contactRange(k))
+      // The server resolves rifle drop and cover, not one straight ray.
+      const hit=barrierTrace(k,rig.origin,bore,contactRange(k),
+        (o,d,l)=>w.trace(p,o,d,l),w.debris,weapons[k].damage)
       if(hit.target)intercepted++
       assert.ok(start.cross.distanceTo(cross)<1e-7&&ref.distanceTo(landmark())<1e-7)
       assert.ok(point.clone().unproject(camera).distanceTo(hit.end)<1e-6)

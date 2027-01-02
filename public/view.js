@@ -59,7 +59,7 @@ import {person,objectModel,warmProtection} from './people.js'
 import {previewGuide,throwEffects} from './throwables.js'
 import {sound,spatial,footstep} from './sfx.js'
 import {impactImpulse,impactOffset} from './impact-feedback.js'
-import {shotCue,reaction,swingAge,recoilMotion,recoilBurst,recoilSide} from './feedback.js'
+import {shotCue,reaction,swingAge,recoilMotion,recoilBurst,recoilSide,recoilRise,blastPunch} from './feedback.js'
 import {ejectsShell,nearMiss,scarNormal,shellStep} from './feedback.js'
 import {tracks} from './tracks.js'
 import {seatPose,spiderOrigin,vehiclePose,traceWall,roadSpecs as vehicleStats,craftSpecs as craftStats,lockPoint,rollLift,isThrowable,weapons} from './rules.js'
@@ -920,7 +920,7 @@ function* assembleView(canvas,options){
       if(e.type==='boom'&&!options.steady&&dist<8){
         bore.set(me.x-e.x,me.y+1-e.y,me.z-e.z)
         const distance=bore.length()
-        if(distance<8&&traceWall(e,bore.normalize())>=distance)punch=max(punch,(1-distance/8)*1.04)
+        if(distance<8&&traceWall(e,bore.normalize())>=distance)punch=max(punch,blastPunch(distance,me))
       }
       return
     }
@@ -1251,7 +1251,7 @@ function* assembleView(canvas,options){
         if(kick&&burst){
           const support=me.crouch?.54:aim?.76:1
           camera.rotateY(kick*recoilSide(me.weapon,burst)*support)
-          kick*=1+burst*.094*support
+          kick*=1+recoilRise(me.weapon,burst)*support
         }
         camera.rotateX(kick)
         if(impactKick&&!view.photo){

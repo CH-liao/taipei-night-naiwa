@@ -99,15 +99,26 @@ export const reaction={point:'laugh',laugh:'laugh',cheer:'laugh',tilt:'curious',
 export function recoilBurst(previous,age,same,rounds=1){
   return Math.min(6,(same&&age<.24?previous*Math.exp(-age*3.4)+1:0)+rounds-1)
 }
+// Independent fractions of the original camera impulse. The gun rig keeps
+// its full animation. Both burst terms below receive the scaled first kick.
+const lift=.25,drift=.10,climb=.15
 export function recoilSide(weapon,burst){
-  return Math.sin(burst*1.72+weapon*.63)*Math.min(.29,burst*.083)
+  const side=Math.sin(burst*1.72+weapon*.63)*Math.min(.29,burst*.083)
+  return isLauncher(weapon)?side:side*(drift/lift)
+}
+export function recoilRise(weapon,burst){
+  return burst*.094*(isLauncher(weapon)?1:climb/lift)
+}
+export function blastPunch(distance,me){
+  const armed=(!me.vehicle||me.rideGun)&&isGun(me.weapon)&&!isLauncher(me.weapon)
+  return (1-distance/8)*1.04*(armed?.40:1)
 }
 // One confirmed impulse per trigger. The reticle stays on the projected bore axis.
 export function recoilMotion(weapon,age,aim){
   const tau=[0,0,.051,.028,.075,.045,.087,0][baseOf(weapon)]
   if(!tau||age<0||age>.68)return 0
   const t=age/tau
-  return recoil[weapon]*t*Math.exp(1-t)*(aim?(isSniper(weapon)?.22:.46):.75)
+  return recoil[weapon]*t*Math.exp(1-t)*(aim?(isSniper(weapon)?.22:.46):.75)*(isLauncher(weapon)?1:lift)
 }
 export function killDetails(e){
   const self=e.by!=null&&e.by===e.id,opponent=!!e.by&&!self

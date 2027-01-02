@@ -216,7 +216,11 @@ test('bottle ignites on contact, damage ticks stop after escape and do not count
   assert.equal(q.hp,final)
   assert.equal(w.projectiles.length,0)
   assert.equal(w.events.filter(e=>e.type==='flame').length,1)
-  assert.equal(p._.rounds.length,0)
+  const throws=w.events.filter(e=>e.type==='shot'&&e.id===p.id)
+  assert.equal(throws.length,1)
+  assert.equal(throws[0].weapon,23)
+  assert.ok(throws[0].projectile)
+  assert.equal(throws[0].seq,undefined)
 })
 
 test('all four melee weapons have contact-only feedback, water and timber have distinct surface cues',()=>{

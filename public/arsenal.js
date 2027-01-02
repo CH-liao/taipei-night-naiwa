@@ -126,5 +126,9 @@ export function dispersion(p,k,aimed,extra=false){
   const w=weapons[k]
   if(aimed&&!extra)return 0
   const movement=Math.min(1,(p.speed||0)/7.5)
-  return w.spread*(p.airborne?1.38:1+movement*.29)*(p.crouch?.82:1)
+  const travel=p.airborne?.38:movement*.29
+  // Keep the shotgun pellet fan and launcher preview independent of hip accuracy.
+  // Movement adds to the cone, so scale the two widths separately.
+  const width=extra||isLauncher(k)?1+travel:.30+.35*travel
+  return w.spread*width*(p.crouch?.82:1)
 }
