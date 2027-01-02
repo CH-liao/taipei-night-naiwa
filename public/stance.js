@@ -588,6 +588,12 @@ export function lowerStance(s,pos,angle,limbs,g=readStride(s),wallGap=s.muzzleGa
       const height=b.clearance-float
       if(b.foot)lockSole(b,pos,angle,g.continuous&&height<.0009&&weight>.3)
       b.y=.0001+height+soleHeight(b,pos,angle,ramp,air)
+      // Visual sole adjustment only. Never translate the actor, camera or
+      // authoritative hit volumes to follow a paving slab or a pier cap.
+      if(b.foot&&s.footLift&&!air&&!s.soak){
+        const x=pos.x+b.x*cos(angle)+b.z*sin(angle),z=pos.z+b.z*cos(angle)-b.x*sin(angle)
+        b.y+=s.footLift(x,pos.y+b.y-.089,z)
+      }
       const span=hypot(b.x-hip.x-b.d*.117,b.z-hip.z-b.hipZ)
       hip.y=min(hip.y,b.y+sqrt(max(0,reach*reach-span*span)))
     }

@@ -34,12 +34,12 @@ export function buildExterior(scene){
     o.updateMatrix()
     mesh.setMatrixAt(mesh.count,o.matrix);mesh.setColorAt(mesh.count++,rgb.setHex(color))
   }
-  function upload(mesh){
+  function upload(mesh,first=0){
     // Submit the live prefix of the instance buffers, not their capacity.
     for(const attribute of [mesh.instanceMatrix,mesh.instanceColor]){
       if(!attribute||!mesh.count)continue
       attribute.clearUpdateRanges()
-      attribute.addUpdateRange(0,mesh.count*attribute.itemSize)
+      attribute.addUpdateRange(first*attribute.itemSize,(mesh.count-first)*attribute.itemSize)
       attribute.needsUpdate=true
     }
   }
@@ -76,8 +76,11 @@ export function buildExterior(scene){
       plate(-width*.24,.37,.41,width*.45,.066,.097,0x835b47,.24)
       return
     }
+    if(f.fitted&&!stage)return
+    if(!f.fitted){
     plate(0,.14,.356,width-.012,.25,.735,stone)
     plate(-width*.5+.078,rise*.5,.175,.136,rise,.35,stone)
+    }
     if(stage){
       const side=(f.index+t.col+t.row)%2?1:-1
       plate(-side*width*.074,.51,.41,width*.816,.066,.053,0x656666,-side*.123)
@@ -106,14 +109,18 @@ export function buildExterior(scene){
     }
   }
   let prev=new Map(),lastX=Infinity,lastZ=Infinity,lastY=Infinity,active=false
-  const seen=new Map()
+  // Reuse the visible tile records while a volley mutates one or two panes.
+  // Dirty ranges only touch the tail containing fractured panels.
+  const intact=[],seen=new Map()
+  let fixed=0
   return (eye,changes,dt)=>{
     if(!eye){
       active=false;chips.count=shell.count=fragments.length=0;prev.clear()
       return
     }
     const {x,y,z}=eye
-    let rebuild=!active||abs(x-lastX)>9||abs(z-lastZ)>9||abs(y-lastY)>9
+    const moved=!active||abs(x-lastX)>9||abs(z-lastZ)>9||abs(y-lastY)>9
+    let rebuild=moved
     if(changes?.size||prev.size){
       seen.clear()
       for(const item of changes?.values()??[]){
@@ -127,7 +134,8 @@ export function buildExterior(scene){
       if(seen.size!==prev.size)rebuild=true
       if(rebuild)prev=new Map(seen)
     }
-    if(rebuild){
+    if(moved){
+      intact.length=0
       lastX=x;lastY=y;lastZ=z;active=true;shell.count=0
       const cx=floor(x/48),cz=floor(z/48)
       for(let i=cx-2;i<=cx+2;i++)for(let j=cz-2;j<=cz+2;j++){
@@ -138,17 +146,55 @@ export function buildExterior(scene){
           const faces=bays(w)
           if(!faces)continue
           for(const f of faces){
+            if(f.fitted)continue
             if((x-f.x)*f.nx+(z-f.z)*f.nz< -12)continue
             const lo=max(0,floor((y-f.bottom-48)/f.rise)),hi=min(f.rows,Math.ceil((y-f.bottom+48)/f.rise))
             for(let r=lo;r<hi;r++)for(let k=0;k<f.columns;k++){
               const t=bay(f,r,k)
               if((t.x-x)**2+(t.z-z)**2>76**2)continue
-              panel(t,prev.get(t.id))
+              intact.push(t)
             }
           }
         }
       }
-      upload(shell)
+    }
+    if(rebuild){
+      // Intact layers and stage visuals are disjoint. Keep stable addresses
+      // for the old downtown ledges, hiding only the newly broken instances.
+      const start=moved?0:fixed
+      if(moved){
+        shell.count=0
+        for(const t of intact){
+          t.slot=shell.count
+          panel(t,0)
+          t.end=shell.count
+        }
+        fixed=shell.count
+      }
+      shell.count=fixed
+      let dirty=start
+      for(const t of intact){
+        const stage=prev.get(t.id)
+        if(!!stage!==!!t.hidden){
+          t.hidden=!!stage
+          dirty=min(dirty,t.slot)
+          if(stage){
+            for(let i=t.slot;i<t.end;i++)shell.instanceMatrix.array.fill(0,i*16,i*16+16)
+          }else{
+            const n=shell.count
+            shell.count=t.slot;panel(t,0);shell.count=n
+          }
+        }
+        if(stage)panel(t,stage)
+      }
+      // Detailed elevations already supply the undamaged wall. Index
+      // only actual breaches instead of rebuilding thousands of empty
+      // records every nine metres on a fast crossing.
+      for(const [id,stage] of prev){
+        const t=atBay(id)
+        if(t?.f.fitted&&abs(t.y-y)<50&&(t.x-x)**2+(t.z-z)**2<=76**2)panel(t,stage)
+      }
+      if(shell.count>dirty)upload(shell,dirty)
     }
     if(!fragments.length){chips.count=0;return}
     chips.count=0

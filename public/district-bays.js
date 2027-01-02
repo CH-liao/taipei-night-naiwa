@@ -699,6 +699,28 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace,shel
           meta.service++
         }
         bay(groundTile,a,floorY+groundH/2,width,groundH,hues[(i+seed)%5])
+        if(main&&!door&&width>4.2){
+          // Recessed display bays. All fixtures stay inside the end piers,
+          // leaving the entire entrance fascia and the walking strip clear.
+          const rail=home?0x694e3b:office?iron:metal
+          const span=width*.66
+          part(a,floorY+.29,span,.16,.22,rail,.051)
+          part(a,floorY+2.17,span,.14,.24,rail,.063)
+          for(const s of [-1,1])part(a+s*(span/2-.039),floorY+1.23,.078,1.86,.16,rail,.053)
+          if(office||airport){
+            part(a,floorY+1.24,.057,1.78,.166,silver,.053)
+            part(a,floorY+1.81,span,.032,.16,silver,.046)
+          }else if(home){
+            for(let t=-2;t<=2;t++)part(a+t*span*.155,floorY+1.5,.036,1.24,.108,rail,.052)
+            part(a,floorY+.88,span,.076,.15,rail,.093)
+          }else{
+            for(let t=-2;t<=2;t++){
+              const pigment=[0xae5133,0xd7ac53,0x347b72,0x567187,0xebe0c5][(block+seed+t+5)%5]
+              part(a+t*span*.18,floorY+.51,span*.145,.29+.07*(t%2),.12,pigment,.046)
+            }
+            part(a,floorY+2.078,span*.91,.032,.056,shop%2?0xffd49b:0xc6eef6,.137,light)
+          }
+        }
         if(door&&main){
           // Lead from each independent threshold towards its own pavement.
           // Sample both sides on the mountain to avoid a floating flat ramp.
@@ -721,10 +743,17 @@ export function districtBays({box,light,quad,group,shared,detail,sign,brace,shel
                 (x,z)=>terrain(x,z)-.006,lodge?0x735346:0xc3b48d)
             }
           }
-          const scale=office||airport?.775:home?.887:.889
-          const headerW=min(width*.75,groundH*1.54)
-          bay(100+plan.name,a,floorY+groundH*scale,headerW,headerW*.125,0xffffff,-.106)
-          bay(200+plan.number,a-width*.286,floorY+1.572,.416,.416,0xffffff,-.15)
+          // Project the complete fascia past the deepest trim, without
+          // moving the wall or putting a sign inside the playable doorway.
+          const headerW=min(width*.733,groundH*1.42)
+          const fascia=office||cinema?1.235:home?.702:.632
+          const centre=floorY+groundH*(office?.792:cinema?.887:.863)
+          const high=headerW*.125
+          part(a,centre,headerW+.14,high+.104,fascia+.04,metal,fascia*.5-.013,box)
+          part(a,centre-high*.5-.048,headerW+.19,.037,.077,0xe3b878,fascia,light)
+          bay(100+plan.name,a,centre,headerW,high,0xffffff,-fascia-.033)
+          part(a-width*.286,floorY+1.572,.454,.454,.23,iron,.105,box)
+          bay(200+plan.number,a-width*.286,floorY+1.572,.416,.416,0xffffff,-.231)
           meta.addresses++
         }
         meta.entrances++

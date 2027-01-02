@@ -115,6 +115,18 @@ export function steeringAngle(kind, steer, speed, turn) {
 
 // Resolve tyre braking at each patch. Integrate angular momentum in
 // rad/s and limit the longitudinal reaction by normal load and friction.
+export function brakeAssist(kind,s,speed,hand,turn){
+  // Pressure rises progressively above manoeuvring speed. Preserve a
+  // deliberate turn-in on the parking brake, even on a very fast car.
+  const heavy=s.tracks||s.noTyres||['semi','bus','firetruck','mammoth','excavator','salvo','armored','apc','tractor'].includes(kind)
+  const gain=heavy?.144:s.bike||kind==='bike'?.185:s.performance?.286:kind==='patrol'?.274:kind==='suv'||kind==='buggy'?.224:.245
+  const t=clamp((speed-4)/24,0,1)
+  // Keep the short, narrow city bike's established handbrake travel
+  // during low-speed manoeuvres. Blend in the extra pressure on exit.
+  const ramp=kind==='bike'&&hand?clamp((speed-12)/6,0,1):
+    kind==='spider'||kind==='dragster'?clamp((speed-8)/9,0,1):1
+  return 1+gain*ramp*(.69+.31*t*(2-t))*(hand?1-.84*turn:1-(s.bike||kind==='bike'?.98:.46)*turn)
+}
 export function wheelBrakes(v,s,mass,brake,h,hand){
   const patches=v._?.patches
   if(!patches?.length)return brake
@@ -237,7 +249,9 @@ export function drive(v, input, dt) {
     // Allow the outside tyres to turn while ABS meters brake force.
     const budget=Math.sqrt(1-.68*lateralUse*lateralUse)
     const absGain=wheels&&(hand||service)?1.22+.32*clamp(speed/34,0,1):1
-    const requestedBrake = s.brake*(bike?1.1:1)*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))*min(absGain,max(1,(21.5+.6*max(0,speed-8))/s.brake))
+    const boostBrake=(opposing&&throttle<0||hand||foot)&&water<.5
+      ?brakeAssist(v.kind,s,speed,hand,abs(wheel)):1
+    const requestedBrake = boostBrake*s.brake*(bike?1.1:1)*min(1.28,mu*thermal)*brakeReserve*force*budget*(1+.57*(downforce-1))*min(absGain,max(1,(21.5+.6*max(0,speed-8))/s.brake))
     const braking=hand||opposing||foot
     const reaction=wheelBrakes(v,s,c.mass,braking?requestedBrake:0,h,hand)
     const brake=braking?reaction:requestedBrake
@@ -363,8 +377,12 @@ export function drive(v, input, dt) {
     const grip=(bike&&!hand?1+.14*fast:1)*(1+loaded)*c.grip*(1+c.bend*corner*assist)*(hand?1+.16*min(1,speed/16):c.corner)*combined
     const frontForce = -c.mass * load * grip * bite * (1+balance) * s.frontGrip * tanh(frontSlip * (8.4+corner*2.4))*
       (1-.21*c.ratio*push*(1-.7*corner)/(1+loaded))
+    // With the steering centred, meter rear lock on split-traction
+    // surfaces. Release this assist with the first steering input.
+    const straightStop=hand&&wheels&&!wheel&&!throttle&&!cornering&&!v.broken
+      ?clamp(1-abs(v.steer)*5-abs(v.spin)*.9-abs(v.lateral)*.16,0,1):0
     const rearGrip = s.rearGrip*bite*(1-balance)*(1-.54*rearBias*(1-c.ratio)*push*(v.kit&32768?.67:1))*
-      (hand ? 1 - (bike?.83:v.kind==='rally'?.95:.91) * min(1, speed / 7) : 1)
+      (hand ? 1 - (1-.93*straightStop)*(bike?.83:v.kind==='rally'?.95:.91) * min(1, speed / 7) : 1)
     const rearForce = -c.mass * (1 - load) * grip * tanh(rearSlip * (11.8+2.2*corner)) * rearGrip
     const fx = frontForce * cs
     // The monster truck uses opposite-phase rear steering. Split wheel
@@ -381,7 +399,7 @@ export function drive(v, input, dt) {
     // excess yaw as the body slides, preserving intentional handbrake drift.
     const instability = service ? .52+min(1,abs(v.lateral)/4)*1.6 : opposing ? (foot?1:abs(throttle)) * (2+min(1,abs(v.lateral)/3)*(bike?7:3.5)) : 0
     const damping = 1.05 - .54*corner + instability + (1 - steering) * (3.45 + fast * 3.4) + fast*.86
-    v.spin *= Math.exp(-h * (hand && speed > 5 ? .23 : damping))
+    v.spin *= Math.exp(-h * (hand && speed > 5 ? .23+straightStop*(damping+2) : damping))
     // A deliberate Space + turn gets a quick initial rotation. Feed
     // back measured tyre slip so holding the key sustains a slide
     // instead of winding the body through a half-turn.
@@ -409,7 +427,7 @@ export function drive(v, input, dt) {
     const stabilise=hand?slide*(steer?.52+clamp((9-speed)/4,0,2):2.1):
       (1.1+fast*(bike?4.6:3.2)+corner*1.2)*min(1,mu)*clamp(1-v.slip,0,1)+
       slide*clamp((abs(rearSlip)-.1)*3,0,1)*2.5
-    const settle=wheels&&(service||hand||shifting)?(service?1.8:0)+clamp(1-speed/7,0,1)*12:0
+    const settle=wheels&&(service||hand||shifting)?(service?2.2:0)+clamp(1-speed/7,0,1)*15:0
     v.lateral = (lateral * cos(yaw) - forward * sin(yaw))*Math.exp(-h*(stabilise+settle+exitGrip*7))
     v.speed = clamp(forward * cos(yaw) + lateral * sin(yaw), -min(s.speed * .42, 12), ceiling)
     if(poolAt(v.x,v.z)){

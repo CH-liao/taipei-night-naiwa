@@ -1,3 +1,4 @@
+import {terrain} from './world-regions.js'
 import {landscape} from './district-upgrade.js'
 export const landTint=(x,z)=>x<-1104?0x677c5b:z>=1112&&x< -204?0xcaa878:x<-1080?0x869195:
   x>576&&z>528||x< -576&&z< -480?0x456446:z>1000?0x647f58:z< -1000&&x>200?0x556664:0x686e70
@@ -21,12 +22,23 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
       for(let layer=0;layer<3;layer++){
         const broad=a.seed%4===0
         const radius=h*(broad?[.25,.35,.24][layer]:.245-layer*.043),v=y+h*(broad?.32+layer*.12:.21+.189*layer)
-        const p=[x,v+h*.43,z],points=[]
-        for(let j=0;j<5;j++){
-          const t=a.seed+j*1.256637+layer*.49
-          points.push([x+radius*Math.sin(t),v+Math.sin(j*8)*.29,z+radius*Math.cos(t)])
+        const drift=radius*.12*Math.sin(a.seed*3+layer),points=[],twigs=[]
+        const p=[x+drift,v+h*.43,z+drift*.68]
+        // Broken whorls, uneven branch tips and a shaded underside.
+        for(let j=0;j<10;j++){
+          const t=a.seed+j*Math.PI/5+layer*1.87
+          const r=radius*(j%2?.71:1.1)*(.97+.17*Math.cos(t*3+a.seed))
+          const dx=r*Math.sin(t),dz=r*Math.cos(t)
+          points.push([x+dx,v+h*(.035*Math.sin(j*8+layer)+(j%2?.021:-.036)),z+dz])
+          twigs.push([x+dx*.61+drift,v+h*(.152+.053*Math.sin(t*3)),z+dz*.61])
         }
-        for(let j=0;j<5;j++)tri(points[j],points[(j+1)%5],p,shades[(a.seed+layer+(j%2))%6])
+        for(let j=0;j<10;j++){
+          const k=(j+1)%10,c=shades[(a.seed+layer+j%3)%6]
+          tri(points[j],points[k],twigs[j],c)
+          tri(twigs[j],points[k],twigs[k],shades[(a.seed+j+3)%6])
+          tri(twigs[j],twigs[k],p,c)
+          tri(points[k],points[j],[x,v+h*.061,z],0x193c31)
+        }
       }
       return
     }
@@ -38,16 +50,23 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
       for(let j=1;j<14;j++)detail(x,j*.61,z+4,.97,.075,.12,cream)
       return
     case 'garden':
-      for(const s of sides){
-        box(x+w*.35*s,y+.6,z+d/2+2,w*.25,1.35,2,0x674134)
-        box(x+w*.35*s,y+1.55,z+d/2+2,w*.25,1.05,2.3,0x507d4c)
-        for(let j=0;j<4;j++){
-          const u=x+s*(4+3*j)
-          box(u,y+1.21,z+d/2+4,.16,2.92,.16,0x442923)
-          light(u,y+2.65,z+d/2+4,.7,.56,.7,amber)
+      for(const b of a.beds){
+        const {x:u,y:v,z:t,w:span}=b
+        box(u,v+.48,t,span,1.14,2,0x674134)
+        box(u,v+.98,t,span+.08,.14,2.12,0x976744)
+        for(let i=-2;i<=2;i++){
+          const h=.83+.13*Math.sin(u+i*4)
+          const px=u+i*span*.19
+          box(px,v+1+h*.38,t,span*.21,h*.76,1.94,i%2?0x507d4c:0x446b43)
+          for(let j=-1;j<=1;j++){
+            const leaf=h*(.81+.18*Math.cos(px+j*6.8))
+            round(px+j*span*.036,v+1+leaf*.68,t+j*.55,span*.169,.53,.93,j===1?0x638355:0x557745)
+          }
+          detail(px,v+.47,t+1.01,span*.18,.77,.053,0x885843)
         }
       }
-      box(x,y+.015,z+d/2+4,6,.08,8,0xb99b7c)
+      for(let j=0;j<8;j++)for(let i=-1;i<=1;i++)
+        quad(x+i*2,face+j+.5,1.986,.986,(u,v)=>terrain(u,v)+.018,(j+i)%2?0xb99b7c:0xb19375)
       return
     case 'loading':
       for(let i=-2;i<=2;i++){
@@ -359,7 +378,10 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
   box(x,door+port/2,face+.23,width*.67,port,.41,ink)
   box(x,door+port+.1,face+1,width,.25,2.3,steel)
   light(x,door+port,face+2.12,width-.6,.14,.09,trim)
-  panel(x,door+port+.33+nameH/2,face+.51,Math.min(15,w*.7),nameH,label,0,inn?'gold':'blue')
+  const boardWidth=Math.min(15,w*.7,Math.max(3.6,[...label].length*nameH*1.32))
+  const ledge=part==='loft'?1.19:.55
+  box(x,door+port+.33+nameH/2,face+ledge/2,boardWidth+.19,nameH+.16,ledge,steel)
+  panel(x,door+port+.33+nameH/2,face+ledge+.023,boardWidth,nameH,label,0,inn?'gold':'blue')
   if(inn){
     for(const s of sides){
       incline(x,top+1,z+s*d*.25,w+2,.42,d*.55,0x593835,s*Math.atan(4/d))
@@ -372,6 +394,12 @@ export function frontierArt(a,{box,light,detail,beam,round,arc,incline,panel,qua
         detail(u,door+port-1.4,face+.9,.45,.12,.39,ink)
       }
       for(let i=1;i<=4;i++)detail(x+s*i*.64,door+port*.46,face+.47,.095,port*.89,.097,0x835338)
+    }
+    // Lower timber lattice with a central door split and brass pulls.
+    for(const s of sides){
+      for(let j=0;j<8;j++)detail(x+s*(.26+.38*j),door+port*.48,face+.515,.046,port*.92,.066,0x90613c)
+      for(let j=0;j<4;j++)detail(x+s*1.65,door+port*(.13+.23*j),face+.54,3.24,.06,.073,0x79422b)
+      detail(x+s*.21,door+1.2,face+.61,.052,.62,.076,0xe6c183)
     }
     box(x,top+2,z,w+2,.4,.5,0x302f33)
     box(x,y-1.5,z,w,3,d,0x665344)

@@ -26,6 +26,7 @@ export function loadFraction(me,view,now,station){
   return span&&t>=0&&t<Math.min(.42,span)?t/span:null
 }
 export function reloadDial(el){
+  const arc=el.querySelector?.("circle:last-child")
   let k=-1,prior=-1,value=0
   return (me,view,t,station)=>{
     const next=loadFraction(me,view,t,station)
@@ -39,8 +40,9 @@ export function reloadDial(el){
     value=restart?next:Math.max(value,next)
     prior=remaining||0
     k=key
-    el.hidden=false
-    el.style.setProperty('--loaded',(value*360).toFixed(2)+'deg')
+    if(el.hidden)el.hidden=false
+    if(arc)arc.setAttribute('stroke-dashoffset',(100-value*100).toFixed(2))
+    else el.style.setProperty('--loaded',(value*360).toFixed(2)+'deg')
     const percent=Math.floor(value*100)
     if(el.ariaValueNow!==String(percent))el.ariaValueNow=String(percent)
   }

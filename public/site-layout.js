@@ -1,6 +1,6 @@
 import {workshops} from './eclipse-workshops.js'
 import {buildPassages} from './lab-passages.js'
-import {fixtures} from './venue-fixtures.js'
+import {fixtures,roomBays} from './venue-fixtures.js'
 import {craneBaseX,consoles,prototypeBay,labRows} from './eclipse.js'
 import {buildAbyss} from './abyss.js'
 import {sites,basins} from './exploration.js'
@@ -84,6 +84,7 @@ export function buildSites(decor){
       if(id==='tower'&&y>10)s.landing.z=z+8.5
       const solid=(u,h,v,width,height,depth)=>obstacle(id,u,h-height/2,v,width,height,depth)
       fixtures(s,i,y,solid,solid)
+      roomBays(s,i,y,solid)
       if(id==='command'&&i===2)b(0,0,w,d,.3,steel,high-.3,'deck')
     const atrium=id==='mall'&&y===7
       if(atrium){
@@ -167,6 +168,11 @@ export function buildSites(decor){
       if(a<8||c<7)continue
       for(const k of [-1,1])for(let u=6;u<a-3;u+=8){
         for(let v=4-c;v<c-8;v+=9){
+          // Reserve the actual equipment footprint. In particular, a
+          // standard counter used to occupy the same space as ward beds.
+          if(id==='medical'&&i>=1&&i<=2||id==='medical'&&!i&&v>4&&v<14)continue
+          if(id==='inn'&&(i===1||i===2)&&u<=14||id==='casino'&&u===14)continue
+          if(id==='home'&&i===1&&u===14||id==='power'&&!i&&u===14&&Math.abs(v)<4)continue
           if(id==='mall'&&i===2&&Math.abs(u)<13&&v<=-3)continue
           if(id==='mall'&&!i&&Math.abs(Math.abs(v)-4)<2.5&&u<=14)continue
           if(atrium&&u<18&&Math.abs(v)<11||s.metro&&Math.abs(v)<7)continue

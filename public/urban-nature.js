@@ -1,9 +1,13 @@
 import * as T from 'three'
 import {surfaceGeometry} from './sector-geometry.js'
-import {terrain,regionAt,crossesRoad,supplySites} from './world-regions.js'
+import {decor,terrain,regionAt,crossesRoad,supplySites} from './world-regions.js'
 
 const {sin,cos,min,max,abs,PI}=Math
 const turn=2*PI
+const paths=decor.filter(a=>a.kind==='frontier'&&a.part==='garden')
+export function plantedApproach(x,z){
+  return paths.some(p=>Math.abs(x-p.x)<p.w*.5+2&&z>=p.z-p.d*.5-2&&z<p.z+p.d*.5+10)
+}
 // The landscape uses two triangles per cell. At a crest the analytic
 // walking surface can be 22 cm above the chord that the player sees.
 let grid
@@ -346,8 +350,22 @@ export function urbanNature(hasTrees=true){
     const a=seed(z,x)*turn
     const u=x+.33*w*sin(a),v=z+.34*d*cos(a)
     if(park&&(u> -212||u> -252&&u< -241||u< -332)||crossesRoad(u,v,3.1))return
-    if(supplySites.some(p=>abs(p.x-u)<3.5&&abs(p.z-v)<3.5))return
+    if(plantedApproach(u,v)||supplySites.some(p=>abs(p.x-u)<3.5&&abs(p.z-v)<3.5))return
     const H=soil(u,v)
+    // Contour-following shale and low ferns on the mountain shoulders.
+    // Keep the crowns below ankle height at the walkable edge.
+    if(H>3&&abs(H-terrain(u,v))<.12){
+      const dx=terrain(u+1,v)-terrain(u-1,v),dz=terrain(u,v+1)-terrain(u,v-1)
+      if(dx*dx+dz*dz>.22){
+        const r=Math.atan2(-dz,dx)
+        for(let j=-2;j<=2;j++){
+          const X=u+j*.64*sin(r),Z=v+j*.64*cos(r)
+          cluster(X,soil(X,Z)-.12,Z,.53+.25*cos(j),.23+.07*sin(j+a),.55,a+j*.5,stone,6)
+          if(hasTrees&&j%2)spray(X,soil(X,Z)+.094,Z,.91,.56,a+j,0x688243,true)
+        }
+        return
+      }
+    }
     // Leave steep terraced edges bare rather than hanging grass over the cut.
     if(abs(H-terrain(u,v))>.16||[[-2,0],[2,0],[0,-2],[0,2]].some(([i,j])=>abs(H-terrain(u+i,v+j))>1.16))return
     const moss=sin(.31*u+.17*v)

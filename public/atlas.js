@@ -3,14 +3,14 @@ import {siteMap} from './exploration.js'
 import {outings} from './trail-stops.js'
 import {trips} from './outer-ring.js'
 import {rides} from './rides.js'
-import {postMap,post} from './east-post.js'
+import {postMap,post,flightLine,armouredBay} from './east-post.js'
 import {colleges} from './college-plan.js'
 import {fenceLines,airportGates} from './songshan-perimeter.js'
 import {waypoints} from './frontier.js'
 import {inBounds,limit,west,mouth,left,island,ledges} from './world-coast.js'
 import {radarMotion} from './radar-motion.js'
 import {headingUp,nextTurn,turnBanner} from './copilot.js'
-import {taipei101,bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
+import {shops,garage,taipei101,bounds,docks,marketRows,busStops,deliveries,warehouse,venues,marinas,airport,water,walls,district} from './map.js'
 import {scenic} from './scenic-roads.js'
 import {gap,streets} from './contracts.js'
 import {dropTitle,remaining} from './recovery.js'
@@ -23,14 +23,14 @@ import {bridgePaving,campusCrossings} from './campus-crossings.js'
 import {palmPositions} from './ntu-axis.js'
 import {lakeMap} from './ntu-lake.js'
 import {lake,track,techCourts,techPlazas,techHalls,schools} from './campus.js'
-import {districts,parking,regionAt} from './world-regions.js'
+import {districts,parking,regionAt,decor,solids} from './world-regions.js'
 import {ramp} from './airliner.js'
 import {baseApron} from './frontier.js'
 import {jetStarts,heliPads,trainingStrip} from './summon-sites.js'
 import {craftSpecs as craftStats,roadSpecs as vehicleStats} from './rules.js'
 import {businessOpen} from './urban.js'
 
-const layerNames={places:'◇ 地標',people:'◎ 玩家',hp:'醫療',armor:'護甲',helmet:'頭盔'}
+const layerNames={places:'◇ 地標',indoors:'▣ 室內',people:'◎ 玩家',hp:'醫療',armor:'護甲',helmet:'頭盔'}
 const byId=id=>document.getElementById(id)
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const facility={arms:'軍需店',food:'便利店',garage:'夜線車行'}
@@ -114,14 +114,34 @@ const sites=[{...taipei101,tag:true,use:'信義地標'},park,...siteMap,...trips
   ...destinations.filter(p=>!gates.includes(p)),...venues.map(q=>({...q,use:'室內空間'})),
   {...warehouse,name:'倉庫'},...marketRows.map(q=>({...q,z:q.z-6,name:'夜市攤區'}))]
 const abyssGate={x:-1530,z:15,name:'深淵計畫 ABYSS-07',use:'海面平台 · E 搭乘透明電梯'}
+// Route to the walkable side of the door, including open vehicle bays.
+const doors=[
+  ...siteMap,
+  ...venues.map(v=>({...v.door,name:v.name})),
+  ...shops.map(s=>({...s.type==='garage'?garage.door:{x:s.x,z:s.z+4},
+    name:(s.name??({ximen:'西門便利店',forge:'西門軍需店',wharf:'碼頭便利店',east:'信義軍需店'})[s.id]??facility[s.type])+'入口'})),
+  {name:'河畔茶倉',x:warehouse.x+6,z:warehouse.z},
+  ...parking.map(p=>({...p,z:p.z+36,use:'南側車道'})),
+  {name:'北嶺精密設備回收廠',x:1616.5,z:-1486,use:'北門 · 步行穿過廠房門廊'},
+  {name:'北嶺東側機庫',x:1718,z:-1444,use:'東門 · E 進入機庫'},
+  ...postMap.filter(p=>p.name==='地下地堡入口'),
+  ...flightLine.map(p=>({x:p.x+25,z:p.z,name:'東衛機務棚 '+p.stand})),
+  ...armouredBay.map((p,i)=>({x:p.x,z:p.z+10,name:'裝甲車庫 '+(i+1)})),
+  ...solids.filter(p=>p.style==='hangar'&&p.base===10).map((p,i)=>({x:p.x,z:p.z-1,name:'松山機棚 '+(i+1)})),
+  ...decor.filter(p=>p.kind==='frontier'&&p.part==='hangar').map((p,i)=>({x:p.x,z:p.z-25,name:'機棚 '+p.label+' · '+(i+1)})),
+  transport.at(-1)
+]
+const doorPin=q=>({...q,indoor:true,tag:true,icon:'▣',color:'#70ffce',use:'室內 · '+(q.use??'步行入口')})
+const openDoors=doors.map(doorPin),allDoors=[...openDoors,doorPin(abyssGate)]
+export const entrances=me=>me?.abyss?allDoors:openDoors
 const unique=new Map()
-for(const q of [...gates,...sites,...transport]){
+for(const q of [...gates,...openDoors,...sites,...transport]){
   if(!q.name||!inBounds(q))continue
   const key=[q.name,q.x,q.z,q.y??0].join('|')
   if(!unique.has(key))unique.set(key,q)
 }
 const publicDirectory=[...unique.values()]
-export const atlasDirectory=me=>me?.abyss?[...publicDirectory,abyssGate]:publicDirectory
+export const atlasDirectory=me=>me?.abyss?[...publicDirectory,allDoors.at(-1)]:publicDirectory
 export function atlasPoints(state,me,room,size){
   if(room.layers?.places===false)return []
   const out=[],seen=new Set()
@@ -149,7 +169,7 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
   }catch{}
   const view=framePlayers(room,state)
   const layers=room.layers??={hp:false,armor:false,helmet:false}
-  dialog('台北夜線地圖','<div class="atlas"><div class="mapStage"><output id="mapTip" hidden></output><canvas tabindex="-1" width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas></div><aside><div class="atlasSearch"><input id="chartSearch" type="search" placeholder="搜尋地標或碼頭，滾輪放大查看入口" aria-label="搜尋地圖"><select id="chartResults" aria-label="地點清單"></select><button id="chartGo">定位</button><button id="chartPin">導航</button></div>'+
+  dialog('台北夜線地圖','<div class="atlas"><div class="mapStage"><output id="mapTip" hidden></output><canvas tabindex="-1" width="1000" height="1000" id="map" aria-label="台北夜線全圖，滾輪縮放，拖曳平移，點選導航"></canvas></div><aside><div class="atlasSearch"><input id="chartSearch" type="search" placeholder="搜尋地標或輸入「室內」" aria-label="搜尋地圖"><select id="chartResults" aria-label="地點清單"></select><button id="doorFilter" type="button" aria-pressed="false">只看室內入口</button><button id="chartGo">定位</button><button id="chartPin">導航</button></div>'+
     '<div id="atlasLayers">'+Object.entries(layerNames).map(([id,name])=>'<button data-layer="'+id+'">'+name+'</button>').join('')+'</div>'+
     '<div id="recoverList"></div>'+
     '<div id="pinLabel"></div><button id="sharePin">分享給車隊</button>'+
@@ -159,10 +179,21 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
   if(query&&results?.add){
     const directory=atlasDirectory(me)
     const norm=s=>s.toLowerCase().replaceAll('遊樂園','遊樂場').replaceAll('台','臺').replace(/\s/g,'').replaceAll('國立','').replaceAll('臺灣科技大學','臺科大').replaceAll('臺灣大學','臺大')
-    let matches
+    let matches,onlyDoors=false
+    const filter=byId('doorFilter')
+    if(filter)filter.onclick=()=>{
+      onlyDoors=!onlyDoors
+      filter.setAttribute?.('aria-pressed',onlyDoors)
+      filter.textContent=onlyDoors?'顯示所有地點':'只看室內入口'
+      canvas.onlyDoors=onlyDoors
+      if(onlyDoors)layers.indoors=true
+      query.value=''
+      query.oninput()
+      refresh()
+    }
     query.oninput=()=>{
       const term=norm(query.value)
-      matches=directory.filter(q=>norm(q.name+(q.use||'')).includes(term))
+      matches=(onlyDoors?entrances(me):directory).filter(q=>norm(q.name+(q.use||'')).includes(term))
       results.replaceChildren()
       for(const p of matches)results.add(new Option(p.name+(p.use?' · '+p.use:'')))
       byId('chartGo').disabled=byId('chartPin').disabled=!matches.length
@@ -224,11 +255,18 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
   function nearest(point,extra=[]){
     const pin=canvas.points?.find(p=>p.owned&&gap(point,p.caption??p)<=16*view.size/canvas.width)
     if(pin)return pin
-    const area=campusTarget(point.x,point.z)
+    const area=canvas.onlyDoors?null:campusTarget(point.x,point.z)
+    const door=canvas.points?.find(p=>p.indoor&&p.caption&&gap(p.caption,point)<=10*view.size/canvas.width)
+    const shopHit=!canvas.onlyDoors&&shops.some(q=>gap(point,q)<.6)
+    if(door&&!area&&!shopHit)return door
     let best,radius=view.size*.017
     // A nearby label's generous hover halo must not steal a roof click.
     // Explicit job, shop, team and recovery marks retain their own hit area.
     function consider(p,priority){
+      if(p.indoor&&!canvas.onlyDoors){
+        if(area&&gap(point,p)>.6||shopHit&&gap(p,point)>2)return
+        if(gap(p,point)>view.size*.009&&(!p.caption||gap(p.caption,point)>view.size*.011))return
+      }
       const hit=priority?9:.5
       let d=gap(p,point)
       if(p.caption){
@@ -286,7 +324,9 @@ export function openAtlas(room,me,state,act,dialog,hint=s=>s){
     refresh()
   }
   canvas.onwheel=e=>{e.preventDefault();magnify(view,...uv(e),e.deltaY<0?.77:1/.77);refresh()}
-  for(const b of buttons)b.onclick=()=>{const k=b.dataset.layer;layers[k]=layers[k]===false;refresh()}
+  for(const b of buttons)b.onclick=()=>{const k=b.dataset.layer;layers[k]=layers[k]===false
+    if(k==='indoors'&&canvas.onlyDoors&&!layers[k])byId('doorFilter').onclick()
+    else refresh()}
   function clearRoute(){
     if(room.pin?.delivery)finishDelivery(room)
     else if(room.pin?.loss)finishLoss(room)
@@ -594,7 +634,31 @@ export function drawMap(canvas,state,me,large,room,view){
   }
   if(large){
     canvas.points=[]
-    for(const p of atlasPoints(state,me,room,size)){
+    // A crowded block keeps every entrance. Relocate just the badge,
+    // preserve its real coordinate for clicks, search, and navigation.
+    const indoor=layers.indoors!==false?entrances(me):[]
+    for(const door of indoor){
+      if(Math.max(Math.abs(door.x-x),Math.abs(door.z-z))>size*.5)continue
+      const p={...door},rx=10
+      let placed=false
+      for(let ring=0;ring<=6&&!placed;ring++)for(let i=0;i<(ring?ring*6:1);i++){
+        const theta=ring?i*Math.PI/(3*ring):0
+        const caption={x:p.x+Math.cos(theta)*ring*26*pixel,z:p.z+Math.sin(theta)*ring*26*pixel,width:rx}
+        if(!canvas.onlyDoors&&campusTarget(caption.x,caption.z)||Math.abs(caption.x-x)>size*.5-11*pixel||Math.abs(caption.z-z)>size*.5-11*pixel||
+          gap(caption,me)<21*pixel||!reserve(p,rx,caption))continue
+        p.caption=caption
+        if(ring){
+          c.beginPath();c.moveTo(p.x,p.z);c.lineTo(caption.x,caption.z)
+          c.strokeStyle='#69e7bcc4';c.lineWidth=1.4*pixel;c.stroke()
+          dot(p,p.color,3)
+        }
+        schoolLabels.push(p)
+        placed=true;break
+      }
+      if(!placed){canvas.points.push(p);dot(p,p.color,4)}
+    }
+    for(const p of canvas.onlyDoors?[]:atlasPoints(state,me,room,size)){
+      if(p.indoor||indoor.length&&p.icon==='◇'&&indoor.some(q=>q.name===p.name))continue
       if(!visible(p))continue
       const campus=(p.use==='臺科大校園'||p.use==='臺大校園')&&p.icon===p.name
       const px=p.tag?19:campus?15:21,rx=p.tag?p.icon.length*10:campus?p.name.length*7.5:12
@@ -691,7 +755,10 @@ export function drawMap(canvas,state,me,large,room,view){
     dot(item,'#ffbc47',10);dot(item,'#392814',6)
     if(large&&size<480)label(item,dropTitle(item)+' '+remaining(item,room.tick)+' 秒','#ffd886',17,22)
   }
-  if(large)for(const p of schoolLabels)label(p.caption,p.icon,p.color,19,7)
+  if(large)for(const p of schoolLabels){
+    if(p.indoor){dot(p.caption,'#082e30',11);label(p.caption,p.icon,p.color,18,6)}
+    else label(p.caption,p.icon,p.color,19,7)
+  }
   // Keep the actual destination at the hull even if we move the badge
   // away from a driver, passenger or another vehicle at the same pad.
   const badges=[center],vehicleBadges=[]

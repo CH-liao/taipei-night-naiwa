@@ -123,7 +123,7 @@ meter::-webkit-meter-optimum-value{background:#65f4ad}
 #toss i{display:block;height:100%;background:var(--yellow);transform-origin:left;transition:transform .067s linear}
 #reticle{top:50%;left:50%;transform:translate(-50%,-50%);width:6px;height:6px;background:white;border-radius:100%;box-shadow:0 0 0 1px #222,0 0 4px #000}
 #reticle:before{content:"";position:absolute;inset:calc(0px - var(--focus,8px));border-radius:50%;border:1px solid #ffffffba}
-#reloadDial{position:absolute;left:50%;top:50%;width:calc(40px + var(--focus,8px));height:calc(40px + var(--focus,8px));translate:-50% -50%;border-radius:50%;background:conic-gradient(#ffdc79 0 var(--loaded),#0c1824bd var(--loaded) 360deg);mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px),#000 calc(100% - 1px),transparent 100%);pointer-events:none}
+#reloadDial{position:absolute;left:50%;top:50%;width:calc(40px + var(--focus,8px));height:calc(40px + var(--focus,8px));translate:-50% -50%;contain:strict;will-change:transform;pointer-events:none}
 #hud:has(#reloadDial:not([hidden])) #target{top:calc(24px + var(--focus,8px))}
 body:has(#panel[open]) #reloadDial{display:none}
 #reticle.aimed{width:4px;height:4px;background:var(--mint)}
@@ -137,8 +137,10 @@ body:has(#panel[open]) #reloadDial{display:none}
 @media(max-width:390px){
   #pulseHit{font-size:11px;min-width:0;padding-inline:5px;letter-spacing:0}
 }
-#marker,#mountedMark{position:absolute;opacity:0;color:white;filter:drop-shadow(0 1px 2px #000)}
-:is(#marker,#mountedMark):before{content:"";position:absolute;inset:0;background:linear-gradient(45deg,transparent 47%,currentColor 48% 52%,transparent 53%),linear-gradient(-45deg,transparent 47%,currentColor 48% 52%,transparent 53%);mask:radial-gradient(circle,transparent 37%,black 40% 64%,transparent 68%)}
+#marker,#mountedMark{position:absolute;opacity:0;color:white;will-change:opacity}
+:is(#marker,#mountedMark)>svg,#reloadDial>svg{display:block;width:100%;height:100%}
+#wound,#injury,.loss,#kit,#reticle{contain:layout style;will-change:transform,opacity}
+#damage{position:absolute;inset:0;contain:layout style;pointer-events:none}
 :is(#marker,#mountedMark)[data-mark=shield]{color:#5fc7ff}
 :is(#marker,#mountedMark)[data-mark=head]{color:#ffdb50}
 :is(#marker,#mountedMark)[data-mark=fatal]{color:#ff3043;transform:scale(1.35)}
@@ -577,6 +579,8 @@ dialog #content #callList{min-height:0;max-height:none;scroll-padding-block:4px}
 .atlasSearch{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:8px}
 .atlasSearch input,.atlasSearch select{grid-column:span 2;width:100%;min-width:0;background:#102332;color:#eafaff;border:1px solid #395466;border-radius:6px;font:inherit;padding:7px}
 .atlasSearch input::placeholder{color:#b5c9d8}
+.atlasSearch #doorFilter{grid-column:span 2;color:#75ffd4;background:#103937;border:1px solid #33776c}
+.atlasSearch #doorFilter[aria-pressed=true],#atlasLayers [data-layer=indoors][aria-pressed=true]{background:#73f3c9;color:#092831}
 .atlasSearch #chartPin{background:#145951;color:#cbfff2}
 
 .practice{display:grid;gap:12px;max-width:31rem}

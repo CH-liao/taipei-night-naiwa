@@ -1,6 +1,6 @@
 // Clockwise plans in the XZ plane. A cut corner and a round corner share
 // one continuous glass perimeter, a roof and real, horizontal terrace ledges.
-const {min,max,round,hypot}=Math
+const {min,max,round,hypot,abs}=Math
 const arc=[[0,1],[.5,.8660254],[.8660254,.5],[1,0]]
 function rim(x,z,w,d,r,rounded){
   const points=[],a=w/2,c=d/2
@@ -67,7 +67,12 @@ export function upperVolumes(b,plan,ground,metal,draw,facade){
         light(a,bottom+height*.5,c,.124,height-.16,.124,ink)
         if(height>13&&length>5.8&&(i+plan.number)%4===0){
           const h=min(height*.814,length*2.73,25),width=h*.25
-          const x=(a+u)*.5-uz*.021,z=(c+v)*.5+ux*.021,level=bottom+height*.5
+          // Screen and illuminated returns stand clear of fins and planting.
+          const inside=(a-b.x)*(-uz)+(c-b.z)*ux<0
+          const reach=inside?.021:.79
+          const x=(a+u)*.5-uz*reach,z=(c+v)*.5+ux*reach,level=bottom+height*.5
+          const flat=abs(ux)>.999||abs(uz)>.999
+          if(flat&&!inside)box(x+uz*.41,level,z-ux*.41,abs(ux)>.999?width+.12:.79,h+.16,abs(ux)>.999?.79:width+.12,0x233542)
           panel(60,x,level,z,ux,uz,width,h,0xffffff)
           for(const s of [-1,1])light(x+s*ux*width/2,level,z+s*uz*width/2,.092,h,.092,ink)
         }
@@ -312,10 +317,11 @@ export function upperVolumes(b,plan,ground,metal,draw,facade){
           strip(light,i*span*.136,lintel+.331,front+.227,.178,.118,.1,i%2?0xffb768:0xff6f73)
         const ad=61+plan.number%3,ink=[0xffae5a,0x62ebf4,0xff7955][ad-61]
         const ledWidth=min(span*.672,height*.18)
-        const bottom=y+height*.063,run=front+.043
+        const bottom=y+height*.063,run=front+.503
         const rows=height>20?2:1,displayH=min(height*.8/rows,ledWidth*4.5)
         for(let k=0;k<rows;k++){
           const level=bottom+displayH*(.5+k)
+          strip(box,0,level,run-.269,ledWidth+.065,displayH-.064,.51,0x2e3649)
           panel(61+(ad-61+k)%3,cx+nx*run,level,cz+nz*run,nz,-nx,ledWidth,displayH-.13,0xffffff)
           strip(light,0,level+displayH/2-.062,run,ledWidth,.074,.066,ink)
         }

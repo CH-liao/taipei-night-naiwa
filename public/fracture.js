@@ -9,6 +9,9 @@ for(let i=0;i<walls.length;i++){
   if(w.h<9||w.w<5||w.d<5||w.base<0||w.track||w.rampPlane||w.noLanding||w.signal)continue
   if(blocks.has(w)||districts.has(w.style))managed.set(w,i)
 }
+// A finished elevation already has balconies, fins and deep window reveals.
+// Keep its hit addresses and destructibility but use its actual cladding
+// instead of building a second grid of balconies across all storeys.
 const layouts=new WeakMap()
 export function bays(w){
   if(!managed.has(w))return
@@ -27,7 +30,7 @@ export function bays(w){
     if((x-w.x)*nx+(z-w.z)*nz<0){nx=-nx;nz=-nz}
     const columns=ceil(length/3.87)
     faces.push({index:managed.get(w),j,x:(x+u)/2,z:(z+v)/2,nx,nz,bottom,rise,rows,
-      length,width:length/columns,columns,glass:w.style==='glass'||w.style==='station'||w.h>23})
+      length,width:length/columns,columns,fitted:districts.has(w.style),glass:w.style==='glass'||w.style==='station'||w.h>23})
   }
   layouts.set(w,faces)
   return faces
@@ -53,6 +56,7 @@ export const bayState=(changes,id)=>Array.isArray(changes)?changes.find(e=>e.id=
 export function bayDepth(b,p,stage){
   if(stage===2)return 0
   const {f}=b
+  if(f.fitted)return 0
   const t=(p.x-b.x)*f.nz-(p.z-b.z)*f.nx
   if(abs(p.y-b.y+f.rise*.5-.14)<.13)return .73
   if(t< -f.width*.5+.146)return .35

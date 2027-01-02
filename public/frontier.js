@@ -163,7 +163,23 @@ export function buildFrontier({road,solid,terrain,decor,crossesRoad,solids,regio
       }
     }
     if(part==='tower')add(x,z,w*1.14,d*1.14,3.4,base+h,0x225267).hidden=true
-    if(part==='lodge')art('garden',x,z,base,{w,d})
+    if(part==='lodge'){
+      const beds=[],face=z+d/2
+      for(const s of [-1,1]){
+        const u=x+w*.35*s,v=face+2,y=terrain(u,v)
+        const bed=add(u,v,w*.25,2.3,1.95,y,0x674134,'flowerBox')
+        bed.hidden=true
+        beds.push({x:u,y,z:v,w:bed.w})
+        for(let j=0;j<4;j++){
+          const px=x+s*(4+3*j),pz=face+4
+          if(crossesRoad(px,pz,.4))continue
+          const pole=add(px,pz,.16,.16,2.92,terrain(px,pz),0x442923,'streetPole')
+          pole.signal=pole.post='garden-'+x+'-'+z+'-'+s+'-'+j
+          pole.garden=true
+        }
+      }
+      art('garden',x,z,base,{w,d,beds})
+    }
     if(part==='depot'&&z< -1000)art('loading',x,z,base,{w,d})
   }
   // Four pairs of open aircraft shelters. Keep the central bay navigable.

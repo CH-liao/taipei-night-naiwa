@@ -392,7 +392,7 @@ function* assembleView(canvas,options){
     // variants. Warm real car paint, glass, rim instances, crew and hands
     // in *both* passes before entering a first-person driving scene.
     // Submit the exact instance buffers and material variants used by the first shot.
-    for(const m of [beams,halos,waves,brass,scar,...effectParents.keys()])yield m
+    for(const m of [beams,halos,waves,blastCores,brass,scar,...effectParents.keys()])yield m
     // Upload one example of each shader/geometry and reserve a full salvo.
     for(const key of ['bolt',WEAPON.ROCKET,WEAPON.GRENADE_LAUNCHER,WEAPON.SMOKE,WEAPON.MOLOTOV,'plasma']){
       const m=acquireRound(key)
@@ -405,7 +405,6 @@ function* assembleView(canvas,options){
       recycleRound(WEAPON.ROCKET,projectileModel(WEAPON.ROCKET))
       yield
     }
-    yield renderer.compileAsync(blastPool[0],camera,scene)
     yield* supplyModels.batches
     globalThis.tnIntro?.stage('正在載入常用車輛和武器…')
     for(const kind of ['sedan','apex','driver','taxi','patrol','tank','boat','jet','mirage','stealth','vtol','b2','heli','gunship','hoverbike','salvo','ufo','hive']){
@@ -637,7 +636,7 @@ function* assembleView(canvas,options){
       host.worldToLocal(pos)
       normal.applyQuaternion(inverse.copy(host.quaternion).invert())
     }
-    mark.host=host;mark.post=e.post;mark.kind=material;mark.life=10
+    mark.host=host;mark.post=e.post;mark.kind=material;mark.slot=-1;mark.life=10
     mark.size=isSniper(e.weapon)?.086:baseOf(e.weapon)===4?.037:.055
     holes.push(mark)
   }
@@ -675,11 +674,15 @@ function* assembleView(canvas,options){
       brass.setColorAt(brass.count++,ink.setHex(s.slug?0xd34832:0xffc451))
     }
     const origin=stamp.position
+    let changed=false
     for(let i=holes.length-1;i>=0;i--){
       const h=holes[i]
       if((h.life-=dt)<=0||h.host&&!h.host.parent||h.post&&state.poles?.has(h.post)){
         h.host=null;holePool.push(h);holes.splice(i,1);continue
       }
+      if(!h.host&&h.slot===scar.count&&h.life>=1/3){scar.count+=2;continue}
+      changed=true
+      h.slot=scar.count
       origin.copy(h.pos)
       bore.copy(h.normal)
       if(h.host){
@@ -697,13 +700,13 @@ function* assembleView(canvas,options){
     }
     for(const b of [brass,scar]){
       b.visible=b.count>0
-      if(b.visible)uploadInstances(b)
+      if(b.visible&&(b!==scar||changed))uploadInstances(b)
     }
   }
   const spray=new T.Color(0x87dbff),chip=new T.Color(0xc38a58)
   const flash=new T.Color(0xffbe45),flare=new T.Color(0xfff3bf),shield=new T.Color(0x63dfff)
-  const sphere=new T.SphereGeometry(1,10,8),gold=new T.MeshBasicMaterial({color:flash})
-  const blastPool=Array.from({length:12},()=>new T.Mesh(sphere,gold))
+  const sphere=new T.SphereGeometry(1,10,8)
+  const blastPool=Array.from({length:12},()=>new T.Object3D())
   const beam=new T.BoxGeometry(),light=new T.MeshBasicMaterial()
   function batch(size,geometry=beam,material=light){
     const mesh=new T.InstancedMesh(geometry,material,size)
@@ -724,7 +727,7 @@ function* assembleView(canvas,options){
     launchVeil.style.transform='scale('+(options.steady?1:1+.38*k)+')'
   }
   const markers=runningLights(batch),portals=portalView(scene,camera,renderer),experimentalFields=fieldView(scene,camera)
-  let beams=batch(256)
+  let beams=batch(256),blastCores=batch(32,sphere)
   // One depth-tested additive batch for all pulse envelopes. Nested radii
   // carry a blue fringe and a brighter cyan sheath around a white-hot core.
   const glowTube=new T.CylinderGeometry(.5,.5,1,12,1,true).rotateX(PI/2)
@@ -1012,9 +1015,8 @@ function* assembleView(canvas,options){
     if(!previewed&&e.type==='shot'&&e.id===me.id&&shotCue(e)?.kick)kickWeapon(e.weapon)
     if(e.type==='shot'&&(isMelee(e.weapon)||isThrowable(e.weapon)))return
     if(e.type==='boom'){
-      const mesh=blastPool.pop()??new T.Mesh(sphere,gold)
+      const mesh=blastPool.pop()??new T.Object3D()
       mesh.position.copy(e)
-      world.add(mesh)
       sparks.push({mesh,life:.3,blast:true})
     }else{
       end.set(e.tx,e.ty,e.tz)
@@ -1591,6 +1593,8 @@ function* assembleView(canvas,options){
               if(move.style==='door'||vehicleStats[a.kind]?.cab)pose['door'+hinge]=doorRemaining(move.phase,a.kind)
             }
             if(drag)Object.assign(pose,{dragPose:drag,x:drag.x,y:drag.y,z:drag.z,yaw:drag.yaw})
+            if((key==='players'||key==='npcs')&&!a.vehicle&&!a.swimming&&!a.attraction&&!a.rideId&&a.hp&&a.y>-.5)
+              pose.footLift=sectors.footLift
             if(a.action&&(elapsed||a.sampleAge!=null)){
               pose.age=self?a.age+elapsed:a.sampleAge??a.age+elapsed
               pose.hit=max(0,a.hit-elapsed)
@@ -1697,11 +1701,11 @@ function* assembleView(canvas,options){
       world.remove(beams);beams.dispose()
       beams=batch(sparks.length*2)
     }
-    beams.count=halos.count=waves.count=0
+    beams.count=halos.count=waves.count=blastCores.count=0
     for(let i=sparks.length-1;i>=0;i--){
       const s=sparks[i]
       if(!me||!s.fresh&&(s.life-=dt)<0){
-        if(s.blast){world.remove(s.mesh);if(blastPool.length<20)blastPool.push(s.mesh)}
+        if(s.blast){if(blastPool.length<20)blastPool.push(s.mesh)}
         else free.push(s)
         sparks.splice(i,1)
         continue
@@ -1721,7 +1725,21 @@ function* assembleView(canvas,options){
           s.mesh.position.lerp(end,.5)
         }
       }
-      if(s.blast){s.mesh.scale.setScalar(2*sin(s.life/.3*PI));continue}
+      if(s.blast){
+        if(blastCores.count===blastCores.instanceMatrix.count){
+          const old=blastCores
+          blastCores=batch(old.count*2,sphere)
+          blastCores.instanceMatrix.array.set(old.instanceMatrix.array)
+          blastCores.instanceColor.array.set(old.instanceColor.array)
+          blastCores.count=old.count
+          world.remove(old);old.dispose()
+        }
+        s.mesh.scale.setScalar(2*sin(s.life/.3*PI))
+        s.mesh.updateMatrix()
+        blastCores.setMatrixAt(blastCores.count,s.mesh.matrix)
+        blastCores.setColorAt(blastCores.count++,flash)
+        continue
+      }
       if(s.wave){
         if(waves.count<waves.instanceMatrix.count){
           const fade=s.life/.31
@@ -1748,6 +1766,8 @@ function* assembleView(canvas,options){
       beams.setMatrixAt(beams.count,s.mesh.matrix)
       beams.setColorAt(beams.count++,s.color)
     }
+    blastCores.visible=blastCores.count>0
+    if(blastCores.visible)uploadInstances(blastCores)
     waves.visible=waves.count>0
     if(waves.visible)uploadInstances(waves)
     halos.visible=halos.count>0

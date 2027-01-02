@@ -23,6 +23,7 @@ import {structure} from './metropolitan.js'
 import {cityTime} from './urban.js'
 import {cityDisplays,sectorDisplays,marketRoof} from './city-services.js'
 import {stallPlan,menus,orders} from './market.js'
+import {walkingFinish} from './foot-surfaces.js'
 import {lightDistrict} from './district-light.js'
 import {districtAtlas,pavingGrain} from './district-atlas.js'
 import {districtBays} from './district-bays.js'
@@ -81,7 +82,10 @@ function* buildSector(spec,shared,job){
   group.userData.sector={x:spec.x,z:spec.z}
   const tint=new T.Color(),transform=new T.Object3D(),close=[]
   const posts=[],parts=new Map()
-  function box(x,y,z,w,h,d,color,store=batch){store.push([x,y,z,w,h,d,color])}
+  function box(x,y,z,w,h,d,color,store=batch){
+    if(store===batch&&h<=.52&&w>=.91&&d>=.91)shared.walk.add(group,x,z,w,d,y+h*.5)
+    store.push([x,y,z,w,h,d,color])
+  }
   function light(x,y,z,w,h,d,color){box(x,y,z,w,h,d,color,lit)}
   function detail(x,y,z,w,h,d,color){box(x,y,z,w,h,d,color,close)}
   function brace(x,y,z,length,h,d,color,angle){close.push([x,y,z,length,h,d,color,angle])}
@@ -152,6 +156,10 @@ function* buildSector(spec,shared,job){
       xyz.push(a,typeof f==='number'?f:f(a,b),b);rgb.push(tint.r,tint.g,tint.b)
     }
     index.push(i,i+1,i+2,i,i+2,i+3)
+    if(w>=.91&&d>=.91&&!(typeof f==='number'&&f<=.028&&f>=-.06)){
+      const n=i*3
+      shared.walk.add(group,x,z,w,d,xyz[n+1],xyz[n+4],xyz[n+7],xyz[n+10])
+    }
   }
   function concourse(x,z){
     stationCanopy(x,z,{box,light,detail,brace,quad,board})
@@ -211,6 +219,16 @@ function* buildSector(spec,shared,job){
           band(s*(w/2+2.1),.33,-.021,0xbca058)
           band(s*(w/2+1.87),.045,-.019,0x584e44)
           band(s*(w/2+.58),.44,-.018,0x67696b)
+          // Tactile warning pads, expansion joints and service covers
+          // at individual curb cuts. Keep below the raised crossing paint.
+          if(length>7&&phase%3===0){
+            const ux=s*(w/2+2.1)
+            band(ux,.67,-.015,0xb68e47,.68,-2)
+            for(let n=-2;n<=2;n++)band(ux+n*.117,.051,-.011,0xe6bb6d,.52,-2)
+            band(s*(w/2+3.35),.85,-.027,0x454746,1.02,2.3)
+            band(s*(w/2+3.35),.74,-.024,0x60625c,.92,2.3)
+            for(let n=-1;n<=1;n++)band(s*(w/2+3.35),.58,-.018,0x40443e,.039,2.3+n*.21)
+          }
           if(phase%4===2){
             band(s*(w/2+.58),.38,.007,0x272d31,1.2)
             for(let i=-3;i<=3;i++)band(s*(w/2+.58),.37,.014,0x727370,.043,i*.16)
@@ -543,6 +561,13 @@ function* buildSector(spec,shared,job){
       const post={id:b.post,x,y:base,z,parts:[],tilt:0,yaw:0}
       posts.push(post)
       const starts=[batch.length,close.length,lit.length]
+      if(b.garden){
+        box(x,base+h*.5,z,w,h,d,0x442923)
+        box(x,base+.16,z,.31,.32,.31,0x51493e)
+        light(x,y-.36,z,.53,.57,.53,0xffbc67)
+        for(const sign of [-1,1])box(x,y-.36+sign*.315,z,.62,.08,.62,0x493733)
+        for(const side of [-1,1])for(const end of [-1,1])detail(x+.263*side,y-.36,z+.263*end,.036,.58,.036,0x543424)
+      }else{
       box(x,base+h/2,z,w,h,d,0x575b58)
       detail(x,base+.31,z,.19,.62,.19,0x293c43)
       detail(x,base+1.24,z,.142,.21,.142,0xd9bb76)
@@ -552,6 +577,7 @@ function* buildSector(spec,shared,job){
       detail(x,y-.198,z,.158,.29,.158,0x323942)
       detail(x,base+1.673,z,.142,.338,.148,0x273e44)
       light(x,base+1.726,z,.151,.036,.156,0x99d7cf)
+      }
       for(const [j,rows] of [batch,close,lit].entries())
         for(let i=starts[j];i<rows.length;i++)parts.set(rows[i],post)
       continue
@@ -1159,7 +1185,7 @@ export function* prepareSectors(parent){
   yield
   const facadeMap=yield* districtAtlas()
   yield
-  const shared={signs,
+  const shared={signs,walk:walkingFinish(),
     cylinder:new T.CylinderGeometry(.5,.5,1,12),lantern:new T.SphereGeometry(.5,10,6),
     cube:new T.BoxGeometry(),nature:groveMaterial(),
     wall:new T.MeshLambertMaterial(),glow:new T.MeshBasicMaterial(),
@@ -1208,6 +1234,7 @@ export function* prepareSectors(parent){
   let coverMaterial
   let building=null,reduced=false,pressure=0
   function discard(mesh){
+    shared.walk.remove(mesh)
     mesh.traverse(m=>{
       if(m.isInstancedMesh)m.dispose()
       if(m.userData.localMaterial)m.material.dispose()
@@ -1217,13 +1244,14 @@ export function* prepareSectors(parent){
       }
     })
   }
-  const stats={signs,signMaterial:shared.text,pending:0,buildMs:0,coverReady:false,viewReady:false,setQuality,prepare:profile.prepare,update,services:shared.services.update,boards:shared.services.mesh}
+  const stats={footLift:shared.walk.lift,signs,signMaterial:shared.text,pending:0,buildMs:0,coverReady:false,viewReady:false,setQuality,prepare:profile.prepare,update,services:shared.services.update,boards:shared.services.mesh}
   let litAt=-Infinity,lastMotion=-Infinity
   let lastX=Infinity,lastZ=Infinity,lastHeight=0,lastSpeed=0,lastYaw=0
   const sight=new T.Vector3(),effectView=new T.Frustum(),effectProjection=new T.Matrix4()
   let lastScope=0,lastAngle=0,lastWidth=0,lastRear=false
   const priorityView=new T.Quaternion()
   function setQuality(quality,level=0){
+    shared.finish.value=quality==='high'?1:quality==='mid'?.54:quality==='low'?.16:0
     pressure=quality==='ultraLow'&&level>0?1:0
     if(reduced===(quality==='ultraLow'))return
     reduced=quality==='ultraLow'
@@ -1382,6 +1410,9 @@ export function* prepareSectors(parent){
       queue.sort((a,b)=>b.priority-a.priority)
     }
     const start=performance.now()
+    // Spend more of an idle preview / lobby frame finishing the initial
+    // district. Keep the live player and both moving lenses on 1.5 ms.
+    const budget=reduced||player||v?1.5:4
     // Dispose only invisible, out-of-range tiles. Recompute this list on
     // each route change so a returning player can immediately reuse them.
     const clearing=retire.length>0
@@ -1392,12 +1423,12 @@ export function* prepareSectors(parent){
       loadedSectors.delete(s)
       discard(s.mesh)
       s.mesh=s.detail=null
-      if(performance.now()-start>1.5)break
+      if(performance.now()-start>budget)break
     }
     if(reduced&&(building||queue.length)&&performance.now()-start<.45)preview(start,rear)
     // Always advance at least one job on a coarse timer. A stalled clock
     // between the budget check and the first yield must not starve a tile.
-    const buildNow=!clearing||performance.now()-start<1.5
+    const buildNow=!clearing||performance.now()-start<budget
     while(buildNow&&(building||queue.length)){
       if(!building){
         building={spec:queue.pop(),reduced}
@@ -1422,7 +1453,7 @@ export function* prepareSectors(parent){
         loadedSectors.add(s)
         building=null
       }
-      if(performance.now()-start>=1.5)break
+      if(performance.now()-start>=budget)break
     }
     shared.services.flush()
     stats.coverReady=stats.viewReady=true

@@ -497,7 +497,7 @@ function update(id,value){
   const el=$(id)
   if(el.textContent!==value)el.textContent=value
 }
-let lastKit
+let lastKit,ammoNode
 export function previewRounds(me,reserved){
   const counter=$('kit')?.querySelector?.(me.rideGun?'[data-rider-ammo]':'b')
   if(!counter)return
@@ -580,7 +580,21 @@ export function hud(me,state,room,view){
   const kit=car?(specs[car.kind].facility?'<span class="secretHull">◆ 最高機密　'+specs[car.kind].name+'</span>':specs[car.kind].name)+'　<b>'+dashSpeed(car,view?.accelerating,view?.sprinting,room.tick/30)+'</b> km/h<br>耐久 '+conditionPercent(car.hp,specs[car.kind].hp)+'%'+(special&&car.speed<-.2?' · 倒退':'')+extra+meter+riderAmmo+(clearance?'<br><strong style="color:#ffcc72">'+clearance+'</strong>':'')+(service?'<small class="serviceHint">'+service+'</small>':''):
     throwing?weapons[me.weapon].name+'<br>共 <b>'+throwCount(me)+'</b> 顆':
     w.name+(isGun(me.weapon)?'<br><b'+(count<=w.clip*.2?' class="lowAmmo"':'')+'>'+count+'</b> / '+mag.reserve:'')+motor
-  if(kit!==lastKit){$('kit').innerHTML=kit;lastKit=kit}
+  if(kit!==lastKit){
+    const display=$('kit')
+    if(!car&&!throwing&&isGun(me.weapon)&&!motor&&ammoNode?.parentNode===display&&
+       ammoNode.previousSibling?.previousSibling?.textContent===w.name){
+      const digits=String(count)
+      if(ammoNode.textContent!==digits)ammoNode.textContent=digits
+      ammoNode.classList.toggle('lowAmmo',count<=w.clip*.2)
+      const tail=' / '+mag.reserve
+      if(ammoNode.nextSibling.textContent!==tail)ammoNode.nextSibling.textContent=tail
+    }else{
+      display.innerHTML=kit
+      ammoNode=!car&&!throwing&&isGun(me.weapon)&&!motor?display.querySelector?.('b'):null
+    }
+    lastKit=kit
+  }
   const toss=$('toss')
   toss.hidden=!throwing||!me.hp
   if(!toss.hidden){

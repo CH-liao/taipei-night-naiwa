@@ -90,6 +90,7 @@ const prelude=`
 varying vec3 vDistrict;
 uniform sampler2D districtLight;
 uniform vec2 districtSky;
+uniform float districtFinish;
 uniform float districtClock;
 vec4 districtAt(vec2 p){
   vec2 uv=p-.5*sign(p)*max(abs(p)-536.,vec2(0.));
@@ -131,6 +132,14 @@ const paving=`
      (1.-smoothstep(.33,.35,max(edge.x,edge.y)+stain*.43));
   float road=hard*(1.-smoothstep(.085,.18,vColor.r))*nearEye;
   pavement*=1.-road*repair*.22;
+  // Tar edges, worn stone aggregate and exposed bands of rock on inclines.
+  // Use the shared mip chain so the texture stays still at driving speed.
+  float cut=abs(max(edge.x,edge.y)+stain*.43-.34);
+  float tar=(1.-smoothstep(.002,.012+aa.x*.08,cut))*step(.885,fract(dot(floor(slabUV),vec2(.641,.351))));
+  float seam=sin(vDistrict.y*4.6+stain*9.+dot(p,vec2(.14,.07)));
+  float ridge=grass*smoothstep(3.,16.,vDistrict.y)*(1.-smoothstep(.67,.99,abs(normalize(cross(dFdx(vDistrict),dFdy(vDistrict))).y)));
+  pavement=mix(pavement,vec3(.116,.114,.097)*(1.+seam*.24+aggregate+stain),ridge*districtFinish*.65);
+  pavement*=1.+districtFinish*road*(aggregate*.79+stain*.46-tar*.54);
   pavement+=grass*nearEye*vec3(.078,.034,-.007)*smoothstep(.004,.078,stain+aggregate*.46);
   if(p.x< -204.&&p.x> -1104.&&p.y>1112.&&vDistrict.y<0.){
     float beach=smoothstep(1145.,1160.,p.y+sin(p.x*.34)*.7+stain*9.);
@@ -153,7 +162,7 @@ const paving=`
   }
   pavement+=glow*(.023+night*.23)*(.74+stain+aggregate)*(.33+hard*.67)*(1.-shade.r*.68);
   pavement+=vec3(.11,.15,.21)*wet*(1.-shade.r)*pow(1.-abs(normalize(vViewPosition).y),3.);
-  outgoingLight=mix(outgoingLight,pavement,grade);
+  outgoingLight=mix(outgoingLight,pavement,max(grade,ridge*districtFinish));
   // Only the surface triangles in each basin receive the moving caustics.
   // The surrounding paving, lane buoys and stone lips stay dry.
   bool lake=abs(vDistrict.y+.13)<.001&&all(lessThan(abs(p-vec2(48.,387.)),vec2(36.,35.)));
@@ -186,6 +195,19 @@ const solidsPass=`
   vec2 axis=vec2(vDistrict.x+vDistrict.z,vDistrict.y);
   float grain=texture2D(districtGrain,axis*.27).r-.84;
   outgoingLight*=1.+.18*grain-.32*foot;
+  float closeUp=(1.-smoothstep(16.,76.,length(vViewPosition)))*districtFinish;
+  if(closeUp>0.){
+    vec3 N=normalize(cross(dFdx(vDistrict),dFdy(vDistrict)));
+    float deck=smoothstep(.89,.98,N.y);
+    vec2 scale=vDistrict.xz*vec2(.84,1.67);
+    vec2 joint=abs(fract(scale+.5)-.5);
+    vec2 aa=clamp(fwidth(scale),.001,.4);
+    vec2 mortar=1.-smoothstep(vec2(.003),.007+aa,joint);
+    float cell=fract(dot(floor(scale),vec2(.572,.267)))-.5;
+    float bond=deck*max(mortar.x,mortar.y)/(1.+30.*max(aa.x,aa.y));
+    float streak=texture2D(districtGrain,axis*vec2(.63,.037)).r-.84;
+    outgoingLight*=1.+closeUp*(grain*.47+mix(streak*.71,.069*cell,deck)-.26*bond);
+  }
   outgoingLight+=spill(shade)*foot*.042*districtSky.x;
 `
 const windows=`
@@ -212,7 +234,11 @@ const windows=`
   vec2 grid=fract(vec2(az*4.,reflected.y*67.));
   env+=vec3(.45,.29,.115)*horizon*districtSky.x*step(.64,fract(block*.32))*
       step(.39,grid.x)*step(.56,grid.y);
-  glass*=.82+.23*face-.15*low;
+  float edgeLight=1.-smoothstep(24.,115.,distance(cameraPosition,vDistrict));
+  vec2 glazing=vec2(vDistrict.x+vDistrict.z,vDistrict.y);
+  float runoff=texture2D(districtGrain,glazing*vec2(.48,.053)).r-.84;
+  glass*=.82+.23*face-.15*low+districtFinish*edgeLight*runoff*(.39+.38*low);
+  env+=districtFinish*edgeLight*sky*vec3(.055,.068,.081)*daylight*(.56+.44*fresnel);
   glass+=pane*(.24+.66*fresnel)*env;
   glass+=vec3(.19,.085,.017)*districtSky.x*bright*step(glass.b,glass.r);
   outgoingLight=glass;
@@ -230,11 +256,13 @@ const waterMotion=`
 `
 export function lightDistrict(shared,solids,decor,clock={value:0}){
   const sky=new T.Vector2(),light=districtLightMap(solids,decor)
+  shared.finish={value:1}
   shared.districtLight=light
   for(const [material,fragment,instanced] of [[shared.street,paving,false],[shared.wall,solidsPass,true],[shared.facades,windows,false]]){
     material.onBeforeCompile=shader=>{
       shader.uniforms.districtLight={value:light}
       shader.uniforms.districtSky={value:sky}
+      shader.uniforms.districtFinish=shared.finish
       shader.uniforms.districtClock=clock
       shader.uniforms.districtGrain={value:shared.street.map}
       const pos=instanced?'(instanceMatrix*vec4(position,1.)).xyz':'position'

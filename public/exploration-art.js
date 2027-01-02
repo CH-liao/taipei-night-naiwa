@@ -3,7 +3,7 @@ import {researchDeck} from './research-decks.js'
 import {venueKey} from './interaction-status.js'
 import {games,metroX} from './venue-games.js'
 import {passageArt} from './lab-passages.js'
-import {fixtures} from './venue-fixtures.js'
+import {fixtures,roomBays} from './venue-fixtures.js'
 import {labArt} from './eclipse-art.js'
 import {siteExterior} from './site-exteriors.js'
 import {abyssArt} from './abyss-art.js'
@@ -41,6 +41,7 @@ function exhibits(a,k){
   const {id,x,y,z,w,d,zone:i,label}=a
   const {round,box,light,detail,beam,arc}=k
   fixtures(a,i,y,box,round)
+  roomBays(a,i,y,box,detail,light)
   if(id==='atc')for(const sign of [-1,1]){
     const u=x+sign*2.87
     light(u,y+1.34,z-1.89,1.71,.7,.024,i?0x196e79:0x3c677c)
@@ -99,7 +100,18 @@ function exhibits(a,k){
       if(i===1||i===2)for(let j=-2;j<=2;j++){
         const u=x+s*6,v=z+9*j
         box(u+s,y+1.22,v,.6,.18,1,0xa7d6e5)
-        if(i===1)round(u,y+3,v,1.45,.27,1.45,teal)
+        detail(u+s*.23,y+1.17,v,1.07,.096,1.21,0xbed3d0)
+        detail(u-s*.83,y+1.18,v,1.35,.123,1.28,i===1?0x387981:0x7698b2)
+        for(const edge of [-1,1]){
+          detail(u,y+.33,v+edge*.64,3.23,.49,.049,0x335264)
+          detail(u,y+1.31,v+edge*.64,2.96,.049,.049,steel)
+          for(const r of [-1,1])detail(u+r*1.36,y+1.19,v+edge*.64,.039,.34,.039,steel)
+        }
+        if(i===1){
+          round(u,y+3,v,1.45,.27,1.45,teal)
+          round(u,y+4.8,v,.12,3.6,.12,steel)
+          light(u,y+2.84,v,.96,.064,.86,0xcafff5)
+        }
       }
     }
   }else if(id==='mall'){

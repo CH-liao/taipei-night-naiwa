@@ -1,3 +1,74 @@
+// Low partitions follow the purpose of each room. The same plan is
+// evaluated by the simulation and by the sector builder. Keep stations,
+// lift landings, fire exits, tracks and drive-through floors clear.
+export function roomBays({id,x,z,w,d},i,y,solid,detail,light){
+  let type
+  if(id==='medical'&&(i===1||i===2))type='ward'
+  if(id==='inn'&&(i===1||i===2)||id==='rig'&&i===1||id==='ship'&&i===1)type='room'
+  if(id==='mall'&&i<2||id==='home'&&i===1||id==='casino'&&i===2)type='shop'
+  if(id==='east'||id==='west')type=i===2?'platform':'ticket'
+  if(id==='power'&&i<2||id==='prison'&&i===1||id==='command'&&i===1)type='plant'
+  if(id==='sky'&&i<2||id==='aquarium'&&i!==1)type='display'
+  if(!type)return
+  const oak=0x915c3d,ivory=0xe0d7c3,alloy=0x72858e,ink=0x1c303e
+  const trim=type==='ward'?0x58969b:type==='room'?oak:type==='shop'?0xc78f48:id==='east'?0x409985:0x37607e
+  const height=type==='room'?2.68:type==='ward'?2.16:2.84
+  const inset=type==='ward'?2.58:type==='room'?3.73:1.06
+  const pitch=type==='ward'?9:type==='room'?6:7
+  const count=Math.min(3,Math.floor((d*.5-1)/pitch))
+  for(const side of [-1,1])for(let n=-count;n<=count;n++){
+    if(type==='platform'&&Math.abs(n*pitch)<7)continue
+    const u=x+side*(w*.5-.62),v=z+n*pitch
+    const piece=(a,b,c,r,h,l,t,fn=detail)=>fn(u-side*a,y+b,v+c,r,h,l,t)
+    if(type==='ward'||type==='room'){
+      // Bed bays separated by slim wash screens, open to the aisle.
+      if(v+pitch*.5>z+d*.5-.8)continue
+      piece(inset/2,height/2,pitch*.5,inset,height,.14,type==='room'?ivory:0xaec6cb,solid)
+      if(!detail)continue
+      for(const edge of [.08,inset-.08])piece(edge,height/2,pitch*.5,.12,height,.19,trim)
+      for(let j=0;j<4;j++)piece(inset*.5,.19+j*(height-.32)/3,pitch*.5,inset,.061,.17,trim)
+      if(type==='room')for(let j=1;j<6;j++)piece(inset*j/6,height*.5,pitch*.5,.038,height,.16,oak)
+      piece(.06,1.53,0,.095,1.07,2.04,ink)
+      piece(.12,1.53,0,.043,.945,1.92,type==='room'?0xc49869:0x77aab5)
+      piece(.21,2.21,0,.29,.086,2.18,trim)
+      piece(.22,2.154,0,.22,.025,2.02,type==='room'?0xffd88e:0xcafff9,light)
+      continue
+    }
+    const span=type==='platform'?4.32:5.14
+    piece(inset*.5,height/2,0,inset,height,span,ink,solid)
+    if(!detail)continue
+    for(const s of [-1,1])piece(inset,1.39,s*(span/2-.09),.07,2.78,.14,trim)
+    piece(inset,2.61,0,.095,.38,span,trim)
+    piece(inset,2.39,0,.096,.043,span-.25,0xffebb8,light)
+    piece(inset,.21,0,.067,.24,span,alloy)
+    if(type==='display'){
+      piece(inset,1.36,0,.029,1.87,4.72,id==='sky'?0x131837:0x144a60)
+      for(let j=0;j<22;j++){
+        const phase=j*5.31+n*3.4+i*2
+        piece(inset+.035,1.36+.8*Math.sin(phase),2.23*Math.cos(4.63*phase),.024,.04+(j%4)*.013,id==='sky'?.052:.17,j%4?0x95e6f2:0xf2c179,light)
+      }
+    }else if(type==='shop'){
+      for(let row=0;row<3;row++){
+        piece(inset,.46+row*.62,0,.08,.06,4.82,oak)
+        for(let j=-3;j<=3;j++){
+          const h=.29+.09*((row+j+n+6)%3)
+          piece(inset,.49+row*.62+h*.5,j*.65,.047,h,.51,[0x9f513d,0xb6945d,0x628287,0xbeb9a3][(row+j+n+i+8)%4])
+        }
+      }
+    }else{
+      for(let j=-1;j<=1;j++){
+        piece(inset,1.38,j*1.4,.047,1.99,1.34,type==='platform'?alloy:0x546571)
+        piece(inset+.038,1.59,j*1.4,.035,.84,1.12,ink)
+        if(type==='platform')piece(inset+.057,.81,j*1.4,.028,.19,1.34,trim)
+        else{
+          for(let l=-1;l<=1;l++)piece(inset+.06,1.58+l*.16,j*1.4,.026,.054,.43+l*.15,l?0x87dcca:0xffc672,light)
+          piece(inset+.03,.89,j*1.4,.068,.09,.73,ink)
+        }
+      }
+    }
+  }
+}
+
 // Structural props use the same world-space dimensions for solid and rendered geometry.
 export function fixtures({id,x,z,w,d},i,y,box,round){
   const steel=0x547286,navy=0x172736

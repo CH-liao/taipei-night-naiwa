@@ -107,6 +107,30 @@ export function roomFinish(a,site,{box,detail,light},accent){
   const warm=id==='inn'||id==='home'||id==='casino'
   const metro=!!site.metro,garage=a.label.includes('車庫')||a.label.includes('停車')
   const top=y+Math.min(above,id==='tower'?5.2:site.existing?6.8:8.98)-.49
+  // Inward-facing reveals in reused city shells. Leave glazing open
+  // between the jambs, and the complete lift and street routes clear.
+  if((id==='tower'||id==='medical'||id==='atc'||id==='terminal'||id==='command')&&y>=0){
+    const hospital=id==='medical',trim=hospital?0xb8cfce:id==='tower'?0x8e7452:0x4d616d
+    if(hospital&&above>8)box(x,top,z,w-.68,.14,depth-.72,0xc5d0ce)
+    for(const s of [-1,1]){
+      const edge=x+s*(w*.5-.32)
+      for(const v of [.45,top-y-.38]){
+        box(edge,y+v,z,.16,.74,depth-.63,trim)
+        detail(edge-s*.055,y+v+.37,z,.21,.042,depth-.59,steel)
+      }
+      const count=Math.ceil(depth/3.1)
+      for(let j=0;j<count;j++){
+        const v=z-depth*.5+(j+.5)*depth/count
+        detail(edge,(top+y)*.5,v,.117,top-y,.125,graphite)
+        if(hospital||id==='command')for(let t=0;t<6;t++)
+          detail(edge-s*.056,top-.93-.102*t,v,.058,.059,depth/count-.09,porcelain)
+      }
+      // North service wall and kick plate, with a clear central axis.
+      const run=w*.5-1.03
+      box(x+s*run*.5,y+.47,z-depth/2+.34,run,.94,.16,trim)
+      detail(x+s*run*.5,y+1.01,z-depth/2+.34,run,.065,.23,steel)
+    }
+  }
   if(id==='tower'&&y>=0){
     box(x,top,z,w-.7,.16,depth-.7,0x42596a)
     for(const s of [-1,1])for(let n=-2;n<=2;n++){
